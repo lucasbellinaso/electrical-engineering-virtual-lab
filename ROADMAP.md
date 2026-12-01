@@ -107,18 +107,18 @@ Essas frentes podem avançar em paralelo; não são funcionalidades já disponí
 
 ## 3. Subconjunto matemático e controladores
 
-Interpretador controlado MATLAB/Octave: parser/AST, matrizes e complexos, operações
-matriciais/elementares, indexação 1-based, sequências e fluxo limitado. Somente comentários
-de linha `%`, inclusive após `;`. Nunca eval/Function. Especificação em
-[docs/LANGUAGE.md](docs/LANGUAGE.md); nenhuma linguagem genérica está disponível hoje.
-
+Nesta branch, um ambiente genérico de scripts é planejado. A revisão posterior do
+[Script Studio experimental](docs/LANGUAGE.md) já possui parser, runtime e execução
+em Worker; consultar sua documentação versionada para construções e limites reais.
+A eventual integração nesta branch exige avaliar os contratos e a segurança do tradutor,
+sem assumir que a implementação já esteja presente aqui.
 Controladores com portas, parâmetros, memória explícita, inicialização, execução
 periódica e monitoramento. Scheduler de tempo virtual determinístico, múltiplos períodos
 e ZOH. Implantar primeiro em uma planta simples; documentar ordem de eventos e limites.
 
 ### Evolução conceitual da linguagem EEVL
 
-**Ideia preliminar, não validada nem implementada.** Ver [proposta conceitual](language.html).
+**Ideia preliminar, não validada nem implementada nesta branch.** Ver [especificação conceitual](docs/MODELING-LANGUAGE.md) e [apresentação](language.html).
 Investigar uma extensão da sintaxe MATLAB/Octave com declarações paralelas
 `function`, `model` e `netlist`, encerradas por `end`. Modelos podem ser
 algorítmicos, contínuos, discretos ou compostos, com portas, parâmetros e estados
@@ -148,7 +148,7 @@ solvers gerais de PDE/FEM/CFD/FDTD inicialmente. Caracterização SPICE externa,
 com modelos reduzidos e LUTs importáveis, sem ngspice no runtime.
 Validar gramática, semântica, inicialização, eventos e casos numéricos antes de
 promover a proposta a especificação. Reutilizar as APIs matemáticas existentes;
-não executar código arbitrário com eval/Function.
+não executar código arbitrário com eval/Function. O caminho controlado de tradução do Studio é descrito em sua documentação versionada.
 
 ## 4. Motor genérico e Modeling & Simulation
 

@@ -1,105 +1,44 @@
-# Linguagem matemática — especificação proposta
+# Linguagem EEVL: modelagem e Script Studio
 
-**Estado: planejamento.** Não existe interpretador genérico MATLAB/Octave no EEVL.
-Os exemplos deste documento não podem ser executados como programas no portal atual.
-A lista de funções futuras está em [ROADMAP.md](../ROADMAP.md); as APIs importáveis
-de hoje estão em [API.md](API.md).
+Este documento relaciona duas frentes distintas. Nesta branch, baseada em `5178730`,
+a linguagem de modelagem é uma **proposta**, sem implementação de `model`, `netlist`
+ou motor genérico de simulação. A especificação conceitual, exemplos e questões em
+aberto estão em [MODELING-LANGUAGE.md](MODELING-LANGUAGE.md); a apresentação está em
+[language.html](../language.html). Os exemplos de modelagem são ilustrativos, não
+programas executáveis nesta branch.
 
-## O que já existe
+O SISO desta branch possui parsers internos para campos específicos; os modelos e as
+funções numéricas importáveis estão descritos em [API.md](API.md). A existência dessas
+funções não constitui um ambiente de scripts nem garante compatibilidade MATLAB/Octave.
 
-O SISO possui parsers internos `parsePoly`, `parseExpr`, `parseComplex` e `parseList`
-para campos específicos. Aceita coeficientes ou expressões polinomiais em s/z;
-isso não suporta scripts, matrizes genéricas, controle de fluxo, funções ou LQR.
-Outros modelos recebem objetos JavaScript numéricos, não código MATLAB/Octave.
-Não há runtime genérico programável de controladores.
+## Referência de implementação: Script Studio
 
-## Subconjunto pretendido
+Uma linha posterior do projeto, no commit fixo [`071c41a`](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/commit/071c41a3c0288cce6eaf1594f8896bbea0a81140),
+contém o **Script Studio experimental**, com linguagem matemática, editor e execução
+em Worker. Essa implementação não está nesta branch e não implementa, por esse fato,
+a proposta de modelagem. Sua documentação versionada é a referência para o que está
+implementado e suas limitações:
 
-Priorizar nomenclatura e comportamento MATLAB/GNU Octave com diferenças documentadas,
-sem alegar compatibilidade completa. Parser próprio ou biblioteca avaliada deve produzir
-AST e avaliar apenas construções permitidas. **Não usar eval nem Function**, nem
-traduzir programas arbitrários para JavaScript executável.
+- [Visão e decisões do Studio](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/blob/071c41a3c0288cce6eaf1594f8896bbea0a81140/docs/SCRIPT-STUDIO.md)
+- [Gramática](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/blob/071c41a3c0288cce6eaf1594f8896bbea0a81140/docs/SCRIPT-GRAMMAR.md) e [runtime e funções](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/blob/071c41a3c0288cce6eaf1594f8896bbea0a81140/docs/SCRIPT-RUNTIME.md)
+- [Tradução e execução](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/blob/071c41a3c0288cce6eaf1594f8896bbea0a81140/docs/SCRIPT-EXECUTION.md), [estado e pendências](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/blob/071c41a3c0288cce6eaf1594f8896bbea0a81140/docs/SCRIPT-STUDIO-STATUS.md)
+- [Código da linguagem](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/blob/071c41a3c0288cce6eaf1594f8896bbea0a81140/assets/js/script) e [página experimental](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/blob/071c41a3c0288cce6eaf1594f8896bbea0a81140/experiments/script-studio)
 
-| Construção planejada | Convenção |
-|---|---|
-| Matrizes | `[1, 2; 3, 4]`, linhas de mesmo comprimento |
-| Indexação | começa em 1; `A(1,2)` e `A(:,2)`; validar limites |
-| Produto | `A*B` matricial; dimensões compatíveis |
-| Elemento a elemento | `.*`, `./`, `.^`; documentar regras de dimensões antes de implementar |
-| Transposição | `'` conjugada; `.'` simples |
-| Resolução linear | `A\b`, com verificação de dimensões, singularidade e condicionamento |
-| Sequências | `0:0.01:10`, passo não nulo; regras de arredondamento e tamanho explícitas |
-| Complexos | literais e operações definidos, unidades imaginárias compatíveis com o subconjunto |
-| Fluxo | `if`, `elseif`, `else`, `for`, `while`, `end`, com orçamento de iterações |
-| Separadores | múltiplas instruções por `;`; supressão de saída definida no contrato |
-| Comentários | exclusivamente de linha com `%`, inclusive após `;` |
+O Studio traduz a AST para um módulo JavaScript gerado e validado, carregado em Worker
+por Blob, sob a política CSP descrita na documentação de execução. Não se deve confundir
+esse caminho controlado com execução de JavaScript arbitrário do usuário. As regras
+locais desta branch, inclusive a proibição de `eval` e `Function`, continuam vigentes;
+a integração futura exige análise explícita dos contratos e da segurança do Studio.
 
-Não implementar comentários multilinha (`%{ ... %}` ou equivalentes). O lexer precisa
-distinguir transposta de eventual literal textual antes de suportar strings; strings
-genéricas não fazem parte da primeira versão proposta. Não traduzir nomes de funções,
-identificadores, operadores, unidades ou comandos LaTeX conforme o idioma da UI.
+## Evolução proposta
 
-Tipos iniciais propostos: escalar real/complexo, vetor e matriz densa, booleano para
-condições. Precisão numérica equivalente a Number; nenhuma precisão arbitrária implícita.
-Dimensões, forma de vetor coluna/linha, igualdade, tolerâncias e promoção real→complexo
-precisam de testes explícitos. Objetos TF/SS/ZPK virão por contratos tipados posteriores,
-sem expor objetos do DOM ou protótipos JavaScript ao programa.
+A linguagem de modelagem deve estudar como reutilizar o subconjunto matemático e as
+APIs existentes, mantendo identificadores e operações independentes do idioma da UI.
+Declarações de modelos, conexões, estados, inicialização e eventos precisam de semântica,
+validação e testes antes de serem consideradas executáveis. A proposta não pressupõe
+compatibilidade integral com MATLAB/Octave nem suporte geral a DAE ou PDE.
 
-Exemplo **proposto** de programa (LQR não está implementado na infraestrutura atual):
-
-```matlab
-A = [0, 1; -10, -2]; % Planta
-B = [0; 1];
-C = [1, 0]; D = 0; % várias instruções e comentário após ponto e vírgula
-Q = diag([100, 1]);
-R = 0.1;
-K = lqr(A, B, Q, R);
-u = -K*x;
-```
-
-## Controlador PI proposto
-
-Campos didáticos separados, definidos pelo runtime futuro:
-
-| Campo | Conteúdo |
-|---|---|
-| Entradas | r, y, fornecidas pela planta/blocos |
-| Saída | u, mantida entre execuções |
-| Parâmetros | Kp = 2; Ki = 50; constantes na execução normal |
-| Memória declarada | integral |
-| Inicialização | integral = 0; |
-| Período | Ts = 0.001; em segundos virtuais |
-
-Código periódico **proposto**:
-
-```matlab
-e = r - y;
-u = Kp*e + Ki*integral;
-integral = integral + Ts*e;
-```
-
-`e` é local e não persiste; `integral` persiste por declaração explícita; `u` é
-saída com retenção. Múltiplas tarefas e ordem de eventos simultâneos precisam ser
-determinísticas, conforme [arquitetura](../ARCHITECTURE.md). O exemplo não implementa
-saturação nem anti-windup, que devem ser especificados quando pertinentes.
-
-## Limites e diferenças em relação a MATLAB/Octave
-
-Antes do primeiro runtime, definir limites configuráveis e testados para tokens/AST,
-profundidade, dimensões/memória de matrizes, iterações, operações, tempo virtual,
-avaliações e volume de resultados. Usar Worker cancelável e contagem de operações;
-um timeout de parede isolado não garante reprodução de resultados.
-
-Rejeitar funções desconhecidas, formas não suportadas, acesso a propriedades arbitrárias,
-rede, sistema de arquivos, DOM, módulos externos e execução de comandos do sistema.
-Sem toolboxes automáticas, scripts .m arbitrários, pacotes, eval, Function ou comentários
-multilinha. Erros devem trazer posição e mensagem localizada sem mudar a matemática.
-Não escolher números de orçamento sem ensaio; nenhum desses limites é um recurso já pronto.
-
-Operações mal condicionadas, divergência, NaN/Inf e laços sem convergência exigem
-política explícita de erro/aviso. Não substituir inversa por solução linear sem explicar
-o contrato; privilegiar solução de sistemas sobre inversa explícita quando apropriado.
-
-Uma versão futura deste documento deverá separar rigorosamente construções efetivamente
-suportadas, versões, testes e desvios conhecidos. Até lá, toda a sintaxe desta seção
-permanece planejamento; os parsers legados continuam restritos aos seus campos.
+Controladores com entradas, saídas, parâmetros, memória explícita e tarefas periódicas
+são uma direção de pesquisa nesta branch. Sua ordem de eventos, limites e comportamento
+numérico ainda precisam de contrato e validação. Consulte o [roadmap](../ROADMAP.md)
+e a [arquitetura](../ARCHITECTURE.md) para as dependências de projeto e simulação.

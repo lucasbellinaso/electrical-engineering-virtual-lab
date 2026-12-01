@@ -67,7 +67,8 @@ Consulte estes documentos antes de propor mudanças:
 - [ARCHITECTURE.md](ARCHITECTURE.md) — arquitetura, estado implementado e decisões.
 - [ROADMAP.md](ROADMAP.md) — propostas futuras, não funcionalidades disponíveis.
 - [docs/API.md](docs/API.md) — APIs atuais dos modelos e módulos.
-- [docs/LANGUAGE.md](docs/LANGUAGE.md) — proposta de linguagem futura; não há intérprete implementado.
+- [docs/LANGUAGE.md](docs/LANGUAGE.md) - proposta de modelagem e referência ao Script Studio experimental em outra revisão.
+- [docs/MODELING-LANGUAGE.md](docs/MODELING-LANGUAGE.md) - proposta conceitual de modelos e conexões.
 - [docs/I18N.md](docs/I18N.md) — idiomas, seleção e contratos de tradução.
 - [docs/VALIDATION.md](docs/VALIDATION.md) — critérios e evidências científicas.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — fluxo de contribuição.
@@ -78,7 +79,7 @@ O site pode ser hospedado como conteúdo estático no GitHub Pages; o fluxo de c
 
 Plotly 2.35.2 e KaTeX são distribuídos localmente; veja as licenças em `assets/vendor/`. O código original do portal está sob licença MIT ([LICENSE](LICENSE)); preserve atribuições e licenças dos materiais fornecidos.
 
-Interpretador MATLAB/Octave, sistema genérico de projetos e motor genérico de simulação são propostas futuras, ainda não implementadas. Consulte [ROADMAP.md](ROADMAP.md) para o escopo planejado.
+Nesta branch, linguagem de modelagem, sistema genérico de projetos e motor genérico de simulação são propostas futuras. Uma revisão posterior contém o Script Studio experimental; consulte [docs/LANGUAGE.md](docs/LANGUAGE.md) para a referência versionada e [ROADMAP.md](ROADMAP.md) para o planejamento.
 
 > **EN:** Run `python -m http.server 8000` for local development and `npm.cmd test` with Node.js 22+. No package installation or production build is required. The twelve catalog apps include all declared in EN/PT-BR/ES, including magnetostatics and electrostatics; the six legacy apps keep the original Portuguese application and offer a partial EN/ES presentation. See the linked architecture and validation documents before contributing.
 >
