@@ -42,8 +42,10 @@ Elétricos de Potência, usa modelo puro por fase RMS e é o primeiro consumidor
 do núcleo matemático nos aplicativos. O núcleo também é armazenado sob demanda
 para manter o laboratório disponível offline depois da primeira visita.
 
-Não existem ainda interpretador MATLAB/Octave compartilhado, gerenciador genérico de
-projetos, motor genérico de blocos, identificação ou otimização. A análise nodal atual
+Nesta branch não existem interpretador MATLAB/Octave compartilhado, gerenciador genérico de
+projetos, motor genérico de blocos, identificação ou ambiente genérico de otimização. O Script Studio experimental
+em outra revisão está documentado em [docs/LANGUAGE.md](docs/LANGUAGE.md); ele não está
+presente nesta base. A análise nodal atual
 não equivale a um editor simbólico/multifísico completo.
 
 ## Organização dos aplicativos
@@ -70,7 +72,7 @@ já estão separados da UI nos aplicativos originais. Consulte as interfaces rea
 
 `assets/js/core/` já contém os módulos listados em “Estado implementado”; podem vir
 simulation, identification, optimization, signal-processing, symbolic, interpreter
-e project. **Estes últimos não são módulos existentes**; não criar arquivos vazios.
+e project. **Estes últimos não são módulos existentes nesta branch**; não criar arquivos vazios.
 Extrair quando houver necessidade real e contrato testável. Dependências de UI não
 podem contaminar o modelo puro. Gráficos e 3D também devem ter interfaces próprias.
 
@@ -128,12 +130,13 @@ parâmetros ficam constantes durante a execução normal. Memória persiste, loc
 só na chamada atual, e saídas mantêm valor entre atualizações (ZOH).
 
 Múltiplas tarefas devem operar no **tempo virtual**, não por `setInterval` físico.
-Proposta de política: eventos simultâneos ordenados por prioridade declarada e ID
-estável; definir se leituras veem o snapshot anterior ou atualizações já confirmadas,
-antes de oferecer acoplamentos diretos. Controladores em cascata exigirão dependência
-explícita. Monitorar memória/variáveis internas e registrar ordem no resultado.
-A memória explícita tem finalidade didática. Sintaxe e exemplo PI em
-[docs/LANGUAGE.md](docs/LANGUAGE.md); nada desse runtime foi implementado nesta tarefa.
+Para eventos simultâneos, a proposta de modelagem prevê cálculo do próximo estado a
+partir de um snapshot comum e confirmação conjunta. Dependências diretas entre saídas
+seguem a ordem de dependência, com detecção de laços algébricos; consulte
+[docs/MODELING-LANGUAGE.md](docs/MODELING-LANGUAGE.md) para o contrato proposto.
+Monitorar memória/variáveis internas e registrar ordem no resultado.
+A memória explícita tem finalidade didática. A proposta de modelagem está em
+[docs/MODELING-LANGUAGE.md](docs/MODELING-LANGUAGE.md); esse runtime de controladores não está implementado nesta branch.
 
 ### Projetos e armazenamento futuros
 
