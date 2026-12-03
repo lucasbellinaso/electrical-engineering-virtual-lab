@@ -1,0 +1,24 @@
+name: AI artifact transfer experiment
+on:
+  push:
+    branches:
+      - experiment/ai-artifact-transfer
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare original matrix module
+        run: |
+          mkdir -p artifact
+          cp assets/js/core/matrix.js artifact/matrix.mjs
+          node --input-type=module -e "import { mmul } from './artifact/matrix.mjs'; const r = mmul([[1,2],[3,4]],[[1,2],[3,4]]); console.log(JSON.stringify(r)); if (JSON.stringify(r)!=='[[7,10],[15,22]]') process.exit(1)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eevl-matrix-transfer-test
+          path: artifact/matrix.mjs
+          retention-days: 1
+          if-no-files-found: error
