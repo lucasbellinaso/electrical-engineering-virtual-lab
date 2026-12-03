@@ -11,14 +11,16 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Prepare original matrix module
+      - name: Package original MRAC and core modules
         run: |
-          mkdir -p artifact
-          cp assets/js/core/matrix.js artifact/matrix.mjs
-          node --input-type=module -e "import { mmul } from './artifact/matrix.mjs'; const r = mmul([[1,2],[3,4]],[[1,2],[3,4]]); console.log(JSON.stringify(r)); if (JSON.stringify(r)!=='[[7,10],[15,22]]') process.exit(1)"
+          mkdir -p artifact/assets/js artifact/simulators/control-systems/mrac-design
+          cp -r assets/js/core artifact/assets/js/
+          cp simulators/control-systems/mrac-design/model.js artifact/simulators/control-systems/mrac-design/
+          printf '{"type":"module"}\n' > artifact/package.json
+          node --input-type=module -e "import {simulateMRAC} from './artifact/simulators/control-systems/mrac-design/model.js'; const r=simulateMRAC(); console.log(JSON.stringify({N:r.N,ts:r.ts,series:r.series.length})); if(!r.N || !r.series.length) process.exit(1)"
       - uses: actions/upload-artifact@v4
         with:
-          name: eevl-matrix-transfer-test
-          path: artifact/matrix.mjs
+          name: eevl-mrac-transfer-test
+          path: artifact/
           retention-days: 1
           if-no-files-found: error
