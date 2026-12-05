@@ -689,7 +689,27 @@ export const templates = Object.fromEntries([
   ["= # V, mas o valor real é # mV. No PNP, E", ["= # V, but the actual value is # mV. In the PNP, E", "= # V, pero el valor real es # mV. En el PNP, E"]],
   ["= # mV, mas o valor real é # mV. No PNP, E", ["= # mV, but the actual value is # mV. In the PNP, E", "= # mV, pero el valor real es # mV. En el PNP, E"]],
   ["é negativo (o polo + fica # V abaixo do terra) e I", ["is negative (the + terminal is # V below ground) and I", "es negativo (el polo + queda # V por debajo de tierra) e I"]],
-  ["completo, com (β + #)r", [", with (β + #)r", "completo, con (β + #)r"]]
+  ["completo, com (β + #)r", [", with (β + #)r", "completo, con (β + #)r"]],
+  ["Exercícios do Boylestad (Ex. = livro, #ª ed.; Probl. = solucionário, #ª ed.)", ["Boylestad exercises (Ex. = textbook, #th ed.; Prob. = solutions manual, #th ed.)", "Ejercicios de Boylestad (Ej. = libro, #.ª ed.; Probl. = solucionario, #.ª ed.)"]],
+  ["Ex. #: polarização fixa (CC)", ["Ex. #: fixed bias (DC)", "Ej. #: polarización fija (CC)"]],
+  ["Probl. #: polarização fixa (CC)", ["Prob. #: fixed bias (DC)", "Probl. #: polarización fija (CC)"]],
+  ["Probl. #: polarização fixa com rₒ", ["Prob. #: fixed bias with rₒ", "Probl. #: polarización fija con rₒ"]],
+  ["Probl. #: polarização fixa com carga", ["Prob. #: fixed bias with load", "Probl. #: polarización fija con carga"]],
+  ["Probl. #: polarização fixa com fonte Rs", ["Prob. #: fixed bias with source Rs", "Probl. #: polarización fija con fuente Rs"]],
+  ["Ex. #: estável do emissor (CC)", ["Ex. #: emitter-stabilized (DC)", "Ej. #: estabilizada en emisor (CC)"]],
+  ["Probl. #: estável do emissor (CC)", ["Prob. #: emitter-stabilized (DC)", "Probl. #: estabilizada en emisor (CC)"]],
+  ["Ex. #: estável do emissor sem Cᴇ", ["Ex. #: emitter-stabilized without Cᴇ", "Ej. #: estabilizada en emisor sin Cᴇ"]],
+  ["Ex. #: estável do emissor com Cᴇ", ["Ex. #: emitter-stabilized with Cᴇ", "Ej. #: estabilizada en emisor con Cᴇ"]],
+  ["Probl. #: estável do emissor com rₒ", ["Prob. #: emitter-stabilized with rₒ", "Probl. #: estabilizada en emisor con rₒ"]],
+  ["Probl. #: estável do emissor com fonte Rs e carga", ["Prob. #: emitter-stabilized with source Rs and load", "Probl. #: estabilizada en emisor con fuente Rs y carga"]],
+  ["Ex. #: divisor de tensão (CC)", ["Ex. #: voltage divider (DC)", "Ej. #: divisor de voltaje (CC)"]],
+  ["Probl. #: divisor de tensão (CC)", ["Prob. #: voltage divider (DC)", "Probl. #: divisor de voltaje (CC)"]],
+  ["Ex. #: divisor de tensão sem Cᴇ", ["Ex. #: voltage divider without Cᴇ", "Ej. #: divisor de voltaje sin Cᴇ"]],
+  ["Probl. #: divisor de tensão sem Cᴇ", ["Prob. #: voltage divider without Cᴇ", "Probl. #: divisor de voltaje sin Cᴇ"]],
+  ["Probl. #: divisor de tensão com Cᴇ e carga", ["Prob. #: voltage divider with Cᴇ and load", "Probl. #: divisor de voltaje con Cᴇ y carga"]],
+  ["Probl. #: realimentação do coletor (CC)", ["Prob. #: collector feedback (DC)", "Probl. #: retroalimentación del colector (CC)"]],
+  ["Probl. #: PNP com polarização fixa (CC)", ["Prob. #: PNP with fixed bias (DC)", "Probl. #: PNP con polarización fija (CC)"]],
+  ["Probl. #: PNP com divisor de tensão (CC)", ["Prob. #: PNP with voltage divider (DC)", "Probl. #: PNP con divisor de voltaje (CC)"]]
 ]);
 
 export const patterns = [];
