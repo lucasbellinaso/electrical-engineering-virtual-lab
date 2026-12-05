@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 230">
+<rect width="480" height="230" fill="#edf4f8"/>
+<rect x="30" y="62" width="72" height="110" fill="#67bfe6"/>
+<rect x="102" y="62" width="26" height="110" fill="#c6cad1"/>
+<rect x="128" y="62" width="82" height="110" fill="#a8daf0"/>
+<g fill="none" stroke="#17364b" stroke-width="2.5"><rect x="30" y="62" width="180" height="110"/><path d="M102 62V172 M128 62V172"/></g>
+<g fill="#0d3a7a"><circle cx="50" cy="90" r="4"/><circle cx="74" cy="118" r="4"/><circle cx="52" cy="146" r="4"/><circle cx="115" cy="104" r="4"/><circle cx="148" cy="132" r="4"/><circle cx="182" cy="96" r="4"/><circle cx="170" cy="150" r="4"/></g>
+<circle cx="115" cy="104" r="7.5" fill="none" stroke="#d9631e" stroke-width="2"/>
+<g fill="none" stroke="#c0392b" stroke-width="1.8"><circle cx="115" cy="146" r="5"/><path d="M111.5 146h7 M115 142.5v7"/></g>
+<g fill="none" stroke="#0d3a7a" stroke-width="3" stroke-linecap="round"><path d="M44 196H196"/><path d="M186 189l10 7-10 7"/></g>
+<g fill="none" stroke="#9bb7ca" stroke-width="2.5"><path d="M250 195H450 M250 195V30"/></g>
+<g fill="none" stroke="#1264a2" stroke-width="3" stroke-linecap="round"><path d="M252 190C258 160 262 158 272 157H445" opacity=".55"/><path d="M252 190C258 125 264 121 276 119H445"/><path d="M252 190C258 88 266 82 280 80H445" opacity=".55"/></g>
+<circle cx="350" cy="119" r="6" fill="#d9631e"/>
+<g fill="#1264a2" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="700">
+  <text x="58" y="52">E</text><text x="109" y="52">B</text><text x="162" y="52">C</text>
+  <text x="258" y="30">I_C</text><text x="400" y="215">V_CE</text>
+</g>
+</svg>

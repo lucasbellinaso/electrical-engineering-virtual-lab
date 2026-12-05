@@ -130,6 +130,55 @@ evidência independente além desses testes.
 > Based on Boylestad & Nashelsky (11th ed., 2013), with Razavi, Sedra and Malvino.
 > The code, graphics and animations were generated with AI assistance.
 
+## Laboratório de TBJs (contribuição, 05/12/2026)
+
+O laboratório do transistor bipolar de junção (`bjt-lab`: NPN e PNP, portadores de carga,
+injeção, difusão, recombinação, corrente de fuga, regiões de operação e curvas características
+em emissor comum) foi contribuído por Renan Duarte e disponibilizado sob a
+[licença MIT](../LICENSE). É o companheiro do Laboratório de FETs e precede o amplificador
+`bjt-amp`. O conteúdo se baseia em BOYLESTAD, R. L.; NASHELSKY, L. *Dispositivos Eletrônicos e
+Teoria de Circuitos*, 11ª ed., Pearson, 2013, com apoio de Razavi, Sedra e Malvino (referências no
+catálogo e no rodapé do app). O código, os gráficos e as animações foram gerados com auxílio de IA;
+conteúdo, modelo e convenções são do autor. O HTML recebido fica em
+`.github/sources/bjt-lab/TBJs.html`; a cópia de execução `simulators/analog-electronics/bjt-lab/app.html`
+é idêntica (mesmo SHA-256 em `provenance.json`, sem transformações) e não faz requisições externas
+(fontes do sistema; a única URL absoluta é o namespace SVG). O wrapper `index.html` segue o do
+Laboratório de FETs, com as limitações em `bjtLabLimitations`. Num iframe de mesma origem o app
+esconde seu botão “Tema” e segue o `data-theme` da página.
+
+Modelo: Ebers-Moll na forma de transporte com I<sub>S</sub> = 5 fA a 25 °C, β<sub>R</sub> = 1, β nominal ajustável,
+efeito Early (V<sub>A</sub> = 80 V) e corrente de fuga I<sub>CBO</sub> = 5 nA a 25 °C, que dobra a cada 10 °C; V<sub>T</sub> e
+I<sub>S</sub> variam com a temperatura. Com uma fonte desligada (coletor ou emissor aberto), o app resolve
+a tensão da junção flutuante por bisseção. A seção transversal é qualitativa: a fração de
+recombinação na base é exagerada de propósito para ficar visível, e o app diz isso na própria
+página.
+
+Idiomas: a interface original é em português. A apresentação EN/ES é feita por
+`assets/js/legacy-i18n.js` com o dicionário `assets/js/legacy-locales/bjt-lab.js`, com textos exatos e
+modelos numéricos (`templates`, ver [I18N.md](I18N.md)); as correntes usam unidade automática, e o
+dicionário gera um modelo por unidade. A MathML não é traduzida e os números mantêm a vírgula
+decimal. O dicionário foi levantado percorrendo o app em navegador headless (NPN e PNP, as sete
+situações, os três modos de fonte, grade de V<sub>BE</sub> × V<sub>CE</sub>, temperaturas de −20 a 125 °C, β de 40 a 300,
+larguras de 1280 e 390 px): nenhum texto em português ficou sem tradução, exceto nomes próprios,
+títulos das referências e símbolos.
+
+Biblioteca compartilhada: `assets/js/circuits/bjt-model.js` implementa Ebers-Moll para o motor de
+circuitos, mas o HTML preservado é autônomo (também é usado fora do EEVL) e não pode importá-lo.
+AI Connection: não foi exposta nova ferramenta. Testes: `tests/bjt-lab.test.mjs` avalia o modelo
+extraído do próprio `app.html` e o compara com a forma de transporte escrita de forma independente em
+`tests/helpers/bjt-lab-reference.mjs` (correntes na região ativa, α e β com o fator de Early, razão de
+Early entre dois V<sub>CE</sub>, coeficiente de temperatura de V<sub>BE</sub> perto de −2 mV/°C, corte, saturação,
+terminais abertos, I<sub>CBO</sub> com a temperatura e KCL em toda a faixa dos controles), além do dicionário,
+da ausência de dependências externas e do preparo offline. Validação: **experimental**, sem
+evidência independente além desses testes.
+
+> **EN:** BJT device laboratory (NPN and PNP carriers, injection, diffusion, recombination,
+> leakage, operating regions and common-emitter curves) contributed by Renan Duarte under the
+> MIT license. Byte-identical copy of the supplied file (no transforms, no external requests);
+> EN/ES presentation through the legacy translation layer with numeric templates; experimental
+> validation. Based on Boylestad & Nashelsky (11th ed., 2013), with Razavi, Sedra and Malvino.
+> The code, graphics and animations were generated with AI assistance.
+
 ## Modelos: descrição por inspeção, sem certificação
 
 - **SISO**: consulte `SISO.md`. Espaço de estados, Bode, lugar das raízes e

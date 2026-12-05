@@ -387,6 +387,111 @@
     ]
   },
   {
+    "id": "bjt-lab",
+    "title": {
+      "en": "Bipolar Junction Transistor Lab",
+      "pt-BR": "Laboratório de TBJs",
+      "es": "Laboratorio de BJT"
+    },
+    "description": {
+      "en": "Explore the NPN and PNP bipolar junction transistor: electrons and holes, majority and minority carriers, injection, diffusion, recombination, leakage current, operating regions and common-emitter characteristic curves.",
+      "pt-BR": "Explore o transistor bipolar de junção NPN e PNP: elétrons e lacunas, portadores majoritários e minoritários, injeção, difusão, recombinação, corrente de fuga, regiões de operação e curvas características em emissor comum.",
+      "es": "Explora el transistor bipolar de unión NPN y PNP: electrones y huecos, portadores mayoritarios y minoritarios, inyección, difusión, recombinación, corriente de fuga, regiones de operación y curvas características en emisor común."
+    },
+    "category": "analog-electronics",
+    "keywords": {
+      "en": [
+        "BJT",
+        "transistor",
+        "NPN",
+        "PNP",
+        "carriers",
+        "Ebers-Moll",
+        "characteristic curves"
+      ],
+      "pt-BR": [
+        "TBJ",
+        "transistor",
+        "NPN",
+        "PNP",
+        "portadores",
+        "Ebers-Moll",
+        "curvas características"
+      ],
+      "es": [
+        "BJT",
+        "transistor",
+        "NPN",
+        "PNP",
+        "portadores",
+        "Ebers-Moll",
+        "curvas características"
+      ]
+    },
+    "path": "simulators/analog-electronics/bjt-lab/index.html",
+    "thumbnail": "assets/images/bjt-lab.svg",
+    "authors": [
+      "Renan Rodrigo Duarte"
+    ],
+    "contributors": [],
+    "version": "1.0.0",
+    "created": "2026-12-05",
+    "updated": "2026-12-05",
+    "difficulty": "beginner",
+    "languages": [
+      "pt-BR",
+      "en",
+      "es"
+    ],
+    "status": "available",
+    "validation": [
+      "experimental"
+    ],
+    "validationEvidence": [],
+    "references": [
+      {
+        "title": {
+          "en": "BOYLESTAD, R. L.; NASHELSKY, L. Dispositivos Eletrônicos e Teoria de Circuitos. 11th ed. Pearson, 2013.",
+          "pt-BR": "BOYLESTAD, R. L.; NASHELSKY, L. Dispositivos Eletrônicos e Teoria de Circuitos. 11ª ed. Pearson, 2013.",
+          "es": "BOYLESTAD, R. L.; NASHELSKY, L. Dispositivos Eletrônicos e Teoria de Circuitos. 11.ª ed. Pearson, 2013."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "RAZAVI, B. Fundamentos de Microeletrônica. 2nd ed. Grupo GEN, 2017.",
+          "pt-BR": "RAZAVI, B. Fundamentos de Microeletrônica. 2ª ed. Grupo GEN, 2017.",
+          "es": "RAZAVI, B. Fundamentos de Microeletrônica. 2.ª ed. Grupo GEN, 2017."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "SEDRA, A. S. Microeletrônica. 5th ed. Prentice-Hall do Brasil (Pearson), 2011.",
+          "pt-BR": "SEDRA, A. S. Microeletrônica. 5ª ed. Prentice-Hall do Brasil (Pearson), 2011.",
+          "es": "SEDRA, A. S. Microeletrônica. 5.ª ed. Prentice-Hall do Brasil (Pearson), 2011."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "MALVINO, A. P. Eletrônica: diodos, transistores e amplificadores. 7th ed. São Paulo: AMGH, 2011.",
+          "pt-BR": "MALVINO, A. P. Eletrônica: diodos, transistores e amplificadores. 7ª ed. São Paulo: AMGH, 2011.",
+          "es": "MALVINO, A. P. Eletrônica: diodos, transistores e amplificadores. 7.ª ed. São Paulo: AMGH, 2011."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "The code, graphics and animations were generated with AI assistance.",
+          "pt-BR": "O código, os gráficos e as animações foram gerados com auxílio de IA.",
+          "es": "El código, los gráficos y las animaciones se generaron con ayuda de IA."
+        },
+        "url": null
+      }
+    ]
+  },
+  {
     "id": "bjt-amp",
     "title": {
       "en": "Common-Emitter BJT Amplifier",
