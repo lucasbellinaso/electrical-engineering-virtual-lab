@@ -4,12 +4,12 @@
 // Worker; the figures go to the Script Studio's own Figures panel (tabs, grid, datatips, PNG/SVG, expand, separate window), passed in as `figures`.
 // No eval, no innerHTML.
 import {acBodeSpec, tranWaveformSpec} from '../../assets/js/circuits/analysis-figures.js';
-import {parseSpiceNumber, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.112';
-import {analysisLines} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.112';
+import {parseSpiceNumber, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.113';
+import {analysisLines} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.113';
 import {validateTran} from '../../assets/js/circuits/linear-transient.js';
 import {acFrequencyGrid} from '../../assets/js/circuits/linear-ac.js';
 import {tranSignals, acSignals} from '../../assets/js/circuits/meter-signals.js';
-import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.112';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.113';
 
 export const SIM_TYPES = Object.freeze(['op', 'ac', 'tran']);
 export const SIM_DEFAULTS = Object.freeze({tran: {tstop: '10m', tstep: '', tstart: '0', tmax: '0', uic: false}, ac: {sweep: 'dec', points: '20', fstart: '10', fstop: '1meg'}});

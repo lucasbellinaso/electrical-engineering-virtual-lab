@@ -1,8 +1,8 @@
 // Circuit editor shell: left dock (Components), centre (toolbar + canvas), right dock (Netlist, Results).
 // Panels collapse; the docks and the netlist resize by pointer or keyboard; sizes and collapsed state are saved per viewer.
 // Generic maths and DOM helpers: assets/js/ui/panel-layout*.js (shared with the Script Studio layout maths).
-import {boundsPx, clampPx, parsePanelState, serializePanelState} from '../../assets/js/ui/panel-layout-core.js?v=1.1.112';
-import {bindSplitter, bindCollapse} from '../../assets/js/ui/panel-layout.js?v=1.1.112';
+import {boundsPx, clampPx, parsePanelState, serializePanelState} from '../../assets/js/ui/panel-layout-core.js?v=1.1.113';
+import {bindSplitter, bindCollapse} from '../../assets/js/ui/panel-layout.js?v=1.1.113';
 
 export const STORAGE_KEY = 'eevl-circuit-editor-layout';
 export const SPEC = Object.freeze({

@@ -3,7 +3,7 @@
 // blocks the <style> that style-mod injects into the document; in a ShadowRoot it uses adoptedStyleSheets). If CodeMirror cannot
 // be loaded, a <textarea> with the same API is used (no gutter markers, diagnostics only in the list).
 // API: {kind, getText, setText(text,{preserve}), setReadOnly, setDiagnostics([{line,message}]), focus, hasFocus, goToLine, select, setLabel, destroy}
-import {matchLine, minimalChange} from './netlist-text-core.js?v=1.1.112';
+import {matchLine, minimalChange} from './netlist-text-core.js?v=1.1.113';
 
 const CM_URL = '../../assets/vendor/codemirror/index.js';
 

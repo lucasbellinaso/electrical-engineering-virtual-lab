@@ -4,11 +4,11 @@
 //  diagram -> text: any document change that does not come from this panel regenerates the text (scroll and caret line kept);
 //                   with unapplied text it only raises the "Reload text / Keep editing" banner.
 // "Show layout comments" off: the `* @...` lines stay in the document (merged back before applying) and are only hidden from view.
-import {buildNetlist, NetlistError} from '../../assets/js/editor/domains/analog.js?v=1.1.112';
-import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.112';
-import {EditorError} from '../../assets/js/editor/document.js?v=1.1.112';
-import {createNetlistEditor} from './netlist-editor.js?v=1.1.112';
-import {splitLayout, mergeLayout, describeDiagnostic} from './netlist-text-core.js?v=1.1.112';
+import {buildNetlist, NetlistError} from '../../assets/js/editor/domains/analog.js?v=1.1.113';
+import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.113';
+import {EditorError} from '../../assets/js/editor/document.js?v=1.1.113';
+import {createNetlistEditor} from './netlist-editor.js?v=1.1.113';
+import {splitLayout, mergeLayout, describeDiagnostic} from './netlist-text-core.js?v=1.1.113';
 
 export const DEBOUNCE_MS = 400;
 export const LAYOUT_KEY = 'eevl-circuit-editor-netlist-layout';

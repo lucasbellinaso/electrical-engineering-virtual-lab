@@ -1,7 +1,7 @@
 // Domain-agnostic document model of the generic visual editor (experimental, no app consumer yet).
 // Pure logic, no DOM. See docs/VISUAL-EDITOR.md (sections 2.1, 3, 6) and docs/API.md.
-import {indexNets} from '../schematic/connectivity.js?v=1.1.112';
-import {followEnds, isOrthogonalPath, orthogonalizePath} from './wire-geometry.js?v=1.1.112';
+import {indexNets} from '../schematic/connectivity.js?v=1.1.113';
+import {followEnds, isOrthogonalPath, orthogonalizePath} from './wire-geometry.js?v=1.1.113';
 
 export const FORMAT = 'eevl-editor-document';
 export const FORMAT_VERSION = 4;

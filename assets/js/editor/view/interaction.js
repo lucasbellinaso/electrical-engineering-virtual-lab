@@ -1,7 +1,7 @@
 // Pure interaction helpers of the editor view (no DOM, domain-agnostic): click/drag discrimination, hit-testing on
 // wires, wire-target snapping, label placement and ghost placement. Coordinates are document units (y down).
-import {snap, snapPoint, distToSegment, transformBBox, pointInRect} from './geometry.js?v=1.1.112';
-import {simplifyPath} from '../wire-geometry.js?v=1.1.112';
+import {snap, snapPoint, distToSegment, transformBBox, pointInRect} from './geometry.js?v=1.1.113';
+import {simplifyPath} from '../wire-geometry.js?v=1.1.113';
 
 /** Movement (screen px) after which a press counts as a drag, per pointer type. */
 export const DRAG_PX = Object.freeze({mouse: 4, pen: 5, touch: 9});

@@ -1,6 +1,6 @@
 // Orthogonal wire routing for the editor view: reuses schematic/routing.js (bounded A*) with an L-shape fallback.
 // Pure (no DOM). Wire vertices are interior points only; endpoints come from the ports.
-import {routePair} from '../../schematic/routing.js?v=1.1.112';
+import {routePair} from '../../schematic/routing.js?v=1.1.113';
 
 const eq = (a, b) => a.x === b.x && a.y === b.y;
 const dedupe = (pts) => pts.filter((p, i) => i === 0 || !eq(p, pts[i - 1]));
@@ -32,9 +32,9 @@ export function routeVertices(a, b, rects = [], foreignPins = [], {clearance = 1
 
 // ---------------------------------------------------------------------------------------------------------------
 // Freehand trace -> orthogonal polyline, and click-click routing preview. Pure (no DOM).
-import {simplifyPath, asRect, samePoint} from '../wire-geometry.js?v=1.1.112';
-import {crossesRect} from '../../schematic/geometry.js?v=1.1.112';
-import {snap} from './geometry.js?v=1.1.112';
+import {simplifyPath, asRect, samePoint} from '../wire-geometry.js?v=1.1.113';
+import {crossesRect} from '../../schematic/geometry.js?v=1.1.113';
+import {snap} from './geometry.js?v=1.1.113';
 
 /**
  * orthogonalizeTrace(points, {grid=10, start, end, bendPenalty=2}) -> full polyline [start, ..., end].

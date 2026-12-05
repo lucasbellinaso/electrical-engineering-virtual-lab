@@ -1,6 +1,6 @@
 // Pure geometry helpers of the editor view (no DOM): snapping, viewBox math, hit-testing, marquee.
 // Coordinates are document coordinates (integers on the grid, y down). See docs/API.md (editor view).
-import {transformPoint} from '../document.js?v=1.1.112';
+import {transformPoint} from '../document.js?v=1.1.113';
 
 const norm = (n) => (Object.is(n, -0) ? 0 : n);
 /** Round to the nearest multiple of `grid` (ties up); never returns -0. */

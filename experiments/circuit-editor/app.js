@@ -1,19 +1,19 @@
 // EEVL circuit editor (experimental page): palette + canvas + inspector + editable netlist (two-way sync) + operating point.
 // Wires the generic editor (assets/js/editor/) to the analog domain package. No eval, no innerHTML.
-import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.112';
-import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.112';
-import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.112';
-import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.112';
-import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.112';
+import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.113';
+import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.113';
+import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.113';
+import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.113';
+import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.113';
 import {createFigurePanel} from '../script-studio/figures.js?v=1.1.90';
-import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.112';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.113';
 import {metersOf, meterValues, readingText} from '../../assets/js/circuits/meter-signals.js';
 import {createCircuitAnalysisExecution} from '../../assets/js/circuits/analysis-execution.js';
-import {initShell} from './shell.js?v=1.1.112';
-import {initMobile} from './mobile.js?v=1.1.112';
-import {initSimulation} from './simulation.js?v=1.1.112';
-import {initNetlistPanel} from './netlist-panel.js?v=1.1.112';
-import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.112';
+import {initShell} from './shell.js?v=1.1.113';
+import {initMobile} from './mobile.js?v=1.1.113';
+import {initSimulation} from './simulation.js?v=1.1.113';
+import {initNetlistPanel} from './netlist-panel.js?v=1.1.113';
+import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.113';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const $ = (sel) => document.querySelector(sel);
