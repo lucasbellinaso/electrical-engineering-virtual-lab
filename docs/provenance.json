@@ -58,11 +58,11 @@
     {
       "id": "fet-lab",
       "source": ".github/sources/fet-lab/laboratorio_fets.html",
-      "sourceSha256": "d7bdf0ce9fa895fa8215567489915ad616578de85a6de2e98fe91a86631f452b",
+      "sourceSha256": "e9f3ec953f4c7a1e214bd1d1deaeace8627083e73673dd5ec4be2f92d2ec9300",
       "integrated": "simulators/analog-electronics/fet-lab/app.html",
-      "integratedSha256": "baa07f4c4d0f21d6aa85d3aa26f3b6c496f1fc12ba46f686d302e0ef0430417a",
+      "integratedSha256": "e9748e0f081432dd86dc202ef57e48db4c8fff95a38b514d2e29a760703308a0",
       "changes": [
-        "Removed two external Google Fonts link tags (preconnect and stylesheet); existing CSS font fallback applies. Model, interface and scripts unchanged; the original is preserved in .github/sources/fet-lab/."
+        "Removed the SCORM 1.2 completion script (only active inside a learning management system; it finds no API on the site and does nothing). Model, interface and the other scripts unchanged; the original is preserved in .github/sources/fet-lab/. Since the 2026-12-05 update the supplied file uses system fonts and has no external requests."
       ]
     },
     {

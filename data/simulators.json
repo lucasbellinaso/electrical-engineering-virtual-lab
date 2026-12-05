@@ -319,9 +319,9 @@
       "es": "Laboratorio de FETs"
     },
     "description": {
-      "en": "Explore the n-channel JFET and depletion and enhancement MOSFETs: device cross-section, depletion, pinch-off, carriers and characteristic curves.",
-      "pt-BR": "Explore o JFET e os MOSFETs tipo depleção e tipo intensificação de canal n: seção transversal, depleção, pinch-off, portadores e curvas características.",
-      "es": "Explora el JFET y los MOSFET de empobrecimiento y de enriquecimiento de canal n: sección transversal, agotamiento, estrangulamiento, portadores y curvas características."
+      "en": "Explore n-channel and p-channel JFETs and depletion and enhancement MOSFETs: device cross-section, depletion, pinch-off, carriers and characteristic curves.",
+      "pt-BR": "Explore o JFET e os MOSFETs tipo depleção e tipo intensificação, de canal n e de canal p: seção transversal, depleção, pinch-off, portadores e curvas características.",
+      "es": "Explora el JFET y los MOSFET de empobrecimiento y de enriquecimiento, de canal n y de canal p: sección transversal, agotamiento, estrangulamiento, portadores y curvas características."
     },
     "category": "analog-electronics",
     "keywords": {
@@ -353,9 +353,9 @@
       "Renan Rodrigo Duarte"
     ],
     "contributors": [],
-    "version": "1.0.0",
+    "version": "1.1.0",
     "created": "2026-12-04",
-    "updated": "2026-12-04",
+    "updated": "2026-12-05",
     "difficulty": "beginner",
     "languages": [
       "pt-BR",
@@ -378,9 +378,33 @@
       },
       {
         "title": {
-          "en": "The animation code was generated with AI.",
-          "pt-BR": "O código das animações foi gerado por IA.",
-          "es": "El código de las animaciones fue generado por IA."
+          "en": "RAZAVI, B. Fundamentos de Microeletrônica. 2nd ed. Grupo GEN, 2017.",
+          "pt-BR": "RAZAVI, B. Fundamentos de Microeletrônica. 2ª ed. Grupo GEN, 2017.",
+          "es": "RAZAVI, B. Fundamentos de Microeletrônica. 2.ª ed. Grupo GEN, 2017."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "SEDRA, A. S. Microeletrônica. 5th ed. Prentice-Hall do Brasil (Pearson), 2011.",
+          "pt-BR": "SEDRA, A. S. Microeletrônica. 5ª ed. Prentice-Hall do Brasil (Pearson), 2011.",
+          "es": "SEDRA, A. S. Microeletrônica. 5.ª ed. Prentice-Hall do Brasil (Pearson), 2011."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "MALVINO, A. P. Eletrônica: diodos, transistores e amplificadores. 7th ed. São Paulo: AMGH, 2011.",
+          "pt-BR": "MALVINO, A. P. Eletrônica: diodos, transistores e amplificadores. 7ª ed. São Paulo: AMGH, 2011.",
+          "es": "MALVINO, A. P. Eletrônica: diodos, transistores e amplificadores. 7.ª ed. São Paulo: AMGH, 2011."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "The code, graphics and animations were generated with AI assistance.",
+          "pt-BR": "O código, os gráficos e as animações foram gerados com auxílio de IA.",
+          "es": "El código, los gráficos y las animaciones se generaron con ayuda de IA."
         },
         "url": null
       }

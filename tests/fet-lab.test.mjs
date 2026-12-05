@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 import {messages, patterns} from '../assets/js/legacy-locales/fet-lab.js';
 import {translateText} from '../assets/js/legacy-i18n.js';
+import {integrateFetLab} from './helpers/fet-lab-reference.mjs';
 
 const root = new URL('../', import.meta.url);
 const read = path => readFile(new URL(path, root), 'utf8');
@@ -172,7 +173,13 @@ test('static labels, ARIA names, region names and caption fragments are translat
     ['Equação do dispositivo', 'Device equation', 'Ecuación del dispositivo'],
     ['Saturação (pinch-off).', 'Saturation (pinch-off).', 'Saturación (pinch-off).'],
     ['canal n induzido', 'induced n channel', 'canal n inducido'],
-    ['canal esvaziado', 'channel depleted', 'canal vaciado']
+    ['canal esvaziado', 'channel depleted', 'canal vaciado'],
+    ['Tipo de canal', 'Channel type', 'Tipo de canal'],
+    ['Canal p', 'p channel', 'Canal p'],
+    ['JFET de canal p', 'p-channel JFET', 'JFET de canal p'],
+    ['MOSFET tipo intensificação, canal p', 'Enhancement-mode MOSFET, p-channel', 'MOSFET de enriquecimiento, canal p'],
+    ['canal p induzido', 'induced p channel', 'canal p inducido'],
+    ['elétrons repelidos (depleção)', 'electrons repelled (depletion)', 'electrones repelidos (agotamiento)']
   ];
   for (const [pt, en, es] of expected) {
     assert.equal(translateText(pt, 'en'), en, pt);
@@ -188,6 +195,23 @@ test('numeric caption patterns keep the values and translate the sentence around
   assert.equal(translateText('fica em 2,50 mA.', 'en'), 'stays at 2,50 mA.');
   assert.equal(translateText('fica em 2,50 mA.', 'es'), 'se mantiene en 2,50 mA.');
   assert.equal(translateText('= 1,50 mA cresce com V', 'en'), '= 1,50 mA rises with V');
+});
+
+test('p-channel captions name holes as carriers and keep the absolute-value bars and numbers', () => {
+  const cutoff = '= 4 V: as regiões de depleção das duas junções se encontram em todo o comprimento do canal. Não há caminho para as lacunas e I';
+  assert.match(translateText(cutoff, 'en'), /^= 4 V: .* no path for the holes and I$/);
+  assert.match(translateText(cutoff, 'es'), /^= 4 V: .* camino para los huecos e I$/);
+  assert.equal(translateText('| = 2,50 V. (Com V', 'en'), '| = 2,50 V. (With V');
+  assert.equal(translateText('= 3,73 mA cresce com |V', 'es'), '= 3,73 mA crece con |V');
+  assert.equal(translateText('fica em 2,00 mA. No canal p o sentido definido de I', 'en'), 'stays at 2,00 mA. In the p channel the defined direction of I');
+  assert.match(translateText('= 0 o canal parte com a largura máxima. As lacunas apenas se agitam termicamente: sem campo longitudinal não há deriva e I', 'en'), /Holes only move thermally/);
+});
+
+test('the site copy differs from the supplied file only by the SCORM completion script', async () => {
+  const source = await read('.github/sources/fet-lab/laboratorio_fets.html');
+  assert.match(source, /LMSInitialize/, 'the supplied file keeps its SCORM snippet');
+  assert.equal(/LMS|SCORM/.test(app), false, 'app.html has no LMS calls');
+  assert.equal(app, integrateFetLab(source));
 });
 
 test('the wrapper keeps the contributed-app notice and declares the three catalog languages', async () => {

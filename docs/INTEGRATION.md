@@ -78,6 +78,31 @@ parâmetros publicados), o dicionário de tradução, a ausência de URLs extern
 > external Google Fonts links; EN/ES presentation through the legacy translation layer; experimental validation.
 > Based on Boylestad & Nashelsky (11th ed., 2013). The animation code was generated with AI.
 
+**Atualização de 05/12/2026 (canal p e novo visual).** O autor enviou nova versão do mesmo
+arquivo, que passa a ser também a cópia usada nas aulas: seletor **Canal n / Canal p** (endereços
+`#jfet-p`, `#depl-p`, `#enh-p`), barra de abas com botão “Tema”, fontes do sistema (sem Google
+Fonts), legenda com cores fixas por material e rodapé com nota do modelo, referências (Boylestad,
+Razavi, Sedra, Malvino), autoria e nota sobre o uso de IA, como nos demais apps do autor. No canal p
+o estado interno continua no equivalente de canal n e só a apresentação muda, com as convenções
+do Boylestad: V<sub>P</sub> &gt; 0 e V<sub>T</sub> &lt; 0, eixos de V<sub>GS</sub> e V<sub>DS</sub> negativos e I<sub>D</sub> positivo com sentido
+definido entrando pela fonte. As funções do modelo (`DEV`, `ID`, `region`, `vovOf`, `Kof`, `profile`,
+`pinchLen`) e os parâmetros não mudaram; os testes existentes continuam valendo sem alteração.
+A única transformação do HTML recebido passa a ser a remoção do script SCORM 1.2 (marca o recurso
+como concluído quando o arquivo roda dentro de um ambiente virtual de aprendizagem; fora dele não
+encontra a API e não faz nada), descrita em `provenance.json` e verificada por
+`tests/helpers/fet-lab-reference.mjs`. O arquivo recebido em `.github/sources/fet-lab/` é o do autor,
+sem alterações. O dicionário `fet-lab.js` ganhou os textos do canal p (lacunas como portadores,
+barras de módulo nas legendas numéricas) e da nota do modelo; o app foi percorrido em navegador
+headless (três dispositivos, canais n e p, grade de V<sub>GS</sub> × V<sub>DS</sub> cobrindo corte, região ôhmica e
+saturação) e nenhum texto em português ficou sem tradução, exceto nomes próprios, títulos das
+referências e símbolos.
+
+> **EN (2026-12-05 update):** new version of the supplied file with an n/p channel selector,
+> theme button, system fonts and an author footer (model note, references, AI note). The p channel
+> keeps the n-equivalent internal state and only changes the presentation (Boylestad conventions).
+> Model functions and parameters are unchanged. The only transform is now the removal of the SCORM 1.2
+> completion script, which does nothing outside a learning management system.
+
 ## Amplificador emissor-comum com TBJ (contribuição, 05/12/2026)
 
 O simulador de amplificadores emissor-comum com TBJ (`bjt-amp`: polarização fixa, estável
