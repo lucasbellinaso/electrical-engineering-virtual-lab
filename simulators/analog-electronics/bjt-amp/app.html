@@ -497,7 +497,29 @@ const PRESETS={
   e4:{name:'Exemplo 4: estável do emissor com carga, sem Cᴇ',topo:'emitter',VCC:20,RB:470e3,RC:2.2e3,RE:560,CE:false,load:true,RO:1e3,Rs:0,beta:120,VBE:.7,roMode:'val',ro:50e3,amp:.01},
   e5:{name:'Exemplo 5: divisor de tensão com fonte Rs e carga',topo:'divider',VCC:12,R1:47e3,R2:10e3,RC:2.7e3,RE:1e3,CE:true,load:true,RO:10e3,Rs:600,beta:150,VBE:.7,roMode:'va',VA:120,amp:.0015},
   e6:{name:'Exemplo 6: realimentação do coletor',topo:'feedback',VCC:10,RF:250e3,RC:4.7e3,RE:1.2e3,CE:true,load:false,Rs:0,beta:90,VBE:.7,roMode:'val',ro:100e3,amp:.001},
-  e7:{name:'Exemplo 7: PNP com divisor de tensão',type:'pnp',topo:'divider',VCC:18,R1:47e3,R2:10e3,RC:2.4e3,RE:1.1e3,CE:true,load:false,Rs:0,beta:120,VBE:.7,roMode:'val',ro:60e3,amp:.001}
+  e7:{name:'Exemplo 7: PNP com divisor de tensão',type:'pnp',topo:'divider',VCC:18,R1:47e3,R2:10e3,RC:2.4e3,RE:1.1e3,CE:true,load:false,Rs:0,beta:120,VBE:.7,roMode:'val',ro:60e3,amp:.001},
+  b41:{name:'Ex. 4.1: polarização fixa (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.001,topo:'fixed',VCC:12,RB:240e3,RC:2.2e3,beta:50},
+  m41:{name:'Probl. 4.1: polarização fixa (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.001,topo:'fixed',VCC:16,RB:510e3,RC:1.8e3,beta:120},
+  m511:{name:'Probl. 5.11: polarização fixa com rₒ',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.001,topo:'fixed',VCC:12,RB:220e3,RC:2.2e3,beta:60,roMode:'val',ro:20e3},
+  m534:{name:'Probl. 5.34: polarização fixa com carga',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.001,topo:'fixed',VCC:18,RB:680e3,RC:3.3e3,beta:100,load:true,RO:4.7e3},
+  m536:{name:'Probl. 5.36: polarização fixa com fonte Rs',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.001,topo:'fixed',VCC:12,RB:1e6,RC:3e3,beta:180,Rs:600},
+  b44:{name:'Ex. 4.4: estável do emissor (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'emitter',VCC:20,RB:430e3,RC:2e3,RE:1e3,beta:50},
+  m48:{name:'Probl. 4.8: estável do emissor (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'emitter',VCC:20,RB:270e3,RC:470,RE:2.2e3,beta:125},
+  b83:{name:'Ex. 8.3: estável do emissor sem Cᴇ',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'emitter',VCC:20,RB:470e3,RC:2.2e3,RE:560,beta:120,roMode:'val',ro:40e3},
+  b84:{name:'Ex. 8.4: estável do emissor com Cᴇ',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.001,topo:'emitter',VCC:20,RB:470e3,RC:2.2e3,RE:560,CE:true,beta:120,roMode:'val',ro:40e3},
+  m519:{name:'Probl. 5.19: estável do emissor com rₒ',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'emitter',VCC:20,RB:390e3,RC:2.2e3,RE:1.2e3,beta:140,roMode:'val',ro:20e3},
+  m540:{name:'Probl. 5.40: estável do emissor com fonte Rs e carga',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'emitter',VCC:18,RB:680e3,RC:3e3,RE:820,beta:110,load:true,RO:4.7e3,Rs:600},
+  b47:{name:'Ex. 4.7: divisor de tensão (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'divider',VCC:22,R1:39e3,R2:3.9e3,RC:10e3,RE:1.5e3,beta:140},
+  m415:{name:'Probl. 4.15: divisor de tensão (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'divider',VCC:16,R1:62e3,R2:9.1e3,RC:3.9e3,RE:680,beta:80},
+  m422:{name:'Probl. 4.22: divisor de tensão (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'divider',VCC:18,R1:39e3,R2:8.2e3,RC:3.3e3,RE:1e3,beta:120},
+  b85:{name:'Ex. 8.5: divisor de tensão sem Cᴇ',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'divider',VCC:16,R1:90e3,R2:10e3,RC:2.2e3,RE:680,beta:210,roMode:'val',ro:50e3},
+  m523:{name:'Probl. 5.23: divisor de tensão sem Cᴇ',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'divider',VCC:16,R1:430e3,R2:120e3,RC:4.7e3,RE:1.2e3,beta:200},
+  m538:{name:'Probl. 5.38: divisor de tensão com Cᴇ e carga',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.001,topo:'divider',VCC:16,R1:68e3,R2:16e3,RC:2.2e3,RE:750,CE:true,beta:100,load:true,RO:5.6e3},
+  m427:{name:'Probl. 4.27: realimentação do coletor (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'feedback',VCC:16,RF:270e3,RC:3.6e3,RE:1.2e3,beta:120},
+  m429:{name:'Probl. 4.29: realimentação do coletor (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'feedback',VCC:30,RF:550e3,RC:8.2e3,RE:1.8e3,beta:180},
+  m431:{name:'Probl. 4.31: realimentação do coletor (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'feedback',VCC:22,RF:470e3,RC:9.1e3,RE:9.1e3,beta:90},
+  m454:{name:'Probl. 4.54: PNP com polarização fixa (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.001,type:'pnp',topo:'fixed',VCC:12,RB:510e3,RC:3.3e3,beta:100},
+  m455:{name:'Probl. 4.55: PNP com divisor de tensão (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,type:'pnp',topo:'divider',VCC:22,R1:82e3,R2:16e3,RC:2.2e3,RE:750,beta:220}
 };
 const TOPO={fixed:'Polarização fixa',emitter:'Polarização estável do emissor',divider:'Polarização por divisor de tensão',feedback:'Polarização por realimentação do coletor'};
 
@@ -551,8 +573,11 @@ function buildControls(){
     }
     if(f.type==='sel'||f.type==='preset'){
       d.className='sel';
-      const opts=f.type==='preset'?[['','— escolha —'],...Object.entries(PRESETS).map(([k,v])=>[k,v.name.replace('C_E','Cᴇ')])]:f.opts;
-      d.innerHTML=`<label for="s_${f.k}">${f.lab}</label><select id="s_${f.k}">${opts.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select>`;
+      const opts=f.type==='preset'?[['','— escolha —'],...Object.entries(PRESETS).map(([k,v])=>[k,v.name.replace('C_E','Cᴇ'),v.grp])]:f.opts;
+      const GRP={livro:'Exercícios do Boylestad (Ex. = livro, 7ª ed.; Probl. = solucionário, 11ª ed.)'};let html='',og=null;
+      for(const o of opts){if((o[2]||null)!==og){if(og)html+='</optgroup>';og=o[2]||null;if(og)html+=`<optgroup label="${GRP[og]}">`;}html+=`<option value="${o[0]}">${o[1]}</option>`;}
+      if(og)html+='</optgroup>';
+      d.innerHTML=`<label for="s_${f.k}">${f.lab}</label><select id="s_${f.k}">${html}</select>`;
       fs.appendChild(d);const s=d.querySelector('select');
       if(f.type==='sel'){s.value=P[f.k];s.addEventListener('change',()=>{P[f.k]=s.value;sync();update();});}
       else s.addEventListener('change',()=>{if(s.value)loadPreset(s.value);});
@@ -580,7 +605,7 @@ function sync(){
   }
   document.querySelectorAll('nav.tabs a').forEach(a=>a.setAttribute('aria-current',a.dataset.t===P.topo?'page':'false'));
 }
-function loadPreset(k){const pr=PRESETS[k];P.type='npn';for(const [kk,v] of Object.entries(pr))if(kk!=='name')P[kk]=v;
+function loadPreset(k){const pr=PRESETS[k];P.type='npn';for(const [kk,v] of Object.entries(pr))if(kk!=='name'&&kk!=='grp')P[kk]=v;
   if(location.hash!=='#'+P.topo)history.replaceState(null,'','#'+P.topo);sync();update();}
 
 /* ---------- MathML ---------- */
@@ -1142,7 +1167,7 @@ function fit(cv){const r=cv.getBoundingClientRect();const dpr=Math.min(2,window.
   const w=Math.max(10,Math.round(r.width*dpr)),h=Math.max(10,Math.round(r.height*dpr));if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
   const ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);return{ctx,W:r.width,H:r.height};}
 function nice(x){const e=Math.pow(10,Math.floor(Math.log10(x))),f=x/e;return (f<1.5?1:f<3?2:f<7?5:10)*e;}
-function ticks(lo,hi,n=5){const st=nice((hi-lo)/n);const t=[];for(let v=Math.ceil(lo/st-1e-9)*st;v<=hi+1e-9;v+=st)t.push(+v.toPrecision(12));return t;}
+function ticks(lo,hi,n=5){const st=nice((hi-lo)/n);const t=[];if(!(st>0)||!isFinite(st))return [lo,hi];const eps=st*1e-6;for(let v=Math.ceil(lo/st-1e-9)*st;v<=hi+eps&&t.length<60;v+=st)t.push(+v.toPrecision(12));return t;}
 function txt(ctx,s,x,y,al='left',bl='alphabetic',col=C.muted,size=11,font=C.font){ctx.fillStyle=col;ctx.font=`${size}px ${font}`;ctx.textAlign=al;ctx.textBaseline=bl;ctx.fillText(s,x,y);}
 function txtS(ctx,s,x,y,al,col){ // "I_C (mA)": letras após _ viram subscrito
   const parts=[];s.split(/(_[^ ()]+)/).forEach(t=>{if(t)parts.push(t[0]==='_'?[t.slice(1),1]:[t,0]);});
@@ -1233,7 +1258,8 @@ function drawWave(){
   const strip=(i,series,lab,sym)=>{
     const bx={...bx0,y:top+i*(hh+gap),h:hh};
     let lo=Infinity,hi=-Infinity;for(const s of series)for(const v of s.d){if(isFinite(v)){lo=Math.min(lo,v);hi=Math.max(hi,v);}}
-    if(sym){const m=Math.max(Math.abs(lo),Math.abs(hi),1e-12)*1.15;lo=-m;hi=m;}else{const pad=(hi-lo||Math.abs(hi)||1)*.15;lo=Math.max(0,lo-pad);hi=hi+pad;}
+    const minSpan=series[0].u==='A'?1e-6:1e-3; // escala mínima: 1 µA ou 1 mV
+    if(sym){const m=Math.max(Math.abs(lo),Math.abs(hi),minSpan/2)*1.15;lo=-m;hi=m;}else{const pad=Math.max(hi-lo,minSpan)*.15;lo=Math.max(0,lo-pad);hi=Math.max(hi+pad,lo+minSpan);}
     const m=Math.max(Math.abs(lo),Math.abs(hi));const [ys,yu]=unitScale(m,series[0].u);
     const {X,Y}=frame(ctx,bx,[0,T*tsc[0]],[lo*ys,hi*ys],i===2?'t / T (períodos do sinal)':'',`${lab} (${yu})`,v=>sig(v,3),i===2?(v=>sig(v,3)):null);
     clipBox(ctx,bx);

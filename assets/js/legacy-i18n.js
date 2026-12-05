@@ -232,10 +232,10 @@ export function translateFrame(frame, language) {
     const translated = localTranslate(original, language);
     if (translated !== current) n.nodeValue = translated;
   }
-  for (const el of doc.querySelectorAll('[title],[aria-label],[placeholder],[alt],[data-title]')) {
+  for (const el of doc.querySelectorAll('[title],[aria-label],[placeholder],[alt],[data-title],optgroup[label]')) {
     let saved = originalAttributes.get(el);
     if (!saved) { saved = new Map(); originalAttributes.set(el, saved); }
-    for (const attr of ['title','aria-label','placeholder','alt','data-title']) {
+    for (const attr of ['title','aria-label','placeholder','alt','data-title','label']) {
       if (!el.hasAttribute(attr)) continue;
       const current = el.getAttribute(attr);
       const original = sourceText(saved.get(attr), current);
@@ -294,7 +294,7 @@ if (frame) {
         queued = true;
         requestAnimationFrame(() => { queued = false; update(); });
       });
-      observer.observe(doc.body, {subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','placeholder','alt','data-title']});
+      observer.observe(doc.body, {subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','placeholder','alt','data-title','label']});
       observedDocument = doc;
     }
     redrawPresentation(win);

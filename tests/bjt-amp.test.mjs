@@ -161,6 +161,8 @@ test('static labels, computed captions and canvas labels are translated, keeping
     ['Exemplo 7: PNP com divisor de tensão', 'Example 7: PNP with voltage divider', 'Ejemplo 7: PNP con divisor de voltaje'],
     ['diferença para a forma completa: 0,83%', 'difference from the complete form: 0,83%', 'diferencia con la forma completa: 0,83%'],
     ['✓ vale aqui: β = 120 (erro relativo ≈ 1/β = 0,83%)', '✓ holds here: β = 120 (relative error ≈ 1/β = 0,83%)', '✓ vale aquí: β = 120 (error relativo ≈ 1/β = 0,83%)'],
+    ['Probl. 4.27: realimentação do coletor (CC)', 'Prob. 4.27: collector feedback (DC)', 'Probl. 4.27: retroalimentación del colector (CC)'],
+    ['Exercícios do Boylestad (Ex. = livro, 7ª ed.; Probl. = solucionário, 11ª ed.)', 'Boylestad exercises (Ex. = textbook, 7th ed.; Prob. = solutions manual, 11th ed.)', 'Ejercicios de Boylestad (Ej. = libro, 7.ª ed.; Probl. = solucionario, 11.ª ed.)'],
     ['= 12,5 mW. Distorção harmônica total na simulação: 0,42%.', '= 12,5 mW. Total harmonic distortion in the simulation: 0,42%.', '= 12,5 mW. Distorsión armónica total en la simulación: 0,42%.']
   ];
   for (const [pt, en, es] of expected) {
