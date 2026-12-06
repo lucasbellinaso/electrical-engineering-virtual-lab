@@ -30,7 +30,7 @@ export function smallSignalCards(parsed,op,gmin=DIODE_DEFAULTS.gmin){
   const cap=(name,a,b,val)=>{if(val>0&&Number.isFinite(val))cards.push(`C__ss_${name} ${a} ${b} ${num(val)}`);};
   const opDiode=new Map(op.diodes.map(d=>[d.name,d])),opFet=new Map(op.mosfets.map(d=>[d.name,d])),opBjt=new Map(op.bjts.map(d=>[d.name,d]));
   for(const d of parsed.diodes){
-    const o=opDiode.get(d.name),dep=depletion(o.v,{cj0:d.cjo,vj:d.vj,m:d.m}),gd=Math.max(o.g-gmin,0),c=dep.c+d.tt*gd;
+    const o=opDiode.get(d.name),dep=depletion(o.v,{cj0:d.cjo,vj:d.vj,m:d.m,fc:d.fc}),gd=Math.max(o.g-gmin,0),c=dep.c+d.tt*gd;
     g(`${d.name}`,d.anode,d.cathode,d.anode,d.cathode,o.g);cap(`${d.name}`,d.anode,d.cathode,c);
     devices.push({name:d.name,type:'diode',g:o.g,c});
   }
@@ -61,6 +61,7 @@ export function smallSignalCards(parsed,op,gmin=DIODE_DEFAULTS.gmin){
 /** Linear netlist text equivalent at the operating point, or null when the circuit has no nonlinear device. */
 export function linearizeNetlist(text,{op,opOptions={},firstLineIsTitle=true}={}){
   const parsed=parseNetlist(text,{firstLineIsTitle});
+  if(parsed.behavioralSources.length)fail('NETLIST_UNSUPPORTED','Small-signal AC linearization of behavioral E/G sources is not implemented');
   for(const q of parsed.bjts)assertBjtAnalysis(q,'ac');
   if(!parsed.diodes.length&&!parsed.mosfets.length&&!parsed.bjts.length&&!parsed.switches.length)return null;
   const result=op??solveNonlinearDC(parsed,{...opOptions,firstLineIsTitle});

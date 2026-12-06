@@ -11,10 +11,18 @@ copiado. Plano: [ANALOG-SPICE-PLAN.md](ANALOG-SPICE-PLAN.md). API: [API.md](API.
 ## Cartões suportados
 
 - Elementos lineares R, C, L, V, I como em LINEAR-SPICE.md.
-- `Dnome anodo catodo modelo`: exatamente quatro campos.
-- `.model nome D(...)`: parâmetros `IS`, `N`, `CJO`, `VJ`, `M`, `TT`, `BV`, `IBV`;
+- Fontes dependentes numéricas E/G permanecem no parser linear. Fontes de tensão/corrente
+  comportamentais `E/G n+ n- VALUE={expr}` aceitam aritmética, `V(n[,n])`, comparações,
+  lógica, `IF`, `LIMIT` e parâmetros numéricos já expandidos. `LIMIT(x,y,z)` seleciona
+  o valor intermediário entre os três argumentos, inclusive quando os dois limites vêm
+  em ordem decrescente. A AST calcula derivadas analíticas por nó; não executa JavaScript.
+  `TEMP` é constante a 27 °C. `PWR(x,y)=|x|^y` é aceito pelo avaliador de parâmetros.
+- `.model nome RES(TCE=0 T_ABS=...)` aceita `T_ABS` como metadado apenas quando `TCE=0`;
+  nenhuma temperatura variável é simulada. `.model ... VSWITCH` aceita `ROFF/RON` até 1e15.
+- `Dnome anodo catodo modelo [area]`: área positiva opcional (padrão 1).
+- `.model nome D(...)`: parâmetros `LEVEL=1`, `IS`, `N`, `RS`, `ISR`, `NR`, `CJO`, `VJ`, `M`, `FC`, `TT`, `BV`, `IBV`, `IKF`, `XTI` e `EG`;
   padrões `IS=1e-14 A`, `N=1`, `BV=0 V` (sem ruptura), `IBV=1e-3 A`.
-  Capacitâncias estão descritas adiante. Parâmetros repetidos ou desconhecidos são rejeitados.
+  `RS` é resistência série real; `ISR/NR` representam recombinação e `FC` define o joelho de carga. Área multiplica `IS`, `ISR`, `IKF`, `IBV` e `CJO`, e divide `RS`. `IKF` é registrado, mas fica inativo em `LEVEL=1`; níveis 2, 200 e 2002 não são aceitos. `XTI/EG` são retidos, sem escala térmica variável. Parâmetros repetidos ou desconhecidos são rejeitados.
   Nomes de modelo não diferenciam maiúsculas de minúsculas.
 - Continuações com `+` valem para D e `.model`. Cartões após `.end` são rejeitados.
 - O único nó de terra é `"0"`. `gnd` e `GND` são nós comuns, sem tratamento especial.
@@ -23,9 +31,9 @@ copiado. Plano: [ANALOG-SPICE-PLAN.md](ANALOG-SPICE-PLAN.md). API: [API.md](API.
 
 ## Modelo
 
-Shockley com condutância mínima em paralelo: `i(v) = Is (exp(v/(n Vt)) - 1) + gmin v`,
+Corrente de junção com condutância mínima em paralelo: `i(v) = Is (exp(v/(n Vt)) − 1) + ISR (exp(v/(NR Vt)) − 1) + gmin v`,
 Vt = 0,025852 V fixo (sem temperatura). Para v/(n Vt) > 80 o exponencial é
-substituído pela continuação linear de primeira ordem, mantendo i e g finitos.
+substituído pela continuação linear de primeira ordem, mantendo i e g finitos. `RS` é um resistor explícito entre o anodo e o nó intrínseco; as cargas permanecem no nó intrínseco. `diodes[].v` é a tensão da junção.
 
 ## Algoritmo
 
@@ -34,6 +42,13 @@ cada diodo é linearizado (`g`, `Ieq`) e estampado a cada iteração. O padrão 
 é fixo: diodos entram na montagem como resistores substitutos `R__nome` de 1 ohm, cuja
 contribuição é removida dos valores, e a refatoração numérica reutiliza a análise
 simbólica.
+
+Fontes comportamentais E/G contribuem sua corrente ou restrição de tensão e as
+derivadas da AST em cada iteração de Newton. A estrutura CSC reserva posições zero
+para as derivadas antes da fatoração. O transiente inclui G na corrente estática e E
+na linha de restrição, com histórico trapezoidal consistente. Para ponto DC inicial
+de macro-modelos com múltiplos ramos, o transiente tenta source/gmin stepping após
+falha do Newton direto. AC comportamental não está implementado.
 
 - Convergência (a partir da 2ª iteração e sem limitação ativa):
   `|dx| <= tol + reltol |x|`, com tol = vntol para tensões e abstol para correntes
@@ -92,10 +107,12 @@ os prefixos `R__` e `G__` são reservados. Validação analítica em
 `tests/mosfet-level1.test.mjs`: fonte comum (triodo, 5v²−41v+5=0), PMOS no lado alto,
 diodo-MOS (Vgs = VTO + √(2I/β)), inversor CMOS e dispositivo invertido.
 
+
+`RS/RD` opcionais no modelo MOS s?o resistores expl?citos entre os terminais externos e o canal intr?nseco. `IS>0` habilita diodos de jun??o entre bulk e dreno/fonte, com polaridade NMOS/PMOS e fator `N` (padr?o 1). `KF/AF` s?o reconhecidos como metadados de ru?do; n?o h? an?lise de ru?do. `.model ... VSWITCH(RON ROFF VON VOFF)` ? suportado em chaves `S`, usando a interpola??o c?bica de resist?ncia do Xyce. Modelos `RES` aceitam `R` ou `RMULT`, `TC1`, `TC2` e `TNOM`; cart?es R podem informar `TC1/TC2/TNOM/TEMP`. A temperatura ? fixa em 27 ?C, ent?o coeficientes t?rmicos s? alteram o valor efetivo quando a temperatura da inst?ncia ? especificada. Isso n?o implementa MOSFET LEVEL=3 nem fontes comportamentais PSpice.
+
 ## BJT Ebers–Moll
 
-`.model <nome> NPN|PNP(IS BF BR)` (padrões SPICE 1e-16, 100, 1) e cartões `Q<nome> c b e <modelo>` (sem nó de
-substrato nem área; `NF`, `NR`, `RB` etc. são rejeitados explicitamente; as capacitâncias estão na seção seguinte). Implementação nativa a partir das equações de
+`.model <nome> NPN|PNP(IS BF BR)` (padrões SPICE 1e-16, 100, 1) e cartões `Q<nome> c b e [substrato] <modelo> [area]`. A área opcional, padrão 1, multiplica correntes e capacitâncias intrínsecas e divide `RB/RBM/RC/RE` por área, sem alterar o `.model` compartilhado. Implementação nativa a partir das equações de
 livro-texto, forma de transporte (`assets/js/circuits/bjt-model.js`): `If = Is(exp(vbe/Vt) − 1)`, `Ir = Is(exp(vbc/Vt) − 1)`,
 `ic = If − Ir(1 + 1/BR)`, `ib = If/BF + Ir/BR`, `ie = −(ic + ib)`; PNP é o dispositivo espelhado (tensões e correntes com sinal trocado,
 mesmos parâmetros); gmin em cada junção; a exponencial continua linearmente além de `DIODE_MAX_EXPONENT` (regra do diodo). Newton com
@@ -137,9 +154,9 @@ compatibilidade integral com SPICE.
 
 ## Capacitâncias, AC de pequenos sinais e transiente não linear
 
-Parâmetros de capacitância aceitos nos `.model` (implementação nativa de livro-texto, `assets/js/circuits/device-charge.js`): diodo `CJO VJ M TT`
+Parâmetros de capacitância aceitos nos `.model` (implementação nativa de livro-texto, `assets/js/circuits/device-charge.js`): diodo `CJO VJ M FC TT`
 (padrões 0, 1, 0,5, 0), MOSFET `CGS CGD` (constantes, padrão 0), BJT `CJE VJE MJE CJC VJC MJC TF TR` (padrões 0, 0,75, 0,33, 0, 0,75, 0,33, 0, 0).
-Carga de depleção estilo SPICE (`FC = 0,5`, continuação linear acima de `FC·VJ`) e difusão `q = TT·i`. Valores inválidos (`CJ < 0`, `VJ ≤ 0`,
+Carga de depleção estilo SPICE (continuação linear acima de `FC·VJ`, padrão `FC=0,5`) e difusão `q = TT·i`, incluindo a corrente de recombinação. Valores inválidos (`CJ < 0`, `VJ ≤ 0`,
 `M` fora de (0, 1)) são rejeitados.
 
 - **AC** (`nonlinear-ac.js`): resolve o ponto de operação (`solveNonlinearDC`), monta uma netlist **linear** com condutâncias e transcondutâncias
@@ -154,7 +171,7 @@ Carga de depleção estilo SPICE (`FC = 0,5`, continuação linear acima de `FC�
 
 ## Limitações
 
-Sem temperatura variável; sem resistência série interna Rs; sem JFET/IGBT, nem fontes
+Sem temperatura variável, ruído, diodo LEVEL=2/200/2002, JFET/IGBT, nem fontes
 comportamentais; sem ruído; sem `.step`/`.meas` dentro dos solvers (eles são tratados antes, em
 `runCircuitAnalysis`: ver `VISUAL-EDITOR.md`); sem
 modelos de fabricantes além do que o `.model` de nível 1 cobre. `.include`, `.lib`, `.param`, `.global` e `.subckt` são expandidos antes da análise (ver `assets/js/circuits/netlist-expand.js` e a seção de subcircuitos em `VISUAL-EDITOR.md`). Não há alegação de

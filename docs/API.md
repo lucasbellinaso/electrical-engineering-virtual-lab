@@ -243,8 +243,10 @@ SPICE `AC <mag> [faseGraus]` (`V1 a 0 DC 1 AC 1 0`, `V1 a 0 1 AC 1`, `V1 a 0 AC 
 DC omitido vale 0; fase em graus, magnitude ≥ 0) e o cartão `.ac dec|oct|lin <n> <fstart> <fstop>`
 (Hz, `0 < fstart ≤ fstop`, no máximo um). O resultado ganha `ac` (cartão) e `components[i].ac`
 somente quando presentes; o DC ignora o estímulo AC. Cartões malformados lançam `PARSE_ERROR`
-com `lineNumber`. `assembleParsedLinearNetlist(circuit)` monta um circuito já analisado
-(os limites de texto valem só no parser).
+com `lineNumber`. `assembleParsedLinearNetlist(circuit,{structuralEntries=[]})` monta um circuito já analisado
+(os limites de texto valem só no parser). `structuralEntries` contém pares `[linha,coluna]`
+validados e reservados como zeros na estrutura CSC, para Jacobianas não lineares sem
+adicionar condutância.
 `linear-ac.js` exporta `solveLinearAC(textOuParsed,{frequencies,sweep,maxPoints=10000,solver:'dense'|'sparse'})`,
 `acFrequencyGrid(sweep,maxPoints)` e `LINEAR_AC_LIMITS`. Fonte de frequências: `frequencies`
 (Hz, finitas e > 0), senão `sweep`, senão o cartão `.ac`; sem nenhuma, `AC_NO_SWEEP`
@@ -263,8 +265,9 @@ de circuitos lineares R/C/L/V/I; sem transiente, não linearidade ou ponto de op
 Módulos `diode-model.js`, `nonlinear-netlist.js` e `nonlinear-dc.js`; contrato,
 cartões e limites em [NONLINEAR-DC.md](NONLINEAR-DC.md). Unidades SI; v = V(anodo) - V(catodo).
 
-- `diodeEval(v,params={})` retorna `{i,g}` com `i = Is(exp(v/(n Vt))-1)+gmin v` e
+- `diodeEval(v,params={})` retorna `{i,g}` com `i = Is(exp(v/(n Vt))-1) + ISR(exp(v/(NR Vt))-1) + gmin v` e
   `g = di/dv`. Padrões `{Is:1e-14,n:1,Vt:0.025852,gmin:1e-12}` (`DIODE_DEFAULTS`).
+  `isr:0,nr:2` controlam o ramo de recombinação.
   Aceita ainda `bv:0` e `ibv:1e-3`; `bv>0` ativa o termo suave de ruptura reversa
   e sua derivada, conforme [modelo e limites](NONLINEAR-DC.md#ruptura-reversa-e-referência-externa).
   Acima de v/(n Vt)=80 o exponencial é continuado linearmente. `RangeError` se
@@ -273,19 +276,28 @@ cartões e limites em [NONLINEAR-DC.md](NONLINEAR-DC.md). Unidades SI; v = V(ano
 - `limitJunction(vNew,vOld,nVt,vcrit)` retorna `{v,limited}`. Só limita se
   vNew > vcrit e |vNew-vOld|/nVt > 2 (compressão logarítmica); `limited` é
   verdadeiro quando v difere de vNew. `RangeError` para argumentos não finitos ou nVt <= 0.
-- `parseNetlist(text,{firstLineIsTitle=true})` aceita R/C/L/V/I, `Dnome a k modelo` e
-  `.model nome D(...)`, com os parâmetros de junção, carga e ruptura listados
-  em [NONLINEAR-DC.md](NONLINEAR-DC.md#cartões-suportados). Retorna `{nodes,components,diodes,models,linearText,firstLineIsTitle}`;
-  cada diodo traz `{name,anode,cathode,model,Is,n,lineNumber,placeholder}`. Erros com
+- `parseNetlist(text,{firstLineIsTitle=true})` aceita R/C/L/V/I, fontes comportamentais
+  `E/G ... VALUE={expr}`, diodos, MOSFETs, BJTs e chaves nos subconjuntos descritos
+  em [NONLINEAR-DC.md](NONLINEAR-DC.md#cartões-suportados). Retorna
+  `{nodes,components,diodes,mosfets,bjts,switches,behavioralSources,models,linearText,firstLineIsTitle}`;
+  cada diodo traz `{name,anode,externalAnode,cathode,model,area,Is,n,rs,isr,nr,cjo,vj,m,fc,tt,lineNumber,placeholder}`. Erros com
   `code` (`PARSE_ERROR`, `NETLIST_UNSUPPORTED`, `NETLIST_LIMIT`, `NETLIST_RESERVED_NAME`)
   e `lineNumber`. Nomes iniciados por `R__` são reservados. Somente o nó `"0"` é terra.
   `TypeError` para argumentos de tipo errado.
+- `parseBehavioralExpression(source,{temperatureC=27,parameters={}})` compila uma AST
+  restrita, sem `eval`, e retorna `{nodes,evaluate(voltageFn)}`; a avaliação retorna
+  `{value,derivatives:Map}`. Suporta aritmética, comparações/lógica, `V(n[,n])`, `IF`,
+  `LIMIT` (valor intermediário dos três argumentos), `PWR(x,y)=abs(x)^y` e `TEMP` fixa.
+  Rejeita funções e parâmetros desconhecidos ou resultados não finitos.
 - `solveNonlinearDC(netlistOuParsed,options)` com padrões `NONLINEAR_DC_DEFAULTS`:
   `reltol 1e-3, vntol 1e-6, abstol 1e-12, gmin 1e-12, maxIter 100, gminStepping false,
   sourceStepping false` (e `firstLineIsTitle`). Opções inválidas lançam `RangeError`/`TypeError`.
   Resultado: `converged`, `reason` (`converged|max-iterations|singular|non-finite`), `iterations`,
   `x`, `nodes`, `nodeVoltages`, `branchCurrents`, `components`, `diodes[{name,v,i,g}]`,
   `residual`/`maxKclResidual`, `maxVoltageConstraintResidual`, `powerBalanceError`, `history`.
+  Fontes `E/G VALUE` participam da Jacobiana analítica no DC e da integração transitória;
+  `behavioralSources` informa valor/derivadas finais. Ao inicializar transientes com fontes
+  comportamentais, tenta gmin/source stepping se o Newton direto falhar.
   Falhas estruturais (ilhas flutuantes, laços V/L) lançam os erros de `solveLinearDC`.
 
 ## Transiente linear: assets/js/circuits/linear-transient.js

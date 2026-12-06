@@ -85,7 +85,7 @@ export function parseLinearNetlist(text,{firstLineIsTitle=true}={}){
   }
   const names=new Set(),nodes=new Map(),components=[],couplings=[];let acCard;
   const identifier=(s,line)=>{
-    if(!s||s.length>lim.maxIdentifierLength||! /^[a-z0-9_.$:-]+$/i.test(s))fail('PARSE_ERROR','Invalid identifier',line);
+    if(!s||s.length>lim.maxIdentifierLength||! /^[a-z0-9_.$:+-]+$/i.test(s))fail('PARSE_ERROR','Invalid identifier',line);
     return s.toLowerCase();
   };
   for(const card of tokenizeNetlist(translateMicroSign(text,firstLineIsTitle),{firstLineIsTitle})){
@@ -155,7 +155,7 @@ function stampDependent(stampG,stampB,c,p,n,index,numNodes,branchIndex){
 }
 export function assembleLinearNetlist(text,options){return assembleParsedLinearNetlist(parseLinearNetlist(text,options));}
 // Assemble an already parsed circuit ({nodes,components}); text size limits apply only in parseLinearNetlist.
-export function assembleParsedLinearNetlist(circuit){
+export function assembleParsedLinearNetlist(circuit,{structuralEntries=[]}={}){
   const index=new Map(circuit.nodes.map((name,i)=>[name,i]));
   const branches=circuit.components.filter(c=>BRANCH_TYPES.has(c.type)).map(c=>c.name),branchIndex=new Map(branches.map((name,i)=>[name,i]));
   const assembler=new MNAAssembler(circuit.nodes.length,branches.length,{deviceGmin:0}),ctx=assembler.getStampContext();
@@ -173,6 +173,13 @@ export function assembleParsedLinearNetlist(circuit){
   for(const k of circuit.couplings??[]){   // mutual inductance: branch rows v1 = L1 i1' + M i2', v2 = M i1' + L2 i2'
     const M=k.k*Math.sqrt(L.get(k.l1)*L.get(k.l2)),b1=assembler.numNodes+branchIndex.get(k.l1),b2=assembler.numNodes+branchIndex.get(k.l2);
     ctx.stampC(b1,b2,-M);ctx.stampC(b2,b1,-M);
+  }
+  // Nonlinear adapters may declare Jacobian positions that depend on an AST
+  // rather than a fixed linear card. Zero stamps register CSC topology only.
+  for(const [row,col] of structuralEntries){
+    if(!Number.isInteger(row)||!Number.isInteger(col)||row<0||col<0||row>=assembler.systemSize||col>=assembler.systemSize)
+      fail('PARSE_ERROR','Invalid structural matrix entry');
+    ctx.stampG(row,col,0);
   }
   assembler.lockTopology();
   const csc=values=>({format:'csc',rows:assembler.systemSize,cols:assembler.systemSize,
