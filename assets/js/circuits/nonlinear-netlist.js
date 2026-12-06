@@ -81,7 +81,12 @@ function parseBjtModel(name,type,tokens,lineNumber){
   if(seen.has('LEVEL')&&par.level!==1)fail('NETLIST_UNSUPPORTED','Only BJT LEVEL=1 (Gummel-Poon DC) is implemented',lineNumber);
   if(!seen.has('RBM'))par.rbm=par.rb??0;
   if((par.irb??0)>0)fail('NETLIST_UNSUPPORTED','Finite positive BJT IRB is not implemented (IRB=0 is supported)',lineNumber);
-  for(const [key,defaultValue] of [['XTB',0],['EG',1.11],['XTI',3],['XCJC',1],['FC',0.5],['XTF',0],['VTF',0],['ITF',0]])
+  // Temperature coefficients are metadata while the solver uses its fixed Vt and
+  // does not expose .TEMP/TEMP instance overrides. The remaining fields below
+  // change charge/current equations and must stay at their documented defaults.
+  if(!Number.isFinite(par.xtb)||!(par.eg>0&&Number.isFinite(par.eg))||!(par.xti>0&&Number.isFinite(par.xti)))
+    fail('PARSE_ERROR','BJT XTB must be finite; EG and XTI must be finite and > 0',lineNumber);
+  for(const [key,defaultValue] of [['XCJC',1],['FC',0.5],['XTF',0],['VTF',0],['ITF',0]])
     if(par[key.toLowerCase()]!==defaultValue)fail('NETLIST_UNSUPPORTED',`BJT ${key} is supported only at its fixed/default value ${defaultValue}`,lineNumber);
   par.bjtModel=seen.has('LEVEL')||hasGummelPoon(par)||par.rbm!==(par.rb??0)?'gummel-poon':'ebers-moll';delete par.level;
   try{validateBjtParams(par);for(const k of ['nf','nr','ne','nc'])if(!(par[k]>0&&Number.isFinite(par[k])))throw new RangeError(`BJT parameter ${k.toUpperCase()} must be finite and > 0`);for(const k of ['ise','isc','tf','tr'])if(!(par[k]>=0&&Number.isFinite(par[k])))throw new RangeError(`BJT parameter ${k.toUpperCase()} must be finite and >= 0`);validateJunctionCap({cj0:par.cje,vj:par.vje,m:par.mje});validateJunctionCap({cj0:par.cjc,vj:par.vjc,m:par.mjc});validateJunctionCap({cj0:par.cjs,vj:par.vjs,m:par.mjs});}catch(e){fail('PARSE_ERROR',e.message,lineNumber);}

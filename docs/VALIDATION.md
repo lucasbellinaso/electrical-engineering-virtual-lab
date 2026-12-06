@@ -30,6 +30,8 @@ versionados abaixo; o histórico de interface não é validação científica.
 | Nodal resistivo | [nodal-analysis.md](validation/nodal-analysis.md) | soluções conhecidas, KCL e potência |
 | Nodal fasorial | [nodal-analysis-ac.md](validation/nodal-analysis-ac.md) | fasores analíticos, ressonância e potência complexa |
 | BJT Gummel–Poon transitório | [xyce-opampal-transient/results.md](validation/benchmarks/xyce-opampal-transient/results.md) | deck original OPAMPAL, XyceNF 7.10.0 e Node; similaridade, correlação e erros agregados; um deck, sem equivalência geral |
+| Subcircuitos BJT Gummel–Poon transitórios | [xyce-gp-subcircuits-transient/results.md](validation/benchmarks/xyce-gp-subcircuits-transient/results.md) | latch MCNC hierárquico e RCA, XyceNF 7.10.0; latch diverge em dois traços e RCA usa adaptação explícita de `.options` só para EEVL |
+| MOSFET nível 1 em subcircuito/transiente | [xyce-mos1-transient/results.md](validation/benchmarks/xyce-mos1-transient/results.md) | fixture inspirada em topologia da regressão Xyce, XyceNF 7.10.0; saída transitória diverge e não valida equivalência de modelo |
 | LT como quadripolo | [transmission-line.md](validation/transmission-line.md) | linha sem perdas, Ferranti, limites, π/cascata, resíduos e balanço de potência; sem medições ou simulador independente |
 | Magnetostática | [magnetostatics.md](validation/magnetostatics.md) | soluções analíticas (Ampère, Biot–Savart), simetria, superposição e convergência; sem FEM nem medições |
 | Eletrostática | [electrostatics.md](validation/electrostatics.md) | soluções analíticas (Coulomb, Gauss), E = −∇V, simetria e superposição; sem FEM nem medições |

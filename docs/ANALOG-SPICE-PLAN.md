@@ -74,3 +74,15 @@ no EEVL e no XyceNF 7.10.0. O relatório
 compara 1.001 instantes Xyce; similaridade definida por RMSE/RMS: 99,9999998%
 na entrada, 99,21% na última saída. AC GP, `IRB>0` e efeitos listados no relatório
 seguem não suportados; não há alegação de compatibilidade SPICE completa.
+
+Atualização em 05/12/2026: além do OPAMPAL, foram comparados os decks MCNC BJT
+latch (subcircuitos hierárquicos) e RCA; consulte
+[resultados](validation/benchmarks/xyce-gp-subcircuits-transient/results.md).
+RCA mostrou alta concordância nos três sinais; o latch ainda tem divergência
+material em duas saídas. Uma fixture própria de inversor CMOS MOS1 subcircuitado
+foi comparada em [relatório separado](validation/benchmarks/xyce-mos1-transient/results.md):
+a entrada coincide, mas o índice de similaridade da saída é 97,17%. Um exemplo CMOS MOS1 oficial foi executado no Xyce e
+delimitou a próxima extensão necessária: corpo, resistências série e cargas de
+junção/overlap, além da inicialização `NOOP` para o oscilador 4049. Não aceitar
+esses parâmetros sem equações e implementação é requisito para manter os
+resultados comparáveis.
