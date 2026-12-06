@@ -3,8 +3,8 @@
 import { conflictingFile } from '../../assets/js/script/translate/protected-names.js';
 import { validateName, extensionOf } from './files-core.js';
 
-/** Intervalo mínimo entre duas atualizações automáticas da lista (ao voltar o foco à janela). */
-export const REFRESH_MIN_MS = 2000;
+// Estas três (e REFRESH_MIN_MS) são infraestrutura de pasta compartilhada: assets/js/project-directory.js.
+export { REFRESH_MIN_MS, isDirHandle, restoreAction, shouldRefresh } from '../../assets/js/project-directory.js?v=1.1.78';
 
 /**
  * Valida o nome de destino de um Renomear no disco. Regras do files-core (sem espaços nas pontas, sem / \ : * ? " < > |,
@@ -42,11 +42,6 @@ export function folderNameOf(path) {
   return Array.isArray(path) && path.length === 1 && typeof path[0] === 'string' ? path[0] : null;
 }
 
-/** Se a pasta deve ser relida agora: há pasta, nenhum seletor/leitura em andamento e já passou o intervalo mínimo. */
-export function shouldRefresh({ hasDir, busy, now, last, minMs = REFRESH_MIN_MS }) {
-  return !!hasDir && !busy && (!last || now - last >= minMs);
-}
-
 /**
  * Nome de uma cópia: "<base> - cópia.<ext>"; se já existir, "<base> - cópia 2.<ext>", "- cópia 3"… (sem diferenciar maiúsculas).
  * `word` é a palavra traduzida ("cópia", "copy", "copia"). Nunca devolve um nome em `taken` e respeita o limite de 80 caracteres
@@ -82,13 +77,6 @@ export function folderView({ canPick, dirName = null, savedName = null }) {
   if (savedName) return { hidden: false, titleKey: 'folderTitle', showRefresh: false, primary: 'reopen', showOther: true, headPick: 'reopen' };
   return { hidden: false, titleKey: 'folderTitle', showRefresh: false, primary: 'pick', showOther: false, headPick: 'pick' };
 }
-
-/** É um FileSystemDirectoryHandle utilizável (um valor lido do IndexedDB pode estar corrompido ou ser de outro tipo)? */
-export const isDirHandle = (h) => !!h && typeof h === 'object' && h.kind === 'directory' && typeof h.name === 'string'
-  && typeof h.entries === 'function' && typeof h.queryPermission === 'function' && typeof h.requestPermission === 'function';
-
-/** Resultado de queryPermission → ação ao carregar a página: 'granted' reabre direto; qualquer outro pede um gesto ("Reabrir"). */
-export const restoreAction = (state) => (state === 'granted' ? 'open' : 'ask');
 
 /**
  * Uma aba restaurada do IndexedDB (sem vínculo com o disco) pode ser religada ao arquivo da pasta reaberta só se for seguro:

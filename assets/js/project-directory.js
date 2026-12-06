@@ -1,4 +1,13 @@
 // Browser-local directory infrastructure. No application-specific file extensions or runtime dependencies.
+/** Minimum interval between two automatic re-listings of the folder (when the window regains focus). */
+export const REFRESH_MIN_MS = 2000;
+/** Is this a usable FileSystemDirectoryHandle (a value read back from IndexedDB may be damaged or of another type)? */
+export const isDirHandle = (h) => !!h && typeof h === 'object' && h.kind === 'directory' && typeof h.name === 'string'
+  && typeof h.entries === 'function' && typeof h.queryPermission === 'function' && typeof h.requestPermission === 'function';
+/** queryPermission result -> action at page load: 'granted' reopens directly; anything else needs a user gesture ("Reopen"). */
+export const restoreAction = (state) => (state === 'granted' ? 'open' : 'ask');
+/** Should the folder be re-read now: a folder is open, no picker/listing is running and the minimum interval has passed. */
+export const shouldRefresh = ({ hasDir, busy, now, last, minMs = REFRESH_MIN_MS }) => !!hasDir && !busy && (!last || now - last >= minMs);
 export const imageMime = name => ({svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp'})[String(name).split('.').pop().toLowerCase()] || null;
 export function validLeaf(name) {
   return typeof name==='string' && name.length>0 && name.length<=240 && name.trim()===name && name!=='.' && name!=='..' && !/[\\/:*?"<>|\x00-\x1f]/.test(name);

@@ -119,6 +119,7 @@ export function flattenModel(model, library) {
     name: model.name ?? 'model', constants: { ...(model.constants ?? {}) }, parameters: structuredCloneSafe(model.parameters ?? {}), states: { ...(model.states ?? {}) }, stateScope: {}, scopes: [],
     scripts: { init: model.scripts?.init ?? '', functions: model.scripts?.functions ?? '', post: model.scripts?.post ?? '' },
     simulation: { ...DEFAULT_SIM, ...(model.simulation ?? {}) }, components: [], nets: [],
+    probes: Array.isArray(model.probes) ? model.probes.map((p) => ({ net: String(p?.net ?? ''), name: String(p?.name ?? '') })) : [],
   };
   const parent = new Map();
   const find = (k) => { let r = k; while (parent.has(r) && parent.get(r) !== r) r = parent.get(r); return r; };
@@ -336,17 +337,62 @@ function tableOf(c, xKey, yKey, scriptHost) {
 }
 
 /**
+ * Sondas de fio (`model.probes: [{net, name}]`, docs/FAST-SIM.md seção 13): cada uma vira um sensor sintético na rede, sem alterar o diagrama.
+ * `net` é `Componente.porta` (qualquer porta da rede) ou o nome de uma rede da netlist; o domínio da rede decide o sensor:
+ * elétrica -> `vprobe` (tensão em relação à rede 0), mecânica -> `speed_sensor`, térmica -> `temp_sensor`, sinal -> bloco `probe`.
+ * Sondas inválidas, repetidas ou de rede inexistente viram aviso. @returns {{flat:object, warnings:string[]}}
+ */
+export function withProbes(flat) {
+  const list = flat.probes ?? [], warnings = [];
+  if (!list.length) return { flat, warnings };
+  const extra = [], used = new Set(flat.components.map((c) => c.id)), names = new Set();
+  const netOfPort = (ref) => {
+    const i = ref.lastIndexOf('.');
+    if (i <= 0) return undefined;
+    const c = flat.components.find((x) => x.id === ref.slice(0, i));
+    return c?.ports?.[ref.slice(i + 1)];
+  };
+  list.forEach((p, k) => {
+    const name = String(p.name ?? ''), ref = String(p.net ?? '');
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) { warnings.push(`sonda '${name}': nome inválido`); return; }
+    if (names.has(name) || used.has(name)) { warnings.push(`sonda '${name}': nome repetido`); return; }
+    let net = netOfPort(ref);
+    if (net === undefined) net = flat.components.some((c) => Object.values(c.ports).includes(ref)) ? ref : (GROUND_NAMES.has(ref) ? '0' : undefined);
+    if (net === undefined) { warnings.push(`sonda '${name}': rede '${ref}' não existe`); return; }
+    let dir = null;
+    for (const c of flat.components) {
+      for (const [pid, n] of Object.entries(c.ports)) {
+        if (n !== net) continue;
+        try { dir = portSpecs(c.type, { ...defaultParams(c.type), ...c.params }).find((x) => x.id === pid)?.dir ?? null; } catch { dir = null; }
+        if (dir) break;
+      }
+      if (dir) break;
+    }
+    if (!dir) { warnings.push(`sonda '${name}': domínio da rede '${ref}' desconhecido`); return; }
+    names.add(name);
+    const comp = dir === 'e' ? { id: name, type: 'vprobe', params: {}, ports: { p: net } }
+      : dir === 'm' ? { id: name, type: 'speed_sensor', params: {}, ports: { p: net } }
+      : dir === 'th' ? { id: name, type: 'temp_sensor', params: {}, ports: { p: net } }
+      : { id: `__probe${k}`, type: 'probe', params: { name }, ports: { u: net } };
+    extra.push(comp);
+  });
+  if (!extra.length) return { flat, warnings };
+  return { flat: { ...flat, components: [...flat.components, ...extra] }, warnings };
+}
+
+/**
  * Compila o modelo achatado em um plano executável.
  * @param {object} flat  resultado de flattenModel
  * @param {{params?:Record<string,Record<string,any>>, states?:Record<string,any>}} [resolved]  valores avaliados de parâmetros
  *   por componente (`params[id][param]`) e de `states` (nome -> number | number[][])
  * @param {{scriptHost?:{call:Function}}} [opts]  necessário para inferir a largura das saídas de blocos script
  */
-export function compileModel(flat, resolved = {}, opts = {}) {
+export function compileModel(flat0, resolved = {}, opts = {}) {
+  const pr = withProbes(flat0), flat = pr.flat;
   const v = validateFlat(flat);
   if (!v.ok) throw new Error(`fastsim: modelo inválido: ${v.errors.join('; ')}`);
   const sim = { ...DEFAULT_SIM, ...flat.simulation };
-  const warnings = [];
+  const warnings = [...pr.warnings];
   const comps = new Map();
   for (const c of flat.components) {
     const params = {};
@@ -692,6 +738,7 @@ export function compileModel(flat, resolved = {}, opts = {}) {
       case 'ambient': T.elements.push({ id, kind: 'V', a: node(c, 'p'), b: '0', input: addIn(T, { kind: 'dc', value: num(c, 'T') }) }); break;
       case 'thermal_resistor': T.elements.push({ id, kind: 'R', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'R') }); break;
       case 'thermal_capacitor': T.elements.push({ id, kind: 'C', a: node(c, 'p'), b: '0', value: num(c, 'C'), v0: num(c, 'T0') }); break;
+      case 'heat_source': T.elements.push({ id, kind: 'I', a: node(c, 'n'), b: node(c, 'p'), gain: num(c, 'gain'), input: addIn(T, { kind: 'sig', sig: needSig(c, 'u') }) }); break;   // I de a→b injeta em b: P entra no nó p
       case 'heatsink':
         T.elements.push({ id: `${id}_R`, kind: 'R', a: node(c, 'p'), b: `${id}.amb`, value: num(c, 'Rth') });
         T.elements.push({ id: `${id}_T`, kind: 'V', a: `${id}.amb`, b: '0', input: addIn(T, { kind: 'dc', value: num(c, 'Tamb') }) });

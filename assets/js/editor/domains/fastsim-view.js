@@ -106,6 +106,7 @@ const DRAW = {
   ambient: ({path, add, text}) => { path('M20 0V16'); add('circle', {...dot([20, 26], 10)}); text('T', 20, 26, 10); },
   thermal_resistor: ({path, add}) => { path('M0 20H14M46 20H60'); add('rect', {x: 14, y: 10, width: 32, height: 20}); path('M20 30L26 10M28 30L34 10M36 30L42 10M44 30L46 26M14 14L18 10'); },
   thermal_capacitor: ({path}) => path('M20 0V14M8 14H32M8 22H32M20 22V30M12 30H28M15 34H25'),
+  heat_source: ({path, add, text}) => { path('M0 20H16M44 20H60M30 0V6'); add('circle', {...dot([30, 20], 14)}); text('P', 30, 20, 13); },
   heatsink: ({path, add}) => { path('M30 0V10M12 20V46M21 20V46M30 20V46M39 20V46M48 20V46'); add('rect', {x: 6, y: 10, width: 48, height: 10}); path('M9 12L13 18M19 12L23 18M29 12L33 18M39 12L43 18M49 12L53 18'); },
 };
 // ---- signal blocks: body rectangle x in [10, W-10], y in [5, H-5], leads from the pins ----

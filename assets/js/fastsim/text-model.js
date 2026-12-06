@@ -22,7 +22,7 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 const GROUND_ALIASES = new Set(['0', 'gnd', 'GND']);
 /** Reserved for the future modelling language (docs/MODELING-LANGUAGE.md of PR #27): recognised only to give a clear error. */
 export const FUTURE_WORDS = Object.freeze(['equations', 'every', 'der', 'next', 'classdef']);
-export const SECTION_WORDS = Object.freeze(['name', 'title', 'description', 'ports', 'constants', 'parameters', 'states', 'init', 'functions', 'netlist', 'post', 'simulation', 'layout', 'wires', 'external', 'model']);
+export const SECTION_WORDS = Object.freeze(['name', 'title', 'description', 'ports', 'constants', 'parameters', 'states', 'probes', 'init', 'functions', 'netlist', 'post', 'simulation', 'layout', 'wires', 'external', 'model']);
 const SCRIPT_SECTIONS = new Set(['init', 'functions', 'post']);
 const BLOCK_WORDS = new Set(['if', 'for', 'while', 'switch', 'parfor', 'function', 'try', 'spmd']);
 const PORT_KINDS = { electrical: 'e', mechanical: 'm', thermal: 'th', input: 'in', output: 'out' };
@@ -348,7 +348,7 @@ class TextParser {
     else { while (this.i < this.n && /[A-Za-z0-9_.\-Ͱ-Ͽ]/.test(this.s[this.i])) this.i++; name = this.s.slice(nameAt, this.i); }
     if (!name) { this.err('expected', { what: 'a model name' }, nameAt, nameAt + 1); this.skipToEol(); }
     const M = {
-      name, nameAt, line: this.lineOf(kwAt), nested, nameProp: null, title: {}, description: {}, headerPorts: [], headerParams: [], portDecls: [], constants: {}, parameters: {}, states: {},
+      name, nameAt, line: this.lineOf(kwAt), nested, nameProp: null, title: {}, description: {}, headerPorts: [], headerParams: [], portDecls: [], constants: {}, parameters: {}, states: {}, probes: [],
       scripts: {}, scriptAt: {}, simulation: null, layout: {}, layoutAt: {}, wiring: null, external: null, instances: null, models: [], seen: new Set(), instAt: new Map(),
     };
     this.skipInline();
@@ -425,6 +425,7 @@ class TextParser {
       case 'constants': this.blockLines(M, w, at, () => this.valueLine(M, 'constants')); break;
       case 'parameters': this.blockLines(M, w, at, () => this.valueLine(M, 'parameters')); break;
       case 'states': this.blockLines(M, w, at, () => this.stateLine(M)); break;
+      case 'probes': this.blockLines(M, w, at, () => this.probeLine(M)); break;
       case 'layout': this.blockLines(M, w, at, () => this.layoutLine(M)); break;
       case 'wires': M.wiring = { labels: [], junctions: [], wires: [] }; this.blockLines(M, w, at, () => this.wiresLine(M)); break;
       case 'external': M.external = { ports: [], symbol: {} }; this.blockLines(M, w, at, () => this.externalLine(M)); break;
@@ -483,6 +484,21 @@ class TextParser {
     if (name in M.states) this.err('dupName', { name, where: 'states' }, at, at + name.length);
     if (!r.text) { this.err('expected', { what: 'an expression' }, r.start, r.start + 1); return; }
     M.states[name] = r.text;
+  }
+  /** `name = net` (net: net name or `Component.port`). */
+  probeLine(M) {
+    const at = this.i, name = this.readWord();
+    if (!name) { this.err('badName', { name: this.s.slice(at, at + 10).split(/\s/)[0] }, at, at + 1); this.skipToEol(); this.endOfLine('the entry'); return; }
+    this.skipInline();
+    if (this.s[this.i] !== '=') { this.err('expected', { what: `'=' after '${name}'` }, this.i, this.i + 1); this.skipToEol(); this.endOfLine('the entry'); return; }
+    this.i++; this.skipInline();
+    const a = this.i;
+    while (this.i < this.n && !/[\s%;]/.test(this.s[this.i])) this.i++;
+    const net = this.s.slice(a, this.i);
+    if (!net) { this.err('expected', { what: 'a net' }, a, a + 1); this.skipToEol(); this.endOfLine('the entry'); return; }
+    this.endOfLine('the entry');
+    if (M.probes.some((p) => p.name === name)) { this.err('dupName', { name, where: 'probes' }, at, at + name.length); return; }
+    M.probes.push({ net, name });
   }
   portLine(M) {
     const at = this.i, kw = this.readWord(), kind = PORT_KINDS[kw];
@@ -766,6 +782,7 @@ function assemble(P, M, lib, isRoot) {
     try { params[hp.name] = { value: parseLiteral(hp.text) }; } catch { P.err('badLiteral', { name: hp.name, text: hp.text }, hp.valueAt, hp.valueAt + Math.max(1, hp.text.length)); }
   }
   out.constants = M.constants; out.parameters = params; out.states = M.states;
+  if (M.probes.length) out.probes = M.probes;
   out.scripts = { init: M.scripts.init ?? '', functions: M.scripts.functions ?? '', post: M.scripts.post ?? '' };
   if (M.simulation || isRoot) out.simulation = M.simulation ?? {};
   // ports: header order, then ports declared only in the `ports` section
@@ -985,6 +1002,8 @@ function printOne(m, reg, subs, { key, isRoot, wires = false }) {
   }
   const sts = Object.entries(m.states ?? {});
   if (sts.length) { L.push(I(base, 'states')); for (const [k, e] of sts) L.push(I(base + 1, `${k} = ${oneLine(e)}`)); L.push(I(base, 'end')); }
+  const prs = Array.isArray(m.probes) ? m.probes : [];
+  if (prs.length) { L.push(I(base, 'probes')); for (const p of prs) L.push(I(base + 1, `${p.name} = ${p.net}`)); L.push(I(base, 'end')); }
   const script = (w) => {
     const t = String(m.scripts?.[w] ?? '').replace(/\r\n?/g, '\n').replace(/\s+$/, '');
     if (!t.trim()) return;

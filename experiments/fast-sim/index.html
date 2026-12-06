@@ -27,58 +27,30 @@
     </div>
   </div>
 </header>
-<main class="ce-main" id="ce-layout" data-panel="canvas">
-  <section class="ce-panel ce-dock-left" id="panel-components" aria-labelledby="palette-title">
-    <header class="ce-panel-head">
-      <h2 id="palette-title" data-m="palette">Componentes</h2>
-      <button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-left" data-collapse="left" aria-controls="palette-body"></button>
-    </header>
-    <div class="ce-panel-body" id="palette-body">
-      <p class="ce-hint" data-m="paletteHint">Escolha um bloco e clique no diagrama. Esc cancela.</p>
-      <label class="ce-search"><span class="ce-sr" data-m="paletteSearch">Filtrar componentes</span><input type="search" id="palette-search" autocomplete="off" data-m-ph="paletteSearch" placeholder="Filtrar componentes"></label>
-      <div id="palette" class="fs-palette" role="group" data-m-aria="palette"></div>
-      <p id="palette-none" class="ce-hint" hidden data-m="paletteNone">Nenhum componente corresponde ao filtro.</p>
-    </div>
-  </section>
-  <div class="ce-split ce-split-v" id="split-left" data-split="left" aria-controls="panel-components" data-m-aria="splitLeft" data-m-title="splitTip"></div>
-  <section class="ce-center" aria-label="Editor" data-m-aria="editorRegion">
-    <div class="ce-toolbar" role="toolbar" data-m-aria="toolbar">
-      <button type="button" class="ce-btn ce-icon-btn" id="act-new" data-m="tb.new" data-m-tip="tb.newTip" data-icon="box"></button>
-      <button type="button" class="ce-btn ce-icon-btn" id="act-open-file" data-m="tb.open" data-m-tip="tb.openTip" data-icon="file-open"></button>
-      <button type="button" class="ce-btn ce-icon-btn" id="act-save-file" data-m="tb.save" data-m-tip="tb.saveTip" data-icon="save"></button>
-      <input type="file" id="file-input" accept=".json,.evlm,.eevl,application/json,text/plain" hidden>
-      <select id="example-select" class="ce-example-select" data-m-title="tb.examplesTip" aria-label="Exemplos"></select>
-      <span class="ce-sep" aria-hidden="true"></span>
-      <button type="button" class="ce-btn ce-icon-btn" id="tool-select" aria-pressed="true" data-m="toolSelect" data-m-tip="toolSelectTip" data-icon="pointer"></button>
-      <button type="button" class="ce-btn ce-icon-btn" id="tool-wire" aria-pressed="false" data-m="toolWire" data-m-tip="toolWireTip" data-icon="wire"></button>
-      <button type="button" class="ce-btn ce-icon-btn" id="tool-erase" aria-pressed="false" data-m="toolErase" data-m-tip="toolEraseTip" data-icon="eraser"></button>
-      <span class="ce-sep" aria-hidden="true"></span>
-      <button type="button" class="ce-btn ce-icon-btn" id="act-undo" data-m="undo" data-m-tip="undoTip" data-icon="undo"></button>
-      <button type="button" class="ce-btn ce-icon-btn" id="act-redo" data-m="redo" data-m-tip="redoTip" data-icon="redo"></button>
-      <button type="button" class="ce-btn ce-icon-btn" id="act-rotate" data-m="rotate" data-m-tip="rotateTip" data-icon="rotate-arrows"></button>
-      <button type="button" class="ce-btn ce-icon-btn" id="act-mirror" data-m="mirror" data-m-tip="mirrorTip" data-icon="mirror"></button>
-      <button type="button" class="ce-btn ce-icon-btn" id="act-delete" data-m="delete" data-m-tip="deleteTip" data-icon="clear"></button>
-      <span class="ce-sep" aria-hidden="true"></span>
-      <button type="button" class="ce-btn ce-icon-btn" id="act-zoom-out" data-m="zoomOut" data-m-tip="zoomOutTip" data-icon="zoom-out"></button>
-      <button type="button" class="ce-btn ce-icon-btn" id="act-zoom-in" data-m="zoomIn" data-m-tip="zoomInTip" data-icon="zoom-in"></button>
-      <button type="button" class="ce-btn ce-icon-btn" id="act-fit" data-m="fit" data-m-tip="fitTip" data-icon="fit"></button>
-      <span class="ce-sep" aria-hidden="true"></span>
-      <button type="button" class="ce-btn ce-icon-btn ce-run" id="run-sim" aria-keyshortcuts="F5 Control+Enter" data-m="tb.run" data-m-tip="tb.runTip" data-icon="play"></button>
-      <button type="button" class="ce-btn ce-icon-btn" id="stop-sim" hidden data-m="tb.stop" data-m-tip="tb.stopTip" data-icon="stop"></button>
-      <progress id="run-progress" class="fs-progress" max="100" value="0" hidden></progress>
-    </div>
-    <nav id="crumb" class="fs-crumb" data-m-aria="sub.breadcrumb" aria-label="Submodel path"></nav>
-    <div id="canvas" class="ce-canvas"></div>
-    <details class="ce-help"><summary data-m="helpTitle">Atalhos e gestos</summary><ul id="help-list"></ul></details>
-    <p id="run-status" class="ce-hint fs-run-status" role="status" aria-live="polite"></p>
-  </section>
-  <div class="ce-split ce-split-v" id="split-right" data-split="right" aria-controls="dock-right" data-m-aria="splitRight" data-m-title="splitTip"></div>
-  <div class="ce-dock-right" id="dock-right">
-    <section class="ce-panel" id="panel-netlist" aria-labelledby="edit-title">
+<main class="ce-main fs-main" id="ce-layout" data-panel="canvas">
+  <aside class="ce-dock-left fs-dock-left" id="dock-left" aria-label="Pasta, componentes e modelo" data-m-aria="leftRegion">
+    <header class="ce-panel-head fs-dock-head"><h2 data-m="leftDock">Pasta e modelo</h2><button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-left" data-collapse="left" aria-controls="dock-left-body"></button></header>
+    <div class="fs-dock-body" id="dock-left-body">
+    <section class="ce-panel fs-sect" id="panel-folder" aria-labelledby="folder-title">
+      <header class="ce-panel-head"><h2 id="folder-title" data-m="folder.title">Pasta</h2><button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-folder" data-collapse="folder" aria-controls="folder-body"></button></header>
+      <div class="ce-panel-body" id="folder-body"></div>
+    </section>
+    <div class="ce-split ce-split-h" id="split-folder" aria-controls="panel-folder" data-m-aria="splitFolder" data-m-title="splitTip"></div>
+    <section class="ce-panel fs-sect" id="panel-components" aria-labelledby="palette-title">
       <header class="ce-panel-head">
-        <h2 id="edit-title" data-m="netlist">Modelo e scripts</h2>
-        <button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-netlist" data-collapse="netlist" aria-controls="edit-body"></button>
+        <h2 id="palette-title" data-m="palette">Componentes</h2>
+        <button type="button" class="ce-btn fs-mini fs-cat-all" id="cats-toggle" data-m="cats.toggle" data-m-title="cats.toggleTip">Categorias</button>
+        <button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-components" data-collapse="components" aria-controls="palette-body"></button>
       </header>
+      <div class="ce-panel-body" id="palette-body">
+        <label class="ce-search"><span class="ce-sr" data-m="paletteSearch">Filtrar componentes</span><input type="search" id="palette-search" autocomplete="off" data-m-ph="paletteSearch" placeholder="Filtrar componentes"></label>
+        <div id="palette" class="fs-palette" role="group" data-m-aria="palette"></div>
+        <p id="palette-none" class="ce-hint" hidden data-m="paletteNone">Nenhum componente corresponde ao filtro.</p>
+      </div>
+    </section>
+    <div class="ce-split ce-split-h" id="split-comp" aria-controls="panel-components" data-m-aria="splitComp" data-m-title="splitTip"></div>
+    <section class="ce-panel fs-sect" id="panel-model" aria-labelledby="edit-title">
+      <header class="ce-panel-head"><h2 id="edit-title" data-m="netlist">Modelo e scripts</h2><button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-model" data-collapse="model" aria-controls="edit-body"></button></header>
       <div class="ce-ltabs fs-tabs" role="tablist" data-m-aria="tabsEdit" data-tabs="edit">
         <button type="button" class="ce-ltab" role="tab" id="tab-model" aria-selected="true" aria-controls="pane-model" data-m="tab.model">Modelo</button>
         <button type="button" class="ce-ltab" role="tab" id="tab-scripts" aria-selected="false" aria-controls="pane-scripts" tabindex="-1" data-m="tab.scripts">Scripts</button>
@@ -114,35 +86,82 @@
         </div>
       </div>
     </section>
-    <div class="ce-split ce-split-h" id="split-netlist" data-split="netlist" aria-controls="panel-netlist" data-m-aria="splitModel" data-m-title="splitTip"></div>
-    <section class="ce-panel" id="panel-op" aria-labelledby="out-title">
-      <header class="ce-panel-head">
-        <h2 id="out-title" data-m="resultsPanel">Resultados e console</h2>
-        <button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-op" data-collapse="op" aria-controls="op-body"></button>
-      </header>
-      <div class="ce-ltabs fs-tabs" role="tablist" data-m-aria="tabsOut" data-tabs="out">
-        <button type="button" class="ce-ltab" role="tab" id="tab-results" aria-selected="true" aria-controls="pane-results" data-m="tab.results">Resultados</button>
-        <button type="button" class="ce-ltab" role="tab" id="tab-console" aria-selected="false" aria-controls="pane-console" tabindex="-1" data-m="tab.console">Console</button>
-      </div>
-      <div class="ce-panel-body fs-pane" id="op-body">
-        <div id="pane-results" role="tabpanel" aria-labelledby="tab-results">
-          <p class="ce-hint" data-m="results.note"></p>
-          <section id="run-stats" class="fs-stats" aria-labelledby="run-stats-title" hidden><h3 id="run-stats-title" data-m="stats.title">Estatísticas da execução</h3><table class="fs-stats-table"><tbody id="run-stats-body"></tbody></table><div id="run-recs" hidden><h4 data-m="stats.recs">Recomendações multitaxa</h4><ul id="run-recs-list"></ul></div></section>
-          <div id="fig-host" class="ce-figs"></div>
-        </div>
-        <div id="pane-console" role="tabpanel" aria-labelledby="tab-console" hidden>
-          <div class="fs-console-bar"><button type="button" class="ce-btn" id="console-clear" data-m="console.clear">Limpar</button></div>
-          <pre id="console-out" class="fs-console" role="log" aria-live="polite" tabindex="0" data-m-aria="console.label"></pre>
-        </div>
+    </div>
+  </aside>
+  <div class="ce-split ce-split-v" id="split-left" data-split="left" aria-controls="dock-left" data-m-aria="splitLeft" data-m-title="splitTip"></div>
+  <div class="fs-col-center" id="col-center">
+  <section class="ce-center" aria-label="Editor" data-m-aria="editorRegion">
+    <div class="ce-toolbar" role="toolbar" data-m-aria="toolbar">
+      <button type="button" class="ce-btn ce-icon-btn" id="act-new" data-m="tb.new" data-m-tip="tb.newTip" data-icon="box"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-open-file" data-m="tb.open" data-m-tip="tb.openTip" data-icon="file-open"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-save-file" data-m="tb.save" data-m-tip="tb.saveTip" data-icon="save"></button>
+      <input type="file" id="file-input" accept=".json,.evlm,.eevl,application/json,text/plain" hidden>
+      <select id="example-select" class="ce-example-select" data-m-title="tb.examplesTip" aria-label="Exemplos"></select>
+      <span class="ce-sep" aria-hidden="true"></span>
+      <button type="button" class="ce-btn ce-icon-btn" id="tool-select" aria-pressed="true" data-m="toolSelect" data-m-tip="toolSelectTip" data-icon="pointer"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="tool-wire" aria-pressed="false" data-m="toolWire" data-m-tip="toolWireTip" data-icon="wire"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="tool-erase" aria-pressed="false" data-m="toolErase" data-m-tip="toolEraseTip" data-icon="eraser"></button>
+      <button type="button" class="ce-btn" id="tool-probe" aria-pressed="false" data-m="tb.probe" data-m-title="tb.probeTip"></button>
+      <span class="ce-sep" aria-hidden="true"></span>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-undo" data-m="undo" data-m-tip="undoTip" data-icon="undo"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-redo" data-m="redo" data-m-tip="redoTip" data-icon="redo"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-rotate" data-m="rotate" data-m-tip="rotateTip" data-icon="rotate-arrows"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-mirror" data-m="mirror" data-m-tip="mirrorTip" data-icon="mirror"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-delete" data-m="delete" data-m-tip="deleteTip" data-icon="clear"></button>
+      <span class="ce-sep" aria-hidden="true"></span>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-zoom-out" data-m="zoomOut" data-m-tip="zoomOutTip" data-icon="zoom-out"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-zoom-in" data-m="zoomIn" data-m-tip="zoomInTip" data-icon="zoom-in"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-fit" data-m="fit" data-m-tip="fitTip" data-icon="fit"></button>
+      <span class="ce-sep" aria-hidden="true"></span>
+      <button type="button" class="ce-btn" id="live-toggle" aria-pressed="false" data-m="tb.live" data-m-title="tb.liveTip"></button>
+      <button type="button" class="ce-btn ce-icon-btn ce-run" id="run-sim" aria-keyshortcuts="F5 Control+Enter" data-m="tb.run" data-m-tip="tb.runTip" data-icon="play"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="stop-sim" hidden data-m="tb.stop" data-m-tip="tb.stopTip" data-icon="stop"></button>
+      <progress id="run-progress" class="fs-progress" max="100" value="0" hidden></progress>
+    </div>
+    <nav id="crumb" class="fs-crumb" data-m-aria="sub.breadcrumb" aria-label="Submodel path"></nav>
+    <div id="canvas" class="ce-canvas"></div>
+    <details class="ce-help"><summary data-m="helpTitle">Atalhos e gestos</summary><ul id="help-list"></ul></details>
+    <p id="run-status" class="ce-hint fs-run-status" role="status" aria-live="polite"></p>
+  </section>
+  <div class="ce-split ce-split-h" id="split-console" aria-controls="panel-console" data-m-aria="splitConsole" data-m-title="splitTip"></div>
+  <section class="ce-panel fs-console-panel" id="panel-console" aria-labelledby="console-title">
+    <header class="ce-panel-head">
+      <h2 id="console-title" data-m="console.title">Command Window</h2>
+      <span class="fs-head-actions"><button type="button" class="ce-btn fs-mini" id="console-copy" data-m="console.copy">Copiar</button><button type="button" class="ce-btn fs-mini" id="console-clear" data-m="console.clear">Limpar</button></span>
+      <button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-console" data-collapse="console" aria-controls="console-body"></button>
+    </header>
+    <div class="fs-console-wrap" id="console-body">
+      <pre id="console-out" class="fs-console" role="log" aria-live="polite" tabindex="0" data-m-aria="console.label"></pre>
+      <section id="run-stats" class="fs-stats" aria-labelledby="run-stats-title" hidden><h3 id="run-stats-title" data-m="stats.title">Estatísticas da execução</h3><table class="fs-stats-table"><tbody id="run-stats-body"></tbody></table><div id="run-recs" hidden><h4 data-m="stats.recs">Recomendações multitaxa</h4><ul id="run-recs-list"></ul></div></section>
+    </div>
+  </section>
+  </div>
+  <div class="ce-split ce-split-v" id="split-right" data-split="right" aria-controls="dock-right" data-m-aria="splitRight" data-m-title="splitTip"></div>
+  <aside class="ce-dock-right fs-dock-right" id="dock-right" aria-label="Workspace e figuras" data-m-aria="rightRegion">
+    <header class="ce-panel-head fs-dock-head"><button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-right" data-collapse="right" aria-controls="dock-right-body"></button><h2 data-m="rightDock">Workspace e figuras</h2></header>
+    <div class="fs-dock-body" id="dock-right-body">
+    <section class="ce-panel fs-ws-panel" id="panel-workspace" aria-labelledby="ws-title">
+      <header class="ce-panel-head"><h2 id="ws-title" data-m="ws.title">Workspace</h2>
+        <span class="fs-head-actions"><button type="button" class="ce-btn fs-mini" id="ws-newfig" disabled data-m="ws.newFig" data-m-title="ws.newFigTip">Nova figura</button></span></header>
+      <div class="fs-ws-scroll" tabindex="0" role="region" data-m-aria="ws.region">
+        <table class="fs-ws" id="ws-table" hidden>
+          <thead><tr><th scope="col" data-m="ws.name">Nome</th><th scope="col" data-m="ws.size">Tamanho</th><th scope="col" data-m="ws.min">Mín</th><th scope="col" data-m="ws.max">Máx</th><th scope="col" data-m="ws.last">Último</th></tr></thead>
+          <tbody id="ws-body"></tbody>
+        </table>
+        <p class="s-empty" id="ws-empty" data-m="ws.empty">Execute a simulação para ver as variáveis do init e os sinais registrados.</p>
       </div>
     </section>
-  </div>
+    <div class="ce-split ce-split-h" id="split-ws" aria-controls="panel-workspace" data-m-aria="splitWs" data-m-title="splitTip"></div>
+    <div id="fig-host" class="fs-figs"></div>
+    </div>
+  </aside>
 </main>
 <nav class="ce-nav ui-tabbar" role="tablist" data-m-aria="navLabel" aria-label="Painéis do editor">
   <button type="button" role="tab" id="tab-canvas" class="ce-tab ui-tab" data-target="canvas" aria-selected="true" aria-controls="canvas"><span data-m="navCanvas">Diagrama</span></button>
-  <button type="button" role="tab" id="tab-parts" class="ce-tab ui-tab" data-target="parts" aria-selected="false" aria-controls="panel-components" tabindex="-1"><span data-m="navParts">Paleta</span></button>
-  <button type="button" role="tab" id="tab-netlist" class="ce-tab ui-tab" data-target="netlist" aria-selected="false" aria-controls="panel-netlist" tabindex="-1"><span data-m="navNetlist">Modelo</span></button>
-  <button type="button" role="tab" id="tab-op" class="ce-tab ui-tab" data-target="op" aria-selected="false" aria-controls="panel-op" tabindex="-1"><span data-m="navOp">Resultados</span></button>
+  <button type="button" role="tab" id="tab-parts" class="ce-tab ui-tab" data-target="parts" aria-selected="false" aria-controls="panel-components" tabindex="-1"><span data-m="navParts">Componentes</span></button>
+  <button type="button" role="tab" id="tab-netlist" class="ce-tab ui-tab" data-target="model" aria-selected="false" aria-controls="panel-model" tabindex="-1"><span data-m="navNetlist">Modelo</span></button>
+  <button type="button" role="tab" id="tab-ws" class="ce-tab ui-tab" data-target="ws" aria-selected="false" aria-controls="dock-right" tabindex="-1"><span data-m="navWs">Workspace</span></button>
+  <button type="button" role="tab" id="tab-console" class="ce-tab ui-tab" data-target="console" aria-selected="false" aria-controls="panel-console" tabindex="-1"><span data-m="navConsole">Console</span></button>
 </nav>
 <footer class="ce-foot"><span data-m="footer">Simulador rápido de sistemas chaveados (experimental).</span></footer>
 <script type="module" src="app.js?v=1.1.136"></script>

@@ -39,9 +39,10 @@ function makeHost(mod, ctx) {
 /**
  * @param {object} model  eevl-fastsim-model (diagram ou netlist)
  * @param {Record<string, any>} [params]  valores dos `parameters` (substituem o valor da tabela)
- * @param {{loader?:Function, onProgress?:(f:number)=>void, onLog?:(s:string)=>void, signal?:{aborted:boolean}}} [opts]
+ * @param {{loader?:Function, onProgress?:(f:number)=>void, onLog?:(s:string)=>void, signal?:{aborted:boolean}, onChunk?:Function, chunkSignals?:string[]|((recorded:string[])=>string[]), chunkMs?:number}} [opts]
+ *   `chunkSignals` pode ser função dos nomes gravados (modo ao vivo)
  */
-export async function runModel(model, params = {}, { loader, onProgress, onLog, signal } = {}) {
+export async function runModel(model, params = {}, { loader, onProgress, onLog, signal, onChunk, chunkSignals, chunkMs } = {}) {
   const log = (s) => { if (onLog) onLog(String(s)); };
   const chk = validateModel(model);
   if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
@@ -100,6 +101,7 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
     scopeVars.set(sc.tag, ri.vars);
   }
   const ri = { vars: scopeVars.get('') };
+  const initVars = { ...ri.vars };   // o workspace ao fim do init (o post acrescenta sinais a `vars`)
 
   /* 2) funções dos blocos de script */
   const SAMPLED = new Set(['nl_resistor', 'sat_inductor', 'nl_capacitor']);   // `mode: 'fn'` amostra uma função de scripts.functions na compilação
@@ -115,7 +117,8 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   const plan = compileModel(flat, resolved, { scriptHost });
   for (const w of plan.warnings ?? []) log(`aviso: ${w}`);
   log(`compilado: ${plan.blocks.length} blocos, ${plan.signals.length} sinais, dt=${plan.sim.dt}`);
-  const sim = simulate(plan, { scriptHost, onProgress, signal, onLog });
+  const csig = typeof chunkSignals === 'function' ? chunkSignals(plan.records.flatMap((r) => r.names)) : chunkSignals;
+  const sim = simulate(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunkSignals: csig, chunkMs });
   log(`simulado: ${sim.stats.steps} passos em ${sim.stats.wallMs.toFixed(0)} ms`);
 
   /* 4) post */
@@ -164,6 +167,6 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
     for (const l of rp.output) { const t = typeof l === 'string' ? l : l.warning ?? ''; output.push(t); log(t); }
     if (rp.figureOps.length) { figureOps = [...figureOps, ...rp.figureOps]; figures = [{ type: 'fig', ops: figureOps, current: figureOps.findLast((o) => o.op === 'set')?.id ?? 0 }]; }
   }
-  return { t: sim.t, signals: sim.signals, figures, figureOps, output, stats: sim.stats, vars };
+  return { t: sim.t, signals: sim.signals, figures, figureOps, output, stats: sim.stats, vars, initVars };
 }
 export { flattenModel };

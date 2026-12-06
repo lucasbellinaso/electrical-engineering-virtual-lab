@@ -184,6 +184,7 @@ cada (são portas diferentes, não uma contagem) e `normalizeComponent` os conve
 | `ambient` | th: `p` | `T` (°C) |
 | `thermal_resistor` | th: `p`,`n` | `R` |
 | `thermal_capacitor` | th: `p` | `C`, `T0` |
+| `heat_source` | th: `p`,`n`; in: `u` | `gain` (W; injeta P = gain·u em `p`, retorno por `n`) |
 | `heatsink` | th: `p` | `Rth`, `Cth`, `Tamb` |
 | `temp_sensor` | th: `p`; out: `T` | — |
 | `constant` | out: `y` | `value` (escalar/vetor) |
@@ -580,3 +581,22 @@ Referência 12 V (D ≈ 0,25). O `init` do submodelo roda por instância e impri
 - **Memória:** amostras gravadas × largura total > `MAX_RECORDED` (5e7 números) → erro sugerindo `decimation` maior. O worker devolve os buffers por transferência (sem cópia).
 - **Blocos `script`:** a sondagem de larguras (entradas zero, `{probe:true}`, não conta em `scriptCalls`) que falhar assume saídas escalares e registra `plan.warnings` (logado como `aviso:`).
 - **Script Studio:** `__userFunctions` aceita no máximo uma tabela e rejeita chaves `__proto__`, `constructor`, `prototype`; `exportFunctions` com esses nomes → erro `invalidExportFunction` (pt/en/es).
+
+## 13. Interface gráfica (layout)
+
+Disposição como a do Script Studio (`experiments/fast-sim/`), sobre a infraestrutura compartilhada:
+
+- **Coluna esquerda** (recolhível para uma faixa; largura e divisórias persistidas): seção **Pasta** (`assets/js/ui/folder-panel.js`:
+  modelos da sessão no navegador via `project-sessions.js` e, opcionalmente, uma pasta do computador via File System Access com o handle em
+  `project-directory-store.js`; abre/salva `.json` e `.evlm`), **Componentes** em categorias recolhíveis (estado em `localStorage`
+  `eevl-fast-sim-categories`; a busca filtra todas as categorias e as abre sem alterar o estado salvo), **Modelo e scripts**
+  (abas Modelo / Scripts / Simulação / Texto).
+- **Centro**: barra de ferramentas e diagrama, sobre o qual flutua o **inspetor** (Parâmetros) do componente selecionado (em telefones, uma folha inferior); abaixo, a **Command Window** (log, prints do init, avisos, tabela de estatísticas e recomendações multitaxa, erros),
+  recolhível, com divisória. Duplo clique num bloco `script` (ou bloco não linear em modo `fn`) abre Scripts › functions rolado até `function ... fn(` e seleciona o nome.
+- **Direita** (toda recolhível): **Workspace** em cima (variáveis do `init` — `initVars` do runner — e sinais gravados: nome, tamanho, mín, máx, último;
+  `assets/js/fastsim/workspace-summary.js`) e **Figuras** embaixo (`assets/js/ui/figures/figures.js`). Clique num sinal o plota na figura do workspace
+  (substitui); Ctrl/Cmd/Shift+clique sobrepõe vários; "Nova figura" abre a seleção em outra figura.
+- Tamanhos e recolhimentos: `initDockShell` (`assets/js/ui/editor-shell.js`, `parsePanelState`/`serializePanelState`, chave `eevl-fast-sim-layout-v2`).
+- **Telefone** (<= 900 px): abas inferiores Diagrama / Componentes (Pasta + Componentes) / Modelo / Workspace (Workspace + Figuras) / Console (`initMobile` com `views`).
+- **Sondas de fio** (botão *Sonda* na barra; menu de contexto do fio *Sondar esta rede*): clicar num fio marca a rede com uma bandeira colorida com o nome; clicar na bandeira remove. Ficam em `model.probes: [{net, name}]` (JSON; seção `probes` do texto, `nome = Componente.porta`; `net` também pode ser o nome de uma rede da netlist) e **não** adicionam componentes ao diagrama: `withProbes(flat)` (`model.js`, chamada por `compileModel`) acrescenta sensores sintéticos ao modelo achatado conforme o domínio da rede: elétrica `vprobe` (tensão em relação à rede 0; grava `nome` e `nome.v`), mecânica `speed_sensor` (velocidade), térmica `temp_sensor` (temperatura), sinal bloco `probe`. Sonda inválida, de nome repetido ou de rede inexistente vira aviso. Aparecem no Workspace como os demais sinais. A referência `Componente.porta` não depende dos ids de rede (`N1...`) e sobrevive a edições que mantêm a conectividade. Só no modelo raiz (desligado dentro de submodelo).
+- **Modo ao vivo** (botão *Ao vivo* ao lado de Executar; lembrado em `eevl-fast-sim-live`): `simulate(plano, {onChunk, chunkSignals, chunkMs = 100})` chama `onChunk({t, signals, final})` com as amostras gravadas novas dos sinais pedidos a cada ~`chunkMs` ms de relógio (a verificação do relógio é um teste de bits a cada 256 passos, sem custo no modo normal; a concatenação das fatias é igual ao resultado final). O Worker (`{type:'run', live:{names, chunkMs}}`) responde `{type:'live', names}` e `{type:'chunk', t, signals, final}`; sem nomes válidos usa as sondas e, na falta delas, os 4 primeiros sinais gravados. A página escolhe os sinais (selecionados no Workspace, senão as sondas), acumula as fatias em `live-buffer.js` (redução min/máx para ≤ 2000 pontos por série na exibição) e redesenha a figura no máximo uma vez por `requestAnimationFrame`; o Workspace e a figura final (resolução total, ou as figuras do `post`) vêm ao fim.

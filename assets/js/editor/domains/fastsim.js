@@ -138,6 +138,7 @@ def('thermal_ground', {prefix: 'TG', cat: 'thermal', W: 40, H: 30, ports: [port(
 def('ambient', {prefix: 'AMB', cat: 'thermal', W: 40, H: 40, ports: [port('th', 'p', 20, 0)], params: {T: num('25', '°C')}, val: ['T', '°C']});
 def('thermal_resistor', {prefix: 'RT', cat: 'thermal', ports: E2('p', 'n', 'th'), params: {R: num('1', 'K/W')}, val: ['R', 'K/W']});
 def('thermal_capacitor', {prefix: 'CT', cat: 'thermal', W: 40, H: 40, ports: [port('th', 'p', 20, 0)], params: {C: num('10', 'J/K'), T0: num('25', '°C')}, val: ['C', 'J/K']});
+def('heat_source', {prefix: 'HQS', cat: 'thermal', ports: [...E2('p', 'n', 'th'), port('in', 'u', 30, 0)], params: {gain: num('1', 'W')}, val: ['gain', 'W']});
 def('heatsink', {prefix: 'HS', cat: 'thermal', W: 60, H: 50, ports: [port('th', 'p', 30, 0)], params: {Rth: num('0.1', 'K/W'), Cth: num('500', 'J/K'), Tamb: num('40', '°C')}, val: ['Rth', 'K/W']});
 def('temp_sensor', {prefix: 'TSN', cat: 'thermal', ports: [port('th', 'p', 0, 20), port('out', 'T', 60, 20)]});
 // ---- signal blocks ----
