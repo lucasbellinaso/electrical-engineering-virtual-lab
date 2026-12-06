@@ -3,8 +3,8 @@
 // Pins follow the descriptors of fastsim.js (getSpec); a coloured dot marks each pin by domain (classes fs-dom-*, painted by the app CSS:
 // electrical blue, mechanical green, thermal orange, signal gray) and signal inputs get an arrow. No innerHTML; every node is created
 // with createElementNS and text goes through textContent.
-import {transformVector} from '../document.js?v=1.1.138';
-import {getSpec} from './fastsim.js?v=1.1.138';
+import {transformVector} from '../document.js?v=1.1.139';
+import {getSpec} from './fastsim.js?v=1.1.139';
 import {getSubSpec} from '../../fastsim/submodel.js';
 
 const NS = 'http://www.w3.org/2000/svg';

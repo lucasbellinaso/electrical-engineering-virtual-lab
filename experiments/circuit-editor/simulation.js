@@ -4,13 +4,13 @@
 // Worker; the figures go to the Script Studio's own Figures panel (tabs, grid, datatips, PNG/SVG, expand, separate window), passed in as `figures`.
 // No eval, no innerHTML.
 import {acBodeSpec, tranWaveformSpec, mergeStepSpecs} from '../../assets/js/circuits/analysis-figures.js';
-import {parseSpiceNumber, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.138';
-import {analysisLines} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.138';
+import {parseSpiceNumber, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.139';
+import {analysisLines} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.139';
 import {validateTran} from '../../assets/js/circuits/linear-transient.js';
 import {acFrequencyGrid} from '../../assets/js/circuits/linear-ac.js';
 import {dcSweepValues} from '../../assets/js/circuits/dc-sweep.js';
 import {tranSignals, acSignals} from '../../assets/js/circuits/meter-signals.js';
-import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.138';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.139';
 
 export const SIM_TYPES = Object.freeze(['op', 'dc', 'ac', 'tran']);
 const KINDS = ['dc', 'ac', 'tran'];   // the analyses with settings (the operating point has none)
