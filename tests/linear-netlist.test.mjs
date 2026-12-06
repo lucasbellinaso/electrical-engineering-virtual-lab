@@ -52,7 +52,7 @@ test('invalid, singular and resource-limited systems fail explicitly',()=>{
   assert.throws(()=>solveLinearDC('floating\nR1 a b 1k'),{code:'SINGULAR_MATRIX'});
   assert.throws(()=>solveLinearDC('inconsistent\nV1 a 0 1\nV2 a 0 2'),{code:'SINGULAR_MATRIX'});
   assert.throws(()=>parseLinearNetlist('x'.repeat(LINEAR_NETLIST_LIMITS.maxCharacters+1)),{code:'NETLIST_LIMIT'});
-  assert.throws(()=>parseLinearNetlist(['title',...Array.from({length:129},(_,i)=>`R${i} n${i} 0 1k`)].join('\n')),{code:'NETLIST_LIMIT'});
+  assert.throws(()=>parseLinearNetlist(['title',...Array.from({length:1025},(_,i)=>`R${i} n${i} 0 1k`)].join('\n')),{code:'NETLIST_LIMIT'});
 });
 test('assembly and repeated results own all buffers',()=>{
   const text='title\nV1 a 0 1\nR1 a 0 1k',a=assembleLinearNetlist(text),b=assembleLinearNetlist(text);

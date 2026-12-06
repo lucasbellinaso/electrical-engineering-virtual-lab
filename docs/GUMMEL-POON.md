@@ -1,31 +1,32 @@
-# Gummel–Poon nível 1: subconjunto DC
+# Gummel–Poon nível 1: DC e transiente
 
 O BJT Gummel–Poon implementado em `assets/js/circuits/bjt-model.js` acrescenta
-efeito Early e alta injeção ao modelo nativo Ebers–Moll. Este documento descreve
-somente o subconjunto estático usado no ponto de operação e na varredura DC; não
-declara compatibilidade integral com SPICE.
+efeito Early, alta injeção, recombinação de base e cargas dinâmicas ao modelo
+nativo. O ponto de operação e a varredura DC usam o subconjunto estático; o
+transiente também integra as cargas de junção e de difusão. Isso não declara
+compatibilidade integral com SPICE.
 
 ## Parâmetros e seleção
 
-O modelo aceita `IS`, `BF`, `BR`, `VAF`, `VAR`, `IKF` e `IKR`, além dos campos
-de carga legados `CJE`, `VJE`, `MJE`, `CJC`, `VJC`, `MJC`, `TF` e `TR`. Os campos
-de carga podem aparecer num cartão de modelo GP, mas não participam da solução
-DC; AC e transiente para GP são rejeitados com `BJT_GP_DC_ONLY`, e o cálculo de
-cargas GP não está implementado.
+O modelo aceita `IS`, `BF`, `BR`, `NF`, `NR`, `VAF`, `VAR`, `IKF`, `IKR`,
+`ISE`, `NE`, `ISC`, `NC`, `CJE`, `VJE`, `MJE`, `CJC`, `VJC`, `MJC`, `CJS`,
+`VJS`, `MJS`, `TF` e `TR`. A capacitância de substrato usa um quarto nó opcional
+no cartão Q (`Qname C B E S model`). O expansor compartilhado preserva esse nó
+ao achatar subcircuitos hierárquicos. AC para GP continua não implementado e
+retorna `BJT_GP_ANALYSIS_UNSUPPORTED`.
 
-`VAF`, `VAR`, `IKF` e `IKR` usam zero como valor padrão e como sinal de efeito
-desativado. Cada parâmetro não nulo deve ser finito e positivo. Assim, com os
-quatro em zero, o avaliador segue exatamente o caminho Ebers–Moll já existente,
-inclusive suas correntes, derivadas, condutância `gmin` e continuação do
-exponencial. No parser de netlists, os padrões existentes de `IS`, `BF` e `BR`
-continuam `1e-16 A`, `100` e `1`; o campo `IS` pré-existente do componente no
+`VAF`, `VAR`, `IKF`, `IKR`, `ISE` e `ISC` usam zero para desativar o efeito.
+`NF`, `NR`, `NE` e `NC` usam 1 como fator de emissão padrão. Os parâmetros de
+carga e trânsito usam zero por padrão. Os valores são validados como finitos e
+com sinal permitido pelo parâmetro. No parser de netlists, os padrões de `IS`,
+`BF` e `BR` continuam `1e-16 A`, `100` e `1`; o campo `IS` do componente no
 editor tem padrão `1e-14 A`.
 
 No netlist, `.model nome NPN|PNP(LEVEL=1 ...)` seleciona GP. Se `LEVEL` estiver
 ausente, qualquer um dos quatro parâmetros GP positivo também seleciona o
 subconjunto GP; sem ambos, o modelo continua Ebers–Moll. Níveis diferentes de 1
 são rejeitados. No editor, o menu nativo de modelo do BJT oferece Ebers–Moll e
-Gummel–Poon (DC), com parâmetros específicos de cada escolha. O caminho de
+Gummel–Poon, com parâmetros específicos de cada escolha. O caminho de
 validação rejeita parâmetros GP ativos quando o modelo está explicitamente
 Ebers–Moll. As traduções do menu e dos parâmetros estão disponíveis em pt-BR, en
 e es.
@@ -36,9 +37,15 @@ Convenções para NPN: `vbe = Vb − Ve`, `vbc = Vb − Vc`, correntes terminais
 positivas entrando no dispositivo e `ie = −(ic + ib)`. Para PNP, o avaliador
 espelha as duas tensões e as correntes; os mesmos parâmetros se aplicam.
 
-Com `Vt` fixo em `0,025852 V`, defina as correntes de junção existentes
-`If = Is (exp(vbe/Vt) − 1)` e `Ir = Is (exp(vbc/Vt) − 1)`. Os termos de carga
-normalizada são
+Com `Vt` fixo em `0,025852 V`, defina as correntes completas de junção
+`If = Is (exp(vbe/(NF Vt)) − 1) + gmin·vbe` e
+`Ir = Is (exp(vbc/(NR Vt)) − 1) + gmin·vbc`. Essas correntes entram em `qb`,
+na corrente de transporte e nos termos de ganho. As correntes de recombinação são
+
+\[
+I_{SE}=ISE\left(e^{v_{be}/(NE V_t)}-1\right),\qquad
+I_{SC}=ISC\left(e^{v_{bc}/(NC V_t)}-1\right).
+\]
 
 \[
 D = 1 - \frac{v_{bc}}{V_{AF}} - \frac{v_{be}}{V_{AR}},
@@ -51,7 +58,7 @@ onde cada termo de Early é omitido quando seu parâmetro é zero, e
 \[
 q_2 = \frac{I_f}{I_{KF}} + \frac{I_r}{I_{KR}},
 \qquad
-q_b = \frac{q_1}{2}\left(1 + \sqrt{1 + 4q_2}\right).
+q_b = \begin{cases}q_1,&q_2<0,\\ \frac{q_1}{2}\left(1 + \sqrt{1 + 4q_2}\right),&q_2\ge 0.\end{cases}
 \]
 
 Termos de `q2` também são omitidos quando a corrente de joelho correspondente
@@ -59,18 +66,18 @@ Termos de `q2` também são omitidos quando a corrente de joelho correspondente
 para o subconjunto implementado são
 
 \[
-i_c = I_{ct} - \frac{I_r}{BR} - g_{min}v_{bc},
+i_c = I_{ct} - \frac{I_r}{BR},
 \qquad
-i_b = \frac{I_f}{BF} + \frac{I_r}{BR} + g_{min}(v_{be}+v_{bc}),
+i_b = \frac{I_f}{BF} + \frac{I_r}{BR} + I_{SE} + I_{SC},
 \qquad
 i_e = -(i_c+i_b).
 \]
 
-Assim, a corrente de base continua com os termos ideais Ebers–Moll; este recorte
-não inclui recombinação adicional. As derivadas de `ic` e `ib` em relação a
+`ISE` e `ISC` são correntes exponenciais de recombinação nas junções B-E e B-C,
+com fatores de emissão `NE` e `NC`. As derivadas de `ic` e `ib` em relação a
 `vbe` e `vbc` são avaliadas analiticamente e compõem a Jacobiana estampada pelo
 Newton no MNA. Para explicitar a derivação da parte GP, escreva
-`h = qb/q1 = (1 + sqrt(1 + 4q2))/2` e `u = 1/qb = D/h`. Então
+Para `q2 ≥ 0`, `h = qb/q1 = (1 + sqrt(1 + 4q2))/2` e `u = 1/qb = D/h`. Então
 `dh/dv = (dq2/dv)/sqrt(1+4q2)` e
 `du/dv = ((dD/dv) − u(dh/dv))/h`; as derivadas de `q2` usam as condutâncias
 das junções já calculadas. Para PNP, a convenção de espelhamento resulta nas
@@ -83,29 +90,37 @@ Bipolar Transistors” (1970)](https://onlinelibrary.wiley.com/doi/10.1002/j.153
 descreve a formulação integral de controle de carga. O relatório Berkeley de
 [Nagel e Pederson, SPICE (1973)](https://www2.eecs.berkeley.edu/Pubs/TechRpts/1973/ERL-m-382.pdf#page=8)
 documenta o uso do modelo GP no SPICE; não é o artigo original de Gummel e Poon.
-A implementação EEVL foi escrita nativamente a partir das equações publicadas;
-nenhuma implementação externa de modelo BJT foi consultada ou copiada.
+O guia e o código-fonte GPL do Xyce foram consultados apenas para conferir
+continuações e parâmetros; a implementação EEVL é nativa e nenhum código Xyce
+foi copiado ou incorporado.
 
 ## Domínio numérico e limites
 
-O cálculo GP exige `D > 0` e `1 + 4q2 > 0`, ambos finitos. Fora desse domínio,
-`bjtEval` sinaliza `BJT_GP_DOMAIN`; o Newton limita seus passos para permanecer
-no domínio e também informa falha se não conseguir. A fronteira `D = 0` e o
-radicando não positivo não são regularizados nem extrapolados. O exponencial de
+O cálculo GP exige `D > 0` e valores finitos. Fora desse domínio, `bjtEval`
+sinaliza `BJT_GP_DOMAIN`; o Newton limita seus passos para permanecer no domínio
+e também informa falha se não conseguir. Para `q2 < 0`, a continuação retorna a
+`qb=q1`, conforme o caminho de compatibilidade SPICE/Xyce. A fronteira `D = 0`
+não é regularizada nem extrapolada. O exponencial de
 cada junção mantém a continuação linear já usada pelo modelo de diodo para
 argumentos acima de `DIODE_MAX_EXPONENT`.
 
-A análise GP disponível é ponto de operação, incluindo o ponto usado como base
-da varredura DC `.dc`. AC e transiente são rejeitados com `BJT_GP_DC_ONLY`, mesmo
-quando os parâmetros numéricos estão zerados mas o modelo GP foi selecionado
-explicitamente. Campos de capacitância legados podem ser lidos como metadados,
-mas não alteram o DC GP; os campos correspondentes ficam ocultos no editor para
-essa seleção. `bjtCharges` também rejeita GP com `BJT_GP_DC_ONLY`.
+O transiente calcula `Q_BE = Qdep,BE + TF·IF/qb` para `VBE > 0` e usa
+`Qdep,BE + TF·IF` quando `VBE ≤ 0`; `Q_BC = Qdep,BC + TR·IR`. A derivada de
+`Q_BE` inclui o termo cruzado `dQ_BE/dVBC` introduzido por `qb`. O vetor de
+cargas terminais conserva carga e a integração usa a infraestrutura existente
+de backward Euler/trapézios. `CJS` adiciona a carga de depleção entre coletor e
+substrato. AC continua rejeitado, inclusive para um modelo GP explicitamente
+selecionado com correções zeradas.
 
-Não estão incluídos `NF`/`NR`, fuga por recombinação `ISE`/`ISC`, resistências
-série internas, dependência térmica, área, capacitâncias GP, cargas dinâmicas,
-efeito de substrato ou níveis superiores. O modelo usa `Vt` fixo e o `gmin` do
-solver como nos caminhos Ebers–Moll existentes.
+`RC` e `RE` viram resistores série lineares entre os terminais externos e o
+dispositivo intrínseco. Para `IRB=0`, a resistência de base usa
+`RBB = RBM + (RB − RBM)/qb`, com derivadas analíticas; `RBM` omitido assume `RB`.
+`IRB` positivo é rejeitado. Os campos fixos/default `XTB=0`, `EG=1.11`, `XTI=3`,
+`XCJC=1`, `FC=0.5`, `XTF=0`, `VTF=0` e `ITF=0` são aceitos; valores que mudem
+seus efeitos são rejeitados. Área, temperatura variável, níveis acima de 1 e
+carga de difusão coletor-substrato não estão implementados. `CJS` usa a
+capacitância de depleção entre coletor e substrato, com a continuação SPICE de
+nível 1 para tensão direta.
 
 ## Reuso, proveniência e validação
 

@@ -245,7 +245,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
     } catch (e) {
       if (e?.name === 'AbortError') return;
       const code = e?.code;
-      if (code === 'BJT_GP_DC_ONLY') { message(tr('anBjtGpDcOnly'), 'ce-err'); return; }
+      if (code === 'BJT_GP_ANALYSIS_UNSUPPORTED') { message(tr('anBjtGpUnsupported'), 'ce-err'); return; }
       message(code === 'DC_SWEEP_SOURCE' ? tr('simErr_dcsource') : code === 'DC_SWEEP_STEP' || code === 'DC_SWEEP_POINTS' ? tr('simErr_dcstep') : code === 'AC_NO_SOURCE' ? tr('anNoAcSource') : code === 'AC_OP_NOT_CONVERGED' || code === 'TRAN_OP_NOT_CONVERGED' ? tr('anBiasFailed', {message: String(e.message)}) : tr('opError', {message: String(e?.message ?? e)}), 'ce-err');
     } finally {
       if (abort === mine) { running = false; syncUi(); }

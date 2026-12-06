@@ -118,3 +118,7 @@ a máquina Windows do usuário não foi usada.
 
 Próximo: executar `scripts/validation/ngspice_compare.py` onde houver ngspice (indisponível
 aqui; só referência externa, nunca vendorizado); operação em Worker; depois outros dispositivos.
+
+## Atualização: Gummel–Poon transitório e OPAMPAL (05/12/2026)
+
+Implementação nativa em preparação para PR: cargas GP com derivadas cruzadas, resistências série suportadas e terminal de substrato; expansor preserva Q de quatro terminais e expressões `.print`. O netlist original OPAMPAL da suíte Xyce foi executado sem adaptação no EEVL e comparado com XyceNF 7.10.0. Quatro traços, 1.001 instantes de referência; similaridade definida por RMSE/RMS entre 99,21% e 100%, com erro máximo de 251 mV na última saída. Consulte [`docs/validation/benchmarks/xyce-opampal-transient/results.md`](validation/benchmarks/xyce-opampal-transient/results.md) e [`docs/GUMMEL-POON.md`](GUMMEL-POON.md) para método, hashes, limitações e parâmetros não suportados. O deck e binários permanecem externos; nenhum código Xyce GPL foi incorporado. A branch ainda precisa integrar a main mais recente, passar a suíte completa, CI e revisão antes do merge.

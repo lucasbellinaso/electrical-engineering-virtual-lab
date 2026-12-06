@@ -2,9 +2,9 @@
 
 Os transistores NPN e PNP têm o campo **Modelo do transistor**, usando o mesmo
 seletor nativo do inspetor usado para escolher o tipo de fonte de tensão.
-**Ebers–Moll** é o padrão e mantém as análises existentes; **Gummel–Poon (DC)**
-habilita os parâmetros `VAF`, `VAR`, `IKF` e `IKR` para ponto de operação e
-varredura DC. O inspetor mostra os campos do modelo selecionado e conserva
+**Ebers–Moll** é o padrão; **Gummel–Poon** habilita os parâmetros `VAF`, `VAR`,
+`IKF`, `IKR` e os campos transitórios de junção (`CJE`, `CJC`, `TF`, `TR`) para
+ponto de operação, varredura DC e transiente. O inspetor mostra os campos do modelo selecionado e conserva
 os valores inativos ao alternar, salvar e reabrir o circuito. A seleção também
 é preservada quando todos os efeitos adicionais estão desabilitados.
 Equações, domínio e limites estão em [GUMMEL-POON.md](GUMMEL-POON.md).

@@ -22,12 +22,12 @@ function near(actual, expected, label, relative = 3e-13, absolute = 2e-18) {
 test('Gummel-Poon DC terminal currents agree with the base-charge equations and conserve current', () => {
   const { is, vt, bf, br, vaf, var: reverseEarlyVoltage, ikf, ikr, gmin } = gummelPoon;
   for (const [vbe, vbc] of biases) {
-    const forward = is * Math.expm1(vbe / vt);
-    const reverse = is * Math.expm1(vbc / vt);
-    const inverseCharge = (2 - 2 * (vbc / vaf + vbe / reverseEarlyVoltage)) /
-      (1 + Math.sqrt(1 + 4 * (forward / ikf + reverse / ikr)));
-    const beCurrent = forward / bf + gmin * vbe;
-    const bcCurrent = reverse / br + gmin * vbc;
+    const forward = is * Math.expm1(vbe / vt) + gmin * vbe;
+    const reverse = is * Math.expm1(vbc / vt) + gmin * vbc;
+    const den = 1 - vbc / vaf - vbe / reverseEarlyVoltage, q2 = forward / ikf + reverse / ikr;
+    const inverseCharge = q2 < 0 ? den : 2 * den / (1 + Math.sqrt(1 + 4 * q2));
+    const beCurrent = forward / bf;
+    const bcCurrent = reverse / br;
     const transport = (forward - reverse) * inverseCharge;
     const actual = bjtEval(vbe, vbc, gummelPoon);
     near(actual.ic, transport - bcCurrent, 'collector');
@@ -56,6 +56,16 @@ test('Gummel-Poon DC Jacobian agrees with central differences at each junction',
     }
     assert.equal(actual.gm, actual.dIcDvbe);
   }
+});
+
+test('Gummel-Poon emission and recombination parameters produce consistent DC derivatives',()=>{
+ const p={type:'npn',is:1e-14,bf:100,br:2,nf:1.08,nr:1.02,ise:2e-16,ne:1.7,isc:3e-16,nc:1.4,bjtModel:'gummel-poon',vaf:45,var:8,ikf:2e-3,ikr:4e-3};
+ const h=1e-7;
+ for(const [vbe,vbc] of [[0.62,-0.4],[0.12,-0.15]]){
+  const e=bjtEval(vbe,vbc,p),be=bjtEval(vbe+h,vbc,p),bm=bjtEval(vbe-h,vbc,p),ce=bjtEval(vbe,vbc+h,p),cm=bjtEval(vbe,vbc-h,p);
+  for(const [actual,fd,label] of [[e.dIcDvbe,(be.ic-bm.ic)/(2*h),'ic/be'],[e.dIcDvbc,(ce.ic-cm.ic)/(2*h),'ic/bc'],[e.dIbDvbe,(be.ib-bm.ib)/(2*h),'ib/be'],[e.dIbDvbc,(ce.ib-cm.ib)/(2*h),'ib/bc']])
+   assert.ok(Math.abs(actual-fd)<2e-5*Math.max(1,Math.abs(fd)),`${label}: ${actual} != ${fd}`);
+ }
 });
 
 test('forward Early voltage gives a collector slope at constant vbe', () => {
@@ -199,8 +209,9 @@ test('Gummel-Poon DC rejects invalid parameters and points outside the base-char
   const domainError = { name: 'RangeError', code: 'BJT_GP_DOMAIN' };
   assert.throws(() => bjtEval(0, 1, { ...ebersMoll, vaf: 1 }), domainError);
   assert.throws(() => bjtEval(1.1, 0, { ...ebersMoll, var: 1 }), domainError);
-  // In deep reverse bias If = -Is. These IKF values give zero and negative radicands.
+  // Xyce/SPICE uses qB=q1 for q2<0; it does not continue the square-root branch.
   for (const ikf of [4e-6, 3e-6]) {
-    assert.throws(() => bjtEval(-2.5, 0, { ...ebersMoll, is: 1e-6, ikf }), domainError);
+    const result=bjtEval(-2.5, 0, { ...ebersMoll, is: 1e-6, ikf });
+    assert.ok(Number.isFinite(result.ic));
   }
 });

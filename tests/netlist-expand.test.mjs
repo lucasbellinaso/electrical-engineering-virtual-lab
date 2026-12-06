@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {existsSync, readFileSync} from 'node:fs';
 import {expandNetlistText, evaluateExpression, splitTokens, EXPAND_LIMITS} from '../assets/js/circuits/netlist-expand.js';
 import {runCircuitAnalysis} from '../assets/js/circuits/analysis-core.js';
 import {parseNetlistText} from '../assets/js/editor/domains/analog-sync.js';
@@ -8,6 +9,44 @@ const ev = (s, scope = {}) => evaluateExpression(s, new Map(Object.entries(scope
 const near = (a, b, tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${a} != ${b}`);
 const errs = (r) => r.diagnostics.filter((d) => d.severity === 'error').map((d) => d.code);
 const op = (netlist, files) => runCircuitAnalysis({kind: 'op', netlist, files}).result.nodeVoltages;
+
+test('BJT substrate and internal nodes are mapped per instance without treating area as a node', () => {
+  const input = `four terminals
+.subckt amp input output supply
+Q1 output input local supply np
+Q2 output input local local np
+Q3 output input local np 2
+R1 local 0 1k
+.ends amp
+X1 a b v amp
+X2 c d w amp
+.end
+`;
+  const result = expandNetlistText(input);
+  assert.deepEqual(errs(result), []);
+  assert.match(result.text, /Q1_X1 b a X1_local v np/);
+  assert.match(result.text, /Q2_X1 b a X1_local X1_local np/);
+  assert.match(result.text, /Q3_X1 b a X1_local np 2/);
+  assert.match(result.text, /Q1_X2 d c X2_local w np/);
+  assert.match(result.text, /R1_X2 X2_local 0 1k/);
+});
+
+const opampalDeck = new URL('../../xyce-access/opampal-upstream.cir', import.meta.url);
+test('the original OPAMPAL deck expands its four amplifier instances', {skip: !existsSync(opampalDeck)}, () => {
+  const result = expandNetlistText(readFileSync(opampalDeck, 'utf8'));
+  assert.deepEqual(errs(result), []);
+  assert.doesNotMatch(result.text, /^\s*(?:\.subckt|\.ends|x[abcd]\s)/im);
+  assert.match(result.text, /QA_XA 800 301 XA_1 900 MN/);
+  assert.match(result.text, /QA_XB 800 302 XB_1 900 MN/);
+  assert.match(result.text, /R4_XD XD_11 305 150/);
+  assert.match(result.text, /\.print tran \{v\(301\)\+6\}/i);
+  assert.equal((result.text.match(/^Q\S+_X[ABCD]\s/gm) ?? []).length, 148);
+});
+
+test('mutually recursive subcircuits are rejected rather than partially flattened', () => {
+  const result = expandNetlistText('cycle\n.subckt a p\nX1 p b\n.ends\n.subckt b p\nX2 p a\n.ends\nX0 n a\n.end\n');
+  assert.ok(errs(result).includes('recursive-subckt'));
+});
 
 test('expressions: precedence, SPICE suffixes, parameters, functions; errors are readable', () => {
   near(ev('1+2*3'), 7); near(ev('(1+2)*3'), 9); near(ev('2^3^2'), 512); near(ev('-2^2'), -4); near(ev('2**3'), 8);

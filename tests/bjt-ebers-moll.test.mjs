@@ -101,8 +101,8 @@ test('netlist: Q cards, NPN/PNP models and explicit errors',()=>{
   assert.deepEqual([d.type,d.is,d.bf,d.br],['pnp',1e-16,100,1]);
   const code=(t)=>{try{parseNetlist(t);return 'ok';}catch(e){return e.code;}};
   assert.equal(code('t\nQ1 a b 0 nope\n.end'),'PARSE_ERROR');
-  assert.equal(code('t\nV1 a 0 1\nQ1 a b 0 s qn\n'+MODEL+'\n.end'),'NETLIST_UNSUPPORTED');
-  assert.equal(code('t\nV1 a 0 1\nQ1 a b 0 qn\n.model qn NPN(RB=50)\n.end'),'NETLIST_UNSUPPORTED');
+  assert.equal(code('t\nV1 a 0 1\nQ1 a b 0 s qn 1\n'+MODEL+'\n.end'),'NETLIST_UNSUPPORTED');
+  assert.equal(code('t\nV1 a 0 1\nQ1 a b 0 qn\n.model qn NPN(IRB=1)\n.end'),'NETLIST_UNSUPPORTED');
   assert.equal(code('t\nV1 a 0 1\nQ1 a b 0 qn\n.model qn NPN(BF=-1)\n.end'),'PARSE_ERROR');
   assert.equal(code('t\nV1 a 0 1\nD1 a b qn\n'+MODEL+'\n.end'),'PARSE_ERROR');
   assert.equal(code('t\nV1 a 0 1\nR__Q1_be a b 1\n.end'),'NETLIST_RESERVED_NAME');

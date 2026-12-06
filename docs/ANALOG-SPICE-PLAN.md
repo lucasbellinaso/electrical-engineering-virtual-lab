@@ -64,3 +64,13 @@ Progresso em 05/12/2026 (varredura DC): `.dc` sobre o ponto de operação não l
 Progresso em 05/12/2026 (editor e modelos, madrugada): abrir/salvar netlist `.cir` e exportar SVG; fontes dependentes E, G, F e H no editor (o motor já as resolvia); biblioteca de exemplos (oito circuitos, todos conferidos à mão e com teste de conectividade ao abrir); copiar/colar/duplicar/recortar; diodo Zener (parâmetros `BV`/`IBV` do `.model D`, termo de ruptura reversa suave no ponto de operação, DC, AC e transitório, conferido contra bisseção). Ainda pendente: comparação externa com o ngspice, transformador/chave, `.subckt`/`.model` importados, `.step`/`.measure`. Detalhes em [VISUAL-EDITOR.md](VISUAL-EDITOR.md).
 
 Progresso em 05/12/2026 (BJT): subconjunto nativo Gummel–Poon nível 1 para ponto de operação e `.dc`, com efeito Early e alta injeção, seleção no editor e parâmetros zerados preservando o caminho Ebers–Moll. AC, transiente e cargas GP continuam fora do escopo. Equações e domínio em [GUMMEL-POON.md](GUMMEL-POON.md); auditoria de reuso em [REUSE-AUDIT.md](REUSE-AUDIT.md#gp-dc-001-subconjunto-gummelpoon-nível-1-nativo). A comparação analítica e com Xyce em Node e Chromium está registrada em [results.md](validation/benchmarks/xyce-gummel-poon/results.md); seu escopo e limitações não equivalem à compatibilidade completa com SPICE.
+
+Progresso em 05/12/2026 (GP transitório e subcircuitos): cargas GP com Jacobiana
+cruzada, resistência `RB` para `IRB=0`, `RC`/`RE`, substrato/CJS, parâmetros
+`NF`/`NR` e recombinação; menu do editor agora deixa configurar as cargas
+transitórias. O expansor existente achata o deck original OPAMPAL, que converge
+no EEVL e no XyceNF 7.10.0. O relatório
+[xyce-opampal-transient](validation/benchmarks/xyce-opampal-transient/results.md)
+compara 1.001 instantes Xyce; similaridade definida por RMSE/RMS: 99,9999998%
+na entrada, 99,21% na última saída. AC GP, `IRB>0` e efeitos listados no relatório
+seguem não suportados; não há alegação de compatibilidade SPICE completa.

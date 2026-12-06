@@ -20,7 +20,8 @@ import {stampDCCurrent,stampDCVoltage} from './dc-sources.js';
 const BRANCH_TYPES=new Set(['V','L','E','H']);   // elements whose current is an MNA unknown
 const DEPENDENT=new Set(['E','G','F','H']);
 
-export const LINEAR_NETLIST_LIMITS=Object.freeze({maxCharacters:65536,maxLines:2048,maxLineLength:2048,maxComponents:256,maxNodes:128,maxIdentifierLength:64});
+// The upper bounds accommodate flattened, transistor-rich subcircuits while keeping parsing and sparse MNA dimensions finite.
+export const LINEAR_NETLIST_LIMITS=Object.freeze({maxCharacters:65536,maxLines:8192,maxLineLength:2048,maxComponents:4096,maxNodes:1024,maxIdentifierLength:64});
 function fail(code,message,lineNumber){throw Object.assign(new Error(message),{code,...(lineNumber===undefined?{}:{lineNumber})});}
 // V/I value list: [DC] <value> | DC <value> | AC <mag> [phaseDeg] in SPICE order, e.g.
 // `1`, `DC 1`, `DC 1 AC 1 0`, `1 AC 1`, `AC 1 90`. DC defaults to 0. AC is a small-signal

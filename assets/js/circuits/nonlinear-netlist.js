@@ -21,10 +21,10 @@ export const DIODE_PLACEHOLDER_PREFIX='R__';
 export const SUPPORTED_DIODE_MODEL_PARAMS=Object.freeze(['IS','N','CJO','VJ','M','TT','BV','IBV']);
 export const SUPPORTED_MOSFET_MODEL_PARAMS=Object.freeze(['LEVEL','VTO','KP','LAMBDA','CGS','CGD']);
 export const SUPPORTED_MOSFET_INSTANCE_PARAMS=Object.freeze(['W','L']);
-export const SUPPORTED_BJT_MODEL_PARAMS=Object.freeze(['LEVEL','IS','BF','BR','VAF','VAR','IKF','IKR','CJE','VJE','MJE','CJC','VJC','MJC','TF','TR']);
+export const SUPPORTED_BJT_MODEL_PARAMS=Object.freeze(['LEVEL','IS','BF','BR','VAF','VAR','IKF','IKR','NF','NR','ISE','NE','ISC','NC','RB','RBM','IRB','RC','RE','CJE','VJE','MJE','CJC','VJC','MJC','CJS','VJS','MJS','TF','TR','XTB','EG','XTI','XCJC','FC','XTF','VTF','ITF']);
 /** Default junction/charge parameters (SPICE defaults): capacitances and transit times zero, VJ = 1 (diode) / 0.75 (BJT), M = 0.5 (diode) / 0.33 (BJT). */
 const DIODE_CAP_DEFAULTS=Object.freeze({cjo:0,vj:1,m:0.5,tt:0,bv:0,ibv:DIODE_DEFAULTS.ibv});
-const BJT_CAP_DEFAULTS=Object.freeze({cje:0,vje:0.75,mje:0.33,cjc:0,vjc:0.75,mjc:0.33,tf:0,tr:0});
+const BJT_CAP_DEFAULTS=Object.freeze({cje:0,vje:0.75,mje:0.33,cjc:0,vjc:0.75,mjc:0.33,cjs:0,vjs:0.75,mjs:0.33,tf:0,tr:0});
 export const MOSFET_PLACEHOLDER_PREFIXES=Object.freeze(['R__','G__']);
 function fail(code,message,lineNumber){throw Object.assign(new Error(message),{code,...(lineNumber===undefined?{}:{lineNumber})});}
 
@@ -69,18 +69,22 @@ function parseMosModel(name,type,tokens,lineNumber){
   return {name,type,mos:par,lineNumber};
 }
 function parseBjtModel(name,type,tokens,lineNumber){
-  const par={type:type.toLowerCase(),is:BJT_DEFAULTS.is,bf:BJT_DEFAULTS.bf,br:BJT_DEFAULTS.br,vaf:0,var:0,ikf:0,ikr:0,...BJT_CAP_DEFAULTS},seen=new Set();
+  const par={type:type.toLowerCase(),is:BJT_DEFAULTS.is,bf:BJT_DEFAULTS.bf,br:BJT_DEFAULTS.br,vaf:0,var:0,ikf:0,ikr:0,nf:1,nr:1,ise:0,ne:1,isc:0,nc:1,xtb:0,eg:1.11,xti:3,xcjc:1,fc:0.5,xtf:0,vtf:0,itf:0,...BJT_CAP_DEFAULTS},seen=new Set();
   for(const tok of tokens){
     const m=/^([^=]+)=(.+)$/.exec(tok);
     if(!m)fail('PARSE_ERROR',`Expected PARAM=value in .model, received "${tok}"`,lineNumber);
     const key=m[1].toUpperCase();
-    if(!SUPPORTED_BJT_MODEL_PARAMS.includes(key))fail('NETLIST_UNSUPPORTED',`Unsupported BJT model parameter "${m[1]}" (supported: ${SUPPORTED_BJT_MODEL_PARAMS.join(', ')}; no internal series resistances)`,lineNumber);
+    if(!SUPPORTED_BJT_MODEL_PARAMS.includes(key))fail('NETLIST_UNSUPPORTED',`Unsupported BJT model parameter "${m[1]}" (supported: ${SUPPORTED_BJT_MODEL_PARAMS.join(', ')})`,lineNumber);
     if(seen.has(key))fail('PARSE_ERROR',`Duplicate BJT model parameter ${key}`,lineNumber);
     seen.add(key);par[key.toLowerCase()]=numberParam(m[2],key,lineNumber);
   }
   if(seen.has('LEVEL')&&par.level!==1)fail('NETLIST_UNSUPPORTED','Only BJT LEVEL=1 (Gummel-Poon DC) is implemented',lineNumber);
-  par.bjtModel=seen.has('LEVEL')||hasGummelPoon(par)?'gummel-poon':'ebers-moll';delete par.level;
-  try{validateBjtParams(par);validateJunctionCap({cj0:par.cje,vj:par.vje,m:par.mje});validateJunctionCap({cj0:par.cjc,vj:par.vjc,m:par.mjc});for(const k of ['tf','tr'])if(!(par[k]>=0))throw new RangeError(`BJT parameter ${k.toUpperCase()} must be >= 0`);}catch(e){fail('PARSE_ERROR',e.message,lineNumber);}
+  if(!seen.has('RBM'))par.rbm=par.rb??0;
+  if((par.irb??0)>0)fail('NETLIST_UNSUPPORTED','Finite positive BJT IRB is not implemented (IRB=0 is supported)',lineNumber);
+  for(const [key,defaultValue] of [['XTB',0],['EG',1.11],['XTI',3],['XCJC',1],['FC',0.5],['XTF',0],['VTF',0],['ITF',0]])
+    if(par[key.toLowerCase()]!==defaultValue)fail('NETLIST_UNSUPPORTED',`BJT ${key} is supported only at its fixed/default value ${defaultValue}`,lineNumber);
+  par.bjtModel=seen.has('LEVEL')||hasGummelPoon(par)||par.rbm!==(par.rb??0)?'gummel-poon':'ebers-moll';delete par.level;
+  try{validateBjtParams(par);for(const k of ['nf','nr','ne','nc'])if(!(par[k]>0&&Number.isFinite(par[k])))throw new RangeError(`BJT parameter ${k.toUpperCase()} must be finite and > 0`);for(const k of ['ise','isc','tf','tr'])if(!(par[k]>=0&&Number.isFinite(par[k])))throw new RangeError(`BJT parameter ${k.toUpperCase()} must be finite and >= 0`);validateJunctionCap({cj0:par.cje,vj:par.vje,m:par.mje});validateJunctionCap({cj0:par.cjc,vj:par.vjc,m:par.mjc});validateJunctionCap({cj0:par.cjs,vj:par.vjs,m:par.mjs});}catch(e){fail('PARSE_ERROR',e.message,lineNumber);}
   return {name,type,bjt:par,lineNumber};
 }
 function parseSwitchModel(name,tokens,lineNumber){
@@ -102,9 +106,9 @@ function parseSwitchCard(tokens,lineNumber){
   return {name,p,n,cp,cn,model:model.toLowerCase(),lineNumber};
 }
 function parseBjtCard(tokens,lineNumber){
-  if(tokens.length!==5)fail('NETLIST_UNSUPPORTED','Expected Qname collector base emitter modelName (no substrate node, no area)',lineNumber);
-  const [name,collector,base,emitter,model]=tokens;
-  return {name,collector,base,emitter,model:model.toLowerCase(),lineNumber};
+  if(tokens.length!==5&&tokens.length!==6)fail('NETLIST_UNSUPPORTED','Expected Qname collector base emitter [substrate] modelName (no area)',lineNumber);
+  const [name,collector,base,emitter,substrateOrModel,modelName]=tokens,hasSubstrate=modelName!==undefined;
+  return {name,collector,base,emitter,substrate:hasSubstrate?substrateOrModel:collector,hasSubstrate,model:(hasSubstrate?modelName:substrateOrModel).toLowerCase(),lineNumber};
 }
 
 function parseMosCard(tokens,lineNumber){
@@ -207,12 +211,29 @@ export function parseNetlist(text,{firstLineIsTitle=true,capacitivePattern=false
     if(!model)fail('PARSE_ERROR',`Unknown BJT model "${q.model}"`,q.lineNumber);
     if(!model.bjt)fail('PARSE_ERROR',`Model "${q.model}" is not an NPN/PNP model`,q.lineNumber);
     q.par={...model.bjt};
-    q.placeholders={be:`R__${q.name}_be`,bc:`R__${q.name}_bc`,ce:`R__${q.name}_ce`};
+    q.externalCollector=q.collector;q.externalBase=q.base;q.externalEmitter=q.emitter;
+    if(q.par.rc>0)q.collector=`__${q.name}_c`;
+    if(q.par.rb>0)q.base=`__${q.name}_b`;
+    if(q.par.re>0)q.emitter=`__${q.name}_e`;
+    if(!q.hasSubstrate)q.substrate=q.collector;
+    const dynamicRb=q.par.rb>0&&q.par.rbm!==q.par.rb;
+    q.placeholders={be:`R__${q.name}_be`,bc:`R__${q.name}_bc`,ce:`R__${q.name}_ce`,cs:`R__${q.name}_cs`,
+      rb:dynamicRb?`R__${q.name}_rb`:null,rbc:dynamicRb?`G__${q.name}_rbc`:null,rbe:dynamicRb?`G__${q.name}_rbe`:null};
     // a placeholder is emitted only between distinct nodes (a diode-connected BJT has base = collector); the others still cover all nine entries
     const same=(x,y)=>x.toLowerCase()===y.toLowerCase(),lines=[];
     if(!same(q.base,q.emitter))lines.push(`${q.placeholders.be} ${q.base} ${q.emitter} 1`);
     if(!same(q.base,q.collector))lines.push(`${q.placeholders.bc} ${q.base} ${q.collector} 1`);
     if(!same(q.collector,q.emitter))lines.push(`${q.placeholders.ce} ${q.collector} ${q.emitter} 1`);
+    if(capacitivePattern&&q.par.cjs>0&&!same(q.collector,q.substrate))lines.push(`${q.placeholders.cs} ${q.collector} ${q.substrate} 1`);
+    if(q.par.rc>0)lines.push(`Rint__${q.name}_rc ${q.externalCollector} ${q.collector} ${q.par.rc}`);
+    if(q.par.re>0)lines.push(`Rint__${q.name}_re ${q.externalEmitter} ${q.emitter} ${q.par.re}`);
+    if(q.par.rb>0){
+      if(dynamicRb){
+        lines.push(`${q.placeholders.rb} ${q.externalBase} ${q.base} 1`);
+        lines.push(`${q.placeholders.rbc} ${q.externalBase} ${q.base} ${q.base} ${q.collector} 1`);
+        lines.push(`${q.placeholders.rbe} ${q.externalBase} ${q.base} ${q.base} ${q.emitter} 1`);
+      }else lines.push(`Rint__${q.name}_rb ${q.externalBase} ${q.base} ${q.par.rb}`);
+    }
     if(!lines.length)fail('NETLIST_UNSUPPORTED','BJT with all three terminals on the same node',q.lineNumber);
     out[q.start]=lines[0];extra.push(...lines.slice(1));
   }
@@ -239,7 +260,7 @@ export function parseNetlist(text,{firstLineIsTitle=true,capacitivePattern=false
   for(const m of mosCards){
     for(const p of Object.values(m.placeholders))if(p)mosPlaceholders.set(p.toLowerCase(),m);
   }
-  const bjtPlaceholders=new Set([...bjtCards.flatMap(q=>Object.values(q.placeholders)),...swCards.flatMap(w=>Object.values(w.placeholders))].map(x=>x.toLowerCase()));
+  const bjtPlaceholders=new Set([...bjtCards.flatMap(q=>Object.values(q.placeholders)),...swCards.flatMap(w=>Object.values(w.placeholders))].filter(Boolean).map(x=>x.toLowerCase()));
   const components=[],diodes=[];
   for(const c of lin.components){
     const owner=mosPlaceholders.get(c.name.toLowerCase());
@@ -251,7 +272,7 @@ export function parseNetlist(text,{firstLineIsTitle=true,capacitivePattern=false
     diodes.push({name:d.name,anode:c.from,cathode:c.to,model:m.name,Is:m.Is,n:m.n,cjo:m.cjo,vj:m.vj,m:m.m,tt:m.tt,bv:m.bv,ibv:m.ibv,lineNumber:d.lineNumber,placeholder:c.name});
   }
   const mosfets=mosCards.map(m=>({name:m.name,drain:m.drain,gate:m.gate,source:m.source,bulk:m.bulk,model:m.model,...m.par,lineNumber:m.lineNumber,placeholders:m.placeholders}));
-  const bjts=bjtCards.map(q=>({name:q.name,collector:q.collector,base:q.base,emitter:q.emitter,model:q.model,...q.par,lineNumber:q.lineNumber,placeholders:q.placeholders}));
+  const bjts=bjtCards.map(q=>({name:q.name,collector:q.collector,base:q.base,emitter:q.emitter,externalCollector:q.externalCollector,externalBase:q.externalBase,externalEmitter:q.externalEmitter,substrate:q.substrate,model:q.model,...q.par,lineNumber:q.lineNumber,placeholders:q.placeholders}));
   const switches=swCards.map(w=>({name:w.name,p:w.p,n:w.n,cp:w.cp,cn:w.cn,model:w.model,...w.par,lineNumber:w.lineNumber,placeholders:w.placeholders}));
   return {nodes:lin.nodes,components,switches,...(lin.couplings?{couplings:lin.couplings}:{}),diodes,mosfets,bjts,models,linearText,firstLineIsTitle};
 }

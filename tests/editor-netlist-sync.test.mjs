@@ -424,7 +424,7 @@ test('BJT (Q + .model NPN/PNP) cards: text -> graph -> text round trip, solved, 
   const r = applyNetlistText(cs, text);
   assert.equal(errors(r).length, 0, JSON.stringify(r.diagnostics));
   assert.equal(doc.getComponent('Q1').type, 'npn_bipolar_transistor'); assert.equal(doc.getComponent('Q2').type, 'pnp_bipolar_transistor');
-  const defaults = {bjtModel: 'ebers-moll', vaf: 0, var: 0, ikf: 0, ikr: 0, cje: 0, vje: 0.75, mje: 0.33, cjc: 0, vjc: 0.75, mjc: 0.33, tf: 0, tr: 0};
+  const defaults = {bjtModel: 'ebers-moll', vaf: 0, var: 0, ikf: 0, ikr: 0, cje: 0, vje: 0.75, mje: 0.33, cjc: 0, vjc: 0.75, mjc: 0.33, cjs: 0, vjs: 0.75, mjs: 0.33, tf: 0, tr: 0};
   assert.deepEqual(doc.getComponent('Q1').params, {...defaults, is: 1e-14, bf: 120, br: 2});
   assert.deepEqual(doc.getComponent('Q2').params, {...defaults, is: parseSpiceNumber('20f'), bf: 100, br: 1}); // SPICE defaults for omitted parameters
   const again = setup();

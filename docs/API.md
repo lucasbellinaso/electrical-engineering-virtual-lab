@@ -446,8 +446,7 @@ numéricos com extensões de terminal até os pinos da grade. `analog-sync.js` a
 BJT: `npn_bipolar_transistor` e `pnp_bipolar_transistor` também são simuláveis (portas `top1`=coletor, `left1`=base,
 `bottom1`=emissor; cartão `Q<nome> c b e <nome>_m` mais `.model <nome>_m NPN|PNP(IS= BF= BR=)`; parâmetros `is`, `bf`, `br`).
 Ebers–Moll oferece ponto de operação, varredura DC, AC e transiente com capacitâncias. O subconjunto
-[Gummel–Poon nível 1](GUMMEL-POON.md) cobre ponto de operação e varredura DC com `VAF`, `VAR`, `IKF` e `IKR`; AC, transiente e cargas GP
-retornam `BJT_GP_DC_ONLY`. No editor, o seletor do modelo do BJT escolhe Ebers–Moll ou Gummel–Poon (DC). `analog-sync.js`
+[Gummel–Poon nível 1](GUMMEL-POON.md) cobre ponto de operação, varredura DC e cargas no transiente; AC continua não implementado para GP e retorna `BJT_GP_ANALYSIS_UNSUPPORTED`. A integração usa os campos GP suportados no parser e preserva explicitamente os limites documentados; não declara compatibilidade completa com SPICE. No editor, o seletor do modelo do BJT escolhe Ebers–Moll ou Gummel–Poon. `analog-sync.js`
 aceita `Q c b e modelo` (sem substrato nem área) e `.model NPN|PNP`; ausentes IS/BF/BR assumem 1e-16/100/1. Sem `LEVEL`, parâmetros GP ativos
 selecionam o subconjunto GP; `LEVEL` só aceita 1. Sem `LEVEL` e sem parâmetros GP ativos, mantém Ebers–Moll.
 

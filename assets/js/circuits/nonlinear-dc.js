@@ -23,7 +23,7 @@ import {assembleLinearNetlist,solveLinearDC,componentCurrent} from './linear-net
 import {parseNetlist} from './nonlinear-netlist.js';
 import {diodeEval,junctionVcrit,limitJunction,limitDiodeVoltage,DIODE_DEFAULTS} from './diode-model.js';
 import {mosfetEval,limitFetVoltage} from './mosfet-model.js';
-import {bjtEval,bjtVcrit,BJT_DEFAULTS,bjtBiasInDomain,hasGummelPoon} from './bjt-model.js';
+import {bjtEval,bjtVcrit,bjtBaseResistance,BJT_DEFAULTS,bjtBiasInDomain,hasGummelPoon} from './bjt-model.js';
 import {createSparseFactorization} from '../core/sparse.js';
 
 export const NONLINEAR_DC_DEFAULTS=Object.freeze({reltol:1e-3,vntol:1e-6,abstol:1e-12,gmin:1e-12,maxIter:100,gminStepping:false,sourceStepping:false});
@@ -81,11 +81,15 @@ export function solveNonlinearDC(input,options={}){
   });
   // BJTs: remove the three 1 S placeholder resistors (b-e, b-c, c-e) from the linear base values; remember all nine stamp positions.
   const bjtList=(parsed.bjts??[]).map(q=>{
-    const c=idx(q.collector),bb=idx(q.base),e=idx(q.emitter);
+    const c=idx(q.collector),bb=idx(q.base),e=idx(q.emitter),bx=idx(q.externalBase??q.base);
     for(const [a,b2] of [[bb,e],[bb,c],[c,e]]){if(a===b2)continue;subtract(a,a,1);subtract(b2,b2,1);subtract(a,b2,-1);subtract(b2,a,-1);}
+    if(q.placeholders.rb){
+      subtract(bx,bx,1);subtract(bb,bb,1);subtract(bx,bb,-1);subtract(bb,bx,-1);
+      for(const ctl of [c,e]){subtract(bx,bb,1);subtract(bx,ctl,-1);subtract(bb,bb,-1);subtract(bb,ctl,1);}
+    }
     const at=(row,col)=>row>=0&&col>=0?find(G,col,row):-1,nodes=[c,bb,e];
-    return {name:q.name,c,b:bb,e,par:{type:q.type,is:q.is,bf:q.bf,br:q.br,bjtModel:q.bjtModel,vaf:q.vaf??0,var:q.var??0,ikf:q.ikf??0,ikr:q.ikr??0,gmin:opt.gmin},vcrit:bjtVcrit(q.is,BJT_DEFAULTS.vt),
-      pos:nodes.map(r=>nodes.map(col=>at(r,col))),sign:q.type==='pnp'?-1:1};
+    return {name:q.name,c,b:bb,e,bx,par:{type:q.type,is:q.is,bf:q.bf,br:q.br,bjtModel:q.bjtModel,vaf:q.vaf??0,var:q.var??0,ikf:q.ikf??0,ikr:q.ikr??0,nf:q.nf??1,nr:q.nr??1,ise:q.ise??0,ne:q.ne??1,isc:q.isc??0,nc:q.nc??1,rb:q.rb??0,rbm:q.rbm??q.rb??0,irb:q.irb??0,gmin:opt.gmin},vcrit:bjtVcrit(q.is,BJT_DEFAULTS.vt*(q.nf??1)),
+      pos:nodes.map(r=>nodes.map(col=>at(r,col))),rbPos:q.placeholders.rb?[bx,bb].map(r=>[bx,bb,c,e].map(col=>at(r,col))):null,sign:q.type==='pnp'?-1:1};
   });
   // Switches: remove the placeholders (R__ n+ n- 1 S, G__ n+ n- nc+ nc- 1 S) from the base values; the stamp positions of the 2x4 block are kept.
   const swList=(parsed.switches??[]).map(w=>{
@@ -134,6 +138,14 @@ export function solveNonlinearDC(input,options={}){
           if(row[1]>=0)values[row[1]]+=dBe[r]+dBc[r];
           if(row[2]>=0)values[row[2]]+=-dBe[r];
           if(nodes[r]>=0)rhs[nodes[r]]-=ieq;
+        }
+        if(q.rbPos){
+          const u=volt(x,q.bx)-volt(x,q.b),{r,dRdVbe,dRdVbc}=bjtBaseResistance(vbe,vbc,q.par),i=u/r,g=1/r,a=-u*dRdVbe/(r*r),b2=-u*dRdVbc/(r*r);
+          const deriv=[g,-g+a+b2,-b2,-a],ieq=i-g*u-a*vbe-b2*vbc;
+          for(let row=0;row<2;row++){
+            for(let col=0;col<4;col++)if(q.rbPos[row][col]>=0)values[q.rbPos[row][col]]+=(row===0?1:-1)*deriv[col];
+            const node=row===0?q.bx:q.b;if(node>=0)rhs[node]-=(row===0?1:-1)*ieq;
+          }
         }
       });
       let xn;
@@ -229,6 +241,7 @@ export function solveNonlinearDC(input,options={}){
   const bres=bjtList.map(q=>{
     const vbe=volt(x,q.b)-volt(x,q.e),vbc=volt(x,q.b)-volt(x,q.c),e=bjtEval(vbe,vbc,q.par);
     if(q.c>=0)res[q.c]+=e.ic;if(q.b>=0)res[q.b]+=e.ib;if(q.e>=0)res[q.e]+=e.ie;
+    if(q.rbPos){const i=(volt(x,q.bx)-volt(x,q.b))/bjtBaseResistance(vbe,vbc,q.par).r;if(q.bx>=0)res[q.bx]+=i;if(q.b>=0)res[q.b]-=i;}
     return {name:q.name,vbe,vbc,vce:vbe-vbc,ic:e.ic,ib:e.ib,ie:e.ie,gm:e.gm,region:e.region};
   });
   const sres=swList.map(w=>{
@@ -247,6 +260,7 @@ export function solveNonlinearDC(input,options={}){
   for(const d of dres)pbal+=d.v*d.i;
   for(const f of fres)pbal+=f.vds*f.id;
   for(const q of bres)pbal+=q.vce*q.ic+q.vbe*q.ib;
+  for(const q of bjtList)if(q.rbPos){const v=volt(x,q.bx)-volt(x,q.b),r=bjtBaseResistance(volt(x,q.b)-volt(x,q.e),volt(x,q.b)-volt(x,q.c),q.par).r;pbal+=v*v/r;}
   for(const w of sres)pbal+=w.v*w.i;
   const nodeVoltages=Object.fromEntries([['0',0],...sys.nodes.map(n=>[n,V(n)])]);
   const branchCurrents=Object.fromEntries(sys.branches.map(n=>[n,x[bIndex.get(n)]]));
