@@ -36,8 +36,9 @@ const E2 = (n1 = 'p', n2 = 'n', k = 'e') => [port(k, n1, 0, 20), port(k, n2, 60,
 // Their ports are `relay` (not counted as drivers), and the labels are dropped from the simulation netlist (model.js). Keep electrical and signal
 // label names distinct (all labels share one name space). The label is drawn as a flag whose pin side is the wire side.
 const LABEL = {pattern: '^[A-Za-z_][A-Za-z0-9_]{0,23}$'};
-export const LABEL_TYPES = Object.freeze(['net_label', 'th_label', 'goto', 'from']);
+export const LABEL_TYPES = Object.freeze(['net_label', 'netlabel', 'th_label', 'goto', 'from']);
 def('net_label', {prefix: 'NL', cat: 'routing', W: 70, H: 20, ports: [port('e', 'p', 0, 10)], params: {name: txt('Vbus')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});
+def('netlabel', {prefix: 'NL', cat: 'routing', W: 70, H: 20, ports: [port('e', 'p', 0, 10)], params: {name: txt('Vbus')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});   // same as net_label (name of the SPICE editor's netlabel)
 def('th_label', {prefix: 'TL', cat: 'routing', W: 70, H: 20, ports: [port('th', 'p', 0, 10)], params: {name: txt('Tcase')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});
 def('goto', {prefix: 'GT', cat: 'routing', W: 70, H: 20, ports: [port('in', 'u', 0, 10, undefined, true)], params: {name: txt('sig1')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});
 def('from', {prefix: 'FRM', cat: 'routing', W: 70, H: 20, ports: [port('out', 'y', 70, 10, undefined, true)], params: {name: txt('sig1')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});
@@ -50,8 +51,32 @@ def('vcontrolled', {prefix: 'VC', cat: 'electrical', ports: [...E2(), port('in',
 def('icontrolled', {prefix: 'IC', cat: 'electrical', ports: [...E2(), port('in', 'u', 30, 0)], params: {gain: num('1', 'A/V')}, val: ['gain', '']});
 def('voltmeter', {prefix: 'VM', cat: 'electrical', ports: [...E2(), port('out', 'v', 30, 40)]});
 def('ammeter', {prefix: 'AM', cat: 'electrical', ports: [...E2(), port('out', 'i', 30, 40)]});
+// ---- same names and port ids as the SPICE editor (analog.js): controlled sources, coupled inductor / transformers, probes (simplified models, FAST-SIM.md section 4) ----
+const dep = (prefix, k, unit) => ({prefix, cat: 'electrical', W: 60, H: 60, ports: [port('e', 'op', 30, 0), port('e', 'on', 30, 60), port('e', 'cp', 0, 10), port('e', 'cn', 0, 50)], params: {[k]: num('1', unit)}, val: [k, unit]});
+def('vcvs', dep('E', 'gain', 'V/V'));
+def('vccs', dep('G', 'gm', 'S'));
+def('cccs', dep('F', 'gain', 'A/A'));
+def('ccvs', dep('H', 'r', 'Ω'));
+def('vprobe', {prefix: 'VP', cat: 'electrical', ports: [port('e', 'p', 0, 20), port('out', 'v', 60, 20)]});
+def('cinductor', {prefix: 'LK', cat: 'electrical', W: 60, H: 60, ports: [port('e', 'a1', 0, 10), port('e', 'b1', 60, 10), port('e', 'a2', 0, 50), port('e', 'b2', 60, 50)],
+  params: {L1: num('1e-3', 'H'), L2: num('1e-3', 'H'), k: num('0.9'), i1: num('0', 'A'), i2: num('0', 'A'), rpar: num('0', 'Ω')}});
+/** N-winding transformer: winding k = pins (a, b); odd windings on the left, even on the right. Params: n_k (turns), r_k (Ω), ll_k (leakage, H), lm (magnetizing, referred to winding 1), rpar. */
+function transformer(type, nw) {
+  const left = Math.ceil(nw / 2), ports = [];
+  for (let k = 1; k <= nw; k++) {
+    const j = (k - 1) >> 1, x = k % 2 ? 0 : 60, y = 10 + 40 * j;
+    const [a, b] = nw === 2 ? (k === 1 ? ['p1', 'p2'] : ['s1', 's2']) : [`w${k}a`, `w${k}b`];
+    ports.push(port('e', a, x, y), port('e', b, x, y + 20));
+  }
+  const params = {lm: num('0.1', 'H'), rpar: num('0', 'Ω')};
+  for (let k = 1; k <= nw; k++) Object.assign(params, {['n' + k]: num('1'), ['r' + k]: num('0', 'Ω'), ['ll' + k]: num('0', 'H')});
+  def(type, {prefix: 'TR', cat: 'electrical', sym: 'transformer', W: 60, H: Math.max(60, 40 * left), ports, params});
+}
+transformer('transformer', 2);
+for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
 // ---- electrical sources ----
 def('vdc', {prefix: 'V', cat: 'sources', ports: E2(), params: {V: num('12', 'V')}, val: ['V', 'V']});
+def('vgnd', {prefix: 'VG', cat: 'sources', W: 40, H: 50, ports: [port('e', 'p', 20, 0)], params: {V: num('12', 'V')}, val: ['V', 'V']});   // source between the pin and ground
 def('vsine', {prefix: 'VS', cat: 'sources', ports: E2(), params: {Vpk: num('311', 'V'), f: num('60', 'Hz'), phase: num('0', '°'), offset: num('0', 'V')}, val: ['Vpk', 'V']});
 def('vsine3', {prefix: 'VT', cat: 'sources', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('e', 'n', 60, 30)],
   params: {Vll: num('380', 'V'), f: num('60', 'Hz'), phase: num('0', '°')}, val: ['Vll', 'V']});
@@ -63,9 +88,18 @@ def('igbt', {prefix: 'Q', cat: 'power', W: 60, H: 60, ports: [port('e', 'c', 30,
   params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vce0: num('1', 'V'), rce: num('8e-3', 'Ω'), Vf: num('1', 'V'), rf: num('5e-3', 'Ω'),
     Eon: num('2.5e-3', 'J'), Eoff: num('1.5e-3', 'J'), Err: num('1e-3', 'J'), Vref: num('600', 'V'), Iref: num('50', 'A'), Rth_jc: num('0.3', 'K/W'),
     Cth_j: num('0', 'J/K'), Tj0: num('25', '°C')}});
+def('mosfet', {prefix: 'MQ', cat: 'power', W: 60, H: 60, ports: [port('e', 'd', 30, 0), port('e', 's', 30, 60), port('in', 'g', 0, 30), port('th', 'j', 60, 30)],
+  params: {Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.8', 'V'), rf: num('5e-3', 'Ω'),
+    Eon: num('100e-6', 'J'), Eoff: num('60e-6', 'J'), Err: num('20e-6', 'J'), Vref: num('400', 'V'), Iref: num('20', 'A'), Rth_jc: num('0.5', 'K/W'),
+    Cth_j: num('0', 'J/K'), Tj0: num('25', '°C')}});
+def('thyristor', {prefix: 'TH', cat: 'power', ports: [...E2('a', 'k'), port('in', 'g', 48, 40)], params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('1', 'V'), Ih: num('0.01', 'A')}});
 // ---- machines ----
 def('induction_motor', {prefix: 'M', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30)],
   params: {Rs: num('0.5', 'Ω'), Rr: num('0.4', 'Ω'), Ls: num('2e-3', 'H'), Lr: num('2e-3', 'H'), Lm: num('60e-3', 'H'), p: num('2'), J: num('0.05', 'kg·m²'), B: num('0.005', 'N·m·s/rad')}});
+def('dc_machine', {prefix: 'MD', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 50), port('m', 'shaft', 60, 30)],
+  params: {Ra: num('0.5', 'Ω'), La: num('5e-3', 'H'), k: num('0.5', 'V·s/rad'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s')}});
+def('pmsm', {prefix: 'MP', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30), port('out', 'theta', 30, 60)],
+  params: {Rs: num('0.5', 'Ω'), Ls: num('5e-3', 'H'), lambda: num('0.1', 'Wb'), p: num('4'), theta0: num('0', '°'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s')}});
 // ---- mechanical (rotational) ----
 def('mech_ground', {prefix: 'MG', cat: 'mechanical', W: 40, H: 30, ports: [port('m', 'p', 20, 0)]});
 def('inertia', {prefix: 'JM', cat: 'mechanical', W: 60, H: 40, ports: [port('m', 'p', 0, 20)], params: {J: num('0.01', 'kg·m²'), w0: num('0', 'rad/s')}, val: ['J', 'kg·m²']});

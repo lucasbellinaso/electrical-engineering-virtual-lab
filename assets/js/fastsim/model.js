@@ -9,12 +9,12 @@ import { createFastsimRegistry, subKeyOf, fmtValue, functionNames } from './subm
 import { fastsimDomain, FASTSIM_ALIASES, normalizeComponent, LABEL_TYPES } from '../editor/domains/fastsim.js';
 import { BLOCKS, toVec } from './blocks.js';
 import { createNetwork } from './network.js';
-import { createInductionMotor } from './devices.js';
+import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
 
 export const MODEL_FORMAT = 'eevl-fastsim-model';
 /** Parâmetros que são texto literal (nunca expressões numéricas). */
 export const STRING_PARAMS = new Set(['signs', 'op', 'fn', 'state', 'name', 'portKind', 'to', 'round', 'dtype']);
-export const DEFAULT_SIM = Object.freeze({ tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, eventQuant: 1 / 64, eventCacheLimit: 8192 });
+export const DEFAULT_SIM = Object.freeze({ tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, eventQuant: 1 / 64, eventCacheLimit: 8192, autoDecimation: false });
 const GROUND_NAMES = new Set(['0', 'gnd', 'GND']);
 
 const registry = createRegistry([fastsimDomain]);
@@ -194,7 +194,7 @@ export function validateFlat(flat) {
     ids.add(c.id);
     let specs;
     try { specs = portSpecs(c.type, { ...defaultParams(c.type), ...c.params }); } catch (e) { errors.push(`${c.id}: ${e.message}`); continue; }
-    const optional = c.type === 'igbt' ? new Set(['j']) : new Set();
+    const optional = c.type === 'igbt' || c.type === 'mosfet' ? new Set(['j']) : new Set();
     for (const p of specs) {
       const net = c.ports[p.id];
       if (net === undefined) {
@@ -213,7 +213,7 @@ export function validateFlat(flat) {
   }
   for (const [id, info] of netInfo) {
     const physical = [...info.dirs].filter((d) => d !== 'in' && d !== 'out');
-    if (physical.length > 1) errors.push(`rede ${id}: mistura domínios (${physical.join(', ')})`);
+    if (physical.length > 1 && id !== '0') errors.push(`rede ${id}: mistura domínios (${physical.join(', ')})`);
     if (physical.length && (info.dirs.has('in') || info.dirs.has('out'))) errors.push(`rede ${id}: mistura porta física e de sinal`);
     if (info.drivers.length > 1) errors.push(`rede ${id}: várias saídas de sinal (${info.drivers.join(', ')})`);
     if (info.sinks.length && !info.drivers.length) errors.push(`rede ${id}: entrada sem fonte (${info.sinks.join(', ')})`);
@@ -249,8 +249,8 @@ export function pendingExpressions(flat) {
 }
 
 /* ----------------------------- compilação ----------------------------- */
-const SIGNAL_SOURCE_SENSORS = new Set(['voltmeter', 'ammeter', 'speed_sensor', 'torque_sensor', 'temp_sensor']);
-const SENSOR_PORT = { voltmeter: 'v', ammeter: 'i', speed_sensor: 'w', torque_sensor: 'T', temp_sensor: 'T' };
+const SIGNAL_SOURCE_SENSORS = new Set(['voltmeter', 'vprobe', 'ammeter', 'speed_sensor', 'torque_sensor', 'temp_sensor']);
+const SENSOR_PORT = { voltmeter: 'v', vprobe: 'v', ammeter: 'i', speed_sensor: 'w', torque_sensor: 'T', temp_sensor: 'T' };
 const GROUND_TYPE = { ground: 'e', mech_ground: 'm', thermal_ground: 'th' };
 
 /**
@@ -316,6 +316,7 @@ export function compileModel(flat, resolved = {}, opts = {}) {
 
   // 1) saídas de sinal de todos os produtores (blocos e sensores) antes de resolver entradas
   const blocks = [];
+  const thetaSig = new Map();
   const scalarSigs = [];
   const sensorSig = new Map();
   for (const c of comps.values()) {
@@ -328,6 +329,9 @@ export function compileModel(flat, resolved = {}, opts = {}) {
         const s = outSigOf(c, 'y');
         blocks.push({ id: c.id, type: 'constant', comp: { ...c, params: { value: 0 } }, outSig: [s], inSig: [] });
       }
+    } else if (c.type === 'pmsm') {   // ângulo elétrico do rotor (saída de sinal opcional)
+      const s = outSigOf(c, 'theta');
+      scalarSigs.push(s); thetaSig.set(c.id, s); record([`${c.id}.theta`], s);
     } else if (SIGNAL_SOURCE_SENSORS.has(c.type)) {
       const port = SENSOR_PORT[c.type];
       const s = outSigOf(c, port);
@@ -452,10 +456,12 @@ export function compileModel(flat, resolved = {}, opts = {}) {
         E.elements.push({ id, kind: 'SW', a: node(c, 'p'), b: node(c, 'n'), ron: num(c, 'Ron'), roff: num(c, 'Roff') });
         E.gates = E.gates || {}; E.gates[id] = needSig(c, 'g'); break;
       case 'diode': E.elements.push({ id, kind: 'D', a: node(c, 'a'), b: node(c, 'k'), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf') }); break;
-      case 'igbt': {
-        E.elements.push({ id, kind: 'IGBTD', a: node(c, 'c'), b: node(c, 'e'), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf') });
+      case 'igbt': case 'mosfet': {
+        const mos = t === 'mosfet', pc = mos ? 'd' : 'c', pe = mos ? 's' : 'e';
+        E.elements.push({ id, kind: 'IGBTD', a: node(c, pc), b: node(c, pe), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf') });
         E.gates = E.gates || {}; E.gates[id] = needSig(c, 'g');
-        const q = { id, c, p: { Vce0: num(c, 'Vce0'), rce: num(c, 'rce'), Vf: num(c, 'Vf'), rf: num(c, 'rf'), Eon: num(c, 'Eon'), Eoff: num(c, 'Eoff'), Err: num(c, 'Err'), Vref: num(c, 'Vref'), Iref: num(c, 'Iref') } };
+        // MOSFET: mesma rede (canal Ron nos dois sentidos + diodo do corpo Vf/Ron); perda de condução i²·Ron (Vce0 = 0, rce = Ron)
+        const q = { id, c, p: { Vce0: mos ? 0 : num(c, 'Vce0'), rce: mos ? num(c, 'Ron') : num(c, 'rce'), Vf: num(c, 'Vf'), rf: num(c, 'rf'), Eon: num(c, 'Eon'), Eoff: num(c, 'Eoff'), Err: num(c, 'Err'), Vref: num(c, 'Vref'), Iref: num(c, 'Iref'), ...(mos ? { mos: true } : {}) } };
         q.plossSig = newSig(`${id}.Ploss`, 1); scalarSigs.push(q.plossSig); record([`${id}.Ploss`], q.plossSig);
         if (c.ports.j !== undefined) {
           const caseNode = node(c, 'j'), rjc = num(c, 'Rth_jc'), cj = c.params.Cth_j === undefined ? 0 : num(c, 'Cth_j');
@@ -471,25 +477,72 @@ export function compileModel(flat, resolved = {}, opts = {}) {
         igbtList.push(q);
         break;
       }
+      case 'thyristor':
+        E.elements.push({ id, kind: 'THY', a: node(c, 'a'), b: node(c, 'k'), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf'), ih: num(c, 'Ih') });
+        E.gates = E.gates || {}; E.gates[id] = needSig(c, 'g'); break;
+      case 'vgnd': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: '0', input: addIn(E, { kind: 'dc', value: num(c, 'V') }) }); break;
+      case 'vprobe': E.probes.push({ id: `${id}.v`, type: 'v', a: node(c, 'p'), b: '0' }); E.sensors.push({ sig: sensorSig.get(id), probe: `${id}.v` }); break;
+      case 'vcvs': E.elements.push({ id, kind: 'E', a: node(c, 'op'), b: node(c, 'on'), cp: node(c, 'cp'), cn: node(c, 'cn'), gain: num(c, 'gain') }); break;
+      case 'vccs': E.elements.push({ id, kind: 'G', a: node(c, 'op'), b: node(c, 'on'), cp: node(c, 'cp'), cn: node(c, 'cn'), gain: num(c, 'gm') }); break;
+      case 'cccs': case 'ccvs':   // corrente de controle: entra em cp e sai em cn, medida por uma fonte interna de 0 V
+        E.elements.push({ id: `${id}_ctl`, kind: 'V', a: node(c, 'cp'), b: node(c, 'cn'), gain: 0, input: zero(E, 'e0') });
+        E.elements.push({ id, kind: t === 'cccs' ? 'F' : 'H', a: node(c, 'op'), b: node(c, 'on'), ctrl: `${id}_ctl`, gain: num(c, t === 'cccs' ? 'gain' : 'r') }); break;
+      case 'cinductor': {
+        const l1 = num(c, 'L1'), l2 = num(c, 'L2'), kk = num(c, 'k');
+        if (!(Math.abs(kk) < 1)) throw new Error(`fastsim: ${id}: |k| deve ser < 1`);
+        const rp = c.params.rpar ? { rpar: num(c, 'rpar') } : {};
+        E.elements.push({ id: `${id}_L1`, kind: 'L', a: node(c, 'a1'), b: node(c, 'b1'), value: l1, i0: num(c, 'i1'), ...rp });
+        E.elements.push({ id: `${id}_L2`, kind: 'L', a: node(c, 'a2'), b: node(c, 'b2'), value: l2, i0: num(c, 'i2'), ...rp });
+        E.elements.push({ kind: 'M', l1: `${id}_L1`, l2: `${id}_L2`, value: kk * Math.sqrt(l1 * l2) });
+        break;
+      }
+      case 'transformer': case 'transformer3': case 'transformer4': case 'transformer5': case 'transformer6': {
+        // Lm referido ao enrolamento 1; enrolamento k: Lk = ll_k + Lm (n_k/n_1)², Mjk = Lm n_j n_k / n_1² (acoplamento total do fluxo de magnetização)
+        const nw = t === 'transformer' ? 2 : Number(t.slice(11));
+        const pn = (k) => (nw === 2 ? (k === 1 ? ['p1', 'p2'] : ['s1', 's2']) : [`w${k}a`, `w${k}b`]);
+        const lm = num(c, 'lm'), n1 = num(c, 'n1'), rp = c.params.rpar ? num(c, 'rpar') : 1e9;
+        if (!(lm > 0) || !n1) throw new Error(`fastsim: ${id}: lm deve ser > 0 e n1 ≠ 0`);
+        const nk = [];
+        for (let k = 1; k <= nw; k++) {
+          const n = num(c, `n${k}`), rk = num(c, `r${k}`);
+          if (!n) throw new Error(`fastsim: ${id}: n${k} deve ser ≠ 0`);
+          nk.push(n);
+          const lmk = lm * (n / n1) ** 2, llk = Math.max(num(c, `ll${k}`), 1e-4 * lmk);   // ll = 0 -> k ≈ 0,9999 (transformador quase ideal)
+          const [pa, pb] = pn(k);
+          let na = node(c, pa);
+          if (rk > 0) { E.elements.push({ id: `${id}_R${k}`, kind: 'R', a: na, b: `${id}.r${k}`, value: rk }); na = `${id}.r${k}`; }
+          E.elements.push({ id: `${id}_L${k}`, kind: 'L', a: na, b: node(c, pb), value: llk + lmk, i0: 0, rpar: rp });
+          for (let j = 1; j < k; j++) E.elements.push({ kind: 'M', l1: `${id}_L${j}`, l2: `${id}_L${k}`, value: lm * nk[j - 1] * n / (n1 * n1) });
+        }
+        break;
+      }
       case 'voltmeter': E.probes.push({ id: `${id}.v`, type: 'v', a: node(c, 'p'), b: node(c, 'n') }); E.sensors.push({ sig: sensorSig.get(id), probe: `${id}.v` }); break;
       case 'ammeter':
         E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), gain: 0, input: zero(E, 'e0') });
         E.probes.push({ id: `${id}.i`, type: 'i', element: id }); E.sensors.push({ sig: sensorSig.get(id), probe: `${id}.i` }); break;
-      case 'induction_motor': {
-        const mp = {};
-        for (const k of ['Rs', 'Rr', 'Ls', 'Lr', 'Lm', 'p']) mp[k] = num(c, k);
-        const motor = createInductionMotor(mp);
-        const base = E.inputs.length;
-        for (let k = 0; k < 3; k++) addIn(E, { kind: 'none' });
-        const shaft = node(c, 'shaft');
-        E.elements.push(...motor.electricalElements(id, { a: node(c, 'a'), b: node(c, 'b'), c: node(c, 'c') }, base, { rpar: c.params.rpar ? num(c, 'rpar') : undefined }));
-        for (const ph of ['a', 'b', 'c']) E.probes.push({ id: `${id}.i${ph}`, type: 'i', element: `${id}_L${ph}` });
-        const m = { id, motor, base, wmSig: newSig(`${id}.w`, 1), teSig: newSig(`${id}.Te`, 1) };
+      case 'induction_motor': case 'dc_machine': case 'pmsm': {
+        const base = E.inputs.length, shaft = node(c, 'shaft');
+        let motor, nph, nodes;
+        if (t === 'induction_motor') {
+          const mp = {};
+          for (const k of ['Rs', 'Rr', 'Ls', 'Lr', 'Lm', 'p']) mp[k] = num(c, k);
+          motor = createInductionMotor(mp); nph = 3;
+        } else if (t === 'pmsm') {
+          motor = createPmsm({ Rs: num(c, 'Rs'), Ls: num(c, 'Ls'), lambda: num(c, 'lambda'), p: num(c, 'p'), theta0: num(c, 'theta0') * Math.PI / 180 }); nph = 3;
+        } else { motor = createDcMachine({ Ra: num(c, 'Ra'), La: num(c, 'La'), k: num(c, 'k') }); nph = 1; }
+        for (let k = 0; k < nph; k++) addIn(E, { kind: 'none' });
+        if (nph === 3) {
+          nodes = { a: node(c, 'a'), b: node(c, 'b'), c: node(c, 'c') };
+          E.elements.push(...motor.electricalElements(id, nodes, base, { rpar: c.params.rpar ? num(c, 'rpar') : undefined }));
+        } else E.elements.push(...motor.electricalElements(id, { a: node(c, 'a'), b: node(c, 'b') }, base));
+        const iNames = (nph === 3 ? ['a', 'b', 'c'] : ['a']).map((ph) => `${id}.i${ph}`);
+        iNames.forEach((n, k) => E.probes.push({ id: n, type: 'i', element: motor.currentElements ? motor.currentElements(id)[k] : `${id}_L${['a', 'b', 'c'][k]}` }));
+        const m = { id, motor, base, iNames, wmSig: newSig(`${id}.w`, 1), teSig: newSig(`${id}.Te`, 1), ...(thetaSig.has(id) ? { thetaSig: thetaSig.get(id) } : {}) };
         scalarSigs.push(m.wmSig, m.teSig);
         record([`${id}.w`], m.wmSig); record([`${id}.Te`], m.teSig);
         m.teInput = addIn(M, { kind: 'motorTe', m: motors.length });
         M.elements.push({ id: `${id}_T`, kind: 'I', a: '0', b: shaft, input: m.teInput });
-        M.elements.push({ id: `${id}_J`, kind: 'C', a: shaft, b: '0', value: num(c, 'J'), v0: 0 });
+        M.elements.push({ id: `${id}_J`, kind: 'C', a: shaft, b: '0', value: num(c, 'J'), v0: c.params.w0 === undefined ? 0 : num(c, 'w0') });
         if (num(c, 'B') > 0) M.elements.push({ id: `${id}_B`, kind: 'R', a: shaft, b: '0', value: 1 / num(c, 'B') });
         M.probes.push({ id: `${id}.w`, type: 'v', a: shaft, b: '0' });
         m.wProbe = `${id}.w`;
@@ -533,7 +586,7 @@ export function compileModel(flat, resolved = {}, opts = {}) {
     plan.elec = {
       net: eNet, inputs: E.inputs, swSig: eNet.switchIds.map((id) => gates[id]),
       sensors: E.sensors.map((s) => ({ sig: s.sig, out: out(eNet, s.probe) })),
-      motors: motors.map((m) => ({ ...m, iOut: ['a', 'b', 'c'].map((ph) => out(eNet, `${m.id}.i${ph}`)) })),
+      motors: motors.map((m) => ({ ...m, iOut: m.iNames.map((n) => out(eNet, n)) })),
       igbts: igbtList.map((q) => ({ ...q, c: undefined, iOut: out(eNet, `${q.id}.i`), vOut: out(eNet, `${q.id}.v`), gate: eNet.switchIds.indexOf(q.id) })),
     };
   } else if (igbtList.length || motors.length) throw new Error('fastsim: IGBT/motor sem rede elétrica');

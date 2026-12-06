@@ -15,14 +15,25 @@ const now = () => (typeof performance !== 'undefined' ? performance.now() : Date
 
 /**
  * @param {object} plan  saída de compileModel
- * @param {{scriptHost?:{call:Function}, onProgress?:(f:number)=>void, signal?:{aborted:boolean}}} [opts]
+ * @param {{scriptHost?:{call:Function}, onProgress?:(f:number)=>void, signal?:{aborted:boolean}, onLog?:(s:string)=>void}} [opts]
  * @returns {{t:Float64Array, signals:Record<string, Float64Array|Float64Array[]>, stats:object}}
  */
-export function simulate(plan, { scriptHost, onProgress, signal } = {}) {
+export function simulate(plan, { scriptHost, onProgress, signal, onLog } = {}) {
   const t0 = now();
   const { sim } = plan;
   const dt = sim.dt, N = Math.round(sim.tStop / dt), dec = Math.max(1, sim.decimation | 0);
-  const mechDec = Math.max(1, sim.mechDecimation | 0), thDec = Math.max(1, sim.thermalDecimation | 0);
+  let mechDec = Math.max(1, sim.mechDecimation | 0), thDec = Math.max(1, sim.thermalDecimation | 0);
+  const log = (s) => { if (onLog) onLog(s); };
+  const fmtT = (x) => (Number.isFinite(x) ? `${Number(x.toPrecision(4))} s` : 'inf');
+  /** Recomendação multitaxa (docs/FAST-SIM.md seção 9): N máx. com dt·N ≤ τmin/20 (teto 10000); com `autoDecimation` o valor é adotado. */
+  const tuneDecimation = (net, label, cur) => {
+    const tc = net.timeConstants();
+    const nmax = Number.isFinite(tc.tauMin) ? Math.min(10000, Math.max(1, Math.floor(tc.tauMin / 20 / dt * (1 + 1e-9)))) : 10000;
+    log(`${label}: τmin=${fmtT(tc.tauMin)}, τmax=${fmtT(tc.tauMax)}, suggested decimation ≤ ${nmax} (current ${sim.autoDecimation ? nmax : cur})`);
+    return sim.autoDecimation ? nmax : cur;
+  };
+  if (plan.mech) mechDec = tuneDecimation(plan.mech.net, 'mechanical', mechDec);
+  if (plan.therm) thDec = tuneDecimation(plan.therm.net, 'thermal', thDec);
   const sigs = plan.signals.map((s) => new Float64Array(sigLength(s.width, s.dtype)));
   const c = { t: 0, k: 0, dt, dry: false };
 
@@ -46,7 +57,7 @@ export function simulate(plan, { scriptHost, onProgress, signal } = {}) {
   const dtm = mechDec * dt, dtt = thDec * dt;
   if (M) { st.m = M.net.stepper(dtm, { cacheLimit: sim.cacheLimit, maxSwitchIter: sim.maxSwitchIter }); xm = M.net.x0(); um = new Float64Array(M.net.nu); ym = new Float64Array(M.net.ny); }
   if (T) { st.t = T.net.stepper(dtt, { cacheLimit: sim.cacheLimit, maxSwitchIter: sim.maxSwitchIter }); xt = T.net.x0(); ut = new Float64Array(T.net.nu); yt = new Float64Array(T.net.ny); }
-  const motors = E ? E.motors.map((m) => ({ m, st: m.motor.initialState(), i: [0, 0, 0], te: 0 })) : [];
+  const motors = E ? E.motors.map((m) => ({ m, st: m.motor.initialState(), i: new Array(m.motor.nph ?? 3).fill(0), te: 0 })) : [];
   const igbts = E ? E.igbts.map((q) => ({ q, e: 0, gPrev: 0, p: q.p, P: 0, iEnd: 0, vEnd: 0 })) : [];
   let teAcc = 0, teCount = 0;
 
@@ -64,7 +75,7 @@ export function simulate(plan, { scriptHost, onProgress, signal } = {}) {
     }
     for (let k = 0; k < motors.length; k++) {
       const mo = motors[k], e = mo.m.motor.emf(mo.st, wmOf(k));
-      ue[mo.m.base] = e[0]; ue[mo.m.base + 1] = e[1]; ue[mo.m.base + 2] = e[2];
+      for (let j = 0; j < e.length; j++) ue[mo.m.base + j] = e[j];
     }
     for (let k = 0; k < sw.length; k++) sw[k] = sigs[E.swSig[k]][0] > 0.5 ? 1 : 0;
   };
@@ -160,7 +171,7 @@ export function simulate(plan, { scriptHost, onProgress, signal } = {}) {
   const lossHook = (h, y0, y1, swn) => {
     for (let g = 0; g < igbts.length; g++) {
       const q = igbts[g], qq = q.q, i0 = y0[qq.iOut], v0 = y0[qq.vOut], i1 = y1[qq.iOut], v1 = y1[qq.vOut], gt = swn[qq.gate];
-      const a = igbtConductionLoss(i0, q.p), b = igbtConductionLoss(i1, q.p);
+      const a = igbtConductionLoss(i0, q.p, !!gt), b = igbtConductionLoss(i1, q.p, !!gt);
       q.e += 0.5 * (a.igbt + a.diode + b.igbt + b.diode) * h;
       if (gt && !q.gPrev) { if (i0 > 0) q.e += switchingEnergy('on', q.vEnd, i0, q.p); }
       else if (!gt && q.gPrev) { if (q.iEnd > 0) q.e += switchingEnergy('off', v0, q.iEnd, q.p); }
@@ -177,7 +188,9 @@ export function simulate(plan, { scriptHost, onProgress, signal } = {}) {
   if (E) { fillElec(0); }
   if (M) { fillMech(); st.m.output(xm, um, ym); readSensors(M.sensors, ym); for (let k = 0; k < motors.length; k++) sigs[motors[k].m.wmSig][0] = ym[M.motors[k].wOut]; }
   if (T) { fillTherm(); st.t.output(xt, ut, yt); readSensors(T.sensors, yt); }
+  if (E) { for (const mo of motors) if (mo.m.thetaSig !== undefined) sigs[mo.m.thetaSig][0] = mo.m.motor.angle(mo.st); }
   if (E) { fillElec(0); st.e.output(xe, ue, ye, sw); readSensors(E.sensors, ye); yePrev.set(ye); for (let g = 0; g < igbts.length; g++) { const q = igbts[g]; q.gPrev = sw[q.q.gate]; q.iEnd = ye[q.q.iOut]; q.vEnd = ye[q.q.vOut]; } }
+  if (E && onLog) { try { const tc = E.net.timeConstants(sw); log(`electrical: τmin=${fmtT(tc.tauMin)}, τmax=${fmtT(tc.tauMax)} (initial topology), dt/τmin=${Number((dt / tc.tauMin).toPrecision(3))}`); } catch { /* informativo */ } }
 
   /* registro */
   const nrec = Math.floor(N / dec) + 1;
@@ -208,16 +221,17 @@ export function simulate(plan, { scriptHost, onProgress, signal } = {}) {
     // motores: torque e fluxo
     for (let m = 0; m < motors.length; m++) {
       const mo = motors[m], io = mo.m.iOut;
-      mo.i[0] = ye[io[0]]; mo.i[1] = ye[io[1]]; mo.i[2] = ye[io[2]];
+      for (let j = 0; j < io.length; j++) mo.i[j] = ye[io[j]];
       const te = mo.m.motor.torque(mo.st, mo.i);
       mo.teSum += te; sigs[mo.m.teSig][0] = te;
       mo.m.motor.stepFlux(mo.st, mo.i, wmOf(m), dt);
+      if (mo.m.thetaSig !== undefined) sigs[mo.m.thetaSig][0] = mo.m.motor.angle(mo.st);
     }
     teCount++;
     // perdas dos IGBTs (modo de eventos: acumuladas por sub-intervalo em lossHook)
     if (!evMode) for (let g = 0; g < igbts.length; g++) {
       const q = igbts[g], i = ye[q.q.iOut], v = ye[q.q.vOut], ip = yePrev[q.q.iOut], vp = yePrev[q.q.vOut], gt = sw[q.q.gate];
-      const cond = igbtConductionLoss(i, q.p);
+      const cond = igbtConductionLoss(i, q.p, !!gt);
       q.e += (cond.igbt + cond.diode) * dt;
       if (gt && !q.gPrev) { if (i > 0) q.e += switchingEnergy('on', vp, i, q.p); }
       else if (!gt && q.gPrev) { if (ip > 0) q.e += switchingEnergy('off', v, ip, q.p); }
@@ -254,5 +268,5 @@ export function simulate(plan, { scriptHost, onProgress, signal } = {}) {
   let topologies = 0, hits = 0, misses = 0;
   for (const s of Object.values(st)) { const a = s.stats(); topologies += a.topologies; hits += a.cacheHits; misses += a.cacheMisses; }
   const scriptCalls = inst.reduce((a, b) => a + (b.type === 'script' ? b.state.calls : 0), 0);
-  return { t, signals: signalsOut, stats: { steps: N, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode, events: nEvents } };
+  return { t, signals: signalsOut, stats: { mechDecimation: mechDec, thermalDecimation: thDec, steps: N, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode, events: nEvents } };
 }

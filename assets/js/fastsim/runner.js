@@ -109,7 +109,7 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   /* 3) compilar e simular */
   const plan = compileModel(flat, resolved, { scriptHost });
   log(`compilado: ${plan.blocks.length} blocos, ${plan.signals.length} sinais, dt=${plan.sim.dt}`);
-  const sim = simulate(plan, { scriptHost, onProgress, signal });
+  const sim = simulate(plan, { scriptHost, onProgress, signal, onLog });
   log(`simulado: ${sim.stats.steps} passos em ${sim.stats.wallMs.toFixed(0)} ms`);
 
   /* 4) post */

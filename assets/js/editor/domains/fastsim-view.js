@@ -30,6 +30,12 @@ export function valueText(component) {
 
 // Each drawer gets {g, doc, p (params), W, H, add(tag, attrs), path(d, attrs), text(str, x, y, size, anchor), lead(x1,y1,x2,y2)} and draws the body.
 const dot = (c, r) => ({cx: c[0], cy: c[1], r});
+/** Diamond with the letter of the SPICE card (E, G, F, H): output pins on the top/bottom, control pins on the left. */
+const dependent = (letter) => ({path, text}) => {
+  path('M30 0V12M30 48V60M0 10H16M0 50H16M16 10V50M30 12L48 30L30 48L12 30Z');
+  text(letter, 30, 31, 12);
+  if (letter === 'E' || letter === 'H') { text('+', 30, 19, 8); text('−', 30, 43, 8); } else path('M30 42V36M27 39L30 36L33 39');
+};
 const DRAW = {
   ground: ({path}) => path('M20 0V12M8 12H32M13 18H27M18 24H22'),
   mech_ground: ({path}) => path('M20 0V12M8 12H32M10 12L6 20M18 12L14 20M26 12L22 20M34 12L30 20'),
@@ -55,6 +61,36 @@ const DRAW = {
     const r = 22, cx = 30, cy = 30, edge = (y) => +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
     path(`M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}M52 30H60`); add('circle', {...dot([cx, cy], r)});
     text('M', cx, cy - 6, 13); text('3~', cx, cy + 8, 11);
+  },
+  vgnd: ({path, add, text}) => { path('M20 0V4M20 32V38M8 38H32M13 43H27M18 48H22'); add('circle', {...dot([20, 18], 14)}); text('+', 20, 12, 10); text('−', 20, 25, 10); },
+  vprobe: ({path, add, text}) => { path('M0 20H15M45 20H60'); add('circle', {...dot([30, 20], 15)}); text('V', 30, 17, 13); path('M24 29H36'); },
+  vcvs: dependent('E'), vccs: dependent('G'), cccs: dependent('F'), ccvs: dependent('H'),
+  cinductor: ({path}) => {
+    const coil = (y) => `M0 ${y}H12a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0H60`;
+    path(coil(10) + coil(50) + 'M12 29H48M12 33H48');
+  },
+  transformer: ({path, spec, W, H}) => {
+    path(`M${W / 2 - 2} 4V${H - 4}M${W / 2 + 2} 4V${H - 4}`);
+    for (let i = 0; i < spec.ports.length; i += 2) {
+      const a = spec.ports[i].offset, b = spec.ports[i + 1].offset, left = a.x === 0, x = left ? 20 : W - 20;
+      path(`M${a.x} ${a.y}H${x}a5 5 0 0 ${left ? 0 : 1} 0 10a5 5 0 0 ${left ? 0 : 1} 0 10H${b.x}`);
+    }
+  },
+  mosfet: ({path}) => {
+    path('M0 30H12M12 18V42M18 14V22M18 28V32M18 38V46M18 18H30V0M18 42H30V60M18 30H30V42M24 30L28 27M24 30L28 33');   // gate, plate, channel (enhancement), drain, source
+    path('M30 12H44V24M44 36V48H30M38 36H50L44 24ZM38 24H50');                                                       // body diode
+    path('M60 30H52', {'stroke-dasharray': '2 2'});                                                                    // thermal pin j
+  },
+  thyristor: ({path}) => path('M0 20H22M38 20H60M22 10L38 20L22 30ZM38 10V30M38 26L48 40'),
+  dc_machine: ({path, add, text}) => {
+    const r = 22, cx = 30, cy = 30, edge = (y) => +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
+    path(`M0 10H${edge(10)}M0 50H${edge(50)}M52 30H60`); add('circle', {...dot([cx, cy], r)});
+    text('M', cx, cy - 6, 13); text('DC', cx, cy + 9, 10);
+  },
+  pmsm: ({path, add, text}) => {
+    const r = 22, cx = 30, cy = 30, edge = (y) => +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
+    path(`M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}M52 30H60M30 52V60`); add('circle', {...dot([cx, cy], r)});
+    text('PM', cx, cy - 6, 12); text('3~', cx, cy + 8, 10);
   },
   inertia: ({path, add}) => { path('M0 20H22'); add('circle', {...dot([38, 20], 16)}); add('circle', {...dot([38, 20], 4)}); path('M38 4V16M38 24V36M22 20H34M42 20H54'); },
   friction: ({path}) => path('M0 20H16M16 10V30M16 10H40M16 30H40M28 14V26M28 20H60'),
@@ -127,7 +163,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
     const t = add('text', {x: 0, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': size, 'font-weight': 600, fill: 'currentColor', stroke: 'none', transform: uprightTransform(component, cx, cy), class: 'fs-text', ...extra});
     t.textContent = String(str);
   };
-  const ctx = {g, doc, p, W, H, add, path, text};
+  const ctx = {g, doc, p, W, H, add, path, text, spec};
   const drawn = DRAW[spec.sym];
   if (drawn) drawn(ctx);
   else blockBody(ctx, spec, component);

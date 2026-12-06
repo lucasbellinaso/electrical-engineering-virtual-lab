@@ -67,7 +67,8 @@ ambiente entra por fonte de "tensão" `Tamb`.
   },
   simulation: { tStop: 0.5, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000,
                 decimation: 10, maxSwitchIter: 8, cacheLimit: 4096,
-                switchingEvents: false, eventQuant: 1/64, eventCacheLimit: 8192 },   // eventos: ver seção 9
+                switchingEvents: false, eventQuant: 1/64, eventCacheLimit: 8192,   // eventos: ver seção 9
+                autoDecimation: false },                                            // multitaxa automática: ver seção 9
   diagram: <documento eevl-editor-document v4 do editor> ,   // layout interno + componentes + fios (tipos do editor: sum3, mux4...)
   netlist: { components: [ {id, type, params, ports:{porta: 'nome-da-rede'}} ] },  // alternativa a `diagram` (ver abaixo)
   external: { ports: [ {id, kind, domain, side, offset} ], symbol: {...} },  // layout externo
@@ -135,8 +136,21 @@ Portas: `e` = elétrica (`kind:'electrical', domain:'electrical'`), `m` = mecân
 | `switch` | e: `p`,`n`; in: `g` | `Ron`, `Roff` |
 | `diode` | e: `a`,`k` | `Ron`, `Roff`, `Vf` |
 | `igbt` | e: `c`,`e`; in: `g`; th: `j` (opcional) | `Ron`, `Roff`, `Vce0`, `rce`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j` (0 = sem capacitância de junção), `Tj0` |
+| `vgnd` | e: `p` | `V` (fonte CC entre `p` e o terra) |
+| `vcvs` | e: `op`,`on`,`cp`,`cn` | `gain` — `v(op,on) = gain·v(cp,cn)` (SPICE `E`) |
+| `vccs` | e: `op`,`on`,`cp`,`cn` | `gm` — corrente `gm·v(cp,cn)` de `op` para `on` pelo interior da fonte (SPICE `G`) |
+| `cccs` | e: `op`,`on`,`cp`,`cn` | `gain` — corrente `gain·i_c` de `op` para `on`; `i_c` = corrente que entra em `cp` e sai em `cn` (SPICE `F`; `cp`–`cn` é um amperímetro de 0 V) |
+| `ccvs` | e: `op`,`on`,`cp`,`cn` | `r` — `v(op,on) = r·i_c` (SPICE `H`) |
+| `cinductor` | e: `a1`,`b1`,`a2`,`b2` | `L1`, `L2`, `k` (\|k\| < 1), `i1`, `i2`, `rpar` (indutores acoplados; mútua `M = k√(L1 L2)`; difere do SPICE, que liga dois indutores por `partner`) |
+| `transformer` | e: `p1`,`p2`,`s1`,`s2` | `lm`, `n1`,`n2`, `r1`,`r2`, `ll1`,`ll2`, `rpar` (ver "Transformadores" na seção 8) |
+| `transformer3`…`transformer6` | e: `w1a`,`w1b`…`w6a`,`w6b` | `lm`, `rpar`, `n1..nN`, `r1..rN`, `ll1..llN` |
 | `voltmeter` | e: `p`,`n`; out: `v` | — |
+| `vprobe` | e: `p`; out: `v` | — (tensão `p`–terra) |
 | `ammeter` | e: `p`,`n`; out: `i` | — |
+| `mosfet` | e: `d`,`s`; in: `g`; th: `j` (opcional) | `Ron`, `Roff`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j`, `Tj0` (como o `igbt`, com `Vce0 = 0` e `rce = Ron`) |
+| `thyristor` | e: `a`,`k`; in: `g` | `Ron`, `Roff`, `Vf`, `Ih` (corrente de manutenção) |
+| `dc_machine` | e: `a`,`b`; m: `shaft` | `Ra`, `La`, `k` (V·s/rad = N·m/A), `J`, `B`, `w0` |
+| `pmsm` | e: `a`,`b`,`c`; m: `shaft`; out: `theta` (opcional) | `Rs`, `Ls`, `lambda` (Wb), `p`, `theta0` (°), `J`, `B`, `w0` |
 | `induction_motor` | e: `a`,`b`,`c`; m: `shaft` | `Rs`, `Rr`, `Ls` (dispersão), `Lr` (dispersão), `Lm`, `p` (pares de polos), `J`, `B` |
 | `mech_ground` | m: `p` | — |
 | `inertia` | m: `p` | `J`, `w0` |
@@ -178,7 +192,7 @@ Portas: `e` = elétrica (`kind:'electrical', domain:'electrical'`), `m` = mecân
 | `dq2abc` | in: `dq`, `theta`; out: `abc` | — |
 | `script` | in: `u1..un`; out: `y1..ym` | `fn` (nome), `nin`, `nout`, `Ts` (0 = cada passo), `state` (nome em `states`) |
 | `probe` | in: `u` | `name` (registra o sinal para o `post` e gráficos) |
-| `net_label`, `th_label`, `goto`, `from` | e / th / in / out (porta `relay`) | `name` — rótulos de rede do editor (`netLabel`): mesmo nome = mesma rede, sem fio; `goto` recebe o sinal do driver e `from` o entrega às entradas. Só nomeiam redes: são removidos do netlist de simulação. Nomes de rótulos elétricos e de sinal devem ser distintos (um só espaço de nomes). |
+| `net_label` (= `netlabel` do editor SPICE), `th_label`, `goto`, `from` | e / th / in / out (porta `relay`) | `name` — rótulos de rede do editor (`netLabel`): mesmo nome = mesma rede, sem fio; `goto` recebe o sinal do driver e `from` o entrega às entradas. Só nomeiam redes: são removidos do netlist de simulação. Nomes de rótulos elétricos e de sinal devem ser distintos (um só espaço de nomes). |
 | `port` | e/m/th/in/out conforme `portKind` | `name`, `portKind` (porta externa de submodelo) |
 
 **Bloco de script:** chama a função `fn` do `scripts.functions` como
@@ -274,7 +288,7 @@ saturada; motor linear e sem perdas no ferro (rendimento do conjunto ≈ 88 % a 
 
 Implementação em `assets/js/fastsim/devices.js` e `assets/js/fastsim/network.js`.
 
-**Rede (`network.js`).** Elementos `R, L, M, C, V, I, SW, D, IGBTD`. Cada topologia gera `dx/dt = A x + B [u;1]`,
+**Rede (`network.js`).** Elementos `R, L, M, C, V, I, SW, D, IGBTD, THY, E, G, F, H`. Cada topologia gera `dx/dt = A x + B [u;1]`,
 `y = C x + D [u;1]`; a coluna extra constante (valor 1) carrega as quedas `Vf` dos diodos (Norton: `1/ron` com fonte
 `vf/ron`). Entradas `V`/`I` usam `input` (+ `gain`). `IGBTD` (a = coletor, b = emissor): porta ligada → `Ron`
 bidirecional; porta desligada → diodo antiparalelo (e→c) com `ron/roff/vf`. Saídas internas por chave/diodo:
@@ -285,6 +299,41 @@ aos domínios mecânico e térmico (seção 2).
 
 **Perdas do IGBT.** Condução: `i ≥ 0`: `p = i(Vce0 + rce·i)`; `i < 0`: `p = |i|(Vf + rf|i|)` (diodo).
 Comutação: `E = E_{on|off|rr} (|v|/Vref)(|i|/Iref)`.
+
+**Fontes controladas (`E`, `G`, `F`, `H`).** Estampas MNA na rede resistiva (a corrente de ramo `z` de uma fonte de tensão entra em KCL do
+nó `a`, saindo por `b`): `E`: linha extra `v_a − v_b − g (v_cp − v_cn) = 0`; `G`: `i = gm (v_cp − v_cn)` sai do nó `a` e entra em `b`;
+`F`: `i = gain·z_c` onde `z_c` é a corrente do ramo `V` de controle (o modelo cria uma fonte interna de 0 V `<id>_ctl` entre `cp` e `cn`);
+`H`: linha extra `v_a − v_b − r z_c = 0`. São algébricas (sem estado) e entram em `A,B,C,D` como qualquer elemento, preservando o cache por
+topologia. Elemento de rede: `{kind:'E'|'G', a, b, cp, cn, gain}`, `{kind:'F'|'H', a, b, ctrl:<id de um V>, gain}`. Limitação: o controle de `F`/`H` deve
+ser um ramo `V` (ou `ammeter`); laços de fontes controladas sem resistência/dinâmica fornecem rede singular (`FASTSIM_SINGULAR`).
+
+**Indutores acoplados e transformadores.** Usam apenas `L` e `M` (matriz de indutâncias `𝓛`, `di/dt = 𝓛⁻¹ v_L`). `cinductor`:
+`𝓛 = [[L1, M],[M, L2]]`, `M = k√(L1 L2)`. `transformer`/`transformerN` (N enrolamentos, a→b com o ponto em `a`; correntes positivas entrando pelo ponto):
+com `lm` = indutância de magnetização referida ao enrolamento 1 e `n_k` as espiras, `L_k = ll_k + lm (n_k/n_1)²`, `M_jk = lm n_j n_k / n_1²`
+(fluxo de magnetização totalmente acoplado; `ll_k` = dispersão própria; `r_k` em série). Em vazio `v_k/v_1 = n_k/n_1 · lm/(lm + ll_1)` e a corrente
+de magnetização é `v_1/(ω (lm + ll_1))`. **Aproximação ideal:** `ll_k = 0` (padrão) é substituído por `10⁻⁴ · lm (n_k/n_1)²` (k ≈ 0,9999), pois a
+matriz `𝓛` seria singular; relação de espiras exata só no limite `lm → ∞`. Enrolamento em aberto leva `rpar` (padrão 1 GΩ) em paralelo com o
+indutor para não formar corte de indutores. Sem saturação nem perdas no ferro.
+
+**MOSFET.** Mesmo elemento `IGBTD` da rede: canal `Ron` bidirecional com a porta ligada; desligado, diodo do corpo (`Vf`, resistência `Ron`).
+Perdas: porta ligada `i² Ron` em qualquer sentido (IGBT: `i ≥ 0`: `i (Vce0 + rce i)`); desligado com `i < 0`: `|i|(Vf + rf|i|)`; energias de
+comutação `Eon/Eoff/Err` escaladas como no IGBT; porta térmica `j` idêntica à do IGBT (`<id>.Ploss`, `<id>.Tj`). Sem capacitâncias nem Miller (comutação ideal).
+
+**Tiristor (SCR).** Elemento de rede `THY` (diodo com `Ron/Roff/Vf` e trava): liga quando `v_ak > Vf` **e** `g > 0,5`; uma vez ligado
+independe do gate (latch) e desliga quando `i < Ih` (com `Ih = 0`: corrente reversa, como o diodo). O gate não entra na chave de topologia
+(só o estado do diodo), e a verificação segue o esquema dos diodos (início e fim de passo, até `maxSwitchIter`). O ângulo de disparo é quantizado em
+`dt` (ou no instante do evento, com `switchingEvents`). Sem `di/dt`/`dv/dt` críticos, sem tempo de recuperação `trr` nem de desligamento `tq`.
+
+**Máquina CC (`dc_machine`).** Armadura `v = Ra i + La di/dt + e`, `e = k ω`, `Te = k i`; eixo (`J`, `B`, `w0` inicial) na rede mecânica como no motor de
+indução. Excitação constante (ímã permanente ou campo independente), sem escovas/comutação, sem reação de armadura, sem saturação.
+
+**PMSM (`pmsm`).** Polos lisos (`Ld = Lq = Ls`), fluxo dos ímãs `λ` senoidal, em coordenadas de fase (equivalente à forma dq no referencial do rotor,
+pois com `Ld = Lq` a indutância de fase é constante e dispensa transformação para a rede): `v_k = Rs i_k + Ls di_k/dt + e_k`,
+`e_k = −λ ωe sen(θe − φ_k)`, `φ = [0, 2π/3, −2π/3]`, `ωe = p ω_m`; `Te = 1,5 p λ iq`, `iq = −(2/3) Σ i_k sen(θe − φ_k)` (Park invariante em amplitude, como
+`abc2dq`; eixo d no fluxo do ímã, `id = (2/3) Σ i_k cos(θe − φ_k)`). `θe` é **estado**: integrado a cada passo elétrico com a velocidade mecânica vigente
+(`θe ← θe + p ω_m dt`, em [0, 2π)), inicial `theta0` (graus); a saída de sinal opcional `theta` (e o registro `<id>.theta`) entrega `θe` em rad. Registra também
+`<id>.w` e `<id>.Te`. Estrela isolada com `rpar`; sem saliência, saturação, harmônicas de fem, amortecimento nem perdas no ferro. A fem usa a velocidade da rede
+mecânica (atualizada a cada `mechDecimation`), com o atraso de um passo do item 1.
 
 **Motor de indução (αβ, Clarke invariante em amplitude).** `Lss = Ls+Lm`, `Lrr = Lr+Lm`, `σ = 1 − Lm²/(Lss Lrr)`.
 Por fase: `v = R_eq i + L_eq di/dt + e`, `R_eq = Rs + (Lm/Lrr)² Rr`, `L_eq = σ Lss`,
@@ -309,6 +358,15 @@ de eventos): a condução do IGBT/diodo é integrada por sub-intervalo (regra do
 de passo × dt do modo normal) e as energias `Eon/Eoff/Err` são contadas **uma vez** na transição de porta, com a tensão/corrente dos
 trechos vizinhos. Estatísticas extras: `stats.switchingEvents`, `stats.events`.
 
+**Sugestão e escolha automática de decimação multitaxa (`simulation.autoDecimation`, padrão `false`).** Ao iniciar a simulação o motor calcula, para cada rede
+(`network.timeConstants(sw)`, que usa `eigvals` de `assets/js/core/eigen.js` sobre `A` da topologia inicial; mecânica e térmica têm topologia única; a elétrica usa os
+estados iniciais das chaves e diodos desligados), `τmin = 1/max|λ|` (dinâmica mais rápida, inclui oscilações) e `τmax = 1/min|Re λ|` (autovalores não nulos, `|Re λ| > 1e-9 max|λ|`),
+e registra via `onLog`, por exemplo, `mechanical: τmin=0.1 s, τmax=0.1 s, suggested decimation ≤ 50 (current 10)` (idem `thermal:`; `electrical:` informa `τmin`, `τmax` e `dt/τmin`).
+A decimação sugerida é o maior inteiro `N` com `dt·N ≤ τmin/20` (mínimo 1, teto 10000; sem estados: 10000). Com `autoDecimation: true`, `mechDecimation` e `thermalDecimation`
+passam a ser esses valores (os campos do modelo são ignorados), e `stats.mechDecimation`/`stats.thermalDecimation` informam o valor efetivamente usado. Limitações:
+só a topologia inicial é analisada (conversores com mudança grande de dinâmica entre estados podem exigir outro `N`); o critério `τmin/20` controla o erro da
+discretização do acoplamento por um passo de atraso (item 1), não a precisão de transitórios mais rápidos que `τmin` da própria rede (que é exata, ZOH).
+
 **`netlist` (alternativa a `diagram`).** `{components:[{id:'R1', type:'resistor', params:{R:'1e3'}, ports:{p:'n1', n:'0'}}]}`. Tipos canônicos da
 seção 4 (`sum` com `signs`, `mux`/`demux` com `n`, `script` com `nin`/`nout`, `port` com `portKind: 'e'|'m'|'th'|'in'|'out'`); tipos do editor
 (`sum3`, `mux4`...) também valem. Portas de mesma rede compartilham o nome; redes `'0'`/`'gnd'` são a referência de qualquer domínio (além de
@@ -324,7 +382,7 @@ fim do passo anterior da sua rede. Blocos amostrados (`dtf`, `zoh`, `delay`, `sc
 a largura das saídas é descoberta por uma chamada inicial com entradas nulas.
 
 **Sinais e nomes.** Sensores (`voltmeter`, `ammeter`, `speed_sensor`, `torque_sensor`, `temp_sensor`) são registrados como `<id>` e `<id>.<porta>` (`VM1`, `VM1.v`);
-motor: `<id>.w` e `<id>.Te`; IGBT: `<id>.Ploss` (sempre) e `<id>.Tj` (se `j` ligada); blocos `probe`: o `name`. No `post`, pontos e símbolos viram `_`
+motor/`dc_machine`/`pmsm`: `<id>.w` e `<id>.Te` (`pmsm`: também `<id>.theta`); `vprobe`: `<id>`/`<id>.v`; IGBT/MOSFET: `<id>.Ploss` (sempre) e `<id>.Tj` (se `j` ligada); blocos `probe`: o `name`. No `post`, pontos e símbolos viram `_`
 (`Q1.Tj` -> `Q1_Tj`), vetores de largura w viram matriz n×w, e `t` é o vetor de tempos. `runModel` devolve `figures` como mensagens `{type:'fig', ops, current}` da página.
 Convenções: `ammeter` p->n é fonte de tensão nula (corrente positiva de p a n); `torque_source`/`idc` injetam no nó `n`; fontes de tempo são avaliadas em `t+dt/2`.
 
@@ -334,7 +392,7 @@ sobre `thermalDecimation·dt` (fonte de corrente no nó de junção). A porta `j
 sem `j`, as perdas são calculadas mas não há `Tj`. Cada domínio precisa de referência (nó `0`); sem ela, `compileModel` falha.
 
 **APIs.** `flattenModel(model, library?)`, `validateModel(model)` -> `{ok, errors, warnings, flat}`, `compileModel(flat, {params:{id:{param:valor}}, states:{nome:valor}}, {scriptHost})` -> plano,
-`simulate(plano, {scriptHost, onProgress, signal})` -> `{t, signals, stats:{steps, wallMs, topologies, cacheHits, cacheMisses, scriptCalls}}`,
+`simulate(plano, {scriptHost, onProgress, signal, onLog})` -> `{t, signals, stats:{mechDecimation, thermalDecimation, steps, wallMs, topologies, cacheHits, cacheMisses, scriptCalls}}`,
 `runModel(model, params, {loader, onProgress, onLog, signal})` (async; init -> funções -> simulação -> post). Limitações: complexo só nos blocos listados na seção 3 (sem complexo em integrador, `tf`, `dtf`, `saturation`, sensores e redes físicas); `functions` não enxerga o workspace do `init`
 (passe ganhos pelo vetor de estado `states`); acoplamento entre domínios com atraso de um passo.
 
