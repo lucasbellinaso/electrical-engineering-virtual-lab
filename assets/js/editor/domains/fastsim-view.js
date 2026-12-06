@@ -147,6 +147,13 @@ function fraction({text, add, p, W, H}) {
   const cx = W / 2, y = H / 2;
   text(short(p.num, 12), cx, y - 7, 10); add('line', {x1: 18, y1: y, x2: W - 18, y2: y}); text(short(p.den, 12), cx, y + 8, 10);
 }
+function stateSpace(disc) {
+  return ({text, W, H}) => {
+    const cx = W / 2;
+    text(disc ? 'x[k+1]=Ax+Bu' : "x'=Ax+Bu", cx, H / 2 - 7, 9); text('y=Cx+Du', cx, H / 2 + 8, 9);
+  };
+}
+BLOCK.ss = stateSpace(false); BLOCK.dss = stateSpace(true);
 BLOCK.tf = fraction; BLOCK.dtf = fraction;
 
 /** Submodel instance (type `sub.<key>`): rectangle with the external layout's title and the port names beside each pin (docs/FAST-SIM.md section 3). */

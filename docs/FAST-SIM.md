@@ -196,6 +196,8 @@ cada (são portas diferentes, não uma contagem) e `normalizeComponent` os conve
 | `product` | in: `u1..un`; out: `y` | `n` (entradas, 2 a 16, padrão 2): `y = u1·u2·…·un`, por elemento, complexos multiplicam como complexos |
 | `tf` | in: `u`; out: `y` | `num`, `den` |
 | `dtf` | in: `u`; out: `y` | `num`, `den`, `Ts` |
+| `ss` | in: `u` (largura m); out: `y` (largura p) | `A` (n×n), `B` (n×m), `C` (p×n), `D` (p×m), `x0` (n) — expressões do Script Studio, ex. `[0 1; -100 -2]`. Contínuo `x' = Ax+Bu`, `y = Cx+Du`, ZOH exato com o `dt` da simulação (`c2d`); feedthrough se `D ≠ 0`; saída extrapolada para `pwm`/`compare` como `tf`. Complexo: matrizes reais ⇒ `re` e `im` independentes. |
+| `dss` | in: `u`; out: `y` | mesmos de `ss` + `Ts`: `x[k+1] = Ax[k]+Bu[k]`, `y[k] = Cx[k]+Du[k]` nos passos múltiplos de `Ts` (saída mantida entre amostras). |
 | `integrator` | in: `u`; out: `y` | `x0`, `lower`, `upper` (complexo: `lower`/`upper` limitam o módulo) |
 | `saturation` | in: `u`; out: `y` | `lower`, `upper` (escalares ou vetores da largura do sinal; exige `lower < upper`, erro ao iniciar a simulação; entrada complexa: limita o módulo e preserva o ângulo) |
 | `dynamic_saturation` | in: `u`, `up`, `lo`; out: `y` | — (`y = min(max(u, lo), up)`; larguras por broadcast; se `lo > up` vale `up`) |
@@ -502,6 +504,8 @@ com `c = {t, k, dt, dry}`. `output` roda uma vez por passo; `update` depois de t
 fim do passo anterior da sua rede. Blocos amostrados (`dtf`, `zoh`, `delay`, `script` com `Ts>0`) agem nos passos múltiplos de `round(Ts/dt)` (erro se `Ts` não for múltiplo de `dt`) e seguram a saída. `dq` tem largura 2.
 `scriptHost.call(fn, args, nout)`: `args = [u1..un, t, S]` (escalar como número, vetor como `Float64Array`), `nout` = saídas + 1 (o último é o novo `S`);
 a largura das saídas é descoberta por uma chamada inicial com entradas nulas.
+
+**Dimensões de `ss`/`dss`.** `n` = linhas de `A` (quadrada); `B` n×m com `m` = largura da entrada; `C` p×n com `p` = largura da saída. Escalar é sempre 1×1 (não há expansão de `A`, `B`, `C`: ambígua); `D` escalar `0` ou vazio vale zeros(p×m), `D` escalar não nulo só com p = m = 1; `x0` escalar é replicado nos n estados (padrão: zeros). Incompatibilidades são erros de compilação.
 
 **Blocos complexos (`tf`, `dtf`, `integrator`, `saturation`).** `tf`/`dtf`: coeficientes reais ⇒ `H(a + jb) = H(a) + jH(b)`; `re` e `im` são dois canais reais independentes do mesmo filtro (largura `2w`, mesma matriz `Ad`),
 logo o resultado é idêntico a dois filtros reais em paralelo (a resposta em regime a `e^{jωt}` é `H(jω)e^{jωt}` para `H` de coeficientes reais). `integrator`: `x_{k+1} = x_k + dt u_k` em `re` e `im`; `x0` real vale como parte real. `saturation` e os limites do

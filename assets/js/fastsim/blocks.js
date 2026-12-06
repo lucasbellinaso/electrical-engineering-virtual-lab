@@ -494,6 +494,108 @@ BLOCKS.dtf = {
     }
   },
 };
+/* ------------------------------ espaço de estados (ss, dss) ------------------------------ */
+/** Valor de parâmetro -> matriz r×c achatada por linhas. Escalar = 1×1; vetor 1D = linha; `[]`/vazio = 0×0. */
+function toMat(v, name, id) {
+  if (typeof v === 'number' || typeof v === 'boolean') return { r: 1, c: 1, a: Float64Array.of(Number(v)) };
+  if (v instanceof Float64Array) return { r: 1, c: v.length, a: v };
+  if (Array.isArray(v)) {
+    if (!v.length) return { r: 0, c: 0, a: new Float64Array(0) };
+    if (!Array.isArray(v[0])) return { r: 1, c: v.length, a: Float64Array.from(v) };
+    const c = v[0].length;
+    if (v.some((q) => !Array.isArray(q) || q.length !== c)) throw new Error(`fastsim: ${id}: '${name}' não é uma matriz retangular`);
+    return { r: v.length, c, a: Float64Array.from(v.flat()) };
+  }
+  throw new Error(`fastsim: ${id}: '${name}' deve ser uma matriz numérica`);
+}
+/** Valida e normaliza A,B,C,D,x0. D escalar 0 ou vazio = zeros(p×m); escalar não nulo só se p = m = 1; x0 escalar é replicado.
+ *  Escalar B/C/A é sempre 1×1 (sem expansão: ambígua com n, m, p); `m` = largura da entrada quando já conhecida. */
+function ssParams(p, id, m0) {
+  const A = toMat(p.A, 'A', id), B = toMat(p.B, 'B', id), C = toMat(p.C, 'C', id);
+  const n = A.r;
+  if (!n || A.c !== n) throw new Error(`fastsim: ${id}: A deve ser quadrada n×n (recebido ${A.r}×${A.c})`);
+  if (B.r !== n) throw new Error(`fastsim: ${id}: B deve ter n=${n} linhas (recebido ${B.r}×${B.c})`);
+  if (C.c !== n) throw new Error(`fastsim: ${id}: C deve ter n=${n} colunas (recebido ${C.r}×${C.c})`);
+  const m = B.c, q = C.r;
+  if (m0 !== undefined && m0 !== m) throw new Error(`fastsim: ${id}: B tem ${m} colunas mas a entrada tem largura ${m0}`);
+  let D = p.D === undefined ? { r: 0, c: 0, a: new Float64Array(0) } : toMat(p.D, 'D', id);
+  if (!D.r || (D.r === 1 && D.c === 1 && D.a[0] === 0 && (q !== 1 || m !== 1))) D = { r: q, c: m, a: new Float64Array(q * m) };
+  if (D.r !== q || D.c !== m) throw new Error(`fastsim: ${id}: D deve ser p×m = ${q}×${m} (recebido ${D.r}×${D.c}); escalar só vale 0 (zeros) ou com p = m = 1`);
+  const x0 = p.x0 === undefined ? new Float64Array(n) : toVec(p.x0);
+  let X0;
+  if (x0.length === n) X0 = x0; else if (x0.length === 1) X0 = new Float64Array(n).fill(x0[0]);
+  else throw new Error(`fastsim: ${id}: x0 deve ter n=${n} elementos (ou ser escalar), recebido ${x0.length}`);
+  for (const [nm, M] of [['A', A], ['B', B], ['C', C], ['D', D], ['x0', { a: X0 }]]) if (M.a.some((x) => !Number.isFinite(x))) throw new Error(`fastsim: ${id}: ${nm} contém valor não finito`);
+  return { n, m, p: q, A, B, C, D, x0: X0 };
+}
+const hasFeed = (p, id) => { try { return ssParams(p, id ?? 'ss').D.a.some((x) => x !== 0); } catch { return false; } };
+const rowsOf = (M) => Array.from({ length: M.r }, (_, i) => Array.from(M.a.subarray(i * M.c, (i + 1) * M.c)));
+/** Estado compartilhado de ss/dss. Sinais complexos: canais re (e=0) e im (e=1) independentes; estado x[e·n + i]. */
+function ssState(p, c, Ad, Bd) {
+  const P = ssParams(p, c.id, c.inW[0]);
+  const ch = isCx(c.inT?.[0]) ? 2 : 1, n = P.n;
+  const s = { n, m: P.m, q: P.p, ch, Ad, Bd, C: P.C.a, D: P.D.a, x: new Float64Array(ch * n), xn: new Float64Array(ch * n), P };
+  return s;
+}
+/** y = C x + D u para o canal e (u/y intercalados em complexo). */
+function ssOut(s, u, y) {
+  const { n, m, q, ch } = s;
+  for (let e = 0; e < ch; e++) {
+    for (let i = 0; i < q; i++) {
+      let a = 0;
+      for (let j = 0; j < n; j++) a += s.C[i * n + j] * s.x[e * n + j];
+      for (let j = 0; j < m; j++) a += s.D[i * m + j] * u[ch * j + e];
+      y[ch * i + e] = a;
+    }
+  }
+}
+/** x⁺ = Ad x + Bd u por canal. */
+function ssNext(s, u) {
+  const { n, m, ch, Ad, Bd, x, xn } = s;
+  for (let e = 0; e < ch; e++) {
+    for (let i = 0; i < n; i++) {
+      let a = 0;
+      for (let j = 0; j < n; j++) a += Ad[i * n + j] * x[e * n + j];
+      for (let j = 0; j < m; j++) a += Bd[i * m + j] * u[ch * j + e];
+      xn[e * n + i] = a;
+    }
+  }
+  x.set(xn);
+}
+const ssCommon = {
+  widths: (p, inW, c) => (inW[0] === undefined ? null : [ssParams(p, c.id, inW[0]).p]),
+  defaultWidth: 1,
+  types: (p, inT) => [isCx(inT[0]) ? 'complex' : 'real'],
+  complex: true,
+};
+/** ss: x' = A x + B u, y = C x + D u. Discretização ZOH exata com dt da simulação (c2d); matrizes reais ⇒ re e im independentes. */
+BLOCKS.ss = {
+  ...ssCommon, feedthrough: (p) => hasFeed(p), sampleTime: () => 0, extrap: true,
+  init: (p, c) => {
+    const P = ssParams(p, c.id, c.inW[0]), n = P.n, m = P.m;
+    const d = c2d(rowsOf(P.A), rowsOf(P.B), c.dt);
+    const Ad = new Float64Array(n * n), Bd = new Float64Array(n * m);
+    for (let i = 0; i < n; i++) { for (let j = 0; j < n; j++) Ad[i * n + j] = d.Ad[i][j]; for (let j = 0; j < m; j++) Bd[i * m + j] = d.Bd[i][j]; }
+    const s = ssState(p, c, Ad, Bd);
+    for (let e = 0; e < s.ch; e++) s.x.set(P.x0, e * n);
+    return s;
+  },
+  output: (s, ins, outs) => { ssOut(s, ins[0], outs[0]); },
+  update: (s, ins) => ssNext(s, ins[0]),
+};
+/** dss: x[k+1] = A x[k] + B u[k], y[k] = C x[k] + D u[k] nos instantes múltiplos de Ts; saída mantida entre amostras. */
+BLOCKS.dss = {
+  ...ssCommon, feedthrough: (p) => hasFeed(p), sampleTime: (p) => Number(p.Ts),
+  init: (p, c) => {
+    const P = ssParams(p, c.id, c.inW[0]);
+    const s = ssState(p, c, Float64Array.from(P.A.a), Float64Array.from(P.B.a));
+    for (let e = 0; e < s.ch; e++) s.x.set(P.x0, e * P.n);
+    s.hold = new Float64Array(s.ch * s.q); s.step = samples(Number(p.Ts), c.dt, c.id);
+    return s;
+  },
+  output: (s, ins, outs, c) => { if (c.k % s.step === 0) ssOut(s, ins[0], s.hold); outs[0].set(s.hold); },
+  update: (s, ins, c) => { if (c.k % s.step === 0) ssNext(s, ins[0]); },
+};
 BLOCKS.zoh = {
   feedthrough: () => true, sampleTime: (p) => Number(p.Ts),
   widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
