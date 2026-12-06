@@ -2169,6 +2169,17 @@ try {
     const d1 = await ev(`${H}.stack.undoDepth`); await ev(`${H}.stack.undo();true`);
     assert.equal((await state()).components.length, 0, 'one undo entry'); assert.equal(await ev(`${H}.stack.undoDepth`), d1 - 1);
     await ev(`${H}.stack.redo();true`); assert.equal((await state()).components.length, 4);
+    const asc = 'Version 4\nSHEET 1 200 200\nWIRE 0 16 80 16\nFLAG 0 16 input\nFLAG 0 96 0\nFLAG 80 96 0\nSYMBOL voltage 0 0 R0\nSYMATTR InstName V1\nSYMATTR Value 5\nSYMBOL res 64 0 R0\nSYMATTR InstName R1\nSYMATTR Value 1k\nTEXT 40 160 Left 2 !.tran 0 1m 0 10u\n';
+    await resetFresh();
+    assert.equal((await state()).components.length, 0, 'cleared before ASC import');
+    const imported = await ev(`${H}.openNetlistText(${JSON.stringify(asc)},'lab.asc')`);
+    assert.equal(imported.ok, true, imported.message);
+    assert.equal((await state()).components.filter((c) => ['vsource','resistor'].includes(c.type)).length, 2, 'source and resistor imported');
+    assert.match(await ev(`${H}.getNetlist()`), /^V1 input 0 DC 5$/m);
+    assert.match(await ev(`${H}.getNetlist()`), /^R1 input 0 1k$/m);
+    await ev(`${H}.stack.undo();true`); assert.equal((await state()).components.length, 0, '.asc import is one undo entry');
+    await resetFresh();
+    await ev(`${H}.openNetlistText(${JSON.stringify(saved)},'saved.cir')`);
     const before = await ev(`${H}.getNetlist()`);
     const bad = await ev(`${H}.openNetlistText('t\\nR1 a b zzz\\n.end\\n','bad.cir')`);
     assert.equal(bad.ok, false); assert.match(await ev("document.querySelector('#canvas .eev-status').textContent"), /Could not open bad\.cir/);

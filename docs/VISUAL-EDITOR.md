@@ -233,6 +233,8 @@ O exemplo *Regulador Zener em derivação* está na biblioteca de exemplos. A co
 
 Atalhos dos arquivos: **Ctrl+S** salva o netlist, **Ctrl+O** abre um arquivo e **Ctrl+Shift+E** exporta o SVG (substituem os diálogos próprios do navegador).
 
+**Importar LTspice `.asc`.** O seletor de arquivos também aceita os esquemas ASCII gerados pelos laboratórios de amplificadores TBJ e FET. O conversor preserva fios, cruzamentos, pinos, rótulos e modelos BJT/MOSFET no subconjunto implementado. Ele rejeita símbolos e diretivas fora desse formato e ignora `.temp`/`.options` com aviso. Para JFET nível 1 `B=1`, o canal quadrático usa o MOS1 existente (`KP=2·BETA`), enquanto duas junções de diodo representam fuga e capacitâncias de depleção porta-fonte/porta-dreno em CC, CA e transitório. Isso expande o componente gráfico em três elementos de netlist, com mudança do identificador `J` para `M`. `B≠1`, impacto de ionização, condições térmicas não padrão e outros efeitos fora do mapeamento são rejeitados ou avisados, conforme o parâmetro. Veja o contrato e limites em [API.md](API.md#importação-dos-esquemas-ltspice-dos-laboratórios).
+
 
 **Padrões e celular.** A simulação padrão é no tempo (transitório); o ícone do ponto de operação é uma parábola com o ponto destacado. No celular, tocar num componente (ou rótulo de rede) mostra embaixo o botão *Propriedades*, que abre o inspetor sem pressão longa. O ponto de polaridade de R, C e L é pequeno e sólido.
 
