@@ -42,7 +42,7 @@ export const EMITTED_RT = Object.freeze(new Set([
   'COLON', 'argCheck', 'atLine', 'enterFrame', 'leaveFrame', 'callAuto', 'callFunction', 'callStmt', 'callValue', 'checkAssign', 'checkCall',
   'checkSwitch', 'colon', 'forRange', 'complexScalar', 'declCheck', 'declare', 'displayLocal', 'empty', 'endValue', 'forValues',
   'getField', 'horzcat', 'indexOrCall', 'len', 'makeAnon', 'one', 'outputs', 'rangeValues', 'redeclare', 'registryHandle',
-  'share', 'shortCircuit', 'subsasgn', 'subsasgnOwned', 'switchMatch', 'takeOutputs', 'truthy', 'undefinedName', 'userHandle', 'vertcat',
+  'persistFirst', 'persistLoad', 'persistSave', 'share', 'shortCircuit', 'subsasgn', 'subsasgnOwned', 'switchMatch', 'takeOutputs', 'truthy', 'undefinedName', 'userHandle', 'vertcat',
 ]));
 
 export class Frame {
@@ -171,8 +171,8 @@ export class Gen {
     for (const v of fi.vars) if (!seen.has(v)) { seen.add(v); names.push(v); }
     return [`  rt.enterFrame(io, ${str(fn.name)}, [${names.map(str).join(', ')}], () => [${names.map((n) => `v_${mangle(n)}`).join(', ')}]);`];
   }
-  frameCatchLines(nm) {
-    return ['  } catch (e) {', `    throw rt.atLine(e, ln, ${nm}, io);`, '  } finally {', '    rt.leaveFrame(io);', '  }', '}'];
+  frameCatchLines(nm, saves = []) {
+    return ['  } catch (e) {', `    throw rt.atLine(e, ln, ${nm}, io);`, '  } finally {', '    rt.leaveFrame(io);', ...saves, '  }', '}'];
   }
   indexCallJs(baseJs, argsJs, nargoutJs) { return `(yield* rt.indexOrCall(${baseJs}, [${argsJs}], ${nargoutJs}, io))`; }
   userHandleJs(name) { return `rt.userHandle(rt, ${str(name)}, uf_${mangle(name)}, io)`; }
@@ -413,7 +413,20 @@ export class Gen {
     }
   }
 
+  persistDecl(s) {
+    this.at(s);
+    const fnName = str(this.frame.name);
+    for (const d of s.declarators) {
+      const v = this.varRef(d.name);
+      const key = `io, ${fnName}, ${str(d.name)}`;
+      const load = `rt.share(rt.persistLoad(${key}))`;
+      // Inicializador só na primeira vez (persistFirst); depois o valor guardado. `if (v === undefined)`: num laço, a declaração repetida não relê.
+      this.emit(`if (${v} === undefined) { ${v} = ${d.init ? `rt.persistFirst(${key}) ? ${this.expr(d.init)} : ${load}` : load}; }`);
+    }
+  }
+
   decl(s) {
+    if (s.persistent) { this.persistDecl(s); return; }
     this.at(s);
     const inits = [];
     for (const d of s.declarators) {
@@ -571,7 +584,7 @@ export class Gen {
     if (frame.temps.length) out.push(`  let ${frame.temps.join(', ')};`);
     out.push(...pre);
     out.push(...this.frameEnterLines(fn, fi));
-    out.push('  try {', ...body, ...this.frameCatchLines(nm));
+    out.push('  try {', ...body, ...this.frameCatchLines(nm, (fi.persist || []).map((n) => `    rt.persistSave(io, ${nm}, ${str(n)}, v_${mangle(n)});`)));
 
     this.lines = savedLines;
     this.ind = savedInd;

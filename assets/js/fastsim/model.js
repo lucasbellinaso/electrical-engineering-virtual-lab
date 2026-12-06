@@ -478,6 +478,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     if (b.type === 'probe') record([String(b.comp.params.name || b.id)], b.inSig[0]);
     b.params = b.comp.params;
     b.S0 = undefined;
+    b.A = Array.isArray(b.params.args) ? b.params.args.map(toVecOrNum) : [];   // `args` do bloco script (avaliados pelo runner)
     if (b.type === 'script') {
       const st = String(b.params.state ?? '');
       if (st) {
@@ -506,7 +507,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
 
   /* 3) larguras */
   for (const s of scalarSigs) { signals[s].width = 1; signals[s].dtype = 'real'; }
-  const winfo = (b) => ({ id: b.id, scriptHost: opts.scriptHost, warn: (m) => warnings.push(m), S0: b.S0, inT: b.inSig.map((s) => signals[s].dtype) });
+  const winfo = (b) => ({ id: b.id, scriptHost: opts.scriptHost, warn: (m) => warnings.push(m), S0: b.S0, A: b.A, inT: b.inSig.map((s) => signals[s].dtype) });
   /** dtypes: complexo só em blocos que o aceitam; bool não vale como número complexo (portas `complexPorts`). */
   const checkTypes = (b, B, inT) => {
     inT.forEach((t, k) => {

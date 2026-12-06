@@ -953,7 +953,23 @@ const asNum = (v) => (v instanceof Float64Array || Array.isArray(v) ? (v.length 
 const isCxVal = (v) => v !== null && typeof v === 'object' && !(v instanceof Float64Array) && !Array.isArray(v) && v.im !== undefined;
 const lenOf = (v) => (typeof v === 'number' ? 1 : isCxVal(v) ? (typeof v.re === 'number' ? 1 : v.re.length) : v.length);
 /**
- * script: `[y1..ym, S] = fn(u1..un, t, S)`; entradas escalares chegam como número, vetores como Float64Array (coluna).
+ * Assinatura da chamada: `[y1..ym(, S)] = fn(u1..un(, t)(, S)(, args...)`. `S` só existe com o parâmetro `state` (compatibilidade);
+ * sem `state` as funções guardam estado em `persistent` (um contexto de execução por bloco). `t` entra quando o nº de entradas
+ * declarado da função o comporta (nin_declarado - n - |S| - |args| >= 1; sem `varargin`); se a aridade for desconhecida ou houver
+ * `varargin`, vale `withTime` (padrão 1); com `state` o `t` entra sempre. Retorna {withT, hasS, extra} ou lança erro de aridade.
+ */
+function scriptSig(p, c, nin) {
+  const hasS = c.S0 !== undefined, na = (c.A ?? []).length, ar = c.scriptHost?.arity?.(String(p.fn));
+  let withT = hasS || !['0', 'false', 'no'].includes(String(p.withTime ?? '1').toLowerCase());
+  if (ar && !ar.varargin) {
+    const spare = ar.nin - nin - (hasS ? 1 : 0) - na;
+    if (spare < 0 && !hasS) throw new Error(`fastsim: ${c.id}: '${p.fn}' declara ${ar.nin} entrada(s), mas o bloco passa ${nin} sinal(is)${na ? ` + ${na} arg(s)` : ''}`);
+    if (!hasS) withT = spare >= 1;
+  }
+  return { withT, hasS };
+}
+/**
+ * script: `[y1..ym, S] = fn(u1..un, t, S)` (com `state`) ou `[y1..ym] = fn(u1..un[, t])` (sem; ver scriptSig); entradas escalares chegam como número, vetores como Float64Array (coluna).
  * A largura das saídas é descoberta por uma chamada com entradas nulas em t=0 (sem contar nas estatísticas). Ts=0: a cada passo;
  * senão nos passos múltiplos de round(Ts/dt), segurando as saídas. Chamado em `output` (uma vez por passo): S é confirmado ali.
  */
@@ -965,9 +981,12 @@ BLOCKS.script = {
     if (!known(inW.slice(0, nin))) return null;
     if (!c.scriptHost) return Array(nout).fill(1);
     const args = inW.slice(0, nin).map((w, k) => (isCx(c.inT?.[k]) ? { re: w === 1 ? 0 : new Float64Array(w), im: w === 1 ? 0 : new Float64Array(w) } : w === 1 ? 0 : new Float64Array(w)));
-    args.push(0, c.S0 === undefined ? 0 : cloneS(c.S0));
+    const sg = scriptSig(p, c, nin);
+    if (sg.withT) args.push(0);
+    if (sg.hasS) args.push(cloneS(c.S0));
+    for (const a of c.A ?? []) args.push(a);
     let r;
-    try { r = c.scriptHost.call(String(p.fn), args, nout + 1, { probe: true }); } catch (e) {
+    try { r = c.scriptHost.call(String(p.fn), args, nout + (sg.hasS ? 1 : 0), { probe: true }); } catch (e) {
       // a chamada de sondagem usa entradas zero e pode falhar legitimamente (divisão, índice...): cai para saídas escalares
       c.warn?.(`${c.id}: sondagem de larguras de '${p.fn}' falhou (${e?.message ?? e}); assumindo ${nout} saída(s) escalar(es)`);
       return Array(nout).fill(1);
@@ -981,8 +1000,10 @@ BLOCKS.script = {
     const nin = Number(p.nin ?? c.inW.length), nout = Number(p.nout ?? c.outW.length);
     const host = c.scriptHost;
     if (!host) throw new Error(`fastsim: ${c.id}: bloco script exige scriptHost`);
+    const sg = scriptSig(p, c, nin), extra = c.A ?? [];
     return {
-      host, fn: String(p.fn), nin, nout, S: c.S0 === undefined ? 0 : cloneS(c.S0), args: new Array(nin + 2),
+      host, caller: host.bind?.(), fn: String(p.fn), nin, nout, hasS: sg.hasS, withT: sg.withT, S: sg.hasS ? cloneS(c.S0) : 0, extra,
+      args: new Array(nin + (sg.withT ? 1 : 0) + (sg.hasS ? 1 : 0) + extra.length),
       cxIn: Array.from({ length: nin }, (_, k) => isCx(c.inT?.[k])), cxOut: c.outW.map((_, j) => isCx(c.outT?.[j])),
       held: c.outW.map((w, j) => new Float64Array(sigLength(w, c.outT?.[j]))), step: samples(Number(p.Ts ?? 0), c.dt, c.id), calls: 0,
     };
@@ -991,8 +1012,11 @@ BLOCKS.script = {
     if (!c.dry && c.k % s.step === 0) {
       const a = s.args;
       for (let i = 0; i < s.nin; i++) a[i] = s.cxIn[i] ? splitCx(ins[i]) : ins[i].length === 1 ? ins[i][0] : ins[i];
-      a[s.nin] = c.t; a[s.nin + 1] = s.S;
-      const r = s.host.call(s.fn, a, s.nout + 1);
+      let q = s.nin;
+      if (s.withT) a[q++] = c.t;
+      if (s.hasS) a[q++] = s.S;
+      for (let i = 0; i < s.extra.length; i++) a[q++] = s.extra[i];
+      const r = s.host.call(s.fn, a, s.nout + (s.hasS ? 1 : 0), { caller: s.caller });
       s.calls++;
       for (let j = 0; j < s.nout; j++) {
         const v = r[j], h = s.held[j];
@@ -1008,7 +1032,7 @@ BLOCKS.script = {
         if (typeof v === 'number') { if (h.length !== 1) throw new Error(`fastsim: ${s.fn}: saída ${j + 1} mudou de largura`); h[0] = v; }
         else { if (v.length !== h.length) throw new Error(`fastsim: ${s.fn}: saída ${j + 1} mudou de largura (${h.length} -> ${v.length})`); h.set(v); }
       }
-      s.S = r[s.nout];
+      if (s.hasS) s.S = r[s.nout];
     }
     for (let j = 0; j < s.nout; j++) outs[j].set(s.held[j]);
   },

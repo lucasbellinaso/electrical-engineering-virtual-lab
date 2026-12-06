@@ -40,6 +40,7 @@ const syntax = {
   nestedFunction: () => 'Nested functions are not supported; define local functions at the end of the script.',
   statementAfterFunction: () => 'Only other functions may follow the first local function; move this code before the functions.',
   constantAssignment: (p) => `${q(p.name)} is a constant${p.name === 'π' ? ' (equal to pi)' : ''} and cannot be redefined; choose another name.`,
+  persistentTypeNotSupported: (p) => `'persistent' cannot be combined with the type '${p.type}' in this version; remove the type.`,
   declExpectedName: (p) => `Expected the variable name in the '${p.type}' declaration, but found ${found(p.found)}.`,
 };
 
@@ -139,6 +140,8 @@ const support = {
   argumentsUnknownName: (p) => `'arguments' block: ${q(p.name)} is not a parameter of the function ${q(p.func)}.`,
   namedArgNotSupported: (p) => `Named arguments (${p.name}=...) are not supported in this version; pass the values by position.`,
   handleQualified: (p) => `A handle to a qualified name (@${p.name}) is not supported in this version.`,
+  persistentOutsideFunction: (p) => `'persistent' can only be used inside a function (the variable ${q(p.name)} is at script level).`,
+  persistentConflict: (p) => `The variable ${q(p.name)} cannot be persistent: it is already a parameter, an output, or was assigned before the 'persistent' declaration.`,
   declAfterUse: (p) => `The variable ${q(p.name)} is declared after it was already assigned; declare it before its first use.`,
   nestingTooDeep: (p) => `The script is nested too deeply (${p.depth} levels; the maximum is ${p.max}). Split the expression or the block into parts.`,
   nameCollision: (p) => `The names ${q(p.a)} and ${q(p.b)} produce the same internal identifier; rename one of them.`,

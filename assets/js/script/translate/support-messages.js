@@ -32,6 +32,8 @@ export const SUPPORT_MESSAGES_PT = {
   argumentsUnknownName: (p) => `Bloco 'arguments': ${q(p.name)} não é parâmetro da função ${q(p.func)}.`,
   namedArgNotSupported: (p) => `Argumento nomeado (${p.name}=...) não é suportado nesta versão; passe os valores por posição.`,
   handleQualified: (p) => `Handle para nome qualificado (@${p.name}) não é suportado nesta versão.`,
+  persistentOutsideFunction: (p) => `'persistent' só pode ser usado dentro de uma função (a variável ${q(p.name)} está no nível do script).`,
+  persistentConflict: (p) => `A variável ${q(p.name)} não pode ser persistente: já é parâmetro, saída ou foi atribuída antes da declaração 'persistent'.`,
   declAfterUse: (p) => `A variável ${q(p.name)} é declarada depois de já ter sido atribuída; declare antes do primeiro uso.`,
   nestingTooDeep: (p) => `O script tem aninhamento profundo demais (${p.depth} níveis; o máximo é ${p.max}). Divida a expressão ou o bloco em partes.`,
   nameCollision: (p) => `Os nomes ${q(p.a)} e ${q(p.b)} geram o mesmo identificador interno; renomeie um deles.`,

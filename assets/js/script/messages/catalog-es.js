@@ -40,6 +40,7 @@ const syntax = {
   nestedFunction: () => 'Las funciones anidadas no son compatibles; defina funciones locales al final del script.',
   statementAfterFunction: () => 'Después de la primera función local solo pueden aparecer otras funciones; mueva este código antes de las funciones.',
   constantAssignment: (p) => `${q(p.name)} es una constante${p.name === 'π' ? ' (igual a pi)' : ''} y no se puede redefinir; elija otro nombre.`,
+  persistentTypeNotSupported: (p) => `'persistent' no se puede combinar con el tipo '${p.type}' en esta versión; quite el tipo.`,
   declExpectedName: (p) => `Se esperaba el nombre de la variable en la declaración '${p.type}', pero se encontró ${found(p.found)}.`,
 };
 
@@ -139,6 +140,8 @@ const support = {
   argumentsUnknownName: (p) => `Bloque 'arguments': ${q(p.name)} no es un parámetro de la función ${q(p.func)}.`,
   namedArgNotSupported: (p) => `El argumento con nombre (${p.name}=...) no es compatible en esta versión; pase los valores por posición.`,
   handleQualified: (p) => `El handle a un nombre calificado (@${p.name}) no es compatible en esta versión.`,
+  persistentOutsideFunction: (p) => `'persistent' solo se puede usar dentro de una función (la variable ${q(p.name)} está en el nivel del script).`,
+  persistentConflict: (p) => `La variable ${q(p.name)} no puede ser persistente: ya es parámetro, salida o fue asignada antes de la declaración 'persistent'.`,
   declAfterUse: (p) => `La variable ${q(p.name)} se declara después de haber sido asignada; declárela antes del primer uso.`,
   nestingTooDeep: (p) => `El script tiene un anidamiento demasiado profundo (${p.depth} niveles; el máximo es ${p.max}). Divida la expresión o el bloque en partes.`,
   nameCollision: (p) => `Los nombres ${q(p.a)} y ${q(p.b)} generan el mismo identificador interno; cambie el nombre de uno de ellos.`,

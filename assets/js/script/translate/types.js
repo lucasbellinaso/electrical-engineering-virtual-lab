@@ -97,7 +97,7 @@ export function inferScope(body, info, seedUnknown = []) {
           } else for (const t of s.targets) { if (t.type === 'Ident') set(t.name, 'unknown'); else if (t.type !== 'Ignore') set(t.callee.name, 'unknown'); }
           break;
         case 'ExprStmt': set('ans', 'unknown'); break;
-        case 'Decl': for (const d of s.declarators) if (d.init) set(d.name, typeOf(d.init)); break;
+        case 'Decl': if (!s.persistent) for (const d of s.declarators) if (d.init) set(d.name, typeOf(d.init)); break;
         case 'If': visit(s.body); for (const ei of s.elseifs) visit(ei.body); if (s.elseBody) visit(s.elseBody); break;
         case 'While': visit(s.body); break;
         case 'For':

@@ -601,10 +601,15 @@ function selectTab(group, key) {
 function mountInspector() {
   const insp = view.inspector, root = insp.element, win = el('dialog', {class: 'ce-win ce-insp-win', 'aria-label': tr('inspector.title')});
   win.append(root); document.body.append(win);
+  // Keeps the whole window inside the viewport: its height is capped by CSS (.ce-win), so the top is clamped against the real height.
   const place = () => {
+    if (!win.open) return;
     const r = win.getBoundingClientRect(), cv = $('#canvas').getBoundingClientRect();
-    win.style.left = `${Math.max(4, Math.min(innerWidth - r.width - 4, cv.right - r.width - 14))}px`; win.style.top = `${Math.max(4, cv.top + 14)}px`;
+    const left = Math.max(4, Math.min(innerWidth - r.width - 4, cv.right - r.width - 14));
+    const top = Math.max(4, Math.min(innerHeight - r.height - 4, cv.top + 14));
+    win.style.left = `${left}px`; win.style.top = `${top}px`;
   };
+  addEventListener('resize', place);
   const show = insp.show;
   insp.show = (id) => { if (!win.open) { const was = document.activeElement; win.show(); was?.focus?.({preventScroll: true}); } show(id); if (root.hidden) win.close(); else place(); };
   new MutationObserver(() => { const open = !root.hidden; if (open && !win.open) win.show(); else if (!open && win.open) win.close(); if (open) place(); }).observe(root, {attributes: true, attributeFilter: ['hidden']});

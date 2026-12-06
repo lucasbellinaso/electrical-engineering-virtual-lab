@@ -3,7 +3,7 @@
 // O parser NÃO decide se `f(x)` é chamada ou indexação (CallOrIndex), nem resolve nomes,
 // nem checa tipos ou número de dimensões: isso é da análise semântica.
 
-import { tokenize, scanCommand, FUTURE_RESERVED, UNSUPPORTED_V1, DECL_TYPES, DECL_MODIFIER, CONSTANT_NAMES } from './lexer.js';
+import { tokenize, scanCommand, FUTURE_RESERVED, UNSUPPORTED_V1, DECL_TYPES, DECL_MODIFIER, PERSISTENT_WORDS, CONSTANT_NAMES } from './lexer.js';
 import { makeError } from './errors.js';
 
 class ParseError extends Error {
@@ -221,6 +221,7 @@ class Parser {
           const type = tok.value === 'break' ? 'Break' : tok.value === 'continue' ? 'Continue' : 'Return';
           return this.mk(type, {}, tok.start);
         }
+        case 'persistent': return this.parseDecl();
         case 'function': return this.failAt(this.funcDepth > 0 ? 'nestedFunction' : 'functionInBlock', {}, tok);
         default: return this.unexpected(tok);
       }
@@ -460,6 +461,7 @@ class Parser {
     const t = this.peek();
     if (t.type !== 'ident') return false;
     if (DECL_TYPES.has(t.value)) return this.peek(1).type === 'ident';
+    if (t.value === 'static') return this.peek(1).type === 'ident';
     if (t.value === DECL_MODIFIER) {
       const a = this.peek(1);
       return a.type === 'ident' && DECL_TYPES.has(a.value) && this.peek(2).type === 'ident';
@@ -472,6 +474,11 @@ class Parser {
     let varsize = false;
     if (start.value === DECL_MODIFIER) { this.next(); varsize = true; }
     const typeTok = this.next();
+    const persistent = PERSISTENT_WORDS.has(typeTok.value);
+    if (persistent) {
+      const a = this.peek();
+      if (a.type === 'ident' && DECL_TYPES.has(a.value) && this.peek(1).type === 'ident') this.failAt('persistentTypeNotSupported', { type: a.value }, a);
+    }
     const declarators = [];
     let anyInit = false;
     let usedComma = false;
@@ -489,7 +496,7 @@ class Parser {
       break;
     }
     const display = this.endStatement();
-    return this.mk('Decl', { varsize, typeName: typeTok.value, declarators, display }, start.start);
+    return this.mk('Decl', { varsize, typeName: persistent ? 'persistent' : typeTok.value, ...(persistent ? { persistent: true } : {}), declarators, display }, start.start);
   }
 
   // ---- atribuição e expressões como instrução ------------------------------------------

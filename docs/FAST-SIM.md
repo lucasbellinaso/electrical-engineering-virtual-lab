@@ -225,14 +225,19 @@ cada (são portas diferentes, não uma contagem) e `normalizeComponent` os conve
 | `sigswitch` | in: `u1`, `ctrl`, `u3`; out: `y` | `criterion` (`>=` \| `>` \| `~=0`), `threshold` — `y = u1` se `criterion(ctrl)` senão `u3`; larguras por broadcast escalar; dtype = tipo comum de `u1` e `u3` (complexo aceito nelas, não em `ctrl`) |
 | `abc2dq` | in: `abc`, `theta`; out: `dq` | — (transformação de Park invariante em amplitude) |
 | `dq2abc` | in: `dq`, `theta`; out: `abc` | — |
-| `script` | in: `u1..un`; out: `y1..ym` | `fn` (nome), `nin`, `nout` (1 a 16; padrão 2 e 2 no editor), `Ts` (0 = cada passo), `state` (nome em `states`) |
+| `script` | in: `u1..un`; out: `y1..ym` | `fn` (nome), `nin`, `nout` (1 a 16; padrão 2 e 2 no editor), `Ts` (0 = cada passo), `state` (nome em `states`; opcional), `args` (expressões separadas por vírgula; opcional), `withTime` (padrão 1) |
 | `probe` | in: `u` | `name` (registra o sinal para o `post` e gráficos) |
 | `net_label` (= `netlabel` do editor SPICE), `th_label`, `goto`, `from` | e / th / in / out (porta `relay`) | `name` — rótulos de rede do editor (`netLabel`): mesmo nome = mesma rede, sem fio; `goto` recebe o sinal do driver e `from` o entrega às entradas. Só nomeiam redes: são removidos do netlist de simulação. Nomes de rótulos elétricos e de sinal devem ser distintos (um só espaço de nomes). |
 | `port` | e/m/th/in/out conforme `portKind` | `name`, `portKind` (porta externa de submodelo) |
 
 **Bloco de script:** chama a função `fn` do `scripts.functions` como
-`[y1, ..., ym, S] = fn(u1, ..., un, t, S)`; `S` é vetor real persistente do bloco, iniciado pela
-expressão `states[state]`. Os argumentos são vetores coluna reais (`width` da porta); **argumento complexo** chega como valor complexo do runtime (escalar ou vetor
+`[y1, ..., ym] = fn(u1, ..., un, t, args...)`. Cada instância de bloco tem seu **próprio contexto de execução** do Script Studio: variáveis
+`persistent`/`static` (SCRIPT-STUDIO.md 6.1) guardam o estado **por bloco** (dois blocos com a mesma função não compartilham), e cada simulação começa do zero.
+`args` é uma lista de expressões (vírgulas de nível superior) avaliadas no workspace do `init` (do escopo do bloco) e passadas **depois** dos sinais e de `t`
+(ex.: `args='K, 3'` -> `fn(u1, u2, t, K, 3)`); serve para entregar ganhos, já que a função não enxerga o workspace. `t` é opcional: entra se o número de
+entradas declarado pela função o comporta (`nin_declarado - n - |args| >= 1`); com `varargin` vale `withTime` (padrão 1; `0` omite `t`); declarar menos entradas que o necessário é erro.
+**Compatibilidade:** com `state` preenchido vale a forma antiga `[y1..ym, S] = fn(u1..un, t, S, args...)` (`t` e `S` sempre passados; `S` é vetor real do bloco, iniciado por `states[state]`).
+Os argumentos são vetores coluna reais (`width` da porta); **argumento complexo** chega como valor complexo do runtime (escalar ou vetor
 coluna complexo, via `toRuntime({re, im})`) e **saída complexa** (detectada na chamada de sondagem) volta como `{re, im}` e vira sinal
 `complex` (uma função que devolve real onde se esperava complexo é aceita com im = 0; o contrário é erro).
 
@@ -503,7 +508,7 @@ Filhos viram `pai/filho`; cada instância tem escopo de init próprio e `states`
 **Blocos** (`blocks.js`): `BLOCKS[tipo] = {feedthrough(params), widths(params, inW, ctx), init(params, ctx), output(state, ins, outs, c), update(state, ins, c), sampleTime(params)}`
 com `c = {t, k, dt, dry}`. `output` roda uma vez por passo; `update` depois de todas as saídas e antes do passo das redes. Sensores devolvem o valor do
 fim do passo anterior da sua rede. Blocos amostrados (`dtf`, `zoh`, `delay`, `script` com `Ts>0`) agem nos passos múltiplos de `round(Ts/dt)` (erro se `Ts` não for múltiplo de `dt`) e seguram a saída. `dq` tem largura 2.
-`scriptHost.call(fn, args, nout)`: `args = [u1..un, t, S]` (escalar como número, vetor como `Float64Array`), `nout` = saídas + 1 (o último é o novo `S`);
+`scriptHost.call(fn, args, nout, {caller})`: `args = [u1..un, (t), (S), ...extra]` (escalar como número, vetor como `Float64Array`), `nout` = saídas (+1 com `state`: o último é o novo `S`); `caller = scriptHost.bind()` é o contexto próprio do bloco (sem ele, um contexto compartilhado; `scriptHost.arity(fn)` = aridade declarada);
 a largura das saídas é descoberta por uma chamada inicial com entradas nulas.
 
 **Dimensões de `ss`/`dss`.** `n` = linhas de `A` (quadrada); `B` n×m com `m` = largura da entrada; `C` p×n com `p` = largura da saída. Escalar é sempre 1×1 (não há expansão de `A`, `B`, `C`: ambígua); `D` escalar `0` ou vazio vale zeros(p×m), `D` escalar não nulo só com p = m = 1; `x0` escalar é replicado nos n estados (padrão: zeros). Incompatibilidades são erros de compilação.

@@ -40,12 +40,10 @@
       "description": "PI integral gain"
     }
   },
-  "states": {
-    "Spi": "S0pi"
-  },
+  "states": {},
   "scripts": {
-    "init": "% Conversor buck com estágio de potência em submodelo (instância X1 do tipo buck_stage) e controle PI em bloco de script.\n% O init do submodelo roda por instância (Lbuck, Cbuck, Rload são parâmetros dela); aqui ficam as grandezas do controle.\nTs = 1/fsw;                           % o PI é amostrado uma vez por período da portadora\nD0 = Vref/Vdc;                        % razão cíclica nominal (condução contínua ideal)\nS0pi = [Kp Ki Ts D0 0.02 0.95];       % S = [Kp Ki Ts integrador dmin dmax]\nfprintf('Buck: Vdc = %g V, Vref = %g V, D0 = %.3f, fsw = %g kHz\\n', Vdc, Vref, D0, fsw/1e3);\n",
-    "functions": "% PI de tensão com saturação da razão cíclica e anti-windup por integração condicional.\n% Entradas: vo (V), vref (V). Saídas: d (razão cíclica), e (erro, V). S = [Kp Ki Ts integrador dmin dmax].\nfunction [d, e, S] = pictl(vo, vref, t, S)\n  Kp = S(1); Ki = S(2); Ts = S(3); xi = S(4); dmin = S(5); dmax = S(6);\n  e = vref - vo;\n  u = Kp*e + xi + Ki*Ts*e;\n  d = min(max(u, dmin), dmax);\n  if u == d\n    xi = xi + Ki*Ts*e;\n  end\n  S(4) = xi;\nend\n",
+    "init": "% Conversor buck com estágio de potência em submodelo (instância X1 do tipo buck_stage) e controle PI em bloco de script.\n% O init do submodelo roda por instância (Lbuck, Cbuck, Rload são parâmetros dela); aqui ficam as grandezas do controle.\nTs = 1/fsw;                           % o PI é amostrado uma vez por período da portadora\nD0 = Vref/Vdc;                        % razão cíclica nominal (condução contínua ideal)\nKpi = [Kp Ki Ts 0.02 0.95 D0];        % args do bloco: [Kp Ki Ts dmin dmax D0]; o integrador é persistent na função, iniciado em D0\nfprintf('Buck: Vdc = %g V, Vref = %g V, D0 = %.3f, fsw = %g kHz\\n', Vdc, Vref, D0, fsw/1e3);\n",
+    "functions": "% PI de tensão com saturação da razão cíclica e anti-windup por integração condicional.\n% Entradas: vo (V), vref (V). Saídas: d (razão cíclica), e (erro, V). P = [Kp Ki Ts dmin dmax D0] (args do bloco); o integrador é persistent, iniciado em D0.\nfunction [d, e] = pictl(vo, vref, t, P)\n  persistent xi = P(6)\n  Kp = P(1); Ki = P(2); Ts = P(3); dmin = P(4); dmax = P(5);\n  e = vref - vo;\n  u = Kp*e + xi + Ki*Ts*e;\n  d = min(max(u, dmin), dmax);\n  if u == d\n    xi = xi + Ki*Ts*e;\n  end\nend\n",
     "post": "% Resultados: tensão de saída, corrente no indutor e razão cíclica.\nfigure(1);\nsubplot(3,1,1);\nplot(t, vo, t, Vref*ones(size(t)));\nlegend('v_o', 'v_{ref}'); ylabel('V'); title('Tensão de saída'); grid on;\nsubplot(3,1,2);\nplot(t, iL); ylabel('A'); title('Corrente no indutor'); grid on;\nsubplot(3,1,3);\nplot(t, duty); xlabel('t (s)'); ylabel('d'); title('Razão cíclica (saída do PI)'); grid on;\nidx = find(t >= 0.8*t(end));\nfprintf('Regime: vo = %.3f V (ref %.1f), iL = %.3f A, d = %.3f, ondulação de vo = %.0f mV\\n', mean(vo(idx)), Vref, mean(iL(idx)), mean(duty(idx)), 1e3*(max(vo(idx)) - min(vo(idx))));\n"
   },
   "simulation": {
@@ -214,7 +212,9 @@
         "params": {
           "fn": "pictl",
           "Ts": "Ts",
-          "state": "Spi",
+          "state": "",
+          "args": "Kpi",
+          "withTime": "1",
           "nin": 2,
           "nout": 2
         }

@@ -355,7 +355,9 @@ class FastGen extends Gen {
 
   lineStmt(line) { return `ln = ${line};`; }
   frameEnterLines() { return []; }
-  frameCatchLines(nm) { return ['  } catch (e) {', `    throw rt.atLine(e, ln, ${nm});`, '  }', '}']; }
+  frameCatchLines(nm, saves = []) {
+    return ['  } catch (e) {', `    throw rt.atLine(e, ln, ${nm});`, ...(saves.length ? ['  } finally {', ...saves] : []), '  }', '}'];
+  }
   userCall(name, argsJs, nargoutJs) { return `uf_${mangle(name)}(rt, io, ${nargoutJs}, ${argsJs})`; }
   indexCallJs(baseJs, argsJs, nargoutJs) { return `rt.indexOrCallSync(${baseJs}, [${argsJs}], ${nargoutJs}, io)`; }
   userHandleJs(name) { return `rt.userHandleSync(rt, ${str(name)}, uf_${mangle(name)}, io)`; }

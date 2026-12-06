@@ -33,7 +33,7 @@ export function compileScript(source, { knownVariables = [], exportFunctions = [
     return { ok: false, code: null, errors: [{ code: 'internalError', params: { detail: String(e && e.message || e) }, message: String(e && e.message || e) }] };
   }
   if (!res.ok) return { ok: false, code: null, errors: res.errors };
-  return { ok: true, code: res.code, errors: [], functions: res.functions };
+  return { ok: true, code: res.code, errors: [], functions: res.functions, functionArity: res.functionArity };
 }
 
 /**

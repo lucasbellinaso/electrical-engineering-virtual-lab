@@ -310,6 +310,7 @@ end
 - **Parâmetros de função** continuam declarados pelo bloco `arguments`, que é compatível com o MATLAB. Dentro da função, variáveis locais podem usar `int`, `real`, `complex`, `bool`, `char` e `sys`.
 - **Futuro:** `int8` a `uint64` e `single` podem entrar depois como palavras-chave do mesmo tipo, com a aritmética do MATLAB. A linguagem de modelagem pode estender o mesmo mecanismo (`parameter`, `state`, unidades).
 - **Inicialização na mesma linha:** permitida, com os declaradores separados por vírgula: `real x = 0, y = 1, z`. Quando nenhum é inicializado, também vale a forma com espaços, como no `persistent` (`real x y z`). A inicialização segue as regras de uma atribuição comum: sem `;` no fim, o modo de depuração exibe e publica as variáveis inicializadas. A vírgula aqui separa declaradores, não instruções, ao contrário de `a = 1, b = 2` fora de uma declaração.
+- **`persistent` / `static` (variáveis persistentes):** mesma sintaxe de declaração, inclusive com inicialização na linha: `persistent x = 0, y = 1`, `persistent a b c`, `persistent k = zeros(3,1)`; `static` é sinônimo contextual. Só em função (no script: erro `persistentOutsideFunction`). O valor se mantém entre as chamadas; o inicializador roda SÓ na primeira chamada; sem inicializador a variável começa `[]` (vale o idioma `if isempty(x), x = 0; end`). Não combina com tipo (`persistent real x` é erro `persistentTypeNotSupported`). Não pode repetir parâmetro/saída/variável já atribuída. O armazenamento fica no contexto de execução (Map por `io`, chave função+nome; o código gerado só usa `rt.persistFirst/persistLoad/persistSave`): cada execução do Studio e cada `createScriptContext` tem o seu, então dois `bindFunction` em contextos diferentes têm estados independentes; nova execução e `clear`/`clear all` zeram. A função carrega o valor na declaração e o grava num `finally` (também em `return` e erro). Limitações: chamada recursiva não enxerga a gravação da chamada interna até esta sair; regiões `parfor` rejeitam funções com `persistent`. Na depuração a variável aparece no quadro da função.
 - **Funções `real()`, `imag()` e `complex()`:** continuam disponíveis normalmente. A palavra-chave só é reconhecida no início da instrução seguida de um identificador, então `y = real(z)` e `imag(z)` não têm ambiguidade.
 - - **Tamanho fixo por padrão:** uma variável declarada fica com o tamanho da inicialização.
 
@@ -595,7 +596,7 @@ Decisões a fechar antes do parser. Elas definem o que os testes verificam.
 | Variável ou função | Regra estática | Seção 6 |
 | Funções | Funções locais no fim do script; `nargin` e `nargout`; múltiplos retornos; bloco `arguments` |  |
 | Funções anônimas | Capturam as variáveis por valor no momento da criação; handles com `@f` |  |
-| Escopos | Escopo do script e escopo próprio de cada função | Sem `global` e `persistent` na v1 |
+| Escopos | Escopo do script e escopo próprio de cada função | `persistent`/`static` suportado (ver §6.1.1); sem `global` na v1 |
 | Controle de fluxo | `if`/`elseif`/`else`, `for`, `while`, `switch`, `break`, `continue`, `return` | `try`/`catch` na v2 |
 | Precedência | Igual ao MATLAB: `-2^2 = -4`; `^`, `.^`, `'` e `.'` no mesmo nível, associativos à esquerda (`a^b'` é `(a^b)'`, `2^3^2` é `(2^3)^2`) |  |
 | `ans` | Criado por expressão sem atribuição, nos dois modos | Exibido só no modo de depuração |

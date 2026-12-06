@@ -52,6 +52,7 @@ export const MESSAGES_PT = {
   nestedFunction: () => 'Funções aninhadas não são suportadas; defina funções locais no fim do script.',
   statementAfterFunction: () => 'Depois da primeira função local só podem aparecer outras funções; mova este código para antes das funções.',
   constantAssignment: (p) => `${q(p.name)} é uma constante${p.name === 'π' ? ' (igual a pi)' : ''} e não pode ser redefinida; escolha outro nome.`,
+  persistentTypeNotSupported: (p) => `'persistent' não pode ser combinado com o tipo '${p.type}' nesta versão; remova o tipo.`,
   declExpectedName: (p) => `Esperava o nome da variável na declaração '${p.type}', mas encontrou ${found(p.found)}.`,
 };
 
