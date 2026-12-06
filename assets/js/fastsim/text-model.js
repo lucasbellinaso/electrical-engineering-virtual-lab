@@ -1,0 +1,1068 @@
+/**
+ * Textual front-end of the fast simulator (docs/FAST-SIM-TEXT.md): `model ... end` text <-> `eevl-fastsim-model` JSON.
+ * The text compiles to the JSON the engine already runs (it uses the `netlist` form of docs/FAST-SIM.md section 9); the engine is not touched.
+ * Pure module (no DOM, no eval, no network). Embedded scripts are raw Script Studio text, checked with the Script Studio parser
+ * (syntax only: they are never translated or run here).
+ *
+ * API: `parseModelText(text, opts) -> {ok, model, errors, warnings}`, `printModelText(model) -> text`,
+ * `mergeTextIntoModel(model, parsed) -> {model, mode, topologyChanged, warnings}`, `sameTopology(a, b)`.
+ * @module fastsim/text-model
+ */
+import { createLocator, isIdentStart, isIdentChar, tokenize } from '../script/lexer.js';
+import { parse as parseScript } from '../script/parser.js';
+import { fromJSON, computeNets } from '../editor/document.js';
+import { fastsimDomain, LABEL_TYPES } from '../editor/domains/fastsim.js';
+import { MODEL_FORMAT, DEFAULT_SIM, toNetlist, portSpecs, parseLiteral, validateModel } from './model.js';
+import { createFastsimRegistry, KEY_RE, STRING_PARAMS, fmtValue, listSubPorts, subKeyOf, subTypeName } from './submodel.js';
+
+const DESC = fastsimDomain.types;
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const clone = (v) => JSON.parse(JSON.stringify(v));
+const GROUND_ALIASES = new Set(['0', 'gnd', 'GND']);
+/** Reserved for the future modelling language (docs/MODELING-LANGUAGE.md of PR #27): recognised only to give a clear error. */
+export const FUTURE_WORDS = Object.freeze(['equations', 'every', 'der', 'next', 'classdef']);
+export const SECTION_WORDS = Object.freeze(['name', 'title', 'description', 'ports', 'constants', 'parameters', 'states', 'init', 'functions', 'netlist', 'post', 'simulation', 'layout', 'external', 'model']);
+const SCRIPT_SECTIONS = new Set(['init', 'functions', 'post']);
+const BLOCK_WORDS = new Set(['if', 'for', 'while', 'switch', 'parfor', 'function', 'try', 'spmd']);
+const PORT_KINDS = { electrical: 'e', mechanical: 'm', thermal: 'th', input: 'in', output: 'out' };
+const KIND_WORD = Object.fromEntries(Object.entries(PORT_KINDS).map(([w, k]) => [k, w]));
+const PORT_ID = { e: 'p', m: 'p', th: 'p', in: 'y', out: 'u' };
+const SIDES = { left: 'l', right: 'r', top: 't', bottom: 'b' };
+const SIDE_WORD = Object.fromEntries(Object.entries(SIDES).map(([w, s]) => [s, w]));
+const SIM_KEYS = ['tStop', 'dt', 'decimation', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter', 'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit'];
+const SIM_BOOL = new Set(['switchingEvents', 'autoDecimation']);
+/** Extra (structural or engine-only) parameters of types whose descriptors do not list them. */
+const EXTRA_PARAMS = { mux: ['n'], demux: ['n'], script: ['nin', 'nout'], quantizer: ['dtype'] };
+const STRUCTURAL = ['signs', 'n', 'nin', 'nout'];
+
+/* ----------------------------- messages (en, pt-BR, es) ----------------------------- */
+const MSG = {
+  en: {
+    expectedModel: () => "Expected 'model Name ... end' at the start of the text.",
+    afterEnd: () => "Unexpected text after the final 'end' of the model.",
+    eof: (p) => `Unexpected end of text: '${p.what}' opened at line ${p.line} has no 'end'.`,
+    futureWord: (p) => `'${p.word}' is reserved for future versions of the language and is not supported yet.`,
+    unknownSection: (p) => `Unknown section or statement '${p.word}'. Sections: ${SECTION_WORDS.join(', ')}.`,
+    dupSection: (p) => `Section '${p.word}' appears twice in the same model.`,
+    expectedEol: (p) => `Unexpected text '${p.text}' after ${p.what}.`,
+    expected: (p) => `Expected ${p.what}.`,
+    badName: (p) => `Invalid name '${p.name}'.`,
+    dupName: (p) => `Duplicate name '${p.name}' in ${p.where}.`,
+    badLiteral: (p) => `'${p.name}': a numeric literal (number, inf, pi or [matrix]) is expected, found '${p.text}'.`,
+    unterminatedString: () => 'Unterminated string: the closing quote is missing.',
+    unclosed: (p) => `Missing '${p.close}'.`,
+    unknownType: (p) => `Unknown component type '${p.type}'.`,
+    labelType: (p) => `'${p.type}' is a net label of the diagram editor; in text, name the net instead.`,
+    portType: () => "Component type 'port' is not written as an instance; declare the ports in the header and in a 'ports' section.",
+    unknownSub: (p) => `Unknown submodel '${p.key}' (define it with a nested 'model ${p.key}(...) ... end').`,
+    unknownArg: (p) => `'${p.name}' is not a port or a parameter of '${p.type}'. Ports: ${p.ports}. Parameters: ${p.params}.`,
+    argTwice: (p) => `Argument '${p.name}' of '${p.type}' is given twice.`,
+    tooMany: (p) => `Too many positional arguments for '${p.type}' (at most ${p.max}).`,
+    posAfterNamed: () => 'Positional arguments must come before named arguments (name=value).',
+    badNet: (p) => `Net name expected (identifier, number or quoted text), found '${p.text}'.`,
+    badString: (p) => `Parameter '${p.name}' is text: write it between quotes, for example ${p.name}='value'.`,
+    emptyArg: () => 'Empty argument.',
+    dupId: (p) => `Duplicate instance name '${p.id}'.`,
+    script: (p) => `Script of section '${p.section}': ${p.message}`,
+    simKey: (p) => `Unknown simulation setting '${p.key}'. Known: ${SIM_KEYS.join(', ')}.`,
+    simValue: (p) => `Simulation setting '${p.key}': ${p.bool ? 'true or false' : 'a number'} expected, found '${p.text}'.`,
+    layoutSyntax: () => "Layout line: 'ID at (x, y) [rot degrees] [mirror]'.",
+    layoutUnknown: (p) => `Layout of '${p.id}', which is not an instance of the netlist.`,
+    extSyntax: () => "External line: 'port NAME left|right|top|bottom [order]' or 'symbol label \"text\"'.",
+    portDecl: () => "Port declaration: 'electrical|mechanical|thermal|input|output name[=net], ...'.",
+    nested: () => 'Model definitions can only appear inside the main model (one level).',
+    libReserved: (p) => `'${p.name}' is a component type; choose another name for the submodel.`,
+    portUnknown: (p) => `Port '${p.name}' is declared in 'ports' but not in the model header.`,
+    langTag: () => 'A language tag (en, pt-BR, es) is expected.',
+    validate: (p) => p.message,
+  },
+  'pt-BR': {
+    expectedModel: () => "Esperava 'model Nome ... end' no início do texto.",
+    afterEnd: () => "Texto inesperado depois do 'end' final do modelo.",
+    eof: (p) => `Fim inesperado do texto: '${p.what}' aberto na linha ${p.line} não tem 'end'.`,
+    futureWord: (p) => `'${p.word}' é reservada para versões futuras da linguagem e ainda não é suportada.`,
+    unknownSection: (p) => `Seção ou instrução desconhecida '${p.word}'. Seções: ${SECTION_WORDS.join(', ')}.`,
+    dupSection: (p) => `A seção '${p.word}' aparece duas vezes no mesmo modelo.`,
+    expectedEol: (p) => `Texto inesperado '${p.text}' depois de ${p.what}.`,
+    expected: (p) => `Esperava ${p.what}.`,
+    badName: (p) => `Nome inválido '${p.name}'.`,
+    dupName: (p) => `Nome duplicado '${p.name}' em ${p.where}.`,
+    badLiteral: (p) => `'${p.name}': esperava um literal numérico (número, inf, pi ou [matriz]), encontrou '${p.text}'.`,
+    unterminatedString: () => 'Texto entre aspas não terminado: falta a aspa de fechamento.',
+    unclosed: (p) => `Falta '${p.close}'.`,
+    unknownType: (p) => `Tipo de componente desconhecido '${p.type}'.`,
+    labelType: (p) => `'${p.type}' é um rótulo de rede do editor de diagramas; no texto, dê nome à rede.`,
+    portType: () => "O tipo 'port' não se escreve como instância; declare as portas no cabeçalho e na seção 'ports'.",
+    unknownSub: (p) => `Submodelo desconhecido '${p.key}' (defina-o com um 'model ${p.key}(...) ... end' interno).`,
+    unknownArg: (p) => `'${p.name}' não é porta nem parâmetro de '${p.type}'. Portas: ${p.ports}. Parâmetros: ${p.params}.`,
+    argTwice: (p) => `O argumento '${p.name}' de '${p.type}' foi dado duas vezes.`,
+    tooMany: (p) => `Argumentos posicionais demais para '${p.type}' (no máximo ${p.max}).`,
+    posAfterNamed: () => 'Argumentos posicionais devem vir antes dos nomeados (nome=valor).',
+    badNet: (p) => `Esperava nome de rede (identificador, número ou texto entre aspas), encontrou '${p.text}'.`,
+    badString: (p) => `O parâmetro '${p.name}' é texto: escreva-o entre aspas, por exemplo ${p.name}='valor'.`,
+    emptyArg: () => 'Argumento vazio.',
+    dupId: (p) => `Nome de instância duplicado '${p.id}'.`,
+    script: (p) => `Script da seção '${p.section}': ${p.message}`,
+    simKey: (p) => `Ajuste de simulação desconhecido '${p.key}'. Conhecidos: ${SIM_KEYS.join(', ')}.`,
+    simValue: (p) => `Ajuste de simulação '${p.key}': esperava ${p.bool ? 'true ou false' : 'um número'}, encontrou '${p.text}'.`,
+    layoutSyntax: () => "Linha de layout: 'ID at (x, y) [rot graus] [mirror]'.",
+    layoutUnknown: (p) => `Layout de '${p.id}', que não é instância da netlist.`,
+    extSyntax: () => "Linha de external: 'port NOME left|right|top|bottom [ordem]' ou 'symbol label \"texto\"'.",
+    portDecl: () => "Declaração de portas: 'electrical|mechanical|thermal|input|output nome[=rede], ...'.",
+    nested: () => 'Definições de modelo só podem aparecer dentro do modelo principal (um nível).',
+    libReserved: (p) => `'${p.name}' é um tipo de componente; escolha outro nome para o submodelo.`,
+    portUnknown: (p) => `A porta '${p.name}' está em 'ports' mas não no cabeçalho do modelo.`,
+    langTag: () => 'Esperava um código de idioma (en, pt-BR, es).',
+    validate: (p) => p.message,
+  },
+  es: {
+    expectedModel: () => "Se esperaba 'model Nombre ... end' al inicio del texto.",
+    afterEnd: () => "Texto inesperado después del 'end' final del modelo.",
+    eof: (p) => `Fin inesperado del texto: '${p.what}' abierto en la línea ${p.line} no tiene 'end'.`,
+    futureWord: (p) => `'${p.word}' está reservada para versiones futuras del lenguaje y aún no se admite.`,
+    unknownSection: (p) => `Sección o instrucción desconocida '${p.word}'. Secciones: ${SECTION_WORDS.join(', ')}.`,
+    dupSection: (p) => `La sección '${p.word}' aparece dos veces en el mismo modelo.`,
+    expectedEol: (p) => `Texto inesperado '${p.text}' después de ${p.what}.`,
+    expected: (p) => `Se esperaba ${p.what}.`,
+    badName: (p) => `Nombre inválido '${p.name}'.`,
+    dupName: (p) => `Nombre duplicado '${p.name}' en ${p.where}.`,
+    badLiteral: (p) => `'${p.name}': se esperaba un literal numérico (número, inf, pi o [matriz]), se encontró '${p.text}'.`,
+    unterminatedString: () => 'Texto entre comillas sin terminar: falta la comilla de cierre.',
+    unclosed: (p) => `Falta '${p.close}'.`,
+    unknownType: (p) => `Tipo de componente desconocido '${p.type}'.`,
+    labelType: (p) => `'${p.type}' es una etiqueta de red del editor de diagramas; en el texto, dé nombre a la red.`,
+    portType: () => "El tipo 'port' no se escribe como instancia; declare los puertos en el encabezado y en la sección 'ports'.",
+    unknownSub: (p) => `Submodelo desconocido '${p.key}' (defínalo con un 'model ${p.key}(...) ... end' interno).`,
+    unknownArg: (p) => `'${p.name}' no es puerto ni parámetro de '${p.type}'. Puertos: ${p.ports}. Parámetros: ${p.params}.`,
+    argTwice: (p) => `El argumento '${p.name}' de '${p.type}' se dio dos veces.`,
+    tooMany: (p) => `Demasiados argumentos posicionales para '${p.type}' (como máximo ${p.max}).`,
+    posAfterNamed: () => 'Los argumentos posicionales deben ir antes de los nombrados (nombre=valor).',
+    badNet: (p) => `Se esperaba un nombre de red (identificador, número o texto entre comillas), se encontró '${p.text}'.`,
+    badString: (p) => `El parámetro '${p.name}' es texto: escríbalo entre comillas, por ejemplo ${p.name}='valor'.`,
+    emptyArg: () => 'Argumento vacío.',
+    dupId: (p) => `Nombre de instancia duplicado '${p.id}'.`,
+    script: (p) => `Script de la sección '${p.section}': ${p.message}`,
+    simKey: (p) => `Ajuste de simulación desconocido '${p.key}'. Conocidos: ${SIM_KEYS.join(', ')}.`,
+    simValue: (p) => `Ajuste de simulación '${p.key}': se esperaba ${p.bool ? 'true o false' : 'un número'}, se encontró '${p.text}'.`,
+    layoutSyntax: () => "Línea de layout: 'ID at (x, y) [rot grados] [mirror]'.",
+    layoutUnknown: (p) => `Layout de '${p.id}', que no es instancia de la netlist.`,
+    extSyntax: () => "Línea de external: 'port NOMBRE left|right|top|bottom [orden]' o 'symbol label \"texto\"'.",
+    portDecl: () => "Declaración de puertos: 'electrical|mechanical|thermal|input|output nombre[=red], ...'.",
+    nested: () => 'Las definiciones de modelo solo pueden aparecer dentro del modelo principal (un nivel).',
+    libReserved: (p) => `'${p.name}' es un tipo de componente; elija otro nombre para el submodelo.`,
+    portUnknown: (p) => `El puerto '${p.name}' está en 'ports' pero no en el encabezado del modelo.`,
+    langTag: () => 'Se esperaba un código de idioma (en, pt-BR, es).',
+    validate: (p) => p.message,
+  },
+};
+
+/* ----------------------------- small helpers ----------------------------- */
+const isIdent = (s) => typeof s === 'string' && s.length > 0 && isIdentStart(s[0]) && [...s].every((c) => isIdentChar(c));
+const isNetBare = (s) => isIdent(s) || /^\d+$/.test(s);
+const quote = (s) => `'${String(s).replace(/'/g, "''")}'`;
+const oneLine = (s) => String(s).replace(/\s*\n\s*/g, ' ');
+const unquote = (t) => { const q = t[0]; return t.slice(1, -1).split(q + q).join(q); };
+const isQuoted = (t) => t.length >= 2 && (t[0] === "'" || t[0] === '"') && t.at(-1) === t[0] && !new RegExp(`(^|[^${t[0]}])${t[0]}(?!${t[0]})`).test(t.slice(1, -1).split(t[0] + t[0]).join(''));
+const paramDefault = (m) => String(m ?? '').trim();
+const paramValueOf = (p) => (isObj(p) ? p.value : p);
+
+/** Parameter names (descriptor order, then extras) and port ids of a built-in type given its structural parameters. */
+function builtinSpec(type, given = {}) {
+  const d = DESC[type];
+  if (!d) return null;
+  const defaults = Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]));
+  const params = [...Object.keys(d.params), ...(EXTRA_PARAMS[type] ?? []).filter((k) => !(k in d.params))];
+  const struct = {};
+  for (const k of STRUCTURAL) if (given[k] !== undefined) struct[k] = given[k];
+  let ports;
+  try { ports = portSpecs(type, { ...defaults, ...struct }).map((p) => p.id); } catch { ports = d.ports.map((p) => p.id); }
+  return { ports, params, defaults };
+}
+const subSpecOf = (sub) => ({ ports: listSubPorts(sub).ports.map((p) => p.name), params: Object.keys(sub?.parameters ?? {}), defaults: Object.fromEntries(Object.entries(sub?.parameters ?? {}).map(([k, p]) => [k, fmtValue(paramValueOf(p))])) });
+
+/* ============================================================================================================================
+ *  PARSER
+ * ========================================================================================================================== */
+class Stop extends Error {}
+
+class TextParser {
+  constructor(text, opts = {}) {
+    this.s = String(text ?? '').replace(/\r\n?/g, '\n');
+    this.i = 0;
+    this.n = this.s.length;
+    this.loc = createLocator(this.s);
+    this.lang = MSG[opts.lang] ? opts.lang : 'en';
+    this.opts = opts;
+    this.errors = [];
+    this.warnings = [];
+  }
+
+  /* ---- diagnostics ---- */
+  fmt(code, params = {}) { return (MSG[this.lang][code] ?? MSG.en[code])(params); }
+  diag(list, code, params, a, b = a + 1) {
+    const l = this.loc(Math.min(a, this.n), Math.min(Math.max(b, a), this.n));
+    list.push({ code, line: l.line, col: l.col, endLine: l.endLine, endCol: l.endCol, message: this.fmt(code, params) });
+  }
+  err(code, params, a, b) {
+    this.diag(this.errors, code, params, a, b);
+    if (this.errors.length >= 100) throw new Stop();
+  }
+  warn(code, params, a, b) { this.diag(this.warnings, code, params, a, b); }
+  lineOf(i) { return this.loc(Math.min(i, this.n)).line; }
+
+  /* ---- scanning ---- */
+  skipInline() { while (this.i < this.n && ' \t\r\f\v ﻿'.includes(this.s[this.i])) this.i++; }
+  skipToEol() { while (this.i < this.n && this.s[this.i] !== '\n') this.i++; }
+  skipBlank() {
+    for (;;) {
+      this.skipInline();
+      const c = this.s[this.i];
+      if (c === '\n') this.i++;
+      else if (c === '%') this.skipToEol();
+      else return;
+    }
+  }
+  eof() { return this.i >= this.n; }
+  peekWord() {
+    let j = this.i;
+    if (j < this.n && isIdentStart(this.s[j])) { j++; while (j < this.n && isIdentChar(this.s[j])) j++; }
+    return this.s.slice(this.i, j);
+  }
+  readWord() { const w = this.peekWord(); this.i += w.length; return w; }
+  /** Rest of the line must be blank, `;` or a comment; consumes the newline and returns the comment text (without `%`). */
+  endOfLine(what) {
+    this.skipInline();
+    if (this.s[this.i] === ';') { this.i++; this.skipInline(); }
+    let comment = '';
+    if (this.s[this.i] === '%') { const a = this.i + 1; this.skipToEol(); comment = this.s.slice(a, this.i).trim(); }
+    if (this.i < this.n && this.s[this.i] !== '\n') {
+      const a = this.i; this.skipToEol();
+      this.err('expectedEol', { text: this.s.slice(a, Math.min(this.i, a + 30)).trim(), what }, a, this.i);
+    }
+    if (this.s[this.i] === '\n') this.i++;
+    return comment;
+  }
+  /** Quoted text at `i` ('...' or "..."; doubled quote = quote). Returns the content or null (error already reported). */
+  readQuoted() {
+    const q = this.s[this.i], a = this.i;
+    let j = this.i + 1, out = '';
+    for (;;) {
+      if (j >= this.n || this.s[j] === '\n') { this.err('unterminatedString', {}, a, j); this.i = j; return null; }
+      if (this.s[j] === q) { if (this.s[j + 1] === q) { out += q; j += 2; continue; } j++; break; }
+      out += this.s[j++];
+    }
+    this.i = j;
+    return out;
+  }
+  /**
+   * Expression text up to a top-level `,` or `)` (mode 'arg', newlines are blanks) or to the end of the line (mode 'line', also stops at `;`
+   * and `%`). Comments are dropped, `...` continues on the next line, strings keep their quotes. Returns {text, start, end}.
+   */
+  scanExpr(mode) {
+    const s = this.s, a = this.i, stack = [], out = [];
+    let i = this.i;
+    const prevIsValue = () => { const last = out.at(-1); return last !== undefined && (isIdentChar(last) || ')]}\'.'.includes(last)); };
+    while (i < this.n) {
+      const c = s[i];
+      if (c === '\n') { if (mode === 'line') break; out.push(stack.includes('[') || stack.includes('{') ? '; ' : ' '); i++; continue; }
+      if (c === '%') { if (mode === 'line') break; while (i < this.n && s[i] !== '\n') i++; continue; }
+      if (c === '.' && s.startsWith('...', i)) { while (i < this.n && s[i] !== '\n') i++; if (i < this.n) i++; out.push(' '); continue; }
+      if (c === '"' || (c === "'" && !prevIsValue())) {
+        let j = i + 1;
+        for (;;) {
+          if (j >= this.n || s[j] === '\n') { this.err('unterminatedString', {}, i, j); i = j; break; }
+          if (s[j] === c) { if (s[j + 1] === c) { j += 2; continue; } j++; break; }
+          j++;
+        }
+        if (j > i) { out.push(s.slice(i, j)); i = j; }
+        continue;
+      }
+      if (c === '(' || c === '[' || c === '{') stack.push(c);
+      else if (c === ')' || c === ']' || c === '}') {
+        if (!stack.length) { if (mode === 'arg' && c === ')') break; }
+        else stack.pop();
+      } else if (!stack.length && ((c === ',' && mode === 'arg') || (c === ';' && mode === 'line'))) break;
+      out.push(c); i++;
+    }
+    this.i = i;
+    return { text: out.join('').replace(/[ \t\r]+/g, ' ').trim(), start: a, end: i };
+  }
+  /** Items of a parenthesised list after the `(` has been consumed: [{name?, text, nameStart, start, end}]. */
+  readArgs(what) {
+    const args = [], open = this.i - 1;
+    for (;;) {
+      this.skipBlank();
+      if (this.eof()) { this.err('unclosed', { close: ')' }, open, open + 1); return args; }
+      if (this.s[this.i] === ')') { this.i++; return args; }
+      const save = this.i, w = this.readWord();
+      let name = null, nameStart = save;
+      if (w) {
+        this.skipInline();
+        if (this.s[this.i] === '=' && this.s[this.i + 1] !== '=') { this.i++; this.skipInline(); name = w; } else this.i = save;
+      }
+      const r = this.scanExpr('arg');
+      if (!r.text) this.err('emptyArg', {}, name ? this.i - 1 : r.start, this.i + 1);
+      args.push({ name, text: r.text, nameStart, start: r.start, end: r.end });
+      this.skipBlank();
+      if (this.s[this.i] === ',') { this.i++; continue; }
+      if (this.s[this.i] === ')') continue;
+      this.err('unclosed', { close: ')' }, open, open + 1);
+      this.skipToEol();
+      return args;
+    }
+  }
+
+  /* ---- file ---- */
+  parse() {
+    const root = { models: [] };
+    try {
+      this.skipBlank();
+      if (this.peekWord() !== 'model') { this.err('expectedModel', {}, this.i, this.i + 1); return null; }
+      const m = this.parseModel(false);
+      if (m) {
+        this.skipBlank();
+        if (!this.eof()) this.err('afterEnd', {}, this.i, this.n);
+        root.model = m;
+      }
+    } catch (e) { if (!(e instanceof Stop)) throw e; }
+    return root.model ?? null;
+  }
+
+  /** `model Name[(ports, par=val)]` ... `end`; the cursor is at `model`. */
+  parseModel(nested) {
+    const kwAt = this.i;
+    this.readWord();
+    this.skipInline();
+    let name = '';
+    const nameAt = this.i;
+    if (this.s[this.i] === '"' || this.s[this.i] === "'") name = this.readQuoted() ?? '';
+    else { while (this.i < this.n && /[A-Za-z0-9_.\-Ͱ-Ͽ]/.test(this.s[this.i])) this.i++; name = this.s.slice(nameAt, this.i); }
+    if (!name) { this.err('expected', { what: 'a model name' }, nameAt, nameAt + 1); this.skipToEol(); }
+    const M = {
+      name, nameAt, line: this.lineOf(kwAt), nested, nameProp: null, title: {}, description: {}, headerPorts: [], headerParams: [], portDecls: [], constants: {}, parameters: {}, states: {},
+      scripts: {}, scriptAt: {}, simulation: null, layout: {}, layoutAt: {}, external: null, instances: null, models: [], seen: new Set(), instAt: new Map(),
+    };
+    this.skipInline();
+    if (this.s[this.i] === '(') {
+      const open = this.i; this.i++;
+      for (const a of this.readArgs('header')) {
+        if (a.name === null) {
+          if (!isIdent(a.text)) this.err('badName', { name: a.text }, a.start, a.end); else M.headerPorts.push({ name: a.text, at: a.start });
+        } else M.headerParams.push({ name: a.name, text: a.text, at: a.nameStart, valueAt: a.start });
+      }
+      void open;
+    }
+    this.endOfLine('the model header');
+    for (;;) {
+      this.skipBlank();
+      if (this.eof()) { this.err('eof', { what: `model ${name}`, line: M.line }, this.n, this.n); return M; }
+      const at = this.i, w = this.peekWord();
+      if (w === 'end') { this.i += 3; this.endOfLine("the model's 'end'"); return M; }
+      if (!w) { this.err('unknownSection', { word: this.s.slice(at, at + 12).split(/\s/)[0] }, at, at + 1); this.skipToEol(); continue; }
+      this.i += w.length;
+      this.section(M, w, at);
+    }
+  }
+
+  /** Skips the body of a block whose header is on the current line, up to a line `end` with the same indentation. */
+  skipBlock(at) {
+    const lineStart = this.s.lastIndexOf('\n', at - 1) + 1, indent = this.s.slice(lineStart, at);
+    this.skipToEol();
+    while (this.i < this.n) {
+      this.i++;
+      const a = this.i;
+      this.skipToEol();
+      const ln = this.s.slice(a, this.i);
+      if (ln.startsWith(indent) && /^end\b/.test(ln.slice(indent.length).trim()) && ln.slice(indent.length).search(/\S/) === 0) { return; }
+    }
+  }
+
+  section(M, w, at) {
+    if (FUTURE_WORDS.includes(w)) { this.err('futureWord', { word: w }, at, at + w.length); this.skipBlock(at); return; }
+    if (w === 'model') {
+      if (M.nested) { this.err('nested', {}, at, at + 5); this.i = at; this.parseModel(true); return; }
+      this.i = at;
+      const sub = this.parseModel(true);
+      if (sub) M.models.push(sub);
+      return;
+    }
+    if (!SECTION_WORDS.includes(w)) {
+      this.err('unknownSection', { word: w }, at, at + w.length);
+      this.skipInline();
+      const blockLike = this.s[this.i] === '\n' || this.s[this.i] === '%' || this.i >= this.n;
+      if (blockLike) this.skipBlock(at); else this.skipToEol();
+      return;
+    }
+    const repeatable = w === 'title' || w === 'description';
+    if (!repeatable) {
+      if (M.seen.has(w)) this.err('dupSection', { word: w }, at, at + w.length);
+      M.seen.add(w);
+    }
+    this.skipInline();
+    switch (w) {
+      case 'name': { M.nameProp = this.readTextValue(); this.endOfLine("'name'"); break; }
+      case 'title': case 'description': {
+        const ls = this.i;
+        while (this.i < this.n && /[A-Za-z0-9-]/.test(this.s[this.i])) this.i++;
+        const lang = this.s.slice(ls, this.i);
+        if (!lang) { this.err('langTag', {}, ls, ls + 1); this.skipToEol(); this.endOfLine(w); break; }
+        this.skipInline();
+        const t = this.readTextValue();
+        if (t !== null) M[w][lang] = t;
+        this.endOfLine(w);
+        break;
+      }
+      case 'ports': this.blockLines(M, w, at, () => this.portLine(M)); break;
+      case 'constants': this.blockLines(M, w, at, () => this.valueLine(M, 'constants')); break;
+      case 'parameters': this.blockLines(M, w, at, () => this.valueLine(M, 'parameters')); break;
+      case 'states': this.blockLines(M, w, at, () => this.stateLine(M)); break;
+      case 'layout': this.blockLines(M, w, at, () => this.layoutLine(M)); break;
+      case 'external': M.external = { ports: [], symbol: {} }; this.blockLines(M, w, at, () => this.externalLine(M)); break;
+      case 'simulation': this.simulation(M, at); break;
+      case 'netlist': this.netlist(M, at); break;
+      default: this.script(M, w, at);
+    }
+  }
+
+  readTextValue() {
+    const c = this.s[this.i];
+    if (c === "'" || c === '"') return this.readQuoted();
+    const a = this.i;
+    while (this.i < this.n && !/[\s%;]/.test(this.s[this.i])) this.i++;
+    if (this.i === a) { this.err('expected', { what: 'a quoted text' }, a, a + 1); return null; }
+    return this.s.slice(a, this.i);
+  }
+
+  /** Lines of a single-line-entry section up to `end`; `handle()` parses one entry starting at the cursor. */
+  blockLines(M, w, at, handle) {
+    this.endOfLine(`'${w}'`);
+    for (;;) {
+      this.skipBlank();
+      if (this.eof()) { this.err('eof', { what: w, line: this.lineOf(at) }, this.n, this.n); return; }
+      if (this.peekWord() === 'end') { this.i += 3; this.endOfLine(`the 'end' of '${w}'`); return; }
+      try { handle(); } catch (e) { if (e instanceof Stop) throw e; throw e; }
+    }
+  }
+  /** Reads `name = literal [% comment]` into constants / parameters. */
+  valueLine(M, kind) {
+    const at = this.i, name = this.readWord();
+    if (!name) { this.err('badName', { name: this.s.slice(at, at + 10).split(/\s/)[0] }, at, at + 1); this.skipToEol(); this.endOfLine('the entry'); return; }
+    this.skipInline();
+    if (this.s[this.i] !== '=') { this.err('expected', { what: `'=' after '${name}'` }, this.i, this.i + 1); this.skipToEol(); this.endOfLine('the entry'); return; }
+    this.i++; this.skipInline();
+    const r = this.scanExpr('line'), commentAt = this.i;
+    const comment = this.endOfLine('the value');
+    if (name in M[kind]) this.err('dupName', { name, where: kind }, at, at + name.length);
+    let value;
+    try { value = parseLiteral(r.text); } catch { this.err('badLiteral', { name, text: r.text }, r.start, r.end || r.start + 1); return; }
+    void commentAt;
+    if (kind === 'constants') { M.constants[name] = value; return; }
+    const p = { value }, m = /^\s*(?:\[([^\]]*)\])?\s*(.*)$/s.exec(comment) ?? [];
+    if (m[1]?.trim()) p.unit = m[1].trim();
+    if (m[2]?.trim()) p.description = m[2].trim();
+    M.parameters[name] = p;
+  }
+  stateLine(M) {
+    const at = this.i, name = this.readWord();
+    if (!name) { this.err('badName', { name: this.s.slice(at, at + 10).split(/\s/)[0] }, at, at + 1); this.skipToEol(); this.endOfLine('the entry'); return; }
+    this.skipInline();
+    if (this.s[this.i] !== '=') { this.err('expected', { what: `'=' after '${name}'` }, this.i, this.i + 1); this.skipToEol(); this.endOfLine('the entry'); return; }
+    this.i++; this.skipInline();
+    const r = this.scanExpr('line');
+    this.endOfLine('the expression');
+    if (name in M.states) this.err('dupName', { name, where: 'states' }, at, at + name.length);
+    if (!r.text) { this.err('expected', { what: 'an expression' }, r.start, r.start + 1); return; }
+    M.states[name] = r.text;
+  }
+  portLine(M) {
+    const at = this.i, kw = this.readWord(), kind = PORT_KINDS[kw];
+    if (!kind) { this.err('portDecl', {}, at, at + Math.max(kw.length, 1)); this.skipToEol(); this.endOfLine('the entry'); return; }
+    for (;;) {
+      this.skipInline();
+      const a = this.i, name = this.readWord();
+      if (!name) { this.err('portDecl', {}, a, a + 1); this.skipToEol(); break; }
+      this.skipInline();
+      let net = name;
+      if (this.s[this.i] === '=') {
+        this.i++; this.skipInline();
+        const n0 = this.i;
+        if (this.s[this.i] === "'" || this.s[this.i] === '"') net = this.readQuoted() ?? name;
+        else { while (this.i < this.n && /[A-Za-z0-9_Ͱ-Ͽ]/.test(this.s[this.i])) this.i++; net = this.s.slice(n0, this.i); }
+        if (!net) { this.err('badNet', { text: '' }, n0, n0 + 1); net = name; }
+        this.skipInline();
+      }
+      M.portDecls.push({ name, kind, net, at: a });
+      if (this.s[this.i] === ',') { this.i++; continue; }
+      break;
+    }
+    this.endOfLine('the port declaration');
+  }
+  layoutLine(M) {
+    const at = this.i;
+    let id;
+    if (this.s[this.i] === "'" || this.s[this.i] === '"') id = this.readQuoted(); else id = this.readWord();
+    const bad = () => { this.err('layoutSyntax', {}, at, Math.max(at + 1, this.i)); this.skipToEol(); this.endOfLine('the layout line'); };
+    if (!id) return bad();
+    this.skipInline();
+    if (this.readWord() !== 'at') return bad();
+    this.skipInline();
+    if (this.s[this.i] !== '(') return bad();
+    this.i++;
+    const coord = () => { this.skipInline(); const a = this.i; const m = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/.exec(this.s.slice(this.i, this.i + 40)); if (!m) return null; this.i += m[0].length; void a; return Number(m[0]); };
+    const x = coord(); this.skipInline();
+    if (x === null || this.s[this.i] !== ',') return bad();
+    this.i++;
+    const y = coord(); this.skipInline();
+    if (y === null || this.s[this.i] !== ')') return bad();
+    this.i++;
+    const L = { x, y, rotation: 0, mirror: false };
+    for (;;) {
+      this.skipInline();
+      const w = this.readWord();
+      if (!w) break;
+      if (w === 'rot') { const r = coord(); if (r === null) return bad(); L.rotation = r; } else if (w === 'mirror') L.mirror = true; else return bad();
+    }
+    this.endOfLine('the layout line');
+    if (id in M.layout) this.err('dupName', { name: id, where: 'layout' }, at, at + id.length);
+    M.layout[id] = L; M.layoutAt[id] = at;
+  }
+  externalLine(M) {
+    const at = this.i, w = this.readWord(), bad = () => { this.err('extSyntax', {}, at, Math.max(at + 1, this.i)); this.skipToEol(); this.endOfLine('the entry'); };
+    this.skipInline();
+    if (w === 'port') {
+      const name = this.readWord(); this.skipInline();
+      const side = SIDES[this.readWord()]; this.skipInline();
+      if (!name || !side) return bad();
+      const m = /^\d+/.exec(this.s.slice(this.i, this.i + 12));
+      const p = { id: name, side };
+      if (m) { this.i += m[0].length; p.order = Number(m[0]); }
+      M.external.ports.push(p);
+    } else if (w === 'symbol') {
+      if (this.readWord() !== 'label') return bad();
+      this.skipInline();
+      const t = this.readTextValue();
+      if (t === null) return bad();
+      M.external.symbol.label = t;
+    } else return bad();
+    this.endOfLine('the entry');
+  }
+  simulation(M, at) {
+    const sim = {};
+    const pair = () => {
+      this.skipInline();
+      const a = this.i, key = this.readWord();
+      if (!key) return false;
+      this.skipInline();
+      if (this.s[this.i] !== '=') { this.err('expected', { what: `'=' after '${key}'` }, this.i, this.i + 1); this.skipToEol(); return false; }
+      this.i++; this.skipInline();
+      const v0 = this.i;
+      while (this.i < this.n && !/[\s,%;]/.test(this.s[this.i])) this.i++;
+      const text = this.s.slice(v0, this.i);
+      if (!SIM_KEYS.includes(key)) this.err('simKey', { key }, a, a + key.length);
+      else if (SIM_BOOL.has(key)) { if (text === 'true' || text === 'false') sim[key] = text === 'true'; else this.err('simValue', { key, text, bool: true }, v0, this.i + 1); }
+      else { const x = text === '' ? NaN : Number(text); if (Number.isFinite(x)) sim[key] = x; else this.err('simValue', { key, text, bool: false }, v0, Math.max(this.i, v0 + 1)); }
+      this.skipInline();
+      if (this.s[this.i] === ',') this.i++;
+      return true;
+    };
+    const lineEmpty = () => { this.skipInline(); return this.s[this.i] === '\n' || this.s[this.i] === '%' || this.i >= this.n; };
+    if (lineEmpty()) {
+      this.endOfLine("'simulation'");
+      for (;;) {
+        this.skipBlank();
+        if (this.eof()) { this.err('eof', { what: 'simulation', line: this.lineOf(at) }, this.n, this.n); break; }
+        if (this.peekWord() === 'end') { this.i += 3; this.endOfLine("the 'end' of 'simulation'"); break; }
+        while (!lineEmpty()) if (!pair()) break;
+        this.skipToEol(); if (this.s[this.i] === '\n') this.i++;
+      }
+    } else {
+      for (;;) {
+        while (!lineEmpty()) if (!pair()) break;
+        if (this.s[this.i] === '%') this.skipToEol();
+        if (/\.\.\.\s*$/.test(this.s.slice(this.s.lastIndexOf('\n', this.i - 1) + 1, this.i))) { this.i++; continue; }
+        break;
+      }
+      this.endOfLine('the simulation settings');
+    }
+    M.simulation = sim;
+  }
+
+  /** Raw Script Studio section: everything up to the `end` that closes it (block keywords are counted with the Script Studio lexer). */
+  script(M, w, at) {
+    this.endOfLine(`'${w}'`);
+    const start = this.i, firstLine = this.lineOf(start);
+    const { tokens } = tokenize(this.s, { start, octave: true });
+    let depth = 0, endTok = null;
+    for (const t of tokens) {
+      if (t.type !== 'kw') continue;
+      if (BLOCK_WORDS.has(t.value)) depth++;
+      else if (t.value === 'end' && !t.inBracket) { if (depth === 0) { endTok = t; break; } depth--; }
+    }
+    if (!endTok) { this.err('eof', { what: w, line: this.lineOf(at) }, this.n, this.n); this.i = this.n; return; }
+    let body = this.s.slice(start, endTok.start);
+    const lines = body.split('\n');
+    const lastLine = lines.at(-1);
+    if (lastLine.trim() === '') lines.pop(); else lines[lines.length - 1] = lastLine;   // code on the `end` line stays in the script
+    // common indentation
+    let common = null;
+    for (const l of lines) {
+      if (!l.trim()) continue;
+      const ws = /^[ \t]*/.exec(l)[0];
+      if (common === null) common = ws;
+      else { let k = 0; while (k < common.length && k < ws.length && common[k] === ws[k]) k++; common = common.slice(0, k); }
+    }
+    const cut = common?.length ?? 0;
+    const text = lines.map((l) => (l.trim() ? l.slice(cut) : l.replace(/[ \t]+$/, '') === '' ? '' : l.slice(Math.min(cut, l.length)))).join('\n').replace(/\s+$/, '');
+    M.scripts[w] = text; M.scriptAt[w] = { line: firstLine, cut };
+    this.i = endTok.end;
+    this.endOfLine(`the 'end' of '${w}'`);
+    if (text.trim()) {
+      const r = parseScript(text, {});
+      for (const e of r.errors) {
+        const l = this.loc(this.n, this.n); void l;
+        this.errors.push({ code: 'script', line: firstLine + e.loc.line - 1, col: e.loc.col + (e.loc.line === 1 || true ? cut : 0), endLine: firstLine + e.loc.endLine - 1, endCol: e.loc.endCol + cut, message: this.fmt('script', { section: w, message: e.message }) });
+        if (this.errors.length >= 100) throw new Stop();
+      }
+    }
+  }
+
+  /** `netlist` ... `end`: instances `ID = type(args)`; kept raw (type resolution needs the submodel library). */
+  netlist(M, at) {
+    this.endOfLine("'netlist'");
+    M.instances = [];
+    for (;;) {
+      this.skipBlank();
+      if (this.eof()) { this.err('eof', { what: 'netlist', line: this.lineOf(at) }, this.n, this.n); return; }
+      const w0 = this.i, w = this.peekWord();
+      if (w === 'end') { this.i += 3; this.endOfLine("the 'end' of 'netlist'"); return; }
+      if (FUTURE_WORDS.includes(w) && !/^[ \t]*=(?!=)/.test(this.s.slice(this.i + w.length, this.i + w.length + 12))) { this.err('futureWord', { word: w }, w0, w0 + w.length); this.skipToEol(); continue; }
+      let id;
+      if (this.s[this.i] === "'" || this.s[this.i] === '"') id = this.readQuoted(); else id = this.readWord();
+      if (!id) { this.err('expected', { what: 'an instance: ID = type(...)' }, w0, w0 + 1); this.skipToEol(); continue; }
+      this.skipInline();
+      if (this.s[this.i] !== '=') { this.err('expected', { what: `'=' after '${id}'` }, this.i, this.i + 1); this.skipToEol(); continue; }
+      this.i++; this.skipInline();
+      const t0 = this.i;
+      let type = this.readWord();
+      while (type && this.s[this.i] === '.' && isIdentStart(this.s[this.i + 1] ?? '')) { this.i++; type += `.${this.readWord()}`; }
+      if (!type) { this.err('expected', { what: 'a component type' }, t0, t0 + 1); this.skipToEol(); continue; }
+      this.skipInline();
+      if (this.s[this.i] !== '(') { this.err('expected', { what: `'(' after '${type}'` }, this.i, this.i + 1); this.skipToEol(); continue; }
+      this.i++;
+      const args = this.readArgs('instance');
+      this.endOfLine('the instance');
+      M.instances.push({ id, type, typeAt: t0, idAt: w0, args });
+      if (!M.instAt.has(id)) M.instAt.set(id, w0);
+    }
+  }
+}
+
+/* ----------------------------- resolution of instances (needs the library) ----------------------------- */
+function resolveInstances(P, M, lib) {
+  const comps = [], seen = new Set();
+  for (const inst of M.instances ?? []) {
+    const { id, type, args } = inst;
+    if (seen.has(id)) P.err('dupId', { id }, inst.idAt, inst.idAt + id.length);
+    seen.add(id);
+    const pos = args.filter((a) => a.name === null), named = args.filter((a) => a.name !== null);
+    const firstNamed = args.findIndex((a) => a.name !== null);
+    if (firstNamed >= 0 && args.slice(firstNamed).some((a) => a.name === null)) { const a = args.slice(firstNamed).find((x) => x.name === null); P.err('posAfterNamed', {}, a.start, a.end); }
+    let canon = type, spec = null, isSub = false;
+    const key = subKeyOf(type) ?? (!DESC[type] && lib[type] ? type : null);
+    if (key !== null) {
+      if (!lib[key]) { P.err('unknownSub', { key }, inst.typeAt, inst.typeAt + type.length); continue; }
+      canon = subTypeName(key); spec = subSpecOf(lib[key]); isSub = true;
+    } else if (type === 'port') { P.err('portType', {}, inst.typeAt, inst.typeAt + type.length); continue; }
+    else if (LABEL_TYPES.includes(type)) { P.err('labelType', { type }, inst.typeAt, inst.typeAt + type.length); continue; }
+    else if (FUTURE_WORDS.includes(type)) { P.err('futureWord', { word: type }, inst.typeAt, inst.typeAt + type.length); continue; }
+    else if (!DESC[type]) { P.err('unknownType', { type }, inst.typeAt, inst.typeAt + type.length); continue; }
+    else {
+      const given = {};
+      for (const a of named) if (STRUCTURAL.includes(a.name)) given[a.name] = isQuoted(a.text) ? unquote(a.text) : a.text;
+      spec = builtinSpec(type, given);
+    }
+    const slots = [...spec.ports, ...spec.params];
+    const ports = {}, params = {}, usedBy = new Set();
+    const assign = (name, a) => {
+      if (usedBy.has(name)) { P.err('argTwice', { name, type }, a.nameStart ?? a.start, a.end); return; }
+      usedBy.add(name);
+      if (spec.ports.includes(name)) {
+        const t = a.text;
+        if (isNetBare(t)) ports[name] = t;
+        else if (isQuoted(t)) ports[name] = unquote(t);
+        else P.err('badNet', { text: t }, a.start, a.end);
+      } else if (STRING_PARAMS.has(name) && !isSub) {
+        if (isQuoted(a.text)) params[name] = unquote(a.text);
+        else if (/^[A-Za-z0-9_][A-Za-z0-9_.]*$/.test(a.text)) params[name] = a.text;
+        else P.err('badString', { name }, a.start, a.end);
+      } else params[name] = isQuoted(a.text) ? unquote(a.text) : a.text;
+    };
+    pos.forEach((a, k) => {
+      if (k >= slots.length) { if (k === slots.length) P.err('tooMany', { type, max: slots.length }, a.start, a.end); return; }
+      assign(slots[k], a);
+    });
+    for (const a of named) {
+      if (!slots.includes(a.name)) {
+        P.err('unknownArg', { name: a.name, type, ports: spec.ports.join(', ') || '-', params: spec.params.join(', ') || '-' }, a.nameStart, a.nameStart + a.name.length);
+        continue;
+      }
+      assign(a.name, a);
+    }
+    comps.push({ id, type: canon, params, ports });
+  }
+  return comps;
+}
+
+/** Assembles the JSON of one parsed model (root or submodel). */
+function assemble(P, M, lib, isRoot) {
+  const out = { format: MODEL_FORMAT, version: 1, name: M.nested ? (M.nameProp ?? M.name) : (M.nameProp ?? M.name), title: M.title, description: M.description };
+  const params = { ...M.parameters };
+  for (const hp of M.headerParams) {
+    if (params[hp.name]) P.err('dupName', { name: hp.name, where: 'parameters' }, hp.at, hp.at + hp.name.length);
+    try { params[hp.name] = { value: parseLiteral(hp.text) }; } catch { P.err('badLiteral', { name: hp.name, text: hp.text }, hp.valueAt, hp.valueAt + Math.max(1, hp.text.length)); }
+  }
+  out.constants = M.constants; out.parameters = params; out.states = M.states;
+  out.scripts = { init: M.scripts.init ?? '', functions: M.scripts.functions ?? '', post: M.scripts.post ?? '' };
+  if (M.simulation || isRoot) out.simulation = M.simulation ?? {};
+  // ports: header order, then ports declared only in the `ports` section
+  const decl = new Map();
+  for (const d of M.portDecls) { if (decl.has(d.name)) P.err('dupName', { name: d.name, where: 'ports' }, d.at, d.at + d.name.length); decl.set(d.name, d); }
+  const portList = [];
+  for (const h of M.headerPorts) {
+    if (portList.some((p) => p.name === h.name)) { P.err('dupName', { name: h.name, where: 'the header' }, h.at, h.at + h.name.length); continue; }
+    const d = decl.get(h.name);
+    portList.push({ name: h.name, kind: d?.kind ?? 'e', net: d?.net ?? h.name });
+  }
+  for (const d of M.portDecls) if (!M.headerPorts.some((h) => h.name === d.name)) { if (M.headerPorts.length) P.warn('portUnknown', { name: d.name }, d.at, d.at + d.name.length); portList.push({ name: d.name, kind: d.kind, net: d.net }); }
+  const comps = resolveInstances(P, M, lib);
+  const ids = new Set(comps.map((c) => c.id));
+  for (const p of portList) {
+    let id = `PORT_${p.name}`;
+    while (ids.has(id)) id += '_';
+    ids.add(id);
+    comps.push({ id, type: 'port', params: { name: p.name, portKind: p.kind }, ports: { [PORT_ID[p.kind]]: p.net } });
+  }
+  if (M.instances || comps.length) out.netlist = { components: comps };
+  out.external = M.external ?? { ports: [], symbol: {} };
+  out.submodels = {};
+  const layout = {};
+  for (const [id, L] of Object.entries(M.layout)) {
+    if (!ids.has(id)) P.warn('layoutUnknown', { id }, M.layoutAt[id], M.layoutAt[id] + id.length);
+    layout[id] = L;
+  }
+  if (Object.keys(layout).length) out.layout = layout;
+  return out;
+}
+
+/**
+ * Parses model text into an `eevl-fastsim-model` (netlist form; docs/FAST-SIM-TEXT.md).
+ * @param {string} text
+ * @param {{lang?:'en'|'pt-BR'|'es', validate?:boolean}} [opts]  `validate` (default true) runs `validateModel` and reports its findings as warnings
+ * @returns {{ok:boolean, model:object|null, errors:Array<{line,col,message,code}>, warnings:Array}}
+ */
+export function parseModelText(text, opts = {}) {
+  const P = new TextParser(text, opts);
+  const M = P.parse();
+  let model = null;
+  if (M) {
+    try {
+      const lib = {};
+      const subs = {};
+      const KEYS = new Set();
+      for (const S of M.models) {
+        if (!KEY_RE.test(S.name)) P.err('badName', { name: S.name }, S.nameAt, S.nameAt + S.name.length);
+        else if (DESC[S.name] || S.name === 'port' || LABEL_TYPES.includes(S.name)) P.err('libReserved', { name: S.name }, S.nameAt, S.nameAt + S.name.length);
+        else if (KEYS.has(S.name)) P.err('dupName', { name: S.name, where: 'the model definitions' }, S.nameAt, S.nameAt + S.name.length);
+        KEYS.add(S.name);
+        const portNames = [...S.headerPorts.map((h) => h.name), ...S.portDecls.map((d) => d.name).filter((n) => !S.headerPorts.some((h) => h.name === n))];
+        lib[S.name] = { _spec: true, ports: portNames, params: [...Object.keys(S.parameters), ...S.headerParams.map((h) => h.name)] };
+      }
+      const libView = Object.fromEntries(Object.entries(lib).map(([k, v]) => [k, { _view: v }]));
+      void libView;
+      // resolveInstances works with listSubPorts()/parameters of JSON-like submodels; build light views from the parsed headers
+      const light = Object.fromEntries(M.models.map((S) => [S.name, {
+        netlist: { components: lib[S.name].ports.map((n) => ({ id: `PORT_${n}`, type: 'port', params: { name: n, portKind: (S.portDecls.find((d) => d.name === n)?.kind) ?? 'e' } })) },
+        parameters: Object.fromEntries([...Object.entries(S.parameters), ...S.headerParams.map((h) => [h.name, { value: h.text }])]),
+      }]));
+      model = assemble(P, M, light, true);
+      for (const S of M.models) { const sub = assemble(P, S, light, false); subs[S.name] = sub; }
+      model.submodels = subs;
+      model.name = M.nameProp ?? M.name;
+      for (const [k, s] of Object.entries(subs)) if (!M.models.find((x) => x.name === k)?.nameProp) s.name = k;
+    } catch (e) { if (!(e instanceof Stop)) throw e; model = null; }
+  }
+  const errors = P.errors.sort((a, b) => a.line - b.line || a.col - b.col);
+  if (!errors.length && model && opts.validate !== false) {
+    let v;
+    try { v = validateModel(model); } catch (e) { v = { errors: [String(e?.message ?? e)], warnings: [] }; }
+    const at = (msg) => {
+      const m = /^([^.:/\s]+)[./:]/.exec(msg);
+      const pos = m ? M.instAt.get(m[1]) : undefined;
+      return pos !== undefined ? P.loc(pos, pos + m[1].length) : P.loc(0, 0);
+    };
+    for (const msg of [...(v.errors ?? []), ...(v.warnings ?? [])]) {
+      const l = at(msg);
+      P.warnings.push({ code: 'validate', line: l.line, col: l.col, endLine: l.endLine, endCol: l.endCol, message: msg });
+    }
+  }
+  return { ok: errors.length === 0 && model !== null, model: errors.length ? null : model, errors, warnings: P.warnings };
+}
+
+/* ============================================================================================================================
+ *  PRINTER
+ * ========================================================================================================================== */
+const fmtNum = (v) => (v === Infinity ? 'inf' : v === -Infinity ? '-inf' : String(v));
+const fmtLit = (v) => (typeof v === 'number' ? fmtNum(v) : fmtValue(v));
+const netText = (n) => (isNetBare(String(n)) ? String(n) : quote(n));
+const idText = (id) => (isIdent(id) ? id : quote(id));
+
+/** Net id -> text name for the netlist derived from a diagram: ground '0', port names, labels, then n1, n2... in order of appearance. */
+function nameDiagramNets(m, reg, comps) {
+  const { state } = fromJSON(m.diagram, reg);
+  const nets = computeNets(state, reg);
+  const byId = new Map(nets.map((n) => [n.id, n]));
+  const used = new Set(), names = new Map();
+  const claim = (netId, wanted) => {
+    if (names.has(netId) || !wanted) return;
+    let name = wanted, k = 2;
+    while (used.has(name)) name = `${wanted}_${k++}`;
+    used.add(name); names.set(netId, name);
+  };
+  const GROUND = { ground: '0', mech_ground: 'gnd_m', thermal_ground: 'gnd_th' };
+  for (const c of comps) if (GROUND[c.type]) for (const net of Object.values(c.ports)) if (!names.has(net)) { names.set(net, GROUND[c.type]); used.add(GROUND[c.type]); }
+  for (const c of comps) if (c.type === 'port') { const nm = String(c.params?.name ?? ''); if (!GROUND_ALIASES.has(nm) && isIdent(nm)) for (const net of Object.values(c.ports)) claim(net, nm); }
+  for (const n of nets) for (const l of n.labels ?? []) if (isIdent(l.name) && !GROUND_ALIASES.has(l.name)) claim(n.id, l.name);
+  let k = 1;
+  const fresh = () => { let nm; do { nm = `n${k++}`; } while (used.has(nm)); used.add(nm); return nm; };
+  for (const c of comps) for (const net of Object.values(c.ports)) if (!names.has(net)) names.set(net, fresh());
+  void byId;
+  return names;
+}
+
+/** The netlist of a model as printed: {instances:[component], ports:[{name,kind,net}]} with text net names. */
+function printableNetlist(m, reg) {
+  if (!isObj(m.netlist) && !isObj(m.diagram)) return { instances: [], ports: [], diagramMode: false };
+  const diagramMode = !isObj(m.netlist);
+  const nl = toNetlist(m, reg);
+  let names = null;
+  if (diagramMode) names = nameDiagramNets(m, reg, nl.components);
+  const rename = (n) => (names ? names.get(n) : String(n));
+  const instances = [], ports = [];
+  for (const c of nl.components) {
+    const cports = Object.fromEntries(Object.entries(c.ports).map(([p, n]) => [p, rename(n)]));
+    if (c.type === 'port') {
+      const kind = ['e', 'm', 'th', 'in', 'out'].includes(c.params?.portKind) ? c.params.portKind : 'e';
+      ports.push({ name: String(c.params?.name ?? ''), kind, net: Object.values(cports)[0] });
+    } else instances.push({ ...c, ports: cports });
+  }
+  return { instances, ports, diagramMode };
+}
+
+function instanceLine(c, subs) {
+  const key = subKeyOf(c.type);
+  let spec;
+  if (key !== null) spec = subs[key] ? subSpecOf(subs[key]) : null;
+  else spec = builtinSpec(c.type, c.params ?? {});
+  const portIds = spec ? spec.ports : [];
+  const parts = [];
+  for (const p of [...portIds.filter((p) => c.ports[p] !== undefined), ...Object.keys(c.ports).filter((p) => !portIds.includes(p))]) parts.push(`${p}=${netText(c.ports[p])}`);
+  const order = [...(spec?.params ?? []), ...Object.keys(c.params ?? {}).filter((k) => !(spec?.params ?? []).includes(k))];
+  for (const k of order) {
+    const v = c.params?.[k];
+    if (v === undefined) continue;
+    const dflt = spec?.defaults?.[k];
+    const s = typeof v === 'string' ? v.trim() : Array.isArray(v) ? fmtValue(v) : typeof v === 'boolean' ? (v ? '1' : '0') : fmtNum(v);
+    if (dflt !== undefined && paramDefault(dflt) === s) continue;
+    parts.push(`${k}=${STRING_PARAMS.has(k) && key === null ? quote(oneLine(s)) : s === '' ? "''" : oneLine(s)}`);
+  }
+  return `${idText(c.id)} = ${key !== null ? subTypeName(key) : c.type}(${parts.join(', ')})`;
+}
+
+function layoutOf(m, instances) {
+  const out = [];
+  const ids = new Set(instances.map((c) => c.id));
+  if (isObj(m.diagram) && !isObj(m.netlist)) {
+    for (const c of m.diagram.components ?? []) if (ids.has(c.id)) out.push([c.id, { x: c.position?.x ?? 0, y: c.position?.y ?? 0, rotation: c.rotation ?? 0, mirror: !!c.mirror }]);
+  } else if (isObj(m.layout)) {
+    for (const c of instances) { const L = m.layout[c.id]; if (L) out.push([c.id, { x: L.x, y: L.y, rotation: L.rotation ?? 0, mirror: !!L.mirror }]); }
+  }
+  return out;
+}
+
+function printOne(m, reg, subs, { key, isRoot }) {
+  const L = [];
+  const I = (n, s) => `${'  '.repeat(n)}${s}`;
+  const base = isRoot ? 1 : 2;
+  const nl = printableNetlist(m, reg);
+  const name = isRoot ? String(m.name || 'model') : key;
+  const nameTxt = isRoot ? (/^[A-Za-z_][A-Za-z0-9_.\-]*$/.test(name) ? name : quote(name)) : name;
+  const head = nl.ports.length ? `(${nl.ports.map((p) => p.name).join(', ')})` : '';
+  L.push(I(base - 1, `model ${nameTxt}${head}`));
+  if (!isRoot && m.name && m.name !== key) L.push(I(base, `name ${quote(oneLine(m.name))}`));
+  for (const f of ['title', 'description']) for (const [lang, t] of Object.entries(m[f] ?? {})) if (/^[A-Za-z][A-Za-z0-9-]*$/.test(lang) && typeof t === 'string') L.push(I(base, `${f} ${lang} ${quote(oneLine(t))}`));
+  if (nl.ports.length) {
+    L.push(I(base, 'ports'));
+    for (const p of nl.ports) L.push(I(base + 1, `${KIND_WORD[p.kind]} ${p.name}${String(p.net) !== p.name ? `=${netText(p.net)}` : ''}`));
+    L.push(I(base, 'end'));
+  }
+  const cons = Object.entries(m.constants ?? {});
+  if (cons.length) { L.push(I(base, 'constants')); for (const [k, v] of cons) L.push(I(base + 1, `${k} = ${fmtLit(paramValueOf(v))}`)); L.push(I(base, 'end')); }
+  const pars = Object.entries(m.parameters ?? {});
+  if (pars.length) {
+    L.push(I(base, 'parameters'));
+    for (const [k, p] of pars) {
+      const unit = isObj(p) && p.unit ? `[${p.unit}]` : '', desc = isObj(p) && p.description ? oneLine(p.description) : '';
+      const c = [unit, desc].filter(Boolean).join(' ');
+      L.push(I(base + 1, `${k} = ${fmtLit(paramValueOf(p))}${c ? `   % ${c}` : ''}`));
+    }
+    L.push(I(base, 'end'));
+  }
+  const sts = Object.entries(m.states ?? {});
+  if (sts.length) { L.push(I(base, 'states')); for (const [k, e] of sts) L.push(I(base + 1, `${k} = ${oneLine(e)}`)); L.push(I(base, 'end')); }
+  const script = (w) => {
+    const t = String(m.scripts?.[w] ?? '').replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+    if (!t.trim()) return;
+    L.push(I(base, w));
+    for (const ln of t.split('\n')) L.push(ln.trim() ? I(base + 1, ln) : '');
+    L.push(I(base, 'end'));
+  };
+  script('init'); script('functions');
+  if (nl.instances.length) { L.push(I(base, 'netlist')); for (const c of nl.instances) L.push(I(base + 1, instanceLine(c, subs))); L.push(I(base, 'end')); }
+  script('post');
+  if (isObj(m.simulation) && Object.keys(m.simulation).length) {
+    const keys = [...SIM_KEYS.filter((k) => k in m.simulation), ...Object.keys(m.simulation).filter((k) => !SIM_KEYS.includes(k))];
+    L.push(I(base, `simulation ${keys.map((k) => `${k}=${typeof m.simulation[k] === 'boolean' ? m.simulation[k] : fmtNum(m.simulation[k])}`).join(' ')}`));
+  }
+  const lay = layoutOf(m, nl.instances);
+  if (lay.length) {
+    L.push(I(base, 'layout'));
+    for (const [id, p] of lay) L.push(I(base + 1, `${idText(id)} at (${fmtNum(p.x)}, ${fmtNum(p.y)})${p.rotation ? ` rot ${fmtNum(p.rotation)}` : ''}${p.mirror ? ' mirror' : ''}`));
+    L.push(I(base, 'end'));
+  }
+  const ext = m.external;
+  if (isObj(ext) && ((ext.ports ?? []).length || ext.symbol?.label)) {
+    L.push(I(base, 'external'));
+    for (const p of ext.ports ?? []) if (SIDE_WORD[p.side]) L.push(I(base + 1, `port ${p.id} ${SIDE_WORD[p.side]}${Number.isInteger(p.order) ? ` ${p.order}` : ''}`));
+    if (ext.symbol?.label) L.push(I(base + 1, `symbol label ${quote(oneLine(ext.symbol.label))}`));
+    L.push(I(base, 'end'));
+  }
+  if (!isRoot) L.push(I(base - 1, 'end'));
+  return L;
+}
+
+/** Model JSON -> text (diagram models print the netlist derived from their connectivity plus a `layout` section; wires are not printed). */
+export function printModelText(model) {
+  const subs = model.submodels ?? {};
+  const reg = createFastsimRegistry(subs);
+  const lines = printOne(model, reg, subs, { key: null, isRoot: true });
+  for (const [k, s] of Object.entries(subs)) lines.push('', ...printOne(s, reg, subs, { key: k, isRoot: false }));
+  lines.push('end');
+  return `${lines.join('\n')}\n`;
+}
+
+/* ============================================================================================================================
+ *  TEXT -> EXISTING MODEL (merge policy, docs/FAST-SIM-TEXT.md section 7)
+ * ========================================================================================================================== */
+const canonType = (t) => { const k = subKeyOf(t); return k !== null ? t : t; };
+/** Connectivity signature of a netlist: instances by id (+type, structural parameters), ports by name, and the partition of pins into nets.
+ *  Nets named '0'/'gnd' or holding a ground component (per domain) are the reference net of their domain. */
+function topologySignature(nl) {
+  const comps = new Map(), pin = new Map();
+  const GR = { ground: '@0', mech_ground: '@m', thermal_ground: '@th' };
+  const groundOf = new Map();
+  for (const c of nl.components) if (GR[c.type]) for (const n of Object.values(c.ports ?? {})) groundOf.set(String(n), GR[c.type]);
+  for (const c of nl.components) {
+    const id = c.type === 'port' ? `port:${c.params?.name}` : c.id;
+    const sp = STRUCTURAL.filter((k) => c.params?.[k] !== undefined && c.type !== 'port').map((k) => `${k}=${k === 'signs' ? String(c.params[k]).length : String(c.params[k])}`).join(',');
+    comps.set(id, `${canonType(c.type)}${c.type === 'port' ? `/${c.params?.portKind ?? 'e'}` : ''}|${sp}`);
+    for (const [p, net] of Object.entries(c.ports ?? {})) pin.set(`${id}.${c.type === 'port' ? 'p' : p}`, GROUND_ALIASES.has(String(net)) ? '@0' : (groundOf.get(String(net)) ?? String(net)));
+  }
+  const groups = new Map();
+  for (const [k, net] of pin) { if (!groups.has(net)) groups.set(net, []); groups.get(net).push(k); }
+  const nets = [...groups.entries()].map(([net, pins]) => `${net.startsWith('@') ? `${net} ` : ''}${pins.sort().join(' ')}`).sort();
+  return { comps: [...comps.entries()].map(([k, v]) => `${k}:${v}`).sort(), nets };
+}
+/** True when two netlists ({components}) have the same instances, types and pin connectivity (net names are free; reference nets are merged). */
+export function sameTopology(a, b) {
+  const A = topologySignature(a), B = topologySignature(b);
+  return JSON.stringify(A) === JSON.stringify(B);
+}
+
+const normalizedParams = (c, subs) => {
+  const key = subKeyOf(c.type);
+  const spec = key !== null ? (subs[key] ? subSpecOf(subs[key]) : null) : builtinSpec(c.type, c.params ?? {});
+  const out = {};
+  for (const k of spec?.params ?? []) out[k] = c.params?.[k] !== undefined ? String(c.params[k]).trim() : spec.defaults?.[k];
+  return out;
+};
+
+/** Patches the diagram's component parameters / positions in place (diagram is a clone). Returns the number of changed parameters. */
+function patchDiagram(diagram, parsedModel, reg, subs) {
+  let changed = 0;
+  const byId = new Map((parsedModel.netlist?.components ?? []).map((c) => [c.id, c]));
+  for (const dc of diagram.components) {
+    const pc = byId.get(dc.id);
+    if (pc) {
+      const d = reg.getType(dc.type), norm = normalizedParams(pc, subs);
+      for (const k of Object.keys(d.params ?? {})) {
+        const want = norm[k] !== undefined ? String(norm[k]) : (pc.params?.[k] !== undefined ? String(pc.params[k]) : undefined);
+        if (want === undefined) continue;
+        if (String(dc.params[k]) !== want) { dc.params[k] = want; changed++; }
+      }
+    }
+    const L = parsedModel.layout?.[dc.id];
+    if (L) {
+      if (dc.position.x !== L.x || dc.position.y !== L.y) { dc.position = { x: L.x, y: L.y }; changed++; }
+      if ((dc.rotation ?? 0) !== L.rotation) { dc.rotation = L.rotation; changed++; }
+      if (!!dc.mirror !== !!L.mirror) { dc.mirror = !!L.mirror; changed++; }
+    }
+  }
+  return changed;
+}
+
+/**
+ * Applies parsed text to an existing model without mutating either. Policy (docs/FAST-SIM-TEXT.md section 7):
+ *  - tables, scripts, simulation settings, external layout and titles always come from the text;
+ *  - if the model has a `diagram` and the text has the same topology (same instances/types/connectivity), the diagram is kept and only its
+ *    parameters and positions are patched (`mode: 'patched'`; wires, junctions and labels stay);
+ *  - otherwise the text netlist becomes authoritative: `diagram` is dropped, `netlist` + `layout` are stored (`mode: 'netlist'`,
+ *    `topologyChanged: true` when a diagram existed). New connections get no wires; the netlist is what simulates.
+ * Submodels follow the same rule one by one.
+ * @returns {{model:object, mode:'patched'|'netlist'|'text', topologyChanged:boolean, changes:number, warnings:string[]}}
+ */
+export function mergeTextIntoModel(model, parsed) {
+  const P = isObj(parsed) && 'model' in parsed ? parsed.model : parsed;
+  const warnings = [];
+  const fresh = clone(P);
+  const old = model ? clone(model) : null;
+  const subsOld = old?.submodels ?? {};
+  const regOld = createFastsimRegistry(subsOld);
+  let topologyChanged = false, changes = 0, patchedAll = true;
+  const apply = (dst, src, where) => {
+    const next = { ...src };
+    if (dst && isObj(dst.diagram)) {
+      let same = false;
+      try { same = sameTopology(toNetlist({ ...dst, netlist: undefined }, regOld), src.netlist ?? { components: [] }); } catch (e) { warnings.push(`${where}: ${e.message}`); }
+      if (same) {
+        const d = clone(dst.diagram);
+        changes += patchDiagram(d, src, regOld, subsOld);
+        next.diagram = d; delete next.netlist; delete next.layout;
+        return next;
+      }
+      topologyChanged = true; patchedAll = false;
+      warnings.push(`${where}: topology changed; the text netlist is now authoritative and the diagram was dropped`);
+    } else if (!dst) patchedAll = false;
+    else if (!isObj(dst.diagram)) patchedAll = false;
+    next.diagram = null;
+    return next;
+  };
+  const root = apply(old, fresh, 'model');
+  root.submodels = {};
+  for (const [k, s] of Object.entries(fresh.submodels ?? {})) root.submodels[k] = apply(subsOld[k] ?? null, s, `submodel ${k}`);
+  if (old) { root.format = MODEL_FORMAT; root.version = 1; }
+  if (!root.simulation) root.simulation = {};
+  const mode = patchedAll && old ? 'patched' : (old && isObj(old.diagram) ? 'netlist' : 'text');
+  return { model: root, mode, topologyChanged, changes, warnings };
+}
+
+export { DEFAULT_SIM };

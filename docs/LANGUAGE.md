@@ -9,6 +9,9 @@ não oferece compatibilidade completa com MATLAB/Octave.
 
 ## Implementações existentes relacionadas
 
+- O simulador rápido tem um front-end textual experimental `model … end` (netlist, parâmetros, scripts) que compila para o JSON do motor, sem equações acausais:
+  [FAST-SIM-TEXT.md](FAST-SIM-TEXT.md).
+
 - A [fundação linear externa](LINEAR-SPICE.md) aceita um subconjunto numérico
   de cartas SPICE R/C/L/V/I e resolve DC com G/C/b. Esse parser limitado não
   implementa as seções de linguagem/modelagem propostas neste documento.

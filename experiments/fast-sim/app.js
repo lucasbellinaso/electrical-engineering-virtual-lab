@@ -18,6 +18,7 @@ import {createSubmodelPanel} from './submodel-panel.js?v=1.1.136';
 import {createFastsimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {flattenModel} from '../../assets/js/fastsim/model.js';
 import {EXAMPLES, fetchExample} from './examples.js?v=1.1.136';
+import {parseModelText, printModelText, mergeTextIntoModel} from '../../assets/js/fastsim/text-model.js?v=1.1.136';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const WORKER_URL = new URL('../../assets/js/fastsim/sim-worker.js', import.meta.url);
@@ -64,7 +65,7 @@ function applyTheme(v) { document.documentElement.dataset.theme = v === 'auto' ?
 const registry = createFastsimRegistry();
 const doc = createDocument({domain: FASTSIM_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
-let view, shell, mobile, figures, modelPanel, subPanel, codeEditor, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
+let view, shell, mobile, figures, modelPanel, subPanel, codeEditor, textEditor, textDirty = false, textConfirm = null, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
 
 const typeLabel = (name) => { const s = tr('type.' + name); return s === 'type.' + name ? registry.getType(name).label : s; };
 const defaultParams = (d) => Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]));
@@ -142,7 +143,7 @@ function captureContext() {
   const c = ctxModel();
   Object.assign(c, modelPanel.getTables(c));
   c.scripts = {...c.scripts, [script]: codeEditor ? codeEditor.getText() : (c.scripts?.[script] ?? '')};
-  c.diagram = doc.toJSON();
+  c.diagram = c.netlist ? null : doc.toJSON();   // netlist mode (text): the netlist is authoritative, there is no diagram to capture
   if (!path.length) { c.format = MODEL_FORMAT; c.version = MODEL_VERSION; }
   return c;
 }
@@ -204,6 +205,7 @@ function loadModel(m, undoLabel) {
   codeEditor?.setText(model.scripts[script] ?? '');
   buildPalette(); renderCrumb(); subPanel?.refresh();
   view.fit(); view.svg.focus({preventScroll: true});
+  refreshTextState();
 }
 
 // ---------- submodels: navigation, creation, rename, delete ----------
@@ -314,6 +316,18 @@ function saveModelFile() {
 function openModelText(text, name) {
   try {
     if (text.length > MAX_FILE_BYTES) throw new Error(tr('file.tooBig', {mb: MAX_FILE_BYTES / 1048576}));
+    const isText = /\.eevl$/i.test(name) || /^(\s|%[^\n]*\n)*model\b/.test(text);
+    if (isText) {
+      const parsed = parseModelText(text, {lang});
+      textEditor?.setText(text); textDirty = true; showProblems(parsed.errors, parsed.warnings);
+      if (!parsed.ok) { selectTab('edit', 'text'); throw new Error(tr('text.item', parsed.errors[0])); }
+      const r = checkModel(parsed.model);
+      if (!r.ok) throw new Error(r.message);
+      loadModel(r.model, tr('file.openUndo'));
+      textEditor?.setText(text); textDirty = false; showProblems([], parsed.warnings);
+      say(tr('text.loadedAsText'));
+      return {ok: true};
+    }
     const r = checkModel(JSON.parse(text));
     if (!r.ok) throw new Error(r.message);
     loadModel(r.model, tr('file.openUndo'));
@@ -334,8 +348,49 @@ async function openExample(id) {
   const ex = EXAMPLES.find((e) => e.id === id); if (!ex) return {ok: false};
   const name = tr('example.name.' + id);
   say(tr('example.loading'));
-  try { return openModelText(JSON.stringify(await fetchExample(ex)), name); }
+  try { const data = await fetchExample(ex); return openModelText(typeof data === 'string' ? data : JSON.stringify(data), ex.format === 'text' ? `${id}.eevl` : name); }
   catch (e) { const message = String(e?.message ?? e); say(tr('example.error', {name, message})); log(tr('example.error', {name, message}), 'error'); return {ok: false, message}; }
+}
+
+// ---------- text tab (docs/FAST-SIM-TEXT.md) ----------
+/** Lists errors and warnings under the editor (text + line/column, no innerHTML). */
+function showProblems(errors, warnings = []) {
+  const box = $('#text-problems'); box.replaceChildren();
+  for (const [list, key, kind] of [[errors, 'text.errors', 'error'], [warnings, 'text.warnings', 'warn']]) {
+    if (!list.length) continue;
+    const ul = el('ul'); for (const e of list.slice(0, 50)) ul.append(el('li', {'data-kind': kind}, tr('text.item', e)));
+    box.append(el('h4', {}, tr(key, {n: list.length})), ul);
+  }
+  box.hidden = !box.childElementCount;
+}
+/** Shows the netlist-mode notice (no diagram) in the Text tab. */
+function refreshTextState() {
+  const n = $('#text-notice'), mode = !!(model.netlist && !model.diagram);
+  n.hidden = !mode; n.textContent = mode ? tr('text.netlistMode') : '';
+  textConfirm = null;
+}
+function generateText() {
+  if (path.length) { say(tr('text.inSubmodel')); return; }
+  try { textEditor.setText(printModelText(buildModel())); textDirty = false; showProblems([], []); textConfirm = null; say(tr('text.generated')); }
+  catch (e) { const message = String(e?.message ?? e); say(message); log(message, 'error'); }
+}
+function applyText() {
+  if (path.length) { say(tr('text.inSubmodel')); return; }
+  const text = textEditor.getText(), parsed = parseModelText(text, {lang});
+  showProblems(parsed.errors, parsed.warnings);
+  if (!parsed.ok) { say(tr('text.item', parsed.errors[0])); return; }
+  const current = buildModel(), merged = mergeTextIntoModel(current.diagram || current.netlist ? current : null, parsed);
+  if (merged.topologyChanged && textConfirm !== text) { textConfirm = text; say(tr('text.confirmTopology')); log(tr('text.confirmTopology'), 'warn'); return; }
+  const r = checkModel(merged.model);
+  if (!r.ok) { say(tr('run.invalid', {message: r.message})); return; }
+  try { loadModel(r.model, tr('file.openUndo')); } catch (e) { say(String(e?.message ?? e)); return; }
+  textEditor.setText(text); textDirty = false; showProblems([], parsed.warnings);
+  const msg = merged.mode === 'patched' ? tr('text.appliedPatched', {n: merged.changes}) : tr('text.appliedNetlist');
+  say(msg); log(msg);
+}
+function saveText() {
+  const text = textEditor.getText(), name = fileStem(model) + '.eevl';
+  download(name, 'text/plain', text); say(tr('file.saved', {name}));
 }
 
 // ---------- simulation (module Worker) ----------
@@ -395,7 +450,7 @@ async function runSimulation() {
   if (running()) return;
   if (modelPanel.hasErrors() || !simValid()) { const m = tr('run.invalid', {message: modelPanel.hasErrors() ? tr('tab.model') : tr('tab.sim')}); say(m); log(m, 'error'); return; }
   if (path.length) { const m = tr('sub.runInRoot'); say(m); log(m, 'warn'); return; }
-  if (!doc.state.components.length) { say(tr('run.empty')); log(tr('run.empty'), 'warn'); return; }
+  if (!doc.state.components.length && !model.netlist?.components?.length) { say(tr('run.empty')); log(tr('run.empty'), 'warn'); return; }
   const m = buildModel(), check = checkModel(m);
   if (!check.ok) { const text = tr('run.invalid', {message: check.message}); say(text); log(text, 'error'); return; }
   const id = ++runId, t0 = performance.now(), recs = [], cut = {count: 0, max: 0};
@@ -501,11 +556,13 @@ async function boot() {
     actions: {create: createSubmodel, fromSelection: submodelFromSelection, open: openSub, openSelected, rename: renameSub, remove: deleteSub, users: (k) => submodelUsers(model, k)}});
   renderCrumb();
   showSimFields();
-  initTabs('edit', $('[data-tabs=edit]'), (t) => { if (t.id === 'tab-scripts') codeEditor?.refresh(); });
+  initTabs('edit', $('[data-tabs=edit]'), (t) => { if (t.id === 'tab-scripts') codeEditor?.refresh(); if (t.id === 'tab-text') { if (!textDirty && !path.length) { try { textEditor.setText(printModelText(buildModel())); } catch (e) { say(String(e?.message ?? e)); } } textEditor.refresh?.(); } });
   initTabs('out', $('[data-tabs=out]'));
   initTabs('scripts', $('[data-tabs=scripts]'), (t) => selectScript(t.dataset.script));
   codeEditor = await createCodeEditor({host: $('#script-host'), label: tr('script.init'), text: model.scripts.init, onChange: () => { ctxModel().scripts[script] = codeEditor.getText(); }});
   showScript();
+  textEditor = await createCodeEditor({host: $('#text-host'), label: tr('text.label'), text: '', onChange: () => { textDirty = true; textConfirm = null; }});
+  refreshTextState();
   figures = createFigurePanel({layout: $('#fig-host'), nav: null});
 
   $('#palette-search').addEventListener('input', filterPalette);
@@ -513,13 +570,14 @@ async function boot() {
   stack.subscribe(() => subPanel.renderExternal());
   view.svg.addEventListener('dblclick', () => { const k = selectedKeys.length === 1 ? instanceKeyAt(selectedKeys[0]) : null; if (k) openSub(k); });
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); buildPalette(); view.refresh(); modelPanel.refreshLabels(); showSimFields(); showScript(); subPanel.refreshLabels(); renderCrumb();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); buildPalette(); view.refresh(); modelPanel.refreshLabels(); showSimFields(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => view.setTool('select')); on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));
   on('#act-undo', () => view.undo()); on('#act-redo', () => view.redo()); on('#act-rotate', () => view.rotate()); on('#act-mirror', () => view.mirror());
   on('#act-delete', () => view.remove()); on('#act-zoom-in', () => view.zoomBy(1.25)); on('#act-zoom-out', () => view.zoomBy(1 / 1.25)); on('#act-fit', () => view.fit());
   on('#act-new', newModelAction); on('#act-save-file', saveModelFile); on('#act-open-file', () => $('#file-input').click());
+  on('#text-generate', generateText); on('#text-apply', applyText); on('#text-save', saveText);
   on('#run-sim', runSimulation); on('#stop-sim', stopSimulation); on('#console-clear', () => $('#console-out').replaceChildren());
   $('#example-select').addEventListener('change', (e) => { const id = e.target.value; e.target.value = ''; if (id) openExample(id); });
   $('#file-input').addEventListener('change', async (e) => {
@@ -537,7 +595,7 @@ async function boot() {
     else if (k === 'enter') { e.preventDefault(); runSimulation(); }
   });
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__fastSimTest = {mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor};
+    window.__fastSimTest = {mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, applyText, parseModelText, printModelText};
   }
   document.documentElement.dataset.ready = '1';
 }

@@ -115,6 +115,8 @@ ambiente entra por fonte de "tensão" `Tamb`.
   real/int em porta complexa converte (im = 0). **Registro:** sinal complexo vira duas séries `nome.re` e `nome.im` (no `post`:
   `nome_re`, `nome_im`); bool/int/real viram uma série `nome`. Nenhum campo novo é obrigatório no modelo (compatível com arquivos antigos).
 
+- **Forma textual.** O mesmo modelo pode ser escrito/lido como texto (`model … end`, front-end sem mudanças no motor): ver [FAST-SIM-TEXT.md](FAST-SIM-TEXT.md) (`assets/js/fastsim/text-model.js`, aba Texto da página).
+
 ## 4. Biblioteca de componentes (tipos do domínio `fastsim`)
 
 Portas: `e` = elétrica (`kind:'electrical', domain:'electrical'`), `m` = mecânica

@@ -46,7 +46,7 @@
       <button type="button" class="ce-btn ce-icon-btn" id="act-new" data-m="tb.new" data-m-tip="tb.newTip" data-icon="box"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="act-open-file" data-m="tb.open" data-m-tip="tb.openTip" data-icon="file-open"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="act-save-file" data-m="tb.save" data-m-tip="tb.saveTip" data-icon="save"></button>
-      <input type="file" id="file-input" accept=".json,application/json" hidden>
+      <input type="file" id="file-input" accept=".json,.eevl,application/json,text/plain" hidden>
       <select id="example-select" class="ce-example-select" data-m-title="tb.examplesTip" aria-label="Exemplos"></select>
       <span class="ce-sep" aria-hidden="true"></span>
       <button type="button" class="ce-btn ce-icon-btn" id="tool-select" aria-pressed="true" data-m="toolSelect" data-m-tip="toolSelectTip" data-icon="pointer"></button>
@@ -83,6 +83,7 @@
         <button type="button" class="ce-ltab" role="tab" id="tab-model" aria-selected="true" aria-controls="pane-model" data-m="tab.model">Modelo</button>
         <button type="button" class="ce-ltab" role="tab" id="tab-scripts" aria-selected="false" aria-controls="pane-scripts" tabindex="-1" data-m="tab.scripts">Scripts</button>
         <button type="button" class="ce-ltab" role="tab" id="tab-sim" aria-selected="false" aria-controls="pane-sim" tabindex="-1" data-m="tab.sim">Simulação</button>
+        <button type="button" class="ce-ltab" role="tab" id="tab-text" aria-selected="false" aria-controls="pane-text" tabindex="-1" data-m="tab.text">Texto</button>
       </div>
       <div class="ce-panel-body fs-pane" id="edit-body">
         <div id="pane-model" role="tabpanel" aria-labelledby="tab-model"></div>
@@ -98,6 +99,17 @@
         <div id="pane-sim" role="tabpanel" aria-labelledby="tab-sim" class="fs-sim" hidden>
           <div id="sim-fields"></div>
           <p class="ce-hint" data-m="sim.hint">O passo deve ser muito menor que o período de chaveamento.</p>
+        </div>
+        <div id="pane-text" role="tabpanel" aria-labelledby="tab-text" class="fs-scripts fs-textpane" hidden>
+          <p class="ce-hint" data-m="text.hint"></p>
+          <div class="fs-text-bar">
+            <button type="button" class="ce-btn" id="text-generate" data-m="text.generate">Gerar do diagrama</button>
+            <button type="button" class="ce-btn" id="text-apply" data-m="text.apply">Aplicar texto</button>
+            <button type="button" class="ce-btn" id="text-save" data-m="text.save">Salvar .eevl</button>
+          </div>
+          <p class="ce-hint" id="text-notice" role="status" hidden></p>
+          <div id="text-host" class="fs-code" role="group"></div>
+          <div id="text-problems" class="fs-text-problems" role="alert" hidden></div>
         </div>
       </div>
     </section>

@@ -41,6 +41,13 @@
 .fs-code{display:flex;flex:1 1 auto;min-height:240px;border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .fs-code>*{flex:1;min-width:0}
 .fs-textarea{width:100%;min-height:240px;box-sizing:border-box;border:0;padding:6px 8px;background:var(--paper);color:var(--ink);font:12.5px/1.5 Consolas,"Liberation Mono",monospace;resize:none}
+/* text tab */
+.fs-text-bar{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.fs-text-problems{font-size:12px;border:1px solid var(--line);border-radius:6px;padding:4px 8px;max-height:140px;overflow:auto}
+.fs-text-problems h4{margin:2px 0;font-size:12px}
+.fs-text-problems ul{margin:2px 0 4px;padding-left:18px}
+.fs-text-problems li{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;margin:2px 0}
+.fs-text-problems [data-kind=error]{color:#ba3535}[data-theme=dark] .fs-text-problems [data-kind=error]{color:#ff9a9a}
 /* simulation fields */
 .fs-sim .ce-sim-field{display:flex;flex-direction:column;gap:3px;margin-bottom:10px}
 .fs-sim label{font-size:13px;font-weight:600}
