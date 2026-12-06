@@ -23,13 +23,19 @@ não oferece compatibilidade completa com MATLAB/Octave.
 - Parsers em aplicativos legados, como os campos polinomiais do SISO, permanecem
   específicos aos seus contratos.
 
+## Proposta atualizada
+
+A proposta de modelagem e netlists foi atualizada em [MODELING-LANGUAGE.md](MODELING-LANGUAGE.md) e
+[NETLIST-GENERALIZADA.md](NETLIST-GENERALIZADA.md), que indicam o que já existe e o que segue futuro. A primeira implementação
+de um front-end textual `model … end` está proposta na
+[PR #190](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/190) (simulador rápido), ainda fora de `main`.
+
 ## Escopo ainda proposto
 
 A organização em seções `INITIAL_SCRIPT`, `NETLIST` e `ANALYSIS_SCRIPT`, a instanciação
 de componentes por conexões nomeadas e a associação entre scripts, modelos e projetos
 são apenas ideias para um contrato futuro. Nenhuma dessas seções ou sintaxe de netlist
-é aceita pelo Script Studio. A PR #27 é uma proposta separada e não integrada; qualquer
-revisão futura deve harmonizá-la com os contratos atuais antes de adotar decisões.
+é aceita pelo Script Studio. Estas ideias são históricas; ver a proposta atualizada acima.
 
 O objetivo de uma proposta futura é permitir que modelos reutilizáveis descrevam
 parâmetros, portas, estados e unidades e sejam conectados em simulações. Ainda é preciso

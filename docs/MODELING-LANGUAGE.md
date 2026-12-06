@@ -1,143 +1,79 @@
 # Linguagem de modelagem do EEVL
 
-**Estado: decisões conceituais aceitas; sintaxe e implementação em aberto.** Este documento consolida convenções para orientar protótipos. Não descreve um runtime de modelagem. O Script Studio tem tradutor e runtime experimentais para scripts MATLAB, além de lexer/parser; isso não equivale a suporte a `model`/`netlist`. Consulte o [contrato semântico do Studio](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/blob/071c41a3c0288cce6eaf1594f8896bbea0a81140/docs/SCRIPT-STUDIO.md), [gramática](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/blob/071c41a3c0288cce6eaf1594f8896bbea0a81140/docs/SCRIPT-GRAMMAR.md) e [execução](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/blob/071c41a3c0288cce6eaf1594f8896bbea0a81140/docs/SCRIPT-EXECUTION.md) no baseline `071c41a3c0288cce6eaf1594f8896bbea0a81140`. A gramática reserva `model` e `classdef`; `state`, `next`, `block`, `port`, `parameter` e `der` são identificadores comuns hoje. A proposta de torná-los palavras contextuais dentro de modelos deve preservar seu uso como nomes em scripts fora desse contexto. A proposta matemática histórica está em [LANGUAGE.md](LANGUAGE.md). O detalhamento de netlists e edição gráfica fica em [NETLIST-GENERALIZADA.md](NETLIST-GENERALIZADA.md).
+**Estado: proposta parcialmente atendida; a linguagem geral de modelagem (acausal, DAE) continua futura.** Este documento
+consolida as convenções do projeto e registra o que já existe, o que foi decidido de outra forma e o que segue em aberto.
+Substitui a versão preliminar da PR #27, escrita antes dos itens abaixo.
 
-## Declarações e organização
+## 1. Estado atual
 
-As tabelas de [nomenclatura e compatibilidade](#vocabulário-e-compatibilidade-de-nomes)
-definem os termos, a notação de grandezas, o tempo e os nomes de sintaxe usados
-nesta proposta. Uma notação em tabela não torna a construção executável no Studio.
+| Parte | Estado |
+|---|---|
+| Script Studio (lexer/parser/AST, tradutor, Worker, depuração) | Implementado, experimental: [gramática](SCRIPT-GRAMMAR.md), [contrato](SCRIPT-STUDIO.md), [execução](SCRIPT-EXECUTION.md), [estado](SCRIPT-STUDIO-STATUS.md). Subconjunto próprio; não é MATLAB/Octave completo. |
+| Editor visual genérico e editor SPICE | Documento versionado (`FORMAT_VERSION = 4`), comandos e vista SVG: [VISUAL-EDITOR.md](VISUAL-EDITOR.md). O motor SPICE nativo é limitado: [ANALOG-SPICE-PLAN.md](ANALOG-SPICE-PLAN.md), [LINEAR-SPICE.md](LINEAR-SPICE.md), [NONLINEAR-DC.md](NONLINEAR-DC.md). |
+| Simulador rápido (`eevl-fastsim-model`) e front-end textual `model … end` | **Proposto na [PR #190](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/190)** (branch `feat/fast-sim`; `docs/FAST-SIM.md` e `docs/FAST-SIM-TEXT.md` ainda não estão em `main`). Até a integração, não é recurso publicado. |
+| Linguagem geral de modelos (`equations`, `der`, `next`, `every`, DAE acausal), `netlist2ss`, `lsim` sobre netlists | Não implementado; ver seção 4. |
 
-Funções, modelos e netlists usam assinaturas no estilo MATLAB, com saídas antes do nome e entradas entre parênteses; não há blocos separados para entradas e saídas. A organização candidata do projeto mantém scripts iniciais, netlist e análise separados. Cada seção pode ser opcional; importar um modelo não executa automaticamente seu script de análise.
+## 2. O que a PR #190 já atende desta proposta
 
-```matlab
-%% INITIAL_SCRIPT
-% parâmetros e definições reutilizáveis
-%% NETLIST
-% instâncias e conexões
-%% ANALYSIS_SCRIPT
-% simulação, análise e gráficos
+O front-end textual da PR #190 compila para o JSON do simulador rápido e adapta esta proposta ao que o Script Studio implementa. O motor
+é de redes lineares por partes e blocos causais, não um solver acausal geral.
 
-function y = ganho(u)
-    y = 2*u;
-end
+| Conceito desta proposta | Na PR #190 (`FAST-SIM-TEXT`) |
+|---|---|
+| Tipo de modelo, instâncias, topologia | `model Nome(portas, par=val) … end`; `netlist` com `R1 = resistor(p=a, n=b, R=1e3)` (posicional aceito) |
+| Portas físicas locais e de sinal | seção `ports` com `electrical`, `mechanical`, `thermal`, `input`, `output` (`=rede` opcional) |
+| Redes `0` / `gnd` como referência | `0`, `gnd`, `GND` ou texto entre aspas |
+| Hierarquia por instâncias de netlist | submodelos `sub.<chave>` (um nível; biblioteca da raiz) |
+| Parâmetros com padrão, unidade e descrição | `parameters` com `% [unidade] descrição`; parâmetro como expressão do Script Studio |
+| Scripts iniciais e de análise | `init`, `functions`, `post` (texto do Studio; só checados pelo parser, nunca `eval`) |
+| Estados | `states` = valores iniciais do vetor `S` dos blocos `script` |
+| Topologia separada de geometria; ida e volta | seção `layout` (`ID at (x, y) rot r mirror`); política de mesclagem com o diagrama |
+| Identidade estável | ids das instâncias do diagrama; fios e junções não são impressos |
 
-model [v, i] = Resistor(p, n, R=10)
-    ports
-        electrical p, n;
-    end
-    equations
-        p.v - n.v = R*p.i;
-        p.i + n.i = 0;
-    end
-    v = p.v - n.v;
-    i = p.i;
-end
+### Divergências decididas
 
-netlist vout = Filtro(p, n, R=1000, C=1e-6)
-    ports
-        electrical p, n;
-    end
-    R1 = Resistor(p, "out", R);
-    C1 = Capacitor("out", n, C);
-    vout = C1.p.v - C1.n.v;
-end
-```
+- Sem `[out]=` no cabeçalho: saídas são portas `output` (ou blocos `probe`).
+- Tipos de componente em minúsculas (`resistor`, `igbt`), os da biblioteca do motor.
+- `layout` é uma seção própria, não argumento `layout=` da instância.
+- `%% INITIAL_SCRIPT / NETLIST / ANALYSIS_SCRIPT` viraram seções `init`, `functions`, `netlist`, `post`.
+- `model` continua palavra reservada **dentro dos scripts** do Studio; `netlist`, `ports`, `parameters`, `states` só valem no nível do modelo.
+- Estado dos scripts é o vetor `S` do bloco `script`, não variáveis `state` com `next(x)`.
 
-Os exemplos de `model`/`netlist` são esquemáticos. `ports`, `equations`, marcação de domínio no cabeçalho e declaração de instâncias são extensões propostas, não gramática de modelagem implementada. O parser experimental atual aceita argumentos nomeados `nome=valor` em chamadas, mas isso não define semântica de parâmetros nem instanciação de modelos.
+## 3. Convenções mantidas
 
-## Sinais, topologia e portas físicas
+Sinais e portas físicas são categorias distintas. Portas físicas são acausais (potenciais comuns e conservação dos fluxos; fluxo positivo
+entrando no componente) e locais a modelos/netlists, nunca variáveis de script. Instâncias têm escopo local (`A.R1` e `B.R1` são distintos).
+Topologia e geometria são dados separados: mover símbolo ou dobra muda só a geometria; reconectar terminal muda a rede. Uma edição visual deve
+usar ids estáveis e alterações localizadas. A validação começa pelos laboratórios nodais CC/CA existentes (RC, divisor, ponte de Wheatstone,
+fonte flutuante), com adaptadores explícitos de unidades, polaridades, fasores de pico, resíduos e tolerâncias, conforme [VALIDATION.md](VALIDATION.md).
+Detalhes de netlist e layout: [NETLIST-GENERALIZADA.md](NETLIST-GENERALIZADA.md).
 
-Escalares, vetores e matrizes de sinais são valores convencionais que podem ligar funções, scripts e modelos. Uma expressão de saída pode usar aritmética explícita, por exemplo `vout = R1.p.v - R1.n.v`. Sinais direcionais e terminais físicos são categorias diferentes. Portas físicas são declaradas localmente em `model` ou `netlist`, nunca como variáveis físicas de script. Netlists conectam portas físicas a portas físicas por redes compartilhadas.
+### Tempo e eventos (decisões mantidas)
 
-Modelos físicos são acausais: terminais conectados compartilham potenciais e obedecem à conservação dos fluxos. A corrente positiva entra no componente pelo terminal indicado (`p.i`). A conexão impõe potenciais comuns e balanços de fluxo, não uma atribuição direcional. A notação `.p.v`/`.p.i` é ilustrativa; aliases como `voltage(...)` seguem em aberto.
+- Estados contínuos são integrados; estados discretos propõem o próximo valor e **atualizações no mesmo evento são simultâneas**: calculadas do
+  snapshot vigente e confirmadas juntas.
+- Blocos periódicos retêm a saída entre atualizações (ZOH implícito), sem atraso de amostra artificial; feedthrough direto é explícito.
+- **Relógio virtual** compartilhado por identidade e fase: eventos por índice inteiro, `t_k = t0 + (k + alpha) T`, sem acumular `T` em ponto
+  flutuante. PWM agenda eventos de borda; nunca usar `setInterval` como relógio de simulação.
+- Funções puras podem ser reavaliadas pelo solver em tentativas internas; a topologia estrutural é instanciada uma vez por execução.
+- No simulador rápido da PR #190, o equivalente é o passo fixo `dt` com `switchingEvents` opcional, multitaxa por domínio e blocos discretos no seu `Ts`
+  (ver `FAST-SIM.md`); isso não implementa `every`.
 
-Instâncias têm escopo local à netlist; nomes de variáveis e componentes não colidem no mesmo escopo. Topologia e geometria são dados distintos: um grafo tipado com instâncias, portas e redes determina conexões; atributos opcionais de layout controlam desenho e não alteram a solução. Hierarquia permite instâncias internas e portas públicas. Sintaxe de layout e regras completas de namespace permanecem em aberto.
+## 4. Ainda futuro (não implementado)
 
-## Netlists, instâncias e editor
+- `equations` e DAE acausal; solver MNA/DAE geral para modelos definidos pelo usuário. O simulador SPICE e o rápido são motores específicos.
+- `der(x)`, `next(x)` e `every Ts` como construções da linguagem. Na PR #190 são **palavras reservadas** que dão erro "not supported yet".
+- Estruturas (`struct`) e estado persistente nos scripts do Studio; hoje o estado é passado explicitamente (`S`).
+- `netlist2ss` e extensão de `lsim` a netlists. Condições para uma conversão LTI exata: comportamento linear e invariante no tempo, restrições
+  algébricas elimináveis, interface externa de sinais. Linearização, modelo médio e conversão por modo são operações explícitas, nunca
+  aproximações silenciosas.
+- Potência (bases, `abc`/`dq0`/`αβ0`), digital/híbrido (X/Z, ponto fixo), LUTs de dispositivos com proveniência e 3D (apenas adaptador de visualização).
+- Gerenciador de projetos e formato de versões/migrações do modelo. Roteiro em [ROADMAP.md](../ROADMAP.md); princípios em [ARCHITECTURE.md](../ARCHITECTURE.md).
 
-Uma netlist candidata é uma declaração nomeada `netlist [out] = Name(in)`; não usa blocos separados de entrada e saída. `R1 = Resistor(p, n, 1000)` é a forma proposta para declarar uma instância; argumentos posicionais precedem argumentos nomeados, parâmetros podem ter padrões e `layout=...` é sempre nomeado. Assinaturas de modelos declaram portas e parâmetros locais. A forma precisa dos blocos de portas e da anotação de domínio continua aberta. O parser de scripts já reconhece argumentos nomeados em chamadas, mas a semântica de instanciar modelos é uma extensão.
-
-Nomes de rede numéricos não negativos e rótulos textuais podem coexistir. `0` como referência elétrica e `"gnd"` como seu alias são propostas; `1` e `"1"` podem ser redes distintas. Estes exemplos não congelam regras de identidade. Portas físicas públicas conectam hierarquias ao compartilhar uma rede no escopo pai. Instâncias e nós internos continuam locais. Uma expressão como `F2 = FiltroRL(F1.vSaida)` representa cascata de sinais, enquanto ligar os terminais públicos de dois filtros à mesma rede integra ambos à montagem física. A interface física pública de uma netlist liga hierarquias por portas; saídas numéricas compartilhadas com scripts são medições ou expressões escalares/vetoriais/matriciais, nunca objetos de porta física. Aliases de medição como `voltage(a,b)` são candidatos opcionais, ainda não decididos.
-
-O contrato de diagrama separa tipos reutilizáveis, instâncias, topologia e geometria. `layout` pode fixar parcialmente `x`, `y` e `rotation`; omissão delega ao algoritmo e zero explícito fixa zero. `mirror`, `scale` e `variant` são atributos visuais propostos. Coordenadas da instância de subcircuito são relativas ao diagrama pai; o layout interno usa coordenadas locais. A topologia permanece a fonte de verdade: mover símbolo ou dobra muda geometria; reconectar terminal muda a rede.
-
-Fios podem ter trechos livres roteados automaticamente, dobras fixadas e junções nomeadas. Cruzamento visual sem junção não significa conexão. A sintaxe textual para redes/trechos ainda não foi escolhida. Um editor futuro deve compartilhar o formato com desenhos estáticos e edição visual, usar IDs estáveis para instâncias, portas, redes, junções e trechos, e aplicar mudanças localizadas que preservem comentários, formatação e argumentos não alterados. Reconectar altera a topologia; arrastar um segmento altera apenas a rota. O requisito de ida e volta inclui salvar/reabrir geometria, recuperar resultados numéricos e provar que edição do texto mantém ajustes manuais fora da região editada.
-
-O plano de validação proposto começa mapeando os laboratórios nodais CC/CA existentes para tipos, instâncias, portas, redes, parâmetros e layout, com adaptadores explícitos para unidades SI, polaridades, fasores de pico, tolerâncias, resíduos, potência, nós flutuantes e fontes ideais incompatíveis. Depois compara desenho e conectividade em RC, realimentação, divisor, ponte de Wheatstone e fonte flutuante. Análises adicionais incluem varredura CA, fontes dependentes, casos simbólicos pequenos e transitório linear `E dx/dt + G x = B u(t)` com integração implícita e condições iniciais consistentes. Referências de MNA e candidatos de layout constam no documento detalhado; não foram adotados nem avaliados como dependências.
-
-## Avaliação, estados e tempo
-
-### Netlist como modelo e análise por sinais
-
-Uma declaração `netlist` define um tipo de modelo por composição. Instanciá-la cria
-componentes, conexões, parâmetros e estados próprios; não executa automaticamente
-uma simulação. `model` descreve comportamento por equações ou algoritmos, enquanto
-`netlist` descreve composição. Ambos deverão compartilhar um contrato de modelo.
-
-Uma futura função no estilo `lsim` poderá receber o modelo, os sinais de entrada,
-os instantes e condições iniciais, devolvendo as saídas e, quando expostos, estados.
-No exemplo `FiltroRL(vin)`, `vin` é a entrada de sinal; as quatro saídas são medições
-numéricas. A ligação interna elétrica não impede essa interface de simulação.
-A sintaxe para construir uma instância deixando a entrada livre, ou para passar uma
-declaração à análise, ainda precisa ser definida. O `lsim` atual de sistemas TF/SS
-não passa a aceitar netlists por esta proposta.
-
-`netlist2ss` é uma conversão futura proposta para modelos com interface externa de
-entradas e saídas convencionais. Portas físicas internas são permitidas: primeiro
-montam-se as equações da composição, depois elimina-se a parte algébrica quando
-possível. Uma interface física externa precisa ser fechada ou convertida em uma
-interface de sinais explicitamente antes dessa conversão.
-
-A interface de sinais é condição necessária, não suficiente. Para uma conversão
-exata a espaço de estados LTI, o comportamento deve ser linear e invariante no tempo,
-com restrições algébricas elimináveis e uma realização consistente. O resultado
-será contínuo ou discreto conforme o modelo e, no caso discreto, terá período definido.
-Comutação, saturação e outras não linearidades não admitem em geral uma única
-realização LTI exata. Linearização em um ponto de operação, modelos médios e conversão
-por modo são operações distintas, a solicitar explicitamente no futuro; nunca
-aproximações silenciosas de `netlist2ss`.
-
-Uma chamada comum de função em um netlist pode participar da avaliação durante toda a simulação. O solver pode reavaliar funções puras em tentativas internas; uma chamada não significa execução única por passo aceito. A topologia estrutural é instanciada uma vez por execução, salvo reconfiguração explícita futura.
-
-Estados contínuos são integrados e suas derivadas são descritas com `der(x)`. Estados discretos propõem o próximo valor com `next(x)`. Atualizações no mesmo evento são simultâneas: calculadas a partir do snapshot vigente e confirmadas juntas. Blocos digitais podem ser periódicos, mas nem toda lógica digital é periódica. Para blocos periódicos, a retenção sample-and-hold/ZOH da saída entre atualizações é implícita. Dependências de feedthrough direto precisam ser explícitas; não se deve introduzir atraso de amostragem artificial para quebrar ciclos.
-
-Toda tarefa periódica usa relógio virtual compartilhado por identidade e fase. Eventos são referenciados por índice inteiro, com tempos conceituais `t_k = t0 + (k + alpha) T`, em vez de acumular `T` repetidamente em ponto flutuante. PWM e outros sinais com bordas agendam eventos de borda e definem quando o duty é amostrado/latchado. Não usar `setInterval` como relógio de simulação. A sintaxe exata de relógios, fases e bordas ainda está em aberto.
-
-Exemplo conceitual de atualização periódica:
-
-```matlab
-model u = PI(e, Kp, Ki, Ts)
-    states
-        integral = 0;
-    end
-    every Ts
-        u = Kp*e + Ki*integral;
-        next(integral) = integral + Ts*e;
-    end
-end
-```
-
-O período implícito de retenção não significa que toda lógica digital seja periódica, nem que um caminho de feedthrough ganhe atraso. A forma `every Ts` e a sintaxe de estado no exemplo ainda não foram decididas. O valor de saída retido antes do primeiro evento precisa de inicialização explícita (por exemplo, `u0=0` como parâmetro ou estado inicial); sua sintaxe e política final seguem em aberto. Isso não implica uma amostra de atraso no caminho direto `Kp*e`.
-
-## Domínios e planos de evolução
-
-O escopo geral são modelos de parâmetros concentrados: circuitos, controle, potência, digital/híbrido e, quando adequado, aplicações aeroespaciais. Não se planeja solver geral de PDE, FEM, CFD ou FDTD na primeira etapa.
-
-- **Potência:** separar fluxo de potência, dinâmica fasorial, componentes simétricas e EMT. Bases trifásicas usam convenções explícitas, por exemplo `Sbase` e tensão linha-linha RMS; propagar `Vbase` por relações nominais de transformação, sem confundi-la com tap. Convenções candidatas: `Zbase=Vbase²/Sbase`, `Ibase=Sbase/(√3 Vbase)` e identificação clara de `abc`, `dq0`, `αβ0` e sequências `0,1,2`.
-- **Dispositivos:** não incluir ngspice no runtime do navegador. Caracterização externa pode gerar LUTs e modelos reduzidos com eixos, unidades, interpolação, validade e proveniência. Evitar contabilizar perdas de comutação e recuperação duas vezes.
-- **Digital/híbrido:** eventos, clocks multirate, portas lógicas, registradores, FSMs, lógica X/Z, ponto fixo e overflow exigem regras explícitas de simultaneidade e cruzamento por zero.
-- **Aeroespacial e 3D:** CesiumJS pode ser adaptador de visualização, não solver de dinâmica. Definir interfaces comuns de tempo, posição e orientação; explicitar ECI/ECEF, NED/ENU, corpo e vento, ordem de quaternion e sentido da rotação. 3D só quando servir à atividade.
-
-Uma sequência técnica possível é piloto de ODE explícita, eventos agendados, cruzamentos por zero em Buck CCM/DCM, transitório MNA/DAE e, depois, netlist física. É plano conceitual, não promessa de cronograma ou recurso implementado. Roteiro geral em [ROADMAP.md](../ROADMAP.md); princípios e estado do projeto em [ARCHITECTURE.md](../ARCHITECTURE.md).
-
-## Aceito e ainda aberto
-
-Aceitos como convenções para desenho: assinatura MATLAB `[out]=Name(in)`, ausência de blocos separados I/O; sinais escalares/vetoriais/matriciais entre scripts, funções e modelos; portas físicas locais apenas em modelos/netlists; ligações físicas entre portas; acausalidade e sinal de fluxo positivo para dentro; escopos de instância locais sem colisão de componente/variável; reavaliação possível de função pura pelo solver; topologia instanciada uma vez; atualização discreta simultânea; sample-and-hold implícito em blocos periódicos; relógio virtual compartilhado com índice inteiro.
-
-Ainda abertos: sintaxe do relógio e fase, marcação de domínio físico, blocos e declaração de instâncias, política de inicialização, aliases de medição, resolução de nomes, dependências diretas/ciclos algébricos e formato de resultados. Não se deve tomar exemplos acima como gramática congelada.
+Não se promete compatibilidade MATLAB/Octave total nem DAE universal; cada recurso deve citar versão, testes e diferenças.
 
 ## Vocabulário e compatibilidade de nomes
+
 
 ### Termos do contrato
 
@@ -166,28 +102,22 @@ Ainda abertos: sintaxe do relógio e fase, marcação de domínio físico, bloco
 | Layout | Geometria de apresentação; não determina a conectividade física |
 | Cache de modo | Armazenamento proposto da estrutura/equações de uma configuração, não de sua trajetória |
 
+
 ### Construções e nomes da linguagem
 
-O estado indicado abaixo se refere à revisão do Studio vinculada no início do
-documento. As extensões de modelagem continuam propostas. Não se reservam nomes
-globais novos apenas por incluí-los nesta tabela.
+Mapeamento das construções propostas. "PR #190" indica o front-end textual proposto na [PR #190](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/190).
 
-| Nome / notação | Significado | Estado e contexto |
+| Nome / notação | Significado | Estado |
 |---|---|---|
-| `function` | Função convencional com argumentos e resultados | Implementado no subconjunto do Studio |
-| `model` | Declaração de modelo por comportamento | Reservado para evolução; execução de modelos não implementada |
-| `netlist` | Declaração de modelo por composição | Extensão proposta; reconhecimento contextual a definir |
-| `parameters` | Parâmetros e padrões do modelo | Bloco proposto local a modelos/netlists |
-| `states` | Estados e condições iniciais | Bloco proposto; grafia final a harmonizar com o candidato `state` |
-| `ports` / `electrical` | Portas físicas e seu domínio | Sintaxe proposta, local a modelos/netlists |
-| `equations` | Relações simultâneas, não atribuições sequenciais | Bloco proposto |
-| `der(x)` | Derivada de estado contínuo | Operação contextual proposta; `der` continua nome comum em scripts |
-| `next(x)` | Valor a confirmar na atualização discreta | Operação contextual proposta; `next` continua nome comum em scripts |
-| `every Ts` | Tarefa periódica no tempo virtual | Sintaxe candidata, não implementada |
-| `layout=...` | Atributos gráficos da instância | Argumento de modelagem proposto; não é variável física |
-| `instancia.porta.grandeza` | Observação de uma grandeza física | Semântica de modelagem proposta; acesso a campos no Studio não a implementa |
-| `lsim` | Resposta temporal de um sistema | Existe para sistemas suportados; extensão a netlists é proposta |
-| `netlist2ss` | Conversão de composição com interface de sinais para espaço de estados | Função futura, sujeita às condições de conversão descritas acima |
+| `function` | Função convencional | Implementado no Studio |
+| `model` | Modelo por comportamento/composição | PR #190 (`model … end`); reservada nos scripts |
+| `netlist` | Composição de instâncias | PR #190 (seção do modelo) |
+| `parameters`, `states`, `ports` | Parâmetros, estados iniciais, portas | PR #190 |
+| `layout` | Geometria das instâncias | PR #190 (seção própria) |
+| `equations` | Relações simultâneas | Futuro; erro "not supported yet" na PR #190 |
+| `der(x)`, `next(x)`, `every Ts` | Derivada, próximo valor, tarefa periódica | Futuro; reservados na PR #190 |
+| `instancia.porta.grandeza` | Observação física | Futuro; hoje medições são blocos `probe`/sensores |
+| `lsim`, `netlist2ss` | Resposta temporal / conversão para espaço de estados | `lsim` existe para TF/SS; extensão a netlists futura |
 
 ### Grandezas físicas e unidades
 
