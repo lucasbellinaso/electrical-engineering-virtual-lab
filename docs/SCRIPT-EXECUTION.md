@@ -513,3 +513,14 @@ Somente i e j podem ser redefinidos dentre os nomes predefinidos. ans é atualiz
 ### Estilos e matemática nas figuras
 
 O estado clonável guarda PlotStyle por figura; o padrão da raiz vale para novas figuras no mesmo Run. A interface mantém os renderizadores existentes: buildPlot aplica o adaptador de estilos; as etiquetas SVG marcadas são compostas com os contornos KaTeX compartilhados após o desenho e na exportação. O texto fonte continua no estado, não é HTML do usuário. O exportador de snapshot, usado pelo Studio e AI Connection, usa largura e altura físicas do preset e resolução padrão do runtime. O renderizador 3-D aplica paleta e fonte básica e rótulos matemáticos, mas ainda requer calibração visual de títulos, legendas, margens e tamanhos em comparação com o 2-D. A tela pode ser redimensionada sem alterar o tamanho físico exportado. Não há seletor visual de estilo nesta etapa. Testes adicionados em script-figures, scientific-graphics e math-export.
+
+## Funções compiladas para outros Workers
+
+`assets/js/script/exec/function-module.js` permite que um Worker (por exemplo, o do simulador rápido) execute scripts e chame funções do usuário sem o Host. O JavaScript vem somente de `translate()` em modo rápido, validado por `validateGenerated`, e é carregado por Blob URL com `import()` (nunca eval/Function). O módulo gerado recebe `rt` como argumento; `createScriptContext` monta o mesmo `rt` (runtime + support) do runtime-worker e um Conductor cujas mensagens são coletadas.
+
+- `compileScript(fonte, {knownVariables, exportFunctions, name, lang})` devolve `{ok, code, errors}`. `exportFunctions` faz o módulo exportar `__userFunctions` (objeto congelado nome -> função); nome inexistente gera o erro `unknownExportFunction`. O validador aceita somente a forma `export const __userFunctions = {"nome": uf_nome, ...};`.
+- `loadModule(code, {loader})` (Blob URL; `loader` injetável só em testes Node) e `createScriptContext({rt, lang})`.
+- `runMain(módulo, ctx, {inputs})`: injeta `inputs` (number, number[] linha, number[][]) em `env`, executa `main` e devolve `{ok, error, vars, output, figures, skipped}`; `vars` traz números ou number[][] (complexos como `{re, im}`; valores não numéricos entram em `skipped`). Nomes injetados devem constar em `knownVariables` na compilação.
+- `bindFunction(módulo, ctx, nome, {nargin, nargout})` devolve `call(args)`, síncrono: argumentos number, Float64Array (vetor coluna) ou number[][]; retorna array com `nargout` itens (number ou Float64Array em ordem de coluna). Erros viram exceções do runtime (com `code` e `line`). Compile uma vez e chame várias vezes; o estado persistente deve ser passado como argumento e devolvido.
+- `toRuntime` e `fromRuntime` convertem valores. Medido em Node: cerca de 1,6e6 chamadas/s para um PI pequeno.
+- Chamar `ctx.reset()` (feito por `runMain`) troca o workspace; funções ligadas antes continuam válidas, pois usam `rt` e `io` do contexto.

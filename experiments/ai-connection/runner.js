@@ -32,7 +32,7 @@ async function script(input,signal,onFile,folder){
     else if(m.type==='fig-export'){
       queue=queue.then(async()=>{
         out.accept(m);
-        const {renderExportRequest}=await import('../script-studio/figures.js');
+        const {renderExportRequest}=await import('../../assets/js/ui/figures/figures.js');
         for(const request of m.requests){
           if(settled)throw Error('Cancelled');
           const blob=await renderExportRequest(request);

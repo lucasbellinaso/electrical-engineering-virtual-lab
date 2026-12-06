@@ -7,12 +7,12 @@ import {EXAMPLES} from './examples.js?v=1.1.136';
 import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.136';
 import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.136';
 import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.136';
-import {createFigurePanel} from '../script-studio/figures.js?v=1.1.90';
+import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.136';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.136';
 import {metersOf, meterValues, readingText} from '../../assets/js/circuits/meter-signals.js';
 import {createCircuitAnalysisExecution} from '../../assets/js/circuits/analysis-execution.js';
-import {initShell} from './shell.js?v=1.1.136';
-import {initMobile} from './mobile.js?v=1.1.136';
+import {initShell} from '../../assets/js/ui/editor-shell.js?v=1.1.136';
+import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.136';
 import {initSimulation} from './simulation.js?v=1.1.136';
 import {initNetlistPanel} from './netlist-panel.js?v=1.1.136';
 import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.136';
@@ -356,7 +356,7 @@ async function boot() {
   netlistPanel = await initNetlistPanel({doc, stack, tr, store, getFiles: libraryFiles});
   folder = initFolderPanel({tr, store, getLang: () => lang, onOpenCircuit: (text, name) => openNetlistText(text, name), onInsert: insertSubcircuit, getSaveText: () => { try { return doc.state.components.length ? {text: buildNetlist(doc, {layout: true}).text, stem: fileStem()} : null; } catch (e) { if (e instanceof NetlistError) return null; throw e; } }});
   // Figures: the Script Studio's own panel (tabs, grid, datatips, PNG/SVG, expand, separate window, context menu).
-  figures = createFigurePanel({layout: $('#fig-host'), nav: null});
+  figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-circuit-editor-figures'});
   results = initSimulation({doc, stack, tr, analysis, directives, root: document, runOperatingPoint, clearOperatingPoint, figures,
     onResults: () => { if (mobile.isPhone()) mobile.showPanel('op'); },
     meters: () => { try { const n = buildNetlist(doc, {probes: true}); return [...metersOf(doc.state.components, n.text), ...n.probes]; } catch (e) { if (e instanceof NetlistError) return []; throw e; } },

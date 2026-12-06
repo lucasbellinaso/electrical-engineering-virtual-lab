@@ -1,0 +1,250 @@
+// Domain package "fastsim" of the generic visual editor: components of the fast switched-systems simulator (docs/FAST-SIM.md, section 4).
+// Pure data, no DOM. Numeric parameters are TEXT (type 'string'): the editor's 'number' type rejects strings, and FAST-SIM.md allows every
+// parameter to be a number or an expression of the Script Studio language evaluated after `init` ('Vdc/2', '[1 2; 3 4]', '1e-3').
+// Port kinds: electrical/mechanical/thermal ports are kind 'electrical' with domain 'electrical'|'mechanical'|'thermal' (so the editor only
+// joins ports of the same physical domain); signals are 'signal-in'/'signal-out' with domain 'signal'.
+//
+// Variable port counts come from parameters (descriptor `ports` as a function of the params, docs/VISUAL-EDITOR.md): sum (`signs`: one input per
+// sign), product and mux/demux (`n`), script (`nin`, `nout`). The old editor types of each count (sum3, sum4, mux3..6, demux3..6, script1/3/4/6)
+// survive only as package aliases (FASTSIM_ALIASES) that fromJSON migrates to the base type with the matching params, so old files still open.
+// The submodel port kinds stay one editor type each (port_e, port_m, ...: different ports, not a count); FASTSIM_ALIASES also maps them to the
+// base type `port` + `portKind` for the simulator (normalizeComponent).
+export const FASTSIM_DOMAIN_ID = 'fastsim';
+export const SIGNAL_DOMAIN = 'signal';
+export const DOMAINS = Object.freeze({e: 'electrical', m: 'mechanical', th: 'thermal', in: SIGNAL_DOMAIN, out: SIGNAL_DOMAIN});
+
+const KIND = {e: 'electrical', m: 'electrical', th: 'electrical', in: 'signal-in', out: 'signal-out'};
+const port = (k, id, x, y, label, relay) => ({id, kind: KIND[k], domain: DOMAINS[k], offset: {x, y}, ...(label ? {label} : {}), ...(relay ? {relay: true} : {})});
+/** Port list helper for signal blocks: inputs on the left (x=0), outputs on the right (x=W); centred when there is one on that side of a taller block. */
+function blockPorts(ins, outs, W, centre) {
+  const H = Math.max(40, 20 * Math.max(ins.length, outs.length) + 20);
+  const y = (i, n) => (centre && n === 1 && H > 40 ? H / 2 : 20 + 20 * i);
+  return {W, H, ports: [...ins.map((id, i) => port('in', id, 0, y(i, ins.length))), ...outs.map((id, i) => port('out', id, W, y(i, outs.length)))]};
+}
+const num = (def, unit) => ({type: 'string', default: def, ...(unit ? {unit} : {})});
+const txt = (def) => ({type: 'string', default: def});
+const OPS = ['>', '<', '>=', '<='];
+
+/** SPECS[type] = {prefix, cat, sym, W, H, ports, params, val:[param, unit]} (W,H = body box of the symbol, used by fastsim-view.js). */
+const SPECS = {};
+function def(type, o) {
+  const box = o.W ? {W: o.W, H: o.H} : {W: 60, H: 40};
+  SPECS[type] = {sym: type, params: {}, ...box, ...o};
+}
+/** Structural integer parameter (a port count): added after documents existed (`since`), so older files take the default. */
+const count = (def, min, max) => ({type: 'integer', default: def, min, max, since: true});
+/** Signal block whose pins depend on its parameters: layout(params) -> {ins:[ids], outs:[ids]}; the symbol box follows (grows with the pin count). */
+function dynBlock(type, layout, o = {}) {
+  const lay = (p) => { const {ins, outs} = layout(p); return blockPorts(ins, outs, o.W ?? 80, o.centre); };
+  const first = lay(Object.fromEntries(Object.entries(o.params ?? {}).map(([k, s]) => [k, s.default])));
+  def(type, {...o, layout: lay, W: first.W, H: first.H, ports: first.ports});
+}
+const seqIds = (pre, n) => Array.from({length: n}, (_, i) => pre + (i + 1));
+const MAXN = 16;
+/** Number of inputs of a sum: one per sign in `signs` ('+-+'); throws on text that is not 1..16 signs + / - (setParam / validateState report it). */
+const signsCount = (p) => { const t = p.signs; if (typeof t !== 'string' || !/^[+-]+$/.test(t) || t.length > MAXN) throw new Error(`signs: 1–${MAXN} signs, each + or −`); return t.length; };
+/** Structural count of a mux / demux / script param (number or numeric text, as netlists may carry it); throws outside 1..16. */
+const countOf = (p, k) => { const n = Number(p[k]); if (!Number.isInteger(n) || n < 1 || n > MAXN) throw new Error(`${k}: inteiro 1–${MAXN}`); return n; };
+const E2 = (n1 = 'p', n2 = 'n', k = 'e') => [port(k, n1, 0, 20), port(k, n2, 60, 20)];
+
+// ---- net labels (same name = same net, no wire needed; editor netLabel contract, names are case-sensitive) ----
+// Electrical labels join electrical pins; signal labels are goto/from: `goto` takes a signal from a driver, `from` gives it to any number of inputs.
+// Their ports are `relay` (not counted as drivers), and the labels are dropped from the simulation netlist (model.js). Keep electrical and signal
+// label names distinct (all labels share one name space). The label is drawn as a flag whose pin side is the wire side.
+const LABEL = {pattern: '^[A-Za-z_][A-Za-z0-9_]{0,23}$'};
+export const LABEL_TYPES = Object.freeze(['net_label', 'netlabel', 'th_label', 'goto', 'from']);
+def('net_label', {prefix: 'NL', cat: 'routing', W: 70, H: 20, ports: [port('e', 'p', 0, 10)], params: {name: txt('Vbus')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});
+def('netlabel', {prefix: 'NL', cat: 'routing', W: 70, H: 20, ports: [port('e', 'p', 0, 10)], params: {name: txt('Vbus')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});   // same as net_label (name of the SPICE editor's netlabel)
+def('th_label', {prefix: 'TL', cat: 'routing', W: 70, H: 20, ports: [port('th', 'p', 0, 10)], params: {name: txt('Tcase')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});
+def('goto', {prefix: 'GT', cat: 'routing', W: 70, H: 20, ports: [port('in', 'u', 0, 10, undefined, true)], params: {name: txt('sig1')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});
+def('from', {prefix: 'FRM', cat: 'routing', W: 70, H: 20, ports: [port('out', 'y', 70, 10, undefined, true)], params: {name: txt('sig1')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});
+// ---- electrical ----
+def('ground', {prefix: 'GND', cat: 'electrical', W: 40, H: 30, ports: [port('e', 'p', 20, 0)]});
+def('resistor', {prefix: 'R', cat: 'electrical', ports: E2(), params: {R: num('1', 'Ω')}, val: ['R', 'Ω']});
+def('inductor', {prefix: 'L', cat: 'electrical', ports: E2(), params: {L: num('1e-3', 'H'), i0: num('0', 'A'), rpar: num('0', 'Ω')}, val: ['L', 'H']});
+def('capacitor', {prefix: 'C', cat: 'electrical', ports: E2(), params: {C: num('1e-6', 'F'), v0: num('0', 'V')}, val: ['C', 'F']});
+def('vcontrolled', {prefix: 'VC', cat: 'electrical', ports: [...E2(), port('in', 'u', 30, 0)], params: {gain: num('1', 'V/V')}, val: ['gain', '']});
+def('icontrolled', {prefix: 'IC', cat: 'electrical', ports: [...E2(), port('in', 'u', 30, 0)], params: {gain: num('1', 'A/V')}, val: ['gain', '']});
+// ---- nonlinear elements by piecewise-linear table (FAST-SIM.md section 8): `mode` = table | fn (sampled function of scripts.functions) | simple ----
+const MODE = (options, d) => ({type: 'enum', options, default: d});
+def('nl_resistor', {prefix: 'RN', cat: 'nonlinear', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-1 0 1]', 'V'), i: num('[-1 0 2]', 'A'), fn: txt('iv'), range: txt('[-1 1]'), n: txt('32'), gmin: num('0', 'S')}, val: ['mode', '']});
+def('diode_curve', {prefix: 'DN', cat: 'nonlinear', ports: E2('a', 'k'), params: {Is: num('1e-12', 'A'), n: txt('1'), Vt: num('25.85e-3', 'V'), range: txt('[-1 0.9]'), segments: txt('64'), gmin: num('1e-12', 'S')}, val: ['Is', 'A']});
+def('sat_inductor', {prefix: 'LS', cat: 'nonlinear', ports: E2(), params: {mode: MODE(['simple', 'table', 'fn'], 'simple'), Lunsat: num('10e-3', 'H'), Lsat: num('1e-3', 'H'), Isat: num('5', 'A'),
+  i: num('[-10 -5 5 10]', 'A'), lambda: num('[-0.055 -0.05 0.05 0.055]', 'Wb'), fn: txt('lambda_i'), range: txt('[-10 10]'), n: txt('32'), i0: num('0', 'A'), rpar: num('0', 'Ω')}, val: ['Lunsat', 'H']});
+def('nl_capacitor', {prefix: 'CN', cat: 'nonlinear', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-10 -5 5 10]', 'V'), q: num('[-7.5e-6 -5e-6 5e-6 7.5e-6]', 'C'), fn: txt('q_v'), range: txt('[-10 10]'), n: txt('32'), v0: num('0', 'V'), rser: num('0', 'Ω')}, val: ['mode', '']});
+def('voltmeter', {prefix: 'VM', cat: 'electrical', ports: [...E2(), port('out', 'v', 30, 40)]});
+def('ammeter', {prefix: 'AM', cat: 'electrical', ports: [...E2(), port('out', 'i', 30, 40)]});
+// ---- same names and port ids as the SPICE editor (analog.js): controlled sources, coupled inductor / transformers, probes (simplified models, FAST-SIM.md section 4) ----
+const dep = (prefix, k, unit) => ({prefix, cat: 'electrical', W: 60, H: 60, ports: [port('e', 'op', 30, 0), port('e', 'on', 30, 60), port('e', 'cp', 0, 10), port('e', 'cn', 0, 50)], params: {[k]: num('1', unit)}, val: [k, unit]});
+def('vcvs', dep('E', 'gain', 'V/V'));
+def('vccs', dep('G', 'gm', 'S'));
+def('cccs', dep('F', 'gain', 'A/A'));
+def('ccvs', dep('H', 'r', 'Ω'));
+def('vprobe', {prefix: 'VP', cat: 'electrical', ports: [port('e', 'p', 0, 20), port('out', 'v', 60, 20)]});
+def('cinductor', {prefix: 'LK', cat: 'electrical', W: 60, H: 60, ports: [port('e', 'a1', 0, 10), port('e', 'b1', 60, 10), port('e', 'a2', 0, 50), port('e', 'b2', 60, 50)],
+  params: {L1: num('1e-3', 'H'), L2: num('1e-3', 'H'), k: num('0.9'), i1: num('0', 'A'), i2: num('0', 'A'), rpar: num('0', 'Ω')}});
+/** N-winding transformer: winding k = pins (a, b); odd windings on the left, even on the right. Params: n_k (turns), r_k (Ω), ll_k (leakage, H), lm (magnetizing, referred to winding 1), rpar. */
+function transformer(type, nw) {
+  const left = Math.ceil(nw / 2), ports = [];
+  for (let k = 1; k <= nw; k++) {
+    const j = (k - 1) >> 1, x = k % 2 ? 0 : 60, y = 10 + 40 * j;
+    const [a, b] = nw === 2 ? (k === 1 ? ['p1', 'p2'] : ['s1', 's2']) : [`w${k}a`, `w${k}b`];
+    ports.push(port('e', a, x, y), port('e', b, x, y + 20));
+  }
+  const params = {lm: num('0.1', 'H'), rpar: num('0', 'Ω'), ideal: {...txt('auto'), since: true}};
+  for (let k = 1; k <= nw; k++) Object.assign(params, {['n' + k]: num('1'), ['r' + k]: num('0', 'Ω'), ['ll' + k]: num('0', 'H')});
+  def(type, {prefix: 'TR', cat: 'electrical', sym: 'transformer', W: 60, H: Math.max(60, 40 * left), ports, params});
+}
+transformer('transformer', 2);
+for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
+// ---- electrical sources ----
+def('vdc', {prefix: 'V', cat: 'sources', ports: E2(), params: {V: num('12', 'V')}, val: ['V', 'V']});
+def('vgnd', {prefix: 'VG', cat: 'sources', W: 40, H: 50, ports: [port('e', 'p', 20, 0)], params: {V: num('12', 'V')}, val: ['V', 'V']});   // source between the pin and ground
+def('vsine', {prefix: 'VS', cat: 'sources', ports: E2(), params: {Vpk: num('311', 'V'), f: num('60', 'Hz'), phase: num('0', '°'), offset: num('0', 'V')}, val: ['Vpk', 'V']});
+def('vsine3', {prefix: 'VT', cat: 'sources', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('e', 'n', 60, 30)],
+  params: {Vll: num('380', 'V'), f: num('60', 'Hz'), phase: num('0', '°')}, val: ['Vll', 'V']});
+def('idc', {prefix: 'IS', cat: 'sources', ports: E2(), params: {I: num('1', 'A')}, val: ['I', 'A']});
+// ---- power semiconductors ----
+def('switch', {prefix: 'SW', cat: 'power', ports: [...E2(), port('in', 'g', 30, 0)], params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω')}});
+def('diode', {prefix: 'D', cat: 'power', ports: E2('a', 'k'), params: {Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.7', 'V')}});
+/** Temperature feedback (docs/FAST-SIM.md section 8): all optional, 0 = no dependence; `since`: files saved before take the default. */
+const THERMAL_FB = Object.fromEntries([['alphaR', '0', '1/K'], ['kVce0', '0', 'V/K'], ['kVf', '0', 'V/K'], ['alphaE', '0', '1/K'], ['Tref', '25', '°C']].map(([k, d, u]) => [k, {...num(d, u), since: true}]));
+def('igbt', {prefix: 'Q', cat: 'power', W: 60, H: 60, ports: [port('e', 'c', 30, 0), port('e', 'e', 30, 60), port('in', 'g', 0, 30), port('th', 'j', 60, 30)],
+  params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vce0: num('1', 'V'), rce: num('8e-3', 'Ω'), Vf: num('1', 'V'), rf: num('5e-3', 'Ω'),
+    Eon: num('2.5e-3', 'J'), Eoff: num('1.5e-3', 'J'), Err: num('1e-3', 'J'), Vref: num('600', 'V'), Iref: num('50', 'A'), Rth_jc: num('0.3', 'K/W'),
+    Cth_j: num('0', 'J/K'), Tj0: num('25', '°C'), ...THERMAL_FB}});
+def('mosfet', {prefix: 'MQ', cat: 'power', W: 60, H: 60, ports: [port('e', 'd', 30, 0), port('e', 's', 30, 60), port('in', 'g', 0, 30), port('th', 'j', 60, 30)],
+  params: {Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.8', 'V'), rf: num('5e-3', 'Ω'),
+    Eon: num('100e-6', 'J'), Eoff: num('60e-6', 'J'), Err: num('20e-6', 'J'), Vref: num('400', 'V'), Iref: num('20', 'A'), Rth_jc: num('0.5', 'K/W'),
+    Cth_j: num('0', 'J/K'), Tj0: num('25', '°C'), ...THERMAL_FB}});
+def('thyristor', {prefix: 'TH', cat: 'power', ports: [...E2('a', 'k'), port('in', 'g', 48, 40)], params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('1', 'V'), Ih: num('0.01', 'A')}});
+// ---- machines ----
+def('induction_motor', {prefix: 'M', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30)],
+  params: {Rs: num('0.5', 'Ω'), Rr: num('0.4', 'Ω'), Ls: num('2e-3', 'H'), Lr: num('2e-3', 'H'), Lm: num('60e-3', 'H'), p: num('2'), J: num('0.05', 'kg·m²'), B: num('0.005', 'N·m·s/rad'), Rc: {...num('0', 'Ω'), since: true}}});   // Rc = 0: no iron loss
+def('dc_machine', {prefix: 'MD', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 50), port('m', 'shaft', 60, 30)],
+  params: {Ra: num('0.5', 'Ω'), La: num('5e-3', 'H'), k: num('0.5', 'V·s/rad'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s')}});
+def('pmsm', {prefix: 'MP', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30), port('out', 'theta', 30, 60)],
+  params: {Rs: num('0.5', 'Ω'), Ls: num('5e-3', 'H'), lambda: num('0.1', 'Wb'), p: num('4'), theta0: num('0', '°'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s'),
+    Ld: {...num('0', 'H'), since: true}, Lq: {...num('0', 'H'), since: true}, Rc: {...num('0', 'Ω'), since: true}}});   // Ld/Lq = 0: use Ls; Rc = 0: no iron loss
+// ---- mechanical (rotational) ----
+def('mech_ground', {prefix: 'MG', cat: 'mechanical', W: 40, H: 30, ports: [port('m', 'p', 20, 0)]});
+def('inertia', {prefix: 'JM', cat: 'mechanical', W: 60, H: 40, ports: [port('m', 'p', 0, 20)], params: {J: num('0.01', 'kg·m²'), w0: num('0', 'rad/s')}, val: ['J', 'kg·m²']});
+def('friction', {prefix: 'FR', cat: 'mechanical', ports: E2('p', 'n', 'm'), params: {B: num('1e-3', 'N·m·s/rad')}, val: ['B', '']});
+def('torque_source', {prefix: 'TQS', cat: 'mechanical', ports: [...E2('p', 'n', 'm'), port('in', 'u', 30, 0)], params: {gain: num('1', 'N·m')}, val: ['gain', '']});
+def('speed_sensor', {prefix: 'SPS', cat: 'mechanical', ports: [port('m', 'p', 0, 20), port('out', 'w', 60, 20)]});
+def('torque_sensor', {prefix: 'TQM', cat: 'mechanical', ports: [...E2('p', 'n', 'm'), port('out', 'T', 30, 40)]});
+// ---- thermal ----
+def('thermal_ground', {prefix: 'TG', cat: 'thermal', W: 40, H: 30, ports: [port('th', 'p', 20, 0)]});
+def('ambient', {prefix: 'AMB', cat: 'thermal', W: 40, H: 40, ports: [port('th', 'p', 20, 0)], params: {T: num('25', '°C')}, val: ['T', '°C']});
+def('thermal_resistor', {prefix: 'RT', cat: 'thermal', ports: E2('p', 'n', 'th'), params: {R: num('1', 'K/W')}, val: ['R', 'K/W']});
+def('thermal_capacitor', {prefix: 'CT', cat: 'thermal', W: 40, H: 40, ports: [port('th', 'p', 20, 0)], params: {C: num('10', 'J/K'), T0: num('25', '°C')}, val: ['C', 'J/K']});
+def('heatsink', {prefix: 'HS', cat: 'thermal', W: 60, H: 50, ports: [port('th', 'p', 30, 0)], params: {Rth: num('0.1', 'K/W'), Cth: num('500', 'J/K'), Tamb: num('40', '°C')}, val: ['Rth', 'K/W']});
+def('temp_sensor', {prefix: 'TSN', cat: 'thermal', ports: [port('th', 'p', 0, 20), port('out', 'T', 60, 20)]});
+// ---- signal blocks ----
+const block = (type, ins, outs, o = {}) => { const b = blockPorts(ins, outs, o.W ?? 80, o.centre); def(type, {...o, W: b.W, H: b.H, ports: b.ports}); };
+block('constant', [], ['y'], {prefix: 'K', cat: 'sources', params: {value: txt('1')}, val: ['value', '']});
+block('step', [], ['y'], {prefix: 'ST', cat: 'sources', params: {t0: num('0', 's'), before: txt('0'), after: txt('1')}});
+block('sine', [], ['y'], {prefix: 'SIN', cat: 'sources', params: {amp: txt('1'), f: num('50', 'Hz'), phase: num('0', '°'), offset: txt('0')}});
+block('ramp', [], ['y'], {prefix: 'RMP', cat: 'sources', params: {slope: txt('1'), t0: num('0', 's')}});
+block('carrier', [], ['y'], {prefix: 'CAR', cat: 'sources', params: {f: num('10e3', 'Hz'), min: txt('-1'), max: txt('1'), phase: num('0', '°')}, val: ['f', 'Hz']});
+block('gain', ['u'], ['y'], {prefix: 'G', cat: 'math', params: {K: txt('1')}, val: ['K', '']});
+dynBlock('sum', (p) => ({ins: seqIds('u', signsCount(p)), outs: ['y']}), {prefix: 'SUM', cat: 'math', centre: true, params: {signs: txt('+-')}, val: ['signs', '']});
+dynBlock('product', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'PR', cat: 'math', centre: true, params: {n: count(2, 2, MAXN)}});
+block('saturation', ['u'], ['y'], {prefix: 'SAT', cat: 'math', params: {lower: txt('-1'), upper: txt('1')}});
+block('dynamic_saturation', ['u', 'up', 'lo'], ['y'], {prefix: 'DSAT', cat: 'math'});
+block('rate_limiter', ['u'], ['y'], {prefix: 'RL', cat: 'math', params: {rising: txt('1e3'), falling: txt('-1e3'), y0: txt('0')}});
+block('deadzone', ['u'], ['y'], {prefix: 'DZ', cat: 'math', params: {start: txt('-0.5'), end: txt('0.5')}});
+block('relay', ['u'], ['y'], {prefix: 'RLY', cat: 'math', params: {on: txt('0.5'), off: txt('-0.5'), yon: txt('1'), yoff: txt('0'), y0: txt('0')}});
+block('backlash', ['u'], ['y'], {prefix: 'BKL', cat: 'math', params: {width: txt('0.2'), y0: txt('0')}});
+block('abc2dq', ['abc', 'theta'], ['dq'], {prefix: 'PK', cat: 'math'});
+block('dq2abc', ['dq', 'theta'], ['abc'], {prefix: 'IPK', cat: 'math'});
+block('tf', ['u'], ['y'], {prefix: 'TF', cat: 'continuous', params: {num: txt('[1]'), den: txt('[1e-3 1]')}});
+block('ss', ['u'], ['y'], {prefix: 'SS', cat: 'continuous', params: {A: txt('[0 1; -100 -2]'), B: txt('[0; 1]'), C: txt('[1 0]'), D: txt('0'), x0: txt('0')}});
+block('integrator', ['u'], ['y'], {prefix: 'INT', cat: 'continuous', params: {x0: txt('0'), lower: txt('-inf'), upper: txt('inf')}});
+block('dtf', ['u'], ['y'], {prefix: 'DTF', cat: 'discrete', params: {num: txt('[1]'), den: txt('[1 -0.5]'), Ts: num('1e-4', 's')}});
+block('dss', ['u'], ['y'], {prefix: 'DSS', cat: 'discrete', params: {A: txt('[0.9]'), B: txt('[1]'), C: txt('[1]'), D: txt('0'), x0: txt('0'), Ts: num('1e-4', 's')}});
+block('zoh', ['u'], ['y'], {prefix: 'ZOH', cat: 'discrete', params: {Ts: num('1e-4', 's')}, val: ['Ts', 's']});
+block('delay', ['u'], ['y'], {prefix: 'DLY', cat: 'discrete', params: {Ts: num('1e-4', 's'), x0: txt('0')}, val: ['Ts', 's']});
+block('quantizer', ['u'], ['y'], {prefix: 'QZ', cat: 'discrete', params: {q: txt('0.1')}, val: ['q', '']});
+block('compare', ['a', 'b'], ['y'], {prefix: 'CMP', cat: 'logic', params: {op: {type: 'enum', options: OPS, default: '>'}}});
+block('not', ['u'], ['y'], {prefix: 'NOT', cat: 'logic'});
+block('pwm', ['m', 'c'], ['g', 'gn'], {prefix: 'PWM', cat: 'logic', params: {deadTime: num('0', 's')}});
+dynBlock('mux', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'MUX', cat: 'routing', centre: true, W: 60, params: {n: count(2, 2, MAXN)}});
+dynBlock('demux', (p) => ({ins: ['u'], outs: seqIds('y', countOf(p, 'n'))}), {prefix: 'DMX', cat: 'routing', centre: true, W: 60, params: {n: count(2, 2, MAXN)}});
+// ---- signal utilities (selector / logic / minmax / mathfn / sigswitch): pins follow a parameter (mode, n, fn) ----
+const LOGIC_OPS = ['and', 'or', 'xor', 'nand', 'nor'];
+const MATH_FNS = ['abs', 'sqrt', 'exp', 'log', 'sin', 'cos', 'tan', 'atan', 'sign', 'floor', 'ceil', 'round', 'square', 'reciprocal', 'conj', 'atan2', 'mod'];
+dynBlock('selector', (p) => ({ins: p.mode === 'port' ? ['u', 'idx'] : ['u'], outs: ['y']}), {prefix: 'SEL', cat: 'routing', params: {indices: txt('[1 2]'), mode: MODE(['fixed', 'port'], 'fixed')}});
+dynBlock('logic', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'LOG', cat: 'logic', centre: true, params: {n: count(2, 1, MAXN), op: MODE(LOGIC_OPS, 'and')}});
+dynBlock('minmax', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'MM', cat: 'math', centre: true, params: {n: count(2, 1, MAXN), op: MODE(['min', 'max'], 'min')}});
+dynBlock('mathfn', (p) => ({ins: p.fn === 'atan2' || p.fn === 'mod' ? ['u', 'v'] : ['u'], outs: ['y']}), {prefix: 'FN', cat: 'math', params: {fn: MODE(MATH_FNS, 'abs')}});
+block('sigswitch', ['u1', 'ctrl', 'u3'], ['y'], {prefix: 'SWS', cat: 'routing', params: {criterion: MODE(['>=', '>', '~=0'], '>='), threshold: num('0')}});
+// submodel external ports: one editor type per port kind (base type 'port' with portKind, see FASTSIM_ALIASES)
+const portName = {name: txt('p1')};
+def('port_e', {prefix: 'PE', cat: 'routing', W: 60, H: 40, sym: 'port', ports: [port('e', 'p', 0, 20)], params: portName, val: ['name', '']});
+def('port_m', {prefix: 'PM', cat: 'routing', W: 60, H: 40, sym: 'port', ports: [port('m', 'p', 0, 20)], params: portName, val: ['name', '']});
+def('port_th', {prefix: 'PH', cat: 'routing', W: 60, H: 40, sym: 'port', ports: [port('th', 'p', 0, 20)], params: portName, val: ['name', '']});
+def('port_in', {prefix: 'PI', cat: 'routing', W: 60, H: 40, sym: 'port', ports: [port('out', 'y', 60, 20)], params: portName, val: ['name', '']});   // external input: drives the inside
+def('port_out', {prefix: 'PO', cat: 'routing', W: 60, H: 40, sym: 'port', ports: [port('in', 'u', 0, 20)], params: portName, val: ['name', '']});
+// scripts: fn(u1..unin, t, S) -> [y1..ynout, S]
+dynBlock('script', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y', countOf(p, 'nout'))}),
+  {prefix: 'SCR', cat: 'scripts', W: 100, params: {fn: txt('myfn'), Ts: num('0', 's'), state: txt(''), nin: count(2, 1, MAXN), nout: count(2, 1, MAXN)}, val: ['fn', '']});
+block('probe', ['u'], [], {prefix: 'PRB', cat: 'sinks', W: 60, params: {name: txt('sig1')}, val: ['name', '']});
+// ---- data types (appended): complex <-> real, magnitude/angle, explicit conversion to bool/int/real/complex ----
+block('real2complex', ['re', 'im'], ['z'], {prefix: 'R2C', cat: 'math', W: 90});
+block('complex2real', ['z'], ['re', 'im'], {prefix: 'C2R', cat: 'math', W: 90});
+block('abs_angle', ['z'], ['abs', 'ang'], {prefix: 'ABA', cat: 'math', W: 90});
+block('datatype', ['u'], ['y'], {prefix: 'DT', cat: 'math', params: {to: {type: 'enum', options: ['bool', 'int', 'real', 'complex'], default: 'real'}}, val: ['to', '']});
+
+/**
+ * Editor type -> canonical FAST-SIM type and the params to add. Two kinds: (1) the former per-count types (sum3.., mux3.., script1..), registered as package aliases:
+ * documents using them are migrated by fromJSON; (2) the submodel port kinds (port_e..), which stay editor types and map to `port` + `portKind`.
+ */
+const COUNT_ALIASES = {
+  sum3: {type: 'sum'}, sum4: {type: 'sum'},
+  mux3: {type: 'mux', params: {n: 3}}, mux4: {type: 'mux', params: {n: 4}}, mux6: {type: 'mux', params: {n: 6}},
+  demux3: {type: 'demux', params: {n: 3}}, demux4: {type: 'demux', params: {n: 4}}, demux6: {type: 'demux', params: {n: 6}},
+  script1: {type: 'script', params: {nin: 1, nout: 1}}, script3: {type: 'script', params: {nin: 3, nout: 3}},
+  script4: {type: 'script', params: {nin: 4, nout: 4}}, script6: {type: 'script', params: {nin: 6, nout: 6}},
+};
+export const FASTSIM_ALIASES = Object.freeze({
+  ...COUNT_ALIASES,
+  port_e: {type: 'port', params: {portKind: 'e'}}, port_m: {type: 'port', params: {portKind: 'm'}}, port_th: {type: 'port', params: {portKind: 'th'}},
+  port_in: {type: 'port', params: {portKind: 'in'}}, port_out: {type: 'port', params: {portKind: 'out'}},
+});
+
+/** Canonical (FAST-SIM.md section 4) form of one component: aliased types become the base type + params (counts already are params). Returns a new object. */
+export function normalizeComponent(c) {
+  const alias = FASTSIM_ALIASES[c.type];
+  return alias ? {...c, type: alias.type, params: {...c.params, ...(alias.params ?? {})}} : {...c};
+}
+/** Editor document -> same document with every component in canonical form (used for the simulation payload). */
+export function normalizeDiagram(diagram) {
+  return diagram && Array.isArray(diagram.components) ? {...diagram, components: diagram.components.map(normalizeComponent)} : diagram;
+}
+
+export const FASTSIM_CATEGORIES = Object.freeze([
+  'electrical', 'nonlinear', 'power', 'machines', 'mechanical', 'thermal', 'sources', 'math', 'continuous', 'discrete', 'logic', 'routing', 'scripts', 'sinks',
+].map((id) => Object.freeze({id, types: Object.freeze(Object.entries(SPECS).filter(([, s]) => s.cat === id).map(([t]) => t))})));
+
+/**
+ * Specification (symbol size, ports, params, category) of an editor type, for the symbol renderer. Types whose pins depend on their
+ * parameters (sum, product, mux, demux, script) take the component's `params`: box and ports follow the count.
+ */
+export function getSpec(type, params) {
+  const s = SPECS[type];
+  if (!s?.layout || !params) return s;
+  try { return {...s, ...s.layout(params)}; } catch { return s; }
+}
+
+// A sum's `signs` must be one + or - per input (1..16): the number of inputs is its length.
+const derive = (type) => type === 'sum' ? (params) => { try { signsCount(params); return {}; } catch (e) { return {error: e.message}; } } : undefined;
+
+function descriptor(type, s) {
+  return {prefix: s.prefix, label: type, ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {})};
+}
+export const fastsimDomain = Object.freeze({
+  id: FASTSIM_DOMAIN_ID,
+  types: Object.freeze(Object.fromEntries(Object.entries(SPECS).map(([t, s]) => [t, descriptor(t, s)]))),
+  aliases: Object.freeze(Object.fromEntries(Object.entries(COUNT_ALIASES).map(([t, a]) => [t, Object.freeze({type: a.type, params: Object.freeze({...(a.params ?? {})})})]))),
+});

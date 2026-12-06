@@ -3,9 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { isRowEnabled, nextRowIndex } from '../experiments/script-studio/context-menu.js';
+import { isRowEnabled, nextRowIndex } from '../assets/js/ui/figures/context-menu.js';
 
-const dir = new URL('../experiments/script-studio/', import.meta.url);
+const dir = new URL('../assets/js/ui/figures/', import.meta.url);
 const read = (n) => readFile(new URL(n, dir), 'utf8');
 
 test('item de alternância (checked) é uma linha navegável comum; desativado é pulado', () => {

@@ -1,0 +1,57 @@
+% EEVL Fast Sim text model (docs/FAST-SIM-TEXT.md): RL load driven by a controlled voltage source, PI current control in a script block.
+model rl_pi
+  title en 'RL load with PI current control (text model)'
+  title pt-BR 'Carga RL com controle PI de corrente (modelo em texto)'
+  title es 'Carga RL con control PI de corriente (modelo en texto)'
+  description en 'Written entirely in text: netlist, parameters, init/functions/post scripts and simulation settings.'
+  parameters
+    R = 2          % [ohm] load resistance
+    L = 5e-3       % [H] load inductance
+    Kp = 20        % [V/A] proportional gain
+    Ki = 4000      % [V/(A s)] integral gain
+    Iref = 5       % [A] current step
+    Vmax = 50      % [V] voltage limit of the source
+  end
+  states
+    Spi = S0pi
+  end
+  init
+    Ts = 1e-4;                     % the PI runs at 10 kHz
+    S0pi = [Kp Ki Ts 0 -Vmax Vmax];  % [Kp Ki Ts integrator umin umax]
+    fprintf('tau = L/R = %g ms\n', 1e3*L/R);
+  end
+  functions
+    function [v, S] = picur(i, iref, t, S)
+      e = iref - i;
+      u = S(1)*e + S(4) + S(2)*S(3)*e;
+      v = min(max(u, S(5)), S(6));
+      if u == v
+        S(4) = S(4) + S(2)*S(3)*e;   % conditional integration (anti-windup)
+      end
+    end
+  end
+  netlist
+    Vs  = vcontrolled(p=a, n=0, u=vcmd, gain=1)
+    R1  = resistor(p=a, n=b, R=R)
+    AM1 = ammeter(p=b, n=c, i=iload)
+    L1  = inductor(p=c, n=0, L=L)
+    STP = step(y=iref, t0=0.002, before=0, after=Iref)
+    CTL = script(u1=iload, u2=iref, y1=vcmd, nin=2, nout=1, fn='picur', Ts=Ts, state='Spi')
+    P1  = probe(u=iload, name='i')
+    P2  = probe(u=iref, name='iref')
+    P3  = probe(u=vcmd, name='v')
+  end
+  post
+    figure(1);
+    subplot(2,1,1); plot(t, i, t, iref); ylabel('A'); title('Load current'); grid on;
+    subplot(2,1,2); plot(t, v); xlabel('t (s)'); ylabel('V'); title('Source voltage'); grid on;
+    fprintf('final current = %.3f A (reference %.1f A)\n', i(end), Iref);
+  end
+  simulation tStop=0.02 dt=1e-5 decimation=5
+  layout
+    Vs at (100, 120) rot 90
+    R1 at (240, 80)
+    AM1 at (400, 80)
+    L1 at (560, 120) rot 90
+  end
+end

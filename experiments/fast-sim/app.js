@@ -1,0 +1,605 @@
+// EEVL Fast Sim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
+// switched-systems simulator (docs/FAST-SIM.md). The diagram is the generic editor (assets/js/editor/) with the `fastsim` domain; the model
+// is the `eevl-fastsim-model` JSON of section 3. The simulation runs in a module Worker (assets/js/fastsim/sim-worker.js). No eval, no innerHTML.
+import {createDocument, fromJSON, emptyState} from '../../assets/js/editor/document.js?v=1.1.136';
+import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.136';
+import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID} from '../../assets/js/editor/domains/fastsim.js?v=1.1.136';
+import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.136';
+import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.136';
+import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.90';
+import {tranWaveformSpec} from '../../assets/js/circuits/analysis-figures.js';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.136';
+import {initShell, SPEC} from '../../assets/js/ui/editor-shell.js?v=1.1.136';
+import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.136';
+import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.136';
+import {createModelPanel} from './model-panel.js?v=1.1.136';
+import {createCodeEditor} from './code-editor.js?v=1.1.136';
+import {createSubmodelPanel} from './submodel-panel.js?v=1.1.136';
+import {createFastsimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, KEY_RE} from '../../assets/js/fastsim/submodel.js';
+import {flattenModel} from '../../assets/js/fastsim/model.js';
+import {EXAMPLES, fetchExample} from './examples.js?v=1.1.136';
+import {parseModelText, printModelText, mergeTextIntoModel} from '../../assets/js/fastsim/text-model.js?v=1.1.136';
+
+const LANGS = ['pt-BR', 'en', 'es'];
+const WORKER_URL = new URL('../../assets/js/fastsim/sim-worker.js', import.meta.url);
+const $ = (sel) => document.querySelector(sel);
+const el = (tag, props = {}, text) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) if (v !== undefined && v !== false) e.setAttribute(k, v === true ? '' : String(v));
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+const store = {get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* blocked */ } }};
+
+// ---------- i18n (per-app locales.json: {lang:{key:text}}, "{name}" placeholders, fallback en -> key) ----------
+let locales = {en: {}}, lang = 'en';
+const tr = (key, params = {}) => {
+  const raw = locales[lang]?.[key] ?? locales.en?.[key] ?? key;
+  return raw.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
+};
+const i18n = {t: tr};
+function resolveLanguage() {
+  const saved = store.get('eevl-language');
+  if (LANGS.includes(saved)) return saved;
+  const b = (navigator.language || 'en').toLowerCase();
+  return b.startsWith('pt') ? 'pt-BR' : b.startsWith('es') ? 'es' : 'en';
+}
+function translateStatic() {
+  document.documentElement.lang = lang;
+  document.title = tr('pageTitle');
+  for (const n of document.querySelectorAll('[data-m]')) if (!n.dataset.icon) n.textContent = tr(n.dataset.m);
+  for (const n of document.querySelectorAll('[data-icon]')) {
+    const label = tr(n.dataset.m), tip = n.dataset.mTip ? tr(n.dataset.mTip) : label;
+    n.title = tip; n.setAttribute('aria-label', label);
+  }
+  for (const n of document.querySelectorAll('[data-m-title]')) n.title = tr(n.dataset.mTitle);
+  for (const n of document.querySelectorAll('[data-m-ph]')) n.placeholder = tr(n.dataset.mPh);
+  for (const n of document.querySelectorAll('[data-m-aria]')) n.setAttribute('aria-label', tr(n.dataset.mAria));
+  const list = $('#help-list'); list.replaceChildren();
+  for (let i = 1; i <= 6; i++) list.append(el('li', {}, tr('help.' + i)));
+}
+const system = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme(v) { document.documentElement.dataset.theme = v === 'auto' ? (system.matches ? 'dark' : 'light') : v; }
+
+// ---------- diagram editor ----------
+const registry = createFastsimRegistry();
+const doc = createDocument({domain: FASTSIM_DOMAIN_ID, registry});
+const stack = createCommandStack(doc);
+let view, shell, mobile, figures, modelPanel, subPanel, codeEditor, textEditor, textDirty = false, textConfirm = null, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
+
+const typeLabel = (name) => { const s = tr('type.' + name); return s === 'type.' + name ? registry.getType(name).label : s; };
+const defaultParams = (d) => Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]));
+function previewSvg(name) {
+  const d = registry.getType(name), out = fastsimSymbolRenderer({id: 'P', type: name, domainId: d.domainId, position: {x: 0, y: 0}, rotation: 0, mirror: false, params: defaultParams(d)});
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), m = 6;
+  svg.setAttribute('viewBox', `${out.bbox.x - m} ${out.bbox.y - m} ${out.bbox.w + 2 * m} ${out.bbox.h + 2 * m}`);
+  svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false'); svg.append(out.node);
+  return svg;
+}
+function buildPalette() {
+  const box = $('#palette'); box.replaceChildren();
+  for (const cat of FASTSIM_CATEGORIES) {
+    const sec = el('section', {class: 'fs-cat', 'data-cat': cat.id, 'aria-labelledby': 'fs-cat-' + cat.id}), grid = el('div', {class: 'ce-palette-list'});
+    sec.append(el('h3', {id: 'fs-cat-' + cat.id}, tr('cat.' + cat.id)), grid);
+    for (const name of cat.types) {
+      const b = el('button', {type: 'button', class: 'ce-pal', 'data-type': name, 'aria-pressed': String(activeType === name)});
+      try { b.append(previewSvg(name)); } catch (e) { console.warn('preview', name, e); }
+      b.append(el('span', {}, typeLabel(name)));
+      b.addEventListener('click', () => { activeType = name; view.setTool('insert', {type: name, keep: !mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
+      grid.append(b);
+    }
+    box.append(sec);
+  }
+  const subKeys = Object.keys(model.submodels ?? {}).filter((k) => registry.hasType(subTypeName(k)));
+  if (subKeys.length) {
+    const sec = el('section', {class: 'fs-cat', 'data-cat': 'submodels', 'aria-labelledby': 'fs-cat-submodels'}), grid = el('div', {class: 'ce-palette-list'});
+    sec.append(el('h3', {id: 'fs-cat-submodels'}, tr('cat.submodels')), grid);
+    for (const k of subKeys) {
+      const name = subTypeName(k), b = el('button', {type: 'button', class: 'ce-pal', 'data-type': name, 'aria-pressed': String(activeType === name)});
+      try { b.append(previewSvg(name)); } catch (e) { console.warn('preview', name, e); }
+      b.append(el('span', {}, k));
+      b.addEventListener('click', () => { activeType = name; view.setTool('insert', {type: name, keep: !mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
+      grid.append(b);
+    }
+    box.append(sec);
+  }
+  filterPalette();
+}
+const fold = (x) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+function filterPalette() {
+  const q = fold($('#palette-search').value.trim());
+  let shown = 0;
+  for (const sec of document.querySelectorAll('.fs-cat')) {
+    let any = 0;
+    for (const b of sec.querySelectorAll('.ce-pal')) { const hit = !q || fold(b.textContent).includes(q) || fold(b.dataset.type).includes(q) || fold(tr('cat.' + sec.dataset.cat)).includes(q); b.hidden = !hit; if (hit) any++; }
+    sec.hidden = !any; shown += any;
+  }
+  $('#palette-none').hidden = shown > 0;
+}
+function markPalette() { for (const b of document.querySelectorAll('.ce-pal')) b.setAttribute('aria-pressed', String(b.dataset.type === activeType)); }
+function syncToolButtons() {
+  const tool = view.getTool();
+  for (const [id, t] of [['select', 'select'], ['wire', 'wire'], ['erase', 'erase']]) $('#tool-' + id).setAttribute('aria-pressed', String(tool === t));
+  if (tool !== 'insert') activeType = null;
+  markPalette();
+}
+const syncHistory = () => { $('#act-undo').disabled = !stack.canUndo; $('#act-redo').disabled = !stack.canRedo; };
+
+// ---------- status, console ----------
+const say = (text) => { $('#run-status').textContent = text; };
+const CONSOLE_MAX = 2000;
+function log(text, kind = 'info') {
+  const out = $('#console-out'), line = el('span', {class: 'fs-line', 'data-kind': kind}, `[${new Date().toLocaleTimeString(lang)}] ${text}\n`);
+  out.append(line);
+  while (out.childElementCount > CONSOLE_MAX) out.firstElementChild.remove();
+  out.scrollTop = out.scrollHeight;
+}
+
+// ---------- model <-> UI ----------
+/** The whole model as it is now: tables + scripts + settings + the diagram (the editor's own JSON). */
+const ctxModel = () => (path.length ? model.submodels[path.at(-1)] : model);
+/** Copies the UI (tables, current script, diagram) into the model being edited: the root model or the open submodel. */
+function captureContext() {
+  const c = ctxModel();
+  Object.assign(c, modelPanel.getTables(c));
+  c.scripts = {...c.scripts, [script]: codeEditor ? codeEditor.getText() : (c.scripts?.[script] ?? '')};
+  c.diagram = c.netlist ? null : doc.toJSON();   // netlist mode (text): the netlist is authoritative, there is no diagram to capture
+  if (!path.length) { c.format = MODEL_FORMAT; c.version = MODEL_VERSION; }
+  return c;
+}
+/** The whole model as it is now (the root model, also while a submodel is open: the root diagram was saved when the submodel was entered). */
+function buildModel() { captureContext(); return model; }
+const normalizeSub = (s) => Object.assign(s, {constants: s.constants ?? {}, parameters: s.parameters ?? {}, states: s.states ?? {}, title: s.title ?? {}, description: s.description ?? {},
+  scripts: {init: '', functions: '', post: '', ...(s.scripts ?? {})}, external: s.external ?? {ports: [], symbol: {}}, submodels: s.submodels ?? {}});
+function showSimFields() {
+  const host = $('#sim-fields'); host.replaceChildren();
+  const advanced = el('details', {class: 'fs-adv'}, ''); advanced.append(el('summary', {}, tr('sim.advanced')));
+  for (const f of SIM_FIELDS) {
+    const id = 'sim-' + f.key, err = el('p', {class: 'ce-sim-err', id: id + '-err', hidden: true});
+    const input = el('input', {id, type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': err.id, 'data-key': f.key});
+    input.value = String(model.simulation[f.key]);
+    input.addEventListener('input', () => {
+      const v = Number(input.value.trim().replace(',', '.'));
+      const ok = input.value.trim() !== '' && Number.isFinite(v) && v >= f.min && (f.min > 0 || v > 0) && (!f.int || Number.isInteger(v)) && (f.max === undefined || v <= f.max);
+      input.toggleAttribute('aria-invalid', !ok); if (!ok) input.setAttribute('aria-invalid', 'true');
+      err.hidden = ok; err.textContent = ok ? '' : tr('sim.invalid', {name: tr('sim.' + f.key)});
+      if (ok) model.simulation = {...model.simulation, [f.key]: v};
+    });
+    const field = el('div', {class: 'ce-sim-field'});
+    field.append(el('label', {for: id}, tr('sim.' + f.key)), input, err);
+    if (f.advanced) { field.append(el('p', {class: 'ce-hint'}, tr('sim.' + f.key + 'Hint'))); advanced.append(field); } else host.append(field);
+    if (f.key === 'dt') for (const k of SIM_FLAGS) {
+      const cid = 'sim-' + k, box = el('input', {id: cid, type: 'checkbox', 'data-key': k, 'aria-describedby': cid + '-hint'});
+      box.checked = !!model.simulation[k];
+      box.addEventListener('change', () => { model.simulation = {...model.simulation, [k]: box.checked}; });
+      const row = el('div', {class: 'ce-sim-field fs-check'});
+      row.append(box, el('label', {for: cid}, tr('sim.' + k)), el('p', {class: 'ce-hint', id: cid + '-hint'}, tr('sim.' + k + 'Hint')));
+      host.append(row);
+    }
+  }
+  host.append(advanced);
+}
+const simValid = () => !document.querySelector('#sim-fields [aria-invalid="true"]');
+function showScript() {
+  codeEditor?.setLabel(tr('script.' + script));
+  $('#script-hint').textContent = tr(`script.${script}Hint`);
+}
+function selectScript(key) {
+  if (codeEditor) ctxModel().scripts[script] = codeEditor.getText();
+  script = key;
+  codeEditor?.setText(ctxModel().scripts[key] ?? ''); showScript();
+}
+/** Put a validated model in every part of the page (tables, scripts, settings, diagram) as one undoable diagram change. */
+function loadModel(m, undoLabel) {
+  let loaded = null;
+  const previous = registry.submodels;
+  const subs = Object.fromEntries(Object.entries(m.submodels ?? {}).map(([k, s]) => [k, normalizeSub(s)]));
+  registry.setSubmodels(subs);
+  try { if (m.diagram) loaded = fromJSON(m.diagram, registry); }   // throws EditorError with a readable message: nothing changes then
+  catch (e) { registry.setSubmodels(previous); throw e; }
+  model = {...m, submodels: subs, scripts: {...m.scripts}, simulation: {...m.simulation}};
+  path = [];
+  stack.applyState(loaded ? loaded.state : emptyState(FASTSIM_DOMAIN_ID), undoLabel);
+  stack.clearHistory(); syncHistory();
+  modelPanel.setModel(model); showSimFields();
+  codeEditor?.setText(model.scripts[script] ?? '');
+  buildPalette(); renderCrumb(); subPanel?.refresh();
+  view.fit(); view.svg.focus({preventScroll: true});
+  refreshTextState();
+}
+
+// ---------- submodels: navigation, creation, rename, delete ----------
+function renderCrumb() {
+  const nav = $('#crumb'); nav.replaceChildren();
+  const items = [{label: tr('sub.rootModel'), depth: 0}, ...path.map((k, i) => ({label: k, depth: i + 1}))];
+  items.forEach((it, i) => {
+    if (i) nav.append(el('span', {class: 'fs-crumb-sep', 'aria-hidden': 'true'}, '›'));
+    const last = i === items.length - 1, b = el('button', {type: 'button', class: 'ce-btn fs-crumb-btn', 'data-depth': it.depth, 'aria-current': last ? 'page' : undefined}, it.label);
+    if (last) b.disabled = true; else b.addEventListener('click', () => goToDepth(it.depth));
+    nav.append(b);
+  });
+}
+/** Puts the context model (root or submodel) in every part of the page. */
+function showContext(label) {
+  const c = ctxModel(); if (path.length) normalizeSub(c);
+  const loaded = c.diagram ? fromJSON(c.diagram, registry) : null;
+  stack.applyState(loaded ? loaded.state : emptyState(FASTSIM_DOMAIN_ID), label);
+  stack.clearHistory(); syncHistory();
+  modelPanel.setModel(c);
+  codeEditor?.setText(c.scripts?.[script] ?? '');
+  buildPalette(); renderCrumb(); subPanel.refresh(); view.fit(); view.svg.focus({preventScroll: true});
+}
+function openSub(key) {
+  if (!model.submodels[key]) return;
+  if (modelPanel.hasErrors()) { say(tr('run.invalid', {message: tr('tab.model')})); return; }
+  captureContext();
+  path.push(key);
+  showContext(tr('sub.openUndo', {name: key}));
+  say(tr('sub.opened', {name: key}));
+}
+/** Saves the open submodel and returns to depth `depth` (0 = root model): instances are reconciled with the new interface. */
+function goToDepth(depth) {
+  if (depth >= path.length) return;
+  if (modelPanel.hasErrors()) { say(tr('run.invalid', {message: tr('tab.model')})); return; }
+  captureContext();
+  registry.setSubmodels(model.submodels);
+  reconcileModel(model);
+  while (path.length > depth) path.pop();
+  showContext(tr('sub.closeUndo'));
+  say(tr('sub.closed'));
+}
+const instanceKeyAt = (k) => { const id = k?.startsWith('c:') ? k.slice(2) : null; return id ? subKeyOf(doc.getComponent(id)?.type) : null; };
+function openSelected() {
+  const key = selectedKeys.map(instanceKeyAt).find(Boolean);
+  if (key) openSub(key); else subPanel.error(tr('sub.noInstance'));
+}
+function checkNewKey(key) {
+  if (!KEY_RE.test(key)) { subPanel.error(tr('sub.badKey')); return false; }
+  if (model.submodels[key]) { subPanel.error(tr('sub.exists', {name: key})); return false; }
+  subPanel.error(''); return true;
+}
+function createSubmodel(key) {
+  if (!checkNewKey(key)) return;
+  captureContext();
+  model.submodels[key] = normalizeSub(newSubmodel(key));
+  registry.setSubmodels(model.submodels);
+  buildPalette(); subPanel.refresh(); say(tr('sub.created', {name: key}));
+}
+function submodelFromSelection(key) {
+  if (!checkNewKey(key)) return;
+  const ids = selectedKeys.filter((k) => k.startsWith('c:')).map((k) => k.slice(2));
+  if (!ids.length) { subPanel.error(tr('sub.nothingSelected')); return; }
+  try {
+    const c = captureContext(), lib = model.submodels;
+    const r = extractSubmodel({diagram: c.diagram, selection: ids, key, parent: {constants: c.constants, parameters: c.parameters, states: c.states}, submodels: lib});
+    const next = {...lib, [key]: normalizeSub(r.submodel)};
+    const check = sameConnectivity(flattenModel(c, lib), flattenModel({...c, diagram: r.diagram}, next), r.instanceId);
+    if (!check.ok) throw new Error(tr('sub.verifyFail', {detail: [...check.missing, ...check.extra].slice(0, 3).join(' | ')}));
+    registry.setSubmodels(next);
+    model.submodels = next;
+    stack.applyState(fromJSON(r.diagram, registry).state, tr('sub.extractUndo', {name: key}));
+    c.diagram = r.diagram;
+    buildPalette(); subPanel.refresh(); syncHistory();
+    say(tr('sub.extracted', {name: key, id: r.instanceId, n: ids.length}));
+  } catch (e) { registry.setSubmodels(model.submodels); subPanel.error(String(e?.message ?? e)); }
+}
+function renameSub(from, to) {
+  if (path.length) { subPanel.error(tr('sub.onlyRoot')); return; }
+  if (!KEY_RE.test(to)) { subPanel.error(tr('sub.badKey')); return; }
+  if (to !== from && model.submodels[to]) { subPanel.error(tr('sub.exists', {name: to})); return; }
+  captureContext();
+  renameSubmodel(model, from, to);
+  registry.setSubmodels(model.submodels);
+  showContext(tr('sub.renameUndo')); subPanel.error(''); say(tr('sub.renamed', {from, to}));
+}
+function deleteSub(key) {
+  if (path.length) { subPanel.error(tr('sub.onlyRoot')); return; }
+  captureContext();
+  const users = submodelUsers(model, key);
+  if (users.length) { subPanel.error(tr('sub.inUse', {name: key, users: users.map((u) => u || tr('sub.rootModel')).join(', ')})); return; }
+  delete model.submodels[key];
+  registry.setSubmodels(model.submodels);
+  buildPalette(); subPanel.refresh(); subPanel.error(''); say(tr('sub.deleted', {name: key}));
+}
+
+// ---------- files ----------
+function download(name, mime, text) {
+  const url = URL.createObjectURL(new Blob([text], {type: mime + ';charset=utf-8'}));
+  const a = el('a', {href: url, download: name}); document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+function saveModelFile() {
+  const m = buildModel(), name = fileStem(m) + '.json';
+  download(name, 'application/json', JSON.stringify(m, null, 1) + '\n'); say(tr('file.saved', {name}));
+}
+/** Opens model text (JSON). Returns {ok, message?}. */
+function openModelText(text, name) {
+  try {
+    if (text.length > MAX_FILE_BYTES) throw new Error(tr('file.tooBig', {mb: MAX_FILE_BYTES / 1048576}));
+    const isText = /\.(evlm|eevl)$/i.test(name) || /^(\s|%[^\n]*\n)*model\b/.test(text);
+    if (isText) {
+      const parsed = parseModelText(text, {lang});
+      textEditor?.setText(text); textDirty = true; showProblems(parsed.errors, parsed.warnings);
+      if (!parsed.ok) { selectTab('edit', 'text'); throw new Error(tr('text.item', parsed.errors[0])); }
+      const merged = mergeTextIntoModel(null, parsed);   // text-only models get a diagram from the shared auto-layout
+      for (const w of merged.warnings) log(w, 'warn');
+      const r = checkModel(merged.model);
+      if (!r.ok) throw new Error(r.message);
+      loadModel(r.model, tr('file.openUndo'));
+      textEditor?.setText(text); textDirty = false; showProblems([], parsed.warnings);
+      say(merged.mode === 'generated' ? tr('text.appliedLayout', {placed: merged.layout.placed, nets: merged.layout.netsRouted}) : tr('text.loadedAsText'));
+      return {ok: true};
+    }
+    const r = checkModel(JSON.parse(text));
+    if (!r.ok) throw new Error(r.message);
+    loadModel(r.model, tr('file.openUndo'));
+  } catch (e) {
+    const message = String(e?.message ?? e); say(tr('file.error', {name, message})); log(tr('file.error', {name, message}), 'error');
+    return {ok: false, message};
+  }
+  say(tr('file.opened', {name})); log(tr('file.opened', {name}));
+  return {ok: true};
+}
+function newModelAction() { loadModel(newModel(), tr('file.newUndo')); say(tr('file.newDone')); }
+function fillExamples() {
+  const sel = $('#example-select');
+  sel.replaceChildren(el('option', {value: ''}, tr('tb.examples')), ...EXAMPLES.map((e) => el('option', {value: e.id}, tr('example.name.' + e.id))));
+  sel.value = ''; sel.setAttribute('aria-label', tr('tb.examplesTip'));
+}
+async function openExample(id) {
+  const ex = EXAMPLES.find((e) => e.id === id); if (!ex) return {ok: false};
+  const name = tr('example.name.' + id);
+  say(tr('example.loading'));
+  try { const data = await fetchExample(ex); return openModelText(typeof data === 'string' ? data : JSON.stringify(data), ex.format === 'text' ? `${id}.evlm` : name); }
+  catch (e) { const message = String(e?.message ?? e); say(tr('example.error', {name, message})); log(tr('example.error', {name, message}), 'error'); return {ok: false, message}; }
+}
+
+// ---------- text tab (docs/FAST-SIM-TEXT.md) ----------
+/** Lists errors and warnings under the editor (text + line/column, no innerHTML). */
+function showProblems(errors, warnings = []) {
+  const box = $('#text-problems'); box.replaceChildren();
+  for (const [list, key, kind] of [[errors, 'text.errors', 'error'], [warnings, 'text.warnings', 'warn']]) {
+    if (!list.length) continue;
+    const ul = el('ul'); for (const e of list.slice(0, 50)) ul.append(el('li', {'data-kind': kind}, tr('text.item', e)));
+    box.append(el('h4', {}, tr(key, {n: list.length})), ul);
+  }
+  box.hidden = !box.childElementCount;
+}
+/** Shows the netlist-mode notice (no diagram) in the Text tab. */
+function refreshTextState() {
+  const n = $('#text-notice'), mode = !!(model.netlist && !model.diagram);
+  n.hidden = !mode; n.textContent = mode ? tr('text.netlistMode') : '';
+  textConfirm = null;
+}
+const printOpts = () => ({wires: !!$('#text-wires')?.checked});
+function generateText() {
+  if (path.length) { say(tr('text.inSubmodel')); return; }
+  try { textEditor.setText(printModelText(buildModel(), printOpts())); textDirty = false; showProblems([], []); textConfirm = null; say(tr('text.generated')); }
+  catch (e) { const message = String(e?.message ?? e); say(message); log(message, 'error'); }
+}
+function applyText() {
+  if (path.length) { say(tr('text.inSubmodel')); return; }
+  const text = textEditor.getText(), parsed = parseModelText(text, {lang});
+  showProblems(parsed.errors, parsed.warnings);
+  if (!parsed.ok) { say(tr('text.item', parsed.errors[0])); return; }
+  const current = buildModel(), merged = mergeTextIntoModel(current.diagram || current.netlist ? current : null, parsed);
+  for (const w of merged.warnings) log(w, 'warn');
+  const r = checkModel(merged.model);
+  if (!r.ok) { say(tr('run.invalid', {message: r.message})); return; }
+  try { loadModel(r.model, tr('file.openUndo')); } catch (e) { say(String(e?.message ?? e)); return; }
+  textEditor.setText(text); textDirty = false; showProblems([], parsed.warnings);
+  const msg = merged.mode === 'patched' ? tr('text.appliedPatched', {n: merged.changes}) : merged.mode === 'netlist' ? tr('text.appliedNetlist') : tr('text.appliedLayout', {placed: merged.layout.placed, nets: merged.layout.netsRouted});
+  say(msg); log(msg);
+}
+function saveText() {
+  const text = textEditor.getText(), name = fileStem(model) + '.evlm';
+  download(name, 'text/plain', text); say(tr('file.saved', {name}));
+}
+
+// ---------- simulation (module Worker) ----------
+let worker = null, runId = 0, shownFigs = [], nextFig = 1;
+const running = () => worker !== null;
+const DISPLAY_CUT = /^(série|superfície|series|surface|serie|superficie)\b.*(reduzid|reduced|reducid)/i;   // Script Studio's per-series "reduced for display" warnings (emitted by the figure runtime)
+const REC_LINE = /^(mechanical|thermal|electrical): τmin=/;
+/** Fills the results panel with the engine's recommendation lines and final statistics. */
+function showStats(stats, recs) {
+  const box = $('#run-stats'), body = $('#run-stats-body'); body.replaceChildren();
+  const nf = new Intl.NumberFormat(lang), s = stats ?? {};
+  const rows = [];
+  if (Number.isFinite(s.steps)) rows.push(['stats.steps', nf.format(s.steps)]);
+  if (Number.isFinite(s.wallMs)) rows.push(['stats.wall', `${nf.format(Math.round(s.wallMs) / 1000)} s`]);
+  if (Number.isFinite(s.steps) && s.wallMs > 0) rows.push(['stats.rate', nf.format(Math.round(s.steps / (s.wallMs / 1000)))]);
+  if (Number.isFinite(s.topologies)) rows.push(['stats.topologies', nf.format(s.topologies)]);
+  if (Number.isFinite(s.cacheHits)) rows.push(['stats.cacheHits', nf.format(s.cacheHits) + (Number.isFinite(s.cacheMisses) ? ` / ${nf.format(s.cacheMisses)}` : '')]);
+  if (Number.isFinite(s.scriptCalls)) rows.push(['stats.scripts', nf.format(s.scriptCalls)]);
+  if (Number.isFinite(s.mechDecimation)) rows.push(['stats.decimations', tr('stats.decimationsValue', {m: s.mechDecimation, t: s.thermalDecimation, d: model.simulation.decimation})]);
+  if ('switchingEvents' in s) rows.push(['stats.events', s.switchingEvents ? tr('stats.eventsValue', {n: nf.format(s.events ?? 0)}) : tr('stats.off')]);
+  for (const [k, v] of rows) { const tr0 = el('tr'); tr0.append(el('th', {scope: 'row'}, tr(k)), el('td', {}, v)); body.append(tr0); }
+  const list = $('#run-recs-list'); list.replaceChildren(...recs.map((t) => el('li', {}, t)));
+  $('#run-recs').hidden = !recs.length;
+  box.hidden = !rows.length && !recs.length;
+}
+function setRunning(on) {
+  $('#run-sim').disabled = on; $('#stop-sim').hidden = !on; $('#run-progress').hidden = !on;
+  if (on) $('#run-progress').value = 0;
+}
+function endRun() { if (worker) { worker.terminate(); worker = null; } setRunning(false); }
+/** Figures from the worker (messages {type:'fig',ops,current}, bare ops, or specs) or, without any, one figure of the recorded scalar signals. */
+function showResults(result) {
+  const ops = [], close = shownFigs.map((id) => ({op: 'close', id}));
+  const direct = [];
+  for (const f of Array.isArray(result.figures) ? result.figures : []) {
+    if (f?.type === 'fig') direct.push(f);
+    else if (f?.op) ops.push(f);
+    else if (f?.axes) { const id = f.id ?? nextFig++; ops.push({op: 'set', id, spec: {...f, id}}); }
+  }
+  let any = direct.length > 0 || ops.length > 0;
+  if (close.length) figures.apply({type: 'fig', ops: close, current: 0});
+  shownFigs = [];
+  for (const m of direct) { figures.apply(m); for (const o of m.ops ?? []) if (o.op === 'set') shownFigs.push(o.id); }
+  if (ops.length) { figures.apply({type: 'fig', ops, current: ops.findLast((o) => o.op === 'set')?.id ?? 0}); for (const o of ops) if (o.op === 'set') shownFigs.push(o.id); }
+  if (!any && result.t && result.signals) {
+    const nodes = Object.keys(result.signals).filter((k) => result.signals[k] && typeof result.signals[k][0] === 'number');
+    if (nodes.length) {
+      const id = nextFig++;
+      const {spec} = tranWaveformSpec({nodes, time: result.t, nodeVoltages: result.signals}, {id, labels: {time: tr('run.timeAxis'), volt: '', title: tr('run.signalsFig')}});
+      figures.apply({type: 'fig', ops: [{op: 'set', id, spec: {...spec, id}}], current: id}); shownFigs.push(id); any = true;
+      log(tr('run.noFigures'));
+    }
+  }
+  return any;
+}
+async function runSimulation() {
+  if (running()) return;
+  if (modelPanel.hasErrors() || !simValid()) { const m = tr('run.invalid', {message: modelPanel.hasErrors() ? tr('tab.model') : tr('tab.sim')}); say(m); log(m, 'error'); return; }
+  if (path.length) { const m = tr('sub.runInRoot'); say(m); log(m, 'warn'); return; }
+  if (!doc.state.components.length && !model.netlist?.components?.length) { say(tr('run.empty')); log(tr('run.empty'), 'warn'); return; }
+  const m = buildModel(), check = checkModel(m);
+  if (!check.ok) { const text = tr('run.invalid', {message: check.message}); say(text); log(text, 'error'); return; }
+  const id = ++runId, t0 = performance.now(), recs = [], cut = {count: 0, max: 0};
+  $('#run-stats').hidden = true;
+  setRunning(true); say(tr('run.starting')); log(tr('run.starting'));
+  try { const head = await fetch(WORKER_URL, {method: 'HEAD', cache: 'no-cache'}); if (!head.ok) throw new Error(`HTTP ${head.status}`); }
+  catch (e) { const text = tr('run.noWorker', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); setRunning(false); return; }
+  if (id !== runId) return;
+  let w;
+  try { w = new Worker(WORKER_URL, {type: 'module'}); }
+  catch (e) { const text = tr('run.noWorker', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); setRunning(false); return; }
+  worker = w;
+  const fail = (text) => { if (worker !== w) return; endRun(); say(text); log(text, 'error'); };
+  w.onerror = (e) => { e.preventDefault?.(); fail(tr('run.noWorker', {message: e.message || e.filename || '?'})); };
+  w.onmessageerror = () => fail(tr('run.error', {message: 'message error'}));
+  w.onmessage = (ev) => {
+    if (worker !== w) return;
+    const msg = ev.data ?? {};
+    if (msg.type === 'progress') { const pct = Math.max(0, Math.min(100, Math.round((msg.fraction ?? 0) * 100))); $('#run-progress').value = pct; say(tr('run.progress', {pct})); }
+    else if (msg.type === 'log') {
+      const text = String(msg.text ?? '');
+      if (REC_LINE.test(text)) recs.push(text);
+      const m1 = DISPLAY_CUT.test(text) ? /(\d+)\D+?(\d+)/.exec(text) : null;
+      if (m1) { cut.count++; cut.max = Math.max(cut.max, Number(m1[1])); } else log(text);
+    }
+    else if (msg.type === 'error') fail(tr('run.error', {message: msg.message ?? '?'}));
+    else if (msg.type === 'result') {
+      endRun();
+      const points = msg.t?.length ?? 0, ms = Math.round(performance.now() - t0);
+      try { showResults(msg); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); }
+      if (cut.count) log(tr('run.decimatedSummary', cut), 'warn');
+      showStats(msg.stats, recs);
+      say(tr('run.done', {ms, points})); log(tr('run.done', {ms, points}));
+      if (msg.stats) log(tr('run.stats', {stats: JSON.stringify(msg.stats)}));
+      selectTab('out', 'results'); if (mobile?.isPhone()) mobile.showPanel('op');
+      window.__fastSimLastResult = msg;
+    }
+  };
+  w.postMessage(runMessage(m, m.diagram));
+}
+function stopSimulation() { if (!running()) return; runId++; endRun(); say(tr('run.cancelled')); log(tr('run.cancelled'), 'warn'); }
+
+// ---------- tabs (WAI-ARIA tablist, arrow keys) ----------
+const tabLists = {};
+function initTabs(name, list, onSelect) {
+  const tabs = [...list.querySelectorAll('[role=tab]')];
+  const select = (tab, focus = false) => {
+    for (const t of tabs) {
+      const on = t === tab; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1;
+      const pane = document.getElementById(t.getAttribute('aria-controls')); if (pane && pane.getAttribute('role') === 'tabpanel' && !tabs.every((x) => x.getAttribute('aria-controls') === t.getAttribute('aria-controls'))) pane.hidden = !on;
+    }
+    if (focus) tab.focus();
+    onSelect?.(tab);
+  };
+  list.addEventListener('click', (e) => { const t = e.target.closest('[role=tab]'); if (t) select(t); });
+  list.addEventListener('keydown', (e) => {
+    const i = tabs.indexOf(document.activeElement); if (i < 0) return;
+    const to = e.key === 'ArrowRight' ? (i + 1) % tabs.length : e.key === 'ArrowLeft' ? (i + tabs.length - 1) % tabs.length : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : -1;
+    if (to >= 0) { e.preventDefault(); select(tabs[to], true); }
+  });
+  tabLists[name] = {tabs, select};
+}
+function selectTab(group, key) {
+  const t = tabLists[group]?.tabs.find((x) => x.id === `tab-${key}`);
+  if (t) tabLists[group].select(t);
+}
+
+// ---------- inspector window (floating non-modal dialog on the selected component) ----------
+function mountInspector() {
+  const insp = view.inspector, root = insp.element, win = el('dialog', {class: 'ce-win ce-insp-win', 'aria-label': tr('inspector.title')});
+  win.append(root); document.body.append(win);
+  const place = () => {
+    const r = win.getBoundingClientRect(), cv = $('#canvas').getBoundingClientRect();
+    win.style.left = `${Math.max(4, Math.min(innerWidth - r.width - 4, cv.right - r.width - 14))}px`; win.style.top = `${Math.max(4, cv.top + 14)}px`;
+  };
+  const show = insp.show;
+  insp.show = (id) => { if (!win.open) { const was = document.activeElement; win.show(); was?.focus?.({preventScroll: true}); } show(id); if (root.hidden) win.close(); else place(); };
+  new MutationObserver(() => { const open = !root.hidden; if (open && !win.open) win.show(); else if (!open && win.open) win.close(); if (open) place(); }).observe(root, {attributes: true, attributeFilter: ['hidden']});
+  win.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); win.querySelector('.eev-inspector-x')?.click(); } });
+}
+
+// ---------- boot ----------
+async function boot() {
+  try { locales = await (await fetch('locales.json', {cache: 'no-cache'})).json(); } catch { locales = {en: {}}; }
+  lang = resolveLanguage(); $('#language').value = lang;
+  let theme = store.get('eevl-theme'); if (!['auto', 'light', 'dark'].includes(theme)) theme = 'auto';
+  $('#theme').value = theme; applyTheme(theme);
+  system.addEventListener('change', () => { if (theme === 'auto') applyTheme(theme); });
+  $('#theme').addEventListener('change', (e) => { theme = e.target.value; store.set('eevl-theme', theme); applyTheme(theme); });
+  for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
+  translateStatic(); fillExamples();
+
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, onSelection: (keys) => { selectedKeys = keys; }});
+  view.svg.addEventListener('eev-tool', syncToolButtons);
+  mountInspector();
+  const shellSpec = {...SPEC, sizes: {...SPEC.sizes, right: {...SPEC.sizes.right, def: 460}}};   // the right dock holds tables and code: wider than the circuit editor's by default
+  shell = initShell({layout: $('#ce-layout'), store, storageKey: 'eevl-fast-sim-layout', spec: shellSpec, tr});
+  mobile = initMobile({layout: $('#ce-layout'), view, secondary: ['act-new', 'act-open-file', 'act-save-file', 'example-select', 'act-mirror', 'act-zoom-out', 'act-zoom-in'], runButton: 'run-sim'});
+  buildPalette(); syncHistory();
+
+  modelPanel = createModelPanel({host: $('#pane-model'), tr, onChange: () => {}});
+  subPanel = createSubmodelPanel({host: $('#pane-model'), tr, getSubs: () => model.submodels, getPath: () => path, getContext: ctxModel, getDiagram: () => doc.toJSON(),
+    actions: {create: createSubmodel, fromSelection: submodelFromSelection, open: openSub, openSelected, rename: renameSub, remove: deleteSub, users: (k) => submodelUsers(model, k)}});
+  renderCrumb();
+  showSimFields();
+  initTabs('edit', $('[data-tabs=edit]'), (t) => { if (t.id === 'tab-scripts') codeEditor?.refresh(); if (t.id === 'tab-text') { if (!textDirty && !path.length) { try { textEditor.setText(printModelText(buildModel(), printOpts())); } catch (e) { say(String(e?.message ?? e)); } } textEditor.refresh?.(); } });
+  initTabs('out', $('[data-tabs=out]'));
+  initTabs('scripts', $('[data-tabs=scripts]'), (t) => selectScript(t.dataset.script));
+  codeEditor = await createCodeEditor({host: $('#script-host'), label: tr('script.init'), text: model.scripts.init, onChange: () => { ctxModel().scripts[script] = codeEditor.getText(); }});
+  showScript();
+  textEditor = await createCodeEditor({host: $('#text-host'), label: tr('text.label'), text: '', onChange: () => { textDirty = true; textConfirm = null; }});
+  refreshTextState();
+  figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-fast-sim-figures'});
+
+  $('#palette-search').addEventListener('input', filterPalette);
+  stack.subscribe(syncHistory);
+  stack.subscribe(() => subPanel.renderExternal());
+  view.svg.addEventListener('dblclick', () => { const k = selectedKeys.length === 1 ? instanceKeyAt(selectedKeys[0]) : null; if (k) openSub(k); });
+  $('#language').addEventListener('change', (e) => {
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); buildPalette(); view.refresh(); modelPanel.refreshLabels(); showSimFields(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
+  });
+  const on = (id, fn) => $(id).addEventListener('click', fn);
+  on('#tool-select', () => view.setTool('select')); on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));
+  on('#act-undo', () => view.undo()); on('#act-redo', () => view.redo()); on('#act-rotate', () => view.rotate()); on('#act-mirror', () => view.mirror());
+  on('#act-delete', () => view.remove()); on('#act-zoom-in', () => view.zoomBy(1.25)); on('#act-zoom-out', () => view.zoomBy(1 / 1.25)); on('#act-fit', () => view.fit());
+  on('#act-new', newModelAction); on('#act-save-file', saveModelFile); on('#act-open-file', () => $('#file-input').click());
+  on('#text-generate', generateText); on('#text-apply', applyText); on('#text-save', saveText);
+  on('#run-sim', runSimulation); on('#stop-sim', stopSimulation); on('#console-clear', () => $('#console-out').replaceChildren());
+  $('#example-select').addEventListener('change', (e) => { const id = e.target.value; e.target.value = ''; if (id) openExample(id); });
+  $('#file-input').addEventListener('change', async (e) => {
+    const f = e.target.files?.[0]; e.target.value = '';
+    if (!f) return;
+    if (f.size > MAX_FILE_BYTES) { say(tr('file.error', {name: f.name, message: tr('file.tooBig', {mb: MAX_FILE_BYTES / 1048576})})); return; }
+    openModelText(await f.text(), f.name);
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'F5' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) { e.preventDefault(); runSimulation(); return; }   // as in Script Studio
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === 's' && !e.shiftKey) { e.preventDefault(); saveModelFile(); }
+    else if (k === 'o' && !e.shiftKey) { e.preventDefault(); $('#file-input').click(); }
+    else if (k === 'enter') { e.preventDefault(); runSimulation(); }
+  });
+  if (new URLSearchParams(location.search).get('test') === '1') {
+    window.__fastSimTest = {mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, applyText, parseModelText, printModelText};
+  }
+  document.documentElement.dataset.ready = '1';
+}
+boot().catch((e) => { document.documentElement.dataset.error = String(e?.message ?? e); console.error(e); });

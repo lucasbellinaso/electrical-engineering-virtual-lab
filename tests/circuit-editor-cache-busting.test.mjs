@@ -38,5 +38,5 @@ test('circuit editor imports of editor-owned and shared UI modules are versioned
   const page = await readFile(join(root, 'experiments/circuit-editor/index.html'), 'utf8');
   const [tag] = tags;
   assert.ok(page.includes(`src="app.js?v=${tag}"`), 'app.js loaded with the tag');
-  assert.ok(page.includes(`circuit-editor.css?v=${tag}`), 'stylesheet loaded with the tag');
+  assert.ok(page.includes(`editor-shell.css?v=${tag}`), 'stylesheet loaded with the tag');
 });
