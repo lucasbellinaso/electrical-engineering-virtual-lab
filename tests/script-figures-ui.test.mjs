@@ -2,15 +2,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { buildPlot, gridState, PALETTES, traceColor, DEFAULT_THEME } from '../experiments/script-studio/figures-plot.js';
-import { createFigureView } from '../experiments/script-studio/figure-view.js';
-import { ICONS } from '../experiments/script-studio/figure-icons.js';
+import { buildPlot, gridState, PALETTES, traceColor, DEFAULT_THEME } from '../assets/js/ui/figures/figures-plot.js';
+import { createFigureView } from '../assets/js/ui/figures/figure-view.js';
+import { ICONS } from '../assets/js/ui/figures/figure-icons.js';
 import { PALETTE_SIZE } from '../assets/js/script/runtime/figures.js';
 import { translate } from '../assets/js/script/translate/translate.js';
 import * as runtime from '../assets/js/script/runtime/runtime.js';
 import * as support from '../assets/js/script/translate/support.js';
 
-const dir = new URL('../experiments/script-studio/', import.meta.url);
+const dir = new URL('../assets/js/ui/figures/', import.meta.url);
 const read = (n) => readFile(new URL(n, dir), 'utf8');
 const rt = Object.freeze({ ...runtime, ...support });
 
@@ -85,12 +85,12 @@ test('figures.js: sem eval, Function, innerHTML, atributo style nem <style>; Plo
     assert.ok(!/setAttribute\('style'|\.cssText|\bstyle\s*=/.test(js.replace(/\/\/.*$/gm, '')), f);
   }
   const js = await read('figures.js');
-  assert.match(js, /new URL\('\.\.\/\.\.\/assets\/vendor\/plotly-2\.35\.2\.min\.js', import\.meta\.url\)/);
+  assert.match(js, /new URL\('\.\.\/\.\.\/\.\.\/vendor\/plotly-2\.35\.2\.min\.js', import\.meta\.url\)/);
   const css = await read('figures.css');
   assert.ok(!/@import|url\(http/.test(css));
-  const app = await read('app.js');
+  const app = await readFile(new URL('../experiments/script-studio/app.js', import.meta.url), 'utf8');
   assert.match(app, /createFigurePanel/);
-  const html = await read('index.html');
+  const html = await readFile(new URL('../experiments/script-studio/index.html', import.meta.url), 'utf8');
   assert.ok(!html.includes('unsafe-'), 'CSP intacta');
 });
 
@@ -122,7 +122,7 @@ test('figure-view: nova especificação do script cancela a grade do botão e de
 
 test('janela da figura: mesma CSP do Studio, sem unsafe-*, ícones do sprite e protocolo do canal', async () => {
   const csp = (h) => /Content-Security-Policy" content="([^"]+)"/.exec(h)[1];
-  const win = await read('figure-window.html'); const idx = await read('index.html');
+  const win = await read('figure-window.html'); const idx = await readFile(new URL('../experiments/script-studio/index.html', import.meta.url), 'utf8');
   assert.equal(csp(win), csp(idx)); assert.ok(!win.includes('unsafe-'));
   assert.ok(!/<style|style=|<script(?![^>]*src=)/.test(win), 'sem estilo nem script inline');
   assert.match(win, /figure-window\.js/);

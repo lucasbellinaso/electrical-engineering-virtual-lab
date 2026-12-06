@@ -7,7 +7,7 @@ import {EXAMPLES} from './examples.js?v=1.1.136';
 import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.136';
 import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.136';
 import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.136';
-import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.90';
+import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.136';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.136';
 import {metersOf, meterValues, readingText} from '../../assets/js/circuits/meter-signals.js';
 import {createCircuitAnalysisExecution} from '../../assets/js/circuits/analysis-execution.js';
