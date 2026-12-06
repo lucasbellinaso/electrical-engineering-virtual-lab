@@ -1,1 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" role="img" aria-labelledby="title desc"><title id="title">ABCD / &#960;</title><desc id="desc">Transmission-line two-port with sending and receiving voltages and currents.</desc><rect width="640" height="320" fill="#f4f9fc"/><g fill="none" stroke="#1264a2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M80 124h150m180 0h150v96H410m-180 0H80v-96"/><rect x="230" y="94" width="180" height="150" rx="8" fill="#fff"/><path d="M120 89h65m-10-7 10 7-10 7m280-7h65m-10-7 10 7-10 7M115 201v-57m-7 10 7-10 7 10M525 201v-57m-7 10 7-10 7 10"/></g><g fill="#172f43" font-family="Georgia,Times New Roman,serif" font-style="italic"><text x="270" y="154" font-size="24">A</text><text x="353" y="154" font-size="24">B</text><text x="270" y="210" font-size="24">C</text><text x="353" y="210" font-size="24">D</text><text x="140" y="72" font-size="24">I<tspan dy="6" font-size="16">S</tspan><tspan dy="-6">&#8203;</tspan></text><text x="480" y="72" font-size="24">I<tspan dy="6" font-size="16">R</tspan><tspan dy="-6">&#8203;</tspan></text><text x="139" y="183" font-size="24">V<tspan dy="6" font-size="16">S</tspan><tspan dy="-6">&#8203;</tspan></text><text x="472" y="183" font-size="24">V<tspan dy="6" font-size="16">R</tspan><tspan dy="-6">&#8203;</tspan></text><text x="200" y="285" font-size="24">V<tspan dy="6" font-size="16">S</tspan><tspan dy="-6">&#8203;</tspan> = AV<tspan dy="6" font-size="16">R</tspan><tspan dy="-6">&#8203;</tspan> + BI<tspan dy="6" font-size="16">R</tspan><tspan dy="-6">&#8203;</tspan></text><text x="275" y="36" font-size="19">ABCD / &#960;</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 230">
+<rect width="480" height="230" fill="#edf4f8"/>
+<g fill="none" stroke="#17364b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M42 55H95M385 55H438M42 178H438"/>
+  <circle cx="95" cy="55" r="5" fill="#1264a2" stroke="none"/>
+  <circle cx="385" cy="55" r="5" fill="#1264a2" stroke="none"/>
+  <path d="M95 55V82M95 148V178"/>
+  <rect x="77" y="82" width="36" height="66" rx="2"/>
+  <path d="M95 55H175M305 55H385"/>
+  <rect x="175" y="38" width="130" height="34" rx="2"/>
+  <path d="M385 55V82M385 148V178"/>
+  <rect x="367" y="82" width="36" height="66" rx="2"/>
+  <path d="M438 55V82M438 148V178"/>
+  <rect x="420" y="82" width="36" height="66" rx="2"/>
+  <path d="M50 35H88M78 27l10 8-10 8M392 35H430M420 27l10 8-10 8"/>
+</g>
+<g fill="#1264a2" font-family="Segoe UI,Arial,sans-serif" font-weight="700" text-anchor="middle">
+  <text x="95" y="29" font-size="16">Vₛ</text>
+  <text x="385" y="29" font-size="16">Vᵣ</text>
+  <text x="69" y="23" font-size="14">Iₛ</text>
+  <text x="411" y="23" font-size="14">Iᵣ</text>
+  <text x="95" y="121" font-size="14">Y/2</text>
+  <text x="240" y="61" font-size="16">Z</text>
+  <text x="385" y="121" font-size="14">Y/2</text>
+  <text x="438" y="121" font-size="14">Zᴸ</text>
+</g>
+</svg>

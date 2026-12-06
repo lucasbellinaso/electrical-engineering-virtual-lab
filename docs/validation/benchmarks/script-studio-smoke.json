@@ -1,0 +1,161 @@
+[
+  {
+    "schema": "eevl-benchmark/1",
+    "id": "declarada real 100×100 (preencher e ler)",
+    "metadata": {
+      "source": "n = 100; real A = zeros(n,n);\nfor j = 1:n\n  for i = 1:n\n    A(i,j) = i + 2*j;\n  end\nend\ns = 0;\nfor j = 1:n\n  for i = 1:n\n    s = s + A(i,j);\n  end\nend\ndisp(s)",
+      "target": null,
+      "referenceMode": "debug",
+      "reference": "1515000"
+    },
+    "environment": {
+      "node": "v26.13.1",
+      "v8": "14.6.202.34-node.40",
+      "os": "win32",
+      "arch": "x64",
+      "cpu": "Intel(R) Core(TM) Ultra 7 155H"
+    },
+    "warmups": 1,
+    "samples": 2,
+    "results": [
+      {
+        "id": "debug",
+        "version": null,
+        "trials": [
+          {
+            "phase": "warmup",
+            "index": 0,
+            "prepareMs": 0.12319999999999709,
+            "runMs": 407.8488,
+            "presentMs": null,
+            "valid": true,
+            "metrics": {
+              "output": "1515000"
+            },
+            "error": null,
+            "memoryBefore": null,
+            "memoryAfterRun": null,
+            "memoryAfterCleanup": null
+          },
+          {
+            "phase": "sample",
+            "index": 0,
+            "prepareMs": 0.012100000000032196,
+            "runMs": 367.62609999999995,
+            "presentMs": null,
+            "valid": true,
+            "metrics": {
+              "output": "1515000"
+            },
+            "error": null,
+            "memoryBefore": null,
+            "memoryAfterRun": null,
+            "memoryAfterCleanup": null
+          },
+          {
+            "phase": "sample",
+            "index": 1,
+            "prepareMs": 0.023000000000138243,
+            "runMs": 301.7176000000002,
+            "presentMs": null,
+            "valid": true,
+            "metrics": {
+              "output": "1515000"
+            },
+            "error": null,
+            "memoryBefore": null,
+            "memoryAfterRun": null,
+            "memoryAfterCleanup": null
+          }
+        ],
+        "failures": 0,
+        "warmupFailures": 0,
+        "eligible": true,
+        "statistics": {
+          "prepareMs": {
+            "median": 0.01755000000008522,
+            "p95": 0.023000000000138243,
+            "min": 0.012100000000032196,
+            "max": 0.023000000000138243
+          },
+          "runMs": {
+            "median": 334.67185000000006,
+            "p95": 367.62609999999995,
+            "min": 301.7176000000002,
+            "max": 367.62609999999995
+          },
+          "presentMs": null
+        }
+      },
+      {
+        "id": "fast",
+        "version": null,
+        "trials": [
+          {
+            "phase": "warmup",
+            "index": 0,
+            "prepareMs": 0.13170000000002346,
+            "runMs": 1.6396000000000868,
+            "presentMs": null,
+            "valid": true,
+            "metrics": {
+              "output": "1515000"
+            },
+            "error": null,
+            "memoryBefore": null,
+            "memoryAfterRun": null,
+            "memoryAfterCleanup": null
+          },
+          {
+            "phase": "sample",
+            "index": 0,
+            "prepareMs": 0.13059999999995853,
+            "runMs": 1.494399999999814,
+            "presentMs": null,
+            "valid": true,
+            "metrics": {
+              "output": "1515000"
+            },
+            "error": null,
+            "memoryBefore": null,
+            "memoryAfterRun": null,
+            "memoryAfterCleanup": null
+          },
+          {
+            "phase": "sample",
+            "index": 1,
+            "prepareMs": 0.015399999999999636,
+            "runMs": 1.8853999999998905,
+            "presentMs": null,
+            "valid": true,
+            "metrics": {
+              "output": "1515000"
+            },
+            "error": null,
+            "memoryBefore": null,
+            "memoryAfterRun": null,
+            "memoryAfterCleanup": null
+          }
+        ],
+        "failures": 0,
+        "warmupFailures": 0,
+        "eligible": true,
+        "statistics": {
+          "prepareMs": {
+            "median": 0.07299999999997908,
+            "p95": 0.13059999999995853,
+            "min": 0.015399999999999636,
+            "max": 0.13059999999995853
+          },
+          "runMs": {
+            "median": 1.6898999999998523,
+            "p95": 1.8853999999998905,
+            "min": 1.494399999999814,
+            "max": 1.8853999999998905
+          },
+          "presentMs": null
+        }
+      }
+    ]
+  }
+]

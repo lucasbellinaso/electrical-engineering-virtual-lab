@@ -116,4 +116,6 @@
       "es": "Optimización y Métodos Numéricos"
     }
   }
+,
+  {"id":"programming-design","icon":"⌨","name":{"en":"Programming and Design","pt-BR":"Programação e Projeto","es":"Programación y Diseño"}}
 ]

@@ -1,0 +1,88 @@
+{
+  "schema": "eevl-linear-ac-evidence/1",
+  "date": "2026-12-04",
+  "environment": "Linux VM (Cowork) Node v22.23.5",
+  "chromium": "not measured",
+  "case": {
+    "circuit": "RC ladder, series R=100 ohm, shunt C=1 nF at each node, AC 1 V at n1",
+    "nodes": 200,
+    "unknowns": 201,
+    "frequencies": 100,
+    "sweepHz": [
+      100,
+      10000000
+    ],
+    "timedCall": "solveLinearAC (assembly + all frequencies + residuals), warm-up call excluded",
+    "statistic": "median of 20 sequential runs"
+  },
+  "results": {
+    "dense": {
+      "runs": 20,
+      "medianMs": 3765.562200499993,
+      "p95Ms": 3825.007844000007,
+      "minMs": 3707.201099,
+      "maxMs": 3878.757749999997,
+      "timesMs": [
+        3712.29324,
+        3707.201099,
+        3714.652770999999,
+        3713.9812550000024,
+        3731.2737439999983,
+        3768.849844999997,
+        3772.325685,
+        3791.235327999999,
+        3771.7104739999995,
+        3779.7807359999933,
+        3739.4771850000034,
+        3759.034504000003,
+        3785.640102999998,
+        3771.5158359999987,
+        3741.324582000001,
+        3878.757749999997,
+        3752.856949999994,
+        3762.2745559999894,
+        3825.007844000007,
+        3785.7980220000027
+      ],
+      "maxRelativeDifferenceVsDense": 0,
+      "maxResidualOverScale": 2.8339745227344177e-17
+    },
+    "sparse": {
+      "runs": 20,
+      "medianMs": 13.212482000002638,
+      "p95Ms": 16.735178000002634,
+      "minMs": 10.393635000000359,
+      "maxMs": 18.732348999998067,
+      "timesMs": [
+        16.735178000002634,
+        13.92268800000602,
+        13.755057000002125,
+        18.732348999998067,
+        14.664472999997088,
+        16.350130999999237,
+        14.094604999991134,
+        11.591988000000129,
+        13.389664999995148,
+        12.928830000004382,
+        10.803184999997029,
+        10.393635000000359,
+        10.638853999989806,
+        11.409963999991305,
+        12.32024800000363,
+        14.213261000011698,
+        13.629645000008168,
+        13.035299000010127,
+        10.488704999996116,
+        11.848131999999168
+      ],
+      "maxRelativeDifferenceVsDense": 2.1742297798170494e-13,
+      "maxResidualOverScale": 2.5763219939233266e-18
+    }
+  },
+  "speedupMedianDenseOverSparse": 285.00036560119753,
+  "limitations": [
+    "Single machine, wall-clock timings vary; not a CI gate",
+    "Node only; Chromium not measured",
+    "Linear AC only; transient and nonlinear analyses are not covered"
+  ]
+}

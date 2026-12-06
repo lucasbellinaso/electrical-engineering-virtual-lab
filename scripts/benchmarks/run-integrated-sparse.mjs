@@ -1,0 +1,10 @@
+import {compareIntegratedSparse} from './integrated-sparse.mjs';
+import {collectionMarkdown} from './aggregate.mjs';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {resolve,join} from 'node:path';
+import os from 'node:os';
+const out=resolve(process.argv[2]??'artifacts/sparse-integration');await mkdir(out,{recursive:true});
+const report=await compareIntegratedSparse({memory:()=>process.memoryUsage(),environment:{node:process.version,v8:process.versions.v8,os:os.platform(),release:os.release(),arch:os.arch(),cpu:os.cpus()[0]?.model,date:new Date().toISOString()}});
+await writeFile(join(out,'node.json'),JSON.stringify(report,null,2)+'\n');
+await writeFile(join(out,'node.md'),collectionMarkdown(report));
+console.log(report.summary);if(report.summary.ineligible)process.exitCode=1;

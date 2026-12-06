@@ -1,0 +1,53 @@
+name: EEVL computational modules
+on:
+  push:
+    branches: [main]
+  pull_request:
+# Keep only the newest validation for each workflow and pull request or ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+jobs:
+  package-mrac:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/package-computational-module.mjs mrac-design.simulate artifact
+      - run: |
+          cd artifact
+          node --input-type=module -e "import {simulateMRAC} from './simulators/control-systems/mrac-design/model.js'; import assert from 'node:assert/strict'; const r=simulateMRAC(); assert.equal(r.N,1000); assert.ok(Math.abs(r.series[2][0].at(-1)-0.012251219025316118)<1e-8); assert.ok(r.series.every(g=>g.every(a=>a.every(Number.isFinite))));"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eevl-mrac-runtime
+          path: artifact/
+          retention-days: 90
+          if-no-files-found: error
+  package-script-studio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/package-computational-module.mjs script-studio.run artifact
+      - name: Test isolated Script Studio package
+        run: node scripts/check-computational-script.mjs artifact
+      - name: Verify browser figure exports
+        env:
+          CHROME: /usr/bin/google-chrome
+          EEVL_CHROME_NO_SANDBOX: '1'
+        run: node scripts/check-computational-figures.mjs artifact
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eevl-script-studio-runtime
+          path: artifact/
+          retention-days: 90
+          if-no-files-found: error

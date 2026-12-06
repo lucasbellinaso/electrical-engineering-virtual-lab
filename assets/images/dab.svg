@@ -1,1 +1,41 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 350"><defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#d7e5ef" stroke-width=".6"/></pattern></defs><rect width="560" height="350" fill="#f4f9fc"/><rect width="560" height="350" fill="url(#grid)"/><style>text{font:18px Consolas,monospace;fill:#4384b0;stroke:none}</style><g fill="none" stroke="#4384b0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="65" y="115" width="75" height="110" rx="6"/><rect x="400" y="115" width="75" height="110" rx="6"/><path d="M140 140h65q20 0 20 20t-20 20q20 0 20 20H140m105-80v100m12-100v100m20-80q-20 0-20 20t20 20q-20 0-20 20h123M140 210h65m72-70h123"/><text x="82" y="177">H₁</text><text x="417" y="177">H₂</text><text x="214" y="95">n : 1</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 230">
+<rect width="480" height="230" fill="#edf4f8"/>
+<g fill="none" stroke="#17364b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+  <!-- source V1 -->
+  <circle cx="52" cy="115" r="24"/>
+  <path d="M52 72V91 M52 139V158"/>
+  <!-- two DC conductors into H1 -->
+  <path d="M52 72H112 M52 158H112"/>
+  <!-- bridge block H1 -->
+  <rect x="112" y="58" width="88" height="114" rx="6"/>
+  <!-- two AC conductors from H1 to transformer -->
+  <path d="M200 82H226 M200 138H226"/>
+  <!-- transformer primary -->
+  <path d="M226 82q18 7 0 14q18 7 0 14q18 7 0 14q18 7 0 14"/>
+  <!-- core -->
+  <path d="M239 74V154 M245 74V154"/>
+  <!-- transformer secondary -->
+  <path d="M258 82q-18 7 0 14q-18 7 0 14q-18 7 0 14q-18 7 0 14"/>
+  <!-- two AC conductors to H2 -->
+  <path d="M258 82H280 M258 138H280"/>
+  <!-- bridge block H2 -->
+  <rect x="280" y="58" width="88" height="114" rx="6"/>
+  <!-- two DC conductors to source V2 -->
+  <path d="M368 72H428 M368 158H428"/>
+  <!-- source V2 -->
+  <circle cx="428" cy="115" r="24"/>
+  <path d="M428 72V91 M428 139V158"/>
+</g>
+<g font-family="Segoe UI,Arial,sans-serif" font-weight="700" text-anchor="middle">
+  <text x="52" y="111" font-size="18" fill="#17364b">+</text>
+  <text x="52" y="133" font-size="18" fill="#17364b">−</text>
+  <text x="428" y="111" font-size="18" fill="#17364b">+</text>
+  <text x="428" y="133" font-size="18" fill="#17364b">−</text>
+
+  <text x="52" y="195" font-size="15" fill="#1264a2">V₁</text>
+  <text x="156" y="121" font-size="17" fill="#1264a2">H₁</text>
+  <text x="242" y="58" font-size="14" fill="#1264a2">T</text>
+  <text x="324" y="121" font-size="17" fill="#1264a2">H₂</text>
+  <text x="428" y="195" font-size="15" fill="#1264a2">V₂</text>
+</g>
+</svg>

@@ -1,0 +1,83 @@
+{
+  "schema": "eevl-xyce-evidence/1",
+  "files": [
+    {
+      "path": "node.json.gz",
+      "sha256": "f0c4e0caf97dc1b42a139d8c1cf300ad959da15869b24d21a2b51fa7b70511ca"
+    },
+    {
+      "path": "browser.json.gz",
+      "sha256": "3f18268cb8d3de6b7cb90c7f88018c3cea8c15080d4c88b9f3292679d21ae6da"
+    },
+    {
+      "path": "waveforms.json.gz",
+      "sha256": "749fb7b59c3acf7db792172d44b656e47153f0b93efd6d8d7d01ad98bf50b012"
+    },
+    {
+      "path": "results.md",
+      "sha256": "d170ce9dfdbc817f5b6ebcc87c5c2cf99b76b7cfa4e3905f1e783b93150df619"
+    },
+    {
+      "path": "recheck-main-9ecf1ae.json.gz",
+      "sha256": "409e73b4a9b9149a691985f6cafbc848f2b6be0d2cc62879213be1895d77872d"
+    }
+  ],
+  "sources": [
+    {
+      "path": "scripts/benchmarks/xyce-linear.mjs",
+      "sha256": "8f59928a40fe44e3df48ec4c5933e16328e9c991038c71ac4374215fcdd0588c"
+    },
+    {
+      "path": "scripts/benchmarks/run-xyce-linear.mjs",
+      "sha256": "c04f88d28f051bf06c2de5ed4e40b2f0dbd3cf69211bcf0778f0dcf4a55ce9c9"
+    },
+    {
+      "path": "scripts/benchmarks/xyce-linear-browser.mjs",
+      "sha256": "63315188f09eb1352801639499158ad6fd7afa2fb087caef33eb978cf6216f8c"
+    },
+    {
+      "path": "scripts/benchmarks/check-browser.mjs",
+      "sha256": "60d4a7e2dfca227f668f5b1b75985ffd559e94c0a2b50a7af60cdf42cde8b314"
+    },
+    {
+      "path": "scripts/benchmarks/runner.mjs",
+      "sha256": "9277d04cb3fafe88eb7f67799ab841b1ffa795d1b28ea70f7f1b46c9b50c6ad4"
+    },
+    {
+      "path": "scripts/benchmarks/aggregate.mjs",
+      "sha256": "ef20901234e883e1efbbc8926f96b5bfc34473ed12ce0f86de1b0cc12ef1c5fa"
+    },
+    {
+      "path": "scripts/benchmarks/archive-xyce-linear.mjs",
+      "sha256": "0e9195627e02be398be318e2fb62a87214f55bc9d7172e872fe7d255d843de84"
+    },
+    {
+      "path": "assets/js/circuits/analysis-core.js",
+      "sha256": "e793febb980fc72f1199e23a090286854199b10add5da03a0b5c145a6e2c483a"
+    },
+    {
+      "path": "assets/js/circuits/linear-netlist.js",
+      "sha256": "ed7aa01282b42a2373ee5bedaf9761c4fbf4ff34e520e4033f3fd111043181df"
+    },
+    {
+      "path": "assets/js/circuits/linear-ac.js",
+      "sha256": "15ca5ae3fe7b2fab3e609ba3c6a4b6fd959f477c67c5d23e23224a39fe6ce95a"
+    },
+    {
+      "path": "assets/js/circuits/linear-transient.js",
+      "sha256": "c9d7812c85af0e4dcd8dc813c5d67c9019ab8a585339058c1bf84d858a0621da"
+    },
+    {
+      "path": "assets/js/circuits/nonlinear-dc.js",
+      "sha256": "04c419da9c102e9d104b21c0b99301fc93b689f2eaa95b89220f4b867fa6d185"
+    },
+    {
+      "path": "assets/js/circuits/nonlinear-ac.js",
+      "sha256": "2fd751c5bc78fe5f204638222f196e78f015a07d05820e083fedfd8bf393139d"
+    },
+    {
+      "path": "assets/js/circuits/nonlinear-transient.js",
+      "sha256": "62bc84baa72cf8cc0df569581190b0297fe031d5cc23b9a3d61f0874c951287e"
+    }
+  ]
+}

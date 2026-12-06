@@ -24,30 +24,15 @@ Com Node.js 22 ou superior, execute os testes sem instalar dependências:
 npm.cmd test
 ```
 
-Não é necessário `npm install` nem build de produção. A suíte inclui verificações de integridade e testes numéricos; critérios e limites estão em [docs/VALIDATION.md](docs/VALIDATION.md).
+Não é necessário `npm install` nem build de produção. Ao atualizar fontes TypeScript vendorizadas,
+execute `node scripts/vendor-spice-schematic.mjs` (Node 22.18.0) e versione os módulos gerados. A suíte inclui verificações de integridade e testes numéricos; critérios e limites estão em [docs/VALIDATION.md](docs/VALIDATION.md).
 
 ## Aplicativos disponíveis
 
-Novos laboratórios de Eletromagnetismo: **[Campo Eletrostático 2D](simulators/electromagnetics/electrostatics/index.html)** (cargas pontuais, esfera, fio infinito e placas paralelas; consulte [o modelo](docs/ELECTROSTATICS.md) e [as evidências](docs/validation/electrostatics.md)) e **[Campos Magnetostáticos](simulators/electromagnetics/magnetostatics/index.html)**, em Eletromagnetismo, disponível em PT-BR, inglês e espanhol. Inclui fios infinitos, espira e solenoide, mapa B/H, sonda e deduções. Consulte [o modelo](docs/MAGNETOSTATICS.md) e [as evidências de validação](docs/validation/magnetostatics.md).
-
-O catálogo contém doze aplicativos: todos declarados em português, inglês e espanhol. Nos seis legados, o original preservado continua em português e a apresentação EN/ES é parcial.
-
-| Aplicativo | Idiomas do app |
-|---|---|
-| Projeto de Controladores SISO | EN, PT-BR, ES (legado, tradução parcial) |
-| Conversor Buck — Regime Permanente | EN, PT-BR, ES (legado, tradução parcial) |
-| Conversor Buck — Degrau de Razão Cíclica | EN, PT-BR, ES (legado, tradução parcial) |
-| DAB — Interface de Bateria | EN, PT-BR, ES (legado, tradução parcial) |
-| Amplificadores Operacionais | EN, PT-BR, ES (legado, tradução parcial) |
-| Conversor Buck — Controle PID | EN, PT-BR, ES (legado, tradução parcial) |
-| Análise Nodal — Circuitos Resistivos | EN, PT-BR, ES |
-| RC e RL — Circuitos de 1ª Ordem | EN, PT-BR, ES |
-| RLC — Circuitos de 2ª Ordem | EN, PT-BR, ES |
-| Análise Nodal Fasorial — R, L, C | EN, PT-BR, ES |
-| Campos Magnetostáticos | EN, PT-BR, ES |
-| Campo Eletrostático 2D | EN, PT-BR, ES |
-
-O catálogo atualizado está em [data/simulators.json](data/simulators.json). O template RC é um exemplo de contribuição, não um aplicativo listado no catálogo.
+O catálogo contém 18 aplicativos. Como idiomas, estado e caminhos mudam com o catálogo,
+consulte a lista vigente em [data/simulators.json](data/simulators.json). Nos seis
+aplicativos legados, o original preservado continua em português e a apresentação
+EN/ES é parcial. O template RC é um exemplo de contribuição, não um aplicativo listado.
 
 ## Estrutura principal
 
@@ -67,9 +52,9 @@ Consulte estes documentos antes de propor mudanças:
 - [ARCHITECTURE.md](ARCHITECTURE.md) — arquitetura, estado implementado e decisões.
 - [ROADMAP.md](ROADMAP.md) — propostas futuras, não funcionalidades disponíveis.
 - [docs/API.md](docs/API.md) — APIs atuais dos modelos e módulos.
-- [docs/LANGUAGE.md](docs/LANGUAGE.md) - proposta de modelagem e referência ao Script Studio experimental em outra revisão.
-- [docs/MODELING-LANGUAGE.md](docs/MODELING-LANGUAGE.md) - proposta conceitual de modelos e conexões.
+- [docs/LANGUAGE.md](docs/LANGUAGE.md) — proposta de linguagem futura; não há intérprete implementado.
 - [docs/I18N.md](docs/I18N.md) — idiomas, seleção e contratos de tradução.
+  O conteúdo do Script Studio (mensagens de erro e ajuda) em en e es é tradução automática, aguardando revisão humana.
 - [docs/VALIDATION.md](docs/VALIDATION.md) — critérios e evidências científicas.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — fluxo de contribuição.
 
@@ -77,10 +62,10 @@ Consulte estes documentos antes de propor mudanças:
 
 O site pode ser hospedado como conteúdo estático no GitHub Pages; o fluxo de contribuição não faz merge automaticamente. O Service Worker mantém o shell e armazena recursos visitados sob demanda. A PWA é opcional e o navegador pode remover dados em cache.
 
-Plotly 2.35.2 e KaTeX são distribuídos localmente; veja as licenças em `assets/vendor/`. O código original do portal está sob licença MIT ([LICENSE](LICENSE)); preserve atribuições e licenças dos materiais fornecidos.
+Plotly 2.35.2 e KaTeX são distribuídos localmente; o Script Studio experimental desenha gráficos 3-D com renderizador SVG próprio; veja as licenças em `assets/vendor/`. O código original do portal está sob licença MIT ([LICENSE](LICENSE)); preserve atribuições e licenças dos materiais fornecidos.
 
-Nesta branch, linguagem de modelagem, sistema genérico de projetos e motor genérico de simulação são propostas futuras. Uma revisão posterior contém o Script Studio experimental; consulte [docs/LANGUAGE.md](docs/LANGUAGE.md) para a referência versionada e [ROADMAP.md](ROADMAP.md) para o planejamento.
+Um interpretador genérico MATLAB/Octave, um sistema de projetos compartilhado e um motor genérico de simulação permanecem planejados. O Script Studio experimental oferece hoje uma linguagem matemática implementada, sem equivaler a esses ambientes. Consulte [ROADMAP.md](ROADMAP.md) e os documentos do Studio para o estado de cada parte.
 
-> **EN:** Run `python -m http.server 8000` for local development and `npm.cmd test` with Node.js 22+. No package installation or production build is required. The twelve catalog apps include all declared in EN/PT-BR/ES, including magnetostatics and electrostatics; the six legacy apps keep the original Portuguese application and offer a partial EN/ES presentation. See the linked architecture and validation documents before contributing.
+> **EN:** Run `python -m http.server 8000` for local development and `npm.cmd test` with Node.js 22+. No package installation or production build is required. The 17 catalog apps use the languages declared in each record; the six legacy apps keep the original Portuguese application and offer a partial EN/ES presentation. See the linked architecture and validation documents before contributing.
 >
-> **ES:** Para desarrollo local, ejecute `python -m http.server 8000`; las pruebas requieren Node.js 22+ (`npm.cmd test`). No hace falta instalar paquetes ni generar una compilación. El catálogo incluye doce aplicaciones: todas declaradas en inglés/portugués/español, incluidas magnetostática y electrostática; las seis heredadas conservan la aplicación original en portugués y ofrecen una presentación EN/ES parcial.
+> **ES:** Para desarrollo local, ejecute `python -m http.server 8000`; las pruebas requieren Node.js 22+ (`npm.cmd test`). No hace falta instalar paquetes ni generar una compilación. El catálogo contiene 17 aplicaciones; cada registro indica sus idiomas. Seis aplicaciones heredadas conservan la aplicación original en portugués y ofrecen una presentación EN/ES parcial.

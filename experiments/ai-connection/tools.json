@@ -1,0 +1,106 @@
+{
+  "protocol": "eevl-tools/1",
+  "runner": "index.html",
+  "tools": [
+    {
+      "id": "script-studio.run",
+      "status": "available",
+      "app": "Script Studio",
+      "description": "Execute a MATLAB-like script in the existing isolated Script Studio runtime. Use disp or print for numerical output.",
+      "documentation": "../script-studio/help.html",
+      "example": {
+        "tool": "script-studio.run",
+        "input": {
+          "code": "A = [1 2; 3 4];\ndisp(A*A);"
+        }
+      },
+      "input": {
+        "code": "string, max 65536 characters",
+        "files": "optional eevl-files/1 bundle; 64 files, 20 MiB/file, 40 MiB total. Text files (CSV, TXT, JSON, SVG...) can be sent without Base64 as {\"filename\":\"x.csv\",\"encoding\":\"utf8\",\"content\":\"<text>\"} (size, sha256 and mime optional, verified when given); binary files use Base64 with exact size and sha256.",
+        "fileEncoding": "optional \"base64\" (default) or \"utf8\": with \"utf8\", generated text files (CSV, SVG, TXT, JSON) come back in result.fileBundle as readable text instead of Base64; binary files stay Base64.",
+        "folder": "optional true: use the project folder chosen on the AI Connection page (Chrome or Edge, one click by the person). The script reads its files (readmatrix, fopen; up to 4 levels, 64 files, 20 MiB/file, 40 MiB total) and the files it creates are written back to the folder, so no file content passes through the conversation. Files in input.files win on equal names. Fails with a clear error when no folder is chosen."
+      },
+      "output": "Console, statistics, errors and optional eevl-files/1 fileBundle on success; browser runner also provides download links. Errors about function names or argument counts carry a help field with a ready script-studio.help request. With folder:true the result carries folder:{name, read, skipped, written:[{filename,size}]} instead of fileBundle.",
+      "computationalArtifact": {
+        "workflow": "EEVL computational modules",
+        "name": "eevl-script-studio-runtime",
+        "branch": "main",
+        "event": "push",
+        "entry": "scripts/run-computational-script.mjs",
+        "command": "node --permission --allow-fs-read=. --disallow-code-generation-from-strings --max-old-space-size=512 scripts/run-computational-script.mjs",
+        "contract": "Run from isolated extracted package root with a minimal environment and no network, only trusted MATLAB-like scripts, one JSON request on stdin, one JSON response on stdout. Enforce an external 30-second process timeout. Numerical command returns console and generated data files as a verified Base64 bundle; Headless exportgraphics supports a limited Cartesian 2D SVG subset; unsupported figures and PNG require browserArtifact. No arbitrary host files. Uses existing validated translator, runtime and conductor. Node.js >=22.13. Requires authorized GitHub artifact download. The browser route supports the restricted numerical parfor subset including statically validated numerical local functions and preallocated scalar/row/column output slices, with two child Workers by default and optional per-loop worker counts; this numerical Node command reports unavailable parallel execution explicitly.",
+        "includePrefixes": [
+          "assets/js/core/",
+          "assets/js/script/"
+        ],
+        "extraFiles": [
+          "tests/helpers/run-script.mjs",
+          "scripts/run-computational-figures.mjs",
+          "assets/js/project-directory.js",
+          "assets/js/virtual-files.js",
+          "assets/js/script/exec/virtual-file-adapter.js",
+          "assets/js/file-transport.js",
+          "scripts/run-computational-files.mjs",
+          "experiments/script-studio/headless-figures.js",
+          "assets/js/graphics/cartesian-svg.js"
+        ],
+        "browserArtifact": {
+          "command": "node scripts/run-computational-figures.mjs NEW_OUTPUT_DIRECTORY",
+          "contract": "Same stdin JSON as numerical command. Requires Chromium/Chrome (CHROME executable path) and Node >=22. Browser and local static server run inside an isolated environment with no external network. Enforce external 60-second timeout. Use only trusted scripts; browser sandbox on by default. Set EEVL_CHROME_NO_SANDBOX=1 only in a separately isolated container if needed. Writes generated data and exported SVG/PNG to a new output directory; stdout JSON includes filename, MIME and size, not image contents. Optional Base64 input bundle; no arbitrary host input paths."
+        },
+        "fileArtifact": {
+          "command": "node scripts/run-computational-files.mjs binary|zip MANIFEST INPUT NEW_OUTPUT_DIRECTORY",
+          "contract": "Trusted local adapter, from isolated package root. stdin existing code-only JSON. Explicit input manifest (eevl-files/1 metadata without content/encoding), INPUT directory or STORE ZIP, new output directory. Writes manifest.json and files/ or files.zip; no binary data in stdout. ZIP subset is uncompressed STORE only. Limited headless Cartesian 2D SVG exports supported; PNG requires browser renderer."
+        }
+      }
+    },
+    {
+      "id": "script-studio.help",
+      "status": "available",
+      "app": "Script Studio",
+      "description": "Look up one Script Studio function: signature limits, description, usage forms and related functions. Use it when a MATLAB/Octave call fails with an argument-count or undefined-function error; do not read the whole help.",
+      "documentation": "../script-studio/help.html",
+      "example": {
+        "tool": "script-studio.help",
+        "input": {
+          "name": "freqz"
+        }
+      },
+      "input": {
+        "name": "function name or alias, string, max 64 characters",
+        "lang": "optional en (default), pt-BR or es"
+      },
+      "output": "{found, name, aliases, doc, minIn, maxIn, maxOut, example, forms:[{call,text}], related, text}; when not found, {found:false, suggestions, text}. Read-only; runs no script."
+    },
+    {
+      "id": "mrac-design.simulate",
+      "status": "available",
+      "app": "MRAC Design",
+      "description": "Simulate model-reference adaptive control using the existing MRAC model and worker.",
+      "documentation": "../../docs/MRAC-DESIGN.md",
+      "example": {
+        "tool": "mrac-design.simulate",
+        "input": {
+          "parameters": {},
+          "maxPoints": 200
+        }
+      },
+      "input": {
+        "parameters": "Partial object overriding model defaults; see MRAC app and defaults link",
+        "maxPoints": "integer 2–2000, default 200"
+      },
+      "output": "Sampled time series including final point, model coefficients and original sample count.",
+      "computationalArtifact": {
+        "workflow": "EEVL computational modules",
+        "name": "eevl-mrac-runtime",
+        "branch": "main",
+        "event": "push",
+        "entry": "simulators/control-systems/mrac-design/model.js",
+        "export": "simulateMRAC",
+        "defaultsExport": "DEFAULT_PARAMETERS",
+        "contract": "Direct model API: merge partial parameters with DEFAULT_PARAMETERS; returns full-resolution typed arrays, not the browser JSON envelope. Run trusted module in Node.js >=22. Verify archive digest and source commit. Requires authenticated GitHub artifact download."
+      }
+    }
+  ],
+  "repository": "lucasbellinaso/electrical-engineering-virtual-lab"
+}

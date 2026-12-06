@@ -1,0 +1,19 @@
+---
+name: eevl
+description: Use the Electrical Engineering Virtual Lab (EEVL) for reproducible engineering calculations and simulations through its current tool catalog.
+---
+
+# EEVL
+
+## Check execution capabilities first
+
+Before fetching the catalog or documentation, check the actual tools available in the current session. Autonomous execution requires at least one of these routes:
+
+- Local or cloud Node.js execution (version 22.13 or later for Script Studio), authorized GitHub artifact download, and file handoff to that runtime.
+- Interactive browser control that can submit a request, run it and retrieve the result. Static web search or HTTP GET alone is not sufficient.
+
+If neither route is available, tell the user that autonomous EEVL execution is unavailable. Offer manual browser execution, but fetch documentation or prepare a payload only if the user chooses that route. Do not generate Base64 data or long requests merely to test unavailable capabilities. Reuse the capability check within the same session unless tools or requirements change. A positive check establishes prerequisites, not successful execution; report actual execution failures and use a supported fallback.
+
+## Discover and execute tools
+
+Read the current public catalog at https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/ai-connection/tools.json before selecting a tool. Follow its current contracts and examples. Script Studio uses MATLAB/Octave-like syntax, not full MATLAB/Octave compatibility. Reuse existing language knowledge for standard operations; consult linked documentation selectively for uncertain functions, signatures, EEVL-specific behavior and file/graphics contracts. Do not read the entire help by default or assume unsupported functions exist. When a call fails with an argument-count or undefined-function error, send the catalog's script-studio.help request for that function (the error carries a ready help field) and correct the script. To avoid moving file content through the conversation, prefer the project folder: when the person has chosen one on the AI Connection page (input.folder true), read its files in the script (readmatrix, fopen) and let outputs be written back to it. Otherwise send and receive small text files (CSV, SVG, TXT) as UTF-8 text rather than Base64, as the catalog describes. Open https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/ai-connection/index.html in an interactive browser, put the JSON request in the request field, explicitly run it, and read the JSON result. A static HTTP GET cannot execute calculations. For tools declaring computationalArtifact, prefer the authenticated GitHub connector when available: resolve the current main commit, find its successful push run of the named workflow, list its artifacts, download the named unexpired artifact as a file, and make it available to the local execution environment. Verify the archive SHA-256 if supplied and the runtime-manifest sourceCommit against main. Extract safely in an isolated directory and use the declared entry and exports or command, following the tool-specific contract. For scripts, enforce the specified permissions, isolated no-network environment and external timeout; execute only trusted scripts. Do not execute artifacts from PRs or other branches. If the current artifact is absent, expired, or cannot be transferred, use the browser runner; never silently use an older commit. If neither route works, offer manual execution and prepare the request only if the user accepts; ask the user to run it and return the result. Never invent results or send private data unnecessarily. Report assumptions, units, errors and experimental limitations. Do not assume EEVL contains an AI model; the browser route needs no credentials, but the optional GitHub artifact route requires an authorized connector. Obtain approval before sending sensitive information.

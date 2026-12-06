@@ -1,0 +1,46 @@
+:root{--chart-0:#1766aa;--chart-1:#9c4b18;--chart-2:#117459;--chart-3:#8056a8}
+:root[data-theme="dark"]{--chart-0:#7cbeff;--chart-1:#ffab76;--chart-2:#67d5af;--chart-3:#cca7f1}
+.parameter-grid,.plot-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.parameter-grid .panel{margin:0;min-inline-size:0;padding:0 16px 16px}
+.parameter-grid legend{color:var(--blue);font-weight:650;padding:0 6px}
+.field{display:block;margin-top:10px;font-size:.9rem}
+.field input:not([type=radio]),.field select,.time-panel input{display:block;width:100%;margin-top:4px;min-height:40px;padding:6px 9px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);font-size:1rem}
+.normalizers{margin:12px 0 0;padding:0;border:0;min-width:0}
+.normalizers legend{padding:0;color:var(--ink);font-size:.9rem;font-weight:inherit}
+.normalizers label{display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 5px}
+.normalizers input{margin:0;accent-color:var(--blue)}
+.mrac-status{display:flex;align-items:center;gap:14px;min-height:3rem}
+.mrac-status p,.time-panel .actions,.time-panel .error{margin:0}
+.mrac-status progress{width:min(11rem,30%);accent-color:var(--blue)}
+.time-panel{margin-bottom:16px}
+.time-panel h2{margin-bottom:8px}
+.time-panel .actions{align-items:end}
+.time-panel label{width:min(100%,9rem);font-size:.85rem}
+.plot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.plot-grid[hidden]{display:none}
+.mrac-plot{padding:14px 16px}
+.mrac-plot h2{margin:0 0 4px;font-size:1rem}
+.mrac-plot canvas{display:block;width:100%;height:168px}
+.plot-axis{display:block;text-align:center;font-size:.8rem;color:var(--muted)}
+.plot-legend{display:flex;flex-wrap:wrap;gap:7px 12px;margin:10px 0 0;padding:0;list-style:none}
+.plot-legend li{display:flex;align-items:center;gap:4px}
+.swatch{display:block;width:24px;height:2px;background:var(--swatch,var(--trace));flex:none}
+.swatch[data-trace="0"]{--trace:var(--chart-0)}
+.swatch[data-trace="1"]{--swatch:repeating-linear-gradient(90deg,var(--chart-1) 0 8px,transparent 8px 12px)}
+.swatch[data-trace="2"]{--swatch:repeating-linear-gradient(90deg,var(--chart-2) 0 5px,transparent 5px 8px,var(--chart-2) 8px 10px,transparent 10px 13px)}
+.swatch[data-trace="3"]{--swatch:repeating-linear-gradient(90deg,var(--chart-3) 0 2px,transparent 2px 6px)}
+.mrac-plot .actions{margin-top:9px}
+.plot-outside{margin:5px 0 0}
+.mrac-note,.plot-outside{color:var(--muted);font-size:.85rem}
+.mrac-notes{margin-top:20px}
+.mrac-notes h2{margin-top:18px}
+.mrac-notes summary{font-weight:650;cursor:pointer}
+.mrac-notes a:not(.button){color:var(--blue);text-decoration:underline}
+.mrac-coefficients{overflow:auto}
+.mrac-coefficients[hidden]{display:none}
+#main .error{color:#ab2534}
+:root[data-theme="dark"] #main .error{color:#ff9da7}
+#main :focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+#main button:disabled{opacity:.55;cursor:default}
+@media(max-width:920px){.parameter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.parameter-grid,.plot-grid{grid-template-columns:minmax(0,1fr)}.time-panel label{flex:1 1 41%}}

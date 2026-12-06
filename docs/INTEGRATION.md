@@ -17,6 +17,12 @@ Todos foram preservados; veja hashes SHA-256 em `provenance.json`.
 
 **Os originais e seus hashes permanecem intactos.** O teste de preservação compara
 os arquivos integrados com transformações exatas e explícitas sobre essas fontes.
+O [MRAC Design](MRAC-DESIGN.md), de Rodrigo Varella Tambara, tem interface e
+modelo integrados ao EEVL. O autor autorizou disponibilizar o original no
+repositório e a adaptação no site, ambos sob a [licença MIT](../LICENSE).
+O HTML recebido fica em `.github/sources/mrac-design/`, diretório excluído
+do pacote do GitHub Pages pelo fluxo de publicação atual. Seu SHA-256 consta
+no registro de adaptações em `provenance.json` e é verificado nos testes.
 No Buck PID, o script integrado inclui observação para apresentação acumulada dos
 limites Y; corpos de PID, integração, `period`, `push`, `resetSim` e `resetBuf`
 permanecem idênticos ao original. Os wrappers carregam
@@ -31,6 +37,172 @@ Cada `index.html` fornece apresentação no portal, retorno,
 metadados, aviso de validação e iframe; abrir página inteira mantém as funções de
 URL e exportação que cada original já oferece. Não foram adicionadas funções de
 exportação ausentes aos modelos legados. O template exemplifica essas funções.
+
+
+## Laboratório de FETs (contribuição, 04/12/2026)
+
+O simulador de transistores de efeito de campo (JFET, MOSFET tipo depleção e MOSFET
+tipo intensificação, canal n) foi contribuído por Renan Rodrigo Duarte (UFSM) e disponibilizado sob a [licença MIT](../LICENSE).
+Na revisão, o autor removeu do próprio arquivo o rodapé e o cabeçalho de créditos
+(a autoria aparece nos metadados do portal); o arquivo arquivado já é
+essa versão revisada. O conteúdo
+se baseia em BOYLESTAD, R. L.; NASHELSKY, L. *Dispositivos Eletrônicos e Teoria de
+Circuitos*, 11ª ed., Pearson, 2013. O código das animações foi gerado por IA; conteúdo
+e modelo são do autor. O HTML recebido fica em `.github/sources/fet-lab/laboratorio_fets.html`; a cópia de
+execução `simulators/analog-electronics/fet-lab/app.html` difere dele apenas pela remoção dos dois
+`<link>` externos do Google Fonts, como no Buck PID (hashes e mudança em
+`provenance.json`). O wrapper `index.html` fornece apresentação no portal, metadados,
+aviso de validação e iframe. Como nos aplicativos legados, a apresentação EN/ES é
+feita por `assets/js/legacy-i18n.js` com o dicionário `assets/js/legacy-locales/fet-lab.js`
+(textos exatos e padrões ancorados, inclusive rótulos desenhados no canvas); o
+arquivo do autor não é modificado. O aplicativo não depende de rede: sem os
+links do Google Fonts, usa as fontes de reserva declaradas no CSS. Modelo e interface não foram alterados; equações, hipóteses e
+limitações estão no próprio aplicativo. Validação: **experimental**, sem evidência
+independente fornecida.
+
+Biblioteca compartilhada: `assets/js/core/` e `assets/js/circuits/` não têm modelo de JFET ou
+MOSFET (o único dispositivo não linear é o diodo, em `diode-model.js`; JFET e MOSFET existem
+apenas como símbolos visuais em `assets/js/editor/domains/analog.js`). O modelo de lei
+quadrática (Shockley) permanece no HTML preservado, que não pode ser alterado para chamar um
+módulo externo. Os únicos utilitários numéricos do app são formatação decimal e eixos de gráfico,
+específicos da interface. Um módulo compartilhado de FET só se justifica quando houver um segundo
+consumidor (por exemplo, o suporte a MOSFET/JFET previsto em `ANALOG-SPICE-PLAN.md`).
+AI Connection: não foi exposta nova ferramenta; o modelo é uma expressão algébrica de poucas linhas,
+coberta por Script Studio, e o aplicativo não possui módulo reutilizável.
+Testes: `tests/fet-lab.test.mjs` verifica o modelo extraído do próprio `app.html`
+(casos analíticos, continuidade entre triodo e saturação, monotonicidade, consistência com os
+parâmetros publicados), o dicionário de tradução, a ausência de URLs externas e o preparo offline.
+
+> **EN:** FET lab (n-channel JFET, depletion and enhancement MOSFETs) contributed by
+> Renan Rodrigo Duarte under the MIT license. Copy of the supplied file without the two
+> external Google Fonts links; EN/ES presentation through the legacy translation layer; experimental validation.
+> Based on Boylestad & Nashelsky (11th ed., 2013). The animation code was generated with AI.
+
+**Atualização de 05/12/2026 (canal p e novo visual).** O autor enviou nova versão do mesmo
+arquivo, que passa a ser também a cópia usada nas aulas: seletor **Canal n / Canal p** (endereços
+`#jfet-p`, `#depl-p`, `#enh-p`), barra de abas com botão “Tema”, fontes do sistema (sem Google
+Fonts), legenda com cores fixas por material e rodapé com nota do modelo, referências (Boylestad,
+Razavi, Sedra, Malvino), autoria e nota sobre o uso de IA, como nos demais apps do autor. No canal p
+o estado interno continua no equivalente de canal n e só a apresentação muda, com as convenções
+do Boylestad: V<sub>P</sub> &gt; 0 e V<sub>T</sub> &lt; 0, eixos de V<sub>GS</sub> e V<sub>DS</sub> negativos e I<sub>D</sub> positivo com sentido
+definido entrando pela fonte. As funções do modelo (`DEV`, `ID`, `region`, `vovOf`, `Kof`, `profile`,
+`pinchLen`) e os parâmetros não mudaram; os testes existentes continuam valendo sem alteração.
+A única transformação do HTML recebido passa a ser a remoção do script SCORM 1.2 (marca o recurso
+como concluído quando o arquivo roda dentro de um ambiente virtual de aprendizagem; fora dele não
+encontra a API e não faz nada), descrita em `provenance.json` e verificada por
+`tests/helpers/fet-lab-reference.mjs`. O arquivo recebido em `.github/sources/fet-lab/` é o do autor,
+sem alterações. O dicionário `fet-lab.js` ganhou os textos do canal p (lacunas como portadores,
+barras de módulo nas legendas numéricas) e da nota do modelo; o app foi percorrido em navegador
+headless (três dispositivos, canais n e p, grade de V<sub>GS</sub> × V<sub>DS</sub> cobrindo corte, região ôhmica e
+saturação) e nenhum texto em português ficou sem tradução, exceto nomes próprios, títulos das
+referências e símbolos.
+
+> **EN (2026-12-05 update):** new version of the supplied file with an n/p channel selector,
+> theme button, system fonts and an author footer (model note, references, AI note). The p channel
+> keeps the n-equivalent internal state and only changes the presentation (Boylestad conventions).
+> Model functions and parameters are unchanged. The only transform is now the removal of the SCORM 1.2
+> completion script, which does nothing outside a learning management system.
+
+## Amplificador emissor-comum com TBJ (contribuição, 05/12/2026)
+
+O simulador de amplificadores emissor-comum com TBJ (`bjt-amp`: polarização fixa, estável
+do emissor, por divisor de tensão e por realimentação do coletor, NPN e PNP) foi contribuído
+por Renan Duarte (registrado como Renan Rodrigo Duarte no catálogo de contribuidores) e disponibilizado sob a [licença MIT](../LICENSE). O conteúdo se baseia em
+BOYLESTAD, R. L.; NASHELSKY, L. *Dispositivos Eletrônicos e Teoria de Circuitos*, 11ª ed.,
+Pearson, 2013, com apoio de Razavi, Sedra e Malvino (referências no catálogo e no rodapé do
+próprio app). O código, os gráficos e as animações foram gerados com auxílio de IA; conteúdo,
+modelo e convenções são do autor. O HTML recebido fica em
+`.github/sources/bjt-amp/amplificador_tbj.html`; a cópia de execução
+`simulators/analog-electronics/bjt-amp/app.html` é idêntica (mesmo SHA-256 em
+`provenance.json`, sem transformações). O arquivo já não faz requisições externas: usa a pilha
+de fontes do sistema, e as únicas URLs absolutas são o namespace SVG e o link
+“Abrir no Falstad”, acionado pelo usuário. O botão “Baixar para LTspice (.asc)” gera o arquivo
+localmente. O wrapper `index.html` segue o do Laboratório de FETs: apresentação no portal,
+metadados, aviso de validação, limitações (`bjtAmpLimitations`) e iframe. Quando roda num iframe de mesma
+origem, o próprio app esconde seu botão “Tema” e segue o atributo `data-theme` da página
+(o seletor de tema do EEVL); aberto sozinho, mantém o botão.
+
+Idiomas: a interface original é em português. A apresentação EN/ES é feita por
+`assets/js/legacy-i18n.js` com o dicionário `assets/js/legacy-locales/bjt-amp.js`. Como o app
+gera muitas legendas com valores calculados, o dicionário usa, além de textos exatos, modelos
+numéricos (`templates`, ver [I18N.md](I18N.md)): os números ficam como `#` na chave e são
+devolvidos sem alteração. A MathML não é traduzida, e os números mantêm a vírgula decimal.
+O dicionário foi levantado percorrendo o app em navegador headless (quatro topologias,
+NPN/PNP, com e sem C<sub>E</sub>, carga e R<sub>s</sub>, três modos de r<sub>o</sub>, os sete exemplos, os dois
+modos de resolução, todas as vistas e casos de corte, saturação e ceifamento): nenhum texto
+em português ficou sem tradução, exceto nomes próprios, títulos das referências e símbolos.
+O código exportado para Falstad/LTspice permanece em português.
+
+Biblioteca compartilhada: `assets/js/circuits/bjt-model.js` implementa Ebers-Moll para o
+motor de circuitos, mas o HTML preservado é autônomo (também funciona fora do EEVL) e não
+pode importá-lo. O motor do app fica entre os marcadores `ENGINE-BEGIN`/`ENGINE-END` e é
+puro: polarização CC, modelo r<sub>e</sub> de pequenos sinais (solução nodal e formas fechadas),
+solução não linear de Ebers-Moll para as formas de onda e excursão máxima. AI Connection: não
+foi exposta nova ferramenta; as análises de polarização e de pequenos sinais são expressões
+algébricas cobertas pelo Script Studio e pelo editor de circuitos.
+Testes: `tests/bjt-amp.test.mjs` avalia o motor extraído do próprio `app.html` e o compara com
+referências independentes em `tests/helpers/bjt-amp-reference.mjs` (exemplos de polarização do
+capítulo 4 do Boylestad, formas fechadas de Z<sub>i</sub>, Z<sub>o</sub> e A<sub>v</sub> para as quatro topologias, coerência
+das formas fechadas com r<sub>o</sub> finito, concordância da forma de onda não linear com o ganho
+linear para sinal pequeno, regiões de corte e saturação), além do dicionário de tradução, da
+ausência de dependências externas e do preparo offline. Validação: **experimental**, sem
+evidência independente além desses testes.
+
+> **EN:** Common-emitter BJT amplifier (fixed, emitter-stabilized, voltage-divider and
+> collector-feedback bias; NPN and PNP) contributed by Renan Duarte under the MIT license.
+> Byte-identical copy of the supplied file (no transforms, no external requests); EN/ES presentation
+> through the legacy translation layer with numeric templates; experimental validation.
+> Based on Boylestad & Nashelsky (11th ed., 2013), with Razavi, Sedra and Malvino.
+> The code, graphics and animations were generated with AI assistance.
+
+## Laboratório de TBJs (contribuição, 05/12/2026)
+
+O laboratório do transistor bipolar de junção (`bjt-lab`: NPN e PNP, portadores de carga,
+injeção, difusão, recombinação, corrente de fuga, regiões de operação e curvas características
+em emissor comum) foi contribuído por Renan Duarte e disponibilizado sob a
+[licença MIT](../LICENSE). É o companheiro do Laboratório de FETs e precede o amplificador
+`bjt-amp`. O conteúdo se baseia em BOYLESTAD, R. L.; NASHELSKY, L. *Dispositivos Eletrônicos e
+Teoria de Circuitos*, 11ª ed., Pearson, 2013, com apoio de Razavi, Sedra e Malvino (referências no
+catálogo e no rodapé do app). O código, os gráficos e as animações foram gerados com auxílio de IA;
+conteúdo, modelo e convenções são do autor. O HTML recebido fica em
+`.github/sources/bjt-lab/TBJs.html`; a cópia de execução `simulators/analog-electronics/bjt-lab/app.html`
+é idêntica (mesmo SHA-256 em `provenance.json`, sem transformações) e não faz requisições externas
+(fontes do sistema; a única URL absoluta é o namespace SVG). O wrapper `index.html` segue o do
+Laboratório de FETs, com as limitações em `bjtLabLimitations`. Num iframe de mesma origem o app
+esconde seu botão “Tema” e segue o `data-theme` da página.
+
+Modelo: Ebers-Moll na forma de transporte com I<sub>S</sub> = 5 fA a 25 °C, β<sub>R</sub> = 1, β nominal ajustável,
+efeito Early (V<sub>A</sub> = 80 V) e corrente de fuga I<sub>CBO</sub> = 5 nA a 25 °C, que dobra a cada 10 °C; V<sub>T</sub> e
+I<sub>S</sub> variam com a temperatura. Com uma fonte desligada (coletor ou emissor aberto), o app resolve
+a tensão da junção flutuante por bisseção. A seção transversal é qualitativa: a fração de
+recombinação na base é exagerada de propósito para ficar visível, e o app diz isso na própria
+página.
+
+Idiomas: a interface original é em português. A apresentação EN/ES é feita por
+`assets/js/legacy-i18n.js` com o dicionário `assets/js/legacy-locales/bjt-lab.js`, com textos exatos e
+modelos numéricos (`templates`, ver [I18N.md](I18N.md)); as correntes usam unidade automática, e o
+dicionário gera um modelo por unidade. A MathML não é traduzida e os números mantêm a vírgula
+decimal. O dicionário foi levantado percorrendo o app em navegador headless (NPN e PNP, as sete
+situações, os três modos de fonte, grade de V<sub>BE</sub> × V<sub>CE</sub>, temperaturas de −20 a 125 °C, β de 40 a 300,
+larguras de 1280 e 390 px): nenhum texto em português ficou sem tradução, exceto nomes próprios,
+títulos das referências e símbolos.
+
+Biblioteca compartilhada: `assets/js/circuits/bjt-model.js` implementa Ebers-Moll para o motor de
+circuitos, mas o HTML preservado é autônomo (também é usado fora do EEVL) e não pode importá-lo.
+AI Connection: não foi exposta nova ferramenta. Testes: `tests/bjt-lab.test.mjs` avalia o modelo
+extraído do próprio `app.html` e o compara com a forma de transporte escrita de forma independente em
+`tests/helpers/bjt-lab-reference.mjs` (correntes na região ativa, α e β com o fator de Early, razão de
+Early entre dois V<sub>CE</sub>, coeficiente de temperatura de V<sub>BE</sub> perto de −2 mV/°C, corte, saturação,
+terminais abertos, I<sub>CBO</sub> com a temperatura e KCL em toda a faixa dos controles), além do dicionário,
+da ausência de dependências externas e do preparo offline. Validação: **experimental**, sem
+evidência independente além desses testes.
+
+> **EN:** BJT device laboratory (NPN and PNP carriers, injection, diffusion, recombination,
+> leakage, operating regions and common-emitter curves) contributed by Renan Duarte under the
+> MIT license. Byte-identical copy of the supplied file (no transforms, no external requests);
+> EN/ES presentation through the legacy translation layer with numeric templates; experimental
+> validation. Based on Boylestad & Nashelsky (11th ed., 2013), with Razavi, Sedra and Malvino.
+> The code, graphics and animations were generated with AI assistance.
 
 ## Modelos: descrição por inspeção, sem certificação
 

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; style-src 'self'; img-src 'self' data:">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="robots" content="noindex">
+<title>EEVL Circuit Editor (experimental)</title>
+<link rel="icon" href="../../logoEEVL.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/css/main.css">
+<link rel="stylesheet" href="../../assets/css/bottom-tabs.css?v=1.1.136">
+<link rel="stylesheet" href="circuit-editor.css?v=1.1.136">
+</head>
+<body class="ce">
+<a class="skip" href="#canvas" data-m="skip">Ir para o editor</a>
+<header class="ce-top">
+  <div class="ce-brand"><img src="../../logoEEVL.svg" alt="" width="28" height="28"><span><strong>EEVL</strong> <span data-m="brand">Editor de circuitos</span></span> <span class="ce-badge" data-m="experimental">Experimental</span></div>
+  <div class="ce-prefs" id="ce-prefs">
+    <label><span data-m="language">Idioma</span> <select id="language"><option value="pt-BR">PT-BR</option><option value="en">EN</option><option value="es">ES</option></select></label>
+    <label><span data-m="theme">Tema</span> <select id="theme"><option value="auto" data-m="themeAuto">Automático</option><option value="light" data-m="themeLight">Claro</option><option value="dark" data-m="themeDark">Escuro</option></select></label>
+  </div>
+  <div class="ce-menu" id="ce-menu">
+    <button type="button" class="ce-btn ce-icon-btn ce-menu-btn" id="ce-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="ce-menu-pop" data-m="moreMenu" data-icon="more"></button>
+    <div class="ce-menu-pop" id="ce-menu-pop" role="menu" data-m-aria="moreMenu">
+      <button type="button" class="ce-btn ce-menu-run" id="menu-run-op" role="menuitem" data-m="menuRunOp">Calcular ponto de operação</button>
+    </div>
+  </div>
+</header>
+<main class="ce-main" id="ce-layout" data-panel="canvas">
+  <section class="ce-panel ce-dock-left" id="panel-components" aria-labelledby="palette-title">
+    <header class="ce-panel-head">
+      <h2 id="palette-title" data-m="palette">Componentes</h2>
+      <button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-left" data-collapse="left" aria-controls="palette-body"></button>
+    </header>
+    <div class="ce-ltabs" role="tablist" data-m-aria="leftTabs">
+      <button type="button" class="ce-ltab" role="tab" id="ltab-parts" aria-selected="true" aria-controls="palette-body" data-m="palette">Componentes</button>
+      <button type="button" class="ce-ltab" role="tab" id="ltab-folder" aria-selected="false" aria-controls="folder-body" tabindex="-1" data-m="folder.tab">Pasta</button>
+    </div>
+    <div class="ce-panel-body" id="palette-body" role="tabpanel" aria-labelledby="ltab-parts">
+      <p class="ce-hint" data-m="paletteHint">Escolha um componente e clique no esquema. Esc cancela.</p>
+      <label class="ce-search"><span class="ce-sr" data-m="paletteSearch">Filtrar componentes</span><input type="search" id="palette-search" autocomplete="off" data-m-ph="paletteSearch" placeholder="Filtrar componentes"></label>
+      <div id="palette" class="ce-palette-list" role="group" data-m-aria="palette"></div>
+      <p id="palette-none" class="ce-hint" hidden data-m="paletteNone">Nenhum componente corresponde ao filtro.</p>
+      <label class="ce-check"><input type="checkbox" id="show-visual"> <span data-m="showVisual">Mostrar tipos somente visuais (sem modelo no solver)</span></label>
+    </div>
+    <div class="ce-panel-body ce-folder-body" id="folder-body" role="tabpanel" aria-labelledby="ltab-folder" hidden>
+      <div class="ce-folder-bar">
+        <button type="button" class="ce-btn ce-fpick" id="folder-pick"><span class="ce-fpick-text">Abrir pasta</span></button>
+        <button type="button" class="ce-btn ce-icon-btn" id="folder-save" hidden data-m="folder.save" data-m-tip="folder.saveTip" data-icon="save"></button>
+        <button type="button" class="ce-btn ce-icon-btn" id="folder-saveas" hidden data-m="folder.saveAs" data-icon="duplicate"></button>
+        <button type="button" class="ce-btn ce-icon-btn" id="folder-refresh" hidden data-m="folder.refresh" data-icon="rotate"></button>
+      </div>
+      <button type="button" class="ce-flink" id="folder-other" hidden data-m="folder.other">Abrir outra pasta</button>
+      <p class="ce-hint" id="folder-empty" data-m="folder.explain">Escolha a pasta com seus circuitos e bibliotecas (.lib, .inc, .sub). Os arquivos de texto dela ficam disponíveis para .include e .lib, e os subcircuitos aparecem aqui para inserir.</p>
+      <p class="ce-hint ce-folder-status" id="folder-status" role="status" aria-live="polite"></p>
+      <div class="ce-ftree" id="folder-tree" role="tree" hidden></div>
+    </div>
+  </section>
+  <div class="ce-split ce-split-v" id="split-left" data-split="left" aria-controls="panel-components" data-m-aria="splitLeft" data-m-title="splitTip"></div>
+  <section class="ce-center" aria-label="Editor" data-m-aria="editorRegion">
+    <div class="ce-toolbar" role="toolbar" data-m-aria="toolbar">
+      <button type="button" class="ce-btn ce-icon-btn" id="tool-select" aria-pressed="true" data-m="toolSelect" data-m-tip="toolSelectTip" data-icon="pointer"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="tool-wire" aria-pressed="false" data-m="toolWire" data-m-tip="toolWireTip" data-icon="wire"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="tool-erase" aria-pressed="false" data-m="toolErase" data-m-tip="toolEraseTip" data-icon="eraser"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="tool-text" aria-pressed="false" data-m="toolText" data-m-tip="toolTextTip" data-icon="text"></button>
+      <span class="ce-sep" aria-hidden="true"></span>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-undo" data-m="undo" data-m-tip="undoTip" data-icon="undo"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-redo" data-m="redo" data-m-tip="redoTip" data-icon="redo"></button>
+      <span class="ce-sep" aria-hidden="true"></span>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-rotate" data-m="rotate" data-m-tip="rotateTip" data-icon="rotate-arrows"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-mirror" data-m="mirror" data-m-tip="mirrorTip" data-icon="mirror"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-flip-v" data-m="flipV" data-m-tip="flipVTip" data-icon="flip-vertical"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-delete" data-m="delete" data-m-tip="deleteTip" data-icon="clear"></button>
+      <span class="ce-sep" aria-hidden="true"></span>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-zoom-out" data-m="zoomOut" data-m-tip="zoomOutTip" data-icon="zoom-out"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-zoom-in" data-m="zoomIn" data-m-tip="zoomInTip" data-icon="zoom-in"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-fit" data-m="fit" data-m-tip="fitTip" data-icon="fit"></button>
+      <span class="ce-sep" aria-hidden="true"></span>
+      <button type="button" class="ce-btn ce-icon-btn" id="sim-config" data-m="simConfig" aria-haspopup="dialog" aria-controls="sim-dialog" data-m-tip="simConfigTip" data-icon="sim-tran"></button>
+      <button type="button" class="ce-btn ce-icon-btn ce-run" id="run-op" data-m="simPlay" data-m-tip="simPlayTip" data-icon="play"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="stop-sim" hidden data-m="simStop" data-m-tip="simStopTip" data-icon="stop"></button>
+      <span class="ce-sep" aria-hidden="true"></span>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-open-file" data-m="fileOpen" data-m-tip="fileOpenTip" data-icon="file-open"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-save-file" data-m="fileSave" data-m-tip="fileSaveTip" data-icon="save"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-export-svg" data-m="fileExport" data-m-tip="fileExportTip" data-icon="image"></button>
+      <input type="file" id="file-input" accept=".cir,.sp,.spice,.net,.txt,text/plain" hidden>
+      <span class="ce-sep" aria-hidden="true"></span>
+      <select id="example-select" class="ce-example-select" data-m-title="examplesTip" aria-label="Exemplos"></select>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-example" data-m="example" data-m-tip="exampleTip" data-icon="example"></button>
+    </div>
+    <div id="canvas" class="ce-canvas"></div>
+    <div class="ce-nudge" id="nudge" role="group" data-m-aria="nudgeGroup" hidden>
+      <button type="button" class="ce-btn ce-icon-btn" id="nudge-up" data-m="nudge_up" data-m-tip="nudgeTip" data-icon="chevron-up"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="nudge-left" data-m="nudge_left" data-m-tip="nudgeTip" data-icon="chevron-left"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="nudge-down" data-m="nudge_down" data-m-tip="nudgeTip" data-icon="chevron-down"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="nudge-right" data-m="nudge_right" data-m-tip="nudgeTip" data-icon="chevron-right"></button>
+    </div>
+    <div class="ce-propbar" id="propbar" hidden>
+      <button type="button" class="ce-btn" id="prop-open" data-m="propOpen" data-icon="properties"></button>
+    </div>
+    <div class="ce-placebar" id="placebar" role="group" data-m-aria="placeGroup" hidden>
+      <button type="button" class="ce-btn ce-icon-btn" id="place-rotate" data-m="rotate" data-m-tip="rotateTip" data-icon="rotate-arrows"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="place-mirror" data-m="mirror" data-m-tip="mirrorTip" data-icon="mirror"></button>
+      <button type="button" class="ce-btn ce-icon-btn ce-place-ok" id="place-ok" data-m="placeOk" data-m-tip="placeOkTip" data-icon="check"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="place-cancel" data-m="placeCancel" data-m-tip="placeCancelTip" data-icon="dismiss"></button>
+    </div>
+    <details class="ce-help"><summary data-m="helpTitle">Atalhos e gestos</summary><ul id="help-list"></ul></details>
+  </section>
+  <div class="ce-split ce-split-v" id="split-right" data-split="right" aria-controls="dock-right" data-m-aria="splitRight" data-m-title="splitTip"></div>
+  <div class="ce-dock-right" id="dock-right">
+    <section class="ce-panel" id="panel-netlist" aria-labelledby="netlist-title">
+      <header class="ce-panel-head ce-netlist-head">
+        <h2 id="netlist-title" data-m="netlist">Netlist</h2>
+        <label class="ce-head-check" data-m-title="netlistLayoutTip"><input type="checkbox" id="netlist-layout" checked> <span data-m="netlistLayout">Mostrar comentários de layout</span></label>
+        <button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-netlist" data-collapse="netlist" aria-controls="netlist-body"></button>
+      </header>
+      <div class="ce-panel-body ce-netlist-body" id="netlist-body">
+        <div id="netlist-banner" class="ce-banner" role="alert" hidden>
+          <span data-m="netlistBanner">O diagrama mudou, mas o texto tem edições não aplicadas.</span>
+          <span class="ce-banner-actions"><button type="button" class="ce-btn" id="netlist-reload" data-m="netlistReload">Recarregar texto</button> <button type="button" class="ce-btn" id="netlist-keep" data-m="netlistKeep">Continuar editando</button></span>
+        </div>
+        <div id="netlist-editor" class="ce-netlist-editor"></div>
+        <p id="netlist-status" class="ce-hint ce-netlist-status" role="status" aria-live="polite"></p>
+        <ul id="netlist-errors" class="ce-errors" role="list" data-m-aria="netlistErrorsList" hidden></ul>
+        <ul id="netlist-diag" class="ce-diag"></ul>
+      </div>
+    </section>
+    <div class="ce-split ce-split-h" id="split-netlist" data-split="netlist" aria-controls="panel-netlist" data-m-aria="splitNetlist" data-m-title="splitTip"></div>
+    <section class="ce-panel" id="panel-op" aria-labelledby="op-title">
+      <header class="ce-panel-head">
+        <h2 id="op-title" data-m="resultsPanel">Resultados</h2>
+        <button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-op" data-collapse="op" aria-controls="op-body"></button>
+      </header>
+      <div class="ce-panel-body" id="op-body">
+        <p class="ce-hint" id="op-note" data-m="opNote"></p>
+        <div id="op-result" role="status" aria-live="polite"></div>
+        <div id="an-status" role="status" aria-live="polite"></div>
+        <div id="fig-host" class="ce-figs"></div>
+      </div>
+    </section>
+  </div>
+</main>
+<dialog class="ce-win ce-sim-win" id="sim-dialog" aria-labelledby="sim-win-title">
+  <div class="ce-win-head"><h2 id="sim-win-title" data-m="simConfigTitle">Configurar simulação</h2>
+    <button type="button" class="ce-btn ce-icon-btn ce-win-x" id="sim-close" data-m="inspector.close" data-m-tip="inspector.close" data-icon="dismiss"></button></div>
+  <div class="ce-win-body ce-sim">
+          <div class="ce-sim-field"><label for="sim-type" data-m="simType">Tipo de simulação</label>
+            <select id="sim-type"><option value="op" data-m="simOp">Ponto de operação</option><option value="ac" data-m="simAc">Resposta em frequência (AC)</option><option value="dc" data-m="simDc">Varredura DC</option><option value="tran" data-m="simTran" selected>Transitório</option></select></div>
+          <fieldset class="ce-sim-group" id="sim-dc" hidden><legend data-m="simDcSettings">Varredura DC</legend>
+            <div class="ce-sim-field"><label for="sim-dc-source" data-m="sim_dc_source">source</label><select id="sim-dc-source" aria-describedby="sim-dc-source-err"></select><p class="ce-sim-err" id="sim-dc-source-err" hidden></p></div>
+            <div class="ce-sim-field"><label for="sim-dc-start" data-m="sim_dc_start">start</label><input id="sim-dc-start" type="text" inputmode="text" autocomplete="off" spellcheck="false" aria-describedby="sim-dc-start-err"><p class="ce-sim-err" id="sim-dc-start-err" hidden></p></div>
+            <div class="ce-sim-field"><label for="sim-dc-stop" data-m="sim_dc_stop">stop</label><input id="sim-dc-stop" type="text" inputmode="text" autocomplete="off" spellcheck="false" aria-describedby="sim-dc-stop-err"><p class="ce-sim-err" id="sim-dc-stop-err" hidden></p></div>
+            <div class="ce-sim-field"><label for="sim-dc-step" data-m="sim_dc_step">step</label><input id="sim-dc-step" type="text" inputmode="text" autocomplete="off" spellcheck="false" aria-describedby="sim-dc-step-err"><p class="ce-sim-err" id="sim-dc-step-err" hidden></p></div>
+          </fieldset>
+          <fieldset class="ce-sim-group" id="sim-tran" hidden><legend data-m="simTranSettings">Transitório</legend>
+            <div class="ce-sim-field"><label for="sim-tran-tstop" data-m="sim_tran_tstop">tstop</label><input id="sim-tran-tstop" type="text" inputmode="text" autocomplete="off" spellcheck="false" aria-describedby="sim-tran-tstop-err"><p class="ce-sim-err" id="sim-tran-tstop-err" hidden></p></div>
+            <div class="ce-sim-field"><label for="sim-tran-tstep" data-m="sim_tran_tstep">tstep</label><input id="sim-tran-tstep" type="text" inputmode="text" autocomplete="off" spellcheck="false" aria-describedby="sim-tran-tstep-err"><p class="ce-sim-err" id="sim-tran-tstep-err" hidden></p></div>
+            <div class="ce-sim-field"><label for="sim-tran-tstart" data-m="sim_tran_tstart">tstart</label><input id="sim-tran-tstart" type="text" inputmode="text" autocomplete="off" spellcheck="false" aria-describedby="sim-tran-tstart-err"><p class="ce-sim-err" id="sim-tran-tstart-err" hidden></p></div>
+            <div class="ce-sim-field"><label for="sim-tran-tmax" data-m="sim_tran_tmax">tmax</label><input id="sim-tran-tmax" type="text" inputmode="text" autocomplete="off" spellcheck="false" aria-describedby="sim-tran-tmax-err"><p class="ce-sim-err" id="sim-tran-tmax-err" hidden></p></div>
+            <div class="ce-sim-field ce-sim-check"><input id="sim-tran-uic" type="checkbox"><label for="sim-tran-uic" data-m="sim_tran_uic">uic</label><p class="ce-sim-err" id="sim-tran-uic-err" hidden></p></div>
+          </fieldset>
+          <fieldset class="ce-sim-group" id="sim-ac" hidden><legend data-m="simAcSettings">Resposta em frequência</legend>
+            <div class="ce-sim-field"><label for="sim-ac-sweep" data-m="sim_ac_sweep">sweep</label><select id="sim-ac-sweep" aria-describedby="sim-ac-sweep-err"><option value="dec" data-m="simSweepDec">dec</option><option value="oct" data-m="simSweepOct">oct</option><option value="lin" data-m="simSweepLin">lin</option></select><p class="ce-sim-err" id="sim-ac-sweep-err" hidden></p></div>
+            <div class="ce-sim-field"><label for="sim-ac-points" data-m="sim_ac_points">points</label><input id="sim-ac-points" type="text" inputmode="text" autocomplete="off" spellcheck="false" aria-describedby="sim-ac-points-err"><p class="ce-sim-err" id="sim-ac-points-err" hidden></p></div>
+            <div class="ce-sim-field"><label for="sim-ac-fstart" data-m="sim_ac_fstart">fstart</label><input id="sim-ac-fstart" type="text" inputmode="text" autocomplete="off" spellcheck="false" aria-describedby="sim-ac-fstart-err"><p class="ce-sim-err" id="sim-ac-fstart-err" hidden></p></div>
+            <div class="ce-sim-field"><label for="sim-ac-fstop" data-m="sim_ac_fstop">fstop</label><input id="sim-ac-fstop" type="text" inputmode="text" autocomplete="off" spellcheck="false" aria-describedby="sim-ac-fstop-err"><p class="ce-sim-err" id="sim-ac-fstop-err" hidden></p></div>
+          </fieldset>
+  </div>
+  <div class="ce-win-foot"><button type="button" class="ce-btn ce-primary" id="sim-go" data-m="simPlay">Simular</button> <button type="button" class="ce-btn" id="sim-done" data-m="inspector.close">Fechar</button></div>
+</dialog>
+<nav class="ce-nav ui-tabbar" role="tablist" data-m-aria="navLabel" aria-label="Painéis do editor">
+  <button type="button" role="tab" id="tab-canvas" class="ce-tab ui-tab" data-target="canvas" aria-selected="true" aria-controls="canvas"><span data-m="navCanvas">Esquema</span></button>
+  <button type="button" role="tab" id="tab-parts" class="ce-tab ui-tab" data-target="parts" aria-selected="false" aria-controls="panel-components" tabindex="-1" data-m-title="palette"><span data-m="navParts">Componentes</span></button>
+  <button type="button" role="tab" id="tab-netlist" class="ce-tab ui-tab" data-target="netlist" aria-selected="false" aria-controls="panel-netlist" tabindex="-1" data-m-title="netlist"><span data-m="navNetlist">Netlist</span></button>
+  <button type="button" role="tab" id="tab-op" class="ce-tab ui-tab" data-target="op" aria-selected="false" aria-controls="panel-op" tabindex="-1" data-m-title="operatingPoint"><span data-m="navOp">Ponto op.</span></button>
+</nav>
+<footer class="ce-foot"><span data-m="footer">Infraestrutura experimental do editor visual genérico. Sem validação externa; ver docs/VISUAL-EDITOR.md.</span></footer>
+<script type="module" src="app.js?v=1.1.136"></script>
+</body>
+</html>

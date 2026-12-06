@@ -1,0 +1,407 @@
+{
+  "paths": {
+    "path40": {
+      "type": "path",
+      "points": [
+        {
+          "x": -0.19,
+          "y": 0.33
+        },
+        {
+          "x": -0.26,
+          "y": 0.14
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path41": {
+      "type": "path",
+      "points": [
+        {
+          "x": -0.38,
+          "y": 0.26
+        },
+        {
+          "x": -0.19,
+          "y": 0.33
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path42": {
+      "type": "path",
+      "points": [
+        {
+          "x": -0.26,
+          "y": 0.14
+        },
+        {
+          "x": -0.38,
+          "y": 0.26
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path43": {
+      "type": "path",
+      "points": [
+        {
+          "x": -0.26,
+          "y": 0.39
+        },
+        {
+          "x": -0.13,
+          "y": 0.26
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path44": {
+      "type": "path",
+      "points": [
+        {
+          "x": -0.32,
+          "y": 0.2
+        },
+        {
+          "x": -0.52,
+          "y": 0
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path44-0": {
+      "type": "path",
+      "points": [
+        {
+          "x": 0,
+          "y": 0.52
+        },
+        {
+          "x": -0.19,
+          "y": 0.33
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path40-4": {
+      "type": "path",
+      "points": [
+        {
+          "x": -0.19,
+          "y": -0.32
+        },
+        {
+          "x": -0.38,
+          "y": -0.26
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path41-1": {
+      "type": "path",
+      "points": [
+        {
+          "x": -0.26,
+          "y": -0.13
+        },
+        {
+          "x": -0.19,
+          "y": -0.32
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path42-7": {
+      "type": "path",
+      "points": [
+        {
+          "x": -0.38,
+          "y": -0.26
+        },
+        {
+          "x": -0.26,
+          "y": -0.13
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path43-1": {
+      "type": "path",
+      "points": [
+        {
+          "x": -0.13,
+          "y": -0.26
+        },
+        {
+          "x": -0.26,
+          "y": -0.39
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path44-8": {
+      "type": "path",
+      "points": [
+        {
+          "x": -0.32,
+          "y": -0.19
+        },
+        {
+          "x": -0.51,
+          "y": -0.01
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path44-0-7": {
+      "type": "path",
+      "points": [
+        {
+          "x": -0.01,
+          "y": -0.5
+        },
+        {
+          "x": -0.19,
+          "y": -0.32
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path40-4-0": {
+      "type": "path",
+      "points": [
+        {
+          "x": 0.32,
+          "y": 0.19
+        },
+        {
+          "x": 0.13,
+          "y": 0.26
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path41-1-2": {
+      "type": "path",
+      "points": [
+        {
+          "x": 0.26,
+          "y": 0.38
+        },
+        {
+          "x": 0.32,
+          "y": 0.19
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path42-7-1": {
+      "type": "path",
+      "points": [
+        {
+          "x": 0.13,
+          "y": 0.26
+        },
+        {
+          "x": 0.26,
+          "y": 0.38
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path43-1-8": {
+      "type": "path",
+      "points": [
+        {
+          "x": 0.39,
+          "y": 0.26
+        },
+        {
+          "x": 0.26,
+          "y": 0.13
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path44-8-7": {
+      "type": "path",
+      "points": [
+        {
+          "x": 0.2,
+          "y": 0.32
+        },
+        {
+          "x": 0.01,
+          "y": 0.51
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path44-0-7-1": {
+      "type": "path",
+      "points": [
+        {
+          "x": 0.52,
+          "y": 0
+        },
+        {
+          "x": 0.32,
+          "y": 0.19
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path40-4-8": {
+      "type": "path",
+      "points": [
+        {
+          "x": 0.32,
+          "y": -0.19
+        },
+        {
+          "x": 0.26,
+          "y": -0.38
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path41-1-4": {
+      "type": "path",
+      "points": [
+        {
+          "x": 0.13,
+          "y": -0.26
+        },
+        {
+          "x": 0.32,
+          "y": -0.19
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path42-7-0": {
+      "type": "path",
+      "points": [
+        {
+          "x": 0.26,
+          "y": -0.38
+        },
+        {
+          "x": 0.13,
+          "y": -0.26
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path43-1-0": {
+      "type": "path",
+      "points": [
+        {
+          "x": 0.26,
+          "y": -0.13
+        },
+        {
+          "x": 0.39,
+          "y": -0.26
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path44-8-9": {
+      "type": "path",
+      "points": [
+        {
+          "x": 0.19,
+          "y": -0.32
+        },
+        {
+          "x": 0,
+          "y": -0.52
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path44-0-7-3": {
+      "type": "path",
+      "points": [
+        {
+          "x": 0.5,
+          "y": -0.01
+        },
+        {
+          "x": 0.32,
+          "y": -0.19
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    }
+  },
+  "texts": {
+    "top1": {
+      "type": "text",
+      "text": "{REF}",
+      "x": -0.29,
+      "y": 0.46
+    },
+    "bottom1": {
+      "type": "text",
+      "text": "{VAL}",
+      "x": -0.29,
+      "y": -0.5
+    }
+  },
+  "refblocks": {
+    "top1": {
+      "x": 0,
+      "y": 0.52
+    },
+    "bottom1": {
+      "x": 0,
+      "y": -0.52
+    },
+    "left1": {
+      "x": -0.52,
+      "y": 0
+    },
+    "right1": {
+      "x": 0.52,
+      "y": 0
+    }
+  },
+  "bounds": {
+    "minX": -0.55,
+    "maxX": 0.55,
+    "minY": -0.55,
+    "maxY": 0.55,
+    "width": 1.09,
+    "height": 1.09,
+    "centerX": 0,
+    "centerY": 0
+  },
+  "circles": {}
+}

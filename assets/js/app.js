@@ -6,9 +6,14 @@ const escape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<'
 const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function categoryName(id) { return localized(categories.find(c => c.id === id)?.name) || id; }
 function safePath(path) { if (!path || path.includes('..') || /^(?:[a-z]+:|\/|\\)/i.test(path)) return ''; return new URL(path, siteRoot).href; }
+function categoryIcon(id) {
+  const key = id || 'all';
+  const sprite = safePath('assets/icons/categories.svg');
+  return `<svg class="category-icon-svg" viewBox="0 0 24 24" focusable="false" aria-hidden="true"><use href="${sprite}#category-${escape(key)}"></use></svg>`;
+}
 function renderCategories() {
-  const options = [{id:'',name:t('allFields'),icon:'◈'},...categories];
-  $('#categories').innerHTML = options.map(c => `<button class="category ${category === c.id ? 'selected':''}" data-category="${escape(c.id)}" aria-pressed="${category === c.id}"><span class="category-icon" aria-hidden="true">${escape(c.icon || '◇')}</span><span>${escape(localized(c.name))}</span><span class="category-count">${formatNumber(catalog.filter(s => !c.id || s.category === c.id).length)}</span></button>`).join('');
+  const options = [{id:'',name:t('allFields')},...categories];
+  $('#categories').innerHTML = options.map(c => `<button class="category ${category === c.id ? 'selected':''}" data-category="${escape(c.id)}" aria-pressed="${category === c.id}"><span class="category-icon" aria-hidden="true">${categoryIcon(c.id)}</span><span>${escape(localized(c.name))}</span><span class="category-count">${formatNumber(catalog.filter(s => !c.id || s.category === c.id).length)}</span></button>`).join('');
   $('#categories').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { category = b.dataset.category; render(); }));
 }
 function card(s) {
@@ -26,12 +31,42 @@ function render() {
   const recent = catalog.filter(s => s.status === 'available').sort((a,b) => b.created.localeCompare(a.created)).slice(0,3);
   $('#recent').innerHTML = recent.map(s => `<a class="recent-item" href="${safePath(s.path)}"><img src="${safePath(s.thumbnail)}" alt="" width="150" height="85"><div><span class="eyebrow">${escape(categoryName(s.category))}</span><h3>${escape(localized(s.title))}</h3><span>${new Intl.DateTimeFormat(language,{dateStyle:'medium',timeZone:'UTC'}).format(new Date(s.created))} · ${t(s.validation[0] || 'noValidation')}</span></div><span aria-hidden="true">↗</span></a>`).join('');
 }
+function setupFeatured() {
+  const slides = ['script-studio','siso-design','mrac-design'].map(id => catalog.find(s => s.id === id && s.status === 'available')).filter(Boolean);
+  if (!slides.length) return;
+  const panel = $('.hero-visual'), controls = $('.featured-controls'), pause = $('#featured-pause');
+  let index = 0, paused = matchMedia('(prefers-reduced-motion: reduce)').matches, hovered = false;
+  const title = $('#featured-title'), categoryLabel = $('#featured-category');
+  title.removeAttribute('data-i18n'); categoryLabel.removeAttribute('data-i18n');
+  function show() {
+    const slide = slides[index];
+    title.textContent = localized(slide.title);
+    categoryLabel.textContent = 'EEVL / ' + categoryName(slide.category).toLocaleUpperCase(language);
+    $('#featured-image').src = safePath(slide.id === 'siso-design' ? 'assets/images/control-lab.svg' : slide.thumbnail);
+    $('#featured-link').href = safePath(slide.path);
+    pause.textContent = paused ? '▶' : 'Ⅱ';
+    pause.setAttribute('aria-pressed', String(paused));
+    pause.setAttribute('aria-label', t(paused ? 'featuredResume' : 'featuredPause'));
+  }
+  function move(delta) { index = (index + delta + slides.length) % slides.length; show(); }
+  controls.hidden = slides.length < 2;
+  $('#featured-prev').addEventListener('click', () => move(-1));
+  $('#featured-next').addEventListener('click', () => move(1));
+  pause.addEventListener('click', () => { paused = !paused; show(); });
+  panel.addEventListener('mouseenter', () => { hovered = true; });
+  panel.addEventListener('mouseleave', () => { hovered = false; });
+  document.addEventListener('languagechange', show);
+  show();
+  if (slides.length > 1) setInterval(() => {
+    if (!paused && !hovered && !panel.contains(document.activeElement) && !document.hidden) move(1);
+  }, 8000);
+}
 async function start() {
   await initialize();
   const responses = await Promise.all(['data/simulators.json','data/categories.json'].map(p => fetch(new URL(p,siteRoot))));
   if (responses.some(r => !r.ok)) throw new Error('Catalog unavailable');
   [catalog,categories] = await Promise.all(responses.map(r => r.json()));
-  render(); document.addEventListener('languagechange',render);
+  render(); setupFeatured(); document.addEventListener('languagechange',render);
   $('#filters').addEventListener('submit',e => e.preventDefault());
   ['search','difficulty','status','sort'].forEach(id => $('#'+id).addEventListener(id === 'search' ? 'input':'change',render));
   $('#clear').addEventListener('click', () => { $('#filters').reset(); category = ''; render(); });

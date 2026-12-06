@@ -11,7 +11,7 @@
 import {ptrim, pmul, padd, pscale} from './polynomial.js';
 import {zeros as zerosMat, eye as eyeMat, mmul, madd, mscale, expm, charpoly, logm, msolve} from './matrix.js';
 import {logspace} from './numeric.js';
-import {eigvals} from './eigen.js';
+import {eigvals, balanceia} from './eigen.js';
 
 const R2D = 180 / Math.PI;
 
@@ -99,6 +99,9 @@ export function ss2tf(A, B, C, D) {
 }
 
 // ZOH exato via exponencial da matriz aumentada.
+// A é balanceada antes do expm (similaridade diagonal D, potências de 2, Parlett–Reinsch como balance/ssbal):
+// A' = D⁻¹AD, B' = D⁻¹B; Ad = D·e^{A'h}·D⁻¹, Bd = D·Bd'. Exato em aritmética real (a similaridade comuta com o
+// expm); em formas companheiras mal escaladas (coeficientes ~1e19) evita perder dígitos nos modos pequenos.
 export function c2d(A, B, dt) {
   finitePos(dt, 'dt');
   const [n, c] = mat(A, 'A');
@@ -106,10 +109,11 @@ export function c2d(A, B, dt) {
   const [nb, m] = mat(B, 'B');
   if (n === 0) return { Ad: [], Bd: [] };
   if (nb !== n) throw new RangeError('B deve ter n linhas');
+  const { B: Ab, d } = balanceia(A, n);
   const M = zerosMat(n + m, n + m);
-  for (let i = 0; i < n; i++) { for (let j = 0; j < n; j++) M[i][j] = A[i][j] * dt; for (let j = 0; j < m; j++) M[i][n + j] = B[i][j] * dt; }
+  for (let i = 0; i < n; i++) { for (let j = 0; j < n; j++) M[i][j] = Ab[i][j] * dt; for (let j = 0; j < m; j++) M[i][n + j] = B[i][j] / d[i] * dt; }
   const E = expm(M);
-  return { Ad: E.slice(0, n).map(r => r.slice(0, n)), Bd: E.slice(0, n).map(r => r.slice(n)) };
+  return { Ad: E.slice(0, n).map((r, i) => r.slice(0, n).map((v, j) => v * d[i] / d[j])), Bd: E.slice(0, n).map((r, i) => r.slice(n).map(v => v * d[i])) };
 }
 
 /* ------------------------- discreto → contínuo ------------------------- */

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="pt-BR"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'">
+<title>Shared presenter control checks</title>
+<link rel="stylesheet" href="../../assets/css/main.css">
+<link rel="stylesheet" href="../../assets/css/presenter/host.css">
+<link rel="stylesheet" href="../../assets/css/presenter/view.css">
+<link rel="stylesheet" href="../../assets/css/size-picker.css">
+<link rel="stylesheet" href="../../assets/css/annotations.css">
+</head><body>
+<button id="launch" type="button">Launch</button>
+<header class="presenter-bar"><strong data-presenter="title">Presentation</strong><span id="status"></span><button id="fullscreen" type="button">Fullscreen</button></header>
+<main id="stage" class="presenter-stage-frame"></main>
+<script type="module" src="presenter-controls.js"></script>
+</body></html>

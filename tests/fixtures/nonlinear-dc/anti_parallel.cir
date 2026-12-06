@@ -1,0 +1,8 @@
+Anti-parallel diode pair 5 V via 1 kOhm
+V1 in 0 5
+R1 in a 1k
+D1 a 0 DMOD
+D2 0 a DMOD
+.model DMOD D(IS=1e-14 N=1)
+.op
+.end

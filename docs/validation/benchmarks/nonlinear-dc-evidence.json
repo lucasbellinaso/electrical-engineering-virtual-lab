@@ -1,0 +1,22 @@
+{
+  "schema": "eevl-nonlinear-dc-evidence/1",
+  "date": "2026-12-04",
+  "environment": {
+    "node": "Linux VM (Cowork) Node v22.23.5",
+    "chromium": "headless google-chrome (cloud container)",
+    "note": "The user's Windows machine was not used for these measurements."
+  },
+  "measurements": [
+    {"case": "diode bridge, 4 diodes", "iterations": 5, "medianMs": 0.566, "minMs": 0.447, "maxMs": 1.445, "samples": 20},
+    {"case": "50-diode ladder", "iterations": 14, "medianMs": 4.223, "minMs": 1.519, "maxMs": 8.204, "samples": 20}
+  ],
+  "crossEnvironment": {
+    "case": "diode + R, Vs=5 V, R=1 kohm, Is=1e-14, n=1",
+    "nodeVoltage": 0.6925469929236497,
+    "chromiumVoltage": 0.6925469929236497,
+    "iterations": 5,
+    "absDifference": 0
+  },
+  "analyticReference": {"method": "Lambert W", "maxRelativeError": "<= 1e-9"},
+  "ngspiceComparison": "not run (ngspice unavailable)"
+}

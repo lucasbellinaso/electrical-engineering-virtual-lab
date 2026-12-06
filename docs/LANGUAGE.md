@@ -1,44 +1,52 @@
-# Linguagem EEVL: modelagem e Script Studio
+# Linguagem de modelagem — proposta
 
-Este documento relaciona duas frentes distintas. Nesta branch, baseada em `5178730`,
-a linguagem de modelagem é uma **proposta**, sem implementação de `model`, `netlist`
-ou motor genérico de simulação. A especificação conceitual, exemplos e questões em
-aberto estão em [MODELING-LANGUAGE.md](MODELING-LANGUAGE.md); a apresentação está em
-[language.html](../language.html). Os exemplos de modelagem são ilustrativos, não
-programas executáveis nesta branch.
+**Estado: proposta conceitual, não executável.** Este documento trata de formatos de
+projeto, netlists e integração futura entre modelos e simulações. Não descreve a
+linguagem matemática que já executa na página experimental do Script Studio. Consulte
+[gramática implementada](SCRIPT-GRAMMAR.md), [runtime e funções](SCRIPT-RUNTIME.md) e
+[execução, editor e limites](SCRIPT-EXECUTION.md). O Studio é um subconjunto próprio;
+não oferece compatibilidade completa com MATLAB/Octave.
 
-O SISO desta branch possui parsers internos para campos específicos; os modelos e as
-funções numéricas importáveis estão descritos em [API.md](API.md). A existência dessas
-funções não constitui um ambiente de scripts nem garante compatibilidade MATLAB/Octave.
+## Implementações existentes relacionadas
 
-## Referência de implementação: Script Studio
+- A [fundação linear externa](LINEAR-SPICE.md) aceita um subconjunto numérico
+  de cartas SPICE R/C/L/V/I e resolve DC com G/C/b. Esse parser limitado não
+  implementa as seções de linguagem/modelagem propostas neste documento.
 
-Uma linha posterior do projeto, no commit fixo [`071c41a`](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/commit/071c41a3c0288cce6eaf1594f8896bbea0a81140),
-contém o **Script Studio experimental**, com linguagem matemática, editor e execução
-em Worker. Essa implementação não está nesta branch e não implementa, por esse fato,
-a proposta de modelagem. Sua documentação versionada é a referência para o que está
-implementado e suas limitações:
+- O Script Studio experimental analisa scripts com lexer/parser/AST, traduz AST
+  validada para JavaScript controlado e executa no Worker; possui Run/Fast Run,
+  depuração, Function Registry, figuras e gerenciamento de arquivos. Seus contratos,
+  sintaxe, funções e pendências estão nos documentos acima.
+- O núcleo matemático compartilhado está descrito em [API.md](API.md). Entre outros
+  recursos, inclui solvers ODE45/ODE23; a existência desses integradores não implica
+  detecção genérica de eventos, simulação híbrida ou execução de diagramas/netlists.
+- Parsers em aplicativos legados, como os campos polinomiais do SISO, permanecem
+  específicos aos seus contratos.
 
-- [Visão e decisões do Studio](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/blob/071c41a3c0288cce6eaf1594f8896bbea0a81140/docs/SCRIPT-STUDIO.md)
-- [Gramática](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/blob/071c41a3c0288cce6eaf1594f8896bbea0a81140/docs/SCRIPT-GRAMMAR.md) e [runtime e funções](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/blob/071c41a3c0288cce6eaf1594f8896bbea0a81140/docs/SCRIPT-RUNTIME.md)
-- [Tradução e execução](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/blob/071c41a3c0288cce6eaf1594f8896bbea0a81140/docs/SCRIPT-EXECUTION.md), [estado e pendências](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/blob/071c41a3c0288cce6eaf1594f8896bbea0a81140/docs/SCRIPT-STUDIO-STATUS.md)
-- [Código da linguagem](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/blob/071c41a3c0288cce6eaf1594f8896bbea0a81140/assets/js/script) e [página experimental](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/blob/071c41a3c0288cce6eaf1594f8896bbea0a81140/experiments/script-studio)
+## Escopo ainda proposto
 
-O Studio traduz a AST para um módulo JavaScript gerado e validado, carregado em Worker
-por Blob, sob a política CSP descrita na documentação de execução. Não se deve confundir
-esse caminho controlado com execução de JavaScript arbitrário do usuário. As regras
-locais desta branch, inclusive a proibição de `eval` e `Function`, continuam vigentes;
-a integração futura exige análise explícita dos contratos e da segurança do Studio.
+A organização em seções `INITIAL_SCRIPT`, `NETLIST` e `ANALYSIS_SCRIPT`, a instanciação
+de componentes por conexões nomeadas e a associação entre scripts, modelos e projetos
+são apenas ideias para um contrato futuro. Nenhuma dessas seções ou sintaxe de netlist
+é aceita pelo Script Studio. A PR #27 é uma proposta separada e não integrada; qualquer
+revisão futura deve harmonizá-la com os contratos atuais antes de adotar decisões.
 
-## Evolução proposta
+O objetivo de uma proposta futura é permitir que modelos reutilizáveis descrevam
+parâmetros, portas, estados e unidades e sejam conectados em simulações. Ainda é preciso
+definir representação, tipos de portas, dimensões, referenciais, eventos, persistência,
+versões e migrações. Não há contrato universal de modelos nem motor genérico de blocos.
 
-A linguagem de modelagem deve estudar como reutilizar o subconjunto matemático e as
-APIs existentes, mantendo identificadores e operações independentes do idioma da UI.
-Declarações de modelos, conexões, estados, inicialização e eventos precisam de semântica,
-validação e testes antes de serem consideradas executáveis. A proposta não pressupõe
-compatibilidade integral com MATLAB/Octave nem suporte geral a DAE ou PDE.
+Uma arquitetura futura poderá distinguir scripts de inicialização, configuração/análise
+e comportamento de componentes durante o tempo simulado. A ordem de eventos, causalidade,
+condições iniciais, acoplamento e semântica de estado precisam ser especificados e
+validados com consumidores reais. Nenhuma sintaxe, exemplo de controlador PI ou netlist
+neste escopo deve ser tratado como recurso implementado.
 
-Controladores com entradas, saídas, parâmetros, memória explícita e tarefas periódicas
-são uma direção de pesquisa nesta branch. Sua ordem de eventos, limites e comportamento
-numérico ainda precisam de contrato e validação. Consulte o [roadmap](../ROADMAP.md)
-e a [arquitetura](../ARCHITECTURE.md) para as dependências de projeto e simulação.
+## Limites e validação
+
+Compatibilidade MATLAB/Octave deve ser descrita por recurso, versão, testes e diferenças;
+não se deve prometer compatibilidade total. Solvers específicos e modelos MNA não
+estabelecem suporte universal a DAE. Uma proposta deve definir segurança, limites de
+recursos, erros, unidades e comportamento numérico, apoiada por testes analíticos e
+referências independentes. Consulte [ROADMAP.md](../ROADMAP.md) para o planejamento
+incremental e [VALIDATION.md](VALIDATION.md) para critérios de evidência.

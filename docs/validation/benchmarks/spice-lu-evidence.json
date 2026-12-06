@@ -1,0 +1,71 @@
+{
+  "schema": "eevl-benchmark-evidence/1",
+  "files": [
+    {
+      "path": "spice-lu-node.json.gz",
+      "sha256": "9530f942120cc54e5e2faf0e5b48b93e1aaa40d52c3d910e6506b421ee85f413",
+      "uncompressedSha256": "f16796ecf03e002b476016cb01d1c791f8c06f7e6730a3f57623e0e6f3bd6f86",
+      "bytes": 3236845
+    },
+    {
+      "path": "spice-lu-browser.json.gz",
+      "sha256": "5cc06a07003c65f8a4faaa3a532a20760f65ab6624ad0a12994147ca0edd3511",
+      "uncompressedSha256": "85dd537e9748c658dc6b87fedfb379878bcfc12651a6d754225fa1115bcee611",
+      "bytes": 4902721
+    }
+  ],
+  "adapterSources": [
+    {
+      "path": "scripts/benchmarks/spice-lu.mjs",
+      "sha256": "0970d532631420a86a1f2af8e0b45465fd5bf2f34faa43ed62b8ba8e0ff4e25b"
+    },
+    {
+      "path": "scripts/benchmarks/runner.mjs",
+      "sha256": "9277d04cb3fafe88eb7f67799ab841b1ffa795d1b28ea70f7f1b46c9b50c6ad4"
+    },
+    {
+      "path": "scripts/benchmarks/cases.mjs",
+      "sha256": "f7e85f0cf79f31d4ad9544c6771e0da62ad4351f29a9de5a1cd16a5be11a099f"
+    },
+    {
+      "path": "scripts/benchmarks/metrics.mjs",
+      "sha256": "13e29ff3d27a66e624dd2953acb5bd1a3c4caab46a530c00747d330602546bce"
+    },
+    {
+      "path": "scripts/benchmarks/references.mjs",
+      "sha256": "8559587f04c0194f0dcdf07766fc907198197c2efb2ed007a4dd94b5a67e2f73"
+    },
+    {
+      "path": "scripts/benchmarks/aggregate.mjs",
+      "sha256": "ef20901234e883e1efbbc8926f96b5bfc34473ed12ce0f86de1b0cc12ef1c5fa"
+    },
+    {
+      "path": "scripts/benchmarks/run-spice.mjs",
+      "sha256": "a5794e4e2ceb005176ade5888ba4ff87c6631fa6a7446332add5a503493e282f"
+    },
+    {
+      "path": "scripts/benchmarks/spice-browser.mjs",
+      "sha256": "8a42ccc7537acba3e4c6aeef068b3cd59a3025d6d4d97eb3d46a9fb19556326b"
+    },
+    {
+      "path": "scripts/benchmarks/check-browser.mjs",
+      "sha256": "22d4af982ccdb9991c143ee73d9b967e89f4ac103c24ac9c4378718ac43df634"
+    },
+    {
+      "path": "scripts/benchmarks/prepare-spice.mjs",
+      "sha256": "45d071ac8b4e5acf6cd4c5442fcea6803e9e517e870200f36d3bd7115390229c"
+    },
+    {
+      "path": "scripts/benchmarks/spice-source-lock.json",
+      "sha256": "1311c25c9cac893413394a30d04284782548474b931f965d19aedb05dfa47941"
+    },
+    {
+      "path": "assets/js/core/matrix.js",
+      "sha256": "4f8c2ee8a32e0a26009dbb21286f7c3b687256dba2036f54bdec26d09aabbd98"
+    },
+    {
+      "path": "assets/js/core/random.js",
+      "sha256": "3b79c87a6892e10e88672770d0d3b5945a3f2f9a687080e733db09872b3148d2"
+    }
+  ]
+}

@@ -23,17 +23,16 @@ for size in [192,512]:
     im.resize((size,size),Image.Resampling.LANCZOS).save(ROOT/f'assets/icons/icon-{size}.png')
 
 grid = '<defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#d7e5ef" stroke-width=".6"/></pattern></defs><rect width="560" height="350" fill="#f4f9fc"/><rect width="560" height="350" fill="url(#grid)"/>'
-control = '''<g fill="none" stroke="#377fae" stroke-width="1.6"><path d="M44 91H96M116 91H155M249 91H295M389 91H509M455 91V150H106V101"/><circle cx="106" cy="91" r="10"/><rect x="155" y="67" width="94" height="48" rx="5" fill="#e7f2fa"/><rect x="295" y="67" width="94" height="48" rx="5" fill="#fff"/><path d="m148 87 7 4-7 4m133-8 7 4-7 4m107-8 7 4-7 4"/></g><g fill="#3c6b8b" font-family="Segoe UI,Arial" font-size="14" text-anchor="middle"><text x="202" y="97">Gc(s)</text><text x="342" y="97">Gp(s)</text><text x="52" y="76" font-size="11">r(t)</text><text x="494" y="76" font-size="11">y(t)</text><text x="106" y="95" font-size="11">+</text><text x="127" y="141" font-size="11">−</text></g><path d="M50 282H510M50 190V282" fill="none" stroke="#9bb7ca"/><path d="M50 281H76V208H510" stroke="#99aebd" stroke-width="1.5" stroke-dasharray="5 5" fill="none"/><path d="M50 281H76C90 281 99 181 138 191S181 225 220 213 260 206 310 209 370 208 510 208" stroke="#258bc5" stroke-width="2.6" fill="none"/><g font-family="Consolas,monospace" font-size="9" fill="#7893a6"><text x="50" y="305">0</text><text x="489" y="305">t →</text><text x="54" y="180">y(t)</text></g>'''
-(ROOT/'assets/images/control-lab.svg').write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 350">{grid}{control}</svg>',encoding='utf-8')
+# SISO artwork is maintained directly as SVG; keep both portal placements in sync.
+control = (ROOT/'assets/images/siso.svg').read_text(encoding='utf-8')
+(ROOT/'assets/images/control-lab.svg').write_text(control, encoding='utf-8')
 arts = {
- 'siso': control,
  'buck': '<path d="M60 150H140M140 150l35-23m0 23H215q10-40 20 0q10-40 20 0q10-40 20 0H355V230H80V150M325 150v22m-20 0h40m-40 12h40m-20 0v46"/><circle cx="80" cy="180" r="19"/><path d="M80 168v24m-7-12h14"/><text x="170" y="105">S</text><text x="235" y="105">L</text><text x="360" y="190">R</text><text x="290" y="205">C</text>',
  'buck-step': '<path d="M60 260H510M60 100v160" stroke="#9bb7ca"/><path d="M70 230H230V130H500" stroke-dasharray="6 6"/><path d="M70 230H230C250 230 260 115 300 120S340 149 375 139 425 133 500 135" stroke-width="3"/><text x="100" y="105">D₁ → D₂</text>',
  'dab': '<rect x="65" y="115" width="75" height="110" rx="6"/><rect x="400" y="115" width="75" height="110" rx="6"/><path d="M140 140h65q20 0 20 20t-20 20q20 0 20 20H140m105-80v100m12-100v100m20-80q-20 0-20 20t20 20q-20 0-20 20h123M140 210h65m72-70h123"/><text x="82" y="177">H₁</text><text x="417" y="177">H₂</text><text x="214" y="95">n : 1</text>',
  'opamp': '<path d="M190 105v155l145-78zM80 140h110m-110 80h110m145-38h120m-45 0v90H120v-52"/><text x="202" y="146">−</text><text x="202" y="230">+</text><text x="346" y="160">vₒ</text>'
 }
 for name,art in arts.items():
-    if name == 'siso': content=art
-    else: content=f'<g fill="none" stroke="#4384b0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">{art}</g>'
+    content=f'<g fill="none" stroke="#4384b0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">{art}</g>'
     (ROOT/f'assets/images/{name}.svg').write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 350">{grid}<style>text{{font:18px Consolas,monospace;fill:#4384b0;stroke:none}}</style>{content}</svg>',encoding='utf-8')
-print('Generated 4 branding SVGs, 6 illustrations and 2 PNG icons.')
+print('Generated 4 branding SVGs, 5 illustrations and 2 PNG icons; preserved the SISO artwork.')

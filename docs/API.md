@@ -38,6 +38,137 @@ repositório e PWA), `siteRoot` (URL relativa da raiz) e `config` (binding carre
 data/config.json). Os entrypoints app/document/lab montam páginas; não são biblioteca
 matemática. Eventos e DOM pertencem a essa camada.
 
+Páginas com interface própria podem chamar `setupTheme()` (seletor opcional
+`#theme`, preferência `eevl-theme`, mudanças do sistema e de outras abas) e
+`registerPWA()` separadamente. `assets/js/offline.js` exporta
+`setupOfflineButton({before, translate})`; os padrões continuam sendo o seletor
+`#language` e `t` do portal. O Studio fornece seu destino na barra e seu tradutor.
+
+## Tarefas em Worker: assets/js/workers/
+
+`task-manager.js` exporta `createWorkerTaskManager({createWorker,encode?,decode,maxQueue=2,timeoutMs=30000})`.
+API retornada: `submit(payload,{signal?,transfer=[],onProgress?})` → Promise,
+`cancelAll()`, `snapshot()` → `{running,queued,disposed}` e `dispose()` idempotente.
+Um Worker novo por tarefa; somente uma tarefa ativa, fila FIFO limitada e prazo
+real desde o início da execução. Cancelamento termina o Worker e rejeita AbortError.
+Excesso de fila, prazo e descarte usam códigos queue-full, timeout e disposed;
+falhas nativas usam worker/message. Modelo, URL, protocolo e validações de domínio
+pertencem ao adaptador. Payload e buffers devem ficar estáveis até o envio.
+Progresso só repassa mensagens reais, sem estimativa automática. Detalhes, limites,
+inventário, piloto RC/RL/RLC e medições em [WORKER-EXECUTION.md](WORKER-EXECUTION.md).
+Não é pool, agendador de tempo virtual, interpretador ou substituto da sessão do Studio.
+
+## parfor no Script Studio
+
+`parfor` experimental está disponível em Run/Fast Run no navegador, com análise
+conservadora de independência, capturas numéricas reais, saídas reais fatiadas y(i), Y(:,i), Y(i,:) e atribuições múltiplas e
+limites de recursos. Dois auxiliares por padrão; `parfor (i=1:n, workers=4)`
+ou `parfor (i=1:n, 4)` selecionam a quantidade daquela região. Não é uma API de execução arbitrária do gerenciador comum.
+Contrato: [SCRIPT-PARFOR.md](SCRIPT-PARFOR.md). `createSession` gerencia os auxiliares
+e Stop/dispose os encerram. Funções locais numéricas e suas dependências estáticas são admitidas; reduções e efeitos colaterais dentro da região não são suportados. Adaptador Node numérico rejeita a execução explicitamente.
+
+## Apresentador: assets/js/presenter/
+
+Infraestrutura de navegador, sem dependência dos aplicativos consumidores. Os consumidores são Script Studio e SISO. Captura passiva, composição da vista e
+comandos são comuns; os adaptadores mantêm documento/console/figuras e ligação ao
+aplicativo. Guia: [PRESENTER-INTEGRATION.md](PRESENTER-INTEGRATION.md). Controles,
+persistência opcional e estilos genéricos são compartilhados. Anotações usam os
+módulos independentes descritos na seção seguinte.
+
+| Exportação | Contrato e limites |
+|---|---|
+| `controller.js`: `createPresenterController({button,getContent,getContentSignature?,validateState?,validateAction?,presentationUrl?,source?,preferenceKey?,onHover?,announce?,onDestroy?})` | Compõe sessão, ferramentas, preferências, controles e gerenciador. `getContent()` fornece mirror/lang/theme/options; acrescenta snapshot das anotações. Validadores e página comuns por padrão. API: open/close/preview/closeAnnotations/refresh/snapshot/destroy. `onHover` recebe pixels do viewport capturado ou null. |
+| `mirror.js`: `createMirrorCapture({source?,exclude?,cursorHidden?,getContext?})` | Captura DOM passivo e estilos locais; `capture()` retorna snapshot validável; `destroy()` desconecta observadores/listeners. Não copia scripts, iframe, canvas, handles ou execução. `getContext(root)` fornece identidade opcional do conteúdo sem dependência de seletores do Studio. |
+| `schema.js`, `mirror-schema.js` | `validPresentationState` valida os oito campos mínimos; `validPresentationAction` aceita somente ferramentas, anotações, desfazer, limpeza e ponteiro. `validPlainData` rejeita ciclos e objetos não simples; permite números não finitos em dados científicos. `validMirror` limita árvores, profundidade, texto e vocabulário DOM passivo. |
+| `view.js`, `mirror-view.js` | Factories da vista de apresentação e receptor passivo; entradas estáticas em `assets/presenter/`. A vista recebe validadores opcionais para consumidores com campos adicionais. `destroy()` libera canal, controles, observadores e listeners. |
+| `commands.js` | Ponte síncrona de mesma origem para open/close/closeAnnotations, versão 1 e sessão de 128 bits; controles verificam janela do iframe e sessão antes de agir. Não contém execução ou arquivos. |
+| `plotly-hover.js`: `hoverPlotlyAt(Plotly,plots,point)` | Converte pixels do viewport da origem pelas escalas dos eixos já existentes; chama hover/unhover, sem carregar Plotly ou calcular modelo. |
+| `manager.js`: `createPresenterManager(options)` | Recebe `presentationUrl` absoluto (string ou URL), `getState()`, `validateState(state)` e `validateAction(action)` obrigatórios. `getSignature(state)` opcional, padrão `JSON.stringify`, deve identificar toda mudança visível. Callbacks: `onAction`, `onStatus`, `onWarning` e `onSync(valid)`. `source` opcional é a janela do professor (padrão `window`). |
+| API do gerenciador | `open()` abre/reutiliza a projeção por gesto explícito; retorna janela ou null. `previewUrl()` inicia/reutiliza a sessão e retorna URL com `session`/`preview=1`, sem montar UI. `close()` fecha somente a projeção. `refresh(force=false)` publica mudanças válidas; retorna false quando inativo, inalterado ou inválido. `snapshot()` retorna `{session,status}`. `destroy()` encerra comunicação, temporizador, janela e listeners; é idempotente e impede reabertura. |
+| `channel.js`: `createPresenterHost({session?,getState,validateState,validateAction,onAction?,onStatus?})` | Retorna `{session,publish,dispose}`. `publish()` captura por `getState`; `publish(state)` valida e publica o snapshot fornecido. Estado inválido não é enviado. `onAction(action) === true` indica que o adaptador já tratou a publicação; outro retorno provoca publicação do estado atual. |
+| `channel.js`: `createPresenterClient({session,validateState,validateAction,onState?,onStatus?})` | Retorna `{sendAction,requestState,destroy}`. Valida conteúdo recebido e ações enviadas. Sem validadores explícitos, host e cliente lançam TypeError; não existe aceitação genérica por padrão. |
+| `screens.js` | `otherScreenBounds(details)`, `requestScreenPlacement(source=window)` e `placeOnScreen(popup,bounds)`. Posicionamento é melhor esforço; API ausente, permissão negada ou movimento bloqueado não impedem a janela normal. Dados de telas não são transmitidos. |
+| `controls.js`: `createPresenterHostControls({button,open,close,previewUrl,refresh,announce?,id?})` | Monta diálogo e iframe na página do botão, com nomes pt-BR/en/es e foco devolvido ao fechar. `previewUrl()` fornece URL ou null. Retorna `preview()`, `closeAnnotations()`, `setStatus(status)`, `setWarning(key)`, `sync(valid)` e `destroy()`. Observa idioma/tema e solicita `refresh(true)`. Não cria sessão nem conhece o conteúdo apresentado. `id` padrão `presenter-preview`; usar IDs diferentes para múltiplas instâncias. |
+| `controls.js`: `createPresenterViewControls({header,statusElement,fullscreenButton,stageFrame,preview,translate,onCommand?})` | `header` contém um `strong` de identificação e os elementos fornecidos. Na prévia, cria comandos `open`, `close`, `closeAnnotations` por callback; o consumidor verifica a sessão e a autorização. Na projeção, oculta a barra e oferece tela cheia por duplo clique ou F no palco. Falha de tela cheia mantém a janela e informa o status. Retorna `retext()` e `destroy()`, que remove listeners e restaura a estrutura original. |
+| `preferences.js`: `createPresenterPreferences({key,normalize,storage?})` | `key` não vazia e `normalize(value)` obrigatórios; `storage()` padrão acessa sessionStorage dentro de tratamento de erro. `get()` e `set(value)` retornam cópias independentes; `set` normaliza e tenta persistir. JSON corrompido usa o padrão do normalizador. Acesso negado mantém o valor em memória. O esquema e a chave pertencem ao consumidor; não muda automaticamente o escopo entre aplicativos. |
+| `messages.js`, `icons.js` | Mensagens genéricas de host/vista e `presenterText(lang,key)` com fallback inglês; `presenterIcon(name,document?)` gera SVG local. As mensagens específicas de editor/figuras ficam no adaptador do Studio. |
+
+Estilos em `assets/css/presenter/host.css` e `view.css`, usando os tokens do portal.
+O CSS de vista destina-se à página de apresentação, não à página principal do app.
+A decisão de ocultar o botão do Studio no celular permanece no adaptador local.
+O seletor simbólico já existente foi movido para `assets/js/size-picker.js` e
+`assets/css/size-picker.css`: `createSizePicker({button,options,value,label,onChange,preserveFocus?})`
+retorna `setValue`, `close` e `destroy`. Cada opção possui `value` e `label` (texto
+ou função); rótulos podem ser atualizados ao mudar o idioma. Mantém navegação por
+setas/Home/End/Enter/Esc e a opção de preservar foco durante edição.
+
+As ferramentas/cores/tamanhos do Studio mantêm o normalizador existente e a chave
+`eevl-presenter-tools-v1` na sessão da aba. O documento de anotações não é salvo por
+esse serviço. Estado, histórico e renderização de anotações são compartilhados em
+`assets/js/annotations/`; a captura passiva e a vista estão no módulo comum.
+
+O gerenciador cria a sessão somente ao abrir a projeção ou pedir a URL da prévia.
+Consulta mudanças a cada 150 ms enquanto conectado, sem garantia de latência.
+Perda de foco/visibilidade publica após os listeners do mesmo evento; `pagehide`
+encerra o canal, preservando a última vista no cliente. Fechar/reabrir a projeção
+mantém a mesma sessão enquanto o professor está aberto. Conteúdo e histórico são
+responsabilidade do adaptador; o gerenciador não salva nem interpreta anotações.
+
+O protocolo existente permanece v1, com sessão aleatória de 128 bits, sequência,
+heartbeat de 2 s e timeout de 8 s, na mesma origem e navegador. A sessão evita
+mistura acidental; não isola código malicioso da mesma origem. Validadores de
+cada consumidor devem limitar tipos, tamanhos e ações permitidas. A infraestrutura
+não oferece execução nem acesso a arquivos por conta própria. O canal deve usar
+o mesmo contrato nos dois lados; não é uma API de rede remota.
+
+Os recursos ficam offline sob demanda, sem precache de todos os aplicativos.
+Testes: `tests/presenter-manager.test.mjs`, `tests/presenter-storage.test.mjs`,
+`tests/browser/presenter-controls.html`, `tests/presenter-channel.test.mjs`,
+`tests/presenter-screens.test.mjs`, `tests/offline-manifest.test.mjs` e
+`tests/service-worker.test.mjs`. Estado da integração e ensaios de navegador em
+[PRESENTER-MODE.md](PRESENTER-MODE.md).
+
+## Anotações: assets/js/annotations/
+
+Componente independente do apresentador, editor, runtime e matemática do Studio.
+Usar `assets/css/annotations.css` e os estilos do seletor de tamanho; o consumidor
+fornece o elemento `host` que recebe o SVG e o elemento `toolbar`. A camada usa
+coordenadas normalizadas de 0 a 1, em um viewBox de 1600 × 900, preservando a
+geometria, larguras, cores, opacidade e tamanhos de texto do componente original.
+Seu redimensionamento é proporcional à superfície; não ancora desenhos ao conteúdo.
+
+| Módulo/API | Contrato |
+|---|---|
+| `core.js` | `TOOLS`, `COLORS`, `TEXT_SIZES`, `ANNOTATION_VIEWBOX`, `ANNOTATION_LIMITS`, `defaultToolColor`, `toolPreferences`, `normalizeDocument` e `createAnnotationState`. O normalizador copia itens válidos e descarta inválidos/excedentes; não é o validador estrito do transporte. O estado local oferece `get`, `replace`, `add`, `remove`, `clear` e `undo`, com até 20 passos; `replace` reinicia seu histórico. |
+| `schema.js` | `validItems`, `validPoint`, `validToolPreferences` e `validAnnotationAction`: validação estrita, sem alterar dados. Rejeita chaves extras, tipos desconhecidos e limites excedidos. Ações: `annotations` (substituição completa), `annotation-undo`, `pointer`, `tool`, `color` e `text-size`. Não aceita comandos de execução ou arquivos. |
+| `session.js`: `createAnnotationSession({context='screen',preferences?,onPreferences?})` | Estado oficial de uma camada e histórico compartilhado entre vistas. `apply(action)` valida e aplica; retorna false para ação inválida, contexto incorreto ou documento idêntico. `snapshot()` copia `{annotations,annotationContext,pointer,toolPrefs}`. `getRevision()` muda ao alterar/desfazer o documento; ponteiro e preferências não entram no histórico do desenho. `onPreferences(value)` recebe cópia normalizada para persistência opcional pelo consumidor. |
+| `renderer.js`: `createAnnotationRenderer(document?)` | Retorna `svgElement`, `renderItem` e `textElement`. Recebe itens já normalizados/validados; gera SVG e texto literal em foreignObject por `textContent`, sem interpretar HTML. Usa o documento fornecido (padrão global). |
+| `view.js`: `createAnnotations({host,toolbar,lang?,onChange?,onAction?,onUndo?,onPointer?})` | Monta ferramentas, paleta, texto e SVG. `onChange(items)` fornece o documento completo após uma edição; `onAction` informa operações locais e preferências. `onUndo` opcional delega ao histórico oficial; ausente, usa o histórico local. `onPointer` fornece ponto normalizado ou null. O componente não exige canal, janela de projeção, Worker nem armazenamento. |
+| API da vista | `setContext`, `setDocument`, `getDocument`, `setPointer`, `setPreferences`, `setLanguage`, `setTool`, `getTool`, `undo`, `clear`, `destroy`. Mudar contexto cancela o rascunho e limpa o estado local; o chamador reaplica o snapshot da nova camada. Não mudar contexto ao editar/rolar/trocar conteúdo. `setDocument` rejeita documentos com itens inválidos/excedentes, preservando a vista e anunciando o limite. `destroy` cancela gestos, descarta texto em edição, remove elementos/listeners e restaura o posicionamento do host. |
+| `messages.js` | `ANNOTATION_LABELS` em pt-BR/en/es; ferramentas, paleta, cores, tamanhos e anúncios acessíveis existentes. |
+
+Limites preservados: 5.000 itens, 100.000 pontos no documento, 10.000 por traço e
+2.000 caracteres por texto. A sessão oficial limita o histórico a 20 passos e
+500.000 pontos retidos, descartando os mais antigos. O helper local preserva seu
+limite original de 20 passos; para várias vistas e orçamento agregado, usar a sessão
+oficial e delegar `onUndo`. Anotações não têm salvamento em disco nem refazer.
+
+Para sincronizar duas vistas, o consumidor aplica em uma sessão as substituições
+de `onChange` e as ações de ferramenta/cor/tamanho, e redistribui o snapshot.
+Mapear o desfazer para `annotation-undo`; o transporte do apresentador já leva
+essas mensagens no protocolo v1. Não transmitir `add`/`remove`/`clear` locais
+como comandos novos: são notificações da UI, e o documento vai por `onChange`.
+Os handlers de teclado pertencem à superfície/barra; edição de texto mantém seus
+atalhos. Pointer Events usam captura, cancelamento e tolerância de borracha por
+objeto. A vista e o seletor usam o documento do host, inclusive em iframe.
+
+O Studio fornece apenas captura, consulta visual de datatips e os adaptadores do
+seu estado/protocolo. Os antigos `presenter-annotations*.js` são reexportações e o
+CSS local importa o estilo comum. Testes: `tests/annotations-session.test.mjs`,
+`tests/presenter-annotations.test.mjs` e `tests/browser/presenter-controls.html`
+(inclui duas vistas, texto literal, geometria, foco, teclado e descarte). O checador
+do apresentador também desenha/cancela com mouse real na página independente.
+
 ## Circuitos dinâmicos: simulators/electrical-circuits/shared/model.js
 
 API local de laboratório, versão 1.0.0, não motor genérico de simulação.
@@ -74,7 +205,8 @@ const finalVoltage = result.samples.at(-1).vc; // aproximadamente 4.966 V
 ```
 
 `shared/worker.js` recebe `{id, parameters}` e responde `{id,result}` ou `{id,error}`.
-O chamador gerencia cancelamento e respostas obsoletas. `shared/equations.js` exporta
+`shared/execution.js` adapta esse protocolo ao gerenciador comum de tarefas; a UI
+cancela a execução anterior e mantém somente o resultado da solicitação mais recente. `shared/equations.js` exporta
 `equations(topology)` como pares [chave de tradução, LaTeX]. diagram/chart são helpers
 de UI/DOM, não algoritmos de controle nem interpretador simbólico genérico.
 
@@ -94,6 +226,104 @@ Resultado `{parameters,samples,tau,step,maxError}`; samples têm time/voltage/ex
 s/V/V. Duração ≤100τ, bounds próprios e integração de primeira ordem. O formato **não
 é o mesmo** de shared/model.js; use adaptador explícito se for compartilhar consumidores.
 
+## Fundação linear de netlists: assets/js/circuits/
+
+`linear-netlist.js` exporta `parseLinearNetlist(text,options)`,
+`assembleLinearNetlist(text,options)`, `solveLinearDC(text,options)` e
+`LINEAR_NETLIST_LIMITS`. Subconjunto numérico R/C/L/V/I, `.op`/`.end`, título
+na primeira linha por padrão (`firstLineIsTitle:false` desativa). Assembly G/C
+CSC, fontes em SI, resultado DC com tensões/correntes/KCL/potência. Não aceita
+modelos, includes, expressões, formas de onda ou análises transientes/não lineares.
+`linear-execution.js::createLinearCircuitExecution` adapta o gerenciador de
+Workers para `submit({netlist,options},{signal})`. [Contrato completo, limites,
+fontes MIT, bloqueios legais e evidências](LINEAR-SPICE.md).
+
+**Análise AC linear.** `parseLinearNetlist` aceita em fontes `V`/`I` a especificação
+SPICE `AC <mag> [faseGraus]` (`V1 a 0 DC 1 AC 1 0`, `V1 a 0 1 AC 1`, `V1 a 0 AC 1 90`;
+DC omitido vale 0; fase em graus, magnitude ≥ 0) e o cartão `.ac dec|oct|lin <n> <fstart> <fstop>`
+(Hz, `0 < fstart ≤ fstop`, no máximo um). O resultado ganha `ac` (cartão) e `components[i].ac`
+somente quando presentes; o DC ignora o estímulo AC. Cartões malformados lançam `PARSE_ERROR`
+com `lineNumber`. `assembleParsedLinearNetlist(circuit)` monta um circuito já analisado
+(os limites de texto valem só no parser).
+`linear-ac.js` exporta `solveLinearAC(textOuParsed,{frequencies,sweep,maxPoints=10000,solver:'dense'|'sparse'})`,
+`acFrequencyGrid(sweep,maxPoints)` e `LINEAR_AC_LIMITS`. Fonte de frequências: `frequencies`
+(Hz, finitas e > 0), senão `sweep`, senão o cartão `.ac`; sem nenhuma, `AC_NO_SWEEP`
+(não há faixa automática: a grade do Bode do Script Studio depende de polos/zeros de uma
+função de transferência). Grades `dec`/`oct`: `logspace(log10 f1, log10 f2, round(n·décadas|oitavas)+1)`
+do core (mesma aritmética do Bode); `lin`: `linspace(f1,f2,n)`. Excesso: `AC_LIMIT`.
+Resolve `(G + jωC)x = b_AC`; `solver:'dense'` usa `csolve` do core, `'sparse'` o
+`createComplexSparseFactorization` de `core/sparse.js` (análise do padrão uma vez por varredura). Retorna `{solver,frequencies (Hz),omega,nodes,
+phasors{nó:{re[],im[]}},magnitude,magnitudeDb,phaseDeg (desembrulhada por unwrap),
+branchCurrents{V/L:{re,im,magnitude,phaseDeg}},residual,residualScale}`. Matriz singular:
+`SINGULAR_MATRIX` com `frequency` e a frequência na mensagem. Somente regime senoidal permanente
+de circuitos lineares R/C/L/V/I; sem transiente, não linearidade ou ponto de operação.
+
+## Diodos e DC não linear: assets/js/circuits/
+
+Módulos `diode-model.js`, `nonlinear-netlist.js` e `nonlinear-dc.js`; contrato,
+cartões e limites em [NONLINEAR-DC.md](NONLINEAR-DC.md). Unidades SI; v = V(anodo) - V(catodo).
+
+- `diodeEval(v,params={})` retorna `{i,g}` com `i = Is(exp(v/(n Vt))-1)+gmin v` e
+  `g = di/dv`. Padrões `{Is:1e-14,n:1,Vt:0.025852,gmin:1e-12}` (`DIODE_DEFAULTS`).
+  Aceita ainda `bv:0` e `ibv:1e-3`; `bv>0` ativa o termo suave de ruptura reversa
+  e sua derivada, conforme [modelo e limites](NONLINEAR-DC.md#ruptura-reversa-e-referência-externa).
+  Acima de v/(n Vt)=80 o exponencial é continuado linearmente. `RangeError` se
+  Is, n, Vt não forem finitos > 0, gmin < 0 ou v não finito.
+- `junctionVcrit(Is,n,Vt)` retorna `n Vt ln(n Vt/(sqrt(2) Is))`; `RangeError` para parâmetros inválidos.
+- `limitJunction(vNew,vOld,nVt,vcrit)` retorna `{v,limited}`. Só limita se
+  vNew > vcrit e |vNew-vOld|/nVt > 2 (compressão logarítmica); `limited` é
+  verdadeiro quando v difere de vNew. `RangeError` para argumentos não finitos ou nVt <= 0.
+- `parseNetlist(text,{firstLineIsTitle=true})` aceita R/C/L/V/I, `Dnome a k modelo` e
+  `.model nome D(...)`, com os parâmetros de junção, carga e ruptura listados
+  em [NONLINEAR-DC.md](NONLINEAR-DC.md#cartões-suportados). Retorna `{nodes,components,diodes,models,linearText,firstLineIsTitle}`;
+  cada diodo traz `{name,anode,cathode,model,Is,n,lineNumber,placeholder}`. Erros com
+  `code` (`PARSE_ERROR`, `NETLIST_UNSUPPORTED`, `NETLIST_LIMIT`, `NETLIST_RESERVED_NAME`)
+  e `lineNumber`. Nomes iniciados por `R__` são reservados. Somente o nó `"0"` é terra.
+  `TypeError` para argumentos de tipo errado.
+- `solveNonlinearDC(netlistOuParsed,options)` com padrões `NONLINEAR_DC_DEFAULTS`:
+  `reltol 1e-3, vntol 1e-6, abstol 1e-12, gmin 1e-12, maxIter 100, gminStepping false,
+  sourceStepping false` (e `firstLineIsTitle`). Opções inválidas lançam `RangeError`/`TypeError`.
+  Resultado: `converged`, `reason` (`converged|max-iterations|singular|non-finite`), `iterations`,
+  `x`, `nodes`, `nodeVoltages`, `branchCurrents`, `components`, `diodes[{name,v,i,g}]`,
+  `residual`/`maxKclResidual`, `maxVoltageConstraintResidual`, `powerBalanceError`, `history`.
+  Falhas estruturais (ilhas flutuantes, laços V/L) lançam os erros de `solveLinearDC`.
+
+## Transiente linear: assets/js/circuits/linear-transient.js
+
+Análise transiente de R, C, L, V e I (sem diodos); método, erro local e limites em
+[LINEAR-SPICE.md](LINEAR-SPICE.md#análise-transiente). Unidades SI; o parser DC
+(`parseLinearNetlist`, `solveLinearDC`) não muda e continua rejeitando `.tran`, `PULSE`, `SIN`, `PWL` e `IC=`.
+
+- `parseTransientNetlist(text,{firstLineIsTitle=true,tran})` aceita o cartão
+  `.tran tstep tstop [tstart [tmax]] [UIC]`, fontes V/I com `[DC] x`, `PULSE(v1 v2 td tr tf pw per)`,
+  `SIN(vo va [freq td theta phase])` ou `PWL(t1 v1 t2 v2 ...)` e `IC=` em C e L. Retorna
+  `{tran,linearText,uicText,sources,ics,firstLineIsTitle}`. Erros com `code`
+  (`PARSE_ERROR`, `NETLIST_UNSUPPORTED`, `NETLIST_LIMIT`, `SINGULAR_MATRIX`) e `lineNumber`.
+  `tran` (objeto) substitui/dispensa o cartão `.tran` em uso programático.
+- `validateTran({tstep,tstop,tstart,tmax,uic})`, `evalWaveform(wave,t)` e
+  `waveformBreakpoints(wave,tstop,limit)` (tempos das descontinuidades de derivada em (0,tstop]).
+- `solveLinearTransient(netlistOuParsed,options)` com padrões `LINEAR_TRANSIENT_DEFAULTS`:
+  `method 'trap'|'be' ('trap'), reltol 1e-3, abstol 1e-12, vntol 1e-6, trtol 7, maxSteps 1e6, fixedStep false`
+  e opcionais `hmin` (1e-12 tstop), `hmax` (min(tmax,(tstop-tstart)/50)), `tran`, `firstLineIsTitle`.
+  Resultado: `converged`, `reason` (`converged|max-steps|timestep-too-small|singular|non-finite`),
+  `method`, `tran`, `initial` (`dc-op|uic`), `time[]`, `nodes` (nomes, sem o terra), `nodeVoltages`
+  e `branchCurrents` (um `Float64Array` por nó/ramo V,L; `'0'` inclui zeros), `x` (último estado),
+  `breakpoints[]`, `stats {accepted,rejected,factorizations,restarts}`. Em falha numérica ou
+  `max-steps` devolve o trecho já calculado com `converged:false`. Opções inválidas lançam `RangeError`/`TypeError`.
+
+## Análises do editor em Worker: assets/js/circuits/analysis-*.js
+
+- `analysis-core.js::runCircuitAnalysis({kind, netlist, options})` é o único ponto de entrada, síncrono e puro: `kind` é `'op'` (`solveNonlinearDC`), `'ac'` (`solveLinearAC`) ou `'tran'` (`solveLinearTransient`). Devolve `{kind, result}` com dados clonáveis (objetos, arrays, typed arrays). `kind` desconhecido lança `ANALYSIS_KIND`; `netlist` que não seja texto, `ANALYSIS_INPUT`.
+- `analysis-worker.js` roda essa função num Worker de módulo; erros voltam como `{code, message, lineNumber}`.
+- `analysis-execution.js::createCircuitAnalysisExecution({timeoutMs, maxQueue})` usa a faixa limitada de `assets/js/workers/task-manager.js` (`submit(request, {signal})`, cancelamento por `AbortSignal`). O editor experimental já executa o ponto de operação por ela; `.ac` e `.tran` usam o mesmo canal, mas o editor ainda não gera esses cartões nem exibe os resultados.
+- Teste: `tests/circuit-analysis-core.test.mjs` (divisor resistivo, RC passa-baixa em fc: 1/√2 e −45°, carga RC contra 1−e^(−t/RC), clonagem estruturada). O `linear-worker.js` original (só `solveLinearDC`) permanece para os consumidores atuais.
+
+### Figuras das análises: `analysis-figures.js` e `experiments/circuit-editor/simulation.js`
+
+- `acBodeSpec(ac, {signals, label, labels})` e `tranWaveformSpec(tran, {…})` são puros e devolvem `{spec, shown, hidden}`, onde `spec` tem o formato de `figureSpec()` do runtime do Script Studio (eixos com `cell`, `xscale`, `traces` de `kind:'line'`): Bode = dois eixos (módulo em dB e fase desenrolada em graus, frequência logarítmica); transiente = tensões de nó no tempo. Sem sinais explícitos entram no máximo `MAX_DEFAULT_SIGNALS` (8) nós, sem o terra; `hidden` conta os omitidos. Séries acima de `FIGURE_LIMITS.maxTracePoints` são reduzidas com o `decimate` do runtime.
+- Nada de desenho é duplicado: a página experimental carrega sob demanda `createFigureView`/`loadPlotly` do Studio (`experiments/script-studio/figure-view.js`, `figures.js`), com Plotly local sob a mesma CSP, grade e PNG; os testes passam a mesma `spec` por `buildPlot` e pelo renderizador SVG sem navegador (`renderHeadlessFigure`).
+- O painel "Simulação" (`initSimulation`, Simulink-like) tem uma lista de tipo (ponto de operação, AC, transitório), os campos do tipo (tempo total `tstop`, passo de saída, `tstart`, `tmax`, UIC; varredura dec/oct/lin, pontos, frequências) e o botão Simular (Parar cancela). Os campos são validados por `parseSettings(kind, form)` (puro, com sufixos SPICE; códigos de erro por campo) e gravados em `doc.state.meta.analysis` por `stack.applyState` (uma entrada de desfazer), de modo que aparecem como cartões `.ac`/`.tran` na netlist e, ao digitar o cartão no texto, os campos se atualizam. A execução usa o Worker de análises (`analysis.submit`) e descarta o gráfico a qualquer edição. Falta: `.step`/`.measure`, escolha de sinais, correntes, ponteiras no esquema e janela dedicada. Testes: `tests/circuit-analysis-figures.test.mjs` e o passo "results" de `scripts/check-circuit-editor-browser.mjs` (`--screenshot-bode`, `--screenshot-tran`).
+
 ## Análise nodal DC: simulators/electrical-circuits/nodal-analysis/model.js
 
 Exporta LIMITS, PRESETS, defaults, `validateCircuit(circuit)`,
@@ -103,6 +333,8 @@ adapta rhs para a forma de coluna de `msolve` em `assets/js/core/matrix.js`, com
 `{absTol: LIMITS.singularPivotTol, relTol: 0}`. `SINGULAR_MATRIX` é convertido no
 erro público `SINGULAR_SYSTEM` com a mensagem de circuito. Outros erros do núcleo
 são propagados, incluindo validações de forma e valores finitos.
+As estampas V/I são compartilhadas com `assets/js/circuits/dc-sources.js`;
+solver, equações e contrato público do aplicativo permanecem os anteriores.
 
 Circuito: `{nodeCount, components}`; componente `{id,type,from,to,value}`, tipos R/I/V,
 nó 0 de referência; demais nós numerados conforme nodeCount. Valores em SI. Resultado:
@@ -139,6 +371,129 @@ Helpers KaTeX em nodal-analysis-ac/latex.js (latexComplex, idLatex, phasorLatex,
 sumLatex, unknownsLatex, symbolicSystemLatex, numericSystemLatex, kclRowsLatex)
 formatam dados do solver; não calculam nem validam o circuito.
 
+## Editor visual genérico: assets/js/editor/ (experimental)
+
+> **Infraestrutura experimental, sem consumidor em aplicativo ainda.** Modelo de documento e pilha de comandos, puros (sem DOM), em JavaScript ESM (sem TypeScript: sem ferramenta de tipos no repositório; contratos em JSDoc). Não há vista, pacote analógico nem solver. Arquitetura: [VISUAL-EDITOR.md](VISUAL-EDITOR.md).
+
+`document.js`
+- `createRegistry(packages?)` → `{register(pkg), getType(nome), hasType, getPackage(id), hasPackage, packageIds, typeNames}`. `validateDomainPackage(pkg)` e `validateTypeDescriptor(tipo, dominio, d)` validam o contrato. Pacote: `{id, types:{tipo:{prefix, label?, interface?, ports:[{id, kind:'electrical'|'signal-in'|'signal-out', domain, side?, offset?{x,y}, label?}], params?:{nome:{type:'number'|'integer'|'string'|'boolean'|'enum', unit?, default, min?, max?, options?}}}}, connectionRules?(a,b)→{ok,reason?}, serialize?, parse?}`. Nomes de tipo são únicos no registry. `interface:true` permite o tipo em documento de outro domínio.
+- `createDocument({domain?, registry, meta?})` → `{state (congelado), replaceState, getComponent(id), ports(id) (com posição absoluta), nets(), netOf(comp, porta), checkConnection(a, b), toJSON()}`. `fromJSON(texto|objeto, registry)` valida tudo e lança `EditorError`.
+- Estado: `{version:2, domain, components:[{id,type,domainId,position,rotation,mirror,params}], junctions:[{id,position}], wires:[{id,from,to,vertices}], counters, meta}`. Posições inteiras (grade); rotação 0/90/180/270 horária (y para baixo); espelho em x aplicado antes da rotação. Portas são derivadas do descritor. Endpoints: `{componentId,portId}`, `{junctionId}` ou `{point:{x,y}}` (extremidade livre); `vertices` é o traçado intermediário e é **autoritativo**: polilinha ortogonal `[from, ...vertices, to]` escolhida pelo usuário (nunca recalculada globalmente). `validateState` recusa fios não ortogonais (`wire-not-orthogonal`). Versão do formato 2; `fromJSON` migra arquivos v1 (fios diagonais ganham um cotovelo por salto, horizontal primeiro; pontos colineares/repetidos são removidos).
+- Ids determinísticos: prefixo do tipo + contador monotônico (`R1`, `R2`; ids removidos não são reutilizados); fios `W`, junções `J`. Ids de usuário: `[A-Za-z][A-Za-z0-9_]*`, sem `__` (reservado).
+- Redes: `computeNets(state, registry)` (união-busca; agrupa portas com `indexNets` de `schematic/connectivity.js`). Portas sem fio não geram rede.
+- Regras: `checkPortCompatibility(a, b)` → `{ok}` ou `{ok:false, code, reason}`. Elétrica↔elétrica só no mesmo domínio; `signal-out`↔`signal-in` (domínios de sinal podem diferir); demais recusadas (`domain-mismatch`, `kind-mismatch`, `signal-direction`). Regra de rede: sem mistura elétrica/sinal, um único driver por rede de sinal (`multiple-drivers`), fan-out permitido. Códigos adicionais: `duplicate-wire`, `same-endpoint`, `domain-rule`.
+- API de fios/portas no documento: `doc.wirePoints(id)` (polilinha completa), `doc.isPortConnected(comp, porta)`, `doc.connectedPorts()` (conjunto `"comp.porta"`; a vista oculta o pino de portas ligadas), `doc.junctionDegree(id)`, `doc.connectionDots()` → `[{kind:'junction'|'port', id, x, y, degree}]` (pontos visíveis: junções com 3+ extremidades de fio e portas com 2+ fios). Exportados: `endpointPosition`, `wirePoints`, `migrateToCurrent`, `MIGRATABLE_VERSIONS`.
+- Regra de conexão de fios: **só se conectam** fios cujas extremidades compartilham porta ou junção. Cruzamento ou sobreposição geométrica sem junção **não** conecta (redes separadas). Ligar a um ponto qualquer de um fio exige dividi-lo e criar uma junção naquele ponto (T), o que une as redes; `buildNetlist` não muda (redes continuam derivadas por `computeNets`).
+- `EditorError` (`code`, `message`, `details?`): todo erro é explícito. Comandos **lançam**; `checkConnection` é a pré-verificação sem exceção.
+
+`commands.js`: `createCommandStack(doc, {limit=500, onListenerError})`.
+- Comandos: `addComponent({type, position, rotation?, mirror?, params?, id?})→id`, `removeComponent(id|ids)`, `moveComponents(ids, dx, dy)`, `rotate(ids, graus=90)` (pelo pivô), `mirror(ids)`, `flipVertical(ids)`, `setDisplay(ids, {name?,value?})`, `setParam(id, nome, valor)` (valida tipo, min/max, enum), `renameComponent(id, novoId)`, `addWire({from,to,vertices?,id?})→id` (extremidade também `{wireId, point}`: divide o fio nesse ponto, cria/reutiliza junção e liga; vértices diagonais ganham cotovelos ortogonais), `removeWire(id)`, `splitWire(wireId, ponto)→junctionId`, `connectWireEnd(wireId, 'from'|'to', alvo)`, `moveWireSegment(wireId, seg, delta)→novoÍndice`, `moveWireVertex(wireId, i, dx, dy)→novoÍndice`, `deleteWireSegment(wireId, seg)→ids`, `moveJunction(id, dx, dy)`, `addJunction({position,id?})→id`, `removeJunction(id)`. Comando inválido lança e não altera estado nem histórico; comando sem efeito não gera entrada.
+- Fios "elásticos ortogonais": `moveComponents`/`rotate`/`mirror`/`moveJunction` mantêm o traçado do usuário e só ajustam o(s) último(s) segmento(s) junto à extremidade movida (no máximo um cotovelo por extremidade; se as duas extremidades se deslocam igualmente o fio inteiro translada). Após toda edição removem-se segmentos de comprimento zero e fundem-se segmentos colineares. `moveWireSegment` move o segmento perpendicularmente: vizinhos perpendiculares esticam; nas extremidades ligadas (porta/junção/ponto) insere-se um vértice para a ligação ficar fixa; arrastos consecutivos fundem-se por (fio, índice resultante), `breakCoalescing()` ao soltar. `moveWireVertex` move dois segmentos adjacentes (só vértices internos). `deleteWireSegment` remove o segmento e deixa as partes restantes como fios com extremidade livre.
+- Política de remoção: `removeComponent` remove também todos os fios ligados (não os corta em extremidades livres); junções tocadas pela remoção são arrumadas (grau 0: removida; grau 1: a extremidade vira ponto livre; grau 2: os dois fios se fundem em um); outras junções permanecem; `removeJunction` remove seus fios. Tudo em uma entrada de histórico.
+- Histórico: `undo()`, `redo()`, `canUndo/canRedo`, `undoLabel/redoLabel`, `clearHistory()`, `limit`. O histórico guarda estados imutáveis antes/depois, então desfazer restaura o estado idêntico. Movimentos consecutivos do mesmo conjunto se fundem em uma entrada (`breakCoalescing()` encerra a sequência; outro comando, undo ou transação também).
+- Transações: `begin(rótulo)`/`commit()`/`rollback()` (aninháveis) e `transaction(rótulo, fn)`; uma única entrada de histórico; undo/redo indisponíveis dentro dela.
+- Eventos: `subscribe(fn)` retorna cancelamento (`unsubscribe(fn)` também); evento `{type:'do'|'undo'|'redo'|'rollback'|'clear', label, state, previous, inTransaction}`. Exceções de listeners são isoladas e entregues a `onListenerError`.
+- Testes: `tests/editor-document.test.mjs`, `tests/editor-commands.test.mjs`, `tests/editor-wires.test.mjs` (junções em segmentos, fios elásticos, trace, roteamento, migração) (domínios fictícios em `tests/editor-fixture.mjs`; teste de propriedade com `mulberry32` de `core/random.js`).
+
+### Editor: giro/espelho pelo centro, rótulos de rede, exibição, nomes (modelo)
+
+- **Formato v4** (`FORMAT_VERSION = 4`; v1, v2 e v3 migram em `fromJSON`; v3→v4 dá ao rótulo de rede um terminal de uma grade entre o pino e a bandeira, `legacy[3].netlabel`, mesmo mecanismo abaixo, ligações e netlist idênticas). **Coincidência** (regra do núcleo, `computeNets`/`isPortConnected`/`connectedPorts`/`connectionDots`): portas elétricas do mesmo domínio e aceitas pelas `connectionRules`, de componentes diferentes, no mesmo ponto formam uma rede sem fio (a rede nunca mistura elétrico e sinal); a ponta de fio (`{point}` ou junção) que cai exatamente sobre um pino liga-se a ele; pinos conectados deixam de ser desenhados e o ponto de conexão só aparece com ≥3 ligações (portas + pontas de fio). O que segue descreve o formato v3. v3 muda a geometria dos terminais analógicos (R, V, I e terra com terminais mais longos) e admite `display` opcional por componente. Migração v2→v3: o pacote declara `legacy[2][tipo] = {shift, ports}`; o corpo fica onde estava (`position -= transform(shift)`), só os pinos se afastam, e os fios ligados seguem em borracha (`followEnds`). Ligações (ids) e netlist não mudam.
+- **Pivô**: o descritor tem `pivot` (ponto local, padrão `{0,0}`); no analógico é o centro do símbolo arredondado para a grade de 10. `rotate`, `mirror` e `flipVertical` mantêm a posição mundial do pivô fixa (ajustam `position`), então pinos e posição continuam na grade. Helpers exportados de `document.js`: `pivotOf(d)`, `centerOfPorts(ports, grade)`, `positionForPivot(d, centroMundo, rot, mirror)` (colocação: a vista põe o centro no cursor), `placementAfter(d, {position,rotation,mirror}, {rotate:90}|'mirror'|'flipV')`, `transformVector`.
+- **Espelhos na tela**: `mirror(ids)` espelha esquerda-direita e `flipVertical(ids)` cima-baixo, ambos no quadro da TELA (em 90/270 graus `mirror` agora também é o espelho horizontal visível). Sem campo novo: `mirror` = alternar `mirror` e `rotation → -rotation`; `flipVertical` = alternar `mirror` e `rotation → 180 - rotation` (exato: R180 após a reflexão em x). Uma entrada de histórico cada; fios seguem.
+- `doc.ports(id)` e `portsOf` devolvem também `dir:{x,y}`: vetor unitário que sai do pino (de `side`, ou do pivô ao pino), já girado/espelhado.
+- **Rótulos de rede**: flag de descritor `netLabel: {param, caseSensitive?=true, pattern?}` (tipo com exatamente 1 porta e `param` de texto). `computeNets` une todas as portas de rótulos de mesmo nome e domínio, mesmo sem fio entre elas; cada rede ganha `labels:[{componentId,name}]`. Nome inválido (vazio, com espaço, fora do `pattern`) → `invalid-label-name` (em `addComponent`, `setParam`, `fromJSON`). Analógico: tipo `netlabel` (prefixo `LBL`, parâmetro `name`, padrão `NET`, sem distinção de maiúsculas, como os nós do solver). `buildNetlist`: a rede leva o nome do primeiro rótulo (ordem dos componentes, grafia original); `0` = terra; nomes diferentes na mesma rede → diagnóstico `label-conflict {labels, used}`; `gnd` não é terra (diagnóstico `label-looks-like-ground`); rótulo sem fio → `floating-label`; nomes automáticos `Nnnn` pulam nomes de rótulos.
+- **Nomes**: `renameComponent(id, novo)` lança `unknown-component`, `invalid-id` (sintaxe), `duplicate-id` (sem distinguir maiúsculas, como o SPICE) ou `invalid-designator` (regra do pacote `validateComponentName(tipo, nome)`; analógico: cartões começam pela letra SPICE do tipo). Desfazível.
+- **Exibição**: `setDisplay(id|ids, {name?, value?})` (booleanos; `invalid-display`). O campo `display` só é gravado quando algo está oculto; ausente = tudo visível. Helper `displayOf(componente)`.
+
+## Pacote de domínio analógico (experimental): assets/js/editor/domains/analog.js
+
+Experimental, **sem consumidor no aplicativo** (apenas a página experimental do editor) e sem dependência do núcleo do editor; segue o contrato `DomainPackage` de
+[VISUAL-EDITOR.md](VISUAL-EDITOR.md) (seção 3). Sem DOM, sem `eval`.
+
+- `ANALOG_DESCRIPTORS` (congelado), `getDescriptor(id)`, `simulatableTypes()`, `visualOnlyTypes()`. Cada tipo:
+  `{id,domain,status:'simulatable'|'visual-only',simulatable,ports[{id,kind,domain,side,offset}],pivot,symbol,parameterSchema,netlist:{prefix,letter},solver:{analyses}}`.
+  Simuláveis: `ground` (nó 0), `resistor`, `capacitor`, `inductor`, `vsource`, `isource` (modos
+  `dc|ac|pulse|sin|pwl`) e `diode` (`is`, `n`). Portas na ordem SPICE (`a,b`; `plus,minus`; `anode,cathode`).
+  Os 18 símbolos tscircuit restantes (BJT, MOSFET, JFET, amp. op., LED, Zener, ...) são
+  `status:'visual-only'`, `unsupportedReason:'no-solver-model'`, `hiddenByDefault:true`, `netlist:null`.
+- Geometria: pinos em múltiplos de `SNAP_GRID` (10) nas 4 rotações e no espelho; o pivô é a
+  primeira porta. `placePoint`, `placedPorts(descriptor,{pos,rot,mirror})`, `placementMatrix`;
+  `rot` horário na tela (y para baixo), espelho em x antes de girar. `fromTscircuitPin([x,y])`
+  converte pinos do JSON tscircuit (y **para cima**, verificado em [SCHEMATIC.md](SCHEMATIC.md)).
+  `symbolImagePath(d)` aponta o SVG tscircuit como recurso de imagem (nunca markup inline).
+- Parâmetros: `defaultParams`, `validateParams(tipo,params)` → `{ok,errors,values}` (aceita números ou
+  texto SPICE), com unidade SI, mínimo, máximo e padrão em `parameterSchema`.
+- Números: `parseSpiceNumber` reutiliza o `parseNumber` do solver vendorizado; `formatSpiceNumber`
+  (novo, sufixos `f p n u m k meg g t`) devolve o menor texto cujo valor reanalisado difere em
+  menos de `SPICE_FORMAT_RELTOL` (1e-14), pois o analisador do solver não é exato em todos os casos.
+- Netlist: `designator`, `validDesignator` (prefixo R/C/L/V/I/D; `R__` reservado),
+  `netlistLines(tipo,nome,nós,params)` (diodo inclui `.model <nome>_m D(IS= N=)`),
+  `buildNetlist(doc,{title?,analysis?,layout?})` → `{text,diagnostics}`, `analogDomain.serialize`, `analogDomain.parse` (ver abaixo).
+  A seta da fonte de corrente do spice-ts aponta ao pino 0; por isso `n+` fica no pino inferior.
+
+### Amp-op ideal e MOSFET no domínio analógico
+
+Tipos simuláveis (mesmos ids e portas dos antes só visuais): `opamp_no_power` (portas `right1`=saída, `left1`=+, `left2`=−;
+cartão `E<nome> out 0 inp inn <ganho>`, parâmetro `gain`, padrão 1e6), `n_channel_e_mosfet_transistor` e
+`p_channel_e_mosfet_transistor` (portas `top1`=dreno, `left1`=porta, `bottom1`=fonte; cartão
+`M<nome> d g s s <nome>_m W= L=` mais `.model <nome>_m NMOS|PMOS(VTO= KP= LAMBDA=)`; parâmetros `w`, `l`, `vto`, `kp`,
+`lambda`; terminal de corpo ligado à fonte). Só ponto de operação para o MOSFET (op, ac, tran para o amp-op).
+`symbol.renderer: 'vector'`: `analog-vector.js` (`VECTOR_SYMBOLS`, `vectorElements`, `vectorPin`) desenha `<path>`/`<circle>`
+numéricos com extensões de terminal até os pinos da grade. `analog-sync.js` aceita `E out 0 inp inn ganho`, `M d g s s modelo
+[W= L=]` e `.model NMOS|PMOS`; erros: `unsupported-controlled-source`, `unsupported-mosfet-bulk`, `unsupported-mosfet-param`,
+`unknown-model`, `wrong-model-kind`, `unsupported-model-param`.
+
+BJT: `npn_bipolar_transistor` e `pnp_bipolar_transistor` também são simuláveis (portas `top1`=coletor, `left1`=base,
+`bottom1`=emissor; cartão `Q<nome> c b e <nome>_m` mais `.model <nome>_m NPN|PNP(IS= BF= BR=)`; parâmetros `is`, `bf`, `br`).
+Ebers–Moll oferece ponto de operação, varredura DC, AC e transiente com capacitâncias. O subconjunto
+[Gummel–Poon nível 1](GUMMEL-POON.md) cobre ponto de operação, varredura DC e cargas no transiente; AC continua não implementado para GP e retorna `BJT_GP_ANALYSIS_UNSUPPORTED`. A integração usa os campos GP suportados no parser e preserva explicitamente os limites documentados; não declara compatibilidade completa com SPICE. No editor, o seletor do modelo do BJT escolhe Ebers–Moll ou Gummel–Poon. `analog-sync.js`
+aceita `Q c b e modelo` (sem substrato nem área) e `.model NPN|PNP`; ausentes IS/BF/BR assumem 1e-16/100/1. Sem `LEVEL`, parâmetros GP ativos
+selecionam o subconjunto GP; `LEVEL` só aceita 1. Sem `LEVEL` e sem parâmetros GP ativos, mantém Ebers–Moll.
+
+### Sincronização netlist ↔ grafo (experimental): assets/js/editor/domains/analog-sync.js
+
+Política em [VISUAL-EDITOR.md §4](VISUAL-EDITOR.md#4-sincronização-netlistdiagrama). Sem DOM, sem `eval`; números e tokens vêm do tokenizador do solver (`tokenizeLine`, `parseNumber`) e `.tran` é validado por `validateTran`.
+
+- **Grafo → texto:** `buildNetlist(doc,{layout:true})` acrescenta antes de `.end` (SPICE continua válido; ignorado se `analysis` for dado), em ordem canônica:
+  `.op/.ac/.tran` (de `doc.state.meta.analysis = {op?, ac?:{sweep,points,fstart,fstop}, tran?:{tstep,tstop,tstart,tmax,uic}}`; o título é `meta.title`),
+  `* @pos <id> <x> <y> r<rot> [m]`, `* @label <id> <nome> <x> <y> r<rot> [m]`, `* @ground <id> <x> <y> r<rot> [m]` (um por componente, na ordem do documento),
+  `* @display <id> name=0|1 value=0|1` (só componentes com `display`), `* @params <id> k=v ...` (parâmetros **inativos** de fontes diferentes do padrão, p.ex. `dc` de uma PULSE),
+  `* @junction <id> <x> <y>` e `* @wire <id> <de> <para> <x1> <y1> ... <xn> <yn>` (`de/para`: `comp.porta`, id de junção ou `-` para ponta livre; os pontos são a polilinha completa).
+  Os nomes de nó do texto são derivados (`N001…`, rótulos, `0`); ao analisar, **os nomes de nó definem a conectividade**.
+- **Texto → grafo:** `analogDomain.parse(texto,{previousDoc?,registry?})` → `{ok, state?, diagnostics:[{line,column?,severity:'error'|'warning',code,message}], summary?}`.
+  `state` aceita `fromJSON({format:FORMAT,...state},registry)`. Com erros `ok=false` e `state` contém só os cartões válidos (não aplicar). Cartões: R C L (`IC=`), V I (`DC`, `AC`, `PULSE/SIN/PWL(...)`, `DC x` antes da forma de onda), D + `.model D(IS= N=)`, `.op .ac .tran .end`; qualquer outro cartão ou diretiva → erro `unsupported-card|unsupported-directive` (os demais componentes são mantidos). Código `duplicate-id` (sem distinguir maiúsculas) é erro. Avisos: `bad-layout`, `orphan-layout`, `stale-wire`, `stale-wire-geometry`, `defaulted-args`, `unused-model`, `moved-overlap`.
+  Geometria de `@wire/@junction` é mantida só se concorda com os nós; senão (componente novo, nó renomeado, fio velho) os fios dos portos minoritários de cada rede são descartados e a rede é refeita: portos a até `WIRE_MAX_DISTANCE` (200 px, Manhattan) ligam por `routeOrthogonal` numa árvore geradora mínima; mais longe, rótulos de rede com o nome do nó (um por aglomerado); o nó `0` ganha um símbolo de terra abaixo do pino por aglomerado sem terra. Componentes sem `@pos` (e sem correspondente no documento anterior) são colocados por busca em grade determinística (`PLACE_MARGIN` 20 px, raio `PLACE_RADIUS` 300 px, 4 rotações) minimizando a distância aos portos que compartilham nós; sem âncoras, à direita de tudo.
+- **Nomes de nó do usuário (`keepNodeNames:true`, opção de `parse` e de `applyNetlistText`):** nós com nome escolhido (nem `0` nem o padrão automático `N<dígitos>`, sem distinguir maiúsculas) ganham um rótulo de rede com esse nome (grafia do texto), preso a um pino do nó (de preferência um pino de cartão sem fio), colocado pelas regras de recuo dos rótulos (pino do rótulo nunca coincide com outro pino; tenta os quatro sentidos); nó que já tem rótulo não ganha outro; se o texto renomeia um nó, o rótulo ligado à sua rede acompanha. Assim `in`/`out` sobrevivem à regeneração (`buildNetlist` nomeia a rede pelo rótulo). Padrão `false`: nomes viram `N001…` como antes.
+- **Diff-apply:** `applyNetlistText(stack,texto)` (domínio-agnóstico; usa `registry.getPackage(doc.domain).parse` com `previousDoc = stack.doc`) → `{ok,changed,diagnostics,summary:{added,removed,changed,renamed,rebuilt}}`, **uma** entrada de histórico via `stack.applyState(estado,rótulo)` (novo comando: valida e substitui o estado; igual ao atual = sem efeito). Com erros nada muda. Correspondência por id (sem distinguir maiúsculas), mantendo posição, rotação, espelho, `display` e fios; renomear no texto é remover+adicionar, exceto mesmo tipo **e** mesmos nós (então renomeia, preservando tudo). Texto sem comentários de layout mantém terras, rótulos e fios do documento anterior; com layout, o texto manda. Valores numéricos que diferem do anterior por menos de `SPICE_FORMAT_RELTOL` mantêm o valor anterior.
+- **Ida e volta:** para qualquer documento `D`, `parse(buildNetlist(D,{layout:true}).text).state` reproduz `D` (exceto `counters`, recalculados dos ids, e `meta` além de `title`/`analysis`) e regenera o texto byte a byte, desde que os números sejam pontos fixos de `parse∘format` (o formatador garante só 1e-14 relativo; padrões do esquema são recuperados exatamente) e `ic`/`points` estejam na forma canônica.
+- Lacunas: componentes só visuais não têm texto (preservados pelo diff-apply, mas `buildNetlist` falha com eles); nomes de nó escolhidos pelo usuário (`in`, `out`) viram `N001…` na regeneração a menos que existam rótulos (use `keepNodeNames:true`, que o painel da página usa); fios que passam por cima de componentes não são evitados fora dos novos fios; só 4 rotações, sem espelho nas colocações automáticas.
+
+
+### Painel de netlist editável (experimental): experiments/circuit-editor/
+
+`netlist-panel.js` (controlador), `netlist-editor.js` (CodeMirror 6 vendorizado em ShadowRoot; reserva `<textarea>`), `netlist-text-core.js` (funções puras: `splitLayout`/`mergeLayout`/`visibleLine`, `matchLine`, `minimalChange`, `describeDiagnostic`; testes em `tests/circuit-editor-netlist-text.test.mjs`).
+Texto → diagrama: 400 ms após a última digitação ou Ctrl+Enter, `applyNetlistText(stack,texto,{keepNodeNames:true})`; uma entrada de undo por aplicação; com erros o diagrama não muda e a lista (`#netlist-errors`, `role=list`, links que levam o cursor à linha) mostra os erros traduzidos (`nlErr.<código>` em `locales.json`). Diagrama → texto: qualquer mudança que não venha do painel regenera o texto (rolagem e linha do cursor preservadas; troca mínima, fora do histórico do editor); com texto não aplicado só aparece o aviso "Recarregar texto / Continuar editando". "Mostrar comentários de layout" desligado oculta só na vista: as linhas `* @...` continuam no documento e são reinseridas antes de `.end` ao aplicar. Undo/redo dentro do texto é o do editor; o desfazer global desfaz os passos aplicados e atualiza o texto. Gancho de teste: `__editorTestHook.netlist` (`?test=1`).
+
+## Vista SVG do editor (experimental): assets/js/editor/view/
+
+Experimental. Camada de vista e interação do editor genérico, agnóstica de domínio (o pacote analógico se liga por
+callbacks). Sem frameworks, sem `eval`/`Function`, sem `innerHTML`: todo nó é criado com `createElementNS`/`createElement`.
+Símbolos tscircuit só entram como recurso `<image href>`, nunca inline. Página: `experiments/circuit-editor/index.html`
+(**não listada no catálogo**; abrir pela URL relativa; `?test=1` expõe `window.__editorTestHook`).
+
+`editor-view.js`: `createEditorView(container, {doc, stack, registry?, symbolRenderer, i18n, grid=10, numbers?, paramActive?, onMessage?, onSelection?})`.
+- `symbolRenderer(componente) → {node, bbox:{x,y,w,h}, valueText?}`: `node` SVG novo em coordenadas locais; a vista aplica `matrix(...)` da colocação do documento (espelho em x, rotação horária, translação) e o `bbox`. `i18n = {t(chave, params?)}` (chaves em `experiments/circuit-editor/locales.json`). `numbers = {parse, format}` vem do pacote de domínio (SPICE no analógico); `paramActive(componente, nome)` oculta parâmetros inativos (modos das fontes).
+- Retorno: `{svg, inspector, setTool('select'|'wire'|'insert', {type, keep}), getTool, getSelection, setSelection(chaves 'c:ID'/'w:ID'), selectComponents(ids), fit, zoomBy, zoomAt, getViewBox/setViewBox, editParams(id), openContextMenu(x,y), rotate, mirror, remove, undo, redo, connect(from,to), refresh, worldToClient, getScene, destroy}`. Evento `eev-tool` no `svg` quando a ferramenta muda.
+- Renderização: **completa e síncrona** a cada evento da pilha (inclusive dentro de transações; `commit()` não emite evento). Custo linear; adequado a centenas de itens. Desde o formato v2 os fios armazenados são autoritativos: a vista **não** reroteia ao desenhar (o modelo faz o rubber-band ortogonal).
+- Interação (Pointer Events, mouse e toque): clique, Shift+clique e retângulo de seleção; arrastar move com snap à grade em **uma única entrada de histórico** (`moveComponents` coalescido; Esc durante o arrasto desfaz); `R` gira (90° em torno da origem do componente), `M` espelha, `Delete`/`Backspace` excluem (uma transação), `Ctrl/Cmd+Z`, `Ctrl+Y`, `Ctrl+Shift+Z`; setas movem a seleção, `[`/`]` percorrem componentes, `Ctrl+A`, `W`/`V` trocam a ferramenta, `0`/`F` ajustam, `+`/`-` zoom, Shift+setas deslocam; inserção por paleta com **fantasma** que segue o cursor (clique no tipo, clique no esquema; `R` ou botão direito gira o fantasma 90°, `M` espelha, o botão direito nunca abre o menu durante a inserção; a inserção é contínua: o tipo continua ativo após cada clique, até Esc, outra ferramenta ou outro item da paleta — `setTool('insert',{type,keep:false})` dá inserção única; Enter insere na posição do cursor); **ferramenta de fio** (`W`): clique em porta, ponto de fio ou ponto livre inicia; a prévia elástica usa `routeOrthogonal` (evita corpos e pinos alheios); cliques em vazio fixam cantos; clicar em porta ou em qualquer ponto de um fio termina (no interior de um fio: `addWire {wireId, point}` cria a junção T, numa transação = um desfazer); duplo clique ou Enter termina em ponto livre; Backspace remove o último canto; Esc cancela; ou **pressionar e arrastar** (movimento ≥ `DRAG_PX`): o traço vira fio por `orthogonalizeTrace` (se cruzar um corpo, cai no roteador); soltar sobre alvo termina, soltar no vazio fixa o traço e continua clique a clique (no modo seleção, soltar no vazio cancela). Arrastar de uma porta no modo seleção também cria fio. Toque: toque-toque funciona; o toque longo abre o menu só fora dos modos de inserção/fio. Pinos: só os desligados ficam visíveis (`doc.isPortConnected`); todos no modo fio, e os do componente/porta sob o cursor; pontos de junção vêm de `doc.connectionDots()` (cruzamentos sem junção não têm ponto). Edição no modo seleção: cursor de redimensionamento perpendicular sobre segmentos; arrastar segmento (`moveWireSegment`), vértice (`moveWireVertex`) ou junção (`moveJunction`), uma entrada de desfazer por arrasto (`breakCoalescing` ao soltar; Esc desfaz); fio selecionado + Delete remove; menu de fio: Excluir fio / Excluir segmento (`deleteWireSegment`). Rótulos escolhem o lado (baixo, cima, direita, esquerda) com menos sobreposições com fios, pinos, corpos e outros rótulos; zoom por roda/pinça, pan por botão do meio, Espaço+arrastar ou um dedo no vazio; menu de contexto por botão direito, toque longo (550 ms) ou Shift+F10/ContextMenu (Rotacionar, Espelhar, Excluir, Editar parâmetros…); duplo clique edita parâmetros. O canvas é focável (`role=application`, foco visível) e os componentes têm `aria-label`.
+- `inspector.js`: `createInspector(container, {doc, stack, registry, i18n, numbers?, paramActive?, onMessage?})`, formulário gerado do esquema de parâmetros (número via `numbers.parse`, enum → select, boolean, texto); validação por campo com mensagens; **Aplicar** grava todos os campos alterados em uma transação (`setParam`), um único desfazer. `parseField(schema, texto, numbers)` é puro.
+- Auxiliares puros (testados em Node): `geometry.js` (`snap`, `snapPoint`, `fixAspect`, `clientToWorld`, `zoomAt`, `panBy`, `fitBox`, `hitTest`, `nearestPort`, `marqueeSelect`, `transformBBox`, `placementMatrix`), `keymap.js` (`keyToAction`), `context-menu-model.js` (`buildContextMenu`, `menuNavigate`, `placeMenu`), `wire-route.js` (`routeVertices`, `lShapeVertices`, `simplify`, `orthogonalizeTrace`, `routeOrthogonal`, `pathBlocked`), `interaction.js` (`isDrag`, `isDoubleClick`, `appendTrace`, `bendCount`, `nearestSegment`, `nearestOnWires`, `snapOnSegment`, `pickTarget`, `cursorFor`, `chooseLabelPlacement`, `labelSize`, `ghostPosition`). O retorno da vista também tem `getGhost()` e `isWiring()`. `assets/js/editor/wire-geometry.js` (puro): `simplifyPath`, `orthogonalizePath`, `followEnds`, `moveSegment`, `moveVertex`, `locateOnPath`, `isOrthogonalPath`.
+- `orthogonalizeTrace(pontos, {grid=10, start, end, bendPenalty=2})` → polilinha completa `[start..end]`: amostras na grade, rótulo h/v por intervalo via Viterbi (custo = deslocamento fora do eixo em células + `bendPenalty` por mudança), trechos = corridas de mesmo rótulo com nível = mediana, extremos fixados exatamente em start/end, L se só houver um trecho, simplificação final. `routeOrthogonal(start, end, {obstacles, preferFirst='h', existingWires, grid, clearance, maxNodes})` → `{points, routed}`: candidatos reta/L/Z que não cruzam corpos (`{x,y,width,height}` ou `{x,y,w,h}`), pontuação por curvas, comprimento e sobreposição colinear com fios existentes (cruzar é permitido); sem candidato, A* de `schematic/routing.js`; `routed:false` indica L simples de último recurso.
+- Adaptador analógico: `domains/analog-view.js` (`analogViewAdapter = {symbolRenderer, numbers, paramActive}`): símbolos spice-ts de R/C/L/V/I/D/terra (elementos validados pela lista branca exportada de `schematic/render.js`), tipos somente visuais como `<image>` tscircuit centrada na origem, com portas do JSON (convenção (x, −y)); o posicionamento da arte é aproximado, as portas são autoritativas.
+- Limitações conhecidas: sem criação de fios só pelo teclado; girar é em torno da origem do componente (não do centro); recusas do núcleo chegam traduzidas por código (`reason.<code>`), mensagens de validação do núcleo (`EditorError`) continuam em português; o roteamento permite cruzar fios de outras redes (sem junção, não conectam) e só evita sobrepor trechos colineares por pontuação; a escolha do lado do rótulo é heurística (largura estimada) e pode piscar durante arrastos; extremidades livres de fio não são arrastáveis (só segmentos e vértices internos).
+- Operating point da página: `solveNonlinearDC` na thread principal. **TODO:** o Worker de circuitos (`linear-worker.js`) só executa `solveLinearDC`; mover o não linear para um Worker.
+- Testes: `tests/editor-view.test.mjs` e `tests/editor-interaction.test.mjs` (Node); navegador real: `node scripts/check-circuit-editor-browser.mjs` (Chrome headless via CDP com entrada real de mouse/teclado; `EEVL_CHROME_NO_SANDBOX=1` como root; `--screenshot=caminho.png`).
+
 ## Núcleo matemático: assets/js/core/
 
 Módulos ESM puros (sem DOM, sem dependências, importáveis em Node e no navegador),
@@ -149,6 +504,133 @@ Convenções: polinômios em ordem decrescente, matrizes por linhas, raízes e p
 como `[re, im]`, frequências em rad/s, fase em graus. Entradas inválidas lançam
 TypeError/RangeError; os kernels portados não validam resultados intermediários
 (podem produzir Infinity/NaN como o original).
+
+### Fatorações, EDOs, ajuste polinomial e janelas
+
+Funções acrescentadas para o Script Studio ([SCRIPT-STUDIO.md](SCRIPT-STUDIO.md), seção 7.1) e
+disponíveis para qualquer aplicativo. Seguem as convenções acima, validam as entradas
+(TypeError/RangeError) e não modificam os argumentos. Testes em `tests/core-matrix-factorizations`,
+`core-ode`, `core-fzero`, `core-fminbnd`, `core-polyfit`, `core-signal-windows` e
+`core-signal-xcorr-freqz` (`.test.mjs`).
+
+**matrix.js**
+
+- `qr(A, {econ, pivot})` → `{Q, R}`. Householder; `Q` m×m e `R` m×n (com `econ`: m×k e k×n,
+  k = min(m,n)). Com `pivot`, troca a coluna restante de maior norma e devolve também `perm`
+  (base 0, `A[:,perm] = Q·R`) e `P` (`A·P = Q·R`). O sinal da diagonal de `R` não é único.
+- `lu(A)` → `{L, U, P, perm}` com `P·A = L·U` (pivotamento parcial; aceita retangular).
+  Matriz singular não é erro: `U` fica com pivô nulo.
+- `chol(A)` → `R` com `Rᵀ·R = A`. Exige A simétrica (tolerância 1e-12·máx|aᵢⱼ|); se não for
+  definida positiva, lança erro com `code = 'NOT_POSITIVE_DEFINITE'` e `p` (base 1).
+  `cholp(A)` → `{R, p}` não lança, como `[R,p] = chol(A)`.
+- `cond(A, p = 2)`: p = 2 por `svdvals` (aceita retangular; `Infinity` se singular; `cond([]) = 0`);
+  p = 1, `Infinity` ou `'fro'` exigem A quadrada.
+- `lstsq(A, B, {tol})` → `{X, rank, rankDeficient, perm}`: mínimos quadrados por QR com pivô;
+  solução básica, não a de norma mínima (essa é `pinv(A)·B`). Posto = nº de |Rᵢᵢ| > max(m,n)·ε·|R₀₀|.
+- `mldivide(A, B, {details, tol})`: operador `\` do MATLAB. Quadrada usa `msolve` (singular lança
+  `SINGULAR_MATRIX`, onde o MATLAB só avisa); retangular usa `lstsq`. Com `details`, devolve
+  `{X, rank, rankDeficient, method}`.
+
+**ode.js** (novo)
+
+- `ode45(f, tspan, y0, opts)` (Dormand–Prince 5(4)) e `ode23` (Bogacki–Shampine 3(2)) →
+  `{t, y, stats}`, com `y[k]` o estado em `t[k]` e `stats = {nsteps, nfailed, nfevals}`.
+  `f(t, y)` recebe uma cópia de `y` (`number[]`) e devolve `number[]` (com `y0` escalar, pode
+  devolver número). `tspan = [t0, tf]` devolve os passos refinados pela interpolação contínua
+  (`Refine`: 4 no ode45, 1 no ode23); com 3 ou mais instantes, devolve exatamente neles;
+  `tf < t0` integra para trás. Opções no estilo `odeset`: `RelTol` 1e-3, `AbsTol` 1e-6 (escalar
+  ou vetor), `InitialStep` (automático como no MATLAB), `MaxStep` (|tf − t0|/10), `MaxSteps` (1e6).
+  Passo menor que 16·eps(t) lança erro com o instante. A tolerância controla o erro local; o
+  global pode excedê-la. **Limitações:** sem `Events` (lança RangeError), `Mass`, `Jacobian`,
+  `OutputFcn`; métodos explícitos (problemas rígidos terminam, com passo limitado pela
+  estabilidade); a interpolação do ode23 é Hermite cúbica, não a `ntrp23` do MATLAB.
+
+**solvers.js**
+
+- `fzero(f, x0, opts)` → `{x, fval, exitflag, output}`: raiz escalar por Brent–Dekker. `x0` número
+  (busca de intervalo com mudança de sinal em torno de `x0`, como o MATLAB) ou `[a, b]` com
+  `f(a)·f(b) ≤ 0` (senão RangeError). Opções `TolX` (eps), `MaxIter` (1000), `MaxFunEvals`.
+  `exitflag`: 1 raiz; 0 limite atingido; −5 descontinuidade (por exemplo `tan` em `[1, 2]`).
+  Raízes sem mudança de sinal (multiplicidade par) não são encontradas.
+- `fminbnd(f, x1, x2, opts)` → `{x, fval, exitflag, output}`: mínimo **local** de `f` escalar em
+  `[x1, x2]` (≈ `fminbnd` do MATLAB), pelo método de Brent: seção áurea (`c = (3 − √5)/2`) alternada com
+  interpolação parabólica pelos três melhores pontos, no algoritmo de Forsythe–Malcolm–Moler do
+  `fminbnd.m`. Para quando o intervalo de incerteza cabe em `2·tol2` em torno de `x`, com
+  `tol1 = √ε·|x| + TolX/3` e `tol2 = 2·tol1`; portanto o erro de `x` é da ordem de `TolX` (padrão
+  **1e-4**, como o MATLAB; o piso é ≈ 1,5·10⁻⁸·|x|), e `f` nunca é avaliada nos extremos nem a menos
+  de `tol1` do melhor ponto: com mínimo na fronteira, `x` converge para ela por dentro, a ≈ `TolX`.
+  Opções `TolX`, `MaxIter` (500), `MaxFunEvals` (500); `exitflag` 1 convergiu, 0 limite atingido.
+  `x1 = x2` devolve o ponto; `x1 > x2`, extremos não finitos ou opção ≤ 0 lançam RangeError.
+  Com vários mínimos devolve um deles, sem garantia de ser o global; `NaN` de `f` nunca é "melhor".
+
+**polynomial.js**
+
+- `ptrim(p, rel = 0)` remove só os zeros **exatos** à esquerda (como o `tf` do MATLAB/Octave). Até a
+  correção removia coeficientes líderes ≤ `1e-14·max|p|`, o que apagava termos legítimos em tf mal
+  escalados (L·C ≈ 5e-8 ao lado de 3e7) e mudava a ordem do sistema; a tolerância virou opt-in
+  (`rel > 0`). Efeito em `tf`, `series`, `parallel`, `feedback`, `pdeg`, `plead`, `ss2tf`, `zpk2tf`.
+  `roots` é exceção documentada: só trata como zero líder ≤ `1e-30·max|p|` (raízes ≥ 1e30 não são
+  calculáveis pelo método de Aberth); `roots([1e-16 1 2])` agora dá −1e16 e −2 (antes só −2).
+- `polyfit(x, y, n, {normalize})` → `{p, S, mu}`, como `[p,S,mu] = polyfit(x,y,n)`: mínimos
+  quadrados de grau `n` pela Vandermonde resolvida por QR (sem equações normais), coeficientes
+  em ordem decrescente. `S = {R, df, normr, rcond, illConditioned}`; `illConditioned` é `true`
+  quando `rcond < eps` (aviso, não erro). Com `normalize`, ajusta em `(x − mu[0])/mu[1]`, com
+  `mu = [média, desvio]`. Lança RangeError se `n ≥` número de valores distintos de `x`.
+
+**signal.js**
+
+- `fftshift(x)` e `ifftshift(x)`: vetores reais ou `{re, im}`; deslocamento circular de
+  `floor(N/2)` e `ceil(N/2)`, como no MATLAB.
+- `hamming(L, flag)`, `hann(L, flag)`, `blackman(L, flag)`: fórmulas do MATLAB, `flag`
+  `'symmetric'` (padrão) ou `'periodic'` (a simétrica de L+1 sem a última amostra). `L = 0` → `[]`,
+  `L = 1` → `[1]`; `L` não inteiro lança RangeError (o MATLAB arredonda com aviso). `hann`
+  simétrica tem zeros exatos nas extremidades (diferente de `hanning`); as extremidades de
+  `blackman` ficam em ruído de arredondamento (≈ −1,4·10⁻¹⁷). Simetria exata por espelhamento.
+- `xcorr(x, y, {maxlag, scale})` → `{r, lags}`: correlação cruzada `r(m) = Σₙ x(n+m)·conj(y(n))` (≈ `xcorr`
+  do MATLAB). `x` e `y` são vetores (números ou `{re, im}`), o menor completado com zeros no fim até
+  `N = max(length(x), length(y))`; `y` omitido (`null`/`undefined`) é a autocorrelação. `maxlag` inteiro ≥ 0
+  (padrão `N − 1`) dá `lags = −maxlag…maxlag` (fora de ±(N−1) o valor é 0). Atraso positivo: `x`
+  adiantado em relação a `y` (se `x(n) = y(n − d)`, o pico está em `m = d`). `scale`: `'none'` (padrão),
+  `'biased'` (`r/N`), `'unbiased'` (`r(m)/(N − |m|)`, divisor 1 quando `N − |m| ≤ 0`) ou `'coeff'`
+  (`r/√(Σ|x|²·Σ|y|²)`, autocorrelação em `m = 0` igual a 1; energia nula dá NaN por 0/0). Soma direta
+  (exata) até ~2·10⁶ operações e FFT acima disso (erro da ordem de `ε·‖x‖·‖y‖`). Sem multicanal.
+  Retorna números reais, ou `{re, im}` se alguma entrada é complexa.
+- `freqz(b, a, n)` → `{h, w}`: resposta em frequência `H(e^{jω}) = B(e^{jω})/A(e^{jω})` com
+  `B = Σ b[k]·e^{−jωk}` (coeficientes em potências crescentes de z⁻¹, como `filter`), por Horner (sem
+  FFT; exata em ω = 0). `n` inteiro ≥ 1 (padrão 512) dá `n` pontos `ω = πk/n` em `[0, π)` (π não
+  incluído), ou `n` pode ser um vetor de ≥ 2 frequências em rad/amostra. `a` padrão `[1]` e **não** é
+  normalizada por `a[0]`. `h` é `{re, im}[]`; polo exato sobre a frequência avaliada dá ±Inf/NaN (IEEE).
+  Sem `'whole'`, frequência de amostragem nem filtros em seções.
+- `lfilterZi(b, a)` → `zi`: estado inicial de regime para degrau unitário (`scipy.signal.lfilter_zi`),
+  solução de `(I − Aᵀ)·zi = b[1:] − a[1:]·b[0]` (A: companheira de `a/a[0]`) por `msolve`. Erro se `Σa = 0`.
+- `filtfilt(b, a, x, {padlen})` → `y`: fase zero (`scipy.signal.filtfilt`, `padtype='odd'`). Reflexão ímpar
+  (`2·x[0] − x[padlen…1]`, `2·x[N−1] − x[N−2…N−1−padlen]`), filtragem direta com `zi·x_ext[0]`, inversão, nova
+  filtragem com `zi·y[último]` e inversão. `padlen` padrão `3·(max(length(a), length(b)) − 1)` (MATLAB; o scipy usa
+  `3·max(…)`); exige `length(x) > padlen`. Variante simples (zi de regime), não o método de Gustafsson completo.
+  Só real. Resposta efetiva `|H(e^{jω})|²`, ordem dobrada.
+- `butter(n, Wn, {type, analog})` → `{b, a, z, p, k}`: Butterworth como `scipy.signal.butter`/MATLAB/Octave.
+  Protótipo analógico `p_m = −exp(jπm/2n)`, `m = −n+1, −n+3, …, n−1` (sem zeros, ganho 1); transformação de banda
+  em zpk (`lp2lp`: `p·ω₀`; `lp2hp`: `ω₀/p` com `n` zeros em 0; `lp2bp`: `p·B/2 ± √((p·B/2)² − ω₀²)`, `ω₀ = √(ω₁ω₂)`,
+  `B = ω₂ − ω₁`; `lp2bs`: idem a partir de `(B/2)/p`, com `n` zeros em ±jω₀); no caso digital, pré-distorção
+  `ω = 4·tan(π·Wn/2)` (`fs = 2`, `Wn` normalizado por Nyquist, `0 < Wn < 1`) e bilinear `z = (4 + s)/(4 − s)` com zeros
+  extras em `z = −1`. `type`: `'low'` (padrão com escalar), `'high'`, `'bandpass'` (padrão com `[W1, W2]`) e `'stop'`;
+  faixa e rejeita-faixa têm ordem `2n`. `analog: true`: `Wn` em rad/s (`> 0`), `b` e `a` em potências de s.
+  `b = k·poly(z)`, `a = poly(p)` (maior potência primeiro, `a[0] = 1`); `z`, `p` em pares `[re, im]`. `n` de 1 a 500.
+  Conferido contra o scipy 1.18 em 94 casos (erro relativo ≤ 5·10⁻¹⁵ nos coeficientes). Coeficientes de ordem alta
+  e `Wn` pequeno são mal condicionados na forma polinomial (como no MATLAB, que recomenda SOS para n > 6 aprox.).
+
+### Características de polo: analysis.js
+
+`poleCharacteristics(re, im, dt=0)` → `{wn, zeta, tau, overshoot, status}`.
+Entradas finitas, `dt ≥ 0`; inválidas lançam RangeError. Polo contínuo em s⁻¹;
+com `dt > 0` (segundos), polo no plano z e conversão pelo logaritmo principal.
+`wn` em rad/s, `zeta` adimensional, `tau` em s somente para modo decrescente;
+`overshoot` em % para segunda ordem padrão estável sem zeros (0 se ζ ≥ 1).
+`tau`/`overshoot` são null quando inaplicáveis. `status`: `stable`, `unstable`,
+`no decay` ou `undefined` (z=0). Na origem contínua, wn=0 e zeta=NaN;
+z=0 discreto dá wn=Infinity e zeta=NaN. Não estima a resposta completa.
+Consumidor: datatips do Script Studio; testes analíticos em
+`tests/script-parametric-datatips.test.mjs`. O contrato de `damp` não muda.
 
 ## LT: simulators/power-systems/transmission-line/model.js
 
@@ -194,10 +676,12 @@ TypeError/RangeError. `det` e `cdet` não têm a opção (devolvem 0 só para pi
 |---|---|
 | polynomial.js | ptrim, pmul, padd, pscale, pdeg, plead, pprod, polyFromRoots (só parte real), roots, aberth, matchRoots; ★polyval, polyvalComplex, polyder, polyint, conv, deconv→{q,r} |
 | matrix.js | zeros, eye, ones, diag, reshape (ordem por linhas), mmul, madd, mscale, msolve(A, B, opts), expm (Padé 6), charpoly; ★transpose, trace, det, inv(A, opts), norm1, normInf, isSquare, logm, svd (real, reduzida: `{U,s,Vh}`), svdvals, rank, pinv |
-| control.js | tf2ss, c2d (ZOH), pade, makeFR, bisect, margins; ★ss2tf, series, parallel, feedback, dcgain, evalTF, d2c (`d2c(sys, 'zoh'\|'tustin')`, `sys` = `{A,B,C,D,dt}` MIMO ou `{num,den,dt}` SISO, `dt > 0`; ZOH usa Γ = ∫e^{Aτ}dτ e funciona com integrador) |
-| numeric.js | logspace (n≥2, como o SISO); ★linspace, trapz, cumtrapz, simpson, quad (Simpson adaptativo em intervalo finito), cumsum, sum, mean, median, std (N−1), quantile/percentile (linear/type 7), histogram (contagens e bordas), norm, diff, interp1, interp2 (saturação nas bordas) |
-| special.js | erf, erfc (aproximação de Cody), qfunc, ndtr (CDF normal padrão), ndtri (inversa), normalInterval |
-| signal.js | fft, ifft (vetores reais/complexos; saída em `{re,im}`), filter/lfilter (DF-II transposta; `{y,zf}`) |
+| sparse.js | `sparseSolve(A,b)` → Float64Array novo; `createSparseFactorization(A)` → `{solve(b), refactor(values), statistics}`; complexo: `createComplexSparseFactorization(G,C,omega=1)` → `{refactor(omega), solve(bRe,bIm) → {re,im}, statistics}` para `G + jωC` (G e C reais com o MESMO padrão CSC; padrão analisado uma vez) e `complexSparseSolve(Re,Im,bRe,bIm)` para `(Re + jIm)x = b`; erros `TypeError`/`RangeError` de validação e `SINGULAR_MATRIX` do núcleo; LU complexo MIT em `AC.json`. CSC real quadrado canônico `{format:'csc', rows, cols, colPtr, rowIndex, values}`, índices base 0, um RHS; cópias internas preservam entradas. LU/AMD MIT spice-ts fixado, sem despacho automático no msolve. [Contrato, erros, limites, licença e evidências](SPARSE-LINEAR.md). |
+| control.js | tf2ss, c2d (ZOH; A balanceada por similaridade diagonal antes do expm, como balance/ssbal), pade, makeFR, bisect, margins; ★ss2tf, series, parallel, feedback, dcgain, evalTF, d2c (`d2c(sys, 'zoh'\|'tustin')`, `sys` = `{A,B,C,D,dt}` MIMO ou `{num,den,dt}` SISO, `dt > 0`; ZOH usa Γ = ∫e^{Aτ}dτ e funciona com integrador) |
+| discretization.js | `c2dModel(sys,T,method='zoh',Wc?)`, `d2cModel(sys,method='zoh',Wc?)`, `d2dModel(sys,T,method='zoh',Wc?)`: modelos TF `{num,den,dt?}` ou SS `{A,B,C,D,dt?}`; preservam representação, não alteram entradas. Reutilizam control/matrix/models/analysis. Métodos zoh, tustin/bilinear, prewarp (Wc rad/s, 0 < Wc < π/T), matched SISO e Euler direto (didático). `conversionMethod` valida método, período e frequência. Em d2d, prewarp exige frequência abaixo de Nyquist nos dois períodos. Contratos, fórmulas, singularidades, inversa matched não única e referências em [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md#conversões-de-sistemas-e-saída-em-coeficientesmatrizes). O `c2dm` do registro adapta coeficientes ou matrizes a essa mesma implementação. |
+| numeric.js | logspace (n≥2, como o SISO); ★linspace, trapz, cumtrapz, simpson, quad (Simpson adaptativo em intervalo finito), cumsum, sum, mean, median, std (N−1), quantile/percentile (linear/type 7), ★quantileSorted (método 5 do MATLAB/Octave ou 7), histogram (contagens e bordas), norm, diff, interp1, interp2 (saturação nas bordas) |
+| special.js | erf, erfc (aproximação de Cody), qfunc, ndtr (CDF normal padrão), ndtri (inversa), normalInterval; ★erfinv, ★erfcinv, ★gamma, ★gammaln, ★beta, ★betaln, ★factorial, ★nchoosek |
+| signal.js | fft, ifft (vetores reais/complexos; saída em `{re,im}`), filter/lfilter (DF-II transposta; `{y,zf}`); ★lfilterZi, filtfilt, butter, fftshift, ifftshift, hamming, hann, blackman, xcorr, freqz (ver acima) |
 | random.js | mulberry32 (uniforme reproduzível em [0,1)), createRandom(seed) com `uniform()` e `normal(mean,std)` (Box–Muller) |
 | quantization.js | `quantize`: quantização uniforme com saturação, níveis ou bits e arredondamento configurável. |
 | rounding.js | `round`, `floor`, `ceil`, `fix`: arredondamento de escalares reais ou complexos, vetores e matrizes, componente a componente. |
@@ -208,18 +692,26 @@ TypeError/RangeError. `det` e `cdet` não têm a opção (devolvem 0 só para pi
 | residue.js | ★residue, residuez, invres, invresz (porte de scipy.signal 1.18.1; polos agrupados por distância absoluta como o SciPy; precisão de resíduos cai com multiplicidade: ~1e-8 duplo, ~3e-6 triplo) |
 | timeresp.js | ★tfToSS, lsim (entrada ZOH, passo uniforme; discreto = dlsim), step, impulse (C·e^{At}·B; D·δ ignorado), initial, stepinfo, defaultTime |
 | design.js | ★ctrb, obsv, acker, place (**só entrada única**; multi-entrada lança RangeError), lyap, dlyap (n ≤ 12, Kronecker) |
-| solvers.js | ★fsolve (F(x) = 0, n×n, retorno `{x, fval, exitflag, output}` como o MATLAB; `algorithm: 'newton-raphson'` (padrão; Jacobiano analítico via `options.jacobian` ou diferenças finitas; `lineSearch` opcional) ou `'gauss-seidel'` (Newton escalar por componente, ou forma de ponto fixo via `options.update(x, i)`; `accel` = fator de aceleração/SOR; convergência linear, só condicional); `output.history` guarda ‖F‖∞ por iteração), numjac |
+| solvers.js | ★fsolve (F(x) = 0, n×n, retorno `{x, fval, exitflag, output}` como o MATLAB; `algorithm: 'newton-raphson'` (padrão; Jacobiano analítico via `options.jacobian` ou diferenças finitas; `lineSearch` opcional) ou `'gauss-seidel'` (Newton escalar por componente, ou forma de ponto fixo via `options.update(x, i)`; `accel` = fator de aceleração/SOR; convergência linear, só condicional); `output.history` guarda ‖F‖∞ por iteração), numjac; ★fzero e fminbnd (ver "Fatorações, EDOs, ajuste polinomial e janelas") |
 | optimize.js | `minimize` (BFGS sem restrições), `leastSquares` (Gauss?Newton amortecido) e `curveFit` (ajuste de curvas por mínimos quadrados) |
 | eigen.js | ★eig (`{values, vectors}`, como `[V,D] = eig(A)`), eigvals (como `e = eig(A)`). A real n×n; autovalores `[re, im]` e `vectors[i][k] = [re, im]`. Balanceamento + Hessenberg + QR de Francis (forma de Schur real) + autovetores por Schur complexa; simétrica → autovalores crescentes e V ortonormal; autovetores com norma 1 e maior componente real positiva. Autovalores múltiplos de matriz defeituosa perdem precisão (ε^(1/m)) |
 | riccati.js | ★care (função sinal matricial), dare (dobramento SDA), lqr, dlqr (com N), lqe, dlqe; autovalores de E via eigvals (eigen.js), precisos também para n ≥ 5 |
 | analysis.js | ★pole, zero (SS só SISO), damp, tfdata, tf2zpk, zpk2tf, zpk2ss, ss2zpk, freqresp, bode, nyquist, evalfr, margin, minreal, rlocus, gangof4, mag2db, db2mag, unwrap |
 | models.js | ★tf, ss, zpk (construtores: validam e devolvem `{num,den}`, `{A,B,C,D}` com D matricial, `{z,p,k}`; `dt` só gravado se > 0; zpk aceita raiz como número ou `[re, im]`), negate (−sys: TF nega num, ZPK nega k, SS nega C e D), append (sempre devolve SS em blocos diagonais, MIMO; exige mesmo dt), modred (`elim` = índices base 0 ou máscara; `'matchdc'` padrão ou `'truncate'`; matchdc discreto usa (I − A₂₂)⁻¹, que o python-control 0.10.2 não implementa) |
 
-**Contratos das extensões numéricas:** `ones(r,c)` cria matriz real; `diag(v,k)` cria matriz diagonal e `diag(A,k)` extrai a diagonal, com `k` positivo acima da diagonal. `reshape(A,r,c)` preserva a ordem por linhas (C order). `svd(A)` aceita matriz real e devolve a decomposição reduzida `{U,s,Vh}`, com valores singulares descendentes; `rank(A,tol?)` e `pinv(A,tol?)` usam corte absoluto informado ou, por padrão, `max(m,n)·eps·smax`.
+**Contratos das extensões numéricas:** `ones(r,c)` cria matriz real; `diag(v,k)` cria matriz diagonal e `diag(A,k)` extrai a diagonal, com `k` positivo acima da diagonal. `reshape(A,r,c)` preserva a ordem por linhas (C order). `svd(A)` aceita matriz real e devolve a decomposição reduzida `{U,s,Vh}`, com valores singulares descendentes (Jacobi unilateral); U e V têm colunas ortonormais mesmo em matriz de posto deficiente ou nula (colunas de valor singular no nível do ruído, ≤ 10·max(m,n)·eps·σmax, são completadas por Gram–Schmidt com reortogonalização) e `U·diag(s)·Vh = A`; `expm(A)` sempre termina: entrada não finita dá `RangeError` e norma enorme (acima de ~9e307) dá resultado Inf/NaN como no MATLAB; `rank(A,tol?)` e `pinv(A,tol?)` usam corte absoluto informado ou, por padrão, `max(m,n)·eps·smax`.
 
-`median`, `quantile(v,q)` e `percentile(v,p)` usam interpolação linear/type 7 do NumPy. `histogram(v,bins=10,range?)` devolve `{counts,edges}`, ignora amostras fora do intervalo e inclui a borda direita na última classe; pesos e normalização por densidade não fazem parte desta API. `simpson(y)` ou `simpson(x,y)` integra amostras; para número par de pontos aplica a correção Cartwright do SciPy. `quad(f,a,b,options?)` usa Simpson adaptativo em intervalo finito e devolve `{value,error,evaluations,converged}`; `options` aceita `epsAbs`, `epsRel` e `maxDepth`. Não é um porte do QUADPACK nem aceita limites infinitos.
+`median`, `quantile(v,q)` e `percentile(v,p)` usam interpolação linear/type 7 do NumPy. **Atenção:** o `quantile` do MATLAB e do Octave usa outro método (o 5 do Octave, "Hazen": os valores ordenados são os quantis em (k − 0,5)/n); por exemplo, o quantil 0,25 de `[1 2 3 4]` é 1,75 aqui e 1,5 no MATLAB/Octave. `quantileSorted(sorted, p, method = 5)` calcula o quantil de um vetor JÁ ORDENADO e sem NaN (±Infinity permitidos) pelo método 5 (padrão) ou 7; é o que o runtime do Script Studio usa em `quantile`, `prctile` e `iqr`, e deixa `quantile`/`percentile` como estão (método 7). `histogram(v,bins=10,range?)` devolve `{counts,edges}`, ignora amostras fora do intervalo e inclui a borda direita na última classe; pesos e normalização por densidade não fazem parte desta API. `simpson(y)` ou `simpson(x,y)` integra amostras; para número par de pontos aplica a correção Cartwright do SciPy. `quad(f,a,b,options?)` usa Simpson adaptativo em intervalo finito e devolve `{value,error,evaluations,converged}`; `options` aceita `epsAbs`, `epsRel` e `maxDepth`. Não é um porte do QUADPACK nem aceita limites infinitos.
 
-`special.js` opera sobre escalares reais: `erf`, `erfc`, `qfunc`, `ndtr`, `ndtri` e `normalInterval(a,b)`. `erfc` usa aproximação racional de Cody; `ndtri(0)` e `ndtri(1)` devolvem infinidades. `signal.js` fornece `fft`/`ifft` (resultado complexo em objetos `{re,im}`; radix-2 e DFT direta para comprimentos não potência de 2) e `filter`/`lfilter` em forma direta II transposta, devolvendo `{y,zf}`. `random.js` fornece sequência Mulberry32 reproduzível e amostras normais Box–Muller; a sequência não tem igualdade bit a bit com o gerador NumPy.
+`special.js` opera sobre escalares reais: `erf`, `erfc`, `qfunc`, `ndtr`, `ndtri` e `normalInterval(a,b)`. `erfc` usa aproximação racional de Cody; `ndtri(0)` e `ndtri(1)` devolvem infinidades.
+
+**Funções especiais e combinatória (`special.js`).** Todas recebem escalares reais (`TypeError` para não número) e, ao contrário de `ndtri`, devolvem `NaN` (em vez de lançar) fora do domínio, como `Math.sqrt`:
+`erfinv(y)` e `erfcinv(c)` (inversas de `erf` em [-1, 1] e de `erfc` em [0, 2]; `erfinv(±1) = ±Infinity`, `erfcinv(0) = Infinity`, `erfcinv(2) = -Infinity`) partem de `ndtri` (ou da série de Taylor, para y minúsculo) e refinam por iterações de Halley sobre `erf`/`erfc`, mantendo precisão relativa da ordem de 1e-15 na cauda (`erfcinv(1e-300)` ≈ 26,21) e perto de ±1 (a subtração `1 - |y|` é exata para |y| ≥ 0,5).
+`gamma(x)` vale para reais, inclusive negativos não inteiros (reflexão Γ(x) = π/(sin πx · Γ(1−x))); inteiros positivos até 171 vêm de uma tabela arredondada corretamente (BigInt), então `gamma(n + 1) === factorial(n)`; os demais usam a fórmula de Stirling a partir de z ≥ 10 (recorrência Γ(x) = Γ(x+n)/(x…(x+n−1)) abaixo, com o erro de arredondamento de x + n realimentado), com erro relativo de poucos ulps (≤ ~1e-15). `gamma(0) = Infinity`, `gamma(-0) = -Infinity`, polos negativos dão `Infinity` (convenção do MATLAB/Octave; o `tgamma` do C dá NaN), `gamma(-Infinity) = NaN`, e x > 171,6243769563027 dá `Infinity`.
+`gammaln(x)` é ln|Γ(x)| (o `lgamma` do C; o MATLAB só aceita x ≥ 0 e isso é imposto pelo runtime do Script Studio, não pelo core), sem estouro para x grande (Stirling), com erro absoluto da ordem de 1e-15; `gammaln(1) = gammaln(2) = 0`, polos dão `Infinity`.
+`beta(z, w)` e `betaln(z, w)` para z, w ≥ 0 (negativo e NaN dão `NaN`; `beta(0, w) = Infinity`); `beta` usa o quociente de gamas quando z + w ≤ 170 e `exp(betaln)` acima disso; `betaln` é `gammaln(z) + gammaln(w) − gammaln(z + w)` (perde dígitos relativos se o resultado for próximo de 0).
+`factorial(n)` (inteiro ≥ 0; até 170 é o fatorial arredondado corretamente; acima, `Infinity`; outros valores, `NaN`) e `nchoosek(n, k)` (inteiros com 0 ≤ k ≤ n; aritmética exata em BigInt e um só arredondamento, portanto exato até 2^53; resultado acima do double dá `Infinity`; fora do domínio, `NaN`).
+Referências: SciPy 1.18 (`tests/fixtures/script-stats-python.json`, gerado por `scripts/reference/gen_script_stats.py`) e identidades (`erf(erfinv(y)) = y`, `gamma(n + 1) = n!`, reflexão, recorrência), em `tests/core-special-gamma.test.mjs`. `signal.js` fornece `fft`/`ifft` (resultado complexo em objetos `{re,im}`; radix-2 e Bluestein para outros comprimentos) e `filter`/`lfilter` em forma direta II transposta, devolvendo `{y,zf}`. `random.js` fornece sequência Mulberry32 reproduzível e amostras normais Box–Muller; a sequência não tem igualdade bit a bit com o gerador NumPy.
 
 **Referências numéricas.** As extensões `special`, `matrix`, `numeric` e `signal` são comparadas com
 `tests/fixtures/core-extensions-python.json`, gerado por `scripts/reference/gen_core_extensions.py`
@@ -259,6 +751,36 @@ cientificamente (classificação continua experimental).
 
 ## Legados encapsulados
 
+### Arquivos de configuração (piloto)
+
+`assets/js/project-files.js` exporta `encodeProject(application, data)`,
+`decodeProject(text, application, validate)` e `saveProject(text, filename, handle?)`.
+O JSON contém `application`, `kind: "configuration"`, `schemaVersion: 1` e `data`.
+O leitor rejeita versões e aplicativos incompatíveis, JSON inválido, arquivos acima
+de 2 MB e dados rejeitados pelo validador do aplicativo. Ele não executa código.
+`saveProject` usa o seletor de arquivo quando disponível e, nos demais navegadores,
+inicia um download; não pode confirmar que o usuário preservou o arquivo baixado.
+Os aplicativos de busca de mínimo e de curvas fotovoltaicas são consumidores. Abertura, gravação e aviso
+de alterações estão disponíveis nele. `assets/js/project-sessions.js` fornece
+`createSessionStore(indexedDB, name?)` com métodos assíncronos `read`, `write` e
+`remove`; cada snapshot é JSON validado pelo aplicativo. No piloto, alterações válidas
+são armazenadas localmente após 400 ms e podem ser recuperadas ou descartadas ao abrir;
+a cópia recuperada continua não salva. Campos inválidos preservam a última cópia válida.
+No aplicativo fotovoltaico, o JSON guarda modelo, módulo selecionado ou personalizado,
+dados de catálogo, condições de operação e arranjo. Parâmetros derivados e curvas são
+recalculados ao abrir. `assets/js/project-controls.js` fornece os controles reutilizáveis
+para aplicativos que implementem captura, validação e restauração dos próprios dados.
+A recuperação depende do IndexedDB e pode ser apagada pelo navegador; não substitui
+exportação. Cada aba grava uma cópia independente; a lista permite escolher e descartar
+cópias, inclusive as da versão anterior. Recuperar cria uma nova cópia sem apagar a
+selecionada, pois ela pode pertencer a outra aba ainda aberta. Cópias antigas devem ser
+descartadas explicitamente. No fotovoltaico, arquivos abertos ou salvos com File System
+Access API podem aparecer nos recentes; sua permissão é consultada novamente antes de
+abrir, e entradas podem ser removidas sem apagar o arquivo. Upload/download convencional
+não fornece uma referência reabrível e não entra na lista. A disponibilidade depende do
+navegador e do armazenamento local; pasta e ZIP ainda não foram implementados. Nenhum
+arquivo é enviado ao GitHub.
+
 SISO, Buck, DAB, amp-ops e Buck PID não exportam módulos numéricos públicos. Funções
 com nomes conhecidos no HTML não são imports de uma API geral. Inventário, assinatura
 e estratégia de extração em [SISO.md](SISO.md). Modelos, convenções e testes de cada
@@ -292,3 +814,15 @@ Estas rotinas não oferecem limites, restrições, pesos, perdas robustas nem eq
 `quantize(input, {min, max, levels | bits, rounding})` limita a entrada a `[min,max]` e usa níveis uniformes que incluem os dois extremos. Informe exatamente um entre `levels` (inteiro seguro ≥ 2) e `bits` (inteiro de 1 a 52; `levels = 2**bits`). `rounding` é `nearest` (padrão, empate para o nível superior), `floor` ou `ceil`. Retorna `{values, indices, error, step, levels}`; `error = values - input` inclui erro por saturação. Escalares, arrays e `Float64Array` reais finitos são aceitos, preservando o formato em arrays JavaScript; índices são base zero.
 
 Para `min=0`, `max=5`, `bits=8`, o passo é `5/255` V e os níveis incluem 0 e 5 V. Isso representa um quantizador ideal com extremos inclusos; ADCs podem usar outros limiares e uma convenção de LSB `5/256` V. Faixas simétricas com número par de níveis não incluem zero exato.
+
+- **Polimento do editor de circuitos.** `routeOrthogonal`: pontuação por curvas e depois comprimento; o terminal de partida só exige que o primeiro segmento siga `startDir` (≥ uma grade). Para pinos que se encaram (`endDir = -startDir`, ex.: terra abaixo da fonte) a chegada não é forçada, o que dá um L em vez de um Z; nos demais casos a chegada segue `endDir`. `orthogonalizeTraceWithLeads(pontos, {grid, start, end, startDir, endDir, lead})` dá o mesmo terminal ao traço à mão livre (sem curva extra quando o traço já sai no eixo; `null` se dobrar sobre si). Rótulos de rede: inserção contínua, cada rótulo recebe o último nome usado (o primeiro, o primeiro `N<k>` livre), o inspetor mostra o rótulo sem roubar o foco (inserção única ainda abre o inspetor com o nome focado); "mostrar nome/valor" não existe para rótulos porque ocultar o nome o tornaria sem sentido. Inspetor: `refresh()` reconstrói o formulário em qualquer mudança do documento que afete o componente (inclusive desfazer/refazer com o foco dentro), restaurando o campo focado e o cursor e mantendo edições não aplicadas de campos cujo valor não mudou. Ferramenta de seleção: clicar num pino ou numa ponta livre de fio inicia o fio (clique-clique; arrastar traça).
+
+## Exportação gráfica compartilhada (assets/js/graphics)
+
+`image-export.js`: `svgToPng(svg,{width,height,dpi,background})` recebe SVG autossuficiente e dimensões em pixels CSS (96 por polegada); devolve Blob PNG com pHYs e limite de pixels. `svgDataUrl`, `decodeSvgDataUrl`, `pngDimensions`, `pngWithDpi` e `blobDataUrl` apoiam os consumidores. Studio e AI Connection usam a mesma conversão PNG.
+
+`latex-svg.js`: `renderLatexSvg(latex,{fontSize,displayMode,color,document})` devolve Promise de {svg,width,height,baseline}; `appendLatexSvg(svgElement,latex,{x,y,anchor,rotation,...options})` insere equação vetorial ancorada na linha de base, em coordenadas do SVG. KaTeX 0.16.22 local calcula o layout; contornos TrueType dos TTF existentes são convertidos em paths, e regras e SVGs extensíveis são reproduzidos. Sem foreignObject, imagem raster ou fontes externas na equação exportada. trust:false; erros de sintaxe e fontes sem contorno suportado são explícitos. O leitor TrueType é restrito a glyf/loca/cmap dos arquivos locais, não é engine de fontes geral; texto com shaping complexo, estilos CSS arbitrários, fidelidade tipográfica completa e outros navegadores ainda exigem validação. Não altera a linguagem nem adiciona anotações de figura nesta etapa. Para consumidor offline, declarar assets/vendor/katex/ (ou inventário equivalente dos TTF, CSS e módulos). Teste: node scripts/check-worker-browser.mjs --math-export.
+
+## Infraestrutura de figuras científicas
+
+Módulos independentes de aplicativo em `assets/js/graphics/` e `assets/js/math-notation/`. `identifierLatex(name,shape,{latex})` e `createNotationRegistry`: escalar/vetor itálico, duas dimensões não unitárias ou mais negrito romano para letras latinas, associação explícita prevalece. Não inferem significado físico. Gregas minúsculas em matrizes ainda precisam de validação de fonte upright bold no KaTeX. `splitMathText`, `mathTextLatex`, `appendMathText`: plain/latex/mixed com delimitadores $...$, escape de texto; erros explícitos. `coordinateTransform`: pixel SVG, figura/eixos normalizados com origem inferior esquerda, dados cartesianos lineares/log e reversos; frame fornecido pelo consumidor. `normalizeFigureAnnotations` e `renderFigureAnnotations`: objetos permanentes com id, pontos, estilo e rotação, sem alterar a transparência do apresentador. `createFigureEditor`: seleção por id, CRUD, transações de transformação em pixels, escala/rotação, cancelamento e histórico limitado; interface DOM, hit testing e gestos de ponteiro ficam a cargo do consumidor. `resolveFigureStyle`, `seriesAppearance`, `figureSize`, `plotlyStyle`: estilos compostos em ordem, overrides validados, mm/pt/DPI, adaptador parcial Plotly. SciencePlots MIT original selecionado em assets/vendor/scienceplots, com proveniência. IEEE double, thesis, presentation, monochrome são extensões EEVL, sem certificação editorial. `exportScientificFigure`: recebe SVG confiável já desenhado no frame, compõe anotações e exporta SVG físico ou PNG via exportador compartilhado. Não realiza relayout automático, nem converte texto comum já existente no SVG em contornos; o consumidor deve desenhar com dimensões adequadas. Não oferece PDF/EPS, suporte 3D, editor de UI nem comandos Script Studio nesta entrega. Para offline, o consumidor deve incluir KaTeX e TTF locais conforme contrato anterior. Testes unitários e Chromium previstos; comparação visual completa ainda pendente.

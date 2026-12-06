@@ -11,7 +11,7 @@
  *
  * Hipóteses e convenções:
  * - Contínuo com entrada ZOH: u é mantido constante em [t_k, t_{k+1}) com passo uniforme h.
- *   A discretização é exata (c2d de control.js: Ad = e^{Ah}, Bd = ∫₀ʰ e^{As} ds · B).
+ *   A discretização é exata (c2d de control.js: Ad = e^{Ah}, Bd = ∫₀ʰ e^{As} ds · B), calculada na realização balanceada (ver simulate).
  *   Equivale a scipy.signal.lsim(..., interp=False). Não há interpolação linear da entrada.
  * - Impulso contínuo: resposta à condição inicial x0 = B·e_j com u = 0, isto é y(t) = C e^{At} B.
  *   O termo D·δ(t) é ignorado; portanto y(0) = C·B, sem parcela de D.
@@ -26,7 +26,7 @@
  * passo de t não uniforme ou fora da faixa permitida.
  */
 import {tf2ss, c2d} from './control.js';
-import {eigvals} from './eigen.js';
+import {eigvals, balanceia} from './eigen.js';
 import {linspace} from './numeric.js';
 
 /* ------------------------- validação ------------------------- */
@@ -131,13 +131,28 @@ function inputIndex(input, m) {
 }
 
 /* ------------------------- núcleo ------------------------- */
+// Balanceamento (como balance/ssbal do MATLAB): o contínuo é simulado na realização x = D·x', com
+// A' = D⁻¹AD, B' = D⁻¹B, C' = C·D, D diagonal de potências de 2 (Parlett–Reinsch, eigen.js). A resposta y
+// é a mesma em aritmética exata; o estado x devolvido é reconvertido às coordenadas originais.
+// Sem isso, formas companheiras de tf mal escaladas (coeficientes ~1e19) perdiam até ~1e-1 de precisão e o
+// resultado dependia do número de pontos.
 
 /**
  * Simulação com entrada U (N vetores de m entradas) e estado inicial x0 (n).
  * Contínuo: Ad, Bd = ZOH(h); discreto: A, B. Retorna {x, y} sem alterar s.
  */
-function simulate(s, h, U, x0) {
-  const { A, B, C, D, n, m, p, dt } = s;
+function simulate(s0, h, U, x0In) {
+  let { A, B, C, D, n, m, p, dt } = s0;
+  let x0 = x0In;
+  let dg = null;   // diagonal do balanceamento (só contínuo): x = D x', ver cabeçalho
+  if (dt === 0 && n > 0) {
+    const bal = balanceia(A, n);
+    dg = bal.d;
+    A = bal.B;
+    B = B.map((row, i) => row.map((v) => v / dg[i]));
+    C = C.map((row) => row.map((v, j) => v * dg[j]));
+    x0 = x0.map((v, i) => v / dg[i]);
+  }
   const { Ad, Bd } = dt === 0 ? c2d(A, B, h) : { Ad: A, Bd: B };
   const N = U.length;
   const x = new Array(N);
@@ -145,7 +160,7 @@ function simulate(s, h, U, x0) {
   let xk = x0.slice();
   for (let k = 0; k < N; k++) {
     const uk = U[k];
-    x[k] = xk.slice();
+    x[k] = dg ? xk.map((v, i) => v * dg[i]) : xk.slice();
     const yk = new Array(p);
     for (let i = 0; i < p; i++) {
       let acc = 0;

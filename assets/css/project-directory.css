@@ -1,0 +1,11 @@
+.eevl-image-viewer{width:min(92vw,1000px);max-height:90vh;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);box-sizing:border-box}
+.eevl-image-viewer::backdrop{background:rgba(0,0,0,.45)}
+.eevl-image-viewer header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.eevl-image-viewer header strong{flex:1;overflow-wrap:anywhere}
+.eevl-image-viewer button{padding:6px 12px;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:4px}
+.eevl-image-viewer img{display:block;max-width:100%;max-height:72vh;margin:auto;object-fit:contain;background:#fff}
+
+.eevl-directory-actions{display:none;align-items:center;gap:1px}
+@media (hover:hover){.eevl-directory-row:hover>.eevl-directory-actions{display:inline-flex}}
+.eevl-directory-action{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;background:transparent;color:var(--muted);cursor:pointer}
+.eevl-directory-action svg{width:15px;height:15px}

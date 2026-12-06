@@ -6,6 +6,11 @@
 - **Validation level**: `analytically-verified`
 - **Test suite**: `tests/nodal-analysis.test.mjs` (`npm test` / `npm.cmd test`)
 
+04/12/2026: V/I DC stamps were extracted to `assets/js/circuits/dc-sources.js`
+for reuse by the [linear netlist foundation](../LINEAR-SPICE.md). Dense solving,
+signs, parameters and public results remain unchanged; analytical/preset
+regressions and the signed-zero source RHS test cover the extraction.
+
 ## Equations & Numerical Method
 
 For a linear DC circuit with $N$ non-reference nodes (excluding reference node `0` = GND) and $M$ independent voltage sources, the solver assembles the Modified Nodal Analysis (MNA) system in SI units ($\Omega$, $\text{S}$, $\text{A}$, $\text{V}$, $\text{W}$):

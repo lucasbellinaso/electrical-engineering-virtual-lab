@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { boundsPx, clampPx, keyTarget, STEP_PX, BIG_STEP_PX, parsePanelState, serializePanelState } from '../assets/js/ui/panel-layout-core.js';
+import * as studio from '../experiments/script-studio/layout-core.js';
+import { SPEC, STORAGE_KEY } from '../experiments/circuit-editor/shell.js';
+
+test('panel-layout-core: Script Studio re-exports the shared maths (same functions)', () => {
+  for (const n of ['boundsPx', 'clampPx', 'pxToPct', 'pctToPx', 'keyTarget', 'STEP_PX', 'BIG_STEP_PX']) assert.ok(n in studio, n);
+  assert.equal(studio.keyTarget, keyTarget);
+  assert.equal(studio.boundsPx, boundsPx);
+});
+
+test('panel-layout-core: bounds, clamp and keyboard for a left panel (sign +1) and a right panel (sign -1)', () => {
+  const b = boundsPx(150, 1200, 700);
+  assert.deepEqual(b, { min: 150, max: 500 });
+  assert.equal(clampPx(9999, b), 500);
+  assert.equal(clampPx(NaN, b), 150);
+  const left = { axis: 'x', sign: 1 }, right = { axis: 'x', sign: -1 };
+  assert.equal(keyTarget('ArrowRight', 300, b, left), 300 + STEP_PX);
+  assert.equal(keyTarget('ArrowRight', 300, b, right), 300 - STEP_PX);
+  assert.equal(keyTarget('ArrowLeft', 300, b, left, true), 300 - BIG_STEP_PX);
+  assert.equal(keyTarget('Home', 300, b, left), 150);
+  assert.equal(keyTarget('End', 300, b, left), 500);
+  assert.equal(keyTarget('ArrowDown', 300, b, left), null);
+});
+
+test('panel-layout-core: stored state is validated per field and falls back to defaults', () => {
+  const def = parsePanelState(null, SPEC);
+  assert.deepEqual(def.sizes, { left: 248, right: 320, netlist: 300 });
+  assert.deepEqual(def.collapsed, { left: false, netlist: false, op: false });
+  for (const bad of ['', 'x', '[]', '{"sizes":{"left":"9"}}', '{"sizes":{"left":1}}']) assert.deepEqual(parsePanelState(bad, SPEC).sizes, def.sizes, bad);
+  const ok = parsePanelState('{"sizes":{"left":300,"right":9999,"netlist":120},"collapsed":{"op":true,"x":true,"left":"yes"}}', SPEC);
+  assert.deepEqual(ok.sizes, { left: 300, right: 320, netlist: 120 });
+  assert.deepEqual(ok.collapsed, { left: false, netlist: false, op: true });
+  assert.deepEqual(parsePanelState(serializePanelState(ok), SPEC), ok);
+  assert.equal(STORAGE_KEY, 'eevl-circuit-editor-layout');
+});
+
+test('panel-layout.js: no eval, no innerHTML, no inline style strings', async () => {
+  for (const f of ['../assets/js/ui/panel-layout.js', '../experiments/circuit-editor/shell.js']) {
+    const src = await readFile(new URL(f, import.meta.url), 'utf8');
+    assert.doesNotMatch(src, /\beval\s*\(|new Function|innerHTML|insertAdjacentHTML|\.cssText|setAttribute\('style'/, f);
+  }
+});

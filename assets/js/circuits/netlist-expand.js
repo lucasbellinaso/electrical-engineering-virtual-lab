@@ -1,0 +1,411 @@
+// Netlist preprocessor: `.include` / `.lib`, `.param` with expressions, `.global`, `.subckt` / `.ends` (parameters, nesting) and `X` instances,
+// all expanded into plain cards BEFORE the netlist is parsed, so the solvers and the editor see only the cards they already understand.
+// Pure text work, no DOM, no file system and no network: library files come from the caller as {name: text} (`files`), looked up by base name.
+//
+// Renaming of an instance `X1` of a subcircuit: every body card becomes `<card>_X1`, internal nodes become `X1_<node>` (ports map to the
+// actual nodes; `0` and `.global` nodes are never renamed), F/H control sources and K inductor names follow, nested instances flatten
+// recursively (`X7` inside `X1` is `X7_X1`). `.model` cards inside a subcircuit are hoisted once (the same name with another text is a conflict).
+//
+// Expressions (`{expr}`, `'expr'`, `.param name=expr`, `name=expr` on `.subckt` / `X`): numbers with SPICE suffixes, + - * / ^ **, unary -,
+// parentheses, parameters, constants `pi`, and the functions abs sqrt exp ln log log10 sin cos tan asin acos atan atan2 sinh cosh tanh
+// min max pow floor ceil int sgn. `log` is base 10 (as in ngspice), `ln` natural. A small recursive-descent evaluator: nothing is eval'ed.
+//
+// What is NOT done (reported, never guessed): behavioural B sources, `.func`, `.if`, `.control`, ternary expressions, subcircuit parameters
+// without a default, `.lib` sections that are not found, includes that nest more than EXPAND_LIMITS.maxIncludeDepth levels.
+import {parseNumber} from '../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
+import {endOfLineCommentStart} from '../../vendor/spice-ts/solver/dist/parser/end-of-line-comment.js';
+import {translateMicroSign} from '../../vendor/spice-ts/solver/dist/parser/micro-sign.js';
+
+export const EXPAND_LIMITS = Object.freeze({maxIncludeDepth: 8, maxSubcktDepth: 16, maxCards: 4000, maxExpression: 512});
+const lc = (s) => s.toLowerCase();
+const NODE_COUNT = {R: 2, C: 2, L: 2, V: 2, I: 2, D: 2, E: 4, G: 4, F: 2, H: 2, M: 4, Q: 3, S: 4};
+
+/* ------------------------------------------------------------------ tokens */
+
+/** Split a card into words; `{...}` and `'...'` stay in one piece (they may hold spaces) and `name = value` becomes `name=value`. */
+export function splitTokens(text) {
+  const out = [];
+  let cur = '', depth = 0, quote = false;
+  const push = () => { if (cur) { out.push(cur); cur = ''; } };
+  for (const ch of text.trim()) {
+    if (quote) { cur += ch; if (ch === "'") quote = false; continue; }
+    if (ch === "'" && depth === 0) { quote = true; cur += ch; continue; }
+    if (ch === '{') { depth++; cur += ch; continue; }
+    if (ch === '}') { depth = Math.max(0, depth - 1); cur += ch; continue; }
+    if (depth > 0) { cur += ch; continue; }
+    if (/\s/.test(ch)) { push(); continue; }
+    if (ch === '=') { push(); out.push('='); continue; }
+    cur += ch;
+  }
+  push();
+  const joined = [];   // "a = b" -> "a=b" ; "a =" "b" likewise
+  for (let i = 0; i < out.length; i++) {
+    if (out[i] === '=' && joined.length && i + 1 < out.length) { joined[joined.length - 1] += '=' + out[++i]; }
+    else if (out[i] === '=' && joined.length) joined[joined.length - 1] += '=';
+    else joined.push(out[i]);
+  }
+  return joined;
+}
+const unquote = (s) => s.replace(/^["']|["']$/g, '');
+const baseName = (p) => lc(unquote(p).split(/[\\/]/).pop());
+
+/* ------------------------------------------------------------- expressions */
+
+const FUNCS = {
+  abs: [1, Math.abs], sqrt: [1, Math.sqrt], exp: [1, Math.exp], ln: [1, Math.log], log: [1, Math.log10], log10: [1, Math.log10],
+  sin: [1, Math.sin], cos: [1, Math.cos], tan: [1, Math.tan], asin: [1, Math.asin], acos: [1, Math.acos], atan: [1, Math.atan],
+  atan2: [2, Math.atan2], sinh: [1, Math.sinh], cosh: [1, Math.cosh], tanh: [1, Math.tanh], min: [2, Math.min], max: [2, Math.max],
+  pow: [2, Math.pow], floor: [1, Math.floor], ceil: [1, Math.ceil], int: [1, Math.trunc], sgn: [1, Math.sign]
+};
+const NUM = /^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[a-z]*/i;
+/** Value of an expression; `scope` maps lower-case parameter names to numbers. Throws Error with a readable message. */
+export function evaluateExpression(source, scope) {
+  const s = String(source).trim();
+  if (s.length > EXPAND_LIMITS.maxExpression) throw new Error('Expression is too long.');
+  let i = 0;
+  const ws = () => { while (i < s.length && /\s/.test(s[i])) i++; };
+  const err = (m) => { throw new Error(`${m} in "${s}"`); };
+  function primary() {
+    ws();
+    if (s[i] === '(') { i++; const v = sum(); ws(); if (s[i] !== ')') err('Missing )'); i++; return v; }
+    const rest = s.slice(i), n = NUM.exec(rest);
+    if (n) {
+      let v;
+      try { v = parseNumber(n[0]); } catch { err(`Invalid number "${n[0]}"`); }
+      i += n[0].length; return v;
+    }
+    const id = /^[A-Za-z_][\w.$]*/.exec(rest);
+    if (!id) err(i >= s.length ? 'Unexpected end' : `Unexpected "${s[i]}"`);
+    i += id[0].length;
+    const name = lc(id[0]);
+    ws();
+    if (s[i] === '(') {   // function call
+      const f = FUNCS[name];
+      if (!f) err(`Unknown function "${id[0]}"`);
+      i++; const args = [];
+      ws();
+      if (s[i] !== ')') for (;;) { args.push(sum()); ws(); if (s[i] === ',') { i++; continue; } break; }
+      if (s[i] !== ')') err('Missing )');
+      i++;
+      if (args.length !== f[0]) err(`${id[0]} takes ${f[0]} argument(s)`);
+      return f[1](...args);
+    }
+    if (name === 'pi') return Math.PI;
+    if (scope.has(name)) return scope.get(name);
+    return err(`Unknown parameter "${id[0]}"`);
+  }
+  function unary() {
+    ws();
+    if (s[i] === '-') { i++; return -unary(); }
+    if (s[i] === '+') { i++; return unary(); }
+    return power();
+  }
+  function power() {
+    const base = primary();
+    ws();
+    if (s[i] === '^' || (s[i] === '*' && s[i + 1] === '*')) { i += s[i] === '^' ? 1 : 2; return Math.pow(base, unary()); }   // right associative
+    return base;
+  }
+  function product() {
+    let v = unary();
+    for (;;) {
+      ws();
+      if (s[i] === '*' && s[i + 1] !== '*') { i++; v *= unary(); }
+      else if (s[i] === '/') { i++; const d = unary(); if (d === 0) err('Division by zero'); v /= d; }
+      else return v;
+    }
+  }
+  function sum() {
+    let v = product();
+    for (;;) {
+      ws();
+      if (s[i] === '+') { i++; v += product(); }
+      else if (s[i] === '-') { i++; v -= product(); }
+      else return v;
+    }
+  }
+  const v = sum();
+  ws();
+  if (i < s.length) err(`Unexpected "${s[i]}"`);
+  if (!Number.isFinite(v)) err('The result is not a finite number');
+  return v;
+}
+const stripBraces = (t) => { const m = /^\{([\s\S]*)\}$/.exec(t) ?? /^'([\s\S]*)'$/.exec(t); return m ? m[1] : t; };
+const fmtNum = (v) => String(Number(v.toPrecision(15)));
+
+/* ------------------------------------------------------------------ lexing */
+
+/** Lines of an included file -> cards (every line is content: an included file has no title line). `.end` stops the file. */
+function lexFile(text, line) {
+  const cards = [];
+  let last = null;
+  for (const raw of translateMicroSign(text.replace(/\r\n?/g, '\n'), true).split('\n')) {
+    const t = raw.trim();
+    if (!t || t[0] === '*' || t[0] === ';') continue;
+    const body = raw.slice(0, endOfLineCommentStart(raw)).trim();
+    if (!body) continue;
+    if (body[0] === '+') { if (last) last.text += ' ' + body.slice(1).trim(); continue; }
+    if (/^\.end$/i.test(body)) break;
+    last = {line, column: 1, text: body, raw: body};
+    cards.push(last);
+  }
+  return cards;
+}
+
+/* ---------------------------------------------------------------- includes */
+
+function resolveIncludes(cards, files, D, depth = 0, chain = []) {
+  const out = [];
+  const load = (c, nameRaw) => {
+    if (depth >= EXPAND_LIMITS.maxIncludeDepth) { D(c.line, 'error', 'include-depth', 'Includes are nested too deeply.', c.column); return null; }
+    const key = baseName(nameRaw);
+    if (chain.includes(key)) { D(c.line, 'error', 'include-cycle', `"${unquote(nameRaw)}" includes itself.`, c.column); return null; }
+    if (!files || !Object.keys(files).length) { D(c.line, 'error', 'include-unavailable', `"${unquote(nameRaw)}": no library files were provided to this netlist.`, c.column); return null; }
+    const entry = Object.entries(files).find(([k]) => baseName(k) === key);
+    if (!entry) { D(c.line, 'error', 'include-not-found', `Library file "${unquote(nameRaw)}" not found (provided: ${Object.keys(files).join(', ')}).`, c.column); return null; }
+    return {key, cards: lexFile(String(entry[1]), c.line)};
+  };
+  const skipSections = (list) => {   // a plain include ignores the `.lib <section> ... .endl` blocks (they are chosen with `.lib <file> <section>`)
+    const r = [];
+    let open = 0;
+    for (const c of list) {
+      const w = splitTokens(c.text), h = lc(w[0]);
+      if (h === '.lib' && w.length === 2) { open++; continue; }
+      if (h === '.endl') { open = Math.max(0, open - 1); continue; }
+      if (!open) r.push(c);
+    }
+    return r;
+  };
+  for (const c of cards) {
+    const w = splitTokens(c.text), head = lc(w[0]);
+    if (head === '.include' || head === '.inc') {
+      if (w.length !== 2) { D(c.line, 'error', 'include-syntax', 'Expected .include <file>.', c.column); continue; }
+      const f = load(c, w[1]);
+      if (f) out.push(...resolveIncludes(skipSections(f.cards), files, D, depth + 1, [...chain, f.key]));
+    } else if (head === '.lib' && w.length >= 2) {
+      if (w.length === 2 && !(files && Object.keys(files).some((k) => baseName(k) === baseName(w[1])))) { out.push(c); continue; }   // `.lib <section>`: a section start of the file being read
+      const f = load(c, w[1]);
+      if (!f) continue;
+      let list = f.cards;
+      if (w[2]) {
+        const sect = lc(unquote(w[2])), s0 = list.findIndex((x) => { const t = splitTokens(x.text); return lc(t[0]) === '.lib' && t.length === 2 && lc(unquote(t[1])) === sect; });
+        if (s0 < 0) { D(c.line, 'error', 'lib-section-not-found', `Section "${unquote(w[2])}" not found in "${unquote(w[1])}".`, c.column); continue; }
+        let e0 = list.findIndex((x, k) => k > s0 && lc(splitTokens(x.text)[0]) === '.endl');
+        if (e0 < 0) e0 = list.length;
+        list = list.slice(s0 + 1, e0);
+      } else list = skipSections(list);
+      out.push(...resolveIncludes(list, files, D, depth + 1, [...chain, f.key]));
+    } else out.push(c);
+  }
+  return out;
+}
+
+/* --------------------------------------------------------------- expansion */
+
+const needsWork = (c) => {
+  const h = lc(splitTokens(c.text)[0] ?? '');
+  return /^(\.subckt|\.ends|\.include|\.inc|\.lib|\.endl|\.param|\.params|\.global)$/.test(h) || /^x/i.test(h) || /[{']/.test(c.text);
+};
+
+/**
+ * expandCards(cards, {files, D}) -> cards. `cards` are lexed cards {line, column, text, raw}; D(line, severity, code, message, column) receives the
+ * diagnostics. Returns the cards unchanged when nothing needs expanding.
+ */
+export function expandCards(cards, {files = null, D, overrides = null, params = null}) {
+  if (!cards.some((c) => needsWork(c) || /^\.(lib|include|inc)$/i.test(splitTokens(c.text)[0] ?? ''))) return cards;
+  cards = resolveIncludes(cards, files, D);
+  if (!cards.some(needsWork)) return cards;
+  const head = (c) => lc(splitTokens(c.text)[0] ?? '');
+  const globals = new Set(['0']), globalParams = new Map(), top = [];
+  const topDefs = new Map();
+
+  /* ---- definitions (nesting allowed: a definition inside another one is visible inside it only) ---- */
+  function parseDef(list, i, parent) {
+    const c = list[i], w = splitTokens(c.text);
+    if (w.length < 2) { D(c.line, 'error', 'subckt-syntax', 'Expected .subckt <name> <port>... [name=value ...]', c.column); }
+    const params = [], ports = [];
+    let inParams = false;
+    for (const t of w.slice(2)) {
+      if (/^params:?$/i.test(t)) { inParams = true; continue; }
+      const eq = t.indexOf('=');
+      if (eq > 0) { inParams = true; params.push([t.slice(0, eq), t.slice(eq + 1)]); } else if (!inParams) ports.push(t);
+      else D(c.line, 'error', 'subckt-syntax', `Parameter "${t}" has no default value.`, c.column);
+    }
+    const def = {name: w[1] ?? '', ports, params, body: [], children: new Map(), line: c.line, column: c.column};
+    let j = i + 1, closed = false;
+    while (j < list.length) {
+      const h = head(list[j]);
+      if (h === '.ends') { closed = true; break; }
+      if (h === '.subckt') { const r = parseDef(list, j, def); j = r.next; continue; }
+      def.body.push(list[j]); j++;
+    }
+    if (!closed) D(c.line, 'error', 'unterminated-subckt', '.subckt without .ends.', c.column);
+    if (def.name) {
+      const into = parent ? parent.children : topDefs;
+      if (into.has(lc(def.name))) D(c.line, 'error', 'duplicate-subckt', `Duplicate subcircuit "${def.name}".`, c.column);
+      else if (new Set(ports.map(lc)).size !== ports.length) D(c.line, 'error', 'subckt-ports', `Subcircuit "${def.name}" repeats a port name.`, c.column);
+      else into.set(lc(def.name), def);
+    }
+    return {next: j + 1};
+  }
+  for (let i = 0; i < cards.length;) {
+    const c = cards[i], h = head(c);
+    if (h === '.ends') { D(c.line, 'error', 'unexpected-ends', '.ends without a .subckt.', c.column); i++; continue; }
+    if (h === '.endl') { i++; continue; }
+    if (h === '.subckt') { i = parseDef(cards, i, null).next; continue; }
+    if (h === '.global') { for (const n of splitTokens(c.text).slice(1)) globals.add(lc(n)); i++; continue; }
+    top.push(c); i++;
+  }
+
+  /* ---- parameters ---- */
+  const subst = (text, scope, c, line) => text.replace(/\{([^{}]*)\}|'([^']*)'/g, (m, a, b) => {
+    // Output expressions containing circuit probes are not parameter
+    // expressions; retain them for the downstream directive handler.
+    if (/^\s*\.print\b/i.test(text) && /\b[vi]\s*\(/i.test(a ?? b)) return m;
+    try { return fmtNum(evaluateExpression(a ?? b, scope)); } catch (e) { D(line, 'error', 'bad-expression', e.message, c.column); return '0'; }
+  });
+  const assign = (c, scope, line, global = false) => {   // .param a=1 b={a*2}; `overrides` (a .step) replace a global parameter's value
+    for (const t of splitTokens(c.text).slice(1)) {
+      const eq = t.indexOf('=');
+      if (eq <= 0) { D(line, 'error', 'param-syntax', `Expected name=value in .param, got "${t}".`, c.column); continue; }
+      const key = lc(t.slice(0, eq));
+      if (global && params) params.add(key);
+      if (global && overrides && overrides.has(key)) { scope.set(key, overrides.get(key)); continue; }
+      try { scope.set(key, evaluateExpression(stripBraces(t.slice(eq + 1)), scope)); } catch (e) { D(line, 'error', 'bad-expression', e.message, c.column); }
+    }
+  };
+  const rest = [];
+  for (const c of top) { if (/^\.params?$/.test(head(c))) assign(c, globalParams, c.line, true); else rest.push(c); }
+
+  /* ---- instances ---- */
+  const hoisted = [], seenModels = new Map();
+  let produced = 0;
+  const renameCard = (c, text, inst, nodeMap) => {
+    const w = splitTokens(text), h0 = w[0], letter = h0[0].toUpperCase();
+    const node = (n) => (globals.has(lc(n)) ? n : nodeMap.get(lc(n)) ?? `${inst}_${n}`);
+    const name = (n) => `${n}_${inst}`.replace(/__+/g, '_');
+    const out = [name(h0)];
+    if (letter === 'K') out.push(name(w[1]), name(w[2]), ...w.slice(3));
+    else {
+      let n = NODE_COUNT[letter];
+      // Q c b e [substrate] model [area/instance parameters]: keep the
+      // optional substrate as a node during flattening, even if a later
+      // device parser does not support the four-terminal model.
+      if (letter === 'Q' && w.length >= 6 && !w[5].includes('=')) {
+        let area = false;
+        try { parseNumber(w[5]); area = true; } catch { /* model name */ }
+        if (!area) n = 4;
+      }
+      if (n === undefined) return null;
+      out.push(...w.slice(1, 1 + n).map(node));
+      if (letter === 'F' || letter === 'H') out.push(name(w[3]), ...w.slice(4));
+      else out.push(...w.slice(1 + n));
+    }
+    const t = out.join(' ');
+    return {...c, text: t, raw: t};
+  };
+  const lookup = (chain, name) => { for (const m of chain) if (m.has(lc(name))) return m.get(lc(name)); return null; };
+  const instantiate = (x, text, inst, chain, stack, line, callerScope) => {
+    const w = splitTokens(text);
+    const bad = (code, msg) => { D(line, 'error', code, msg, x.column); return []; };
+    let k = w.length;
+    while (k > 1 && w[k - 1].includes('=')) k--;
+    const subName = k >= 2 ? w[k - 1] : null, given = w.slice(k).filter((t) => !/^params:?$/i.test(t));
+    if (!subName || /^params:?$/i.test(subName)) return bad('subckt-instance', `Expected ${w[0]} <node>... <subcircuit> [name=value ...].`);
+    const def = lookup(chain, subName);
+    if (!def) return bad('unknown-subckt', `Unknown subcircuit "${subName}".`);
+    if (stack.includes(lc(subName))) return bad('recursive-subckt', `Subcircuit "${subName}" instantiates itself.`);
+    if (stack.length >= EXPAND_LIMITS.maxSubcktDepth) return bad('subckt-depth', 'Subcircuits are nested too deeply.');
+    const actual = w.slice(1, k - 1);
+    if (actual.length !== def.ports.length) return bad('subckt-node-count', `${w[0]} gives ${actual.length} nodes but subcircuit "${def.name}" has ${def.ports.length} ports.`);
+    const nodeMap = new Map(def.ports.map((p, n) => [lc(p), actual[n]]));
+    // parameters: defaults (in the scope of the definition: global parameters + earlier defaults), then the values given on the instance (in the caller's scope)
+    const scope = new Map(globalParams), over = new Map();
+    for (const t of given) {
+      const eq = t.indexOf('='), pn = lc(t.slice(0, eq));
+      if (!def.params.some(([n]) => lc(n) === pn)) return bad('unknown-subckt-param', `Subcircuit "${def.name}" has no parameter "${t.slice(0, eq)}".`);
+      try { over.set(pn, evaluateExpression(stripBraces(t.slice(eq + 1)), callerScope)); } catch (e) { return bad('bad-expression', e.message); }
+    }
+    for (const [pn, expr] of def.params) {   // an overridden parameter takes the given value; defaults that depend on it see the override
+      if (over.has(lc(pn))) { scope.set(lc(pn), over.get(lc(pn))); continue; }
+      try { scope.set(lc(pn), evaluateExpression(stripBraces(expr), scope)); } catch (e) { return bad('bad-expression', e.message); }
+    }
+    const inner = [def.children, ...chain];
+    const out = [];
+    for (const c of def.body) {
+      if (produced > EXPAND_LIMITS.maxCards) return bad('subckt-size', `Subcircuit expansion exceeds ${EXPAND_LIMITS.maxCards} cards.`);
+      const h = head(c);
+      if (/^\.params?$/.test(h)) { assign(c, scope, line); continue; }
+      const text = subst(c.text, scope, x, line), hw = splitTokens(text)[0];
+      if (hw[0] === '.') {
+        if (lc(hw) === '.model') {   // models are global: hoisted once; the same name with another text is a conflict
+          const key = lc(splitTokens(text)[1] ?? ''), prev = seenModels.get(key);
+          if (prev === undefined) { seenModels.set(key, text); hoisted.push({...c, text, raw: text, line}); } else if (prev !== text) D(line, 'error', 'model-conflict', `.model ${splitTokens(text)[1]} is defined twice with different parameters.`, x.column);
+        } else D(line, 'error', 'unsupported-directive', `Unsupported directive ${hw} inside subcircuit "${def.name}".`, x.column);
+        continue;
+      }
+      if (hw[0].toUpperCase() === 'X') {
+        const r = renameCardX(text, inst, nodeMap);
+        out.push(...instantiate(c, r.text, r.name, inner, [...stack, lc(subName)], line, scope));
+        continue;
+      }
+      const r = renameCard({...c, line}, text, inst, nodeMap);
+      if (!r) { D(line, 'error', 'unsupported-card', `Unsupported card "${hw}" inside subcircuit "${def.name}".`, x.column); continue; }
+      out.push(r); produced++;
+    }
+    return out;
+  };
+  // nested X card: its nodes are mapped like any card's, its name gets the instance suffix, the subcircuit name and `name=value` tail stay
+  const renameCardX = (text, inst, nodeMap) => {
+    const w = splitTokens(text);
+    let k = w.length;
+    while (k > 1 && w[k - 1].includes('=')) k--;
+    const node = (n) => (globals.has(lc(n)) ? n : nodeMap.get(lc(n)) ?? `${inst}_${n}`);
+    const name = `${w[0]}_${inst}`.replace(/__+/g, '_');
+    return {name, text: [name, ...w.slice(1, k - 1).map(node), ...w.slice(k - 1)].join(' ')};
+  };
+
+  const result = [];
+  const chain0 = [topDefs];
+  for (const c of rest) {
+    const text = subst(c.text, globalParams, c, c.line), w = splitTokens(text);
+    if (/^x/i.test(w[0])) {
+      const made = instantiate(c, text, w[0], chain0, [], c.line, globalParams);
+      let kk = w.length;
+      while (kk > 1 && w[kk - 1].includes('=')) kk--;
+      if (made.length) D(c.line, 'warning', 'subckt-flattened', `${w[0]} (${w[kk - 1]}) is expanded into ${made.length} cards; the diagram keeps the flat circuit.`, c.column);
+      result.push(...made);
+    } else result.push(text === c.text ? c : {...c, text, raw: text});
+  }
+  return [...hoisted, ...result];
+}
+
+/* --------------------------------------------------------------- text form */
+
+/**
+ * expandNetlistText(text, {files}) -> {text, expanded, diagnostics}. The first line is the title; comments and continuation lines are folded
+ * into plain cards; `.end` is kept when present. Returns the input untouched (expanded: false) when nothing needs expanding.
+ */
+export function expandNetlistText(text, {files = null, overrides = null} = {}) {
+  const diagnostics = [];
+  const D = (line, severity, code, message, column) => diagnostics.push({line, ...(column ? {column} : {}), severity, code, message});
+  const lines = translateMicroSign(String(text).replace(/\r\n?/g, '\n'), true).split('\n');
+  const cards = [];
+  let last = null, ended = false;
+  for (let i = 1; i < lines.length; i++) {
+    const raw = lines[i], t = raw.trim();
+    if (!t || t[0] === '*' || t[0] === ';') continue;
+    const body = raw.slice(0, endOfLineCommentStart(raw)).trim();
+    if (!body) continue;
+    if (body[0] === '+') { if (last) last.text += ' ' + body.slice(1).trim(); continue; }
+    if (ended) { last = null; continue; }
+    if (/^\.end$/i.test(body)) { ended = true; last = null; continue; }
+    last = {line: i + 1, column: raw.indexOf(body[0]) + 1, text: body, raw};
+    cards.push(last);
+  }
+  const needs = cards.some((c) => needsWork(c) || /^\.(lib|include|inc)$/i.test(splitTokens(c.text)[0] ?? ''));
+  if (!needs) return {text, expanded: false, diagnostics, params: []};
+  const params = new Set(), over = overrides ? new Map(Object.entries(overrides).map(([k, v]) => [lc(k), v])) : null;
+  const out = expandCards(cards, {files, D, overrides: over, params});
+  return {text: [lines[0], ...out.map((c) => c.text), ...(ended ? ['.end'] : [])].join('\n') + '\n', expanded: true, diagnostics, params: [...params]};
+}

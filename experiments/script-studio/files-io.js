@@ -1,0 +1,148 @@
+// Arquivos da pasta do computador para o script (Script Studio): leitura antes da execução e gravação depois. Módulo ESM sem
+// dependência de DOM (o File System Access entra por `dirHandle`; o download por uma função injetada), testado em Node com pastas
+// simuladas (tests/script-files-host.test.mjs). Contrato com o runtime: docs/SCRIPT-EXECUTION.md, "Arquivos da pasta".
+import { executableStem, protectedFunctionName } from '../../assets/js/script/translate/protected-names.js';
+import { writeDirectoryFile, downloadFile, indexProjectDirectory } from '../../assets/js/project-directory.js';
+import { scanFileNames, mayUseFiles } from '../../assets/js/script/translate/files.js';
+import { isValidOutputPath } from '../../assets/js/script/runtime/io.js';
+import { FILE_LIMITS, isValidFileName, utf8Length } from '../../assets/js/script/exec/files-session.js';
+
+export { mayUseFiles as needsFiles, isValidFileName };
+export const LIMIT_MB = FILE_LIMITS.maxFileBytes / 1048576;
+
+// Extensões que nunca são enviadas quando o nome não é literal (binários comuns; o texto delimitado pode ter qualquer outra).
+const BINARY = new Set(['pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'svgz', 'zip', 'gz', 'tgz', '7z', 'rar', 'tar', 'xz', 'bz2',
+  'xlsx', 'xls', 'xlsm', 'xlsb', 'ods', 'docx', 'doc', 'pptx', 'ppt', 'odt', 'exe', 'dll', 'so', 'dylib', 'bin', 'mat', 'mp3', 'mp4', 'wav', 'avi',
+  'mov', 'mkv', 'flac', 'ogg', 'woff', 'woff2', 'ttf', 'otf', 'class', 'jar', 'iso', 'dmg', 'sqlite', 'db']);
+const isBinaryName = (name) => { const i = name.lastIndexOf('.'); return i > 0 && BINARY.has(name.slice(i + 1).toLowerCase()); };
+const MB = (n) => Math.ceil(n / 1048576);
+const stripBom = (t) => (t.charCodeAt(0) === 0xFEFF ? t.slice(1) : t);
+
+/**
+ * Lê da pasta aberta o que a execução pode pedir. `knownVariables`: nomes do workspace (para o escaneamento do texto).
+ * Devolve {folder, files, fileProblems, all, sentCount, sentBytes}:
+ *   - sem pasta (`dirHandle` null): {folder: null, files: {}} (o runtime dará "nenhuma pasta aberta" quando o script pedir arquivo);
+ *   - nomes literais: só esses arquivos da raiz; os ausentes simplesmente faltam (erro quando o script chamar readmatrix);
+ *   - nome não literal (`all`): todos os arquivos da raiz que não têm extensão binária, até 20 MB no total (o resto vira
+ *     `fileProblems` com fileNotSent);
+ *   - arquivo maior que 20 MB ou ilegível: `fileProblems[nome]` (fileTooLarge / fileReadError).
+ */
+export async function prepareRunFiles({ source, dirHandle, knownVariables = [] }) {
+  const out = { folder: dirHandle ? dirHandle.name : null, files: {}, fileProblems: undefined, all: false, sentCount: 0, sentBytes: 0 };
+  if (!dirHandle) return out;
+  const scan = scanFileNames(source, { knownVariables });
+  const problems = {};
+  const put = (name, text) => { out.files[name] = text; out.sentCount++; out.sentBytes += text.length; };
+  const readFile = async (name, handle) => {
+    try {
+      const f = await handle.getFile();
+      if (f.size > FILE_LIMITS.maxFileBytes) { problems[name] = { code: 'fileTooLarge', params: { mb: MB(f.size), limit: LIMIT_MB } }; return 0; }
+      put(name, stripBom(await f.text()));
+      return f.size;
+    } catch { problems[name] = { code: 'fileReadError', params: {} }; return 0; }
+  };
+  if (!scan.dynamic) {
+    for (const name of scan.read) {
+      if (!isValidFileName(name) || name in out.files) continue; // nome inválido: o runtime dá badFileName ao ser chamado
+      let h;
+      try { h = await dirHandle.getFileHandle(name); } catch (e) {
+        if (!e || (e.name !== 'NotFoundError' && e.name !== 'TypeMismatchError')) problems[name] = { code: 'fileReadError', params: {} };
+        continue; // ausente: sem erro agora
+      }
+      await readFile(name, h);
+    }
+  } else {
+    out.all = true;
+    let budget = FILE_LIMITS.maxTotalBytes;
+    const entries = [];
+    try { for await (const [name, h] of dirHandle.entries()) if (h.kind === 'file' && isValidFileName(name) && !isBinaryName(name)) entries.push([name, h]); } catch { /* pasta ilegível: nada a enviar */ }
+    entries.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+    for (const [name, h] of entries) {
+      let size;
+      try { size = (await h.getFile()).size; } catch { problems[name] = { code: 'fileReadError', params: {} }; continue; }
+      if (size > FILE_LIMITS.maxFileBytes) { problems[name] = { code: 'fileTooLarge', params: { mb: MB(size), limit: LIMIT_MB } }; continue; }
+      if (size > budget) { problems[name] = { code: 'fileNotSent', params: { limit: LIMIT_MB } }; continue; }
+      budget -= await readFile(name, h);
+    }
+  }
+  const index = await indexProjectDirectory(dirHandle,{symbolOf:executableStem,isReserved:protectedFunctionName});
+  let codeBudget = FILE_LIMITS.maxTotalBytes - out.sentBytes;
+  for (const group of index.bySymbol.values()) {
+    for (const entry of group) {
+      const name=entry.path;
+      if (index.conflicts.get(name)?.kind==='reserved') continue;
+      // Preserve duplicate names even when a file cannot be read: the linker must reject ambiguity.
+      if(group.length>1){out.files[name]='';continue;}
+      if(Object.hasOwn(out.files,name))continue;
+      try {
+        const f=await entry.handle.getFile();
+        if(f.size>codeBudget||f.size>FILE_LIMITS.maxFileBytes)continue;
+        codeBudget-=await readFile(name,entry.handle);
+      } catch { problems[name]={code:'fileReadError',params:{}}; }
+    }
+  }
+  if (Object.keys(problems).length) out.fileProblems = problems;
+  return out;
+}
+
+/**
+ * Grava o que o script escreveu (mensagens `files-out`). Com pasta: createWritable na raiz da pasta, uma escrita por vez, o último
+ * texto de cada nome vence; sem pasta: guarda e baixa tudo em `finish()`. `download(nome, texto)` é injetado pela página.
+ * `finish()` devolve {mode: 'folder' | 'download', names: [...gravados], errors: [nome...]} depois de esperar as gravações.
+ */
+export function createFileWriter({ dirHandle = null, download = null } = {}) {
+  const latest = new Map(); // nome -> texto ainda não gravado (ou, sem pasta, tudo)
+  const names = new Set();
+  const errors = [];
+  let chain = Promise.resolve();
+  let pumping = false;
+  const accept = (name, text) => {
+    if (!isValidFileName(name) || typeof text !== 'string' || utf8Length(text) > FILE_LIMITS.maxFileBytes) { if (!errors.includes(name)) errors.push(String(name)); return false; }
+    return true;
+  };
+  async function writeOne(name, text) {
+    await writeDirectoryFile(dirHandle,name,text);
+  }
+  async function pump() {
+    if (pumping) return;
+    pumping = true;
+    try {
+      while (latest.size) {
+        const [name, text] = latest.entries().next().value;
+        latest.delete(name);
+        try { await writeOne(name, text); names.add(name); } catch { if (!errors.includes(name)) errors.push(name); }
+      }
+    } finally { pumping = false; }
+  }
+  return {
+    /** Recebe `{nome: texto}` de um `files-out`. */
+    add(files) {
+      if (!files || typeof files !== 'object') return;
+      for (const name of Object.keys(files)) {
+        if (!accept(name, files[name])) continue;
+        latest.delete(name); // o último vence e vai para o fim da fila
+        latest.set(name, files[name]);
+        names.add(name);
+      }
+      if (dirHandle) { chain = chain.then(pump); }
+    },
+    addBinary(name, blob) {
+      if (!isValidOutputPath(name) || !(blob instanceof Blob) || blob.size > FILE_LIMITS.maxFileBytes) {if(!errors.includes(name))errors.push(String(name));return;}
+      latest.delete(name);latest.set(name,blob);names.add(name);
+      if(dirHandle)chain=chain.then(pump);
+    },
+    async finish() {
+      if (dirHandle) { await chain; await pump(); }
+      else if (download) {
+        for (const [name, text] of latest) { try { download(name.replaceAll('/','__'), text); } catch { if (!errors.includes(name)) errors.push(name); } }
+        latest.clear();
+      }
+      const ok = [...names].filter((n) => !errors.includes(n));
+      return { mode: dirHandle ? 'folder' : 'download', names: ok, errors: [...errors] };
+    },
+    hasPending() { return latest.size > 0 || pumping; },
+  };
+}
+
+/** Baixa um texto UTF-8 como arquivo (sem pasta aberta). Precisa do DOM. */
+export const downloadText = downloadFile;

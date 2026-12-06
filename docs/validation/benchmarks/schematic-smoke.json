@@ -1,0 +1,310 @@
+{
+  "schema": "eevl-benchmark/1",
+  "id": "schematic-browser-smoke",
+  "metadata": {
+    "purpose": "Harness smoke only; not a routing quality comparison"
+  },
+  "environment": {
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "hardwareConcurrency": 22,
+    "devicePixelRatio": 1,
+    "viewport": [
+      1166,
+      703
+    ]
+  },
+  "warmups": 1,
+  "samples": 3,
+  "results": [
+    {
+      "id": "auto",
+      "version": null,
+      "trials": [
+        {
+          "phase": "warmup",
+          "index": 0,
+          "prepareMs": 0.04999995231628418,
+          "runMs": 3.325000047683716,
+          "presentMs": 27.445000171661377,
+          "valid": true,
+          "metrics": {
+            "width": 255.44139099121094,
+            "height": 126.75,
+            "labelCount": 9,
+            "perpendicularMeetings": 0,
+            "obstacleCrossings": 0,
+            "labelOverlaps": 0
+          },
+          "error": null,
+          "memoryBefore": {
+            "usedJSHeapSize": 828096,
+            "totalJSHeapSize": 2255308
+          },
+          "memoryAfterRun": {
+            "usedJSHeapSize": 1734772,
+            "totalJSHeapSize": 2779596
+          },
+          "memoryAfterCleanup": {
+            "usedJSHeapSize": 1284728,
+            "totalJSHeapSize": 2779624
+          }
+        },
+        {
+          "phase": "sample",
+          "index": 0,
+          "prepareMs": 0.005000114440917969,
+          "runMs": 0.4649999141693115,
+          "presentMs": 33.84500002861023,
+          "valid": true,
+          "metrics": {
+            "width": 255.44139099121094,
+            "height": 126.75,
+            "labelCount": 9,
+            "perpendicularMeetings": 0,
+            "obstacleCrossings": 0,
+            "labelOverlaps": 0
+          },
+          "error": null,
+          "memoryBefore": {
+            "usedJSHeapSize": 1708138,
+            "totalJSHeapSize": 3308878
+          },
+          "memoryAfterRun": {
+            "usedJSHeapSize": 2442214,
+            "totalJSHeapSize": 3308878
+          },
+          "memoryAfterCleanup": {
+            "usedJSHeapSize": 2449650,
+            "totalJSHeapSize": 3308878
+          }
+        },
+        {
+          "phase": "sample",
+          "index": 1,
+          "prepareMs": 0.009999990463256836,
+          "runMs": 0.44499993324279785,
+          "presentMs": 32.46000003814697,
+          "valid": true,
+          "metrics": {
+            "width": 255.44139099121094,
+            "height": 126.75,
+            "labelCount": 9,
+            "perpendicularMeetings": 0,
+            "obstacleCrossings": 0,
+            "labelOverlaps": 0
+          },
+          "error": null,
+          "memoryBefore": {
+            "usedJSHeapSize": 1802166,
+            "totalJSHeapSize": 4095310
+          },
+          "memoryAfterRun": {
+            "usedJSHeapSize": 1908974,
+            "totalJSHeapSize": 4095310
+          },
+          "memoryAfterCleanup": {
+            "usedJSHeapSize": 1915442,
+            "totalJSHeapSize": 4095310
+          }
+        },
+        {
+          "phase": "sample",
+          "index": 2,
+          "prepareMs": 0.009999990463256836,
+          "runMs": 0.2350001335144043,
+          "presentMs": 31.50499987602234,
+          "valid": true,
+          "metrics": {
+            "width": 255.44139099121094,
+            "height": 126.75,
+            "labelCount": 9,
+            "perpendicularMeetings": 0,
+            "obstacleCrossings": 0,
+            "labelOverlaps": 0
+          },
+          "error": null,
+          "memoryBefore": {
+            "usedJSHeapSize": 2155144,
+            "totalJSHeapSize": 4362420
+          },
+          "memoryAfterRun": {
+            "usedJSHeapSize": 2249040,
+            "totalJSHeapSize": 4624564
+          },
+          "memoryAfterCleanup": {
+            "usedJSHeapSize": 2255076,
+            "totalJSHeapSize": 4624564
+          }
+        }
+      ],
+      "failures": 0,
+      "warmupFailures": 0,
+      "eligible": true,
+      "statistics": {
+        "prepareMs": {
+          "median": 0.009999990463256836,
+          "p95": 0.009999990463256836,
+          "min": 0.005000114440917969,
+          "max": 0.009999990463256836
+        },
+        "runMs": {
+          "median": 0.44499993324279785,
+          "p95": 0.4649999141693115,
+          "min": 0.2350001335144043,
+          "max": 0.4649999141693115
+        },
+        "presentMs": {
+          "median": 32.46000003814697,
+          "p95": 33.84500002861023,
+          "min": 31.50499987602234,
+          "max": 33.84500002861023
+        }
+      }
+    },
+    {
+      "id": "astar",
+      "version": null,
+      "trials": [
+        {
+          "phase": "warmup",
+          "index": 0,
+          "prepareMs": 0.005000114440917969,
+          "runMs": 1.6949999332427979,
+          "presentMs": 30.990000009536743,
+          "valid": true,
+          "metrics": {
+            "width": 255.44139099121094,
+            "height": 126.75,
+            "labelCount": 9,
+            "perpendicularMeetings": 0,
+            "obstacleCrossings": 0,
+            "labelOverlaps": 0
+          },
+          "error": null,
+          "memoryBefore": {
+            "usedJSHeapSize": 1285404,
+            "totalJSHeapSize": 2779624
+          },
+          "memoryAfterRun": {
+            "usedJSHeapSize": 1697146,
+            "totalJSHeapSize": 3308878
+          },
+          "memoryAfterCleanup": {
+            "usedJSHeapSize": 1707078,
+            "totalJSHeapSize": 3308878
+          }
+        },
+        {
+          "phase": "sample",
+          "index": 0,
+          "prepareMs": 0.019999980926513672,
+          "runMs": 1.2799999713897705,
+          "presentMs": 31.56500005722046,
+          "valid": true,
+          "metrics": {
+            "width": 255.44139099121094,
+            "height": 126.75,
+            "labelCount": 9,
+            "perpendicularMeetings": 0,
+            "obstacleCrossings": 0,
+            "labelOverlaps": 0
+          },
+          "error": null,
+          "memoryBefore": {
+            "usedJSHeapSize": 2046154,
+            "totalJSHeapSize": 3308878
+          },
+          "memoryAfterRun": {
+            "usedJSHeapSize": 2338356,
+            "totalJSHeapSize": 3575988
+          },
+          "memoryAfterCleanup": {
+            "usedJSHeapSize": 1538392,
+            "totalJSHeapSize": 3838132
+          }
+        },
+        {
+          "phase": "sample",
+          "index": 1,
+          "prepareMs": 0.009999990463256836,
+          "runMs": 0.5800001621246338,
+          "presentMs": 32.105000019073486,
+          "valid": true,
+          "metrics": {
+            "width": 255.44139099121094,
+            "height": 126.75,
+            "labelCount": 9,
+            "perpendicularMeetings": 0,
+            "obstacleCrossings": 0,
+            "labelOverlaps": 0
+          },
+          "error": null,
+          "memoryBefore": {
+            "usedJSHeapSize": 1538892,
+            "totalJSHeapSize": 3838132
+          },
+          "memoryAfterRun": {
+            "usedJSHeapSize": 1927038,
+            "totalJSHeapSize": 4095310
+          },
+          "memoryAfterCleanup": {
+            "usedJSHeapSize": 1801738,
+            "totalJSHeapSize": 4095310
+          }
+        },
+        {
+          "phase": "sample",
+          "index": 2,
+          "prepareMs": 0.005000114440917969,
+          "runMs": 0.4549999237060547,
+          "presentMs": 33.39999985694885,
+          "valid": true,
+          "metrics": {
+            "width": 255.44139099121094,
+            "height": 126.75,
+            "labelCount": 9,
+            "perpendicularMeetings": 0,
+            "obstacleCrossings": 0,
+            "labelOverlaps": 0
+          },
+          "error": null,
+          "memoryBefore": {
+            "usedJSHeapSize": 1916642,
+            "totalJSHeapSize": 4095310
+          },
+          "memoryAfterRun": {
+            "usedJSHeapSize": 2146180,
+            "totalJSHeapSize": 4362420
+          },
+          "memoryAfterCleanup": {
+            "usedJSHeapSize": 2154728,
+            "totalJSHeapSize": 4362420
+          }
+        }
+      ],
+      "failures": 0,
+      "warmupFailures": 0,
+      "eligible": true,
+      "statistics": {
+        "prepareMs": {
+          "median": 0.009999990463256836,
+          "p95": 0.019999980926513672,
+          "min": 0.005000114440917969,
+          "max": 0.019999980926513672
+        },
+        "runMs": {
+          "median": 0.5800001621246338,
+          "p95": 1.2799999713897705,
+          "min": 0.4549999237060547,
+          "max": 1.2799999713897705
+        },
+        "presentMs": {
+          "median": 32.105000019073486,
+          "p95": 33.39999985694885,
+          "min": 31.56500005722046,
+          "max": 33.39999985694885
+        }
+      }
+    }
+  ]
+}

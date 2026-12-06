@@ -1,0 +1,36 @@
+# Shared file protocol — eevl-files/1
+
+Status: Base64 runner and trusted local binary/STORE ZIP adapters implemented. The module `assets/js/virtual-files.js` implements the in-memory file store and byte-exact Base64 bundle. An internal Script Studio adapter is implemented; Headless graphics rendering independent of a browser remains a later phase. Existing code-only requests remain valid.
+
+## Contract
+
+A bundle is `{"protocol":"eevl-files/1","files":[...]}`. Each record has filename (relative POSIX path), mime (media type without parameters), size (raw byte count), sha256 (64 lowercase hex characters), encoding ("base64"), and content (canonical padded RFC 4648 Base64). Empty files use empty content. Text uses UTF-8. MIME is descriptive, not a security guarantee. Arbitrary binary formats are accepted. SHA-256 checks integrity, not origin or authenticity.
+
+Text records (extension, backward compatible): `{filename, encoding:"utf8", content}` with optional mime, size (UTF-8 byte count) and sha256, verified when present. `encodeVirtualFiles(store,{text:true})` writes valid UTF-8 files of a textual MIME (text/*, JSON, XML, SVG) as such records and keeps all others as Base64.
+
+Integration: optional input/output file bundles alongside numerical results, without changing the existing tool identifier or required fields. Each execution has isolated virtual input/output stores; no implicit access to host disk or network. Local adapters deliver binary or uncompressed STORE ZIP payloads with the same metadata.
+
+## API
+
+- createVirtualFiles(options): independent in-memory store, write(path, bytesOrText, {mime,overwrite}), read(path), readText(path), has(path), remove(path), list(), count, totalBytes. Read and write copy bytes. Default overwrite false.
+- encodeVirtualFiles(store): asynchronous JSON-compatible bundle, sorted paths, snapshot before hashing.
+- decodeVirtualFiles(bundle,options): asynchronous validation and reconstruction; failure returns no partial store.
+- validateFilePath, inferFileMime, bytesToBase64, base64ToBytes, sha256Bytes: reusable utilities.
+
+Defaults: 64 files, 20 MiB per file, 40 MiB total raw bytes; callers may lower limits. Base64 adds about 33% plus metadata. Enforce request body limits before JSON parsing at adapter boundaries. No silent truncation. Paths are NFC, case-sensitive on lookup, with case-insensitive collision rejection, max 1024 UTF-16 code units, 24 components, 240 code units per component. Reject absolute paths, dot traversal, backslashes, control characters, Windows reserved device names, trailing dots and file/directory collisions. Materialization adapters must additionally check destination containment, symlinks, and platform restrictions. No implicit overwrite, execution or rendering of received content. SVG/HTML must be treated as untrusted data.
+
+Browser secure contexts and Node >=22 supply Web Crypto, TextEncoder, atob and btoa. No new dependency, DOM, disk or network requirement. The existing project-directory module continues to manage physical directories; its legacy path behavior is unchanged. Integration should reuse the virtual store rather than inventing a parallel transport per app.
+
+## Validation
+
+`node --test tests/virtual-files.test.mjs` covers text, PNG fixture, SVG, all 256 byte values, empty files, SHA-256 known vector, malformed Base64, tampering, quotas, collision and copy isolation. Package CI checks CSV transfer through the numerical CLI. Actual AI transfer and browser-independent generated graphics are separate integration tests still pending.
+
+Script Studio internal integration: see [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md#sessão-virtual-de-arquivos-integração-interna). The public runner accepts optional input.files and returns result.fileBundle on success.
+
+## External transports
+
+Base64: optional input.files bundle; result.fileBundle on success. Code-only requests remain compatible. No output bundle on execution failure. Browser receiver obtains downloads from the same output store. CLI and browser bridge enforce a 64 MiB request bound (browser UI uses a character bound). Use Node permission mode and isolated trusted execution as documented in the catalog.
+
+Binary/ZIP: run the catalog fileArtifact command with explicit input manifest, input directory or STORE ZIP, and a new output directory. Manifest is eevl-files/1 with filename, mime, size and sha256, without content/encoding. Input is verified before execution. The numerical child remains restricted. Output includes manifest.json and files/ or files.zip. No file payload in stdout. ZIP is a strict single-disk uncompressed STORE subset, without extra fields, comments, encryption, links or descriptors. CRC-32 plus SHA-256 verification; compressed third-party ZIPs are not supported. Use the shared encodeStoredZip helper for compliant archives. Arbitrary input bytes can be transported but Script Studio numeric readers still require UTF-8 numeric text. Graphics are not generated by the numerical adapter.
+
+Initial browser-independent SVG exports are supported by the numerical adapter for the documented Cartesian subset; see [AI-CONNECTION.md](AI-CONNECTION.md#browser-independent-svg-initial-subset). PNG remains a browser-only export for now.

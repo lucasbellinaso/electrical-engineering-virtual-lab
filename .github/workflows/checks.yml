@@ -1,13 +1,112 @@
 name: Verify portal
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+# Keep only the newest validation for each workflow and pull request or ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: npm test
+      - name: Verify Script Studio execution and external-file debugging in Chromium
+        timeout-minutes: 5
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: node scripts/check-script-studio-browser.mjs --only-execution
+      - name: Verify recursive project interface in Chromium
+        timeout-minutes: 5
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: node scripts/check-script-studio-browser.mjs --only-project
+      - name: Verify Script Studio parallel external functions in Chromium
+        timeout-minutes: 5
+        env:
+          CHROME: /usr/bin/google-chrome
+          EEVL_CHROME_NO_SANDBOX: '1'
+        run: node scripts/check-worker-browser.mjs --parfor
+      - name: Verify portable math SVG and PNG in Chromium
+        timeout-minutes: 5
+        env:
+          CHROME: /usr/bin/google-chrome
+          EEVL_CHROME_NO_SANDBOX: '1'
+        run: node scripts/check-worker-browser.mjs --math-export
+      - name: Verify reproducible MIT sparse solver
+        run: |
+          npm install --prefix artifacts/benchmark-tools --no-audit --no-fund --ignore-scripts --save-exact typescript@5.9.3
+          node scripts/vendor-spice-solver.mjs --check
+          node scripts/vendor-spice-foundation.mjs --check
+      - name: Verify linear netlist foundation in Chromium and offline
+        timeout-minutes: 5
+        env:
+          CHROME: /usr/bin/google-chrome
+          EEVL_CHROME_NO_SANDBOX: '1'
+        run: node scripts/check-worker-browser.mjs --linear-spice
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linear-dc-foundation-browser
+          path: artifacts/linear-dc/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify sparse API in Chromium and offline
+        timeout-minutes: 5
+        env:
+          CHROME: /usr/bin/google-chrome
+          EEVL_CHROME_NO_SANDBOX: '1'
+        run: node scripts/check-worker-browser.mjs --sparse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sparse-integration-browser
+          path: artifacts/sparse-integration/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify precompiled schematic modules
+        run: node scripts/vendor-spice-schematic.mjs --check
+      - name: Render schematic SVGs in Chromium
+        timeout-minutes: 5
+        env:
+          CHROME: /usr/bin/google-chrome
+          EEVL_CHROME_NO_SANDBOX: '1'
+        run: |
+          mkdir -p artifacts
+          node scripts/check-schematic-browser.mjs artifacts/schematics.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: schematic-browser-preview
+          path: artifacts/schematics.png
+          if-no-files-found: error
+          retention-days: 14
+      - name: Benchmark harness browser smoke
+        timeout-minutes: 5
+        env:
+          CHROME: /usr/bin/google-chrome
+          EEVL_CHROME_NO_SANDBOX: '1'
+        run: node scripts/benchmarks/check-browser.mjs artifacts/benchmark
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-browser-smoke
+          path: artifacts/benchmark/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Script Studio benchmark regression smoke
+        env:
+          BENCH_REPS: '2'
+          BENCH_JSON: artifacts/benchmark/script-studio.json
+        run: node scripts/bench-script-studio.mjs "declarada real"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: script-studio-benchmark-smoke
+          path: artifacts/benchmark/script-studio.json
+          if-no-files-found: error
+          retention-days: 14

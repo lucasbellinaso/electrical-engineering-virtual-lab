@@ -1,0 +1,134 @@
+{
+  "repository": "https://github.com/spicets/spice-ts",
+  "commit": "21159f75ea841530c8cdcaf64e5a98a844d79d47",
+  "typescript": "5.9.3",
+  "compilerLicense": "Apache-2.0 (development tool only; compiler code is not shipped)",
+  "files": [
+    {
+      "path": "packages/core/src/solver/lu-solver.ts",
+      "sha256": "31f545496e353eb5eacd49ea089ab30057a29eb4098ba9c89397e5eeb9197685",
+      "license": "MIT",
+      "evidence": "Root LICENSE and core package.json; no file-level license override or third-party notice found",
+      "imports": [
+        "import { SparseMatrix } from './sparse-matrix.js'",
+        "import { toCsc } from './csc-matrix.js'",
+        "import { createSparseSolver } from './sparse-solver.js'",
+        "import type { MatrixVariableIdentity } from '../errors.js'"
+      ],
+      "gitBlob": "152b9dbfd4cfb5ef8cad4421658265e2060315e2"
+    },
+    {
+      "path": "packages/core/src/solver/sparse-matrix.ts",
+      "sha256": "8dc9559870399569983c56bd629ae66401c44439e3772846050a53d617a4baf5",
+      "license": "MIT",
+      "evidence": "Root LICENSE and core package.json; no file-level license override or third-party notice found",
+      "imports": [],
+      "gitBlob": "aa130f61f12077c8a6ac9ac291d00ec70b8249c4"
+    },
+    {
+      "path": "packages/core/src/solver/csc-matrix.ts",
+      "sha256": "40b19d33f6ef9dbcb014fb0766291e6396538eb09f6db460e7db1c1ec383e272",
+      "license": "MIT",
+      "evidence": "Root LICENSE and core package.json; no file-level license override or third-party notice found",
+      "imports": [
+        "import type { SparseMatrix } from './sparse-matrix.js'"
+      ],
+      "gitBlob": "24ac54d5cb8bf320b8f95298cd03a3d427597a44"
+    },
+    {
+      "path": "packages/core/src/solver/sparse-solver.ts",
+      "sha256": "ffb978c3f74be7c8771495bd601777d0638f756f6824db1679372f64fa8fc379",
+      "license": "MIT",
+      "evidence": "Root LICENSE and core package.json; no file-level license override or third-party notice found",
+      "imports": [
+        "import type { CscMatrix } from './csc-matrix.js'",
+        "import { GilbertPeierlsSolver } from './gilbert-peierls.js'",
+        "import type { MatrixVariableIdentity } from '../errors.js'"
+      ],
+      "gitBlob": "377a6c7da552f4b51781793e465243dea360e81c"
+    },
+    {
+      "path": "packages/core/src/solver/gilbert-peierls.ts",
+      "sha256": "2f701eaae5644257473380f7c5b38f8cbe74ee348bb87ac38c94bd6a263444e9",
+      "license": "MIT",
+      "evidence": "Root LICENSE and core package.json; no file-level license override or third-party notice found",
+      "imports": [
+        "import type { CscMatrix } from './csc-matrix.js'",
+        "import type { SparseSolver } from './sparse-solver.js'",
+        "import { SingularMatrixError, type MatrixVariableIdentity } from '../errors.js'",
+        "import { amdOrdering } from './amd-ordering.js'"
+      ],
+      "gitBlob": "6397821d0d2334da4784970838038ea69d7970a5"
+    },
+    {
+      "path": "packages/core/src/solver/amd-ordering.ts",
+      "sha256": "f895c67aa85d29c44e4877ae6c258bde65d99af4a7030aebdfefcf70c9db769d",
+      "license": "MIT",
+      "evidence": "Root LICENSE and core package.json; no file-level license override or third-party notice found",
+      "imports": [
+        "import type { CscMatrix } from './csc-matrix.js'"
+      ],
+      "gitBlob": "a4ef73795b3bf0b980a786f7039f2c2d29003cdb"
+    },
+    {
+      "path": "packages/core/src/errors.ts",
+      "sha256": "86f49a0b83ba3043193b66ede0b6aa9d67c6319445767fc221259827a5008144",
+      "license": "MIT",
+      "evidence": "Root LICENSE and core package.json; no file-level license override or third-party notice found",
+      "imports": [
+        "import type { ConvergenceTelemetry } from './types.js'"
+      ],
+      "gitBlob": "a2448d7aea6582816f0b9554413c6af1671f5503"
+    },
+    {
+      "path": "packages/core/src/types.ts",
+      "sha256": "7153ccc35aa6131ca853fc19ebf8364238800be8b283df7f74b6fed5e3570db4",
+      "license": "MIT",
+      "evidence": "Root LICENSE and core package.json; no file-level license override or third-party notice found",
+      "imports": [
+        "import { InvalidCircuitError } from './errors.js'",
+        "import { DEVICE_GMIN } from './devices/device.js'"
+      ],
+      "gitBlob": "e4890cebf735663304839585b99fd82f2acbaaae"
+    },
+    {
+      "path": "packages/core/src/devices/device.ts",
+      "sha256": "09025302c60b43ecbb9cfccec978f264fade805bc325f5228e00042a3daf50c1",
+      "license": "MIT",
+      "evidence": "Root LICENSE and core package.json; no file-level license override or third-party notice found",
+      "imports": [],
+      "gitBlob": "cff1d8fb89ee2e7eb51652a849d3c930b3f828e2"
+    },
+    {
+      "path": "packages/core/package.json",
+      "sha256": "c9a309b360dec00b5c5f83055c2b8149cf8c9435b96c8f566c08bf133313ae21",
+      "license": "MIT",
+      "evidence": "Root LICENSE and core package.json; no file-level license override or third-party notice found",
+      "imports": [],
+      "gitBlob": "1bcb24b4b05430da09d4b2a183edbebeab9dfa08"
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "03633b5dd02c6d1dc206c8a4dfd73a2bb2bf9d269458569132758dd01d99ea5c",
+      "license": "MIT",
+      "evidence": "Root LICENSE and core package.json; no file-level license override or third-party notice found",
+      "imports": [],
+      "gitBlob": "4afc8c569b129d5f12d72e2f1abc0a221e42903b"
+    }
+  ],
+  "tree": "21159f75ea841530c8cdcaf64e5a98a844d79d47",
+  "licenseAudit": {
+    "date": "2026-12-04",
+    "treeTruncated": false,
+    "ancestorNotices": [
+      "LICENSE"
+    ],
+    "runtimeExternalDependencies": [],
+    "excluded": [
+      "devices/bsim4 (ECL-2.0)",
+      "device fixtures and benchmark corpora with separate licenses",
+      "ngspice WASM/eecircuit-engine optional peer",
+      "full types.ts runtime: declaration-only telemetry extraction instead"
+    ]
+  }
+}

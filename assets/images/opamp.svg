@@ -1,1 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 350"><defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#d7e5ef" stroke-width=".6"/></pattern></defs><rect width="560" height="350" fill="#f4f9fc"/><rect width="560" height="350" fill="url(#grid)"/><style>text{font:18px Consolas,monospace;fill:#4384b0;stroke:none}</style><g fill="none" stroke="#4384b0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M190 105v155l145-78zM80 140h110m-110 80h110m145-38h120m-45 0v90H120v-52"/><text x="202" y="146">−</text><text x="202" y="230">+</text><text x="346" y="160">vₒ</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 230">
+<rect width="480" height="230" fill="#edf4f8"/>
+<g fill="none" stroke="#17364b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M235 65V165L340 115Z"/>
+  <path d="M48 90H85"/>
+  <path d="M85 90h10 l8-12 12 24 12-24 12 24 12-24 14 12 h27 H235"/>
+  <circle cx="200" cy="90" r="5" fill="#1264a2" stroke="none"/>
+  <path d="M200 90V42H245"/>
+  <path d="M245 42h10 l8-12 12 24 12-24 12 24 12-24 14 12 h12 H385V115H340"/>
+  <path d="M200 140H235 M200 140V175 M186 175H214 M191 183H209 M196 191H204"/>
+  <path d="M340 115H430"/>
+</g>
+<g fill="#17364b" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="700">
+  <text x="246" y="96">−</text><text x="246" y="148">+</text>
+</g>
+<g fill="#1264a2" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="700">
+  <text x="48" y="73">vᵢ</text><text x="108" y="70">Rᵢₙ</text><text x="282" y="24">Rᶠ</text><text x="402" y="100">vₒ</text>
+</g>
+</svg>

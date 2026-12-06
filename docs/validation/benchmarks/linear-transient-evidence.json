@@ -1,0 +1,35 @@
+{
+  "schema": "eevl-linear-transient-evidence/1",
+  "date": "2026-12-04",
+  "environment": {
+    "node": "v22.23.5",
+    "platform": "Linux cloud container (Claude Code)",
+    "chromium": "not measured"
+  },
+  "case": {
+    "description": "100-section RC ladder (R=1 kohm, C=1 nF), PULSE step, tstop = 10 x slowest time constant",
+    "unknowns": 101,
+    "tau": 0.004093477140334089,
+    "tstop": 0.04093477140334089,
+    "method": "trap",
+    "reltol": 0.001
+  },
+  "stats": {
+    "accepted": 129,
+    "rejected": 7,
+    "factorizations": 54,
+    "restarts": 1
+  },
+  "points": 130,
+  "measurements": {
+    "samples": 20,
+    "medianMs": 19.978,
+    "minMs": 4.953,
+    "maxMs": 56.683
+  },
+  "sanity": {
+    "finalNodeVoltage": 0.9999439525633617,
+    "dominantModeEstimate": 0.9999632002030335
+  },
+  "note": "Sequential runs on one machine; not a cross-environment comparison. ngspice comparison not run."
+}

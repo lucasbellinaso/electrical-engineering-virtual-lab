@@ -2,6 +2,9 @@
 import {messages as sisoMessages, patterns as sisoPatterns} from './legacy-locales/siso.js';
 import {messages as powerMessages, patterns as powerPatterns} from './legacy-locales/power.js';
 import {messages as opampMessages, patterns as opampPatterns} from './legacy-locales/opamp-pid.js';
+import {messages as fetMessages, patterns as fetPatterns} from './legacy-locales/fet-lab.js';
+import {messages as bjtAmpMessages, templates as bjtAmpTemplates, patterns as bjtAmpPatterns} from './legacy-locales/bjt-amp.js';
+import {messages as bjtLabMessages, templates as bjtLabTemplates, patterns as bjtLabPatterns} from './legacy-locales/bjt-lab.js';
 import {installPresentationHooks, redrawPresentation} from './legacy-runtime.js';
 export function translateExact(value, original, language, translations) {
   const variants = translations[original];
@@ -150,12 +153,32 @@ export const legacyTranslations = {
   ,'Copiado!': ['Copied!', '¡Copiado!']
 };
 
-Object.assign(legacyTranslations, sisoMessages, powerMessages, opampMessages);
+Object.assign(legacyTranslations, sisoMessages, powerMessages, opampMessages, fetMessages, bjtAmpMessages, bjtLabMessages);
 const exactMessages = Object.fromEntries(Object.entries(legacyTranslations).map(([key, values]) => [key.trim(), values.map(value => value.trim())]));
 const attributionText = new Set(Object.entries(exactMessages)
   .filter(([key]) => /Prof\. Lucas V\. Bellinaso|PythonSisoDesignApp/i.test(key))
   .flatMap(([key, values]) => [key, ...values]));
-const patterns = [...sisoPatterns, ...powerPatterns, ...opampPatterns].map(item => ({...item, regex:new RegExp(item.source)}));
+const patterns = [...sisoPatterns, ...powerPatterns, ...opampPatterns, ...fetPatterns, ...bjtAmpPatterns, ...bjtLabPatterns].map(item => ({...item, regex:new RegExp(item.source)}));
+// Numeric templates: texts whose only variable parts are computed numbers. Each
+// number (optional sign, digits, decimal or thousands separators) is written as
+// '#' in the key and in both translations; the original numbers are put back in
+// order, so values and their formatting are never reinterpreted. One map lookup
+// replaces hundreds of anchored patterns for apps with many computed captions.
+const NUMBER_TOKEN = /[−-]?\d+(?:[.,]\d+)*/g;
+const numericTemplates = Object.fromEntries(Object.entries({...bjtAmpTemplates, ...bjtLabTemplates}).map(([key, values]) => [key.trim(), values.map(value => value.trim())]));
+export function templateKey(text) {
+  const numbers = [];
+  const key = text.replace(NUMBER_TOKEN, number => { numbers.push(number); return '#'; });
+  return {key, numbers};
+}
+function translateTemplate(text, index) {
+  if (!/\d/.test(text)) return undefined;
+  const {key, numbers} = templateKey(text);
+  const translated = numericTemplates[key]?.[index];
+  if (translated === undefined) return undefined;
+  let next = 0;
+  return translated.replace(/#/g, () => numbers[next++]);
+}
 
 export function translateText(value, language, depth = 0) {
   if (typeof value !== 'string' || language === 'pt-BR') return value;
@@ -174,6 +197,7 @@ export function translateText(value, language, depth = 0) {
       break;
     }
   }
+  if (translated === undefined) translated = translateTemplate(text, index);
   if (translated !== undefined) return value.replace(text, () => translated);
   // Appended status lines are independent messages; preserve line boundaries.
   if (value.includes('\n')) return value.split('\n').map(line => translateText(line, language)).join('\n');
@@ -209,10 +233,10 @@ export function translateFrame(frame, language) {
     const translated = localTranslate(original, language);
     if (translated !== current) n.nodeValue = translated;
   }
-  for (const el of doc.querySelectorAll('[title],[aria-label],[placeholder],[alt],[data-title]')) {
+  for (const el of doc.querySelectorAll('[title],[aria-label],[placeholder],[alt],[data-title],optgroup[label]')) {
     let saved = originalAttributes.get(el);
     if (!saved) { saved = new Map(); originalAttributes.set(el, saved); }
-    for (const attr of ['title','aria-label','placeholder','alt','data-title']) {
+    for (const attr of ['title','aria-label','placeholder','alt','data-title','label']) {
       if (!el.hasAttribute(attr)) continue;
       const current = el.getAttribute(attr);
       const original = sourceText(saved.get(attr), current);
@@ -271,7 +295,7 @@ if (frame) {
         queued = true;
         requestAnimationFrame(() => { queued = false; update(); });
       });
-      observer.observe(doc.body, {subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','placeholder','alt','data-title']});
+      observer.observe(doc.body, {subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','placeholder','alt','data-title','label']});
       observedDocument = doc;
     }
     redrawPresentation(win);

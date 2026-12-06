@@ -1,0 +1,1506 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Simulador interativo de amplificadores emissor-comum com TBJ: análise CC e CA pelo modelo re, circuitos equivalentes, retas de carga e formas de onda.">
+<title>Amplificadores com TBJ</title>
+<style>
+/* Layout: circuito e equações à esquerda, instrumentos (leituras, curvas, formas de onda) à direita, parâmetros embaixo. */
+:root{
+  --bg:#eef2f6; --surface:#ffffff; --fg:#152030; --muted:#566275; --line:#d3dbe5;
+  --accent:#1c4f9e; --accent-soft:#dbe6f6; --op:#d9631e; --ac:#0f8a6a; --warn:#b42318; --grid:#e6ebf1;
+  --f-disp:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --f-body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0d131b; --surface:#151e2a; --fg:#e4eaf2; --muted:#94a1b3; --line:#2a3646;
+  --accent:#7fb0ff; --accent-soft:#1d2d47; --op:#ff9a52; --ac:#4fd1a5; --warn:#ff7b72; --grid:#1f2a38; color-scheme:dark }}
+:root[data-theme="dark"]{
+  --bg:#0d131b; --surface:#151e2a; --fg:#e4eaf2; --muted:#94a1b3; --line:#2a3646;
+  --accent:#7fb0ff; --accent-soft:#1d2d47; --op:#ff9a52; --ac:#4fd1a5; --warn:#ff7b72; --grid:#1f2a38; color-scheme:dark }
+*{box-sizing:border-box}
+html{color-scheme:light}body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 32px}
+.wrap{max-width:1320px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px}
+h1{font-family:var(--f-disp);font-weight:600;font-size:clamp(24px,3.2vw,34px);line-height:1.1;margin:2px 0 0;text-wrap:balance}
+.hsub{color:var(--muted);font-size:14px;margin-top:4px}
+.hright{display:flex;flex-direction:column;align-items:stretch;gap:8px;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:6px}
+.tools{display:flex;gap:8px 12px;flex-wrap:wrap;justify-content:space-between;align-items:center;padding:0 4px 2px}
+.sel.hsel{display:flex;align-items:center;gap:12px;flex:1 1 320px;min-width:0}.sel.hsel label{display:inline;margin:0;font-size:14px;color:var(--muted);white-space:nowrap}.sel.hsel select{flex:1 1 auto;min-width:0;max-width:none}
+html:not(.explain) .simp .why{display:none}
+nav.tabs{display:flex;gap:4px;background:var(--bg);border-radius:9px;padding:4px;flex-wrap:wrap}nav.tabs a{flex:1 1 auto;text-align:center}
+nav.tabs a,.seg button{font-family:var(--f-disp);font-weight:500;font-size:15px;color:var(--muted);text-decoration:none;padding:7px 14px;border-radius:7px;background:transparent;border:0;cursor:pointer}
+nav.tabs a:hover,.seg button:hover{color:var(--fg)}
+nav.tabs a[aria-current="page"],.seg button[aria-pressed="true"]{background:var(--accent);color:var(--surface)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--op);outline-offset:2px}
+.seg{display:inline-flex;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:3px;flex-wrap:wrap}
+.seg button{font-size:14px;padding:5px 11px}
+main{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:16px;align-items:start}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.ptitle{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.ptitle h2{font-family:var(--f-disp);font-weight:600;font-size:18px;margin:0}
+.ptitle span.s{font-size:13px;color:var(--muted)}
+canvas{display:block;width:100%;max-width:100%}
+/* esquema */
+.sch{width:100%;height:auto;display:block;font-family:var(--f-body)}
+.sch .w{stroke:var(--fg);stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.sch .cp{stroke:var(--accent);stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.sch .cpf{fill:var(--accent)}
+.sch .fgf{fill:var(--fg)}
+.sch .nd{fill:var(--fg)}
+.sch .lb{fill:var(--fg);font-size:14px}
+.sch .lb tspan.sb{font-size:10px}
+.sch .val{fill:var(--muted);font-family:var(--f-mono);font-size:12px}
+.sch .cur{fill:var(--op);font-size:13px;font-family:var(--f-mono)}
+.sch .curl{stroke:var(--op);stroke-width:1.6;fill:none}
+.sch .curf{fill:var(--op)}
+.sch .acl{fill:var(--ac);font-size:13px;font-family:var(--f-mono)}
+.sch .acs{stroke:var(--ac);stroke-width:1.4;fill:none;stroke-dasharray:4 3}
+.sch .note{fill:var(--muted);font-size:12px;font-style:italic}
+.sch .dim{opacity:.28}
+.sch .zi{fill:var(--warn);font-size:13px}
+.sch .zil{stroke:var(--warn);stroke-width:1.4;fill:none}
+.sch .zif{fill:var(--warn)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:4px;margin-right:6px}
+/* leituras */
+.refs{margin:4px 0 10px;padding-left:20px}.refs li{margin:2px 0}.ainote{color:var(--muted);font-size:13.5px}
+#presetBox>.sel{display:flex;align-items:center;gap:12px;width:100%;min-width:0}#presetBox>.sel label{margin:0;white-space:nowrap}#presetBox select{flex:1 1 auto;min-width:0;width:auto}
+details.howto{padding:10px 16px}details.howto summary{font-family:var(--f-disp);font-weight:600;font-size:16px;cursor:pointer;color:var(--accent)}details.howto[open] summary{margin-bottom:8px}#intro{font-size:14.5px}
+#cap{margin-top:12px}
+.rtitle{font-family:var(--f-disp);font-weight:600;font-size:18px;margin:0 0 8px}
+.readouts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ro{background:var(--surface);padding:8px 10px;min-width:0}
+.ro .k{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ro .v{font-family:var(--f-mono);font-size:18px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ro .v small{font-size:12px;color:var(--muted);margin-left:3px}
+.ro.region .v{font-family:var(--f-disp);font-size:17px}
+.ro.region[data-r="sat"] .v,.ro.region[data-r="cutoff"] .v{color:var(--warn)}
+.ro.acr{background:color-mix(in srgb,var(--surface) 88%,var(--ac))}
+.caption{background:var(--accent-soft);border-radius:12px;padding:12px 14px;font-size:15px}
+.caption .tag{font-family:var(--f-mono);font-size:12px;color:var(--accent);letter-spacing:.04em;display:block;margin-bottom:2px;text-transform:uppercase}
+.caption.bad{background:color-mix(in srgb,var(--surface) 80%,var(--warn))}
+.charts{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px}
+.charts figure,.wave figure{margin:0;min-width:0}
+figcaption{font-size:13px;color:var(--muted);margin-bottom:4px}
+#cOut{aspect-ratio:1.25/1}
+#cIn{aspect-ratio:.83/1}
+#cWave{aspect-ratio:1.55/1;cursor:ew-resize;touch-action:pan-y}
+/* equações */
+.steps{display:flex;flex-direction:column;gap:12px}
+.st{border-left:3px solid var(--accent);padding:2px 0 2px 12px}
+.st h3{font-family:var(--f-disp);font-weight:600;font-size:15px;margin:0 0 4px;color:var(--accent)}
+.st .m{overflow-x:auto;overflow-y:hidden;padding:2px 0;display:flex;flex-wrap:wrap;justify-content:center;column-gap:1.6em;row-gap:6px}
+.eqw{display:inline-flex;flex-wrap:wrap;justify-content:center;align-items:center;column-gap:.3em;row-gap:6px;max-width:100%}
+.eqw math{margin:0}
+.st math{font-size:17px}
+.st .m math[display="block"]{margin:4px 0}
+.st.warn{border-left-color:var(--warn)}
+.st.warn h3{color:var(--warn)}
+.st.ok h3{color:var(--ac)}
+.ex{display:none;font-size:14px;color:var(--fg);background:var(--accent-soft);border-radius:8px;padding:8px 10px;margin:4px 0 6px}
+.ex b{font-weight:600}
+html.explain .ex{display:block}
+html.explain .ex.inline{display:inline}
+.note{font-size:13px;color:var(--muted);margin:0}
+.sch .hl{stroke:var(--op);stroke-width:10;opacity:.25;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.sch .hla{fill:var(--op)}
+.minis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:6px 0}
+.minis figure{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 8px;display:flex;flex-direction:column;gap:4px}
+.minis figcaption{font-size:12.5px;color:var(--fg);margin:0}
+.minis figcaption b{color:var(--accent)}
+.minis .sch{max-width:360px;margin:0 auto}
+.der .m{overflow-x:auto}
+.der p{margin:6px 0 2px}
+.der .dh{font-family:var(--f-mono);font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--accent);display:block;margin-bottom:2px}
+.lvl{font-family:var(--f-mono);font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-top:2px}
+.simp{margin:8px 0 2px;padding:6px 10px 4px;border:1px dashed var(--line);border-radius:8px;background:color-mix(in srgb,var(--surface) 94%,var(--ac))}
+.simp.no{background:color-mix(in srgb,var(--surface) 92%,var(--warn))}
+.simp .sh{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;font-size:13px}
+.simp .sn{font-family:var(--f-disp);font-weight:600;font-size:14px}
+.simp .sn::before{content:"Dá pra simplificar? ";font-weight:500;color:var(--muted)}
+.simp .sv{color:var(--ac)}
+.simp.no .sv{color:var(--warn)}
+.simp .se{color:var(--muted);font-family:var(--f-mono);font-size:12px}
+.simp .why,.st .why{font-size:13.5px;margin:3px 0 0;color:var(--fg)}
+.st.pnp{border-left-color:var(--op)}
+.st.pnp h3{color:var(--op)}
+.simp math{font-size:16px}
+/* controles */
+.controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 20px;align-items:start}
+fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;min-width:0}
+legend{font-family:var(--f-disp);font-weight:600;font-size:16px;padding:0;margin-bottom:2px}
+.fld label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;margin-bottom:2px}
+.fld input[type=text]{font-family:var(--f-mono);font-size:14px;width:96px;text-align:right;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+.fld input[type=text].err{border-color:var(--warn)}
+.fld.hidden,.hidden{display:none !important}
+input[type=range]{width:100%;accent-color:var(--accent);margin:0}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
+.chk input{accent-color:var(--accent);width:16px;height:16px}
+select{font-family:var(--f-body);font-size:14px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);max-width:100%}
+.sel label{display:block;font-size:14px;margin-bottom:3px}
+button.btn{font-family:var(--f-disp);font-weight:600;font-size:15px;border-radius:8px;padding:7px 14px;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:var(--surface)}
+.export{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 8px;justify-content:center}.ex.small{font-size:13.5px}
+button.btn.ghost{background:transparent;color:var(--accent)}
+button.btn[aria-pressed="true"].tog{background:var(--accent);color:var(--surface)}
+button.btn.tog{background:transparent;color:var(--accent)}
+.about{font-size:13px;color:var(--muted)}
+.about p{margin:0 0 4px}
+sub{font-size:.72em}
+@media (max-width:1000px){main{grid-template-columns:minmax(0,1fr)} .controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.tools{width:100%;flex-wrap:wrap}.sel.hsel{flex:1 1 100%;min-width:0}.sel.hsel select{flex:1 1 auto;min-width:0;width:100%;max-width:100%}header,.hright{min-width:0}body{font-size:14px}.st math{font-size:15px}.simp math{font-size:14px}.st{padding-left:9px}.panel{padding:11px}.ex{padding:7px 8px}.simp{padding:6px 8px 4px}.ptitle .seg button{font-size:13px;padding:4px 8px}nav.tabs a{padding:6px 9px;font-size:14px}.ro .v{font-size:16px}.sel.hsel select{max-width:100%}.sel.hsel{flex-wrap:wrap}.readouts{grid-template-columns:repeat(2,minmax(0,1fr))}.charts{grid-template-columns:minmax(0,1fr)}.controls{grid-template-columns:minmax(0,1fr)}.hright{align-items:flex-start}}
+html.embed body{padding-block:12px 12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Amplificador emissor-comum com TBJ</h1>
+      <div class="hsub">Análise CC (polarização), análise CA de pequenos sinais pelo modelo <i>r<sub>e</sub></i> e comportamento em grande sinal</div>
+    </div>
+    <div class="hright">
+      <nav class="tabs" aria-label="Topologia de polarização">
+        <a href="#fixed" data-t="fixed">Polarização fixa</a>
+        <a href="#emitter" data-t="emitter">Estável do emissor</a>
+        <a href="#divider" data-t="divider">Divisor de tensão</a>
+        <a href="#feedback" data-t="feedback">Realimentação do coletor</a>
+      </nav>
+      <div class="tools">
+        <div class="sel hsel" id="presetBox"></div>
+        <div class="seg mode" role="group" aria-label="Modo de resolução">
+          <button data-m="calc" aria-pressed="true" title="Só as equações principais, os resultados e as simplificações possíveis">Resolução direta</button>
+          <button data-m="ded" aria-pressed="false" title="Todas as deduções, desenhos e explicações, passo a passo">Resolução comentada</button>
+        </div>
+        <button class="btn ghost" id="bTheme" title="Alternar tema claro/escuro">Tema</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="panel controls" id="controls">
+    <fieldset id="fsCirc"><legend>Circuito</legend></fieldset>
+    <fieldset id="fsCirc2"><legend>Desvio, carga e fonte</legend></fieldset>
+    <fieldset id="fsBjt"><legend>Transistor</legend></fieldset>
+    <fieldset id="fsSig"><legend>Sinal de entrada</legend></fieldset>
+  </section>
+
+  <details class="panel howto"><summary>Como usar</summary><div id="intro"></div></details>
+
+  <main>
+    <div class="col">
+      <section class="panel">
+        <div class="ptitle"><h2>Circuito</h2>
+          <div class="seg" role="group" aria-label="Vista do circuito">
+            <button data-v="full" aria-pressed="true">Completo</button>
+            <button data-v="dc" aria-pressed="false">Equivalente CC</button>
+            <button data-v="ac" aria-pressed="false">Equivalente CA (modelo r<sub>e</sub>)</button>
+          </div>
+        </div>
+        <svg id="sch" class="sch" viewBox="0 0 640 380" role="img" aria-label="Esquema do circuito"></svg>
+        <div class="ex" id="schEx"></div>
+        <div class="export"><button class="btn ghost" id="bFal" type="button">Abrir no Falstad ↗</button><button class="btn ghost" id="bAsc" type="button">Baixar para LTspice (.asc)</button></div>
+        <div class="ex small" id="expNote"></div>
+      </section>
+
+      <section class="panel">
+        <div class="ptitle"><h2>Análise passo a passo</h2>
+          <div class="seg" role="group" aria-label="Etapa da análise">
+            <button data-a="dc" aria-pressed="true">Análise CC</button>
+            <button data-a="ac" aria-pressed="false">Análise CA</button>
+          </div>
+        </div>
+        <div class="steps" id="steps"></div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="panel">
+        <div class="ptitle"><h2>Resumo</h2></div>
+        <div class="readouts" aria-live="polite" id="readouts"></div>
+        <div class="caption" id="cap"></div>
+      </section>
+      <section class="panel">
+        <div class="ptitle"><h2>Ponto de operação</h2><span class="s" id="olSub"></span></div>
+        <div class="charts">
+          <figure><figcaption>Saída I<sub>C</sub> × V<sub>CE</sub>: retas de carga CC e CA</figcaption><canvas id="cOut" aria-label="Curvas de saída com retas de carga"></canvas></figure>
+          <figure><figcaption>Entrada I<sub>B</sub> × V<sub>BE</sub></figcaption><canvas id="cIn" aria-label="Curva de entrada"></canvas></figure>
+        </div>
+        <div class="legend" id="olLegend"></div>
+        <div class="ex" id="olEx"></div>
+      </section>
+      <section class="panel wave">
+        <div class="ptitle"><h2>Formas de onda</h2>
+          <div class="tools"><button class="btn ghost" id="bPlay" aria-pressed="true">Pausar</button></div>
+        </div>
+        <figure><canvas id="cWave" aria-label="Formas de onda de entrada e saída"></canvas></figure>
+        <div class="legend" id="wvLegend"></div>
+        <div class="ex" id="wvEx"></div>
+      </section>
+    </div>
+  </main>
+
+
+  <section class="panel about">
+    <p><b>Modelo.</b> Análise CC com V<sub>BE</sub> constante e I<sub>C</sub> = βI<sub>B</sub>; análise CA com o modelo <i>r<sub>e</sub></i> ((β + 1)r<sub>e</sub> entre base e emissor, fonte βi<sub>b</sub> e r<sub>o</sub> entre coletor e emissor) e capacitores em curto na banda média. As formas de onda resolvem o circuito completo com o modelo de Ebers-Moll a cada instante, por isso mostram distorção, corte e saturação.</p>
+    <p><b>Referências</b></p>
+    <ul class="refs">
+      <li>BOYLESTAD, R. L.; NASHELSKY, L. <i>Dispositivos Eletrônicos e Teoria de Circuitos</i>. 11ª ed. Pearson, 2013.</li>
+      <li>RAZAVI, B. <i>Fundamentos de Microeletrônica</i>. 2ª ed. Grupo GEN, 2017.</li>
+      <li>SEDRA, A. S. <i>Microeletrônica</i>. 5ª ed. Prentice-Hall do Brasil (Pearson), 2011.</li>
+      <li>MALVINO, A. P. <i>Eletrônica: diodos, transistores e amplificadores</i>. 7ª ed. São Paulo: AMGH, 2011.</li>
+    </ul>
+    <p><b>Autoria:</b> Renan Duarte.</p>
+    <p class="ainote">Código, gráficos e animações gerados com auxílio de IA.</p>
+  </section>
+</div>
+<script>/*ENGINE-BEGIN*/
+const ENG=(()=>{
+'use strict';
+const par=(a,b)=>!isFinite(a)?b:!isFinite(b)?a:(a*b)/(a+b);
+
+/* ---------- Análise CC (equações clássicas de polarização) ---------- */
+function dc(p){
+  const b=p.beta,VBE=p.VBE,VCC=p.VCC;
+  const RE=p.topo==='fixed'?0:p.RE;
+  const r={topo:p.topo,RE,approx:!!p.approx};
+  let IB;
+  if(p.topo==='fixed'||p.topo==='emitter'){IB=(VCC-VBE)/(p.RB+(b+1)*RE);}
+  else if(p.topo==='divider'){
+    r.RTh=par(p.R1,p.R2);r.ETh=VCC*p.R2/(p.R1+p.R2);
+    IB=(r.ETh-VBE)/(r.RTh+(b+1)*RE);
+  }else{ // realimentação do coletor
+    const k=p.approx?b:b+1;
+    IB=(VCC-VBE)/(p.RF+k*(p.RC+RE));
+  }
+  let IC=b*IB,IE=(b+1)*IB,VCE,VC;
+  if(p.topo==='fixed'){VCE=VCC-IC*p.RC;VC=VCE;}
+  else if(p.topo==='feedback'){
+    VCE=p.approx?VCC-IC*(p.RC+RE):VCC-IE*(p.RC+RE);
+    VC=VCC-(p.approx?IC:IE)*p.RC;
+  }else{
+    VCE=p.approx?VCC-IC*(p.RC+RE):VCC-IC*p.RC-IE*RE;
+    VC=VCC-IC*p.RC;
+  }
+  let VE=IE*RE,VB=VE+VBE,region='active';
+  r.ICsat=VCC/(p.RC+RE);
+  if(!(IB>0)){ // corte
+    region='cutoff';IB=0;IC=0;IE=0;VE=0;VCE=VCC;VC=VCC;
+    VB=p.topo==='divider'?r.ETh:p.topo==='feedback'?VCC:VCC;
+  }else if(VCE<p.VCEsat){ // saturação: VCE ≅ VCE(sat)
+    region='sat';
+  }
+  Object.assign(r,{IB,IC,IE,VCE,VC,VE,VB,region});
+  return r;
+}
+
+/* ---------- Pequenos sinais: modelo re (βre entre B e E, fonte βIb de C para E, ro entre C e E) ---------- */
+function roOf(p,q){
+  if(p.roMode==='inf')return Infinity;
+  if(p.roMode==='va')return q.IC>0?p.VA/q.IC:Infinity;
+  return p.ro;
+}
+// resolve sistema linear (eliminação gaussiana com pivotamento parcial)
+function solve(A,z){
+  const n=z.length,M=A.map((r,i)=>[...r,z[i]]);
+  for(let c=0;c<n;c++){
+    let piv=c;for(let r=c+1;r<n;r++)if(Math.abs(M[r][c])>Math.abs(M[piv][c]))piv=r;
+    [M[c],M[piv]]=[M[piv],M[c]];
+    for(let r=0;r<n;r++){if(r===c)continue;const f=M[r][c]/M[c][c];for(let k=c;k<=n;k++)M[r][k]-=f*M[c][k];}
+  }
+  return M.map((r,i)=>r[n]/r[i]);
+}
+const G=R=>isFinite(R)&&R>0?1/R:0;
+// Rede CA: nós B, E, C. Injeções de corrente iB, iC (A). Retorna tensões.
+function acNet(p,s,inj){
+  const gb=G(s.Rbias),gf=G(s.RF),gpi=1/s.bre,gE=G(s.REac),go=G(s.ro),gc=G(p.RC),gL=G(s.RO),gs=G(s.Rs);
+  const b=p.beta;
+  // incógnitas: vB, vE, vC ; ib=(vB−vE)·gpi ; fonte βib sai de C e entra em E
+  const A=[
+    [gs+gb+gf+gpi, -gpi, -gf],
+    [-gpi-b*gpi, gpi+gE+go+b*gpi, -go],
+    [-gf+b*gpi, -go-b*gpi, gc+gL+go+gf]
+  ];
+  const z=[inj.B||0,0,inj.C||0];
+  if(s.Eground){ // emissor em terra CA (CE ou sem RE)
+    const A2=[[A[0][0],A[0][2]],[A[2][0],A[2][2]]];const x=solve(A2,[z[0],z[2]]);return{vB:x[0],vE:0,vC:x[1]};
+  }
+  const x=solve(A,z);return{vB:x[0],vE:x[1],vC:x[2]};
+}
+function ac(p,q,opt={}){
+  if(q.region!=='active')return null;
+  // modelo completo: resistência vista da base = (β+1)r_e ; opt.betaRe usa a forma simplificada βr_e
+  const re=p.VT/q.IE,ro=roOf(p,q),b=p.beta,bre=(opt.betaRe?b:b+1)*re;
+  const Rbias=p.topo==='divider'?q.RTh:p.topo==='feedback'?Infinity:p.RB;
+  const REac=(p.topo==='fixed'||p.CE)?0:p.RE;
+  const RO=p.load?p.RO:Infinity;
+  const s={re,ro,bre,Rbias,RF:p.topo==='feedback'?p.RF:Infinity,REac,Eground:REac===0,RO,Rs:Infinity};
+  // Zi: injeta 1 A na base (sem fonte)
+  const n1=acNet(p,s,{B:1});
+  const Zi=n1.vB,Av=n1.vC/n1.vB;
+  // Zo: Vi = 0 (base aterrada em CA) e sem RO; injeta 1 A no coletor
+  // convenção adotada: Vi = 0 ⇒ Ib = 0 ⇒ a fonte βIb fica aberta
+  const s0={...s,RO:Infinity,Rs:1e-9};
+  const Zo=acNet({...p,beta:0},s0,{C:1}).vC;
+  const Rio=p.load?p.RO:p.RC; // Io na carga (ou no ramo de RC, sem carga)
+  const Ai=-Av*Zi/Rio;
+  const Avs=Av*Zi/(Zi+p.Rs);
+  const RL=par(p.RC,RO);
+  const Rac=RL+REac; // resistência CA vista por C-E (aprox., para a reta de carga CA)
+  return {re,ro,bre,rpi:bre,Rbias,REac,RO,RL,Zi,Zo,Av,Ai,Avs,Rac,Rio};
+}
+// fórmulas fechadas (para conferência e exibição)
+function acClosed(p,q,a){
+  const {re,ro,bre,REac:RE}=a,b=p.beta,RB=a.Rbias,RO=a.RO,RL=a.RL;
+  if(p.topo==='feedback')return null;
+  const ro_=isFinite(ro)?ro:1e30;
+  const Zb=(bre*(RL+ro_+RE)+RE*((b+1)*ro_+RL))/(RL+ro_+RE);
+  const Zi=par(RB,Zb);
+  const Zo=(p.RC*(ro_*(RE+bre)+bre*RE))/(p.RC*(RE+bre)+bre*RE+ro_*(RE+bre));
+  const Av=-(RL*(b*ro_-RE))/(bre*(RL+ro_+RE)+RE*((b+1)*ro_+RL));
+  const Rio=p.load?RO:p.RC;
+  const Ai=RB/(RB+Zb)*RL*(b*ro_-RE)/(Rio*(RL+ro_+RE));
+  return {Zb,Zi,Zo,Av,Ai};
+}
+
+/* ---------- Grande sinal: Ebers-Moll (βR = 1), capacitores como fontes CC fixas (banda média) ---------- */
+function largeSignal(p,q,a,opt){
+  const VT=p.VT,bF=p.beta,bR=1,VCC=p.VCC;
+  const RE=p.topo==='fixed'?0:p.RE;
+  const ICref=q.region==='active'?q.IC:1e-3,VBEref=p.VBE;
+  const IS=ICref/Math.exp(VBEref/VT);
+  const ro=a?a.ro:Infinity,VCEQ=q.VCE;
+  const Rs=Math.max(p.Rs,1),load=p.load,RO=p.RO; // ≥ 1 Ω: evita fonte ideal direto na junção BE
+  const Eclamp=(p.topo==='fixed'||RE===0)?0:(p.CE?q.VE:null);
+  const E50=Math.exp(50),expL=u=>u<50?Math.exp(u):E50*(1+u-50); // exp com extensão linear (evita overflow)
+  function currents(vB,vE,vC,vsig){
+    const vbe=vB-vE,vbc=vB-vC;
+    const ef=expL(vbe/VT),er=expL(vbc/VT);
+    const early=isFinite(ro)?Math.max(0,1+((vC-vE)-VCEQ)/(ro*ICref)):1; // efeito Early: r_o no ponto Q
+    const iC=IS*(ef-er)*early-IS/bR*(er-1);
+    const iB=IS/bF*(ef-1)+IS/bR*(er-1);
+    // KCL (soma das correntes que entram no nó = 0)
+    let fB=(vsig+q.VB-vB)/Rs-iB, fC=(VCC-vC)/p.RC-iC, fE=iB+iC;
+    if(p.topo==='divider'){fB+=(VCC-vB)/p.R1-vB/p.R2;}
+    else if(p.topo==='feedback'){fB+=(vC-vB)/p.RF;fC-=(vC-vB)/p.RF;}
+    else fB+=(VCC-vB)/p.RB;
+    if(load)fC-=(vC-q.VC)/RO;
+    if(Eclamp===null)fE-=vE/RE;
+    return [fB,fE,fC,iB,iC];
+  }
+  function step(x,vsig){
+    for(let it=0;it<200;it++){
+      if(Eclamp!==null)x[1]=Eclamp;
+      const f=currents(x[0],x[1],x[2],vsig);
+      const idx=Eclamp!==null?[0,2]:[0,1,2],eq=Eclamp!==null?[0,2]:[0,1,2];
+      const J=eq.map(()=>idx.map(()=>0)),h=1e-7;
+      idx.forEach((vi,j)=>{const xx=x.slice();xx[vi]+=h;const g=currents(xx[0],xx[1],xx[2],vsig);eq.forEach((ei,i)=>J[i][j]=(g[ei]-f[ei])/h);});
+      const dx=solve(J,eq.map(ei=>-f[ei]));
+      let sc=1;idx.forEach((vi,j)=>{const m=(vi===2&&x[0]-x[2]<.3)?2:.05;if(Math.abs(dx[j])*sc>m)sc=m/Math.abs(dx[j]);});
+      let mx=0;idx.forEach((vi,j)=>{const d=dx[j]*sc;x[vi]+=d;mx=Math.max(mx,Math.abs(d));});
+      if(mx<1e-9)return true;
+    }
+    return false;
+  }
+  let vPrev=0;
+  function advance(x,vsig){ // continuação: subdivide o passo se Newton não convergir
+    const x0=x.slice();
+    if(!step(x,vsig)){
+      for(let n=4;n<=256;n*=4){
+        for(let i=0;i<3;i++)x[i]=x0[i];
+        let ok=true;
+        for(let k=1;k<=n&&ok;k++)ok=step(x,vPrev+(vsig-vPrev)*k/n);
+        if(ok)break;
+      }
+    }
+    vPrev=vsig;
+    const f=currents(x[0],x[1],x[2],vsig);return{iB:f[3],iC:f[4]};
+  }
+  const N=opt.N||240,per=opt.periods||2,amp=opt.amp,f0=opt.f||1000;
+  const x=[q.VB,q.VE,q.VC];advance(x,0);
+  const out={t:[],vs:[],vb:[],ve:[],vc:[],vce:[],vbe:[],ib:[],ic:[],vo:[],io:[],vin:[]};
+  for(let k=0;k<=N;k++){
+    const t=k/N*per/f0,vsig=amp*Math.sin(2*Math.PI*f0*t);
+    const r=advance(x,vsig);
+    out.t.push(t);out.vs.push(vsig);out.vb.push(x[0]);out.ve.push(x[1]);out.vc.push(x[2]);
+    out.vce.push(x[2]-x[1]);out.vbe.push(x[0]-x[1]);out.ib.push(r.iB);out.ic.push(r.iC);
+    out.vo.push(x[2]-q.VC);out.vin.push(x[0]-q.VB);
+  }
+  out.IS=IS;return out;
+}
+
+/* ---------- Excursão máxima (retas de carga) ---------- */
+function swing(p,q,a){
+  if(!a)return null;
+  const VCEsat=p.VCEsat;
+  const toSat=q.VCE-VCEsat;           // até a saturação
+  const toCut=q.IC*a.Rac;             // até o corte (iC = 0) ao longo da reta CA
+  const RLout=a.RL/a.Rac;             // fração de vce que aparece em vo
+  return {toSat,toCut,vceMax:Math.min(toSat,toCut),voMax:Math.min(toSat,toCut)*RLout,ICmaxAC:q.IC+q.VCE/a.Rac,VCEmaxAC:q.VCE+q.IC*a.Rac};
+}
+return {dc,ac,acClosed,largeSignal,swing,par,roOf};
+})();
+/*ENGINE-END*/
+(()=>{
+'use strict';
+try{if(window.self!==window.top)document.documentElement.classList.add('embed');}catch(e){document.documentElement.classList.add('embed');}
+const $=id=>document.getElementById(id);
+const store={get(k){try{return localStorage.getItem('tbjamp.'+k);}catch(e){return null;}},set(k,v){try{localStorage.setItem('tbjamp.'+k,v);}catch(e){}}};
+
+/* ---------- Formatação (pt-BR) ---------- */
+const MINUS='−';
+function sig(x,s=3){
+  if(!isFinite(x))return '∞';
+  if(x===0)return '0';
+  const t=Number(Number(x).toPrecision(s));
+  const str=Math.abs(t)>=1e-6?String(t):t.toExponential();
+  return str.replace('.',',').replace('-',MINUS);
+}
+function sigKeep(x,s=3){ // mantém zeros à direita (4,30)
+  if(x===0)return '0';let t=Number(x).toPrecision(s);if(/e/.test(t))t=String(Number(t));return t.replace('.',',').replace('-',MINUS);
+}
+const PRE=[[-12,'p'],[-9,'n'],[-6,'µ'],[-3,'m'],[0,''],[3,'k'],[6,'M'],[9,'G']];
+function engParts(v,s=3){
+  if(!isFinite(v))return{m:'∞',p:''};
+  if(v===0)return{m:'0',p:''};
+  let e=Math.floor(Math.log10(Math.abs(v))/3)*3;e=Math.max(-12,Math.min(9,e));
+  let m=v/Math.pow(10,e);
+  if(Math.abs(Number(m.toPrecision(s)))>=1000&&e<9){e+=3;m=v/Math.pow(10,e);}
+  return{m:sig(m,s),p:PRE.find(x=>x[0]===e)[1]};
+}
+const eng=(v,u='',s=3)=>{const r=engParts(v,s);return r.m==='∞'?'∞':`${r.m} ${r.p}${u}`;};
+const engN=(v,s=3)=>{const r=engParts(v,s);return r.m+r.p;};
+const engH=(v,u='',s=3)=>{const r=engParts(v,s);return r.m==='∞'?'∞':`${r.m}<small>${r.p}${u}</small>`;};
+function parseEng(str){
+  if(str==null)return NaN;
+  let s=String(str).trim().replace(/\s+/g,'').replace(/(Ω|Ω|ohms?|hz|v|a)$/i,'').replace(',','.').replace(/−/g,'-');
+  if(/^(inf|∞)$/i.test(s))return Infinity;
+  let m=s.match(/^(\d+)([pnuµmkKMGR])(\d+)$/); // 4k7
+  if(m)s=m[1]+'.'+m[3]+(m[2]==='R'?'':m[2]);
+  m=s.match(/^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)([pnuµmkKMG]?)$/);
+  if(!m)return NaN;
+  const mul={'':1,p:1e-12,n:1e-9,u:1e-6,'µ':1e-6,m:1e-3,k:1e3,K:1e3,M:1e6,G:1e9}[m[2]];
+  return parseFloat(m[1])*mul;
+}
+
+/* ---------- Estado ---------- */
+const P={topo:'emitter',VCC:20,RB:470e3,R1:56e3,R2:8.2e3,RF:250e3,RC:2.2e3,RE:560,CE:false,load:true,RO:1e3,Rs:0,
+  beta:120,VBE:.7,roMode:'val',ro:50e3,VA:100,T:25,n:1,VT:.026,VCEsat:.2,amp:.01,f:1000,approx:false,type:'npn'};
+const PRESETS={
+  e1:{name:'Exemplo 1: polarização fixa',topo:'fixed',VCC:12,RB:470e3,RC:3e3,CE:false,load:false,Rs:0,beta:100,VBE:.7,roMode:'val',ro:50e3,amp:.001},
+  e2:{name:'Exemplo 2: estável do emissor com carga e Cᴇ',topo:'emitter',VCC:20,RB:470e3,RC:2.2e3,RE:560,CE:true,load:true,RO:1e3,Rs:0,beta:120,VBE:.7,roMode:'val',ro:50e3,amp:.001},
+  e3:{name:'Exemplo 3: divisor de tensão com Cᴇ',topo:'divider',VCC:22,R1:56e3,R2:8.2e3,RC:6.8e3,RE:1.5e3,CE:true,load:false,Rs:0,beta:90,VBE:.7,roMode:'val',ro:50e3,amp:.001},
+  e4:{name:'Exemplo 4: estável do emissor com carga, sem Cᴇ',topo:'emitter',VCC:20,RB:470e3,RC:2.2e3,RE:560,CE:false,load:true,RO:1e3,Rs:0,beta:120,VBE:.7,roMode:'val',ro:50e3,amp:.01},
+  e5:{name:'Exemplo 5: divisor de tensão com fonte Rs e carga',topo:'divider',VCC:12,R1:47e3,R2:10e3,RC:2.7e3,RE:1e3,CE:true,load:true,RO:10e3,Rs:600,beta:150,VBE:.7,roMode:'va',VA:120,amp:.0015},
+  e6:{name:'Exemplo 6: realimentação do coletor',topo:'feedback',VCC:10,RF:250e3,RC:4.7e3,RE:1.2e3,CE:true,load:false,Rs:0,beta:90,VBE:.7,roMode:'val',ro:100e3,amp:.001},
+  e7:{name:'Exemplo 7: PNP com divisor de tensão',type:'pnp',topo:'divider',VCC:18,R1:47e3,R2:10e3,RC:2.4e3,RE:1.1e3,CE:true,load:false,Rs:0,beta:120,VBE:.7,roMode:'val',ro:60e3,amp:.001},
+  b41:{name:'Ex. 4.1: polarização fixa (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.001,topo:'fixed',VCC:12,RB:240e3,RC:2.2e3,beta:50},
+  m41:{name:'Probl. 4.1: polarização fixa (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.001,topo:'fixed',VCC:16,RB:510e3,RC:1.8e3,beta:120},
+  m511:{name:'Probl. 5.11: polarização fixa com rₒ',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.001,topo:'fixed',VCC:12,RB:220e3,RC:2.2e3,beta:60,roMode:'val',ro:20e3},
+  m534:{name:'Probl. 5.34: polarização fixa com carga',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.001,topo:'fixed',VCC:18,RB:680e3,RC:3.3e3,beta:100,load:true,RO:4.7e3},
+  m536:{name:'Probl. 5.36: polarização fixa com fonte Rs',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.001,topo:'fixed',VCC:12,RB:1e6,RC:3e3,beta:180,Rs:600},
+  b44:{name:'Ex. 4.4: estável do emissor (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'emitter',VCC:20,RB:430e3,RC:2e3,RE:1e3,beta:50},
+  m48:{name:'Probl. 4.8: estável do emissor (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'emitter',VCC:20,RB:270e3,RC:470,RE:2.2e3,beta:125},
+  b83:{name:'Ex. 8.3: estável do emissor sem Cᴇ',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'emitter',VCC:20,RB:470e3,RC:2.2e3,RE:560,beta:120,roMode:'val',ro:40e3},
+  b84:{name:'Ex. 8.4: estável do emissor com Cᴇ',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.001,topo:'emitter',VCC:20,RB:470e3,RC:2.2e3,RE:560,CE:true,beta:120,roMode:'val',ro:40e3},
+  m519:{name:'Probl. 5.19: estável do emissor com rₒ',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'emitter',VCC:20,RB:390e3,RC:2.2e3,RE:1.2e3,beta:140,roMode:'val',ro:20e3},
+  m540:{name:'Probl. 5.40: estável do emissor com fonte Rs e carga',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'emitter',VCC:18,RB:680e3,RC:3e3,RE:820,beta:110,load:true,RO:4.7e3,Rs:600},
+  b47:{name:'Ex. 4.7: divisor de tensão (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'divider',VCC:22,R1:39e3,R2:3.9e3,RC:10e3,RE:1.5e3,beta:140},
+  m415:{name:'Probl. 4.15: divisor de tensão (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'divider',VCC:16,R1:62e3,R2:9.1e3,RC:3.9e3,RE:680,beta:80},
+  m422:{name:'Probl. 4.22: divisor de tensão (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'divider',VCC:18,R1:39e3,R2:8.2e3,RC:3.3e3,RE:1e3,beta:120},
+  b85:{name:'Ex. 8.5: divisor de tensão sem Cᴇ',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'divider',VCC:16,R1:90e3,R2:10e3,RC:2.2e3,RE:680,beta:210,roMode:'val',ro:50e3},
+  m523:{name:'Probl. 5.23: divisor de tensão sem Cᴇ',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'divider',VCC:16,R1:430e3,R2:120e3,RC:4.7e3,RE:1.2e3,beta:200},
+  m538:{name:'Probl. 5.38: divisor de tensão com Cᴇ e carga',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.001,topo:'divider',VCC:16,R1:68e3,R2:16e3,RC:2.2e3,RE:750,CE:true,beta:100,load:true,RO:5.6e3},
+  m427:{name:'Probl. 4.27: realimentação do coletor (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'feedback',VCC:16,RF:270e3,RC:3.6e3,RE:1.2e3,beta:120},
+  m429:{name:'Probl. 4.29: realimentação do coletor (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'feedback',VCC:30,RF:550e3,RC:8.2e3,RE:1.8e3,beta:180},
+  m431:{name:'Probl. 4.31: realimentação do coletor (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,topo:'feedback',VCC:22,RF:470e3,RC:9.1e3,RE:9.1e3,beta:90},
+  m454:{name:'Probl. 4.54: PNP com polarização fixa (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.001,type:'pnp',topo:'fixed',VCC:12,RB:510e3,RC:3.3e3,beta:100},
+  m455:{name:'Probl. 4.55: PNP com divisor de tensão (CC)',grp:'livro',VBE:.7,Rs:0,load:false,CE:false,roMode:'inf',amp:.01,type:'pnp',topo:'divider',VCC:22,R1:82e3,R2:16e3,RC:2.2e3,RE:750,beta:220}
+};
+const TOPO={fixed:'Polarização fixa',emitter:'Polarização estável do emissor',divider:'Polarização por divisor de tensão',feedback:'Polarização por realimentação do coletor'};
+
+/* ---------- Campos ---------- */
+const FIELDS=[
+  {k:'VCC',fs:'fsCirc',lab:'Alimentação V<sub>CC</sub>',u:'V',min:2,max:40,step:.5},
+  {k:'RB',fs:'fsCirc',lab:'R<sub>B</sub>',u:'Ω',min:10e3,max:5e6,log:1,show:p=>p.topo==='fixed'||p.topo==='emitter'},
+  {k:'R1',fs:'fsCirc',lab:'R<sub>1</sub>',u:'Ω',min:1e3,max:1e6,log:1,show:p=>p.topo==='divider'},
+  {k:'R2',fs:'fsCirc',lab:'R<sub>2</sub>',u:'Ω',min:200,max:500e3,log:1,show:p=>p.topo==='divider'},
+  {k:'RF',fs:'fsCirc',lab:'R<sub>F</sub>',u:'Ω',min:5e3,max:5e6,log:1,show:p=>p.topo==='feedback'},
+  {k:'RC',fs:'fsCirc',lab:'R<sub>C</sub>',u:'Ω',min:100,max:100e3,log:1},
+  {k:'RE',fs:'fsCirc',lab:'R<sub>E</sub>',u:'Ω',min:10,max:20e3,log:1,show:p=>p.topo!=='fixed'},
+  {k:'CE',fs:'fsCirc2',type:'chk',lab:'Capacitor de desvio C<sub>E</sub> em paralelo com R<sub>E</sub>',show:p=>p.topo!=='fixed'},
+  {k:'load',fs:'fsCirc2',type:'chk',lab:'Carga R<sub>o</sub> conectada à saída'},
+  {k:'RO',fs:'fsCirc2',lab:'Carga R<sub>o</sub>',u:'Ω',min:10,max:1e6,log:1,show:p=>p.load},
+  {k:'Rs',fs:'fsCirc2',lab:'Resistência da fonte R<sub>s</sub>',u:'Ω',min:10,max:100e3,log:1,zero:1},
+  {k:'type',fs:'fsBjt',type:'sel',lab:'Tipo de transistor',opts:[['npn','NPN (alimentação +V꜀꜀)'.replace('꜀꜀','CC')],['pnp','PNP (alimentação −VCC)']]},
+  {k:'beta',fs:'fsBjt',lab:'Ganho de corrente β',u:'',min:20,max:400,step:1,plain:1},
+  {k:'VBE',fs:'fsBjt',lab:'V<sub>BE</sub> (junção em condução)',u:'V',min:.5,max:.85,step:.01,plain:1},
+  {k:'roMode',fs:'fsBjt',type:'sel',lab:'Resistência de saída r<sub>o</sub>',opts:[['val','valor fixo'],['va','pela tensão Early V<sub>A</sub>'.replace(/<\/?sub>/g,'')],['inf','r_o → ∞ (TBJ ideal)'.replace('r_o','rₒ')]]},
+  {k:'ro',fs:'fsBjt',lab:'r<sub>o</sub>',u:'Ω',min:5e3,max:2e6,log:1,show:p=>p.roMode==='val'},
+  {k:'VA',fs:'fsBjt',lab:'Tensão Early V<sub>A</sub> (r<sub>o</sub> ≅ V<sub>A</sub>/I<sub>CQ</sub>)',u:'V',min:10,max:400,step:1,plain:1,show:p=>p.roMode==='va'},
+  {k:'T',fs:'fsBjt',lab:'Temperatura da junção T',u:'°C',min:-20,max:125,step:1,plain:1,parse:x=>parseFloat(String(x).replace(',','.').replace(/[^0-9.+-]/g,''))},
+  {k:'n',fs:'fsBjt',lab:'Fator de idealidade n',u:'',min:1,max:2,step:.01,plain:1},
+  {k:'amp',fs:'fsSig',lab:'Amplitude de v<sub>s</sub> (pico)',u:'V',min:1e-4,max:2,log:1},
+  {k:'preset',fs:'presetBox',type:'preset',lab:'Exemplo:'}
+];
+const UI={};
+function fmtField(f,v){
+  if(f.disp)return f.disp(v);
+  if(f.plain)return sig(v,f.k==='beta'?4:3)+(f.u?' '+f.u:'');
+  if(f.zero&&v===0)return '0 '+f.u;
+  return eng(v,f.u);
+}
+function posOf(f,v){
+  if(f.log){if(f.zero&&v<=0)return 0;const t=Math.log(v/f.min)/Math.log(f.max/f.min);return Math.round(Math.max(0,Math.min(1,t))*1000);}
+  return Math.round(Math.max(0,Math.min(1,(v-f.min)/(f.max-f.min)))*1000);
+}
+function valOf(f,pos){
+  if(f.log){if(f.zero&&pos===0)return 0;const v=f.min*Math.pow(f.max/f.min,pos/1000);return Number(v.toPrecision(pos%10===0?2:3));}
+  const v=f.min+(f.max-f.min)*pos/1000;return Math.round(v/f.step)*f.step;
+}
+function buildControls(){
+  for(const f of FIELDS){
+    const fs=$(f.fs),d=document.createElement('div');
+    if(f.type==='chk'){
+      d.className='chk-wrap';d.innerHTML=`<label class="chk"><input type="checkbox" id="c_${f.k}"><span>${f.lab}</span></label>`;
+      fs.appendChild(d);const c=d.querySelector('input');c.checked=!!P[f.k];
+      c.addEventListener('change',()=>{P[f.k]=c.checked;sync();update();});
+      UI[f.k]={f,d,c};continue;
+    }
+    if(f.type==='sel'||f.type==='preset'){
+      d.className='sel';
+      const opts=f.type==='preset'?[['','— escolha —'],...Object.entries(PRESETS).map(([k,v])=>[k,v.name.replace('C_E','Cᴇ'),v.grp])]:f.opts;
+      const GRP={livro:'Exercícios do Boylestad (Ex. = livro, 7ª ed.; Probl. = solucionário, 11ª ed.)'};let html='',og=null;
+      for(const o of opts){if((o[2]||null)!==og){if(og)html+='</optgroup>';og=o[2]||null;if(og)html+=`<optgroup label="${GRP[og]}">`;}html+=`<option value="${o[0]}">${o[1]}</option>`;}
+      if(og)html+='</optgroup>';
+      d.innerHTML=`<label for="s_${f.k}">${f.lab}</label><select id="s_${f.k}">${html}</select>`;
+      fs.appendChild(d);const s=d.querySelector('select');
+      if(f.type==='sel'){s.value=P[f.k];s.addEventListener('change',()=>{P[f.k]=s.value;sync();update();});}
+      else s.addEventListener('change',()=>{if(s.value)loadPreset(s.value);});
+      UI[f.k]={f,d,s};continue;
+    }
+    d.className='fld';
+    d.innerHTML=`<label for="r_${f.k}"><span>${f.lab}</span><input type="text" id="t_${f.k}" inputmode="decimal" spellcheck="false" aria-label="${f.lab.replace(/<[^>]+>/g,'')}"></label><input type="range" id="r_${f.k}" min="0" max="1000" step="1">`;
+    fs.appendChild(d);
+    const r=d.querySelector('input[type=range]'),t=d.querySelector('input[type=text]');
+    r.addEventListener('input',()=>{P[f.k]=valOf(f,+r.value);t.value=fmtField(f,P[f.k]);t.classList.remove('err');update();});
+    const commit=()=>{let v=f.parse?f.parse(t.value):parseEng(t.value.replace(f.u==='V'?/V$/i:/$^/,''));
+      if(!(v>0||(f.zero&&v===0))||!isFinite(v)){t.classList.add('err');return;}
+      if(f.k==='beta')v=Math.round(v);
+      t.classList.remove('err');P[f.k]=v;r.value=posOf(f,v);t.value=fmtField(f,v);update();};
+    t.addEventListener('change',commit);t.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();commit();}});
+    UI[f.k]={f,d,r,t};
+  }
+}
+function sync(){
+  for(const f of FIELDS){const u=UI[f.k];if(!u)continue;
+    u.d.classList.toggle('hidden',!!(f.show&&!f.show(P)));
+    if(u.r){u.r.value=posOf(f,P[f.k]);u.t.value=fmtField(f,P[f.k]);u.t.classList.remove('err');}
+    else if(u.c)u.c.checked=!!P[f.k];
+    else if(u.s&&f.type==='sel')u.s.value=P[f.k];
+  }
+  document.querySelectorAll('nav.tabs a').forEach(a=>a.setAttribute('aria-current',a.dataset.t===P.topo?'page':'false'));
+}
+function loadPreset(k){const pr=PRESETS[k];P.type='npn';for(const [kk,v] of Object.entries(pr))if(kk!=='name'&&kk!=='grp')P[kk]=v;
+  if(location.hash!=='#'+P.topo)history.replaceState(null,'','#'+P.topo);sync();update();}
+
+/* ---------- MathML ---------- */
+const mi=x=>`<mi>${x}</mi>`,mn=x=>`<mn>${x}</mn>`,mo=x=>`<mo>${x}</mo>`;
+const sb=(b,s,up=1)=>`<msub><mi>${b}</mi><mi${up?' mathvariant="normal"':''}>${s}</mi></msub>`;
+const fr=(a,b)=>`<mfrac><mrow>${a}</mrow><mrow>${b}</mrow></mfrac>`;
+const pr=x=>`<mo>(</mo>${x}<mo>)</mo>`;
+const PAR='<mo>∥</mo>';
+const EQ=mo('='),APX=mo('≅'),IMP=mo('⇒'),PL=mo('+'),MI=mo('−'),DOT=mo('⋅');
+const S={VCC:sb('V','CC'),VBE:sb('V','BE'),VCE:sb('V','CE'),VB:sb('V','B'),VC:sb('V','C'),VE:sb('V','E'),IB:sb('I','B'),IC:sb('I','C'),ICp:`<msubsup><mi>I</mi><mi mathvariant="normal">C</mi><mo>′</mo></msubsup>`,IE:sb('I','E'),
+  RB:sb('R','B'),RC:sb('R','C'),RE:sb('R','E'),R1:sb('R','1'),R2:sb('R','2'),RF:sb('R','F'),RTh:sb('R','Th'),ETh:sb('E','Th'),RL:sb('R','L'),RO:sb('R','o',0),Rs:sb('R','s',0),
+  re:sb('r','e',0),ro:sb('r','o',0),b:mi('β'),Zi:sb('Z','i',0),Zo:sb('Z','o',0),Zb:sb('Z','B'),Av:sb('A','v',0),Ai:sb('A','i',0),Avs:sb('A','vs',0),VT:sb('V','T'),Rac:sb('R','ca',0),VCEsat:sb('V','CE(sat)'),ICsat:sb('I','C(sat)')};
+const N=(v,s=3)=>mn(engN(v,s));
+const R=(v,u,s=3)=>{const p=engParts(v,s);return `<mn>${p.m}</mn><mspace width="0.2em"></mspace><mi mathvariant="normal">${p.p}${u}</mi>`;};
+const RG=(v,s=4)=>mn(sig(v,s));
+// Quebra a equação em pedaços no nível superior (antes de =, ≅, ⇒ e entre equações lado a lado),
+// para que ela possa quebrar linha em telas estreitas em vez de exigir rolagem horizontal.
+function splitTop(x){
+  const segs=[];let cur='',depth=0,i=0;
+  const OPS=['<mo>=</mo>','<mo>≅</mo>','<mo>⇒</mo>'];
+  while(i<x.length){
+    if(x[i]==='<'){
+      const j=x.indexOf('>',i)+1,tag=x.slice(i,j);
+      if(depth===0){
+        const op=OPS.find(o=>x.startsWith(o,i));
+        if(op&&cur){segs.push(cur);cur='';}
+        if(tag.startsWith('<mspace')&&/width="(1|1\.2)em"/.test(tag)){const k=x.indexOf('</mspace>',i)+9;if(cur){segs.push(cur);cur='';}segs.push(null);i=k;continue;}
+      }
+      if(tag.startsWith('</'))depth--;else if(!tag.endsWith('/>'))depth++;
+      cur+=tag;i=j;
+    }else{cur+=x[i];i++;}
+  }
+  if(cur)segs.push(cur);
+  // agrupa: cada grupo separado por null é uma equação independente
+  const groups=[[]];for(const sg of segs){if(sg===null){if(groups[groups.length-1].length)groups.push([]);}else groups[groups.length-1].push(sg);}
+  return groups.filter(g=>g.length);
+}
+const math=x=>splitTop(x).map(g=>`<span class="eqw">${g.map(sg=>`<math displaystyle="true">${sg}</math>`).join('')}</span>`).join('');
+
+/* ---------- Cálculo ---------- */
+let q,a,cl,w,sw,thd=0,clip='';
+const PNP=()=>P.type==='pnp',SG=()=>PNP()?-1:1;
+function compute(){
+  q=ENG.dc(P);a=ENG.ac(P,q);cl=a?ENG.acClosed(P,q,a):null;sw=ENG.swing(P,q,a);
+  w=ENG.largeSignal(P,q,a,{amp:PNP()?-P.amp:P.amp,f:P.f,N:240,periods:2});
+  if(PNP()){for(const k of ['vs','vin','vo'])w[k]=w[k].map(v=>-v);} // espelho: PNP = −(NPN com −v_s)
+  // THD por DFT (2 períodos inteiros)
+  const n=w.vo.length-1,h=[];
+  for(let k=1;k<=10;k++){let re=0,im=0;const bin=2*k;for(let i=0;i<n;i++){re+=w.vo[i]*Math.cos(2*Math.PI*bin*i/n);im+=w.vo[i]*Math.sin(2*Math.PI*bin*i/n);}h.push(2*Math.hypot(re,im)/n);}
+  thd=h[0]>0?Math.sqrt(h.slice(1).reduce((s,x)=>s+x*x,0))/h[0]:0;w.h1=h[0];
+  const vceMin=Math.min(...w.vce),icMin=Math.min(...w.ic);
+  clip=q.region!=='active'?'':(vceMin<.25&&icMin<.03*q.IC)?'both':vceMin<.25?'sat':icMin<.03*q.IC?'cut':'';
+}
+
+/* ---------- Leituras ---------- */
+function updateReadouts(){
+  const act=q.region==='active',regTxt={active:'ativa',sat:'saturação',cutoff:'corte'}[q.region];
+  const c=(k,v,cls='')=>`<div class="ro ${cls}"><div class="k">${k}</div><div class="v">${v}</div></div>`;
+  const acv=(f)=>a?f():'—';
+  $('readouts').innerHTML=
+    c('I<sub>BQ</sub>',engH(q.IB,'A'))+c('I<sub>CQ</sub>',engH(q.region==='sat'?q.ICsat:q.IC,'A'))+c('V<sub>CEQ</sub>',q.region==='sat'?'≅ 0<small>V</small>':engH(SG()*q.VCE,'V'))+
+    `<div class="ro region" data-r="${q.region}"><div class="k">Região</div><div class="v">${regTxt}</div></div>`+
+    c('V<sub>B</sub>',engH(SG()*q.VB,'V'))+c('V<sub>C</sub>',engH(SG()*q.VC,'V'))+c('V<sub>E</sub>',engH(SG()*q.VE,'V'))+c('r<sub>e</sub> = nV<sub>T</sub>/I<sub>E</sub>',acv(()=>engH(a.re,'Ω',4)))+
+    c('Z<sub>i</sub>',acv(()=>engH(a.Zi,'Ω')),'acr')+c('Z<sub>o</sub>',acv(()=>engH(a.Zo,'Ω')),'acr')+c('A<sub>v</sub> = v<sub>o</sub>/v<sub>i</sub>',acv(()=>sig(a.Av,4)),'acr')+c(`A<sub>i</sub> = i<sub>o</sub>/i<sub>i</sub>${P.load?'':' (i<sub>o</sub> em R<sub>C</sub>)'}`,acv(()=>sig(a.Ai,4)),'acr');
+}
+function vu(v){return Math.abs(v)>=1?eng(v,'V',3):eng(v,'V',3);}
+function updateCaption(){
+  const cap=$('cap');cap.classList.toggle('bad',q.region!=='active'||!!clip);
+  if(q.region==='sat'){
+    cap.innerHTML=`<span class="tag">Transistor saturado</span>Com estes valores, a malha de saída exigiria V<sub>CE</sub> = ${eng(q.VCE,'V')} &lt; V<sub>CE(sat)</sub>. O TBJ satura: V<sub>CE</sub> ≅ 0 e I<sub>C</sub> ≅ I<sub>C(sat)</sub> = V<sub>CC</sub>/(R<sub>C</sub>${P.topo!=='fixed'?' + R<sub>E</sub>':''}) = ${eng(q.ICsat,'A')}, e I<sub>C</sub> = βI<sub>B</sub> deixa de valer. A análise de pequenos sinais não se aplica. ${P.topo==='divider'?'Diminua R<sub>2</sub> ou aumente R<sub>1</sub>':P.topo==='feedback'?'Aumente R<sub>F</sub>':'Aumente R<sub>B</sub>'} ou diminua R<sub>C</sub> para voltar à região ativa.`;return;}
+  if(q.region==='cutoff'){
+    cap.innerHTML=`<span class="tag">Transistor em corte</span>A tensão disponível na base não vence V<sub>BE</sub> = ${sig(P.VBE)} V (${P.topo==='divider'?`E<sub>Th</sub> = ${eng(q.ETh,'V')}`:'V<sub>CC</sub> menor que V<sub>BE</sub>'}), então I<sub>B</sub> = I<sub>C</sub> = 0 e V<sub>CE</sub> = V<sub>CC</sub>. Não há amplificação.`;return;}
+  const vo=Math.abs(a.Avs*P.amp);
+  let t=`<span class="tag">Ponto Q na região ativa · ${TOPO[P.topo].toLowerCase()}</span>`;
+  t+=`${PNP()?'TBJ PNP. ':''}V<sub>CEQ</sub> = ${eng(SG()*q.VCE,'V')} e I<sub>CQ</sub> = ${eng(q.IC,'A')}. Com v<sub>s</sub> = ${eng(P.amp,'V')} de pico${P.Rs>0?` e R<sub>s</sub> = ${eng(P.Rs,'Ω')}`:''}, o modelo linear prevê v<sub>o</sub> = ${eng(vo,'V')} de pico (A<sub>vs</sub> = ${sig(a.Avs,4)}), invertida em 180°. `;
+  if(sw)t+=`A maior excursão simétrica de v<sub>ce</sub> sem ceifar é ±${eng(sw.vceMax,'V')}, limitada pel${sw.toCut<sw.toSat?'o corte':'a saturação'}. `;
+  if(clip)t+=`<b>A saída está ceifando por ${clip==='sat'?'saturação':clip==='cut'?'corte':'saturação e por corte'}</b>: reduza a amplitude de v<sub>s</sub>${clip!=='both'?' ou mova o ponto Q':''}. `;
+  t+=`Potência dissipada no transistor só pela polarização CC (no ponto Q, ainda sem o sinal de entrada): P<sub>Q</sub> = ${eng(q.VCE*q.IC+P.VBE*q.IB,'W')}. Distorção harmônica total na simulação: ${sig(thd*100,2)}%.`;
+  cap.innerHTML=t;
+}
+
+/* ---------- Esquema (SVG) ---------- */
+const svgNS='http://www.w3.org/2000/svg';
+function L(x1,y1,x2,y2,c='w'){return `<line class="${c}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;}
+function PL_(pts,c='w'){return `<polyline class="${c}" points="${pts.map(p=>p.join(',')).join(' ')}"/>`;}
+function T(x,y,main,sub,cls='lb',anchor='start'){return `<text class="${cls}" x="${x}" y="${y}" text-anchor="${anchor}">${main}${sub?`<tspan class="sb" dy="4">${sub}</tspan>`:''}</text>`;}
+function TV(x,y,txt,anchor='start',cls='val'){return `<text class="${cls}" x="${x}" y="${y}" text-anchor="${anchor}">${txt}</text>`;}
+function res(x1,y1,x2,y2){
+  const dx=x2-x1,dy=y2-y1,len=Math.hypot(dx,dy),ux=dx/len,uy=dy/len,nx=-uy,ny=ux,bl=Math.min(44,len-8),s=(len-bl)/2;
+  const a=[x1+ux*s,y1+uy*s],b=[x2-ux*s,y2-uy*s];const pts=[a];const n=6;
+  for(let i=0;i<n;i++){const t=(i+.5)/n,amp=(i%2?-7:7);pts.push([a[0]+ux*bl*t+nx*amp,a[1]+uy*bl*t+ny*amp]);}
+  pts.push(b);
+  return L(x1,y1,a[0],a[1])+PL_(pts.map(p=>[+p[0].toFixed(1),+p[1].toFixed(1)]),'cp')+L(b[0],b[1],x2,y2);
+}
+function cap(x1,y1,x2,y2){
+  const dx=x2-x1,dy=y2-y1,len=Math.hypot(dx,dy),ux=dx/len,uy=dy/len,nx=-uy,ny=ux,mx=(x1+x2)/2,my=(y1+y2)/2,g=4,h=11;
+  return L(x1,y1,mx-ux*g,my-uy*g)+L(mx+ux*g,my+uy*g,x2,y2)+
+    L(mx-ux*g+nx*h,my-uy*g+ny*h,mx-ux*g-nx*h,my-uy*g-ny*h,'cp')+L(mx+ux*g+nx*h,my+uy*g+ny*h,mx+ux*g-nx*h,my+uy*g-ny*h,'cp');
+}
+function gnd(x,y){return L(x,y,x,y+8)+L(x-11,y+8,x+11,y+8)+L(x-7,y+12,x+7,y+12)+L(x-3,y+16,x+3,y+16);}
+function vcc(x,y){return L(x,y,x,y-10)+`<circle class="w" cx="${x}" cy="${y-14}" r="4"/>`;}
+function dot(x,y){return `<circle class="nd" cx="${x}" cy="${y}" r="3.2"/>`;}
+function term(x,y){return `<circle class="w" cx="${x}" cy="${y}" r="3.6" style="fill:var(--surface)"/>`;}
+function arrowHead(x,y,ang,cls='curf',sz=7){const a1=ang+Math.PI*0.85,a2=ang-Math.PI*0.85;
+  return `<polygon class="${cls}" points="${x},${y} ${(x+sz*Math.cos(a1)).toFixed(1)},${(y+sz*Math.sin(a1)).toFixed(1)} ${(x+sz*Math.cos(a2)).toFixed(1)},${(y+sz*Math.sin(a2)).toFixed(1)}"/>`;}
+function curArrow(x1,y1,x2,y2,cls='curl',hcls='curf'){return L(x1,y1,x2,y2,cls)+arrowHead(x2,y2,Math.atan2(y2-y1,x2-x1),hcls);}
+function npn(bx,by){
+  const bxr=bx+14,pnp=PNP();
+  return L(bx,by,bxr,by)+`<line class="cp" x1="${bxr}" y1="${by-19}" x2="${bxr}" y2="${by+19}" style="stroke-width:3.2"/>`+
+    PL_([[bxr,by-8],[bx+40,by-26],[bx+40,by-50]])+PL_([[bxr,by+8],[bx+40,by+26],[bx+40,by+50]])+
+    (pnp?arrowHead(bxr+3,by+10,Math.atan2(-18,-26),'fgf',9):arrowHead(bx+38,by+24.6,Math.atan2(18,26),'fgf',9))+`<circle cx="${bx+27}" cy="${by}" r="27" style="fill:none;stroke:var(--line);stroke-width:1.4"/>`;
+}
+function vsrc(x,cy){return `<circle class="cp" cx="${x}" cy="${cy}" r="15"/><path class="cp" d="M${x-8} ${cy} q4 -9 8 0 t8 0"/>`;}
+function depSrc(cx,cy,dir){
+  const h=14;let s=`<polygon class="cp" points="${cx-h},${cy} ${cx},${cy-h} ${cx+h},${cy} ${cx},${cy+h}"/>`;
+  if(dir==='left')s+=L(cx+7,cy,cx-5,cy,'cp')+arrowHead(cx-7,cy,Math.PI,'cpf',6);
+  else if(dir==='right')s+=L(cx-7,cy,cx+5,cy,'cp')+arrowHead(cx+7,cy,0,'cpf',6);
+  else s+=L(cx,cy-7,cx,cy+5,'cp')+arrowHead(cx,cy+7,Math.PI/2,'cpf',6);
+  return s;
+}
+function zArrow(x,y,dir,label){ // seta indicando impedância
+  const x2=dir>0?x+26:x-26;
+  return L(x,y,x2,y,'zil')+arrowHead(x2,y,dir>0?0:Math.PI,'zif',6)+T(dir>0?x:x2,y-6,'Z',label,'zi');
+}
+let view=store.get('view')||'full';
+function drawSchematic(){$('sch').innerHTML=schBody(view);}
+const mini=(body,vb,cap)=>`<figure><svg class="sch" viewBox="${vb}" role="img">${body}</svg>${cap?`<figcaption>${cap}</figcaption>`:''}</figure>`;
+function hlPath(pts,rev){ // destaque de malha com seta de sentido
+  const P_=rev?pts.slice().reverse():pts;let s=PL_(P_,'hl');
+  let best=0,bi=0;for(let i=0;i<P_.length-1;i++){const d=Math.hypot(P_[i+1][0]-P_[i][0],P_[i+1][1]-P_[i][1]);if(d>best){best=d;bi=i;}}
+  const a=P_[bi],b=P_[bi+1],mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
+  return s+arrowHead(mx+(b[0]-a[0])/best*8,my+(b[1]-a[1])/best*8,Math.atan2(b[1]-a[1],b[0]-a[0]),'hla',13);
+}
+function schBody(v,o={}){
+  const p=P,topo=p.topo,dcv=v==='dc';let s='';
+  if(v==='ac')return drawAC();
+  // trilho de VCC
+  const xB=240,xC=326,yB=210,yCn=130,yCt=160,yEt=260;
+  if(topo==='feedback'){s+=vcc(xC,36);}else{s+=L(xB,36,xC,36)+vcc(283,36);}
+  s+=T(topo==='feedback'?xC+10:291,20,PNP()?'−V':'V','CC')+TV(topo==='feedback'?xC+(PNP()?46:38):(PNP()?327:319),20,`= ${PNP()?'−':''}${sig(p.VCC)} V`);
+  // coletor
+  s+=res(xC,36,xC,112)+L(xC,112,xC,yCt)+T(xC-14,72,'R','C','lb','end')+TV(xC-14,88,eng(p.RC,'Ω'),'end');
+  s+=npn(286,yB);
+  // base: polarização
+  if(topo==='fixed'||topo==='emitter'){s+=res(xB,36,xB,yB)+T(xB-14,116,'R','B','lb','end')+TV(xB-14,132,eng(p.RB,'Ω'),'end');}
+  if(topo==='divider'){s+=res(xB,36,xB,yB)+T(xB-14,116,'R','1','lb','end')+TV(xB-14,132,eng(p.R1,'Ω'),'end')+res(xB,yB,xB,336)+gnd(xB,336)+T(xB-14,268,'R','2','lb','end')+TV(xB-14,284,eng(p.R2,'Ω'),'end');}
+  if(topo==='feedback'){s+=L(xB,yB,xB,yCn)+res(xB,yCn,xC,yCn)+T(283,yCn-14,'R','F','lb','middle')+TV(283,yCn+24,eng(p.RF,'Ω'),'middle')+dot(xC,yCn);}
+  s+=L(xB,yB,286,yB)+dot(xB,yB);
+  // emissor
+  const hasRE=topo!=='fixed';
+  if(hasRE){s+=L(xC,yEt,xC,282)+res(xC,282,xC,352)+gnd(xC,352)+T(xC-14,314,'R','E','lb','end')+TV(xC-14,330,eng(p.RE,'Ω'),'end');}
+  else s+=L(xC,yEt,xC,300)+gnd(xC,300);
+  if(!dcv){
+    // entrada
+    s+=vsrc(40,280)+L(40,265,40,yB)+L(40,295,40,318)+gnd(40,318)+T(62,285,'v','s')+TV(62,301,`${eng(p.amp,'V')} pk`);
+    if(p.Rs>0){s+=res(40,yB,120,yB)+T(80,yB-14,'R','s','lb','middle')+TV(80,yB+24,eng(p.Rs,'Ω'),'middle');}else s+=L(40,yB,120,yB);
+    s+=L(120,yB,150,yB)+cap(150,yB,182,yB)+L(182,yB,xB,yB)+T(166,yB-18,'C','1','lb','middle');
+    s+=T(200,yB-10,'v','i','lb','middle')+zArrow(196,yB+30,1,'i')+curArrow(100,yB-10,122,yB-10)+T(111,yB-17,'i','i','cur','middle');
+    // saída
+    s+=L(xC,yCn,420,yCn)+dot(xC,yCn)+cap(420,yCn,452,yCn)+T(436,yCn-18,'C','2','lb','middle')+L(452,yCn,560,yCn);
+    if(p.load){s+=res(560,yCn,560,300)+gnd(560,300)+T(574,212,'R','o')+TV(574,228,eng(p.RO,'Ω'))+curArrow(576,182,576,162)+T(582,176,'i','o','cur');}
+    else{s+=term(560,yCn)+TV(560,yCn+22,'sem carga','middle','note');}
+    s+=T(560,yCn-14,'v','o','lb','middle')+zArrow(530,yCn+44,-1,'o');
+    if(hasRE&&p.CE){s+=L(xC,268,400,268)+dot(xC,268)+cap(400,268,400,352)+gnd(400,352)+T(414,314,'C','E');}
+  }else{
+    // estubes dos capacitores (abertos em CC)
+    s+=L(xB,yB,206,yB)+`<g class="dim">${cap(176,yB,208,yB)}</g>`+TV(192,yB+26,'C₁ aberto','middle','note');
+    s+=L(xC,yCn,384,yCn)+dot(xC,yCn)+`<g class="dim">${cap(382,yCn,414,yCn)}</g>`+TV(398,yCn-16,'C₂ aberto','middle','note');
+    if(hasRE&&p.CE){s+=L(xC,268,396,268)+dot(xC,268)+`<g class="dim">${cap(396,268,396,304)}</g>`+TV(396,322,'Cᴇ aberto','middle','note');}
+    // correntes
+    const act=q.region==='active';
+    const ca=(x1,y1,x2,y2)=>PNP()?curArrow(x2,y2,x1,y1):curArrow(x1,y1,x2,y2); // PNP: correntes no sentido oposto
+    s+=ca(254,yB-9,276,yB-9)+T(262,yB-16,'I','B','cur','middle');
+    s+=ca(xC+10,142,xC+10,158)+T(xC+16,152,'I','C','cur');
+    s+=ca(xC+10,272,xC+10,288)+T(xC+16,286,'I','E','cur');
+    if(topo==='feedback')s+=ca(xC+10,yCn-30,xC+10,yCn-16)+T(xC+16,yCn-20,"I′",'C','cur')+ca(xB-10,yCn+28,xB-10,yCn+44)+T(xB-16,yCn+40,'I','B','cur','end');
+    if(topo==='divider')s+=ca(xB+10,150,xB+10,166)+T(xB+16,162,'I','1','cur')+ca(xB+10,236,xB+10,252)+T(xB+16,248,'I','2','cur');
+    if(topo==='fixed'||topo==='emitter')s+=ca(xB+10,150,xB+10,166)+T(xB+16,162,'I','B','cur');
+    if(o.hl){
+      const yE=topo==='fixed'?300:352;
+      const loops={in:topo==='feedback'?[[xC,36],[xC,yCn],[xB,yCn],[xB,yB],[300,yB],[xC,236],[xC,yE]]:[[xB,36],[xB,yB],[300,yB],[xC,236],[xC,yE]],
+        out:[[xC,36],[xC,yCt],[xC,yEt],[xC,yE]]};
+      s+=hlPath(loops[o.hl],PNP());
+    }
+    if(o.mini)return s;
+    // tabela de valores CC
+    const rows=[['I','B',eng(q.IB,'A')],['I','C',eng(q.region==='sat'?q.ICsat:q.IC,'A')],['I','E',eng(q.IE,'A')],['V','B',eng(SG()*q.VB,'V')],['V','C',eng(SG()*q.VC,'V')],['V','E',eng(SG()*q.VE,'V')],['V','CE',q.region==='sat'?'≅ 0 V':eng(SG()*q.VCE,'V')]];
+    if(topo==='divider')rows.unshift(['R','Th',eng(q.RTh,'Ω')],['E','Th',eng(SG()*q.ETh,'V')]);
+    let y=176-(rows.length-7)*10;
+    s+=`<rect x="452" y="${y-24}" width="176" height="${rows.length*21+16}" rx="8" style="fill:var(--accent-soft);stroke:none"/>`;
+    for(const r of rows){s+=T(466,y,r[0],r[1])+TV(612,y,'= '+r[2],'end','val');y+=21;}
+    s+=TV(540,y+4,act?'região ativa':q.region==='sat'?'saturação':'corte','middle',act?'acl':'zi');
+  }
+  return s;
+}
+function drawAC(){
+  const p=P,topo=p.topo,y=120,yg=300;let s='';
+  const bre=a?a.bre:p.beta*p.VT/Math.max(q.IE,1e-9);
+  // fonte
+  s+=vsrc(40,220)+L(40,205,40,y)+L(40,235,40,yg)+gnd(40,yg)+T(62,226,'v','s');
+  if(p.Rs>0){s+=res(40,y,112,y)+T(76,y-14,'R','s','lb','middle')+TV(76,y+24,eng(p.Rs,'Ω'),'middle');}else s+=L(40,y,112,y);
+  s+=L(112,y,180,y)+dot(150,y)+T(157,y-12,'B','','lb','start')+T(126,y-12,'v','i','lb','middle');
+  s+=curArrow(116,y+10,138,y+10)+T(127,y+27,'i','i','cur','middle');
+  s+=zArrow(104,y+66,1,'i');
+  // polarização em CA
+  if(topo==='fixed'||topo==='emitter'){s+=res(150,y,150,yg)+gnd(150,yg)+T(164,206,'R','B')+TV(164,222,eng(p.RB,'Ω'));}
+  if(topo==='divider'){s+=res(150,y,150,yg)+gnd(150,yg)+T(164,206,'R','Th')+TV(164,222,eng(q.RTh,'Ω'))+TV(164,238,'R₁ ∥ R₂','start','note');}
+  // βre
+  s+=res(180,y,270,y)+L(270,y,330,y)+dot(290,y)+T(225,y-16,'(β+1)r','e','lb','middle')+TV(225,y+26,eng(bre,'Ω',4),'middle');
+  const pnA=PNP(),cA=(x1,y1,x2,y2,c1,c2)=>pnA?curArrow(x2,y2,x1,y1,c1,c2):curArrow(x1,y1,x2,y2,c1,c2);
+  s+=cA(214,y+40,236,y+40,'curl','curf')+T(225,y+56,'i','b','cur','middle');
+  s+=T(296,y-10,'E','','lb','start');
+  // emissor
+  s+=cA(300,y+16,300,y+36)+T(306,y+32,'i','e','cur');
+  if(a&&a.REac>0){s+=res(290,y,290,yg)+gnd(290,yg)+T(276,214,'R','E','lb','end')+TV(276,230,eng(p.RE,'Ω'),'end');}
+  else{s+=L(290,y,290,yg-20)+gnd(290,yg-20)+TV(298,yg-30,topo==='fixed'?'emissor no terra':'Cᴇ em curto','start','note');}
+  // fonte dependente e ro
+  s+=L(330,y,361,y)+depSrc(375,y,pnA?'right':'left')+L(389,y,440,y)+T(375,y-22,'βi','b','lb','middle');
+  const roInf=!a||!isFinite(a.ro);
+  if(!roInf){s+=L(330,y,330,170)+res(330,170,420,170)+L(420,170,420,y)+dot(330,y)+dot(420,y)+T(375,158,'r','o','lb','middle')+TV(375,196,eng(a.ro,'Ω'),'middle');}
+  else s+=TV(375,170,'rₒ → ∞','middle','note');
+  // coletor
+  s+=dot(440,y)+T(433,y-12,'C','','lb','end')+L(440,y,580,y)+cA(468,y-9,448,y-9)+T(462,y-15,'i','c','cur','middle');
+  s+=dot(490,y)+res(490,y,490,yg)+gnd(490,yg)+T(504,206,'R','C')+TV(504,222,eng(p.RC,'Ω'));
+  if(p.load){s+=res(580,y,580,yg)+gnd(580,yg)+T(594,206,'R','o')+TV(594,222,eng(p.RO,'Ω'))+curArrow(596,y+62,596,y+42)+T(602,y+56,'i','o','cur');}
+  else s+=term(580,y)+TV(580,y+22,'sem carga','middle','note');
+  s+=T(580,y-12,'v','o','lb','middle')+zArrow(560,y+60,-1,'o');
+  if(topo==='feedback'){s+=L(150,y,150,56)+res(150,56,440,56)+L(440,56,440,y)+T(295,42,'R','F','lb','middle')+TV(295,80,eng(p.RF,'Ω'),'middle');}
+  if(!a)s+=`<rect x="140" y="330" width="360" height="34" rx="6" style="fill:var(--accent-soft)"/>`+TV(320,352,'TBJ fora da região ativa: modelo rₑ não se aplica','middle','zi');
+  if(a&&PNP())s+=TV(320,26,'PNP: correntes CA no sentido físico do PNP (opostas ao NPN)','middle','note');
+  else if(a)s+=TV(320,360,`rₑ = ${eng(a.re,'Ω',4)} · β = ${sig(p.beta,4)} · VCC e capacitores → terra/curto em CA`,'middle','note');
+  return s;
+}
+
+/* ---------- Desenhos auxiliares (modo com explicações) ---------- */
+function thevMinis(){
+  const p=P,pn=PNP(),ca=(x1,y1,x2,y2)=>pn?curArrow(x2,y2,x1,y1):curArrow(x1,y1,x2,y2);
+  const I2=Math.abs(q.VB)/p.R2,I1=(p.VCC-Math.abs(q.VB))/p.R1;
+  const vl=pn?'−V':'V';
+  // 1: divisor carregado pela base
+  let a1=vcc(60,24)+T(70,14,vl,'CC')+res(60,24,60,100)+res(60,100,60,176)+gnd(60,176)+dot(60,100)+L(60,100,150,100)+npn(150,100)+L(190,150,190,176)+gnd(190,176)+L(190,50,190,30)+TV(196,34,'→ RC','start','note');
+  a1+=T(34,66,'R','1','lb','end')+T(34,142,'R','2','lb','end')+ca(74,50,74,70)+T(80,64,'I','1','cur')+ca(74,128,74,148)+T(80,142,'I','2','cur')+ca(98,92,122,92)+T(110,84,'I','B','cur','middle')+T(66,94,'B','','lb','start');
+  const f1=mini(a1,'0 0 240 200',`<b>1. Por que não basta o divisor?</b> A base drena I<sub>B</sub>, então I<sub>1</sub> = I<sub>2</sub> + I<sub>B</sub>: as correntes em R<sub>1</sub> e R<sub>2</sub> não são iguais e a fórmula do divisor não vale. Aqui I<sub>1</sub> = ${eng(I1,'A')}, I<sub>2</sub> = ${eng(I2,'A')} e I<sub>B</sub> = ${eng(q.IB,'A')} (${sig(q.IB/I2*100,2)}% de I<sub>2</sub>).`);
+  // 2: R_Th com VCC zerada
+  let a2=L(40,60,190,60)+res(60,60,60,160)+gnd(60,160)+res(120,60,120,160)+gnd(120,160)+dot(60,60)+dot(120,60)+term(190,60)+T(190,48,'B','','lb','middle');
+  a2+=T(48,112,'R','1','lb','end')+T(108,112,'R','2','lb','end')+L(224,92,200,92,'zil')+arrowHead(198,92,Math.PI,'zif',6)+T(200,110,'R','Th','zi')+TV(120,198,'VCC zerada: R₁ vai ao terra','middle','note');
+  const f2=mini(a2,'0 0 240 206',`<b>2. R<sub>Th</sub>:</b> zera-se a fonte (V<sub>CC</sub> vira terra) e olha-se para dentro do nó B com a base desconectada: R<sub>1</sub> e R<sub>2</sub> ficam em paralelo. R<sub>Th</sub> = R<sub>1</sub> ∥ R<sub>2</sub> = ${eng(q.RTh,'Ω')}.`);
+  // 3: E_Th com base aberta
+  let a3=vcc(60,24)+T(70,14,vl,'CC')+res(60,24,60,100)+res(60,100,60,176)+gnd(60,176)+dot(60,100)+L(60,100,160,100)+term(160,100)+T(34,66,'R','1','lb','end')+T(34,142,'R','2','lb','end');
+  a3+=ca(74,50,74,70)+T(80,64,'I','1','cur')+ca(74,128,74,148)+T(80,142,'I','1','cur')+T(170,96,'E','Th','lb','start')+TV(150,124,'(base aberta)','start','note');
+  const f3=mini(a3,'0 0 240 200',`<b>3. E<sub>Th</sub>:</b> com a base aberta, a mesma corrente passa por R<sub>1</sub> e R<sub>2</sub> e aí sim vale o divisor: E<sub>Th</sub> = ${pn?'−':''}V<sub>CC</sub>R<sub>2</sub>/(R<sub>1</sub> + R<sub>2</sub>) = ${eng(SG()*q.ETh,'V')}.`);
+  // 4: circuito equivalente
+  let a4=`<circle class="cp" cx="30" cy="130" r="14"/>`+TV(30,126,'+','middle','val')+TV(30,142,'−','middle','val')+L(30,116,30,90)+L(30,144,30,182)+gnd(30,182)+res(30,90,112,90)+L(112,90,120,90)+npn(120,90)+L(160,40,160,22)+TV(166,26,'→ RC, VCC','start','note');
+  a4+=res(160,140,160,182)+gnd(160,182)+T(50,152,'E','Th','lb','start')+TV(50,168,(pn?'−':'')+sig(q.ETh)+' V','start','note')+T(71,76,'R','Th','lb','middle')+T(174,166,'R','E','lb','start')+ca(48,100,70,100)+T(60,116,'I','B','cur','middle')+ca(170,146,170,160)+T(176,150,'I','E','cur');
+  a4+=hlPath([[30,182],[30,90],[120,90],[134,98],[160,116],[160,182]],pn);
+  const f4=mini(a4,'0 0 240 200',`<b>4. Circuito equivalente:</b> E<sub>Th</sub> em série com R<sub>Th</sub> na base. A queda R<sub>Th</sub>I<sub>B</sub> = ${eng(q.RTh*q.IB,'V')} é exatamente o erro que o divisor simples cometeria: ele daria V<sub>B</sub> = ${eng(SG()*q.ETh,'V')}, mas o valor real é ${eng(SG()*Math.abs(q.VB),'V')}.${pn?` No PNP, E<sub>Th</sub> é negativo (o polo + fica ${sig(Math.abs(q.ETh))} V abaixo do terra) e I<sub>B</sub> sai da base, percorrendo a malha no sentido oposto ao do NPN.`:''}`);
+  return [f1,f2,f3,f4];
+}
+function zoMini(){
+  const p=P,REac=a.REac,roInf=!isFinite(a.ro);
+  let s=L(20,60,20,160)+gnd(20,160)+TV(26,176,'vᵢ = 0','start','note')+res(20,60,96,60)+T(58,46,'(β+1)r','e','lb','middle')+dot(110,60)+L(96,60,110,60)+T(110,46,'E','','lb','middle');
+  s+=REac>0?res(110,60,110,160)+gnd(110,160)+T(124,118,'R','E'):L(110,60,110,140)+gnd(110,140);
+  s+=`<g class="dim">${depSrc(170,24,PNP()?'right':'left')}</g>`+TV(170,8,'βib = 0 (aberta)','middle','note');
+  if(!roInf)s+=L(110,60,130,60)+res(130,60,210,60)+L(210,60,230,60)+T(170,84,'r','o','lb','middle');
+  else s+=TV(170,84,'rₒ → ∞','middle','note');
+  s+=dot(230,60)+T(230,46,'C','','lb','middle')+L(230,60,300,60)+dot(260,60)+res(260,60,260,160)+gnd(260,160)+T(274,118,'R','C')+term(300,60)+zArrow(330,100,-1,'o');
+  return `<div class="minis">${mini(s,'0 -10 350 200',`Com v<sub>i</sub> = 0 (base no terra CA), adota-se i<sub>b</sub> ≅ 0 e a fonte βi<sub>b</sub> abre. Olhando a partir da saída: R<sub>C</sub> em paralelo com o caminho ${roInf?'(inexistente com r<sub>o</sub> → ∞)':'r<sub>o</sub> + '+(REac>0?'R<sub>E</sub> ∥ (β + 1)r<sub>e</sub>':'0 (emissor no terra)')}.`)}</div>`;
+}
+/* ---------- Passo a passo ---------- */
+let stepTab=store.get('step')||'dc';
+let nextDer='';
+const derM=(...xs)=>xs.map(x=>`<div class="m">${math(x)}</div>`).join('');
+const derP=t=>`<p>${t}</p>`;
+function stp(title,ex,m,cls='',simps=[]){
+  const dm=m.filter(x=>x.startsWith('§')).map(x=>x.slice(1)),fm=m.filter(x=>!x.startsWith('§'));
+  let der=nextDer;nextDer='';
+  if(dm.length)der+=derM(...dm);
+  const derH=der?`<div class="ex der"><span class="dh">Dedução</span>${der}</div>`:'';
+  return `<div class="st ${cls}"><h3>${title}</h3>${ex?`<div class="ex">${ex}</div>`:''}${derH}${simps.length?'<div class="lvl">Forma completa</div>':''}${fm.map(x=>`<div class="m">${math(x)}</div>`).join('')}${simps.map(simpH).join('')}</div>`;
+}
+function pctTxt(v,ex){if(v==null||ex==null||!isFinite(v)||!isFinite(ex)||ex===0)return null;const e=Math.abs(v-ex)/Math.abs(ex)*100;return e<0.01?'&lt; 0,01%':sig(e,2)+'%';}
+function simpH(s){
+  const e=pctTxt(s.v,s.ex);
+  return `<div class="simp${s.ok?'':' no'}"><div class="sh"><span class="sn">${s.name}</span><span class="sv">${s.ok?'✓ vale aqui':'⚠ não vale aqui'}: ${s.cond}</span>${e?`<span class="se">diferença para a forma completa: ${e}</span>`:''}</div><p class="why">${s.why}</p>${s.m.map(x=>`<div class="m">${math(x)}</div>`).join('')}</div>`;
+}
+// condições usuais
+const RATIO=10,BETAOK=20;
+const condBeta=b=>({ok:b>=BETAOK,cond:`β = ${sig(b,4)} (erro relativo ≈ 1/β = ${sig(100/b,2)}%)`});
+const condRatio=(x,y,tx,ty)=>{const r=x/y;return{ok:r>=RATIO,cond:`${tx}/${ty} = ${isFinite(r)?sig(r,3):'∞'} ${r>=RATIO?'≥':'&lt;'} 10`};};
+const WHY={
+  beta:`Como β ≫ 1 (tipicamente de 50 a 400 em transistores de pequeno sinal), somar 1 a β muda o resultado em cerca de 1/β, menos de 2% nos casos usuais.`,
+  ieic:`I<sub>E</sub> = I<sub>C</sub> + I<sub>B</sub> e I<sub>B</sub> = I<sub>C</sub>/β é muito menor que I<sub>C</sub>. Por isso, com β ≫ 1, as correntes de emissor e de coletor são praticamente iguais.`
+};
+const RPI=()=>`${pr(S.b+PL+mn(1))}${S.re}`;
+function dcSteps(){
+  const p=P,t=p.topo,b=p.beta;let h='';
+  const RE=t==='fixed'?0:p.RE;
+  h+=stp('0. Circuito equivalente CC',`Em CC a frequência é zero, então a reatância dos capacitores é X<sub>C</sub> = 1/(ωC) → ∞: <b>todos os capacitores viram circuitos abertos</b>. A fonte de sinal, R<sub>s</sub> e a carga R<sub>o</sub> ficam isoladas e só resta o circuito de polarização (veja a vista “Equivalente CC”). Usamos três relações do TBJ na região ativa: I<sub>E</sub> = I<sub>C</sub> + I<sub>B</sub>, I<sub>C</sub> = βI<sub>B</sub> e V<sub>BE</sub> ≅ ${sig(p.VBE)} V (junção base-emissor de silício em condução).`,
+    [`${mo('ω')}${EQ}${mn(0)}${IMP}${sb('X','C')}${EQ}${fr(mn(1),mo('ω')+mi('C'))}${mo('→')}${mo('∞')}`,`${S.IE}${EQ}${S.IC}${PL}${S.IB}<mspace width="1em"></mspace>${S.IC}${EQ}${S.b}${S.IB}<mspace width="1em"></mspace>${S.IE}${EQ}${pr(S.b+PL+mn(1))}${S.IB}<mspace width="1em"></mspace>${S.VBE}${APX}${mn(sig(p.VBE))}<mspace width="0.2em"></mspace><mi mathvariant="normal">V</mi>`]);
+  if(PNP())h+=`<div class="st pnp"><h3>TBJ PNP</h3><p class="why">As junções e os portadores são invertidos: a junção emissor-base fica em direta com V<sub>EB</sub> ≅ ${sig(p.VBE)} V, a alimentação é −V<sub>CC</sub> e as correntes I<sub>B</sub> e I<sub>C</sub> <b>saem</b> da base e do coletor, enquanto I<sub>E</sub> entra no emissor. Escrevendo as LKT com essas polaridades, as equações abaixo ficam idênticas às do NPN, trocando V<sub>BE</sub> por V<sub>EB</sub> e V<sub>CE</sub> por V<sub>EC</sub> = −V<sub>CE</sub>. Ao final, V<sub>CE</sub> resulta negativo.</p></div>`;
+  if(t==='divider'){
+    const tm=thevMinis();
+    nextDer=derP('O divisor R<sub>1</sub>–R<sub>2</sub> não está “sem carga”: a base do transistor retira corrente do nó central. Por isso não podemos simplesmente calcular V<sub>B</sub> pela regra do divisor de tensão. O teorema de Thévenin troca V<sub>CC</sub>, R<sub>1</sub> e R<sub>2</sub> por uma única fonte E<sub>Th</sub> em série com R<sub>Th</sub>, que reproduz exatamente o efeito do divisor sobre a base, com ou sem corrente de base.')+`<div class="minis">${tm.slice(0,3).join('')}</div>`;
+    h+=stp('1. Equivalente de Thévenin da base',`O divisor R<sub>1</sub>–R<sub>2</sub> é substituído pelo seu equivalente de Thévenin visto da base: R<sub>Th</sub> com as fontes zeradas (R<sub>1</sub> em paralelo com R<sub>2</sub>) e E<sub>Th</sub> igual à tensão em R<sub>2</sub> com a base aberta. Assim a malha de entrada fica igual à do circuito estável do emissor.`,
+      [`${S.RTh}${EQ}${S.R1}${PAR}${S.R2}${EQ}${fr(S.R1+S.R2,S.R1+PL+S.R2)}${EQ}${fr(N(p.R1)+DOT+N(p.R2),N(p.R1)+PL+N(p.R2))}${EQ}${R(q.RTh,'Ω')}`,
+       `${S.ETh}${EQ}${S.VCC}${fr(S.R2,S.R1+PL+S.R2)}${EQ}${mn(sig(p.VCC))}${DOT}${fr(N(p.R2),N(p.R1)+PL+N(p.R2))}${EQ}${R(q.ETh,'V')}`]);
+  }
+  const n0=t==='divider'?2:1;
+  const loopCap=w=>w==='in'?`Malha de entrada (destacada), percorrida no sentido de I<sub>B</sub>.`:`Malha de saída (destacada), percorrida no sentido de I<sub>C</sub>.`;
+  const loopMini=w=>`<div class="minis">${mini(schBody('dc',{mini:true,hl:w}),'0 0 440 372',loopCap(w))}</div>`;
+  let IBex;
+  nextDer=t==='divider'?`<div class="minis">${thevMinis().slice(-1)[0]}</div>`+derP('Percorrendo a malha de entrada do circuito equivalente de Thévenin e somando as tensões (LKT):')
+    :loopMini('in')+derP(t==='feedback'?'Primeiro a LKC no nó do coletor: a corrente que desce por R<sub>C</sub> alimenta o coletor e também R<sub>F</sub>, então I′<sub>C</sub> = I<sub>C</sub> + I<sub>B</sub> = I<sub>E</sub>. Depois a LKT na malha destacada:':t==='fixed'?'Somando as tensões ao longo da malha destacada (LKT), com quedas positivas no sentido da corrente, e isolando I<sub>B</sub>:':'Somando as tensões ao longo da malha destacada (LKT) e, em seguida, substituindo I<sub>E</sub> = (β + 1)I<sub>B</sub> para deixar uma só incógnita:');
+  if(t!=='fixed'&&t!=='feedback')nextDer+='';
+  if(t==='fixed'){
+    IBex=(p.VCC-p.VBE)/p.RB;
+    h+=stp(`${n0}. LKT na malha de entrada`,`A corrente de base sai de V<sub>CC</sub>, atravessa R<sub>B</sub> e a junção base-emissor. Como V<sub>CC</sub>, R<sub>B</sub> e V<sub>BE</sub> são fixos, I<sub>B</sub> fica fixa: daí o nome polarização fixa.`,
+      [`§${MI}${S.VCC}${PL}${S.RB}${S.IB}${PL}${S.VBE}${EQ}${mn(0)}`,`${S.IB}${EQ}${fr(S.VCC+MI+S.VBE,S.RB)}${EQ}${fr(mn(sig(p.VCC))+MI+mn(sig(p.VBE)),N(p.RB))}${EQ}${R(IBex,'A')}`]);
+  }else if(t==='feedback'){
+    IBex=(p.VCC-p.VBE)/(p.RF+(b+1)*(p.RC+RE));const IBs=(p.VCC-p.VBE)/(p.RF+b*(p.RC+RE));
+    h+=stp(`${n0}. LKT na malha de entrada`,`Pela LKC no nó do coletor, a corrente em R<sub>C</sub> é I′<sub>C</sub> = I<sub>C</sub> + I<sub>B</sub> = I<sub>E</sub>. A malha de entrada passa por R<sub>C</sub>, R<sub>F</sub>, a junção BE e R<sub>E</sub>. Se I<sub>C</sub> tende a aumentar, V<sub>C</sub> cai e reduz a corrente em R<sub>F</sub>: é uma realimentação negativa ainda mais forte que a do resistor de emissor.`,
+      [`§${MI}${S.VCC}${PL}${S.ICp}${S.RC}${PL}${S.IB}${S.RF}${PL}${S.VBE}${PL}${S.IE}${S.RE}${EQ}${mn(0)}<mspace width="1em"></mspace>${S.ICp}${EQ}${S.IE}${EQ}${pr(S.b+PL+mn(1))}${S.IB}`,
+       `${S.IB}${EQ}${fr(S.VCC+MI+S.VBE,S.RF+PL+pr(S.b+PL+mn(1))+pr(S.RC+PL+S.RE))}${EQ}${fr(mn(sig(p.VCC))+MI+mn(sig(p.VBE)),N(p.RF)+PL+mn(sig(b+1,4))+DOT+pr(N(p.RC)+PL+N(RE)))}${EQ}${R(IBex,'A')}`],'',
+      [{name:'β ≫ 1 ⇒ β + 1 ≅ β',...condBeta(b),why:WHY.beta+' Com isso, I<sub>C</sub>′ ≅ I<sub>C</sub> e o fator que multiplica (R<sub>C</sub> + R<sub>E</sub>) passa a ser β.',v:IBs,ex:IBex,
+        m:[`${S.IB}${APX}${fr(S.VCC+MI+S.VBE,S.RF+PL+S.b+pr(S.RC+PL+S.RE))}${EQ}${R(IBs,'A')}`]}]);
+  }else{
+    const src=t==='divider'?S.ETh:S.VCC,rb=t==='divider'?S.RTh:S.RB,srcv=t==='divider'?q.ETh:p.VCC,rbv=t==='divider'?q.RTh:p.RB;
+    IBex=(srcv-p.VBE)/(rbv+(b+1)*RE);const IBs=(srcv-p.VBE)/(rbv+b*RE);
+    const simps=[{name:'β ≫ 1 ⇒ β + 1 ≅ β',...condBeta(b),why:WHY.beta,v:IBs,ex:IBex,m:[`${S.IB}${APX}${fr(src+MI+S.VBE,rb+PL+S.b+S.RE)}${EQ}${R(IBs,'A')}`]}];
+    if(t==='divider'){
+      const IEa=(q.ETh-p.VBE)/RE,c=condRatio((b+1)*RE,p.R2,'(β+1)R<sub>E</sub>','R<sub>2</sub>');
+      simps.push({name:'Método aproximado: base não carrega o divisor',...c,why:`Visto da base, R<sub>E</sub> aparece multiplicado por (β + 1). Se essa resistência refletida for pelo menos 10 vezes R<sub>2</sub>, a corrente de base é desprezível frente à corrente do divisor, a queda R<sub>Th</sub>I<sub>B</sub> some e V<sub>B</sub> ≅ E<sub>Th</sub>. Daí sai I<sub>E</sub> sem precisar de β: é por isso que o ponto Q deste circuito quase não depende de β.`,v:IEa,ex:(b+1)*IBex,
+        m:[`${S.VB}${APX}${S.ETh}${EQ}${R(q.ETh,'V')}${IMP}${S.VE}${EQ}${S.VB}${MI}${S.VBE}${IMP}${S.IE}${APX}${fr(S.ETh+MI+S.VBE,S.RE)}${EQ}${R(IEa,'A')}`]});
+    }
+    h+=stp(`${n0}. LKT na malha de entrada`,`Na malha de entrada aparece também a queda I<sub>E</sub>R<sub>E</sub>. Substituindo I<sub>E</sub> = (β + 1)I<sub>B</sub>, o resistor de emissor aparece “refletido” na base multiplicado por (β + 1). Se β aumentar (com a temperatura, por exemplo), I<sub>B</sub> diminui e compensa: realimentação negativa que estabiliza o ponto Q.`,
+      [`§${MI}${src}${PL}${rb}${S.IB}${PL}${S.VBE}${PL}${S.IE}${S.RE}${EQ}${mn(0)}`,`§${MI}${src}${PL}${rb}${S.IB}${PL}${S.VBE}${PL}${pr(S.b+PL+mn(1))}${S.IB}${S.RE}${EQ}${mn(0)}`,
+       `${S.IB}${EQ}${fr(src+MI+S.VBE,rb+PL+pr(S.b+PL+mn(1))+S.RE)}${EQ}${fr(mn(sig(srcv,4))+MI+mn(sig(p.VBE)),N(rbv)+PL+mn(sig(b+1,4))+DOT+N(RE))}${EQ}${R(IBex,'A')}`],'',simps);
+  }
+  if(q.region==='cutoff'){
+    h+=stp(`${n0+1}. Transistor em corte`,`O numerador ficou negativo ou nulo: a tensão disponível não polariza diretamente a junção base-emissor. Logo I<sub>B</sub> = I<sub>C</sub> = 0 e não há amplificação.`,[`${S.IB}${EQ}${S.IC}${EQ}${mn(0)}${IMP}${S.VCE}${EQ}${S.VCC}${EQ}${R(p.VCC,'V')}`],'warn');
+    return h;
+  }
+  h+=stp(`${n0+1}. Correntes de coletor e de emissor`,`Na região ativa a corrente de coletor é a de base amplificada por β, e a de emissor é a soma das duas.`,
+    [`${S.IC}${EQ}${S.b}${S.IB}${EQ}${mn(sig(b,4))}${DOT}${N(IBex)}${EQ}${R(b*IBex,'A')}`,`${S.IE}${EQ}${S.IC}${PL}${S.IB}${EQ}${pr(S.b+PL+mn(1))}${S.IB}${EQ}${R((b+1)*IBex,'A')}`],'',
+    [{name:'β ≫ 1 ⇒ I<sub>E</sub> ≅ I<sub>C</sub>',...condBeta(b),why:WHY.ieic,v:b*IBex,ex:(b+1)*IBex,m:[`${S.IE}${APX}${S.IC}${EQ}${R(b*IBex,'A')}`]}]);
+  // malha de saída
+  nextDer=loopMini('out')+derP(t==='feedback'?'LKT na malha destacada, lembrando que por R<sub>C</sub> passa I′<sub>C</sub> = I<sub>E</sub>, e isolando V<sub>CE</sub>:':'LKT na malha destacada e isolando V<sub>CE</sub>:');
+  const VCEs=p.VCC-q.IC*(p.RC+RE);
+  if(t==='fixed'){
+    h+=stp(`${n0+2}. LKT na malha de saída`,`A malha de saída vai de V<sub>CC</sub> ao terra passando por R<sub>C</sub> e pelo transistor (V<sub>CE</sub>). Note que I<sub>C</sub> não depende de R<sub>C</sub>: mudar R<sub>C</sub> só altera V<sub>CE</sub>, enquanto o TBJ permanecer na região ativa.`,
+      [`§${MI}${S.VCC}${PL}${S.IC}${S.RC}${PL}${S.VCE}${EQ}${mn(0)}`,`${S.VCE}${EQ}${S.VCC}${MI}${S.IC}${S.RC}${EQ}${mn(sig(p.VCC))}${MI}${N(q.IC)}${DOT}${N(p.RC)}${EQ}${R(q.VCE,'V')}`]);
+  }else if(t==='feedback'){
+    h+=stp(`${n0+2}. LKT na malha de saída`,`A corrente em R<sub>C</sub> é I′<sub>C</sub> = I<sub>E</sub>, e a mesma I<sub>E</sub> passa por R<sub>E</sub>.`,
+      [`§${MI}${S.VCC}${PL}${S.ICp}${S.RC}${PL}${S.VCE}${PL}${S.IE}${S.RE}${EQ}${mn(0)}`,`${S.VCE}${EQ}${S.VCC}${MI}${S.IE}${pr(S.RC+PL+S.RE)}${EQ}${mn(sig(p.VCC))}${MI}${N(q.IE)}${DOT}${pr(N(p.RC)+PL+N(RE))}${EQ}${R(q.VCE,'V')}`],'',
+      [{name:'β ≫ 1 ⇒ I<sub>E</sub> ≅ I<sub>C</sub>',...condBeta(b),why:WHY.ieic,v:VCEs,ex:q.VCE,m:[`${S.VCE}${APX}${S.VCC}${MI}${S.IC}${pr(S.RC+PL+S.RE)}${EQ}${R(VCEs,'V')}`]}]);
+  }else{
+    h+=stp(`${n0+2}. LKT na malha de saída`,`A malha de saída vai de V<sub>CC</sub> ao terra passando por R<sub>C</sub>, pelo transistor (V<sub>CE</sub>) e por R<sub>E</sub>. Note que I<sub>C</sub> não depende de R<sub>C</sub>: mudar R<sub>C</sub> só altera V<sub>CE</sub>, enquanto o TBJ permanecer na região ativa.`,
+      [`§${MI}${S.VCC}${PL}${S.IC}${S.RC}${PL}${S.VCE}${PL}${S.IE}${S.RE}${EQ}${mn(0)}`,`${S.VCE}${EQ}${S.VCC}${MI}${S.IC}${S.RC}${MI}${S.IE}${S.RE}${EQ}${mn(sig(p.VCC))}${MI}${N(q.IC)}${DOT}${N(p.RC)}${MI}${N(q.IE)}${DOT}${N(RE)}${EQ}${R(q.VCE,'V')}`],'',
+      [{name:'β ≫ 1 ⇒ I<sub>E</sub> ≅ I<sub>C</sub>',...condBeta(b),why:WHY.ieic+' A malha de saída fica com uma única corrente.',v:VCEs,ex:q.VCE,m:[`${S.VCE}${APX}${S.VCC}${MI}${S.IC}${pr(S.RC+PL+S.RE)}${EQ}${R(VCEs,'V')}`]}]);
+  }
+  if(t!=='fixed')h+=stp(`${n0+3}. Tensões nos terminais (em relação ao terra)`,`Úteis para medir o circuito na bancada com um multímetro.${PNP()?' No PNP com alimentação −V<sub>CC</sub>, todas as tensões de nó são negativas: a corrente de emissor sai do terra, sobe por R<sub>E</sub> e entra no emissor.':''}`,
+    [PNP()?`${S.VE}${EQ}${MI}${S.IE}${S.RE}${EQ}${R(-q.VE,'V')}<mspace width="1em"></mspace>${S.VB}${EQ}${S.VE}${MI}${S.VBE}${EQ}${R(-q.VB,'V')}<mspace width="1em"></mspace>${S.VC}${EQ}${S.VE}${MI}${S.VCE}${EQ}${R(-(q.VCE+q.VE),'V')}`
+     :`${S.VE}${EQ}${S.IE}${S.RE}${EQ}${R(q.VE,'V')}<mspace width="1em"></mspace>${S.VB}${EQ}${S.VE}${PL}${S.VBE}${EQ}${R(q.VB,'V')}<mspace width="1em"></mspace>${S.VC}${EQ}${S.VCE}${PL}${S.VE}${EQ}${R(q.VCE+q.VE,'V')}`]);
+  let nn=t==='fixed'?n0+3:n0+4;
+  if(q.region==='sat'){
+    h+=stp(`${nn}. Verificação: transistor saturado!`,`O valor calculado de V<sub>CE</sub> é menor que V<sub>CE(sat)</sub> ≈ ${sig(p.VCEsat)} V. Isso é impossível na região ativa: o transistor saturou (V<sub>CE</sub> ≅ 0, comporta-se como um curto entre coletor e emissor) e I<sub>C</sub> passa a ser limitada pelo circuito externo, I<sub>C(sat)</sub>.`,
+      [`${S.VCE}${mo('&lt;')}${S.VCEsat}${IMP}${S.ICsat}${APX}${fr(S.VCC,t==='fixed'?S.RC:S.RC+PL+S.RE)}${EQ}${R(q.ICsat,'A')}`],'warn');
+    return h;
+  }
+  if(PNP())h+=stp(`${nn}. Polaridade no PNP`,'',[`${sb('V','CE')}${EQ}${MI}${sb('V','EC')}${EQ}${R(-q.VCE,'V')}<mspace width="1em"></mspace>${sb('V','BE')}${EQ}${MI}${sb('V','EB')}${EQ}${R(-p.VBE,'V')}`]);
+  h+=stp(`${nn}. Verificação da região de operação`,`O resultado só vale se o TBJ estiver na região ativa: junção BE em direta e junção BC em reversa, o que equivale a V<sub>CE</sub> &gt; V<sub>CE(sat)</sub> ≈ ${sig(p.VCEsat)} V.`,
+    [`${S.VCE}${EQ}${R(q.VCE,'V')}${mo('&gt;')}${S.VCEsat}${IMP}<mtext>região ativa ✓</mtext>`],'ok');
+  {// potências em CC
+  const RE=t==='fixed'?0:p.RE,VB=q.VB,rows=[];let ICC,iccF,PR=0;
+  const pw=(name,sym,form,val)=>{rows.push([name,sym,form,val]);PR+=val;};
+  if(t==='fixed'||t==='emitter'){ICC=q.IB+q.IC;iccF=`${S.IB}${PL}${S.IC}`;pw('RB',S.RB,`${S.IB}<msup><mrow></mrow><mn>2</mn></msup>${S.RB}`,q.IB*q.IB*p.RB);}
+  else if(t==='divider'){const I1=(p.VCC-VB)/p.R1,I2=VB/p.R2;ICC=I1+q.IC;iccF=`${sb('I','1')}${PL}${S.IC}`;pw('R1',S.R1,`<msubsup><mi>I</mi><mn>1</mn><mn>2</mn></msubsup>${S.R1}`,I1*I1*p.R1);pw('R2',S.R2,`<msubsup><mi>I</mi><mn>2</mn><mn>2</mn></msubsup>${S.R2}`,I2*I2*p.R2);}
+  else{ICC=q.IE;iccF=S.ICp;pw('RF',S.RF,`<msubsup><mi>I</mi><mi mathvariant="normal">B</mi><mn>2</mn></msubsup>${S.RF}`,q.IB*q.IB*p.RF);}
+  const IRC=t==='feedback'?q.IE:q.IC;
+  pw('RC',S.RC,`<msubsup><mi>I</mi><mi mathvariant="normal">${t==='feedback'?'E':'C'}</mi><mn>2</mn></msubsup>${S.RC}`,IRC*IRC*p.RC);
+  if(RE>0)pw('RE',S.RE,`<msubsup><mi>I</mi><mi mathvariant="normal">E</mi><mn>2</mn></msubsup>${S.RE}`,q.IE*q.IE*RE);
+  const PCC=p.VCC*ICC,PQ=q.VCE*q.IC+p.VBE*q.IB,PQs=q.VCE*q.IC;
+  nextDer=derP('A fonte fornece potência V<sub>CC</sub> vezes a corrente total que sai dela. Cada resistor dissipa I²R e o transistor dissipa a soma das potências nas suas duas junções. Pela conservação de energia, a potência fornecida é igual à soma das dissipadas: é uma boa verificação das contas.')
+    +derP(`A potência no transistor é dissipada quase toda na junção coletor-base, como calor; ela deve ficar abaixo da potência máxima P<sub>D(máx)</sub> do datasheet. Aqui ainda não entra o sinal: com v<sub>s</sub> = 0 toda a energia da fonte vira calor. Quando o sinal é aplicado, parte da potência da fonte passa a ser entregue à carga como potência CA, e a dissipação média no transistor diminui um pouco (P<sub>Q</sub> calculado aqui é o valor sem sinal).${t==='divider'?' No divisor, a corrente da fonte é I<sub>1</sub> (do divisor) mais I<sub>C</sub>.':''}`);
+  h+=stp(`${nn+1}. Potências em CC`,`Balanço de potência <b>apenas da polarização CC</b>, no ponto Q, com o sinal de entrada ainda zerado (v<sub>s</sub> = 0). Com sinal, as potências instantâneas oscilam em torno desses valores.`,
+    [`${sb('P','CC')}${EQ}${S.VCC}${pr(iccF)}${EQ}${mn(sig(p.VCC))}${DOT}${N(ICC)}${EQ}${R(PCC,'W')}`,
+     `${sb('P','Q')}${EQ}${S.VCE}${S.IC}${PL}${S.VBE}${S.IB}${EQ}${N(q.VCE)}${DOT}${N(q.IC)}${PL}${mn(sig(p.VBE))}${DOT}${N(q.IB)}${EQ}${R(PQ,'W')}`,
+     ...rows.reduce((acc,r,i)=>{const x=`${sb('P',r[0])}${EQ}${r[2]}${EQ}${R(r[3],'W')}`;if(i%2===0)acc.push(x);else acc[acc.length-1]+='<mspace width="1.2em"></mspace>'+x;return acc;},[]),
+     `${sb('P','Q')}${PL}${rows.map(r=>sb('P',r[0])).join(PL)}${EQ}${R(PQ+PR,'W')}${EQ}${sb('P','CC')}<mspace width="0.5em"></mspace><mtext>✓</mtext>`],'',
+    [{name:'V<sub>BE</sub>I<sub>B</sub> ≪ V<sub>CE</sub>I<sub>C</sub>',ok:PQs/(p.VBE*q.IB)>=10,cond:`V<sub>CE</sub>I<sub>C</sub>/(V<sub>BE</sub>I<sub>B</sub>) = ${sig(PQs/(p.VBE*q.IB),3)}`,why:'A corrente de base é β vezes menor que a de coletor e V<sub>BE</sub> costuma ser menor que V<sub>CE</sub>, então a potência na junção base-emissor é desprezível.',v:PQs,ex:PQ,
+      m:[`${sb('P','Q')}${APX}${S.VCE}${S.IC}${EQ}${R(PQs,'W')}`]}]);
+  nn++;}
+  {const ID=sb('I','D'),IS=sb('I','S'),VD=sb('V','D'),ex=`<msup><mi>e</mi><mrow>${VD}<mo>/</mo><mi>n</mi>${S.VT}</mrow></msup>`,vt=VTof(p.T),re26=.026/q.IE;
+  nextDer=derP('A junção base-emissor é um diodo diretamente polarizado, descrito pela equação de Shockley:')+derM(`${ID}${EQ}${IS}${pr(ex+MI+mn(1))}<mspace width="1em"></mspace>${S.VT}${EQ}${fr(mi('k')+mi('T'),mi('q'))}`)
+    +derP('Em torno do ponto Q a curva é aproximada pela sua reta tangente. A inclinação é a derivada:')+derM(`${fr(mi('d')+ID,mi('d')+VD)}${EQ}${IS}${DOT}${fr(mn(1),mi('n')+S.VT)}${DOT}${ex}`)
+    +derP('Da própria equação de Shockley, I<sub>S</sub>e<sup>V<sub>D</sub>/nV<sub>T</sub></sup> = I<sub>D</sub> + I<sub>S</sub>. Substituindo:')+derM(`${fr(mi('d')+ID,mi('d')+VD)}${EQ}${fr(ID+PL+IS,mi('n')+S.VT)}`)
+    +derP('Como I<sub>S</sub> é da ordem de femtoampères, I<sub>D</sub> ≫ I<sub>S</sub>. A resistência dinâmica é o inverso da inclinação, e a corrente no diodo base-emissor é I<sub>E</sub>:')+derM(`${S.re}${APX}${fr(mi('d')+VD,mi('d')+ID)}${EQ}${fr(mi('n')+S.VT,ID)}${EQ}${fr(mi('n')+mi('k')+mi('T'),mi('q')+S.IE)}`);
+  h+=stp(`${nn+1}. Resistência CA do emissor r<sub>e</sub> (ligação com a análise CA)`,`r<sub>e</sub> é a resistência dinâmica (CA) da junção base-emissor no ponto Q: depende de I<sub>E</sub>, ou seja, da polarização. Por isso a análise CA só pode ser feita depois da análise CC. T e n podem ser ajustados nos parâmetros do transistor.`,
+    [`${S.VT}${EQ}${fr(mi('k')+mi('T'),mi('q'))}${EQ}${fr('<mn>1,381</mn><mo>·</mo><msup><mn>10</mn><mn>−23</mn></msup>'+DOT+mn(sig(p.T+273.15,5)),'<mn>1,602</mn><mo>·</mo><msup><mn>10</mn><mn>−19</mn></msup>')}${EQ}${R(vt,'V',4)}`,
+     `${S.re}${EQ}${fr(mi('n')+S.VT,S.IE)}${EQ}${fr(mn(sig(p.n,3))+DOT+R(vt,'V',4),R(q.IE,'A'))}${EQ}${R(a.re,'Ω',4)}`],'',
+    [{name:'n = 1 e T ≅ 25 °C ⇒ nV<sub>T</sub> ≅ 26 mV',ok:p.n===1&&Math.abs(p.T-25)<=5,cond:`n = ${sig(p.n,3)}, T = ${sig(p.T,3)} °C`,why:`Para transistores de silício em pequeno sinal toma-se n = 1. À temperatura ambiente (25 °C = 298 K), kT/q ≅ 25,7 mV, valor arredondado para 26 mV. É a forma mais usada: r<sub>e</sub> ≅ 26 mV/I<sub>E</sub>. A diferença para a forma completa (≈ 1% a 25 °C) cresce se a temperatura se afastar de 25 °C.`,v:re26,ex:a.re,
+      m:[`${S.re}${APX}${fr(mn('26')+'<mspace width="0.2em"></mspace><mi mathvariant="normal">mV</mi>',S.IE)}${EQ}${fr(R(.026,'V'),R(q.IE,'A'))}${EQ}${R(re26,'Ω',4)}`]}]);}
+  return h;
+}
+function acSteps(){
+  const p=P,t=p.topo,b=p.beta;let h='';
+  const pn=PNP(),NG=pn?MI:'',PM=pn?MI:PL,VBEs=pn?sb('v','eb',0):sb('v','be',0);
+  if(!a)return stp('Análise CA indisponível',`O modelo r<sub>e</sub> é uma linearização em torno de um ponto Q na região ativa. Com o transistor em ${q.region==='sat'?'saturação':'corte'} não há ponto Q válido. Ajuste a polarização primeiro.`,[`<mtext>TBJ fora da região ativa</mtext>`],'warn');
+  const RB=t==='divider'?S.RTh:S.RB,RBt=t==='divider'?'R<sub>Th</sub>':'R<sub>B</sub>',RBv=a.Rbias,REac=a.REac,roInf=!isFinite(a.ro),RL=a.RL,Rio=p.load?S.RO:S.RC,Riov=a.Rio,re=a.re,ro=a.ro,rpi=a.rpi,bre=b*re;
+  const roTxt=p.roMode==='va'?`${S.ro}${EQ}${fr(sb('V','A')+PL+S.VCE,S.IC)}${APX}${fr(sb('V','A'),S.IC)}${EQ}${fr(R(p.VA,'V'),R(q.IC,'A'))}${EQ}${R(a.ro,'Ω')}`:roInf?`${S.ro}${mo('→')}${mo('∞')}<mspace width="0.6em"></mspace><mtext>(TBJ ideal)</mtext>`:`${S.ro}${EQ}${R(a.ro,'Ω')}`;
+  h+=stp('0. Circuito equivalente CA e modelo r<sub>e</sub>',`Pelo princípio da superposição, a resposta CA é analisada separadamente: a fonte CC é zerada (V<sub>CC</sub> vira terra), os capacitores${t!=='fixed'&&p.CE?' (inclusive C<sub>E</sub>, que coloca o emissor no terra)':''} viram curto-circuitos (hipótese de frequências médias: X<sub>C</sub> desprezível e capacitâncias internas do TBJ ignoradas) e o TBJ é trocado pelo modelo r<sub>e</sub>. A resistência r<sub>e</sub> fica no emissor e é percorrida por i<sub>e</sub> = (β + 1)i<sub>b</sub>; vista da base ela vale (β + 1)r<sub>e</sub>. No coletor há a fonte βi<sub>b</sub> com r<sub>o</sub> em paralelo. ${pn?'<b>PNP:</b> as correntes CA seguem o sentido físico do PNP, como na polarização: i<sub>b</sub> sai da base, i<sub>c</sub> sai do coletor e i<sub>e</sub> entra no emissor; a tensão no modelo é v<sub>eb</sub> = v<sub>e</sub> − v<sub>b</sub>. Por isso aparecem sinais negativos nas equações em relação ao NPN, mas Z<sub>i</sub>, Z<sub>o</sub>, A<sub>v</sub> e A<sub>i</sub> saem iguais. ':''}${t==='divider'?'R<sub>1</sub> e R<sub>2</sub> ficam ambos entre a base e o terra CA, em paralelo: R′ = R<sub>Th</sub>. ':''}${p.load?'A carga R<sub>o</sub> fica em paralelo com R<sub>C</sub>: R<sub>L</sub> = R<sub>C</sub> ∥ R<sub>o</sub>.':'Sem carga, a corrente de saída i<sub>o</sub> é definida no ramo de R<sub>C</sub> (i<sub>o</sub> = '+(pn?'−':'')+'i<sub>c</sub>) e R<sub>L</sub> = R<sub>C</sub>.'}`,
+    [`${VBEs}${EQ}${sb('i','e',0)}${S.re}${EQ}${pr(S.b+PL+mn(1))}${sb('i','b',0)}${S.re}${IMP}${fr(VBEs,sb('i','b',0))}${EQ}${RPI()}${EQ}${R(rpi,'Ω',4)}`,
+     `${S.re}${EQ}${R(re,'Ω',4)}<mspace width="1em"></mspace>${roTxt}`,
+     p.load?`${S.RL}${EQ}${S.RC}${PAR}${S.RO}${EQ}${N(p.RC)}${PAR}${N(p.RO)}${EQ}${R(RL,'Ω',4)}`:`${S.RL}${EQ}${S.RC}${EQ}${R(RL,'Ω')}`],'',
+    [{name:'β ≫ 1 ⇒ (β + 1)r<sub>e</sub> ≅ βr<sub>e</sub>',...condBeta(b),why:WHY.beta+' É a forma mais usada do modelo r<sub>e</sub> em emissor comum: βr<sub>e</sub> entre base e emissor.',v:bre,ex:rpi,m:[`${fr(VBEs,sb('i','b',0))}${APX}${S.b}${S.re}${EQ}${R(bre,'Ω',4)}`]}]);
+  if(t==='feedback')return h+fbSteps();
+  const par=ENG.par,ro_=roInf?1e30:ro;
+  // ---- Zi
+  const Zb=cl.Zb,Zi=a.Zi;let zbF,zSimps=[];
+  if(REac===0){
+    zbF=`${S.Zb}${EQ}${RPI()}${EQ}${R(Zb,'Ω',4)}`;
+    zSimps.push({name:'β ≫ 1',...condBeta(b),why:'Com (β + 1)r<sub>e</sub> ≅ βr<sub>e</sub>:',v:par(RBv,bre),ex:Zi,m:[`${S.Zi}${APX}${RB}${PAR}${S.b}${S.re}${EQ}${R(par(RBv,bre),'Ω',4)}`]});
+    zSimps.push({name:`${RBt} ≥ 10βr<sub>e</sub>`,...condRatio(RBv,bre,RBt,'βr<sub>e</sub>'),why:`Quando o resistor de polarização é muito maior que a impedância da base, quase toda a corrente de entrada entra na base e ${RBt} pode ser ignorado no paralelo.`,v:bre,ex:Zi,m:[`${S.Zi}${APX}${S.b}${S.re}${EQ}${R(bre,'Ω',4)}`]});
+  }else{
+    zbF=roInf?`${S.Zb}${EQ}${RPI()}${PL}${pr(S.b+PL+mn(1))}${S.RE}${EQ}${pr(S.b+PL+mn(1))}${pr(S.re+PL+S.RE)}${EQ}${R(Zb,'Ω',4)}`
+      :`${S.Zb}${EQ}${fr(RPI()+pr(S.RL+PL+S.ro+PL+S.RE)+PL+S.RE+pr(pr(S.b+PL+mn(1))+S.ro+PL+S.RL),S.RL+PL+S.ro+PL+S.RE)}${EQ}${R(Zb,'Ω',4)}`;
+    const z1=(b+1)*(re+p.RE),z2=b*(re+p.RE),z3=b*p.RE;
+    if(!roInf)zSimps.push({name:'r<sub>o</sub> ≥ 10(R<sub>L</sub> + R<sub>E</sub>)',...condRatio(ro,RL+p.RE,'r<sub>o</sub>','(R<sub>L</sub> + R<sub>E</sub>)'),why:'Se r<sub>o</sub> for muito maior que as resistências externas, quase nenhuma corrente do coletor “volta” pelo emissor através de r<sub>o</sub>: toda a corrente (β + 1)i<sub>b</sub> passa por R<sub>E</sub>.',v:par(RBv,z1),ex:Zi,
+      m:[`${S.Zb}${APX}${pr(S.b+PL+mn(1))}${pr(S.re+PL+S.RE)}${EQ}${R(z1,'Ω',4)}${IMP}${S.Zi}${APX}${R(par(RBv,z1),'Ω',4)}`]});
+    zSimps.push({name:'β ≫ 1',...condBeta(b),why:WHY.beta,v:par(RBv,z2),ex:Zi,m:[`${S.Zb}${APX}${S.b}${pr(S.re+PL+S.RE)}${EQ}${R(z2,'Ω',4)}${IMP}${S.Zi}${APX}${R(par(RBv,z2),'Ω',4)}`]});
+    zSimps.push({name:'R<sub>E</sub> ≥ 10r<sub>e</sub>',...condRatio(p.RE,re,'R<sub>E</sub>','r<sub>e</sub>'),why:'r<sub>e</sub> costuma valer poucas dezenas de ohms ou menos; com R<sub>E</sub> bem maior, r<sub>e</sub> + R<sub>E</sub> ≅ R<sub>E</sub>. A impedância da base passa a depender só de β e R<sub>E</sub>.',v:par(RBv,z3),ex:Zi,m:[`${S.Zb}${APX}${S.b}${S.RE}${EQ}${R(z3,'Ω',4)}${IMP}${S.Zi}${APX}${R(par(RBv,z3),'Ω',4)}`]});
+    zSimps.push({name:`${RBt} ≥ 10Z<sub>B</sub>`,...condRatio(RBv,z3,RBt,'βR<sub>E</sub>'),why:`Se o resistor de polarização for muito maior que Z<sub>B</sub>, ele pouco influencia o paralelo.`,v:z3,ex:Zi,m:[`${S.Zi}${APX}${S.Zb}${APX}${S.b}${S.RE}${EQ}${R(z3,'Ω',4)}`]});
+  }
+  {const vi=sb('v','i',0),ib=sb('i','b',0),ie=sb('i','e',0),ve=sb('v','e',0),vo=sb('v','o',0),ii=sb('i','i',0),bp1=pr(S.b+PL+mn(1));
+  if(REac===0)nextDer=derP('Com o emissor no terra CA, v<sub>i</sub> fica aplicada diretamente sobre a resistência do modelo, percorrida por i<sub>e</sub> = (β + 1)i<sub>b</sub>:')+derM(`${vi}${EQ}${NG}${ie}${S.re}${EQ}${NG}${bp1}${ib}${S.re}${IMP}${S.Zb}${EQ}${NG}${fr(vi,ib)}${EQ}${RPI()}`);
+  else if(roInf)nextDer=derP('Com R<sub>E</sub> sem desvio e r<sub>o</sub> → ∞, toda a corrente i<sub>e</sub> = (β + 1)i<sub>b</sub> passa por R<sub>E</sub>. LKT da base ao terra:')+derM(`${vi}${EQ}${NG}${ib}${RPI()}${PM}${bp1}${ib}${S.RE}${IMP}${S.Zb}${EQ}${NG}${fr(vi,ib)}${EQ}${bp1}${pr(S.re+PL+S.RE)}`);
+  else nextDer=derP('Com R<sub>E</sub> sem desvio, o emissor tem uma tensão v<sub>e</sub> e parte da corrente do coletor pode voltar ao emissor por r<sub>o</sub>. Escrevemos três equações do circuito equivalente (sentidos como no esquema):')
+    +derM(`<mtext>(1)</mtext><mspace width="0.6em"></mspace>${vi}${EQ}${NG}${ib}${RPI()}${PL}${ve}`,
+      `<mtext>(2) LKC em E:</mtext><mspace width="0.6em"></mspace>${fr(ve,S.RE)}${EQ}${NG}${bp1}${ib}${PL}${fr(vo+MI+ve,S.ro)}`,
+      `<mtext>(3) LKC em C:</mtext><mspace width="0.6em"></mspace>${fr(vo,S.RL)}${PM}${S.b}${ib}${PL}${fr(vo+MI+ve,S.ro)}${EQ}${mn(0)}`)
+    +derP('De (3), isolando v<sub>o</sub>:')+derM(`${vo}${EQ}${fr(S.RL+pr(ve+(pn?PL:MI)+S.b+S.ro+ib),S.RL+PL+S.ro)}`)
+    +derP('Substituindo em (2) e isolando v<sub>e</sub>:')+derM(`${ve}${EQ}${NG}${ib}${fr(S.RE+pr(bp1+S.ro+PL+S.RL),S.RL+PL+S.ro+PL+S.RE)}`)
+    +derP(pn?'Levando v<sub>e</sub> em (1) e dividindo por −i<sub>b</sub> (a corrente que entra na base):':'Levando v<sub>e</sub> em (1) e dividindo por i<sub>b</sub>:')+derM(`${S.Zb}${EQ}${NG}${fr(vi,ib)}${EQ}${RPI()}${PL}${fr(S.RE+pr(bp1+S.ro+PL+S.RL),S.RL+PL+S.ro+PL+S.RE)}`);
+  nextDer+=derP(`${RBt} e a base ligam o mesmo nó ao terra CA: pela LKC, a corrente de entrada se divide entre os dois, ou seja, eles estão em paralelo:`)+derM(`${ii}${EQ}${fr(vi,RB)}${PM}${ib}${EQ}${fr(vi,RB)}${PL}${fr(vi,S.Zb)}${IMP}${S.Zi}${EQ}${fr(vi,ii)}${EQ}${RB}${PAR}${S.Zb}`);}
+  h+=stp('1. Impedância de entrada Z<sub>i</sub>',`Z<sub>i</sub> = v<sub>i</sub>/i<sub>i</sub> é vista pela fonte após C<sub>1</sub>. A corrente de entrada se divide entre ${RBt} e a base do transistor, cuja impedância é Z<sub>B</sub> = ${pn?'−v<sub>b</sub>/i<sub>b</sub> (no PNP i<sub>b</sub> sai da base)':'v<sub>b</sub>/i<sub>b</sub>'}. ${REac===0?'Com o emissor no terra CA, Z<sub>B</sub> é a própria resistência do modelo vista da base.':'Com R<sub>E</sub> sem desvio, a corrente (β + 1)i<sub>b</sub> passa por R<sub>E</sub> e Z<sub>B</sub> cresce muito: é a mesma realimentação negativa da polarização, agora em CA. A forma completa resulta das LKT/LKC do circuito equivalente com r<sub>o</sub> e a carga.'}`,
+    [zbF,`${S.Zi}${EQ}${RB}${PAR}${S.Zb}${EQ}${N(RBv)}${PAR}${N(Zb,4)}${EQ}${R(Zi,'Ω',4)}`],'',zSimps);
+  // ---- Zo
+  let zoF,oSimps=[];
+  if(roInf)zoF=`${S.Zo}${EQ}${S.RC}${EQ}${R(a.Zo,'Ω',4)}`;
+  else{
+    zoF=REac===0?`${S.Zo}${EQ}${S.RC}${PAR}${S.ro}${EQ}${N(p.RC)}${PAR}${N(ro)}${EQ}${R(a.Zo,'Ω',4)}`:`${S.Zo}${EQ}${S.RC}${PAR}${pr(S.ro+PL+S.RE+PAR+RPI())}${EQ}${R(a.Zo,'Ω',4)}`;
+    oSimps.push({name:'r<sub>o</sub> ≥ 10R<sub>C</sub>',...condRatio(ro,p.RC,'r<sub>o</sub>','R<sub>C</sub>'),why:`Em paralelo, a menor resistência domina: se r<sub>o</sub> for pelo menos 10 vezes R<sub>C</sub>, o paralelo difere de R<sub>C</sub> em menos de 10%. Por isso r<sub>o</sub> costuma ser desprezado (r<sub>o</sub> → ∞).`,v:p.RC,ex:a.Zo,m:[`${S.Zo}${APX}${S.RC}${EQ}${R(p.RC,'Ω',4)}`]});
+  }
+  nextDer=zoMini()+derP('Aplicando uma fonte de teste na saída (sem a carga) e calculando a resistência vista: os ramos ficam em paralelo entre o coletor e o terra CA.')+(REac>0&&!roInf?derP('<i>Observação:</i> a rigor, com R<sub>E</sub> sem desvio, uma pequena corrente i<sub>b</sub> ainda circula mesmo com v<sub>i</sub> = 0 (a base está aterrada através de (β + 1)r<sub>e</sub>). Desprezá-la é a aproximação usual e o erro é pequeno quando r<sub>o</sub> ≫ R<sub>C</sub>.'):'');
+  h+=stp('2. Impedância de saída Z<sub>o</sub>',`Z<sub>o</sub> é a impedância vista pela carga, olhando para dentro do amplificador, com o sinal de entrada nulo: v<sub>i</sub> = 0 ⇒ i<sub>b</sub> = 0 ⇒ a fonte βi<sub>b</sub> vira circuito aberto. Sobram R<sub>C</sub> em paralelo com o caminho por r<sub>o</sub>${REac>0?' (em série com R<sub>E</sub> ∥ (β + 1)r<sub>e</sub>)':''}.`,[zoF],'',oSimps);
+  // ---- Av
+  let avF,aSimps=[];const Av=a.Av;
+  if(REac===0){
+    avF=`${S.Av}${EQ}${MI}${fr(S.b+pr(S.ro+PAR+S.RL),RPI())}${EQ}${MI}${fr(S.b,S.b+PL+mn(1))}${DOT}${fr(S.ro+PAR+S.RL,S.re)}${EQ}${RG(Av)}`;
+    const v1=-par(ro_,RL)/re,v2=-RL/re;
+    aSimps.push({name:'β ≫ 1',...condBeta(b),why:'β/(β + 1) ≅ 1: o ganho deixa de depender de β.',v:v1,ex:Av,m:[`${S.Av}${APX}${MI}${fr(S.ro+PAR+S.RL,S.re)}${EQ}${RG(v1)}`]});
+    if(!roInf)aSimps.push({name:'r<sub>o</sub> ≥ 10R<sub>L</sub>',...condRatio(ro,RL,'r<sub>o</sub>','R<sub>L</sub>'),why:'Com r<sub>o</sub> muito maior que R<sub>L</sub>, quase toda a corrente βi<sub>b</sub> vai para R<sub>L</sub>: r<sub>o</sub> ∥ R<sub>L</sub> ≅ R<sub>L</sub>.',v:v2,ex:Av,m:[`${S.Av}${APX}${MI}${fr(S.RL,S.re)}${EQ}${RG(v2)}`]});
+  }else{
+    avF=roInf?`${S.Av}${EQ}${MI}${fr(S.b+S.RL,pr(S.b+PL+mn(1))+pr(S.re+PL+S.RE))}${EQ}${RG(Av)}`
+      :`${S.Av}${EQ}${MI}${fr(S.RL+pr(S.b+S.ro+MI+S.RE),RPI()+pr(S.RL+PL+S.ro+PL+S.RE)+PL+S.RE+pr(pr(S.b+PL+mn(1))+S.ro+PL+S.RL))}${EQ}${RG(Av)}`;
+    const v1=-b*RL/((b+1)*(re+p.RE)),v2=-RL/(re+p.RE),v3=-RL/p.RE;
+    if(!roInf)aSimps.push({name:'r<sub>o</sub> ≥ 10(R<sub>L</sub> + R<sub>E</sub>)',...condRatio(ro,RL+p.RE,'r<sub>o</sub>','(R<sub>L</sub> + R<sub>E</sub>)'),why:'Desprezando a corrente que circula por r<sub>o</sub>, toda a corrente βi<sub>b</sub> vai para R<sub>L</sub>.',v:v1,ex:Av,m:[`${S.Av}${APX}${MI}${fr(S.b+S.RL,pr(S.b+PL+mn(1))+pr(S.re+PL+S.RE))}${EQ}${RG(v1)}`]});
+    aSimps.push({name:'β ≫ 1',...condBeta(b),why:WHY.beta,v:v2,ex:Av,m:[`${S.Av}${APX}${MI}${fr(S.RL,S.re+PL+S.RE)}${EQ}${RG(v2)}`]});
+    aSimps.push({name:'R<sub>E</sub> ≥ 10r<sub>e</sub>',...condRatio(p.RE,re,'R<sub>E</sub>','r<sub>e</sub>'),why:'O ganho passa a depender só da razão entre dois resistores: fica praticamente independente de β, de r<sub>e</sub> e da temperatura. Esse é o preço e a vantagem de não desviar R<sub>E</sub>: ganho menor, porém estável.',v:v3,ex:Av,m:[`${S.Av}${APX}${MI}${fr(S.RL,S.RE)}${EQ}${RG(v3)}`]});
+  }
+  {const vi=sb('v','i',0),ib=sb('i','b',0),vo=sb('v','o',0),bp1=pr(S.b+PL+mn(1));
+  if(REac===0)nextDer=derP('A fonte βi<sub>b</sub> retira corrente do nó do coletor. Essa corrente vem de r<sub>o</sub> e de R<sub>L</sub>, que estão em paralelo (ambos ligam o coletor ao terra CA). Pela LKC no coletor:')+derM(roInf?`${vo}${EQ}${pn?'':MI}${S.b}${ib}${S.RL}`:`${vo}${EQ}${pn?'':MI}${S.b}${ib}${pr(S.ro+PAR+S.RL)}`)
+    +derP('Na entrada:')+derM(`${vi}${EQ}${NG}${ib}${RPI()}`)+derP('Dividindo uma pela outra, i<sub>b</sub> se cancela:')+derM(`${S.Av}${EQ}${fr(vo,vi)}${EQ}${MI}${fr(S.b+(roInf?S.RL:pr(S.ro+PAR+S.RL)),RPI())}`);
+  else if(roInf)nextDer=derP(`Toda a corrente βi<sub>b</sub> passa por R<sub>L</sub>, e na entrada v<sub>i</sub> = ${pn?'−':''}i<sub>b</sub>Z<sub>B</sub>:`)+derM(`${vo}${EQ}${pn?'':MI}${S.b}${ib}${S.RL}<mspace width="1em"></mspace>${vi}${EQ}${NG}${ib}${bp1}${pr(S.re+PL+S.RE)}`,`${S.Av}${EQ}${fr(vo,vi)}${EQ}${MI}${fr(S.b+S.RL,bp1+pr(S.re+PL+S.RE))}`);
+  else nextDer=derP('Usando as equações (1) a (3) do passo 1: substituindo v<sub>e</sub> na expressão de v<sub>o</sub> e simplificando,')+derM(`${vo}${EQ}${pn?'':MI}${fr(S.RL+pr(S.b+S.ro+MI+S.RE),S.RL+PL+S.ro+PL+S.RE)}${ib}<mspace width="1em"></mspace>${vi}${EQ}${NG}${ib}${S.Zb}`)
+    +derP('Dividindo, e substituindo Z<sub>B</sub>:')+derM(`${S.Av}${EQ}${fr(vo,vi)}${EQ}${MI}${fr(S.RL+pr(S.b+S.ro+MI+S.RE),S.Zb+pr(S.RL+PL+S.ro+PL+S.RE))}`);}
+  h+=stp('3. Ganho de tensão A<sub>v</sub> = v<sub>o</sub>/v<sub>i</sub>',`A fonte βi<sub>b</sub> força uma corrente pelo coletor que, ao passar por R<sub>L</sub>${roInf?'':' (em paralelo com r<sub>o</sub>)'}, produz v<sub>o</sub>. O sinal negativo indica <b>defasagem de 180°</b>: ${pn?'no PNP, quando v<sub>i</sub> sobe, V<sub>EB</sub> diminui, a corrente que sai do coletor diminui, a queda em R<sub>C</sub> diminui e a tensão de coletor desce (fica mais perto de −V<sub>CC</sub>).':'quando v<sub>i</sub> sobe, i<sub>c</sub> aumenta, a queda em R<sub>C</sub> aumenta e a tensão de coletor desce.'}`,[avF],'',aSimps);
+  // ---- Ai
+  const aiFac=REac===0?(roInf?S.b+S.RL:S.RL+S.b+S.ro):S.RL+pr(S.b+S.ro+MI+S.RE);
+  const aiDen=REac===0?(roInf?Rio:Rio+pr(S.RL+PL+S.ro)):Rio+pr(S.RL+PL+S.ro+PL+S.RE);
+  const iSimps=[];const Ai=a.Ai,i1=RBv/(RBv+Zb)*b*RL/Riov,i2=b*RL/Riov;
+  if(!roInf)iSimps.push({name:`r<sub>o</sub> ≥ 10(R<sub>L</sub>${REac>0?' + R<sub>E</sub>':''})`,...condRatio(ro,RL+REac,'r<sub>o</sub>',REac>0?'(R<sub>L</sub> + R<sub>E</sub>)':'R<sub>L</sub>'),why:'Toda a corrente βi<sub>b</sub> segue para R<sub>L</sub>, sem se dividir com r<sub>o</sub>.',v:i1,ex:Ai,m:[`${S.Ai}${APX}${fr(RB,RB+PL+S.Zb)}${DOT}${fr(S.b+S.RL,Rio)}${EQ}${RG(i1)}`]});
+  iSimps.push({name:`${RBt} ≥ 10Z<sub>B</sub>`,...condRatio(RBv,Zb,RBt,'Z<sub>B</sub>'),why:`Toda a corrente de entrada entra na base. ${p.load?'Sobra o divisor de corrente entre R<sub>C</sub> e R<sub>o</sub> na saída.':'Sem carga o ganho de corrente tende a β.'}`,v:i2,ex:Ai,m:[p.load?`${S.Ai}${APX}${S.b}${fr(S.RL,S.RO)}${EQ}${S.b}${fr(S.RC,S.RC+PL+S.RO)}${EQ}${RG(i2)}`:`${S.Ai}${APX}${S.b}${EQ}${RG(i2)}`]});
+  {const ib=sb('i','b',0),ii=sb('i','i',0),io=sb('i','o',0),vo=sb('v','o',0);
+  nextDer=derP(`Na entrada, i<sub>i</sub> se divide entre ${RBt} e Z<sub>B</sub> (divisor de corrente)${pn?'; no PNP i<sub>b</sub> sai da base, daí o sinal negativo':''}:`)+derM(`${ib}${EQ}${NG}${ii}${fr(RB,RB+PL+S.Zb)}`)
+    +derP(p.load?'Na saída, i<sub>o</sub> é a corrente na carga, no sentido indicado no esquema (subindo em R<sub>o</sub>), por isso o sinal negativo:':'Sem carga, i<sub>o</sub> é tomada como a corrente em R<sub>C</sub> (subindo, do terra CA para o coletor):')
+    +derM(`${io}${EQ}${MI}${fr(vo,Rio)}${EQ}${pn?'':MI}${fr(S.Av+S.Zb+ib,Rio)}`)
+    +derP('Dividindo i<sub>o</sub> por i<sub>i</sub> e usando a expressão de A<sub>v</sub>:')+derM(`${S.Ai}${EQ}${fr(io,ii)}${EQ}${fr(RB,RB+PL+S.Zb)}${DOT}${fr(MI+S.Av+S.Zb,Rio)}`);}
+  h+=stp('4. Ganho de corrente A<sub>i</sub> = i<sub>o</sub>/i<sub>i</sub>',`A corrente i<sub>i</sub> se divide entre ${RBt} e Z<sub>B</sub> (divisor de corrente); a parcela que entra na base é amplificada por β e se divide entre ${roInf?'':'r<sub>o</sub>, '}R<sub>C</sub>${p.load?' e R<sub>o</sub>':''}. ${p.load?'i<sub>o</sub> é a corrente na carga.':'Sem carga, i<sub>o</sub> é a corrente em R<sub>C</sub>.'} Também vale A<sub>i</sub> = −A<sub>v</sub>Z<sub>i</sub>/${p.load?'R<sub>o</sub>':'R<sub>C</sub>'}.`,
+    [`${S.Ai}${EQ}${fr(RB,RB+PL+S.Zb)}${DOT}${fr(aiFac,aiDen)}${EQ}${RG(Ai)}`,`${S.Ai}${EQ}${MI}${S.Av}${fr(S.Zi,Rio)}${EQ}${MI}${pr(RG(Av))}${DOT}${fr(N(Zi,4),N(Riov))}${EQ}${RG(Ai)}`],'',iSimps);
+  h+=commonTail(5);
+  return h;
+}
+function fbSteps(){
+  const p=P,b=p.beta,REac=a.REac,re=a.re,ro=a.ro,roInf=!isFinite(ro),RL=a.RL;let h='';
+  h+=stp('1. Equações do circuito equivalente (forma completa)',`R<sub>F</sub> liga a saída (coletor) à entrada (base): parte da tensão de saída, invertida, volta para a base. Não existe uma fórmula curta exata como nas outras topologias, então a forma completa é a solução das equações nodais do circuito equivalente CA (nós B${REac>0?', E':''} e C), com (β + 1)r<sub>e</sub> na base e r<sub>o</sub> no coletor. Os valores “completos” abaixo vêm dessa solução.`,
+    [`<mtext>LKC em B:</mtext><mspace width="0.4em"></mspace>${fr(sb('v','b',0)+MI+sb('v','e',0),RPI())}${PL}${fr(sb('v','b',0)+MI+sb('v','o',0),S.RF)}${EQ}${sb('i','i',0)}`,
+     `<mtext>LKC em C:</mtext><mspace width="0.4em"></mspace>${fr(sb('v','o',0),S.RL)}${PL}${fr(sb('v','o',0)+MI+sb('v','e',0),S.ro)}${PL}${PNP()?MI:PL}${S.b}${sb('i','b',0)}${PL}${fr(sb('v','o',0)+MI+sb('v','b',0),S.RF)}${EQ}${mn(0)}`,
+     `${S.Zi}${EQ}${R(a.Zi,'Ω',4)}<mspace width="1em"></mspace>${S.Zo}${EQ}${R(a.Zo,'Ω',4)}<mspace width="1em"></mspace>${S.Av}${EQ}${RG(a.Av)}`]);
+  const cb=condBeta(b),cro=roInf?{ok:true,cond:'r<sub>o</sub> → ∞'}:condRatio(ro,p.RC,'r<sub>o</sub>','R<sub>C</sub>'),cRF=condRatio(p.RF,RL,'R<sub>F</sub>','R<sub>L</sub>');
+  const allOk=cb.ok&&cro.ok&&cRF.ok,condAll=`${cb.cond}; ${cro.cond}; ${cRF.cond}`;
+  const conds='Hipóteses: β ≫ 1, r<sub>o</sub> ≥ 10R<sub>C</sub> e R<sub>F</sub> ≥ 10R<sub>L</sub>';
+  if(REac===0){
+    const av=-ENG.par(RL,p.RF)/re,zi=ENG.par(b*re,p.RF/Math.abs(av)),zo=ENG.par(p.RC,p.RF);
+    h+=stp('2. Ganho de tensão A<sub>v</sub>',`Com o emissor no terra CA o ganho é alto e invertido (180°).`,[`${S.Av}${EQ}${RG(a.Av)}<mspace width="0.6em"></mspace><mtext>(solução nodal)</mtext>`],'',[
+      {name:'β ≫ 1 e r<sub>o</sub> ≥ 10R<sub>C</sub>',ok:cb.ok&&cro.ok,cond:`${cb.cond}; ${cro.cond}`,why:'Desprezando a corrente em r<sub>o</sub> e usando β ≅ β + 1, o coletor vê R<sub>L</sub> em paralelo com R<sub>F</sub>.',v:av,ex:a.Av,m:[`${S.Av}${APX}${MI}${fr(S.RL+PAR+S.RF,S.re)}${EQ}${RG(av)}`]},
+      {name:'R<sub>F</sub> ≥ 10R<sub>L</sub>',...cRF,why:'R<sub>F</sub> grande quase não desvia corrente do coletor.',v:-RL/re,ex:a.Av,m:[`${S.Av}${APX}${MI}${fr(S.RL,S.re)}${EQ}${RG(-RL/re)}`]}]);
+    h+=stp('3. Impedância de entrada Z<sub>i</sub>',`<b>Efeito Miller:</b> a tensão em R<sub>F</sub> é v<sub>i</sub> − v<sub>o</sub> = v<sub>i</sub>(1 + |A<sub>v</sub>|), então R<sub>F</sub> vista da base equivale a R<sub>F</sub>/(1 + |A<sub>v</sub>|) para o terra, bem menor que R<sub>F</sub>.`,[`${S.Zi}${EQ}${R(a.Zi,'Ω',4)}<mspace width="0.6em"></mspace><mtext>(solução nodal)</mtext>`],'',[
+      {name:'β ≫ 1 e |A<sub>v</sub>| ≫ 1',ok:allOk,cond:condAll,why:'Com |A<sub>v</sub>| ≫ 1, 1 + |A<sub>v</sub>| ≅ |A<sub>v</sub>|.',v:zi,ex:a.Zi,m:[`${S.Zi}${APX}${S.b}${S.re}${PAR}${fr(S.RF,mo('|')+S.Av+mo('|'))}${EQ}${R(zi,'Ω',4)}`]}]);
+    h+=stp('4. Impedância de saída Z<sub>o</sub>',`Com v<sub>i</sub> = 0, R<sub>F</sub> fica entre o coletor e o terra CA, em paralelo com R<sub>C</sub> (e com r<sub>o</sub>).`,[`${S.Zo}${EQ}${S.RC}${PAR}${S.RF}${PAR}${S.ro}${EQ}${R(a.Zo,'Ω',4)}`],'',[
+      {name:'r<sub>o</sub> ≥ 10R<sub>C</sub>',...cro,why:'r<sub>o</sub> muito maior que R<sub>C</sub> pouco altera o paralelo.',v:zo,ex:a.Zo,m:[`${S.Zo}${APX}${S.RC}${PAR}${S.RF}${EQ}${R(zo,'Ω',4)}`]}]);
+  }else{
+    const av=-RL/p.RE,zi=p.RE/(1/b+(p.RE+RL)/p.RF),zo=ENG.par(p.RC,p.RF);
+    h+=stp('2. Ganho de tensão A<sub>v</sub>',`R<sub>E</sub> sem desvio e R<sub>F</sub> realimentam juntos: o ganho cai, mas fica estável.`,[`${S.Av}${EQ}${RG(a.Av)}<mspace width="0.6em"></mspace><mtext>(solução nodal)</mtext>`],'',[
+      {name:'β ≫ 1, R<sub>E</sub> ≫ r<sub>e</sub>, R<sub>F</sub> ≫ R<sub>L</sub>',ok:allOk&&p.RE>=10*re,cond:`${condAll}; R<sub>E</sub>/r<sub>e</sub> = ${sig(p.RE/re,3)}`,why:'Como no circuito estável do emissor sem C<sub>E</sub>, o ganho vira a razão entre dois resistores.',v:av,ex:a.Av,m:[`${S.Av}${APX}${MI}${fr(S.RL,S.RE)}${EQ}${RG(av)}`]}]);
+    h+=stp('3. Impedância de entrada Z<sub>i</sub>',`A impedância de entrada fica dominada por R<sub>E</sub> refletido na base e pela fração de R<sub>F</sub> vista pela base (efeito Miller).`,[`${S.Zi}${EQ}${R(a.Zi,'Ω',4)}<mspace width="0.6em"></mspace><mtext>(solução nodal)</mtext>`],'',[
+      {name:'β ≫ 1, R<sub>E</sub> ≫ r<sub>e</sub>, r<sub>o</sub> ≫ R<sub>C</sub>',ok:cb.ok&&cro.ok&&p.RE>=10*re,cond:`${cb.cond}; ${cro.cond}`,why:'Aproximação usual para este circuito, obtida desprezando r<sub>e</sub> diante de R<sub>E</sub> e a corrente em r<sub>o</sub>.',v:zi,ex:a.Zi,m:[`${S.Zi}${APX}${fr(S.RE,fr(mn(1),S.b)+PL+fr(S.RE+PL+S.RL,S.RF))}${EQ}${R(zi,'Ω',4)}`]}]);
+    h+=stp('4. Impedância de saída Z<sub>o</sub>',`Com v<sub>i</sub> = 0, R<sub>F</sub> fica em paralelo com R<sub>C</sub>.`,[`${S.Zo}${EQ}${R(a.Zo,'Ω',4)}<mspace width="0.6em"></mspace><mtext>(solução nodal)</mtext>`],'',[
+      {name:'r<sub>o</sub> ≥ 10R<sub>C</sub>',...cro,why:'r<sub>o</sub> muito maior que R<sub>C</sub> pouco altera o paralelo.',v:zo,ex:a.Zo,m:[`${S.Zo}${APX}${S.RC}${PAR}${S.RF}${EQ}${R(zo,'Ω',4)}`]}]);
+  }
+  h+=stp('5. Ganho de corrente A<sub>i</sub>',`Obtido a partir de A<sub>v</sub> e Z<sub>i</sub>: i<sub>i</sub> = v<sub>i</sub>/Z<sub>i</sub> e i<sub>o</sub> = −v<sub>o</sub>/${p.load?'R<sub>o</sub>':'R<sub>C</sub>'}.`,[`${S.Ai}${EQ}${MI}${S.Av}${fr(S.Zi,p.load?S.RO:S.RC)}${EQ}${RG(a.Ai)}`]);
+  h+=commonTail(6);
+  return h;
+}
+function commonTail(n){
+  const p=P;let h='';
+  if(p.Rs>0)h+=stp(`${n++}. Ganho em relação à fonte A<sub>vs</sub>`,`A fonte de sinal tem resistência interna R<sub>s</sub>: ela e Z<sub>i</sub> formam um divisor de tensão, e só parte de v<sub>s</sub> chega à base. Quanto maior Z<sub>i</sub> em relação a R<sub>s</sub>, menor a perda.`,
+    [`${S.Avs}${EQ}${fr(sb('v','o',0),sb('v','s',0))}${EQ}${S.Av}${fr(S.Zi,S.Zi+PL+S.Rs)}${EQ}${RG(a.Av)}${DOT}${fr(N(a.Zi,4),N(a.Zi,4)+PL+N(p.Rs))}${EQ}${RG(a.Avs)}`]);
+  if(sw)h+=stp(`${n++}. Excursão máxima sem ceifamento`,`Em CA o coletor “enxerga” R<sub>ca</sub> = R<sub>L</sub>${a.REac>0?' + R<sub>E</sub>':''}${p.topo==='feedback'?' (aprox.)':''}. Partindo de Q, v<sub>ce</sub> pode descer até a saturação (V<sub>CEQ</sub> − V<sub>CE(sat)</sub>) ou subir até o corte (I<sub>CQ</sub>R<sub>ca</sub>, quando i<sub>C</sub> zera). O menor dos dois limita a excursão simétrica. Este é o limite do “pequeno sinal”.`,
+    [`${S.Rac}${EQ}${R(a.Rac,'Ω',4)}<mspace width="1em"></mspace>${sb('V','CEQ')}${MI}${S.VCEsat}${EQ}${R(sw.toSat,'V')}<mspace width="1em"></mspace>${sb('I','CQ')}${S.Rac}${EQ}${R(sw.toCut,'V')}`,
+     `${sb('v','ce,máx',0)}${EQ}${mo('±')}${R(sw.vceMax,'V')}${IMP}${sb('v','o,máx',0)}${APX}${mo('±')}${R(sw.voMax,'V')}<mspace width="1em"></mspace>${sb('v','s,máx',0)}${APX}${mo('±')}${R(sw.voMax/Math.abs(a.Avs),'V')}`]);
+  return h;
+}
+function renderSteps(){
+  $('steps').innerHTML=stepTab==='dc'?dcSteps():acSteps();
+  document.querySelectorAll('[data-a]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.a===stepTab));
+}
+
+/* ---------- Textos explicativos ---------- */
+function renderExplain(){
+  const p=P,t=p.topo;
+  $('intro').innerHTML=`Escolha a topologia de polarização nas abas (ou um exemplo pronto) e ajuste os componentes nos controles logo abaixo. Em “Resolução direta” aparecem só as equações principais, os resultados e as simplificações possíveis; em “Resolução comentada”, todas as deduções, desenhos e explicações. A análise segue o roteiro clássico: <b>(1) análise CC</b>, com os capacitores abertos, para achar o ponto de operação Q; <b>(2) cálculo de r<sub>e</sub></b> a partir de I<sub>E</sub>; <b>(3) análise CA</b>, com o modelo r<sub>e</sub>, para obter Z<sub>i</sub>, Z<sub>o</sub>, A<sub>v</sub> e A<sub>i</sub>. Os gráficos mostram o ponto Q nas curvas do transistor e as formas de onda reais (simulação não linear) para conferir quando a aproximação de pequenos sinais deixa de valer.<br><br><b>Limitação do modelo:</b> toda a análise é feita nas <b>frequências médias</b>: os capacitores de acoplamento e de desvio são considerados circuito aberto em CC e curto-circuito ideal em CA, e as capacitâncias internas do TBJ (junções base-emissor e base-coletor) não entram no modelo r<sub>e</sub>. Por isso o simulador não tem seletor de frequência: os resultados valem na faixa em que X<sub>C</sub> dos capacitores externos é desprezível e as capacitâncias internas ainda não atuam. A resposta em baixas e altas frequências (cortes inferior e superior, efeito Miller) fica fora deste modelo.`;
+  const exs={
+    full:`<b>Circuito completo.</b> C<sub>1</sub> e C<sub>2</sub> são capacitores de <b>acoplamento</b>: deixam passar o sinal CA e bloqueiam a componente CC, de modo que a fonte de sinal e a carga não alteram a polarização. ${t==='fixed'?'Na polarização fixa a corrente de base é definida só por V<sub>CC</sub>, R<sub>B</sub> e V<sub>BE</sub>, por isso o ponto Q depende fortemente de β.':t==='emitter'?'R<sub>E</sub> introduz realimentação negativa: se I<sub>C</sub> sobe, V<sub>E</sub> sobe e reduz I<sub>B</sub>.':t==='divider'?'O divisor R<sub>1</sub>–R<sub>2</sub> fixa a tensão de base quase independentemente de β, a forma mais estável e mais usada de polarização.':'R<sub>F</sub> leva a informação da tensão de coletor de volta à base: realimentação negativa.'} ${t!=='fixed'?(p.CE?'C<sub>E</sub> é o capacitor de <b>desvio</b>: em CA ele coloca o emissor no terra e eleva o ganho, sem alterar a polarização.':'Sem C<sub>E</sub>, R<sub>E</sub> também atua em CA, reduzindo o ganho e aumentando Z<sub>i</sub>.'):''}`,
+    dc:`<b>Equivalente CC.</b> Em CC a frequência é zero e a reatância dos capacitores X<sub>C</sub> = 1/(ωC) é infinita: eles viram circuitos abertos. A fonte de sinal, R<sub>s</sub> e a carga ficam desconectadas, e sobra o circuito de polarização, que define o ponto Q. As setas mostram o sentido convencional das correntes I<sub>B</sub>, I<sub>C</sub> e I<sub>E</sub> = I<sub>B</sub> + I<sub>C</sub>.`,
+    ac:`<b>Equivalente CA (modelo r<sub>e</sub>).</b> A fonte CC é zerada (V<sub>CC</sub> vira terra), os capacitores viram curto-circuitos e o TBJ é substituído pelo modelo linear válido em torno do ponto Q: a junção BE vira a resistência (β + 1)r<sub>e</sub> vista da base (≅ βr<sub>e</sub> para β ≫ 1), o coletor vira uma fonte de corrente controlada βi<sub>b</sub> e r<sub>o</sub> representa a pequena inclinação das curvas de saída (efeito Early). ${t==='divider'?'R<sub>1</sub> e R<sub>2</sub> aparecem em paralelo (R<sub>Th</sub>). ':''}${t==='feedback'?'R<sub>F</sub> liga a saída à entrada. ':''}${p.load?'R<sub>C</sub> e R<sub>o</sub> ficam em paralelo.':''}`
+  };
+  $('schEx').innerHTML=exs[view]+(PNP()?(view==='ac'?' <b>PNP:</b> o modelo r<sub>e</sub> é o mesmo do NPN, mas as correntes CA são desenhadas no sentido físico do PNP, coerente com a polarização: i<sub>b</sub> sai da base, i<sub>c</sub> sai do coletor e i<sub>e</sub> entra no emissor, e a fonte dependente βi<sub>b</sub> aponta do emissor para o coletor. Com esses sentidos, os termos em i<sub>b</sub> trocam de sinal nas equações, mas Z<sub>i</sub>, Z<sub>o</sub>, A<sub>v</sub> e A<sub>i</sub> resultam iguais.':' <b>PNP:</b> a seta do emissor aponta para dentro, a alimentação é −V<sub>CC</sub> e as correntes têm o sentido oposto ao do NPN.'):'');
+  const act=q.region==='active';
+  $('olEx').innerHTML=`<b>Retas de carga.</b> A reta de carga CC é a equação da malha de saída: corta o eixo V<sub>CE</sub> em V<sub>CC</sub> (corte, I<sub>C</sub> = 0) e o eixo I<sub>C</sub> em I<sub>C(sat)</sub> ≅ V<sub>CC</sub>/(R<sub>C</sub>${t!=='fixed'?' + R<sub>E</sub>':''}) (saturação, V<sub>CE</sub> ≅ 0). O ponto Q é a interseção dessa reta com a curva de I<sub>BQ</sub>. ${act&&a?`Em CA o coletor vê R<sub>ca</sub> = ${eng(a.Rac,'Ω')}, ${a.Rac<(p.VCC-q.VCE)/q.IC*0.98?'menor que a resistência CC, por isso a reta de carga CA é mais inclinada':'igual à resistência CC, por isso as duas retas coincidem'}. O sinal faz o ponto de operação instantâneo (ponto laranja) percorrer a reta CA; se ele chega à saturação (V<sub>CE</sub> ≅ 0) ou ao corte (I<sub>C</sub> = 0), a saída é ceifada. Para a máxima excursão simétrica, Q deveria ficar no meio da reta CA.`:''} A curva de entrada mostra a não linearidade da junção BE: a reta tracejada tangente em Q tem inclinação 1/(βr<sub>e</sub>), que é exatamente o que o modelo r<sub>e</sub> usa.`;
+  $('wvEx').innerHTML=`<b>Formas de onda.</b> Arraste o cursor tracejado (mouse ou dedo) para ler os valores em cada instante; a animação pausa e o mesmo instante aparece nos gráficos do ponto de operação. v<sub>s</sub> é a fonte de sinal e v<sub>i</sub> a parcela CA que chega à base${p.Rs>0?' (divisor entre R<sub>s</sub> e Z<sub>i</sub>)':''}. A saída v<sub>o</sub> é invertida em relação à entrada (defasagem de 180°). A curva tracejada é a previsão linear A<sub>vs</sub>·v<sub>s</sub>; a contínua vem da simulação não linear do circuito completo (modelo de Ebers-Moll). Enquanto o sinal é pequeno as duas coincidem. Com sinais grandes surgem: <b>distorção</b> (a junção BE é exponencial, então os semiciclos de i<sub>C</sub> ficam assimétricos), <b>ceifamento por saturação</b> (v<sub>o</sub> achatada ${PNP()?'em cima':'embaixo'}, quando v<sub>CE</sub> → 0) e <b>ceifamento por corte</b> (achatada ${PNP()?'embaixo':'em cima'}, quando i<sub>C</sub> → 0). O modelo r<sub>e</sub> completo, com (β + 1)r<sub>e</sub> na base, é a linearização do circuito em torno do ponto Q; por isso, com sinal pequeno, as duas curvas praticamente coincidem e a diferença só cresce com a amplitude.`;
+}
+
+/* ---------- Gráficos ---------- */
+let C={};
+function readTheme(){const cs=getComputedStyle(document.documentElement);for(const k of['bg','surface','fg','muted','line','accent','op','ac','warn','grid','accent-soft'])C[k]=cs.getPropertyValue('--'+k).trim();
+  C.font=cs.getPropertyValue('--f-body').trim();C.mono=cs.getPropertyValue('--f-mono').trim();}
+function fit(cv){const r=cv.getBoundingClientRect();const dpr=Math.min(2,window.devicePixelRatio||1);
+  const w=Math.max(10,Math.round(r.width*dpr)),h=Math.max(10,Math.round(r.height*dpr));if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
+  const ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);return{ctx,W:r.width,H:r.height};}
+function nice(x){const e=Math.pow(10,Math.floor(Math.log10(x))),f=x/e;return (f<1.5?1:f<3?2:f<7?5:10)*e;}
+function ticks(lo,hi,n=5){const st=nice((hi-lo)/n);const t=[];if(!(st>0)||!isFinite(st))return [lo,hi];const eps=st*1e-6;for(let v=Math.ceil(lo/st-1e-9)*st;v<=hi+eps&&t.length<60;v+=st)t.push(+v.toPrecision(12));return t;}
+function txt(ctx,s,x,y,al='left',bl='alphabetic',col=C.muted,size=11,font=C.font){ctx.fillStyle=col;ctx.font=`${size}px ${font}`;ctx.textAlign=al;ctx.textBaseline=bl;ctx.fillText(s,x,y);}
+function txtS(ctx,s,x,y,al,col){ // "I_C (mA)": letras após _ viram subscrito
+  const parts=[];s.split(/(_[^ ()]+)/).forEach(t=>{if(t)parts.push(t[0]==='_'?[t.slice(1),1]:[t,0]);});
+  const wOf=p=>{ctx.font=`${p[1]?8:11}px ${C.font}`;return ctx.measureText(p[0]).width;};
+  const tot=parts.reduce((a,p)=>a+wOf(p),0);let x0=al==='right'?x-tot:x;
+  for(const p of parts){txt(ctx,p[0],x0,y+(p[1]?3:0),'left','alphabetic',col,p[1]?8:11);x0+=wOf(p);}
+}
+function frame(ctx,bx,xr,yr,xlab,ylab,yfmt=v=>sig(v,3),xfmt=v=>sig(v,3)){
+  const X=v=>bx.x+(v-xr[0])/(xr[1]-xr[0])*bx.w,Y=v=>bx.y+bx.h-(v-yr[0])/(yr[1]-yr[0])*bx.h;
+  ctx.lineWidth=1;ctx.strokeStyle=C.grid;ctx.beginPath();
+  const xt=ticks(xr[0],xr[1],Math.max(3,Math.round(bx.w/70))),yt=ticks(yr[0],yr[1],Math.max(4,Math.round(bx.h/40)));
+  for(const v of xt){ctx.moveTo(X(v),bx.y);ctx.lineTo(X(v),bx.y+bx.h);}for(const v of yt){ctx.moveTo(bx.x,Y(v));ctx.lineTo(bx.x+bx.w,Y(v));}ctx.stroke();
+  ctx.strokeStyle=C.line;ctx.strokeRect(bx.x,bx.y,bx.w,bx.h);
+  if(xfmt)for(const v of xt)txt(ctx,xfmt(v),X(v),bx.y+bx.h+13,'center');
+  for(const v of yt)txt(ctx,yfmt(v),bx.x-5,Y(v),'right','middle');
+  if(xlab)txtS(ctx,xlab,bx.x+bx.w,bx.y+bx.h+26,'right',C.muted);
+  if(ylab)txtS(ctx,ylab,bx.x+2,bx.y-6,'left',C.muted);
+  return{X,Y};
+}
+function clipBox(ctx,bx){ctx.save();ctx.beginPath();ctx.rect(bx.x,bx.y,bx.w,bx.h);ctx.clip();}
+function line(ctx,pts,col,lw=1.6,dash){ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.setLineDash(dash||[]);ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke();ctx.setLineDash([]);}
+function dotc(ctx,x,y,r,col,ring){ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=col;ctx.fill();if(ring){ctx.lineWidth=2;ctx.strokeStyle=C.surface;ctx.stroke();}}
+let phase=0;
+function drawOut(){
+  const {ctx,W,H}=fit($('cOut'));ctx.clearRect(0,0,W,H);
+  const p=P,act=q.region==='active';
+  const Rdc=act?(p.VCC-q.VCE)/q.IC:(p.RC+(p.topo==='fixed'?0:p.RE));
+  const ICs=p.VCC/Rdc;
+  let ymax=Math.max(ICs,act&&sw?sw.ICmaxAC:0,Math.max(...w.ic.map(v=>isFinite(v)?v:0)))*1.12;
+  ymax=Math.min(ymax,ICs*3);
+  const xmax=Math.max(p.VCC,act&&sw?Math.min(sw.VCEmaxAC,p.VCC*2):0)*1.06;
+  const bx={x:44,y:18,w:W-56,h:H-50};
+  const {X,Y}=frame(ctx,bx,[0,xmax],[0,ymax*1e3],PNP()?'V_EC (V)':'V_CE (V)',PNP()?'|I_C| (mA)':'I_C (mA)');
+  clipBox(ctx,bx);
+  // região de saturação
+  ctx.fillStyle=C['accent-soft'];ctx.fillRect(X(0),bx.y,X(p.VCEsat)-X(0),bx.h);
+  // curvas de saída
+  const VAe=a&&isFinite(a.ro)?a.ro*q.IC:Infinity;
+  const IBQ=act?q.IB:ICs/p.beta/2;const st=nice(IBQ/2);
+  const levels=[];for(let k=1;k<40;k++){const ib=k*st;if(p.beta*ib>ymax*1.02)break;levels.push(ib);}
+  const curve=ib=>{const pts=[];for(let i=0;i<=80;i++){const v=xmax*i/80;const e=isFinite(VAe)?Math.max(0,1+(v-q.VCE)/VAe):1;pts.push([X(v),Y(1e3*p.beta*ib*(1-Math.exp(-v/.06))*e)]);}return pts;};
+  for(const ib of levels){line(ctx,curve(ib),C.muted,1,[]);}
+  if(act)line(ctx,curve(IBQ),C.accent,1.4,[4,3]);
+  ctx.restore();
+  for(const ib of levels){const e=isFinite(VAe)?Math.max(0,1+(xmax-q.VCE)/VAe):1;const yy=Y(1e3*p.beta*ib*e);if(yy>bx.y+6)txt(ctx,eng(ib,'A',2),bx.x+bx.w-3,yy-3,'right','alphabetic',C.muted,10);}
+  clipBox(ctx,bx);
+  // reta CC
+  line(ctx,[[X(0),Y(ICs*1e3)],[X(p.VCC),Y(0)]],C.accent,2);
+  // reta CA
+  if(act&&a){line(ctx,[[X(0),Y(sw.ICmaxAC*1e3)],[X(sw.VCEmaxAC),Y(0)]],C.ac,2,[7,4]);}
+  // trajetória
+  const tr=w.vce.map((v,i)=>[X(v),Y(w.ic[i]*1e3)]);
+  ctx.globalAlpha=.55;line(ctx,tr,C.op,5);ctx.globalAlpha=1;
+  ctx.restore();
+  if(act)dotc(ctx,X(q.VCE),Y(q.IC*1e3),5,C.fg,true);
+  const k=Math.floor(phase*(w.t.length-1));dotc(ctx,X(w.vce[k]),Y(Math.min(w.ic[k],ymax)*1e3),5.5,C.op,true);
+  if(act){txt(ctx,'Q',X(q.VCE)+7,Y(q.IC*1e3)-7,'left','alphabetic',C.fg,13,C.font);}
+  txt(ctx,'CC',X(p.VCC)-4,Y(0)-6,'right','alphabetic',C.accent,11);
+  if(act&&a&&sw.VCEmaxAC<xmax)txt(ctx,'CA',X(sw.VCEmaxAC)+4,Y(0)-6,'left','alphabetic',C.ac,11);
+  $('olSub').textContent=act?`Q = (${PNP()?'VEC = ':''}${eng(q.VCE,'V')} ; ${eng(q.IC,'A')})`:(q.region==='sat'?'saturação':'corte');
+}
+function drawIn(){
+  const {ctx,W,H}=fit($('cIn'));ctx.clearRect(0,0,W,H);
+  const p=P,act=q.region==='active',IS=w.IS,bF=p.beta;
+  const ibOf=v=>IS/bF*(Math.exp(v/p.VT)-1);
+  const IBQ=act?q.IB:ibOf(p.VBE);
+  const ymax=Math.max(IBQ*2.6,1e-9);
+  const vbs=w.vbe,vmin=Math.min(p.VBE-.12,...vbs),vmax=Math.max(p.VBE+.05,Math.min(p.VBE+.15,Math.max(...vbs)));
+  const bx={x:44,y:18,w:W-54,h:H-50};
+  const sc=ymax>=1e-3?[1e3,'mA']:[1e6,'µA'];
+  const {X,Y}=frame(ctx,bx,[vmin,vmax],[0,ymax*sc[0]],PNP()?'V_EB (V)':'V_BE (V)',`${PNP()?'|I_B|':'I_B'} (${sc[1]})`,v=>sig(v,3),v=>sig(v,3));
+  clipBox(ctx,bx);
+  const pts=[];for(let i=0;i<=120;i++){const v=vmin+(vmax-vmin)*i/120;pts.push([X(v),Y(ibOf(v)*sc[0])]);}
+  line(ctx,pts,C.accent,2);
+  if(act&&a){const g=1/a.bre;line(ctx,[[X(p.VBE-IBQ/g),Y(0)],[X(vmax),Y((IBQ+(vmax-p.VBE)*g)*sc[0])]],C.ac,1.4,[6,4]);}
+  ctx.globalAlpha=.55;line(ctx,w.vbe.map((v,i)=>[X(v),Y(w.ib[i]*sc[0])]),C.op,5);ctx.globalAlpha=1;
+  ctx.restore();
+  if(act){dotc(ctx,X(p.VBE),Y(IBQ*sc[0]),5,C.fg,true);txt(ctx,'Q',X(p.VBE)-8,Y(IBQ*sc[0])-6,'right','alphabetic',C.fg,13);}
+  const k=Math.floor(phase*(w.t.length-1));const yk=Math.min(w.ib[k],ymax);dotc(ctx,X(w.vbe[k]),Y(yk*sc[0]),5.5,C.op,true);
+}
+function unitScale(m,u){if(m>=1)return[1,u];if(m>=1e-3)return[1e3,'m'+u];return[1e6,'µ'+u];}
+function drawWave(){
+  const {ctx,W,H}=fit($('cWave'));ctx.clearRect(0,0,W,H);
+  const p=P,n=w.t.length,T=w.t[n-1];
+  const tsc=[P.f,''];
+  const gap=26,top=16,hh=(H-top-30-2*gap)/3,bx0={x:52,w:W-64};
+  const k=Math.floor(phase*(n-1));
+  const strip=(i,series,lab,sym)=>{
+    const bx={...bx0,y:top+i*(hh+gap),h:hh};
+    let lo=Infinity,hi=-Infinity;for(const s of series)for(const v of s.d){if(isFinite(v)){lo=Math.min(lo,v);hi=Math.max(hi,v);}}
+    const minSpan=series[0].u==='A'?1e-6:1e-3; // escala mínima: 1 µA ou 1 mV
+    if(sym){const m=Math.max(Math.abs(lo),Math.abs(hi),minSpan/2)*1.15;lo=-m;hi=m;}else{const pad=Math.max(hi-lo,minSpan)*.15;lo=Math.max(0,lo-pad);hi=Math.max(hi+pad,lo+minSpan);}
+    const m=Math.max(Math.abs(lo),Math.abs(hi));const [ys,yu]=unitScale(m,series[0].u);
+    const {X,Y}=frame(ctx,bx,[0,T*tsc[0]],[lo*ys,hi*ys],i===2?'t / T (períodos do sinal)':'',`${lab} (${yu})`,v=>sig(v,3),i===2?(v=>sig(v,3)):null);
+    clipBox(ctx,bx);
+    for(const s of series){line(ctx,s.d.map((v,j)=>[X(w.t[j]*tsc[0]),Y(Math.max(lo,Math.min(hi,v))*ys)]),s.c,s.lw||1.8,s.dash);}
+    if(series[0].ref!=null)line(ctx,[[bx.x,Y(series[0].ref*ys)],[bx.x+bx.w,Y(series[0].ref*ys)]],C.muted,1,[3,3]);
+    ctx.restore();
+    const xk=X(w.t[k]*tsc[0]);line(ctx,[[xk,bx.y],[xk,bx.y+bx.h]],C.op,1,[2,3]);
+    for(const s of series)if(!s.dash)dotc(ctx,xk,Y(Math.max(lo,Math.min(hi,s.d[k]))*ys),3.5,s.c);
+    if(!playing||dragW){ // rótulos com o valor no cursor
+      const labs=series.filter(s=>s.lab).map(s=>({t:`${s.lab} = ${sig(s.d[k]*ys,3)} ${yu}`,c:s.c}));
+      ctx.font=`600 12px ${C.font}`;const tw=Math.max(...labs.map(l=>ctx.measureText(l.t).width))+12,lh=16,bh=labs.length*lh+6;
+      let bx_=xk+8;if(bx_+tw>bx.x+bx.w)bx_=xk-8-tw;const by_=bx.y+2;
+      ctx.fillStyle=C.surface;ctx.globalAlpha=.92;ctx.fillRect(bx_,by_,tw,bh);ctx.globalAlpha=1;ctx.strokeStyle=C.line;ctx.lineWidth=1;ctx.strokeRect(bx_+.5,by_+.5,tw-1,bh-1);
+      labs.forEach((l,i)=>{ctx.fillStyle=l.c;ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(l.t,bx_+6,by_+3+lh/2+i*lh);});
+    }
+  };
+  const lin=a?w.vs.map(v=>v*a.Avs):null;
+  strip(0,[{d:w.vs,c:C.muted,u:'V',lw:1.4,lab:'vs'},{d:w.vin,c:C.accent,u:'V',lab:'vi'}],'v_s e v_i',true);
+  strip(1,[{d:w.vo,c:C.op,u:'V',lw:2.2,lab:'vo'},...(lin?[{d:lin,c:C.fg,u:'V',lw:1.2,dash:[5,4]}]:[])],'v_o',true);
+  strip(2,[{d:w.ic,c:C.ac,u:'A',ref:q.region==='active'?q.IC:null,lab:PNP()?'|iC|':'iC'}],PNP()?'|i_C|':'i_C',false);
+}
+function legends(){
+  const it=(c,t,d)=>`<span><i style="background:${c};${d?'background:repeating-linear-gradient(90deg,'+c+' 0 5px,transparent 5px 8px)':''}"></i>${t}</span>`;
+  $('olLegend').innerHTML=it('var(--accent)','reta de carga CC')+it('var(--ac)','reta de carga CA',1)+it('var(--op)','trajetória do sinal')+it('var(--accent)','curva de I<sub>BQ</sub>',1)+`<span><i style="background:var(--accent-soft);height:10px;vertical-align:-1px"></i>região de saturação</span>`;
+  $('wvLegend').innerHTML=it('var(--muted)','v<sub>s</sub> (fonte)')+it('var(--accent)','v<sub>i</sub> (base, CA)')+it('var(--op)','v<sub>o</sub> simulada')+it('var(--fg)','v<sub>o</sub> = A<sub>vs</sub>·v<sub>s</sub> (linear)',1)+it('var(--ac)','i<sub>C</sub> total');
+}
+function drawCharts(){drawOut();drawIn();drawWave();}
+
+/* ---------- Atualização ---------- */
+const S0={VBE:S.VBE,VCE:S.VCE,VCEsat:S.VCEsat};
+function setSym(){if(PNP()){S.VBE=sb('V','EB');S.VCE=sb('V','EC');S.VCEsat=sb('V','EC(sat)');}else Object.assign(S,S0);}
+const KB=1.380649e-23,QE=1.602176634e-19;
+const VTof=T=>KB*(T+273.15)/QE;
+function update(){setSym();P.VT=P.n*VTof(P.T);
+  compute();updateReadouts();updateCaption();drawSchematic();renderSteps();renderExplain();legends();drawCharts();expNote();
+}
+
+/* ---------- Animação ---------- */
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let playing=!reduce,last=0;
+function setPlay(v){playing=v;const b=$('bPlay');b.textContent=v?'Pausar':'Animar';b.setAttribute('aria-pressed',v);}
+function loop(ts){if(playing){const dt=last?Math.min(.1,(ts-last)/1000):0;phase=(phase+dt/4)%1;drawCharts();}last=ts;requestAnimationFrame(loop);}
+
+/* ---------- Eventos ---------- */
+function applyHash(){const h=location.hash.slice(1);if(TOPO[h])P.topo=h;}
+document.querySelectorAll('nav.tabs a').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();P.topo=a.dataset.t;history.replaceState(null,'','#'+P.topo);sync();update();}));
+window.addEventListener('hashchange',()=>{applyHash();sync();update();});
+document.querySelectorAll('[data-v]').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.v;store.set('view',view);document.querySelectorAll('[data-v]').forEach(x=>x.setAttribute('aria-pressed',x===b));drawSchematic();renderExplain();}));
+document.querySelectorAll('[data-a]').forEach(b=>b.addEventListener('click',()=>{stepTab=b.dataset.a;store.set('step',stepTab);renderSteps();}));
+$('bPlay').addEventListener('click',()=>setPlay(!playing));
+let dragW=false;{const cw=$('cWave');
+  const setX=e=>{const r=cw.getBoundingClientRect(),x0=52,ww=r.width-64;phase=Math.max(0,Math.min(.9999,(e.clientX-r.left-x0)/ww));drawCharts();};
+  cw.addEventListener('pointerdown',e=>{dragW=true;setPlay(false);cw.setPointerCapture(e.pointerId);setX(e);});
+  cw.addEventListener('pointermove',e=>{if(dragW)setX(e);});
+  const end=()=>{if(dragW){dragW=false;drawCharts();}};cw.addEventListener('pointerup',end);cw.addEventListener('pointercancel',end);}
+function setExplain(v){document.documentElement.classList.toggle('explain',v);document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.m==='ded')===v));store.set('explain',v?'1':'0');}
+document.querySelectorAll('[data-m]').forEach(b=>b.addEventListener('click',()=>setExplain(b.dataset.m==='ded')));
+$('bTheme').addEventListener('click',()=>{const r=document.documentElement,cur=r.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');r.setAttribute('data-theme',cur==='dark'?'light':'dark');});
+// Incorporado numa página de mesma origem (ex.: EEVL): o tema segue a página e o botão Tema some.
+(()=>{let host=null;try{if(window.self!==window.top)host=window.parent.document.documentElement;}catch(e){}
+  if(!host)return;$('bTheme').style.display='none';
+  const follow=()=>{const t=host.getAttribute('data-theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);else document.documentElement.removeAttribute('data-theme');};
+  follow();new MutationObserver(follow).observe(host,{attributes:true,attributeFilter:['data-theme']});})();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{readTheme();drawCharts();});
+new MutationObserver(()=>{readTheme();drawCharts();}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+let rz;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(drawCharts,60);});
+
+/* ---------- Exportar para Falstad (circuitjs) e LTspice ----------
+   Layout comum em coordenadas de grade (múltiplos de 16), usado nos dois formatos.
+   Pinos LTspice: res (16,16)/(16,96); cap (16,0)/(16,64); voltage +(0,16)/−(0,96);
+   npn/pnp C(64,0) B(0,48) E(64,96). R90: (x,y) → (−y,x). */
+function expModel(){
+  const p=P,pn=PNP(),VTf=0.025865;
+  const IC=q.region==='active'?q.IC:1e-3;
+  const IS0=IC/Math.exp(p.VBE/p.VT);
+  const ro=a&&isFinite(a.ro)?a.ro:Infinity;
+  const VCB=Math.max(q.VCE-p.VBE,0);
+  let VAF=isFinite(ro)?ro*IC-VCB:Infinity;if(!(VAF>1))VAF=Infinity;
+  const k=isFinite(VAF)?1+VCB/VAF:1; // Gummel-Poon: i_C = I_S e^(v_BE/nV_T)(1 + v_CB/V_AF); i_B sem esse fator
+  return {IS:IS0/k,BF:p.beta,NF:p.VT/VTf,n:p.n,VAF,k,pn,IC};
+}
+function expDC(m){ // ponto Q do modelo exportado (capacitores abertos), para pré-carregar os capacitores
+  const p=P,t=p.topo,sg=m.pn?-1:1,VCC=sg*p.VCC,VT=0.025865*m.NF,VAF=isFinite(m.VAF)?m.VAF:1e30;
+  const hasRE=t!=='fixed';
+  const F=x=>{const [vb,vc,ve]=x,vbe=sg*(vb-ve),vbc=sg*(vb-vc),qb=1/(1-vbc/VAF);
+    const ef=Math.exp(Math.min(vbe/VT,80)),er=Math.exp(Math.min(vbc/VT,80));
+    const ic=sg*(m.IS*(ef-er)/qb-m.IS*(er-1)),ib=sg*(m.IS/m.BF*(ef-1)+m.IS*(er-1));
+    let fb=-ib,fc=(VCC-vc)/p.RC-ic;
+    if(t==='fixed'||t==='emitter')fb+=(VCC-vb)/p.RB;
+    if(t==='divider')fb+=(VCC-vb)/p.R1-vb/p.R2;
+    if(t==='feedback'){fb+=(vc-vb)/p.RF;fc-=(vc-vb)/p.RF;}
+    const fe=hasRE?(ic+ib)-ve/p.RE:ve;
+    return [fb,fc,fe];};
+  let x=[sg*q.VB,sg*q.VC,sg*q.VE];
+  for(let it=0;it<200;it++){
+    const f=F(x),J=[[],[],[]];
+    for(let j=0;j<3;j++){const d=[...x];d[j]+=1e-7;const g=F(d);for(let i=0;i<3;i++)J[i][j]=(g[i]-f[i])/1e-7;}
+    // resolve J dx = -f (Cramer 3x3)
+    const det=M=>M[0][0]*(M[1][1]*M[2][2]-M[1][2]*M[2][1])-M[0][1]*(M[1][0]*M[2][2]-M[1][2]*M[2][0])+M[0][2]*(M[1][0]*M[2][1]-M[1][1]*M[2][0]);
+    const D=det(J);if(!D)break;const dx=[0,1,2].map(j=>det(J.map((r,i)=>r.map((v,k)=>k===j?-f[i]:v)))/D);
+    let mx=0;for(let j=0;j<3;j++){const st=Math.max(-.2,Math.min(.2,dx[j]));x[j]+=st;mx=Math.max(mx,Math.abs(st));}
+    if(mx<1e-12)break;}
+  return {VB:x[0],VC:x[1],VE:x[2]};
+}
+function capVals(){
+  const p=P,f=p.f||1000,w=2*Math.PI*f,r125=v=>{const e=Math.pow(10,Math.floor(Math.log10(v)));for(const m of [1,2.2,4.7,10])if(m*e>=v*0.999)return m*e;return 10*e;};
+  const Zi=a?a.Zi:1e3,Zo=a?a.Zo:p.RC,RL2=p.load?p.RO:p.RC,re=a?a.re:.026/Math.max(q.IE,1e-6);
+  const RBv=p.topo==='divider'?p.R1*p.R2/(p.R1+p.R2):p.topo==='feedback'?p.RF:p.RB;
+  const Rsrc=(p.Rs*RBv/(p.Rs+RBv||1));
+  const Rce=1/(1/p.RE+1/(re+Rsrc/(p.beta+1)));
+  return {C1:r125(100/(w*(p.Rs+Zi))),C2:r125(100/(w*(Zo+RL2))),CE:r125(100/(w*Rce))};
+}
+function expLayout(){
+  const p=P,t=p.topo,hasRE=t!=='fixed',bias=t!=='feedback';
+  const C=[],W=[],G=[],L=[];          // componentes, fios, terras, rótulos
+  const w=(x1,y1,x2,y2)=>W.push([x1,y1,x2,y2]);
+  const cv=capVals(),sg=SG();
+  const dc=expDC(expModel()),VB=dc.VB,VC=dc.VC,VE=dc.VE;
+  // alimentação (+ em (176,80))
+  C.push({k:'V',name:'VCC',x:176,y:64,val:sg*p.VCC,dc:true});G.push([176,160]);
+  w(176,80,bias?320:464,80);if(bias)w(320,80,464,80);
+  // R_C
+  C.push({k:'R',name:'RC',x:448,y:96,val:p.RC});w(464,80,464,112);w(464,192,464,208);w(464,208,464,224);
+  // transistor
+  C.push({k:'Q',name:'Q1',x:400,y:224});
+  // emissor
+  if(hasRE){C.push({k:'R',name:'RE',x:448,y:336,val:p.RE});w(464,320,464,336);w(464,336,464,352);G.push([464,432]);
+    if(p.CE){C.push({k:'C',name:'CE',x:544,y:336,rot:0,val:cv.CE,v0:VE});w(464,336,560,336);G.push([560,400]);}}
+  else{w(464,320,464,352);G.push([464,352]);}
+  // base
+  w(352,272,400,272);
+  if(bias){C.push({k:'R',name:t==='divider'?'R1':'RB',x:304,y:112,val:t==='divider'?p.R1:p.RB});w(320,80,320,128);w(320,208,320,272);w(320,272,352,272);
+    if(t==='divider'){C.push({k:'R',name:'R2',x:304,y:288,val:p.R2});w(320,272,320,304);G.push([320,384]);}}
+  else{C.push({k:'R',name:'RF',x:448,y:192,rot:90,val:p.RF});w(432,208,464,208);w(352,208,352,272);w(320,272,352,272);}
+  // entrada: C1 (224→288), Rs, fonte
+  C.push({k:'C',name:'C1',x:288,y:256,rot:90,val:cv.C1,v0:-VB});w(288,272,320,272);
+  if(p.Rs>0){C.push({k:'R',name:'Rs',x:208,y:256,rot:90,val:p.Rs});w(192,272,224,272);}else w(112,272,224,272);
+  w(96,272,112,272);w(96,272,96,288);
+  C.push({k:'V',name:'Vs',x:96,y:272,val:p.amp,ac:true,f:p.f||1000});G.push([96,368]);
+  // saída: C2 (512→576)
+  w(464,224,512,224);
+  C.push({k:'C',name:'C2',x:576,y:208,rot:90,val:cv.C2,v0:VC});w(576,224,624,224);
+  C.push({k:'R',name:p.load?'RO':'Rm',x:608,y:224,val:p.load?p.RO:10e6});w(624,224,624,240);G.push([624,320]); // sem carga: 10 MΩ só para dar caminho CC ao nó vo
+  L.push([176,80,'vcc'],[96,272,'vs'],[224,272,'vi'],[352,272,'vb'],[464,224,'vc'],[624,224,'vo']);if(hasRE)L.push([464,336,'ve']);
+  return {C,W,G,L,cv};
+}
+function spNum(v){
+  const a_=Math.abs(v);if(a_===0)return '0';
+  const u=[[1e6,'Meg'],[1e3,'k'],[1,''],[1e-3,'m'],[1e-6,'u'],[1e-9,'n'],[1e-12,'p'],[1e-15,'f']];
+  for(const [m,s] of u)if(a_>=m*0.9999)return String(+(v/m).toPrecision(4))+s;
+  return v.toExponential(3);
+}
+function plain(v){ // número sem "+" (o leitor do circuitjs separa tokens em "+")
+  if(!isFinite(v))return '0';let s=String(+v.toPrecision(6));return s.replace('e+','e');
+}
+function pinsOf(c){
+  const R=(px,py)=>c.rot===90?[c.x-py,c.y+px]:[c.x+px,c.y+py];
+  if(c.k==='R')return [R(16,16),R(16,96)];
+  if(c.k==='C')return [R(16,0),R(16,64)];
+  if(c.k==='V')return [[c.x,c.y+16],[c.x,c.y+96]]; // [+, −]
+  return null;
+}
+function toAsc(){
+  const {C,W,G,L}=expLayout(),m=expModel(),p=P,f=p.f||1000;
+  const o=['Version 4','SHEET 1 880 680'];
+  for(const x of W)o.push(`WIRE ${x[0]} ${x[1]} ${x[2]} ${x[3]}`);
+  for(const g of G)o.push(`FLAG ${g[0]} ${g[1]} 0`);
+  for(const l of L)o.push(`FLAG ${l[0]} ${l[1]} ${l[2]}`);
+  for(const c of C){
+    if(c.k==='Q'){o.push(`SYMBOL ${m.pn?'pnp':'npn'} ${c.x} ${c.y} R0`,`SYMATTR InstName Q1`,`SYMATTR Value QAMP`);continue;}
+    const sym=c.k==='R'?'res':c.k==='C'?'cap':'voltage';
+    o.push(`SYMBOL ${sym} ${c.x} ${c.y} ${c.rot===90?'R90':'R0'}`);
+    if(c.rot===90)o.push('WINDOW 0 0 56 VBottom 2','WINDOW 3 32 56 VTop 2');
+    o.push(`SYMATTR InstName ${c.name}`);
+    o.push(`SYMATTR Value ${c.k==='V'?(c.ac?`SINE(0 ${spNum(c.val)} ${spNum(c.f)})`:spNum(c.val)):spNum(c.val)}`);
+  }
+  const mdl=`.model QAMP ${m.pn?'PNP':'NPN'}(IS=${m.IS.toExponential(4)} BF=${+m.BF.toPrecision(5)} BR=1 NF=${+m.n.toPrecision(5)}${isFinite(m.VAF)?` VAF=${+m.VAF.toPrecision(5)}`:''})`;
+  const T=1/f;
+  o.push(`TEXT 40 472 Left 2 !.tran 0 ${spNum(8*T)} ${spNum(3*T)} ${spNum(T/400)}`);
+  o.push(`TEXT 40 504 Left 2 !${mdl}`);
+  o.push(`TEXT 40 536 Left 2 !.temp ${p.T}\\n.options tnom=${p.T}`);
+  o.push(`TEXT 40 584 Left 2 ;Amplificador emissor-comum com TBJ (topologia: ${({fixed:'polarizacao fixa',emitter:'estavel do emissor',divider:'divisor de tensao',feedback:'realimentacao do coletor'})[p.topo]}). Plote V(vs), V(vi), V(vo), Ic(Q1).\\nModelo: Gummel-Poon simplificado ajustado ao ponto Q (V_BE = ${p.VBE} V em I_C = ${spNum(m.IC)}A, beta = ${p.beta} no ponto Q).\\nCapacitores escolhidos com X_C ~ 1% da resistencia vista em ${spNum(f)}Hz (banda media).\\n\\nAutoria: Renan Duarte. Circuito gerado com auxilio de IA.`);
+  return o.join('\n')+'\n';
+}
+function toFalstad(){
+  const {C,W,G}=expLayout(),m=expModel(),p=P,f=p.f||1000,pn=m.pn;
+  const el=[],idx={};const add=(s,key)=>{if(key)idx[key]=el.length;el.push(s);};
+  W.forEach((x,i)=>add(`w ${x[0]} ${x[1]} ${x[2]} ${x[3]} ${i===0?2:0}`)); // 1º fio (trilho de V_CC) com tensão exibida, como no ajuste do professor
+  for(const g of G)add(`g ${g[0]} ${g[1]} ${g[0]} ${g[1]+16} 0 0`);
+  for(const c of C){
+    if(c.k==='Q'){ // base (400,272); C/E em ±16 → fios até os pinos do layout
+      add(`t 400 272 448 272 ${pn?1:0} ${pn?-1:1} 0 0 ${plain(m.BF)} QAMP`,'Q');
+      add('w 448 256 464 256 0');add('w 464 256 464 224 0');add('w 448 288 464 288 0');add('w 464 288 464 320 0');continue;}
+    const [a1,a2]=pinsOf(c);
+    if(c.k==='R')add(`r ${a1[0]} ${a1[1]} ${a2[0]} ${a2[1]} 0 ${plain(c.val)}`);
+    else if(c.k==='C'){ // ponto1 = pino esquerdo/superior; voltdiff = V(ponto1) − V(ponto2)
+      const [p1,p2]=c.rot===90?[a2,a1]:[a1,a2];
+      add(`c ${p1[0]} ${p1[1]} ${p2[0]} ${p2[1]} 0 ${plain(c.val)} ${plain(c.v0)} ${plain(c.v0)}`);}
+    else if(c.k==='V'){ // circuitjs: ponto1 = −, ponto2 = +
+      add(c.ac?`v ${a2[0]} ${a2[1]} ${a1[0]} ${a1[1]} 0 1 ${plain(c.f)} ${plain(c.val)} 0 0 0.5`:`v ${a2[0]} ${a2[1]} ${a1[0]} ${a1[1]} 0 0 40 ${plain(c.val)} 0 0 0.5`,c.name);}
+  }
+  const esc=t=>t.replace(/\\/g,'\\\\').replace(/ /g,'\\s').replace(/\+/g,'\\p').replace(/=/g,'\\q').replace(/#/g,'\\h').replace(/&/g,'\\a');
+  add(`x 0 480 400 483 4 12 ${esc('Amplificador emissor-comum com TBJ. Autoria: Renan Duarte. Gerado com auxilio de IA.')}`);
+  // pontas de prova (nó → terra) para os scopes
+  const probe=(x,y,dx,key)=>{add(`w ${x} ${y} ${x+dx} ${y} 0`);add(`p ${x+dx} ${y} ${x+dx} ${y+80} 1 0 0`,key);add(`g ${x+dx} ${y+80} ${x+dx} ${y+96} 0 0`);};
+  // posições das pontas de prova conforme o ajuste feito no Falstad pelo professor
+  add('w 96 272 0 272 0');add('p 0 272 0 368 1 0 0','pvs');add('g 0 368 0 384 0 0');
+  add('w 224 272 224 304 0');add('p 224 304 224 368 1 0 0','pvi');add('g 224 368 224 384 0 0');
+  probe(624,224,64,'pvo');
+  const T=1/f,dt=T/400,spd=4;
+  const hdr=`$ 1 ${plain(dt)} 2.094 50 ${plain(Math.max(5,Math.abs(p.VCC)))} 50 ${plain(dt/1000)}`;
+  const nice=v=>{const e=Math.pow(10,Math.floor(Math.log10(v)));for(const k of [1,2,2.5,5,10])if(k*e>=v)return k*e;return 10*e;};
+  // disposição ajustada pelo professor: v_s/v_i e v_o empilhados na 1ª coluna, i_C na 2ª, v_CE na 3ª
+  const sc=[`o ${idx.pvs} ${spd} 0 4098 ${plain(Math.max(p.amp,1e-3))} 0.1 0 2 ${idx.pvi} 0`,
+    `o ${idx.pvo} ${spd} 0 12290 1 0.1 0 1`,
+    `o ${idx.Q} ${spd} 2 4098 1 ${plain(nice(2*m.IC))} 1 1`,
+    `o ${idx.Q} ${spd} 6 4098 ${plain(nice(Math.abs(p.VCC)))} 0.1 2 1`];
+  const mdl=`32 QAMP 0 ${plain(m.IS)} 0 0 1.5 0 0 2 ${plain(m.NF)} 1 ${plain(isFinite(m.VAF)?1/m.VAF:0)} 0 1`;
+  return [hdr,mdl,...el,...sc].join('\n')+'\n';
+}
+function openFalstad(){
+  const url='https://www.falstad.com/circuit/circuitjs.html?cct='+encodeURIComponent(toFalstad());
+  window.open(url,'_blank','noopener');
+}
+function downloadAsc(){
+  const blob=new Blob([toAsc()],{type:'text/plain'});
+  const u=URL.createObjectURL(blob),el=document.createElement('a');
+  el.href=u;el.download=`amplificador_tbj_${P.topo}_${P.type}.asc`;document.body.appendChild(el);el.click();el.remove();
+  setTimeout(()=>URL.revokeObjectURL(u),2000);
+}
+function expNote(){
+  const m=expModel(),cv=capVals();
+  $('expNote').innerHTML=`Abre o circuito atual (mesma topologia, valores, V<sub>CC</sub>${m.pn?', PNP':''} e sinal) em simuladores externos. O Falstad abre numa nova aba, com scopes de v<sub>s</sub>/v<sub>i</sub>, v<sub>o</sub>, i<sub>C</sub> e v<sub>CE</sub>. Para o LTspice é baixado um esquemático <code>.asc</code> com o .tran pronto; basta rodar e clicar nos nós vs, vi, vo. <span class="why">O TBJ exportado usa um modelo de Ebers-Moll/Gummel-Poon simplificado ajustado ao ponto Q deste simulador: I<sub>S</sub> = ${eng(m.IS,'A')}, N<sub>F</sub> = n no LTspice (que calcula V<sub>T</sub> na temperatura T) e N<sub>F</sub> = ${sig(m.NF,3)} no Falstad (que usa V<sub>T</sub> fixo em 25,9 mV), β<sub>F</sub> = β = ${sig(m.BF,4)}${isFinite(m.VAF)?` e V<sub>AF</sub> = ${eng(m.VAF,'V')} para reproduzir r<sub>o</sub>. Com o efeito Early, a razão I<sub>C</sub>/I<sub>B</sub> no ponto Q fica β(1 + V<sub>CB</sub>/V<sub>AF</sub>) ≈ ${sig(m.BF*m.k,4)}, um pouco acima de β; por isso o ponto Q lá sai ligeiramente diferente do daqui, onde a análise CC ignora r<sub>o</sub> (como no livro)`:''}. Lá os capacitores são reais (C<sub>1</sub> = ${eng(cv.C1,'F')}, C<sub>2</sub> = ${eng(cv.C2,'F')}${P.CE&&P.topo!=='fixed'?`, C<sub>E</sub> = ${eng(cv.CE,'F')}`:''}, escolhidos para X<sub>C</sub> ≈ 1% da resistência vista em ${eng(P.f||1000,'Hz')}), então pequenas diferenças em relação à análise de banda média são esperadas. O Falstad parte com os capacitores já carregados no ponto Q.${P.load?'':' Sem carga, um resistor R<sub>m</sub> = 10 MΩ é colocado na saída só para dar caminho CC ao nó v<sub>o</sub> (exigência do SPICE).'}</span>`;
+}
+
+$('bFal').addEventListener('click',openFalstad);$('bAsc').addEventListener('click',downloadAsc);
+/* ---------- Início ---------- */
+readTheme();buildControls();applyHash();
+document.querySelectorAll('[data-v]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===view));
+setExplain(store.get('explain')==='1');setPlay(playing);sync();update();requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

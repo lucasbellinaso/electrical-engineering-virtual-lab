@@ -3,6 +3,7 @@
  * Internal units are strictly SI: ohms (Ω), siemens (S), amperes (A), volts (V), watts (W).
  */
 import { msolve } from '../../../assets/js/core/matrix.js';
+import { stampDCCurrent, stampDCVoltage } from '../../../assets/js/circuits/dc-sources.js';
 
 export const LIMITS = Object.freeze({
   minNodes: 2,
@@ -240,12 +241,12 @@ export function solveNodalCircuit(input = defaults) {
       }
     } else if (comp.type === 'I') {
       // Current flows from `from` (leaves node `from`) to `to` (enters node `to`)
-      if (a > 0) iVec[a - 1] -= comp.value;
-      if (b > 0) iVec[b - 1] += comp.value;
+      stampDCCurrent((row,value)=>{iVec[row]+=value;},a-1,b-1,comp.value);
     } else if (comp.type === 'V') {
-      if (a > 0) B[a - 1][vIndex] += 1;
-      if (b > 0) B[b - 1][vIndex] -= 1;
-      eVec[vIndex] = comp.value;
+      stampDCVoltage((row,col,value)=>{
+        // This model assembles B^T later; retain only B's upper-right entries.
+        if(row<nodeCount&&col>=nodeCount)B[row][col-nodeCount]+=value;
+      },(row,value)=>{eVec[row-nodeCount]=value;},a-1,b-1,nodeCount+vIndex,comp.value);
       vIndexMap.set(comp, vIndex);
       vIndex++;
     }

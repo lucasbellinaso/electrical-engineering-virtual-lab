@@ -1,7 +1,7 @@
 # Arquitetura do EEVL
 
 Referência normativa de princípios, decisões e contratos. Estado inspecionado em
-26/11/2026, base `2167d2f`; evolução proposta em [ROADMAP.md](ROADMAP.md).
+01/12/2026; evolução proposta em [ROADMAP.md](ROADMAP.md).
 
 ## Propósito e limites
 
@@ -17,6 +17,21 @@ Pages serve arquivos estáticos, inclusive em subdiretório. A instalação da P
 Node, Python, NumPy, SciPy, Python Control e Octave podem apoiar desenvolvimento e
 validação; não integram os requisitos de execução dos aplicativos.
 
+## Linguagens de desenvolvimento e publicação
+
+JavaScript e TypeScript são permitidos no desenvolvimento. TypeScript é recomendado
+para novas infraestruturas com contratos complexos, quando a tipagem trouxer benefício;
+não há migração obrigatória dos módulos JavaScript existentes.
+
+O navegador continua consumindo exclusivamente JavaScript estático. Fontes TypeScript
+devem gerar módulos JavaScript locais, versionados e reproduzíveis antes da publicação.
+A conversão ocorre durante o desenvolvimento; a CI pode verificar a reprodução dos arquivos; não deve exigir compilação no
+navegador, backend, CDN, nem instalação de pacotes para executar o site. Preserve caminhos
+relativos, CSP e funcionamento offline. A remoção de tipos pelo Node não substitui a
+verificação estática: quando adotado um compilador para código próprio, fixe sua versão
+e documente como executar a verificação de tipos. Ferramentas de desenvolvimento não são
+dependências de execução. Preserve fontes, licenças e proveniência de bibliotecas externas.
+
 ## Estado implementado
 
 | Camada | Implementação atual |
@@ -27,14 +42,14 @@ validação; não integram os requisitos de execução dos aplicativos.
 | Navegação de legados | apresentações com iframe; arquivo de execução separado |
 | Modelos puros | template RC, RC/RL/RLC, análise nodal resistiva e fasorial, magnetostática (fios, espira e solenoide em `simulators/electromagnetics/magnetostatics/`), eletrostática (cargas, esfera, fio e placas em `simulators/electromagnetics/electrostatics/`) |
 | Núcleo matemático | `assets/js/core/`: polynomial, matrix, cmatrix, control, numeric, complex, residue, timeresp, design, riccati, analysis, solvers, eigen, models; LT consome complex/cmatrix/numeric; DC nodal analysis uses shared `msolve`; AC nodal analysis uses shared `complex`/`csolve`; fixtures SciPy |
-| Compartilhamento | modelo, Worker, gráficos e deduções em electrical-circuits/shared |
+| Script Studio experimental | editor CodeMirror, linguagem matemática própria, tradutor/runtime em Worker, arquivos e pasta de dados, ajuda, figuras 2-D/3-D SVG, depuração e parfor numérico restrito com dois auxiliares por padrão e quantidade configurável por laço; disponível no catálogo, com preparo offline sob demanda |
+| Compartilhamento | modelo, Worker, gráficos e deduções em electrical-circuits/shared; sessão, transporte, controles e preferências em `assets/js/presenter/`; anotações independentes em `assets/js/annotations/`, com estilos compartilhados, consumidos por Studio e SISO; captura passiva e vista comuns, adaptadores de conteúdo específicos |
 | PWA | manifesto, cache versionado, shell pela rede com fallback offline e labs sob demanda |
 | Validação | verificações de integridade, testes analíticos específicos e preservação por hash |
 
-Há treze entradas disponíveis no catálogo desta base: seis legados e sete aplicativos originais, todos
-declarados em EN/PT-BR/ES; nos legados a tradução é parcial e o original segue em português. O espanhol das descrições, sozinho, **não** muda
+Há 17 entradas disponíveis no catálogo desta base; nos legados a tradução é parcial e o original segue em português. O espanhol das descrições, sozinho, **não** muda
 essa classificação; vale o campo `languages` de cada entrada.
-O template RC fica fora do catálogo. A lista atualizável de arquivos e metadados é
+O template RC fica disponível no catálogo. A lista atualizável de arquivos e metadados é
 [data/simulators.json](data/simulators.json), não este inventário datado.
 
 O laboratório de [LT como quadripolo](docs/TRANSMISSION-LINE.md), em Sistemas
@@ -42,10 +57,7 @@ Elétricos de Potência, usa modelo puro por fase RMS e é o primeiro consumidor
 do núcleo matemático nos aplicativos. O núcleo também é armazenado sob demanda
 para manter o laboratório disponível offline depois da primeira visita.
 
-Nesta branch não existem interpretador MATLAB/Octave compartilhado, gerenciador genérico de
-projetos, motor genérico de blocos, identificação ou ambiente genérico de otimização. O Script Studio experimental
-em outra revisão está documentado em [docs/LANGUAGE.md](docs/LANGUAGE.md); ele não está
-presente nesta base. A análise nodal atual
+O núcleo oferece também integração ODE45/ODE23, otimização local e ajuste de curvas. O Script Studio experimental tem parser, linguagem matemática própria, tradutor/runtime, arquivos e depuração; isso não constitui compatibilidade completa com MATLAB/Octave nem motor compartilhado de modelos. Detecção de eventos ODE, gerenciador geral de projetos e motor genérico de blocos permanecem pendentes. Consulte [docs/SCRIPT-GRAMMAR.md](docs/SCRIPT-GRAMMAR.md), [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md) e [docs/SCRIPT-RUNTIME.md](docs/SCRIPT-RUNTIME.md) para o estado do Studio. A análise nodal atual
 não equivale a um editor simbólico/multifísico completo.
 
 ## Organização dos aplicativos
@@ -66,18 +78,33 @@ de variáveis a objetos 3D é planejamento, não requisito de todo laboratório.
 
 ## Estrutura e dependências
 
+A álgebra real esparsa em `assets/js/core/sparse.js` oferece CSC e refatoração
+com padrão fixo sobre LU/AMD MIT spice-ts, com fontes preservadas e JS local
+pré-compilado. É especialização independente dos aplicativos; não muda a escolha
+da álgebra densa existente. [Contrato e decisão](docs/SPARSE-LINEAR.md).
+
+A [fundação linear de netlists](docs/LINEAR-SPICE.md) em `assets/js/circuits/`
+reutiliza tokenizer, assembly MNA e dispositivos RLC MIT do spice-ts, as fontes
+DC extraídas do modelo nodal e o solver CSC compartilhado. Monta G/C/b e resolve
+DC numérico; o parser completo, modelos não lineares, AC e transientes não estão
+integrados. A proposta geral de linguagem/modelagem continua separada.
+
 `assets/js/{i18n,common,app,document,lab}.js` cuida do portal. Modelos reutilizáveis
 já estão separados da UI nos aplicativos originais. Consulte as interfaces reais em
 [docs/API.md](docs/API.md) antes de implementar matemática semelhante.
 
 `assets/js/core/` já contém os módulos listados em “Estado implementado”; podem vir
-simulation, identification, optimization, signal-processing, symbolic, interpreter
-e project. **Estes últimos não são módulos existentes nesta branch**; não criar arquivos vazios.
+simulation, identification, symbolic e interpreter; `optimize.js` e `signal.js` já existem.
+Não criar arquivos vazios.
 Extrair quando houver necessidade real e contrato testável. Dependências de UI não
 podem contaminar o modelo puro. Gráficos e 3D também devem ter interfaces próprias.
 
 Plotly 2.35.2 é uma dependência local herdada do SISO; KaTeX 0.16.22 renderiza equações
-localmente nos aplicativos originais. Licenças estão em `assets/vendor/`. A inclusão
+localmente nos aplicativos originais. Licenças estão em `assets/vendor/`. O CodeMirror 6
+(MIT) e suas dependências diretas ficam vendorizados em `assets/vendor/codemirror/`,
+gerados sem npm por `scripts/vendor-codemirror.mjs` (versões, commits e a decisão sobre a
+CSP no README dessa pasta). O Script Studio experimental os usa no editor, montado num
+ShadowRoot para não alterar a CSP (`experiments/script-studio/editor.js`). A inclusão
 de Math.js, ml-matrix ou Nerdamer exigirá avaliação de licença, tamanho, manutenção,
 confiabilidade, compatibilidade offline e ganho efetivo. Nada foi incluído automaticamente.
 
@@ -130,28 +157,51 @@ parâmetros ficam constantes durante a execução normal. Memória persiste, loc
 só na chamada atual, e saídas mantêm valor entre atualizações (ZOH).
 
 Múltiplas tarefas devem operar no **tempo virtual**, não por `setInterval` físico.
-Para eventos simultâneos, a proposta de modelagem prevê cálculo do próximo estado a
-partir de um snapshot comum e confirmação conjunta. Dependências diretas entre saídas
-seguem a ordem de dependência, com detecção de laços algébricos; consulte
-[docs/MODELING-LANGUAGE.md](docs/MODELING-LANGUAGE.md) para o contrato proposto.
-Monitorar memória/variáveis internas e registrar ordem no resultado.
-A memória explícita tem finalidade didática. A proposta de modelagem está em
-[docs/MODELING-LANGUAGE.md](docs/MODELING-LANGUAGE.md); esse runtime de controladores não está implementado nesta branch.
+Proposta de política: eventos simultâneos ordenados por prioridade declarada e ID
+estável; definir se leituras veem o snapshot anterior ou atualizações já confirmadas,
+antes de oferecer acoplamentos diretos. Controladores em cascata exigirão dependência
+explícita. Monitorar memória/variáveis internas e registrar ordem no resultado.
+A memória explícita tem finalidade didática. Sintaxe e exemplo PI em
+[docs/LANGUAGE.md](docs/LANGUAGE.md); nada desse runtime foi implementado nesta tarefa.
 
-### Projetos e armazenamento futuros
+### Projetos e armazenamento
 
-Gerenciador compartilhado: novo, abrir, salvar/salvar como, duplicar, renomear, excluir,
-importar/exportar, recentes, autosave e aviso de alterações não salvas. JSON versionado;
-extensões **propostas**, ainda não definitivas: `.eevl` projeto, `.eevlc` controlador,
-`.eevlp` planta. Um projeto poderá guardar planta/parâmetros, estados iniciais,
+Os aplicativos de busca de mínimo e curvas fotovoltaicas abrem e salvam configurações JSON por `assets/js/project-files.js`,
+valida aplicativo e versão e avisa sobre alterações não salvas. O navegador pode oferecer
+File System Access API ou abertura/download convencional. Cada aplicativo valida seus dados;
+não se enviam arquivos ao GitHub. Cópias locais dos parâmetros válidos são mantidas no
+IndexedDB para recuperação explícita, separadas por aba e sem substituir arquivos. O aplicativo
+fotovoltaico oferece arquivos recentes quando o navegador permite guardar referências.
+Documentação e limites em [docs/API.md](docs/API.md).
+
+O aplicativo fotovoltaico também oferece Novo e arquivos recentes; o Script Studio experimental oferece abas e acesso opcional a uma pasta para dados. Ainda faltam formatos e migrações de projeto compartilhados, múltiplos arquivos/ZIP e adoção desse fluxo por outros aplicativos. Sem extensões específicas por tipo; usar
+JSON, CSV, ZIP, SVG e GLB/glTF conforme o conteúdo. Um projeto poderá guardar planta/parâmetros, estados iniciais,
 controladores/memória/código, períodos, referências, perturbações, configuração de
 simulação/gráficos e resultados opcionais. CSV e SVG/PNG quando pertinentes.
 
-File System Access API será opcional: escolher pasta por gesto do usuário, guardar
+File System Access API é opcional: o Studio já permite escolher pasta por gesto do usuário, guardar
 handles em IndexedDB (não cookies), restaurar referências e verificar permissões;
 solicitar autorização novamente quando necessário. Sem suporte, usar IndexedDB e
 importação/exportação convencional. O aplicativo deve funcionar sem pasta obrigatória.
-Nunca enviar arquivos pessoais automaticamente ao GitHub. Nenhum gerenciador foi criado.
+Nunca enviar arquivos pessoais automaticamente ao GitHub. O gerenciador completo ainda não existe.
+
+## Contratos, diagramas e visualização futuros
+
+O contrato de modelo deve separar matemática da interface e identificar entradas,
+saídas, portas físicas acausais, parâmetros, estados, unidades, dimensões, referenciais,
+períodos, equações, eventos e versão. Será validado com consumidores reais antes de
+qualquer motor universal. Os protocolos dos Workers continuam específicos. O piloto em
+`assets/js/workers/task-manager.js` oferece uma fila FIFO limitada, uma tarefa ativa,
+cancelamento, prazo real e encaminhamento de progresso/buffers, consumido por RC/RL/RLC.
+Pool e paralelismo permanecem futuros; ver [WORKER-EXECUTION.md](docs/WORKER-EXECUTION.md). Tempo virtual é distinto de tempo real.
+
+Diagramas futuros terão layout interno de componentes e conexões, layout externo
+do símbolo e portas públicas, e posição/rotação/escala/espelhamento por instância.
+Blocos poderão ser gerados pelas portas declaradas ou usar SVG customizado. Geometria
+não altera matemática; sinais direcionais e conexões físicas devem ser distintos.
+Uma eventual visualização 3D de GLB/glTF, orientação e trajetórias será independente
+do modelo e da linguagem; CesiumJS é opção para aplicações georreferenciadas, não
+dependência atual. IA será opcional e não recebe credenciais no repositório.
 
 ## SISO: referência e reutilização
 
@@ -160,9 +210,14 @@ de referência continua em `Control Systems/`, com hashes em `docs/provenance.js
 O [inventário confirmado](docs/SISO.md) distingue funções numéricas de funções ligadas
 à UI. Extrair, generalizar, adaptar convenções, testar e migrar progressivamente,
 comparando comportamento antes/depois. Não criar outro app que duplique o SISO.
-Interface funcional não prova validação completa; nenhuma extração extensa foi feita.
+O núcleo já reúne funções extraídas e ampliadas, com contratos e testes próprios;
+o SISO integrado ainda conserva suas implementações internas. As funções ainda não
+extraídas estão identificadas em [docs/SISO.md](docs/SISO.md). Interface funcional
+e regressão numérica não provam validação científica completa.
 
 ## PWA, transparência e validação
+
+Cada simulador oferece um botão próximo ao seletor de idioma para preparar seus recursos offline. O inventário `data/offline-manifest.json` é gerado por `npm run offline:manifest`, com dependências estáticas e possíveis adições declaradas em `offlineDependencies`; veja [CONTRIBUTING.md](CONTRIBUTING.md). O service worker baixa os recursos em cache temporário e só confirma a disponibilidade após conferir todos. A confirmação é específica do navegador e da versão do cache; remova ou reprepare dados conforme necessário. Recursos externos, como fichas técnicas em sites de terceiros, não são incluídos.
 
 As [convenções de apresentação](docs/UI-CONVENTIONS.md) exigem equações e variáveis
 renderizadas a partir de LaTeX em toda a interface, inclusive controles e desenhos,
@@ -172,7 +227,7 @@ a adequação dos aplicativos existentes é progressiva e deve ser verificada.
 
 Preservar manifesto, ícones, escopo relativo, instalação opcional e atualização.
 O shell usa rede primeiro com cache offline; módulos, bibliotecas e simuladores são
-armazenados apenas quando visitados. Traduções oficiais fazem parte do shell.
+armazenados quando visitados ou preparados explicitamente. Traduções oficiais fazem parte do shell.
 O navegador pode remover dados; offline não é garantia de armazenamento permanente.
 
 Cada gráfico deve declarar unidades, escalas, eixos, referências, normalizações e
@@ -183,3 +238,5 @@ e limites físicos em detalhes acessíveis sem sobrecarregar a tela principal.
 Critérios científicos e evidências em [docs/VALIDATION.md](docs/VALIDATION.md).
 Registros históricos em SPECIFICATION e IMPLEMENTATION-REPORT não são certificações
 atuais. Nesta entrega, nenhuma equação ou algoritmo de aplicativo foi modificado.
+
+A infraestrutura compartilhada de arquivos virtuais em memória (`assets/js/virtual-files.js`) e o contrato [eevl-files/1](docs/FILE-PROTOCOL.md) formam a base do transporte binário independente de aplicativo. Ainda não estão conectados aos runners nem ao disco.

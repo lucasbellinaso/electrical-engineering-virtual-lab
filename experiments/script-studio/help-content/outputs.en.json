@@ -1,0 +1,86 @@
+{
+ "lang-diff-sqrt": {
+  "out": "b = 0 + 2i\nc = 0 + 2i\n",
+  "error": {
+   "code": "domainError",
+   "message": "Square root of a negative number; the result would be complex. Use complexsqrt(x).",
+   "line": 4
+  }
+ },
+ "lang-diff-power": {
+  "out": "e = 1.0000 + 1.7321i\n",
+  "error": {
+   "code": "domainError",
+   "message": "Power of a negative base with a non-integer exponent; the result would be complex. Use complexpower(a, b).",
+   "line": 2
+  }
+ },
+ "lang-diff-command-amb": {
+  "out": "",
+  "error": {
+   "code": "undefinedFunction",
+   "message": "Undefined function or variable 'a'. 'a -1' was read as command syntax because 'a' is not a variable at this point; if you meant an expression, define 'a' first or put a space after the operator.",
+   "line": 1
+  }
+ },
+ "lang-diff-octave": {
+  "out": "",
+  "error": {
+   "code": "octaveCompoundAssign",
+   "message": "'+=' is not supported; write the full assignment, for example 'a = a + b'.",
+   "line": 2
+  }
+ },
+ "lang-diff-try": {
+  "out": "",
+  "error": {
+   "code": "unsupportedKeyword",
+   "message": "'try' is not supported yet in this version.",
+   "line": 1
+  }
+ },
+ "lang-diff-pi": {
+  "out": "",
+  "error": {
+   "code": "constantAssignment",
+   "message": "'π' is a constant (equal to pi) and cannot be redefined; choose another name.",
+   "line": 1
+  }
+ },
+ "lang-diff-dims": {
+  "out": "",
+  "error": {
+   "code": "tooManyDims",
+   "message": "Arrays with more than 2 dimensions are not supported yet.",
+   "line": 1
+  }
+ },
+ "lang-diff-plot": {
+  "out": "",
+  "error": {
+   "code": "noOutput",
+   "message": "'plot' does not return a value, but the result was used in an expression.",
+   "line": 1
+  }
+ },
+ "lang-types-2": {
+  "out": "",
+  "error": {
+   "code": "declSize",
+   "message": "'x' has fixed size 1×3, but received 1×4. To allow another size, declare it with varsize.",
+   "line": 2
+  }
+ },
+ "lang-types-3": {
+  "out": "",
+  "error": {
+   "code": "declClass",
+   "message": "'n' was declared int (número inteiro), but received um valor real não inteiro.",
+   "line": 2
+  }
+ },
+ "tut-control-1": {
+  "out": "G =\n \n        10\n  --------------\n  s^2 + 2 s + 10\n \nContinuous-time transfer function.\nans =\n   -1 + 3i\n   -1 - 3i\nwn = 3.1623 rad/s, zeta = 0.3162\n",
+  "error": null
+ }
+}

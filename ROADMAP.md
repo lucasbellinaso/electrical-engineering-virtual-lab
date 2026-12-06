@@ -1,237 +1,97 @@
 # Roadmap do EEVL
 
-Planejamento flexível, não promessa de funcionalidades disponíveis. Estado real:
-[ARCHITECTURE.md](ARCHITECTURE.md) e [docs/API.md](docs/API.md). Não criar placeholders
-ou implementar toda esta lista antecipadamente.
+Planejamento incremental; estado revisto em 03/12/2026. Para contratos implementados consulte
+[ARCHITECTURE.md](ARCHITECTURE.md) e [docs/API.md](docs/API.md). Propostas não são
+funcionalidades prontas. Não criar módulos vazios nem implementar infraestrutura sem
+consumidor ou testes. A [PR #27](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/27)
+é uma proposta de linguagem em rascunho, ainda não integrada e que precisa ser
+harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
 
-## 0. Consolidar o que existe
+## Estado verificado
 
-**Estado em 26/11/2026:** documentação consolidada; portal com seleção de idioma,
-fallback, metadados localizados do catálogo e cache; textos gerais disponíveis em
-pt-BR/en/es. Os aplicativos de circuito RC/RL/RLC, nodal DC/AC, LT, magnetostática e
-eletrostática têm interface, ajuda e conteúdo documentado em pt-BR/en/es. Os seis
-aplicativos legados têm tradução parcial em seus wrappers; o conteúdo original continua
-em português. Os aplicativos não estão integrados entre si. Contratos e cobertura:
-[docs/API.md](docs/API.md) e [docs/I18N.md](docs/I18N.md).
-
-Próximos passos opcionais: revisar traduções próprias dos aplicativos, melhorar testes
-de UI e incluir comparações numéricas reproduzíveis, sem inventar certificações.
-
-## 1. Reutilização e contratos
-
-**Status: em andamento.** `assets/js/core/` já oferece módulos importáveis para matemática,
-complexos, matrizes reais e complexas, polinômios, sistemas e análise de controle, resposta
-temporal, projeto, cálculo de polos e zeros e solvers não lineares. Há testes e fixtures;
-contratos, convenções e limites estão em [docs/API.md](docs/API.md). O laboratório de LT foi o
-primeiro consumidor do núcleo; os modelos nodais DC e AC também passaram a usar os
-solucionadores compartilhados. A extração de funções legadas do SISO e a migração dos modelos
-RC/RL/RLC para o núcleo continuam pendentes; funções equivalentes no núcleo não significam
-que esses aplicativos já as importem.
-
-### Inventário de extração
-
-Inventário de funções legadas e de funcionalidades relacionadas já disponíveis no núcleo.
-Uma equivalência indicada não significa que o aplicativo legado já importe essa função;
-compare algoritmos, contratos e convenções antes de cada migração.
-
-| Origem | Funções numéricas independentes de DOM | Disponibilidade no núcleo / situação |
+| Área | Disponível ou parcial | Pendente |
 |---|---|---|
-| `nodal-analysis/model.js` | DC MNA solve | Migrated to `matrix.js` `msolve(A,B,{absTol: LIMITS.singularPivotTol, relTol: 0})`; public `SINGULAR_SYSTEM` is preserved. |
-| `nodal-analysis-ac/model.js` | `cx` (aritmética complexa), `solveComplexSystem` | Migrados para `complex.js` e `cmatrix.js` (`csolve`, com tolerância relativa). O adaptador preserva ângulos em graus, fasores de pico e erros públicos; divisão complexa estável e validação vêm do núcleo. |
-| `electrical-circuits/shared/model.js` | RK4 e solução analítica de RC/RL/RLC | O próprio modelo já exporta `rk4Step` e soluções locais; `timeresp.js` oferece resposta de sistemas LTI, não substituto direto do modelo de circuito. |
-| `siso/app.html` (protegido) | polinômios e raízes (`pmul`, `roots`, `aberth`, `matchRoots`) | Equivalentes em `polynomial.js`; o SISO integrado mantém as funções internas. |
-| `siso/app.html` | matrizes (`msolve`, `expm`, `charpoly`) | Equivalentes em `matrix.js`; o SISO integrado mantém as funções internas. |
-| `siso/app.html` | `tf2ss`, `c2d`, `pade`, `makeFR`, `bisect`, `margins` | Equivalentes em `control.js`; o SISO integrado mantém as funções internas. |
-| `siso/app.html` | `logspace` | `numeric.js`; verificar a ordem dos argumentos antes de adaptar consumidores. |
-| `siso/app.html` | `charFreq`, `stepResponse`, `distResponse`, `computeLocus`, `factorPoly` | Há funções relacionadas em `timeresp.js`, `analysis.js` e `polynomial.js`; não são equivalências exatas comprovadas. Comparar contratos e resultados antes de migrar. |
-| `magnetostatics/model.js`, `electrostatics/model.js` | campo, linhas de campo, contornos | Sem equivalente no núcleo; são específicos de eletromagnetismo. |
+| Aplicativos e PWA | 18 aplicativos; cache sob demanda e botão offline por aplicativo | Validar caminhos dinâmicos e limites de armazenamento por aplicativo |
+| Matemática | Matrizes, complexos, FFT/Bluestein, filtros, interpolação 1D/2D, quantização, solvers, ODE45 (Dormand–Prince 5(4)), ODE23 (Bogacki–Shampine 3(2)), otimização BFGS e ajuste de curvas; veja a API | Detecção/localização de eventos e integração híbrida; outras funções conforme casos concretos |
+| Cálculo em segundo plano | Piloto de fila/cancelamento/prazo compartilhado em RC/RL/RLC; Workers específicos em outros apps | Adoção incremental e pool somente com cargas independentes comprovadas |
+| Arquivos | JSON e recuperação local na busca de mínimo e no fotovoltaico; o fotovoltaico tem Novo e recentes; o Script Studio experimental tem abas, sessão IndexedDB, abrir/salvar arquivos e pasta para leitura/gravação de dados | Adoção de projetos e pastas em outros aplicativos, formatos/migrações compartilhados e ZIP/múltiplos arquivos conforme necessidade |
+| Interface | Idiomas, temas, KaTeX, gráficos e componentes pontualmente compartilhados | Extrair controles repetidos de maneira gradual |
+| Modelos e linguagem | Modelos puros em vários apps; o Script Studio experimental implementa parser/AST, tradutor, runtime, depuração e funções matemáticas próprias; parsers de campos no SISO | Contrato compartilhado de modelos, netlists e motor genérico de simulação; a proposta de [LANGUAGE.md](docs/LANGUAGE.md) não é executável |
 
-Sem sobreposição com o núcleo: parsers de expressão do SISO e todo o código de apresentação.
-Os cinco legados restantes (`buck`, `buck-step`, `dab`, `opamp`, `buck-pid`) não têm nenhuma
-função cujo nome e corpo coincidam com o núcleo. Quatro deles são minificados em poucas linhas
-e só o `buck-pid` é formatado. O padrão que se repete é o integrador RK4 (`buck`, `buck-step` e
-`dab`, sem cópia literal; o `buck-pid` usa ponto médio), e o núcleo ainda não exporta um RK4.
-Só `simulate` do `buck-step` e do `dab` são puras; as do `buck` e do `buck-pid` leem estado
-global ou escrevem no DOM e precisam ser separadas antes de qualquer extração.
+## Ordem e divisão em pequenas PRs
 
-### Nodal solver compatibility with the shared core
+1. **Arquivos e projetos:** JSON e recuperação explícita já existem na busca de mínimo e no fotovoltaico; recentes/permissões no fotovoltaico e abas/sessão/arquivos/pasta de dados no Script Studio experimental. Avaliar adoção por outros apps e formatos/migrações compartilhados; ZIP e múltiplos arquivos continuam opções futuras, com testes. Evitar perda de dados e documentar
+   que downloads não confirmam gravação. Não exigir pasta nem enviar dados ao GitHub.
+2. **Workers:** inventário e piloto RC/RL/RLC implementados, com fila limitada,
+   cancelamento, prazo e contrato de progresso/transferências. Próxima adoção:
+   AI Connection/MRAC e magnetostática, preservando seus adaptadores. Avaliar pool
+   somente com cargas independentes e medições; `parfor` experimental do Studio usa dois auxiliares por padrão
+   e aceita quantidade por laço em um subconjunto independente, preservando for e integração sequenciais.
+   Expandir apenas com análise e regressão; ver [SCRIPT-PARFOR.md](docs/SCRIPT-PARFOR.md).
+   Ver [WORKER-EXECUTION.md](docs/WORKER-EXECUTION.md).
+3. **Interface:** extrair controles de arquivos e progresso após validação do piloto;
+   gradualmente campos numéricos, tabelas e gráficos comuns, com idiomas e temas.
+4. **Benchmarks:** medições reproduzíveis de matrizes, integração, sistemas lineares,
+   FFT e simulação; comparar precisão e desempenho com NumPy/SciPy e Numba quando
+   possível. TypedArrays, reutilização de memória e workers conforme evidência;
+   WebAssembly e WebGPU apenas para gargalos demonstrados e precisão adequada.
+   O [piloto real EEVL / spice-ts](docs/validation/spice-lu-benchmark.md) exercitou
+   o runner compartilhado em Node/Chromium, com solução conhecida, fases e
+   dados brutos; não migrou consumidores nem encerrou as auditorias gerais.
+   Na integração posterior, o [solver CSC MIT](docs/SPARSE-LINEAR.md) ganhou
+   API compartilhada explícita e benchmark da interface publicada; parser,
+   dispositivos e análises SPICE continuam pendentes de auditoria/incorporação.
+   Etapa seguinte entregue: [fundação RLCVI/DC](docs/LINEAR-SPICE.md), parser
+   numérico limitado, G/C/b e Worker compartilhado. Parser completo/BSIM4 e
+   fontes com ruído têm bloqueios/pendências explícitos; AC, transientes e
+   dispositivos não lineares continuam planejados.
+5. **Matemática:** ODE45 e ODE23 já existem no core e no runtime do Studio; avaliar detecção/localização de eventos e sistemas híbridos. Avaliar lookup tables, Jacobianas,
+   transformações de coordenadas, quatérnions, Clarke/Park/Fortescue, por unidade e
+   matrizes esparsas conforme aplicações reais. Documentar convenções e usar referências
+   independentes; comparar contratos antes de extrair funções legadas do SISO.
+6. **Modelos:** propor contrato independente do DOM para portas direcionais e físicas
+   acausais, parâmetros, estados, unidades, dimensões, referenciais, eventos, versões e
+   testes; validar com modelos existentes antes de criar registro ou motor universal.
+7. **Diagramas:** especificar layout interno, símbolo externo e layout de instância;
+   distinguir conexões de sinais e físicas, tipos, sistemas trifásicos, junções e temas.
+   Protótipos pequenos primeiro, sem editor universal imediato.
+8. **Visualização 3D:** gráficos 3-D SVG já existem no Script Studio; continua futura a visualização de modelos físicos GLB/glTF, independente do modelo e da linguagem. Avaliar referenciais, quatérnions e sincronização; CesiumJS apenas para uso georreferenciado concreto.
+9. **Linguagem:** o Script Studio experimental já possui lexer/parser/AST, tradutor para execução em Worker, modos Run/Fast Run, Function Registry, ajuda, editor CodeMirror, arquivos, diagnósticos, figuras 2-D/3-D e depuração. Continua experimental e disponível no catálogo, com preparo offline sob demanda. Consulte [docs/SCRIPT-GRAMMAR.md](docs/SCRIPT-GRAMMAR.md) para sintaxe implementada, [docs/SCRIPT-RUNTIME.md](docs/SCRIPT-RUNTIME.md) para funções e evidências e [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md) para editor/execução e pendências. Não confundir esse subconjunto com MATLAB/Octave completo nem com a proposta de netlist/modelagem em [docs/LANGUAGE.md](docs/LANGUAGE.md). Pendências e verificações de navegador devem permanecer descritas nos documentos de estado do Studio, evitando duplicar aqui inventários que envelhecem rapidamente.
+10. **Motor e editor:** somente após contratos e consumidores comprovados; não prometer
+    DAE universal a partir de solvers específicos. Proposta do editor:
+    [docs/VISUAL-EDITOR.md](docs/VISUAL-EDITOR.md).
+11. **IA:** documentação, skills, APIs e validação determinística primeiro. Integrações
+    futuras não podem exigir IA nem expor credenciais no repositório.
 
-The DC and AC nodal models now call the shared `msolve` and `csolve` kernels, respectively.
-The DC adapter preserves the existing `SINGULAR_SYSTEM` error and maps only `SINGULAR_MATRIX`.
-The former DC elimination routine is frozen in `tests/helpers/nodal-dc-reference.mjs` for
-compatibility checks. `solveLinearSystem` also inherits shared input shape and finite-value
-validation.
+## Modo Apresentador (entregue; manutenção incremental)
 
-| Aspect | Nodal DC | Shared core |
-|---|---|---|
-| Algorithm | Gauss-Jordan via `msolve` | Gauss-Jordan with partial pivoting |
-| Singularity | `{absTol: LIMITS.singularPivotTol, relTol: 0}` | Optional `{absTol, relTol}` |
-| Error | `SINGULAR_SYSTEM` | `SINGULAR_MATRIX`, adapted by the DC model |
+A extração compartilhada para Studio e SISO foi integrada pela PR #128; as 10
+etapas dessa entrega estão concluídas. Em 03/12/2026 o autor relatou testes
+satisfatórios no Edge e Firefox, com dois monitores e ferramentas. Evidências,
+escopo e limitações em [SCRIPT-STUDIO-STATUS.md](docs/SCRIPT-STUDIO-STATUS.md) e
+[PRESENTER-MODE.md](docs/PRESENTER-MODE.md). Ensaios de acessibilidade e outros
+navegadores podem ampliar a cobertura; não são pré-requisito retroativo para
+encerrar este plano. A classificação experimental do Studio permanece.
 
-`tests/core-singular-tolerance.test.mjs` compares both adapters with frozen independent
-references and checks threshold behavior. The AC adapter uses `{absTol: 0, relTol: 1e-12}`,
-maps only `SINGULAR_MATRIX`, and preserves degrees and peak phasors. Shared complex division
-uses Smith scaling instead of the former naive formula; low-level validation can differ.
+## Primeiro simulador analógico (planejado)
 
-Later steps can evaluate shared RC/RL/RLC
-models, SISO functions and suitable legacy consumers with regression tests for each migration.
+Priorizar o [plano de incorporação MIT e SPICE](docs/ANALOG-SPICE-PLAN.md),
+com auditoria e benchmarks comparativos matemáticos e gráficos, reutilização gráfica e importação de modelos por pasta.
+Esta frente não implica motor universal nem compatibilidade SPICE integral.
 
-## 2. Arquivos e projetos locais
+O motor em desenvolvimento já inclui um recorte BJT Gummel–Poon nível 1 para ponto de operação e varredura DC; equações, limites e resultados da comparação estão em [GUMMEL-POON.md](docs/GUMMEL-POON.md). Esse avanço parcial não encerra a auditoria SPICE nem torna o simulador completo.
 
-Prioridade de infraestrutura: gerenciador compartilhado de arquivos e configurações,
-independente da futura linguagem. Abrir, salvar, salvar como, abrir pasta, recentes,
-autosave, recuperação, duplicar, renomear e excluir com confirmação. Cada aplicativo
-define seu estado serializável; a infraestrutura valida e migra o envelope versionado
-(appId, tipo de conteúdo, versão do esquema e dados). Usar formatos convencionais
-JSON, CSV e ZIP; não criar extensões distintas para plantas, controladores ou projetos.
-A extensão de código da futura linguagem permanece em discussão.
+## Dependências e riscos
 
-IndexedDB para recuperação e referências a arquivos; File System Access API opcional,
-com autorização explícita e verificação de permissões. Oferecer importação/download
-convencional quando indisponível. Não sobrescrever arquivos pessoais sem autorização
-nem enviá-los automaticamente ao GitHub. Projetos são opcionais para labs simples.
-Validar inicialmente em um aplicativo existente, incluindo migração, recuperação,
-permissões revogadas e funcionamento sem pasta.
-
-### Infraestrutura transversal (proposta)
-
-- Componentes de UI compartilhados: campos com unidades, menus, gráficos e editores.
-- Gerenciador de tarefas: Web Workers reutilizáveis, fila, progresso, cancelamento,
-  limites de memória e erros; paralelizar apenas tarefas independentes.
-- Registro de modelos: contratos de entradas, saídas, estados, parâmetros, unidades,
-  referenciais, versões e documentação.
-- Visualização 2D/3D e adaptador CesiumJS, independente do interpretador.
-- Continuar ampliando o núcleo matemático existente e seus testes de regressão.
-
-Essas frentes podem avançar em paralelo; não são funcionalidades já disponíveis.
-
-## 3. Subconjunto matemático e controladores
-
-Nesta branch, um ambiente genérico de scripts é planejado. A revisão posterior do
-[Script Studio experimental](docs/LANGUAGE.md) já possui parser, runtime e execução
-em Worker; consultar sua documentação versionada para construções e limites reais.
-A eventual integração nesta branch exige avaliar os contratos e a segurança do tradutor,
-sem assumir que a implementação já esteja presente aqui.
-Controladores com portas, parâmetros, memória explícita, inicialização, execução
-periódica e monitoramento. Scheduler de tempo virtual determinístico, múltiplos períodos
-e ZOH. Implantar primeiro em uma planta simples; documentar ordem de eventos e limites.
-
-### Evolução conceitual da linguagem EEVL
-
-**Ideia preliminar, não validada nem implementada nesta branch.** Ver [especificação conceitual](docs/MODELING-LANGUAGE.md) e [apresentação](language.html).
-Investigar uma extensão da sintaxe MATLAB/Octave com declarações paralelas
-`function`, `model` e `netlist`, encerradas por `end`. Modelos podem ser
-algorítmicos, contínuos, discretos ou compostos, com portas, parâmetros e estados
-nomeados. Estudar `der`, `next`, eventos, portas físicas acausais e equações
-implícitas; nenhuma dessas construções está congelada.
-
-Organização textual candidata, com seções opcionais:
-
-```matlab
-%% INITIAL_SCRIPT
-% imports, parameters, functions and model definitions
-%% NETLIST
-% components, connections and optional diagram geometry
-%% ANALYSIS_SCRIPT
-% simulations, analysis, plots and tests
-```
-
-Metadados e interfaces ficam fora da linguagem. Interfaces específicas continuam
-em JavaScript/HTML/CSS, contribuídas por PR. Um projeto poderá ser reutilizado
-como modelo sem executar automaticamente seu script de análise. Netlist generalizada
-e editor gráfico devem compartilhar uma representação tipada, com inferência de
-tipos, unidades e referenciais, hierarquia e validação de conexões.
-
-Escopo proposto: sistemas de parâmetros concentrados, incluindo circuitos,
-controle, potência, sistemas digitais, híbridos e aeroespaciais. Não incluir
-solvers gerais de PDE/FEM/CFD/FDTD inicialmente. Caracterização SPICE externa,
-com modelos reduzidos e LUTs importáveis, sem ngspice no runtime.
-Validar gramática, semântica, inicialização, eventos e casos numéricos antes de
-promover a proposta a especificação. Reutilizar as APIs matemáticas existentes;
-não executar código arbitrário com eval/Function. O caminho controlado de tradução do Studio é descrito em sua documentação versionada.
-
-## 4. Motor genérico e Modeling & Simulation
-
-Suportar progressivamente TF, SS, ZPK, sistemas discretos, ODE não linear e modelos
-identificados. Editor de blocos com subsistemas, fontes, álgebra, saturação, integradores,
-atrasos, TF/SS, controle programável e osciloscópios. Tratar dependências, múltiplas taxas,
-eventos e laços algébricos, declarando capacidades e limitações. 3D somente pertinente.
-
-Porta de saída: casos conhecidos contínuos/discretos/híbridos, estabilidade e convergência,
-limites de recursos e interrupção do cálculo. Um app simples não deve expor todo o motor.
-
-## 5. Identificação genérica
-
-Importar CSV, escolher sinais/período de amostragem, pré-processar, estimar primeira e
-segunda ordem com atrasos, mínimos quadrados, ARX e parâmetros físicos. Comparar dados
-medidos/simulados, resíduos e conjunto independente de validação; exportar modelos
-compatíveis. ARMAX, OE e métodos de subespaços ficam para expansão posterior.
-
-## 6. Otimização genérica
-
-Variáveis de decisão, chutes, limites, objetivo programável, restrições, algoritmo,
-critérios de parada e orçamento de avaliações. Simulações sucessivas podem avaliar
-objetivos; não limitar o módulo à sintonia de controle.
-
-Exemplo **proposto**, ainda não executável no EEVL:
-
-```matlab
-J = trapz(t, e.^2 + 0.01*u.^2);
-c = [max(abs(u))-10; overshoot-5]; % viável quando c <= 0
-```
-
-Métodos em ordem de necessidade: grade, mínimos quadrados, Nelder–Mead e gradiente;
-futuramente evolução diferencial, PSO e multiobjetivo. Diferenciar mínimos locais,
-limites de viabilidade e critérios de parada; não prometer ótimo global.
-
-## 7. Modelagem simbólica e multifísica
-
-A MNA resistiva/fasorial existente é um ponto de partida, não o ambiente completo.
-Evoluir de forma incremental e enxuta para equações algébricas/diferenciais, SS/TF,
-equilíbrios, linearização e discretização.
-
-Multifísica não exige um motor próprio: tratar os domínios por analogia, com uma variável
-de esforço e uma de fluxo (tensão/corrente, temperatura/fluxo de calor, torque/velocidade),
-reaproveitando a MNA e o motor da seção 4. Começar por poucos casos didáticos concretos,
-como circuito RC térmico, motor CC (elétrico + mecânico) e aquecimento de semicondutores
-(perdas → temperatura), com acoplamento simples por entradas e saídas entre blocos.
-Jacobianas, modelos médios, sensibilidade e domínios adicionais (magnético, eletroquímico)
-só entram quando um caso didático os exigir. Não complicar a implementação inicial para
-antecipar todos os domínios.
-
-## API MATLAB/Octave futura
-
-O núcleo já implementa parte dos nomes abaixo; isso não implica compatibilidade integral
-com MATLAB/Octave. A coluna de disponibilidade é um resumo: contratos, limites e exceções
-estão em [docs/API.md](docs/API.md). Os demais nomes continuam propostas, não uma API
-disponível.
-
-| Família | Já disponível em `assets/js/core/` | Ainda proposto |
-|---|---|---|
-| Matemática | zeros, ones, eye, diag, reshape, linspace, logspace, sum, mean, median, std, quantile, percentile, diff, norm, eig, svd, svdvals, rank, pinv, inv, expm, erf, erfc | — |
-| Probabilidade | qfunc, ndtr, ndtri, normalInterval | — |
-| Sistemas | tf, ss, zpk, tf2ss, ss2tf, c2d, d2c, feedback, series, parallel, ctrb, obsv | — |
-| Análise | step, impulse, lsim, bode, nyquist, margin, rlocus, pole, zero | — |
-| Projeto | place, acker, lqr, dlqr, care, dare, lyap, dlyap | lqi, kalman |
-| Identificação | — | iddata, arx, tfest, ssest, compare |
-| Otimização | — | fminsearch, fminunc, fmincon, lsqnonlin |
-| Sinais | `conv` (convolução de vetores/coefs em `polynomial.js`), fft, ifft, filter/lfilter | — |
-| Integração | trapz, cumtrapz, simpson, quad (Simpson adaptativo em intervalo finito) | ode45 |
-| Estatística | histogram | — |
-| Aleatoriedade | gerador com semente (`mulberry32`), amostragem normal (Box–Muller) | — |
-| Simbólico | — | sym, diff (sobre `sym`), jacobian, simplify, solve |
-
-Funções com nomes semelhantes existem encapsuladas no SISO, em modelos locais ou em
-`assets/js/core/` (ver [docs/API.md](docs/API.md));
-isso não significa que a API MATLAB/Octave inteira esteja implementada. Contratos,
-compatibilidade, casos não suportados e testes devem preceder cada disponibilização.
-Como no MATLAB, `diff` calcula diferenças entre elementos adjacentes de vetores
-(numérico, já em `assets/js/core/`); a derivada simbólica só se aplica a objetos `sym`,
-ainda não implementados.
-
-## Integração futura entre aplicativos
-
-Importar dados → identificar planta → salvar modelo → projetar controle → programar
-implementação discreta → otimizar → simular referências, perturbações, ruído e saturação
-→ salvar/compartilhar projeto. Depende de formatos comuns e módulos anteriores;
-não está implementado no estado de 26/11/2026. Prioridades podem mudar conforme uso didático real.
+- IndexedDB e permissões podem ser negados ou apagados pelo navegador; usar recuperação
+  e exportação explícitas, sem assumir persistência. Testar versões e arquivos inválidos.
+- O inventário offline cobre referências estáticas e as declaradas, não garante todas
+  as dependências dinâmicas; testar o aplicativo completo sem rede.
+- Pool, cancelamento, limites de memória e segurança de execução dependem dos protocolos
+  dos workers e de um contrato de tarefas; não confundir cancelamento com interrupção
+  segura do estado matemático.
+- Interfaces de modelos e convenções numéricas precisam ser acordadas antes de sintaxe,
+  netlist, símbolos ou persistência genéricos. Definir versões e migrações antes de
+  compartilhar arquivos; layouts gráficos não alteram a matemática.
+- PR #27 e a documentação conceitual atual divergem da proposta mais recente; rever antes
+  de incorporar. Nada disso autoriza executar código arbitrário do usuário.

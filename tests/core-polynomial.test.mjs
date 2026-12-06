@@ -34,10 +34,15 @@ function assertClose(actual, expected, tol, msg = '') {
 test('regressão exata: ptrim, pmul, padd, pscale, pdeg, plead, pprod (casos fixos)', () => {
   const cases = [[1, -3, 2], [0, 0, 1e-20, 1, 2], [0, 0, 0], [1e-16, 1, 2], [0, 0, 0, 5], [2, 0, 0, 0], [7]];
   for (const p of cases) {
-    assert.deepEqual(plain(P.ptrim(p)), plain(siso.ptrim(p)));
+    // Regra nova: P.ptrim(p) remove só zeros EXATOS; o original do SISO usava 1e-14·max (opt-in agora).
+    assert.deepEqual(plain(P.ptrim(p, 1e-14)), plain(siso.ptrim(p)));
     assert.deepEqual(plain(P.ptrim(p, 1e-3)), plain(siso.ptrim(p, 1e-3)));
-    assert.deepEqual(P.pdeg(p), siso.pdeg(p));
-    assert.deepEqual(P.plead(p), siso.plead(p));
+    const exato = p.findIndex((v) => v !== 0);
+    assert.deepEqual(plain(P.ptrim(p)), exato < 0 ? [0] : p.slice(exato));
+    if (p.every((v) => v === 0 || Math.abs(v) > 1e-14 * Math.max(...p.map(Math.abs)))) {
+      assert.deepEqual(P.pdeg(p), siso.pdeg(p));
+      assert.deepEqual(P.plead(p), siso.plead(p));
+    }
   }
   assert.deepEqual(plain(P.pmul([1, 2], [3, -1, 4])), plain(siso.pmul([1, 2], [3, -1, 4])));
   assert.deepEqual(plain(P.padd([1, 2, 3], [4, 5])), plain(siso.padd([1, 2, 3], [4, 5])));
@@ -54,7 +59,8 @@ test('regressão exata: ptrim, pmul, padd, pprod (polinômios aleatórios)', () 
     assert.deepEqual(plain(P.pmul(a, b)), plain(siso.pmul(a, b)));
     assert.deepEqual(plain(P.padd(a, b)), plain(siso.padd(a, b)));
     assert.deepEqual(plain(P.pprod([a, b])), plain(siso.pprod([a, b])));
-    assert.deepEqual(plain(P.ptrim(a)), plain(siso.ptrim(a)));
+    assert.deepEqual(plain(P.ptrim(a, 1e-14)), plain(siso.ptrim(a)));
+    assert.deepEqual(plain(P.ptrim(a)), plain(siso.ptrim(a)));   // sem coeficientes pequenos: as regras coincidem
   }
 });
 
@@ -77,13 +83,30 @@ test('regressão exata: roots nos graus 1, 2, 3, 5, 8 e casos especiais', () => 
     [1, -15, 85, -225, 274, -120],         // grau 5
     [1, -3, 2, 0, 0],                      // raiz nula múltipla
     [1e-13, 1, -2, 3, 4],                  // coeficiente líder pequeno (não removido)
-    [1e-16, 1, 2],                         // coeficiente líder removido por ptrim
     [0, 0, 0],                             // identicamente nulo
     [5],                                   // constante
   ];
   const rnd = lcg(99);
   for (let deg = 3; deg <= 8; deg++) for (let t = 0; t < 3; t++) cases.push(randPoly(rnd, deg));
   for (const p of cases) assert.deepEqual(plain(P.roots(p)), plain(siso.roots(p)), `p=${p}`);
+});
+
+test('ptrim: só zeros exatos; termos pequenos mas legítimos são preservados (mal escalado L·C)', () => {
+  assert.deepEqual(plain(P.ptrim([0, 0, 1e-300, 1])), [1e-300, 1]);
+  assert.deepEqual(plain(P.ptrim([1e-16, 1, 2])), [1e-16, 1, 2]);   // antes: [1, 2]
+  assert.deepEqual(plain(P.ptrim([0, 0, 0])), [0]);
+  assert.deepEqual(plain(P.ptrim([-0, 3])), [3]);
+  assert.deepEqual(plain(P.ptrim([1e-16, 1, 2], 1e-14)), [1, 2]);  // tolerância opt-in
+  assert.equal(P.pdeg([1e-16, 1, 2]), 2);
+  assert.equal(P.plead([1e-16, 1, 2]), 1e-16);
+});
+
+test('roots: líder 1e-16 gera a raiz grande legítima (antes era apagado); abaixo de 1e-30·max é tratado como zero', () => {
+  const r = P.roots([1e-16, 1, 2]).map(([a]) => a).sort((x, y) => x - y);
+  assert.equal(r.length, 2);
+  assert.ok(Math.abs(r[0] / -1e16 - 1) < 1e-12, String(r[0]));
+  assert.ok(Math.abs(r[1] + 2) < 1e-12, String(r[1]));
+  assert.equal(P.roots([1e-300, 1, 2, 3]).length, 2);
 });
 
 test('regressão exata: roots e aberth com init', () => {

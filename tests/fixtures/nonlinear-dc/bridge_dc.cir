@@ -1,0 +1,12 @@
+Bridge rectifier DC source and load
+V1 ac1 ac2 5
+R0 ac2 0 1
+D1 ac1 outp DMOD
+D2 ac2 outp DMOD
+D3 outn ac1 DMOD
+D4 outn ac2 DMOD
+RL outp outn 1k
+R2 outn 0 1
+.model DMOD D(IS=1e-14 N=1)
+.op
+.end

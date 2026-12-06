@@ -2,6 +2,7 @@ import {initialize} from '../../../assets/js/common.js';
 import {t,language} from '../../../assets/js/i18n.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
 import {presets,validate,characteristics,recommendedDuration} from './model.js';
+import {createCircuitExecution} from './execution.js?v=1.1.91';
 import {equations} from './equations.js';
 import {diagram} from './diagram.js';
 import {chart,probe,traces,traceLabel,color,imageBlob,referenceRange,dataRange} from './chart.js';
@@ -10,7 +11,8 @@ import {numberLatex,proseParts,traceLatex} from './presentation.js';
 const tc=key=>t(`circuit_${key}`);
 const $=s=>document.querySelector(s),form=$('#parameters'),family=document.body.dataset.family;
 const allowed=family==='first'?['rc','rl']:['series','parallel'];
-let topology=allowed[0],result=null,worker=null,sequence=0,busy=false,dirty=false,initialized=false;
+const execution=createCircuitExecution();
+let topology=allowed[0],result=null,sequence=0,busy=false,dirty=false,initialized=false;
 let visible={voltage:new Set(),current:new Set()},geometry={},sampleIndex=0,lastError='',scales={};
 const fmt=(n,digits=5)=>new Intl.NumberFormat(language,{maximumSignificantDigits:digits}).format(n);
 const num=(n,digits=5)=>numberLatex(n,language,digits);
@@ -99,19 +101,22 @@ function inspect(index){
  mathText($('#sample-value'),`t=${num(s.time*1000)}\\,\\mathrm{ms},\\quad ${topology==='rl'?String.raw`v_L`:String.raw`v_C`}=${num(v)}\\,\\mathrm{V},\\quad ${topology==='rc'?String.raw`i_C`:String.raw`i_L`}=${num(i*1000)}\\,\\mathrm{mA},\\quad E=${num(s.energy*1e6)}\\,\\mu\\mathrm{J}`);
  for(const q of ['voltage','current'])if(geometry[q])probe($('#'+q+'-plot'),geometry[q],s);
 }
-function run(){
+async function run(){
  if(!form.reportValidity())return;
  let p;try{p=validate(read());}catch(e){error(e.code||'parameters');dirty=true;status();return;}
- worker?.terminate();const id=++sequence;busy=true;dirty=false;error('');status();$('#message').textContent='';
+ execution.cancelAll();const id=++sequence;busy=true;dirty=false;error('');status();$('#message').textContent='';
  try{
-  worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'});
-  worker.addEventListener('message',event=>{if(event.data.id!==sequence)return;busy=false;if(event.data.error){dirty=true;error(event.data.error);status();}else{result=event.data.result;render();}worker?.terminate();worker=null;});
-  worker.addEventListener('error',()=>{if(id!==sequence)return;busy=false;dirty=true;error('worker');status();worker?.terminate();worker=null;});
-  worker.postMessage({id,parameters:p});
- }catch{busy=false;dirty=true;error('worker');status();}
+  const next=await execution.submit(p);
+  if(id!==sequence)return;
+  busy=false;result=next;render();
+ }catch(failure){
+  if(id!==sequence||failure.name==='AbortError')return;
+  busy=false;dirty=true;error(['parameters','resolution','nonfinite'].includes(failure.code)?failure.code:'worker');status();
+ }
 }
+
 function select(next,preserveScale=false){
- worker?.terminate();++sequence;busy=false;dirty=false;result=null;sampleIndex=0;if(!preserveScale)scales={};fill({...presets[next]});resetVisibility();
+ execution.cancelAll();++sequence;busy=false;dirty=false;result=null;sampleIndex=0;if(!preserveScale)scales={};fill({...presets[next]});resetVisibility();
  $('#metrics').replaceChildren();for(const q of ['voltage','current'])$('#'+q+'-plot').replaceChildren();geometry={};$('#sample-value').textContent='';$('#samples').replaceChildren();$('#share-url').hidden=true;controls();run();
 }
 function applyPreset(key){
@@ -149,3 +154,5 @@ try{
  if(!invalid){for(const key of Object.keys(p))if(query.has(key))p[key]=['topology','excitation'].includes(key)?query.get(key):query.get(key).trim()===''?NaN:Number(query.get(key));try{validate(p);}catch{invalid=true;}}
  if(invalid)p={...presets[topology]};fill(p);resetVisibility();controls();run();if(invalid)$('#message').textContent=t('queryError');
 }catch(e){console.error(e);error('load');}
+
+window.addEventListener('pagehide',()=>{++sequence;execution.cancelAll();if(busy){busy=false;dirty=true;status();}});

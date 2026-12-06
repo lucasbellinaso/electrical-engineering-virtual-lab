@@ -1,0 +1,77 @@
+{
+  "schema": "eevl-xyce-evidence/1",
+  "suite": "main-components",
+  "eevlCommit": "c3ce30828c3648595d5df4cc78b183f26fc06e08",
+  "xyce": {
+    "version": "XyceNF Release 7.10.0",
+    "executableSHA256": "e1f572cd2406bc04b8fbbddba85931346e6ab2b5f0750563848fcabecb10dfe1"
+  },
+  "sources": [
+    {
+      "path": "scripts/benchmarks/xyce-main-components.mjs",
+      "sha256": "37aefcaed36fb1e44cfe9e5ccf1956b98a6255efacdc676d29af5428bf73e83a"
+    },
+    {
+      "path": "scripts/benchmarks/archive-xyce-main-components.mjs",
+      "sha256": "5f370b9c1a28158b3db5f9f4547aa10ad0dc90a527b31168abb58c97c29d778c"
+    },
+    {
+      "path": "scripts/benchmarks/xyce-suite.mjs",
+      "sha256": "ac87420d18b6962abccbc461ae5e639df12db712cc82613cd625056d78a597e1"
+    },
+    {
+      "path": "scripts/benchmarks/run-xyce-linear.mjs",
+      "sha256": "1d17f2c60a0eaca1e765ec7ac8a7d67f00316b6aa66a8c3289d3223408e9d7d7"
+    },
+    {
+      "path": "scripts/benchmarks/xyce-linear-browser.mjs",
+      "sha256": "2a10b16b57a9979e9ef0279143ca3d2867853a8e3ac35a1f563184d729d504e4"
+    },
+    {
+      "path": "assets/js/circuits/analysis-core.js",
+      "sha256": "3c1e95daf4559d4ea21721d9182b3d073ae6d431606ea855dff77ef5cc1aebf4"
+    },
+    {
+      "path": "assets/js/circuits/nonlinear-dc.js",
+      "sha256": "ff83ce63674ef3132075fd870200012b86cb83861fe6de4e3b41ea40356e48bd"
+    },
+    {
+      "path": "assets/js/circuits/nonlinear-netlist.js",
+      "sha256": "3ac6355b1d769dbcda6a85952312b64c89f54b85e8beee2761205b1c79fe025d"
+    },
+    {
+      "path": "assets/js/editor/domains/analog-sync.js",
+      "sha256": "3f68f4461adeb348fa4d45b7c6931a6224b237162cbc4d66b2b0164ee175e2be"
+    },
+    {
+      "path": "assets/js/editor/domains/analog.js",
+      "sha256": "75c38fd7db9f84bd09fb626f51e4032099d11a45e093f5ee8d27e249ac877ffb"
+    },
+    {
+      "path": "tests/xyce-main-components.test.mjs",
+      "sha256": "a9decb2b78382998fe79f9766a36835050db33eb0f9f9ea05ce58f765479e108"
+    },
+    {
+      "path": "tests/ai-connection-overview.test.mjs",
+      "sha256": "56b34fee7ee6cf0f887e994357a90beba9e355d3578649d13365495f9099a60d"
+    }
+  ],
+  "files": [
+    {
+      "path": "results.md",
+      "sha256": "cfc96149500dda86097a40eb5f2a8a8aa47f8fc0015caadc8d69a151e22850b7"
+    },
+    {
+      "path": "node.json.gz",
+      "sha256": "ba894f4d6771f88c4caa23906c8d26b7dca8c11fc34ec25ad22464709cb8c4bf"
+    },
+    {
+      "path": "browser.json.gz",
+      "sha256": "4eb7294520c820a9c5f57168aa0f4783652994c88a59c59d13d11d95e8df5ef5"
+    },
+    {
+      "path": "waveforms.json.gz",
+      "sha256": "35852d07069b62ee2ed7210f7354e6965cd521e9c7395f85df5050ba460716ca"
+    }
+  ]
+}

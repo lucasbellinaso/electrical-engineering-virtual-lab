@@ -53,7 +53,7 @@ const identidade = (n) => Array.from({ length: n }, (_, i) => Array.from({ lengt
 /* ------------------------- etapas reais ------------------------- */
 
 // Balanceamento (Parlett–Reinsch, só escalas, radix 2). Devolve B = D⁻¹AD e d (diagonal de D).
-function balanceia(A, n) {
+export function balanceia(A, n) {
   const B = copia(A);
   const d = new Array(n).fill(1);
   const radix = 2, sqrdx = 4;

@@ -1,0 +1,148 @@
+{
+  "schema": "eevl-xyce-evidence/1",
+  "files": [
+    {
+      "path": "node.json.gz",
+      "sha256": "86d89b481d9fd06be7c297940b3b542ec603cb41be8cd02b814ad6fb31002110"
+    },
+    {
+      "path": "browser.json.gz",
+      "sha256": "8fcb1dbdda9b196b1c59626b902438ee20cc75c7d9d18d94f3259179fbd5d525"
+    },
+    {
+      "path": "waveforms.json.gz",
+      "sha256": "708539ebc04c767b1fbd7bc817afe9e8a5dbc8e697e35bbd1974bcea10a7afe5"
+    },
+    {
+      "path": "results.md",
+      "sha256": "69bdede9167d836542ff28d5e5c45ed9fa87c1102f36e23e1d59ae59c813948c"
+    }
+  ],
+  "sources": [
+    {
+      "path": "scripts/benchmarks/xyce-linear.mjs",
+      "sha256": "8f59928a40fe44e3df48ec4c5933e16328e9c991038c71ac4374215fcdd0588c"
+    },
+    {
+      "path": "scripts/benchmarks/run-xyce-linear.mjs",
+      "sha256": "2696eb41f0d3e7beefdacd32af93e742e8a6638334d2e68641d3e1789fa21c74"
+    },
+    {
+      "path": "scripts/benchmarks/xyce-linear-browser.mjs",
+      "sha256": "1b8d9938782011cc86dae5854c899bb5b28b77c521ed787fc13bbcd4b1b3d266"
+    },
+    {
+      "path": "scripts/benchmarks/xyce-suite.mjs",
+      "sha256": "9f40babf05d8d5b12cabf4ec9bdaea83664a1626b8510a21bb0b131d2c2152a6"
+    },
+    {
+      "path": "scripts/benchmarks/xyce-gummel-poon.mjs",
+      "sha256": "13abab80bc71cc66d2cb2e4114a0a7ca4867ed788ccb3aff441d1bb17ca01dbe"
+    },
+    {
+      "path": "scripts/benchmarks/xyce-extended-dc.mjs",
+      "sha256": "b14fe24529d833de60fed2a604a439c77ad984a2aaef4a06e5a8b1a02a2e24ce"
+    },
+    {
+      "path": "scripts/benchmarks/xyce-linear-browser.html",
+      "sha256": "dab29ca70730936363cb7c62c32df1bf7c1d7578760f74bce75196b9ec994326"
+    },
+    {
+      "path": "assets/js/circuits/bjt-model.js",
+      "sha256": "f2375b7d05ed6937ec12a994a50c5eab46f4b0fbfe96fe13b8673728db5d2895"
+    },
+    {
+      "path": "assets/js/circuits/diode-model.js",
+      "sha256": "e4f0d3b3cd25d70c1b4cb47026ae23a9687330dca7ca2a304007f7b5fd549e55"
+    },
+    {
+      "path": "assets/js/circuits/device-charge.js",
+      "sha256": "bdba9d6f437ae3cf6654b15e926968122dd5a389808cd9e4085f6b8c10983cb8"
+    },
+    {
+      "path": "assets/js/circuits/dc-sweep.js",
+      "sha256": "ed7b60b75c2d563c16382a673acae94a470cacb6637df83d3694d26561a1da27"
+    },
+    {
+      "path": "assets/js/circuits/nonlinear-netlist.js",
+      "sha256": "f2906355b6c129ed918b591a7da49212bc738ee8fa142d8eada3b61b64b3adc3"
+    },
+    {
+      "path": "assets/js/circuits/mosfet-model.js",
+      "sha256": "e3d0fa862313a82c9a2f1de003a68a697f9eb64c34b249feeb185dba882dcfcd"
+    },
+    {
+      "path": "assets/js/core/sparse.js",
+      "sha256": "5c4b02ac0e0d46aa9a35933a7e58ffc97aa2bb750c519e0bff9e13732df2d5fd"
+    },
+    {
+      "path": "assets/js/editor/domains/analog.js",
+      "sha256": "8e92d6fb26b72a588fbb546659a44714bd12a526a8d786a8fdacf5574db1cbf1"
+    },
+    {
+      "path": "assets/js/editor/domains/analog-sync.js",
+      "sha256": "887f2fcf7e6d80176bb803a8fa7927cc91c6d4299da97eff37bf78d3c851867d"
+    },
+    {
+      "path": "assets/js/editor/domains/analog-view.js",
+      "sha256": "0e2c7cc1e91875d3900e2d8943cfadfebeb1305334e265624cc15eadf9c07ae9"
+    },
+    {
+      "path": "experiments/circuit-editor/locales.json",
+      "sha256": "afec91e5604da461af0ffd685563c32b999b8158ef37f87a039db749241a84d7"
+    },
+    {
+      "path": "experiments/circuit-editor/simulation.js",
+      "sha256": "5bfcbc6bec336122d90c71acc7996033f6af94f9de5245362285e4eece99023e"
+    },
+    {
+      "path": "assets/vendor/spice-ts/solver/FOUNDATION.json",
+      "sha256": "5348691de0da6623e4745e4628bbf31936dcfa574ddcf7f238d644545df7c8df"
+    },
+    {
+      "path": "scripts/benchmarks/check-browser.mjs",
+      "sha256": "5f97fa17f40527273c1f9bb9f18a095964da7e9b340f1e0f38ccb063cef04cc2"
+    },
+    {
+      "path": "scripts/benchmarks/runner.mjs",
+      "sha256": "a68f59c3cbb5c0fa8496660edeca18cebe74ffa62da9a538fdff205dce42714b"
+    },
+    {
+      "path": "scripts/benchmarks/aggregate.mjs",
+      "sha256": "c98e89e79692cb555d689b697453fc76ee5110cf3fc0d82b2ebaf4d0881f75f5"
+    },
+    {
+      "path": "scripts/benchmarks/archive-xyce-linear.mjs",
+      "sha256": "a4c823b64d148eabc51168860250ef1f32d42a1aee3257a4faec6f7966d3056a"
+    },
+    {
+      "path": "assets/js/circuits/analysis-core.js",
+      "sha256": "92b7162d2ac6d0e6c5db593defd6975e3a5f4799e72ef7e35adc29e6a3e02515"
+    },
+    {
+      "path": "assets/js/circuits/linear-netlist.js",
+      "sha256": "ed32d592eaad0f446568455025f4b2d91cef9531837dbb31607fae4e71ec6e82"
+    },
+    {
+      "path": "assets/js/circuits/linear-ac.js",
+      "sha256": "6d8ef0687fcbaa1bd6f38e367111113ead2709183446bd8de7f03079a385c2af"
+    },
+    {
+      "path": "assets/js/circuits/linear-transient.js",
+      "sha256": "7bc9d7a0d672e6a28054010a20a1df2307defea65b2fe4440c1665dac7956141"
+    },
+    {
+      "path": "assets/js/circuits/nonlinear-dc.js",
+      "sha256": "7c2e228a825e122ee6e8abd485018d40be2700a4931e267540eaefd061c8285e"
+    },
+    {
+      "path": "assets/js/circuits/nonlinear-ac.js",
+      "sha256": "0b79f85dd6d7276efe4fb509def0eb38212d000ef8eae85e15e826b9c1bf5b93"
+    },
+    {
+      "path": "assets/js/circuits/nonlinear-transient.js",
+      "sha256": "158a6bc05d4e9d6f4c5ea5b5ee6763518ebee746a62740824b146cccb388ca46"
+    }
+  ],
+  "sourceHashNormalization": "UTF-8 with LF line endings"
+}

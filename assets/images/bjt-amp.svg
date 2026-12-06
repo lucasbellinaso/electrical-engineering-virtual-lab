@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 230">
+<rect width="480" height="230" fill="#edf4f8"/>
+<g fill="none" stroke="#17364b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M40 120H96 M96 84V156"/>
+  <path d="M96 106L146 74V36 M96 134L146 166V204"/>
+  <path d="M146 36H186 M186 36V58 M186 58l-8 5 16 6-16 6 16 6-16 6 16 6-8 5V108"/>
+</g>
+<path d="M146 166l-17-3 9-13Z" fill="#17364b"/>
+<g fill="none" stroke="#9bb7ca" stroke-width="2.5"><path d="M230 195H450 M230 195V30"/></g>
+<g fill="none" stroke="#9bb7ca" stroke-width="2"><path d="M240 160C290 150 380 147 445 146 M240 120C290 108 380 104 445 103 M240 80C290 66 380 62 445 60"/></g>
+<path d="M240 42L440 192" fill="none" stroke="#1264a2" stroke-width="4" stroke-linecap="round"/>
+<path d="M266 50L405 178" fill="none" stroke="#0f8a6a" stroke-width="3" stroke-dasharray="8 6" stroke-linecap="round"/>
+<circle cx="328" cy="108" r="7" fill="#d9631e"/>
+<path d="M40 214c10-16 20-16 30 0s20 16 30 0" fill="none" stroke="#0f8a6a" stroke-width="3"/>
+<path d="M120 22c10 16 20 16 30 0s20-16 30 0" fill="none" stroke="#d9631e" stroke-width="3"/>
+<g fill="#1264a2" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="700">
+  <text x="40" y="108">B</text><text x="156" y="72">C</text><text x="156" y="200">E</text>
+  <text x="338" y="100">Q</text><text x="238" y="30">I_C</text><text x="415" y="215">V_CE</text>
+</g>
+</svg>

@@ -1,0 +1,49 @@
+{
+  "repository": "https://github.com/spicets/spice-ts",
+  "commit": "21159f75ea841530c8cdcaf64e5a98a844d79d47",
+  "typescript": "5.9.3",
+  "base": "assets/vendor/spice-ts/solver/FOUNDATION.json",
+  "files": [
+    {
+      "path": "packages/core/src/solver/complex-sparse-solver.ts",
+      "sha256": "7a06e84463c41053d21023c34215a21458147b7b4950259fb089caa4a3e12d71",
+      "gitBlob": "1310c1e7f0bc461a93f8eb6f27100cb560a2582d",
+      "license": "MIT",
+      "evidence": "Pinned root LICENSE and core manifest; original code, ngspice cited only as behaviour reference for pivot thresholds (CKTpivotAbsTol/RelTol); same provenance class as already-vendored gilbert-peierls.ts",
+      "imports": [
+        "import type { CscMatrix } from './csc-matrix.js'",
+        "import { SingularMatrixError, type MatrixVariableIdentity } from '../errors.js'",
+        "import { amdOrdering } from './amd-ordering.js'",
+        "import { columnSingletonsFirst, type PivotPreorder } from './column-singletons.js'"
+      ]
+    },
+    {
+      "path": "packages/core/src/solver/column-singletons.ts",
+      "sha256": "17226f40145491917f890cc6231bb2cc0f6a6b1a498f1904b90b22964104b7ea",
+      "gitBlob": "ce20bd250f12359358a28ece947ebd742eb35efb",
+      "license": "MIT",
+      "evidence": "Pinned root LICENSE and core manifest; original code, ngspice cited only as behaviour reference for pivot thresholds (CKTpivotAbsTol/RelTol); same provenance class as already-vendored gilbert-peierls.ts",
+      "imports": [
+        "import type { CscMatrix } from './csc-matrix.js'"
+      ]
+    }
+  ],
+  "reused": [
+    "errors.ts",
+    "solver/csc-matrix.ts",
+    "solver/amd-ordering.ts"
+  ],
+  "purpose": "Complex (G + j*omega*C) sparse LU for linear AC small-signal analysis only",
+  "baseSha256": "5ef10fcfb67a9e6cd6950c8e760b0bd51238c1f6266320bc117221ba4130c12c",
+  "foundationSha256": "5348691de0da6623e4745e4628bbf31936dcfa574ddcf7f238d644545df7c8df",
+  "emitted": [
+    {
+      "path": "solver/complex-sparse-solver.js",
+      "sha256": "5278df36604c68b86b8d43b27c5f50b9a425902db00455a3659ae2c93ebdf944"
+    },
+    {
+      "path": "solver/column-singletons.js",
+      "sha256": "fba9d3e9387a3da2a7003e3351003800d9a2159794cfb7beb3a0e0a42dbcb21a"
+    }
+  ]
+}

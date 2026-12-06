@@ -1,0 +1,43 @@
+import { createPresenterManager } from './manager.js?v=1.1.83';
+import { createPresenterHostControls } from './controls.js?v=1.1.107';
+import { createPresenterPreferences } from './preferences.js?v=1.1.86';
+import { validPresentationState, validPresentationAction } from './schema.js?v=1.1.90';
+import { createAnnotationSession } from '../annotations/session.js?v=1.1.87';
+import { toolPreferences } from '../annotations/core.js?v=1.1.87';
+
+export function createPresenterController({ button, getContent, getContentSignature = () => null,
+  validateState = validPresentationState, validateAction = validPresentationAction,
+  presentationUrl = new URL('../../presenter/view.html?v=1.1.90', import.meta.url),
+  source = button.ownerDocument.defaultView, preferenceKey = 'eevl-presenter-tools-v1',
+  onHover = () => {}, announce = () => {}, onDestroy = () => {} }) {
+  if (typeof getContent !== 'function' || typeof getContentSignature !== 'function') throw new TypeError('Presentation content callbacks are required');
+  const preferences = createPresenterPreferences({ key: preferenceKey, normalize: toolPreferences, storage: () => source.sessionStorage });
+  const annotations = createAnnotationSession({ preferences: preferences.get(), onPreferences: preferences.set });
+  const capture = () => ({ ...getContent(), ...annotations.snapshot() });
+  const signature = state => JSON.stringify([getContentSignature(state), state.lang, state.theme, state.options,
+    state.mirror?.revision, state.mirror?.cursor, annotations.getRevision(), state.pointer, state.toolPrefs]);
+  let manager, destroyed = false;
+  const controls = createPresenterHostControls({ button, announce,
+    open: () => manager.open(), close: () => manager.close(), previewUrl: () => manager.previewUrl(),
+    refresh: force => manager.refresh(force),
+  });
+  manager = createPresenterManager({ presentationUrl, source, getState: capture, getSignature: signature,
+    validateState, validateAction, onStatus: controls.setStatus, onWarning: controls.setWarning, onSync: controls.sync,
+    onAction(value) {
+      if (value.type === 'options') return true; // The current UI has one full-application composition.
+      if (!annotations.apply(value)) return;
+      if (value.type === 'pointer') {
+        const mirror = capture().mirror;
+        onHover(value.point && mirror ? { x: value.point.x * mirror.width, y: value.point.y * mirror.height } : null);
+        return true;
+      }
+      manager.refresh(true); return true;
+    },
+  });
+  return {
+    open: () => manager.open(), close: () => manager.close(), preview: controls.preview, closeAnnotations: controls.closeAnnotations,
+    refresh: force => manager.refresh(force),
+    snapshot() { const { session, status } = manager.snapshot(); const state = session ? capture() : null; return { session, status, options: state?.options || { layout: 'mirror', showConsole: false, fontSize: 22 }, state }; },
+    destroy() { if (destroyed) return; destroyed = true; manager.destroy(); controls.destroy(); onDestroy(); },
+  };
+}

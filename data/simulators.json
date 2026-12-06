@@ -312,6 +312,315 @@
     ]
   },
   {
+    "id": "fet-lab",
+    "title": {
+      "en": "Field-Effect Transistor Lab",
+      "pt-BR": "Laboratório de FETs",
+      "es": "Laboratorio de FETs"
+    },
+    "description": {
+      "en": "Explore n-channel and p-channel JFETs and depletion and enhancement MOSFETs: device cross-section, depletion, pinch-off, carriers and characteristic curves.",
+      "pt-BR": "Explore o JFET e os MOSFETs tipo depleção e tipo intensificação, de canal n e de canal p: seção transversal, depleção, pinch-off, portadores e curvas características.",
+      "es": "Explora el JFET y los MOSFET de empobrecimiento y de enriquecimiento, de canal n y de canal p: sección transversal, agotamiento, estrangulamiento, portadores y curvas características."
+    },
+    "category": "analog-electronics",
+    "keywords": {
+      "en": [
+        "FET",
+        "JFET",
+        "MOSFET",
+        "transistor",
+        "pinch-off"
+      ],
+      "pt-BR": [
+        "FET",
+        "JFET",
+        "MOSFET",
+        "transistor",
+        "estrangulamento"
+      ],
+      "es": [
+        "FET",
+        "JFET",
+        "MOSFET",
+        "transistor",
+        "estrangulamiento"
+      ]
+    },
+    "path": "simulators/analog-electronics/fet-lab/index.html",
+    "thumbnail": "assets/images/fet-lab.svg",
+    "authors": [
+      "Renan Rodrigo Duarte"
+    ],
+    "contributors": [],
+    "version": "1.1.0",
+    "created": "2026-12-04",
+    "updated": "2026-12-05",
+    "difficulty": "beginner",
+    "languages": [
+      "pt-BR",
+      "en",
+      "es"
+    ],
+    "status": "available",
+    "validation": [
+      "experimental"
+    ],
+    "validationEvidence": [],
+    "references": [
+      {
+        "title": {
+          "en": "BOYLESTAD, R. L.; NASHELSKY, L. Dispositivos Eletrônicos e Teoria de Circuitos. 11th ed. Pearson, 2013.",
+          "pt-BR": "BOYLESTAD, R. L.; NASHELSKY, L. Dispositivos Eletrônicos e Teoria de Circuitos. 11ª ed. Pearson, 2013.",
+          "es": "BOYLESTAD, R. L.; NASHELSKY, L. Dispositivos Eletrônicos e Teoria de Circuitos. 11.ª ed. Pearson, 2013."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "RAZAVI, B. Fundamentos de Microeletrônica. 2nd ed. Grupo GEN, 2017.",
+          "pt-BR": "RAZAVI, B. Fundamentos de Microeletrônica. 2ª ed. Grupo GEN, 2017.",
+          "es": "RAZAVI, B. Fundamentos de Microeletrônica. 2.ª ed. Grupo GEN, 2017."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "SEDRA, A. S. Microeletrônica. 5th ed. Prentice-Hall do Brasil (Pearson), 2011.",
+          "pt-BR": "SEDRA, A. S. Microeletrônica. 5ª ed. Prentice-Hall do Brasil (Pearson), 2011.",
+          "es": "SEDRA, A. S. Microeletrônica. 5.ª ed. Prentice-Hall do Brasil (Pearson), 2011."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "MALVINO, A. P. Eletrônica: diodos, transistores e amplificadores. 7th ed. São Paulo: AMGH, 2011.",
+          "pt-BR": "MALVINO, A. P. Eletrônica: diodos, transistores e amplificadores. 7ª ed. São Paulo: AMGH, 2011.",
+          "es": "MALVINO, A. P. Eletrônica: diodos, transistores e amplificadores. 7.ª ed. São Paulo: AMGH, 2011."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "The code, graphics and animations were generated with AI assistance.",
+          "pt-BR": "O código, os gráficos e as animações foram gerados com auxílio de IA.",
+          "es": "El código, los gráficos y las animaciones se generaron con ayuda de IA."
+        },
+        "url": null
+      }
+    ]
+  },
+  {
+    "id": "bjt-lab",
+    "title": {
+      "en": "Bipolar Junction Transistor Lab",
+      "pt-BR": "Laboratório de TBJs",
+      "es": "Laboratorio de BJT"
+    },
+    "description": {
+      "en": "Explore the NPN and PNP bipolar junction transistor: electrons and holes, majority and minority carriers, injection, diffusion, recombination, leakage current, operating regions and common-emitter characteristic curves.",
+      "pt-BR": "Explore o transistor bipolar de junção NPN e PNP: elétrons e lacunas, portadores majoritários e minoritários, injeção, difusão, recombinação, corrente de fuga, regiões de operação e curvas características em emissor comum.",
+      "es": "Explora el transistor bipolar de unión NPN y PNP: electrones y huecos, portadores mayoritarios y minoritarios, inyección, difusión, recombinación, corriente de fuga, regiones de operación y curvas características en emisor común."
+    },
+    "category": "analog-electronics",
+    "keywords": {
+      "en": [
+        "BJT",
+        "transistor",
+        "NPN",
+        "PNP",
+        "carriers",
+        "Ebers-Moll",
+        "characteristic curves"
+      ],
+      "pt-BR": [
+        "TBJ",
+        "transistor",
+        "NPN",
+        "PNP",
+        "portadores",
+        "Ebers-Moll",
+        "curvas características"
+      ],
+      "es": [
+        "BJT",
+        "transistor",
+        "NPN",
+        "PNP",
+        "portadores",
+        "Ebers-Moll",
+        "curvas características"
+      ]
+    },
+    "path": "simulators/analog-electronics/bjt-lab/index.html",
+    "thumbnail": "assets/images/bjt-lab.svg",
+    "authors": [
+      "Renan Rodrigo Duarte"
+    ],
+    "contributors": [],
+    "version": "1.0.0",
+    "created": "2026-12-05",
+    "updated": "2026-12-05",
+    "difficulty": "beginner",
+    "languages": [
+      "pt-BR",
+      "en",
+      "es"
+    ],
+    "status": "available",
+    "validation": [
+      "experimental"
+    ],
+    "validationEvidence": [],
+    "references": [
+      {
+        "title": {
+          "en": "BOYLESTAD, R. L.; NASHELSKY, L. Dispositivos Eletrônicos e Teoria de Circuitos. 11th ed. Pearson, 2013.",
+          "pt-BR": "BOYLESTAD, R. L.; NASHELSKY, L. Dispositivos Eletrônicos e Teoria de Circuitos. 11ª ed. Pearson, 2013.",
+          "es": "BOYLESTAD, R. L.; NASHELSKY, L. Dispositivos Eletrônicos e Teoria de Circuitos. 11.ª ed. Pearson, 2013."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "RAZAVI, B. Fundamentos de Microeletrônica. 2nd ed. Grupo GEN, 2017.",
+          "pt-BR": "RAZAVI, B. Fundamentos de Microeletrônica. 2ª ed. Grupo GEN, 2017.",
+          "es": "RAZAVI, B. Fundamentos de Microeletrônica. 2.ª ed. Grupo GEN, 2017."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "SEDRA, A. S. Microeletrônica. 5th ed. Prentice-Hall do Brasil (Pearson), 2011.",
+          "pt-BR": "SEDRA, A. S. Microeletrônica. 5ª ed. Prentice-Hall do Brasil (Pearson), 2011.",
+          "es": "SEDRA, A. S. Microeletrônica. 5.ª ed. Prentice-Hall do Brasil (Pearson), 2011."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "MALVINO, A. P. Eletrônica: diodos, transistores e amplificadores. 7th ed. São Paulo: AMGH, 2011.",
+          "pt-BR": "MALVINO, A. P. Eletrônica: diodos, transistores e amplificadores. 7ª ed. São Paulo: AMGH, 2011.",
+          "es": "MALVINO, A. P. Eletrônica: diodos, transistores e amplificadores. 7.ª ed. São Paulo: AMGH, 2011."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "The code, graphics and animations were generated with AI assistance.",
+          "pt-BR": "O código, os gráficos e as animações foram gerados com auxílio de IA.",
+          "es": "El código, los gráficos y las animaciones se generaron con ayuda de IA."
+        },
+        "url": null
+      }
+    ]
+  },
+  {
+    "id": "bjt-amp",
+    "title": {
+      "en": "Common-Emitter BJT Amplifier",
+      "pt-BR": "Amplificador Emissor-Comum com TBJ",
+      "es": "Amplificador en Emisor Común con BJT"
+    },
+    "description": {
+      "en": "Analyze fixed, emitter-stabilized, voltage-divider and collector-feedback bias for NPN and PNP: DC and AC equivalents, step-by-step rₑ-model analysis, load lines, Q point and nonlinear waveforms.",
+      "pt-BR": "Analise as polarizações fixa, estável do emissor, por divisor de tensão e por realimentação do coletor, com TBJ NPN e PNP: equivalentes CC e CA, análise passo a passo pelo modelo rₑ, retas de carga, ponto Q e formas de onda não lineares.",
+      "es": "Analiza la polarización fija, estabilizada en emisor, por divisor de voltaje y por retroalimentación del colector, con BJT NPN y PNP: equivalentes de CC y CA, análisis paso a paso con el modelo rₑ, rectas de carga, punto Q y formas de onda no lineales."
+    },
+    "category": "analog-electronics",
+    "keywords": {
+      "en": [
+        "BJT",
+        "transistor",
+        "common emitter",
+        "amplifier",
+        "bias",
+        "re model",
+        "load line"
+      ],
+      "pt-BR": [
+        "TBJ",
+        "transistor",
+        "emissor comum",
+        "amplificador",
+        "polarização",
+        "modelo re",
+        "reta de carga"
+      ],
+      "es": [
+        "BJT",
+        "transistor",
+        "emisor común",
+        "amplificador",
+        "polarización",
+        "modelo re",
+        "recta de carga"
+      ]
+    },
+    "path": "simulators/analog-electronics/bjt-amp/index.html",
+    "thumbnail": "assets/images/bjt-amp.svg",
+    "authors": [
+      "Renan Rodrigo Duarte"
+    ],
+    "contributors": [],
+    "version": "1.0.0",
+    "created": "2026-12-05",
+    "updated": "2026-12-05",
+    "difficulty": "intermediate",
+    "languages": [
+      "pt-BR",
+      "en",
+      "es"
+    ],
+    "status": "available",
+    "validation": [
+      "experimental"
+    ],
+    "validationEvidence": [],
+    "references": [
+      {
+        "title": {
+          "en": "BOYLESTAD, R. L.; NASHELSKY, L. Dispositivos Eletrônicos e Teoria de Circuitos. 11th ed. Pearson, 2013.",
+          "pt-BR": "BOYLESTAD, R. L.; NASHELSKY, L. Dispositivos Eletrônicos e Teoria de Circuitos. 11ª ed. Pearson, 2013.",
+          "es": "BOYLESTAD, R. L.; NASHELSKY, L. Dispositivos Eletrônicos e Teoria de Circuitos. 11.ª ed. Pearson, 2013."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "RAZAVI, B. Fundamentos de Microeletrônica. 2nd ed. Grupo GEN, 2017.",
+          "pt-BR": "RAZAVI, B. Fundamentos de Microeletrônica. 2ª ed. Grupo GEN, 2017.",
+          "es": "RAZAVI, B. Fundamentos de Microeletrônica. 2.ª ed. Grupo GEN, 2017."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "SEDRA, A. S. Microeletrônica. 5th ed. Prentice-Hall do Brasil (Pearson), 2011.",
+          "pt-BR": "SEDRA, A. S. Microeletrônica. 5ª ed. Prentice-Hall do Brasil (Pearson), 2011.",
+          "es": "SEDRA, A. S. Microeletrônica. 5.ª ed. Prentice-Hall do Brasil (Pearson), 2011."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "MALVINO, A. P. Eletrônica: diodos, transistores e amplificadores. 7th ed. São Paulo: AMGH, 2011.",
+          "pt-BR": "MALVINO, A. P. Eletrônica: diodos, transistores e amplificadores. 7ª ed. São Paulo: AMGH, 2011.",
+          "es": "MALVINO, A. P. Eletrônica: diodos, transistores e amplificadores. 7.ª ed. São Paulo: AMGH, 2011."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "The code, graphics and animations were generated with AI assistance.",
+          "pt-BR": "O código, os gráficos e as animações foram gerados com auxílio de IA.",
+          "es": "El código, los gráficos y las animaciones se generaron con ayuda de IA."
+        },
+        "url": null
+      }
+    ]
+  },
+  {
     "id": "buck-pid",
     "title": {
       "en": "Buck Converter · PID Control",
@@ -371,6 +680,77 @@
           "es": "Ecuaciones e hipótesis en la aplicación original suministrada. Consulte docs/INTEGRATION.md."
         },
         "url": null
+      }
+    ]
+  },
+  {
+    "id": "mrac-design",
+    "title": {
+      "en": "MRAC Design · Model Reference Adaptive Control",
+      "pt-BR": "MRAC Design · Controle Adaptativo por Modelo de Referência",
+      "es": "MRAC Design · Control Adaptativo por Modelo de Referencia"
+    },
+    "description": {
+      "en": "In this lab by Rodrigo Varella Tambara (UFSM), compare gradient and least-squares adaptation and explore how normalization and σ-modification affect tracking.",
+      "pt-BR": "Neste laboratório de Rodrigo Varella Tambara (UFSM), compare a adaptação por gradiente e por mínimos quadrados e observe o efeito da normalização e da modificação σ no seguimento da referência.",
+      "es": "En este laboratorio de Rodrigo Varella Tambara (UFSM), compara la adaptación por gradiente y por mínimos cuadrados y observa el efecto de la normalización y la modificación σ en el seguimiento de la referencia."
+    },
+    "category": "control-systems",
+    "keywords": {
+      "en": [
+        "MRAC",
+        "adaptive control",
+        "reference model",
+        "gradient",
+        "least squares"
+      ],
+      "pt-BR": [
+        "MRAC",
+        "controle adaptativo",
+        "modelo de referência",
+        "gradiente",
+        "mínimos quadrados"
+      ],
+      "es": [
+        "MRAC",
+        "control adaptativo",
+        "modelo de referencia",
+        "gradiente",
+        "mínimos cuadrados"
+      ]
+    },
+    "path": "simulators/control-systems/mrac-design/index.html",
+    "offlineDependencies": [
+      "docs/MRAC-DESIGN.md",
+      "LICENSE"
+    ],
+    "thumbnail": "assets/images/mrac-design.svg",
+    "authors": [
+      "Rodrigo Varella Tambara"
+    ],
+    "contributors": [],
+    "version": "1.0.0",
+    "created": "2026-12-02",
+    "updated": "2026-12-02",
+    "difficulty": "advanced",
+    "languages": [
+      "pt-BR",
+      "en",
+      "es"
+    ],
+    "status": "available",
+    "validation": [
+      "experimental"
+    ],
+    "validationEvidence": [],
+    "references": [
+      {
+        "title": {
+          "en": "TAMBARA, Rodrigo Varella. Controle Adaptativo: teoria e aplicação. Editora UFSM, 2024. Chapter 4 and Appendix D.",
+          "pt-BR": "TAMBARA, Rodrigo Varella. Controle Adaptativo: teoria e aplicação. Editora UFSM, 2024. Capítulo 4 e Apêndice D.",
+          "es": "TAMBARA, Rodrigo Varella. Controle Adaptativo: teoria e aplicação. Editora UFSM, 2024. Capítulo 4 y Apéndice D."
+        },
+        "url": "https://books.google.com.br/books/about/Controle_Adaptativo.html?id=mkcAEQAAQBAJ&redir_esc=y"
       }
     ]
   },
@@ -1075,5 +1455,143 @@
         "url": "https://pvlib-python.readthedocs.io/en/stable/user_guide/modeling_topics/singlediode.html"
       }
     ]
+  },
+  {
+    "id": "dft-spectrum",
+    "title": {
+      "en": "Discrete Fourier transform: spectrum, noise and filtering",
+      "pt-BR": "Transformada discreta de Fourier: espectro, ruído e filtragem",
+      "es": "Transformada discreta de Fourier: espectro, ruido y filtrado"
+    },
+    "description": {
+      "en": "Build sums of sinusoids, inspect amplitude and phase spectra and remove noise by thresholding with the inverse transform.",
+      "pt-BR": "Monte somas de senoides, observe os espectros de amplitude e fase e remova ruído por limiar com a transformada inversa.",
+      "es": "Construya sumas de senoides, observe los espectros de amplitud y fase y elimine ruido por umbral con la transformada inversa."
+    },
+    "category": "signal-processing",
+    "keywords": {
+      "en": [
+        "Fourier",
+        "DFT",
+        "FFT",
+        "spectrum",
+        "noise",
+        "aliasing"
+      ],
+      "pt-BR": [
+        "Fourier",
+        "TDF",
+        "FFT",
+        "espectro",
+        "ruído",
+        "aliasing"
+      ],
+      "es": [
+        "Fourier",
+        "TDF",
+        "FFT",
+        "espectro",
+        "ruido",
+        "aliasing"
+      ]
+    },
+    "path": "simulators/signal-processing/dft-spectrum/index.html",
+    "thumbnail": "assets/images/dft-spectrum.svg",
+    "authors": [
+      "Tiago Martinazzi Buriol"
+    ],
+    "contributors": [],
+    "version": "1.0.0",
+    "created": "2026-11-27",
+    "updated": "2026-11-27",
+    "difficulty": "beginner",
+    "languages": [
+      "pt-BR",
+      "en",
+      "es"
+    ],
+    "status": "available",
+    "validation": [
+      "experimental"
+    ],
+    "validationEvidence": [],
+    "references": [
+      {
+        "title": {
+          "en": "Lesson notebook: Computational Mathematics IV — 4. Discrete Fourier transform (in Portuguese)",
+          "pt-BR": "Caderno da aula: Matemática Computacional IV — 4. Transformada discreta de Fourier",
+          "es": "Cuaderno de la clase: Matemática Computacional IV — 4. Transformada discreta de Fourier (en portugués)"
+        },
+        "url": "https://github.com/tiagoburiol/MatComp_IV/blob/main/04_transformada_discreta_de_fourier.ipynb"
+      },
+      {
+        "title": {
+          "en": "Chapra and Canale, Numerical Methods for Engineers, 7th ed.",
+          "pt-BR": "Chapra e Canale, Métodos numéricos para engenharia, 7. ed.",
+          "es": "Chapra y Canale, Métodos numéricos para ingenieros, 7.ª ed."
+        },
+        "url": null
+      }
+    ]
+  },
+  {
+    "id": "script-studio",
+    "title": {
+      "en": "Script Studio",
+      "pt-BR": "Script Studio",
+      "es": "Script Studio"
+    },
+    "description": {
+      "en": "A programming and numerical computing environment with a language inspired by MATLAB and GNU Octave, designed especially for teachers and students. Run scripts, perform matrix calculations, create 2D and 3D plots, and use presenter mode for interactive classroom demonstrations.",
+      "pt-BR": "Ambiente de programação e computação numérica com linguagem inspirada no MATLAB e no GNU Octave, desenvolvido especialmente para professores e estudantes. Permite executar scripts, realizar cálculos matriciais, criar gráficos 2D e 3D e utilizar o modo apresentador para demonstrações interativas em sala de aula.",
+      "es": "Entorno de programación y cálculo numérico con un lenguaje inspirado en MATLAB y GNU Octave, diseñado especialmente para profesores y estudiantes. Permite ejecutar scripts, realizar cálculos matriciales, crear gráficos 2D y 3D y utilizar el modo presentador para demostraciones interactivas en el aula."
+    },
+    "category": "programming-design",
+    "keywords": {
+      "en": [
+        "MATLAB",
+        "Octave",
+        "script",
+        "programming"
+      ],
+      "pt-BR": [
+        "MATLAB",
+        "Octave",
+        "script",
+        "programação"
+      ],
+      "es": [
+        "MATLAB",
+        "Octave",
+        "script",
+        "programación"
+      ]
+    },
+    "path": "experiments/script-studio/index.html",
+    "offlineDependencies": [
+      "assets/js/script/",
+      "assets/js/core/",
+      "assets/vendor/codemirror/"
+    ],
+    "thumbnail": "assets/images/script-studio.svg",
+    "authors": [
+      "Lucas Vizzotto Bellinaso"
+    ],
+    "contributors": [],
+    "version": "beta-2026-12-03",
+    "created": "2026-12-03",
+    "updated": "2026-12-03",
+    "difficulty": "intermediate",
+    "languages": [
+      "pt-BR",
+      "en",
+      "es"
+    ],
+    "status": "available",
+    "validation": [
+      "experimental"
+    ],
+    "validationEvidence": [],
+    "references": []
   }
 ]

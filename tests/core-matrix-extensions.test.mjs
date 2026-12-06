@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {ones,diag,reshape,svd,svdvals,rank,pinv,mmul,transpose} from '../assets/js/core/matrix.js';
+import {ones,diag,reshape,svd,svdvals,rank,pinv,mmul,transpose,expm} from '../assets/js/core/matrix.js';
 
 const ref=JSON.parse(await readFile(new URL('./fixtures/core-extensions-python.json',import.meta.url),'utf8'));
 function near(a,b,tol=1e-11){assert.ok(Math.abs(a-b)<=tol*Math.max(1,Math.abs(b)),`${a} != ${b}`);}
@@ -76,4 +76,44 @@ test('rank and pinv use NumPy rank and SciPy pinv singular-value cutoffs',()=>{
   matrixNear(pinv(A,5e-17),[[1,0],[0,1e16]],2e-15);
   assert.throws(()=>rank(A,-1),RangeError);
   assert.throws(()=>pinv(A,Infinity),RangeError);
+});
+
+function orthErr(Q){const G=mmul(transpose(Q),Q);let e=0;G.forEach((r,i)=>r.forEach((x,j)=>{e=Math.max(e,Math.abs(x-(i===j?1:0)));}));return e;}
+function lcg(seed){let s=seed;return()=>{s=(s*1664525+1013904223)>>>0;return s/2**32-0.5;};}
+
+test('svd: U and V stay orthonormal for rank-deficient, zero, tall, wide and ill-conditioned matrices',()=>{
+  const rnd=lcg(7),R=(m,n)=>Array.from({length:m},()=>Array.from({length:n},rnd));
+  const hilb=n=>Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>1/(i+j+1)));
+  const cases=[
+    [[1,2,3],[2,4,6],[3,6,9]],[[0,0],[0,0],[0,0]],[[0,0,0],[0,0,0]],[[1,1],[1,1+1e-12]],hilb(8),
+    mmul(R(4,2),R(2,4)),mmul(R(5,1),R(1,3)),mmul(R(3,2),R(2,6)),R(8,3),R(3,8),[[1,0,0],[0,1e-20,0],[0,0,0]],
+  ];
+  // random low-rank matrices of several scales (this sweep exposed non-orthogonal U/V before the fix)
+  for(let t=0;t<300;t++){
+    const m=1+Math.floor(rnd()*9+4.5),n=1+Math.floor(rnd()*9+4.5),r=Math.max(1,Math.floor((rnd()+.5)*Math.min(m,n)));
+    const sc=Math.pow(10,Math.floor(rnd()*40));
+    cases.push(mmul(R(m,r),R(r,n)).map(row=>row.map(v=>v*sc)));
+  }
+  for(const A of cases){
+    const d=svd(A),mx=Math.max(1e-300,...A.flat().map(Math.abs));
+    assert.ok(orthErr(d.U)<=1e-13,`U not orthonormal: ${orthErr(d.U)}`);
+    assert.ok(orthErr(transpose(d.Vh))<=1e-13,`V not orthonormal: ${orthErr(transpose(d.Vh))}`);
+    const E=reconstruct(d);A.forEach((row,i)=>row.forEach((x,j)=>assert.ok(Math.abs(E[i][j]-x)<=1e-13*mx)));
+  }
+});
+
+test('svd: singular values of the Octave-checked matrices',()=>{
+  const near2=(a,b,t)=>assert.ok(Math.abs(a-b)<=t,`${a} != ${b}`);
+  const s=svd([[1,2,3,4],[2,4,6,8],[1,0,1,0]]).s;
+  near2(s[0],12.26941647407638,1e-13);near2(s[1],1.208891800643509,1e-14);near2(s[2],0,1e-14);
+  const t=svd([[1,1],[1,1+1e-12]]).s;near2(t[0],2.000000000000500,1e-14);near2(t[1],5.000744480906574e-13,1e-18);
+});
+
+test('expm terminates for a 1-norm above 9e307 (previously an infinite loop) and keeps the usual result otherwise',()=>{
+  const E=expm([[1.7976931348623157e308,1e-300],[0,-0.5]]);
+  assert.equal(E.length,2);
+  assert.ok(E.flat().some(x=>Number.isNaN(x)||!Number.isFinite(x)),'overflowing exponential must not be a finite value'); // Octave: NaN matrix
+  assert.throws(()=>expm([[Infinity,0],[0,1]]),RangeError);
+  assert.throws(()=>expm([[NaN]]),RangeError);
+  near(expm([[1]])[0][0],Math.E,1e-14);
 });

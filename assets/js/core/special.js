@@ -1,4 +1,4 @@
-/** Real special functions and Gaussian probabilities (pure ESM, no dependencies). */
+/** Real special functions, Gaussian probabilities, gamma/beta functions and combinatorics (pure ESM, no dependencies). */
 
 /** Complementary error function, rational Chebyshev approximation of Cody (1969). */
 export function erfc(x) {
@@ -77,4 +77,183 @@ export function ndtri(p) {
   const density=Math.exp(-0.5*x*x)/Math.sqrt(2*Math.PI);
   if(density>0){const err=x>=0?(1-p)-qfunc(x):ndtr(x)-p;const u=err/density;x-=u/(1+0.5*x*u);}
   return x;
+}
+
+// ---- inverse error functions -------------------------------------------------------------------
+
+const SQRT_PI = Math.sqrt(Math.PI);
+
+/**
+ * Halley refinement of x for g(x) = f(x) - target, where f is erf (sign = +1) or erfc (sign = -1).
+ * f'(x) = sign·(2/√π)·exp(-x²) and f'' = -2x f', so Halley's step is x ← x - g/(f' + x·g).
+ */
+function refineErf(x, target, useErfc) {
+  for (let i = 0; i < 4; i++) {
+    const fx = useErfc ? erfc(x) : erf(x);
+    const g = fx - target;
+    if (g === 0 || !Number.isFinite(g)) break;
+    const d = (useErfc ? -2 : 2) / SQRT_PI * Math.exp(-x * x);
+    if (d === 0) break;
+    const step = g / (d + x * g);
+    if (!Number.isFinite(step)) break;
+    x -= step;
+    if (Math.abs(step) <= 1e-16 * Math.abs(x)) break;
+  }
+  return x;
+}
+
+/**
+ * Inverse complementary error function: x such that erfc(x) = c, for c in [0, 2].
+ * erfcinv(0) = Infinity, erfcinv(2) = -Infinity, erfcinv(1) = 0; c outside [0, 2] and NaN give NaN.
+ * Initial value from ndtri (erfc(x) = 2·Q(x√2)), then Halley iterations on erfc, which keeps the relative
+ * precision for tiny c (the upper tail) and, by the symmetry erfcinv(c) = -erfcinv(2 - c) (2 - c is exact for
+ * c in [1, 2]), for c close to 2.
+ */
+export function erfcinv(c) {
+  if (typeof c !== 'number') throw new TypeError('c deve ser um número.');
+  if (Number.isNaN(c) || c < 0 || c > 2) return NaN;
+  if (c === 0) return Infinity;
+  if (c === 2) return -Infinity;
+  if (c === 1) return 0;
+  if (c > 1) return -erfcinv(2 - c);
+  let x = c / 2 > 0 ? -ndtri(c / 2) / Math.SQRT2 : NaN;
+  if (!Number.isFinite(x)) { // c/2 underflowed: asymptotic erfc(x) ≈ exp(-x²)/(x√π), solved by fixed-point iteration
+    x = Math.sqrt(-Math.log(c));
+    for (let i = 0; i < 6; i++) x = Math.sqrt(-Math.log(c * SQRT_PI * x));
+    return x;
+  }
+  return refineErf(x, c, true);
+}
+
+/**
+ * Inverse error function: x such that erf(x) = y, for y in [-1, 1]. erfinv(±1) = ±Infinity; |y| > 1 and NaN give
+ * NaN. For |y| > 0.5 it uses erfcinv(1 - |y|) (the subtraction is exact); otherwise Halley iterations on erf
+ * starting from the Taylor series (tiny y) or from ndtri.
+ */
+export function erfinv(y) {
+  if (typeof y !== 'number') throw new TypeError('y deve ser um número.');
+  if (Number.isNaN(y) || y < -1 || y > 1) return NaN;
+  if (y === 0) return y;
+  const a = Math.abs(y);
+  if (a === 1) return y > 0 ? Infinity : -Infinity;
+  const sign = y < 0 ? -1 : 1;
+  if (a > 0.5) return sign * erfcinv(1 - a);
+  const x0 = a < 1e-4 ? (SQRT_PI / 2) * a * (1 + Math.PI * a * a / 12) : ndtri((1 + a) / 2) / Math.SQRT2;
+  return sign * refineErf(x0, a, false);
+}
+
+// ---- gamma, beta and combinatorics -------------------------------------------------------------
+
+const LN_SQRT_2PI = 0.5 * Math.log(2 * Math.PI);
+let FACT_TABLE = null; // FACT_TABLE[n] = n! correctly rounded, n = 0..170 (BigInt product, exact before rounding)
+function factorialTable() {
+  if (FACT_TABLE) return FACT_TABLE;
+  FACT_TABLE = new Float64Array(171);
+  let f = 1n;
+  for (let n = 0; n <= 170; n++) {
+    if (n > 0) f *= BigInt(n);
+    FACT_TABLE[n] = Number(f);
+  }
+  return FACT_TABLE;
+}
+
+/** Stirling series correction, valid for z >= 10: 1/(12z) - 1/(360z³) + ... (Bernoulli numbers up to B16). */
+function stirlingSeries(z) {
+  const w = 1 / (z * z);
+  return (1 / 12 - w * (1 / 360 - w * (1 / 1260 - w * (1 / 1680 - w * (1 / 1188 - w * (691 / 360360 - w * (1 / 156 - w * 3617 / 122400))))))) / z;
+}
+
+/**
+ * ln|Γ(x)| for real x (the "log-gamma" of C/Octave, not the principal branch). gammaln(1) = gammaln(2) = 0;
+ * poles (0, -1, -2, ...) and ±Infinity give Infinity; NaN gives NaN. Stirling series for x ≥ 10, ln of gamma(x)
+ * (recurrence from x ≥ 10) below it, and the reflection formula for x < 0. Absolute error about 1e-15 (the relative
+ * error grows only near the zeros x = 1 and x = 2, where the value tends to 0).
+ */
+export function gammaln(x) {
+  if (typeof x !== 'number') throw new TypeError('x deve ser um número.');
+  if (Number.isNaN(x)) return NaN;
+  if (x === Infinity || x === -Infinity) return Infinity;
+  if (x === 1 || x === 2) return 0;
+  if (x <= 0 && Number.isInteger(x)) return Infinity;
+  if (x < 0) { // ln|Γ(x)| = ln(π/|sin πx|) - ln Γ(1-x); fmod by 2 is exact
+    const s = Math.abs(Math.sin(Math.PI * (x % 2)));
+    return Math.log(Math.PI / s) - gammaln(1 - x);
+  }
+  if (x >= 10) return (x - 0.5) * Math.log(x) - x + LN_SQRT_2PI + stirlingSeries(x);
+  return Math.log(gamma(x)); // 0 < x < 10: Γ is accurate to a few ulps there, so the logarithm loses nothing
+}
+
+/**
+ * Γ(x) for real x. Positive integers up to 171 come from an exactly rounded table (so gamma(n+1) = factorial(n));
+ * x > 171.6243769563027 gives Infinity; x = ±0 gives ±Infinity; the other poles (negative integers) give Infinity
+ * (the convention of MATLAB and Octave; C's tgamma gives NaN); -Infinity and NaN give NaN. Non-integers use
+ * Γ(z) = √(2π/z)·(z^(z/2)·e^(-z/2))²·exp(series(z)) for z ≥ 10, the recurrence for smaller x and the reflection
+ * formula for x < 0. Relative error: about 1e-15 or less (a few ulps).
+ */
+export function gamma(x) {
+  if (typeof x !== 'number') throw new TypeError('x deve ser um número.');
+  if (Number.isNaN(x) || x === -Infinity) return NaN;
+  if (x === Infinity) return Infinity;
+  if (x === 0) return Object.is(x, -0) ? -Infinity : Infinity;
+  if (Number.isInteger(x)) return x < 0 ? Infinity : x <= 171 ? factorialTable()[x - 1] : Infinity;
+  if (x > 171.62437695630272) return Infinity;
+  if (x < 0) { // Γ(x) = π / (sin(πx) Γ(1-x))
+    const s = Math.sin(Math.PI * (x % 2));
+    return Math.PI / (s * gamma(1 - x));
+  }
+  if (x < 1e-300) return 1 / x;
+  // Γ(x) = Γ(z)/(x(x+1)...(x+n-1)) with z = x + n ≥ 10. The sum x + n rounds (at 10 the spacing is 1.8e-15, and Γ's
+  // relative sensitivity is ψ(z) ≈ 2.3), so the exact rounding error of the sum is fed back: Γ(z + zerr) ≈ Γ(z)(1 + zerr·ψ(z)).
+  const n = x < 10 ? Math.ceil(10 - x) : 0;
+  let prod = 1;
+  for (let k = 0; k < n; k++) prod *= x + k;
+  const z = x + n;
+  const zerr = x - (z - n);
+  const p = Math.pow(z, z / 2) * Math.exp(-z / 2);
+  const psi = Math.log(z) - 0.5 / z - 1 / (12 * z * z);
+  return ((Math.sqrt(2 * Math.PI / z) * p) * p * Math.exp(stirlingSeries(z)) * (1 + zerr * psi)) / prod;
+}
+
+/** ln B(z, w) = ln Γ(z) + ln Γ(w) - ln Γ(z+w), for z, w ≥ 0 (negative or NaN arguments give NaN; B(0, w) = Infinity). */
+export function betaln(z, w) {
+  if (typeof z !== 'number' || typeof w !== 'number') throw new TypeError('z e w devem ser números.');
+  if (Number.isNaN(z) || Number.isNaN(w) || z < 0 || w < 0) return NaN;
+  if (z === 0 || w === 0) return Infinity;
+  return gammaln(z) + gammaln(w) - gammaln(z + w);
+}
+
+/** Beta function B(z, w) = Γ(z)Γ(w)/Γ(z+w), for z, w ≥ 0 (negative or NaN arguments give NaN; B(0, w) = B(z, 0) = Infinity). */
+export function beta(z, w) {
+  if (typeof z !== 'number' || typeof w !== 'number') throw new TypeError('z e w devem ser números.');
+  if (Number.isNaN(z) || Number.isNaN(w) || z < 0 || w < 0) return NaN;
+  if (z === 0 || w === 0) return Infinity;
+  if (z + w <= 170) return gamma(z) * gamma(w) / gamma(z + w);
+  return Math.exp(betaln(z, w));
+}
+
+/** n! for integer n ≥ 0 (correctly rounded up to 170!; 171! and above give Infinity; Infinity gives Infinity); anything else gives NaN. */
+export function factorial(n) {
+  if (typeof n !== 'number') throw new TypeError('n deve ser um número.');
+  if (n === Infinity) return Infinity;
+  if (!Number.isInteger(n) || n < 0) return NaN;
+  return n <= 170 ? factorialTable()[n] : Infinity;
+}
+
+/**
+ * Binomial coefficient C(n, k) for integers 0 ≤ k ≤ n (otherwise NaN). Exact BigInt arithmetic, then correctly
+ * rounded to double (so it is exact up to 2^53); results above the double range give Infinity. The loop has at
+ * most 600 steps: a larger min(k, n-k) already exceeds the double range.
+ */
+export function nchoosek(n, k) {
+  if (typeof n !== 'number' || typeof k !== 'number') throw new TypeError('n e k devem ser números.');
+  if (!Number.isInteger(n) || !Number.isInteger(k) || n < 0 || k < 0 || k > n) return NaN;
+  const kk = Math.min(k, n - k);
+  if (kk === 0) return 1;
+  // min(k, n-k) > 600 implies C(n, kk) ≥ C(2kk, kk) ≥ 4^kk/(2kk+1) > e^820, beyond the double range.
+  if (kk > 600) return Infinity;
+  let r = 1n;
+  const bn = BigInt(n);
+  const bk = BigInt(kk);
+  for (let i = 1n; i <= bk; i++) r = (r * (bn - bk + i)) / i;
+  return Number(r);
 }

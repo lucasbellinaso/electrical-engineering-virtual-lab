@@ -1,0 +1,32 @@
+.presenter-annotation-surface { position:absolute; inset:0; width:100%; height:100%; z-index:10; touch-action:none; cursor:crosshair; }
+.presenter-annotation-surface[data-tool="pointer"] { cursor:default; }
+.presenter-annotation-surface:focus-visible, .presenter-annotation-toolbar button:focus-visible, .presenter-annotation-text:focus-visible { outline:3px solid #2563eb; outline-offset:2px; }
+.presenter-annotation-toolbar { position:relative; z-index:20; display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; padding:5px 12px; border-bottom:1px solid var(--line); background:var(--paper); }
+.presenter-annotation-controls { display:flex; flex-wrap:wrap; align-items:center; gap:2px; }
+.presenter-annotation-toolbar button { display:inline-flex; align-items:center; justify-content:center; cursor:pointer; color:#7d858c; background:transparent; border:0; border-radius:4px; min-width:42px; height:42px; padding:8px; transition:color .12s,background-color .12s; }
+.presenter-annotation-toolbar button:hover, .presenter-annotation-toolbar button:focus-visible { color:var(--ink); background:var(--soft); }
+.presenter-annotation-toolbar button[aria-pressed="true"]:not(.presenter-annotation-color), .presenter-annotation-toolbar button[aria-expanded="true"] { color:var(--ink); background:var(--soft); }
+:root[data-theme=dark] .presenter-annotation-toolbar button { color:#92a3b0; }
+:root[data-theme=dark] .presenter-annotation-toolbar button:hover, :root[data-theme=dark] .presenter-annotation-toolbar button:focus-visible, :root[data-theme=dark] .presenter-annotation-toolbar button[aria-pressed="true"], :root[data-theme=dark] .presenter-annotation-toolbar button[aria-expanded="true"] { color:var(--ink); }
+.presenter-tool-icon { display:block; width:25px; height:25px; pointer-events:none; }
+.presenter-tool-separator { width:1px; height:24px; margin:0 9px; background:var(--line); }
+.presenter-annotation-palette { position:relative; display:inline-flex; align-items:center; }
+.presenter-annotation-toolbar .presenter-palette-toggle { position:relative; min-width:27px; padding:8px 3px; }
+.presenter-palette-toggle .presenter-tool-icon { width:16px; height:16px; }
+.presenter-color-ball { width:22px; height:22px; border-radius:50%; background:var(--annotation-selected-color); border:1px solid #0005; }
+.presenter-palette-panel { position:absolute; left:0; top:calc(100% + 8px); width:300px; max-width:calc(100vw - 16px); box-sizing:border-box; padding:20px; background:var(--paper); color:var(--ink); border:1px solid var(--line); border-radius:7px; box-shadow:0 12px 32px #102e4a30; }
+.presenter-palette-panel[hidden] { display:none; }
+.presenter-palette-panel strong { display:block; margin-bottom:18px; font-size:18px; font-weight:600; }
+.presenter-palette-swatches { display:flex; flex-wrap:wrap; justify-content:flex-start; gap:14px; padding:4px; }
+.presenter-annotation-toolbar .presenter-annotation-color { width:39px; min-width:39px; height:39px; border:1.5px solid #0005; border-radius:50%; padding:0; transition:transform .12s; }
+.presenter-annotation-toolbar .presenter-annotation-color:hover { transform:scale(1.06); }
+.presenter-annotation-color[aria-pressed="true"] { outline:3px solid #4d78d3; outline-offset:4px; }
+.presenter-annotation-label { display:block; width:max-content; min-width:1ch; margin:0; padding:0; border:0; background:transparent; font:24px/30px monospace; white-space:pre; }
+.presenter-annotation-text { min-height:30px; cursor:text; }
+.presenter-annotation-text:focus-visible { outline:1px dashed #2563eb; outline-offset:0; }
+@media(pointer:coarse) { .presenter-annotation-toolbar button, .presenter-annotation-toolbar .presenter-annotation-color { min-width:44px; min-height:44px; } .presenter-palette-panel { width:320px; } }
+@media(prefers-reduced-motion:reduce) { .presenter-annotation-toolbar button { transition:none; } }
+
+.presenter-annotation-surface[data-tool="eraser"] { cursor:pointer; }
+.presenter-annotation-surface[data-tool="eraser"] foreignObject { pointer-events:none; }
+.presenter-annotation-surface[data-tool="eraser"] .presenter-annotation-label { pointer-events:auto; cursor:pointer; }

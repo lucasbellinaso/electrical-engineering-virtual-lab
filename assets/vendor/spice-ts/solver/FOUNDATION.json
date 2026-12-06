@@ -1,0 +1,182 @@
+{
+  "repository": "https://github.com/spicets/spice-ts",
+  "commit": "21159f75ea841530c8cdcaf64e5a98a844d79d47",
+  "typescript": "5.9.3",
+  "base": "assets/vendor/spice-ts/solver/UPSTREAM.json",
+  "files": [
+    {
+      "path": "packages/core/src/mna/assembler.ts",
+      "sha256": "4c8b9e9d4f1d11b865331829568f819ae9d2611a4e97659cc38063ad4b8f0831",
+      "gitBlob": "8e6c71e34ede4f20a1909dc2946b60ba08f4c4dc",
+      "license": "MIT",
+      "evidence": "Pinned root LICENSE and core manifest, no alternate ancestor or file notice in selected source",
+      "imports": [
+        "import { SparseMatrix } from '../solver/sparse-matrix.js'",
+        "import type { CscMatrix } from '../solver/csc-matrix.js'",
+        "import { createSparseSolver, type SparseSolver } from '../solver/sparse-solver.js'",
+        "import { DEVICE_GMIN, type StampContext } from '../devices/device.js'",
+        "import type { MatrixVariableIdentity } from '../errors.js'"
+      ]
+    },
+    {
+      "path": "packages/core/src/devices/resistor.ts",
+      "sha256": "9f664eeb7328170217a20eceb3f77464bf8227556a10b83c26aec54b5401d09f",
+      "gitBlob": "e78bf8af6ae9dd2dc1099054ce041db50b74ec11",
+      "license": "MIT",
+      "evidence": "Pinned root LICENSE and core manifest, no alternate ancestor or file notice in selected source",
+      "imports": [
+        "import type { DeviceModel, StampContext } from './device.js'"
+      ]
+    },
+    {
+      "path": "packages/core/src/devices/capacitor.ts",
+      "sha256": "047b532f02e31b13c3fa65dddcc0ce429fd25ac68ebf98c961362c3570aa511a",
+      "gitBlob": "db0a184999524dfd5c8e0aaa50c7676fa88fcf58",
+      "license": "MIT",
+      "evidence": "Pinned root LICENSE and core manifest, no alternate ancestor or file notice in selected source",
+      "imports": [
+        "import type { DeviceModel, StampContext } from './device.js'"
+      ]
+    },
+    {
+      "path": "packages/core/src/devices/inductor.ts",
+      "sha256": "7f285149ba596c020a8897a20d0d1fff51a3f129310d659088fbf081b0de688d",
+      "gitBlob": "4453497978ca6cf1bd714abdadec11c95cb71520",
+      "license": "MIT",
+      "evidence": "Pinned root LICENSE and core manifest, no alternate ancestor or file notice in selected source",
+      "imports": [
+        "import type { DeviceModel, StampContext } from './device.js'"
+      ]
+    },
+    {
+      "path": "packages/core/src/parser/tokenizer.ts",
+      "sha256": "82480f88635ed81a11da6aa1d1f969e34a342041280851b4e16eb98b26543a46",
+      "gitBlob": "a2d4b2ba6da1a2de961da2a9cc419ca93d838ea4",
+      "license": "MIT",
+      "evidence": "Pinned root LICENSE and core manifest, no alternate ancestor or file notice in selected source",
+      "imports": [
+        "import { ParseError } from '../errors.js'",
+        "import { endOfLineCommentStart } from './end-of-line-comment.js'",
+        "import { translatePolySource } from './controlled-source.js'",
+        "import { assertNoControlledTable } from './controlled-table.js'"
+      ]
+    },
+    {
+      "path": "packages/core/src/parser/end-of-line-comment.ts",
+      "sha256": "2b8a02a573f7977cc78015042d891e236eb400bc69261d2d0333736508c93dd8",
+      "gitBlob": "f8c7dd69692e0ce62b8cb3d09802c8d7ab462b43",
+      "license": "MIT",
+      "evidence": "Pinned root LICENSE and core manifest, no alternate ancestor or file notice in selected source",
+      "imports": []
+    },
+    {
+      "path": "packages/core/src/parser/controlled-source.ts",
+      "sha256": "a1a940bfc20786bdcdc0b3982a546bdfe5bbee2da935ccc3d7430e95ba069014",
+      "gitBlob": "f611675a44791a0e2d6eedda5e01f34ef0c3f0e0",
+      "license": "MIT",
+      "evidence": "Pinned root LICENSE and core manifest, no alternate ancestor or file notice in selected source",
+      "imports": [
+        "import { ParseError } from '../errors.js'",
+        "import { polyExpression } from './spice2poly.js'",
+        "import { assertNoControlledTable } from './controlled-table.js'"
+      ]
+    },
+    {
+      "path": "packages/core/src/parser/controlled-table.ts",
+      "sha256": "d530553f1b1e47f4ce453c9421bbaf37cdb4e091820a37c2cd44fe436544e669",
+      "gitBlob": "fe62d7dde1d1fd230dc76ef16312b4acba83163b",
+      "license": "MIT",
+      "evidence": "Pinned root LICENSE and core manifest, no alternate ancestor or file notice in selected source",
+      "imports": [
+        "import { ParseError } from '../errors.js'",
+        "import { endOfLineCommentStart } from './end-of-line-comment.js'",
+        "import { parseNumber } from './tokenizer.js'"
+      ]
+    },
+    {
+      "path": "packages/core/src/parser/spice2poly.ts",
+      "sha256": "a1073e772d7f6af3f8a3e5947ee3cda96c079a9db9bea8d488c1858a43d4feeb",
+      "gitBlob": "8c82a048c03da2deb239b9eead838e9bdfaa3a88",
+      "license": "MIT",
+      "evidence": "Pinned root LICENSE and core manifest, no alternate ancestor or file notice in selected source",
+      "imports": []
+    },
+    {
+      "path": "packages/core/src/parser/micro-sign.ts",
+      "sha256": "3c60fe8be639b1d4c0d466043741c3c9b4064c15910ac2b4cee98ec2ec7bc020",
+      "gitBlob": "55b278e719a1b7f250d1ba7e588309d36cdcc875",
+      "license": "MIT",
+      "evidence": "Pinned root LICENSE and core manifest; no alternate ancestor or file notice",
+      "imports": []
+    }
+  ],
+  "reused": [
+    "devices/device.ts",
+    "errors.ts",
+    "solver/*"
+  ],
+  "excluded": [
+    {
+      "path": "circuit.ts -> devices/bsim4/device.ts",
+      "status": "blocked",
+      "reason": "ECL-2.0 outside current MIT-only scope"
+    },
+    {
+      "path": "devices/voltage-source.ts / current-source.ts -> transient-noise.ts",
+      "status": "pending license audit",
+      "reason": "Transient noise explicitly ports several ngspice files; root MIT alone insufficient evidence"
+    },
+    {
+      "path": "parser/index.ts",
+      "status": "blocked for full incorporation",
+      "reason": "Imports complete Circuit and excluded engines; a bounded numeric RLCVI adapter reuses tokenizer instead"
+    }
+  ],
+  "baseSha256": "5ef10fcfb67a9e6cd6950c8e760b0bd51238c1f6266320bc117221ba4130c12c",
+  "emitted": [
+    {
+      "path": "devices/device.js",
+      "sha256": "12446b2c4bc8d477f640b142a186fec0468b5eb8124978fc9f4a717c4dc68b53"
+    },
+    {
+      "path": "mna/assembler.js",
+      "sha256": "a77364d524f2c9a17731b98f9cf57bc16e6382115805d430186a4348bf8beacb"
+    },
+    {
+      "path": "devices/resistor.js",
+      "sha256": "c9b42cdb79f9d5a3eece210ec6d95d1be88c191d44b8fbad5723e9f9d69151e7"
+    },
+    {
+      "path": "devices/capacitor.js",
+      "sha256": "21e988f0f97aa6166ab5de3973db9b8b53161948258b22b11edac086065778dc"
+    },
+    {
+      "path": "devices/inductor.js",
+      "sha256": "4b5bdb26a5d5d2f003aca21b0c02d71c6e1dcb0c039015778cb49e3869cfd35b"
+    },
+    {
+      "path": "parser/tokenizer.js",
+      "sha256": "384ff2684a0c5fe468f9e87293add22e6863e678d8778a9066c26f6e405a0dd9"
+    },
+    {
+      "path": "parser/end-of-line-comment.js",
+      "sha256": "4a8251a323c81c1ff7d26b42b1860ed864d5b711522c6e5cab3bcd75bc9ef801"
+    },
+    {
+      "path": "parser/controlled-source.js",
+      "sha256": "a74d9cebd7357a78f5cfe7a00ff09c2322b18d53661df9f819baaa202acd157d"
+    },
+    {
+      "path": "parser/controlled-table.js",
+      "sha256": "c41d48b649814b46b1d111c95f775cf9a40ebb668eb2be306e71a44f6c4134a6"
+    },
+    {
+      "path": "parser/spice2poly.js",
+      "sha256": "f794aedda518a29ae5f6f957c815cb461c4fa3c0d1b6e207d2a4a586b6be2b0f"
+    },
+    {
+      "path": "parser/micro-sign.js",
+      "sha256": "14ee0472de9643a469138e5fbd2bfba25f92d53524e504f8ba4e031d430a183b"
+    }
+  ]
+}

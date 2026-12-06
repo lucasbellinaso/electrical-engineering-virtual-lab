@@ -29,6 +29,7 @@ versionados abaixo; o histórico de interface não é validação científica.
 | RC/RL/RLC | [linear-circuits.md](validation/linear-circuits.md) | comparação analítica, energia e convergência |
 | Nodal resistivo | [nodal-analysis.md](validation/nodal-analysis.md) | soluções conhecidas, KCL e potência |
 | Nodal fasorial | [nodal-analysis-ac.md](validation/nodal-analysis-ac.md) | fasores analíticos, ressonância e potência complexa |
+| BJT Gummel–Poon transitório | [xyce-opampal-transient/results.md](validation/benchmarks/xyce-opampal-transient/results.md) | deck original OPAMPAL, XyceNF 7.10.0 e Node; similaridade, correlação e erros agregados; um deck, sem equivalência geral |
 | LT como quadripolo | [transmission-line.md](validation/transmission-line.md) | linha sem perdas, Ferranti, limites, π/cascata, resíduos e balanço de potência; sem medições ou simulador independente |
 | Magnetostática | [magnetostatics.md](validation/magnetostatics.md) | soluções analíticas (Ampère, Biot–Savart), simetria, superposição e convergência; sem FEM nem medições |
 | Eletrostática | [electrostatics.md](validation/electrostatics.md) | soluções analíticas (Coulomb, Gauss), E = −∇V, simetria e superposição; sem FEM nem medições |
@@ -36,6 +37,57 @@ versionados abaixo; o histórico de interface não é validação científica.
 | Legados | [INTEGRATION.md](INTEGRATION.md) e [SISO.md](SISO.md) | preservação; classificação experimental |
 
 Não transferir a evidência de um modelo a outro. API disponível em [API.md](API.md).
+
+### Biblioteca numérica compartilhada
+
+A [validação Gummel–Poon DC](validation/gummel-poon.md) registra nove circuitos
+próprios, 84 pontos, comparação real EEVL/Xyce e repetição no navegador,
+810 amostras e 135 aquecimentos válidos. Cobre Early e alta injeção do
+subconjunto DC nativo; não inclui GP AC/transiente nem validação experimental.
+
+A [validação de componentes recentes](validation/benchmarks/xyce-main-components/results.md)
+compara sete casos da `main`: transformador acoplado em transiente, chave nos
+estados firme desligado/ligado, expansão de divisor `.SUBCKT`, polarização DC
+e dois transientes de amplificador BJT. Inclui referências analíticas, Xyce
+7.10.0 real, Node e Edge, medições 5/30 e dados brutos com hashes. A chave não
+é comparada na região de transição. Um transiente BJT desativa cargas
+intrínsecas; o outro ativa CJE/CJC/TF/TR e compara Ebers–Moll com Gummel–Poon
+para esse circuito e conjunto de parâmetros.
+
+A [validação estendida EEVL/Xyce](validation/xyce-extended.md) acrescenta 22
+casos DC/Zener, fontes dependentes, ondas e sondas, dados brutos e uma correção
+de arredondamento do transiente com sonda ideal. Registra também diferença
+legítima de modelo na fuga reversa; não implica compatibilidade SPICE integral.
+
+A [validação externa linear com Xyce](validation/xyce-linear.md) registra sete
+circuitos próprios DC/AC/transientes, referências analíticas, execução real
+EEVL/Xyce e repetição EEVL em Node/Chromium, com dados brutos e hashes. O escopo
+não inclui dispositivos não lineares nem compatibilidade SPICE completa.
+
+A [fundação RLCVI/DC](LINEAR-SPICE.md) tem referência analítica, KCL, potência,
+matrizes dinâmicas C/L, regressão dos presets nodais e testes de Worker/offline.
+Seu parser é deliberadamente limitado e não valida SPICE completo ou transientes.
+
+A [integração CSC MIT](SPARSE-LINEAR.md) acrescenta testes da API pública,
+proveniência, refatoração e recuperação, além de medições separadas do adaptador
+e teste de carregamento offline/subdiretório com CSP. A evidência do piloto
+continua histórica, com seus próprios dados e hashes preservados.
+
+O [piloto EEVL / spice-ts](validation/spice-lu-benchmark.md) registra a comparação
+de sistemas lineares reais com solução conhecida e MNA analítica, usando o
+executor compartilhado em Node e Chromium. Inclui dados brutos, tolerâncias,
+fases, proveniência e limites; não constitui validação de um motor SPICE completo.
+
+`assets/js/core/` também contém testes de contrato e comparações reproduzíveis
+com referências independentes para funções matemáticas específicas. Por exemplo,
+`tests/core-ode.test.mjs` verifica os integradores `ode23` e `ode45` em problemas
+analíticos e convergência; `tests/core-fzero.test.mjs` e `tests/core-fminbnd.test.mjs`
+cobrem os solvers escalares; fixtures e scripts de referência de otimizadores,
+solvers de sistemas, matrizes e sistemas de controle estão descritos junto à API.
+Esses testes sustentam apenas os casos, contratos, tolerâncias e versões registrados
+para cada rotina. Eles não validam fisicamente um simulador que use essas rotinas,
+não garantem compatibilidade completa com MATLAB/Octave e não alteram a classificação
+experimental do aplicativo SISO ou dos outros legados.
 
 ## O que cada teste demonstra
 

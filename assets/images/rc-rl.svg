@@ -1,1 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" role="img" aria-labelledby="title desc"><title id="title">RC / RL</title><desc id="desc">First-order RC circuit with separate charging and decay curves.</desc><rect width="640" height="320" fill="#f4f9fc"/><g fill="none" stroke="#1264a2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M306 48v224" stroke="#d7e5ef" stroke-width="2"/><circle cx="68" cy="160" r="23"/><path d="M68 137V94h48l7-10 10 20 10-20 10 20 7-10h78v54m-17 0h34m-34 14h34m-17 0v64H68v-43"/><path d="M355 81v174h239" stroke="#9bb7ca" stroke-width="2"/><path d="M356 253C379 173 410 133 449 113S533 89 591 88"/><path d="M356 88C379 167 410 208 449 229S533 252 591 254" stroke="#6794ae" stroke-dasharray="7 6"/></g><g fill="#172f43" font-family="Georgia,Times New Roman,serif" font-style="italic"><text x="130" y="71" font-size="24">R</text><text x="262" y="166" font-size="24">C</text><text x="58" y="168" font-size="24">V</text><text x="349" y="65" font-size="24">v, i</text><text x="594" y="279" font-size="24">t</text><text x="125" y="286" font-size="19">RC / RL</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 230">
+<rect width="480" height="230" fill="#edf4f8"/>
+<g fill="none" stroke="#17364b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="48" cy="120" r="22"/>
+  <path d="M48 55V98M48 142V175H205V120M48 55H78M78 55h10l7-10 11 20 11-20 11 20 11-20 13 10h13H205V88M188 88H222M188 104H222M205 104V120"/>
+  <circle cx="275" cy="120" r="22"/>
+  <path d="M275 55V98M275 142V175H420M275 55H305M305 55h10l7-10 11 20 11-20 11 20 11-20 13 10h42M420 55V72M420 72v10q28 10 0 20q28 10 0 20q28 10 0 20v33"/>
+</g>
+<g font-family="Segoe UI,Arial,sans-serif" font-weight="700" text-anchor="middle">
+  <text x="48" y="116" font-size="17" fill="#17364b">+</text>
+  <text x="48" y="136" font-size="17" fill="#17364b">−</text>
+  <text x="275" y="116" font-size="17" fill="#17364b">+</text>
+  <text x="275" y="136" font-size="17" fill="#17364b">−</text>
+  <text x="126" y="28" font-size="18" fill="#1264a2">RC</text>
+  <text x="360" y="28" font-size="18" fill="#1264a2">RL</text>
+  <text x="235" y="101" font-size="15" fill="#1264a2">C</text>
+  <text x="452" y="120" font-size="15" fill="#1264a2">L</text>
+</g>
+</svg>

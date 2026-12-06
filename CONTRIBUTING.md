@@ -16,7 +16,15 @@ LaTeX em equações e variáveis de toda a UI e limites Y estáveis durante atua
 3. Preveja **EN, PT-BR e ES** para novos aplicativos. Metadados de `languages` devem listar somente idiomas realmente implementados e revisados no aplicativo, não os idiomas disponíveis nas descrições do catálogo. Preserve aplicativos legados no idioma original e declare seus idiomas reais.
 4. Valide entradas e custos; inclua testes apropriados ao modelo: casos analíticos, convergência, limites, equilíbrio, estabilidade, resíduos e entradas inválidas, conforme aplicável. Afirmações de validação científica exigem evidência versionada e reproduzível; ver [docs/VALIDATION.md](docs/VALIDATION.md).
 5. Registre o aplicativo em `data/simulators.json` e categorias novas em `data/categories.json`. Inclua os arquivos no caminho indicado. Não altere os originais fornecidos; preserve autoria, licenças e hashes de proveniência.
-6. Atualize `VERSION` em `service-worker.js` quando mudar recursos publicados. Evite dependências de execução externas e mantenha caminhos relativos.
+6. Não edite `VERSION` em `service-worker.js`: ela é carimbada automaticamente a partir do conteúdo de todos os recursos em cache (`scripts/update-sw-version.mjs`, executado pelo workflow *Stamp service worker version* a cada push na `main`). Para conferir ou gerar localmente: `npm run sw:version`. Como a PR não toca nessa linha, não há conflito de `VERSION` entre PRs. Evite dependências de execução externas e mantenha caminhos relativos.
+
+## TypeScript
+
+TypeScript é permitido, especialmente em novos módulos compartilhados com contratos
+complexos. Consulte a política em [ARCHITECTURE.md](ARCHITECTURE.md). Documente a ferramenta e versão de conversão e a verificação de tipos, e teste os módulos
+publicados. O JavaScript gerado deve ser commitado; execute o gerador localmente ao atualizar essas fontes. O site permanece estático, sem instalação ou
+compilação obrigatória para execução. Não migre código JavaScript existente apenas
+para uniformizar linguagens.
 
 ## Biblioteca compartilhada
 
@@ -27,6 +35,12 @@ Quando faltar uma função de uso geral necessária ao experimento, apresente no
 > **EN:** Check the shared API before implementing calculations. If a reusable function is missing, propose its addition in the pull request, including its contract and validation; when possible, implement and document it in the shared library and use it from the application.
 >
 > **ES:** Consulte la API compartida antes de implementar cálculos. Si falta una función reutilizable, proponga su incorporación en la solicitud de cambios, con su contrato y validación; cuando sea posible, impleméntela y documéntela en la biblioteca compartida y utilícela desde la aplicación.
+
+Para adicionar apresentação ou anotações, reutilize os componentes existentes conforme
+[guia de integração](docs/PRESENTER-INTEGRATION.md), com contratos em [API.md](docs/API.md).
+
+Para tarefas de cálculo sem estado de sessão, consulte o [gerenciador de Workers](docs/WORKER-EXECUTION.md)
+antes de repetir criação, cancelamento, prazo e tratamento de mensagens.
 
 ## Exemplo de registro no catálogo
 
@@ -69,7 +83,31 @@ Os textos abaixo ilustram o formato completo. Ajuste `languages` à implementaç
 
 Para registros `planned`, use `path: null`, versão nula e validação vazia; não apresente recursos planejados como disponíveis. Títulos, descrições e palavras-chave do catálogo podem ter traduções em espanhol independentemente dos idiomas efetivos do app. Consulte o contrato vigente em [ARCHITECTURE.md](ARCHITECTURE.md) e [docs/I18N.md](docs/I18N.md).
 
+## Dependências para uso offline
+
+O botão de preparação offline usa `data/offline-manifest.json`, gerado por `npm run offline:manifest`. O gerador percorre os arquivos do diretório de cada simulador, importações locais, referências estáticas de HTML e CSS e URLs locais literais de módulos e workers. Recursos comuns de interface e os três idiomas também entram no inventário.
+
+O Script Studio possui uma entrada no catálogo; suas dependências explícitas
+incluem CodeMirror, runtime e núcleo
+matemático. O preparo usa o mesmo componente, com destino e tradução fornecidos
+pelo Studio. Contrato em [SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md#preferências-e-offline).
+
+Ao criar ou mudar um simulador, execute o gerador e inclua o manifesto atualizado no pull request. Referências calculadas dinamicamente fora do diretório do simulador não podem ser inferidas com segurança: liste os arquivos ou diretórios locais adicionais em `offlineDependencies` no registro de `data/simulators.json`. Não dependa de recursos externos para executar o simulador offline. Após preparar o aplicativo com a rede ligada, teste em uma sessão limpa sem rede, incluindo modos, idiomas e carregamentos sob demanda pertinentes. O teste automático verifica se o manifesto está atualizado, mas não comprova todos os caminhos dinâmicos de execução.
+
 ## Testes e pull request
+
+O controle compartilhado em `assets/js/offline.js` e `assets/css/main.css` usa cinza
+com download antes do preparo, cinza com contagem durante o preparo, verde preenchido
+com check branco quando a versão atual está pronta e vermelho em caso de erro.
+Quando uma nova versão está disponível, o mesmo botão fica amarelo; ao tocar, o novo
+service worker assume e o aplicativo é baixado de novo (verde ao concluir). A nova
+versão só é detectada com rede: offline a verificação falha em silêncio e o botão não
+muda. O status é consultado no service worker após recarregar; um registro de outra
+`VERSION` não confirma disponibilidade. Ao tocar em "disponibilizar offline", o
+componente também pede armazenamento persistente (`navigator.storage.persist()`,
+melhor esforço, vale para todos os aplicativos da origem) para que o navegador não
+apague os laboratórios salvos quando faltar espaço.
+Verifique esses contratos com `node --test tests/offline-button.test.mjs tests/offline-worker.test.mjs tests/offline-manifest.test.mjs tests/service-worker.test.mjs`.
 
 Execute `npm.cmd test` no Windows (ou `npm test`), com Node.js 22 ou superior; não é necessária instalação de pacotes. Verifique os fluxos afetados, idiomas, teclado, responsividade e paths em subdiretório. Relate testes não executados e limites conhecidos.
 
@@ -78,3 +116,7 @@ Abra um pull request descrevendo o comportamento, mudanças no modelo, hipótese
 > **EN:** Fork or branch the repository, implement and document the model, update catalog metadata, run `npm.cmd test`, and open a pull request with reproducible evidence. Review does not merge automatically.
 >
 > **ES:** Trabaje en una rama, documente el modelo, actualice los metadatos, ejecute `npm.cmd test` y abra una solicitud de cambios con evidencias reproducibles. La revisión no realiza la integración automáticamente.
+
+## AI Connection
+
+Ao criar ou alterar aplicativos, avalie se há funcionalidades especializadas relevantes e não redundantes para expor em AI Connection. Reutilize os algoritmos existentes, priorize Script Studio para cálculos genéricos e documente contratos de entrada/saída, unidades, limites, exemplos e testes. Atualize o catálogo de ferramentas, sem alterar a Skill por cada nova ferramenta. Consulte [AI Connection](docs/AI-CONNECTION.md).

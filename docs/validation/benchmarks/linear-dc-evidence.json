@@ -1,0 +1,112 @@
+{
+  "schema": "eevl-linear-dc-evidence/1",
+  "date": "2026-12-04",
+  "files": [
+    {
+      "path": "linear-dc-node.json.gz",
+      "sha256": "06b345b947c267b41a7927fb0d78d3ff8ead83f4f063a03d861847b6d92197a8",
+      "uncompressedSha256": "cedf54aaa797a437c272ffe77436c8f499da23b8731cc95573ad51daad6109d5",
+      "summary": {
+        "reports": 3,
+        "candidates": 6,
+        "ineligible": 0
+      }
+    },
+    {
+      "path": "linear-dc-browser.json.gz",
+      "sha256": "11790d51cc237b78e18cf1719e84c1a2a767fdec3fc1e11674261e2bf3601a3d",
+      "uncompressedSha256": "fe7ad7d499592fdf959431c9be6919e84976450db8ec41fe2ab433d0bc224ce4",
+      "summary": {
+        "reports": 3,
+        "candidates": 6,
+        "ineligible": 0
+      }
+    }
+  ],
+  "sources": [
+    {
+      "path": "assets/js/circuits/linear-netlist.js",
+      "sha256": "591a9efe2cb4b46f33691672298697c11d887812f6a54189f044fb812febcbbd"
+    },
+    {
+      "path": "assets/js/circuits/dc-sources.js",
+      "sha256": "778cb6ebcf6bd3b1ea8d918f3d7dff3d0abbf05c97b0532f27bccf49ed414de8"
+    },
+    {
+      "path": "assets/js/circuits/linear-worker.js",
+      "sha256": "c08a547aed8d4004f2b333240cc6aef364b3be143a2d9e645b8375f085871a3f"
+    },
+    {
+      "path": "assets/js/circuits/linear-execution.js",
+      "sha256": "62e89a98692e9b05a57d5f9ab9ef4018d46dfcebcf0c333d684f6a0288761cbb"
+    },
+    {
+      "path": "assets/js/core/sparse.js",
+      "sha256": "ff757e327bd1e628dd062e77e63d87a08538ce5b7ecc5b36d1132c1826611b47"
+    },
+    {
+      "path": "assets/js/core/matrix.js",
+      "sha256": "4f8c2ee8a32e0a26009dbb21286f7c3b687256dba2036f54bdec26d09aabbd98"
+    },
+    {
+      "path": "assets/vendor/spice-ts/solver/UPSTREAM.json",
+      "sha256": "5ef10fcfb67a9e6cd6950c8e760b0bd51238c1f6266320bc117221ba4130c12c"
+    },
+    {
+      "path": "assets/vendor/spice-ts/solver/FOUNDATION.json",
+      "sha256": "5348691de0da6623e4745e4628bbf31936dcfa574ddcf7f238d644545df7c8df"
+    },
+    {
+      "path": "simulators/electrical-circuits/nodal-analysis/model.js",
+      "sha256": "a5d9f6cb1bce2ad06c338b7ed276e56231c8d69e924cec9715a90ae89505364e"
+    },
+    {
+      "path": "scripts/benchmarks/runner.mjs",
+      "sha256": "9277d04cb3fafe88eb7f67799ab841b1ffa795d1b28ea70f7f1b46c9b50c6ad4"
+    },
+    {
+      "path": "scripts/benchmarks/linear-dc.mjs",
+      "sha256": "bf0fb84cf10773d94044350f2f90a0bd5fc506eadba11ce93c9c90708fe9615e"
+    },
+    {
+      "path": "scripts/benchmarks/run-linear-dc.mjs",
+      "sha256": "72e9f4293d67f8ad07133b747f35030770348bd640a886a6dd1f9c4b8eae0b31"
+    },
+    {
+      "path": "scripts/benchmarks/metrics.mjs",
+      "sha256": "13e29ff3d27a66e624dd2953acb5bd1a3c4caab46a530c00747d330602546bce"
+    },
+    {
+      "path": "scripts/benchmarks/spice-lu.mjs",
+      "sha256": "0970d532631420a86a1f2af8e0b45465fd5bf2f34faa43ed62b8ba8e0ff4e25b"
+    },
+    {
+      "path": "scripts/benchmarks/aggregate.mjs",
+      "sha256": "ef20901234e883e1efbbc8926f96b5bfc34473ed12ce0f86de1b0cc12ef1c5fa"
+    },
+    {
+      "path": "scripts/check-worker-browser.mjs",
+      "sha256": "919bd0379ba703469a91c8d998110a041481c672408fe10ac46aa036eb7e24b9"
+    },
+    {
+      "path": "tests/browser/linear-netlist.js",
+      "sha256": "44c990534c7f60b00d20282cb4e09dea8a3fe50c5ff553a1ea3e8229af115adf"
+    },
+    {
+      "path": "tests/browser/linear-netlist.html",
+      "sha256": "53586cda55b947fa353adc86a4367fddf0a546b7b1c288969d0ebb580bae8b17"
+    },
+    {
+      "path": "scripts/vendor-spice-foundation.mjs",
+      "sha256": "19ee73e71217c27dd4b1fa52d9e6c4a978233f9fa7fa16f99419dc3bde752e5a"
+    },
+    {
+      "path": "scripts/spice-foundation-lock.json",
+      "sha256": "bb0222d0e295e7b73af4e3d1b261e62fa41a2b64f18c2adaab30468af6d99d45"
+    },
+    {
+      "path": "service-worker.js",
+      "sha256": "1e7df08d08008d573bf53247d467a5bbbd18d104352a24010e88854848be5762"
+    }
+  ]
+}

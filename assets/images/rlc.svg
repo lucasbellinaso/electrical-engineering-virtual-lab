@@ -1,1 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" role="img" aria-labelledby="title desc"><title id="title">RLC</title><desc id="desc">Series RLC circuit with a separate damped oscillation.</desc><rect width="640" height="320" fill="#f4f9fc"/><g fill="none" stroke="#1264a2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M306 48v224" stroke="#d7e5ef" stroke-width="2"/><circle cx="53" cy="160" r="21"/><path d="M53 139V103h33l6-10 9 20 9-20 9 20 6-10h22q7-24 14 0q7-24 14 0q7-24 14 0h49v45m-17 0h34m-34 14h34m-17 0v64H53v-45"/><path d="M44 160c3-9 7-9 10 0s7 9 10 0" stroke-width="2"/><path d="M355 81v174h239" stroke="#9bb7ca" stroke-width="2"/><path d="M355 169h239" stroke="#9bb7ca" stroke-width="2"/><path d="M356 249C373 150 391 78 414 93S448 226 473 204 503 134 527 151 556 182 591 169"/></g><g fill="#172f43" font-family="Georgia,Times New Roman,serif" font-style="italic"><text x="96" y="76" font-size="24">R</text><text x="164" y="76" font-size="24">L</text><text x="260" y="165" font-size="24">C</text><text x="349" y="65" font-size="24">v, i</text><text x="594" y="279" font-size="24">t</text><text x="143" y="286" font-size="19">RLC</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 230">
+<rect width="480" height="230" fill="#edf4f8"/>
+<g fill="none" stroke="#17364b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="55" cy="115" r="24"/>
+  <path d="M55 55V91 M55 139V175H385V120"/>
+  <path d="M55 55H100"/>
+  <path d="M100 55h10 l8-12 12 24 12-24 12 24 12-24 14 12 h15"/>
+  <path d="M195 55h10 q10-28 20 0 q10-28 20 0 q10-28 20 0 h15"/>
+  <path d="M280 55H385V88"/>
+  <path d="M367 88H403 M367 104H403 M385 104V120"/>
+</g>
+<g font-family="Segoe UI,Arial,sans-serif" font-weight="700" text-anchor="middle">
+  <text x="55" y="111" font-size="18" fill="#17364b">+</text><text x="55" y="133" font-size="18" fill="#17364b">−</text>
+  <text x="145" y="30" font-size="17" fill="#1264a2">R</text><text x="235" y="30" font-size="17" fill="#1264a2">L</text><text x="420" y="100" font-size="17" fill="#1264a2">C</text>
+  <text x="240" y="210" font-size="16" fill="#1264a2">RLC série</text>
+</g>
+</svg>

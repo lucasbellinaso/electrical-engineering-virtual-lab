@@ -225,6 +225,30 @@ export function percentile(v,p) {
   return quantile(v,q);
 }
 
+/**
+ * Quantile of an ALREADY SORTED array (ascending, no NaN; ±Infinity allowed) for a probability p in [0, 1].
+ * method 5 (default) is the one of MATLAB and GNU Octave: the sorted values are the quantiles at (k − 0.5)/n,
+ * k = 1..n, with linear interpolation in between and the extreme values outside [0.5/n, 1 − 0.5/n]
+ * (position h = n·p − 0.5, 0-based, clamped to [0, n − 1]); the median of an even sample is the mean of the middle
+ * pair. method 7 is the NumPy/R default used by `quantile` above (h = (n − 1)·p). Empty array gives NaN.
+ * `quantile`, `median` and `percentile` above keep method 7; they differ from MATLAB/Octave for p ≠ 0, 0.5 (odd n), 1.
+ * @param {ArrayLike<number>} sorted @param {number} p @param {5|7} [method=5]
+ */
+export function quantileSorted(sorted, p, method = 5) {
+  if (!isVec(sorted)) throw new TypeError('sorted deve ser Array ou Float64Array.');
+  if (typeof p !== 'number' || Number.isNaN(p) || p < 0 || p > 1) throw new RangeError('p deve estar em [0,1].');
+  if (method !== 5 && method !== 7) throw new RangeError('method deve ser 5 (MATLAB/Octave) ou 7 (NumPy).');
+  const n = sorted.length;
+  if (n === 0) return NaN;
+  const h = method === 5 ? Math.min(Math.max(n * p - 0.5, 0), n - 1) : (n - 1) * p;
+  const i = Math.floor(h), f = h - i;
+  const a = sorted[i];
+  if (f === 0 || i + 1 >= n) return a;
+  const b = sorted[i + 1];
+  if (a === b) return a;
+  return Number.isFinite(a) && Number.isFinite(b) ? a + f * (b - a) : (1 - f) * a + f * b;
+}
+
 /** Histogram counts and edges. Supports integer bin count or explicit increasing edges. */
 export function histogram(v,bins=10,range) {
   vetor(v,'v');let edges;

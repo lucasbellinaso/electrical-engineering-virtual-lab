@@ -1,0 +1,76 @@
+# Plano de incorporação MIT e simulador analógico
+
+Proposta incremental, não funcionalidade implementada. Primeiro consumidor: simulador didático de eletrônica analógica. Referências normativas: [arquitetura](../ARCHITECTURE.md), [validação](VALIDATION.md), [API](API.md), [diagramas](SCHEMATIC.md) e [linguagem](LANGUAGE.md).
+
+Progresso de infraestrutura em 04/12/2026: piloto real concluído e primeiro
+[subconjunto MIT de álgebra esparsa incorporado](SPARSE-LINEAR.md), com fontes
+preservadas, API compartilhada, benchmark e teste offline. Isso não implementa
+o motor analógico nem encerra as auditorias de parser, dispositivos ou gráficos.
+Uma [fundação RLCVI/DC limitada](LINEAR-SPICE.md) também foi incorporada, com
+G/C/b, tokenizer numérico e Worker. Parser completo/BSIM4 e ruído permanecem
+fora do fechamento elegível; a implementação do simulador completo segue proposta.
+
+## Ordem de implementação
+
+1. Inventariar o código já integrado pela PR #132 e as fontes candidatas, começando pelo spice-ts no commit 21159f75ea841530c8cdcaf64e5a98a844d79d47 e pelos módulos gráficos tscircuit. Mapear dependências transitivas, licença por arquivo, hashes, contratos, lacunas e equivalentes EEVL. Esgotar alternativas MIT adequadas antes de escrever código equivalente. Não importar GPL, backend ngspice-WASM ou componentes com licenças distintas (por exemplo, BSIM4/ECL) nesta etapa; se uma dependência impedir a extração, documentar e propor alternativa antes de prosseguir.
+2. Criar benchmarks compartilhados para funções matemáticas e algoritmos gráficos equivalentes, conforme os protocolos abaixo. Auditar e comparar o código gráfico existente em assets/js/schematic/ e os módulos vendor com alternativas MIT antes de ampliar a infraestrutura. Consolidar as melhores implementações conforme evidência, preservando contratos e regressões. Priorizar msolve/csolve, LU, matrizes densas/esparsas, complexos, Newton-Raphson/fsolve, integração, interpolação e eventos. Não substituir rotinas existentes sem evidência e regressão dos consumidores.
+3. Incorporar o menor conjunto coerente do núcleo nativo spice-ts necessário para parser, MNA, dispositivos e análises CC, CA e transiente. Preservar fontes originais, avisos, hashes e versão; adaptar fora do vendor. Gerar JS local reproduzível, sem compilação em execução, CDN, backend ou instalação para usuários. Auditar expressões comportamentais e rejeitar execução arbitrária, comandos de shell e acesso externo. Validar dependências e CSP antes de expor ao navegador.
+4. Validar o motor isoladamente: divisores resistivos, RC/RL/RLC, fontes dependentes, diodos, BJT/MOSFET e amplificador por subcircuito conforme suporte comprovado. Comparar soluções analíticas e referências independentes, incluindo KCL, resíduos, convergência, estabilidade e falhas explícitas. Testar limites de recursos e cancelamento em Worker. Não alegar compatibilidade SPICE integral.
+5. Completar infraestrutura gráfica compartilhada: portas arbitrárias, símbolos analógicos, subcircuitos, junções, edição de fios, seleção, movimento, rotação, zoom/pan e undo/redo. Auditar primeiro os módulos MIT candidatos e os serviços já existentes. Não duplicar layout, roteamento ou renderização da PR #132. Separar netlist e layout; preservar conectividade em edições e testar no navegador.
+   Proposta de arquitetura do editor genérico: [VISUAL-EDITOR.md](VISUAL-EDITOR.md) (não implementado).
+6. Integrar importação de modelos SPICE ao serviço de arquivos/pastas utilizado pelo Script Studio, extraindo somente lacunas genéricas comprovadas. Catalogar .MODEL e .SUBCKT; resolver .INCLUDE e .LIB por caminhos relativos autorizados, detectar ciclos, ausências e ambiguidades, limitar tamanho/profundidade e rejeitar escapes da pasta. Preservar originais, permissões opcionais e fallback de importação convencional; nunca enviar arquivos pessoais ao GitHub. Testar .PARAM, .FUNC e fontes comportamentais conforme suporte real; informar extensões não suportadas. Gerar símbolo genérico a partir das portas de subcircuitos quando não houver símbolo específico. Respeitar licenças dos modelos de fabricantes.
+7. Entregar aplicativo experimental com editor, parâmetros, sondas, análises CC (ponto de operação e varredura), CA e transiente; reutilizar gráficos, arquivos, anotações, apresentador, idiomas e workers quando adequados. Validar fluxo completo, toque, teclado, pt-BR/en/es, execução offline e caminhos relativos. Atualizar catálogo, manifesto e VERSION quando houver recursos publicados.
+8. Evoluir a linguagem e representação interna com consumidores reais. Não impor MNA a diagramas causais: futuro motor de blocos pode ordenar dependências, compilar equações explícitas, tratar laços algébricos localmente e executar tarefas discretas no tempo virtual. Eletrônica de potência pode usar modelos médios ou híbridos com eventos de comutação; escolher método e tolerâncias pelo fenômeno, não presumir menor precisão universal. Compartilhar primitivas numéricas e contratos quando equivalentes, não forçar um motor universal.
+
+## Protocolo de benchmark matemático
+
+- Inventariar contratos e convenções antes de comparar; usar adaptadores explícitos para formatos, unidades, índices, tolerâncias e condições iniciais.
+- Usar entradas idênticas, sementes fixas, dimensões e condicionamentos variados, casos densos/esparsos, reais/complexos e casos representativos de circuitos e controle. Verificar resultados contra solução analítica ou referência independente; concordância entre duas rotinas não prova correção.
+- Definir previamente tolerâncias absolutas/relativas adequadas à escala e aplicação. Registrar erro, resíduo, convergência, falhas, estabilidade e memória quando pertinente. Para integradores comparar custo a precisão equivalente, não apenas número de passos.
+- Medir separadamente inicialização, conversões, alocações e cálculo; aquecer JIT, repetir amostras, alternar ordem, registrar mediana e p95, versões, hardware e navegador. Testar Node e Chromium, ampliar navegadores conforme necessidade. Registrar dados brutos e comandos reproduzíveis.
+- Preferir implementação mais rápida entre as que satisfazem contratos e precisão; manter a existente se superior. Em empate, considerar simplicidade, manutenção, dependências e tamanho. Seleção por dimensão/estrutura somente com cruzamento de desempenho comprovado e testes. Preservar rotinas especializadas quando não equivalentes; justificar duplicações internas de vendor necessárias à atualização.
+- Separar testes determinísticos de correção de benchmarks de tempo; não bloquear CI por limiares absolutos de tempo em runners compartilhados. Documentar resultados e decisão antes de migrar consumidores; executar regressões e manter proveniência.
+
+## Protocolo de benchmark gráfico
+
+- Inventariar os módulos de geometria, conectividade, layout, roteamento e renderização da PR #132, incluindo spice-ts, MST/A* e símbolos tscircuit, além dos serviços existentes de interação, zoom/pan e edição. Identificar equivalentes MIT, lacunas e dependências; não reimplementar serviços adequados.
+- Comparar candidatos com as mesmas netlists, dimensões de símbolos, posições/portas fixadas quando aplicável, obstáculos, regras de junção e sequências de edição. Usar casos pequenos, densos, hierárquicos, com múltiplas portas e escalas crescentes; incluir circuitos analógicos, blocos e redes elétricas quando o contrato permitir. Fixar sementes e registrar configurações.
+- Exigir conectividade correta: nenhum curto ou circuito aberto introduzido pelo layout, portas corretas, junções inequívocas e preservação da netlist após edição. Registrar conexões não roteadas e falhas; não ocultar casos inválidos nem premiar algoritmos que omitam fios.
+- Medir colisões com componentes e rótulos, cruzamentos entre redes, sobreposições, comprimento total de fios, número de curvas, área ocupada e estabilidade do layout após pequenas edições. Avaliar legibilidade por capturas comparáveis e revisão visual, incluindo temas, zoom e tamanhos de tela.
+- Medir separadamente layout, roteamento, geração SVG, renderização real e latência de interação no navegador; registrar mediana/p95, memória quando mensurável e escalabilidade. Aplicar os cuidados de repetibilidade do protocolo matemático e separar correção de desempenho variável em CI.
+- Eliminar candidatos que violem invariantes topológicos. Entre os válidos, comparar qualidade visual, desempenho, manutenção e dependências; documentar compromissos e justificar seleção ou especialização por tipo de diagrama. Não escolher apenas pelo tempo. Manter uma API compartilhada, preservar vendor e executar regressões dos consumidores antes de substituir código.
+
+## Critérios de entrega
+
+PRs pequenas e revisáveis, sem merge automático. Cada etapa informa escopo, licenças, dependências, evidências, limitações e testes não executados. Não anunciar implementação ou validação antes de evidência. A etapa documental não incorpora código nem executa benchmarks.
+
+Progresso em 04/12/2026 (diodo): modelo de diodo nativo e solução DC não linear
+com Newton esparso, limitador de junção, gmin/source stepping e validação
+estrutural, descritos em [NONLINEAR-DC.md](NONLINEAR-DC.md). Sem BJT/MOSFET, AC,
+transiente, Worker ou modelos de fabricantes. Comparação externa com ngspice pendente.
+
+Progresso em 04/12/2026 (transiente linear): análise transiente nativa de R, C, L, V e I (`.tran`, PULSE/SIN/PWL,
+IC/UIC, Euler implícito/trapezoidal, erro local e pontos de quebra), em [LINEAR-SPICE.md](LINEAR-SPICE.md#análise-transiente).
+Sem diodo em transiente, AC, Worker ou interface.
+
+
+Progresso em 04/12/2026 (AC e transiente não lineares + painel de simulação): capacitâncias de diodo, MOSFET e BJT, AC de pequenos sinais
+linearizado no ponto de operação e transiente não linear orientado a carga ([NONLINEAR-DC.md](NONLINEAR-DC.md#capacitâncias-ac-de-pequenos-sinais-e-transiente-não-linear)),
+e o painel "Simulação" do editor (lista de tipo, campos e botão Simular; os campos são gravados como cartões `.ac`/`.tran`).
+`.step` e `.measure` seguem como etapa futura (diretivas de texto SPICE). Sem comparação externa com ngspice.
+
+Progresso em 05/12/2026 (varredura DC): `.dc` sobre o ponto de operação não linear (diodo, MOSFET, BJT), no editor e no Worker, conferida contra soluções analíticas (divisor, resistor com fonte de corrente) e contra a equação do diodo por bissecção; comparação externa com o ngspice segue pendente.
+
+Progresso em 05/12/2026 (editor e modelos, madrugada): abrir/salvar netlist `.cir` e exportar SVG; fontes dependentes E, G, F e H no editor (o motor já as resolvia); biblioteca de exemplos (oito circuitos, todos conferidos à mão e com teste de conectividade ao abrir); copiar/colar/duplicar/recortar; diodo Zener (parâmetros `BV`/`IBV` do `.model D`, termo de ruptura reversa suave no ponto de operação, DC, AC e transitório, conferido contra bisseção). Ainda pendente: comparação externa com o ngspice, transformador/chave, `.subckt`/`.model` importados, `.step`/`.measure`. Detalhes em [VISUAL-EDITOR.md](VISUAL-EDITOR.md).
+
+Progresso em 05/12/2026 (BJT): subconjunto nativo Gummel–Poon nível 1 para ponto de operação e `.dc`, com efeito Early e alta injeção, seleção no editor e parâmetros zerados preservando o caminho Ebers–Moll. AC, transiente e cargas GP continuam fora do escopo. Equações e domínio em [GUMMEL-POON.md](GUMMEL-POON.md); auditoria de reuso em [REUSE-AUDIT.md](REUSE-AUDIT.md#gp-dc-001-subconjunto-gummelpoon-nível-1-nativo). A comparação analítica e com Xyce em Node e Chromium está registrada em [results.md](validation/benchmarks/xyce-gummel-poon/results.md); seu escopo e limitações não equivalem à compatibilidade completa com SPICE.
+
+Progresso em 05/12/2026 (GP transitório e subcircuitos): cargas GP com Jacobiana
+cruzada, resistência `RB` para `IRB=0`, `RC`/`RE`, substrato/CJS, parâmetros
+`NF`/`NR` e recombinação; menu do editor agora deixa configurar as cargas
+transitórias. O expansor existente achata o deck original OPAMPAL, que converge
+no EEVL e no XyceNF 7.10.0. O relatório
+[xyce-opampal-transient](validation/benchmarks/xyce-opampal-transient/results.md)
+compara 1.001 instantes Xyce; similaridade definida por RMSE/RMS: 99,9999998%
+na entrada, 99,21% na última saída. AC GP, `IRB>0` e efeitos listados no relatório
+seguem não suportados; não há alegação de compatibilidade SPICE completa.

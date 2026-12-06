@@ -1,0 +1,457 @@
+// Formatação da saída do Script Studio (fase 2): UMA função serve console, workspace e testes.
+// Módulo ESM puro, sem DOM e sem dependências. Especificação: docs/SCRIPT-STUDIO.md seção 9.1.
+//
+// API
+//   formatValue(value, {format='short', name, width=80, lang='pt-BR'}) -> string
+//       Exibição implícita (`x = 3.1416`). Com `name`: escalar em uma linha (`x = 5`); matriz em
+//       `x =` + linhas. Sem `name`: só o corpo (texto entre aspas simples, como no MATLAB).
+//   formatDisp(value, opts) -> string    disp/print: sem nome; texto sem aspas; [] vira ''.
+//   TEXTS, resolveLang                    textos fixos traduzidos (pt-BR, en, es).
+//
+// Convenção de linhas: linhas separadas por '\n', SEM '\n' final (o console acrescenta o seu).
+// Compacto (`format compact`): nunca há linhas em branco.
+//
+// Regras implementadas (números e nomes nunca mudam com o idioma; separador decimal sempre '.')
+//  1. Zero exato (inclusive -0) aparece como `0` em qualquer formato, inclusive dentro de matrizes
+//     não inteiras (`[0 0.5]` -> `0` e `0.5000`), como o MATLAB. NaN, Inf, -Inf como tal.
+//  2. Modo inteiro: todos os valores finitos são inteiros com |x| < 1e9 (NaN/Inf não impedem).
+//     Sem casas decimais, em qualquer formato (short, long, shortEng, longEng). Inteiros com
+//     |x| >= 1e9 contam como não inteiros (viram científico/engenharia), como o MATLAB.
+//  3. Escalar não inteiro, short/long (4 ou 15 casas): fixo se 0,001 <= |x| < 1000; senão
+//     científico com 4/15 casas e expoente de ao menos 2 dígitos (`1.2346e+03`). Escalar complexo:
+//     fixo só se todas as partes não nulas finitas estiverem nessa faixa; senão as duas partes
+//     em científico.
+//  4. Matriz não inteira, short/long. Seja mx o maior e mn o menor |valor| finito não nulo (partes
+//     real e imaginária juntas):
+//       a) mx/mn >= 1e5: cada elemento em científico (sem fator de escala);
+//       b) senão, se mx >= 1000 ou mx < 0,001: fator de escala comum 10^e com
+//          e = floor(log10(mx)); linha `   1.0e+03 *` (mantissa sempre `1.0`, 3 espaços à
+//          esquerda, expoente com sinal e 2 dígitos) antes de tudo; elementos = x/10^e em
+//          fixo com 4/15 casas;
+//       c) senão: fixo com 4/15 casas, sem fator.
+//  5. shortEng/longEng (4/15 casas): todo valor não inteiro (escalar ou elemento de matriz não
+//     inteira) vira mantissa 1 <= |m| < 1000 com expoente múltiplo de 3 (`12.3457e+03`,
+//     `470.0000e-06`). Sem fator de escala; cada elemento tem o próprio expoente.
+//  6. Largura das colunas (todas as colunas da matriz têm a mesma largura; alinhadas à direita;
+//     L = comprimento do maior texto do elemento, incluindo '-'):
+//       - lógica:              L + 2                      (`1 0` -> `  1  0`)
+//       - inteiros:            max(L, 3) + 3              (`[1 2 3]` -> `     1     2     3`)
+//       - fixo (short/long):   max(10, L + 3)             (`[0.5 1.25]` -> `    0.5000    1.2500`)
+//       - científico/eng:      L + 3
+//       - complexa:            L + 3, com L = len(parte real alinhada) + 3 + len(|im| alinhada) + 1
+//         (cada parte real/imaginária é alinhada à direita entre as linhas; `1 + 2i`).
+//  7. Matriz larga: colunas por bloco = max(1, floor(width / larguraDaColuna)). Se não cabe tudo,
+//     cada bloco recebe o cabeçalho ` Columns 1 through 8` / ` Columns 9 and 10` / ` Column 11`
+//     (um espaço à esquerda, traduzido). O fator de escala, se houver, vem uma vez, antes dos blocos.
+//  8. Complexo: `3 + 4i`, `0 + 1.4142i`, sinal ` - ` se a parte imaginária for negativa. Valor
+//     complexo cuja parte imaginária é toda zero (sem NaN) é exibido como real (`roots`).
+//  9. Vazios: [] (0×0) -> `e = []`; outros -> descrição traduzida (TEXTS), p.ex.
+//     `f = 1×0 empty double row vector`. Texto vazio -> `s = ''`. Lógicos: 0/1, sem cabeçalho.
+// 10. Sistemas (sys): como o MATLAB (tf, zpk e ss), com a variável s (contínuo) ou z (discreto), as linhas
+//     ` ` (um espaço) em volta do corpo, o rodapé traduzido ("Continuous-time transfer function.") e, em
+//     discreto, a linha "Sample time: T seconds" antes dele. Coeficientes com 4 algarismos significativos
+//     (short) ou 15 (long); inteiros sem casas. Sistema sem dados (objeto {type:'sys'} cru) vira `<sys>`.
+//     Tipos desconhecidos: `<function>` etc.
+
+import { isMatrix } from './value.js';
+import { tfCore, zpkCore, ssCore } from './sys.js';
+
+// ---- textos fixos traduzidos -------------------------------------------------------------------
+
+const cls = { 'pt-BR': { double: 'double', logical: 'lógico' }, en: { double: 'double', logical: 'logical' }, es: { double: 'double', logical: 'lógico' } };
+
+const SYS_TEXTS = {
+  'pt-BR': {
+    tfCt: 'Função de transferência de tempo contínuo.', tfDt: 'Função de transferência de tempo discreto.',
+    zpkCt: 'Modelo zero/polo/ganho de tempo contínuo.', zpkDt: 'Modelo zero/polo/ganho de tempo discreto.',
+    ssCt: 'Modelo em espaço de estados de tempo contínuo.', ssDt: 'Modelo em espaço de estados de tempo discreto.',
+    gain: 'Ganho estático.', ts: (T) => `Tempo de amostragem: ${T} segundos`,
+  },
+  en: {
+    tfCt: 'Continuous-time transfer function.', tfDt: 'Discrete-time transfer function.',
+    zpkCt: 'Continuous-time zero/pole/gain model.', zpkDt: 'Discrete-time zero/pole/gain model.',
+    ssCt: 'Continuous-time state-space model.', ssDt: 'Discrete-time state-space model.',
+    gain: 'Static gain.', ts: (T) => `Sample time: ${T} seconds`,
+  },
+  es: {
+    tfCt: 'Función de transferencia de tiempo continuo.', tfDt: 'Función de transferencia de tiempo discreto.',
+    zpkCt: 'Modelo cero/polo/ganancia de tiempo continuo.', zpkDt: 'Modelo cero/polo/ganancia de tiempo discreto.',
+    ssCt: 'Modelo en espacio de estados de tiempo continuo.', ssDt: 'Modelo en espacio de estados de tiempo discreto.',
+    gain: 'Ganancia estática.', ts: (T) => `Tiempo de muestreo: ${T} segundos`,
+  },
+};
+
+export const TEXTS = {
+  'pt-BR': {
+    column: (a) => `Coluna ${a}`,
+    columnsTo: (a, b) => `Colunas ${a} a ${b}`,
+    columnsAnd: (a, b) => `Colunas ${a} e ${b}`,
+    empty: (kind, r, c, k) => `${{ row: 'vetor linha vazio', col: 'vetor coluna vazio', mat: 'matriz vazia' }[kind]} ${r}×${c} (${cls['pt-BR'][k]})`,
+    sys: '<sys>',
+    fn: '<function>',
+  },
+  en: {
+    column: (a) => `Column ${a}`,
+    columnsTo: (a, b) => `Columns ${a} through ${b}`,
+    columnsAnd: (a, b) => `Columns ${a} and ${b}`,
+    empty: (kind, r, c, k) => `${r}×${c} empty ${cls.en[k]} ${{ row: 'row vector', col: 'column vector', mat: 'matrix' }[kind]}`,
+    sys: '<sys>',
+    fn: '<function>',
+  },
+  es: {
+    column: (a) => `Columna ${a}`,
+    columnsTo: (a, b) => `Columnas ${a} a ${b}`,
+    columnsAnd: (a, b) => `Columnas ${a} y ${b}`,
+    empty: (kind, r, c, k) => `${{ row: 'vector fila vacío', col: 'vector columna vacío', mat: 'matriz vacía' }[kind]} ${r}×${c} (${cls.es[k]})`,
+    sys: '<sys>',
+    fn: '<function>',
+  },
+};
+
+/** 'pt', 'pt-BR', 'en-US', 'es-MX' -> chave de TEXTS; desconhecido -> 'en'. */
+export function resolveLang(lang) {
+  if (TEXTS[lang]) return lang;
+  const base = String(lang || '').slice(0, 2).toLowerCase();
+  if (base === 'pt') return 'pt-BR';
+  if (base === 'es') return 'es';
+  return 'en';
+}
+
+// ---- formatos numéricos ------------------------------------------------------------------------
+
+const FORMATS = {
+  short: { dec: 4, eng: false },
+  long: { dec: 15, eng: false },
+  shortEng: { dec: 4, eng: true },
+  longEng: { dec: 15, eng: true },
+};
+
+const INT_LIMIT = 1e9;
+const RATIO_LIMIT = 1e5;
+const pad2 = (n) => String(n).padStart(2, '0');
+const expStr = (e) => `${e < 0 ? '-' : '+'}${pad2(Math.abs(e))}`;
+const padL = (s, w) => s.padStart(w);
+
+function sciStr(x, dec) {
+  const [m, e] = Math.abs(x).toExponential(dec).split('e');
+  return `${x < 0 ? '-' : ''}${m}e${expStr(Number(e))}`;
+}
+
+function engStr(x, dec) {
+  const a = Math.abs(x);
+  let e0 = Number(a.toExponential(dec + 2).split('e')[1]);
+  let s;
+  let k;
+  for (let i = 0; i < 4; i++) {
+    k = ((e0 % 3) + 3) % 3;
+    s = a.toExponential(dec + k);
+    const e1 = Number(s.split('e')[1]);
+    if (e1 === e0) break; // sem vai-um que mude a ordem de grandeza
+    e0 = e1;
+  }
+  const [m, ex] = s.split('e');
+  const digits = m.replace('.', '');
+  const int = digits.slice(0, 1 + k);
+  const frac = digits.slice(1 + k);
+  return `${x < 0 ? '-' : ''}${int}${dec ? `.${frac}` : ''}e${expStr(Number(ex) - k)}`;
+}
+
+function floorLog10(x) {
+  let e = Math.floor(Math.log10(x));
+  while (10 ** (e + 1) <= x) e++;
+  while (10 ** e > x) e--;
+  return e;
+}
+
+/** Escolhe o modo de exibição para o conjunto de valores (partes reais e imaginárias). */
+function decide(values, spec, scalar, intLimit = INT_LIMIT) {
+  let nonInt = false;
+  let mx = 0;
+  let mn = Infinity;
+  let inRange = true;
+  for (const x of values) {
+    if (!Number.isFinite(x)) continue;
+    if (!Number.isInteger(x) || Math.abs(x) >= intLimit) nonInt = true;
+    const a = Math.abs(x);
+    if (a !== 0) {
+      if (a > mx) mx = a;
+      if (a < mn) mn = a;
+      if (a < 1e-3 || a >= 1e3) inRange = false;
+    }
+  }
+  if (!nonInt) return { mode: 'int', dec: 0, scale: 0 };
+  if (spec.eng) return { mode: 'eng', dec: spec.dec, scale: 0 };
+  if (scalar) return { mode: inRange ? 'fixed' : 'sci', dec: spec.dec, scale: 0 };
+  if (mx / mn >= RATIO_LIMIT) return { mode: 'sci', dec: spec.dec, scale: 0 };
+  if (mx >= 1e3 || mx < 1e-3) return { mode: 'fixed', dec: spec.dec, scale: floorLog10(mx) };
+  return { mode: 'fixed', dec: spec.dec, scale: 0 };
+}
+
+function makeFormatter(d) {
+  return (x) => {
+    if (Number.isNaN(x)) return 'NaN';
+    if (x === Infinity) return 'Inf';
+    if (x === -Infinity) return '-Inf';
+    if (x === 0) return '0';
+    if (d.mode === 'int') return String(x);
+    if (d.mode === 'eng') return engStr(x, d.dec);
+    if (d.mode === 'sci') return sciStr(x, d.dec);
+    const y = d.scale === 0 ? x : d.scale > 0 ? x / 10 ** d.scale : x * 10 ** -d.scale;
+    return y.toFixed(d.dec);
+  };
+}
+
+const scaleLine = (e) => `   1.0e${expStr(e)} *`;
+
+// ---- corpo de matrizes e escalares -------------------------------------------------------------
+
+function* parts(m) {
+  yield* m.re;
+  if (m.im) yield* m.im;
+}
+
+function hasImag(m) {
+  if (!m.im) return false;
+  for (let k = 0; k < m.im.length; k++) if (m.im[k] !== 0) return true;
+  return false;
+}
+
+function complexText(fr, fi, re, im) {
+  const neg = im < 0;
+  return `${fr(re)} ${neg ? '-' : '+'} ${fi(Math.abs(im))}i`;
+}
+
+function scalarBody(m, spec, intLimit) {
+  const re = m.re[0];
+  if (!m.im || !hasImag(m)) {
+    const f = makeFormatter(decide([re], spec, true, intLimit));
+    return f(re);
+  }
+  const im = m.im[0];
+  const f = makeFormatter(decide([re, im], spec, true));
+  return complexText(f, f, re, im);
+}
+
+function matrixBody(m, spec, texts, width, intLimit) {
+  const complex = hasImag(m);
+  const d = decide(complex ? parts(m) : m.re, spec, false, intLimit);
+  const f = makeFormatter(d);
+  const { rows, cols } = m;
+  const cell = new Array(rows * cols);
+  let colW;
+  if (!complex) {
+    let L = 0;
+    for (let k = 0; k < cell.length; k++) { cell[k] = f(m.re[k]); if (cell[k].length > L) L = cell[k].length; }
+    if (m.logical) colW = L + 2;
+    else if (d.mode === 'int') colW = Math.max(L, 3) + 3;
+    else if (d.mode === 'fixed') colW = Math.max(10, L + 3);
+    else colW = L + 3;
+  } else {
+    const rs = []; const is = [];
+    let lr = 0; let li = 0;
+    for (let k = 0; k < cell.length; k++) {
+      rs[k] = f(m.re[k]);
+      is[k] = f(Math.abs(m.im[k]));
+      if (rs[k].length > lr) lr = rs[k].length;
+      if (is[k].length > li) li = is[k].length;
+    }
+    for (let k = 0; k < cell.length; k++) cell[k] = `${padL(rs[k], lr)} ${m.im[k] < 0 ? '-' : '+'} ${padL(is[k], li)}i`;
+    colW = lr + 3 + li + 1 + 3;
+  }
+  const per = Math.max(1, Math.floor(width / colW));
+  const lines = [];
+  if (d.scale !== 0) lines.push(scaleLine(d.scale));
+  for (let c0 = 0; c0 < cols; c0 += per) {
+    const c1 = Math.min(cols, c0 + per);
+    if (cols > per) {
+      const n = c1 - c0;
+      lines.push(` ${n === 1 ? texts.column(c0 + 1) : n === 2 ? texts.columnsAnd(c0 + 1, c1) : texts.columnsTo(c0 + 1, c1)}`);
+    }
+    for (let i = 0; i < rows; i++) {
+      let line = '';
+      for (let j = c0; j < c1; j++) line += padL(cell[j * rows + i], colW);
+      lines.push(line);
+    }
+  }
+  return lines.join('\n');
+}
+
+function emptyDescription(rows, cols, logical, texts) {
+  const kind = rows === 1 ? 'row' : cols === 1 ? 'col' : 'mat';
+  return texts.empty(kind, rows, cols, logical ? 'logical' : 'double');
+}
+
+
+// ---- sistemas (sys) ----------------------------------------------------------------------------
+
+/** Número com `dig` algarismos significativos (estilo %g do MATLAB): sem zeros à direita, expoente com 2 dígitos. */
+function gStr(x, dig) {
+  if (Number.isNaN(x)) return 'NaN';
+  if (!Number.isFinite(x)) return x < 0 ? '-Inf' : 'Inf';
+  if (x === 0) return '0';
+  const a = Math.abs(x);
+  const sign = x < 0 ? '-' : '';
+  if ((a >= 1e5 && !(Number.isInteger(a) && a < INT_LIMIT && dig >= 15)) || a < 1e-4) {
+    const [m, e] = a.toExponential(dig - 1).split('e');
+    const mm = m.includes('.') ? m.replace(/\.?0+$/, '') : m;
+    return `${sign}${mm}e${expStr(Number(e))}`;
+  }
+  return sign + String(Number(a.toPrecision(dig)));
+}
+
+function polyText(c, v, dig) {
+  const deg = c.length - 1;
+  let out = '';
+  for (let i = 0; i < c.length; i++) {
+    const k = deg - i;
+    const x = c[i];
+    if (x === 0) continue;
+    const num = gStr(Math.abs(x), dig);
+    let term;
+    if (k === 0) term = num;
+    else term = `${num === '1' ? '' : `${num} `}${v}${k > 1 ? `^${k}` : ''}`;
+    out += out === '' ? (x < 0 ? '-' : '') + term : ` ${x < 0 ? '-' : '+'} ${term}`;
+  }
+  return out === '' ? '0' : out;
+}
+
+/** Agrupa raízes iguais (tolerância relativa 1e-8): [{re, im, n}], só im >= 0 para complexas. */
+function groupRoots(rs) {
+  const reals = [];
+  const cplx = [];
+  for (const [re, im] of rs) {
+    const isReal = Math.abs(im) <= 1e-9 * (1 + Math.hypot(re, im));
+    if (isReal) reals.push([re, 0]);
+    else if (im > 0) cplx.push([re, im]);
+  }
+  const pack = (list) => {
+    const out = [];
+    for (const r of list) {
+      const g = out.find((q) => Math.hypot(q.re - r[0], q.im - r[1]) <= 1e-8 * (1 + Math.hypot(r[0], r[1])));
+      if (g) g.n++;
+      else out.push({ re: r[0], im: r[1], n: 1 });
+    }
+    return out;
+  };
+  return { reals: pack(reals).sort((a, b) => b.re - a.re), cplx: pack(cplx).sort((a, b) => b.re - a.re || a.im - b.im) };
+}
+
+function factorTexts(rs, v, dig) {
+  const { reals, cplx } = groupRoots(rs);
+  const out = [];
+  for (const g of reals) {
+    const base = Math.abs(g.re) < 1e-12 ? v : `(${v}${g.re < 0 ? '+' : '-'}${gStr(Math.abs(g.re), dig)})`;
+    out.push(g.n > 1 ? `${base}^${g.n}` : base);
+  }
+  for (const g of cplx) {
+    const c1 = -2 * g.re;
+    const c0 = g.re * g.re + g.im * g.im;
+    let t = `${v}^2`;
+    if (c1 !== 0) t += ` ${c1 < 0 ? '-' : '+'} ${Math.abs(c1) === 1 ? '' : gStr(Math.abs(c1), dig)}${v}`;
+    t += ` + ${gStr(c0, dig)}`;
+    out.push(`(${t})${g.n > 1 ? `^${g.n}` : ''}`);
+  }
+  return out;
+}
+
+function fraction(numStr, denStr) {
+  const w = Math.max(numStr.length, denStr.length);
+  const ctr = (s) => `  ${' '.repeat(Math.floor((w - s.length) / 2))}${s}`;
+  return [ctr(numStr), `  ${'-'.repeat(w)}`, ctr(denStr)];
+}
+
+function ssBlock(label, M, rows, rl, cl, dig) {
+  const cells = M.map((r) => r.map((x) => gStr(x, dig)));
+  const rw = Math.max(...rl.map((s) => s.length));
+  const widths = cl.map((c, j) => Math.max(c.length, ...cells.map((r) => r[j].length)));
+  const lines = [`  ${label} =`];
+  lines.push(`   ${' '.repeat(rw)}${cl.map((c, j) => `  ${c.padStart(widths[j])}`).join('')}`);
+  for (let i = 0; i < rows; i++) lines.push(`   ${rl[i].padEnd(rw)}${cells[i].map((c, j) => `  ${c.padStart(widths[j])}`).join('')}`);
+  return lines;
+}
+
+function sysBody(s, spec, lang) {
+  const T = SYS_TEXTS[resolveLang(lang)];
+  const dig = spec.dec === 4 ? 4 : 15;
+  const dt = s.Ts > 0;
+  const v = dt ? 'z' : 's';
+  const lines = [' '];
+  let footer;
+  if (s.kind === 'tf') {
+    const c = tfCore(s);
+    lines.push(...fraction(polyText(c.num, v, dig), polyText(c.den, v, dig)));
+    footer = c.num.length === 1 && c.den.length === 1 ? T.gain : dt ? T.tfDt : T.tfCt;
+  } else if (s.kind === 'zpk') {
+    const c = zpkCore(s);
+    const zf = factorTexts(c.z, v, dig);
+    const k = c.k;
+    const kt = Math.abs(k) === 1 && zf.length ? (k < 0 ? '-' : '') : `${gStr(k, dig)}${zf.length ? ' ' : ''}`;
+    const pf = factorTexts(c.p, v, dig);
+    const numStr = `${kt}${zf.join(' ')}`;
+    if (pf.length === 0) lines.push(`  ${numStr}`);
+    else lines.push(...fraction(numStr, pf.join(' ')));
+    footer = c.z.length === 0 && c.p.length === 0 ? T.gain : dt ? T.zpkDt : T.zpkCt;
+  } else {
+    const c = ssCore(s);
+    const n = c.A.length;
+    const p = c.D.length;
+    const m = p ? c.D[0].length : 0;
+    const xs = Array.from({ length: n }, (_, i) => `x${i + 1}`);
+    const us = Array.from({ length: m }, (_, i) => `u${i + 1}`);
+    const ys = Array.from({ length: p }, (_, i) => `y${i + 1}`);
+    if (n > 0) {
+      lines.push(...ssBlock('A', c.A, n, xs, xs, dig), ' ');
+      lines.push(...ssBlock('B', c.B, n, xs, us, dig), ' ');
+      lines.push(...ssBlock('C', c.C, p, ys, xs, dig), ' ');
+    }
+    lines.push(...ssBlock('D', c.D, p, ys, us, dig));
+    footer = n === 0 ? T.gain : dt ? T.ssDt : T.ssCt;
+  }
+  lines.push(' ');
+  if (dt) lines.push(T.ts(String(s.Ts)));
+  lines.push(footer);
+  return lines.join('\n');
+}
+
+// ---- API ---------------------------------------------------------------------------------------
+
+function body(value, o, forDisp) {
+  const spec = FORMATS[o.format];
+  if (!spec) throw new RangeError(`formato desconhecido: ${o.format}`);
+  const texts = TEXTS[resolveLang(o.lang)];
+  // `asInt`: variável declarada `int` (real, inteira): sem notação científica nem escala, até 2^53.
+  const intLimit = o.asInt ? Infinity : INT_LIMIT;
+  if (typeof value === 'number') return { text: makeFormatter(decide([value], spec, true, intLimit))(value), scalar: true };
+  if (typeof value === 'boolean') return { text: value ? '1' : '0', scalar: true };
+  if (typeof value === 'string') {
+    if (forDisp) return { text: value, scalar: true };
+    return { text: `'${value.replace(/'/g, "''")}'`, scalar: true };
+  }
+  if (isMatrix(value)) {
+    const n = value.rows * value.cols;
+    if (n === 0) {
+      if (value.rows === 0 && value.cols === 0) return { text: forDisp ? '' : '[]', scalar: true };
+      return { text: emptyDescription(value.rows, value.cols, value.logical, texts), scalar: true };
+    }
+    if (n === 1) {
+      if (value.logical) return { text: value.re[0] !== 0 ? '1' : '0', scalar: true };
+      return { text: scalarBody(value, spec, intLimit), scalar: true };
+    }
+    return { text: matrixBody(value, spec, texts, o.width, intLimit), scalar: false };
+  }
+  if (value && value.type === 'sys' && value.core) return { text: sysBody(value, spec, o.lang), scalar: false };
+  const t = value && value.type === 'sys' ? texts.sys : value && value.type === 'function' ? texts.fn : `<${(value && value.type) || typeof value}>`;
+  return { text: t, scalar: true };
+}
+
+/** Exibição implícita (`x = ...`). Ver o cabeçalho do arquivo para as regras. */
+export function formatValue(value, { format = 'short', name, width = 80, lang = 'pt-BR', asInt = false } = {}) {
+  const { text, scalar } = body(value, { format, width, lang, asInt }, false);
+  if (name === undefined || name === null) return text;
+  return scalar ? `${name} = ${text}` : `${name} =\n${text}`;
+}
+
+/** `disp`/`print`: sem nome, texto sem aspas, [] vira ''. */
+export function formatDisp(value, { format = 'short', width = 80, lang = 'pt-BR', asInt = false } = {}) {
+  return body(value, { format, width, lang, asInt }, true).text;
+}

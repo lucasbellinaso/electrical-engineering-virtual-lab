@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102e4a">
+  <title>MRAC Design · EEVL</title>
+  <link rel="icon" href="../../../assets/branding/favicon.svg">
+  <link rel="manifest" href="../../../manifest.json">
+  <link rel="stylesheet" href="../../../assets/css/main.css">
+  <link rel="stylesheet" href="../../../assets/vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./ui.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main" data-i18n="skip">Skip to content</a>
+  <header class="sim-header">
+    <a class="brand" href="../../../index.html"><img src="../../../assets/branding/logo-icon.svg" width="36" height="36" alt=""><span>EEVL</span></a>
+    <a class="back" href="../../../index.html#catalog" data-i18n="back">Back to the catalog</a>
+    <div class="preferences">
+      <select id="language" data-i18n-aria="language" aria-label="Language"></select>
+      <select id="theme" data-i18n-aria="theme" aria-label="Theme">
+        <option value="auto" data-i18n="auto">Auto</option>
+        <option value="light" data-i18n="light">Light</option>
+        <option value="dark" data-i18n="dark">Dark</option>
+      </select>
+    </div>
+  </header>
+  <main id="main" class="sim-wrapper">
+    <h1 data-m="title">MRAC Design</h1>
+    <p class="simulator-authors"><span data-m="author"></span> · Rodrigo Varella Tambara (UFSM)</p>
+    <p><span class="validation" data-i18n="experimental">Experimental</span></p>
+    <p data-m="intro"></p>
+    <form id="settings" novalidate>
+      <div id="parameters" class="parameter-grid"></div>
+      <p id="vector-help" class="mrac-note" data-m="vectorHelp"></p>
+      <p class="mrac-note" data-m="unitsHelp"></p>
+      <div class="actions">
+        <button id="run" type="submit" class="button primary" data-m="run" disabled></button>
+        <button id="reset" type="button" class="button" data-m="reset" disabled></button>
+        <button id="csv" type="button" class="button" data-m="exportCsv" disabled></button>
+      </div>
+    </form>
+    <div class="mrac-status">
+      <p id="status" role="status"></p>
+      <progress id="progress" hidden></progress>
+    </div>
+    <p id="error" class="error" role="alert" hidden></p>
+    <section class="panel time-panel" aria-labelledby="time-heading">
+      <h2 id="time-heading" data-m="timeInterval"></h2>
+      <form id="window" class="actions" novalidate>
+        <label><span data-m="from"></span> (<span data-math="\mathrm{s}"></span>)
+          <input id="lo" type="number" step="any" value="0" required>
+        </label>
+        <label><span data-m="to"></span> (<span data-math="\mathrm{s}"></span>)
+          <input id="hi" type="number" step="any" value="0.016667" required>
+        </label>
+        <button id="interval" type="submit" class="button" data-m="applyInterval" disabled></button>
+        <button id="full" type="button" class="button" data-m="fullTime" disabled></button>
+      </form>
+      <p id="interval-error" class="error" role="alert" hidden></p>
+    </section>
+    <div id="plots" class="plot-grid" hidden></div>
+    <section class="panel mrac-notes">
+      <details>
+        <summary data-m="implementationNotes"></summary>
+        <p data-m="notesModel"></p>
+        <p data-m="notesAdaptation"></p>
+        <p data-m="notesBounds"></p>
+        <p data-m="notesScale"></p>
+        <div id="coefficients" hidden></div>
+        <a href="../../../docs/MRAC-DESIGN.md" data-m="details"></a>
+      </details>
+      <h2 data-i18n="references">References</h2>
+      <p>TAMBARA, Rodrigo Varella. <cite lang="pt-BR">Controle Adaptativo: teoria e aplicação</cite>. Editora UFSM, 2024. ISBN 9786557161234.</p>
+      <p><a href="https://books.google.com.br/books/about/Controle_Adaptativo.html?id=mkcAEQAAQBAJ&amp;redir_esc=y" data-m="reading">Google Books</a></p>
+    </section>
+  </main>
+  <div class="update-bar" id="update" hidden role="status"><span data-i18n="updateReady"></span><button id="update-button" data-i18n="update"></button></div>
+</body>
+</html>

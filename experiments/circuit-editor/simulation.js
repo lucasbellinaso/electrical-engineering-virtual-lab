@@ -1,0 +1,291 @@
+// Simulation panel of the circuit editor (Simulink-style): a type list (operating point, AC, transient), the settings of the chosen type
+// (total time, steps, UIC / sweep, points, frequencies) and a Play button. The settings are stored in the document (meta.analysis, one undo
+// entry) and therefore appear as the SPICE cards .ac/.tran in the netlist text, and the other way round. The solve runs in the analysis
+// Worker; the figures go to the Script Studio's own Figures panel (tabs, grid, datatips, PNG/SVG, expand, separate window), passed in as `figures`.
+// No eval, no innerHTML.
+import {acBodeSpec, tranWaveformSpec, mergeStepSpecs} from '../../assets/js/circuits/analysis-figures.js';
+import {parseSpiceNumber, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.136';
+import {analysisLines} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.136';
+import {validateTran} from '../../assets/js/circuits/linear-transient.js';
+import {acFrequencyGrid} from '../../assets/js/circuits/linear-ac.js';
+import {dcSweepValues} from '../../assets/js/circuits/dc-sweep.js';
+import {tranSignals, acSignals} from '../../assets/js/circuits/meter-signals.js';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.136';
+
+export const SIM_TYPES = Object.freeze(['op', 'dc', 'ac', 'tran']);
+const KINDS = ['dc', 'ac', 'tran'];   // the analyses with settings (the operating point has none)
+export const SIM_DEFAULTS = Object.freeze({tran: {tstop: '10m', tstep: '', tstart: '0', tmax: '0', uic: false}, ac: {sweep: 'dec', points: '20', fstart: '10', fstop: '1meg'}, dc: {source: '', start: '0', stop: '10', step: '0.1'}});
+const AUTO_STEPS = 500; // an empty "output step" means total time / 500
+
+/** Parse a settings form ({field: text}) of `kind`; returns {ok, value?, errors:{field:code}} (codes: number, positive, integer, order, start, sweep). */
+export function parseSettings(kind, form) {
+  const errors = {};
+  const num = (k, {allowEmpty = false} = {}) => {
+    const raw = String(form[k] ?? '').trim();
+    if (raw === '') { if (!allowEmpty) errors[k] = 'number'; return undefined; }
+    try { const v = parseSpiceNumber(raw); if (Number.isFinite(v)) return v; } catch { /* below */ }
+    errors[k] = 'number'; return undefined;
+  };
+  if (kind === 'tran') {
+    const tstop = num('tstop'), tstepIn = num('tstep', {allowEmpty: true}), tstart = num('tstart', {allowEmpty: true}) ?? 0, tmax = num('tmax', {allowEmpty: true}) ?? 0;
+    if (tstop !== undefined && !(tstop > 0)) errors.tstop = 'positive';
+    if (tstepIn !== undefined && !(tstepIn > 0)) errors.tstep = 'positive';
+    if (tstart < 0) errors.tstart = 'positive';
+    if (tmax < 0) errors.tmax = 'positive';
+    if (!errors.tstop && !errors.tstart && tstart >= tstop) errors.tstart = 'start';
+    if (Object.keys(errors).length) return {ok: false, errors};
+    const value = {tstep: tstepIn ?? tstop / AUTO_STEPS, tstop, ...(tstart ? {tstart} : {}), ...(tmax ? {tmax} : {}), ...(form.uic ? {uic: true} : {})};
+    try { validateTran(value); } catch { return {ok: false, errors: {tstop: 'positive'}}; }
+    return {ok: true, value};
+  }
+  if (kind === 'dc') {
+    const source = String(form.source ?? '').trim(), start = num('start'), stop = num('stop'), step = num('step');
+    if (!source) errors.source = 'dcsource';
+    if (start !== undefined && stop !== undefined && step !== undefined) { try { dcSweepValues({start, stop, step}); } catch { errors.step = 'dcstep'; } }
+    if (Object.keys(errors).length) return {ok: false, errors};
+    return {ok: true, value: {source, start, stop, step}};
+  }
+  if (kind === 'ac') {
+    const sweep = String(form.sweep ?? 'dec');
+    if (!['dec', 'oct', 'lin'].includes(sweep)) errors.sweep = 'sweep';
+    const points = num('points'), fstart = num('fstart'), fstop = num('fstop');
+    if (points !== undefined && !(Number.isSafeInteger(points) && points >= 1)) errors.points = 'integer';
+    if (fstart !== undefined && !(fstart > 0)) errors.fstart = 'positive';
+    if (fstop !== undefined && !(fstop > 0)) errors.fstop = 'positive';
+    if (!errors.fstart && !errors.fstop && fstop < fstart) errors.fstop = 'order';
+    if (Object.keys(errors).length) return {ok: false, errors};
+    try { acFrequencyGrid({sweep, points, fstart, fstop}); } catch { return {ok: false, errors: {points: 'integer'}}; }
+    return {ok: true, value: {sweep, points, fstart, fstop}};
+  }
+  return {ok: true, value: true};
+}
+/** Two stored cards are the same when every field agrees to a relative 1e-9 (the SPICE-suffix parser is not exact to the last bit). */
+export function sameSettings(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((k) => k in b && (typeof a[k] === 'number' && typeof b[k] === 'number' ? Math.abs(a[k] - b[k]) <= 1e-9 * Math.max(Math.abs(a[k]), Math.abs(b[k])) : a[k] === b[k]));
+}
+/** Form texts of a stored card (the inverse of parseSettings, with SPICE-suffix numbers). */
+export function settingsToForm(kind, value) {
+  if (kind === 'tran') return {tstop: formatSpiceNumber(value.tstop), tstep: formatSpiceNumber(value.tstep), tstart: formatSpiceNumber(value.tstart ?? 0), tmax: formatSpiceNumber(value.tmax ?? 0), uic: Boolean(value.uic)};
+  if (kind === 'dc') return {source: value.source, start: formatSpiceNumber(value.start), stop: formatSpiceNumber(value.stop), step: formatSpiceNumber(value.step)};
+  if (kind === 'ac') return {sweep: value.sweep, points: String(value.points), fstart: formatSpiceNumber(value.fstart), fstop: formatSpiceNumber(value.fstop)};
+  return {};
+}
+
+/**
+ * @param {{doc:object, stack:object, tr:(k:string,p?:object)=>string, analysis:{submit:Function}, buildCircuit:()=>string|null,
+ *   nodeLabel:(node:string)=>string, runOperatingPoint:()=>Promise<void>, clearOperatingPoint:()=>void, figures:{apply:Function},
+ *   onResults?:()=>void, root:ParentNode}} o
+ */
+export function initSimulation({doc, stack, tr, analysis, directives = () => [], buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, meters = () => [], sources = () => [], onResults = () => {}, root = document}) {
+  const $ = (id) => root.querySelector(id);
+  const typeSel = $('#sim-type'), play = $('#run-op'), stop = $('#stop-sim'), status = $('#an-status'), config = $('#sim-config'), dialog = $('#sim-dialog');
+  const groups = {dc: $('#sim-dc'), ac: $('#sim-ac'), tran: $('#sim-tran')};
+  let abort = null, last = null, running = false, nextFig = 1;
+  const FIG_KEEP = 8;   // figure tabs kept, like the Studio: the oldest one closes beyond this
+
+  const type = () => typeSel.value;
+  const input = (kind, k) => $(`#sim-${kind}-${k}`);
+  const FIELDS = {dc: ['source', 'start', 'stop', 'step'], tran: ['tstop', 'tstep', 'tstart', 'tmax', 'uic'], ac: ['sweep', 'points', 'fstart', 'fstop']};
+  const readForm = (kind) => Object.fromEntries(FIELDS[kind].map((k) => [k, k === 'uic' ? input(kind, k).checked : input(kind, k).value]));
+  function writeForm(kind, f) { for (const k of FIELDS[kind]) { const e = input(kind, k); if (k === 'uic') e.checked = Boolean(f[k]); else e.value = f[k] ?? ''; } }
+  const stored = (kind) => doc.state.meta?.analysis?.[kind];
+
+  function showErrors(kind, errors) {
+    for (const k of FIELDS[kind]) {
+      const e = input(kind, k), msg = $(`#sim-${kind}-${k}-err`), code = errors[k];
+      if (code) e.setAttribute('aria-invalid', 'true'); else e.removeAttribute('aria-invalid');
+      msg.textContent = code ? tr('simErr_' + code) : ''; msg.hidden = !code;
+    }
+  }
+  /** The sweep source list follows the circuit's V / I sources; the stored (or chosen) one stays selected while it exists. */
+  function fillSources() {
+    const sel = input('dc', 'source'), list = sources(), want = sel.value || stored('dc')?.source || '';
+    if (list.join('|') === [...sel.options].map((o) => o.value).join('|')) return;
+    sel.replaceChildren(...list.map((id) => { const o = document.createElement('option'); o.value = o.textContent = id; return o; }));
+    sel.value = list.includes(want) ? want : (list[0] ?? '');
+  }
+  function syncUi() {
+    fillSources();
+    for (const [k, g] of Object.entries(groups)) g.hidden = type() !== k;
+    play.disabled = running; stop.disabled = !running; stop.hidden = !running;
+    typeSel.disabled = running; config.disabled = running;
+    // The toolbar shows only the icon of the chosen type; the accessible name carries the words.
+    const key = {op: 'simOp', dc: 'simDc', ac: 'simAc', tran: 'simTran'}[type()], name = `${tr('simConfigTip')}: ${tr(key)}`;
+    if (config.dataset.shown !== type()) { config.querySelector('svg')?.replaceWith(strokeIcon('sim-' + type(), {className: 'ce-icon'})); config.dataset.shown = type(); }
+    config.title = name; config.setAttribute('aria-label', name);
+  }
+  // The stored cards of the document fill the form (typing .tran in the netlist text updates the fields), unless the user is typing there.
+  function syncFromDoc() {
+    fillSources();
+    for (const kind of KINDS) {
+      const card = stored(kind);
+      if (!card || groups[kind].contains(root.activeElement ?? document.activeElement)) continue;
+      const wanted = settingsToForm(kind, card), now = readForm(kind);
+      if (kind === 'tran' && !card.tstep) continue;
+      const cur = parseSettings(kind, now);
+      if (!cur.ok || !sameSettings(cur.value, card)) writeForm(kind, wanted);
+    }
+  }
+  function clear() {
+    abort?.abort(); last = null;
+    status.replaceChildren(); delete status.dataset.result;
+  }
+  const message = (text, cls) => { const p = document.createElement('p'); if (cls) p.className = cls; p.textContent = text; status.replaceChildren(p); };
+  const shortNum = (v) => formatSpiceNumber(Number(Number(v).toPrecision(6)));   // 6 significant digits: a measure is not exact to more
+  /** The `.meas` values of the run as a small table under the status line (a measure that failed shows why). */
+  function showMeasures(measures) {
+    status.querySelector('.ce-measures')?.remove();
+    if (!measures?.length) return;
+    const wrap = document.createElement('div'); wrap.className = 'ce-measures';
+    const h = document.createElement('p'); h.className = 'ce-meas-title'; h.textContent = tr('anMeasures'); wrap.append(h);
+    const table = document.createElement('table'), head = document.createElement('tr');
+    for (const k of ['anMeasName', 'anMeasValue']) { const th = document.createElement('th'); th.textContent = tr(k); head.append(th); }
+    table.append(head);
+    for (const m of measures) {
+      const row = document.createElement('tr'), a = document.createElement('td'), b = document.createElement('td');
+      a.textContent = m.name; b.textContent = m.error ? m.message : shortNum(m.value);
+      if (m.error) { b.className = 'ce-err'; row.dataset.error = m.error; }
+      row.append(a, b); table.append(row);
+    }
+    wrap.append(table); status.append(wrap);
+  }
+  /** A step table: the measures of every `.step` value side by side (one row per measure, one column per value). */
+  function showStepMeasures(steps) {
+    const names = [...new Set(steps.runs.flatMap((r) => r.measures.map((m) => m.name)))];
+    if (!names.length) return;
+    status.querySelector('.ce-measures')?.remove();
+    const wrap = document.createElement('div'); wrap.className = 'ce-measures';
+    const h = document.createElement('p'); h.className = 'ce-meas-title'; h.textContent = tr('anMeasures'); wrap.append(h);
+    const table = document.createElement('table'), head = document.createElement('tr'), th0 = document.createElement('th');
+    th0.textContent = tr('anMeasName'); head.append(th0);
+    for (const v of steps.values) { const th = document.createElement('th'); th.textContent = `${steps.name}=${formatSpiceNumber(v)}`; head.append(th); }
+    table.append(head);
+    for (const n of names) {
+      const row = document.createElement('tr'), a = document.createElement('td'); a.textContent = n; row.append(a);
+      for (const r of steps.runs) { const m = r.measures.find((x) => x.name === n), td = document.createElement('td'); td.textContent = !m ? '' : m.error ? '—' : shortNum(m.value); if (m?.error) td.title = m.message; row.append(td); }
+      table.append(row);
+    }
+    wrap.append(table); status.append(wrap);
+  }
+
+  /** A new tab in the Studio's Figures panel (the oldest closes beyond FIG_KEEP). */
+  function showFigure(spec) {
+    const id = nextFig++, ops = [];
+    if (id - FIG_KEEP >= 1) ops.push({op: 'close', id: id - FIG_KEEP});
+    ops.push({op: 'set', id, spec: {...spec, id}});
+    figures.apply({type: 'fig', ops, current: id});
+    return id;
+  }
+
+  /** Write the validated settings of `kind` into the document (one undo entry); returns false when the form is invalid. */
+  function commit(kind) {
+    const r = parseSettings(kind, readForm(kind));
+    showErrors(kind, r.ok ? {} : r.errors);
+    if (!r.ok) return null;
+    if (!sameSettings(stored(kind), r.value)) {
+      const st = doc.state, meta = {...(st.meta ?? {}), analysis: {...(st.meta?.analysis ?? {}), [kind]: r.value}};
+      stack.applyState({...st, meta}, 'simulação');
+    }
+    return r.value;
+  }
+
+  async function run(kind) {
+    const value = commit(kind);
+    if (!value) { message(tr('simFixFields'), 'ce-err'); return; }
+    const circuit = buildCircuit(kind), card = analysisLines({[kind]: value})[0] ?? null;
+    clear();
+    const extra = directives(), hasMeas = extra.some((x) => new RegExp(`^\\.meas(ure)?\\s+${kind}\\s`, 'i').test(x));
+    if (circuit && !meters().length && !hasMeas) { message(tr('anNothingMeasured'), 'ce-warn'); return; }   // nothing chosen to be measured: explain how instead of plotting everything
+    if (!circuit || !card) { message(tr('opNoNetlist'), 'ce-err'); return; }
+    message(tr('opRunning'));
+    abort = new AbortController(); const mine = abort;
+    running = true; syncUi();
+    try {
+      // The card goes before .end; sources keep their waveform/AC specification.
+      const netlist = circuit.replace(/\n\.end\s*$/i, `\n${[card, ...extra].join('\n')}\n.end\n`);
+      const {result: r, measures, steps} = await analysis.submit({kind, netlist}, {signal: mine.signal});
+      if (mine.signal.aborted) return;
+      if (kind === 'tran' && !r.converged) { message(tr('anNotConverged', {reason: r.reason}), 'ce-err'); return; }
+      if (kind === 'dc' && r.failed.length === r.sweep.length) { message(tr('anNotConverged', {reason: 'DC'}), 'ce-err'); return; }
+      // A DC sweep plots like a transient with the swept source value on the x axis.
+      const res = kind === 'dc' ? {time: r.sweep, nodes: r.nodes, nodeVoltages: r.nodeVoltages, branchCurrents: r.branchCurrents} : r;
+      const sweepAxis = kind === 'dc' ? tr(value.source[0].toUpperCase() === 'V' ? 'anSweepAxisV' : 'anSweepAxisA', {source: value.source}) : tr('anTime');
+      // The figures show what was chosen to be measured: meters in the circuit and the V / I / node-voltage boxes of the properties.
+      const ms = meters(), outs = [];
+      // one builder result per kind of meter (volt / amp) for a run; with a `.step` every value is a run, labelled "<signal> [<name>=<value>]"
+      const build = (rr, tag) => {
+        const rres = kind === 'dc' ? {time: rr.sweep, nodes: rr.nodes, nodeVoltages: rr.nodeVoltages, branchCurrents: rr.branchCurrents} : rr, list = [];
+        for (const k of ['volt', 'amp']) {
+          if (!ms.some((m) => m.kind === k)) continue;
+          const labels = kind === 'ac'
+            ? {freq: tr('anFreq'), mag: tr(k === 'volt' ? 'anMagDb' : 'anMagDbI'), phase: tr('anPhase')}
+            : {time: sweepAxis, volt: tr(k === 'volt' ? 'anVolt' : 'anCurrent')};
+          const label = tag ? (n) => `${n} [${tag}]` : (n) => n;
+          list.push(kind === 'ac' ? acBodeSpec(acSignals(rr, ms, k), {label, labels}) : tranWaveformSpec(tranSignals(rres, ms, k), {label, labels}));
+        }
+        return list;
+      };
+      if (steps) {
+        const per = steps.runs.map((run) => build(run.result, `${steps.name}=${formatSpiceNumber(run.value)}`));
+        for (let i = 0; i < per[0].length; i++) outs.push(mergeStepSpecs(per.map((l) => l[i])));
+      } else outs.push(...build(r, ''));
+      const out = {shown: outs.flatMap((o) => o.shown), hidden: outs.reduce((n, o) => n + o.hidden, 0)};
+      last = {kind, ...(outs[0] ?? {}), shown: out.shown};
+      if (mine.signal.aborted) return;
+      for (const o of outs) showFigure(o.spec);
+      if (outs.length) onResults();
+      message(out.hidden ? tr('anSignalsHidden', {shown: out.shown.length, total: out.shown.length + out.hidden}) : tr('anDone', {n: out.shown.length}));
+      if (kind === 'dc' && r.failed.length) message(tr('anSweepFailed', {n: r.failed.length}), 'ce-err');
+      if (!outs.length) message(tr('anMeasuresOnly'));
+      if (steps) showStepMeasures(steps); else showMeasures(measures);
+      status.dataset.result = JSON.stringify({kind, signals: out.shown, points: kind === 'ac' ? r.frequencies.length : res.time.length});
+    } catch (e) {
+      if (e?.name === 'AbortError') return;
+      const code = e?.code;
+      if (code === 'BJT_GP_ANALYSIS_UNSUPPORTED') { message(tr('anBjtGpUnsupported'), 'ce-err'); return; }
+      message(code === 'DC_SWEEP_SOURCE' ? tr('simErr_dcsource') : code === 'DC_SWEEP_STEP' || code === 'DC_SWEEP_POINTS' ? tr('simErr_dcstep') : code === 'AC_NO_SOURCE' ? tr('anNoAcSource') : code === 'AC_OP_NOT_CONVERGED' || code === 'TRAN_OP_NOT_CONVERGED' ? tr('anBiasFailed', {message: String(e.message)}) : tr('opError', {message: String(e?.message ?? e)}), 'ce-err');
+    } finally {
+      if (abort === mine) { running = false; syncUi(); }
+    }
+  }
+  /** Play: the chosen type decides what runs (operating point = the table of node voltages). */
+  async function playNow() {
+    if (running) return;
+    const kind = type();
+    if (kind === 'op') { clear(); await runOperatingPoint(); return; }
+    clearOperatingPoint();
+    await run(kind);
+  }
+  function stopNow() { if (!running) return; abort?.abort(); running = false; syncUi(); message(tr('simStopped')); }
+
+  typeSel.addEventListener('change', () => {
+    clear(); clearOperatingPoint(); syncUi();
+    for (const k of KINDS) showErrors(k, {});
+    const kind = type(); if (kind !== 'op' && stored(kind)) writeForm(kind, settingsToForm(kind, stored(kind)));
+  });
+  for (const kind of KINDS) for (const k of FIELDS[kind]) {
+    const e = input(kind, k);
+    e.addEventListener('change', () => { if (!running) { clear(); commit(kind); } });
+    e.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && e.tagName === 'INPUT' && e.type !== 'checkbox') { ev.preventDefault(); e.dispatchEvent(new Event('change', {bubbles: true})); dialog.close(); playNow(); } });
+  }
+  play.addEventListener('click', playNow);
+  // The setup lives in a window opened from the toolbar icon; Simulate runs and closes it.
+  config.addEventListener('click', () => { if (!running && !dialog.open) dialog.showModal(); });
+  for (const id of ['#sim-close', '#sim-done']) $(id).addEventListener('click', () => dialog.close());
+  $('#sim-go').addEventListener('click', () => { dialog.close(); playNow(); });
+  dialog.addEventListener('close', () => config.focus({preventScroll: true}));
+  stop.addEventListener('click', stopNow);
+  for (const kind of KINDS) writeForm(kind, SIM_DEFAULTS[kind]);
+  syncUi();
+  return {
+    /** The document changed: the results no longer belong to it. */
+    refresh: syncFromDoc, clear,
+    /** A language or theme change redraws the current figure; the figure itself is not recomputed. */
+    redraw: () => { for (const k of KINDS) { const r = parseSettings(k, readForm(k)); if (!r.ok) showErrors(k, r.errors); } config.dataset.shown = ''; syncUi(); },
+    play: playNow, stop: stopNow, setType: (t) => { if (SIM_TYPES.includes(t)) { typeSel.value = t; typeSel.dispatchEvent(new Event('change')); } },
+    get type() { return type(); }, get running() { return running; }, get last() { return last; },
+  };
+}

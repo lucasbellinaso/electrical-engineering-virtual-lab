@@ -34,13 +34,18 @@ test('tf2ss idêntico ao original', () => {
   for (const p of plants) assert.deepEqual(C.tf2ss(p.num, p.den), siso.tf2ss(p.num, p.den));
 });
 
-test('c2d idêntico ao original', () => {
+// c2d passou a balancear A antes do expm (fix-step): deixa de ser idêntico bit a bit ao original e passa a
+// coincidir a ~1e-13 (diferença de arredondamento, bem condicionados); o caso mal escalado está em core-step-scaling.
+const proxC2d = (a, b) => {
+  for (const k of ['Ad', 'Bd']) a[k].forEach((row, i) => row.forEach((v, j) => assert.ok(Math.abs(v - b[k][i][j]) <= 1e-13 * Math.max(1, Math.abs(b[k][i][j])), `${k}[${i}][${j}] ${v} vs ${b[k][i][j]}`)));
+};
+test('c2d coincide com o original (tolerância 1e-13, balanceamento)', () => {
   for (const p of plants) {
     const ss = siso.tf2ss(p.num, p.den);
-    for (const dt of [0.01, 0.1, 0.5]) assert.deepEqual(C.c2d(ss.A, ss.B, dt), siso.c2d(ss.A, ss.B, dt));
+    for (const dt of [0.01, 0.1, 0.5]) proxC2d(C.c2d(ss.A, ss.B, dt), siso.c2d(ss.A, ss.B, dt));
   }
   const A = [[0, 1], [-2, -3]], B = [[0], [1]];
-  assert.deepEqual(C.c2d(A, B, 0.2), siso.c2d(A, B, 0.2));
+  proxC2d(C.c2d(A, B, 0.2), siso.c2d(A, B, 0.2));
 });
 
 test('pade idêntico ao original', () => {

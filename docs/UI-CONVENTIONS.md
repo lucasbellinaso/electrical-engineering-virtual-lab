@@ -37,6 +37,10 @@ O mesmo símbolo deve manter a mesma notação em toda a interface: por exemplo,
   não renderizar nem alterar expressões enquanto o usuário as edita em um campo
   de código ou em um campo numérico.
 
+### Nomes de variáveis e dimensões
+
+O nome no código não muda. Na notação automática, escalares e vetores linha/coluna usam itálico; matrizes com pelo menos duas dimensões não unitárias usam negrito sem itálico. Não inferir série temporal a partir do plot. A representação LaTeX explícita prevalece. Índices descritivos de múltiplas letras usam romano; índices simples permanecem matemáticos. Consulte [API.md](API.md#infraestrutura-de-figuras-científicas) para o contrato e limitações de fontes.
+
 ## Escala Y estável nos gráficos atualizados continuamente
 
 Gráficos de tempo real e gráficos recalculados continuamente por animação ou por

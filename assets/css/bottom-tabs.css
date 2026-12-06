@@ -1,0 +1,10 @@
+/* Shared bottom tab bar for phone layouts, extracted from the Script Studio navigation (studio.css .s-nav/.s-tab).
+   Markup: <nav class="ui-tabbar" role="tablist"><button role="tab" class="ui-tab" aria-selected="true">...</button></nav>.
+   The consumer decides when the bar shows (display:none above its phone breakpoint) and keeps its own hooks/classes for scripts.
+   Tokens come from main.css (--line, --paper, --muted, --blue, --blue-soft). Honours the iOS/Android safe areas. */
+.ui-tabbar{display:flex;flex:none;overflow:hidden;border-top:1px solid var(--line);background:var(--paper);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.ui-tab{position:relative;flex:1;min-width:0;min-height:48px;padding:0 2px;border:0;border-top:3px solid transparent;background:transparent;color:var(--muted);font-weight:600;font-size:13px}
+.ui-tab[aria-selected=true]{color:var(--blue);border-top-color:var(--blue);background:var(--blue-soft)}
+.ui-tab:focus-visible{outline:3px solid var(--blue);outline-offset:-3px}
+.ui-tab[hidden]{display:none}
+@media(forced-colors:active){.ui-tab[aria-selected=true]{outline:2px solid Highlight;outline-offset:-2px}}

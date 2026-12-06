@@ -1,0 +1,9 @@
+.s-size-trigger{display:inline-flex;align-items:center;justify-content:center;min-width:36px;min-height:36px;padding:5px;cursor:pointer}
+.s-size-trigger svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.s-size-options{position:fixed;z-index:100;display:flex;align-items:center;gap:6px;padding:10px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:7px;box-shadow:0 8px 28px #102e4a30}
+.s-size-options[hidden]{display:none}
+.s-size-options button{display:inline-flex;align-items:center;justify-content:center;min-width:48px;height:52px;padding:4px;border:1px solid transparent;border-radius:4px;color:var(--ink);background:transparent;cursor:pointer;font-family:Arial,sans-serif;line-height:1}
+.s-size-options button:hover{background:var(--soft)}
+.s-size-options button[aria-checked=true]{border-color:var(--blue);background:var(--blue-soft)}
+.s-size-options button:focus-visible,.s-size-trigger:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+@media(pointer:coarse),(max-width:820px){.s-size-trigger{min-width:44px;min-height:44px}}

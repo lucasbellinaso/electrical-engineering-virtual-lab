@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 350">
+  <!-- Conceptual reference tracking. -->
+  <rect width="560" height="350" fill="#f4f9fc"/>
+  <rect x="24" y="24" width="512" height="302" rx="12" fill="#fff" stroke="#d7e5ef"/>
+  <g fill="none" stroke="#e4edf3">
+    <path d="M66 74H504M66 127H504M66 180H504M66 233H504M139 60V286M212 60V286M285 60V286M358 60V286M431 60V286M504 60V286"/>
+  </g>
+  <path d="M66 60V286H504" fill="none" stroke="#9bb7ca" stroke-width="2"/>
+  <path d="M68 285H100C137 285 148 212 178 174S231 120 295 116S416 113 504 113" fill="none" stroke="#6f8aa1" stroke-width="4" stroke-dasharray="9 7"/>
+  <path d="M68 285H102C146 285 160 242 179 185S213 78 247 91S283 131 326 123S372 110 413 113S468 114 504 113" fill="none" stroke="#258bc5" stroke-width="5" stroke-linecap="round"/>
+  <g fill="#245b80" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-style="italic">
+    <text x="45" y="67">y</text>
+    <text x="502" y="309">t</text>
+  </g>
+</svg>

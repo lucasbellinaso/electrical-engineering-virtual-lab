@@ -171,6 +171,23 @@ export function zero(sys) {
   return roots(tfOf(sys).num);
 }
 
+/** Características de um polo; dt > 0 usa o logaritmo principal z → s.
+ * tau só para modos decrescentes; overshoot é a estimativa do sistema padrão de
+ * segunda ordem sem zeros (não a resposta completa). z=0 não tem s finito.
+ */
+export function poleCharacteristics(re, im, dt = 0) {
+  if (![re, im, dt].every(Number.isFinite) || dt < 0) throw new RangeError('poleCharacteristics: argumentos inválidos');
+  const radius = Math.hypot(re, im);
+  const sigma = dt > 0 ? Math.log(radius) / dt : re;
+  const omega = dt > 0 ? Math.atan2(im, re) / dt : im;
+  const wn = Math.hypot(sigma, omega);
+  const zeta = -sigma / wn;
+  const status = !Number.isFinite(wn) ? 'undefined' : sigma < 0 ? 'stable' : sigma > 0 ? 'unstable' : 'no decay';
+  const tau = status === 'stable' ? -1 / sigma : null;
+  const overshoot = status !== 'stable' ? null : zeta >= 1 ? 0 : 100 * Math.exp(-Math.PI * zeta / Math.sqrt(1 - zeta * zeta));
+  return { wn, zeta, tau, overshoot, status };
+}
+
 /**
  * Frequência natural, amortecimento e polos (python-control damp). Discreto: s = log(z)/dt.
  * Polo na origem: wn = 0 e zeta = NaN.

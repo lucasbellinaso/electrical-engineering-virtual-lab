@@ -1,0 +1,614 @@
+{
+  "generator": "scripts/vendor-codemirror.mjs",
+  "packages": [
+    {
+      "name": "@codemirror/state",
+      "version": "6.6.0",
+      "repo": "https://github.com/codemirror/state",
+      "commit": "821d9b772a1d2d9c989b6ae472513380bf10136b",
+      "dir": "codemirror-state",
+      "files": [
+        {
+          "file": "change.js",
+          "source": "src/change.ts",
+          "sha256": "39db36d5013cd02df3557a1f34bdb51c44dcf01547f4dadbcb8951ac222c30f9"
+        },
+        {
+          "file": "char.js",
+          "source": "src/char.ts",
+          "sha256": "f19a8feeceb481fad1b6115b1c01fa8f88d634730655d9c971d85a27d1400b53"
+        },
+        {
+          "file": "charcategory.js",
+          "source": "src/charcategory.ts",
+          "sha256": "86a889462bc61d4b1f3b7581bd8bd71c42aa6ef533bc4e4ce923d274ce010aeb"
+        },
+        {
+          "file": "column.js",
+          "source": "src/column.ts",
+          "sha256": "28882c70e9695d3e575aeedfce87d72ad23324a590fa00f4168db7f84db314bb"
+        },
+        {
+          "file": "config.js",
+          "source": "src/config.ts",
+          "sha256": "09e10e0325aaaaead3effc1b0a08c918e2d0831fb9f5d4e490df8539699e03b8"
+        },
+        {
+          "file": "extension.js",
+          "source": "src/extension.ts",
+          "sha256": "47999c0856335af491492c2fca4ad35a74e571347b63f5523d3b03cd13c069be"
+        },
+        {
+          "file": "facet.js",
+          "source": "src/facet.ts",
+          "sha256": "5f4153ab7d97969ff6e193459cbc38704d5cee06fafc17b2d5b5a87c77f82786"
+        },
+        {
+          "file": "index.js",
+          "source": "src/index.ts",
+          "sha256": "165321886843bcbcd5d6775c52a8c98f2bcd439c21380efc03c29042284a3666"
+        },
+        {
+          "file": "rangeset.js",
+          "source": "src/rangeset.ts",
+          "sha256": "ca845e4ab4091c94d3757cf0037ba32a4660a02b5e6af4b7bedc4476dda44b38"
+        },
+        {
+          "file": "selection.js",
+          "source": "src/selection.ts",
+          "sha256": "3f00dd0b1abcfb6f1fab2d900841b4215db2b97dff3ada634703710313776609"
+        },
+        {
+          "file": "state.js",
+          "source": "src/state.ts",
+          "sha256": "d5f7efe201dc8d1d09ff6d5ffb3ce7255a02614a0ba7df5deb2b64e0a7e780c0"
+        },
+        {
+          "file": "text.js",
+          "source": "src/text.ts",
+          "sha256": "4a35a02c2afba140d582e7ecaf6ff326298abc2a18148a51e73f502d9e6d272f"
+        },
+        {
+          "file": "transaction.js",
+          "source": "src/transaction.ts",
+          "sha256": "10cea4418a0f1707d6172b6fb8c0626468d0411fe94764531aa7fdfdd4ff8afb"
+        }
+      ]
+    },
+    {
+      "name": "@codemirror/view",
+      "version": "6.41.0",
+      "repo": "https://github.com/codemirror/view",
+      "commit": "a0a5ed946cfdfde61dcf33b131d551136378ccf9",
+      "dir": "codemirror-view",
+      "files": [
+        {
+          "file": "active-line.js",
+          "source": "src/active-line.ts",
+          "sha256": "20b230bc72f9f20a2d7e208c45cee10f15bdd1124faf102a3e7709cf451c5d19"
+        },
+        {
+          "file": "attributes.js",
+          "source": "src/attributes.ts",
+          "sha256": "6d54a0563d7c5c6628c82fb073335172c28bd71646467ccdd39e233b97669125"
+        },
+        {
+          "file": "bidi.js",
+          "source": "src/bidi.ts",
+          "sha256": "ef082d27ea34beb434a6a09696170c1cc9623902ffe4ea54ebaa440a5c2100cb"
+        },
+        {
+          "file": "browser.js",
+          "source": "src/browser.ts",
+          "sha256": "143a9ac8ebf744c6587c8245ae37502e514d6c78f7b1d74cbcd715d6904d78ff"
+        },
+        {
+          "file": "buildtile.js",
+          "source": "src/buildtile.ts",
+          "sha256": "4e06850e62ad4d9043ffd1fa9b777c283c33377a714b7176913b3d72acad3571"
+        },
+        {
+          "file": "cursor.js",
+          "source": "src/cursor.ts",
+          "sha256": "dee39436a5a62d072f5269b2136c214d5084e79fea7cca02d98628b7e8b31966"
+        },
+        {
+          "file": "decoration.js",
+          "source": "src/decoration.ts",
+          "sha256": "69c4d49966f5f2497c99f76c5125d56c553cc80ff0ce665a960c716b3b93c3f5"
+        },
+        {
+          "file": "dialog.js",
+          "source": "src/dialog.ts",
+          "sha256": "b48f0aaf78db572445e224b950139c2de5a092b755ae9550198ae2068fe79033"
+        },
+        {
+          "file": "docview.js",
+          "source": "src/docview.ts",
+          "sha256": "2950fbc3a97c8938ea1b092f855ad476a145133ade0109ed8eed1a56dbf18831"
+        },
+        {
+          "file": "dom.js",
+          "source": "src/dom.ts",
+          "sha256": "698a9fd13d7f57d5ef695e42dfea3c8f553186b60d225b0496ead804e7068517"
+        },
+        {
+          "file": "domchange.js",
+          "source": "src/domchange.ts",
+          "sha256": "dda938b10ade3e82bce0054874d339352bcffefa5e0ca16a0628e8e0386cae60"
+        },
+        {
+          "file": "domobserver.js",
+          "source": "src/domobserver.ts",
+          "sha256": "63acdda887c97847c887483f2cb81bcef600c76d48430d1cefb67db7cf0d7b1a"
+        },
+        {
+          "file": "domreader.js",
+          "source": "src/domreader.ts",
+          "sha256": "ceadf486a48701df7c4863604f604ce3e673efdf2d1dce252e71c51588a99174"
+        },
+        {
+          "file": "draw-selection.js",
+          "source": "src/draw-selection.ts",
+          "sha256": "87bbd417b8fdcf98eec11464e9e8e9e8be78c8536c390fba33d3eef436ce2c70"
+        },
+        {
+          "file": "dropcursor.js",
+          "source": "src/dropcursor.ts",
+          "sha256": "bc6fde604ae6f453e16e4f9cff3e4ba35636a03f107fbe0ef0852beea54dc0d6"
+        },
+        {
+          "file": "editorview.js",
+          "source": "src/editorview.ts",
+          "sha256": "26bf34dd1db4193ee04c8d4fa338bd8d6a70ad8e1257cd70f9250ad2bb8db3a2"
+        },
+        {
+          "file": "extension.js",
+          "source": "src/extension.ts",
+          "sha256": "eaa9f23493a6432e820b0bc5bfe61df1605893f8798e44dcf681ecc849acbf1e"
+        },
+        {
+          "file": "gutter.js",
+          "source": "src/gutter.ts",
+          "sha256": "6440e1970073144d27e78eb42a70af28dd13710a38c310c6b53a9d086a189d53"
+        },
+        {
+          "file": "heightmap.js",
+          "source": "src/heightmap.ts",
+          "sha256": "3a24282e0055087e25f59a74134f2f9a33dedf8114398f20f700bcdc3d3de802"
+        },
+        {
+          "file": "highlight-space.js",
+          "source": "src/highlight-space.ts",
+          "sha256": "ab758f725e2877148d26f31949f1141c62dea7500c30d61bfa8e39b2bfca27de"
+        },
+        {
+          "file": "index.js",
+          "source": "src/index.ts",
+          "sha256": "893b79167505f42c7218bc5c767b87e149462680f039d5dc71682fc4144f98ce"
+        },
+        {
+          "file": "input.js",
+          "source": "src/input.ts",
+          "sha256": "a17946df95620a2d041151855849d1de1e88e1a66f01f27463bacb1cf8e91eb4"
+        },
+        {
+          "file": "keymap.js",
+          "source": "src/keymap.ts",
+          "sha256": "4ab110dd200c71112d81b2379fd474dd6f52242fa94cf699f7ee8d8c998f2457"
+        },
+        {
+          "file": "layer.js",
+          "source": "src/layer.ts",
+          "sha256": "0db5432f068bfb125301a0d8e468c95bcd8be54ef9b814d5e786cdbee58d34c6"
+        },
+        {
+          "file": "matchdecorator.js",
+          "source": "src/matchdecorator.ts",
+          "sha256": "4a5e277e82330ff7e20fb386d686278ad852e27b4b90e602c2cb0415c9729a88"
+        },
+        {
+          "file": "panel.js",
+          "source": "src/panel.ts",
+          "sha256": "d5d9c98807a0b0e3c016018b7a61ad73ada9e5fd3603cceb954005854086a4ea"
+        },
+        {
+          "file": "placeholder.js",
+          "source": "src/placeholder.ts",
+          "sha256": "41f57254b4151879421996940f7b860ec3f813807441c09d49b744dd93cd1f42"
+        },
+        {
+          "file": "rectangular-selection.js",
+          "source": "src/rectangular-selection.ts",
+          "sha256": "245aff8a6a14b6128ee354c7e1d2ece9da775efd3ed124a1c028b618ec19c376"
+        },
+        {
+          "file": "scrollpastend.js",
+          "source": "src/scrollpastend.ts",
+          "sha256": "03c0867cd67e84d0bf063962ee7cb670686d082f0d417c752285a53f3be2dd50"
+        },
+        {
+          "file": "special-chars.js",
+          "source": "src/special-chars.ts",
+          "sha256": "06cc4875bad0f051183fd353e0d7b866e9952b77f84dd5ebfe60bb5662052dd2"
+        },
+        {
+          "file": "theme.js",
+          "source": "src/theme.ts",
+          "sha256": "29eaa6c54578b6d0c7a103cec559d5d2c63c6c0d2d1f28fddb69d1ad4e36d1d9"
+        },
+        {
+          "file": "tile.js",
+          "source": "src/tile.ts",
+          "sha256": "ff645391a178cc95bf463f533d592548cbdf07859dff429469270bf78a15e968"
+        },
+        {
+          "file": "tooltip.js",
+          "source": "src/tooltip.ts",
+          "sha256": "1960d6817dfb756265ca5bf0e2747386b54404c126a7d005773a05f23d598475"
+        },
+        {
+          "file": "viewstate.js",
+          "source": "src/viewstate.ts",
+          "sha256": "16990005944a1b73314b9f96f01ab8a27102e933f7fc58950bd036e1288c210f"
+        }
+      ]
+    },
+    {
+      "name": "@codemirror/commands",
+      "version": "6.10.3",
+      "repo": "https://github.com/codemirror/commands",
+      "commit": "6f83cb93abc81cb13993ce4805aafce45bfe2853",
+      "dir": "codemirror-commands",
+      "files": [
+        {
+          "file": "commands.js",
+          "source": "src/commands.ts",
+          "sha256": "b8b9666112d20b3da3053e18910a537eb7e8529b088c50689803c87f3c896e99"
+        },
+        {
+          "file": "comment.js",
+          "source": "src/comment.ts",
+          "sha256": "5fed0052ad47eef4b392c671122e28a93a1b010e39b11d6153951ec8b3d1f98e"
+        },
+        {
+          "file": "history.js",
+          "source": "src/history.ts",
+          "sha256": "5a59af16b84707af51f14f744f6ddbbfb70667efa271820b992f7b3b8e3c7c5d"
+        }
+      ]
+    },
+    {
+      "name": "@codemirror/language",
+      "version": "6.12.3",
+      "repo": "https://github.com/codemirror/language",
+      "commit": "f5af31eed71fa22e8c110d74e61098c0fb1c1acb",
+      "dir": "codemirror-language",
+      "files": [
+        {
+          "file": "fold.js",
+          "source": "src/fold.ts",
+          "sha256": "e69091797511a3ddfed192df4716f38a529a1438f2ca424862c75555a9e63f35"
+        },
+        {
+          "file": "highlight.js",
+          "source": "src/highlight.ts",
+          "sha256": "3a84694e2a1b3d5adcf602583da1baaa63425a4722fe7229efd8207ec278fadd"
+        },
+        {
+          "file": "indent.js",
+          "source": "src/indent.ts",
+          "sha256": "2e1fc99656e1982179e411d89092f8249af697e08e9e1401bf399e849c6198a4"
+        },
+        {
+          "file": "index.js",
+          "source": "src/index.ts",
+          "sha256": "3342ddecb135de26fc16af05e3362b35b4563f403d5f5a3be7b22236e920903d"
+        },
+        {
+          "file": "isolate.js",
+          "source": "src/isolate.ts",
+          "sha256": "9ce65b3d64fa690f9848730936d2a00a51a0c633d1571690f8690693bc0b363b"
+        },
+        {
+          "file": "language.js",
+          "source": "src/language.ts",
+          "sha256": "724015b072ee93bc5e38c90d8d31a914e93ba0d192ede16d3ac6c9b47cf95fae"
+        },
+        {
+          "file": "matchbrackets.js",
+          "source": "src/matchbrackets.ts",
+          "sha256": "c6741c8534b2c03b33a5f9a0cc9064b6d356464fe624956d21d24ba4338e36ac"
+        },
+        {
+          "file": "stream-parser.js",
+          "source": "src/stream-parser.ts",
+          "sha256": "ce0e9de8a41457e374705ca84a9e99c2cf17572e0de75a3de40dcbb7ecb5749a"
+        },
+        {
+          "file": "stringstream.js",
+          "source": "src/stringstream.ts",
+          "sha256": "4c58e891e4dc0f32c36579a932e81b8cc9f003dba1f97463f059b5501755f71e"
+        }
+      ]
+    },
+    {
+      "name": "@codemirror/search",
+      "version": "6.6.0",
+      "repo": "https://github.com/codemirror/search",
+      "commit": "502b2e43fecbb4b49f631e1ba5dce05d1ad493ae",
+      "dir": "codemirror-search",
+      "files": [
+        {
+          "file": "cursor.js",
+          "source": "src/cursor.ts",
+          "sha256": "257167cf22f61e27aa04e2e9af718cd7e3adf41d4208bce76ca065c4bc444260"
+        },
+        {
+          "file": "goto-line.js",
+          "source": "src/goto-line.ts",
+          "sha256": "ac38d91e1a0693ad3cdf8147bafeca05241213a057fb29ca6e298fc51df74f1b"
+        },
+        {
+          "file": "regexp.js",
+          "source": "src/regexp.ts",
+          "sha256": "e98960f1e062001bcfa23ddbf37e9f9171c23c6f8526caff3792e3005d70211d"
+        },
+        {
+          "file": "search.js",
+          "source": "src/search.ts",
+          "sha256": "bc62070cb1e929ef168d9eaea1dcc849f15533d1f71714cd4589dbb4c07c82f7"
+        },
+        {
+          "file": "selection-match.js",
+          "source": "src/selection-match.ts",
+          "sha256": "6ac8a253a27526c7f282f25a1786ae6c1a891930a7708ba8db58a1aaa40641da"
+        }
+      ]
+    },
+    {
+      "name": "@codemirror/autocomplete",
+      "version": "6.20.1",
+      "repo": "https://github.com/codemirror/autocomplete",
+      "commit": "7cbf7fd3b8126fd2b8f3d29a0cb150ac31506fd1",
+      "dir": "codemirror-autocomplete",
+      "files": [
+        {
+          "file": "closebrackets.js",
+          "source": "src/closebrackets.ts",
+          "sha256": "f6299ee1ce40b634858e47459f37d642724f55fde02a655a6ce8023e4528f2c2"
+        },
+        {
+          "file": "completion.js",
+          "source": "src/completion.ts",
+          "sha256": "16806785db6f5e722fb8cd0d1bb49e417748b33172a08e19abba01c59d036928"
+        },
+        {
+          "file": "config.js",
+          "source": "src/config.ts",
+          "sha256": "463ccdad9a60c5732ee162f728c119567c980bc059e588723db2cea79b2d7e40"
+        },
+        {
+          "file": "filter.js",
+          "source": "src/filter.ts",
+          "sha256": "ba7a0bad7e20ee618dab82e6b006b118811a6a6ea057568df8580739ddc69a7e"
+        },
+        {
+          "file": "index.js",
+          "source": "src/index.ts",
+          "sha256": "e078c6d853bca9700edac8b796b30f21da7304041e5697cae7ef56a5f588e106"
+        },
+        {
+          "file": "snippet.js",
+          "source": "src/snippet.ts",
+          "sha256": "9ba6cb1e5c2a49d9d20c736ddb6199b7c89699d742d84beea02c92107db0697b"
+        },
+        {
+          "file": "state.js",
+          "source": "src/state.ts",
+          "sha256": "62d06ecc561a0298ba7c9da8bf5f5f3dafa781a41a07ff7c024c35665a6a84d5"
+        },
+        {
+          "file": "theme.js",
+          "source": "src/theme.ts",
+          "sha256": "f27133d588e8f05ae3582dc31127c01686f74c4d49a78c27e717f4c71e31bd40"
+        },
+        {
+          "file": "tooltip.js",
+          "source": "src/tooltip.ts",
+          "sha256": "ff6f1286812cdf3b09a481f9dc6ab7970e14c1672f94fd16dac3a860e8aaf65b"
+        },
+        {
+          "file": "view.js",
+          "source": "src/view.ts",
+          "sha256": "bd8c8ea4d61e9f7983ec3fc93e94332a72823d439fc661a6224046d1c70e1a4f"
+        },
+        {
+          "file": "word.js",
+          "source": "src/word.ts",
+          "sha256": "fa0694adf244926f1e2f305aebddaa29fba427a249bc057d1d10839004ca5614"
+        }
+      ]
+    },
+    {
+      "name": "@codemirror/lint",
+      "version": "6.9.5",
+      "repo": "https://github.com/codemirror/lint",
+      "commit": "296d74376596acd4c7aa4cd1cf00e877cdd2ff52",
+      "dir": "codemirror-lint",
+      "files": [
+        {
+          "file": "lint.js",
+          "source": "src/lint.ts",
+          "sha256": "44baa7450224db28ad7b36e29da299494fb7f923fdcb7e7d445ac301a73f5163"
+        }
+      ]
+    },
+    {
+      "name": "codemirror",
+      "version": "6.0.2",
+      "repo": "https://github.com/codemirror/basic-setup",
+      "commit": "76462c05acb10fe77e0f04edd7fcddfeb9987abd",
+      "dir": "codemirror-basic-setup",
+      "files": [
+        {
+          "file": "codemirror.js",
+          "source": "src/codemirror.ts",
+          "sha256": "cf42f5a8c0d1df03642f2e82165ea6a654bda211c66d3fb635a2ca9942a2ba3d"
+        }
+      ]
+    },
+    {
+      "name": "@codemirror/legacy-modes",
+      "version": "6.5.2",
+      "repo": "https://github.com/codemirror/legacy-modes",
+      "commit": "693b4a3131352087ec6eed5e4b87094e45f86db5",
+      "dir": "codemirror-legacy-modes",
+      "files": [
+        {
+          "file": "mode/octave.js",
+          "source": "mode/octave.js",
+          "sha256": "31116f7d1424838414843e7ef1579be4bbce76777c779e44650205a663132b03"
+        }
+      ]
+    },
+    {
+      "name": "@lezer/common",
+      "version": "1.5.2",
+      "repo": "https://github.com/lezer-parser/common",
+      "commit": "de5f96276a2954c249de1475e8b03f79c20d9ce4",
+      "dir": "lezer-common",
+      "files": [
+        {
+          "file": "index.js",
+          "source": "src/index.ts",
+          "sha256": "aade18f225081b299fc240718df73e6cd2605102cd4bd6ee670a2cf475506050"
+        },
+        {
+          "file": "mix.js",
+          "source": "src/mix.ts",
+          "sha256": "033e0cc02cf6878eb2de34a306cf622dbb76998c4d9cf662f67209d9f07858ff"
+        },
+        {
+          "file": "parse.js",
+          "source": "src/parse.ts",
+          "sha256": "48a4d490242000c4036d641db41bbb7404173e6f42fd73792d386c60393fe8f2"
+        },
+        {
+          "file": "tree.js",
+          "source": "src/tree.ts",
+          "sha256": "78383c73a9e0324a3e8591a3b205d1dc28697ce1d651a64fa25f58e2f8626e3c"
+        }
+      ]
+    },
+    {
+      "name": "@lezer/highlight",
+      "version": "1.2.3",
+      "repo": "https://github.com/lezer-parser/highlight",
+      "commit": "37e3eef517edd8e8dc8790419d04b61a7ac28420",
+      "dir": "lezer-highlight",
+      "files": [
+        {
+          "file": "highlight.js",
+          "source": "src/highlight.ts",
+          "sha256": "992be497255083de10dcda9941c2c694b8a332649b6624eed3cff23ab948230f"
+        }
+      ]
+    },
+    {
+      "name": "@lezer/lr",
+      "version": "1.4.8",
+      "repo": "https://github.com/lezer-parser/lr",
+      "commit": "f81d6a25c3482aa7fc12434e9adea9d75c56ad08",
+      "dir": "lezer-lr",
+      "files": [
+        {
+          "file": "constants.js",
+          "source": "src/constants.ts",
+          "sha256": "403333c0fa21fd9322c5eefbfa26e7acd996a36312150a901691ec87a9d9dd8e"
+        },
+        {
+          "file": "decode.js",
+          "source": "src/decode.ts",
+          "sha256": "96b32e181dd38c9d13e1292fb18d0310c900f30c9ce1f1b59af82136ba896f93"
+        },
+        {
+          "file": "index.js",
+          "source": "src/index.ts",
+          "sha256": "6ee68de2f8599a733dc6c9f98dfc36ca8b9438cc54c7600b9c48b7903f3d4bd2"
+        },
+        {
+          "file": "parse.js",
+          "source": "src/parse.ts",
+          "sha256": "ec8160d9d3f71084c4e07aee9cf99fb6d0b2d41c3193f58830e0ffd1c19d384d"
+        },
+        {
+          "file": "stack.js",
+          "source": "src/stack.ts",
+          "sha256": "d646f44c4f1a5fe5ef50c2b2fe03197b76b91df0954576f56b2c399f23e5ce3d"
+        },
+        {
+          "file": "token.js",
+          "source": "src/token.ts",
+          "sha256": "579c00761120a879e270df98476aa832cc1e1094481cfa6cf95886029234c65d"
+        }
+      ]
+    },
+    {
+      "name": "style-mod",
+      "version": "4.1.3",
+      "repo": "https://github.com/marijnh/style-mod",
+      "commit": "f8a0376473b604184916ef2ae4f28edfaf653849",
+      "dir": "style-mod",
+      "files": [
+        {
+          "file": "style-mod.js",
+          "source": "src/style-mod.js",
+          "sha256": "43690e452046d6a355a1a9211c1b48aab605613ab63c0aff13f585e742e66c83"
+        }
+      ]
+    },
+    {
+      "name": "w3c-keyname",
+      "version": "2.2.8",
+      "repo": "https://github.com/marijnh/w3c-keyname",
+      "commit": "5ea93b04bb62230c7de4165e3a9b5c840f05cd44",
+      "dir": "w3c-keyname",
+      "files": [
+        {
+          "file": "index.js",
+          "source": "index.js",
+          "sha256": "b649dec4f01c7c5eb05be4641b5b698c6938231ee50b38e17a2f0f822ca3df2e"
+        }
+      ]
+    },
+    {
+      "name": "crelt",
+      "version": "1.0.6",
+      "repo": "https://github.com/marijnh/crelt",
+      "commit": "25eabb104d50e160cd4e4acd9eed2eacb32b332b",
+      "dir": "crelt",
+      "files": [
+        {
+          "file": "index.js",
+          "source": "index.js",
+          "sha256": "924800defa2bf95a0bfd16dde589ecebbcd9e36b03635274da84968c77a3721e"
+        }
+      ]
+    },
+    {
+      "name": "@marijn/find-cluster-break",
+      "version": "1.0.2",
+      "repo": "https://github.com/marijnh/find-cluster-break",
+      "commit": "b0b1f10aa0c131cf53f2dc347a09544b4ae87324",
+      "dir": "find-cluster-break",
+      "files": [
+        {
+          "file": "index.js",
+          "source": "src/index.js",
+          "sha256": "b388956e964931f9de2e984e0f236f88c33c1e2e7f34f83d01f3676e6c47b616"
+        }
+      ]
+    }
+  ]
+}

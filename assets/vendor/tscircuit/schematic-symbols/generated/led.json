@@ -1,0 +1,213 @@
+{
+  "paths": {
+    "path45": {
+      "type": "path",
+      "points": [
+        {
+          "x": 0.14,
+          "y": 0
+        },
+        {
+          "x": -0.13,
+          "y": -0.14
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path1-8": {
+      "type": "path",
+      "points": [
+        {
+          "x": 0.13,
+          "y": 0
+        },
+        {
+          "x": 0.54,
+          "y": 0
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path46": {
+      "type": "path",
+      "points": [
+        {
+          "x": -0.13,
+          "y": 0.13
+        },
+        {
+          "x": 0.14,
+          "y": 0
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path47": {
+      "type": "path",
+      "points": [
+        {
+          "x": -0.13,
+          "y": -0.14
+        },
+        {
+          "x": -0.13,
+          "y": 0.13
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path48": {
+      "type": "path",
+      "points": [
+        {
+          "x": 0.14,
+          "y": 0.13
+        },
+        {
+          "x": 0.14,
+          "y": -0.14
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path49": {
+      "type": "path",
+      "points": [
+        {
+          "x": -0.13,
+          "y": 0
+        },
+        {
+          "x": -0.54,
+          "y": 0
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path25": {
+      "type": "path",
+      "points": [
+        {
+          "x": 0.16,
+          "y": 0.29
+        },
+        {
+          "x": 0.25,
+          "y": 0.3
+        },
+        {
+          "x": 0.22,
+          "y": 0.21
+        }
+      ],
+      "color": "primary",
+      "fill": true
+    },
+    "path78": {
+      "type": "path",
+      "points": [
+        {
+          "x": 0.08,
+          "y": 0.17
+        },
+        {
+          "x": 0.09,
+          "y": 0.17
+        },
+        {
+          "x": 0.21,
+          "y": 0.27
+        },
+        {
+          "x": 0.21,
+          "y": 0.27
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path25-0": {
+      "type": "path",
+      "points": [
+        {
+          "x": -0.02,
+          "y": 0.31
+        },
+        {
+          "x": 0.08,
+          "y": 0.32
+        },
+        {
+          "x": 0.04,
+          "y": 0.23
+        }
+      ],
+      "color": "primary",
+      "fill": true
+    },
+    "path78-6": {
+      "type": "path",
+      "points": [
+        {
+          "x": -0.1,
+          "y": 0.19
+        },
+        {
+          "x": -0.09,
+          "y": 0.2
+        },
+        {
+          "x": 0.04,
+          "y": 0.29
+        },
+        {
+          "x": 0.04,
+          "y": 0.29
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    }
+  },
+  "texts": {
+    "bottom1": {
+      "type": "text",
+      "text": "{VAL}",
+      "x": 0,
+      "y": -0.21
+    },
+    "right1": {
+      "type": "text",
+      "text": "{REF}",
+      "x": 0,
+      "y": 0.41
+    }
+  },
+  "refblocks": {
+    "left1": {
+      "x": -0.54,
+      "y": 0
+    },
+    "right1": {
+      "x": 0.54,
+      "y": 0
+    }
+  },
+  "bounds": {
+    "minX": -0.56,
+    "maxX": 0.56,
+    "minY": -0.32,
+    "maxY": 0.32,
+    "width": 1.13,
+    "height": 0.65,
+    "centerX": 0,
+    "centerY": 0
+  },
+  "circles": {}
+}

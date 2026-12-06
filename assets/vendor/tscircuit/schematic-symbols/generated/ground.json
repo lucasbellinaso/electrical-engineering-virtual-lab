@@ -1,0 +1,89 @@
+{
+  "paths": {
+    "path1": {
+      "type": "path",
+      "points": [
+        {
+          "x": -0.29,
+          "y": 0.01
+        },
+        {
+          "x": 0.04,
+          "y": 0
+        }
+      ],
+      "color": "primary",
+      "fill": true
+    },
+    "path2": {
+      "type": "path",
+      "points": [
+        {
+          "x": 0.04,
+          "y": -0.22
+        },
+        {
+          "x": 0.04,
+          "y": 0.22
+        }
+      ],
+      "color": "primary",
+      "fill": true
+    },
+    "path3": {
+      "type": "path",
+      "points": [
+        {
+          "x": 0.12,
+          "y": -0.17
+        },
+        {
+          "x": 0.12,
+          "y": 0.17
+        }
+      ],
+      "color": "primary",
+      "fill": true
+    },
+    "path4": {
+      "type": "path",
+      "points": [
+        {
+          "x": 0.19,
+          "y": -0.06
+        },
+        {
+          "x": 0.19,
+          "y": 0.06
+        }
+      ],
+      "color": "primary",
+      "fill": true
+    }
+  },
+  "texts": {
+    "right1": {
+      "type": "text",
+      "text": "{REF}",
+      "x": 0.31,
+      "y": -0.02
+    }
+  },
+  "refblocks": {
+    "left1": {
+      "x": -0.29,
+      "y": 0.01
+    }
+  },
+  "bounds": {
+    "minX": -0.31,
+    "maxX": 0.31,
+    "minY": -0.22,
+    "maxY": 0.22,
+    "width": 0.62,
+    "height": 0.45,
+    "centerX": 0,
+    "centerY": 0
+  },
+  "circles": {}
+}

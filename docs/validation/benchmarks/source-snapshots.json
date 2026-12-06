@@ -1,0 +1,25 @@
+{
+  "schema": "eevl-source-snapshots/1",
+  "records": [
+    {
+      "evidence": "spice-lu-evidence.json",
+      "path": "spice-lu-sources.json.gz",
+      "sha256": "3e6bb510d61e197900aecf8051c3f3cdd62bcd6ada8e2d5cd8a767fa9bbd73a3"
+    },
+    {
+      "evidence": "sparse-integration-evidence.json",
+      "path": "sparse-integration-sources.json.gz",
+      "sha256": "a43069b6782973362c0e7326df1f9dca50aaa1dcca4575243282030cb5259f3b"
+    },
+    {
+      "evidence": "linear-dc-evidence.json",
+      "path": "linear-dc-sources.json.gz",
+      "sha256": "4d4503d0aa06236aef5034ced5e6a59f44a870f050bcf2123e67a52f6586811f"
+    },
+    {
+      "evidence": "linear-dc-topology-evidence.json",
+      "path": "linear-dc-topology-sources.json.gz",
+      "sha256": "af5d7be93ee72495f122ac47bb3bee1e83c94dedd4f1efa23267536a17dc29c6"
+    }
+  ]
+}

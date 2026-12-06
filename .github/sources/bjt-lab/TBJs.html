@@ -1,0 +1,638 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="author" content="Renan Duarte">
+<meta name="description" content="Laboratório interativo do transistor bipolar de junção (NPN e PNP): elétrons e lacunas, portadores majoritários e minoritários, injeção, difusão, recombinação, corrente de fuga, regiões de operação e curvas características.">
+<title>Laboratório de TBJs</title>
+<style>
+/* Layout: controles no topo; seção transversal animada e relações de corrente à esquerda, leituras e curvas à direita. */
+:root{
+  --bg:#eef2f6; --surface:#ffffff; --fg:#152030; --muted:#566275; --line:#d3dbe5;
+  --accent:#1c4f9e; --accent-soft:#dbe6f6; --op:#d9631e; --ac:#0f8a6a; --warn:#b42318; --grid:#e6ebf1;
+  --n:#a8daf0; --nplus:#67bfe6; --p:#d3d6dc; --pplus:#aab0ba; --dep:#f7f9fb; --metal:#4b525c;
+  --e:#0d3a7a; --h:#c0392b; --ion:#7c8796;
+  --f-disp:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --f-body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0d131b; --surface:#151e2a; --fg:#e4eaf2; --muted:#94a1b3; --line:#2a3646;
+  --accent:#7fb0ff; --accent-soft:#1d2d47; --op:#ff9a52; --ac:#4fd1a5; --warn:#ff7b72; --grid:#1f2a38;
+  --n:#1e5a78; --nplus:#2b7eaa; --p:#3a414b; --pplus:#58606c; --dep:#1b232e; --metal:#8b939e;
+  --e:#bfe9ff; --h:#ff8273; --ion:#7d8a9c; color-scheme:dark }}
+:root[data-theme="dark"]{
+  --bg:#0d131b; --surface:#151e2a; --fg:#e4eaf2; --muted:#94a1b3; --line:#2a3646;
+  --accent:#7fb0ff; --accent-soft:#1d2d47; --op:#ff9a52; --ac:#4fd1a5; --warn:#ff7b72; --grid:#1f2a38;
+  --n:#1e5a78; --nplus:#2b7eaa; --p:#3a414b; --pplus:#58606c; --dep:#1b232e; --metal:#8b939e;
+  --e:#bfe9ff; --h:#ff8273; --ion:#7d8a9c; color-scheme:dark }
+*{box-sizing:border-box}
+html{color-scheme:light}body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 32px}
+.wrap{max-width:1320px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px}
+h1{font-family:var(--f-disp);font-weight:600;font-size:clamp(24px,3.2vw,34px);line-height:1.1;margin:2px 0 0;text-wrap:balance}
+.hsub{color:var(--muted);font-size:14px;margin-top:4px}
+.hright{display:flex;flex-direction:column;align-items:stretch;gap:8px;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:6px}
+.tools{display:flex;gap:8px 12px;flex-wrap:wrap;justify-content:space-between;align-items:center;padding:0 4px 2px}
+.sel.hsel{display:flex;align-items:center;gap:12px;flex:1 1 320px;min-width:0}.sel.hsel label{display:inline;margin:0;font-size:14px;color:var(--muted);white-space:nowrap}.sel.hsel select{flex:1 1 auto;min-width:0;max-width:none}
+.tbtns{display:flex;gap:8px;flex-wrap:wrap}
+nav.tabs{display:flex;gap:4px;background:var(--bg);border-radius:9px;padding:4px;flex-wrap:wrap}nav.tabs a{flex:1 1 auto;text-align:center}
+nav.tabs a,.seg button{font-family:var(--f-disp);font-weight:500;font-size:15px;color:var(--muted);text-decoration:none;padding:7px 14px;border-radius:7px;background:transparent;border:0;cursor:pointer}
+nav.tabs a:hover,.seg button:hover{color:var(--fg)}
+nav.tabs a[aria-current="page"],.seg button[aria-pressed="true"]{background:var(--accent);color:var(--surface)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--op);outline-offset:2px}
+.seg{display:inline-flex;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:3px;flex-wrap:wrap}
+.seg button{font-size:14px;padding:5px 11px}
+main{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:16px;align-items:start}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.ptitle{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ptitle h2{font-family:var(--f-disp);font-weight:600;font-size:18px;margin:0}
+.ptitle span.s{font-size:13px;color:var(--muted)}
+canvas{display:block;width:100%;max-width:100%}
+#dev{aspect-ratio:600/345}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px;border:1px solid var(--line)}
+.legend .dot{border-radius:50%;width:8px;height:8px;border:0;vertical-align:1px}
+.legend .ring{border-radius:50%;width:12px;height:12px;border:2px solid var(--op);background:transparent;vertical-align:-2px}
+.legend .fl{border-radius:50%;width:12px;height:12px;background:transparent;vertical-align:-2px}
+.note{font-size:13px;color:var(--muted);margin:0}
+.readouts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ro{background:var(--surface);padding:8px 10px;min-width:0}
+.ro .k{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ro .v{font-family:var(--f-mono);font-size:18px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ro .v small{font-size:12px;color:var(--muted);margin-left:3px}
+.ro.region .v,.ro.jn .v{font-family:var(--f-disp);font-size:17px}
+.ro.region[data-r="sat"] .v{color:var(--op)}
+.ro.region[data-r="cut"] .v,.ro.region[data-r="open"] .v{color:var(--muted)}
+.ro.region[data-r="act"] .v{color:var(--ac)}
+.ro.jn[data-j="d"] .v{color:var(--ac)}.ro.jn[data-j="r"] .v{color:var(--warn)}
+.ro.param{background:var(--bg)}
+.caption{background:var(--accent-soft);border-radius:12px;padding:12px 14px;font-size:15px;min-height:96px}
+.caption .tag{font-family:var(--f-mono);font-size:12px;color:var(--accent);letter-spacing:.04em;display:block;margin-bottom:2px;text-transform:uppercase}
+.caption ol{margin:4px 0 4px;padding-left:20px}.caption li{margin:2px 0}
+.charts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:12px}
+.charts figure{margin:0;min-width:0}
+figcaption{font-size:13px;color:var(--muted);margin-bottom:4px}
+#cIn{aspect-ratio:.86/1}
+#cOut{aspect-ratio:1.16/1}
+/* equações */
+.steps{display:flex;flex-direction:column;gap:12px}
+.st{border-left:3px solid var(--accent);padding:2px 0 2px 12px}
+.st h3{font-family:var(--f-disp);font-weight:600;font-size:15px;margin:0 0 4px;color:var(--accent)}
+.st .m{overflow-x:auto;overflow-y:hidden;padding:2px 0;display:flex;flex-wrap:wrap;justify-content:center;column-gap:1.6em;row-gap:6px}
+.st math{font-size:17px}
+.st p{margin:4px 0 0;font-size:14px}
+/* controles */
+.controls{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px 24px;align-items:start}
+fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;min-width:0}
+legend{font-family:var(--f-disp);font-weight:600;font-size:16px;padding:0;margin-bottom:2px}
+.fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 20px}
+.slider label{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px;margin-bottom:2px}
+.slider label b{font-family:var(--f-mono);font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.slider.off{opacity:.45}
+input[type=range]{width:100%;accent-color:var(--accent);margin:0}
+select{font-family:var(--f-body);font-size:14px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);max-width:100%}
+button.btn{font-family:var(--f-disp);font-weight:600;font-size:15px;border-radius:8px;padding:7px 14px;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:var(--surface)}
+button.btn.ghost{background:transparent;color:var(--accent)}
+details.howto{padding:10px 16px}details.howto summary{font-family:var(--f-disp);font-weight:600;font-size:16px;cursor:pointer;color:var(--accent)}details.howto[open] summary{margin-bottom:8px}
+.howto .intro{font-size:14.5px}.howto .intro p{margin:0 0 8px}.howto dl{margin:0;display:grid;grid-template-columns:minmax(0,max-content) minmax(0,1fr);gap:4px 14px}.howto dt{font-weight:600}.howto dd{margin:0}
+.refs{margin:4px 0 10px;padding-left:20px}.refs li{margin:2px 0}.ainote{color:var(--muted);font-size:13.5px}
+.about{font-size:13px;color:var(--muted)}
+.about p{margin:0 0 4px}
+sub{font-size:.72em}
+@media (max-width:1000px){main{grid-template-columns:minmax(0,1fr)}.col{display:contents}#pDev{order:1}.readouts{order:2}#cap{order:3}#pCh{order:4}#pEq{order:5}.controls{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:560px){.tools{width:100%}.sel.hsel{flex:1 1 100%;flex-wrap:wrap;gap:4px 12px}.sel.hsel select{width:100%}header,.hright{min-width:0}body{font-size:14px}.panel{padding:11px}nav.tabs a{padding:6px 9px;font-size:14px}.ro .v{font-size:15px}.ro.region .v,.ro.jn .v{font-size:15px}.readouts{grid-template-columns:repeat(2,minmax(0,1fr))}.charts{grid-template-columns:minmax(0,1fr)}.fgrid{grid-template-columns:minmax(0,1fr)}.st math{font-size:15px}.st{padding-left:9px}.howto dl{grid-template-columns:minmax(0,1fr)}.howto dd{margin-bottom:6px}.seg button{font-size:13px;padding:5px 8px}}
+html.embed body{padding-block:12px 12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1 id="h1">Transistor bipolar de junção NPN</h1>
+      <div class="hsub">Elétrons e lacunas, portadores majoritários e minoritários, injeção, difusão, recombinação, regiões de operação e curvas características</div>
+    </div>
+    <div class="hright">
+      <nav class="tabs" aria-label="Tipo de transistor">
+        <a href="#npn" data-t="npn">TBJ NPN</a>
+        <a href="#pnp" data-t="pnp">TBJ PNP</a>
+      </nav>
+      <div class="tools">
+        <div class="sel hsel"><label for="preset">Situação</label>
+          <select id="preset">
+            <option value="">Escolha uma situação para estudar…</option>
+            <option value="be">1. Só a junção B-E, diretamente polarizada</option>
+            <option value="cb">2. Só a junção C-B, reversamente polarizada</option>
+            <option value="act">3. As duas juntas: região ativa</option>
+            <option value="cut">4. Corte: as duas junções reversas</option>
+            <option value="sat">5. Saturação: as duas junções diretas</option>
+            <option value="early">6. Efeito Early: V_CE alto na região ativa</option>
+            <option value="hot">7. Corrente de fuga I_CBO a 100 °C</option>
+          </select>
+        </div>
+        <div class="tbtns">
+          <button class="btn ghost" id="bPause" aria-pressed="false" title="Pausar ou retomar a animação">Pausar</button>
+          <button class="btn ghost" id="bTheme" title="Alternar tema claro/escuro">Tema</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section class="panel controls" id="controls">
+    <fieldset>
+      <legend>Fontes</legend>
+      <div class="seg" role="group" aria-label="Fontes ligadas" id="segMode">
+        <button data-mode="both" aria-pressed="true">As duas fontes</button>
+        <button data-mode="be" aria-pressed="false">Só B-E (coletor aberto)</button>
+        <button data-mode="cb" aria-pressed="false">Só C-B (emissor aberto)</button>
+      </div>
+      <div class="fgrid">
+        <div class="slider" id="wV1"><label for="sV1"><span id="lV1n">Tensão base-emissor V<sub>BE</sub></span><b id="lV1">0,70 V</b></label><input id="sV1" type="range" min="-1" max="0.76" step="0.005" value="0.7"></div>
+        <div class="slider" id="wV2"><label for="sV2"><span id="lV2n">Tensão coletor-emissor V<sub>CE</sub></span><b id="lV2">5,00 V</b></label><input id="sV2" type="range" min="0" max="12" step="0.05" value="5"></div>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Transistor</legend>
+      <div class="fgrid">
+        <div class="slider"><label for="sBeta"><span>Ganho β (nominal)</span><b id="lBeta">100</b></label><input id="sBeta" type="range" min="40" max="300" step="5" value="100"></div>
+        <div class="slider"><label for="sT"><span>Temperatura</span><b id="lT">25 °C</b></label><input id="sT" type="range" min="-20" max="125" step="1" value="25"></div>
+      </div>
+    </fieldset>
+  </section>
+
+  <details class="panel howto"><summary>Como usar e conceitos</summary><div class="intro">
+    <p>Escolha o tipo (NPN ou PNP) nas abas e mova as tensões. A seção transversal mostra cada portador de carga: os pontos azuis são elétrons livres e os círculos com “+” são lacunas. Um contorno laranja marca o portador que está como <b>minoritário</b> na região em que se encontra. As setas nos fios indicam o sentido convencional das correntes, com espessura que cresce com a corrente. Use o menu <b>Situação</b> para seguir a sequência sugerida: primeiro cada junção sozinha, depois as duas juntas e as regiões de operação.</p>
+    <dl>
+      <dt>Portador majoritário</dt><dd>O tipo de portador que a dopagem fornece em abundância: elétrons no material n, lacunas no material p.</dd>
+      <dt>Portador minoritário</dt><dd>O outro tipo, presente em pequena quantidade (gerado termicamente) ou injetado vindo de uma região vizinha. Um elétron que entra numa base p é minoritário lá.</dd>
+      <dt>Região de depleção</dt><dd>Faixa junto a cada junção sem portadores livres, só com íons fixos (⊕ doadores no lado n, ⊖ aceitadores no lado p). Estreita na polarização direta, larga na reversa, e avança mais no lado menos dopado.</dd>
+      <dt>Injeção</dt><dd>Com a junção diretamente polarizada, a barreira de potencial cai e os majoritários de um lado atravessam para o outro, onde passam a ser minoritários.</dd>
+      <dt>Difusão</dt><dd>Movimento aleatório dos portadores da região onde estão concentrados para onde há poucos. É assim que os minoritários injetados atravessam a base.</dd>
+      <dt>Deriva (arraste)</dt><dd>Movimento causado pelo campo elétrico. Na depleção de uma junção reversa, o campo varre os minoritários que chegam à borda para o outro lado.</dd>
+      <dt>Recombinação</dt><dd>Um elétron livre ocupa uma lacuna e os dois deixam de conduzir (clarão laranja). Cada recombinação na base precisa ser reposta pelo terminal da base: isso é parte de I<sub>B</sub>.</dd>
+      <dt>Geração térmica</dt><dd>A agitação térmica quebra ligações e cria pares elétron-lacuna (clarão azul). Os pares criados perto da junção C-B formam a corrente de fuga I<sub>CBO</sub>.</dd>
+    </dl>
+  </div></details>
+
+  <main>
+    <div class="col">
+      <section class="panel" id="pDev">
+        <div class="ptitle"><h2>Seção transversal</h2><span class="s" id="devsub">fora de escala: a base real é cerca de 150 vezes mais fina que as camadas externas</span></div>
+        <canvas id="dev" aria-label="Seção transversal animada do transistor, com portadores de carga"></canvas>
+        <div class="legend" id="legend"></div>
+        <p class="note">Proporções qualitativas: a fração de portadores que se recombina na base está exagerada para ficar visível (na prática é cerca de 1/β), e a taxa de partículas cresce com o logaritmo da corrente.</p>
+      </section>
+      <section class="panel" id="pEq" aria-label="Relações de corrente">
+        <div class="ptitle"><h2>Relações de corrente</h2><span class="s">valores do ponto atual</span></div>
+        <div class="steps" id="eqs"></div>
+      </section>
+    </div>
+    <div class="col">
+      <div class="readouts" aria-live="polite">
+        <div class="ro"><div class="k" id="kV1">V<sub>BE</sub></div><div class="v" id="rV1">—</div></div>
+        <div class="ro"><div class="k" id="kV2">V<sub>CE</sub></div><div class="v" id="rV2">—</div></div>
+        <div class="ro"><div class="k" id="kV3">V<sub>BC</sub></div><div class="v" id="rV3">—</div></div>
+        <div class="ro region" id="rRegBox"><div class="k">Região de operação</div><div class="v" id="rReg">—</div></div>
+        <div class="ro"><div class="k">I<sub>E</sub></div><div class="v" id="rIe">—</div></div>
+        <div class="ro"><div class="k">I<sub>B</sub></div><div class="v" id="rIb">—</div></div>
+        <div class="ro"><div class="k">I<sub>C</sub></div><div class="v" id="rIc">—</div></div>
+        <div class="ro"><div class="k">I<sub>CBO</sub> (fuga)</div><div class="v" id="rIcbo">—</div></div>
+        <div class="ro jn" id="rJbeBox"><div class="k">Junção base-emissor</div><div class="v" id="rJbe">—</div></div>
+        <div class="ro jn" id="rJbcBox"><div class="k">Junção coletor-base</div><div class="v" id="rJbc">—</div></div>
+        <div class="ro param"><div class="k">α = I<sub>C</sub>/I<sub>E</sub></div><div class="v" id="rAlpha">—</div></div>
+        <div class="ro param"><div class="k">β<sub>CC</sub> = I<sub>C</sub>/I<sub>B</sub></div><div class="v" id="rBeta">—</div></div>
+      </div>
+      <div class="caption" id="cap"></div>
+      <section class="panel" id="pCh">
+        <div class="ptitle"><h2>Curvas características (emissor comum)</h2></div>
+        <div class="charts">
+          <figure><figcaption id="fcIn">Entrada I<sub>B</sub> × V<sub>BE</sub></figcaption><canvas id="cIn" aria-label="Curva característica de entrada"></canvas></figure>
+          <figure><figcaption id="fcOut">Saída I<sub>C</sub> × V<sub>CE</sub>, para vários I<sub>B</sub></figcaption><canvas id="cOut" aria-label="Curvas características de saída"></canvas></figure>
+        </div>
+        <p class="note" id="chNote"></p>
+      </section>
+    </div>
+  </main>
+
+  <section class="panel about">
+    <p><b>Modelo.</b> Correntes calculadas pelo modelo de Ebers-Moll (forma de transporte) com I<sub>S</sub> = 5 fA a 25 °C, β<sub>R</sub> = 1, efeito Early (V<sub>A</sub> = 80 V) e corrente de fuga I<sub>CBO</sub> = 5 nA a 25 °C, que dobra a cada 10 °C. A tensão térmica V<sub>T</sub> = kT/q e I<sub>S</sub> variam com a temperatura (V<sub>BE</sub> cai cerca de 2 mV/°C para a mesma corrente). As larguras das regiões de depleção seguem √(V<sub>0</sub> − V) com V<sub>0</sub> = 0,75 V. O PNP usa os mesmos números com todas as polaridades invertidas e os papéis de elétrons e lacunas trocados.</p>
+    <p><b>Referências</b></p>
+    <ul class="refs">
+      <li>BOYLESTAD, R. L.; NASHELSKY, L. <i>Dispositivos Eletrônicos e Teoria de Circuitos</i>. 11ª ed. Pearson, 2013.</li>
+      <li>RAZAVI, B. <i>Fundamentos de Microeletrônica</i>. 2ª ed. Grupo GEN, 2017.</li>
+      <li>SEDRA, A. S. <i>Microeletrônica</i>. 5ª ed. Prentice-Hall do Brasil (Pearson), 2011.</li>
+      <li>MALVINO, A. P. <i>Eletrônica: diodos, transistores e amplificadores</i>. 7ª ed. São Paulo: AMGH, 2011.</li>
+    </ul>
+    <p><b>Autoria:</b> Renan Duarte.</p>
+    <p class="ainote">Código, gráficos e animações gerados com auxílio de IA.</p>
+  </section>
+</div>
+
+<script>
+(()=>{
+try{if(window.self!==window.top)document.documentElement.classList.add('embed');}catch(e){document.documentElement.classList.add('embed');}
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const fmt=(v,d=2)=>{if(!isFinite(v))return'—';const s=(Math.abs(v)<0.5*Math.pow(10,-d)?0:v).toFixed(d);return s.replace('.',',').replace('-','−');};
+function fmtI(a){ // corrente com unidade automática, 3 algarismos
+  const s=a<0?'−':'',x=Math.abs(a);let v,u;
+  if(x<5e-13)return['0','A'];
+  if(x>=1e-3){v=x*1e3;u='mA';}else if(x>=1e-6){v=x*1e6;u='µA';}else if(x>=1e-9){v=x*1e9;u='nA';}else{v=x*1e12;u='pA';}
+  const d=v>=100?0:v>=10?1:2;return[s+v.toFixed(d).replace('.',','),u];}
+const fI=a=>{const[v,u]=fmtI(a);return v+' '+u;};
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const gauss=()=>{let u=0;while(!u)u=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(6.2832*Math.random());};
+
+/* ---------- Física (Ebers-Moll, forma de transporte) ---------- */
+const K={IS0:5e-15,BR:1,VA:80,ICBO0:5e-9};
+function phys(T){const Tk=T+273.15,VT=8.617e-5*Tk;
+  const IS=K.IS0*Math.pow(Tk/298.15,3)*Math.exp(1.12/8.617e-5*(1/298.15-1/Tk));
+  return{VT,IS,ICBO:K.ICBO0*Math.pow(2,(T-25)/10)};}
+function em(vbe,vbc,p,beta){
+  const IF=p.IS*(Math.exp(Math.min(vbe/p.VT,40))-1),IR=p.IS*(Math.exp(Math.min(vbc/p.VT,40))-1);
+  const early=Math.max(.2,1-vbc/K.VA),IT=(IF-IR)*early;
+  const s=clamp(1-Math.exp(Math.min(vbc/p.VT,40)),0,1); // fuga só com C-B reversa
+  const ic=IT-IR/K.BR+p.ICBO*s,ib=IF/beta+IR/K.BR-p.ICBO*s;
+  return{ic,ib,ie:ic+ib,IF,IR};}
+function bisect(f,lo,hi,n=60){let flo=f(lo);for(let i=0;i<n;i++){const m=(lo+hi)/2,fm=f(m);if((fm>0)===(flo>0)){lo=m;flo=fm;}else hi=m;}return(lo+hi)/2;}
+
+/* ---------- Estado ---------- */
+const S={type:'npn',mode:'both',v1:.7,v2:5,beta:100,T:25};
+let R={};let paused=false;
+function solve(){
+  const p=phys(S.T);let vbe,vbc;
+  if(S.mode==='both'){vbe=S.v1;vbc=S.v1-S.v2;}
+  else if(S.mode==='be'){vbe=S.v1;vbc=bisect(x=>em(vbe,x,p,S.beta).ic,-15,vbe+.3);}
+  else{vbc=-S.v2;vbe=bisect(x=>-em(x,vbc,p,S.beta).ie,-2,.9);}
+  const c=em(vbe,vbc,p,S.beta);
+  let ic=c.ic,ib=c.ib,ie=c.ie;
+  if(S.mode==='be'){ic=0;ie=ib;}else if(S.mode==='cb'){ie=0;ib=-ic;}
+  const on=.5;let reg;
+  if(S.mode==='be')reg='openC';else if(S.mode==='cb')reg='openE';
+  else if(vbe>=on&&vbc<on)reg='act';else if(vbe>=on&&vbc>=on)reg='sat';else if(vbe<on&&vbc>=on)reg='rev';else reg='cut';
+  R={p,vbe,vbc,vce:vbe-vbc,ic,ib,ie,IF:c.IF,IR:c.IR,reg};
+}
+
+/* ---------- Geometria (coordenadas lógicas 600×390) ---------- */
+const LW=600,LH=345,VY=42,Y0=128,Y1=300,XE0=96,XEB=236,XBC=296,XC1=504,XL=28,XR=572,YR=360,YW=214,XBc=266;
+function geo(){
+  const wbe=20*Math.sqrt(Math.max(.05,.75-R.vbe)),wbc=17*Math.sqrt(Math.max(.05,.75-R.vbc));
+  let be_b=.85*wbe,cb_b=.25*wbc;const room=XBC-XEB-12;
+  if(be_b+cb_b>room){const k=room/(be_b+cb_b);be_b*=k;cb_b*=k;}
+  return{xa:XEB-.15*wbe,xb:XEB+be_b,xc:XBC-cb_b,xd:Math.min(XC1-30,XBC+.75*wbc)};
+}
+let Gm=null;
+
+/* ---------- Tema ---------- */
+let C={};
+function readTheme(){const cs=getComputedStyle(document.documentElement);
+  for(const k of['bg','surface','fg','muted','line','accent','op','ac','warn','grid','n','nplus','p','pplus','dep','metal','e','h','ion','accent-soft'])C[k]=cs.getPropertyValue('--'+k).trim();}
+const font=()=>'system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
+
+/* ---------- Canvas helpers ---------- */
+function fit(cv){const r=cv.getBoundingClientRect();const dpr=Math.min(2,window.devicePixelRatio||1);
+  const w=Math.max(10,Math.round(r.width*dpr)),h=Math.max(10,Math.round(r.height*dpr));
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}return{w,h,dpr};}
+let FZ=1;
+function sub(ctx,main,s,x,y,size,align,weight=500){
+  ctx.font=`${weight} ${size}px ${font()}`;const w1=ctx.measureText(main).width;
+  ctx.font=`${weight} ${size*.7}px ${font()}`;const w2=ctx.measureText(s).width;
+  let x0=x;if(align==='center')x0=x-(w1+w2)/2;else if(align==='right')x0=x-(w1+w2);
+  ctx.textAlign='left';ctx.font=`${weight} ${size}px ${font()}`;ctx.fillText(main,x0,y);
+  ctx.font=`${weight} ${size*.7}px ${font()}`;ctx.fillText(s,x0+w1,y+size*.28);return x0+w1+w2;}
+function rrect(ctx,x,y,w,h,r){ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,h,r):ctx.rect(x,y,w,h);}
+function arrow(ctx,x1,y1,x2,y2,col,lw=1.6,hs=7){ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=lw;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+  const a=Math.atan2(y2-y1,x2-x1);ctx.beginPath();ctx.moveTo(x2+Math.cos(a)*2,y2+Math.sin(a)*2);ctx.lineTo(x2-hs*Math.cos(a-.45),y2-hs*Math.sin(a-.45));ctx.lineTo(x2-hs*Math.cos(a+.45),y2-hs*Math.sin(a+.45));ctx.closePath();ctx.fill();}
+function pm(ctx,x,y,r,col,plus){ctx.strokeStyle=col;ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(x-r,y);ctx.lineTo(x+r,y);if(plus){ctx.moveTo(x,y-r);ctx.lineTo(x,y+r);}ctx.stroke();}
+function elec(ctx,x,y){ctx.fillStyle=C.e;ctx.beginPath();ctx.arc(x,y,2.6,0,6.2832);ctx.fill();}
+function hole(ctx,x,y){ctx.strokeStyle=C.h;ctx.lineWidth=1.1;ctx.beginPath();ctx.arc(x,y,3.4,0,6.2832);ctx.stroke();pm(ctx,x,y,1.9,C.h,true);}
+function carrier(ctx,k,x,y,minor){
+  if(minor){ctx.strokeStyle=C.op;ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(x,y,k==='e'?5:6,0,6.2832);ctx.stroke();}
+  if(k==='e')elec(ctx,x,y);else hole(ctx,x,y);}
+function ion(ctx,x,y,plus){ctx.globalAlpha=.9;ctx.strokeStyle=C.ion;ctx.lineWidth=.9;ctx.beginPath();ctx.arc(x,y,3.2,0,6.2832);ctx.stroke();pm(ctx,x,y,1.8,C.ion,plus);ctx.globalAlpha=1;}
+function tag(ctx,t,x,y,col,al,size=13){ctx.font=`600 ${size}px ${font()}`;const w=ctx.measureText(t).width;const x0=al==='center'?x-w/2:al==='right'?x-w:x;
+  ctx.fillStyle=C.surface;ctx.globalAlpha=.88;rrect(ctx,x0-4,y-size+1,w+8,size+5,4);ctx.fill();ctx.globalAlpha=1;ctx.fillStyle=col;ctx.textAlign='left';ctx.fillText(t,x0,y);return w;}
+
+/* ---------- Partículas ---------- */
+let PT=[],FL=[],T=0,acc={E:0,C:0,back:0,gen:0};
+let offE=0,offC=0;
+function grid(x0,y0,x1,y1,st,seed){const pts=[];let r=seed;const rn=()=>{r=(r*16807)%2147483647;return r/2147483647;};
+  for(let y=y0+st/2;y<y1;y+=st)for(let x=x0+st/2;x<x1;x+=st)pts.push({x:x+(rn()-.5)*st*.5,y:y+(rn()-.5)*st*.5,ph:rn()*6.28});return pts;}
+const GE=grid(XE0,Y0,XEB,Y1,11,7),GB=grid(XEB,Y0,XBC,Y1,15,11),GC=grid(XBC,Y0,XC1,Y1,17,5);
+const cE=()=>S.type==='npn'?'e':'h', cB=()=>S.type==='npn'?'h':'e';
+function rvis(I){if(!(I>1e-8))return 0;return 34*Math.pow(clamp((Math.log10(I)+7)/5,0,1),2);}
+function rates(){
+  const pr=clamp(6/S.beta,.025,.3);
+  let rE=0,rC=0,rBack=0,rGen=0;
+  if(S.mode!=='cb'){rE=rvis(R.IF);rBack=rE*pr*.5;}
+  if(S.mode==='both'&&R.vbc>.3)rC=rvis(R.IR);
+  if(R.vbc<.1&&S.mode!=='be')rGen=.55*Math.pow(2,(S.T-25)/22);
+  return{pr,rE,rC,rBack,rGen};
+}
+function pushFlash(x,y,col){FL.push({x,y,t:0,col});}
+function spawn(kind,g,rt){
+  if(PT.length>380)return;
+  const y=rnd(Y0+9,Y1-9);
+  if(kind==='E'){PT.push({k:cE(),min:false,x:g.xa-3,y,ph:'x1',fate:(S.mode==='be'||Math.random()<rt.pr)?'rec':'col',vx:0,vy:0,a:1});}
+  else if(kind==='C'){PT.push({k:cE(),min:false,x:g.xd+3,y,ph:'x1c',fate:Math.random()<Math.min(.6,rt.pr*2)?'rec':'emi',vx:0,vy:0,a:1});}
+  else if(kind==='back'){PT.push({k:cB(),min:false,x:rnd(Math.max(g.xb+3,XBc-14),Math.min(g.xc-3,XBc+14)),y:Y0+2,ph:'down',ty:rnd(Y0+30,Y1-12),a:1});}
+  else if(kind==='gen'){const yy=rnd(Y0+12,Y1-12),xm=(g.xc+g.xd)/2;
+    PT.push({k:cE(),min:true,x:xm,y:yy,ph:'swR',a:1});PT.push({k:cB(),min:true,x:xm,y:yy+1,ph:'swL',a:1});pushFlash(xm,yy,C.accent);}
+}
+function supply(tg,g){PT.push({k:cB(),min:false,x:rnd(Math.max(g.xb+2,XBc-14),Math.min(g.xc-2,XBc+14)),y:Y0+1,ph:'sup',tg,a:1});}
+function step(dt,g){
+  const rt=rates();
+  acc.E+=rt.rE*dt;acc.C+=rt.rC*dt;acc.back+=rt.rBack*dt;acc.gen+=rt.rGen*dt;
+  for(const k of['E','C','back','gen'])while(acc[k]>=1){acc[k]-=1;spawn(k,g,rt);}
+  const vE=26*(rt.rE+rt.rBack)/34,vC=S.mode==='be'?0:26*Math.max(0,rt.rE*(1-rt.pr)-rt.rC)/34;
+  offE+=vE*dt;offC+=vC*dt;
+  for(const q of PT){
+    if(q.dead)continue;
+    switch(q.ph){
+      case'x1':q.x+=150*dt;if(q.x>=g.xb){q.min=true;q.ph='diff';q.vx=0;q.vy=0;q.rx=g.xb+rnd(.12,.9)*Math.max(4,g.xc-g.xb);}break;
+      case'x1c':q.x-=150*dt;if(q.x<=g.xc){q.min=true;q.ph='diffL';q.vx=0;q.vy=0;q.rx=g.xc-rnd(.12,.9)*Math.max(4,g.xc-g.xb);}break;
+      case'diff':case'diffL':{
+        const dir=q.ph==='diff'?1:-1;
+        q.vx+=gauss()*500*dt;q.vy+=gauss()*500*dt;q.vx*=1-4*dt;q.vy*=1-4*dt;
+        q.x+=(dir*32+q.vx)*dt;q.y=clamp(q.y+q.vy*dt,Y0+6,Y1-6);
+        if(dir>0){q.x=Math.max(q.x,g.xb+1);
+          if(q.fate==='rec'&&(q.x>=q.rx||q.x>=g.xc-2)){q.x=Math.min(q.x,g.xc-2);q.ph='wait';q.w=0;supply(q,g);}
+          else if(q.fate==='col'&&q.x>=g.xc)q.ph='sw';}
+        else{q.x=Math.min(q.x,g.xc-1);
+          if(q.fate==='rec'&&(q.x<=q.rx||q.x<=g.xb+2)){q.x=Math.max(q.x,g.xb+2);q.ph='wait';q.w=0;supply(q,g);}
+          else if(q.fate==='emi'&&q.x<=g.xb)q.ph='swL2';}
+        break;}
+      case'wait':q.w+=dt;q.x+=Math.sin(T*9+q.y)*.15;if(q.w>4)q.dead=true;break;
+      case'sw':q.x+=260*dt;if(q.x>=g.xd){q.min=false;q.ph='out';}break;
+      case'swL2':q.x-=180*dt;if(q.x<=g.xa){q.min=false;q.ph='outL';}break;
+      case'out':q.x+=70*dt;if(q.x>=XC1-8){q.a-=dt*5;if(q.a<=0)q.dead=true;}break;
+      case'outL':q.x-=70*dt;if(q.x<=XE0+8){q.a-=dt*5;if(q.a<=0)q.dead=true;}break;
+      case'down':q.y+=110*dt;if(q.y>=q.ty){q.ph='left';}break;
+      case'left':q.x-=110*dt;if(q.x<=g.xa)q.min=true;if(q.x<=g.xa-22){pushFlash(q.x,q.y,C.op);q.dead=true;}break;
+      case'swR':q.x+=200*dt;if(q.x>=g.xd){q.min=false;q.ph='out';}break;
+      case'swL':q.x-=200*dt;if(q.x<=g.xc){q.min=false;q.ph='up';}break;
+      case'up':q.y-=80*dt;q.x+=(XBc-q.x)*dt*1.5;if(q.y<=Y0+2){q.a-=dt*6;if(q.a<=0)q.dead=true;}break;
+      case'sup':{const t=q.tg;if(!t||t.dead){q.ph='up';break;}
+        const dx=t.x-q.x,dy=t.y-q.y,d=Math.hypot(dx,dy),sp=130*dt;
+        if(d<=sp+3){pushFlash(t.x,t.y,C.op);t.dead=true;q.dead=true;}else{q.x+=dx/d*sp;q.y+=dy/d*sp;}break;}
+    }
+  }
+  PT=PT.filter(q=>!q.dead);
+  for(const f of FL)f.t+=dt;FL=FL.filter(f=>f.t<.5);
+}
+
+/* ---------- Desenho do dispositivo ---------- */
+function battery(ctx,x,yc,posUp,on){
+  ctx.strokeStyle=C.fg;ctx.lineWidth=1.6;ctx.globalAlpha=on?1:.35;
+  const yp=posUp?yc-5:yc+5,yn=posUp?yc+5:yc-5;
+  ctx.clearRect(x-14,yc-8,28,16);ctx.fillStyle=C.surface;ctx.fillRect(x-14,yc-8,28,16);
+  ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x-13,yp);ctx.lineTo(x+13,yp);ctx.stroke();
+  ctx.lineWidth=3.4;ctx.beginPath();ctx.moveTo(x-7,yn);ctx.lineTo(x+7,yn);ctx.stroke();
+  ctx.fillStyle=C.fg;ctx.font=`600 ${11*FZ}px ${font()}`;ctx.textAlign='center';
+  ctx.fillText('+',x+20,yp+(posUp?-1:9));ctx.globalAlpha=1;}
+function curArrow(ctx,x1,y1,x2,y2,I,lab,lx,ly,al){
+  if(!(Math.abs(I)>2e-9))return;const k=clamp((Math.log10(Math.abs(I))+8)/6,0,1),lw=1.2+3.2*k;
+  if(I<0){[x1,x2]=[x2,x1];[y1,y2]=[y2,y1];}
+  arrow(ctx,x1,y1,x2,y2,C.op,lw,7+lw*1.3);ctx.fillStyle=C.op;sub(ctx,'I',lab,lx,ly,14*FZ,al,600);}
+function drawDevice(dt){
+  const cv=$('dev'),ctx=cv.getContext('2d'),{w,h,dpr}=fit(cv);
+  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,w,h);
+  const sc=Math.min(w/LW,h/LH);ctx.setTransform(sc,0,0,sc,(w-LW*sc)/2,(h-LH*sc)/2-VY*sc);
+  FZ=Math.max(1,.85*dpr/sc);
+  const g=geo();Gm=g;const npn=S.type==='npn';
+  if(!paused)step(dt,g);
+  // fios
+  ctx.strokeStyle=C.fg;ctx.lineWidth=1.6;ctx.beginPath();
+  ctx.moveTo(XBc,Y0-16);ctx.lineTo(XBc,56);ctx.lineTo(XL,56);ctx.lineTo(XL,YR);ctx.lineTo(XR,YR);ctx.lineTo(XR,YW);ctx.lineTo(XC1+16,YW);
+  ctx.moveTo(XL,YW);ctx.lineTo(XE0-16,YW);ctx.stroke();
+  ctx.fillStyle=C.fg;ctx.beginPath();ctx.arc(XL,YW,3.2,0,6.2832);ctx.fill();
+  // terra
+  const gx=300;ctx.beginPath();ctx.moveTo(gx,YR);ctx.lineTo(gx,YR+10);ctx.moveTo(gx-12,YR+10);ctx.lineTo(gx+12,YR+10);ctx.moveTo(gx-7,YR+15);ctx.lineTo(gx+7,YR+15);ctx.moveTo(gx-3,YR+20);ctx.lineTo(gx+3,YR+20);ctx.stroke();
+  // fios abertos
+  const gap=(x0,x1)=>{ctx.fillStyle=C.surface;ctx.fillRect(x0,YW-4,x1-x0,8);ctx.strokeStyle=C.fg;ctx.lineWidth=1.4;for(const x of[x0,x1]){ctx.beginPath();ctx.arc(x,YW,2.6,0,6.2832);ctx.stroke();}};
+  if(S.mode==='cb')gap(XL+14,XL+34);
+  if(S.mode==='be')gap(XR-36,XR-16);
+  // fontes
+  const v1on=S.mode!=='cb',v2on=S.mode!=='be';
+  if(v1on)battery(ctx,XL,108,npn,true);
+  battery(ctx,XR,300,npn,v2on);
+  // barra semicondutora
+  const colE=npn?C.nplus:C.pplus,colB=npn?C.p:C.n,colC=npn?C.n:C.p;
+  ctx.fillStyle=colE;ctx.fillRect(XE0,Y0,XEB-XE0,Y1-Y0);
+  ctx.fillStyle=colB;ctx.fillRect(XEB,Y0,XBC-XEB,Y1-Y0);
+  ctx.fillStyle=colC;ctx.fillRect(XBC,Y0,XC1-XBC,Y1-Y0);
+  ctx.fillStyle=C.dep;ctx.fillRect(g.xa,Y0,g.xb-g.xa,Y1-Y0);ctx.fillRect(g.xc,Y0,g.xd-g.xc,Y1-Y0);
+  // íons fixos na depleção
+  const ionZone=(x0,x1,st,plus)=>{for(let y=Y0+st/2+2;y<Y1-2;y+=st)for(let x=x1-st/2;x>x0+1;x-=st)ion(ctx,x,y,plus);};
+  ionZone(g.xa,XEB,7,npn);ionZone(XEB,g.xb,12,!npn);ionZone(g.xc,XBC,12,!npn);ionZone(XBC,g.xd,16,npn);
+  // junções metalúrgicas
+  ctx.strokeStyle=C.muted;ctx.lineWidth=1;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(XEB,Y0);ctx.lineTo(XEB,Y1);ctx.moveTo(XBC,Y0);ctx.lineTo(XBC,Y1);ctx.stroke();ctx.setLineDash([]);
+  // majoritários de fundo
+  const kE=cE(),kB=cB(),WE=XEB-XE0,WC=XC1-XBC;
+  for(const p of GE){const x=XE0+(((p.x-XE0+offE)%WE)+WE)%WE;if(x>g.xa-3||x<XE0+3)continue;carrier(ctx,kE,x+Math.sin(T*3+p.ph)*.7,p.y+Math.cos(T*2.6+p.ph)*.7,false);}
+  for(const p of GB){if(p.x<g.xb+3||p.x>g.xc-3)continue;carrier(ctx,kB,p.x+Math.sin(T*3+p.ph)*.8,p.y+Math.cos(T*2.6+p.ph)*.8,false);}
+  for(const p of GC){const x=XBC+(((p.x-XBC+offC)%WC)+WC)%WC;if(x<g.xd+3||x>XC1-3)continue;carrier(ctx,kE,x+Math.sin(T*3+p.ph)*.7,p.y+Math.cos(T*2.6+p.ph)*.7,false);}
+  // portadores em movimento
+  for(const q of PT){ctx.globalAlpha=clamp(q.a,0,1);carrier(ctx,q.k,q.x,q.y,q.min);}ctx.globalAlpha=1;
+  for(const f of FL){const u=f.t/.5;ctx.globalAlpha=1-u;ctx.strokeStyle=f.col;ctx.lineWidth=2;ctx.beginPath();ctx.arc(f.x,f.y,3+11*u,0,6.2832);ctx.stroke();}ctx.globalAlpha=1;
+  // contatos
+  ctx.fillStyle=C.metal;ctx.fillRect(XE0-16,YW-30,16,60);ctx.fillRect(XC1,YW-30,16,60);ctx.fillRect(XBc-18,Y0-16,36,16);
+  ctx.strokeStyle=C.line;ctx.lineWidth=1;ctx.strokeRect(XE0,Y0,XC1-XE0,Y1-Y0);
+  // rótulos
+  const f=FZ;
+  ctx.fillStyle=C.fg;ctx.font=`700 ${15*f}px ${font()}`;ctx.textAlign='center';
+  ctx.fillText('E',XE0-8,YW-36);ctx.fillText('C',XC1+8,YW-36);ctx.fillText('B',XBc+26*Math.min(f,1.3),Y0-4);
+  tag(ctx,npn?'n⁺':'p⁺',XE0+8,Y0+18*f,C.fg,'left',14*f);tag(ctx,npn?'p':'n',XBc,Y0+18*f,C.fg,'center',14*f);tag(ctx,npn?'n':'p',XC1-8,Y0+18*f,C.fg,'right',14*f);
+  ctx.fillStyle=C.muted;ctx.font=`${12.5*f}px ${font()}`;ctx.textAlign='center';
+  ctx.fillText('Emissor',(XE0+XEB)/2,Y1+15*f);ctx.fillText('Base',XBc,Y1+15*f);ctx.fillText('Coletor',(XBC+XC1)/2,Y1+15*f);
+  // tensões das fontes
+  ctx.fillStyle=C.fg;
+  const v1n=npn?'BE':'EB',v2n=npn?'CE':'EC';
+  if(v1on){const x=sub(ctx,'V',v1n,XL+30,90,13*f,'left');ctx.font=`500 ${13*f}px ${font()}`;ctx.fillText(' = '+fmt(S.v1)+' V',x,90);}
+  else{ctx.fillStyle=C.muted;ctx.font=`italic ${12*f}px ${font()}`;ctx.textAlign='center';ctx.fillText('emissor',(XL+XE0-16)/2,YW+20*f);ctx.fillText('aberto',(XL+XE0-16)/2,YW+34*f);ctx.fillStyle=C.fg;}
+  if(v2on){const lbl=S.mode==='cb'?(npn?'CB':'BC'):v2n;ctx.font=`500 ${13*f}px ${font()}`;const t=' = '+fmt(S.v2)+' V';const tw=ctx.measureText(t).width;
+    const x0=sub(ctx,'V',lbl,XR-16-tw,YR-12,13*f,'right');ctx.font=`500 ${13*f}px ${font()}`;ctx.textAlign='left';ctx.fillText(t,XR-16-tw,YR-12);}
+  else{ctx.fillStyle=C.muted;ctx.font=`italic ${12*f}px ${font()}`;ctx.textAlign='center';ctx.fillText('coletor',(XR+XC1+16)/2,YW+20*f);ctx.fillText('aberto',(XR+XC1+16)/2,YW+34*f);}
+  // correntes (sentido convencional)
+  const sgn=npn?1:-1;
+  curArrow(ctx,XBc+10,60,XBc+10,100,sgn*R.ib,'B',XBc+16,86,'left');
+  curArrow(ctx,XE0-20,YW+10,XL+8,YW+10,sgn*R.ie,'E',(XL+XE0-16)/2,YW+30*Math.min(f,1.2),'center');
+  curArrow(ctx,XR-8,YW+10,XC1+20,YW+10,sgn*R.ic,'C',(XR+XC1+16)/2,YW+30*Math.min(f,1.2),'center');
+  // marcações
+  if(R.reg==='sat')tag(ctx,'excesso de minoritários na base',XBc,Y1-10,C.op,'center',11.5*f);
+}
+
+/* ---------- Gráficos ---------- */
+function nice(v){const e=Math.pow(10,Math.floor(Math.log10(v))),m=v/e;return(m<=1?1:m<=2?2:m<=2.5?2.5:m<=5?5:10)*e;}
+function axes(ctx,w,h,pad,xr,yr,xt,yt,xd,yd,xl,yl,yu){
+  const X=v=>pad.l+(v-xr[0])/(xr[1]-xr[0])*(w-pad.l-pad.r),Y=v=>h-pad.b-(v-yr[0])/(yr[1]-yr[0])*(h-pad.t-pad.b);
+  ctx.strokeStyle=C.grid;ctx.lineWidth=1;ctx.font=`11px ${font()}`;ctx.fillStyle=C.muted;
+  ctx.textAlign='center';for(const v of xt){ctx.beginPath();ctx.moveTo(X(v),pad.t);ctx.lineTo(X(v),h-pad.b);ctx.stroke();ctx.fillText(fmt(v,xd),X(v),h-pad.b+14);}
+  ctx.textAlign='right';for(const v of yt){ctx.beginPath();ctx.moveTo(pad.l,Y(v));ctx.lineTo(w-pad.r,Y(v));ctx.stroke();ctx.fillText(fmt(v,yd),pad.l-5,Y(v)+4);}
+  ctx.strokeStyle=C.muted;ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(pad.l,pad.t-4);ctx.lineTo(pad.l,h-pad.b);ctx.lineTo(w-pad.r+4,h-pad.b);ctx.stroke();
+  ctx.fillStyle=C.muted;sub(ctx,xl[0],xl[1],w-pad.r,h-pad.b-6,12,'right');
+  const xe=sub(ctx,yl[0],yl[1],pad.l+6,pad.t+4,12,'left');ctx.font=`11px ${font()}`;ctx.fillText(' ('+yu+')',xe,pad.t+4);
+  return{X,Y};}
+function ticks(a,b,s){const r=[];for(let v=Math.ceil(a/s-1e-9)*s;v<=b+1e-9;v+=s)r.push(+v.toFixed(6));return r;}
+function vbeForIb(ib,vce,p){return bisect(x=>em(x,x-vce,p,S.beta).ib-ib,-.6,1.1,48);}
+let chartsDirty=true;
+function drawCharts(){
+  chartsDirty=false;const npn=S.type==='npn',p=R.p;
+  // entrada
+  {const cv=$('cIn'),ctx=cv.getContext('2d'),{w,h,dpr}=fit(cv);ctx.setTransform(dpr,0,0,dpr,0,0);const W=w/dpr,H=h/dpr;ctx.clearRect(0,0,W,H);
+   const pad={l:38,r:10,t:16,b:22};const ibNow=S.mode==='both'?R.ib:NaN;
+   const yMax=nice(Math.max(100e-6,isFinite(ibNow)?ibNow*1.2:0)*1e6);
+   const {X,Y}=axes(ctx,W,H,pad,[0,.8],[0,yMax],[0,.2,.4,.6,.8],ticks(0,yMax,yMax/5),1,0,['V',npn?'BE':'EB'],['I','B'],'µA');
+   const curve=(vce,col,lw,dash)=>{ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.setLineDash(dash||[]);ctx.beginPath();let f=true;
+     for(let v=0;v<=.8001;v+=.004){const i=em(v,v-vce,p,S.beta).ib*1e6;if(i>yMax*1.05){ctx.lineTo(X(v),Y(yMax*1.05));break;}const yy=Y(Math.max(0,i));f?ctx.moveTo(X(v),yy):ctx.lineTo(X(v),yy);f=false;}ctx.stroke();ctx.setLineDash([]);};
+   curve(0,C.muted,1.2,[4,4]);curve(1,C.muted,1.2);curve(10,C.muted,1.2);
+   if(S.mode==='both')curve(S.v2,C.accent,2.4);
+   ctx.fillStyle=C.muted;ctx.font=`10px ${font()}`;ctx.textAlign='left';
+   {const v0=bisect(x=>em(x,x,p,S.beta).ib*1e6-yMax*.62,0,.8);sub(ctx,'V',npn?'CE':'EC',X(v0)-44,Y(yMax*.62)+3,10,'left',400);ctx.fillText('= 0',X(v0)-27,Y(yMax*.62)+3);}
+   if(isFinite(ibNow)&&ibNow>-1e-9){const yy=Y(clamp(ibNow*1e6,0,yMax));ctx.beginPath();ctx.arc(X(clamp(R.vbe,0,.8)),yy,5,0,6.2832);ctx.fillStyle=C.op;ctx.fill();ctx.strokeStyle=C.surface;ctx.lineWidth=1.5;ctx.stroke();}
+  }
+  // saída
+  {const cv=$('cOut'),ctx=cv.getContext('2d'),{w,h,dpr}=fit(cv);ctx.setTransform(dpr,0,0,dpr,0,0);const W=w/dpr,H=h/dpr;ctx.clearRect(0,0,W,H);
+   const pad={l:34,r:46,t:16,b:22};
+   const fam=[0,10,20,30,40,50,60].map(x=>x*1e-6);
+   const icNow=S.mode==='both'?R.ic:NaN;
+   const yMax=nice(Math.max(S.beta*60e-6*1.2*1.15,isFinite(icNow)?icNow*1.15:0)*1e3);
+   const yStep=yMax/5;
+   const {X,Y}=axes(ctx,W,H,pad,[0,12],[0,yMax],[0,2,4,6,8,10,12],ticks(0,yMax,yStep),0,yStep<1?1:0,['V',npn?'CE':'EC'],['I','C'],'mA');
+   // regiões
+   ctx.fillStyle=C.op;ctx.globalAlpha=.10;ctx.fillRect(X(0),pad.t,X(.3)-X(0),H-pad.b-pad.t);ctx.globalAlpha=1;
+   ctx.save();ctx.beginPath();ctx.rect(pad.l,pad.t-2,W-pad.l-pad.r+2,H-pad.t-pad.b+2);ctx.clip();
+   const plot=(ib,col,lw)=>{ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.beginPath();let f=true;let last=0;
+     for(let v=0;v<=12.001;v+=v<.6?.01:.1){const vb=vbeForIb(ib,v,p);const i=em(vb,vb-v,p,S.beta).ic*1e3;last=i;const yy=Y(Math.max(0,i));f?ctx.moveTo(X(v),yy):ctx.lineTo(X(v),yy);f=false;}ctx.stroke();return last;};
+   let lastY=-99;
+   for(const ib of fam){ctx.globalAlpha=.6;const end=plot(ib,C.muted,1.2);ctx.globalAlpha=1;
+     const yy=Y(Math.min(end,yMax));if(end<=yMax*1.02&&Math.abs(yy-lastY)>11){lastY=yy;ctx.fillStyle=C.muted;ctx.font=`10px ${font()}`;ctx.textAlign='left';if(ib>0)ctx.fillText(Math.round(ib*1e6)+' µA',X(12)+3,yy+3);}}
+   if(S.mode==='both'&&R.ib>0)plot(R.ib,C.accent,2.4);
+   ctx.restore();
+   ctx.font=`600 11px ${font()}`;ctx.fillStyle=C.op;ctx.textAlign='left';
+   ctx.save();ctx.translate(X(.15)+4,Y(yMax*.55));ctx.rotate(-Math.PI/2);ctx.textAlign='center';ctx.fillText('saturação',0,0);ctx.restore();
+   ctx.fillStyle=C.ac;ctx.textAlign='center';ctx.fillText('região ativa',X(6.5),Y(yMax*.93));
+   ctx.fillStyle=C.muted;ctx.fillText('corte',X(6.5),H-pad.b-4);
+   if(isFinite(icNow)){const x=X(clamp(R.vce,0,12)),yy=Y(clamp(icNow*1e3,0,yMax));ctx.beginPath();ctx.arc(x,yy,5,0,6.2832);ctx.fillStyle=C.op;ctx.fill();ctx.strokeStyle=C.surface;ctx.lineWidth=1.5;ctx.stroke();}
+  }
+  const nm=names();$('chNote').innerHTML=`Entrada: as curvas para ${V(nm.v2)} = 1 V e 10 V quase coincidem (a saída tem pouca influência na entrada); a tracejada é ${V(nm.v2)} = 0, com a junção C-B também direta. `+(S.mode==='both'?`Saída: curva azul: ${S.mode==='both'&&R.ib>0?'I<sub>B</sub> do ponto atual ('+fI(R.ib)+')':'sem corrente de base positiva'}. Ponto laranja: estado atual do transistor. A curva I<sub>B</sub> = 0 fica um pouco acima do eixo: é I<sub>CEO</sub> = (β + 1)I<sub>CBO</sub> = ${fI((S.beta+1)*R.p.ICBO)}.`
+    :`Com ${S.mode==='be'?'o coletor':'o emissor'} aberto o circuito não está em emissor comum: o ponto de operação não aparece nas curvas.`);
+}
+
+/* ---------- Leituras, legenda, legenda explicativa ---------- */
+const npnL=()=>S.type==='npn';
+function V(n){return`V<sub>${n}</sub>`;}
+function names(){const n=npnL();return{v1:n?'BE':'EB',v2:n?'CE':'EC',v3:n?'BC':'CB',vcb:n?'CB':'BC',em:n?'elétrons':'lacunas',bm:n?'lacunas':'elétrons',emEsses:n?'esses':'essas',emPoucos:n?'poucos':'poucas',bmAs:n?'as':'os',bmEssas:n?'essas':'esses',bmPoucas:n?'as poucas':'os poucos',tE:n?'n⁺':'p⁺',tB:n?'p':'n',tC:n?'n':'p',
+  emS:n?'elétron':'lacuna',bmS:n?'lacuna':'elétron'};}
+function jn(v){if(v>=.5)return['direta','d'];if(v>.05)return['direta (fraca)','w'];if(v<-.05)return['reversa','r'];return['sem tensão','w'];}
+function readouts(){
+  const N=names(),n=npnL();
+  $('kV1').innerHTML=V(N.v1);$('kV2').innerHTML=V(N.v2);$('kV3').innerHTML=V(N.v3);
+  $('rV1').innerHTML=fmt(R.vbe,3)+'<small>V</small>';$('rV2').innerHTML=fmt(R.vce,2)+'<small>V</small>';$('rV3').innerHTML=fmt(R.vbc,2)+'<small>V</small>';
+  const RG={act:'ativa',sat:'saturação',cut:'corte',rev:'ativa reversa',openC:'coletor aberto',openE:'emissor aberto'};
+  $('rReg').textContent=RG[R.reg];$('rRegBox').dataset.r=R.reg==='act'?'act':R.reg==='sat'?'sat':R.reg==='cut'?'cut':'open';
+  const put=(id,a)=>{const[v,u]=fmtI(a);$(id).innerHTML=v+`<small>${u}</small>`;};
+  put('rIe',R.ie);put('rIb',R.ib);put('rIc',R.ic);put('rIcbo',R.p.ICBO);
+  const j1=jn(R.vbe),j2=jn(R.vbc);$('rJbe').textContent=j1[0];$('rJbeBox').dataset.j=j1[1];$('rJbc').textContent=j2[0];$('rJbcBox').dataset.j=j2[1];
+  $('rAlpha').textContent=Math.abs(R.ie)>1e-9?fmt(R.ic/R.ie,3):'—';
+  $('rBeta').textContent=(R.ib>1e-9&&S.mode==='both'&&R.ic>0)?fmt(R.ic/R.ib,R.ic/R.ib<10?1:0):'—';
+  $('lV1').textContent=fmt(S.v1)+' V';$('lV2').textContent=fmt(S.v2)+' V';$('lBeta').textContent=S.beta;$('lT').textContent=S.T+' °C';
+  $('lV1n').innerHTML=(n?'Tensão base-emissor ':'Tensão emissor-base ')+V(N.v1);
+  $('lV2n').innerHTML=S.mode==='cb'?((n?'Tensão coletor-base ':'Tensão base-coletor ')+V(N.vcb)):((n?'Tensão coletor-emissor ':'Tensão emissor-coletor ')+V(N.v2));
+  $('wV1').classList.toggle('off',S.mode==='cb');$('wV2').classList.toggle('off',S.mode==='be');
+  $('sV1').disabled=S.mode==='cb';$('sV2').disabled=S.mode==='be';
+  $('fcIn').innerHTML=`Entrada I<sub>B</sub> × ${V(N.v1)}, para ${V(N.v2)} = 0, 1 V e 10 V`;
+  $('fcOut').innerHTML=`Saída I<sub>C</sub> × ${V(N.v2)}, para I<sub>B</sub> de 0 a 60 µA`;
+  $('cap').innerHTML=caption();$('eqs').innerHTML=eqs();
+}
+function caption(){
+  const N=names(),n=npnL(),r=R;const vb=V(N.v1),vc=V(N.v2),vbc=V(N.v3);
+  const T=t=>`<span class="tag">${t}</span>`;
+  if(S.mode==='be'){
+    if(r.vbe<.5)return T('Só a junção base-emissor')+`<b>Junção B-E com ${vb} = ${fmt(r.vbe)} V, coletor aberto.</b> ${r.vbe<-.05?'A junção está reversamente polarizada: a região de depleção alargou e nenhum majoritário atravessa.':'A tensão ainda está abaixo do joelho (≈ 0,5 a 0,6 V no silício): a barreira de potencial continua alta e quase nenhum portador atravessa.'} I<sub>E</sub> = ${fI(r.ie)}. Aumente ${vb} até cerca de 0,7 V.`;
+    return T('Só a junção base-emissor')+`<b>Junção B-E diretamente polarizada, coletor aberto.</b> É igual a um diodo em condução: ${vb} = ${fmt(r.vbe)} V estreita a região de depleção e baixa a barreira de potencial, e há um fluxo intenso de portadores majoritários (${N.em} do emissor ${N.tE}) para o material ${N.tB}. Na base esses portadores passam a ser minoritários (contorno laranja) e se recombinam com ${N.bmAs} ${N.bm} que entram pelo terminal da base. Sem caminho pelo coletor, I<sub>C</sub> = 0 e toda a corrente do emissor sai pela base: I<sub>B</sub> = I<sub>E</sub> = ${fI(r.ie)}.`;}
+  if(S.mode==='cb')return T('Só a junção coletor-base')+`<b>Junção C-B reversamente polarizada, emissor aberto.</b> É igual a um diodo em corte: ${V(N.vcb)} = ${fmt(S.v2)} V alarga a região de depleção, sobretudo no coletor, que é o lado menos dopado, e não há fluxo de portadores majoritários. Resta só um pequeno fluxo de portadores minoritários gerados termicamente perto da junção (${n?'elétrons da base p e lacunas do coletor n':'lacunas da base n e elétrons do coletor p'}, clarão azul), que o campo da depleção varre para o outro lado. Essa é a corrente de fuga I<sub>CBO</sub> = ${fI(r.p.ICBO)} (coletor-base com o emissor aberto). Ela dobra a cada 10 °C: aumente a temperatura para ver.`;
+  if(r.reg==='act')return T('Região ativa')+`<b>B-E direta e C-B reversa: é assim que o TBJ amplifica.</b><ol>
+    <li><b>Injeção:</b> o emissor ${N.tE}, fortemente dopado, injeta ${N.em} na base através da junção diretamente polarizada.</li>
+    <li><b>Difusão:</b> na base ${N.tB} ${N.emEsses} ${N.em} são portadores minoritários e atravessam por difusão. Como a base é fina e pouco dopada, ${N.emPoucos} se recombinam com ${N.bmAs} ${N.bm} da base. Repor ${N.bmEssas} ${N.bm} (e ${N.bmPoucas} que a base injeta no emissor) é a corrente de base, I<sub>B</sub> = ${fI(r.ib)}, da ordem de microampères.</li>
+    <li><b>Coleta:</b> ao chegar à depleção C-B, o campo da junção reversa arrasta os minoritários para o coletor, onde voltam a ser majoritários.</li></ol>
+    I<sub>C</sub> = ${fI(r.ic)} é quase igual a I<sub>E</sub> = ${fI(r.ie)} (α = ${fmt(r.ic/r.ie,3)}), e β<sub>CC</sub> = ${fmt(r.ic/r.ib,0)}. Mudando ${vb} um pouco, controla-se o fluxo entre emissor e coletor.${S.v2>7?` Com ${vc} alto, a depleção C-B avança sobre a base e a estreita (efeito Early): menos recombinação, I<sub>C</sub> e β sobem um pouco.`:''}`;
+  if(r.reg==='sat')return T('Saturação')+`<b>As duas junções diretamente polarizadas.</b> ${vc} = ${fmt(r.vce)} V é menor que ${vb} = ${fmt(r.vbe)} V, então ${vbc} = ${fmt(r.vbc)} V e a junção C-B também fica direta. O coletor passa a injetar ${N.em} na base em sentido contrário, a base acumula excesso de portadores minoritários e mais ${N.bm} se recombinam. I<sub>C</sub> = ${fI(r.ic)} fica abaixo de βI<sub>B</sub> = ${fI(S.beta*r.ib)} e deixa de ser controlada pela base: o transistor funciona como uma chave fechada, com ${vc}<sub>(sat)</sub> de poucos décimos de volt.`;
+  if(r.reg==='rev')return T('Ativa reversa')+`<b>B-E reversa e C-B direta.</b> Coletor e emissor trocam de papel, mas o coletor é pouco dopado e injeta mal: o ganho fica muito baixo.`;
+  return T('Corte')+(r.vbe<=.05?`<b>As duas junções reversamente polarizadas${r.vbe>-.05?' (B-E sem tensão)':''}.</b> Nenhuma junção injeta portadores e as regiões de depleção estão largas. Só circula a fuga por geração térmica: I<sub>C</sub> ≈ I<sub>CBO</sub> = ${fI(r.ic)}, e ela sai pela base (I<sub>B</sub> = ${fI(r.ib)}, negativa). O transistor funciona como uma chave aberta.`
+    :`<b>Corte, na prática.</b> A junção B-E está diretamente polarizada, mas ${vb} = ${fmt(r.vbe)} V está abaixo do joelho (≈ 0,5 a 0,6 V no silício): a barreira ainda é alta e quase nenhum portador é injetado. I<sub>C</sub> = ${fI(r.ic)}. Aumente ${vb} até cerca de 0,7 V para entrar na região ativa.`);
+}
+/* ---------- Equações (MathML) ---------- */
+const mi=(b,x)=>x?`<msub><mi>${b}</mi><mi>${x}</mi></msub>`:`<mi>${b}</mi>`;
+const mn=v=>`<mn>${v}</mn>`,mo=o=>`<mo>${o}</mo>`,mt=t=>`<mtext>${t}</mtext>`;
+const M=x=>`<math display="block">${x}</math>`;
+const fr=(a,b)=>`<mfrac><mrow>${a}</mrow><mrow>${b}</mrow></mfrac>`;
+const q=a=>{const[v,u]=fmtI(a);const t=mn(v)+mt(' '+u);return a<0?`<mrow>${mo('(')}${t}${mo(')')}</mrow>`:t;};
+function eqs(){
+  const r=R,a=Math.abs(r.ie)>1e-9?r.ic/r.ie:NaN,b=S.beta,ib=r.ib;
+  const ab=S.beta/(S.beta+1);
+  return`<div class="st"><h3>Lei de Kirchhoff das correntes (o transistor como um nó)</h3>
+   <div class="m">${M(`${mi('I','E')}${mo('=')}${mi('I','C')}${mo('+')}${mi('I','B')}`)}${M(`${q(r.ie)}${mo('=')}${q(r.ic)}${mo('+')}${q(r.ib)}`)}</div></div>
+  <div class="st"><h3>Fator α (base comum) e ganho β (emissor comum)</h3>
+   <div class="m">${M(`${mi('α')}${mo('=')}${fr(mi('I','C'),mi('I','E'))}${mo('=')}${mn(isFinite(a)?fmt(a,3):'—')}`)}${M(`${mi('β')}${mo('=')}${fr(mi('I','C'),mi('I','B'))}${mo('=')}${mn(r.reg==='act'?fmt(r.ic/ib,0):'—')}`)}</div>
+   <div class="m">${M(`${mi('β')}${mo('=')}${fr(mi('α'),`${mn(1)}${mo('−')}${mi('α')}`)}`)}${M(`${mi('α')}${mo('=')}${fr(mi('β'),`${mi('β')}${mo('+')}${mn(1)}`)}${mo('=')}${fr(mn(b),mn(b+1))}${mo('=')}${mn(fmt(ab,3))}`)}</div>
+   <p>Valores típicos: α ≈ 0,99 e β de 100 a 300 em transistores de baixa potência; α ≈ 0,95 e β de 20 a 100 nos de alta potência. ${r.reg==='sat'?'Na saturação I<sub>C</sub>/I<sub>B</sub> fica abaixo de β.':r.reg==='act'?'Na região ativa β<sub>CC</sub> sobe um pouco com V<sub>'+names().v2+'</sub> (efeito Early).':'Fora da região ativa as razões I<sub>C</sub>/I<sub>E</sub> e I<sub>C</sub>/I<sub>B</sub> perdem o sentido de ganho.'}</p></div>
+  <div class="st"><h3>Componentes de I<sub>C</sub>: majoritários e fuga</h3>
+   <div class="m">${M(`${mi('I','C')}${mo('=')}${mi('I','C majoritários')}${mo('+')}${mi('I','CBO minoritários')}`)}</div>
+   <div class="m">${M(`${mi('I','C')}${mo('≈')}${mi('α')}${mi('I','E')}${mo('+')}${mi('I','CBO')}`)}${M(`${mi('I','C')}${mo('≈')}${mi('β')}${mi('I','B')}${mo('+')}<mrow>${mo('(')}${mi('β')}${mo('+')}${mn(1)}${mo(')')}</mrow>${mi('I','CBO')}`)}</div>
+   <div class="m">${M(`${mi('I','CEO')}${mo('=')}<mrow>${mo('(')}${mi('β')}${mo('+')}${mn(1)}${mo(')')}</mrow>${mi('I','CBO')}${mo('=')}${q((b+1)*r.p.ICBO)}`)}</div>
+   <p>I<sub>CBO</sub> = ${fI(r.p.ICBO)} a ${S.T} °C. Em transistores de silício de pequeno sinal ela costuma ser desprezível, mas cresce rápido com a temperatura.</p></div>`;
+}
+function legend(){
+  const n=npnL();
+  const sw=(c,t)=>`<span><i style="background:var(--${c})"></i>${t}</span>`;
+  $('legend').innerHTML=[sw(n?'nplus':'pplus',(n?'n⁺':'p⁺')+' emissor (dopagem forte)'),sw(n?'p':'n',(n?'p':'n')+' base'),sw(n?'n':'p',(n?'n':'p')+' coletor'),
+    sw('dep','região de depleção (só íons fixos ⊕ ⊖)'),
+    `<span><i class="dot" style="background:var(--e)"></i>elétron livre</span>`,`<span><span style="color:var(--h)">⊕</span> lacuna</span>`,
+    `<span><svg width="14" height="14" viewBox="0 0 14 14" style="vertical-align:-2px;margin-right:5px"><circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--op)" stroke-width="1.6"/><circle cx="7" cy="7" r="2.6" fill="var(--e)"/></svg>portador minoritário (contorno laranja)</span>`,
+    `<span><i class="fl" style="border:2px solid var(--op)"></i>recombinação</span>`,`<span><i class="fl" style="border:2px solid var(--accent)"></i>geração térmica</span>`,
+    `<span style="color:var(--op)">→ corrente convencional</span>`].join('');
+}
+
+/* ---------- UI ---------- */
+function update(){solve();readouts();chartsDirty=true;}
+function setType(t){if(t!=='npn'&&t!=='pnp')t='npn';if(t!==S.type){PT=[];FL=[];}S.type=t;
+  $('h1').textContent=t==='npn'?'Transistor bipolar de junção NPN':'Transistor bipolar de junção PNP';
+  document.querySelectorAll('nav.tabs a').forEach(a=>a.setAttribute('aria-current',a.dataset.t===t?'page':'false'));
+  legend();update();}
+function setMode(m){S.mode=m;PT=PT.filter(q=>q.ph!=='wait'&&q.ph!=='sup');document.querySelectorAll('#segMode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===m));update();}
+function syncSliders(){$('sV1').value=S.v1;$('sV2').value=S.v2;$('sBeta').value=S.beta;$('sT').value=S.T;}
+const PRESETS={be:{mode:'be',v1:.7,v2:5,T:25},cb:{mode:'cb',v1:0,v2:5,T:25},act:{mode:'both',v1:.7,v2:5,T:25},cut:{mode:'both',v1:-.5,v2:5,T:25},
+  sat:{mode:'both',v1:.72,v2:.1,T:25},early:{mode:'both',v1:.7,v2:12,T:25},hot:{mode:'cb',v1:0,v2:5,T:100}};
+$('preset').addEventListener('change',e=>{const p=PRESETS[e.target.value];if(!p)return;S.v1=p.v1;S.v2=p.v2;S.T=p.T;syncSliders();setMode(p.mode);});
+const manual=()=>{$('preset').value='';};
+$('sV1').addEventListener('input',e=>{S.v1=+e.target.value;manual();update();});
+$('sV2').addEventListener('input',e=>{S.v2=+e.target.value;manual();update();});
+$('sBeta').addEventListener('input',e=>{S.beta=+e.target.value;update();});
+$('sT').addEventListener('input',e=>{S.T=+e.target.value;manual();update();});
+document.querySelectorAll('#segMode button').forEach(b=>b.addEventListener('click',()=>{manual();setMode(b.dataset.mode);}));
+$('bPause').addEventListener('click',()=>{paused=!paused;$('bPause').textContent=paused?'Continuar':'Pausar';$('bPause').setAttribute('aria-pressed',paused);});
+$('bTheme').addEventListener('click',()=>{const r=document.documentElement,cur=r.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');r.setAttribute('data-theme',cur==='dark'?'light':'dark');});
+// Incorporado numa página de mesma origem: o tema segue a página e o botão Tema some.
+(()=>{let host=null;try{if(window.self!==window.top)host=window.parent.document.documentElement;}catch(e){}
+  if(!host)return;$('bTheme').style.display='none';
+  const follow=()=>{const t=host.getAttribute('data-theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);else document.documentElement.removeAttribute('data-theme');};
+  follow();new MutationObserver(follow).observe(host,{attributes:true,attributeFilter:['data-theme']});})();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{readTheme();chartsDirty=true;});
+new MutationObserver(()=>{readTheme();chartsDirty=true;}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+let rz;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{chartsDirty=true;},60);});
+const route=()=>setType((location.hash||'#npn').slice(1));
+addEventListener('hashchange',route);
+/* ---------- Laço ---------- */
+let last=performance.now();
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(!paused)T+=dt;drawDevice(dt);if(chartsDirty)drawCharts();requestAnimationFrame(loop);}
+readTheme();syncSliders();route();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

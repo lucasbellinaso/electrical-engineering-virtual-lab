@@ -1,0 +1,85 @@
+{
+  "paths": {
+    "path10": {
+      "type": "path",
+      "points": [
+        {
+          "x": -0.53,
+          "y": 0.04
+        },
+        {
+          "x": 0.53,
+          "y": 0.04
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    },
+    "path14": {
+      "type": "path",
+      "points": [
+        {
+          "x": 0,
+          "y": 0.17
+        },
+        {
+          "x": 0.27,
+          "y": 0.17
+        },
+        {
+          "x": 0.27,
+          "y": -0.1
+        },
+        {
+          "x": -0.26,
+          "y": -0.1
+        },
+        {
+          "x": -0.26,
+          "y": 0.17
+        },
+        {
+          "x": 0,
+          "y": 0.17
+        }
+      ],
+      "color": "primary",
+      "fill": false
+    }
+  },
+  "texts": {
+    "top1": {
+      "type": "text",
+      "text": "{REF}",
+      "x": -0.01,
+      "y": 0.24
+    },
+    "bottom1": {
+      "type": "text",
+      "text": "{VAL}",
+      "x": -0.17,
+      "y": -0.24
+    }
+  },
+  "refblocks": {
+    "left1": {
+      "x": -0.53,
+      "y": 0.04
+    },
+    "right1": {
+      "x": 0.53,
+      "y": 0.04
+    }
+  },
+  "bounds": {
+    "minX": -0.56,
+    "maxX": 0.56,
+    "minY": -0.24,
+    "maxY": 0.24,
+    "width": 1.13,
+    "height": 0.47,
+    "centerX": 0,
+    "centerY": 0
+  },
+  "circles": {}
+}

@@ -36,7 +36,7 @@
  * - invres e invresz devolvem b e a reais: RangeError se algum coeficiente tiver parte
  *   imaginária não desprezível (polos ou resíduos não conjugados).
  * - Coeficientes de invres podem conter zeros à esquerda, como no SciPy.
- * - roots() remove, pelo critério relativo de ptrim, coeficientes líderes minúsculos de a.
+ * - roots() só descarta coeficientes líderes de a abaixo de 1e-30·max|a| (antes, 1e-14·max); líderes menores geram polos grandes legítimos.
  *
  * Erros: TypeError para tipo incorreto; RangeError para lista vazia onde não é aceita,
  * valor não finito, tol < 0, rtype desconhecido, denominador nulo, a[0] = 0 em residuez,
