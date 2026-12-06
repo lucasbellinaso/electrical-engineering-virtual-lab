@@ -101,7 +101,7 @@
 .fs-ext{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}.fs-ext h4{margin:0 0 2px;font-size:13px}
 .fs-exttable select,.fs-exttable input{width:100%;box-sizing:border-box;min-height:28px}
 
-/* ---- desktop layout (Script Studio's arrangement): left = folder / components / model / inspector, centre = diagram + Command Window, right = workspace + figures ---- */
+/* ---- desktop layout (Script Studio's arrangement): left = folder / components / model, centre = diagram + Command Window, right = workspace + figures ---- */
 .fs-main{gap:0}
 .fs-dock-left,.fs-dock-right{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--paper);border:1px solid var(--line);border-radius:8px}
 .fs-dock-left{flex:0 0 var(--ce-w-left,320px)}.fs-dock-right{flex:0 0 var(--ce-w-right,360px)}
@@ -109,7 +109,7 @@
 .fs-dock-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:6px}
 .fs-sect{flex:0 0 auto;min-height:0}
 #panel-folder{flex:0 0 var(--ce-h-folder,120px)}#panel-components{flex:0 0 var(--ce-h-comp,220px)}
-#panel-model{flex:1 1 260px;min-height:150px}#panel-inspector{flex:0 0 auto;max-height:45%}
+#panel-model{flex:1 1 260px;min-height:150px}
 .fs-sect.is-collapsed{flex:0 0 auto!important;min-height:0!important}
 .model-collapsed #panel-components:not(.is-collapsed){flex:1 1 var(--ce-h-comp,220px)}
 .folder-collapsed #split-folder,.components-collapsed #split-comp,.model-collapsed #split-comp,.console-collapsed #split-console{display:none}
@@ -151,14 +151,6 @@
 .fs-folder-h{margin:6px 0 2px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 .fs-flist{list-style:none;margin:0;padding:0}.fs-fitem-row{display:flex;align-items:center}.fs-fitem-row .ce-fitem{flex:1 1 auto}
 .fs-fdel{font-size:16px}.fs-fdel:hover{color:#ba3535}
-/* inspector docked in the left column */
-.fs-insp-body{overflow:auto}
-.fs-insp-body .eev-inspector{position:static;width:auto;max-height:none;overflow:visible;border:0;border-radius:0;padding:0;background:transparent;box-shadow:none}
-.fs-insp-body .eev-inspector-form{display:block}
-.fs-insp-body .eev-inspector-head{cursor:default;margin-bottom:8px;padding:2px 0;background:transparent;border:0}
-.fs-insp-body .eev-field{grid-template-columns:minmax(80px,38%) minmax(0,1fr);align-items:center;column-gap:8px;margin-bottom:6px}
-.fs-insp-body .eev-field>.eev-field-error{grid-column:2}
-.fs-insp-body .eev-actions{justify-content:flex-end}
 @media(max-width:900px){
   .fs-dock-left,.fs-dock-right{display:none;border:0;border-radius:0}
   .fs-col-center{display:contents}

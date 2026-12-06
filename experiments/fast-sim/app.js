@@ -10,7 +10,7 @@ import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.90'
 import {tranWaveformSpec} from '../../assets/js/circuits/analysis-figures.js';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.136';
 import {initDockShell} from '../../assets/js/ui/editor-shell.js?v=1.1.136';
-import {initMobile, PHONE_QUERY} from '../../assets/js/ui/editor-mobile.js?v=1.1.136';
+import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.136';
 import {createFolderPanel} from '../../assets/js/ui/folder-panel.js?v=1.1.136';
 import {summarizeSignals, signalSeries} from '../../assets/js/fastsim/workspace-summary.js';
 import {createWorkspacePanel} from './workspace-panel.js?v=1.1.136';
@@ -539,24 +539,18 @@ function selectTab(group, key) {
   if (t) tabLists[group].select(t);
 }
 
-// ---------- inspector: docked in the left column (a bottom sheet over the canvas on phones) ----------
+// ---------- inspector window (floating non-modal dialog on the selected component) ----------
 function mountInspector() {
-  const insp = view.inspector, root = insp.element, host = $('#insp-host'), empty = $('#insp-empty');
-  const win = el('dialog', {class: 'ce-win ce-insp-win', 'aria-label': tr('inspector.title')});
-  document.body.append(win);
-  const phone = matchMedia(PHONE_QUERY);
-  const place = () => { const into = phone.matches ? win : host; if (root.parentNode !== into) into.append(root); sync(); };
-  const sync = () => {
-    const open = !root.hidden;
-    if (phone.matches) { empty.hidden = true; if (open && !win.open) win.show(); else if (!open && win.open) win.close(); }
-    else { if (win.open) win.close(); empty.hidden = open; }
+  const insp = view.inspector, root = insp.element, win = el('dialog', {class: 'ce-win ce-insp-win', 'aria-label': tr('inspector.title')});
+  win.append(root); document.body.append(win);
+  const place = () => {
+    const r = win.getBoundingClientRect(), cv = $('#canvas').getBoundingClientRect();
+    win.style.left = `${Math.max(4, Math.min(innerWidth - r.width - 4, cv.right - r.width - 14))}px`; win.style.top = `${Math.max(4, cv.top + 14)}px`;
   };
   const show = insp.show;
-  insp.show = (id) => { if (phone.matches && !win.open) { const was = document.activeElement; win.show(); was?.focus?.({preventScroll: true}); } show(id); if (phone.matches && root.hidden) win.close(); };
-  new MutationObserver(sync).observe(root, {attributes: true, attributeFilter: ['hidden']});
+  insp.show = (id) => { if (!win.open) { const was = document.activeElement; win.show(); was?.focus?.({preventScroll: true}); } show(id); if (root.hidden) win.close(); else place(); };
+  new MutationObserver(() => { const open = !root.hidden; if (open && !win.open) win.show(); else if (!open && win.open) win.close(); if (open) place(); }).observe(root, {attributes: true, attributeFilter: ['hidden']});
   win.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); win.querySelector('.eev-inspector-x')?.click(); } });
-  phone.addEventListener('change', place);
-  place();
 }
 
 // ---------- workspace: init variables and recorded signals; click plots ----------
@@ -610,10 +604,10 @@ function saveText4Folder(name) {
   return {name: fileStem(m) + '.json', text: JSON.stringify(m, null, 1) + '\n'};
 }
 
-// ---------- layout: folder / components / model / inspector on the left, canvas + console in the middle, workspace / figures on the right ----------
+// ---------- layout: folder / components / model on the left, canvas + console in the middle, workspace / figures on the right ----------
 const LAYOUT_SPEC = Object.freeze({
   sizes: {left: {def: 320, min: 220, max: 760}, right: {def: 360, min: 240, max: 820}, console: {def: 180, min: 70, max: 620}, ws: {def: 210, min: 90, max: 640}, folder: {def: 120, min: 70, max: 520}, comp: {def: 220, min: 90, max: 720}},
-  panels: ['left', 'right', 'console', 'folder', 'components', 'model', 'inspector'],
+  panels: ['left', 'right', 'console', 'folder', 'components', 'model'],
 });
 function initFastSimShell() {
   const MIN_CENTER = 320, RAIL = 44, SPLIT = 8, layout = $('#ce-layout');
@@ -632,7 +626,6 @@ function initFastSimShell() {
       ['left', 'dock-left', 'leftDock', ['chevron-left', 'chevron-right']], ['right', 'dock-right', 'rightDock', ['chevron-right', 'chevron-left']],
       ['console', 'panel-console', 'console.title', ['down', 'chevron-right']], ['folder', 'panel-folder', 'folder.title', ['down', 'chevron-right']],
       ['components', 'panel-components', 'palette', ['down', 'chevron-right']], ['model', 'panel-model', 'netlist', ['down', 'chevron-right']],
-      ['inspector', 'panel-inspector', 'inspector.title', ['down', 'chevron-right']],
     ].map(([n, id, titleKey, icons]) => [n, {button: $('#collapse-' + n), el: $('#' + id), titleKey, icons, layoutClass: n + '-collapsed'}])),
     onResize: () => codeEditor?.refresh(),
   });

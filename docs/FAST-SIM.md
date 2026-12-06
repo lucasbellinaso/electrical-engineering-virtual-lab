@@ -589,8 +589,8 @@ Disposição como a do Script Studio (`experiments/fast-sim/`), sobre a infraest
   modelos da sessão no navegador via `project-sessions.js` e, opcionalmente, uma pasta do computador via File System Access com o handle em
   `project-directory-store.js`; abre/salva `.json` e `.evlm`), **Componentes** em categorias recolhíveis (estado em `localStorage`
   `eevl-fast-sim-categories`; a busca filtra todas as categorias e as abre sem alterar o estado salvo), **Modelo e scripts**
-  (abas Modelo / Scripts / Simulação / Texto) e **Parâmetros** (o inspetor do componente selecionado, acoplado ao painel; em telefones continua uma folha sobre o diagrama).
-- **Centro**: barra de ferramentas e diagrama; abaixo, a **Command Window** (log, prints do init, avisos, tabela de estatísticas e recomendações multitaxa, erros),
+  (abas Modelo / Scripts / Simulação / Texto).
+- **Centro**: barra de ferramentas e diagrama, sobre o qual flutua o **inspetor** (Parâmetros) do componente selecionado (em telefones, uma folha inferior); abaixo, a **Command Window** (log, prints do init, avisos, tabela de estatísticas e recomendações multitaxa, erros),
   recolhível, com divisória. Duplo clique num bloco `script` (ou bloco não linear em modo `fn`) abre Scripts › functions rolado até `function ... fn(` e seleciona o nome.
 - **Direita** (toda recolhível): **Workspace** em cima (variáveis do `init` — `initVars` do runner — e sinais gravados: nome, tamanho, mín, máx, último;
   `assets/js/fastsim/workspace-summary.js`) e **Figuras** embaixo (`assets/js/ui/figures/figures.js`). Clique num sinal o plota na figura do workspace
