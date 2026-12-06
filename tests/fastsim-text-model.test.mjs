@@ -203,3 +203,15 @@ test('merge: parameter edits patch the diagram; topology edits rebuild the diagr
   const r3 = mergeTextIntoModel(null, parseModelText(rlText()));
   assert.equal(r3.mode, 'generated'); assert.ok(r3.model.diagram);
 });
+
+test('pendulum-observer.evlm: nonlinear continuous plant script + discrete servo/observer stabilize the inverted pendulum', async () => {
+  const text = readFileSync(new URL('../experiments/fast-sim/examples/pendulum-observer.evlm', import.meta.url), 'utf8');
+  const r = parseModelText(text);
+  assert.ok(r.ok, JSON.stringify(r.errors));
+  const res = await runModel(r.model, {}, { loader });
+  const s = res.signals, n = s.y.length - 1;
+  assert.ok(Math.abs(s.y[n] - 0.5) < 0.01, `y=${s.y[n]}`);                 // follows the 0.5 m step
+  assert.ok(Math.abs(s.th[n] - Math.PI) < 0.01, `th=${s.th[n]}`);           // upright
+  assert.ok(Math.abs(s.tho[n] - s.th[n]) < 0.01 && Math.abs(s.yo[n] - s.y[n]) < 0.01, 'observer converged');
+  assert.ok(s.u.every(Number.isFinite) && Math.max(...s.u.map(Math.abs)) < 20);
+});

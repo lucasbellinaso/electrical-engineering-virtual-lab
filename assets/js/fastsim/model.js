@@ -478,7 +478,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     if (b.type === 'probe') record([String(b.comp.params.name || b.id)], b.inSig[0]);
     b.params = b.comp.params;
     b.S0 = undefined;
-    b.A = Array.isArray(b.params.args) ? b.params.args.map(toVecOrNum) : [];   // `args` do bloco script (avaliados pelo runner)
+    b.A = Array.isArray(b.params.args) ? b.params.args.map(toArgValue) : [];   // `args` do bloco script (avaliados pelo runner)
     if (b.type === 'script') {
       const st = String(b.params.state ?? '');
       if (st) {
@@ -783,4 +783,6 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   }
   return plan;
 }
+/** `args` of a script block keep their matrix shape (`number[][]` with more than one row or column reaches the function as a matrix); other values flatten as in toVecOrNum. */
+function toArgValue(v) { return Array.isArray(v) && Array.isArray(v[0]) && (v.length > 1 || v[0].length > 1) ? v.map((r) => r.slice()) : toVecOrNum(v); }
 function toVecOrNum(v) { if (typeof v === 'number') return v; const a = toVec(v); return a.length === 1 ? a[0] : a; }

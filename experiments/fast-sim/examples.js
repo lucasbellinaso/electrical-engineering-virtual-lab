@@ -3,6 +3,7 @@
 export const EXAMPLES = Object.freeze([
   {id: 'inverter-motor', path: 'examples/inverter-motor.json'},
   {id: 'buck-submodel', path: 'examples/buck-submodel.json'},
+  {id: 'pendulum-observer', path: 'examples/pendulum-observer.evlm', format: 'text'},   // nonlinear continuous plant script + discrete controller/observer script
   {id: 'rl-pi', path: 'examples/rl-pi.evlm', format: 'text'},   // text model (docs/FAST-SIM-TEXT.md), parsed client-side
 ]);
 export const EXAMPLE_MAX_BYTES = 4 * 1024 * 1024;

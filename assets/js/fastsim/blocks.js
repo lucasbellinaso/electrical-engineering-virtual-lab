@@ -974,10 +974,12 @@ function scriptSig(p, c, nin) {
  * senão nos passos múltiplos de round(Ts/dt), segurando as saídas. Chamado em `output` (uma vez por passo): S é confirmado ali.
  */
 BLOCKS.script = {
-  feedthrough: () => true,
+  feedthrough: (p) => !['0', 'false', 'no'].includes(String(p.feedthrough ?? '1').toLowerCase()),   // feedthrough=0: outputs come from internal state (plant scripts), which breaks algebraic loops
   sampleTime: (p) => Number(p.Ts ?? 0),
   widths: (p, inW, c) => {
     const nin = Number(p.nin ?? inW.length), nout = Number(p.nout ?? 1);
+    // feedthrough=0 (state-driven outputs) breaks feedback loops: inputs still unknown are probed as scalars so the loop's widths can resolve
+    if (!BLOCKS.script.feedthrough(p)) inW = inW.map((w) => w ?? 1);
     if (!known(inW.slice(0, nin))) return null;
     if (!c.scriptHost) return Array(nout).fill(1);
     const args = inW.slice(0, nin).map((w, k) => (isCx(c.inT?.[k]) ? { re: w === 1 ? 0 : new Float64Array(w), im: w === 1 ? 0 : new Float64Array(w) } : w === 1 ? 0 : new Float64Array(w)));

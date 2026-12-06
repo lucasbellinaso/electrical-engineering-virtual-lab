@@ -766,6 +766,7 @@
           "state": "",
           "args": "Kfoc",
           "withTime": "1",
+          "feedthrough": "1",
           "nin": 6,
           "nout": 6
         }
