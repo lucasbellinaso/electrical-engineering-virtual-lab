@@ -5,6 +5,7 @@ import {messages as opampMessages, patterns as opampPatterns} from './legacy-loc
 import {messages as fetMessages, patterns as fetPatterns} from './legacy-locales/fet-lab.js';
 import {messages as bjtAmpMessages, templates as bjtAmpTemplates, patterns as bjtAmpPatterns} from './legacy-locales/bjt-amp.js';
 import {messages as bjtLabMessages, templates as bjtLabTemplates, patterns as bjtLabPatterns} from './legacy-locales/bjt-lab.js';
+import {messages as fetAmpMessages, templates as fetAmpTemplates, patterns as fetAmpPatterns} from './legacy-locales/fet-amp.js';
 import {installPresentationHooks, redrawPresentation} from './legacy-runtime.js';
 export function translateExact(value, original, language, translations) {
   const variants = translations[original];
@@ -153,19 +154,19 @@ export const legacyTranslations = {
   ,'Copiado!': ['Copied!', '¡Copiado!']
 };
 
-Object.assign(legacyTranslations, sisoMessages, powerMessages, opampMessages, fetMessages, bjtAmpMessages, bjtLabMessages);
+Object.assign(legacyTranslations, sisoMessages, powerMessages, opampMessages, fetMessages, bjtAmpMessages, bjtLabMessages, fetAmpMessages);
 const exactMessages = Object.fromEntries(Object.entries(legacyTranslations).map(([key, values]) => [key.trim(), values.map(value => value.trim())]));
 const attributionText = new Set(Object.entries(exactMessages)
   .filter(([key]) => /Prof\. Lucas V\. Bellinaso|PythonSisoDesignApp/i.test(key))
   .flatMap(([key, values]) => [key, ...values]));
-const patterns = [...sisoPatterns, ...powerPatterns, ...opampPatterns, ...fetPatterns, ...bjtAmpPatterns, ...bjtLabPatterns].map(item => ({...item, regex:new RegExp(item.source)}));
+const patterns = [...sisoPatterns, ...powerPatterns, ...opampPatterns, ...fetPatterns, ...bjtAmpPatterns, ...bjtLabPatterns, ...fetAmpPatterns].map(item => ({...item, regex:new RegExp(item.source)}));
 // Numeric templates: texts whose only variable parts are computed numbers. Each
 // number (optional sign, digits, decimal or thousands separators) is written as
 // '#' in the key and in both translations; the original numbers are put back in
 // order, so values and their formatting are never reinterpreted. One map lookup
 // replaces hundreds of anchored patterns for apps with many computed captions.
 const NUMBER_TOKEN = /[−-]?\d+(?:[.,]\d+)*/g;
-const numericTemplates = Object.fromEntries(Object.entries({...bjtAmpTemplates, ...bjtLabTemplates}).map(([key, values]) => [key.trim(), values.map(value => value.trim())]));
+const numericTemplates = Object.fromEntries(Object.entries({...bjtAmpTemplates, ...bjtLabTemplates, ...fetAmpTemplates}).map(([key, values]) => [key.trim(), values.map(value => value.trim())]));
 export function templateKey(text) {
   const numbers = [];
   const key = text.replace(NUMBER_TOKEN, number => { numbers.push(number); return '#'; });

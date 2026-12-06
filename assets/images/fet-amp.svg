@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 230">
+<rect width="480" height="230" fill="#edf4f8"/>
+<g fill="none" stroke="#17364b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M110 70V170"/>
+  <path d="M40 150H110"/>
+  <path d="M110 86H150V36 M110 154H150V204"/>
+  <path d="M150 36H186 M186 36V58 M186 58l-8 5 16 6-16 6 16 6-16 6 16 6-8 5V108"/>
+</g>
+<path d="M108 150l-18-7v14Z" fill="#17364b"/>
+<g fill="none" stroke="#9bb7ca" stroke-width="2.5"><path d="M230 195H450 M450 195V30"/></g>
+<path d="M240 195Q330 190 450 40" fill="none" stroke="#1264a2" stroke-width="4" stroke-linecap="round"/>
+<path d="M450 195L268 46" fill="none" stroke="#0f8a6a" stroke-width="3" stroke-dasharray="8 6" stroke-linecap="round"/>
+<circle cx="368.5" cy="128.3" r="7" fill="#d9631e"/>
+<path d="M40 214c10-16 20-16 30 0s20 16 30 0" fill="none" stroke="#0f8a6a" stroke-width="3"/>
+<path d="M120 22c10 16 20 16 30 0s20-16 30 0" fill="none" stroke="#d9631e" stroke-width="3"/>
+<g fill="#1264a2" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="700">
+  <text x="40" y="140">G</text><text x="160" y="72">D</text><text x="160" y="200">S</text>
+  <text x="348" y="150">Q</text><text x="402" y="30">I_D</text><text x="236" y="215">V_GS</text>
+</g>
+</svg>

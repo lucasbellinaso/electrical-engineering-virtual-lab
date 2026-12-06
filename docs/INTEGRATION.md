@@ -153,6 +153,53 @@ evidência independente além desses testes.
 > Byte-identical copy of the supplied file (no transforms, no external requests); EN/ES presentation
 > through the legacy translation layer with numeric templates; experimental validation.
 > Based on Boylestad & Nashelsky (11th ed., 2013), with Razavi, Sedra and Malvino.
+
+## Amplificador fonte-comum com FET (contribuição, 05/12/2026)
+
+O simulador de amplificadores fonte-comum com FET (`fet-amp`: polarização fixa,
+autopolarização e por divisor de tensão; JFET, MOSFET tipo depleção e tipo intensificação;
+canal n e p) foi contribuído por Renan Duarte (registrado como Renan Rodrigo Duarte no catálogo
+de contribuidores) e disponibilizado sob a [licença MIT](../LICENSE). É um app diferente do
+Laboratório de FETs (`fet-lab`): este trata do amplificador completo (polarização, análise CA,
+retas de carga e formas de onda), não das curvas do dispositivo. O conteúdo se baseia em
+BOYLESTAD, R. L.; NASHELSKY, L. *Dispositivos Eletrônicos e Teoria de Circuitos*, 11ª ed.,
+Pearson, 2013, com apoio de Razavi, Sedra e Malvino (referências no catálogo e no rodapé do
+próprio app). O código, os gráficos e as animações foram gerados com auxílio de IA; conteúdo,
+modelo e convenções são do autor. O HTML recebido fica em
+`.github/sources/fet-amp/amplificador_fet.html`; a cópia de execução
+`simulators/analog-electronics/fet-amp/app.html` é idêntica (mesmo SHA-256 em
+`provenance.json`, sem transformações). Como no `bjt-amp`, não há requisições externas (as
+únicas URLs absolutas são o namespace SVG e o link “Abrir no Falstad”), o arquivo LTspice é
+gerado localmente, o wrapper segue o do Laboratório de FETs (limitações em `fetAmpLimitations`)
+e, num iframe de mesma origem, o app esconde seu botão “Tema” e segue o `data-theme` da página.
+
+Idiomas: dicionário `assets/js/legacy-locales/fet-amp.js` (textos exatos e modelos numéricos,
+como no `bjt-amp`). Os textos já cobertos pelo dicionário do `bjt-amp` não são repetidos. O
+levantamento foi feito em navegador headless (três topologias, três dispositivos, canal n e p,
+com e sem C<sub>S</sub>, carga e R<sub>s</sub>, os quatro modos de r<sub>d</sub>, todos os exemplos, os dois modos de
+resolução e casos de corte, região ôhmica e ceifamento): só ficaram sem tradução nomes
+próprios, títulos das referências e símbolos.
+
+O motor fica entre os marcadores `ENGINE-BEGIN`/`ENGINE-END` e é puro: polarização CC
+(equação de Shockley ou lei quadrática do MOSFET tipo intensificação, com a raiz física da
+equação de 2º grau), modelo de pequenos sinais com g<sub>m</sub> e r<sub>d</sub> (formas fechadas e conferência
+nodal), solução não linear pela lei quadrática para as formas de onda e excursão máxima. AI
+Connection: nenhuma ferramenta nova.
+Testes: `tests/fet-amp.test.mjs` avalia o motor extraído do próprio `app.html` e o compara com
+referências independentes em `tests/helpers/fet-amp-reference.mjs` (exemplos de polarização
+de FET do Boylestad para JFET, MOSFET tipo depleção e tipo intensificação; raiz
+física da autopolarização; formas fechadas de g<sub>m</sub>, Z<sub>i</sub>, Z<sub>o</sub> e A<sub>v</sub>, com e sem C<sub>S</sub> e com r<sub>d</sub>
+finito; concordância da forma de onda não linear com o ganho linear para sinal pequeno;
+regiões de corte e ôhmica), além do dicionário de tradução, da ausência de dependências
+externas e do preparo offline. Validação: **experimental**, sem evidência independente além
+desses testes.
+
+> **EN:** Common-source FET amplifier (fixed, self- and voltage-divider bias; JFET, depletion- and
+> enhancement-type MOSFET; n- and p-channel) contributed by Renan Duarte under the MIT license.
+> Distinct from the FET lab (`fet-lab`). Byte-identical copy of the supplied file (no transforms,
+> no external requests); EN/ES presentation through the legacy translation layer with numeric
+> templates; experimental validation. Based on Boylestad & Nashelsky (11th ed., 2013), with
+> Razavi, Sedra and Malvino.
 > The code, graphics and animations were generated with AI assistance.
 
 ## Laboratório de TBJs (contribuição, 05/12/2026)
