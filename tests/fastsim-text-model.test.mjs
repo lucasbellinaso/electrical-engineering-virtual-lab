@@ -204,7 +204,7 @@ test('merge: parameter edits patch the diagram; topology edits rebuild the diagr
   assert.equal(r3.mode, 'generated'); assert.ok(r3.model.diagram);
 });
 
-test('pendulum-observer.evlm: nonlinear continuous plant script + discrete servo/observer stabilize the inverted pendulum', async () => {
+test('pendulum-observer.evlm: nonlinear continuous plant function + external integrator, discrete servo/observer stabilize the inverted pendulum', async () => {
   const text = readFileSync(new URL('../experiments/fast-sim/examples/pendulum-observer.evlm', import.meta.url), 'utf8');
   const r = parseModelText(text);
   assert.ok(r.ok, JSON.stringify(r.errors));
