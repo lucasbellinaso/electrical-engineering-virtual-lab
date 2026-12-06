@@ -76,9 +76,14 @@ test('non-default SPICE BJT fields select GP for parsed and direct models',()=>{
   assert.equal(hasGummelPoon({type:'npn',is:1e-14,bf:100,br:2,nf:1,nr:1,ne:1,nc:1,ise:0,isc:0,rb:0,rc:0,re:0}),false);
 });
 
-test('fixed disabled OPAMPAL fields are accepted, while active changes are rejected',()=>{
+test('temperature coefficients are retained at fixed Vt; unsupported charge/temperature effects are rejected',()=>{
   const defaults='XTB=0 EG=1.11 XTI=3 XCJC=1 FC=0.5 XTF=0 VTF=0 ITF=0';
   assert.equal(parseNetlist(deck(defaults)).bjts[0].fc,0.5);
-  for(const [key,value] of Object.entries({XTB:1,EG:1.2,XTI:2,XCJC:0.8,FC:0.4,XTF:1,VTF:1,ITF:1}))
+  const temperatureFields=parseNetlist(deck('XTB=1.2 EG=1.1 XTI=2')).bjts[0];
+  assert.ok(Math.abs(temperatureFields.xtb-1.2)<1e-14);
+  assert.deepEqual([temperatureFields.eg,temperatureFields.xti],[1.1,2]);
+  for(const [key,value] of Object.entries({XCJC:0.8,FC:0.4,XTF:1,VTF:1,ITF:1}))
     assert.throws(()=>parseNetlist(deck(defaults.replace(new RegExp(`${key}=[^ ]+`),`${key}=${value}`))),{code:'NETLIST_UNSUPPORTED',lineNumber:6},key);
+  for(const [key,value] of Object.entries({EG:0,XTI:-1,XTB:'NaN'}))
+    assert.throws(()=>parseNetlist(deck(`${key}=${value}`)),{code:'PARSE_ERROR',lineNumber:6},key);
 });
