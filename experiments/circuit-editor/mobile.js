@@ -5,16 +5,17 @@
 export const PHONE_QUERY = '(max-width: 900px)';
 // Four tabs, like Studio's bar (Editor, Console, Workspace, Figures): the inspector is a sheet over the schematic, not a tab.
 const VIEWS = ['canvas', 'parts', 'netlist', 'op'];
+const SECONDARY = ['act-mirror', 'act-flip-v', 'act-zoom-out', 'act-zoom-in', 'act-example'];
 
-export function initMobile({layout, view}) {
+/** Options let other apps (Fast Sim) reuse the pattern with their own ids: secondary = ids moved into the popover, runButton = id clicked by the menu's run item. */
+export function initMobile({layout, view, secondary = SECONDARY, runButton = 'run-op'}) {
   const $ = (id) => document.getElementById(id);
   const mq = matchMedia(PHONE_QUERY);
   const tabs = [...document.querySelectorAll('.ce-tab')];
   const menu = {box: $('ce-menu'), btn: $('ce-menu-btn'), pop: $('ce-menu-pop')};
   const prefs = $('ce-prefs'), header = document.querySelector('.ce-top'), toolbar = document.querySelector('.ce-toolbar');
   // Secondary tools move into the ⋯ popover on phones (Studio's ordering rule: essentials stay in the bar, the rest in the menu).
-  const SECONDARY = ['act-mirror', 'act-flip-v', 'act-zoom-out', 'act-zoom-in', 'act-example'];
-  const homes = SECONDARY.map((id) => { const b = $(id), slot = document.createComment(id); b.before(slot); return {b, slot}; });
+  const homes = secondary.filter((id) => $(id)).map((id) => { const b = $(id), slot = document.createComment(id); b.before(slot); return {b, slot}; });
   const prefsSlot = document.createComment('prefs'); prefs.before(prefsSlot);
 
   const isOpen = () => menu.box.classList.contains('is-open');
@@ -77,7 +78,7 @@ export function initMobile({layout, view}) {
     });
   }
   // Run OP from the menu: results live in the OP view.
-  $('menu-run-op').addEventListener('click', () => { $('run-op').click(); showPanel('op'); });
+  $('menu-run-op').addEventListener('click', () => { $(runButton).click(); showPanel('op'); });
   // Inspector: a sheet over the canvas while the canvas view is shown (CSS keys on [data-panel=canvas] and the panel's content).
   function onInspectorChange(open) { layout.dataset.sheet = open ? 'open' : ''; if (open && mq.matches && current !== 'canvas') showPanel('canvas'); }
 

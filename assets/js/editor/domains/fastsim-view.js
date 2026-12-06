@@ -121,6 +121,10 @@ const BLOCK = {
   pwm: ({text}) => text('PWM', 'mid', 'mid', 12),
   abc2dq: ({text}) => text('abc→dq', 'mid', 'mid', 11),
   dq2abc: ({text}) => text('dq→abc', 'mid', 'mid', 11),
+  real2complex: ({text}) => text('re + j·im', 'mid', 'mid', 10.5),
+  complex2real: ({text}) => text('z → re, im', 'mid', 'mid', 10.5),
+  abs_angle: ({text}) => text('|z|  ∠z', 'mid', 'mid', 11.5),
+  datatype: ({text, p}) => text('→ ' + short(p.to, 7), 'mid', 'mid', 11),
   script: ({text, p}) => { text('f(u)', 'mid', 'mid', 13); void p; },
   probe: ({path, add}) => { add('rect', {x: 16, y: 11, width: 28, height: 18}); path('M19 24L25 16L31 22L37 14L41 18'); },
 };

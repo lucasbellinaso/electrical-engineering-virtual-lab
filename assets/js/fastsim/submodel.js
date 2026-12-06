@@ -125,6 +125,21 @@ export function createFastsimRegistry(submodels = {}, extraPackages = []) {
     packageIds: () => inner.packageIds(), typeNames: (o) => inner.typeNames(o),
     setSubmodels(next) { subs = next ?? {}; rebuild(); return reg; },
     get submodels() { return subs; },
+    /** Editor hook ("name node"): signal nets get a goto (driven net) or from (net without driver) label, thermal nets th_label, electrical nets net_label; mechanical: none (null). */
+    nodeLabel(net, doc) {
+      const kinds = new Set(), doms = new Set();
+      let driven = false;
+      for (const p of net?.ports ?? []) {
+        const type = doc?.getComponent(p.componentId)?.type, pd = type && inner.hasType(type) ? inner.getType(type).ports.find((q) => q.id === p.portId) : null;
+        if (!pd) continue;
+        kinds.add(pd.kind); doms.add(pd.domain);
+        if (pd.kind === 'signal-out' && !pd.relay) driven = true;
+      }
+      if (kinds.has('signal-out') || kinds.has('signal-in')) return driven ? {type: 'goto', prefix: 'sig'} : {type: 'from', prefix: 'sig'};
+      if (doms.has('thermal')) return {type: 'th_label', prefix: 'T'};
+      if (doms.has('mechanical')) return null;
+      return {type: 'net_label', prefix: 'N'};
+    },
   };
   return reg;
 }

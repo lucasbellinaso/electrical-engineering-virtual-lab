@@ -10,7 +10,8 @@ import {createFigurePanel} from '../script-studio/figures.js?v=1.1.90';
 import {tranWaveformSpec} from '../../assets/js/circuits/analysis-figures.js';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.136';
 import {initShell, SPEC} from '../circuit-editor/shell.js?v=1.1.136';
-import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.136';
+import {initMobile} from '../circuit-editor/mobile.js?v=1.1.136';
+import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.136';
 import {createModelPanel} from './model-panel.js?v=1.1.136';
 import {createCodeEditor} from './code-editor.js?v=1.1.136';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.136';
@@ -63,7 +64,7 @@ function applyTheme(v) { document.documentElement.dataset.theme = v === 'auto' ?
 const registry = createFastsimRegistry();
 const doc = createDocument({domain: FASTSIM_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
-let view, shell, figures, modelPanel, subPanel, codeEditor, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
+let view, shell, mobile, figures, modelPanel, subPanel, codeEditor, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
 
 const typeLabel = (name) => { const s = tr('type.' + name); return s === 'type.' + name ? registry.getType(name).label : s; };
 const defaultParams = (d) => Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]));
@@ -83,7 +84,7 @@ function buildPalette() {
       const b = el('button', {type: 'button', class: 'ce-pal', 'data-type': name, 'aria-pressed': String(activeType === name)});
       try { b.append(previewSvg(name)); } catch (e) { console.warn('preview', name, e); }
       b.append(el('span', {}, typeLabel(name)));
-      b.addEventListener('click', () => { activeType = name; view.setTool('insert', {type: name, keep: true}); markPalette(); view.svg.focus({preventScroll: true}); });
+      b.addEventListener('click', () => { activeType = name; view.setTool('insert', {type: name, keep: !mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
       grid.append(b);
     }
     box.append(sec);
@@ -96,7 +97,7 @@ function buildPalette() {
       const name = subTypeName(k), b = el('button', {type: 'button', class: 'ce-pal', 'data-type': name, 'aria-pressed': String(activeType === name)});
       try { b.append(previewSvg(name)); } catch (e) { console.warn('preview', name, e); }
       b.append(el('span', {}, k));
-      b.addEventListener('click', () => { activeType = name; view.setTool('insert', {type: name, keep: true}); markPalette(); view.svg.focus({preventScroll: true}); });
+      b.addEventListener('click', () => { activeType = name; view.setTool('insert', {type: name, keep: !mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
       grid.append(b);
     }
     box.append(sec);
@@ -151,20 +152,31 @@ const normalizeSub = (s) => Object.assign(s, {constants: s.constants ?? {}, para
   scripts: {init: '', functions: '', post: '', ...(s.scripts ?? {})}, external: s.external ?? {ports: [], symbol: {}}, submodels: s.submodels ?? {}});
 function showSimFields() {
   const host = $('#sim-fields'); host.replaceChildren();
+  const advanced = el('details', {class: 'fs-adv'}, ''); advanced.append(el('summary', {}, tr('sim.advanced')));
   for (const f of SIM_FIELDS) {
     const id = 'sim-' + f.key, err = el('p', {class: 'ce-sim-err', id: id + '-err', hidden: true});
     const input = el('input', {id, type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': err.id, 'data-key': f.key});
     input.value = String(model.simulation[f.key]);
     input.addEventListener('input', () => {
       const v = Number(input.value.trim().replace(',', '.'));
-      const ok = input.value.trim() !== '' && Number.isFinite(v) && v >= f.min && (f.min > 0 || v > 0) && (!f.int || Number.isInteger(v));
+      const ok = input.value.trim() !== '' && Number.isFinite(v) && v >= f.min && (f.min > 0 || v > 0) && (!f.int || Number.isInteger(v)) && (f.max === undefined || v <= f.max);
       input.toggleAttribute('aria-invalid', !ok); if (!ok) input.setAttribute('aria-invalid', 'true');
       err.hidden = ok; err.textContent = ok ? '' : tr('sim.invalid', {name: tr('sim.' + f.key)});
       if (ok) model.simulation = {...model.simulation, [f.key]: v};
     });
-    host.append(el('div', {class: 'ce-sim-field'}, ''));
-    host.lastChild.append(el('label', {for: id}, tr('sim.' + f.key)), input, err);
+    const field = el('div', {class: 'ce-sim-field'});
+    field.append(el('label', {for: id}, tr('sim.' + f.key)), input, err);
+    if (f.advanced) { field.append(el('p', {class: 'ce-hint'}, tr('sim.' + f.key + 'Hint'))); advanced.append(field); } else host.append(field);
+    if (f.key === 'dt') for (const k of SIM_FLAGS) {
+      const cid = 'sim-' + k, box = el('input', {id: cid, type: 'checkbox', 'data-key': k, 'aria-describedby': cid + '-hint'});
+      box.checked = !!model.simulation[k];
+      box.addEventListener('change', () => { model.simulation = {...model.simulation, [k]: box.checked}; });
+      const row = el('div', {class: 'ce-sim-field fs-check'});
+      row.append(box, el('label', {for: cid}, tr('sim.' + k)), el('p', {class: 'ce-hint', id: cid + '-hint'}, tr('sim.' + k + 'Hint')));
+      host.append(row);
+    }
   }
+  host.append(advanced);
 }
 const simValid = () => !document.querySelector('#sim-fields [aria-invalid="true"]');
 function showScript() {
@@ -329,6 +341,26 @@ async function openExample(id) {
 // ---------- simulation (module Worker) ----------
 let worker = null, runId = 0, shownFigs = [], nextFig = 1;
 const running = () => worker !== null;
+const DISPLAY_CUT = /^(série|superfície|series|surface|serie|superficie)\b.*(reduzid|reduced|reducid)/i;   // Script Studio's per-series "reduced for display" warnings (emitted by the figure runtime)
+const REC_LINE = /^(mechanical|thermal|electrical): τmin=/;
+/** Fills the results panel with the engine's recommendation lines and final statistics. */
+function showStats(stats, recs) {
+  const box = $('#run-stats'), body = $('#run-stats-body'); body.replaceChildren();
+  const nf = new Intl.NumberFormat(lang), s = stats ?? {};
+  const rows = [];
+  if (Number.isFinite(s.steps)) rows.push(['stats.steps', nf.format(s.steps)]);
+  if (Number.isFinite(s.wallMs)) rows.push(['stats.wall', `${nf.format(Math.round(s.wallMs) / 1000)} s`]);
+  if (Number.isFinite(s.steps) && s.wallMs > 0) rows.push(['stats.rate', nf.format(Math.round(s.steps / (s.wallMs / 1000)))]);
+  if (Number.isFinite(s.topologies)) rows.push(['stats.topologies', nf.format(s.topologies)]);
+  if (Number.isFinite(s.cacheHits)) rows.push(['stats.cacheHits', nf.format(s.cacheHits) + (Number.isFinite(s.cacheMisses) ? ` / ${nf.format(s.cacheMisses)}` : '')]);
+  if (Number.isFinite(s.scriptCalls)) rows.push(['stats.scripts', nf.format(s.scriptCalls)]);
+  if (Number.isFinite(s.mechDecimation)) rows.push(['stats.decimations', tr('stats.decimationsValue', {m: s.mechDecimation, t: s.thermalDecimation, d: model.simulation.decimation})]);
+  if ('switchingEvents' in s) rows.push(['stats.events', s.switchingEvents ? tr('stats.eventsValue', {n: nf.format(s.events ?? 0)}) : tr('stats.off')]);
+  for (const [k, v] of rows) { const tr0 = el('tr'); tr0.append(el('th', {scope: 'row'}, tr(k)), el('td', {}, v)); body.append(tr0); }
+  const list = $('#run-recs-list'); list.replaceChildren(...recs.map((t) => el('li', {}, t)));
+  $('#run-recs').hidden = !recs.length;
+  box.hidden = !rows.length && !recs.length;
+}
 function setRunning(on) {
   $('#run-sim').disabled = on; $('#stop-sim').hidden = !on; $('#run-progress').hidden = !on;
   if (on) $('#run-progress').value = 0;
@@ -366,7 +398,8 @@ async function runSimulation() {
   if (!doc.state.components.length) { say(tr('run.empty')); log(tr('run.empty'), 'warn'); return; }
   const m = buildModel(), check = checkModel(m);
   if (!check.ok) { const text = tr('run.invalid', {message: check.message}); say(text); log(text, 'error'); return; }
-  const id = ++runId, t0 = performance.now();
+  const id = ++runId, t0 = performance.now(), recs = [], cut = {count: 0, max: 0};
+  $('#run-stats').hidden = true;
   setRunning(true); say(tr('run.starting')); log(tr('run.starting'));
   try { const head = await fetch(WORKER_URL, {method: 'HEAD', cache: 'no-cache'}); if (!head.ok) throw new Error(`HTTP ${head.status}`); }
   catch (e) { const text = tr('run.noWorker', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); setRunning(false); return; }
@@ -382,15 +415,22 @@ async function runSimulation() {
     if (worker !== w) return;
     const msg = ev.data ?? {};
     if (msg.type === 'progress') { const pct = Math.max(0, Math.min(100, Math.round((msg.fraction ?? 0) * 100))); $('#run-progress').value = pct; say(tr('run.progress', {pct})); }
-    else if (msg.type === 'log') log(String(msg.text ?? ''));
+    else if (msg.type === 'log') {
+      const text = String(msg.text ?? '');
+      if (REC_LINE.test(text)) recs.push(text);
+      const m1 = DISPLAY_CUT.test(text) ? /(\d+)\D+?(\d+)/.exec(text) : null;
+      if (m1) { cut.count++; cut.max = Math.max(cut.max, Number(m1[1])); } else log(text);
+    }
     else if (msg.type === 'error') fail(tr('run.error', {message: msg.message ?? '?'}));
     else if (msg.type === 'result') {
       endRun();
       const points = msg.t?.length ?? 0, ms = Math.round(performance.now() - t0);
       try { showResults(msg); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); }
+      if (cut.count) log(tr('run.decimatedSummary', cut), 'warn');
+      showStats(msg.stats, recs);
       say(tr('run.done', {ms, points})); log(tr('run.done', {ms, points}));
       if (msg.stats) log(tr('run.stats', {stats: JSON.stringify(msg.stats)}));
-      selectTab('out', 'results');
+      selectTab('out', 'results'); if (mobile?.isPhone()) mobile.showPanel('op');
       window.__fastSimLastResult = msg;
     }
   };
@@ -453,6 +493,7 @@ async function boot() {
   mountInspector();
   SPEC.sizes.right.def = 460;   // the right dock holds tables and code: wider than the circuit editor's by default
   shell = initShell({layout: $('#ce-layout'), store: {get: (k) => store.get(k.replace('circuit-editor', 'fast-sim')), set: (k, v) => store.set(k.replace('circuit-editor', 'fast-sim'), v)}, tr});
+  mobile = initMobile({layout: $('#ce-layout'), view, secondary: ['act-new', 'act-open-file', 'act-save-file', 'example-select', 'act-mirror', 'act-zoom-out', 'act-zoom-in'], runButton: 'run-sim'});
   buildPalette(); syncHistory();
 
   modelPanel = createModelPanel({host: $('#pane-model'), tr, onChange: () => {}});
@@ -488,6 +529,7 @@ async function boot() {
     openModelText(await f.text(), f.name);
   });
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'F5' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) { e.preventDefault(); runSimulation(); return; }   // as in Script Studio
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
     if (k === 's' && !e.shiftKey) { e.preventDefault(); saveModelFile(); }
@@ -495,7 +537,7 @@ async function boot() {
     else if (k === 'enter') { e.preventDefault(); runSimulation(); }
   });
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__fastSimTest = {doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor};
+    window.__fastSimTest = {mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor};
   }
   document.documentElement.dataset.ready = '1';
 }

@@ -8,6 +8,7 @@
 <title>EEVL Fast Sim (experimental)</title>
 <link rel="icon" href="../../logoEEVL.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../../assets/css/main.css">
+<link rel="stylesheet" href="../../assets/css/bottom-tabs.css?v=1.1.136">
 <link rel="stylesheet" href="../circuit-editor/circuit-editor.css?v=1.1.136">
 <link rel="stylesheet" href="fast-sim.css?v=1.1.136">
 </head>
@@ -18,6 +19,12 @@
   <div class="ce-prefs" id="ce-prefs">
     <label><span data-m="language">Idioma</span> <select id="language"><option value="pt-BR">PT-BR</option><option value="en">EN</option><option value="es">ES</option></select></label>
     <label><span data-m="theme">Tema</span> <select id="theme"><option value="auto" data-m="themeAuto">Automático</option><option value="light" data-m="themeLight">Claro</option><option value="dark" data-m="themeDark">Escuro</option></select></label>
+  </div>
+  <div class="ce-menu" id="ce-menu">
+    <button type="button" class="ce-btn ce-icon-btn ce-menu-btn" id="ce-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="ce-menu-pop" data-m="moreMenu" data-icon="more"></button>
+    <div class="ce-menu-pop" id="ce-menu-pop" role="menu" data-m-aria="moreMenu">
+      <button type="button" class="ce-btn ce-menu-run" id="menu-run-op" role="menuitem" data-m="menuRun">Executar simulação</button>
+    </div>
   </div>
 </header>
 <main class="ce-main" id="ce-layout" data-panel="canvas">
@@ -56,7 +63,7 @@
       <button type="button" class="ce-btn ce-icon-btn" id="act-zoom-in" data-m="zoomIn" data-m-tip="zoomInTip" data-icon="zoom-in"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="act-fit" data-m="fit" data-m-tip="fitTip" data-icon="fit"></button>
       <span class="ce-sep" aria-hidden="true"></span>
-      <button type="button" class="ce-btn ce-icon-btn ce-run" id="run-sim" data-m="tb.run" data-m-tip="tb.runTip" data-icon="play"></button>
+      <button type="button" class="ce-btn ce-icon-btn ce-run" id="run-sim" aria-keyshortcuts="F5 Control+Enter" data-m="tb.run" data-m-tip="tb.runTip" data-icon="play"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="stop-sim" hidden data-m="tb.stop" data-m-tip="tb.stopTip" data-icon="stop"></button>
       <progress id="run-progress" class="fs-progress" max="100" value="0" hidden></progress>
     </div>
@@ -107,6 +114,7 @@
       <div class="ce-panel-body fs-pane" id="op-body">
         <div id="pane-results" role="tabpanel" aria-labelledby="tab-results">
           <p class="ce-hint" data-m="results.note"></p>
+          <section id="run-stats" class="fs-stats" aria-labelledby="run-stats-title" hidden><h3 id="run-stats-title" data-m="stats.title">Estatísticas da execução</h3><table class="fs-stats-table"><tbody id="run-stats-body"></tbody></table><div id="run-recs" hidden><h4 data-m="stats.recs">Recomendações multitaxa</h4><ul id="run-recs-list"></ul></div></section>
           <div id="fig-host" class="ce-figs"></div>
         </div>
         <div id="pane-console" role="tabpanel" aria-labelledby="tab-console" hidden>
@@ -117,6 +125,12 @@
     </section>
   </div>
 </main>
+<nav class="ce-nav ui-tabbar" role="tablist" data-m-aria="navLabel" aria-label="Painéis do editor">
+  <button type="button" role="tab" id="tab-canvas" class="ce-tab ui-tab" data-target="canvas" aria-selected="true" aria-controls="canvas"><span data-m="navCanvas">Diagrama</span></button>
+  <button type="button" role="tab" id="tab-parts" class="ce-tab ui-tab" data-target="parts" aria-selected="false" aria-controls="panel-components" tabindex="-1"><span data-m="navParts">Paleta</span></button>
+  <button type="button" role="tab" id="tab-netlist" class="ce-tab ui-tab" data-target="netlist" aria-selected="false" aria-controls="panel-netlist" tabindex="-1"><span data-m="navNetlist">Modelo</span></button>
+  <button type="button" role="tab" id="tab-op" class="ce-tab ui-tab" data-target="op" aria-selected="false" aria-controls="panel-op" tabindex="-1"><span data-m="navOp">Resultados</span></button>
+</nav>
 <footer class="ce-foot"><span data-m="footer">Simulador rápido de sistemas chaveados (experimental).</span></footer>
 <script type="module" src="app.js?v=1.1.136"></script>
 </body>

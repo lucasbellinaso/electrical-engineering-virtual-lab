@@ -464,22 +464,27 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
    * dropped on the wire where the menu was opened, named with the first free N<k>; the inspector opens on it.
    */
   function doNodeProbe() {
-    const seg = menuSeg, labelType = registry.typeNames().find((ty) => registry.getType(ty).netLabel); menuSeg = null;
-    if (!seg || !labelType) return;
+    const seg = menuSeg; menuSeg = null;
+    if (!seg) return;
     const net = doc.nets().find((n) => n.wires.includes(seg.wireId));
+    // optional registry hook (domains with several label kinds): {type, prefix?} for this net, or null when the net cannot be labelled
+    const pick = typeof registry.nodeLabel === 'function' ? registry.nodeLabel(net, doc) : undefined;
+    if (pick === null) { say(t('status.noNodeLabel')); return; }
+    const labelType = pick?.type ?? registry.typeNames().find((ty) => registry.getType(ty).netLabel), prefix = pick?.prefix ?? 'N';
+    if (!labelType) return;
     let cid = net?.labels?.[0]?.componentId;
     if (!cid) {
-      const d = registry.getType(labelType), p = d.netLabel.param, used = new Set(doc.state.components.filter((c) => c.type === labelType).map((c) => String(c.params[p] ?? '').toLowerCase()));
-      let k = 1; while (used.has('n' + k)) k++;
+      const d = registry.getType(labelType), p = d.netLabel.param, used = new Set(doc.state.components.filter((c) => registry.getType(c.type).netLabel).map((c) => String(c.params[registry.getType(c.type).netLabel.param] ?? '').toLowerCase()));
+      let k = 1; while (used.has((prefix + k).toLowerCase())) k++;
       const world = clientToWorld(vb, rectOf(), menuClient.x, menuClient.y), hit = nearestOnWires(scene.wires.filter((w) => w.id === seg.wireId), world, 1e6, grid);
       if (!hit) return;
       cid = attempt(() => stack.transaction(t('undo.insert'), (s) => {
-        const id = s.addComponent({type: labelType, position: hit.point, rotation: 0, mirror: false, params: {[p]: 'N' + k, ...(d.params.measureV ? {measureV: true} : {})}});
+        const id = s.addComponent({type: labelType, position: hit.point, rotation: 0, mirror: false, params: {[p]: prefix + k, ...(d.params.measureV ? {measureV: true} : {})}});
         s.joinPortsToWires([id]);
         return id;
       }));
       if (cid === undefined) return;
-      say(t('status.nodeLabeled', {name: 'N' + k}));
+      say(t('status.nodeLabeled', {name: prefix + k}));
     }
     setSelectionKeys([keyC(cid)], {silent: true}); render();
     inspector.show(cid); inspector.focus();

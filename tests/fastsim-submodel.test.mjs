@@ -161,3 +161,13 @@ test('renomear submodelo atualiza os tipos das instâncias; JSON do exemplo buck
   assert.ok(validateModel(r).ok);
   assert.throws(() => renameSubmodel(structuredClone(m), 'buck_stage', '1x'), /inválida/);
 });
+
+test('registry.nodeLabel (editor "name node" hook) picks the label type of the net domain', () => {
+  const reg = createFastsimRegistry();
+  const d = diagram(reg, [['C', 'constant', 0, 0], ['P', 'probe', 200, 0], ['R', 'resistor', 0, 200], ['G', 'ground', 100, 300], ['H', 'th_label', 0, 400], ['T', 'thermal_resistor', 0, 500]],
+    [['C.y', 'P.u'], ['R.n', 'G.p']]);
+  const doc = fromJSON(d, reg), nets = computeNets(doc.state, reg), of = (id, p) => nets.find((n) => n.ports.some((q) => q.componentId === id && q.portId === p));
+  assert.deepEqual(reg.nodeLabel(of('C', 'y'), { getComponent: (id) => doc.state.components.find((c) => c.id === id) }), { type: 'goto', prefix: 'sig' });
+  assert.deepEqual(reg.nodeLabel(of('R', 'n'), { getComponent: (id) => doc.state.components.find((c) => c.id === id) }), { type: 'net_label', prefix: 'N' });
+  assert.deepEqual(reg.nodeLabel(of('T', 'p') ?? { ports: [{ componentId: 'T', portId: 'p' }] }, { getComponent: (id) => doc.state.components.find((c) => c.id === id) }), { type: 'th_label', prefix: 'T' });
+});

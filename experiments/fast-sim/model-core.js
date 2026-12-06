@@ -4,13 +4,16 @@ export const MODEL_FORMAT = 'eevl-fastsim-model';
 export const MODEL_VERSION = 1;
 export const MAX_FILE_BYTES = 8 * 1024 * 1024;
 export const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
-export const DEFAULT_SIM = Object.freeze({tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, maxSwitchIter: 8, cacheLimit: 4096});
+export const DEFAULT_SIM = Object.freeze({tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, autoDecimation: false, eventQuant: 1 / 64});
 /** Simulation settings, their validation limits and whether they must be integers. */
 export const SIM_FIELDS = Object.freeze([
   {key: 'tStop', min: 0, int: false}, {key: 'dt', min: 0, int: false},
   {key: 'mechDecimation', min: 1, int: true}, {key: 'thermalDecimation', min: 1, int: true},
   {key: 'decimation', min: 1, int: true}, {key: 'maxSwitchIter', min: 1, int: true}, {key: 'cacheLimit', min: 1, int: true},
+  {key: 'eventQuant', min: 0, max: 1, int: false, advanced: true},   // fraction of dt for the switching-event instants (docs/FAST-SIM.md section 9)
 ]);
+/** Boolean simulation switches (checkboxes). */
+export const SIM_FLAGS = Object.freeze(['switchingEvents', 'autoDecimation']);
 
 export function newModel() {
   return {format: MODEL_FORMAT, version: MODEL_VERSION, name: 'model', title: {}, description: {}, constants: {}, parameters: {}, states: {},
@@ -53,8 +56,9 @@ export function checkModel(data) {
   for (const [name, e] of Object.entries(m.states)) if (!NAME_RE.test(name) || typeof e !== 'string') return fail(`state "${name}"`);
   for (const f of SIM_FIELDS) {
     const v = m.simulation[f.key];
-    if (typeof v !== 'number' || !Number.isFinite(v) || v <= (f.min === 0 ? 0 : f.min - 1) || (f.int && !Number.isInteger(v)) || (f.key === 'tStop' && v <= 0)) return fail(`simulation.${f.key}`);
+    if (typeof v !== 'number' || !Number.isFinite(v) || v <= (f.min === 0 ? 0 : f.min - 1) || (f.int && !Number.isInteger(v)) || (f.key === 'tStop' && v <= 0) || (f.max !== undefined && v > f.max)) return fail(`simulation.${f.key}`);
   }
+  for (const k of SIM_FLAGS) if (typeof m.simulation[k] !== 'boolean') return fail(`simulation.${k}`);
   for (const [k, sub] of Object.entries(m.submodels)) if (!NAME_RE.test(k) || !isObj(sub)) return fail(`submodel "${k}"`);
   if (m.diagram !== null && !isObj(m.diagram)) return fail('diagram');
   return {ok: true, model: m};

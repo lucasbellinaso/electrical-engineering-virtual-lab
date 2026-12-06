@@ -55,15 +55,26 @@
 .fs-line[data-kind=error]{color:#ba3535}[data-theme=dark] .fs-line[data-kind=error]{color:#ff9a9a}
 .fs-line[data-kind=warn]{color:#8a5a00}[data-theme=dark] .fs-line[data-kind=warn]{color:#e8b95a}
 .ce-example-select{min-height:40px;max-width:190px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);padding:4px 6px;font-size:13px}
-/* narrow screens: the circuit editor's phone layout needs its own tab bar, which Fast Sim does not have yet; stack the panels instead */
+/* narrow screens (<= 900 px): the circuit editor's phone layout (bottom tab bar Diagram / Palette / Model / Results, ⋯ menu; circuit-editor.css + mobile.js) */
 @media(max-width:900px){
-  body.fs{height:auto;min-height:100dvh}
-  .fs .ce-main{flex-direction:column;overflow:visible;padding:8px}
-  .fs .ce-panel,.fs .ce-center,.fs .ce-dock-right{position:static;visibility:visible;flex:0 0 auto;width:auto}
-  .fs .ce-canvas{min-height:60vh}
-  .fs .ce-split{display:none}
-  .fs .ce-dock-right>#panel-netlist,.fs .ce-dock-right>#panel-op{flex:0 0 auto}
+  .fs .ce-menu-pop .ce-example-select{display:block;width:100%;min-height:44px;font-size:16px;max-width:none}
+  .fs .ce-menu-pop .ce-btn[hidden]{display:none}
+  .fs .ce-crumb,.fs .fs-crumb{padding:2px 8px}
+  .fs .ce-toolbar #run-sim,.fs .ce-toolbar #stop-sim{flex:0 0 44px}
+  .fs .fs-pane{padding:8px 12px}
+  .fs .fs-code,.fs .fs-textarea{min-height:200px}
 }
+/* simulation switches and advanced block */
+.fs-sim .fs-check{display:grid;grid-template-columns:auto 1fr;column-gap:8px;align-items:center}
+.fs-sim .fs-check input{min-height:auto;width:18px;height:18px}.fs-sim .fs-check .ce-hint{grid-column:2;margin:0}
+.fs-adv{margin:8px 0}.fs-adv summary{cursor:pointer;font-size:13px;font-weight:600;min-height:28px}
+/* run statistics */
+.fs-stats{margin:6px 0 10px;padding:6px 8px;border:1px solid var(--line);border-radius:6px}
+.fs-stats h3{margin:0 0 4px;font-size:13px}.fs-stats h4{margin:8px 0 2px;font-size:12px;color:var(--muted)}
+.fs-stats-table{border-collapse:collapse;width:100%;font-size:12.5px}
+.fs-stats-table th{text-align:left;font-weight:600;color:var(--muted);padding:2px 8px 2px 0;width:55%}
+.fs-stats-table td{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;padding:2px 0}
+.fs-stats ul{margin:2px 0;padding-left:18px;font:11.5px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace}
 /* figures of the post script: the plots need room (subplot grids); the dock panel scrolls */
 #fig-host .s-fig-body{min-height:min(70vh,560px)}
 
