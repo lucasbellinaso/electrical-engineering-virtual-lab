@@ -70,7 +70,7 @@ model pendulum_observer
   netlist
     R   = step(y=r, t0=1, before=0, after=rstep)
     PL  = script(u1=x, u2=u, y1=xd, nin=2, nout=1, fn='plant', Ts=0, args='par')
-    INT = integrator(u=xd, y=x, x0=x0)
+    INT = integrator(u=xd, y=x, x0=x0, method=euler)
     DM  = demux(u=x, y1=y, y2=v, y3=th, y4=w, n=4)
     CT  = script(u1=y, u2=th, u3=r, y1=u, y2=yo, y3=tho, nin=3, nout=3, fn='ctrl', Ts=Ts, args='Ad, Bd, Cd, K, Kz, Lo, Ts')
     P1  = probe(u=y, name='y')

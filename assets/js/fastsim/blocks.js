@@ -382,21 +382,39 @@ BLOCKS.quantizer = {
 
 /* ------------------------------ dinâmicos ------------------------------ */
 /** integrator: x[k+1] = x[k] + dt·u[k], com limites. Complexo: re e im integrados independentemente (mesma conta) e `lower`/`upper` limitam o módulo (ângulo preservado, como em `saturation`). */
+/**
+ * integrator, `method`: 'tustin' (default) = trapezoidal rule, y_k = y_{k-1} + dt/2 (u_{k-1} + u_k), with a feedthrough of dt/2 (y_0 = x0);
+ * 'euler' = forward Euler, y_k = x_k, x_{k+1} = x_k + dt u_k, no feedthrough. A Tustin integrator inside a feedback loop is demoted to Euler
+ * by the compiler (model.js). Complex signals always use Euler (the limits act on the modulus).
+ */
 BLOCKS.integrator = {
-  feedthrough: () => false, sampleTime: () => 0, extrap: true,
+  method: (p) => (String(p.method ?? 'tustin').toLowerCase() === 'euler' ? 'euler' : 'tustin'),
+  feedthrough: (p) => BLOCKS.integrator.method(p) === 'tustin', sampleTime: () => 0, extrap: true,
   widths: (p, inW) => { const n = toVec(p.x0 ?? 0).length; return n > 1 ? [n] : inW[0] === undefined ? null : [inW[0]]; },
   defaultWidth: 1,
   types: (p, inT) => [isCx(inT[0]) ? 'complex' : 'real'],
   complex: true,
   init: (p, c) => {
     const w = c.outW[0], cx = isCx(c.outT?.[0]), x0 = toVec(p.x0 ?? 0), lo = toVec(p.lower ?? -Infinity), hi = toVec(p.upper ?? Infinity);
-    const s = { x: new Float64Array(sigLength(w, c.outT?.[0])), lo, hi, dt: c.dt, cx, w };
+    const s = { x: new Float64Array(sigLength(w, c.outT?.[0])), y: null, x0: null, lo, hi, dt: c.dt, cx, w, tustin: !cx && BLOCKS.integrator.method(p) === 'tustin' };
     for (let i = 0; i < w; i++) s.x[cx ? 2 * i : i] = x0[x0.length === 1 ? 0 : i];
+    if (s.tustin) { s.x0 = Float64Array.from(s.x); s.y = new Float64Array(s.x.length); }
     return s;
   },
-  output: (s, ins, outs) => { outs[0].set(s.x); },
+  output: (s, ins, outs, c) => {
+    if (!s.tustin) { outs[0].set(s.x); return; }
+    const u = ins[0], y = s.y, h = s.dt / 2;
+    for (let i = 0; i < y.length; i++) {
+      let v = c.k === 0 ? s.x0[i] : s.x[i] + h * u[u.length === 1 ? 0 : i];
+      const lo = s.lo[s.lo.length === 1 ? 0 : i], hi = s.hi[s.hi.length === 1 ? 0 : i];
+      if (v < lo) v = lo; else if (v > hi) v = hi;
+      y[i] = v;
+    }
+    outs[0].set(y);
+  },
   update: (s, ins) => {
     const u = ins[0], x = s.x;
+    if (s.tustin) { const h = s.dt / 2; for (let i = 0; i < x.length; i++) x[i] = s.y[i] + h * u[u.length === 1 ? 0 : i]; return; }
     if (s.cx) {
       const sc = u.length === 2;
       for (let e = 0; e < s.w; e++) {

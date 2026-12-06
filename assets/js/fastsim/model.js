@@ -491,17 +491,22 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   /* 2) ordenação topológica */
   const driverBlock = new Map();
   blocks.forEach((b, i) => b.outSig.forEach((s) => driverBlock.set(s, i)));
-  const indeg = blocks.map(() => 0), succ = blocks.map(() => []);
-  blocks.forEach((b, i) => {
-    if (!BLOCKS[b.type].feedthrough(b.params)) return;
-    for (const s of b.inSig) { const j = driverBlock.get(s); if (j !== undefined && j !== i) { succ[j].push(i); indeg[i]++; } else if (j === i) { indeg[i]++; } }
-  });
-  const order = [], q = [];
-  indeg.forEach((d, i) => { if (d === 0) q.push(i); });
-  while (q.length) { const i = q.shift(); order.push(i); for (const j of succ[i]) if (--indeg[j] === 0) q.push(j); }
-  if (order.length < blocks.length) {
-    const rest = blocks.filter((_, i) => !order.includes(i)).map((b) => b.id);
-    throw new Error(`fastsim: laço algébrico entre blocos: ${rest.join(', ')} (quebre o laço com integrator, tf, delay ou zoh)`);
+  let order;
+  for (;;) {
+    const indeg = blocks.map(() => 0), succ = blocks.map(() => []);
+    blocks.forEach((b, i) => {
+      if (!BLOCKS[b.type].feedthrough(b.params)) return;
+      for (const s of b.inSig) { const j = driverBlock.get(s); if (j !== undefined && j !== i) { succ[j].push(i); indeg[i]++; } else if (j === i) { indeg[i]++; } }
+    });
+    order = []; const q = [];
+    indeg.forEach((d, i) => { if (d === 0) q.push(i); });
+    while (q.length) { const i = q.shift(); order.push(i); for (const j of succ[i]) if (--indeg[j] === 0) q.push(j); }
+    if (order.length === blocks.length) break;
+    const rest = blocks.filter((_, i) => !order.includes(i));
+    // a Tustin integrator has a feedthrough of dt/2: inside a feedback loop it falls back to the explicit (Euler) rule, one warning per block
+    const demote = rest.filter((b) => b.type === 'integrator' && BLOCKS.integrator.method(b.params) === 'tustin');
+    if (!demote.length) throw new Error(`fastsim: laço algébrico entre blocos: ${rest.map((b) => b.id).join(', ')} (quebre o laço com integrator, tf, delay ou zoh)`);
+    for (const b of demote) { b.params = { ...b.params, method: 'euler' }; warnings.push(`${b.id}: integrador em laço de realimentação usa Euler explícito (Tustin tem alimentação direta); defina method=euler para silenciar`); }
   }
   const sorted = order.map((i) => blocks[i]);
 
