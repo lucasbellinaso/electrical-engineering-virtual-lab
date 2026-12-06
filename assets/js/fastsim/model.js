@@ -75,6 +75,29 @@ const normComp = (c) => {
   const n = alias ? normalizeComponent(c) : { ...c };
   return { id: String(n.id), type: n.type, params: { ...(n.params ?? {}) }, ports: n.ports ? { ...n.ports } : {} };
 };
+/**
+ * Net labels join nets by name, and only within the same kind (electrical `net_label`, thermal `th_label`, signal `goto`/`from`): a single label type does not cross kinds,
+ * so a name used with two kinds, a `from` without `goto`, or two `goto` with the same name is a wiring mistake and an error here instead of a silently open net.
+ */
+function checkLabels(state) {
+  const KIND = { net_label: 'electrical', netlabel: 'electrical', th_label: 'thermal', goto: 'signal', from: 'signal' };
+  const byName = new Map();
+  for (const c of state.components) {
+    if (!LABEL_TYPES.includes(c.type)) continue;
+    const name = c.params?.name;
+    if (typeof name !== 'string' || !name) continue;
+    if (!byName.has(name)) byName.set(name, []);
+    byName.get(name).push(c);
+  }
+  for (const [name, list] of byName) {
+    const kinds = new Set(list.map((c) => KIND[c.type]));
+    if (kinds.size > 1) throw new Error(`fastsim: rótulo "${name}" usado em tipos diferentes (${[...kinds].join(', ')}): ${list.map((c) => `${c.id} (${c.type})`).join(', ')}; rótulos só ligam redes do mesmo tipo`);
+    const gotos = list.filter((c) => c.type === 'goto'), froms = list.filter((c) => c.type === 'from');
+    if (gotos.length > 1) throw new Error(`fastsim: rótulo de sinal "${name}" tem mais de um goto (${gotos.map((c) => c.id).join(', ')}); só um goto pode produzir o sinal`);
+    if (froms.length && !gotos.length) throw new Error(`fastsim: ${froms.map((c) => c.id).join(', ')}: from "${name}" sem goto correspondente`);
+  }
+}
+
 /** model -> {components:[{id,type,params,ports:{porta:rede}}]} (diagrama do editor ou netlist). `lib` (submodelos) permite instâncias `sub.<chave>` no diagrama. */
 export function toNetlist(model, lib) {
   if (isObj(model.netlist)) {
@@ -85,6 +108,7 @@ export function toNetlist(model, lib) {
   const reg = lib && typeof lib.getType === 'function' ? lib : lib && Object.keys(lib).length ? createFastsimRegistry(lib) : registry;
   const { state } = fromJSON(model.diagram, reg);
   const nets = computeNets(state, reg);
+  checkLabels(state);
   const comps = state.components.filter((c) => !LABEL_TYPES.includes(c.type)).map((c) => normalizeComponent({ id: c.id, type: c.type, params: c.params }));   // net labels only name nets
   const out = comps.map((c) => ({ id: c.id, type: c.type, params: { ...c.params }, ports: {} }));
   const byId = new Map(out.map((c) => [c.id, c]));
@@ -767,6 +791,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const out = (net, probe) => net.outputIndex(probe);
   const plan = {
     name: flat.name, warnings, sim, signals, blocks: sorted, records,
+    sigInfo: Object.fromEntries(signals.filter((s) => s.width !== undefined).map((s) => [s.name, { width: s.width, dtype: s.dtype ?? 'real' }])),   // por nome do sinal (`bloco.porta` do driver): o editor colore os fios
     elec: null, mech: null, therm: null,
   };
   if (eNet) {

@@ -3,7 +3,7 @@
 // is the `eevl-fastsim-model` JSON of section 3. The simulation runs in a module Worker (assets/js/fastsim/sim-worker.js). No eval, no innerHTML.
 import {createDocument, fromJSON, emptyState} from '../../assets/js/editor/document.js?v=1.1.136';
 import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.136';
-import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID} from '../../assets/js/editor/domains/fastsim.js?v=1.1.136';
+import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES} from '../../assets/js/editor/domains/fastsim.js?v=1.1.136';
 import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.136';
 import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.136';
 import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.90';
@@ -251,6 +251,7 @@ function selectScript(key) {
 }
 /** Put a validated model in every part of the page (tables, scripts, settings, diagram) as one undoable diagram change. */
 function loadModel(m, undoLabel) {
+  sigInfo = {};
   let loaded = null;
   const previous = registry.submodels;
   const subs = Object.fromEntries(Object.entries(m.submodels ?? {}).map(([k, s]) => [k, normalizeSub(s)]));
@@ -571,6 +572,7 @@ async function runSimulation() {
     else if (msg.type === 'error') fail(tr('run.error', {message: msg.message ?? '?'}));
     else if (msg.type === 'result') {
       endRun();
+      if (msg.sigInfo) { sigInfo = msg.sigInfo; netMemo.state = null; try { view.refresh(); } catch (e) { console.error('RF', e.message); } }
       const points = msg.t?.length ?? 0, ms = Math.round(performance.now() - t0);
       const L = liveRun; liveRun = null;
       try { if (L && !(msg.figures?.length)) { showWorkspace(msg); wsFig = L.fig; plotSignals(L.names); } else showResults(msg); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); }
@@ -646,6 +648,22 @@ function plotSignals(names, {fresh = false} = {}) {
   const {spec} = tranWaveformSpec({nodes, time: r.t, nodeVoltages: volts}, {id, labels: {time: tr('run.timeAxis'), volt: '', title: names.join(', ')}});
   figures.apply({type: 'fig', ops: [{op: 'set', id, spec: {...spec, id}}], current: id});
   if (mobile?.isPhone()) mobile.showPanel('ws');
+}
+/** Wire colour classes: physical domain (electrical/mechanical/thermal) or, for signals, the dtype of the last run (bool/int/real/complex); vectors are thicker. */
+let netMemo = {state: null, byWire: new Map()}, sigInfo = {};
+function wireInfo(wireId) {
+  if (netMemo.state !== doc.state) {
+    const byWire = new Map();
+    for (const n of doc.nets()) {
+      const pd = n.ports.map((p) => ({p, d: doc.ports(p.componentId).find((q) => q.id === p.portId), label: LABEL_TYPES.includes(doc.getComponent(p.componentId)?.type)}));
+      const domain = n.domain ?? pd[0]?.d?.domain ?? 'signal';
+      const drv = domain === 'signal' ? pd.find((x) => x.d?.kind === 'signal-out' && !x.label)?.p : null;   // the real driver, not a `from` label
+      const info = drv && !path.length ? sigInfo[drv.componentId + '.' + drv.portId] : null;
+      for (const w of n.wires) byWire.set(w, {'data-dom': domain, ...(info ? {'data-sig': info.dtype, ...(info.width > 1 ? {'data-vec': '1'} : {})} : {})});
+    }
+    netMemo = {state: doc.state, byWire};
+  }
+  return netMemo.byWire.get(wireId);
 }
 function showWorkspace(msg) {
   lastResult = msg; wsFig = 0;
@@ -723,6 +741,7 @@ async function boot() {
   translateStatic(); fillExamples(); syncLive();
 
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, onSelection: (keys) => { selectedKeys = keys; },
+    wireInfo: wireInfo,
     menuExtras: (seg) => {
       const net = seg && !path.length ? doc.nets().find((n) => n.wires.includes(seg.wireId)) : null;
       if (!net) return [];
