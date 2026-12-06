@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>EEVL — Linguagem e modelagem</title>
+  <style>
+    :root{color-scheme:light;--ink:#17334b;--blue:#12659a;--line:#ccd7df;--pale:#edf5fa}
+    body{font:16px/1.65 system-ui,sans-serif;max-width:900px;margin:36px auto;padding:0 20px;color:var(--ink)}
+    h1,h2{line-height:1.25}h2{margin-top:2rem;border-bottom:1px solid var(--line);padding-bottom:.35rem}
+    a{color:var(--blue)}
+    aside{background:var(--pale);border-left:4px solid var(--blue);padding:12px 16px;margin:20px 0}
+  </style>
+</head>
+<body>
+  <a href="./index.html">EEVL</a>
+  <h1>Linguagem e modelagem</h1>
+  <aside><strong>Proposta parcialmente atendida.</strong> O Script Studio experimental está implementado. A linguagem geral de modelagem (equações acausais, DAE, <code>der</code>/<code>next</code>/<code>every</code>) não está. Esta página é um resumo; a fonte é a <a href="docs/MODELING-LANGUAGE.md">especificação consolidada</a>.</aside>
+
+  <h2>Estado</h2>
+  <ul>
+    <li><strong>Implementado (experimental):</strong> Script Studio, com parser, tradutor e execução em Worker; editor visual e motor SPICE nativo limitado. Veja a <a href="docs/SCRIPT-GRAMMAR.md">gramática</a> e o <a href="docs/VISUAL-EDITOR.md">editor visual</a>.</li>
+    <li><strong>Proposto na <a href="https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/190">PR #190</a>:</strong> simulador rápido de sistemas chaveados e seu front-end textual <code>model … end</code>. Ainda não está na versão principal.</li>
+    <li><strong>Futuro:</strong> equações acausais, <code>der</code>/<code>next</code>/<code>every</code>, estruturas e estado persistente em scripts, <code>netlist2ss</code> e <code>lsim</code> sobre netlists.</li>
+  </ul>
+
+  <h2>Convenções mantidas</h2>
+  <p>Sinais e portas físicas são distintos; portas físicas são acausais e locais a modelos. Topologia e layout são separados, com identificadores estáveis. Atualizações discretas simultâneas e relógio virtual compartilhado com índice inteiro de evento.</p>
+
+  <p>Veja também a <a href="docs/NETLIST-GENERALIZADA.md">netlist generalizada</a>, o <a href="ROADMAP.md">roteiro</a> e a <a href="ARCHITECTURE.md">arquitetura</a>.</p>
+</body>
+</html>

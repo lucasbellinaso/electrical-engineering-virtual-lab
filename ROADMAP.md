@@ -4,8 +4,9 @@ Planejamento incremental; estado revisto em 03/12/2026. Para contratos implement
 [ARCHITECTURE.md](ARCHITECTURE.md) e [docs/API.md](docs/API.md). Propostas não são
 funcionalidades prontas. Não criar módulos vazios nem implementar infraestrutura sem
 consumidor ou testes. A [PR #27](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/27)
-é uma proposta de linguagem em rascunho, ainda não integrada e que precisa ser
-harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
+atualiza a proposta de linguagem em [docs/MODELING-LANGUAGE.md](docs/MODELING-LANGUAGE.md) e
+[docs/NETLIST-GENERALIZADA.md](docs/NETLIST-GENERALIZADA.md); ainda é proposta, em revisão, e
+[docs/LANGUAGE.md](docs/LANGUAGE.md) aponta para ela.
 
 ## Estado verificado
 
@@ -93,5 +94,5 @@ O motor em desenvolvimento já inclui um recorte BJT Gummel–Poon nível 1 para
 - Interfaces de modelos e convenções numéricas precisam ser acordadas antes de sintaxe,
   netlist, símbolos ou persistência genéricos. Definir versões e migrações antes de
   compartilhar arquivos; layouts gráficos não alteram a matemática.
-- PR #27 e a documentação conceitual atual divergem da proposta mais recente; rever antes
+- A proposta atualizada da PR #27 deve ser revista contra a PR #190 (front-end textual) antes
   de incorporar. Nada disso autoriza executar código arbitrário do usuário.
