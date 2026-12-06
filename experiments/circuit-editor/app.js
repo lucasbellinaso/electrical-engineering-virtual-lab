@@ -1,23 +1,24 @@
 // EEVL circuit editor (experimental page): palette + canvas + inspector + editable netlist (two-way sync) + operating point.
 // Wires the generic editor (assets/js/editor/) to the analog domain package. No eval, no innerHTML.
-import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.136';
-import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.136';
-import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.136';
-import {EXAMPLES} from './examples.js?v=1.1.136';
-import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.136';
-import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.136';
-import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.136';
-import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.136';
-import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.136';
+import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.138';
+import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.138';
+import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.138';
+import {EXAMPLES} from './examples.js?v=1.1.138';
+import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.138';
+import {convertLtspiceAscToNetlist, LtspiceAscError} from '../../assets/js/editor/domains/ltspice-asc.js?v=1.1.138';
+import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.138';
+import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.138';
+import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.138';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.138';
 import {metersOf, meterValues, readingText} from '../../assets/js/circuits/meter-signals.js';
 import {createCircuitAnalysisExecution} from '../../assets/js/circuits/analysis-execution.js';
-import {initShell} from '../../assets/js/ui/editor-shell.js?v=1.1.136';
-import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.136';
-import {initSimulation} from './simulation.js?v=1.1.136';
-import {initNetlistPanel} from './netlist-panel.js?v=1.1.136';
-import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.136';
-import {initFolderPanel} from './folder-panel.js?v=1.1.136';
-import {insertSubcircuitText} from './folder-core.js?v=1.1.136';
+import {initShell} from '../../assets/js/ui/editor-shell.js?v=1.1.138';
+import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.138';
+import {initSimulation} from './simulation.js?v=1.1.138';
+import {initNetlistPanel} from './netlist-panel.js?v=1.1.138';
+import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.138';
+import {initFolderPanel} from './folder-panel.js?v=1.1.138';
+import {insertSubcircuitText} from './folder-core.js?v=1.1.138';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const $ = (sel) => document.querySelector(sel);
@@ -226,12 +227,17 @@ function saveNetlistFile() {
 /** Opens netlist text as ONE undoable change; with errors the circuit stays as it was. Returns {ok, message?}. */
 function openNetlistText(text, name = 'netlist.cir') {
   if (new Blob([text]).size > FILE_MAX_BYTES) { const message = tr('fileOpenTooBig', {kb: FILE_MAX_BYTES / 1024}); saying(tr('fileOpenError', {name, message})); return {ok: false, message}; }
+  let conversionWarnings = [];
+  if (/\.asc$/i.test(name)) {
+    try { const converted = convertLtspiceAscToNetlist(text, {title: name.replace(/\.asc$/i, '')}); text = converted.netlist; conversionWarnings = converted.warnings; }
+    catch (e) { const message = e instanceof LtspiceAscError ? e.message : tr('ascImportFailed'); saying(tr('fileOpenError', {name, message})); return {ok: false, message}; }
+  }
   const r = applyNetlistText(stack, text, {keepNodeNames: true, files: libraryFiles(), label: tr('fileOpenUndo')});
   if (!r.ok) {
     const first = r.diagnostics.find((d) => d.severity === 'error') ?? r.diagnostics[0], message = first ? `${first.line ? tr('netlistLine', {line: first.line}) + ': ' : ''}${first.message}` : '';
     saying(tr('fileOpenError', {name, message})); return {ok: false, message};
   }
-  view.fit(); saying(tr('fileOpened', {name})); return {ok: true};
+  view.fit(); saying(tr('fileOpened', {name}) + (conversionWarnings.length ? ` ${tr('ascImportWarnings', {warnings: conversionWarnings.join(' ')})}` : '')); return {ok: true, warnings: conversionWarnings};
 }
 /** Places an instance of a subcircuit of the folder (`.include` + X card, pins named <instance>_<port>) as ONE undoable change. */
 function insertSubcircuit(sub, file) {

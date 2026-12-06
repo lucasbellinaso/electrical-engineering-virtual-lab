@@ -8,8 +8,8 @@
 <title>EEVL Circuit Editor (experimental)</title>
 <link rel="icon" href="../../logoEEVL.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../../assets/css/main.css">
-<link rel="stylesheet" href="../../assets/css/bottom-tabs.css?v=1.1.136">
-<link rel="stylesheet" href="../../assets/css/editor-shell.css?v=1.1.136">
+<link rel="stylesheet" href="../../assets/css/bottom-tabs.css?v=1.1.138">
+<link rel="stylesheet" href="../../assets/css/editor-shell.css?v=1.1.138">
 </head>
 <body class="ce">
 <a class="skip" href="#canvas" data-m="skip">Ir para o editor</a>
@@ -83,7 +83,7 @@
       <button type="button" class="ce-btn ce-icon-btn" id="act-open-file" data-m="fileOpen" data-m-tip="fileOpenTip" data-icon="file-open"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="act-save-file" data-m="fileSave" data-m-tip="fileSaveTip" data-icon="save"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="act-export-svg" data-m="fileExport" data-m-tip="fileExportTip" data-icon="image"></button>
-      <input type="file" id="file-input" accept=".cir,.sp,.spice,.net,.txt,text/plain" hidden>
+      <input type="file" id="file-input" accept=".cir,.sp,.spice,.net,.txt,.asc,text/plain" hidden>
       <span class="ce-sep" aria-hidden="true"></span>
       <select id="example-select" class="ce-example-select" data-m-title="examplesTip" aria-label="Exemplos"></select>
       <button type="button" class="ce-btn ce-icon-btn" id="act-example" data-m="example" data-m-tip="exampleTip" data-icon="example"></button>
@@ -175,6 +175,6 @@
   <button type="button" role="tab" id="tab-op" class="ce-tab ui-tab" data-target="op" aria-selected="false" aria-controls="panel-op" tabindex="-1" data-m-title="operatingPoint"><span data-m="navOp">Ponto op.</span></button>
 </nav>
 <footer class="ce-foot"><span data-m="footer">Infraestrutura experimental do editor visual genérico. Sem validação externa; ver docs/VISUAL-EDITOR.md.</span></footer>
-<script type="module" src="app.js?v=1.1.136"></script>
+<script type="module" src="app.js?v=1.1.138"></script>
 </body>
 </html>

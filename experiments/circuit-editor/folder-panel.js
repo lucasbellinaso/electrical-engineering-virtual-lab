@@ -3,11 +3,11 @@
 // The folder feeds `.include` / `.lib`: every netlist/library text under it is read (within folder-core.js limits) into a {path: text}
 // map that the netlist parser receives as `files`. A circuit file opens in the editor; a library file lists the subcircuits it defines,
 // and a click on one places an instance (`.include` + `X` card) as ONE undoable change. Nothing leaves the browser.
-import {listVisibleDirectory, listDirectory, writeDirectoryFile, validLeaf} from '../../assets/js/project-directory.js?v=1.1.136';
-import {createFolderStore} from '../../assets/js/project-directory-store.js?v=1.1.136';
-import {isDirHandle, restoreAction, shouldRefresh} from '../script-studio/folder-core.js?v=1.1.136';
-import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.136';
-import {FOLDER_LIMITS, isCircuitFile, isLibraryFile, isNetlistFile, planLibraryReads, scanSubcircuits, scanModels, buildFilesMap} from './folder-core.js?v=1.1.136';
+import {listVisibleDirectory, listDirectory, writeDirectoryFile, validLeaf} from '../../assets/js/project-directory.js?v=1.1.138';
+import {createFolderStore} from '../../assets/js/project-directory-store.js?v=1.1.138';
+import {isDirHandle, restoreAction, shouldRefresh} from '../script-studio/folder-core.js?v=1.1.138';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.138';
+import {FOLDER_LIMITS, isCircuitFile, isLibraryFile, isNetlistFile, planLibraryReads, scanSubcircuits, scanModels, buildFilesMap} from './folder-core.js?v=1.1.138';
 
 export const TAB_KEY = 'eevl-circuit-editor-left-tab';
 
