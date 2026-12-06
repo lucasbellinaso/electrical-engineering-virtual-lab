@@ -92,7 +92,7 @@ Portas: `e` = elétrica (`kind:'electrical', domain:'electrical'`), `m` = mecân
 |---|---|---|
 | `ground` | e: `p` | — |
 | `resistor` | e: `p`,`n` | `R` |
-| `inductor` | e: `p`,`n` | `L`, `i0` |
+| `inductor` | e: `p`,`n` | `L`, `i0`, `rpar` (resistência em paralelo; 0 = nenhuma; necessária para indutores em série/corte de indutores) |
 | `capacitor` | e: `p`,`n` | `C`, `v0` |
 | `vdc` | e: `p`,`n` | `V` |
 | `vsine` | e: `p`,`n` | `Vpk`, `f`, `phase` (graus), `offset` |
@@ -102,7 +102,7 @@ Portas: `e` = elétrica (`kind:'electrical', domain:'electrical'`), `m` = mecân
 | `icontrolled` | e: `p`,`n`; in: `u` | `gain` |
 | `switch` | e: `p`,`n`; in: `g` | `Ron`, `Roff` |
 | `diode` | e: `a`,`k` | `Ron`, `Roff`, `Vf` |
-| `igbt` | e: `c`,`e`; in: `g`; th: `j` (opcional) | `Ron`, `Roff`, `Vce0`, `rce`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc` |
+| `igbt` | e: `c`,`e`; in: `g`; th: `j` (opcional) | `Ron`, `Roff`, `Vce0`, `rce`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j` (0 = sem capacitância de junção), `Tj0` |
 | `voltmeter` | e: `p`,`n`; out: `v` | — |
 | `ammeter` | e: `p`,`n`; out: `i` | — |
 | `induction_motor` | e: `a`,`b`,`c`; m: `shaft` | `Rs`, `Rr`, `Ls` (dispersão), `Lr` (dispersão), `Lm`, `p` (pares de polos), `J`, `B` |
@@ -195,10 +195,35 @@ JavaScript. A CSP da página permite `blob:` apenas em `script-src`/`worker-src`
 
 ## 7. Exemplo de referência
 
-Inversor trifásico de dois níveis com IGBTs (diodo antiparalelo) comandados por PWM senoidal com
-portadora triangular, filtro L, motor de indução; dissipador térmico comum aos IGBTs; controle
-vetorial indireto (FOC) em bloco de script amostrado na frequência de chaveamento; `init` projeta os
-PIs; `post` calcula e plota velocidade, torque, correntes, temperaturas e perdas.
+Arquivo `experiments/fast-sim/examples/inverter-motor.json`, gerado por `node scripts/build-fastsim-examples.mjs`
+(posiciona os componentes numa grade, roteia os fios ortogonalmente e **verifica com `computeNets`** que a conectividade
+desenhada é exatamente a pretendida; `tests/fastsim-example.test.mjs` garante que o JSON está em dia com o gerador).
+Inversor trifásico de dois níveis (6 IGBTs com diodo antiparalelo, Vdc = 600 V, fonte única com o polo negativo no terra) → filtro L
+(1 mH + 10 mΩ por fase) → motor de indução 4 kW / 380 V / 50 Hz / 4 polos (Rs 1,405 Ω, Rr 1,395 Ω, Lls = Llr = 5,839 mH, Lm 172,2 mH,
+J 0,0131, B 0,003; valores de catálogo genéricos) → carga por `torque_source` comandada por degrau (15 N·m em 0,6 s). Perdas e
+parâmetros térmicos dos IGBTs são **ilustrativos** (Vce0 1 V, rce 10 mΩ, Vf 1 V, rf 8 mΩ, Eon/Eoff/Err 3/2,5/1,5 mJ a 600 V/50 A,
+Rth_jc 0,3 K/W, Cth_j 0,05 J/K), os seis `j` ligam-se a um único dissipador (0,1 K/W, 500 J/K, 40 °C; constante de tempo de ~50 s,
+logo quase estático em 1 s). Simulação: 1 s, `dt` = 1 µs, `decimation` 49 (≈ 20 mil pontos; **não** múltiplo do semiperíodo da
+portadora, senão a amostragem cairia sempre nos instantes de vetor nulo e a corrente CC mediria 0).
+
+**Modulação.** Portadora triangular ±1 de fase 180° (pico em t = 0); `g = m > c`, `gn` complementar com 1 µs de tempo morto. O bloco
+`foc` (Ts = 1/fsw) é chamado nos picos da portadora, quando a corrente de fase é igual à sua média de período, e a tensão fica
+aplicada no período seguinte (ângulo avançado de ωs·Ts/2).
+
+**Controle (FOC indireto, referencial dq do fluxo rotórico, Park invariante em amplitude).**
+`id = 2/3 Σ i_k cos(θ−φ_k)`, `iq = −2/3 Σ i_k sin(θ−φ_k)`; fluxo estimado `dψ/dt = (Lm id − ψ)/τr`; escorregamento
+`ωsl = (Lm/τr) iq*/ψ`; `θ̇ = p ω_m + ωsl`. PI de velocidade → `iq*` com limite `√(Imax² − id*²)` e anti-windup por recálculo
+(ganho Ki/Kp); `id* = ψ*/Lm + kf(ψ* − ψ)` limitado a [0, 12 A] (forçamento de fluxo na partida). PIs dq com desacoplamento e
+compensação da fcem do modelo da seção 8: `vd = PI − ωs Leq iq − kr/τr ψ`, `vq = PI + ωs Leq id + kr p ω_m ψ`. Limite
+`|v| ≤ Vdc/√3` (escala do vetor, anti-windup por recálculo), Park inversa, injeção de sequência zero min-max
+(`−(max+min)/2`, equivalente ao SVPWM) e normalização `m = v/(Vdc/2)` saturada em ±1.
+
+**Projeto no `init`** (`Req = Rs + kr² Rr + Rf`, `Leq = σ Lss + Lf`, `kr = Lm/Lrr`): banda de corrente `ωci = 2π fsw/20` com cancelamento
+polo-zero (`Kp = Leq ωci`, `Ki = Req ωci`); banda de velocidade `ωcw = ωci/10`, `Kp = J ωcw/KT`, `Ki = Kp ωcw/4`, `KT = 1,5 p kr ψ*`,
+`ψ* = Lm·id_nom`. Ganhos e parâmetros chegam à função `foc` pelo vetor de estado `S0foc` (a função não vê o workspace do `init`).
+O `post` plota velocidade, torque, correntes (e zoom), dq, tensão de linha, temperaturas, perdas e fluxo, e imprime rendimentos.
+Limitações: `igbt` sem saturação de corrente nem cauda; sem atraso de cálculo (ZOH ideal); a referência de velocidade é uma rampa
+saturada; motor linear e sem perdas no ferro (rendimento do conjunto ≈ 88 % a 1,6 kW é só cobre + atrito + inversor).
 
 ## 8. Modelos de dispositivos (implementados)
 
