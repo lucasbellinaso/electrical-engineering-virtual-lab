@@ -12,6 +12,11 @@
  * inércia J = capacitor ao nó de referência, atrito B = resistor de valor 1/B, mola = indutor 1/k; térmico =
  * temperatura↔tensão, potência↔corrente, Rth = resistor, Cth = capacitor.
  *
+ * Elementos não lineares por tabela PWL (NR, NL, NC; docs/FAST-SIM.md seção 8, "Elementos não lineares"): cada elemento tem um
+ * segmento ativo k (parte da chave de topologia, como o estado de um diodo). NR: i = G_k v + I_k (Norton, offset na coluna constante);
+ * NL: λ(i) com L_k = dλ/di do segmento (estado = corrente, λ contínuo porque a tabela é contínua); NC: q(v) com C_k = dq/dv. Segmentos de
+ * NR são verificados no fim do passo (iteração como os diodos); os de NL/NC (variáveis de estado) dividem o passo no cruzamento.
+ *
  * Convenções de sinal: corrente de R/L/C/V/SW/D positiva de `a` para `b` dentro do elemento; D: a = anodo, b = catodo;
  * IGBTD: a = coletor, b = emissor (corrente positiva c→e; o diodo antiparalelo conduz de e→c).
  * Nó '0' ou 'gnd' é a referência; nós citados em elementos e não declarados são criados automaticamente.
@@ -24,6 +29,30 @@ import { eigvals } from '../core/eigen.js';
 
 const GROUND = new Set(['0', 'gnd', 'GND', 0]);
 
+/**
+ * Tabela linear por partes (pontos (x_j, y_j), x estritamente crescente): segmento k vai de x_k a x_{k+1}; os extremos são
+ * extrapolados linearmente (segmentos 0 e n-2 se estendem ao infinito). `slope[k]`, `off[k]` com y = slope·x + off no segmento k.
+ * @param {ArrayLike<number>} xs @param {ArrayLike<number>} ys @param {string} who  nome para mensagens
+ */
+export function makeTable(xs, ys, who) {
+  const n = xs?.length;
+  if (!(n >= 2) || !ys || ys.length !== n) throw new Error(`fastsim: ${who}: tabela deve ter >= 2 pontos e x, y de mesmo comprimento`);
+  const x = Float64Array.from(xs), y = Float64Array.from(ys);
+  for (let k = 0; k < n; k++) if (!Number.isFinite(x[k]) || !Number.isFinite(y[k])) throw new Error(`fastsim: ${who}: tabela com valor não finito`);
+  for (let k = 1; k < n; k++) if (!(x[k] > x[k - 1])) throw new Error(`fastsim: ${who}: x da tabela deve ser estritamente crescente`);
+  const slope = new Float64Array(n - 1), off = new Float64Array(n - 1);
+  for (let k = 0; k < n - 1; k++) { slope[k] = (y[k + 1] - y[k]) / (x[k + 1] - x[k]); off[k] = y[k] - slope[k] * x[k]; }
+  return { n, nseg: n - 1, x, y, slope, off, tol: 1e-9 * (x[n - 1] - x[0]) };
+}
+/** Segmento de `v` na tabela; com `cur >= 0` mantém o segmento corrente se v está dentro dele ± tol (histerese que evita vibração na fronteira). */
+export function locateSegment(tb, v, cur = -1) {
+  const m = tb.nseg;
+  if (cur >= 0 && (cur === 0 || v >= tb.x[cur] - tb.tol) && (cur === m - 1 || v <= tb.x[cur + 1] + tb.tol)) return cur;
+  let lo = 0, hi = m - 1;   // maior k com x[k] <= v (k >= 1), senão 0
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (tb.x[mid] <= v) lo = mid; else hi = mid - 1; }
+  return lo;
+}
+
 /** @param {string} message @param {Error} [cause] */
 function singularError(message, cause) {
   const e = new Error(message);
@@ -35,7 +64,7 @@ function singularError(message, cause) {
 /**
  * @typedef {Object} NetElement
  * @property {string} id
- * @property {'R'|'L'|'M'|'C'|'V'|'I'|'SW'|'D'|'IGBTD'|'THY'|'E'|'G'|'F'|'H'} kind
+ * @property {'R'|'L'|'M'|'C'|'V'|'I'|'SW'|'D'|'IGBTD'|'THY'|'E'|'G'|'F'|'H'|'NR'|'NL'|'NC'} kind
  * @property {string} [a] @property {string} [b]  nós (IGBTD: a=coletor, b=emissor; também aceita c/e)
  * @property {number} [value] R (Ω), L (H), M (H, mútua), C (F)
  * @property {number} [i0] corrente inicial de L  @property {number} [v0] tensão inicial de C
@@ -46,6 +75,8 @@ function singularError(message, cause) {
  * @property {string} [l1] @property {string} [l2]  ids dos indutores de M
  * @property {string} [cp] @property {string} [cn]  nós de controle de E (VCVS) e G (VCCS); `gain` = ganho (E, F), transcondutância (G) ou transresistência (H)
  * @property {string} [ctrl]  id de um elemento V (p.ex. amperímetro de 0 V) cuja corrente (a→b interno) controla F (CCCS) e H (CCVS)
+ * @property {ArrayLike<number>} [x] @property {ArrayLike<number>} [y]  NR: pontos (v, i); NL: (i, λ); NC: (v, q); x estritamente crescente
+ * @property {number} [gmin]  NR: condutância somada à tabela (i += gmin·v; regulariza trechos de inclinação ~0)
  * @property {number} [ih]  THY: corrente de manutenção (A); abaixo dela o tiristor desliga
  */
 
@@ -74,7 +105,7 @@ export function createNetwork(spec) {
   for (const n of spec.nodes || []) node(n);
 
   const ids = new Set();
-  const Ls = [], Cs = [], Vs = [], Is = [], Rs = [], SWs = [], Ds = [], Ms = [], Es = [], Gs = [], Fs = [], Hs = [];
+  const Ls = [], Cs = [], Vs = [], Is = [], Rs = [], SWs = [], Ds = [], Ms = [], Es = [], Gs = [], Fs = [], Hs = [], NRs = [];
   const all = [];
   let nu = 0;
   const inputOwners = [];
@@ -110,6 +141,21 @@ export function createNetwork(spec) {
       if (!(value > 0)) throw new Error(`fastsim: ${e.id}: L deve ser > 0`);
       const o = { ...base, value, i0: num(e.i0, 'i0', e, 0), gpar: e.rpar ? 1 / e.rpar : 0 };
       Ls.push(o);
+    } else if (kind === 'NL') {
+      const tbl = makeTable(e.x, e.y, `${e.id}`);
+      if (tbl.slope.some((s) => !(s > 0))) throw new Error(`fastsim: ${e.id}: λ(i) deve ser estritamente crescente (L_k > 0)`);
+      Ls.push({ ...base, kind: 'L', nl: 'NL', tbl, value: tbl.slope[locateSegment(tbl, num(e.i0, 'i0', e, 0))], i0: num(e.i0, 'i0', e, 0), gpar: e.rpar ? 1 / e.rpar : 0 });
+    } else if (kind === 'NC') {
+      const tbl = makeTable(e.x, e.y, `${e.id}`);
+      if (tbl.slope.some((s) => !(s > 0))) throw new Error(`fastsim: ${e.id}: q(v) deve ser estritamente crescente (C_k > 0)`);
+      Cs.push({ ...base, kind: 'C', nl: 'NC', tbl, value: tbl.slope[locateSegment(tbl, num(e.v0, 'v0', e, 0))], v0: num(e.v0, 'v0', e, 0), rser: num(e.rser, 'rser', e, 0) });
+    } else if (kind === 'NR') {
+      const gmin = num(e.gmin, 'gmin', e, 0);
+      if (!(gmin >= 0)) throw new Error(`fastsim: ${e.id}: gmin deve ser >= 0`);
+      const xs = Array.from(e.x ?? []);
+      const tbl = makeTable(xs, Array.from(e.y ?? [], (yy, k) => yy + gmin * xs[k]), `${e.id}`);
+      if (tbl.slope.some((s) => !(s >= 0))) throw new Error(`fastsim: ${e.id}: i(v) deve ser não decrescente (inclinação >= 0)`);
+      NRs.push({ ...base, tbl });
     } else if (kind === 'C') {
       const value = num(e.value, 'value', e);
       if (!(value > 0)) throw new Error(`fastsim: ${e.id}: C deve ser > 0`);
@@ -139,24 +185,39 @@ export function createNetwork(spec) {
   const cIndex = new Map(Cs.map((c, k) => [c.id, k]));
   const vIndex = new Map(Vs.map((v, k) => [v.id, k]));
   const elementById = new Map();
-  for (const l of [Ls, Cs, Vs, Is, Rs, SWs, Ds, Es, Gs, Fs, Hs]) for (const e of l) elementById.set(e.id, e);
+  for (const l of [Ls, Cs, Vs, Is, Rs, SWs, Ds, Es, Gs, Fs, Hs, NRs]) for (const e of l) elementById.set(e.id, e);
   for (const f of [...Fs, ...Hs]) if (!vIndex.has(f.ctrl)) throw new Error(`fastsim: ${f.id}: elemento de controle '${f.ctrl}' não é uma fonte de tensão V (use um amperímetro/fonte de 0 V)`);
   const vdep = [...Es, ...Hs];
   const vdepIndex = new Map(vdep.map((d, k) => [d.id, k]));
 
-  // Matriz de indutâncias (com mútuas) e sua inversa
-  const Lmat = Array.from({ length: nL }, (_, i) => { const r = new Array(nL).fill(0); r[i] = Ls[i].value; return r; });
-  for (const m of Ms) {
-    const i = lIndex.get(m.l1), j = lIndex.get(m.l2);
-    if (i === undefined || j === undefined || i === j) throw new Error(`fastsim: mútua ${m.id ?? ''}: indutores inválidos`);
-    Lmat[i][j] += m.value; Lmat[j][i] += m.value;
-  }
-  let Linv = [];
-  if (nL) {
-    try { Linv = inv(Lmat); } catch (err) {
+  // Segmentos ativos dos elementos não lineares (NR: tensão; NL/NC: estado). `segEls[j]` = {el, tbl, sidx (índice em x, -1 para NR)}.
+  const segEls = [];
+  for (const r of NRs) { r.si = segEls.length; segEls.push({ el: r, tbl: r.tbl, sidx: -1 }); }
+  Ls.forEach((l, k) => { if (l.tbl) { l.si = segEls.length; segEls.push({ el: l, tbl: l.tbl, sidx: k }); } });
+  Cs.forEach((c, k) => { if (c.tbl) { c.si = segEls.length; segEls.push({ el: c, tbl: c.tbl, sidx: nL + k }); } });
+  const nseg = segEls.length, nNR = NRs.length;
+  const stateSegs = [];   // índices em segEls cujo segmento depende do estado (NL, NC)
+  segEls.forEach((s, j) => { if (s.sidx >= 0) stateSegs.push(j); });
+  const nss = stateSegs.length;
+  const segInit = Int32Array.from(segEls, (s) => locateSegment(s.tbl, s.sidx < 0 ? 0 : s.sidx < nL ? Ls[s.sidx].i0 : Cs[s.sidx - nL].v0));
+  const Lval = (k, seg) => (Ls[k].tbl ? Ls[k].tbl.slope[seg[Ls[k].si]] : Ls[k].value);
+  const Cval = (k, seg) => (Cs[k].tbl ? Cs[k].tbl.slope[seg[Cs[k].si]] : Cs[k].value);
+
+  // Matriz de indutâncias (com mútuas) e sua inversa (com NL: recalculada por segmento)
+  const makeLinv = (seg) => {
+    const Lmat = Array.from({ length: nL }, (_, i) => { const r = new Array(nL).fill(0); r[i] = Lval(i, seg); return r; });
+    for (const m of Ms) {
+      const i = lIndex.get(m.l1), j = lIndex.get(m.l2);
+      if (i === undefined || j === undefined || i === j) throw new Error(`fastsim: mútua ${m.id ?? ''}: indutores inválidos`);
+      Lmat[i][j] += m.value; Lmat[j][i] += m.value;
+    }
+    if (!nL) return [];
+    try { return inv(Lmat); } catch (err) {
       throw singularError('fastsim: matriz de indutâncias singular (acoplamento k >= 1 entre indutores)', err);
     }
-  }
+  };
+  const Linv = makeLinv(segInit);
+  const hasNL = Ls.some((l) => l.tbl);
 
   // Chaves e diodos
   const switchIds = [], diodeIds = [];
@@ -189,6 +250,11 @@ export function createNetwork(spec) {
     addOutput({ name: `${d.id}.i`, kind: 'ielem', el: d });
     addOutput({ name: `${d.id}.v`, kind: 'v', a: d.a, b: d.b });
   }
+  for (const r of NRs) {
+    addOutput({ name: `${r.id}.i`, kind: 'ielem', el: r });
+    addOutput({ name: `${r.id}.v`, kind: 'v', a: r.a, b: r.b });
+  }
+  const nrOut = NRs.map((r) => ({ volt: outputIndex.get(`${r.id}.v`), si: r.si, tbl: r.tbl }));
   const dioOut = dioList.map((d) => ({ cur: outputIndex.get(`${d.id}.i`), volt: outputIndex.get(`${d.id}.v`), sign: d.igbt ? -1 : 1, vf: d.vf, sw: d.igbt ? swIndexOf.get(d.id) : -1, thy: d.thy ? swIndexOf.get(d.id) : -1, ih: d.ih }));
   const isThy = switchIds.map((id) => !!elementById.get(id).thy);
   let sealed = false;
@@ -220,8 +286,9 @@ export function createNetwork(spec) {
    * Constrói o modelo contínuo para os estados dados.
    * @param {Uint8Array|number[]} sw estados das chaves (ordem de switchIds)
    * @param {Uint8Array|number[]} dio estados efetivos dos diodos (ordem de diodeIds)
+   * @param {Int32Array|number[]} [seg] segmentos ativos dos elementos não lineares (ordem de segEls)
    */
-  function buildContinuous(sw, dio) {
+  function buildContinuous(sw, dio, seg = segInit) {
     const M = Array.from({ length: nz }, () => new Array(nz).fill(0));
     const R = Array.from({ length: nz }, () => new Array(ncol).fill(0));
     const stampG = (a, b, g) => {
@@ -235,6 +302,7 @@ export function createNetwork(spec) {
       if (b >= 0) R[b][col] += val;
     };
     for (const r of Rs) stampG(r.a, r.b, r.g);
+    for (const r of NRs) { const k = seg[r.si]; stampG(r.a, r.b, r.tbl.slope[k]); stampI(r.a, r.b, nx + nu, r.tbl.off[k]); }   // i = G_k v + I_k (Norton)
     for (let k = 0; k < nL; k++) {
       const l = Ls[k];
       if (l.gpar) stampG(l.a, l.b, l.gpar);
@@ -295,14 +363,16 @@ export function createNetwork(spec) {
     // dx/dt
     const vL = Ls.map((l) => { const va = V(l.a), vb = V(l.b); return va.map((x, c) => x - vb[c]); });
     const F = [];
+    const LinvC = hasNL ? makeLinv(seg) : Linv;
     for (let i = 0; i < nL; i++) {
       const r = new Array(ncol).fill(0);
-      for (let j = 0; j < nL; j++) { const w = Linv[i][j]; if (w) for (let c = 0; c < ncol; c++) r[c] += w * vL[j][c]; }
+      for (let j = 0; j < nL; j++) { const w = LinvC[i][j]; if (w) for (let c = 0; c < ncol; c++) r[c] += w * vL[j][c]; }
       F.push(r);
     }
     for (let k = 0; k < nC; k++) {
       const zr = Z[nn + Vs.length + k];
-      F.push(zr.map((v) => v / Cs[k].value));
+      const cv = Cval(k, seg);
+      F.push(zr.map((v) => v / cv));
     }
     const A = F.map((r) => r.slice(0, nx));
     const B = F.map((r) => r.slice(nx));
@@ -325,6 +395,7 @@ export function createNetwork(spec) {
           case 'G': { const p = V(e.cp), q = V(e.cn); for (let c = 0; c < ncol; c++) r[c] = e.gain * (p[c] - q[c]); break; }
           case 'F': { const z = Z[nn + vIndex.get(e.ctrl)]; for (let c = 0; c < ncol; c++) r[c] = e.gain * z[c]; break; }
           case 'I': r[nx + e.input] = e.gain; break;
+          case 'NR': { const k = seg[e.si], d = dv(); for (let c = 0; c < ncol; c++) r[c] = e.tbl.slope[k] * d[c]; r[nx + nu] += e.tbl.off[k]; break; }
           case 'SW': { const g = sw[swIndexOf.get(e.id)] ? 1 / e.ron : 1 / e.roff; const d = dv(); for (let c = 0; c < ncol; c++) r[c] = g * d[c]; break; }
           default: { // D / IGBTD
             const k = dioIndexOf.get(e.id);
@@ -369,9 +440,31 @@ export function createNetwork(spec) {
     const gateThy = new Uint8Array(nsw);   // comando de gate dos tiristores (fora da chave de topologia: só o estado do diodo importa)
     let topo = null;
     const st = { cacheHits: 0, cacheMisses: 0, buildMs: 0 };
+    // elementos não lineares: segmento ativo (parte da chave), segmentos forçados após um cruzamento dividido, contadores
+    const segState = Int32Array.from(segInit), lastSeg = new Int32Array(nseg), forced = new Int32Array(nseg).fill(-1);
+    const nchk = ndio + nNR;
+    const segSt = { switches: 0, splits: 0 };
+    const splitQ = Math.max(1, Math.floor(Math.round(1 / (opts.tauQuant ?? 1e-6)) / 64));   // resolução do instante de cruzamento (unidades de dt/nq)
     const xs = new Float64Array(nx), xn = new Float64Array(nx), ys = new Float64Array(ny), y0 = new Float64Array(ny);
-    /** Conta (e, se apply, aplica) diodos inconsistentes em y. */
-    function flipDiodes(y, apply) {
+    /** Segmentos de estado (NL/NC) a partir de x; `forced` (cruzamento dividido) vale uma vez. */
+    function selectStateSegs(x) {
+      for (let q = 0; q < nss; q++) {
+        const j = stateSegs[q], sg = segEls[j];
+        if (forced[j] >= 0) { segState[j] = forced[j]; forced[j] = -1; continue; }
+        segState[j] = locateSegment(sg.tbl, x[sg.sidx], segState[j]);
+      }
+    }
+    /** Conta (e, se apply, aplica) segmentos de NR cuja tensão y saiu do segmento ativo. */
+    function flipNR(y, apply) {
+      let flips = 0;
+      for (let k = 0; k < nNR; k++) {
+        const r = nrOut[k], ns = locateSegment(r.tbl, y[r.volt], segState[r.si]);
+        if (ns !== segState[r.si]) { flips++; if (apply) { segState[r.si] = ns; segSt.switches++; } }
+      }
+      return flips;
+    }
+    /** Conta (e, se apply, aplica) diodos e segmentos de NR inconsistentes em y; NR só é verificado no fim do passo (`atEnd`). */
+    function flipDiodes(y, apply, atEnd) {
       let flips = 0;
       for (let k = 0; k < ndio; k++) {
         const d = dioOut[k];
@@ -379,6 +472,7 @@ export function createNetwork(spec) {
         if (diodeStates[k]) { if (d.sign * y[d.cur] < d.ih - tolI) { flips++; if (apply) diodeStates[k] = 0; } }
         else if (d.sign * y[d.volt] > d.vf + tolV && (d.thy < 0 || gateThy[d.thy])) { flips++; if (apply) diodeStates[k] = 1; }
       }
+      if (atEnd && nNR) flips += flipNR(y, apply);
       return flips;
     }
     const res = { iterations: 0, topologyKey: '' };
@@ -400,18 +494,20 @@ export function createNetwork(spec) {
       if (!changed) {
         for (let k = 0; k < nsw; k++) if (swNorm[k] !== lastSw[k]) { changed = true; break; }
         if (!changed) for (let k = 0; k < ndio; k++) if (eff[k] !== lastEff[k]) { changed = true; break; }
+        if (!changed) for (let k = 0; k < nseg; k++) if (segState[k] !== lastSeg[k]) { changed = true; break; }
       }
       if (!changed) { st.cacheHits++; return topo; }
-      lastSw.set(swNorm); lastEff.set(eff);
+      lastSw.set(swNorm); lastEff.set(eff); lastSeg.set(segState);
       let key = '';
       for (let k = 0; k < nsw; k++) key += swNorm[k];
       key += '|';
       for (let k = 0; k < ndio; k++) key += eff[k];
+      if (nseg) key += `|${segState.join(',')}`;   // segmentos ativos dos elementos NR/NL/NC fazem parte da topologia
       let t = cache.get(key);
       if (t) { cache.delete(key); cache.set(key, t); st.cacheHits++; topo = t; return t; }
       st.cacheMisses++;
       const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
-      const c = buildContinuous(swNorm, eff);
+      const c = buildContinuous(swNorm, eff, segState);
       let Ad = [], Bd = [];
       if (nx) ({ Ad, Bd } = c2d(c.A, c.B, dt));
       t = { key, Ad: flat(Ad, nx, nx), Bd: flat(Bd, nx, nb), C: flat(c.C, ny, nx), D: flat(c.D, ny, nb), cont: { A: c.A, B: c.B } };
@@ -449,47 +545,88 @@ export function createNetwork(spec) {
     }
     function setSw(k, v) { if (isThy[k]) { gateThy[k] = v; swNorm[k] = 0; } else swNorm[k] = v; }
 
-    /** Avança `m/nq·dt` com os estados de chaves atuais (swNorm); y de fim em y1. @returns {number} iterações */
-    function subStep(x, u, m) {
+    let consumed = 0;
+    /** Avança até `m/nq·dt` com os estados de chaves atuais (swNorm); y de fim em y1. Com NL/NC o avanço pode parar no cruzamento de um
+     *  segmento (`consumed` = m efetivamente avançado, a rotina externa continua). @returns {number} iterações */
+    function subCore(x, u, m, detect) {
       xs.set(x);
-      const h = dt * m / nq;
-      let it = 0, t, ad, bd;
+      if (nss) selectStateSegs(xs);
+      let mm = m, itTot = 0, t, ad, bd;
       for (;;) {
-        it++;
-        t = lookup();
-        if (ndio || hook) {
-          evalRows(t, xs, u, y0);
-          if (ndio && flipDiodes(y0, it < maxSwitchIter) && it < maxSwitchIter) continue;
-        }
-        if (m === nq) { ad = t.Ad; bd = t.Bd; } else {
-          const k = `${t.key}@${m}`;
-          let tt = tauCache.get(k);
-          if (tt) { tauCache.delete(k); tauCache.set(k, tt); stE.tauHits++; } else {
-            stE.tauMisses++;
-            const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
-            let Ad = [], Bd = [];
-            if (nx) ({ Ad, Bd } = c2d(t.cont.A, t.cont.B, h));
-            tt = { Ad: flat(Ad, nx, nx), Bd: flat(Bd, nx, nb) };
-            st.buildMs += (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
-            tauCache.set(k, tt);
-            if (tauCache.size > tauLimit) tauCache.delete(tauCache.keys().next().value);
+        let it = 0;
+        const h = dt * mm / nq;
+        for (;;) {
+          it++;
+          t = lookup();
+          if (ndio || hook) {
+            evalRows(t, xs, u, y0);
+            if (ndio && flipDiodes(y0, it < maxSwitchIter, false) && it < maxSwitchIter) continue;
           }
-          ad = tt.Ad; bd = tt.Bd;
+          if (mm === nq) { ad = t.Ad; bd = t.Bd; } else {
+            const k = `${t.key}@${mm}`;
+            let tt = tauCache.get(k);
+            if (tt) { tauCache.delete(k); tauCache.set(k, tt); stE.tauHits++; } else {
+              stE.tauMisses++;
+              const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+              let Ad = [], Bd = [];
+              if (nx) ({ Ad, Bd } = c2d(t.cont.A, t.cont.B, h));
+              tt = { Ad: flat(Ad, nx, nx), Bd: flat(Bd, nx, nb) };
+              st.buildMs += (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
+              tauCache.set(k, tt);
+              if (tauCache.size > tauLimit) tauCache.delete(tauCache.keys().next().value);
+            }
+            ad = tt.Ad; bd = tt.Bd;
+          }
+          for (let i = 0; i < nx; i++) {
+            let s = bd[i * nb + nu];
+            for (let j = 0; j < nx; j++) s += ad[i * nx + j] * xs[j];
+            for (let j = 0; j < nu; j++) s += bd[i * nb + j] * u[j];
+            xn[i] = s;
+          }
+          evalOut(t, xn, u, y1);
+          if (nchk === 0) break;
+          if (!flipDiodes(y1, it < maxSwitchIter, true) || it >= maxSwitchIter) break;
         }
-        for (let i = 0; i < nx; i++) {
-          let s = bd[i * nb + nu];
-          for (let j = 0; j < nx; j++) s += ad[i * nx + j] * xs[j];
-          for (let j = 0; j < nu; j++) s += bd[i * nb + j] * u[j];
-          xn[i] = s;
+        itTot += it;
+        if (nss && detect) {
+          // cruzamento de segmento de NL/NC: interpola linearmente o instante e divide o passo (a trecho seguinte usa o segmento vizinho)
+          let fmin = Infinity;
+          for (let q = 0; q < nss; q++) {
+            const j = stateSegs[q], sg = segEls[j], a = xs[sg.sidx], b = xn[sg.sidx], cur = segState[j];
+            const ns = locateSegment(sg.tbl, b, cur);
+            if (ns === cur) continue;
+            const bp = sg.tbl.x[ns > cur ? cur + 1 : cur], f = (bp - a) / (b - a);
+            if (f < fmin) fmin = f;
+          }
+          if (fmin < Infinity) {
+            const m1 = Math.max(splitQ, Math.round(fmin * mm / splitQ) * splitQ);
+            if (m1 < mm) {
+              for (let q = 0; q < nss; q++) {   // elementos que cruzam neste mesmo instante passam ao segmento vizinho no próximo trecho
+                const j = stateSegs[q], sg = segEls[j], a = xs[sg.sidx], b = xn[sg.sidx], cur = segState[j];
+                const ns = locateSegment(sg.tbl, b, cur);
+                if (ns === cur) continue;
+                const f = ((sg.tbl.x[ns > cur ? cur + 1 : cur]) - a) / (b - a);
+                if (Math.max(splitQ, Math.round(f * mm / splitQ) * splitQ) === m1) forced[j] = ns > cur ? cur + 1 : cur - 1;
+              }
+              mm = m1; detect = false; segSt.splits++;
+              continue;
+            }
+          }
         }
-        evalOut(t, xn, u, y1);
-        if (ndio === 0) break;
-        if (!flipDiodes(y1, it < maxSwitchIter) || it >= maxSwitchIter) break;
+        break;
       }
       stE.subSteps++;
-      if (hook) hook(h, y0, y1, swNorm);
+      if (hook) hook(dt * mm / nq, y0, y1, swNorm);
       x.set(xn);
-      return it;
+      consumed = mm;
+      return itTot;
+    }
+    /** Avança `m/nq·dt` (dividindo nos cruzamentos de segmentos de NL/NC, se houver). @returns {number} iterações */
+    function subStep(x, u, m) {
+      if (!nss) return subCore(x, u, m, false);
+      let rem = m, total = 0, guard = 0;
+      while (rem > 0) { total += subCore(x, u, rem, ++guard <= 4 * nss + 16); rem -= consumed; }
+      return total;
     }
 
     const api = {
@@ -501,6 +638,12 @@ export function createNetwork(spec) {
        */
       step(x, u, switchStates, out) {
         loadSwitches(switchStates);
+        if (nss) {   // NL/NC: o passo pode ser dividido nos cruzamentos de segmento (mesmo caminho dos eventos)
+          const it = subStep(x, u, nq);
+          if (out) for (let i = 0; i < ny; i++) out[i] = y1[i];
+          res.iterations = it; res.topologyKey = topo.key;
+          return res;
+        }
         xs.set(x);
         let it = 0, t;
         for (;;) {
@@ -509,7 +652,7 @@ export function createNetwork(spec) {
           // consistência no início do passo (x conhecido): detecta diodos que devem comutar numa transição rígida
           if (ndio) {
             evalRows(t, xs, u, y0);
-            if (flipDiodes(y0, it < maxSwitchIter) && it < maxSwitchIter) continue;
+            if (flipDiodes(y0, it < maxSwitchIter, false) && it < maxSwitchIter) continue;
           }
           const { Ad, Bd } = t;
           for (let i = 0; i < nx; i++) {
@@ -519,9 +662,9 @@ export function createNetwork(spec) {
             xn[i] = s;
           }
           evalOut(t, xn, u, ys);
-          if (ndio === 0) break;
+          if (nchk === 0) break;
           // consistência no fim do passo
-          if (!flipDiodes(ys, it < maxSwitchIter) || it >= maxSwitchIter) break;
+          if (!flipDiodes(ys, it < maxSwitchIter, true) || it >= maxSwitchIter) break;
         }
         if (hook) { if (!ndio) evalRows(t, xs, u, y0); hook(dt, y0, ys, swNorm); }
         x.set(xn);
@@ -567,10 +710,15 @@ export function createNetwork(spec) {
       output(x, u, out, switchStates) {
         if (switchStates) loadSwitches(switchStates);
         else if (topo === null) loadSwitches(null);
+        if (nseg) {   // segmentos coerentes com (x, u): estado de NL/NC por x; NR por iteração com a tensão calculada
+          if (nss) selectStateSegs(x);
+          for (let it = 1; ; it++) { evalOut(lookup(), x, u, out); if (!nNR || it >= maxSwitchIter || !flipNR(out, true)) break; }
+          return out;
+        }
         evalOut(lookup(), x, u, out);
         return out;
       },
-      stats() { return { topologies: cache.size, cacheHits: st.cacheHits, cacheMisses: st.cacheMisses, buildMs: st.buildMs, subSteps: stE.subSteps, tauCacheSize: tauCache.size, tauHits: stE.tauHits, tauMisses: stE.tauMisses }; },
+      stats() { return { topologies: cache.size, cacheHits: st.cacheHits, cacheMisses: st.cacheMisses, buildMs: st.buildMs, subSteps: stE.subSteps, tauCacheSize: tauCache.size, tauHits: stE.tauHits, tauMisses: stE.tauMisses, segmentSwitches: segSt.switches, segmentSplits: segSt.splits, segments: Array.from(segState) }; },
     };
     return api;
   }

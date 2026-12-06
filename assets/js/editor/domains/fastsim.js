@@ -49,6 +49,13 @@ def('inductor', {prefix: 'L', cat: 'electrical', ports: E2(), params: {L: num('1
 def('capacitor', {prefix: 'C', cat: 'electrical', ports: E2(), params: {C: num('1e-6', 'F'), v0: num('0', 'V')}, val: ['C', 'F']});
 def('vcontrolled', {prefix: 'VC', cat: 'electrical', ports: [...E2(), port('in', 'u', 30, 0)], params: {gain: num('1', 'V/V')}, val: ['gain', '']});
 def('icontrolled', {prefix: 'IC', cat: 'electrical', ports: [...E2(), port('in', 'u', 30, 0)], params: {gain: num('1', 'A/V')}, val: ['gain', '']});
+// ---- nonlinear elements by piecewise-linear table (FAST-SIM.md section 8): `mode` = table | fn (sampled function of scripts.functions) | simple ----
+const MODE = (options, d) => ({type: 'enum', options, default: d});
+def('nl_resistor', {prefix: 'RN', cat: 'nonlinear', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-1 0 1]', 'V'), i: num('[-1 0 2]', 'A'), fn: txt('iv'), range: txt('[-1 1]'), n: txt('32'), gmin: num('0', 'S')}, val: ['mode', '']});
+def('diode_curve', {prefix: 'DN', cat: 'nonlinear', ports: E2('a', 'k'), params: {Is: num('1e-12', 'A'), n: txt('1'), Vt: num('25.85e-3', 'V'), range: txt('[-1 0.9]'), segments: txt('64'), gmin: num('1e-12', 'S')}, val: ['Is', 'A']});
+def('sat_inductor', {prefix: 'LS', cat: 'nonlinear', ports: E2(), params: {mode: MODE(['simple', 'table', 'fn'], 'simple'), Lunsat: num('10e-3', 'H'), Lsat: num('1e-3', 'H'), Isat: num('5', 'A'),
+  i: num('[-10 -5 5 10]', 'A'), lambda: num('[-0.055 -0.05 0.05 0.055]', 'Wb'), fn: txt('lambda_i'), range: txt('[-10 10]'), n: txt('32'), i0: num('0', 'A'), rpar: num('0', 'Ω')}, val: ['Lunsat', 'H']});
+def('nl_capacitor', {prefix: 'CN', cat: 'nonlinear', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-10 -5 5 10]', 'V'), q: num('[-7.5e-6 -5e-6 5e-6 7.5e-6]', 'C'), fn: txt('q_v'), range: txt('[-10 10]'), n: txt('32'), v0: num('0', 'V'), rser: num('0', 'Ω')}, val: ['mode', '']});
 def('voltmeter', {prefix: 'VM', cat: 'electrical', ports: [...E2(), port('out', 'v', 30, 40)]});
 def('ammeter', {prefix: 'AM', cat: 'electrical', ports: [...E2(), port('out', 'i', 30, 40)]});
 // ---- same names and port ids as the SPICE editor (analog.js): controlled sources, coupled inductor / transformers, probes (simplified models, FAST-SIM.md section 4) ----
@@ -126,6 +133,11 @@ const signs = (n) => ({signs: txt(n === 2 ? '+-' : '+'.repeat(n))});
 for (const n of [2, 3, 4]) block(n === 2 ? 'sum' : 'sum' + n, Array.from({length: n}, (_, i) => 'u' + (i + 1)), ['y'], {prefix: n === 2 ? 'SUM' : 'SUM' + n + 'X', cat: 'math', centre: true, params: signs(n), val: ['signs', '']});
 block('product', ['u1', 'u2'], ['y'], {prefix: 'PR', cat: 'math', centre: true});
 block('saturation', ['u'], ['y'], {prefix: 'SAT', cat: 'math', params: {lower: txt('-1'), upper: txt('1')}});
+block('dynamic_saturation', ['u', 'up', 'lo'], ['y'], {prefix: 'DSAT', cat: 'math'});
+block('rate_limiter', ['u'], ['y'], {prefix: 'RL', cat: 'math', params: {rising: txt('1e3'), falling: txt('-1e3'), y0: txt('0')}});
+block('deadzone', ['u'], ['y'], {prefix: 'DZ', cat: 'math', params: {start: txt('-0.5'), end: txt('0.5')}});
+block('relay', ['u'], ['y'], {prefix: 'RLY', cat: 'math', params: {on: txt('0.5'), off: txt('-0.5'), yon: txt('1'), yoff: txt('0'), y0: txt('0')}});
+block('backlash', ['u'], ['y'], {prefix: 'BKL', cat: 'math', params: {width: txt('0.2'), y0: txt('0')}});
 block('abc2dq', ['abc', 'theta'], ['dq'], {prefix: 'PK', cat: 'math'});
 block('dq2abc', ['dq', 'theta'], ['abc'], {prefix: 'IPK', cat: 'math'});
 block('tf', ['u'], ['y'], {prefix: 'TF', cat: 'continuous', params: {num: txt('[1]'), den: txt('[1e-3 1]')}});
@@ -187,7 +199,7 @@ export function normalizeDiagram(diagram) {
 }
 
 export const FASTSIM_CATEGORIES = Object.freeze([
-  'electrical', 'power', 'machines', 'mechanical', 'thermal', 'sources', 'math', 'continuous', 'discrete', 'logic', 'routing', 'scripts', 'sinks',
+  'electrical', 'nonlinear', 'power', 'machines', 'mechanical', 'thermal', 'sources', 'math', 'continuous', 'discrete', 'logic', 'routing', 'scripts', 'sinks',
 ].map((id) => Object.freeze({id, types: Object.freeze(Object.entries(SPECS).filter(([, s]) => s.cat === id).map(([t]) => t))})));
 
 /** Specification (symbol size, ports, params, category) of an editor type, for the symbol renderer. */

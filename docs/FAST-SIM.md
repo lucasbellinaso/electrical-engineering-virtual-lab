@@ -144,6 +144,10 @@ Portas: `e` = elétrica (`kind:'electrical', domain:'electrical'`), `m` = mecân
 | `cinductor` | e: `a1`,`b1`,`a2`,`b2` | `L1`, `L2`, `k` (\|k\| < 1), `i1`, `i2`, `rpar` (indutores acoplados; mútua `M = k√(L1 L2)`; difere do SPICE, que liga dois indutores por `partner`) |
 | `transformer` | e: `p1`,`p2`,`s1`,`s2` | `lm`, `n1`,`n2`, `r1`,`r2`, `ll1`,`ll2`, `rpar` (ver "Transformadores" na seção 8) |
 | `transformer3`…`transformer6` | e: `w1a`,`w1b`…`w6a`,`w6b` | `lm`, `rpar`, `n1..nN`, `r1..rN`, `ll1..llN` |
+| `nl_resistor` | e: `p`,`n` | `mode` (`table`\|`fn`), `v`, `i` (tabela (v, i)), `fn`, `range`, `n` (função amostrada), `gmin` (S) — ver "Elementos não lineares" na seção 8 |
+| `diode_curve` | e: `a`,`k` | `Is`, `n`, `Vt`, `range`, `segments`, `gmin` (Shockley amostrado em PWL) |
+| `sat_inductor` | e: `p`,`n` | `mode` (`simple`\|`table`\|`fn`), `Lunsat`, `Lsat`, `Isat`; `i`, `lambda` (tabela (i, λ)); `fn`, `range`, `n`; `i0`, `rpar` |
+| `nl_capacitor` | e: `p`,`n` | `mode` (`table`\|`fn`), `v`, `q` (tabela (v, q)), `fn`, `range`, `n`, `v0`, `rser` |
 | `voltmeter` | e: `p`,`n`; out: `v` | — |
 | `vprobe` | e: `p`; out: `v` | — (tensão `p`–terra) |
 | `ammeter` | e: `p`,`n`; out: `i` | — |
@@ -175,7 +179,12 @@ Portas: `e` = elétrica (`kind:'electrical', domain:'electrical'`), `m` = mecân
 | `tf` | in: `u`; out: `y` | `num`, `den` |
 | `dtf` | in: `u`; out: `y` | `num`, `den`, `Ts` |
 | `integrator` | in: `u`; out: `y` | `x0`, `lower`, `upper` |
-| `saturation` | in: `u`; out: `y` | `lower`, `upper` |
+| `saturation` | in: `u`; out: `y` | `lower`, `upper` (escalares ou vetores da largura do sinal; exige `lower < upper`, erro ao iniciar a simulação) |
+| `dynamic_saturation` | in: `u`, `up`, `lo`; out: `y` | — (`y = min(max(u, lo), up)`; larguras por broadcast; se `lo > up` vale `up`) |
+| `rate_limiter` | in: `u`; out: `y` | `rising`, `falling` (unid./s; `falling` negativo como no Simulink, positivo vale como −\|falling\|), `y0` — `y_k = y_{k-1} + clamp(u_k − y_{k-1}, falling·dt, rising·dt)`, `y_0 = y0`; por elemento |
+| `deadzone` | in: `u`; out: `y` | `start`, `end` — `y = 0` em [start, end], `u − end` acima, `u − start` abaixo (`start <= end`) |
+| `relay` | in: `u`; out: `y` | `on`, `off`, `yon`, `yoff`, `y0` — histerese: liga em `u >= on`, desliga em `u <= off`, mantém entre os limiares (`off <= on`; `y0` escolhe o estado inicial) |
+| `backlash` | in: `u`; out: `y` | `width`, `y0` — folga: `y = u − w/2` se `u > y + w/2`, `y = u + w/2` se `u < y − w/2`, senão mantém |
 | `quantizer` | in: `u`; out: `y` | `q`; `dtype: 'int'` (só netlist) emite o nível inteiro `round(u/q)` em vez de `q·round(u/q)` |
 | `zoh` | in: `u`; out: `y` | `Ts` |
 | `delay` | in: `u`; out: `y` | `Ts`, `x0` (atraso unitário discreto) |
@@ -306,6 +315,36 @@ nó `a`, saindo por `b`): `E`: linha extra `v_a − v_b − g (v_cp − v_cn) = 
 `H`: linha extra `v_a − v_b − r z_c = 0`. São algébricas (sem estado) e entram em `A,B,C,D` como qualquer elemento, preservando o cache por
 topologia. Elemento de rede: `{kind:'E'|'G', a, b, cp, cn, gain}`, `{kind:'F'|'H', a, b, ctrl:<id de um V>, gain}`. Limitação: o controle de `F`/`H` deve
 ser um ramo `V` (ou `ammeter`); laços de fontes controladas sem resistência/dinâmica fornecem rede singular (`FASTSIM_SINGULAR`).
+
+**Elementos não lineares (tabelas PWL; `nl_resistor`, `diode_curve`, `sat_inductor`, `nl_capacitor`).** Elementos de rede `NR`, `NL`, `NC` com tabela de pontos
+`(x_j, y_j)`, `x` estritamente crescente, `j = 0..N-1`; o segmento `k` (`x_k ≤ x ≤ x_{k+1}`) tem inclinação `s_k = (y_{k+1} − y_k)/(x_{k+1} − x_k)` e
+deslocamento `c_k = y_k − s_k x_k`; os segmentos extremos se estendem linearmente ao infinito.
+- **`NR`** (`i = f(v)`, `i` de `a` para `b`): no segmento `k` é um Norton, `i = G_k v + I_k` com `G_k = s_k`, `I_k = c_k` (condutância na MNA, fonte de corrente na
+  coluna constante "1", como o `Vf` dos diodos). Exige `s_k ≥ 0` (monótono não decrescente); `gmin` soma `gmin·v` à tabela (`diode_curve` usa 1e-12 S por padrão para
+  que um diodo bloqueado não deixe nó flutuante). O segmento ativo é decidido pela tensão `v_ab` **no fim do passo**: se `v` saiu do segmento, troca-se de segmento e
+  o passo é refeito (até `maxSwitchIter`), como nos diodos; o segmento inicial é o de `v = 0`.
+- **`NL`** (indutor saturável, tabela `(i, λ)`): estado = corrente `i`; no segmento `k`, `λ = L_k i + c_k` e `v = dλ/dt = L_k di/dt` (o deslocamento `c_k` não
+  aparece na derivada), com `L_k = s_k > 0` a indutância incremental. Como a tabela é contínua, `λ` é contínuo na troca de segmento, sem conversão de estado.
+  `Linv` (indutâncias acopladas, `di/dt = 𝓛⁻¹ v_L`) é recalculada por combinação de segmentos. Modelo `simple`: `λ = L_unsat i` até `±I_sat` e inclinação
+  `L_sat` além (pontos em ±100·I_sat). Fluxo esperado sob `v(t)`: `λ(t) = λ(0) + ∫v dt`, `i = λ⁻¹(λ)`.
+- **`NC`** (capacitor, tabela `(v, q)`): estado = tensão; `C_k = dq/dv = s_k > 0` por segmento, `i = C_k dv/dt` (mesma observação sobre continuidade de `q`).
+- **Tabelas.** `mode: 'table'`: `v`/`i` (etc.) são números ou **expressões do `init`** (`linspace(-2,3,501)`, `(linspace(-2,3,501)).^3`, matrizes linha/coluna são achatadas).
+  `mode: 'fn'`: a função `fn` de `scripts.functions` (`y = f(x)`, escalar) é chamada na **compilação** (`scriptHost`, sem contar nas estatísticas) em `n` segmentos uniformes
+  de `range = [min max]` — alternativa ao Newton local: curvas suaves viram PWL fina. `diode_curve` amostra `i = Is (e^{v/(n Vt)} − 1)` do mesmo modo (`segments`).
+- **Chave de topologia e cache.** Os índices dos segmentos ativos entram na chave (`"<chaves>|<diodos>|<seg1,seg2,…>"`, o sufixo só existe com elementos
+  não lineares) e valem o mesmo limite `cacheLimit` (LRU); `stepper.stats()` informa `segmentSwitches` (trocas de NR), `segmentSplits` (passos divididos) e `segments`.
+  Sem NR/NL/NC o caminho quente e a chave são idênticos aos anteriores.
+- **Cruzamento de segmento de `NL`/`NC`** (variável de estado): se o estado cruza uma fronteira dentro do passo, o instante é estimado por interpolação linear entre o
+  estado inicial e o final provisório, quantizado em `dt·max(tauQuant, 1/64)`; o passo é dividido (trecho no segmento antigo até a fronteira, o restante no vizinho, que
+  fica forçado por um início de trecho). Usa o mesmo caminho de `stepEvents` (cache `Ad(h)` próprio). Várias fronteiras no mesmo passo geram vários trechos.
+- **Hipóteses e limitações.** (i) Exatidão ∝ tamanho do segmento: o erro da curva por tabela uniforme cai como `O(h²)` (diodo de Shockley: erro relativo do ponto de
+  operação 2,5e-1, 2,7e-2, 3,1e-4 com 8, 32, 128 segmentos em [−1; 0,9] V); concentre pontos onde a curvatura é grande. (ii) `NR` é avaliado pela tensão do fim do passo
+  e mantém um só segmento no passo: erro `O(dt)` quando `v` cruza fronteiras (use `dt` pequeno ou mais segmentos); `NL`/`NC` dividem o passo e só têm o erro da
+  quantização do instante. (iii) **Vibração (chattering)** em fronteiras de segmento: (a) histerese — o segmento corrente só é abandonado se a variável sai dele por
+  mais de `10⁻⁹·(x_N − x_0)`; (b) o laço de verificação é limitado a `maxSwitchIter`, mantendo o último segmento (ponto de operação possivelmente inconsistente por
+  uma fronteira, com erro de ordem da diferença de inclinações × passo); (c) tabela contínua: a corrente/fluxo não saltam na troca, só a inclinação. Para `NR`
+  não monótonas ou com `s_k < 0` o método não é garantido (recusadas). (iv) Só no domínio elétrico (mecânico/térmico não têm versões não lineares); sem histerese
+  magnética (λ é função unívoca de i) e sem dependência da temperatura.
 
 **Indutores acoplados e transformadores.** Usam apenas `L` e `M` (matriz de indutâncias `𝓛`, `di/dt = 𝓛⁻¹ v_L`). `cinductor`:
 `𝓛 = [[L1, M],[M, L2]]`, `M = k√(L1 L2)`. `transformer`/`transformerN` (N enrolamentos, a→b com o ponto em `a`; correntes positivas entrando pelo ponto):

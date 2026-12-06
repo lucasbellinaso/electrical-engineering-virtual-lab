@@ -102,7 +102,8 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   const ri = { vars: scopeVars.get('') };
 
   /* 2) funções dos blocos de script */
-  const fnNames = [...new Set(flat.components.filter((c) => c.type === 'script').map((c) => String(c.params.fn ?? 'myfn')))];
+  const SAMPLED = new Set(['nl_resistor', 'sat_inductor', 'nl_capacitor']);   // `mode: 'fn'` amostra uma função de scripts.functions na compilação
+  const fnNames = [...new Set(flat.components.filter((c) => c.type === 'script' || (SAMPLED.has(c.type) && c.params.mode === 'fn')).map((c) => String(c.params.fn ?? 'myfn')))];
   let scriptHost = null;
   if (fnNames.length) {
     const cf = compileScript(flat.scripts.functions, { exportFunctions: fnNames, name: 'functions' });

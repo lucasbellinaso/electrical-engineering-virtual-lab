@@ -442,7 +442,17 @@
   "type.real2complex": "Real para complexo",
   "type.complex2real": "Complexo para real",
   "type.abs_angle": "Módulo e ângulo",
-  "type.datatype": "Conversão de tipo (bool/int/real)"
+  "type.datatype": "Conversão de tipo (bool/int/real)",
+  "type.nl_resistor": "Resistor não linear (tabela)",
+  "type.diode_curve": "Diodo exponencial (PWL)",
+  "type.sat_inductor": "Indutor saturável",
+  "type.nl_capacitor": "Capacitor não linear",
+  "type.rate_limiter": "Limitador de derivada",
+  "type.deadzone": "Zona morta",
+  "type.dynamic_saturation": "Saturação dinâmica",
+  "type.relay": "Relé (histerese)",
+  "type.backlash": "Folga (backlash)",
+  "cat.nonlinear": "Não lineares"
  },
  "en": {
   "skip": "Skip to the editor",
@@ -887,7 +897,17 @@
   "type.real2complex": "Real to complex",
   "type.complex2real": "Complex to real",
   "type.abs_angle": "Magnitude and angle",
-  "type.datatype": "Data type conversion (bool/int/real)"
+  "type.datatype": "Data type conversion (bool/int/real)",
+  "type.nl_resistor": "Nonlinear resistor (table)",
+  "type.diode_curve": "Exponential diode (PWL)",
+  "type.sat_inductor": "Saturable inductor",
+  "type.nl_capacitor": "Nonlinear capacitor",
+  "type.rate_limiter": "Rate limiter",
+  "type.deadzone": "Dead zone",
+  "type.dynamic_saturation": "Dynamic saturation",
+  "type.relay": "Relay (hysteresis)",
+  "type.backlash": "Backlash",
+  "cat.nonlinear": "Nonlinear"
  },
  "es": {
   "skip": "Ir al editor",
@@ -1332,6 +1352,16 @@
   "type.real2complex": "Real a complejo",
   "type.complex2real": "Complejo a real",
   "type.abs_angle": "Módulo y ángulo",
-  "type.datatype": "Conversión de tipo (bool/int/real)"
+  "type.datatype": "Conversión de tipo (bool/int/real)",
+  "type.nl_resistor": "Resistencia no lineal (tabla)",
+  "type.diode_curve": "Diodo exponencial (PWL)",
+  "type.sat_inductor": "Inductor saturable",
+  "type.nl_capacitor": "Condensador no lineal",
+  "type.rate_limiter": "Limitador de pendiente",
+  "type.deadzone": "Zona muerta",
+  "type.dynamic_saturation": "Saturación dinámica",
+  "type.relay": "Relé (histéresis)",
+  "type.backlash": "Holgura (backlash)",
+  "cat.nonlinear": "No lineales"
  }
 }

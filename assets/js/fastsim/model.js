@@ -259,6 +259,38 @@ const SIGNAL_SOURCE_SENSORS = new Set(['voltmeter', 'vprobe', 'ammeter', 'speed_
 const SENSOR_PORT = { voltmeter: 'v', vprobe: 'v', ammeter: 'i', speed_sensor: 'w', torque_sensor: 'T', temp_sensor: 'T' };
 const GROUND_TYPE = { ground: 'e', mech_ground: 'm', thermal_ground: 'th' };
 
+/* ----------------------------- tabelas PWL (elementos não lineares) ----------------------------- */
+/** Amostra `f` em n+1 pontos uniformes de [lo, hi] (n segmentos). */
+function sampleGrid(c, f) {
+  const r = toVec(c.params.range), n = Number(typeof c.params.n === 'number' ? c.params.n : toVec(c.params.n ?? c.params.segments)[0]);
+  if (r.length !== 2 || !(r[0] < r[1]) || !r.every(Number.isFinite)) throw new Error(`fastsim: ${c.id}: range deve ser [min max] finito com min < max`);
+  if (!Number.isInteger(n) || n < 1 || n > 100000) throw new Error(`fastsim: ${c.id}: número de segmentos deve ser inteiro em [1, 100000]`);
+  const x = new Float64Array(n + 1), y = new Float64Array(n + 1);
+  for (let k = 0; k <= n; k++) { x[k] = k === n ? r[1] : r[0] + (r[1] - r[0]) * k / n; y[k] = f(x[k]); if (!Number.isFinite(y[k])) throw new Error(`fastsim: ${c.id}: função não finita em x = ${x[k]}`); }
+  return { x, y };
+}
+/**
+ * Tabela (x, y) de um componente não linear: `mode` = 'table' (parâmetros `xKey`, `yKey`, números ou expressões já avaliadas), 'fn' (função `fn`
+ * de scripts.functions amostrada em `range`/`n` na compilação, via scriptHost) ou 'simple' (sat_inductor: λ = Lunsat·i até ±Isat, Lsat além).
+ */
+function tableOf(c, xKey, yKey, scriptHost) {
+  const mode = String(c.params.mode ?? 'table');
+  if (mode === 'fn') {
+    if (!scriptHost) throw new Error(`fastsim: ${c.id}: mode 'fn' exige scriptHost (função '${c.params.fn}' em scripts.functions)`);
+    return sampleGrid(c, (x) => { const v = scriptHost.call(String(c.params.fn), [x], 1, { probe: true })[0]; if (typeof v !== 'number') throw new Error(`fastsim: ${c.id}: '${c.params.fn}' deve devolver escalar`); return v; });
+  }
+  if (mode === 'simple') {
+    const Lu = Number(toVec(c.params.Lunsat)[0]), Ls = Number(toVec(c.params.Lsat)[0]), Is = Number(toVec(c.params.Isat)[0]);
+    if (!(Lu > 0 && Ls > 0 && Is > 0)) throw new Error(`fastsim: ${c.id}: Lunsat, Lsat e Isat devem ser > 0`);
+    const K = 100 * Is, l1 = Lu * Is;   // pontos extremos afastados: além deles a extrapolação mantém a inclinação Lsat
+    return { x: Float64Array.of(-K, -Is, Is, K), y: Float64Array.of(-l1 - Ls * (K - Is), -l1, l1, l1 + Ls * (K - Is)) };
+  }
+  if (mode !== 'table') throw new Error(`fastsim: ${c.id}: mode '${mode}' desconhecido`);
+  const x = toVec(c.params[xKey]), y = toVec(c.params[yKey]);
+  if (x.length !== y.length) throw new Error(`fastsim: ${c.id}: ${xKey} e ${yKey} devem ter o mesmo número de pontos (${x.length} e ${y.length})`);
+  return { x, y };
+}
+
 /**
  * Compila o modelo achatado em um plano executável.
  * @param {object} flat  resultado de flattenModel
@@ -461,6 +493,15 @@ export function compileModel(flat, resolved = {}, opts = {}) {
         break;
       }
       case 'idc': E.elements.push({ id, kind: 'I', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'dc', value: num(c, 'I') }) }); break;
+      case 'nl_resistor': { const tb = tableOf(c, 'v', 'i', opts.scriptHost); E.elements.push({ id, kind: 'NR', a: node(c, 'p'), b: node(c, 'n'), x: tb.x, y: tb.y, gmin: num(c, 'gmin') }); break; }
+      case 'diode_curve': {   // Shockley i = Is (e^{v/(n Vt)} − 1) amostrado em PWL (n segmentos uniformes em range)
+        const Is = num(c, 'Is'), nn = num(c, 'n'), Vt = num(c, 'Vt');
+        if (!(Is > 0 && nn > 0 && Vt > 0)) throw new Error(`fastsim: ${id}: Is, n e Vt devem ser > 0`);
+        const tb = sampleGrid({ id, params: { range: c.params.range, n: c.params.segments } }, (v) => Is * Math.expm1(v / (nn * Vt)));
+        E.elements.push({ id, kind: 'NR', a: node(c, 'a'), b: node(c, 'k'), x: tb.x, y: tb.y, gmin: num(c, 'gmin') }); break;
+      }
+      case 'sat_inductor': { const tb = tableOf(c, 'i', 'lambda', opts.scriptHost); E.elements.push({ id, kind: 'NL', a: node(c, 'p'), b: node(c, 'n'), x: tb.x, y: tb.y, i0: num(c, 'i0'), ...(c.params.rpar ? { rpar: num(c, 'rpar') } : {}) }); break; }
+      case 'nl_capacitor': { const tb = tableOf(c, 'v', 'q', opts.scriptHost); E.elements.push({ id, kind: 'NC', a: node(c, 'p'), b: node(c, 'n'), x: tb.x, y: tb.y, v0: num(c, 'v0'), ...(c.params.rser ? { rser: num(c, 'rser') } : {}) }); break; }
       case 'vcontrolled': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), gain: num(c, 'gain'), input: addIn(E, { kind: 'sig', sig: needSig(c, 'u') }) }); break;
       case 'icontrolled': E.elements.push({ id, kind: 'I', a: node(c, 'p'), b: node(c, 'n'), gain: num(c, 'gain'), input: addIn(E, { kind: 'sig', sig: needSig(c, 'u') }) }); break;
       case 'switch':

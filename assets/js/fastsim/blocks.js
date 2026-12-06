@@ -217,10 +217,23 @@ BLOCKS.product = {
     for (let i = 0; i < y.length; i++) y[i] = a[sa ? 0 : i] * b[sb ? 0 : i];
   },
 };
+/** Parâmetro por elemento: escalar (broadcast) ou vetor com a largura `w` do sinal; erro caso contrário. */
+function perElem(v, w, name, id, dflt) {
+  const a = toVec(v ?? dflt);
+  if (a.length !== 1 && a.length !== w) throw new Error(`fastsim: ${id}: '${name}' deve ser escalar ou ter ${w} elementos (largura do sinal), recebeu ${a.length}`);
+  for (let i = 0; i < a.length; i++) if (Number.isNaN(a[i])) throw new Error(`fastsim: ${id}: '${name}' é NaN`);
+  return a;
+}
+const at = (a, i) => a[a.length === 1 ? 0 : i];
+/** saturation: y = min(max(u, lower), upper) por elemento; `lower`/`upper` escalares ou vetores da largura do sinal; exige lower < upper (erro ao iniciar a simulação). */
 BLOCKS.saturation = {
   feedthrough: () => true, sampleTime: () => 0, pure: true,
   widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
-  init: (p) => ({ lo: toVec(p.lower ?? -Infinity), hi: toVec(p.upper ?? Infinity) }),
+  init: (p, c) => {
+    const w = c.inW?.[0] ?? 1, lo = perElem(p.lower, w, 'lower', c.id, -Infinity), hi = perElem(p.upper, w, 'upper', c.id, Infinity);
+    for (let i = 0; i < w; i++) if (!(at(lo, i) < at(hi, i))) throw new Error(`fastsim: ${c.id}: saturação exige lower < upper (elemento ${i + 1}: ${at(lo, i)} >= ${at(hi, i)})`);
+    return { lo, hi };
+  },
   output: (s, ins, outs) => {
     const u = ins[0], y = outs[0];
     for (let i = 0; i < y.length; i++) {
@@ -228,6 +241,106 @@ BLOCKS.saturation = {
       y[i] = u[i] < lo ? lo : u[i] > hi ? hi : u[i];
     }
   },
+};
+/** dynamic_saturation: limites por sinal, entradas `u`, `up`, `lo`; y = min(max(u, lo), up) (se lo > up, vale up). Larguras por broadcast. */
+BLOCKS.dynamic_saturation = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true,
+  widths: (p, inW, c) => { const w = bwidth(inW, 3, c.id); return w === null ? null : [w]; },
+  init: (p, c) => ({ sc: c.inW.map((w) => w === 1) }),
+  output: (s, ins, outs) => {
+    const u = ins[0], up = ins[1], lo = ins[2], y = outs[0];
+    for (let i = 0; i < y.length; i++) {
+      const v = u[s.sc[0] ? 0 : i], l = lo[s.sc[2] ? 0 : i], h = up[s.sc[1] ? 0 : i];
+      y[i] = Math.min(Math.max(v, l), h);
+    }
+  },
+};
+/** deadzone: y = 0 em [start, end]; u − end acima; u − start abaixo. Exige start <= end. */
+BLOCKS.deadzone = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true,
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  init: (p, c) => {
+    const w = c.inW?.[0] ?? 1, a = perElem(p.start, w, 'start', c.id, 0), b = perElem(p.end, w, 'end', c.id, 0);
+    for (let i = 0; i < w; i++) if (!(at(a, i) <= at(b, i))) throw new Error(`fastsim: ${c.id}: zona morta exige start <= end (elemento ${i + 1}: ${at(a, i)} > ${at(b, i)})`);
+    return { a, b };
+  },
+  output: (s, ins, outs) => {
+    const u = ins[0], y = outs[0];
+    for (let i = 0; i < y.length; i++) { const a = at(s.a, i), b = at(s.b, i); y[i] = u[i] > b ? u[i] - b : u[i] < a ? u[i] - a : 0; }
+  },
+};
+/**
+ * rate_limiter: variação por passo limitada a [falling·dt, rising·dt] (por elemento): y_k = y_{k-1} + clamp(u_k − y_{k-1}, falling·dt, rising·dt);
+ * y_0 = y0 (saída inicial, sem limitar). `falling` é a taxa de descida (negativa, como no Simulink; um valor positivo vale como −|falling|).
+ */
+BLOCKS.rate_limiter = {
+  feedthrough: () => true, sampleTime: () => 0,
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  defaultWidth: 1,
+  init: (p, c) => {
+    const w = c.outW[0], rise = perElem(p.rising, w, 'rising', c.id, Infinity), fall = perElem(p.falling, w, 'falling', c.id, -Infinity), y0 = perElem(p.y0, w, 'y0', c.id, 0);
+    for (let i = 0; i < w; i++) if (!(at(rise, i) >= 0)) throw new Error(`fastsim: ${c.id}: rising deve ser >= 0`);
+    const s = { rise, fall, dt: c.dt, prev: new Float64Array(w), cur: new Float64Array(w) };
+    for (let i = 0; i < w; i++) s.prev[i] = at(y0, i);
+    return s;
+  },
+  output: (s, ins, outs, c) => {
+    const u = ins[0], y = outs[0];
+    for (let i = 0; i < y.length; i++) {
+      if (c.k === 0) { y[i] = s.prev[i]; s.cur[i] = y[i]; continue; }
+      const d = u[u.length === 1 ? 0 : i] - s.prev[i], up = at(s.rise, i) * s.dt, dn = -Math.abs(at(s.fall, i)) * s.dt;
+      y[i] = s.prev[i] + (d > up ? up : d < dn ? dn : d);
+      s.cur[i] = y[i];
+    }
+  },
+  update: (s) => { s.prev.set(s.cur); },
+};
+/** relay: histerese; liga (y = yon) quando u >= on, desliga (y = yoff) quando u <= off, mantém entre os limiares; exige off <= on. `y0` = saída inicial. */
+BLOCKS.relay = {
+  feedthrough: () => true, sampleTime: () => 0,
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  defaultWidth: 1,
+  init: (p, c) => {
+    const w = c.outW[0], on = perElem(p.on, w, 'on', c.id, 0.5), off = perElem(p.off, w, 'off', c.id, -0.5), yon = perElem(p.yon, w, 'yon', c.id, 1), yoff = perElem(p.yoff, w, 'yoff', c.id, 0), y0 = perElem(p.y0, w, 'y0', c.id, 0);
+    const st = new Uint8Array(w);
+    for (let i = 0; i < w; i++) {
+      if (!(at(off, i) <= at(on, i))) throw new Error(`fastsim: ${c.id}: relé exige off <= on (elemento ${i + 1}: ${at(off, i)} > ${at(on, i)})`);
+      st[i] = Math.abs(at(y0, i) - at(yon, i)) < Math.abs(at(y0, i) - at(yoff, i)) ? 1 : 0;
+    }
+    return { on, off, yon, yoff, st, nx: new Uint8Array(w), first: true };
+  },
+  output: (s, ins, outs, c) => {
+    const u = ins[0], y = outs[0];
+    for (let i = 0; i < y.length; i++) {
+      const v = u[u.length === 1 ? 0 : i];
+      let on = s.st[i];
+      if (v >= at(s.on, i)) on = 1; else if (v <= at(s.off, i)) on = 0;
+      s.nx[i] = on; y[i] = on ? at(s.yon, i) : at(s.yoff, i);
+    }
+  },
+  update: (s) => { s.st.set(s.nx); },
+};
+/** backlash (folga): largura `width` da banda morta; a saída só se move quando a entrada vence a folga: y = u − w/2 se u > y + w/2; y = u + w/2 se u < y − w/2; senão mantém. */
+BLOCKS.backlash = {
+  feedthrough: () => true, sampleTime: () => 0,
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  defaultWidth: 1,
+  init: (p, c) => {
+    const w = c.outW[0], width = perElem(p.width, w, 'width', c.id, 0), y0 = perElem(p.y0, w, 'y0', c.id, 0);
+    for (let i = 0; i < w; i++) if (!(at(width, i) >= 0)) throw new Error(`fastsim: ${c.id}: width deve ser >= 0`);
+    const s = { width, prev: new Float64Array(w), cur: new Float64Array(w) };
+    for (let i = 0; i < w; i++) s.prev[i] = at(y0, i);
+    return s;
+  },
+  output: (s, ins, outs) => {
+    const u = ins[0], y = outs[0];
+    for (let i = 0; i < y.length; i++) {
+      const v = u[u.length === 1 ? 0 : i], h = at(s.width, i) / 2, p = s.prev[i];
+      y[i] = v > p + h ? v - h : v < p - h ? v + h : p;
+      s.cur[i] = y[i];
+    }
+  },
+  update: (s) => { s.prev.set(s.cur); },
 };
 /** quantizer: y = q·round(u/q); com `dtype: 'int'` a saída é o nível inteiro round(u/q) (dtype int). */
 BLOCKS.quantizer = {
