@@ -41,7 +41,7 @@ normal ocorre no navegador, offline sob demanda ([ARCHITECTURE.md](../ARCHITECTU
   observar grandezas de porta em expressões é proposta futura.
 - Ligações físicas entre hierarquias ocorrem ao compartilhar uma rede no escopo pai; cascata de sinais liga uma saída a uma entrada.
 - Identificadores estáveis para instâncias, portas, redes, junções e trechos permitem edição localizada preservando comentários e ajustes manuais.
-  No texto da PR #190 só as instâncias têm id estável; fios e junções permanecem no `diagram`.
+  Na PR #190 a seção opcional `wires` também preserva ids de fios, junções e rótulos.
 
 ### Geometria
 
@@ -54,7 +54,7 @@ Reconectar uma ponta altera a topologia; arrastar um segmento altera só a rota;
 | Arrastar ou girar símbolo | Gravar posição/rotação e refazer os trechos ligados |
 | Mover dobra ou junção | Gravar a geometria do trecho ou junção |
 | Reconectar porta | Alterar a topologia e recalcular quando a análise rodar |
-| Editar parâmetro ou instância no texto | Atualizar o desenho mantendo posições fixadas (`patched` na PR #190); topologia diferente torna a netlist do texto a fonte de verdade (`netlist`) |
+| Editar parâmetro ou instância no texto | Atualizar o desenho mantendo posições fixadas (`patched` na PR #190); topologia diferente torna a netlist do texto a fonte de verdade; o layout incremental usa `relaid`, com fallback `netlist` se a conectividade não puder ser preservada |
 | Apagar atributo de posição | Devolver a decisão ao layout automático |
 
 Testes de ida e volta: mover símbolo, salvar, reabrir e obter os mesmos resultados numéricos; reconectar e verificar topologia, texto e solução;
@@ -62,7 +62,7 @@ editar o texto preservando comentários e ajustes fora da região alterada.
 
 ## 3. Ainda proposto
 
-- Sintaxe geral de redes, trechos, junções e `via`; `scale`/`variant`; aliases de medição como `voltage(a,b)`.
+- Generalização da sintaxe de redes e geometria para outros consumidores (a seção `wires` com `via` já existe na PR #190); `scale`/`variant`; aliases de medição como `voltage(a,b)`.
 - Netlist física acausal por equações (`equations`, DAE), hierarquia de mais de um nível no texto, `simulate(...)` e formato de resultados.
 - Regras de referência entre domínios, laços algébricos entre blocos, versionamento e migração de documentos.
 - `netlist2ss` e `lsim` sobre netlists (ver [MODELING-LANGUAGE.md](MODELING-LANGUAGE.md#4-ainda-futuro-não-implementado)).
@@ -91,3 +91,5 @@ Os laboratórios existentes são o ponto de partida. O CC monta MNA para R, I e 
 3. **Análises adicionais.** Acrescentar varredura CA e fontes dependentes. Demonstrar solução simbólica em casos pequenos, por exemplo `H(s) = 1/(1 + sRC)` para um RC passa-baixas com `R` e `C` simbólicos, comparando `H(jω)` com a solução fasorial. O transitório linear e o AC já existem no motor SPICE nativo ([LINEAR-SPICE.md](LINEAR-SPICE.md), [NONLINEAR-DC.md](NONLINEAR-DC.md)); falta aplicá-los ao contrato de netlist generalizada. O ngspice pode ser uma referência numérica no desenvolvimento. [Validação do EEVL](VALIDATION.md) · [Documentação do ngspice](https://ngspice.sourceforge.io/docs.html)
 
 A sintaxe final de portas físicas, expressões de saída, rotas e junções precisa ser consolidada com a gramática do EEVL. Também estão em aberto as convenções geométricas completas, as regras de referência entre domínios elétricos, o tratamento de laços algébricos entre blocos, o formato dos resultados de análise e a forma de versionar documentos. Cada um desses detalhes pode ser validado com o primeiro caso que o utiliza, antes de ampliar o motor e o editor.
+
+A consolidação das fronteiras de infraestrutura e dos tipos de sinal está registrada em [MODELING-LANGUAGE.md](MODELING-LANGUAGE.md#consolidação-incremental-com-fast-sim-06122026).

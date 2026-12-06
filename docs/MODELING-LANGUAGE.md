@@ -28,7 +28,7 @@ O front-end textual da PR #190 compila para o JSON do simulador rápido e adapta
 | Scripts iniciais e de análise | `init`, `functions`, `post` (texto do Studio; só checados pelo parser, nunca `eval`) |
 | Estados | `states` = valores iniciais do vetor `S` dos blocos `script` |
 | Topologia separada de geometria; ida e volta | seção `layout` (`ID at (x, y) rot r mirror`); política de mesclagem com o diagrama |
-| Identidade estável | ids das instâncias do diagrama; fios e junções não são impressos |
+| Identidade estável | ids das instâncias; fios e junções opcionais na seção `wires` |
 
 ### Divergências decididas
 
@@ -199,3 +199,29 @@ Essa ordem é um caso de teste proposto, não uma regra universal para todos os 
 Eventos coincidentes precisam de agrupamento determinístico e os passos do integrador
 devem terminar nas bordas conhecidas. Igualdade de frequências não substitui identidade
 de relógio e fase; relógios independentes e múltiplas taxas também devem ser representáveis.
+
+
+## Consolidação incremental com Fast Sim (06/12/2026)
+
+Referência auditada: PR #190, commit `55204991145d8a455c47c31e2002a80ad9134980`. Esta seção distingue contrato proposto de implementação experimental; não certifica o solver.
+
+- O formato textual `.evlm` é a interface de modelagem; `.evls` permanece para scripts. O JSON `eevl-fastsim-model` v1 é um formato específico do consumidor, não o formato universal.
+- Portas físicas acausais e sinais direcionais não são intercambiáveis. Domínios elétrico instantâneo, mecânico rotacional e térmico são experimentais no Fast Sim; elétrico fasorial permanece futuro. Sinais reais por padrão; bool, int e complex explícitos. O suporte a matrizes em parâmetros/scripts não implica portas matriciais generalizadas: forma e compatibilidade devem ser validadas explicitamente.
+- Constantes são declaradas antes do init; parâmetros configuram instâncias; entradas variam com o tempo. Não confundir modo de chaveamento com estado contínuo/discreto. O cache depende do modo ativo e dos parâmetros que determinam as matrizes.
+- Topologia, layout e fios são separáveis; a seção opcional `wires` preserva identificadores de trechos, junções, rótulos e geometria. A netlist determina a conectividade; alterações geométricas não mudam a solução. O editor repara fios incompatíveis e verifica conectividade.
+- Hierarquia de composição no motor admite instâncias aninhadas com biblioteca da raiz; isso não implica definições textuais arbitrariamente aninhadas. `equations`, `der`, `next` e `every` continuam reservados. Não alterar sua semântica para acomodar um motor específico.
+- A semântica proposta de atualizações discretas simultâneas e relógio virtual deve ser validada com testes independentes antes de ser declarada implementada.
+- Portas de comando são sinais bool ou int conforme cardinalidade; a mudança de comando pode selecionar outro modo do sistema, sem reinicializar estados físicos indevidamente.
+
+### Fronteiras de infraestrutura (auditoria preliminar)
+
+| Módulo observado na PR #190 | Classificação e ação |
+|---|---|
+| `assets/js/editor/auto-layout.js`, documento, comandos, roteamento | Compartilhados corretamente; preservar independência dos domínios e testes de conectividade. |
+| `assets/js/core/matrix.js`, `control.js`, `eigen.js` | Reutilizados pelo motor; manter como núcleo matemático. |
+| `assets/js/script/exec/function-module.js` | Serviço compartilhado em localização adequada; uso pelo Fast Sim bloqueado pela regra atual de AGENTS.md sobre execução de JS gerado fora do Studio. Exige decisão explícita e revisão de isolamento, cancelamento, limites e CSP antes da integração. |
+| `assets/js/fastsim/network.js`, devices, engine, runner | Motores/adaptadores específicos; não impor PWL a outros consumidores. Avaliar extração de LUT e utilitários de tipos de sinal após comparação com API existente e testes. |
+| `assets/js/fastsim/text-model.js` | Parser/impressor dependem do registro e formato Fast Sim. Separar futuramente gramática/AST independentes e adaptador do consumidor, com testes de ida e volta; não duplicar lexer/parser do Studio. |
+| `experiments/fast-sim/app.js` | Importa shell/mobile de circuit-editor e figures de script-studio. Dependência entre aplicativos é dívida de arquitetura: extrair serviços genéricos para módulos compartilhados, deixando configuração e adaptadores em cada app. Não mover arquivos sem regressão de ambos os consumidores. |
+
+Critérios para integração: contrato de sinais/redes validado sem DOM; adaptadores específicos separados; testes de preservação topológica; revisão de segurança da execução; regressão de Studio, circuit-editor e Fast Sim. Esta auditoria de imports e documentação não é auditoria integral de código nem benchmark.
