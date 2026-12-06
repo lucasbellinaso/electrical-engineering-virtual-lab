@@ -33,6 +33,21 @@ test('example values match the hand calculation', () => {
   assert.ok(Math.abs(d.n003 - 10) < 1e-9 && Math.abs(d.n004 - 6) < 1e-9);
 });
 
+test('analog lab amplifier examples run transiently with biased transistor stages', () => {
+  const ids = ['lab-bjt-emitter', 'lab-bjt-pnp', 'lab-fet-mosfet', 'lab-fet-depletion'];
+  for (const id of ids) {
+    const ex = EXAMPLES.find((e) => e.id === id);
+    assert.ok(ex, `${id} is present`);
+    assert.equal(ex.analysis, 'tran');
+    const result = runCircuitAnalysis({kind: 'tran', netlist: ex.text}).result;
+    assert.ok(result.time.length > 100, `${id} produced a transient waveform`);
+    const output = result.nodeVoltages.output;
+    assert.ok(Math.max(...output) - Math.min(...output) > 1e-5, `${id} has a changing output`);
+    if (id === 'lab-bjt-emitter') assert.ok(result.nodeVoltages.emitter[0] > 0 && result.nodeVoltages.base[0] > result.nodeVoltages.emitter[0]);
+    if (id === 'lab-bjt-pnp') assert.ok(result.nodeVoltages.emitter[0] > result.nodeVoltages.base[0]);
+  }
+});
+
 // the auto layout must not change the circuit: a ground or label dropped on top of another pin would silently join two nets
 const NODES = {E: 4, G: 4, F: 2, H: 2, Q: 3, M: 3};
 const cards = (text) => new Map(text.split('\n').slice(1).filter((l) => /^[RCLVIDEGFHQM]/i.test(l)).map((l) => { const t = l.trim().split(/\s+/); return [t[0], t.slice(1, 1 + (NODES[t[0][0].toUpperCase()] ?? 2))]; }));

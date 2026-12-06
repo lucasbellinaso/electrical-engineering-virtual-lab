@@ -219,7 +219,7 @@ Fontes controladas por **corrente** (estilo PSIM): losango com **4 pinos**, saí
 
 ## Biblioteca de exemplos
 
-O seletor **Exemplos…** da barra de ferramentas (oculto em telas estreitas, onde fica só o botão de exemplo simples) abre circuitos prontos: filtro RC (AC), divisor com medidores, retificador de meia onda, RLC com degrau, TBJ com polarização fixa, amplificador inversor com amp-op e fontes dependentes. São netlists comuns em `experiments/circuit-editor/examples.js`, abertos com posicionamento automático como **uma** alteração desfazível; o tipo de análise do exemplo já fica selecionado. `tests/editor-examples.test.mjs` confere que todos leem sem erro, rodam e batem com o cálculo à mão.
+O seletor **Exemplos…** da barra de ferramentas (oculto em telas estreitas, onde fica só o botão de exemplo simples) abre circuitos prontos: filtro RC (AC), divisor com medidores, retificador de meia onda, RLC com degrau, TBJ com polarização fixa, amplificador inversor com amp-op, fontes dependentes e quatro amplificadores baseados nos presets dos laboratórios TBJ/FET (TBJ NPN e PNP, MOSFET de enriquecimento e depleção). Os exemplos de laboratório preservam topologias, valores e modelos de transistor representativos dos presets indicados; foram adaptados como netlists SPICE independentes para o simulador. São abertos com posicionamento automático como **uma** alteração desfazível; o tipo de análise do exemplo já fica selecionado. `tests/editor-examples.test.mjs` confere que todos leem sem erro, rodam e batem com o cálculo à mão nos casos de referência.
 
 ## Copiar, colar, duplicar e recortar
 

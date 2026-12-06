@@ -104,5 +104,75 @@ R2 N003 0 1k
 F1 0 N004 VS_F1 3
 R3 N004 0 1k
 .end
+`},
+  {id: 'lab-bjt-emitter', analysis: 'tran', text: `Laboratorio TBJ: amplificador emissor-comum com resistor de emissor e capacitores de acoplamento (preset e2)
+VCC vcc 0 DC 20
+RB vcc base 470k
+RC vcc collector 2.2k
+RE emitter 0 560
+Q1 collector base emitter QLAB
+VS source 0 SIN(0 1m 1k)
+CIN source base 10u
+CE emitter 0 470u
+COUT collector output 10u
+RO output 0 1k
+.model QLAB NPN(IS=1e-14 BF=120 BR=1 NF=1 VAF=100)
+* @probe COUT v
+* @probe RC v
+.tran 2.5u 8m 3m
+.end
+`},
+  {id: 'lab-bjt-pnp', analysis: 'tran', text: `Laboratorio TBJ: amplificador PNP com polarizacao por divisor (preset e7)
+VCC vcc 0 DC -18
+R1 vcc base 47k
+R2 base 0 10k
+RC collector 0 2.4k
+RE emitter 0 1.1k
+Q1 collector base emitter QLAB
+VS source 0 SIN(0 1m 1k)
+CIN source base 10u
+CE emitter vcc 470u
+COUT collector output 10u
+RO output 0 10k
+.model QLAB PNP(IS=1e-14 BF=120 BR=1 NF=1 VAF=100)
+* @probe COUT v
+* @probe RC v
+.tran 2.5u 8m 3m
+.end
+`},
+  {id: 'lab-fet-mosfet', analysis: 'tran', text: `Laboratorio FET: MOSFET canal N em fonte comum com divisor e bypass (preset e6)
+VDD vdd 0 DC 24
+R1 vdd gate 10Meg
+R2 gate 0 6.8Meg
+RD vdd drain 2.2k
+RS source 0 1k
+CS source 0 470u
+M1 drain gate source source MLAB
+VS input 0 SIN(0 10m 1k)
+CIN input gate 10n
+COUT drain output 10n
+RO output 0 10k
+.model MLAB NMOS(Level=1 VTO=3 KP=600u Lambda=0.02)
+* @probe COUT v
+* @probe RD v
+.tran 2.5u 8m 3m
+.end
+`},
+  {id: 'lab-fet-depletion', analysis: 'tran', text: `Laboratorio FET: MOSFET de deplecao canal N em autopolarizacao (preset e5 adaptado)
+VDD vdd 0 DC 18
+RG gate 0 10Meg
+RD vdd drain 1.8k
+RS source 0 750
+CS source 0 470u
+M1 drain gate source source MLAB
+VS input 0 SIN(0 10m 1k)
+CIN input gate 10n
+COUT drain output 10n
+RO output 0 10k
+.model MLAB NMOS(Level=1 VTO=-3 KP=330u Lambda=0.01)
+* @probe COUT v
+* @probe RD v
+.tran 2.5u 8m 3m
+.end
 `}
 ]);
