@@ -19,7 +19,7 @@ import { ScriptError, fail as rtFail } from '../runtime/errors.js';
 import { formatMessage as syntaxMessage } from '../errors.js';
 import { SUPPORT_MESSAGES_PT } from './support-messages.js';
 import {
-  truthy, isMatrix, classOf, describe, sizeOf, makeMatrix, canon, toMatrix, complexScalar, COLON,
+  truthy, empty, isMatrix, classOf, describe, sizeOf, makeMatrix, canon, toMatrix, complexScalar, COLON,
 } from '../runtime/value.js';
 import { subsref, subsasgn as rtSubsasgn, rangeSpec } from '../runtime/indexing.js';
 import { checkAssign } from '../runtime/decl.js';
@@ -80,6 +80,37 @@ export function atLine(e, line, func, io) {
   if (func === null || func === undefined) callDepth = 0; // o erro chegou ao script: a pilha de funções acabou
   return err;
 }
+
+// ---- variáveis `persistent` ---------------------------------------------------------------------------
+// O armazenamento pertence ao contexto de execução (o objeto `io`): cada execução / cada createScriptContext tem o
+// seu, e dois módulos ligados a contextos diferentes não compartilham estado. Map (chave "função\0nome"), nunca
+// um objeto simples: nomes como __proto__ ou constructor são só chaves.
+const persistStores = new WeakMap();
+function persistStore(io) {
+  let m = persistStores.get(io);
+  if (!m) { m = new Map(); persistStores.set(io, m); }
+  return m;
+}
+/** Primeira execução da declaração desta variável persistente neste contexto? Marca como inicializada (valor []). */
+export function persistFirst(io, fn, name) {
+  const m = persistStore(io);
+  const k = `${fn}\0${name}`;
+  if (m.has(k)) return false;
+  m.set(k, empty());
+  return true;
+}
+/** Valor guardado (ou [] se nunca guardado). */
+export function persistLoad(io, fn, name) {
+  const m = persistStore(io);
+  const k = `${fn}\0${name}`;
+  return m.has(k) ? m.get(k) : empty();
+}
+/** Guarda o valor ao sair da função (ignora variável ainda não declarada). */
+export function persistSave(io, fn, name, value) {
+  if (value !== undefined) persistStore(io).set(`${fn}\0${name}`, value);
+}
+/** `clear all`: esquece todas as variáveis persistentes do contexto. */
+export function persistReset(io) { persistStores.delete(io); }
 
 /** Depuração: a função do usuário entrou em cena. `getter()` devolve os valores das variáveis `names` (na ordem). */
 export function enterFrame(io, name, names, getter) {

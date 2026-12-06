@@ -394,7 +394,7 @@ const errorCases = [
   ['classdef Foo', 'reservedWord', 1, 1],
   ['try\nx = 1\ncatch\nend', 'unsupportedKeyword', 1, 1],
   ['global g', 'unsupportedKeyword', 1, 1],
-  ['persistent p', 'unsupportedKeyword', 1, 1],
+  ['global p', 'unsupportedKeyword', 1, 1],
   ['c = {1, 2}', 'cellNotSupported', 1, 5],
   ['c{1}', 'cellNotSupported', 1, 2],
   ['x = 1 +', 'unexpectedToken', 1, 8],
@@ -457,7 +457,7 @@ test('só classdef e model são reservadas; as demais palavras de modelagem são
     assert.match(r.errors[0].message, /reservada/);
     assert.equal(r.errors[0].params.word, w);
   }
-  for (const w of ['try', 'catch', 'global', 'persistent']) {
+  for (const w of ['try', 'catch', 'global']) {
     assert.equal(parse(`${w} = 1`).errors[0].code, 'unsupportedKeyword', w);
   }
   const body = ok('state = 1\nnext = state + 1\nblock(2)\nder = 3\nport = 1; parameter = 2;\nfunction r = port2(state)\n r = state;\nend').body;

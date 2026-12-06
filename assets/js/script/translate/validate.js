@@ -263,10 +263,10 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {
         continue;
       }
       if (!fast && v === 'finally') {
-        // Modo de depuração: só o `finally { rt.leaveFrame(io); }` das funções do usuário.
+        // Modo de depuração: só o `finally { rt.leaveFrame(io); [rt.persistSave(...);] }` das funções do usuário.
         const shape = isPunct(prev, '}') && isPunct(next, '{') && T(k + 2).value === 'rt' && isPunct(T(k + 3), '.')
           && T(k + 4).value === 'leaveFrame' && isPunct(T(k + 5), '(') && T(k + 6).value === 'io' && isPunct(T(k + 7), ')')
-          && isPunct(T(k + 8), ';') && isPunct(T(k + 9), '}');
+          && isPunct(T(k + 8), ';') && (isPunct(T(k + 9), '}') || (T(k + 9).value === 'rt' && T(k + 11).value === 'persistSave')); // depois de leaveFrame só rt.persistSave(...) (validadas como qualquer rt.*)
         if (!shape) bad("'finally' só como } finally { rt.leaveFrame(io); }", t);
         continue;
       }
