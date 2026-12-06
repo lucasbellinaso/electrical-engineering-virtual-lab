@@ -12,7 +12,10 @@ O modelo aceita `IS`, `BF`, `BR`, `NF`, `NR`, `VAF`, `VAR`, `IKF`, `IKR`,
 `ISE`, `NE`, `ISC`, `NC`, `CJE`, `VJE`, `MJE`, `CJC`, `VJC`, `MJC`, `CJS`,
 `VJS`, `MJS`, `TF` e `TR`. A capacitância de substrato usa um quarto nó opcional
 no cartão Q (`Qname C B E S model`). O expansor compartilhado preserva esse nó
-ao achatar subcircuitos hierárquicos. AC para GP continua não implementado e
+ao achatar subcircuitos hierárquicos. O OPAMPAL original e mais dois decks
+MCNC (latch hierárquico e RCA) foram comparados com Xyce; veja o relatório
+[xyce-gp-subcircuits-transient](validation/benchmarks/xyce-gp-subcircuits-transient/results.md).
+AC para GP continua não implementado e
 retorna `BJT_GP_ANALYSIS_UNSUPPORTED`.
 
 `VAF`, `VAR`, `IKF`, `IKR`, `ISE` e `ISC` usam zero para desativar o efeito.
@@ -115,10 +118,12 @@ selecionado com correções zeradas.
 `RC` e `RE` viram resistores série lineares entre os terminais externos e o
 dispositivo intrínseco. Para `IRB=0`, a resistência de base usa
 `RBB = RBM + (RB − RBM)/qb`, com derivadas analíticas; `RBM` omitido assume `RB`.
-`IRB` positivo é rejeitado. Os campos fixos/default `XTB=0`, `EG=1.11`, `XTI=3`,
-`XCJC=1`, `FC=0.5`, `XTF=0`, `VTF=0` e `ITF=0` são aceitos; valores que mudem
-seus efeitos são rejeitados. Área, temperatura variável, níveis acima de 1 e
-carga de difusão coletor-substrato não estão implementados. `CJS` usa a
+`IRB` positivo é rejeitado. `XTB`, `EG` e `XTI` são lidos e validados, mas não
+alteram os resultados porque a infraestrutura ainda usa `Vt` fixa e não expõe
+temperatura variável; nenhum efeito térmico é alegado. `XCJC=1`, `FC=0.5`,
+`XTF=0`, `VTF=0` e `ITF=0` são os únicos valores aceitos para esses efeitos de
+carga/modulação; valores diferentes são rejeitados. Área, temperatura variável,
+níveis acima de 1 e carga de difusão coletor-substrato não estão implementados. `CJS` usa a
 capacitância de depleção entre coletor e substrato, com a continuação SPICE de
 nível 1 para tensão direta.
 

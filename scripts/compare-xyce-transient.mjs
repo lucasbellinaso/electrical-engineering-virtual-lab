@@ -4,13 +4,14 @@ import {createHash} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
 import {runCircuitAnalysis} from '../assets/js/circuits/analysis-core.js';
 
-const [netlistPath,referencePath]=process.argv.slice(2);
+const [netlistPath,referencePath,...flags]=process.argv.slice(2);
+const stripXyceOptions=flags.includes('--strip-xyce-options');
 if(!netlistPath||!referencePath){
-  console.error('Usage: node scripts/compare-xyce-opampal.mjs <original-opampal.cir> <xyce-output.prn>');
+  console.error('Usage: node scripts/compare-xyce-transient.mjs <netlist.cir> <xyce-output.prn> [--strip-xyce-options]');
   process.exitCode=2;
 }else{
   const read=path=>readFileSync(path,'utf8'),hash=text=>createHash('sha256').update(text).digest('hex');
-  const netlist=read(netlistPath),source=read(referencePath),lines=source.trim().split(/\r?\n/),headers=lines[0].trim().split(/\s+/);
+  const sourceNetlist=read(netlistPath),netlist=stripXyceOptions?sourceNetlist.replace(/^\s*\.options\b[^\r\n]*(?:\r?\n|$)/gim,''):sourceNetlist,source=read(referencePath),lines=source.trim().split(/\r?\n/),headers=lines[0].trim().split(/\s+/);
   const columns=headers.slice(2),rows=lines.slice(1).filter(line=>/^\s*\d/.test(line)).map(line=>line.trim().split(/\s+/).slice(1).map(Number));
   if(rows.some(row=>row.length!==headers.length-1||row.some(value=>!Number.isFinite(value))))throw new Error('Malformed Xyce .prn output');
   const started=performance.now(),out=runCircuitAnalysis({kind:'tran',netlist}),elapsedMs=performance.now()-started;
@@ -39,5 +40,5 @@ if(!netlistPath||!referencePath){
   });
   console.log(JSON.stringify({converged:out.result.converged,elapsedMs,timePointsEEVL:out.result.time.length,timePointsXyce:rows.length,
     accepted:out.result.stats.accepted,rejected:out.result.stats.rejected,newtonFailures:out.result.stats.newtonFailures,
-    netlistSha256:hash(netlist),xyceOutputSha256:hash(source),comparisons},null,2));
+    sourceNetlistSha256:hash(sourceNetlist),eevlNetlistSha256:hash(netlist),xyceOutputSha256:hash(source),adaptations:stripXyceOptions?['removed .options cards from EEVL input only']:[],comparisons},null,2));
 }

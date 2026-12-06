@@ -1,6 +1,9 @@
 # Continuidade — simulador analógico e auditoria de benchmarks
 
-Status em 2026-12-04. Ler AGENTS.md, ARCHITECTURE.md, CONTRIBUTING.md, ROADMAP e docs/ANALOG-SPICE-PLAN.md antes de implementar.
+Registro histórico com atualizações. Para o estado atual, consulte a atualização
+mais recente ao final deste arquivo e os documentos normativos ligados nela.
+Ler AGENTS.md, ARCHITECTURE.md, CONTRIBUTING.md, ROADMAP e
+docs/ANALOG-SPICE-PLAN.md antes de implementar.
 
 ## Entregas
 
@@ -101,6 +104,27 @@ os resultados favorecem especialização por estrutura/tamanho. As auditorias
 descentralizadas ainda não foram iniciadas nesta entrega.
 
 Frentes independentes: licenciamento; álgebra linear; métodos numéricos; parser/MNA/dispositivos SPICE; geometria; roteamento; renderização. Compartilhar contratos e casos, evitar duplicação, comparar precisão e desempenho antes de consolidar. Motor analógico primeiro, importação de modelos via gerenciador compartilhado, sem backend. Multiporta ainda não suportado pelo layout elétrico. Adaptadores SciPy/Octave são iniciais.
+
+## Atualização: comparações transitórias com subcircuitos GP e limites MOS1 (05/12/2026)
+
+O trabalho descrito acima como “em preparação para PR” foi integrado na main
+pela PR #189. O Gummel–Poon transitório e a comparação OPAMPAL não estão mais
+pendentes. A rodada seguinte executou os decks MCNC_BJT_LATCH e MCNC_BJT_RCA
+da suíte Xyce no EEVL e no XyceNF 7.10.0. O RCA concorda nos três traços
+(índices de similaridade de 99,78% a 99,87%); no latch, dois traços coincidem
+quase numericamente, mas outros dois ficam perto de 93,8%, portanto o latch
+permanece diagnóstico sem equivalência confirmada. Veja
+[relatório reproduzível](validation/benchmarks/xyce-gp-subcircuits-transient/results.md).
+
+Um exemplo MOS1 CMOS oficial também foi executado no Xyce, mas não é suportado
+honestamente pelo EEVL atual: `GAMMA`/`PHI`, `RS`/`RD`, capacitâncias de junção
+e overlap ainda não têm implementação. O deck e os binários Xyce ficaram fora
+do repositório. Uma fixture mínima própria com a topologia de inversor foi
+comparada também; ela converge nos dois motores, mas a saída diverge durante o
+transitório (índice de similaridade de 97,17%). Resultados em
+[xyce-mos1-transient](validation/benchmarks/xyce-mos1-transient/results.md).
+Esta continuação local passou a suíte completa; ainda precisa de revisão antes
+de qualquer entrega.
 
 ## Visão futura (não implementar agora)
 SPICE como referência para caracterização automatizada DC/AC/transitória de modelos de fabricantes e identificação/otimização de modelos reduzidos (LUT, equações, espaço de estados, modelos médios/híbridos). Preservar região de validade, erros, proveniência e direitos de redistribuição. Interface programática independente da UI. Investigar redução exata de variáveis algébricas e transformação DAE índice 1 em ODE aumentada: zdot = -solve(g_z, g_x f + g_u udot + K g). Monitorar deriva, balanço energético, condicionamento, rigidez, eventos e reinicialização; comparar com Newton convencional. Erros limitados podem ser tratados como perturbações para projeto de controle, mas não presumir robustez ou equivalência. Não alterar prioridade atual do SPICE analógico.
