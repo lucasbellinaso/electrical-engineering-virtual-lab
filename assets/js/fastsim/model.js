@@ -5,7 +5,7 @@
  * @module fastsim/model
  */
 import { createRegistry, fromJSON, computeNets } from '../editor/document.js';
-import { fastsimDomain, FASTSIM_ALIASES, normalizeComponent } from '../editor/domains/fastsim.js';
+import { fastsimDomain, FASTSIM_ALIASES, normalizeComponent, LABEL_TYPES } from '../editor/domains/fastsim.js';
 import { BLOCKS, toVec } from './blocks.js';
 import { createNetwork } from './network.js';
 import { createInductionMotor } from './devices.js';
@@ -80,10 +80,10 @@ export function toNetlist(model) {
   if (!isObj(model.diagram)) throw new Error('fastsim: modelo sem diagram nem netlist');
   const { state } = fromJSON(model.diagram, registry);
   const nets = computeNets(state, registry);
-  const comps = state.components.map((c) => normalizeComponent({ id: c.id, type: c.type, params: c.params }));
+  const comps = state.components.filter((c) => !LABEL_TYPES.includes(c.type)).map((c) => normalizeComponent({ id: c.id, type: c.type, params: c.params }));   // net labels only name nets
   const out = comps.map((c) => ({ id: c.id, type: c.type, params: { ...c.params }, ports: {} }));
   const byId = new Map(out.map((c) => [c.id, c]));
-  for (const n of nets) for (const p of n.ports) byId.get(p.componentId).ports[p.portId] = n.id;
+  for (const n of nets) for (const p of n.ports) if (byId.has(p.componentId)) byId.get(p.componentId).ports[p.portId] = n.id;
   return { components: out };
 }
 

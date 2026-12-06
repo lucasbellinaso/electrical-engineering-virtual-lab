@@ -39,6 +39,29 @@ class Diagram {
     return c;
   }
   net(...pins) { this.nets.push(pins); }
+  /** Net label next to a pin: places the flag so that its pin lies at (pin + (dx, dy)) and routes a short stub pin -> label. `goto`/`net_label`/`th_label` have
+   *  the pin on the flag's left edge, `from` on its right edge. Labels of one name form one net (the editor's netLabel rule), so no long wire is needed. */
+  label(pinRef, type, name, dx, dy, { mirror = false } = {}) {
+    const p = this.pinPos(pinRef), d = registry.getType(type), off = transformPoint(d.ports[0].offset, 0, mirror, { x: 0, y: 0 });
+    this.labelSeq = (this.labelSeq ?? 0) + 1;
+    const c = this.place(`${d.prefix}${this.labelSeq}`, type, p.x + dx - off.x, p.y + dy - off.y, { mirror, params: { name } });
+    this.nets.push([pinRef, `${c.id}.${d.ports[0].id}`]);
+    return c;
+  }
+  /** Intended connectivity: the routed nets merged by label name, label pins removed; groups with fewer than 2 real pins dropped. */
+  logicalNets() {
+    const labels = new Map(this.comps.filter((c) => registry.getType(c.type).netLabel).map((c) => [c.id, `L:${c.params.name}`]));
+    const parent = new Map(), find = (a) => { while (parent.get(a) !== a) a = parent.get(a); return a; };
+    const add = (a) => { if (!parent.has(a)) parent.set(a, a); };
+    for (const n of this.nets) {
+      const keys = n.map((r) => labels.get(r.split('.')[0]) ?? r);
+      keys.forEach(add);
+      for (const k of keys.slice(1)) parent.set(find(k), find(keys[0]));
+    }
+    const groups = new Map();
+    for (const k of parent.keys()) { if (k.startsWith('L:')) continue; const r = find(k); (groups.get(r) ?? groups.set(r, []).get(r)).push(k); }
+    return [...groups.values()].filter((g) => g.length > 1);
+  }
   pinPos(ref) {
     const [id, pid] = ref.split('.'), c = this.byId.get(id), p = registry.getType(c.type).ports.find((q) => q.id === pid);
     if (!p) throw new Error(`pino inexistente ${ref}`);
@@ -96,7 +119,7 @@ class Diagram {
       const todo = pins.slice(1).sort((a, b) => (Math.abs(a.i - pins[0].i) + Math.abs(a.j - pins[0].j)) - (Math.abs(b.i - pins[0].i) + Math.abs(b.j - pins[0].j)));
       for (const pin of todo) {
         const path = this._search(pin, mine, tree, ni, { W, H, idx, blocked, near, pinCell, occ });
-        if (!path) throw new Error(`net ${ni} (${this.nets[ni].join(', ')}): sem rota para ${pin.ref}`);
+        if (!path) throw new Error(`net ${ni} (${this.nets[ni].join(', ')}): sem rota para ${pin.ref} em (${ox + pin.i * G},${oy + pin.j * G}) dir ${pin.dir}`);
         crossings += path.crossings;
         const cells = path.cells;
         for (let s = 0; s < cells.length; s++) {
@@ -240,9 +263,10 @@ function verify(dg, doc, label) {
   const { state } = fromJSON(doc, registry);
   // 2) connectivity: computeNets must reproduce exactly the intended pin groups
   const nets = computeNets(state, registry);
-  const norm = (arr) => arr.map((p) => (typeof p === 'string' ? p : `${p.componentId}.${p.portId}`)).sort().join(' ');
-  const got = new Map(nets.map((n) => [norm(n.ports), n]));
-  const want = dg.nets.filter((n) => n.length > 1).map(norm);
+  const isLabel = (id) => !!registry.getType(dg.byId.get(id).type).netLabel;
+  const norm = (arr) => arr.map((p) => (typeof p === 'string' ? p : `${p.componentId}.${p.portId}`)).filter((r) => !isLabel(r.split('.')[0])).sort().join(' ');
+  const got = new Map(nets.filter((n) => n.ports.filter((p) => !isLabel(p.componentId)).length > 1).map((n) => [norm(n.ports), n]));
+  const want = dg.logicalNets().map(norm);
   for (const w of want) if (!got.has(w)) throw new Error(`${label}: conectividade: rede esperada ausente: ${w}`);
   if (got.size !== want.length) {
     const extra = [...got.keys()].filter((k) => !want.includes(k));
@@ -252,7 +276,7 @@ function verify(dg, doc, label) {
   const boxes = dg.comps.map((c) => ({ id: c.id, ...dg.bbox(c) }));
   for (let a = 0; a < boxes.length; a++) for (let b = a + 1; b < boxes.length; b++) {
     const p = boxes[a], q = boxes[b];
-    if (p.x0 < q.x1 + 10 && q.x0 < p.x1 + 10 && p.y0 < q.y1 + 10 && q.y0 < p.y1 + 10) throw new Error(`${label}: símbolos sobrepostos: ${p.id} e ${q.id}`);
+    if (p.x0 < q.x1 + 10 && q.x0 < p.x1 + 10 && p.y0 < q.y1 + 10 && q.y0 < p.y1 + 10) throw new Error(`${label}: símbolos sobrepostos: ${p.id} e ${q.id} ${JSON.stringify([p, q])}`);
   }
   for (const w of doc.wires) {
     const pts = [pos(dg, doc, w.from), ...w.vertices, pos(dg, doc, w.to)];
@@ -411,11 +435,15 @@ fprintf('Velocidade final = %.1f rpm (ref %.1f); Tj max = %.1f C; dissipador = %
 
 function buildInverterMotor() {
   const dg = new Diagram();
+  // Layout, left to right: control (references, FOC script, carrier, PWMs) | inverter legs (DC bus on top) | L filter + motor + mechanical load;
+  // thermal (heatsink, sensor) at the bottom. Feedback and distribution signals use goto/from labels (ia ib ic wm ma mb mc car), the DC bus, the
+  // line voltages and the case temperature use net labels (Vbus, Va, Vb, Tcase), so no wire crosses the diagram.
   const Y0 = [220, 560, 900];                                           // leg bands (phases a, b, c)
-  const XQ = 570;
+  const XQ = 680, XP = 520;                                             // IGBT column, PWM column
   const igbtParams = { Ron: '1e-3', Roff: '1e7', Vce0: '1.0', rce: '10e-3', Vf: '1.0', rf: '8e-3', Eon: '3e-3', Eoff: '2.5e-3', Err: '1.5e-3', Vref: '600', Iref: '50', Rth_jc: 'Rth_jc', Cth_j: 'Cth_j', Tj0: 'Tamb' };
+  const L = (pin, type, name, dx, dy, o) => dg.label(pin, type, name, dx, dy, o);
 
-  /* power stage */
+  /* power stage: DC bus on top */
   dg.place('V1', 'vdc', 240, 100, { rot: 90, params: { V: 'Vdc' } });
   dg.place('AM4', 'ammeter', 300, 60);
   dg.place('GND1', 'ground', 200, 200);
@@ -425,52 +453,63 @@ function buildInverterMotor() {
     dg.place(`Q${2 * i + 1}`, 'igbt', XQ, y, { params: igbtParams });
     dg.place(`Q${2 * i + 2}`, 'igbt', XQ, y + 140, { params: igbtParams });
     dg.place(`GND${i + 2}`, 'ground', XQ + 10, y + 240);
-    dg.place(`AM${i + 1}`, 'ammeter', 780, y + 80);
-    dg.place(`L${i + 1}`, 'inductor', 880, y + 80, { params: { L: 'Lf', i0: '0', rpar: '1e6' } });
-    dg.place(`R${i + 1}`, 'resistor', 980, y + 80, { params: { R: 'Rf' } });
-    dg.place(`PWM${i + 1}`, 'pwm', 400, y + 10, { params: { deadTime: '1e-6' } });
+    dg.place(`AM${i + 1}`, 'ammeter', XQ + 210, y + 80);
+    dg.place(`L${i + 1}`, 'inductor', XQ + 310, y + 80, { params: { L: 'Lf', i0: '0', rpar: '1e6' } });
+    dg.place(`R${i + 1}`, 'resistor', XQ + 410, y + 80, { params: { R: 'Rf' } });
+    dg.place(`PWM${i + 1}`, 'pwm', XP, y + 10, { params: { deadTime: '1e-6' } });
   });
-  dg.place('VM1', 'voltmeter', 700, 420);
-  dg.place('M1', 'induction_motor', 1240, 570, { params: { Rs: 'Rs', Rr: 'Rr', Ls: 'Lls', Lr: 'Llr', Lm: 'Lm', p: 'np', J: 'J', B: 'Bm' } });
+  dg.place('VM1', 'voltmeter', XQ + 200, 440);
+  dg.place('M1', 'induction_motor', 1350, 570, { params: { Rs: 'Rs', Rr: 'Rr', Ls: 'Lls', Lr: 'Llr', Lm: 'Lm', p: 'np', J: 'J', B: 'Bm' } });
 
-  /* thermal */
-  dg.place('HS1', 'heatsink', 680, 1140, { params: { Rth: 'Rth_hs', Cth: 'Cth_hs', Tamb: 'Tamb' } });
-  dg.place('TSN1', 'temp_sensor', 780, 1120);
-  dg.place('PRB5', 'probe', 880, 1120, { params: { name: 'Ths' } });
+  /* thermal (bottom) */
+  dg.place('HS1', 'heatsink', 800, 1200, { params: { Rth: 'Rth_hs', Cth: 'Cth_hs', Tamb: 'Tamb' } });
+  dg.place('TSN1', 'temp_sensor', 920, 1220);
+  dg.place('PRB5', 'probe', 1020, 1220, { params: { name: 'Ths' } });
 
-  /* mechanical */
-  dg.place('SPS1', 'speed_sensor', 1380, 580);
-  dg.place('TQS1', 'torque_source', 1320, 700, { rot: 270, mirror: true, params: { gain: '1' } });
-  dg.place('ST1', 'step', 1200, 720, { params: { t0: 't_load', before: '0', after: 'T_load' } });
-  dg.place('PRB6', 'probe', 1200, 800, { params: { name: 'Tload' } });
-  dg.place('MG1', 'mech_ground', 1300, 820);
+  /* mechanical (right) */
+  dg.place('SPS1', 'speed_sensor', 1490, 580);
+  dg.place('TQS1', 'torque_source', 1430, 700, { rot: 270, mirror: true, params: { gain: '1' } });
+  dg.place('ST1', 'step', 1310, 720, { params: { t0: 't_load', before: '0', after: 'T_load' } });
+  dg.place('PRB6', 'probe', 1310, 800, { params: { name: 'Tload' } });
+  dg.place('MG1', 'mech_ground', 1410, 820);
 
-  /* control */
-  dg.place('RMP1', 'ramp', 40, 880, { params: { slope: 'slope', t0: 't_ref' } });
-  dg.place('SAT1', 'saturation', 160, 880, { params: { lower: '0', upper: 'wmax' } });
-  dg.place('PRB1', 'probe', 280, 880, { params: { name: 'wref' } });
-  dg.place('K1', 'constant', 40, 780, { params: { value: 'Vdc' } });
-  dg.place('CAR1', 'carrier', 40, 320, { params: { f: 'fsw', min: '-1', max: '1', phase: '180' } });
-  dg.place('SCR1', 'script6', 140, 520, { params: { fn: 'foc', Ts: 'Ts', state: 'Sfoc' } });
-  dg.place('PRB2', 'probe', 300, 680, { params: { name: 'dq' } });
-  dg.place('PRB3', 'probe', 300, 740, { params: { name: 'ref' } });
-  dg.place('PRB4', 'probe', 300, 800, { params: { name: 'fl' } });
+  /* control (left) */
+  dg.place('CAR1', 'carrier', 40, 300, { params: { f: 'fsw', min: '-1', max: '1', phase: '180' } });
+  dg.place('SCR1', 'script6', 170, 520, { params: { fn: 'foc', Ts: 'Ts', state: 'Sfoc' } });
+  dg.place('K1', 'constant', 40, 680, { params: { value: 'Vdc' } });
+  dg.place('RMP1', 'ramp', 40, 780, { params: { slope: 'slope', t0: 't_ref' } });
+  dg.place('SAT1', 'saturation', 160, 780, { params: { lower: '0', upper: 'wmax' } });
+  dg.place('PRB1', 'probe', 290, 820, { params: { name: 'wref' } });
+  dg.place('PRB2', 'probe', 330, 600, { params: { name: 'dq' } });
+  dg.place('PRB3', 'probe', 330, 660, { params: { name: 'ref' } });
+  dg.place('PRB4', 'probe', 330, 720, { params: { name: 'fl' } });
 
   /* nets */
   const N = (...p) => dg.net(...p);
-  N('V1.p', 'AM4.p'); N('V1.n', 'GND1.p'); N('AM4.n', 'Q1.c', 'Q3.c', 'Q5.c');
+  N('V1.p', 'AM4.p'); N('V1.n', 'GND1.p');
+  L('AM4.n', 'net_label', 'Vbus', 20, 0);
   legs.forEach((ph, i) => {
-    const qh = `Q${2 * i + 1}`, ql = `Q${2 * i + 2}`;
-    N(`${qh}.e`, `${ql}.c`, `AM${i + 1}.p`, ...(i === 0 ? ['VM1.p'] : i === 1 ? ['VM1.n'] : []));
+    const qh = `Q${2 * i + 1}`, ql = `Q${2 * i + 2}`, y = Y0[i];
+    L(`${qh}.c`, 'net_label', 'Vbus', 20, -30);
+    const va = i < 2 ? dg.place(`NL_v${ph}`, 'net_label', XQ + 100, y + 110, { params: { name: i === 0 ? 'Va' : 'Vb' } }) : null;   // line voltage a-b for VM1
+    N(`${qh}.e`, `${ql}.c`, `AM${i + 1}.p`, ...(va ? [`${va.id}.p`] : []));
     N(`${ql}.e`, `GND${i + 2}.p`);
+    L(`${qh}.j`, 'th_label', 'Tcase', 20, 0); L(`${ql}.j`, 'th_label', 'Tcase', 20, 0);
     N(`PWM${i + 1}.g`, `${qh}.g`); N(`PWM${i + 1}.gn`, `${ql}.g`);
     N(`AM${i + 1}.n`, `L${i + 1}.p`); N(`L${i + 1}.n`, `R${i + 1}.p`); N(`R${i + 1}.n`, `M1.${ph}`);
-    N(`SCR1.y${i + 1}`, `PWM${i + 1}.m`); N(`AM${i + 1}.i`, `SCR1.u${i + 1}`);
+    L(`AM${i + 1}.i`, 'goto', 'i' + ph, 20, 30);
+    L(`SCR1.u${i + 1}`, 'from', 'i' + ph, -70, [-60, -50, -40][i]);
+    L(`SCR1.y${i + 1}`, 'goto', 'm' + ph, 60, [-60, -50, -40][i]);
+    L(`PWM${i + 1}.m`, 'from', 'm' + ph, -30, -20);
+    L(`PWM${i + 1}.c`, 'from', 'car', -30, 30);
   });
-  N('CAR1.y', 'PWM1.c', 'PWM2.c', 'PWM3.c');
-  N('Q1.j', 'Q2.j', 'Q3.j', 'Q4.j', 'Q5.j', 'Q6.j', 'HS1.p', 'TSN1.p'); N('TSN1.T', 'PRB5.u');
+  L('VM1.p', 'net_label', 'Va', -20, 0, { mirror: true }); L('VM1.n', 'net_label', 'Vb', 20, 0);
+  L('CAR1.y', 'goto', 'car', 20, 0);
+  const hs = dg.place('TL_hs', 'th_label', 880, 1130, { params: { name: 'Tcase' } });
+  N('HS1.p', 'TSN1.p', `${hs.id}.p`); N('TSN1.T', 'PRB5.u');
   N('M1.shaft', 'SPS1.p', 'TQS1.p'); N('TQS1.n', 'MG1.p'); N('ST1.y', 'TQS1.u', 'PRB6.u');
-  N('SPS1.w', 'SCR1.u4'); N('SAT1.y', 'SCR1.u5', 'PRB1.u'); N('K1.y', 'SCR1.u6'); N('RMP1.y', 'SAT1.u');
+  L('SPS1.w', 'goto', 'wm', 20, 0); L('SCR1.u4', 'from', 'wm', -70, -30);
+  N('SAT1.y', 'SCR1.u5', 'PRB1.u'); N('K1.y', 'SCR1.u6'); N('RMP1.y', 'SAT1.u');
   N('SCR1.y4', 'PRB2.u'); N('SCR1.y5', 'PRB3.u'); N('SCR1.y6', 'PRB4.u');
   return dg;
 }

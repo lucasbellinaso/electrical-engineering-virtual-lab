@@ -12,7 +12,7 @@ export const SIGNAL_DOMAIN = 'signal';
 export const DOMAINS = Object.freeze({e: 'electrical', m: 'mechanical', th: 'thermal', in: SIGNAL_DOMAIN, out: SIGNAL_DOMAIN});
 
 const KIND = {e: 'electrical', m: 'electrical', th: 'electrical', in: 'signal-in', out: 'signal-out'};
-const port = (k, id, x, y, label) => ({id, kind: KIND[k], domain: DOMAINS[k], offset: {x, y}, ...(label ? {label} : {})});
+const port = (k, id, x, y, label, relay) => ({id, kind: KIND[k], domain: DOMAINS[k], offset: {x, y}, ...(label ? {label} : {}), ...(relay ? {relay: true} : {})});
 /** Port list helper for signal blocks: inputs on the left (x=0), outputs on the right (x=W); centred when there is one on that side of a taller block. */
 function blockPorts(ins, outs, W, centre) {
   const H = Math.max(40, 20 * Math.max(ins.length, outs.length) + 20);
@@ -31,6 +31,16 @@ function def(type, o) {
 }
 const E2 = (n1 = 'p', n2 = 'n', k = 'e') => [port(k, n1, 0, 20), port(k, n2, 60, 20)];
 
+// ---- net labels (same name = same net, no wire needed; editor netLabel contract, names are case-sensitive) ----
+// Electrical labels join electrical pins; signal labels are goto/from: `goto` takes a signal from a driver, `from` gives it to any number of inputs.
+// Their ports are `relay` (not counted as drivers), and the labels are dropped from the simulation netlist (model.js). Keep electrical and signal
+// label names distinct (all labels share one name space). The label is drawn as a flag whose pin side is the wire side.
+const LABEL = {pattern: '^[A-Za-z_][A-Za-z0-9_]{0,23}$'};
+export const LABEL_TYPES = Object.freeze(['net_label', 'th_label', 'goto', 'from']);
+def('net_label', {prefix: 'NL', cat: 'routing', W: 70, H: 20, ports: [port('e', 'p', 0, 10)], params: {name: txt('Vbus')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});
+def('th_label', {prefix: 'TL', cat: 'routing', W: 70, H: 20, ports: [port('th', 'p', 0, 10)], params: {name: txt('Tcase')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});
+def('goto', {prefix: 'GT', cat: 'routing', W: 70, H: 20, ports: [port('in', 'u', 0, 10, undefined, true)], params: {name: txt('sig1')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});
+def('from', {prefix: 'FRM', cat: 'routing', W: 70, H: 20, ports: [port('out', 'y', 70, 10, undefined, true)], params: {name: txt('sig1')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});
 // ---- electrical ----
 def('ground', {prefix: 'GND', cat: 'electrical', W: 40, H: 30, ports: [port('e', 'p', 20, 0)]});
 def('resistor', {prefix: 'R', cat: 'electrical', ports: E2(), params: {R: num('1', 'Ω')}, val: ['R', 'Ω']});
@@ -149,7 +159,7 @@ const SUM_TYPES = {sum: 2, sum3: 3, sum4: 4};
 const derive = (type) => SUM_TYPES[type] ? (params) => (/^[+-]+$/.test(params.signs) && params.signs.length === SUM_TYPES[type] ? {} : {error: `signs: ${SUM_TYPES[type]} × + / −`}) : undefined;
 
 function descriptor(type, s) {
-  return {prefix: s.prefix, label: type, ports: s.ports, params: s.params, ...(derive(type) ? {derive: derive(type)} : {})};
+  return {prefix: s.prefix, label: type, ports: s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {})};
 }
 export const fastsimDomain = Object.freeze({
   id: FASTSIM_DOMAIN_ID,

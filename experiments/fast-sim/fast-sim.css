@@ -64,3 +64,5 @@
   .fs .ce-split{display:none}
   .fs .ce-dock-right>#panel-netlist,.fs .ce-dock-right>#panel-op{flex:0 0 auto}
 }
+/* figures of the post script: the plots need room (subplot grids); the dock panel scrolls */
+#fig-host .s-fig-body{min-height:min(70vh,560px)}

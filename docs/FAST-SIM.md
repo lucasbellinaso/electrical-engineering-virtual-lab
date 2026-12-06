@@ -142,6 +142,7 @@ Portas: `e` = elétrica (`kind:'electrical', domain:'electrical'`), `m` = mecân
 | `dq2abc` | in: `dq`, `theta`; out: `abc` | — |
 | `script` | in: `u1..un`; out: `y1..ym` | `fn` (nome), `nin`, `nout`, `Ts` (0 = cada passo), `state` (nome em `states`) |
 | `probe` | in: `u` | `name` (registra o sinal para o `post` e gráficos) |
+| `net_label`, `th_label`, `goto`, `from` | e / th / in / out (porta `relay`) | `name` — rótulos de rede do editor (`netLabel`): mesmo nome = mesma rede, sem fio; `goto` recebe o sinal do driver e `from` o entrega às entradas. Só nomeiam redes: são removidos do netlist de simulação. Nomes de rótulos elétricos e de sinal devem ser distintos (um só espaço de nomes). |
 | `port` | e/m/th/in/out conforme `portKind` | `name`, `portKind` (porta externa de submodelo) |
 
 **Bloco de script:** chama a função `fn` do `scripts.functions` como

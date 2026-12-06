@@ -474,7 +474,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       const world = clientToWorld(vb, rectOf(), menuClient.x, menuClient.y), hit = nearestOnWires(scene.wires.filter((w) => w.id === seg.wireId), world, 1e6, grid);
       if (!hit) return;
       cid = attempt(() => stack.transaction(t('undo.insert'), (s) => {
-        const id = s.addComponent({type: labelType, position: hit.point, rotation: 0, mirror: false, params: {[p]: 'N' + k, measureV: true}});
+        const id = s.addComponent({type: labelType, position: hit.point, rotation: 0, mirror: false, params: {[p]: 'N' + k, ...(d.params.measureV ? {measureV: true} : {})}});
         s.joinPortsToWires([id]);
         return id;
       }));

@@ -96,6 +96,7 @@ BLOCK.tf = fraction; BLOCK.dtf = fraction;
 export function fastsimSymbolRenderer(component, {document: doc = document} = {}) {
   const spec = getSpec(component.type);
   if (!spec) throw new RangeError('Unknown fastsim type: ' + component.type);
+  if (spec.netLabel) return labelSymbol(component, spec, doc);
   const {W, H} = spec, p = component.params ?? {}, g = mk(doc, 'g', {'data-sym': spec.sym});
   const add = (tag, attrs) => g.appendChild(mk(doc, tag, attrs));
   const path = (d, attrs = {}) => add('path', {d: d.replace(/\{H-(\d+)\}/g, (_, n) => H - Number(n)), fill: 'none', ...attrs});
@@ -154,4 +155,16 @@ function blockBody(ctx, spec, component) {
   if (typeof inner === 'function') inner({...ctx, text: (s, x, y, size) => text(s, x === 'mid' ? (bx[0] + bx[1]) / 2 : x, y, size)});
   else if (sym.includes('mux')) { /* bar only */ }
   void component;
+}
+
+/** Net label flag (net_label / goto / from, 70 x 20): lead from the pin to a flat-sided pentagon pointing away from the wire; the name is the text, the id is never drawn. */
+function labelSymbol(component, spec, doc) {
+  const g = mk(doc, 'g', {'data-sym': spec.sym}), {W, H} = spec, right = spec.ports[0].offset.x > 0, c = 6, lead = 10;
+  const d = right ? `M${W} 10H${W - lead}M${W - lead} 0H${c}L0 ${c}V${H - c}L${c} ${H}H${W - lead}Z` : `M0 10H${lead}M${lead} 0H${W - c}L${W} ${c}V${H - c}L${W - c} ${H}H${lead}Z`;
+  g.appendChild(mk(doc, 'path', {d, fill: 'none'}));
+  const q = spec.ports[0], dom = q.domain;
+  g.appendChild(mk(doc, 'circle', {cx: q.offset.x, cy: q.offset.y, r: 2.6, class: `fs-port fs-dom-${dom}`}));
+  const cx = right ? (W - lead + c) / 2 : (lead + W - c) / 2, t = g.appendChild(mk(doc, 'text', {x: 0, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 10.5, 'font-weight': 600, fill: 'currentColor', stroke: 'none', transform: uprightTransform(component, cx, 10), class: 'fs-text'}));
+  t.textContent = short(component.params?.name, 9);
+  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: '', hideLabel: true};
 }

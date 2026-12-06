@@ -200,7 +200,7 @@
         "type": "igbt",
         "domainId": "fastsim",
         "position": {
-          "x": 570,
+          "x": 680,
           "y": 220
         },
         "rotation": 0,
@@ -227,7 +227,7 @@
         "type": "igbt",
         "domainId": "fastsim",
         "position": {
-          "x": 570,
+          "x": 680,
           "y": 360
         },
         "rotation": 0,
@@ -254,7 +254,7 @@
         "type": "ground",
         "domainId": "fastsim",
         "position": {
-          "x": 580,
+          "x": 690,
           "y": 460
         },
         "rotation": 0,
@@ -266,7 +266,7 @@
         "type": "ammeter",
         "domainId": "fastsim",
         "position": {
-          "x": 780,
+          "x": 890,
           "y": 300
         },
         "rotation": 0,
@@ -278,7 +278,7 @@
         "type": "inductor",
         "domainId": "fastsim",
         "position": {
-          "x": 880,
+          "x": 990,
           "y": 300
         },
         "rotation": 0,
@@ -294,7 +294,7 @@
         "type": "resistor",
         "domainId": "fastsim",
         "position": {
-          "x": 980,
+          "x": 1090,
           "y": 300
         },
         "rotation": 0,
@@ -308,7 +308,7 @@
         "type": "pwm",
         "domainId": "fastsim",
         "position": {
-          "x": 400,
+          "x": 520,
           "y": 230
         },
         "rotation": 0,
@@ -322,7 +322,7 @@
         "type": "igbt",
         "domainId": "fastsim",
         "position": {
-          "x": 570,
+          "x": 680,
           "y": 560
         },
         "rotation": 0,
@@ -349,7 +349,7 @@
         "type": "igbt",
         "domainId": "fastsim",
         "position": {
-          "x": 570,
+          "x": 680,
           "y": 700
         },
         "rotation": 0,
@@ -376,7 +376,7 @@
         "type": "ground",
         "domainId": "fastsim",
         "position": {
-          "x": 580,
+          "x": 690,
           "y": 800
         },
         "rotation": 0,
@@ -388,7 +388,7 @@
         "type": "ammeter",
         "domainId": "fastsim",
         "position": {
-          "x": 780,
+          "x": 890,
           "y": 640
         },
         "rotation": 0,
@@ -400,7 +400,7 @@
         "type": "inductor",
         "domainId": "fastsim",
         "position": {
-          "x": 880,
+          "x": 990,
           "y": 640
         },
         "rotation": 0,
@@ -416,7 +416,7 @@
         "type": "resistor",
         "domainId": "fastsim",
         "position": {
-          "x": 980,
+          "x": 1090,
           "y": 640
         },
         "rotation": 0,
@@ -430,7 +430,7 @@
         "type": "pwm",
         "domainId": "fastsim",
         "position": {
-          "x": 400,
+          "x": 520,
           "y": 570
         },
         "rotation": 0,
@@ -444,7 +444,7 @@
         "type": "igbt",
         "domainId": "fastsim",
         "position": {
-          "x": 570,
+          "x": 680,
           "y": 900
         },
         "rotation": 0,
@@ -471,7 +471,7 @@
         "type": "igbt",
         "domainId": "fastsim",
         "position": {
-          "x": 570,
+          "x": 680,
           "y": 1040
         },
         "rotation": 0,
@@ -498,7 +498,7 @@
         "type": "ground",
         "domainId": "fastsim",
         "position": {
-          "x": 580,
+          "x": 690,
           "y": 1140
         },
         "rotation": 0,
@@ -510,7 +510,7 @@
         "type": "ammeter",
         "domainId": "fastsim",
         "position": {
-          "x": 780,
+          "x": 890,
           "y": 980
         },
         "rotation": 0,
@@ -522,7 +522,7 @@
         "type": "inductor",
         "domainId": "fastsim",
         "position": {
-          "x": 880,
+          "x": 990,
           "y": 980
         },
         "rotation": 0,
@@ -538,7 +538,7 @@
         "type": "resistor",
         "domainId": "fastsim",
         "position": {
-          "x": 980,
+          "x": 1090,
           "y": 980
         },
         "rotation": 0,
@@ -552,7 +552,7 @@
         "type": "pwm",
         "domainId": "fastsim",
         "position": {
-          "x": 400,
+          "x": 520,
           "y": 910
         },
         "rotation": 0,
@@ -566,8 +566,8 @@
         "type": "voltmeter",
         "domainId": "fastsim",
         "position": {
-          "x": 700,
-          "y": 420
+          "x": 880,
+          "y": 440
         },
         "rotation": 0,
         "mirror": false,
@@ -578,7 +578,7 @@
         "type": "induction_motor",
         "domainId": "fastsim",
         "position": {
-          "x": 1240,
+          "x": 1350,
           "y": 570
         },
         "rotation": 0,
@@ -599,8 +599,8 @@
         "type": "heatsink",
         "domainId": "fastsim",
         "position": {
-          "x": 680,
-          "y": 1140
+          "x": 800,
+          "y": 1200
         },
         "rotation": 0,
         "mirror": false,
@@ -615,8 +615,8 @@
         "type": "temp_sensor",
         "domainId": "fastsim",
         "position": {
-          "x": 780,
-          "y": 1120
+          "x": 920,
+          "y": 1220
         },
         "rotation": 0,
         "mirror": false,
@@ -627,8 +627,8 @@
         "type": "probe",
         "domainId": "fastsim",
         "position": {
-          "x": 880,
-          "y": 1120
+          "x": 1020,
+          "y": 1220
         },
         "rotation": 0,
         "mirror": false,
@@ -641,7 +641,7 @@
         "type": "speed_sensor",
         "domainId": "fastsim",
         "position": {
-          "x": 1380,
+          "x": 1490,
           "y": 580
         },
         "rotation": 0,
@@ -653,7 +653,7 @@
         "type": "torque_source",
         "domainId": "fastsim",
         "position": {
-          "x": 1320,
+          "x": 1430,
           "y": 700
         },
         "rotation": 270,
@@ -667,7 +667,7 @@
         "type": "step",
         "domainId": "fastsim",
         "position": {
-          "x": 1200,
+          "x": 1310,
           "y": 720
         },
         "rotation": 0,
@@ -683,7 +683,7 @@
         "type": "probe",
         "domainId": "fastsim",
         "position": {
-          "x": 1200,
+          "x": 1310,
           "y": 800
         },
         "rotation": 0,
@@ -697,7 +697,7 @@
         "type": "mech_ground",
         "domainId": "fastsim",
         "position": {
-          "x": 1300,
+          "x": 1410,
           "y": 820
         },
         "rotation": 0,
@@ -705,70 +705,12 @@
         "params": {}
       },
       {
-        "id": "RMP1",
-        "type": "ramp",
-        "domainId": "fastsim",
-        "position": {
-          "x": 40,
-          "y": 880
-        },
-        "rotation": 0,
-        "mirror": false,
-        "params": {
-          "slope": "slope",
-          "t0": "t_ref"
-        }
-      },
-      {
-        "id": "SAT1",
-        "type": "saturation",
-        "domainId": "fastsim",
-        "position": {
-          "x": 160,
-          "y": 880
-        },
-        "rotation": 0,
-        "mirror": false,
-        "params": {
-          "lower": "0",
-          "upper": "wmax"
-        }
-      },
-      {
-        "id": "PRB1",
-        "type": "probe",
-        "domainId": "fastsim",
-        "position": {
-          "x": 280,
-          "y": 880
-        },
-        "rotation": 0,
-        "mirror": false,
-        "params": {
-          "name": "wref"
-        }
-      },
-      {
-        "id": "K1",
-        "type": "constant",
-        "domainId": "fastsim",
-        "position": {
-          "x": 40,
-          "y": 780
-        },
-        "rotation": 0,
-        "mirror": false,
-        "params": {
-          "value": "Vdc"
-        }
-      },
-      {
         "id": "CAR1",
         "type": "carrier",
         "domainId": "fastsim",
         "position": {
           "x": 40,
-          "y": 320
+          "y": 300
         },
         "rotation": 0,
         "mirror": false,
@@ -784,7 +726,7 @@
         "type": "script6",
         "domainId": "fastsim",
         "position": {
-          "x": 140,
+          "x": 170,
           "y": 520
         },
         "rotation": 0,
@@ -796,12 +738,70 @@
         }
       },
       {
+        "id": "K1",
+        "type": "constant",
+        "domainId": "fastsim",
+        "position": {
+          "x": 40,
+          "y": 680
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "value": "Vdc"
+        }
+      },
+      {
+        "id": "RMP1",
+        "type": "ramp",
+        "domainId": "fastsim",
+        "position": {
+          "x": 40,
+          "y": 780
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "slope": "slope",
+          "t0": "t_ref"
+        }
+      },
+      {
+        "id": "SAT1",
+        "type": "saturation",
+        "domainId": "fastsim",
+        "position": {
+          "x": 160,
+          "y": 780
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "lower": "0",
+          "upper": "wmax"
+        }
+      },
+      {
+        "id": "PRB1",
+        "type": "probe",
+        "domainId": "fastsim",
+        "position": {
+          "x": 290,
+          "y": 820
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "wref"
+        }
+      },
+      {
         "id": "PRB2",
         "type": "probe",
         "domainId": "fastsim",
         "position": {
-          "x": 300,
-          "y": 680
+          "x": 330,
+          "y": 600
         },
         "rotation": 0,
         "mirror": false,
@@ -814,8 +814,8 @@
         "type": "probe",
         "domainId": "fastsim",
         "position": {
-          "x": 300,
-          "y": 740
+          "x": 330,
+          "y": 660
         },
         "rotation": 0,
         "mirror": false,
@@ -828,13 +828,475 @@
         "type": "probe",
         "domainId": "fastsim",
         "position": {
-          "x": 300,
-          "y": 800
+          "x": 330,
+          "y": 720
         },
         "rotation": 0,
         "mirror": false,
         "params": {
           "name": "fl"
+        }
+      },
+      {
+        "id": "NL1",
+        "type": "net_label",
+        "domainId": "fastsim",
+        "position": {
+          "x": 380,
+          "y": 70
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "Vbus"
+        }
+      },
+      {
+        "id": "NL2",
+        "type": "net_label",
+        "domainId": "fastsim",
+        "position": {
+          "x": 730,
+          "y": 180
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "Vbus"
+        }
+      },
+      {
+        "id": "NL_va",
+        "type": "net_label",
+        "domainId": "fastsim",
+        "position": {
+          "x": 780,
+          "y": 330
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "Va"
+        }
+      },
+      {
+        "id": "TL3",
+        "type": "th_label",
+        "domainId": "fastsim",
+        "position": {
+          "x": 760,
+          "y": 240
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "Tcase"
+        }
+      },
+      {
+        "id": "TL4",
+        "type": "th_label",
+        "domainId": "fastsim",
+        "position": {
+          "x": 760,
+          "y": 380
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "Tcase"
+        }
+      },
+      {
+        "id": "GT5",
+        "type": "goto",
+        "domainId": "fastsim",
+        "position": {
+          "x": 940,
+          "y": 360
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "ia"
+        }
+      },
+      {
+        "id": "FRM6",
+        "type": "from",
+        "domainId": "fastsim",
+        "position": {
+          "x": 30,
+          "y": 470
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "ia"
+        }
+      },
+      {
+        "id": "GT7",
+        "type": "goto",
+        "domainId": "fastsim",
+        "position": {
+          "x": 330,
+          "y": 470
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "ma"
+        }
+      },
+      {
+        "id": "FRM8",
+        "type": "from",
+        "domainId": "fastsim",
+        "position": {
+          "x": 420,
+          "y": 220
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "ma"
+        }
+      },
+      {
+        "id": "FRM9",
+        "type": "from",
+        "domainId": "fastsim",
+        "position": {
+          "x": 420,
+          "y": 290
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "car"
+        }
+      },
+      {
+        "id": "NL10",
+        "type": "net_label",
+        "domainId": "fastsim",
+        "position": {
+          "x": 730,
+          "y": 520
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "Vbus"
+        }
+      },
+      {
+        "id": "NL_vb",
+        "type": "net_label",
+        "domainId": "fastsim",
+        "position": {
+          "x": 780,
+          "y": 670
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "Vb"
+        }
+      },
+      {
+        "id": "TL11",
+        "type": "th_label",
+        "domainId": "fastsim",
+        "position": {
+          "x": 760,
+          "y": 580
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "Tcase"
+        }
+      },
+      {
+        "id": "TL12",
+        "type": "th_label",
+        "domainId": "fastsim",
+        "position": {
+          "x": 760,
+          "y": 720
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "Tcase"
+        }
+      },
+      {
+        "id": "GT13",
+        "type": "goto",
+        "domainId": "fastsim",
+        "position": {
+          "x": 940,
+          "y": 700
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "ib"
+        }
+      },
+      {
+        "id": "FRM14",
+        "type": "from",
+        "domainId": "fastsim",
+        "position": {
+          "x": 30,
+          "y": 500
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "ib"
+        }
+      },
+      {
+        "id": "GT15",
+        "type": "goto",
+        "domainId": "fastsim",
+        "position": {
+          "x": 330,
+          "y": 500
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "mb"
+        }
+      },
+      {
+        "id": "FRM16",
+        "type": "from",
+        "domainId": "fastsim",
+        "position": {
+          "x": 420,
+          "y": 560
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "mb"
+        }
+      },
+      {
+        "id": "FRM17",
+        "type": "from",
+        "domainId": "fastsim",
+        "position": {
+          "x": 420,
+          "y": 630
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "car"
+        }
+      },
+      {
+        "id": "NL18",
+        "type": "net_label",
+        "domainId": "fastsim",
+        "position": {
+          "x": 730,
+          "y": 860
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "Vbus"
+        }
+      },
+      {
+        "id": "TL19",
+        "type": "th_label",
+        "domainId": "fastsim",
+        "position": {
+          "x": 760,
+          "y": 920
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "Tcase"
+        }
+      },
+      {
+        "id": "TL20",
+        "type": "th_label",
+        "domainId": "fastsim",
+        "position": {
+          "x": 760,
+          "y": 1060
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "Tcase"
+        }
+      },
+      {
+        "id": "GT21",
+        "type": "goto",
+        "domainId": "fastsim",
+        "position": {
+          "x": 940,
+          "y": 1040
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "ic"
+        }
+      },
+      {
+        "id": "FRM22",
+        "type": "from",
+        "domainId": "fastsim",
+        "position": {
+          "x": 30,
+          "y": 530
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "ic"
+        }
+      },
+      {
+        "id": "GT23",
+        "type": "goto",
+        "domainId": "fastsim",
+        "position": {
+          "x": 330,
+          "y": 530
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "mc"
+        }
+      },
+      {
+        "id": "FRM24",
+        "type": "from",
+        "domainId": "fastsim",
+        "position": {
+          "x": 420,
+          "y": 900
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "mc"
+        }
+      },
+      {
+        "id": "FRM25",
+        "type": "from",
+        "domainId": "fastsim",
+        "position": {
+          "x": 420,
+          "y": 970
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "car"
+        }
+      },
+      {
+        "id": "NL26",
+        "type": "net_label",
+        "domainId": "fastsim",
+        "position": {
+          "x": 860,
+          "y": 450
+        },
+        "rotation": 0,
+        "mirror": true,
+        "params": {
+          "name": "Va"
+        }
+      },
+      {
+        "id": "NL27",
+        "type": "net_label",
+        "domainId": "fastsim",
+        "position": {
+          "x": 960,
+          "y": 450
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "Vb"
+        }
+      },
+      {
+        "id": "GT28",
+        "type": "goto",
+        "domainId": "fastsim",
+        "position": {
+          "x": 140,
+          "y": 310
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "car"
+        }
+      },
+      {
+        "id": "TL_hs",
+        "type": "th_label",
+        "domainId": "fastsim",
+        "position": {
+          "x": 880,
+          "y": 1130
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "Tcase"
+        }
+      },
+      {
+        "id": "GT29",
+        "type": "goto",
+        "domainId": "fastsim",
+        "position": {
+          "x": 1570,
+          "y": 590
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "wm"
+        }
+      },
+      {
+        "id": "FRM30",
+        "type": "from",
+        "domainId": "fastsim",
+        "position": {
+          "x": 30,
+          "y": 560
+        },
+        "rotation": 0,
+        "mirror": false,
+        "params": {
+          "name": "wm"
         }
       }
     ],
@@ -842,127 +1304,64 @@
       {
         "id": "J1",
         "position": {
-          "x": 600,
-          "y": 200
+          "x": 710,
+          "y": 340
         }
       },
       {
         "id": "J2",
         "position": {
-          "x": 550,
-          "y": 510
+          "x": 770,
+          "y": 340
         }
       },
       {
         "id": "J3",
         "position": {
-          "x": 600,
-          "y": 320
+          "x": 710,
+          "y": 680
         }
       },
       {
         "id": "J4",
         "position": {
-          "x": 690,
-          "y": 320
+          "x": 770,
+          "y": 680
         }
       },
       {
         "id": "J5",
         "position": {
-          "x": 600,
-          "y": 660
+          "x": 710,
+          "y": 1000
         }
       },
       {
         "id": "J6",
         "position": {
-          "x": 770,
-          "y": 660
+          "x": 830,
+          "y": 1180
         }
       },
       {
         "id": "J7",
         "position": {
-          "x": 600,
-          "y": 1000
+          "x": 1450,
+          "y": 600
         }
       },
       {
         "id": "J8",
         "position": {
-          "x": 390,
-          "y": 270
+          "x": 1410,
+          "y": 740
         }
       },
       {
         "id": "J9",
         "position": {
-          "x": 390,
-          "y": 610
-        }
-      },
-      {
-        "id": "J10",
-        "position": {
-          "x": 650,
-          "y": 390
-        }
-      },
-      {
-        "id": "J11",
-        "position": {
-          "x": 650,
-          "y": 590
-        }
-      },
-      {
-        "id": "J12",
-        "position": {
-          "x": 650,
-          "y": 730
-        }
-      },
-      {
-        "id": "J13",
-        "position": {
-          "x": 650,
-          "y": 930
-        }
-      },
-      {
-        "id": "J14",
-        "position": {
-          "x": 650,
-          "y": 1070
-        }
-      },
-      {
-        "id": "J15",
-        "position": {
-          "x": 710,
-          "y": 1120
-        }
-      },
-      {
-        "id": "J16",
-        "position": {
-          "x": 1340,
-          "y": 600
-        }
-      },
-      {
-        "id": "J17",
-        "position": {
-          "x": 1300,
-          "y": 740
-        }
-      },
-      {
-        "id": "J18",
-        "position": {
           "x": 260,
-          "y": 900
+          "y": 800
         }
       }
     ],
@@ -979,12 +1378,12 @@
         },
         "vertices": [
           {
-            "x": 260,
+            "x": 290,
             "y": 600
           },
           {
-            "x": 260,
-            "y": 700
+            "x": 290,
+            "y": 620
           }
         ]
       },
@@ -1000,12 +1399,12 @@
         },
         "vertices": [
           {
-            "x": 250,
+            "x": 280,
             "y": 620
           },
           {
-            "x": 250,
-            "y": 760
+            "x": 280,
+            "y": 680
           }
         ]
       },
@@ -1021,12 +1420,12 @@
         },
         "vertices": [
           {
-            "x": 280,
+            "x": 300,
             "y": 640
           },
           {
-            "x": 280,
-            "y": 820
+            "x": 300,
+            "y": 740
           }
         ]
       },
@@ -1066,14 +1465,10 @@
           "portId": "n"
         },
         "to": {
-          "junctionId": "J1"
+          "componentId": "NL1",
+          "portId": "p"
         },
-        "vertices": [
-          {
-            "x": 600,
-            "y": 80
-          }
-        ]
+        "vertices": []
       },
       {
         "id": "W7",
@@ -1082,122 +1477,77 @@
           "portId": "c"
         },
         "to": {
+          "componentId": "NL2",
+          "portId": "p"
+        },
+        "vertices": [
+          {
+            "x": 710,
+            "y": 190
+          }
+        ]
+      },
+      {
+        "id": "W8",
+        "from": {
+          "componentId": "Q1",
+          "portId": "e"
+        },
+        "to": {
           "junctionId": "J1"
         },
         "vertices": []
       },
       {
-        "id": "W8",
-        "from": {
-          "componentId": "Q3",
-          "portId": "c"
-        },
-        "to": {
-          "junctionId": "J2"
-        },
-        "vertices": [
-          {
-            "x": 600,
-            "y": 510
-          }
-        ]
-      },
-      {
         "id": "W9",
         "from": {
-          "componentId": "Q5",
+          "componentId": "Q2",
           "portId": "c"
         },
         "to": {
-          "junctionId": "J2"
+          "junctionId": "J1"
         },
-        "vertices": [
-          {
-            "x": 600,
-            "y": 850
-          },
-          {
-            "x": 550,
-            "y": 850
-          }
-        ]
+        "vertices": []
       },
       {
         "id": "W10",
         "from": {
-          "junctionId": "J1"
+          "componentId": "AM1",
+          "portId": "p"
         },
         "to": {
           "junctionId": "J2"
         },
         "vertices": [
           {
-            "x": 550,
-            "y": 200
+            "x": 770,
+            "y": 320
           }
         ]
       },
       {
         "id": "W11",
         "from": {
-          "componentId": "Q1",
-          "portId": "e"
+          "componentId": "NL_va",
+          "portId": "p"
         },
         "to": {
-          "junctionId": "J3"
+          "junctionId": "J2"
         },
         "vertices": []
       },
       {
         "id": "W12",
         "from": {
-          "componentId": "Q2",
-          "portId": "c"
+          "junctionId": "J1"
         },
         "to": {
-          "junctionId": "J3"
+          "junctionId": "J2"
         },
         "vertices": []
       },
       {
         "id": "W13",
-        "from": {
-          "componentId": "AM1",
-          "portId": "p"
-        },
-        "to": {
-          "junctionId": "J4"
-        },
-        "vertices": []
-      },
-      {
-        "id": "W14",
-        "from": {
-          "componentId": "VM1",
-          "portId": "p"
-        },
-        "to": {
-          "junctionId": "J4"
-        },
-        "vertices": [
-          {
-            "x": 690,
-            "y": 440
-          }
-        ]
-      },
-      {
-        "id": "W15",
-        "from": {
-          "junctionId": "J3"
-        },
-        "to": {
-          "junctionId": "J4"
-        },
-        "vertices": []
-      },
-      {
-        "id": "W16",
         "from": {
           "componentId": "Q2",
           "portId": "e"
@@ -1209,7 +1559,31 @@
         "vertices": []
       },
       {
-        "id": "W17",
+        "id": "W14",
+        "from": {
+          "componentId": "Q1",
+          "portId": "j"
+        },
+        "to": {
+          "componentId": "TL3",
+          "portId": "p"
+        },
+        "vertices": []
+      },
+      {
+        "id": "W15",
+        "from": {
+          "componentId": "Q2",
+          "portId": "j"
+        },
+        "to": {
+          "componentId": "TL4",
+          "portId": "p"
+        },
+        "vertices": []
+      },
+      {
+        "id": "W16",
         "from": {
           "componentId": "PWM1",
           "portId": "g"
@@ -1221,7 +1595,7 @@
         "vertices": []
       },
       {
-        "id": "W18",
+        "id": "W17",
         "from": {
           "componentId": "PWM1",
           "portId": "gn"
@@ -1232,17 +1606,17 @@
         },
         "vertices": [
           {
-            "x": 500,
+            "x": 620,
             "y": 270
           },
           {
-            "x": 500,
+            "x": 620,
             "y": 390
           }
         ]
       },
       {
-        "id": "W19",
+        "id": "W18",
         "from": {
           "componentId": "AM1",
           "portId": "n"
@@ -1254,7 +1628,7 @@
         "vertices": []
       },
       {
-        "id": "W20",
+        "id": "W19",
         "from": {
           "componentId": "L1",
           "portId": "n"
@@ -1266,7 +1640,7 @@
         "vertices": []
       },
       {
-        "id": "W21",
+        "id": "W20",
         "from": {
           "componentId": "R1",
           "portId": "n"
@@ -1277,12 +1651,29 @@
         },
         "vertices": [
           {
-            "x": 1060,
+            "x": 1170,
             "y": 320
           },
           {
-            "x": 1060,
+            "x": 1170,
             "y": 580
+          }
+        ]
+      },
+      {
+        "id": "W21",
+        "from": {
+          "componentId": "AM1",
+          "portId": "i"
+        },
+        "to": {
+          "componentId": "GT5",
+          "portId": "u"
+        },
+        "vertices": [
+          {
+            "x": 920,
+            "y": 370
           }
         ]
       },
@@ -1290,109 +1681,164 @@
         "id": "W22",
         "from": {
           "componentId": "SCR1",
-          "portId": "y1"
+          "portId": "u1"
         },
         "to": {
-          "componentId": "PWM1",
-          "portId": "m"
+          "componentId": "FRM6",
+          "portId": "y"
         },
         "vertices": [
           {
-            "x": 260,
+            "x": 150,
             "y": 540
           },
           {
-            "x": 260,
-            "y": 250
+            "x": 150,
+            "y": 480
           }
         ]
       },
       {
         "id": "W23",
         "from": {
-          "componentId": "AM1",
-          "portId": "i"
+          "componentId": "SCR1",
+          "portId": "y1"
         },
         "to": {
-          "componentId": "SCR1",
-          "portId": "u1"
+          "componentId": "GT7",
+          "portId": "u"
         },
         "vertices": [
           {
-            "x": 810,
-            "y": 500
-          },
-          {
-            "x": 130,
-            "y": 500
-          },
-          {
-            "x": 130,
+            "x": 290,
             "y": 540
+          },
+          {
+            "x": 290,
+            "y": 480
           }
         ]
       },
       {
         "id": "W24",
         "from": {
+          "componentId": "PWM1",
+          "portId": "m"
+        },
+        "to": {
+          "componentId": "FRM8",
+          "portId": "y"
+        },
+        "vertices": [
+          {
+            "x": 510,
+            "y": 250
+          },
+          {
+            "x": 510,
+            "y": 230
+          }
+        ]
+      },
+      {
+        "id": "W25",
+        "from": {
+          "componentId": "PWM1",
+          "portId": "c"
+        },
+        "to": {
+          "componentId": "FRM9",
+          "portId": "y"
+        },
+        "vertices": [
+          {
+            "x": 500,
+            "y": 270
+          },
+          {
+            "x": 500,
+            "y": 300
+          }
+        ]
+      },
+      {
+        "id": "W26",
+        "from": {
+          "componentId": "Q3",
+          "portId": "c"
+        },
+        "to": {
+          "componentId": "NL10",
+          "portId": "p"
+        },
+        "vertices": [
+          {
+            "x": 710,
+            "y": 530
+          }
+        ]
+      },
+      {
+        "id": "W27",
+        "from": {
           "componentId": "Q3",
           "portId": "e"
         },
         "to": {
-          "junctionId": "J5"
+          "junctionId": "J3"
         },
         "vertices": []
       },
       {
-        "id": "W25",
+        "id": "W28",
         "from": {
           "componentId": "Q4",
           "portId": "c"
         },
         "to": {
-          "junctionId": "J5"
-        },
-        "vertices": []
-      },
-      {
-        "id": "W26",
-        "from": {
-          "componentId": "AM2",
-          "portId": "p"
-        },
-        "to": {
-          "junctionId": "J6"
-        },
-        "vertices": []
-      },
-      {
-        "id": "W27",
-        "from": {
-          "componentId": "VM1",
-          "portId": "n"
-        },
-        "to": {
-          "junctionId": "J6"
-        },
-        "vertices": [
-          {
-            "x": 770,
-            "y": 440
-          }
-        ]
-      },
-      {
-        "id": "W28",
-        "from": {
-          "junctionId": "J5"
-        },
-        "to": {
-          "junctionId": "J6"
+          "junctionId": "J3"
         },
         "vertices": []
       },
       {
         "id": "W29",
+        "from": {
+          "componentId": "AM2",
+          "portId": "p"
+        },
+        "to": {
+          "junctionId": "J4"
+        },
+        "vertices": [
+          {
+            "x": 770,
+            "y": 660
+          }
+        ]
+      },
+      {
+        "id": "W30",
+        "from": {
+          "componentId": "NL_vb",
+          "portId": "p"
+        },
+        "to": {
+          "junctionId": "J4"
+        },
+        "vertices": []
+      },
+      {
+        "id": "W31",
+        "from": {
+          "junctionId": "J3"
+        },
+        "to": {
+          "junctionId": "J4"
+        },
+        "vertices": []
+      },
+      {
+        "id": "W32",
         "from": {
           "componentId": "Q4",
           "portId": "e"
@@ -1404,7 +1850,31 @@
         "vertices": []
       },
       {
-        "id": "W30",
+        "id": "W33",
+        "from": {
+          "componentId": "Q3",
+          "portId": "j"
+        },
+        "to": {
+          "componentId": "TL11",
+          "portId": "p"
+        },
+        "vertices": []
+      },
+      {
+        "id": "W34",
+        "from": {
+          "componentId": "Q4",
+          "portId": "j"
+        },
+        "to": {
+          "componentId": "TL12",
+          "portId": "p"
+        },
+        "vertices": []
+      },
+      {
+        "id": "W35",
         "from": {
           "componentId": "PWM2",
           "portId": "g"
@@ -1416,7 +1886,7 @@
         "vertices": []
       },
       {
-        "id": "W31",
+        "id": "W36",
         "from": {
           "componentId": "PWM2",
           "portId": "gn"
@@ -1427,17 +1897,17 @@
         },
         "vertices": [
           {
-            "x": 500,
+            "x": 620,
             "y": 610
           },
           {
-            "x": 500,
+            "x": 620,
             "y": 730
           }
         ]
       },
       {
-        "id": "W32",
+        "id": "W37",
         "from": {
           "componentId": "AM2",
           "portId": "n"
@@ -1449,7 +1919,7 @@
         "vertices": []
       },
       {
-        "id": "W33",
+        "id": "W38",
         "from": {
           "componentId": "L2",
           "portId": "n"
@@ -1461,7 +1931,7 @@
         "vertices": []
       },
       {
-        "id": "W34",
+        "id": "W39",
         "from": {
           "componentId": "R2",
           "portId": "n"
@@ -1472,104 +1942,168 @@
         },
         "vertices": [
           {
-            "x": 1060,
+            "x": 1170,
             "y": 660
           },
           {
-            "x": 1060,
+            "x": 1170,
             "y": 600
           }
         ]
       },
       {
-        "id": "W35",
-        "from": {
-          "componentId": "SCR1",
-          "portId": "y2"
-        },
-        "to": {
-          "componentId": "PWM2",
-          "portId": "m"
-        },
-        "vertices": [
-          {
-            "x": 260,
-            "y": 560
-          },
-          {
-            "x": 260,
-            "y": 590
-          }
-        ]
-      },
-      {
-        "id": "W36",
+        "id": "W40",
         "from": {
           "componentId": "AM2",
           "portId": "i"
         },
         "to": {
-          "componentId": "SCR1",
-          "portId": "u2"
+          "componentId": "GT13",
+          "portId": "u"
         },
         "vertices": [
           {
-            "x": 810,
-            "y": 690
-          },
-          {
-            "x": 760,
-            "y": 690
-          },
-          {
-            "x": 760,
-            "y": 670
-          },
-          {
-            "x": 120,
-            "y": 670
-          },
-          {
-            "x": 120,
-            "y": 560
+            "x": 920,
+            "y": 710
           }
         ]
       },
       {
-        "id": "W37",
+        "id": "W41",
+        "from": {
+          "componentId": "SCR1",
+          "portId": "u2"
+        },
+        "to": {
+          "componentId": "FRM14",
+          "portId": "y"
+        },
+        "vertices": [
+          {
+            "x": 140,
+            "y": 560
+          },
+          {
+            "x": 140,
+            "y": 510
+          }
+        ]
+      },
+      {
+        "id": "W42",
+        "from": {
+          "componentId": "SCR1",
+          "portId": "y2"
+        },
+        "to": {
+          "componentId": "GT15",
+          "portId": "u"
+        },
+        "vertices": [
+          {
+            "x": 300,
+            "y": 560
+          },
+          {
+            "x": 300,
+            "y": 510
+          }
+        ]
+      },
+      {
+        "id": "W43",
+        "from": {
+          "componentId": "PWM2",
+          "portId": "m"
+        },
+        "to": {
+          "componentId": "FRM16",
+          "portId": "y"
+        },
+        "vertices": [
+          {
+            "x": 510,
+            "y": 590
+          },
+          {
+            "x": 510,
+            "y": 570
+          }
+        ]
+      },
+      {
+        "id": "W44",
+        "from": {
+          "componentId": "PWM2",
+          "portId": "c"
+        },
+        "to": {
+          "componentId": "FRM17",
+          "portId": "y"
+        },
+        "vertices": [
+          {
+            "x": 500,
+            "y": 610
+          },
+          {
+            "x": 500,
+            "y": 640
+          }
+        ]
+      },
+      {
+        "id": "W45",
+        "from": {
+          "componentId": "Q5",
+          "portId": "c"
+        },
+        "to": {
+          "componentId": "NL18",
+          "portId": "p"
+        },
+        "vertices": [
+          {
+            "x": 710,
+            "y": 870
+          }
+        ]
+      },
+      {
+        "id": "W46",
         "from": {
           "componentId": "Q5",
           "portId": "e"
         },
         "to": {
-          "junctionId": "J7"
+          "junctionId": "J5"
         },
         "vertices": []
       },
       {
-        "id": "W38",
+        "id": "W47",
         "from": {
           "componentId": "Q6",
           "portId": "c"
         },
         "to": {
-          "junctionId": "J7"
+          "junctionId": "J5"
         },
         "vertices": []
       },
       {
-        "id": "W39",
+        "id": "W48",
         "from": {
           "componentId": "AM3",
           "portId": "p"
         },
         "to": {
-          "junctionId": "J7"
+          "junctionId": "J5"
         },
         "vertices": []
       },
       {
-        "id": "W40",
+        "id": "W49",
         "from": {
           "componentId": "Q6",
           "portId": "e"
@@ -1581,7 +2115,31 @@
         "vertices": []
       },
       {
-        "id": "W41",
+        "id": "W50",
+        "from": {
+          "componentId": "Q5",
+          "portId": "j"
+        },
+        "to": {
+          "componentId": "TL19",
+          "portId": "p"
+        },
+        "vertices": []
+      },
+      {
+        "id": "W51",
+        "from": {
+          "componentId": "Q6",
+          "portId": "j"
+        },
+        "to": {
+          "componentId": "TL20",
+          "portId": "p"
+        },
+        "vertices": []
+      },
+      {
+        "id": "W52",
         "from": {
           "componentId": "PWM3",
           "portId": "g"
@@ -1593,7 +2151,7 @@
         "vertices": []
       },
       {
-        "id": "W42",
+        "id": "W53",
         "from": {
           "componentId": "PWM3",
           "portId": "gn"
@@ -1604,17 +2162,17 @@
         },
         "vertices": [
           {
-            "x": 500,
+            "x": 620,
             "y": 950
           },
           {
-            "x": 500,
+            "x": 620,
             "y": 1070
           }
         ]
       },
       {
-        "id": "W43",
+        "id": "W54",
         "from": {
           "componentId": "AM3",
           "portId": "n"
@@ -1626,7 +2184,7 @@
         "vertices": []
       },
       {
-        "id": "W44",
+        "id": "W55",
         "from": {
           "componentId": "L3",
           "portId": "n"
@@ -1638,7 +2196,7 @@
         "vertices": []
       },
       {
-        "id": "W45",
+        "id": "W56",
         "from": {
           "componentId": "R3",
           "portId": "n"
@@ -1649,296 +2207,201 @@
         },
         "vertices": [
           {
-            "x": 1070,
+            "x": 1180,
             "y": 1000
           },
           {
-            "x": 1070,
+            "x": 1180,
             "y": 620
           }
         ]
       },
       {
-        "id": "W46",
-        "from": {
-          "componentId": "SCR1",
-          "portId": "y3"
-        },
-        "to": {
-          "componentId": "PWM3",
-          "portId": "m"
-        },
-        "vertices": [
-          {
-            "x": 380,
-            "y": 580
-          },
-          {
-            "x": 380,
-            "y": 930
-          }
-        ]
-      },
-      {
-        "id": "W47",
+        "id": "W57",
         "from": {
           "componentId": "AM3",
           "portId": "i"
         },
         "to": {
-          "componentId": "SCR1",
-          "portId": "u3"
+          "componentId": "GT21",
+          "portId": "u"
         },
         "vertices": [
           {
-            "x": 810,
-            "y": 1030
-          },
-          {
-            "x": 140,
-            "y": 1030
-          },
-          {
-            "x": 140,
-            "y": 760
-          },
-          {
-            "x": 130,
-            "y": 760
-          },
-          {
-            "x": 130,
-            "y": 580
+            "x": 920,
+            "y": 1050
           }
         ]
-      },
-      {
-        "id": "W48",
-        "from": {
-          "componentId": "CAR1",
-          "portId": "y"
-        },
-        "to": {
-          "junctionId": "J8"
-        },
-        "vertices": [
-          {
-            "x": 140,
-            "y": 340
-          },
-          {
-            "x": 140,
-            "y": 270
-          }
-        ]
-      },
-      {
-        "id": "W49",
-        "from": {
-          "componentId": "PWM1",
-          "portId": "c"
-        },
-        "to": {
-          "junctionId": "J8"
-        },
-        "vertices": []
-      },
-      {
-        "id": "W50",
-        "from": {
-          "componentId": "PWM2",
-          "portId": "c"
-        },
-        "to": {
-          "junctionId": "J9"
-        },
-        "vertices": []
-      },
-      {
-        "id": "W51",
-        "from": {
-          "componentId": "PWM3",
-          "portId": "c"
-        },
-        "to": {
-          "junctionId": "J9"
-        },
-        "vertices": [
-          {
-            "x": 390,
-            "y": 950
-          }
-        ]
-      },
-      {
-        "id": "W52",
-        "from": {
-          "junctionId": "J8"
-        },
-        "to": {
-          "junctionId": "J9"
-        },
-        "vertices": []
-      },
-      {
-        "id": "W53",
-        "from": {
-          "componentId": "Q1",
-          "portId": "j"
-        },
-        "to": {
-          "junctionId": "J10"
-        },
-        "vertices": [
-          {
-            "x": 650,
-            "y": 250
-          }
-        ]
-      },
-      {
-        "id": "W54",
-        "from": {
-          "componentId": "Q2",
-          "portId": "j"
-        },
-        "to": {
-          "junctionId": "J10"
-        },
-        "vertices": []
-      },
-      {
-        "id": "W55",
-        "from": {
-          "componentId": "Q3",
-          "portId": "j"
-        },
-        "to": {
-          "junctionId": "J11"
-        },
-        "vertices": []
-      },
-      {
-        "id": "W56",
-        "from": {
-          "componentId": "Q4",
-          "portId": "j"
-        },
-        "to": {
-          "junctionId": "J12"
-        },
-        "vertices": []
-      },
-      {
-        "id": "W57",
-        "from": {
-          "componentId": "Q5",
-          "portId": "j"
-        },
-        "to": {
-          "junctionId": "J13"
-        },
-        "vertices": []
       },
       {
         "id": "W58",
         "from": {
-          "componentId": "Q6",
-          "portId": "j"
+          "componentId": "SCR1",
+          "portId": "u3"
         },
         "to": {
-          "junctionId": "J14"
+          "componentId": "FRM22",
+          "portId": "y"
         },
-        "vertices": []
+        "vertices": [
+          {
+            "x": 130,
+            "y": 580
+          },
+          {
+            "x": 130,
+            "y": 540
+          }
+        ]
       },
       {
         "id": "W59",
         "from": {
-          "componentId": "HS1",
-          "portId": "p"
+          "componentId": "SCR1",
+          "portId": "y3"
         },
         "to": {
-          "junctionId": "J15"
+          "componentId": "GT23",
+          "portId": "u"
         },
-        "vertices": []
+        "vertices": [
+          {
+            "x": 310,
+            "y": 580
+          },
+          {
+            "x": 310,
+            "y": 540
+          }
+        ]
       },
       {
         "id": "W60",
         "from": {
-          "componentId": "TSN1",
-          "portId": "p"
+          "componentId": "PWM3",
+          "portId": "m"
         },
         "to": {
-          "junctionId": "J15"
+          "componentId": "FRM24",
+          "portId": "y"
         },
         "vertices": [
           {
-            "x": 760,
-            "y": 1140
+            "x": 510,
+            "y": 930
           },
           {
-            "x": 760,
-            "y": 1120
+            "x": 510,
+            "y": 910
           }
         ]
       },
       {
         "id": "W61",
         "from": {
-          "junctionId": "J10"
+          "componentId": "PWM3",
+          "portId": "c"
         },
         "to": {
-          "junctionId": "J11"
+          "componentId": "FRM25",
+          "portId": "y"
         },
-        "vertices": []
+        "vertices": [
+          {
+            "x": 500,
+            "y": 950
+          },
+          {
+            "x": 500,
+            "y": 980
+          }
+        ]
       },
       {
         "id": "W62",
         "from": {
-          "junctionId": "J11"
+          "componentId": "VM1",
+          "portId": "p"
         },
         "to": {
-          "junctionId": "J12"
+          "componentId": "NL26",
+          "portId": "p"
         },
         "vertices": []
       },
       {
         "id": "W63",
         "from": {
-          "junctionId": "J12"
+          "componentId": "VM1",
+          "portId": "n"
         },
         "to": {
-          "junctionId": "J13"
+          "componentId": "NL27",
+          "portId": "p"
         },
         "vertices": []
       },
       {
         "id": "W64",
         "from": {
-          "junctionId": "J13"
+          "componentId": "CAR1",
+          "portId": "y"
         },
         "to": {
-          "junctionId": "J14"
+          "componentId": "GT28",
+          "portId": "u"
         },
         "vertices": []
       },
       {
         "id": "W65",
         "from": {
-          "junctionId": "J14"
+          "componentId": "HS1",
+          "portId": "p"
         },
         "to": {
-          "junctionId": "J15"
+          "junctionId": "J6"
+        },
+        "vertices": []
+      },
+      {
+        "id": "W66",
+        "from": {
+          "componentId": "TSN1",
+          "portId": "p"
+        },
+        "to": {
+          "junctionId": "J6"
         },
         "vertices": [
           {
-            "x": 710,
-            "y": 1070
+            "x": 880,
+            "y": 1240
+          },
+          {
+            "x": 880,
+            "y": 1180
           }
         ]
       },
       {
-        "id": "W66",
+        "id": "W67",
+        "from": {
+          "componentId": "TL_hs",
+          "portId": "p"
+        },
+        "to": {
+          "junctionId": "J6"
+        },
+        "vertices": [
+          {
+            "x": 830,
+            "y": 1140
+          }
+        ]
+      },
+      {
+        "id": "W68",
         "from": {
           "componentId": "TSN1",
           "portId": "T"
@@ -1950,40 +2413,40 @@
         "vertices": []
       },
       {
-        "id": "W67",
+        "id": "W69",
         "from": {
           "componentId": "M1",
           "portId": "shaft"
         },
         "to": {
-          "junctionId": "J16"
-        },
-        "vertices": []
-      },
-      {
-        "id": "W68",
-        "from": {
-          "componentId": "SPS1",
-          "portId": "p"
-        },
-        "to": {
-          "junctionId": "J16"
-        },
-        "vertices": []
-      },
-      {
-        "id": "W69",
-        "from": {
-          "componentId": "TQS1",
-          "portId": "p"
-        },
-        "to": {
-          "junctionId": "J16"
+          "junctionId": "J7"
         },
         "vertices": []
       },
       {
         "id": "W70",
+        "from": {
+          "componentId": "SPS1",
+          "portId": "p"
+        },
+        "to": {
+          "junctionId": "J7"
+        },
+        "vertices": []
+      },
+      {
+        "id": "W71",
+        "from": {
+          "componentId": "TQS1",
+          "portId": "p"
+        },
+        "to": {
+          "junctionId": "J7"
+        },
+        "vertices": []
+      },
+      {
+        "id": "W72",
         "from": {
           "componentId": "TQS1",
           "portId": "n"
@@ -1994,151 +2457,152 @@
         },
         "vertices": [
           {
-            "x": 1340,
+            "x": 1450,
             "y": 780
           },
           {
-            "x": 1320,
+            "x": 1430,
             "y": 780
-          }
-        ]
-      },
-      {
-        "id": "W71",
-        "from": {
-          "componentId": "ST1",
-          "portId": "y"
-        },
-        "to": {
-          "junctionId": "J17"
-        },
-        "vertices": []
-      },
-      {
-        "id": "W72",
-        "from": {
-          "componentId": "TQS1",
-          "portId": "u"
-        },
-        "to": {
-          "junctionId": "J17"
-        },
-        "vertices": [
-          {
-            "x": 1300,
-            "y": 730
           }
         ]
       },
       {
         "id": "W73",
         "from": {
-          "componentId": "PRB6",
-          "portId": "u"
+          "componentId": "ST1",
+          "portId": "y"
         },
         "to": {
-          "junctionId": "J17"
+          "junctionId": "J8"
         },
-        "vertices": [
-          {
-            "x": 1190,
-            "y": 820
-          },
-          {
-            "x": 1190,
-            "y": 780
-          },
-          {
-            "x": 1300,
-            "y": 780
-          }
-        ]
+        "vertices": []
       },
       {
         "id": "W74",
         "from": {
-          "componentId": "SPS1",
-          "portId": "w"
+          "componentId": "TQS1",
+          "portId": "u"
         },
         "to": {
-          "componentId": "SCR1",
-          "portId": "u4"
+          "junctionId": "J8"
         },
         "vertices": [
           {
-            "x": 1450,
-            "y": 600
-          },
-          {
-            "x": 1450,
-            "y": 540
-          },
-          {
-            "x": 530,
-            "y": 540
-          },
-          {
-            "x": 530,
-            "y": 510
-          },
-          {
-            "x": 110,
-            "y": 510
-          },
-          {
-            "x": 110,
-            "y": 600
+            "x": 1410,
+            "y": 730
           }
         ]
       },
       {
         "id": "W75",
         "from": {
-          "componentId": "SAT1",
-          "portId": "y"
+          "componentId": "PRB6",
+          "portId": "u"
         },
         "to": {
-          "junctionId": "J18"
+          "junctionId": "J8"
+        },
+        "vertices": [
+          {
+            "x": 1300,
+            "y": 820
+          },
+          {
+            "x": 1300,
+            "y": 780
+          },
+          {
+            "x": 1410,
+            "y": 780
+          }
+        ]
+      },
+      {
+        "id": "W76",
+        "from": {
+          "componentId": "SPS1",
+          "portId": "w"
+        },
+        "to": {
+          "componentId": "GT29",
+          "portId": "u"
         },
         "vertices": []
       },
       {
-        "id": "W76",
+        "id": "W77",
+        "from": {
+          "componentId": "SCR1",
+          "portId": "u4"
+        },
+        "to": {
+          "componentId": "FRM30",
+          "portId": "y"
+        },
+        "vertices": [
+          {
+            "x": 120,
+            "y": 600
+          },
+          {
+            "x": 120,
+            "y": 570
+          }
+        ]
+      },
+      {
+        "id": "W78",
+        "from": {
+          "componentId": "SAT1",
+          "portId": "y"
+        },
+        "to": {
+          "junctionId": "J9"
+        },
+        "vertices": []
+      },
+      {
+        "id": "W79",
         "from": {
           "componentId": "SCR1",
           "portId": "u5"
         },
         "to": {
-          "junctionId": "J18"
+          "junctionId": "J9"
         },
         "vertices": [
           {
-            "x": 110,
+            "x": 160,
             "y": 620
           },
           {
-            "x": 110,
-            "y": 770
+            "x": 160,
+            "y": 760
           },
           {
             "x": 260,
-            "y": 770
+            "y": 760
           }
         ]
       },
       {
-        "id": "W77",
+        "id": "W80",
         "from": {
           "componentId": "PRB1",
           "portId": "u"
         },
         "to": {
-          "junctionId": "J18"
+          "junctionId": "J9"
         },
-        "vertices": []
+        "vertices": [
+          {
+            "x": 260,
+            "y": 840
+          }
+        ]
       },
       {
-        "id": "W78",
+        "id": "W81",
         "from": {
           "componentId": "K1",
           "portId": "y"
@@ -2149,25 +2613,17 @@
         },
         "vertices": [
           {
-            "x": 160,
-            "y": 800
+            "x": 140,
+            "y": 700
           },
           {
-            "x": 160,
-            "y": 750
-          },
-          {
-            "x": 90,
-            "y": 750
-          },
-          {
-            "x": 90,
+            "x": 140,
             "y": 640
           }
         ]
       },
       {
-        "id": "W79",
+        "id": "W82",
         "from": {
           "componentId": "RMP1",
           "portId": "y"
@@ -2198,13 +2654,17 @@
         "TQS": 1,
         "ST": 1,
         "MG": 1,
+        "CAR": 1,
+        "K": 1,
         "RMP": 1,
         "SAT": 1,
-        "K": 1,
-        "CAR": 1
+        "NL": 27,
+        "TL": 20,
+        "GT": 29,
+        "FRM": 30
       },
-      "wire": 79,
-      "junction": 18
+      "wire": 82,
+      "junction": 9
     }
   }
 }

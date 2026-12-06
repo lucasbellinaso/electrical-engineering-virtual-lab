@@ -172,6 +172,7 @@ export function validateTypeDescriptor(type, domainId, d) {
     const out = {id: p.id, kind: p.kind, domain: p.domain, offset: checkPoint(p.offset ?? {x: 0, y: 0}, `${where}.${p.id}.offset`)};
     if (p.side !== undefined) out.side = p.side;
     if (p.label !== undefined) out.label = p.label;
+    if (p.relay === true) out.relay = true;   // port of a net-label component that only relays a net (goto/from): not counted as a signal driver
     return Object.freeze(out);
   });
   const params = {};
@@ -311,7 +312,7 @@ export function checkNetPorts(ports) {
   if (kinds.has('electrical')) {
     const doms = new Set(ports.map((p) => p.domain));
     if (doms.size > 1) return {ok: false, code: 'domain-mismatch', reason: `A rede mistura domínios elétricos (${[...doms].join(', ')}).`};
-  } else if (ports.filter((p) => p.kind === 'signal-out').length > 1) {
+  } else if (ports.filter((p) => p.kind === 'signal-out' && !p.relay).length > 1) {
     return {ok: false, code: 'multiple-drivers', reason: 'Uma rede de sinal admite um único driver (signal-out); fan-out é permitido.'};
   }
   return {ok: true};
