@@ -202,6 +202,7 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
     for (const l of rp.output) { const t = typeof l === 'string' ? l : l.warning ?? ''; output.push(t); log(t); }
     if (rp.figureOps.length) { figureOps = [...figureOps, ...rp.figureOps]; figures = [{ type: 'fig', ops: figureOps, current: figureOps.findLast((o) => o.op === 'set')?.id ?? 0 }]; }
   }
+  for (const k of Object.keys(sim.signals)) if (k.startsWith('__m')) delete sim.signals[k];   // internal meters of the `measure` option: only V_<id>, I_<id>, W_<id>, T_<id> are shown
   return { t: sim.t, signals: sim.signals, figures, figureOps, output, stats: sim.stats, vars, initVars, sigInfo: plan.sigInfo };
 }
 export { flattenModel };

@@ -27,9 +27,15 @@ const OPS = ['>', '<', '>=', '<='];
 
 /** SPECS[type] = {prefix, cat, sym, W, H, ports, params, val:[param, unit]} (W,H = body box of the symbol, used by fastsim-view.js). */
 const SPECS = {};
+/** Measurement option (like the SPICE editor's V/I probes in the properties): pure physical-domain components (no signal pins) can record their own
+ *  voltage across (`v`), current through (`i`, an inline 0 V ammeter, first to second terminal) or both (`vi`); mechanical: speed (`w`); thermal: temperature (`T`) of the first terminal. */
+const MEASURE = {electrical: [['', 'v', 'i', 'vi'], 2], mechanical: [['', 'w'], 1], thermal: [['', 'T'], 1]};
 function def(type, o) {
   const box = o.W ? {W: o.W, H: o.H} : {W: 60, H: 40};
-  SPECS[type] = {sym: type, params: {}, ...box, ...o};
+  const ports = o.ports ?? [], dom = ports[0]?.domain, m = MEASURE[dom];
+  const measurable = m && (dom === 'electrical' ? ports.length === m[1] : ports.length >= 1) && ports.every((q) => q.domain === dom) && !['ground', 'thermal_ground', 'mech_ground'].includes(type);
+  const params = measurable ? {...(o.params ?? {}), measure: {type: 'enum', options: m[0], default: '', since: true}} : (o.params ?? {});
+  SPECS[type] = {sym: type, ...box, ...o, params};
 }
 /** Structural integer parameter (a port count): added after documents existed (`since`), so older files take the default. */
 const count = (def, min, max) => ({type: 'integer', default: def, min, max, since: true});
@@ -149,7 +155,7 @@ block('sine', [], ['y'], {prefix: 'SIN', cat: 'sources', params: {amp: txt('1'),
 block('ramp', [], ['y'], {prefix: 'RMP', cat: 'sources', params: {slope: txt('1'), t0: num('0', 's')}});
 block('carrier', [], ['y'], {prefix: 'CAR', cat: 'sources', params: {f: num('10e3', 'Hz'), min: txt('-1'), max: txt('1'), phase: num('0', '°')}, val: ['f', 'Hz']});
 block('gain', ['u'], ['y'], {prefix: 'G', cat: 'math', params: {K: txt('1')}, val: ['K', '']});
-dynBlock('sum', (p) => ({ins: seqIds('u', signsCount(p)), outs: ['y']}), {prefix: 'SUM', cat: 'math', centre: true, params: {signs: txt('+-')}, val: ['signs', '']});
+dynBlock('sum', (p) => ({ins: seqIds('u', signsCount(p)), outs: ['y']}), {prefix: 'SUM', cat: 'math', centre: true, params: {signs: txt('+-'), over: {type: 'enum', options: ['ports', 'elements'], default: 'ports', since: true}}, val: ['signs', '']});
 dynBlock('product', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'PR', cat: 'math', centre: true, params: {n: count(2, 2, MAXN)}});
 block('saturation', ['u'], ['y'], {prefix: 'SAT', cat: 'math', params: {lower: txt('-1'), upper: txt('1')}});
 block('dynamic_saturation', ['u', 'up', 'lo'], ['y'], {prefix: 'DSAT', cat: 'math'});
@@ -239,7 +245,7 @@ export function getSpec(type, params) {
 }
 
 // A sum's `signs` must be one + or - per input (1..16): the number of inputs is its length.
-const derive = (type) => type === 'sum' ? (params) => { try { signsCount(params); return {}; } catch (e) { return {error: e.message}; } } : undefined;
+const derive = (type) => type === 'sum' ? (params) => { try { const n = signsCount(params); if (params.over === 'elements' && n !== 1) throw new Error('over=elements: a single sign'); return {}; } catch (e) { return {error: e.message}; } } : undefined;
 
 function descriptor(type, s) {
   return {prefix: s.prefix, label: type, ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {})};

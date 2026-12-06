@@ -71,7 +71,8 @@
         "rotation": 90,
         "mirror": false,
         "params": {
-          "V": "Vdc"
+          "V": "Vdc",
+          "measure": ""
         }
       },
       {
@@ -836,7 +837,8 @@
             "params": {
               "L": "Lbuck",
               "i0": "0",
-              "rpar": "0"
+              "rpar": "0",
+              "measure": ""
             }
           },
           {
@@ -852,7 +854,8 @@
             "params": {
               "Ron": "10e-3",
               "Roff": "1e7",
-              "Vf": "0.7"
+              "Vf": "0.7",
+              "measure": ""
             }
           },
           {
@@ -867,7 +870,8 @@
             "mirror": false,
             "params": {
               "C": "Cbuck",
-              "v0": "0"
+              "v0": "0",
+              "measure": ""
             }
           },
           {
@@ -881,7 +885,8 @@
             "rotation": 90,
             "mirror": false,
             "params": {
-              "R": "Rload"
+              "R": "Rload",
+              "measure": ""
             }
           },
           {

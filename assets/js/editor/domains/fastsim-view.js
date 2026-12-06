@@ -222,8 +222,8 @@ function blockBody(ctx, spec, component) {
     const boxed = H > 100, r = boxed ? 0 : H / 2 - 10, cx = W / 2, cy = H / 2, edge = (y) => boxed ? 10 : +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
     if (boxed) add('rect', {x: 10, y: 5, width: W - 20, height: H - 10, rx: 8, fill: 'none'}); else add('circle', {cx, cy, r, fill: 'none'});
     for (const [i, q] of ins.entries()) {
-      const e = edge(q.offset.y); path(`M0 ${q.offset.y}H${e}`);
-      if (sym !== 'product') text(ctx.p.signs?.[i] === '-' ? '−' : '+', e + 7, q.offset.y - 6, 10);
+      const e = edge(q.offset.y); path(`M0 ${q.offset.y}H${e}M${e - 5} ${q.offset.y - 3.5}L${e} ${q.offset.y}L${e - 5} ${q.offset.y + 3.5}`);   // arrow into the body
+      if (sym !== 'product') text(ctx.p.signs?.[i] === '-' ? '−' : '+', Math.max(8, e - 13), q.offset.y - 8, 11, {tex: ctx.p.signs?.[i] === '-' ? '-' : '+'});
     }
     path(`M${boxed ? W - 10 : cx + r} ${cy}H${W}`);
     if (sym === 'product') text('×', cx, cy, 16, {tex: '\\times'});

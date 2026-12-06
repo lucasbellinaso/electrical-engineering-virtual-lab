@@ -362,13 +362,53 @@ function tableOf(c, xKey, yKey, scriptHost) {
 }
 
 /**
+ * Medidas nos componentes (parâmetro `measure`, como as sondas V/I das propriedades do editor SPICE): `v` tensão entre os terminais (primeiro menos segundo) -> `V_<id>`;
+ * `i` corrente do primeiro para o segundo terminal, lida por um amperímetro inserido em série no primeiro terminal -> `I_<id>`; `w` velocidade e `T` temperatura do primeiro
+ * terminal -> `W_<id>` / `T_<id>`. Sensores e blocos `probe` sintéticos, sem alterar o diagrama. Retorna o modelo achatado novo ou null (nada a medir).
+ */
+function withMeasures(flat, warnings) {
+  if (!flat.components.some((c) => typeof c.params?.measure === 'string' && c.params.measure)) return null;
+  const extra = [], seen = new Set(flat.components.map((c) => c.id));
+  const safe = (id) => String(id).replace(/[^A-Za-z0-9_]/g, '_');
+  const comps = flat.components.map((c) => {
+    const m = typeof c.params?.measure === 'string' ? c.params.measure : '';
+    if (!m) return c;
+    let specs;
+    try { specs = portSpecs(c.type, { ...defaultParams(c.type), ...c.params }); } catch { return c; }
+    const p1 = specs[0]?.id, p2 = specs[1]?.id, n1 = c.ports[p1], n2 = c.ports[p2];
+    const tag = safe(c.id), add = (comp) => { if (seen.has(comp.id)) return false; seen.add(comp.id); extra.push(comp); return true; };
+    const rec = (kind, net) => add({ id: `__m${kind}_${tag}`, type: 'probe', params: { name: `${kind}_${tag}` }, ports: { u: net } });
+    if (n1 === undefined) { warnings.push(`medida ${c.id}: terminal ${p1} não conectado`); return c; }
+    let out = c;
+    if (m.includes('v')) {
+      if (n2 === undefined) warnings.push(`medida ${c.id}: terminal ${p2} não conectado`);
+      else { add({ id: `__mvm_${tag}`, type: 'voltmeter', params: {}, ports: { p: n1, n: n2, v: `__m_v_${tag}` } }); rec('V', `__m_v_${tag}`); }
+    }
+    if (m.includes('i')) {
+      const mid = `__m_n_${tag}`;
+      add({ id: `__mam_${tag}`, type: 'ammeter', params: {}, ports: { p: n1, n: mid, i: `__m_i_${tag}` } });
+      rec('I', `__m_i_${tag}`);
+      out = { ...c, ports: { ...c.ports, [p1]: mid } };
+    }
+    if (m === 'w') { add({ id: `__msw_${tag}`, type: 'speed_sensor', params: {}, ports: { p: n1, w: `__m_w_${tag}` } }); rec('W', `__m_w_${tag}`); }
+    if (m === 'T') { add({ id: `__mst_${tag}`, type: 'temp_sensor', params: {}, ports: { p: n1, T: `__m_t_${tag}` } }); rec('T', `__m_t_${tag}`); }
+    return out;
+  });
+  const nets = [...(flat.nets ?? [])], known = new Set(nets.map((n) => n.id));
+  for (const c of extra) for (const n of Object.values(c.ports)) if (!known.has(n)) { known.add(n); nets.push({ id: n, ports: [] }); }
+  return { ...flat, components: [...comps, ...extra], nets };
+}
+
+/**
  * Sondas de fio (`model.probes: [{net, name}]`, docs/FAST-SIM.md seção 13): cada uma vira um sensor sintético na rede, sem alterar o diagrama.
  * `net` é `Componente.porta` (qualquer porta da rede) ou o nome de uma rede da netlist; o domínio da rede decide o sensor:
  * elétrica -> `vprobe` (tensão em relação à rede 0), mecânica -> `speed_sensor`, térmica -> `temp_sensor`, sinal -> bloco `probe`.
  * Sondas inválidas, repetidas ou de rede inexistente viram aviso. @returns {{flat:object, warnings:string[]}}
  */
-export function withProbes(flat) {
+export function withProbes(flat) {   // eslint-disable-line no-param-reassign
   const list = flat.probes ?? [], warnings = [];
+  const mres = withMeasures(flat, warnings);
+  if (mres) flat = mres;
   if (!list.length) return { flat, warnings };
   const extra = [], used = new Set(flat.components.map((c) => c.id)), names = new Set();
   const netOfPort = (ref) => {

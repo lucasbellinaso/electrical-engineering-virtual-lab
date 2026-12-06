@@ -627,3 +627,10 @@ Escolha em Simulação › Integração (texto: `simulation ... integration=rk4`
 | `rosenbrock` | 2ª ordem (ROS2, linearmente implícito) | L-estável: qualquer passo em laços lineares estáveis | n + 2 e um sistema linear n×n (n = estados dos integradores) |
 
 `heun`, `rk4` e `rosenbrock` (`assets/js/fastsim/multistage.js`) avançam **juntos** todos os integradores que os usam: a derivada `F(t, x)` é a entrada desses integradores, avaliada reexecutando só os blocos do **laço de sinais** (caminho de uma saída de integrador até uma entrada de integrador) nos estados de cada estágio. Blocos amostrados (`Ts > 0`), redes elétrica/mecânica/térmica, sensores e blocos com saída não pura (`pwm`, `compare`, `relay`, `backlash`, `rate_limiter`, `dynamic_saturation`, `zoh`, `delay`, `dtf`, `dss`) mantêm o valor do passo (retenção de ordem zero). Um `script` com `Ts = 0` no laço é chamado a cada avaliação e não deve ter estado `persistent`. Sinais complexos usam Euler. Testes: `tests/fastsim-integrator-method.test.mjs` (ordem de precisão, limites de estabilidade, configuração, exemplo do pêndulo).
+
+## 15. Medidas nos componentes e somador vetorial
+
+- **`measure`** (como as sondas V/I das propriedades do editor SPICE): componente elétrico de dois terminais: `v` (V_<id> = tensão do 1º ao 2º terminal), `i` (I_<id> = corrente do 1º ao 2º terminal, por amperímetro inserido em série no 1º terminal) ou `vi`; mecânico: `w` (W_<id>, velocidade do 1º terminal); térmico: `T` (T_<id>). Implementado em `withMeasures` (`model.js`) com sensores sintéticos que não aparecem no diagrama nem no Workspace (`__m*`).
+- **Cores dos fios**: por domínio (elétrico, mecânico, térmico) e, após executar, por dtype do sinal (real, bool, int, complex); vetores (largura > 1) ficam mais grossos. O runner devolve `sigInfo` (largura e dtype por sinal).
+- **Rótulos**: `net_label`, `th_label`, `goto`/`from` só ligam redes do mesmo tipo; nome em tipos diferentes, `goto` repetido e `from` sem `goto` são erros.
+- **`sum`**: `over=ports` (padrão, elemento a elemento entre as entradas) ou `over=elements` (uma entrada vetorial, a saída é o sinal vezes a soma dos elementos).
