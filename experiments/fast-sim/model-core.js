@@ -4,7 +4,7 @@ export const MODEL_FORMAT = 'eevl-fastsim-model';
 export const MODEL_VERSION = 1;
 export const MAX_FILE_BYTES = 8 * 1024 * 1024;
 export const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
-export const DEFAULT_SIM = Object.freeze({tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, autoDecimation: false, eventQuant: 1 / 64});
+export const DEFAULT_SIM = Object.freeze({tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, autoDecimation: false, eventQuant: 1 / 64, integration: 'tustin'});
 /** Simulation settings, their validation limits and whether they must be integers. */
 export const SIM_FIELDS = Object.freeze([
   {key: 'tStop', min: 0, int: false}, {key: 'dt', min: 0, int: false},
@@ -12,6 +12,8 @@ export const SIM_FIELDS = Object.freeze([
   {key: 'decimation', min: 1, int: true}, {key: 'maxSwitchIter', min: 1, int: true}, {key: 'cacheLimit', min: 1, int: true},
   {key: 'eventQuant', min: 0, max: 1, int: false, advanced: true},   // fraction of dt for the switching-event instants (docs/FAST-SIM.md section 9)
 ]);
+/** Integration rules of the integrator blocks (setting `integration`): value, evaluations of the signal loop per step. */
+export const INTEGRATION_CHOICES = Object.freeze(['tustin', 'euler', 'predictive', 'heun', 'rk4', 'rosenbrock']);
 /** Boolean simulation switches (checkboxes). */
 export const SIM_FLAGS = Object.freeze(['switchingEvents', 'autoDecimation']);
 

@@ -11,10 +11,11 @@ import {tranWaveformSpec} from '../../assets/js/circuits/analysis-figures.js';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.136';
 import {initDockShell} from '../../assets/js/ui/editor-shell.js?v=1.1.136';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.136';
+import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.136';
 import {createFolderPanel} from '../../assets/js/ui/folder-panel.js?v=1.1.136';
 import {summarizeSignals, signalSeries} from '../../assets/js/fastsim/workspace-summary.js';
 import {createWorkspacePanel} from './workspace-panel.js?v=1.1.136';
-import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.136';
+import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.136';
 import {createModelPanel} from './model-panel.js?v=1.1.136';
 import {createCodeEditor} from './code-editor.js?v=1.1.136';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.136';
@@ -72,6 +73,11 @@ const doc = createDocument({domain: FASTSIM_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
 let view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, textDirty = false, textConfirm = null, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
 
+// Project tabs (assets/js/ui/doc-tabs.js): each open project keeps a snapshot of its model; the bar shows with two or more.
+const projectTabs = createDocTabs({host: document.getElementById('doc-tabs'), tr,
+  capture: () => structuredClone(buildModel()),
+  restore: (m) => { loadModel(structuredClone(m), tr('file.openUndo')); },
+  isPristine: () => !path.length && !doc.state.components.length && !model.netlist && !textDirty});
 const typeLabel = (name) => { const s = tr('type.' + name); return s === 'type.' + name ? registry.getType(name).label : s; };
 const defaultParams = (d) => Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]));
 function previewSvg(name) {
@@ -223,6 +229,14 @@ function showSimFields() {
       host.append(row);
     }
   }
+  // integration rule of the integrator blocks: the choice states its cost (time) and benefit (stability)
+  const sel = el('select', {id: 'sim-integration', 'aria-describedby': 'sim-integration-hint'}), note = el('p', {class: 'ce-hint', id: 'sim-integration-hint'});
+  for (const m of INTEGRATION_CHOICES) sel.append(el('option', {value: m}, tr('integ.' + m + '.name')));
+  const showNote = () => { note.textContent = tr('integ.' + sel.value + '.info'); };
+  sel.value = INTEGRATION_CHOICES.includes(model.simulation.integration) ? model.simulation.integration : 'tustin'; showNote();
+  sel.addEventListener('change', () => { model.simulation = {...model.simulation, integration: sel.value}; showNote(); });
+  const field = el('div', {class: 'ce-sim-field'}); field.append(el('label', {for: 'sim-integration'}, tr('sim.integration')), sel, note, el('p', {class: 'ce-hint'}, tr('sim.integrationHint')));
+  host.append(field);
   host.append(advanced);
 }
 const simValid = () => !document.querySelector('#sim-fields [aria-invalid="true"]');
@@ -360,8 +374,11 @@ function saveModelFile() {
   const m = buildModel(), name = fileStem(m) + '.json';
   download(name, 'application/json', JSON.stringify(m, null, 1) + '\n'); say(tr('file.saved', {name}));
 }
-/** Opens model text (JSON). Returns {ok, message?}. */
-function openModelText(text, name) {
+/** Opens model text (JSON or .evlm) in a new project tab (an untouched empty tab is reused). Returns {ok, message?}. */
+function openModelText(text, name, tabName) {
+  return projectTabs.open({name: tabName ?? name.replace(/\.(json|evlm|eevl)$/i, ''), load: () => openModelTextHere(text, name)});
+}
+function openModelTextHere(text, name) {
   try {
     if (text.length > MAX_FILE_BYTES) throw new Error(tr('file.tooBig', {mb: MAX_FILE_BYTES / 1048576}));
     const isText = /\.(evlm|eevl)$/i.test(name) || /^(\s|%[^\n]*\n)*model\b/.test(text);
@@ -388,7 +405,7 @@ function openModelText(text, name) {
   say(tr('file.opened', {name})); log(tr('file.opened', {name}));
   return {ok: true};
 }
-function newModelAction() { loadModel(newModel(), tr('file.newUndo')); say(tr('file.newDone')); }
+function newModelAction() { projectTabs.open({name: tr('tabs.untitled'), load: () => { loadModel(newModel(), tr('file.newUndo')); return {ok: true}; }}); say(tr('file.newDone')); }
 function fillExamples() {
   const sel = $('#example-select');
   sel.replaceChildren(el('option', {value: ''}, tr('tb.examples')), ...EXAMPLES.map((e) => el('option', {value: e.id}, tr('example.name.' + e.id))));
@@ -398,7 +415,7 @@ async function openExample(id) {
   const ex = EXAMPLES.find((e) => e.id === id); if (!ex) return {ok: false};
   const name = tr('example.name.' + id);
   say(tr('example.loading'));
-  try { const data = await fetchExample(ex); return openModelText(typeof data === 'string' ? data : JSON.stringify(data), ex.format === 'text' ? `${id}.evlm` : name); }
+  try { const data = await fetchExample(ex); return openModelText(typeof data === 'string' ? data : JSON.stringify(data), ex.format === 'text' ? `${id}.evlm` : name, name); }
   catch (e) { const message = String(e?.message ?? e); say(tr('example.error', {name, message})); log(tr('example.error', {name, message}), 'error'); return {ok: false, message}; }
 }
 
@@ -742,7 +759,7 @@ async function boot() {
   folder = createFolderPanel({host: $('#folder-body'), tr, extensions: ['.json', '.evlm'], getLang: () => lang, dbName: 'eevl-fast-sim', onOpen: (text, name) => openModelText(text, name), getSave: saveText4Folder});
 
   $('#palette-search').addEventListener('input', filterPalette); $('#cats-toggle').addEventListener('click', toggleAllCats);
-  stack.subscribe(syncHistory); stack.subscribe(() => probeLayer.redraw());
+  stack.subscribe(syncHistory); stack.subscribe(() => probeLayer.redraw()); stack.subscribe(() => projectTabs.markDirty());
   stack.subscribe(() => subPanel.renderExternal());
   view.svg.addEventListener('dblclick', () => {
     if (selectedKeys.length !== 1) return;

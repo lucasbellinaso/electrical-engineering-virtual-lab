@@ -161,7 +161,7 @@ block('abc2dq', ['abc', 'theta'], ['dq'], {prefix: 'PK', cat: 'math'});
 block('dq2abc', ['dq', 'theta'], ['abc'], {prefix: 'IPK', cat: 'math'});
 block('tf', ['u'], ['y'], {prefix: 'TF', cat: 'continuous', params: {num: txt('[1]'), den: txt('[1e-3 1]')}});
 block('ss', ['u'], ['y'], {prefix: 'SS', cat: 'continuous', params: {A: txt('[0 1; -100 -2]'), B: txt('[0; 1]'), C: txt('[1 0]'), D: txt('0'), x0: txt('0')}});
-block('integrator', ['u'], ['y'], {prefix: 'INT', cat: 'continuous', params: {x0: txt('0'), lower: txt('-inf'), upper: txt('inf')}});
+block('integrator', ['u'], ['y'], {prefix: 'INT', cat: 'continuous', params: {x0: txt('0'), lower: txt('-inf'), upper: txt('inf'), method: {...txt(''), since: true}}});
 block('dtf', ['u'], ['y'], {prefix: 'DTF', cat: 'discrete', params: {num: txt('[1]'), den: txt('[1 -0.5]'), Ts: num('1e-4', 's')}});
 block('dss', ['u'], ['y'], {prefix: 'DSS', cat: 'discrete', params: {A: txt('[0.9]'), B: txt('[1]'), C: txt('[1]'), D: txt('0'), x0: txt('0'), Ts: num('1e-4', 's')}});
 block('zoh', ['u'], ['y'], {prefix: 'ZOH', cat: 'discrete', params: {Ts: num('1e-4', 's')}, val: ['Ts', 's']});

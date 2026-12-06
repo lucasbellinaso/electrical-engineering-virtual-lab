@@ -55,9 +55,15 @@ export function buildDiagram({ model, previous = null, subs = {}, router = 'grid
   const fromWiring = documentFromWiring(comps, model.layout, model.wiring, registry);
   const sizeOf = (c) => { const s = getSpec(c.type, c.params) ?? getSubSpec(c.type) ?? DESC[c.type]; return { W: s?.W ?? 60, H: s?.H ?? 40 }; };
   const seedPriority = (c) => SEED[getSpec(c.type, c.params)?.cat] ?? 0;
-  const r = autoLayout({
+  const run = (kind) => autoLayout({
     registry, netlist: { components: comps }, previous: fromWiring ?? previous, positions: model.layout ?? {},
-    options: { sizeOf, groundTypes: GROUND_TYPES, referenceNames: REFERENCE_NAMES, seedPriority, router, domain: 'fastsim' },
+    options: { sizeOf, groundTypes: GROUND_TYPES, referenceNames: REFERENCE_NAMES, seedPriority, router: kind, domain: 'fastsim' },
   });
-  return { diagram: r.document, stats: r.stats, warnings: r.warnings };
+  let r, extra = [];
+  try { r = run(router); } catch (e) {
+    // the grid router can leave a wire touching a foreign pin (verification fails): retry with the simple pair router before giving up
+    if (router === 'pair') throw e;
+    try { r = run('pair'); extra = [`grid layout failed (${e.message}); simple routing used`]; } catch { throw e; }
+  }
+  return { diagram: r.document, stats: r.stats, warnings: [...r.warnings, ...extra] };
 }

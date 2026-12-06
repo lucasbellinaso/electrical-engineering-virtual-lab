@@ -173,3 +173,30 @@ export function locateOnPath(pts, p) {
 
 /** Normalized (non-negative size) rect from {x,y,width,height} or {x,y,w,h}. */
 export const asRect = (r) => ({x: r.x, y: r.y, width: r.width ?? r.w, height: r.height ?? r.h});
+
+/**
+ * SVG path data of `pts` (a full orthogonal polyline) with a small hop (half circle) wherever a HORIZONTAL segment crosses a vertical
+ * segment of another wire strictly inside both segments (so no connection exists there: a connection always ends a wire at that point).
+ * `others` = array of full polylines of the other wires. Only horizontal segments hop, so each crossing is drawn once.
+ */
+export function hopPathData(pts, others, r = 5) {
+  if (!pts.length) return '';
+  const verticals = [];
+  for (const o of others) for (let i = 1; i < o.length; i++) if (o[i].x === o[i - 1].x && o[i].y !== o[i - 1].y) verticals.push({x: o[i].x, y0: Math.min(o[i].y, o[i - 1].y), y1: Math.max(o[i].y, o[i - 1].y)});
+  let d = `M${pts[0].x},${pts[0].y}`;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    if (a.y === b.y && a.x !== b.x) {
+      const dir = b.x > a.x ? 1 : -1, lo = Math.min(a.x, b.x), hi = Math.max(a.x, b.x);
+      const xs = [...new Set(verticals.filter((v) => v.x - r > lo && v.x + r < hi && v.y0 < a.y && v.y1 > a.y).map((v) => v.x))].sort((p, q) => dir * (p - q));
+      let last = -Infinity;
+      for (const x of xs) {
+        if (Math.abs(x - last) < 2 * r) continue;   // crossings closer than a hop: leave the second one flat
+        last = x;
+        d += `L${x - dir * r},${a.y}A${r},${r} 0 0 ${dir > 0 ? 1 : 0} ${x + dir * r},${a.y}`;
+      }
+    }
+    d += `L${b.x},${b.y}`;
+  }
+  return d;
+}

@@ -8,12 +8,12 @@ import { createRegistry, fromJSON, computeNets } from '../editor/document.js';
 import { createFastsimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
 import { fastsimDomain, FASTSIM_ALIASES, normalizeComponent, LABEL_TYPES } from '../editor/domains/fastsim.js';
-import { BLOCKS, toVec } from './blocks.js';
+import { BLOCKS, toVec, INTEGRATION_METHODS } from './blocks.js';
 import { createNetwork } from './network.js';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
 
 export const MODEL_FORMAT = 'eevl-fastsim-model';
-export const DEFAULT_SIM = Object.freeze({ tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, eventQuant: 1 / 64, eventCacheLimit: 8192, autoDecimation: false });
+export const DEFAULT_SIM = Object.freeze({ tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, eventQuant: 1 / 64, eventCacheLimit: 8192, autoDecimation: false, integration: 'tustin' });
 const GROUND_NAMES = new Set(['0', 'gnd', 'GND']);
 
 const registry = createRegistry([fastsimDomain]);
@@ -282,6 +282,7 @@ export function validateModel(model, library) {
   else if (full.tStop / full.dt > 1e9) r.errors.push(`simulation: tStop/dt = ${(full.tStop / full.dt).toExponential(2)} passos excede o máximo de 1e9`);
   const posInt = (k) => { const v = full[k]; if (!Number.isInteger(v) || v < 1) r.errors.push(`simulation.${k} deve ser inteiro positivo (recebido ${JSON.stringify(v)})`); };
   for (const k of ['decimation', 'mechDecimation', 'thermalDecimation', 'cacheLimit', 'eventCacheLimit']) posInt(k);
+  if (!INTEGRATION_METHODS.includes(String(full.integration))) r.errors.push(`simulation.integration deve ser um de ${INTEGRATION_METHODS.join(', ')} (recebido ${JSON.stringify(full.integration)})`);
   if (!(full.eventQuant > 0 && full.eventQuant <= 1)) r.errors.push(`simulation.eventQuant deve estar em (0, 1] (recebido ${JSON.stringify(full.eventQuant)})`);
   return { ok: r.errors.length === 0, errors: r.errors, warnings: r.warnings, flat };
 }
@@ -477,8 +478,9 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   for (const b of blocks) {
     if (b.type === 'probe') record([String(b.comp.params.name || b.id)], b.inSig[0]);
     b.params = b.comp.params;
+    if (b.type === 'integrator' && String(b.params.method ?? '') === '') b.params = { ...b.params, method: sim.integration };   // no method on the block: follow simulation.integration
     b.S0 = undefined;
-    b.A = Array.isArray(b.params.args) ? b.params.args.map(toVecOrNum) : [];   // `args` do bloco script (avaliados pelo runner)
+    b.A = Array.isArray(b.params.args) ? b.params.args.map(toArgValue) : [];   // `args` do bloco script (avaliados pelo runner)
     if (b.type === 'script') {
       const st = String(b.params.state ?? '');
       if (st) {
@@ -491,17 +493,22 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   /* 2) ordenação topológica */
   const driverBlock = new Map();
   blocks.forEach((b, i) => b.outSig.forEach((s) => driverBlock.set(s, i)));
-  const indeg = blocks.map(() => 0), succ = blocks.map(() => []);
-  blocks.forEach((b, i) => {
-    if (!BLOCKS[b.type].feedthrough(b.params)) return;
-    for (const s of b.inSig) { const j = driverBlock.get(s); if (j !== undefined && j !== i) { succ[j].push(i); indeg[i]++; } else if (j === i) { indeg[i]++; } }
-  });
-  const order = [], q = [];
-  indeg.forEach((d, i) => { if (d === 0) q.push(i); });
-  while (q.length) { const i = q.shift(); order.push(i); for (const j of succ[i]) if (--indeg[j] === 0) q.push(j); }
-  if (order.length < blocks.length) {
-    const rest = blocks.filter((_, i) => !order.includes(i)).map((b) => b.id);
-    throw new Error(`fastsim: laço algébrico entre blocos: ${rest.join(', ')} (quebre o laço com integrator, tf, delay ou zoh)`);
+  let order;
+  for (;;) {
+    const indeg = blocks.map(() => 0), succ = blocks.map(() => []);
+    blocks.forEach((b, i) => {
+      if (!BLOCKS[b.type].feedthrough(b.params)) return;
+      for (const s of b.inSig) { const j = driverBlock.get(s); if (j !== undefined && j !== i) { succ[j].push(i); indeg[i]++; } else if (j === i) { indeg[i]++; } }
+    });
+    order = []; const q = [];
+    indeg.forEach((d, i) => { if (d === 0) q.push(i); });
+    while (q.length) { const i = q.shift(); order.push(i); for (const j of succ[i]) if (--indeg[j] === 0) q.push(j); }
+    if (order.length === blocks.length) break;
+    const rest = blocks.filter((_, i) => !order.includes(i));
+    // a Tustin integrator has a feedthrough of dt/2: inside a feedback loop it uses the predictive rule (current input estimated as 2u_{k-1} - u_{k-2}), one note per block
+    const demote = rest.filter((b) => b.type === 'integrator' && BLOCKS.integrator.method(b.params) === 'tustin');
+    if (!demote.length) throw new Error(`fastsim: laço algébrico entre blocos: ${rest.map((b) => b.id).join(', ')} (quebre o laço com integrator, tf, delay ou zoh)`);
+    for (const b of demote) { b.params = { ...b.params, method: 'predictive' }; warnings.push(`${b.id}: integrador em laço de realimentação usa Tustin preditivo (entrada atual estimada por 2u[k-1]-u[k-2]); defina method=predictive ou euler para silenciar`); }
   }
   const sorted = order.map((i) => blocks[i]);
 
@@ -783,4 +790,6 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   }
   return plan;
 }
+/** `args` of a script block keep their matrix shape (`number[][]` with more than one row or column reaches the function as a matrix); other values flatten as in toVecOrNum. */
+function toArgValue(v) { return Array.isArray(v) && Array.isArray(v[0]) && (v.length > 1 || v[0].length > 1) ? v.map((r) => r.slice()) : toVecOrNum(v); }
 function toVecOrNum(v) { if (typeof v === 'number') return v; const a = toVec(v); return a.length === 1 ? a[0] : a; }

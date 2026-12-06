@@ -9,6 +9,7 @@
  * @module fastsim/engine
  */
 import { BLOCKS, sigLength } from './blocks.js';
+import { createMultiStage } from './multistage.js';
 import { igbtConductionLoss, switchingEnergy, thermalParams, THERMAL_BIN } from './devices.js';
 
 /** Limite de números gravados (amostras × larguras) por simulação, ~400 MB em Float64. */
@@ -48,6 +49,7 @@ export function simulate(plan, { scriptHost, onProgress, signal, onLog, onChunk,
     return { B, state, ins: b.inSig.map((i) => sigs[i]), outs: b.outSig.map((i) => sigs[i]), type: b.type, pb: b };
   }).filter((b) => b.type !== 'probe');
   const updaters = inst.filter((b) => b.B.update);
+  const ms = createMultiStage(plan, inst, c, log);   // heun / rk4 / rosenbrock over the signal loop (null when no integrator asks for them)
 
   /* redes */
   const E = plan.elec, M = plan.mech, T = plan.therm;
@@ -261,6 +263,7 @@ export function simulate(plan, { scriptHost, onProgress, signal, onLog, onChunk,
       nr++;
     }
     if (k === N) break;
+    if (ms) ms.step();   // before the other updates: it evaluates the loop at the stage states and restores the base-step signals
     for (let i = 0; i < updaters.length; i++) { const b = updaters[i]; b.B.update(b.state, b.ins, c); }
     if (E) {
       fillElec(c.t);
