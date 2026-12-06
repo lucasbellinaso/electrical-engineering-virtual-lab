@@ -1,7 +1,7 @@
 // Small code editor of the Scripts tab: CodeMirror 6 (vendored, same copy as the Script Studio) with the Octave/MATLAB highlighting mode,
 // mounted in a ShadowRoot (the page CSP `style-src 'self'` blocks <style> injected into the document; a ShadowRoot uses adoptedStyleSheets).
 // Falls back to a monospace <textarea> with the same API when CodeMirror cannot load.
-// API: {kind, getText, setText(text), focus, setLabel(text), destroy}. Colours follow the theme tokens (--ink, --paper, --blue...).
+// API: {kind, getText, setText(text), focus, reveal(from, to), setLabel(text), destroy}  (reveal: select the range and scroll it into view). Colours follow the theme tokens (--ink, --paper, --blue...).
 const CM_URL = '../../assets/vendor/codemirror/index.js';
 
 export async function createCodeEditor({host, label, text = '', onChange = () => {}}) {
@@ -55,6 +55,7 @@ function createCodeMirror({host, label, text, onChange}, cm) {
     getText: () => view.state.doc.toString(),
     setText(t) { view.dispatch({changes: {from: 0, to: view.state.doc.length, insert: t}, annotations: programmatic.of(true)}); },
     focus: () => view.focus(),
+    reveal(from, to) { view.dispatch({selection: {anchor: from, head: to}, effects: EditorView.scrollIntoView(from, {y: 'center'})}); view.focus(); },
     refresh: () => view.requestMeasure(),
     setLabel(l) { view.dispatch({effects: labelComp.reconfigure(attrs(l))}); },
     destroy() { view.destroy(); },
@@ -67,5 +68,7 @@ function createTextarea({host, label, text, onChange}) {
   if (label) ta.setAttribute('aria-label', label);
   ta.addEventListener('input', onChange);
   host.append(ta);
-  return {kind: 'textarea', getText: () => ta.value, setText(t) { ta.value = t; }, focus: () => ta.focus(), refresh() {}, setLabel(l) { ta.setAttribute('aria-label', l); }, destroy() { ta.remove(); }};
+  return {kind: 'textarea', getText: () => ta.value, setText(t) { ta.value = t; }, focus: () => ta.focus(),
+    reveal(from, to) { ta.focus(); ta.setSelectionRange(from, to); const line = ta.value.slice(0, from).split('\n').length - 1; ta.scrollTop = Math.max(0, line * 19 - ta.clientHeight / 2); },
+    refresh() {}, setLabel(l) { ta.setAttribute('aria-label', l); }, destroy() { ta.remove(); }};
 }

@@ -6,17 +6,19 @@
 .fs-arrow{fill:var(--fs-sig);stroke:none}.fs-fill{fill:currentColor;stroke:none}.fs-bar{fill:currentColor;fill-opacity:.12}.fs-thin{stroke-width:1}
 .fs-text{font-family:"Segoe UI",Arial,sans-serif}
 .ce-pal svg{width:64px;height:40px}
-/* palette: categories */
-.fs-palette{display:flex;flex-direction:column;gap:10px}
-.fs-cat h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:2px 0 6px}
+/* palette: collapsible categories */
+.fs-palette{display:flex;flex-direction:column;gap:4px}
+.fs-cat h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0}
+.fs-cat-btn{display:flex;align-items:center;gap:6px;width:100%;min-height:32px;padding:2px 4px;border:0;border-radius:5px;background:transparent;color:inherit;font:inherit;text-transform:inherit;letter-spacing:inherit;text-align:left;cursor:pointer}
+.fs-cat-btn:hover{background:var(--blue-soft)}.fs-cat-btn:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.fs-cat-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fs-cat-count{font-size:11px;padding:0 6px;border-radius:9px;background:var(--line);color:var(--muted)}
+.fs-cat-ico{display:flex}.fs-cat-ico .ce-ficon{width:14px;height:14px}
+.fs-cat .ce-palette-list{margin:2px 0 8px}
+.fs-cat-all{margin-left:auto}
 .fs-cat[hidden]{display:none}
-/* right dock: tabs + panes */
 .fs-tabs{padding-top:4px}
 .fs-pane{padding:8px 10px}
 .fs-pane [role=tabpanel][hidden]{display:none}
-.ce-dock-right>#panel-netlist{flex:1 1 0}
-.ce-dock-right>#panel-op{flex:1 1 0}
-.ce-dock-right>#panel-netlist.is-collapsed,.ce-dock-right>#panel-op.is-collapsed{flex:0 0 auto}
 /* model tables */
 .fs-field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
 .fs-field label,.fs-sec h3{font-size:13px;font-weight:700}
@@ -84,7 +86,7 @@
 .fs-stats-table td{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;padding:2px 0}
 .fs-stats ul{margin:2px 0;padding-left:18px;font:11.5px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace}
 /* figures of the post script: the plots need room (subplot grids); the dock panel scrolls */
-#fig-host .s-fig-body{min-height:min(70vh,560px)}
+#fig-host .s-fig-body{min-height:120px}
 
 /* submodels: breadcrumb, list, external layout */
 .fs-crumb{display:flex;align-items:center;gap:4px;padding:2px 6px;min-height:28px;flex-wrap:wrap}
@@ -98,3 +100,84 @@
 .fs-err[role=alert]{color:#ba3535;font-size:12px}
 .fs-ext{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}.fs-ext h4{margin:0 0 2px;font-size:13px}
 .fs-exttable select,.fs-exttable input{width:100%;box-sizing:border-box;min-height:28px}
+
+/* ---- desktop layout (Script Studio's arrangement): left = folder / components / model / inspector, centre = diagram + Command Window, right = workspace + figures ---- */
+.fs-main{gap:0}
+.fs-dock-left,.fs-dock-right{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--paper);border:1px solid var(--line);border-radius:8px}
+.fs-dock-left{flex:0 0 var(--ce-w-left,320px)}.fs-dock-right{flex:0 0 var(--ce-w-right,360px)}
+.fs-dock-head{border-bottom:1px solid var(--line);padding:2px 6px 2px 12px}.fs-dock-head h2{font-size:13px}.fs-dock-head .ce-collapse{min-width:30px;min-height:30px}
+.fs-dock-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:6px}
+.fs-sect{flex:0 0 auto;min-height:0}
+#panel-folder{flex:0 0 var(--ce-h-folder,120px)}#panel-components{flex:0 0 var(--ce-h-comp,220px)}
+#panel-model{flex:1 1 260px;min-height:150px}#panel-inspector{flex:0 0 auto;max-height:45%}
+.fs-sect.is-collapsed{flex:0 0 auto!important;min-height:0!important}
+.model-collapsed #panel-components:not(.is-collapsed){flex:1 1 var(--ce-h-comp,220px)}
+.folder-collapsed #split-folder,.components-collapsed #split-comp,.model-collapsed #split-comp,.console-collapsed #split-console{display:none}
+.fs-sect .ce-panel-head{padding:2px 6px 2px 10px}.fs-sect .ce-panel-head h2{font-size:13px;flex:1 1 auto}
+.fs-sect .ce-collapse{min-width:30px;min-height:30px}
+.fs-sect .ce-panel-body{padding:6px 8px}
+.fs-col-center{flex:1 1 0;display:flex;flex-direction:column;min-width:0;min-height:0}
+.fs-console-panel{flex:0 0 var(--ce-h-console,180px)}.fs-console-panel.is-collapsed{flex:0 0 auto}
+.fs-console-panel .ce-panel-head{padding:2px 6px 2px 12px}.fs-console-panel .ce-panel-head h2{flex:1 1 auto;font-size:13px}
+.fs-head-actions{display:flex;gap:6px}.fs-mini{min-height:28px;min-width:0;padding:2px 10px;font-size:12px}
+.fs-console-wrap{flex:1 1 auto;min-height:0;display:flex;gap:8px;padding:6px 8px}
+.ce-panel.is-collapsed>.fs-console-wrap{display:none}
+.fs-console-wrap .fs-console{flex:1 1 0;min-width:0;min-height:0;max-height:none;overflow:auto}
+.fs-console-wrap .fs-stats{flex:0 0 min(300px,40%);margin:0;overflow:auto}
+.fs-dock-right>.fs-dock-head{justify-content:flex-start}
+.fs-dock-right>.fs-dock-head h2{flex:1 1 auto}
+.fs-dock-right .fs-dock-body{overflow:hidden;padding:6px}
+#panel-workspace{flex:0 0 var(--ce-h-ws,210px);min-height:0}
+.fs-ws-scroll{flex:1 1 auto;min-height:0;overflow:auto}
+.fs-ws{width:100%;border-collapse:collapse;font-size:12.5px}
+.fs-ws thead th{position:sticky;top:0;background:var(--soft);text-align:left;font-weight:600;font-size:11.5px;color:var(--muted);padding:4px 8px;border-bottom:1px solid var(--line)}
+.fs-ws td,.fs-ws tbody th{padding:3px 8px;border-bottom:1px solid var(--line);text-align:left;font-weight:400;white-space:nowrap}
+.fs-ws .fs-num{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;text-align:right}
+.fs-ws thead th:nth-child(n+3){text-align:right}
+.fs-ws tbody tr.is-signal{cursor:pointer}.fs-ws tbody tr:hover{background:var(--blue-soft)}
+.fs-ws tbody tr[aria-selected=true]{background:var(--blue-soft);box-shadow:inset 3px 0 0 var(--blue)}
+.fs-ws tbody tr:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.fs-ws-name{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-weight:600!important}
+.fs-ws-kind{display:inline-block;width:1.2em;color:var(--muted);font-weight:700}.fs-ws-signal{color:var(--blue)}
+.fs-figs{flex:1 1 0;min-height:140px;display:flex;flex-direction:column;margin-top:0}
+.fs-figs>.s-figs-panel{flex:1;min-height:0}
+.fs-figs:not(:has(.has-figs)) .s-fig-tabbar{display:none}
+.right-collapsed .fs-dock-right{flex:0 0 44px;min-width:44px;margin-left:8px}
+.right-collapsed .fs-dock-right .fs-dock-body,.right-collapsed .fs-dock-right .fs-dock-head h2,.left-collapsed .fs-dock-left .fs-dock-body{display:none}
+.right-collapsed .fs-dock-right .fs-dock-head{padding:6px;justify-content:center}.right-collapsed #split-right{display:none}
+.left-collapsed .fs-dock-left .fs-dock-head{border-bottom:0}
+/* folder panel (assets/js/ui/folder-panel.js) */
+.fs-folder-bar{flex-wrap:wrap;gap:2px}.fs-folder-btn{min-width:34px;min-height:34px;padding:4px}.fs-folder-btn .ce-icon{width:20px;height:20px}
+.fs-folder-h{margin:6px 0 2px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.fs-flist{list-style:none;margin:0;padding:0}.fs-fitem-row{display:flex;align-items:center}.fs-fitem-row .ce-fitem{flex:1 1 auto}
+.fs-fdel{font-size:16px}.fs-fdel:hover{color:#ba3535}
+/* inspector docked in the left column */
+.fs-insp-body{overflow:auto}
+.fs-insp-body .eev-inspector{position:static;width:auto;max-height:none;overflow:visible;border:0;border-radius:0;padding:0;background:transparent;box-shadow:none}
+.fs-insp-body .eev-inspector-form{display:block}
+.fs-insp-body .eev-inspector-head{cursor:default;margin-bottom:8px;padding:2px 0;background:transparent;border:0}
+.fs-insp-body .eev-field{grid-template-columns:minmax(80px,38%) minmax(0,1fr);align-items:center;column-gap:8px;margin-bottom:6px}
+.fs-insp-body .eev-field>.eev-field-error{grid-column:2}
+.fs-insp-body .eev-actions{justify-content:flex-end}
+@media(max-width:900px){
+  .fs-dock-left,.fs-dock-right{display:none;border:0;border-radius:0}
+  .fs-col-center{display:contents}
+  .fs-dock-head{display:none}
+  .fs-dock-body{padding:0;overflow:auto}
+  .ce-main .fs-sect{display:none}
+  .ce-main[data-panel=parts] .fs-dock-left,.ce-main[data-panel=model] .fs-dock-left{display:flex;flex:1 1 0;min-height:0;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+  .ce-main[data-panel=parts] #panel-folder,.ce-main[data-panel=parts] #panel-components{display:flex;flex:0 0 auto;border-radius:0;border-width:0 0 1px}
+  .ce-main[data-panel=parts] #panel-folder{max-height:40%}
+  .ce-main[data-panel=parts] #panel-components{flex:1 0 auto}
+  .ce-main[data-panel=model] #panel-model{display:flex;flex:1 0 auto;border-width:0}
+  .ce-main[data-panel=ws] .fs-dock-right{display:flex;flex:1 1 0;min-height:0}
+  .ce-main[data-panel=ws] .fs-dock-body{display:flex;overflow:hidden;padding:0}
+  .ce-main[data-panel=ws] #panel-workspace{display:flex;flex:0 0 38%;border-width:0 0 1px;border-radius:0}
+  .ce-main[data-panel=ws] .fs-figs{flex:1 1 0}
+  .ce-main[data-panel=console] #panel-console{display:flex;flex:1 1 0;min-height:0;border:0;border-radius:0}
+  .fs-console-wrap{flex-direction:column}.fs-console-wrap .fs-stats{flex:0 0 auto}
+  .ce-panel.is-collapsed>.fs-console-wrap{display:flex}.ce-panel.is-collapsed>.ce-ltabs{display:flex}
+  .fs-head-actions .fs-mini{min-height:40px}
+  .left-collapsed .fs-dock-left,.right-collapsed .fs-dock-right{margin:0;min-width:0}
+}
+.fs-col-center>.ce-center{overflow:hidden}

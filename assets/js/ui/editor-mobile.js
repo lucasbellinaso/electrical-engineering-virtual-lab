@@ -7,8 +7,8 @@ export const PHONE_QUERY = '(max-width: 900px)';
 const VIEWS = ['canvas', 'parts', 'netlist', 'op'];
 const SECONDARY = ['act-mirror', 'act-flip-v', 'act-zoom-out', 'act-zoom-in', 'act-example'];
 
-/** Options let other apps (Fast Sim) reuse the pattern with their own ids: secondary = ids moved into the popover, runButton = id clicked by the menu's run item. */
-export function initMobile({layout, view, secondary = SECONDARY, runButton = 'run-op'}) {
+/** Options let other apps (Fast Sim) reuse the pattern with their own ids: secondary = ids moved into the popover, runButton = id clicked by the menu's run item, views = the bottom-tab targets, runView = the view shown after Run. */
+export function initMobile({layout, view, secondary = SECONDARY, runButton = 'run-op', views = VIEWS, runView = 'op'}) {
   const $ = (id) => document.getElementById(id);
   const mq = matchMedia(PHONE_QUERY);
   const tabs = [...document.querySelectorAll('.ce-tab')];
@@ -64,7 +64,7 @@ export function initMobile({layout, view, secondary = SECONDARY, runButton = 'ru
 
   let current = 'canvas';
   function showPanel(name, {focus = false} = {}) {
-    if (!VIEWS.includes(name)) return;
+    if (!views.includes(name)) return;
     current = name; layout.dataset.panel = name;
     for (const t of tabs) { const on = t.dataset.target === name; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; }
     if (focus) tabs.find((t) => t.dataset.target === name)?.focus();
@@ -78,7 +78,7 @@ export function initMobile({layout, view, secondary = SECONDARY, runButton = 'ru
     });
   }
   // Run OP from the menu: results live in the OP view.
-  $('menu-run-op').addEventListener('click', () => { $(runButton).click(); showPanel('op'); });
+  $('menu-run-op').addEventListener('click', () => { $(runButton).click(); showPanel(runView); });
   // Inspector: a sheet over the canvas while the canvas view is shown (CSS keys on [data-panel=canvas] and the panel's content).
   function onInspectorChange(open) { layout.dataset.sheet = open ? 'open' : ''; if (open && mq.matches && current !== 'canvas') showPanel('canvas'); }
 

@@ -9,8 +9,11 @@ import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1
 import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.90';
 import {tranWaveformSpec} from '../../assets/js/circuits/analysis-figures.js';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.136';
-import {initShell, SPEC} from '../../assets/js/ui/editor-shell.js?v=1.1.136';
-import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.136';
+import {initDockShell} from '../../assets/js/ui/editor-shell.js?v=1.1.136';
+import {initMobile, PHONE_QUERY} from '../../assets/js/ui/editor-mobile.js?v=1.1.136';
+import {createFolderPanel} from '../../assets/js/ui/folder-panel.js?v=1.1.136';
+import {summarizeSignals, signalSeries} from '../../assets/js/fastsim/workspace-summary.js';
+import {createWorkspacePanel} from './workspace-panel.js?v=1.1.136';
 import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.136';
 import {createModelPanel} from './model-panel.js?v=1.1.136';
 import {createCodeEditor} from './code-editor.js?v=1.1.136';
@@ -65,7 +68,7 @@ function applyTheme(v) { document.documentElement.dataset.theme = v === 'auto' ?
 const registry = createFastsimRegistry();
 const doc = createDocument({domain: FASTSIM_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
-let view, shell, mobile, figures, modelPanel, subPanel, codeEditor, textEditor, textDirty = false, textConfirm = null, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
+let view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, textDirty = false, textConfirm = null, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
 
 const typeLabel = (name) => { const s = tr('type.' + name); return s === 'type.' + name ? registry.getType(name).label : s; };
 const defaultParams = (d) => Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]));
@@ -76,36 +79,35 @@ function previewSvg(name) {
   svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false'); svg.append(out.node);
   return svg;
 }
+const CAT_KEY = 'eevl-fast-sim-categories';
+/** Collapsed categories {id: true}; remembered per viewer. Without a saved state only the first category is open. */
+let catState = (() => { try { const o = JSON.parse(store.get(CAT_KEY)); if (o && typeof o === 'object') return o; } catch { /* default */ } return null; })();
+const saveCats = () => store.set(CAT_KEY, JSON.stringify(catState));
+function addCategory(box, id, title, items) {
+  const sec = el('section', {class: 'fs-cat', 'data-cat': id}), grid = el('div', {class: 'ce-palette-list', id: 'fs-grid-' + id});
+  const h = el('h3'), b = el('button', {type: 'button', class: 'fs-cat-btn', 'aria-controls': grid.id, 'aria-expanded': 'true', id: 'fs-cat-' + id});
+  b.append(el('span', {class: 'fs-cat-ico'}), el('span', {class: 'fs-cat-name'}, title), el('span', {class: 'fs-cat-count'}, String(items.length)));
+  b.addEventListener('click', () => { catState[id] = !catState[id]; saveCats(); applyCats(); });
+  h.append(b); sec.append(h, grid);
+  for (const {name, label} of items) {
+    const p = el('button', {type: 'button', class: 'ce-pal', 'data-type': name, 'aria-pressed': String(activeType === name)});
+    try { p.append(previewSvg(name)); } catch (e) { console.warn('preview', name, e); }
+    p.append(el('span', {}, label));
+    p.addEventListener('click', () => { activeType = name; view.setTool('insert', {type: name, keep: !mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
+    grid.append(p);
+  }
+  box.append(sec);
+}
 function buildPalette() {
   const box = $('#palette'); box.replaceChildren();
-  for (const cat of FASTSIM_CATEGORIES) {
-    const sec = el('section', {class: 'fs-cat', 'data-cat': cat.id, 'aria-labelledby': 'fs-cat-' + cat.id}), grid = el('div', {class: 'ce-palette-list'});
-    sec.append(el('h3', {id: 'fs-cat-' + cat.id}, tr('cat.' + cat.id)), grid);
-    for (const name of cat.types) {
-      const b = el('button', {type: 'button', class: 'ce-pal', 'data-type': name, 'aria-pressed': String(activeType === name)});
-      try { b.append(previewSvg(name)); } catch (e) { console.warn('preview', name, e); }
-      b.append(el('span', {}, typeLabel(name)));
-      b.addEventListener('click', () => { activeType = name; view.setTool('insert', {type: name, keep: !mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
-      grid.append(b);
-    }
-    box.append(sec);
-  }
+  if (!catState) catState = Object.fromEntries(FASTSIM_CATEGORIES.slice(1).map((c) => [c.id, true]));
+  for (const cat of FASTSIM_CATEGORIES) addCategory(box, cat.id, tr('cat.' + cat.id), cat.types.map((name) => ({name, label: typeLabel(name)})));
   const subKeys = Object.keys(model.submodels ?? {}).filter((k) => registry.hasType(subTypeName(k)));
-  if (subKeys.length) {
-    const sec = el('section', {class: 'fs-cat', 'data-cat': 'submodels', 'aria-labelledby': 'fs-cat-submodels'}), grid = el('div', {class: 'ce-palette-list'});
-    sec.append(el('h3', {id: 'fs-cat-submodels'}, tr('cat.submodels')), grid);
-    for (const k of subKeys) {
-      const name = subTypeName(k), b = el('button', {type: 'button', class: 'ce-pal', 'data-type': name, 'aria-pressed': String(activeType === name)});
-      try { b.append(previewSvg(name)); } catch (e) { console.warn('preview', name, e); }
-      b.append(el('span', {}, k));
-      b.addEventListener('click', () => { activeType = name; view.setTool('insert', {type: name, keep: !mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
-      grid.append(b);
-    }
-    box.append(sec);
-  }
+  if (subKeys.length) addCategory(box, 'submodels', tr('cat.submodels'), subKeys.map((k) => ({name: subTypeName(k), label: k})));
   filterPalette();
 }
 const fold = (x) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+/** The search filters across every category (and opens the ones with matches without touching the saved state). */
 function filterPalette() {
   const q = fold($('#palette-search').value.trim());
   let shown = 0;
@@ -115,6 +117,22 @@ function filterPalette() {
     sec.hidden = !any; shown += any;
   }
   $('#palette-none').hidden = shown > 0;
+  applyCats();
+}
+function applyCats() {
+  const searching = $('#palette-search').value.trim() !== '';
+  for (const sec of document.querySelectorAll('.fs-cat')) {
+    const closed = !searching && !!catState[sec.dataset.cat], b = sec.querySelector('.fs-cat-btn');
+    sec.querySelector('.ce-palette-list').hidden = closed; b.setAttribute('aria-expanded', String(!closed)); sec.classList.toggle('is-closed', closed);
+    b.firstElementChild.replaceChildren(strokeIcon(closed ? 'chevron-right' : 'chevron-down', {className: 'ce-ficon'}));
+  }
+  const all = document.querySelectorAll('.fs-cat'), anyOpen = [...all].some((s) => !catState[s.dataset.cat]);
+  const t = $('#cats-toggle'); t.dataset.state = anyOpen ? 'open' : 'closed';
+}
+function toggleAllCats() {
+  const anyOpen = [...document.querySelectorAll('.fs-cat')].some((s) => !catState[s.dataset.cat]);
+  for (const s of document.querySelectorAll('.fs-cat')) catState[s.dataset.cat] = anyOpen;
+  saveCats(); applyCats();
 }
 function markPalette() { for (const b of document.querySelectorAll('.ce-pal')) b.setAttribute('aria-pressed', String(b.dataset.type === activeType)); }
 function syncToolButtons() {
@@ -435,7 +453,7 @@ function showResults(result) {
   }
   let any = direct.length > 0 || ops.length > 0;
   if (close.length) figures.apply({type: 'fig', ops: close, current: 0});
-  shownFigs = [];
+  shownFigs = []; wsFig = 0;
   for (const m of direct) { figures.apply(m); for (const o of m.ops ?? []) if (o.op === 'set') shownFigs.push(o.id); }
   if (ops.length) { figures.apply({type: 'fig', ops, current: ops.findLast((o) => o.op === 'set')?.id ?? 0}); for (const o of ops) if (o.op === 'set') shownFigs.push(o.id); }
   if (!any && result.t && result.signals) {
@@ -457,7 +475,7 @@ async function runSimulation() {
   const m = buildModel(), check = checkModel(m);
   if (!check.ok) { const text = tr('run.invalid', {message: check.message}); say(text); log(text, 'error'); return; }
   const id = ++runId, t0 = performance.now(), recs = [], cut = {count: 0, max: 0};
-  $('#run-stats').hidden = true;
+  $('#run-stats').hidden = true; wsPanel.clear(); lastResult = null;
   setRunning(true); say(tr('run.starting')); log(tr('run.starting'));
   try { const head = await fetch(WORKER_URL, {method: 'HEAD', cache: 'no-cache'}); if (!head.ok) throw new Error(`HTTP ${head.status}`); }
   catch (e) { const text = tr('run.noWorker', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); setRunning(false); return; }
@@ -488,7 +506,7 @@ async function runSimulation() {
       showStats(msg.stats, recs);
       say(tr('run.done', {ms, points})); log(tr('run.done', {ms, points}));
       if (msg.stats) log(tr('run.stats', {stats: JSON.stringify(msg.stats)}));
-      selectTab('out', 'results'); if (mobile?.isPhone()) mobile.showPanel('op');
+      showWorkspace(msg); if (mobile?.isPhone()) mobile.showPanel('ws');
       window.__fastSimLastResult = msg;
     }
   };
@@ -521,18 +539,103 @@ function selectTab(group, key) {
   if (t) tabLists[group].select(t);
 }
 
-// ---------- inspector window (floating non-modal dialog on the selected component) ----------
+// ---------- inspector: docked in the left column (a bottom sheet over the canvas on phones) ----------
 function mountInspector() {
-  const insp = view.inspector, root = insp.element, win = el('dialog', {class: 'ce-win ce-insp-win', 'aria-label': tr('inspector.title')});
-  win.append(root); document.body.append(win);
-  const place = () => {
-    const r = win.getBoundingClientRect(), cv = $('#canvas').getBoundingClientRect();
-    win.style.left = `${Math.max(4, Math.min(innerWidth - r.width - 4, cv.right - r.width - 14))}px`; win.style.top = `${Math.max(4, cv.top + 14)}px`;
+  const insp = view.inspector, root = insp.element, host = $('#insp-host'), empty = $('#insp-empty');
+  const win = el('dialog', {class: 'ce-win ce-insp-win', 'aria-label': tr('inspector.title')});
+  document.body.append(win);
+  const phone = matchMedia(PHONE_QUERY);
+  const place = () => { const into = phone.matches ? win : host; if (root.parentNode !== into) into.append(root); sync(); };
+  const sync = () => {
+    const open = !root.hidden;
+    if (phone.matches) { empty.hidden = true; if (open && !win.open) win.show(); else if (!open && win.open) win.close(); }
+    else { if (win.open) win.close(); empty.hidden = open; }
   };
   const show = insp.show;
-  insp.show = (id) => { if (!win.open) { const was = document.activeElement; win.show(); was?.focus?.({preventScroll: true}); } show(id); if (root.hidden) win.close(); else place(); };
-  new MutationObserver(() => { const open = !root.hidden; if (open && !win.open) win.show(); else if (!open && win.open) win.close(); if (open) place(); }).observe(root, {attributes: true, attributeFilter: ['hidden']});
+  insp.show = (id) => { if (phone.matches && !win.open) { const was = document.activeElement; win.show(); was?.focus?.({preventScroll: true}); } show(id); if (phone.matches && root.hidden) win.close(); };
+  new MutationObserver(sync).observe(root, {attributes: true, attributeFilter: ['hidden']});
   win.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); win.querySelector('.eev-inspector-x')?.click(); } });
+  phone.addEventListener('change', place);
+  place();
+}
+
+// ---------- workspace: init variables and recorded signals; click plots ----------
+/** Plots the named signals of the last run in the Figures panel: replaces the workspace figure (or opens a new one). */
+function plotSignals(names, {fresh = false} = {}) {
+  const r = lastResult; if (!r?.signals) return;
+  const nodes = [], volts = {};
+  for (const n of names) for (const {label, y} of signalSeries(n, r.signals[n])) { nodes.push(label); volts[label] = y; }
+  if (!nodes.length) return;
+  const open = shownFigs.length ? Math.max(...shownFigs) : 0;
+  if (fresh || !wsFig) { wsFig = Math.max(open, nextFig - 1) + 1; nextFig = wsFig + 1; shownFigs.push(wsFig); }
+  const id = wsFig;
+  const {spec} = tranWaveformSpec({nodes, time: r.t, nodeVoltages: volts}, {id, labels: {time: tr('run.timeAxis'), volt: '', title: names.join(', ')}});
+  figures.apply({type: 'fig', ops: [{op: 'set', id, spec: {...spec, id}}], current: id});
+  if (mobile?.isPhone()) mobile.showPanel('ws');
+}
+function showWorkspace(msg) {
+  lastResult = msg; wsFig = 0;
+  wsPanel.setRows([...(msg.workspace ?? []), ...summarizeSignals(msg.t, msg.signals)]);
+}
+
+// ---------- script block -> its function definition ----------
+const SAMPLED_FN = new Set(['nl_resistor', 'sat_inductor', 'nl_capacitor']);
+/** Name of the user function a block calls (script blocks; sampled nonlinear blocks in `fn` mode), or null. */
+function scriptFnAt(key) {
+  const c = key?.startsWith('c:') ? doc.getComponent(key.slice(2)) : null;
+  if (!c) return null;
+  if (c.type === 'script' || (SAMPLED_FN.has(c.type) && c.params.mode === 'fn')) return String(c.params.fn ?? 'myfn');
+  return null;
+}
+/** Opens Model > Scripts > functions, scrolled to `function ... fn(` with the name selected. */
+function openScriptFunction(fn) {
+  shell.expand('left'); shell.expand('model'); mobile?.showPanel('model');
+  selectTab('edit', 'scripts');
+  const list = tabLists.scripts; list.select(list.tabs.find((t) => t.dataset.script === 'functions'));
+  const text = codeEditor.getText(), esc = fn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = new RegExp(`^[ \\t]*function\\b[^\\n]*?\\b(${esc})\\s*\\(`, 'm').exec(text);
+  if (!m) { say(tr('script.fnMissing', {name: fn})); return false; }
+  const from = m.index + m[0].lastIndexOf(m[1] + '(') , to = from + fn.length;
+  codeEditor.refresh(); codeEditor.reveal(from, to); say(tr('script.fnOpened', {name: fn}));
+  return true;
+}
+function copyConsole() {
+  const text = $('#console-out').textContent;
+  navigator.clipboard?.writeText(text).then(() => say(tr('console.copied')), () => say(tr('console.copyFailed')));
+}
+/** What the Folder panel saves: the model JSON, or the .evlm text when the open file is a text model. */
+function saveText4Folder(name) {
+  const m = buildModel();
+  if (name && /\.evlm$/i.test(name)) return {name, text: printModelText(m, printOpts())};
+  return {name: fileStem(m) + '.json', text: JSON.stringify(m, null, 1) + '\n'};
+}
+
+// ---------- layout: folder / components / model / inspector on the left, canvas + console in the middle, workspace / figures on the right ----------
+const LAYOUT_SPEC = Object.freeze({
+  sizes: {left: {def: 320, min: 220, max: 760}, right: {def: 360, min: 240, max: 820}, console: {def: 180, min: 70, max: 620}, ws: {def: 210, min: 90, max: 640}, folder: {def: 120, min: 70, max: 520}, comp: {def: 220, min: 90, max: 720}},
+  panels: ['left', 'right', 'console', 'folder', 'components', 'model', 'inspector'],
+});
+function initFastSimShell() {
+  const MIN_CENTER = 320, RAIL = 44, SPLIT = 8, layout = $('#ce-layout');
+  const side = (name) => (st) => (st.collapsed[name] ? RAIL : st.sizes[name]);
+  const col = () => $('#dock-left-body').clientHeight;
+  return initDockShell({layout, store, tr, storageKey: 'eevl-fast-sim-layout-v2', spec: LAYOUT_SPEC,
+    splits: {
+      left: {axis: 'x', sign: 1, cssVar: '--ce-w-left', el: $('#split-left'), total: () => layout.clientWidth, reserved: (st) => side('right')(st) + MIN_CENTER + 2 * SPLIT, disabled: (st) => st.collapsed.left},
+      right: {axis: 'x', sign: -1, cssVar: '--ce-w-right', el: $('#split-right'), total: () => layout.clientWidth, reserved: (st) => side('left')(st) + MIN_CENTER + 2 * SPLIT, disabled: (st) => st.collapsed.right},
+      console: {axis: 'y', sign: -1, cssVar: '--ce-h-console', el: $('#split-console'), total: () => $('#col-center').clientHeight, reserved: () => 300 + SPLIT, disabled: (st) => st.collapsed.console},
+      ws: {axis: 'y', sign: 1, cssVar: '--ce-h-ws', el: $('#split-ws'), total: () => $('#dock-right-body').clientHeight, reserved: () => 150 + SPLIT},
+      folder: {axis: 'y', sign: 1, cssVar: '--ce-h-folder', el: $('#split-folder'), total: col, reserved: () => 160 + 2 * SPLIT, disabled: (st) => st.collapsed.folder},
+      comp: {axis: 'y', sign: 1, cssVar: '--ce-h-comp', el: $('#split-comp'), total: col, reserved: () => 160 + 2 * SPLIT, disabled: (st) => st.collapsed.components || st.collapsed.model},
+    },
+    panels: Object.fromEntries([
+      ['left', 'dock-left', 'leftDock', ['chevron-left', 'chevron-right']], ['right', 'dock-right', 'rightDock', ['chevron-right', 'chevron-left']],
+      ['console', 'panel-console', 'console.title', ['down', 'chevron-right']], ['folder', 'panel-folder', 'folder.title', ['down', 'chevron-right']],
+      ['components', 'panel-components', 'palette', ['down', 'chevron-right']], ['model', 'panel-model', 'netlist', ['down', 'chevron-right']],
+      ['inspector', 'panel-inspector', 'inspector.title', ['down', 'chevron-right']],
+    ].map(([n, id, titleKey, icons]) => [n, {button: $('#collapse-' + n), el: $('#' + id), titleKey, icons, layoutClass: n + '-collapsed'}])),
+    onResize: () => codeEditor?.refresh(),
+  });
 }
 
 // ---------- boot ----------
@@ -548,10 +651,10 @@ async function boot() {
 
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, onSelection: (keys) => { selectedKeys = keys; }});
   view.svg.addEventListener('eev-tool', syncToolButtons);
+  mobile = initMobile({layout: $('#ce-layout'), view, secondary: ['act-new', 'act-open-file', 'act-save-file', 'example-select', 'act-mirror', 'act-zoom-out', 'act-zoom-in'], runButton: 'run-sim',
+    views: ['canvas', 'parts', 'model', 'ws', 'console'], runView: 'ws'});
   mountInspector();
-  const shellSpec = {...SPEC, sizes: {...SPEC.sizes, right: {...SPEC.sizes.right, def: 460}}};   // the right dock holds tables and code: wider than the circuit editor's by default
-  shell = initShell({layout: $('#ce-layout'), store, storageKey: 'eevl-fast-sim-layout', spec: shellSpec, tr});
-  mobile = initMobile({layout: $('#ce-layout'), view, secondary: ['act-new', 'act-open-file', 'act-save-file', 'example-select', 'act-mirror', 'act-zoom-out', 'act-zoom-in'], runButton: 'run-sim'});
+  shell = initFastSimShell();
   buildPalette(); syncHistory();
 
   modelPanel = createModelPanel({host: $('#pane-model'), tr, onChange: () => {}});
@@ -560,20 +663,25 @@ async function boot() {
   renderCrumb();
   showSimFields();
   initTabs('edit', $('[data-tabs=edit]'), (t) => { if (t.id === 'tab-scripts') codeEditor?.refresh(); if (t.id === 'tab-text') { if (!textDirty && !path.length) { try { textEditor.setText(printModelText(buildModel(), printOpts())); } catch (e) { say(String(e?.message ?? e)); } } textEditor.refresh?.(); } });
-  initTabs('out', $('[data-tabs=out]'));
   initTabs('scripts', $('[data-tabs=scripts]'), (t) => selectScript(t.dataset.script));
   codeEditor = await createCodeEditor({host: $('#script-host'), label: tr('script.init'), text: model.scripts.init, onChange: () => { ctxModel().scripts[script] = codeEditor.getText(); }});
   showScript();
   textEditor = await createCodeEditor({host: $('#text-host'), label: tr('text.label'), text: '', onChange: () => { textDirty = true; textConfirm = null; }});
   refreshTextState();
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-fast-sim-figures'});
+  wsPanel = createWorkspacePanel({body: $('#ws-body'), table: $('#ws-table'), empty: $('#ws-empty'), newFig: $('#ws-newfig'), tr, getLang: () => lang, onPlot: plotSignals});
+  folder = createFolderPanel({host: $('#folder-body'), tr, extensions: ['.json', '.evlm'], getLang: () => lang, dbName: 'eevl-fast-sim', onOpen: (text, name) => openModelText(text, name), getSave: saveText4Folder});
 
-  $('#palette-search').addEventListener('input', filterPalette);
+  $('#palette-search').addEventListener('input', filterPalette); $('#cats-toggle').addEventListener('click', toggleAllCats);
   stack.subscribe(syncHistory);
   stack.subscribe(() => subPanel.renderExternal());
-  view.svg.addEventListener('dblclick', () => { const k = selectedKeys.length === 1 ? instanceKeyAt(selectedKeys[0]) : null; if (k) openSub(k); });
+  view.svg.addEventListener('dblclick', () => {
+    if (selectedKeys.length !== 1) return;
+    const k = instanceKeyAt(selectedKeys[0]), fn = scriptFnAt(selectedKeys[0]);
+    if (k) openSub(k); else if (fn) openScriptFunction(fn);
+  });
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); buildPalette(); view.refresh(); modelPanel.refreshLabels(); showSimFields(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); modelPanel.refreshLabels(); showSimFields(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => view.setTool('select')); on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));
@@ -581,7 +689,7 @@ async function boot() {
   on('#act-delete', () => view.remove()); on('#act-zoom-in', () => view.zoomBy(1.25)); on('#act-zoom-out', () => view.zoomBy(1 / 1.25)); on('#act-fit', () => view.fit());
   on('#act-new', newModelAction); on('#act-save-file', saveModelFile); on('#act-open-file', () => $('#file-input').click());
   on('#text-generate', generateText); on('#text-apply', applyText); on('#text-save', saveText);
-  on('#run-sim', runSimulation); on('#stop-sim', stopSimulation); on('#console-clear', () => $('#console-out').replaceChildren());
+  on('#run-sim', runSimulation); on('#stop-sim', stopSimulation); on('#console-clear', () => $('#console-out').replaceChildren()); on('#console-copy', copyConsole);
   $('#example-select').addEventListener('change', (e) => { const id = e.target.value; e.target.value = ''; if (id) openExample(id); });
   $('#file-input').addEventListener('change', async (e) => {
     const f = e.target.files?.[0]; e.target.value = '';
@@ -598,7 +706,7 @@ async function boot() {
     else if (k === 'enter') { e.preventDefault(); runSimulation(); }
   });
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__fastSimTest = {mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, applyText, parseModelText, printModelText};
+    window.__fastSimTest = {folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, applyText, parseModelText, printModelText};
   }
   document.documentElement.dataset.ready = '1';
 }

@@ -100,6 +100,7 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
     scopeVars.set(sc.tag, ri.vars);
   }
   const ri = { vars: scopeVars.get('') };
+  const initVars = { ...ri.vars };   // o workspace ao fim do init (o post acrescenta sinais a `vars`)
 
   /* 2) funções dos blocos de script */
   const SAMPLED = new Set(['nl_resistor', 'sat_inductor', 'nl_capacitor']);   // `mode: 'fn'` amostra uma função de scripts.functions na compilação
@@ -164,6 +165,6 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
     for (const l of rp.output) { const t = typeof l === 'string' ? l : l.warning ?? ''; output.push(t); log(t); }
     if (rp.figureOps.length) { figureOps = [...figureOps, ...rp.figureOps]; figures = [{ type: 'fig', ops: figureOps, current: figureOps.findLast((o) => o.op === 'set')?.id ?? 0 }]; }
   }
-  return { t: sim.t, signals: sim.signals, figures, figureOps, output, stats: sim.stats, vars };
+  return { t: sim.t, signals: sim.signals, figures, figureOps, output, stats: sim.stats, vars, initVars };
 }
 export { flattenModel };

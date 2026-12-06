@@ -580,3 +580,20 @@ Referência 12 V (D ≈ 0,25). O `init` do submodelo roda por instância e impri
 - **Memória:** amostras gravadas × largura total > `MAX_RECORDED` (5e7 números) → erro sugerindo `decimation` maior. O worker devolve os buffers por transferência (sem cópia).
 - **Blocos `script`:** a sondagem de larguras (entradas zero, `{probe:true}`, não conta em `scriptCalls`) que falhar assume saídas escalares e registra `plan.warnings` (logado como `aviso:`).
 - **Script Studio:** `__userFunctions` aceita no máximo uma tabela e rejeita chaves `__proto__`, `constructor`, `prototype`; `exportFunctions` com esses nomes → erro `invalidExportFunction` (pt/en/es).
+
+## 13. Interface gráfica (layout)
+
+Disposição como a do Script Studio (`experiments/fast-sim/`), sobre a infraestrutura compartilhada:
+
+- **Coluna esquerda** (recolhível para uma faixa; largura e divisórias persistidas): seção **Pasta** (`assets/js/ui/folder-panel.js`:
+  modelos da sessão no navegador via `project-sessions.js` e, opcionalmente, uma pasta do computador via File System Access com o handle em
+  `project-directory-store.js`; abre/salva `.json` e `.evlm`), **Componentes** em categorias recolhíveis (estado em `localStorage`
+  `eevl-fast-sim-categories`; a busca filtra todas as categorias e as abre sem alterar o estado salvo), **Modelo e scripts**
+  (abas Modelo / Scripts / Simulação / Texto) e **Parâmetros** (o inspetor do componente selecionado, acoplado ao painel; em telefones continua uma folha sobre o diagrama).
+- **Centro**: barra de ferramentas e diagrama; abaixo, a **Command Window** (log, prints do init, avisos, tabela de estatísticas e recomendações multitaxa, erros),
+  recolhível, com divisória. Duplo clique num bloco `script` (ou bloco não linear em modo `fn`) abre Scripts › functions rolado até `function ... fn(` e seleciona o nome.
+- **Direita** (toda recolhível): **Workspace** em cima (variáveis do `init` — `initVars` do runner — e sinais gravados: nome, tamanho, mín, máx, último;
+  `assets/js/fastsim/workspace-summary.js`) e **Figuras** embaixo (`assets/js/ui/figures/figures.js`). Clique num sinal o plota na figura do workspace
+  (substitui); Ctrl/Cmd/Shift+clique sobrepõe vários; "Nova figura" abre a seleção em outra figura.
+- Tamanhos e recolhimentos: `initDockShell` (`assets/js/ui/editor-shell.js`, `parsePanelState`/`serializePanelState`, chave `eevl-fast-sim-layout-v2`).
+- **Telefone** (<= 900 px): abas inferiores Diagrama / Componentes (Pasta + Componentes) / Modelo / Workspace (Workspace + Figuras) / Console (`initMobile` com `views`).
