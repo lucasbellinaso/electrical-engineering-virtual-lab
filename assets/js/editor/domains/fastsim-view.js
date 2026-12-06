@@ -135,6 +135,11 @@ const BLOCK = {
   complex2real: ({text}) => text('z → re, im', 'mid', 'mid', 10.5),
   abs_angle: ({text}) => text('|z|  ∠z', 'mid', 'mid', 11.5),
   datatype: ({text, p}) => text('→ ' + short(p.to, 7), 'mid', 'mid', 11),
+  selector: ({text, p}) => text(p.mode === 'port' ? 'u(idx)' : 'u(' + short(p.indices, 5) + ')', 'mid', 'mid', 11),
+  logic: ({text, p}) => text(String(p.op ?? 'and').toUpperCase(), 'mid', 'mid', 12),
+  minmax: ({text, p}) => text(p.op === 'max' ? 'max' : 'min', 'mid', 'mid', 13),
+  mathfn: ({text, p}) => text(short(p.fn, 9) + '(u)', 'mid', 'mid', 12),
+  sigswitch: ({text, p}) => text(p.criterion === '~=0' ? '≠0' : p.criterion === '>' ? '> t' : '≥ t', 'mid', 'mid', 12),
   script: ({text, p}) => { text('f(u)', 'mid', 'mid', 13); void p; },
   probe: ({path, add}) => { add('rect', {x: 16, y: 11, width: 28, height: 18}); path('M19 24L25 16L31 22L37 14L41 18'); },
 };

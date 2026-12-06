@@ -42,7 +42,7 @@ export function simulate(plan, { scriptHost, onProgress, signal, onLog } = {}) {
   /* blocos */
   const inst = plan.blocks.map((b) => {
     const B = BLOCKS[b.type];
-    const state = B.init(b.params, { id: b.id, dt, inW: b.inW, outW: b.outW, inT: b.inT, outT: b.outT, scriptHost, S0: b.S0 });
+    const state = B.init(b.params, { id: b.id, dt, inW: b.inW, outW: b.outW, inT: b.inT, outT: b.outT, scriptHost, S0: b.S0, warn: (m) => log(`aviso: ${m}`) });
     return { B, state, ins: b.inSig.map((i) => sigs[i]), outs: b.outSig.map((i) => sigs[i]), type: b.type, pb: b };
   }).filter((b) => b.type !== 'probe');
   const updaters = inst.filter((b) => b.B.update);

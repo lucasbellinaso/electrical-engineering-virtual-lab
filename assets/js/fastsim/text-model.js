@@ -36,6 +36,9 @@ const SIM_BOOL = new Set(['switchingEvents', 'autoDecimation']);
 const EXTRA_PARAMS = { quantizer: ['dtype'] };
 const STRUCTURAL = ['signs', 'n', 'nin', 'nout'];
 const COUNTS = ['n', 'nin', 'nout'];
+/** Non-count parameters that also decide the ports of one type (selector.mode adds `idx`; mathfn.fn adds `v`). */
+const PORT_PARAMS = { selector: ['mode'], mathfn: ['fn'] };
+const structKeys = (type) => (PORT_PARAMS[type] ? [...STRUCTURAL, ...PORT_PARAMS[type]] : STRUCTURAL);
 
 /* ----------------------------- messages (en, pt-BR, es) ----------------------------- */
 const MSG = {
@@ -179,7 +182,7 @@ function builtinSpec(type, given = {}) {
   const defaults = Object.fromEntries(Object.entries(d.params).filter(([k]) => !COUNTS.includes(k)).map(([k, s]) => [k, s.default]));
   const params = [...Object.keys(d.params), ...(EXTRA_PARAMS[type] ?? []).filter((k) => !(k in d.params))];
   const struct = {};
-  for (const k of STRUCTURAL) if (given[k] !== undefined) struct[k] = given[k];
+  for (const k of structKeys(type)) if (given[k] !== undefined) struct[k] = given[k];
   let ports;
   try { ports = portSpecs(type, { ...defaults, ...struct }).map((p) => p.id); } catch { ports = d.ports.map((p) => p.id); }
   return { ports, params, defaults };
@@ -719,7 +722,7 @@ function resolveInstances(P, M, lib) {
     else if (!DESC[type]) { P.err('unknownType', { type }, inst.typeAt, inst.typeAt + type.length); continue; }
     else {
       const given = {};
-      for (const a of named) if (STRUCTURAL.includes(a.name)) given[a.name] = isQuoted(a.text) ? unquote(a.text) : a.text;
+      for (const a of named) if (structKeys(type).includes(a.name)) given[a.name] = isQuoted(a.text) ? unquote(a.text) : a.text;
       spec = builtinSpec(type, given);
     }
     const slots = [...spec.ports, ...spec.params];
@@ -1042,7 +1045,7 @@ function topologySignature(nl) {
   for (const c of nl.components) {
     if (GR[c.type]) continue;   // ground symbols only mark reference nets (the diagram draws one per pin), they are not part of the signature
     const id = c.type === 'port' ? `port:${c.params?.name}` : c.id;
-    const sp = STRUCTURAL.filter((k) => c.params?.[k] !== undefined && c.type !== 'port').map((k) => `${k}=${k === 'signs' ? String(c.params[k]).length : String(c.params[k])}`).join(',');
+    const sp = structKeys(c.type).filter((k) => c.params?.[k] !== undefined && c.type !== 'port').map((k) => `${k}=${k === 'signs' ? String(c.params[k]).length : String(c.params[k])}`).join(',');
     comps.set(id, `${canonType(c.type)}${c.type === 'port' ? `/${c.params?.portKind ?? 'e'}` : ''}|${sp}`);
     for (const [p, net] of Object.entries(c.ports ?? {})) pin.set(`${id}.${c.type === 'port' ? 'p' : p}`, GROUND_ALIASES.has(String(net)) ? '@0' : (groundOf.get(String(net)) ?? String(net)));
   }

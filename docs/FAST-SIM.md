@@ -130,7 +130,7 @@ Portas: `e` = elétrica (`kind:'electrical', domain:'electrical'`), `m` = mecân
 (`kind:'electrical', domain:'mechanical'`), `th` = térmica (`kind:'electrical', domain:'thermal'`),
 `in`/`out` = sinal (`signal-in`/`signal-out`, `domain:'signal'`).
 
-**Contagens de portas são parâmetros.** `sum` (`signs`: uma entrada por sinal), `product`, `mux` e `demux` (`n`) e `script` (`nin`, `nout`) têm uma única entrada
+**Contagens de portas são parâmetros.** (Também `logic`/`minmax` com `n`, `selector` com `mode` e `mathfn` com `fn`: ver a tabela abaixo.) `sum` (`signs`: uma entrada por sinal), `product`, `mux` e `demux` (`n`) e `script` (`nin`, `nout`) têm uma única entrada
 na paleta; o descritor do editor declara `ports` como função dos parâmetros (mecanismo genérico do editor, ver `docs/VISUAL-EDITOR.md`, "Portas dependentes de
 parâmetros"), de modo que mudar o parâmetro no inspetor acrescenta ou remove portas (ids `u1..un`, `y1..ym`; o bloco cresce com as portas, no máximo 16 de cada lado)
 e os fios nas portas removidas são apagados no mesmo passo de desfazer. Os tipos antigos de cada contagem (`sum3`, `sum4`, `mux3`, `mux4`, `mux6`, `demux3`, `demux4`,
@@ -215,6 +215,11 @@ cada (são portas diferentes, não uma contagem) e `normalizeComponent` os conve
 | `abs_angle` | in: `z`; out: `abs`, `ang` | — (`|z|` e `atan2(im, re)` em rad) |
 | `mux` | in: `u1..un`; out: `y` | `n` (1 a 16, padrão 2) |
 | `demux` | in: `u`; out: `y1..yn` | `n` (1 a 16, padrão 2) |
+| `selector` | in: `u` (e `idx` se `mode: 'port'`); out: `y` | `indices` (base 1 como no MATLAB; vetor ou expressão: `[1 3]`, `2:4`), `mode` (`fixed` \| `port`) — `y = u(indices)`, qualquer dtype (complexo incluso). `fixed`: índice não inteiro ou fora de 1..largura(u) = erro de compilação. `port`: `idx` dá os índices em tempo de execução (largura de `y` = largura de `idx`); arredonda, limita a [1, largura(u)] e emite um único aviso (`aviso:` no log) |
+| `logic` | in: `u1..un`; out: `y` (bool) | `n` (1 a 16, padrão 2), `op` (`and` \| `or` \| `xor` (paridade ímpar) \| `nand` \| `nor`) — elemento a elemento, broadcast escalar; entrada ≠ 0 é verdadeira; complexo = erro |
+| `minmax` | in: `u1..un`; out: `y` | `n` (1 a 16, padrão 2), `op` (`min` \| `max`) — `n ≥ 2`: elemento a elemento com broadcast; `n = 1`: reduz os elementos do vetor a um escalar; só real/int/bool (complexo = erro de compilação); dtype = tipo comum |
+| `mathfn` | in: `u` (e `v` se `fn` = `atan2`/`mod`); out: `y` | `fn`: `abs sqrt exp log sin cos tan atan sign floor ceil round square reciprocal conj atan2 mod` (`round` = meio para longe de zero; `mod` com o sinal de `v`, `mod(u,0) = u`; `sqrt`/`log` de real negativo dão NaN). Complexo: `abs` → real; `conj exp log sqrt` (ramo principal) `square reciprocal` → complexo; as demais = erro de compilação. `floor ceil round sign abs square conj` de int/bool → int |
+| `sigswitch` | in: `u1`, `ctrl`, `u3`; out: `y` | `criterion` (`>=` \| `>` \| `~=0`), `threshold` — `y = u1` se `criterion(ctrl)` senão `u3`; larguras por broadcast escalar; dtype = tipo comum de `u1` e `u3` (complexo aceito nelas, não em `ctrl`) |
 | `abc2dq` | in: `abc`, `theta`; out: `dq` | — (transformação de Park invariante em amplitude) |
 | `dq2abc` | in: `dq`, `theta`; out: `abc` | — |
 | `script` | in: `u1..un`; out: `y1..ym` | `fn` (nome), `nin`, `nout` (1 a 16; padrão 2 e 2 no editor), `Ts` (0 = cada passo), `state` (nome em `states`) |

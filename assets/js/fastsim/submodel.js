@@ -13,7 +13,7 @@ export const SUB_PREFIX = 'sub.';
 export const KEY_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 const NAME_RE = KEY_RE;
 /** Parâmetros de texto literal (não são expressões do Script Studio); compartilhado por model.js e submodel.js. */
-export const STRING_PARAMS = new Set(['signs', 'op', 'fn', 'state', 'name', 'portKind', 'to', 'round', 'dtype', 'mode', 'ideal']);
+export const STRING_PARAMS = new Set(['signs', 'op', 'fn', 'state', 'name', 'portKind', 'to', 'round', 'dtype', 'mode', 'ideal', 'criterion']);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const clone = (v) => JSON.parse(JSON.stringify(v));
 

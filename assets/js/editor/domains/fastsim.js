@@ -169,6 +169,14 @@ block('not', ['u'], ['y'], {prefix: 'NOT', cat: 'logic'});
 block('pwm', ['m', 'c'], ['g', 'gn'], {prefix: 'PWM', cat: 'logic', params: {deadTime: num('0', 's')}});
 dynBlock('mux', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'MUX', cat: 'routing', centre: true, W: 60, params: {n: count(2, 2, MAXN)}});
 dynBlock('demux', (p) => ({ins: ['u'], outs: seqIds('y', countOf(p, 'n'))}), {prefix: 'DMX', cat: 'routing', centre: true, W: 60, params: {n: count(2, 2, MAXN)}});
+// ---- signal utilities (selector / logic / minmax / mathfn / sigswitch): pins follow a parameter (mode, n, fn) ----
+const LOGIC_OPS = ['and', 'or', 'xor', 'nand', 'nor'];
+const MATH_FNS = ['abs', 'sqrt', 'exp', 'log', 'sin', 'cos', 'tan', 'atan', 'sign', 'floor', 'ceil', 'round', 'square', 'reciprocal', 'conj', 'atan2', 'mod'];
+dynBlock('selector', (p) => ({ins: p.mode === 'port' ? ['u', 'idx'] : ['u'], outs: ['y']}), {prefix: 'SEL', cat: 'routing', params: {indices: txt('[1 2]'), mode: MODE(['fixed', 'port'], 'fixed')}});
+dynBlock('logic', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'LOG', cat: 'logic', centre: true, params: {n: count(2, 1, MAXN), op: MODE(LOGIC_OPS, 'and')}});
+dynBlock('minmax', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'MM', cat: 'math', centre: true, params: {n: count(2, 1, MAXN), op: MODE(['min', 'max'], 'min')}});
+dynBlock('mathfn', (p) => ({ins: p.fn === 'atan2' || p.fn === 'mod' ? ['u', 'v'] : ['u'], outs: ['y']}), {prefix: 'FN', cat: 'math', params: {fn: MODE(MATH_FNS, 'abs')}});
+block('sigswitch', ['u1', 'ctrl', 'u3'], ['y'], {prefix: 'SWS', cat: 'routing', params: {criterion: MODE(['>=', '>', '~=0'], '>='), threshold: num('0')}});
 // submodel external ports: one editor type per port kind (base type 'port' with portKind, see FASTSIM_ALIASES)
 const portName = {name: txt('p1')};
 def('port_e', {prefix: 'PE', cat: 'routing', W: 60, H: 40, sym: 'port', ports: [port('e', 'p', 0, 20)], params: portName, val: ['name', '']});
