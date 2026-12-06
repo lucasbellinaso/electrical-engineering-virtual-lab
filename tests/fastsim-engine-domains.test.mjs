@@ -38,31 +38,23 @@ test('somente mecânica (sem rede elétrica): inércia + atrito + torque constan
   assert.ok(Math.abs(w.at(-1) - (T / B) * (1 - Math.exp(-r.t.at(-1) / tau))) <= 1e-6 * (T / B));
 });
 
-test('somente térmica (sem rede elétrica): RC com fonte de potência constante', () => {
+test('somente térmica (sem rede elétrica): RC com heat_source (constant) → P = gain·u', async () => {
   const R = 2, Cth = 0.002, P = 10, T0 = 5, dt = 1e-5, thermalDecimation = 10, tStop = 0.02;
-  const net = createNetwork({
-    domain: 'thermal',
-    elements: [
-      { id: 'R', kind: 'R', a: 'a', b: '0', value: R },
-      { id: 'C', kind: 'C', a: 'a', b: '0', value: Cth, v0: T0 },
-      { id: 'P', kind: 'I', a: '0', b: 'a', input: 0 },
-    ],
-    probes: [{ id: 'Ta', type: 'v', a: 'a', b: '0' }],
-  });
-  const plan = {
-    name: 'rc-termico', warnings: [], blocks: [], elec: null, mech: null,
-    sim: { ...DEFAULT_SIM, dt, tStop, decimation: 1, thermalDecimation },
-    signals: [{ width: 1, dtype: 'real' }],
-    records: [{ sig: 0, names: ['T'], width: 1, dtype: 'real' }],
-    therm: { net, inputs: [{ kind: 'dc', value: P }], sensors: [{ sig: 0, out: net.outputIndex('Ta') }] },
-  };
-  const r = simulate(plan, {});
+  const r = await runModel(model([
+    C('K', 'constant', { y: 'pu' }, { value: P }),
+    C('HS', 'heat_source', { p: 'a', n: '0', u: 'pu' }, { gain: 1 }),
+    C('RT', 'thermal_resistor', { p: 'a', n: '0' }, { R }),
+    C('CT', 'thermal_capacitor', { p: 'a' }, { C: Cth, T0 }),
+    C('TG', 'thermal_ground', { p: '0' }),
+    C('TS', 'temp_sensor', { p: 'a', T: 'x' }),
+  ], { tStop, dt, thermalDecimation }), {}, { loader });
   const tau = R * Cth, Tinf = P * R;   // sem caminho para ambiente: T(∞) = P·R (referência 0)
   assert.equal(r.t.length, Math.round(tStop / dt) + 1);
+  const T = r.signals.TS;
   let checked = 0;
   for (let k = thermalDecimation; k < r.t.length; k += 200) {
     const Ta = Tinf + (T0 - Tinf) * Math.exp(-r.t[k] / tau);
-    assert.ok(Math.abs(r.signals.T[k] - Ta) <= 1e-6 * Tinf, `k=${k} T=${r.signals.T[k]} analítico=${Ta}`);
+    assert.ok(Math.abs(T[k] - Ta) <= 1e-6 * Tinf, `k=${k} T=${T[k]} analítico=${Ta}`);
     checked++;
   }
   assert.ok(checked >= 10);

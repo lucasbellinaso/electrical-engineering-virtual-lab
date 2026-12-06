@@ -738,6 +738,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       case 'ambient': T.elements.push({ id, kind: 'V', a: node(c, 'p'), b: '0', input: addIn(T, { kind: 'dc', value: num(c, 'T') }) }); break;
       case 'thermal_resistor': T.elements.push({ id, kind: 'R', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'R') }); break;
       case 'thermal_capacitor': T.elements.push({ id, kind: 'C', a: node(c, 'p'), b: '0', value: num(c, 'C'), v0: num(c, 'T0') }); break;
+      case 'heat_source': T.elements.push({ id, kind: 'I', a: node(c, 'n'), b: node(c, 'p'), gain: num(c, 'gain'), input: addIn(T, { kind: 'sig', sig: needSig(c, 'u') }) }); break;   // I de a→b injeta em b: P entra no nó p
       case 'heatsink':
         T.elements.push({ id: `${id}_R`, kind: 'R', a: node(c, 'p'), b: `${id}.amb`, value: num(c, 'Rth') });
         T.elements.push({ id: `${id}_T`, kind: 'V', a: `${id}.amb`, b: '0', input: addIn(T, { kind: 'dc', value: num(c, 'Tamb') }) });

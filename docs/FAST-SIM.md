@@ -184,6 +184,7 @@ cada (são portas diferentes, não uma contagem) e `normalizeComponent` os conve
 | `ambient` | th: `p` | `T` (°C) |
 | `thermal_resistor` | th: `p`,`n` | `R` |
 | `thermal_capacitor` | th: `p` | `C`, `T0` |
+| `heat_source` | th: `p`,`n`; in: `u` | `gain` (W; injeta P = gain·u em `p`, retorno por `n`) |
 | `heatsink` | th: `p` | `Rth`, `Cth`, `Tamb` |
 | `temp_sensor` | th: `p`; out: `T` | — |
 | `constant` | out: `y` | `value` (escalar/vetor) |

@@ -103,7 +103,7 @@ export function simulate(plan, { scriptHost, onProgress, signal, onLog, onChunk,
   const fillTherm = () => {
     for (let i = 0; i < T.inputs.length; i++) {
       const s = T.inputs[i];
-      ut[i] = s.kind === 'dc' ? s.value : s.kind === 'ploss' ? igbts[s.q].P : 0;
+      ut[i] = s.kind === 'dc' ? s.value : s.kind === 'sig' ? sigs[s.sig][0] : s.kind === 'ploss' ? igbts[s.q].P : 0;
     }
   };
   const readSensors = (list, y) => { for (let i = 0; i < list.length; i++) sigs[list[i].sig][0] = y[list[i].out]; };
