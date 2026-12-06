@@ -100,4 +100,15 @@ model pendulum_observer
     fprintf('final position = %.3f m (reference %.2f), final angle = %.2f deg\n', y(end), rstep, th(end)*180/pi);
   end
   simulation tStop=6 dt=1e-3 decimation=10
+  layout
+    R at (40, 160)
+    CT at (260, 120)
+    PL at (520, 120)
+    P1 at (760, 80)
+    P2 at (760, 160)
+    P3 at (520, 320)
+    P4 at (760, 240)
+    P5 at (760, 320)
+    P6 at (260, 320)
+  end
 end
