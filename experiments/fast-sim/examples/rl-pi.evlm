@@ -12,21 +12,19 @@ model rl_pi
     Iref = 5       % [A] current step
     Vmax = 50      % [V] voltage limit of the source
   end
-  states
-    Spi = S0pi
-  end
   init
     Ts = 1e-4;                     % the PI runs at 10 kHz
-    S0pi = [Kp Ki Ts 0 -Vmax Vmax];  % [Kp Ki Ts integrator umin umax]
+    Kpi = [Kp Ki Ts -Vmax Vmax];     % block args: [Kp Ki Ts umin umax]
     fprintf('tau = L/R = %g ms\n', 1e3*L/R);
   end
   functions
-    function [v, S] = picur(i, iref, t, S)
+    function v = picur(i, iref, t, P)
+      persistent xi = 0                % integrator: per-block persistent state
       e = iref - i;
-      u = S(1)*e + S(4) + S(2)*S(3)*e;
-      v = min(max(u, S(5)), S(6));
+      u = P(1)*e + xi + P(2)*P(3)*e;
+      v = min(max(u, P(4)), P(5));
       if u == v
-        S(4) = S(4) + S(2)*S(3)*e;   % conditional integration (anti-windup)
+        xi = xi + P(2)*P(3)*e;         % conditional integration (anti-windup)
       end
     end
   end
@@ -36,7 +34,7 @@ model rl_pi
     AM1 = ammeter(p=b, n=c, i=iload)
     L1  = inductor(p=c, n=0, L=L)
     STP = step(y=iref, t0=0.002, before=0, after=Iref)
-    CTL = script(u1=iload, u2=iref, y1=vcmd, nin=2, nout=1, fn='picur', Ts=Ts, state='Spi')
+    CTL = script(u1=iload, u2=iref, y1=vcmd, nin=2, nout=1, fn='picur', Ts=Ts, args='Kpi')
     P1  = probe(u=iload, name='i')
     P2  = probe(u=iref, name='iref')
     P3  = probe(u=vcmd, name='v')

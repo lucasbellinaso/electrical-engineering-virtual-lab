@@ -137,6 +137,7 @@ export function translate(source, options = {}) {
     ...(provenance.lines ? { sourceLines: provenance.lines } : {}),
     executableLines: [...execLines].sort((a, b) => a - b), // modo debug: linhas onde um breakpoint pode parar
     functions: [...info.funcs.keys()],
+    functionArity: Object.fromEntries([...info.funcs].map(([k, f]) => [k, { nin: f.params.length, varargin: f.params.length > 0 && f.params[f.params.length - 1].name === 'varargin', nout: f.outputs.length }])),   // nargin/nargout declarados (fastsim: assinatura das chamadas)
     async: mode === 'fast' && info.parfors.size > 0,
     files: mayUseFiles(source) ? collectFileNames(parsed.ast, info) : NO_FILES,
     name,

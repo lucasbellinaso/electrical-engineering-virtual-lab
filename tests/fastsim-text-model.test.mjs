@@ -136,10 +136,10 @@ const rlText = () => readFileSync(new URL('../experiments/fast-sim/examples/rl-p
 const rlJson = () => ({
   format: 'eevl-fastsim-model', version: 1, name: 'rl_pi', constants: {},
   parameters: { R: { value: 2 }, L: { value: 5e-3 }, Kp: { value: 20 }, Ki: { value: 4000 }, Iref: { value: 5 }, Vmax: { value: 50 } },
-  states: { Spi: 'S0pi' },
+  states: {},
   scripts: {
-    init: "Ts = 1e-4;\nS0pi = [Kp Ki Ts 0 -Vmax Vmax];\n",
-    functions: 'function [v, S] = picur(i, iref, t, S)\n  e = iref - i;\n  u = S(1)*e + S(4) + S(2)*S(3)*e;\n  v = min(max(u, S(5)), S(6));\n  if u == v\n    S(4) = S(4) + S(2)*S(3)*e;\n  end\nend\n',
+    init: "Ts = 1e-4;\nKpi = [Kp Ki Ts -Vmax Vmax];\n",
+    functions: 'function v = picur(i, iref, t, P)\n  persistent xi = 0\n  e = iref - i;\n  u = P(1)*e + xi + P(2)*P(3)*e;\n  v = min(max(u, P(4)), P(5));\n  if u == v\n    xi = xi + P(2)*P(3)*e;\n  end\nend\n',
     post: '',
   },
   simulation: { tStop: 0.02, dt: 1e-5, decimation: 5 },
@@ -149,7 +149,7 @@ const rlJson = () => ({
     { id: 'AM1', type: 'ammeter', params: {}, ports: { p: 'b', n: 'c', i: 'iload' } },
     { id: 'L1', type: 'inductor', params: { L: 'L' }, ports: { p: 'c', n: '0' } },
     { id: 'STP', type: 'step', params: { t0: '0.002', before: '0', after: 'Iref' }, ports: { y: 'iref' } },
-    { id: 'CTL', type: 'script', params: { fn: 'picur', Ts: 'Ts', state: 'Spi', nin: 2, nout: 1 }, ports: { u1: 'iload', u2: 'iref', y1: 'vcmd' } },
+    { id: 'CTL', type: 'script', params: { fn: 'picur', Ts: 'Ts', args: 'Kpi', nin: 2, nout: 1 }, ports: { u1: 'iload', u2: 'iref', y1: 'vcmd' } },
     { id: 'P1', type: 'probe', params: { name: 'i' }, ports: { u: 'iload' } },
     { id: 'P2', type: 'probe', params: { name: 'iref' }, ports: { u: 'iref' } },
     { id: 'P3', type: 'probe', params: { name: 'v' }, ports: { u: 'vcmd' } },

@@ -17,21 +17,48 @@ function realValue(name, v) {
   if (v && typeof v === 'object' && !Array.isArray(v)) throw new Error(`fastsim: '${name}' é complexo; esperado real`);
   return v;
 }
+/** Divide `a, [1 2], f(x,y)` em expressões de nível superior (vírgulas fora de (), [], {} e aspas). */
+export function splitArgs(text) {
+  const out = []; let d = 0, q = '', cur = '';
+  for (const ch of String(text ?? '')) {
+    if (q) { cur += ch; if (ch === q) q = ''; continue; }
+    if (ch === "'" && !/[\w)\]}.']\s*$/.test(cur)) { q = ch; cur += ch; continue; }
+    if (ch === '"') { q = ch; cur += ch; continue; }
+    if ('([{'.includes(ch)) d++; else if (')]}'.includes(ch)) d--;
+    if (ch === ',' && d === 0) { out.push(cur.trim()); cur = ''; } else cur += ch;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
 const asInput = (v) => (isLiteral(v) ? parseLiteral(v) : undefined);
 
-/** Ponte síncrona entre blocos script e as funções compiladas do usuário. */
-function makeHost(mod, ctx) {
-  const cache = new Map();
-  const host = {
-    calls: 0,   // chamadas reais (sondagens {probe:true} não contam)
-    /** `opts.probe`: chamada de sondagem de larguras (compilação), sem efeito nas estatísticas. */
-    call(fn, args, nout, opts) {
+/**
+ * Ponte síncrona entre blocos script e as funções compiladas do usuário. Cada instância de bloco chama por um contexto de
+ * execução próprio (`host.bind()`): o estado `persistent` é por bloco e some quando a simulação termina. Chamadas sem
+ * `opts.ctx` (sondagens, funções amostradas) usam um contexto compartilhado descartável.
+ * `host.arity(fn)` = {nin, varargin, nout} declarados (undefined se desconhecido).
+ */
+function makeHost(mod, arity) {
+  const bindOne = (ctx) => {
+    const cache = new Map();
+    return (fn, args, nout) => {
       const key = `${fn}/${nout}`;
       let f = cache.get(key);
       if (!f) { f = bindFunction(mod, ctx, fn, { nargin: args.length, nargout: nout }); cache.set(key, f); }
-      if (!opts?.probe) host.calls++;
       return f(args);
+    };
+  };
+  const shared = bindOne(createScriptContext());
+  const host = {
+    calls: 0,   // chamadas reais (sondagens {probe:true} não contam)
+    arity: (fn) => arity?.[fn],
+    /** `opts.probe`: chamada de sondagem de larguras (compilação), sem efeito nas estatísticas. */
+    call(fn, args, nout, opts) {
+      if (!opts?.probe) host.calls++;
+      return (opts?.caller ?? shared)(fn, args, nout);
     },
+    /** Chamador com contexto próprio (uma instância de bloco): passe em `opts.caller`. */
+    bind: () => bindOne(createScriptContext()),
   };
   return host;
 }
@@ -82,6 +109,12 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
     }
     const mine = pend.map((p, i) => ({ p, i })).filter(({ p }) => (p.scope ?? '') === sc.tag);
     for (const { p, i } of mine) lines.push(`fsp_${i} = ${p.expr};`);
+    const argVars = [];                  // `args` dos blocos script deste escopo: uma expressão por argumento
+    for (const c of flat.components) {
+      if (c.type !== 'script' || (c.scope ?? '') !== sc.tag || !String(c.params.args ?? '').trim()) continue;
+      const exprs = splitArgs(c.params.args);
+      argVars.push({ id: c.id, names: exprs.map((e, j) => { const v = `fsa_${argVars.length}_${j}`; lines.push(`${v} = ${e};`); return v; }) });
+    }
     const stateVars = [];
     for (const [sName, e] of Object.entries(flat.states)) {
       if ((flat.stateScope?.[sName] ?? '') !== sc.tag) continue;
@@ -96,6 +129,7 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
     if (!ri.ok) throw new Error(fmtErrors(label, [ri.error]));
     for (const line of ri.output) log(typeof line === 'string' ? line : line.warning ?? '');
     mine.forEach(({ p, i }) => { (resolved.params[p.id] ??= {})[p.param] = realValue(`${p.id}.${p.param}`, ri.vars[`fsp_${i}`]); });
+    for (const { id, names } of argVars) (resolved.params[id] ??= {}).args = names.map((v, j) => realValue(`${id}.args(${j + 1})`, ri.vars[v]));
     stateVars.forEach((s, i) => { resolved.states[s] = realValue(`states.${s}`, ri.vars[`fss_${i}`]); });
     for (const { ch, k, v } of childReq) { if (!fromParent.has(ch.tag)) fromParent.set(ch.tag, new Map()); fromParent.get(ch.tag).set(k, realValue(`${ch.tag}${k}`, ri.vars[v])); }
     scopeVars.set(sc.tag, ri.vars);
@@ -110,7 +144,7 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   if (fnNames.length) {
     const cf = compileScript(flat.scripts.functions, { exportFunctions: fnNames, name: 'functions' });
     if (!cf.ok) throw new Error(fmtErrors('functions', cf.errors));
-    scriptHost = makeHost(await loadModule(cf.code, { loader }), createScriptContext());
+    scriptHost = makeHost(await loadModule(cf.code, { loader }), cf.functionArity);
   }
 
   /* 3) compilar e simular */

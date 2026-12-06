@@ -80,22 +80,19 @@ model rl_pi
     R = 2          % [ohm] load resistance
     Kp = 20        % [V/A] proportional gain
   end
-  states
-    Spi = S0pi
-  end
   init
     Ts = 1e-4;
-    S0pi = [Kp 4000 Ts 0 -50 50];
+    Kpi = [Kp 4000 Ts -50 50];
   end
   functions
-    function [v, S] = picur(i, iref, t, S) ... end
+    function v = picur(i, iref, t, P) persistent xi = 0 ... end
   end
   netlist
     Vs  = vcontrolled(p=a, n=0, u=vcmd, gain=1)
     R1  = resistor(p=a, n=b, R=R)
     AM1 = ammeter(p=b, n=c, i=iload)
     L1  = inductor(p=c, n=0, L=5e-3)
-    CTL = script(u1=iload, u2=iref, y1=vcmd, nin=2, nout=1, fn='picur', Ts=Ts, state='Spi')
+    CTL = script(u1=iload, u2=iref, y1=vcmd, nin=2, nout=1, fn='picur', Ts=Ts, args='Kpi')   % args: expressions of the init workspace appended to the call; state= (legacy S vector) still accepted
     P1  = probe(u=iload, name='i')
   end
   post ... end

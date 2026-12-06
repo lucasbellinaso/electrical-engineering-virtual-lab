@@ -141,8 +141,8 @@ function pos(dg, doc, e) {
 /* Example: three-phase inverter + induction motor (indirect FOC)       */
 /* ------------------------------------------------------------------ */
 const INIT = `% Inversor trifásico de dois níveis + motor de indução, controle vetorial indireto (FOC).
-% Grandezas derivadas do motor e projeto dos ganhos. Tudo é passado ao bloco 'foc' pelo vetor de estado S0foc
-% (a função do bloco não enxerga o workspace do init).
+% Grandezas derivadas do motor e projeto dos ganhos. Tudo é passado ao bloco 'foc' pelo parâmetro args (vetor Kfoc);
+% a função do bloco não enxerga o workspace do init. Os estados (integradores, ângulo, fluxo) são persistent na função.
 Lss = Lls + Lm;  Lrr = Llr + Lm;
 sigma = 1 - Lm^2/(Lss*Lrr);
 kr = Lm/Lrr;                          % acoplamento do fluxo rotórico
@@ -164,8 +164,8 @@ kf = 10/Lm;                           % ganho do forçamento de fluxo (A/Wb)
 fprintf('Req = %.3f ohm, Leq = %.2f mH, tau_r = %.1f ms, sigma = %.4f\\n', Req, 1e3*Leq, 1e3*tau_r, sigma);
 fprintf('Corrente: Kp = %.2f V/A, Ki = %.0f V/(A s), banda %.0f Hz\\n', Kpd, Kid, wci/(2*pi));
 fprintf('Velocidade: Kp = %.3f A/(rad/s), Ki = %.2f, banda %.1f Hz; KT = %.3f N.m/A\\n', Kpw, Kiw, wcw/(2*pi), KT);
-% S = [theta xd xq xw psi | Ts Kpd Kid Kpw Kiw Req Leq 1/tau_r Lm kr np Imax psir idmax kf]
-S0foc = [0 0 0 0 0, Ts Kpd Kid Kpw Kiw Req Leq Rr/Lrr Lm kr np Imax psir idmax kf];
+% Kfoc = [Ts Kpd Kid Kpw Kiw Req Leq 1/tau_r Lm kr np Imax psir idmax kf]
+Kfoc = [Ts Kpd Kid Kpw Kiw Req Leq Rr/Lrr Lm kr np Imax psir idmax kf];
 wmax = n_ref*2*pi/60;                 % velocidade final (rad/s)
 slope = wmax/t_acc;                   % rampa de referência (rad/s^2)
 `;
@@ -173,12 +173,17 @@ slope = wmax/t_acc;                   % rampa de referência (rad/s^2)
 const FUNCTIONS = `% Controle vetorial indireto (FOC) de motor de indução, executado a cada período da portadora (Ts = 1/fsw).
 % Entradas: ia ib ic (A), wm (rad/s mec.), wref (rad/s), vdc (V). Saídas: ma mb mc em [-1,1] (modulantes),
 % dq = [id; iq] medidos, rf = [id*; iq*], fl = [psi_est; w_escorregamento].
-% S = [theta xd xq xw psi | Ts Kpd Kid Kpw Kiw Req Leq 1/tau_r Lm kr np Imax psir idmax kf]
-function [ma, mb, mc, dq, rf, fl, S] = foc(ia, ib, ic, wm, wref, vdc, t, S)
-  th = S(1); xd = S(2); xq = S(3); xw = S(4); psi = S(5);
-  Ts = S(6); Kpd = S(7); Kid = S(8); Kpw = S(9); Kiw = S(10);
-  Req = S(11); Leq = S(12); ta = S(13); Lm = S(14); kr = S(15);
-  np = S(16); Imax = S(17); psir = S(18); idmax = S(19); kf = S(20);
+% Estados persistent (th xd xq xw psi, um conjunto por bloco); K = Kfoc do init, passado pelo parâmetro args do bloco:
+% K = [Ts Kpd Kid Kpw Kiw Req Leq 1/tau_r Lm kr np Imax psir idmax kf]
+function [ma, mb, mc, dq, rf, fl] = foc(ia, ib, ic, wm, wref, vdc, t, K)
+  persistent th = 0
+  persistent xd = 0
+  persistent xq = 0
+  persistent xw = 0
+  persistent psi = 0
+  Ts = K(1); Kpd = K(2); Kid = K(3); Kpw = K(4); Kiw = K(5);
+  Req = K(6); Leq = K(7); ta = K(8); Lm = K(9); kr = K(10);
+  np = K(11); Imax = K(12); psir = K(13); idmax = K(14); kf = K(15);
   % Park (invariante em amplitude, eixo d sobre o fluxo rotórico)
   c0 = cos(th); s0 = sin(th);
   c1 = cos(th - 2*pi/3); s1 = sin(th - 2*pi/3);
@@ -226,7 +231,6 @@ function [ma, mb, mc, dq, rf, fl, S] = foc(ia, ib, ic, wm, wref, vdc, t, S)
   if th > 2*pi
     th = th - 2*pi;
   end
-  S(1) = th; S(2) = xd; S(3) = xq; S(4) = xw; S(5) = psi;
   dq = [id; iq];
   rf = [id_ref; iq_ref];
   fl = [psi; wsl];
@@ -317,7 +321,7 @@ function buildInverterMotor() {
 
   /* control (left) */
   dg.place('CAR1', 'carrier', 40, 300, { params: { f: 'fsw', min: '-1', max: '1', phase: '180' } });
-  dg.place('SCR1', 'script', 170, 520, { params: { fn: 'foc', Ts: 'Ts', state: 'Sfoc', nin: 6, nout: 6 } });
+  dg.place('SCR1', 'script', 170, 520, { params: { fn: 'foc', Ts: 'Ts', args: 'Kfoc', nin: 6, nout: 6 } });
   dg.place('K1', 'constant', 40, 680, { params: { value: 'Vdc' } });
   dg.place('RMP1', 'ramp', 40, 780, { params: { slope: 'slope', t0: 't_ref' } });
   dg.place('SAT1', 'saturation', 160, 780, { params: { lower: '0', upper: 'wmax' } });
@@ -386,7 +390,7 @@ function buildModel() {
       Rth_jc: P(0.3, 'K/W', 'Junction-to-case thermal resistance of each IGBT (illustrative)'), Cth_j: P(0.05, 'J/K', 'Junction thermal capacitance (illustrative)'),
       Rth_hs: P(0.1, 'K/W', 'Heatsink to ambient'), Cth_hs: P(500, 'J/K', 'Heatsink thermal capacitance (slow: seconds to minutes)'), Tamb: P(40, 'C', 'Ambient temperature'),
     },
-    states: { Sfoc: 'S0foc' },
+    states: {},
     scripts: { init: INIT, functions: FUNCTIONS, post: POST },
     simulation: { tStop: 1.0, dt: 1e-6, decimation: 49, mechDecimation: 10, thermalDecimation: 1000, maxSwitchIter: 8, cacheLimit: 4096 },
     diagram,
@@ -402,7 +406,7 @@ const BUCK_INIT = `% Conversor buck com estágio de potência em submodelo (inst
 % O init do submodelo roda por instância (Lbuck, Cbuck, Rload são parâmetros dela); aqui ficam as grandezas do controle.
 Ts = 1/fsw;                           % o PI é amostrado uma vez por período da portadora
 D0 = Vref/Vdc;                        % razão cíclica nominal (condução contínua ideal)
-S0pi = [Kp Ki Ts D0 0.02 0.95];       % S = [Kp Ki Ts integrador dmin dmax]
+Kpi = [Kp Ki Ts 0.02 0.95 D0];        % args do bloco: [Kp Ki Ts dmin dmax D0]; o integrador é persistent na função, iniciado em D0
 fprintf('Buck: Vdc = %g V, Vref = %g V, D0 = %.3f, fsw = %g kHz\\n', Vdc, Vref, D0, fsw/1e3);
 `;
 const BUCK_SUB_INIT = `% Executado uma vez por instância, com Lbuck, Cbuck e Rload da instância.
@@ -410,16 +414,16 @@ f0 = 1/(2*pi*sqrt(Lbuck*Cbuck));
 fprintf('buck_stage: L = %g uH, C = %g uF, R = %g ohm, f0 = %.0f Hz\\n', 1e6*Lbuck, 1e6*Cbuck, Rload, f0);
 `;
 const BUCK_FUNCTIONS = `% PI de tensão com saturação da razão cíclica e anti-windup por integração condicional.
-% Entradas: vo (V), vref (V). Saídas: d (razão cíclica), e (erro, V). S = [Kp Ki Ts integrador dmin dmax].
-function [d, e, S] = pictl(vo, vref, t, S)
-  Kp = S(1); Ki = S(2); Ts = S(3); xi = S(4); dmin = S(5); dmax = S(6);
+% Entradas: vo (V), vref (V). Saídas: d (razão cíclica), e (erro, V). P = [Kp Ki Ts dmin dmax D0] (args do bloco); o integrador é persistent, iniciado em D0.
+function [d, e] = pictl(vo, vref, t, P)
+  persistent xi = P(6)
+  Kp = P(1); Ki = P(2); Ts = P(3); dmin = P(4); dmax = P(5);
   e = vref - vo;
   u = Kp*e + xi + Ki*Ts*e;
   d = min(max(u, dmin), dmax);
   if u == d
     xi = xi + Ki*Ts*e;
   end
-  S(4) = xi;
 end
 `;
 const BUCK_POST = `% Resultados: tensão de saída, corrente no indutor e razão cíclica.
@@ -481,7 +485,7 @@ function buildBuck() {
   dg.place('CAR1', 'carrier', 60, 520, { params: { f: 'fsw', min: '0', max: '1', phase: '0' } });
   dg.place('PWM1', 'pwm', 360, 520, { params: { deadTime: '0' } });
   dg.place('K1', 'constant', 60, 700, { params: { value: 'Vref' } });
-  dg.place('SCR1', 'script', 260, 680, { params: { fn: 'pictl', Ts: 'Ts', state: 'Spi' } });
+  dg.place('SCR1', 'script', 260, 680, { params: { fn: 'pictl', Ts: 'Ts', args: 'Kpi' } });
   dg.place('PRB3', 'probe', 640, 640, { params: { name: 'duty' } });
   dg.place('PRB4', 'probe', 480, 760, { params: { name: 'err' } });
   const N = (...p) => dg.net(...p);
@@ -509,7 +513,7 @@ function buildBuck() {
       Vdc: P(48, 'V', 'Input voltage'), Vref: P(12, 'V', 'Output voltage reference'), fsw: P(20000, 'Hz', 'Switching (carrier) frequency; the PI samples at 1/fsw'),
       Kp: P(0.01, '1/V', 'PI proportional gain (duty per volt)'), Ki: P(20, '1/(V s)', 'PI integral gain'),
     },
-    states: { Spi: 'S0pi' },
+    states: {},
     scripts: { init: BUCK_INIT, functions: BUCK_FUNCTIONS, post: BUCK_POST },
     simulation: { tStop: 0.02, dt: 5e-7, decimation: 19, mechDecimation: 10, thermalDecimation: 1000, maxSwitchIter: 8, cacheLimit: 4096 },
     diagram,
