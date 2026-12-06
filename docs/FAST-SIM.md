@@ -23,7 +23,7 @@ dispositivos; aqui os modelos são simplificados para velocidade, conforme o ite
   string de estados das chaves. Em regime, um passo é só `x ← Ad x + Bd u` (explícito, estável
   mesmo com `Roff` grande). Limite de cache configurável (padrão 4096 topologias, LRU).
 - **Diodos/comutação natural.** Após escolher a topologia pelos comandos, verifica-se a
-  consistência dos diodos (corrente direta negativa em diodo conduzindo ou tensão direta positiva
+  consistência dos diodos **no início e no fim de cada passo** (corrente direta negativa em diodo conduzindo ou tensão direta positiva
   acima de `Vf` em diodo bloqueado). Inconsistência → troca de estado e repetição do passo
   (máx. `maxSwitchIter` = 8 iterações).
 - **Separação de dinâmicas (multitaxa).** Cada domínio físico forma uma rede separada (domínios
@@ -65,7 +65,8 @@ ambiente entra por fonte de "tensão" `Tamb`.
   },
   simulation: { tStop: 0.5, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000,
                 decimation: 10, maxSwitchIter: 8, cacheLimit: 4096 },
-  diagram: <documento eevl-editor-document v4 do editor> ,   // layout interno + componentes + fios
+  diagram: <documento eevl-editor-document v4 do editor> ,   // layout interno + componentes + fios (tipos do editor: sum3, mux4...)
+  netlist: { components: [ {id, type, params, ports:{porta: 'nome-da-rede'}} ] },  // alternativa a `diagram` (ver abaixo)
   external: { ports: [ {id, kind, domain, side, offset} ], symbol: {...} },  // layout externo
   submodels: { <tipo>: <modelo eevl-fastsim-model> }          // netlist generalizada hierárquica
 }
@@ -221,3 +222,35 @@ Por fase: `v = R_eq i + L_eq di/dt + e`, `R_eq = Rs + (Lm/Lrr)² Rr`, `L_eq = σ
 (integrado exatamente por passo com `i_s`, `we` constantes); `Te = 1,5 p (Lm/Lrr)(ψα iβ − ψβ iα)`.
 Estrela isolada: os indutores levam `rpar` (padrão 1e6 Ω) para fixar a soma das correntes; sequência zero ignorada.
 Linear, sem saturação nem perdas no ferro; `e` e `ψr` com atraso de um passo em relação à rede.
+
+
+## 9. Motor, plano, engine e runner (implementados)
+
+**`netlist` (alternativa a `diagram`).** `{components:[{id:'R1', type:'resistor', params:{R:'1e3'}, ports:{p:'n1', n:'0'}}]}`. Tipos canônicos da
+seção 4 (`sum` com `signs`, `mux`/`demux` com `n`, `script` com `nin`/`nout`, `port` com `portKind: 'e'|'m'|'th'|'in'|'out'`); tipos do editor
+(`sum3`, `mux4`...) também valem. Portas de mesma rede compartilham o nome; redes `'0'`/`'gnd'` são a referência de qualquer domínio (além de
+`ground`/`mech_ground`/`thermal_ground`). Redes de sinal têm exatamente uma saída (porta `out`) e qualquer número de entradas. Parâmetros são
+número ou texto (literal/expressão). O `diagram` do editor é enviado **sem normalizar** (o ModelCore normaliza depois de calcular as redes com `computeNets`).
+Submodelos: `submodels:{tipo: modelo}`; o pai usa `type: '<tipo>'`, liga as portas pelo `name` dos `port` do filho e sobrescreve `parameters` do filho em `params`.
+Filhos viram `pai/filho`; parâmetros, constantes e `states` do filho viram `pai__nome`; scripts `init`/`functions` do filho são concatenados sem renomear.
+
+**Blocos** (`blocks.js`): `BLOCKS[tipo] = {feedthrough(params), widths(params, inW, ctx), init(params, ctx), output(state, ins, outs, c), update(state, ins, c), sampleTime(params)}`
+com `c = {t, k, dt, dry}`. `output` roda uma vez por passo; `update` depois de todas as saídas e antes do passo das redes. Sensores devolvem o valor do
+fim do passo anterior da sua rede. Blocos amostrados (`dtf`, `zoh`, `delay`, `script` com `Ts>0`) agem nos passos múltiplos de `round(Ts/dt)` (erro se `Ts` não for múltiplo de `dt`) e seguram a saída. `dq` tem largura 2.
+`scriptHost.call(fn, args, nout)`: `args = [u1..un, t, S]` (escalar como número, vetor como `Float64Array`), `nout` = saídas + 1 (o último é o novo `S`);
+a largura das saídas é descoberta por uma chamada inicial com entradas nulas.
+
+**Sinais e nomes.** Sensores (`voltmeter`, `ammeter`, `speed_sensor`, `torque_sensor`, `temp_sensor`) são registrados como `<id>` e `<id>.<porta>` (`VM1`, `VM1.v`);
+motor: `<id>.w` e `<id>.Te`; IGBT: `<id>.Ploss` (sempre) e `<id>.Tj` (se `j` ligada); blocos `probe`: o `name`. No `post`, pontos e símbolos viram `_`
+(`Q1.Tj` -> `Q1_Tj`), vetores de largura w viram matriz n×w, e `t` é o vetor de tempos. `runModel` devolve `figures` como mensagens `{type:'fig', ops, current}` da página.
+Convenções: `ammeter` p->n é fonte de tensão nula (corrente positiva de p a n); `torque_source`/`idc` injetam no nó `n`; fontes de tempo são avaliadas em `t+dt/2`.
+
+**IGBT e térmico.** Condução (`igbtConductionLoss`) com a corrente do fim do passo; comutação: `Eon` quando a porta liga e `i>0` (tensão = bloqueada antes), `Eoff` quando desliga com `i>0`
+antes (tensão após), `Err` quando o diodo (i<0) deixa de conduzir; escala `E·(|v|/Vref)(|i|/Iref)`. A energia é acumulada e injetada na rede térmica como potência média
+sobre `thermalDecimation·dt` (fonte de corrente no nó de junção). A porta `j` é a base/caixa: se ligada, cria-se o nó de junção com `Rth_jc` até `j` (e `Cth_j` opcional, padrão ausente = só resistor; `Tj0` inicial) e o sinal `Tj`;
+sem `j`, as perdas são calculadas mas não há `Tj`. Cada domínio precisa de referência (nó `0`); sem ela, `compileModel` falha.
+
+**APIs.** `flattenModel(model, library?)`, `validateModel(model)` -> `{ok, errors, warnings, flat}`, `compileModel(flat, {params:{id:{param:valor}}, states:{nome:valor}}, {scriptHost})` -> plano,
+`simulate(plano, {scriptHost, onProgress, signal})` -> `{t, signals, stats:{steps, wallMs, topologies, cacheHits, cacheMisses, scriptCalls}}`,
+`runModel(model, params, {loader, onProgress, onLog, signal})` (async; init -> funções -> simulação -> post). Limitações: sem tipo complexo; `functions` não enxerga o workspace do `init`
+(passe ganhos pelo vetor de estado `states`); hierarquia por `diagram` do editor ainda não é suportada (o registro do editor não conhece tipos de submodelo; use `netlist` no pai); acoplamento entre domínios com atraso de um passo.

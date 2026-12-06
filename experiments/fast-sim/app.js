@@ -3,7 +3,7 @@
 // is the `eevl-fastsim-model` JSON of section 3. The simulation runs in a module Worker (assets/js/fastsim/sim-worker.js). No eval, no innerHTML.
 import {createRegistry, createDocument, fromJSON, emptyState} from '../../assets/js/editor/document.js?v=1.1.136';
 import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.136';
-import {fastsimDomain, FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, normalizeDiagram} from '../../assets/js/editor/domains/fastsim.js?v=1.1.136';
+import {fastsimDomain, FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID} from '../../assets/js/editor/domains/fastsim.js?v=1.1.136';
 import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.136';
 import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.136';
 import {createFigurePanel} from '../script-studio/figures.js?v=1.1.90';
@@ -269,7 +269,7 @@ async function runSimulation() {
       window.__fastSimLastResult = msg;
     }
   };
-  w.postMessage(runMessage(m, m.diagram, normalizeDiagram));
+  w.postMessage(runMessage(m, m.diagram));
 }
 function stopSimulation() { if (!running()) return; runId++; endRun(); say(tr('run.cancelled')); log(tr('run.cancelled'), 'warn'); }
 
