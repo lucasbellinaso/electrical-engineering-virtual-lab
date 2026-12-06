@@ -157,7 +157,7 @@ const PROBE_VI={measureV:bool(),measureI:bool()};
 const WAVE_MODES=['dc','ac','sin','square','triangle','sawtooth','pulse','steps','noise','pwl'];
 export const PERIODIC_MODES=Object.freeze(['square','triangle','sawtooth']);
 const [EBERS_MOLL,GUMMEL_POON]=BJT_MODELS;
-const bjtCharge=(spec)=>num({...spec,bjtModel:EBERS_MOLL});
+const bjtCharge=(spec)=>num(spec);
 const bjtGp=(unit)=>num({unit,min:0,max:Number.MAX_VALUE,default:0,bjtModel:GUMMEL_POON,since:true});
 function sourceSchema(unit,dcDefault){
   const big=1e9;
@@ -276,7 +276,7 @@ const SIMULATABLE=[
         vto:num({unit:'V',min:-100,max:100,default:vto}),kp:num({unit:'A/V^2',min:1e-9,max:100,default:kp}),lambda:num({unit:'1/V',min:0,max:10,default:0}),
         cgs:num({unit:'F',min:0,max:1,default:0}),cgd:num({unit:'F',min:0,max:1,default:0})},
       solver:sim(['dc','ac','tran'])})),
-  // BJT de três terminais: Ebers–Moll com capacitâncias ou Gummel–Poon para OP/DC.
+  // BJT de três terminais: Ebers–Moll ou Gummel–Poon para OP/DC/transiente.
   // Pinos do símbolo tscircuit: top1 = coletor, left1 = base, bottom1 = emissor.
   ...[['npn_bipolar_transistor','NPN','NPN BJT'],['pnp_bipolar_transistor','PNP','PNP BJT']].map(([id,model,name])=>
     descriptor({id,nameKey:'editor.analog.'+model.toLowerCase(),name,netlist:{kind:'card',prefix:'Q',letter:'Q',model},
@@ -287,6 +287,7 @@ const SIMULATABLE=[
         vaf:bjtGp('V'),var:bjtGp('V'),ikf:bjtGp('A'),ikr:bjtGp('A'),
         cje:bjtCharge({unit:'F',min:0,max:1,default:0}),vje:bjtCharge({unit:'V',min:0.01,max:10,default:0.75}),mje:bjtCharge({unit:'',min:0.01,max:0.99,default:0.33}),
         cjc:bjtCharge({unit:'F',min:0,max:1,default:0}),vjc:bjtCharge({unit:'V',min:0.01,max:10,default:0.75}),mjc:bjtCharge({unit:'',min:0.01,max:0.99,default:0.33}),
+        cjs:bjtCharge({unit:'F',min:0,max:1,default:0}),vjs:bjtCharge({unit:'V',min:0.01,max:10,default:0.75}),mjs:bjtCharge({unit:'',min:0.01,max:0.99,default:0.33}),
         tf:bjtCharge({unit:'s',min:0,max:1,default:0}),tr:bjtCharge({unit:'s',min:0,max:1,default:0})},
       solver:sim(['dc','ac','tran'])})),
   // Fonte de tensao aterrada ("Grounded DC"): um unico terminal, o outro lado e o terra. Cartao `V<nome> <no> 0 ...`; a figura (T ou bolinha) e o parametro `style`.
@@ -688,8 +689,8 @@ export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
 // Parametros de capacitancia do modelo: so entram no `.model` quando diferem do padrao (netlists antigas ficam iguais).
 const DIODE_EXTRA=Object.freeze([['CJO','cjo',0],['VJ','vj',1],['M','m',0.5],['TT','tt',0],['BV','bv',0],['IBV','ibv',1e-3]]);
 const MOS_EXTRA=Object.freeze([['CGS','cgs',0],['CGD','cgd',0]]);
-const BJT_CHARGE_EXTRA=Object.freeze([['CJE','cje',0],['VJE','vje',0.75],['MJE','mje',0.33],['CJC','cjc',0],['VJC','vjc',0.75],['MJC','mjc',0.33],['TF','tf',0],['TR','tr',0]]);
-const BJT_GP_EXTRA=BJT_GP_PARAMETERS.map(k=>[k.toUpperCase(),k,0]);
+const BJT_CHARGE_EXTRA=Object.freeze([['CJE','cje',0],['VJE','vje',0.75],['MJE','mje',0.33],['CJC','cjc',0],['VJC','vjc',0.75],['MJC','mjc',0.33],['CJS','cjs',0],['VJS','vjs',0.75],['MJS','mjs',0.33],['TF','tf',0],['TR','tr',0]]);
+const BJT_GP_EXTRA=Object.freeze([...BJT_GP_PARAMETERS.map(k=>[k.toUpperCase(),k,0]),...BJT_CHARGE_EXTRA]);
 function extras(v,list){return list.filter(([,k,d])=>v[k]!==undefined&&v[k]!==d).map(([K,k])=>` ${K}=${formatSpiceNumber(v[k])}`).join('');}
 
 /** Regras de conexao do contrato: eletrica<->eletrica no mesmo dominio. */

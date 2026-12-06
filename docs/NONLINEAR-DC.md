@@ -107,31 +107,33 @@ Validação analítica em `tests/bjt-ebers-moll.test.mjs` (resolução com `relt
 como no SPICE): polarização fixa (Ic = BF·Ib, vbe por bisecção independente), saturação (equações de Ebers–Moll invertidas), PNP espelhado,
 espelho de corrente (Iout = Iref/(1 + 2/BF)) e seguidor de emissor.
 
-## Gummel–Poon nível 1 (DC)
+## Gummel–Poon nível 1 (DC e transiente)
 
-O subconjunto GP nativo acrescenta efeito Early (`VAF`, `VAR`) e alta injeção
-(`IKF`, `IKR`) ao transporte do BJT. `.model ... NPN|PNP(LEVEL=1 ...)` seleciona
-GP explicitamente; sem `LEVEL`, qualquer parâmetro GP positivo também o seleciona.
-Sem nível nem parâmetros ativos, preserva-se Ebers–Moll. Níveis diferentes de 1
-são rejeitados. Os parâmetros adicionais são não negativos e finitos; zero
-desativa o respectivo efeito e os quatro zeros preservam exatamente o caminho
-Ebers–Moll existente. Padrões: `VAF=VAR=IKF=IKR=0`.
+O modelo GP nativo acrescenta efeito Early (`VAF`, `VAR`), alta injeção
+(`IKF`, `IKR`), fatores de emissão e recombinação (`NF`, `NR`, `ISE`, `NE`,
+`ISC`, `NC`), cargas transitórias, substrato e resistências internas suportadas.
+`.model ... NPN|PNP(LEVEL=1 ...)` seleciona GP explicitamente; sem `LEVEL`, um
+parâmetro GP ativo também o seleciona. Sem nível nem parâmetros ativos,
+preserva-se Ebers–Moll. Níveis diferentes de 1 são rejeitados. Valores são
+validados no parser e comportamentos não implementados são rejeitados.
 
-Para as convenções, equações de carga `qb`, correntes terminais, Jacobiana,
-limites do domínio `D > 0` e `1 + 4q2 > 0`, seleção no editor e limitações
-analíticas, consulte [GUMMEL-POON.md](GUMMEL-POON.md). O Newton limita passos
-para reter o domínio GP; uma fronteira inválida retorna `BJT_GP_DOMAIN`. A
-implementação GP está restrita ao ponto de operação e à varredura `.dc`.
-AC, transiente e cálculo de cargas GP são rejeitados com `BJT_GP_DC_ONLY`.
-Campos de capacitância que apareçam em cartões GP são metadados inertes no DC;
-não constituem suporte a cargas dinâmicas GP.
+Para convenções, equações de carga `qb`, correntes terminais, Jacobiana,
+continuação `qb=q1` para `q2 < 0`, seleção no editor e limitações, consulte
+[GUMMEL-POON.md](GUMMEL-POON.md). O Newton limita passos para reter o domínio
+GP; uma fronteira inválida retorna `BJT_GP_DOMAIN`. O transiente integra `CJE`,
+`CJC`, `CJS`, `TF` e `TR`; a resistência dinâmica de base `IRB=0` e as
+resistências constantes `RC`/`RE` também participam do MNA. AC continua
+rejeitado com `BJT_GP_ANALYSIS_UNSUPPORTED`.
 
 Registro de reuso/proveniência em [REUSE-AUDIT.md](REUSE-AUDIT.md); comparação
 analítica e externa com Xyce em
 [validation/benchmarks/xyce-gummel-poon/results.md](validation/benchmarks/xyce-gummel-poon/results.md).
-Os nove casos executados em Node/Xyce e em Chromium atenderam às tolerâncias do
-relatório; ele não demonstra equivalência integral com SPICE nem cobre recursos
-fora deste subconjunto.
+Os nove casos DC executados em Node/Xyce e em Chromium atendem às tolerâncias do
+relatório. A comparação do subcircuito OPAMPAL original de Xyce, incluindo
+transiente e `.print`, está registrada em
+[validation/benchmarks/xyce-opampal-transient/results.md](validation/benchmarks/xyce-opampal-transient/results.md);
+ela documenta sem ocultar as diferenças restantes. Nenhuma comparação demonstra
+compatibilidade integral com SPICE.
 
 ## Capacitâncias, AC de pequenos sinais e transiente não linear
 
@@ -158,3 +160,8 @@ comportamentais; sem ruído; sem `.step`/`.meas` dentro dos solvers (eles são t
 modelos de fabricantes além do que o `.model` de nível 1 cobre. `.include`, `.lib`, `.param`, `.global` e `.subckt` são expandidos antes da análise (ver `assets/js/circuits/netlist-expand.js` e a seção de subcircuitos em `VISUAL-EDITOR.md`). Não há alegação de
 compatibilidade SPICE integral. Os módulos são armazenados quando visitados e ainda
 não pertencem ao manifesto offline de nenhum aplicativo.
+
+O expansor preserva e mapeia o quarto nó de cartões BJT quando presente; isso não
+implementa a física do substrato nem garante que o parser ou solver aceite o cartão.
+Expressões de sondas em `.print` são preservadas na expansão, sem prometer suporte
+à análise dessas expressões nos solvers.

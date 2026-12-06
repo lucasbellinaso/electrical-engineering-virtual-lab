@@ -12,6 +12,7 @@
  * does not converge is retried with a smaller step. No restart step-doubling after breakpoints: the first step after a breakpoint is a short
  * backward-Euler step without error estimate.
  * Newton convergence: |dx_i| <= tol_i + reltol |x_i| (tol = vntol on nodes, abstol on branches) with no junction limiting active.
+ * Gummel-Poon charge and series-resistance equations are native; Xyce reference material was consulted for behavior, with no source code copied.
  */
 import {switchEval} from './switch-model.js';
 import {assembleLinearNetlist} from './linear-netlist.js';
@@ -20,8 +21,8 @@ import {solveNonlinearDC} from './nonlinear-dc.js';
 import {solveLinearTransient,forceNodeVoltages,parseTransientNetlist,normalizeTransientOptions,evalWaveform,waveformBreakpoints} from './linear-transient.js';
 import {diodeEval,junctionVcrit,limitJunction,limitDiodeVoltage,DIODE_DEFAULTS} from './diode-model.js';
 import {mosfetEval,limitFetVoltage} from './mosfet-model.js';
-import {bjtEval,bjtVcrit,BJT_DEFAULTS,assertBjtAnalysis} from './bjt-model.js';
-import {diodeCharge,bjtCharges} from './device-charge.js';
+import {bjtEval,bjtVcrit,bjtBaseResistance,BJT_DEFAULTS,assertBjtAnalysis,hasGummelPoon,bjtBiasInDomain} from './bjt-model.js';
+import {diodeCharge,bjtCharges,bjtSubstrateCharge} from './device-charge.js';
 import {createSparseFactorization} from '../core/sparse.js';
 
 export const NONLINEAR_TRANSIENT_DEFAULTS=Object.freeze({maxNewton:30});
@@ -71,11 +72,17 @@ export function solveNonlinearTransient(input,options={}){
       dd:at(d,d),dg:at(d,g),ds:at(d,s),sd:at(s,d),sg:at(s,g),ss:at(s,s)};
   });
   const bjts=nl.bjts.map(q=>{
-    const c=idx(q.collector),b=idx(q.base),e=idx(q.emitter);
+    const c=idx(q.collector),b=idx(q.base),e=idx(q.emitter),s=idx(q.substrate??q.collector),bx=idx(q.externalBase??q.base);
     for(const [a,b2] of [[b,e],[b,c],[c,e]])if(a!==b2)stampRes(a,b2);
+    if(q.cjs>0&&q.placeholders.cs&&c!==s)stampRes(c,s);
+    if(q.placeholders.rb){
+      stampRes(bx,b);
+      for(const ctl of [c,e]){subtract(bx,b,1);subtract(bx,ctl,-1);subtract(b,b,-1);subtract(b,ctl,1);}
+    }
     const nodes=[c,b,e];
-    return {name:q.name,c,b,e,par:{type:q.type,is:q.is,bf:q.bf,br:q.br,gmin},cap:{type:q.type,is:q.is,bf:q.bf,br:q.br,cje:q.cje,vje:q.vje,mje:q.mje,cjc:q.cjc,vjc:q.vjc,mjc:q.mjc,tf:q.tf,tr:q.tr},
-      vcrit:bjtVcrit(q.is,BJT_DEFAULTS.vt),sign:q.type==='pnp'?-1:1,pos:nodes.map(r=>nodes.map(col=>at(r,col)))};
+    const par={type:q.type,is:q.is,bf:q.bf,br:q.br,bjtModel:q.bjtModel,vaf:q.vaf??0,var:q.var??0,ikf:q.ikf??0,ikr:q.ikr??0,nf:q.nf??1,nr:q.nr??1,ise:q.ise??0,ne:q.ne??1,isc:q.isc??0,nc:q.nc??1,rb:q.rb??0,rbm:q.rbm??q.rb??0,irb:q.irb??0,gmin};
+    return {name:q.name,c,b,e,s,bx,par,cap:{...par,cje:q.cje,vje:q.vje,mje:q.mje,cjc:q.cjc,vjc:q.vjc,mjc:q.mjc,cjs:q.cjs??0,vjs:q.vjs??0.75,mjs:q.mjs??0.33,tf:q.tf,tr:q.tr},
+      vcrit:bjtVcrit(q.is,BJT_DEFAULTS.vt*(q.nf??1)),sign:q.type==='pnp'?-1:1,pos:nodes.map(r=>nodes.map(col=>at(r,col))),rbPos:q.placeholders.rb?[bx,b].map(r=>[bx,b,c,e].map(col=>at(r,col))):null};
   });
   const switches=nl.switches.map(w=>{
     const p=idx(w.p),n=idx(w.n),cp=idx(w.cp),cn=idx(w.cn);
@@ -83,17 +90,35 @@ export function solveNonlinearTransient(input,options={}){
     return {name:w.name,p,n,cp,cn,par:{vt:w.vt,vh:w.vh,ron:w.ron,roff:w.roff},pp:at(p,p),pn:at(p,n),np:at(n,p),nn:at(n,n),pcp:at(p,cp),pcn:at(p,cn),ncp:at(n,cp),ncn:at(n,cn)};
   });
   const volt=(x,i)=>i<0?0:x[i];
+  const gpTerminalCharge=(q,vbe,vbc)=>{
+    const e=bjtCharges(vbe,vbc,q.cap),{qbe,qbc,cbe,cbeBc,cbc}=e;
+    // Terminal order is collector, base, emitter. The row/column sums are zero,
+    // so the charge Jacobian conserves charge and is invariant to common-mode voltage.
+    return {
+      charge:[-qbc,qbe+qbc,-qbe],
+      jacobian:[
+        [cbc,-cbc,0],
+        [-cbeBc-cbc,cbe+cbeBc+cbc,-cbe],
+        [cbeBc,-cbe-cbeBc,cbe],
+      ],
+    };
+  };
 
   /* ---- device capacitor elements: (a,b) nodes, charge q(v) and capacitance c(v) of the voltage v = V(a) - V(b) ---- */
   const caps=[];
+  const gpBjts=[];
   diodes.forEach((d,k)=>caps.push({a:d.p,b:d.n,eval:v=>diodeCharge(v,d.cap),src:{kind:'d',k}}));
   fets.forEach((f,k)=>{
     if(f.cgs>0)caps.push({a:f.g,b:f.s,eval:v=>({q:f.cgs*v,c:f.cgs}),src:{kind:'x'}});
     if(f.cgd>0)caps.push({a:f.g,b:f.d,eval:v=>({q:f.cgd*v,c:f.cgd}),src:{kind:'x'}});
   });
   bjts.forEach((q,k)=>{
-    caps.push({a:q.b,b:q.e,eval:v=>{const r=bjtCharges(v,0,q.cap);return {q:r.qbe,c:r.cbe};},src:{kind:'be',k}});
-    caps.push({a:q.b,b:q.c,eval:v=>{const r=bjtCharges(0,v,q.cap);return {q:r.qbc,c:r.cbc};},src:{kind:'bc',k}});
+    if(hasGummelPoon(q.par))gpBjts.push(q);
+    else{
+      caps.push({a:q.b,b:q.e,eval:v=>{const r=bjtCharges(v,0,q.cap);return {q:r.qbe,c:r.cbe};},src:{kind:'be',k}});
+      caps.push({a:q.b,b:q.c,eval:v=>{const r=bjtCharges(0,v,q.cap);return {q:r.qbc,c:r.cbc};},src:{kind:'bc',k}});
+    }
+    if(q.cap.cjs>0)caps.push({a:q.c,b:q.s,eval:v=>{const sign=q.sign,r=bjtSubstrateCharge(sign*v,{cj0:q.cap.cjs,vj:q.cap.vjs,m:q.cap.mjs});return {q:sign*r.q,c:r.c};},src:{kind:'x'}});
   });
   // the pattern positions of a capacitor stamp (a,b) live in G (placeholders cover every device node pair); capacitors between two device
   // nodes always find them: diode a-k, MOSFET g-s / g-d (G__ placeholder), BJT b-e / b-c.
@@ -103,12 +128,26 @@ export function solveNonlinearTransient(input,options={}){
   let x0,initial;
   // tighter than the DC default (reltol 1e-3 stops Newton early): the transient must start from a true equilibrium, otherwise it drifts
   const dcOpt={reltol:1e-9,vntol:1e-9,abstol:1e-14,...dc,firstLineIsTitle:parsed.firstLineIsTitle};
+  const initialOp=text=>{
+    let r,strictError;
+    try{r=solveNonlinearDC(text,{...dcOpt,gmin,nodeset:linearOptions.nodeset});}
+    catch(err){if(err.code!=='BJT_GP_DOMAIN')throw err;strictError=err;}
+    // Large GP circuits with intrinsic series nodes can stall the strict dx test at the
+    // sparse factorization noise floor. Retry only when the caller did not set tolerances,
+    // and accept the relaxed step test only with a small unscaled MNA residual.
+    if(!r?.converged&&nl.bjts.some(q=>q.rb>0||q.rc>0||q.re>0)&&!['reltol','vntol','abstol'].some(k=>Object.hasOwn(dc,k))){
+      const retry=solveNonlinearDC(text,{...dcOpt,reltol:1e-5,vntol:1e-6,abstol:1e-12,gminStepping:true,sourceStepping:true,gmin,nodeset:linearOptions.nodeset});
+      if(retry.converged&&retry.maxKclResidual<=1e-9&&retry.maxVoltageConstraintResidual<=1e-9)r=retry;
+    }
+    if(!r&&strictError)throw strictError;
+    return r;
+  };
   if(!uic){
-    const r=solveNonlinearDC(nlDc,{...dcOpt,gmin,nodeset:linearOptions.nodeset});
+    const r=initialOp(nlDc);
     if(!r.converged)throw Object.assign(new Error(`The initial operating point did not converge (${r.reason}); use UIC or fix the bias`),{code:'TRAN_OP_NOT_CONVERGED'});
     x0=new Float64Array(size);for(const [n,i] of nodeIdx)x0[i]=r.nodeVoltages[n];for(const [n,i] of brIdx)x0[i]=r.branchCurrents[n];initial='dc-op';
   }else{
-    const u=solveNonlinearDC(forcedText(parsed.uicText),{...dcOpt,gmin,nodeset:linearOptions.nodeset});
+    const u=initialOp(forcedText(parsed.uicText));
     if(!u.converged)throw Object.assign(new Error(`The UIC operating point did not converge (${u.reason})`),{code:'TRAN_OP_NOT_CONVERGED'});
     x0=new Float64Array(size);for(const [n,i] of nodeIdx)x0[i]=u.nodeVoltages[n];
     for(const [n,i] of brIdx)x0[i]=parsed.ics[n]?parsed.ics[n].value:u.branchCurrents[n];
@@ -150,11 +189,13 @@ export function solveNonlinearTransient(input,options={}){
     const f=new Float64Array(size);
     for(const d of diodes){const i=diodeEval(volt(x,d.p)-volt(x,d.n),d.par).i;if(d.p>=0)f[d.p]+=i;if(d.n>=0)f[d.n]-=i;}
     for(const m of fets){const e=mosfetEval(volt(x,m.g)-volt(x,m.s),volt(x,m.d)-volt(x,m.s),m.par);if(m.d>=0)f[m.d]+=e.id;if(m.s>=0)f[m.s]-=e.id;}
-    for(const q of bjts){const e=bjtEval(volt(x,q.b)-volt(x,q.e),volt(x,q.b)-volt(x,q.c),q.par);if(q.c>=0)f[q.c]+=e.ic;if(q.b>=0)f[q.b]+=e.ib;if(q.e>=0)f[q.e]+=e.ie;}
+    for(const q of bjts){const vbe=volt(x,q.b)-volt(x,q.e),vbc=volt(x,q.b)-volt(x,q.c),e=bjtEval(vbe,vbc,q.par);if(q.c>=0)f[q.c]+=e.ic;if(q.b>=0)f[q.b]+=e.ib;if(q.e>=0)f[q.e]+=e.ie;
+      if(q.rbPos){const i=(volt(x,q.bx)-volt(x,q.b))/bjtBaseResistance(vbe,vbc,q.par).r;if(q.bx>=0)f[q.bx]+=i;if(q.b>=0)f[q.b]-=i;}}
     for(const w of switches){const i=switchEval(volt(x,w.cp)-volt(x,w.cn),w.par).g*(volt(x,w.p)-volt(x,w.n));if(w.p>=0)f[w.p]+=i;if(w.n>=0)f[w.n]-=i;}
     return f;
   };
   const capCharges=x=>caps.map(cp=>cp.eval(volt(x,cp.a)-volt(x,cp.b)).q);
+  const gpChargeStates=x=>gpBjts.map(q=>gpTerminalCharge(q,volt(x,q.b)-volt(x,q.e),volt(x,q.b)-volt(x,q.c)));
 
   const vals=new Float64Array(base.length),Cv=C.values;
   const fact=createSparseFactorization(G);   // pattern (and a nonsingular first factorisation) from the original G with its 1 S placeholders
@@ -199,6 +240,25 @@ export function solveNonlinearTransient(input,options={}){
           if(row[0]>=0)vals[row[0]]+=-dBc[r];if(row[1]>=0)vals[row[1]]+=dBe[r]+dBc[r];if(row[2]>=0)vals[row[2]]+=-dBe[r];
           if(nodes[r]>=0)rhs[nodes[r]]-=ieq;
         }
+        if(q.rbPos){
+          const u=volt(x,q.bx)-volt(x,q.b),{r,dRdVbe,dRdVbc}=bjtBaseResistance(vbe,vbc,q.par),i=u/r,g=1/r,a=-u*dRdVbe/(r*r),b2=-u*dRdVbc/(r*r);
+          const deriv=[g,-g+a+b2,-b2,-a],ieq=i-g*u-a*vbe-b2*vbc;
+          for(let row=0;row<2;row++){
+            for(let col=0;col<4;col++)if(q.rbPos[row][col]>=0)vals[q.rbPos[row][col]]+=(row===0?1:-1)*deriv[col];
+            const node=row===0?q.bx:q.b;if(node>=0)rhs[node]-=(row===0?1:-1)*ieq;
+          }
+        }
+      });
+      gpBjts.forEach((q,k)=>{
+        const vbe=bs[2*bjts.indexOf(q)],vbc=bs[2*bjts.indexOf(q)+1],e=gpTerminalCharge(q,vbe,vbc),nodes=[q.c,q.b,q.e],v=[0,vbc,vbc-vbe];
+        for(let r=0;r<3;r++){
+          const row=q.pos[r];let jv=0;
+          for(let c=0;c<3;c++){
+            const jac=e.jacobian[r][c];jv+=jac*v[c];
+            if(row[c]>=0)vals[row[c]]+=alpha*jac;
+          }
+          if(nodes[r]>=0)rhs[nodes[r]]-=alpha*(e.charge[r]-jv-st.qgp[k].charge[r]);
+        }
       });
       // device capacitors linearised at the (limited) junction voltages of this iteration; MOSFET gate capacitances at the iterate
       caps.forEach((cp,j)=>{
@@ -220,7 +280,16 @@ export function solveNonlinearTransient(input,options={}){
       });
       bjts.forEach((q,k)=>{
         const p=q.sign,a=limitJunction(p*(volt(xn,q.b)-volt(xn,q.e)),p*bs[2*k],BJT_DEFAULTS.vt,q.vcrit),b2=limitJunction(p*(volt(xn,q.b)-volt(xn,q.c)),p*bs[2*k+1],BJT_DEFAULTS.vt,q.vcrit);
-        bsn[2*k]=p*a.v;bsn[2*k+1]=p*b2.v;if(a.limited||b2.limited)limited=true;
+        let be=a.v,bc=b2.v;
+        if(hasGummelPoon(q.par)&&!bjtBiasInDomain(p*be,p*bc,q.par)){
+          let factor=1;
+          for(let j=0;j<60&&!bjtBiasInDomain(p*be,p*bc,q.par);j++){
+            factor*=0.5;be=bs[2*k]+factor*(a.v-bs[2*k]);bc=bs[2*k+1]+factor*(b2.v-bs[2*k+1]);
+          }
+          if(!bjtBiasInDomain(p*be,p*bc,q.par))throw Object.assign(new RangeError('BJT Newton could not retain the Gummel-Poon charge domain'),{code:'BJT_GP_DOMAIN'});
+          limited=true;
+        }
+        bsn[2*k]=p*be;bsn[2*k+1]=p*bc;if(a.limited||b2.limited)limited=true;
       });
       for(let i=0;i<size;i++){
         const dx=Math.abs(xn[i]-x[i]);maxDx=Math.max(maxDx,dx);
@@ -241,7 +310,7 @@ export function solveNonlinearTransient(input,options={}){
 
   const hStart=Math.min(hmax,tstep)/10;
   let t=0,x=x0,hctrl=hStart,hi=0,hist=[{t,x}],m=1;
-  let st={x,Cx:prodC(x),Gx:prodG(x),b:bAt(0),fnl:staticCurrents(x),q:capCharges(x)};
+  let st={x,Cx:prodC(x),Gx:prodG(x),b:bAt(0),fnl:staticCurrents(x),q:capCharges(x),qgp:gpChargeStates(x)};
   const store=()=>{if(t>=tstart-tolT){time.push(t);xs.push(Float64Array.from(x));}};
   store();
   let attempts=0;
@@ -299,12 +368,12 @@ export function solveNonlinearTransient(input,options={}){
         else if(!(f>=0.85&&f<1.3))hctrl=h*f;
         hctrl=Math.min(hctrl,hmax);
       }
-      const qNew=capCharges(xNew);
+      const qNew=capCharges(xNew),qNewGp=gpChargeStates(xNew);
       t=landing?target:tNew;x=xNew;
       hist.push({t,x});if(hist.length>3)hist.shift();m++;
       store();
       if(landing&&isHard&&hi<hard.length&&Math.abs(hard[hi]-t)<=tolT){hi++;hist=[{t,x}];m=1;stats.restarts++;hctrl=hStart;}
-      st={x,Cx:prodC(x),Gx:prodG(x),b:bNew,fnl:staticCurrents(x),q:qNew};
+      st={x,Cx:prodC(x),Gx:prodG(x),b:bNew,fnl:staticCurrents(x),q:qNew,qgp:qNewGp};
     }
   }catch(error){
     if(error&&/singular|nonfinite|non-finite|pivot/i.test(error.message))return finish(false,/nonfinite|non-finite/i.test(error.message)?'non-finite':'singular',x);

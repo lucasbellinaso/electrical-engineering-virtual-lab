@@ -39,6 +39,18 @@ test('extractDirectives: cards are parsed and blanked (line numbers stay), conti
   assert.deepEqual(extractDirectives('t\n.step x list 1 2 4\n.end').step, {kind: 'param', name: 'x', values: [1, 2, 4], sweep: 'list'});
 });
 
+test('.print tran expressions return computed voltage and current traces',()=>{
+ const netlist='print probes\nV1 in 0 PULSE(0 5 0 1n 1n 10u 20u)\nR1 in out 1k\nC1 out 0 1n\n.print tran {v(out)+6} v(in,0) i(V1)\n.tran 1u 4u\n.end\n';
+ const {result,print}=run('tran',netlist);
+ assert.ok(result.converged,result.reason);
+ assert.equal(print.length,3);
+ assert.equal(print[0].expression,'v(out)+6');
+ assert.equal(print[0].values.length,result.time.length);
+ near(print[0].values[0],6);
+ near(print[1].values[0],0);
+ assert.ok([...print[2].values].every(Number.isFinite));
+});
+
 test('setElementValue: R/C/L value field, V/I DC value; waveform-only sources and missing elements are errors', () => {
   const t = 't\nR1 a b 1k\nC1 b 0 1u IC=0\nV1 a 0 DC 5 AC 1\nV2 c 0 3\nV3 d 0 SIN(0 1 1k)\nI1 0 b DC 1m\n.end\n';
   assert.match(setElementValue(t, 'R1', 2200), /^R1 a b 2200$/m);

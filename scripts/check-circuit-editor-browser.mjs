@@ -1693,7 +1693,7 @@ try {
     await ev(`${H}.view.editParams('Q1')`);
     assert.deepEqual(await shape(model), sourceShape);
     assert.equal(await ev(`${model}.labels[0].textContent`), 'Transistor model');
-    assert.deepEqual(await ev(`[...${model}.options].map(o => o.textContent)`), ['Ebers–Moll', 'Gummel–Poon (DC)']);
+    assert.deepEqual(await ev(`[...${model}.options].map(o => o.textContent)`), ['Ebers–Moll', 'Gummel–Poon']);
     assert.equal(await ev(`${model}.value`), 'ebers-moll');
     await checkFields(['cje', 'tf']);
     await enter('cje', '2p');

@@ -12,7 +12,7 @@ const registry = createRegistry([analogDomain]);
 const npn = 'npn_bipolar_transistor';
 const pnp = 'pnp_bipolar_transistor';
 const gpFields = ['vaf', 'var', 'ikf', 'ikr'];
-const chargeFields = ['cje', 'vje', 'mje', 'cjc', 'vjc', 'mjc', 'tf', 'tr'];
+const chargeFields = ['cje', 'vje', 'mje', 'cjc', 'vjc', 'mjc', 'cjs', 'vjs', 'mjs', 'tf', 'tr'];
 const locales = JSON.parse(readFileSync(new URL('../experiments/circuit-editor/locales.json', import.meta.url), 'utf8'));
 
 function openText(text) {
@@ -44,7 +44,7 @@ test('NPN and PNP share an inspector selector with a legacy Ebers–Moll default
       const draft = {...component, params: {...component.params, bjtModel: model}};
       for (const field of ['is', 'bf', 'br']) assert.ok(analogParamActive(draft, field), field);
       for (const field of gpFields) assert.equal(analogParamActive(draft, field), model === 'gummel-poon', field);
-      for (const field of chargeFields) assert.equal(analogParamActive(draft, field), model === 'ebers-moll', field);
+      for (const field of chargeFields) assert.equal(analogParamActive(draft, field), true, field);
     }
   }
   const oldJson = doc.toJSON();
@@ -56,11 +56,11 @@ test('NPN and PNP share an inspector selector with a legacy Ebers–Moll default
   for (const [language, label] of Object.entries({'pt-BR': 'Modelo do transistor', en: 'Transistor model', es: 'Modelo del transistor'})) {
     assert.equal(locales[language]['param.bjtModel'], label);
     assert.equal(locales[language]['opt.ebers-moll'], 'Ebers–Moll');
-    assert.equal(locales[language]['opt.gummel-poon'], 'Gummel–Poon (DC)');
+    assert.equal(locales[language]['opt.gummel-poon'], 'Gummel–Poon');
   }
 });
 
-test('switching BJT models emits only active parameters and keeps both sets in circuit files', () => {
+test('switching BJT models keeps model-specific parameters and transient charges in circuit files', () => {
   const {doc, stack} = openText(card('NPN', 'CJE=2p TF=4n'));
   stack.setParam('Q1', 'bjtModel', 'gummel-poon');
   stack.setParam('Q1', 'vaf', 50);
@@ -74,9 +74,9 @@ test('switching BJT models emits only active parameters and keeps both sets in c
     assert.equal(line.includes('LEVEL=1'), gp);
     assert.equal(line.includes('VAF=50'), gp);
     assert.equal(line.includes('IKF=2m'), gp);
-    assert.equal(line.includes('CJE=2p'), !gp);
-    assert.equal(line.includes('TF=4n'), !gp);
-    assert.match(text, gp ? /\* @params Q1 cje=2p tf=4n/ : /\* @params Q1 vaf=50 ikf=2m/);
+    assert.equal(line.includes('CJE=2p'), true);
+    assert.equal(line.includes('TF=4n'), true);
+    assert.match(text, gp ? /LEVEL=1 .*VAF=50 .*IKF=2m .*CJE=2p .*TF=4n/ : /\* @params Q1 vaf=50 ikf=2m/);
 
     const expected = doc.getComponent('Q1').params;
     assert.equal(expected.bjtModel, model);

@@ -259,6 +259,9 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
 
   /* ---- parameters ---- */
   const subst = (text, scope, c, line) => text.replace(/\{([^{}]*)\}|'([^']*)'/g, (m, a, b) => {
+    // Output expressions containing circuit probes are not parameter
+    // expressions; retain them for the downstream directive handler.
+    if (/^\s*\.print\b/i.test(text) && /\b[vi]\s*\(/i.test(a ?? b)) return m;
     try { return fmtNum(evaluateExpression(a ?? b, scope)); } catch (e) { D(line, 'error', 'bad-expression', e.message, c.column); return '0'; }
   });
   const assign = (c, scope, line, global = false) => {   // .param a=1 b={a*2}; `overrides` (a .step) replace a global parameter's value
@@ -284,7 +287,15 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
     const out = [name(h0)];
     if (letter === 'K') out.push(name(w[1]), name(w[2]), ...w.slice(3));
     else {
-      const n = NODE_COUNT[letter];
+      let n = NODE_COUNT[letter];
+      // Q c b e [substrate] model [area/instance parameters]: keep the
+      // optional substrate as a node during flattening, even if a later
+      // device parser does not support the four-terminal model.
+      if (letter === 'Q' && w.length >= 6 && !w[5].includes('=')) {
+        let area = false;
+        try { parseNumber(w[5]); area = true; } catch { /* model name */ }
+        if (!area) n = 4;
+      }
       if (n === undefined) return null;
       out.push(...w.slice(1, 1 + n).map(node));
       if (letter === 'F' || letter === 'H') out.push(name(w[3]), ...w.slice(4));

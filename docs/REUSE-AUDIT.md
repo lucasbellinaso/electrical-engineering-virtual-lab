@@ -137,11 +137,32 @@ caminho Ebers–Moll anterior permanece inalterado.
 | Corrente de BJT GP DC | `assets/js/circuits/bjt-model.js`, `bjtEval`; HEAD `c5df05ab44aee106fbc1817ea712b4f6c76bfe09` mais diff desta branch | `spicets/spice-ts@21159f75ea841530c8cdcaf64e5a98a844d79d47`, caminho/função do modelo BJT não inspecionados | Implementação nativa; equivalente interno anterior limitado a Ebers–Moll; verificação analítica e comparação com Xyce em [results.md](validation/benchmarks/xyce-gummel-poon/results.md) |
 | Licença e dependências do arquivo candidato | Não se aplica | Licença por arquivo, proveniência e fechamento transitivo não verificados; o manifesto de vendor EEVL não inclui esse arquivo | Não elegível para cópia/incorporação com evidência atual; licença MIT da raiz não é suficiente |
 
-O subconjunto é restrito a ponto de operação e `.dc`; AC, transiente e cargas GP
-retornam `BJT_GP_DC_ONLY`. Cartões GP podem conter metadados de capacitância
-legados, que não participam do DC. Os casos executados em Node/Xyce e Chromium
-estão em [results.md](validation/benchmarks/xyce-gummel-poon/results.md), com
-dados brutos e manifesto de hashes. Escopo, tolerâncias e limitações permanecem
-os daquele relatório; não se afirma equivalência integral de modelos.
+Esta auditoria registra a primeira entrega DC. A extensão transitória e seu
+escopo atual estão em **GP-TRAN-002** abaixo. Os casos de DC executados em
+Node/Xyce e Chromium estão em
+[results.md](validation/benchmarks/xyce-gummel-poon/results.md); isso não afirma
+equivalência integral dos modelos.
+
+## GP-TRAN-002: cargas, resistências e subcircuito OPAMPAL
+
+A implementação continua nativa em `bjt-model.js`, `device-charge.js`,
+`nonlinear-dc.js` e `nonlinear-transient.js`. As equações GP, a derivada cruzada
+de carga `QBE`, a continuação SPICE para `q2 < 0`, o terminal de substrato e as
+resistências suportadas foram conferidos com o guia do Xyce e com
+[`N_DEV_BJT.C`](https://github.com/Xyce/Xyce/blob/master/src/DeviceModelPKG/OpenModels/N_DEV_BJT.C).
+Esse código Xyce é GPL-3.0-or-later; foi consultado somente para verificação de
+comportamento. Nenhum trecho ou dependência Xyce foi copiado para o EEVL. O
+modelo alternativo BJT do spice-ts continua sem auditoria por arquivo e não foi
+incorporado.
+
+O EEVL suporta cargas `CJE`/`CJC`/`CJS` e difusão `TF`/`TR`; `RC`/`RE` como
+resistências lineares; e `RB` com a lei GP de `IRB=0`, com Jacobiana analítica.
+`IRB>0`, AC, temperatura variável, área, níveis acima de 1 e os efeitos ativos
+de `XTB`/`EG`/`XTI`/`XCJC`/`FC`/`XTF`/`VTF`/`ITF` são rejeitados. Os valores
+fixos/default necessários ao OPAMPAL são aceitos. O deck original e os quatro
+traços `.print` foram comparados com Xyce em
+[relatório de transiente OPAMPAL](validation/benchmarks/xyce-opampal-transient/results.md);
+RMSE, erro máximo e correlação são reportados por sinal. Diferenças e condições
+de execução permanecem parte do relatório; nenhuma equivalência geral é alegada.
 Especificação e limites em [GUMMEL-POON.md](GUMMEL-POON.md).
 

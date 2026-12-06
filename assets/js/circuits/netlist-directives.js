@@ -13,7 +13,7 @@ import {splitTokens} from './netlist-expand.js';
 import {parseMeasure} from './measure.js';
 
 export const STEP_LIMITS = Object.freeze({maxValues: 200});
-const NAMES = new Set(['.step', '.meas', '.measure', '.ic', '.nodeset']);
+const NAMES = new Set(['.step', '.meas', '.measure', '.ic', '.nodeset', '.print']);
 const num = (s) => { const v = parseNumber(String(s)); if (!Number.isFinite(v)) throw new Error('not finite'); return v; };
 
 /** Values of a `.step` sweep: lin (start..stop by inc), dec / oct (points per decade / octave), or an explicit list. */
@@ -75,7 +75,7 @@ function parseNodeValues(tokens, what) {
  * {node (lower case): volts}. diagnostics: [{line, severity:'error', code, message}].
  */
 export function extractDirectives(text) {
-  const diagnostics = [], measures = [];
+  const diagnostics = [], measures = [], prints = [];
   let step = null, ic = {}, nodeset = {};
   const lines = translateMicroSign(String(text).replace(/\r\n?/g, '\n'), true).split('\n');
   const clean = (i) => { const l = lines[i], c = endOfLineCommentStart(l); return (c >= 0 ? l.slice(0, c) : l).trim(); };
@@ -98,13 +98,17 @@ export function extractDirectives(text) {
         if (measures.some((x) => x.name.toLowerCase() === m.name.toLowerCase())) throw {code: 'duplicate-meas', message: `Duplicate measure name "${m.name}".`};
         measures.push({...m, line});
       } else if (head === '.ic') ic = {...ic, ...parseNodeValues(tokens, '.ic')};
-      else nodeset = {...nodeset, ...parseNodeValues(tokens, '.nodeset')};
+      else if (head === '.nodeset') nodeset = {...nodeset, ...parseNodeValues(tokens, '.nodeset')};
+      else {
+        if (tokens.length < 3 || !['op', 'dc', 'ac', 'tran'].includes(tokens[1].toLowerCase())) throw {code: 'print-syntax', message: 'Expected .print op|dc|ac|tran <output expression> ...'};
+        prints.push({analysis: tokens[1].toLowerCase(), expressions: tokens.slice(2).map(x => x.replace(/^\{([\s\S]*)\}$/, '$1')), line});
+      }
     } catch (e) {
       if (!e?.code) throw e;
       diagnostics.push({line, severity: 'error', code: e.code, message: e.message});
     }
   }
-  return {text: lines.join('\n'), step, measures, ic, nodeset, diagnostics};
+  return {text: lines.join('\n'), step, measures, prints, ic, nodeset, diagnostics};
 }
 
 /**

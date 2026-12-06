@@ -5,11 +5,39 @@ import {solveNonlinearDC} from './nonlinear-dc.js';
 import {solveSmallSignalAC} from './nonlinear-ac.js';
 import {solveNonlinearTransient} from './nonlinear-transient.js';
 import {solveDCSweep} from './dc-sweep.js';
-import {expandNetlistText} from './netlist-expand.js';
+import {expandNetlistText,evaluateExpression} from './netlist-expand.js';
 import {extractDirectives, setElementValue} from './netlist-directives.js';
 import {evaluateMeasures} from './measure.js';
 
 export const ANALYSIS_KINDS = Object.freeze(['op', 'ac', 'tran', 'dc']);
+
+function printResults(prints, kind, result) {
+  const matching=prints.filter(p=>p.analysis===kind);
+  if(!matching.length)return undefined;
+  if(kind!=='tran'&&kind!=='dc')throw Object.assign(new RangeError(`.print ${kind} expressions are not supported`),{code:'PRINT_ANALYSIS_UNSUPPORTED'});
+  const x=kind==='tran'?result.time:result.sweep,count=x?.length??0;
+  if(!count)throw Object.assign(new RangeError(`.print ${kind} requires sampled analysis output`),{code:'PRINT_DATA_UNAVAILABLE'});
+  const lookup=(table,name,i)=>{
+    const key=Object.keys(table??{}).find(k=>k.toLowerCase()===name.trim().toLowerCase());
+    if(key===undefined)throw new RangeError(`.print references unavailable result ${name}`);
+    return table[key][i];
+  };
+  return matching.flatMap(p=>p.expressions.map(expression=>{
+    const values=new Float64Array(count);
+    for(let i=0;i<count;i++){
+      const code=expression.replace(/\b([vi])\(\s*([^()]+?)\s*\)/gi,(match,type,args)=>{
+        const [first,second]=args.split(',').map(s=>s.trim());
+        if(type.toLowerCase()==='v')return String(lookup(result.nodeVoltages,first,i)-(second?lookup(result.nodeVoltages,second,i):0));
+        if(second)throw new RangeError(`.print current probe I(${args}) takes one branch name`);
+        return String(lookup(result.branchCurrents,first,i));
+      }).replace(/\btime\b/gi,String(x[i]));
+      try{values[i]=evaluateExpression(code,new Map());}
+      catch(e){throw Object.assign(new RangeError(`Unsupported .print expression "${expression}": ${e.message}`),{code:'PRINT_EXPRESSION_UNSUPPORTED'});}
+      if(!Number.isFinite(values[i]))throw Object.assign(new RangeError(`Nonfinite .print result for "${expression}"`),{code:'PRINT_EXPRESSION_UNSUPPORTED'});
+    }
+    return {analysis:kind,expression,values};
+  }));
+}
 
 /**
  * The netlist may use `.param` (with expressions), `.subckt` / `X` instances, `.global`, `.include` and `.lib`: they are expanded to plain
@@ -51,7 +79,8 @@ export function runCircuitAnalysis(request) {
     }
     const mine = dir.measures.filter((m) => m.analysis === kind);
     const data = kind === 'ac' ? result : kind === 'dc' ? {...result, x: result.sweep} : {...result, x: result.time};
-    return {result, measures: mine.length && kind !== 'op' ? evaluateMeasures(mine, kind, data) : []};
+    const print=printResults(dir.prints??[],kind,result);
+    return {result, measures: mine.length && kind !== 'op' ? evaluateMeasures(mine, kind, data) : [], ...(print?{print}: {})};
   };
   const first = prepare(null);
   if (!first.dir.step) { const r = solve(first.text, first.dir); return {kind, ...r}; }
