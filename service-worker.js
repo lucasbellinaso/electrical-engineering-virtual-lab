@@ -1,5 +1,5 @@
 /* VERSION is stamped automatically from the content of every cached resource (scripts/update-sw-version.mjs, run by the Stamp service worker version workflow on push to main): do not edit it by hand. Paths are scope-relative. */
-const VERSION='eevl-40ad980c2aaf';
+const VERSION='eevl-f94b5765abff';
 const SHELL=VERSION+'-shell', VISITED=VERSION+'-visited';
 const root=new URL('./',self.location.href);
 const urls=[
