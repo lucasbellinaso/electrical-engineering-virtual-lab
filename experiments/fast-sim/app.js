@@ -316,7 +316,7 @@ function saveModelFile() {
 function openModelText(text, name) {
   try {
     if (text.length > MAX_FILE_BYTES) throw new Error(tr('file.tooBig', {mb: MAX_FILE_BYTES / 1048576}));
-    const isText = /\.eevl$/i.test(name) || /^(\s|%[^\n]*\n)*model\b/.test(text);
+    const isText = /\.(evlm|eevl)$/i.test(name) || /^(\s|%[^\n]*\n)*model\b/.test(text);
     if (isText) {
       const parsed = parseModelText(text, {lang});
       textEditor?.setText(text); textDirty = true; showProblems(parsed.errors, parsed.warnings);
@@ -348,7 +348,7 @@ async function openExample(id) {
   const ex = EXAMPLES.find((e) => e.id === id); if (!ex) return {ok: false};
   const name = tr('example.name.' + id);
   say(tr('example.loading'));
-  try { const data = await fetchExample(ex); return openModelText(typeof data === 'string' ? data : JSON.stringify(data), ex.format === 'text' ? `${id}.eevl` : name); }
+  try { const data = await fetchExample(ex); return openModelText(typeof data === 'string' ? data : JSON.stringify(data), ex.format === 'text' ? `${id}.evlm` : name); }
   catch (e) { const message = String(e?.message ?? e); say(tr('example.error', {name, message})); log(tr('example.error', {name, message}), 'error'); return {ok: false, message}; }
 }
 
@@ -389,7 +389,7 @@ function applyText() {
   say(msg); log(msg);
 }
 function saveText() {
-  const text = textEditor.getText(), name = fileStem(model) + '.eevl';
+  const text = textEditor.getText(), name = fileStem(model) + '.evlm';
   download(name, 'text/plain', text); say(tr('file.saved', {name}));
 }
 

@@ -106,7 +106,7 @@ model rl_pi
 end
 ```
 
-Completo e executável em `experiments/fast-sim/examples/rl-pi.eevl` (menu Exemplos da página; os exemplos de texto são lidos no navegador).
+Completo e executável em `experiments/fast-sim/examples/rl-pi.evlm` (menu Exemplos da página; os exemplos de texto são lidos no navegador).
 
 ## 4. Scripts embutidos
 
@@ -152,7 +152,7 @@ o comportamento vem de blocos (`integrator`, `tf`, `script`…) e scripts, exata
 - Topologia diferente (instância criada/removida, tipo alterado, ligação trocada): a **netlist do texto passa a ser a fonte de verdade** (`mode: 'netlist'`): o
   `diagram` é descartado e ficam `netlist` + `layout`. Os novos componentes não têm fios (a conectividade para simulação é a netlist). A página pede confirmação
   (segundo clique em "Aplicar texto") e mostra um aviso permanente; nesse modo edita-se pelo texto. Voltar a um diagrama editável exigiria roteamento automático (não implementado).
-- Modelos só em texto (exemplo `rl-pi`, arquivos `.eevl`) são carregados com `diagram = null`. A execução usa `netlist` (o motor já a prefere ao `diagram`).
+- Modelos só em texto (exemplo `rl-pi`, arquivos `.evlm`) são carregados com `diagram = null`. A execução usa `netlist` (o motor já a prefere ao `diagram`).
 - O texto não carrega ids estáveis de fios; ids de instâncias são os do diagrama (`V1`, `Q3`…), então reabrir/editar preserva a identidade dos componentes.
 
 ## 8. Divergências em relação à PR #27 e por quê
@@ -177,5 +177,10 @@ nomes de porta; expressões não literais em `parameters`/`constants` são rejei
 ## 9. Testes
 
 `tests/fastsim-text-model.test.mjs`: ida e volta de `inverter-motor.json` e `buck-submodel.json` (conectividade, parâmetros, scripts, tabelas, submodelos,
-layout, estabilidade do segundo ciclo); erros com linha/coluna; palavras reservadas; exemplo `rl-pi.eevl` rodando via `runModel` com resultados idênticos
+layout, estabilidade do segundo ciclo); erros com linha/coluna; palavras reservadas; exemplo `rl-pi.evlm` rodando via `runModel` com resultados idênticos
 ao JSON equivalente; política de mesclagem (patch × modo netlist).
+
+## Alinhamento com as decisões do Script Studio
+
+- **Extensão:** modelos em texto usam `.evlm`, conforme a decisão 7 de [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md) (scripts `.evls`, modelos `.evlm`). A página ainda abre arquivos `.eevl` gerados por versões anteriores desta branch.
+- **Modelos como tipo:** SCRIPT-STUDIO.md prevê que modelos sejam um tipo especial de classe, com portas, parâmetros, estados e equações (`der`, `next`), registrado no registro de tipos do runtime. Este front-end ainda não registra esse tipo: o texto é traduzido para o JSON `eevl-fastsim-model` fora do runtime do Studio. `der`, `next`, `every` e `equations` continuam reservados, à espera desse registro de tipos e de um motor acausal.

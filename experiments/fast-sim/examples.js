@@ -3,7 +3,7 @@
 export const EXAMPLES = Object.freeze([
   {id: 'inverter-motor', path: 'examples/inverter-motor.json'},
   {id: 'buck-submodel', path: 'examples/buck-submodel.json'},
-  {id: 'rl-pi', path: 'examples/rl-pi.eevl', format: 'text'},   // text model (docs/FAST-SIM-TEXT.md), parsed client-side
+  {id: 'rl-pi', path: 'examples/rl-pi.evlm', format: 'text'},   // text model (docs/FAST-SIM-TEXT.md), parsed client-side
 ]);
 export const EXAMPLE_MAX_BYTES = 4 * 1024 * 1024;
 /** Fetches one example: the parsed JSON model, or the source text for `format: 'text'`; rejects with an Error (message already readable) when it is missing or invalid JSON. */

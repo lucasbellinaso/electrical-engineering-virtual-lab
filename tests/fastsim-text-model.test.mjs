@@ -131,8 +131,8 @@ test('reserved future keywords give a clear error', () => {
   assert.match(pt.errors[0].message, /reservada/);
 });
 
-const rlText = () => readFileSync(new URL('../experiments/fast-sim/examples/rl-pi.eevl', import.meta.url), 'utf8');
-/** Hand-written JSON equivalent of rl-pi.eevl (netlist form). */
+const rlText = () => readFileSync(new URL('../experiments/fast-sim/examples/rl-pi.evlm', import.meta.url), 'utf8');
+/** Hand-written JSON equivalent of rl-pi.evlm (netlist form). */
 const rlJson = () => ({
   format: 'eevl-fastsim-model', version: 1, name: 'rl_pi', constants: {},
   parameters: { R: { value: 2 }, L: { value: 5e-3 }, Kp: { value: 20 }, Ki: { value: 4000 }, Iref: { value: 5 }, Vmax: { value: 50 } },
@@ -156,7 +156,7 @@ const rlJson = () => ({
   ] },
 });
 
-test('rl-pi.eevl (text only) runs and matches its JSON equivalent exactly', async () => {
+test('rl-pi.evlm (text only) runs and matches its JSON equivalent exactly', async () => {
   const r = parseModelText(rlText());
   assert.ok(r.ok, JSON.stringify(r.errors));
   assert.deepEqual(r.warnings, []);
