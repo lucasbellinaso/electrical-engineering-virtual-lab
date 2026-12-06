@@ -9,8 +9,8 @@ import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1
 import {createFigurePanel} from '../script-studio/figures.js?v=1.1.90';
 import {tranWaveformSpec} from '../../assets/js/circuits/analysis-figures.js';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.136';
-import {initShell, SPEC} from '../circuit-editor/shell.js?v=1.1.136';
-import {initMobile} from '../circuit-editor/mobile.js?v=1.1.136';
+import {initShell, SPEC} from '../../assets/js/ui/editor-shell.js?v=1.1.136';
+import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.136';
 import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.136';
 import {createModelPanel} from './model-panel.js?v=1.1.136';
 import {createCodeEditor} from './code-editor.js?v=1.1.136';
@@ -549,8 +549,8 @@ async function boot() {
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, onSelection: (keys) => { selectedKeys = keys; }});
   view.svg.addEventListener('eev-tool', syncToolButtons);
   mountInspector();
-  SPEC.sizes.right.def = 460;   // the right dock holds tables and code: wider than the circuit editor's by default
-  shell = initShell({layout: $('#ce-layout'), store: {get: (k) => store.get(k.replace('circuit-editor', 'fast-sim')), set: (k, v) => store.set(k.replace('circuit-editor', 'fast-sim'), v)}, tr});
+  const shellSpec = {...SPEC, sizes: {...SPEC.sizes, right: {...SPEC.sizes.right, def: 460}}};   // the right dock holds tables and code: wider than the circuit editor's by default
+  shell = initShell({layout: $('#ce-layout'), store, storageKey: 'eevl-fast-sim-layout', spec: shellSpec, tr});
   mobile = initMobile({layout: $('#ce-layout'), view, secondary: ['act-new', 'act-open-file', 'act-save-file', 'example-select', 'act-mirror', 'act-zoom-out', 'act-zoom-in'], runButton: 'run-sim'});
   buildPalette(); syncHistory();
 
