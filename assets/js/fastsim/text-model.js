@@ -30,7 +30,8 @@ const KIND_WORD = Object.fromEntries(Object.entries(PORT_KINDS).map(([w, k]) => 
 const PORT_ID = { e: 'p', m: 'p', th: 'p', in: 'y', out: 'u' };
 const SIDES = { left: 'l', right: 'r', top: 't', bottom: 'b' };
 const SIDE_WORD = Object.fromEntries(Object.entries(SIDES).map(([w, s]) => [s, w]));
-const SIM_KEYS = ['tStop', 'dt', 'decimation', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter', 'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit'];
+const SIM_KEYS = ['tStop', 'dt', 'decimation', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter', 'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration'];
+const SIM_STR = new Set(['integration']);
 const SIM_BOOL = new Set(['switchingEvents', 'autoDecimation']);
 /** Extra (structural or engine-only) parameters of types whose descriptors do not list them. */
 const EXTRA_PARAMS = { quantizer: ['dtype'] };
@@ -620,6 +621,7 @@ class TextParser {
       const text = this.s.slice(v0, this.i);
       if (!SIM_KEYS.includes(key)) this.err('simKey', { key }, a, a + key.length);
       else if (SIM_BOOL.has(key)) { if (text === 'true' || text === 'false') sim[key] = text === 'true'; else this.err('simValue', { key, text, bool: true }, v0, this.i + 1); }
+      else if (SIM_STR.has(key)) { if (/^[a-z0-9_]+$/i.test(text)) sim[key] = text; else this.err('simValue', { key, text, bool: false }, v0, Math.max(this.i, v0 + 1)); }
       else { const x = text === '' ? NaN : Number(text); if (Number.isFinite(x)) sim[key] = x; else this.err('simValue', { key, text, bool: false }, v0, Math.max(this.i, v0 + 1)); }
       this.skipInline();
       if (this.s[this.i] === ',') this.i++;
@@ -1016,7 +1018,7 @@ function printOne(m, reg, subs, { key, isRoot, wires = false }) {
   script('post');
   if (isObj(m.simulation) && Object.keys(m.simulation).length) {
     const keys = [...SIM_KEYS.filter((k) => k in m.simulation), ...Object.keys(m.simulation).filter((k) => !SIM_KEYS.includes(k))];
-    L.push(I(base, `simulation ${keys.map((k) => `${k}=${typeof m.simulation[k] === 'boolean' ? m.simulation[k] : fmtNum(m.simulation[k])}`).join(' ')}`));
+    L.push(I(base, `simulation ${keys.map((k) => `${k}=${typeof m.simulation[k] === 'boolean' || typeof m.simulation[k] === 'string' ? m.simulation[k] : fmtNum(m.simulation[k])}`).join(' ')}`));
   }
   const lay = layoutOf(m, nl.instances, nl.ports);
   if (lay.length) {

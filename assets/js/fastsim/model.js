@@ -8,12 +8,12 @@ import { createRegistry, fromJSON, computeNets } from '../editor/document.js';
 import { createFastsimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
 import { fastsimDomain, FASTSIM_ALIASES, normalizeComponent, LABEL_TYPES } from '../editor/domains/fastsim.js';
-import { BLOCKS, toVec } from './blocks.js';
+import { BLOCKS, toVec, INTEGRATION_METHODS } from './blocks.js';
 import { createNetwork } from './network.js';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
 
 export const MODEL_FORMAT = 'eevl-fastsim-model';
-export const DEFAULT_SIM = Object.freeze({ tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, eventQuant: 1 / 64, eventCacheLimit: 8192, autoDecimation: false });
+export const DEFAULT_SIM = Object.freeze({ tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, eventQuant: 1 / 64, eventCacheLimit: 8192, autoDecimation: false, integration: 'tustin' });
 const GROUND_NAMES = new Set(['0', 'gnd', 'GND']);
 
 const registry = createRegistry([fastsimDomain]);
@@ -282,6 +282,7 @@ export function validateModel(model, library) {
   else if (full.tStop / full.dt > 1e9) r.errors.push(`simulation: tStop/dt = ${(full.tStop / full.dt).toExponential(2)} passos excede o máximo de 1e9`);
   const posInt = (k) => { const v = full[k]; if (!Number.isInteger(v) || v < 1) r.errors.push(`simulation.${k} deve ser inteiro positivo (recebido ${JSON.stringify(v)})`); };
   for (const k of ['decimation', 'mechDecimation', 'thermalDecimation', 'cacheLimit', 'eventCacheLimit']) posInt(k);
+  if (!INTEGRATION_METHODS.includes(String(full.integration))) r.errors.push(`simulation.integration deve ser um de ${INTEGRATION_METHODS.join(', ')} (recebido ${JSON.stringify(full.integration)})`);
   if (!(full.eventQuant > 0 && full.eventQuant <= 1)) r.errors.push(`simulation.eventQuant deve estar em (0, 1] (recebido ${JSON.stringify(full.eventQuant)})`);
   return { ok: r.errors.length === 0, errors: r.errors, warnings: r.warnings, flat };
 }
@@ -477,6 +478,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   for (const b of blocks) {
     if (b.type === 'probe') record([String(b.comp.params.name || b.id)], b.inSig[0]);
     b.params = b.comp.params;
+    if (b.type === 'integrator' && String(b.params.method ?? '') === '') b.params = { ...b.params, method: sim.integration };   // no method on the block: follow simulation.integration
     b.S0 = undefined;
     b.A = Array.isArray(b.params.args) ? b.params.args.map(toArgValue) : [];   // `args` do bloco script (avaliados pelo runner)
     if (b.type === 'script') {

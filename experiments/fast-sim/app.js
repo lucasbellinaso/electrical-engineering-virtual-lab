@@ -15,7 +15,7 @@ import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.136';
 import {createFolderPanel} from '../../assets/js/ui/folder-panel.js?v=1.1.136';
 import {summarizeSignals, signalSeries} from '../../assets/js/fastsim/workspace-summary.js';
 import {createWorkspacePanel} from './workspace-panel.js?v=1.1.136';
-import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.136';
+import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.136';
 import {createModelPanel} from './model-panel.js?v=1.1.136';
 import {createCodeEditor} from './code-editor.js?v=1.1.136';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.136';
@@ -229,6 +229,14 @@ function showSimFields() {
       host.append(row);
     }
   }
+  // integration rule of the integrator blocks: the choice states its cost (time) and benefit (stability)
+  const sel = el('select', {id: 'sim-integration', 'aria-describedby': 'sim-integration-hint'}), note = el('p', {class: 'ce-hint', id: 'sim-integration-hint'});
+  for (const m of INTEGRATION_CHOICES) sel.append(el('option', {value: m}, tr('integ.' + m + '.name')));
+  const showNote = () => { note.textContent = tr('integ.' + sel.value + '.info'); };
+  sel.value = INTEGRATION_CHOICES.includes(model.simulation.integration) ? model.simulation.integration : 'tustin'; showNote();
+  sel.addEventListener('change', () => { model.simulation = {...model.simulation, integration: sel.value}; showNote(); });
+  const field = el('div', {class: 'ce-sim-field'}); field.append(el('label', {for: 'sim-integration'}, tr('sim.integration')), sel, note, el('p', {class: 'ce-hint'}, tr('sim.integrationHint')));
+  host.append(field);
   host.append(advanced);
 }
 const simValid = () => !document.querySelector('#sim-fields [aria-invalid="true"]');
