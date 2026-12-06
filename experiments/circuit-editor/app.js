@@ -1,25 +1,25 @@
 // EEVL circuit editor (experimental page): palette + canvas + inspector + editable netlist (two-way sync) + operating point.
 // Wires the generic editor (assets/js/editor/) to the analog domain package. No eval, no innerHTML.
-import {createRegistry, createDocument, fromJSON} from '../../assets/js/editor/document.js?v=1.1.138';
-import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.138';
-import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.138';
-import {EXAMPLES} from './examples.js?v=1.1.138';
-import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.138';
-import {convertLtspiceAscToNetlist, LtspiceAscError} from '../../assets/js/editor/domains/ltspice-asc.js?v=1.1.138';
-import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.138';
-import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.138';
-import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.138';
-import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.138';
+import {createRegistry, createDocument, fromJSON} from '../../assets/js/editor/document.js?v=1.1.139';
+import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.139';
+import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.139';
+import {EXAMPLES} from './examples.js?v=1.1.139';
+import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.139';
+import {convertLtspiceAscToNetlist, LtspiceAscError} from '../../assets/js/editor/domains/ltspice-asc.js?v=1.1.139';
+import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.139';
+import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.139';
+import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.139';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.139';
 import {metersOf, meterValues, readingText} from '../../assets/js/circuits/meter-signals.js';
 import {createCircuitAnalysisExecution} from '../../assets/js/circuits/analysis-execution.js';
-import {initShell} from '../../assets/js/ui/editor-shell.js?v=1.1.138';
-import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.138';
-import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.138';
-import {initSimulation} from './simulation.js?v=1.1.138';
-import {initNetlistPanel} from './netlist-panel.js?v=1.1.138';
-import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.138';
-import {initFolderPanel} from './folder-panel.js?v=1.1.138';
-import {insertSubcircuitText} from './folder-core.js?v=1.1.138';
+import {initShell} from '../../assets/js/ui/editor-shell.js?v=1.1.139';
+import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.139';
+import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.139';
+import {initSimulation} from './simulation.js?v=1.1.139';
+import {initNetlistPanel} from './netlist-panel.js?v=1.1.139';
+import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.139';
+import {initFolderPanel} from './folder-panel.js?v=1.1.139';
+import {insertSubcircuitText} from './folder-core.js?v=1.1.139';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const $ = (sel) => document.querySelector(sel);
