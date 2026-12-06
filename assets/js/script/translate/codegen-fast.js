@@ -434,10 +434,12 @@ export function scriptNameCollision(info) {
 }
 
 /** Gera o texto do módulo (modo rápido). `knownVariables`: nomes lidos do `env` ao começar. */
-export function generateFast(ast, info, { source = '', knownVariables = [] } = {}) {
+export function generateFast(ast, info, { source = '', knownVariables = [], exportFunctions = [] } = {}) {
   const g = new FastGen(info, source, knownVariables, mentionsEnvFunction(ast));
   const parts = ['//# sourceURL=eevl-script-fast.js'];
   parts.push(...g.genMain(ast));
   for (const fn of info.funcs.values()) parts.push(...g.genFunction(fn));
+  // Tabela de funções exportadas ao módulo hospedeiro: `export const __userFunctions = {"nome": uf_nome, ...};` (o validador aceita só esta forma).
+  if (exportFunctions.length) parts.push(`export const __userFunctions = {${exportFunctions.map((n) => `${str(n)}: uf_${mangle(n)}`).join(', ')}};`);
   return `${parts.join('\n')}\n`;
 }

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; style-src 'self'; img-src 'self' data:">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="robots" content="noindex">
+<title>EEVL Fast Sim (experimental)</title>
+<link rel="icon" href="../../logoEEVL.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/css/main.css">
+<link rel="stylesheet" href="../circuit-editor/circuit-editor.css?v=1.1.136">
+<link rel="stylesheet" href="fast-sim.css?v=1.1.136">
+</head>
+<body class="ce fs">
+<a class="skip" href="#canvas" data-m="skip">Ir para o editor</a>
+<header class="ce-top">
+  <div class="ce-brand"><img src="../../logoEEVL.svg" alt="" width="28" height="28"><span><strong>EEVL</strong> · <span data-m="brand">Fast Sim</span></span> <span class="ce-badge" data-m="experimental">Experimental</span></div>
+  <div class="ce-prefs" id="ce-prefs">
+    <label><span data-m="language">Idioma</span> <select id="language"><option value="pt-BR">PT-BR</option><option value="en">EN</option><option value="es">ES</option></select></label>
+    <label><span data-m="theme">Tema</span> <select id="theme"><option value="auto" data-m="themeAuto">Automático</option><option value="light" data-m="themeLight">Claro</option><option value="dark" data-m="themeDark">Escuro</option></select></label>
+  </div>
+</header>
+<main class="ce-main" id="ce-layout" data-panel="canvas">
+  <section class="ce-panel ce-dock-left" id="panel-components" aria-labelledby="palette-title">
+    <header class="ce-panel-head">
+      <h2 id="palette-title" data-m="palette">Componentes</h2>
+      <button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-left" data-collapse="left" aria-controls="palette-body"></button>
+    </header>
+    <div class="ce-panel-body" id="palette-body">
+      <p class="ce-hint" data-m="paletteHint">Escolha um bloco e clique no diagrama. Esc cancela.</p>
+      <label class="ce-search"><span class="ce-sr" data-m="paletteSearch">Filtrar componentes</span><input type="search" id="palette-search" autocomplete="off" data-m-ph="paletteSearch" placeholder="Filtrar componentes"></label>
+      <div id="palette" class="fs-palette" role="group" data-m-aria="palette"></div>
+      <p id="palette-none" class="ce-hint" hidden data-m="paletteNone">Nenhum componente corresponde ao filtro.</p>
+    </div>
+  </section>
+  <div class="ce-split ce-split-v" id="split-left" data-split="left" aria-controls="panel-components" data-m-aria="splitLeft" data-m-title="splitTip"></div>
+  <section class="ce-center" aria-label="Editor" data-m-aria="editorRegion">
+    <div class="ce-toolbar" role="toolbar" data-m-aria="toolbar">
+      <button type="button" class="ce-btn ce-icon-btn" id="act-new" data-m="tb.new" data-m-tip="tb.newTip" data-icon="box"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-open-file" data-m="tb.open" data-m-tip="tb.openTip" data-icon="file-open"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-save-file" data-m="tb.save" data-m-tip="tb.saveTip" data-icon="save"></button>
+      <input type="file" id="file-input" accept=".json,application/json" hidden>
+      <select id="example-select" class="ce-example-select" data-m-title="tb.examplesTip" aria-label="Exemplos"></select>
+      <span class="ce-sep" aria-hidden="true"></span>
+      <button type="button" class="ce-btn ce-icon-btn" id="tool-select" aria-pressed="true" data-m="toolSelect" data-m-tip="toolSelectTip" data-icon="pointer"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="tool-wire" aria-pressed="false" data-m="toolWire" data-m-tip="toolWireTip" data-icon="wire"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="tool-erase" aria-pressed="false" data-m="toolErase" data-m-tip="toolEraseTip" data-icon="eraser"></button>
+      <span class="ce-sep" aria-hidden="true"></span>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-undo" data-m="undo" data-m-tip="undoTip" data-icon="undo"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-redo" data-m="redo" data-m-tip="redoTip" data-icon="redo"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-rotate" data-m="rotate" data-m-tip="rotateTip" data-icon="rotate-arrows"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-mirror" data-m="mirror" data-m-tip="mirrorTip" data-icon="mirror"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-delete" data-m="delete" data-m-tip="deleteTip" data-icon="clear"></button>
+      <span class="ce-sep" aria-hidden="true"></span>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-zoom-out" data-m="zoomOut" data-m-tip="zoomOutTip" data-icon="zoom-out"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-zoom-in" data-m="zoomIn" data-m-tip="zoomInTip" data-icon="zoom-in"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="act-fit" data-m="fit" data-m-tip="fitTip" data-icon="fit"></button>
+      <span class="ce-sep" aria-hidden="true"></span>
+      <button type="button" class="ce-btn ce-icon-btn ce-run" id="run-sim" data-m="tb.run" data-m-tip="tb.runTip" data-icon="play"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="stop-sim" hidden data-m="tb.stop" data-m-tip="tb.stopTip" data-icon="stop"></button>
+      <progress id="run-progress" class="fs-progress" max="100" value="0" hidden></progress>
+    </div>
+    <div id="canvas" class="ce-canvas"></div>
+    <details class="ce-help"><summary data-m="helpTitle">Atalhos e gestos</summary><ul id="help-list"></ul></details>
+    <p id="run-status" class="ce-hint fs-run-status" role="status" aria-live="polite"></p>
+  </section>
+  <div class="ce-split ce-split-v" id="split-right" data-split="right" aria-controls="dock-right" data-m-aria="splitRight" data-m-title="splitTip"></div>
+  <div class="ce-dock-right" id="dock-right">
+    <section class="ce-panel" id="panel-netlist" aria-labelledby="edit-title">
+      <header class="ce-panel-head">
+        <h2 id="edit-title" data-m="netlist">Modelo e scripts</h2>
+        <button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-netlist" data-collapse="netlist" aria-controls="edit-body"></button>
+      </header>
+      <div class="ce-ltabs fs-tabs" role="tablist" data-m-aria="tabsEdit" data-tabs="edit">
+        <button type="button" class="ce-ltab" role="tab" id="tab-model" aria-selected="true" aria-controls="pane-model" data-m="tab.model">Modelo</button>
+        <button type="button" class="ce-ltab" role="tab" id="tab-scripts" aria-selected="false" aria-controls="pane-scripts" tabindex="-1" data-m="tab.scripts">Scripts</button>
+        <button type="button" class="ce-ltab" role="tab" id="tab-sim" aria-selected="false" aria-controls="pane-sim" tabindex="-1" data-m="tab.sim">Simulação</button>
+      </div>
+      <div class="ce-panel-body fs-pane" id="edit-body">
+        <div id="pane-model" role="tabpanel" aria-labelledby="tab-model"></div>
+        <div id="pane-scripts" role="tabpanel" aria-labelledby="tab-scripts" class="fs-scripts" hidden>
+          <div class="fs-subtabs" role="tablist" data-m-aria="script.tabs" data-tabs="scripts">
+            <button type="button" class="fs-subtab" role="tab" id="stab-init" aria-selected="true" aria-controls="script-host" data-script="init" data-m="script.init">init</button>
+            <button type="button" class="fs-subtab" role="tab" id="stab-functions" aria-selected="false" aria-controls="script-host" tabindex="-1" data-script="functions" data-m="script.functions">functions</button>
+            <button type="button" class="fs-subtab" role="tab" id="stab-post" aria-selected="false" aria-controls="script-host" tabindex="-1" data-script="post" data-m="script.post">post</button>
+          </div>
+          <p class="ce-hint" id="script-hint"></p>
+          <div id="script-host" class="fs-code" role="tabpanel"></div>
+        </div>
+        <div id="pane-sim" role="tabpanel" aria-labelledby="tab-sim" class="fs-sim" hidden>
+          <div id="sim-fields"></div>
+          <p class="ce-hint" data-m="sim.hint">O passo deve ser muito menor que o período de chaveamento.</p>
+        </div>
+      </div>
+    </section>
+    <div class="ce-split ce-split-h" id="split-netlist" data-split="netlist" aria-controls="panel-netlist" data-m-aria="splitModel" data-m-title="splitTip"></div>
+    <section class="ce-panel" id="panel-op" aria-labelledby="out-title">
+      <header class="ce-panel-head">
+        <h2 id="out-title" data-m="resultsPanel">Resultados e console</h2>
+        <button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-op" data-collapse="op" aria-controls="op-body"></button>
+      </header>
+      <div class="ce-ltabs fs-tabs" role="tablist" data-m-aria="tabsOut" data-tabs="out">
+        <button type="button" class="ce-ltab" role="tab" id="tab-results" aria-selected="true" aria-controls="pane-results" data-m="tab.results">Resultados</button>
+        <button type="button" class="ce-ltab" role="tab" id="tab-console" aria-selected="false" aria-controls="pane-console" tabindex="-1" data-m="tab.console">Console</button>
+      </div>
+      <div class="ce-panel-body fs-pane" id="op-body">
+        <div id="pane-results" role="tabpanel" aria-labelledby="tab-results">
+          <p class="ce-hint" data-m="results.note"></p>
+          <div id="fig-host" class="ce-figs"></div>
+        </div>
+        <div id="pane-console" role="tabpanel" aria-labelledby="tab-console" hidden>
+          <div class="fs-console-bar"><button type="button" class="ce-btn" id="console-clear" data-m="console.clear">Limpar</button></div>
+          <pre id="console-out" class="fs-console" role="log" aria-live="polite" tabindex="0" data-m-aria="console.label"></pre>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+<footer class="ce-foot"><span data-m="footer">Simulador rápido de sistemas chaveados (experimental).</span></footer>
+<script type="module" src="app.js?v=1.1.136"></script>
+</body>
+</html>

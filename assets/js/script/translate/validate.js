@@ -129,8 +129,26 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {
   };
   const valueStart = (t) => t.type === 'word' || t.type === 'num' || isPunct(t, '(');
 
+  // Modo rápido: `export const __userFunctions = {"nome": uf_nome, ...};` (tabela de funções exportadas, function-module.js).
+  const skip = new Set();
+  const table = (k) => {
+    if (!(fast && T(k).value === 'export' && T(k + 1).value === 'const' && T(k + 2).value === '__userFunctions' && isPunct(T(k + 3), '=') && isPunct(T(k + 4), '{'))) return false;
+    let j = k + 5;
+    while (!isPunct(T(j), '}')) {
+      if (!(T(j).type === 'str' && isPunct(T(j + 1), ':') && T(j + 2).type === 'word' && /^uf_[A-Za-z0-9_]+$/.test(T(j + 2).value))) return false;
+      j += 3;
+      if (isPunct(T(j), ',')) j++;
+      else if (!isPunct(T(j), '}')) return false;
+    }
+    if (!isPunct(T(j + 1), ';')) return false;
+    for (let x = k; x <= j + 1; x++) skip.add(x);
+    return true;
+  };
+
   for (let k = 0; k < tokens.length; k++) {
+    if (skip.has(k)) continue;
     const t = tokens[k];
+    if (t.type === 'word' && t.value === 'export' && table(k)) continue;
     const prev = T(k - 1);
     const next = T(k + 1);
 
