@@ -20,6 +20,18 @@ test('diode + RC: after the source steps to 0 the reverse-biased diode lets the 
   assert.ok(rel(vB,vA*Math.exp(-1e-3/(R*Cc)))<3e-3);
   assert.equal(r.initial,'dc-op');
 });
+
+test('behavioral G transient source integrates through the capacitor history',()=>{
+  const r=solveNonlinearTransient(`behavioral G transient
+V1 ctrl 0 PULSE(0 1 0.1u 1n 1n 10u 20u)
+G1 out 0 VALUE={1m*V(ctrl)}
+R1 out 0 1k
+C1 out 0 1n
+.tran 10n 5u
+.end`,{fixedStep:true,hmax:10e-9,reltol:1e-5});
+  assert.ok(r.converged,r.reason);
+  assert.ok(Math.abs(r.nodeVoltages.out.at(-1)+1)<0.03,`final ${r.nodeVoltages.out.at(-1)}`);
+});
 test('half-wave rectifier: peak = Vp - Vd (Vd from the diode equation), time vector and stats are sane',()=>{
   const r=solveNonlinearTransient('rect\nV1 in 0 SIN(0 5 1k)\nD1 in out dm\nR1 out 0 10k\nC1 out 0 10u\n.model dm D(IS=1e-14)\n.tran 10u 5m\n.end');
   assert.ok(r.converged);
@@ -28,11 +40,25 @@ test('half-wave rectifier: peak = Vp - Vd (Vd from the diode equation), time vec
   assert.ok(r.time.every((t,i)=>i===0||t>r.time[i-1])&&Math.abs(r.time.at(-1)-5e-3)<1e-12);
   assert.ok(r.stats.newtonIterations>=r.stats.accepted);
 });
+test('diode RS transient equals an explicit resistor for both integration methods',()=>{
+  const model=(rs,explicit)=>`rs_tran\nV1 src 0 PULSE(0 1 100n 10n 10n 500n 1u)\nRdrive src anode 100\n${explicit?'Rseries anode junction 17':''}\nD1 ${explicit?'junction':'anode'} 0 dm\nC1 0 out 100p\nRload anode out 1k\n.model dm D(IS=1e-14 RS=${rs} CJO=20p VJ=0.8 FC=0.25 TT=0.5n)\n.tran 2n 2u uic\n.end`;
+  for(const method of ['trap','be']){
+    const internal=solveNonlinearTransient(model(17,false),{method,hmax:5e-9}),external=solveNonlinearTransient(model(0,true),{method,hmax:5e-9});
+    assert.ok(internal.converged&&external.converged,`${method}: ${internal.reason}/${external.reason}`);
+    for(const t of [0.2e-6,0.5e-6,1e-6,1.8e-6])assert.ok(Math.abs(sample(internal,'out',t)-sample(external,'out',t))<1e-6,`${method} at ${t}`);
+  }
+});
 test('MOSFET gate: the gate only sees CGS, so a step through RS charges it as Vf (1 - exp(-t/(RS CGS)))',()=>{
   const rs=10e3,cgs=10e-12,tau=rs*cgs;
   const r=solveNonlinearTransient(`g\nV1 vdd 0 DC 5\nVin in 0 PULSE(0 2 0 1p 1p 1 2)\nRS in g ${rs}\nRD vdd d 4k\nM1 d g 0 0 mn W=20u L=2u\n.model mn NMOS(VTO=1 KP=100u CGS=${cgs})\n.tran 1n 1u uic\n.end`,{reltol:1e-5,hmax:2e-9});
   assert.ok(r.converged,r.reason);
   for(const t of [0.5*tau,tau,2*tau,4*tau])assert.ok(Math.abs(sample(r,'g',t)-2*(1-Math.exp(-t/tau)))<4e-3,`t=${t}: ${sample(r,'g',t)} vs ${2*(1-Math.exp(-t/tau))}`);
+});
+test('MOSFET model RS/RD transient matches explicit resistors around the intrinsic device',()=>{
+  const net=(series)=>`mos_series\nVDD vdd 0 DC 5\nVG g 0 PULSE(0 2 20n 2n 2n 100n 250n)\nRLOAD vdd d 1k\nCLOAD d 0 20p\n${series?'RDS d di 20\nRSS si 0 10\nM1 di g si 0 mn':'M1 d g 0 0 mn'}\n.model mn NMOS(VTO=1 KP=1m LAMBDA=0.02 CGS=2p CGD=1p${series?'':' RS=10 RD=20'})\n.tran 1n 300n uic\n.end`;
+  const a=solveNonlinearTransient(net(false),{hmax:2e-9}),b=solveNonlinearTransient(net(true),{hmax:2e-9});
+  assert.ok(a.converged&&b.converged,`${a.reason}/${b.reason}`);
+  for(const t of [40e-9,80e-9,150e-9,280e-9])assert.ok(Math.abs(sample(a,'d',t)-sample(b,'d',t))<1e-7,`at ${t}`);
 });
 test('MOSFET common-source step response: the drain follows the gate through the square law (before/after op points)',()=>{
   const r=solveNonlinearTransient('cs\nV1 vdd 0 DC 5\nVin g 0 PULSE(0 3 10n 1n 1n 1 2)\nRD vdd d 2k\nM1 d g 0 0 mn W=20u L=2u\n.model mn NMOS(VTO=1 KP=100u CGS=1f CGD=1f)\n.tran 1n 200n\n.end');

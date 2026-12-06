@@ -158,9 +158,12 @@ incorporado.
 O EEVL suporta cargas `CJE`/`CJC`/`CJS` e difusão `TF`/`TR`; `RC`/`RE` como
 resistências lineares; e `RB` com a lei GP de `IRB=0`, com Jacobiana analítica.
 `IRB>0`, AC, temperatura variável, área, níveis acima de 1 e os efeitos ativos
-de `XTB`/`EG`/`XTI`/`XCJC`/`FC`/`XTF`/`VTF`/`ITF` são rejeitados. Os valores
-fixos/default necessários ao OPAMPAL são aceitos. O deck original e os quatro
-traços `.print` foram comparados com Xyce em
+de `XCJC`/`FC`/`XTF`/`VTF`/`ITF` são rejeitados. `XTB`/`EG`/`XTI` são retidos
+como parâmetros sem efeito porque o contrato atual usa Vt fixo e não oferece
+temperatura variável; isso não implementa sua dependência térmica. Além do
+OPAMPAL, latch e RCA MCNC foram comparados conforme
+[relatório dos subcircuitos GP](validation/benchmarks/xyce-gp-subcircuits-transient/results.md).
+O deck original e os quatro traços `.print` do OPAMPAL foram comparados com Xyce em
 [relatório de transiente OPAMPAL](validation/benchmarks/xyce-opampal-transient/results.md);
 RMSE, erro máximo e correlação são reportados por sinal. Diferenças e condições
 de execução permanecem parte do relatório; nenhuma equivalência geral é alegada.

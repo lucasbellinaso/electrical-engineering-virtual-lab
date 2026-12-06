@@ -1,0 +1,17 @@
+* EEVL/Xyce MOS1 subcircuit transient fixture.
+* Topology follows Xyce Xyce_Regression/Netlists/TIA/MINORDER/invert.cir.
+* Model parameters are intentionally limited to EEVL's implemented LEVEL=1 subset.
+.subckt CMOSINV IN OUT VDD VSS
+MN OUT IN VSS VSS NMOS1 L=2u W=20u
+MP OUT IN VDD VDD PMOS1 L=2u W=40u
+.ends CMOSINV
+.model NMOS1 NMOS LEVEL=1 VTO=1.2 KP=80u LAMBDA=0.02 CGS=0 CGD=0
+.model PMOS1 PMOS LEVEL=1 VTO=-1.1 KP=35u LAMBDA=0.02 CGS=0 CGD=0
+VDD VDD 0 5
+VIN IN 0 PULSE(0 5 1u 50n 50n 1u 2u)
+RLOAD OUT 0 100k
+CLOAD OUT 0 0.2p
+XINV IN OUT VDD 0 CMOSINV
+.tran 20n 6u
+.print tran V(IN) V(OUT)
+.end

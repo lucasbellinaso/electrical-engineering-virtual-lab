@@ -1,0 +1,1468 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Simulador interativo de amplificadores fonte-comum com FET (JFET, MOSFET de depleção e de intensificação): polarização CC, análise CA pelo modelo g_m–r_d, circuitos equivalentes, curvas de transferência e de dreno e formas de onda.">
+<title>Amplificadores com FET</title>
+<style>
+/* Layout: circuito e equações à esquerda, instrumentos (leituras, curvas, formas de onda) à direita, parâmetros embaixo. */
+:root{
+  --bg:#eef2f6; --surface:#ffffff; --fg:#152030; --muted:#566275; --line:#d3dbe5;
+  --accent:#1c4f9e; --accent-soft:#dbe6f6; --op:#d9631e; --ac:#0f8a6a; --warn:#b42318; --grid:#e6ebf1;
+  --f-disp:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --f-body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0d131b; --surface:#151e2a; --fg:#e4eaf2; --muted:#94a1b3; --line:#2a3646;
+  --accent:#7fb0ff; --accent-soft:#1d2d47; --op:#ff9a52; --ac:#4fd1a5; --warn:#ff7b72; --grid:#1f2a38; color-scheme:dark }}
+:root[data-theme="dark"]{
+  --bg:#0d131b; --surface:#151e2a; --fg:#e4eaf2; --muted:#94a1b3; --line:#2a3646;
+  --accent:#7fb0ff; --accent-soft:#1d2d47; --op:#ff9a52; --ac:#4fd1a5; --warn:#ff7b72; --grid:#1f2a38; color-scheme:dark }
+*{box-sizing:border-box}
+html{color-scheme:light}body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 32px}
+.wrap{max-width:1320px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px}
+h1{font-family:var(--f-disp);font-weight:600;font-size:clamp(24px,3.2vw,34px);line-height:1.1;margin:2px 0 0;text-wrap:balance}
+.hsub{color:var(--muted);font-size:14px;margin-top:4px}
+.hright{display:flex;flex-direction:column;align-items:stretch;gap:8px;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:6px}
+.tools{display:flex;gap:8px 12px;flex-wrap:wrap;justify-content:space-between;align-items:center;padding:0 4px 2px}
+.sel.hsel{display:flex;align-items:center;gap:12px;flex:1 1 320px;min-width:0}.sel.hsel label{display:inline;margin:0;font-size:14px;color:var(--muted);white-space:nowrap}.sel.hsel select{flex:1 1 auto;min-width:0;max-width:none}
+html:not(.explain) .simp .why{display:none}
+nav.tabs{display:flex;gap:4px;background:var(--bg);border-radius:9px;padding:4px;flex-wrap:wrap}nav.tabs a{flex:1 1 auto;text-align:center}
+nav.tabs a,.seg button{font-family:var(--f-disp);font-weight:500;font-size:15px;color:var(--muted);text-decoration:none;padding:7px 14px;border-radius:7px;background:transparent;border:0;cursor:pointer}
+nav.tabs a:hover,.seg button:hover{color:var(--fg)}
+nav.tabs a[aria-current="page"],.seg button[aria-pressed="true"]{background:var(--accent);color:var(--surface)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--op);outline-offset:2px}
+.seg{display:inline-flex;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:3px;flex-wrap:wrap}
+.seg button{font-size:14px;padding:5px 11px}
+main{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:16px;align-items:start}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.ptitle{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.ptitle h2{font-family:var(--f-disp);font-weight:600;font-size:18px;margin:0}
+.ptitle span.s{font-size:13px;color:var(--muted)}
+canvas{display:block;width:100%;max-width:100%}
+/* esquema */
+.sch{width:100%;height:auto;display:block;font-family:var(--f-body)}
+.sch .w{stroke:var(--fg);stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.sch .cp{stroke:var(--accent);stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.sch .cpf{fill:var(--accent)}
+.sch .fgf{fill:var(--fg)}
+.sch .nd{fill:var(--fg)}
+.sch .lb{fill:var(--fg);font-size:14px}
+.sch .lb tspan.sb{font-size:10px}
+.sch .val{fill:var(--muted);font-family:var(--f-mono);font-size:12px}
+.sch .cur{fill:var(--op);font-size:13px;font-family:var(--f-mono)}
+.sch .curl{stroke:var(--op);stroke-width:1.6;fill:none}
+.sch .curf{fill:var(--op)}
+.sch .acl{fill:var(--ac);font-size:13px;font-family:var(--f-mono)}
+.sch .acs{stroke:var(--ac);stroke-width:1.4;fill:none;stroke-dasharray:4 3}
+.sch .note{fill:var(--muted);font-size:12px;font-style:italic}
+.sch .dim{opacity:.28}
+.sch .zi{fill:var(--warn);font-size:13px}
+.sch .zil{stroke:var(--warn);stroke-width:1.4;fill:none}
+.sch .zif{fill:var(--warn)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:4px;margin-right:6px}
+/* leituras */
+.refs{margin:4px 0 10px;padding-left:20px}.refs li{margin:2px 0}.ainote{color:var(--muted);font-size:13.5px}
+#presetBox>.sel{display:flex;align-items:center;gap:12px;width:100%;min-width:0}#presetBox>.sel label{margin:0;white-space:nowrap}#presetBox select{flex:1 1 auto;min-width:0;width:auto}
+details.howto{padding:10px 16px}details.howto summary{font-family:var(--f-disp);font-weight:600;font-size:16px;cursor:pointer;color:var(--accent)}details.howto[open] summary{margin-bottom:8px}#intro{font-size:14.5px}
+#cap{margin-top:12px}
+.rtitle{font-family:var(--f-disp);font-weight:600;font-size:18px;margin:0 0 8px}
+.readouts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ro{background:var(--surface);padding:8px 10px;min-width:0}
+.ro .k{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ro .v{font-family:var(--f-mono);font-size:18px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ro .v small{font-size:12px;color:var(--muted);margin-left:3px}
+.ro.region .v{font-family:var(--f-disp);font-size:17px}
+.ro.region[data-r="cutoff"] .v{color:var(--warn)}
+.ro.acr{background:color-mix(in srgb,var(--surface) 88%,var(--ac))}
+.caption{background:var(--accent-soft);border-radius:12px;padding:12px 14px;font-size:15px}
+.caption .tag{font-family:var(--f-mono);font-size:12px;color:var(--accent);letter-spacing:.04em;display:block;margin-bottom:2px;text-transform:uppercase}
+.caption.bad{background:color-mix(in srgb,var(--surface) 80%,var(--warn))}
+.charts{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px}
+.charts figure,.wave figure{margin:0;min-width:0}
+figcaption{font-size:13px;color:var(--muted);margin-bottom:4px}
+#cOut{aspect-ratio:1.25/1}
+#cIn{aspect-ratio:.83/1}
+#cWave{aspect-ratio:1.55/1;cursor:ew-resize;touch-action:pan-y}
+/* equações */
+.steps{display:flex;flex-direction:column;gap:12px}
+.st{border-left:3px solid var(--accent);padding:2px 0 2px 12px}
+.st h3{font-family:var(--f-disp);font-weight:600;font-size:15px;margin:0 0 4px;color:var(--accent)}
+.st .m{overflow-x:auto;overflow-y:hidden;padding:2px 0;display:flex;flex-wrap:wrap;justify-content:center;column-gap:1.6em;row-gap:6px}
+.eqw{display:inline-flex;flex-wrap:wrap;justify-content:center;align-items:center;column-gap:.3em;row-gap:6px;max-width:100%}
+.eqw math{margin:0}
+.st math{font-size:17px}
+.st .m math[display="block"]{margin:4px 0}
+.st.warn{border-left-color:var(--warn)}
+.st.warn h3{color:var(--warn)}
+.st.ok h3{color:var(--ac)}
+.ex{display:none;font-size:14px;color:var(--fg);background:var(--accent-soft);border-radius:8px;padding:8px 10px;margin:4px 0 6px}
+.ex b{font-weight:600}
+html.explain .ex{display:block}
+html.explain .ex.inline{display:inline}
+.note{font-size:13px;color:var(--muted);margin:0}
+.sch .hl{stroke:var(--op);stroke-width:10;opacity:.25;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.sch .hla{fill:var(--op)}
+.minis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:6px 0}
+.minis figure{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 8px;display:flex;flex-direction:column;gap:4px}
+.minis figcaption{font-size:12.5px;color:var(--fg);margin:0}
+.minis figcaption b{color:var(--accent)}
+.minis .sch{max-width:360px;margin:0 auto}
+.der .m{overflow-x:auto}
+.der p{margin:6px 0 2px}
+.der .dh{font-family:var(--f-mono);font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--accent);display:block;margin-bottom:2px}
+.lvl{font-family:var(--f-mono);font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-top:2px}
+.simp{margin:8px 0 2px;padding:6px 10px 4px;border:1px dashed var(--line);border-radius:8px;background:color-mix(in srgb,var(--surface) 94%,var(--ac))}
+.simp.no{background:color-mix(in srgb,var(--surface) 92%,var(--warn))}
+.simp .sh{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;font-size:13px}
+.simp .sn{font-family:var(--f-disp);font-weight:600;font-size:14px}
+.simp .sn::before{content:"Dá pra simplificar? ";font-weight:500;color:var(--muted)}
+.simp .sv{color:var(--ac)}
+.simp.no .sv{color:var(--warn)}
+.simp .se{color:var(--muted);font-family:var(--f-mono);font-size:12px}
+.simp .why,.st .why{font-size:13.5px;margin:3px 0 0;color:var(--fg)}
+.st.pnp{border-left-color:var(--op)}
+.st.pnp h3{color:var(--op)}
+.simp math{font-size:16px}
+/* controles */
+.controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 20px;align-items:start}
+fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;min-width:0}
+legend{font-family:var(--f-disp);font-weight:600;font-size:16px;padding:0;margin-bottom:2px}
+.fld label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;margin-bottom:2px}
+.fld input[type=text]{font-family:var(--f-mono);font-size:14px;width:96px;text-align:right;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+.fld input[type=text].err{border-color:var(--warn)}
+.fld.hidden,.hidden{display:none !important}
+input[type=range]{width:100%;accent-color:var(--accent);margin:0}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
+.chk input{accent-color:var(--accent);width:16px;height:16px}
+select{font-family:var(--f-body);font-size:14px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);max-width:100%}
+.sel label{display:block;font-size:14px;margin-bottom:3px}
+button.btn{font-family:var(--f-disp);font-weight:600;font-size:15px;border-radius:8px;padding:7px 14px;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:var(--surface)}
+.export{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 8px;justify-content:center}.ex.small{font-size:13.5px}
+button.btn.ghost{background:transparent;color:var(--accent)}
+button.btn[aria-pressed="true"].tog{background:var(--accent);color:var(--surface)}
+button.btn.tog{background:transparent;color:var(--accent)}
+.about{font-size:13px;color:var(--muted)}
+.about p{margin:0 0 4px}
+sub{font-size:.72em}
+@media (max-width:1000px){main{grid-template-columns:minmax(0,1fr)} .controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.tools{width:100%;flex-wrap:wrap}.sel.hsel{flex:1 1 100%;min-width:0}.sel.hsel select{flex:1 1 auto;min-width:0;width:100%;max-width:100%}header,.hright{min-width:0}body{font-size:14px}.st math{font-size:15px}.simp math{font-size:14px}.st{padding-left:9px}.panel{padding:11px}.ex{padding:7px 8px}.simp{padding:6px 8px 4px}.ptitle .seg button{font-size:13px;padding:4px 8px}nav.tabs a{padding:6px 9px;font-size:14px}.ro .v{font-size:16px}.sel.hsel select{max-width:100%}.sel.hsel{flex-wrap:wrap}.readouts{grid-template-columns:repeat(2,minmax(0,1fr))}.charts{grid-template-columns:minmax(0,1fr)}.controls{grid-template-columns:minmax(0,1fr)}.hright{align-items:flex-start}}
+html.embed body{padding-block:12px 12px}
+.sch .ins{stroke:var(--fg);stroke-width:1.6;fill:none}
+.ro.region[data-r="ohmic"] .v{color:var(--warn)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Amplificador fonte-comum com FET</h1>
+      <div class="hsub">Polarização CC, análise CA de pequenos sinais pelo modelo <i>g<sub>m</sub></i>–<i>r<sub>d</sub></i> e comportamento em grande sinal para JFET e MOSFET</div>
+    </div>
+    <div class="hright">
+      <nav class="tabs" aria-label="Topologia de polarização">
+        <a href="#fixed" data-t="fixed">Polarização fixa</a>
+        <a href="#self" data-t="self">Autopolarização</a>
+        <a href="#divider" data-t="divider">Divisor de tensão</a>
+      </nav>
+      <div class="tools">
+        <div class="sel hsel" id="presetBox"></div>
+        <div class="seg mode" role="group" aria-label="Modo de resolução">
+          <button data-m="calc" aria-pressed="true" title="Só as equações principais, os resultados e as simplificações possíveis">Resolução direta</button>
+          <button data-m="ded" aria-pressed="false" title="Todas as deduções, desenhos e explicações, passo a passo">Resolução comentada</button>
+        </div>
+        <button class="btn ghost" id="bTheme" title="Alternar tema claro/escuro">Tema</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="panel controls" id="controls">
+    <fieldset id="fsCirc"><legend>Circuito</legend></fieldset>
+    <fieldset id="fsCirc2"><legend>Desvio, carga e fonte</legend></fieldset>
+    <fieldset id="fsFet"><legend>Transistor</legend></fieldset>
+    <fieldset id="fsSig"><legend>Sinal de entrada</legend></fieldset>
+  </section>
+
+  <details class="panel howto"><summary>Como usar</summary><div id="intro"></div></details>
+
+  <main>
+    <div class="col">
+      <section class="panel">
+        <div class="ptitle"><h2>Circuito</h2>
+          <div class="seg" role="group" aria-label="Vista do circuito">
+            <button data-v="full" aria-pressed="true">Completo</button>
+            <button data-v="dc" aria-pressed="false">Equivalente CC</button>
+            <button data-v="ac" aria-pressed="false">Equivalente CA (modelo g<sub>m</sub>–r<sub>d</sub>)</button>
+          </div>
+        </div>
+        <svg id="sch" class="sch" viewBox="0 0 640 380" role="img" aria-label="Esquema do circuito"></svg>
+        <div class="ex" id="schEx"></div>
+        <div class="export"><button class="btn ghost" id="bFal" type="button">Abrir no Falstad ↗</button><button class="btn ghost" id="bAsc" type="button">Baixar para LTspice (.asc)</button></div>
+        <div class="ex small" id="expNote"></div>
+      </section>
+
+      <section class="panel">
+        <div class="ptitle"><h2>Análise passo a passo</h2>
+          <div class="seg" role="group" aria-label="Etapa da análise">
+            <button data-a="dc" aria-pressed="true">Análise CC</button>
+            <button data-a="ac" aria-pressed="false">Análise CA</button>
+          </div>
+        </div>
+        <div class="steps" id="steps"></div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="panel">
+        <div class="ptitle"><h2>Resumo</h2></div>
+        <div class="readouts" aria-live="polite" id="readouts"></div>
+        <div class="caption" id="cap"></div>
+      </section>
+      <section class="panel">
+        <div class="ptitle"><h2>Ponto de operação</h2><span class="s" id="olSub"></span></div>
+        <div class="charts">
+          <figure><figcaption id="capOut">Dreno I<sub>D</sub> × V<sub>DS</sub>: retas de carga CC e CA</figcaption><canvas id="cOut" aria-label="Curvas de dreno com retas de carga"></canvas></figure>
+          <figure><figcaption id="capIn">Transferência I<sub>D</sub> × V<sub>GS</sub> e reta de polarização</figcaption><canvas id="cIn" aria-label="Curva de transferência com a reta de polarização"></canvas></figure>
+        </div>
+        <div class="legend" id="olLegend"></div>
+        <div class="ex" id="olEx"></div>
+      </section>
+      <section class="panel wave">
+        <div class="ptitle"><h2>Formas de onda</h2>
+          <div class="tools"><button class="btn ghost" id="bPlay" aria-pressed="true">Pausar</button></div>
+        </div>
+        <figure><canvas id="cWave" aria-label="Formas de onda de entrada e saída"></canvas></figure>
+        <div class="legend" id="wvLegend"></div>
+        <div class="ex" id="wvEx"></div>
+      </section>
+    </div>
+  </main>
+
+
+  <section class="panel about">
+    <p><b>Modelo.</b> Análise CC com I<sub>G</sub> = 0 e a equação de Shockley (JFET e MOSFET de depleção) ou I<sub>D</sub> = k(V<sub>GS</sub> − V<sub>T</sub>)² (MOSFET de intensificação); análise CA com o modelo de pequenos sinais (fonte g<sub>m</sub>v<sub>gs</sub> e r<sub>d</sub> entre dreno e fonte, porta em aberto) e capacitores em curto na banda média. As formas de onda resolvem o circuito completo a cada instante com a lei quadrática nas regiões de saturação e ôhmica, por isso mostram distorção, corte e entrada na região ôhmica.</p>
+    <p><b>Referências</b></p>
+    <ul class="refs">
+      <li>BOYLESTAD, R. L.; NASHELSKY, L. <i>Dispositivos Eletrônicos e Teoria de Circuitos</i>. 11ª ed. Pearson, 2013.</li>
+      <li>RAZAVI, B. <i>Fundamentos de Microeletrônica</i>. 2ª ed. Grupo GEN, 2017.</li>
+      <li>SEDRA, A. S. <i>Microeletrônica</i>. 5ª ed. Prentice-Hall do Brasil (Pearson), 2011.</li>
+      <li>MALVINO, A. P. <i>Eletrônica: diodos, transistores e amplificadores</i>. 7ª ed. São Paulo: AMGH, 2011.</li>
+    </ul>
+    <p><b>Autoria:</b> Renan Duarte.</p>
+    <p class="ainote">Código, gráficos e animações gerados com auxílio de IA.</p>
+  </section>
+</div>
+<script>/*ENGINE-BEGIN*/
+const ENG=(()=>{
+'use strict';
+const par=(a,b)=>!isFinite(a)?b:!isFinite(b)?a:(a*b)/(a+b);
+// Tudo em "canal n equivalente": no canal p as tensões e correntes são espelhadas (sinal trocado).
+// JFET e MOSFET de depleção: I_D = I_DSS(1 − V_GS/V_P)² = k(V_GS − V_t)², com k = I_DSS/V_P² e V_t = V_P (= −|V_P|).
+// MOSFET de intensificação: I_D = k(V_GS − V_T)², com V_t = V_T (> 0).
+function devOf(p){
+  if(p.dev==='emos')return{k:p.k,Vt:p.VT};
+  return{k:p.IDSS/(p.VP*p.VP),Vt:-p.VP};
+}
+// corrente de dreno pela lei quadrática completa (corte, ôhmica e saturação), sem modulação do canal
+function idSq(k,Vt,vgs,vds){
+  const vov=vgs-Vt;if(vov<=0)return 0;
+  return vds>=vov?k*vov*vov:k*(2*vov*vds-vds*vds);
+}
+
+/* ---------- Análise CC ---------- */
+function dc(p,iLeak=0){ // iLeak: corrente que entra na porta (só para o modelo exportado ao Falstad)
+  const {k,Vt}=devOf(p),VDD=p.VDD;
+  let VG,RSdc;
+  if(p.topo==='fixed'){VG=-p.VGG+iLeak*p.RG;RSdc=0;}
+  else if(p.topo==='self'){VG=iLeak*p.RG;RSdc=p.RS;}
+  else{VG=VDD*p.R2/(p.R1+p.R2)+iLeak*par(p.R1,p.R2);RSdc=p.RS;}
+  const u=VG-Vt; // "sobra" de tensão porta-fonte quando I_D = 0
+  const r={topo:p.topo,k,Vt,VG,RSdc,u};
+  let ID=0;
+  if(u>0){
+    if(RSdc>0){ // k R_S² I_D² − (2kR_S u + 1) I_D + k u² = 0 → raiz menor (a única com V_GS > V_t)
+      const B=2*k*RSdc*u+1,sq=Math.sqrt(4*k*RSdc*u+1);
+      ID=2*k*u*u/(B+sq);r.r2=(B+sq)/(2*k*RSdc*RSdc);r.qa=k*RSdc*RSdc;r.qb=-B;r.qc=k*u*u;
+    }else ID=k*u*u;
+  }
+  const VGS=VG-RSdc*ID,VS=RSdc*ID,VD=VDD-p.RD*ID,VDS=VD-VS;
+  let region=ID>0?(VDS>=VGS-Vt?'sat':'ohmic'):'cutoff';
+  Object.assign(r,{ID,VGS,VS,VD,VDS,region,gateFwd:p.dev==='jfet'&&VGS>1e-9&&ID>0});
+  // ponto real (lei quadrática completa), diferente do calculado só quando cai na região ôhmica
+  r.IDa=ID;r.VDSa=VDS;r.VGSa=VGS;
+  if(region==='ohmic'){
+    const f=I=>I-idSq(k,Vt,VG-RSdc*I,VDD-I*(p.RD+RSdc));
+    let lo=0,hi=ID;for(let i=0;i<200;i++){const m=(lo+hi)/2;if(f(m)>0)hi=m;else lo=m;}
+    r.IDa=(lo+hi)/2;r.VGSa=VG-RSdc*r.IDa;r.VDSa=VDD-r.IDa*(p.RD+RSdc);
+  }
+  r.VSa=RSdc*r.IDa;r.VDa=VDD-p.RD*r.IDa;
+  return r;
+}
+
+/* ---------- Pequenos sinais: fonte g_m v_gs de D para S, r_d entre D e S, porta em aberto ---------- */
+function rdOf(p,q){
+  if(p.rdMode==='inf')return Infinity;
+  if(p.rdMode==='yos')return 1/p.yos;
+  if(p.rdMode==='lam')return q.ID>0?1/(p.lam*q.ID):Infinity;
+  return p.rd;
+}
+function ac(p,q){
+  if(q.region!=='sat')return null;
+  const gm=2*q.k*(q.VGS-q.Vt),gm0=p.dev==='emos'?NaN:2*p.IDSS/p.VP,rd=rdOf(p,q);
+  const Zi=p.topo==='divider'?par(p.R1,p.R2):p.RG;
+  const RSac=(p.topo!=='fixed'&&!p.CS)?p.RS:0;
+  const RO=p.load?p.RO:Infinity,RL=par(p.RD,RO);
+  const ird=isFinite(rd)?1/rd:0;
+  let Av,Zo;
+  if(RSac===0){Av=-gm*par(rd,RL);Zo=par(p.RD,rd);}
+  else{Av=-gm*RL/(1+gm*RSac+(RL+RSac)*ird);Zo=isFinite(rd)?par(p.RD,rd+RSac*(1+gm*rd)):p.RD;}
+  const Avs=Av*Zi/(Zi+p.Rs);
+  return {gm,gm0,rd,Zi,Zo,Av,Avs,RO,RL,RSac,Rac:RL+RSac};
+}
+// conferência: solução nodal do circuito equivalente (nós D e S), entrada v_g = 1 V
+function acNodal(p,q,a){
+  const gm=a.gm,gd=isFinite(a.rd)?1/a.rd:0,gL=1/a.RL;
+  if(a.RSac===0)return{Av:-gm/(gL+gd)};
+  const gS=1/a.RSac;
+  // D: v_d(gL+gd) − v_s(gd+gm) = −gm·v_g ;  S: −v_d·gd + v_s(gS+gd+gm) = gm·v_g
+  const A=[[gL+gd,-(gd+gm)],[-gd,gS+gd+gm]],z=[-gm,gm];
+  const det=A[0][0]*A[1][1]-A[0][1]*A[1][0];
+  return{Av:(z[0]*A[1][1]-A[0][1]*z[1])/det};
+}
+
+/* ---------- Grande sinal: lei quadrática com corte, ôhmica e saturação; capacitores como fontes CC fixas ---------- */
+function largeSignal(p,q,a,opt){
+  const {k,Vt}=devOf(p),VDD=p.VDD;
+  const rd=rdOf(p,q),IDQ=q.IDa,VDSQ=q.VDSa,VDQ=q.VDa;
+  const Zi=p.topo==='divider'?par(p.R1,p.R2):p.RG,gdiv=Zi/(Zi+p.Rs);
+  const RS=p.topo==='fixed'?0:p.RS;
+  const Sclamp=(p.topo==='fixed'||RS===0)?0:(p.CS?q.VSa:null);
+  const s=.004,soft=x=>x>30*s?x:s*Math.log1p(Math.exp(x/s));
+  function idf(vgs,vds){ // modulação do canal referida ao ponto Q (r_d no ponto Q, como na análise CA)
+    const vov=soft(vgs-Vt);
+    const e=isFinite(rd)&&IDQ>0?Math.max(0,1+(vds-VDSQ)/(rd*IDQ)):1;
+    const i=vds>=vov?k*vov*vov:k*(2*vov*vds-vds*vds);
+    return i*e;
+  }
+  function F(x,vg){
+    const vS=Sclamp!==null?Sclamp:x[1],vD=x[0];
+    const id=idf(vg-vS,vD-vS);
+    let fD=(VDD-vD)/p.RD-id;if(p.load)fD-=(vD-VDQ)/p.RO;
+    const fS=Sclamp!==null?0:id-vS/RS;
+    return [fD,fS,id];
+  }
+  const n=Sclamp!==null?1:2;
+  function step(x,vg){
+    for(let it=0;it<200;it++){
+      const f=F(x,vg),J=[];
+      for(let i=0;i<n;i++){J.push([]);for(let j=0;j<n;j++){const xx=x.slice();xx[j]+=1e-7;J[i][j]=(F(xx,vg)[i]-f[i])/1e-7;}}
+      let dx;
+      if(n===1)dx=[-f[0]/J[0][0]];
+      else{const det=J[0][0]*J[1][1]-J[0][1]*J[1][0];dx=[(-f[0]*J[1][1]+f[1]*J[0][1])/det,(-f[1]*J[0][0]+f[0]*J[1][0])/det];}
+      let sc=1;for(let j=0;j<n;j++){if(!isFinite(dx[j]))return false;if(Math.abs(dx[j])*sc>.5)sc=.5/Math.abs(dx[j]);}
+      let mx=0;for(let j=0;j<n;j++){x[j]+=dx[j]*sc;mx=Math.max(mx,Math.abs(dx[j]*sc));}
+      if(mx<1e-10)return true;
+    }
+    return false;
+  }
+  let gPrev=q.VG;
+  function advance(x,vg){
+    const x0=x.slice();
+    if(!step(x,vg)){
+      for(let m=4;m<=256;m*=4){
+        for(let i=0;i<x.length;i++)x[i]=x0[i];
+        let ok=true;for(let j=1;j<=m&&ok;j++)ok=step(x,gPrev+(vg-gPrev)*j/m);
+        if(ok)break;
+      }
+    }
+    gPrev=vg;
+  }
+  const N=opt.N||240,per=opt.periods||2,amp=opt.amp,f0=opt.f||1000;
+  const x=[VDQ,q.VSa];advance(x,q.VG);
+  const out={t:[],vs:[],vin:[],vo:[],id:[],vds:[],vgs:[]};
+  for(let i=0;i<=N;i++){
+    const t=i/N*per/f0,vsig=amp*Math.sin(2*Math.PI*f0*t),vg=q.VG+vsig*gdiv;
+    advance(x,vg);
+    const vS=Sclamp!==null?Sclamp:x[1],id=F(x,vg)[2];
+    out.t.push(t);out.vs.push(vsig);out.vin.push(vg-q.VG);out.vo.push(x[0]-VDQ);out.id.push(id);out.vds.push(x[0]-vS);out.vgs.push(vg-vS);
+  }
+  return out;
+}
+
+/* ---------- Excursão máxima (retas de carga) ---------- */
+function swing(p,q,a){
+  if(!a)return null;
+  const Rac=a.Rac,IDQ=q.ID,VDSQ=q.VDS,k=q.k;
+  const toCut=IDQ*Rac;               // até o corte (i_D = 0) ao longo da reta CA
+  // até a região ôhmica: v_DS = V_DSQ − Δ·R_ca encontra v_GS − V_t = √(i_D/k)
+  const g=D=>(VDSQ-D*Rac)-Math.sqrt((IDQ+D)/k);
+  let lo=0,hi=VDSQ/Rac;
+  if(g(0)<=0)hi=0;
+  for(let i=0;i<100;i++){const m=(lo+hi)/2;if(g(m)>0)lo=m;else hi=m;}
+  const toOhm=lo*Rac;
+  const vdsMax=Math.min(toOhm,toCut);
+  return {toOhm,toCut,vdsMax,voMax:vdsMax*a.RL/Rac,IDmaxAC:IDQ+VDSQ/Rac,VDSmaxAC:VDSQ+IDQ*Rac,VDSohm:VDSQ-toOhm};
+}
+return {dc,ac,acNodal,largeSignal,swing,par,rdOf,devOf,idSq};
+})();
+/*ENGINE-END*/
+(()=>{
+'use strict';
+try{if(window.self!==window.top)document.documentElement.classList.add('embed');}catch(e){document.documentElement.classList.add('embed');}
+const $=id=>document.getElementById(id);
+const store={get(k){try{return localStorage.getItem('fetamp.'+k);}catch(e){return null;}},set(k,v){try{localStorage.setItem('fetamp.'+k,v);}catch(e){}}};
+
+/* ---------- Formatação (pt-BR) ---------- */
+const MINUS='−';
+function sig(x,s=3){
+  if(!isFinite(x))return '∞';
+  if(x===0)return '0';
+  const t=Number(Number(x).toPrecision(s));
+  const str=Math.abs(t)>=1e-6?String(t):t.toExponential();
+  return str.replace('.',',').replace('-',MINUS);
+}
+function sigKeep(x,s=3){ // mantém zeros à direita (4,30)
+  if(x===0)return '0';let t=Number(x).toPrecision(s);if(/e/.test(t))t=String(Number(t));return t.replace('.',',').replace('-',MINUS);
+}
+const PRE=[[-12,'p'],[-9,'n'],[-6,'µ'],[-3,'m'],[0,''],[3,'k'],[6,'M'],[9,'G']];
+function engParts(v,s=3){
+  if(!isFinite(v))return{m:'∞',p:''};
+  if(v===0)return{m:'0',p:''};
+  let e=Math.floor(Math.log10(Math.abs(v))/3)*3;e=Math.max(-12,Math.min(9,e));
+  let m=v/Math.pow(10,e);
+  if(Math.abs(Number(m.toPrecision(s)))>=1000&&e<9){e+=3;m=v/Math.pow(10,e);}
+  return{m:sig(m,s),p:PRE.find(x=>x[0]===e)[1]};
+}
+const eng=(v,u='',s=3)=>{const r=engParts(v,s);return r.m==='∞'?'∞':`${r.m} ${r.p}${u}`;};
+const engN=(v,s=3)=>{const r=engParts(v,s);return r.m+r.p;};
+const engH=(v,u='',s=3)=>{const r=engParts(v,s);return r.m==='∞'?'∞':`${r.m}<small>${r.p}${u}</small>`;};
+function parseEng(str){
+  if(str==null)return NaN;
+  let s=String(str).trim().replace(/\s+/g,'').replace(/(Ω|Ω|ohms?|hz|v|a)$/i,'').replace(',','.').replace(/−/g,'-');
+  if(/^(inf|∞)$/i.test(s))return Infinity;
+  let m=s.match(/^(\d+)([pnuµmkKMGR])(\d+)$/); // 4k7
+  if(m)s=m[1]+'.'+m[3]+(m[2]==='R'?'':m[2]);
+  m=s.match(/^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)([pnuµmkKMG]?)$/);
+  if(!m)return NaN;
+  const mul={'':1,p:1e-12,n:1e-9,u:1e-6,'µ':1e-6,m:1e-3,k:1e3,K:1e3,M:1e6,G:1e9}[m[2]];
+  return parseFloat(m[1])*mul;
+}
+
+
+/* ---------- MathML ---------- */
+const mi=x=>`<mi>${x}</mi>`,mn=x=>`<mn>${x}</mn>`,mo=x=>`<mo>${x}</mo>`;
+const sb=(b,s,up=1)=>`<msub><mi>${b}</mi><mi${up?' mathvariant="normal"':''}>${s}</mi></msub>`;
+const fr=(a,b)=>`<mfrac><mrow>${a}</mrow><mrow>${b}</mrow></mfrac>`;
+const pr=x=>`<mo>(</mo>${x}<mo>)</mo>`;
+const PAR='<mo>∥</mo>';
+const EQ=mo('='),APX=mo('≅'),IMP=mo('⇒'),PL=mo('+'),MI=mo('−'),DOT=mo('⋅');
+const N=(v,s=3)=>mn(engN(v,s));
+const R=(v,u,s=3)=>{const p=engParts(v,s);return `<mn>${p.m}</mn><mspace width="0.2em"></mspace><mi mathvariant="normal">${p.p}${u}</mi>`;};
+const RG=(v,s=4)=>mn(sig(v,s));
+// Quebra a equação em pedaços no nível superior (antes de =, ≅, ⇒ e entre equações lado a lado),
+// para que ela possa quebrar linha em telas estreitas em vez de exigir rolagem horizontal.
+function splitTop(x){
+  const segs=[];let cur='',depth=0,i=0;
+  const OPS=['<mo>=</mo>','<mo>≅</mo>','<mo>⇒</mo>'];
+  while(i<x.length){
+    if(x[i]==='<'){
+      const j=x.indexOf('>',i)+1,tag=x.slice(i,j);
+      if(depth===0){
+        const op=OPS.find(o=>x.startsWith(o,i));
+        if(op&&cur){segs.push(cur);cur='';}
+        if(tag.startsWith('<mspace')&&/width="(1|1\.2)em"/.test(tag)){const k=x.indexOf('</mspace>',i)+9;if(cur){segs.push(cur);cur='';}segs.push(null);i=k;continue;}
+      }
+      if(tag.startsWith('</'))depth--;else if(!tag.endsWith('/>'))depth++;
+      cur+=tag;i=j;
+    }else{cur+=x[i];i++;}
+  }
+  if(cur)segs.push(cur);
+  // agrupa: cada grupo separado por null é uma equação independente
+  const groups=[[]];for(const sg of segs){if(sg===null){if(groups[groups.length-1].length)groups.push([]);}else groups[groups.length-1].push(sg);}
+  return groups.filter(g=>g.length);
+}
+const math=x=>splitTop(x).map(g=>`<span class="eqw">${g.map(sg=>`<math displaystyle="true">${sg}</math>`).join('')}</span>`).join('');
+
+/* ---------- Esquema (SVG): primitivas ---------- */
+const svgNS='http://www.w3.org/2000/svg';
+function L(x1,y1,x2,y2,c='w'){return `<line class="${c}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;}
+function PL_(pts,c='w'){return `<polyline class="${c}" points="${pts.map(p=>p.join(',')).join(' ')}"/>`;}
+function T(x,y,main,sub,cls='lb',anchor='start'){return `<text class="${cls}" x="${x}" y="${y}" text-anchor="${anchor}">${main}${sub?`<tspan class="sb" dy="4">${sub}</tspan>`:''}</text>`;}
+function TV(x,y,txt,anchor='start',cls='val'){return `<text class="${cls}" x="${x}" y="${y}" text-anchor="${anchor}">${txt}</text>`;}
+function res(x1,y1,x2,y2){
+  const dx=x2-x1,dy=y2-y1,len=Math.hypot(dx,dy),ux=dx/len,uy=dy/len,nx=-uy,ny=ux,bl=Math.min(44,len-8),s=(len-bl)/2;
+  const a=[x1+ux*s,y1+uy*s],b=[x2-ux*s,y2-uy*s];const pts=[a];const n=6;
+  for(let i=0;i<n;i++){const t=(i+.5)/n,amp=(i%2?-7:7);pts.push([a[0]+ux*bl*t+nx*amp,a[1]+uy*bl*t+ny*amp]);}
+  pts.push(b);
+  return L(x1,y1,a[0],a[1])+PL_(pts.map(p=>[+p[0].toFixed(1),+p[1].toFixed(1)]),'cp')+L(b[0],b[1],x2,y2);
+}
+function cap(x1,y1,x2,y2){
+  const dx=x2-x1,dy=y2-y1,len=Math.hypot(dx,dy),ux=dx/len,uy=dy/len,nx=-uy,ny=ux,mx=(x1+x2)/2,my=(y1+y2)/2,g=4,h=11;
+  return L(x1,y1,mx-ux*g,my-uy*g)+L(mx+ux*g,my+uy*g,x2,y2)+
+    L(mx-ux*g+nx*h,my-uy*g+ny*h,mx-ux*g-nx*h,my-uy*g-ny*h,'cp')+L(mx+ux*g+nx*h,my+uy*g+ny*h,mx+ux*g-nx*h,my+uy*g-ny*h,'cp');
+}
+function gnd(x,y){return L(x,y,x,y+8)+L(x-11,y+8,x+11,y+8)+L(x-7,y+12,x+7,y+12)+L(x-3,y+16,x+3,y+16);}
+function vcc(x,y){return L(x,y,x,y-10)+`<circle class="w" cx="${x}" cy="${y-14}" r="4"/>`;}
+function dot(x,y){return `<circle class="nd" cx="${x}" cy="${y}" r="3.2"/>`;}
+function term(x,y){return `<circle class="w" cx="${x}" cy="${y}" r="3.6" style="fill:var(--surface)"/>`;}
+function arrowHead(x,y,ang,cls='curf',sz=7){const a1=ang+Math.PI*0.85,a2=ang-Math.PI*0.85;
+  return `<polygon class="${cls}" points="${x},${y} ${(x+sz*Math.cos(a1)).toFixed(1)},${(y+sz*Math.sin(a1)).toFixed(1)} ${(x+sz*Math.cos(a2)).toFixed(1)},${(y+sz*Math.sin(a2)).toFixed(1)}"/>`;}
+function curArrow(x1,y1,x2,y2,cls='curl',hcls='curf'){return L(x1,y1,x2,y2,cls)+arrowHead(x2,y2,Math.atan2(y2-y1,x2-x1),hcls);}
+function vsrc(x,cy){return `<circle class="cp" cx="${x}" cy="${cy}" r="15"/><path class="cp" d="M${x-8} ${cy} q4 -9 8 0 t8 0"/>`;}
+function depSrc(cx,cy,dir){
+  const h=14;let s=`<polygon class="cp" points="${cx-h},${cy} ${cx},${cy-h} ${cx+h},${cy} ${cx},${cy+h}"/>`;
+  if(dir==='left')s+=L(cx+7,cy,cx-5,cy,'cp')+arrowHead(cx-7,cy,Math.PI,'cpf',6);
+  else if(dir==='right')s+=L(cx-7,cy,cx+5,cy,'cp')+arrowHead(cx+7,cy,0,'cpf',6);
+  else s+=L(cx,cy-7,cx,cy+5,'cp')+arrowHead(cx,cy+7,Math.PI/2,'cpf',6);
+  return s;
+}
+function zArrow(x,y,dir,label){ // seta indicando impedância
+  const x2=dir>0?x+26:x-26;
+  return L(x,y,x2,y,'zil')+arrowHead(x2,y,dir>0?0:Math.PI,'zif',6)+T(dir>0?x:x2,y-9,'Z',label,'zi');
+}
+let view=store.get('view')||'full';
+function drawSchematic(){$('sch').innerHTML=schBody(view);}
+const mini=(body,vb,cap)=>`<figure><svg class="sch" viewBox="${vb}" role="img">${body}</svg>${cap?`<figcaption>${cap}</figcaption>`:''}</figure>`;
+function hlPath(pts,rev,at){ // destaque de malha com seta de sentido (at = [x,y,ângulo no sentido direto], num trecho de fio livre)
+  const P_=rev?pts.slice().reverse():pts;let s=PL_(P_,'hl');
+  if(at)return s+arrowHead(at[0],at[1],at[2]+(rev?Math.PI:0),'hla',13);
+  let best=0,bi=0;for(let i=0;i<P_.length-1;i++){const d=Math.hypot(P_[i+1][0]-P_[i][0],P_[i+1][1]-P_[i][1]);if(d>best){best=d;bi=i;}}
+  const a=P_[bi],b=P_[bi+1],mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
+  return s+arrowHead(mx+(b[0]-a[0])/best*8,my+(b[1]-a[1])/best*8,Math.atan2(b[1]-a[1],b[0]-a[0]),'hla',13);
+}
+
+/* ---------- Passo a passo: utilitários ---------- */
+let stepTab=store.get('step')||'dc';
+let nextDer='';
+const derM=(...xs)=>xs.map(x=>`<div class="m">${math(x)}</div>`).join('');
+const derP=t=>`<p>${t}</p>`;
+function stp(title,ex,m,cls='',simps=[]){
+  const dm=m.filter(x=>x.startsWith('§')).map(x=>x.slice(1)),fm=m.filter(x=>!x.startsWith('§'));
+  let der=nextDer;nextDer='';
+  if(dm.length)der+=derM(...dm);
+  const derH=der?`<div class="ex der"><span class="dh">Dedução</span>${der}</div>`:'';
+  return `<div class="st ${cls}"><h3>${title}</h3>${ex?`<div class="ex">${ex}</div>`:''}${derH}${simps.length?'<div class="lvl">Forma completa</div>':''}${fm.map(x=>x.startsWith('@')?x.slice(1):`<div class="m">${math(x)}</div>`).join('')}${simps.map(simpH).join('')}</div>`;
+}
+function pctTxt(v,ex){if(v==null||ex==null||!isFinite(v)||!isFinite(ex)||ex===0)return null;const e=Math.abs(v-ex)/Math.abs(ex)*100;return e<0.01?'&lt; 0,01%':sig(e,2)+'%';}
+function simpH(s){
+  const e=pctTxt(s.v,s.ex);
+  return `<div class="simp${s.ok?'':' no'}"><div class="sh"><span class="sn">${s.name}</span><span class="sv">${s.ok?'✓ vale aqui':'⚠ não vale aqui'}: ${s.cond}</span>${e?`<span class="se">diferença para a forma completa: ${e}</span>`:''}</div><p class="why">${s.why}</p>${s.m.map(x=>`<div class="m">${math(x)}</div>`).join('')}</div>`;
+}
+// condições usuais
+
+/* ---------- Gráficos: utilitários ---------- */
+let C={};
+function readTheme(){const cs=getComputedStyle(document.documentElement);for(const k of['bg','surface','fg','muted','line','accent','op','ac','warn','grid','accent-soft'])C[k]=cs.getPropertyValue('--'+k).trim();
+  C.font=cs.getPropertyValue('--f-body').trim();C.mono=cs.getPropertyValue('--f-mono').trim();}
+function fit(cv){const r=cv.getBoundingClientRect();const dpr=Math.min(2,window.devicePixelRatio||1);
+  const w=Math.max(10,Math.round(r.width*dpr)),h=Math.max(10,Math.round(r.height*dpr));if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
+  const ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);return{ctx,W:r.width,H:r.height};}
+function nice(x){const e=Math.pow(10,Math.floor(Math.log10(x))),f=x/e;return (f<1.5?1:f<3?2:f<7?5:10)*e;}
+function ticks(lo,hi,n=5){const st=nice((hi-lo)/n);if(!(st>0)||!isFinite(lo)||!isFinite(hi)||(hi-lo)/st>100)return [lo,hi].filter(isFinite);const t=[];for(let v=Math.ceil(lo/st-1e-9)*st;v<=hi+1e-9&&t.length<60;v+=st)t.push(+v.toPrecision(12));return t;}
+function txt(ctx,s,x,y,al='left',bl='alphabetic',col=C.muted,size=11,font=C.font){ctx.fillStyle=col;ctx.font=`${size}px ${font}`;ctx.textAlign=al;ctx.textBaseline=bl;ctx.fillText(s,x,y);}
+function txtS(ctx,s,x,y,al,col){ // "I_C (mA)": letras após _ viram subscrito
+  const parts=[];s.split(/(_[^ ()]+)/).forEach(t=>{if(t)parts.push(t[0]==='_'?[t.slice(1),1]:[t,0]);});
+  const wOf=p=>{ctx.font=`${p[1]?8:11}px ${C.font}`;return ctx.measureText(p[0]).width;};
+  const tot=parts.reduce((a,p)=>a+wOf(p),0);let x0=al==='right'?x-tot:x;
+  for(const p of parts){txt(ctx,p[0],x0,y+(p[1]?3:0),'left','alphabetic',col,p[1]?8:11);x0+=wOf(p);}
+}
+function frame(ctx,bx,xr,yr,xlab,ylab,yfmt=v=>sig(v,3),xfmt=v=>sig(v,3)){
+  const X=v=>bx.x+(v-xr[0])/(xr[1]-xr[0])*bx.w,Y=v=>bx.y+bx.h-(v-yr[0])/(yr[1]-yr[0])*bx.h;
+  ctx.lineWidth=1;ctx.strokeStyle=C.grid;ctx.beginPath();
+  const xt=ticks(xr[0],xr[1],Math.max(3,Math.round(bx.w/70))),yt=ticks(yr[0],yr[1],Math.max(4,Math.round(bx.h/40)));
+  for(const v of xt){ctx.moveTo(X(v),bx.y);ctx.lineTo(X(v),bx.y+bx.h);}for(const v of yt){ctx.moveTo(bx.x,Y(v));ctx.lineTo(bx.x+bx.w,Y(v));}ctx.stroke();
+  ctx.strokeStyle=C.line;ctx.strokeRect(bx.x,bx.y,bx.w,bx.h);
+  if(xfmt)for(const v of xt)txt(ctx,xfmt(v),X(v),bx.y+bx.h+13,'center');
+  for(const v of yt)txt(ctx,yfmt(v),bx.x-5,Y(v),'right','middle');
+  if(xlab)txtS(ctx,xlab,bx.x+bx.w,bx.y+bx.h+26,'right',C.muted);
+  if(ylab)txtS(ctx,ylab,bx.x+2,bx.y-6,'left',C.muted);
+  return{X,Y};
+}
+function clipBox(ctx,bx){ctx.save();ctx.beginPath();ctx.rect(bx.x,bx.y,bx.w,bx.h);ctx.clip();}
+function line(ctx,pts,col,lw=1.6,dash){ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.setLineDash(dash||[]);ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke();ctx.setLineDash([]);}
+function dotc(ctx,x,y,r,col,ring){ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=col;ctx.fill();if(ring){ctx.lineWidth=2;ctx.strokeStyle=C.surface;ctx.stroke();}}
+let phase=0;
+function unitScale(m,u){if(m>=1)return[1,u];if(m>=1e-3)return[1e3,'m'+u];return[1e6,'µ'+u];}
+
+/* ---------- Animação ---------- */
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let playing=!reduce,last=0;
+function setPlay(v){playing=v;const b=$('bPlay');b.textContent=v?'Pausar':'Animar';b.setAttribute('aria-pressed',v);}
+function loop(ts){if(playing){const dt=last?Math.min(.1,(ts-last)/1000):0;phase=(phase+dt/4)%1;drawCharts();}last=ts;requestAnimationFrame(loop);}
+
+/* ---------- Eventos ---------- */
+function applyHash(){const h=location.hash.slice(1);if(TOPO[h])P.topo=h;}
+document.querySelectorAll('nav.tabs a').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();P.topo=a.dataset.t;history.replaceState(null,'','#'+P.topo);sync();update();}));
+window.addEventListener('hashchange',()=>{applyHash();sync();update();});
+document.querySelectorAll('[data-v]').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.v;store.set('view',view);document.querySelectorAll('[data-v]').forEach(x=>x.setAttribute('aria-pressed',x===b));drawSchematic();renderExplain();}));
+document.querySelectorAll('[data-a]').forEach(b=>b.addEventListener('click',()=>{stepTab=b.dataset.a;store.set('step',stepTab);renderSteps();}));
+$('bPlay').addEventListener('click',()=>setPlay(!playing));
+let dragW=false;{const cw=$('cWave');
+  const setX=e=>{const r=cw.getBoundingClientRect(),x0=52,ww=r.width-64;phase=Math.max(0,Math.min(.9999,(e.clientX-r.left-x0)/ww));drawCharts();};
+  cw.addEventListener('pointerdown',e=>{dragW=true;setPlay(false);cw.setPointerCapture(e.pointerId);setX(e);});
+  cw.addEventListener('pointermove',e=>{if(dragW)setX(e);});
+  const end=()=>{if(dragW){dragW=false;drawCharts();}};cw.addEventListener('pointerup',end);cw.addEventListener('pointercancel',end);}
+function setExplain(v){document.documentElement.classList.toggle('explain',v);document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.m==='ded')===v));store.set('explain',v?'1':'0');}
+document.querySelectorAll('[data-m]').forEach(b=>b.addEventListener('click',()=>setExplain(b.dataset.m==='ded')));
+$('bTheme').addEventListener('click',()=>{const r=document.documentElement,cur=r.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');r.setAttribute('data-theme',cur==='dark'?'light':'dark');});
+// Incorporado numa página de mesma origem (por exemplo, um site que reúne vários simuladores): o tema segue a página e o botão Tema some.
+(()=>{let host=null;try{if(window.self!==window.top)host=window.parent.document.documentElement;}catch(e){}
+  if(!host)return;$('bTheme').style.display='none';
+  const follow=()=>{const t=host.getAttribute('data-theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);else document.documentElement.removeAttribute('data-theme');};
+  follow();new MutationObserver(follow).observe(host,{attributes:true,attributeFilter:['data-theme']});})();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{readTheme();drawCharts();});
+new MutationObserver(()=>{readTheme();drawCharts();}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+let rz;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(drawCharts,60);});
+
+function spNum(v){
+  const a_=Math.abs(v);if(a_===0)return '0';
+  const u=[[1e6,'Meg'],[1e3,'k'],[1,''],[1e-3,'m'],[1e-6,'u'],[1e-9,'n'],[1e-12,'p'],[1e-15,'f']];
+  for(const [m,s] of u)if(a_>=m*0.9999)return String(+(v/m).toPrecision(4))+s;
+  return v.toExponential(3);
+}
+function plain(v){ // número sem "+" (o leitor do circuitjs separa tokens em "+")
+  if(!isFinite(v))return '0';let s=String(+v.toPrecision(6));return s.replace('e+','e');
+}
+function pinsOf(c){
+  const R=(px,py)=>c.rot===90?[c.x-py,c.y+px]:[c.x+px,c.y+py];
+  if(c.k==='R')return [R(16,16),R(16,96)];
+  if(c.k==='C')return [R(16,0),R(16,64)];
+  if(c.k==='V')return [[c.x,c.y+16],[c.x,c.y+96]]; // [+, −]
+  return null;
+}
+function openFalstad(){
+  const url='https://www.falstad.com/circuit/circuitjs.html?cct='+encodeURIComponent(toFalstad());
+  window.open(url,'_blank','noopener');
+}
+function downloadAsc(){
+  const blob=new Blob([toAsc()],{type:'text/plain'});
+  const u=URL.createObjectURL(blob),el=document.createElement('a');
+  el.href=u;el.download=`amplificador_fet_${P.topo}_${P.dev}_${P.ch}.asc`;document.body.appendChild(el);el.click();el.remove();
+  setTimeout(()=>URL.revokeObjectURL(u),2000);
+}
+
+/* ---------- Estado ---------- */
+// Valores guardados no "canal n equivalente": V_P e V_T em módulo, V_GG com o sinal do canal n (V_GS = −V_GG).
+const P={topo:'self',dev:'jfet',ch:'n',VDD:20,VGG:1.5,RG:1e6,R1:2.2e6,R2:330e3,RD:3.3e3,RS:680,CS:true,load:false,RO:10e3,Rs:0,
+  IDSS:10e-3,VP:4,k:.3e-3,VT:3,rdMode:'val',rd:50e3,yos:25e-6,lam:.01,amp:.01,f:1000};
+const PRESETS={
+  e1:{name:'Exemplo 1: JFET com polarização fixa',topo:'fixed',dev:'jfet',VDD:16,VGG:1.5,RG:1e6,RD:2.2e3,load:false,Rs:0,IDSS:8e-3,VP:4,rdMode:'yos',yos:25e-6,amp:.01},
+  e2:{name:'Exemplo 2: JFET com autopolarização e Cₛ',topo:'self',dev:'jfet',VDD:20,RG:1e6,RD:3.3e3,RS:680,CS:true,load:false,Rs:0,IDSS:10e-3,VP:4,rdMode:'val',rd:50e3,amp:.01},
+  e3:{name:'Exemplo 3: JFET com autopolarização, sem Cₛ e com carga',topo:'self',dev:'jfet',VDD:18,RG:2.2e6,RD:2.7e3,RS:1e3,CS:false,load:true,RO:10e3,Rs:0,IDSS:12e-3,VP:3,rdMode:'val',rd:40e3,amp:.05},
+  e4:{name:'Exemplo 4: JFET com divisor de tensão, fonte Rs e carga',topo:'divider',dev:'jfet',VDD:24,R1:2.2e6,R2:330e3,RD:3.3e3,RS:1.5e3,CS:true,load:true,RO:22e3,Rs:10e3,IDSS:9e-3,VP:3.5,rdMode:'lam',lam:.01,amp:.01},
+  e5:{name:'Exemplo 5: MOSFET tipo depleção com divisor de tensão',topo:'divider',dev:'dmos',VDD:18,R1:10e6,R2:1e6,RD:1.8e3,RS:750,CS:true,load:true,RO:10e3,Rs:0,IDSS:6e-3,VP:3,rdMode:'yos',yos:10e-6,amp:.01},
+  e6:{name:'Exemplo 6: MOSFET tipo intensificação com divisor de tensão',topo:'divider',dev:'emos',VDD:24,R1:10e6,R2:6.8e6,RD:2.2e3,RS:1e3,CS:true,load:false,Rs:0,k:.3e-3,VT:3,rdMode:'lam',lam:.02,amp:.01},
+  e7:{name:'Exemplo 7: JFET canal p com autopolarização',ch:'p',topo:'self',dev:'jfet',VDD:20,RG:1e6,RD:2.7e3,RS:820,CS:true,load:false,Rs:0,IDSS:10e-3,VP:5,rdMode:'val',rd:60e3,amp:.01},
+  s71:{name:"Probl. 7.1: JFET, polarização fixa",grp:"livro",topo:"fixed",dev:"jfet",VDD:14,VGG:1.5,RG:1000000,RD:1800,IDSS:0.012,VP:4,rdMode:"inf",amp:0.01},
+  b62:{name:"Ex. 6.2: JFET, autopolarização com Cₛ",grp:"livro",topo:"self",dev:"jfet",VDD:20,RG:1000000,RD:3300,RS:1000,CS:true,IDSS:0.008,VP:6,rdMode:"inf",amp:0.01},
+  s76:{name:"Probl. 7.6 e 7.7: JFET, autopolarização",grp:"livro",topo:"self",dev:"jfet",VDD:18,RG:1000000,RD:1500,RS:750,CS:true,IDSS:0.01,VP:4,rdMode:"inf",amp:0.01},
+  s78:{name:"Probl. 7.8: JFET, autopolarização",grp:"livro",topo:"self",dev:"jfet",VDD:12,RG:1000000,RD:2200,RS:1600,CS:true,IDSS:0.006,VP:6,rdMode:"inf",amp:0.01},
+  b63:{name:"Ex. 6.3(b): JFET, autopolarização com Rₛ = 10 kΩ",grp:"livro",topo:"self",dev:"jfet",VDD:20,RG:1000000,RD:3300,RS:10000,CS:true,IDSS:0.008,VP:6,rdMode:"inf",amp:0.01},
+  b98:{name:"Ex. 9.8: JFET, autopolarização sem Cₛ",grp:"livro",topo:"self",dev:"jfet",VDD:20,RG:1000000,RD:3300,RS:1000,CS:false,IDSS:0.008,VP:6,rdMode:"yos",yos:0.00002,amp:0.05},
+  b65:{name:"Ex. 6.5: JFET, divisor de tensão",grp:"livro",topo:"divider",dev:"jfet",VDD:16,R1:2100000,R2:270000,RD:2400,RS:1500,CS:true,IDSS:0.008,VP:4,rdMode:"inf",amp:0.01},
+  s712:{name:"Probl. 7.12: JFET, divisor de tensão",grp:"livro",topo:"divider",dev:"jfet",VDD:20,R1:910000,R2:110000,RD:2200,RS:1100,CS:true,IDSS:0.01,VP:3.5,rdMode:"inf",amp:0.01},
+  s720:{name:"Probl. 7.20: MOSFET tipo depleção, autopolarização",grp:"livro",topo:"self",dev:"dmos",VDD:14,RG:1000000,RD:1200,RS:430,CS:true,IDSS:0.006,VP:4,rdMode:"inf",amp:0.01},
+  b69:{name:"Ex. 6.9: MOSFET tipo depleção, autopolarização",grp:"livro",topo:"self",dev:"dmos",VDD:20,RG:1000000,RD:6200,RS:2400,CS:true,IDSS:0.008,VP:8,rdMode:"inf",amp:0.01},
+  b67:{name:"Ex. 6.7: MOSFET tipo depleção, divisor de tensão",grp:"livro",topo:"divider",dev:"dmos",VDD:18,R1:110000000,R2:10000000,RD:1800,RS:750,CS:true,IDSS:0.006,VP:3,rdMode:"yos",yos:0.00001,amp:0.01},
+  b612:{name:"Ex. 6.12: MOSFET tipo intensificação, divisor de tensão",grp:"livro",topo:"divider",dev:"emos",VDD:40,R1:22000000,R2:18000000,RD:3000,RS:820,CS:true,k:0.00012,VT:5,rdMode:"inf",amp:0.01},
+  s723:{name:"Probl. 7.23: MOSFET tipo intensificação, divisor de tensão",grp:"livro",topo:"divider",dev:"emos",VDD:24,R1:10000000,R2:6800000,RD:2200,RS:750,CS:true,k:0.000556,VT:3,rdMode:"inf",amp:0.01},
+  s732:{name:"Probl. 7.32: JFET canal p, autopolarização",grp:"livro",ch:"p",topo:"self",dev:"jfet",VDD:18,RG:1000000,RD:2200,RS:510,CS:true,IDSS:0.008,VP:4,rdMode:"inf",amp:0.01},
+  b618:{name:"Ex. 6.18: JFET canal p, divisor de tensão",grp:"livro",ch:"p",topo:"divider",dev:"jfet",VDD:20,R1:68000,R2:20000,RD:2700,RS:1800,CS:true,IDSS:0.008,VP:4,rdMode:"inf",amp:0.01}
+};
+const TOPO={fixed:'Polarização fixa',self:'Autopolarização',divider:'Polarização por divisor de tensão'};
+const DEV={jfet:'JFET',dmos:'MOSFET tipo depleção',emos:'MOSFET tipo intensificação'};
+
+/* ---------- Campos ---------- */
+const FIELDS=[
+  {k:'VDD',fs:'fsCirc',lab:'Alimentação V<sub>DD</sub>',u:'V',min:2,max:40,step:.5},
+  {k:'VGG',fs:'fsCirc',lab:'Fonte da porta V<sub>GG</sub> (V<sub>GS</sub> = −V<sub>GG</sub>)',u:'V',min:-15,max:15,step:.1,sg:'sgn',show:p=>p.topo==='fixed'},
+  {k:'RG',fs:'fsCirc',lab:'R<sub>G</sub>',u:'Ω',min:10e3,max:10e6,log:1,show:p=>p.topo!=='divider'},
+  {k:'R1',fs:'fsCirc',lab:'R<sub>1</sub>',u:'Ω',min:10e3,max:220e6,log:1,show:p=>p.topo==='divider'},
+  {k:'R2',fs:'fsCirc',lab:'R<sub>2</sub>',u:'Ω',min:1e3,max:220e6,log:1,show:p=>p.topo==='divider'},
+  {k:'RD',fs:'fsCirc',lab:'R<sub>D</sub>',u:'Ω',min:100,max:100e3,log:1},
+  {k:'RS',fs:'fsCirc',lab:'R<sub>S</sub>',u:'Ω',min:10,max:20e3,log:1,show:p=>p.topo!=='fixed'},
+  {k:'CS',fs:'fsCirc2',type:'chk',lab:'Capacitor de desvio C<sub>S</sub> em paralelo com R<sub>S</sub>',show:p=>p.topo!=='fixed'},
+  {k:'load',fs:'fsCirc2',type:'chk',lab:'Carga R<sub>o</sub> conectada à saída'},
+  {k:'RO',fs:'fsCirc2',lab:'Carga R<sub>o</sub>',u:'Ω',min:10,max:1e6,log:1,show:p=>p.load},
+  {k:'Rs',fs:'fsCirc2',lab:'Resistência da fonte R<sub>s</sub>',u:'Ω',min:10,max:1e6,log:1,zero:1},
+  {k:'dev',fs:'fsFet',type:'sel',lab:'Tipo de transistor',opts:[['jfet','JFET'],['dmos','MOSFET tipo depleção'],['emos','MOSFET tipo intensificação']]},
+  {k:'ch',fs:'fsFet',type:'sel',lab:'Canal',opts:[['n','canal n (alimentação +VDD)'],['p','canal p (alimentação −VDD)']]},
+  {k:'IDSS',fs:'fsFet',lab:'Corrente de saturação I<sub>DSS</sub>',u:'A',min:.5e-3,max:30e-3,log:1,show:p=>p.dev!=='emos'},
+  {k:'VP',fs:'fsFet',lab:'Tensão de pinch-off V<sub>P</sub>',u:'V',min:.5,max:10,step:.1,sg:'neg',show:p=>p.dev!=='emos'},
+  {k:'k',fs:'fsFet',lab:'Constante k',u:'A/V²',min:.02e-3,max:50e-3,log:1,show:p=>p.dev==='emos'},
+  {k:'VT',fs:'fsFet',lab:'Tensão de limiar V<sub>T</sub>',u:'V',min:.5,max:6,step:.1,sg:'pos',show:p=>p.dev==='emos'},
+  {k:'rdMode',fs:'fsFet',type:'sel',lab:'Resistência de saída r<sub>d</sub>',opts:[['val','valor fixo'],['yos','pela admitância yos (rd = 1/yos)'],['lam','pelo parâmetro λ (rd ≅ 1/(λ·ID))'],['inf','rd → ∞ (FET ideal)']]},
+  {k:'rd',fs:'fsFet',lab:'r<sub>d</sub>',u:'Ω',min:1e3,max:2e6,log:1,show:p=>p.rdMode==='val'},
+  {k:'yos',fs:'fsFet',lab:'Admitância de saída y<sub>os</sub>',u:'S',min:.5e-6,max:1e-3,log:1,show:p=>p.rdMode==='yos'},
+  {k:'lam',fs:'fsFet',lab:'Modulação do canal λ',u:'V⁻¹',min:.001,max:.2,log:1,plain:1,show:p=>p.rdMode==='lam',parse:x=>parseFloat(String(x).replace(',','.').replace(/[^0-9.eE+-]/g,''))},
+  {k:'amp',fs:'fsSig',lab:'Amplitude de v<sub>s</sub> (pico)',u:'V',min:1e-4,max:2,log:1},
+  {k:'preset',fs:'presetBox',type:'preset',lab:'Exemplo:'}
+];
+const UI={};
+const PCH=()=>P.ch==='p',SG=()=>PCH()?-1:1;
+function shownVal(f,v){return f.sg==='neg'?-SG()*v:f.sg?SG()*v:v;}
+function fmtField(f,v){
+  if(f.sg)return sig(shownVal(f,v),3)+' '+f.u;
+  if(f.plain)return sig(v,3)+(f.u?' '+f.u:'');
+  if(f.zero&&v===0)return '0 '+f.u;
+  return eng(v,f.u);
+}
+function posOf(f,v){
+  if(f.log){if(f.zero&&v<=0)return 0;const t=Math.log(v/f.min)/Math.log(f.max/f.min);return Math.round(Math.max(0,Math.min(1,t))*1000);}
+  return Math.round(Math.max(0,Math.min(1,(v-f.min)/(f.max-f.min)))*1000);
+}
+function valOf(f,pos){
+  if(f.log){if(f.zero&&pos===0)return 0;const v=f.min*Math.pow(f.max/f.min,pos/1000);return Number(v.toPrecision(pos%10===0?2:3));}
+  const v=f.min+(f.max-f.min)*pos/1000;return Number((Math.round(v/f.step)*f.step).toFixed(6));
+}
+function buildControls(){
+  for(const f of FIELDS){
+    const fs=$(f.fs),d=document.createElement('div');
+    if(f.type==='chk'){
+      d.className='chk-wrap';d.innerHTML=`<label class="chk"><input type="checkbox" id="c_${f.k}"><span>${f.lab}</span></label>`;
+      fs.appendChild(d);const c=d.querySelector('input');c.checked=!!P[f.k];
+      c.addEventListener('change',()=>{P[f.k]=c.checked;sync();update();});
+      UI[f.k]={f,d,c};continue;
+    }
+    if(f.type==='sel'||f.type==='preset'){
+      d.className='sel';
+      const opts=f.type==='preset'?[['','— escolha —'],...Object.entries(PRESETS).map(([k,v])=>[k,v.name,v.grp])]:f.opts;
+      const GRP={livro:'Exercícios do Boylestad (Ex. = livro, 7ª ed.; Probl. = solucionário, 11ª ed.)'};let html='',og=null;
+      for(const o of opts){if((o[2]||null)!==og){if(og)html+='</optgroup>';og=o[2]||null;if(og)html+=`<optgroup label="${GRP[og]}">`;}html+=`<option value="${o[0]}">${o[1]}</option>`;}
+      if(og)html+='</optgroup>';
+      d.innerHTML=`<label for="s_${f.k}">${f.lab}</label><select id="s_${f.k}">${html}</select>`;
+      fs.appendChild(d);const s=d.querySelector('select');
+      if(f.type==='sel'){s.value=P[f.k];s.addEventListener('change',()=>{P[f.k]=s.value;sync();update();});}
+      else s.addEventListener('change',()=>{if(s.value)loadPreset(s.value);});
+      UI[f.k]={f,d,s};continue;
+    }
+    d.className='fld';
+    d.innerHTML=`<label for="r_${f.k}"><span>${f.lab}</span><input type="text" id="t_${f.k}" inputmode="decimal" spellcheck="false" aria-label="${f.lab.replace(/<[^>]+>/g,'')}"></label><input type="range" id="r_${f.k}" min="0" max="1000" step="1">`;
+    fs.appendChild(d);
+    const r=d.querySelector('input[type=range]'),t=d.querySelector('input[type=text]');
+    r.addEventListener('input',()=>{P[f.k]=valOf(f,+r.value);t.value=fmtField(f,P[f.k]);t.classList.remove('err');update();});
+    const commit=()=>{
+      let v=f.parse?f.parse(t.value):parseEng(t.value.replace(f.u==='V'?/V$/i:/$^/,''));
+      if(f.sg==='sgn'){if(!isFinite(v)){t.classList.add('err');return;}v=SG()*v;}
+      else if(f.sg){if(!isFinite(v)||v===0){t.classList.add('err');return;}v=Math.abs(v);}
+      else if(!(v>0||(f.zero&&v===0))||!isFinite(v)){t.classList.add('err');return;}
+      t.classList.remove('err');P[f.k]=v;r.value=posOf(f,v);t.value=fmtField(f,v);update();};
+    t.addEventListener('change',commit);t.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();commit();}});
+    UI[f.k]={f,d,r,t};
+  }
+}
+function sync(){
+  for(const f of FIELDS){const u=UI[f.k];if(!u)continue;
+    u.d.classList.toggle('hidden',!!(f.show&&!f.show(P)));
+    if(u.r){u.r.value=posOf(f,P[f.k]);u.t.value=fmtField(f,P[f.k]);u.t.classList.remove('err');}
+    else if(u.c)u.c.checked=!!P[f.k];
+    else if(u.s&&f.type==='sel')u.s.value=P[f.k];
+  }
+  // o rótulo de V_GG muda com o canal
+  const lg=UI.VGG&&UI.VGG.d.querySelector('label span');if(lg)lg.innerHTML=`Fonte da porta V<sub>GG</sub> (V<sub>GS</sub> = −V<sub>GG</sub>)`;
+  document.querySelectorAll('nav.tabs a').forEach(a=>a.setAttribute('aria-current',a.dataset.t===P.topo?'page':'false'));
+}
+function loadPreset(k){const pr=PRESETS[k];P.ch='n';P.CS=false;P.load=false;P.Rs=0;for(const [kk,v] of Object.entries(pr))if(kk!=='name'&&kk!=='grp')P[kk]=v;
+  if(location.hash!=='#'+P.topo)history.replaceState(null,'','#'+P.topo);sync();update();}
+
+/* ---------- Símbolos (MathML) ---------- */
+const S={VDD:sb('V','DD'),VGG:sb('V','GG'),VGS:sb('V','GS'),VDS:sb('V','DS'),VG:sb('V','G'),VD:sb('V','D'),VS:sb('V','S'),ID:sb('I','D'),IG:sb('I','G'),IS:sb('I','S'),
+  IDSS:sb('I','DSS'),VP:sb('V','P'),VT:sb('V','T'),RG:sb('R','G'),RD:sb('R','D'),RS:sb('R','S'),R1:sb('R','1'),R2:sb('R','2'),RL:sb('R','L'),RO:sb('R','o',0),Rsig:sb('R','s',0),
+  Zi:sb('Z','i',0),Zo:sb('Z','o',0),Av:sb('A','v',0),Avs:sb('A','vs',0),gm:sb('g','m',0),gm0:`<msub><mi>g</mi><mrow><mi>m</mi><mn>0</mn></mrow></msub>`,rd:sb('r','d',0),k:mi('k'),
+  yos:sb('y','os',0),lam:mi('λ'),Rac:sb('R','ca',0),vgs:sb('v','gs',0),vi:sb('v','i',0),vo:sb('v','o',0),vs:sb('v','s',0),id:sb('i','d',0),Vt:sb('V','P')};
+const V=(v,s=3)=>R(v,'V',s);
+const AB=x=>`<mo>|</mo>${x}<mo>|</mo>`;
+
+/* ---------- Cálculo ---------- */
+let q,a,w,sw,thd=0,clip='';
+function compute(){
+  q=ENG.dc(P);a=ENG.ac(P,q);sw=ENG.swing(P,q,a);
+  w=ENG.largeSignal(P,q,a,{amp:PCH()?-P.amp:P.amp,f:P.f,N:240,periods:2});
+  if(PCH()){for(const k of ['vs','vin','vo'])w[k]=w[k].map(v=>-v);} // espelho: canal p = −(canal n com −v_s)
+  const n=w.vo.length-1,h=[];
+  for(let k=1;k<=10;k++){let re=0,im=0;const bin=2*k;for(let i=0;i<n;i++){re+=w.vo[i]*Math.cos(2*Math.PI*bin*i/n);im+=w.vo[i]*Math.sin(2*Math.PI*bin*i/n);}h.push(2*Math.hypot(re,im)/n);}
+  thd=h[0]>0?Math.sqrt(h.slice(1).reduce((s,x)=>s+x*x,0))/h[0]:0;w.h1=h[0];
+  let ohm=false,cut=false;
+  for(let i=0;i<w.vds.length;i++){if(w.vds[i]<w.vgs[i]-q.Vt-.02*Math.abs(q.Vt))ohm=true;if(w.id[i]<.03*q.IDa)cut=true;}
+  clip=q.region!=='sat'?'':(ohm&&cut)?'both':ohm?'ohm':cut?'cut':'';
+}
+const REG={sat:'saturação',ohmic:'ôhmica',cutoff:'corte'};
+const VtName=()=>P.dev==='emos'?'V<sub>T</sub>':'V<sub>P</sub>';
+const VtVal=()=>SG()*q.Vt; // V_P (JFET/depleção) ou V_T (intensificação), com o sinal do canal
+
+/* ---------- Leituras ---------- */
+function updateReadouts(){
+  const c=(k,v,cls='')=>`<div class="ro ${cls}"><div class="k">${k}</div><div class="v">${v}</div></div>`;
+  const acv=f=>a?f():'—',sg=SG(),act=q.region==='sat';
+  $('readouts').innerHTML=
+    c('V<sub>GSQ</sub>',engH(sg*q.VGSa,'V'))+c('I<sub>DQ</sub>',engH(q.IDa,'A'))+c('V<sub>DSQ</sub>',engH(sg*q.VDSa,'V'))+
+    `<div class="ro region" data-r="${q.region}"><div class="k">Região</div><div class="v">${REG[q.region]}</div></div>`+
+    c('V<sub>G</sub>',engH(sg*q.VG,'V'))+c('V<sub>D</sub>',engH(sg*q.VDa,'V'))+c('V<sub>S</sub>',engH(sg*q.VSa,'V'))+c('g<sub>m</sub>',acv(()=>engH(a.gm,'S')))+
+    c('r<sub>d</sub>',acv(()=>engH(a.rd,'Ω')),'acr')+c('Z<sub>i</sub>',acv(()=>engH(a.Zi,'Ω')),'acr')+c('Z<sub>o</sub>',acv(()=>engH(a.Zo,'Ω')),'acr')+c('A<sub>v</sub> = v<sub>o</sub>/v<sub>i</sub>',acv(()=>sig(a.Av,4)),'acr');
+}
+function updateCaption(){
+  const cap=$('cap'),sg=SG();cap.classList.toggle('bad',q.region!=='sat'||!!clip||q.gateFwd);
+  const dv=`${P.ch==='p'?'canal p':'canal n'}`;
+  if(q.region==='cutoff'){
+    let why;
+    if(P.dev==='emos'&&P.topo==='self')why=`Na autopolarização a porta fica no terra e V<sub>GS</sub> = ${sg<0?'+':'−'}R<sub>S</sub>I<sub>D</sub>: a tensão porta-fonte nunca passa de zero ${sg<0?'(em módulo) ':''}e o MOSFET tipo intensificação precisa de |V<sub>GS</sub>| &gt; |V<sub>T</sub>| = ${sig(P.VT)} V para formar o canal. Esse transistor não pode ser autopolarizado: use o divisor de tensão.`;
+    else why=`A tensão porta-fonte disponível (${P.topo==='fixed'?`V<sub>GS</sub> = ${eng(sg*q.VG,'V')}`:`V<sub>G</sub> = ${eng(sg*q.VG,'V')} com I<sub>D</sub> = 0`}) não ultrapassa ${VtName()} = ${eng(VtVal(),'V')}: o canal está ${P.dev==='emos'?'ausente (não induzido)':'totalmente estrangulado'}.`;
+    cap.innerHTML=`<span class="tag">Transistor em corte</span>${why} Então I<sub>D</sub> = 0 e V<sub>DS</sub> = ${sg<0?'−':''}V<sub>DD</sub>. Não há amplificação.`;return;}
+  if(q.region==='ohmic'){
+    cap.innerHTML=`<span class="tag">Transistor na região ôhmica</span>Com I<sub>D</sub> = ${eng(q.ID,'A')} pela equação de ${P.dev==='emos'?'I<sub>D</sub> = k(V<sub>GS</sub> − V<sub>T</sub>)²':'Shockley'}, a malha de saída daria |V<sub>DS</sub>| = ${eng(Math.abs(q.VDS),'V')}, menor que |V<sub>GS</sub> − ${VtName()}| = ${eng(q.VGS-q.Vt,'V')}: o canal não está estrangulado e o FET se comporta como um resistor controlado por tensão. A equação de saturação deixa de valer; pela lei quadrática completa o ponto real é I<sub>D</sub> ≅ ${eng(q.IDa,'A')} e V<sub>DS</sub> ≅ ${eng(sg*q.VDSa,'V')}. A análise de pequenos sinais não se aplica. Diminua R<sub>D</sub>${P.topo!=='fixed'?' ou aumente R<sub>S</sub>':''}${P.topo==='fixed'?' ou aumente |V<sub>GG</sub>|':''} para voltar à saturação.`;return;}
+  const vo=Math.abs(a.Avs*P.amp);
+  let t=`<span class="tag">Ponto Q na região de saturação · ${TOPO[P.topo].toLowerCase()}</span>`;
+  t+=`${DEV[P.dev]} ${dv}. V<sub>GSQ</sub> = ${eng(sg*q.VGS,'V')}, I<sub>DQ</sub> = ${eng(q.ID,'A')} e V<sub>DSQ</sub> = ${eng(sg*q.VDS,'V')}; no ponto Q, g<sub>m</sub> = ${eng(a.gm,'S')}. Com v<sub>s</sub> = ${eng(P.amp,'V')} de pico${P.Rs>0?` e R<sub>s</sub> = ${eng(P.Rs,'Ω')}`:''}, o modelo linear prevê v<sub>o</sub> = ${eng(vo,'V')} de pico (A<sub>vs</sub> = ${sig(a.Avs,4)}), invertida em 180°. `;
+  if(sw)t+=`A maior excursão simétrica de v<sub>ds</sub> sem distorcer forte é ±${eng(sw.vdsMax,'V')}, limitada pel${sw.toCut<sw.toOhm?'o corte':'a entrada na região ôhmica'}. `;
+  if(q.gateFwd)t+=`<b>Atenção: V<sub>GS</sub> tem a polaridade que coloca a junção porta-canal do JFET em direta.</b> Com algumas centenas de milivolts a porta passa a conduzir, I<sub>G</sub> ≅ 0 deixa de valer e Z<sub>i</sub> despenca. Ajuste a polarização para |V<sub>GS</sub>| na polaridade oposta. `;
+  if(clip)t+=`<b>A saída está distorcendo por ${clip==='ohm'?'entrada na região ôhmica':clip==='cut'?'corte':'região ôhmica e por corte'}</b>: reduza a amplitude de v<sub>s</sub>${clip!=='both'?' ou mova o ponto Q':''}. `;
+  t+=`Potência dissipada no transistor só pela polarização CC (sem sinal): P<sub>Q</sub> = ${eng(q.VDS*q.ID,'W')}. Distorção harmônica total na simulação: ${sig(thd*100,2)}% (a lei quadrática gera sobretudo 2ª harmônica).`;
+  cap.innerHTML=t;
+}
+
+/* ---------- Esquema (SVG) ---------- */
+// Símbolo do FET: porta em (gx, gy); dreno sai em (gx+40, gy−50) e fonte em (gx+40, gy+50).
+function fetSym(gx,gy,o={}){
+  const p=o.p!=null?o.p:PCH(),dev=o.dev||P.dev,xc=gx+26,xo=gx+40;let s='';
+  if(dev==='jfet'){
+    s+=`<line class="cp" x1="${xc}" y1="${gy-22}" x2="${xc}" y2="${gy+22}" style="stroke-width:3.2"/>`+L(gx,gy,xc,gy);
+    s+=p?arrowHead(gx+9,gy,Math.PI,'fgf',9):arrowHead(xc-2,gy,0,'fgf',9);
+    s+=PL_([[xc,gy-14],[xo,gy-14],[xo,gy-50]])+PL_([[xc,gy+14],[xo,gy+14],[xo,gy+50]]);
+  }else{
+    const xg=gx+18;
+    s+=`<line class="cp" x1="${xg}" y1="${gy-20}" x2="${xg}" y2="${gy+20}" style="stroke-width:2.4"/>`+L(gx,gy,xg,gy);
+    if(dev==='dmos')s+=`<line class="cp" x1="${xc}" y1="${gy-22}" x2="${xc}" y2="${gy+22}" style="stroke-width:3.2"/>`;
+    else for(const [a1,a2] of [[-22,-9],[-5,5],[9,22]])s+=`<line class="cp" x1="${xc}" y1="${gy+a1}" x2="${xc}" y2="${gy+a2}" style="stroke-width:3.2"/>`;
+    s+=PL_([[xc,gy-15],[xo,gy-15],[xo,gy-50]])+PL_([[xc,gy+15],[xo,gy+15],[xo,gy+50]])+L(xc,gy,xo,gy)+L(xo,gy,xo,gy+15);
+    s+=p?arrowHead(xo-3,gy,0,'fgf',8):arrowHead(xc+2,gy,Math.PI,'fgf',8);
+  }
+  if(!o.bare)s+=`<circle cx="${gx+28}" cy="${gy}" r="27" style="fill:none;stroke:var(--line);stroke-width:1.4"/>`+TV(xo+6,gy-30,'D','start','note')+TV(xo+6,gy+40,'S','start','note')+TV(gx+2,gy-8,'G','start','note');
+  return s;
+}
+function dcSrc(x,cy,topSign){ // fonte CC com polaridade marcada
+  return `<circle class="cp" cx="${x}" cy="${cy}" r="14"/>`+TV(x,cy-3,topSign,'middle','val')+TV(x,cy+11,topSign==='+'?'−':'+','middle','val');
+}
+const depV=(cx,cy,up)=>{const h=14;return `<polygon class="cp" points="${cx-h},${cy} ${cx},${cy-h} ${cx+h},${cy} ${cx},${cy+h}"/>`+
+  (up?L(cx,cy+7,cx,cy-5,'cp')+arrowHead(cx,cy-7,-Math.PI/2,'cpf',6):L(cx,cy-7,cx,cy+5,'cp')+arrowHead(cx,cy+7,Math.PI/2,'cpf',6));};
+function schBody(v,o={}){
+  const p=P,topo=p.topo,dcv=v==='dc',pn=PCH(),sg=SG();let s='';
+  if(v==='ac')return drawAC();
+  const xG=240,xD=326,yG=210,yDn=130,yDt=160,ySt=260;
+  if(topo==='divider'){s+=L(xG,36,xD,36)+vcc(283,36);}else s+=vcc(xD,36);
+  const xl=topo==='divider'?291:xD+10;
+  s+=T(xl,20,pn?'−V':'V','DD')+TV(xl+(pn?36:28),20,`= ${pn?'−':''}${sig(p.VDD)} V`);
+  s+=res(xD,36,xD,112)+L(xD,112,xD,yDt)+T(xD-14,72,'R','D','lb','end')+TV(xD-14,88,eng(p.RD,'Ω'),'end');
+  s+=fetSym(286,yG);
+  if(topo==='fixed'){s+=res(xG,yG,xG,296)+T(xG-14,250,'R','G','lb','end')+TV(xG-14,266,eng(p.RG,'Ω'),'end')+L(xG,296,xG,306)+dcSrc(xG,320,'−')+L(xG,334,xG,344)+gnd(xG,344)+T(xG-22,318,'V','GG','lb','end')+TV(xG-22,334,`${sig(sg*p.VGG)} V`,'end');}
+  if(topo==='self'){s+=res(xG,yG,xG,336)+gnd(xG,336)+T(xG-14,268,'R','G','lb','end')+TV(xG-14,284,eng(p.RG,'Ω'),'end');}
+  if(topo==='divider'){s+=res(xG,36,xG,yG)+T(xG-14,116,'R','1','lb','end')+TV(xG-14,132,eng(p.R1,'Ω'),'end')+res(xG,yG,xG,336)+gnd(xG,336)+T(xG-14,268,'R','2','lb','end')+TV(xG-14,284,eng(p.R2,'Ω'),'end');}
+  s+=L(xG,yG,286,yG)+dot(xG,yG);
+  const hasRS=topo!=='fixed';
+  if(hasRS){s+=L(xD,ySt,xD,282)+res(xD,282,xD,352)+gnd(xD,352)+T(xD-14,314,'R','S','lb','end')+TV(xD-14,330,eng(p.RS,'Ω'),'end');}
+  else s+=L(xD,ySt,xD,300)+gnd(xD,300);
+  if(!dcv){
+    s+=vsrc(40,280)+L(40,265,40,yG)+L(40,295,40,318)+gnd(40,318)+T(62,285,'v','s')+TV(62,301,`${eng(p.amp,'V')} pk`);
+    if(p.Rs>0){s+=res(40,yG,120,yG)+T(80,yG-14,'R','s','lb','middle')+TV(80,yG+24,eng(p.Rs,'Ω'),'middle');}else s+=L(40,yG,120,yG);
+    s+=L(120,yG,150,yG)+cap(150,yG,182,yG)+L(182,yG,xG,yG)+T(166,yG-18,'C','1','lb','middle');
+    s+=T(205,yG-10,'v','i','lb','middle')+zArrow(140,yG+30,1,'i');
+    s+=L(xD,yDn,420,yDn)+dot(xD,yDn)+cap(420,yDn,452,yDn)+T(436,yDn-18,'C','2','lb','middle')+L(452,yDn,560,yDn);
+    if(p.load){s+=res(560,yDn,560,300)+gnd(560,300)+T(574,212,'R','o')+TV(574,228,eng(p.RO,'Ω'))+curArrow(576,182,576,162)+T(582,176,'i','o','cur');}
+    else{s+=term(560,yDn)+TV(560,yDn+22,'sem carga','middle','note');}
+    s+=T(560,yDn-14,'v','o','lb','middle')+zArrow(530,yDn+44,-1,'o');
+    if(hasRS&&p.CS){s+=L(xD,268,400,268)+dot(xD,268)+cap(400,268,400,352)+gnd(400,352)+T(414,314,'C','S');}
+  }else{
+    s+=L(xG,yG,206,yG)+`<g class="dim">${cap(176,yG,208,yG)}</g>`+TV(192,yG+26,'C₁ aberto','middle','note');
+    s+=L(xD,yDn,384,yDn)+dot(xD,yDn)+`<g class="dim">${cap(382,yDn,414,yDn)}</g>`+TV(398,yDn-16,'C₂ aberto','middle','note');
+    if(hasRS&&p.CS){s+=L(xD,268,396,268)+dot(xD,268)+`<g class="dim">${cap(396,268,396,304)}</g>`+TV(396,322,'Cₛ aberto','middle','note');}
+    const ca=(x1,y1,x2,y2)=>pn?curArrow(x2,y2,x1,y1):curArrow(x1,y1,x2,y2);
+    s+=ca(xG+14,yG+20,xG+32,yG+20)+TV(xG+16,yG+44,'I_G = 0','start','cur').replace('I_G','I<tspan class="sb" dy="4" style="font-size:10px">G</tspan><tspan dy="-4"></tspan>');
+    s+=ca(xD+10,142,xD+10,158)+T(xD+16,152,'I','D','cur');
+    s+=ca(xD+10,272,xD+10,288)+T(xD+16,286,'I','S','cur');
+    if(topo==='divider')s+=ca(xG+10,150,xG+10,166)+T(xG+16,162,'I','1','cur')+ca(xG+10,302,xG+10,318)+T(xG+16,314,'I','1','cur');
+    if(topo!=='divider')s+=TV(xG-14,topo==='fixed'?282:300,'V_RG = 0','end','note').replace('V_RG','V<tspan class="sb" dy="4" style="font-size:9px">RG</tspan><tspan dy="-4"></tspan>');
+    if(o.hl){
+      const yE=hasRS?352:300;
+      const loops={in:topo==='fixed'?[[xG,320],[xG,yG],[300,yG],[xD,236],[xD,yE]]:[[xG,336],[xG,yG],[300,yG],[xD,236],[xD,yE]],
+        out:[[xD,36],[xD,yDt],[xD,ySt],[xD,yE]]};
+      s+=hlPath(loops[o.hl],pn,o.hl==='in'?[xG+(rev=>rev?14:26)(pn),yG,0]:[xD,(pn?141:157),Math.PI/2]);
+    }
+    if(o.mini)return s;
+    const act=q.region==='sat',IDr=q.IDa;
+    const rows=[['V','G',eng(sg*q.VG,'V')],['V','GS',eng(sg*q.VGSa,'V')],['I','D',eng(IDr,'A')],['V','D',eng(sg*q.VDa,'V')],['V','S',eng(sg*q.VSa,'V')],['V','DS',eng(sg*q.VDSa,'V')]];
+    let y=186-(rows.length-6)*10;
+    s+=`<rect x="452" y="${y-24}" width="176" height="${rows.length*21+16}" rx="8" style="fill:var(--accent-soft);stroke:none"/>`;
+    for(const r of rows){s+=T(466,y,r[0],r[1])+TV(612,y,'= '+r[2],'end','val');y+=21;}
+    s+=TV(540,y+4,act?'região de saturação':q.region==='ohmic'?'região ôhmica':'corte','middle',act?'acl':'zi');
+  }
+  return s;
+}
+function drawAC(){
+  const p=P,topo=p.topo,y=110,ys=230,yg=300,pn=PCH();let s='';
+  s+=vsrc(40,220)+L(40,205,40,y)+L(40,235,40,yg)+gnd(40,yg)+T(62,226,'v','s');
+  if(p.Rs>0){s+=res(40,y,112,y)+T(76,y-14,'R','s','lb','middle')+TV(76,y+24,eng(p.Rs,'Ω'),'middle');}else s+=L(40,y,112,y);
+  s+=L(112,y,236,y)+T(118,y-12,'v','i','lb','middle')+(p.Rs>0?zArrow(86,y+62,1,'i'):zArrow(80,y+34,1,'i'));
+  if(topo==='divider'){s+=dot(128,y)+res(128,y,128,yg)+gnd(128,yg)+T(140,186,'R','1')+TV(140,202,eng(p.R1,'Ω'))+dot(192,y)+res(192,y,192,yg)+gnd(192,yg)+T(204,236,'R','2')+TV(204,252,eng(p.R2,'Ω'));}
+  else{s+=dot(160,y)+res(160,y,160,yg)+gnd(160,yg)+T(174,206,'R','G')+TV(174,222,eng(p.RG,'Ω'));}
+  s+=term(240,y)+T(240,y-12,'G','','lb','middle');
+  // v_gs (ou v_sg no canal p): da porta (aberta) à fonte
+  s+=PL_([[240,y+5],[240,ys],[318,ys]],'acs')+TV(246,ys-48,pn?'v_sg':'v_gs','start','acl').replace(/v_(sg|gs)/,(m,g)=>`v<tspan class="sb" dy="4" style="font-size:10px">${g}</tspan><tspan dy="-4"></tspan>`)+TV(234,y+22,pn?'−':'+','end','acl')+TV(234,ys-6,pn?'+':'−','end','acl');
+  // fonte controlada e r_d
+  s+=L(330,y,330,(y+ys)/2-14)+depV(330,(y+ys)/2,pn)+L(330,(y+ys)/2+14,330,ys)+T(352,(y+ys)/2+4,pn?'g':'g','m','lb','start')+TV(370,(y+ys)/2+4,pn?'v_sg':'v_gs','start','lb').replace(/v_(sg|gs)/,(m,g)=>`v<tspan class="sb" dy="4" style="font-size:10px">${g}</tspan><tspan dy="-4"></tspan>`);
+  const rdInf=!a||!isFinite(a.rd);
+  if(!rdInf){s+=res(430,y,430,ys)+T(444,(y+ys)/2-4,'r','d')+TV(444,(y+ys)/2+12,eng(a.rd,'Ω'));}
+  else s+=TV(436,(y+ys)/2+30,'r_d → ∞','start','note').replace('r_d','r<tspan class="sb" dy="4" style="font-size:10px">d</tspan><tspan dy="-4"></tspan>');
+  s+=L(330,ys,430,ys)+T(322,ys+18,'S','','lb','end')+T(322,y-10,'D','','lb','end');
+  if(!rdInf)s+=dot(430,ys)+dot(430,y);
+  if(a&&a.RSac>0){s+=dot(380,ys)+res(380,ys,380,330)+gnd(380,330)+T(394,290,'R','S')+TV(394,306,eng(p.RS,'Ω'));}
+  else{s+=L(380,ys,380,ys+40)+gnd(380,ys+40)+dot(380,ys)+TV(390,ys+36,topo==='fixed'?'fonte no terra':'Cₛ em curto','start','note');}
+  // dreno
+  s+=L(330,y,580,y)+dot(500,y)+res(500,y,500,yg)+gnd(500,yg)+T(514,206,'R','D')+TV(514,222,eng(p.RD,'Ω'));
+  const cA=(x1,y1,x2,y2)=>pn?curArrow(x2,y2,x1,y1):curArrow(x1,y1,x2,y2);
+  s+=cA(470,y-9,448,y-9)+T(459,y-19,'i','d','cur','middle');
+  if(p.load){s+=res(580,y,580,yg)+gnd(580,yg)+T(594,206,'R','o')+TV(594,222,eng(p.RO,'Ω'))+curArrow(596,y+62,596,y+42)+T(602,y+56,'i','o','cur');}
+  else s+=term(580,y)+TV(580,y+22,'sem carga','middle','note');
+  s+=T(580,y-12,'v','o','lb','middle')+zArrow(560,y+60,-1,'o');
+  if(!a)s+=`<rect x="140" y="330" width="360" height="34" rx="6" style="fill:var(--accent-soft)"/>`+TV(320,352,'FET fora da saturação: o modelo de pequenos sinais não se aplica','middle','zi');
+  else s+=TV(320,368,`gₘ = ${eng(a.gm,'S')} · V_DD e capacitores → terra/curto em CA · I_G = 0: porta em aberto`.replace(/([VI])_(DD|G)/g,(m,x,g)=>`${x}<tspan dy="3" style="font-size:9px">${g}</tspan><tspan dy="-3"></tspan>`),'middle','note');
+  if(a&&pn)s+=TV(320,26,'canal p: corrente e tensão de controle no sentido físico (vsg, id saindo do dreno)','middle','note');
+  return s;
+}
+
+/* ---------- Desenhos auxiliares (modo com explicações) ---------- */
+// rótulos de eixo com subscrito (V_GSQ → V<sub>GSQ</sub>) e posicionamento sem sobreposição
+const subT=t=>t.replace(/([VI])_\(?([A-Za-z0-9]+)\)?/g,(m,a,b)=>`${a}<tspan class="sb" dy="3" style="font-size:9px">${b}</tspan><tspan dy="-3"></tspan>`);
+function labelSet(){
+  const placed=[];let s='';
+  const w_=(t,cls)=>t.replace(/_\(?[A-Za-z0-9]+\)?/g,m=>'xx'.repeat(Math.ceil((m.length-1)/2))).length*(cls==='cur'?7.4:6.6);
+  return {add(x,y,t,anchor='middle',cls='note',force=false){const w=w_(t,cls),h=12;const x0=anchor==='middle'?x-w/2:anchor==='end'?x-w:x;
+      const r={x:x0,y:y-h+2,w,h};if(!force&&placed.some(o=>r.x<o.x+o.w+2&&o.x<r.x+r.w+2&&r.y<o.y+o.h&&o.y<r.y+r.h))return false;placed.push(r);s+=TV(x,y,subT(t),anchor,cls);return true;},
+    get svg(){return s;}};
+}
+const fmtV=v=>`${sig(v,3)} V`,fmtA=v=>eng(v,'A');
+function transferMini(){
+  // método gráfico: curva de transferência × reta de polarização (eixos no "canal n equivalente")
+  const p=P,k=q.k,Vt=q.Vt,VG=q.VG,RSd=q.RSdc,pn=PCH(),em=p.dev==='emos';
+  const W=330,H=246,x0=em?68:16,x1=W-14,y0=H-46,y1=16;
+  let xmin=em?Math.min(0,VG):Math.min(Vt*1.12,VG-.2),xmax=em?Math.max(VG,q.VGS+.6*(q.VGS-Vt),Vt*1.6):Math.max(.5*Math.abs(Vt),VG*1.05,q.VGS+.15*Math.abs(Vt));
+  if(p.topo==='fixed'){xmin=Math.min(xmin,VG-.2);xmax=Math.max(xmax,VG+.2);}
+  if(p.topo==='divider')xmax=Math.max(xmax,VG+.22*(xmax-xmin));
+  const idAt=v=>v>Vt?k*(v-Vt)**2:0;
+  let ymax=Math.max(idAt(em?xmax:Math.min(xmax,0))*1.05,q.ID*1.6,RSd>0?Math.min(VG/RSd,q.ID*3):0,1e-6);
+  const X=v=>x0+(v-xmin)/(xmax-xmin)*(x1-x0),Y=i=>y0-(i/ymax)*(y0-y1);
+  let s='';const lab=labelSet();
+  const xa=X(Math.max(xmin,Math.min(0,xmax)));
+  s+=L(x0,y0,x1,y0)+arrowHead(x1+4,y0,0,'fgf',6)+L(xa,y0,xa,y1-6)+arrowHead(xa,y1-10,-Math.PI/2,'fgf',6);
+  const VGSn=pn?'V_SG':'V_GS';
+  lab.add(x1+4,y0-6,VGSn,'end','note',true);lab.add(xa-6,y1,pn?'|I_D|':'I_D','end','note',true);
+  const pts=[];for(let i=0;i<=60;i++){const v=Vt+(Math.min(xmax,em?xmax:Math.max(xmax,0))-Vt)*i/60;if(v<xmin)continue;const yy=idAt(v);if(yy>ymax*1.02)break;pts.push([+X(v).toFixed(1),+Y(yy).toFixed(1)]);}
+  s+=PL_(pts,'cp');
+  // marcas no eixo horizontal: nome na 1ª linha, valor na 2ª
+  const tickX=(v,name,cls='note',force=false)=>{const x=X(v);if(lab.add(x,y0+15,name,'middle',cls,force)){lab.add(x,y0+29,fmtV(v),'middle',cls==='note'?'val':cls,true);s+=L(x,y0-3,x,y0+3);}};
+  const ySide=em?'end':'start',yx=em?xa-5:xa+5;
+  const tickY=(i,txt,cls='val')=>{if(i>ymax*1.01)return;const y=Y(i);if(lab.add(yx,y+4,txt,ySide,cls))s+=L(xa-3,y,xa+3,y);};
+  s+=dot(X(Vt),y0);
+  // reta de polarização
+  if(p.topo==='fixed'){s+=L(X(VG),y0,X(VG),y1,'curl');lab.add(X(VG)-4,y1+10,`${VGSn} = −V_GG`,'end','cur',true);}
+  else{const va=VG,vb=VG-RSd*ymax;s+=L(X(va),Y(0),X(Math.max(vb,xmin)),Y((VG-Math.max(vb,xmin))/RSd),'curl');s+=dot(X(VG),y0);}
+  if(q.ID>0){s+=L(X(q.VGS),Y(q.ID),X(q.VGS),y0,'acs')+L(X(q.VGS),Y(q.ID),xa,Y(q.ID),'acs')+`<circle cx="${X(q.VGS)}" cy="${Y(q.ID)}" r="4.5" style="fill:var(--op)"/>`+(()=>{ // rótulo Q no quadrante livre (longe da curva e da reta)
+    const qx=X(q.VGS),qy=Y(q.ID),obs=pts.slice();
+    if(p.topo==='fixed'){for(let i=0;i<=20;i++)obs.push([X(VG),y0-(y0-y1)*i/20]);}
+    else{for(let i=0;i<=40;i++){const I=ymax*i/40,v=VG-RSd*I;if(v>=xmin)obs.push([X(v),Y(I)]);}}
+    obs.push(...[0,1,2,3,4,5].map(i=>[qx,qy+(y0-qy)*i/5]),...[0,1,2,3,4,5].map(i=>[qx+(xa-qx)*i/5,qy]));
+    const cands=[[0,-11,'middle',0,-16],[-7,-8,'end',-12,-13],[7,-8,'start',12,-13],[7,15,'start',12,10],[-7,15,'end',-12,10]];
+    let best=cands[0],bd=-1;for(const c_ of cands){const cx=qx+c_[3],cy=qy+c_[4];const d=Math.min(...obs.map(o=>Math.hypot(o[0]-cx,o[1]-cy)));if(d>bd){bd=d;best=c_;}}
+    lab.add(qx+best[0],qy+best[1],'Q',best[2],'lb',true);return '';})();}
+  // valores: ponto Q primeiro (prioridade), depois V_P/V_T, V_G, I_DSS e interseção da reta
+  if(q.ID>0){tickX(q.VGS,pn?'V_SGQ':'V_GSQ','cur',true);tickY(q.ID,fmtA(q.ID),'cur');}
+  tickX(Vt,em?(pn?'−|V_T|':'V_T'):(pn?'−|V_P|':'V_P'));
+  if(p.topo==='divider')tickX(VG,pn?'−V_G':'V_G','cur');
+  if(!em)tickY(p.IDSS,`I_DSS = ${fmtA(p.IDSS)}`);
+  if(p.topo==='divider'&&VG/RSd<=ymax)tickY(VG/RSd,`${fmtA(VG/RSd)}`,'cur');
+  s+=lab.svg;
+  return mini(s,`0 0 ${W} ${H}`,`<b>Método gráfico.</b> A curva é a do FET (${em?'I<sub>D</sub> = k(V<sub>GS</sub> − V<sub>T</sub>)²':'equação de Shockley'}); a reta é a equação da malha de entrada (${p.topo==='fixed'?'vertical em V<sub>GS</sub> = −V<sub>GG</sub>':p.topo==='self'?`passa pela origem: I<sub>D</sub> = 0 ⇒ V<sub>GS</sub> = 0, e V<sub>GS</sub> = ${pn?'':'−'}R<sub>S</sub>I<sub>D</sub>`:`I<sub>D</sub> = 0 ⇒ V<sub>GS</sub> = V<sub>G</sub> = ${eng(SG()*VG,'V')}; V<sub>GS</sub> = 0 ⇒ |I<sub>D</sub>| = |V<sub>G</sub>|/R<sub>S</sub> = ${eng(VG/RSd,'A')}`}). O ponto Q é a interseção: ${p.topo==='fixed'?'o mesmo valor dado pela equação com V<sub>GS</sub> fixo':'a mesma raiz física da equação de 2º grau'}.${pn?' No canal p o gráfico usa V<sub>SG</sub> = −V<sub>GS</sub> e |I<sub>D</sub>|, para ficar igual ao do canal n.':''}`);
+}
+function drainMini(){
+  // método gráfico na saída: curvas de dreno × reta de carga CC (eixos no "canal n equivalente")
+  const p=P,k=q.k,Vt=q.Vt,RSd=q.RSdc,pn=PCH(),VDD=p.VDD,Isat=VDD/(p.RD+RSd),dep=p.dev!=='emos';
+  const W=344,H=240,x0=66,x1=W-60,y0=H-46,y1=16;
+  const vovQ=Math.max(q.VGSa-Vt,1e-3);
+  let ymax=Math.max(Isat,k*vovQ*vovQ,dep?k*Vt*Vt:0)*1.12;
+  const xmax=VDD*1.22;
+  const X=v=>x0+v/xmax*(x1-x0),Y=i=>y0-(i/ymax)*(y0-y1);
+  let s=L(x0,y0,x1+8,y0)+arrowHead(x1+12,y0,0,'fgf',6)+L(x0,y0,x0,y1-6)+arrowHead(x0,y1-10,-Math.PI/2,'fgf',6);
+  const lab=labelSet();
+  lab.add(x1+15,y0+4,pn?'|V_DS|':'V_DS','start','note',true);lab.add(x0+5,y1,pn?'|I_D|':'I_D','start','note',true);
+  // curvas de dreno para V_GS "redondos" (nos de depleção a partir de V_GS = 0, curva de I_DSS)
+  const lv=[];
+  if(dep){const st=nice(Math.abs(Vt)/4);for(let j=-6;j<12;j++){const vo=-Vt-j*st;if(vo<=1e-9)break;if(k*vo*vo<=ymax*.98&&k*vo*vo>=ymax*.05)lv.push(vo);}}
+  else{const st=nice(vovQ/2);for(let j=1;j<12;j++){const vo=j*st;if(k*vo*vo>ymax*.98)break;lv.push(vo);}}
+  const curve=vov=>{const pts=[];for(let i=0;i<=60;i++){const v=xmax*i/60;pts.push([+X(v).toFixed(1),+Y(ENG.idSq(k,Vt,Vt+vov,v)).toFixed(1)]);}return pts;};
+  const bp=[];for(let i=0;i<=40;i++){const v=Math.sqrt(ymax/k)*i/40;if(v>xmax)break;bp.push([+X(v).toFixed(1),+Y(k*v*v).toFixed(1)]);}
+  s+=`<g style="opacity:.55">${PL_(bp,'acs')}</g>`;
+  const gsN=pn?'V_SG':'V_GS';
+  // curva do ponto Q primeiro (prioridade no rótulo)
+  s+=PL_(curve(vovQ),'cp');lab.add(x1-4,Y(k*vovQ*vovQ)-6,`${gsN}Q`,'end','lb',true);lab.add(x1+4,Y(k*vovQ*vovQ)+4,fmtV(Vt+vovQ),'start','lb',true);
+  for(const vo of lv){if(Math.abs(vo-vovQ)<.08*vovQ)continue;s+=`<g style="opacity:.45">${PL_(curve(vo),'cp')}</g>`;lab.add(x1+4,Y(k*vo*vo)+4,fmtV(Vt+vo),'start','note');}
+  // reta de carga CC
+  s+=L(X(0),Y(Isat),X(VDD),Y(0),'curl');
+  const qx=X(q.VDSa),qyy=Y(q.IDa);
+  s+=L(qx,qyy,qx,y0,'acs')+L(qx,qyy,x0,qyy,'acs')+`<circle cx="${qx}" cy="${qyy}" r="4.5" style="fill:var(--op)"/>`;
+  lab.add(qx+6,qyy-8,'Q','start','lb',true);
+  // valores nos eixos: Q primeiro, depois as interseções da reta
+  const tickX=(v,name,cls)=>{const x=X(v);if(lab.add(x,y0+15,name,'middle',cls)){lab.add(x,y0+31,fmtV(v),'middle',cls==='note'?'val':cls,true);s+=L(x,y0-3,x,y0+3);}};
+  const tickY=(i,txt,cls)=>{const y=Y(i);if(lab.add(x0-5,y+4,txt,'end',cls))s+=L(x0-3,y,x0+3,y);};
+  tickX(q.VDSa,pn?'|V_DSQ|':'V_DSQ','cur');tickY(q.IDa,fmtA(q.IDa),'cur');
+  tickX(VDD,pn?'|V_DD|':'V_DD','cur');tickY(Isat,fmtA(Isat),'cur');
+  s+=lab.svg;
+  return mini(s,`0 0 ${W} ${H}`,`<b>Reta de carga CC.</b> A malha de saída é uma reta no plano I<sub>D</sub> × V<sub>DS</sub>: V<sub>DS</sub> = ${pn?'−':''}V<sub>DD</sub> ${pn?'+':'−'} I<sub>D</sub>(R<sub>D</sub>${RSd>0?' + R<sub>S</sub>':''}). Ela corta os eixos em I<sub>D</sub> = 0 ⇒ |V<sub>DS</sub>| = V<sub>DD</sub> = ${eng(VDD,'V')} e em V<sub>DS</sub> = 0 ⇒ |I<sub>D</sub>| = V<sub>DD</sub>/(R<sub>D</sub>${RSd>0?' + R<sub>S</sub>':''}) = ${eng(Isat,'A')}. O ponto Q é a interseção da reta com a curva de dreno de V<sub>GS</sub> = V<sub>GSQ</sub> (destacada), e dá |V<sub>DSQ</sub>| = ${eng(q.VDSa,'V')}. A linha tracejada separa a região ôhmica (à esquerda) da saturação.${pn?' No canal p os eixos usam |V<sub>DS</sub>|, |I<sub>D</sub>| e V<sub>SG</sub>, para ficar igual ao do canal n.':''}`);
+}
+function zoMini(){
+  const rdInf=!isFinite(a.rd),un=a.RSac>0,pn=PCH();
+  let s=L(20,40,20,150)+gnd(20,150)+TV(28,120,'vᵢ = 0','start','note')+L(20,40,60,40)+term(64,40)+T(64,28,'G','','lb','middle');
+  s+=L(110,40,110,58)+depV(110,72,pn)+L(110,86,110,110)+dot(110,40)+dot(110,110);
+  s+=TV(110,8,un?'gₘvgs ≠ 0 (Rₛ sem desvio)':'vgs = 0 ⇒ fonte aberta','middle','note');
+  if(!rdInf)s+=L(110,110,170,110)+res(170,110,170,40)+T(184,80,'r','d');else s+=TV(170,80,'rd → ∞','middle','note');
+  s+=L(110,40,170,40);
+  s+=un?res(110,110,110,170)+gnd(110,170)+T(124,150,'R','S'):L(110,110,110,140)+gnd(110,140);
+  s+=L(170,40,250,40)+dot(220,40)+res(220,40,220,150)+gnd(220,150)+T(234,110,'R','D')+term(250,40)+zArrow(282,80,-1,'o');
+  return `<div class="minis">${mini(s,'0 -10 300 200',un?`Com v<sub>i</sub> = 0 a porta fica no terra CA, mas a fonte não: a corrente que entra pelo dreno passa por R<sub>S</sub> e cria v<sub>s</sub>, então v<sub>gs</sub> = −v<sub>s</sub> ≠ 0 e a fonte controlada continua ativa. Ela “reforça” r<sub>d</sub>: o ramo do transistor vale r<sub>d</sub> + R<sub>S</sub>(1 + g<sub>m</sub>r<sub>d</sub>).`:`Com v<sub>i</sub> = 0 e a fonte do FET no terra CA, v<sub>gs</sub> = 0: a fonte controlada g<sub>m</sub>v<sub>gs</sub> vira circuito aberto e sobram r<sub>d</sub> e R<sub>D</sub> em paralelo.`)}</div>`;
+}
+const loopMini=w_=>`<div class="minis">${mini(schBody('dc',{mini:true,hl:w_}),'0 0 440 372',w_==='in'?'Malha de entrada (destacada), da referência à porta e da porta à fonte do FET.':'Malha de saída (destacada), percorrida no sentido de I<sub>D</sub>.')}</div>`;
+
+/* ---------- Passo a passo ---------- */
+const RATIO=10;
+const condRatio=(x,y,tx,ty)=>{const r=x/y;return{ok:r>=RATIO,cond:`${tx}/${ty} = ${isFinite(r)?sig(r,3):'∞'} ${r>=RATIO?'≥':'&lt;'} 10`};};
+function devEq(){ // equação do dispositivo (forma simbólica)
+  return P.dev==='emos'?`${S.ID}${EQ}${S.k}<msup><mrow>${pr(S.VGS+MI+S.VT)}</mrow><mn>2</mn></msup>`
+    :`${S.ID}${EQ}${S.IDSS}<msup><mrow>${pr(mn(1)+MI+fr(S.VGS,S.VP))}</mrow><mn>2</mn></msup>`;
+}
+function devNum(vgs){ // equação do dispositivo com números (vgs com o sinal real)
+  const sg=SG();
+  return P.dev==='emos'?`${N(P.k)}${DOT}<msup><mrow>${pr(mn(sig(vgs,4))+MI+pr(mn(sig(sg*P.VT,3))))}</mrow><mn>2</mn></msup>`
+    :`${N(P.IDSS)}${DOT}<msup><mrow>${pr(mn(1)+MI+fr(mn(sig(vgs,4)),mn(sig(-sg*P.VP,3))))}</mrow><mn>2</mn></msup>`;
+}
+function dcSteps(){
+  const p=P,t=p.topo,pn=PCH(),sg=SG(),em=p.dev==='emos';let h='';
+  const PM=pn?PL:MI,NG=pn?MI:'',NP=x=>pn?MI+pr(x):x;
+  h+=stp('0. Circuito equivalente CC',`Em CC a frequência é zero e a reatância dos capacitores X<sub>C</sub> = 1/(ωC) é infinita: <b>todos os capacitores viram circuitos abertos</b> e só resta o circuito de polarização (vista “Equivalente CC”). A porta do FET é isolada (${p.dev==='jfet'?'junção porta-canal reversamente polarizada':'óxido isolante no MOSFET'}), então <b>I<sub>G</sub> ≅ 0</b> e a corrente que entra no dreno é a mesma que sai pela fonte, I<sub>S</sub> = I<sub>D</sub>. A relação entre V<sub>GS</sub> e I<sub>D</sub> não é linear: ${em?'no MOSFET tipo intensificação vale I<sub>D</sub> = k(V<sub>GS</sub> − V<sub>T</sub>)² para |V<sub>GS</sub>| &gt; |V<sub>T</sub>| (V<sub>T</sub> aparece nos datasheets como V<sub>GS(Th)</sub>; quando o datasheet dá I<sub>D(on)</sub> em V<sub>GS(on)</sub>, k = I<sub>D(on)</sub>/(V<sub>GS(on)</sub> − V<sub>T</sub>)²)':`no ${DEV[p.dev]} vale a equação de Shockley`}, válida na região de saturação. A inclinação das curvas de dreno (r<sub>d</sub>) é ignorada na polarização, como no livro.`,
+    [`${mo('ω')}${EQ}${mn(0)}${IMP}${sb('X','C')}${EQ}${fr(mn(1),mo('ω')+mi('C'))}${mo('→')}${mo('∞')}`,
+     `${S.IG}${APX}${mn(0)}${IMP}${S.IS}${EQ}${S.ID}<mspace width="1em"></mspace>${devEq()}`,
+     em?`${S.k}${EQ}${R(p.k,'A/V²')}<mspace width="1em"></mspace>${S.VT}${EQ}${V(sg*p.VT)}`:`${S.IDSS}${EQ}${R(p.IDSS,'A')}<mspace width="1em"></mspace>${S.VP}${EQ}${V(-sg*p.VP)}`]);
+  if(pn)h+=`<div class="st pnp"><h3>FET canal p</h3><p class="why">Tudo se inverte em relação ao canal n: a alimentação é −V<sub>DD</sub>, a corrente I<sub>D</sub> entra pela fonte e sai pelo dreno, e ${em?'V<sub>T</sub> é negativa (o canal é induzido com V<sub>GS</sub> &lt; V<sub>T</sub> &lt; 0)':'V<sub>P</sub> é positiva (o canal se estrangula quando V<sub>GS</sub> sobe até V<sub>P</sub>)'}. A ${em?'equação do dispositivo':'equação de Shockley'} continua a mesma, com os sinais reais. Nas malhas abaixo aparecem os sinais trocados (por exemplo V<sub>S</sub> = −R<sub>S</sub>I<sub>D</sub>) e, no fim, V<sub>DS</sub> resulta negativo.</p></div>`;
+  let n=1;
+  // ---- malha de entrada
+  if(t==='fixed'){
+    nextDer=loopMini('in')+derP('Somando as tensões na malha destacada (LKT). A queda em R<sub>G</sub> é R<sub>G</sub>I<sub>G</sub> = 0, porque não entra corrente na porta: R<sub>G</sub> não participa da análise CC (ele só define Z<sub>i</sub> em CA e dá caminho para a tensão da porta).');
+    h+=stp(`${n++}. LKT na malha de entrada`,`A tensão porta-fonte é imposta diretamente pela fonte V<sub>GG</sub>: daí o nome polarização fixa.`,
+      [`§${S.VGG}${PL}${S.RG}${S.IG}${PL}${S.VGS}${EQ}${mn(0)}<mspace width="1em"></mspace>${S.IG}${EQ}${mn(0)}`,`${S.VGS}${EQ}${MI}${S.VGG}${EQ}${V(sg*q.VG)}`]);
+  }else{
+    if(t==='divider'){
+      nextDer=derP('No TBJ era preciso usar Thévenin porque a base “carrega” o divisor. No FET a corrente de porta é nula: a mesma corrente passa por R<sub>1</sub> e R<sub>2</sub> (divisor balanceado) e a regra do divisor de tensão vale exatamente.');
+      h+=stp(`${n++}. Tensão na porta`,`Com I<sub>G</sub> = 0, R<sub>1</sub> e R<sub>2</sub> formam um divisor sem carga.`,
+        [`${S.VG}${EQ}${NG}${S.VDD}${fr(S.R2,S.R1+PL+S.R2)}${EQ}${NG}${mn(sig(p.VDD))}${DOT}${fr(N(p.R2),N(p.R1)+PL+N(p.R2))}${EQ}${V(sg*q.VG)}`]);
+    }
+    nextDer=loopMini('in')+derP(t==='self'?`A porta está no terra pelo resistor R<sub>G</sub>, que não tem queda (I<sub>G</sub> = 0), então V<sub>G</sub> = 0. A fonte do FET fica ${pn?'abaixo':'acima'} do terra pela queda em R<sub>S</sub>: V<sub>S</sub> = ${NG}R<sub>S</sub>I<sub>D</sub>. LKT na malha destacada:`:`LKT na malha destacada (de V<sub>G</sub> até a fonte do FET e R<sub>S</sub>):`);
+    h+=stp(`${n++}. LKT na malha de entrada`,t==='self'?`A própria corrente de dreno cria a tensão porta-fonte, sem uma segunda fonte: daí o nome autopolarização. Se I<sub>D</sub> tenta aumentar, |V<sub>GS</sub>| aumenta e estrangula mais o canal: realimentação negativa que estabiliza o ponto Q.${p.dev==='emos'?' <b>Num MOSFET tipo intensificação isso não funciona</b>: ele precisa de V<sub>GS</sub> com a mesma polaridade de V<sub>DD</sub>, e aqui V<sub>GS</sub> tem a polaridade oposta.':''}`:`A tensão porta-fonte é a diferença entre V<sub>G</sub> (fixada pelo divisor) e a queda em R<sub>S</sub>. Aqui V<sub>GS</sub> pode ter qualquer sinal, o que permite polarizar também MOSFETs tipo intensificação.`,
+      t==='self'?[`§${S.VGS}${pn?MI:PL}${S.RS}${S.IS}${EQ}${mn(0)}${IMP}${S.VGS}${pn?MI:PL}${S.RS}${S.ID}${EQ}${mn(0)}`,`${S.VGS}${EQ}${pn?'':MI}${S.RS}${S.ID}`]
+        :[`§${MI}${S.VG}${PL}${S.VGS}${pn?MI:PL}${S.RS}${S.IS}${EQ}${mn(0)}`,`${S.VGS}${EQ}${S.VG}${PM}${S.RS}${S.ID}`]);
+  }
+  // ---- ponto Q
+  if(q.u<=0){
+    h+=stp(`${n++}. Transistor em corte`,`${t==='fixed'?'V<sub>GS</sub>':'Mesmo com I<sub>D</sub> = 0 (sem queda em R<sub>S</sub>), V<sub>GS</sub> = V<sub>G</sub>, que'} não ultrapassa ${VtName()} = ${eng(VtVal(),'V')}: não há canal ${em?'induzido':'(estrangulado)'}.${t==='self'&&em?' Na autopolarização um MOSFET tipo intensificação nunca conduz.':''}`,[`${S.ID}${EQ}${mn(0)}${IMP}${S.VDS}${EQ}${NG}${S.VDD}${EQ}${V(sg*p.VDD)}`],'warn');
+    return h;
+  }
+  if(t==='fixed'){
+    h+=stp(`${n++}. Corrente de dreno`,`Como V<sub>GS</sub> já é conhecido, basta aplicá-lo na ${em?'equação do dispositivo':'equação de Shockley'} (forma algébrica). Graficamente, é a interseção da curva de transferência com a reta vertical V<sub>GS</sub> = −V<sub>GG</sub>.`,
+      [`${S.ID}${EQ}${devNum(sg*q.VGS)}${EQ}${R(q.ID,'A')}`]);
+    nextDer='';
+    h+=stp(`${n++}. Método gráfico`,`O mesmo resultado lido no gráfico: a curva de transferência do FET e a reta vertical da malha de entrada se cruzam no ponto Q.`,[`@<div class="minis">${transferMini()}</div>`]);
+  }else{
+    const IDS=p.IDSS,VP=p.VP,RS=p.RS,u=q.u;
+    // a I_D² + b I_D + c = 0 (coeficientes do "canal n equivalente", válidos para os dois canais)
+    let A,Bc,Cc,eqSym,Usym;
+    Usym=em?(pn?`${S.VT}${MI}${S.VG}`:`${S.VG}${MI}${S.VT}`):(pn?`${S.VP}${MI}${S.VG}`:`${S.VG}${MI}${S.VP}`);if(t==='self')Usym=em?(pn?S.VT:`${MI}${S.VT}`):(pn?S.VP:`${MI}${S.VP}`);
+    if(em){A=p.k*RS*RS;Bc=-(2*p.k*RS*u+1);Cc=p.k*u*u;
+      eqSym=`${S.k}<msubsup><mi>R</mi><mi mathvariant="normal">S</mi><mn>2</mn></msubsup><msubsup><mi>I</mi><mi mathvariant="normal">D</mi><mn>2</mn></msubsup>${MI}${pr(mn(2)+S.k+S.RS+mi('U')+PL+mn(1))}${S.ID}${PL}${S.k}<msup><mi>U</mi><mn>2</mn></msup>${EQ}${mn(0)}`;}
+    else{A=RS*RS;Bc=-(2*RS*u+VP*VP/IDS);Cc=u*u;
+      eqSym=`<msubsup><mi>R</mi><mi mathvariant="normal">S</mi><mn>2</mn></msubsup><msubsup><mi>I</mi><mi mathvariant="normal">D</mi><mn>2</mn></msubsup>${MI}${pr(mn(2)+S.RS+mi('U')+PL+fr(`<msubsup><mi>V</mi><mi mathvariant="normal">P</mi><mn>2</mn></msubsup>`,S.IDSS))}${S.ID}${PL}<msup><mi>U</mi><mn>2</mn></msup>${EQ}${mn(0)}`;}
+    const disc=Bc*Bc-4*A*Cc,r1=(-Bc-Math.sqrt(disc))/(2*A),r2=(-Bc+Math.sqrt(disc))/(2*A);
+    const vgs1=sg*(q.VG-RS*r1),vgs2=sg*(q.VG-RS*r2);
+    nextDer=derP(`Substituindo V<sub>GS</sub> da malha de entrada na ${em?'equação do dispositivo':'equação de Shockley'}, I<sub>D</sub> aparece dos dois lados, ao quadrado:`)
+      +derM(em?`${S.ID}${EQ}${S.k}<msup><mrow>${pr(S.VG+PM+S.RS+S.ID+MI+S.VT)}</mrow><mn>2</mn></msup>`:`${S.ID}${EQ}${S.IDSS}<msup><mrow>${pr(mn(1)+MI+fr(S.VG+PM+S.RS+S.ID,S.VP))}</mrow><mn>2</mn></msup>`)
+      +derP(`Chamando de U a “sobra” de tensão porta-fonte quando I<sub>D</sub> = 0 e expandindo o quadrado, chega-se a uma equação de 2º grau em I<sub>D</sub>:`)
+      +derM(`${mi('U')}${EQ}${Usym}${EQ}${V(u)}`,eqSym)
+      +derP(`Ela tem duas raízes, mas só uma é física: a outra corresponde ao ramo “espelhado” da parábola, com |V<sub>GS</sub>| além de |${em?'V<sub>T</sub>':'V<sub>P</sub>'}|, onde o FET estaria em corte e a equação nem vale.`);
+    h+=stp(`${n++}. Ponto Q pelo método matemático (equação de 2º grau)`,`A solução algébrica exige resolver uma equação de 2º grau (Bhaskara) e descartar a raiz sem sentido físico. O passo seguinte mostra o mesmo ponto Q pelo método gráfico.`,
+      [`${N(A,4)}<msubsup><mi>I</mi><mi mathvariant="normal">D</mi><mn>2</mn></msubsup>${MI}${N(-Bc,4)}${S.ID}${PL}${N(Cc,4)}${EQ}${mn(0)}`,
+       `${sb('I','D1')}${EQ}${R(r1,'A',4)}<mspace width="0.4em"></mspace><mtext>(</mtext>${S.VGS}${EQ}${V(vgs1)}<mtext>) ✓</mtext><mspace width="1em"></mspace>${sb('I','D2')}${EQ}${R(r2,'A',4)}<mspace width="0.4em"></mspace><mtext>(</mtext>${S.VGS}${EQ}${V(vgs2)}<mtext>) ✗</mtext>`,
+       `${S.ID}${EQ}${R(q.ID,'A')}<mspace width="1em"></mspace>${S.VGS}${EQ}${S.VG}${PM}${S.RS}${S.ID}${EQ}${V(sg*q.VGS)}`]);
+    h+=stp(`${n++}. Ponto Q pelo método gráfico`,`Sem resolver a equação: traça-se a curva de transferência do FET (${em?'I<sub>D</sub> × V<sub>GS</sub> da equação do dispositivo':'equação de Shockley, a partir de I<sub>DSS</sub> e V<sub>P</sub>'}) e, no mesmo gráfico, a reta de polarização dada pela malha de entrada. A interseção é o ponto Q; a raiz sem sentido físico nem aparece.`,[`@<div class="minis">${transferMini()}</div>`]);
+  }
+  // ---- malha de saída
+  const RSd=q.RSdc;
+  nextDer=loopMini('out')+derP(`LKT na malha destacada${t==='fixed'?'':', com I<sub>S</sub> = I<sub>D</sub>'}, isolando V<sub>DS</sub>:`);
+  h+=stp(`${n++}. LKT na malha de saída`,`A malha de saída vai de ${NG}V<sub>DD</sub> ao terra passando por R<sub>D</sub>, pelo canal do FET (V<sub>DS</sub>)${t!=='fixed'?' e por R<sub>S</sub>':''}. I<sub>D</sub> não depende de R<sub>D</sub>: mudar R<sub>D</sub> só altera V<sub>DS</sub>, enquanto o FET ficar na saturação.`,
+    [`§${pn?'':MI}${S.VDD}${pn?MI:PL}${S.ID}${S.RD}${PL}${S.VDS}${t!=='fixed'?(pn?MI:PL)+S.RS+S.IS:''}${EQ}${mn(0)}`,
+     t==='fixed'?`${S.VDS}${EQ}${NP(S.VDD+MI+S.ID+S.RD)}${EQ}${NP(mn(sig(p.VDD))+MI+N(q.ID)+DOT+N(p.RD))}${EQ}${V(sg*q.VDS)}`
+       :`${S.VDS}${EQ}${NP(S.VDD+MI+S.ID+pr(S.RD+PL+S.RS))}${EQ}${NP(mn(sig(p.VDD))+MI+N(q.ID)+DOT+pr(N(p.RD)+PL+N(RSd)))}${EQ}${V(sg*q.VDS)}`]);
+  h+=stp(`${n++}. Reta de carga CC (método gráfico na saída)`,`A malha de saída também pode ser resolvida no gráfico: a reta de carga CC sobre as curvas de dreno. Com I<sub>D</sub> já conhecido, a interseção com a curva de V<sub>GS</sub> = V<sub>GSQ</sub> dá V<sub>DSQ</sub>.`,[`@<div class="minis">${drainMini()}</div>`]);
+  h+=stp(`${n++}. Tensões nos terminais (em relação ao terra)`,`Úteis para medir o circuito na bancada com um multímetro.`,
+    [`${t==='fixed'?`${S.VS}${EQ}${mn(0)}`:`${S.VS}${EQ}${NG}${S.RS}${S.ID}${EQ}${V(sg*q.VS)}`}<mspace width="1em"></mspace>${S.VD}${EQ}${NP(S.VDD+MI+S.RD+S.ID)}${EQ}${V(sg*q.VD)}<mspace width="1em"></mspace>${S.VG}${EQ}${V(sg*q.VG)}`]);
+  // ---- verificação da região
+  const vov=q.VGS-q.Vt,VtS=em?S.VT:S.VP;
+  if(q.region==='ohmic'){
+    h+=stp(`${n++}. Verificação: região ôhmica!`,`Para o FET estar na saturação (canal estrangulado) é preciso |V<sub>DS</sub>| ≥ |V<sub>GS</sub> − ${VtName()}|. Aqui isso não vale: o FET está na região ôhmica, a equação de saturação usada acima não se aplica e o ponto real (calculado pela lei quadrática completa) é I<sub>D</sub> ≅ ${eng(q.IDa,'A')}, V<sub>DS</sub> ≅ ${eng(sg*q.VDSa,'V')}.`,
+      [`${AB(S.VDS)}${EQ}${V(Math.abs(q.VDS))}${mo('&lt;')}${AB(S.VGS+MI+VtS)}${EQ}${V(vov)}${IMP}<mtext>região ôhmica</mtext>`],'warn');
+    return h;
+  }
+  const chk=[`${pn?AB(S.VDS):S.VDS}${EQ}${V(Math.abs(q.VDS))}${mo('≥')}${pn?AB(S.VGS+MI+VtS):S.VGS+MI+VtS}${EQ}${V(vov)}${IMP}<mtext>saturação ✓</mtext>`];
+  if(p.dev==='jfet')chk.push(q.gateFwd?`${S.VGS}${EQ}${V(sg*q.VGS)}${IMP}<mtext>junção porta-canal em direta ⚠</mtext>`:`${S.VGS}${EQ}${V(sg*q.VGS)}${IMP}<mtext>junção porta-canal reversa ✓</mtext>`);
+  h+=stp(`${n++}. Verificação da região de operação`,`O resultado só vale se o canal estiver estrangulado (região de saturação, também chamada de corrente constante): |V<sub>DS</sub>| ≥ |V<sub>GS</sub> − ${VtName()}|.${p.dev==='jfet'?` No JFET a junção porta-canal precisa ficar reversa (V<sub>GS</sub> ${pn?'≥':'≤'} 0), senão I<sub>G</sub> deixa de ser nula.`:''}`,chk,q.gateFwd?'warn':'ok');
+  {// potências
+    const rows=[];let PR=0;const pw=(nm,sym,val)=>{rows.push([nm,sym,val]);PR+=val;};
+    let IDD=q.ID,iddF=S.ID;
+    if(t==='divider'){const I1=p.VDD/(p.R1+p.R2);IDD+=I1;iddF=`${S.ID}${PL}${sb('I','1')}`;pw('R1',`<msubsup><mi>I</mi><mn>1</mn><mn>2</mn></msubsup>${S.R1}`,I1*I1*p.R1);pw('R2',`<msubsup><mi>I</mi><mn>1</mn><mn>2</mn></msubsup>${S.R2}`,I1*I1*p.R2);}
+    pw('RD',`<msubsup><mi>I</mi><mi mathvariant="normal">D</mi><mn>2</mn></msubsup>${S.RD}`,q.ID*q.ID*p.RD);
+    if(t!=='fixed')pw('RS',`<msubsup><mi>I</mi><mi mathvariant="normal">D</mi><mn>2</mn></msubsup>${S.RS}`,q.ID*q.ID*p.RS);
+    const PDD=p.VDD*IDD,PQ=q.VDS*q.ID;
+    nextDer=derP(`A fonte fornece V<sub>DD</sub> vezes a corrente total que sai dela; cada resistor dissipa I²R e o FET dissipa V<sub>DS</sub>I<sub>D</sub> (a porta não consome potência, porque I<sub>G</sub> = 0${t==='fixed'?'; a fonte V<sub>GG</sub> também não fornece potência':''}). Pela conservação de energia, a potência fornecida é igual à soma das dissipadas.`);
+    h+=stp(`${n++}. Potências em CC`,`Balanço de potência <b>apenas da polarização</b>, no ponto Q, com v<sub>s</sub> = 0. P<sub>Q</sub> deve ficar abaixo da potência máxima P<sub>D(máx)</sub> do datasheet.`,
+      [`${sb('P','DD')}${EQ}${S.VDD}${pr(iddF)}${EQ}${mn(sig(p.VDD))}${DOT}${N(IDD)}${EQ}${R(PDD,'W')}<mspace width="1em"></mspace>${sb('P','Q')}${EQ}${S.VDS}${S.ID}${EQ}${R(PQ,'W')}`,
+       ...rows.reduce((acc,r,i)=>{const x=`${sb('P',r[0])}${EQ}${r[1]}${EQ}${R(r[2],'W')}`;if(i%2===0)acc.push(x);else acc[acc.length-1]+='<mspace width="1.2em"></mspace>'+x;return acc;},[]),
+       `${sb('P','Q')}${PL}${rows.map(r=>sb('P',r[0])).join(PL)}${EQ}${R(PQ+PR,'W')}${EQ}${sb('P','DD')}<mspace width="0.5em"></mspace><mtext>✓</mtext>`]);
+  }
+  // ---- parâmetros de pequenos sinais
+  {const gm=a.gm,d=mi('d');
+    if(em)nextDer=derP('Em torno do ponto Q a curva de transferência é aproximada pela reta tangente. A inclinação é a transcondutância:')+derM(`${S.gm}${EQ}${fr(d+S.ID,d+S.VGS)}${mo('|')}<msub><mrow></mrow><mi>Q</mi></msub>${EQ}${fr(d,d+S.VGS)}${pr(S.k+`<msup><mrow>${pr(S.VGS+MI+S.VT)}</mrow><mn>2</mn></msup>`)}${EQ}${mn(2)}${S.k}${pr(S.VGS+MI+S.VT)}`);
+    else nextDer=derP('Em torno do ponto Q a curva de transferência é aproximada pela reta tangente. A inclinação é a transcondutância, derivada da equação de Shockley pela regra da cadeia:')+derM(`${S.gm}${EQ}${fr(d+S.ID,d+S.VGS)}${mo('|')}<msub><mrow></mrow><mi>Q</mi></msub>${EQ}${mn(2)}${S.IDSS}${pr(mn(1)+MI+fr(S.VGS,S.VP))}${DOT}${pr(MI+fr(mn(1),S.VP))}${EQ}${fr(mn(2)+S.IDSS,AB(S.VP))}${pr(mn(1)+MI+fr(S.VGS,S.VP))}`)
+      +derP('O valor máximo ocorre em V<sub>GS</sub> = 0 e é chamado g<sub>m0</sub>. Usando a própria equação de Shockley, também dá para escrever g<sub>m</sub> em função de I<sub>D</sub>:')+derM(`${S.gm0}${EQ}${fr(mn(2)+S.IDSS,AB(S.VP))}<mspace width="1em"></mspace>${S.gm}${EQ}${S.gm0}${pr(mn(1)+MI+fr(S.VGS,S.VP))}${EQ}${S.gm0}<msqrt>${fr(S.ID,S.IDSS)}</msqrt>`);
+    nextDer+=derP('r<sub>d</sub> é o inverso da inclinação das curvas de dreno no ponto Q (efeito de modulação do comprimento do canal):')+derM(`${S.rd}${EQ}${fr(mn(1),S.yos)}${EQ}${fr(mo('Δ')+S.VDS,mo('Δ')+S.ID)}${mo('|')}<msub><mrow></mrow><mrow>${S.VGS}<mo>=</mo><mtext>cte</mtext></mrow></msub>${APX}${fr(mn(1),S.lam+S.ID)}`);
+    const rdTxt=p.rdMode==='yos'?`${S.rd}${EQ}${fr(mn(1),S.yos)}${EQ}${fr(mn(1),R(p.yos,'S'))}${EQ}${R(a.rd,'Ω')}`:p.rdMode==='lam'?`${S.rd}${APX}${fr(mn(1),S.lam+S.ID)}${EQ}${fr(mn(1),N(p.lam)+DOT+N(q.ID))}${EQ}${R(a.rd,'Ω')}`:p.rdMode==='inf'?`${S.rd}${mo('→')}${mo('∞')}<mspace width="0.6em"></mspace><mtext>(FET ideal)</mtext>`:`${S.rd}${EQ}${R(a.rd,'Ω')}`;
+    h+=stp(`${n++}. Parâmetros de pequenos sinais g<sub>m</sub> e r<sub>d</sub> (ligação com a análise CA)`,`g<sub>m</sub> é a inclinação da curva de transferência no ponto Q: depende de V<sub>GSQ</sub> (ou de I<sub>DQ</sub>), ou seja, da polarização. Por isso a análise CA só pode ser feita depois da análise CC. Quanto mais perto de ${em?'saturação forte (V<sub>GS</sub> longe de V<sub>T</sub>)':'V<sub>GS</sub> = 0'}, maior g<sub>m</sub>.`,
+      [em?`${S.gm}${EQ}${mn(2)}${S.k}${pr(S.VGS+MI+S.VT)}${EQ}${mn(2)}${DOT}${N(p.k)}${DOT}${pr(mn(sig(sg*q.VGS,4))+MI+pr(mn(sig(sg*p.VT,3))))}${EQ}${R(gm,'S')}`
+        :`${S.gm0}${EQ}${fr(mn(2)+S.IDSS,AB(S.VP))}${EQ}${R(a.gm0,'S')}<mspace width="1em"></mspace>${S.gm}${EQ}${S.gm0}${pr(mn(1)+MI+fr(S.VGS,S.VP))}${EQ}${N(a.gm0)}${DOT}${pr(mn(1)+MI+fr(mn(sig(sg*q.VGS,4)),mn(sig(-sg*p.VP,3))))}${EQ}${R(gm,'S')}`,
+       rdTxt]);
+  }
+  return h;
+}
+function acSteps(){
+  const p=P,t=p.topo,pn=PCH();let h='';
+  if(!a)return stp('Análise CA indisponível',`O modelo de pequenos sinais é uma linearização em torno de um ponto Q na região de saturação. Com o FET ${q.region==='ohmic'?'na região ôhmica':'em corte'} não há ponto Q válido. Ajuste a polarização primeiro.`,[`<mtext>FET fora da saturação</mtext>`],'warn');
+  const RSac=a.RSac,rdInf=!isFinite(a.rd),rd=a.rd,gm=a.gm,RL=a.RL,par=ENG.par;
+  const vc=pn?sb('v','sg',0):S.vgs; // tensão de controle desenhada
+  h+=stp('0. Circuito equivalente CA e modelo de pequenos sinais',`Pela superposição, a resposta CA é analisada separadamente: V<sub>DD</sub> é zerada (vira terra), os capacitores${t!=='fixed'&&p.CS?' (inclusive C<sub>S</sub>, que coloca a fonte do FET no terra)':''} viram curto-circuitos (frequências médias: X<sub>C</sub> desprezível e capacitâncias internas do FET ignoradas) e o FET é trocado pelo modelo de pequenos sinais: entre porta e fonte, <b>circuito aberto</b> (I<sub>G</sub> = 0, Z<sub>i(FET)</sub> = ∞); entre dreno e fonte, a fonte de corrente controlada g<sub>m</sub>${pn?'v<sub>sg</sub>':'v<sub>gs</sub>'} em paralelo com r<sub>d</sub>. ${pn?'<b>Canal p:</b> a tensão de controle e a corrente são desenhadas no sentido físico, como na polarização: v<sub>sg</sub> = v<sub>s</sub> − v<sub>g</sub> e a fonte g<sub>m</sub>v<sub>sg</sub> aponta da fonte para o dreno. As equações ganham sinais trocados, mas Z<sub>i</sub>, Z<sub>o</sub> e A<sub>v</sub> saem iguais aos do canal n. ':''}${t==='divider'?'R<sub>1</sub> e R<sub>2</sub> ficam ambos entre a porta e o terra CA, em paralelo. ':''}${p.load?'A carga R<sub>o</sub> fica em paralelo com R<sub>D</sub>: R<sub>L</sub> = R<sub>D</sub> ∥ R<sub>o</sub>.':'Sem carga, R<sub>L</sub> = R<sub>D</sub>.'}`,
+    [`${pn?S.id+EQ+S.gm+vc+PL+fr(sb('v','sd',0),S.rd):S.id+EQ+S.gm+vc+PL+fr(sb('v','ds',0),S.rd)}<mspace width="1em"></mspace>${S.gm}${EQ}${R(gm,'S')}<mspace width="1em"></mspace>${rdInf?`${S.rd}${mo('→')}${mo('∞')}`:`${S.rd}${EQ}${R(rd,'Ω')}`}`,
+     p.load?`${S.RL}${EQ}${S.RD}${PAR}${S.RO}${EQ}${N(p.RD)}${PAR}${N(p.RO)}${EQ}${R(RL,'Ω',4)}`:`${S.RL}${EQ}${S.RD}${EQ}${R(RL,'Ω')}`]);
+  // ---- Zi
+  nextDer=derP(`Como a porta é um circuito aberto, nenhuma corrente de sinal entra no FET: a fonte de sinal só enxerga ${t==='divider'?'R<sub>1</sub> e R<sub>2</sub>, que ligam a porta ao terra CA (em paralelo)':'R<sub>G</sub>'}. Diferente do TBJ, Z<sub>i</sub> não depende do transistor nem de R<sub>S</sub>.`);
+  h+=stp('1. Impedância de entrada Z<sub>i</sub>',`Z<sub>i</sub> = v<sub>i</sub>/i<sub>i</sub> é vista pela fonte de sinal após C<sub>1</sub>. Por isso ${t==='divider'?'R<sub>1</sub> e R<sub>2</sub> costumam ser de megaohms':'R<sub>G</sub> costuma ser de megaohms'}: com I<sub>G</sub> = 0 eles não alteram a polarização e deixam Z<sub>i</sub> muito alta.`,
+    [t==='divider'?`${S.Zi}${EQ}${S.R1}${PAR}${S.R2}${EQ}${fr(S.R1+S.R2,S.R1+PL+S.R2)}${EQ}${R(a.Zi,'Ω')}`:`${S.Zi}${EQ}${S.RG}${EQ}${R(a.Zi,'Ω')}`]);
+  // ---- Zo
+  let zoF,oS=[];
+  if(RSac===0){
+    zoF=rdInf?`${S.Zo}${EQ}${S.RD}${EQ}${R(a.Zo,'Ω',4)}`:`${S.Zo}${EQ}${S.RD}${PAR}${S.rd}${EQ}${fr(S.RD+S.rd,S.RD+PL+S.rd)}${EQ}${N(p.RD)}${PAR}${N(rd)}${EQ}${R(a.Zo,'Ω',4)}`;
+    if(!rdInf)oS.push({name:'r<sub>d</sub> ≥ 10R<sub>D</sub>',...condRatio(rd,p.RD,'r<sub>d</sub>','R<sub>D</sub>'),why:'Em paralelo, a menor resistência domina: com r<sub>d</sub> pelo menos 10 vezes R<sub>D</sub>, o paralelo difere de R<sub>D</sub> em menos de 10%.',v:p.RD,ex:a.Zo,m:[`${S.Zo}${APX}${S.RD}${EQ}${R(p.RD,'Ω',4)}`]});
+    nextDer=zoMini()+derP('Aplicando uma fonte de teste na saída (sem a carga), os dois ramos ligam o dreno ao terra CA: ficam em paralelo.');
+  }else{
+    const X=`${S.RS}${pr(S.gm+PL+fr(mn(1),S.rd))}`;
+    zoF=rdInf?`${S.Zo}${EQ}${S.RD}${EQ}${R(a.Zo,'Ω',4)}<mspace width="0.6em"></mspace><mtext>(r</mtext><msub><mrow></mrow><mi>d</mi></msub><mtext> → ∞)</mtext>`
+      :`${S.Zo}${EQ}${fr(S.RD+`<mo>[</mo>${X}${PL}${mn(1)}<mo>]</mo>`,X+PL+fr(S.RD,S.rd)+PL+mn(1))}${EQ}${S.RD}${PAR}<mo>[</mo>${S.rd}${PL}${S.RS}${pr(mn(1)+PL+S.gm+S.rd)}<mo>]</mo>${EQ}${R(a.Zo,'Ω',4)}`;
+    if(!rdInf)oS.push({name:'r<sub>d</sub> ≥ 10R<sub>D</sub>',...condRatio(rd,p.RD,'r<sub>d</sub>','R<sub>D</sub>'),why:'O ramo do transistor, r<sub>d</sub> + R<sub>S</sub>(1 + g<sub>m</sub>r<sub>d</sub>), é ainda maior que r<sub>d</sub>; se r<sub>d</sub> ≫ R<sub>D</sub>, ele praticamente não altera o paralelo.',v:p.RD,ex:a.Zo,m:[`${S.Zo}${APX}${S.RD}${EQ}${R(p.RD,'Ω',4)}`]});
+    const it=sb('i','t',0),vd=sb('v','d',0),vss=sb('v','s',0);
+    nextDer=zoMini()+derP(`Com v<sub>i</sub> = 0 e uma corrente de teste i<sub>t</sub> entrando pelo dreno (sem R<sub>D</sub>), toda ela passa por R<sub>S</sub>, então v<sub>s</sub> = R<sub>S</sub>i<sub>t</sub> e ${pn?'v<sub>sg</sub> = v<sub>s</sub>':'v<sub>gs</sub> = −v<sub>s</sub>'}. LKC no dreno:`)
+      +derM(`${it}${EQ}${pn?MI:''}${S.gm}${vc}${PL}${fr(vd+MI+vss,S.rd)}${EQ}${MI}${S.gm}${S.RS}${it}${PL}${fr(vd+MI+S.RS+it,S.rd)}`)
+      +derP('Isolando v<sub>d</sub>/i<sub>t</sub>, a resistência vista olhando para dentro do dreno é:')
+      +derM(`${fr(vd,it)}${EQ}${S.rd}${PL}${S.RS}${pr(mn(1)+PL+S.gm+S.rd)}`)
+      +derP('Ela fica em paralelo com R<sub>D</sub>. Dividindo numerador e denominador por r<sub>d</sub>, chega-se à mesma expressão em função de R<sub>S</sub>(g<sub>m</sub> + 1/r<sub>d</sub>).');
+  }
+  h+=stp('2. Impedância de saída Z<sub>o</sub>',`Z<sub>o</sub> é a impedância vista pela carga, olhando para dentro do amplificador, com v<sub>i</sub> = 0. ${RSac===0?'A fonte do FET está no terra CA, então v<sub>gs</sub> = 0 e a fonte controlada abre: sobram R<sub>D</sub> e r<sub>d</sub> em paralelo.':'Com R<sub>S</sub> sem desvio, v<sub>gs</sub> não é nulo (a fonte do FET “flutua” sobre R<sub>S</sub>), e a realimentação aumenta a resistência vista pelo dreno.'}`,[zoF],'',oS);
+  // ---- Av
+  let avF,aS=[];
+  if(RSac===0){
+    avF=rdInf?`${S.Av}${EQ}${MI}${S.gm}${S.RL}${EQ}${RG(a.Av)}`:`${S.Av}${EQ}${MI}${S.gm}${pr(S.rd+PAR+S.RL)}${EQ}${MI}${N(gm)}${DOT}${pr(N(rd)+PAR+N(RL,4))}${EQ}${RG(a.Av)}`;
+    if(!rdInf)aS.push({name:'r<sub>d</sub> ≥ 10R<sub>L</sub>',...condRatio(rd,RL,'r<sub>d</sub>','R<sub>L</sub>'),why:'Quase toda a corrente g<sub>m</sub>v<sub>gs</sub> vai para R<sub>L</sub>: r<sub>d</sub> ∥ R<sub>L</sub> ≅ R<sub>L</sub>.',v:-gm*RL,ex:a.Av,m:[`${S.Av}${APX}${MI}${S.gm}${S.RL}${EQ}${RG(-gm*RL)}`]});
+    nextDer=derP(`Com a fonte do FET no terra CA, ${pn?'v<sub>sg</sub> = −v<sub>i</sub>':'v<sub>gs</sub> = v<sub>i</sub>'}. A corrente da fonte controlada se divide entre r<sub>d</sub> e R<sub>L</sub>, que estão em paralelo entre o dreno e o terra CA:`)
+      +derM(`${S.vo}${EQ}${pn?'':MI}${S.gm}${vc}${pr(rdInf?S.RL:S.rd+PAR+S.RL)}<mspace width="1em"></mspace>${vc}${EQ}${pn?MI:''}${S.vi}`,`${S.Av}${EQ}${fr(S.vo,S.vi)}${EQ}${MI}${S.gm}${rdInf?S.RL:pr(S.rd+PAR+S.RL)}`);
+  }else{
+    const den=`${mn(1)}${PL}${S.gm}${S.RS}${PL}${fr(S.RL+PL+S.RS,S.rd)}`;
+    avF=rdInf?`${S.Av}${EQ}${MI}${fr(S.gm+S.RL,mn(1)+PL+S.gm+S.RS)}${EQ}${RG(a.Av)}`:`${S.Av}${EQ}${MI}${fr(S.gm+S.RL,den)}${EQ}${RG(a.Av)}`;
+    const v1=-gm*RL/(1+gm*p.RS),v2=-RL/p.RS;
+    if(!rdInf)aS.push({name:'r<sub>d</sub> ≥ 10(R<sub>L</sub> + R<sub>S</sub>)',...condRatio(rd,RL+p.RS,'r<sub>d</sub>','(R<sub>L</sub> + R<sub>S</sub>)'),why:'Desprezando a corrente que circula por r<sub>d</sub>, toda a corrente da fonte controlada passa por R<sub>L</sub> e por R<sub>S</sub>.',v:v1,ex:a.Av,m:[`${S.Av}${APX}${MI}${fr(S.gm+S.RL,mn(1)+PL+S.gm+S.RS)}${EQ}${RG(v1)}`]});
+    aS.push({name:'g<sub>m</sub>R<sub>S</sub> ≫ 1',ok:gm*p.RS>=RATIO,cond:`g<sub>m</sub>R<sub>S</sub> = ${sig(gm*p.RS,3)} ${gm*p.RS>=RATIO?'≥':'&lt;'} 10`,why:'Com g<sub>m</sub>R<sub>S</sub> grande, o 1 do denominador é desprezível e o ganho passa a depender só da razão entre dois resistores: fica estável, independente de g<sub>m</sub> (que varia muito de um FET para outro), porém pequeno.',v:v2,ex:a.Av,m:[`${S.Av}${APX}${MI}${fr(S.RL,S.RS)}${EQ}${RG(v2)}`]});
+    const vrs=sb('v','RS',0),ird=sb('i','rd',0),vrd=sb('v','rd',0);
+    nextDer=derP(`LKT na entrada: a porta recebe v<sub>i</sub> e a fonte do FET está sobre R<sub>S</sub>, então ${pn?'v<sub>sg</sub> = −v<sub>RS</sub> − v<sub>i</sub>':'v<sub>gs</sub> = v<sub>i</sub> − v<sub>RS</sub>'}, com v<sub>RS</sub> = R<sub>S</sub>i<sub>d</sub>. A corrente de dreno soma a da fonte controlada e a de r<sub>d</sub>, cuja tensão é v<sub>rd</sub> = ${pn?'−v<sub>RS</sub> − v<sub>o</sub>':'v<sub>o</sub> − v<sub>RS</sub>'} (no sentido de i<sub>d</sub>), e na saída v<sub>o</sub> = ${pn?'':'−'}i<sub>d</sub>R<sub>L</sub>:`)
+      +derM(`${S.id}${EQ}${S.gm}${vc}${PL}${fr(vrd,S.rd)}${EQ}${S.gm}${pr(pn?MI+S.RS+S.id+MI+S.vi:S.vi+MI+S.RS+S.id)}${MI}${fr(S.RL+S.id+PL+S.RS+S.id,S.rd)}`)
+      +derP('Agrupando os termos em i<sub>d</sub>:')+derM(`${S.id}${pr(den)}${EQ}${pn?MI:''}${S.gm}${S.vi}${IMP}${S.vo}${EQ}${pn?'':MI}${S.id}${S.RL}${EQ}${MI}${fr(S.gm+S.RL,den)}${S.vi}`);
+  }
+  h+=stp('3. Ganho de tensão A<sub>v</sub> = v<sub>o</sub>/v<sub>i</sub>',`A tensão porta-fonte controla a corrente de dreno; essa corrente passa por R<sub>L</sub>${rdInf?'':' (dividindo-se com r<sub>d</sub>)'} e produz v<sub>o</sub>. O sinal negativo indica <b>defasagem de 180°</b>: ${pn?'no canal p, quando v<sub>i</sub> sobe, v<sub>sg</sub> diminui, a corrente que sai do dreno diminui e a tensão de dreno desce (fica mais perto de −V<sub>DD</sub>).':'quando v<sub>i</sub> sobe, i<sub>d</sub> aumenta, a queda em R<sub>D</sub> aumenta e a tensão de dreno desce.'}${RSac>0?' Sem C<sub>S</sub>, a queda em R<sub>S</sub> realimenta a entrada e reduz o ganho por (1 + g<sub>m</sub>R<sub>S</sub>).':''} O FET costuma ter ganho de tensão bem menor que o TBJ (g<sub>m</sub> menor), mas com Z<sub>i</sub> muito maior.`,[avF],'',aS);
+  h+=commonTail(4);
+  return h;
+}
+function commonTail(n){
+  const p=P;let h='';
+  if(p.Rs>0)h+=stp(`${n++}. Ganho em relação à fonte A<sub>vs</sub>`,`A fonte de sinal tem resistência interna R<sub>s</sub>: ela e Z<sub>i</sub> formam um divisor de tensão. Como Z<sub>i</sub> do FET é muito alta, a perda costuma ser desprezível.`,
+    [`${S.Avs}${EQ}${fr(S.vo,S.vs)}${EQ}${S.Av}${fr(S.Zi,S.Zi+PL+S.Rsig)}${EQ}${RG(a.Av)}${DOT}${fr(N(a.Zi,4),N(a.Zi,4)+PL+N(p.Rs))}${EQ}${RG(a.Avs)}`]);
+  if(sw)h+=stp(`${n++}. Excursão máxima sem distorção forte`,`Em CA o dreno “enxerga” R<sub>ca</sub> = R<sub>L</sub>${a.RSac>0?' + R<sub>S</sub>':''}. Partindo de Q, v<sub>ds</sub> pode descer até encontrar a fronteira da região ôhmica (|v<sub>DS</sub>| = |v<sub>GS</sub> − ${VtName()}|, que sobe junto com i<sub>D</sub>) ou subir até o corte (I<sub>DQ</sub>R<sub>ca</sub>, quando i<sub>D</sub> zera). O menor dos dois limita a excursão simétrica. A lei quadrática já distorce antes disso (2ª harmônica), por isso este é um limite superior do “pequeno sinal”.`,
+    [`${S.Rac}${EQ}${R(a.Rac,'Ω',4)}<mspace width="1em"></mspace><mtext>até a região ôhmica:</mtext><mspace width="0.3em"></mspace>${R(sw.toOhm,'V')}<mspace width="1em"></mspace><mtext>até o corte:</mtext><mspace width="0.3em"></mspace>${sb('I','DQ')}${S.Rac}${EQ}${R(sw.toCut,'V')}`,
+     `${sb('v','ds,máx',0)}${EQ}${mo('±')}${R(sw.vdsMax,'V')}${IMP}${sb('v','o,máx',0)}${APX}${mo('±')}${R(sw.voMax,'V')}<mspace width="1em"></mspace>${sb('v','s,máx',0)}${APX}${mo('±')}${R(sw.voMax/Math.abs(a.Avs),'V')}`]);
+  return h;
+}
+function renderSteps(){
+  $('steps').innerHTML=stepTab==='dc'?dcSteps():acSteps();
+  document.querySelectorAll('[data-a]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.a===stepTab));
+}
+
+/* ---------- Textos explicativos ---------- */
+function renderExplain(){
+  const p=P,t=p.topo,pn=PCH(),em=p.dev==='emos';
+  $('intro').innerHTML=`Escolha a topologia de polarização nas abas (ou um exemplo pronto) e ajuste os componentes nos controles logo abaixo; em “Transistor” dá para trocar entre JFET, MOSFET tipo depleção e MOSFET tipo intensificação, canal n ou p. Em “Resolução direta” aparecem só as equações principais, os resultados e as simplificações possíveis; em “Resolução comentada”, todas as deduções, desenhos e explicações. A análise segue o roteiro clássico: <b>(1) análise CC</b>, com os capacitores abertos, para achar o ponto de operação Q (algebricamente, pela equação de 2º grau, e graficamente, pela interseção da curva de transferência com a reta de polarização); <b>(2) cálculo de g<sub>m</sub> e r<sub>d</sub></b> no ponto Q; <b>(3) análise CA</b>, com o modelo de pequenos sinais, para obter Z<sub>i</sub>, Z<sub>o</sub> e A<sub>v</sub>. Os gráficos mostram o ponto Q nas curvas do transistor e as formas de onda reais (simulação não linear) para conferir quando a aproximação de pequenos sinais deixa de valer.<br><br><b>Limitação do modelo:</b> toda a análise é feita nas <b>frequências médias</b>: os capacitores de acoplamento e de desvio são considerados circuito aberto em CC e curto-circuito ideal em CA, e as capacitâncias internas do FET (C<sub>gs</sub>, C<sub>gd</sub>) não entram no modelo. Por isso o simulador não tem seletor de frequência: os resultados valem na faixa em que X<sub>C</sub> dos capacitores externos é desprezível e as capacitâncias internas ainda não atuam. A resposta em baixas e altas frequências (cortes inferior e superior, efeito Miller) fica fora deste modelo. A corrente de porta é considerada nula e a inclinação das curvas de dreno (r<sub>d</sub>) é ignorada na polarização.`;
+  const exs={
+    full:`<b>Circuito completo.</b> C<sub>1</sub> e C<sub>2</sub> são capacitores de <b>acoplamento</b>: deixam passar o sinal CA e bloqueiam a componente CC, de modo que a fonte de sinal e a carga não alteram a polarização. ${t==='fixed'?'Na polarização fixa a tensão porta-fonte é imposta por uma segunda fonte, V<sub>GG</sub>; R<sub>G</sub> não tem queda em CC (I<sub>G</sub> = 0) e só serve para fixar Z<sub>i</sub>. O ponto Q depende fortemente de I<sub>DSS</sub> e V<sub>P</sub>, que variam muito entre FETs do mesmo modelo.':t==='self'?'Na autopolarização a queda em R<sub>S</sub> produz a tensão porta-fonte: não é preciso uma segunda fonte, e a realimentação negativa estabiliza o ponto Q.':'O divisor R<sub>1</sub>–R<sub>2</sub> fixa V<sub>G</sub> exatamente (sem corrente de porta) e R<sub>S</sub> realimenta: é a forma mais estável e a única destas três que polariza também MOSFETs tipo intensificação.'} ${t!=='fixed'?(p.CS?'C<sub>S</sub> é o capacitor de <b>desvio</b>: em CA ele coloca a fonte do FET no terra e eleva o ganho, sem alterar a polarização.':'Sem C<sub>S</sub>, R<sub>S</sub> também atua em CA, reduzindo o ganho (mas Z<sub>i</sub> não muda, porque a porta não drena corrente).'):''}`,
+    dc:`<b>Equivalente CC.</b> Em CC a frequência é zero e a reatância dos capacitores X<sub>C</sub> = 1/(ωC) é infinita: eles viram circuitos abertos. A fonte de sinal, R<sub>s</sub> e a carga ficam desconectadas, e sobra o circuito de polarização, que define o ponto Q. A porta não drena corrente (I<sub>G</sub> = 0), então I<sub>S</sub> = I<sub>D</sub> e ${t==='divider'?'R<sub>1</sub> e R<sub>2</sub> são percorridos pela mesma corrente':'não há queda em R<sub>G</sub>'}.`,
+    ac:`<b>Equivalente CA (modelo de pequenos sinais).</b> A fonte CC é zerada (V<sub>DD</sub> vira terra), os capacitores viram curto-circuitos e o FET é substituído pelo modelo linear válido em torno do ponto Q: a porta fica em aberto (impedância de entrada do FET infinita), o dreno vira uma fonte de corrente controlada por tensão g<sub>m</sub>v<sub>gs</sub> e r<sub>d</sub> representa a pequena inclinação das curvas de dreno. ${t==='divider'?'R<sub>1</sub> e R<sub>2</sub> aparecem em paralelo entre a porta e o terra. ':''}${p.load?'R<sub>D</sub> e R<sub>o</sub> ficam em paralelo.':''}`
+  };
+  $('schEx').innerHTML=exs[view]+(pn?(view==='ac'?' <b>Canal p:</b> o modelo é o mesmo do canal n, mas a tensão de controle é desenhada como v<sub>sg</sub> e a fonte controlada aponta da fonte para o dreno, coerente com o sentido físico da corrente. As equações ganham sinais trocados, mas Z<sub>i</sub>, Z<sub>o</sub> e A<sub>v</sub> resultam iguais.':' <b>Canal p:</b> a seta da porta (JFET) ou do substrato (MOSFET) aponta para fora, a alimentação é −V<sub>DD</sub> e as correntes têm o sentido oposto ao do canal n.'):'')+(em?` <b>MOSFET tipo intensificação:</b> o canal tracejado no símbolo indica que não existe canal com V<sub>GS</sub> = 0; ele só é induzido quando |V<sub>GS</sub>| passa de |V<sub>T</sub>|.`:p.dev==='dmos'?' <b>MOSFET tipo depleção:</b> já existe canal com V<sub>GS</sub> = 0 (I<sub>D</sub> = I<sub>DSS</sub>) e, como a porta é isolada, V<sub>GS</sub> pode ter as duas polaridades (I<sub>D</sub> pode passar de I<sub>DSS</sub>).':'');
+  const act=q.region==='sat';
+  $('olEx').innerHTML=`<b>Curva de transferência e reta de polarização.</b> O gráfico da direita é o método gráfico da polarização: a parábola é a característica do FET (${em?'I<sub>D</sub> = k(V<sub>GS</sub> − V<sub>T</sub>)²':'equação de Shockley, de V<sub>P</sub> até I<sub>DSS</sub>'}) e a reta é a malha de entrada (${t==='fixed'?'vertical em V<sub>GS</sub> = −V<sub>GG</sub>':t==='self'?'passa pela origem, V<sub>GS</sub> = −R<sub>S</sub>I<sub>D</sub>':'corta o eixo em V<sub>GS</sub> = V<sub>G</sub> e tem inclinação −1/R<sub>S</sub>'}); Q é a interseção. A reta tracejada tangente em Q tem inclinação g<sub>m</sub>, exatamente o que o modelo de pequenos sinais usa. <b>Retas de carga.</b> No gráfico de dreno, a reta CC corta o eixo V<sub>DS</sub> em V<sub>DD</sub> e o eixo I<sub>D</sub> em V<sub>DD</sub>/(R<sub>D</sub>${t!=='fixed'?' + R<sub>S</sub>':''}). A região sombreada à esquerda da parábola tracejada é a região ôhmica (|V<sub>DS</sub>| &lt; |V<sub>GS</sub> − ${VtName()}|). ${act&&a?`Em CA o dreno vê R<sub>ca</sub> = ${eng(a.Rac,'Ω')}, ${a.Rac<(p.VDD-q.VDS)/q.ID*0.98?'menor que a resistência CC, por isso a reta de carga CA é mais inclinada':'igual à resistência CC, por isso as duas retas coincidem'}. O sinal faz o ponto de operação instantâneo (ponto laranja) percorrer a reta CA; se ele entra na região ôhmica ou chega ao corte (I<sub>D</sub> = 0), a saída distorce forte.`:''}`;
+  $('wvEx').innerHTML=`<b>Formas de onda.</b> Arraste o cursor tracejado (mouse ou dedo) para ler os valores em cada instante; a animação pausa e o mesmo instante aparece nos gráficos do ponto de operação. v<sub>s</sub> é a fonte de sinal e v<sub>i</sub> a parcela CA que chega à porta${p.Rs>0?' (divisor entre R<sub>s</sub> e Z<sub>i</sub>, quase 1 porque Z<sub>i</sub> é muito alta)':''}. A saída v<sub>o</sub> é invertida em relação à entrada (defasagem de 180°). A curva tracejada é a previsão linear A<sub>vs</sub>·v<sub>s</sub>; a contínua vem da simulação não linear do circuito completo (lei quadrática). Como i<sub>D</sub> depende de v<sub>GS</sub> ao quadrado, o semiciclo que aumenta a corrente fica maior que o outro: é a <b>distorção de 2ª harmônica</b>, típica do FET. Com sinais grandes surgem ainda a <b>entrada na região ôhmica</b> (v<sub>o</sub> achatada ${pn?'em cima':'embaixo'}) e o <b>corte</b> (achatada ${pn?'embaixo':'em cima'}, quando i<sub>D</sub> → 0).`;
+}
+
+/* ---------- Gráficos ---------- */
+function rdQ(){return a?a.rd:ENG.rdOf(P,q);}
+function earlyF(v){const rd=rdQ();return q.region==='sat'&&isFinite(rd)&&q.ID>0?Math.max(0,1+(v-q.VDS)/(rd*q.ID)):1;}
+function drawOut(){
+  const {ctx,W,H}=fit($('cOut'));ctx.clearRect(0,0,W,H);
+  const p=P,act=q.region==='sat',k=q.k,Vt=q.Vt,pn=PCH();
+  const Rdc=p.RD+q.RSdc,IDs=p.VDD/Rdc;
+  let ymax=Math.max(IDs,act&&sw?sw.IDmaxAC:0,Math.max(...w.id.map(v=>isFinite(v)?v:0)),q.IDa*1.5)*1.12;
+  ymax=Math.min(ymax,Math.max(IDs,q.IDa)*3);
+  const xmax=Math.max(p.VDD,act&&sw?Math.min(sw.VDSmaxAC,p.VDD*2):0)*1.06;
+  const bx={x:44,y:18,w:W-56,h:H-50};
+  const {X,Y}=frame(ctx,bx,[0,xmax],[0,ymax*1e3],pn?'V_SD (V)':'V_DS (V)',pn?'|I_D| (mA)':'I_D (mA)');
+  clipBox(ctx,bx);
+  // região ôhmica (à esquerda de I_D = k·V_DS²)
+  const bpts=[];for(let i=0;i<=60;i++){const v=Math.sqrt(ymax/k)*i/60;bpts.push([X(v),Y(Math.min(k*v*v,ymax)*1e3)]);}
+  ctx.fillStyle=C['accent-soft'];ctx.beginPath();ctx.moveTo(X(0),Y(0));bpts.forEach(pt=>ctx.lineTo(pt[0],pt[1]));ctx.lineTo(X(0),Y(ymax*1e3));ctx.closePath();ctx.fill();
+  line(ctx,bpts,C.muted,1,[3,3]);
+  // curvas de dreno
+  const vovQ=act?q.VGS-Vt:Math.max(q.VGSa-Vt,Math.abs(Vt)/4||.5);const st=nice(Math.max(vovQ,1e-3)/2);
+  const levels=[];for(let j=1;j<40;j++){const vo=j*st;if(k*vo*vo>ymax*1.02)break;levels.push(vo);}
+  const curve=vov=>{const pts=[];for(let i=0;i<=90;i++){const v=xmax*i/90;const i0=v<vov?k*(2*vov*v-v*v):k*vov*vov;pts.push([X(v),Y(1e3*i0*earlyF(v))]);}return pts;};
+  for(const vo of levels)line(ctx,curve(vo),C.muted,1,[]);
+  if(act)line(ctx,curve(vovQ),C.accent,1.4,[4,3]);
+  ctx.restore();
+  for(const vo of levels){const yy=Y(1e3*k*vo*vo*earlyF(xmax));if(yy>bx.y+6)txt(ctx,`${sig(SG()*(Vt+vo),2)} V`,bx.x+bx.w-3,yy-3,'right','alphabetic',C.muted,10);}
+  clipBox(ctx,bx);
+  line(ctx,[[X(0),Y(IDs*1e3)],[X(p.VDD),Y(0)]],C.accent,2);
+  if(act&&a)line(ctx,[[X(0),Y(sw.IDmaxAC*1e3)],[X(sw.VDSmaxAC),Y(0)]],C.ac,2,[7,4]);
+  ctx.globalAlpha=.55;line(ctx,w.vds.map((v,i)=>[X(v),Y(w.id[i]*1e3)]),C.op,5);ctx.globalAlpha=1;
+  ctx.restore();
+  dotc(ctx,X(q.VDSa),Y(q.IDa*1e3),5,C.fg,true);
+  const kk=Math.floor(phase*(w.t.length-1));dotc(ctx,X(w.vds[kk]),Y(Math.min(w.id[kk],ymax)*1e3),5.5,C.op,true);
+  txt(ctx,'Q',X(q.VDSa)+7,Y(q.IDa*1e3)-7,'left','alphabetic',C.fg,13,C.font);
+  txt(ctx,'CC',X(p.VDD)-4,Y(0)-6,'right','alphabetic',C.accent,11);
+  if(act&&a&&sw.VDSmaxAC<xmax)txt(ctx,'CA',X(sw.VDSmaxAC)+4,Y(0)-6,'left','alphabetic',C.ac,11);
+  txt(ctx,'ôhmica',X(0)+4,bx.y+12,'left','alphabetic',C.muted,10);
+  $('olSub').textContent=act?`Q = (${eng(SG()*q.VGS,'V')} ; ${eng(q.ID,'A')} ; ${eng(SG()*q.VDS,'V')})`:REG[q.region];
+}
+function drawIn(){
+  const {ctx,W,H}=fit($('cIn'));ctx.clearRect(0,0,W,H);
+  const p=P,k=q.k,Vt=q.Vt,VG=q.VG,RSd=q.RSdc,em=p.dev==='emos',pn=PCH(),act=q.region==='sat';
+  const vovQ=Math.max(q.VGSa-Vt,0);
+  let xmin=em?Math.min(0,VG,Vt-.5):Math.min(Vt*1.1,VG-.3);
+  let xmax=em?Math.max(VG+.3,q.VGSa+Math.max(vovQ,.5),Vt*1.6):Math.max(.25*Math.abs(Vt),VG+.3,q.VGSa+.4*Math.abs(Vt));
+  for(const v of w.vgs){if(v<xmin)xmin=v;if(v>xmax)xmax=v;}
+  const idAt=v=>v>Vt?k*(v-Vt)**2:0;
+  const wmax=Math.max(...w.id);
+  let ymax=p.dev==='jfet'?Math.max(p.IDSS*1.08,q.IDa*1.7,wmax*1.08):p.dev==='dmos'?Math.max(Math.min(idAt(xmax),2*p.IDSS),q.IDa*1.7,wmax)*1.08:Math.max(Math.min(idAt(xmax),q.IDa*3),q.IDa*1.7,wmax)*1.08;
+  if(!(ymax>1e-7))ymax=Math.max(idAt(xmax),1e-3);
+  const sc=ymax>=1e-3?[1e3,'mA']:[1e6,'µA'];
+  const bx={x:44,y:18,w:W-54,h:H-50};
+  const {X,Y}=frame(ctx,bx,[xmin,xmax],[0,ymax*sc[0]],pn?'V_SG (V)':'V_GS (V)',`${pn?'|I_D|':'I_D'} (${sc[1]})`,v=>sig(v,3),v=>sig(v,3));
+  clipBox(ctx,bx);
+  if(p.dev==='jfet'&&xmax>0){ctx.fillStyle=C['accent-soft'];ctx.fillRect(X(0),bx.y,X(xmax)-X(0),bx.h);}
+  const xc=p.dev==='jfet'?Math.min(0,xmax):xmax,pts=[],pts2=[];
+  for(let i=0;i<=160;i++){const v=xmin+(xc-xmin)*i/160;pts.push([X(v),Y(idAt(v)*sc[0])]);}
+  if(xc<xmax)for(let i=0;i<=40;i++){const v=xc+(xmax-xc)*i/40;pts2.push([X(v),Y(idAt(v)*sc[0])]);}
+  line(ctx,pts,C.accent,2);if(pts2.length)line(ctx,pts2,C.accent,1.2,[2,4]);
+  if(q.region==='ohmic'){const pt=[];for(let i=0;i<=120;i++){const v=xmin+(xmax-xmin)*i/120;pt.push([X(v),Y(ENG.idSq(k,Vt,v,q.VDSa)*sc[0])]);}line(ctx,pt,C.warn,1.4,[5,3]);}
+  // reta de polarização
+  if(p.topo==='fixed')line(ctx,[[X(VG),Y(0)],[X(VG),bx.y]],C.fg,1.6,[2,3]);
+  else line(ctx,[[X(VG),Y(0)],[X(xmin),Y((VG-xmin)/RSd*sc[0])]],C.fg,1.6,[2,3]);
+  if(act&&a)line(ctx,[[X(xmin),Y((q.ID+(xmin-q.VGS)*a.gm)*sc[0])],[X(xmax),Y((q.ID+(xmax-q.VGS)*a.gm)*sc[0])]],C.ac,1.4,[6,4]);
+  ctx.globalAlpha=.55;line(ctx,w.vgs.map((v,i)=>[X(v),Y(w.id[i]*sc[0])]),C.op,5);ctx.globalAlpha=1;
+  ctx.restore();
+  if(p.dev==='jfet'&&xmax>0)txt(ctx,'porta em direta',bx.x+bx.w-3,bx.y+12,'right','alphabetic',C.muted,10);
+  dotc(ctx,X(q.VGSa),Y(q.IDa*sc[0]),5,C.fg,true);txt(ctx,'Q',X(q.VGSa)-8,Y(q.IDa*sc[0])-6,'right','alphabetic',C.fg,13);
+  const kk=Math.floor(phase*(w.t.length-1));dotc(ctx,X(w.vgs[kk]),Y(Math.min(w.id[kk],ymax)*sc[0]),5.5,C.op,true);
+}
+function drawWave(){
+  const {ctx,W,H}=fit($('cWave'));ctx.clearRect(0,0,W,H);
+  const n=w.t.length,T=w.t[n-1];
+  const gap=26,top=16,hh=(H-top-30-2*gap)/3,bx0={x:52,w:W-64};
+  const k=Math.floor(phase*(n-1));
+  const strip=(i,series,lab,sym)=>{
+    const bx={...bx0,y:top+i*(hh+gap),h:hh};
+    let lo=Infinity,hi=-Infinity;for(const s of series)for(const v of s.d){if(isFinite(v)){lo=Math.min(lo,v);hi=Math.max(hi,v);}}
+    if(sym){const m=Math.max(Math.abs(lo),Math.abs(hi),1e-12)*1.15;lo=-m;hi=m;}else{const pad=(hi-lo||Math.abs(hi)||1)*.15;lo=Math.max(0,lo-pad);hi=hi+pad;}
+    if(!(Math.max(Math.abs(lo),Math.abs(hi))>1e-12)){lo=sym?-1e-6:0;hi=1e-6;} // sinal nulo (corte): escala mínima
+    const m=Math.max(Math.abs(lo),Math.abs(hi));const [ys,yu]=unitScale(m,series[0].u);
+    const {X,Y}=frame(ctx,bx,[0,T*P.f],[lo*ys,hi*ys],i===2?'t / T (períodos do sinal)':'',`${lab} (${yu})`,v=>sig(v,3),i===2?(v=>sig(v,3)):null);
+    clipBox(ctx,bx);
+    for(const s of series){line(ctx,s.d.map((v,j)=>[X(w.t[j]*P.f),Y(Math.max(lo,Math.min(hi,v))*ys)]),s.c,s.lw||1.8,s.dash);}
+    if(series[0].ref!=null)line(ctx,[[bx.x,Y(series[0].ref*ys)],[bx.x+bx.w,Y(series[0].ref*ys)]],C.muted,1,[3,3]);
+    ctx.restore();
+    const xk=X(w.t[k]*P.f);line(ctx,[[xk,bx.y],[xk,bx.y+bx.h]],C.op,1,[2,3]);
+    for(const s of series)if(!s.dash)dotc(ctx,xk,Y(Math.max(lo,Math.min(hi,s.d[k]))*ys),3.5,s.c);
+    if(!playing||dragW){
+      const labs=series.filter(s=>s.lab).map(s=>({t:`${s.lab} = ${sig(s.d[k]*ys,3)} ${yu}`,c:s.c}));
+      ctx.font=`600 12px ${C.font}`;const tw=Math.max(...labs.map(l=>ctx.measureText(l.t).width))+12,lh=16,bh=labs.length*lh+6;
+      let bx_=xk+8;if(bx_+tw>bx.x+bx.w)bx_=xk-8-tw;const by_=bx.y+2;
+      ctx.fillStyle=C.surface;ctx.globalAlpha=.92;ctx.fillRect(bx_,by_,tw,bh);ctx.globalAlpha=1;ctx.strokeStyle=C.line;ctx.lineWidth=1;ctx.strokeRect(bx_+.5,by_+.5,tw-1,bh-1);
+      labs.forEach((l,j)=>{ctx.fillStyle=l.c;ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(l.t,bx_+6,by_+3+lh/2+j*lh);});
+    }
+  };
+  const lin=a?w.vs.map(v=>v*a.Avs):null;
+  strip(0,[{d:w.vs,c:C.muted,u:'V',lw:1.4,lab:'vs'},{d:w.vin,c:C.accent,u:'V',lab:'vi'}],'v_s e v_i',true);
+  strip(1,[{d:w.vo,c:C.op,u:'V',lw:2.2,lab:'vo'},...(lin?[{d:lin,c:C.fg,u:'V',lw:1.2,dash:[5,4]}]:[])],'v_o',true);
+  strip(2,[{d:w.id,c:C.ac,u:'A',ref:q.region==='sat'?q.ID:null,lab:PCH()?'|iD|':'iD'}],PCH()?'|i_D|':'i_D',false);
+}
+function legends(){
+  const it=(c,t,d)=>`<span><i style="background:${c};${d?'background:repeating-linear-gradient(90deg,'+c+' 0 5px,transparent 5px 8px)':''}"></i>${t}</span>`;
+  $('olLegend').innerHTML=it('var(--accent)','reta de carga CC / curva de transferência')+it('var(--ac)','reta de carga CA / tangente g<sub>m</sub>',1)+it('var(--fg)','reta de polarização',1)+it('var(--op)','trajetória do sinal')+it('var(--accent)','curva de V<sub>GSQ</sub>',1)+`<span><i style="background:var(--accent-soft);height:10px;vertical-align:-1px"></i>região ôhmica${P.dev==='jfet'?' / porta em direta':''}</span>`;
+  $('wvLegend').innerHTML=it('var(--muted)','v<sub>s</sub> (fonte)')+it('var(--accent)','v<sub>i</sub> (porta, CA)')+it('var(--op)','v<sub>o</sub> simulada')+it('var(--fg)','v<sub>o</sub> = A<sub>vs</sub>·v<sub>s</sub> (linear)',1)+it('var(--ac)','i<sub>D</sub> total');
+  $('capOut').innerHTML=PCH()?'Dreno |I<sub>D</sub>| × V<sub>SD</sub>: retas de carga CC e CA':'Dreno I<sub>D</sub> × V<sub>DS</sub>: retas de carga CC e CA';
+  $('capIn').innerHTML=PCH()?'Transferência |I<sub>D</sub>| × V<sub>SG</sub> e reta de polarização':'Transferência I<sub>D</sub> × V<sub>GS</sub> e reta de polarização';
+}
+function drawCharts(){drawOut();drawIn();drawWave();}
+
+/* ---------- Atualização ---------- */
+function update(){compute();updateReadouts();updateCaption();drawSchematic();renderSteps();renderExplain();legends();drawCharts();expNote();}
+
+/* ---------- Exportar para Falstad (circuitjs) e LTspice ----------
+   Layout comum em coordenadas de grade (múltiplos de 16), usado nos dois formatos.
+   Pinos LTspice: res (16,16)/(16,96); cap (16,0)/(16,64); voltage +(0,16)/−(0,96);
+   njf/pjf D(48,0) G(0,64) S(48,96); nmos/pmos (3 terminais) D(48,0) G(0,80) S(48,96). R90: (x,y) → (−y,x). */
+function expModel(){
+  const k=q.k,Vt=q.Vt,ID=q.IDa,VDS=q.VDSa,rd=ENG.rdOf(P,q);
+  let lam=0;if(isFinite(rd)&&ID>0){const d=rd*ID-VDS;lam=d>1?1/d:1/(rd*ID);}
+  const kS=k/(1+lam*Math.max(VDS,0)); // com λ, I_D = k'(V_GS − V_t)²(1 + λV_DS): mantém o ponto Q e r_d no ponto Q
+  return {k,kS,Vt,lam,pn:PCH(),ID,rd};
+}
+function capVals(){
+  const p=P,f=p.f||1000,w_=2*Math.PI*f,r125=v=>{const e=Math.pow(10,Math.floor(Math.log10(v)));for(const m of [1,2.2,4.7,10])if(m*e>=v*0.999)return m*e;return 10*e;};
+  const Zi=p.topo==='divider'?ENG.par(p.R1,p.R2):p.RG,Zo=a?a.Zo:p.RD,RL2=p.load?p.RO:p.RD;
+  const gm=a?a.gm:2*q.k*Math.max(q.VGSa-q.Vt,.1);
+  const Rcs=ENG.par(p.RS,1/gm);
+  return {C1:r125(100/(w_*(p.Rs+Zi))),C2:r125(100/(w_*(Zo+RL2))),CS:r125(100/(w_*Rcs))};
+}
+const FAL_ILEAK=1.7143528192808883e-7; // I_S do diodo padrão do circuitjs (medido: 0,17144 µA de fuga na porta)
+function expLayout(fmt){
+  const p=P,t=p.topo,hasRS=t!=='fixed',sg=SG(),mos=p.dev!=='jfet';
+  const C=[],W=[],G=[],L=[];
+  const wr=(x1,y1,x2,y2)=>W.push([x1,y1,x2,y2]);
+  const cv=capVals();
+  // No Falstad o JFET tem um diodo porta-canal com o modelo padrão (I_S ≈ 0,17 µA): essa fuga entra na porta e desloca o ponto Q.
+  // Os capacitores são pré-carregados no ponto Q do próprio modelo exportado, para partir em regime permanente.
+  const fq=(fmt==='fal'&&!mos)?ENG.dc(P,FAL_ILEAK):q;
+  // alimentação (+ em (176,80))
+  C.push({k:'V',name:'VDD',x:176,y:64,val:sg*p.VDD});G.push([176,160]);
+  wr(176,80,t==='divider'?320:464,80);if(t==='divider')wr(320,80,464,80);
+  C.push({k:'R',name:'RD',x:448,y:96,val:p.RD});wr(464,80,464,112);wr(464,192,464,208);wr(464,208,464,224);
+  C.push({k:'Q',name:mos?'M1':'J1'});
+  if(hasRS){C.push({k:'R',name:'RS',x:448,y:336,val:p.RS});wr(464,320,464,336);wr(464,336,464,352);G.push([464,432]);
+    if(p.CS){C.push({k:'C',name:'CS',x:544,y:336,val:cv.CS,v0:sg*fq.VSa});wr(464,336,560,336);G.push([560,400]);}}
+  else{wr(464,320,464,352);G.push([464,352]);}
+  // porta
+  wr(320,272,352,272);
+  if(fmt==='asc'){const gy=mos?304:288;wr(352,272,384,272);wr(384,272,384,gy);wr(384,gy,416,gy);}
+  else wr(352,272,400,272);
+  if(t==='divider'){C.push({k:'R',name:'R1',x:304,y:112,val:p.R1});wr(320,80,320,128);wr(320,208,320,272);}
+  C.push({k:'R',name:t==='divider'?'R2':'RG',x:304,y:288,val:t==='divider'?p.R2:p.RG});wr(320,272,320,304);
+  if(t==='fixed'){C.push({k:'V',name:'VGG',x:320,y:384,val:sg*q.VG});wr(320,384,320,400);G.push([320,480]);}
+  else G.push([320,384]);
+  // entrada
+  C.push({k:'C',name:'C1',x:288,y:256,rot:90,val:cv.C1,v0:-sg*fq.VG});wr(288,272,320,272);
+  if(p.Rs>0){C.push({k:'R',name:'Rsig',x:208,y:256,rot:90,val:p.Rs});wr(192,272,224,272);}else wr(112,272,224,272);
+  wr(96,272,112,272);wr(96,272,96,288);
+  C.push({k:'V',name:'Vs',x:96,y:272,val:p.amp,ac:true,f:p.f||1000});G.push([96,368]);
+  // saída
+  wr(464,224,512,224);
+  C.push({k:'C',name:'C2',x:576,y:208,rot:90,val:cv.C2,v0:sg*fq.VDa});wr(576,224,624,224);
+  C.push({k:'R',name:p.load?'RO':'Rm',x:608,y:224,val:p.load?p.RO:10e6});wr(624,224,624,240);G.push([624,320]);
+  L.push([176,80,'vdd'],[96,272,'vs'],[224,272,'vi'],[352,272,'vg'],[464,224,'vd'],[624,224,'vo']);if(hasRS)L.push([464,336,'vfonte']);
+  return {C,W,G,L,cv};
+}
+function toAsc(){
+  const {C,W,G,L}=expLayout('asc'),m=expModel(),p=P,f=p.f||1000,mos=p.dev!=='jfet',pn=m.pn;
+  const o=['Version 4','SHEET 1 880 680'];
+  for(const x of W)o.push(`WIRE ${x[0]} ${x[1]} ${x[2]} ${x[3]}`);
+  for(const g of G)o.push(`FLAG ${g[0]} ${g[1]} 0`);
+  for(const l of L)o.push(`FLAG ${l[0]} ${l[1]} ${l[2]}`);
+  for(const c of C){
+    if(c.k==='Q'){o.push(`SYMBOL ${mos?(pn?'pmos':'nmos'):(pn?'pjf':'njf')} 416 224 R0`,`SYMATTR InstName ${c.name}`,`SYMATTR Value ${mos?'MAMP':'JAMP'}`);continue;}
+    const sym=c.k==='R'?'res':c.k==='C'?'cap':'voltage';
+    o.push(`SYMBOL ${sym} ${c.x} ${c.y} ${c.rot===90?'R90':'R0'}`);
+    if(c.rot===90)o.push('WINDOW 0 0 56 VBottom 2','WINDOW 3 32 56 VTop 2');
+    o.push(`SYMATTR InstName ${c.name}`);
+    o.push(`SYMATTR Value ${c.k==='V'?(c.ac?`SINE(0 ${spNum(c.val)} ${spNum(c.f)})`:spNum(c.val)):spNum(c.val)}`);
+  }
+  const lamTxt=m.lam>0?` Lambda=${+m.lam.toPrecision(4)}`:'';
+  const mdl=mos?`.model MAMP ${pn?'PMOS':'NMOS'}(Level=1 Vto=${+(SG()*m.Vt).toPrecision(5)} Kp=${(2*m.kS).toExponential(4)}${lamTxt})`
+    :`.model JAMP ${pn?'PJF':'NJF'}(Beta=${m.kS.toExponential(4)} Vto=${+m.Vt.toPrecision(5)}${lamTxt})`;
+  const T=1/f;
+  o.push(`TEXT 40 512 Left 2 !.tran 0 ${spNum(8*T)} ${spNum(3*T)} ${spNum(T/400)}`);
+  o.push(`TEXT 40 544 Left 2 !${mdl}`);
+  o.push(`TEXT 40 592 Left 2 ;Amplificador fonte-comum com ${DEV[p.dev].replace('ç','c').replace('ã','a')} canal ${p.ch} (topologia: ${({fixed:'polarizacao fixa',self:'autopolarizacao',divider:'divisor de tensao'})[p.topo]}). Plote V(vs), V(vi), V(vo), Id(${mos?'M1':'J1'}).\\nModelo: lei quadratica ${mos?'(MOSFET nivel 1, W = L)':'(JFET)'} ajustada ao ponto Q deste simulador (I_D = ${spNum(m.ID)}A).\\nCapacitores escolhidos com X_C ~ 1% da resistencia vista em ${spNum(f)}Hz (banda media).${p.topo==='fixed'?'\\nA fonte VGG ja tem o sinal da tensao de porta (V_G = -V_GG).':''}\\n\\nAutoria: Renan Duarte. Circuito gerado com auxilio de IA.`);
+  return o.join('\n')+'\n';
+}
+function toFalstad(){
+  const {C,W,G}=expLayout('fal'),m=expModel(),p=P,f=p.f||1000,pn=m.pn,mos=p.dev!=='jfet';
+  const el=[],idx={};const add=(s,key)=>{if(key)idx[key]=el.length;el.push(s);};
+  W.forEach((x,i)=>add(`w ${x[0]} ${x[1]} ${x[2]} ${x[3]} ${i===0?2:0}`));
+  for(const g of G)add(`g ${g[0]} ${g[1]} ${g[0]} ${g[1]+16} 0 0`);
+  for(const c of C){
+    if(c.k==='Q'){ // porta em (400,272); dreno/fonte em (448,256)/(448,288) → fios até os pinos do layout
+      add(`${mos?'f':'j'} 400 272 448 272 ${pn?1:0} ${plain(m.Vt)} ${plain(2*m.k)}`,'Q');
+      add('w 448 256 464 256 0');add('w 464 256 464 224 0');add('w 448 288 464 288 0');add('w 464 288 464 320 0');continue;}
+    const [a1,a2]=pinsOf(c);
+    if(c.k==='R')add(`r ${a1[0]} ${a1[1]} ${a2[0]} ${a2[1]} 0 ${plain(c.val)}`);
+    else if(c.k==='C'){const [p1,p2]=c.rot===90?[a2,a1]:[a1,a2];add(`c ${p1[0]} ${p1[1]} ${p2[0]} ${p2[1]} 0 ${plain(c.val)} ${plain(c.v0)} ${plain(c.v0)}`);}
+    else if(c.k==='V'){add(c.ac?`v ${a2[0]} ${a2[1]} ${a1[0]} ${a1[1]} 0 1 ${plain(c.f)} ${plain(c.val)} 0 0 0.5`:`v ${a2[0]} ${a2[1]} ${a1[0]} ${a1[1]} 0 0 40 ${plain(c.val)} 0 0 0.5`,c.name);}
+  }
+  const esc=t=>t.replace(/\\/g,'\\\\').replace(/ /g,'\\s').replace(/\+/g,'\\p').replace(/=/g,'\\q').replace(/#/g,'\\h').replace(/&/g,'\\a');
+  add(`x 0 520 400 523 4 12 ${esc('Amplificador fonte-comum com FET. Autoria: Renan Duarte. Gerado com auxilio de IA.')}`);
+  const probe=(x,y,dx,key)=>{add(`w ${x} ${y} ${x+dx} ${y} 0`);add(`p ${x+dx} ${y} ${x+dx} ${y+80} 1 0 0`,key);add(`g ${x+dx} ${y+80} ${x+dx} ${y+96} 0 0`);};
+  add('w 96 272 0 272 0');add('p 0 272 0 368 1 0 0','pvs');add('g 0 368 0 384 0 0');
+  add('w 224 272 224 304 0');add('p 224 304 224 368 1 0 0','pvi');add('g 224 368 224 384 0 0');
+  probe(624,224,64,'pvo');
+  const T=1/f,dt=T/400,spd=4;
+  const hdr=`$ 1 ${plain(dt)} 2.094 50 ${plain(Math.max(5,Math.abs(p.VDD)))} 50 ${plain(dt/1000)}`;
+  const nice_=v=>{const e=Math.pow(10,Math.floor(Math.log10(v)));for(const k of [1,2,2.5,5,10])if(k*e>=v)return k*e;return 10*e;};
+  const sc=[`o ${idx.pvs} ${spd} 0 4098 ${plain(Math.max(p.amp,1e-3))} 0.1 0 2 ${idx.pvi} 0`,
+    `o ${idx.pvo} ${spd} 0 12290 1 0.1 0 1`,
+    `o ${idx.Q} ${spd} 3 4098 1 ${plain(nice_(2*Math.max(m.ID,1e-6)))} 1 1`,
+    `o ${idx.Q} ${spd} 0 4098 ${plain(nice_(Math.abs(p.VDD)))} 0.1 2 1`];
+  return [hdr,...el,...sc].join('\n')+'\n';
+}
+function expNote(){
+  const m=expModel(),cv=capVals(),mos=P.dev!=='jfet';
+  $('expNote').innerHTML=`Abre o circuito atual (mesma topologia, valores, V<sub>DD</sub>${m.pn?', canal p':''} e sinal) em simuladores externos. O Falstad abre numa nova aba, com scopes de v<sub>s</sub>/v<sub>i</sub>, v<sub>o</sub>, i<sub>D</sub> e v<sub>DS</sub>. Para o LTspice é baixado um esquemático <code>.asc</code> com o .tran pronto; basta rodar e clicar nos nós vs, vi, vo. <span class="why">O FET exportado usa a lei quadrática com os parâmetros deste simulador: ${mos?`MOSFET nível 1 com V<sub>TO</sub> = ${eng(SG()*m.Vt,'V')} e K<sub>P</sub> = 2k (W = L)`:`JFET com V<sub>TO</sub> = V<sub>P</sub> = ${eng(m.Vt,'V')} (o SPICE usa V<sub>TO</sub> negativo também no canal p) e β = I<sub>DSS</sub>/V<sub>P</sub>²`}${m.lam>0?`, mais λ = ${sig(m.lam,3)} V⁻¹ no LTspice para reproduzir r<sub>d</sub> (com β ajustado para manter o mesmo ponto Q)`:''}. O Falstad não modela λ: lá r<sub>d</sub> → ∞, então o ganho sai um pouco maior que o daqui quando r<sub>d</sub> não é desprezível.${mos?'':(()=>{const fq=ENG.dc(P,FAL_ILEAK),Rth=P.topo==='divider'?ENG.par(P.R1,P.R2):P.RG,sg=SG();return ` Além disso, o JFET do Falstad tem um diodo porta-canal com corrente de fuga de 0,17 µA, que passa por ${P.topo==='divider'?'R<sub>1</sub> ∥ R<sub>2</sub>':'R<sub>G</sub>'} = ${eng(Rth,'Ω')} e desloca V<sub>G</sub> em ${eng(sg*FAL_ILEAK*Rth,'V')}: lá o ponto Q fica em I<sub>D</sub> ≅ ${eng(fq.IDa,'A')} e V<sub>DS</sub> ≅ ${eng(sg*fq.VDSa,'V')} (aqui: ${eng(q.IDa,'A')} e ${eng(sg*q.VDSa,'V')}).`;})()} Lá os capacitores são reais (C<sub>1</sub> = ${eng(cv.C1,'F')}, C<sub>2</sub> = ${eng(cv.C2,'F')}${P.CS&&P.topo!=='fixed'?`, C<sub>S</sub> = ${eng(cv.CS,'F')}`:''}, escolhidos para X<sub>C</sub> ≈ 1% da resistência vista em ${eng(P.f||1000,'Hz')}), então pequenas diferenças em relação à análise de banda média são esperadas. O Falstad parte com os capacitores já carregados no ponto Q do próprio modelo exportado, sem transitório de partida.${P.topo==='fixed'?' A fonte V<sub>GG</sub> é exportada já com o sinal da tensão de porta (V<sub>G</sub> = −V<sub>GG</sub>).':''}${P.load?'':' Sem carga, um resistor R<sub>m</sub> = 10 MΩ é colocado na saída só para dar caminho CC ao nó v<sub>o</sub> (exigência do SPICE).'}</span>`;
+}
+
+$('bFal').addEventListener('click',openFalstad);$('bAsc').addEventListener('click',downloadAsc);
+/* ---------- Início ---------- */
+readTheme();buildControls();applyHash();
+document.querySelectorAll('[data-v]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===view));
+setExplain(store.get('explain')==='1');setPlay(playing);sync();update();requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -127,11 +127,11 @@ test('the integrated app has no external runtime dependency and is available off
   assert.ok(files.includes('simulators/analog-electronics/bjt-amp/app.html'));
 });
 
-test('the contributor directory counts Renan Rodrigo Duarte on his three cataloged contributions', async () => {
+test('the contributor directory counts Renan Rodrigo Duarte on every cataloged contribution', async () => {
   const catalog = JSON.parse(await read('data/simulators.json'));
   const count = catalog.filter(item => item.status === 'available' &&
     [...item.authors, ...item.contributors].includes('Renan Rodrigo Duarte')).length;
-  assert.equal(count, 3);
+  assert.equal(count, 4);
 });
 
 test('translation dictionary: every entry has English and Spanish text and templates keep the number slots', () => {

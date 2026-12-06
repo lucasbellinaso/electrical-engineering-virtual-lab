@@ -19,8 +19,9 @@
  * cards (nonlinear-netlist.js), so numeric refactorisation reuses the symbolic analysis.
  */
 import {switchEval} from './switch-model.js';
-import {assembleLinearNetlist,solveLinearDC,componentCurrent} from './linear-netlist.js';
+import {parseLinearNetlist,assembleParsedLinearNetlist,solveLinearDC,componentCurrent} from './linear-netlist.js';
 import {parseNetlist} from './nonlinear-netlist.js';
+import {parseBehavioralExpression} from './behavioral-expression.js';
 import {diodeEval,junctionVcrit,limitJunction,limitDiodeVoltage,DIODE_DEFAULTS} from './diode-model.js';
 import {mosfetEval,limitFetVoltage} from './mosfet-model.js';
 import {bjtEval,bjtVcrit,bjtBaseResistance,BJT_DEFAULTS,bjtBiasInDomain,hasGummelPoon} from './bjt-model.js';
@@ -51,15 +52,25 @@ export function solveNonlinearDC(input,options={}){
   const opt=normalizeOptions(options);
   const parsed=typeof input==='string'?parseNetlist(input,{firstLineIsTitle:options.firstLineIsTitle??true}):input;
   if(!parsed||typeof parsed.linearText!=='string'||!Array.isArray(parsed.diodes)||(parsed.mosfets!==undefined&&!Array.isArray(parsed.mosfets))||(parsed.bjts!==undefined&&!Array.isArray(parsed.bjts)))throw new TypeError('Expected netlist text or parseNetlist() result');
-  // Structural DC validation (floating islands, ideal V/L loops); placeholders make diodes conductive edges.
-  solveLinearDC(parsed.linearText,{firstLineIsTitle:parsed.firstLineIsTitle});
-  const sys=assembleLinearNetlist(parsed.linearText,{firstLineIsTitle:parsed.firstLineIsTitle});
-  const N=sys.nodes.length,size=N+sys.branches.length,nodeIndex=new Map(sys.nodes.map((n,i)=>[n,i]));
+  // Zero-valued behavioral placeholders do not define the real DC topology;
+  // their analytic Jacobian is assembled with the first Newton matrix below.
+  if(!(parsed.behavioralSources?.length))solveLinearDC(parsed.linearText,{firstLineIsTitle:parsed.firstLineIsTitle});
+  const linear=parseLinearNetlist(parsed.linearText,{firstLineIsTitle:parsed.firstLineIsTitle});
+  const preliminaryBranches=linear.components.filter(c=>['V','L','E','H'].includes(c.type)).map(c=>c.name),preBranchIndex=new Map(preliminaryBranches.map((n,i)=>[n.toLowerCase(),i]));
+  const preliminaryNodes=new Map(linear.nodes.map((n,i)=>[n.toLowerCase(),i])),preN=linear.nodes.length,structuralEntries=[];
+  const behavioral=(parsed.behavioralSources??[]).map(source=>{
+    const ast=parseBehavioralExpression(source.expression),p=preliminaryNodes.get(source.p)??-1,n=preliminaryNodes.get(source.n)??-1;
+    const row=source.type==='E'?preN+preBranchIndex.get(source.name.toLowerCase()):-1;
+    for(const node of ast.nodes){const col=preliminaryNodes.get(node);if(col===undefined)continue;if(source.type==='E')structuralEntries.push([row,col]);else{if(p>=0)structuralEntries.push([p,col]);if(n>=0)structuralEntries.push([n,col]);}}
+    return {...source,ast,p,n,row};
+  });
+  const sys=assembleParsedLinearNetlist(linear,{structuralEntries});
+  const N=sys.nodes.length,size=N+sys.branches.length,nodeIndex=new Map(sys.nodes.map((n,i)=>[n.toLowerCase(),i]));
   const G=sys.G,base=Float64Array.from(G.values),b=Float64Array.from(sys.b);
-  const fact=createSparseFactorization(G); // pattern of the original G (placeholder diodes = 1 S, nonsingular)
+  let fact=null; // defer numeric factorization until behavioral Jacobians have been stamped
   const diodes=parsed.diodes.map(d=>{
     const p=nodeIndex.get(d.anode)??-1,n=nodeIndex.get(d.cathode)??-1;
-    const bv=d.bv??0,ibv=d.ibv??DIODE_DEFAULTS.ibv,par={Is:d.Is,n:d.n,Vt:DIODE_DEFAULTS.Vt,gmin:opt.gmin,bv,ibv};
+    const bv=d.bv??0,ibv=d.ibv??DIODE_DEFAULTS.ibv,par={Is:d.Is,n:d.n,isr:d.isr??0,nr:d.nr??DIODE_DEFAULTS.nr,Vt:DIODE_DEFAULTS.Vt,gmin:opt.gmin,bv,ibv};
     const k={name:d.name,p,n,par,nVt:d.n*DIODE_DEFAULTS.Vt,vcrit:junctionVcrit(d.Is,d.n,DIODE_DEFAULTS.Vt),bv,vcritRev:bv>0?junctionVcrit(ibv,d.n,DIODE_DEFAULTS.Vt):undefined,
       pp:p>=0?find(G,p,p):-1,nn:n>=0?find(G,n,n):-1,pn:p>=0&&n>=0?find(G,n,p):-1,np:p>=0&&n>=0?find(G,p,n):-1};
     // remove the 1 S placeholder resistor stamp from the linear base values
@@ -97,8 +108,10 @@ export function solveNonlinearDC(input,options={}){
     subtract(p,p,1);subtract(n,n,1);subtract(p,n,-1);subtract(n,p,-1);
     subtract(p,cp,1);subtract(p,cn,-1);subtract(n,cp,-1);subtract(n,cn,1);
     const at=(row,col)=>row>=0&&col>=0?find(G,col,row):-1;
-    return {name:w.name,p,n,cp,cn,par:{vt:w.vt,vh:w.vh,ron:w.ron,roff:w.roff},pp:at(p,p),pn:at(p,n),np:at(n,p),nn:at(n,n),pcp:at(p,cp),pcn:at(p,cn),ncp:at(n,cp),ncn:at(n,cn)};
+    return {name:w.name,p,n,cp,cn,par:{...w},pp:at(p,p),pn:at(p,n),np:at(n,p),nn:at(n,n),pcp:at(p,cp),pcn:at(p,cn),ncp:at(n,cp),ncn:at(n,cn)};
   });
+  const behaviorals=behavioral.map(source=>({...source,p:idx(source.p===-1?'0':linear.nodes[source.p]),n:idx(source.n===-1?'0':linear.nodes[source.n])}));
+  const behaviorState=x=>behaviorals.map(source=>({source,...source.ast.evaluate(name=>{const i=idx(name);return i<0?0:x[i];})}));
   const volt=(x,i)=>i<0?0:x[i];
   const values=new Float64Array(base.length),rhs=new Float64Array(size);
   const history=[];let totalIter=0;
@@ -126,6 +139,17 @@ export function solveNonlinearDC(input,options={}){
         if(w.pcp>=0)values[w.pcp]+=gc;if(w.pcn>=0)values[w.pcn]-=gc;if(w.ncp>=0)values[w.ncp]-=gc;if(w.ncn>=0)values[w.ncn]+=gc;
         if(w.p>=0)rhs[w.p]-=ieq;if(w.n>=0)rhs[w.n]+=ieq;
       });
+      for(const {source,value,derivatives} of behaviorState(x)){
+        let jv=0;for(const [node,g] of derivatives){const col=idx(node);if(col>=0)jv+=g*x[col];}
+        if(source.type==='G'){
+          const ieq=value-jv;
+          for(const [node,g] of derivatives){const col=idx(node);if(col<0)continue;const a=source.p>=0?find(G,col,source.p):-1,b2=source.n>=0?find(G,col,source.n):-1;if(a>=0)values[a]+=g;if(b2>=0)values[b2]-=g;}
+          if(source.p>=0)rhs[source.p]-=ieq;if(source.n>=0)rhs[source.n]+=ieq;
+        }else{
+          for(const [node,g] of derivatives){const col=idx(node),a=col>=0?find(G,col,source.row):-1;if(a>=0)values[a]-=g;}
+          rhs[source.row]+=value-jv;
+        }
+      }
       bjtList.forEach((q,k)=>{
         const vbe=bs[2*k],vbc=bs[2*k+1],e=bjtEval(vbe,vbc,q.par);
         // terminal rows: c, b, e ; derivatives of (ic, ib, ie) wrt (vbe, vbc)
@@ -149,7 +173,7 @@ export function solveNonlinearDC(input,options={}){
         }
       });
       let xn;
-      try{fact.refactor(values);xn=fact.solve(rhs);}
+      try{if(fact)fact.refactor(values);else fact=createSparseFactorization({...G,values});xn=fact.solve(rhs);}
       catch(err){return {converged:false,reason:/nonfinite|non-finite/i.test(err.message)?'non-finite':'singular',x,vs,fs,bs};}
       let limited=false,maxDx=0,ok=iter>1;
       const vsn=new Float64Array(vs.length);
@@ -249,12 +273,18 @@ export function solveNonlinearDC(input,options={}){
     if(w.p>=0)res[w.p]+=i;if(w.n>=0)res[w.n]-=i;
     return {name:w.name,v,vc,i,g:e.g,state:e.s};
   });
+  const behavioralResults=behaviorState(x).map(({source,value,derivatives})=>{
+    if(source.type==='G'){if(source.p>=0)res[source.p]+=value;if(source.n>=0)res[source.n]-=value;}
+    else res[source.row]-=value;
+    return {name:source.name,type:source.type,value,derivatives:Object.fromEntries(derivatives)};
+  });
   let kcl=0,vc=0;for(let i=0;i<N;i++)kcl=Math.max(kcl,Math.abs(res[i]));for(let i=N;i<size;i++)vc=Math.max(vc,Math.abs(res[i]));
-  const bIndex=new Map(sys.branches.map((n,i)=>[n,N+i])),V=name=>name==='0'?0:x[nodeIndex.get(name)];
+  const bIndex=new Map(sys.branches.map((n,i)=>[n,N+i])),V=name=>name==='0'?0:x[nodeIndex.get(String(name).toLowerCase())];
   let pbal=0;
   const components=parsed.components.map(c=>{
     const drop=V(c.from)-V(c.to);
-    const current=componentCurrent(c,V,x,bIndex);
+    const behavioral=behavioralResults.find(s=>s.name.toLowerCase()===c.name.toLowerCase());
+    const current=behavioral?.type==='G'?behavioral.value:componentCurrent(c,V,x,bIndex);
     pbal+=drop*current;return {...c,voltageDrop:drop,current,power:drop*current};
   });
   for(const d of dres)pbal+=d.v*d.i;
@@ -267,5 +297,5 @@ export function solveNonlinearDC(input,options={}){
   const finite=[...x].every(Number.isFinite);
   return {converged:r.converged&&finite,reason:finite?r.reason:'non-finite',iterations:totalIter,x,
     nodes:[{name:'0',voltage:0},...sys.nodes.map(name=>({name,voltage:V(name)}))],nodeVoltages,branchCurrents,components,
-    diodes:dres,mosfets:fres,bjts:bres,switches:sres,residual:kcl,maxKclResidual:kcl,maxVoltageConstraintResidual:vc,powerBalanceError:pbal,history};
+    diodes:dres,mosfets:fres,bjts:bres,switches:sres,behavioralSources:behavioralResults,residual:kcl,maxKclResidual:kcl,maxVoltageConstraintResidual:vc,powerBalanceError:pbal,history};
 }

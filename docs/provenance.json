@@ -80,6 +80,14 @@
       "integrated": "simulators/analog-electronics/bjt-lab/app.html",
       "integratedSha256": "500b55fb890eaac9978221e0f8814240aac044a73998f027eca0e64259767914",
       "changes": []
+    },
+    {
+      "id": "fet-amp",
+      "source": ".github/sources/fet-amp/amplificador_fet.html",
+      "sourceSha256": "fe1849921aa67f59640bbebb993b92818d89ffa4f4b5e3c66962e4163f83ae39",
+      "integrated": "simulators/analog-electronics/fet-amp/app.html",
+      "integratedSha256": "fe1849921aa67f59640bbebb993b92818d89ffa4f4b5e3c66962e4163f83ae39",
+      "changes": []
     }
   ],
   "adaptations": [
