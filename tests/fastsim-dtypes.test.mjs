@@ -59,7 +59,7 @@ test('compare/not/pwm produzem bool; datatype converte bool/int/real; quantizer 
 
 test('erros de tipo: complexo em bloco real, bool em porta complexa, complexo comandando chave', async () => {
   const z = [C('A', 'constant', { y: 'a' }, { value: 1 }), C('Z', 'real2complex', { re: 'a', im: 'a', z: 'z' })];
-  await assert.rejects(run(model([...z, C('Sat', 'saturation', { u: 'z', y: 'y' }, {}), C('P', 'probe', { u: 'y' }, { name: 'y' })])), /complexa/);
+  await assert.rejects(run(model([...z, C('Dz', 'deadzone', { u: 'z', y: 'y' }, {}), C('P', 'probe', { u: 'y' }, { name: 'y' })])), /complexa/);
   await assert.rejects(run(model([...z, C('Cm', 'compare', { a: 'z', b: 'a', y: 'y' }), C('P', 'probe', { u: 'y' }, { name: 'y' })])), /complexa/);
   await assert.rejects(run(model([C('A', 'constant', { y: 'a' }, { value: 1 }), C('B', 'compare', { a: 'a', b: 'a', y: 'b' }, { op: '>=' }), C('X', 'abs_angle', { z: 'b', abs: 'm', ang: 'g' }),
     C('P', 'probe', { u: 'm' }, { name: 'm' })])), /bool/);

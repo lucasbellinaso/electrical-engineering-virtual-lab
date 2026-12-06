@@ -4,7 +4,7 @@
  * O nome do tipo é `sub.<chave>` (e não `sub:<chave>`): o registro do editor só aceita [A-Za-z0-9_.-] em nomes de tipo.
  * @module fastsim/submodel
  */
-import { createRegistry, fromJSON, computeNets, portsOf, createDocument, endpointPosition, transformPoint } from '../editor/document.js';
+import { createRegistry, fromJSON, computeNets, portsOf, createDocument, endpointPosition, transformPoint, componentPorts, migrateAliases } from '../editor/document.js';
 import { fastsimDomain } from '../editor/domains/fastsim.js';
 
 export const SUB_PACKAGE_ID = 'fastsim-sub';
@@ -122,7 +122,7 @@ export function createFastsimRegistry(submodels = {}, extraPackages = []) {
   rebuild();
   const reg = {
     register(pkg) { extraPackages = [...extraPackages, pkg]; rebuild(); return reg; },
-    hasType: (t) => inner.hasType(t), getType: (t) => inner.getType(t), getPackage: (id) => inner.getPackage(id), hasPackage: (id) => inner.hasPackage(id),
+    hasType: (t) => inner.hasType(t), resolveAlias: (t) => inner.resolveAlias(t), getType: (t) => inner.getType(t), getPackage: (id) => inner.getPackage(id), hasPackage: (id) => inner.hasPackage(id),
     packageIds: () => inner.packageIds(), typeNames: (o) => inner.typeNames(o),
     setSubmodels(next) { subs = next ?? {}; rebuild(); return reg; },
     get submodels() { return subs; },
@@ -131,7 +131,7 @@ export function createFastsimRegistry(submodels = {}, extraPackages = []) {
       const kinds = new Set(), doms = new Set();
       let driven = false;
       for (const p of net?.ports ?? []) {
-        const type = doc?.getComponent(p.componentId)?.type, pd = type && inner.hasType(type) ? inner.getType(type).ports.find((q) => q.id === p.portId) : null;
+        const comp = doc?.getComponent(p.componentId), pd = comp && inner.hasType(comp.type) ? componentPorts(inner, comp).find((q) => q.id === p.portId) : null;
         if (!pd) continue;
         kinds.add(pd.kind); doms.add(pd.domain);
         if (pd.kind === 'signal-out' && !pd.relay) driven = true;
@@ -151,6 +151,9 @@ const snap = (v) => Math.round(v / 10) * 10;
 function lroute(a, b) { return a.x === b.x || a.y === b.y ? [] : [{ x: a.x, y: b.y }]; }
 const orthogonal = (pts) => pts.every((p, i) => i === 0 || p.x === pts[i - 1].x || p.y === pts[i - 1].y);
 
+/** Port ids of a component (empty when its parameters do not give a valid port list yet). */
+const portIds = (registry, c) => { try { return componentPorts(registry, c).map((p) => p.id); } catch { return []; } };
+
 /**
  * Ajusta um diagrama (JSON do editor) às interfaces atuais dos submodelos: instâncias de tipos removidos saem (com seus fios),
  * parâmetros inexistentes caem e os novos recebem o valor padrão, fios em portas inexistentes são removidos e fios que deixariam de ser
@@ -158,7 +161,7 @@ const orthogonal = (pts) => pts.every((p, i) => i === 0 || p.x === pts[i - 1].x 
  */
 export function reconcileDiagram(diagram, registry) {
   if (!isObj(diagram) || !Array.isArray(diagram.components)) return diagram;
-  const d = clone(diagram);
+  const d = migrateAliases(clone(diagram), registry);
   const dropped = new Set();
   d.components = d.components.filter((c) => {
     if (!subKeyOf(c.type) && registry.hasType(c.type)) return true;
@@ -167,7 +170,7 @@ export function reconcileDiagram(diagram, registry) {
     c.params = Object.fromEntries(Object.entries(t.params).map(([k, s]) => [k, Object.hasOwn(c.params ?? {}, k) ? c.params[k] : s.default]));
     return true;
   });
-  const hasPort = (e) => e.componentId === undefined || (!dropped.has(e.componentId) && d.components.some((c) => c.id === e.componentId && registry.getType(c.type).ports.some((p) => p.id === e.portId)));
+  const hasPort = (e) => e.componentId === undefined || (!dropped.has(e.componentId) && d.components.some((c) => c.id === e.componentId && portIds(registry, c).includes(e.portId)));
   d.wires = (d.wires ?? []).filter((w) => hasPort(w.from) && hasPort(w.to));
   const st = { ...d, domain: d.domain ?? 'fastsim' };
   for (const w of d.wires) {

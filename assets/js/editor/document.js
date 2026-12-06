@@ -150,18 +150,11 @@ export const labelKey = (descriptor, value) => descriptor.netLabel.caseSensitive
 
 // ---------- type descriptors and domain packages (registry contract) ----------
 
-/**
- * Validate and normalize a type descriptor.
- * {prefix, label?, interface?, status?, hiddenByDefault?, ports:[{id,kind,domain,label?,side?,offset?}], params?:{name:{type,unit?,default,min?,max?,options?}}}
- */
-export function validateTypeDescriptor(type, domainId, d) {
-  const where = `tipo ${type}`;
-  if (!TYPE_RE.test(type)) fail('invalid-descriptor', `Nome de tipo inválido "${type}".`);
-  if (!isObj(d)) fail('invalid-descriptor', `${where}: descritor deve ser objeto.`);
-  if (typeof d.prefix !== 'string' || !/^[A-Za-z][A-Za-z0-9]*$/.test(d.prefix)) fail('invalid-descriptor', `${where}: prefix de id obrigatório (letras/dígitos, sem "_").`);
-  if (!Array.isArray(d.ports)) fail('invalid-descriptor', `${where}: ports deve ser array.`);
+/** Validate and normalize a port list of a type descriptor (frozen copies). */
+function normalizePorts(list, where) {
+  if (!Array.isArray(list)) fail('invalid-descriptor', `${where}: ports deve ser array.`);
   const seen = new Set();
-  const ports = d.ports.map((p) => {
+  return Object.freeze(list.map((p) => {
     if (!isObj(p) || typeof p.id !== 'string' || !NAME_RE.test(p.id)) fail('invalid-descriptor', `${where}: id de porta inválido.`);
     if (seen.has(p.id)) fail('invalid-descriptor', `${where}: porta duplicada "${p.id}".`);
     seen.add(p.id);
@@ -174,10 +167,46 @@ export function validateTypeDescriptor(type, domainId, d) {
     if (p.label !== undefined) out.label = p.label;
     if (p.relay === true) out.relay = true;   // port of a net-label component that only relays a net (goto/from): not counted as a signal driver
     return Object.freeze(out);
-  });
+  }));
+}
+/** Call a descriptor's ports function; a failure becomes an EditorError ('invalid-param' unless it already is one). */
+function callPortsFn(fn, params, where, code = 'invalid-descriptor') {
+  try { return fn(params); } catch (e) { if (e instanceof EditorError) throw e; return fail(code, `${where}: ${e.message}`); }
+}
+/** portsFor(params) of a dynamic descriptor: normalized, frozen and cached per params object (states are immutable, so identity is a sound key). */
+function dynamicPortsFor(fn, where) {
+  const cache = new WeakMap();
+  return (params) => {
+    if (isObj(params) && cache.has(params)) return cache.get(params);
+    const out = normalizePorts(callPortsFn(fn, params, where, 'invalid-param'), where);
+    if (isObj(params)) cache.set(params, out);
+    return out;
+  };
+}
+/** Ports of a component of descriptor `d` with parameters `params`: the descriptor's own list, or portsFor(params) when ports depend on parameters. */
+export const descriptorPorts = (d, params) => d.dynamicPorts ? d.portsFor(params ?? {}) : d.ports;
+/** Ports (without position) of a component: descriptorPorts of its type. */
+export const componentPorts = (registry, c) => descriptorPorts(registry.getType(c.type), c.params);
+
+/**
+ * Validate and normalize a type descriptor.
+ * {prefix, label?, interface?, status?, hiddenByDefault?, ports:[{id,kind,domain,label?,side?,offset?}] | (params) => ports, params?:{name:{type,unit?,default,min?,max?,options?}}}
+ */
+export function validateTypeDescriptor(type, domainId, d) {
+  const where = `tipo ${type}`;
+  if (!TYPE_RE.test(type)) fail('invalid-descriptor', `Nome de tipo inválido "${type}".`);
+  if (!isObj(d)) fail('invalid-descriptor', `${where}: descritor deve ser objeto.`);
+  if (typeof d.prefix !== 'string' || !/^[A-Za-z][A-Za-z0-9]*$/.test(d.prefix)) fail('invalid-descriptor', `${where}: prefix de id obrigatório (letras/dígitos, sem "_").`);
+  const portsFn = typeof d.ports === 'function' ? d.ports : null;
+  if (!portsFn && !Array.isArray(d.ports)) fail('invalid-descriptor', `${where}: ports deve ser array ou função (params) => array.`);
   const params = {};
   if (d.params !== undefined && !isObj(d.params)) fail('invalid-descriptor', `${where}: params deve ser objeto.`);
   for (const [n, s] of Object.entries(d.params ?? {})) params[n] = Object.freeze(normalizeParamSchema(n, s, where));
+  // Parameter-dependent ports (docs/VISUAL-EDITOR.md "Portas dependentes de parâmetros"): `ports` may be a pure function (params) => port list.
+  // `ports` of the normalized descriptor is then the list for the DEFAULT parameters (palette, thumbnails, legacy consumers) and `portsFor(params)`
+  // gives the ports of a component. Port ids must be stable between counts (a port that exists in both lists keeps its id).
+  const ports = normalizePorts(portsFn ? callPortsFn(portsFn, Object.fromEntries(Object.entries(params).map(([n, sc]) => [n, sc.default])), where) : d.ports, where);
+  const portsFor = portsFn ? dynamicPortsFor(portsFn, where) : null;
   if (d.label !== undefined && typeof d.label !== 'string') fail('invalid-descriptor', `${where}: label deve ser texto.`);
   if (d.interface !== undefined && typeof d.interface !== 'boolean') fail('invalid-descriptor', `${where}: interface deve ser booleano.`);
   if (d.status !== undefined && (typeof d.status !== 'string' || !d.status)) fail('invalid-descriptor', `${where}: status deve ser texto não vazio.`);
@@ -204,7 +233,7 @@ export function validateTypeDescriptor(type, domainId, d) {
   return Object.freeze({
     type, domainId, prefix: d.prefix, label: d.label ?? type, interface: d.interface === true,
     status: d.status ?? 'ready', hiddenByDefault: d.hiddenByDefault === true,
-    ports: Object.freeze(ports), params: Object.freeze(params), pivot, ...(netLabel ? {netLabel} : {}), ...(variants ? {variants} : {}), ...(d.annotation === true ? {annotation: true} : {}), ...(d.fixedLabel === true ? {fixedLabel: true} : {}),
+    ports, ...(portsFor ? {dynamicPorts: true, portsFor} : {}), params: Object.freeze(params), pivot, ...(netLabel ? {netLabel} : {}), ...(variants ? {variants} : {}), ...(d.annotation === true ? {annotation: true} : {}), ...(d.fixedLabel === true ? {fixedLabel: true} : {}),
     // linked parameters: derive(paramsAfterChange, changedName) -> {set:{name:value}} | {error:message} | {} (pure; applied by setParam)
     ...(typeof d.derive === 'function' ? {derive: d.derive} : {}),
     // partner link drawn by the view between two components of this type: {param: name of the parameter holding the partner's id, label: name of the parameter shown on the link}
@@ -230,23 +259,43 @@ export function validateDomainPackage(pkg) {
     const nd = validateTypeDescriptor(name, pkg.id, d);
     types[name] = nd;
   }
+  // aliases: {oldType: {type, params?}}: names of types that no longer exist as such; documents that use them are migrated on load (fromJSON) to
+  // `type` with `params` overriding the saved ones. The alias is not a registered type (hidden from palettes and typeNames).
+  const aliases = {};
+  if (pkg.aliases !== undefined && !isObj(pkg.aliases)) fail('invalid-package', `Pacote ${pkg.id}: aliases deve ser objeto.`);
+  for (const [name, a] of Object.entries(pkg.aliases ?? {})) {
+    if (!TYPE_RE.test(name) || own(types, name)) fail('invalid-package', `Pacote ${pkg.id}: alias "${name}" inválido ou igual a um tipo.`);
+    if (!isObj(a) || !own(types, a.type)) fail('invalid-package', `Pacote ${pkg.id}: alias "${name}" deve apontar para um tipo do pacote.`);
+    const params = a.params ?? {};
+    if (!isObj(params)) fail('invalid-package', `Pacote ${pkg.id}: alias "${name}": params deve ser objeto.`);
+    for (const [k, v] of Object.entries(params)) {
+      if (!own(types[a.type].params, k)) fail('invalid-package', `Pacote ${pkg.id}: alias "${name}": parâmetro desconhecido "${k}".`);
+      checkParamValue(types[a.type].params[k], k, v, 'invalid-package');
+    }
+    aliases[name] = Object.freeze({type: a.type, params: Object.freeze({...params})});
+  }
   return {id: pkg.id, types, connectionRules: pkg.connectionRules, serialize: pkg.serialize, parse: pkg.parse,
-    validateComponentName: pkg.validateComponentName, legacy: pkg.legacy};
+    validateComponentName: pkg.validateComponentName, legacy: pkg.legacy, aliases};
 }
 
 /** Registry of domain packages; type names are unique across the registry. */
 export function createRegistry(packages = []) {
-  const pkgs = new Map(), types = new Map();
+  const pkgs = new Map(), types = new Map(), aliases = new Map();
   const registry = {
     register(pkg) {
       const v = validateDomainPackage(pkg);
       if (pkgs.has(v.id)) fail('duplicate-package', `Pacote "${v.id}" já registrado.`);
       for (const t of Object.keys(v.types)) if (types.has(t)) fail('duplicate-type', `Tipo "${t}" já registrado por "${types.get(t).domainId}".`);
+      for (const a of Object.keys(v.aliases)) if (types.has(a) || aliases.has(a)) fail('duplicate-type', `Alias "${a}" já registrado.`);
+      for (const t of Object.keys(v.types)) if (aliases.has(t)) fail('duplicate-type', `Tipo "${t}" já é alias de outro pacote.`);
       pkgs.set(v.id, v);
       for (const [t, d] of Object.entries(v.types)) types.set(t, d);
+      for (const [a, x] of Object.entries(v.aliases)) aliases.set(a, x);
       return registry;
     },
     hasType: (t) => types.has(t),
+    /** {type, params} an old type name migrates to on load, or null. */
+    resolveAlias: (t) => aliases.get(t) ?? null,
     getType(t) {
       const d = types.get(t);
       if (!d) fail('unknown-type', `Tipo desconhecido "${t}".`, {type: t});
@@ -356,7 +405,7 @@ export const transformVector = (v, rotation, mirror) => transformPoint(v, rotati
 
 export function portsOf(registry, component) {
   const d = registry.getType(component.type);
-  return d.ports.map((p) => ({...p, componentId: component.id,
+  return descriptorPorts(d, component.params).map((p) => ({...p, componentId: component.id,
     position: transformPoint(p.offset, component.rotation, component.mirror, component.position),
     dir: transformVector(localPortDir(d, p), component.rotation, component.mirror)}));
 }
@@ -402,7 +451,7 @@ export function normalizeEndpoint(state, registry, e) {
   if ('componentId' in e || 'portId' in e) {
     const c = state.components.find((x) => x.id === e.componentId);
     if (!c) fail('unknown-component', `Componente "${e.componentId}" inexistente.`, e);
-    if (!registry.getType(c.type).ports.some((p) => p.id === e.portId)) fail('unknown-port', `Porta "${e.portId}" inexistente em ${c.id} (${c.type}).`, e);
+    if (!componentPorts(registry, c).some((p) => p.id === e.portId)) fail('unknown-port', `Porta "${e.portId}" inexistente em ${c.id} (${c.type}).`, e);
     return {componentId: e.componentId, portId: e.portId};
   }
   if ('junctionId' in e) {
@@ -416,8 +465,8 @@ export function normalizeEndpoint(state, registry, e) {
 export function endpointPosition(state, registry, e) {
   if (e.componentId !== undefined) {
     const c = state.components.find((x) => x.id === e.componentId);
-    const d = c && registry.hasType(c.type) ? registry.getType(c.type) : null;
-    const p = d?.ports.find((q) => q.id === e.portId);
+    let p = null;
+    try { p = c && registry.hasType(c.type) ? componentPorts(registry, c).find((q) => q.id === e.portId) : null; } catch { p = null; }
     return p ? transformPoint(p.offset, c.rotation, c.mirror, c.position) : null;
   }
   if (e.junctionId !== undefined) { const j = state.junctions.find((x) => x.id === e.junctionId); return j ? {x: j.position.x, y: j.position.y} : null; }
@@ -550,6 +599,7 @@ export function validateState(state, registry) {
     if (own(c, 'display')) checkDisplay(c.display, c.id);
     const full = resolveParams(d, c.params);
     for (const k of Object.keys(full)) if (!own(c.params, k)) fail('invalid-param', `${c.id}: parâmetro "${k}" ausente.`);
+    if (d.dynamicPorts) try { d.portsFor(c.params); } catch (e) { fail('invalid-param', `${c.id}: ${e.message}`, {id: c.id}); }
   }
   const jids = new Set();
   for (const j of state.junctions) {
@@ -600,7 +650,7 @@ export function checkConnection(state, registry, a, b) {
         if (x && y && [x, y].sort().join('|') === pk) return {ok: false, code: 'duplicate-wire', reason: 'Já existe fio entre estes dois pontos.'};
       }
     }
-    const pd = (e) => { const c = state.components.find((x) => x.id === e.componentId); return {c, p: registry.getType(c.type).ports.find((q) => q.id === e.portId)}; };
+    const pd = (e) => { const c = state.components.find((x) => x.id === e.componentId); return {c, p: componentPorts(registry, c).find((q) => q.id === e.portId)}; };
     if (from.componentId !== undefined && to.componentId !== undefined) {
       const A = pd(from), B = pd(to);
       const r = checkPortCompatibility(A.p, B.p);
@@ -807,6 +857,21 @@ function fillMissingParams(data, registry) {
   });
   return {...data, components};
 }
+/**
+ * Components whose type is a package alias (package.aliases) become the base type, with the alias params over the saved ones
+ * (e.g. `mux4` -> `mux` {n: 4}). Port ids are unchanged by the alias contract, so wires need no rewrite. Returns `data` itself when nothing changes.
+ */
+export function migrateAliases(data, registry) {
+  if (!isObj(data) || !Array.isArray(data.components) || typeof registry.resolveAlias !== 'function') return data;
+  let changed = false;
+  const components = data.components.map((c) => {
+    const a = isObj(c) && typeof c.type === 'string' && !registry.hasType(c.type) ? registry.resolveAlias(c.type) : null;
+    if (!a) return c;
+    changed = true;
+    return {...c, type: a.type, params: {...(isObj(c.params) ? c.params : {}), ...a.params}};
+  });
+  return changed ? {...data, components} : data;
+}
 /** Parse (string or object), validate and build a document. Throws EditorError with explicit reasons. */
 export function fromJSON(input, registry) {
   let data = input;
@@ -818,7 +883,7 @@ export function fromJSON(input, registry) {
   if (data.version === undefined) fail('missing-version', 'Campo version ausente.');
   if (!registry || typeof registry.getType !== 'function') fail('invalid-registry', 'registry obrigatório.');
   if (MIGRATABLE_VERSIONS.includes(data.version)) data = migrateToCurrent(data, registry);
-  data = fillMissingParams(data, registry);
+  data = fillMissingParams(migrateAliases(data, registry), registry);
   const {format, ...rest} = data;
   const state = {version: rest.version, domain: rest.domain ?? null, components: rest.components, junctions: rest.junctions ?? [],
     wires: rest.wires, meta: rest.meta ?? {}, counters: rest.counters ?? {component: {}, wire: 0, junction: 0}};

@@ -32,8 +32,9 @@ const SIDE_WORD = Object.fromEntries(Object.entries(SIDES).map(([w, s]) => [s, w
 const SIM_KEYS = ['tStop', 'dt', 'decimation', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter', 'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit'];
 const SIM_BOOL = new Set(['switchingEvents', 'autoDecimation']);
 /** Extra (structural or engine-only) parameters of types whose descriptors do not list them. */
-const EXTRA_PARAMS = { mux: ['n'], demux: ['n'], script: ['nin', 'nout'], quantizer: ['dtype'] };
+const EXTRA_PARAMS = { quantizer: ['dtype'] };
 const STRUCTURAL = ['signs', 'n', 'nin', 'nout'];
+const COUNTS = ['n', 'nin', 'nout'];
 
 /* ----------------------------- messages (en, pt-BR, es) ----------------------------- */
 const MSG = {
@@ -170,7 +171,8 @@ const paramValueOf = (p) => (isObj(p) ? p.value : p);
 function builtinSpec(type, given = {}) {
   const d = DESC[type];
   if (!d) return null;
-  const defaults = Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]));
+  // port counts (n, nin, nout) have no textual default: the text always states them (the simulator's own default differs from the editor's for `script`)
+  const defaults = Object.fromEntries(Object.entries(d.params).filter(([k]) => !COUNTS.includes(k)).map(([k, s]) => [k, s.default]));
   const params = [...Object.keys(d.params), ...(EXTRA_PARAMS[type] ?? []).filter((k) => !(k in d.params))];
   const struct = {};
   for (const k of STRUCTURAL) if (given[k] !== undefined) struct[k] = given[k];

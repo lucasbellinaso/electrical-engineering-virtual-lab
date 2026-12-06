@@ -166,7 +166,7 @@ function subSymbol(component, spec, doc) {
 export function fastsimSymbolRenderer(component, {document: doc = document} = {}) {
   const sub = getSubSpec(component.type);
   if (sub) return subSymbol(component, sub, doc);
-  const spec = getSpec(component.type);
+  const spec = getSpec(component.type, component.params);
   if (!spec) throw new RangeError('Unknown fastsim type: ' + component.type);
   if (spec.netLabel) return labelSymbol(component, spec, doc);
   const {W, H} = spec, p = component.params ?? {}, g = mk(doc, 'g', {'data-sym': spec.sym});
@@ -207,19 +207,20 @@ function blockBody(ctx, spec, component) {
   if (sym === 'gain') {
     path(`M0 20H14M66 20H80M14 4V${H - 4}L66 ${H / 2}Z`); text(short(ctx.p.K, 6), 32, 'mid', 12); return;
   }
-  if (sym === 'sum' || sym === 'sum3' || sym === 'sum4' || sym === 'product') {
-    const r = H / 2 - 10, cx = W / 2, cy = H / 2, edge = (y) => +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
-    add('circle', {cx, cy, r, fill: 'none'});
+  if (sym === 'sum' || sym === 'product') {
+    // circle up to 4 inputs; taller blocks (5..16 inputs) use a rounded rectangle, so the body stays inside the block's width
+    const boxed = H > 100, r = boxed ? 0 : H / 2 - 10, cx = W / 2, cy = H / 2, edge = (y) => boxed ? 10 : +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
+    if (boxed) add('rect', {x: 10, y: 5, width: W - 20, height: H - 10, rx: 8, fill: 'none'}); else add('circle', {cx, cy, r, fill: 'none'});
     for (const [i, q] of ins.entries()) {
       const e = edge(q.offset.y); path(`M0 ${q.offset.y}H${e}`);
       if (sym !== 'product') text(ctx.p.signs?.[i] === '-' ? '−' : '+', e + 7, q.offset.y - 6, 10);
     }
-    path(`M${cx + r} ${cy}H${W}`);
+    path(`M${boxed ? W - 10 : cx + r} ${cy}H${W}`);
     if (sym === 'product') text('×', cx, cy, 16);
     else text('Σ', cx, cy, 15);
     return;
   }
-  const bx = sym === 'mux' || sym.startsWith('mux') || sym.startsWith('demux') || sym === 'demux' ? [W / 2 - 5, W / 2 + 5] : [10, W - 10];
+  const bx = sym === 'mux' || sym === 'demux' ? [W / 2 - 5, W / 2 + 5] : [10, W - 10];
   const leads = [...ins.map((q) => `M0 ${q.offset.y}H${bx[0]}`), ...outs.map((q) => `M${bx[1]} ${q.offset.y}H${W}`)].join('');
   if (leads) path(leads);
   add('rect', {x: bx[0], y: 5, width: bx[1] - bx[0], height: H - 10, fill: 'none', 'class': sym.includes('mux') ? 'fs-bar' : ''});

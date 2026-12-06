@@ -167,6 +167,26 @@ A barra de ferramentas tem três botões antes de "Exemplo":
 
 Nada é enviado a servidor: são downloads e seletor de arquivo do navegador.
 
+## Portas dependentes de parâmetros (`ports` como função, `aliases`)
+
+Alguns blocos têm um número variável de portas (soma com N entradas, mux, script com N entradas e M saídas). Em vez de um tipo por contagem, o descritor pode declarar
+`ports` como **função pura dos parâmetros**: `ports: (params) => [{id, kind, domain, offset, …}]`. O descritor normalizado mantém `ports` = lista para os parâmetros
+*padrão* (paleta, miniaturas, consumidores antigos), marca `dynamicPorts: true` e expõe `portsFor(params)`; `descriptorPorts(d, params)` e `componentPorts(registry, c)` dão as
+portas de um componente (com cache por objeto `params`, que é imutável). Descritores com `ports` em array não mudam: nada no domínio analógico foi alterado.
+
+- **Contrato.** A função recebe os parâmetros já validados e pode lançar `Error` para valores sem portas válidas (o texto de `signs`, por exemplo): vira `invalid-param`
+  em `setParam` e em `validateState`/`fromJSON`. Ids de porta devem ser estáveis entre contagens (`u1..un`): uma porta que existe nas duas listas mantém os fios.
+- **Núcleo.** `portsOf`, `computeNets`, `normalizeEndpoint` (`unknown-port` para a 4ª entrada de um `n = 3`), `checkConnection`, `endpointPosition`, `joinPortsToWires` e a
+  validação do estado usam as portas do componente. A vista usa `doc.ports(id)` (a posição já vem da lista dinâmica) e o desenhista de símbolos recebe o componente, então o
+  bloco cresce com as portas (`getSpec(type, params)` no domínio `fastsim`).
+- **Comando.** `setParam` de um parâmetro que muda as portas, num único passo de desfazer: os fios ligados às portas que **somem** são removidos (junções tidied, como em
+  `convertComponentType`), os demais acompanham as portas que se moveram (rubber band). Desfazer devolve o estado exato anterior. O inspetor não precisa de código
+  próprio: aplicar o campo (`n`, `signs`, `nin`, `nout`) chama `setParam` e a vista é redesenhada.
+- **Aliases de pacote.** `pkg.aliases = {nomeAntigo: {type, params?}}` registra nomes de tipos que deixaram de existir como tal (ocultos: `hasType` é falso, não entram em
+  `typeNames` nem na paleta; `registry.resolveAlias(nome)` os resolve). `fromJSON` (`migrateAliases`) troca o tipo pelo tipo base e sobrepõe `params` aos salvos; os ids de
+  porta devem ser iguais, de modo que os fios não são reescritos. Parâmetros novos de um tipo existente devem usar `since: true` para que arquivos antigos recebam o padrão.
+- Usado por `fastsim` (`sum`, `product`, `mux`, `demux`, `script`; `docs/FAST-SIM.md`, seção 4). Testes: `tests/editor-dynamic-ports.test.mjs`, `tests/fastsim-count-params.test.mjs`.
+
 ## Fontes dependentes (E e G)
 
 Dois componentes em forma de losango, com quatro pinos (saída o+/o-, controle c+/c-):

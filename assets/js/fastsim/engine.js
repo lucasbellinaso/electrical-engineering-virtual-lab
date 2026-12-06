@@ -9,7 +9,7 @@
  * @module fastsim/engine
  */
 import { BLOCKS, sigLength } from './blocks.js';
-import { igbtConductionLoss, switchingEnergy } from './devices.js';
+import { igbtConductionLoss, switchingEnergy, thermalParams, THERMAL_BIN } from './devices.js';
 
 /** Limite de números gravados (amostras × larguras) por simulação, ~400 MB em Float64. */
 export const MAX_RECORDED = 5e7;
@@ -52,7 +52,7 @@ export function simulate(plan, { scriptHost, onProgress, signal, onLog } = {}) {
   const st = {};
   let xe, ue, ye, yePrev, sw, xm, um, ym, xt, ut, yt;
   if (E) {
-    st.e = E.net.stepper(dt, { cacheLimit: sim.cacheLimit, maxSwitchIter: sim.maxSwitchIter, tauQuant: sim.eventQuant, eventCacheLimit: sim.eventCacheLimit });
+    st.e = E.net.stepper(dt, { cacheLimit: sim.cacheLimit, maxSwitchIter: sim.maxSwitchIter, tauQuant: sim.eventQuant, eventCacheLimit: sim.eventCacheLimit, locateDiodes: !!sim.switchingEvents, binWidth: THERMAL_BIN });
     xe = E.net.x0(); ue = new Float64Array(E.net.nu); ye = new Float64Array(E.net.ny); yePrev = new Float64Array(E.net.ny);
     sw = new Uint8Array(E.net.switchIds.length);
   }
@@ -61,6 +61,15 @@ export function simulate(plan, { scriptHost, onProgress, signal, onLog } = {}) {
   if (T) { st.t = T.net.stepper(dtt, { cacheLimit: sim.cacheLimit, maxSwitchIter: sim.maxSwitchIter }); xt = T.net.x0(); ut = new Float64Array(T.net.nu); yt = new Float64Array(T.net.ny); }
   const motors = E ? E.motors.map((m) => ({ m, st: m.motor.initialState(), i: new Array(m.motor.nph ?? 3).fill(0), te: 0 })) : [];
   const igbts = E ? E.igbts.map((q) => ({ q, e: 0, gPrev: 0, p: q.p, P: 0, iEnd: 0, vEnd: 0 })) : [];
+  /* realimentação térmica→elétrica (docs/FAST-SIM.md seção 8): parâmetros em função de Tj, atualizados só nos passos térmicos */
+  const thermIg = igbts.filter((g) => g.q.th && g.q.tjSig !== undefined);
+  const applyThermal = () => {
+    for (const g of thermIg) {
+      const r = thermalParams(g.q.th, g.q.p, sigs[g.q.tjSig][0]);
+      g.p = r.p;   // perdas; o plano (g.q.p) guarda os valores nominais
+      if (g.q.th.alphaR !== 0 || g.q.th.kVf !== 0) st.e.setDeviceBins(g.q.id, r.rBin, r.vBin);
+    }
+  };
   let teAcc = 0, teCount = 0;
 
   const evalSignals = () => { for (let i = 0; i < inst.length; i++) { const b = inst[i]; b.B.output(b.state, b.ins, b.outs, c); } };
@@ -100,12 +109,13 @@ export function simulate(plan, { scriptHost, onProgress, signal, onLog } = {}) {
   /* eventos de comutação dentro do passo (simulation.switchingEvents): instantes exatos de pwm/compare propagados às chaves */
   const evMode = !!sim.switchingEvents && !!E && sw.length > 0;
   const evq = [];
-  let evBlocks = [], fanBlocks = [], breakers = [], nEvents = 0;
+  let evBlocks = [], fanBlocks = [], breakers = [], exts = [], nEvents = 0;
   const evSets = [], sampObj = [];
   const makeSet = () => {
     const sg = sigs.slice();   // alias dos sinais reais; saídas dos blocos puros ganham vetores próprios (valores em t+τ)
     for (const b of fanBlocks) for (const i of b.pb.outSig) sg[i] = new Float64Array(sigs[i].length);
-    return { fan: fanBlocks.map((b) => ({ b, ins: b.pb.inSig.map((i) => sg[i]), outs: b.pb.outSig.map((i) => sg[i]) })), ev: evBlocks.map((b) => b.pb.inSig.map((i) => sg[i])) };
+    for (const e of exts) sg[e.i] = new Float64Array(sigs[e.i].length);
+    return { ext: exts.map((e) => sg[e.i]), fan: fanBlocks.map((b) => ({ b, ins: b.pb.inSig.map((i) => sg[i]), outs: b.pb.outSig.map((i) => sg[i]) })), ev: evBlocks.map((b) => b.pb.inSig.map((i) => sg[i])) };
   };
   const emitters = [];
   if (evMode) {
@@ -140,6 +150,10 @@ export function simulate(plan, { scriptHost, onProgress, signal, onLog } = {}) {
     }
     fanBlocks = inst.filter((b) => need.has(b));
     breakers = fanBlocks.filter((b) => b.B.breaks);
+    // sinais de blocos com estado e dinâmica contínua (integrator, tf) que alimentam a cadeia: extrapolação linear (anterior, atual) em vez de ZOH
+    const extSet = new Set();
+    for (const b of [...fanBlocks, ...evBlocks]) for (const sg of b.pb.inSig) { const d = drv.get(sg); if (d && !d.b.B.pure && d.b.B.extrap) extSet.add(sg); }
+    exts = [...extSet].map((i) => ({ i, prev: new Float64Array(sigs[i].length), has: false }));
     evBlocks.forEach((b) => {
       emitters.push((port, elem, tau, v) => {
         const list = b.tg.get(port * 1048576 + elem);
@@ -160,6 +174,10 @@ export function simulate(plan, { scriptHost, onProgress, signal, onLog } = {}) {
     times.push(dt);
     for (let j = 1; j <= times.length; j++) {
       const set = (evSets[j] ??= makeSet()), c2 = { t: t + times[j - 1], k: c.k + 1, dt, dry: false };
+      for (let q = 0; q < exts.length; q++) {   // x(t+τ) ≈ x_k + (x_k − x_{k−1})·τ/dt
+        const e = exts[q], v = set.ext[q], cur = sigs[e.i], r = e.has ? times[j - 1] / dt : 0;
+        for (let n = 0; n < v.length; n++) v[n] = cur[n] + (cur[n] - e.prev[n]) * r;
+      }
       for (const f of set.fan) f.b.B.output(f.b.state, f.ins, f.outs, c2);
     }
     for (let bi = 0; bi < evBlocks.length; bi++) {
@@ -168,6 +186,7 @@ export function simulate(plan, { scriptHost, onProgress, signal, onLog } = {}) {
       for (let j = 1; j <= times.length; j++) { const o = (arr[j] ??= { tau: 0, ins: null }); o.tau = times[j - 1]; o.ins = evSets[j].ev[bi]; }
       evBlocks[bi].B.events(evBlocks[bi].state, arr, c, emitters[bi]);
     }
+    for (const e of exts) { e.prev.set(sigs[e.i]); e.has = true; }
   };
   /** Perdas por sub-intervalo (modo de eventos): condução pela regra do trapézio; energias de comutação nas transições de porta. */
   const lossHook = (h, y0, y1, swn) => {
@@ -191,6 +210,7 @@ export function simulate(plan, { scriptHost, onProgress, signal, onLog } = {}) {
   if (M) { fillMech(); st.m.output(xm, um, ym); readSensors(M.sensors, ym); for (let k = 0; k < motors.length; k++) sigs[motors[k].m.wmSig][0] = ym[M.motors[k].wOut]; }
   if (T) { fillTherm(); st.t.output(xt, ut, yt); readSensors(T.sensors, yt); }
   if (E) { for (const mo of motors) if (mo.m.thetaSig !== undefined) sigs[mo.m.thetaSig][0] = mo.m.motor.angle(mo.st); }
+  applyThermal();
   if (E) { fillElec(0); st.e.output(xe, ue, ye, sw); readSensors(E.sensors, ye); yePrev.set(ye); for (let g = 0; g < igbts.length; g++) { const q = igbts[g]; q.gPrev = sw[q.q.gate]; q.iEnd = ye[q.q.iOut]; q.vEnd = ye[q.q.vOut]; } }
   if (E && onLog) { try { const tc = E.net.timeConstants(sw); log(`electrical: τmin=${fmtT(tc.tauMin)}, τmax=${fmtT(tc.tauMax)} (initial topology), dt/τmin=${Number((dt / tc.tauMin).toPrecision(3))}`); } catch { /* informativo */ } }
 
@@ -251,7 +271,7 @@ export function simulate(plan, { scriptHost, onProgress, signal, onLog } = {}) {
     } else if (!M && (k + 1) % mechDec === 0) { teCount = 0; }
     if ((k + 1) % thDec === 0) {
       for (let g = 0; g < igbts.length; g++) { igbts[g].P = igbts[g].e / dtt; igbts[g].e = 0; sigs[igbts[g].q.plossSig][0] = igbts[g].P; }
-      if (T) { fillTherm(); st.t.step(xt, ut, null, yt); readSensors(T.sensors, yt); }
+      if (T) { fillTherm(); st.t.step(xt, ut, null, yt); readSensors(T.sensors, yt); applyThermal(); }
     }
   }
   if (onProgress) onProgress(1);
@@ -272,5 +292,5 @@ export function simulate(plan, { scriptHost, onProgress, signal, onLog } = {}) {
   let topologies = 0, hits = 0, misses = 0;
   for (const s of Object.values(st)) { const a = s.stats(); topologies += a.topologies; hits += a.cacheHits; misses += a.cacheMisses; }
   const scriptCalls = inst.reduce((a, b) => a + (b.type === 'script' ? b.state.calls : 0), 0);
-  return { t, signals: signalsOut, stats: { mechDecimation: mechDec, thermalDecimation: thDec, steps: N, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode, events: nEvents } };
+  return { t, signals: signalsOut, stats: { mechDecimation: mechDec, thermalDecimation: thDec, steps: N, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode, events: nEvents, diodeSplits: st.e ? st.e.stats().diodeSplits : 0 } };
 }

@@ -34,6 +34,33 @@ export function switchingEnergy(kind, v, i, p) {
   return E * (Math.abs(v) / Vref) * (Math.abs(i) / Iref);
 }
 
+/* ------------------- IGBT/MOSFET: dependência da temperatura de junção ------------------- */
+
+/** Largura relativa do bin de quantização de Ron e Vf (1 %): Ron só muda a rede (e o cache de topologias) em múltiplos dela. */
+export const THERMAL_BIN = 0.01;
+
+/**
+ * Parâmetros do dispositivo na temperatura de junção `Tj` (°C), linear em ΔT = Tj − Tref (docs/FAST-SIM.md seção 8):
+ *   Ron(Tj) = Ron (1 + αR ΔT)  (também rce e rf),  Vce0(Tj) = Vce0 + kVce0 ΔT,  Vf(Tj) = Vf + kVf ΔT,  E(Tj) = E (1 + αE ΔT)  (Eon, Eoff, Err).
+ * Os fatores da rede (Ron e Vf) são quantizados em bins relativos de `THERMAL_BIN`: `rBin = round(αR ΔT / bin)`, `vBin = round((Vf(Tj)/Vf − 1)/bin)`,
+ * `fR = 1 + bin·rBin` (≥ 0,1), e os parâmetros de perda usam os mesmos fatores quantizados (consistência com a dissipação na rede); Vce0 e E usam o valor exato.
+ * @param {{alphaR?:number, kVce0?:number, kVf?:number, alphaE?:number, Tref?:number}} th  coeficientes (padrão 0 ⇒ sem dependência) e Tref (°C, padrão 25)
+ * @param {object} p0  parâmetros nominais `{Vce0, rce, Vf, rf, Eon, Eoff, Err, Vref, Iref, ...}`  @param {number} Tj
+ * @returns {{rBin:number, vBin:number, fR:number, p:object}}
+ */
+export function thermalParams(th, p0, Tj) {
+  const dT = Tj - (th.Tref ?? 25);
+  const rBin = Math.max(Math.round((th.alphaR ?? 0) * dT / THERMAL_BIN), Math.ceil(-0.9 / THERMAL_BIN));
+  const fR = 1 + THERMAL_BIN * rBin;
+  const vfT = Math.max(0, p0.Vf + (th.kVf ?? 0) * dT);
+  const vBin = p0.Vf > 0 ? Math.max(Math.round((vfT / p0.Vf - 1) / THERMAL_BIN), -Math.floor(1 / THERMAL_BIN)) : 0;
+  const fE = Math.max(0, 1 + (th.alphaE ?? 0) * dT);
+  return {
+    rBin, vBin, fR,
+    p: { ...p0, Vce0: Math.max(0, (p0.Vce0 ?? 0) + (th.kVce0 ?? 0) * dT), rce: p0.rce * fR, rf: p0.rf * fR, Vf: p0.Vf * (1 + THERMAL_BIN * vBin), Eon: p0.Eon * fE, Eoff: p0.Eoff * fE, Err: p0.Err * fE },
+  };
+}
+
 /* ------------------------- Motor de indução (αβ) ------------------------- */
 
 const S3 = Math.sqrt(3);

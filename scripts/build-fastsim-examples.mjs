@@ -12,7 +12,7 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRegistry, fromJSON, computeNets, transformPoint } from '../assets/js/editor/document.js';
+import { createRegistry, fromJSON, computeNets, transformPoint, componentPorts } from '../assets/js/editor/document.js';
 import { fastsimDomain, getSpec } from '../assets/js/editor/domains/fastsim.js';
 import { createFastsimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
 
@@ -35,7 +35,7 @@ class Diagram {
     const d = registry.getType(type);
     const full = Object.fromEntries(Object.entries(d.params ?? {}).map(([k, s]) => [k, s.default]));
     for (const k of Object.keys(params)) if (!(k in full)) throw new Error(`${id}: parâmetro desconhecido ${k} em ${type}`);
-    const c = { id, type, domainId: d.domainId, position: { x, y }, rotation: rot, mirror, params: { ...full, ...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])) } };
+    const c = { id, type, domainId: d.domainId, position: { x, y }, rotation: rot, mirror, params: { ...full, ...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, d.params[k].type === 'integer' ? Number(v) : String(v)])) } };   // integer params (port counts) stay numbers, the rest is text
     if (this.byId.has(id)) throw new Error(`id duplicado ${id}`);
     this.comps.push(c); this.byId.set(id, c);
     return c;
@@ -65,12 +65,12 @@ class Diagram {
     return [...groups.values()].filter((g) => g.length > 1);
   }
   pinPos(ref) {
-    const [id, pid] = ref.split('.'), c = this.byId.get(id), p = registry.getType(c.type).ports.find((q) => q.id === pid);
+    const [id, pid] = ref.split('.'), c = this.byId.get(id), p = componentPorts(registry, c).find((q) => q.id === pid);
     if (!p) throw new Error(`pino inexistente ${ref}`);
     return transformPoint(p.offset, c.rotation, c.mirror, c.position);
   }
   bbox(c) {
-    const s = getSpec(c.type) ?? getSubSpec(c.type), pts = [[0, 0], [s.W, 0], [0, s.H], [s.W, s.H]].map(([x, y]) => transformPoint({ x, y }, c.rotation, c.mirror, c.position));
+    const s = getSpec(c.type, c.params) ?? getSubSpec(c.type), pts = [[0, 0], [s.W, 0], [0, s.H], [s.W, s.H]].map(([x, y]) => transformPoint({ x, y }, c.rotation, c.mirror, c.position));
     return { x0: Math.min(...pts.map((p) => p.x)), x1: Math.max(...pts.map((p) => p.x)), y0: Math.min(...pts.map((p) => p.y)), y1: Math.max(...pts.map((p) => p.y)) };
   }
 
@@ -91,7 +91,7 @@ class Diagram {
       const [i0, j0] = toCell({ x: b.x0, y: b.y0 }), [i1, j1] = toCell({ x: b.x1, y: b.y1 });
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) blocked[idx(i, j)] = 1;
       for (let j = j0 - 1; j <= j1 + 1; j++) for (let i = i0 - 1; i <= i1 + 1; i++) if (!blocked[idx(i, j)]) near[idx(i, j)] = 1;
-      for (const p of registry.getType(c.type).ports) {
+      for (const p of componentPorts(registry, c)) {
         const pos = transformPoint(p.offset, c.rotation, c.mirror, c.position), [i, j] = toCell(pos);
         const dl = Math.abs(pos.x - b.x0), dr = Math.abs(pos.x - b.x1), dt = Math.abs(pos.y - b.y0), db = Math.abs(pos.y - b.y1), m = Math.min(dl, dr, dt, db);
         if (m > 0) throw new Error(`${c.id}.${p.id}: pino fora da borda do símbolo`);
@@ -477,7 +477,7 @@ function buildInverterMotor() {
 
   /* control (left) */
   dg.place('CAR1', 'carrier', 40, 300, { params: { f: 'fsw', min: '-1', max: '1', phase: '180' } });
-  dg.place('SCR1', 'script6', 170, 520, { params: { fn: 'foc', Ts: 'Ts', state: 'Sfoc' } });
+  dg.place('SCR1', 'script', 170, 520, { params: { fn: 'foc', Ts: 'Ts', state: 'Sfoc', nin: 6, nout: 6 } });
   dg.place('K1', 'constant', 40, 680, { params: { value: 'Vdc' } });
   dg.place('RMP1', 'ramp', 40, 780, { params: { slope: 'slope', t0: 't_ref' } });
   dg.place('SAT1', 'saturation', 160, 780, { params: { lower: '0', upper: 'wmax' } });

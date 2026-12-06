@@ -51,6 +51,7 @@ export function portSpecs(type, params = {}) {
   const I = (id) => ({ id, dir: 'in' }), O = (id) => ({ id, dir: 'out' });
   switch (type) {
     case 'sum': return [...seq('u', String(params.signs ?? '+-').length).map(I), O('y')];
+    case 'product': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
     case 'mux': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
     case 'demux': return [I('u'), ...seq('y', structural(params, 'n', 2)).map(O)];
     case 'script': return [...seq('u', structural(params, 'nin', 1)).map(I), ...seq('y', structural(params, 'nout', 1)).map(O)];
@@ -510,10 +511,15 @@ export function compileModel(flat, resolved = {}, opts = {}) {
       case 'diode': E.elements.push({ id, kind: 'D', a: node(c, 'a'), b: node(c, 'k'), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf') }); break;
       case 'igbt': case 'mosfet': {
         const mos = t === 'mosfet', pc = mos ? 'd' : 'c', pe = mos ? 's' : 'e';
-        E.elements.push({ id, kind: 'IGBTD', a: node(c, pc), b: node(c, pe), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf') });
+        // dependência da temperatura de junção (opcional; coeficientes 0 = sem efeito; só com a porta j ligada): ver docs/FAST-SIM.md seção 8
+        const opt = (k) => (c.params[k] === undefined ? 0 : num(c, k));
+        const th = { alphaR: opt('alphaR'), kVce0: opt('kVce0'), kVf: opt('kVf'), alphaE: opt('alphaE'), Tref: c.params.Tref === undefined ? 25 : num(c, 'Tref') };
+        const thActive = c.ports.j !== undefined && (th.alphaR !== 0 || th.kVce0 !== 0 || th.kVf !== 0 || th.alphaE !== 0);
+        E.elements.push({ id, kind: 'IGBTD', a: node(c, pc), b: node(c, pe), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf'), tvar: thActive && (th.alphaR !== 0 || th.kVf !== 0) });
         E.gates = E.gates || {}; E.gates[id] = needSig(c, 'g');
         // MOSFET: mesma rede (canal Ron nos dois sentidos + diodo do corpo Vf/Ron); perda de condução i²·Ron (Vce0 = 0, rce = Ron)
         const q = { id, c, p: { Vce0: mos ? 0 : num(c, 'Vce0'), rce: mos ? num(c, 'Ron') : num(c, 'rce'), Vf: num(c, 'Vf'), rf: num(c, 'rf'), Eon: num(c, 'Eon'), Eoff: num(c, 'Eoff'), Err: num(c, 'Err'), Vref: num(c, 'Vref'), Iref: num(c, 'Iref'), ...(mos ? { mos: true } : {}) } };
+        if (thActive) q.th = th;
         q.plossSig = newSig(`${id}.Ploss`, 1); scalarSigs.push(q.plossSig); record([`${id}.Ploss`], q.plossSig);
         if (c.ports.j !== undefined) {
           const caseNode = node(c, 'j'), rjc = num(c, 'Rth_jc'), cj = c.params.Cth_j === undefined ? 0 : num(c, 'Cth_j');

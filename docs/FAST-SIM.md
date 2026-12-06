@@ -30,7 +30,7 @@ dispositivos; aqui os modelos são simplificados para velocidade, conforme o ite
   não se conectam diretamente no editor). Rede elétrica a cada `dt`; rede mecânica a cada
   `mechDecimation·dt`; rede térmica a cada `thermalDecimation·dt`, com potência injetada média no
   intervalo. Acoplamentos entre domínios (torque do motor, fonte de força contraeletromotriz,
-  perdas → fluxo térmico, temperatura → parâmetro) são entradas `u` mantidas constantes no passo
+  perdas → fluxo térmico, temperatura → parâmetro; este último só nos passos térmicos, ver "Dependência da temperatura" na seção 8) são entradas `u` mantidas constantes no passo
   da rede que as recebe (atraso de um passo do domínio mais lento; documentado como limitação).
 - **Blocos de sinal (causais).** Ordenação topológica; blocos com estado (integrador, FT contínua)
   quebram laços algébricos; laço algébrico sem estado → erro explícito. FTs contínuas são
@@ -38,7 +38,7 @@ dispositivos; aqui os modelos são simplificados para velocidade, conforme o ite
 - **Comutação PWM.** Por padrão (`simulation.switchingEvents: false`) os instantes de comutação ficam quantizados em `dt` (o passo deve
   ser ≪ período de chaveamento, p. ex. `dt = 1/(100·fsw)` ou menor). Com `switchingEvents: true` os blocos `pwm`/`compare` calculam o
   instante exato do cruzamento dentro do passo e a rede divide o passo nesses instantes (seção 9, "Eventos de comutação"); o passo pode
-  então ser bem maior (ver desempenho e precisão na seção 10). Os diodos continuam comutando nas fronteiras dos (sub)passos.
+  então ser bem maior (ver desempenho e precisão na seção 10). Com `switchingEvents` os diodos e tiristores também têm o cruzamento por zero localizado e o passo dividido nele (seção 9).
 
 ## 2. Unidades e analogias
 
@@ -69,7 +69,7 @@ ambiente entra por fonte de "tensão" `Tamb`.
                 decimation: 10, maxSwitchIter: 8, cacheLimit: 4096,
                 switchingEvents: false, eventQuant: 1/64, eventCacheLimit: 8192,   // eventos: ver seção 9
                 autoDecimation: false },                                            // multitaxa automática: ver seção 9
-  diagram: <documento eevl-editor-document v4 do editor> ,   // layout interno + componentes + fios (tipos do editor: sum3, mux4...)
+  diagram: <documento eevl-editor-document v4 do editor> ,   // layout interno + componentes + fios (mesmos tipos da seção 4; contagens de portas são parâmetros)
   netlist: { components: [ {id, type, params, ports:{porta: 'nome-da-rede'}} ] },  // alternativa a `diagram` (ver abaixo)
   external: { ports: [ {id, kind, domain, side, offset} ], symbol: {...} },  // layout externo
   submodels: { <tipo>: <modelo eevl-fastsim-model> }          // netlist generalizada hierárquica
@@ -109,9 +109,9 @@ ambiente entra por fonte de "tensão" `Tamb`.
   `real | bool | int | complex`. bool/int são números (0/1; inteiros) guardados em `Float64Array`; **complexo é intercalado `[re, im]`**
   e `width` conta elementos complexos (o vetor tem comprimento `2·width`). O `dtype` é inferido na compilação junto com a largura
   (`BLOCKS[t].types(params, inT)`; padrão `real`): `compare`, `not`, `pwm` → bool; `quantizer` com `dtype: 'int'` → int; `sum`/`product`
-  só de int/bool → int; `real2complex` → complex; `gain`/`sum`/`product`/`mux`/`demux`/`zoh`/`delay`/`script` propagam complexo; `datatype`
+  só de int/bool → int; `real2complex` → complex; `gain`/`sum`/`product`/`mux`/`demux`/`zoh`/`delay`/`script`/`tf`/`dtf`/`integrator`/`saturation` propagam complexo (semântica em "Blocos complexos", seção 9); `datatype`
   converte. Conversões implícitas real ↔ bool/int são livres (bool é 0/1). **Erros de compilação:** sinal complexo em bloco que não o aceita
-  (p. ex. `saturation`, `compare`, `tf`, fontes/chaves físicas) e sinal bool em entrada que exige número (`complex2real`, `abs_angle`);
+  (p. ex. `compare`, `deadzone`, `relay`, fontes/chaves físicas) e sinal bool em entrada que exige número (`complex2real`, `abs_angle`);
   real/int em porta complexa converte (im = 0). **Registro:** sinal complexo vira duas séries `nome.re` e `nome.im` (no `post`:
   `nome_re`, `nome_im`); bool/int/real viram uma série `nome`. Nenhum campo novo é obrigatório no modelo (compatível com arquivos antigos).
 
@@ -122,6 +122,15 @@ ambiente entra por fonte de "tensão" `Tamb`.
 Portas: `e` = elétrica (`kind:'electrical', domain:'electrical'`), `m` = mecânica
 (`kind:'electrical', domain:'mechanical'`), `th` = térmica (`kind:'electrical', domain:'thermal'`),
 `in`/`out` = sinal (`signal-in`/`signal-out`, `domain:'signal'`).
+
+**Contagens de portas são parâmetros.** `sum` (`signs`: uma entrada por sinal), `product`, `mux` e `demux` (`n`) e `script` (`nin`, `nout`) têm uma única entrada
+na paleta; o descritor do editor declara `ports` como função dos parâmetros (mecanismo genérico do editor, ver `docs/VISUAL-EDITOR.md`, "Portas dependentes de
+parâmetros"), de modo que mudar o parâmetro no inspetor acrescenta ou remove portas (ids `u1..un`, `y1..ym`; o bloco cresce com as portas, no máximo 16 de cada lado)
+e os fios nas portas removidas são apagados no mesmo passo de desfazer. Os tipos antigos de cada contagem (`sum3`, `sum4`, `mux3`, `mux4`, `mux6`, `demux3`, `demux4`,
+`demux6`, `script1`, `script3`, `script4`, `script6`) continuam abrindo: são *aliases* ocultos do pacote (`FASTSIM_ALIASES`) que `fromJSON` migra para o tipo base com
+`n` / `nin` / `nout` (os ids de porta não mudam, então os fios valem). Arquivos salvos antes de existirem esses parâmetros recebem o padrão (`n = 2`, `nin = nout = 2`, que
+era o que `mux`, `demux` e `script` desenhavam). Os tipos de porta de submodelo (`port_e`, `port_m`, `port_th`, `port_in`, `port_out`) seguem sendo um tipo do editor
+cada (são portas diferentes, não uma contagem) e `normalizeComponent` os converte em `port` + `portKind` para o simulador.
 
 | Tipo | Portas | Parâmetros |
 |---|---|---|
@@ -137,7 +146,7 @@ Portas: `e` = elétrica (`kind:'electrical', domain:'electrical'`), `m` = mecân
 | `icontrolled` | e: `p`,`n`; in: `u` | `gain` |
 | `switch` | e: `p`,`n`; in: `g` | `Ron`, `Roff` |
 | `diode` | e: `a`,`k` | `Ron`, `Roff`, `Vf` |
-| `igbt` | e: `c`,`e`; in: `g`; th: `j` (opcional) | `Ron`, `Roff`, `Vce0`, `rce`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j` (0 = sem capacitância de junção), `Tj0` |
+| `igbt` | e: `c`,`e`; in: `g`; th: `j` (opcional) | `Ron`, `Roff`, `Vce0`, `rce`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j` (0 = sem capacitância de junção), `Tj0`; opcionais (padrão 0 = sem efeito): `alphaR` (1/K), `kVce0`, `kVf` (V/K), `alphaE` (1/K), `Tref` (°C, 25) — dependência da temperatura de junção, seção 8 |
 | `vgnd` | e: `p` | `V` (fonte CC entre `p` e o terra) |
 | `vcvs` | e: `op`,`on`,`cp`,`cn` | `gain` — `v(op,on) = gain·v(cp,cn)` (SPICE `E`) |
 | `vccs` | e: `op`,`on`,`cp`,`cn` | `gm` — corrente `gm·v(cp,cn)` de `op` para `on` pelo interior da fonte (SPICE `G`) |
@@ -153,7 +162,7 @@ Portas: `e` = elétrica (`kind:'electrical', domain:'electrical'`), `m` = mecân
 | `voltmeter` | e: `p`,`n`; out: `v` | — |
 | `vprobe` | e: `p`; out: `v` | — (tensão `p`–terra) |
 | `ammeter` | e: `p`,`n`; out: `i` | — |
-| `mosfet` | e: `d`,`s`; in: `g`; th: `j` (opcional) | `Ron`, `Roff`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j`, `Tj0` (como o `igbt`, com `Vce0 = 0` e `rce = Ron`) |
+| `mosfet` | e: `d`,`s`; in: `g`; th: `j` (opcional) | `Ron`, `Roff`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j`, `Tj0` (como o `igbt`, com `Vce0 = 0` e `rce = Ron`; mesmos `alphaR`, `kVce0`, `kVf`, `alphaE`, `Tref`) |
 | `thyristor` | e: `a`,`k`; in: `g` | `Ron`, `Roff`, `Vf`, `Ih` (corrente de manutenção) |
 | `dc_machine` | e: `a`,`b`; m: `shaft` | `Ra`, `La`, `k` (V·s/rad = N·m/A), `J`, `B`, `w0` |
 | `pmsm` | e: `a`,`b`,`c`; m: `shaft`; out: `theta` (opcional) | `Rs`, `Ls`, `lambda` (Wb), `p`, `theta0` (°), `J`, `B`, `w0` |
@@ -176,12 +185,12 @@ Portas: `e` = elétrica (`kind:'electrical', domain:'electrical'`), `m` = mecân
 | `ramp` | out: `y` | `slope`, `t0` |
 | `carrier` | out: `y` | `f`, `min`, `max`, `phase` (triangular) |
 | `gain` | in: `u`; out: `y` | `K` (escalar ou matriz) |
-| `sum` | in: `u1..un`; out: `y` | `signs` (ex. `'+-'`) |
-| `product` | in: `u1`,`u2`; out: `y` | — |
+| `sum` | in: `u1..un`; out: `y` | `signs` (ex. `'+-'`; uma entrada por sinal, 1 a 16) |
+| `product` | in: `u1..un`; out: `y` | `n` (entradas, 2 a 16, padrão 2): `y = u1·u2·…·un`, por elemento, complexos multiplicam como complexos |
 | `tf` | in: `u`; out: `y` | `num`, `den` |
 | `dtf` | in: `u`; out: `y` | `num`, `den`, `Ts` |
-| `integrator` | in: `u`; out: `y` | `x0`, `lower`, `upper` |
-| `saturation` | in: `u`; out: `y` | `lower`, `upper` (escalares ou vetores da largura do sinal; exige `lower < upper`, erro ao iniciar a simulação) |
+| `integrator` | in: `u`; out: `y` | `x0`, `lower`, `upper` (complexo: `lower`/`upper` limitam o módulo) |
+| `saturation` | in: `u`; out: `y` | `lower`, `upper` (escalares ou vetores da largura do sinal; exige `lower < upper`, erro ao iniciar a simulação; entrada complexa: limita o módulo e preserva o ângulo) |
 | `dynamic_saturation` | in: `u`, `up`, `lo`; out: `y` | — (`y = min(max(u, lo), up)`; larguras por broadcast; se `lo > up` vale `up`) |
 | `rate_limiter` | in: `u`; out: `y` | `rising`, `falling` (unid./s; `falling` negativo como no Simulink, positivo vale como −\|falling\|), `y0` — `y_k = y_{k-1} + clamp(u_k − y_{k-1}, falling·dt, rising·dt)`, `y_0 = y0`; por elemento |
 | `deadzone` | in: `u`; out: `y` | `start`, `end` — `y = 0` em [start, end], `u − end` acima, `u − start` abaixo (`start <= end`) |
@@ -197,11 +206,11 @@ Portas: `e` = elétrica (`kind:'electrical', domain:'electrical'`), `m` = mecân
 | `real2complex` | in: `re`, `im`; out: `z` | — (`z = re + j·im`, broadcast de larguras) |
 | `complex2real` | in: `z`; out: `re`, `im` | — |
 | `abs_angle` | in: `z`; out: `abs`, `ang` | — (`|z|` e `atan2(im, re)` em rad) |
-| `mux` | in: `u1..un`; out: `y` | `n` |
-| `demux` | in: `u`; out: `y1..yn` | `n` |
+| `mux` | in: `u1..un`; out: `y` | `n` (1 a 16, padrão 2) |
+| `demux` | in: `u`; out: `y1..yn` | `n` (1 a 16, padrão 2) |
 | `abc2dq` | in: `abc`, `theta`; out: `dq` | — (transformação de Park invariante em amplitude) |
 | `dq2abc` | in: `dq`, `theta`; out: `abc` | — |
-| `script` | in: `u1..un`; out: `y1..ym` | `fn` (nome), `nin`, `nout`, `Ts` (0 = cada passo), `state` (nome em `states`) |
+| `script` | in: `u1..un`; out: `y1..ym` | `fn` (nome), `nin`, `nout` (1 a 16; padrão 2 e 2 no editor), `Ts` (0 = cada passo), `state` (nome em `states`) |
 | `probe` | in: `u` | `name` (registra o sinal para o `post` e gráficos) |
 | `net_label` (= `netlabel` do editor SPICE), `th_label`, `goto`, `from` | e / th / in / out (porta `relay`) | `name` — rótulos de rede do editor (`netLabel`): mesmo nome = mesma rede, sem fio; `goto` recebe o sinal do driver e `from` o entrega às entradas. Só nomeiam redes: são removidos do netlist de simulação. Nomes de rótulos elétricos e de sinal devem ser distintos (um só espaço de nomes). |
 | `port` | e/m/th/in/out conforme `portKind` | `name`, `portKind` (porta externa de submodelo) |
@@ -225,7 +234,9 @@ coluna complexo, via `toRuntime({re, im})`) e **saída complexa** (detectada na 
 - `stepper.step(x, u, switchStates:Uint8Array, out?:Float64Array)` → atualiza `x` in place,
   ajusta diodos (em `stepper.diodeStates`), escreve `y` (saídas no fim do passo) em `out`; retorna
   `{iterations, topologyKey}`. `stepper.output(x, u, out)`; `stepper.stats()` →
-  `{topologies, cacheHits, cacheMisses, buildMs, subSteps, tauCacheSize, tauHits, tauMisses}`.
+  `{topologies, cacheHits, cacheMisses, buildMs, subSteps, tauCacheSize, tauHits, tauMisses, diodeSplits, ...}`. Opções extras do `stepper`: `locateDiodes` (localiza o cruzamento por zero de
+  diodos/tiristores e divide o passo, seção 9) e `binWidth` (largura relativa do bin de `Ron`/`Vf`, padrão 0,01). `stepper.setDeviceBins(id, rBin, vBin)` fixa os bins de um elemento `D`/`IGBTD`/`THY` com `tvar: true`
+  (`ron = ron0·(1 + w·rBin)`, `vf = vf0·(1 + w·vBin)`); os bins entram na chave de topologia (seção 8, "Dependência da temperatura").
 - `stepper.stepEvents(x, u, switchStates, events, out?)` — `events = [{tau, switchIndex, newState}]` (tau em s dentro de [0, dt], qualquer
   ordem; `switchStates` = estados no início do passo). Sem eventos ≡ `step`. O passo é dividido nos instantes (arredondados a múltiplos de
   `dt·tauQuant`, padrão 1e-6; o motor usa `eventQuant` = 1/64); cada trecho de duração `h` usa `Ad(h), Bd(h)` por `c2d` em um LRU próprio
@@ -311,6 +322,20 @@ aos domínios mecânico e térmico (seção 2).
 **Perdas do IGBT.** Condução: `i ≥ 0`: `p = i(Vce0 + rce·i)`; `i < 0`: `p = |i|(Vf + rf|i|)` (diodo).
 Comutação: `E = E_{on|off|rr} (|v|/Vref)(|i|/Iref)`.
 
+**Dependência da temperatura de junção (IGBT/MOSFET com a porta `j` ligada).** Com `ΔT = Tj − Tref` (`Tref` padrão 25 °C), coeficientes lineares opcionais (padrão 0 ⇒ comportamento idêntico ao anterior):
+`Ron(Tj) = Ron (1 + αR ΔT)` (a mesma razão vale para `rce` e `rf`), `Vce0(Tj) = Vce0 + kVce0 ΔT`, `Vf(Tj) = Vf + kVf ΔT`, `E(Tj) = E (1 + αE ΔT)` para `Eon`, `Eoff`, `Err`
+(parâmetros `alphaR`, `kVce0`, `kVf`, `alphaE`, `Tref`; fatores limitados a `Ron ≥ 10 %` do nominal, `Vce0, Vf ≥ 0`, `E ≥ 0`). Método: `Ron` e `Vf` mudam as matrizes `A, B, C, D` da rede
+(o canal e o diodo antiparalelo do `IGBTD`), por isso **só são atualizados nos passos térmicos** (a cada `thermalDecimation·dt`, com a `Tj` lida do sensor da rede térmica; também no instante
+inicial, com `Tj0`/ambiente) e **quantizados em bins relativos de 1 %**: `rBin = round(αR ΔT / 0,01)`, `Ron_q = Ron (1 + 0,01 rBin)`, `vBin = round((Vf(Tj)/Vf − 1)/0,01)`. O par `(rBin, vBin)` de cada
+dispositivo entra na chave de topologia (`"<chaves>|<diodos>|T<bins>"`; o sufixo só existe com dispositivos `tvar`), então cada combinação de bins monta e discretiza a rede uma vez (cache LRU, `cacheLimit`).
+As perdas usam os mesmos fatores quantizados (`rce`, `rf`, `Vf`; consistência com a dissipação da rede; no MOSFET `rce = Ron`) e valores exatos para `Vce0` e `E`.
+`Vce0` e `E` não alteram a rede, só as perdas, e não geram bins. Compromisso: o erro de `Ron` fica ≤ 0,5 % (relativo ao nominal) e a dissipação segue `Ron_q`; um bin menor reduziria o erro
+mas multiplicaria as topologias (uma por degrau de `Tj` e por dispositivo: durante uma rampa de 25 a 125 °C com `αR = 0,4 %/K` há ~40 degraus por dispositivo; com 6 dispositivos as combinações
+de bins visitadas ao longo do tempo reaproveitam o cache só enquanto a temperatura se repete) e o custo é um passo de montagem (`buildMs`) por topologia nova. A realimentação tem o atraso de um passo
+térmico (a `Tj` do fim do passo vale até o fim do próximo). Regime permanente com corrente constante `I`: `Tj = Ta + Rth I² Ron (1 + αR (Tj − Tref))`, isto é
+`Tj = (Ta + K (1 − αR Tref)) / (1 − K αR)` com `K = Rth I² Ron` (válido para `K αR < 1`; caso contrário há fuga térmica, que a simulação reproduz). Sem a porta `j` não há `Tj`
+e os coeficientes não têm efeito; o `diode` isolado não tem porta térmica nem perdas (só o diodo antiparalelo do IGBT/MOSFET depende de `Tj`, por `kVf`, `αR` (`rf`/`Ron`) e `αE` (`Err`)).
+
 **Fontes controladas (`E`, `G`, `F`, `H`).** Estampas MNA na rede resistiva (a corrente de ramo `z` de uma fonte de tensão entra em KCL do
 nó `a`, saindo por `b`): `E`: linha extra `v_a − v_b − g (v_cp − v_cn) = 0`; `G`: `i = gm (v_cp − v_cn)` sai do nó `a` e entra em `b`;
 `F`: `i = gain·z_c` onde `z_c` é a corrente do ramo `V` de controle (o modelo cria uma fonte interna de 0 V `<id>_ctl` entre `cp` e `cn`);
@@ -389,15 +414,29 @@ Linear, sem saturação nem perdas no ferro; `e` e `ψr` com atraso de um passo 
 **Eventos de comutação (`simulation.switchingEvents`, padrão `false`).** Blocos com `events(state, samples, c, emit)` (`pwm`, `compare`)
 calculam, em cada passo, os instantes de cruzamento por interpolação linear de `m − c` entre amostras: a do início do passo (valores reais) e
 as de **avaliação antecipada** em `t+τ` dos blocos marcados `pure` (sem estado: `constant, step, sine, ramp, carrier, gain, sum, product,
-saturation, quantizer, mux, demux, not, compare, datatype...`) que alimentam esses blocos; entradas vindas de blocos com estado (scripts
-amostrados, integradores, sensores) são **mantidas constantes** no passo (ZOH). A portadora triangular informa suas quebras de inclinação
+saturation, quantizer, mux, demux, not, compare, datatype...`) que alimentam esses blocos; entradas vindas de blocos com estado e dinâmica contínua (`integrator`, `tf`) são **extrapoladas linearmente** no passo (ver abaixo); as de blocos amostrados
+(scripts, `dtf`, `zoh`), `rate_limiter`/`relay`/`backlash` e sensores são **mantidas constantes** (ZOH: a saída é de fato constante entre amostras, ou não tem derivada confiável). A portadora triangular informa suas quebras de inclinação
 (`breaks`), de modo que o cruzamento é exato também no passo que contém um pico/vale. O `pwm` com `deadTime` emite o desligamento do lado ativo
 no cruzamento e a ligação do complementar em `tcruzamento + td` (inclusive nos passos seguintes); `raw/tch` do bloco guardam o instante exato
 e o `output` do passo seguinte é coerente com eles. O motor segue o sinal de porta de cada chave até o `pwm`/`compare` que o produz
 (através de `not`, `mux`, `demux`, `datatype`); chaves sem origem rastreável comutam na grade. Em seguida chama `stepEvents`. **Perdas** (modo
 de eventos): a condução do IGBT/diodo é integrada por sub-intervalo (regra do trapézio entre início e fim do trecho, em vez do valor de fim
 de passo × dt do modo normal) e as energias `Eon/Eoff/Err` são contadas **uma vez** na transição de porta, com a tensão/corrente dos
-trechos vizinhos. Estatísticas extras: `stats.switchingEvents`, `stats.events`.
+trechos vizinhos. Estatísticas extras: `stats.switchingEvents`, `stats.events`, `stats.diodeSplits`.
+
+**Modulante vinda de blocos com estado (extrapolação linear).** Para cada sinal `x` produzido por um bloco com `extrap` (`integrator`, `tf`) que alimenta a cadeia de `pwm`/`compare`, o motor guarda a amostra
+anterior `x_{k−1}` e avalia a cadeia em `t_k + τ` com `x(t_k + τ) ≈ x_k + (x_k − x_{k−1}) τ/dt` (o cruzamento é então por interpolação linear entre essas amostras antecipadas, exato para modulante em rampa:
+um integrador de entrada constante). Sem ela (ZOH) o instante de cruzamento sofria um atraso médio de `ẋ·dt/2` em duty, por exemplo `K dt/2` para `x = K t`. Limitações: o erro é `O(ẍ dt²)` para modulantes curvas; o primeiro passo
+não extrapola; saturações/limites do integrador dentro do passo não são previstos; sinais de blocos amostrados não são extrapolados (a extrapolação projetaria o salto da amostra anterior).
+
+**Localização do cruzamento por zero dos diodos (`switchingEvents`).** Com o modo de eventos ligado, `step`/`stepEvents` passam a usar o caminho dividido de trechos (como o de `NL`/`NC`, seção 8): em cada trecho de `m` unidades (`dt/nq`),
+se o fim provisório (mesma topologia) tornaria um diodo ou tiristor inconsistente, interpola-se linearmente o instante entre as saídas do início `y0` e do fim `y1`: diodo conduzindo, `f = (i0 − Ih)/(i0 − i1)` (corrente direta cruza a de
+manutenção `Ih`; `Ih = 0` no diodo; também o desligamento do `THY`); diodo bloqueado, `f = (Vf − v0)/(v1 − v0)` (tensão direta cruza `Vf`, e gate do `THY` ativo). O instante é arredondado a múltiplos de `dt·eventQuant`, o trecho
+é encurtado até ele (mesma topologia), o diodo é **forçado ao novo estado** no início do trecho seguinte (e ignorado na verificação do fim do trecho encurtado) e o restante do passo usa a nova topologia; vários diodos usam o primeiro instante,
+e os demais são reavaliados no trecho seguinte. Sem cruzamento localizável (instante no último `dt·eventQuant` do trecho, ou saída já inconsistente no início por salto de entrada) o comportamento é o anterior (troca no contorno). O custo
+só existe nos passos com troca (a verificação extra roda apenas quando algum diodo é inconsistente). Equações, para corrente que cai de `i0 > 0` a `i1 < 0`: `t* = t0 + h·i0/(i0 − i1)`; o erro do instante é `O(h² i'')` (interpolação linear) mais
+`dt·eventQuant/2` (quantização). Resultado (retificador de meia onda com carga RL, 50 Hz, R = 10 Ω, L = 30 mH, `dt` = 130–230 µs; `tests/fastsim-phase1.test.mjs`): erro do instante de extinção ≈ 0,5 µs contra ≈ 40 µs sem a localização (a extinção sem ela cai no contorno anterior do passo).
+O **acendimento** por tensão de fonte permanece quantizado no passo: as fontes são constantes no passo (valor do ponto médio), então `v_ak` não cruza `Vf` dentro dele, e o instante de ignição de uma fonte senoidal continua com erro `O(dt)`.
 
 **Sugestão e escolha automática de decimação multitaxa (`simulation.autoDecimation`, padrão `false`).** Ao iniciar a simulação o motor calcula, para cada rede
 (`network.timeConstants(sw)`, que usa `eigvals` de `assets/js/core/eigen.js` sobre `A` da topologia inicial; mecânica e térmica têm topologia única; a elétrica usa os
@@ -409,10 +448,10 @@ só a topologia inicial é analisada (conversores com mudança grande de dinâmi
 discretização do acoplamento por um passo de atraso (item 1), não a precisão de transitórios mais rápidos que `τmin` da própria rede (que é exata, ZOH).
 
 **`netlist` (alternativa a `diagram`).** `{components:[{id:'R1', type:'resistor', params:{R:'1e3'}, ports:{p:'n1', n:'0'}}]}`. Tipos canônicos da
-seção 4 (`sum` com `signs`, `mux`/`demux` com `n`, `script` com `nin`/`nout`, `port` com `portKind: 'e'|'m'|'th'|'in'|'out'`); tipos do editor
-(`sum3`, `mux4`...) também valem. Portas de mesma rede compartilham o nome; redes `'0'`/`'gnd'` são a referência de qualquer domínio (além de
+seção 4 (`sum` com `signs`, `product`/`mux`/`demux` com `n`, `script` com `nin`/`nout`, `port` com `portKind: 'e'|'m'|'th'|'in'|'out'`); os nomes antigos do editor
+(`sum3`, `mux4`, `script6`...) ainda valem em netlists e arquivos antigos (são *aliases* do pacote: viram o tipo base com `n`/`nin`/`nout`). Portas de mesma rede compartilham o nome; redes `'0'`/`'gnd'` são a referência de qualquer domínio (além de
 `ground`/`mech_ground`/`thermal_ground`). Redes de sinal têm exatamente uma saída (porta `out`) e qualquer número de entradas. Parâmetros são
-número ou texto (literal/expressão). O `diagram` do editor é enviado **sem normalizar** (o ModelCore normaliza depois de calcular as redes com `computeNets`).
+número ou texto (literal/expressão). O `diagram` do editor é enviado **sem normalizar** (o ModelCore calcula as redes com `computeNets`; `fromJSON` já migra os nomes antigos).
 Submodelos: `submodels:{tipo: modelo}`; o pai usa `type: '<tipo>'` (netlist) ou `sub.<tipo>` (diagrama), liga as portas pelo `name` dos `port` do filho e sobrescreve `parameters` do filho em `params`.
 Filhos viram `pai/filho`; cada instância tem escopo de init próprio e `states` `pai__nome` (seção 3).
 
@@ -421,6 +460,11 @@ com `c = {t, k, dt, dry}`. `output` roda uma vez por passo; `update` depois de t
 fim do passo anterior da sua rede. Blocos amostrados (`dtf`, `zoh`, `delay`, `script` com `Ts>0`) agem nos passos múltiplos de `round(Ts/dt)` (erro se `Ts` não for múltiplo de `dt`) e seguram a saída. `dq` tem largura 2.
 `scriptHost.call(fn, args, nout)`: `args = [u1..un, t, S]` (escalar como número, vetor como `Float64Array`), `nout` = saídas + 1 (o último é o novo `S`);
 a largura das saídas é descoberta por uma chamada inicial com entradas nulas.
+
+**Blocos complexos (`tf`, `dtf`, `integrator`, `saturation`).** `tf`/`dtf`: coeficientes reais ⇒ `H(a + jb) = H(a) + jH(b)`; `re` e `im` são dois canais reais independentes do mesmo filtro (largura `2w`, mesma matriz `Ad`),
+logo o resultado é idêntico a dois filtros reais em paralelo (a resposta em regime a `e^{jωt}` é `H(jω)e^{jωt}` para `H` de coeficientes reais). `integrator`: `x_{k+1} = x_k + dt u_k` em `re` e `im`; `x0` real vale como parte real. `saturation` e os limites do
+`integrator` atuam sobre o **módulo**: `|y| = min(max(|u|, lower), upper)` com o ângulo preservado, `y = u·(upper/|u|)` se `|u| > upper`, `y = u·(lower/|u|)` se `0 < |u| < lower` (e `lower + 0j` se `u = 0` com `lower > 0`); `lower ≤ 0` não limita
+por baixo (o limite real `lower < upper` continua exigido). `x0` complexo e coeficientes complexos de `tf`/`dtf` não são suportados (parâmetros reais).
 
 **Sinais e nomes.** Sensores (`voltmeter`, `ammeter`, `speed_sensor`, `torque_sensor`, `temp_sensor`) são registrados como `<id>` e `<id>.<porta>` (`VM1`, `VM1.v`);
 motor/`dc_machine`/`pmsm`: `<id>.w` e `<id>.Te` (`pmsm`: também `<id>.theta`); `vprobe`: `<id>`/`<id>.v`; IGBT/MOSFET: `<id>.Ploss` (sempre) e `<id>.Tj` (se `j` ligada); blocos `probe`: o `name`. No `post`, pontos e símbolos viram `_`
@@ -434,7 +478,7 @@ sem `j`, as perdas são calculadas mas não há `Tj`. Cada domínio precisa de r
 
 **APIs.** `flattenModel(model, library?)`, `validateModel(model)` -> `{ok, errors, warnings, flat}`, `compileModel(flat, {params:{id:{param:valor}}, states:{nome:valor}}, {scriptHost})` -> plano,
 `simulate(plano, {scriptHost, onProgress, signal, onLog})` -> `{t, signals, stats:{mechDecimation, thermalDecimation, steps, wallMs, topologies, cacheHits, cacheMisses, scriptCalls}}`,
-`runModel(model, params, {loader, onProgress, onLog, signal})` (async; init -> funções -> simulação -> post). Limitações: complexo só nos blocos listados na seção 3 (sem complexo em integrador, `tf`, `dtf`, `saturation`, sensores e redes físicas); `functions` não enxerga o workspace do `init`
+`runModel(model, params, {loader, onProgress, onLog, signal})` (async; init -> funções -> simulação -> post). Limitações: complexo só nos blocos listados na seção 3 (sensores e redes físicas não têm complexo); `functions` não enxerga o workspace do `init`
 (passe ganhos pelo vetor de estado `states`); acoplamento entre domínios com atraso de um passo.
 
 ## 10. Desempenho e precisão
@@ -447,27 +491,28 @@ fases; T = torque eletromagnético médio; P = soma da perda média dos 6 IGBTs)
 
 | caso | tempo (s) | passos/s | aceleração | I_rms (A) | erro | T médio (N·m) | erro | w final (rad/s) | erro | P perdas IGBT (W) | erro |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| ref 1 µs | 0,82 | 364 k | 1,0x | 4,109 | 0 | 3,737 | 0 | 104,736 | 0 | 26,87 | 0 |
-| 5 µs | 0,29 | 205 k | 2,8x | 4,110 | 0,01 % | 3,731 | -0,15 % | 104,694 | -0,04 % | 26,76 | -0,40 % |
-| 5 µs + eventos | 0,58 | 103 k | 1,4x | 4,109 | -0,02 % | 3,730 | -0,18 % | 104,728 | -0,01 % | 26,83 | -0,14 % |
-| 10 µs | 0,24 | 124 k | 3,4x | 4,100 | -0,22 % | 3,736 | 0,00 % | 104,781 | 0,04 % | 26,40 | -1,77 % |
-| 10 µs + eventos | 0,44 | 68 k | 1,9x | 4,108 | -0,04 % | 3,727 | -0,25 % | 104,728 | -0,01 % | 26,83 | -0,16 % |
-| 20 µs | 0,21 | 73 k | 4,0x | 4,191 | 1,98 % | 3,717 | -0,54 % | 105,047 | 0,30 % | 22,10 | -17,75 % |
-| 20 µs + eventos | 0,39 | 39 k | 2,1x | 4,107 | -0,07 % | 3,728 | -0,24 % | 104,728 | -0,01 % | 26,82 | -0,18 % |
+| ref 1 µs | 0,79 | 378 k | 1,0x | 4,109 | 0 | 3,737 | 0 | 104,736 | 0 | 22,32 | 0 |
+| 5 µs | 0,32 | 187 k | 2,5x | 4,110 | 0,01 % | 3,731 | -0,15 % | 104,694 | -0,04 % | 23,14 | 3,66 % |
+| 5 µs + eventos | 0,74 | 81 k | 1,1x | 4,109 | -0,02 % | 3,730 | -0,18 % | 104,728 | -0,01 % | 22,28 | -0,19 % |
+| 10 µs | 0,33 | 92 k | 2,4x | 4,100 | -0,22 % | 3,736 | 0,00 % | 104,781 | 0,04 % | 23,87 | 6,97 % |
+| 10 µs + eventos | 0,55 | 55 k | 1,4x | 4,108 | -0,04 % | 3,727 | -0,25 % | 104,728 | -0,01 % | 22,27 | -0,22 % |
+| 20 µs | 0,24 | 62 k | 3,3x | 4,191 | 1,98 % | 3,717 | -0,54 % | 105,047 | 0,30 % | 20,43 | -8,45 % |
+| 20 µs + eventos | 0,47 | 32 k | 1,7x | 4,107 | -0,07 % | 3,728 | -0,24 % | 104,729 | -0,01 % | 22,26 | -0,25 % |
 
 **Leitura honesta.**
 - Os eventos **não aceleram por passo**: cada passo com comutação divide-se em 2 a 3 sub-passos (neste exemplo há ≈ 1,2 evento por passo de
   10 µs), com `evalOut` e verificação de diodos em cada um, e o cache de `Ad(h)` só amortiza depois de preencher (≈ 64 valores de `h` por topologia).
   Em passos/s o modo de eventos é ~2x mais lento que o modo normal com o mesmo `dt`.
 - O ganho está na **precisão por passo**: com eventos, `dt` = 20 µs (5 passos por período de 100 µs) mantém todos os erros ≤ 0,3 %
-  (perdas 0,18 %), contra 17,8 % de erro de perdas e 2 % de corrente sem eventos; é 2,1x mais rápido que a referência. Para tolerância de ≈ 1–2 %
-  em corrente/torque/velocidade, o modo normal com `dt` = 5–10 µs é mais rápido (2,8–3,4x) e suficiente; as **perdas de comutação/condução**
-  são o que mais degrada com o passo grosso no modo normal (−1,8 % em 10 µs, −18 % em 20 µs).
+  (perdas 0,25 %), contra 8,5 % de erro de perdas e 2 % de corrente sem eventos; é 1,7x mais rápido que a referência. Para tolerância de ≈ 1–2 %
+  em corrente/torque/velocidade, o modo normal com `dt` = 5–10 µs é mais rápido (2,4–2,5x) e suficiente; as **perdas de comutação/condução**
+  são o que mais degrada com o passo grosso no modo normal (+3,7 % em 5 µs, +7,0 % em 10 µs, −8,5 % em 20 µs).
+- A localização do cruzamento dos diodos, a extrapolação da modulante e a realimentação térmica (padrão desligada) não alteraram estes números além do ruído (erros iguais a ±0,05 ponto percentual; tempos dentro da variação de ±15 % da VM): a verificação extra roda só em passos com troca de diodo.
 - Corte de erro de temporização do conversor (caso de teste do buck, `dt` = 40 µs, período 100 µs): média de saída com eventos concorda com
   `D·Vin` (corrigido pelas Ron) em < 0,2 %; sem eventos, o erro passa de 2 %.
-- Limitações do modo de eventos: (i) diodos ainda comutam nas fronteiras dos (sub)passos (a passagem por zero da corrente não é
-  localizada: com `dt` grande há erro de energia na recuperação); (ii) entradas do `pwm`/`compare` vindas de blocos com estado ou do controlador
-  são mantidas constantes no passo; (iii) o instante é quantizado em `dt·eventQuant` (1/64 ⇒ ≤ 78 ns em `dt` = 10 µs; `eventQuant` menor
+- Limitações do modo de eventos: (i) a extinção de diodos/tiristores é localizada por interpolação linear (seção 9), mas o **acendimento** por fonte continua no contorno do passo
+  (fontes constantes no passo) e a energia de recuperação reversa `Err` usa o instante localizado só no nível do passo; (ii) entradas do `pwm`/`compare` vindas de `integrator`/`tf` são
+  extrapoladas linearmente (seção 9); as de blocos amostrados (controlador em script, `dtf`, `zoh`) e de sensores continuam constantes no passo (ZOH); (iii) o instante é quantizado em `dt·eventQuant` (1/64 ⇒ ≤ 78 ns em `dt` = 10 µs; `eventQuant` menor
   aumenta as falhas do cache e o tempo: 1/2048 deixou o caso de 10 µs ≈ 2x mais lento); (iv) sub-passos usam as mesmas entradas `u` (fontes no
   ponto médio do passo inteiro); (v) o motor de indução, o fluxo e as redes mecânica/térmica continuam no passo `dt`.
 

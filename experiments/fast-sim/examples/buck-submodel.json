@@ -214,7 +214,9 @@
         "params": {
           "fn": "pictl",
           "Ts": "Ts",
-          "state": "Spi"
+          "state": "Spi",
+          "nin": 2,
+          "nout": 2
         }
       },
       {

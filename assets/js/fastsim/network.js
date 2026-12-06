@@ -78,6 +78,7 @@ function singularError(message, cause) {
  * @property {ArrayLike<number>} [x] @property {ArrayLike<number>} [y]  NR: pontos (v, i); NL: (i, λ); NC: (v, q); x estritamente crescente
  * @property {number} [gmin]  NR: condutância somada à tabela (i += gmin·v; regulariza trechos de inclinação ~0)
  * @property {number} [ih]  THY: corrente de manutenção (A); abaixo dela o tiristor desliga
+ * @property {boolean} [tvar]  D/IGBTD/THY: `ron`/`vf` variáveis em execução (`stepper.setDeviceBins`; dependência da temperatura de junção, docs/FAST-SIM.md seção 8)
  */
 
 /**
@@ -166,7 +167,8 @@ export function createNetwork(spec) {
     } else if (kind === 'SW') {
       SWs.push({ ...base, ron: num(e.ron, 'ron', e, 1e-3), roff: num(e.roff, 'roff', e, 1e6) });
     } else if (kind === 'D' || kind === 'IGBTD' || kind === 'THY') {
-      Ds.push({ ...base, ron: num(e.ron, 'ron', e, 1e-3), roff: num(e.roff, 'roff', e, 1e6), vf: num(e.vf, 'vf', e, 0), igbt: kind === 'IGBTD', thy: kind === 'THY', ih: kind === 'THY' ? num(e.ih, 'ih', e, 0) : 0 });
+      { const ron = num(e.ron, 'ron', e, 1e-3), vf = num(e.vf, 'vf', e, 0);
+        Ds.push({ ...base, ron, roff: num(e.roff, 'roff', e, 1e6), vf, ron0: ron, vf0: vf, tvar: !!e.tvar, igbt: kind === 'IGBTD', thy: kind === 'THY', ih: kind === 'THY' ? num(e.ih, 'ih', e, 0) : 0 }); }
     } else if (kind === 'E') {
       Es.push({ ...base, ...ctlNodes(), gain: num(e.gain, 'gain', e) });
     } else if (kind === 'G') {
@@ -255,7 +257,8 @@ export function createNetwork(spec) {
     addOutput({ name: `${r.id}.v`, kind: 'v', a: r.a, b: r.b });
   }
   const nrOut = NRs.map((r) => ({ volt: outputIndex.get(`${r.id}.v`), si: r.si, tbl: r.tbl }));
-  const dioOut = dioList.map((d) => ({ cur: outputIndex.get(`${d.id}.i`), volt: outputIndex.get(`${d.id}.v`), sign: d.igbt ? -1 : 1, vf: d.vf, sw: d.igbt ? swIndexOf.get(d.id) : -1, thy: d.thy ? swIndexOf.get(d.id) : -1, ih: d.ih }));
+  const dioOut = dioList.map((d) => ({ cur: outputIndex.get(`${d.id}.i`), volt: outputIndex.get(`${d.id}.v`), sign: d.igbt ? -1 : 1, sw: d.igbt ? swIndexOf.get(d.id) : -1, thy: d.thy ? swIndexOf.get(d.id) : -1, ih: d.ih }));
+  const varDev = dioList.filter((d) => d.tvar), nvar = varDev.length, varIndexOf = new Map(varDev.map((d, k) => [d.id, k]));
   const isThy = switchIds.map((id) => !!elementById.get(id).thy);
   let sealed = false;
 
@@ -443,7 +446,14 @@ export function createNetwork(spec) {
     // elementos não lineares: segmento ativo (parte da chave), segmentos forçados após um cruzamento dividido, contadores
     const segState = Int32Array.from(segInit), lastSeg = new Int32Array(nseg), forced = new Int32Array(nseg).fill(-1);
     const nchk = ndio + nNR;
-    const segSt = { switches: 0, splits: 0 };
+    const segSt = { switches: 0, splits: 0, diodeSplits: 0 };
+    // localização do cruzamento por zero dos diodos (opts.locateDiodes; docs/FAST-SIM.md seção 9): o passo é dividido no instante interpolado
+    const locate = !!opts.locateDiodes && ndio > 0;
+    const dForce = new Int8Array(ndio).fill(-1), fq = new Int32Array(ndio);
+    // parâmetros dependentes da temperatura: bins relativos (ron = ron0·(1 + w·rBin), vf = vf0·(1 + w·vBin)); parte da chave de topologia
+    const binW = opts.binWidth ?? 0.01;
+    const bins = new Int32Array(2 * nvar), lastBins = new Int32Array(2 * nvar);
+    const dvf = Float64Array.from(dioList, (d) => d.vf);
     const splitQ = Math.max(1, Math.floor(Math.round(1 / (opts.tauQuant ?? 1e-6)) / 64));   // resolução do instante de cruzamento (unidades de dt/nq)
     const xs = new Float64Array(nx), xn = new Float64Array(nx), ys = new Float64Array(ny), y0 = new Float64Array(ny);
     /** Segmentos de estado (NL/NC) a partir de x; `forced` (cruzamento dividido) vale uma vez. */
@@ -469,8 +479,9 @@ export function createNetwork(spec) {
       for (let k = 0; k < ndio; k++) {
         const d = dioOut[k];
         if (d.sw >= 0 && swNorm[d.sw]) continue;
+        if (atEnd && dForce[k] >= 0) continue;   // cruzou zero no fim deste trecho encurtado: o novo estado vale a partir do próximo trecho
         if (diodeStates[k]) { if (d.sign * y[d.cur] < d.ih - tolI) { flips++; if (apply) diodeStates[k] = 0; } }
-        else if (d.sign * y[d.volt] > d.vf + tolV && (d.thy < 0 || gateThy[d.thy])) { flips++; if (apply) diodeStates[k] = 1; }
+        else if (d.sign * y[d.volt] > dvf[k] + tolV && (d.thy < 0 || gateThy[d.thy])) { flips++; if (apply) diodeStates[k] = 1; }
       }
       if (atEnd && nNR) flips += flipNR(y, apply);
       return flips;
@@ -495,14 +506,16 @@ export function createNetwork(spec) {
         for (let k = 0; k < nsw; k++) if (swNorm[k] !== lastSw[k]) { changed = true; break; }
         if (!changed) for (let k = 0; k < ndio; k++) if (eff[k] !== lastEff[k]) { changed = true; break; }
         if (!changed) for (let k = 0; k < nseg; k++) if (segState[k] !== lastSeg[k]) { changed = true; break; }
+        if (!changed) for (let k = 0; k < bins.length; k++) if (bins[k] !== lastBins[k]) { changed = true; break; }
       }
       if (!changed) { st.cacheHits++; return topo; }
-      lastSw.set(swNorm); lastEff.set(eff); lastSeg.set(segState);
+      lastSw.set(swNorm); lastEff.set(eff); lastSeg.set(segState); lastBins.set(bins);
       let key = '';
       for (let k = 0; k < nsw; k++) key += swNorm[k];
       key += '|';
       for (let k = 0; k < ndio; k++) key += eff[k];
       if (nseg) key += `|${segState.join(',')}`;   // segmentos ativos dos elementos NR/NL/NC fazem parte da topologia
+      if (nvar) key += `|T${bins.join(',')}`;     // bins de Ron/Vf dependentes da temperatura também
       let t = cache.get(key);
       if (t) { cache.delete(key); cache.set(key, t); st.cacheHits++; topo = t; return t; }
       st.cacheMisses++;
@@ -551,7 +564,8 @@ export function createNetwork(spec) {
     function subCore(x, u, m, detect) {
       xs.set(x);
       if (nss) selectStateSegs(xs);
-      let mm = m, itTot = 0, t, ad, bd;
+      if (locate) for (let k = 0; k < ndio; k++) if (dForce[k] >= 0) { diodeStates[k] = dForce[k]; dForce[k] = -1; }   // diodo que cruzou zero no trecho anterior
+      let mm = m, itTot = 0, t, ad, bd, detNL = detect && nss > 0, detD = detect && locate, again = false;
       for (;;) {
         let it = 0;
         const h = dt * mm / nq;
@@ -585,10 +599,15 @@ export function createNetwork(spec) {
           }
           evalOut(t, xn, u, y1);
           if (nchk === 0) break;
+          if (detD && it < maxSwitchIter && flipDiodes(y1, false, true)) {
+            const m1 = diodeSplit(mm);   // diodo cruza zero dentro do passo: encurta o trecho até o instante interpolado
+            if (m1 > 0) { mm = m1; detD = false; again = true; segSt.diodeSplits++; break; }
+          }
           if (!flipDiodes(y1, it < maxSwitchIter, true) || it >= maxSwitchIter) break;
         }
         itTot += it;
-        if (nss && detect) {
+        if (again) { again = false; continue; }
+        if (detNL) {
           // cruzamento de segmento de NL/NC: interpola linearmente o instante e divide o passo (a trecho seguinte usa o segmento vizinho)
           let fmin = Infinity;
           for (let q = 0; q < nss; q++) {
@@ -608,7 +627,7 @@ export function createNetwork(spec) {
                 const f = ((sg.tbl.x[ns > cur ? cur + 1 : cur]) - a) / (b - a);
                 if (Math.max(splitQ, Math.round(f * mm / splitQ) * splitQ) === m1) forced[j] = ns > cur ? cur + 1 : cur - 1;
               }
-              mm = m1; detect = false; segSt.splits++;
+              mm = m1; detNL = false; segSt.splits++;
               continue;
             }
           }
@@ -621,11 +640,39 @@ export function createNetwork(spec) {
       consumed = mm;
       return itTot;
     }
-    /** Avança `m/nq·dt` (dividindo nos cruzamentos de segmentos de NL/NC, se houver). @returns {number} iterações */
+    /**
+     * Instante (múltiplo de dt/nq·splitQ, em unidades dt/nq) do primeiro cruzamento de diodo/tiristor dentro do trecho de `mm` unidades, por interpolação linear
+     * entre as saídas do início (y0) e do fim provisório (y1) com a topologia atual: corrente direta cruzando `ih` (desliga) ou tensão direta cruzando `vf` (liga).
+     * Marca em `dForce` os diodos que cruzam nesse instante (ficam forçados ao novo estado no início do próximo trecho). Devolve -1 se não há cruzamento antes do fim.
+     */
+    function diodeSplit(mm) {
+      let best = mm;
+      for (let k = 0; k < ndio; k++) {
+        const d = dioOut[k];
+        fq[k] = -1;
+        if (d.sw >= 0 && swNorm[d.sw]) continue;
+        let f = -1;
+        if (diodeStates[k]) {
+          const i0 = d.sign * y0[d.cur], i1 = d.sign * y1[d.cur];
+          if (i1 < d.ih - tolI && i0 >= d.ih - tolI) f = (i0 - d.ih) / (i0 - i1);
+        } else if (d.sign * y1[d.volt] > dvf[k] + tolV && (d.thy < 0 || gateThy[d.thy])) {
+          const v0 = d.sign * y0[d.volt], v1 = d.sign * y1[d.volt];
+          if (v0 <= dvf[k] + tolV) f = (dvf[k] - v0) / (v1 - v0);
+        }
+        if (!(f >= 0)) continue;
+        const q = Math.max(splitQ, Math.round(f * mm / splitQ) * splitQ);
+        fq[k] = q;
+        if (q < best) best = q;
+      }
+      if (best >= mm) return -1;
+      for (let k = 0; k < ndio; k++) if (fq[k] === best) dForce[k] = diodeStates[k] ? 0 : 1;
+      return best;
+    }
+    /** Avança `m/nq·dt` (dividindo nos cruzamentos de segmentos de NL/NC e de diodos, se houver). @returns {number} iterações */
     function subStep(x, u, m) {
-      if (!nss) return subCore(x, u, m, false);
+      if (!nss && !locate) return subCore(x, u, m, false);
       let rem = m, total = 0, guard = 0;
-      while (rem > 0) { total += subCore(x, u, rem, ++guard <= 4 * nss + 16); rem -= consumed; }
+      while (rem > 0) { total += subCore(x, u, rem, ++guard <= 4 * (nss + ndio) + 16); rem -= consumed; }
       return total;
     }
 
@@ -638,7 +685,7 @@ export function createNetwork(spec) {
        */
       step(x, u, switchStates, out) {
         loadSwitches(switchStates);
-        if (nss) {   // NL/NC: o passo pode ser dividido nos cruzamentos de segmento (mesmo caminho dos eventos)
+        if (nss || locate) {   // NL/NC e cruzamentos de diodos: o passo pode ser dividido (mesmo caminho dos eventos)
           const it = subStep(x, u, nq);
           if (out) for (let i = 0; i < ny; i++) out[i] = y1[i];
           res.iterations = it; res.topologyKey = topo.key;
@@ -706,6 +753,22 @@ export function createNetwork(spec) {
         res.iterations = total; res.topologyKey = topo ? topo.key : '';
         return res;
       },
+      /**
+       * Dependência da temperatura (elementos com `tvar`): fixa os bins relativos de `ron` e `vf` do elemento `id`:
+       * `ron = ron0·(1 + w·rBin)`, `vf = vf0·(1 + w·vBin)` (w = `binWidth`, padrão 1 %; limitados a ≥ 10 % do nominal / ≥ 0). Os bins fazem parte da chave de topologia
+       * (cada combinação monta/discretiza a rede uma vez); chamar só em instantes esparsos (passos térmicos). Devolve se algo mudou.
+       */
+      setDeviceBins(id, rBin, vBin) {
+        const k = varIndexOf.get(id);
+        if (k === undefined) throw new Error(`fastsim: '${id}' não é um dispositivo com parâmetros dependentes da temperatura (tvar)`);
+        const rb = Math.max(Math.round(rBin), Math.ceil(-0.9 / binW)), vb = Math.max(Math.round(vBin), -Math.floor(1 / binW));
+        if (bins[2 * k] === rb && bins[2 * k + 1] === vb) return false;
+        bins[2 * k] = rb; bins[2 * k + 1] = vb;
+        const d = varDev[k];
+        d.ron = d.ron0 * (1 + binW * rb); d.vf = d.vf0 * (1 + binW * vb);
+        dvf[dioIndexOf.get(id)] = d.vf;
+        return true;
+      },
       /** Saídas para (x,u) com a topologia atual (ou com `switchStates`, se dado). */
       output(x, u, out, switchStates) {
         if (switchStates) loadSwitches(switchStates);
@@ -718,7 +781,7 @@ export function createNetwork(spec) {
         evalOut(lookup(), x, u, out);
         return out;
       },
-      stats() { return { topologies: cache.size, cacheHits: st.cacheHits, cacheMisses: st.cacheMisses, buildMs: st.buildMs, subSteps: stE.subSteps, tauCacheSize: tauCache.size, tauHits: stE.tauHits, tauMisses: stE.tauMisses, segmentSwitches: segSt.switches, segmentSplits: segSt.splits, segments: Array.from(segState) }; },
+      stats() { return { topologies: cache.size, cacheHits: st.cacheHits, cacheMisses: st.cacheMisses, buildMs: st.buildMs, subSteps: stE.subSteps, tauCacheSize: tauCache.size, tauHits: stE.tauHits, tauMisses: stE.tauMisses, segmentSwitches: segSt.switches, segmentSplits: segSt.splits, diodeSplits: segSt.diodeSplits, segments: Array.from(segState) }; },
     };
     return api;
   }

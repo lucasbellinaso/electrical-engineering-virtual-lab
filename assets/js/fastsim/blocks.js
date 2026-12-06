@@ -197,24 +197,33 @@ BLOCKS.sum = {
     }
   },
 };
+/** product: y = u1·u2·...·un (n = params.n, padrão 2), elemento a elemento com broadcast escalar; complexos multiplicam como números complexos. */
+const prodN = (p) => { const n = Number(p.n ?? 2); if (!Number.isInteger(n) || n < 1) throw new Error(`fastsim: product: n inválido '${p.n}'`); return n; };
 BLOCKS.product = {
   feedthrough: () => true, sampleTime: () => 0, pure: true,
-  widths: (p, inW, c) => { const w = bwidth(inW, 2, c.id); return w === null ? null : [w]; },
-  types: (p, inT) => [isCx(inT[0]) || isCx(inT[1]) ? 'complex' : inT.slice(0, 2).every((x) => x === 'int' || x === 'bool') ? 'int' : 'real'],
+  widths: (p, inW, c) => { const w = bwidth(inW, prodN(p), c.id); return w === null ? null : [w]; },
+  types: (p, inT) => { const t = inT.slice(0, prodN(p)); return [t.some(isCx) ? 'complex' : t.every((x) => x === 'int' || x === 'bool') ? 'int' : 'real']; },
   complex: true,
-  init: (p, c) => ({ ca: isCx(c.inT?.[0]), cb: isCx(c.inT?.[1]), co: isCx(c.outT?.[0]), sa: c.inW[0] === 1, sb: c.inW[1] === 1 }),
+  init: (p, c) => { const n = prodN(p); return { n, cx: Array.from({ length: n }, (_, k) => isCx(c.inT?.[k])), co: isCx(c.outT?.[0]), sc: Array.from({ length: n }, (_, k) => c.inW[k] === 1) }; },
   output: (s, ins, outs) => {
-    const a = ins[0], b = ins[1], y = outs[0];
+    const y = outs[0], n = s.n;
     if (s.co) {
       const w = y.length / 2;
       for (let i = 0; i < w; i++) {
-        const ar = cxAt(a, i, s.sa, s.ca), ai = cyAt(a, i, s.sa, s.ca), br = cxAt(b, i, s.sb, s.cb), bi = cyAt(b, i, s.sb, s.cb);
-        y[2 * i] = ar * br - ai * bi; y[2 * i + 1] = ar * bi + ai * br;
+        let re = cxAt(ins[0], i, s.sc[0], s.cx[0]), im = cyAt(ins[0], i, s.sc[0], s.cx[0]);
+        for (let k = 1; k < n; k++) {
+          const br = cxAt(ins[k], i, s.sc[k], s.cx[k]), bi = cyAt(ins[k], i, s.sc[k], s.cx[k]);
+          const r = re * br - im * bi; im = re * bi + im * br; re = r;
+        }
+        y[2 * i] = re; y[2 * i + 1] = im;
       }
       return;
     }
-    const sa = a.length === 1, sb = b.length === 1;
-    for (let i = 0; i < y.length; i++) y[i] = a[sa ? 0 : i] * b[sb ? 0 : i];
+    for (let i = 0; i < y.length; i++) {
+      let v = ins[0][s.sc[0] ? 0 : i];
+      for (let k = 1; k < n; k++) v *= ins[k][s.sc[k] ? 0 : i];
+      y[i] = v;
+    }
   },
 };
 /** Parâmetro por elemento: escalar (broadcast) ou vetor com a largura `w` do sinal; erro caso contrário. */
@@ -225,17 +234,33 @@ function perElem(v, w, name, id, dflt) {
   return a;
 }
 const at = (a, i) => a[a.length === 1 ? 0 : i];
-/** saturation: y = min(max(u, lower), upper) por elemento; `lower`/`upper` escalares ou vetores da largura do sinal; exige lower < upper (erro ao iniciar a simulação). */
+/** Limita o módulo de z = (re, im) a [lo, hi] preservando o ângulo (lo <= 0: sem limite inferior; z = 0 com lo > 0 vira lo + 0j). Escreve em y[2e], y[2e+1]. */
+function limitMag(re, im, lo, hi, y, e) {
+  const m = Math.hypot(re, im);
+  if (m > hi) { const k = hi / m; y[2 * e] = re * k; y[2 * e + 1] = im * k; }
+  else if (lo > 0 && m < lo) { if (m > 0) { const k = lo / m; y[2 * e] = re * k; y[2 * e + 1] = im * k; } else { y[2 * e] = lo; y[2 * e + 1] = 0; } }
+  else { y[2 * e] = re; y[2 * e + 1] = im; }
+}
+/**
+ * saturation: y = min(max(u, lower), upper) por elemento; `lower`/`upper` escalares ou vetores da largura do sinal; exige lower < upper (erro ao iniciar a simulação).
+ * Entrada complexa: limita o módulo, |y| = min(max(|u|, lower), upper) com o ângulo preservado (`lower <= 0` = sem limite inferior).
+ */
 BLOCKS.saturation = {
   feedthrough: () => true, sampleTime: () => 0, pure: true,
   widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  types: (p, inT) => [isCx(inT[0]) ? 'complex' : 'real'],
+  complex: true,
   init: (p, c) => {
     const w = c.inW?.[0] ?? 1, lo = perElem(p.lower, w, 'lower', c.id, -Infinity), hi = perElem(p.upper, w, 'upper', c.id, Infinity);
     for (let i = 0; i < w; i++) if (!(at(lo, i) < at(hi, i))) throw new Error(`fastsim: ${c.id}: saturação exige lower < upper (elemento ${i + 1}: ${at(lo, i)} >= ${at(hi, i)})`);
-    return { lo, hi };
+    return { lo, hi, cx: isCx(c.inT?.[0]) };
   },
   output: (s, ins, outs) => {
     const u = ins[0], y = outs[0];
+    if (s.cx) {
+      for (let e = 0; e < y.length / 2; e++) limitMag(u[2 * e], u[2 * e + 1], s.lo[s.lo.length === 1 ? 0 : e], s.hi[s.hi.length === 1 ? 0 : e], y, e);
+      return;
+    }
     for (let i = 0; i < y.length; i++) {
       const lo = s.lo[s.lo.length === 1 ? 0 : i], hi = s.hi[s.hi.length === 1 ? 0 : i];
       y[i] = u[i] < lo ? lo : u[i] > hi ? hi : u[i];
@@ -356,19 +381,31 @@ BLOCKS.quantizer = {
 };
 
 /* ------------------------------ dinâmicos ------------------------------ */
+/** integrator: x[k+1] = x[k] + dt·u[k], com limites. Complexo: re e im integrados independentemente (mesma conta) e `lower`/`upper` limitam o módulo (ângulo preservado, como em `saturation`). */
 BLOCKS.integrator = {
-  feedthrough: () => false, sampleTime: () => 0,
+  feedthrough: () => false, sampleTime: () => 0, extrap: true,
   widths: (p, inW) => { const n = toVec(p.x0 ?? 0).length; return n > 1 ? [n] : inW[0] === undefined ? null : [inW[0]]; },
   defaultWidth: 1,
+  types: (p, inT) => [isCx(inT[0]) ? 'complex' : 'real'],
+  complex: true,
   init: (p, c) => {
-    const w = c.outW[0], x0 = toVec(p.x0 ?? 0), lo = toVec(p.lower ?? -Infinity), hi = toVec(p.upper ?? Infinity);
-    const s = { x: new Float64Array(w), lo, hi, dt: c.dt };
-    for (let i = 0; i < w; i++) s.x[i] = x0[x0.length === 1 ? 0 : i];
+    const w = c.outW[0], cx = isCx(c.outT?.[0]), x0 = toVec(p.x0 ?? 0), lo = toVec(p.lower ?? -Infinity), hi = toVec(p.upper ?? Infinity);
+    const s = { x: new Float64Array(sigLength(w, c.outT?.[0])), lo, hi, dt: c.dt, cx, w };
+    for (let i = 0; i < w; i++) s.x[cx ? 2 * i : i] = x0[x0.length === 1 ? 0 : i];
     return s;
   },
   output: (s, ins, outs) => { outs[0].set(s.x); },
   update: (s, ins) => {
     const u = ins[0], x = s.x;
+    if (s.cx) {
+      const sc = u.length === 2;
+      for (let e = 0; e < s.w; e++) {
+        const j = sc ? 0 : 2 * e;
+        const lo = s.lo[s.lo.length === 1 ? 0 : e], hi = s.hi[s.hi.length === 1 ? 0 : e];
+        limitMag(x[2 * e] + s.dt * u[j], x[2 * e + 1] + s.dt * u[j + 1], lo, hi, x, e);
+      }
+      return;
+    }
     for (let i = 0; i < x.length; i++) {
       let v = x[i] + s.dt * u[u.length === 1 ? 0 : i];
       const lo = s.lo[s.lo.length === 1 ? 0 : i], hi = s.hi[s.hi.length === 1 ? 0 : i];
@@ -377,14 +414,17 @@ BLOCKS.integrator = {
     }
   },
 };
+/** tf: FT contínua discretizada exatamente (ZOH). Complexo: coeficientes reais ⇒ H(a + jb) = H(a) + jH(b); re e im são canais reais independentes (largura 2w). */
 BLOCKS.tf = {
   feedthrough: (p) => { const s = tf2ss(row(p.num), row(p.den)); return s.D !== 0; },
-  sampleTime: () => 0,
+  sampleTime: () => 0, extrap: true,
   widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
   defaultWidth: 1,
+  types: (p, inT) => [isCx(inT[0]) ? 'complex' : 'real'],
+  complex: true,
   init: (p, c) => {
     const { A, B, C, D, n } = tf2ss(row(p.num), row(p.den));
-    const w = c.inW[0];
+    const w = sigLength(c.inW[0], c.inT?.[0]);
     const s = { n, w, D, x: new Float64Array(n * w), xn: new Float64Array(n * w), C: Float64Array.from(C[0] ?? []), Ad: null, Bd: null };
     if (n) {
       const d = c2d(A, B, c.dt);
@@ -422,6 +462,8 @@ BLOCKS.dtf = {
   sampleTime: (p) => Number(p.Ts),
   widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
   defaultWidth: 1,
+  types: (p, inT) => [isCx(inT[0]) ? 'complex' : 'real'],
+  complex: true,   // coeficientes reais: re e im são canais reais independentes (largura 2w)
   init: (p, c) => {
     let b = row(p.num), a = row(p.den);
     while (a.length > 1 && a[0] === 0) a = a.slice(1);
@@ -431,7 +473,7 @@ BLOCKS.dtf = {
     const bb = new Float64Array(n + 1), aa = new Float64Array(n + 1);
     for (let i = 0; i <= n; i++) aa[i] = a[i] / a0;
     for (let i = 0; i < b.length; i++) bb[n + 1 - b.length + i] = b[i] / a0;
-    const w = c.inW[0];
+    const w = sigLength(c.inW[0], c.inT?.[0]);
     return { n, w, b: bb, a: aa, z: new Float64Array(n * w), hold: new Float64Array(w), step: samples(Number(p.Ts), c.dt, c.id) };
   },
   // forma transposta II: y = b0 u + z0; z_i = b_{i+1} u + z_{i+1} - a_{i+1} y

@@ -2,7 +2,7 @@
 // Every mutation goes through a command: a pure reducer (state) -> {state, result}. History keeps
 // immutable before/after snapshots (structurally shared), so undo restores the exact previous state.
 import {EditorError, ROTATIONS, checkComponentId, checkConnection, checkParamValue, checkPoint, nextId,
-  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup} from './document.js?v=1.1.136';
+  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup, descriptorPorts, componentPorts} from './document.js?v=1.1.136';
 import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js?v=1.1.136';
 
 export const DEFAULT_LIMIT = 500;
@@ -430,7 +430,14 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
           if (r.error) fail('invalid-param', `Parâmetro "${name}": ${r.error}`, {name, value});
           for (const [k, v] of Object.entries(r.set ?? {})) { checkParamValue(d.params[k], k, v); params[k] = v; }
         }
-        return {state: mapComponents(s, new Set([id]), (x) => ({...x, params})), result: true};
+        const next = mapComponents(s, new Set([id]), (x) => ({...x, params}));
+        if (!d.dynamicPorts) return {state: next, result: true};
+        // parameter-dependent ports (descriptor.portsFor): wires on the ports that disappear are removed (junctions tidied), the others follow their (possibly moved) ports
+        const before = descriptorPorts(d, c.params), after = new Map(descriptorPorts(d, params).map((p) => [p.id, p]));
+        const dead = new Set(before.filter((p) => !after.has(p.id)).map((p) => p.id));
+        const gone = s.wires.filter((w) => [w.from, w.to].some((e) => e.componentId === id && dead.has(e.portId)));
+        const kept = {...next, wires: next.wires.filter((w) => !gone.includes(w))};
+        return {state: tidyJunctions(followWires(s, kept, {components: new Set([id])}), junctionsOf(gone)), result: true};
       });
     },
     /**
@@ -549,14 +556,14 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         let s = s0;
         for (const cid of set) {
           const c = s.components.find((x) => x.id === cid), d = registry.getType(c.type);
-          for (const p of d.ports) {
+          for (const p of componentPorts(registry, c)) {
             const P = pos(s, {componentId: cid, portId: p.id});
             if (!P) continue;
             const wires = s.wires;
             const taken = wires.some((w) => (w.from.componentId === cid && w.from.portId === p.id) || (w.to.componentId === cid && w.to.portId === p.id))
               || wires.some((w) => [w.from, w.to].some((e) => e.componentId === undefined && samePoint(pos(s, e), P)))
               || s.junctions.some((j) => samePoint(j.position, P))
-              || s.components.some((o) => o.id !== cid && registry.getType(o.type).ports.some((q) => samePoint(pos(s, {componentId: o.id, portId: q.id}) ?? {x: NaN, y: NaN}, P)));
+              || s.components.some((o) => o.id !== cid && componentPorts(registry, o).some((q) => samePoint(pos(s, {componentId: o.id, portId: q.id}) ?? {x: NaN, y: NaN}, P)));
             if (taken) continue;
             const w = wires.find((x) => {
               if ([x.from, x.to].some((e) => e.componentId === cid)) return false;
