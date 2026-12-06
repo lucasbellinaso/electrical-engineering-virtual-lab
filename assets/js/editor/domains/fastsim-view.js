@@ -169,7 +169,7 @@ function subSymbol(component, spec, doc) {
   for (const q of spec.ports) {
     const {x, y} = q.offset, inward = q.side === 'l' ? [1, 0] : q.side === 'r' ? [-1, 0] : q.side === 't' ? [0, 1] : [0, -1];
     g.appendChild(mk(doc, 'path', {d: `M${x} ${y}L${x + inward[0] * 8} ${y + inward[1] * 8}`, fill: 'none'}));
-    g.appendChild(mk(doc, 'circle', {cx: x, cy: y, r: 2.6, class: `fs-port fs-dom-${q.domain}`}));
+    g.appendChild(mk(doc, 'circle', {cx: x, cy: y, r: 2.6, class: `fs-port fs-dom-${q.domain}`, 'data-pin': q.id}));
     const lx = x + inward[0] * 11, ly = y + inward[1] * 11;
     txt(short(q.label ?? q.id, 5), lx, ly, 8.5, q.side === 'l' ? 'start' : q.side === 'r' ? 'end' : 'middle', 500);
   }
@@ -197,7 +197,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
   // pins: coloured dot by domain, arrow on signal inputs pointing into the symbol
   for (const q of spec.ports) {
     const {x, y} = q.offset;
-    add('circle', {cx: x, cy: y, r: 2.6, class: `fs-port fs-dom-${q.domain}`});
+    add('circle', {cx: x, cy: y, r: 2.6, class: `fs-port fs-dom-${q.domain}`, 'data-pin': q.id});
     if (q.kind === 'signal-in') {
       const d = x <= 0 ? [1, 0] : x >= W ? [-1, 0] : y <= 0 ? [0, 1] : [0, -1], n = [-d[1], d[0]];
       const pt = (a, b) => `${x + d[0] * a + n[0] * b},${y + d[1] * a + n[1] * b}`;
