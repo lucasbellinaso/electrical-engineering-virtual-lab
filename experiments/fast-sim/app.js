@@ -6,7 +6,7 @@ import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.136';
 import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID} from '../../assets/js/editor/domains/fastsim.js?v=1.1.136';
 import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.136';
 import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.136';
-import {createFigurePanel} from '../script-studio/figures.js?v=1.1.90';
+import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.90';
 import {tranWaveformSpec} from '../../assets/js/circuits/analysis-figures.js';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.136';
 import {initShell, SPEC} from '../../assets/js/ui/editor-shell.js?v=1.1.136';
@@ -566,7 +566,7 @@ async function boot() {
   showScript();
   textEditor = await createCodeEditor({host: $('#text-host'), label: tr('text.label'), text: '', onChange: () => { textDirty = true; textConfirm = null; }});
   refreshTextState();
-  figures = createFigurePanel({layout: $('#fig-host'), nav: null});
+  figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-fast-sim-figures'});
 
   $('#palette-search').addEventListener('input', filterPalette);
   stack.subscribe(syncHistory);

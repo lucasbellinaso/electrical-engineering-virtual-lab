@@ -271,3 +271,7 @@ roteador do editor). Métricas (`tests/fastsim-autolayout.test.mjs`, exemplos re
 Ambos preservam a conectividade e não sobrepõem corpos; `grid` cruza muito menos (o `pair` admite cruzamentos) e gera junções, `pair` é um pouco mais rápido e
 curto. Limitações: sem otimização global de cruzamentos de colocação (heurística de baricentro); redes mecânicas longas não têm rótulo; pinos fora da grade de 10
 (`thyristor.g`) são ligados por um trecho extra ao longo da borda.
+
+### Shared application shell and figures
+
+The editor shell, mobile controller and stylesheet live in `assets/js/ui/editor-shell.js`, `assets/js/ui/editor-mobile.js` and `assets/css/editor-shell.css`. Circuit Editor and Fast Sim use them directly; the Fast Sim supplies its own storage key and panel dimensions. The figure panel and its rendering dependencies live in `assets/js/ui/figures/`, with separate figure-window channels for the two editors. Legacy entry points re-export shared implementations for compatibility. The Fast Sim numerical engine is unchanged.
