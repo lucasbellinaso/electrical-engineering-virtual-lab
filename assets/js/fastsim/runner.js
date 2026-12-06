@@ -22,14 +22,18 @@ const asInput = (v) => (isLiteral(v) ? parseLiteral(v) : undefined);
 /** Ponte síncrona entre blocos script e as funções compiladas do usuário. */
 function makeHost(mod, ctx) {
   const cache = new Map();
-  return {
-    call(fn, args, nout) {
+  const host = {
+    calls: 0,   // chamadas reais (sondagens {probe:true} não contam)
+    /** `opts.probe`: chamada de sondagem de larguras (compilação), sem efeito nas estatísticas. */
+    call(fn, args, nout, opts) {
       const key = `${fn}/${nout}`;
       let f = cache.get(key);
       if (!f) { f = bindFunction(mod, ctx, fn, { nargin: args.length, nargout: nout }); cache.set(key, f); }
+      if (!opts?.probe) host.calls++;
       return f(args);
     },
   };
+  return host;
 }
 
 /**
@@ -108,6 +112,7 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
 
   /* 3) compilar e simular */
   const plan = compileModel(flat, resolved, { scriptHost });
+  for (const w of plan.warnings ?? []) log(`aviso: ${w}`);
   log(`compilado: ${plan.blocks.length} blocos, ${plan.signals.length} sinais, dt=${plan.sim.dt}`);
   const sim = simulate(plan, { scriptHost, onProgress, signal, onLog });
   log(`simulado: ${sim.stats.steps} passos em ${sim.stats.wallMs.toFixed(0)} ms`);

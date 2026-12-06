@@ -11,6 +11,8 @@
 import { BLOCKS, sigLength } from './blocks.js';
 import { igbtConductionLoss, switchingEnergy } from './devices.js';
 
+/** Limite de números gravados (amostras × larguras) por simulação, ~400 MB em Float64. */
+export const MAX_RECORDED = 5e7;
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 /**
@@ -194,6 +196,8 @@ export function simulate(plan, { scriptHost, onProgress, signal, onLog } = {}) {
 
   /* registro */
   const nrec = Math.floor(N / dec) + 1;
+  const recWidth = plan.records.reduce((a, r) => a + (r.dtype === 'complex' ? 2 * r.width : r.width), 1);
+  if (nrec * recWidth > MAX_RECORDED) throw new Error(`fastsim: gravação de ${nrec} amostras × ${recWidth} valores = ${(nrec * recWidth).toExponential(2)} excede o limite de ${MAX_RECORDED.toExponential(0)} números; aumente simulation.decimation (sugestão ≥ ${Math.ceil(dec * nrec * recWidth / MAX_RECORDED)}) ou reduza os sinais gravados`);
   const tOut = new Float64Array(nrec);
   const recs = plan.records.map((r) => ({ r, arrs: Array.from({ length: r.dtype === 'complex' ? 2 * r.width : r.width }, () => new Float64Array(nrec)) }));
   let nr = 0;

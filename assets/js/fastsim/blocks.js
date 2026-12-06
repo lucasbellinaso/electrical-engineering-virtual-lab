@@ -44,6 +44,7 @@ const scalar = (v, name, id) => {
   if (a.length !== 1) throw new Error(`fastsim: ${id}: '${name}' deve ser escalar`);
   return a[0];
 };
+const posFinite = (v, name, id) => { if (!(v > 0) || !Number.isFinite(v)) throw new Error(`fastsim: ${id}: ${name} deve ser finito e > 0 (recebido ${v})`); return v; };
 const samples = (Ts, dt, id) => {
   if (!(Ts > 0)) return 1;
   const n = Math.round(Ts / dt);
@@ -57,6 +58,14 @@ const bcast = (a, b, id) => {
   throw new Error(`fastsim: ${id}: larguras incompatíveis (${a} e ${b})`);
 };
 const known = (w) => w.every((x) => x !== undefined);
+/** largura de saída de um bloco elemento a elemento com broadcast escalar, inferida das entradas já conhecidas (laços vetoriais):
+ *  alguma conhecida > 1 decide; todas conhecidas = 1 e alguma desconhecida -> null (pode ser vetor). */
+const bwidth = (inW, n, id) => {
+  const sl = inW.slice(0, n), k = sl.filter((x) => x !== undefined);
+  if (!k.length) return null;
+  const w = k.reduce((a, b) => bcast(a, b, id), 1);
+  return w > 1 || k.length === sl.length ? w : null;
+};
 
 /** Rank dos dtypes: bool < int < real < complex. */
 const RANK = { bool: 0, int: 1, real: 2, complex: 3 };
@@ -109,14 +118,14 @@ BLOCKS.carrier = {
   /** instantes (dentro de (0,dt) após t) em que a triangular troca de inclinação: picos e vales em fase 0 e 1/2 */
   breaks: (s, t, dt) => {
     const out = [], x0 = s.f * t + s.ph;
-    for (let n = Math.floor(x0 * 2) + 1; ; n++) {
+    for (let n = Math.floor(x0 * 2) + 1, guard = 0; guard < 1e6; n++, guard++) {
       const tau = (n / 2 - x0) / s.f;
       if (tau >= dt * (1 - 1e-9)) break;
       if (tau > dt * 1e-9) out.push(tau);
     }
     return out;
   },
-  init: (p, c) => ({ f: scalar(p.f, 'f', c.id), lo: scalar(p.min ?? -1, 'min', c.id), hi: scalar(p.max ?? 1, 'max', c.id), ph: scalar(p.phase ?? 0, 'phase', c.id) / 360 }),
+  init: (p, c) => ({ f: posFinite(scalar(p.f, 'f', c.id), 'f', c.id), lo: scalar(p.min ?? -1, 'min', c.id), hi: scalar(p.max ?? 1, 'max', c.id), ph: scalar(p.phase ?? 0, 'phase', c.id) / 360 }),
   output: (s, ins, outs, c) => {
     let x = s.f * c.t + s.ph; x -= Math.floor(x);
     outs[0][0] = s.lo + (s.hi - s.lo) * (x < 0.5 ? 2 * x : 2 - 2 * x);
@@ -161,8 +170,8 @@ BLOCKS.sum = {
   widths: (p, inW, c) => {
     const signs = String(p.signs ?? '++');
     if (!/^[+-]+$/.test(signs)) throw new Error(`fastsim: ${c.id}: signs inválido '${signs}'`);
-    if (!known(inW.slice(0, signs.length))) return null;
-    return [inW.slice(0, signs.length).reduce((a, b) => bcast(a, b, c.id), 1)];
+    const w = bwidth(inW.slice(0, signs.length), signs.length, c.id);
+    return w === null ? null : [w];
   },
   types: (p, inT) => { const n = String(p.signs ?? '++').length, t = inT.slice(0, n); return [t.some(isCx) ? 'complex' : t.every((x) => x === 'int' || x === 'bool') ? 'int' : 'real']; },
   complex: true,
@@ -190,7 +199,7 @@ BLOCKS.sum = {
 };
 BLOCKS.product = {
   feedthrough: () => true, sampleTime: () => 0, pure: true,
-  widths: (p, inW, c) => (known(inW.slice(0, 2)) ? [bcast(inW[0], inW[1], c.id)] : null),
+  widths: (p, inW, c) => { const w = bwidth(inW, 2, c.id); return w === null ? null : [w]; },
   types: (p, inT) => [isCx(inT[0]) || isCx(inT[1]) ? 'complex' : inT.slice(0, 2).every((x) => x === 'int' || x === 'bool') ? 'int' : 'real'],
   complex: true,
   init: (p, c) => ({ ca: isCx(c.inT?.[0]), cb: isCx(c.inT?.[1]), co: isCx(c.outT?.[0]), sa: c.inW[0] === 1, sb: c.inW[1] === 1 }),
@@ -292,7 +301,11 @@ BLOCKS.tf = {
   },
 };
 BLOCKS.dtf = {
-  feedthrough: (p) => { const b = row(p.num), a = row(p.den); return b.length >= a.length && b[b.length - a.length] !== 0 ? true : (b.length > a.length); },
+  feedthrough: (p) => {
+    const b = row(p.num); let a = row(p.den);
+    while (a.length > 1 && a[0] === 0) a = a.slice(1);
+    return b.length >= a.length && b[b.length - a.length] !== 0 ? true : (b.length > a.length);
+  },
   sampleTime: (p) => Number(p.Ts),
   widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
   defaultWidth: 1,
@@ -352,7 +365,7 @@ BLOCKS.delay = {
 const CMP = { '>': (a, b) => a > b, '<': (a, b) => a < b, '>=': (a, b) => a >= b, '<=': (a, b) => a <= b };
 BLOCKS.compare = {
   feedthrough: () => true, sampleTime: () => 0, pure: true,
-  widths: (p, inW, c) => (known(inW.slice(0, 2)) ? [bcast(inW[0], inW[1], c.id)] : null),
+  widths: (p, inW, c) => { const w = bwidth(inW, 2, c.id); return w === null ? null : [w]; },
   types: () => ['bool'],
   /** cruzamento de a−b por interpolação linear entre as amostras: emit(0, elemento, tau, novoValor) */
   events: (s, samples, c, emit) => {
@@ -422,7 +435,7 @@ BLOCKS.pwm = {
     }
     void prim;
   },
-  widths: (p, inW, c) => (known(inW.slice(0, 2)) ? (() => { const w = bcast(inW[0], inW[1], c.id); return [w, w]; })() : null),
+  widths: (p, inW, c) => { const w = bwidth(inW, 2, c.id); return w === null ? null : [w, w]; },
   init: (p, c) => {
     const w = c.outW[0];
     return { td: scalar(p.deadTime ?? 0, 'deadTime', c.id), eps: 1e-6 * c.dt, raw: new Int8Array(w).fill(-1), tch: new Float64Array(w).fill(-Infinity) };
@@ -514,7 +527,12 @@ BLOCKS.script = {
     if (!c.scriptHost) return Array(nout).fill(1);
     const args = inW.slice(0, nin).map((w, k) => (isCx(c.inT?.[k]) ? { re: w === 1 ? 0 : new Float64Array(w), im: w === 1 ? 0 : new Float64Array(w) } : w === 1 ? 0 : new Float64Array(w)));
     args.push(0, c.S0 === undefined ? 0 : cloneS(c.S0));
-    const r = c.scriptHost.call(String(p.fn), args, nout + 1, { probe: true });
+    let r;
+    try { r = c.scriptHost.call(String(p.fn), args, nout + 1, { probe: true }); } catch (e) {
+      // a chamada de sondagem usa entradas zero e pode falhar legitimamente (divisão, índice...): cai para saídas escalares
+      c.warn?.(`${c.id}: sondagem de larguras de '${p.fn}' falhou (${e?.message ?? e}); assumindo ${nout} saída(s) escalar(es)`);
+      return Array(nout).fill(1);
+    }
     const ow = r.slice(0, nout).map(lenOf);
     ow.dtypes = r.slice(0, nout).map((v) => (isCxVal(v) ? 'complex' : 'real'));
     return ow;
@@ -570,7 +588,7 @@ export { asNum as _asNum };
 /** real2complex: z = re + j·im (largura por broadcast). */
 BLOCKS.real2complex = {
   feedthrough: () => true, sampleTime: () => 0, pure: true,
-  widths: (p, inW, c) => (known(inW.slice(0, 2)) ? [bcast(inW[0], inW[1], c.id)] : null),
+  widths: (p, inW, c) => { const w = bwidth(inW, 2, c.id); return w === null ? null : [w]; },
   types: () => ['complex'],
   init: (p, c) => ({ sa: c.inW[0] === 1, sb: c.inW[1] === 1 }),
   output: (s, ins, outs) => {

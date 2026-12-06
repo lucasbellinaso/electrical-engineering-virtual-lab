@@ -108,3 +108,16 @@ test('desempenho: 1e5 chamadas de um PI pequeno', async () => {
   console.log(`PI: ${(1e5 / (dt / 1000)).toFixed(0)} chamadas/s (${dt.toFixed(0)} ms)`);
   assert.ok(Math.abs(I - 100) < 1e-6);
 });
+
+test('validador: __proto__/constructor como chave e tabela duplicada são rejeitados; translate recusa nomes exportados perigosos', () => {
+  const opts = { mode: 'fast' };
+  assert.equal(validateGenerated('export const __userFunctions = {"__proto__": uf_a};', opts).ok, false);
+  assert.equal(validateGenerated('export const __userFunctions = {"constructor": uf_a};', opts).ok, false);
+  assert.equal(validateGenerated('export const __userFunctions = {"a": uf_a};', opts).ok, true);
+  assert.equal(validateGenerated('export const __userFunctions = {"a": uf_a};\nexport const __userFunctions = {"a": uf_a};', opts).ok, false);
+  for (const n of ['__proto__', 'constructor', 'prototype']) {
+    const r = compileScript(`x=1;\nfunction y=${n}(u)\n y=u;\nend`, { exportFunctions: [n] });
+    assert.equal(r.ok, false, n);
+    assert.match(JSON.stringify(r.errors), /invalidExportFunction|exportada|exported|exportada/i);
+  }
+});

@@ -42,6 +42,7 @@ export const SUPPORT_MESSAGES_PT = {
   noSection: (p) => `Não há seção (%%) na linha ${p.line}.`,
   emptySelection: () => 'A seleção está vazia: não há nada para executar.',
   badSelection: () => 'A seleção é inválida para este texto.',
+  invalidExportFunction: (p) => `O nome ${q(p.name)} não pode ser usado como função exportada.`,
   unknownExportFunction: (p) => `A função exportada ${q(p.name)} não está definida no código.`,
   generatedCodeRejected: (p) => `O código gerado foi rejeitado pelo validador de segurança: ${p.detail}`,
 };

@@ -148,6 +148,7 @@ const support = {
   noSection: (p) => `No hay sección (%%) en la línea ${p.line}.`,
   emptySelection: () => 'La selección está vacía: no hay nada que ejecutar.',
   badSelection: () => 'La selección no es válida para este texto.',
+  invalidExportFunction: (p) => `El nombre ${q(p.name)} no puede usarse como función exportada.`,
   unknownExportFunction: (p) => `La función exportada ${q(p.name)} no está definida en el código.`,
   generatedCodeRejected: (p) => `El código generado fue rechazado por el validador de seguridad: ${p.detail}`,
 };

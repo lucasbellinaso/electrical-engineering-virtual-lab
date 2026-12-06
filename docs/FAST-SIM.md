@@ -316,7 +316,7 @@ matriz `𝓛` seria singular; relação de espiras exata só no limite `lm → �
 indutor para não formar corte de indutores. Sem saturação nem perdas no ferro.
 
 **MOSFET.** Mesmo elemento `IGBTD` da rede: canal `Ron` bidirecional com a porta ligada; desligado, diodo do corpo (`Vf`, resistência `Ron`).
-Perdas: porta ligada `i² Ron` em qualquer sentido (IGBT: `i ≥ 0`: `i (Vce0 + rce i)`); desligado com `i < 0`: `|i|(Vf + rf|i|)`; energias de
+Perdas: porta ligada e `i < 0` (MOSFET **ou IGBT**): `i² rce` (a rede `IGBTD` conduz pelo canal `Ron` nos dois sentidos com a porta ligada; contabilizar a perda como diodo seria inconsistente com a rede; um IGBT real não conduziria em reverso pelo canal, mas modelar isso exigiria três regiões PWL por elemento, fora do escopo) ; `i ≥ 0`: `i (Vce0 + rce i)`; porta desligada com `i < 0`: `|i|(Vf + rf|i|)`; energias de
 comutação `Eon/Eoff/Err` escaladas como no IGBT; porta térmica `j` idêntica à do IGBT (`<id>.Ploss`, `<id>.Tj`). Sem capacitâncias nem Miller (comutação ideal).
 
 **Tiristor (SCR).** Elemento de rede `THY` (diodo com `Ron/Roff/Vf` e trava): liga quando `v_ak > Vf` **e** `g > 0,5`; uma vez ligado
@@ -436,3 +436,15 @@ fases; T = torque eletromagnético médio; P = soma da perda média dos 6 IGBTs)
 48 V, instância `X1` do submodelo `buck_stage` (chave, diodo de roda livre, L = 100 µH, C = 100 µF, carga 5 Ω; portas `vin`, `gnd`, `vout`, `g`, `iL`), portadora
 triangular de 20 kHz, `pwm` e um PI de tensão num bloco de script (`pictl`, amostrado em 1/fsw, saturação de 0,02 a 0,95 e anti-windup por integração condicional).
 Referência 12 V (D ≈ 0,25). O `init` do submodelo roda por instância e imprime a frequência de ressonância do filtro. Parâmetros ilustrativos (ganhos não otimizados).
+
+
+## 12. Validações e limites (revisão)
+
+- **Entradas físicas escalares:** porta de `switch`/`igbt`/`mosfet`/`thyristor`, `vcontrolled`, `icontrolled` e `torque_source` exigem sinal de largura 1; vetor → erro de compilação (use `demux`).
+- **Larguras:** `sum`, `product`, `compare`, `pwm` e `real2complex` inferem a largura das entradas já conhecidas (escalar faz broadcast), então laços vetoriais (`sum → integrator → sum`) resolvem; o padrão 1 só se aplica se nada decidir.
+- **`carrier`:** `f` deve ser finito e > 0. **`dtf`:** zeros à esquerda do denominador são removidos também em `feedthrough`.
+- **Submodelos:** o prefixo de estados usa codificação injetiva do caminho (`a_b` → `a_x5fb__`, `a/b` → `a_x2fb__`). `STRING_PARAMS` é único (`submodel.js`, reexportado por `model.js`).
+- **Simulação:** `validateModel` exige `dt, tStop` finitos > 0, `tStop/dt ≤ 1e9`, `decimation`, `mechDecimation`, `thermalDecimation`, `cacheLimit`, `eventCacheLimit` inteiros ≥ 1 e `eventQuant ∈ (0, 1]`.
+- **Memória:** amostras gravadas × largura total > `MAX_RECORDED` (5e7 números) → erro sugerindo `decimation` maior. O worker devolve os buffers por transferência (sem cópia).
+- **Blocos `script`:** a sondagem de larguras (entradas zero, `{probe:true}`, não conta em `scriptCalls`) que falhar assume saídas escalares e registra `plan.warnings` (logado como `aviso:`).
+- **Script Studio:** `__userFunctions` aceita no máximo uma tabela e rejeita chaves `__proto__`, `constructor`, `prototype`; `exportFunctions` com esses nomes → erro `invalidExportFunction` (pt/en/es).

@@ -113,6 +113,7 @@ export function translate(source, options = {}) {
     if (mode === 'fast') {
       // `exportFunctions` (só modo rápido): nomes de funções do usuário expostos em `__userFunctions` (function-module.js).
       const exported = Array.isArray(options.exportFunctions) ? options.exportFunctions.map(String) : [];
+      for (const fname of exported) if (['__proto__', 'constructor', 'prototype'].includes(fname)) return fail([makeCompileError('invalidExportFunction', { name: fname }, null)]);
       for (const fname of exported) if (!resolved.info.funcs.has(fname)) return fail([makeCompileError('unknownExportFunction', { name: fname }, null)]);
       code = generateFast(parsed.ast, resolved.info, { source: String(source), knownVariables, exportFunctions: exported });
     } else code = generateDebug(parsed.ast, resolved.info, { source: String(source), execLines });

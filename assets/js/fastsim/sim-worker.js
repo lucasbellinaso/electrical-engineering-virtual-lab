@@ -11,7 +11,11 @@ self.onmessage = async (ev) => {
       onProgress: (f) => { const t = Date.now(); if (t - lastProgress >= 50 || f >= 1) { lastProgress = t; self.postMessage({ type: 'progress', fraction: f }); } },
       onLog: (text) => self.postMessage({ type: 'log', text }),
     });
-    self.postMessage({ type: 'result', t: r.t, signals: r.signals, figures: r.figures, stats: r.stats, output: r.output });
+    const seen = new Set();   // buffers transferidos (sem cópia); sinais compartilhados entre nomes entram uma vez
+    const add = (a) => { if (a instanceof Float64Array && a.buffer.byteLength && !seen.has(a.buffer)) seen.add(a.buffer); };
+    add(r.t);
+    for (const v of Object.values(r.signals)) { if (Array.isArray(v)) v.forEach(add); else add(v); }
+    self.postMessage({ type: 'result', t: r.t, signals: r.signals, figures: r.figures, stats: r.stats, output: r.output }, [...seen]);
   } catch (e) {
     self.postMessage({ type: 'error', message: String(e?.message ?? e) });
   }

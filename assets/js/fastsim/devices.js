@@ -8,14 +8,15 @@
 /**
  * Perda de condução instantânea (W) para a corrente i (A). i >= 0 passa pelo IGBT (c→e), i < 0 pelo diodo.
  * IGBT: p = i (Vce0 + rce i); diodo: p = |i| (Vf + rf |i|).
- * MOSFET (`p.mos`, Vce0 = 0, rce = Ron): com o gate ligado a perda é i²·Ron em qualquer sentido; desligado, o diodo do corpo (Vf, rf) conduz i < 0.
+ * Gate ligado e i < 0 (MOSFET ou IGBT): a rede IGBTD conduz pelo canal (Ron nos dois sentidos, diodo fora), então a perda é i²·rce
+ * (MOSFET: Vce0 = 0, rce = Ron). Gate desligado: o diodo (Vf, rf) conduz i < 0. Ver docs/FAST-SIM.md seção 8.
  * @param {number} i @param {{Vce0?:number, rce?:number, Vf?:number, rf?:number, mos?:boolean}} [p] @param {boolean} [gateOn]
  * @returns {{igbt:number, diode:number}}
  */
 export function igbtConductionLoss(i, p = {}, gateOn = false) {
   const { Vce0 = 0, rce = 0, Vf = 0, rf = 0 } = p;
   if (i >= 0) return { igbt: i * (Vce0 + rce * i), diode: 0 };
-  if (p.mos && gateOn) return { igbt: i * i * rce, diode: 0 };   // MOSFET com canal ligado conduz nos dois sentidos (I²·Ron)
+  if (gateOn) return { igbt: i * i * rce, diode: 0 };   // com o gate ligado a rede conduz i < 0 pelo canal Ron (network.js, IGBTD): perda i²·rce, também no IGBT
   const a = -i;
   return { igbt: 0, diode: a * (Vf + rf * a) };
 }

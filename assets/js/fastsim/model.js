@@ -5,15 +5,14 @@
  * @module fastsim/model
  */
 import { createRegistry, fromJSON, computeNets } from '../editor/document.js';
-import { createFastsimRegistry, subKeyOf, fmtValue, functionNames } from './submodel.js';
+import { createFastsimRegistry, subKeyOf, fmtValue, functionNames, STRING_PARAMS } from './submodel.js';
+export { STRING_PARAMS };
 import { fastsimDomain, FASTSIM_ALIASES, normalizeComponent, LABEL_TYPES } from '../editor/domains/fastsim.js';
 import { BLOCKS, toVec } from './blocks.js';
 import { createNetwork } from './network.js';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
 
 export const MODEL_FORMAT = 'eevl-fastsim-model';
-/** Parâmetros que são texto literal (nunca expressões numéricas). */
-export const STRING_PARAMS = new Set(['signs', 'op', 'fn', 'state', 'name', 'portKind', 'to', 'round', 'dtype']);
 export const DEFAULT_SIM = Object.freeze({ tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, eventQuant: 1 / 64, eventCacheLimit: 8192, autoDecimation: false });
 const GROUND_NAMES = new Set(['0', 'gnd', 'GND']);
 
@@ -90,7 +89,9 @@ export function toNetlist(model, lib) {
 }
 
 /* ----------------------------- achatamento ----------------------------- */
-const sanitize = (s) => String(s).replace(/[^A-Za-z0-9_]/g, '_');
+/** Codificação injetiva do caminho da instância em identificador: [A-Za-z0-9] literais, o resto (inclusive '_') vira `_xHH`/`_uHHHH`;
+ *  assim `a_b` e `a/b` não colidem (o terminador '__' nunca ocorre dentro do código). */
+const encodeTag = (s) => String(s).replace(/[^A-Za-z0-9]/g, (ch) => { const n = ch.charCodeAt(0); return n < 256 ? `_x${n.toString(16).padStart(2, '0')}` : `_u${n.toString(16).padStart(4, '0')}`; });
 
 /**
  * Achata submodelos recursivamente. Retorna
@@ -133,7 +134,7 @@ export function flattenModel(model, library) {
       if (key) {
         const sub = lib[key];
         if (chain.includes(key)) throw new Error(`fastsim: submodelos em ciclo: ${[...chain, key].join(' > ')}`);
-        const cp = `${prefix}${c.id}/`, ctag = sanitize(cp.replace(/\/$/, '')) + '__';
+        const cp = `${prefix}${c.id}/`, ctag = encodeTag(cp.replace(/\/$/, '')) + '__';
         const scope = { tag: cp, parent: scopeTag, key, init: sub.scripts?.init ?? '', post: sub.scripts?.post ?? '', constants: {}, params: {} };
         for (const [k, v] of Object.entries(sub.constants ?? {})) scope.constants[k] = isObj(v) && !Array.isArray(v) ? v.value : v;
         for (const [k, p] of Object.entries(sub.parameters ?? {})) {
@@ -231,7 +232,12 @@ export function validateModel(model, library) {
   try { flat = flattenModel(model, library); } catch (e) { return { ok: false, errors: [String(e.message ?? e)], warnings }; }
   const r = validateFlat(flat);
   const sim = flat.simulation;
-  if (!(sim.dt > 0) || !(sim.tStop > 0)) r.errors.push('simulation.dt e tStop devem ser > 0');
+  const full = { ...DEFAULT_SIM, ...sim };
+  if (!(full.dt > 0) || !Number.isFinite(full.dt) || !(full.tStop > 0) || !Number.isFinite(full.tStop)) r.errors.push('simulation.dt e tStop devem ser finitos e > 0');
+  else if (full.tStop / full.dt > 1e9) r.errors.push(`simulation: tStop/dt = ${(full.tStop / full.dt).toExponential(2)} passos excede o máximo de 1e9`);
+  const posInt = (k) => { const v = full[k]; if (!Number.isInteger(v) || v < 1) r.errors.push(`simulation.${k} deve ser inteiro positivo (recebido ${JSON.stringify(v)})`); };
+  for (const k of ['decimation', 'mechDecimation', 'thermalDecimation', 'cacheLimit', 'eventCacheLimit']) posInt(k);
+  if (!(full.eventQuant > 0 && full.eventQuant <= 1)) r.errors.push(`simulation.eventQuant deve estar em (0, 1] (recebido ${JSON.stringify(full.eventQuant)})`);
   return { ok: r.errors.length === 0, errors: r.errors, warnings: r.warnings, flat };
 }
 
@@ -264,6 +270,7 @@ export function compileModel(flat, resolved = {}, opts = {}) {
   const v = validateFlat(flat);
   if (!v.ok) throw new Error(`fastsim: modelo inválido: ${v.errors.join('; ')}`);
   const sim = { ...DEFAULT_SIM, ...flat.simulation };
+  const warnings = [];
   const comps = new Map();
   for (const c of flat.components) {
     const params = {};
@@ -377,7 +384,7 @@ export function compileModel(flat, resolved = {}, opts = {}) {
 
   /* 3) larguras */
   for (const s of scalarSigs) { signals[s].width = 1; signals[s].dtype = 'real'; }
-  const winfo = (b) => ({ id: b.id, scriptHost: opts.scriptHost, S0: b.S0, inT: b.inSig.map((s) => signals[s].dtype) });
+  const winfo = (b) => ({ id: b.id, scriptHost: opts.scriptHost, warn: (m) => warnings.push(m), S0: b.S0, inT: b.inSig.map((s) => signals[s].dtype) });
   /** dtypes: complexo só em blocos que o aceitam; bool não vale como número complexo (portas `complexPorts`). */
   const checkTypes = (b, B, inT) => {
     inT.forEach((t, k) => {
@@ -428,7 +435,11 @@ export function compileModel(flat, resolved = {}, opts = {}) {
   const E = { elements: [], probes: [], inputs: [], swSig: [], sensors: [], motors: [], igbts: [] };
   const M = { elements: [], probes: [], inputs: [], sensors: [] };
   const T = { elements: [], probes: [], inputs: [], sensors: [] };
-  const needSig = (c, port) => inSigOf(c, port);
+  const needSig = (c, port) => {
+    const sg = inSigOf(c, port), w = signals[sg].width;
+    if (w !== 1) throw new Error(`fastsim: ${c.id}.${port}: entrada física exige sinal escalar (largura 1), recebeu largura ${w}; use demux/seleção de um elemento`);
+    return sg;
+  };
   const addIn = (dom, spec) => { dom.inputs.push(spec); return dom.inputs.length - 1; };
   const zeroIn = {};
   const zero = (dom, key) => (zeroIn[key] ??= addIn(dom, { kind: 'dc', value: 0 }));
@@ -578,7 +589,7 @@ export function compileModel(flat, resolved = {}, opts = {}) {
   const eNet = build(E, 'electrical', 'elétrica'), mNet = build(M, 'mechanical', 'mecânica'), tNet = build(T, 'thermal', 'térmica');
   const out = (net, probe) => net.outputIndex(probe);
   const plan = {
-    name: flat.name, sim, signals, blocks: sorted, records,
+    name: flat.name, warnings, sim, signals, blocks: sorted, records,
     elec: null, mech: null, therm: null,
   };
   if (eNet) {
