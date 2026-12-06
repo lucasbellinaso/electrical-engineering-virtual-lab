@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {parseLinearNetlist,assembleLinearNetlist,solveLinearDC,LINEAR_NETLIST_LIMITS} from '../assets/js/circuits/linear-netlist.js';
+import {parseLinearNetlist,assembleParsedLinearNetlist,assembleLinearNetlist,solveLinearDC,LINEAR_NETLIST_LIMITS} from '../assets/js/circuits/linear-netlist.js';
 import {PRESETS,solveNodalCircuit} from '../simulators/electrical-circuits/nodal-analysis/model.js';
 const close=(a,b,tol=1e-11)=>assert.ok(Math.abs(a-b)<=tol,`${a} != ${b}`);
 const voltage=(r,node)=>r.nodes.find(n=>n.name===node).voltage;
@@ -39,6 +39,11 @@ test('tokenizer continuation, case folding and SPICE numeric conventions are exp
   close(parseLinearNetlist('R a 0 1MEG',{firstLineIsTitle:false}).components[0].value,1e6);
   assert.throws(()=>parseLinearNetlist('R a 0 1μ',{firstLineIsTitle:false}),{code:'PARSE_ERROR'});
 });
+test('SPICE identifiers may contain plus and minus signs',()=>{
+  const parsed=parseLinearNetlist('signed identifiers\nV1 VC+ 0 1\nGVO+ OUT+ OUT- VC+ 0 1\nR1 OUT+ OUT- 1k');
+  assert.ok(parsed.nodes.includes('vc+'));assert.ok(parsed.nodes.includes('out+'));assert.ok(parsed.nodes.includes('out-'));
+  assert.ok(parsed.components.some(c=>c.name==='GVO+'));
+});
 test('unsupported SPICE commands and expressions are rejected before execution or file access',()=>{
   for(const card of ['.include model.lib','.lib file','.control','.tran 1u 1m','.ac dec 10 1 1k',
     '.model D1 D','D1 a 0 D','X1 a 0 sub','B1 a 0 V={process.exit()}',
@@ -58,6 +63,14 @@ test('assembly and repeated results own all buffers',()=>{
   const text='title\nV1 a 0 1\nR1 a 0 1k',a=assembleLinearNetlist(text),b=assembleLinearNetlist(text);
   a.G.values.fill(0);a.C.values.fill(9);a.b.fill(0);
   assert.deepEqual(b,assembleLinearNetlist(text));close(voltage(solveLinearDC(text),'a'),1);
+});
+test('nonlinear adapters can reserve zero-valued CSC Jacobian entries',()=>{
+  const parsed=parseLinearNetlist('pattern\nV1 a 0 1\nR1 a 0 1k\nE1 out 0 0 0 0\nR2 out 0 1k');
+  const sys=assembleParsedLinearNetlist(parsed,{structuralEntries:[[1,0],[2,0]]});
+  const at=(row,col)=>{for(let p=sys.G.colPtr[col];p<sys.G.colPtr[col+1];p++)if(sys.G.rowIndex[p]===row)return p;return -1;};
+  assert.notEqual(at(1,0),-1);assert.notEqual(at(2,0),-1);
+  assert.equal(sys.G.values[at(1,0)],0);
+  assert.throws(()=>assembleParsedLinearNetlist(parsed,{structuralEntries:[[sys.G.rows,0]]}),{code:'PARSE_ERROR'});
 });
 test('DC topology rejects floating rounding artifacts and ideal loops, without restricting dynamic assembly',()=>{
   // Before preflight, LU could accept this floating island at round-off pivots.

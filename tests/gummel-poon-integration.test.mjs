@@ -25,6 +25,8 @@ ${analysis}
 .end`;
 }
 
+function sampleNode(result,node,t){const T=result.time,V=result.nodeVoltages[node];let lo=0,hi=T.length-1;while(hi-lo>1){const mid=(lo+hi)>>1;if(T[mid]<=t)lo=mid;else hi=mid;}return V[lo]+(V[hi]-V[lo])*(t-T[lo])/(T[hi]-T[lo]);}
+
 test('the parser selects Gummel-Poon explicitly by LEVEL=1 or from an active parameter', () => {
   const cases = [
     ['', 'ebers-moll', [0, 0, 0, 0]],
@@ -113,6 +115,24 @@ test('the parser retains four-terminal BJT substrate capacitance parameters', ()
   assert.equal(parsed.bjts[0].substrate, 's');
   assert.equal(parsed.bjts[0].cjs, 2e-12);
   assert.equal(parsed.bjts[0].tf, 2e-9);
+});
+
+test('BJT area scales currents, capacitances and series resistances per instance without changing the shared model',()=>{
+  const parsed=parseNetlist(`area\nVCC vcc 0 5\nVB b 0 0.65\nRC vcc c 1k\nQ1 c b 0 s qn 5\n.model qn NPN(IS=5e-18 BF=100 RB=100 RC=50 RE=10 CJE=2p CJC=1p CJS=3p TF=2n)\n.end`);
+  const [q]=parsed.bjts,model=parsed.models.get('qn').bjt;
+  assert.equal(q.area,5);assert.ok(Math.abs(q.is-2.5e-17)<1e-30);assert.equal(q.rb,20);assert.equal(q.rc,10);assert.equal(q.re,2);
+  assert.ok(Math.abs(q.cje-10e-12)<1e-24);assert.ok(Math.abs(q.cjc-5e-12)<1e-24);assert.ok(Math.abs(q.cjs-15e-12)<1e-24);assert.equal(q.tf,2e-9);
+  assert.equal(model.is,5e-18);assert.equal(model.rb,100);assert.equal(model.cje,2e-12);
+  assert.throws(()=>parseNetlist(`area\nQ1 c b 0 qn 0\n.model qn NPN()\n.end`),{code:'PARSE_ERROR',lineNumber:2});
+});
+
+test('BJT area two matches two identical area-one devices in DC and capacitive transient',()=>{
+  const dc=area=>`area\nVCC vcc 0 5\nVB b 0 PULSE(0.55 0.75 1u 20n 20n 2u 5u)\nRC vcc c 1k\nQ1 c b 0 qn${area===1?'':' '+area}\n${area===1?'Q2 c b 0 qn\n':''}.model qn NPN(IS=1e-14 BF=100 BR=2 RB=120 RC=40 RE=8 CJE=2p CJC=1p TF=1n)\n.tran 10n 5u\n.end`;
+  for(const method of ['trap','be']){
+    const a=solveNonlinearTransient(dc(2),{method,hmax:20e-9}),b=solveNonlinearTransient(dc(1),{method,hmax:20e-9});
+    assert.ok(a.converged&&b.converged,`${method}: ${a.reason}/${b.reason}`);
+    for(const t of [0.5e-6,1.5e-6,2.5e-6,4.5e-6])assert.ok(Math.abs(sampleNode(a,'c',t)-sampleNode(b,'c',t))<2e-5,`${method} @${t}`);
+  }
 });
 
 test('BJT substrate charge follows the forward continuation and its derivative',()=>{

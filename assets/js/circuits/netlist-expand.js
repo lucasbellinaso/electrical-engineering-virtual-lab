@@ -15,6 +15,7 @@
 import {parseNumber} from '../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
 import {endOfLineCommentStart} from '../../vendor/spice-ts/solver/dist/parser/end-of-line-comment.js';
 import {translateMicroSign} from '../../vendor/spice-ts/solver/dist/parser/micro-sign.js';
+import {parseBehavioralExpression} from './behavioral-expression.js';
 
 export const EXPAND_LIMITS = Object.freeze({maxIncludeDepth: 8, maxSubcktDepth: 16, maxCards: 4000, maxExpression: 512});
 const lc = (s) => s.toLowerCase();
@@ -55,7 +56,7 @@ const FUNCS = {
   abs: [1, Math.abs], sqrt: [1, Math.sqrt], exp: [1, Math.exp], ln: [1, Math.log], log: [1, Math.log10], log10: [1, Math.log10],
   sin: [1, Math.sin], cos: [1, Math.cos], tan: [1, Math.tan], asin: [1, Math.asin], acos: [1, Math.acos], atan: [1, Math.atan],
   atan2: [2, Math.atan2], sinh: [1, Math.sinh], cosh: [1, Math.cosh], tanh: [1, Math.tanh], min: [2, Math.min], max: [2, Math.max],
-  pow: [2, Math.pow], floor: [1, Math.floor], ceil: [1, Math.ceil], int: [1, Math.trunc], sgn: [1, Math.sign]
+  pow: [2, Math.pow], pwr: [2, (x, y) => Math.pow(Math.abs(x), y)], floor: [1, Math.floor], ceil: [1, Math.ceil], int: [1, Math.trunc], sgn: [1, Math.sign]
 };
 const NUM = /^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[a-z]*/i;
 /** Value of an expression; `scope` maps lower-case parameter names to numbers. Throws Error with a readable message. */
@@ -258,12 +259,35 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
   }
 
   /* ---- parameters ---- */
-  const subst = (text, scope, c, line) => text.replace(/\{([^{}]*)\}|'([^']*)'/g, (m, a, b) => {
+  const isBehavioral = text => /^\s*[eg]\S*\s+\S+\s+\S+\s+value\s*=/i.test(text);
+  const subst = (text, scope, c, line) => isBehavioral(text)?text:text.replace(/\{([^{}]*)\}|'([^']*)'/g, (m, a, b) => {
     // Output expressions containing circuit probes are not parameter
     // expressions; retain them for the downstream directive handler.
     if (/^\s*\.print\b/i.test(text) && /\b[vi]\s*\(/i.test(a ?? b)) return m;
     try { return fmtNum(evaluateExpression(a ?? b, scope)); } catch (e) { D(line, 'error', 'bad-expression', e.message, c.column); return '0'; }
   });
+  // Keep voltage expressions for the runtime solver, substituting only scoped
+  // numeric parameters. Voltage probes require their own lexical pass: their
+  // node names may contain + or -, which are operators everywhere else.
+  const bindBehavioral = (text, scope, mapNode, c, line) => {
+    const match=/^\s*([eg]\S*)\s+(\S+)\s+(\S+)\s+value\s*=\s*\{([^{}]*)\}\s*$/i.exec(text);
+    if(!match){D(line,'error','behavioral-syntax','Expected E/G n+ n- VALUE={expression}.',c.column);return null;}
+    const expression=match[4];
+    try{parseBehavioralExpression(expression,{parameters:scope});}
+    catch(e){D(line,'error','behavioral-expression',e.message,c.column);return null;}
+    let i=0,out='';
+    while(i<expression.length){
+      const rest=expression.slice(i);
+      const probe=/^v\s*\(\s*([^(),\s]+)\s*(?:,\s*([^(),\s]+)\s*)?\)/i.exec(rest);
+      if(probe){out+=`V(${mapNode(probe[1])}${probe[2]===undefined?'':','+mapNode(probe[2])})`;i+=probe[0].length;continue;}
+      const num=/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[a-z]*/i.exec(rest);
+      if(num){out+=num[0];i+=num[0].length;continue;}
+      const id=/^[a-z_][\w.$]*/i.exec(rest);
+      if(id){const key=lc(id[0]),after=rest.slice(id[0].length);out+=scope.has(key)&&!/^\s*\(/.test(after)?`(${String(scope.get(key))})`:id[0];i+=id[0].length;continue;}
+      out+=expression[i++];
+    }
+    return {name:match[1],p:mapNode(match[2]),n:mapNode(match[3]),expression:out};
+  };
   const assign = (c, scope, line, global = false) => {   // .param a=1 b={a*2}; `overrides` (a .step) replace a global parameter's value
     for (const t of splitTokens(c.text).slice(1)) {
       const eq = t.indexOf('=');
@@ -280,10 +304,15 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
   /* ---- instances ---- */
   const hoisted = [], seenModels = new Map();
   let produced = 0;
-  const renameCard = (c, text, inst, nodeMap) => {
+  const renameCard = (c, text, inst, nodeMap, scope) => {
     const w = splitTokens(text), h0 = w[0], letter = h0[0].toUpperCase();
     const node = (n) => (globals.has(lc(n)) ? n : nodeMap.get(lc(n)) ?? `${inst}_${n}`);
     const name = (n) => `${n}_${inst}`.replace(/__+/g, '_');
+    if(isBehavioral(text)){
+      const b=bindBehavioral(text,scope,node,c,c.line);if(!b)return null;
+      const t=`${name(b.name)} ${b.p} ${b.n} VALUE={${b.expression}}`;
+      return {...c,text:t,raw:t};
+    }
     const out = [name(h0)];
     if (letter === 'K') out.push(name(w[1]), name(w[2]), ...w.slice(3));
     else {
@@ -305,7 +334,19 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
     return {...c, text: t, raw: t};
   };
   const lookup = (chain, name) => { for (const m of chain) if (m.has(lc(name))) return m.get(lc(name)); return null; };
-  const instantiate = (x, text, inst, chain, stack, line, callerScope) => {
+  const renameLocalModel = (text, models) => {
+    const w=splitTokens(text),h=lc(w[0]??''),type=(w[0]?.[0]??'').toUpperCase();let at=-1;
+    if(h==='.model')at=1;
+    else if(type==='R'||type==='D')at=3;
+    else if(type==='M')at=5;
+    else if(type==='S')at=5;
+    else if(type==='Q'){
+      if(w.length>=5){let hasSubstrate=false;if(w[5]!==undefined){try{parseNumber(w[5]);}catch{hasSubstrate=true;}}at=hasSubstrate?5:4;}
+    }
+    if(at>0&&models.has(lc(w[at])))w[at]=models.get(lc(w[at]));
+    return w.join(' ');
+  };
+  const instantiate = (x, text, inst, chain, stack, line, callerScope, callerModels=new Map()) => {
     const w = splitTokens(text);
     const bad = (code, msg) => { D(line, 'error', code, msg, x.column); return []; };
     let k = w.length;
@@ -319,6 +360,10 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
     const actual = w.slice(1, k - 1);
     if (actual.length !== def.ports.length) return bad('subckt-node-count', `${w[0]} gives ${actual.length} nodes but subcircuit "${def.name}" has ${def.ports.length} ports.`);
     const nodeMap = new Map(def.ports.map((p, n) => [lc(p), actual[n]]));
+    // SPICE models declared inside a subcircuit are flattened per instance. This
+    // avoids collisions when vendor macros reuse a model name with other values.
+    const modelScope=new Map(callerModels);
+    for(const c of def.body){const mw=splitTokens(c.text);if(lc(mw[0])==='.model'&&mw[1])modelScope.set(lc(mw[1]),`${mw[1]}_${inst}`.replace(/__+/g,'_'));}
     // parameters: defaults (in the scope of the definition: global parameters + earlier defaults), then the values given on the instance (in the caller's scope)
     const scope = new Map(globalParams), over = new Map();
     for (const t of given) {
@@ -336,20 +381,30 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
       if (produced > EXPAND_LIMITS.maxCards) return bad('subckt-size', `Subcircuit expansion exceeds ${EXPAND_LIMITS.maxCards} cards.`);
       const h = head(c);
       if (/^\.params?$/.test(h)) { assign(c, scope, line); continue; }
-      const text = subst(c.text, scope, x, line), hw = splitTokens(text)[0];
+      let text = subst(c.text, scope, x, line);const hw = splitTokens(text)[0];
       if (hw[0] === '.') {
-        if (lc(hw) === '.model') {   // models are global: hoisted once; the same name with another text is a conflict
+        if (lc(hw) === '.model') {   // local model definitions receive an instance-scoped name before hoisting
+          text=renameLocalModel(text,modelScope);
           const key = lc(splitTokens(text)[1] ?? ''), prev = seenModels.get(key);
           if (prev === undefined) { seenModels.set(key, text); hoisted.push({...c, text, raw: text, line}); } else if (prev !== text) D(line, 'error', 'model-conflict', `.model ${splitTokens(text)[1]} is defined twice with different parameters.`, x.column);
-        } else D(line, 'error', 'unsupported-directive', `Unsupported directive ${hw} inside subcircuit "${def.name}".`, x.column);
+        } else if(lc(hw)==='.nodeset'){
+          const values=splitTokens(text).slice(1),node=n=>(globals.has(lc(n))?n:nodeMap.get(lc(n))??`${inst}_${n}`);
+          if(!values.length||values.length%2)D(line,'error','nodeset-syntax',`.nodeset inside "${def.name}" expects node/value pairs.`,x.column);
+          else{
+            const assignments=[];
+            for(let i=0;i<values.length;i+=2){try{parseNumber(values[i+1]);assignments.push(`V(${node(values[i])})=${values[i+1]}`);}catch{D(line,'error','nodeset-number',`Invalid .nodeset voltage "${values[i+1]}".`,x.column);}}
+            if(assignments.length===values.length/2)out.push({...c,text:`.nodeset ${assignments.join(' ')}`,raw:`.nodeset ${assignments.join(' ')}`,line});
+          }
+        }else D(line, 'error', 'unsupported-directive', `Unsupported directive ${hw} inside subcircuit "${def.name}".`, x.column);
         continue;
       }
       if (hw[0].toUpperCase() === 'X') {
         const r = renameCardX(text, inst, nodeMap);
-        out.push(...instantiate(c, r.text, r.name, inner, [...stack, lc(subName)], line, scope));
+        out.push(...instantiate(c, r.text, r.name, inner, [...stack, lc(subName)], line, scope,modelScope));
         continue;
       }
-      const r = renameCard({...c, line}, text, inst, nodeMap);
+      text=renameLocalModel(text,modelScope);
+      const r = renameCard({...c, line}, text, inst, nodeMap, scope);
       if (!r) { D(line, 'error', 'unsupported-card', `Unsupported card "${hw}" inside subcircuit "${def.name}".`, x.column); continue; }
       out.push(r); produced++;
     }
@@ -370,11 +425,14 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
   for (const c of rest) {
     const text = subst(c.text, globalParams, c, c.line), w = splitTokens(text);
     if (/^x/i.test(w[0])) {
-      const made = instantiate(c, text, w[0], chain0, [], c.line, globalParams);
+      const made = instantiate(c, text, w[0], chain0, [], c.line, globalParams,new Map());
       let kk = w.length;
       while (kk > 1 && w[kk - 1].includes('=')) kk--;
       if (made.length) D(c.line, 'warning', 'subckt-flattened', `${w[0]} (${w[kk - 1]}) is expanded into ${made.length} cards; the diagram keeps the flat circuit.`, c.column);
       result.push(...made);
+    } else if(isBehavioral(text)){
+      const b=bindBehavioral(text,globalParams,n=>n,c,c.line);
+      if(b){const t=`${b.name} ${b.p} ${b.n} VALUE={${b.expression}}`;result.push({...c,text:t,raw:t});}
     } else result.push(text === c.text ? c : {...c, text, raw: text});
   }
   return [...hoisted, ...result];
