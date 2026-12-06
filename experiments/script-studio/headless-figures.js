@@ -1,5 +1,5 @@
 // Reuse the same spec-to-Plotly normalization, colors and styles as the interactive view.
-import {buildPlot} from './figures-plot.js';
+import {buildPlot} from '../../assets/js/ui/figures/figures-plot.js';
 import {renderCartesianSvg} from '../../assets/js/graphics/cartesian-svg.js';
 export function renderHeadlessFigure(request){
  if(request.format!=='svg')throw Error('Headless PNG is not implemented; export SVG or use the browser renderer');
