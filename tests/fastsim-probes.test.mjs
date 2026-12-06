@@ -23,8 +23,8 @@ const same = (a, b) => { assert.equal(a.length, b.length); for (let i = 0; i < a
 const ELEC = [C('S', 'step', { y: 'u' }, { before: 0, after: 5 }), C('V', 'vcontrolled', { p: 'n1', n: '0', u: 'u' }, { gain: 1 }),
   C('R1', 'resistor', { p: 'n1', n: 'n2' }, { R: 1e3 }), C('C1', 'capacitor', { p: 'n2', n: '0' }, { C: 1e-6 })];
 const MECH = [C('K', 'constant', { y: 'um' }, { value: 2 }), C('T', 'torque_source', { p: '0', n: 'w', u: 'um' }, { gain: 1 }), C('J', 'inertia', { p: 'w' }, { J: 0.1 }),
-  C('F', 'friction', { p: 'w', n: '0' }, { B: 0.5 }), C('MG', 'mech_ground', { p: '0' }), ...ELEC];   // (o laço do motor só avança as redes mecânica/térmica quando há rede elétrica)
-const THERM = [C('HS', 'heatsink', { p: 'a' }, { Rth: 0.1, Cth: 1e-3, Tamb: 25 }), C('RT', 'thermal_resistor', { p: 'b', n: 'a' }, { R: 2 }), C('CT', 'thermal_capacitor', { p: 'b' }, { C: 0.002, T0: 80 }), ...ELEC];
+  C('F', 'friction', { p: 'w', n: '0' }, { B: 0.5 }), C('MG', 'mech_ground', { p: '0' })];
+const THERM = [C('HS', 'heatsink', { p: 'a' }, { Rth: 0.1, Cth: 1e-3, Tamb: 25 }), C('RT', 'thermal_resistor', { p: 'b', n: 'a' }, { R: 2 }), C('CT', 'thermal_capacitor', { p: 'b' }, { C: 0.002, T0: 80 })];
 
 test('sonda elétrica = voltímetro explícito (tensão em relação à rede 0)', async () => {
   const a = await run(model(ELEC, {}, { probes: [{ net: 'n2', name: 'vc' }] }));

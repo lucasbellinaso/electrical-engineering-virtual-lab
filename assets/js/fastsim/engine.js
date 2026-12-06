@@ -262,33 +262,34 @@ export function simulate(plan, { scriptHost, onProgress, signal, onLog, onChunk,
     }
     if (k === N) break;
     for (let i = 0; i < updaters.length; i++) { const b = updaters[i]; b.B.update(b.state, b.ins, c); }
-    if (!E) continue;
-    fillElec(c.t);
-    yePrev.set(ye);
-    if (evMode) { collectEvents(c.t); st.e.stepEvents(xe, ue, sw, evq, ye); } else st.e.step(xe, ue, sw, ye);
-    readSensors(E.sensors, ye);
-    // motores: torque e fluxo
-    for (let m = 0; m < motors.length; m++) {
-      const mo = motors[m], io = mo.m.iOut;
-      for (let j = 0; j < io.length; j++) mo.i[j] = ye[io[j]];
-      const late = mo.m.motor.lateTorque;   // PMSM: torque com o ângulo do fim do passo, consistente com as correntes do fim do passo
-      if (late) mo.m.motor.stepFlux(mo.st, mo.i, wmOf(m), dt);
-      const te = mo.m.motor.torque(mo.st, mo.i);
-      mo.teSum += te; sigs[mo.m.teSig][0] = te;
-      if (mo.m.pfeOut) { let pf = 0; for (const o of mo.m.pfeOut) pf += ye[o] * ye[o]; sigs[mo.m.pfeSig][0] = pf / mo.m.iron.Rc; }   // perdas no ferro: Σ v_G²/Rc
-      if (!late) mo.m.motor.stepFlux(mo.st, mo.i, wmOf(m), dt);
-      if (mo.m.thetaSig !== undefined) sigs[mo.m.thetaSig][0] = mo.m.motor.angle(mo.st);
-    }
-    teCount++;
-    // perdas dos IGBTs (modo de eventos: acumuladas por sub-intervalo em lossHook)
-    if (!evMode) for (let g = 0; g < igbts.length; g++) {
-      const q = igbts[g], i = ye[q.q.iOut], v = ye[q.q.vOut], ip = yePrev[q.q.iOut], vp = yePrev[q.q.vOut], gt = sw[q.q.gate];
-      const cond = igbtConductionLoss(i, q.p, !!gt);
-      q.e += (cond.igbt + cond.diode) * dt;
-      if (gt && !q.gPrev) { if (i > 0) q.e += switchingEnergy('on', vp, i, q.p); }
-      else if (!gt && q.gPrev) { if (ip > 0) q.e += switchingEnergy('off', v, ip, q.p); }
-      else if (ip < 0 && i > -1e-6 * q.p.Iref && !gt) q.e += switchingEnergy('rr', v, ip, q.p);
-      q.gPrev = gt;
+    if (E) {
+      fillElec(c.t);
+      yePrev.set(ye);
+      if (evMode) { collectEvents(c.t); st.e.stepEvents(xe, ue, sw, evq, ye); } else st.e.step(xe, ue, sw, ye);
+      readSensors(E.sensors, ye);
+      // motores: torque e fluxo
+      for (let m = 0; m < motors.length; m++) {
+        const mo = motors[m], io = mo.m.iOut;
+        for (let j = 0; j < io.length; j++) mo.i[j] = ye[io[j]];
+        const late = mo.m.motor.lateTorque;   // PMSM: torque com o ângulo do fim do passo, consistente com as correntes do fim do passo
+        if (late) mo.m.motor.stepFlux(mo.st, mo.i, wmOf(m), dt);
+        const te = mo.m.motor.torque(mo.st, mo.i);
+        mo.teSum += te; sigs[mo.m.teSig][0] = te;
+        if (mo.m.pfeOut) { let pf = 0; for (const o of mo.m.pfeOut) pf += ye[o] * ye[o]; sigs[mo.m.pfeSig][0] = pf / mo.m.iron.Rc; }   // perdas no ferro: Σ v_G²/Rc
+        if (!late) mo.m.motor.stepFlux(mo.st, mo.i, wmOf(m), dt);
+        if (mo.m.thetaSig !== undefined) sigs[mo.m.thetaSig][0] = mo.m.motor.angle(mo.st);
+      }
+      teCount++;
+      // perdas dos IGBTs (modo de eventos: acumuladas por sub-intervalo em lossHook)
+      if (!evMode) for (let g = 0; g < igbts.length; g++) {
+        const q = igbts[g], i = ye[q.q.iOut], v = ye[q.q.vOut], ip = yePrev[q.q.iOut], vp = yePrev[q.q.vOut], gt = sw[q.q.gate];
+        const cond = igbtConductionLoss(i, q.p, !!gt);
+        q.e += (cond.igbt + cond.diode) * dt;
+        if (gt && !q.gPrev) { if (i > 0) q.e += switchingEnergy('on', vp, i, q.p); }
+        else if (!gt && q.gPrev) { if (ip > 0) q.e += switchingEnergy('off', v, ip, q.p); }
+        else if (ip < 0 && i > -1e-6 * q.p.Iref && !gt) q.e += switchingEnergy('rr', v, ip, q.p);
+        q.gPrev = gt;
+      }
     }
     if (M && (k + 1) % mechDec === 0) {
       fillMech();
