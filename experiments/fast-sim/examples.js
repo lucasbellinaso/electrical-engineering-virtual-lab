@@ -2,6 +2,7 @@
 // Add an entry here and the matching `example.name.<id>` key in locales.json.
 export const EXAMPLES = Object.freeze([
   {id: 'inverter-motor', path: 'examples/inverter-motor.json'},
+  {id: 'buck-submodel', path: 'examples/buck-submodel.json'},
 ]);
 export const EXAMPLE_MAX_BYTES = 4 * 1024 * 1024;
 /** Fetches and parses one example; rejects with an Error (message already readable) when it is missing or invalid JSON. */

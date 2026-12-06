@@ -82,7 +82,10 @@ export function toRuntime(v) {
     return v.length === 1 ? Number(v[0]) : makeMatrix(1, v.length, Float64Array.from(v));
   }
   if (v && v.re !== undefined && v.im !== undefined && !isMatrix(v)) {
-    return runtime.complexScalar(v.re, v.im);
+    if (typeof v.re === 'number' && typeof v.im === 'number') return runtime.complexScalar(v.re, v.im);
+    // vetor complexo (coluna): {re: Float64Array|number[], im: Float64Array|number[]}
+    const re = Float64Array.from(v.re), im = Float64Array.from(v.im);
+    return re.length === 1 ? runtime.complexScalar(re[0], im[0]) : makeMatrix(re.length, 1, re, im);
   }
   return v;
 }
@@ -121,8 +124,8 @@ export async function runMain(module, ctx, { inputs = {} } = {}) {
 
 /**
  * Liga uma função do usuário exportada (`exportFunctions`). `call(args)` com args = array de number |
- * Float64Array (vira vetor coluna) | number[][]; devolve array de `nargout` itens: number ou Float64Array
- * (coluna, ordem de coluna). Síncrono, sem mensagens: erros viram exceção com `line`/`code`.
+ * Float64Array (vira vetor coluna) | number[][]; devolve array de `nargout` itens: number, Float64Array
+ * (coluna, ordem de coluna) ou `{re, im}` (complexo: números ou Float64Array). Síncrono, sem mensagens: erros viram exceção com `line`/`code`.
  */
 export function bindFunction(module, ctx, name, { nargin, nargout = 1 } = {}) {
   const table = module.__userFunctions;
@@ -140,6 +143,7 @@ export function bindFunction(module, ctx, name, { nargin, nargout = 1 } = {}) {
       if (typeof v === 'number') res[i] = v;
       else if (typeof v === 'boolean') res[i] = v ? 1 : 0;
       else if (isMatrix(v) && !v.im) res[i] = v.re.slice();
+      else if (isMatrix(v) && v.im) res[i] = v.re.length === 1 ? { re: v.re[0], im: v.im[0] } : { re: v.re.slice(), im: v.im.slice() };   // complexo: {re, im}
       else throw new Error(`saída ${i + 1} de ${name} não é numérica real`);
     }
     return res;

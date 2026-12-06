@@ -5,6 +5,7 @@
 // with createElementNS and text goes through textContent.
 import {transformVector} from '../document.js?v=1.1.136';
 import {getSpec} from './fastsim.js?v=1.1.136';
+import {getSubSpec} from '../../fastsim/submodel.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const mk = (doc, tag, attrs = {}) => { const n = doc.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
@@ -93,7 +94,28 @@ function fraction({text, add, p, W, H}) {
 }
 BLOCK.tf = fraction; BLOCK.dtf = fraction;
 
+/** Submodel instance (type `sub.<key>`): rectangle with the external layout's title and the port names beside each pin (docs/FAST-SIM.md section 3). */
+function subSymbol(component, spec, doc) {
+  const {W, H} = spec, g = mk(doc, 'g', {'data-sym': 'submodel'});
+  g.appendChild(mk(doc, 'rect', {x: 8, y: 6, width: W - 16, height: H - 12, rx: 3, fill: 'none', 'class': 'fs-submodel'}));
+  const txt = (str, x, y, size, anchor = 'middle', weight = 600) => {
+    const t = g.appendChild(mk(doc, 'text', {x: 0, y: 0, 'text-anchor': anchor, 'dominant-baseline': 'central', 'font-size': size, 'font-weight': weight, fill: 'currentColor', stroke: 'none', transform: uprightTransform(component, x, y), class: 'fs-text'}));
+    t.textContent = str;
+  };
+  txt(short(spec.title, Math.max(6, Math.floor((W - 24) / 7))), W / 2, H / 2, 12);
+  for (const q of spec.ports) {
+    const {x, y} = q.offset, inward = q.side === 'l' ? [1, 0] : q.side === 'r' ? [-1, 0] : q.side === 't' ? [0, 1] : [0, -1];
+    g.appendChild(mk(doc, 'path', {d: `M${x} ${y}L${x + inward[0] * 8} ${y + inward[1] * 8}`, fill: 'none'}));
+    g.appendChild(mk(doc, 'circle', {cx: x, cy: y, r: 2.6, class: `fs-port fs-dom-${q.domain}`}));
+    const lx = x + inward[0] * 11, ly = y + inward[1] * 11;
+    txt(short(q.label ?? q.id, 5), lx, ly, 8.5, q.side === 'l' ? 'start' : q.side === 'r' ? 'end' : 'middle', 500);
+  }
+  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: ''};
+}
+
 export function fastsimSymbolRenderer(component, {document: doc = document} = {}) {
+  const sub = getSubSpec(component.type);
+  if (sub) return subSymbol(component, sub, doc);
   const spec = getSpec(component.type);
   if (!spec) throw new RangeError('Unknown fastsim type: ' + component.type);
   if (spec.netLabel) return labelSymbol(component, spec, doc);

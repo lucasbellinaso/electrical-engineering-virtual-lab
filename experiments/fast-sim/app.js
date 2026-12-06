@@ -1,9 +1,9 @@
 // EEVL Fast Sim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
 // switched-systems simulator (docs/FAST-SIM.md). The diagram is the generic editor (assets/js/editor/) with the `fastsim` domain; the model
 // is the `eevl-fastsim-model` JSON of section 3. The simulation runs in a module Worker (assets/js/fastsim/sim-worker.js). No eval, no innerHTML.
-import {createRegistry, createDocument, fromJSON, emptyState} from '../../assets/js/editor/document.js?v=1.1.136';
+import {createDocument, fromJSON, emptyState} from '../../assets/js/editor/document.js?v=1.1.136';
 import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.136';
-import {fastsimDomain, FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID} from '../../assets/js/editor/domains/fastsim.js?v=1.1.136';
+import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID} from '../../assets/js/editor/domains/fastsim.js?v=1.1.136';
 import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.136';
 import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.136';
 import {createFigurePanel} from '../script-studio/figures.js?v=1.1.90';
@@ -13,6 +13,9 @@ import {initShell, SPEC} from '../circuit-editor/shell.js?v=1.1.136';
 import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.136';
 import {createModelPanel} from './model-panel.js?v=1.1.136';
 import {createCodeEditor} from './code-editor.js?v=1.1.136';
+import {createSubmodelPanel} from './submodel-panel.js?v=1.1.136';
+import {createFastsimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, KEY_RE} from '../../assets/js/fastsim/submodel.js';
+import {flattenModel} from '../../assets/js/fastsim/model.js';
 import {EXAMPLES, fetchExample} from './examples.js?v=1.1.136';
 
 const LANGS = ['pt-BR', 'en', 'es'];
@@ -57,10 +60,10 @@ const system = matchMedia('(prefers-color-scheme: dark)');
 function applyTheme(v) { document.documentElement.dataset.theme = v === 'auto' ? (system.matches ? 'dark' : 'light') : v; }
 
 // ---------- diagram editor ----------
-const registry = createRegistry([fastsimDomain]);
+const registry = createFastsimRegistry();
 const doc = createDocument({domain: FASTSIM_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
-let view, shell, figures, modelPanel, codeEditor, activeType = null, model = newModel(), script = 'init', selectedKeys = [];
+let view, shell, figures, modelPanel, subPanel, codeEditor, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
 
 const typeLabel = (name) => { const s = tr('type.' + name); return s === 'type.' + name ? registry.getType(name).label : s; };
 const defaultParams = (d) => Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]));
@@ -80,6 +83,19 @@ function buildPalette() {
       const b = el('button', {type: 'button', class: 'ce-pal', 'data-type': name, 'aria-pressed': String(activeType === name)});
       try { b.append(previewSvg(name)); } catch (e) { console.warn('preview', name, e); }
       b.append(el('span', {}, typeLabel(name)));
+      b.addEventListener('click', () => { activeType = name; view.setTool('insert', {type: name, keep: true}); markPalette(); view.svg.focus({preventScroll: true}); });
+      grid.append(b);
+    }
+    box.append(sec);
+  }
+  const subKeys = Object.keys(model.submodels ?? {}).filter((k) => registry.hasType(subTypeName(k)));
+  if (subKeys.length) {
+    const sec = el('section', {class: 'fs-cat', 'data-cat': 'submodels', 'aria-labelledby': 'fs-cat-submodels'}), grid = el('div', {class: 'ce-palette-list'});
+    sec.append(el('h3', {id: 'fs-cat-submodels'}, tr('cat.submodels')), grid);
+    for (const k of subKeys) {
+      const name = subTypeName(k), b = el('button', {type: 'button', class: 'ce-pal', 'data-type': name, 'aria-pressed': String(activeType === name)});
+      try { b.append(previewSvg(name)); } catch (e) { console.warn('preview', name, e); }
+      b.append(el('span', {}, k));
       b.addEventListener('click', () => { activeType = name; view.setTool('insert', {type: name, keep: true}); markPalette(); view.svg.focus({preventScroll: true}); });
       grid.append(b);
     }
@@ -119,11 +135,20 @@ function log(text, kind = 'info') {
 
 // ---------- model <-> UI ----------
 /** The whole model as it is now: tables + scripts + settings + the diagram (the editor's own JSON). */
-function buildModel() {
-  const tables = modelPanel.getTables(model);
-  model = {...model, ...tables, format: MODEL_FORMAT, version: MODEL_VERSION, diagram: doc.toJSON()};
-  return model;
+const ctxModel = () => (path.length ? model.submodels[path.at(-1)] : model);
+/** Copies the UI (tables, current script, diagram) into the model being edited: the root model or the open submodel. */
+function captureContext() {
+  const c = ctxModel();
+  Object.assign(c, modelPanel.getTables(c));
+  c.scripts = {...c.scripts, [script]: codeEditor ? codeEditor.getText() : (c.scripts?.[script] ?? '')};
+  c.diagram = doc.toJSON();
+  if (!path.length) { c.format = MODEL_FORMAT; c.version = MODEL_VERSION; }
+  return c;
 }
+/** The whole model as it is now (the root model, also while a submodel is open: the root diagram was saved when the submodel was entered). */
+function buildModel() { captureContext(); return model; }
+const normalizeSub = (s) => Object.assign(s, {constants: s.constants ?? {}, parameters: s.parameters ?? {}, states: s.states ?? {}, title: s.title ?? {}, description: s.description ?? {},
+  scripts: {init: '', functions: '', post: '', ...(s.scripts ?? {})}, external: s.external ?? {ports: [], symbol: {}}, submodels: s.submodels ?? {}});
 function showSimFields() {
   const host = $('#sim-fields'); host.replaceChildren();
   for (const f of SIM_FIELDS) {
@@ -147,20 +172,120 @@ function showScript() {
   $('#script-hint').textContent = tr(`script.${script}Hint`);
 }
 function selectScript(key) {
-  if (codeEditor) model.scripts[script] = codeEditor.getText();
+  if (codeEditor) ctxModel().scripts[script] = codeEditor.getText();
   script = key;
-  codeEditor?.setText(model.scripts[key] ?? ''); showScript();
+  codeEditor?.setText(ctxModel().scripts[key] ?? ''); showScript();
 }
 /** Put a validated model in every part of the page (tables, scripts, settings, diagram) as one undoable diagram change. */
 function loadModel(m, undoLabel) {
   let loaded = null;
-  if (m.diagram) loaded = fromJSON(m.diagram, registry);   // throws EditorError with a readable message: nothing changes then
-  model = {...m, scripts: {...m.scripts}, simulation: {...m.simulation}};
+  const previous = registry.submodels;
+  const subs = Object.fromEntries(Object.entries(m.submodels ?? {}).map(([k, s]) => [k, normalizeSub(s)]));
+  registry.setSubmodels(subs);
+  try { if (m.diagram) loaded = fromJSON(m.diagram, registry); }   // throws EditorError with a readable message: nothing changes then
+  catch (e) { registry.setSubmodels(previous); throw e; }
+  model = {...m, submodels: subs, scripts: {...m.scripts}, simulation: {...m.simulation}};
+  path = [];
   stack.applyState(loaded ? loaded.state : emptyState(FASTSIM_DOMAIN_ID), undoLabel);
   stack.clearHistory(); syncHistory();
   modelPanel.setModel(model); showSimFields();
   codeEditor?.setText(model.scripts[script] ?? '');
+  buildPalette(); renderCrumb(); subPanel?.refresh();
   view.fit(); view.svg.focus({preventScroll: true});
+}
+
+// ---------- submodels: navigation, creation, rename, delete ----------
+function renderCrumb() {
+  const nav = $('#crumb'); nav.replaceChildren();
+  const items = [{label: tr('sub.rootModel'), depth: 0}, ...path.map((k, i) => ({label: k, depth: i + 1}))];
+  items.forEach((it, i) => {
+    if (i) nav.append(el('span', {class: 'fs-crumb-sep', 'aria-hidden': 'true'}, '›'));
+    const last = i === items.length - 1, b = el('button', {type: 'button', class: 'ce-btn fs-crumb-btn', 'data-depth': it.depth, 'aria-current': last ? 'page' : undefined}, it.label);
+    if (last) b.disabled = true; else b.addEventListener('click', () => goToDepth(it.depth));
+    nav.append(b);
+  });
+}
+/** Puts the context model (root or submodel) in every part of the page. */
+function showContext(label) {
+  const c = ctxModel(); if (path.length) normalizeSub(c);
+  const loaded = c.diagram ? fromJSON(c.diagram, registry) : null;
+  stack.applyState(loaded ? loaded.state : emptyState(FASTSIM_DOMAIN_ID), label);
+  stack.clearHistory(); syncHistory();
+  modelPanel.setModel(c);
+  codeEditor?.setText(c.scripts?.[script] ?? '');
+  buildPalette(); renderCrumb(); subPanel.refresh(); view.fit(); view.svg.focus({preventScroll: true});
+}
+function openSub(key) {
+  if (!model.submodels[key]) return;
+  if (modelPanel.hasErrors()) { say(tr('run.invalid', {message: tr('tab.model')})); return; }
+  captureContext();
+  path.push(key);
+  showContext(tr('sub.openUndo', {name: key}));
+  say(tr('sub.opened', {name: key}));
+}
+/** Saves the open submodel and returns to depth `depth` (0 = root model): instances are reconciled with the new interface. */
+function goToDepth(depth) {
+  if (depth >= path.length) return;
+  if (modelPanel.hasErrors()) { say(tr('run.invalid', {message: tr('tab.model')})); return; }
+  captureContext();
+  registry.setSubmodels(model.submodels);
+  reconcileModel(model);
+  while (path.length > depth) path.pop();
+  showContext(tr('sub.closeUndo'));
+  say(tr('sub.closed'));
+}
+const instanceKeyAt = (k) => { const id = k?.startsWith('c:') ? k.slice(2) : null; return id ? subKeyOf(doc.getComponent(id)?.type) : null; };
+function openSelected() {
+  const key = selectedKeys.map(instanceKeyAt).find(Boolean);
+  if (key) openSub(key); else subPanel.error(tr('sub.noInstance'));
+}
+function checkNewKey(key) {
+  if (!KEY_RE.test(key)) { subPanel.error(tr('sub.badKey')); return false; }
+  if (model.submodels[key]) { subPanel.error(tr('sub.exists', {name: key})); return false; }
+  subPanel.error(''); return true;
+}
+function createSubmodel(key) {
+  if (!checkNewKey(key)) return;
+  captureContext();
+  model.submodels[key] = normalizeSub(newSubmodel(key));
+  registry.setSubmodels(model.submodels);
+  buildPalette(); subPanel.refresh(); say(tr('sub.created', {name: key}));
+}
+function submodelFromSelection(key) {
+  if (!checkNewKey(key)) return;
+  const ids = selectedKeys.filter((k) => k.startsWith('c:')).map((k) => k.slice(2));
+  if (!ids.length) { subPanel.error(tr('sub.nothingSelected')); return; }
+  try {
+    const c = captureContext(), lib = model.submodels;
+    const r = extractSubmodel({diagram: c.diagram, selection: ids, key, parent: {constants: c.constants, parameters: c.parameters, states: c.states}, submodels: lib});
+    const next = {...lib, [key]: normalizeSub(r.submodel)};
+    const check = sameConnectivity(flattenModel(c, lib), flattenModel({...c, diagram: r.diagram}, next), r.instanceId);
+    if (!check.ok) throw new Error(tr('sub.verifyFail', {detail: [...check.missing, ...check.extra].slice(0, 3).join(' | ')}));
+    registry.setSubmodels(next);
+    model.submodels = next;
+    stack.applyState(fromJSON(r.diagram, registry).state, tr('sub.extractUndo', {name: key}));
+    c.diagram = r.diagram;
+    buildPalette(); subPanel.refresh(); syncHistory();
+    say(tr('sub.extracted', {name: key, id: r.instanceId, n: ids.length}));
+  } catch (e) { registry.setSubmodels(model.submodels); subPanel.error(String(e?.message ?? e)); }
+}
+function renameSub(from, to) {
+  if (path.length) { subPanel.error(tr('sub.onlyRoot')); return; }
+  if (!KEY_RE.test(to)) { subPanel.error(tr('sub.badKey')); return; }
+  if (to !== from && model.submodels[to]) { subPanel.error(tr('sub.exists', {name: to})); return; }
+  captureContext();
+  renameSubmodel(model, from, to);
+  registry.setSubmodels(model.submodels);
+  showContext(tr('sub.renameUndo')); subPanel.error(''); say(tr('sub.renamed', {from, to}));
+}
+function deleteSub(key) {
+  if (path.length) { subPanel.error(tr('sub.onlyRoot')); return; }
+  captureContext();
+  const users = submodelUsers(model, key);
+  if (users.length) { subPanel.error(tr('sub.inUse', {name: key, users: users.map((u) => u || tr('sub.rootModel')).join(', ')})); return; }
+  delete model.submodels[key];
+  registry.setSubmodels(model.submodels);
+  buildPalette(); subPanel.refresh(); subPanel.error(''); say(tr('sub.deleted', {name: key}));
 }
 
 // ---------- files ----------
@@ -237,8 +362,8 @@ function showResults(result) {
 async function runSimulation() {
   if (running()) return;
   if (modelPanel.hasErrors() || !simValid()) { const m = tr('run.invalid', {message: modelPanel.hasErrors() ? tr('tab.model') : tr('tab.sim')}); say(m); log(m, 'error'); return; }
+  if (path.length) { const m = tr('sub.runInRoot'); say(m); log(m, 'warn'); return; }
   if (!doc.state.components.length) { say(tr('run.empty')); log(tr('run.empty'), 'warn'); return; }
-  if (codeEditor) model.scripts[script] = codeEditor.getText();
   const m = buildModel(), check = checkModel(m);
   if (!check.ok) { const text = tr('run.invalid', {message: check.message}); say(text); log(text, 'error'); return; }
   const id = ++runId, t0 = performance.now();
@@ -331,18 +456,23 @@ async function boot() {
   buildPalette(); syncHistory();
 
   modelPanel = createModelPanel({host: $('#pane-model'), tr, onChange: () => {}});
+  subPanel = createSubmodelPanel({host: $('#pane-model'), tr, getSubs: () => model.submodels, getPath: () => path, getContext: ctxModel, getDiagram: () => doc.toJSON(),
+    actions: {create: createSubmodel, fromSelection: submodelFromSelection, open: openSub, openSelected, rename: renameSub, remove: deleteSub, users: (k) => submodelUsers(model, k)}});
+  renderCrumb();
   showSimFields();
   initTabs('edit', $('[data-tabs=edit]'), (t) => { if (t.id === 'tab-scripts') codeEditor?.refresh(); });
   initTabs('out', $('[data-tabs=out]'));
   initTabs('scripts', $('[data-tabs=scripts]'), (t) => selectScript(t.dataset.script));
-  codeEditor = await createCodeEditor({host: $('#script-host'), label: tr('script.init'), text: model.scripts.init, onChange: () => { model.scripts[script] = codeEditor.getText(); }});
+  codeEditor = await createCodeEditor({host: $('#script-host'), label: tr('script.init'), text: model.scripts.init, onChange: () => { ctxModel().scripts[script] = codeEditor.getText(); }});
   showScript();
   figures = createFigurePanel({layout: $('#fig-host'), nav: null});
 
   $('#palette-search').addEventListener('input', filterPalette);
   stack.subscribe(syncHistory);
+  stack.subscribe(() => subPanel.renderExternal());
+  view.svg.addEventListener('dblclick', () => { const k = selectedKeys.length === 1 ? instanceKeyAt(selectedKeys[0]) : null; if (k) openSub(k); });
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); buildPalette(); view.refresh(); modelPanel.refreshLabels(); showSimFields(); showScript();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); buildPalette(); view.refresh(); modelPanel.refreshLabels(); showSimFields(); showScript(); subPanel.refreshLabels(); renderCrumb();
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => view.setTool('select')); on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));
@@ -365,7 +495,7 @@ async function boot() {
     else if (k === 'enter') { e.preventDefault(); runSimulation(); }
   });
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__fastSimTest = {doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, runSimulation, loadModel, tr, get model() { return model; }, modelPanel, codeEditor};
+    window.__fastSimTest = {doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor};
   }
   document.documentElement.dataset.ready = '1';
 }

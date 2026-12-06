@@ -14,10 +14,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRegistry, fromJSON, computeNets, transformPoint } from '../assets/js/editor/document.js';
 import { fastsimDomain, getSpec } from '../assets/js/editor/domains/fastsim.js';
+import { createFastsimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = join(ROOT, 'experiments', 'fast-sim', 'examples');
-const registry = createRegistry([fastsimDomain]);
+const baseRegistry = createRegistry([fastsimDomain]);
+let registry = baseRegistry;                                           // the buck example swaps in a registry that knows its submodel types
 
 /* ------------------------------------------------------------------ */
 /* Diagram builder                                                      */
@@ -33,7 +35,7 @@ class Diagram {
     const d = registry.getType(type);
     const full = Object.fromEntries(Object.entries(d.params ?? {}).map(([k, s]) => [k, s.default]));
     for (const k of Object.keys(params)) if (!(k in full)) throw new Error(`${id}: parâmetro desconhecido ${k} em ${type}`);
-    const c = { id, type, domainId: 'fastsim', position: { x, y }, rotation: rot, mirror, params: { ...full, ...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])) } };
+    const c = { id, type, domainId: d.domainId, position: { x, y }, rotation: rot, mirror, params: { ...full, ...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])) } };
     if (this.byId.has(id)) throw new Error(`id duplicado ${id}`);
     this.comps.push(c); this.byId.set(id, c);
     return c;
@@ -68,7 +70,7 @@ class Diagram {
     return transformPoint(p.offset, c.rotation, c.mirror, c.position);
   }
   bbox(c) {
-    const s = getSpec(c.type), pts = [[0, 0], [s.W, 0], [0, s.H], [s.W, s.H]].map(([x, y]) => transformPoint({ x, y }, c.rotation, c.mirror, c.position));
+    const s = getSpec(c.type) ?? getSubSpec(c.type), pts = [[0, 0], [s.W, 0], [0, s.H], [s.W, s.H]].map(([x, y]) => transformPoint({ x, y }, c.rotation, c.mirror, c.position));
     return { x0: Math.min(...pts.map((p) => p.x)), x1: Math.max(...pts.map((p) => p.x)), y0: Math.min(...pts.map((p) => p.y)), y1: Math.max(...pts.map((p) => p.y)) };
   }
 
@@ -517,6 +519,7 @@ function buildInverterMotor() {
 /* ------------------------------------------------------------------ */
 const P = (value, unit, description) => ({ value, unit, description });
 function buildModel() {
+  registry = baseRegistry;
   const dg = buildInverterMotor();
   const first = (n) => n.some((r) => /^PRB[2-4]\./.test(r)) ? 0 : 1;
   const routed = dg.route(dg.nets.map((_, k) => k).sort((a, b) => first(dg.nets[a]) - first(dg.nets[b]) || a - b));
@@ -551,7 +554,133 @@ function buildModel() {
   return { model, stats };
 }
 
-const EXAMPLES = { 'inverter-motor': buildModel };
+
+/* ------------------------------------------------------------------ */
+/* Example: buck converter, power stage as a submodel                    */
+/* ------------------------------------------------------------------ */
+const BUCK_INIT = `% Conversor buck com estágio de potência em submodelo (instância X1 do tipo buck_stage) e controle PI em bloco de script.
+% O init do submodelo roda por instância (Lbuck, Cbuck, Rload são parâmetros dela); aqui ficam as grandezas do controle.
+Ts = 1/fsw;                           % o PI é amostrado uma vez por período da portadora
+D0 = Vref/Vdc;                        % razão cíclica nominal (condução contínua ideal)
+S0pi = [Kp Ki Ts D0 0.02 0.95];       % S = [Kp Ki Ts integrador dmin dmax]
+fprintf('Buck: Vdc = %g V, Vref = %g V, D0 = %.3f, fsw = %g kHz\\n', Vdc, Vref, D0, fsw/1e3);
+`;
+const BUCK_SUB_INIT = `% Executado uma vez por instância, com Lbuck, Cbuck e Rload da instância.
+f0 = 1/(2*pi*sqrt(Lbuck*Cbuck));
+fprintf('buck_stage: L = %g uH, C = %g uF, R = %g ohm, f0 = %.0f Hz\\n', 1e6*Lbuck, 1e6*Cbuck, Rload, f0);
+`;
+const BUCK_FUNCTIONS = `% PI de tensão com saturação da razão cíclica e anti-windup por integração condicional.
+% Entradas: vo (V), vref (V). Saídas: d (razão cíclica), e (erro, V). S = [Kp Ki Ts integrador dmin dmax].
+function [d, e, S] = pictl(vo, vref, t, S)
+  Kp = S(1); Ki = S(2); Ts = S(3); xi = S(4); dmin = S(5); dmax = S(6);
+  e = vref - vo;
+  u = Kp*e + xi + Ki*Ts*e;
+  d = min(max(u, dmin), dmax);
+  if u == d
+    xi = xi + Ki*Ts*e;
+  end
+  S(4) = xi;
+end
+`;
+const BUCK_POST = `% Resultados: tensão de saída, corrente no indutor e razão cíclica.
+figure(1);
+subplot(3,1,1);
+plot(t, vo, t, Vref*ones(size(t)));
+legend('v_o', 'v_{ref}'); ylabel('V'); title('Tensão de saída'); grid on;
+subplot(3,1,2);
+plot(t, iL); ylabel('A'); title('Corrente no indutor'); grid on;
+subplot(3,1,3);
+plot(t, duty); xlabel('t (s)'); ylabel('d'); title('Razão cíclica (saída do PI)'); grid on;
+idx = find(t >= 0.8*t(end));
+fprintf('Regime: vo = %.3f V (ref %.1f), iL = %.3f A, d = %.3f, ondulação de vo = %.0f mV\\n', mean(vo(idx)), Vref, mean(iL(idx)), mean(duty(idx)), 1e3*(max(vo(idx)) - min(vo(idx))));
+`;
+
+function buildBuck() {
+  /* submodel: power stage (switch, freewheel diode, L, C, load); ports vin, vout, gnd (electrical), g (gate in), iL (current out) */
+  registry = baseRegistry;
+  const sd = new Diagram();
+  sd.place('PE1', 'port_e', 40, 100, { mirror: true, params: { name: 'vin' } });
+  sd.place('PI1', 'port_in', 100, 0, { params: { name: 'g' } });
+  sd.place('SW1', 'switch', 200, 100);
+  sd.place('AM1', 'ammeter', 320, 100);
+  sd.place('L1', 'inductor', 440, 100, { params: { L: 'Lbuck', i0: '0', rpar: '0' } });
+  sd.place('D1', 'diode', 280, 260, { rot: 270 });
+  sd.place('C1', 'capacitor', 560, 140, { rot: 90, params: { C: 'Cbuck', v0: '0' } });
+  sd.place('R1', 'resistor', 660, 140, { rot: 90, params: { R: 'Rload' } });
+  sd.place('PE2', 'port_e', 760, 100, { params: { name: 'vout' } });
+  sd.place('PO1', 'port_out', 380, 320, { params: { name: 'iL' } });
+  sd.place('PE3', 'port_e', 40, 420, { mirror: true, params: { name: 'gnd' } });
+  sd.net('PE1.p', 'SW1.p'); sd.net('PI1.y', 'SW1.g');
+  sd.net('SW1.n', 'AM1.p', 'D1.k'); sd.net('AM1.n', 'L1.p'); sd.net('L1.n', 'C1.p', 'R1.p', 'PE2.p');
+  sd.net('AM1.i', 'PO1.u'); sd.net('D1.a', 'C1.n', 'R1.n', 'PE3.p');
+  const sRouted = sd.route(sd.nets.map((_, k) => k));
+  const sDiagram = assemble(sd, sRouted);
+  verify(sd, sDiagram, 'buck_stage');
+  const buckStage = {
+    format: 'eevl-fastsim-model', version: 1, name: 'buck_stage',
+    title: { en: 'Buck power stage', 'pt-BR': 'Estágio de potência buck', es: 'Etapa de potencia buck' },
+    description: { en: 'Switch + freewheel diode + LC filter + resistive load. Ports: vin, gnd, vout (electrical), g (gate, in), iL (inductor current, out).' },
+    constants: {},
+    parameters: { Lbuck: P(100e-6, 'H', 'Inductance'), Cbuck: P(100e-6, 'F', 'Output capacitance'), Rload: P(5, 'ohm', 'Load resistance') },
+    states: {}, scripts: { init: BUCK_SUB_INIT, functions: '', post: '' }, diagram: sDiagram,
+    external: { ports: [{ id: 'vin', side: 'l', order: 0 }, { id: 'g', side: 'l', order: 1 }, { id: 'gnd', side: 'l', order: 2 }, { id: 'vout', side: 'r', order: 0 }, { id: 'iL', side: 'r', order: 1 }], symbol: { label: 'Buck' } },
+    submodels: {},
+  };
+
+  /* parent: source, submodel instance, measurement, PWM and the PI controller */
+  registry = createFastsimRegistry({ buck_stage: buckStage });
+  const dg = new Diagram();
+  const L = (pin, type, name, dx, dy, o) => dg.label(pin, type, name, dx, dy, o);
+  dg.place('V1', 'vdc', 100, 200, { rot: 90, params: { V: 'Vdc' } });
+  dg.place('GND1', 'ground', 60, 340);
+  dg.place('X1', 'sub.buck_stage', 400, 200);
+  dg.place('VM1', 'voltmeter', 620, 300);
+  dg.place('GND2', 'ground', 660, 420);
+  dg.place('PRB1', 'probe', 860, 300, { params: { name: 'vo' } });
+  dg.place('PRB2', 'probe', 620, 180, { params: { name: 'iL' } });
+  dg.place('CAR1', 'carrier', 60, 520, { params: { f: 'fsw', min: '0', max: '1', phase: '0' } });
+  dg.place('PWM1', 'pwm', 360, 520, { params: { deadTime: '0' } });
+  dg.place('K1', 'constant', 60, 700, { params: { value: 'Vref' } });
+  dg.place('SCR1', 'script', 260, 680, { params: { fn: 'pictl', Ts: 'Ts', state: 'Spi' } });
+  dg.place('PRB3', 'probe', 640, 640, { params: { name: 'duty' } });
+  dg.place('PRB4', 'probe', 480, 760, { params: { name: 'err' } });
+  const N = (...p) => dg.net(...p);
+  N('V1.p', 'X1.vin'); N('V1.n', 'GND1.p', 'X1.gnd');
+  N('X1.vout', 'VM1.p'); N('VM1.n', 'GND2.p'); N('X1.iL', 'PRB2.u');
+  L('VM1.v', 'goto', 'vo', 0, 30); L('PRB1.u', 'from', 'vo', -70, 0); L('SCR1.u1', 'from', 'vo', -70, -20);
+  N('K1.y', 'SCR1.u2');
+  L('SCR1.y1', 'goto', 'duty', 60, -20); L('PWM1.m', 'from', 'duty', -70, -20);
+  L('PRB3.u', 'from', 'duty', -70, 0); N('SCR1.y2', 'PRB4.u');
+  N('CAR1.y', 'PWM1.c');
+  L('PWM1.g', 'goto', 'gate', 20, 0); L('X1.g', 'from', 'gate', -70, 0);
+  const routed = dg.route(dg.nets.map((_, k) => k));
+  const diagram = assemble(dg, routed);
+  const stats = verify(dg, diagram, 'buck-submodel');
+  const model = {
+    format: 'eevl-fastsim-model', version: 1, name: 'buck-submodel',
+    title: { en: 'Buck converter (power stage as a submodel)', 'pt-BR': 'Conversor buck (estágio de potência como submodelo)', es: 'Convertidor buck (etapa de potencia como submodelo)' },
+    description: {
+      en: 'Voltage-mode buck converter: the power stage (switch, diode, LC filter, load) is the submodel buck_stage, instantiated once in the main diagram; the PI voltage controller is a script block sampled at the carrier frequency. Double-click the instance X1 (or use the Submodels section) to open its internal diagram, parameters and init script.',
+      'pt-BR': 'Conversor buck com controle de tensão: o estágio de potência (chave, diodo, filtro LC, carga) é o submodelo buck_stage, instanciado uma vez no diagrama principal; o controlador PI é um bloco de script amostrado na frequência da portadora. Clique duas vezes na instância X1 (ou use a seção Submodelos) para abrir seu diagrama interno, parâmetros e script de inicialização.',
+      es: 'Convertidor buck con control de tensión: la etapa de potencia (llave, diodo, filtro LC, carga) es el submodelo buck_stage, instanciado una vez en el diagrama principal; el controlador PI es un bloque de script muestreado a la frecuencia de la portadora.',
+    },
+    constants: {},
+    parameters: {
+      Vdc: P(48, 'V', 'Input voltage'), Vref: P(12, 'V', 'Output voltage reference'), fsw: P(20000, 'Hz', 'Switching (carrier) frequency; the PI samples at 1/fsw'),
+      Kp: P(0.01, '1/V', 'PI proportional gain (duty per volt)'), Ki: P(20, '1/(V s)', 'PI integral gain'),
+    },
+    states: { Spi: 'S0pi' },
+    scripts: { init: BUCK_INIT, functions: BUCK_FUNCTIONS, post: BUCK_POST },
+    simulation: { tStop: 0.02, dt: 5e-7, decimation: 19, mechDecimation: 10, thermalDecimation: 1000, maxSwitchIter: 8, cacheLimit: 4096 },
+    diagram,
+    external: { ports: [], symbol: {} },
+    submodels: { buck_stage: buckStage },
+  };
+  registry = baseRegistry;
+  return { model, stats };
+}
+
+const EXAMPLES = { 'inverter-motor': buildModel, 'buck-submodel': buildBuck };
 export { EXAMPLES };
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const check = process.argv.includes('--check');

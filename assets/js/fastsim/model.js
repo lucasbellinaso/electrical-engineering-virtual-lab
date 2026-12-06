@@ -5,6 +5,7 @@
  * @module fastsim/model
  */
 import { createRegistry, fromJSON, computeNets } from '../editor/document.js';
+import { createFastsimRegistry, subKeyOf, fmtValue, functionNames } from './submodel.js';
 import { fastsimDomain, FASTSIM_ALIASES, normalizeComponent, LABEL_TYPES } from '../editor/domains/fastsim.js';
 import { BLOCKS, toVec } from './blocks.js';
 import { createNetwork } from './network.js';
@@ -12,8 +13,8 @@ import { createInductionMotor } from './devices.js';
 
 export const MODEL_FORMAT = 'eevl-fastsim-model';
 /** Parâmetros que são texto literal (nunca expressões numéricas). */
-export const STRING_PARAMS = new Set(['signs', 'op', 'fn', 'state', 'name', 'portKind']);
-export const DEFAULT_SIM = Object.freeze({ tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, maxSwitchIter: 8, cacheLimit: 4096 });
+export const STRING_PARAMS = new Set(['signs', 'op', 'fn', 'state', 'name', 'portKind', 'to', 'round', 'dtype']);
+export const DEFAULT_SIM = Object.freeze({ tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, eventQuant: 1 / 64, eventCacheLimit: 8192 });
 const GROUND_NAMES = new Set(['0', 'gnd', 'GND']);
 
 const registry = createRegistry([fastsimDomain]);
@@ -71,15 +72,16 @@ const normComp = (c) => {
   const n = alias ? normalizeComponent(c) : { ...c };
   return { id: String(n.id), type: n.type, params: { ...(n.params ?? {}) }, ports: n.ports ? { ...n.ports } : {} };
 };
-/** model -> {components:[{id,type,params,ports:{porta:rede}}]} (diagrama do editor ou netlist). */
-export function toNetlist(model) {
+/** model -> {components:[{id,type,params,ports:{porta:rede}}]} (diagrama do editor ou netlist). `lib` (submodelos) permite instâncias `sub.<chave>` no diagrama. */
+export function toNetlist(model, lib) {
   if (isObj(model.netlist)) {
     if (!Array.isArray(model.netlist.components)) throw new Error('fastsim: netlist.components deve ser array');
     return { components: model.netlist.components.map(normComp) };
   }
   if (!isObj(model.diagram)) throw new Error('fastsim: modelo sem diagram nem netlist');
-  const { state } = fromJSON(model.diagram, registry);
-  const nets = computeNets(state, registry);
+  const reg = lib && typeof lib.getType === 'function' ? lib : lib && Object.keys(lib).length ? createFastsimRegistry(lib) : registry;
+  const { state } = fromJSON(model.diagram, reg);
+  const nets = computeNets(state, reg);
   const comps = state.components.filter((c) => !LABEL_TYPES.includes(c.type)).map((c) => normalizeComponent({ id: c.id, type: c.type, params: c.params }));   // net labels only name nets
   const out = comps.map((c) => ({ id: c.id, type: c.type, params: { ...c.params }, ports: {} }));
   const byId = new Map(out.map((c) => [c.id, c]));
@@ -89,68 +91,81 @@ export function toNetlist(model) {
 
 /* ----------------------------- achatamento ----------------------------- */
 const sanitize = (s) => String(s).replace(/[^A-Za-z0-9_]/g, '_');
-const mangle = (expr, map) => (typeof expr === 'string' && map ? expr.replace(/(?<![\w.])[A-Za-z_]\w*/g, (m) => map[m] ?? m) : expr);
 
 /**
  * Achata submodelos recursivamente. Retorna
- * `{name, constants, parameters, states, scripts, simulation, components:[{id,type,params,ports:{porta:redeId}}], nets:[{id,ports:[{componentId,portId}]}]}`.
- * Ids de filhos viram `pai/filho`; parâmetros/constantes/estados do filho viram `pai__nome` (substituição de identificadores nas expressões);
- * `params` do componente pai sobrescrevem `parameters` do filho. Scripts `init`/`functions` de submodelos são concatenados sem alteração (uma vez por tipo).
+ * `{name, constants, parameters, states, stateScope, scopes, scripts, simulation, components:[{id,type,params,ports,scope?}], nets:[{id,ports}]}`.
+ * Um componente cujo `type` é chave de `submodels` (netlist) ou `sub.<chave>` (diagrama do editor) é expandido; ids de filhos viram `pai/filho`,
+ * nomes de `probe` ganham o prefixo `pai/`, `states` do filho viram `pai__nome` (escopo em `stateScope`).
+ * **Escopos de init:** cada instância tem seu próprio escopo `{tag:'pai/', parent, key, init, constants, params:{nome:{raw, from:'parent'|'self'}}, post}`;
+ * o runner roda o `init` do filho num workspace separado, com constantes e parâmetros injetados (override da instância avaliado no escopo do pai;
+ * valor padrão avaliado no do filho). As expressões dos componentes filhos (`scope` = tag) são avaliadas nesse workspace. Não há renomeação de variáveis.
+ * `scripts.functions` dos filhos são concatenados uma vez por submodelo; nome de função definido em dois textos diferentes é erro.
  * @param {object} model @param {Record<string, object>} [library] submodelos extras (padrão: model.submodels)
  */
 export function flattenModel(model, library) {
   const lib = { ...(model.submodels ?? {}), ...(library ?? {}) };
+  const reg = Object.keys(lib).length ? createFastsimRegistry(lib) : registry;
   const flat = {
-    name: model.name ?? 'model', constants: { ...(model.constants ?? {}) }, parameters: structuredCloneSafe(model.parameters ?? {}), states: { ...(model.states ?? {}) },
+    name: model.name ?? 'model', constants: { ...(model.constants ?? {}) }, parameters: structuredCloneSafe(model.parameters ?? {}), states: { ...(model.states ?? {}) }, stateScope: {}, scopes: [],
     scripts: { init: model.scripts?.init ?? '', functions: model.scripts?.functions ?? '', post: model.scripts?.post ?? '' },
     simulation: { ...DEFAULT_SIM, ...(model.simulation ?? {}) }, components: [], nets: [],
   };
   const parent = new Map();
   const find = (k) => { let r = k; while (parent.has(r) && parent.get(r) !== r) r = parent.get(r); return r; };
   const union = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(rb, ra); };
-  const seenTypes = new Set();
+  const seenKeys = new Set(), netlists = new Map(), fnOwner = new Map();
   const comps = [];
   const netKey = (prefix, net) => (GROUND_NAMES.has(String(net)) ? '0' : `${prefix}${net}`);
+  const claim = (text, owner) => {
+    for (const n of functionNames(text)) {
+      if (fnOwner.has(n) && fnOwner.get(n) !== owner) throw new Error(`fastsim: função '${n}' definida em '${fnOwner.get(n) || 'modelo'}' e em '${owner}' (nomes de função devem ser únicos)`);
+      fnOwner.set(n, owner);
+    }
+  };
+  claim(flat.scripts.functions, '');
+  const fmt = (v) => fmtValue(isObj(v) && !Array.isArray(v) ? v.value : v);
 
-  function expand(netlist, prefix, map, depth) {
-    if (depth > 16) throw new Error('fastsim: hierarquia de submodelos profunda demais (ciclo?)');
+  function expand(netlist, prefix, scopeTag, stag, stateSet, depth, chain) {
+    if (depth > 16) throw new Error('fastsim: hierarquia de submodelos profunda demais');
     for (const c of netlist.components) {
-      const sub = lib[c.type];
-      if (sub) {
-        const cp = `${prefix}${c.id}/`, tag = sanitize(cp.replace(/\/$/, '')) + '__';
-        const cmap = {};
-        for (const k of [...Object.keys(sub.constants ?? {}), ...Object.keys(sub.parameters ?? {}), ...Object.keys(sub.states ?? {})]) cmap[k] = tag + k;
-        for (const [k, v] of Object.entries(sub.constants ?? {})) flat.constants[cmap[k]] = v;
+      const key = lib[c.type] ? c.type : (subKeyOf(c.type) && lib[subKeyOf(c.type)] ? subKeyOf(c.type) : null);
+      if (key) {
+        const sub = lib[key];
+        if (chain.includes(key)) throw new Error(`fastsim: submodelos em ciclo: ${[...chain, key].join(' > ')}`);
+        const cp = `${prefix}${c.id}/`, ctag = sanitize(cp.replace(/\/$/, '')) + '__';
+        const scope = { tag: cp, parent: scopeTag, key, init: sub.scripts?.init ?? '', post: sub.scripts?.post ?? '', constants: {}, params: {} };
+        for (const [k, v] of Object.entries(sub.constants ?? {})) scope.constants[k] = isObj(v) && !Array.isArray(v) ? v.value : v;
         for (const [k, p] of Object.entries(sub.parameters ?? {})) {
-          const dflt = isObj(p) ? p.value : p;
-          const over = c.params[k];
-          flat.parameters[cmap[k]] = { ...(isObj(p) ? p : {}), value: over !== undefined ? mangle(over, map) : mangle(dflt, cmap) };
+          const dflt = isObj(p) && !Array.isArray(p) ? p.value : p, over = c.params?.[k];
+          scope.params[k] = over !== undefined && String(over).trim() !== fmt(p) ? { raw: over, from: 'parent' } : { raw: dflt, from: 'self' };
         }
-        for (const [k, e] of Object.entries(sub.states ?? {})) flat.states[cmap[k]] = mangle(e, cmap);
-        if (!seenTypes.has(c.type)) {
-          seenTypes.add(c.type);
-          if (sub.scripts?.init) flat.scripts.init += `\n${sub.scripts.init}`;
-          if (sub.scripts?.functions) flat.scripts.functions += `\n${sub.scripts.functions}`;
+        flat.scopes.push(scope);
+        for (const [k, e] of Object.entries(sub.states ?? {})) { flat.states[ctag + k] = e; flat.stateScope[ctag + k] = cp; }
+        if (!seenKeys.has(key)) {
+          seenKeys.add(key);
+          if (sub.scripts?.functions) { claim(sub.scripts.functions, key); flat.scripts.functions += `\n${sub.scripts.functions}`; }
         }
-        const subNet = toNetlist(sub);
+        if (!netlists.has(key)) netlists.set(key, toNetlist(sub, reg));
+        const subNet = netlists.get(key);
         for (const sc of subNet.components) {
           if (sc.type !== 'port') continue;
           const name = sc.params.name, pn = c.ports[name];
           const pid = Object.keys(sc.ports)[0];
           if (pn !== undefined && pid !== undefined) union(netKey(prefix, pn), netKey(cp, sc.ports[pid]));
         }
-        expand({ components: subNet.components.filter((sc) => sc.type !== 'port') }, cp, cmap, depth + 1);
+        expand({ components: subNet.components.filter((sc) => sc.type !== 'port') }, cp, cp, ctag, new Set(Object.keys(sub.states ?? {})), depth + 1, [...chain, key]);
         continue;
       }
-      const params = {};
-      for (const [k, v] of Object.entries(c.params)) params[k] = STRING_PARAMS.has(k) ? v : mangle(v, map);
-      if (STRING_PARAMS.has('state') && typeof params.state === 'string' && map && map[params.state]) params.state = map[params.state];
+      const params = { ...c.params };
+      if (typeof params.state === 'string' && stateSet?.has(params.state)) params.state = stag + params.state;
+      if (scopeTag && c.type === 'probe') params.name = prefix + String(params.name || c.id);
       const ports = {};
       for (const [p, n] of Object.entries(c.ports)) ports[p] = netKey(prefix, n);
-      comps.push({ id: prefix + c.id, type: c.type, params, ports });
+      comps.push({ id: prefix + c.id, type: c.type, params, ports, ...(scopeTag ? { scope: scopeTag } : {}) });
     }
   }
-  expand(toNetlist(model), '', null, 0);
+  expand(toNetlist(model, reg), '', '', '', null, 0, []);
 
   const nets = new Map();
   for (const c of comps) {
@@ -228,7 +243,7 @@ export function validateModel(model, library) {
 export function pendingExpressions(flat) {
   const out = [];
   for (const c of flat.components) {
-    for (const [k, v] of Object.entries(c.params)) if (typeof v === 'string' && !STRING_PARAMS.has(k) && !isLiteral(v)) out.push({ id: c.id, param: k, expr: v });
+    for (const [k, v] of Object.entries(c.params)) if (typeof v === 'string' && !STRING_PARAMS.has(k) && !isLiteral(v)) out.push({ id: c.id, param: k, expr: v, scope: c.scope ?? '' });
   }
   return out;
 }
@@ -279,7 +294,7 @@ export function compileModel(flat, resolved = {}, opts = {}) {
 
   /* sinais */
   const signals = [];
-  const newSig = (name, width) => { signals.push({ name, width }); return signals.length - 1; };
+  const newSig = (name, width) => { signals.push({ name, width, dtype: undefined }); return signals.length - 1; };
   const sigOfNet = new Map();
   const outSigOf = (c, port) => {   // sinal que a porta de saída produz (rede ou privado)
     const n = c.ports[port];
@@ -357,14 +372,25 @@ export function compileModel(flat, resolved = {}, opts = {}) {
   const sorted = order.map((i) => blocks[i]);
 
   /* 3) larguras */
-  for (const s of scalarSigs) signals[s].width = 1;
-  const winfo = (b) => ({ id: b.id, scriptHost: opts.scriptHost, S0: b.S0 });
+  for (const s of scalarSigs) { signals[s].width = 1; signals[s].dtype = 'real'; }
+  const winfo = (b) => ({ id: b.id, scriptHost: opts.scriptHost, S0: b.S0, inT: b.inSig.map((s) => signals[s].dtype) });
+  /** dtypes: complexo só em blocos que o aceitam; bool não vale como número complexo (portas `complexPorts`). */
+  const checkTypes = (b, B, inT) => {
+    inT.forEach((t, k) => {
+      if (t === 'complex' && !B.complex) throw new Error(`fastsim: ${b.id} (${b.type}): a entrada ${k + 1} é complexa, o bloco só aceita sinais reais/bool/int (use complex2real ou abs_angle)`);
+      if (t === 'bool' && B.complexPorts?.includes(k)) throw new Error(`fastsim: ${b.id} (${b.type}): a entrada ${k + 1} é bool; esperado número real, int ou complexo`);
+    });
+  };
   const pending = new Set(sorted);
   const assign = (b, ow) => {
+    const inT = b.inSig.map((s) => signals[s].dtype);
+    const B = BLOCKS[b.type];
+    if (inT.every((t) => t !== undefined)) checkTypes(b, B, inT);
+    const outT = ow.dtypes ?? (inT.every((t) => t !== undefined) && B.types ? B.types(b.params, inT, winfo(b)) : ow.map(() => 'real'));
     ow.forEach((w, k) => {
       const s = signals[b.outSig[k]];
       if (s.width !== undefined && s.width !== w) throw new Error(`fastsim: ${b.id}: largura de saída ${k + 1} conflitante (${s.width} e ${w})`);
-      s.width = w;
+      s.width = w; s.dtype = outT[k] ?? 'real';
     });
     pending.delete(b);
   };
@@ -384,13 +410,15 @@ export function compileModel(flat, resolved = {}, opts = {}) {
   for (const b of sorted) {
     b.inW = b.inSig.map((s) => signals[s].width);
     b.outW = b.outSig.map((s) => signals[s].width);
+    b.inT = b.inSig.map((s) => signals[s].dtype ?? 'real');
+    b.outT = b.outSig.map((s) => signals[s].dtype ?? 'real');
     if (b.inW.some((w) => w === undefined)) throw new Error(`fastsim: ${b.id}: largura de entrada indefinida`);
     const ow = BLOCKS[b.type].widths(b.params, b.inW, winfo(b));
     if (ow && ow.length === b.outW.length && ow.some((w, k) => w !== b.outW[k])) throw new Error(`fastsim: ${b.id}: larguras de entrada incompatíveis com a saída (${b.inW.join(',')} -> ${b.outW.join(',')})`);
     delete b.comp;
   }
-  for (const s of signals) if (s.width === undefined) s.width = 1;
-  for (const r of records) r.width = signals[r.sig].width;
+  for (const s of signals) { if (s.width === undefined) s.width = 1; if (s.dtype === undefined) s.dtype = 'real'; }
+  for (const r of records) { r.width = signals[r.sig].width; r.dtype = signals[r.sig].dtype; }
 
   /* 4) redes físicas */
   const E = { elements: [], probes: [], inputs: [], swSig: [], sensors: [], motors: [], igbts: [] };
@@ -512,8 +540,13 @@ export function compileModel(flat, resolved = {}, opts = {}) {
   if (mNet) plan.mech = { net: mNet, inputs: M.inputs, sensors: M.sensors.map((s) => ({ sig: s.sig, out: out(mNet, s.probe) })), motors: motors.map((m) => ({ wOut: out(mNet, m.wProbe) })) };
   else if (motors.length) throw new Error('fastsim: motor sem rede mecânica');
   if (tNet) plan.therm = { net: tNet, inputs: T.inputs, sensors: T.sensors.map((s) => ({ sig: s.sig, out: out(tNet, s.probe) })) };
-  for (const s of signals) if (s.width === undefined) s.width = 1;
-  for (const r of records) r.width = signals[r.sig].width;
+  for (const s of signals) { if (s.width === undefined) s.width = 1; if (s.dtype === undefined) s.dtype = 'real'; }
+  for (const r of records) { r.width = signals[r.sig].width; r.dtype = signals[r.sig].dtype; }
+  // sinais complexos não podem comandar as redes físicas (fontes, chaves, torque, potência)
+  const physIn = [...(plan.elec?.inputs ?? []), ...(plan.mech?.inputs ?? []), ...(plan.therm?.inputs ?? [])].filter((i) => i.kind === 'sig').map((i) => i.sig);
+  for (const sg of [...physIn, ...(plan.elec?.swSig ?? [])]) {
+    if (sg !== undefined && signals[sg].dtype === 'complex') throw new Error(`fastsim: o sinal complexo '${signals[sg].name}' não pode comandar uma fonte/chave/entrada física (use complex2real ou abs_angle)`);
+  }
   return plan;
 }
 function toVecOrNum(v) { if (typeof v === 'number') return v; const a = toVec(v); return a.length === 1 ? a[0] : a; }

@@ -55,6 +55,7 @@ export function checkModel(data) {
     const v = m.simulation[f.key];
     if (typeof v !== 'number' || !Number.isFinite(v) || v <= (f.min === 0 ? 0 : f.min - 1) || (f.int && !Number.isInteger(v)) || (f.key === 'tStop' && v <= 0)) return fail(`simulation.${f.key}`);
   }
+  for (const [k, sub] of Object.entries(m.submodels)) if (!NAME_RE.test(k) || !isObj(sub)) return fail(`submodel "${k}"`);
   if (m.diagram !== null && !isObj(m.diagram)) return fail('diagram');
   return {ok: true, model: m};
 }

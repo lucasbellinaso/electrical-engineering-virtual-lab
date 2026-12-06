@@ -43,35 +43,59 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
   const flat = chk.flat;
 
-  /* 1) init + expressões */
-  const inputs = {};
-  for (const [k, v] of Object.entries(flat.constants)) inputs[k] = typeof v === 'object' && !Array.isArray(v) ? v.value : v;
-  const lines = [];
+  /* 1) init + expressões: um workspace por escopo (raiz e uma instância de submodelo cada), pai antes do filho */
+  const pend = pendingExpressions(flat);
+  const resolved = { params: {}, states: {} };
+  const rootScope = { tag: '', parent: null, init: flat.scripts.init, constants: flat.constants, post: flat.scripts.post, params: {} };
   for (const [k, p] of Object.entries(flat.parameters)) {
     const raw = params[k] !== undefined ? params[k] : (p && typeof p === 'object' && !Array.isArray(p) ? p.value : p);
-    const lit = asInput(raw);
-    if (lit !== undefined) inputs[k] = lit; else lines.push(`${k} = ${raw};`);
+    rootScope.params[k] = { raw, from: 'self' };
   }
-  const pend = pendingExpressions(flat);
-  const stateNames = Object.keys(flat.states);
-  const resolved = { params: {}, states: {} };
-  const names = [];
-  pend.forEach((p, i) => { names.push(`fsp_${i}`); lines.push(`fsp_${i} = ${p.expr};`); });
-  const stateVars = [];
-  for (const sName of stateNames) {
-    const e = flat.states[sName];
-    if (typeof e !== 'string' || isLiteral(e)) { resolved.states[sName] = typeof e === 'string' ? parseLiteral(e) : e; continue; }
-    stateVars.push(sName); lines.push(`fss_${stateVars.length - 1} = ${e};`);
+  const scopes = [rootScope, ...(flat.scopes ?? [])];
+  const scopeVars = new Map();           // tag -> workspace do init
+  const fromParent = new Map();          // tag -> {param: valor} avaliado no escopo do pai
+  let nExpr = 0;
+  const log0 = [];
+  void log0;
+  for (const sc of scopes) {
+    const inputs = {}, lines = [];
+    for (const [k, v] of Object.entries(sc.constants ?? {})) inputs[k] = typeof v === 'object' && !Array.isArray(v) ? v.value : v;
+    for (const [k, p] of Object.entries(sc.params)) {
+      if (p.from === 'parent' && fromParent.get(sc.tag)?.has(k)) { inputs[k] = fromParent.get(sc.tag).get(k); continue; }
+      const lit = asInput(p.raw);
+      if (lit !== undefined) inputs[k] = lit; else lines.push(`${k} = ${p.raw};`);
+    }
+    const childReq = [];                 // expressões de override dos filhos, avaliadas neste workspace
+    for (const ch of scopes) {
+      if (ch.parent !== sc.tag || ch === sc) continue;
+      for (const [k, p] of Object.entries(ch.params)) {
+        if (p.from !== 'parent') continue;
+        const lit = asInput(p.raw);
+        if (lit !== undefined) { if (!fromParent.has(ch.tag)) fromParent.set(ch.tag, new Map()); fromParent.get(ch.tag).set(k, lit); }
+        else { const v = `fsq_${nExpr++}`; lines.push(`${v} = ${p.raw};`); childReq.push({ ch, k, v }); }
+      }
+    }
+    const mine = pend.map((p, i) => ({ p, i })).filter(({ p }) => (p.scope ?? '') === sc.tag);
+    for (const { p, i } of mine) lines.push(`fsp_${i} = ${p.expr};`);
+    const stateVars = [];
+    for (const [sName, e] of Object.entries(flat.states)) {
+      if ((flat.stateScope?.[sName] ?? '') !== sc.tag) continue;
+      if (typeof e !== 'string' || isLiteral(e)) { resolved.states[sName] = typeof e === 'string' ? parseLiteral(e) : e; continue; }
+      stateVars.push(sName); lines.push(`fss_${stateVars.length - 1} = ${e};`);
+    }
+    const label = sc.tag ? `init (${sc.tag.replace(/\/$/, '')})` : 'init';
+    const src = `${sc.init ?? ''}\n${lines.join('\n')}\n`;
+    const ci = compileScript(src, { knownVariables: Object.keys(inputs), name: label });
+    if (!ci.ok) throw new Error(fmtErrors(label, ci.errors));
+    const ri = await runMain(await loadModule(ci.code, { loader }), createScriptContext(), { inputs });
+    if (!ri.ok) throw new Error(fmtErrors(label, [ri.error]));
+    for (const line of ri.output) log(typeof line === 'string' ? line : line.warning ?? '');
+    mine.forEach(({ p, i }) => { (resolved.params[p.id] ??= {})[p.param] = realValue(`${p.id}.${p.param}`, ri.vars[`fsp_${i}`]); });
+    stateVars.forEach((s, i) => { resolved.states[s] = realValue(`states.${s}`, ri.vars[`fss_${i}`]); });
+    for (const { ch, k, v } of childReq) { if (!fromParent.has(ch.tag)) fromParent.set(ch.tag, new Map()); fromParent.get(ch.tag).set(k, realValue(`${ch.tag}${k}`, ri.vars[v])); }
+    scopeVars.set(sc.tag, ri.vars);
   }
-  const src = `${flat.scripts.init}\n${lines.join('\n')}\n`;
-  const ctxI = createScriptContext();
-  const ci = compileScript(src, { knownVariables: Object.keys(inputs), name: 'init' });
-  if (!ci.ok) throw new Error(fmtErrors('init', ci.errors));
-  const ri = await runMain(await loadModule(ci.code, { loader }), ctxI, { inputs });
-  if (!ri.ok) throw new Error(fmtErrors('init', [ri.error]));
-  for (const line of ri.output) log(typeof line === 'string' ? line : line.warning ?? '');
-  pend.forEach((p, i) => { (resolved.params[p.id] ??= {})[p.param] = realValue(`${p.id}.${p.param}`, ri.vars[`fsp_${i}`]); });
-  stateVars.forEach((s, i) => { resolved.states[s] = realValue(`states.${s}`, ri.vars[`fss_${i}`]); });
+  const ri = { vars: scopeVars.get('') };
 
   /* 2) funções dos blocos de script */
   const fnNames = [...new Set(flat.components.filter((c) => c.type === 'script').map((c) => String(c.params.fn ?? 'myfn')))];
@@ -93,7 +117,7 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   let output = [], figureOps = [], figures = [];
   if (flat.scripts.post && flat.scripts.post.trim()) {
     const pin = {};
-    for (const [k, v] of Object.entries(vars)) if (!/^fs[ps]_\d+$/.test(k) && (typeof v === 'number' || Array.isArray(v))) pin[k] = v;
+    for (const [k, v] of Object.entries(vars)) if (!/^fs[psq]_\d+$/.test(k) && (typeof v === 'number' || Array.isArray(v))) pin[k] = v;
     const n = sim.t.length;
     pin.t = sim.t;
     for (const [name, val] of Object.entries(sim.signals)) {
@@ -112,6 +136,27 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
     const last = figureOps.findLast((o) => o.op === 'set');
     if (figureOps.length) figures = [{ type: 'fig', ops: figureOps, current: last ? last.id : 0 }];
     for (const [k, v] of Object.entries(rp.vars)) if (!(k in vars)) vars[k] = v;
+  }
+  /* post dos submodelos: um por instância, no workspace do filho; sinais da instância sem o prefixo `pai/` */
+  for (const sc of scopes.slice(1)) {
+    if (!sc.post || !sc.post.trim()) continue;
+    const pin = { t: sim.t };
+    for (const [k, v] of Object.entries(scopeVars.get(sc.tag) ?? {})) if (!/^fs[psq]_\d+$/.test(k) && (typeof v === 'number' || Array.isArray(v))) pin[k] = v;
+    const n = sim.t.length;
+    for (const [name, val] of Object.entries(sim.signals)) {
+      if (!name.startsWith(sc.tag)) continue;
+      const id = name.slice(sc.tag.length).replace(/[^A-Za-z0-9_]/g, '_');
+      if (!IDENT.test(id)) continue;
+      if (val instanceof Float64Array) pin[id] = val;
+      else { const d = new Float64Array(n * val.length); val.forEach((col, j) => d.set(col, j * n)); pin[id] = makeMatrix(n, val.length, d); }
+    }
+    const label = `post (${sc.tag.replace(/\/$/, '')})`;
+    const cp = compileScript(sc.post, { knownVariables: Object.keys(pin), name: label });
+    if (!cp.ok) throw new Error(fmtErrors(label, cp.errors));
+    const rp = await runMain(await loadModule(cp.code, { loader }), createScriptContext(), { inputs: pin });
+    if (!rp.ok) throw new Error(fmtErrors(label, [rp.error]));
+    for (const l of rp.output) { const t = typeof l === 'string' ? l : l.warning ?? ''; output.push(t); log(t); }
+    if (rp.figureOps.length) { figureOps = [...figureOps, ...rp.figureOps]; figures = [{ type: 'fig', ops: figureOps, current: figureOps.findLast((o) => o.op === 'set')?.id ?? 0 }]; }
   }
   return { t: sim.t, signals: sim.signals, figures, figureOps, output, stats: sim.stats, vars };
 }

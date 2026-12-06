@@ -346,6 +346,14 @@ export function createNetwork(spec) {
       return flips;
     }
     const res = { iterations: 0, topologyKey: '' };
+    // Eventos dentro do passo: sub-intervalos de duração m·dt/nq (m inteiro), com (Ad,Bd) em um LRU próprio (C,D são os da topologia).
+    const nq = Math.max(1, Math.round(1 / (opts.tauQuant ?? 1e-6)));
+    const tauLimit = Math.max(1, opts.eventCacheLimit ?? 8192);
+    /** @type {Map<string, {Ad:Float64Array, Bd:Float64Array}>} */
+    const tauCache = new Map();
+    const stE = { subSteps: 0, tauHits: 0, tauMisses: 0 };
+    const y1 = new Float64Array(ny);
+    let hook = null;
 
     function lookup() {
       for (let k = 0; k < ndio; k++) {
@@ -370,7 +378,7 @@ export function createNetwork(spec) {
       const c = buildContinuous(swNorm, eff);
       let Ad = [], Bd = [];
       if (nx) ({ Ad, Bd } = c2d(c.A, c.B, dt));
-      t = { key, Ad: flat(Ad, nx, nx), Bd: flat(Bd, nx, nb), C: flat(c.C, ny, nx), D: flat(c.D, ny, nb) };
+      t = { key, Ad: flat(Ad, nx, nx), Bd: flat(Bd, nx, nb), C: flat(c.C, ny, nx), D: flat(c.D, ny, nb), cont: { A: c.A, B: c.B } };
       st.buildMs += (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
       cache.set(key, t);
       if (cache.size > cacheLimit) cache.delete(cache.keys().next().value);
@@ -387,8 +395,64 @@ export function createNetwork(spec) {
       }
     }
 
+    // linhas de saída que importam à verificação de diodos (e às perdas): demais só no fim do passo
+    const diodeRows = new Int32Array([...new Set(dioOut.flatMap((d) => [d.cur, d.volt]))]);
+    function evalRows(t, x, u, y) {
+      const { C, D } = t;
+      for (let r = 0; r < diodeRows.length; r++) {
+        const i = diodeRows[r];
+        let s = D[i * nb + nu];
+        for (let j = 0; j < nu; j++) s += D[i * nb + j] * u[j];
+        for (let j = 0; j < nx; j++) s += C[i * nx + j] * x[j];
+        y[i] = s;
+      }
+    }
+
     function loadSwitches(sw) {
       for (let k = 0; k < nsw; k++) swNorm[k] = sw && sw[k] ? 1 : 0;
+    }
+
+    /** Avança `m/nq·dt` com os estados de chaves atuais (swNorm); y de fim em y1. @returns {number} iterações */
+    function subStep(x, u, m) {
+      xs.set(x);
+      const h = dt * m / nq;
+      let it = 0, t, ad, bd;
+      for (;;) {
+        it++;
+        t = lookup();
+        if (ndio || hook) {
+          evalRows(t, xs, u, y0);
+          if (ndio && flipDiodes(y0, it < maxSwitchIter) && it < maxSwitchIter) continue;
+        }
+        if (m === nq) { ad = t.Ad; bd = t.Bd; } else {
+          const k = `${t.key}@${m}`;
+          let tt = tauCache.get(k);
+          if (tt) { tauCache.delete(k); tauCache.set(k, tt); stE.tauHits++; } else {
+            stE.tauMisses++;
+            const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+            let Ad = [], Bd = [];
+            if (nx) ({ Ad, Bd } = c2d(t.cont.A, t.cont.B, h));
+            tt = { Ad: flat(Ad, nx, nx), Bd: flat(Bd, nx, nb) };
+            st.buildMs += (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
+            tauCache.set(k, tt);
+            if (tauCache.size > tauLimit) tauCache.delete(tauCache.keys().next().value);
+          }
+          ad = tt.Ad; bd = tt.Bd;
+        }
+        for (let i = 0; i < nx; i++) {
+          let s = bd[i * nb + nu];
+          for (let j = 0; j < nx; j++) s += ad[i * nx + j] * xs[j];
+          for (let j = 0; j < nu; j++) s += bd[i * nb + j] * u[j];
+          xn[i] = s;
+        }
+        evalOut(t, xn, u, y1);
+        if (ndio === 0) break;
+        if (!flipDiodes(y1, it < maxSwitchIter) || it >= maxSwitchIter) break;
+      }
+      stE.subSteps++;
+      if (hook) hook(h, y0, y1, swNorm);
+      x.set(xn);
+      return it;
     }
 
     const api = {
@@ -407,7 +471,7 @@ export function createNetwork(spec) {
           t = lookup();
           // consistência no início do passo (x conhecido): detecta diodos que devem comutar numa transição rígida
           if (ndio) {
-            evalOut(t, xs, u, y0);
+            evalRows(t, xs, u, y0);
             if (flipDiodes(y0, it < maxSwitchIter) && it < maxSwitchIter) continue;
           }
           const { Ad, Bd } = t;
@@ -422,9 +486,44 @@ export function createNetwork(spec) {
           // consistência no fim do passo
           if (!flipDiodes(ys, it < maxSwitchIter) || it >= maxSwitchIter) break;
         }
+        if (hook) { if (!ndio) evalRows(t, xs, u, y0); hook(dt, y0, ys, swNorm); }
         x.set(xn);
         if (out) for (let i = 0; i < ny; i++) out[i] = ys[i];
         res.iterations = it; res.topologyKey = t.key;
+        return res;
+      },
+      /**
+       * Define (ou remove, com null) o gancho `(h, yInicio, yFim, estadosDasChaves)` chamado após cada sub-intervalo aceito
+       * (um por `step`; um por trecho em `stepEvents`). `yInicio` já usa a topologia do trecho (depois de comutar chaves/diodos).
+       */
+      setSubStepHook(fn) { hook = fn || null; },
+      /**
+       * Passo dt com comutações em instantes exatos. `events = [{tau, switchIndex, newState}]` (tau em segundos dentro de [0, dt],
+       * qualquer ordem); `switchStates` são os estados no início do passo. O passo é dividido nos instantes (quantizados em
+       * dt·tauQuant); cada trecho usa (Ad(h), Bd(h)) por `c2d` em cache LRU (chave topologia + h quantizado). Diodos como em `step`
+       * (verificados no início e no fim de cada trecho). Sem eventos ⇒ idêntico a `step`.
+       * @param {Float64Array} x @param {ArrayLike<number>} u @param {Uint8Array|number[]} switchStates
+       * @param {{tau:number, switchIndex:number, newState:number|boolean}[]} events @param {Float64Array} [out]
+       */
+      stepEvents(x, u, switchStates, events, out) {
+        if (!events || events.length === 0) return api.step(x, u, switchStates, out);
+        loadSwitches(switchStates);
+        const evs = events.map((e, i) => ({ n: Math.min(nq, Math.max(0, Math.round(e.tau / dt * nq))), k: e.switchIndex, v: e.newState ? 1 : 0, i }))
+          .sort((a, b) => a.n - b.n || a.i - b.i);
+        { // descarta eventos que não mudam o estado corrente (evita dividir o passo à toa)
+          const cur = Uint8Array.from(swNorm); let w = 0;
+          for (const ev of evs) if (cur[ev.k] !== ev.v) { cur[ev.k] = ev.v; evs[w++] = ev; }
+          evs.length = w;
+        }
+        let nPrev = 0, total = 0, e = 0;
+        while (true) {
+          const nNext = e < evs.length ? evs[e].n : nq;
+          if (nNext > nPrev) { total += subStep(x, u, nNext - nPrev); nPrev = nNext; }
+          if (e >= evs.length) break;
+          while (e < evs.length && evs[e].n === nNext) { swNorm[evs[e].k] = evs[e].v; e++; }
+        }
+        if (out) for (let i = 0; i < ny; i++) out[i] = y1[i];
+        res.iterations = total; res.topologyKey = topo ? topo.key : '';
         return res;
       },
       /** Saídas para (x,u) com a topologia atual (ou com `switchStates`, se dado). */
@@ -434,7 +533,7 @@ export function createNetwork(spec) {
         evalOut(lookup(), x, u, out);
         return out;
       },
-      stats() { return { topologies: cache.size, cacheHits: st.cacheHits, cacheMisses: st.cacheMisses, buildMs: st.buildMs }; },
+      stats() { return { topologies: cache.size, cacheHits: st.cacheHits, cacheMisses: st.cacheMisses, buildMs: st.buildMs, subSteps: stE.subSteps, tauCacheSize: tauCache.size, tauHits: stE.tauHits, tauMisses: stE.tauMisses }; },
     };
     return api;
   }

@@ -118,6 +118,11 @@ for (const [t, n] of [['script1', 1], ['script', 2], ['script3', 3], ['script4',
     {prefix: n === 2 ? 'SCR' : 'SCR' + n + 'X', cat: 'scripts', sym: 'script', W: 100, params: {fn: txt('myfn'), Ts: num('0', 's'), state: txt('')}, val: ['fn', '']});
 }
 block('probe', ['u'], [], {prefix: 'PRB', cat: 'sinks', W: 60, params: {name: txt('sig1')}, val: ['name', '']});
+// ---- data types (appended): complex <-> real, magnitude/angle, explicit conversion to bool/int/real/complex ----
+block('real2complex', ['re', 'im'], ['z'], {prefix: 'R2C', cat: 'math', W: 90});
+block('complex2real', ['z'], ['re', 'im'], {prefix: 'C2R', cat: 'math', W: 90});
+block('abs_angle', ['z'], ['abs', 'ang'], {prefix: 'ABA', cat: 'math', W: 90});
+block('datatype', ['u'], ['y'], {prefix: 'DT', cat: 'math', params: {to: {type: 'enum', options: ['bool', 'int', 'real', 'complex'], default: 'real'}}, val: ['to', '']});
 
 /** Editor type -> canonical FAST-SIM type and the params to add (counts come from the descriptor's ports). */
 export const FASTSIM_ALIASES = Object.freeze({

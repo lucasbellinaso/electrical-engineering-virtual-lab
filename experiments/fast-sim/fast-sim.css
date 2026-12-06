@@ -66,3 +66,16 @@
 }
 /* figures of the post script: the plots need room (subplot grids); the dock panel scrolls */
 #fig-host .s-fig-body{min-height:min(70vh,560px)}
+
+/* submodels: breadcrumb, list, external layout */
+.fs-crumb{display:flex;align-items:center;gap:4px;padding:2px 6px;min-height:28px;flex-wrap:wrap}
+.fs-crumb-btn{min-height:24px;padding:1px 8px;font-size:12.5px}.fs-crumb-btn[disabled]{font-weight:700;opacity:1;color:var(--ink)}
+.fs-crumb-sep{color:var(--muted)}
+.fs-submodel{stroke:currentColor;fill:currentColor;fill-opacity:.06}
+.fs-subbar{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.fs-sublist{list-style:none;margin:6px 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.fs-sublist li{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.fs-subkey{font-weight:700;font-family:ui-monospace,Consolas,monospace}
+.fs-sublist .fs-none{color:var(--muted)}
+.fs-err[role=alert]{color:#ba3535;font-size:12px}
+.fs-ext{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}.fs-ext h4{margin:0 0 2px;font-size:13px}
+.fs-exttable select,.fs-exttable input{width:100%;box-sizing:border-box;min-height:28px}
