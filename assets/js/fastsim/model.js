@@ -503,10 +503,10 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     while (q.length) { const i = q.shift(); order.push(i); for (const j of succ[i]) if (--indeg[j] === 0) q.push(j); }
     if (order.length === blocks.length) break;
     const rest = blocks.filter((_, i) => !order.includes(i));
-    // a Tustin integrator has a feedthrough of dt/2: inside a feedback loop it falls back to the explicit (Euler) rule, one warning per block
+    // a Tustin integrator has a feedthrough of dt/2: inside a feedback loop it uses the predictive rule (current input estimated as 2u_{k-1} - u_{k-2}), one note per block
     const demote = rest.filter((b) => b.type === 'integrator' && BLOCKS.integrator.method(b.params) === 'tustin');
     if (!demote.length) throw new Error(`fastsim: laço algébrico entre blocos: ${rest.map((b) => b.id).join(', ')} (quebre o laço com integrator, tf, delay ou zoh)`);
-    for (const b of demote) { b.params = { ...b.params, method: 'euler' }; warnings.push(`${b.id}: integrador em laço de realimentação usa Euler explícito (Tustin tem alimentação direta); defina method=euler para silenciar`); }
+    for (const b of demote) { b.params = { ...b.params, method: 'predictive' }; warnings.push(`${b.id}: integrador em laço de realimentação usa Tustin preditivo (entrada atual estimada por 2u[k-1]-u[k-2]); defina method=predictive ou euler para silenciar`); }
   }
   const sorted = order.map((i) => blocks[i]);
 
