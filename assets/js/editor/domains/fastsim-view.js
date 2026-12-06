@@ -3,6 +3,7 @@
 // Pins follow the descriptors of fastsim.js (getSpec); a coloured dot marks each pin by domain (classes fs-dom-*, painted by the app CSS:
 // electrical blue, mechanical green, thermal orange, signal gray) and signal inputs get an arrow. No innerHTML; every node is created
 // with createElementNS and text goes through textContent.
+import {addLabel, rm, nameTex, exprTex, polyTex} from './fastsim-tex.js?v=1.1.138';
 import {transformVector} from '../document.js?v=1.1.138';
 import {getSpec} from './fastsim.js?v=1.1.138';
 import {getSubSpec} from '../../fastsim/submodel.js';
@@ -111,60 +112,57 @@ const DRAW = {
 };
 // ---- signal blocks: body rectangle x in [10, W-10], y in [5, H-5], leads from the pins ----
 const BLOCK = {
-  constant: ({text, p}) => text(short(p.value, 9), 40, 'mid', 12),
+  constant: ({text, p}) => text(short(p.value, 9), 40, 'mid', 12, {tex: exprTex(short(p.value, 14))}),
   step: ({path}) => path('M16 {H-12}H38V12H64'),
   sine: ({path}) => path('M16 20c6-14 12-14 24 0s18 14 24 0'),
   ramp: ({path}) => path('M16 {H-12}H30L62 12'),
   carrier: ({path}) => path('M14 {H-12}L26 12L38 {H-12}L50 12L62 {H-12}'),
   gain: null, sum: null, product: null,
   saturation: ({path}) => path('M20 {H-12}H28L52 12H60'),
-  dynamic_saturation: ({path, text}) => { path('M20 {H-14}H28L52 14H60'); text('lim', 'mid', 'mid', 8); },
+  dynamic_saturation: ({path, text}) => { path('M20 {H-14}H28L52 14H60'); text('lim', 'mid', 'mid', 8, {tex: rm('lim')}); },
   rate_limiter: ({path}) => path('M18 {H-12}H26L50 12H62M22 {H-18}L36 {H-30}'),
   deadzone: ({path}) => path('M16 {H-12}L30 {H-22}H44L58 12'),
   relay: ({path}) => path('M16 {H-12}H44V12H62M16 {H-12}H30V12'),
   backlash: ({path}) => path('M18 {H-14}L34 {H-14}L50 12M18 {H-14}L30 {H-8}H46L60 12'),
   quantizer: ({path}) => path('M20 {H-12}H28V{H-18}H36V{H-24}H44V12H52'),
-  integrator: ({text}) => text('1/s', 'mid', 'mid', 13),
-  zoh: ({text}) => text('ZOH', 'mid', 'mid', 12),
-  delay: ({text}) => text('z⁻¹', 'mid', 'mid', 14),
+  integrator: ({text}) => text('1/s', 'mid', 'mid', 14, {tex: '\\frac{1}{s}'}),
+  zoh: ({text}) => text('ZOH', 'mid', 'mid', 12, {tex: rm('ZOH')}),
+  delay: ({text}) => text('z⁻¹', 'mid', 'mid', 14, {tex: 'z^{-1}'}),
   compare: ({text, p}) => text(p.op, 'mid', 'mid', 15),
-  not: ({text}) => text('NOT', 'mid', 'mid', 12),
-  pwm: ({text}) => text('PWM', 'mid', 'mid', 12),
-  abc2dq: ({text}) => text('abc→dq', 'mid', 'mid', 11),
-  dq2abc: ({text}) => text('dq→abc', 'mid', 'mid', 11),
-  real2complex: ({text}) => text('re + j·im', 'mid', 'mid', 10.5),
-  complex2real: ({text}) => text('z → re, im', 'mid', 'mid', 10.5),
-  abs_angle: ({text}) => text('|z|  ∠z', 'mid', 'mid', 11.5),
-  datatype: ({text, p}) => text('→ ' + short(p.to, 7), 'mid', 'mid', 11),
-  selector: ({text, p}) => text(p.mode === 'port' ? 'u(idx)' : 'u(' + short(p.indices, 5) + ')', 'mid', 'mid', 11),
-  logic: ({text, p}) => text(String(p.op ?? 'and').toUpperCase(), 'mid', 'mid', 12),
-  minmax: ({text, p}) => text(p.op === 'max' ? 'max' : 'min', 'mid', 'mid', 13),
-  mathfn: ({text, p}) => text(short(p.fn, 9) + '(u)', 'mid', 'mid', 12),
+  not: ({text}) => text('NOT', 'mid', 'mid', 12, {tex: rm('NOT')}),
+  pwm: ({text}) => text('PWM', 'mid', 'mid', 12, {tex: rm('PWM')}),
+  abc2dq: ({text}) => text('abc→dq', 'mid', 'mid', 11, {tex: '\\mathrm{abc}\\to\\mathrm{dq}'}),
+  dq2abc: ({text}) => text('dq→abc', 'mid', 'mid', 11, {tex: '\\mathrm{dq}\\to\\mathrm{abc}'}),
+  real2complex: ({text}) => text('re + j·im', 'mid', 'mid', 10.5, {tex: '\\mathrm{re}+j\\,\\mathrm{im}'}),
+  complex2real: ({text}) => text('z → re, im', 'mid', 'mid', 10.5, {tex: 'z\\to\\mathrm{re},\\mathrm{im}'}),
+  abs_angle: ({text}) => text('|z|  ∠z', 'mid', 'mid', 11.5, {tex: '|z|\\;\\angle z'}),
+  datatype: ({text, p}) => text('→ ' + short(p.to, 7), 'mid', 'mid', 11, {tex: '\\to ' + rm(short(p.to, 7))}),
+  selector: ({text, p}) => text(p.mode === 'port' ? 'u(idx)' : 'u(' + short(p.indices, 5) + ')', 'mid', 'mid', 11, {tex: p.mode === 'port' ? 'u(\\mathrm{idx})' : 'u(' + exprTex(short(p.indices, 8)) + ')'}),
+  logic: ({text, p}) => text(String(p.op ?? 'and').toUpperCase(), 'mid', 'mid', 12, {tex: rm(String(p.op ?? 'and').toUpperCase())}),
+  minmax: ({text, p}) => text(p.op === 'max' ? 'max' : 'min', 'mid', 'mid', 13, {tex: p.op === 'max' ? '\\max' : '\\min'}),
+  mathfn: ({text, p}) => text(short(p.fn, 9) + '(u)', 'mid', 'mid', 12, {tex: '\\operatorname{' + String(short(p.fn, 9)).replace(/[^A-Za-z0-9]/g, '') + '}(u)'}),
   sigswitch: ({text, p}) => text(p.criterion === '~=0' ? '≠0' : p.criterion === '>' ? '> t' : '≥ t', 'mid', 'mid', 12),
-  script: ({text, p}) => { text('f(u)', 'mid', 'mid', 13); void p; },
-  probe: ({path, add}) => { add('rect', {x: 16, y: 11, width: 28, height: 18}); path('M19 24L25 16L31 22L37 14L41 18'); },
+  script: ({text, p}) => { text('f(u)', 'mid', 'mid', 13, {tex: 'f(u)'}); void p; },
+  probe: ({path, add}) => { add('rect', {x: 16, y: 11, width: 28, height: 18, rx: 3}); path('M19 24L25 16L31 22L37 14L41 18'); },
 };
-function fraction({text, add, p, W, H}) {
-  const cx = W / 2, y = H / 2;
-  text(short(p.num, 12), cx, y - 7, 10); add('line', {x1: 18, y1: y, x2: W - 18, y2: y}); text(short(p.den, 12), cx, y + 8, 10);
-}
+const fraction = (disc) => ({text, add, p, W, H}) => {
+  const cx = W / 2, y = H / 2, v = disc ? 'z' : 's';
+  text(short(p.num, 12), cx, y - 8, 10, {tex: polyTex(p.num, v)}); add('line', {x1: 18, y1: y, x2: W - 18, y2: y}); text(short(p.den, 12), cx, y + 9, 10, {tex: polyTex(p.den, v)});
+};
 function stateSpace(disc) {
   return ({text, W, H}) => {
     const cx = W / 2;
-    text(disc ? 'x[k+1]=Ax+Bu' : "x'=Ax+Bu", cx, H / 2 - 7, 9); text('y=Cx+Du', cx, H / 2 + 8, 9);
+    text(disc ? 'x[k+1]=Ax+Bu' : "x'=Ax+Bu", cx, H / 2 - 8, 9, {tex: disc ? 'x[k{+}1]=Ax[k]+Bu[k]' : '\\dot{x}=Ax+Bu'}); text('y=Cx+Du', cx, H / 2 + 9, 9, {tex: 'y=Cx+Du'});
   };
 }
 BLOCK.ss = stateSpace(false); BLOCK.dss = stateSpace(true);
-BLOCK.tf = fraction; BLOCK.dtf = fraction;
+BLOCK.tf = fraction(false); BLOCK.dtf = fraction(true);
 
 /** Submodel instance (type `sub.<key>`): rectangle with the external layout's title and the port names beside each pin (docs/FAST-SIM.md section 3). */
 function subSymbol(component, spec, doc) {
   const {W, H} = spec, g = mk(doc, 'g', {'data-sym': 'submodel'});
-  g.appendChild(mk(doc, 'rect', {x: 8, y: 6, width: W - 16, height: H - 12, rx: 3, fill: 'none', 'class': 'fs-submodel'}));
-  const txt = (str, x, y, size, anchor = 'middle', weight = 600) => {
-    const t = g.appendChild(mk(doc, 'text', {x: 0, y: 0, 'text-anchor': anchor, 'dominant-baseline': 'central', 'font-size': size, 'font-weight': weight, fill: 'currentColor', stroke: 'none', transform: uprightTransform(component, x, y), class: 'fs-text'}));
-    t.textContent = str;
-  };
+  g.appendChild(mk(doc, 'rect', {x: 8, y: 6, width: W - 16, height: H - 12, rx: 6, fill: 'none', 'class': 'fs-submodel'}));
+  const txt = (str, x, y, size, anchor = 'middle', weight = 600) => addLabel(doc, g, {text: str, tex: rm(str), size, transform: uprightTransform(component, x, y), anchor, weight});
   txt(short(spec.title, Math.max(6, Math.floor((W - 24) / 7))), W / 2, H / 2, 12);
   for (const q of spec.ports) {
     const {x, y} = q.offset, inward = q.side === 'l' ? [1, 0] : q.side === 'r' ? [-1, 0] : q.side === 't' ? [0, 1] : [0, -1];
@@ -187,8 +185,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
   const path = (d, attrs = {}) => add('path', {d: d.replace(/\{H-(\d+)\}/g, (_, n) => H - Number(n)), fill: 'none', ...attrs});
   const text = (str, x, y, size, extra = {}) => {
     const cx = x === 'mid' ? W / 2 : x, cy = y === 'mid' ? H / 2 : y;
-    const t = add('text', {x: 0, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': size, 'font-weight': 600, fill: 'currentColor', stroke: 'none', transform: uprightTransform(component, cx, cy), class: 'fs-text', ...extra});
-    t.textContent = String(str);
+    addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform: uprightTransform(component, cx, cy), anchor: extra.anchor});
   };
   const ctx = {g, doc, p, W, H, add, path, text, spec};
   const drawn = DRAW[spec.sym];
@@ -214,11 +211,11 @@ function blockBody(ctx, spec, component) {
   if (sym === 'port') {
     const right = spec.ports[0].offset.x > 0;
     path(right ? 'M50 20H60M18 10H50V30H18L8 20Z' : 'M0 20H10M10 10H42L52 20L42 30H10Z');
-    text(short(ctx.p.name, 6), right ? 31 : 26, 20, 11);
+    text(short(ctx.p.name, 6), right ? 31 : 26, 20, 11, {tex: nameTex(short(ctx.p.name, 6))});
     return;
   }
   if (sym === 'gain') {
-    path(`M0 20H14M66 20H80M14 4V${H - 4}L66 ${H / 2}Z`); text(short(ctx.p.K, 6), 32, 'mid', 12); return;
+    path(`M0 20H14M66 20H80M14 4V${H - 4}L66 ${H / 2}Z`); text(short(ctx.p.K, 6), 32, 'mid', 12, {tex: exprTex(short(ctx.p.K, 10))}); return;
   }
   if (sym === 'sum' || sym === 'product') {
     // circle up to 4 inputs; taller blocks (5..16 inputs) use a rounded rectangle, so the body stays inside the block's width
@@ -229,14 +226,14 @@ function blockBody(ctx, spec, component) {
       if (sym !== 'product') text(ctx.p.signs?.[i] === '-' ? '−' : '+', e + 7, q.offset.y - 6, 10);
     }
     path(`M${boxed ? W - 10 : cx + r} ${cy}H${W}`);
-    if (sym === 'product') text('×', cx, cy, 16);
-    else text('Σ', cx, cy, 15);
+    if (sym === 'product') text('×', cx, cy, 16, {tex: '\\times'});
+    else text('Σ', cx, cy, 15, {tex: '\\Sigma'});
     return;
   }
   const bx = sym === 'mux' || sym === 'demux' ? [W / 2 - 5, W / 2 + 5] : [10, W - 10];
   const leads = [...ins.map((q) => `M0 ${q.offset.y}H${bx[0]}`), ...outs.map((q) => `M${bx[1]} ${q.offset.y}H${W}`)].join('');
   if (leads) path(leads);
-  add('rect', {x: bx[0], y: 5, width: bx[1] - bx[0], height: H - 10, fill: 'none', 'class': sym.includes('mux') ? 'fs-bar' : ''});
+  add('rect', {x: bx[0], y: 5, width: bx[1] - bx[0], height: H - 10, rx: sym.includes('mux') ? 2 : 5, fill: 'none', 'class': sym.includes('mux') ? 'fs-bar' : ''});
   const inner = BLOCK[sym];
   if (typeof inner === 'function') inner({...ctx, text: (s, x, y, size) => text(s, x === 'mid' ? (bx[0] + bx[1]) / 2 : x, y, size)});
   else if (sym.includes('mux')) { /* bar only */ }
@@ -249,8 +246,8 @@ function labelSymbol(component, spec, doc) {
   const d = right ? `M${W} 10H${W - lead}M${W - lead} 0H${c}L0 ${c}V${H - c}L${c} ${H}H${W - lead}Z` : `M0 10H${lead}M${lead} 0H${W - c}L${W} ${c}V${H - c}L${W - c} ${H}H${lead}Z`;
   g.appendChild(mk(doc, 'path', {d, fill: 'none'}));
   const q = spec.ports[0], dom = q.domain;
-  g.appendChild(mk(doc, 'circle', {cx: q.offset.x, cy: q.offset.y, r: 2.6, class: `fs-port fs-dom-${dom}`}));
-  const cx = right ? (W - lead + c) / 2 : (lead + W - c) / 2, t = g.appendChild(mk(doc, 'text', {x: 0, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 10.5, 'font-weight': 600, fill: 'currentColor', stroke: 'none', transform: uprightTransform(component, cx, 10), class: 'fs-text'}));
-  t.textContent = short(component.params?.name, 9);
+  g.appendChild(mk(doc, 'circle', {cx: q.offset.x, cy: q.offset.y, r: 2.6, class: `fs-port fs-dom-${dom}`, 'data-pin': q.id}));
+  const cx = right ? (W - lead + c) / 2 : (lead + W - c) / 2, nm = short(component.params?.name, 9);
+  addLabel(doc, g, {text: nm, tex: nameTex(nm), size: 10.5, transform: uprightTransform(component, cx, H / 2)});
   return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: '', hideLabel: true};
 }
