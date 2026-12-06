@@ -95,10 +95,17 @@ ambiente entra por fonte de "tensão" `Tamb`.
     renomeação segura de variáveis, **cada instância tem um escopo de init próprio** (`flat.scopes`): o `init` do filho roda num workspace separado com suas
     constantes e parâmetros injetados; parâmetro da instância que difere do padrão do submodelo é avaliado no workspace do **pai** (pode ser expressão em
     constantes/parâmetros/variáveis do pai), e o padrão no do **filho**; expressões de parâmetros dos componentes do filho e de seus `states` são avaliadas no workspace do filho.
-    Filho não enxerga variáveis do pai que não tenham sido passadas por parâmetro. `functions` do filho são concatenados uma vez por submodelo (funções são globais;
-    **o mesmo nome definido em dois textos é erro**, não há renomeação). O `post` de cada instância roda após o do pai, no workspace dela, vendo só os sinais
-    `<instância>/…` (sem o prefixo) e `t`; ids de figura iguais entre `post`s se sobrescrevem. Limitações: `submodels` aninhados dentro de um submodelo são ignorados
-    (a biblioteca é a do modelo raiz); o padrão de um parâmetro só se propaga para instâncias existentes se a instância não o tiver sobrescrito (instâncias de
+    Filho não enxerga variáveis do pai que não tenham sido passadas por parâmetro. `functions` do filho entram uma vez por submodelo no texto final **com os nomes das
+    suas funções prefixados pela chave** (`ctrl` em `buck` vira `buck__ctrl`; a mesma chave em escopos distintos ganha `<chave>_<n>__`): o prefixo é aplicado no código-fonte
+    com o lexer do Script Studio, que troca só tokens de identificador (definições, chamadas, `@nome`), nunca strings, comentários, números nem campos (`s.ctrl`), e o parâmetro
+    `fn` dos blocos `script` (e dos elementos não lineares `mode: 'fn'`) do submodelo é reescrito junto; assim dois submodelos podem definir `ctrl` sem conflito (o do modelo raiz
+    não é renomeado; colisão com um nome já prefixado ainda é erro). Funções do pai não são vistas por nome dentro do filho se este define uma de mesmo nome (a do filho vence);
+    uma função do pai que o filho **não** redefine continua acessível (o módulo é um só). Limitação: nomes de função escritos em strings (`feval('ctrl', …)`) não são reescritos.
+    **Bibliotecas aninhadas:** `submodels` dentro de um submodelo valem para as instâncias dele e de seus descendentes; o tipo de uma instância é buscado primeiro na biblioteca do próprio
+    submodelo que contém a instância, depois na do pai, e assim até a do modelo raiz (o primeiro que define o nome vence; o mesmo nome pode existir em escopos distintos). Ciclos
+    (direto, indireto ou via biblioteca aninhada) são erro com o caminho (`submodelos em ciclo: a > b > a`; a detecção é por definição, não por nome). O `post` de cada instância roda após o do pai, no workspace dela, vendo só os sinais
+    `<instância>/…` (sem o prefixo) e `t`; ids de figura iguais entre `post`s se sobrescrevem. Limitações: a edição gráfica de submodelos aninhados (abrir/criar a partir da seleção dentro de um submodelo que
+    tem `submodels`) ainda usa só a biblioteca do modelo raiz no editor (a simulação e `reconcileModel` respeitam o escopo); o padrão de um parâmetro só se propaga para instâncias existentes se a instância não o tiver sobrescrito (instâncias de
     diagrama guardam o texto do padrão e, enquanto igual a ele, valem como "não sobrescrito").
   - **GUI** (aba Modelo › Submodelos): criar vazio, criar a partir da seleção (move os componentes, cria um `port_*` por rede que cruza a fronteira e liga a
     instância refazendo os fios em L; constantes/parâmetros do pai usados nas expressões viram parâmetros do submodelo repassados pela instância; a
@@ -153,8 +160,8 @@ cada (são portas diferentes, não uma contagem) e `normalizeComponent` os conve
 | `cccs` | e: `op`,`on`,`cp`,`cn` | `gain` — corrente `gain·i_c` de `op` para `on`; `i_c` = corrente que entra em `cp` e sai em `cn` (SPICE `F`; `cp`–`cn` é um amperímetro de 0 V) |
 | `ccvs` | e: `op`,`on`,`cp`,`cn` | `r` — `v(op,on) = r·i_c` (SPICE `H`) |
 | `cinductor` | e: `a1`,`b1`,`a2`,`b2` | `L1`, `L2`, `k` (\|k\| < 1), `i1`, `i2`, `rpar` (indutores acoplados; mútua `M = k√(L1 L2)`; difere do SPICE, que liga dois indutores por `partner`) |
-| `transformer` | e: `p1`,`p2`,`s1`,`s2` | `lm`, `n1`,`n2`, `r1`,`r2`, `ll1`,`ll2`, `rpar` (ver "Transformadores" na seção 8) |
-| `transformer3`…`transformer6` | e: `w1a`,`w1b`…`w6a`,`w6b` | `lm`, `rpar`, `n1..nN`, `r1..rN`, `ll1..llN` |
+| `transformer` | e: `p1`,`p2`,`s1`,`s2` | `lm`, `n1`,`n2`, `r1`,`r2`, `ll1`,`ll2`, `rpar`, `ideal` (`auto`\|`true`\|`false`; ver "Transformadores" na seção 8) |
+| `transformer3`…`transformer6` | e: `w1a`,`w1b`…`w6a`,`w6b` | `lm`, `rpar`, `ideal`, `n1..nN`, `r1..rN`, `ll1..llN` |
 | `nl_resistor` | e: `p`,`n` | `mode` (`table`\|`fn`), `v`, `i` (tabela (v, i)), `fn`, `range`, `n` (função amostrada), `gmin` (S) — ver "Elementos não lineares" na seção 8 |
 | `diode_curve` | e: `a`,`k` | `Is`, `n`, `Vt`, `range`, `segments`, `gmin` (Shockley amostrado em PWL) |
 | `sat_inductor` | e: `p`,`n` | `mode` (`simple`\|`table`\|`fn`), `Lunsat`, `Lsat`, `Isat`; `i`, `lambda` (tabela (i, λ)); `fn`, `range`, `n`; `i0`, `rpar` |
@@ -165,8 +172,8 @@ cada (são portas diferentes, não uma contagem) e `normalizeComponent` os conve
 | `mosfet` | e: `d`,`s`; in: `g`; th: `j` (opcional) | `Ron`, `Roff`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j`, `Tj0` (como o `igbt`, com `Vce0 = 0` e `rce = Ron`; mesmos `alphaR`, `kVce0`, `kVf`, `alphaE`, `Tref`) |
 | `thyristor` | e: `a`,`k`; in: `g` | `Ron`, `Roff`, `Vf`, `Ih` (corrente de manutenção) |
 | `dc_machine` | e: `a`,`b`; m: `shaft` | `Ra`, `La`, `k` (V·s/rad = N·m/A), `J`, `B`, `w0` |
-| `pmsm` | e: `a`,`b`,`c`; m: `shaft`; out: `theta` (opcional) | `Rs`, `Ls`, `lambda` (Wb), `p`, `theta0` (°), `J`, `B`, `w0` |
-| `induction_motor` | e: `a`,`b`,`c`; m: `shaft` | `Rs`, `Rr`, `Ls` (dispersão), `Lr` (dispersão), `Lm`, `p` (pares de polos), `J`, `B` |
+| `pmsm` | e: `a`,`b`,`c`; m: `shaft`; out: `theta` (opcional) | `Rs`, `Ls`, `lambda` (Wb), `p`, `theta0` (°), `J`, `B`, `w0`; opcionais (padrão 0): `Ld`, `Lq` (H; 0 = `Ls`, saliência quando diferem), `Rc` (Ω, perdas no ferro; sinal `<id>.Pfe`) |
+| `induction_motor` | e: `a`,`b`,`c`; m: `shaft` | `Rs`, `Rr`, `Ls` (dispersão), `Lr` (dispersão), `Lm`, `p` (pares de polos), `J`, `B`; opcional `Rc` (Ω, perdas no ferro, 0 = nenhuma; sinal `<id>.Pfe`; aceito pelo simulador e pelo netlist/texto, ainda fora do inspetor do editor) |
 | `mech_ground` | m: `p` | — |
 | `inertia` | m: `p` | `J`, `w0` |
 | `friction` | m: `p`,`n` | `B` |
@@ -304,13 +311,13 @@ polo-zero (`Kp = Leq ωci`, `Ki = Req ωci`); banda de velocidade `ωcw = ωci/1
 `ψ* = Lm·id_nom`. Ganhos e parâmetros chegam à função `foc` pelo vetor de estado `S0foc` (a função não vê o workspace do `init`).
 O `post` plota velocidade, torque, correntes (e zoom), dq, tensão de linha, temperaturas, perdas e fluxo, e imprime rendimentos.
 Limitações: `igbt` sem saturação de corrente nem cauda; sem atraso de cálculo (ZOH ideal); a referência de velocidade é uma rampa
-saturada; motor linear e sem perdas no ferro (rendimento do conjunto ≈ 88 % a 1,6 kW é só cobre + atrito + inversor).
+saturada; motor linear e, neste exemplo, sem perdas no ferro (`Rc` omitido; rendimento do conjunto ≈ 88 % a 1,6 kW é só cobre + atrito + inversor).
 
 ## 8. Modelos de dispositivos (implementados)
 
 Implementação em `assets/js/fastsim/devices.js` e `assets/js/fastsim/network.js`.
 
-**Rede (`network.js`).** Elementos `R, L, M, C, V, I, SW, D, IGBTD, THY, E, G, F, H`. Cada topologia gera `dx/dt = A x + B [u;1]`,
+**Rede (`network.js`).** Elementos `R, L, M, C, V, I, SW, D, IGBTD, THY, E, G, F, H, XF` (transformador ideal, ver "Transformadores"). Cada topologia gera `dx/dt = A x + B [u;1]`,
 `y = C x + D [u;1]`; a coluna extra constante (valor 1) carrega as quedas `Vf` dos diodos (Norton: `1/ron` com fonte
 `vf/ron`). Entradas `V`/`I` usam `input` (+ `gain`). `IGBTD` (a = coletor, b = emissor): porta ligada → `Ron`
 bidirecional; porta desligada → diodo antiparalelo (e→c) com `ron/roff/vf`. Saídas internas por chave/diodo:
@@ -373,13 +380,21 @@ deslocamento `c_k = y_k − s_k x_k`; os segmentos extremos se estendem linearme
   não monótonas ou com `s_k < 0` o método não é garantido (recusadas). (iv) Só no domínio elétrico (mecânico/térmico não têm versões não lineares); sem histerese
   magnética (λ é função unívoca de i) e sem dependência da temperatura.
 
-**Indutores acoplados e transformadores.** Usam apenas `L` e `M` (matriz de indutâncias `𝓛`, `di/dt = 𝓛⁻¹ v_L`). `cinductor`:
-`𝓛 = [[L1, M],[M, L2]]`, `M = k√(L1 L2)`. `transformer`/`transformerN` (N enrolamentos, a→b com o ponto em `a`; correntes positivas entrando pelo ponto):
+**Indutores acoplados e transformadores.** Dois modelos. (a) **Indutâncias acopladas** (`cinductor`; `transformer`/`transformerN` com dispersão): usam `L` e `M` (matriz de indutâncias `𝓛`,
+`di/dt = 𝓛⁻¹ v_L`). `cinductor`: `𝓛 = [[L1, M],[M, L2]]`, `M = k√(L1 L2)`. `transformer`/`transformerN` (N enrolamentos, a→b com o ponto em `a`; correntes positivas entrando pelo ponto):
 com `lm` = indutância de magnetização referida ao enrolamento 1 e `n_k` as espiras, `L_k = ll_k + lm (n_k/n_1)²`, `M_jk = lm n_j n_k / n_1²`
 (fluxo de magnetização totalmente acoplado; `ll_k` = dispersão própria; `r_k` em série). Em vazio `v_k/v_1 = n_k/n_1 · lm/(lm + ll_1)` e a corrente
-de magnetização é `v_1/(ω (lm + ll_1))`. **Aproximação ideal:** `ll_k = 0` (padrão) é substituído por `10⁻⁴ · lm (n_k/n_1)²` (k ≈ 0,9999), pois a
-matriz `𝓛` seria singular; relação de espiras exata só no limite `lm → ∞`. Enrolamento em aberto leva `rpar` (padrão 1 GΩ) em paralelo com o
-indutor para não formar corte de indutores. Sem saturação nem perdas no ferro.
+de magnetização é `v_1/(ω (lm + ll_1))`. Enrolamento em aberto leva `rpar` (padrão 1 GΩ) em paralelo com o indutor para não formar corte de indutores.
+(b) **Transformador ideal por restrição exata** (elemento de rede `XF`, sem estados). `XF {a, b, sa, sb, ratio}`: `v(a,b) = ratio · v(sa,sb)` e `i_sa = −ratio · i_a` (correntes entrando
+pelos nós `a` e `sa`), isto é, `v_1 i_1 + v_2 i_2 = 0` a cada instante. Estampa na MNA: uma incógnita `z = i_a` por elemento, KCL `+z` em `a`, `−z` em `b`, `−ratio·z` em `sa`, `+ratio·z` em
+`sb`, e a linha de restrição `v_a − v_b − ratio (v_sa − v_sb) = 0`. Nos tipos `transformer`/`transformerN` o enrolamento 1 é ligado a cada enrolamento `k ≥ 2` por um `XF` de
+`ratio = n_1/n_k` (`v_k = (n_k/n_1) v_1`, `Σ n_k i_k = 0` com as correntes entrando pelos pontos, sem aproximação); `r_k` ficam em série, antes do enrolamento ideal, e `lm > 0`
+é um indutor em paralelo com o enrolamento 1 (corrente de magnetização `v_1/(ω lm)` em quadratura, sem dispersão; `lm = 0` = sem magnetização).
+**Seleção** pelo parâmetro `ideal`: `auto` (padrão) usa o modelo ideal quando todos os `ll_k = 0` e as indutâncias acopladas caso contrário; `true` força o ideal (erro se algum `ll_k ≠ 0`:
+com dois indutores de dispersão em série com enrolamentos ideais as correntes dos indutores deixam de ser estados independentes; use um indutor externo em série); `false` força as indutâncias
+acopladas (com `ll_k = 0` aplica a aproximação antiga `ll_k = 10⁻⁴ · lm (n_k/n_1)²`, k ≈ 0,9999, mantida só para comparação; exige `lm > 0`). **Comparação** (1:2, `lm = 0,1 H`, carga de 10 Ω, 50 Hz): a razão
+`v_2/v_1` fica exata (< 10⁻⁹) no modelo ideal e erra ~10⁻⁴ na aproximação antiga, que além disso começa com correntes nulas e leva alguns passos a acompanhar a fonte. Hipóteses: o
+enrolamento isolado precisa de referência (o secundário flutuante é uma rede singular, como antes); `XF` com fontes de tensão em laço nos dois lados ou sem caminho resistivo dá `FASTSIM_SINGULAR`. Sem saturação nem perdas no ferro.
 
 **MOSFET.** Mesmo elemento `IGBTD` da rede: canal `Ron` bidirecional com a porta ligada; desligado, diodo do corpo (`Vf`, resistência `Ron`).
 Perdas: porta ligada e `i < 0` (MOSFET **ou IGBT**): `i² rce` (a rede `IGBTD` conduz pelo canal `Ron` nos dois sentidos com a porta ligada; contabilizar a perda como diodo seria inconsistente com a rede; um IGBT real não conduziria em reverso pelo canal, mas modelar isso exigiria três regiões PWL por elemento, fora do escopo) ; `i ≥ 0`: `i (Vce0 + rce i)`; porta desligada com `i < 0`: `|i|(Vf + rf|i|)`; energias de
@@ -393,20 +408,42 @@ independe do gate (latch) e desliga quando `i < Ih` (com `Ih = 0`: corrente reve
 **Máquina CC (`dc_machine`).** Armadura `v = Ra i + La di/dt + e`, `e = k ω`, `Te = k i`; eixo (`J`, `B`, `w0` inicial) na rede mecânica como no motor de
 indução. Excitação constante (ímã permanente ou campo independente), sem escovas/comutação, sem reação de armadura, sem saturação.
 
-**PMSM (`pmsm`).** Polos lisos (`Ld = Lq = Ls`), fluxo dos ímãs `λ` senoidal, em coordenadas de fase (equivalente à forma dq no referencial do rotor,
-pois com `Ld = Lq` a indutância de fase é constante e dispensa transformação para a rede): `v_k = Rs i_k + Ls di_k/dt + e_k`,
-`e_k = −λ ωe sen(θe − φ_k)`, `φ = [0, 2π/3, −2π/3]`, `ωe = p ω_m`; `Te = 1,5 p λ iq`, `iq = −(2/3) Σ i_k sen(θe − φ_k)` (Park invariante em amplitude, como
-`abc2dq`; eixo d no fluxo do ímã, `id = (2/3) Σ i_k cos(θe − φ_k)`). `θe` é **estado**: integrado a cada passo elétrico com a velocidade mecânica vigente
+**PMSM (`pmsm`).** Coordenadas de fase, fluxo dos ímãs `λ` senoidal, `φ = [0, 2π/3, −2π/3]`, `ωe = p ω_m`, Park invariante em amplitude como `abc2dq` (eixo d no fluxo do ímã):
+`id = (2/3) Σ i_k cos(θe − φ_k)`, `iq = −(2/3) Σ i_k sen(θe − φ_k)`. `θe` é **estado**: integrado a cada passo elétrico com a velocidade mecânica vigente
 (`θe ← θe + p ω_m dt`, em [0, 2π)), inicial `theta0` (graus); a saída de sinal opcional `theta` (e o registro `<id>.theta`) entrega `θe` em rad. Registra também
-`<id>.w` e `<id>.Te`. Estrela isolada com `rpar`; sem saliência, saturação, harmônicas de fem, amortecimento nem perdas no ferro. A fem usa a velocidade da rede
-mecânica (atualizada a cada `mechDecimation`), com o atraso de um passo do item 1.
+`<id>.w` e `<id>.Te`.
+- **Polos lisos (`Ld = Lq = Ls`).** `v_k = Rs i_k + Ls di_k/dt + e_k`, `e_k = −λ ωe sen(θe − φ_k)`, `Te = 1,5 p λ iq`: a indutância de fase é constante, sem transformação para a rede.
+- **Saliência (`Ld ≠ Lq`, parâmetros `Ld`, `Lq`; 0/omitido = `Ls`).** Equações dq: `ψd = Ld id + λ`, `ψq = Lq iq`, `vd = Rs id + dψd/dt − ωe ψq`, `vq = Rs iq + dψq/dt + ωe ψd`,
+  `Te = 1,5 p [λ iq + (Ld − Lq) id iq]` (torque de relutância). Em αβ (`ψ = ψα + jψβ`): `ψ = L0 i + ΔL e^{j2θe} i* + λ e^{jθe}`, `L0 = (Ld + Lq)/2`, `ΔL = (Ld − Lq)/2`. **Método
+  ("tensão atrás da indutância média"):** a rede usa `L0` por fase (matriz de indutâncias constante, cache de topologias inalterado) e o termo de saliência entra como **fonte de tensão**
+  `e_sal = dψ_sal/dt = ΔL e^{j2θe} [ j 2ωe i* + di*/dt ]`, calculada no passo anterior (atraso de um passo, como a fem do motor de indução) com `i` = corrente do ramo no fim do passo e
+  `di/dt ≈ (i_k − i_{k−1})/h`; a fem do ímã e `e_sal` usam o ângulo do **ponto médio** do passo, `θe + ωe h/2` (erro de fase O(h²) em vez de O(h)), e o torque usa o `θe` do fim do passo (consistente
+  com as correntes do fim do passo). Alternativa descartada: recalcular a matriz 3×3 por faixa de ângulo (a chave de topologia ganharia o ângulo: topologias demais).
+  **Estabilidade do acoplamento explícito.** O termo em `di/dt` dá a recorrência `i_{k+1} − i_k = (…) − r (i_k − i_{k−1})`, `r = ΔL/L0`, de raízes `1` e `−r`, com `|r| < 1` sempre
+  (`Ld, Lq > 0`): **incondicionalmente estável**. O termo rotacional `j 2ωe ΔL i*` é um acoplamento de Euler direto num giro, que amplifica por passo `|1 + jx|`, `x = 2 ωe r h`, e é
+  amortecido por `Rs` (decaimento `Rs h/L0` por passo): estável se **`h < Rs/(2 L0 ωe² r²)`** (aproximadamente; sem limite para `r = 0`). Verificado numericamente (`tests/fastsim-phase2.test.mjs`): com
+  `Rs = 0,5 Ω`, `Ld = 16 mH`, `Lq = 4 mH`, 200 Hz o limite é 4,4·10⁻⁵ s; estável em `h` = limite/3 e divergente em 5× o limite; com `Rs = 0,05 Ω`, `Ld = 16 mH`, `Lq = 4 mH`, 400 Hz o limite é 1,1 µs (estável em 1 µs, divergente em 5 µs). Para máquinas típicas (`r ≈ 0,3`, `Rs ≥ 0,1 Ω`, até 200–400 Hz) o limite fica em 30–300 µs, acima dos `dt` de inversores (≤ 2 µs). Precisão em regime (fonte trifásica,
+  velocidade fixa, `ωe dt` até 0,06): torque `Te` e correntes `id`, `iq` dentro de 0,1 % da solução dq algébrica, para `Ld < Lq` e `Ld > Lq`. Hipóteses: indutâncias constantes (sem saturação nem
+  saturação cruzada), sem harmônicas de espaço, sem amortecimento.
+- **Perdas no ferro (`Rc` > 0, opcional).** Resistência `Rc` por fase em paralelo com o ramo (`L0` + fem), isto é, entre o nó após `Rs` e a estrela ("tensão do entreferro" `e = v − Rs i_s`);
+  `i_s = i_m + e/Rc`; fluxo, torque e `e_sal` usam a corrente `i_m` do ramo da máquina, os sinais de corrente do terminal usam `i_s` (a de `Rs`). Registra `<id>.Pfe = Σ_fases v_G²/Rc` (W, instantânea;
+  em regime dq `Pfe = 1,5 (ed² + eq²)/Rc`). Balanço: `P_terminal = Rs Σ i_s² + Pfe + Te ω_m + dW/dt`. `Rc` constante (sem dependência da frequência ou do fluxo).
+Estrela isolada com `rpar`; sem saturação, harmônicas de fem nem amortecimento. A fem usa a velocidade da rede mecânica (atualizada a cada `mechDecimation`), com o atraso de um passo do item 1.
+O ângulo do ponto médio da fem do ímã e o torque com `θe` do fim do passo são refinamentos da fase 2 (com `Ld = Lq` e `Rc = 0` as equações são as mesmas; o erro de fase de ~`ωe dt/2` do modelo anterior desaparece).
 
 **Motor de indução (αβ, Clarke invariante em amplitude).** `Lss = Ls+Lm`, `Lrr = Lr+Lm`, `σ = 1 − Lm²/(Lss Lrr)`.
 Por fase: `v = R_eq i + L_eq di/dt + e`, `R_eq = Rs + (Lm/Lrr)² Rr`, `L_eq = σ Lss`,
 `e = (Lm/Lrr)(−Rr/Lrr + j we) ψr`, `we = p ω_m`; `dψr/dt = −(Rr/Lrr) ψr + j we ψr + (Lm Rr/Lrr) i_s`
 (integrado exatamente por passo com `i_s`, `we` constantes); `Te = 1,5 p (Lm/Lrr)(ψα iβ − ψβ iα)`.
 Estrela isolada: os indutores levam `rpar` (padrão 1e6 Ω) para fixar a soma das correntes; sequência zero ignorada.
-Linear, sem saturação nem perdas no ferro; `e` e `ψr` com atraso de um passo em relação à rede.
+Linear, sem saturação; `e` e `ψr` com atraso de um passo em relação à rede.
+**Perdas no ferro (`Rc` > 0, opcional).** Forma "L" padrão do circuito equivalente: `Rc` em paralelo com o ramo de magnetização, isto é, com a tensão do entreferro `e_g` (a que alimenta `Lm` e o
+rotor). Por fase, na rede: terminal → `Rs` → `Ls` (dispersão do estator) → nó G; de G à estrela, `Rc` em paralelo com o ramo da máquina "pura" (`Rs = 0`, `Ls = 0`), de equivalente
+`R' = (Lm/Lrr)² Rr`, `L' = Lm Lr/Lrr` (`σ Lss` com `Ls = 0`) e a mesma fonte `e`. A corrente do ramo `i_m` (não a do terminal) alimenta `ψr` e o torque (as equações do fluxo não mudam de forma); os sinais `<id>.ia…` são a
+corrente do terminal (através de `Ls`). `Pfe = Σ_fases v_G²/Rc` (`<id>.Pfe`, W). Em regime senoidal o circuito é exatamente `Z = Rs + jXls + [Rc ∥ jXm ∥ (Rr/s + jXlr)]`; verificado em `tests/fastsim-phase2.test.mjs`
+contra a solução fasorial (corrente de pico, `Pfe` e torque `Te = p·3 I2² Rr/(s ωs)`) dentro de 2 % (observado: < 0,3 %), e o balanço `P_ent − Rs Σ i² − Pfe = Te ωs/p` dentro de 1 %. Com `Rc = 0` ou omitido a rede e os
+resultados são idênticos aos anteriores. Hipótese: `Rc` constante (sem dependência da frequência/fluxo, que exigiria um modelo de perdas por histerese e correntes parasitas); sem saturação. Nota de interface:
+`Rc` ainda não aparece no inspetor do editor para o `induction_motor` (acrescentá-lo ao descritor muda o JSON gerado do exemplo `inverter-motor`, que deve ser regenerado junto).
 
 
 ## 9. Motor, plano, engine e runner (implementados)

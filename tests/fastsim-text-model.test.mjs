@@ -172,7 +172,7 @@ test('rl-pi.evlm (text only) runs and matches its JSON equivalent exactly', asyn
   assert.deepEqual(pos.model.netlist.components[0], { id: 'R1', type: 'resistor', params: { R: '1000' }, ports: { p: 'a', n: 'b' } });
 });
 
-test('merge: parameter edits patch the diagram; topology edits switch to netlist mode', () => {
+test('merge: parameter edits patch the diagram; topology edits rebuild the diagram', () => {
   const m = ex('buck-submodel');
   const text = printModelText(m);
   const edit = (t, from, to) => { assert.ok(t.includes(from), from); return t.replace(from, to); };
@@ -191,15 +191,15 @@ test('merge: parameter edits patch the diagram; topology edits switch to netlist
   // 2) topology: an extra probe
   const p2 = parseModelText(edit(text, '  end\n  post', "    PRB9 = probe(u=vo, name='extra')\n  end\n  post"));
   const r2 = mergeTextIntoModel(m, p2);
-  assert.equal(r2.mode, 'netlist'); assert.equal(r2.topologyChanged, true);
-  assert.equal(r2.model.diagram, null);
-  assert.ok(r2.model.netlist.components.some((c) => c.id === 'PRB9'));
-  assert.ok(r2.warnings.length >= 1);
+  assert.equal(r2.mode, 'relaid'); assert.equal(r2.topologyChanged, true);   // the diagram is rebuilt incrementally (assets/js/editor/auto-layout.js)
+  assert.ok(r2.model.diagram && !r2.model.netlist);
+  assert.ok(r2.model.diagram.components.some((c) => c.id === 'PRB9'));
+  assert.equal(r2.model.diagram.components.find((c) => c.id === 'X1').position.x, m.diagram.components.find((c) => c.id === 'X1').position.x);
   assert.ok(validateModel(r2.model).ok);
-  // netlist-mode models print and re-parse stably, layout included
+  // the rebuilt diagram prints and re-parses stably, layout included
   const t3 = printModelText(r2.model);
   assert.equal(printModelText(parseModelText(t3).model), t3);
-  // 3) text-only target
+  // 3) text-only target: a diagram is generated
   const r3 = mergeTextIntoModel(null, parseModelText(rlText()));
-  assert.equal(r3.mode, 'text'); assert.equal(r3.model.diagram, null);
+  assert.equal(r3.mode, 'generated'); assert.ok(r3.model.diagram);
 });

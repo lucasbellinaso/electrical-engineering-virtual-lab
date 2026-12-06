@@ -85,7 +85,7 @@ export function simulate(plan, { scriptHost, onProgress, signal, onLog } = {}) {
       }
     }
     for (let k = 0; k < motors.length; k++) {
-      const mo = motors[k], e = mo.m.motor.emf(mo.st, wmOf(k));
+      const mo = motors[k], e = mo.m.motor.emf(mo.st, wmOf(k), dt);
       for (let j = 0; j < e.length; j++) ue[mo.m.base + j] = e[j];
     }
     for (let k = 0; k < sw.length; k++) sw[k] = sigs[E.swSig[k]][0] > 0.5 ? 1 : 0;
@@ -246,9 +246,12 @@ export function simulate(plan, { scriptHost, onProgress, signal, onLog } = {}) {
     for (let m = 0; m < motors.length; m++) {
       const mo = motors[m], io = mo.m.iOut;
       for (let j = 0; j < io.length; j++) mo.i[j] = ye[io[j]];
+      const late = mo.m.motor.lateTorque;   // PMSM: torque com o ângulo do fim do passo, consistente com as correntes do fim do passo
+      if (late) mo.m.motor.stepFlux(mo.st, mo.i, wmOf(m), dt);
       const te = mo.m.motor.torque(mo.st, mo.i);
       mo.teSum += te; sigs[mo.m.teSig][0] = te;
-      mo.m.motor.stepFlux(mo.st, mo.i, wmOf(m), dt);
+      if (mo.m.pfeOut) { let pf = 0; for (const o of mo.m.pfeOut) pf += ye[o] * ye[o]; sigs[mo.m.pfeSig][0] = pf / mo.m.iron.Rc; }   // perdas no ferro: Σ v_G²/Rc
+      if (!late) mo.m.motor.stepFlux(mo.st, mo.i, wmOf(m), dt);
       if (mo.m.thetaSig !== undefined) sigs[mo.m.thetaSig][0] = mo.m.motor.angle(mo.st);
     }
     teCount++;

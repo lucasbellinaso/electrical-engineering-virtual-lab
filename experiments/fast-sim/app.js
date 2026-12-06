@@ -321,11 +321,13 @@ function openModelText(text, name) {
       const parsed = parseModelText(text, {lang});
       textEditor?.setText(text); textDirty = true; showProblems(parsed.errors, parsed.warnings);
       if (!parsed.ok) { selectTab('edit', 'text'); throw new Error(tr('text.item', parsed.errors[0])); }
-      const r = checkModel(parsed.model);
+      const merged = mergeTextIntoModel(null, parsed);   // text-only models get a diagram from the shared auto-layout
+      for (const w of merged.warnings) log(w, 'warn');
+      const r = checkModel(merged.model);
       if (!r.ok) throw new Error(r.message);
       loadModel(r.model, tr('file.openUndo'));
       textEditor?.setText(text); textDirty = false; showProblems([], parsed.warnings);
-      say(tr('text.loadedAsText'));
+      say(merged.mode === 'generated' ? tr('text.appliedLayout', {placed: merged.layout.placed, nets: merged.layout.netsRouted}) : tr('text.loadedAsText'));
       return {ok: true};
     }
     const r = checkModel(JSON.parse(text));
@@ -369,9 +371,10 @@ function refreshTextState() {
   n.hidden = !mode; n.textContent = mode ? tr('text.netlistMode') : '';
   textConfirm = null;
 }
+const printOpts = () => ({wires: !!$('#text-wires')?.checked});
 function generateText() {
   if (path.length) { say(tr('text.inSubmodel')); return; }
-  try { textEditor.setText(printModelText(buildModel())); textDirty = false; showProblems([], []); textConfirm = null; say(tr('text.generated')); }
+  try { textEditor.setText(printModelText(buildModel(), printOpts())); textDirty = false; showProblems([], []); textConfirm = null; say(tr('text.generated')); }
   catch (e) { const message = String(e?.message ?? e); say(message); log(message, 'error'); }
 }
 function applyText() {
@@ -380,12 +383,12 @@ function applyText() {
   showProblems(parsed.errors, parsed.warnings);
   if (!parsed.ok) { say(tr('text.item', parsed.errors[0])); return; }
   const current = buildModel(), merged = mergeTextIntoModel(current.diagram || current.netlist ? current : null, parsed);
-  if (merged.topologyChanged && textConfirm !== text) { textConfirm = text; say(tr('text.confirmTopology')); log(tr('text.confirmTopology'), 'warn'); return; }
+  for (const w of merged.warnings) log(w, 'warn');
   const r = checkModel(merged.model);
   if (!r.ok) { say(tr('run.invalid', {message: r.message})); return; }
   try { loadModel(r.model, tr('file.openUndo')); } catch (e) { say(String(e?.message ?? e)); return; }
   textEditor.setText(text); textDirty = false; showProblems([], parsed.warnings);
-  const msg = merged.mode === 'patched' ? tr('text.appliedPatched', {n: merged.changes}) : tr('text.appliedNetlist');
+  const msg = merged.mode === 'patched' ? tr('text.appliedPatched', {n: merged.changes}) : merged.mode === 'netlist' ? tr('text.appliedNetlist') : tr('text.appliedLayout', {placed: merged.layout.placed, nets: merged.layout.netsRouted});
   say(msg); log(msg);
 }
 function saveText() {
@@ -556,7 +559,7 @@ async function boot() {
     actions: {create: createSubmodel, fromSelection: submodelFromSelection, open: openSub, openSelected, rename: renameSub, remove: deleteSub, users: (k) => submodelUsers(model, k)}});
   renderCrumb();
   showSimFields();
-  initTabs('edit', $('[data-tabs=edit]'), (t) => { if (t.id === 'tab-scripts') codeEditor?.refresh(); if (t.id === 'tab-text') { if (!textDirty && !path.length) { try { textEditor.setText(printModelText(buildModel())); } catch (e) { say(String(e?.message ?? e)); } } textEditor.refresh?.(); } });
+  initTabs('edit', $('[data-tabs=edit]'), (t) => { if (t.id === 'tab-scripts') codeEditor?.refresh(); if (t.id === 'tab-text') { if (!textDirty && !path.length) { try { textEditor.setText(printModelText(buildModel(), printOpts())); } catch (e) { say(String(e?.message ?? e)); } } textEditor.refresh?.(); } });
   initTabs('out', $('[data-tabs=out]'));
   initTabs('scripts', $('[data-tabs=scripts]'), (t) => selectScript(t.dataset.script));
   codeEditor = await createCodeEditor({host: $('#script-host'), label: tr('script.init'), text: model.scripts.init, onChange: () => { ctxModel().scripts[script] = codeEditor.getText(); }});

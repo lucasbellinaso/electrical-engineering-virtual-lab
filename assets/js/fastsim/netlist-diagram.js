@@ -1,0 +1,63 @@
+/**
+ * Fast Sim adapter of the shared auto-layout (assets/../editor/auto-layout.js): turns the netlist of a model (docs/FAST-SIM.md section 9; text
+ * models, docs/FAST-SIM-TEXT.md) into an editor diagram, from scratch or incrementally on top of an existing one. Pure module.
+ * @module fastsim/netlist-diagram
+ */
+import { autoLayout, completeParams } from '../editor/auto-layout.js';
+import { fastsimDomain, getSpec, LABEL_TYPES } from '../editor/domains/fastsim.js';
+import { createFastsimRegistry, getSubSpec } from './submodel.js';
+import { toNetlist } from './model.js';
+
+const DESC = fastsimDomain.types;
+const GROUND_TYPES = Object.freeze({ electrical: 'ground', mechanical: 'mech_ground', thermal: 'thermal_ground' });
+const REFERENCE_NAMES = Object.freeze(['0', 'gnd', 'GND']);
+const SEED = { sources: 2, electrical: 1 };
+export const isGroundType = (t) => Object.values(GROUND_TYPES).includes(t);
+
+/** Canonical netlist component (`port` + portKind) -> editor component description. */
+const toEditorComponent = (c) => (c.type === 'port' ? { id: c.id, type: `port_${c.params?.portKind ?? 'e'}`, params: { name: String(c.params?.name ?? '') }, ports: c.ports } : { id: c.id, type: c.type, params: c.params ?? {}, ports: c.ports ?? {} });
+
+/**
+ * Editor document that restores the wiring of a text model (`wiring` section) on top of its netlist and `layout`; null when the layout does
+ * not cover every instance. The result is a candidate `previous` for autoLayout, which keeps what is consistent with the netlist.
+ */
+export function documentFromWiring(netlistComps, layout, wiring, registry) {
+  if (!wiring) return null;
+  const comps = [];
+  for (const c of netlistComps) {
+    const L = layout?.[c.id];
+    if (!L) { if (isGroundType(c.type)) continue; return null; }
+    const d = registry.getType(c.type);
+    comps.push({ id: c.id, type: c.type, domainId: d.domainId, position: { x: L.x, y: L.y }, rotation: [0, 90, 180, 270].includes(L.rotation) ? L.rotation : 0, mirror: !!L.mirror, params: completeParams(registry, c.type, c.params) });
+  }
+  for (const l of wiring.labels ?? []) {
+    if (!registry.hasType(l.type) || !LABEL_TYPES.includes(l.type)) continue;
+    const d = registry.getType(l.type);
+    comps.push({ id: l.id, type: l.type, domainId: d.domainId, position: { x: l.x, y: l.y }, rotation: [0, 90, 180, 270].includes(l.rotation) ? l.rotation : 0, mirror: !!l.mirror, params: { [d.netLabel.param]: l.name } });
+  }
+  return {
+    format: 'eevl-editor-document', version: 4, domain: 'fastsim', components: comps,
+    junctions: (wiring.junctions ?? []).map((j) => ({ id: j.id, position: { x: j.x, y: j.y } })),
+    wires: (wiring.wires ?? []).map((w) => ({ id: w.id, from: w.from, to: w.to, vertices: (w.via ?? []).map((p) => ({ x: p.x, y: p.y })) })),
+    meta: {}, counters: { component: {}, wire: 0, junction: 0 },
+  };
+}
+
+/**
+ * Diagram for the netlist of `model` ({netlist, layout?, wiring?}) with the submodel library `subs`.
+ * @param {{model:object, previous?:object|null, subs?:object, router?:'grid'|'pair', overrides?:object}} a
+ * @returns {{diagram:object, stats:object, warnings:string[]}}  throws if the connectivity cannot be reproduced
+ */
+export function buildDiagram({ model, previous = null, subs = {}, router = 'grid' }) {
+  const registry = createFastsimRegistry(subs);
+  const nl = toNetlist({ netlist: model.netlist }, registry);
+  const comps = nl.components.map(toEditorComponent);
+  const fromWiring = documentFromWiring(comps, model.layout, model.wiring, registry);
+  const sizeOf = (c) => { const s = getSpec(c.type, c.params) ?? getSubSpec(c.type) ?? DESC[c.type]; return { W: s?.W ?? 60, H: s?.H ?? 40 }; };
+  const seedPriority = (c) => SEED[getSpec(c.type, c.params)?.cat] ?? 0;
+  const r = autoLayout({
+    registry, netlist: { components: comps }, previous: fromWiring ?? previous, positions: model.layout ?? {},
+    options: { sizeOf, groundTypes: GROUND_TYPES, referenceNames: REFERENCE_NAMES, seedPriority, router, domain: 'fastsim' },
+  });
+  return { diagram: r.document, stats: r.stats, warnings: r.warnings };
+}

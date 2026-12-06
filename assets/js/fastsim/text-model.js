@@ -13,6 +13,7 @@ import { parse as parseScript } from '../script/parser.js';
 import { fromJSON, computeNets } from '../editor/document.js';
 import { fastsimDomain, LABEL_TYPES } from '../editor/domains/fastsim.js';
 import { MODEL_FORMAT, DEFAULT_SIM, toNetlist, portSpecs, parseLiteral, validateModel } from './model.js';
+import { buildDiagram } from './netlist-diagram.js';
 import { createFastsimRegistry, KEY_RE, STRING_PARAMS, fmtValue, listSubPorts, subKeyOf, subTypeName } from './submodel.js';
 
 const DESC = fastsimDomain.types;
@@ -21,7 +22,7 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 const GROUND_ALIASES = new Set(['0', 'gnd', 'GND']);
 /** Reserved for the future modelling language (docs/MODELING-LANGUAGE.md of PR #27): recognised only to give a clear error. */
 export const FUTURE_WORDS = Object.freeze(['equations', 'every', 'der', 'next', 'classdef']);
-export const SECTION_WORDS = Object.freeze(['name', 'title', 'description', 'ports', 'constants', 'parameters', 'states', 'init', 'functions', 'netlist', 'post', 'simulation', 'layout', 'external', 'model']);
+export const SECTION_WORDS = Object.freeze(['name', 'title', 'description', 'ports', 'constants', 'parameters', 'states', 'init', 'functions', 'netlist', 'post', 'simulation', 'layout', 'wires', 'external', 'model']);
 const SCRIPT_SECTIONS = new Set(['init', 'functions', 'post']);
 const BLOCK_WORDS = new Set(['if', 'for', 'while', 'switch', 'parfor', 'function', 'try', 'spmd']);
 const PORT_KINDS = { electrical: 'e', mechanical: 'm', thermal: 'th', input: 'in', output: 'out' };
@@ -69,6 +70,7 @@ const MSG = {
     simValue: (p) => `Simulation setting '${p.key}': ${p.bool ? 'true or false' : 'a number'} expected, found '${p.text}'.`,
     layoutSyntax: () => "Layout line: 'ID at (x, y) [rot degrees] [mirror]'.",
     layoutUnknown: (p) => `Layout of '${p.id}', which is not an instance of the netlist.`,
+    wiresSyntax: () => "Wires line: 'W1 from C1.p to J1 via (x, y) ...', 'junction J1 at (x, y)' or 'label NL1 net_label \"name\" at (x, y) [rot r] [mirror]'.",
     extSyntax: () => "External line: 'port NAME left|right|top|bottom [order]' or 'symbol label \"text\"'.",
     portDecl: () => "Port declaration: 'electrical|mechanical|thermal|input|output name[=net], ...'.",
     nested: () => 'Model definitions can only appear inside the main model (one level).',
@@ -108,6 +110,7 @@ const MSG = {
     simValue: (p) => `Ajuste de simulação '${p.key}': esperava ${p.bool ? 'true ou false' : 'um número'}, encontrou '${p.text}'.`,
     layoutSyntax: () => "Linha de layout: 'ID at (x, y) [rot graus] [mirror]'.",
     layoutUnknown: (p) => `Layout de '${p.id}', que não é instância da netlist.`,
+    wiresSyntax: () => "Linha de wires: 'W1 from C1.p to J1 via (x, y) ...', 'junction J1 at (x, y)' ou 'label NL1 net_label \"nome\" at (x, y) [rot r] [mirror]'.",
     extSyntax: () => "Linha de external: 'port NOME left|right|top|bottom [ordem]' ou 'symbol label \"texto\"'.",
     portDecl: () => "Declaração de portas: 'electrical|mechanical|thermal|input|output nome[=rede], ...'.",
     nested: () => 'Definições de modelo só podem aparecer dentro do modelo principal (um nível).',
@@ -147,6 +150,7 @@ const MSG = {
     simValue: (p) => `Ajuste de simulación '${p.key}': se esperaba ${p.bool ? 'true o false' : 'un número'}, se encontró '${p.text}'.`,
     layoutSyntax: () => "Línea de layout: 'ID at (x, y) [rot grados] [mirror]'.",
     layoutUnknown: (p) => `Layout de '${p.id}', que no es instancia de la netlist.`,
+    wiresSyntax: () => "Línea de wires: 'W1 from C1.p to J1 via (x, y) ...', 'junction J1 at (x, y)' o 'label NL1 net_label \"nombre\" at (x, y) [rot r] [mirror]'.",
     extSyntax: () => "Línea de external: 'port NOMBRE left|right|top|bottom [orden]' o 'symbol label \"texto\"'.",
     portDecl: () => "Declaración de puertos: 'electrical|mechanical|thermal|input|output nombre[=red], ...'.",
     nested: () => 'Las definiciones de modelo solo pueden aparecer dentro del modelo principal (un nivel).',
@@ -342,7 +346,7 @@ class TextParser {
     if (!name) { this.err('expected', { what: 'a model name' }, nameAt, nameAt + 1); this.skipToEol(); }
     const M = {
       name, nameAt, line: this.lineOf(kwAt), nested, nameProp: null, title: {}, description: {}, headerPorts: [], headerParams: [], portDecls: [], constants: {}, parameters: {}, states: {},
-      scripts: {}, scriptAt: {}, simulation: null, layout: {}, layoutAt: {}, external: null, instances: null, models: [], seen: new Set(), instAt: new Map(),
+      scripts: {}, scriptAt: {}, simulation: null, layout: {}, layoutAt: {}, wiring: null, external: null, instances: null, models: [], seen: new Set(), instAt: new Map(),
     };
     this.skipInline();
     if (this.s[this.i] === '(') {
@@ -419,6 +423,7 @@ class TextParser {
       case 'parameters': this.blockLines(M, w, at, () => this.valueLine(M, 'parameters')); break;
       case 'states': this.blockLines(M, w, at, () => this.stateLine(M)); break;
       case 'layout': this.blockLines(M, w, at, () => this.layoutLine(M)); break;
+      case 'wires': M.wiring = { labels: [], junctions: [], wires: [] }; this.blockLines(M, w, at, () => this.wiresLine(M)); break;
       case 'external': M.external = { ports: [], symbol: {} }; this.blockLines(M, w, at, () => this.externalLine(M)); break;
       case 'simulation': this.simulation(M, at); break;
       case 'netlist': this.netlist(M, at); break;
@@ -527,6 +532,40 @@ class TextParser {
     this.endOfLine('the layout line');
     if (id in M.layout) this.err('dupName', { name: id, where: 'layout' }, at, at + id.length);
     M.layout[id] = L; M.layoutAt[id] = at;
+  }
+  /** One line of the `wires` section (docs/FAST-SIM-TEXT.md section 10): `W1 from AM1.n to J1 via (x, y) ...`, `junction J1 at (x, y)`, `label NL1 net_label 'name' at (x, y) [rot r] [mirror]`. */
+  wiresLine(M) {
+    const at = this.i, r = this.scanExpr('line');
+    this.endOfLine('the wires line');
+    const text = r.text;
+    const NUM = '([+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?)', PT = `\\(\\s*${NUM}\\s*,\\s*${NUM}\\s*\\)`;
+    const bad = () => this.err('wiresSyntax', {}, at, Math.max(at + 1, r.end));
+    const ep = (t) => {
+      let m = /^\(\s*([^,\s]+)\s*,\s*([^)\s]+)\s*\)$/.exec(t);
+      if (m) { const x = Number(m[1]), y = Number(m[2]); return Number.isFinite(x) && Number.isFinite(y) ? { point: { x, y } } : null; }
+      m = /^([A-Za-z][A-Za-z0-9_]*)\.([A-Za-z][A-Za-z0-9_]*)$/.exec(t);
+      if (m) return { componentId: m[1], portId: m[2] };
+      m = /^([A-Za-z][A-Za-z0-9_]*)$/.exec(t);
+      return m ? { junctionId: m[1] } : null;
+    };
+    let m = new RegExp(`^junction\\s+(\\S+)\\s+at\\s*${PT}$`).exec(text);
+    if (m) { M.wiring.junctions.push({ id: m[1], x: Number(m[2]), y: Number(m[3]) }); return; }
+    m = new RegExp(`^label\\s+(\\S+)\\s+(\\S+)\\s+('(?:[^']|'')*'|"(?:[^"]|"")*"|\\S+)\\s+at\\s*${PT}(?:\\s+rot\\s+${NUM})?(\\s+mirror)?$`).exec(text);
+    if (m) {
+      const q = m[3][0], name = q === "'" || q === '"' ? m[3].slice(1, -1).split(q + q).join(q) : m[3];
+      M.wiring.labels.push({ id: m[1], type: m[2], name, x: Number(m[4]), y: Number(m[5]), rotation: m[6] === undefined ? 0 : Number(m[6]), mirror: !!m[7] });
+      return;
+    }
+    m = new RegExp(`^(\\S+)\\s+from\\s+(\\([^)]*\\)|[^\\s()]+)\\s+to\\s+(\\([^)]*\\)|[^\\s()]+)(?:\\s+via\\s+((?:${PT}\\s*)+))?$`).exec(text);
+    if (m) {
+      const from = ep(m[2]), to = ep(m[3]);
+      if (!from || !to) return bad();
+      const via = [];
+      for (const v of (m[4] ?? '').matchAll(new RegExp(PT, 'g'))) via.push({ x: Number(v[1]), y: Number(v[2]) });
+      M.wiring.wires.push({ id: m[1], from, to, via });
+      return;
+    }
+    bad();
   }
   externalLine(M) {
     const at = this.i, w = this.readWord(), bad = () => { this.err('extSyntax', {}, at, Math.max(at + 1, this.i)); this.skipToEol(); this.endOfLine('the entry'); };
@@ -753,6 +792,7 @@ function assemble(P, M, lib, isRoot) {
     layout[id] = L;
   }
   if (Object.keys(layout).length) out.layout = layout;
+  if (M.wiring && (M.wiring.wires.length || M.wiring.labels.length || M.wiring.junctions.length)) out.wiring = M.wiring;
   return out;
 }
 
@@ -854,9 +894,12 @@ function printableNetlist(m, reg) {
     const cports = Object.fromEntries(Object.entries(c.ports).map(([p, n]) => [p, rename(n)]));
     if (c.type === 'port') {
       const kind = ['e', 'm', 'th', 'in', 'out'].includes(c.params?.portKind) ? c.params.portKind : 'e';
-      ports.push({ name: String(c.params?.name ?? ''), kind, net: Object.values(cports)[0] });
+      ports.push({ name: String(c.params?.name ?? ''), kind, net: Object.values(cports)[0], srcId: c.id });
     } else instances.push({ ...c, ports: cports });
   }
+  // ids the parser gives to the port components (`PORT_<name>`), so that layout and wires can refer to them
+  const taken = new Set(instances.map((c) => c.id));
+  for (const p of ports) { let id = `PORT_${p.name}`; while (taken.has(id)) id += '_'; taken.add(id); p.id = id; }
   return { instances, ports, diagramMode };
 }
 
@@ -880,18 +923,36 @@ function instanceLine(c, subs) {
   return `${idText(c.id)} = ${key !== null ? subTypeName(key) : c.type}(${parts.join(', ')})`;
 }
 
-function layoutOf(m, instances) {
+function layoutOf(m, instances, ports = []) {
   const out = [];
-  const ids = new Set(instances.map((c) => c.id));
+  const ids = new Map(instances.map((c) => [c.id, c.id]));
+  for (const p of ports) ids.set(p.srcId, p.id);   // port components are written as PORT_<name>
   if (isObj(m.diagram) && !isObj(m.netlist)) {
-    for (const c of m.diagram.components ?? []) if (ids.has(c.id)) out.push([c.id, { x: c.position?.x ?? 0, y: c.position?.y ?? 0, rotation: c.rotation ?? 0, mirror: !!c.mirror }]);
+    for (const c of m.diagram.components ?? []) if (ids.has(c.id)) out.push([ids.get(c.id), { x: c.position?.x ?? 0, y: c.position?.y ?? 0, rotation: c.rotation ?? 0, mirror: !!c.mirror }]);
   } else if (isObj(m.layout)) {
-    for (const c of instances) { const L = m.layout[c.id]; if (L) out.push([c.id, { x: L.x, y: L.y, rotation: L.rotation ?? 0, mirror: !!L.mirror }]); }
+    const valid = new Set(ids.values());
+    for (const id of Object.keys(m.layout)) { const L = m.layout[id]; if (valid.has(id) && L) out.push([id, { x: L.x, y: L.y, rotation: L.rotation ?? 0, mirror: !!L.mirror }]); }
   }
   return out;
 }
 
-function printOne(m, reg, subs, { key, isRoot }) {
+/** Lines of the `wires` section of a diagram model: labels, junctions and wires with stable ids (docs/FAST-SIM-TEXT.md section 10). */
+function wireLines(m, reg, ports) {
+  const d = m.diagram, out = [], idOf = new Map(ports.map((p) => [p.srcId, p.id]));
+  const nm = (id) => idOf.get(id) ?? id;
+  const pt = (p) => `(${fmtNum(p.x)}, ${fmtNum(p.y)})`;
+  const ep = (e) => (e.componentId !== undefined ? `${nm(e.componentId)}.${e.portId}` : e.junctionId !== undefined ? e.junctionId : pt(e.point));
+  for (const c of d.components ?? []) {
+    if (!LABEL_TYPES.includes(c.type)) continue;
+    const name = c.params?.[reg.getType(c.type).netLabel.param];
+    out.push(`label ${c.id} ${c.type} ${quote(name)} at ${pt(c.position)}${c.rotation ? ` rot ${c.rotation}` : ''}${c.mirror ? ' mirror' : ''}`);
+  }
+  for (const j of d.junctions ?? []) out.push(`junction ${j.id} at ${pt(j.position)}`);
+  for (const w of d.wires ?? []) out.push(`${w.id} from ${ep(w.from)} to ${ep(w.to)}${w.vertices?.length ? ` via ${w.vertices.map(pt).join(' ')}` : ''}`);
+  return out;
+}
+
+function printOne(m, reg, subs, { key, isRoot, wires = false }) {
   const L = [];
   const I = (n, s) => `${'  '.repeat(n)}${s}`;
   const base = isRoot ? 1 : 2;
@@ -935,11 +996,15 @@ function printOne(m, reg, subs, { key, isRoot }) {
     const keys = [...SIM_KEYS.filter((k) => k in m.simulation), ...Object.keys(m.simulation).filter((k) => !SIM_KEYS.includes(k))];
     L.push(I(base, `simulation ${keys.map((k) => `${k}=${typeof m.simulation[k] === 'boolean' ? m.simulation[k] : fmtNum(m.simulation[k])}`).join(' ')}`));
   }
-  const lay = layoutOf(m, nl.instances);
+  const lay = layoutOf(m, nl.instances, nl.ports);
   if (lay.length) {
     L.push(I(base, 'layout'));
     for (const [id, p] of lay) L.push(I(base + 1, `${idText(id)} at (${fmtNum(p.x)}, ${fmtNum(p.y)})${p.rotation ? ` rot ${fmtNum(p.rotation)}` : ''}${p.mirror ? ' mirror' : ''}`));
     L.push(I(base, 'end'));
+  }
+  if (wires && isObj(m.diagram)) {
+    const wl = wireLines(m, reg, nl.ports);
+    if (wl.length) { L.push(I(base, 'wires')); for (const t of wl) L.push(I(base + 1, t)); L.push(I(base, 'end')); }
   }
   const ext = m.external;
   if (isObj(ext) && ((ext.ports ?? []).length || ext.symbol?.label)) {
@@ -952,12 +1017,13 @@ function printOne(m, reg, subs, { key, isRoot }) {
   return L;
 }
 
-/** Model JSON -> text (diagram models print the netlist derived from their connectivity plus a `layout` section; wires are not printed). */
-export function printModelText(model) {
+/** Model JSON -> text (diagram models print the netlist derived from their connectivity plus a `layout` section; wires only with `{wires: true}`). */
+export function printModelText(model, opts = {}) {
   const subs = model.submodels ?? {};
   const reg = createFastsimRegistry(subs);
-  const lines = printOne(model, reg, subs, { key: null, isRoot: true });
-  for (const [k, s] of Object.entries(subs)) lines.push('', ...printOne(s, reg, subs, { key: k, isRoot: false }));
+  const wires = !!opts.wires;
+  const lines = printOne(model, reg, subs, { key: null, isRoot: true, wires });
+  for (const [k, s] of Object.entries(subs)) lines.push('', ...printOne(s, reg, subs, { key: k, isRoot: false, wires }));
   lines.push('end');
   return `${lines.join('\n')}\n`;
 }
@@ -974,6 +1040,7 @@ function topologySignature(nl) {
   const groundOf = new Map();
   for (const c of nl.components) if (GR[c.type]) for (const n of Object.values(c.ports ?? {})) groundOf.set(String(n), GR[c.type]);
   for (const c of nl.components) {
+    if (GR[c.type]) continue;   // ground symbols only mark reference nets (the diagram draws one per pin), they are not part of the signature
     const id = c.type === 'port' ? `port:${c.params?.name}` : c.id;
     const sp = STRUCTURAL.filter((k) => c.params?.[k] !== undefined && c.type !== 'port').map((k) => `${k}=${k === 'signs' ? String(c.params[k]).length : String(c.params[k])}`).join(',');
     comps.set(id, `${canonType(c.type)}${c.type === 'port' ? `/${c.params?.portKind ?? 'e'}` : ''}|${sp}`);
@@ -981,7 +1048,7 @@ function topologySignature(nl) {
   }
   const groups = new Map();
   for (const [k, net] of pin) { if (!groups.has(net)) groups.set(net, []); groups.get(net).push(k); }
-  const nets = [...groups.entries()].map(([net, pins]) => `${net.startsWith('@') ? `${net} ` : ''}${pins.sort().join(' ')}`).sort();
+  const nets = [...groups.entries()].filter(([net, pins]) => net.startsWith('@') || pins.length > 1).map(([net, pins]) => `${net.startsWith('@') ? `${net} ` : ''}${pins.sort().join(' ')}`).sort();
   return { comps: [...comps.entries()].map(([k, v]) => `${k}:${v}`).sort(), nets };
 }
 /** True when two netlists ({components}) have the same instances, types and pin connectivity (net names are free; reference nets are merged). */
@@ -1025,46 +1092,67 @@ function patchDiagram(diagram, parsedModel, reg, subs) {
 /**
  * Applies parsed text to an existing model without mutating either. Policy (docs/FAST-SIM-TEXT.md section 7):
  *  - tables, scripts, simulation settings, external layout and titles always come from the text;
- *  - if the model has a `diagram` and the text has the same topology (same instances/types/connectivity), the diagram is kept and only its
- *    parameters and positions are patched (`mode: 'patched'`; wires, junctions and labels stay);
- *  - otherwise the text netlist becomes authoritative: `diagram` is dropped, `netlist` + `layout` are stored (`mode: 'netlist'`,
- *    `topologyChanged: true` when a diagram existed). New connections get no wires; the netlist is what simulates.
- * Submodels follow the same rule one by one.
- * @returns {{model:object, mode:'patched'|'netlist'|'text', topologyChanged:boolean, changes:number, warnings:string[]}}
+ *  - the text netlist is authoritative for connectivity. If the model has a `diagram` and the text has the same topology (same
+ *    instances/types/connectivity) and no `wires` section, the diagram is kept and only its parameters and positions are patched
+ *    (`mode: 'patched'`; wires, junctions and labels stay);
+ *  - otherwise the diagram is rebuilt with the shared auto-layout (assets/js/editor/auto-layout.js): components that exist keep their
+ *    placement, unchanged nets keep their wires, new components are placed next to their neighbours and only the affected nets are
+ *    re-routed (`mode: 'relaid'` when a diagram existed, `'generated'` when there was none). The result is checked to reproduce exactly
+ *    the connectivity of the text. A `wires` section in the text is the previous drawing that is restored first.
+ *  - if the layout fails (it should not), the text netlist is stored without diagram (`mode: 'netlist'`) and a warning is added.
+ * Submodels follow the same rule one by one. `opts.router` selects the router ('grid' default, 'pair').
+ * @returns {{model:object, mode:'patched'|'relaid'|'generated'|'netlist'|'text', topologyChanged:boolean, changes:number, layout:{placed:number, netsRouted:number, labelsAdded:number}, warnings:string[]}}
  */
-export function mergeTextIntoModel(model, parsed) {
+export function mergeTextIntoModel(model, parsed, opts = {}) {
   const P = isObj(parsed) && 'model' in parsed ? parsed.model : parsed;
   const warnings = [];
   const fresh = clone(P);
   const old = model ? clone(model) : null;
   const subsOld = old?.submodels ?? {};
   const regOld = createFastsimRegistry(subsOld);
-  let topologyChanged = false, changes = 0, patchedAll = true;
-  const apply = (dst, src, where) => {
+  let topologyChanged = false, changes = 0, allPatched = true, failed = false;
+  const layout = { placed: 0, netsRouted: 0, labelsAdded: 0 };
+  const subsNew = fresh.submodels ?? {};
+  const rebuild = (dst, src, where) => {
     const next = { ...src };
+    try {
+      const r = buildDiagram({ model: src, previous: dst && isObj(dst.diagram) ? dst.diagram : null, subs: subsNew, router: opts.router ?? 'grid' });
+      layout.placed += r.stats.placed; layout.netsRouted += r.stats.netsRouted; layout.labelsAdded += r.stats.labelsAdded;
+      for (const w of r.warnings) warnings.push(`${where}: ${w}`);
+      next.diagram = r.diagram; delete next.netlist; delete next.layout; delete next.wiring;
+    } catch (e) {
+      failed = true;
+      warnings.push(`${where}: automatic layout failed (${e.message}); the text netlist is kept without diagram`);
+      next.diagram = null; delete next.wiring;
+    }
+    return next;
+  };
+  const apply = (dst, src, where) => {
+    if (!src.netlist?.components?.length && !(dst && isObj(dst.diagram))) { allPatched = false; return { ...src, diagram: null }; }
     if (dst && isObj(dst.diagram)) {
       let same = false;
-      try { same = sameTopology(toNetlist({ ...dst, netlist: undefined }, regOld), src.netlist ?? { components: [] }); } catch (e) { warnings.push(`${where}: ${e.message}`); }
+      try { same = !src.wiring && sameTopology(toNetlist({ ...dst, netlist: undefined }, regOld), src.netlist ?? { components: [] }); } catch (e) { warnings.push(`${where}: ${e.message}`); }
       if (same) {
-        const d = clone(dst.diagram);
+        const next = { ...src }, d = clone(dst.diagram);
         changes += patchDiagram(d, src, regOld, subsOld);
-        next.diagram = d; delete next.netlist; delete next.layout;
+        next.diagram = d; delete next.netlist; delete next.layout; delete next.wiring;
         return next;
       }
-      topologyChanged = true; patchedAll = false;
-      warnings.push(`${where}: topology changed; the text netlist is now authoritative and the diagram was dropped`);
-    } else if (!dst) patchedAll = false;
-    else if (!isObj(dst.diagram)) patchedAll = false;
-    next.diagram = null;
-    return next;
+      if (!src.wiring) topologyChanged = true;
+      allPatched = false;
+      return rebuild(dst, src, where);
+    }
+    allPatched = false;
+    return rebuild(dst, src, where);
   };
   const root = apply(old, fresh, 'model');
   root.submodels = {};
-  for (const [k, s] of Object.entries(fresh.submodels ?? {})) root.submodels[k] = apply(subsOld[k] ?? null, s, `submodel ${k}`);
+  for (const [k, s] of Object.entries(subsNew)) root.submodels[k] = apply(subsOld[k] ?? null, s, `submodel ${k}`);
   if (old) { root.format = MODEL_FORMAT; root.version = 1; }
   if (!root.simulation) root.simulation = {};
-  const mode = patchedAll && old ? 'patched' : (old && isObj(old.diagram) ? 'netlist' : 'text');
-  return { model: root, mode, topologyChanged, changes, warnings };
+  const hadDiagram = !!(old && isObj(old.diagram));
+  const mode = failed ? 'netlist' : allPatched && old ? 'patched' : !root.diagram ? 'text' : hadDiagram ? 'relaid' : 'generated';
+  return { model: root, mode, topologyChanged, changes, layout, warnings };
 }
 
 export { DEFAULT_SIM };

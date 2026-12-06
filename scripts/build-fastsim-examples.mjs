@@ -5,7 +5,7 @@
 //   node scripts/build-fastsim-examples.mjs --check    # builds and verifies, writes nothing
 //
 // Each example is described by a component placement table (positions on a grid), a list of nets (pin groups) and the model data (parameters,
-// scripts, simulation). A small obstacle-avoiding Manhattan router (A* on a 10 px grid, bend and crossing penalties) draws the wires of each net;
+// scripts, simulation). The obstacle-avoiding Manhattan router (A* on a 10 px grid, bend and crossing penalties; `GridRouter` of assets/js/editor/auto-layout.js, shared with the text-to-diagram auto-layout) draws the wires of each net;
 // junctions are created where a net branches. The result is an `eevl-editor-document` v4 stored in `model.diagram`. Before writing, the generator
 // asserts with the editor's own `computeNets` that the drawn wires yield EXACTLY the intended connectivity, that wires are orthogonal and that no
 // two symbols overlap. UTF-8, 2-space indentation. Equations and design choices: docs/FAST-SIM.md section 7.
@@ -13,6 +13,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRegistry, fromJSON, computeNets, transformPoint, componentPorts } from '../assets/js/editor/document.js';
+import { GridRouter } from '../assets/js/editor/auto-layout.js';
 import { fastsimDomain, getSpec } from '../assets/js/editor/domains/fastsim.js';
 import { createFastsimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
 
@@ -25,8 +26,6 @@ let registry = baseRegistry;                                           // the bu
 /* Diagram builder                                                      */
 /* ------------------------------------------------------------------ */
 const G = 10;                                                           // router grid (px)
-const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-const key2 = (x, y) => `${x},${y}`;
 
 class Diagram {
   constructor() { this.comps = []; this.nets = []; this.byId = new Map(); }
@@ -74,179 +73,20 @@ class Diagram {
     return { x0: Math.min(...pts.map((p) => p.x)), x1: Math.max(...pts.map((p) => p.x)), y0: Math.min(...pts.map((p) => p.y)), y1: Math.max(...pts.map((p) => p.y)) };
   }
 
-  /** Routes every net; returns {wires, junctions, stats}. */
+  /** Routes every net with the shared grid router (assets/js/editor/auto-layout.js); returns {wires, junctions, stats}. */
   route(order) {
-    const boxes = this.comps.map((c) => ({ c, b: this.bbox(c) }));
-    const all = boxes.map((o) => o.b);
-    const X0 = Math.min(...all.map((b) => b.x0)) - 160, X1 = Math.max(...all.map((b) => b.x1)) + 160;
-    const Y0 = Math.min(...all.map((b) => b.y0)) - 160, Y1 = Math.max(...all.map((b) => b.y1)) + 160;
-    const snap = (v, lo) => Math.round((v - lo) / G);
-    const ox = X0, oy = Y0, W = Math.ceil((X1 - X0) / G) + 1, H = Math.ceil((Y1 - Y0) / G) + 1;
-    const toCell = (p) => [Math.round((p.x - ox) / G), Math.round((p.y - oy) / G)];
-    void snap;
-    const blocked = new Uint8Array(W * H), near = new Uint8Array(W * H);
-    const idx = (i, j) => j * W + i;
-    const pinCell = new Map();                                          // cell index -> {ref, dir:[dx,dy]}
-    for (const { c, b } of boxes) {
-      const [i0, j0] = toCell({ x: b.x0, y: b.y0 }), [i1, j1] = toCell({ x: b.x1, y: b.y1 });
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) blocked[idx(i, j)] = 1;
-      for (let j = j0 - 1; j <= j1 + 1; j++) for (let i = i0 - 1; i <= i1 + 1; i++) if (!blocked[idx(i, j)]) near[idx(i, j)] = 1;
-      for (const p of componentPorts(registry, c)) {
-        const pos = transformPoint(p.offset, c.rotation, c.mirror, c.position), [i, j] = toCell(pos);
-        const dl = Math.abs(pos.x - b.x0), dr = Math.abs(pos.x - b.x1), dt = Math.abs(pos.y - b.y0), db = Math.abs(pos.y - b.y1), m = Math.min(dl, dr, dt, db);
-        if (m > 0) throw new Error(`${c.id}.${p.id}: pino fora da borda do símbolo`);
-        const dir = m === dl ? [-1, 0] : m === dr ? [1, 0] : m === dt ? [0, -1] : [0, 1];
-        pinCell.set(idx(i, j), { ref: `${c.id}.${p.id}`, dir, i, j });
-      }
+    const router = new GridRouter(registry, this.comps, { sizeOf: (c) => getSpec(c.type, c.params) ?? getSubSpec(c.type), grid: G, margin: 160 });
+    for (const ni of order ?? this.nets.map((_, k) => k)) {
+      const r = router.routeNet(ni, this.nets[ni]);
+      if (!r.ok) { const p = r.failed; throw new Error(`net ${ni} (${this.nets[ni].join(', ')}): sem rota para ${p.ref} em (${router.ox + p.i * G},${router.oy + p.j * G}) dir ${p.dir}`); }
     }
-    const occ = new Map();                                              // cell index -> {net, h, v, node}
-    const netEdges = this.nets.map(() => new Set());
-    const netCells = this.nets.map(() => new Map());
-    let crossings = 0;
-
-    const orderIdx = order ?? this.nets.map((_, k) => k);
-    for (const ni of orderIdx) {
-      const pins = this.nets[ni].map((ref) => ({ ref, ...pinCell.get(idx(...toCell(this.pinPos(ref)))) }));
-      if (pins.some((p) => p.ref === undefined)) throw new Error(`net ${ni}: pino não encontrado`);
-      const mine = new Set(pins.map((p) => idx(p.i, p.j)));
-      const tree = netCells[ni], edges = netEdges[ni];
-      const mark = (i, j, axis, node) => {
-        const k = idx(i, j), o = occ.get(k) ?? { net: ni, h: false, v: false, node: false };
-        if (axis === 'h') o.h = true; else if (axis === 'v') o.v = true;
-        if (node) o.node = true;
-        occ.set(k, o); tree.set(k, [i, j]);
-      };
-      // first pin seeds the tree
-      mark(pins[0].i, pins[0].j, null, true);
-      const todo = pins.slice(1).sort((a, b) => (Math.abs(a.i - pins[0].i) + Math.abs(a.j - pins[0].j)) - (Math.abs(b.i - pins[0].i) + Math.abs(b.j - pins[0].j)));
-      for (const pin of todo) {
-        const path = this._search(pin, mine, tree, ni, { W, H, idx, blocked, near, pinCell, occ });
-        if (!path) throw new Error(`net ${ni} (${this.nets[ni].join(', ')}): sem rota para ${pin.ref} em (${ox + pin.i * G},${oy + pin.j * G}) dir ${pin.dir}`);
-        crossings += path.crossings;
-        const cells = path.cells;
-        for (let s = 0; s < cells.length; s++) {
-          const [i, j] = cells[s];
-          const prev = cells[s - 1], next = cells[s + 1];
-          const bend = prev && next && (prev[0] !== next[0] && prev[1] !== next[1]);
-          const axes = [];
-          for (const q of [prev, next]) if (q) axes.push(q[0] !== i ? 'h' : 'v');
-          for (const a of axes) mark(i, j, a, false);
-          if (bend || s === 0 || s === cells.length - 1) mark(i, j, null, true);
-          if (next) edges.add(edgeKey(i, j, next[0], next[1]));
-        }
-      }
-    }
-    // build wires from edges
-    const wires = [], junctions = [];
-    let jn = 0;
-    for (const ni of orderIdx) {
-      const edges = netEdges[ni];
-      if (!edges.size) continue;
-      const adj = new Map();
-      const add = (a, b) => { if (!adj.has(a)) adj.set(a, new Set()); adj.get(a).add(b); };
-      for (const e of edges) { const [a, b] = e.split('|'); add(a, b); add(b, a); }
-      const pinAt = new Map(this.nets[ni].map((ref) => { const p = pinCell.get(idx(...toCell(this.pinPos(ref)))); return [`${p.i},${p.j}`, ref]; }));
-      const special = new Set([...pinAt.keys()]);
-      for (const [c, ns] of adj) if (ns.size >= 3) special.add(c);
-      for (const [c, ns] of adj) if (ns.size === 1 && !special.has(c)) throw new Error(`net ${ni}: ponta solta em ${c}`);
-      const endpointOf = new Map();
-      const ep = (cell) => {
-        if (pinAt.has(cell)) { const [cid, pid] = pinAt.get(cell).split('.'); return { componentId: cid, portId: pid }; }
-        if (!endpointOf.has(cell)) { const [i, j] = cell.split(',').map(Number); const id = `J${++jn}`; junctions.push({ id, position: { x: ox + i * G, y: oy + j * G } }); endpointOf.set(cell, { junctionId: id }); }
-        return endpointOf.get(cell);
-      };
-      const seen = new Set();
-      for (const start of special) {
-        for (const nb of adj.get(start) ?? []) {
-          if (seen.has(`${start}>${nb}`)) continue;
-          const chain = [start, nb];
-          seen.add(`${start}>${nb}`);
-          while (!special.has(chain.at(-1))) {
-            const cur = chain.at(-1), nxt = [...adj.get(cur)].find((x) => x !== chain.at(-2));
-            chain.push(nxt);
-          }
-          seen.add(`${chain.at(-1)}>${chain.at(-2)}`);
-          const pts = chain.map((s) => s.split(',').map(Number));
-          const verts = [];
-          for (let s = 1; s < pts.length - 1; s++) {
-            const a = pts[s - 1], b = pts[s], c = pts[s + 1];
-            if ((a[0] - b[0]) * (c[1] - b[1]) - (a[1] - b[1]) * (c[0] - b[0]) !== 0) verts.push({ x: ox + b[0] * G, y: oy + b[1] * G });
-          }
-          wires.push({ from: ep(chain[0]), to: ep(chain.at(-1)), vertices: verts });
-        }
-      }
-    }
-    wires.forEach((w, k) => { w.id = `W${k + 1}`; });
-    return { wires: wires.map((w) => ({ id: w.id, from: w.from, to: w.to, vertices: w.vertices })), junctions, stats: { crossings } };
-  }
-
-  _search(pin, mine, tree, ni, ctx) {
-    const { W, H, idx, blocked, near, pinCell, occ } = ctx;
-    const heap = [], push = (e) => { heap.push(e); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= e[0]) break; heap[k] = heap[p]; k = p; } heap[k] = e; };
-    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { let k = 0; for (;;) { let c = 2 * k + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= last[0]) break; heap[k] = heap[c]; k = c; } heap[k] = last; } return top; };
-    const dist = new Map(), came = new Map();
-    const dirIdx = DIRS.findIndex((d) => d[0] === pin.dir[0] && d[1] === pin.dir[1]);
-    const startKey = (pin.j * W + pin.i) * 4 + dirIdx;
-    dist.set(startKey, 0);
-    push([0, startKey, pin.i, pin.j, dirIdx, 0]);
-    const first = true;
-    void first;
-    while (heap.length) {
-      const [cost, sk, i, j, d, cr] = pop();
-      if (dist.get(sk) < cost) continue;
-      const here = idx(i, j);
-      const atStart = sk === startKey;
-      if (!atStart && tree.has(here) && !(mine.has(here) && here !== idx(pin.i, pin.j) && false)) {
-        const cells = [[i, j]];
-        let k = sk;
-        while (k !== startKey) { k = came.get(k); cells.push([Math.floor(k / 4) % W, Math.floor(Math.floor(k / 4) / W)]); }
-        // reconstruct properly (cells were pushed by cell of state k)
-        cells.reverse();
-        // remove consecutive duplicates (same cell different dir)
-        const out = cells.filter((c, s) => s === 0 || c[0] !== cells[s - 1][0] || c[1] !== cells[s - 1][1]);
-        return { cells: out, crossings: cr };
-      }
-      for (let nd = 0; nd < 4; nd++) {
-        if (atStart && nd !== dirIdx) continue;                          // leave the pin outward
-        if (nd === (d + 2) % 4) continue;                                // no U-turn
-        const ni2 = i + DIRS[nd][0], nj = j + DIRS[nd][1];
-        if (ni2 < 0 || nj < 0 || ni2 >= W || nj >= H) continue;
-        const nidx = idx(ni2, nj);
-        let step = 10, ncr = cr;
-        const pc = pinCell.get(nidx);
-        if (blocked[nidx]) {
-          if (!(pc && mine.has(nidx))) continue;
-          // may enter a pin of this net only from its outward side
-          if (!(pc.dir[0] === -DIRS[nd][0] && pc.dir[1] === -DIRS[nd][1])) continue;
-        }
-        const o = occ.get(nidx);
-        if (o && o.net !== ni) {
-          const axis = nd % 2 === 0 ? 'h' : 'v';
-          if (o.node || (o.h && o.v) || (axis === 'h' ? o.h : o.v) || nd !== d) continue;   // cross straight, perpendicular, plain wire cells only
-          // the cell after the crossing must be free for continuing straight (checked on the next expansion)
-          step += 40; ncr++;
-        }
-        if (near[nidx]) step += 3;
-        if (nd !== d && !atStart) step += 20;
-        if (o && o.net !== ni) {
-          // forbid bending right after a crossing: handled because the crossing cell itself is entered straight; bend there is blocked via `nd !== d` on the next cell only when occupied
-        }
-        const nk = nidx * 4 + nd, nc = cost + step;
-        if (dist.has(nk) && dist.get(nk) <= nc) continue;
-        // leaving a crossed cell: must continue straight
-        if (occ.get(idx(i, j))?.net !== undefined && occ.get(idx(i, j)).net !== ni && nd !== d) continue;
-        dist.set(nk, nc); came.set(nk, sk);
-        push([nc, nk, ni2, nj, nd, ncr]);
-      }
-    }
-    return null;
+    return router.build();
   }
 
   toDocument() {
     return null;
   }
 }
-const edgeKey = (i, j, a, b) => { const p = `${i},${j}`, q = `${a},${b}`; return p < q ? `${p}|${q}` : `${q}|${p}`; };
 
 /* ------------------------------------------------------------------ */
 /* Verification                                                         */

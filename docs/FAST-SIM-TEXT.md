@@ -11,8 +11,8 @@ caminho inverso. **O motor não muda**: tudo que o texto expressa já existia no
 | Função | Descrição |
 |---|---|
 | `parseModelText(text, {lang, validate})` | `{ok, model, errors:[{line, col, endLine, endCol, code, message}], warnings}`. `lang`: `en` (padrão), `pt-BR`, `es`. Erros de sintaxe, tipo/porta/parâmetro desconhecidos e sintaxe dos scripts; avisos: resultado de `validateModel` (porta não conectada…), mapeados para a linha da instância. |
-| `printModelText(model)` | JSON → texto (diagrama: netlist derivada da conectividade + `layout`; fios não são impressos). |
-| `mergeTextIntoModel(model, parsed)` | Aplica o texto a um modelo existente (política da seção 7). Não altera os argumentos. |
+| `printModelText(model, {wires})` | JSON → texto (diagrama: netlist derivada da conectividade + `layout`; com `wires: true` também a seção `wires`, seção 10). |
+| `mergeTextIntoModel(model, parsed, {router})` | Aplica o texto a um modelo existente (política da seção 7). Não altera os argumentos. Retorna `{model, mode, topologyChanged, changes, layout:{placed, netsRouted, labelsAdded}, warnings}`. |
 | `sameTopology(netlistA, netlistB)` | Mesmas instâncias, tipos e conectividade (nomes de rede livres; redes de referência fundidas). |
 
 Nada é executado: scripts embutidos são texto do Script Studio, checados só com o parser (`assets/js/script/parser.js`); a execução continua no
@@ -149,11 +149,16 @@ o comportamento vem de blocos (`integrator`, `tf`, `script`…) e scripts, exata
 - **Gerar do diagrama** escreve o texto do modelo atual. **Aplicar texto** lê o texto e atualiza tabelas, scripts, simulação, `external` e submodelos.
 - Texto com **a mesma topologia** (mesmas instâncias, tipos e conectividade; nomes de rede livres): o `diagram` é **mantido** e só recebe os parâmetros e as
   posições/rotações do texto (`mode: 'patched'`; fios, junções e rótulos intactos).
-- Topologia diferente (instância criada/removida, tipo alterado, ligação trocada): a **netlist do texto passa a ser a fonte de verdade** (`mode: 'netlist'`): o
-  `diagram` é descartado e ficam `netlist` + `layout`. Os novos componentes não têm fios (a conectividade para simulação é a netlist). A página pede confirmação
-  (segundo clique em "Aplicar texto") e mostra um aviso permanente; nesse modo edita-se pelo texto. Voltar a um diagrama editável exigiria roteamento automático (não implementado).
-- Modelos só em texto (exemplo `rl-pi`, arquivos `.evlm`) são carregados com `diagram = null`. A execução usa `netlist` (o motor já a prefere ao `diagram`).
-- O texto não carrega ids estáveis de fios; ids de instâncias são os do diagrama (`V1`, `Q3`…), então reabrir/editar preserva a identidade dos componentes.
+- Topologia diferente (instância criada/removida, tipo alterado, ligação trocada): a **netlist do texto manda** e o diagrama é **refeito de forma incremental**
+  pelo auto-layout compartilhado (`assets/js/editor/auto-layout.js`, adaptador `assets/js/fastsim/netlist-diagram.js`; método e métricas em
+  [VISUAL-EDITOR.md](VISUAL-EDITOR.md) "Auto-layout") e `mode: 'relaid'`: componentes existentes mantêm posição (a seção `layout` do texto vence), redes
+  inalteradas mantêm fios, junções e rótulos, componentes novos são colocados perto dos vizinhos e só as redes afetadas são re-roteadas. O resultado é
+  verificado com `computeNets` do editor (conectividade idêntica à do texto; senão lança e o modelo cai em `mode: 'netlist'` com aviso, sem diagrama). A
+  página não pede mais confirmação; mostra "Diagrama atualizado: N componente(s) posicionado(s), M rede(s) re-roteada(s)".
+- Terra: nós `0`/`gnd`/`GND` (e nós com componente `ground`/`mech_ground`/`thermal_ground`) ganham um símbolo de terra por pino; instâncias de terra do texto
+  são reutilizadas, e `sameTopology` ignora símbolos de terra (o diagrama sempre desenha um por pino). Redes de um só pino não entram na assinatura.
+- Modelos só em texto (exemplo `rl-pi`, arquivos `.evlm`) recebem um diagrama gerado (`mode: 'generated'`; o `layout` do texto, se houver, é respeitado). A execução usa o `diagram` gerado, cuja conectividade é a do texto.
+- Por padrão o texto não carrega fios; ids de instâncias são os do diagrama (`V1`, `Q3`…). Portas externas de submodelos são escritas como `PORT_<nome>` (também no `layout`). Com `wires: true` o texto inclui os fios (seção 10).
 
 ## 8. Divergências em relação à PR #27 e por quê
 
@@ -167,7 +172,7 @@ o comportamento vem de blocos (`integrator`, `tf`, `script`…) e scripts, exata
 | `layout=` como argumento da instância | seção `layout` separada (`ID at (x, y) rot r mirror`) | Topologia e geometria separadas (conceito da PR); o texto de topologia não muda ao mover símbolos. |
 | Redes `0` / `"gnd"` | `0`, `gnd`, `GND` ou texto entre aspas | Igual ao motor (`GROUND_NAMES`). Em submodelos, `gnd` é a mesma referência global do motor. |
 | Seções `%% INITIAL_SCRIPT/NETLIST/ANALYSIS_SCRIPT` | seções nomeadas `init/functions/netlist/post` | Mapeiam um-a-um em `scripts.*` e `netlist`. |
-| Fios, junções e IDs estáveis de trechos | não impressos; só IDs de instâncias | O motor simula a partir da conectividade; roteamento fica no editor visual. |
+| Fios, junções e IDs estáveis de trechos | opcionais: seção `wires` (seção 10) só com `printModelText(m, {wires:true})`; por padrão só IDs de instâncias | O motor simula a partir da conectividade; sem `wires` o roteamento é automático. |
 | `model` e `netlist` como palavras contextuais em scripts | `model` continua **reservada nos scripts** (Studio) | Regra implementada em `lexer.js`; o texto de modelo não altera o Studio. `netlist`, `ports`, `parameters`, `states`… só valem no nível do modelo. |
 | Unidade/descrição | comentário `% [unidade] descrição` na linha do parâmetro | Mantém o texto legível; vai para `parameters.x.unit/description`. |
 
@@ -178,7 +183,23 @@ nomes de porta; expressões não literais em `parameters`/`constants` são rejei
 
 `tests/fastsim-text-model.test.mjs`: ida e volta de `inverter-motor.json` e `buck-submodel.json` (conectividade, parâmetros, scripts, tabelas, submodelos,
 layout, estabilidade do segundo ciclo); erros com linha/coluna; palavras reservadas; exemplo `rl-pi.evlm` rodando via `runModel` com resultados idênticos
-ao JSON equivalente; política de mesclagem (patch × modo netlist).
+ao JSON equivalente; política de mesclagem (patch × diagrama refeito). `tests/fastsim-autolayout.test.mjs`: auto-layout (conectividade de netlists aleatórias com semente e dos exemplos reconstruídos, edição incremental, ida e volta de `wires`, métricas).
+
+## 10. Seção `wires` (opcional)
+
+`printModelText(model, {wires: true})` (caixa "incluir fios" da aba Texto) escreve, depois de `layout`, o desenho exato do diagrama com ids estáveis:
+
+```
+wires
+  label NL1 net_label 'Vbus' at (320, 120) mirror      % rótulos de rede (não fazem parte da netlist)
+  junction J1 at (480, 110)
+  W1 from AM1.n to L1.p via (540, 100)                 % extremidade: Comp.porta | Jn | (x, y) livre; via = vértices
+end
+```
+
+Ids de componentes são os de `netlist`/`layout` (portas de submodelo: `PORT_<nome>`). O leitor aceita a seção e `mergeTextIntoModel` a usa como diagrama anterior: o
+auto-layout mantém tudo o que for consistente com a netlist e re-roteia só o resto, então um texto impresso com fios reproduz o desenho exato (testado) e um texto
+editado à mão com fios desatualizados é reparado. Sem a seção (padrão) o roteamento é automático. Erro de sintaxe: linha/coluna (`wiresSyntax`).
 
 ## Alinhamento com as decisões do Script Studio
 

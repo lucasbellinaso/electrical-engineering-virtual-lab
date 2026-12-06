@@ -64,7 +64,7 @@ function singularError(message, cause) {
 /**
  * @typedef {Object} NetElement
  * @property {string} id
- * @property {'R'|'L'|'M'|'C'|'V'|'I'|'SW'|'D'|'IGBTD'|'THY'|'E'|'G'|'F'|'H'|'NR'|'NL'|'NC'} kind
+ * @property {'R'|'L'|'M'|'C'|'V'|'I'|'SW'|'D'|'IGBTD'|'THY'|'E'|'G'|'F'|'H'|'XF'|'NR'|'NL'|'NC'} kind
  * @property {string} [a] @property {string} [b]  nós (IGBTD: a=coletor, b=emissor; também aceita c/e)
  * @property {number} [value] R (Ω), L (H), M (H, mútua), C (F)
  * @property {number} [i0] corrente inicial de L  @property {number} [v0] tensão inicial de C
@@ -77,6 +77,7 @@ function singularError(message, cause) {
  * @property {string} [ctrl]  id de um elemento V (p.ex. amperímetro de 0 V) cuja corrente (a→b interno) controla F (CCCS) e H (CCVS)
  * @property {ArrayLike<number>} [x] @property {ArrayLike<number>} [y]  NR: pontos (v, i); NL: (i, λ); NC: (v, q); x estritamente crescente
  * @property {number} [gmin]  NR: condutância somada à tabela (i += gmin·v; regulariza trechos de inclinação ~0)
+ * @property {string} [sa] @property {string} [sb]  XF (transformador ideal): nós do secundário; `a`,`b` = primário e `ratio` = n com v(a,b) = n·v(sa,sb), i(sa) = −n·i(a)
  * @property {number} [ih]  THY: corrente de manutenção (A); abaixo dela o tiristor desliga
  * @property {boolean} [tvar]  D/IGBTD/THY: `ron`/`vf` variáveis em execução (`stepper.setDeviceBins`; dependência da temperatura de junção, docs/FAST-SIM.md seção 8)
  */
@@ -106,7 +107,7 @@ export function createNetwork(spec) {
   for (const n of spec.nodes || []) node(n);
 
   const ids = new Set();
-  const Ls = [], Cs = [], Vs = [], Is = [], Rs = [], SWs = [], Ds = [], Ms = [], Es = [], Gs = [], Fs = [], Hs = [], NRs = [];
+  const Ls = [], Cs = [], Vs = [], Is = [], Rs = [], SWs = [], Ds = [], Ms = [], Es = [], Gs = [], Fs = [], Hs = [], NRs = [], XFs = [];
   const all = [];
   let nu = 0;
   const inputOwners = [];
@@ -176,6 +177,10 @@ export function createNetwork(spec) {
     } else if (kind === 'F' || kind === 'H') {
       if (typeof e.ctrl !== 'string') throw new Error(`fastsim: ${e.id}: 'ctrl' (id de elemento V) obrigatório`);
       (kind === 'F' ? Fs : Hs).push({ ...base, ctrl: e.ctrl, gain: num(e.gain, 'gain', e) });
+    } else if (kind === 'XF') {
+      const ratio = num(e.ratio, 'ratio', e);
+      if (!ratio) throw new Error(`fastsim: ${e.id}: ratio deve ser ≠ 0`);
+      XFs.push({ ...base, sa: node(e.sa), sb: node(e.sb), ratio });
     } else if (kind === 'M') {
       Ms.push({ id: e.id, l1: e.l1, l2: e.l2, value: num(e.value, 'value', e) });
     } else throw new Error(`fastsim: tipo de elemento desconhecido '${kind}'`);
@@ -187,7 +192,7 @@ export function createNetwork(spec) {
   const cIndex = new Map(Cs.map((c, k) => [c.id, k]));
   const vIndex = new Map(Vs.map((v, k) => [v.id, k]));
   const elementById = new Map();
-  for (const l of [Ls, Cs, Vs, Is, Rs, SWs, Ds, Es, Gs, Fs, Hs, NRs]) for (const e of l) elementById.set(e.id, e);
+  for (const l of [Ls, Cs, Vs, Is, Rs, SWs, Ds, Es, Gs, Fs, Hs, NRs, XFs]) for (const e of l) elementById.set(e.id, e);
   for (const f of [...Fs, ...Hs]) if (!vIndex.has(f.ctrl)) throw new Error(`fastsim: ${f.id}: elemento de controle '${f.ctrl}' não é uma fonte de tensão V (use um amperímetro/fonte de 0 V)`);
   const vdep = [...Es, ...Hs];
   const vdepIndex = new Map(vdep.map((d, k) => [d.id, k]));
@@ -281,7 +286,8 @@ export function createNetwork(spec) {
 
   const x0 = () => Float64Array.from([...Ls.map((l) => l.i0), ...Cs.map((c) => c.v0)]);
 
-  const nvs = Vs.length + Cs.length + vdep.length;
+  const xfIndex = new Map(XFs.map((x, k) => [x.id, k]));
+  const nvs = Vs.length + Cs.length + vdep.length + XFs.length;
   const nz = nn + nvs;
   const ncol = nx + nu + 1;
 
@@ -342,6 +348,14 @@ export function createNetwork(spec) {
       if (d.kind === 'E') { if (d.cp >= 0) M[row][d.cp] -= d.gain; if (d.cn >= 0) M[row][d.cn] += d.gain; } else M[row][cRow(d.ctrl)] -= d.gain;
       row++;
     }
+    // transformador ideal (XF): v(a,b) = ratio·v(sa,sb); corrente z entra por `a` (sai por `b`) e −ratio·z entra por `sa` (sai por `sb`); só linhas de restrição, sem estado
+    for (const x of XFs) {
+      if (x.a >= 0) { M[x.a][row] += 1; M[row][x.a] += 1; }
+      if (x.b >= 0) { M[x.b][row] -= 1; M[row][x.b] -= 1; }
+      if (x.sa >= 0) { M[x.sa][row] -= x.ratio; M[row][x.sa] -= x.ratio; }
+      if (x.sb >= 0) { M[x.sb][row] += x.ratio; M[row][x.sb] += x.ratio; }
+      row++;
+    }
     for (const g of Gs) {
       for (const [n, sg] of [[g.a, 1], [g.b, -1]]) {
         if (n < 0) continue;
@@ -395,6 +409,7 @@ export function createNetwork(spec) {
           case 'C': { const z = Z[nn + Vs.length + cIndex.get(e.id)]; for (let c = 0; c < ncol; c++) r[c] = z[c]; break; }
           case 'V': { const z = Z[nn + vIndex.get(e.id)]; for (let c = 0; c < ncol; c++) r[c] = z[c]; break; }
           case 'E': case 'H': { const z = Z[nn + Vs.length + nC + vdepIndex.get(e.id)]; for (let c = 0; c < ncol; c++) r[c] = z[c]; break; }
+          case 'XF': { const z = Z[nn + Vs.length + nC + vdep.length + xfIndex.get(e.id)]; for (let c = 0; c < ncol; c++) r[c] = z[c]; break; }
           case 'G': { const p = V(e.cp), q = V(e.cn); for (let c = 0; c < ncol; c++) r[c] = e.gain * (p[c] - q[c]); break; }
           case 'F': { const z = Z[nn + vIndex.get(e.ctrl)]; for (let c = 0; c < ncol; c++) r[c] = e.gain * z[c]; break; }
           case 'I': r[nx + e.input] = e.gain; break;

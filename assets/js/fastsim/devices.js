@@ -74,15 +74,21 @@ const S3 = Math.sqrt(3);
  *   e = (Lm/Lrr)(−(Rr/Lrr) + j we) ψr
  *   dψr/dt = −(Rr/Lrr) ψr + j we ψr + (Lm Rr/Lrr) i_s
  *   Te = 1,5 p (Lm/Lrr)(ψα iβ − ψβ iα)
- * Hipóteses: linear (sem saturação), sem perdas no ferro, sequência zero ignorada (estrela isolada; a rede usa `rpar`
+ * Perdas no ferro (opcional, `Rc` > 0 Ω por fase): resistência equivalente em paralelo ao ramo de magnetização (forma "L" padrão do circuito equivalente),
+ * isto é, entre as tensões do entreferro e a estrela. Estrutura por fase: terminal → Rs → Ls (dispersão do estator) → nó G; de G à estrela: Rc ∥ ramo
+ * da máquina "pura" (Rs = 0, Ls = 0), cujo equivalente de Thévenin é R' = (Lm/Lrr)² Rr, L' = Lm Lr/Lrr (σ·Lss com Ls = 0) e a mesma fonte `e`.
+ * A corrente do ramo da máquina i_m (não a do terminal) alimenta ψr e o torque; o fluxo e a fem não mudam de forma. Potência no ferro
+ * Pfe = Σ_fases v_G²/Rc (v_G = tensão do entreferro); balanço: P_terminal = P_cobre + Pfe + Te ω_m + dW/dt. Sem `Rc` (0) vale o modelo acima.
+ * Hipóteses: linear (sem saturação), Rc constante (sem dependência da frequência/fluxo), sequência zero ignorada (estrela isolada; a rede usa `rpar`
  * nos indutores para o nó de estrela flutuante). Fluxo ψr integrado por passo com i_s e we constantes (exato).
- * @param {{Rs:number, Rr:number, Ls:number, Lr:number, Lm:number, p:number}} params
+ * @param {{Rs:number, Rr:number, Ls:number, Lr:number, Lm:number, p:number, Rc?:number}} params
  */
 export function createInductionMotor(params) {
-  const { Rs, Rr, Ls, Lr, Lm, p } = params;
+  const { Rs, Rr, Ls, Lr, Lm, p } = params, Rc = params.Rc ?? 0;
   for (const [k, v] of Object.entries({ Rs, Rr, Ls, Lr, Lm, p })) {
     if (typeof v !== 'number' || !Number.isFinite(v) || !(v > 0)) throw new Error(`createInductionMotor: ${k} deve ser > 0`);
   }
+  if (typeof Rc !== 'number' || !Number.isFinite(Rc) || Rc < 0) throw new Error('createInductionMotor: Rc deve ser >= 0 (0 = sem perdas no ferro)');
   const Lss = Ls + Lm, Lrr = Lr + Lm;
   const sigma = 1 - (Lm * Lm) / (Lss * Lrr);
   const k = Lm / Lrr;
@@ -94,7 +100,7 @@ export function createInductionMotor(params) {
   const clarke = (i) => [(2 / 3) * (i[0] - 0.5 * i[1] - 0.5 * i[2]), (i[1] - i[2]) / S3];
 
   return {
-    params: { ...params }, Lss, Lrr, sigma, Req, Leq,
+    params: { ...params }, Lss, Lrr, sigma, Req, Leq, Rc,
     /** @returns {{psia:number, psib:number}} fluxo rotórico nulo */
     initialState() { return { psia: 0, psib: 0 }; },
     /**
@@ -108,12 +114,26 @@ export function createInductionMotor(params) {
       const rpar = opts.rpar ?? 1e6, star = `${prefix}_n`, out = [];
       for (const [k2, ph] of ['a', 'b', 'c'].entries()) {
         const n1 = `${prefix}_r${ph}`, n2 = `${prefix}_l${ph}`;
+        if (Rc > 0) {   // terminal → Rs → Ls → G; G → estrela: Rc ∥ (R' → L' → e)
+          const n0 = `${prefix}_s${ph}`, g = `${prefix}_g${ph}`;
+          out.push({ id: `${prefix}_Rs${ph}`, kind: 'R', a: nodes[ph], b: n0, value: Rs });
+          out.push({ id: `${prefix}_S${ph}`, kind: 'L', a: n0, b: g, value: Ls, i0: 0, rpar });
+          out.push({ id: `${prefix}_Rc${ph}`, kind: 'R', a: g, b: star, value: Rc });
+          out.push({ id: `${prefix}_R${ph}`, kind: 'R', a: g, b: n1, value: k * k * Rr });
+          out.push({ id: `${prefix}_L${ph}`, kind: 'L', a: n1, b: n2, value: Lm * Lr / Lrr, i0: 0, rpar });
+          out.push({ id: `${prefix}_E${ph}`, kind: 'V', a: n2, b: star, input: inputIndexBase + k2, gain: 1 });
+          continue;
+        }
         out.push({ id: `${prefix}_R${ph}`, kind: 'R', a: nodes[ph], b: n1, value: Req });
         out.push({ id: `${prefix}_L${ph}`, kind: 'L', a: n1, b: n2, value: Leq, i0: 0, rpar });
         out.push({ id: `${prefix}_E${ph}`, kind: 'V', a: n2, b: star, input: inputIndexBase + k2, gain: 1 });
       }
       return out;
     },
+    /** Elementos cuja corrente é a do terminal (só com Rc > 0; `currentElements`, padrão `${prefix}_L<fase>`, é a do ramo da máquina). */
+    terminalElements: Rc > 0 ? (prefix) => ['a', 'b', 'c'].map((ph) => `${prefix}_S${ph}`) : undefined,
+    /** Tensões do entreferro (nós G − estrela) para Pfe = Σ v²/Rc; só com Rc > 0. */
+    ironLoss: Rc > 0 ? { Rc, nodes: (prefix) => ['a', 'b', 'c'].map((ph) => ({ a: `${prefix}_g${ph}`, b: `${prefix}_n` })) } : undefined,
     /** Força contraeletromotriz [ea,eb,ec] (V) para o fluxo e a velocidade mecânica wm (rad/s). */
     emf(state, wm) {
       const we = p * wm;
@@ -182,36 +202,75 @@ export function createDcMachine(params) {
 /* ------------------------------ PMSM ------------------------------ */
 
 /**
- * Máquina síncrona de ímãs permanentes (polos lisos: Ld = Lq = Ls, fluxo dos ímãs λ senoidal, sem amortecimento nem saturação), em coordenadas
- * de fase. Por fase: v_k = Rs i_k + Ls di_k/dt + e_k, com ângulo elétrico θe = p θm + θ0 (estado, integrado com a velocidade mecânica):
- *   e_k = −λ ωe sen(θe − φ_k),  φ = [0, 2π/3, −2π/3],  ωe = p ω_m
- *   Te = 1,5 p λ iq,  iq = −(2/3) Σ i_k sen(θe − φ_k)   (Park invariante em amplitude, eixo d no fluxo do ímã; id = (2/3) Σ i_k cos(θe − φ_k))
- * (potência: Σ e_k i_k = 1,5 λ ωe iq = Te ω_m). Sequência zero ignorada (estrela isolada; `rpar` nos indutores).
- * @param {{Rs:number, Ls:number, lambda:number, p:number, theta0?:number}} params
+ * Máquina síncrona de ímãs permanentes, em coordenadas de fase, com saliência opcional (Ld ≠ Lq) e perdas no ferro opcionais (Rc).
+ * Ângulo elétrico θe = p θm + θ0 (estado, integrado com a velocidade mecânica); Park invariante em amplitude, eixo d no fluxo do ímã:
+ *   id = (2/3) Σ i_k cos(θe − φ_k),  iq = −(2/3) Σ i_k sen(θe − φ_k),  φ = [0, 2π/3, −2π/3],  ωe = p ω_m
+ * **Polos lisos (Ld = Lq = Ls):** v_k = Rs i_k + Ls di_k/dt + e_k, e_k = −λ ωe sen(θe − φ_k), Te = 1,5 p λ iq (potência: Σ e_k i_k = Te ω_m).
+ * **Saliência:** ψ_d = Ld id + λ, ψ_q = Lq iq; v_d = Rs id + dψ_d/dt − ωe ψ_q, v_q = Rs iq + dψ_q/dt + ωe ψ_d;
+ *   Te = 1,5 p [λ iq + (Ld − Lq) id iq]  (torque de relutância). Em αβ (Clarke invariante em amplitude, ψ = ψα + jψβ, i = iα + j iβ):
+ *   ψ = L0 i + ΔL e^{j2θe} conj(i) + λ e^{jθe},   L0 = (Ld + Lq)/2,  ΔL = (Ld − Lq)/2.
+ * "Tensão atrás da indutância média": a rede usa L0 por fase (constante, como nos polos lisos) e o termo de saliência entra como fonte de tensão
+ *   e_sal = dψ_sal/dt = ΔL e^{j2θe} [ j 2ωe conj(i) + conj(di/dt) ]
+ * calculada com a corrente do fim do passo anterior (atraso de um passo, como a fem do motor de indução) e di/dt ≈ (i_k − i_{k−1})/h (diferença para trás).
+ * Estabilidade do acoplamento explícito (documentada em docs/FAST-SIM.md seção 8): o termo em di/dt dá a recorrência i_{k+1} − i_k = (…) − r (i_k − i_{k−1}), r = ΔL/L0,
+ * de raízes 1 e −r, com |r| < 1 sempre (Ld, Lq > 0): estável para qualquer dt. O termo rotacional j 2ωe ΔL conj(i) é um acoplamento explícito (Euler direto num giro),
+ * que amplifica por passo |1 + j x| com x = 2ωe r h e é amortecido por Rs: estável se h < Rs/(2 L0 ωe² r²) (aprox.; para r = 0 não há limite).
+ * Perdas no ferro (opcional, `Rc` > 0 Ω por fase): resistência em paralelo ao ramo (L0 + fem), isto é, entre o nó depois de Rs (G) e a estrela (a "tensão do
+ * entreferro" e = v − Rs i_s, que inclui a queda indutiva); Pfe = Σ v_G²/Rc, i_s = i_m + v_G/Rc. Torque e fluxo usam a corrente i_m do ramo da máquina.
+ * Hipóteses: sem saturação (Ld, Lq constantes), fluxo do ímã senoidal, sem amortecimento, Rc constante; sequência zero ignorada (estrela isolada; `rpar` nos indutores).
+ * @param {{Rs:number, Ls?:number, Ld?:number, Lq?:number, lambda:number, p:number, theta0?:number, Rc?:number}} params
+ *   `Ld`/`Lq` ausentes ou 0 valem `Ls`; se só um é dado, o outro vale `Ls`.
  */
 export function createPmsm(params) {
-  const { Rs, Ls, lambda, p } = params, theta0 = params.theta0 ?? 0;
-  for (const [n, v] of Object.entries({ Rs, Ls, p })) if (typeof v !== 'number' || !(v > 0)) throw new Error(`createPmsm: ${n} deve ser > 0`);
+  const { Rs, lambda, p } = params, theta0 = params.theta0 ?? 0, Rc = params.Rc ?? 0;
+  const Ld = params.Ld > 0 ? params.Ld : params.Ls, Lq = params.Lq > 0 ? params.Lq : params.Ls;
+  for (const [n, v] of Object.entries({ Rs, p, Ld, Lq })) if (typeof v !== 'number' || !(v > 0)) throw new Error(`createPmsm: ${n === 'Ld' || n === 'Lq' ? `${n} (ou Ls)` : n} deve ser > 0`);
   if (typeof lambda !== 'number' || !Number.isFinite(lambda)) throw new Error('createPmsm: lambda inválido');
+  if (typeof Rc !== 'number' || !Number.isFinite(Rc) || Rc < 0) throw new Error('createPmsm: Rc deve ser >= 0 (0 = sem perdas no ferro)');
+  const L0 = 0.5 * (Ld + Lq), dL = 0.5 * (Ld - Lq), salient = dL !== 0;
   const PH = [0, 2 * Math.PI / 3, -2 * Math.PI / 3];
+  const clarke = (i) => [(2 / 3) * (i[0] - 0.5 * i[1] - 0.5 * i[2]), (i[1] - i[2]) / S3];
   return {
-    params: { ...params }, nph: 3,
-    initialState() { return { theta: theta0 }; },
+    params: { ...params }, nph: 3, Ld, Lq, L0, dL, Rc,
+    /** O motor avança θe (stepFlux) antes de calcular o torque: θe do fim do passo, como as correntes (reduz o erro de fase ωe·dt do torque). */
+    lateTorque: true,
+    initialState() { return { theta: theta0, ia: 0, ib: 0, dia: 0, dib: 0 }; },
     electricalElements(prefix, nodes, inputIndexBase, opts = {}) {
       const rpar = opts.rpar ?? 1e6, star = `${prefix}_n`, out = [];
       ['a', 'b', 'c'].forEach((ph, k) => {
         const n1 = `${prefix}_r${ph}`, n2 = `${prefix}_l${ph}`;
         out.push({ id: `${prefix}_R${ph}`, kind: 'R', a: nodes[ph], b: n1, value: Rs });
-        out.push({ id: `${prefix}_L${ph}`, kind: 'L', a: n1, b: n2, value: Ls, i0: 0, rpar });
+        if (Rc > 0) out.push({ id: `${prefix}_Rc${ph}`, kind: 'R', a: n1, b: star, value: Rc });
+        out.push({ id: `${prefix}_L${ph}`, kind: 'L', a: n1, b: n2, value: L0, i0: 0, rpar });
         out.push({ id: `${prefix}_E${ph}`, kind: 'V', a: n2, b: star, input: inputIndexBase + k, gain: 1 });
       });
       return out;
     },
     currentElements(prefix) { return ['a', 'b', 'c'].map((ph) => `${prefix}_L${ph}`); },
-    emf(state, wm) { const we = p * wm; return PH.map((f) => -lambda * we * Math.sin(state.theta - f)); },
-    /** θe ← θe + p ω_m h (ω_m constante no passo; exato), mantido em [0, 2π). */
-    stepFlux(state, i, wm, h) { const t = (state.theta + p * wm * h) % (2 * Math.PI); state.theta = t < 0 ? t + 2 * Math.PI : t; return state; },
-    torque(state, i) { let iq = 0; for (let k = 0; k < 3; k++) iq -= (2 / 3) * i[k] * Math.sin(state.theta - PH[k]); return 1.5 * p * lambda * iq; },
+    /** Elementos cuja corrente é a do terminal (só com Rc > 0: a corrente do terminal passa por Rs). */
+    terminalElements: Rc > 0 ? (prefix) => ['a', 'b', 'c'].map((ph) => `${prefix}_R${ph}`) : undefined,
+    ironLoss: Rc > 0 ? { Rc, nodes: (prefix) => ['a', 'b', 'c'].map((ph) => ({ a: `${prefix}_r${ph}`, b: `${prefix}_n` })) } : undefined,
+    /** fem das fases para o passo seguinte, mantida constante nele: ângulo no ponto médio do passo, θe + ωe h/2 (`h` = passo elétrico; 0 se omitido). */
+    emf(state, wm, h = 0) {
+      const we = p * wm, th = state.theta + 0.5 * we * h, e = PH.map((f) => -lambda * we * Math.sin(th - f));
+      if (!salient) return e;
+      // e_sal = ΔL e^{j2θ} (j 2ωe conj(i) + conj(di/dt)),  w = wr + j wi
+      const wr = 2 * we * state.ib + state.dia, wi = 2 * we * state.ia - state.dib;
+      const c2 = Math.cos(2 * th), s2 = Math.sin(2 * th);
+      const ea = dL * (c2 * wr - s2 * wi), eb = dL * (c2 * wi + s2 * wr);
+      return [e[0] + ea, e[1] - 0.5 * ea + (S3 / 2) * eb, e[2] - 0.5 * ea - (S3 / 2) * eb];
+    },
+    /** θe ← θe + p ω_m h (ω_m constante no passo; exato), mantido em [0, 2π); guarda i e di/dt (diferença para trás) para a fem de saliência. */
+    stepFlux(state, i, wm, h) {
+      const t = (state.theta + p * wm * h) % (2 * Math.PI); state.theta = t < 0 ? t + 2 * Math.PI : t;
+      if (salient) { const [ia, ib] = clarke(i); state.dia = (ia - state.ia) / h; state.dib = (ib - state.ib) / h; state.ia = ia; state.ib = ib; }
+      return state;
+    },
+    torque(state, i) {
+      let iq = 0, id = 0;
+      for (let k = 0; k < 3; k++) { iq -= (2 / 3) * i[k] * Math.sin(state.theta - PH[k]); id += (2 / 3) * i[k] * Math.cos(state.theta - PH[k]); }
+      return 1.5 * p * (lambda * iq + (Ld - Lq) * id * iq);
+    },
     angle(state) { return state.theta; },
   };
 }

@@ -43,6 +43,7 @@
 .fs-textarea{width:100%;min-height:240px;box-sizing:border-box;border:0;padding:6px 8px;background:var(--paper);color:var(--ink);font:12.5px/1.5 Consolas,"Liberation Mono",monospace;resize:none}
 /* text tab */
 .fs-text-bar{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.fs-check{display:inline-flex;align-items:center;gap:4px;font-size:.9em}
 .fs-text-problems{font-size:12px;border:1px solid var(--line);border-radius:6px;padding:4px 8px;max-height:140px;overflow:auto}
 .fs-text-problems h4{margin:2px 0;font-size:12px}
 .fs-text-problems ul{margin:2px 0 4px;padding-left:18px}

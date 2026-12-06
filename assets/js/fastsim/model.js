@@ -5,7 +5,7 @@
  * @module fastsim/model
  */
 import { createRegistry, fromJSON, computeNets } from '../editor/document.js';
-import { createFastsimRegistry, subKeyOf, fmtValue, functionNames, STRING_PARAMS } from './submodel.js';
+import { createFastsimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
 import { fastsimDomain, FASTSIM_ALIASES, normalizeComponent, LABEL_TYPES } from '../editor/domains/fastsim.js';
 import { BLOCKS, toVec } from './blocks.js';
@@ -102,12 +102,16 @@ const encodeTag = (s) => String(s).replace(/[^A-Za-z0-9]/g, (ch) => { const n = 
  * **Escopos de init:** cada instância tem seu próprio escopo `{tag:'pai/', parent, key, init, constants, params:{nome:{raw, from:'parent'|'self'}}, post}`;
  * o runner roda o `init` do filho num workspace separado, com constantes e parâmetros injetados (override da instância avaliado no escopo do pai;
  * valor padrão avaliado no do filho). As expressões dos componentes filhos (`scope` = tag) são avaliadas nesse workspace. Não há renomeação de variáveis.
- * `scripts.functions` dos filhos são concatenados uma vez por submodelo; nome de função definido em dois textos diferentes é erro.
+ * **Bibliotecas aninhadas:** `submodels` dentro de um submodelo valem para as instâncias dele (e dos seus descendentes): a busca do tipo vai da biblioteca do próprio
+ * submodelo (a que contém a instância) para a do pai, e assim até a do modelo raiz; o primeiro que define o nome vence. Ciclos (um submodelo que se instancia, direta ou
+ * indiretamente) são erro; a detecção é por definição, não por nome.
+ * **Funções:** `scripts.functions` de cada submodelo entra uma vez no texto final com os nomes das suas funções prefixados por `<chave>__` (`ctrl` em `buck` vira
+ * `buck__ctrl`; chaves repetidas em escopos distintos ganham `<chave>_<n>__`), reescrevendo definições, chamadas e `@nome` no código (lexer do Script Studio, nunca em strings
+ * ou comentários) e o parâmetro `fn` dos blocos do submodelo; o do modelo raiz não muda. Dois submodelos podem definir `ctrl` sem conflito.
  * @param {object} model @param {Record<string, object>} [library] submodelos extras (padrão: model.submodels)
  */
 export function flattenModel(model, library) {
-  const lib = { ...(model.submodels ?? {}), ...(library ?? {}) };
-  const reg = Object.keys(lib).length ? createFastsimRegistry(lib) : registry;
+  const rootLib = { ...(model.submodels ?? {}), ...(library ?? {}) };
   const flat = {
     name: model.name ?? 'model', constants: { ...(model.constants ?? {}) }, parameters: structuredCloneSafe(model.parameters ?? {}), states: { ...(model.states ?? {}) }, stateScope: {}, scopes: [],
     scripts: { init: model.scripts?.init ?? '', functions: model.scripts?.functions ?? '', post: model.scripts?.post ?? '' },
@@ -116,58 +120,94 @@ export function flattenModel(model, library) {
   const parent = new Map();
   const find = (k) => { let r = k; while (parent.has(r) && parent.get(r) !== r) r = parent.get(r); return r; };
   const union = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(rb, ra); };
-  const seenKeys = new Set(), netlists = new Map(), fnOwner = new Map();
   const comps = [];
   const netKey = (prefix, net) => (GROUND_NAMES.has(String(net)) ? '0' : `${prefix}${net}`);
+
+  /* bibliotecas em escopo: `libs` = [própria do submodelo, ..., do pai, ..., raiz]; o tipo é procurado nessa ordem (mescla com a mais próxima vencendo) */
+  const objId = new WeakMap(); let objSeq = 0;
+  const idOf = (o) => { let i = objId.get(o); if (i === undefined) { i = ++objSeq; objId.set(o, i); } return i; };
+  const scopeCache = new Map();
+  const scopeOf = (libs) => {
+    const key = libs.map(idOf).join(',');
+    let sc = scopeCache.get(key);
+    if (!sc) {
+      const merged = Object.assign({}, ...libs.slice().reverse());
+      sc = { key, lib: merged, reg: Object.keys(merged).length ? createFastsimRegistry(merged) : registry };
+      scopeCache.set(key, sc);
+    }
+    return sc;
+  };
+  const defs = new Map();         // definição de submodelo (objeto) -> {prefix, map:Map(nome->nome prefixado)}; escrita uma vez
+  const usedPrefix = new Set(), claimed = new Map();
   const claim = (text, owner) => {
     for (const n of functionNames(text)) {
-      if (fnOwner.has(n) && fnOwner.get(n) !== owner) throw new Error(`fastsim: função '${n}' definida em '${fnOwner.get(n) || 'modelo'}' e em '${owner}' (nomes de função devem ser únicos)`);
-      fnOwner.set(n, owner);
+      if (claimed.has(n) && claimed.get(n) !== owner) throw new Error(`fastsim: função '${n}' definida em '${claimed.get(n) || 'modelo'}' e em '${owner}' (nomes de função devem ser únicos)`);
+      claimed.set(n, owner);
     }
   };
   claim(flat.scripts.functions, '');
+  const defOf = (sub, key) => {
+    let d = defs.get(sub);
+    if (d) return d;
+    const names = functionNames(sub.scripts?.functions), map = new Map();
+    let prefix = `${key}__`;
+    for (let n = 2; usedPrefix.has(prefix); n++) prefix = `${key}_${n}__`;
+    usedPrefix.add(prefix);
+    for (const n of names) map.set(n, prefix + n);
+    d = { prefix, map };
+    defs.set(sub, d);
+    if (sub.scripts?.functions) {
+      const text = renameFunctions(sub.scripts.functions, map);
+      claim(text, key);
+      flat.scripts.functions += `\n${text}`;
+    }
+    return d;
+  };
+  const netlists = new Map();
   const fmt = (v) => fmtValue(isObj(v) && !Array.isArray(v) ? v.value : v);
 
-  function expand(netlist, prefix, scopeTag, stag, stateSet, depth, chain) {
+  function expand(netlist, prefix, scopeTag, stag, stateSet, depth, chain, libs, fnMap) {
     if (depth > 16) throw new Error('fastsim: hierarquia de submodelos profunda demais');
+    const scope = scopeOf(libs);
     for (const c of netlist.components) {
-      const key = lib[c.type] ? c.type : (subKeyOf(c.type) && lib[subKeyOf(c.type)] ? subKeyOf(c.type) : null);
+      const key = scope.lib[c.type] ? c.type : (subKeyOf(c.type) && scope.lib[subKeyOf(c.type)] ? subKeyOf(c.type) : null);
       if (key) {
-        const sub = lib[key];
-        if (chain.includes(key)) throw new Error(`fastsim: submodelos em ciclo: ${[...chain, key].join(' > ')}`);
+        const sub = scope.lib[key];
+        if (chain.some((x) => x.sub === sub)) throw new Error(`fastsim: submodelos em ciclo: ${[...chain.map((x) => x.key), key].join(' > ')}`);
         const cp = `${prefix}${c.id}/`, ctag = encodeTag(cp.replace(/\/$/, '')) + '__';
-        const scope = { tag: cp, parent: scopeTag, key, init: sub.scripts?.init ?? '', post: sub.scripts?.post ?? '', constants: {}, params: {} };
-        for (const [k, v] of Object.entries(sub.constants ?? {})) scope.constants[k] = isObj(v) && !Array.isArray(v) ? v.value : v;
+        const sc = { tag: cp, parent: scopeTag, key, init: sub.scripts?.init ?? '', post: sub.scripts?.post ?? '', constants: {}, params: {} };
+        for (const [k, v] of Object.entries(sub.constants ?? {})) sc.constants[k] = isObj(v) && !Array.isArray(v) ? v.value : v;
         for (const [k, p] of Object.entries(sub.parameters ?? {})) {
           const dflt = isObj(p) && !Array.isArray(p) ? p.value : p, over = c.params?.[k];
-          scope.params[k] = over !== undefined && String(over).trim() !== fmt(p) ? { raw: over, from: 'parent' } : { raw: dflt, from: 'self' };
+          sc.params[k] = over !== undefined && String(over).trim() !== fmt(p) ? { raw: over, from: 'parent' } : { raw: dflt, from: 'self' };
         }
-        flat.scopes.push(scope);
+        flat.scopes.push(sc);
         for (const [k, e] of Object.entries(sub.states ?? {})) { flat.states[ctag + k] = e; flat.stateScope[ctag + k] = cp; }
-        if (!seenKeys.has(key)) {
-          seenKeys.add(key);
-          if (sub.scripts?.functions) { claim(sub.scripts.functions, key); flat.scripts.functions += `\n${sub.scripts.functions}`; }
+        const def = defOf(sub, key);
+        const childLibs = sub.submodels && Object.keys(sub.submodels).length ? [sub.submodels, ...libs] : libs;
+        const nkey = `${idOf(sub)}|${scopeOf(childLibs).key}`;
+        if (!netlists.has(nkey)) netlists.set(nkey, toNetlist(sub, scopeOf(childLibs).reg));
+        const subNet = netlists.get(nkey);
+        for (const sp of subNet.components) {
+          if (sp.type !== 'port') continue;
+          const name = sp.params.name, pn = c.ports[name];
+          const pid = Object.keys(sp.ports)[0];
+          if (pn !== undefined && pid !== undefined) union(netKey(prefix, pn), netKey(cp, sp.ports[pid]));
         }
-        if (!netlists.has(key)) netlists.set(key, toNetlist(sub, reg));
-        const subNet = netlists.get(key);
-        for (const sc of subNet.components) {
-          if (sc.type !== 'port') continue;
-          const name = sc.params.name, pn = c.ports[name];
-          const pid = Object.keys(sc.ports)[0];
-          if (pn !== undefined && pid !== undefined) union(netKey(prefix, pn), netKey(cp, sc.ports[pid]));
-        }
-        expand({ components: subNet.components.filter((sc) => sc.type !== 'port') }, cp, cp, ctag, new Set(Object.keys(sub.states ?? {})), depth + 1, [...chain, key]);
+        expand({ components: subNet.components.filter((sp) => sp.type !== 'port') }, cp, cp, ctag, new Set(Object.keys(sub.states ?? {})), depth + 1, [...chain, { sub, key }], childLibs, def.map);
         continue;
       }
       const params = { ...c.params };
       if (typeof params.state === 'string' && stateSet?.has(params.state)) params.state = stag + params.state;
+      if (fnMap?.size && typeof params.fn === 'string' && fnMap.has(params.fn)) params.fn = fnMap.get(params.fn);
       if (scopeTag && c.type === 'probe') params.name = prefix + String(params.name || c.id);
       const ports = {};
       for (const [p, n] of Object.entries(c.ports)) ports[p] = netKey(prefix, n);
       comps.push({ id: prefix + c.id, type: c.type, params, ports, ...(scopeTag ? { scope: scopeTag } : {}) });
     }
   }
-  expand(toNetlist(model, reg), '', '', '', null, 0, []);
+  const rootLibs = [rootLib];
+  expand(toNetlist(model, scopeOf(rootLibs).reg), '', '', '', null, 0, [], rootLibs, null);
 
   const nets = new Map();
   for (const c of comps) {
@@ -479,6 +519,7 @@ export function compileModel(flat, resolved = {}, opts = {}) {
   const motors = [];
   const igbtList = [];
   const num = (c, k) => { const x = c.params[k]; if (typeof x !== 'number') throw new Error(`fastsim: ${c.id}.${k} deve ser escalar`); return x; };
+  const optNum = (c, k) => (c.params[k] === undefined ? 0 : num(c, k));   // parâmetro opcional (ausente = 0 = "sem efeito")
 
   for (const c of comps.values()) {
     const t = c.type, id = c.id;
@@ -555,17 +596,40 @@ export function compileModel(flat, resolved = {}, opts = {}) {
         break;
       }
       case 'transformer': case 'transformer3': case 'transformer4': case 'transformer5': case 'transformer6': {
-        // Lm referido ao enrolamento 1; enrolamento k: Lk = ll_k + Lm (n_k/n_1)², Mjk = Lm n_j n_k / n_1² (acoplamento total do fluxo de magnetização)
         const nw = t === 'transformer' ? 2 : Number(t.slice(11));
         const pn = (k) => (nw === 2 ? (k === 1 ? ['p1', 'p2'] : ['s1', 's2']) : [`w${k}a`, `w${k}b`]);
-        const lm = num(c, 'lm'), n1 = num(c, 'n1'), rp = c.params.rpar ? num(c, 'rpar') : 1e9;
-        if (!(lm > 0) || !n1) throw new Error(`fastsim: ${id}: lm deve ser > 0 e n1 ≠ 0`);
+        const n1 = num(c, 'n1'), rp = c.params.rpar ? num(c, 'rpar') : 1e9, lm = num(c, 'lm');
+        if (!n1) throw new Error(`fastsim: ${id}: n1 deve ser ≠ 0`);
+        const allLl0 = Array.from({ length: nw }, (_, k) => num(c, `ll${k + 1}`)).every((x) => x === 0);
+        const im = String(c.params.ideal ?? 'auto').trim().toLowerCase();
+        if (!['auto', 'true', 'false', '1', '0'].includes(im)) throw new Error(`fastsim: ${id}: ideal deve ser 'auto', 'true' ou 'false'`);
+        const ideal = im === 'true' || im === '1' || (im === 'auto' && allLl0);
+        if (ideal) {
+          // Transformador ideal: restrições exatas v1/n1 = vk/nk e Σ nk ik = 0 (elementos XF entre o enrolamento 1 e cada k ≥ 2); sem estados.
+          // lm > 0 acrescenta a indutância de magnetização em paralelo ao enrolamento 1 (depois da resistência série r1); lm = 0: sem magnetização.
+          if (!allLl0) throw new Error(`fastsim: ${id}: ideal=true exige ll1..ll${nw} = 0 (dispersão: use ideal=false, ou um indutor externo em série)`);
+          if (!(lm >= 0)) throw new Error(`fastsim: ${id}: lm deve ser >= 0`);
+          const win = [];
+          for (let k = 1; k <= nw; k++) {
+            const nk = num(c, `n${k}`), rk = num(c, `r${k}`);
+            if (!nk) throw new Error(`fastsim: ${id}: n${k} deve ser ≠ 0`);
+            const [pa, pb] = pn(k);
+            let na = node(c, pa);
+            if (rk > 0) { E.elements.push({ id: `${id}_R${k}`, kind: 'R', a: na, b: `${id}.r${k}`, value: rk }); na = `${id}.r${k}`; }
+            win.push({ a: na, b: node(c, pb), n: nk });
+          }
+          if (lm > 0) E.elements.push({ id: `${id}_Lm`, kind: 'L', a: win[0].a, b: win[0].b, value: lm, i0: 0, rpar: rp });
+          for (let k = 2; k <= nw; k++) E.elements.push({ id: `${id}_X${k}`, kind: 'XF', a: win[0].a, b: win[0].b, sa: win[k - 1].a, sb: win[k - 1].b, ratio: win[0].n / win[k - 1].n });
+          break;
+        }
+        // Indutâncias acopladas: Lm referido ao enrolamento 1; enrolamento k: Lk = ll_k + Lm (n_k/n_1)², Mjk = Lm n_j n_k / n_1² (acoplamento total do fluxo de magnetização)
+        if (!(lm > 0)) throw new Error(`fastsim: ${id}: lm deve ser > 0 com ideal=false`);
         const nk = [];
         for (let k = 1; k <= nw; k++) {
           const n = num(c, `n${k}`), rk = num(c, `r${k}`);
           if (!n) throw new Error(`fastsim: ${id}: n${k} deve ser ≠ 0`);
           nk.push(n);
-          const lmk = lm * (n / n1) ** 2, llk = Math.max(num(c, `ll${k}`), 1e-4 * lmk);   // ll = 0 -> k ≈ 0,9999 (transformador quase ideal)
+          const lmk = lm * (n / n1) ** 2, llk = Math.max(num(c, `ll${k}`), 1e-4 * lmk);   // ll = 0 com ideal=false -> k ≈ 0,9999 (aproximação antiga, só para comparação)
           const [pa, pb] = pn(k);
           let na = node(c, pa);
           if (rk > 0) { E.elements.push({ id: `${id}_R${k}`, kind: 'R', a: na, b: `${id}.r${k}`, value: rk }); na = `${id}.r${k}`; }
@@ -584,19 +648,27 @@ export function compileModel(flat, resolved = {}, opts = {}) {
         if (t === 'induction_motor') {
           const mp = {};
           for (const k of ['Rs', 'Rr', 'Ls', 'Lr', 'Lm', 'p']) mp[k] = num(c, k);
+          mp.Rc = optNum(c, 'Rc');
           motor = createInductionMotor(mp); nph = 3;
         } else if (t === 'pmsm') {
-          motor = createPmsm({ Rs: num(c, 'Rs'), Ls: num(c, 'Ls'), lambda: num(c, 'lambda'), p: num(c, 'p'), theta0: num(c, 'theta0') * Math.PI / 180 }); nph = 3;
+          motor = createPmsm({ Rs: num(c, 'Rs'), Ls: optNum(c, 'Ls'), Ld: optNum(c, 'Ld'), Lq: optNum(c, 'Lq'), lambda: num(c, 'lambda'), p: num(c, 'p'), theta0: num(c, 'theta0') * Math.PI / 180, Rc: optNum(c, 'Rc') }); nph = 3;
         } else { motor = createDcMachine({ Ra: num(c, 'Ra'), La: num(c, 'La'), k: num(c, 'k') }); nph = 1; }
         for (let k = 0; k < nph; k++) addIn(E, { kind: 'none' });
         if (nph === 3) {
           nodes = { a: node(c, 'a'), b: node(c, 'b'), c: node(c, 'c') };
           E.elements.push(...motor.electricalElements(id, nodes, base, { rpar: c.params.rpar ? num(c, 'rpar') : undefined }));
         } else E.elements.push(...motor.electricalElements(id, { a: node(c, 'a'), b: node(c, 'b') }, base));
-        const iNames = (nph === 3 ? ['a', 'b', 'c'] : ['a']).map((ph) => `${id}.i${ph}`);
-        iNames.forEach((n, k) => E.probes.push({ id: n, type: 'i', element: motor.currentElements ? motor.currentElements(id)[k] : `${id}_L${['a', 'b', 'c'][k]}` }));
-        const m = { id, motor, base, iNames, wmSig: newSig(`${id}.w`, 1), teSig: newSig(`${id}.Te`, 1), ...(thetaSig.has(id) ? { thetaSig: thetaSig.get(id) } : {}) };
+        const phs = nph === 3 ? ['a', 'b', 'c'] : ['a'];
+        const cur = (k) => (motor.currentElements ? motor.currentElements(id)[k] : `${id}_L${phs[k]}`);   // corrente do ramo da máquina (fluxo e torque)
+        const iNames = phs.map((ph) => `${id}.i${ph}`);   // sinais `<id>.ia…`: corrente do terminal (igual à do ramo, salvo com perdas no ferro)
+        const term = motor.terminalElements ? motor.terminalElements(id) : null;
+        iNames.forEach((n, k) => E.probes.push({ id: n, type: 'i', element: term ? term[k] : cur(k) }));
+        const imNames = term ? phs.map((ph) => `${id}.im${ph}`) : iNames;
+        if (term) imNames.forEach((n, k) => E.probes.push({ id: n, type: 'i', element: cur(k) }));
+        const iron = motor.ironLoss ? { Rc: motor.ironLoss.Rc, vNames: motor.ironLoss.nodes(id).map((nd, k) => { const n = `${id}.vg${phs[k]}`; E.probes.push({ id: n, type: 'v', a: nd.a, b: nd.b }); return n; }) } : null;
+        const m = { id, motor, base, iNames, imNames, ...(iron ? { iron, pfeSig: newSig(`${id}.Pfe`, 1) } : {}), wmSig: newSig(`${id}.w`, 1), teSig: newSig(`${id}.Te`, 1), ...(thetaSig.has(id) ? { thetaSig: thetaSig.get(id) } : {}) };
         scalarSigs.push(m.wmSig, m.teSig);
+        if (iron) { scalarSigs.push(m.pfeSig); record([`${id}.Pfe`], m.pfeSig); }
         record([`${id}.w`], m.wmSig); record([`${id}.Te`], m.teSig);
         m.teInput = addIn(M, { kind: 'motorTe', m: motors.length });
         M.elements.push({ id: `${id}_T`, kind: 'I', a: '0', b: shaft, input: m.teInput });
@@ -644,7 +716,7 @@ export function compileModel(flat, resolved = {}, opts = {}) {
     plan.elec = {
       net: eNet, inputs: E.inputs, swSig: eNet.switchIds.map((id) => gates[id]),
       sensors: E.sensors.map((s) => ({ sig: s.sig, out: out(eNet, s.probe) })),
-      motors: motors.map((m) => ({ ...m, iOut: m.iNames.map((n) => out(eNet, n)) })),
+      motors: motors.map((m) => ({ ...m, iOut: m.imNames.map((n) => out(eNet, n)), ...(m.iron ? { pfeOut: m.iron.vNames.map((n) => out(eNet, n)) } : {}) })),
       igbts: igbtList.map((q) => ({ ...q, c: undefined, iOut: out(eNet, `${q.id}.i`), vOut: out(eNet, `${q.id}.v`), gate: eNet.switchIds.indexOf(q.id) })),
     };
   } else if (igbtList.length || motors.length) throw new Error('fastsim: IGBT/motor sem rede elétrica');

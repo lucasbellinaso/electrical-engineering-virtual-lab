@@ -235,3 +235,39 @@ Atalhos dos arquivos: **Ctrl+S** salva o netlist, **Ctrl+O** abre um arquivo e *
 
 
 **Padrões e celular.** A simulação padrão é no tempo (transitório); o ícone do ponto de operação é uma parábola com o ponto destacado. No celular, tocar num componente (ou rótulo de rede) mostra embaixo o botão *Propriedades*, que abre o inspetor sem pressão longa. O ponto de polaridade de R, C e L é pequeno e sólido.
+
+## Auto-layout (`assets/js/editor/auto-layout.js`)
+
+Módulo compartilhado e independente de domínio: `autoLayout({registry, netlist, previous, positions, options}) -> {document, stats, warnings}` gera (ou atualiza
+incrementalmente) um `eevl-editor-document` a partir de uma netlist (`{components:[{id,type,params,ports:{porta:rede}}]}`) e de um registro com descritores. O
+resultado é conferido com `computeNets`: a partição dos pinos tem de ser a da netlist (senão `Error`). Também exporta `GridRouter`, `layoutMetrics`
+(fios, junções, comprimento, curvas, cruzamentos) e `bodyOverlaps`. O adaptador do Fast Sim é `assets/js/fastsim/netlist-diagram.js`
+([FAST-SIM-TEXT.md](FAST-SIM-TEXT.md) seção 7).
+
+**Método.** Colocação: camadas da esquerda para a direita; arestas = redes de sinal (driver → consumidores) e, em cada grupo físico, a árvore de busca em largura a
+partir de uma fonte; ciclos (realimentação) são quebrados por DFS e a rede de volta recebe rótulos; colunas = caminho mais longo, linhas ordenadas e alinhadas pelos
+pinos dos vizinhos, tudo na grade de 10. Terra: um símbolo por pino. Rótulos (`net_label`/`th_label`, `goto`/`from`, achados no registro): redes de sinal para trás,
+mais longas que 420, ou que cruzariam mais de 2 fios; domínio sem rótulo (mecânico) sempre roteia. Incremental: componentes que existem em `previous` mantêm
+posição (`positions`, a seção `layout` do texto, vence), redes cujos pinos, posições e ligações não mudaram mantêm fios/junções/rótulos, só as demais são
+removidas e re-roteadas; componentes novos vão para o anel livre mais próximo dos vizinhos.
+
+**Reuso (inventário e decisão).** `schematic/layout.js` (`layoutElectrical`, vendor `layoutSchematic`): só R/L/C/V/I/D de dois terminais, lança nos demais tipos;
+não serve a blocos de sinal nem multiportas. `schematic/routing.js` (`routePair`/`routeNets`): A* em grade de visibilidade, par a par, sem cruzar nenhum outro fio,
+`null` na falha, sem junções. `view/wire-route.js` (`routeOrthogonal`): candidatos reto/L/Z com A* de reserva, cruza outros fios, par a par. O roteador do gerador de
+exemplos (`scripts/build-fastsim-examples.mjs`: A* em células de 10 px, penalidades de curva/cruzamento/proximidade, uma árvore por rede, junções nas ramificações,
+cruzamentos só perpendiculares em fio simples) é o único que lida com redes multipino e produz junções; foi **movido** para `GridRouter` (o gerador o importa e os
+JSON dos exemplos ficam byte a byte idênticos, `--check`). Padrão `router:'grid'`; `router:'pair'` liga os pinos de cada rede par a par com `routeOrthogonal` (reuso do
+roteador do editor). Métricas (`tests/fastsim-autolayout.test.mjs`, exemplos reconstruídos só da netlist, sem layout):
+
+| caso | roteador | comp. total | curvas | cruzamentos | tempo |
+|---|---|---|---|---|---|
+| inverter-motor (97 comp.) | grid | 6730 | 49 | 1 | 254 ms |
+| inverter-motor | pair | 6820 | 43 | 5 | 190 ms |
+| buck-submodel (20) | grid | 2020 | 17 | 1 | 47 ms |
+| buck-submodel | pair | 1942 | 18 | 3 | 28 ms |
+| 25 netlists aleatórias | grid | 26200 | 223 | 1 | |
+| 25 netlists aleatórias | pair | 25998 | 254 | 12 | |
+
+Ambos preservam a conectividade e não sobrepõem corpos; `grid` cruza muito menos (o `pair` admite cruzamentos) e gera junções, `pair` é um pouco mais rápido e
+curto. Limitações: sem otimização global de cruzamentos de colocação (heurística de baricentro); redes mecânicas longas não têm rótulo; pinos fora da grade de 10
+(`thyristor.g`) são ligados por um trecho extra ao longo da borda.

@@ -100,10 +100,11 @@ test('init do filho roda por instância com os parâmetros injetados; override �
   assert.equal(r.signals.pa.at(-1), 60); assert.equal(r.signals.pb.at(-1), 50);
 });
 
-test('funções duplicadas entre submodelos e ciclos são erros', () => {
+test('funções de mesmo nome em submodelos diferentes não colidem (prefixo da chave) e ciclos são erros', () => {
   const mk = (fn) => ({ format: 'eevl-fastsim-model', version: 1, name: 'x', scripts: { init: '', functions: `function [y, S] = ${fn}(u, t, S)\n y = u;\nend`, post: '' }, netlist: { components: [] } });
   const m = { format: 'eevl-fastsim-model', version: 1, name: 'p', submodels: { a: mk('same'), b: mk('same') }, netlist: { components: [{ id: 'A', type: 'a', params: {}, ports: {} }, { id: 'B', type: 'b', params: {}, ports: {} }] } };
-  assert.throws(() => flattenModel(m), /função 'same'/);
+  const fl = flattenModel(m);   // Fase 2: `same` vira `a__same` e `b__same` (docs/FAST-SIM.md seção 3)
+  assert.ok(/function \[y, S\] = a__same/.test(fl.scripts.functions) && /function \[y, S\] = b__same/.test(fl.scripts.functions));
   const cyc = { format: 'eevl-fastsim-model', version: 1, name: 'p', submodels: { a: { netlist: { components: [{ id: 'B', type: 'a', params: {}, ports: {} }] } } }, netlist: { components: [{ id: 'A', type: 'a', params: {}, ports: {} }] } };
   assert.throws(() => flattenModel(cyc), /ciclo/);
 });

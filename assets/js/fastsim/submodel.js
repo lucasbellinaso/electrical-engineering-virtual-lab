@@ -6,13 +6,14 @@
  */
 import { createRegistry, fromJSON, computeNets, portsOf, createDocument, endpointPosition, transformPoint, componentPorts, migrateAliases } from '../editor/document.js';
 import { fastsimDomain } from '../editor/domains/fastsim.js';
+import { tokenize } from '../script/lexer.js';
 
 export const SUB_PACKAGE_ID = 'fastsim-sub';
 export const SUB_PREFIX = 'sub.';
 export const KEY_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 const NAME_RE = KEY_RE;
 /** Parâmetros de texto literal (não são expressões do Script Studio); compartilhado por model.js e submodel.js. */
-export const STRING_PARAMS = new Set(['signs', 'op', 'fn', 'state', 'name', 'portKind', 'to', 'round', 'dtype', 'mode']);
+export const STRING_PARAMS = new Set(['signs', 'op', 'fn', 'state', 'name', 'portKind', 'to', 'round', 'dtype', 'mode', 'ideal']);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
@@ -179,11 +180,15 @@ export function reconcileDiagram(diagram, registry) {
   }
   return d;
 }
-/** reconcileDiagram aplicado ao diagrama do modelo e ao de cada submodelo (modifica `model` in place). */
-export function reconcileModel(model) {
-  const registry = createFastsimRegistry(model.submodels ?? {});
+/** reconcileDiagram aplicado ao diagrama do modelo e ao de cada submodelo, recursivamente (cada submodelo vê a sua biblioteca, depois a dos pais; modifica `model` in place). */
+export function reconcileModel(model, outer = {}) {
+  const lib = { ...outer, ...(model.submodels ?? {}) };
+  const registry = createFastsimRegistry(lib);
   if (model.diagram) model.diagram = reconcileDiagram(model.diagram, registry);
-  for (const sub of Object.values(model.submodels ?? {})) if (sub.diagram) sub.diagram = reconcileDiagram(sub.diagram, registry);
+  for (const sub of Object.values(model.submodels ?? {})) {
+    if (sub.submodels && Object.keys(sub.submodels).length) reconcileModel(sub, lib);
+    else if (sub.diagram) sub.diagram = reconcileDiagram(sub.diagram, registry);
+  }
   return model;
 }
 
@@ -366,6 +371,30 @@ export function functionNames(text) {
   const out = [];
   for (const m of String(text ?? '').matchAll(/^[ \t]*function\b[^\n=(]*=?\s*([A-Za-z_]\w*)\s*\(/gm)) out.push(m[1]);
   return out;
+}
+
+/**
+ * Renomeia, no código-fonte de um texto de funções, as **chamadas, definições e referências `@nome`** de funções (`map`: nome antigo -> novo), usando o
+ * lexer do Script Studio: só tokens de identificador mudam, então strings, comentários, números e a posição das linhas ficam intactos. Não renomeia campos
+ * (`s.nome`, token logo após um ponto sem espaço). Texto com erro léxico volta inalterado (o compilador relata o erro depois). Limitação: nomes citados
+ * dentro de strings (p. ex. `feval('nome', ...)`) não são reescritos.
+ * @param {string} text @param {Map<string,string>|Record<string,string>} map @returns {string}
+ */
+export function renameFunctions(text, map) {
+  const m = map instanceof Map ? map : new Map(Object.entries(map));
+  const src = String(text ?? '');
+  if (!m.size || !src) return src;
+  const { tokens, errors } = tokenize(src);
+  if (errors?.length) return src;
+  let out = '', pos = 0;
+  tokens.forEach((t, i) => {
+    if (t.type !== 'ident' || !m.has(t.value)) return;
+    const prev = tokens[i - 1];
+    if (prev && prev.type === 'op' && prev.value === '.' && !prev.virtual && prev.end === t.start && !(tokens[i - 2]?.type === 'num')) return;   // campo de estrutura
+    out += src.slice(pos, t.start) + m.get(t.value);
+    pos = t.end;
+  });
+  return out + src.slice(pos);
 }
 
 /**
