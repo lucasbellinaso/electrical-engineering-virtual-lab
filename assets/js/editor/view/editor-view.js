@@ -218,6 +218,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     for (const d of doc.connectionDots()) gJunctions.append(S('circle', {class: 'eev-junction', cx: d.x, cy: d.y, r: 3.5, 'data-kind': d.kind}));
     // pins: only unconnected ones, plus every pin in wire mode and the pins under the pointer
     const connected = doc.connectedPorts(), showAll = tool === 'wire' || !!wiring;
+    // pin marks drawn by the symbols (data-pin) disappear once the pin is connected: a connected pin shows no ball
+    for (const m of gComps.querySelectorAll('[data-pin]')) { const owner = m.closest('[data-id]'); if (owner && connected.has(owner.getAttribute('data-id') + '.' + m.getAttribute('data-pin'))) m.setAttribute('visibility', 'hidden'); }
     for (const p of ports) {
       const key = p.componentId + '.' + p.portId, isConn = connected.has(key);
       const isHover = hoverPort && hoverPort.componentId === p.componentId && hoverPort.portId === p.portId;
