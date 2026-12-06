@@ -41,7 +41,7 @@ const LONG_PRESS_MS = 550;
  * symbolRenderer(component) -> {node: SVGElement (fresh, local coords), bbox:{x,y,w,h}, valueText?}
  * i18n: {t(key, params?)}. Returns the view API (see docs/API.md).
  */
-export function createEditorView(container, {doc, stack, registry = doc.registry, symbolRenderer, i18n, grid = 10, numbers, paramActive, onMessage, onSelection, insertParams, menuExtras} = {}) {
+export function createEditorView(container, {doc, stack, registry = doc.registry, symbolRenderer, i18n, grid = 10, numbers, paramActive, onMessage, onSelection, insertParams, menuExtras, wireInfo} = {}) {
   if (!container || !doc || !stack || typeof symbolRenderer !== 'function' || !i18n) throw new TypeError('createEditorView: container, doc, stack, symbolRenderer and i18n are required');
   const t = (k, p) => i18n.t(k, p);
   const id = ++uid;
@@ -212,7 +212,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     }
     scene.labels = obstacles.rects.filter((r) => r.label);
     for (const w of wires) {
-      gWires.append(S('path', {class: 'eev-wire' + (selection.has(keyW(w.id)) ? ' eev-selected' : ''), 'data-id': w.id, d: hopPathData(w.points, wires.filter((o) => o !== w).map((o) => o.points)),
+      gWires.append(S('path', {class: 'eev-wire' + (selection.has(keyW(w.id)) ? ' eev-selected' : ''), 'data-id': w.id, ...(wireInfo?.(w.id) ?? {}), d: hopPathData(w.points, wires.filter((o) => o !== w).map((o) => o.points)),
         fill: 'none', role: 'img', 'aria-label': t('aria.wire', {id: w.id})}));
     }
     for (const d of doc.connectionDots()) gJunctions.append(S('circle', {class: 'eev-junction', cx: d.x, cy: d.y, r: 3.5, 'data-kind': d.kind}));

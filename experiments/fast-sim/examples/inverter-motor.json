@@ -166,7 +166,8 @@
         "rotation": 90,
         "mirror": false,
         "params": {
-          "V": "Vdc"
+          "V": "Vdc",
+          "measure": ""
         }
       },
       {
@@ -294,7 +295,8 @@
         "params": {
           "L": "Lf",
           "i0": "0",
-          "rpar": "1e6"
+          "rpar": "1e6",
+          "measure": ""
         }
       },
       {
@@ -308,7 +310,8 @@
         "rotation": 0,
         "mirror": false,
         "params": {
-          "R": "Rf"
+          "R": "Rf",
+          "measure": ""
         }
       },
       {
@@ -426,7 +429,8 @@
         "params": {
           "L": "Lf",
           "i0": "0",
-          "rpar": "1e6"
+          "rpar": "1e6",
+          "measure": ""
         }
       },
       {
@@ -440,7 +444,8 @@
         "rotation": 0,
         "mirror": false,
         "params": {
-          "R": "Rf"
+          "R": "Rf",
+          "measure": ""
         }
       },
       {
@@ -558,7 +563,8 @@
         "params": {
           "L": "Lf",
           "i0": "0",
-          "rpar": "1e6"
+          "rpar": "1e6",
+          "measure": ""
         }
       },
       {
@@ -572,7 +578,8 @@
         "rotation": 0,
         "mirror": false,
         "params": {
-          "R": "Rf"
+          "R": "Rf",
+          "measure": ""
         }
       },
       {
@@ -636,7 +643,8 @@
         "params": {
           "Rth": "Rth_hs",
           "Cth": "Cth_hs",
-          "Tamb": "Tamb"
+          "Tamb": "Tamb",
+          "measure": ""
         }
       },
       {
@@ -923,7 +931,8 @@
         "rotation": 0,
         "mirror": false,
         "params": {
-          "name": "Tcase"
+          "name": "Tcase",
+          "measure": ""
         }
       },
       {
@@ -937,7 +946,8 @@
         "rotation": 0,
         "mirror": false,
         "params": {
-          "name": "Tcase"
+          "name": "Tcase",
+          "measure": ""
         }
       },
       {
@@ -1049,7 +1059,8 @@
         "rotation": 0,
         "mirror": false,
         "params": {
-          "name": "Tcase"
+          "name": "Tcase",
+          "measure": ""
         }
       },
       {
@@ -1063,7 +1074,8 @@
         "rotation": 0,
         "mirror": false,
         "params": {
-          "name": "Tcase"
+          "name": "Tcase",
+          "measure": ""
         }
       },
       {
@@ -1161,7 +1173,8 @@
         "rotation": 0,
         "mirror": false,
         "params": {
-          "name": "Tcase"
+          "name": "Tcase",
+          "measure": ""
         }
       },
       {
@@ -1175,7 +1188,8 @@
         "rotation": 0,
         "mirror": false,
         "params": {
-          "name": "Tcase"
+          "name": "Tcase",
+          "measure": ""
         }
       },
       {
@@ -1301,7 +1315,8 @@
         "rotation": 0,
         "mirror": false,
         "params": {
-          "name": "Tcase"
+          "name": "Tcase",
+          "measure": ""
         }
       },
       {

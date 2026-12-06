@@ -1,0 +1,57 @@
+import test from 'node:test';
+import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import assert from 'node:assert/strict';
+import { toNetlist } from '../assets/js/fastsim/model.js';
+import { createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
+import { fromJSON } from '../assets/js/editor/document.js';
+import { runModel } from '../assets/js/fastsim/runner.js';
+
+const dir = mkdtempSync(join(tmpdir(), 'eevl-fssig-'));
+let seq = 0;
+const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+test.after(() => rmSync(dir, { recursive: true, force: true }));
+const reg = createFastsimRegistry();
+function diagram(comps) {
+  const cs = comps.map(([id, type, x, y, params = {}]) => {
+    const d = reg.getType(type);
+    return { id, type, domainId: d.domainId, position: { x, y }, rotation: 0, mirror: false, params: { ...Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default])), ...params } };
+  });
+  return fromJSON({ format: 'eevl-editor-document', version: 4, domain: 'fastsim', components: cs, junctions: [], wires: [], meta: {}, counters: { component: {}, wire: 0, junction: 0 } }, reg).toJSON();
+}
+const net = (comps) => () => toNetlist({ diagram: diagram(comps) });
+
+test('labels: from without goto, duplicate goto and a name used in two kinds are errors', () => {
+  assert.throws(net([['F', 'from', 0, 0, { name: 'a' }]]), /from "a" sem goto/);
+  assert.throws(net([['G1', 'goto', 0, 0, { name: 'a' }], ['G2', 'goto', 0, 100, { name: 'a' }]]), /mais de um goto/);
+  assert.throws(net([['G1', 'goto', 0, 0, { name: 'a' }], ['N', 'net_label', 0, 100, { name: 'a' }]]), /tipos diferentes/);
+  assert.doesNotThrow(net([['G1', 'goto', 0, 0, { name: 'a' }], ['F', 'from', 0, 100, { name: 'a' }]]));
+});
+
+test('runModel returns the dtype and width of each driven signal (editor wire colours)', async () => {
+  const r = await runModel({ format: 'eevl-fastsim-model', version: 1, name: 'x', simulation: { tStop: 0.001, dt: 1e-4 }, scripts: { init: '' },
+    netlist: { components: [{ id: 'C', type: 'constant', params: { value: '[1 2]' }, ports: { y: 'a' } }, { id: 'P', type: 'probe', params: { name: 'p' }, ports: { u: 'a' } }] } }, {}, { loader });
+  assert.equal(r.sigInfo['C.y'].width, 2);
+  assert.equal(r.sigInfo['C.y'].dtype, 'real');
+});
+
+test('measure option: V_<id> and I_<id> of a component (first to second terminal), meters stay hidden', async () => {
+  const r = await runModel({ format: 'eevl-fastsim-model', version: 1, name: 'x', simulation: { tStop: 1e-3, dt: 1e-6 }, scripts: { init: '' },
+    netlist: { components: [{ id: 'V1', type: 'vdc', params: { V: '10' }, ports: { p: 'a', n: '0' } }, { id: 'R1', type: 'resistor', params: { R: '100', measure: 'vi' }, ports: { p: 'a', n: 'b' } },
+      { id: 'R2', type: 'resistor', params: { R: '100' }, ports: { p: 'b', n: '0' } }, { id: 'G', type: 'ground', params: {}, ports: { p: '0' } }] } }, {}, { loader });
+  const last = (v) => v[v.length - 1];
+  assert.ok(Math.abs(last(r.signals.V_R1) - 5) < 1e-9);
+  assert.ok(Math.abs(last(r.signals.I_R1) - 0.05) < 1e-9);
+  assert.deepEqual(Object.keys(r.signals).filter((k) => k.startsWith('__m')), []);
+});
+
+test('sum over=elements adds the elements of one vector input (sign applies to the result)', async () => {
+  const mk = (signs) => ({ format: 'eevl-fastsim-model', version: 1, name: 'x', simulation: { tStop: 1e-3, dt: 1e-4 }, scripts: { init: '' },
+    netlist: { components: [{ id: 'C', type: 'constant', params: { value: '[1 2 3]' }, ports: { y: 'a' } }, { id: 'S', type: 'sum', params: { signs, over: 'elements' }, ports: { u1: 'a', y: 'b' } }, { id: 'P', type: 'probe', params: { name: 'p' }, ports: { u: 'b' } }] } });
+  const r = await runModel(mk('+'), {}, { loader });
+  assert.equal(r.signals.p[r.signals.p.length - 1], 6);
+  const q = await runModel(mk('-'), {}, { loader });
+  assert.equal(q.signals.p[q.signals.p.length - 1], -6);
+});

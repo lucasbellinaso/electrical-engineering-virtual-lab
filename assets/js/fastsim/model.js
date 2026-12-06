@@ -75,6 +75,29 @@ const normComp = (c) => {
   const n = alias ? normalizeComponent(c) : { ...c };
   return { id: String(n.id), type: n.type, params: { ...(n.params ?? {}) }, ports: n.ports ? { ...n.ports } : {} };
 };
+/**
+ * Net labels join nets by name, and only within the same kind (electrical `net_label`, thermal `th_label`, signal `goto`/`from`): a single label type does not cross kinds,
+ * so a name used with two kinds, a `from` without `goto`, or two `goto` with the same name is a wiring mistake and an error here instead of a silently open net.
+ */
+function checkLabels(state) {
+  const KIND = { net_label: 'electrical', netlabel: 'electrical', th_label: 'thermal', goto: 'signal', from: 'signal' };
+  const byName = new Map();
+  for (const c of state.components) {
+    if (!LABEL_TYPES.includes(c.type)) continue;
+    const name = c.params?.name;
+    if (typeof name !== 'string' || !name) continue;
+    if (!byName.has(name)) byName.set(name, []);
+    byName.get(name).push(c);
+  }
+  for (const [name, list] of byName) {
+    const kinds = new Set(list.map((c) => KIND[c.type]));
+    if (kinds.size > 1) throw new Error(`fastsim: rótulo "${name}" usado em tipos diferentes (${[...kinds].join(', ')}): ${list.map((c) => `${c.id} (${c.type})`).join(', ')}; rótulos só ligam redes do mesmo tipo`);
+    const gotos = list.filter((c) => c.type === 'goto'), froms = list.filter((c) => c.type === 'from');
+    if (gotos.length > 1) throw new Error(`fastsim: rótulo de sinal "${name}" tem mais de um goto (${gotos.map((c) => c.id).join(', ')}); só um goto pode produzir o sinal`);
+    if (froms.length && !gotos.length) throw new Error(`fastsim: ${froms.map((c) => c.id).join(', ')}: from "${name}" sem goto correspondente`);
+  }
+}
+
 /** model -> {components:[{id,type,params,ports:{porta:rede}}]} (diagrama do editor ou netlist). `lib` (submodelos) permite instâncias `sub.<chave>` no diagrama. */
 export function toNetlist(model, lib) {
   if (isObj(model.netlist)) {
@@ -85,6 +108,7 @@ export function toNetlist(model, lib) {
   const reg = lib && typeof lib.getType === 'function' ? lib : lib && Object.keys(lib).length ? createFastsimRegistry(lib) : registry;
   const { state } = fromJSON(model.diagram, reg);
   const nets = computeNets(state, reg);
+  checkLabels(state);
   const comps = state.components.filter((c) => !LABEL_TYPES.includes(c.type)).map((c) => normalizeComponent({ id: c.id, type: c.type, params: c.params }));   // net labels only name nets
   const out = comps.map((c) => ({ id: c.id, type: c.type, params: { ...c.params }, ports: {} }));
   const byId = new Map(out.map((c) => [c.id, c]));
@@ -338,13 +362,53 @@ function tableOf(c, xKey, yKey, scriptHost) {
 }
 
 /**
+ * Medidas nos componentes (parâmetro `measure`, como as sondas V/I das propriedades do editor SPICE): `v` tensão entre os terminais (primeiro menos segundo) -> `V_<id>`;
+ * `i` corrente do primeiro para o segundo terminal, lida por um amperímetro inserido em série no primeiro terminal -> `I_<id>`; `w` velocidade e `T` temperatura do primeiro
+ * terminal -> `W_<id>` / `T_<id>`. Sensores e blocos `probe` sintéticos, sem alterar o diagrama. Retorna o modelo achatado novo ou null (nada a medir).
+ */
+function withMeasures(flat, warnings) {
+  if (!flat.components.some((c) => typeof c.params?.measure === 'string' && c.params.measure)) return null;
+  const extra = [], seen = new Set(flat.components.map((c) => c.id));
+  const safe = (id) => String(id).replace(/[^A-Za-z0-9_]/g, '_');
+  const comps = flat.components.map((c) => {
+    const m = typeof c.params?.measure === 'string' ? c.params.measure : '';
+    if (!m) return c;
+    let specs;
+    try { specs = portSpecs(c.type, { ...defaultParams(c.type), ...c.params }); } catch { return c; }
+    const p1 = specs[0]?.id, p2 = specs[1]?.id, n1 = c.ports[p1], n2 = c.ports[p2];
+    const tag = safe(c.id), add = (comp) => { if (seen.has(comp.id)) return false; seen.add(comp.id); extra.push(comp); return true; };
+    const rec = (kind, net) => add({ id: `__m${kind}_${tag}`, type: 'probe', params: { name: `${kind}_${tag}` }, ports: { u: net } });
+    if (n1 === undefined) { warnings.push(`medida ${c.id}: terminal ${p1} não conectado`); return c; }
+    let out = c;
+    if (m.includes('v')) {
+      if (n2 === undefined) warnings.push(`medida ${c.id}: terminal ${p2} não conectado`);
+      else { add({ id: `__mvm_${tag}`, type: 'voltmeter', params: {}, ports: { p: n1, n: n2, v: `__m_v_${tag}` } }); rec('V', `__m_v_${tag}`); }
+    }
+    if (m.includes('i')) {
+      const mid = `__m_n_${tag}`;
+      add({ id: `__mam_${tag}`, type: 'ammeter', params: {}, ports: { p: n1, n: mid, i: `__m_i_${tag}` } });
+      rec('I', `__m_i_${tag}`);
+      out = { ...c, ports: { ...c.ports, [p1]: mid } };
+    }
+    if (m === 'w') { add({ id: `__msw_${tag}`, type: 'speed_sensor', params: {}, ports: { p: n1, w: `__m_w_${tag}` } }); rec('W', `__m_w_${tag}`); }
+    if (m === 'T') { add({ id: `__mst_${tag}`, type: 'temp_sensor', params: {}, ports: { p: n1, T: `__m_t_${tag}` } }); rec('T', `__m_t_${tag}`); }
+    return out;
+  });
+  const nets = [...(flat.nets ?? [])], known = new Set(nets.map((n) => n.id));
+  for (const c of extra) for (const n of Object.values(c.ports)) if (!known.has(n)) { known.add(n); nets.push({ id: n, ports: [] }); }
+  return { ...flat, components: [...comps, ...extra], nets };
+}
+
+/**
  * Sondas de fio (`model.probes: [{net, name}]`, docs/FAST-SIM.md seção 13): cada uma vira um sensor sintético na rede, sem alterar o diagrama.
  * `net` é `Componente.porta` (qualquer porta da rede) ou o nome de uma rede da netlist; o domínio da rede decide o sensor:
  * elétrica -> `vprobe` (tensão em relação à rede 0), mecânica -> `speed_sensor`, térmica -> `temp_sensor`, sinal -> bloco `probe`.
  * Sondas inválidas, repetidas ou de rede inexistente viram aviso. @returns {{flat:object, warnings:string[]}}
  */
-export function withProbes(flat) {
+export function withProbes(flat) {   // eslint-disable-line no-param-reassign
   const list = flat.probes ?? [], warnings = [];
+  const mres = withMeasures(flat, warnings);
+  if (mres) flat = mres;
   if (!list.length) return { flat, warnings };
   const extra = [], used = new Set(flat.components.map((c) => c.id)), names = new Set();
   const netOfPort = (ref) => {
@@ -767,6 +831,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const out = (net, probe) => net.outputIndex(probe);
   const plan = {
     name: flat.name, warnings, sim, signals, blocks: sorted, records,
+    sigInfo: Object.fromEntries(signals.filter((s) => s.width !== undefined).map((s) => [s.name, { width: s.width, dtype: s.dtype ?? 'real' }])),   // por nome do sinal (`bloco.porta` do driver): o editor colore os fios
     elec: null, mech: null, therm: null,
   };
   if (eNet) {

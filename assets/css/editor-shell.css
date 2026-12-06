@@ -362,3 +362,11 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .eev-tab-x:hover{background:var(--line)}
 .eev-tab:focus-visible,.eev-tab-x:focus-visible{outline-offset:-3px}
 .eev-tab-name{max-width:24ch;overflow:hidden;text-overflow:ellipsis}
+
+/* Fast Sim wire colours: physical domain, or signal dtype after a run; vectors (width > 1) are thicker */
+.eev-wire[data-dom=electrical]{color:#c0392b}.eev-wire[data-dom=mechanical]{color:#2e8b57}.eev-wire[data-dom=thermal]{color:#d2691e}
+.eev-wire[data-sig=real]{color:#1d5fd1}.eev-wire[data-sig=bool]{color:#8e44ad}.eev-wire[data-sig=int]{color:#a0680a}.eev-wire[data-sig=complex]{color:#00897b}
+[data-theme=dark] .eev-wire[data-dom=electrical]{color:#ff8a7a}[data-theme=dark] .eev-wire[data-dom=mechanical]{color:#6fd49a}[data-theme=dark] .eev-wire[data-dom=thermal]{color:#ffab70}
+[data-theme=dark] .eev-wire[data-sig=real]{color:#7fb0ff}[data-theme=dark] .eev-wire[data-sig=bool]{color:#cf9bef}[data-theme=dark] .eev-wire[data-sig=int]{color:#f0c060}[data-theme=dark] .eev-wire[data-sig=complex]{color:#5fd6c8}
+.eev-wire[data-vec]{stroke-width:3.2}
+.eev-wire.eev-selected[data-dom],.eev-wire.eev-selected[data-sig]{color:var(--blue)}.eev-wire.eev-selected[data-vec]{stroke-width:4}

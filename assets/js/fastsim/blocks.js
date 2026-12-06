@@ -170,6 +170,10 @@ BLOCKS.sum = {
   widths: (p, inW, c) => {
     const signs = String(p.signs ?? '++');
     if (!/^[+-]+$/.test(signs)) throw new Error(`fastsim: ${c.id}: signs inválido '${signs}'`);
+    if (p.over === 'elements') {   // vector sum: one input, y = ± the sum of its elements (scalar)
+      if (signs.length !== 1) throw new Error(`fastsim: ${c.id}: soma dos elementos (over=elements) exige um único sinal em signs`);
+      return inW[0] === undefined ? null : [1];
+    }
     const w = bwidth(inW.slice(0, signs.length), signs.length, c.id);
     return w === null ? null : [w];
   },
@@ -177,10 +181,16 @@ BLOCKS.sum = {
   complex: true,
   init: (p, c) => {
     const sg = Float64Array.from([...String(p.signs ?? '++')].map((ch) => (ch === '-' ? -1 : 1)));
-    return { sg, cxIn: sg.map((_, k) => isCx(c.inT?.[k])), cxOut: isCx(c.outT?.[0]), sc: sg.map((_, k) => c.inW[k] === 1) };
+    return { sg, cxIn: sg.map((_, k) => isCx(c.inT?.[k])), cxOut: isCx(c.outT?.[0]), sc: sg.map((_, k) => c.inW[k] === 1), elems: p.over === 'elements' };
   },
   output: (s, ins, outs) => {
     const y = outs[0];
+    if (s.elems) {
+      const u = ins[0], g = s.sg[0];
+      if (s.cxOut) { let a = 0, b = 0; for (let i = 0; i < u.length; i += 2) { a += u[i]; b += u[i + 1]; } y[0] = g * a; y[1] = g * b; }
+      else { let a = 0; for (let i = 0; i < u.length; i++) a += u[i]; y[0] = g * a; }
+      return;
+    }
     if (s.cxOut) {
       y.fill(0);
       const w = y.length / 2;
