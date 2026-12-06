@@ -347,3 +347,18 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-measures table{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
 .ce-measures th,.ce-measures td{padding:2px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 .ce-measures td.ce-err{white-space:normal;max-width:24ch}
+
+/* Project tabs (assets/js/ui/doc-tabs.js): same look as the Script Studio file tabs; the bar is hidden with a single project */
+.eev-tabbar{display:flex;align-items:stretch;min-width:0;overflow-x:auto;scrollbar-width:thin;border-bottom:1px solid var(--line);background:var(--soft);flex:none}
+.eev-tabbar[hidden]{display:none}
+.eev-tab-wrap{flex:none;display:inline-flex;align-items:stretch;min-height:34px;border-right:1px solid var(--line);border-bottom:3px solid transparent;background:transparent}
+.eev-tab-wrap.is-active{background:var(--paper);border-bottom-color:var(--blue)}
+.eev-tab-wrap:hover{background:var(--blue-soft)}
+.eev-tab{display:inline-flex;align-items:center;gap:6px;padding:4px 12px 4px 14px;border:0;background:transparent;color:var(--ink);font-size:13px;white-space:nowrap}
+.eev-tab-wrap.is-active .eev-tab{font-weight:700}
+.eev-tab-mod{font-style:normal;color:#b45c00}
+:root[data-theme=dark] .eev-tab-mod{color:#f0b070}
+.eev-tab-x{align-self:center;width:24px;height:24px;margin:0 6px 0 0;padding:0;border:0;border-radius:4px;background:transparent;color:var(--ink);font-size:16px;line-height:1}
+.eev-tab-x:hover{background:var(--line)}
+.eev-tab:focus-visible,.eev-tab-x:focus-visible{outline-offset:-3px}
+.eev-tab-name{max-width:24ch;overflow:hidden;text-overflow:ellipsis}

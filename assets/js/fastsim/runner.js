@@ -122,7 +122,8 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
       stateVars.push(sName); lines.push(`fss_${stateVars.length - 1} = ${e};`);
     }
     const label = sc.tag ? `init (${sc.tag.replace(/\/$/, '')})` : 'init';
-    const src = `${sc.init ?? ''}\n${lines.join('\n')}\n`;
+    // the root init also sees the `functions` script (appended, so error lines of the init stay put): linearization/design can call the plant functions
+    const src = `${sc.init ?? ''}\n${lines.join('\n')}\n${sc.tag === '' ? flat.scripts.functions ?? '' : ''}\n`;
     const ci = compileScript(src, { knownVariables: Object.keys(inputs), name: label });
     if (!ci.ok) throw new Error(fmtErrors(label, ci.errors));
     const ri = await runMain(await loadModule(ci.code, { loader }), createScriptContext(), { inputs });

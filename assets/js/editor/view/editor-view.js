@@ -7,7 +7,7 @@ import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, unionBox,
   rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect} from './geometry.js?v=1.1.138';
 import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize, layoutLabelLines, layoutLabelSlots} from './interaction.js?v=1.1.138';
-import {simplifyPath, locateOnPath} from '../wire-geometry.js?v=1.1.138';
+import {simplifyPath, locateOnPath, hopPathData} from '../wire-geometry.js?v=1.1.138';
 import {keyToAction, NUDGE} from './keymap.js?v=1.1.138';
 import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.138';
 import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked} from './wire-route.js?v=1.1.138';
@@ -212,7 +212,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     }
     scene.labels = obstacles.rects.filter((r) => r.label);
     for (const w of wires) {
-      gWires.append(S('polyline', {class: 'eev-wire' + (selection.has(keyW(w.id)) ? ' eev-selected' : ''), 'data-id': w.id, points: w.points.map((p) => `${p.x},${p.y}`).join(' '),
+      gWires.append(S('path', {class: 'eev-wire' + (selection.has(keyW(w.id)) ? ' eev-selected' : ''), 'data-id': w.id, d: hopPathData(w.points, wires.filter((o) => o !== w).map((o) => o.points)),
         fill: 'none', role: 'img', 'aria-label': t('aria.wire', {id: w.id})}));
     }
     for (const d of doc.connectionDots()) gJunctions.append(S('circle', {class: 'eev-junction', cx: d.x, cy: d.y, r: 3.5, 'data-kind': d.kind}));
@@ -221,7 +221,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     for (const p of ports) {
       const key = p.componentId + '.' + p.portId, isConn = connected.has(key);
       const isHover = hoverPort && hoverPort.componentId === p.componentId && hoverPort.portId === p.portId;
-      if (isConn && !showAll && !isHover && hoverComp !== p.componentId) continue;
+      if (isConn && !isHover) continue;   // a connected pin shows no ball (black dots mark >= 3 connections, see connectionDots); only the pin under the pointer is highlighted
       gPorts.append(S('circle', {class: 'eev-port' + (isConn ? ' eev-wired' : '') + (isHover ? ' eev-hover' : '') + (showAll ? ' eev-armed' : ''),
         cx: p.x, cy: p.y, r: isHover ? 5 : showAll ? 4 : 3, 'data-port': key}));
     }

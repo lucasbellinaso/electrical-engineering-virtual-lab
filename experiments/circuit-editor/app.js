@@ -1,6 +1,6 @@
 // EEVL circuit editor (experimental page): palette + canvas + inspector + editable netlist (two-way sync) + operating point.
 // Wires the generic editor (assets/js/editor/) to the analog domain package. No eval, no innerHTML.
-import {createRegistry, createDocument} from '../../assets/js/editor/document.js?v=1.1.138';
+import {createRegistry, createDocument, fromJSON} from '../../assets/js/editor/document.js?v=1.1.138';
 import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.138';
 import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.138';
 import {EXAMPLES} from './examples.js?v=1.1.138';
@@ -14,6 +14,7 @@ import {metersOf, meterValues, readingText} from '../../assets/js/circuits/meter
 import {createCircuitAnalysisExecution} from '../../assets/js/circuits/analysis-execution.js';
 import {initShell} from '../../assets/js/ui/editor-shell.js?v=1.1.138';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.138';
+import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.138';
 import {initSimulation} from './simulation.js?v=1.1.138';
 import {initNetlistPanel} from './netlist-panel.js?v=1.1.138';
 import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.138';
@@ -226,6 +227,9 @@ function saveNetlistFile() {
 }
 /** Opens netlist text as ONE undoable change; with errors the circuit stays as it was. Returns {ok, message?}. */
 function openNetlistText(text, name = 'netlist.cir') {
+  return projectTabs.open({name: name.replace(/\.(cir|net|asc|sp|txt)$/i, ''), load: () => openNetlistTextHere(text, name)});
+}
+function openNetlistTextHere(text, name) {
   if (new Blob([text]).size > FILE_MAX_BYTES) { const message = tr('fileOpenTooBig', {kb: FILE_MAX_BYTES / 1024}); saying(tr('fileOpenError', {name, message})); return {ok: false, message}; }
   let conversionWarnings = [];
   if (/\.asc$/i.test(name)) {
@@ -274,6 +278,19 @@ function exportSvgFile() {
   const name = fileStem() + '.svg'; download(name, 'image/svg+xml', svg); saying(tr('fileExported', {name}));
 }
 
+// ---------- project tabs (assets/js/ui/doc-tabs.js): one snapshot of the schematic per open project ----------
+let projectTabs;
+function makeProjectTabs() {
+  return createDocTabs({host: $('#doc-tabs'), tr,
+    capture: () => ({doc: doc.toJSON(), type: $('#sim-type')?.value}),
+    restore: (snap) => {
+      stack.applyState(fromJSON(snap.doc, registry).state, tr('exampleOpenUndo')); stack.clearHistory();
+      netlistPanel?.refreshFromDoc(); view.fit();
+      const t = $('#sim-type'); if (t && snap.type) { t.value = snap.type; t.dispatchEvent(new Event('change')); }
+    },
+    isPristine: () => !doc.state.components.length});
+}
+
 // ---------- example library ----------
 function fillExamples() {
   const sel = $('#example-select'); sel.replaceChildren(el('option', {value: ''}, tr('examples')), ...EXAMPLES.map((e) => el('option', {value: e.id}, tr('ex.' + e.id))));
@@ -281,6 +298,9 @@ function fillExamples() {
 }
 function openExample(id) {
   const ex = EXAMPLES.find((e) => e.id === id); if (!ex) return {ok: false};
+  return projectTabs.open({name: tr('ex.' + id), load: () => openExampleHere(ex)});
+}
+function openExampleHere(ex) {
   const r = applyNetlistText(stack, ex.text, {keepNodeNames: true, label: tr('exampleOpenUndo')});
   if (r.ok) { view.fit(); view.svg.focus({preventScroll: true}); const t = $('#sim-type'); if (t) { t.value = ex.analysis; t.dispatchEvent(new Event('change')); } }
   return {ok: r.ok};
@@ -313,7 +333,7 @@ async function boot() {
   $('#theme').value = theme; applyTheme(theme);
   system.addEventListener('change', () => { if (theme === 'auto') applyTheme(theme); });
   $('#theme').addEventListener('change', (e) => { theme = e.target.value; store.set('eevl-theme', theme); applyTheme(theme); results?.redraw(); });
-  addButtonIcons(); translateStatic(); fillExamples();
+  addButtonIcons(); translateStatic(); fillExamples(); projectTabs = makeProjectTabs();
 
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: analogViewAdapter.symbolRenderer, i18n,
     numbers: analogViewAdapter.numbers, paramActive: analogViewAdapter.paramActive, grid: 10,
@@ -370,7 +390,7 @@ async function boot() {
     buildCircuit: (kind) => { try { return buildNetlist(doc, kind === 'dc' ? {analysis: 'op', probes: true} : {probes: true}).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
     nodeLabel: (node) => displayNodeName(netlistNodeNames(lastNetlist ?? ''), node)});
   $('#palette-search').addEventListener('input', filterPalette);
-  stack.subscribe(() => { trackVgndStyle(); updateNetlist(); syncHistoryButtons(); clearOperatingPoint(); results.clear(); results.refresh(); });
+  stack.subscribe(() => { projectTabs.markDirty(); trackVgndStyle(); updateNetlist(); syncHistoryButtons(); clearOperatingPoint(); results.clear(); results.refresh(); });
 
   $('#language').addEventListener('change', (e) => {
     lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); buildPalette(); view.refresh(); updateNetlist(); netlistPanel.refreshLabels(); folder.refreshLabels(); results.redraw();

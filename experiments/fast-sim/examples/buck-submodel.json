@@ -215,6 +215,7 @@
           "state": "",
           "args": "Kpi",
           "withTime": "1",
+          "feedthrough": "1",
           "nin": 2,
           "nout": 2
         }

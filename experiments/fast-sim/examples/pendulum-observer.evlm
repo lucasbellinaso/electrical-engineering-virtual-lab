@@ -1,0 +1,114 @@
+% EEVL Fast Sim text model (docs/FAST-SIM-TEXT.md): inverted pendulum on a cart, nonlinear continuous state-space plant in one script,
+% discrete servo controller + state observer in another. Design and linearization happen in the init script.
+% Plant: Mx*[y'' th'']' = Px (CTMS inverted pendulum), x = [y v th w], th = pi is upright. Reference: step on the cart position.
+model pendulum_observer
+  title en 'Inverted pendulum: nonlinear plant, discrete servo + observer'
+  title pt-BR 'Pêndulo invertido: planta não linear, servo e observador discretos'
+  title es 'Péndulo invertido: planta no lineal, servo y observador discretos'
+  description en 'Plant = continuous nonlinear state-space script (RK4). Controller and state observer = one discrete-time script (Ts). The init script linearizes numerically around the upright point and designs the LQR servo (dlqr) and the observer gain (dual dlqr).'
+  description pt-BR 'Planta = script de espaço de estados não linear contínuo (RK4). Controlador e observador de estados = um script em tempo discreto (Ts). O script de inicialização lineariza numericamente em torno do ponto vertical e projeta o servo LQR (dlqr) e o ganho do observador (dlqr dual).'
+  parameters
+    M = 0.5        % [kg] cart mass
+    m = 0.2        % [kg] pendulum mass
+    b = 0.1        % [N s/m] cart friction
+    L = 0.3        % [m] distance to the pendulum center of mass
+    J = 0.006      % [kg m^2] pendulum inertia
+    g = 9.81       % [m/s^2] gravity
+    Ts = 0.01      % [s] controller sampling period
+    th0 = 0.2      % [rad] initial angle error from upright
+    rstep = 0.5    % [m] cart position reference step
+  end
+  init
+    par = [M m b L J g];
+    xop = [0; 0; pi; 0];                      % upright operating point
+    % --- numeric linearization of the nonlinear plant (central differences) ---
+    d = 1e-6; A = zeros(4);
+    for j = 1:4
+      e = zeros(4,1); e(j) = d;
+      A(:,j) = (pend_f(xop+e, 0, par) - pend_f(xop-e, 0, par)) / (2*d);
+    end
+    B = (pend_f(xop, d, par) - pend_f(xop, -d, par)) / (2*d);
+    C = [1 0 0 0; 0 0 1 0];                   % measured: cart position and angle
+    fprintf('open-loop poles: %s\n', mat2str(real(eig(A))', 4));
+    % --- discretization and servo design (LQR with integral of the position error) ---
+    [Ad, Bd, Cd, Dd] = c2dm(A, B, C, zeros(2,1), Ts);
+    Aa = [Ad zeros(4,1); -Ts*Cd(1,:) 1];
+    Ba = [Bd; 0];
+    Kaug = dlqr(Aa, Ba, diag([10 1 100 1 50]), 1);
+    K = Kaug(1,1:4); Kz = Kaug(1,5);
+    % --- observer gain (dual LQR on the discrete pair) ---
+    Lo = dlqr(Ad', Cd', diag([1 10 10 10]), diag([1e-2 1e-2]))';
+    fprintf('K = %s, Kz = %.4f\n', mat2str(K, 4), Kz);
+    x0 = [0; 0; pi + th0; 0];
+  end
+  functions
+    function xd = pend_f(x, F, par)
+      % nonlinear continuous dynamics xd = f(x, F), x = [y; v; th; w]
+      M = par(1); m = par(2); b = par(3); L = par(4); J = par(5); g = par(6);
+      th = x(3); w = x(4);
+      Mx = [M+m, m*L*cos(th); m*L*cos(th), J+m*L*L];
+      Px = [F - b*x(2) + m*L*w*w*sin(th); -m*g*L*sin(th)];
+      a = Mx \ Px;
+      xd = [x(2); a(1); w; a(2)];
+    end
+    function [y, v, th, w] = plant(F, t, x0, par)
+      % continuous-time nonlinear state-space block: integrates xd = f(x, F) with RK4 sub-steps, force held between steps
+      persistent x; persistent tk = 0; persistent Fk = 0; persistent first = 1
+      if first
+        x = x0(:); first = 0;
+      end
+      h = t - tk;
+      if h > 0
+        n = ceil(h / 5e-4); hs = h / n;
+        for i = 1:n
+          k1 = pend_f(x, Fk, par);
+          k2 = pend_f(x + hs/2*k1, Fk, par);
+          k3 = pend_f(x + hs/2*k2, Fk, par);
+          k4 = pend_f(x + hs*k3, Fk, par);
+          x = x + hs/6*(k1 + 2*k2 + 2*k3 + k4);
+        end
+      end
+      tk = t; Fk = F;
+      y = x(1); v = x(2); th = x(3); w = x(4);
+    end
+    function [u, yo, tho] = ctrl(y, th, r, t, Ad, Bd, Cd, K, Kz, Lo, Ts)
+      % discrete servo + state observer (runs every Ts); variables in deviation from the upright point
+      persistent xh = zeros(4,1), z = 0
+      u = -K*xh - Kz*z;                         % control from the estimated state
+      yo = xh(1); tho = xh(3) + pi;
+      ym = [y; th - pi];
+      xh = Ad*xh + Bd*u + Lo*(ym - Cd*xh);      % observer update (predictor form)
+      z = z + Ts*(r - y);                       % integral of the position error
+    end
+  end
+  netlist
+    R   = step(y=r, t0=1, before=0, after=rstep)
+    PL  = script(u1=u, y1=y, y2=v, y3=th, y4=w, nin=1, nout=4, fn='plant', Ts=0, feedthrough=0, args='x0, par')
+    CT  = script(u1=y, u2=th, u3=r, y1=u, y2=yo, y3=tho, nin=3, nout=3, fn='ctrl', Ts=Ts, args='Ad, Bd, Cd, K, Kz, Lo, Ts')
+    P1  = probe(u=y, name='y')
+    P2  = probe(u=th, name='th')
+    P3  = probe(u=u, name='u')
+    P4  = probe(u=yo, name='yo')
+    P5  = probe(u=tho, name='tho')
+    P6  = probe(u=r, name='r')
+  end
+  post
+    figure(1);
+    subplot(3,1,1); plot(t, y, t, yo, t, r); ylabel('m'); title('Cart position (true, estimated, reference)'); grid on;
+    subplot(3,1,2); plot(t, th*180/pi, t, tho*180/pi); ylabel('deg'); title('Pendulum angle (true, estimated)'); grid on;
+    subplot(3,1,3); plot(t, u); xlabel('t (s)'); ylabel('N'); title('Control force'); grid on;
+    fprintf('final position = %.3f m (reference %.2f), final angle = %.2f deg\n', y(end), rstep, th(end)*180/pi);
+  end
+  simulation tStop=6 dt=1e-3 decimation=10
+  layout
+    R at (40, 160)
+    CT at (260, 120)
+    PL at (520, 120)
+    P1 at (760, 80)
+    P2 at (760, 160)
+    P3 at (520, 320)
+    P4 at (760, 240)
+    P5 at (760, 320)
+    P6 at (260, 320)
+  end
+end
