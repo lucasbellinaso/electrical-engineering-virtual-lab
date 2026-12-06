@@ -39,9 +39,10 @@ function makeHost(mod, ctx) {
 /**
  * @param {object} model  eevl-fastsim-model (diagram ou netlist)
  * @param {Record<string, any>} [params]  valores dos `parameters` (substituem o valor da tabela)
- * @param {{loader?:Function, onProgress?:(f:number)=>void, onLog?:(s:string)=>void, signal?:{aborted:boolean}}} [opts]
+ * @param {{loader?:Function, onProgress?:(f:number)=>void, onLog?:(s:string)=>void, signal?:{aborted:boolean}, onChunk?:Function, chunkSignals?:string[]|((recorded:string[])=>string[]), chunkMs?:number}} [opts]
+ *   `chunkSignals` pode ser função dos nomes gravados (modo ao vivo)
  */
-export async function runModel(model, params = {}, { loader, onProgress, onLog, signal } = {}) {
+export async function runModel(model, params = {}, { loader, onProgress, onLog, signal, onChunk, chunkSignals, chunkMs } = {}) {
   const log = (s) => { if (onLog) onLog(String(s)); };
   const chk = validateModel(model);
   if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
@@ -116,7 +117,8 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   const plan = compileModel(flat, resolved, { scriptHost });
   for (const w of plan.warnings ?? []) log(`aviso: ${w}`);
   log(`compilado: ${plan.blocks.length} blocos, ${plan.signals.length} sinais, dt=${plan.sim.dt}`);
-  const sim = simulate(plan, { scriptHost, onProgress, signal, onLog });
+  const csig = typeof chunkSignals === 'function' ? chunkSignals(plan.records.flatMap((r) => r.names)) : chunkSignals;
+  const sim = simulate(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunkSignals: csig, chunkMs });
   log(`simulado: ${sim.stats.steps} passos em ${sim.stats.wallMs.toFixed(0)} ms`);
 
   /* 4) post */

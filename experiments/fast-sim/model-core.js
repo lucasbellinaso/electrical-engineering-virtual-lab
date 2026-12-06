@@ -17,7 +17,7 @@ export const SIM_FLAGS = Object.freeze(['switchingEvents', 'autoDecimation']);
 
 export function newModel() {
   return {format: MODEL_FORMAT, version: MODEL_VERSION, name: 'model', title: {}, description: {}, constants: {}, parameters: {}, states: {},
-    scripts: {init: '', functions: '', post: ''}, simulation: {...DEFAULT_SIM}, diagram: null, external: {ports: [], symbol: {}}, submodels: {}};
+    scripts: {init: '', functions: '', post: ''}, simulation: {...DEFAULT_SIM}, diagram: null, external: {ports: [], symbol: {}}, submodels: {}, probes: []};
 }
 
 /** "12", "1e-3", "[1 2; 3 4]", "[1,2,3]" -> number | number[][]; throws RangeError on anything else (no expression evaluation here). */
@@ -60,6 +60,9 @@ export function checkModel(data) {
   }
   for (const k of SIM_FLAGS) if (typeof m.simulation[k] !== 'boolean') return fail(`simulation.${k}`);
   for (const [k, sub] of Object.entries(m.submodels)) if (!NAME_RE.test(k) || !isObj(sub)) return fail(`submodel "${k}"`);
+  if (data.probes !== undefined && !Array.isArray(data.probes)) return fail('probes');
+  m.probes = Array.isArray(data.probes) ? data.probes : [];
+  for (const p of m.probes) if (!isObj(p) || typeof p.net !== 'string' || !p.net || !NAME_RE.test(String(p.name))) return fail(`probe "${p?.name}"`);
   if (m.diagram !== null && !isObj(m.diagram)) return fail('diagram');
   return {ok: true, model: m};
 }

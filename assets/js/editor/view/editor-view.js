@@ -41,7 +41,7 @@ const LONG_PRESS_MS = 550;
  * symbolRenderer(component) -> {node: SVGElement (fresh, local coords), bbox:{x,y,w,h}, valueText?}
  * i18n: {t(key, params?)}. Returns the view API (see docs/API.md).
  */
-export function createEditorView(container, {doc, stack, registry = doc.registry, symbolRenderer, i18n, grid = 10, numbers, paramActive, onMessage, onSelection, insertParams} = {}) {
+export function createEditorView(container, {doc, stack, registry = doc.registry, symbolRenderer, i18n, grid = 10, numbers, paramActive, onMessage, onSelection, insertParams, menuExtras} = {}) {
   if (!container || !doc || !stack || typeof symbolRenderer !== 'function' || !i18n) throw new TypeError('createEditorView: container, doc, stack, symbolRenderer and i18n are required');
   const t = (k, p) => i18n.t(k, p);
   const id = ++uid;
@@ -561,9 +561,10 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       case 'undo': doUndo(); break;
       case 'redo': doRedo(); break;
       case 'fit': fit(); break;
-      default: break;
+      default: { const x = extraItems.find((it) => it.id === idv); x?.run?.(); break; }
     }
   }
+  let extraItems = [];
   function openContextMenu(clientX, clientY, seg = null) {
     closeMenu({restoreFocus: false});
     menuSeg = seg; menuClient = {x: clientX, y: clientY};
@@ -571,6 +572,9 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const kind = cs.length ? 'component' : ws.length ? 'wire' : 'canvas';
     const hasParams = cs.length === 1 && Object.keys(registry.getType(doc.getComponent(cs[0]).type).params).length > 0;
     const items = buildContextMenu({kind, components: cs.length, wires: ws.length, hasParams, hasSegment: !!menuSeg && ws.length === 1 && ws[0] === menuSeg.wireId}, {canUndo: stack.canUndo, canRedo: stack.canRedo, canPaste: !!clip?.comps.length});
+    // optional host items: menuExtras({wireId, point}|null) -> [{id, label, enabled?, run()}]
+    extraItems = typeof menuExtras === 'function' ? (menuExtras(menuSeg) ?? []) : [];
+    extraItems.forEach((it, i) => items.push({id: it.id, label: it.label, labelKey: '', enabled: it.enabled !== false, separatorBefore: i === 0}));
     const el = H('div', {class: 'eev-menu', role: 'menu', 'aria-label': t('menu.title')});
     const buttons = [];
     items.forEach((it, i) => {
@@ -578,7 +582,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       const b = H('button', {type: 'button', role: 'menuitem', class: 'eev-menu-item', tabindex: -1, disabled: !it.enabled, 'data-action': it.id});
       const label = H('span', {class: 'eev-menu-label'});
       if (MENU_ICONS[it.id]) label.append(strokeIcon(MENU_ICONS[it.id], {className: 'eev-menu-icon'}));
-      label.append(H('span', {text: t(it.labelKey)}));
+      label.append(H('span', {text: it.label ?? t(it.labelKey)}));
       b.append(label);
       if (it.shortcut) b.append(H('kbd', {text: it.shortcut}));
       b.addEventListener('click', () => runMenu(it.id));
@@ -1072,6 +1076,14 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     getViewBox: () => ({...vb}), setViewBox(v) { vb = {...v}; applyViewBox(); },
     fit, zoomBy: (f) => zoomCentered(f), zoomAt: (f, x, y) => zoomView(f, {x, y}),
     editParams, openContextMenu, closeMenu,
+    /** Net under a client point (wire segment, vertex or junction): {netId, wireId|null} (netId from doc.nets()) or null. */
+    pickWire(clientX, clientY) {
+      const hit = pickTarget(scene, clientToWorld(vb, rectOf(), clientX, clientY), {portRadius: 0, wireTol: pxToWorld(6)});
+      if (!hit) return null;
+      const wireId = hit.wireId ?? null;
+      const net = doc.nets().find((n) => (wireId ? n.wires.includes(wireId) : hit.kind === 'junction' && n.junctions.includes(hit.id)));
+      return net ? {netId: net.id, wireId} : null;
+    },
     /** Move the selected components by whole grid cells (touch nudge pad). */
     nudge(dx, dy) {
       if (tool === 'insert' && insertConfirm) { lastWorld = snapPoint({x: (lastWorld?.x ?? 0) + dx * grid, y: (lastWorld?.y ?? 0) + dy * grid}, grid); renderOverlay(); return; }

@@ -20,6 +20,8 @@ import {createCodeEditor} from './code-editor.js?v=1.1.136';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.136';
 import {createFastsimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {flattenModel} from '../../assets/js/fastsim/model.js';
+import {createProbeLayer, netRef, netOfRef, freeName} from './probe-layer.js?v=1.1.136';
+import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.136';
 import {EXAMPLES, fetchExample} from './examples.js?v=1.1.136';
 import {parseModelText, printModelText, mergeTextIntoModel} from '../../assets/js/fastsim/text-model.js?v=1.1.136';
 
@@ -139,7 +141,33 @@ function syncToolButtons() {
   const tool = view.getTool();
   for (const [id, t] of [['select', 'select'], ['wire', 'wire'], ['erase', 'erase']]) $('#tool-' + id).setAttribute('aria-pressed', String(tool === t));
   if (tool !== 'insert') activeType = null;
+  if (probeMode && tool !== 'select') setProbeMode(false);
   markPalette();
+}
+// ---------- wire probes (docs/FAST-SIM.md section 13) ----------
+let probeMode = false, probeLayer = null;
+const probeList = () => (path.length ? [] : (model.probes ??= []));
+function setProbeMode(on) {
+  on = !!on && !path.length;
+  if (on) view.setTool('select');
+  probeMode = on;
+  $('#tool-probe').setAttribute('aria-pressed', String(on)); view.svg.classList.toggle('fs-probing', on);
+  if (on) { $('#tool-select').setAttribute('aria-pressed', 'false'); say(tr('probe.hint')); }
+}
+function removeProbe(name) {
+  model.probes = probeList().filter((p) => p.name !== name);
+  probeLayer.redraw(); say(tr('probe.removed', {name}));
+}
+/** Marks the net as probed, or removes the probe it already has. */
+function toggleProbeAt(netId) {
+  if (path.length) { say(tr('probe.inSub')); return; }
+  const net = doc.nets().find((n) => n.id === netId); if (!net) return;
+  const ref = netRef(net, registry, doc);
+  if (!ref) { say(tr('probe.noPort')); return; }
+  const list = probeList(), ex = list.find((p) => netOfRef(p.net, doc)?.id === netId);
+  if (ex) { removeProbe(ex.name); return; }
+  const p = {net: ref, name: freeName(net, list)};
+  model.probes = [...list, p]; probeLayer.redraw(); say(tr('probe.added', {name: p.name, net: ref}));
 }
 const syncHistory = () => { $('#act-undo').disabled = !stack.canUndo; $('#act-redo').disabled = !stack.canRedo; };
 
@@ -221,7 +249,7 @@ function loadModel(m, undoLabel) {
   stack.clearHistory(); syncHistory();
   modelPanel.setModel(model); showSimFields();
   codeEditor?.setText(model.scripts[script] ?? '');
-  buildPalette(); renderCrumb(); subPanel?.refresh();
+  buildPalette(); renderCrumb(); subPanel?.refresh(); probeLayer?.redraw();
   view.fit(); view.svg.focus({preventScroll: true});
   refreshTextState();
 }
@@ -246,6 +274,8 @@ function showContext(label) {
   modelPanel.setModel(c);
   codeEditor?.setText(c.scripts?.[script] ?? '');
   buildPalette(); renderCrumb(); subPanel.refresh(); view.fit(); view.svg.focus({preventScroll: true});
+  if (path.length) setProbeMode(false);
+  probeLayer?.redraw(); $('#tool-probe').disabled = path.length > 0;
 }
 function openSub(key) {
   if (!model.submodels[key]) return;
@@ -416,6 +446,26 @@ function saveText() {
 
 // ---------- simulation (module Worker) ----------
 let worker = null, runId = 0, shownFigs = [], nextFig = 1;
+const LIVE_KEY = 'eevl-fast-sim-live';
+let liveOn = store.get(LIVE_KEY) === '1';
+const syncLive = () => $('#live-toggle').setAttribute('aria-pressed', String(liveOn));
+/** Live mode state of the current run: chunks are appended to `buf` and the figure `fig` is redrawn at most once per animation frame. */
+function startLive(selected) {
+  const names = selected.length ? [...selected] : probeList().map((p) => p.name);
+  if (shownFigs.length) figures.apply({type: 'fig', ops: shownFigs.map((id) => ({op: 'close', id})), current: 0});
+  const fig = nextFig++; shownFigs = [fig]; wsFig = fig;
+  const L = {buf: createLiveBuffer({maxPoints: 2000}), fig, names, raf: 0};
+  L.draw = () => {
+    L.raf = 0;
+    const snap = L.buf.snapshot(), nodes = Object.keys(snap.series);
+    if (!nodes.length) return;
+    const {spec} = tranWaveformSpec({nodes, time: snap.time, nodeVoltages: snap.series}, {id: fig, labels: {time: tr('run.timeAxis'), volt: '', title: tr('run.liveTitle', {names: L.names.join(', ')})}});
+    figures.apply({type: 'fig', ops: [{op: 'set', id: fig, spec: {...spec, id: fig}}], current: fig});
+  };
+  L.push = (msg) => { L.buf.append(msg.t, msg.signals); if (!L.raf) L.raf = requestAnimationFrame(L.draw); };
+  L.stop = () => { if (L.raf) { cancelAnimationFrame(L.raf); L.raf = 0; } };
+  return L;
+}
 const running = () => worker !== null;
 const DISPLAY_CUT = /^(série|superfície|series|surface|serie|superficie)\b.*(reduzid|reduced|reducid)/i;   // Script Studio's per-series "reduced for display" warnings (emitted by the figure runtime)
 const REC_LINE = /^(mechanical|thermal|electrical): τmin=/;
@@ -441,7 +491,8 @@ function setRunning(on) {
   $('#run-sim').disabled = on; $('#stop-sim').hidden = !on; $('#run-progress').hidden = !on;
   if (on) $('#run-progress').value = 0;
 }
-function endRun() { if (worker) { worker.terminate(); worker = null; } setRunning(false); }
+let liveRun = null;
+function endRun() { liveRun?.stop(); if (worker) { worker.terminate(); worker = null; } setRunning(false); }
 /** Figures from the worker (messages {type:'fig',ops,current}, bare ops, or specs) or, without any, one figure of the recorded scalar signals. */
 function showResults(result) {
   const ops = [], close = shownFigs.map((id) => ({op: 'close', id}));
@@ -475,6 +526,7 @@ async function runSimulation() {
   const m = buildModel(), check = checkModel(m);
   if (!check.ok) { const text = tr('run.invalid', {message: check.message}); say(text); log(text, 'error'); return; }
   const id = ++runId, t0 = performance.now(), recs = [], cut = {count: 0, max: 0};
+  const prevSel = wsPanel.selected();
   $('#run-stats').hidden = true; wsPanel.clear(); lastResult = null;
   setRunning(true); say(tr('run.starting')); log(tr('run.starting'));
   try { const head = await fetch(WORKER_URL, {method: 'HEAD', cache: 'no-cache'}); if (!head.ok) throw new Error(`HTTP ${head.status}`); }
@@ -497,20 +549,26 @@ async function runSimulation() {
       const m1 = DISPLAY_CUT.test(text) ? /(\d+)\D+?(\d+)/.exec(text) : null;
       if (m1) { cut.count++; cut.max = Math.max(cut.max, Number(m1[1])); } else log(text);
     }
+    else if (msg.type === 'live') { if (liveRun) liveRun.names = msg.names; }
+    else if (msg.type === 'chunk') { if (liveRun) liveRun.push(msg); }
     else if (msg.type === 'error') fail(tr('run.error', {message: msg.message ?? '?'}));
     else if (msg.type === 'result') {
       endRun();
       const points = msg.t?.length ?? 0, ms = Math.round(performance.now() - t0);
-      try { showResults(msg); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); }
+      const L = liveRun; liveRun = null;
+      try { if (L && !(msg.figures?.length)) { showWorkspace(msg); wsFig = L.fig; plotSignals(L.names); } else showResults(msg); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); }
       if (cut.count) log(tr('run.decimatedSummary', cut), 'warn');
       showStats(msg.stats, recs);
       say(tr('run.done', {ms, points})); log(tr('run.done', {ms, points}));
       if (msg.stats) log(tr('run.stats', {stats: JSON.stringify(msg.stats)}));
-      showWorkspace(msg); if (mobile?.isPhone()) mobile.showPanel('ws');
+      if (!L || msg.figures?.length) showWorkspace(msg); if (mobile?.isPhone()) mobile.showPanel('ws');
       window.__fastSimLastResult = msg;
     }
   };
-  w.postMessage(runMessage(m, m.diagram));
+  const out = runMessage(m, m.diagram);
+  liveRun = liveOn ? startLive(prevSel) : null;
+  if (liveRun) out.live = {names: liveRun.names, chunkMs: 100};
+  w.postMessage(out);
 }
 function stopSimulation() { if (!running()) return; runId++; endRun(); say(tr('run.cancelled')); log(tr('run.cancelled'), 'warn'); }
 
@@ -640,9 +698,22 @@ async function boot() {
   system.addEventListener('change', () => { if (theme === 'auto') applyTheme(theme); });
   $('#theme').addEventListener('change', (e) => { theme = e.target.value; store.set('eevl-theme', theme); applyTheme(theme); });
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
-  translateStatic(); fillExamples();
+  translateStatic(); fillExamples(); syncLive();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, onSelection: (keys) => { selectedKeys = keys; }});
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, onSelection: (keys) => { selectedKeys = keys; },
+    menuExtras: (seg) => {
+      const net = seg && !path.length ? doc.nets().find((n) => n.wires.includes(seg.wireId)) : null;
+      if (!net) return [];
+      const has = probeList().some((p) => netOfRef(p.net, doc)?.id === net.id);
+      return [{id: 'fs-probe', label: tr(has ? 'probe.menuRemove' : 'probe.menu'), run: () => toggleProbeAt(net.id)}];
+    }});
+  probeLayer = createProbeLayer({svg: view.svg, doc, getProbes: probeList, onRemove: removeProbe, title: (name) => tr('probe.aria', {name})});
+  view.svg.addEventListener('pointerdown', (e) => {
+    if (!probeMode || e.button !== 0 || e.target.closest?.('.fs-probe')) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    const hit = view.pickWire(e.clientX, e.clientY);
+    if (hit) toggleProbeAt(hit.netId); else say(tr('probe.hint'));
+  }, true);
   view.svg.addEventListener('eev-tool', syncToolButtons);
   mobile = initMobile({layout: $('#ce-layout'), view, secondary: ['act-new', 'act-open-file', 'act-save-file', 'example-select', 'act-mirror', 'act-zoom-out', 'act-zoom-in'], runButton: 'run-sim',
     views: ['canvas', 'parts', 'model', 'ws', 'console'], runView: 'ws'});
@@ -666,7 +737,7 @@ async function boot() {
   folder = createFolderPanel({host: $('#folder-body'), tr, extensions: ['.json', '.evlm'], getLang: () => lang, dbName: 'eevl-fast-sim', onOpen: (text, name) => openModelText(text, name), getSave: saveText4Folder});
 
   $('#palette-search').addEventListener('input', filterPalette); $('#cats-toggle').addEventListener('click', toggleAllCats);
-  stack.subscribe(syncHistory);
+  stack.subscribe(syncHistory); stack.subscribe(() => probeLayer.redraw());
   stack.subscribe(() => subPanel.renderExternal());
   view.svg.addEventListener('dblclick', () => {
     if (selectedKeys.length !== 1) return;
@@ -674,10 +745,11 @@ async function boot() {
     if (k) openSub(k); else if (fn) openScriptFunction(fn);
   });
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); modelPanel.refreshLabels(); showSimFields(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); syncLive(); modelPanel.refreshLabels(); showSimFields(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
-  on('#tool-select', () => view.setTool('select')); on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));
+  on('#tool-select', () => { setProbeMode(false); view.setTool('select'); }); on('#tool-probe', () => setProbeMode(!probeMode));
+  on('#live-toggle', () => { liveOn = !liveOn; store.set(LIVE_KEY, liveOn ? '1' : '0'); syncLive(); }); on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));
   on('#act-undo', () => view.undo()); on('#act-redo', () => view.redo()); on('#act-rotate', () => view.rotate()); on('#act-mirror', () => view.mirror());
   on('#act-delete', () => view.remove()); on('#act-zoom-in', () => view.zoomBy(1.25)); on('#act-zoom-out', () => view.zoomBy(1 / 1.25)); on('#act-fit', () => view.fit());
   on('#act-new', newModelAction); on('#act-save-file', saveModelFile); on('#act-open-file', () => $('#file-input').click());

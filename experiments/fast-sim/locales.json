@@ -524,7 +524,20 @@
   "navWs": "Workspace",
   "navConsole": "Console",
   "script.fnMissing": "A função {name} não está definida no script de funções.",
-  "script.fnOpened": "Função {name} selecionada no script de funções."
+  "script.fnOpened": "Função {name} selecionada no script de funções.",
+  "tb.probe": "Sonda",
+  "tb.probeTip": "Ferramenta de sonda: clique num fio para gravar sua rede (tensão, velocidade, temperatura ou sinal); clique numa bandeira para removê-la",
+  "tb.live": "Ao vivo",
+  "tb.liveTip": "Modo ao vivo: plota os sinais selecionados (ou as sondas) durante a simulação",
+  "probe.menu": "Sondar esta rede",
+  "probe.menuRemove": "Remover sonda desta rede",
+  "probe.added": "Sonda {name} na rede {net}.",
+  "probe.removed": "Sonda {name} removida.",
+  "probe.noPort": "Esta rede não tem porta de componente para referenciar.",
+  "probe.hint": "Ferramenta de sonda: clique num fio para sondar sua rede.",
+  "probe.aria": "Sonda {name}: ative para remover",
+  "probe.inSub": "As sondas são definidas no modelo raiz.",
+  "run.liveTitle": "Ao vivo: {names}"
  },
  "en": {
   "skip": "Skip to the editor",
@@ -1051,7 +1064,20 @@
   "navWs": "Workspace",
   "navConsole": "Console",
   "script.fnMissing": "The function {name} is not defined in the functions script.",
-  "script.fnOpened": "Function {name} selected in the functions script."
+  "script.fnOpened": "Function {name} selected in the functions script.",
+  "tb.probe": "Probe",
+  "tb.probeTip": "Probe tool: click a wire to record its net (voltage, speed, temperature or signal); click a flag to remove it",
+  "tb.live": "Live",
+  "tb.liveTip": "Live mode: plot the selected signals (or the probes) while the simulation runs",
+  "probe.menu": "Probe this net",
+  "probe.menuRemove": "Remove probe from this net",
+  "probe.added": "Probe {name} on net {net}.",
+  "probe.removed": "Probe {name} removed.",
+  "probe.noPort": "This net has no component port to refer to.",
+  "probe.hint": "Probe tool: click a wire to probe its net.",
+  "probe.aria": "Probe {name}: activate to remove",
+  "probe.inSub": "Probes are set in the root model.",
+  "run.liveTitle": "Live: {names}"
  },
  "es": {
   "skip": "Ir al editor",
@@ -1578,6 +1604,19 @@
   "navWs": "Workspace",
   "navConsole": "Consola",
   "script.fnMissing": "La función {name} no está definida en el script de funciones.",
-  "script.fnOpened": "Función {name} seleccionada en el script de funciones."
+  "script.fnOpened": "Función {name} seleccionada en el script de funciones.",
+  "tb.probe": "Sonda",
+  "tb.probeTip": "Herramienta de sonda: haga clic en un cable para registrar su red (tensión, velocidad, temperatura o señal); clic en una bandera para quitarla",
+  "tb.live": "En vivo",
+  "tb.liveTip": "Modo en vivo: grafica las señales seleccionadas (o las sondas) durante la simulación",
+  "probe.menu": "Sondear esta red",
+  "probe.menuRemove": "Quitar sonda de esta red",
+  "probe.added": "Sonda {name} en la red {net}.",
+  "probe.removed": "Sonda {name} quitada.",
+  "probe.noPort": "Esta red no tiene puerto de componente al que referirse.",
+  "probe.hint": "Herramienta de sonda: haga clic en un cable para sondear su red.",
+  "probe.aria": "Sonda {name}: active para quitar",
+  "probe.inSub": "Las sondas se definen en el modelo raíz.",
+  "run.liveTitle": "En vivo: {names}"
  }
 }

@@ -173,3 +173,5 @@
   .left-collapsed .fs-dock-left,.right-collapsed .fs-dock-right{margin:0;min-width:0}
 }
 .fs-col-center>.ce-center{overflow:hidden}
+.eev-svg.fs-probing{cursor:crosshair}
+.fs-probe:focus-visible{outline:2px solid var(--blue,#2f6fd6)}

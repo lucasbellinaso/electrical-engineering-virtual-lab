@@ -17,10 +17,12 @@ const now = () => (typeof performance !== 'undefined' ? performance.now() : Date
 
 /**
  * @param {object} plan  saída de compileModel
- * @param {{scriptHost?:{call:Function}, onProgress?:(f:number)=>void, signal?:{aborted:boolean}, onLog?:(s:string)=>void}} [opts]
+ * @param {{scriptHost?:{call:Function}, onProgress?:(f:number)=>void, signal?:{aborted:boolean}, onLog?:(s:string)=>void,
+ *   onChunk?:(c:{t:Float64Array, signals:Record<string, Float64Array|Float64Array[]>, final:boolean})=>void, chunkSignals?:string[], chunkMs?:number}} [opts]
+ *   `onChunk` (modo ao vivo): a cada ~`chunkMs` ms de relógio recebe as amostras gravadas novas dos sinais reais `chunkSignals` (verificação a cada 256 passos); a última chamada tem `final: true`.
  * @returns {{t:Float64Array, signals:Record<string, Float64Array|Float64Array[]>, stats:object}}
  */
-export function simulate(plan, { scriptHost, onProgress, signal, onLog } = {}) {
+export function simulate(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunkSignals, chunkMs = 100 } = {}) {
   const t0 = now();
   const { sim } = plan;
   const dt = sim.dt, N = Math.round(sim.tStop / dt), dec = Math.max(1, sim.decimation | 0);
@@ -221,6 +223,28 @@ export function simulate(plan, { scriptHost, onProgress, signal, onLog } = {}) {
   const tOut = new Float64Array(nrec);
   const recs = plan.records.map((r) => ({ r, arrs: Array.from({ length: r.dtype === 'complex' ? 2 * r.width : r.width }, () => new Float64Array(nrec)) }));
   let nr = 0;
+  /* modo ao vivo: fatias das amostras gravadas desde o último envio, só dos sinais pedidos (sem complexos) */
+  let sent = 0, lastChunk = t0;
+  const live = [];
+  if (onChunk) {
+    const want = new Set(chunkSignals ?? []);
+    for (const { r, arrs } of recs) {
+      if (r.dtype === 'complex') continue;
+      const names = r.names.filter((n) => want.has(n));
+      if (names.length) live.push({ names, arrs, scalar: r.width === 1 });
+    }
+  }
+  const flushChunk = (final) => {
+    if (nr === sent && !final) return;
+    const sg = {};
+    for (const { names, arrs, scalar } of live) {
+      const val = scalar ? arrs[0].slice(sent, nr) : arrs.map((a) => a.slice(sent, nr));
+      for (const n of names) sg[n] = val;
+    }
+    const tt = tOut.slice(sent, nr);
+    sent = nr; lastChunk = now();
+    onChunk({ t: tt, signals: sg, final });
+  };
 
   const abortErr = () => Object.assign(new Error('simulação interrompida'), { code: 'FASTSIM_ABORTED' });
   const every = Math.max(1, Math.floor(N / 200));
@@ -230,6 +254,7 @@ export function simulate(plan, { scriptHost, onProgress, signal, onLog } = {}) {
     if (k % 1024 === 0 && signal && signal.aborted) throw abortErr();
     if (onProgress && k % every === 0 && k !== lastProg) { lastProg = k; onProgress(k / N); }
     evalSignals();
+    if (onChunk && (k & 255) === 0 && now() - lastChunk >= chunkMs) flushChunk(false);
     if (k % dec === 0) {
       tOut[nr] = c.t;
       for (let i = 0; i < recs.length; i++) { const { r, arrs } = recs[i], s = sigs[r.sig]; for (let j = 0; j < arrs.length; j++) arrs[j][nr] = s[j]; }
@@ -278,6 +303,7 @@ export function simulate(plan, { scriptHost, onProgress, signal, onLog } = {}) {
     }
   }
   if (onProgress) onProgress(1);
+  if (onChunk) flushChunk(true);
 
   /* resultado */
   const signalsOut = {};
