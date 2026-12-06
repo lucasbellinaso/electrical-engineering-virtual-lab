@@ -1703,7 +1703,7 @@ try {
     assert.equal(await ev(`${model} === document.activeElement`), true);
     await key('End', 'End', 35);
     assert.equal(await ev(`${model}.value`), 'gummel-poon');
-    await checkFields(['vaf', 'var', 'ikf', 'ikr']);
+    await checkFields(['vaf', 'var', 'ikf', 'ikr', 'cje', 'tf']);
     assert.equal((await params()).bjtModel, 'ebers-moll', 'the draft is committed only on Apply');
     await enter('vaf', '75');
     await ev(apply);
@@ -1724,8 +1724,7 @@ try {
         HTMLAnchorElement.prototype.click = click;
       }
     })()`);
-    assert.match(saved, /^\.model Q1_m NPN\(LEVEL=1 .*VAF=75\)$/m);
-    assert.match(saved, /^\* @params Q1 cje=2p$/m);
+    assert.match(saved, /^\.model Q1_m NPN\(LEVEL=1 .*VAF=75 .*CJE=2p\)$/m);
     await resetFresh();
     await ev(`(() => {
       const transfer = new DataTransfer();
