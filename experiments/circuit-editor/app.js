@@ -11,6 +11,8 @@ import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1
 import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.139';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.139';
 import {metersOf, meterValues, readingText} from '../../assets/js/circuits/meter-signals.js';
+import {opampBode} from '../../assets/js/circuits/opamp-gbw.js';
+import {acBodeSpec} from '../../assets/js/circuits/analysis-figures.js';
 import {createCircuitAnalysisExecution} from '../../assets/js/circuits/analysis-execution.js';
 import {initShell} from '../../assets/js/ui/editor-shell.js?v=1.1.139';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.139';
@@ -19,7 +21,7 @@ import {initSimulation} from './simulation.js?v=1.1.139';
 import {initNetlistPanel} from './netlist-panel.js?v=1.1.139';
 import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.139';
 import {initFolderPanel} from './folder-panel.js?v=1.1.139';
-import {insertSubcircuitText} from './folder-core.js?v=1.1.139';
+import {insertSubcircuitText, validateDiodeModelSelection} from './folder-core.js?v=1.1.139';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const $ = (sel) => document.querySelector(sel);
@@ -337,6 +339,16 @@ async function boot() {
 
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: analogViewAdapter.symbolRenderer, i18n,
     numbers: analogViewAdapter.numbers, paramActive: analogViewAdapter.paramActive, grid: 10,
+    getFolderDiodeModels: () => folder?.eligibleModels('D') ?? [],
+    showOpampBode: ({gain,gbw,name}) => {
+      const ac=opampBode(gain,gbw);
+      const {spec}=acBodeSpec(ac,{signals:['gain'],labels:{freq:tr('opampBodeFreq'),mag:tr('opampBodeMag'),phase:tr('opampBodePhase'),title:tr('opampBodeTitle',{name})}});
+      const id=results.showFigure(spec); figures.openOverlay(id);
+    },
+    validateFolderDiode: (id, model) => {
+      try { return validateDiodeModelSelection(buildNetlist(doc,{layout:true}).text, id, model, libraryFiles()); }
+      catch (error) { return {ok:false, diagnostics:[{message:error.message}]}; }
+    },
     insertParams: (type) => (type === 'vgnd' && lastVgndStyle ? {style: lastVgndStyle} : undefined),
     onSelection: (keys) => { selectedKeys = keys; syncNudge(); }});
   $('#prop-open').addEventListener('click', () => { const k = selectedKeys.find((x) => x[0] === 'c'); if (k) { view.inspector.show(k.slice(2)); view.inspector.focus(); } });
@@ -380,7 +392,7 @@ async function boot() {
   addEventListener('resize', () => { if (win.open) placeWin(); });
   buildPalette(); syncHistoryButtons(); updateNetlist();
   netlistPanel = await initNetlistPanel({doc, stack, tr, store, getFiles: libraryFiles});
-  folder = initFolderPanel({tr, store, getLang: () => lang, onOpenCircuit: (text, name) => openNetlistText(text, name), onInsert: insertSubcircuit, getSaveText: () => { try { return doc.state.components.length ? {text: buildNetlist(doc, {layout: true}).text, stem: fileStem()} : null; } catch (e) { if (e instanceof NetlistError) return null; throw e; } }});
+  folder = initFolderPanel({tr, store, getLang: () => lang, onFilesChange: () => view.inspector.refresh(true), onOpenCircuit: (text, name) => openNetlistText(text, name), onInsert: insertSubcircuit, getSaveText: () => { try { return doc.state.components.length ? {text: buildNetlist(doc, {layout: true}).text, stem: fileStem()} : null; } catch (e) { if (e instanceof NetlistError) return null; throw e; } }});
   // Figures: the Script Studio's own panel (tabs, grid, datatips, PNG/SVG, expand, separate window, context menu).
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-circuit-editor-figures'});
   results = initSimulation({doc, stack, tr, analysis, directives, root: document, runOperatingPoint, clearOperatingPoint, figures,

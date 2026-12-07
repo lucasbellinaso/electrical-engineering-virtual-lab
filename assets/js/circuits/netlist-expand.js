@@ -23,14 +23,14 @@ const NODE_COUNT = {R: 2, C: 2, L: 2, V: 2, I: 2, D: 2, E: 4, G: 4, F: 2, H: 2, 
 
 /* ------------------------------------------------------------------ tokens */
 
-/** Split a card into words; `{...}` and `'...'` stay in one piece (they may hold spaces) and `name = value` becomes `name=value`. */
+/** Split a card into words; quoted strings and `{...}` stay in one piece, and `name = value` becomes `name=value`. */
 export function splitTokens(text) {
   const out = [];
-  let cur = '', depth = 0, quote = false;
+  let cur = '', depth = 0, quote = '';
   const push = () => { if (cur) { out.push(cur); cur = ''; } };
   for (const ch of text.trim()) {
-    if (quote) { cur += ch; if (ch === "'") quote = false; continue; }
-    if (ch === "'" && depth === 0) { quote = true; cur += ch; continue; }
+    if (quote) { cur += ch; if (ch === quote) quote = ''; continue; }
+    if ((ch === "'" || ch === '"') && depth === 0) { quote = ch; cur += ch; continue; }
     if (ch === '{') { depth++; cur += ch; continue; }
     if (ch === '}') { depth = Math.max(0, depth - 1); cur += ch; continue; }
     if (depth > 0) { cur += ch; continue; }

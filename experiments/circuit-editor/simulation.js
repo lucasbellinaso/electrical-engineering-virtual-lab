@@ -282,7 +282,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
   syncUi();
   return {
     /** The document changed: the results no longer belong to it. */
-    refresh: syncFromDoc, clear,
+    refresh: syncFromDoc, clear, showFigure,
     /** A language or theme change redraws the current figure; the figure itself is not recomputed. */
     redraw: () => { for (const k of KINDS) { const r = parseSettings(k, readForm(k)); if (!r.ok) showErrors(k, r.errors); } config.dataset.shown = ''; syncUi(); },
     play: playNow, stop: stopNow, setType: (t) => { if (SIM_TYPES.includes(t)) { typeSel.value = t; typeSel.dispatchEvent(new Event('change')); } },

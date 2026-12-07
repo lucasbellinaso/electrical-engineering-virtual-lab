@@ -226,6 +226,10 @@ Resultado `{parameters,samples,tau,step,maxError}`; samples têm time/voltage/ex
 s/V/V. Duração ≤100τ, bounds próprios e integração de primeira ordem. O formato **não
 é o mesmo** de shared/model.js; use adaptador explícito se for compartilhar consumidores.
 
+## Amp-op de um polo: assets/js/circuits/opamp-gbw.js
+
+`opampBode(gain, gbw)` devolve dados de magnitude em dB e fase em graus, com frequência em Hz, reutilizando a análise SISO compartilhada. Requer ganho finito ≥ 1 e GBW finito positivo. O modelo é `A(s)=gain/(1+s*gain/(2π*gbw))`; GBW é o produto assintótico. Ele não modela saturação, alimentação ou slew rate. A extensão de netlist EEVL `E... gain GBW=...` é detalhada em `docs/VISUAL-EDITOR.md` e não é SPICE padrão.
+
 ## Fundação linear de netlists: assets/js/circuits/
 
 `linear-netlist.js` exporta `parseLinearNetlist(text,options)`,
@@ -852,3 +856,17 @@ Para `min=0`, `max=5`, `bits=8`, o passo é `5/255` V e os níveis incluem 0 e 5
 ## Infraestrutura de figuras científicas
 
 Módulos independentes de aplicativo em `assets/js/graphics/` e `assets/js/math-notation/`. `identifierLatex(name,shape,{latex})` e `createNotationRegistry`: escalar/vetor itálico, duas dimensões não unitárias ou mais negrito romano para letras latinas, associação explícita prevalece. Não inferem significado físico. Gregas minúsculas em matrizes ainda precisam de validação de fonte upright bold no KaTeX. `splitMathText`, `mathTextLatex`, `appendMathText`: plain/latex/mixed com delimitadores $...$, escape de texto; erros explícitos. `coordinateTransform`: pixel SVG, figura/eixos normalizados com origem inferior esquerda, dados cartesianos lineares/log e reversos; frame fornecido pelo consumidor. `normalizeFigureAnnotations` e `renderFigureAnnotations`: objetos permanentes com id, pontos, estilo e rotação, sem alterar a transparência do apresentador. `createFigureEditor`: seleção por id, CRUD, transações de transformação em pixels, escala/rotação, cancelamento e histórico limitado; interface DOM, hit testing e gestos de ponteiro ficam a cargo do consumidor. `resolveFigureStyle`, `seriesAppearance`, `figureSize`, `plotlyStyle`: estilos compostos em ordem, overrides validados, mm/pt/DPI, adaptador parcial Plotly. SciencePlots MIT original selecionado em assets/vendor/scienceplots, com proveniência. IEEE double, thesis, presentation, monochrome são extensões EEVL, sem certificação editorial. `exportScientificFigure`: recebe SVG confiável já desenhado no frame, compõe anotações e exporta SVG físico ou PNG via exportador compartilhado. Não realiza relayout automático, nem converte texto comum já existente no SVG em contornos; o consumidor deve desenhar com dimensões adequadas. Não oferece PDF/EPS, suporte 3D, editor de UI nem comandos Script Studio nesta entrega. Para offline, o consumidor deve incluir KaTeX e TTF locais conforme contrato anterior. Testes unitários e Chromium previstos; comparação visual completa ainda pendente.
+# Equações dos laboratórios de transistores
+
+`assets/js/circuits/transistor-lab-model.js` fornece `bjtLabEval(vbe, vbc, options)`
+e `fetLabEval(vgs, vds, options)`, com tensões em V, correntes em A e temperatura
+em °C. O parâmetro `k` do FET é expresso em A/V². A avaliação retorna correntes e
+derivadas analíticas; a corrente do emissor do BJT segue a convenção de entrada no
+terminal. O modelo FET do laboratório retorna corrente zero para tensão dreno-fonte
+negativa no referencial do canal. As equações reproduzem os limites e aproximações
+dos laboratórios, não um modelo SPICE geral. Estas funções ainda não estão conectadas
+ao código original dos laboratórios. Os modelos BJT e FET estão integrados ao
+ponto de operação, varredura CC, AC e transiente como `EEVLLAB=1` no cartão
+`.model`. AC lineariza as equações e o transiente não inclui armazenamento de carga.
+Essa extensão não é SPICE padrão. O editor ainda não transfere parâmetros aos
+laboratórios.

@@ -21,7 +21,7 @@ import {parseBehavioralExpression} from './behavioral-expression.js';
 import {solveNonlinearDC} from './nonlinear-dc.js';
 import {solveLinearTransient,forceNodeVoltages,parseTransientNetlist,normalizeTransientOptions,evalWaveform,waveformBreakpoints} from './linear-transient.js';
 import {diodeEval,junctionVcrit,limitJunction,limitDiodeVoltage,DIODE_DEFAULTS} from './diode-model.js';
-import {mosfetEval,limitFetVoltage} from './mosfet-model.js';
+import {mosfetEval,limitFetVoltage,assertFetAnalysis} from './mosfet-model.js';
 import {bjtEval,bjtVcrit,bjtBaseResistance,BJT_DEFAULTS,assertBjtAnalysis,hasGummelPoon,bjtBiasInDomain} from './bjt-model.js';
 import {diodeCharge,bjtCharges,bjtSubstrateCharge} from './device-charge.js';
 import {createSparseFactorization} from '../core/sparse.js';
@@ -47,6 +47,7 @@ export function solveNonlinearTransient(input,options={}){
   const softRecovery=nl.diodes.find(d=>d.vp>0);
   if(softRecovery)throw Object.assign(new Error(`Diode ${softRecovery.name} uses VP=${softRecovery.vp}; soft reverse recovery is not implemented in transient analysis`),{code:'NETLIST_UNSUPPORTED',lineNumber:softRecovery.lineNumber});
   for(const q of nl.bjts)assertBjtAnalysis(q,'tran');
+  for(const m of nl.mosfets)assertFetAnalysis(m,'tran');
   if(!nl.diodes.length&&!nl.mosfets.length&&!nl.bjts.length&&!nl.switches.length&&!nl.behavioralSources.length)return solveLinearTransient(typeof input==='string'?input:parsed,linearOptions);
 
   const {tran}=parsed,{tstep,tstop,tstart,uic}=tran;
@@ -70,7 +71,7 @@ export function solveNonlinearTransient(input,options={}){
   const stampRes=(a,b)=>{subtract(a,a,1);subtract(b,b,1);subtract(a,b,-1);subtract(b,a,-1);};
   const diodes=nl.diodes.map(d=>{
     const p=idx(d.anode),n=idx(d.cathode);stampRes(p,n);
-    return {name:d.name,p,n,par:{Is:d.Is,n:d.n,isr:d.isr??0,nr:d.nr??DIODE_DEFAULTS.nr,Vt:DIODE_DEFAULTS.Vt,gmin,bv:d.bv??0,ibv:d.ibv??DIODE_DEFAULTS.ibv,nbv:d.nbv??DIODE_DEFAULTS.nbv},cap:{Is:d.Is,n:d.n,isr:d.isr??0,nr:d.nr??DIODE_DEFAULTS.nr,cjo:d.cjo,vj:d.vj,m:d.m,fc:d.fc,tt:d.tt},nVt:d.n*DIODE_DEFAULTS.Vt,nBVt:(d.nbv??DIODE_DEFAULTS.nbv)*DIODE_DEFAULTS.Vt,vcrit:junctionVcrit(d.Is,d.n,DIODE_DEFAULTS.Vt),bv:d.bv??0,vcritRev:(d.bv??0)>0?junctionVcrit(d.ibv??DIODE_DEFAULTS.ibv,d.nbv??DIODE_DEFAULTS.nbv,DIODE_DEFAULTS.Vt):undefined,
+    return {name:d.name,p,n,par:{diodeModel:d.diodeModel,vf:d.vf,ron:d.ron,Is:d.Is,n:d.n,isr:d.isr??0,nr:d.nr??DIODE_DEFAULTS.nr,Vt:DIODE_DEFAULTS.Vt,gmin,bv:d.bv??0,ibv:d.ibv??DIODE_DEFAULTS.ibv,nbv:d.nbv??DIODE_DEFAULTS.nbv},cap:{Is:d.Is,n:d.n,isr:d.isr??0,nr:d.nr??DIODE_DEFAULTS.nr,cjo:d.cjo,vj:d.vj,m:d.m,fc:d.fc,tt:d.tt},nVt:d.n*DIODE_DEFAULTS.Vt,nBVt:(d.nbv??DIODE_DEFAULTS.nbv)*DIODE_DEFAULTS.Vt,vcrit:junctionVcrit(d.Is,d.n,DIODE_DEFAULTS.Vt),bv:d.bv??0,vcritRev:(d.bv??0)>0?junctionVcrit(d.ibv??DIODE_DEFAULTS.ibv,d.nbv??DIODE_DEFAULTS.nbv,DIODE_DEFAULTS.Vt):undefined,
       pp:at(p,p),nn:at(n,n),pn:at(p,n),np:at(n,p)};
   });
   const fets=nl.mosfets.map(m=>{
@@ -78,7 +79,7 @@ export function solveNonlinearTransient(input,options={}){
     stampRes(d,s);subtract(d,g,1);subtract(d,s,-1);subtract(s,g,-1);subtract(s,s,1);
     if(m.placeholders.bulk)stampRes(bk,s);
     if(m.placeholders.gs)stampRes(g,s);if(m.placeholders.gd)stampRes(g,d);
-    return {name:m.name,d,g,s,par:{type:m.type,vto:m.vto,kp:m.kp,lambda:m.lambda,w:m.w,l:m.l,gmin},cgs:m.cgs,cgd:m.cgd,
+    return {name:m.name,d,g,s,par:{type:m.type,vto:m.vto,kp:m.kp,lambda:m.lambda,w:m.w,l:m.l,fetModel:m.fetModel,labThreshold:m.labThreshold,labK:m.labK,gmin},cgs:m.cgs,cgd:m.cgd,
       dd:at(d,d),dg:at(d,g),ds:at(d,s),sd:at(s,d),sg:at(s,g),ss:at(s,s)};
   });
   const bjts=nl.bjts.map(q=>{
@@ -90,7 +91,7 @@ export function solveNonlinearTransient(input,options={}){
       for(const ctl of [c,e]){subtract(bx,b,1);subtract(bx,ctl,-1);subtract(b,b,-1);subtract(b,ctl,1);}
     }
     const nodes=[c,b,e];
-    const par={type:q.type,is:q.is,bf:q.bf,br:q.br,bjtModel:q.bjtModel,vaf:q.vaf??0,var:q.var??0,ikf:q.ikf??0,ikr:q.ikr??0,nf:q.nf??1,nr:q.nr??1,ise:q.ise??0,ne:q.ne??1,isc:q.isc??0,nc:q.nc??1,rb:q.rb??0,rbm:q.rbm??q.rb??0,irb:q.irb??0,gmin};
+    const par={type:q.type,is:q.is,bf:q.bf,br:q.br,bjtModel:q.bjtModel,labTemperature:q.labTemperature,labVa:q.labVa,labIcbo:q.labIcbo,vaf:q.vaf??0,var:q.var??0,ikf:q.ikf??0,ikr:q.ikr??0,nf:q.nf??1,nr:q.nr??1,ise:q.ise??0,ne:q.ne??1,isc:q.isc??0,nc:q.nc??1,rb:q.rb??0,rbm:q.rbm??q.rb??0,irb:q.irb??0,gmin};
     return {name:q.name,c,b,e,s,bx,par,cap:{...par,cje:q.cje,vje:q.vje,mje:q.mje,cjc:q.cjc,vjc:q.vjc,mjc:q.mjc,cjs:q.cjs??0,vjs:q.vjs??0.75,mjs:q.mjs??0.33,tf:q.tf,tr:q.tr},
       vcrit:bjtVcrit(q.is,BJT_DEFAULTS.vt*(q.nf??1)),sign:q.type==='pnp'?-1:1,pos:nodes.map(r=>nodes.map(col=>at(r,col))),rbPos:q.placeholders.rb?[bx,b].map(r=>[bx,b,c,e].map(col=>at(r,col))):null};
   });
@@ -125,6 +126,7 @@ export function solveNonlinearTransient(input,options={}){
     if(f.cgd>0)caps.push({a:f.g,b:f.d,eval:v=>({q:f.cgd*v,c:f.cgd}),src:{kind:'x'}});
   });
   bjts.forEach((q,k)=>{
+    if(q.par.bjtModel==='laboratory')return; // laboratory model has no charge storage
     if(hasGummelPoon(q.par))gpBjts.push(q);
     else{
       caps.push({a:q.b,b:q.e,eval:v=>{const r=bjtCharges(v,0,q.cap);return {q:r.qbe,c:r.cbe};},src:{kind:'be',k}});
@@ -304,7 +306,7 @@ export function solveNonlinearTransient(input,options={}){
       catch(err){return {ok:false,reason:/nonfinite|non-finite/i.test(err.message)?'non-finite':'singular'};}
       let limited=false,ok=iter>1,maxDx=0;
       const vsn=new Float64Array(vs.length),fsn=new Float64Array(fs.length),bsn=new Float64Array(bs.length);
-      diodes.forEach((d,k)=>{const r=limitDiodeVoltage(volt(xn,d.p)-volt(xn,d.n),vs[k],d);vsn[k]=r.v;if(r.limited)limited=true;});
+      diodes.forEach((d,k)=>{const v=volt(xn,d.p)-volt(xn,d.n),r=d.par.diodeModel==='simple'?{v,limited:false}:limitDiodeVoltage(v,vs[k],d);vsn[k]=r.v;if(r.limited)limited=true;});
       fets.forEach((f,k)=>{
         const a=limitFetVoltage(volt(xn,f.g)-volt(xn,f.s),fs[2*k]),b2=limitFetVoltage(volt(xn,f.d)-volt(xn,f.s),fs[2*k+1]);
         fsn[2*k]=a.v;fsn[2*k+1]=b2.v;if(a.limited||b2.limited)limited=true;

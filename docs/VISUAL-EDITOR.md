@@ -277,3 +277,83 @@ curto. Limitações: sem otimização global de cruzamentos de colocação (heur
 ### Shared application shell and figures
 
 The editor shell, mobile controller and stylesheet live in `assets/js/ui/editor-shell.js`, `assets/js/ui/editor-mobile.js` and `assets/css/editor-shell.css`. Circuit Editor and Fast Sim use them directly; the Fast Sim supplies its own storage key and panel dimensions. The figure panel and its rendering dependencies live in `assets/js/ui/figures/`, with separate figure-window channels for the two editors. Legacy entry points re-export shared implementations for compatibility. The Fast Sim numerical engine is unchanged.
+# Representação do resistor no editor de circuitos
+
+O resistor oferece as representações em zigue-zague e retangular. Ambas usam
+os mesmos terminais e o mesmo modelo linear ideal, descrito por `v = R i`,
+com `R` em ohms. O valor deve estar entre 1e-6 e 1e12 ohms. A representação
+é registrada no documento e, ao exportar uma netlist com layout, no comentário
+`@params`; sem comentários de layout a netlist SPICE conserva o comportamento
+elétrico, mas não conserva a representação. Circuitos antigos usam zigue-zague.
+
+Os transistores BJT e MOSFET podem ser desenhados com ou sem círculo. O amp-op
+pode ser desenhado com ou sem os sinais de entrada; ocultar esses sinais não
+inverte nem troca os terminais. Essas escolhas também são salvas como layout e
+não modificam as equações, conexões ou valores dos componentes.
+
+Capacitores admitem placas paralelas ou marca de polaridade; indutores admitem
+desenho com núcleo de ar ou magnético. Esses símbolos não acrescentam polaridade,
+perdas, saturação nem histerese: usam os modelos ideais `i = C dv/dt` e
+`v = L di/dt`, com C em farads e L em henrys. O capacitor pode receber tensão
+inicial em volts e o indutor corrente inicial em amperes.
+
+O diodo pode mostrar símbolo comum, Schottky, Zener ou TVS, independentemente
+dos parâmetros do modelo SPICE. A escolha visual não ajusta corrente de
+saturação, fator de idealidade ou tensão de ruptura; em particular, o desenho
+Zener ou TVS não habilita ruptura por si só. O modelo possui uma única junção,
+portanto o símbolo TVS não implementa um dispositivo bidirecional. No modo
+automático de circuitos antigos, BV positivo mostra o símbolo Zener. O modelo
+e seus limites são descritos em [NONLINEAR-DC.md](NONLINEAR-DC.md).
+
+O nível **Modelo SPICE da pasta** para diodos usa a pasta aberta no editor.
+O inspetor lista definições globais `.model ... D` que o simulador consegue
+interpretar no circuito atual; nomes ambíguos, modelos dentro de subcircuitos
+ou seções `.lib` e arquivos com nome incompatível não são oferecidos. Após
+aplicar, a netlist usa `.include` e o nome do modelo externo. Os parâmetros
+locais ficam desabilitados e são conservados para retornar ao nível
+parametrizado. A netlist com layout conserva a referência e os valores locais;
+uma netlist sem layout conserva a referência elétrica, mas não os valores locais
+inativos; se for convertida de volta ao diagrama, a referência da pasta também
+é perdida e o editor usa os parâmetros que conseguiu importar. É necessário reabrir a mesma pasta para resolver o arquivo, inclusive
+offline; nenhuma biblioteca pessoal é incorporada automaticamente ao projeto.
+O seletor de modelos SPICE da pasta para amp-ops ainda não está disponível.
+
+### Integração pretendida com os laboratórios de transistores
+
+Os links do inspetor abrem os laboratórios, mas ainda não transferem parâmetros.
+O laboratório FET usa, no sentido direto e em mA, `I_D = k(2 Vov VDS - VDS²)`
+na região linear e `I_D = k Vov²` na saturação. Com k convertido de mA/V² para
+A/V², a lei MOSFET nível 1 coincide nesse domínio quando `lambda = 0` e
+`KP W/L = 2 k`. O laboratório limita a corrente a zero para `VDS <= 0`; o
+motor atual troca dreno e fonte nessa situação. Portanto essa equivalência não
+deve ser anunciada como identidade para todas as polarizações. O editor oferece
+o modelo do laboratório para ponto de operação, varredura CC, AC e transiente. O limiar e k
+(em A/V²) são ajustáveis; W, L e parâmetros do modelo nível 1 não influenciam
+esse modelo. AC usa a derivada no ponto de operação e o transiente não inclui
+capacitâncias parasitas nem armazenamento de carga. A netlist usa a
+extensão EEVL não padrão `.model NMOS/PMOS(EEVLLAB=1 LABVT=... LABK=...)`;
+outros simuladores podem recusá-la.
+
+O laboratório BJT calcula a corrente de saturação e a tensão térmica em função
+da temperatura e inclui os termos próprios de efeito Early e fuga da junção
+coletor-base. Eles não são idênticos aos modelos Ebers–Moll ou Gummel–Poon do
+motor. O seletor oferece esse modelo para ponto de operação, varredura CC, AC
+e transiente. AC usa a derivada no ponto de operação; o transiente não inclui
+capacitâncias parasitas nem armazenamento de carga. IS, BF, BR, temperatura, tensão Early e ICBO
+são editáveis; os valores originais do laboratório são 5 fA, 100, 1, 25 °C,
+80 V e 5 nA, respectivamente. A netlist usa a extensão não padrão EEVL
+`EEVLLAB=1 LABTEMP=... LABVA=... LABICBO=...` no cartão `.model NPN/PNP`;
+outros simuladores podem recusá-la. A transferência de parâmetros entre o
+editor e o laboratório ainda não existe.
+
+## Diodo simplificado
+
+O nível **diodo ideal com queda e resistência** usa a tensão anodo–catodo `v` em volts, `VF` em volts e `RON` em ohms. A corrente em amperes é `i = max(0, (v - VF)/RON) + gmin*v`, com `VF >= 0`, `RON > 0` e a condutância numérica `gmin` em siemens. No ponto de mudança a derivada é tomada pelo ramo desligado; a análise AC lineariza no ponto de operação. Não há capacitância de junção, recuperação reversa ou ruptura. A topologia escolhida altera apenas o desenho: `VF` e `RON` são definidos pelo usuário.
+
+A netlist registra `.model nome D(EEVLSIMPLE=1 VF=... RON=...)`, uma extensão do EEVL que não é um modelo SPICE padrão e pode não ser aceita por outros simuladores. Os parâmetros do modelo SPICE parametrizado anterior ficam nos comentários de layout para permitir a troca de volta. Para `AREA` diferente de 1, `RON` é dividido por `AREA`.
+
+## Amp-op com ganho e banda
+
+O modelo de um polo representa o ganho de tensão em malha aberta por `A(s) = A0 / (1 + s A0/(2π GBW))`, com `A0 >= 1` adimensional, `GBW > 0` em hertz e polo em `GBW/A0` hertz. O produto ganho-banda é assintótico; para ganho finito, o cruzamento exato de ganho unitário não é igual a GBW. Os terminais de alimentação, saturação, slew rate, ruído, correntes de polarização e polos adicionais não são modelados. O botão de Bode usa os valores exibidos no formulário e abre o painel compartilhado de figuras.
+
+Na netlist, `Ename out 0 in+ in- A0 GBW=frequência` é uma extensão EEVL, não um cartão SPICE padrão. O simulador a expande internamente como uma fonte controlada de corrente, resistor e capacitor de um polo, seguidos por um buffer ideal. A inicialização transitória com UIC não é suportada para esse modelo; use o ponto de operação inicial. O cartão original e os comentários de layout preservam a escolha e o símbolo ao reabrir o circuito.

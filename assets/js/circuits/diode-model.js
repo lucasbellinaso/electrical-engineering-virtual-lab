@@ -34,6 +34,12 @@ export function validateDiodeParams({Is,n,isr=0,nr=2,Vt,gmin=0,bv=0,ibv=1e-3,nbv
 
 /** Current i(v) and small-signal conductance g(v)=di/dv. Throws RangeError for invalid parameters or non-finite v. */
 export function diodeEval(v,params={}){
+  if(params.diodeModel==='simple'){
+    const {vf,ron,gmin=0}=params;
+    if(!Number.isFinite(v)||!Number.isFinite(vf)||vf<0||!Number.isFinite(ron)||ron<=0||!Number.isFinite(gmin)||gmin<0)throw new RangeError('Invalid piecewise diode parameters');
+    const on=v>vf;
+    return {i:(on?(v-vf)/ron:0)+gmin*v,g:(on?1/ron:0)+gmin};
+  }
   const {Is,n,isr,nr,Vt,gmin,bv,ibv,nbv}={...DIODE_DEFAULTS,...params};
   validateDiodeParams({Is,n,isr,nr,Vt,gmin,bv,ibv,nbv});
   if(typeof v!=='number'||!Number.isFinite(v))throw new RangeError(`Diode voltage must be finite (received ${v})`);
