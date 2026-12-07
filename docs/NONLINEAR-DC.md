@@ -13,16 +13,22 @@ copiado. Plano: [ANALOG-SPICE-PLAN.md](ANALOG-SPICE-PLAN.md). API: [API.md](API.
 - Elementos lineares R, C, L, V, I como em LINEAR-SPICE.md.
 - Fontes dependentes numéricas E/G permanecem no parser linear. Fontes de tensão/corrente
   comportamentais `E/G n+ n- VALUE={expr}` aceitam aritmética, `V(n[,n])`, comparações,
-  lógica, `IF`, `LIMIT` e parâmetros numéricos já expandidos. `LIMIT(x,y,z)` seleciona
+  lógica, `IF`, `LIMIT`, `ABS`, `SGN`, `TABLE` e parâmetros numéricos já expandidos. `TABLE(x,x1,y1,...,xn,yn)` requer
+  pelo menos dois pares com abscissas constantes estritamente crescentes, interpola linearmente
+  entre pontos e mantém o valor das extremidades fora do intervalo. `LIMIT(x,y,z)` seleciona
   o valor intermediário entre os três argumentos, inclusive quando os dois limites vêm
   em ordem decrescente. A AST calcula derivadas analíticas por nó; não executa JavaScript.
-  `TEMP` é constante a 27 °C. `PWR(x,y)=|x|^y` é aceito pelo avaliador de parâmetros.
+  `ABS` e `SGN` têm derivada zero na descontinuidade em zero. `TEMP` é constante a 27 °C.
+  `PWR(x,y)=|x|^y` é aceito pelo avaliador de parâmetros e pelas expressões comportamentais.
+  `.model D(... KF=... AF=...)` retém os coeficientes de ruído como metadados; análise de ruído
+  não está implementada.
 - `.model nome RES(TCE=0 T_ABS=...)` aceita `T_ABS` como metadado apenas quando `TCE=0`;
   nenhuma temperatura variável é simulada. `.model ... VSWITCH` aceita `ROFF/RON` até 1e15.
 - `Dnome anodo catodo modelo [area]`: área positiva opcional (padrão 1).
-- `.model nome D(...)`: parâmetros `LEVEL=1`, `IS`, `N`, `RS`, `ISR`, `NR`, `CJO`, `VJ`, `M`, `FC`, `TT`, `BV`, `IBV`, `IKF`, `XTI` e `EG`;
-  padrões `IS=1e-14 A`, `N=1`, `BV=0 V` (sem ruptura), `IBV=1e-3 A`.
-  `RS` é resistência série real; `ISR/NR` representam recombinação e `FC` define o joelho de carga. Área multiplica `IS`, `ISR`, `IKF`, `IBV` e `CJO`, e divide `RS`. `IKF` é registrado, mas fica inativo em `LEVEL=1`; níveis 2, 200 e 2002 não são aceitos. `XTI/EG` são retidos, sem escala térmica variável. Parâmetros repetidos ou desconhecidos são rejeitados.
+- `.model nome D(...)`: parâmetros `LEVEL=1`, `IS`, `N`, `RS`, `ISR`, `NR`, `CJO`, `VJ`, `M`, `FC`, `TT`, `BV`, `IBV`, `NBV`, `IKF`, `XTI`, `EG`, `VP`, `KF` e `AF`;
+  padrões `IS=1e-14 A`, `N=1`, `BV=0 V` (sem ruptura), `IBV=1e-3 A`, `NBV=1`.
+  `RS` é resistência série real; `ISR/NR` representam recombinação, `FC` define o joelho de carga e `NBV` é a idealidade da exponencial de ruptura reversa. Área multiplica `IS`, `ISR`, `IKF`, `IBV` e `CJO`, e divide `RS`. `IKF` é registrado, mas fica inativo em `LEVEL=1`; níveis 2, 200 e 2002 não são aceitos. `XTI/EG` são retidos, sem escala térmica variável. Parâmetros repetidos ou desconhecidos são rejeitados.
+  `VP` é retido no ponto DC; `VP>0` não é suportado em AC ou transiente porque a carga de recuperação reversa suave ainda não está implementada. `TRS1` é retido como metadado, mas não altera a física porque a temperatura é fixa em 27 °C. `VPK`, `IPK`, `IAVE`, `IRMS`, `DISS`, `MFG` e `TYPE` são metadados de classificação/limites e não alteram a física simulada. `KF/AF` são retidos, sem análise de ruído.
   Nomes de modelo não diferenciam maiúsculas de minúsculas.
 - Continuações com `+` valem para D e `.model`. Cartões após `.end` são rejeitados.
 - O único nó de terra é `"0"`. `gnd` e `GND` são nós comuns, sem tratamento especial.
@@ -92,7 +98,7 @@ para esconder divergências. O Xyce permanece ferramenta externa de teste.
 
 ## MOSFET nível 1 e `.model` genérico
 
-`.model <nome> NMOS|PMOS(LEVEL VTO KP LAMBDA)` e cartões `M<nome> d g s b <modelo> [W= L=]`
+`.model <nome> NMOS|PMOS(LEVEL VTO KP LAMBDA CGS CGD CGSO CGDO)` e cartões `M<nome> d g s b <modelo> [W= L=]`
 (`assets/js/circuits/mosfet-model.js`, `nonlinear-netlist.js`, `nonlinear-dc.js`).
 Equações de livro-texto de Shichman–Hodges (nenhum código ou tabela do ngspice foi
 portado): β = KP·W/L; corte, triodo e saturação com (1 + λ·vds) mantido também no
@@ -107,8 +113,12 @@ os prefixos `R__` e `G__` são reservados. Validação analítica em
 `tests/mosfet-level1.test.mjs`: fonte comum (triodo, 5v²−41v+5=0), PMOS no lado alto,
 diodo-MOS (Vgs = VTO + √(2I/β)), inversor CMOS e dispositivo invertido.
 
+`CGS/CGD` são capacitâncias constantes em farads. `CGSO/CGDO` são densidades em F/m
+e contribuem `CGSO·W` à porta-fonte e `CGDO·W` à porta-dreno, usando `W` da instância.
+Elas entram no AC e no transiente; continuam ausentes da equação DC.
 
-`RS/RD` opcionais no modelo MOS s?o resistores expl?citos entre os terminais externos e o canal intr?nseco. `IS>0` habilita diodos de jun??o entre bulk e dreno/fonte, com polaridade NMOS/PMOS e fator `N` (padr?o 1). `KF/AF` s?o reconhecidos como metadados de ru?do; n?o h? an?lise de ru?do. `.model ... VSWITCH(RON ROFF VON VOFF)` ? suportado em chaves `S`, usando a interpola??o c?bica de resist?ncia do Xyce. Modelos `RES` aceitam `R` ou `RMULT`, `TC1`, `TC2` e `TNOM`; cart?es R podem informar `TC1/TC2/TNOM/TEMP`. A temperatura ? fixa em 27 ?C, ent?o coeficientes t?rmicos s? alteram o valor efetivo quando a temperatura da inst?ncia ? especificada. Isso n?o implementa MOSFET LEVEL=3 nem fontes comportamentais PSpice.
+
+`RS/RD` opcionais no modelo MOS são resistores explícitos entre os terminais externos e o canal intrínseco. `IS>0` habilita diodos de junção entre bulk e dreno/fonte, com polaridade NMOS/PMOS e fator `N` (padrão 1). `KF/AF` são reconhecidos como metadados de ruído; não há análise de ruído. `.model ... VSWITCH(RON ROFF VON VOFF)` é suportado em chaves `S`, usando a interpolação cúbica de resistência do Xyce. Modelos `RES` aceitam `R` ou `RMULT`, `TC1`, `TC2` e `TNOM`; cartões R podem informar `TC1/TC2/TNOM/TEMP`. A temperatura é fixa em 27 °C, então coeficientes térmicos só alteram o valor efetivo quando a temperatura da instância é especificada. Isso não implementa MOSFET LEVEL=3 nem fontes comportamentais PSpice.
 
 ## BJT Ebers–Moll
 
