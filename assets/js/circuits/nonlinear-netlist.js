@@ -19,12 +19,12 @@ import {SWITCH_DEFAULTS,SWITCH_MODEL_PARAMS,validateSwitchParams} from './switch
 import {parseBehavioralExpression} from './behavioral-expression.js';
 
 export const DIODE_PLACEHOLDER_PREFIX='R__';
-export const SUPPORTED_DIODE_MODEL_PARAMS=Object.freeze(['LEVEL','IS','N','RS','CJO','VJ','M','FC','TT','BV','IBV','ISR','NR','XTI','EG','IKF']);
-export const SUPPORTED_MOSFET_MODEL_PARAMS=Object.freeze(['LEVEL','VTO','KP','LAMBDA','RS','RD','IS','N','CGS','CGD','KF','AF']);
+export const SUPPORTED_DIODE_MODEL_PARAMS=Object.freeze(['LEVEL','IS','N','RS','CJO','VJ','M','FC','TT','BV','IBV','NBV','ISR','NR','XTI','EG','IKF','KF','AF','VP','TRS1','VPK','IPK','IAVE','IRMS','DISS','MFG','TYPE']);
+export const SUPPORTED_MOSFET_MODEL_PARAMS=Object.freeze(['LEVEL','VTO','KP','LAMBDA','RS','RD','IS','N','CGS','CGD','CGSO','CGDO','KF','AF']);
 export const SUPPORTED_MOSFET_INSTANCE_PARAMS=Object.freeze(['W','L']);
 export const SUPPORTED_BJT_MODEL_PARAMS=Object.freeze(['LEVEL','IS','BF','BR','VAF','VAR','IKF','IKR','NF','NR','ISE','NE','ISC','NC','RB','RBM','IRB','RC','RE','CJE','VJE','MJE','CJC','VJC','MJC','CJS','VJS','MJS','TF','TR','XTB','EG','XTI','XCJC','FC','XTF','VTF','ITF']);
 /** Default junction/charge parameters (SPICE defaults): capacitances and transit times zero, VJ = 1 (diode) / 0.75 (BJT), M = 0.5 (diode) / 0.33 (BJT). */
-const DIODE_CAP_DEFAULTS=Object.freeze({cjo:0,vj:1,m:0.5,fc:0.5,tt:0,bv:0,ibv:DIODE_DEFAULTS.ibv});
+const DIODE_CAP_DEFAULTS=Object.freeze({cjo:0,vj:1,m:0.5,fc:0.5,tt:0,bv:0,ibv:DIODE_DEFAULTS.ibv,nbv:DIODE_DEFAULTS.nbv});
 const BJT_CAP_DEFAULTS=Object.freeze({cje:0,vje:0.75,mje:0.33,cjc:0,vjc:0.75,mjc:0.33,cjs:0,vjs:0.75,mjs:0.33,tf:0,tr:0});
 export const MOSFET_PLACEHOLDER_PREFIXES=Object.freeze(['R__','G__']);
 function fail(code,message,lineNumber){throw Object.assign(new Error(message),{code,...(lineNumber===undefined?{}:{lineNumber})});}
@@ -42,7 +42,7 @@ function parseModel(tokens,lineNumber){
   if(type==='VSWITCH')return parseVSwitchModel(name,tokens.slice(3),lineNumber);
   if(type==='R'||type==='RES')return parseResModel(name,tokens.slice(3),lineNumber);
   if(type!=='D')fail('NETLIST_UNSUPPORTED',`Unsupported .model type "${tokens[2]}" (supported: D, NMOS, PMOS, NPN, PNP, SW)`,lineNumber);
-  const par={level:1,Is:DIODE_DEFAULTS.Is,n:DIODE_DEFAULTS.n,isr:DIODE_DEFAULTS.isr,nr:DIODE_DEFAULTS.nr,xti:3,eg:1.11,ikf:0,rs:0,...DIODE_CAP_DEFAULTS},seen=new Set();
+  const par={level:1,Is:DIODE_DEFAULTS.Is,n:DIODE_DEFAULTS.n,isr:DIODE_DEFAULTS.isr,nr:DIODE_DEFAULTS.nr,xti:3,eg:1.11,ikf:0,rs:0,kf:0,af:1,vp:0,trs1:0,...DIODE_CAP_DEFAULTS},seen=new Set();
   for(const tok of tokens.slice(3)){
     const m=/^([^=]+)=(.+)$/.exec(tok);
     if(!m)fail('PARSE_ERROR',`Expected PARAM=value in .model, received "${tok}"`,lineNumber);
@@ -50,14 +50,20 @@ function parseModel(tokens,lineNumber){
     if(!SUPPORTED_DIODE_MODEL_PARAMS.includes(key))fail('NETLIST_UNSUPPORTED',`Unsupported diode model parameter "${m[1]}" (supported: ${SUPPORTED_DIODE_MODEL_PARAMS.join(', ')})`,lineNumber);
     if(seen.has(key))fail('PARSE_ERROR',`Duplicate diode model parameter ${key}`,lineNumber);
     seen.add(key);
-    par[key==='IS'?'Is':key==='N'?'n':key==='CJO'?'cjo':key.toLowerCase()]=numberParam(m[2],key,lineNumber);
+    const field=key==='IS'?'Is':key==='N'?'n':key==='CJO'?'cjo':key.toLowerCase();
+    if(key==='MFG'||key==='TYPE'){
+      const value=m[2].replace(/^(["'])(.*)\1$/,'$2');
+      if(!/^[A-Za-z0-9_.+ -]+$/.test(value))fail('PARSE_ERROR',`Invalid ${key} diode metadata`,lineNumber);
+      par[field]=value;
+    }else par[field]=numberParam(m[2],key,lineNumber);
   }
   if(par.level!==1)fail('NETLIST_UNSUPPORTED',`Diode LEVEL=${par.level} is unsupported (LEVEL=1 is implemented)`,lineNumber);
-  try{validateDiodeParams({...par,Vt:DIODE_DEFAULTS.Vt,bv:par.bv,ibv:par.ibv});validateJunctionCap({cj0:par.cjo,vj:par.vj,m:par.m});if(!(par.fc>0&&par.fc<1&&Number.isFinite(par.fc)))throw new RangeError('Diode parameter FC must be finite and in (0, 1)');if(!(par.tt>=0))throw new RangeError('Diode parameter TT must be >= 0');if(!(Number.isFinite(par.rs)&&par.rs>=0&&(par.rs===0||Number.isFinite(1/par.rs))))throw new RangeError('Diode parameter RS must be finite and >= 0, with finite reciprocal when positive');if(!(Number.isFinite(par.xti)&&par.xti>0&&Number.isFinite(par.eg)&&par.eg>0))throw new RangeError('Diode XTI and EG must be finite and > 0');if(!(Number.isFinite(par.ikf)&&par.ikf>=0))throw new RangeError('Diode parameter IKF must be finite and >= 0');}catch(e){fail('PARSE_ERROR',e.message,lineNumber);}
-  return {name,type:'D',level:par.level,Is:par.Is,n:par.n,isr:par.isr,nr:par.nr,rs:par.rs,cjo:par.cjo,vj:par.vj,m:par.m,fc:par.fc,tt:par.tt,bv:par.bv,ibv:par.ibv,xti:par.xti,eg:par.eg,ikf:par.ikf,lineNumber};
+  try{validateDiodeParams({...par,Vt:DIODE_DEFAULTS.Vt,bv:par.bv,ibv:par.ibv});validateJunctionCap({cj0:par.cjo,vj:par.vj,m:par.m});if(!(par.fc>0&&par.fc<1&&Number.isFinite(par.fc)))throw new RangeError('Diode parameter FC must be finite and in (0, 1)');if(!(par.tt>=0))throw new RangeError('Diode parameter TT must be >= 0');if(!(Number.isFinite(par.rs)&&par.rs>=0&&(par.rs===0||Number.isFinite(1/par.rs))))throw new RangeError('Diode parameter RS must be finite and >= 0, with finite reciprocal when positive');if(!(Number.isFinite(par.xti)&&par.xti>0&&Number.isFinite(par.eg)&&par.eg>0))throw new RangeError('Diode XTI and EG must be finite and > 0');if(!(Number.isFinite(par.ikf)&&par.ikf>=0&&Number.isFinite(par.kf)&&par.kf>=0&&Number.isFinite(par.af)&&par.af>0&&Number.isFinite(par.vp)&&par.vp>=0))throw new RangeError('Diode IKF, KF, VP and AF must be finite; IKF, KF, VP >= 0 and AF > 0');for(const k of ['vpk','ipk','iave','irms','diss'])if(par[k]!==undefined&&!(Number.isFinite(par[k])&&par[k]>=0))throw new RangeError(`Diode rating ${k.toUpperCase()} must be finite and >= 0`);for(const k of ['mfg','type'])if(par[k]!==undefined&&typeof par[k]!=='string')throw new RangeError(`Diode metadata ${k.toUpperCase()} must be text`);}catch(e){fail('PARSE_ERROR',e.message,lineNumber);}
+  const vendorParams=Object.fromEntries(['trs1','vpk','ipk','iave','irms','diss','mfg','type'].filter(k=>par[k]!==undefined&&((k!=='trs1'&&par[k]!==undefined)||(k==='trs1'&&seen.has('TRS1')))).map(k=>[k,par[k]]));
+  return {name,type:'D',level:par.level,Is:par.Is,n:par.n,isr:par.isr,nr:par.nr,rs:par.rs,cjo:par.cjo,vj:par.vj,m:par.m,fc:par.fc,tt:par.tt,bv:par.bv,ibv:par.ibv,nbv:par.nbv,xti:par.xti,eg:par.eg,ikf:par.ikf,kf:par.kf,af:par.af,vp:par.vp,...(Object.keys(vendorParams).length?{vendorParams}:{}),lineNumber};
 }
 function parseMosModel(name,type,tokens,lineNumber){
-  const par={type:type==='NMOS'?'n':'p',vto:MOSFET_DEFAULTS.vto,kp:MOSFET_DEFAULTS.kp,lambda:MOSFET_DEFAULTS.lambda,rs:0,rd:0,is:0,n:1,cgs:0,cgd:0,kf:0,af:1},seen=new Set();
+  const par={type:type==='NMOS'?'n':'p',vto:MOSFET_DEFAULTS.vto,kp:MOSFET_DEFAULTS.kp,lambda:MOSFET_DEFAULTS.lambda,rs:0,rd:0,is:0,n:1,cgs:0,cgd:0,cgso:0,cgdo:0,kf:0,af:1},seen=new Set();
   for(const tok of tokens){
     const m=/^([^=]+)=(.+)$/.exec(tok);
     if(!m)fail('PARSE_ERROR',`Expected PARAM=value in .model, received "${tok}"`,lineNumber);
@@ -69,7 +75,7 @@ function parseMosModel(name,type,tokens,lineNumber){
     if(key==='LEVEL'){if(v!==1)fail('NETLIST_UNSUPPORTED','Only MOSFET LEVEL=1 is supported',lineNumber);}
     else par[key.toLowerCase()]=v;
   }
-  try{validateMosfetParams({...par,w:MOSFET_DEFAULTS.w,l:MOSFET_DEFAULTS.l});for(const k of ['rs','rd','is','cgs','cgd','kf'])if(!(Number.isFinite(par[k])&&par[k]>=0))throw new RangeError(`MOSFET parameter ${k.toUpperCase()} must be finite and >= 0`);if(!(Number.isFinite(par.n)&&par.n>0&&Number.isFinite(par.af)&&par.af>0))throw new RangeError('MOSFET diode N and noise exponent AF must be finite and > 0');}catch(e){fail('PARSE_ERROR',e.message,lineNumber);}
+  try{validateMosfetParams({...par,w:MOSFET_DEFAULTS.w,l:MOSFET_DEFAULTS.l});for(const k of ['rs','rd','is','cgs','cgd','cgso','cgdo','kf'])if(!(Number.isFinite(par[k])&&par[k]>=0))throw new RangeError(`MOSFET parameter ${k.toUpperCase()} must be finite and >= 0`);if(!(Number.isFinite(par.n)&&par.n>0&&Number.isFinite(par.af)&&par.af>0))throw new RangeError('MOSFET diode N and noise exponent AF must be finite and > 0');}catch(e){fail('PARSE_ERROR',e.message,lineNumber);}
   return {name,type,mos:par,lineNumber};
 }
 function parseBjtModel(name,type,tokens,lineNumber){
@@ -273,7 +279,7 @@ export function parseNetlist(text,{firstLineIsTitle=true,capacitivePattern=false
     const model=models.get(m.model);
     if(!model)fail('PARSE_ERROR',`Unknown MOSFET model "${m.model}"`,m.lineNumber);
     if(!model.mos)fail('PARSE_ERROR',`Model "${m.model}" is not an NMOS/PMOS model`,m.lineNumber);
-    const par={...model.mos,w:m.w??MOSFET_DEFAULTS.w,l:m.l??MOSFET_DEFAULTS.l};
+    const width=m.w??MOSFET_DEFAULTS.w,par={...model.mos,w:width,l:m.l??MOSFET_DEFAULTS.l,cgs:model.mos.cgs+model.mos.cgso*width,cgd:model.mos.cgd+model.mos.cgdo*width};
     try{validateMosfetParams(par);}catch(e){fail('PARSE_ERROR',e.message,m.lineNumber);}
     m.par=par;m.externalDrain=m.drain;m.externalSource=m.source;
     if(par.rd>0)m.drain=uniqueName(`__eevl_${m.name}_drain`);
@@ -296,7 +302,7 @@ export function parseNetlist(text,{firstLineIsTitle=true,capacitivePattern=false
     }
     if(par.is>0){
       const modelName=uniqueName(`__eevl_${m.name}_body_model`).toLowerCase();
-      models.set(modelName,{name:modelName,type:'D',Is:par.is,n:par.n,isr:0,nr:2,rs:0,cjo:0,vj:1,m:0.5,fc:0.5,tt:0,bv:0,ibv:DIODE_DEFAULTS.ibv,xti:3,eg:1.11,ikf:0,lineNumber:m.lineNumber});
+      models.set(modelName,{name:modelName,type:'D',Is:par.is,n:par.n,isr:0,nr:2,rs:0,cjo:0,vj:1,m:0.5,fc:0.5,tt:0,bv:0,ibv:DIODE_DEFAULTS.ibv,nbv:DIODE_DEFAULTS.nbv,xti:3,eg:1.11,ikf:0,lineNumber:m.lineNumber});
       const same=(a,b)=>a.toLowerCase()===b.toLowerCase(),junctions=par.type==='n'?[[m.bulk,m.drain],[m.bulk,m.source]]:[[m.drain,m.bulk],[m.source,m.bulk]];
       for(const [anode,cathode] of junctions){
         if(same(anode,cathode))continue;
@@ -393,7 +399,7 @@ export function parseNetlist(text,{firstLineIsTitle=true,capacitivePattern=false
     const d=byPlaceholder.get(c.name.toLowerCase());
     if(!d){components.push(c);continue;}
     const m=d.par??models.get(d.model);
-    diodes.push({name:d.name,anode:c.from,externalAnode:d.externalAnode??c.from,cathode:c.to,model:m.name,area:d.area,Is:m.Is,n:m.n,isr:m.isr,nr:m.nr,rs:m.rs,cjo:m.cjo,vj:m.vj,m:m.m,fc:m.fc,tt:m.tt,bv:m.bv,ibv:m.ibv,xti:m.xti,eg:m.eg,ikf:m.ikf,lineNumber:d.lineNumber,placeholder:c.name});
+    diodes.push({name:d.name,anode:c.from,externalAnode:d.externalAnode??c.from,cathode:c.to,model:m.name,area:d.area,Is:m.Is,n:m.n,isr:m.isr,nr:m.nr,rs:m.rs,cjo:m.cjo,vj:m.vj,m:m.m,fc:m.fc,tt:m.tt,bv:m.bv,ibv:m.ibv,nbv:m.nbv??DIODE_DEFAULTS.nbv,xti:m.xti,eg:m.eg,ikf:m.ikf,vp:m.vp??0,...(m.vendorParams?{vendorParams:m.vendorParams}:{}),lineNumber:d.lineNumber,placeholder:c.name});
   }
   const mosfets=mosCards.map(m=>({name:m.name,drain:m.drain,gate:m.gate,source:m.source,bulk:m.bulk,externalDrain:m.externalDrain,externalSource:m.externalSource,model:m.model,...m.par,lineNumber:m.lineNumber,placeholders:m.placeholders}));
   const bjts=bjtCards.map(q=>({name:q.name,collector:q.collector,base:q.base,emitter:q.emitter,externalCollector:q.externalCollector,externalBase:q.externalBase,externalEmitter:q.externalEmitter,substrate:q.substrate,model:q.model,area:q.area,...q.par,lineNumber:q.lineNumber,placeholders:q.placeholders}));

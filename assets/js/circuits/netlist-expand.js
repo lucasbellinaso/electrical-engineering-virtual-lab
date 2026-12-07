@@ -208,6 +208,18 @@ const needsWork = (c) => {
   return /^(\.subckt|\.ends|\.include|\.inc|\.lib|\.endl|\.param|\.params|\.global)$/.test(h) || /^x/i.test(h) || /[{']/.test(c.text);
 };
 
+function normalizeTableSource(c,D){
+  const match=/^\s*([eg]\S*)\s+(\S+)\s+(\S+)\s+table\s*\{([^{}]*)\}\s*=\s*(.*)$/i.exec(c.text);
+  if(!match)return c;
+  const [,name,p,n,input,tail]=match,pairs=[];
+  const rest=tail.replace(/\+?\s*\(\s*([^,()]+?)\s*,\s*([^,()]+?)\s*\)/g,(_,x,y)=>{pairs.push(x.trim(),y.trim());return ' ';});
+  if(rest.trim()||pairs.length<4||pairs.length%2||pairs.length>128){
+    D(c.line,'error','behavioral-table','E/G TABLE requires 2 to 64 finite, strictly increasing x/y pairs.',c.column);
+  }
+  const text=`${name} ${p} ${n} VALUE={TABLE(${input},${pairs.join(',')})}`;
+  return {...c,text,raw:text};
+}
+
 /**
  * expandCards(cards, {files, D}) -> cards. `cards` are lexed cards {line, column, text, raw}; D(line, severity, code, message, column) receives the
  * diagnostics. Returns the cards unchanged when nothing needs expanding.
@@ -215,6 +227,7 @@ const needsWork = (c) => {
 export function expandCards(cards, {files = null, D, overrides = null, params = null}) {
   if (!cards.some((c) => needsWork(c) || /^\.(lib|include|inc)$/i.test(splitTokens(c.text)[0] ?? ''))) return cards;
   cards = resolveIncludes(cards, files, D);
+  cards = cards.map((c)=>normalizeTableSource(c,D));
   if (!cards.some(needsWork)) return cards;
   const head = (c) => lc(splitTokens(c.text)[0] ?? '');
   const globals = new Set(['0']), globalParams = new Map(), top = [];

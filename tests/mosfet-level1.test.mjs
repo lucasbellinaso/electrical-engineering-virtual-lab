@@ -102,3 +102,9 @@ test('parser errors: codes, line numbers, unsupported parameters, reserved names
 test('a MOSFET whose gate has no DC path is reported as a floating node, as SPICE does',()=>{
   assert.throws(()=>solveNonlinearDC(`fl\nVDD vdd 0 5\nRD vdd d 1k\nM1 d g 0 0 NM\n${MODEL}.end\n`),e=>e.code==='SINGULAR_MATRIX'&&/g/.test(e.message));
 });
+test('CGSO and CGDO scale from capacitance per width to the instance gate capacitances',()=>{
+  const parsed=parseNetlist(`overlap\nV1 d 0 1\nM1 d g 0 0 NM W=10u L=2u\n.model NM NMOS(VTO=1 KP=100u CGS=1p CGD=2p CGSO=2u CGDO=1u)\n.end`);
+  near(parsed.mosfets[0].cgs,21e-12,1e-12);
+  near(parsed.mosfets[0].cgd,12e-12,1e-12);
+  assert.equal(parsed.models.get('nm').mos.cgso,2e-6);
+});

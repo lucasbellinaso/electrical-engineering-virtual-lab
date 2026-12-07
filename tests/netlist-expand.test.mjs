@@ -42,6 +42,29 @@ test('behavioral E/G handle top-level constants and reject invalid or unknown ex
   assert.ok(errs(expandNetlistText('test\nG1 out 0 VALUE={1;evil}\n.end\n')).length);
 });
 
+test('PSpice E/G TABLE cards expand into behavioral sources and run with interpolation',()=>{
+  const voltage=`voltage table
+V1 in 0 DC 0.5
+E1 out 0 TABLE {(V(in))} = (0,0) +(1,2)
+R1 out 0 1k
+.end
+`;
+  const expanded=expandNetlistText(voltage);
+  assert.deepEqual(errs(expanded),[],JSON.stringify(expanded.diagnostics));
+  assert.match(expanded.text,/E1 out 0 VALUE=\{TABLE\(\(V\(in\)\),0,0,1,2\)\}/i);
+  near(op(voltage).out,1);
+  const current=`current table
+V1 in 0 DC 0.5
+G1 out 0 TABLE {ABS(V(in))} = (0,0) (1,0.5) (2,2.5)
+R1 out 0 1
+.end
+`;
+  near(op(current).out,-0.25);
+  const bad=expandNetlistText('bad\nE1 out 0 TABLE {V(in)} = (0,0)\n.end\n');
+  assert.ok(errs(bad).includes('behavioral-table'),JSON.stringify(bad.diagnostics));
+  assert.throws(()=>op('bad\nV1 in 0 0\nE1 out 0 TABLE {V(in)} = (0,0) (0,1)\nR1 out 0 1k\n.end\n'),/strictly increasing/i);
+});
+
 test('subcircuit-local model names are unique after flattening',()=>{
   const source=`local models
 V1 a 0 1
