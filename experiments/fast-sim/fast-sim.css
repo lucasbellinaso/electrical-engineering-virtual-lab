@@ -5,6 +5,7 @@
 .fs-port{stroke:none}.fs-dom-electrical{fill:var(--fs-e)}.fs-dom-mechanical{fill:var(--fs-m)}.fs-dom-thermal{fill:var(--fs-th)}.fs-dom-signal{fill:var(--fs-sig)}
 .fs-arrow{fill:var(--fs-sig);stroke:none}.fs-fill{fill:currentColor;stroke:none}.fs-bar{fill:currentColor;fill-opacity:.12}.fs-thin{stroke-width:1}
 .fs-text{font-family:"Segoe UI",Arial,sans-serif}
+.fs-tex path,.fs-tex rect,.fs-tex line{fill:currentColor;stroke:none}
 .ce-pal svg{width:64px;height:40px}
 /* palette: collapsible categories */
 .fs-palette{display:flex;flex-direction:column;gap:4px}

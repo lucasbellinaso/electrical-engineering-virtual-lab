@@ -6,7 +6,7 @@
 import { compileScript, loadModule, createScriptContext, runMain, bindFunction } from '../script/exec/function-module.js';
 import { makeMatrix } from '../script/runtime/value.js';
 import { flattenModel, validateModel, compileModel, pendingExpressions, parseLiteral, isLiteral } from './model.js';
-import { simulate } from './engine.js';
+import { simulate, simulateSteps } from './engine.js';
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const fmtErrors = (what, errors) => `${what}: ${errors.map((e) => `${e.line ? `linha ${e.line}: ` : ''}${e.message ?? e.code}`).join('; ')}`;
@@ -69,7 +69,7 @@ function makeHost(mod, arity) {
  * @param {{loader?:Function, onProgress?:(f:number)=>void, onLog?:(s:string)=>void, signal?:{aborted:boolean}, onChunk?:Function, chunkSignals?:string[]|((recorded:string[])=>string[]), chunkMs?:number}} [opts]
  *   `chunkSignals` pode ser função dos nomes gravados (modo ao vivo)
  */
-export async function runModel(model, params = {}, { loader, onProgress, onLog, signal, onChunk, chunkSignals, chunkMs } = {}) {
+export async function runModel(model, params = {}, { loader, onProgress, onLog, signal, onChunk, chunkSignals, chunkMs, continuous = false, yieldMs = 0, onYield } = {}) {   // continuous / yieldMs / onYield: scope mode and a cooperative driver (Worker pause), see simulateSteps
   const log = (s) => { if (onLog) onLog(String(s)); };
   const chk = validateModel(model);
   if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
@@ -153,13 +153,16 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   for (const w of plan.warnings ?? []) log(`aviso: ${w}`);
   log(`compilado: ${plan.blocks.length} blocos, ${plan.signals.length} sinais, dt=${plan.sim.dt}`);
   const csig = typeof chunkSignals === 'function' ? chunkSignals(plan.records.flatMap((r) => r.names)) : chunkSignals;
-  const sim = simulate(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunkSignals: csig, chunkMs });
+  const it = simulateSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunkSignals: csig, chunkMs, continuous, yieldMs: onYield ? (yieldMs || 30) : 0 });
+  let step = it.next();
+  while (!step.done) { await onYield?.(step.value); step = it.next(); }
+  const sim = step.value;
   log(`simulado: ${sim.stats.steps} passos em ${sim.stats.wallMs.toFixed(0)} ms`);
 
   /* 4) post */
   const vars = ri.vars;
   let output = [], figureOps = [], figures = [];
-  if (flat.scripts.post && flat.scripts.post.trim()) {
+  if (!continuous && flat.scripts.post && flat.scripts.post.trim()) {
     const pin = {};
     for (const [k, v] of Object.entries(vars)) if (!/^fs[psq]_\d+$/.test(k) && (typeof v === 'number' || Array.isArray(v))) pin[k] = v;
     const n = sim.t.length;
@@ -182,7 +185,7 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
     for (const [k, v] of Object.entries(rp.vars)) if (!(k in vars)) vars[k] = v;
   }
   /* post dos submodelos: um por instância, no workspace do filho; sinais da instância sem o prefixo `pai/` */
-  for (const sc of scopes.slice(1)) {
+  for (const sc of continuous ? [] : scopes.slice(1)) {
     if (!sc.post || !sc.post.trim()) continue;
     const pin = { t: sim.t };
     for (const [k, v] of Object.entries(scopeVars.get(sc.tag) ?? {})) if (!/^fs[psq]_\d+$/.test(k) && (typeof v === 'number' || Array.isArray(v))) pin[k] = v;

@@ -50,6 +50,7 @@ export const ICON_PATHS = {
   'sim-dc': 'M3 3v18h18M6 17c3 0 4-1 6-5s4-5 7-5',
   'sim-ac': 'M3 3v18h18M6 8h6c2 0 3 1 4 3l3 7',
   'sim-tran': 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3.5 2',
+  'pause': 'M8 5h2.6v14H8zM13.4 5H16v14h-2.6z',
   // Panel layout (collapse/expand chevrons) and search.
   'chevron-left': 'm15 6-6 6 6 6',
   'chevron-right': 'm9 6 6 6-6 6',

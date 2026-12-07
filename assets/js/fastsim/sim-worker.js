@@ -5,11 +5,17 @@ import { runModel } from './runner.js';
 import { summarizeVars } from './workspace-summary.js';
 
 let lastProgress = 0;
+let paused = false;   // {type:'pause'} / {type:'resume'} reach the Worker between slices of the run (the engine yields, see simulateSteps)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 self.onmessage = async (ev) => {
   const msg = ev.data ?? {};
+  if (msg.type === 'pause') { paused = true; self.postMessage({ type: 'paused' }); return; }
+  if (msg.type === 'resume') { paused = false; self.postMessage({ type: 'resumed' }); return; }
   if (msg.type !== 'run') return;
+  paused = false;
   try {
     const live = msg.live ? msg.live : null;
+    let wall0 = Date.now();
     const pickNames = (rec) => {
       const ok = (live.names ?? []).filter((n) => rec.includes(n));
       const plain = rec.filter((n) => !n.includes('.')), names = ok.length ? ok : (plain.length ? plain : rec).slice(0, 4);
@@ -25,6 +31,13 @@ self.onmessage = async (ev) => {
     };
     const r = await runModel(msg.model, msg.params ?? {}, {
       ...(live ? { onChunk: sendChunk, chunkSignals: pickNames, chunkMs: live.chunkMs ?? 100 } : {}),
+      continuous: !!msg.continuous, yieldMs: 30,
+      onYield: async ({t}) => {   // lets pause / resume messages in; `realtime` paces the simulated time to the wall clock
+        const p0 = Date.now();
+        while (paused) await sleep(40);
+        wall0 += Date.now() - p0;
+        if (msg.realtime) { const ahead = t / (msg.speed || 1) * 1000 - (Date.now() - wall0); if (ahead > 2) await sleep(Math.min(ahead, 100)); else await sleep(0); } else await sleep(0);
+      },
       onProgress: (f) => { const t = Date.now(); if (t - lastProgress >= 50 || f >= 1) { lastProgress = t; self.postMessage({ type: 'progress', fraction: f }); } },
       onLog: (text) => self.postMessage({ type: 'log', text }),
     });

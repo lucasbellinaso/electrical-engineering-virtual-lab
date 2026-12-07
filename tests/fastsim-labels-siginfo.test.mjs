@@ -55,3 +55,16 @@ test('sum over=elements adds the elements of one vector input (sign applies to t
   const q = await runModel(mk('-'), {}, { loader });
   assert.equal(q.signals.p[q.signals.p.length - 1], -6);
 });
+
+test('continuous (scope) mode: no end time, only live chunks leave, the driver stops it between slices', async () => {
+  const chunks = [];
+  let slices = 0;
+  const r = await runModel({ format: 'eevl-fastsim-model', version: 1, name: 'x', simulation: { tStop: 1, dt: 1e-4, decimation: 1 }, scripts: { init: '' },
+    netlist: { components: [{ id: 'R', type: 'ramp', params: { slope: 1 }, ports: { y: 'a' } }, { id: 'P', type: 'probe', params: { name: 'p' }, ports: { u: 'a' } }] } }, {},
+  { loader, continuous: true, yieldMs: 1, chunkSignals: ['p'], chunkMs: 0, onChunk: (c) => chunks.push(c), onYield: async () => { if (++slices > 3) throw Object.assign(new Error('stop'), { code: 'STOP' }); } }).catch((e) => e);
+  assert.equal(r.code, 'STOP');
+  assert.ok(slices > 3);
+  const n = chunks.reduce((a, c) => a + c.t.length, 0);
+  assert.ok(n > 0 && chunks.every((c) => c.t.length <= 2048), 'chunks are bounded by the buffer');
+  assert.ok(chunks.at(-1).t.at(-1) > 0, 'time advances past the first rows');
+});

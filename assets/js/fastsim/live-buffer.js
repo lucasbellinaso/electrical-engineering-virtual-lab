@@ -20,7 +20,7 @@ export function minMaxDecimate(t, y, maxPoints) {
   return {t: tt, y: yy};
 }
 
-export function createLiveBuffer({maxPoints = 2000, hardLimit = 400000} = {}) {
+export function createLiveBuffer({maxPoints = 2000, hardLimit = 400000, windowSec = 0} = {}) {   // windowSec > 0: scope window, points older than the last time minus windowSec are dropped
   let t = [];
   const series = new Map();   // label -> number[] (same length as t)
   const compact = () => {
@@ -45,6 +45,12 @@ export function createLiveBuffer({maxPoints = 2000, hardLimit = 400000} = {}) {
       }
       for (let i = 0; i < m; i++) t.push(chunkT[i]);
       for (const a of series.values()) while (a.length < t.length) a.push(NaN);
+      if (windowSec > 0 && t.length) {
+        const cut = t[t.length - 1] - windowSec;
+        let i = 0;
+        while (i < t.length && t[i] < cut) i++;
+        if (i > 0) { t.splice(0, i); for (const a of series.values()) a.splice(0, i); }
+      }
       if (t.length > hardLimit) compact();
     },
     get length() { return t.length; },

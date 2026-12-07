@@ -237,8 +237,30 @@ function showSimFields() {
   sel.addEventListener('change', () => { model.simulation = {...model.simulation, integration: sel.value}; showNote(); });
   const field = el('div', {class: 'ce-sim-field'}); field.append(el('label', {for: 'sim-integration'}, tr('sim.integration')), sel, note, el('p', {class: 'ce-hint'}, tr('sim.integrationHint')));
   host.append(field);
+  // execution: live plot, continuous (scope) simulation with its window, real-time pacing
+  const grp = el('fieldset', {class: 'ce-sim-group'}); grp.append(el('legend', {}, tr('sim.run')));
+  const check = (id, key, label, hint, get, set) => {
+    const box = el('input', {id, type: 'checkbox', 'aria-describedby': id + '-hint'}); box.checked = get();
+    box.addEventListener('change', () => { set(box.checked); store.set(key, box.checked ? '1' : '0'); syncExec(); });
+    const row = el('div', {class: 'ce-sim-field fs-check'}); row.append(box, el('label', {for: id}, tr(label)), el('p', {class: 'ce-hint', id: id + '-hint'}, tr(hint))); grp.append(row);
+  };
+  check('sim-live', LIVE_KEY, 'sim.live', 'sim.liveHint', () => liveOn, (v) => { liveOn = v; });
+  check('sim-continuous', CONT_KEY, 'sim.continuous', 'sim.continuousHint', () => contOn, (v) => { contOn = v; });
+  const win = el('input', {id: 'sim-window', type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': 'sim-window-hint'}); win.value = String(windowSec);
+  win.addEventListener('input', () => { const v = Number(win.value.trim().replace(',', '.')); const ok = Number.isFinite(v) && v > 0; win.setAttribute('aria-invalid', String(!ok)); if (!ok) return; windowSec = v; store.set(WIN_KEY, String(v)); });
+  const wrow = el('div', {class: 'ce-sim-field'}); wrow.append(el('label', {for: 'sim-window'}, tr('sim.window')), win, el('p', {class: 'ce-hint', id: 'sim-window-hint'}, tr('sim.windowHint'))); grp.append(wrow);
+  check('sim-realtime', RT_KEY, 'sim.realtime', 'sim.realtimeHint', () => realtimeOn, (v) => { realtimeOn = v; });
+  host.append(grp);
+  syncExec();
   host.append(advanced);
 }
+/** Continuous mode ignores the stop time and needs the scope window; real time only matters then. */
+function syncExec() {
+  const tstop = $('#sim-tStop'); if (tstop) tstop.disabled = contOn;
+  const w = $('#sim-window'); if (w) w.disabled = !contOn;
+  const rt = $('#sim-realtime'); if (rt) rt.disabled = !contOn;
+}
+function openSimDialog() { const d = $('#sim-dialog'); if (!running() && !d.open) d.showModal(); }
 const simValid = () => !document.querySelector('#sim-fields [aria-invalid="true"]');
 function showScript() {
   codeEditor?.setLabel(tr('script.' + script));
@@ -464,15 +486,15 @@ function saveText() {
 
 // ---------- simulation (module Worker) ----------
 let worker = null, runId = 0, shownFigs = [], nextFig = 1;
-const LIVE_KEY = 'eevl-fast-sim-live';
-let liveOn = store.get(LIVE_KEY) === '1';
-const syncLive = () => $('#live-toggle').setAttribute('aria-pressed', String(liveOn));
+const LIVE_KEY = 'eevl-fast-sim-live', CONT_KEY = 'eevl-fast-sim-continuous', WIN_KEY = 'eevl-fast-sim-window', RT_KEY = 'eevl-fast-sim-realtime';
+let liveOn = store.get(LIVE_KEY) === '1', contOn = store.get(CONT_KEY) === '1', realtimeOn = store.get(RT_KEY) === '1', windowSec = Number(store.get(WIN_KEY)) > 0 ? Number(store.get(WIN_KEY)) : 1;
+let paused = false;
 /** Live mode state of the current run: chunks are appended to `buf` and the figure `fig` is redrawn at most once per animation frame. */
 function startLive(selected) {
   const names = selected.length ? [...selected] : probeList().map((p) => p.name);
   if (shownFigs.length) figures.apply({type: 'fig', ops: shownFigs.map((id) => ({op: 'close', id})), current: 0});
   const fig = nextFig++; shownFigs = [fig]; wsFig = fig;
-  const L = {buf: createLiveBuffer({maxPoints: 2000}), fig, names, raf: 0};
+  const L = {buf: createLiveBuffer({maxPoints: 2000, windowSec: contOn ? windowSec : 0}), fig, names, raf: 0};
   L.draw = () => {
     L.raf = 0;
     const snap = L.buf.snapshot(), nodes = Object.keys(snap.series);
@@ -506,10 +528,17 @@ function showStats(stats, recs) {
   box.hidden = !rows.length && !recs.length;
 }
 function setRunning(on) {
-  $('#run-sim').disabled = on; $('#stop-sim').hidden = !on; $('#run-progress').hidden = !on;
+  $('#run-sim').disabled = on; $('#stop-sim').hidden = !on; $('#pause-sim').hidden = !on; $('#sim-config').disabled = on; $('#run-progress').hidden = !on || runContinuous;
+  paused = false; syncPause();
   if (on) $('#run-progress').value = 0;
 }
-let liveRun = null;
+let liveRun = null, runContinuous = false;
+function syncPause() {
+  const b = $('#pause-sim'), name = tr(paused ? 'tb.resume' : 'tb.pause');
+  b.setAttribute('aria-pressed', String(paused)); b.setAttribute('aria-label', name); b.title = name;
+  b.replaceChildren(); b.append(strokeIcon(paused ? 'play' : 'pause', {className: 'ce-icon'}));
+}
+function togglePause() { if (!running()) return; paused = !paused; worker.postMessage({type: paused ? 'pause' : 'resume'}); syncPause(); say(tr(paused ? 'run.paused' : 'run.resumed')); }
 function endRun() { liveRun?.stop(); if (worker) { worker.terminate(); worker = null; } setRunning(false); }
 /** Figures from the worker (messages {type:'fig',ops,current}, bare ops, or specs) or, without any, one figure of the recorded scalar signals. */
 function showResults(result) {
@@ -585,8 +614,10 @@ async function runSimulation() {
     }
   };
   const out = runMessage(m, m.diagram);
-  liveRun = liveOn ? startLive(prevSel) : null;
+  runContinuous = contOn;
+  liveRun = liveOn || contOn ? startLive(prevSel) : null;   // the scope (continuous) always plots live
   if (liveRun) out.live = {names: liveRun.names, chunkMs: 100};
+  if (contOn) { out.continuous = true; out.realtime = realtimeOn; }
   w.postMessage(out);
 }
 function stopSimulation() { if (!running()) return; runId++; endRun(); say(tr('run.cancelled')); log(tr('run.cancelled'), 'warn'); }
@@ -738,7 +769,7 @@ async function boot() {
   system.addEventListener('change', () => { if (theme === 'auto') applyTheme(theme); });
   $('#theme').addEventListener('change', (e) => { theme = e.target.value; store.set('eevl-theme', theme); applyTheme(theme); });
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
-  translateStatic(); fillExamples(); syncLive();
+  translateStatic(); fillExamples();
 
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, onSelection: (keys) => { selectedKeys = keys; },
     wireInfo: wireInfo,
@@ -790,7 +821,9 @@ async function boot() {
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => { setProbeMode(false); view.setTool('select'); }); on('#tool-probe', () => setProbeMode(!probeMode));
-  on('#live-toggle', () => { liveOn = !liveOn; store.set(LIVE_KEY, liveOn ? '1' : '0'); syncLive(); }); on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));
+  on('#pause-sim', togglePause); on('#sim-config', openSimDialog); on('#sim-close', () => $('#sim-dialog').close()); on('#sim-done', () => $('#sim-dialog').close()); on('#sim-go', () => { $('#sim-dialog').close(); runSimulation(); });
+  $('#sim-config').addEventListener('contextmenu', (e) => { e.preventDefault(); openSimDialog(); });
+  on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));
   on('#act-undo', () => view.undo()); on('#act-redo', () => view.redo()); on('#act-rotate', () => view.rotate()); on('#act-mirror', () => view.mirror());
   on('#act-delete', () => view.remove()); on('#act-zoom-in', () => view.zoomBy(1.25)); on('#act-zoom-out', () => view.zoomBy(1 / 1.25)); on('#act-fit', () => view.fit());
   on('#act-new', newModelAction); on('#act-save-file', saveModelFile); on('#act-open-file', () => $('#file-input').click());

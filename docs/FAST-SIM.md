@@ -634,3 +634,10 @@ Escolha em Simulação › Integração (texto: `simulation ... integration=rk4`
 - **Cores dos fios**: por domínio (elétrico, mecânico, térmico) e, após executar, por dtype do sinal (real, bool, int, complex); vetores (largura > 1) ficam mais grossos. O runner devolve `sigInfo` (largura e dtype por sinal).
 - **Rótulos**: `net_label`, `th_label`, `goto`/`from` só ligam redes do mesmo tipo; nome em tipos diferentes, `goto` repetido e `from` sem `goto` são erros.
 - **`sum`**: `over=ports` (padrão, elemento a elemento entre as entradas) ou `over=elements` (uma entrada vetorial, a saída é o sinal vezes a soma dos elementos).
+
+## 16. Configurações da simulação, pausa e modo contínuo
+
+- A aba Simulação foi substituída por uma **janela de configurações** aberta pelo botão do relógio na barra (botão direito ou esquerdo), como no editor de circuitos: tempo final, passo, regra de integração (`simulation.integration`; o método **não** é parâmetro do bloco `integrator`), opções avançadas e o grupo **Execução** (Ao vivo, Simulação contínua, janela do osciloscópio, tempo real). Os botões da barra são relógio, executar, **pausar/retomar** e parar.
+- **Pausa:** o motor roda como gerador (`simulateSteps` em `engine.js`, `simulate` o esgota) e cede o controle a cada ~30 ms (`onYield` do `runModel`); o Worker (`sim-worker.js`) atende `{type:'pause'}` / `{type:'resume'}` nessas folgas.
+- **Simulação contínua** (`continuous: true`): sem tempo final; só saem fatias ao vivo (`onChunk`), nada fica gravado nem é plotado ao final (nem `post`); a figura mostra a janela das últimas `windowSec` (`createLiveBuffer({windowSec})`). *Tempo real* limita a velocidade ao relógio. Pare com o botão Parar.
+- Rótulos LaTeX (`fastsim-tex.js`): `renderLatexSvg` devolve o SVG serializado; os glifos são pintados por `.fs-tex` em `fast-sim.css` (a CSP da página bloqueia estilos em linha).
