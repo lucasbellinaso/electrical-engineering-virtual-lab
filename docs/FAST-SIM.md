@@ -644,7 +644,7 @@ Escolha em Simulação › Integração (texto: `simulation ... integration=rk4`
 
 ## 17. Tipos de simulação (mesmos do editor de circuitos)
 
-O botão do relógio: **clique** abre uma lista suspensa com os tipos (ícone e nome; o ícone do botão passa a ser o do tipo escolhido) e **botão direito** abre a janela de configurações (que também tem o seletor). Os quatro tipos do editor de circuitos, com os mesmos ícones (`sim-op`, `sim-dc`, `sim-ac`, `sim-tran`) no botão:
+Na barra há o **ícone do tipo** escolhido (relógio, ou o do ponto de operação, do Parameter Sweep, do AC Sweep), que abre a janela de configurações daquele tipo (clique ou botão direito), e uma **seta pequena** ao lado que abre a lista suspensa dos tipos (ícone e nome). Os quatro tipos do editor de circuitos, com os mesmos ícones (`sim-op`, `sim-dc`, `sim-ac`, `sim-tran`) no botão:
 
 - **Simulação no tempo**: a simulação no tempo, com as opções de execução (ao vivo, contínua).
 - **Ponto de operação**: roda até o tempo final e lista no console o último valor de cada sinal escalar (regime permanente, se o tempo bastar).

@@ -306,8 +306,8 @@ function syncExec() {
   const rt = $('#sim-realtime'); if (rt) rt.disabled = !contOn;
   const ct = $('#sim-continuous'); if (ct) ct.disabled = false;
 }
-/** Left click on the clock: a list of the simulation types (icon and name); the settings open with the right button. */
-function closeTypeMenu() { document.querySelector('#sim-type-menu')?.remove(); $('#sim-config').setAttribute('aria-expanded', 'false'); }
+/** The small arrow beside the type icon opens a list of the simulation types (icon and name); the type icon itself (and the right button on it) opens the settings of that type. */
+function closeTypeMenu() { document.querySelector('#sim-type-menu')?.remove(); $('#sim-type-btn').setAttribute('aria-expanded', 'false'); }
 function setAnalysisType(type) {
   an.type = type; saveAn(); syncSimIcon();
   const sel = $('#sim-type'); if (sel) sel.value = type;
@@ -316,7 +316,7 @@ function setAnalysisType(type) {
 function toggleTypeMenu() {
   if (document.querySelector('#sim-type-menu')) { closeTypeMenu(); return; }
   if (running()) return;
-  const btn = $('#sim-config'), r = btn.getBoundingClientRect();
+  const btn = $('#sim-type-btn'), r = $('#sim-config').getBoundingClientRect();
   const menu = el('div', {id: 'sim-type-menu', class: 'eev-menu', role: 'menu'});
   menu.style.left = Math.max(4, r.left) + 'px'; menu.style.top = (r.bottom + 4) + 'px';
   for (const k of AN_TYPES) {
@@ -327,7 +327,7 @@ function toggleTypeMenu() {
     menu.append(item);
   }
   menu.append(el('div', {class: 'eev-menu-sep'}));
-  const cfg = el('button', {type: 'button', class: 'eev-menu-item', role: 'menuitem'}); cfg.append(el('span', {}, tr('tb.simConfig')), el('kbd', {}, tr('an.rightClick')));
+  const cfg = el('button', {type: 'button', class: 'eev-menu-item', role: 'menuitem'}); cfg.append(el('span', {}, tr('tb.simConfig')));
   cfg.addEventListener('click', () => { closeTypeMenu(); openSimDialog(); });
   menu.append(cfg);
   document.body.append(menu); btn.setAttribute('aria-expanded', 'true');
@@ -614,7 +614,7 @@ function showStats(stats, recs) {
   box.hidden = !rows.length && !recs.length;
 }
 function setRunning(on) {
-  $('#run-sim').disabled = on; $('#stop-sim').hidden = !on; $('#pause-sim').hidden = !on; $('#sim-config').disabled = on; $('#run-progress').hidden = !on || runContinuous;
+  $('#run-sim').disabled = on; $('#stop-sim').hidden = !on; $('#pause-sim').hidden = !on; $('#sim-config').disabled = on; $('#sim-type-btn').disabled = on; $('#run-progress').hidden = !on || runContinuous;
   paused = false; syncPause();
   if (on) $('#run-progress').value = 0;
 }
@@ -960,7 +960,7 @@ async function boot() {
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => { setProbeMode(false); view.setTool('select'); }); on('#tool-probe', () => setProbeMode(!probeMode));
-  on('#pause-sim', togglePause); on('#sim-config', toggleTypeMenu); on('#sim-close', () => $('#sim-dialog').close()); on('#sim-done', () => $('#sim-dialog').close()); on('#sim-go', () => { $('#sim-dialog').close(); runSimulation(); });
+  on('#pause-sim', togglePause); on('#sim-config', openSimDialog); on('#sim-type-btn', toggleTypeMenu); on('#sim-close', () => $('#sim-dialog').close()); on('#sim-done', () => $('#sim-dialog').close()); on('#sim-go', () => { $('#sim-dialog').close(); runSimulation(); });
   $('#sim-config').addEventListener('contextmenu', (e) => { e.preventDefault(); openSimDialog(); });
   on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));
   on('#act-undo', () => view.undo()); on('#act-redo', () => view.redo()); on('#act-rotate', () => view.rotate()); on('#act-mirror', () => view.mirror());
