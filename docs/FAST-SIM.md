@@ -648,7 +648,7 @@ O seletor *Tipo de simulação* da janela do relógio tem os quatro tipos do edi
 
 - **Simulação no tempo**: a simulação no tempo, com as opções de execução (ao vivo, contínua).
 - **Ponto de operação**: roda até o tempo final e lista no console o último valor de cada sinal escalar (regime permanente, se o tempo bastar).
-- **Varredura DC** (`runDcSweep`, `analysis.js`): um parâmetro do modelo vai de *início* a *fim* em *pontos* passos; cada ponto roda até o tempo final e grava o último valor das saídas (nomes de sinais gravados ou, vazio, as sondas); sai uma figura saída × parâmetro.
+- **Parameter Sweep (varredura de parâmetro)** (`runDcSweep`, `analysis.js`): um parâmetro do modelo vai de *início* a *fim* em *pontos* passos; cada ponto roda até o tempo final e grava o último valor das saídas (nomes de sinais gravados ou, vazio, as sondas); sai uma figura saída × parâmetro.
 - **AC Sweep (varredura em frequência)** (`runAcSweep`): em cada frequência (escala logarítmica) soma-se uma senoide de amplitude `amp` ao sinal de uma saída de bloco (`Componente.porta`, `injectSine` em `model.js`) e mede-se o fasor das saídas (transformada de Fourier em períodos inteiros, depois de *períodos de assentamento*); sai o diagrama de Bode (ganho em dB e fase desenrolada). É a resposta do sistema simulado, com os blocos não lineares e amostrados incluídos; pontos com menos de 8 amostras por período ou mais de 3·10⁶ passos são pulados com aviso.
 
 As configurações de DC e AC e o tipo ficam no navegador (`eevl-fast-sim-analysis`), não no modelo. O Worker atende `{type:'sweep', kind, spec, model}` e responde `{type:'sweepResult'}`. Teste: `tests/fastsim-labels-siginfo.test.mjs` (lag de 1ª ordem: −3 dB e −45° em 1/(2π) Hz).
