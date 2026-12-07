@@ -62,6 +62,8 @@ export function smallSignalCards(parsed,op,gmin=DIODE_DEFAULTS.gmin){
 export function linearizeNetlist(text,{op,opOptions={},firstLineIsTitle=true}={}){
   const parsed=parseNetlist(text,{firstLineIsTitle});
   if(parsed.behavioralSources.length)fail('NETLIST_UNSUPPORTED','Small-signal AC linearization of behavioral E/G sources is not implemented');
+  const softRecovery=parsed.diodes.find(d=>d.vp>0);
+  if(softRecovery)fail('NETLIST_UNSUPPORTED',`Diode ${softRecovery.name} uses VP=${softRecovery.vp}; soft reverse recovery is not implemented in small-signal AC`,{lineNumber:softRecovery.lineNumber});
   for(const q of parsed.bjts)assertBjtAnalysis(q,'ac');
   if(!parsed.diodes.length&&!parsed.mosfets.length&&!parsed.bjts.length&&!parsed.switches.length)return null;
   const result=op??solveNonlinearDC(parsed,{...opOptions,firstLineIsTitle});

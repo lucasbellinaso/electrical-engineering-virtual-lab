@@ -64,6 +64,24 @@ E1 out 0 VALUE={1+0.1*V(out)}
   assert.ok(Math.abs(op.nodeVoltages.out-1/0.9)<1e-10);
   assert.ok(op.maxVoltageConstraintResidual<1e-10);
 });
+test('behavioral macromodels retry with source stepping unless explicitly disabled',()=>{
+  const netlist=`bounded follower\nVin in 0 2.5\nE1 out 0 VALUE={LIMIT(100*(V(in)-V(out)),0,5)}\nR1 out 0 10k\n.end`;
+  const op=solveNonlinearDC(netlist,{maxIter:10});
+  assert.ok(op.converged,op.reason);
+  assert.ok(Math.abs(op.nodeVoltages.out-250/101)<1e-9);
+  assert.ok(op.maxVoltageConstraintResidual<1e-9);
+  const disabled=solveNonlinearDC(netlist,{maxIter:10,sourceStepping:false});
+  assert.equal(disabled.converged,false);
+});
+test('diode vendor ratings and soft-recovery parameter are parsed without changing DC physics',()=>{
+  const deck=`vendor diode\nV1 a 0 0.8\nD1 a 0 dm\nR1 a 0 1k\n.model dm D(IS=1e-14 VP=.5 VPK=30 IAVE=.1 MFG=Diotec TYPE=Schottky)\n.end`;
+  const parsed=parseNetlist(deck),d=parsed.diodes[0],model=parsed.models.get('dm');
+  assert.equal(d.vp,0.5);
+  assert.deepEqual(d.vendorParams,{vpk:30,iave:0.1,mfg:'Diotec',type:'Schottky'});
+  assert.equal(model.vp,0.5);
+  const dc=solveNonlinearDC(deck,TIGHT);
+  assert.ok(dc.converged,dc.reason);
+});
 test('diode+resistor matches Lambert-W closed form',()=>{
   for(const Vs of [-5,0,0.3,0.7,5,50])for(const [R,n] of [[1000,1],[10,1],[4700,1.8]]){
     const r=solveNonlinearDC(net(Vs,R,n),TIGHT),ref=series(Vs,R,n);
@@ -127,6 +145,13 @@ test('diode instance area matches parallel junctions and keeps the shared model 
   assert.ok(Math.abs(one.branchCurrents.V1-two.branchCurrents.V1)<1e-10);
   assert.equal(parseNetlist(`area\nV1 in 0 1\nD1 in 0 dm 2\n${common}\n.end`).models.get('dm').rs,3);
   for(const area of ['0','-1','Infinity'])assert.throws(()=>parseNetlist(`bad\nD1 a 0 dm ${area}\n.model dm D()\n.end`),{code:'PARSE_ERROR',lineNumber:2});
+});
+test('PSPICE NBV is parsed and controls reverse-breakdown current',()=>{
+  const txt=`zener NBV\nV1 src 0 5.7\nR1 src out 100\nD1 0 out dz\n.model dz D(BV=5 IBV=1m NBV=2)\n.end`;
+  const p=parseNetlist(txt);assert.equal(p.models.get('dz').nbv,2);assert.equal(p.diodes[0].nbv,2);
+  const r=solveNonlinearDC(txt,TIGHT);assert.ok(r.converged,r.reason);
+  assert.ok(r.diodes[0].i < -1e-3);
+  assert.throws(()=>parseNetlist(`bad\nD1 a 0 dz\n.model dz D(NBV=0)\n.end`),{code:'PARSE_ERROR'});
 });
 test('diode ISR and NR add a separate recombination branch and derivative',()=>{
   const v=0.4,params={Is:2e-12,n:1.5,isr:3e-9,nr:2.2,Vt:0.025852,gmin:0},e=diodeEval(v,params),x=v/(params.n*params.Vt),y=v/(params.nr*params.Vt);
