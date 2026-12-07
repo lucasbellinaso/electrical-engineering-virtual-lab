@@ -7,8 +7,7 @@
 // Variable port counts come from parameters (descriptor `ports` as a function of the params, docs/VISUAL-EDITOR.md): sum (`signs`: one input per
 // sign), product and mux/demux (`n`), script (`nin`, `nout`). The old editor types of each count (sum3, sum4, mux3..6, demux3..6, script1/3/4/6)
 // survive only as package aliases (FASTSIM_ALIASES) that fromJSON migrates to the base type with the matching params, so old files still open.
-// The submodel port kinds stay one editor type each (port_e, port_m, ...: different ports, not a count); FASTSIM_ALIASES also maps them to the
-// base type `port` + `portKind` for the simulator (normalizeComponent).
+// The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
 export const FASTSIM_DOMAIN_ID = 'fastsim';
 export const SIGNAL_DOMAIN = 'signal';
 export const DOMAINS = Object.freeze({e: 'electrical', m: 'mechanical', th: 'thermal', in: SIGNAL_DOMAIN, out: SIGNAL_DOMAIN, any: 'any'});
@@ -61,6 +60,8 @@ const LABEL = {pattern: '^[A-Za-z_][A-Za-z0-9_]{0,23}$'};
 export const LABEL_TYPES = Object.freeze(['label']);
 def('label', {prefix: 'NL', cat: 'routing', W: 70, H: 20, ports: [port('any', 'p', 0, 10)], params: {name: txt('Vbus')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});
 /** Former label types (one per kind): migrated on load to `label`; goto/from had their pin on `u`/`y`. */
+/** Former submodel port types (one per kind): migrated on load to `port` + portKind (pin ids are unchanged). */
+const PORT_ALIASES = {port_e: {type: 'port', params: {portKind: 'e'}}, port_m: {type: 'port', params: {portKind: 'm'}}, port_th: {type: 'port', params: {portKind: 'th'}}, port_in: {type: 'port', params: {portKind: 'in'}}, port_out: {type: 'port', params: {portKind: 'out'}}};
 const LABEL_ALIASES = {net_label: {type: 'label'}, netlabel: {type: 'label'}, th_label: {type: 'label'}, goto: {type: 'label', portMap: {u: 'p'}}, from: {type: 'label', portMap: {y: 'p'}}};
 // ---- electrical ----
 def('ground', {prefix: 'GND', cat: 'electrical', W: 40, H: 30, ports: [port('e', 'p', 20, 0)]});
@@ -200,13 +201,18 @@ dynBlock('logic', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {pr
 dynBlock('minmax', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'MM', cat: 'math', centre: true, params: {n: count(2, 1, MAXN), op: MODE(['min', 'max'], 'min')}});
 dynBlock('mathfn', (p) => ({ins: p.fn === 'atan2' || p.fn === 'mod' ? ['u', 'v'] : ['u'], outs: ['y']}), {prefix: 'FN', cat: 'math', params: {fn: MODE(MATH_FNS, 'abs')}});
 block('sigswitch', ['u1', 'ctrl', 'u3'], ['y'], {prefix: 'SWS', cat: 'routing', params: {criterion: MODE(['>=', '>', '~=0'], '>='), threshold: num('0')}});
-// submodel external ports: one editor type per port kind (base type 'port' with portKind, see FASTSIM_ALIASES)
+// submodel connection ("Conexão de submodelo"): ONE editor type; `portKind` chooses what it is: e (electrical) | m (rotational mechanical) | th (thermal) | in (signal input of the
+// submodel: drives the inside) | out (signal output). Pin ids as the simulator's `port` component: p for physical kinds, y for `in`, u for `out`.
 const portName = {name: txt('p1')};
-def('port_e', {prefix: 'PE', cat: 'routing', W: 60, H: 40, sym: 'port', ports: [port('e', 'p', 0, 20)], params: portName, val: ['name', '']});
-def('port_m', {prefix: 'PM', cat: 'routing', W: 60, H: 40, sym: 'port', ports: [port('m', 'p', 0, 20)], params: portName, val: ['name', '']});
-def('port_th', {prefix: 'PH', cat: 'routing', W: 60, H: 40, sym: 'port', ports: [port('th', 'p', 0, 20)], params: portName, val: ['name', '']});
-def('port_in', {prefix: 'PI', cat: 'routing', W: 60, H: 40, sym: 'port', ports: [port('out', 'y', 60, 20)], params: portName, val: ['name', '']});   // external input: drives the inside
-def('port_out', {prefix: 'PO', cat: 'routing', W: 60, H: 40, sym: 'port', ports: [port('in', 'u', 0, 20)], params: portName, val: ['name', '']});
+const PORT_KINDS_FS = ['e', 'm', 'th', 'in', 'out'];
+{
+  const lay = (p) => {
+    const k = PORT_KINDS_FS.includes(p.portKind) ? p.portKind : 'e';
+    return {W: 60, H: 40, ports: [k === 'in' ? port('out', 'y', 60, 20) : k === 'out' ? port('in', 'u', 0, 20) : port(k, 'p', 0, 20)]};
+  };
+  const first = lay({portKind: 'e'});
+  def('port', {prefix: 'P', cat: 'routing', W: 60, H: 40, sym: 'port', layout: lay, ports: first.ports, params: {...portName, portKind: {type: 'enum', options: PORT_KINDS_FS, default: 'e'}}, val: ['name', '']});
+}
 // scripts: fn(u1..unin, t, S) -> [y1..ynout, S]
 dynBlock('script', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y', countOf(p, 'nout'))}),
   {prefix: 'SCR', cat: 'scripts', W: 100, params: {fn: txt('myfn'), Ts: num('0', 's'), state: txt(''), args: {...txt(''), since: true}, withTime: {...txt('1'), since: true}, nin: count(2, 1, MAXN), nout: count(2, 1, MAXN)}, val: ['fn', '']});
@@ -229,9 +235,7 @@ const COUNT_ALIASES = {
   script4: {type: 'script', params: {nin: 4, nout: 4}}, script6: {type: 'script', params: {nin: 6, nout: 6}},
 };
 export const FASTSIM_ALIASES = Object.freeze({
-  ...COUNT_ALIASES,
-  port_e: {type: 'port', params: {portKind: 'e'}}, port_m: {type: 'port', params: {portKind: 'm'}}, port_th: {type: 'port', params: {portKind: 'th'}},
-  port_in: {type: 'port', params: {portKind: 'in'}}, port_out: {type: 'port', params: {portKind: 'out'}},
+  ...COUNT_ALIASES, ...PORT_ALIASES,
 });
 
 /** Canonical (FAST-SIM.md section 4) form of one component: aliased types become the base type + params (counts already are params). Returns a new object. */
@@ -267,5 +271,5 @@ function descriptor(type, s) {
 export const fastsimDomain = Object.freeze({
   id: FASTSIM_DOMAIN_ID,
   types: Object.freeze(Object.fromEntries(Object.entries(SPECS).map(([t, s]) => [t, descriptor(t, s)]))),
-  aliases: Object.freeze(Object.fromEntries(Object.entries({...COUNT_ALIASES, ...LABEL_ALIASES}).map(([t, a]) => [t, Object.freeze({type: a.type, params: Object.freeze({...(a.params ?? {})}), ...(a.portMap ? {portMap: a.portMap} : {})})]))),
+  aliases: Object.freeze(Object.fromEntries(Object.entries({...COUNT_ALIASES, ...LABEL_ALIASES, ...PORT_ALIASES}).map(([t, a]) => [t, Object.freeze({type: a.type, params: Object.freeze({...(a.params ?? {})}), ...(a.portMap ? {portMap: a.portMap} : {})})]))),
 });

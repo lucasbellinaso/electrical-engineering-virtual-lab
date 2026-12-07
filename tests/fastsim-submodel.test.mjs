@@ -33,7 +33,7 @@ function diagram(reg, comps, nets) {
 const base = createFastsimRegistry();
 const rcSub = () => ({
   format: 'eevl-fastsim-model', version: 1, name: 'rc', constants: { Cc: 1e-6 }, parameters: { R: { value: 1000, unit: 'Ω' } }, states: {}, scripts: { init: '', functions: '', post: '' },
-  diagram: diagram(base, [['PE1', 'port_e', 0, 0, { name: 'in' }], ['PE2', 'port_e', 600, 0, { name: 'out' }], ['R1', 'resistor', 200, 100, { R: 'R' }], ['C1', 'capacitor', 400, 200, { C: 'Cc' }], ['GND1', 'ground', 400, 400]],
+  diagram: diagram(base, [['PE1', 'port', 0, 0, { name: 'in', portKind: 'e' }], ['PE2', 'port', 600, 0, { name: 'out', portKind: 'e' }], ['R1', 'resistor', 200, 100, { R: 'R' }], ['C1', 'capacitor', 400, 200, { C: 'Cc' }], ['GND1', 'ground', 400, 400]],
     [['PE1.p', 'R1.p'], ['R1.n', 'C1.p', 'PE2.p'], ['C1.n', 'GND1.p']]),
   external: { ports: [], symbol: { label: 'RC' } }, submodels: {},
 });
@@ -46,7 +46,7 @@ test('descritor derivado do submodelo: portas, lados, tamanho e parâmetros', ()
   assert.equal(s.W, 80); assert.equal(s.H, 40);
   assert.equal(s.params.R.default, '1000'); assert.equal(s.params.R.unit, 'Ω');
   // sinais: entradas à esquerda, saídas à direita; external.ports manda
-  sub.diagram.components.push({ ...sub.diagram.components[0], id: 'PI1', type: 'port_in', params: { name: 'u' } }, { ...sub.diagram.components[0], id: 'PO1', type: 'port_out', params: { name: 'y' } });
+  sub.diagram.components.push({ ...sub.diagram.components[0], id: 'PI1', type: 'port', params: { name: 'u', portKind: 'in' } }, { ...sub.diagram.components[0], id: 'PO1', type: 'port', params: { name: 'y', portKind: 'out' } });
   sub.external.ports = [{ id: 'in', side: 't', order: 0 }];
   const s2 = deriveSubSpec('rc', sub), by = Object.fromEntries(s2.ports.map((p) => [p.id, p]));
   assert.equal(by.in.side, 't'); assert.equal(by.u.side, 'l'); assert.equal(by.u.kind, 'signal-in'); assert.equal(by.y.side, 'r'); assert.equal(by.y.kind, 'signal-out'); assert.equal(by.y.domain, 'signal');
@@ -129,13 +129,13 @@ test('criar submodelo a partir da seleção preserva a conectividade e o resulta
   const reg = createFastsimRegistry(after.submodels);
   assert.equal(fromJSON(r.diagram, reg).state.components.length, 5);
   const inner = fromJSON(r.submodel.diagram, reg).state;
-  assert.equal(inner.components.filter((c) => c.type.startsWith('port_')).length, 3);
+  assert.equal(inner.components.filter((c) => c.type === 'port').length, 3);
   assert.ok(computeNets(inner, reg).length >= 3);
   const [rb, ra] = [await run(before), await run(after)];
   for (const k of [10, 100, 500]) assert.ok(Math.abs(rb.signals.vo[k] - ra.signals.vo[k]) < 1e-9);
   // reconciliar após mudança de interface: porta removida => fio removido
   const mod = structuredClone(after);
-  mod.submodels.rc1.diagram.components = mod.submodels.rc1.diagram.components.filter((c) => c.type !== 'port_e' || c.params.name !== r.submodel.external.ports[0].id);
+  mod.submodels.rc1.diagram.components = mod.submodels.rc1.diagram.components.filter((c) => c.type !== 'port' || c.params.name !== r.submodel.external.ports[0].id);
   reconcileModel(mod);
   assert.ok(mod.diagram.wires.length < after.diagram.wires.length);
   assert.deepEqual(submodelUsers(after, 'rc1'), ['']);

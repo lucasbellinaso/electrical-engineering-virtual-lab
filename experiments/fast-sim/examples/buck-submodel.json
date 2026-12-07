@@ -770,7 +770,7 @@
         "components": [
           {
             "id": "PE1",
-            "type": "port_e",
+            "type": "port",
             "domainId": "fastsim",
             "position": {
               "x": 40,
@@ -779,12 +779,13 @@
             "rotation": 0,
             "mirror": true,
             "params": {
-              "name": "vin"
+              "name": "vin",
+              "portKind": "e"
             }
           },
           {
             "id": "PI1",
-            "type": "port_in",
+            "type": "port",
             "domainId": "fastsim",
             "position": {
               "x": 100,
@@ -793,7 +794,8 @@
             "rotation": 0,
             "mirror": false,
             "params": {
-              "name": "g"
+              "name": "g",
+              "portKind": "in"
             }
           },
           {
@@ -890,7 +892,7 @@
           },
           {
             "id": "PE2",
-            "type": "port_e",
+            "type": "port",
             "domainId": "fastsim",
             "position": {
               "x": 760,
@@ -899,12 +901,13 @@
             "rotation": 0,
             "mirror": false,
             "params": {
-              "name": "vout"
+              "name": "vout",
+              "portKind": "e"
             }
           },
           {
             "id": "PO1",
-            "type": "port_out",
+            "type": "port",
             "domainId": "fastsim",
             "position": {
               "x": 380,
@@ -913,12 +916,13 @@
             "rotation": 0,
             "mirror": false,
             "params": {
-              "name": "iL"
+              "name": "iL",
+              "portKind": "out"
             }
           },
           {
             "id": "PE3",
-            "type": "port_e",
+            "type": "port",
             "domainId": "fastsim",
             "position": {
               "x": 40,
@@ -927,7 +931,8 @@
             "rotation": 0,
             "mirror": true,
             "params": {
-              "name": "gnd"
+              "name": "gnd",
+              "portKind": "e"
             }
           }
         ],
@@ -1187,15 +1192,12 @@
         "meta": {},
         "counters": {
           "component": {
-            "PE": 3,
-            "PI": 1,
             "SW": 1,
             "AM": 1,
             "L": 1,
             "D": 1,
             "C": 1,
-            "R": 1,
-            "PO": 1
+            "R": 1
           },
           "wire": 17,
           "junction": 5

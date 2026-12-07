@@ -86,7 +86,7 @@ ambiente entra por fonte de "tensão" `Tamb`.
   - **Instância.** No `diagram`, o tipo é `sub.<chave>` (não `sub:<chave>`: o registro do editor só aceita `[A-Za-z0-9_.-]` em nomes de tipo);
     num `netlist`, vale `type: '<chave>'` (ou `sub.<chave>`). `assets/js/fastsim/submodel.js` deriva o descritor do tipo e o registra dinamicamente no
     pacote `fastsim-sub` (`createFastsimRegistry(submodels)`; `interface: true`, para conviver com o domínio `fastsim`): **portas** = componentes
-    `port_e`/`port_m`/`port_th`/`port_in`/`port_out` do diagrama interno (nome = `name`; `port_in` vira entrada `signal-in` da instância, `port_out` saída
+    `port` do diagrama interno (nome = `name`, tipo = `portKind`; `in` vira entrada `signal-in` da instância, `out` saída
     `signal-out`); **lado** por `external.ports: [{id, side:'l'|'r'|'t'|'b', order}]`, senão entradas à esquerda, saídas à direita e portas físicas
     alternando esquerda/direita; **tamanho** `H = max(40, 20·n+20)` (n = portas da maior lateral) e `W = max(80, 20·n_topo/base+20)`; título
     `external.symbol.label` (senão `name`, senão a chave); **parâmetros** da instância = `parameters` do submodelo (texto, padrão = valor).
@@ -136,8 +136,7 @@ parâmetros"), de modo que mudar o parâmetro no inspetor acrescenta ou remove p
 e os fios nas portas removidas são apagados no mesmo passo de desfazer. Os tipos antigos de cada contagem (`sum3`, `sum4`, `mux3`, `mux4`, `mux6`, `demux3`, `demux4`,
 `demux6`, `script1`, `script3`, `script4`, `script6`) continuam abrindo: são *aliases* ocultos do pacote (`FASTSIM_ALIASES`) que `fromJSON` migra para o tipo base com
 `n` / `nin` / `nout` (os ids de porta não mudam, então os fios valem). Arquivos salvos antes de existirem esses parâmetros recebem o padrão (`n = 2`, `nin = nout = 2`, que
-era o que `mux`, `demux` e `script` desenhavam). Os tipos de porta de submodelo (`port_e`, `port_m`, `port_th`, `port_in`, `port_out`) seguem sendo um tipo do editor
-cada (são portas diferentes, não uma contagem) e `normalizeComponent` os converte em `port` + `portKind` para o simulador.
+era o que `mux`, `demux` e `script` desenhavam). A conexão de submodelo é um só tipo do editor, `port` ("Conexão de submodelo"), com o parâmetro `portKind` (`e` elétrica, `m` mecânica rotacional, `th` térmica, `in` sinal de entrada, `out` sinal de saída), que define o pino (`p`, `y` para `in`, `u` para `out`). Os tipos antigos `port_e`, `port_m`, `port_th`, `port_in` e `port_out` abrem como `port` + `portKind` (aliases do pacote). Na paleta, `label` aparece como "Ligação remota".
 
 | Tipo | Portas | Parâmetros |
 |---|---|---|

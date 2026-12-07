@@ -444,17 +444,17 @@ function buildBuck() {
   /* submodel: power stage (switch, freewheel diode, L, C, load); ports vin, vout, gnd (electrical), g (gate in), iL (current out) */
   registry = baseRegistry;
   const sd = new Diagram();
-  sd.place('PE1', 'port_e', 40, 100, { mirror: true, params: { name: 'vin' } });
-  sd.place('PI1', 'port_in', 100, 0, { params: { name: 'g' } });
+  sd.place('PE1', 'port', 40, 100, { mirror: true, params: { name: 'vin', portKind: 'e' } });
+  sd.place('PI1', 'port', 100, 0, { params: { name: 'g', portKind: 'in' } });
   sd.place('SW1', 'switch', 200, 100);
   sd.place('AM1', 'ammeter', 320, 100);
   sd.place('L1', 'inductor', 440, 100, { params: { L: 'Lbuck', i0: '0', rpar: '0' } });
   sd.place('D1', 'diode', 280, 260, { rot: 270 });
   sd.place('C1', 'capacitor', 560, 140, { rot: 90, params: { C: 'Cbuck', v0: '0' } });
   sd.place('R1', 'resistor', 660, 140, { rot: 90, params: { R: 'Rload' } });
-  sd.place('PE2', 'port_e', 760, 100, { params: { name: 'vout' } });
-  sd.place('PO1', 'port_out', 380, 320, { params: { name: 'iL' } });
-  sd.place('PE3', 'port_e', 40, 420, { mirror: true, params: { name: 'gnd' } });
+  sd.place('PE2', 'port', 760, 100, { params: { name: 'vout', portKind: 'e' } });
+  sd.place('PO1', 'port', 380, 320, { params: { name: 'iL', portKind: 'out' } });
+  sd.place('PE3', 'port', 40, 420, { mirror: true, params: { name: 'gnd', portKind: 'e' } });
   sd.net('PE1.p', 'SW1.p'); sd.net('PI1.y', 'SW1.g');
   sd.net('SW1.n', 'AM1.p', 'D1.k'); sd.net('AM1.n', 'L1.p'); sd.net('L1.n', 'C1.p', 'R1.p', 'PE2.p');
   sd.net('AM1.i', 'PO1.u'); sd.net('D1.a', 'C1.n', 'R1.n', 'PE3.p');
