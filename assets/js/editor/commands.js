@@ -2,7 +2,7 @@
 // Every mutation goes through a command: a pure reducer (state) -> {state, result}. History keeps
 // immutable before/after snapshots (structurally shared), so undo restores the exact previous state.
 import {EditorError, ROTATIONS, checkComponentId, checkConnection, checkParamValue, checkPoint, nextId,
-  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup, descriptorPorts, componentPorts, computeNets, checkNetPorts} from './document.js?v=1.1.139';
+  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup, descriptorPorts, componentPorts, computeNets, checkNetPorts, adaptConnection} from './document.js?v=1.1.139';
 import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js?v=1.1.139';
 
 export const DEFAULT_LIMIT = 500;
@@ -514,7 +514,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         if (!Array.isArray(vertices)) fail('invalid-wire', 'vertices deve ser array.');
         const vs = vertices.map((v, i) => checkPoint(v, `vertices[${i}]`));
         const ra = resolveEndpoint(s0, from), rb = resolveEndpoint(ra.state, to);
-        const s = rb.state, a = ra.endpoint, b = rb.endpoint;
+        const a = ra.endpoint, b = rb.endpoint, s = adaptConnection(rb.state, registry, a, b);   // a join/split takes the kind of what it is wired to
         const r = checkConnection(s, registry, a, b);
         if (!r.ok) fail(r.code, r.reason, {from: a, to: b});
         // geometry is user-owned but must be orthogonal: diagonal hops get one elbow each (horizontal first)

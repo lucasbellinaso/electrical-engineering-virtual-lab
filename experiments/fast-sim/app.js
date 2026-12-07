@@ -336,7 +336,28 @@ function toggleTypeMenu() {
   document.addEventListener('pointerdown', off, true);
   menu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeTypeMenu(); btn.focus({preventScroll: true}); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const items = [...menu.querySelectorAll('button')], i = items.indexOf(document.activeElement); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); } });
 }
-function openSimDialog() { const d = $('#sim-dialog'); if (running() || d.open) return; fillAnLists(); d.showModal(); }
+/** Makes a floating window draggable by its title bar (`handleSel`); `onMove({x, y})` lets the caller remember where the person left it. */
+function dragWindow(win, handleSel, onMove) {
+  win.addEventListener('pointerdown', (e) => {
+    const bar = e.target.closest?.(handleSel);
+    if (!bar || e.target.closest('button') || e.button > 0 || mobile?.isPhone()) return;
+    const r = win.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+    bar.setPointerCapture(e.pointerId); win.dataset.dragging = '1';
+    const move = (ev) => {
+      const x = Math.max(4, Math.min(innerWidth - 80, ev.clientX - dx)), y = Math.max(4, Math.min(innerHeight - 48, ev.clientY - dy));
+      Object.assign(win.style, {left: `${x}px`, top: `${y}px`, right: 'auto', bottom: 'auto', transform: 'none', maxHeight: `${innerHeight - y - 8}px`}); onMove?.({x, y});
+    };
+    const end = () => { bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', end); bar.removeEventListener('pointercancel', end); delete win.dataset.dragging; };
+    bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
+  });
+}
+let simWinPos = null;
+function openSimDialog() {
+  const d = $('#sim-dialog'); if (running() || d.open) return;
+  fillAnLists(); d.showModal();
+  const r = d.getBoundingClientRect(), x = simWinPos?.x ?? r.left, y = simWinPos?.y ?? r.top;   // centred the first time; afterwards where it was left (moving/resizing needs plain left/top)
+  Object.assign(d.style, {left: `${Math.max(4, Math.min(innerWidth - 80, x))}px`, top: `${Math.max(4, Math.min(innerHeight - 48, y))}px`, transform: 'none', maxHeight: `${innerHeight - Math.max(4, Math.min(innerHeight - 48, y)) - 8}px`});
+}
 const simValid = () => !document.querySelector('#sim-fields [aria-invalid="true"]');
 function showScript() {
   codeEditor?.setLabel(tr('script.' + script));
@@ -789,16 +810,18 @@ function selectTab(group, key) {
 // ---------- inspector window (floating non-modal dialog on the selected component) ----------
 function mountInspector() {
   const insp = view.inspector, root = insp.element, win = el('dialog', {class: 'ce-win ce-insp-win', 'aria-label': tr('inspector.title')});
+  let winPos = null;   // where the person moved the window; kept for the next components
   win.append(root); document.body.append(win);
   // Keeps the whole window inside the viewport: its height is capped by CSS (.ce-win), so the top is clamped against the real height.
   const place = () => {
     if (!win.open) return;
     const r = win.getBoundingClientRect(), cv = $('#canvas').getBoundingClientRect();
-    const left = Math.max(4, Math.min(innerWidth - r.width - 4, cv.right - r.width - 14));
-    const top = Math.max(4, Math.min(innerHeight - r.height - 4, cv.top + 14));
+    const left = Math.max(4, Math.min(innerWidth - r.width - 4, winPos?.x ?? cv.right - r.width - 14));
+    const top = Math.max(4, Math.min(innerHeight - Math.min(r.height, 120) - 4, winPos?.y ?? cv.top + 14));
     win.style.left = `${left}px`; win.style.top = `${top}px`;
   };
   addEventListener('resize', place);
+  dragWindow(win, '.eev-inspector-head', (p) => { winPos = p; });
   const show = insp.show;
   insp.show = (id) => { if (!win.open) { const was = document.activeElement; win.show(); was?.focus?.({preventScroll: true}); } show(id); if (root.hidden) win.close(); else place(); };
   new MutationObserver(() => { const open = !root.hidden; if (open && !win.open) win.show(); else if (!open && win.open) win.close(); if (open) place(); }).observe(root, {attributes: true, attributeFilter: ['hidden']});
@@ -961,6 +984,7 @@ async function boot() {
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => { setProbeMode(false); view.setTool('select'); }); on('#tool-probe', () => setProbeMode(!probeMode));
+  dragWindow($('#sim-dialog'), '.ce-win-head', (p) => { simWinPos = p; });
   on('#pause-sim', togglePause); on('#sim-config', openSimDialog); on('#sim-type-btn', toggleTypeMenu); on('#sim-close', () => $('#sim-dialog').close()); on('#sim-done', () => $('#sim-dialog').close()); on('#sim-go', () => { $('#sim-dialog').close(); runSimulation(); });
   $('#sim-config').addEventListener('contextmenu', (e) => { e.preventDefault(); openSimDialog(); });
   on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));

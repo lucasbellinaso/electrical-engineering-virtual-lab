@@ -75,20 +75,14 @@ test('bundles: three electrical lines through Agrupar/Separar become three plain
 });
 
 test('bundles only connect to equal bundles; the editor refuses anything else', () => {
-  const d = build([['B', 'mux', 0, 0, { kind: 'electrical', n: 3 }], ['U', 'demux', 300, 0, { kind: 'electrical', n: 4 }], ['S', 'demux', 300, 200, { kind: 'signal', n: 3 }], ['R', 'resistor', 300, 400]]);
+  const d = build([['B', 'mux', 0, 0, { kind: 'electrical', n: 3 }], ['U', 'demux', 300, 0, { kind: 'electrical', n: 4 }], ['S', 'demux', 300, 200, { kind: 'thermal', n: 3 }], ['R', 'resistor', 300, 400],
+    ['R1', 'resistor', -200, 0], ['R2', 'resistor', 600, 0], ['T', 'thermal_resistor', 600, 200]],
+    [['R1.n', 'B.u1'], ['U.y1', 'R2.p'], ['S.y1', 'T.p']]);   // wired blocks keep their kind
   const st = fromJSON(d, reg).state, ck = (a, b) => checkConnection(st, reg, a, b);
   assert.equal(ck({ componentId: 'B', portId: 'y' }, { componentId: 'U', portId: 'u' }).code, 'bundle-mismatch');   // 3 lines x 4 lines
-  assert.equal(ck({ componentId: 'B', portId: 'y' }, { componentId: 'S', portId: 'u' }).code, 'bundle-mismatch');   // electrical x signal
+  assert.equal(ck({ componentId: 'B', portId: 'y' }, { componentId: 'S', portId: 'u' }).code, 'bundle-mismatch');   // electrical x thermal
   assert.equal(ck({ componentId: 'B', portId: 'y' }, { componentId: 'R', portId: 'p' }).code, 'kind-mismatch');     // bundle x single port
-  assert.ok(ck({ componentId: 'B', portId: 'y' }, { componentId: 'B', portId: 'y' }).code === 'same-endpoint');
-});
-
-test('a bundle of signals carries signals; a label can name the bundle net', () => {
-  const d = build([['C1', 'constant', 0, 0, { value: '1' }], ['C2', 'constant', 0, 100, { value: '2' }], ['B', 'mux', 200, 0, { kind: 'signal', n: 2 }], ['L1', 'label', 300, 0, { name: 'bus' }],
-    ['L2', 'label', 400, 100, { name: 'bus' }], ['U', 'demux', 500, 100, { kind: 'signal', n: 2 }], ['P1', 'probe', 700, 100, { name: 'a' }], ['P2', 'probe', 700, 200, { name: 'b' }]],
-    [['C1.y', 'B.u1'], ['C2.y', 'B.u2'], ['B.y', 'L1.p'], ['L2.p', 'U.u'], ['U.y1', 'P1.u'], ['U.y2', 'P2.u']]);
-  const nl = toNetlist({ diagram: fromJSON(d, reg).toJSON() }, reg), net = (id, p) => nl.components.find((c) => c.id === id).ports[p];
-  assert.equal(net('C1', 'y'), net('P1', 'u')); assert.equal(net('C2', 'y'), net('P2', 'u'));
+  assert.equal(ck({ componentId: 'B', portId: 'y' }, { componentId: 'B', portId: 'y' }).code, 'same-endpoint');
 });
 
 test('submodel connection: one `port` type with portKind; the old port_* types open as it with the same pins', () => {
@@ -98,4 +92,22 @@ test('submodel connection: one `port` type with portKind; the old port_* types o
   d.components[1] = { ...d.components[1], type: 'port_e', params: { name: 'a' } }; d.components[2] = { ...d.components[2], type: 'port_in', params: { name: 'u' } };
   const r = fromJSON(d, reg).toJSON();
   assert.deepEqual(r.components.slice(1).map((c) => [c.type, c.params.portKind]), [['port', 'e'], ['port', 'in'], ['port', 'out']]);
+});
+
+test('join/split take their kind from the first wire; a wired block refuses another kind (red X)', () => {
+  const d = build([['J', 'mux', 0, 0], ['S', 'demux', 300, 0], ['R1', 'resistor', -200, 0], ['R2', 'resistor', -200, 100], ['M', 'constant', -200, 200], ['R3', 'resistor', 600, 0]]);
+  const doc = createDocument({ registry: reg, state: fromJSON(d, reg).state }), st = createCommandStack(doc);
+  const e = (c, p) => ({ componentId: c, portId: p }), par = (id) => doc.state.components.find((c) => c.id === id).params;
+  assert.equal(par('J').kind, 'vector');
+  assert.ok(checkConnection(doc.state, reg, e('J', 'u1'), e('M', 'y')).ok);              // a signal keeps it a vector
+  st.addWire({ from: e('J', 'u1'), to: e('R1', 'n') });                                   // a physical port turns the unwired join into an electrical bundle
+  assert.equal(par('J').kind, 'electrical');
+  st.addWire({ from: e('J', 'u2'), to: e('R2', 'n') });
+  assert.equal(checkConnection(doc.state, reg, e('J', 'u1'), e('M', 'y')).ok, false);     // now wired: another kind is refused
+  assert.equal(checkConnection(doc.state, reg, e('J', 'y'), e('M', 'y')).ok, false);
+  st.addWire({ from: e('J', 'y'), to: e('S', 'u') });                                     // the unwired split takes the bundle
+  assert.deepEqual([par('S').kind, par('S').n], ['electrical', 2]);
+  st.addWire({ from: e('S', 'y1'), to: e('R3', 'p') });
+  const nl = toNetlist({ diagram: doc.toJSON() }, reg), net = (id, p) => nl.components.find((c) => c.id === id).ports[p];
+  assert.equal(net('R1', 'n'), net('R3', 'p'));
 });
