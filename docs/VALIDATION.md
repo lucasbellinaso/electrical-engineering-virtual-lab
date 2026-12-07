@@ -3,6 +3,8 @@
 Referência atual de critérios. As evidências específicas ficam nos relatórios
 versionados abaixo; o histórico de interface não é validação científica.
 
+Nova amostra de compatibilidade com arquivos SPICE da Diodes Inc.: [resultados e hashes](validation/benchmarks/diodes-random-sample/results.md).
+
 ## Critérios gerais
 
 - Experimental: sem verificação suficiente. Verificação analítica exige comparação
@@ -32,6 +34,8 @@ versionados abaixo; o histórico de interface não é validação científica.
 | BJT Gummel–Poon transitório | [xyce-opampal-transient/results.md](validation/benchmarks/xyce-opampal-transient/results.md) | deck original OPAMPAL, XyceNF 7.10.0 e Node; similaridade, correlação e erros agregados; um deck, sem equivalência geral |
 | Subcircuitos BJT Gummel–Poon transitórios | [xyce-gp-subcircuits-transient/results.md](validation/benchmarks/xyce-gp-subcircuits-transient/results.md) | latch MCNC hierárquico e RCA, XyceNF 7.10.0; latch diverge em dois traços e RCA usa adaptação explícita de `.options` só para EEVL |
 | Modelos comerciais Diodes | [diodes-vendor-models/results.md](validation/benchmarks/diodes-vendor-models/results.md) | modelos originais representativos em transiente comparados com XyceNF 7.10.0, incluindo AS2333 nos dialetos LTspice e PSpice; os arquivos e decks permanecem fora do repositório; não representa cobertura do catálogo completo |
+| Macromodelos TI de amp-op | [ti-opamp-models/results.md](validation/benchmarks/ti-opamp-models/results.md) | TLV9062 validado em ponto DC, varredura e transiente vs. XyceNF 7.10.0; LMx58/LM2904 falha nos dois motores na mesma bancada; bibliotecas proprietárias permanecem fora do repositório |
+| Compatibilidade de novos modelos comerciais | [vendor-model-smoke/results.md](validation/benchmarks/vendor-model-smoke/results.md) | testes locais do parser/DC/transiente para BAT54S, BAV70W e IRFR6215; sem referência independente, sem alegação de precisão; um parâmetro físico do BAT54S ainda bloqueia AC/transiente |
 | MOSFET nível 1 em subcircuito/transiente | [xyce-mos1-transient/results.md](validation/benchmarks/xyce-mos1-transient/results.md) | fixture inspirada em topologia da regressão Xyce, XyceNF 7.10.0; saída transitória diverge e não valida equivalência de modelo |
 | LT como quadripolo | [transmission-line.md](validation/transmission-line.md) | linha sem perdas, Ferranti, limites, π/cascata, resíduos e balanço de potência; sem medições ou simulador independente |
 | Magnetostática | [magnetostatics.md](validation/magnetostatics.md) | soluções analíticas (Ampère, Biot–Savart), simetria, superposição e convergência; sem FEM nem medições |

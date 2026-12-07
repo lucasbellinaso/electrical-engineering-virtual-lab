@@ -268,8 +268,9 @@ cartões e limites em [NONLINEAR-DC.md](NONLINEAR-DC.md). Unidades SI; v = V(ano
 - `diodeEval(v,params={})` retorna `{i,g}` com `i = Is(exp(v/(n Vt))-1) + ISR(exp(v/(NR Vt))-1) + gmin v` e
   `g = di/dv`. Padrões `{Is:1e-14,n:1,Vt:0.025852,gmin:1e-12}` (`DIODE_DEFAULTS`).
   `isr:0,nr:2` controlam o ramo de recombinação.
-  Aceita ainda `bv:0` e `ibv:1e-3`; `bv>0` ativa o termo suave de ruptura reversa
-  e sua derivada, conforme [modelo e limites](NONLINEAR-DC.md#ruptura-reversa-e-referência-externa).
+  Aceita ainda `bv:0`, `ibv:1e-3` e `nbv:1`; `bv>0` ativa o termo suave de ruptura reversa
+  e sua derivada. `nbv` define seu fator de idealidade reversa (PSpice NBV), conforme
+  [modelo e limites](NONLINEAR-DC.md#ruptura-reversa-e-referência-externa).
   Acima de v/(n Vt)=80 o exponencial é continuado linearmente. `RangeError` se
   Is, n, Vt não forem finitos > 0, gmin < 0 ou v não finito.
 - `junctionVcrit(Is,n,Vt)` retorna `n Vt ln(n Vt/(sqrt(2) Is))`; `RangeError` para parâmetros inválidos.
@@ -287,11 +288,14 @@ cartões e limites em [NONLINEAR-DC.md](NONLINEAR-DC.md). Unidades SI; v = V(ano
 - `parseBehavioralExpression(source,{temperatureC=27,parameters={}})` compila uma AST
   restrita, sem `eval`, e retorna `{nodes,evaluate(voltageFn)}`; a avaliação retorna
   `{value,derivatives:Map}`. Suporta aritmética, comparações/lógica, `V(n[,n])`, `IF`,
-  `LIMIT` (valor intermediário dos três argumentos), `PWR(x,y)=abs(x)^y` e `TEMP` fixa.
+  `LIMIT` (valor intermediário dos três argumentos), `ABS`, `SGN`, `TABLE` (interpolação
+  linear com clamp nas extremidades), `PWR(x,y)=abs(x)^y` e `TEMP` fixa.
   Rejeita funções e parâmetros desconhecidos ou resultados não finitos.
 - `solveNonlinearDC(netlistOuParsed,options)` com padrões `NONLINEAR_DC_DEFAULTS`:
   `reltol 1e-3, vntol 1e-6, abstol 1e-12, gmin 1e-12, maxIter 100, gminStepping false,
-  sourceStepping false` (e `firstLineIsTitle`). Opções inválidas lançam `RangeError`/`TypeError`.
+  sourceStepping false` sem fontes comportamentais (e `firstLineIsTitle`). Com fontes
+  comportamentais, tenta source stepping automaticamente se Newton direto falhar; o chamador
+  pode usar `sourceStepping: false` para desativá-lo. Opções inválidas lançam `RangeError`/`TypeError`.
   Resultado: `converged`, `reason` (`converged|max-iterations|singular|non-finite`), `iterations`,
   `x`, `nodes`, `nodeVoltages`, `branchCurrents`, `components`, `diodes[{name,v,i,g}]`,
   `residual`/`maxKclResidual`, `maxVoltageConstraintResidual`, `powerBalanceError`, `history`.

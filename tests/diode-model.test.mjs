@@ -11,6 +11,14 @@ test('Shockley evaluation, reverse saturation and parameter validation',()=>{
   assert.throws(()=>diodeEval(NaN),RangeError);assert.throws(()=>junctionVcrit(0,1,0.0258),RangeError);
   assert.ok(Math.abs(vcrit-nVt*Math.log(nVt/(Math.SQRT2*1e-14)))<1e-15);
 });
+test('PSPICE reverse breakdown ideality NBV controls Zener slope and analytic conductance',()=>{
+  const p={Is:1e-14,n:1,Vt:0.025852,bv:5,ibv:1e-3,nbv:2,gmin:0};
+  const knee=diodeEval(-5,p);assert.ok(Math.abs(knee.i+1e-3)<2e-14);
+  const v=-5.4,h=1e-7,a=diodeEval(v-h,p),b=diodeEval(v+h,p),mid=diodeEval(v,p);
+  assert.ok(Math.abs((b.i-a.i)/(2*h)-mid.g)<1e-7*mid.g);
+  assert.ok(diodeEval(-5.4,{...p,nbv:2}).i>diodeEval(-5.4,{...p,nbv:1}).i);
+  assert.throws(()=>diodeEval(-5,{...p,nbv:0}),RangeError);
+});
 test('exponent clamp: finite and C1-continuous with linear continuation',()=>{
   const vx=DIODE_MAX_EXPONENT*nVt,h=1e-9;
   const a=diodeEval(vx-h,{gmin:0}),b=diodeEval(vx+h,{gmin:0});
