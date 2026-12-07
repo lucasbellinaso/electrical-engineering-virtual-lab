@@ -157,7 +157,7 @@ const PROBE_VI={measureV:bool(),measureI:bool()};
 const WAVE_MODES=['dc','ac','sin','square','triangle','sawtooth','pulse','steps','noise','pwl'];
 export const PERIODIC_MODES=Object.freeze(['square','triangle','sawtooth']);
 const [EBERS_MOLL,GUMMEL_POON]=BJT_MODELS;
-const bjtCharge=(spec)=>num(spec);
+const bjtCharge=(spec)=>num({...spec,excludeBjtModel:'laboratory'});
 const bjtGp=(unit)=>num({unit,min:0,max:Number.MAX_VALUE,default:0,bjtModel:GUMMEL_POON,since:true});
 function sourceSchema(unit,dcDefault){
   const big=1e9;
@@ -226,13 +226,16 @@ const SIMULATABLE=[
     parameterSchema:{},solver:sim(['dc','ac','tran'])}),
   descriptor({id:'resistor',nameKey:'editor.analog.resistor',name:'Resistor',netlist:{kind:'card',prefix:'R',letter:'R'},
     ports:two('a','b',60),symbol:{renderer:'spice-ts',type:'R',horizontal:true,width:60,height:20,asset:'resistor',shift:{x:10,y:0},extend:[[0,10,10,10],[50,10,60,10]],body:{x1:14,y1:1,x2:46,y2:19}},
-    parameterSchema:{value:num({unit:'ohm',min:1e-6,max:1e12,default:1e3}),...PROBE_RLC},solver:sim(['dc','ac','tran'])}),
+    layoutParams:['symbolStyle','modelLevel'],
+    parameterSchema:{symbolStyle:{type:'enum',values:['zigzag','rectangle'],default:'zigzag',since:true},modelLevel:{type:'enum',values:['ideal-resistor'],default:'ideal-resistor',since:true},value:num({unit:'ohm',min:1e-6,max:1e12,default:1e3}),...PROBE_RLC},solver:sim(['dc','ac','tran'])}),
   descriptor({id:'capacitor',nameKey:'editor.analog.capacitor',name:'Capacitor',netlist:{kind:'card',prefix:'C',letter:'C'},
     ports:two('a','b',40),symbol:{renderer:'spice-ts',type:'C',horizontal:true,width:40,height:20,asset:'capacitor',shift:{x:0,y:0},extend:[],body:{x1:17.5,y1:1,x2:22.5,y2:19}},
-    parameterSchema:{value:num({unit:'F',min:1e-15,max:1e3,default:1e-5}),ic:num({unit:'V',min:-1e9,max:1e9,optional:true}),...PROBE_RLC},solver:sim(['dc','ac','tran'])}),
+    layoutParams:['symbolStyle','modelLevel'],
+    parameterSchema:{symbolStyle:{type:'enum',values:['parallel-plates','polarized'],default:'parallel-plates',since:true},modelLevel:{type:'enum',values:['ideal-capacitor'],default:'ideal-capacitor',since:true},value:num({unit:'F',min:1e-15,max:1e3,default:1e-5}),ic:num({unit:'V',min:-1e9,max:1e9,optional:true}),...PROBE_RLC},solver:sim(['dc','ac','tran'])}),
   descriptor({id:'inductor',nameKey:'editor.analog.inductor',name:'Inductor',netlist:{kind:'card',prefix:'L',letter:'L'},
     ports:two('a','b',60),symbol:{renderer:'spice-ts',type:'L',horizontal:true,width:60,height:20,asset:'inductor',shift:{x:0,y:0},extend:[],body:{x1:10,y1:5,x2:50,y2:15}},
-    parameterSchema:{value:num({unit:'H',min:1e-12,max:1e3,default:1e-3}),ic:num({unit:'A',min:-1e9,max:1e9,optional:true}),...PROBE_RLC},solver:sim(['dc','ac','tran'])}),
+    layoutParams:['symbolStyle','modelLevel'],
+    parameterSchema:{symbolStyle:{type:'enum',values:['air-core','iron-core'],default:'air-core',since:true},modelLevel:{type:'enum',values:['ideal-inductor'],default:'ideal-inductor',since:true},value:num({unit:'H',min:1e-12,max:1e3,default:1e-3}),ic:num({unit:'A',min:-1e9,max:1e9,optional:true}),...PROBE_RLC},solver:sim(['dc','ac','tran'])}),
   // Indutor acoplado "solto": um enrolamento com a barra do nucleo junto da espira e o ponto de polaridade logo acima da barra. Dois deles ligados por `partner`
   // (nome do outro) e `k` formam um par acoplado, cada um em seu lugar do circuito e movidos livremente; sai como dois cartoes L e um cartao K. A linha tracejada
   // entre os dois (com o k) e desenhada pela vista a partir de `link`. O vinculo e lido do lado que o declara: o par vale uma vez so, mesmo se os dois o declararem.
@@ -255,7 +258,8 @@ const SIMULATABLE=[
   descriptor({id:'diode',nameKey:'editor.analog.diode',name:'Diode',netlist:{kind:'card',prefix:'D',letter:'D',model:'D'},
     ports:[port('anode','A','l',0,10),port('cathode','K','r',30,10)],
     symbol:{renderer:'spice-ts',type:'D',horizontal:true,width:30,height:20,asset:'diode',shift:{x:0,y:0},extend:[],body:{x1:9,y1:3,x2:21,y2:17}},
-    parameterSchema:{is:num({unit:'A',min:1e-30,max:1e-3,default:DIODE_DEFAULTS.Is}),n:num({unit:'',min:0.1,max:10,default:DIODE_DEFAULTS.n}),
+    layoutParams:['symbolStyle','modelLevel','libraryFile','libraryModel'],
+    parameterSchema:{symbolStyle:{type:'enum',values:['automatic-diode','standard-diode','schottky','zener','tvs'],default:'automatic-diode',since:true},modelLevel:{type:'enum',values:['simple-diode','spice-diode','folder-diode'],default:'spice-diode',since:true},vf:num({unit:'V',min:0,max:1000,default:0.7,modelLevel:'simple-diode',since:true}),ron:num({unit:'ohm',min:1e-6,max:1e12,default:1,modelLevel:'simple-diode',since:true}),libraryFile:{type:'string',default:'',optional:true,hidden:true,since:true},libraryModel:{type:'string',default:'',optional:true,hidden:true,since:true},is:num({unit:'A',min:1e-30,max:1e-3,default:DIODE_DEFAULTS.Is}),n:num({unit:'',min:0.1,max:10,default:DIODE_DEFAULTS.n}),
       cjo:num({unit:'F',min:0,max:1,default:0}),vj:num({unit:'V',min:0.01,max:10,default:1}),m:num({unit:'',min:0.01,max:0.99,default:0.5}),tt:num({unit:'s',min:0,max:1,default:0}),
       bv:num({unit:'V',min:0,max:1000,default:0}),ibv:num({unit:'A',min:1e-15,max:100,default:1e-3}),...PROBE_VI},
     solver:sim(['dc','ac','tran'])}),
@@ -265,16 +269,18 @@ const SIMULATABLE=[
   descriptor({id:'opamp_no_power',nameKey:'editor.analog.opamp',name:'Op-amp (ideal)',netlist:{kind:'card',prefix:'E',letter:'E'},
     ports:[port('right1','out','r',40,0),port('left1','+','l',-40,-10),port('left2','-','l',-40,10)],center:{x:0,y:0},
     symbol:{renderer:'vector',vector:'opamp_no_power',bbox:{x:-40,y:-20,w:80,h:40}},
-    parameterSchema:{gain:num({unit:'',min:1,max:1e12,default:1e6})},solver:sim(['dc','ac','tran'])}),
+    layoutParams:['symbolStyle','modelLevel'],parameterSchema:{symbolStyle:{type:'enum',values:['opamp-marked','opamp-unmarked'],default:'opamp-marked',since:true},modelLevel:{type:'enum',values:['gain-opamp','gbw-opamp'],default:'gain-opamp',since:true},gain:num({unit:'',min:1,max:1e12,default:1e6}),gbw:num({unit:'Hz',min:1e-6,max:1e15,default:1e6,modelLevel:'gbw-opamp',since:true})},solver:sim(['dc','ac','tran'])}),
   // MOSFET nivel 1 (Shichman-Hodges), 3 terminais: o substrato fica ligado a fonte (cartao `M d g s s modelo W= L=`). Pinos do
   // simbolo tscircuit: top1 = dreno, left1 = porta, bottom1 = fonte (o terminal de baixo traz a seta do substrato). So ponto de operacao.
   ...[['n_channel_e_mosfet_transistor','NMOS','N-channel MOSFET',1,100e-6],['p_channel_e_mosfet_transistor','PMOS','P-channel MOSFET',-1,50e-6]].map(([id,model,name,vto,kp])=>
     descriptor({id,nameKey:'editor.analog.'+(model==='NMOS'?'nmos':'pmos'),name,netlist:{kind:'card',prefix:'M',letter:'M',model},
       ports:[port('top1','D','t',0,-30),port('left1','G','l',-30,0),port('bottom1','S','b',0,20)],center:{x:-10,y:0},
       symbol:{renderer:'vector',vector:id,bbox:{x:-30,y:-30,w:40,h:50}},
-      parameterSchema:{w:num({unit:'m',min:1e-9,max:1,default:20e-6}),l:num({unit:'m',min:1e-9,max:1,default:2e-6}),
-        vto:num({unit:'V',min:-100,max:100,default:vto}),kp:num({unit:'A/V^2',min:1e-9,max:100,default:kp}),lambda:num({unit:'1/V',min:0,max:10,default:0}),
-        cgs:num({unit:'F',min:0,max:1,default:0}),cgd:num({unit:'F',min:0,max:1,default:0})},
+      layoutParams:['symbolStyle'],parameterSchema:{symbolStyle:{type:'enum',values:['transistor-circle','transistor-no-circle'],default:'transistor-circle',since:true},modelLevel:{type:'enum',values:['mos-level1','fet-laboratory'],default:'mos-level1',since:true},
+        labvt:num({unit:'V',min:-100,max:100,default:2,modelLevel:'fet-laboratory',since:true}),labk:num({unit:'A/V^2',min:1e-12,max:100,default:10/36000,modelLevel:'fet-laboratory',since:true}),
+        w:num({unit:'m',min:1e-9,max:1,default:20e-6}),l:num({unit:'m',min:1e-9,max:1,default:2e-6}),
+        vto:num({unit:'V',min:-100,max:100,default:vto,excludeModelLevel:'fet-laboratory'}),kp:num({unit:'A/V^2',min:1e-9,max:100,default:kp,excludeModelLevel:'fet-laboratory'}),lambda:num({unit:'1/V',min:0,max:10,default:0,excludeModelLevel:'fet-laboratory'}),
+        cgs:num({unit:'F',min:0,max:1,default:0,excludeModelLevel:'fet-laboratory'}),cgd:num({unit:'F',min:0,max:1,default:0,excludeModelLevel:'fet-laboratory'})},
       solver:sim(['dc','ac','tran'])})),
   // BJT de três terminais: Ebers–Moll ou Gummel–Poon para OP/DC/transiente.
   // Pinos do símbolo tscircuit: top1 = coletor, left1 = base, bottom1 = emissor.
@@ -282,7 +288,8 @@ const SIMULATABLE=[
     descriptor({id,nameKey:'editor.analog.'+model.toLowerCase(),name,netlist:{kind:'card',prefix:'Q',letter:'Q',model},
       ports:[port('top1','C','t',0,-20),port('left1','B','l',-30,0),port('bottom1','E','b',0,20)],center:{x:-10,y:0},
       symbol:{renderer:'vector',vector:id,bbox:{x:-30,y:-20,w:40,h:40}},
-      parameterSchema:{bjtModel:{type:'enum',values:BJT_MODELS,default:EBERS_MOLL,since:true},
+      layoutParams:['symbolStyle'],parameterSchema:{symbolStyle:{type:'enum',values:['transistor-circle','transistor-no-circle'],default:'transistor-circle',since:true},bjtModel:{type:'enum',values:[...BJT_MODELS,'laboratory'],default:EBERS_MOLL,since:true},
+        labtemp:num({unit:'°C',min:-100,max:200,default:25,bjtModel:'laboratory',since:true}),labva:num({unit:'V',min:0.01,max:1e9,default:80,bjtModel:'laboratory',since:true}),labicbo:num({unit:'A',min:0,max:1,default:5e-9,bjtModel:'laboratory',since:true}),
         is:num({unit:'A',min:1e-30,max:1,default:1e-14}),bf:num({unit:'',min:0.1,max:1e6,default:100}),br:num({unit:'',min:0.01,max:1e6,default:1}),
         vaf:bjtGp('V'),var:bjtGp('V'),ikf:bjtGp('A'),ikr:bjtGp('A'),
         cje:bjtCharge({unit:'F',min:0,max:1,default:0}),vje:bjtCharge({unit:'V',min:0.01,max:10,default:0.75}),mje:bjtCharge({unit:'',min:0.01,max:0.99,default:0.33}),
@@ -440,7 +447,10 @@ export function symbolDisplayValue(d,params={}){return d.symbol?.displayValueByM
 /** Whether a parameter belongs to the current source mode or BJT model. */
 export function isParameterActive(spec,values){
   return (!spec?.modes||spec.modes.includes(values.mode))
-    &&(!spec?.bjtModel||spec.bjtModel===(values.bjtModel??EBERS_MOLL));
+    &&(!spec?.bjtModel||spec.bjtModel===(values.bjtModel??EBERS_MOLL))
+    &&(!spec?.excludeBjtModel||spec.excludeBjtModel!==(values.bjtModel??EBERS_MOLL))
+    &&(!spec?.modelLevel||spec.modelLevel===values.modelLevel)
+    &&(!spec?.excludeModelLevel||spec.excludeModelLevel!==values.modelLevel);
 }
 /** Parametros padrao (somente os que tem default). */
 export function defaultParams(typeId){
@@ -657,8 +667,14 @@ export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
       if(v.mode==='steps')return [`${head} PWL(${stepsToPoints(v.v0,v.steps,v.trans).flatMap(p=>p.map(f)).join(' ')})`];
       if(v.mode==='noise')return [wrapCard(`${head} PWL(${noiseToPoints(v).flatMap(p=>p.map(f)).join(' ')})`)];
       return [`${head} PWL(${v.points.flatMap(p=>p.map(f)).join(' ')})`];
-    case 'D':{const model=`${name}_m`;return [`${head} ${model}`,`.model ${model} D(IS=${f(v.is)} N=${f(v.n)}${extras(v,DIODE_EXTRA)})`];}
-    case 'E':if(d.netlist.ctrl)return [`${name} ${nodes.join(' ')} ${f(v.gain)}`];return [`${name} ${nodes[0]} 0 ${nodes[1]} ${nodes[2]} ${f(v.gain)}`];
+    case 'D':{
+      if(v.modelLevel==='simple-diode')return [`${head} ${name}_m`,`.model ${name}_m D(EEVLSIMPLE=1 VF=${f(v.vf)} RON=${f(v.ron)})`];
+      if(v.modelLevel==='folder-diode'){
+        if(!/^[^"\\/;$\x00-\x1f]+$/.test(v.libraryFile??'')||!/^[A-Za-z][A-Za-z0-9_]*$/.test(v.libraryModel??''))throw new RangeError('Invalid diode library reference');
+        return [`${head} ${v.libraryModel}`,`.include "${v.libraryFile}"`];
+      }
+      const model=`${name}_m`;return [`${head} ${model}`,`.model ${model} D(IS=${f(v.is)} N=${f(v.n)}${extras(v,DIODE_EXTRA)})`];}
+    case 'E':if(d.netlist.ctrl)return [`${name} ${nodes.join(' ')} ${f(v.gain)}`];return [`${name} ${nodes[0]} 0 ${nodes[1]} ${nodes[2]} ${f(v.gain)}${v.modelLevel==='gbw-opamp'?` GBW=${f(v.gbw)}`:''}`];
     case 'K':{
       const N=transformerWindings(d.id),net=transformerNetwork(v,N),out=[],ends=[];
       for(let j=1;j<=N;j++){let a=nodes[2*j-2],b=nodes[2*j-1];if(N===2&&j===2&&v.invert)[a,b]=[b,a];ends.push([a,b]);}
@@ -673,11 +689,13 @@ export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
     case 'F':return [`${name} ${nodes[0]} ${nodes[1]} VS_${name} ${f(v.gain)}`,`VS_${name} ${nodes[2]} ${nodes[3]} DC 0`];
     case 'H':return [`${name} ${nodes[0]} ${nodes[1]} VS_${name} ${f(v.r)}`,`VS_${name} ${nodes[2]} ${nodes[3]} DC 0`];
     case 'G':return [`${name} ${nodes.join(' ')} ${f(v.gm)}`];
-    case 'M':{const model=`${name}_m`;return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[2]} ${model} W=${f(v.w)} L=${f(v.l)}`,
+    case 'M':{const model=`${name}_m`;if(v.modelLevel==='fet-laboratory')return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[2]} ${model} W=${f(v.w)} L=${f(v.l)}`,
+      `.model ${model} ${d.netlist.model}(EEVLLAB=1 LABVT=${f(v.labvt)} LABK=${f(v.labk)})`];return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[2]} ${model} W=${f(v.w)} L=${f(v.l)}`,
       `.model ${model} ${d.netlist.model}(VTO=${f(v.vto)} KP=${f(v.kp)} LAMBDA=${f(v.lambda)}${extras(v,MOS_EXTRA)})`];}
     case 'S':{const model=`${name}_m`;return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[3]} ${model}`,`.model ${model} SW(VT=${f(v.vt)} VH=${f(v.vh)} RON=${f(v.ron)} ROFF=${f(v.roff)})`];}
     case 'Q':{
       const model=`${name}_m`, gp=v.bjtModel===GUMMEL_POON;
+      if(v.bjtModel==='laboratory')return [`${head} ${model}`,`.model ${model} ${d.netlist.model}(EEVLLAB=1 LABTEMP=${f(v.labtemp)} LABVA=${f(v.labva)} LABICBO=${f(v.labicbo)} IS=${f(v.is)} BF=${f(v.bf)} BR=${f(v.br)})`];
       const level=gp?'LEVEL=1 ':'';
       const fields=extras(v,gp?BJT_GP_EXTRA:BJT_CHARGE_EXTRA);
       return [`${head} ${model}`,`.model ${model} ${d.netlist.model}(${level}IS=${f(v.is)} BF=${f(v.bf)} BR=${f(v.br)}${fields})`];
@@ -861,7 +879,8 @@ function buildDocumentNetlist(doc,title,opts={}){
   }
   for(const p of couplingPairs(comps))extra.push(`K${p.a}_${p.b} ${p.a} ${p.b} ${f(p.k)}`);
   const tail=opts.layout&&!opts.analysis?[...analysisLines(doc.state.meta?.analysis),...layoutLines(doc)]:[];
-  return {text:[...lines,...extra,...tail,'.end',''].join('\n'),diagnostics,...(opts.probes?{probes}:{})};
+  const includes=new Set(),uniqueExtra=extra.filter(line=>{if(!/^\.include\s/i.test(line))return true;const key=line.toLowerCase();if(includes.has(key))return false;includes.add(key);return true;});
+  return {text:[...lines,...uniqueExtra,...tail,'.end',''].join('\n'),diagnostics,...(opts.probes?{probes}:{})};
 }
 /**
  * Netlist SPICE. Aceita (a) documento real do editor (ver buildDocumentNetlist; lanca para componentes visual-only) ou

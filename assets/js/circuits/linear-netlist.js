@@ -106,17 +106,18 @@ export function parseLinearNetlist(text,{firstLineIsTitle=true}={}){
     const type=t[0]?.[0]?.toUpperCase(),source=type==='V'||type==='I',dependent=DEPENDENT.has(type);
     if(dependent){
       const want=type==='E'||type==='G'?6:5;
-      if(t.length!==want)fail('NETLIST_UNSUPPORTED',want===6?`Expected ${type} n+ n- nc+ nc- value`:`Expected ${type} n+ n- Vname value`,card.lineNumber);
+      if(t.length!==want && !(type==='E'&&t.length===7&&/^GBW=/i.test(t[6])))fail('NETLIST_UNSUPPORTED',want===6?`Expected ${type} n+ n- nc+ nc- value`:`Expected ${type} n+ n- Vname value`,card.lineNumber);
     }else if(!['R','C','L','V','I'].includes(type)||!(t.length===4||(source&&t.length>=4)))
       fail('NETLIST_UNSUPPORTED','Expected two terminals and one numeric value (V/I: optional DC value and AC magnitude [phase])',card.lineNumber);
     const key=identifier(t[0],card.lineNumber),from=identifier(t[1],card.lineNumber),to=identifier(t[2],card.lineNumber);
     if(names.has(key)||from===to)fail('PARSE_ERROR','Duplicate device name or identical terminals',card.lineNumber);
     if(t.slice(3).some(x=>x.includes('\u03bc')))fail('PARSE_ERROR','Greek mu is unsupported; use u or the micro sign',card.lineNumber);
-    let value,ac,ctrl,cp,cn;
+    let value,ac,ctrl,cp,cn,gbw;
     if(dependent){
-      const gainToken=t[t.length-1];
+      const gainToken=type==='E'&&t.length===7?t[5]:t[t.length-1];
       try{value=parseNumber(gainToken);}catch{fail('PARSE_ERROR','Invalid numeric gain: '+gainToken,card.lineNumber);}
       if(!Number.isFinite(value))fail('PARSE_ERROR','Gain outside finite range',card.lineNumber);
+      if(type==='E'&&t.length===7){try{gbw=parseNumber(t[6].slice(4));}catch{fail('PARSE_ERROR','Invalid GBW',card.lineNumber);}if(!(value>=1&&Number.isFinite(gbw)&&gbw>0&&Number.isFinite(value/(2*Math.PI*gbw))&&value/(2*Math.PI*gbw)>0))fail('PARSE_ERROR','GBW requires gain >= 1 and positive finite frequency',card.lineNumber);}
       if(type==='E'||type==='G'){cp=identifier(t[3],card.lineNumber);cn=identifier(t[4],card.lineNumber);}
       else ctrl=identifier(t[3],card.lineNumber);
     }else if(source)({value,ac}=parseSourceValues(t.slice(3),card.lineNumber));
@@ -124,8 +125,24 @@ export function parseLinearNetlist(text,{firstLineIsTitle=true}={}){
     if(!dependent&&(!Number.isFinite(value)||(!source&&value<=0)||(type==='R'&&!Number.isFinite(1/value))))fail('PARSE_ERROR','Device value outside finite positive passive range',card.lineNumber);
     names.add(key);
     for(const node of [from,to,cp,cn])if(node!==undefined&&node!=='0'&&!nodes.has(node))nodes.set(node,nodes.size);
-    components.push({name:t[0],type,from,to,value,...(cp!==undefined?{ctrlPos:cp,ctrlNeg:cn}:{}),...(ctrl!==undefined?{ctrl}:{}),...(ac?{ac}:{}),lineNumber:card.lineNumber});
+    components.push({name:t[0],type,from,to,value,...(gbw!==undefined?{gbw}:{}),...(cp!==undefined?{ctrlPos:cp,ctrlNeg:cn}:{}),...(ctrl!==undefined?{ctrl}:{}),...(ac?{ac}:{}),lineNumber:card.lineNumber});
     if(nodes.size>lim.maxNodes||components.length>lim.maxComponents)fail('NETLIST_LIMIT','Circuit dimension limit exceeded',card.lineNumber);
+  }
+  // An E source with GBW is a one-pole amplifier. Expand it to an internal
+  // transconductance, 1-ohm resistor and capacitor, followed by a unity buffer.
+  // Generate collision-free names only after collecting every user identifier.
+  let serial=0;
+  for(const c of [...components])if(c.gbw!==undefined){
+    let node,g,r,cap;
+    do{serial++;node=`__eevl_op_${serial}`;g=`G__eevl_op_${serial}`;r=`R__eevl_op_${serial}`;cap=`C__eevl_op_${serial}`;}
+    while(nodes.has(node)||[g,r,cap].some(n=>names.has(n.toLowerCase())));
+    const cp=c.ctrlPos,cn=c.ctrlNeg,gain=c.value,gbw=c.gbw;
+    nodes.set(node,nodes.size);for(const n of [g,r,cap])names.add(n.toLowerCase());
+    components.push({name:g,type:'G',from:node,to:'0',ctrlPos:cn,ctrlNeg:cp,value:gain,lineNumber:c.lineNumber},
+      {name:r,type:'R',from:node,to:'0',value:1,lineNumber:c.lineNumber},
+      {name:cap,type:'C',from:node,to:'0',value:gain/(2*Math.PI*gbw),lineNumber:c.lineNumber});
+    c.ctrlPos=node;c.ctrlNeg='0';c.value=1;delete c.gbw;
+    if(nodes.size>lim.maxNodes||components.length>lim.maxComponents)fail('NETLIST_LIMIT','Circuit dimension limit exceeded',c.lineNumber);
   }
   if(!components.length||!nodes.size)fail('PARSE_ERROR','Netlist must contain a non-ground node and a device');
   const vsources=new Map(components.filter(c=>c.type==='V').map(c=>[c.name.toLowerCase(),c.name]));

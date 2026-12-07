@@ -70,7 +70,7 @@ export function solveNonlinearDC(input,options={}){
   let fact=null; // defer numeric factorization until behavioral Jacobians have been stamped
   const diodes=parsed.diodes.map(d=>{
     const p=nodeIndex.get(d.anode)??-1,n=nodeIndex.get(d.cathode)??-1;
-    const bv=d.bv??0,ibv=d.ibv??DIODE_DEFAULTS.ibv,nbv=d.nbv??DIODE_DEFAULTS.nbv,par={Is:d.Is,n:d.n,isr:d.isr??0,nr:d.nr??DIODE_DEFAULTS.nr,Vt:DIODE_DEFAULTS.Vt,gmin:opt.gmin,bv,ibv,nbv};
+    const bv=d.bv??0,ibv=d.ibv??DIODE_DEFAULTS.ibv,nbv=d.nbv??DIODE_DEFAULTS.nbv,par={diodeModel:d.diodeModel,vf:d.vf,ron:d.ron,Is:d.Is,n:d.n,isr:d.isr??0,nr:d.nr??DIODE_DEFAULTS.nr,Vt:DIODE_DEFAULTS.Vt,gmin:opt.gmin,bv,ibv,nbv};
     const k={name:d.name,p,n,par,nVt:d.n*DIODE_DEFAULTS.Vt,nBVt:nbv*DIODE_DEFAULTS.Vt,vcrit:junctionVcrit(d.Is,d.n,DIODE_DEFAULTS.Vt),bv,vcritRev:bv>0?junctionVcrit(ibv,nbv,DIODE_DEFAULTS.Vt):undefined,
       pp:p>=0?find(G,p,p):-1,nn:n>=0?find(G,n,n):-1,pn:p>=0&&n>=0?find(G,n,p):-1,np:p>=0&&n>=0?find(G,p,n):-1};
     // remove the 1 S placeholder resistor stamp from the linear base values
@@ -87,7 +87,7 @@ export function solveNonlinearDC(input,options={}){
     subtract(d,g,1);subtract(d,s,-1);subtract(s,g,-1);subtract(s,s,1);           // G__ gate: d,s <- (g - s)
     if(m.placeholders.bulk){subtract(bk,bk,1);subtract(s,s,1);subtract(bk,s,-1);subtract(s,bk,-1);}
     const at=(row,col)=>row>=0&&col>=0?find(G,col,row):-1;
-    return {name:m.name,d,g,s,par:{type:m.type,vto:m.vto,kp:m.kp,lambda:m.lambda,w:m.w,l:m.l,gmin:opt.gmin},
+    return {name:m.name,d,g,s,par:{type:m.type,vto:m.vto,kp:m.kp,lambda:m.lambda,w:m.w,l:m.l,fetModel:m.fetModel,labThreshold:m.labThreshold,labK:m.labK,gmin:opt.gmin},
       dd:at(d,d),dg:at(d,g),ds:at(d,s),sd:at(s,d),sg:at(s,g),ss:at(s,s)};
   });
   // BJTs: remove the three 1 S placeholder resistors (b-e, b-c, c-e) from the linear base values; remember all nine stamp positions.
@@ -99,7 +99,7 @@ export function solveNonlinearDC(input,options={}){
       for(const ctl of [c,e]){subtract(bx,bb,1);subtract(bx,ctl,-1);subtract(bb,bb,-1);subtract(bb,ctl,1);}
     }
     const at=(row,col)=>row>=0&&col>=0?find(G,col,row):-1,nodes=[c,bb,e];
-    return {name:q.name,c,b:bb,e,bx,par:{type:q.type,is:q.is,bf:q.bf,br:q.br,bjtModel:q.bjtModel,vaf:q.vaf??0,var:q.var??0,ikf:q.ikf??0,ikr:q.ikr??0,nf:q.nf??1,nr:q.nr??1,ise:q.ise??0,ne:q.ne??1,isc:q.isc??0,nc:q.nc??1,rb:q.rb??0,rbm:q.rbm??q.rb??0,irb:q.irb??0,gmin:opt.gmin},vcrit:bjtVcrit(q.is,BJT_DEFAULTS.vt*(q.nf??1)),
+    return {name:q.name,c,b:bb,e,bx,par:{type:q.type,is:q.is,bf:q.bf,br:q.br,bjtModel:q.bjtModel,labTemperature:q.labTemperature,labVa:q.labVa,labIcbo:q.labIcbo,vaf:q.vaf??0,var:q.var??0,ikf:q.ikf??0,ikr:q.ikr??0,nf:q.nf??1,nr:q.nr??1,ise:q.ise??0,ne:q.ne??1,isc:q.isc??0,nc:q.nc??1,rb:q.rb??0,rbm:q.rbm??q.rb??0,irb:q.irb??0,gmin:opt.gmin},vcrit:bjtVcrit(q.is,BJT_DEFAULTS.vt*(q.nf??1)),
       pos:nodes.map(r=>nodes.map(col=>at(r,col))),rbPos:q.placeholders.rb?[bx,bb].map(r=>[bx,bb,c,e].map(col=>at(r,col))):null,sign:q.type==='pnp'?-1:1};
   });
   // Switches: remove the placeholders (R__ n+ n- 1 S, G__ n+ n- nc+ nc- 1 S) from the base values; the stamp positions of the 2x4 block are kept.
@@ -183,7 +183,7 @@ export function solveNonlinearDC(input,options={}){
       let limited=false,maxDx=0,ok=iter>1;
       const vsn=new Float64Array(vs.length);
       diodes.forEach((d,k)=>{
-        const vNew=volt(xn,d.p)-volt(xn,d.n),lim=limitDiodeVoltage(vNew,vs[k],d);
+        const vNew=volt(xn,d.p)-volt(xn,d.n),lim=d.par.diodeModel==='simple'?{v:vNew,limited:false}:limitDiodeVoltage(vNew,vs[k],d);
         vsn[k]=lim.v;if(lim.limited)limited=true;
       });
       const fsn=new Float64Array(fs.length);

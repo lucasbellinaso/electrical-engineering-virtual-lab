@@ -112,7 +112,7 @@ test('parameter defaults are within bounds and validate', () => {
   assert.equal(A.validateParams('vsource',{mode:'pwl',points:[[0,0],[0,1]]}).errors[0].code,'order');
   assert.ok(A.validateParams('vsource',{mode:'pwl',points:[[0,0],['1m',2]]}).ok);
   assert.ok(A.validateParams('vsource',{mode:'sin',acMag:-5}).errors.some(e=>e.code==='unknown-param')===false,'inactive-mode params are ignored');
-  assert.deepEqual(A.defaultParams('diode'),{is:1e-14,n:1,cjo:0,vj:1,m:0.5,tt:0,bv:0,ibv:1e-3,measureV:false,measureI:false});
+  assert.deepEqual(A.defaultParams('diode'),{symbolStyle:'automatic-diode',modelLevel:'spice-diode',vf:0.7,ron:1,libraryFile:'',libraryModel:'',is:1e-14,n:1,cjo:0,vj:1,m:0.5,tt:0,bv:0,ibv:1e-3,measureV:false,measureI:false});
 });
 
 test('SPICE suffix formatting round-trips with the shared parser', () => {

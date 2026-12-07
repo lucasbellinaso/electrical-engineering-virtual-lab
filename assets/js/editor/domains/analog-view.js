@@ -68,7 +68,11 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
   if (d.symbol.renderer === 'vector') {
     // Simulatable op-amp/MOSFET: the tscircuit geometry drawn as numeric path/circle elements (analog-vector.js); leads reach the grid pins.
     const grid = Object.fromEntries(d.ports.map((q) => [q.id, q.offset]));
-    appendSymbolElements(g, vectorElements(d.symbol.vector, TSCIRCUIT_PINS[d.symbol.vector], grid), doc);
+    let elements = vectorElements(d.symbol.vector, TSCIRCUIT_PINS[d.symbol.vector], grid);
+    // The first six paths form the outline and leads; the following three are the + and - marks.
+    if (component.type === 'opamp_no_power' && component.params.symbolStyle === 'opamp-unmarked') elements = [...elements.slice(0, 6), ...elements.slice(9)];
+    if (component.params.symbolStyle === 'transistor-no-circle') elements = elements.filter((e) => e.tag !== 'circle');
+    appendSymbolElements(g, elements, doc);
     return {node: g, bbox: {...d.symbol.bbox}, valueText: valueText(component)};
   }
   if (d.symbol.renderer === 'image') {
@@ -98,11 +102,24 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
   if (body !== g) { body.setAttribute('transform', `translate(${sh.x} ${sh.y})`); g.appendChild(body); }
   const glyph = (component.type === 'vsource' || component.type === 'isource') ? sourceGlyph(component, doc) : null;
   // a source that is not constant keeps the leads and the circle of the spice-ts symbol; its inner drawing shows the waveform
-  appendSymbolElements(body, glyph ? s.elements.slice(0, 3) : s.elements, doc);
+  const elements = component.type === 'resistor' && component.params.symbolStyle === 'rectangle'
+    ? [{tag: 'path', attrs: {d: 'M0,10 H5 M5,3 H35 V17 H5 Z M35,10 H40', fill: 'none'}}]
+    : (glyph ? s.elements.slice(0, 3) : s.elements);
+  appendSymbolElements(body, elements, doc);
   if (glyph) body.appendChild(glyph);
   appendSymbolElements(g, (d.symbol.extend ?? []).map(([x1, y1, x2, y2]) => ({tag: 'line', attrs: {x1, y1, x2, y2}})), doc);
-  // a diode with a breakdown voltage (BV > 0) is a Zener: the cathode bar gets bent ends
-  if (component.type === 'diode' && component.params.bv > 0) g.appendChild(mkSvg(doc, 'path', {d: 'M18 0L21 3M21 17L24 20'}));
+  // In old documents automatic mode retains the historic BV-based symbol. Explicit styles never change the model.
+  if (component.type === 'diode') {
+    const style = component.params.symbolStyle ?? 'automatic-diode';
+    if (style === 'zener' || style === 'tvs' || (style === 'automatic-diode' && component.params.bv > 0))
+      g.appendChild(mkSvg(doc, 'path', {d: 'M18 0L21 3M21 17L24 20', fill: 'none'}));
+    if (style === 'schottky') g.appendChild(mkSvg(doc, 'path', {d: 'M17 3H21M21 17H25', fill: 'none'}));
+    if (style === 'tvs') g.appendChild(mkSvg(doc, 'path', {d: 'M9 3L6 0M9 17L12 20', fill: 'none'}));
+  }
+  if (component.type === 'capacitor' && component.params.symbolStyle === 'polarized')
+    g.appendChild(mkSvg(doc, 'path', {d: 'M7 2V8M4 5H10', fill: 'none'}));
+  if (component.type === 'inductor' && component.params.symbolStyle === 'iron-core')
+    g.appendChild(mkSvg(doc, 'path', {d: 'M10 1H50', fill: 'none'}));
   if (POLARITY_TYPES.has(component.type)) g.appendChild(polarityDot(component, d, doc));
   return {node: g, bbox: {x: 0, y: 0, w: d.symbol.width + (glyph && component.type === 'isource' ? 12 : 0), h: d.symbol.height}, valueText: valueText(component)};
 }

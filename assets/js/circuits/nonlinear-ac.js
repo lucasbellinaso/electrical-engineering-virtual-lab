@@ -15,6 +15,7 @@ import {parseNetlist} from './nonlinear-netlist.js';
 import {solveNonlinearDC} from './nonlinear-dc.js';
 import {solveLinearAC} from './linear-ac.js';
 import {bjtEval,BJT_DEFAULTS,assertBjtAnalysis} from './bjt-model.js';
+import {assertFetAnalysis} from './mosfet-model.js';
 import {depletion} from './device-charge.js';
 import {DIODE_DEFAULTS} from './diode-model.js';
 import {switchEval} from './switch-model.js';
@@ -25,6 +26,7 @@ const num=v=>String(v);
 /** @returns {{cards:string[],devices:object[]}} linear cards and per-device small-signal data at the operating point */
 export function smallSignalCards(parsed,op,gmin=DIODE_DEFAULTS.gmin){
   for(const q of parsed.bjts)assertBjtAnalysis(q,'ac');
+  for(const m of parsed.mosfets)assertFetAnalysis(m,'ac');
   const cards=[],devices=[];
   const g=(name,a,b,ca,cb,val)=>{if(val!==0&&Number.isFinite(val))cards.push(`G__ss_${name} ${a} ${b} ${ca} ${cb} ${num(val)}`);};
   const cap=(name,a,b,val)=>{if(val>0&&Number.isFinite(val))cards.push(`C__ss_${name} ${a} ${b} ${num(val)}`);};
@@ -47,7 +49,7 @@ export function smallSignalCards(parsed,op,gmin=DIODE_DEFAULTS.gmin){
     devices.push({name:w.name,type:'switch',g:e.g,gc,state:e.s});
   }
   for(const q of parsed.bjts){
-    const o=opBjt.get(q.name),p=q.type==='pnp'?-1:1,e=bjtEval(o.vbe,o.vbc,{type:q.type,is:q.is,bf:q.bf,br:q.br,gmin});
+    const o=opBjt.get(q.name),p=q.type==='pnp'?-1:1,e=bjtEval(o.vbe,o.vbc,{type:q.type,is:q.is,bf:q.bf,br:q.br,bjtModel:q.bjtModel,labTemperature:q.labTemperature,labVa:q.labVa,labIcbo:q.labIcbo,gmin});
     const gf=e.dIcDvbe,gr=Math.max((-e.dIcDvbc-gmin)/(1+1/q.br),0);
     const cbe=depletion(p*o.vbe,{cj0:q.cje,vj:q.vje,m:q.mje}).c+q.tf*gf,cbc=depletion(p*o.vbc,{cj0:q.cjc,vj:q.vjc,m:q.mjc}).c+q.tr*gr;
     const c=q.collector,b=q.base,em=q.emitter;
@@ -65,6 +67,7 @@ export function linearizeNetlist(text,{op,opOptions={},firstLineIsTitle=true}={}
   const softRecovery=parsed.diodes.find(d=>d.vp>0);
   if(softRecovery)fail('NETLIST_UNSUPPORTED',`Diode ${softRecovery.name} uses VP=${softRecovery.vp}; soft reverse recovery is not implemented in small-signal AC`,{lineNumber:softRecovery.lineNumber});
   for(const q of parsed.bjts)assertBjtAnalysis(q,'ac');
+  for(const m of parsed.mosfets)assertFetAnalysis(m,'ac');
   if(!parsed.diodes.length&&!parsed.mosfets.length&&!parsed.bjts.length&&!parsed.switches.length)return null;
   const result=op??solveNonlinearDC(parsed,{...opOptions,firstLineIsTitle});
   if(!result.converged)fail('AC_OP_NOT_CONVERGED',`The operating point did not converge (${result.reason}); small-signal AC needs a converged bias point`);

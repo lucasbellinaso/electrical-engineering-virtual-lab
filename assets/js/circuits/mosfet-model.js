@@ -15,7 +15,12 @@
  * Reverse (vdsE < 0): source and drain swap; id(vgs,vds) = -F(vgs - vds, -vds) with F the forward law (the device is symmetric).
  * A minimum drain-source conductance gmin is added to id and gds. No body effect (GAMMA), no capacitances, no mobility reduction.
  */
+import {fetLabEval} from './transistor-lab-model.js';
 export const MOSFET_DEFAULTS=Object.freeze({vto:0,kp:2e-5,lambda:0,w:1e-4,l:1e-4,gmin:1e-12});
+
+export function assertFetAnalysis(params,kind){
+  if(params.fetModel==='laboratory'&&!['op','dc','ac','tran'].includes(kind))throw Object.assign(new RangeError(`Unsupported laboratory FET analysis: ${kind}`),{code:'FET_LAB_ANALYSIS_UNSUPPORTED'});
+}
 
 /** Throws RangeError unless parameters are finite with kp,w,l > 0 and lambda,gmin >= 0 (vto any real). */
 export function validateMosfetParams({type,vto,kp,lambda,w,l,gmin=0}){
@@ -45,6 +50,10 @@ function forward(vgs,vds,vth,beta,lambda){
 export function mosfetEval(vgs,vds,params){
   const par={...MOSFET_DEFAULTS,...params};validateMosfetParams(par);
   for(const [name,v] of [['vgs',vgs],['vds',vds]])if(typeof v!=='number'||!Number.isFinite(v))throw new RangeError(`MOSFET ${name} must be finite (received ${v})`);
+  if(par.fetModel==='laboratory'){
+    const r=fetLabEval(vgs,vds,{type:par.type,threshold:par.labThreshold,k:par.labK});
+    return {...r,id:r.id+par.gmin*vds,gds:r.gds+par.gmin,reversed:false};
+  }
   const p=par.type==='p'?-1:1,vth=p*par.vto,beta=par.kp*par.w/par.l,vgsE=p*vgs,vdsE=p*vds;
   let id,gm,gds,region,reversed=false;
   if(vdsE>=0)({id,gm,gds,region}=forward(vgsE,vdsE,vth,beta,par.lambda));

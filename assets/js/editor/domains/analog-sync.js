@@ -13,6 +13,7 @@ import {LINEAR_NETLIST_LIMITS} from '../../circuits/linear-netlist.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {expandSubcircuits} from './analog-subckt.js?v=1.1.139';
 import {extractDirectives} from '../../circuits/netlist-directives.js';
+import {splitTokens} from '../../circuits/netlist-expand.js';
 import {BJT_DEFAULTS, BJT_MODELS, hasGummelPoon} from '../../circuits/bjt-model.js';
 import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.139';
 import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.139';
@@ -122,10 +123,11 @@ export function layoutLines(doc) {
     if (d?.netlist?.kind !== 'card') continue;
     const items = [];
     for (const [k, spec] of Object.entries(d.parameterSchema)) {
-      if (k === 'mode' || (isParameterActive(spec, c.params) && !d.layoutParams?.includes(k)) || (k === 'points' && (c.params.mode === 'steps' || c.params.mode === 'noise')) || (PULSE_KEYS.includes(k) && PERIODIC_MODES.includes(c.params.mode))) continue;
+      const localDiode = c.type === 'diode' && ['folder-diode','simple-diode'].includes(c.params.modelLevel) && ['is','n','cjo','vj','m','tt','bv','ibv'].includes(k);
+      if (k === 'mode' || (!localDiode && isParameterActive(spec, c.params) && !d.layoutParams?.includes(k)) || (k === 'points' && (c.params.mode === 'steps' || c.params.mode === 'noise')) || (PULSE_KEYS.includes(k) && PERIODIC_MODES.includes(c.params.mode))) continue;
       const v = c.params[k];
       if (spec.type === 'pairs') { if (typeof v === 'string' && /^[^\s,]+( [^\s,]+)*$/.test(v) && v !== defaultText(spec)) items.push(`${k}=${v.replace(/ /g, ',')}`); continue; }
-      if (v !== undefined && v !== (spec.default)) items.push(`${k}=${typeof v === 'number' ? fmtNum(v) : v}`);
+      if (v !== undefined && (localDiode || v !== spec.default)) items.push(`${k}=${k === 'libraryFile' ? encodeURIComponent(v) : typeof v === 'number' ? fmtNum(v) : v}`);
     }
     if (items.length) out.push(`* @params ${c.id} ${items.join(' ')}`);
   }
@@ -226,9 +228,9 @@ function parseModel(tokens) {
   const kind = t[2].toUpperCase();
   if (!['D', 'NMOS', 'PMOS', 'NPN', 'PNP', 'SW'].includes(kind)) throw {code: 'unsupported-model', message: `Unsupported .model type "${t[2]}" (supported: D, NMOS, PMOS, NPN, PNP, SW).`, token: t[2]};
   const bjt = kind === 'NPN' || kind === 'PNP';
-  const allowed = kind === 'SW' ? ['VT', 'VH', 'RON', 'ROFF'] : kind === 'D' ? ['IS', 'N', 'CJO', 'VJ', 'M', 'TT', 'BV', 'IBV']
-    : bjt ? ['LEVEL', ...Object.keys(getDescriptor(BJT_TYPE[kind]).parameterSchema).filter((k) => k !== 'bjtModel').map((k) => k.toUpperCase())]
-    : ['VTO', 'KP', 'LAMBDA', 'CGS', 'CGD'];
+  const allowed = kind === 'SW' ? ['VT', 'VH', 'RON', 'ROFF'] : kind === 'D' ? ['EEVLSIMPLE', 'VF', 'RON', 'IS', 'N', 'CJO', 'VJ', 'M', 'TT', 'BV', 'IBV']
+    : bjt ? ['LEVEL', 'EEVLLAB', ...Object.keys(getDescriptor(BJT_TYPE[kind]).parameterSchema).filter((k) => k !== 'bjtModel').map((k) => k.toUpperCase())]
+    : ['EEVLLAB', 'LABVT', 'LABK', 'VTO', 'KP', 'LAMBDA', 'CGS', 'CGD'];
   const par = kind === 'SW' ? {vt: 0, vh: 0, ron: 1, roff: 1e6} : kind === 'D' ? {is: DIODE_DEFAULTS.Is, n: DIODE_DEFAULTS.n, cjo: 0, vj: 1, m: 0.5, tt: 0, bv: 0, ibv: 1e-3}
     : bjt ? {is: BJT_DEFAULTS.is, bf: BJT_DEFAULTS.bf, br: BJT_DEFAULTS.br}
     : {vto: 0, kp: 2e-5, lambda: 0, cgs: 0, cgd: 0}, seen = new Set(), ignored = []; // SPICE level 1 defaults (as mosfet-model.js MOSFET_DEFAULTS)
@@ -250,9 +252,24 @@ function parseModel(tokens) {
     if (key === 'LEVEL' && v !== 1) throw {code: 'unsupported-model-param', message: `Unsupported ${kind} model LEVEL=${m[2]} (supported: LEVEL=1).`, token: tok};
     par[key.toLowerCase()] = v;
   }
+  if (kind === 'D' && par.eevlsimple !== undefined) {
+    if (par.eevlsimple !== 1 || !Number.isFinite(par.vf) || par.vf < 0 || !(par.ron > 0) || seen.size !== 3) throw {code:'unsupported-model-param',message:'EEVLSIMPLE=1 requires VF and RON only.'};
+    for (const key of ['is','n','cjo','vj','m','tt','bv','ibv','eevlsimple']) delete par[key];
+    par.modelLevel = 'simple-diode';
+  } else if (kind === 'D' && (seen.has('VF') || seen.has('RON'))) throw {code:'unsupported-model-param',message:'VF and RON require EEVLSIMPLE=1.'};
   if (bjt) {
-    par.bjtModel = par.level === 1 || hasGummelPoon(par) ? GUMMEL_POON : EBERS_MOLL;
-    delete par.level;
+    if(par.eevllab!==undefined && (par.eevllab!==1 || par.level!==undefined || hasGummelPoon(par))) throw {code:'unsupported-model-param',message:'EEVLLAB=1 cannot be combined with LEVEL or Gummel-Poon parameters.'};
+    if(par.eevllab===undefined && ['labtemp','labva','labicbo'].some(k=>k in par)) throw {code:'unsupported-model-param',message:'Laboratory parameters require EEVLLAB=1.'};
+    par.bjtModel = par.eevllab === 1 ? 'laboratory' : par.level === 1 || hasGummelPoon(par) ? GUMMEL_POON : EBERS_MOLL;
+    delete par.level; delete par.eevllab;
+  }
+  if (kind === 'NMOS' || kind === 'PMOS') {
+    if (par.eevllab !== undefined) {
+      if (par.eevllab !== 1 || !Number.isFinite(par.labvt) || !(par.labk > 0) || ['VTO','KP','LAMBDA','CGS','CGD'].some(k => seen.has(k))) throw {code:'unsupported-model-param',message:'EEVLLAB=1 requires LABVT and LABK and cannot be combined with MOSFET model parameters.'};
+      for (const k of ['vto','kp','lambda','cgs','cgd']) delete par[k];
+      par.modelLevel = 'fet-laboratory';
+    } else if (seen.has('LABVT') || seen.has('LABK')) throw {code:'unsupported-model-param',message:'Laboratory parameters require EEVLLAB=1.'};
+    delete par.eevllab;
   }
   return {name: lc(t[1]), kind, params: par, ignored, levelNote};
 }
@@ -603,6 +620,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   const reg = registry ?? previousDoc?.registry ?? defaultRegistry();
   const prev = previousDoc ? previousDoc.state : null;
   const lexed = lex(text, D), {title, dirs} = lexed, cards = expandSubcircuits(lexed.cards, D, {files});
+  const inputIncludes = new Set(lexed.cards.map((card) => splitTokens(card.text)).filter((tokens) => ['.include','.inc'].includes((tokens[0] ?? '').toLowerCase()) && tokens[1]).map((tokens) => lc(tokens[1].replace(/^["']|["']$/g, '').split(/[\\/]/).pop())));
   if (/^[RCLVIDEMQ]\w*\s+\S+\s+\S+/i.test(title) || title.startsWith('.')) D(1, 'warning', 'title-looks-like-card', 'The first line is the title (not a card); it looks like a card.');
   const L = parseDirectives(dirs, D);
 
@@ -709,14 +727,19 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     }
     if (letter === 'E' || letter === 'M') {
       // op-amp (E out 0 inp inn gain) and MOSFET (M d g s b model [W= L=]); everything else is rejected, never guessed
-      if (tokens.length < 6 || (letter === 'E' && tokens.length !== 6)) { err('syntax', letter === 'E' ? 'Expected Ename out 0 inp inn <gain>.' : 'Expected Mname d g s b modelName [W=.. L=..].'); continue; }
+      if (tokens.length < 6 || (letter === 'E' && tokens.length !== 6 && !(tokens.length === 7 && /^GBW=/i.test(tokens[6])))) { err('syntax', letter === 'E' ? 'Expected Ename out 0 inp inn <gain> [GBW=frequency].' : 'Expected Mname d g s b modelName [W=.. L=..].'); continue; }
       const nn = letter === 'E' ? [tokens[1], tokens[3], tokens[4]] : tokens.slice(1, 4);
       const bad = [...nn, tokens[2], tokens[4]].find((n) => !NODE_RE.test(n));
       if (bad) { err('invalid-node', `Invalid node name "${bad}".`, bad); continue; }
             if (letter === 'M' && lc(tokens[4]) !== lc(tokens[3])) { err('unsupported-mosfet-bulk', 'The editor MOSFET has 3 terminals: the bulk must equal the source node.', tokens[4]); continue; }
       if (letter === 'E') {
         const g = tryNum(tokens[5]); if (g === undefined) { err('invalid-number', `Invalid number: ${tokens[5]}`, tokens[5]); continue; }
-        rec.params = {gain: g};
+        rec.params = {gain: g, modelLevel:'gain-opamp'};
+        if (tokens.length === 7) {
+          const gbw = tryNum(tokens[6].slice(4));
+          if (gbw === undefined || gbw <= 0 || g < 1) { err('invalid-number', 'GBW requires gain >= 1 and positive frequency.', tokens[6]); continue; }
+          rec.params.modelLevel = 'gbw-opamp'; rec.params.gbw = gbw;
+        }
       } else {
         rec.model = lc(tokens[5]); rec.params = {};
         let bad2 = false;
@@ -968,10 +991,22 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     if (extra && r.kind === 'card') {
       for (const [k, raw] of Object.entries(extra.kv)) {
         const spec = d.params[k];
-        if (!spec || k in r.params) { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: "${k}" ignored.`); continue; }
-        const val = spec.type === 'number' ? tryNum(raw) : spec.type === 'boolean' ? (raw === 'true' ? true : raw === 'false' ? false : undefined) : raw.replace(/,/g, ' ');
+        if (k === 'modelLevel' && raw === r.params[k]) continue;
+        const savedLocalDiode = r.type === 'diode' && ['folder-diode','simple-diode'].includes(extra.kv.modelLevel) && ['is','n','cjo','vj','m','tt','bv','ibv'].includes(k);
+        if (!spec || (k in r.params && !savedLocalDiode)) { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: "${k}" ignored.`); continue; }
+        let val;
+        try { val = k === 'libraryFile' ? decodeURIComponent(raw) : spec.type === 'number' ? tryNum(raw) : spec.type === 'boolean' ? (raw === 'true' ? true : raw === 'false' ? false : undefined) : raw.replace(/,/g, ' '); }
+        catch { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: invalid encoding for "${k}".`); continue; }
         try { if (val === undefined) throw 0; resolveParams({...d, params: {[k]: spec}}, {[k]: val}); params[k] = val; } catch { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: invalid value for "${k}".`); }
       }
+    }
+    // A text edit may replace the diode's model while leaving an old layout comment.
+    // Never let stale metadata silently override the card the user just edited.
+    if (r.type === 'diode' && params.modelLevel === 'folder-diode' &&
+        (!params.libraryFile || !params.libraryModel || lc(params.libraryModel) !== lc(r.model ?? '') || !inputIncludes.has(lc(params.libraryFile)))) {
+      params.libraryFile = ''; params.libraryModel = ''; params.modelLevel = 'spice-diode';
+      for (const key of ['is','n','cjo','vj','m','tt','bv','ibv']) if (key in r.params) params[key] = r.params[key];
+      D(extra?.line ?? r.line, 'warning', 'stale-library-reference', `${r.id}: library layout reference does not match the diode card and was cleared.`);
     }
     const wave = L.waves.get(lc(r.id));
     if (wave && r.kind === 'card') {   // only when the card still has exactly the shape of that mode (hand edits fall back to the plain PWL / PULSE)
