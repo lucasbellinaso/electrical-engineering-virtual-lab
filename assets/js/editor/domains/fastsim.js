@@ -33,7 +33,7 @@ const MEASURE = {electrical: [['', 'v', 'i', 'vi'], 2], mechanical: [['', 'w'], 
 function def(type, o) {
   const box = o.W ? {W: o.W, H: o.H} : {W: 60, H: 40};
   const ports = o.ports ?? [], dom = ports[0]?.domain, m = MEASURE[dom];
-  const measurable = m && (dom === 'electrical' ? ports.length === m[1] : ports.length >= 1) && ports.every((q) => q.domain === dom) && !['ground', 'thermal_ground', 'mech_ground'].includes(type);
+  const measurable = m && !['mux', 'demux'].includes(type) && (dom === 'electrical' ? ports.length === m[1] : ports.length >= 1) && ports.every((q) => q.domain === dom) && !['ground', 'thermal_ground', 'mech_ground'].includes(type);
   const params = measurable ? {...(o.params ?? {}), measure: {type: 'enum', options: m[0], default: '', since: true}} : (o.params ?? {});
   SPECS[type] = {sym: type, ...box, ...o, params};
 }
@@ -174,8 +174,24 @@ block('quantizer', ['u'], ['y'], {prefix: 'QZ', cat: 'discrete', params: {q: txt
 block('compare', ['a', 'b'], ['y'], {prefix: 'CMP', cat: 'logic', params: {op: {type: 'enum', options: OPS, default: '>'}}});
 block('not', ['u'], ['y'], {prefix: 'NOT', cat: 'logic'});
 block('pwm', ['m', 'c'], ['g', 'gn'], {prefix: 'PWM', cat: 'logic', params: {deadTime: num('0', 's')}});
-dynBlock('mux', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'MUX', cat: 'routing', centre: true, W: 60, params: {n: count(2, 2, MAXN)}});
-dynBlock('demux', (p) => ({ins: ['u'], outs: seqIds('y', countOf(p, 'n'))}), {prefix: 'DMX', cat: 'routing', centre: true, W: 60, params: {n: count(2, 2, MAXN)}});
+// Agrupar (mux) / Separar (demux): with kind 'vector' (default) they join scalar signals into one vector signal / extract its elements; with another `kind` they work on ANY
+// port kind: N lines (electrical, mechanical, thermal or signal ports) travel on one thick "bundle" wire (visual only: the simulator never sees it, toNetlist in model.js merges
+// line i of every bundle block on a bundle net). The bundle port's domain is "<line domain>-<N>", so only equal bundles connect. Same pin ids in both modes (u1..un/y, u/y1..yn).
+const BUNDLE_KINDS = {electrical: ['e', 'electrical'], mechanical: ['m', 'mechanical'], thermal: ['th', 'thermal'], signal: [null, 'signal']};
+const AGG_KIND = {type: 'enum', options: ['vector', ...Object.keys(BUNDLE_KINDS)], default: 'vector', since: true};
+function aggBlock(type, join, o) {
+  const lay = (p) => {
+    const n = countOf(p, 'n'), bk = BUNDLE_KINDS[p.kind];
+    if (!bk) { const {ins, outs} = join ? {ins: seqIds('u', n), outs: ['y']} : {ins: ['u'], outs: seqIds('y', n)}; return blockPorts(ins, outs, 60, true); }
+    const [k, dom] = bk, H = Math.max(40, 20 * n + 20), W = 60, bundle = {id: join ? 'y' : 'u', kind: 'bundle', domain: `${dom}-${n}`, offset: {x: join ? W : 0, y: H / 2}};
+    const members = seqIds(join ? 'u' : 'y', n).map((id, i) => port(k ?? (join ? 'in' : 'out'), id, join ? 0 : W, 20 + 20 * i));
+    return {W, H, ports: [...members, bundle]};
+  };
+  const first = lay(Object.fromEntries(Object.entries(o.params).map(([k, s]) => [k, s.default])));
+  def(type, {...o, layout: lay, W: first.W, H: first.H, ports: first.ports});
+}
+aggBlock('mux', true, {prefix: 'MUX', cat: 'routing', params: {n: count(2, 2, MAXN), kind: AGG_KIND}});
+aggBlock('demux', false, {prefix: 'DMX', cat: 'routing', params: {n: count(2, 2, MAXN), kind: AGG_KIND}});
 // ---- signal utilities (selector / logic / minmax / mathfn / sigswitch): pins follow a parameter (mode, n, fn) ----
 const LOGIC_OPS = ['and', 'or', 'xor', 'nand', 'nor'];
 const MATH_FNS = ['abs', 'sqrt', 'exp', 'log', 'sin', 'cos', 'tan', 'atan', 'sign', 'floor', 'ceil', 'round', 'square', 'reciprocal', 'conj', 'atan2', 'mod'];

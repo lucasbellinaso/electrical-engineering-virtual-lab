@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
 import { toNetlist } from '../assets/js/fastsim/model.js';
-import { fromJSON, createDocument, checkConnection, checkPortCompatibility, checkNetPorts } from '../assets/js/editor/document.js';
+import { fromJSON, createDocument, componentPorts, checkConnection, checkPortCompatibility, checkNetPorts } from '../assets/js/editor/document.js';
 import { createCommandStack } from '../assets/js/editor/commands.js';
 
 const reg = createFastsimRegistry();
@@ -11,7 +11,7 @@ function build(comps, wires = []) {
     const d = reg.getType(type);
     return { id, type, domainId: d.domainId, position: { x, y }, rotation: 0, mirror: false, params: { ...Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default])), ...params } };
   });
-  const pos = (ref) => { const [c, p] = ref.split('.'), cc = cs.find((q) => q.id === c), pp = reg.getType(cc.type).ports.find((q) => q.id === p); return { x: cc.position.x + pp.offset.x, y: cc.position.y + pp.offset.y }; };
+  const pos = (ref) => { const [c, p] = ref.split('.'), cc = cs.find((q) => q.id === c), pp = componentPorts(reg, cc).find((q) => q.id === p); return { x: cc.position.x + pp.offset.x, y: cc.position.y + pp.offset.y }; };
   const ws = wires.map(([a, b], i) => { const A = pos(a), B = pos(b), [ci, pi] = a.split('.'), [cj, pj] = b.split('.');
     return { id: `W${i + 1}`, from: { componentId: ci, portId: pi }, to: { componentId: cj, portId: pj }, vertices: A.x === B.x || A.y === B.y ? [] : [{ x: A.x, y: B.y }] }; });
   return { format: 'eevl-editor-document', version: 4, domain: 'fastsim', components: cs, junctions: [], wires: ws, meta: {}, counters: { component: {}, wire: 0, junction: 0 } };
@@ -60,4 +60,33 @@ test('documents with the former label types open as `label` (goto/from pins u/y 
   const r = fromJSON(d, reg).toJSON();
   assert.deepEqual(r.components.map((c) => c.type), ['constant', 'label', 'label', 'probe']);
   assert.deepEqual([r.wires[0].to.portId, r.wires[1].from.portId], ['p', 'p']);
+});
+
+test('bundles: three electrical lines through Agrupar/Separar become three plain nets in the netlist', () => {
+  const d = build([
+    ['R1', 'resistor', 0, 0], ['R2', 'resistor', 0, 100], ['R3', 'resistor', 0, 200],
+    ['B', 'mux', 200, 0, { kind: 'electrical', n: 3 }], ['U', 'demux', 400, 0, { kind: 'electrical', n: 3 }],
+    ['C1', 'capacitor', 600, 0], ['C2', 'capacitor', 600, 100], ['C3', 'capacitor', 600, 200]],
+    [['R1.n', 'B.u1'], ['R2.n', 'B.u2'], ['R3.n', 'B.u3'], ['B.y', 'U.u'], ['U.y1', 'C1.p'], ['U.y2', 'C2.p'], ['U.y3', 'C3.p']]);
+  const nl = toNetlist({ diagram: fromJSON(d, reg).toJSON() }, reg), net = (id, p) => nl.components.find((c) => c.id === id).ports[p];
+  assert.ok(!nl.components.some((c) => c.type === 'bundle' || c.type === 'unbundle'));
+  for (const i of [1, 2, 3]) assert.equal(net(`R${i}`, 'n'), net(`C${i}`, 'p'));
+  assert.notEqual(net('R1', 'n'), net('R2', 'n'));
+});
+
+test('bundles only connect to equal bundles; the editor refuses anything else', () => {
+  const d = build([['B', 'mux', 0, 0, { kind: 'electrical', n: 3 }], ['U', 'demux', 300, 0, { kind: 'electrical', n: 4 }], ['S', 'demux', 300, 200, { kind: 'signal', n: 3 }], ['R', 'resistor', 300, 400]]);
+  const st = fromJSON(d, reg).state, ck = (a, b) => checkConnection(st, reg, a, b);
+  assert.equal(ck({ componentId: 'B', portId: 'y' }, { componentId: 'U', portId: 'u' }).code, 'bundle-mismatch');   // 3 lines x 4 lines
+  assert.equal(ck({ componentId: 'B', portId: 'y' }, { componentId: 'S', portId: 'u' }).code, 'bundle-mismatch');   // electrical x signal
+  assert.equal(ck({ componentId: 'B', portId: 'y' }, { componentId: 'R', portId: 'p' }).code, 'kind-mismatch');     // bundle x single port
+  assert.ok(ck({ componentId: 'B', portId: 'y' }, { componentId: 'B', portId: 'y' }).code === 'same-endpoint');
+});
+
+test('a bundle of signals carries signals; a label can name the bundle net', () => {
+  const d = build([['C1', 'constant', 0, 0, { value: '1' }], ['C2', 'constant', 0, 100, { value: '2' }], ['B', 'mux', 200, 0, { kind: 'signal', n: 2 }], ['L1', 'label', 300, 0, { name: 'bus' }],
+    ['L2', 'label', 400, 100, { name: 'bus' }], ['U', 'demux', 500, 100, { kind: 'signal', n: 2 }], ['P1', 'probe', 700, 100, { name: 'a' }], ['P2', 'probe', 700, 200, { name: 'b' }]],
+    [['C1.y', 'B.u1'], ['C2.y', 'B.u2'], ['B.y', 'L1.p'], ['L2.p', 'U.u'], ['U.y1', 'P1.u'], ['U.y2', 'P2.u']]);
+  const nl = toNetlist({ diagram: fromJSON(d, reg).toJSON() }, reg), net = (id, p) => nl.components.find((c) => c.id === id).ports[p];
+  assert.equal(net('C1', 'y'), net('P1', 'u')); assert.equal(net('C2', 'y'), net('P2', 'u'));
 });

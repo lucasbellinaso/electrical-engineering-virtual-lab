@@ -37,6 +37,16 @@ const dependent = (letter) => ({path, text}) => {
   text(letter, 30, 31, 12);
   if (letter === 'E' || letter === 'H') { text('+', 30, 19, 8); text('−', 30, 43, 8); } else path('M30 42V36M27 39L30 36L33 39');
 };
+/** Bundle join / split: a bar with a thin lead per member line and one thick lead for the bundle. */
+const bundleDraw = ({path, add, spec, W, H}) => {
+  const bar = [W / 2 - 5, W / 2 + 5], leads = [];
+  for (const q of spec.ports) {
+    if (q.kind === 'bundle') add('path', {d: `M${q.offset.x} ${q.offset.y}H${q.offset.x === 0 ? bar[0] : bar[1]}`, fill: 'none', class: 'fs-bundle-lead'});
+    else leads.push(`M${q.offset.x} ${q.offset.y}H${q.offset.x === 0 ? bar[0] : bar[1]}`);
+  }
+  path(leads.join(''));
+  add('rect', {x: bar[0], y: 5, width: bar[1] - bar[0], height: H - 10, rx: 2, fill: 'none', class: 'fs-bar'});
+};
 const DRAW = {
   ground: ({path}) => path('M20 0V12M8 12H32M13 18H27M18 24H22'),
   mech_ground: ({path}) => path('M20 0V12M8 12H32M10 12L6 20M18 12L14 20M26 12L22 20M34 12L30 20'),
@@ -188,13 +198,13 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
     addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform: uprightTransform(component, cx, cy), anchor: extra.anchor});
   };
   const ctx = {g, doc, p, W, H, add, path, text, spec};
-  const drawn = DRAW[spec.sym];
+  const drawn = (spec.sym === 'mux' || spec.sym === 'demux') && spec.ports.some((q) => q.kind === 'bundle') ? bundleDraw : DRAW[spec.sym];
   if (drawn) drawn(ctx);
   else blockBody(ctx, spec, component);
   // pins: coloured dot by domain, arrow on signal inputs pointing into the symbol
   for (const q of spec.ports) {
     const {x, y} = q.offset;
-    add('circle', {cx: x, cy: y, r: 2.6, class: `fs-port fs-dom-${q.domain}`, 'data-pin': q.id});
+    add('circle', {cx: x, cy: y, r: 2.6, class: `fs-port fs-dom-${q.domain.replace(/-\d+$/, '')}`, 'data-pin': q.id});
     if (q.kind === 'signal-in') {
       const d = x <= 0 ? [1, 0] : x >= W ? [-1, 0] : y <= 0 ? [0, 1] : [0, -1], n = [-d[1], d[0]];
       const pt = (a, b) => `${x + d[0] * a + n[0] * b},${y + d[1] * a + n[1] * b}`;
