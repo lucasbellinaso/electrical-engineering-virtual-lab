@@ -1,6 +1,6 @@
 # Roadmap do EEVL
 
-Planejamento incremental; estado revisto em 03/12/2026. Para contratos implementados consulte
+Planejamento incremental; estado revisto em 07/12/2026. Para contratos implementados consulte
 [ARCHITECTURE.md](ARCHITECTURE.md) e [docs/API.md](docs/API.md). Propostas não são
 funcionalidades prontas. Não criar módulos vazios nem implementar infraestrutura sem
 consumidor ou testes. A [PR #27](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/27)
@@ -16,7 +16,8 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
 | Cálculo em segundo plano | Piloto de fila/cancelamento/prazo compartilhado em RC/RL/RLC; Workers específicos em outros apps | Adoção incremental e pool somente com cargas independentes comprovadas |
 | Arquivos | JSON e recuperação local na busca de mínimo e no fotovoltaico; o fotovoltaico tem Novo e recentes; o Script Studio experimental tem abas, sessão IndexedDB, abrir/salvar arquivos e pasta para leitura/gravação de dados | Adoção de projetos e pastas em outros aplicativos, formatos/migrações compartilhados e ZIP/múltiplos arquivos conforme necessidade |
 | Interface | Idiomas, temas, KaTeX, gráficos e componentes pontualmente compartilhados | Extrair controles repetidos de maneira gradual |
-| Modelos e linguagem | Modelos puros em vários apps; o Script Studio experimental implementa parser/AST, tradutor, runtime, depuração e funções matemáticas próprias; parsers de campos no SISO | Contrato compartilhado de modelos, netlists e motor genérico de simulação; a proposta de [LANGUAGE.md](docs/LANGUAGE.md) não é executável |
+| Modelos e linguagem | Modelos puros em vários apps; o Script Studio experimental implementa parser/AST, tradutor, runtime, depuração e funções matemáticas próprias; o Fast Sim já possui modelo hierárquico e motor próprio; o núcleo de circuitos já oferece recortes SPICE reutilizáveis | Contratos explícitos entre modelos e motores, sem impor um motor universal; APIs diretas do Script Studio para Fast Sim e EEVL Spice; a proposta de [LANGUAGE.md](docs/LANGUAGE.md) não é executável |
+| Motores de simulação | Fast Sim em desenvolvimento para sistemas rápidos multidomínio, inclusive elétricos; fundação SPICE em desenvolvimento para circuitos/dispositivos | Separar claramente os domínios numéricos, expor ambos ao Script Studio e criar extração/validação de modelos reduzidos EEVL Spice → Fast Sim |
 
 ## Ordem e divisão em pequenas PRs
 
@@ -31,35 +32,56 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
    Ver [WORKER-EXECUTION.md](docs/WORKER-EXECUTION.md).
 3. **Interface:** extrair controles de arquivos e progresso após validação do piloto;
    gradualmente campos numéricos, tabelas e gráficos comuns, com idiomas e temas.
-4. **Benchmarks:** medições reproduzíveis de matrizes, integração, sistemas lineares,
-   FFT e simulação; comparar precisão e desempenho com NumPy/SciPy e Numba quando
-   possível. TypedArrays, reutilização de memória e workers conforme evidência;
-   WebAssembly e WebGPU apenas para gargalos demonstrados e precisão adequada.
-   O [piloto real EEVL / spice-ts](docs/validation/spice-lu-benchmark.md) exercitou
-   o runner compartilhado em Node/Chromium, com solução conhecida, fases e
-   dados brutos; não migrou consumidores nem encerrou as auditorias gerais.
-   Na integração posterior, o [solver CSC MIT](docs/SPARSE-LINEAR.md) ganhou
-   API compartilhada explícita e benchmark da interface publicada; parser,
-   dispositivos e análises SPICE continuam pendentes de auditoria/incorporação.
-   Etapa seguinte entregue: [fundação RLCVI/DC](docs/LINEAR-SPICE.md), parser
-   numérico limitado, G/C/b e Worker compartilhado. Parser completo/BSIM4 e
-   fontes com ruído têm bloqueios/pendências explícitos; AC, transientes e
-   dispositivos não lineares continuam planejados.
+4. **Benchmarks e EEVL Spice:** medições reproduzíveis de matrizes, integração,
+   sistemas lineares, FFT e simulação; comparar precisão e desempenho com referências
+   independentes e NumPy/SciPy/Numba quando pertinente. TypedArrays, reutilização de
+   memória e Workers conforme evidência; WebAssembly e WebGPU apenas para gargalos
+   demonstrados e precisão adequada. O [piloto real EEVL / spice-ts](docs/validation/spice-lu-benchmark.md)
+   levou ao [solver CSC MIT](docs/SPARSE-LINEAR.md) com API compartilhada. A fundação
+   de circuitos evoluiu além do recorte RLCVI/DC inicial e já possui partes de ponto
+   de operação, varredura DC, AC e transiente, inclusive modelos não lineares e
+   validações específicas; isso **não** significa que o simulador SPICE esteja
+   concluído ou que exista compatibilidade SPICE integral. Continuar a auditoria e
+   incorporação incremental de parser, dispositivos, modelos de fabricantes,
+   subcircuitos e análises conforme evidência. BSIM4/ECL e fontes/efeitos de ruído
+   permanecem com bloqueios ou auditorias próprias; referências externas como ngspice
+   e Xyce devem ser usadas somente nos escopos efetivamente validados.
 5. **Matemática:** ODE45 e ODE23 já existem no core e no runtime do Studio; avaliar detecção/localização de eventos e sistemas híbridos. Avaliar lookup tables, Jacobianas,
    transformações de coordenadas, quatérnions, Clarke/Park/Fortescue, por unidade e
    matrizes esparsas conforme aplicações reais. Documentar convenções e usar referências
    independentes; comparar contratos antes de extrair funções legadas do SISO.
-6. **Modelos:** propor contrato independente do DOM para portas direcionais e físicas
-   acausais, parâmetros, estados, unidades, dimensões, referenciais, eventos, versões e
-   testes; validar com modelos existentes antes de criar registro ou motor universal.
-7. **Diagramas:** especificar layout interno, símbolo externo e layout de instância;
-   distinguir conexões de sinais e físicas, tipos, sistemas trifásicos, junções e temas.
-   Protótipos pequenos primeiro, sem editor universal imediato.
+6. **Modelos e contratos:** definir contratos independentes do DOM para parâmetros,
+   estados, unidades, dimensões, portas, eventos, versões e resultados. O objetivo não
+   é criar um motor universal: Fast Sim e EEVL Spice conservam representações e métodos
+   numéricos próprios. Compartilhar somente contratos e serviços que tenham equivalência
+   comprovada e consumidores reais.
+7. **Diagramas e editores:** o editor visual compartilhado já possui uma base experimental
+   reutilizável, e Fast Sim e a frente SPICE têm necessidades próprias sobre essa base.
+   Continuar a evolução incremental de símbolos, portas, fios, junções, hierarquia,
+   submodelos/subcircuitos, toque, teclado e persistência, sem transformar a camada
+   gráfica no motor matemático. O circuito/modelo deve continuar simulável sem abrir
+   a interface gráfica.
 8. **Visualização 3D:** gráficos 3-D SVG já existem no Script Studio; continua futura a visualização de modelos físicos GLB/glTF, independente do modelo e da linguagem. Avaliar referenciais, quatérnions e sincronização; CesiumJS apenas para uso georreferenciado concreto.
-9. **Linguagem:** o Script Studio experimental já possui lexer/parser/AST, tradutor para execução em Worker, modos Run/Fast Run, Function Registry, ajuda, editor CodeMirror, arquivos, diagnósticos, figuras 2-D/3-D e depuração. Continua experimental e disponível no catálogo, com preparo offline sob demanda. Consulte [docs/SCRIPT-GRAMMAR.md](docs/SCRIPT-GRAMMAR.md) para sintaxe implementada, [docs/SCRIPT-RUNTIME.md](docs/SCRIPT-RUNTIME.md) para funções e evidências e [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md) para editor/execução e pendências. Não confundir esse subconjunto com MATLAB/Octave completo nem com a proposta de netlist/modelagem em [docs/LANGUAGE.md](docs/LANGUAGE.md). Pendências e verificações de navegador devem permanecer descritas nos documentos de estado do Studio, evitando duplicar aqui inventários que envelhecem rapidamente.
-10. **Motor e editor:** somente após contratos e consumidores comprovados; não prometer
-    DAE universal a partir de solvers específicos. Proposta do editor:
-    [docs/VISUAL-EDITOR.md](docs/VISUAL-EDITOR.md).
+9. **Script Studio como ambiente programável:** o Script Studio experimental já possui
+   lexer/parser/AST, tradutor para execução em Worker, Run/Fast Run, Function Registry,
+   ajuda, CodeMirror, arquivos, diagnósticos, figuras 2-D/3-D, depuração e `parfor`.
+   Além da compatibilidade matemática incremental, deve tornar-se a camada programável
+   para chamar diretamente motores do EEVL sem controlar suas interfaces gráficas.
+   Priorizar APIs para carregar/criar modelos, alterar parâmetros, executar simulações
+   e obter resultados do **EEVL Spice** e do **Fast Sim**. Sobre essas APIs, permitir
+   varreduras paramétricas, otimização de controladores e componentes, Monte Carlo,
+   análise de robustez e execução em lote; usar `parfor` somente quando as simulações
+   forem independentes e o custo justificar Workers adicionais. Cada motor mantém seus
+   modos específicos e seus contratos de resultado. Consulte [docs/SCRIPT-GRAMMAR.md](docs/SCRIPT-GRAMMAR.md),
+   [docs/SCRIPT-RUNTIME.md](docs/SCRIPT-RUNTIME.md) e [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md).
+10. **Motores de simulação:** manter responsabilidades numéricas distintas.
+    **Fast Sim** é o motor rápido de sistemas multidomínio, inclusive sistemas elétricos,
+    conversores, máquinas, controle, mecânica e térmica, com modelos orientados ao sistema,
+    integração e eventos adequados ao fenômeno e resolução de redes compatível com seus modelos.
+    Ele não deve reproduzir eletrônica de dispositivo fina que exija solução SPICE implícita.
+    **EEVL Spice** é o motor de circuitos e dispositivos para MNA, Newton, ponto de operação,
+    pequenos sinais e transiente implícito conforme os modelos suportados. Nenhum dos
+    dois deve ser subordinado à UI nem usado para alegar um DAE universal.
 11. **IA:** documentação, skills, APIs e validação determinística primeiro. Integrações
     futuras não podem exigir IA nem expor credenciais no repositório.
 
@@ -73,13 +95,70 @@ escopo e limitações em [SCRIPT-STUDIO-STATUS.md](docs/SCRIPT-STUDIO-STATUS.md)
 navegadores podem ampliar a cobertura; não são pré-requisito retroativo para
 encerrar este plano. A classificação experimental do Studio permanece.
 
-## Primeiro simulador analógico (planejado)
+## EEVL Spice (em desenvolvimento)
 
-Priorizar o [plano de incorporação MIT e SPICE](docs/ANALOG-SPICE-PLAN.md),
-com auditoria e benchmarks comparativos matemáticos e gráficos, reutilização gráfica e importação de modelos por pasta.
-Esta frente não implica motor universal nem compatibilidade SPICE integral.
+**EEVL Spice** é a frente de simulador de circuitos e dispositivos do EEVL. O editor
+esquemático é um consumidor desse motor, não a definição do simulador. A implementação
+deve continuar seguindo o [plano de incorporação MIT e SPICE](docs/ANALOG-SPICE-PLAN.md),
+com auditoria, validação independente, reutilização de infraestrutura e importação
+controlada de modelos. O suporte atual é parcial e evolutivo; não classificar esta
+frente como concluída ou avançada e não alegar compatibilidade SPICE integral.
 
-O motor em desenvolvimento já inclui um recorte BJT Gummel–Poon nível 1 para ponto de operação e varredura DC; equações, limites e resultados da comparação estão em [GUMMEL-POON.md](docs/GUMMEL-POON.md). Esse avanço parcial não encerra a auditoria SPICE nem torna o simulador completo.
+A arquitetura deve permitir que o mesmo circuito seja executado sem UI e chamado
+diretamente pelo Script Studio. Essa API programável deve permitir variar parâmetros,
+executar ponto de operação, varreduras e análises suportadas, processar sinais e
+resultados, ajustar parâmetros e usar otimização/execução em lote conforme os contratos
+efetivamente disponíveis.
+
+Uma finalidade estratégica do EEVL Spice é **caracterizar dispositivos para gerar
+modelos reduzidos do Fast Sim**. Para IGBTs e MOSFETs com seus diodos, planejar ensaios
+reproduzíveis sobre as variáveis relevantes do modelo suportado — por exemplo corrente,
+tensão, temperatura de junção e parâmetros de acionamento quando representados — para
+extrair comportamento de condução e energias/perdas de comutação. A representação
+reduzida pode usar equações simples e/ou tabelas interpoladas, mas deve registrar
+unidades, origem, domínio de validade, método de ajuste e erro de validação.
+
+O pipeline desejado é:
+
+`modelo SPICE → EEVL Spice → caracterização/ajuste no Script Studio → modelo reduzido → Fast Sim`
+
+Antes de publicar um modelo reduzido, comparar suas grandezas de interesse contra o
+EEVL Spice no domínio declarado e rejeitar extrapolações silenciosas. Essa redução de
+ordem não torna Fast Sim um simulador SPICE e não implica que o modelo detalhado esteja
+cientificamente validado fora das referências e faixas documentadas.
+
+## Fast Sim (em desenvolvimento)
+
+Fast Sim é o motor rápido de simulação de sistemas do EEVL. Seu escopo inclui sinais e
+controle e também domínios físicos, inclusive **sistemas elétricos**, eletrônica de
+potência em nível de sistema, máquinas elétricas, mecânica e térmica. Os modelos de
+semicondutores devem ser apropriados à escala do sistema; a eletrônica fina que depende
+de modelos de dispositivo e solução implícita pertence ao EEVL Spice.
+
+O Fast Sim deve ser chamável diretamente pelo Script Studio, sem automação da interface
+gráfica. Essa integração deve permitir carregar/criar um modelo, alterar parâmetros,
+executar simulações e recuperar sinais/medidas para varreduras, projeto e otimização de
+controladores, tolerâncias, Monte Carlo, estudos de eficiência e robustez. Simulações
+independentes poderão usar `parfor` quando houver benefício medido e limites explícitos
+de recursos.
+
+Modelos reduzidos gerados a partir do EEVL Spice devem poder entrar no Fast Sim como
+componentes versionados, com domínio de validade e proveniência. Para semicondutores,
+priorizar grandezas úteis à simulação de sistema, como perdas de condução, perdas por
+comutação, comportamento do diodo e dependência térmica, sem importar para o Fast Sim
+toda a complexidade numérica do modelo SPICE.
+
+## Integração Script Studio ↔ motores
+
+O Script Studio é a camada programável de experimentação do EEVL. A integração com
+EEVL Spice e Fast Sim deve ocorrer pelas APIs puras dos motores/Workers, e **não** por
+cliques, DOM ou controle remoto dos editores. O mesmo arquivo ou modelo deve poder ser
+simulado pela interface gráfica ou por script usando o mesmo motor matemático.
+
+Buscar uma convenção de alto nível consistente — carregar modelo, consultar/alterar
+parâmetros, simular e acessar resultados — sem esconder capacidades específicas de cada
+motor. Essa camada deve servir a estudos paramétricos, otimização, identificação,
+geração de modelos reduzidos, comparação entre modelos e automação reprodutível.
 
 ## Dependências e riscos
 
@@ -93,5 +172,11 @@ O motor em desenvolvimento já inclui um recorte BJT Gummel–Poon nível 1 para
 - Interfaces de modelos e convenções numéricas precisam ser acordadas antes de sintaxe,
   netlist, símbolos ou persistência genéricos. Definir versões e migrações antes de
   compartilhar arquivos; layouts gráficos não alteram a matemática.
+- EEVL Spice e Fast Sim têm objetivos e métodos numéricos diferentes. Não forçar equivalência
+  entre os motores nem converter automaticamente modelos sem declarar hipóteses, domínio de
+  validade, unidades, proveniência e erro de validação.
+- Modelos reduzidos de perdas gerados a partir de caracterização SPICE podem extrapolar mal;
+  o Fast Sim deve detectar ou sinalizar uso fora da faixa validada e preservar a referência
+  ao modelo/dados usados na extração.
 - PR #27 e a documentação conceitual atual divergem da proposta mais recente; rever antes
   de incorporar. Nada disso autoriza executar código arbitrário do usuário.
