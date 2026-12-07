@@ -441,7 +441,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         if (!d.dynamicPorts) return {state: next, result: true};
         // parameter-dependent ports (descriptor.portsFor): wires on the ports that disappear are removed (junctions tidied), the others follow their (possibly moved) ports
         const before = descriptorPorts(d, c.params), after = new Map(descriptorPorts(d, params).map((p) => [p.id, p]));
-        const dead = new Set(before.filter((p) => !after.has(p.id)).map((p) => p.id));
+        const dead = new Set(before.filter((p) => !after.has(p.id) || after.get(p.id).kind !== p.kind || after.get(p.id).domain !== p.domain).map((p) => p.id));   // gone, or now of another kind/domain (e.g. bundle `kind`)
         const gone = s.wires.filter((w) => [w.from, w.to].some((e) => e.componentId === id && dead.has(e.portId)));
         const kept = {...next, wires: next.wires.filter((w) => !gone.includes(w))};
         return {state: tidyJunctions(followWires(s, kept, {components: new Set([id])}), junctionsOf(gone)), result: true};

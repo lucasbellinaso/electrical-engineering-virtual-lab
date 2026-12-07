@@ -180,3 +180,5 @@
 /* type icon + small arrow of the simulation type (the arrow opens the list, the icon the settings) */
 .fs-split-main{border-top-right-radius:0;border-bottom-right-radius:0;margin-right:0}
 .fs-split-arrow{min-width:22px;width:22px;padding:0;margin-left:-1px;border-top-left-radius:0;border-bottom-left-radius:0}
+
+.fs-bundle-lead{stroke-width:3.4}

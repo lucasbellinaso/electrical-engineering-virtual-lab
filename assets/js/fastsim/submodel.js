@@ -13,7 +13,7 @@ export const SUB_PREFIX = 'sub.';
 export const KEY_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 const NAME_RE = KEY_RE;
 /** Parâmetros de texto literal (não são expressões do Script Studio); compartilhado por model.js e submodel.js. */
-export const STRING_PARAMS = new Set(['signs', 'op', 'fn', 'state', 'args', 'name', 'portKind', 'to', 'round', 'dtype', 'mode', 'ideal', 'criterion', 'method', 'measure', 'over']);
+export const STRING_PARAMS = new Set(['signs', 'op', 'fn', 'state', 'args', 'name', 'portKind', 'to', 'round', 'dtype', 'mode', 'ideal', 'criterion', 'method', 'measure', 'over', 'kind']);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
@@ -132,8 +132,9 @@ export function createFastsimRegistry(submodels = {}, extraPackages = []) {
       const doms = new Set();
       for (const p of net?.ports ?? []) {
         const comp = doc?.getComponent(p.componentId), pd = comp && inner.hasType(comp.type) ? componentPorts(inner, comp).find((q) => q.id === p.portId) : null;
-        if (pd && pd.kind !== 'any') doms.add(pd.kind === 'electrical' ? pd.domain : 'signal');
+        if (pd && pd.kind !== 'any') doms.add(pd.kind === 'electrical' ? pd.domain : pd.kind === 'bundle' ? 'bundle' : 'signal');
       }
+      if (doms.has('bundle')) return {type: 'label', prefix: 'B'};
       if (doms.has('signal')) return {type: 'label', prefix: 'sig'};
       if (doms.has('thermal')) return {type: 'label', prefix: 'T'};
       if (doms.has('mechanical')) return null;

@@ -85,10 +85,26 @@ export function toNetlist(model, lib) {
   const reg = lib && typeof lib.getType === 'function' ? lib : lib && Object.keys(lib).length ? createFastsimRegistry(lib) : registry;
   const { state } = fromJSON(model.diagram, reg);
   const nets = computeNets(state, reg);
-  const comps = state.components.filter((c) => !LABEL_TYPES.includes(c.type)).map((c) => normalizeComponent({ id: c.id, type: c.type, params: c.params }));   // net labels only name nets
+  const isBundle = (c) => (c.type === 'mux' || c.type === 'demux') && c.params?.kind !== undefined && c.params.kind !== 'vector';   // Agrupar/Separar of ports (visual)
+  const comps = state.components.filter((c) => !LABEL_TYPES.includes(c.type) && !isBundle(c)).map((c) => normalizeComponent({ id: c.id, type: c.type, params: c.params }));   // net labels only name nets
   const out = comps.map((c) => ({ id: c.id, type: c.type, params: { ...c.params }, ports: {} }));
   const byId = new Map(out.map((c) => [c.id, c]));
   for (const n of nets) for (const p of n.ports) if (byId.has(p.componentId)) byId.get(p.componentId).ports[p.portId] = n.id;
+  // bundles are visual: line i of a bundle net is one net, i.e. the nets on member `m<i>` of every bundle/unbundle block of that bundle net are the same net
+  const parent = new Map(), find = (a) => { while (parent.has(a) && parent.get(a) !== a) a = parent.get(a); return a; };
+  const netOf = new Map(); for (const n of nets) for (const p of n.ports) netOf.set(`${p.componentId}.${p.portId}`, n.id);
+  const kindOfComp = new Map(state.components.map((c) => [c.id, c]));
+  let merged = false;
+  for (const n of nets) {
+    if (n.kind !== 'bundle') continue;
+    const blocks = n.ports.map((p) => kindOfComp.get(p.componentId)).filter((c) => c && isBundle(c));
+    const width = Math.max(0, ...blocks.map((c) => Number(c.params.n)));
+    for (let i = 1; i <= width; i++) {
+      const ids = blocks.map((c) => netOf.get(`${c.id}.${c.type === 'mux' ? 'u' : 'y'}${i}`)).filter(Boolean);
+      for (const x of ids.slice(1)) { const a = find(ids[0]), b = find(x); if (a !== b) { parent.set(b, a); merged = true; } }
+    }
+  }
+  if (merged) for (const c of out) for (const [k, v] of Object.entries(c.ports)) c.ports[k] = find(v);
   return { components: out };
 }
 

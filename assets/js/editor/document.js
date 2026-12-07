@@ -13,7 +13,9 @@ export const FORMAT_VERSION = 4;
  */
 export const MIGRATABLE_VERSIONS = Object.freeze([1, 2, 3]);
 /** `any` = wildcard port of a net label: it adopts the kind/domain of whatever its net connects (never counted in kind, domain or driver rules). */
-export const PORT_KINDS = Object.freeze(['electrical', 'signal-in', 'signal-out', 'any']);
+export const PORT_KINDS = Object.freeze(['electrical', 'signal-in', 'signal-out', 'any', 'bundle']);
+/** Net class of a port kind: `bundle` ports (a bundle of N lines of one kind, domain "<domain>-<N>") only join bundles of the same domain. */
+const portClass = (k) => (k === 'electrical' ? 'electrical' : k === 'bundle' ? 'bundle' : 'signal');
 export const ROTATIONS = Object.freeze([0, 90, 180, 270]);
 export const PARAM_TYPES = Object.freeze(['number', 'integer', 'string', 'boolean', 'enum']);
 
@@ -345,6 +347,10 @@ export function transformPoint(offset, rotation, mirror, position) {
 export function checkPortCompatibility(a, b) {
   const no = (code, reason) => ({ok: false, code, reason});
   if (a.kind === 'any' || b.kind === 'any') return {ok: true};
+  if (a.kind === 'bundle' || b.kind === 'bundle') {
+    if (a.kind !== b.kind) return no('kind-mismatch', `Feixe só liga a feixe (${a.kind} ↔ ${b.kind}); use Separar feixe para acessar cada condutor.`);
+    return a.domain === b.domain ? {ok: true} : no('bundle-mismatch', `Feixes diferentes (${a.domain} ≠ ${b.domain}): o tipo de porta e o número de condutores devem ser iguais.`);
+  }
   if (a.kind === 'electrical' && b.kind === 'electrical') {
     return a.domain === b.domain ? {ok: true}
       : no('domain-mismatch', `Portas elétricas de domínios diferentes (${a.domain} ≠ ${b.domain}); use um componente de interface.`);
@@ -361,8 +367,12 @@ export function checkPortCompatibility(a, b) {
 /** Net-level rule applied to all ports of a (merged) net. */
 export function checkNetPorts(all) {
   const ports = all.filter((p) => p.kind !== 'any');
-  const kinds = new Set(ports.map((p) => p.kind === 'electrical' ? 'electrical' : 'signal'));
-  if (kinds.size > 1) return {ok: false, code: 'kind-mismatch', reason: 'A rede mistura portas elétricas e de sinal.'};
+  const kinds = new Set(ports.map((p) => portClass(p.kind)));
+  if (kinds.size > 1) return {ok: false, code: 'kind-mismatch', reason: kinds.has('bundle') ? 'A rede mistura feixes com portas simples.' : 'A rede mistura portas elétricas e de sinal.'};
+  if (kinds.has('bundle')) {
+    const doms = new Set(ports.map((p) => p.domain));
+    return doms.size > 1 ? {ok: false, code: 'bundle-mismatch', reason: `A rede mistura feixes diferentes (${[...doms].join(', ')}).`} : {ok: true};
+  }
   if (kinds.has('electrical')) {
     const doms = new Set(ports.map((p) => p.domain));
     if (doms.size > 1) return {ok: false, code: 'domain-mismatch', reason: `A rede mistura domínios elétricos (${[...doms].join(', ')}).`};
@@ -542,7 +552,7 @@ export function computeNets(state, registry) {
   const co = coincidences(state, registry, comps), touched = new Set();
   {
     const kindOf = new Map();
-    for (const {c, ports} of comps) for (const p of ports) { if (p.kind !== 'any') kindOf.set(`p:${c.id}.${p.id}`, p.kind === 'electrical' ? 'e' : 's'); }
+    for (const {c, ports} of comps) for (const p of ports) { if (p.kind !== 'any') kindOf.set(`p:${c.id}.${p.id}`, p.kind === 'electrical' ? 'e' : p.kind === 'bundle' ? 'b' : 's'); }
     const kinds = new Map();
     const kindsOf = (k) => { const r = find(k); if (!kinds.has(r)) { const set = new Set(); for (const [pk, kd] of kindOf) if (find(pk) === r) set.add(kd); kinds.set(r, set); } return kinds.get(r); };
     const tryUnion = (a, b) => {
@@ -568,11 +578,11 @@ export function computeNets(state, registry) {
   for (const n of byRoot.values()) {
     if (!n.wires.length && !coRoots.has(rootOf.get(n))) continue;
     const pd = n.ports.map((r) => desc.get(r.componentId).get(r.portId)).filter((p) => p.kind !== 'any');
-    const kinds = new Set(pd.map((p) => p.kind === 'electrical' ? 'electrical' : 'signal'));
+    const kinds = new Set(pd.map((p) => portClass(p.kind)));
     const labels = n.ports.filter((r) => labelComps.has(r.componentId)).map((r) => ({componentId: r.componentId, name: labelComps.get(r.componentId)}));
     nets.push({id: `N${nets.length + 1}`, ports: n.ports, wires: n.wires, junctions: n.junctions, labels,
       kind: kinds.size === 0 ? null : kinds.size > 1 ? 'mixed' : [...kinds][0],
-      domain: kinds.size === 1 && kinds.has('electrical') ? pd[0].domain : null});
+      domain: kinds.size === 1 && (kinds.has('electrical') || kinds.has('bundle')) ? pd[0].domain : null});
   }
   nets._portDescriptors = desc;
   return nets;
