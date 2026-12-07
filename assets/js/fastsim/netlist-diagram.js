@@ -30,15 +30,20 @@ export function documentFromWiring(netlistComps, layout, wiring, registry) {
     const d = registry.getType(c.type);
     comps.push({ id: c.id, type: c.type, domainId: d.domainId, position: { x: L.x, y: L.y }, rotation: [0, 90, 180, 270].includes(L.rotation) ? L.rotation : 0, mirror: !!L.mirror, params: completeParams(registry, c.type, c.params) });
   }
-  for (const l of wiring.labels ?? []) {
+  const portMaps = new Map();   // former label types (goto/from...) -> `label`, with their port renamed
+  for (const l0 of wiring.labels ?? []) {
+    const al = !registry.hasType(l0.type) && registry.resolveAlias ? registry.resolveAlias(l0.type) : null;
+    const l = al && LABEL_TYPES.includes(al.type) ? { ...l0, type: al.type } : l0;
+    if (al?.portMap) portMaps.set(l.id, al.portMap);
     if (!registry.hasType(l.type) || !LABEL_TYPES.includes(l.type)) continue;
     const d = registry.getType(l.type);
     comps.push({ id: l.id, type: l.type, domainId: d.domainId, position: { x: l.x, y: l.y }, rotation: [0, 90, 180, 270].includes(l.rotation) ? l.rotation : 0, mirror: !!l.mirror, params: { [d.netLabel.param]: l.name } });
   }
+  const fixEnd = (e) => (e && portMaps.get(e.componentId)?.[e.portId] ? { ...e, portId: portMaps.get(e.componentId)[e.portId] } : e);
   return {
     format: 'eevl-editor-document', version: 4, domain: 'fastsim', components: comps,
     junctions: (wiring.junctions ?? []).map((j) => ({ id: j.id, position: { x: j.x, y: j.y } })),
-    wires: (wiring.wires ?? []).map((w) => ({ id: w.id, from: w.from, to: w.to, vertices: (w.via ?? []).map((p) => ({ x: p.x, y: p.y })) })),
+    wires: (wiring.wires ?? []).map((w) => ({ id: w.id, from: fixEnd(w.from), to: fixEnd(w.to), vertices: (w.via ?? []).map((p) => ({ x: p.x, y: p.y })) })),
     meta: {}, counters: { component: {}, wire: 0, junction: 0 },
   };
 }

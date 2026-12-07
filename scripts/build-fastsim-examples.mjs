@@ -43,6 +43,7 @@ class Diagram {
   /** Net label next to a pin: places the flag so that its pin lies at (pin + (dx, dy)) and routes a short stub pin -> label. `goto`/`net_label`/`th_label` have
    *  the pin on the flag's left edge, `from` on its right edge. Labels of one name form one net (the editor's netLabel rule), so no long wire is needed. */
   label(pinRef, type, name, dx, dy, { mirror = false } = {}) {
+    if (type !== 'label') { mirror = type === 'from' ? !mirror : mirror; type = 'label'; }   // one label for every kind; the former `from` had its pin on the right edge
     const p = this.pinPos(pinRef), d = registry.getType(type), off = transformPoint(d.ports[0].offset, 0, mirror, { x: 0, y: 0 });
     this.labelSeq = (this.labelSeq ?? 0) + 1;
     const c = this.place(`${d.prefix}${this.labelSeq}`, type, p.x + dx - off.x, p.y + dy - off.y, { mirror, params: { name } });
@@ -337,7 +338,7 @@ function buildInverterMotor() {
   legs.forEach((ph, i) => {
     const qh = `Q${2 * i + 1}`, ql = `Q${2 * i + 2}`, y = Y0[i];
     L(`${qh}.c`, 'net_label', 'Vbus', 20, -30);
-    const va = i < 2 ? dg.place(`NL_v${ph}`, 'net_label', XQ + 100, y + 110, { params: { name: i === 0 ? 'Va' : 'Vb' } }) : null;   // line voltage a-b for VM1
+    const va = i < 2 ? dg.place(`NL_v${ph}`, 'label', XQ + 100, y + 110, { params: { name: i === 0 ? 'Va' : 'Vb' } }) : null;   // line voltage a-b for VM1
     N(`${qh}.e`, `${ql}.c`, `AM${i + 1}.p`, ...(va ? [`${va.id}.p`] : []));
     N(`${ql}.e`, `GND${i + 2}.p`);
     L(`${qh}.j`, 'th_label', 'Tcase', 20, 0); L(`${ql}.j`, 'th_label', 'Tcase', 20, 0);
@@ -351,7 +352,7 @@ function buildInverterMotor() {
   });
   L('VM1.p', 'net_label', 'Va', -20, 0, { mirror: true }); L('VM1.n', 'net_label', 'Vb', 20, 0);
   L('CAR1.y', 'goto', 'car', 20, 0);
-  const hs = dg.place('TL_hs', 'th_label', 880, 1130, { params: { name: 'Tcase' } });
+  const hs = dg.place('TL_hs', 'label', 880, 1130, { params: { name: 'Tcase' } });
   N('HS1.p', 'TSN1.p', `${hs.id}.p`); N('TSN1.T', 'PRB5.u');
   N('M1.shaft', 'SPS1.p', 'TQS1.p'); N('TQS1.n', 'MG1.p'); N('ST1.y', 'TQS1.u', 'PRB6.u');
   L('SPS1.w', 'goto', 'wm', 20, 0); L('SCR1.u4', 'from', 'wm', -70, -30);

@@ -306,14 +306,18 @@ const refOf = (id, port) => `${id}.${port}`;
 const dist1 = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 
 function findLabelTypes(registry) {
-  const phys = new Map(); let goto = null, from = null;
+  const phys = new Map(); let goto = null, from = null, anyT = null;
   for (const t of registry.typeNames()) {
     const d = registry.getType(t);
     if (!d.netLabel || d.dynamicPorts || d.ports.length !== 1) continue;
     const p = d.ports[0];
-    if (p.kind === 'electrical') { if (!phys.has(p.domain)) phys.set(p.domain, t); }
+    if (p.kind === 'any') { if (!anyT) anyT = t; }
+    else if (p.kind === 'electrical') { if (!phys.has(p.domain)) phys.set(p.domain, t); }
     else if (p.kind === 'signal-in' && p.relay && !goto) goto = t;
     else if (p.kind === 'signal-out' && p.relay && !from) from = t;
+  }
+  if (anyT) {   // one wildcard label serves every kind
+    return {phys: {get: (dom) => phys.get(dom) ?? anyT, has: (dom) => phys.has(dom) || !!anyT}, goto: goto ?? anyT, from: from ?? anyT};
   }
   return {phys, goto, from};
 }

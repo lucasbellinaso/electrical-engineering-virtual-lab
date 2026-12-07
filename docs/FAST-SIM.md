@@ -227,7 +227,7 @@ cada (são portas diferentes, não uma contagem) e `normalizeComponent` os conve
 | `dq2abc` | in: `dq`, `theta`; out: `abc` | — |
 | `script` | in: `u1..un`; out: `y1..ym` | `fn` (nome), `nin`, `nout` (1 a 16; padrão 2 e 2 no editor), `Ts` (0 = cada passo), `state` (nome em `states`; opcional), `args` (expressões separadas por vírgula; opcional), `withTime` (padrão 1) |
 | `probe` | in: `u` | `name` (registra o sinal para o `post` e gráficos) |
-| `net_label` (= `netlabel` do editor SPICE), `th_label`, `goto`, `from` | e / th / in / out (porta `relay`) | `name` — rótulos de rede do editor (`netLabel`): mesmo nome = mesma rede, sem fio; `goto` recebe o sinal do driver e `from` o entrega às entradas. Só nomeiam redes: são removidos do netlist de simulação. Nomes de rótulos elétricos e de sinal devem ser distintos (um só espaço de nomes). |
+| `label` (rótulo único; `net_label`, `netlabel`, `th_label`, `goto` e `from` antigos abrem como `label`, com a porta `u`/`y` virando `p`) | `any` (curinga) | `name` — rótulo de rede do editor (`netLabel`): mesmo nome = mesma rede, sem fio, para qualquer tipo de porta (elétrica, mecânica, térmica, sinal). O pino `any` assume o tipo da rede e não conta nas regras de tipo, domínio e driver. O editor recusa o fio ou o nome que ligaria tipos diferentes ou dois drivers de sinal (X vermelho com o motivo ao arrastar o fio). Só nomeiam redes: são removidos do netlist de simulação. |
 | `port` | e/m/th/in/out conforme `portKind` | `name`, `portKind` (porta externa de submodelo) |
 
 **Bloco de script:** chama a função `fn` do `scripts.functions` como
@@ -632,7 +632,7 @@ Escolha em Simulação › Integração (texto: `simulation ... integration=rk4`
 
 - **`measure`** (como as sondas V/I das propriedades do editor SPICE): componente elétrico de dois terminais: `v` (V_<id> = tensão do 1º ao 2º terminal), `i` (I_<id> = corrente do 1º ao 2º terminal, por amperímetro inserido em série no 1º terminal) ou `vi`; mecânico: `w` (W_<id>, velocidade do 1º terminal); térmico: `T` (T_<id>). Implementado em `withMeasures` (`model.js`) com sensores sintéticos que não aparecem no diagrama nem no Workspace (`__m*`).
 - **Cores dos fios**: por domínio (elétrico, mecânico, térmico) e, após executar, por dtype do sinal (real, bool, int, complex); vetores (largura > 1) ficam mais grossos. O runner devolve `sigInfo` (largura e dtype por sinal).
-- **Rótulos**: `net_label`, `th_label`, `goto`/`from` só ligam redes do mesmo tipo; nome em tipos diferentes, `goto` repetido e `from` sem `goto` são erros.
+- **Rótulos**: um só tipo (`label`) liga redes do mesmo nome. Nome usado em redes de tipos diferentes (elétrica × sinal, domínios elétricos distintos) ou com dois drivers de sinal é erro, apontando o rótulo. `mux`/`demux` aparecem na paleta como **Agrupar** (sinais em vetor) e **Separar** (elementos do vetor); feixes de portas físicas (linha trifásica) ficam para uma etapa futura.
 - **`sum`**: `over=ports` (padrão, elemento a elemento entre as entradas) ou `over=elements` (uma entrada vetorial, a saída é o sinal vezes a soma dos elementos).
 
 ## 16. Configurações da simulação, pausa e modo contínuo

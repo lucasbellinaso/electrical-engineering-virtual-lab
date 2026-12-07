@@ -23,13 +23,6 @@ function diagram(comps) {
 }
 const net = (comps) => () => toNetlist({ diagram: diagram(comps) });
 
-test('labels: from without goto, duplicate goto and a name used in two kinds are errors', () => {
-  assert.throws(net([['F', 'from', 0, 0, { name: 'a' }]]), /from "a" sem goto/);
-  assert.throws(net([['G1', 'goto', 0, 0, { name: 'a' }], ['G2', 'goto', 0, 100, { name: 'a' }]]), /mais de um goto/);
-  assert.throws(net([['G1', 'goto', 0, 0, { name: 'a' }], ['N', 'net_label', 0, 100, { name: 'a' }]]), /tipos diferentes/);
-  assert.doesNotThrow(net([['G1', 'goto', 0, 0, { name: 'a' }], ['F', 'from', 0, 100, { name: 'a' }]]));
-});
-
 test('runModel returns the dtype and width of each driven signal (editor wire colours)', async () => {
   const r = await runModel({ format: 'eevl-fastsim-model', version: 1, name: 'x', simulation: { tStop: 0.001, dt: 1e-4 }, scripts: { init: '' },
     netlist: { components: [{ id: 'C', type: 'constant', params: { value: '[1 2]' }, ports: { y: 'a' } }, { id: 'P', type: 'probe', params: { name: 'p' }, ports: { u: 'a' } }] } }, {}, { loader });

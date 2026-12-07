@@ -282,11 +282,13 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     renderOverlay();
   }
   function wiringEnd() { return wiring.target ?? freeSpec(wiring.cursor); }
-  function wiringOk() {
+  /** Result of the pre-check of the wire being drawn onto its target: {ok} or {ok:false, code, reason}. */
+  function wiringCheck() {
     const tg = wiring.target;
-    if (tg?.kind === 'port' && wiring.start.kind === 'port') return doc.checkConnection(endpointOf(wiring.start), endpointOf(tg)).ok;
-    return true;
+    if (tg?.kind === 'port' && wiring.start.kind === 'port') return doc.checkConnection(endpointOf(wiring.start), endpointOf(tg));
+    return {ok: true};
   }
+  const wiringOk = () => wiringCheck().ok;
   /** addWire; wire-interior ends are resolved to junctions inside one transaction (one undo entry). */
   function addWireSpecs(a, b, vertices) {
     if (a.wireId === undefined && b.wireId === undefined) return stack.addWire({from: a, to: b, vertices});
@@ -351,6 +353,14 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       gOverlay.append(S('polyline', {class: 'eev-wire-preview' + (wiring.target ? (wiringOk() ? ' eev-ok' : ' eev-bad') : ''), points: pts.map((p) => `${p.x},${p.y}`).join(' '), fill: 'none'}));
       gOverlay.append(S('circle', {class: 'eev-wire-start', cx: wiring.startPos.x, cy: wiring.startPos.y, r: 3.5}));
       if (wiring.target) gOverlay.append(S('circle', {class: 'eev-snap', cx: end.x, cy: end.y, r: end.kind === 'port' ? 6 : 4.5}));
+      const chk = wiring.target ? wiringCheck() : {ok: true};
+      if (!chk.ok) {   // refused connection: red X on the target with the reason (tooltip and status line); releasing there creates no wire
+        const g = S('g', {class: 'eev-refused', transform: `translate(${end.x} ${end.y})`}), tt = S('title', {});
+        tt.textContent = refusal(chk.code, chk.reason);
+        g.append(tt, S('circle', {r: 9, class: 'eev-refused-bg'}), S('path', {d: 'M-5 -5L5 5M5 -5L-5 5', class: 'eev-refused-x'}));
+        gOverlay.append(g);
+        say(refusal(chk.code, chk.reason), 'error');
+      }
     } else if (tool === 'wire' && hoverTarget) {
       gOverlay.append(S('circle', {class: 'eev-snap', cx: hoverTarget.x, cy: hoverTarget.y, r: hoverTarget.kind === 'port' ? 6 : 4.5, 'data-kind': hoverTarget.kind}));
     }

@@ -248,7 +248,7 @@ resultado é conferido com `computeNets`: a partição dos pinos tem de ser a da
 
 **Método.** Colocação: camadas da esquerda para a direita; arestas = redes de sinal (driver → consumidores) e, em cada grupo físico, a árvore de busca em largura a
 partir de uma fonte; ciclos (realimentação) são quebrados por DFS e a rede de volta recebe rótulos; colunas = caminho mais longo, linhas ordenadas e alinhadas pelos
-pinos dos vizinhos, tudo na grade de 10. Terra: um símbolo por pino. Rótulos (`net_label`/`th_label`, `goto`/`from`, achados no registro): redes de sinal para trás,
+pinos dos vizinhos, tudo na grade de 10. Terra: um símbolo por pino. Rótulos (tipos com `netLabel`, achados no registro; no Fast Sim um só, `label`, com porta curinga `any`): redes de sinal para trás,
 mais longas que 420, ou que cruzariam mais de 2 fios; domínio sem rótulo (mecânico) sempre roteia. Incremental: componentes que existem em `previous` mantêm
 posição (`positions`, a seção `layout` do texto, vence), redes cujos pinos, posições e ligações não mudaram mantêm fios/junções/rótulos, só as demais são
 removidas e re-roteadas; componentes novos vão para o anel livre mais próximo dos vizinhos.
