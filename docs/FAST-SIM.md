@@ -641,3 +641,14 @@ Escolha em Simulação › Integração (texto: `simulation ... integration=rk4`
 - **Pausa:** o motor roda como gerador (`simulateSteps` em `engine.js`, `simulate` o esgota) e cede o controle a cada ~30 ms (`onYield` do `runModel`); o Worker (`sim-worker.js`) atende `{type:'pause'}` / `{type:'resume'}` nessas folgas.
 - **Simulação contínua** (`continuous: true`): sem tempo final; só saem fatias ao vivo (`onChunk`), nada fica gravado nem é plotado ao final (nem `post`); a figura mostra a janela das últimas `windowSec` (`createLiveBuffer({windowSec})`). *Tempo real* limita a velocidade ao relógio. Pare com o botão Parar.
 - Rótulos LaTeX (`fastsim-tex.js`): `renderLatexSvg` devolve o SVG serializado; os glifos são pintados por `.fs-tex` em `fast-sim.css` (a CSP da página bloqueia estilos em linha).
+
+## 17. Tipos de simulação (mesmos do editor de circuitos)
+
+O seletor *Tipo de simulação* da janela do relógio tem os quatro tipos do editor de circuitos, com os mesmos ícones (`sim-op`, `sim-dc`, `sim-ac`, `sim-tran`) no botão:
+
+- **Transitório**: a simulação no tempo, com as opções de execução (ao vivo, contínua).
+- **Ponto de operação**: roda até o tempo final e lista no console o último valor de cada sinal escalar (regime permanente, se o tempo bastar).
+- **Varredura DC** (`runDcSweep`, `analysis.js`): um parâmetro do modelo vai de *início* a *fim* em *pontos* passos; cada ponto roda até o tempo final e grava o último valor das saídas (nomes de sinais gravados ou, vazio, as sondas); sai uma figura saída × parâmetro.
+- **Resposta em frequência AC** (`runAcSweep`): em cada frequência (escala logarítmica) soma-se uma senoide de amplitude `amp` ao sinal de uma saída de bloco (`Componente.porta`, `injectSine` em `model.js`) e mede-se o fasor das saídas (transformada de Fourier em períodos inteiros, depois de *períodos de assentamento*); sai o diagrama de Bode (ganho em dB e fase desenrolada). É a resposta do sistema simulado, com os blocos não lineares e amostrados incluídos; pontos com menos de 8 amostras por período ou mais de 3·10⁶ passos são pulados com aviso.
+
+As configurações de DC e AC e o tipo ficam no navegador (`eevl-fast-sim-analysis`), não no modelo. O Worker atende `{type:'sweep', kind, spec, model}` e responde `{type:'sweepResult'}`. Teste: `tests/fastsim-labels-siginfo.test.mjs` (lag de 1ª ordem: −3 dB e −45° em 1/(2π) Hz).

@@ -7,7 +7,7 @@ import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES} from '../../assets/j
 import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.136';
 import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.136';
 import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.90';
-import {tranWaveformSpec} from '../../assets/js/circuits/analysis-figures.js';
+import {tranWaveformSpec, acBodeSpec} from '../../assets/js/circuits/analysis-figures.js';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.136';
 import {initDockShell} from '../../assets/js/ui/editor-shell.js?v=1.1.136';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.136';
@@ -203,8 +203,49 @@ function captureContext() {
 function buildModel() { captureContext(); return model; }
 const normalizeSub = (s) => Object.assign(s, {constants: s.constants ?? {}, parameters: s.parameters ?? {}, states: s.states ?? {}, title: s.title ?? {}, description: s.description ?? {},
   scripts: {init: '', functions: '', post: '', ...(s.scripts ?? {})}, external: s.external ?? {ports: [], symbol: {}}, submodels: s.submodels ?? {}});
+/** Fields of the DC and AC analyses: [key, kind] with kind 'num' (text number), 'int', 'pick' (select filled when the dialog opens) or 'names' (signal names, empty = the probes). */
+const AN_FIELDS = {dc: [['param', 'pick'], ['start', 'num'], ['stop', 'num'], ['points', 'int'], ['out', 'names']],
+  ac: [['input', 'pick'], ['amp', 'num'], ['out', 'names'], ['fstart', 'num'], ['fstop', 'num'], ['points', 'int'], ['settle', 'int'], ['measure', 'int']]};
+function analysisFields(host) {
+  const typeSel = el('select', {id: 'sim-type', 'aria-describedby': 'sim-type-hint'}), hint = el('p', {class: 'ce-hint', id: 'sim-type-hint'});
+  for (const k of AN_TYPES) typeSel.append(el('option', {value: k}, tr('an.' + k)));
+  typeSel.value = an.type;
+  const trow = el('div', {class: 'ce-sim-field'}); trow.append(el('label', {for: 'sim-type'}, tr('sim.type')), typeSel, hint); host.append(trow);
+  for (const kind of ['dc', 'ac']) {
+    const grp = el('fieldset', {class: 'ce-sim-group', id: 'sim-an-' + kind}); grp.append(el('legend', {}, tr('an.' + kind)));
+    for (const [key, type] of AN_FIELDS[kind]) {
+      const id = `sim-${kind}-${key}`, field = el('div', {class: 'ce-sim-field'});
+      const input = type === 'pick' ? el('select', {id}) : el('input', {id, type: 'text', inputmode: type === 'names' ? 'text' : 'decimal', autocomplete: 'off', spellcheck: 'false'});
+      if (type !== 'pick') input.value = String(an[kind][key]);
+      const read = () => { an[kind][key] = type === 'num' || type === 'int' ? input.value.trim().replace(',', '.') : input.value.trim(); saveAn(); };
+      input.addEventListener(type === 'pick' ? 'change' : 'input', read);
+      field.append(el('label', {for: id}, tr(`${kind}.${key}`)), input, el('p', {class: 'ce-hint'}, tr(`${kind}.${key}Hint`))); grp.append(field);
+    }
+    host.append(grp);
+  }
+  typeSel.addEventListener('change', () => { an.type = typeSel.value; saveAn(); syncSimIcon(); syncExec(); });
+}
+/** The pick lists follow the model: parameters for the DC sweep, signal outputs of the diagram for the AC input. */
+function fillAnLists() {
+  const fill = (id, values, want) => {
+    const sel = $(id); if (!sel) return;
+    sel.replaceChildren(...values.map((v) => el('option', {value: v}, v)));
+    sel.value = values.includes(want) ? want : (values[0] ?? '');
+    return sel.value;
+  };
+  const params = Object.keys(buildModel().parameters ?? {});
+  an.dc.param = fill('#sim-dc-param', params, an.dc.param) ?? '';
+  const outs = [];
+  for (const c of doc.state.components) {
+    if (LABEL_TYPES.includes(c.type)) continue;
+    for (const q of doc.ports(c.id)) if (q.kind === 'signal-out') outs.push(`${c.id}.${q.id}`);
+  }
+  an.ac.input = fill('#sim-ac-input', outs, an.ac.input) ?? '';
+  saveAn();
+}
 function showSimFields() {
   const host = $('#sim-fields'); host.replaceChildren();
+  analysisFields(host);
   const advanced = el('details', {class: 'fs-adv'}, ''); advanced.append(el('summary', {}, tr('sim.advanced')));
   for (const f of SIM_FIELDS) {
     const id = 'sim-' + f.key, err = el('p', {class: 'ce-sim-err', id: id + '-err', hidden: true});
@@ -238,7 +279,7 @@ function showSimFields() {
   const field = el('div', {class: 'ce-sim-field'}); field.append(el('label', {for: 'sim-integration'}, tr('sim.integration')), sel, note, el('p', {class: 'ce-hint'}, tr('sim.integrationHint')));
   host.append(field);
   // execution: live plot, continuous (scope) simulation with its window, real-time pacing
-  const grp = el('fieldset', {class: 'ce-sim-group'}); grp.append(el('legend', {}, tr('sim.run')));
+  const grp = el('fieldset', {class: 'ce-sim-group', id: 'sim-exec'}); grp.append(el('legend', {}, tr('sim.run')));
   const check = (id, key, label, hint, get, set) => {
     const box = el('input', {id, type: 'checkbox', 'aria-describedby': id + '-hint'}); box.checked = get();
     box.addEventListener('change', () => { set(box.checked); store.set(key, box.checked ? '1' : '0'); syncExec(); });
@@ -256,11 +297,16 @@ function showSimFields() {
 }
 /** Continuous mode ignores the stop time and needs the scope window; real time only matters then. */
 function syncExec() {
-  const tstop = $('#sim-tStop'); if (tstop) tstop.disabled = contOn;
+  const tt = an.type;
+  for (const k of ['dc', 'ac']) { const g = $('#sim-an-' + k); if (g) g.hidden = tt !== k; }
+  const ex = $('#sim-exec'); if (ex) ex.hidden = tt !== 'tran';
+  const hint = $('#sim-type-hint'); if (hint) hint.textContent = tr('an.' + tt + 'Hint');
+  const tstop = $('#sim-tStop'); if (tstop) tstop.disabled = tt === 'ac' || (tt === 'tran' && contOn);
   const w = $('#sim-window'); if (w) w.disabled = !contOn;
   const rt = $('#sim-realtime'); if (rt) rt.disabled = !contOn;
+  const ct = $('#sim-continuous'); if (ct) ct.disabled = false;
 }
-function openSimDialog() { const d = $('#sim-dialog'); if (!running() && !d.open) d.showModal(); }
+function openSimDialog() { const d = $('#sim-dialog'); if (running() || d.open) return; fillAnLists(); d.showModal(); }
 const simValid = () => !document.querySelector('#sim-fields [aria-invalid="true"]');
 function showScript() {
   codeEditor?.setLabel(tr('script.' + script));
@@ -489,6 +535,16 @@ let worker = null, runId = 0, shownFigs = [], nextFig = 1;
 const LIVE_KEY = 'eevl-fast-sim-live', CONT_KEY = 'eevl-fast-sim-continuous', WIN_KEY = 'eevl-fast-sim-window', RT_KEY = 'eevl-fast-sim-realtime';
 let liveOn = store.get(LIVE_KEY) === '1', contOn = store.get(CONT_KEY) === '1', realtimeOn = store.get(RT_KEY) === '1', windowSec = Number(store.get(WIN_KEY)) > 0 ? Number(store.get(WIN_KEY)) : 1;
 let paused = false;
+/** Analysis type (same four as the circuit editor: op, dc, ac, tran) and the settings of the DC and AC sweeps; kept in the browser, not in the model. */
+const AN_KEY = 'eevl-fast-sim-analysis';
+const AN_DEFAULT = {type: 'tran', dc: {param: '', start: 0, stop: 1, points: 11, out: ''}, ac: {input: '', amp: 0.01, out: '', fstart: 0.1, fstop: 10, points: 20, settle: 5, measure: 5}};
+let an = (() => { try { const s = JSON.parse(store.get(AN_KEY) ?? 'null'); return {...AN_DEFAULT, ...s, dc: {...AN_DEFAULT.dc, ...s?.dc}, ac: {...AN_DEFAULT.ac, ...s?.ac}}; } catch { return structuredClone(AN_DEFAULT); } })();
+const saveAn = () => store.set(AN_KEY, JSON.stringify(an));
+const AN_TYPES = ['op', 'dc', 'ac', 'tran'];
+function syncSimIcon() {
+  const b = $('#sim-config'), name = `${tr('tb.simConfigTip')}: ${tr('an.' + an.type)}`;
+  b.replaceChildren(strokeIcon('sim-' + an.type, {className: 'ce-icon'})); b.title = name; b.setAttribute('aria-label', name);
+}
 /** Live mode state of the current run: chunks are appended to `buf` and the figure `fig` is redrawn at most once per animation frame. */
 function startLive(selected) {
   const names = selected.length ? [...selected] : probeList().map((p) => p.name);
@@ -572,6 +628,7 @@ async function runSimulation() {
   if (!doc.state.components.length && !model.netlist?.components?.length) { say(tr('run.empty')); log(tr('run.empty'), 'warn'); return; }
   const m = buildModel(), check = checkModel(m);
   if (!check.ok) { const text = tr('run.invalid', {message: check.message}); say(text); log(text, 'error'); return; }
+  if (an.type === 'dc' || an.type === 'ac') return runSweep(m);
   const id = ++runId, t0 = performance.now(), recs = [], cut = {count: 0, max: 0};
   const prevSel = wsPanel.selected();
   $('#run-stats').hidden = true; wsPanel.clear(); lastResult = null;
@@ -604,7 +661,7 @@ async function runSimulation() {
       if (msg.sigInfo) { sigInfo = msg.sigInfo; netMemo.state = null; try { view.refresh(); } catch (e) { console.error('RF', e.message); } }
       const points = msg.t?.length ?? 0, ms = Math.round(performance.now() - t0);
       const L = liveRun; liveRun = null;
-      try { if (L && !(msg.figures?.length)) { showWorkspace(msg); wsFig = L.fig; plotSignals(L.names); } else showResults(msg); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); }
+      try { if (an.type === 'op') { showOp(msg); } else if (L && !(msg.figures?.length)) { showWorkspace(msg); wsFig = L.fig; plotSignals(L.names); } else showResults(msg); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); }
       if (cut.count) log(tr('run.decimatedSummary', cut), 'warn');
       showStats(msg.stats, recs);
       say(tr('run.done', {ms, points})); log(tr('run.done', {ms, points}));
@@ -614,11 +671,63 @@ async function runSimulation() {
     }
   };
   const out = runMessage(m, m.diagram);
-  runContinuous = contOn;
-  liveRun = liveOn || contOn ? startLive(prevSel) : null;   // the scope (continuous) always plots live
+  const tranRun = an.type === 'tran';
+  runContinuous = tranRun && contOn;
+  liveRun = tranRun && (liveOn || contOn) ? startLive(prevSel) : null;   // the scope (continuous) always plots live
   if (liveRun) out.live = {names: liveRun.names, chunkMs: 100};
-  if (contOn) { out.continuous = true; out.realtime = realtimeOn; }
+  if (tranRun && contOn) { out.continuous = true; out.realtime = realtimeOn; }
   w.postMessage(out);
+}
+/** Operating point: the simulation runs to the stop time and the values it settles to (last sample of every scalar signal) are listed. */
+function showOp(msg) {
+  const rows = [];
+  for (const [name, v] of Object.entries(msg.signals ?? {})) {
+    if (!(v && typeof v.length === 'number' && typeof v[0] === 'number')) continue;
+    if (!Number.isFinite(v[v.length - 1])) continue;
+    rows.push(`${name} = ${Number(v[v.length - 1].toPrecision(6))}`);
+  }
+  log(tr('run.opValues', {t: Number((msg.t?.at(-1) ?? 0).toPrecision(6))})); for (const r of rows.slice(0, 200)) log('  ' + r);
+}
+const csv = (t) => String(t ?? '').split(/[,\s;]+/).filter(Boolean);
+/** DC and AC sweeps: the Worker runs the model many times (analysis.js) and answers with the curves. */
+async function runSweep(m) {
+  const kind = an.type, s = an[kind], out = csv(s.out).length ? csv(s.out) : probeList().map((p) => p.name);
+  const spec = kind === 'dc' ? {param: s.param, start: Number(s.start), stop: Number(s.stop), points: Number(s.points), out}
+    : {input: s.input, amp: Number(s.amp), out, fstart: Number(s.fstart), fstop: Number(s.fstop), points: Number(s.points), settle: Number(s.settle), measure: Number(s.measure)};
+  const bad = [];
+  if (!out.length) bad.push(tr('an.noOut'));
+  if (kind === 'dc' && !s.param) bad.push(tr('an.noParam'));
+  if (kind === 'ac' && !s.input) bad.push(tr('an.noInput'));
+  if (!bad.length && (kind === 'dc' ? !(Number.isInteger(spec.points) && spec.points >= 1 && spec.points <= 2000 && Number.isFinite(spec.start) && Number.isFinite(spec.stop))
+    : !(spec.amp > 0 && spec.fstart > 0 && spec.fstop >= spec.fstart && Number.isInteger(spec.points) && spec.points >= 1 && spec.points <= 500))) bad.push(tr('an.badRange'));
+  if (bad.length) { const text = tr('run.invalid', {message: bad.join('; ')}); say(text); log(text, 'error'); return; }
+  const id = ++runId, t0 = performance.now();
+  $('#run-stats').hidden = true; wsPanel.clear(); lastResult = null;
+  runContinuous = false; liveRun = null; setRunning(true); $('#pause-sim').hidden = true; say(tr('run.starting')); log(tr('run.starting'));
+  let w;
+  try { w = new Worker(WORKER_URL, {type: 'module'}); } catch (e) { const text = tr('run.noWorker', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); setRunning(false); return; }
+  worker = w;
+  const fail = (text) => { if (worker !== w) return; endRun(); say(text); log(text, 'error'); };
+  w.onerror = (e) => { e.preventDefault?.(); fail(tr('run.noWorker', {message: e.message || e.filename || '?'})); };
+  w.onmessage = (ev) => {
+    if (worker !== w || id !== runId) return;
+    const msg = ev.data ?? {};
+    if (msg.type === 'progress') { const pct = Math.max(0, Math.min(100, Math.round((msg.fraction ?? 0) * 100))); $('#run-progress').value = pct; say(tr('run.progress', {pct})); }
+    else if (msg.type === 'log') log(String(msg.text ?? ''));
+    else if (msg.type === 'error') fail(tr('run.error', {message: msg.message ?? '?'}));
+    else if (msg.type === 'sweepResult') {
+      endRun();
+      const r = msg.result, fig = nextFig++;
+      if (shownFigs.length) figures.apply({type: 'fig', ops: shownFigs.map((i) => ({op: 'close', id: i})), current: 0});
+      shownFigs = [fig]; wsFig = fig;
+      const built = kind === 'dc' ? tranWaveformSpec({nodes: spec.out, time: r.x, nodeVoltages: r.series}, {id: fig, labels: {time: spec.param, volt: '', title: tr('an.dcTitle')}})
+        : acBodeSpec(r, {id: fig, labels: {freq: tr('an.freq'), mag: tr('an.mag'), phase: tr('an.phase'), title: tr('an.acTitle', {input: spec.input})}});
+      figures.apply({type: 'fig', ops: [{op: 'set', id: fig, spec: {...built.spec, id: fig}}], current: fig});
+      const ms = Math.round(performance.now() - t0); say(tr('run.sweepDone', {ms})); log(tr('run.sweepDone', {ms}));
+    }
+  };
+  const out0 = runMessage(m, m.diagram);
+  w.postMessage({type: 'sweep', kind, spec, model: out0.model, params: out0.params});
 }
 function stopSimulation() { if (!running()) return; runId++; endRun(); say(tr('run.cancelled')); log(tr('run.cancelled'), 'warn'); }
 
@@ -769,7 +878,7 @@ async function boot() {
   system.addEventListener('change', () => { if (theme === 'auto') applyTheme(theme); });
   $('#theme').addEventListener('change', (e) => { theme = e.target.value; store.set('eevl-theme', theme); applyTheme(theme); });
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
-  translateStatic(); fillExamples();
+  translateStatic(); fillExamples(); syncSimIcon();
 
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, onSelection: (keys) => { selectedKeys = keys; },
     wireInfo: wireInfo,
@@ -817,7 +926,7 @@ async function boot() {
     if (k) openSub(k); else if (fn) openScriptFunction(fn);
   });
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); syncLive(); modelPanel.refreshLabels(); showSimFields(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); syncSimIcon(); shell.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); syncLive(); modelPanel.refreshLabels(); showSimFields(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => { setProbeMode(false); view.setTool('select'); }); on('#tool-probe', () => setProbeMode(!probeMode));

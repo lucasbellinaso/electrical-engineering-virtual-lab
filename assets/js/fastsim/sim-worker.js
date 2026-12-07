@@ -11,6 +11,16 @@ self.onmessage = async (ev) => {
   const msg = ev.data ?? {};
   if (msg.type === 'pause') { paused = true; self.postMessage({ type: 'paused' }); return; }
   if (msg.type === 'resume') { paused = false; self.postMessage({ type: 'resumed' }); return; }
+  if (msg.type === 'sweep') {   // DC / AC analyses: many runs of the same model (assets/js/fastsim/analysis.js)
+    try {
+      const { runDcSweep, runAcSweep } = await import('./analysis.js');
+      const run = (m, p, extra) => runModel(m, { ...(msg.params ?? {}), ...p }, { ...extra });
+      const hooks = { run, onProgress: (f) => self.postMessage({ type: 'progress', fraction: f }), onLog: (text) => self.postMessage({ type: 'log', text }) };
+      const r = msg.kind === 'dc' ? await runDcSweep(msg.model, msg.spec, hooks) : await runAcSweep(msg.model, msg.spec, hooks);
+      self.postMessage({ type: 'sweepResult', kind: msg.kind, result: r });
+    } catch (e) { self.postMessage({ type: 'error', message: String(e?.message ?? e) }); }
+    return;
+  }
   if (msg.type !== 'run') return;
   paused = false;
   try {

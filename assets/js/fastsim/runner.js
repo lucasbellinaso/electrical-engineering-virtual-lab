@@ -5,7 +5,7 @@
  */
 import { compileScript, loadModule, createScriptContext, runMain, bindFunction } from '../script/exec/function-module.js';
 import { makeMatrix } from '../script/runtime/value.js';
-import { flattenModel, validateModel, compileModel, pendingExpressions, parseLiteral, isLiteral } from './model.js';
+import { injectSine, flattenModel, validateModel, compileModel, pendingExpressions, parseLiteral, isLiteral } from './model.js';
 import { simulate, simulateSteps } from './engine.js';
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -69,11 +69,11 @@ function makeHost(mod, arity) {
  * @param {{loader?:Function, onProgress?:(f:number)=>void, onLog?:(s:string)=>void, signal?:{aborted:boolean}, onChunk?:Function, chunkSignals?:string[]|((recorded:string[])=>string[]), chunkMs?:number}} [opts]
  *   `chunkSignals` pode ser função dos nomes gravados (modo ao vivo)
  */
-export async function runModel(model, params = {}, { loader, onProgress, onLog, signal, onChunk, chunkSignals, chunkMs, continuous = false, yieldMs = 0, onYield } = {}) {   // continuous / yieldMs / onYield: scope mode and a cooperative driver (Worker pause), see simulateSteps
+export async function runModel(model, params = {}, { loader, onProgress, onLog, signal, onChunk, chunkSignals, chunkMs, continuous = false, yieldMs = 0, onYield, inject = null } = {}) {   // continuous / yieldMs / onYield: scope mode and a cooperative driver (Worker pause), see simulateSteps
   const log = (s) => { if (onLog) onLog(String(s)); };
   const chk = validateModel(model);
   if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
-  const flat = chk.flat;
+  const flat = inject ? injectSine(chk.flat, inject) : chk.flat;   // `inject`: AC sweep input (see analysis.js)
 
   /* 1) init + expressões: um workspace por escopo (raiz e uma instância de submodelo cada), pai antes do filho */
   const pend = pendingExpressions(flat);
