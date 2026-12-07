@@ -7,7 +7,7 @@ import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES} from '../../assets/j
 import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.136';
 import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.136';
 import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.90';
-import {tranWaveformSpec} from '../../assets/js/circuits/analysis-figures.js';
+import {tranWaveformSpec, acBodeSpec} from '../../assets/js/circuits/analysis-figures.js';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.136';
 import {initDockShell} from '../../assets/js/ui/editor-shell.js?v=1.1.136';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.136';
@@ -203,8 +203,49 @@ function captureContext() {
 function buildModel() { captureContext(); return model; }
 const normalizeSub = (s) => Object.assign(s, {constants: s.constants ?? {}, parameters: s.parameters ?? {}, states: s.states ?? {}, title: s.title ?? {}, description: s.description ?? {},
   scripts: {init: '', functions: '', post: '', ...(s.scripts ?? {})}, external: s.external ?? {ports: [], symbol: {}}, submodels: s.submodels ?? {}});
+/** Fields of the DC and AC analyses: [key, kind] with kind 'num' (text number), 'int', 'pick' (select filled when the dialog opens) or 'names' (signal names, empty = the probes). */
+const AN_FIELDS = {dc: [['param', 'pick'], ['start', 'num'], ['stop', 'num'], ['points', 'int'], ['out', 'names']],
+  ac: [['input', 'pick'], ['amp', 'num'], ['out', 'names'], ['fstart', 'num'], ['fstop', 'num'], ['points', 'int'], ['settle', 'int'], ['measure', 'int']]};
+function analysisFields(host) {
+  const typeSel = el('select', {id: 'sim-type', 'aria-describedby': 'sim-type-hint'}), hint = el('p', {class: 'ce-hint', id: 'sim-type-hint'});
+  for (const k of AN_TYPES) typeSel.append(el('option', {value: k}, tr('an.' + k)));
+  typeSel.value = an.type;
+  const trow = el('div', {class: 'ce-sim-field'}); trow.append(el('label', {for: 'sim-type'}, tr('sim.type')), typeSel, hint); host.append(trow);
+  for (const kind of ['dc', 'ac']) {
+    const grp = el('fieldset', {class: 'ce-sim-group', id: 'sim-an-' + kind}); grp.append(el('legend', {}, tr('an.' + kind)));
+    for (const [key, type] of AN_FIELDS[kind]) {
+      const id = `sim-${kind}-${key}`, field = el('div', {class: 'ce-sim-field'});
+      const input = type === 'pick' ? el('select', {id}) : el('input', {id, type: 'text', inputmode: type === 'names' ? 'text' : 'decimal', autocomplete: 'off', spellcheck: 'false'});
+      if (type !== 'pick') input.value = String(an[kind][key]);
+      const read = () => { an[kind][key] = type === 'num' || type === 'int' ? input.value.trim().replace(',', '.') : input.value.trim(); saveAn(); };
+      input.addEventListener(type === 'pick' ? 'change' : 'input', read);
+      field.append(el('label', {for: id}, tr(`${kind}.${key}`)), input, el('p', {class: 'ce-hint'}, tr(`${kind}.${key}Hint`))); grp.append(field);
+    }
+    host.append(grp);
+  }
+  typeSel.addEventListener('change', () => setAnalysisType(typeSel.value));
+}
+/** The pick lists follow the model: parameters for the DC sweep, signal outputs of the diagram for the AC input. */
+function fillAnLists() {
+  const fill = (id, values, want) => {
+    const sel = $(id); if (!sel) return;
+    sel.replaceChildren(...values.map((v) => el('option', {value: v}, v)));
+    sel.value = values.includes(want) ? want : (values[0] ?? '');
+    return sel.value;
+  };
+  const params = Object.keys(buildModel().parameters ?? {});
+  an.dc.param = fill('#sim-dc-param', params, an.dc.param) ?? '';
+  const outs = [];
+  for (const c of doc.state.components) {
+    if (LABEL_TYPES.includes(c.type)) continue;
+    for (const q of doc.ports(c.id)) if (q.kind === 'signal-out') outs.push(`${c.id}.${q.id}`);
+  }
+  an.ac.input = fill('#sim-ac-input', outs, an.ac.input) ?? '';
+  saveAn();
+}
 function showSimFields() {
   const host = $('#sim-fields'); host.replaceChildren();
+  analysisFields(host);
   const advanced = el('details', {class: 'fs-adv'}, ''); advanced.append(el('summary', {}, tr('sim.advanced')));
   for (const f of SIM_FIELDS) {
     const id = 'sim-' + f.key, err = el('p', {class: 'ce-sim-err', id: id + '-err', hidden: true});
@@ -237,8 +278,65 @@ function showSimFields() {
   sel.addEventListener('change', () => { model.simulation = {...model.simulation, integration: sel.value}; showNote(); });
   const field = el('div', {class: 'ce-sim-field'}); field.append(el('label', {for: 'sim-integration'}, tr('sim.integration')), sel, note, el('p', {class: 'ce-hint'}, tr('sim.integrationHint')));
   host.append(field);
+  // execution: live plot, continuous (scope) simulation with its window, real-time pacing
+  const grp = el('fieldset', {class: 'ce-sim-group', id: 'sim-exec'}); grp.append(el('legend', {}, tr('sim.run')));
+  const check = (id, key, label, hint, get, set) => {
+    const box = el('input', {id, type: 'checkbox', 'aria-describedby': id + '-hint'}); box.checked = get();
+    box.addEventListener('change', () => { set(box.checked); store.set(key, box.checked ? '1' : '0'); syncExec(); });
+    const row = el('div', {class: 'ce-sim-field fs-check'}); row.append(box, el('label', {for: id}, tr(label)), el('p', {class: 'ce-hint', id: id + '-hint'}, tr(hint))); grp.append(row);
+  };
+  check('sim-live', LIVE_KEY, 'sim.live', 'sim.liveHint', () => liveOn, (v) => { liveOn = v; });
+  check('sim-continuous', CONT_KEY, 'sim.continuous', 'sim.continuousHint', () => contOn, (v) => { contOn = v; });
+  const win = el('input', {id: 'sim-window', type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': 'sim-window-hint'}); win.value = String(windowSec);
+  win.addEventListener('input', () => { const v = Number(win.value.trim().replace(',', '.')); const ok = Number.isFinite(v) && v > 0; win.setAttribute('aria-invalid', String(!ok)); if (!ok) return; windowSec = v; store.set(WIN_KEY, String(v)); });
+  const wrow = el('div', {class: 'ce-sim-field'}); wrow.append(el('label', {for: 'sim-window'}, tr('sim.window')), win, el('p', {class: 'ce-hint', id: 'sim-window-hint'}, tr('sim.windowHint'))); grp.append(wrow);
+  check('sim-realtime', RT_KEY, 'sim.realtime', 'sim.realtimeHint', () => realtimeOn, (v) => { realtimeOn = v; });
+  host.append(grp);
+  syncExec();
   host.append(advanced);
 }
+/** Continuous mode ignores the stop time and needs the scope window; real time only matters then. */
+function syncExec() {
+  const tt = an.type;
+  for (const k of ['dc', 'ac']) { const g = $('#sim-an-' + k); if (g) g.hidden = tt !== k; }
+  const ex = $('#sim-exec'); if (ex) ex.hidden = tt !== 'tran';
+  const hint = $('#sim-type-hint'); if (hint) hint.textContent = tr('an.' + tt + 'Hint');
+  const tstop = $('#sim-tStop'); if (tstop) tstop.disabled = tt === 'ac' || (tt === 'tran' && contOn);
+  const w = $('#sim-window'); if (w) w.disabled = !contOn;
+  const rt = $('#sim-realtime'); if (rt) rt.disabled = !contOn;
+  const ct = $('#sim-continuous'); if (ct) ct.disabled = false;
+}
+/** The small arrow beside the type icon opens a list of the simulation types (icon and name); the type icon itself (and the right button on it) opens the settings of that type. */
+function closeTypeMenu() { document.querySelector('#sim-type-menu')?.remove(); $('#sim-type-btn').setAttribute('aria-expanded', 'false'); }
+function setAnalysisType(type) {
+  an.type = type; saveAn(); syncSimIcon();
+  const sel = $('#sim-type'); if (sel) sel.value = type;
+  syncExec();
+}
+function toggleTypeMenu() {
+  if (document.querySelector('#sim-type-menu')) { closeTypeMenu(); return; }
+  if (running()) return;
+  const btn = $('#sim-type-btn'), r = $('#sim-config').getBoundingClientRect();
+  const menu = el('div', {id: 'sim-type-menu', class: 'eev-menu', role: 'menu'});
+  menu.style.left = Math.max(4, r.left) + 'px'; menu.style.top = (r.bottom + 4) + 'px';
+  for (const k of AN_TYPES) {
+    const item = el('button', {type: 'button', class: 'eev-menu-item', role: 'menuitemradio', 'aria-checked': String(an.type === k)});
+    const label = el('span', {class: 'eev-menu-label'}); label.append(strokeIcon('sim-' + k, {className: 'eev-menu-icon'}), el('span', {}, tr('an.' + k)));
+    item.append(label, el('kbd', {}, an.type === k ? '✓' : ''));
+    item.addEventListener('click', () => { setAnalysisType(k); closeTypeMenu(); btn.focus({preventScroll: true}); });
+    menu.append(item);
+  }
+  menu.append(el('div', {class: 'eev-menu-sep'}));
+  const cfg = el('button', {type: 'button', class: 'eev-menu-item', role: 'menuitem'}); cfg.append(el('span', {}, tr('tb.simConfig')));
+  cfg.addEventListener('click', () => { closeTypeMenu(); openSimDialog(); });
+  menu.append(cfg);
+  document.body.append(menu); btn.setAttribute('aria-expanded', 'true');
+  menu.querySelector('[aria-checked=true]')?.focus();
+  const off = (e) => { if (!menu.isConnected) { document.removeEventListener('pointerdown', off, true); return; } if (!menu.contains(e.target) && e.target !== btn && !btn.contains(e.target)) { closeTypeMenu(); document.removeEventListener('pointerdown', off, true); } };
+  document.addEventListener('pointerdown', off, true);
+  menu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeTypeMenu(); btn.focus({preventScroll: true}); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const items = [...menu.querySelectorAll('button')], i = items.indexOf(document.activeElement); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); } });
+}
+function openSimDialog() { const d = $('#sim-dialog'); if (running() || d.open) return; fillAnLists(); d.showModal(); }
 const simValid = () => !document.querySelector('#sim-fields [aria-invalid="true"]');
 function showScript() {
   codeEditor?.setLabel(tr('script.' + script));
@@ -464,15 +562,25 @@ function saveText() {
 
 // ---------- simulation (module Worker) ----------
 let worker = null, runId = 0, shownFigs = [], nextFig = 1;
-const LIVE_KEY = 'eevl-fast-sim-live';
-let liveOn = store.get(LIVE_KEY) === '1';
-const syncLive = () => $('#live-toggle').setAttribute('aria-pressed', String(liveOn));
+const LIVE_KEY = 'eevl-fast-sim-live', CONT_KEY = 'eevl-fast-sim-continuous', WIN_KEY = 'eevl-fast-sim-window', RT_KEY = 'eevl-fast-sim-realtime';
+let liveOn = store.get(LIVE_KEY) === '1', contOn = store.get(CONT_KEY) === '1', realtimeOn = store.get(RT_KEY) === '1', windowSec = Number(store.get(WIN_KEY)) > 0 ? Number(store.get(WIN_KEY)) : 1;
+let paused = false;
+/** Analysis type (same four as the circuit editor: op, dc, ac, tran) and the settings of the DC and AC sweeps; kept in the browser, not in the model. */
+const AN_KEY = 'eevl-fast-sim-analysis';
+const AN_DEFAULT = {type: 'tran', dc: {param: '', start: 0, stop: 1, points: 11, out: ''}, ac: {input: '', amp: 0.01, out: '', fstart: 0.1, fstop: 10, points: 20, settle: 5, measure: 5}};
+let an = (() => { try { const s = JSON.parse(store.get(AN_KEY) ?? 'null'); return {...AN_DEFAULT, ...s, dc: {...AN_DEFAULT.dc, ...s?.dc}, ac: {...AN_DEFAULT.ac, ...s?.ac}}; } catch { return structuredClone(AN_DEFAULT); } })();
+const saveAn = () => store.set(AN_KEY, JSON.stringify(an));
+const AN_TYPES = ['op', 'dc', 'ac', 'tran'];
+function syncSimIcon() {
+  const b = $('#sim-config'), name = `${tr('tb.simConfigTip')}: ${tr('an.' + an.type)}`;
+  b.replaceChildren(strokeIcon('sim-' + an.type, {className: 'ce-icon'})); b.title = name; b.setAttribute('aria-label', name);
+}
 /** Live mode state of the current run: chunks are appended to `buf` and the figure `fig` is redrawn at most once per animation frame. */
 function startLive(selected) {
   const names = selected.length ? [...selected] : probeList().map((p) => p.name);
   if (shownFigs.length) figures.apply({type: 'fig', ops: shownFigs.map((id) => ({op: 'close', id})), current: 0});
   const fig = nextFig++; shownFigs = [fig]; wsFig = fig;
-  const L = {buf: createLiveBuffer({maxPoints: 2000}), fig, names, raf: 0};
+  const L = {buf: createLiveBuffer({maxPoints: 2000, windowSec: contOn ? windowSec : 0}), fig, names, raf: 0};
   L.draw = () => {
     L.raf = 0;
     const snap = L.buf.snapshot(), nodes = Object.keys(snap.series);
@@ -506,10 +614,17 @@ function showStats(stats, recs) {
   box.hidden = !rows.length && !recs.length;
 }
 function setRunning(on) {
-  $('#run-sim').disabled = on; $('#stop-sim').hidden = !on; $('#run-progress').hidden = !on;
+  $('#run-sim').disabled = on; $('#stop-sim').hidden = !on; $('#pause-sim').hidden = !on; $('#sim-config').disabled = on; $('#sim-type-btn').disabled = on; $('#run-progress').hidden = !on || runContinuous;
+  paused = false; syncPause();
   if (on) $('#run-progress').value = 0;
 }
-let liveRun = null;
+let liveRun = null, runContinuous = false;
+function syncPause() {
+  const b = $('#pause-sim'), name = tr(paused ? 'tb.resume' : 'tb.pause');
+  b.setAttribute('aria-pressed', String(paused)); b.setAttribute('aria-label', name); b.title = name;
+  b.replaceChildren(); b.append(strokeIcon(paused ? 'play' : 'pause', {className: 'ce-icon'}));
+}
+function togglePause() { if (!running()) return; paused = !paused; worker.postMessage({type: paused ? 'pause' : 'resume'}); syncPause(); say(tr(paused ? 'run.paused' : 'run.resumed')); }
 function endRun() { liveRun?.stop(); if (worker) { worker.terminate(); worker = null; } setRunning(false); }
 /** Figures from the worker (messages {type:'fig',ops,current}, bare ops, or specs) or, without any, one figure of the recorded scalar signals. */
 function showResults(result) {
@@ -543,6 +658,7 @@ async function runSimulation() {
   if (!doc.state.components.length && !model.netlist?.components?.length) { say(tr('run.empty')); log(tr('run.empty'), 'warn'); return; }
   const m = buildModel(), check = checkModel(m);
   if (!check.ok) { const text = tr('run.invalid', {message: check.message}); say(text); log(text, 'error'); return; }
+  if (an.type === 'dc' || an.type === 'ac') return runSweep(m);
   const id = ++runId, t0 = performance.now(), recs = [], cut = {count: 0, max: 0};
   const prevSel = wsPanel.selected();
   $('#run-stats').hidden = true; wsPanel.clear(); lastResult = null;
@@ -575,7 +691,7 @@ async function runSimulation() {
       if (msg.sigInfo) { sigInfo = msg.sigInfo; netMemo.state = null; try { view.refresh(); } catch (e) { console.error('RF', e.message); } }
       const points = msg.t?.length ?? 0, ms = Math.round(performance.now() - t0);
       const L = liveRun; liveRun = null;
-      try { if (L && !(msg.figures?.length)) { showWorkspace(msg); wsFig = L.fig; plotSignals(L.names); } else showResults(msg); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); }
+      try { if (an.type === 'op') { showOp(msg); } else if (L && !(msg.figures?.length)) { showWorkspace(msg); wsFig = L.fig; plotSignals(L.names); } else showResults(msg); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); }
       if (cut.count) log(tr('run.decimatedSummary', cut), 'warn');
       showStats(msg.stats, recs);
       say(tr('run.done', {ms, points})); log(tr('run.done', {ms, points}));
@@ -585,9 +701,63 @@ async function runSimulation() {
     }
   };
   const out = runMessage(m, m.diagram);
-  liveRun = liveOn ? startLive(prevSel) : null;
+  const tranRun = an.type === 'tran';
+  runContinuous = tranRun && contOn;
+  liveRun = tranRun && (liveOn || contOn) ? startLive(prevSel) : null;   // the scope (continuous) always plots live
   if (liveRun) out.live = {names: liveRun.names, chunkMs: 100};
+  if (tranRun && contOn) { out.continuous = true; out.realtime = realtimeOn; }
   w.postMessage(out);
+}
+/** Operating point: the simulation runs to the stop time and the values it settles to (last sample of every scalar signal) are listed. */
+function showOp(msg) {
+  const rows = [];
+  for (const [name, v] of Object.entries(msg.signals ?? {})) {
+    if (!(v && typeof v.length === 'number' && typeof v[0] === 'number')) continue;
+    if (!Number.isFinite(v[v.length - 1])) continue;
+    rows.push(`${name} = ${Number(v[v.length - 1].toPrecision(6))}`);
+  }
+  log(tr('run.opValues', {t: Number((msg.t?.at(-1) ?? 0).toPrecision(6))})); for (const r of rows.slice(0, 200)) log('  ' + r);
+}
+const csv = (t) => String(t ?? '').split(/[,\s;]+/).filter(Boolean);
+/** DC and AC sweeps: the Worker runs the model many times (analysis.js) and answers with the curves. */
+async function runSweep(m) {
+  const kind = an.type, s = an[kind], out = csv(s.out).length ? csv(s.out) : probeList().map((p) => p.name);
+  const spec = kind === 'dc' ? {param: s.param, start: Number(s.start), stop: Number(s.stop), points: Number(s.points), out}
+    : {input: s.input, amp: Number(s.amp), out, fstart: Number(s.fstart), fstop: Number(s.fstop), points: Number(s.points), settle: Number(s.settle), measure: Number(s.measure)};
+  const bad = [];
+  if (!out.length) bad.push(tr('an.noOut'));
+  if (kind === 'dc' && !s.param) bad.push(tr('an.noParam'));
+  if (kind === 'ac' && !s.input) bad.push(tr('an.noInput'));
+  if (!bad.length && (kind === 'dc' ? !(Number.isInteger(spec.points) && spec.points >= 1 && spec.points <= 2000 && Number.isFinite(spec.start) && Number.isFinite(spec.stop))
+    : !(spec.amp > 0 && spec.fstart > 0 && spec.fstop >= spec.fstart && Number.isInteger(spec.points) && spec.points >= 1 && spec.points <= 500))) bad.push(tr('an.badRange'));
+  if (bad.length) { const text = tr('run.invalid', {message: bad.join('; ')}); say(text); log(text, 'error'); return; }
+  const id = ++runId, t0 = performance.now();
+  $('#run-stats').hidden = true; wsPanel.clear(); lastResult = null;
+  runContinuous = false; liveRun = null; setRunning(true); $('#pause-sim').hidden = true; say(tr('run.starting')); log(tr('run.starting'));
+  let w;
+  try { w = new Worker(WORKER_URL, {type: 'module'}); } catch (e) { const text = tr('run.noWorker', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); setRunning(false); return; }
+  worker = w;
+  const fail = (text) => { if (worker !== w) return; endRun(); say(text); log(text, 'error'); };
+  w.onerror = (e) => { e.preventDefault?.(); fail(tr('run.noWorker', {message: e.message || e.filename || '?'})); };
+  w.onmessage = (ev) => {
+    if (worker !== w || id !== runId) return;
+    const msg = ev.data ?? {};
+    if (msg.type === 'progress') { const pct = Math.max(0, Math.min(100, Math.round((msg.fraction ?? 0) * 100))); $('#run-progress').value = pct; say(tr('run.progress', {pct})); }
+    else if (msg.type === 'log') log(String(msg.text ?? ''));
+    else if (msg.type === 'error') fail(tr('run.error', {message: msg.message ?? '?'}));
+    else if (msg.type === 'sweepResult') {
+      endRun();
+      const r = msg.result, fig = nextFig++;
+      if (shownFigs.length) figures.apply({type: 'fig', ops: shownFigs.map((i) => ({op: 'close', id: i})), current: 0});
+      shownFigs = [fig]; wsFig = fig;
+      const built = kind === 'dc' ? tranWaveformSpec({nodes: spec.out, time: r.x, nodeVoltages: r.series}, {id: fig, labels: {time: spec.param, volt: '', title: tr('an.dcTitle')}})
+        : acBodeSpec(r, {id: fig, labels: {freq: tr('an.freq'), mag: tr('an.mag'), phase: tr('an.phase'), title: tr('an.acTitle', {input: spec.input})}});
+      figures.apply({type: 'fig', ops: [{op: 'set', id: fig, spec: {...built.spec, id: fig}}], current: fig});
+      const ms = Math.round(performance.now() - t0); say(tr('run.sweepDone', {ms})); log(tr('run.sweepDone', {ms}));
+    }
+  };
+  const out0 = runMessage(m, m.diagram);
+  w.postMessage({type: 'sweep', kind, spec, model: out0.model, params: out0.params});
 }
 function stopSimulation() { if (!running()) return; runId++; endRun(); say(tr('run.cancelled')); log(tr('run.cancelled'), 'warn'); }
 
@@ -738,7 +908,7 @@ async function boot() {
   system.addEventListener('change', () => { if (theme === 'auto') applyTheme(theme); });
   $('#theme').addEventListener('change', (e) => { theme = e.target.value; store.set('eevl-theme', theme); applyTheme(theme); });
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
-  translateStatic(); fillExamples(); syncLive();
+  translateStatic(); fillExamples(); syncSimIcon();
 
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, onSelection: (keys) => { selectedKeys = keys; },
     wireInfo: wireInfo,
@@ -786,11 +956,13 @@ async function boot() {
     if (k) openSub(k); else if (fn) openScriptFunction(fn);
   });
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); syncLive(); modelPanel.refreshLabels(); showSimFields(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); syncSimIcon(); shell.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); syncLive(); modelPanel.refreshLabels(); showSimFields(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => { setProbeMode(false); view.setTool('select'); }); on('#tool-probe', () => setProbeMode(!probeMode));
-  on('#live-toggle', () => { liveOn = !liveOn; store.set(LIVE_KEY, liveOn ? '1' : '0'); syncLive(); }); on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));
+  on('#pause-sim', togglePause); on('#sim-config', openSimDialog); on('#sim-type-btn', toggleTypeMenu); on('#sim-close', () => $('#sim-dialog').close()); on('#sim-done', () => $('#sim-dialog').close()); on('#sim-go', () => { $('#sim-dialog').close(); runSimulation(); });
+  $('#sim-config').addEventListener('contextmenu', (e) => { e.preventDefault(); openSimDialog(); });
+  on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));
   on('#act-undo', () => view.undo()); on('#act-redo', () => view.redo()); on('#act-rotate', () => view.rotate()); on('#act-mirror', () => view.mirror());
   on('#act-delete', () => view.remove()); on('#act-zoom-in', () => view.zoomBy(1.25)); on('#act-zoom-out', () => view.zoomBy(1 / 1.25)); on('#act-fit', () => view.fit());
   on('#act-new', newModelAction); on('#act-save-file', saveModelFile); on('#act-open-file', () => $('#file-input').click());

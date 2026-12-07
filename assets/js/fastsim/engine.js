@@ -23,10 +23,22 @@ const now = () => (typeof performance !== 'undefined' ? performance.now() : Date
  *   `onChunk` (modo ao vivo): a cada ~`chunkMs` ms de relógio recebe as amostras gravadas novas dos sinais reais `chunkSignals` (verificação a cada 256 passos); a última chamada tem `final: true`.
  * @returns {{t:Float64Array, signals:Record<string, Float64Array|Float64Array[]>, stats:object}}
  */
-export function simulate(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunkSignals, chunkMs = 100 } = {}) {
+export function simulate(plan, opts = {}) {
+  const it = simulateSteps(plan, opts);
+  let r = it.next();
+  while (!r.done) r = it.next();
+  return r.value;
+}
+
+/**
+ * The simulation as a generator: same loop as `simulate`, but with `yieldMs > 0` it yields {k, t} about every `yieldMs` ms of wall clock, so a driver (the Worker) can
+ * process messages (pause, stop) or pace the run between slices; the return value is the result of `simulate`. `continuous: true` has no end time (N = infinity): only
+ * the live chunks leave (`onChunk`), recording is a small buffer flushed when full, and the generator ends only when the driver stops calling `next()` or `signal` aborts.
+ */
+export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunkSignals, chunkMs = 100, yieldMs = 0, continuous = false, bufferRows = 2048 } = {}) {
   const t0 = now();
   const { sim } = plan;
-  const dt = sim.dt, N = Math.round(sim.tStop / dt), dec = Math.max(1, sim.decimation | 0);
+  const dt = sim.dt, N = continuous ? Infinity : Math.round(sim.tStop / dt), dec = Math.max(1, sim.decimation | 0);
   let mechDec = Math.max(1, sim.mechDecimation | 0), thDec = Math.max(1, sim.thermalDecimation | 0);
   const log = (s) => { if (onLog) onLog(s); };
   const fmtT = (x) => (Number.isFinite(x) ? `${Number(x.toPrecision(4))} s` : 'inf');
@@ -219,9 +231,9 @@ export function simulate(plan, { scriptHost, onProgress, signal, onLog, onChunk,
   if (E && onLog) { try { const tc = E.net.timeConstants(sw); log(`electrical: τmin=${fmtT(tc.tauMin)}, τmax=${fmtT(tc.tauMax)} (initial topology), dt/τmin=${Number((dt / tc.tauMin).toPrecision(3))}`); } catch { /* informativo */ } }
 
   /* registro */
-  const nrec = Math.floor(N / dec) + 1;
+  const nrec = continuous ? bufferRows : Math.floor(N / dec) + 1;
   const recWidth = plan.records.reduce((a, r) => a + (r.dtype === 'complex' ? 2 * r.width : r.width), 1);
-  if (nrec * recWidth > MAX_RECORDED) throw new Error(`fastsim: gravação de ${nrec} amostras × ${recWidth} valores = ${(nrec * recWidth).toExponential(2)} excede o limite de ${MAX_RECORDED.toExponential(0)} números; aumente simulation.decimation (sugestão ≥ ${Math.ceil(dec * nrec * recWidth / MAX_RECORDED)}) ou reduza os sinais gravados`);
+  if (!continuous && nrec * recWidth > MAX_RECORDED) throw new Error(`fastsim: gravação de ${nrec} amostras × ${recWidth} valores = ${(nrec * recWidth).toExponential(2)} excede o limite de ${MAX_RECORDED.toExponential(0)} números; aumente simulation.decimation (sugestão ≥ ${Math.ceil(dec * nrec * recWidth / MAX_RECORDED)}) ou reduza os sinais gravados`);
   const tOut = new Float64Array(nrec);
   const recs = plan.records.map((r) => ({ r, arrs: Array.from({ length: r.dtype === 'complex' ? 2 * r.width : r.width }, () => new Float64Array(nrec)) }));
   let nr = 0;
@@ -249,18 +261,21 @@ export function simulate(plan, { scriptHost, onProgress, signal, onLog, onChunk,
   };
 
   const abortErr = () => Object.assign(new Error('simulação interrompida'), { code: 'FASTSIM_ABORTED' });
-  const every = Math.max(1, Math.floor(N / 200));
+  const every = Number.isFinite(N) ? Math.max(1, Math.floor(N / 200)) : Infinity;
+  let lastYield = now();
   let lastProg = -1;
   for (let k = 0; k <= N; k++) {
     c.k = k; c.t = k * dt;
     if (k % 1024 === 0 && signal && signal.aborted) throw abortErr();
-    if (onProgress && k % every === 0 && k !== lastProg) { lastProg = k; onProgress(k / N); }
+    if (yieldMs > 0 && (k & 255) === 0 && now() - lastYield >= yieldMs) { yield { k, t: c.t }; lastYield = now(); }
+    if (onProgress && k % every === 0 && k !== lastProg) { lastProg = k; onProgress(Number.isFinite(N) ? k / N : 0); }
     evalSignals();
     if (onChunk && (k & 255) === 0 && now() - lastChunk >= chunkMs) flushChunk(false);
     if (k % dec === 0) {
       tOut[nr] = c.t;
       for (let i = 0; i < recs.length; i++) { const { r, arrs } = recs[i], s = sigs[r.sig]; for (let j = 0; j < arrs.length; j++) arrs[j][nr] = s[j]; }
       nr++;
+      if (continuous && nr === nrec) { if (onChunk) flushChunk(false); nr = 0; sent = 0; }   // scope mode: nothing accumulates
     }
     if (k === N) break;
     if (ms) ms.step();   // before the other updates: it evaluates the loop at the stage states and restores the base-step signals

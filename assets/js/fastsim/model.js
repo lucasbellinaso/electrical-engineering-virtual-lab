@@ -362,6 +362,24 @@ function tableOf(c, xKey, yKey, scriptHost) {
 }
 
 /**
+ * AC analysis input: adds `amp·sin(2π f t)` to the signal produced by output port `ref` ("Componente.porta"): the driver is rewired to a new net and a `sine` + `sum` pair
+ * puts the sum on the original net. Returns the new flat model; throws when `ref` is not a connected signal output.
+ */
+export function injectSine(flat, { ref, amp, f }) {
+  const i = String(ref).lastIndexOf('.');
+  const comp = i > 0 ? flat.components.find((c) => c.id === ref.slice(0, i)) : null;
+  const port = i > 0 ? ref.slice(i + 1) : '';
+  let spec = null;
+  try { spec = comp ? portSpecs(comp.type, { ...defaultParams(comp.type), ...comp.params }).find((s) => s.id === port) : null; } catch { spec = null; }
+  if (!comp || !spec || spec.dir !== 'out' || comp.ports[port] === undefined) throw new Error(`fastsim: entrada AC '${ref}': esperado Componente.porta de uma saída de sinal conectada`);
+  const net = comp.ports[port], pre = '__ac_pre', add = '__ac_s';
+  const comps = flat.components.map((c) => (c === comp ? { ...c, ports: { ...c.ports, [port]: pre } } : c));
+  comps.push({ id: '__ac_sine', type: 'sine', params: { amp, f, phase: 0, offset: 0 }, ports: { y: add } },
+    { id: '__ac_sum', type: 'sum', params: { signs: '++' }, ports: { u1: pre, u2: add, y: net } });
+  return { ...flat, components: comps, nets: [...(flat.nets ?? []), { id: pre, ports: [] }, { id: add, ports: [] }] };
+}
+
+/**
  * Medidas nos componentes (parâmetro `measure`, como as sondas V/I das propriedades do editor SPICE): `v` tensão entre os terminais (primeiro menos segundo) -> `V_<id>`;
  * `i` corrente do primeiro para o segundo terminal, lida por um amperímetro inserido em série no primeiro terminal -> `I_<id>`; `w` velocidade e `T` temperatura do primeiro
  * terminal -> `W_<id>` / `T_<id>`. Sensores e blocos `probe` sintéticos, sem alterar o diagrama. Retorna o modelo achatado novo ou null (nada a medir).
@@ -542,7 +560,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   for (const b of blocks) {
     if (b.type === 'probe') record([String(b.comp.params.name || b.id)], b.inSig[0]);
     b.params = b.comp.params;
-    if (b.type === 'integrator' && String(b.params.method ?? '') === '') b.params = { ...b.params, method: sim.integration };   // no method on the block: follow simulation.integration
+    if (b.type === 'integrator') b.params = { ...b.params, method: sim.integration };   // the method is a simulation setting (simulation.integration), not a block parameter
     b.S0 = undefined;
     b.A = Array.isArray(b.params.args) ? b.params.args.map(toArgValue) : [];   // `args` do bloco script (avaliados pelo runner)
     if (b.type === 'script') {

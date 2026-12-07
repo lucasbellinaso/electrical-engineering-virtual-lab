@@ -235,7 +235,7 @@ function blockBody(ctx, spec, component) {
   if (leads) path(leads);
   add('rect', {x: bx[0], y: 5, width: bx[1] - bx[0], height: H - 10, rx: sym.includes('mux') ? 2 : 5, fill: 'none', 'class': sym.includes('mux') ? 'fs-bar' : ''});
   const inner = BLOCK[sym];
-  if (typeof inner === 'function') inner({...ctx, text: (s, x, y, size) => text(s, x === 'mid' ? (bx[0] + bx[1]) / 2 : x, y, size)});
+  if (typeof inner === 'function') inner({...ctx, text: (s, x, y, size, extra) => text(s, x === 'mid' ? (bx[0] + bx[1]) / 2 : x, y, size, extra)});
   else if (sym.includes('mux')) { /* bar only */ }
   void component;
 }

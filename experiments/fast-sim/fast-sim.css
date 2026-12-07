@@ -5,6 +5,7 @@
 .fs-port{stroke:none}.fs-dom-electrical{fill:var(--fs-e)}.fs-dom-mechanical{fill:var(--fs-m)}.fs-dom-thermal{fill:var(--fs-th)}.fs-dom-signal{fill:var(--fs-sig)}
 .fs-arrow{fill:var(--fs-sig);stroke:none}.fs-fill{fill:currentColor;stroke:none}.fs-bar{fill:currentColor;fill-opacity:.12}.fs-thin{stroke-width:1}
 .fs-text{font-family:"Segoe UI",Arial,sans-serif}
+.fs-tex path,.fs-tex rect,.fs-tex line{fill:currentColor;stroke:none}
 .ce-pal svg{width:64px;height:40px}
 /* palette: collapsible categories */
 .fs-palette{display:flex;flex-direction:column;gap:4px}
@@ -175,3 +176,7 @@
 .fs-col-center>.ce-center{overflow:hidden}
 .eev-svg.fs-probing{cursor:crosshair}
 .fs-probe:focus-visible{outline:2px solid var(--blue,#2f6fd6)}
+
+/* type icon + small arrow of the simulation type (the arrow opens the list, the icon the settings) */
+.fs-split-main{border-top-right-radius:0;border-bottom-right-radius:0;margin-right:0}
+.fs-split-arrow{min-width:22px;width:22px;padding:0;margin-left:-1px;border-top-left-radius:0;border-bottom-left-radius:0}
