@@ -2,6 +2,8 @@ import {appendLatexSvg} from './latex-svg.js';
 // Mixed text has explicit $...$ math; \$ is a literal dollar. No HTML is interpreted.
 export function splitMathText(value,mode='mixed'){
  if(typeof value!=='string'||value.length>10000||!['plain','latex','mixed'].includes(mode))throw Error('Invalid math text');
+ // Interpreter 'latex' (MATLAB style): text that already carries $...$ delimiters is mixed text; without any it is one math expression.
+ if(mode==='latex'&&/(^|[^\\])\$/.test(value))mode='mixed';
  if(mode!=='mixed')return [{kind:mode,value}];
  const parts=[];let buf='',math=false;
  for(let i=0;i<value.length;i++){
