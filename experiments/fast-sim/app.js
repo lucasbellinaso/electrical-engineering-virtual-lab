@@ -223,7 +223,7 @@ function analysisFields(host) {
     }
     host.append(grp);
   }
-  typeSel.addEventListener('change', () => { an.type = typeSel.value; saveAn(); syncSimIcon(); syncExec(); });
+  typeSel.addEventListener('change', () => setAnalysisType(typeSel.value));
 }
 /** The pick lists follow the model: parameters for the DC sweep, signal outputs of the diagram for the AC input. */
 function fillAnLists() {
@@ -305,6 +305,36 @@ function syncExec() {
   const w = $('#sim-window'); if (w) w.disabled = !contOn;
   const rt = $('#sim-realtime'); if (rt) rt.disabled = !contOn;
   const ct = $('#sim-continuous'); if (ct) ct.disabled = false;
+}
+/** Left click on the clock: a list of the simulation types (icon and name); the settings open with the right button. */
+function closeTypeMenu() { document.querySelector('#sim-type-menu')?.remove(); $('#sim-config').setAttribute('aria-expanded', 'false'); }
+function setAnalysisType(type) {
+  an.type = type; saveAn(); syncSimIcon();
+  const sel = $('#sim-type'); if (sel) sel.value = type;
+  syncExec();
+}
+function toggleTypeMenu() {
+  if (document.querySelector('#sim-type-menu')) { closeTypeMenu(); return; }
+  if (running()) return;
+  const btn = $('#sim-config'), r = btn.getBoundingClientRect();
+  const menu = el('div', {id: 'sim-type-menu', class: 'eev-menu', role: 'menu'});
+  menu.style.left = Math.max(4, r.left) + 'px'; menu.style.top = (r.bottom + 4) + 'px';
+  for (const k of AN_TYPES) {
+    const item = el('button', {type: 'button', class: 'eev-menu-item', role: 'menuitemradio', 'aria-checked': String(an.type === k)});
+    const label = el('span', {class: 'eev-menu-label'}); label.append(strokeIcon('sim-' + k, {className: 'eev-menu-icon'}), el('span', {}, tr('an.' + k)));
+    item.append(label, el('kbd', {}, an.type === k ? '✓' : ''));
+    item.addEventListener('click', () => { setAnalysisType(k); closeTypeMenu(); btn.focus({preventScroll: true}); });
+    menu.append(item);
+  }
+  menu.append(el('div', {class: 'eev-menu-sep'}));
+  const cfg = el('button', {type: 'button', class: 'eev-menu-item', role: 'menuitem'}); cfg.append(el('span', {}, tr('tb.simConfig')), el('kbd', {}, tr('an.rightClick')));
+  cfg.addEventListener('click', () => { closeTypeMenu(); openSimDialog(); });
+  menu.append(cfg);
+  document.body.append(menu); btn.setAttribute('aria-expanded', 'true');
+  menu.querySelector('[aria-checked=true]')?.focus();
+  const off = (e) => { if (!menu.isConnected) { document.removeEventListener('pointerdown', off, true); return; } if (!menu.contains(e.target) && e.target !== btn && !btn.contains(e.target)) { closeTypeMenu(); document.removeEventListener('pointerdown', off, true); } };
+  document.addEventListener('pointerdown', off, true);
+  menu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeTypeMenu(); btn.focus({preventScroll: true}); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const items = [...menu.querySelectorAll('button')], i = items.indexOf(document.activeElement); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); } });
 }
 function openSimDialog() { const d = $('#sim-dialog'); if (running() || d.open) return; fillAnLists(); d.showModal(); }
 const simValid = () => !document.querySelector('#sim-fields [aria-invalid="true"]');
@@ -930,7 +960,7 @@ async function boot() {
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => { setProbeMode(false); view.setTool('select'); }); on('#tool-probe', () => setProbeMode(!probeMode));
-  on('#pause-sim', togglePause); on('#sim-config', openSimDialog); on('#sim-close', () => $('#sim-dialog').close()); on('#sim-done', () => $('#sim-dialog').close()); on('#sim-go', () => { $('#sim-dialog').close(); runSimulation(); });
+  on('#pause-sim', togglePause); on('#sim-config', toggleTypeMenu); on('#sim-close', () => $('#sim-dialog').close()); on('#sim-done', () => $('#sim-dialog').close()); on('#sim-go', () => { $('#sim-dialog').close(); runSimulation(); });
   $('#sim-config').addEventListener('contextmenu', (e) => { e.preventDefault(); openSimDialog(); });
   on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));
   on('#act-undo', () => view.undo()); on('#act-redo', () => view.redo()); on('#act-rotate', () => view.rotate()); on('#act-mirror', () => view.mirror());
