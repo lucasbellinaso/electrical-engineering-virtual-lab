@@ -77,6 +77,7 @@ function normalizeParamSchema(name, s, where) {
   if (!isObj(s)) fail('invalid-descriptor', `${where}.${name}: esquema deve ser objeto.`);
   if (!PARAM_TYPES.includes(s.type)) fail('invalid-descriptor', `${where}.${name}: tipo "${s.type}" inválido (${PARAM_TYPES.join('|')}).`);
   const out = {type: s.type};
+  if (s.hidden === true) out.hidden = true;   // set by the domain itself (e.g. detected from the connections): not shown in the inspector
   if (s.unit !== undefined) {
     if (typeof s.unit !== 'string') fail('invalid-descriptor', `${where}.${name}: unit deve ser texto.`);
     out.unit = s.unit;
@@ -280,7 +281,7 @@ export function validateDomainPackage(pkg) {
     aliases[name] = Object.freeze({type: a.type, params: Object.freeze({...params}), ...(Object.keys(portMap).length ? {portMap: Object.freeze({...portMap})} : {})});
   }
   return {id: pkg.id, types, connectionRules: pkg.connectionRules, serialize: pkg.serialize, parse: pkg.parse,
-    validateComponentName: pkg.validateComponentName, legacy: pkg.legacy, aliases};
+    validateComponentName: pkg.validateComponentName, legacy: pkg.legacy, aliases, adaptToConnection: pkg.adaptToConnection};
 }
 
 /** Registry of domain packages; type names are unique across the registry. */
@@ -650,12 +651,34 @@ export function validateState(state, registry) {
 }
 
 /**
+ * Domain hook `package.adaptToConnection({component, portId, otherPort, state}) -> params patch | null`: lets a component whose ports depend on what it is wired to
+ * (Fast Sim join/split) take the kind of the port it is being connected to, before the connection rule runs. Returns `state`, with the patches applied (no wires move:
+ * the hook only adapts components that have no wires yet).
+ */
+export function adaptConnection(state, registry, a, b) {
+  if (a?.componentId === undefined || b?.componentId === undefined) return state;
+  let s = state;
+  for (const [mine, other] of [[a, b], [b, a]]) {
+    const c = s.components.find((x) => x.id === mine.componentId), o = s.components.find((x) => x.id === other.componentId);
+    if (!c || !o) continue;
+    const hook = registry.getPackage(registry.getType(c.type).domainId).adaptToConnection;
+    if (typeof hook !== 'function') continue;
+    const otherPort = componentPorts(registry, o).find((q) => q.id === other.portId);
+    if (!otherPort) continue;
+    const patch = hook({component: c, portId: mine.portId, otherPort, state: s});
+    if (patch && Object.keys(patch).length) s = {...s, components: s.components.map((x) => (x.id === c.id ? {...x, params: {...x.params, ...patch}} : x))};
+  }
+  return s;
+}
+
+/**
  * Check whether `a` and `b` (endpoints) may be wired, in `state`. Returns {ok:true} or {ok:false, code, reason}.
  * Applies core rules, the net-level rule on the merged net, and the optional package `connectionRules`.
  */
-export function checkConnection(state, registry, a, b) {
+export function checkConnection(state0, registry, a, b) {
   try {
-    const from = normalizeEndpoint(state, registry, a), to = normalizeEndpoint(state, registry, b);
+    const from0 = normalizeEndpoint(state0, registry, a), to0 = normalizeEndpoint(state0, registry, b);
+    const state = adaptConnection(state0, registry, from0, to0), from = normalizeEndpoint(state, registry, a), to = normalizeEndpoint(state, registry, b);
     const ka = epKey(from), kb = epKey(to);
     if (ka && ka === kb) return {ok: false, code: 'same-endpoint', reason: 'As duas extremidades são o mesmo ponto de conexão.'};
     if (ka && kb) {

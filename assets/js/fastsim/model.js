@@ -7,7 +7,7 @@
 import { createRegistry, fromJSON, computeNets } from '../editor/document.js';
 import { createFastsimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
-import { fastsimDomain, FASTSIM_ALIASES, normalizeComponent, LABEL_TYPES } from '../editor/domains/fastsim.js';
+import { fastsimDomain, FASTSIM_ALIASES, normalizeComponent, LABEL_TYPES, isBundleBlock } from '../editor/domains/fastsim.js';
 import { BLOCKS, toVec, INTEGRATION_METHODS } from './blocks.js';
 import { createNetwork } from './network.js';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
@@ -85,7 +85,7 @@ export function toNetlist(model, lib) {
   const reg = lib && typeof lib.getType === 'function' ? lib : lib && Object.keys(lib).length ? createFastsimRegistry(lib) : registry;
   const { state } = fromJSON(model.diagram, reg);
   const nets = computeNets(state, reg);
-  const isBundle = (c) => (c.type === 'mux' || c.type === 'demux') && c.params?.kind !== undefined && c.params.kind !== 'vector';   // Agrupar/Separar of ports (visual)
+  const isBundle = (c) => (c.type === 'mux' || c.type === 'demux') && isBundleBlock(c.params ?? {});   // Agrupar/Separar carrying a bundle (visual)
   const comps = state.components.filter((c) => !LABEL_TYPES.includes(c.type) && !isBundle(c)).map((c) => normalizeComponent({ id: c.id, type: c.type, params: c.params }));   // net labels only name nets
   const out = comps.map((c) => ({ id: c.id, type: c.type, params: { ...c.params }, ports: {} }));
   const byId = new Map(out.map((c) => [c.id, c]));

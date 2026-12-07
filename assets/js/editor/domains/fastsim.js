@@ -175,24 +175,30 @@ block('quantizer', ['u'], ['y'], {prefix: 'QZ', cat: 'discrete', params: {q: txt
 block('compare', ['a', 'b'], ['y'], {prefix: 'CMP', cat: 'logic', params: {op: {type: 'enum', options: OPS, default: '>'}}});
 block('not', ['u'], ['y'], {prefix: 'NOT', cat: 'logic'});
 block('pwm', ['m', 'c'], ['g', 'gn'], {prefix: 'PWM', cat: 'logic', params: {deadTime: num('0', 's')}});
-// Agrupar (mux) / Separar (demux): with kind 'vector' (default) they join scalar signals into one vector signal / extract its elements; with another `kind` they work on ANY
-// port kind: N lines (electrical, mechanical, thermal or signal ports) travel on one thick "bundle" wire (visual only: the simulator never sees it, toNetlist in model.js merges
-// line i of every bundle block on a bundle net). The bundle port's domain is "<line domain>-<N>", so only equal bundles connect. Same pin ids in both modes (u1..un/y, u/y1..yn).
-const BUNDLE_KINDS = {electrical: ['e', 'electrical'], mechanical: ['m', 'mechanical'], thermal: ['th', 'thermal'], signal: [null, 'signal']};
-const AGG_KIND = {type: 'enum', options: ['vector', ...Object.keys(BUNDLE_KINDS)], default: 'vector', since: true};
+// Agrupar (mux) / Separar (demux). Only signals of one kind (and `as` = vector, the default) -> they join scalar signals into one numeric vector / extract its elements.
+// Otherwise they carry a BUNDLE: N lines, each line its own kind (electrical / mechanical / thermal port or signal), in order, on one thick wire. A bundle is visual only: the simulator
+// never sees it, toNetlist (model.js) merges line i of every bundle block on a bundle net. The hidden param `lines` holds one code per line (e m t s; missing = s), detected from the
+// wiring (adaptToConnection below); the bundle pin's domain is "b.<codes>", so only bundles with the same lines in the same order connect. Same pin ids in both modes (u1..un/y, u/y1..yn).
+const LINE_CODES = {e: ['e', 'electrical'], m: ['m', 'mechanical'], t: ['th', 'thermal'], s: [null, 'signal']};
+const AGG_AS = {type: 'enum', options: ['vector', 'bundle'], default: 'vector', since: true};
+const AGG_LINES = {type: 'string', default: '', since: true, hidden: true};
+/** Line codes of a join/split (length n, missing = signal). */
+export const aggLines = (p) => { const n = countOf(p, 'n'), t = String(p.lines ?? ''); return Array.from({length: n}, (_, i) => (LINE_CODES[t[i]] ? t[i] : 's')); };
+/** True when the block carries a bundle (some physical line, or the person chose `bundle`), false when it makes/extracts a numeric vector. */
+export const isBundleBlock = (p) => p.as === 'bundle' || aggLines(p).some((c) => c !== 's');
 function aggBlock(type, join, o) {
   const lay = (p) => {
-    const n = countOf(p, 'n'), bk = BUNDLE_KINDS[p.kind];
-    if (!bk) { const {ins, outs} = join ? {ins: seqIds('u', n), outs: ['y']} : {ins: ['u'], outs: seqIds('y', n)}; return blockPorts(ins, outs, 60, true); }
-    const [k, dom] = bk, H = Math.max(40, 20 * n + 20), W = 60, bundle = {id: join ? 'y' : 'u', kind: 'bundle', domain: `${dom}-${n}`, offset: {x: join ? W : 0, y: H / 2}};
-    const members = seqIds(join ? 'u' : 'y', n).map((id, i) => port(k ?? (join ? 'in' : 'out'), id, join ? 0 : W, 20 + 20 * i));
+    const n = countOf(p, 'n');
+    if (!isBundleBlock(p)) { const {ins, outs} = join ? {ins: seqIds('u', n), outs: ['y']} : {ins: ['u'], outs: seqIds('y', n)}; return blockPorts(ins, outs, 60, true); }
+    const codes = aggLines(p), H = Math.max(40, 20 * n + 20), W = 60, bundle = {id: join ? 'y' : 'u', kind: 'bundle', domain: `b.${codes.join('')}`, offset: {x: join ? W : 0, y: H / 2}};
+    const members = seqIds(join ? 'u' : 'y', n).map((id, i) => port(LINE_CODES[codes[i]][0] ?? (join ? 'in' : 'out'), id, join ? 0 : W, 20 + 20 * i));
     return {W, H, ports: [...members, bundle]};
   };
   const first = lay(Object.fromEntries(Object.entries(o.params).map(([k, s]) => [k, s.default])));
   def(type, {...o, layout: lay, W: first.W, H: first.H, ports: first.ports});
 }
-aggBlock('mux', true, {prefix: 'MUX', cat: 'routing', params: {n: count(2, 2, MAXN), kind: AGG_KIND}});
-aggBlock('demux', false, {prefix: 'DMX', cat: 'routing', params: {n: count(2, 2, MAXN), kind: AGG_KIND}});
+aggBlock('mux', true, {prefix: 'JN', cat: 'routing', params: {n: count(2, 2, MAXN), as: AGG_AS, lines: AGG_LINES}});
+aggBlock('demux', false, {prefix: 'SP', cat: 'routing', params: {n: count(2, 2, MAXN), as: AGG_AS, lines: AGG_LINES}});
 // ---- signal utilities (selector / logic / minmax / mathfn / sigswitch): pins follow a parameter (mode, n, fn) ----
 const LOGIC_OPS = ['and', 'or', 'xor', 'nand', 'nor'];
 const MATH_FNS = ['abs', 'sqrt', 'exp', 'log', 'sin', 'cos', 'tan', 'atan', 'sign', 'floor', 'ceil', 'round', 'square', 'reciprocal', 'conj', 'atan2', 'mod'];
@@ -268,8 +274,30 @@ const derive = (type) => type === 'sum' ? (params) => { try { const n = signsCou
 function descriptor(type, s) {
   return {prefix: s.prefix, label: type, ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {})};
 }
+/**
+ * Join/split (mux/demux) detect their lines from the wiring, line by line. A member pin without a wire takes the kind of the port it is connected to (physical port -> that line
+ * becomes e/m/t; signal -> s); a bundle pin connected to a bundle takes its whole line list (block still without wires). Turning a vector block into a bundle needs its
+ * vector pin free. A pin that already has a wire never changes: the normal connection rule then refuses a mismatch (red X).
+ */
+function adaptToConnection({component: c, portId, otherPort: q, state}) {
+  if (c.type !== 'mux' && c.type !== 'demux') return null;
+  const join = c.type === 'mux', bundlePin = join ? 'y' : 'u', wired = (id) => state.wires.some((w) => [w.from, w.to].some((e) => e.componentId === c.id && e.portId === id));
+  const n = Number(c.params.n), lines = aggLines(c.params);
+  if (portId === bundlePin) {
+    if (q.kind !== 'bundle' || state.wires.some((w) => [w.from, w.to].some((e) => e.componentId === c.id))) return null;
+    const m = /^b\.([emts]+)$/.exec(q.domain);
+    return m && m[1].length >= 2 && m[1].length <= MAXN && (m[1] !== lines.join('') || m[1].length !== n || c.params.as !== 'bundle') ? {n: m[1].length, lines: m[1], as: 'bundle'} : null;
+  }
+  const i = Number(portId.slice(1)) - 1;
+  if (!(i >= 0 && i < n) || wired(portId)) return null;
+  const code = q.kind === 'electrical' ? ({electrical: 'e', mechanical: 'm', thermal: 't'})[q.domain] : q.kind === 'signal-in' || q.kind === 'signal-out' ? 's' : null;
+  if (!code || code === lines[i]) return null;
+  if (!isBundleBlock(c.params) && code !== 's' && wired(bundlePin)) return null;   // the vector pin is wired to a signal: keep it a vector (the connection is then refused)
+  const next = lines.map((x, k) => (k === i ? code : x));
+  return {lines: next.join(''), ...(next.some((x) => x !== 's') ? {as: 'bundle'} : {})};
+}
 export const fastsimDomain = Object.freeze({
-  id: FASTSIM_DOMAIN_ID,
+  id: FASTSIM_DOMAIN_ID, adaptToConnection,
   types: Object.freeze(Object.fromEntries(Object.entries(SPECS).map(([t, s]) => [t, descriptor(t, s)]))),
   aliases: Object.freeze(Object.fromEntries(Object.entries({...COUNT_ALIASES, ...LABEL_ALIASES, ...PORT_ALIASES}).map(([t, a]) => [t, Object.freeze({type: a.type, params: Object.freeze({...(a.params ?? {})}), ...(a.portMap ? {portMap: a.portMap} : {})})]))),
 });

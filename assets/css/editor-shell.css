@@ -258,7 +258,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-win-x .ce-icon{width:18px;height:18px}
 .ce-win-body{padding:14px 16px;overflow:auto;max-height:calc(100vh - 150px)}
 .ce-win-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid var(--line);background:var(--soft)}
-.ce-insp-win{--insp-label:236px;width:min(540px,calc(100vw - 8px));min-width:min(360px,calc(100vw - 8px));resize:horizontal;right:auto;top:96px;left:calc(100vw - 560px)}
+.ce-insp-win{--insp-label:236px;width:min(540px,calc(100vw - 8px));min-width:min(360px,calc(100vw - 8px));min-height:140px;resize:both;right:auto;top:96px;left:calc(100vw - 560px)}
 .ce-insp-win .eev-inspector{position:static;width:auto;max-height:none;overflow:visible;border:0;border-radius:0;padding:0;background:transparent;box-shadow:none}
 /* the window is a column capped at the viewport (.ce-win); the form takes the rest and scrolls, the title bar stays on top */
 .ce-insp-win[open]{display:flex;flex-direction:column}
@@ -272,7 +272,8 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-insp-win .eev-field.eev-check{display:flex}
 .ce-insp-win .eev-actions{position:sticky;bottom:0;justify-content:flex-end;margin:12px 0 0;margin-left:0;margin-right:0;padding:10px 16px;background:var(--soft);border-top:1px solid var(--line)}
 .ce-insp-win .eev-btn{border-radius:8px}
-.ce-sim-win{left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 16px))}
+.ce-sim-win{left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 16px));min-width:min(320px,calc(100vw - 16px));min-height:180px;resize:both}
+.ce-sim-win[open]{display:flex;flex-direction:column}.ce-sim-win .ce-win-head{cursor:grab;touch-action:none}.ce-sim-win[data-dragging] .ce-win-head{cursor:grabbing}.ce-sim-win .ce-win-body{flex:1 1 auto;min-height:0;max-height:none}
 .ce-sim-win .ce-sim{margin:0}
 .ce-sim-win .ce-btn{border-radius:8px}
 #run-op:not(:disabled){color:#0a7a3b}#stop-sim{color:#ba3535}
@@ -372,4 +373,4 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .eev-wire.eev-selected[data-dom],.eev-wire.eev-selected[data-sig]{color:var(--blue)}.eev-wire.eev-selected[data-vec]{stroke-width:4}
 
 .eev-refused-bg{fill:#fff;stroke:#ba3535;stroke-width:1.5}.eev-refused-x{stroke:#ba3535;stroke-width:2.4;stroke-linecap:round;fill:none}.eev-refused{pointer-events:all}
-.eev-wire[data-bundle]{stroke-width:5}.eev-wire[data-bundle][data-dom=signal]{color:#5b6bd6}
+.eev-wire[data-bundle]{stroke-width:5}.eev-wire[data-dom=bundle]{color:#6b5b95}[data-theme=dark] .eev-wire[data-dom=bundle]{color:#b9a9f0}
