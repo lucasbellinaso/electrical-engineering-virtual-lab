@@ -17,20 +17,20 @@ const probe = (n) => C(`P_${n}`, 'probe', { u: n }, { name: n });
 const run = (comps, logs, sim) => runModel(model(comps, sim), {}, { loader, onLog: (s) => logs?.push(s) });
 
 test('tustin is the default: ramp u = 2t integrates to t^2 exactly (Euler lags by dt*t); x0 is the first output', async () => {
-  const comps = (method) => [C('R', 'ramp', { y: 'u' }, { slope: 2 }), C('I', 'integrator', { u: 'u', y: 'y' }, { x0: 1, ...(method ? { method } : {}) }), probe('y')];
+  const comps = () => [C('R', 'ramp', { y: 'u' }, { slope: 2 }), C('I', 'integrator', { u: 'u', y: 'y' }, { x0: 1 }), probe('y')];
   const d = await run(comps());
   assert.equal(d.signals.y[0], 1);
   d.t.forEach((t, k) => assert.ok(Math.abs(d.signals.y[k] - (1 + t * t)) < 1e-12, `k=${k}`));
-  const e = await run(comps('euler'));
+  const e = await run(comps(), null, { integration: 'euler' });
   const k = e.t.length - 1;
   assert.ok(Math.abs(e.signals.y[k] - (1 + e.t[k] ** 2) + 0.01 * e.t[k]) < 1e-9, 'Euler: y_k = x0 + dt*sum u_{j<k} lags by dt*t');
 });
 
-test('tustin integrator in a feedback loop uses the predictive rule (note logged); explicit method is silent and equals it', async () => {
-  const loop = (method) => [C('G', 'gain', { u: 'y', y: 'm' }, { K: -1 }), C('S', 'step', { y: 'r' }, { t0: 0, before: 0, after: 1 }), C('A', 'sum', { u1: 'r', u2: 'm', y: 'e' }, { signs: '++' }),
-    C('I', 'integrator', { u: 'e', y: 'y' }, { x0: 0, ...(method ? { method } : {}) }), probe('y')];
+test('tustin integrator in a feedback loop uses the predictive rule (note logged); an explicit simulation.integration is silent and equals it', async () => {
+  const loop = () => [C('G', 'gain', { u: 'y', y: 'm' }, { K: -1 }), C('S', 'step', { y: 'r' }, { t0: 0, before: 0, after: 1 }), C('A', 'sum', { u1: 'r', u2: 'm', y: 'e' }, { signs: '++' }),
+    C('I', 'integrator', { u: 'e', y: 'y' }, { x0: 0 }), probe('y')];
   const a = [], b = [], c = [];
-  const ra = await run(loop(), a), rb = await run(loop('predictive'), b), rc = await run(loop('euler'), c);
+  const ra = await run(loop(), a), rb = await run(loop(), b, { integration: 'predictive' }), rc = await run(loop(), c, { integration: 'euler' });
   assert.ok(a.some((m) => /I: .*preditivo/.test(m)), a.join('|'));
   assert.ok(!b.some((m) => /preditivo/.test(m)) && !c.some((m) => /preditivo/.test(m)));
   assert.deepEqual(Array.from(ra.signals.y), Array.from(rb.signals.y));
@@ -39,12 +39,12 @@ test('tustin integrator in a feedback loop uses the predictive rule (note logged
 });
 
 // ---- multi-stage rules over the signal loop (heun, rk4, rosenbrock) ----
-const decay = (method, lam, sim) => [C('G', 'gain', { u: 'y', y: 'm' }, { K: -lam }), C('I', 'integrator', { u: 'm', y: 'y' }, { x0: 1, method }), probe('y')];
-const finalAbs = async (method, lamDt, steps = 40) => { const r = await run(decay(method, lamDt / 0.01), null, { dt: 0.01, tStop: 0.01 * steps }); return Math.abs(r.signals.y[r.signals.y.length - 1]); };
+const decay = (lam) => [C('G', 'gain', { u: 'y', y: 'm' }, { K: -lam }), C('I', 'integrator', { u: 'm', y: 'y' }, { x0: 1 }), probe('y')];
+const finalAbs = async (method, lamDt, steps = 40) => { const r = await run(decay(lamDt / 0.01), null, { dt: 0.01, tStop: 0.01 * steps, integration: method }); return Math.abs(r.signals.y[r.signals.y.length - 1]); };
 
 test('multi-stage rules follow x\' = -x with their order of accuracy (dt = 0.01)', async () => {
   const exact = Math.exp(-1);
-  const err = async (m) => Math.abs((await run(decay(m, 1), null, { dt: 0.01, tStop: 1 })).signals.y.at(-1) - exact);
+  const err = async (m) => Math.abs((await run(decay(1), null, { dt: 0.01, tStop: 1, integration: m })).signals.y.at(-1) - exact);
   const [eu, he, rk, ro] = [await err('euler'), await err('heun'), await err('rk4'), await err('rosenbrock')];
   assert.ok(he < eu / 20, `heun ${he} vs euler ${eu}`);
   assert.ok(rk < 1e-10, `rk4 ${rk}`);
@@ -60,11 +60,11 @@ test('stability limits on x\' = -λx: |λ dt| = 1.8 (euler ok, predictive unstab
   assert.ok(await finalAbs('rosenbrock', 50) < 1e-6, 'linearly implicit: stable for stiff steps');
 });
 
-test('simulation.integration is the default of integrators without a method; a block method overrides it; text model accepts it', async () => {
-  const comps = (m) => [C('G', 'gain', { u: 'y', y: 'm' }, { K: -300 }), C('I', 'integrator', { u: 'm', y: 'y' }, { x0: 1, ...(m ? { method: m } : {}) }), probe('y')];
+test('simulation.integration selects the rule of every integrator (there is no block parameter); text model accepts it', async () => {
+  const comps = () => [C('G', 'gain', { u: 'y', y: 'm' }, { K: -300 }), C('I', 'integrator', { u: 'm', y: 'y' }, { x0: 1 }), probe('y')];
   const s = { dt: 0.01, tStop: 0.4, integration: 'rosenbrock' };
   assert.ok(Math.abs((await run(comps(), null, s)).signals.y.at(-1)) < 1e-6, 'follows the simulation setting');
-  assert.ok(Math.abs((await run(comps('euler'), null, s)).signals.y.at(-1)) > 1e3, 'block method euler overrides it (unstable at lambda dt = 3)');
+  assert.ok(Math.abs((await run(comps(), null, { ...s, integration: 'euler' })).signals.y.at(-1)) > 1e3, 'euler is unstable at lambda dt = 3');
   const { parseModelText, printModelText } = await import('../assets/js/fastsim/text-model.js');
   const r = parseModelText('model m\n  netlist\n    P = probe(u=a, name=\'a\')\n  end\n  simulation tStop=1 dt=0.01 integration=rk4\nend\n');
   assert.ok(r.ok, JSON.stringify(r.errors)); assert.equal(r.model.simulation.integration, 'rk4');
@@ -77,7 +77,7 @@ test('multi-stage: sampled controller and stateless plant function in the loop (
   const { parseModelText } = await import('../assets/js/fastsim/text-model.js');
   const text = readFileSync(new URL('../experiments/fast-sim/examples/pendulum-observer.evlm', import.meta.url), 'utf8');
   for (const m of ['rk4', 'heun', 'rosenbrock']) {
-    const r = parseModelText(text.replace('method=predictive', `method=${m}`));
+    const r = parseModelText(text.replace('integration=predictive', `integration=${m}`));
     assert.ok(r.ok, JSON.stringify(r.errors));
     const res = await runModel(r.model, {}, { loader });
     assert.ok(Math.abs(res.signals.y.at(-1) - 0.5) < 0.01 && Math.abs(res.signals.th.at(-1) - Math.PI) < 0.01, `${m}: y=${res.signals.y.at(-1)}`);

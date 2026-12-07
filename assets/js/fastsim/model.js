@@ -542,7 +542,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   for (const b of blocks) {
     if (b.type === 'probe') record([String(b.comp.params.name || b.id)], b.inSig[0]);
     b.params = b.comp.params;
-    if (b.type === 'integrator' && String(b.params.method ?? '') === '') b.params = { ...b.params, method: sim.integration };   // no method on the block: follow simulation.integration
+    if (b.type === 'integrator') b.params = { ...b.params, method: sim.integration };   // the method is a simulation setting (simulation.integration), not a block parameter
     b.S0 = undefined;
     b.A = Array.isArray(b.params.args) ? b.params.args.map(toArgValue) : [];   // `args` do bloco script (avaliados pelo runner)
     if (b.type === 'script') {

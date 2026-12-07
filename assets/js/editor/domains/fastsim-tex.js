@@ -80,10 +80,11 @@ function ensure(doc, tex, size) {
   if (cache.has(key)) return;
   if (!pending.has(key)) {
     pending.set(key, renderLatexSvg(tex, {fontSize: size * MATH_SCALE, color: '#000000', document: doc}).then((r) => {
-      const svg = r.svg.cloneNode(true);
+      const svg = doc.importNode(new doc.defaultView.DOMParser().parseFromString(r.svg, 'image/svg+xml').documentElement, true);   // renderLatexSvg returns serialized SVG text
       for (const n of [svg, ...svg.querySelectorAll('*')]) for (const a of ['fill', 'stroke', 'color']) if (/^(#000000|#000|rgb\(0, ?0, ?0\)|black)$/i.test(n.getAttribute(a) ?? '')) n.setAttribute(a, 'currentColor');
+      for (const n of svg.querySelectorAll('path, rect, line')) if (n.getAttribute('fill') !== 'none') n.setAttribute('style', 'fill:currentColor;stroke:none');   // the symbol CSS paints paths with fill:none
       cache.set(key, {tpl: svg, w: r.width, h: r.height});
-    }).catch(() => { cache.set(key, {error: true}); }).finally(() => { pending.delete(key); flush(doc); setTimeout(() => flush(doc), 150); }));
+    }).catch((e) => { if (globalThis.__texDebug) console.log('TEXERR', tex, e?.message); cache.set(key, {error: true}); }).finally(() => { pending.delete(key); flush(doc); setTimeout(() => flush(doc), 150); }));
   }
   if (!flushers.has(doc) && typeof doc.defaultView?.MutationObserver === 'function') {   // placeholders attached after the math was ready
     flushers.add(doc);
