@@ -826,7 +826,8 @@ function wireInfo(wireId) {
     const byWire = new Map();
     for (const n of doc.nets()) {
       const pd = n.ports.map((p) => ({p, d: doc.ports(p.componentId).find((q) => q.id === p.portId), label: LABEL_TYPES.includes(doc.getComponent(p.componentId)?.type)}));
-      const domain = n.domain ?? pd[0]?.d?.domain ?? 'signal';
+      const real = pd.filter((x) => x.d && x.d.kind !== 'any');
+      const domain = n.domain ?? real[0]?.d?.domain ?? 'signal';
       const drv = domain === 'signal' ? pd.find((x) => x.d?.kind === 'signal-out' && !x.label)?.p : null;   // the real driver, not a `from` label
       const info = drv && !path.length ? sigInfo[drv.componentId + '.' + drv.portId] : null;
       for (const w of n.wires) byWire.set(w, {'data-dom': domain, ...(info ? {'data-sig': info.dtype, ...(info.width > 1 ? {'data-vec': '1'} : {})} : {})});

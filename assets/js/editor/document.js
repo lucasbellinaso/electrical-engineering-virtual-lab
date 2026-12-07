@@ -12,7 +12,8 @@ export const FORMAT_VERSION = 4;
  * label symbol got a one-grid lead between its pin and the flag (package.legacy[3].netlabel, same mechanism as v2 -> v3).
  */
 export const MIGRATABLE_VERSIONS = Object.freeze([1, 2, 3]);
-export const PORT_KINDS = Object.freeze(['electrical', 'signal-in', 'signal-out']);
+/** `any` = wildcard port of a net label: it adopts the kind/domain of whatever its net connects (never counted in kind, domain or driver rules). */
+export const PORT_KINDS = Object.freeze(['electrical', 'signal-in', 'signal-out', 'any']);
 export const ROTATIONS = Object.freeze([0, 90, 180, 270]);
 export const PARAM_TYPES = Object.freeze(['number', 'integer', 'string', 'boolean', 'enum']);
 
@@ -272,7 +273,9 @@ export function validateDomainPackage(pkg) {
       if (!own(types[a.type].params, k)) fail('invalid-package', `Pacote ${pkg.id}: alias "${name}": parâmetro desconhecido "${k}".`);
       checkParamValue(types[a.type].params[k], k, v, 'invalid-package');
     }
-    aliases[name] = Object.freeze({type: a.type, params: Object.freeze({...params})});
+    const portMap = a.portMap ?? {};
+    if (!isObj(portMap)) fail('invalid-package', `Pacote ${pkg.id}: alias "${name}": portMap deve ser objeto.`);
+    aliases[name] = Object.freeze({type: a.type, params: Object.freeze({...params}), ...(Object.keys(portMap).length ? {portMap: Object.freeze({...portMap})} : {})});
   }
   return {id: pkg.id, types, connectionRules: pkg.connectionRules, serialize: pkg.serialize, parse: pkg.parse,
     validateComponentName: pkg.validateComponentName, legacy: pkg.legacy, aliases};
@@ -341,6 +344,7 @@ export function transformPoint(offset, rotation, mirror, position) {
  */
 export function checkPortCompatibility(a, b) {
   const no = (code, reason) => ({ok: false, code, reason});
+  if (a.kind === 'any' || b.kind === 'any') return {ok: true};
   if (a.kind === 'electrical' && b.kind === 'electrical') {
     return a.domain === b.domain ? {ok: true}
       : no('domain-mismatch', `Portas elétricas de domínios diferentes (${a.domain} ≠ ${b.domain}); use um componente de interface.`);
@@ -355,7 +359,8 @@ export function checkPortCompatibility(a, b) {
 }
 
 /** Net-level rule applied to all ports of a (merged) net. */
-export function checkNetPorts(ports) {
+export function checkNetPorts(all) {
+  const ports = all.filter((p) => p.kind !== 'any');
   const kinds = new Set(ports.map((p) => p.kind === 'electrical' ? 'electrical' : 'signal'));
   if (kinds.size > 1) return {ok: false, code: 'kind-mismatch', reason: 'A rede mistura portas elétricas e de sinal.'};
   if (kinds.has('electrical')) {
@@ -537,7 +542,7 @@ export function computeNets(state, registry) {
   const co = coincidences(state, registry, comps), touched = new Set();
   {
     const kindOf = new Map();
-    for (const {c, ports} of comps) for (const p of ports) kindOf.set(`p:${c.id}.${p.id}`, p.kind === 'electrical' ? 'e' : 's');
+    for (const {c, ports} of comps) for (const p of ports) { if (p.kind !== 'any') kindOf.set(`p:${c.id}.${p.id}`, p.kind === 'electrical' ? 'e' : 's'); }
     const kinds = new Map();
     const kindsOf = (k) => { const r = find(k); if (!kinds.has(r)) { const set = new Set(); for (const [pk, kd] of kindOf) if (find(pk) === r) set.add(kd); kinds.set(r, set); } return kinds.get(r); };
     const tryUnion = (a, b) => {
@@ -562,7 +567,7 @@ export function computeNets(state, registry) {
   const rootOf = new Map([...byRoot].map(([r, n]) => [n, r]));
   for (const n of byRoot.values()) {
     if (!n.wires.length && !coRoots.has(rootOf.get(n))) continue;
-    const pd = n.ports.map((r) => desc.get(r.componentId).get(r.portId));
+    const pd = n.ports.map((r) => desc.get(r.componentId).get(r.portId)).filter((p) => p.kind !== 'any');
     const kinds = new Set(pd.map((p) => p.kind === 'electrical' ? 'electrical' : 'signal'));
     const labels = n.ports.filter((r) => labelComps.has(r.componentId)).map((r) => ({componentId: r.componentId, name: labelComps.get(r.componentId)}));
     nets.push({id: `N${nets.length + 1}`, ports: n.ports, wires: n.wires, junctions: n.junctions, labels,
@@ -629,7 +634,7 @@ export function validateState(state, registry) {
   const nets = computeNets(state, registry);
   for (const n of nets) {
     const r = checkNetPorts(n.ports.map((p) => nets._portDescriptors.get(p.componentId).get(p.portId)));
-    if (!r.ok) fail(r.code, `Rede ${n.id}: ${r.reason}`, {net: n.id});
+    if (!r.ok) fail(r.code, `Rede ${n.id}${n.labels.length ? ` (rótulo ${[...new Set(n.labels.map((l) => `"${l.name}"`))].join(', ')})` : ''}: ${r.reason}`, {net: n.id});
   }
   return state;
 }
@@ -864,13 +869,17 @@ function fillMissingParams(data, registry) {
 export function migrateAliases(data, registry) {
   if (!isObj(data) || !Array.isArray(data.components) || typeof registry.resolveAlias !== 'function') return data;
   let changed = false;
+  const remap = new Map();   // component id -> {oldPort: newPort} (aliases that rename ports)
   const components = data.components.map((c) => {
     const a = isObj(c) && typeof c.type === 'string' && !registry.hasType(c.type) ? registry.resolveAlias(c.type) : null;
     if (!a) return c;
     changed = true;
+    if (a.portMap) remap.set(c.id, a.portMap);
     return {...c, type: a.type, params: {...(isObj(c.params) ? c.params : {}), ...a.params}};
   });
-  return changed ? {...data, components} : data;
+  if (!changed) return data;
+  const fix = (e) => (isObj(e) && remap.has(e.componentId) && remap.get(e.componentId)[e.portId] ? {...e, portId: remap.get(e.componentId)[e.portId]} : e);
+  return {...data, components, ...(remap.size && Array.isArray(data.wires) ? {wires: data.wires.map((w) => (isObj(w) ? {...w, from: fix(w.from), to: fix(w.to)} : w))} : {})};
 }
 /** Parse (string or object), validate and build a document. Throws EditorError with explicit reasons. */
 export function fromJSON(input, registry) {

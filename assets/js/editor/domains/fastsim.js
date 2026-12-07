@@ -11,9 +11,9 @@
 // base type `port` + `portKind` for the simulator (normalizeComponent).
 export const FASTSIM_DOMAIN_ID = 'fastsim';
 export const SIGNAL_DOMAIN = 'signal';
-export const DOMAINS = Object.freeze({e: 'electrical', m: 'mechanical', th: 'thermal', in: SIGNAL_DOMAIN, out: SIGNAL_DOMAIN});
+export const DOMAINS = Object.freeze({e: 'electrical', m: 'mechanical', th: 'thermal', in: SIGNAL_DOMAIN, out: SIGNAL_DOMAIN, any: 'any'});
 
-const KIND = {e: 'electrical', m: 'electrical', th: 'electrical', in: 'signal-in', out: 'signal-out'};
+const KIND = {e: 'electrical', m: 'electrical', th: 'electrical', in: 'signal-in', out: 'signal-out', any: 'any'};
 const port = (k, id, x, y, label, relay) => ({id, kind: KIND[k], domain: DOMAINS[k], offset: {x, y}, ...(label ? {label} : {}), ...(relay ? {relay: true} : {})});
 /** Port list helper for signal blocks: inputs on the left (x=0), outputs on the right (x=W); centred when there is one on that side of a taller block. */
 function blockPorts(ins, outs, W, centre) {
@@ -53,17 +53,15 @@ const signsCount = (p) => { const t = p.signs; if (typeof t !== 'string' || !/^[
 const countOf = (p, k) => { const n = Number(p[k]); if (!Number.isInteger(n) || n < 1 || n > MAXN) throw new Error(`${k}: inteiro 1–${MAXN}`); return n; };
 const E2 = (n1 = 'p', n2 = 'n', k = 'e') => [port(k, n1, 0, 20), port(k, n2, 60, 20)];
 
-// ---- net labels (same name = same net, no wire needed; editor netLabel contract, names are case-sensitive) ----
-// Electrical labels join electrical pins; signal labels are goto/from: `goto` takes a signal from a driver, `from` gives it to any number of inputs.
-// Their ports are `relay` (not counted as drivers), and the labels are dropped from the simulation netlist (model.js). Keep electrical and signal
-// label names distinct (all labels share one name space). The label is drawn as a flag whose pin side is the wire side.
+// ---- net label (same name = same net, no wire needed; editor netLabel contract, names are case-sensitive) ----
+// ONE label for every kind of net (electrical, mechanical, thermal, signal): its pin is a wildcard (`any`) that takes the kind of the net it touches.
+// Labels with the same name join their nets; the editor refuses a wire or a name that would join different kinds/domains or two signal drivers, and
+// the simulation checks that every name is used at least twice (model.js). The label is drawn as a flag whose pin side is the wire side.
 const LABEL = {pattern: '^[A-Za-z_][A-Za-z0-9_]{0,23}$'};
-export const LABEL_TYPES = Object.freeze(['net_label', 'netlabel', 'th_label', 'goto', 'from']);
-def('net_label', {prefix: 'NL', cat: 'routing', W: 70, H: 20, ports: [port('e', 'p', 0, 10)], params: {name: txt('Vbus')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});
-def('netlabel', {prefix: 'NL', cat: 'routing', W: 70, H: 20, ports: [port('e', 'p', 0, 10)], params: {name: txt('Vbus')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});   // same as net_label (name of the SPICE editor's netlabel)
-def('th_label', {prefix: 'TL', cat: 'routing', W: 70, H: 20, ports: [port('th', 'p', 0, 10)], params: {name: txt('Tcase')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});
-def('goto', {prefix: 'GT', cat: 'routing', W: 70, H: 20, ports: [port('in', 'u', 0, 10, undefined, true)], params: {name: txt('sig1')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});
-def('from', {prefix: 'FRM', cat: 'routing', W: 70, H: 20, ports: [port('out', 'y', 70, 10, undefined, true)], params: {name: txt('sig1')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});
+export const LABEL_TYPES = Object.freeze(['label']);
+def('label', {prefix: 'NL', cat: 'routing', W: 70, H: 20, ports: [port('any', 'p', 0, 10)], params: {name: txt('Vbus')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});
+/** Former label types (one per kind): migrated on load to `label`; goto/from had their pin on `u`/`y`. */
+const LABEL_ALIASES = {net_label: {type: 'label'}, netlabel: {type: 'label'}, th_label: {type: 'label'}, goto: {type: 'label', portMap: {u: 'p'}}, from: {type: 'label', portMap: {y: 'p'}}};
 // ---- electrical ----
 def('ground', {prefix: 'GND', cat: 'electrical', W: 40, H: 30, ports: [port('e', 'p', 20, 0)]});
 def('resistor', {prefix: 'R', cat: 'electrical', ports: E2(), params: {R: num('1', 'Ω')}, val: ['R', 'Ω']});
@@ -253,5 +251,5 @@ function descriptor(type, s) {
 export const fastsimDomain = Object.freeze({
   id: FASTSIM_DOMAIN_ID,
   types: Object.freeze(Object.fromEntries(Object.entries(SPECS).map(([t, s]) => [t, descriptor(t, s)]))),
-  aliases: Object.freeze(Object.fromEntries(Object.entries(COUNT_ALIASES).map(([t, a]) => [t, Object.freeze({type: a.type, params: Object.freeze({...(a.params ?? {})})})]))),
+  aliases: Object.freeze(Object.fromEntries(Object.entries({...COUNT_ALIASES, ...LABEL_ALIASES}).map(([t, a]) => [t, Object.freeze({type: a.type, params: Object.freeze({...(a.params ?? {})}), ...(a.portMap ? {portMap: a.portMap} : {})})]))),
 });

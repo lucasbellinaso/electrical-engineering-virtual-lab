@@ -2,7 +2,7 @@
 :root{--fs-e:var(--blue,#1264a2);--fs-m:#2e7d32;--fs-th:#d9531e;--fs-sig:#5b6d79}
 [data-theme=dark]{--fs-m:#6fcf73;--fs-th:#ff8a57;--fs-sig:#9db0bc;--fs-code-string:#7fd49a;--fs-code-number:#f0a96a;--fs-code-fn:#c4a0f0}
 /* symbol decorations drawn by assets/js/editor/domains/fastsim-view.js */
-.fs-port{stroke:none}.fs-dom-electrical{fill:var(--fs-e)}.fs-dom-mechanical{fill:var(--fs-m)}.fs-dom-thermal{fill:var(--fs-th)}.fs-dom-signal{fill:var(--fs-sig)}
+.fs-port{stroke:none}.fs-dom-electrical{fill:var(--fs-e)}.fs-dom-mechanical{fill:var(--fs-m)}.fs-dom-thermal{fill:var(--fs-th)}.fs-dom-signal{fill:var(--fs-sig)}.fs-dom-any{fill:#8a8f98}
 .fs-arrow{fill:var(--fs-sig);stroke:none}.fs-fill{fill:currentColor;stroke:none}.fs-bar{fill:currentColor;fill-opacity:.12}.fs-thin{stroke-width:1}
 .fs-text{font-family:"Segoe UI",Arial,sans-serif}
 .fs-tex path,.fs-tex rect,.fs-tex line{fill:currentColor;stroke:none}

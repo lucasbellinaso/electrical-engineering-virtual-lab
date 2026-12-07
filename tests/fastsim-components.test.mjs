@@ -23,7 +23,7 @@ const peak = (a) => a.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
 test('cobertura: todo tipo simulável do SPICE tem equivalente simplificado no simulador rápido', () => {
   const equiv = {
     vsource: 'vdc', isource: 'idc', opamp_no_power: 'vcvs', n_channel_e_mosfet_transistor: 'mosfet', p_channel_e_mosfet_transistor: 'mosfet',
-    npn_bipolar_transistor: 'igbt', pnp_bipolar_transistor: 'igbt', switch: 'switch',
+    npn_bipolar_transistor: 'igbt', netlabel: 'label', pnp_bipolar_transistor: 'igbt', switch: 'switch',
   };
   const missing = simulatableTypes().map((d) => d.id).filter((id) => !fastsimDomain.types[id] && !fastsimDomain.types[equiv[id]]);
   assert.deepEqual(missing, []);

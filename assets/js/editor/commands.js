@@ -2,7 +2,7 @@
 // Every mutation goes through a command: a pure reducer (state) -> {state, result}. History keeps
 // immutable before/after snapshots (structurally shared), so undo restores the exact previous state.
 import {EditorError, ROTATIONS, checkComponentId, checkConnection, checkParamValue, checkPoint, nextId,
-  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup, descriptorPorts, componentPorts} from './document.js?v=1.1.139';
+  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup, descriptorPorts, componentPorts, computeNets, checkNetPorts} from './document.js?v=1.1.139';
 import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js?v=1.1.139';
 
 export const DEFAULT_LIMIT = 500;
@@ -431,6 +431,13 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
           for (const [k, v] of Object.entries(r.set ?? {})) { checkParamValue(d.params[k], k, v); params[k] = v; }
         }
         const next = mapComponents(s, new Set([id]), (x) => ({...x, params}));
+        if (d.netLabel?.param === name) {   // a label name joins nets: refuse a name that would mix kinds/domains or give a net two drivers
+          const nets = computeNets(next, registry);
+          for (const n of nets) {
+            const r = checkNetPorts(n.ports.map((p) => nets._portDescriptors.get(p.componentId).get(p.portId)));
+            if (!r.ok) fail(r.code, `Rótulo "${value}": ${r.reason}`, {name, value});
+          }
+        }
         if (!d.dynamicPorts) return {state: next, result: true};
         // parameter-dependent ports (descriptor.portsFor): wires on the ports that disappear are removed (junctions tidied), the others follow their (possibly moved) ports
         const before = descriptorPorts(d, c.params), after = new Map(descriptorPorts(d, params).map((p) => [p.id, p]));

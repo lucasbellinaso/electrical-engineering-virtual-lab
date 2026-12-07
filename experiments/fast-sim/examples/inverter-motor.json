@@ -880,7 +880,7 @@
       },
       {
         "id": "NL1",
-        "type": "net_label",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 380,
@@ -894,7 +894,7 @@
       },
       {
         "id": "NL2",
-        "type": "net_label",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 730,
@@ -908,7 +908,7 @@
       },
       {
         "id": "NL_va",
-        "type": "net_label",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 780,
@@ -921,8 +921,8 @@
         }
       },
       {
-        "id": "TL3",
-        "type": "th_label",
+        "id": "NL3",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 760,
@@ -931,13 +931,12 @@
         "rotation": 0,
         "mirror": false,
         "params": {
-          "name": "Tcase",
-          "measure": ""
+          "name": "Tcase"
         }
       },
       {
-        "id": "TL4",
-        "type": "th_label",
+        "id": "NL4",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 760,
@@ -946,13 +945,12 @@
         "rotation": 0,
         "mirror": false,
         "params": {
-          "name": "Tcase",
-          "measure": ""
+          "name": "Tcase"
         }
       },
       {
-        "id": "GT5",
-        "type": "goto",
+        "id": "NL5",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 940,
@@ -965,22 +963,22 @@
         }
       },
       {
-        "id": "FRM6",
-        "type": "from",
+        "id": "NL6",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
-          "x": 30,
+          "x": 100,
           "y": 470
         },
         "rotation": 0,
-        "mirror": false,
+        "mirror": true,
         "params": {
           "name": "ia"
         }
       },
       {
-        "id": "GT7",
-        "type": "goto",
+        "id": "NL7",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 330,
@@ -993,36 +991,36 @@
         }
       },
       {
-        "id": "FRM8",
-        "type": "from",
+        "id": "NL8",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
-          "x": 420,
+          "x": 490,
           "y": 220
         },
         "rotation": 0,
-        "mirror": false,
+        "mirror": true,
         "params": {
           "name": "ma"
         }
       },
       {
-        "id": "FRM9",
-        "type": "from",
+        "id": "NL9",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
-          "x": 420,
+          "x": 490,
           "y": 290
         },
         "rotation": 0,
-        "mirror": false,
+        "mirror": true,
         "params": {
           "name": "car"
         }
       },
       {
         "id": "NL10",
-        "type": "net_label",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 730,
@@ -1036,7 +1034,7 @@
       },
       {
         "id": "NL_vb",
-        "type": "net_label",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 780,
@@ -1049,8 +1047,8 @@
         }
       },
       {
-        "id": "TL11",
-        "type": "th_label",
+        "id": "NL11",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 760,
@@ -1059,13 +1057,12 @@
         "rotation": 0,
         "mirror": false,
         "params": {
-          "name": "Tcase",
-          "measure": ""
+          "name": "Tcase"
         }
       },
       {
-        "id": "TL12",
-        "type": "th_label",
+        "id": "NL12",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 760,
@@ -1074,13 +1071,12 @@
         "rotation": 0,
         "mirror": false,
         "params": {
-          "name": "Tcase",
-          "measure": ""
+          "name": "Tcase"
         }
       },
       {
-        "id": "GT13",
-        "type": "goto",
+        "id": "NL13",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 940,
@@ -1093,22 +1089,22 @@
         }
       },
       {
-        "id": "FRM14",
-        "type": "from",
+        "id": "NL14",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
-          "x": 30,
+          "x": 100,
           "y": 500
         },
         "rotation": 0,
-        "mirror": false,
+        "mirror": true,
         "params": {
           "name": "ib"
         }
       },
       {
-        "id": "GT15",
-        "type": "goto",
+        "id": "NL15",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 330,
@@ -1121,36 +1117,36 @@
         }
       },
       {
-        "id": "FRM16",
-        "type": "from",
+        "id": "NL16",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
-          "x": 420,
+          "x": 490,
           "y": 560
         },
         "rotation": 0,
-        "mirror": false,
+        "mirror": true,
         "params": {
           "name": "mb"
         }
       },
       {
-        "id": "FRM17",
-        "type": "from",
+        "id": "NL17",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
-          "x": 420,
+          "x": 490,
           "y": 630
         },
         "rotation": 0,
-        "mirror": false,
+        "mirror": true,
         "params": {
           "name": "car"
         }
       },
       {
         "id": "NL18",
-        "type": "net_label",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 730,
@@ -1163,8 +1159,8 @@
         }
       },
       {
-        "id": "TL19",
-        "type": "th_label",
+        "id": "NL19",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 760,
@@ -1173,13 +1169,12 @@
         "rotation": 0,
         "mirror": false,
         "params": {
-          "name": "Tcase",
-          "measure": ""
+          "name": "Tcase"
         }
       },
       {
-        "id": "TL20",
-        "type": "th_label",
+        "id": "NL20",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 760,
@@ -1188,13 +1183,12 @@
         "rotation": 0,
         "mirror": false,
         "params": {
-          "name": "Tcase",
-          "measure": ""
+          "name": "Tcase"
         }
       },
       {
-        "id": "GT21",
-        "type": "goto",
+        "id": "NL21",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 940,
@@ -1207,22 +1201,22 @@
         }
       },
       {
-        "id": "FRM22",
-        "type": "from",
+        "id": "NL22",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
-          "x": 30,
+          "x": 100,
           "y": 530
         },
         "rotation": 0,
-        "mirror": false,
+        "mirror": true,
         "params": {
           "name": "ic"
         }
       },
       {
-        "id": "GT23",
-        "type": "goto",
+        "id": "NL23",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 330,
@@ -1235,36 +1229,36 @@
         }
       },
       {
-        "id": "FRM24",
-        "type": "from",
+        "id": "NL24",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
-          "x": 420,
+          "x": 490,
           "y": 900
         },
         "rotation": 0,
-        "mirror": false,
+        "mirror": true,
         "params": {
           "name": "mc"
         }
       },
       {
-        "id": "FRM25",
-        "type": "from",
+        "id": "NL25",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
-          "x": 420,
+          "x": 490,
           "y": 970
         },
         "rotation": 0,
-        "mirror": false,
+        "mirror": true,
         "params": {
           "name": "car"
         }
       },
       {
         "id": "NL26",
-        "type": "net_label",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 860,
@@ -1278,7 +1272,7 @@
       },
       {
         "id": "NL27",
-        "type": "net_label",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 960,
@@ -1291,8 +1285,8 @@
         }
       },
       {
-        "id": "GT28",
-        "type": "goto",
+        "id": "NL28",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 140,
@@ -1306,7 +1300,7 @@
       },
       {
         "id": "TL_hs",
-        "type": "th_label",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 880,
@@ -1315,13 +1309,12 @@
         "rotation": 0,
         "mirror": false,
         "params": {
-          "name": "Tcase",
-          "measure": ""
+          "name": "Tcase"
         }
       },
       {
-        "id": "GT29",
-        "type": "goto",
+        "id": "NL29",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
           "x": 1570,
@@ -1334,15 +1327,15 @@
         }
       },
       {
-        "id": "FRM30",
-        "type": "from",
+        "id": "NL30",
+        "type": "label",
         "domainId": "fastsim",
         "position": {
-          "x": 30,
+          "x": 100,
           "y": 560
         },
         "rotation": 0,
-        "mirror": false,
+        "mirror": true,
         "params": {
           "name": "wm"
         }
@@ -1613,7 +1606,7 @@
           "portId": "j"
         },
         "to": {
-          "componentId": "TL3",
+          "componentId": "NL3",
           "portId": "p"
         },
         "vertices": []
@@ -1625,7 +1618,7 @@
           "portId": "j"
         },
         "to": {
-          "componentId": "TL4",
+          "componentId": "NL4",
           "portId": "p"
         },
         "vertices": []
@@ -1715,8 +1708,8 @@
           "portId": "i"
         },
         "to": {
-          "componentId": "GT5",
-          "portId": "u"
+          "componentId": "NL5",
+          "portId": "p"
         },
         "vertices": [
           {
@@ -1732,8 +1725,8 @@
           "portId": "u1"
         },
         "to": {
-          "componentId": "FRM6",
-          "portId": "y"
+          "componentId": "NL6",
+          "portId": "p"
         },
         "vertices": [
           {
@@ -1753,8 +1746,8 @@
           "portId": "y1"
         },
         "to": {
-          "componentId": "GT7",
-          "portId": "u"
+          "componentId": "NL7",
+          "portId": "p"
         },
         "vertices": [
           {
@@ -1774,8 +1767,8 @@
           "portId": "m"
         },
         "to": {
-          "componentId": "FRM8",
-          "portId": "y"
+          "componentId": "NL8",
+          "portId": "p"
         },
         "vertices": [
           {
@@ -1795,8 +1788,8 @@
           "portId": "c"
         },
         "to": {
-          "componentId": "FRM9",
-          "portId": "y"
+          "componentId": "NL9",
+          "portId": "p"
         },
         "vertices": [
           {
@@ -1904,7 +1897,7 @@
           "portId": "j"
         },
         "to": {
-          "componentId": "TL11",
+          "componentId": "NL11",
           "portId": "p"
         },
         "vertices": []
@@ -1916,7 +1909,7 @@
           "portId": "j"
         },
         "to": {
-          "componentId": "TL12",
+          "componentId": "NL12",
           "portId": "p"
         },
         "vertices": []
@@ -2006,8 +1999,8 @@
           "portId": "i"
         },
         "to": {
-          "componentId": "GT13",
-          "portId": "u"
+          "componentId": "NL13",
+          "portId": "p"
         },
         "vertices": [
           {
@@ -2023,8 +2016,8 @@
           "portId": "u2"
         },
         "to": {
-          "componentId": "FRM14",
-          "portId": "y"
+          "componentId": "NL14",
+          "portId": "p"
         },
         "vertices": [
           {
@@ -2044,8 +2037,8 @@
           "portId": "y2"
         },
         "to": {
-          "componentId": "GT15",
-          "portId": "u"
+          "componentId": "NL15",
+          "portId": "p"
         },
         "vertices": [
           {
@@ -2065,8 +2058,8 @@
           "portId": "m"
         },
         "to": {
-          "componentId": "FRM16",
-          "portId": "y"
+          "componentId": "NL16",
+          "portId": "p"
         },
         "vertices": [
           {
@@ -2086,8 +2079,8 @@
           "portId": "c"
         },
         "to": {
-          "componentId": "FRM17",
-          "portId": "y"
+          "componentId": "NL17",
+          "portId": "p"
         },
         "vertices": [
           {
@@ -2169,7 +2162,7 @@
           "portId": "j"
         },
         "to": {
-          "componentId": "TL19",
+          "componentId": "NL19",
           "portId": "p"
         },
         "vertices": []
@@ -2181,7 +2174,7 @@
           "portId": "j"
         },
         "to": {
-          "componentId": "TL20",
+          "componentId": "NL20",
           "portId": "p"
         },
         "vertices": []
@@ -2271,8 +2264,8 @@
           "portId": "i"
         },
         "to": {
-          "componentId": "GT21",
-          "portId": "u"
+          "componentId": "NL21",
+          "portId": "p"
         },
         "vertices": [
           {
@@ -2288,8 +2281,8 @@
           "portId": "u3"
         },
         "to": {
-          "componentId": "FRM22",
-          "portId": "y"
+          "componentId": "NL22",
+          "portId": "p"
         },
         "vertices": [
           {
@@ -2309,8 +2302,8 @@
           "portId": "y3"
         },
         "to": {
-          "componentId": "GT23",
-          "portId": "u"
+          "componentId": "NL23",
+          "portId": "p"
         },
         "vertices": [
           {
@@ -2330,8 +2323,8 @@
           "portId": "m"
         },
         "to": {
-          "componentId": "FRM24",
-          "portId": "y"
+          "componentId": "NL24",
+          "portId": "p"
         },
         "vertices": [
           {
@@ -2351,8 +2344,8 @@
           "portId": "c"
         },
         "to": {
-          "componentId": "FRM25",
-          "portId": "y"
+          "componentId": "NL25",
+          "portId": "p"
         },
         "vertices": [
           {
@@ -2396,8 +2389,8 @@
           "portId": "y"
         },
         "to": {
-          "componentId": "GT28",
-          "portId": "u"
+          "componentId": "NL28",
+          "portId": "p"
         },
         "vertices": []
       },
@@ -2572,8 +2565,8 @@
           "portId": "w"
         },
         "to": {
-          "componentId": "GT29",
-          "portId": "u"
+          "componentId": "NL29",
+          "portId": "p"
         },
         "vertices": []
       },
@@ -2584,8 +2577,8 @@
           "portId": "u4"
         },
         "to": {
-          "componentId": "FRM30",
-          "portId": "y"
+          "componentId": "NL30",
+          "portId": "p"
         },
         "vertices": [
           {
@@ -2707,10 +2700,7 @@
         "K": 1,
         "RMP": 1,
         "SAT": 1,
-        "NL": 27,
-        "TL": 20,
-        "GT": 29,
-        "FRM": 30
+        "NL": 30
       },
       "wire": 82,
       "junction": 9

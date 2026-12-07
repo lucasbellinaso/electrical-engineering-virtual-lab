@@ -370,3 +370,5 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 [data-theme=dark] .eev-wire[data-sig=real]{color:#7fb0ff}[data-theme=dark] .eev-wire[data-sig=bool]{color:#cf9bef}[data-theme=dark] .eev-wire[data-sig=int]{color:#f0c060}[data-theme=dark] .eev-wire[data-sig=complex]{color:#5fd6c8}
 .eev-wire[data-vec]{stroke-width:3.2}
 .eev-wire.eev-selected[data-dom],.eev-wire.eev-selected[data-sig]{color:var(--blue)}.eev-wire.eev-selected[data-vec]{stroke-width:4}
+
+.eev-refused-bg{fill:#fff;stroke:#ba3535;stroke-width:1.5}.eev-refused-x{stroke:#ba3535;stroke-width:2.4;stroke-linecap:round;fill:none}.eev-refused{pointer-events:all}
