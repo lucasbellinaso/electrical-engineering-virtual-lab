@@ -90,3 +90,12 @@ test('a bundle of signals carries signals; a label can name the bundle net', () 
   const nl = toNetlist({ diagram: fromJSON(d, reg).toJSON() }, reg), net = (id, p) => nl.components.find((c) => c.id === id).ports[p];
   assert.equal(net('C1', 'y'), net('P1', 'u')); assert.equal(net('C2', 'y'), net('P2', 'u'));
 });
+
+test('submodel connection: one `port` type with portKind; the old port_* types open as it with the same pins', () => {
+  const d = build([['R', 'resistor', 0, 0], ['PE', 'port', 200, 0, { name: 'a', portKind: 'e' }], ['PI', 'port', 200, 100, { name: 'u', portKind: 'in' }], ['PO', 'port', 200, 200, { name: 'y', portKind: 'out' }]]);
+  const pins = (k) => componentPorts(reg, { type: 'port', params: { name: 'x', portKind: k } }).map((p) => `${p.id}:${p.kind}:${p.domain}`);
+  assert.deepEqual([pins('e'), pins('m'), pins('th'), pins('in'), pins('out')], [['p:electrical:electrical'], ['p:electrical:mechanical'], ['p:electrical:thermal'], ['y:signal-out:signal'], ['u:signal-in:signal']]);
+  d.components[1] = { ...d.components[1], type: 'port_e', params: { name: 'a' } }; d.components[2] = { ...d.components[2], type: 'port_in', params: { name: 'u' } };
+  const r = fromJSON(d, reg).toJSON();
+  assert.deepEqual(r.components.slice(1).map((c) => [c.type, c.params.portKind]), [['port', 'e'], ['port', 'in'], ['port', 'out']]);
+});

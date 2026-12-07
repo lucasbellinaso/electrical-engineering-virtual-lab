@@ -15,7 +15,7 @@ const SEED = { sources: 2, electrical: 1 };
 export const isGroundType = (t) => Object.values(GROUND_TYPES).includes(t);
 
 /** Canonical netlist component (`port` + portKind) -> editor component description. */
-const toEditorComponent = (c) => (c.type === 'port' ? { id: c.id, type: `port_${c.params?.portKind ?? 'e'}`, params: { name: String(c.params?.name ?? '') }, ports: c.ports } : { id: c.id, type: c.type, params: c.params ?? {}, ports: c.ports ?? {} });
+const toEditorComponent = (c) => (c.type === 'port' ? { id: c.id, type: 'port', params: { name: String(c.params?.name ?? ''), portKind: c.params?.portKind ?? 'e' }, ports: c.ports } : { id: c.id, type: c.type, params: c.params ?? {}, ports: c.ports ?? {} });
 
 /**
  * Editor document that restores the wiring of a text model (`wiring` section) on top of its netlist and `layout`; null when the layout does

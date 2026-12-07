@@ -211,7 +211,7 @@ export function newSubmodel(name) {
 
 /* ----------------------------- submodelo a partir da seleção ----------------------------- */
 const IDENT_RE = /(?<![\w.])[A-Za-z_]\w*/g;
-const PORT_COMP = { e: ['port_e', 'PE'], m: ['port_m', 'PM'], th: ['port_th', 'PH'], in: ['port_in', 'PI'], out: ['port_out', 'PO'] };
+const PORT_COMP = { e: 'PE', m: 'PM', th: 'PH', in: 'PI', out: 'PO' };
 
 /**
  * Move os componentes selecionados de `diagram` para um novo submodelo `key` e os substitui por uma instância, preservando a conectividade.
@@ -291,20 +291,20 @@ export function extractSubmodel({ diagram, selection, key, parent = {}, submodel
     return { name: names[i], dir, x };
   });
   for (const pd of portDefs) {
-    const [type, prefix] = PORT_COMP[pd.dir], t = regOld.hasType(type) ? regOld.getType(type) : createFastsimRegistry().getType(type);
-    const id = newId(prefix), pinOff = t.ports[0].offset;
+    const prefix = PORT_COMP[pd.dir], type = 'port', t = (regOld.hasType(type) ? regOld : createFastsimRegistry()).getType(type), params = { name: pd.name, portKind: pd.dir };
+    const pinPorts = componentPorts(regOld, { type, params }), id = newId(prefix), pinOff = pinPorts[0].offset;
     const onRight = pd.dir === 'out';
     // pino do componente de porta no lado de fora do circuito: esquerda (entradas e físicas, espelhadas) ou direita (saídas)
     const mirror = !onRight && pinOff.x === 0;
     const pos = onRight ? { x: snap(maxX) + 80, y: rightY } : { x: snap(minX) - 80 + (pinOff.x === 0 ? 0 : -pinOff.x), y: leftY };
     if (onRight) rightY += 40; else leftY += 40;
-    const comp = { id, type, domainId: t.domainId, position: pos, rotation: 0, mirror, params: { name: pd.name } };
+    const comp = { id, type, domainId: t.domainId, position: pos, rotation: 0, mirror, params };
     subComps.push(comp);
     const pin = transformPoint(pinOff, 0, mirror, pos);
-    pd.compId = id; pd.pinPort = t.ports[0].id;
+    pd.compId = id; pd.pinPort = pinPorts[0].id;
     for (const r of pd.x.ins) {
       const q = posOf(r);
-      subWires.push(newWire({ componentId: id, portId: t.ports[0].id }, { componentId: r.componentId, portId: r.portId }, pin, q.position));
+      subWires.push(newWire({ componentId: id, portId: pinPorts[0].id }, { componentId: r.componentId, portId: r.portId }, pin, q.position));
     }
   }
   const external = { ports: [], symbol: {} };
