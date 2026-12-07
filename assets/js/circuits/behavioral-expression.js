@@ -10,7 +10,7 @@ const finite=(x,what)=>{if(typeof x!=='number'||!Number.isFinite(x))throw new Ra
 const numberPattern=/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[a-z]*/i;
 const identPattern=/^[a-z_][a-z0-9_.$]*/i;
 const nodePattern=/^[a-z0-9_.$:+-]+$/i;
-const funcs={if:3,limit:3,pwr:2};
+const funcs={if:3,limit:3,pwr:2,abs:1,sgn:1};
 
 /** Parse a restricted expression. `parameters` are compile-time constants, not node voltages. */
 export function parseBehavioralExpression(source,{temperatureC=27,parameters={}}={}){
@@ -52,6 +52,12 @@ export function parseBehavioralExpression(source,{temperatureC=27,parameters={}}
       if(name==='v'){
         const a=voltageNode(),b=take(',')?voltageNode():'0';if(!take(')'))fail('Expected )');
         return {type:'voltage',a,b};
+      }
+      if(name==='table'){
+        const args=[];if(!take(')')){do{args.push(expression());}while(take(','));if(!take(')'))fail('Expected )');}
+        if(args.length<5||args.length%2!==1)fail('TABLE expects an input and at least two x/y pairs');
+        if(args.length>129)fail('TABLE exceeds 64 x/y pairs');
+        return {type:'table',args};
       }
       if(!Object.hasOwn(funcs,name))fail(`Unsupported function ${name}`);
       const args=[];if(!take(')')){do{args.push(expression());}while(take(','));if(!take(')'))fail('Expected )');}
@@ -109,8 +115,27 @@ export function parseBehavioralExpression(source,{temperatureC=27,parameters={}}
       if(n.type==='call'){
         if(n.name==='if'){const a=ev(n.args[0]);return ev(n.args[a.value!==0?1:2]);}
         if(n.name==='pwr')return pow(ev(n.args[0]),ev(n.args[1]),true);
+        if(n.name==='abs'||n.name==='sgn'){
+          const a=ev(n.args[0]);
+          if(n.name==='sgn')return make(Math.sign(a.value));
+          return make(Math.abs(a.value),combine(a,make(0),Math.sign(a.value),0));
+        }
         const middle=n.args.map(ev).sort((a,b)=>a.value-b.value)[1];
         return middle;
+      }
+      if(n.type==='table'){
+        const x=ev(n.args[0]),points=[];
+        for(let i=1;i<n.args.length;i+=2){
+          const px=ev(n.args[i]),py=ev(n.args[i+1]);
+          if(px.derivatives.size||py.derivatives.size)throw new SyntaxError('TABLE breakpoints and values must be constants');
+          if(points.length&&!(px.value>points.at(-1)[0]))throw new RangeError('TABLE x breakpoints must be strictly increasing');
+          points.push([px.value,py.value]);
+        }
+        if(x.value<=points[0][0])return make(points[0][1]);
+        if(x.value>=points.at(-1)[0])return make(points.at(-1)[1]);
+        let i=1;while(i<points.length&&x.value>points[i][0])i++;
+        const [x0,y0]=points[i-1],[x1,y1]=points[i],slope=(y1-y0)/(x1-x0);
+        return make(y0+(x.value-x0)*slope,combine(x,make(0),slope,0));
       }
       const a=ev(n.left);
       if(n.op==='&'&&a.value===0)return make(0);

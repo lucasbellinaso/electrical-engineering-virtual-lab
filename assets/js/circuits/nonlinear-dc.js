@@ -70,8 +70,8 @@ export function solveNonlinearDC(input,options={}){
   let fact=null; // defer numeric factorization until behavioral Jacobians have been stamped
   const diodes=parsed.diodes.map(d=>{
     const p=nodeIndex.get(d.anode)??-1,n=nodeIndex.get(d.cathode)??-1;
-    const bv=d.bv??0,ibv=d.ibv??DIODE_DEFAULTS.ibv,par={Is:d.Is,n:d.n,isr:d.isr??0,nr:d.nr??DIODE_DEFAULTS.nr,Vt:DIODE_DEFAULTS.Vt,gmin:opt.gmin,bv,ibv};
-    const k={name:d.name,p,n,par,nVt:d.n*DIODE_DEFAULTS.Vt,vcrit:junctionVcrit(d.Is,d.n,DIODE_DEFAULTS.Vt),bv,vcritRev:bv>0?junctionVcrit(ibv,d.n,DIODE_DEFAULTS.Vt):undefined,
+    const bv=d.bv??0,ibv=d.ibv??DIODE_DEFAULTS.ibv,nbv=d.nbv??DIODE_DEFAULTS.nbv,par={Is:d.Is,n:d.n,isr:d.isr??0,nr:d.nr??DIODE_DEFAULTS.nr,Vt:DIODE_DEFAULTS.Vt,gmin:opt.gmin,bv,ibv,nbv};
+    const k={name:d.name,p,n,par,nVt:d.n*DIODE_DEFAULTS.Vt,nBVt:nbv*DIODE_DEFAULTS.Vt,vcrit:junctionVcrit(d.Is,d.n,DIODE_DEFAULTS.Vt),bv,vcritRev:bv>0?junctionVcrit(ibv,nbv,DIODE_DEFAULTS.Vt):undefined,
       pp:p>=0?find(G,p,p):-1,nn:n>=0?find(G,n,n):-1,pn:p>=0&&n>=0?find(G,n,p):-1,np:p>=0&&n>=0?find(G,p,n):-1};
     // remove the 1 S placeholder resistor stamp from the linear base values
     if(k.pp>=0)base[k.pp]-=1;if(k.nn>=0)base[k.nn]-=1;if(k.pn>=0)base[k.pn]+=1;if(k.np>=0)base[k.np]+=1;
@@ -111,6 +111,11 @@ export function solveNonlinearDC(input,options={}){
     return {name:w.name,p,n,cp,cn,par:{...w},pp:at(p,p),pn:at(p,n),np:at(n,p),nn:at(n,n),pcp:at(p,cp),pcn:at(p,cn),ncp:at(n,cp),ncn:at(n,cn)};
   });
   const behaviorals=behavioral.map(source=>({...source,p:idx(source.p===-1?'0':linear.nodes[source.p]),n:idx(source.n===-1?'0':linear.nodes[source.n])}));
+  // Behavioral macromodels often have multiple nonlinear branches and fail a
+  // zero-bias Newton start even when the operating point is well behaved.
+  // Use the existing homotopy as a fallback by default for these sources;
+  // callers can still explicitly disable it with `sourceStepping: false`.
+  if(!Object.hasOwn(options,'sourceStepping'))opt.sourceStepping=behaviorals.length>0;
   const behaviorState=x=>behaviorals.map(source=>({source,...source.ast.evaluate(name=>{const i=idx(name);return i<0?0:x[i];})}));
   const volt=(x,i)=>i<0?0:x[i];
   const values=new Float64Array(base.length),rhs=new Float64Array(size);

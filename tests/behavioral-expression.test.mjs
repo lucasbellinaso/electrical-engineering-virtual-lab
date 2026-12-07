@@ -42,6 +42,23 @@ test('LIMIT differentiates active value and moving bounds',()=>{
   near(evaluate('LIMIT(-1,5,0)').value,0);
 });
 
+test('ABS and SGN follow SPICE values and define a zero derivative at their discontinuities',()=>{
+  for(const [x,absValue,sign] of [[-2,2,-1],[0,0,0],[3,3,1]]){
+    const a=parse('ABS(V(x))').evaluate(()=>x),s=parse('SGN(V(x))').evaluate(()=>x);
+    near(a.value,absValue);near(a.derivatives.get('x'),Math.sign(x));
+    near(s.value,sign);near(s.derivatives.get('x'),0);
+  }
+});
+
+test('TABLE clamps outside its range, linearly interpolates inside, and supplies the local slope',()=>{
+  const f=parse('TABLE(V(x),-1,-2,0,0,2,1)');
+  for(const [x,value,slope] of [[-3,-2,0],[-1,-2,0],[-.5,-1,2],[0,0,2],[1,.5,.5],[2,1,0],[3,1,0]]){
+    const r=f.evaluate(()=>x);near(r.value,value);near(r.derivatives.get('x'),slope);
+  }
+  assert.throws(()=>parse('TABLE(V(x),0,0,0,1)').evaluate(()=>0),/strictly increasing/i);
+  assert.throws(()=>parse('TABLE(V(x),0,0,V(y),1)').evaluate(()=>0),/constants/i);
+});
+
 test('derivatives agree with central differences for multivariable expressions',()=>{
   const source='LIMIT((V(a,b)*V(c)+PWR(V(b),2))/(2+V(c)),V(lo),V(hi))';
   const f=parse(source),v={a:2.3,b:-0.7,c:1.4,lo:-10,hi:10},r=f.evaluate(n=>v[n]);

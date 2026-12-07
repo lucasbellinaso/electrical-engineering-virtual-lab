@@ -20,6 +20,11 @@ test('diode + RC: after the source steps to 0 the reverse-biased diode lets the 
   assert.ok(rel(vB,vA*Math.exp(-1e-3/(R*Cc)))<3e-3);
   assert.equal(r.initial,'dc-op');
 });
+test('LTspice VP metadata is accepted for DC and rejected where soft recovery physics is not implemented',()=>{
+  const deck=`vp\nV1 in 0 PULSE(0 1 1u 10n 10n 2u 4u)\nR1 in out 1k\nD1 out 0 dm\n.model dm D(IS=1e-14 TT=5n VP=.5 VPK=30 IAVE=.1 MFG=Diotec TYPE=Schottky)\n.tran 20n 4u\n.end`;
+  assert.throws(()=>solveNonlinearTransient(deck),e=>e.code==='NETLIST_UNSUPPORTED'&&/soft reverse recovery/.test(e.message));
+  assert.throws(()=>solveSmallSignalAC(deck.replace('PULSE(0 1 1u 10n 10n 2u 4u)','1').replace('.tran 20n 4u','.ac dec 5 1k 10Meg')),e=>e.code==='NETLIST_UNSUPPORTED'&&/soft reverse recovery/.test(e.message));
+});
 
 test('behavioral G transient source integrates through the capacitor history',()=>{
   const r=solveNonlinearTransient(`behavioral G transient
