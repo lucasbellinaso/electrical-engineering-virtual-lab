@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102e4a">
+  <title>ADC: Sampling and quantization · EEVL</title>
+  <link rel="icon" href="../../../assets/branding/favicon.svg">
+  <link rel="manifest" href="../../../manifest.json">
+  <link rel="stylesheet" href="../../../assets/css/main.css">
+  <link rel="stylesheet" href="../../../assets/vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./ui.js"></script>
+  <script type="module" src="../../../assets/js/simulator-authors.js"></script>
+</head>
+<body>
+<a class="skip" href="#main" data-i18n="skip">Skip to content</a>
+<header class="sim-header">
+  <a class="brand" href="../../../index.html">
+    <img src="../../../assets/branding/logo-icon.svg" width="36" height="36" alt="">
+    <span>EEVL</span>
+  </a>
+  <a class="back" href="../../../index.html#catalog" data-i18n="back">← Back to the catalog</a>
+  <div class="preferences">
+    <select id="language" data-i18n-aria="language" aria-label="Language"></select>
+    <select id="theme" data-i18n-aria="theme" aria-label="Theme">
+      <option value="auto" data-i18n="auto">Auto</option>
+      <option value="light" data-i18n="light">Light</option>
+      <option value="dark" data-i18n="dark">Dark</option>
+    </select>
+  </div>
+</header>
+
+<main id="main" tabindex="-1" class="sim-wrapper adc-app">
+  <div class="eyebrow" data-m="eyebrow">EEVL / DIGITAL SIGNAL PROCESSING / v1.0.0</div>
+  <h1 data-m="title">ADC: Sampling and quantization</h1>
+  <p class="simulator-authors" data-simulator-id="adc-sampling-quantization" hidden></p>
+  <p class="intro" data-m="intro"></p>
+
+  <div class="experiments" role="group" data-m-aria="experiments">
+    <button type="button" data-preset="nyquist" data-m="expNyquist"></button>
+    <button type="button" data-preset="aliasing" data-m="expAliasing"></button>
+    <button type="button" data-preset="coarse" data-m="expCoarse"></button>
+    <button type="button" data-preset="clipping" data-m="expClipping"></button>
+    <button type="button" data-preset="antialiasing" data-m="expAntiAliasing"></button>
+  </div>
+
+  <details class="prediction">
+    <summary data-m="predict"></summary>
+    <p id="prediction"></p>
+  </details>
+
+  <div class="adc-layout">
+    <section class="panel controls" aria-labelledby="parameters-title">
+      <h2 id="parameters-title" data-m="parameters"></h2>
+      <form id="parameters">
+        <fieldset class="choice-group">
+          <legend data-m="waveformLegend"></legend>
+          <label class="choice-pill" for="wf-sine">
+            <input id="wf-sine" type="radio" name="waveform" value="sine" checked>
+            <span data-m="wfSine"></span>
+          </label>
+          <label class="choice-pill" for="wf-two-tone">
+            <input id="wf-two-tone" type="radio" name="waveform" value="two-tone">
+            <span data-m="wfTwoTone"></span>
+          </label>
+          <label class="choice-pill" for="wf-triangle">
+            <input id="wf-triangle" type="radio" name="waveform" value="triangle">
+            <span data-m="wfTriangle"></span>
+          </label>
+          <label class="choice-pill" for="wf-sawtooth">
+            <input id="wf-sawtooth" type="radio" name="waveform" value="sawtooth">
+            <span data-m="wfSawtooth"></span>
+          </label>
+        </fieldset>
+
+        <div class="field-row">
+          <div class="field-group">
+            <label for="amp-input"><span data-m="amplitudeLabel"></span></label>
+            <input id="amp-input" name="amplitude" type="number" min="0.05" max="20" step="0.1" required value="2.5">
+            <input id="amp-slider" type="range" min="0.1" max="10" step="0.1" value="2.5" aria-label="Amplitude">
+          </div>
+          <div class="field-group">
+            <label for="freq-input"><span data-m="frequencyLabel"></span></label>
+            <input id="freq-input" name="frequency" type="number" min="1" max="50000" step="5" required value="100">
+            <input id="freq-slider" type="range" min="10" max="2000" step="10" value="100" aria-label="Frequency">
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field-group">
+            <label for="phase-input"><span data-m="phaseLabel"></span></label>
+            <input id="phase-input" name="phaseDeg" type="number" min="-360" max="360" step="5" required value="0">
+          </div>
+          <div class="field-group">
+            <label for="dc-input"><span data-m="dcOffsetLabel"></span></label>
+            <input id="dc-input" name="dcOffset" type="number" min="-15" max="15" step="0.1" required value="0">
+          </div>
+        </div>
+
+        <div id="two-tone-fields" class="field-row" hidden>
+          <div class="field-group">
+            <label for="amp2-input"><span data-m="amplitude2Label"></span></label>
+            <input id="amp2-input" name="amplitude2" type="number" min="0" max="20" step="0.1" value="1.0">
+          </div>
+          <div class="field-group">
+            <label for="freq2-input"><span data-m="frequency2Label"></span></label>
+            <input id="freq2-input" name="frequency2" type="number" min="1" max="50000" step="5" value="420">
+          </div>
+        </div>
+
+        <fieldset class="choice-group">
+          <legend data-m="samplingLegend"></legend>
+          <div class="field-row">
+            <div class="field-group">
+              <label for="fs-input"><span data-m="sampleRateLabel"></span></label>
+              <input id="fs-input" name="sampleRate" type="number" min="10" max="200000" step="10" required value="1000">
+              <input id="fs-slider" type="range" min="100" max="5000" step="20" value="1000" aria-label="Sampling rate">
+            </div>
+            <div class="field-group">
+              <label for="dur-input"><span data-m="durationLabel"></span></label>
+              <input id="dur-input" name="durationMs" type="number" min="1" max="1000" step="1" required value="30">
+            </div>
+          </div>
+
+          <label class="checkbox-row" for="aaf-check">
+            <input id="aaf-check" name="antiAliasing" type="checkbox">
+            <span data-m="antiAliasingLabel"></span>
+          </label>
+
+          <div id="aaf-cutoff-group" class="field-group" hidden>
+            <label for="cutoff-input"><span data-m="cutoffLabel"></span></label>
+            <input id="cutoff-input" name="cutoffHz" type="number" min="1" max="100000" step="10" value="400">
+          </div>
+
+          <div class="sub-choices">
+            <span class="sub-label" data-m="reconLabel"></span>
+            <label class="choice-pill" for="rec-zoh">
+              <input id="rec-zoh" type="radio" name="reconstruction" value="zoh" checked>
+              <span data-m="reconZoh"></span>
+            </label>
+            <label class="choice-pill" for="rec-sinc">
+              <input id="rec-sinc" type="radio" name="reconstruction" value="sinc">
+              <span data-m="reconSinc"></span>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="choice-group">
+          <legend data-m="quantizerLegend"></legend>
+          <div class="field-group">
+            <label for="bits-input"><span data-m="bitsLabel"></span></label>
+            <input id="bits-input" name="bits" type="number" min="1" max="12" step="1" required value="4">
+            <input id="bits-slider" type="range" min="1" max="12" step="1" value="4" aria-label="Resolution bits">
+          </div>
+
+          <div class="field-row">
+            <div class="field-group">
+              <label for="vmin-input"><span data-m="vMinLabel"></span></label>
+              <input id="vmin-input" name="vMin" type="number" min="-20" max="20" step="0.1" required value="-3.3">
+            </div>
+            <div class="field-group">
+              <label for="vmax-input"><span data-m="vMaxLabel"></span></label>
+              <input id="vmax-input" name="vMax" type="number" min="-20" max="20" step="0.1" required value="3.3">
+            </div>
+          </div>
+
+          <div class="sub-choices">
+            <span class="sub-label" data-m="quantizerTypeLabel"></span>
+            <label class="choice-pill" for="qt-midtread">
+              <input id="qt-midtread" type="radio" name="quantizerType" value="mid-tread" checked>
+              <span data-m="qMidTread"></span>
+            </label>
+            <label class="choice-pill" for="qt-midrise">
+              <input id="qt-midrise" type="radio" name="quantizerType" value="mid-rise">
+              <span data-m="qMidRise"></span>
+            </label>
+            <label class="choice-pill" for="qt-truncate">
+              <input id="qt-truncate" type="radio" name="quantizerType" value="truncate">
+              <span data-m="qTruncate"></span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div id="error-box" class="error-box" role="alert" hidden></div>
+
+        <div class="actions">
+          <button type="button" id="reset-btn" class="btn-secondary" data-m="reset"></button>
+        </div>
+      </form>
+    </section>
+
+    <section class="results-column">
+      <div class="panel">
+        <div class="panel-head">
+          <h2 data-m="results"></h2>
+          <div id="status-badges" class="status-badges"></div>
+        </div>
+        <div class="metrics" id="metrics-grid"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2 data-m="timeTitle"></h2>
+          <div class="scale-controls">
+            <span id="time-clip-badge" class="clip-badge" hidden data-m="scaleClipped"></span>
+            <button type="button" id="fit-scale-btn" class="btn-small" data-m="scaleAdjust"></button>
+            <button type="button" id="reset-scale-btn" class="btn-small" data-m="scaleReset"></button>
+          </div>
+        </div>
+        <div class="legend-row">
+          <span class="leg-item"><i class="swatch sw-analog"></i><span data-m="legendAnalog"></span></span>
+          <span class="leg-item"><i class="swatch sw-sample"></i><span data-m="legendSamples"></span></span>
+          <span class="leg-item"><i class="swatch sw-quant"></i><span data-m="legendQuantized"></span></span>
+          <span class="leg-item"><i class="swatch sw-limit"></i><span data-m="legendLimits"></span></span>
+        </div>
+        <div id="time-plot" class="plot-box"></div>
+      </div>
+
+      <div class="two-plots">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 data-m="secondaryTitle"></h2>
+            <div class="tab-group" role="tablist">
+              <button type="button" class="tab-btn active" data-sec-tab="error" data-m="tabError"></button>
+              <button type="button" class="tab-btn" data-sec-tab="transfer" data-m="tabTransfer"></button>
+            </div>
+          </div>
+          <div id="secondary-plot" class="plot-box"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2 data-m="spectrumTitle"></h2>
+          </div>
+          <div class="legend-row">
+            <span class="leg-item"><i class="swatch sw-spec-cont"></i><span data-m="legendSpecCont"></span></span>
+            <span class="leg-item"><i class="swatch sw-spec-quant"></i><span data-m="legendSpecQuant"></span></span>
+            <span class="leg-item"><i class="swatch sw-nyq"></i><span data-m="legendNyquistLine"></span></span>
+          </div>
+          <div id="spectrum-plot" class="plot-box"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2 data-m="samplesTitle"></h2>
+          <button type="button" id="export-csv-btn" class="btn-small" data-m="exportCsv"></button>
+        </div>
+        <div class="table-scroll">
+          <table class="samples-table">
+            <thead>
+              <tr>
+                <th data-m="colIndex"></th>
+                <th data-m="colTime"></th>
+                <th data-m="colAnalog"></th>
+                <th data-m="colQuantized"></th>
+                <th data-m="colError"></th>
+                <th data-m="colCode"></th>
+                <th data-m="colBinary"></th>
+                <th data-m="colClip"></th>
+              </tr>
+            </thead>
+            <tbody id="samples-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <details class="panel equations-panel">
+        <summary><h2 class="inline-heading" data-m="equationsTitle"></h2></summary>
+        <div id="equations-list" class="equations-list"></div>
+      </details>
+    </section>
+  </div>
+</main>
+</body>
+</html>

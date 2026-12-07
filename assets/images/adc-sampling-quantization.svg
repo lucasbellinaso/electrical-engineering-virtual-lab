@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
+  <rect width="320" height="180" rx="12" fill="#0d253d"/>
+  <g fill="none" stroke="#1e4976" stroke-width="1">
+    <line x1="24" y1="45" x2="296" y2="45"/>
+    <line x1="24" y1="90" x2="296" y2="90"/>
+    <line x1="24" y1="135" x2="296" y2="135"/>
+    <line x1="92" y1="22" x2="92" y2="158"/>
+    <line x1="160" y1="22" x2="160" y2="158"/>
+    <line x1="228" y1="22" x2="228" y2="158"/>
+  </g>
+  <path fill="none" stroke="#60a5fa" stroke-width="2.5" stroke-opacity="0.7"
+        d="M24,90 C60,22 95,22 132,90 C168,158 204,158 240,90 C260,52 278,36 296,42"/>
+  <path fill="none" stroke="#2dd4bf" stroke-width="2.6"
+        d="M24,90 H58 V45 H92 V45 H126 V90 H160 V135 H194 V135 H228 V90 H262 V45 H296"/>
+  <g fill="#f59e0b">
+    <circle cx="24" cy="90" r="4"/>
+    <circle cx="58" cy="41" r="4"/>
+    <circle cx="92" cy="41" r="4"/>
+    <circle cx="126" cy="80" r="4"/>
+    <circle cx="160" cy="138" r="4"/>
+    <circle cx="194" cy="142" r="4"/>
+    <circle cx="228" cy="108" r="4"/>
+    <circle cx="262" cy="54" r="4"/>
+  </g>
+  <text x="24" y="168" fill="#cbd5e1" font-family="ui-monospace, monospace" font-size="11">ADC · 0110 1101 0010</text>
+</svg>

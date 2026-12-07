@@ -37,6 +37,7 @@ versionados abaixo; o histórico de interface não é validação científica.
 | Magnetostática | [magnetostatics.md](validation/magnetostatics.md) | soluções analíticas (Ampère, Biot–Savart), simetria, superposição e convergência; sem FEM nem medições |
 | Eletrostática | [electrostatics.md](validation/electrostatics.md) | soluções analíticas (Coulomb, Gauss), E = −∇V, simetria e superposição; sem FEM nem medições |
 | Modulação digital M-ária | [digital-modulation.md](validation/digital-modulation.md) | função Q/erfc por quadratura, normalização/Gray, Craig, Cho–Yoon, erro de fase e consistência Monte Carlo; sem hardware de RF |
+| ADC: Amostragem e quantização | [adc-sampling-quantization.md](validation/adc-sampling-quantization.md) | quantizadores mid-tread/mid-rise/truncate, aliasing analítico/FFT, SQNR/ENOB e filtro Butterworth 2ª ordem; sem hardware de aquisição |
 | Legados | [INTEGRATION.md](INTEGRATION.md) e [SISO.md](SISO.md) | preservação; classificação experimental |
 
 Não transferir a evidência de um modelo a outro. API disponível em [API.md](API.md).

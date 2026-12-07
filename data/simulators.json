@@ -1701,5 +1701,74 @@
     ],
     "validationEvidence": [],
     "references": []
+  },
+  {
+    "id": "adc-sampling-quantization",
+    "title": {
+      "en": "ADC: Sampling and quantization",
+      "pt-BR": "ADC: Amostragem e quantização",
+      "es": "ADC: Muestreo y cuantización"
+    },
+    "description": {
+      "en": "Explore uniform sampling, aliasing, anti-aliasing filtering, mid-tread/mid-rise quantization, binary coding, and FFT spectrum.",
+      "pt-BR": "Explore amostragem uniforme, aliasing, filtro anti-aliasing, quantização mid-tread/mid-rise, código binário e espectro FFT.",
+      "es": "Explora muestreo uniforme, aliasing, filtro anti-aliasing, cuantización mid-tread/mid-rise, código binario y espectro FFT."
+    },
+    "category": "signal-processing",
+    "keywords": {
+      "en": [
+        "ADC",
+        "sampling",
+        "quantization",
+        "Nyquist",
+        "aliasing",
+        "SQNR",
+        "FFT"
+      ],
+      "pt-BR": [
+        "ADC",
+        "amostragem",
+        "quantização",
+        "Nyquist",
+        "aliasing",
+        "SQNR",
+        "FFT"
+      ],
+      "es": [
+        "ADC",
+        "muestreo",
+        "cuantización",
+        "Nyquist",
+        "aliasing",
+        "SQNR",
+        "FFT"
+      ]
+    },
+    "path": "simulators/signal-processing/adc-sampling-quantization/index.html",
+    "thumbnail": "assets/images/adc-sampling-quantization.svg",
+    "authors": [
+      "Carlos Henrique Barriquello"
+    ],
+    "contributors": [],
+    "version": "1.0.0",
+    "created": "2026-12-03",
+    "updated": "2026-12-03",
+    "difficulty": "beginner",
+    "languages": [
+      "pt-BR",
+      "en",
+      "es"
+    ],
+    "status": "available",
+    "validation": [
+      "analytically-verified"
+    ],
+    "validationEvidence": [
+      {
+        "level": "analytically-verified",
+        "path": "docs/validation/adc-sampling-quantization.md"
+      }
+    ],
+    "references": []
   }
 ]
