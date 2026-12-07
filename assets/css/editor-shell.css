@@ -373,4 +373,4 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .eev-wire.eev-selected[data-dom],.eev-wire.eev-selected[data-sig]{color:var(--blue)}.eev-wire.eev-selected[data-vec]{stroke-width:4}
 
 .eev-refused-bg{fill:#fff;stroke:#ba3535;stroke-width:1.5}.eev-refused-x{stroke:#ba3535;stroke-width:2.4;stroke-linecap:round;fill:none}.eev-refused{pointer-events:all}
-.eev-wire[data-bundle]{stroke-width:5}.eev-wire[data-bundle][data-dom=signal]{color:#5b6bd6}
+.eev-wire[data-bundle]{stroke-width:5}.eev-wire[data-dom=bundle]{color:#6b5b95}[data-theme=dark] .eev-wire[data-dom=bundle]{color:#b9a9f0}
