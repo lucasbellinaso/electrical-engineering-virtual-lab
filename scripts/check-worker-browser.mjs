@@ -133,7 +133,7 @@ try {
   if (parforFixture) {
     await ev(`navigator.serviceWorker.register(${JSON.stringify(base + '/service-worker.js')},{scope:${JSON.stringify(base + '/')}}).then(()=>navigator.serviceWorker.ready).then(()=>true)`);
     await wait(() => ev('!!navigator.serviceWorker.controller'), 'PWA before EEVL Scripts parfor');
-    await cdp('Page.navigate', {url:`${base}/experiments/script-studio/`});
+    await cdp('Page.navigate', {url:`${base}/experiments/scripts/`});
     await wait(() => ev("window.__controlledAtStart && document.body.dataset.ready==='1' && !!document.querySelector('#cm-host')?.shadowRoot?.querySelector('.cm-editor')"), 'EEVL Scripts parfor UI');
     for (const button of ['run','fast-run']) {
       await ev(`(async()=>{const {EditorView}=await import('../../assets/vendor/codemirror/index.js');const view=EditorView.findFromDOM(document.querySelector('#cm-host').shadowRoot.querySelector('.cm-editor'));view.dispatch({changes:{from:0,to:view.state.doc.length,insert:'y=zeros(1,6); parfor (i=1:6, workers=4); y(i)=i^2; end; disp(sum(y));'}});document.querySelector('#clear').click();document.querySelector('#${button}').click();return true;})()`);
@@ -145,7 +145,7 @@ try {
     await wait(()=>ev("document.querySelector('.offline-button').dataset.state==='offlineReady'"),'EEVL Scripts parfor offline preparation',60000);
     offline=true;
     await ev('window.__controlledAtStart=false;true');
-    await cdp('Page.navigate',{url:`${base}/experiments/script-studio/`});
+    await cdp('Page.navigate',{url:`${base}/experiments/scripts/`});
     await wait(()=>ev("window.__controlledAtStart && document.body.dataset.ready==='1'"),'offline EEVL Scripts reload');
     await ev("document.querySelector('#clear').click();document.querySelector('#fast-run').click();true");
     await wait(()=>ev("document.querySelector('#stop').disabled && /91/.test(document.querySelector('#console').textContent)"),'offline parfor');
@@ -166,7 +166,7 @@ try {
       await ev(`Promise.all(${JSON.stringify(paths.map(p=>base+'/'+p))}.map(async url=>{const r=await fetch(url);if(!r.ok)throw Error(url);await r.arrayBuffer();})).then(()=>true)`);
     }
     offline=true;
-    await cdp('Page.navigate',{url:base+'/experiments/script-studio/'});
+    await cdp('Page.navigate',{url:base+'/experiments/scripts/'});
     await wait(()=>ev('document.body.dataset.ready===\'1\''),'fresh offline EEVL Scripts');
     const result=foundationFixture?await ev(`(async()=>{const {solveLinearDC}=await import(${JSON.stringify(base+'/assets/js/circuits/linear-netlist.js')});const {createLinearCircuitExecution}=await import(${JSON.stringify(base+'/assets/js/circuits/linear-execution.js')});const netlist='offline\\nV1 a 0 5\\nR1 a 0 1k';const direct=solveLinearDC(netlist);const lane=createLinearCircuitExecution();try{const worker=await lane.submit({netlist});return [direct.nodes[1].voltage,worker.nodes[1].voltage];}finally{lane.dispose();}})()`):
       await ev(`(async()=>{const {sparseSolve}=await import(${JSON.stringify(base+'/assets/js/core/sparse.js')});return [...sparseSolve({format:'csc',rows:2,cols:2,colPtr:[0,1,2],rowIndex:[0,1],values:[2,4]},[6,8])];})()`);

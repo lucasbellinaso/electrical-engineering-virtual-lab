@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_VIEW, cameraBasis, makeProjector, boxDims, niceStep, niceTicks, axisLimits, colorRange, viewOf, colormapColor, colormapTable, COLORMAP_NAMES,
   buildScene, nearestVertex, rotateCamera, markerPath, esc, safeColor, standaloneSvg, composeFigureSvg, cellFractions, hasAxes3d, allAxes3d, ZOOM_RANGE, tipText,
-} from '../experiments/script-studio/figure-3d-core.js';
-import { buildPlot } from '../experiments/script-studio/figures-plot.js';
+} from '../experiments/scripts/figure-3d-core.js';
+import { buildPlot } from '../experiments/scripts/figures-plot.js';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} != ${b}`);
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -297,12 +297,12 @@ test('desempenho (informativo): 50×50 e 200×200 faces; limites folgados para n
 });
 
 test('mapas de cores: fonte única compartilhada entre 2-D e 3-D (colormaps.js)', async () => {
-  const cm = await import('../experiments/script-studio/colormaps.js');
-  const core = await import('../experiments/script-studio/figure-3d-core.js');
+  const cm = await import('../experiments/scripts/colormaps.js');
+  const core = await import('../experiments/scripts/figure-3d-core.js');
   assert.equal(core.colormapColor, cm.colormapColor); assert.equal(core.colormapTable, cm.colormapTable); assert.equal(core.COLORMAP_NAMES, cm.COLORMAP_NAMES);
   const sc = cm.colormapScale('parula');
   assert.equal(sc[0][1], cm.colormapColor('parula', 0)); assert.equal(sc.at(-1)[1], cm.colormapColor('parula', 1));
   assert.ok(sc.every(([t, c], i) => c === cm.colormapColor('parula', t) && (i === 0 || t > sc[i - 1][0])));
-  const plot = await import('../experiments/script-studio/figures-plot.js');
+  const plot = await import('../experiments/scripts/figures-plot.js');
   assert.equal(plot.PARULA_SCALE, undefined); assert.deepEqual([...plot.CONTOUR_SCALE], [...cm.VIRIDIS_COLORS]);
 });

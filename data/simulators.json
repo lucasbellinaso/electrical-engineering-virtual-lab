@@ -1675,11 +1675,12 @@
         "programación"
       ]
     },
-    "path": "experiments/script-studio/index.html",
+    "path": "experiments/scripts/index.html",
     "offlineDependencies": [
       "assets/js/script/",
       "assets/js/core/",
-      "assets/vendor/codemirror/"
+      "assets/vendor/codemirror/",
+      "experiments/script-studio/"
     ],
     "thumbnail": "assets/images/script-studio.svg",
     "authors": [

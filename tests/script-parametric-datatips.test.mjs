@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { poleCharacteristics } from '../assets/js/core/analysis.js';
 import { runScript } from './helpers/run-script.mjs';
 import * as F from '../assets/js/script/runtime/figures.js';
-import { buildPlot } from '../experiments/script-studio/figures-plot.js';
-import { dataTipText } from '../experiments/script-studio/figure-datatips.js';
-import { createFigureView } from '../experiments/script-studio/figure-view.js';
+import { buildPlot } from '../experiments/scripts/figures-plot.js';
+import { dataTipText } from '../experiments/scripts/figure-datatips.js';
+import { createFigureView } from '../experiments/scripts/figure-view.js';
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-10, `${a} != ${b}`);
 async function spec(source, mode = 'fast') {
   const result = await runScript(source, { mode });

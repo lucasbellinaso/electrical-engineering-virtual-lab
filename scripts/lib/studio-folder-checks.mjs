@@ -52,7 +52,7 @@ export async function runFolderChecks({ cdp, events, base, shot, projectOnly=fal
   const { identifier: firstScript } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','pt-BR');localStorage.setItem('eevl-theme','light');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI);});
     window.__confirm=true;window.__prompt=null;window.__asked=[];window.confirm=function(m){window.__asked.push(m);return window.__confirm;};window.prompt=function(m,d){return window.__prompt===null?d:window.__prompt;};${FAKE_FSA}` });
   events.length = 0;
-  const url = `${base}/experiments/script-studio/index.html`;
+  const url = `${base}/experiments/scripts/index.html`;
   await cdp('Storage.clearDataForOrigin', { origin: new URL(url).origin, storageTypes: 'indexeddb,local_storage' });
   await cdp('Page.navigate', { url });
   if (!(await waitFor("document.body.dataset.ready === '1'", 20000))) { record('pasta: a página monta', false, 'não montou'); return results; }

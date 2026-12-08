@@ -1,5 +1,5 @@
 // Verificações de arquivos, abas, persistência, Problemas e formatador do EEVL Scripts em Chrome real (Chrome DevTools
-// Protocol), usadas por scripts/check-script-studio-browser.mjs. Abre experiments/script-studio/index.html (CSP por <meta>),
+// Protocol), usadas por scripts/check-script-studio-browser.mjs. Abre experiments/scripts/index.html (CSP por <meta>),
 // dirige a página com teclado/mouse reais e confere o DOM. Ferramenta de desenvolvimento; não faz parte de `npm test`.
 import { mkdtemp, rm, readFile, writeFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -67,7 +67,7 @@ export async function runFilesChecks({ cdp, events, base, lang = 'en', theme = '
       window.__confirm=true;window.__prompt=null;window.__asked=[];window.confirm=function(m){window.__asked.push(m);return window.__confirm;};window.prompt=function(m,d){return window.__prompt===null?d:window.__prompt;};` });
     await cdp('Network.enable').catch(() => {});
     events.length = 0;
-    const url = `${base}/experiments/script-studio/index.html`;
+    const url = `${base}/experiments/scripts/index.html`;
     const origin = new URL(url).origin;
     await cdp('Storage.clearDataForOrigin', { origin, storageTypes: 'indexeddb,local_storage' });
     const load = async () => { await ev("if(document.body)document.body.dataset.ready='0';true"); await cdp('Page.navigate', { url }); return waitFor(`window.__controlledAtStart && document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000); };

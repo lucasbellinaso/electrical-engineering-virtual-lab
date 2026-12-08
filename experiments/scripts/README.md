@@ -1,6 +1,6 @@
 # EEVL Scripts - interface experimental
 
-Página experimental: console, workspace e editor para o EEVL Scripts. A implementação inclui Run/Fast Run, depuração, diagnósticos, figuras 2-D/3-D, arquivos e ajuda; veja os documentos vinculados para contratos e limites. **Não** está no catálogo (`data/simulators.json`), **não** tem link no site, possui preparo offline sob demanda. O botão fica entre Apresentador e Configurações; o menu de Configurações reúne idioma, tema e fonte. Veja [preferências e offline](../../docs/SCRIPT-EXECUTION.md#preferências-e-offline). Para abrir: `npm start` e `http://localhost:8000/experiments/script-studio/` (Workers de módulo não funcionam em `file://`). O editor é o CodeMirror 6 (parte da fase 7; abas de arquivos e painel Problemas: ver "Arquivos" abaixo).
+Página experimental: console, workspace e editor para o EEVL Scripts. A implementação inclui Run/Fast Run, depuração, diagnósticos, figuras 2-D/3-D, arquivos e ajuda; veja os documentos vinculados para contratos e limites. **Não** está no catálogo (`data/simulators.json`), **não** tem link no site, possui preparo offline sob demanda. O botão fica entre Apresentador e Configurações; o menu de Configurações reúne idioma, tema e fonte. Veja [preferências e offline](../../docs/SCRIPT-EXECUTION.md#preferências-e-offline). Para abrir: `npm start` e `http://localhost:8000/experiments/scripts/` (Workers de módulo não funcionam em `file://`). O editor é o CodeMirror 6 (parte da fase 7; abas de arquivos e painel Problemas: ver "Arquivos" abaixo).
 
 ## Arquivos
 

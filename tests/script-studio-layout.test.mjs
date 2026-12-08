@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { SPLITS, boundsPx, clampPx, pxToPct, pctToPx, keyTarget, parseLayout, serializeLayout, parseFont, FONT_SIZES, STEP_PX, BIG_STEP_PX } from '../experiments/script-studio/layout-core.js';
+import { SPLITS, boundsPx, clampPx, pxToPct, pctToPx, keyTarget, parseLayout, serializeLayout, parseFont, FONT_SIZES, STEP_PX, BIG_STEP_PX } from '../experiments/scripts/layout-core.js';
 
-const dir = new URL('../experiments/script-studio/', import.meta.url);
+const dir = new URL('../experiments/scripts/', import.meta.url);
 const read = (name) => readFile(new URL(name, dir), 'utf8');
 
 test('layout: limites em px nunca ficam abaixo do mínimo e o máximo respeita os outros painéis', () => {

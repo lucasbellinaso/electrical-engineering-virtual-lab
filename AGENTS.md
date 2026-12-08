@@ -57,7 +57,7 @@
 
 ## EEVL Scripts
 
-- Antes de trabalhar no EEVL Scripts (`experiments/script-studio/`, `assets/js/script/`), leia
+- Antes de trabalhar no EEVL Scripts (`experiments/scripts/`, `assets/js/script/`), leia
   [docs/SCRIPT-STUDIO-STATUS.md](docs/SCRIPT-STUDIO-STATUS.md): estado atual, decisões do autor, próximas etapas e como
   testar (checador de navegador por partes, arquivos gerados que precisam ser regenerados, referências do Octave).
 - Exemplos e scripts do autor não são adaptados para contornar limitações: corrija o aplicativo para rodar como no

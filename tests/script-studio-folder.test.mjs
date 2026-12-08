@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateTarget, renameStrategy, folderNameOf, shouldRefresh, REFRESH_MIN_MS, copyName } from '../experiments/script-studio/folder-core.js';
+import { validateTarget, renameStrategy, folderNameOf, shouldRefresh, REFRESH_MIN_MS, copyName } from '../experiments/scripts/folder-core.js';
 
 test('validateTarget: regras do files-core, extensão herdada e colisão sem diferenciar caixa', () => {
   const taken = ['a.evls', 'B.m', 'c.txt'];
@@ -61,8 +61,8 @@ test('copyName: respeita 80 caracteres', () => {
   assert.ok(n2.length <= 80 && n2.endsWith(' - cópia 2.evls') && n2 !== n);
 });
 
-import { folderView, isDirHandle, restoreAction, canRelink } from '../experiments/script-studio/folder-core.js';
-import { createFolderStore } from '../experiments/script-studio/folder-store.js';
+import { folderView, isDirHandle, restoreAction, canRelink } from '../experiments/scripts/folder-core.js';
+import { createFolderStore } from '../experiments/scripts/folder-store.js';
 
 test('folderView: sem File System Access a coluna some; sem pasta pede Abrir; com guardada pede Reabrir; com pasta mostra o nome', () => {
   assert.equal(folderView({ canPick: false }).hidden, true);

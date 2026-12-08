@@ -1,12 +1,12 @@
-// Página de ajuda do EEVL Scripts (experiments/script-studio/help.html) e o núcleo sem DOM (help-core.js).
+// Página de ajuda do EEVL Scripts (experiments/scripts/help.html) e o núcleo sem DOM (help-core.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { parseHelpCommand, helpEntry, allEntries, formatHelpText, formatNotFound, suggestNames, helpUrl, searchText, matchesQuery, fold, CATEGORIES } from '../experiments/script-studio/help-core.js';
-import { SECTIONS } from '../experiments/script-studio/help-content/index.js';
+import { parseHelpCommand, helpEntry, allEntries, formatHelpText, formatNotFound, suggestNames, helpUrl, searchText, matchesQuery, fold, CATEGORIES } from '../experiments/scripts/help-core.js';
+import { SECTIONS } from '../experiments/scripts/help-content/index.js';
 import { functionNames } from '../assets/js/script/runtime/runtime.js';
 
-const dir = new URL('../experiments/script-studio/', import.meta.url);
+const dir = new URL('../experiments/scripts/', import.meta.url);
 const read = (n) => readFile(new URL(n, dir), 'utf8');
 
 test('help.html: CSP igual à do EEVL Scripts, nada inline, módulo local', async () => {

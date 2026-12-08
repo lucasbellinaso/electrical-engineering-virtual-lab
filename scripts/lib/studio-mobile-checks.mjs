@@ -48,7 +48,7 @@ export async function runMobileChecks({ cdp, events, base }) {
     if (scriptId) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: scriptId });
     ({ identifier: scriptId } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','${lang}');localStorage.setItem('eevl-theme','${theme}');window.__controlledAtStart=!!navigator.serviceWorker.controller;window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI);});` }));
     events.length = 0;
-    await cdp('Page.navigate', { url: `${base}/experiments/script-studio/index.html` });
+    await cdp('Page.navigate', { url: `${base}/experiments/scripts/index.html` });
     const ok = await waitFor(`window.__controlledAtStart && document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000);
     if (!ok) throw new Error('a página não montou');
     await cdp('Page.bringToFront');

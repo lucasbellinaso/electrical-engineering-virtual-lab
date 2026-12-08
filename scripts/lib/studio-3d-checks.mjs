@@ -54,7 +54,7 @@ export async function run3dChecks({ cdp, events, base, lang = process.env.STUDIO
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','${lang}');localStorage.setItem('eevl-theme','light');window.__controlledAtStart=!!navigator.serviceWorker.controller;window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI+' '+(e.sample||'')+' @'+e.sourceFile+':'+e.lineNumber+':'+e.columnNumber);});` });
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
   events.length = 0;
-  await cdp('Page.navigate', { url: `${base}/experiments/script-studio/index.html` });
+  await cdp('Page.navigate', { url: `${base}/experiments/scripts/index.html` });
   const mounted = await waitFor(`window.__controlledAtStart && document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content')) && !!document.getElementById('panel-figures')`, 20000);
   record('página com editor e painel Figuras montados', !!mounted);
   if (!mounted) return results;
@@ -207,7 +207,7 @@ export async function run3dChecks({ cdp, events, base, lang = process.env.STUDIO
   });
   await test('janela separada (figure-window.html) mostra o 3-D', async () => {
     await setDoc(SURF); await runWith('run'); await waitFor(`!!${PLOT}.querySelector('.s-fig3d svg path')`);
-    const url = `${base}/experiments/script-studio/figure-window.html?fig=1`;
+    const url = `${base}/experiments/scripts/figure-window.html?fig=1`;
     const t = await cdp('Target.createTarget', { url });
     const att = await cdp('Target.attachToTarget', { targetId: t.targetId, flatten: true });
     void att;
