@@ -205,6 +205,13 @@ semicondutores devem ser apropriados à escala do sistema. O Fast Sim pode usar 
 implícitos quando necessário; a eletrônica fina baseada em modelos e análises SPICE
 continua sendo especialização do EEVL Spice por nível de modelagem e finalidade.
 
+Componentes devem manter identidade única e oferecer modos/configurações no Inspector
+em vez de multiplicar variantes na paleta. Uma única **Fonte de tensão**, por exemplo,
+escolhe sua forma de onda como propriedade; ao selecionar senoide, amplitude, frequência,
+fase e demais parâmetros pertinentes aparecem no Inspector. Parâmetros elegíveis podem
+ser marcados individualmente como **Controle externo**, criando entradas de sinal somente
+para os parâmetros selecionados.
+
 O Fast Sim deve ser chamável diretamente pelo Script Studio, sem automação da interface
 gráfica. Essa integração deve permitir carregar/criar um modelo, alterar parâmetros,
 executar simulações e recuperar sinais/medidas para varreduras, projeto e otimização de

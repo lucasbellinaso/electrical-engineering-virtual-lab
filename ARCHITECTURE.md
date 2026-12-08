@@ -232,6 +232,19 @@ agrupamento e edição de conexões. Diferenças entre os workspaces devem ficar
 componentes, tipos de porta, regras de conexão, modelos e adaptadores de domínio, não
 em duas implementações paralelas do editor.
 
+Componentes do Fast Sim devem favorecer **identidade única com modos e parâmetros
+configuráveis**, evitando variantes duplicadas na paleta. Parâmetros elegíveis podem
+ser marcados no Inspector como **Controle externo**; nesse caso, o componente passa a
+expor uma porta de entrada de sinal correspondente, existente somente enquanto esse
+controle estiver habilitado.
+
+Por exemplo, existe uma única **Fonte de tensão**. Sua forma de onda é uma propriedade
+do componente — DC, senoidal ou outra forma suportada. Ao selecionar senoide, os
+parâmetros pertinentes, como amplitude, frequência, fase e offset, tornam-se disponíveis;
+cada um pode ser externalizado individualmente, sem criar uma "fonte senoidal controlada"
+como componente separado. Entradas de controle são sinais e permanecem distintas das
+portas físicas do componente.
+
 O editor visual também é uma **ferramenta de desenho técnico**, sem pretender substituir
 um editor vetorial genérico. O mesmo diagrama usado para modelar e simular deve poder
 gerar figuras vetoriais publicáveis, preservando componentes, conexões, textos,

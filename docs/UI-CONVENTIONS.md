@@ -165,6 +165,28 @@ consistentes. Cada objeto pode herdar a configuração do documento ou aplicar u
 **override** local. Alterar tamanho ou estilo gráfico não modifica parâmetros físicos,
 topologia ou equações.
 
+### Controle externo de parâmetros
+
+No Fast Sim, um mesmo componente deve poder expor entradas de comando para parâmetros
+selecionados pelo usuário, sem criar componentes duplicados "fixos" e "controlados".
+No Inspector, parâmetros elegíveis podem oferecer a opção **Controle externo**. Ao
+habilitá-la, o editor cria uma porta de entrada de sinal compatível com o tipo e a
+unidade daquele parâmetro; ao desabilitá-la, a porta desaparece e volta a valer o
+valor configurado localmente.
+
+Essa lógica deve respeitar a configuração interna do próprio componente. Por exemplo,
+existe uma única **Fonte de tensão**. A forma de onda é uma propriedade desse componente
+— por exemplo DC, senoidal ou outra forma suportada — e não um componente separado.
+Ao escolher a forma senoidal, aparecem seus parâmetros pertinentes, como amplitude,
+frequência, fase e offset. Cada parâmetro que admitir controle externo pode ser
+selecionado individualmente; somente os selecionados passam a expor portas de comando.
+
+Portas de controle externo são **sinais**, não portas físicas do domínio do componente.
+O controle pode vir de widgets, blocos, scripts ou qualquer outra fonte de sinal
+compatível. A interface deve manter clara a diferença entre o valor local do Inspector
+e o valor comandado durante a simulação, incluindo a política definida pelo modelo
+para valor inicial/fallback quando ainda não houver entrada válida.
+
 ### Múltiplas representações do mesmo componente
 
 A identidade semântica do componente é separada de sua representação. Quando duas
