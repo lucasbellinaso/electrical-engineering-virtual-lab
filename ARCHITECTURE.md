@@ -329,6 +329,10 @@ não houver, exigir escolha de nível/modelo ou emitir diagnóstico. Modelos red
 pipeline EEVL Spice → Fast Sim devem continuar associados ao componente físico original e registrar
 a origem e o domínio de validade da redução.
 
+A especificação da biblioteca compartilhada — incluindo componentes elétricos, **Math functions**,
+**Logic**, instrumentos, widgets e a diferença de semântica entre portas elétricas do EEVL Spice e
+sinais tipados do Fast Sim — está em [docs/SHARED-COMPONENTS.md](docs/SHARED-COMPONENTS.md).
+
 ## SISO: referência e reutilização
 
 `simulators/control-systems/siso/app.html` permanece a aplicação integrada; o original

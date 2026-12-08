@@ -38,6 +38,10 @@ Sem conhecimento de elétrica. Responsabilidades:
 
 Cada domínio fornece biblioteca de símbolos, esquema de parâmetros (unidades e limites), regras de conexão, serializador/analisador texto↔grafo e adaptador de solver. O primeiro é o pacote analógico; os demais entram por contrato, sem alterar o núcleo.
 
+A identidade e a apresentação dos componentes reutilizados entre EEVL Spice e Fast Sim
+seguem [SHARED-COMPONENTS.md](SHARED-COMPONENTS.md). O núcleo continua sem conhecer a
+semântica elétrica ou de sinais; os adaptadores de domínio definem portas, validação e solver.
+
 ### 2.3 Motores
 
 - **MNA** para domínios elétricos acausais, reutilizando `assets/js/circuits/*`.
