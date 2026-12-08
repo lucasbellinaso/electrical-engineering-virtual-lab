@@ -93,13 +93,19 @@ tipos de conexão.
 O padrão do EEVL deve permanecer visualmente simples:
 
 - **cor** diferencia o domínio ou tipo da conexão;
-- **linha fina** representa uma única grandeza/porta;
-- **linha grossa** representa múltiplas grandezas/portas na mesma conexão.
+- **linha fina** representa uma única grandeza ou porta;
+- **linha grossa** representa múltiplos elementos somente nos tipos que admitem
+  multiplicidade.
 
 As conexões físicas previstas incluem portas **elétricas, mecânicas e térmicas**.
-Os sinais previstos incluem **real, complexo, booleano e inteiro**. Tanto portas
-quanto sinais podem representar um único elemento ou múltiplos elementos agrupados;
-por isso, a espessura é reservada à multiplicidade e não ao domínio ou tipo de dado.
+A porta elétrica pode representar uma única linha ou múltiplas linhas agrupadas,
+usando respectivamente traço fino ou grosso. Portas mecânicas e térmicas são sempre
+unitárias e permanecem com traço fino; não possuem variante vetorial/agregada.
+
+Os sinais previstos incluem **real, complexo, booleano e inteiro**. Sinais podem
+representar um único valor ou múltiplos valores na mesma conexão, usando traço fino
+ou grosso conforme a multiplicidade. Assim, a espessura continua reservada à
+multiplicidade, mas somente onde essa multiplicidade existe semanticamente.
 
 Por padrão, não é necessário usar padrões de traço diferentes. Nas opções gerais,
 o usuário pode alterar as cores e, quando desejar maior diferenciação visual ou

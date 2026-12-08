@@ -249,9 +249,11 @@ de visualização como **sinks**; scopes e demais instrumentos usam os mesmos co
 gráficos e de sinais compartilhados. Preferências gerais de apresentação devem permitir,
 no canto superior direito conforme o padrão do Script Studio, configurar a aparência
 das conexões. O padrão visual usa **cor** para distinguir domínio/tipo e **espessura**
-para multiplicidade: linha fina para uma única grandeza/porta e linha grossa para
-múltiplas grandezas/portas agrupadas. Estilos de linha adicionais não são obrigatórios
-no padrão, mas ficam disponíveis nas opções gerais para personalização, daltonismo ou
+para multiplicidade somente nos tipos que a suportam. Portas elétricas podem ser
+unitárias ou agrupar múltiplas linhas; portas mecânicas e térmicas são sempre
+unitárias e permanecem finas. Sinais reais, complexos, booleanos e inteiros podem
+ser unitários ou múltiplos. Estilos de linha adicionais não são obrigatórios no
+padrão, mas ficam disponíveis nas opções gerais para personalização, daltonismo ou
 reprodução monocromática. O detalhamento de página, régua, escala, estilos e exportação está em
 [docs/UI-CONVENTIONS.md](docs/UI-CONVENTIONS.md).
 

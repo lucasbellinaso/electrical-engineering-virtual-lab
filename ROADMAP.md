@@ -273,10 +273,11 @@ Highlight, Line, Arrow, Box, Circle e Text), ampliadas no editor com estilos de 
 e seta, preenchimento/transparência e ordem visual; boxes podem ficar atrás dos
 componentes para demarcar regiões. As opções gerais do editor, no canto superior
 direito seguindo o padrão do Script Studio, também devem permitir configurar a aparência
-das conexões. O padrão usa cor para distinguir portas/domínios e tipos de sinal, linha
-fina para um único elemento e linha grossa para múltiplos elementos na mesma conexão.
-Estilos de linha adicionais permanecem opcionais e configuráveis para personalização,
-daltonismo ou impressão monocromática.
+das conexões. O padrão usa cor para distinguir portas/domínios e tipos de sinal. A linha
+grossa indica multiplicidade apenas onde ela existe: portas elétricas podem agrupar
+múltiplas linhas e sinais podem carregar múltiplos valores; portas mecânicas e térmicas
+são sempre unitárias e permanecem finas. Estilos de linha adicionais permanecem
+opcionais e configuráveis para personalização, daltonismo ou impressão monocromática.
 
 ## Biblioteca compartilhada de componentes
 
