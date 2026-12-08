@@ -203,6 +203,39 @@ Uma eventual visualização 3D de GLB/glTF, orientação e trajetórias será in
 do modelo e da linguagem; CesiumJS é opção para aplicações georreferenciadas, não
 dependência atual. IA será opcional e não recebe credenciais no repositório.
 
+## Plataforma EEVL e workspaces
+
+O EEVL deve ser tratado arquiteturalmente como **uma plataforma**, não como uma coleção de
+aplicativos independentes que duplicam infraestrutura. Script Studio, Fast Sim, EEVL Spice,
+SisoApp, MRAC Design e os demais simuladores/laboratórios são superfícies ou workspaces
+especializados sobre serviços compartilhados. Um workspace escolhe quais serviços usa e pode
+manter sua própria metáfora de interação, modelo e apresentação quando isso for necessário.
+
+Serviços transversais candidatos à reutilização incluem: shell/navegação, catálogo, projetos
+e arquivos, sessões e preferências, i18n/tema, execução em Worker, utilidades numéricas,
+gráficos e resultados, transporte de arquivos, Presenter Mode/anotações, AI Connection,
+validação/proveniência e gerenciamento offline. A extração continua guiada por consumidores
+reais: não criar abstrações apenas para uniformizar código nem obrigar um laboratório
+especializado a abandonar sua interface adequada.
+
+Essa regra também vale para aplicações de controle. O SisoApp e o MRAC Design devem participar
+do mesmo ecossistema compartilhado à medida que seus contratos permitirem, preservando seus
+algoritmos, validações e UX específicas. Integrações com Script Studio ou IA devem chamar
+modelos/APIs reutilizáveis, não automatizar cliques ou duplicar algoritmos.
+
+### Pacotes offline modulares
+
+O mecanismo atual prepara recursos por aplicativo a partir do inventário offline. A direção
+arquitetural é evoluí-lo para um grafo de pacotes/dependências: núcleo EEVL compartilhado,
+pacotes por workspace/aplicativo e recursos opcionais (exemplos, documentação, bibliotecas,
+modelos e assets maiores). Dependências idênticas devem ser armazenadas uma única vez.
+
+A UX padrão permanece simples — preparar o workspace/aplicativo atual offline. Uma opção
+avançada pode montar uma seleção com Script Studio, Fast Sim, EEVL Spice, SisoApp, MRAC Design
+ou outros laboratórios, calculando o tamanho antes da preparação. Cache de aplicação é
+recriável e pode ser removido pelo navegador; arquivos/projetos do usuário exigem mecanismos
+de persistência, exportação ou pasta independentes do cache.
+
 ## Biblioteca compartilhada de componentes
 
 A identidade de um componente físico deve ser independente do motor de simulação quando a

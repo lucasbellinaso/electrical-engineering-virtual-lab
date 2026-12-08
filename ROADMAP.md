@@ -218,6 +218,28 @@ priorizar grandezas úteis à simulação de sistema, como perdas de condução,
 comutação, comportamento do diodo e dependência térmica, sem importar para o Fast Sim
 toda a complexidade numérica do modelo SPICE.
 
+## Ecossistema único e workspaces especializados
+
+O **EEVL é a plataforma comum**. Script Studio, Fast Sim, EEVL Spice, SisoApp, MRAC Design
+e os demais laboratórios/aplicativos não devem evoluir como ecossistemas paralelos. Cada um
+é um workspace ou aplicação especializada que consome as partes pertinentes da mesma
+infraestrutura EEVL. Isso não exige uma interface única nem um formato matemático único:
+o esquemático eletrônico, o diagrama multidomínio, o editor de scripts e as interfaces
+especializadas de projeto de controle podem permanecer adequados à tarefa.
+
+A infraestrutura compartilhada deve abranger, conforme houver consumidores reais e contratos
+compatíveis: projetos e arquivos, sessões, preferências, internacionalização e temas, Workers
+e execução, matemática reutilizável, gráficos/resultados, Presenter Mode e anotações, AI
+Connection, transporte de arquivos, validação/proveniência e suporte offline. Editores,
+componentes e símbolos também devem ser compartilhados quando a semântica for comum, sem
+forçar SisoApp, MRAC Design ou outros laboratórios a adotar uma metáfora visual inadequada.
+
+O uso offline deve seguir a mesma arquitetura modular. Cada workspace/aplicativo declara seus
+recursos obrigatórios e opcionais; dependências comuns são armazenadas uma vez. A ação simples
+continua sendo **Disponibilizar este aplicativo/workspace offline**, enquanto uma interface
+avançada pode permitir selecionar vários workspaces, exemplos, documentação ou bibliotecas e
+mostrar o tamanho estimado. Projetos do usuário não devem depender apenas do cache da PWA.
+
 ## Biblioteca compartilhada de componentes
 
 EEVL Spice e Fast Sim devem compartilhar uma biblioteca conceitual e visual de componentes
