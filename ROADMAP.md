@@ -128,6 +128,27 @@ evitando respostas que escondam o modelo, o algoritmo ou as condições que orig
 resultado. Transparência do processo não substitui validação científica: métodos, modelos
 e resultados continuam sujeitos aos critérios de [docs/VALIDATION.md](docs/VALIDATION.md).
 
+## Uso pedagógico: aula, exploração e avaliação
+
+A mesma transparência que torna o trabalho da IA inspecionável deve servir ao ensino.
+Em aula, o professor pode usar o **Modo Apresentador** para mostrar o circuito, sistema,
+script, parâmetros, anotações e resultados enquanto constrói ou discute a solução. Isso
+permite apresentar não só a resposta, mas o processo técnico que a produz, inclusive
+artefatos criados ou modificados com auxílio de IA.
+
+Para avaliações, os simuladores preparados para uso **offline** devem continuar funcionais
+sem rede depois que seus recursos forem previamente armazenados. O professor pode então
+fornecer projetos, circuitos, modelos ou scripts que o aluno abre, executa, modifica e
+analisa localmente, preservando a possibilidade de inspeção e reprodução do trabalho.
+Resultados e arquivos produzidos devem continuar exportáveis ou recuperáveis conforme os
+contratos de projeto de cada aplicativo.
+
+O modo offline, por si só, **não é um mecanismo de segurança de prova nem de bloqueio de
+outros aplicativos**. Se futuramente houver um modo específico de avaliação controlada,
+restrições adicionais devem ser especificadas e testadas separadamente. O objetivo atual
+é garantir uma experiência local, determinística e independente de serviços externos,
+adequada para atividades didáticas e avaliações em que essa condição seja suficiente.
+
 ## Modo Apresentador (entregue; manutenção incremental)
 
 A extração compartilhada para Studio e SISO foi integrada pela PR #128; as 10
