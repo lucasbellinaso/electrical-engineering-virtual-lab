@@ -104,7 +104,7 @@ localmente nos aplicativos originais. Licenças estão em `assets/vendor/`. O Co
 (MIT) e suas dependências diretas ficam vendorizados em `assets/vendor/codemirror/`,
 gerados sem npm por `scripts/vendor-codemirror.mjs` (versões, commits e a decisão sobre a
 CSP no README dessa pasta). O EEVL Scripts experimental os usa no editor, montado num
-ShadowRoot para não alterar a CSP (`experiments/script-studio/editor.js`). A inclusão
+ShadowRoot para não alterar a CSP (`experiments/scripts/editor.js`). A inclusão
 de Math.js, ml-matrix ou Nerdamer exigirá avaliação de licença, tamanho, manutenção,
 confiabilidade, compatibilidade offline e ganho efetivo. Nada foi incluído automaticamente.
 

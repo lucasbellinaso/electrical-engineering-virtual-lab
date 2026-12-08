@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {toolPreferences, normalizeDocument} from '../experiments/script-studio/presenter-annotations-core.js';
-import {validAction, validItems} from '../experiments/script-studio/presenter-core.js';
+import {toolPreferences, normalizeDocument} from '../experiments/scripts/presenter-annotations-core.js';
+import {validAction, validItems} from '../experiments/scripts/presenter-core.js';
 test('independent tool colors and text size survive serialization with validated defaults', () => {
   const p = toolPreferences({tool:'pen',colors:{pen:'#000000',text:'#ffffff',highlight:'#f472b6'},textSize:44});
   assert.equal(p.ink,'#000000');

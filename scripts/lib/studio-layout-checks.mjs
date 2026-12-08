@@ -78,7 +78,7 @@ export async function runLayoutChecks({ cdp, events, base }) {
     // mistake its ready editor for the new page when reopening the same URL.
     await ev("if (document.body) document.body.dataset.ready = '0'; true");
     const query = `?layout-check=${++navigation}`;
-    await cdp('Page.navigate', { url: `${base}/experiments/script-studio/index.html${query}` });
+    await cdp('Page.navigate', { url: `${base}/experiments/scripts/index.html${query}` });
     if (!(await waitFor(`window.__controlledAtStart && location.search === ${JSON.stringify(query)} && document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000))) throw new Error('a página não montou');
     // A pasta começa recolhida (sem pasta aberta); os testes que precisam da coluna a expandem, salvo `expand: false`.
     if (expand && !mobile) { await ev("(() => { const t = document.getElementById('folder-toggle'); if (t.getAttribute('aria-expanded') === 'false') t.click(); return true; })()"); await sleep(200); }

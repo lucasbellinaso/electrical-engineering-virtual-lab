@@ -1,5 +1,5 @@
 // Verificações do painel Figuras do EEVL Scripts em Chrome real (Chrome DevTools Protocol), usadas por
-// scripts/check-script-studio-browser.mjs. Abre experiments/script-studio/index.html (CSP por <meta>), roda scripts pelos botões
+// scripts/check-script-studio-browser.mjs. Abre experiments/scripts/index.html (CSP por <meta>), roda scripts pelos botões
 // Run e Fast Run e confere o SVG do Plotly, a CSP, a exportação PNG, o datatip por hover e por clique e o zoom.
 // Ferramenta de desenvolvimento; não faz parte de `npm test`.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -54,7 +54,7 @@ export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang =
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','${lang}');localStorage.setItem('eevl-theme','${theme}');window.__controlledAtStart=!!navigator.serviceWorker.controller;window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI+' '+(e.sample||''));});` });
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
   events.length = 0;
-  await cdp('Page.navigate', { url: `${base}/experiments/script-studio/index.html` });
+  await cdp('Page.navigate', { url: `${base}/experiments/scripts/index.html` });
   const mounted = await waitFor(`window.__controlledAtStart && document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content')) && !!document.getElementById('panel-figures')`, 20000);
   record('página com editor e painel Figuras montados', !!mounted);
   if (!mounted) return results;

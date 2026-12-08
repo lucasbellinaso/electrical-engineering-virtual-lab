@@ -295,7 +295,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 @media(max-width:900px) and (max-height:500px){.ce-insp-win{left:auto;top:0;height:auto;width:min(380px,55%);max-height:none;border-width:0 0 0 2px;border-radius:0}}
 @media(forced-colors:active){.ce-win{border:2px solid CanvasText}}
 
-/* ---- results region: the EEVL Scripts' Figures panel (experiments/script-studio/figures.js) inside the editor ---- */
+/* ---- results region: the EEVL Scripts' Figures panel (experiments/scripts/figures.js) inside the editor ---- */
 #panel-op{flex:1 1 auto;min-height:0}
 .ce-figs{display:flex;flex-direction:column;min-height:280px;margin-top:8px}
 .ce-figs>.s-figs-panel{flex:1;min-height:280px}

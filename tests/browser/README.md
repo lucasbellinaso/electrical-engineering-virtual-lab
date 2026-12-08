@@ -1,7 +1,7 @@
 # Verificação em navegador do EEVL Scripts (execução)
 
 Ferramenta de desenvolvimento; **não faz parte de `npm test`**. Depois da camada de execução, o mesmo comando
-verifica o **editor CodeMirror da página real** (`experiments/script-studio/index.html`; ver "Editor do Script
+verifica o **editor CodeMirror da página real** (`experiments/scripts/index.html`; ver "Editor do Script
 EEVL Scripts" abaixo). Verifica, num Chrome real e sob a
 CSP da seção 3 de [docs/SCRIPT-STUDIO.md](../../docs/SCRIPT-STUDIO.md), a camada de execução
 (`assets/js/script/exec/`): Worker de módulo criado por Blob bootstrap, `eval` bloqueado,
@@ -58,7 +58,7 @@ Também fora de `npm test`.
 
 ## Editor do EEVL Scripts (CodeMirror 6 na página real)
 
-`node scripts/check-script-studio-browser.mjs` termina abrindo `experiments/script-studio/index.html` (CSP por `<meta>`,
+`node scripts/check-script-studio-browser.mjs` termina abrindo `experiments/scripts/index.html` (CSP por `<meta>`,
 a da página) e dirige o editor com eventos reais do DevTools (`Input.dispatchKeyEvent`, `Input.insertText`,
 `Input.dispatchMouseEvent`); o código está em `scripts/lib/studio-editor-checks.mjs`. `--only-editor` pula a página de
 execução. Confere: montagem no ShadowRoot sem violações de CSP nem erros de página; rótulo acessível; digitar + Ctrl+Enter e
@@ -73,7 +73,7 @@ leitores de tela, Firefox/Safari nem toque real (só eventos de mouse e teclado)
 
 Gráficos 3-D: `--only-3d` (`scripts/lib/studio-3d-checks.mjs`) roda `surf`, `mesh`, `plot3` e `scatter3` por Run e Fast Run e confere o SVG próprio (sem Plotly nem canvas), arrasto, roda, duplo clique, teclado, datatip por hover e clique, exportação SVG (XML válido) e PNG, menu da figura, tema, idioma, figura mista 2-D/3-D, janela, desempenho (50×50 e 200×200, impresso), celular com toque e zero violações de CSP; capturas em `/home/claude/shots/3d/` (ou `STUDIO_3D_SHOTS`).
 
-Depois do editor, o mesmo comando abre de novo `experiments/script-studio/index.html` e roda um script com `subplot`, `plot`,
+Depois do editor, o mesmo comando abre de novo `experiments/scripts/index.html` e roda um script com `subplot`, `plot`,
 `hold`, `legend`, `grid` e `stem` pelos botões Run e Fast Run (`scripts/lib/studio-figures-checks.mjs`; `--only-figures` roda só
 esta parte). Confere: SVG do Plotly no DOM (dois subplots, três linhas, legenda, barra de ferramentas) e nenhum canvas WebGL;
 **zero eventos `securitypolicyviolation` e zero erros do console**; hover com o valor; clique que fixa um datatip (anotação),

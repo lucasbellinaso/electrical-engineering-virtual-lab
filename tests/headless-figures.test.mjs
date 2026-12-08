@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runScript} from './helpers/run-script.mjs';
-import {renderHeadlessFigure} from '../experiments/script-studio/headless-figures.js';
+import {renderHeadlessFigure} from '../experiments/scripts/headless-figures.js';
 test('headless SVG consumes actual export snapshot, preserves escaped labels and log axis',async()=>{
  const r=await runScript("semilogx([1 10 100],[2 4 6]); title('A & B < C'); exportgraphics(gcf,'figures/a.svg');",{mode:'fast'});
  assert.equal(r.ok,true,JSON.stringify(r.error));const svg=await renderHeadlessFigure(r.figureExports[0]).text();

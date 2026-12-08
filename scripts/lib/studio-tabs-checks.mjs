@@ -46,7 +46,7 @@ export async function runTabsChecks({ cdp, events, base }) {
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "localStorage.setItem('eevl-language','pt-BR');localStorage.setItem('eevl-theme','light');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI+' '+(e.sourceFile||'')+':'+e.lineNumber+' '+(e.sample||''));});" });
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
   events.length = 0;
-  await cdp('Page.navigate', { url: `${base}/experiments/script-studio/index.html` });
+  await cdp('Page.navigate', { url: `${base}/experiments/scripts/index.html` });
   if (!(await waitFor("document.body.dataset.ready === '1'", 20000))) { record('a página monta', false, 'não montou'); return results; }
   await ev("window.confirm = () => true, true");
 

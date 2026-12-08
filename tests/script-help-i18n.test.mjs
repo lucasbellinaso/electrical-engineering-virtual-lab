@@ -5,15 +5,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { names, lookup } from '../assets/js/script/runtime/registry.js';
 import { HELP_FORMS } from '../assets/js/script/runtime/help-forms.js';
-import { HELP_I18N, HELP_TRANSLATED, helpLang, isMachineTranslated, loadHelpLang } from '../experiments/script-studio/help-content/i18n/index.js';
-import { SECTIONS, localizedSections, allExamples } from '../experiments/script-studio/help-content/index.js';
-import { helpEntry, allEntries, formatHelpText, searchText } from '../experiments/script-studio/help-core.js';
+import { HELP_I18N, HELP_TRANSLATED, helpLang, isMachineTranslated, loadHelpLang } from '../experiments/scripts/help-content/i18n/index.js';
+import { SECTIONS, localizedSections, allExamples } from '../experiments/scripts/help-content/index.js';
+import { helpEntry, allEntries, formatHelpText, searchText } from '../experiments/scripts/help-core.js';
 import { buildOutputs, buildOutputsDiff } from '../scripts/build-help-outputs.mjs';
 
 // O conteúdo en/es é carregado sob demanda (import dinâmico): estes testes precisam dele já carregado.
 await Promise.all(['en', 'es'].map(loadHelpLang));
 
-const dir = new URL('../experiments/script-studio/', import.meta.url);
+const dir = new URL('../experiments/scripts/', import.meta.url);
 const read = (f) => readFileSync(new URL(f, dir), 'utf8');
 const LANGS = ['en', 'es'];
 const PT_MARK = /[ãõç]| não | deve /;

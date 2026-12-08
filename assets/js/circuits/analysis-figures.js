@@ -1,6 +1,6 @@
 // Pure builders: circuit analysis results -> EEVL Scripts figure specs (the shape assets/js/script/runtime/figures.js emits as
 // figureSpec(): {id, sgtitle, current, axes:[{cell,title,xlabel,ylabel,xscale,traces,...}]}). The interactive view
-// (experiments/script-studio/figure-view.js: Plotly, datatips, grid/legend toggles, PNG) and the headless SVG renderer then draw them
+// (experiments/scripts/figure-view.js: Plotly, datatips, grid/legend toggles, PNG) and the headless SVG renderer then draw them
 // exactly like an EEVL Scripts figure; nothing here duplicates drawing code. No DOM, no Plotly.
 import {decimate, FIGURE_LIMITS, PALETTE_SIZE} from '../script/runtime/figures.js';
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {runScript} from './helpers/run-script.mjs';
 import * as F from '../assets/js/script/runtime/figures.js';
 import {isValidOutputPath} from '../assets/js/script/runtime/io.js';
-import {createFileWriter} from '../experiments/script-studio/files-io.js';
+import {createFileWriter} from '../experiments/scripts/files-io.js';
 test('capture snapshots before modification and close',()=>{
  F.resetFigures();F.figure(2);F.setTitle('first');F.requestFigureExport(2,{filename:'a.svg'});F.setTitle('second');F.requestFigureExport(2,{filename:'b.svg'});F.closeFigure(2);
  const r=F.takeFigureExports();assert.equal(r.length,2);assert.equal(r[0].spec.axes[0].title,'first');assert.equal(r[1].spec.axes[0].title,'second');

@@ -13,9 +13,9 @@ const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml' };
 let legacyCacheProbe = false, networkUnavailable = false;
 const legacyAssets = {
-  '/experiments/script-studio/app.js': ['text/javascript', 'window.__legacyStudioLoaded=true;'],
-  '/experiments/script-studio/presenter-annotations-core.js': ['text/javascript', "export const TOOLS=['pointer','pen'];"],
-  '/experiments/script-studio/locales.json': ['application/json', JSON.stringify({'pt-BR':{exMenu:'Exemplos'},en:{exMenu:'Examples'},es:{exMenu:'Ejemplos'}})]
+  '/experiments/scripts/app.js': ['text/javascript', 'window.__legacyStudioLoaded=true;'],
+  '/experiments/scripts/presenter-annotations-core.js': ['text/javascript', "export const TOOLS=['pointer','pen'];"],
+  '/experiments/scripts/locales.json': ['application/json', JSON.stringify({'pt-BR':{exMenu:'Exemplos'},en:{exMenu:'Examples'},es:{exMenu:'Ejemplos'}})]
 };
 const server = http.createServer(async (req, res) => {
   try {
@@ -24,7 +24,7 @@ const server = http.createServer(async (req, res) => {
     const requestedPath = decodeURIComponent(requestUrl.pathname);
     const pathname = requestedPath.startsWith('/subdir/') ? requestedPath.slice('/subdir'.length) : requestedPath;
     if (pathname === '/cache-warm.html') {
-      res.writeHead(200, {'content-type':'text/html','cache-control':'no-store'}).end(`<script type="module">import '/experiments/script-studio/app.js';import '/experiments/script-studio/presenter-annotations-core.js';await fetch('/experiments/script-studio/locales.json');window.__cachePrimed=true;</script>`);return;
+      res.writeHead(200, {'content-type':'text/html','cache-control':'no-store'}).end(`<script type="module">import '/experiments/scripts/app.js';import '/experiments/scripts/presenter-annotations-core.js';await fetch('/experiments/scripts/locales.json');window.__cachePrimed=true;</script>`);return;
     }
     if (legacyCacheProbe && !requestUrl.search && legacyAssets[pathname]) {
       const [type, body] = legacyAssets[pathname];res.writeHead(200, {'content-type':type,'cache-control':'public,max-age=600'}).end(body);return;
@@ -90,9 +90,9 @@ async function runChecks() {
   await teacher.cdp('Page.navigate', {url:`${base}/cache-warm.html`});
   await wait(()=>teacher.ev('window.__cachePrimed && window.__legacyStudioLoaded'),'old release HTTP cache primed');
   legacyCacheProbe = false;
-  assert(await teacher.ev("(async()=>{const a=await(await fetch('/experiments/script-studio/app.js')).text(),l=await(await fetch('/experiments/script-studio/locales.json')).json();return a.includes('__legacyStudioLoaded')&&!l['pt-BR'].appsMenu})()"),'legacy resources not retained in fresh HTTP cache');
+  assert(await teacher.ev("(async()=>{const a=await(await fetch('/experiments/scripts/app.js')).text(),l=await(await fetch('/experiments/scripts/locales.json')).json();return a.includes('__legacyStudioLoaded')&&!l['pt-BR'].appsMenu})()"),'legacy resources not retained in fresh HTTP cache');
   }
-  await teacher.cdp('Page.navigate', {url:`${base}/experiments/script-studio/`});
+  await teacher.cdp('Page.navigate', {url:`${base}/experiments/scripts/`});
   // The first service-worker activation reloads the page. Do not start against
   // its short-lived editor; wait for a document already controlled at startup.
   try {
@@ -189,7 +189,7 @@ async function runChecks() {
   const host = await wait(() => teacher.ev('window.__presenterHost.snapshot()?.session && window.__presenterHost.snapshot()'), 'sessão do professor');
   const target = await wait(async () => (await json('/json/list')).find(t => t.type === 'page' && t.url.includes('presenter.html') && t.url.includes(host.session) && !t.url.includes('preview=1')), 'janela de projeção');
   const audience = await connect(target);
-  const annotationTarget = await json(`/json/new?${encodeURIComponent(`${base}/experiments/script-studio/presenter.html?session=${host.session}&preview=1`)}`, {method:'PUT'});
+  const annotationTarget = await json(`/json/new?${encodeURIComponent(`${base}/experiments/scripts/presenter.html?session=${host.session}&preview=1`)}`, {method:'PUT'});
   const projection = await connect(annotationTarget);
   let beforeText;
   await wait(() => audience.ev("window.__presenter?.snapshot().status === 'connected'"), 'audience connected');
@@ -305,7 +305,7 @@ async function runChecks() {
     await wait(() => teacher.ev("window.__presenterHost.snapshot().state.toolPrefs.ink==='#22c55e'"), 'cor da sessão');
   });
   await check('cliente de outra sessão não recebe conteúdo', async () => {
-    const isolatedTarget = await json(`/json/new?${encodeURIComponent(`${base}/experiments/script-studio/presenter.html?session=${'f'.repeat(32)}`)}`, {method:'PUT'});
+    const isolatedTarget = await json(`/json/new?${encodeURIComponent(`${base}/experiments/scripts/presenter.html?session=${'f'.repeat(32)}`)}`, {method:'PUT'});
     const isolated = await connect(isolatedTarget);
     await wait(() => isolated.ev('!!window.__presenter'), 'cliente isolado'); await sleep(600);
     const s = await isolated.ev('window.__presenter.snapshot()');

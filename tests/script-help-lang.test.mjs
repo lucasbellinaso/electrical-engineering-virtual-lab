@@ -2,9 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { HELP_I18N, loadHelpLang, isHelpLangLoaded } from '../experiments/script-studio/help-content/i18n/index.js';
-import { helpEntry } from '../experiments/script-studio/help-core.js';
-import { localizedSections, SECTIONS } from '../experiments/script-studio/help-content/index.js';
+import { HELP_I18N, loadHelpLang, isHelpLangLoaded } from '../experiments/scripts/help-content/i18n/index.js';
+import { helpEntry } from '../experiments/scripts/help-core.js';
+import { localizedSections, SECTIONS } from '../experiments/scripts/help-content/index.js';
 
 // Este arquivo roda em processo próprio: nada foi carregado antes do primeiro teste.
 test('pt-BR e idiomas desconhecidos não carregam nada; helpEntry síncrono segue em pt-BR', async () => {
@@ -41,7 +41,7 @@ test('loadHelpLang(es) carrega o espanhol', async () => {
 });
 
 test('nenhum módulo estático importa docs-/content- en/es (só import() dinâmico)', () => {
-  const dir = new URL('../experiments/script-studio/', import.meta.url);
+  const dir = new URL('../experiments/scripts/', import.meta.url);
   for (const f of ['help-core.js', 'help.js', 'app.js', 'editor.js', 'editor-core.js', 'help-content/index.js', 'help-content/i18n/index.js']) {
     const src = readFileSync(new URL(f, dir), 'utf8');
     assert.ok(!/^\s*import[^(]*from\s+['"][^'"]*(docs|content)-(en|es)\.js['"]/m.test(src), `${f}: import estático do conteúdo traduzido`);

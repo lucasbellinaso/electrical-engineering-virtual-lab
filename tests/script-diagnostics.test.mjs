@@ -6,8 +6,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { analyze } from '../assets/js/script/translate/diagnostics.js';
 import { translate } from '../assets/js/script/translate/translate.js';
 import { localizeDiagnostic, DIAGNOSTIC_MESSAGES_PT, CATALOGS_BY_LANG } from '../assets/js/script/messages/index.js';
-import { staticDiagnostics, allDiagnostics } from '../experiments/script-studio/editor-core.js';
-import { allExamples } from '../experiments/script-studio/help-content/index.js';
+import { staticDiagnostics, allDiagnostics } from '../experiments/scripts/editor-core.js';
+import { allExamples } from '../experiments/scripts/help-content/index.js';
 import { CORPUS } from './fixtures/script-fast-corpus.mjs';
 
 const codes = (src, opts) => analyze(src, opts).map((d) => d.code);

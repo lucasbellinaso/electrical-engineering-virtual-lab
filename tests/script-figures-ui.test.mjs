@@ -88,9 +88,9 @@ test('figures.js: sem eval, Function, innerHTML, atributo style nem <style>; Plo
   assert.match(js, /new URL\('\.\.\/\.\.\/\.\.\/vendor\/plotly-2\.35\.2\.min\.js', import\.meta\.url\)/);
   const css = await read('figures.css');
   assert.ok(!/@import|url\(http/.test(css));
-  const app = await readFile(new URL('../experiments/script-studio/app.js', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../experiments/scripts/app.js', import.meta.url), 'utf8');
   assert.match(app, /createFigurePanel/);
-  const html = await readFile(new URL('../experiments/script-studio/index.html', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../experiments/scripts/index.html', import.meta.url), 'utf8');
   assert.ok(!html.includes('unsafe-'), 'CSP intacta');
 });
 
@@ -122,7 +122,7 @@ test('figure-view: nova especificação do script cancela a grade do botão e de
 
 test('janela da figura: mesma CSP do EEVL Scripts, sem unsafe-*, ícones do sprite e protocolo do canal', async () => {
   const csp = (h) => /Content-Security-Policy" content="([^"]+)"/.exec(h)[1];
-  const win = await read('figure-window.html'); const idx = await readFile(new URL('../experiments/script-studio/index.html', import.meta.url), 'utf8');
+  const win = await read('figure-window.html'); const idx = await readFile(new URL('../experiments/scripts/index.html', import.meta.url), 'utf8');
   assert.equal(csp(win), csp(idx)); assert.ok(!win.includes('unsafe-'));
   assert.ok(!/<style|style=|<script(?![^>]*src=)/.test(win), 'sem estilo nem script inline');
   assert.match(win, /figure-window\.js/);

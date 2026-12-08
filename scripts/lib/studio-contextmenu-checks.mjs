@@ -28,12 +28,12 @@ export async function runContextMenuChecks({ cdp, events, base }) {
 
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "localStorage.setItem('eevl-language','pt-BR');localStorage.setItem('eevl-theme','light');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI);});" });
   events.length = 0;
-  await cdp('Page.navigate', { url: `${base}/experiments/script-studio/index.html` });
+  await cdp('Page.navigate', { url: `${base}/experiments/scripts/index.html` });
   if (!(await waitFor("document.body.dataset.ready === '1'", 20000))) { record('a página monta', false, 'não montou'); return results; }
 
   // Fixture: faixa de "abas" ligada ao menu por bindContextMenu, mais um botão fora dela.
   await ev(`(async () => {
-    const m = await import('/experiments/script-studio/context-menu.js');
+    const m = await import('/experiments/scripts/context-menu.js');
     window.__m = m; window.__log = [];
     document.getElementById('__fx')?.remove();
     const box = document.createElement('div'); box.id = '__fx'; box.style.cssText = 'position:fixed;left:100px;top:300px;z-index:10';
@@ -116,7 +116,7 @@ export async function runContextMenuChecks({ cdp, events, base }) {
   await touch('touchEnd', c1);
 
   // Mensagem com Desfazer
-  await ev(`(async () => { const u = await import('/experiments/script-studio/undo-toast.js'); window.__u = u; window.__ul = [];
+  await ev(`(async () => { const u = await import('/experiments/scripts/undo-toast.js'); window.__u = u; window.__ul = [];
     u.showUndo({ text: 'a.evls fechado.', undoLabel: 'Desfazer', onUndo: () => __ul.push('1') }); return true; })()`);
   record('mensagem Desfazer: texto em role=status e botão', await ev("!!document.querySelector('.s-undo [role=status]') && document.querySelector('.s-undo-btn').textContent === 'Desfazer' && document.querySelector('.s-undo').textContent.includes('a.evls fechado.')"));
   await ev("__u.showUndo({ text: 'b fechado.', undoLabel: 'Desfazer', onUndo: () => __ul.push('2') }), true");
