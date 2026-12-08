@@ -87,8 +87,46 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
     netlists e análises próprias de circuitos e dispositivos, como MNA, Newton, ponto de
     operação, pequenos sinais e transiente. Os dois motores podem compartilhar solvers
     e infraestrutura quando os contratos forem equivalentes, sem subordinar a matemática à UI.
-11. **IA:** documentação, skills, APIs e validação determinística primeiro. Integrações
-    futuras não podem exigir IA nem expor credenciais no repositório.
+11. **IA observável e reprodutível:** documentação, skills, APIs e validação determinística
+    primeiro. A IA deve operar os mesmos motores e formatos acessíveis ao usuário e deixar
+    artefatos inspecionáveis do trabalho realizado, em vez de entregar apenas um resultado
+    final opaco. Circuitos, modelos, parâmetros, scripts, configurações de simulação,
+    algoritmos de otimização, funções objetivo, restrições, resultados e diagnósticos devem
+    poder ser abertos, vistos, editados e reexecutados no EEVL. Registrar quando pertinente
+    versões/commit dos motores, entradas, tolerâncias, sementes, avisos e convergência para
+    permitir auditoria e reprodução. Integrações não podem exigir IA nem expor credenciais
+    no repositório; o usuário mantém controle explícito sobre execução e arquivos.
+
+## IA, inspeção do processo e reprodutibilidade
+
+Uma integração de IA com o EEVL não deve ser avaliada somente pela resposta numérica final.
+O objetivo é permitir que o usuário **acompanhe e verifique o processo técnico executado**.
+A IA deve usar interfaces programáveis dos simuladores e produzir ou modificar artefatos
+normais do EEVL, que permaneçam acessíveis ao usuário depois da execução.
+
+Quando uma tarefa envolver circuitos ou sistemas, o usuário deve poder abrir no editor
+correspondente o circuito, diagrama, modelo ou submodelo efetivamente usado. Quando houver
+análise programática, varredura, identificação ou otimização, o Script Studio deve permitir
+inspecionar o script executado, os parâmetros variados, a função objetivo, as restrições,
+o algoritmo escolhido e as configurações relevantes. Resultados intermediários úteis,
+curvas, medidas, diagnósticos de convergência e arquivos gerados devem permanecer disponíveis
+quando fizerem parte da justificativa técnica.
+
+A trilha observável é operacional e reproduzível: comandos, arquivos, parâmetros, modelos,
+configurações e resultados. Ela não depende de expor raciocínio interno da IA. Sempre que
+possível, uma tarefa concluída pela IA deve poder ser **reexecutada pelo usuário** com os
+mesmos artefatos e configurações, modificada manualmente e comparada com outra execução.
+
+O fluxo desejado é:
+
+`pedido do usuário → IA monta/edita artefatos → motores EEVL executam → usuário inspeciona
+modelo + script + configuração + resultados → usuário reproduz ou modifica`
+
+Esse princípio vale para EEVL Spice, Fast Sim e demais simuladores. A AI Connection deve
+priorizar chamadas estruturadas às APIs reais e referências aos artefatos produzidos,
+evitando respostas que escondam o modelo, o algoritmo ou as condições que originaram o
+resultado. Transparência do processo não substitui validação científica: métodos, modelos
+e resultados continuam sujeitos aos critérios de [docs/VALIDATION.md](docs/VALIDATION.md).
 
 ## Modo Apresentador (entregue; manutenção incremental)
 
