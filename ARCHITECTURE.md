@@ -223,6 +223,27 @@ do mesmo ecossistema compartilhado à medida que seus contratos permitirem, pres
 algoritmos, validações e UX específicas. Integrações com Script Studio ou IA devem chamar
 modelos/APIs reutilizáveis, não automatizar cliques ou duplicar algoritmos.
 
+### Editor visual compartilhado e publicação
+
+EEVL Spice e Fast Sim devem consumir o **mesmo núcleo de editor/Canvas**, com o mesmo
+comportamento de navegação e edição — zoom, pan, seleção, seleção múltipla, arraste,
+snap, alinhamento, distribuição, rotação, espelhamento, copiar/colar, desfazer/refazer,
+agrupamento e edição de conexões. Diferenças entre os workspaces devem ficar nos
+componentes, tipos de porta, regras de conexão, modelos e adaptadores de domínio, não
+em duas implementações paralelas do editor.
+
+O editor visual também é uma **ferramenta de desenho técnico**. O mesmo diagrama usado
+para modelar e simular deve poder gerar figuras vetoriais publicáveis, preservando
+componentes, conexões, textos, matemática, widgets e gráficos como elementos vetoriais
+sempre que possível. A representação gráfica deve permanecer separada da identidade e
+da matemática do componente: trocar o estilo de um símbolo não altera o modelo.
+
+Widgets de comando e visualização pertencem ao mesmo Canvas do modelo, sem um Canvas
+supervisório separado. Widgets de comando funcionam como **sources** de sinal e widgets
+de visualização como **sinks**; scopes e demais instrumentos usam os mesmos contratos
+gráficos e de sinais compartilhados. O detalhamento de página, régua, escala, estilos
+e exportação está em [docs/UI-CONVENTIONS.md](docs/UI-CONVENTIONS.md).
+
 ### Pacotes offline modulares
 
 O mecanismo atual prepara recursos por aplicativo a partir do inventário offline. A direção

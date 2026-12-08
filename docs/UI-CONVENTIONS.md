@@ -1,4 +1,4 @@
-# Convenções de apresentação matemática e gráficos
+# Convenções de interface, apresentação matemática e gráficos
 
 Padrão definido em 26/11/2026 para desenvolvimento e revisão dos aplicativos EEVL.
 Complementa [ARCHITECTURE.md](../ARCHITECTURE.md) e [I18N.md](I18N.md).
@@ -40,6 +40,84 @@ O mesmo símbolo deve manter a mesma notação em toda a interface: por exemplo,
 ### Nomes de variáveis e dimensões
 
 O nome no código não muda. Na notação automática, escalares e vetores linha/coluna usam itálico; matrizes com pelo menos duas dimensões não unitárias usam negrito sem itálico. Não inferir série temporal a partir do plot. A representação LaTeX explícita prevalece. Índices descritivos de múltiplas letras usam romano; índices simples permanecem matemáticos. Consulte [API.md](API.md#infraestrutura-de-figuras-científicas) para o contrato e limitações de fontes.
+
+## Editor visual, página e exportação vetorial
+
+O editor visual compartilhado por EEVL Spice e Fast Sim deve servir tanto à
+modelagem/simulação quanto à preparação de figuras técnicas. Os dois workspaces usam o
+mesmo comportamento de Canvas para zoom, pan, seleção simples/múltipla, seleção por
+área, arraste, snap, alinhamento, distribuição, rotação, espelhamento, copiar/colar,
+desfazer/refazer, agrupamento, ordem visual e edição de conexões. Recursos específicos
+de domínio ficam nos componentes, portas e regras de conexão.
+
+Widgets não exigem um editor supervisório separado. Widgets de comando são **sources**
+de sinal; widgets de visualização são **sinks**. Scopes, displays, gauges, indicadores,
+knobs, sliders, switches e outros widgets podem ser compostos diretamente no mesmo
+Canvas que contém o circuito ou sistema. A conexão visual deve distinguir sinais de
+comando de conexões físicas quando a semântica for diferente.
+
+### Exportação
+
+O editor deve oferecer, no mínimo:
+
+- **Exportar seleção**, enquadrando apenas os objetos selecionados;
+- **Exportar tudo**, enquadrando todo o conteúdo do desenho;
+- SVG como formato vetorial principal de publicação;
+- margem de exportação configurável e fundo transparente ou definido pelo estilo;
+- exclusão de grid, seleção, handles, guias, pontos de snap e demais artefatos de edição;
+- preservação de texto, símbolos, linhas, curvas, scopes e gráficos como vetores sempre
+  que possível, sem depender de CSS, fontes ou recursos remotos para a figura funcionar.
+
+O SVG exportado deve possuir dimensões e `viewBox` previsíveis e permanecer utilizável
+em editores vetoriais externos. Metadados EEVL podem ser incluídos sem impedir o uso do
+arquivo como SVG padrão. Exportação gráfica nunca altera o modelo nem os dados.
+
+### Página, régua e formatos de publicação
+
+O Canvas pode continuar maior que a página, mas deve permitir ativar uma **página de
+referência de publicação**. A interface deve mostrar régua horizontal e vertical e as
+dimensões físicas da página, permitindo ao usuário dimensionar o diagrama antes de
+exportar.
+
+Devem existir presets, pelo menos, para **IEEE single column** e **IEEE double column**,
+além de formatos adicionais úteis e tamanho personalizado. Cada preset deve declarar
+suas dimensões físicas explicitamente; a página serve como referência de composição e
+recorte, não como unidade da simulação. Unidades de régua podem incluir mm, cm e in,
+com conversão consistente.
+
+### Escala global e override
+
+O documento deve oferecer uma configuração geral de tamanho:
+
+- **Pequeno**;
+- **Normal**;
+- **Grande**;
+- **Personalizado**.
+
+A escala global coordena geometria nominal dos componentes, tamanho de fonte, espessura
+de traço, terminais, setas e outros elementos de desenho para manter proporções
+consistentes. Cada objeto pode herdar a configuração do documento ou aplicar um
+**override** local. Alterar tamanho ou estilo gráfico não modifica parâmetros físicos,
+topologia ou equações.
+
+### Múltiplas representações do mesmo componente
+
+A identidade semântica do componente é separada de sua representação. Quando duas
+formas representam o mesmo componente e preservam a mesma semântica externa, devem ser
+opções de desenho do mesmo item, preferencialmente escolhidas no Inspector ou por um
+estilo padrão do documento, e não componentes duplicados na paleta.
+
+Exemplos previstos:
+
+- resistor em **zigzag** ou **retângulo**;
+- bloco de ganho em **triângulo** ou **retângulo**;
+- medidor de corrente com formas alternativas de desenho;
+- medidor de tensão com formas alternativas de desenho.
+
+O documento pode definir um estilo gráfico padrão e cada instância pode sobrescrevê-lo.
+Trocar a representação não pode alterar o modelo matemático, os valores, a conectividade
+ou os resultados. Quando uma variante realmente mudar portas ou topologia, ela deve ser
+tratada explicitamente como configuração semântica e não apenas como estilo.
 
 ## Escala Y estável nos gráficos atualizados continuamente
 

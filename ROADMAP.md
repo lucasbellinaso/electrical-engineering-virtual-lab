@@ -249,6 +249,26 @@ fronteira semântica. A unidade de divisão deve ser uma capacidade reutilizáve
 abas, gráficos, álgebra linear, FFT, ODE, otimização ou interpolação — e não cada operação
 elementar isolada.
 
+### Editor visual compartilhado e figuras publicáveis
+
+Convergir EEVL Spice e Fast Sim para o mesmo núcleo de editor/Canvas, preservando a
+semântica própria de cada motor por adaptadores. O comportamento de edição deve ser
+idêntico nos dois workspaces, de modo que o usuário aprenda uma única linguagem de
+seleção, conexão, navegação, alinhamento, cópia e organização do diagrama.
+
+Evoluir o editor também como ferramenta de desenho técnico e publicação: exportar
+**seleção** ou **todo o desenho** em SVG vetorial; oferecer página/régua e presets como
+IEEE single column, IEEE double column e formatos adicionais; permitir escala global
+de componentes e fontes (pequeno, normal, grande e personalizado) com override por
+objeto; e manter variantes gráficas do mesmo componente no Inspector, sem duplicar
+sua identidade na paleta. Exemplos incluem resistor em zigzag ou retângulo, ganho em
+triângulo ou retângulo e estilos alternativos para medidores de corrente e tensão.
+
+Widgets de comando (sources), widgets de visualização (sinks) e scopes devem poder ser
+colocados no próprio Canvas do circuito/sistema; não criar um Canvas supervisório
+separado. A página e os estilos de publicação afetam apenas a representação gráfica,
+nunca a matemática ou os resultados da simulação.
+
 ## Biblioteca compartilhada de componentes
 
 EEVL Spice e Fast Sim devem compartilhar uma biblioteca conceitual e visual de componentes
