@@ -100,7 +100,7 @@ Componentes iniciais:
 | Limiter | entradas/parâmetros conforme o modo | símbolo compacto | função comportamental |
 | Table | entrada + tabela | tabela/curva compacta | `TABLE` ou equivalente |
 | Integrator | 1 entrada / 1 saída | `1/s` ou `∫` | fonte dinâmica `LAPLACE` com `H(s)=1/s` ou realização equivalente |
-| Derivative | 1 entrada / 1 saída | `s` ou `d/dt` | fonte dinâmica `LAPLACE` com `H(s)=s` ou realização equivalente |
+| Derivative | 1 entrada / 1 saída; largura de banda do filtro configurável | `s` ou `d/dt` | derivador filtrado via `LAPLACE` ou realização equivalente |
 | Transfer Function | 1 entrada / 1 saída inicialmente | `H(s)` | fonte dependente `LAPLACE` ou realização equivalente |
 
 #### Divide
@@ -141,13 +141,28 @@ No Fast Sim, são blocos dinâmicos do motor de sinais. No EEVL Spice, são caso
 particulares de uma fonte dependente/comportamental dinâmica:
 
 - Integrator: `H(s)=1/s`;
-- Derivative: `H(s)=s`.
+- Derivative: **derivador filtrado**, com largura de banda configurável.
+
+O Derivative não deve usar `H(s)=s` como comportamento prático padrão. Ele inclui
+obrigatoriamente um filtro de primeira ordem que limita o ganho em alta frequência.
+Uma forma de referência é:
+
+```
+H(s) = s / (1 + s/ωf)
+ωf = 2π ff
+```
+
+onde `ff` é a largura de banda/frequência de corte do filtro derivativo, configurada
+no Inspector em hertz. Para frequências muito abaixo de `ff`, o bloco aproxima o
+derivador ideal; acima da banda, o ganho deixa de crescer indefinidamente. A interface
+pode usar o rótulo **Bandwidth** ou **Derivative filter bandwidth**, mantendo unidade e
+conversão explícitas.
 
 A realização SPICE pode usar `LAPLACE` quando o dialeto alvo suportar essa forma ou
-uma realização equivalente documentada. A implementação deve declarar condições
-iniciais e limitações numéricas aplicáveis. O derivador ideal exige cuidado por
-amplificar conteúdo de alta frequência; quando houver uma variante filtrada, ela deve
-ser uma configuração explícita do modelo, não uma alteração silenciosa de `H(s)=s`.
+uma realização equivalente documentada. Fast Sim deve reproduzir a mesma função de
+transferência quando o componente compartilhado estiver nesse modo, preservando a
+mesma configuração de largura de banda entre os workspaces. A implementação deve
+declarar condições iniciais e limitações numéricas aplicáveis.
 
 #### Transfer Function
 
@@ -327,7 +342,7 @@ Direção pretendida:
   equivalente;
 - Table: construção `TABLE` ou equivalente;
 - Integrator: `LAPLACE` com `1/s` ou realização equivalente;
-- Derivative: `LAPLACE` com `s` ou realização equivalente;
+- Derivative: derivador filtrado, por exemplo `s/(1+s/ωf)`, via `LAPLACE` ou realização equivalente;
 - Transfer Function: fonte dependente `LAPLACE` ou realização equivalente;
 - Comparator: expressão comportamental com níveis elétricos explícitos.
 
@@ -345,7 +360,7 @@ ou usar uma realização equivalente validada. Nunca degradar silenciosamente o 
 - Sum, Product, Min e Max usam N entradas configuráveis.
 - Divide usa exatamente `N` e `D`.
 - Math Function respeita a aridade da função selecionada.
-- Integrator e Derivative possuem uma entrada e uma saída.
+- Integrator e Derivative possuem uma entrada e uma saída; Derivative também expõe a largura de banda do filtro derivativo no Inspector.
 - Comparator possui exatamente duas entradas.
 - AND/NAND/OR/NOR/XOR/XNOR usam N entradas configuráveis.
 - NOT possui exatamente uma entrada.
