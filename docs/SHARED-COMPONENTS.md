@@ -99,6 +99,8 @@ Componentes iniciais:
 | Math Function | aridade definida pela função; configurável quando a função aceitar N entradas | `f(x)` | função comportamental suportada |
 | Limiter | entradas/parâmetros conforme o modo | símbolo compacto | função comportamental |
 | Table | entrada + tabela | tabela/curva compacta | `TABLE` ou equivalente |
+| Integrator | 1 entrada / 1 saída | `1/s` ou `∫` | fonte dinâmica `LAPLACE` com `H(s)=1/s` ou realização equivalente |
+| Derivative | 1 entrada / 1 saída | `s` ou `d/dt` | fonte dinâmica `LAPLACE` com `H(s)=s` ou realização equivalente |
 | Transfer Function | 1 entrada / 1 saída inicialmente | `H(s)` | fonte dependente `LAPLACE` ou realização equivalente |
 
 #### Divide
@@ -128,6 +130,24 @@ exemplo `abs`, `sqrt`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`,
 `atan2`, `sinh`, `cosh`, `tanh`, `exp`, `ln`, `log10`, `pow`, `min`
 e `max`, conforme suporte real. Não expor uma função apenas porque um dialeto externo
 a aceita.
+
+#### Integrator e Derivative
+
+**Integrator** e **Derivative** são componentes compartilhados e possuem uma entrada e
+uma saída. Devem conservar o mesmo símbolo e a mesma interação visual nos dois
+workspaces.
+
+No Fast Sim, são blocos dinâmicos do motor de sinais. No EEVL Spice, são casos
+particulares de uma fonte dependente/comportamental dinâmica:
+
+- Integrator: `H(s)=1/s`;
+- Derivative: `H(s)=s`.
+
+A realização SPICE pode usar `LAPLACE` quando o dialeto alvo suportar essa forma ou
+uma realização equivalente documentada. A implementação deve declarar condições
+iniciais e limitações numéricas aplicáveis. O derivador ideal exige cuidado por
+amplificar conteúdo de alta frequência; quando houver uma variante filtrada, ela deve
+ser uma configuração explícita do modelo, não uma alteração silenciosa de `H(s)=s`.
 
 #### Transfer Function
 
@@ -306,6 +326,8 @@ Direção pretendida:
 - Sum/Product/Divide/Min/Max/Math Function/Logic: fonte comportamental ou expressão
   equivalente;
 - Table: construção `TABLE` ou equivalente;
+- Integrator: `LAPLACE` com `1/s` ou realização equivalente;
+- Derivative: `LAPLACE` com `s` ou realização equivalente;
 - Transfer Function: fonte dependente `LAPLACE` ou realização equivalente;
 - Comparator: expressão comportamental com níveis elétricos explícitos.
 
@@ -323,6 +345,7 @@ ou usar uma realização equivalente validada. Nunca degradar silenciosamente o 
 - Sum, Product, Min e Max usam N entradas configuráveis.
 - Divide usa exatamente `N` e `D`.
 - Math Function respeita a aridade da função selecionada.
+- Integrator e Derivative possuem uma entrada e uma saída.
 - Comparator possui exatamente duas entradas.
 - AND/NAND/OR/NOR/XOR/XNOR usam N entradas configuráveis.
 - NOT possui exatamente uma entrada.
