@@ -84,25 +84,36 @@ ou equações. Sempre que possível, as primitivas e contratos gráficos devem r
 a infraestrutura compartilhada de anotações do Presenter Mode em vez de criar uma
 segunda implementação incompatível.
 
-### Cores e estilos dos sinais
+### Cores e estilos das conexões
 
 Seguindo o padrão já usado no Script Studio, as **opções gerais** do editor devem
 ficar acessíveis no canto superior direito e permitir configurar a aparência dos
-tipos/categorias de sinais. O usuário deve poder escolher, pelo menos, **cor** e
-**estilo de linha** para cada tipo aplicável.
+tipos de conexão.
 
-A distinção visual não deve depender somente de cor. Presets e valores padrão devem
-combinar cor com estilos de traço suficientemente distintos — por exemplo contínuo,
-tracejado, pontilhado e traço-ponto — para que sinais permaneçam identificáveis por
-usuários com daltonismo e também em impressão monocromática. Quando houver legendas,
-scopes, gráficos ou conexões que representem o mesmo tipo de sinal, a preferência
-compartilhada deve ser reutilizada sempre que isso não conflitar com uma convenção
-técnica específica do workspace.
+O padrão do EEVL deve permanecer visualmente simples:
 
-Essas preferências são de apresentação e acessibilidade. Alterar cor ou estilo de
-linha nunca modifica tipo, unidade, valor, conectividade ou comportamento da
-simulação. O sistema deve manter opções restauráveis e um conjunto padrão coerente,
-incluindo pelo menos um preset adequado a deficiências comuns de visão de cores.
+- **cor** diferencia o domínio ou tipo da conexão;
+- **linha fina** representa uma única grandeza/porta;
+- **linha grossa** representa múltiplas grandezas/portas na mesma conexão.
+
+As conexões físicas previstas incluem portas **elétricas, mecânicas e térmicas**.
+Os sinais previstos incluem **real, complexo, booleano e inteiro**. Tanto portas
+quanto sinais podem representar um único elemento ou múltiplos elementos agrupados;
+por isso, a espessura é reservada à multiplicidade e não ao domínio ou tipo de dado.
+
+Por padrão, não é necessário usar padrões de traço diferentes. Nas opções gerais,
+o usuário pode alterar as cores e, quando desejar maior diferenciação visual ou
+acessibilidade, também escolher estilos de linha como contínuo, tracejado,
+pontilhado ou traço-ponto. Essas escolhas são preferências de apresentação e podem
+ser usadas, por exemplo, para melhorar a leitura por usuários com daltonismo ou em
+figuras monocromáticas.
+
+Quando legendas, scopes, gráficos ou conexões representarem o mesmo tipo, a
+preferência compartilhada deve ser reutilizada sempre que isso não conflitar com
+uma convenção técnica específica do workspace. Alterar cor, espessura visual
+configurável ou estilo de linha nunca modifica tipo, unidade, valor, conectividade,
+multiplicidade real ou comportamento da simulação. O sistema deve permitir restaurar
+os padrões visuais.
 
 ### Exportação
 

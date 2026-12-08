@@ -247,10 +247,12 @@ Widgets de comando e visualização pertencem ao mesmo Canvas do modelo, sem um 
 supervisório separado. Widgets de comando funcionam como **sources** de sinal e widgets
 de visualização como **sinks**; scopes e demais instrumentos usam os mesmos contratos
 gráficos e de sinais compartilhados. Preferências gerais de apresentação devem permitir,
-no canto superior direito conforme o padrão do Script Studio, configurar cor e estilo
-dos tipos de sinais. A codificação visual não pode depender apenas de cor: estilos de
-linha e presets adequados a daltonismo devem fazer parte da infraestrutura compartilhada
-de acessibilidade. O detalhamento de página, régua, escala, estilos e exportação está em
+no canto superior direito conforme o padrão do Script Studio, configurar a aparência
+das conexões. O padrão visual usa **cor** para distinguir domínio/tipo e **espessura**
+para multiplicidade: linha fina para uma única grandeza/porta e linha grossa para
+múltiplas grandezas/portas agrupadas. Estilos de linha adicionais não são obrigatórios
+no padrão, mas ficam disponíveis nas opções gerais para personalização, daltonismo ou
+reprodução monocromática. O detalhamento de página, régua, escala, estilos e exportação está em
 [docs/UI-CONVENTIONS.md](docs/UI-CONVENTIONS.md).
 
 ### Pacotes offline modulares

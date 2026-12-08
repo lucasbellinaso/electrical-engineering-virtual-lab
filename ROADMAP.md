@@ -272,9 +272,11 @@ deve permanecer enxuto e reutilizar as ferramentas do Presenter Mode (Pointer, P
 Highlight, Line, Arrow, Box, Circle e Text), ampliadas no editor com estilos de linha
 e seta, preenchimento/transparência e ordem visual; boxes podem ficar atrás dos
 componentes para demarcar regiões. As opções gerais do editor, no canto superior
-direito seguindo o padrão do Script Studio, também devem permitir escolher cor e estilo
-dos tipos de sinais. A identificação não deve depender somente de cor: oferecer estilos
-de linha distintos e presets adequados a daltonismo e impressão monocromática.
+direito seguindo o padrão do Script Studio, também devem permitir configurar a aparência
+das conexões. O padrão usa cor para distinguir portas/domínios e tipos de sinal, linha
+fina para um único elemento e linha grossa para múltiplos elementos na mesma conexão.
+Estilos de linha adicionais permanecem opcionais e configuráveis para personalização,
+daltonismo ou impressão monocromática.
 
 ## Biblioteca compartilhada de componentes
 
