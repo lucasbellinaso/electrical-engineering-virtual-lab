@@ -57,11 +57,16 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
    Fast Sim e EEVL Spice podem compartilhar infraestrutura, solvers e contratos quando
    houver equivalência comprovada, preservando especializações e seleção do método
    adequado a cada problema.
-7. **Diagramas e editores:** o editor visual compartilhado já possui uma base experimental
-   reutilizável, e Fast Sim e a frente SPICE têm necessidades próprias sobre essa base.
-   Continuar a evolução incremental de símbolos, portas, fios, junções, hierarquia,
-   submodelos/subcircuitos, toque, teclado e persistência, sem transformar a camada
-   gráfica no motor matemático. O circuito/modelo deve continuar simulável sem abrir
+7. **Diagramas, editores e componentes compartilhados:** o editor visual compartilhado já
+   possui uma base experimental reutilizável. EEVL Spice e Fast Sim devem reutilizar a
+   mesma identidade de componente, símbolos, convenções de portas, designadores, categorias
+   e experiência de menu sempre que representarem o mesmo elemento físico. O Fast Sim não
+   é um subconjunto do catálogo SPICE: por ser multidomínio, tende a possuir **mais tipos de
+   componentes**; o EEVL Spice concentra **mais níveis e profundidade de modelagem eletrônica**
+   nos componentes de sua área. Parâmetros, terminais e níveis específicos permanecem
+   adaptáveis por motor quando a semântica numérica exigir. Continuar a evolução de fios,
+   junções, hierarquia, submodelos/subcircuitos, toque, teclado e persistência sem transformar
+   a camada gráfica no motor matemático. O circuito/modelo deve continuar simulável sem abrir
    a interface gráfica.
 8. **Visualização 3D:** gráficos 3-D SVG já existem no Script Studio; continua futura a visualização de modelos físicos GLB/glTF, independente do modelo e da linguagem. Avaliar referenciais, quatérnions e sincronização; CesiumJS apenas para uso georreferenciado concreto.
 9. **Script Studio como ambiente programável:** o Script Studio experimental já possui
@@ -212,6 +217,62 @@ componentes versionados, com domínio de validade e proveniência. Para semicond
 priorizar grandezas úteis à simulação de sistema, como perdas de condução, perdas por
 comutação, comportamento do diodo e dependência térmica, sem importar para o Fast Sim
 toda a complexidade numérica do modelo SPICE.
+
+## Ecossistema único e workspaces especializados
+
+O **EEVL é a plataforma comum**. Script Studio, Fast Sim, EEVL Spice, SisoApp, MRAC Design
+e os demais laboratórios/aplicativos não devem evoluir como ecossistemas paralelos. Cada um
+é um workspace ou aplicação especializada que consome as partes pertinentes da mesma
+infraestrutura EEVL. Isso não exige uma interface única nem um formato matemático único:
+o esquemático eletrônico, o diagrama multidomínio, o editor de scripts e as interfaces
+especializadas de projeto de controle podem permanecer adequados à tarefa.
+
+A infraestrutura compartilhada deve abranger, conforme houver consumidores reais e contratos
+compatíveis: projetos e arquivos, sessões, preferências, internacionalização e temas, Workers
+e execução, matemática reutilizável, gráficos/resultados, Presenter Mode e anotações, AI
+Connection, transporte de arquivos, validação/proveniência e suporte offline. Editores,
+componentes e símbolos também devem ser compartilhados quando a semântica for comum, sem
+forçar SisoApp, MRAC Design ou outros laboratórios a adotar uma metáfora visual inadequada.
+
+O uso offline deve seguir a mesma arquitetura modular. Cada workspace/aplicativo declara seus
+recursos obrigatórios e opcionais; dependências comuns são armazenadas uma vez. A ação simples
+continua sendo **Disponibilizar este aplicativo/workspace offline**, enquanto uma interface
+avançada pode permitir selecionar vários workspaces, exemplos, documentação ou bibliotecas e
+mostrar o tamanho estimado. Projetos do usuário não devem depender apenas do cache da PWA.
+
+Para tornar esse grafo realmente seletivo, a infraestrutura compartilhada deve favorecer
+**módulos menores e coesos**, separados por responsabilidade e consumo independente real.
+Um workspace deve importar somente os módulos que utiliza, permitindo que o inventário offline
+siga esses imports e exclua os demais. Evitar tanto arquivos ou diretórios monolíticos que
+arrastem funcionalidades não usadas quanto fragmentação artificial em arquivos mínimos sem
+fronteira semântica. A unidade de divisão deve ser uma capacidade reutilizável — por exemplo,
+abas, gráficos, álgebra linear, FFT, ODE, otimização ou interpolação — e não cada operação
+elementar isolada.
+
+## Biblioteca compartilhada de componentes
+
+EEVL Spice e Fast Sim devem compartilhar uma biblioteca conceitual e visual de componentes
+nas regiões em que seus domínios se sobrepõem. Um resistor, capacitor, diodo, MOSFET, IGBT,
+transformador ou outro elemento físico comum deve ter, sempre que a semântica for equivalente,
+a mesma identidade, símbolo, nomenclatura, categoria, designador e convenções de interação.
+Os menus de componentes elétricos/eletrônicos dos dois editores devem permanecer muito
+semelhantes, preferencialmente derivados de metadados compartilhados em vez de listas
+independentes que possam divergir.
+
+Os catálogos, porém, não têm relação de subconjunto simples. **Fast Sim tem escopo mais amplo**
+e deve incluir componentes de sinais e controle, sistemas elétricos, eletrônica de potência,
+máquinas elétricas, mecânica, térmica e outros domínios que não pertencem ao foco do EEVL
+Spice. **EEVL Spice tem maior profundidade nos componentes eletrônicos**, com níveis de modelo,
+parâmetros, `.model`, `.subckt` e modelos de fabricantes conforme o suporte real. Para o mesmo
+semicondutor, Fast Sim pode oferecer menos níveis, orientados à escala de sistema, inclusive
+modelos reduzidos de perdas gerados a partir da caracterização no EEVL Spice.
+
+A especialização deve ficar principalmente nos **níveis de modelo e adaptadores por motor**,
+e não em cópias independentes do mesmo componente. Quando portas ou parâmetros precisarem
+diferir por causa da abstração matemática, a diferença deve ser explícita e documentada.
+Conversão entre motores deve mapear níveis compatíveis e avisar quando não houver equivalente;
+nunca assumir equivalência silenciosa. Modelos reduzidos Spice → Fast Sim devem preservar a
+identidade do componente e a proveniência do modelo detalhado que originou a redução.
 
 ## Integração Script Studio ↔ motores
 
