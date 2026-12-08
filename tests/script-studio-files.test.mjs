@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTabs, parseSession, validateName, withExtension, uniqueName, extensionOf, decodeFileBytes, FilesError, LIMITS } from '../experiments/script-studio/files-core.js';
-import { createFilesStore } from '../experiments/script-studio/files-store.js';
-import { formatChanges, applyChanges, lintDiagnostics } from '../experiments/script-studio/editor-core.js';
+import { createTabs, parseSession, validateName, withExtension, uniqueName, extensionOf, decodeFileBytes, FilesError, LIMITS } from '../experiments/scripts/files-core.js';
+import { createFilesStore } from '../experiments/scripts/files-store.js';
+import { formatChanges, applyChanges, lintDiagnostics } from '../experiments/scripts/editor-core.js';
 import { fakeIndexedDB } from './helpers/fake-indexeddb.mjs';
 
 test('nomes: validação, extensão padrão e nomes únicos', () => {

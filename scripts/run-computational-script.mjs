@@ -2,7 +2,7 @@
 import {runScript} from '../tests/helpers/run-script.mjs';
 import {createVirtualFiles,decodeVirtualFiles,encodeVirtualFiles} from '../assets/js/virtual-files.js';
 import {virtualRunFiles,createScriptFileOutputs,virtualSourceFiles} from '../assets/js/script/exec/virtual-file-adapter.js';
-import {renderHeadlessFigure} from '../experiments/script-studio/headless-figures.js';
+import {renderHeadlessFigure} from '../experiments/scripts/headless-figures.js';
 import {MAX_FILE_REQUEST_BYTES} from '../assets/js/file-transport.js';
 const tool='script-studio.run';
 const envelope=(ok,payload)=>({protocol:'eevl-tools/1',tool,ok,...payload});

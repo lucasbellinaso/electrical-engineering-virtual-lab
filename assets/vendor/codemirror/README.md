@@ -3,7 +3,7 @@
 Cópia local, sem npm e sem CDN, do CodeMirror 6 e de suas dependências diretas, todas sob licença MIT
 (o LICENSE de cada pacote, com a autoria original, está na pasta do pacote). Este diretório é GERADO por
 `scripts/vendor-codemirror.mjs`; não edite à mão. É carregado pelo editor do EEVL Scripts experimental
-(`experiments/script-studio/editor.js`, por `import()` dinâmico; se falhar, a página volta ao `<textarea>`).
+(`experiments/scripts/editor.js`, por `import()` dinâmico; se falhar, a página volta ao `<textarea>`).
 
 Ponto de entrada: `index.js` (reexporta state, view, commands, language, search, autocomplete, lint, o
 `basicSetup`/`minimalSetup`, o modo `octave` do legacy-modes e `Tag`/`tags`/`classHighlighter`/`tagHighlighter`
@@ -65,7 +65,7 @@ Total em disco: 996 KiB em 127 arquivos (JavaScript: 944 KiB; 210 KiB comprimido
 A CSP atual do EEVL Scripts (`style-src 'self'`, sem `unsafe-eval`) NÃO bloqueia nenhum script do CodeMirror
 (não usa eval/Function), mas o `style-mod` injeta as folhas de estilo do editor num elemento `<style>` quando o
 editor é montado no `document`, e isso viola `style-src` (`style-src-elem`, bloqueado). Duas saídas, nenhuma
-aplicada ao site (adotada a 1, em `experiments/script-studio/editor.js`; a CSP do site não foi alterada):
+aplicada ao site (adotada a 1, em `experiments/scripts/editor.js`; a CSP do site não foi alterada):
 
 1. Montar o editor dentro de um ShadowRoot (`new EditorView({parent, root: shadowRoot})`): o style-mod usa
    `adoptedStyleSheets`, que a CSP atual aceita. Testado em `tests/browser/codemirror.html?mode=shadow`:

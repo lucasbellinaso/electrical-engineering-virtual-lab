@@ -1,4 +1,4 @@
-// Phone layout of the circuit editor, following the EEVL Scripts pattern (experiments/script-studio/app.js: narrowMq,
+// Phone layout of the circuit editor, following the EEVL Scripts pattern (experiments/scripts/app.js: narrowMq,
 // placeLiteControls, menus, showPanel): one compact top bar with a ⋯ popover, the canvas full-bleed, and the panels as views
 // switched by a bottom tab bar. The inspector is not a tab: it opens as a sheet over the canvas. Same breakpoint as the shell's NARROW.
 // No eval, no innerHTML; every control keeps its id, so the desktop code paths are untouched.

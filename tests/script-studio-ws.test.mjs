@@ -1,11 +1,11 @@
 // Workspace do EEVL Scripts (parte 5): literal de valor com ida e volta pelo tradutor/runtime, validação de
-// nome, comandos e regras de ativação do menu (experiments/script-studio/ws-core.js).
+// nome, comandos e regras de ativação do menu (experiments/scripts/ws-core.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runScript } from './helpers/run-script.mjs';
 import {
   valueLiteral, validateVarName, menuPlan, varInfo, plotKind, cmdRename, cmdPlot, cmdClear, cmdClearAll, cmdDisplay, MAX_LITERAL_ELEMENTS,
-} from '../experiments/script-studio/ws-core.js';
+} from '../experiments/scripts/ws-core.js';
 
 const same = (a, b) => Object.is(a, b);
 function assertSameValue(a, b, msg) {

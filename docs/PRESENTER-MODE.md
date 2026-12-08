@@ -26,7 +26,7 @@ separada não é transmitida pelo espelho do EEVL Scripts.
 
 ## Como experimentar localmente
 
-Sirva este checkout por HTTP e abra `experiments/script-studio/`. O servidor é
+Sirva este checkout por HTTP e abra `experiments/scripts/`. O servidor é
 uma ferramenta de desenvolvimento; a aplicação continua estática no navegador.
 Depois de abrir um script, clique no ícone de tela no alto à direita
 (dica **Modo do apresentador**):
@@ -258,11 +258,11 @@ Integração sobre a base `bb23103` em 01/12/2026:
 
 | Recurso existente | Reutilização ou extensão proposta |
 | --- | --- |
-| [`editor.js`](../experiments/script-studio/editor.js) | `getPresentation` captura documento/seleção/âncora. O espelho copia o ShadowRoot renderizado sem criar outro editor |
-| [`editor-language.js`](../experiments/script-studio/editor-language.js) e tokens de tema | Usar o mesmo realce no editor da projeção, em modo somente leitura, com cursor/seleção do professor desenhados explicitamente |
-| [`figures.js`](../experiments/script-studio/figures.js), [`figure-view.js`](../experiments/script-studio/figure-view.js) | Reutilizar especificações e renderização 2-D/3-D. Acrescentar observação da figura/vista ativa e opção de exibição passiva; o renderizador atual inclui interações e não deve ser presumido como passivo |
-| [`figure-window.js`](../experiments/script-studio/figure-window.js) | Referência de `window.open`, mensagem inicial e atualização por `BroadcastChannel`. Seu canal atual é compartilhado e não serve diretamente para isolar sessões de apresentação |
-| [`app.js`](../experiments/script-studio/app.js) | Centralizar captura de aba ativa, saída, figuras, preferências e estado de execução já recebido do Worker |
+| [`editor.js`](../experiments/scripts/editor.js) | `getPresentation` captura documento/seleção/âncora. O espelho copia o ShadowRoot renderizado sem criar outro editor |
+| [`editor-language.js`](../experiments/scripts/editor-language.js) e tokens de tema | Usar o mesmo realce no editor da projeção, em modo somente leitura, com cursor/seleção do professor desenhados explicitamente |
+| [`figures.js`](../experiments/scripts/figures.js), [`figure-view.js`](../experiments/scripts/figure-view.js) | Reutilizar especificações e renderização 2-D/3-D. Acrescentar observação da figura/vista ativa e opção de exibição passiva; o renderizador atual inclui interações e não deve ser presumido como passivo |
+| [`figure-window.js`](../experiments/scripts/figure-window.js) | Referência de `window.open`, mensagem inicial e atualização por `BroadcastChannel`. Seu canal atual é compartilhado e não serve diretamente para isolar sessões de apresentação |
+| [`app.js`](../experiments/scripts/app.js) | Centralizar captura de aba ativa, saída, figuras, preferências e estado de execução já recebido do Worker |
 | [`host.js`](../assets/js/script/exec/host.js) | Continua sendo o acesso do professor ao Worker. A projeção não cria outra sessão de execução |
 
 Organização atual: `presenter.html`/`presenter-view.js`, adaptador do professor em

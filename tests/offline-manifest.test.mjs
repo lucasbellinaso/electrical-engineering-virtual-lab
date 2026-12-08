@@ -21,7 +21,7 @@ test('experimental EEVL Scripts prepares editor, runtime, lazy help, figures and
  for(const name of ['core','schema','session','renderer','messages','view'])assert.ok(files.includes(`assets/js/annotations/${name}.js`),name);
  assert.ok(files.includes('assets/css/annotations.css'));
  for(const path of ['assets/js/size-picker.js','assets/css/size-picker.css','assets/css/presenter/host.css','assets/css/presenter/view.css'])assert.ok(files.includes(path),path);
- for(const path of ['experiments/script-studio/help.html','experiments/script-studio/help-content/i18n/docs-es.js','experiments/script-studio/presenter.html','experiments/script-studio/presenter-mirror.html','experiments/script-studio/figure-window.html','assets/js/script/exec/runtime-worker.js','assets/js/script/runtime/registry.js','assets/vendor/codemirror/index.js','assets/vendor/plotly-2.35.2.min.js','assets/js/core/discretization.js'])assert.ok(files.includes(path),path);
+ for(const path of ['experiments/scripts/help.html','experiments/scripts/help-content/i18n/docs-es.js','experiments/scripts/presenter.html','experiments/scripts/presenter-mirror.html','experiments/scripts/figure-window.html','assets/js/script/exec/runtime-worker.js','assets/js/script/runtime/registry.js','assets/vendor/codemirror/index.js','assets/vendor/plotly-2.35.2.min.js','assets/js/core/discretization.js'])assert.ok(files.includes(path),path);
 });
 test('circuit pilot includes the common task manager and its adapter on demand',async()=>{
  const {simulators}=await read('../data/offline-manifest.json');

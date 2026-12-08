@@ -40,7 +40,7 @@ export async function runI18nChecks({ cdp, events, base, theme = 'light' }) {
 
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','pt-BR');localStorage.setItem('eevl-theme','${theme}');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI+' '+(e.sample||''));});` });
   events.length = 0;
-  await cdp('Page.navigate', { url: `${base}/experiments/script-studio/index.html` });
+  await cdp('Page.navigate', { url: `${base}/experiments/scripts/index.html` });
   const mounted = await waitFor(`document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000);
   if (!mounted) { record('o editor monta', false, 'não montou'); return results; }
   await setDoc('x = [1 2 3];\ny = x(7);\n');

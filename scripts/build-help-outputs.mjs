@@ -1,10 +1,10 @@
-// Gera experiments/script-studio/help-content/outputs.json: a saída (texto do console no modo de depuração, como
+// Gera experiments/scripts/help-content/outputs.json: a saída (texto do console no modo de depuração, como
 // no botão Run) e o erro de cada exemplo da ajuda, produzidos pelo tradutor, pelo condutor e pelo runtime reais.
 // Ferramenta de desenvolvimento (Node); o site não depende dela. tests/script-help-content.test.mjs confere que o
 // arquivo está atualizado: depois de mudar um exemplo, rode `node scripts/build-help-outputs.mjs`.
 // outputs.en.json e outputs.es.json guardam só o que difere do pt-BR (mensagens de erro no idioma da página).
 import { writeFileSync } from 'node:fs';
-import { allExamples } from '../experiments/script-studio/help-content/index.js';
+import { allExamples } from '../experiments/scripts/help-content/index.js';
 import { runScript } from '../tests/helpers/run-script.mjs';
 
 export async function buildOutputs(lang = 'pt-BR') {
@@ -26,7 +26,7 @@ export async function buildOutputsDiff(lang, base) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const data = await buildOutputs();
-  const dir = '../experiments/script-studio/help-content/';
+  const dir = '../experiments/scripts/help-content/';
   writeFileSync(new URL(`${dir}outputs.json`, import.meta.url), `${JSON.stringify(data, null, 1)}\n`, 'utf8');
   console.log(`${Object.keys(data).length} exemplos gravados`);
   // A saída em en e es difere do pt-BR nas mensagens de erro (o código dos exemplos é o mesmo).

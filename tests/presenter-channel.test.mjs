@@ -1,7 +1,7 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPresenterHost, createPresenterClient } from '../experiments/script-studio/presenter-channel.js';
-import { validState } from '../experiments/script-studio/presenter-core.js';
+import { createPresenterHost, createPresenterClient } from '../experiments/scripts/presenter-channel.js';
+import { validState } from '../experiments/scripts/presenter-core.js';
 
 class FakeChannel {
   static all = new Set();
@@ -105,7 +105,7 @@ test('annotation undo is delivered and malformed undo is rejected', async () => 
 });
 
 test('limits annotation contexts and aggregate points', async () => {
-  const { validItems } = await import('../experiments/script-studio/presenter-core.js');
+  const { validItems } = await import('../experiments/scripts/presenter-core.js');
   const item = { type: 'pen', color: '#facc15', points: Array.from({ length: 10000 }, () => ({ x: 0.5, y: 0.5 })) };
   assert.equal(validItems(Array(10).fill(item)), true);
   assert.equal(validItems([...Array(10).fill(item), { ...item, points: [item.points[0]] }]), false);

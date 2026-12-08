@@ -31,11 +31,11 @@ test('Updates preserve visited laboratories, remove only EEVL caches',async()=>{
 
 test('EEVL Scripts directory and index URLs share a cache entry; versioned modules work offline without precaching the EEVL Scripts',async()=>{
  const h=harness();await h.lifecycle('install');await h.lifecycle('activate');
- assert.ok([...h.stores.values()].every(map=>[...map.keys()].every(url=>!url.includes('/experiments/script-studio/'))));
+ assert.ok([...h.stores.values()].every(map=>[...map.keys()].every(url=>!url.includes('/experiments/scripts/'))));
  assert.ok([...h.stores.values()].every(map=>[...map.keys()].every(url=>!url.includes('/assets/js/presenter/'))));
- for(const path of ['experiments/script-studio/index.html','experiments/script-studio/app.js?v=1.1.63','experiments/script-studio/locales.json?v=1.1.63','assets/js/script/exec/runtime-worker.js','assets/js/presenter/manager.js?v=1.1.83','assets/js/presenter/channel.js','assets/js/presenter/screens.js','assets/js/annotations/view.js?v=1.1.87','assets/js/annotations/session.js','assets/css/annotations.css'])await h.request(path);
+ for(const path of ['experiments/scripts/index.html','experiments/scripts/app.js?v=1.1.63','experiments/scripts/locales.json?v=1.1.63','assets/js/script/exec/runtime-worker.js','assets/js/presenter/manager.js?v=1.1.83','assets/js/presenter/channel.js','assets/js/presenter/screens.js','assets/js/annotations/view.js?v=1.1.87','assets/js/annotations/session.js','assets/css/annotations.css'])await h.request(path);
  h.offline();
- for(const path of ['experiments/script-studio/','experiments/script-studio/index.html','experiments/script-studio/app.js?v=other','experiments/script-studio/locales.json?v=other','assets/js/script/exec/runtime-worker.js','assets/js/presenter/manager.js?v=other','assets/js/presenter/channel.js','assets/js/presenter/screens.js','assets/js/annotations/view.js?v=1.1.87','assets/js/annotations/session.js','assets/css/annotations.css'])assert.equal((await h.request(path)).status,200,path);
+ for(const path of ['experiments/scripts/','experiments/scripts/index.html','experiments/scripts/app.js?v=other','experiments/scripts/locales.json?v=other','assets/js/script/exec/runtime-worker.js','assets/js/presenter/manager.js?v=other','assets/js/presenter/channel.js','assets/js/presenter/screens.js','assets/js/annotations/view.js?v=1.1.87','assets/js/annotations/session.js','assets/css/annotations.css'])assert.equal((await h.request(path)).status,200,path);
 });
 
 test('Shell files are served network-first and fall back to the saved copy offline',async()=>{
@@ -66,14 +66,14 @@ test('All official translations and shared modules are available offline in a su
 test('A connection that never answers falls back to the saved copy instead of loading forever',async()=>{
  const h=harness();await h.lifecycle('install');await h.lifecycle('activate');
  const lab='simulators/control-systems/siso/index.html';
- await h.request(lab);await h.request('experiments/script-studio/app.js');
+ await h.request(lab);await h.request('experiments/scripts/app.js');
  h.hang();
  const pending=h.request(lab);await new Promise(resolve=>setImmediate(resolve));
  assert.equal(h.timers.at(-1).ms,2500,'bounded wait before using the saved copy');h.flush();
  assert.equal(await (await pending).text(),'network:'+h.root+lab);
  // Connection already known to be down: later requests use the saved copy without waiting 2.5 s again.
  h.hang(false);h.offline();await h.request('index.html');h.hang();
- const quick=h.request('experiments/script-studio/app.js');await new Promise(resolve=>setImmediate(resolve));
+ const quick=h.request('experiments/scripts/app.js');await new Promise(resolve=>setImmediate(resolve));
  assert.equal(h.timers.at(-1).ms,0);h.flush();assert.equal((await quick).status,200);
  // Never saved: keep waiting for the network, no premature 503.
  const unsaved=h.request('simulators/never-visited/index.html');await new Promise(resolve=>setImmediate(resolve));h.flush();

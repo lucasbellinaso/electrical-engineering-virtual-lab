@@ -7,15 +7,18 @@ continuam em [AGENTS.md](../AGENTS.md), [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md) (pr
 trabalhar no EEVL Scripts.
 
 **Baseline conferido:** `b96e73f` (PR #90, inclui `c2dm` e conversões compartilhadas). Página experimental disponível em:
-<https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/script-studio/> (ajuda em `help.html`).
+<https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/scripts/> (ajuda em `help.html`).
 
 ## Nome do aplicativo (08/12/2026)
 
 O aplicativo se chama **Scripts** no catálogo e na barra da página, e **EEVL Scripts** em títulos, documentação e textos
-corridos. O nome anterior foi abandonado por ser marca registrada de terceiros nos EUA. Identificadores internos continuam
-com `script-studio` para não quebrar links, favoritos, instalações offline e dados salvos: a pasta
-`experiments/script-studio/`, o id `script-studio` do catálogo, chaves de `localStorage`/IndexedDB (`eevl-script-studio*`),
-chaves de tradução, nomes de arquivos de documentação, testes e scripts. Não use o nome antigo em textos novos.
+corridos. O nome anterior foi abandonado por ser marca registrada de terceiros nos EUA. A página fica em
+`experiments/scripts/`; a pasta antiga `experiments/script-studio/` guarda só páginas de redirecionamento (`index.html`,
+`help.html`, `presenter.html`, `presenter-mirror.html`, `figure-window.html` e `redirect.js`, que preserva consulta e
+fragmento), incluídas no preparo offline do aplicativo e reconhecidas pelo service worker. Continuam com `script-studio`,
+para não perder dados salvos nem quebrar integrações: o id `script-studio` do catálogo, chaves de `localStorage`/IndexedDB
+(`eevl-script-studio*`, que dependem da raiz do site e não da pasta), o canal de figuras, chaves de tradução, nomes de
+arquivos de documentação, testes e scripts. Não use o nome antigo em textos novos.
 
 ## Extensão proposta nesta entrega: simulações em funções locais
 
@@ -394,7 +397,7 @@ Python do autor. Procedimento, limitações e verificação numérica em
 - Diagnóstico `intDivision` (a análise de tipos não sabe se um quociente é inteiro).
 - Gráficos 3-D: sem iluminação, `surfc`, `contour3`, `waterfall`, `trisurf`; oclusão aproximada (algoritmo do pintor);
   `surf`/`mesh` acima de 200×200 faces são subamostrados (aviso); 200×200 leva ~0,2–0,3 s por quadro (arrasto usa LOD);
-  parula aproximada (`experiments/script-studio/colormaps.js`, fonte única do 2-D e do 3-D); em figuras mistas os eixos
+  parula aproximada (`experiments/scripts/colormaps.js`, fonte única do 2-D e do 3-D); em figuras mistas os eixos
   2-D não têm datatip fixo; a janela separada não tem menu de contexto. No celular o rótulo Z encosta na borda.
 - Gráficos 2-D: sem handles de figura, `histogram` usa a regra de Scott, `contourf` só com níveis equidistantes,
   `errorbar` só vetores.
@@ -416,15 +419,15 @@ Python do autor. Procedimento, limitações e verificação numérica em
 - **Arquivos gerados** (não edite à mão; regenere e commite junto):
   - `assets/js/script/runtime/registry-index.js` — `node scripts/build-help-index.mjs` (teste exige atualizado; `--check`
     só confere). Rode sempre que mudar o registro de funções ou `help-forms.js`.
-  - `experiments/script-studio/help-content/outputs*.json` — `node scripts/build-help-outputs.mjs` (saídas dos tutoriais).
+  - `experiments/scripts/help-content/outputs*.json` — `node scripts/build-help-outputs.mjs` (saídas dos tutoriais).
   - `data/offline-manifest.json` — `node scripts/build-offline-manifest.mjs`.
   - Em conflito de merge nesses arquivos, resolva qualquer lado e regenere.
 - **VERSION** do `service-worker.js`: suba a cada mudança em recurso publicado (hoje `eevl-v1.1.48`).
 - **Funções novas**: registro (`fn-*.js` em `assets/js/script/runtime/`), formas de uso em `help-forms.js`, tradução
-  em `experiments/script-studio/help-content/i18n/docs-en.js` e `docs-es.js`, mensagens em
+  em `experiments/scripts/help-content/i18n/docs-en.js` e `docs-es.js`, mensagens em
   `assets/js/script/messages/` (pt-BR, en, es — há testes de paridade), docs em SCRIPT-RUNTIME.md, índice regenerado.
   Teste em Run e Fast Run (`tests/helpers/run-script.mjs`, opção `mode`).
-- **Exemplos**: `experiments/script-studio/examples.js`; `tests/script-studio-examples.test.mjs` exige que os 6 rodem
+- **Exemplos**: `experiments/scripts/examples.js`; `tests/script-studio-examples.test.mjs` exige que os 6 rodem
   inteiros em Run e Fast Run nos 3 idiomas e que o código (sem comentários e textos) seja idêntico entre idiomas.
 - **Referências sem Octave no ambiente**: valores calculados com NumPy/SciPy fora do repositório (scripts em `scripts/`
   e `scripts/reference/`, fixtures em `tests/fixtures/`) ou à mão, justificados, e o caso acrescentado a

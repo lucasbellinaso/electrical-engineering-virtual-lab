@@ -13,7 +13,7 @@ import { Conductor, FILES_FLUSH_MS } from '../assets/js/script/exec/conductor.js
 import { createSession } from '../assets/js/script/exec/host.js';
 import { FILE_LIMITS, createFileSession, isValidFileName } from '../assets/js/script/exec/files-session.js';
 import { readTextFile, writeTextFile } from '../assets/js/script/runtime/io.js';
-import { prepareRunFiles, createFileWriter, needsFiles } from '../experiments/script-studio/files-io.js';
+import { prepareRunFiles, createFileWriter, needsFiles } from '../experiments/scripts/files-io.js';
 
 const rt = Object.freeze({ ...runtime, ...support });
 const scan = (src, kv = []) => scanFileNames(src, { knownVariables: kv });

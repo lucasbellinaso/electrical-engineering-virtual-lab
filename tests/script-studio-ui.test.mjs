@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { StringStream, StreamLanguage, EditorState, getIndentation, octave, indentUnit } from '../assets/vendor/codemirror/index.js';
-import { createStudioParser } from '../experiments/script-studio/editor-language.js';
-import { staticCompletions, wordAt, lintDiagnostics, sectionRanges, sectionAtLine, mapBreakpointPositions, KEYWORD_COMPLETIONS, DECL_COMPLETIONS } from '../experiments/script-studio/editor-core.js';
-import { greekQuery, matchGreek } from '../experiments/script-studio/greek.js';
-import { CM_PHRASES } from '../experiments/script-studio/editor-phrases.js';
+import { createStudioParser } from '../experiments/scripts/editor-language.js';
+import { staticCompletions, wordAt, lintDiagnostics, sectionRanges, sectionAtLine, mapBreakpointPositions, KEYWORD_COMPLETIONS, DECL_COMPLETIONS } from '../experiments/scripts/editor-core.js';
+import { greekQuery, matchGreek } from '../experiments/scripts/greek.js';
+import { CM_PHRASES } from '../experiments/scripts/editor-phrases.js';
 import { lookup } from '../assets/js/script/runtime/registry.js';
 import { KEYWORDS, DECL_TYPES, DECL_MODIFIER } from '../assets/js/script/lexer.js';
 
-const dir = new URL('../experiments/script-studio/', import.meta.url);
+const dir = new URL('../experiments/scripts/', import.meta.url);
 const read = (name) => readFile(new URL(name, dir), 'utf8');
 const LANGS = ['pt-BR', 'en', 'es'];
 
@@ -84,7 +84,7 @@ function tokensOf(src) {
 const styleOf = (src, text, nth = 0) => tokensOf(src).filter(([t]) => t === text)[nth]?.[1];
 
 test('editor: o CodeMirror vendorizado carrega em Node e editor.js importa só nomes que o vendor exporta', async () => {
-  const mod = await import('../experiments/script-studio/editor.js');
+  const mod = await import('../experiments/scripts/editor.js');
   assert.equal(typeof mod.createEditor, 'function');
 });
 
@@ -238,7 +238,7 @@ test('botão "?" único: restaura foco e ajuda rápida do editor; textos pt/en/e
     assert.ok(loc[l].helpCursorTip.includes('F1'), l);
     assert.ok(!('helpAndTutorials' in loc[l]) && !('helpOpenTip' in loc[l]), l);
   }
-  const { helpUrl, helpEntry } = await import('../experiments/script-studio/help-core.js');
+  const { helpUrl, helpEntry } = await import('../experiments/scripts/help-core.js');
   assert.equal(helpUrl(null), 'help.html');
   assert.equal(helpUrl(helpEntry('linspace').name), 'help.html#linspace');
 });
@@ -364,8 +364,8 @@ test('arquivos: atalhos documentados no código (Ctrl+S/O, Alt+N/W, Alt+PageUp/D
 
 test('menu Arquivo: os atalhos mostrados existem no manipulador de teclado e o menu usa o menu de contexto', async () => {
   const { readFile } = await import('node:fs/promises');
-  const app = await readFile(new URL('../experiments/script-studio/app.js', import.meta.url), 'utf8');
-  const html = await readFile(new URL('../experiments/script-studio/index.html', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../experiments/scripts/app.js', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../experiments/scripts/index.html', import.meta.url), 'utf8');
   assert.match(app, /mod && !e\.altKey && e\.code === 'KeyS'\) saveFile\(e\.shiftKey\)/); // Ctrl+S / Ctrl+Shift+S
   assert.match(app, /e\.code === 'KeyO'\) openFiles\(\)/);                                  // Ctrl+O
   assert.match(app, /e\.code === 'KeyN'\) newFile\(\)/);                                    // Alt+N

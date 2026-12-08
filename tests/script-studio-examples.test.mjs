@@ -2,7 +2,7 @@
 // impressos mudam) e execução de TODAS as fontes pelo caminho real (tradutor + condutor + runtime) em Run e Fast Run.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EXAMPLES, exampleSource } from '../experiments/script-studio/examples.js';
+import { EXAMPLES, exampleSource } from '../experiments/scripts/examples.js';
 import { tokenize } from '../assets/js/script/lexer.js';
 import * as runtime from '../assets/js/script/runtime/runtime.js';
 import { runScript, showValue } from './helpers/run-script.mjs';
