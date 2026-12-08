@@ -1,4 +1,4 @@
-// Casos de referência do Octave para o runtime do Script Studio (ver README.md nesta pasta).
+// Casos de referência do Octave para o runtime do EEVL Scripts (ver README.md nesta pasta).
 // Cada caso: id (minúsculas, dígitos e hífen), setup opcional (instruções do Octave executadas antes),
 // octave (expressão avaliada no Octave), run(rt) (mesmo
 // cálculo com o runtime) e tol opcional (tolerância relativa; padrão 1e-12).
@@ -46,7 +46,7 @@ const withFiles = (rt, files, fn, out) => {
 // Setup do Octave: grava `text` (fprintf, em tempdir) em f__, executa `stmt` (que lê f__) e apaga o arquivo.
 const octFile = (text, stmt) => `f__ = tempname(); fid__ = fopen(f__, 'w'); fprintf(fid__, '${text}'); fclose(fid__); ${stmt} delete(f__);`;
 // Setup do Octave: executa `stmt` (que escreve em f__), relê o texto gravado em t__ e apaga o arquivo.
-// O Octave no Windows grava em modo texto com CRLF; o Studio grava LF. O \r é removido para comparar só o conteúdo.
+// O Octave no Windows grava em modo texto com CRLF; o EEVL Scripts grava LF. O \r é removido para comparar só o conteúdo.
 const octWrite = (stmt) => `f__ = tempname(); ${stmt} t__ = strrep(fileread(f__), char(13), ''); delete(f__);`;
 
 export const cases = [
@@ -70,7 +70,7 @@ export const cases = [
   { id: 'compare-broadcast', octave: '[1 2 3] < [2; 3]', run: (rt) => rt.lt(M(rt, [[1, 2, 3]]), M(rt, [[2], [3]])) },
   { id: 'eq-complex', octave: '[1+1i 2] == [1+1i 2+1i]', run: (rt) => rt.eq(M(rt, [[1, 2]], [[1, 0]]), M(rt, [[1, 2]], [[1, 1]])) },
   // (1+5i) < 2 fica fora: o MATLAB compara só a parte real (verdadeiro), o Octave compara o módulo (falso).
-  // O Script Studio segue o MATLAB (ops.js); ver README.md.
+  // O EEVL Scripts segue o MATLAB (ops.js); ver README.md.
   { id: 'and-or', octave: '[1 0 2] & [1 1 0] | [0 0 1]', run: (rt) => rt.or(rt.and(M(rt, [[1, 0, 2]]), M(rt, [[1, 1, 0]])), M(rt, [[0, 0, 1]])) },
   { id: 'not-matrix', octave: '~[0 3; -1 0]', run: (rt) => rt.not(M(rt, [[0, 3], [-1, 0]])) },
   // ---- transpostas e operações matriciais ----
@@ -230,8 +230,8 @@ export const cases = [
   { id: 'p2-unique-nan', tier: 'P2', octave: 'unique([NaN 1 NaN 2 1])', run: (rt) => rt.callFunction('unique', [M(rt, [[NaN, 1, NaN, 2, 1]])])[0] },
   { id: 'p2-unique-column', tier: 'P2', octave: 'unique([2; 1; 2])', run: (rt) => rt.callFunction('unique', [M(rt, [[2], [1], [2]])])[0] },
   { id: 'p2-unique-matrix', tier: 'P2', octave: 'unique([1 2; 2 1])', run: (rt) => rt.callFunction('unique', [M(rt, [[1, 2], [2, 1]])])[0] },
-  // ---- EDOs, raízes e otimização: métodos diferentes entre Octave e Script Studio; tolerâncias de ordem da tolerância pedida ----
-  // ode45: só valores no fim (ou em instantes dados): o Octave e o Script Studio escolhem passos diferentes.
+  // ---- EDOs, raízes e otimização: métodos diferentes entre Octave e EEVL Scripts; tolerâncias de ordem da tolerância pedida ----
+  // ode45: só valores no fim (ou em instantes dados): o Octave e o EEVL Scripts escolhem passos diferentes.
   { id: 'p2-ode45-scalar-final', tier: 'P2', tol: 1e-7, setup: "[t, y] = ode45(@(t, y) -2*y, [0 1], 1, odeset('RelTol', 1e-10, 'AbsTol', 1e-12));", octave: 'y(end)',
     run: (rt) => { const y = rt.callFunction('ode45', [handle(rt, (t, y) => -2 * y), M(rt, [[0, 1]]), 1, 'RelTol', 1e-10, 'AbsTol', 1e-12], 2)[1]; return rt.subsref(y, [rt.endValue(y, 1, 1)]); } },
   { id: 'p2-ode45-system-at-times', tier: 'P2', tol: 1e-7, setup: "[t, y] = ode45(@(t, y) [y(2); -y(1)], [0 0.5 1 2], [1; 0], odeset('RelTol', 1e-10, 'AbsTol', 1e-12));", octave: 'y',
@@ -246,7 +246,7 @@ export const cases = [
   // fminbnd: padrões de TolX diferentes (MATLAB 1e-4, Octave 1e-8): TolX explícito nos dois lados.
   { id: 'p2-fminbnd-quadratic', tier: 'P2', tol: 1e-6, octave: "fminbnd(@(x) (x-2).^2, 0, 5, optimset('TolX', 1e-8))", run: (rt) => rt.callFunction('fminbnd', [handle(rt, (x) => (x - 2) ** 2), 0, 5, 'TolX', 1e-8])[0] },
   { id: 'p2-fminbnd-cos', tier: 'P2', tol: 1e-6, octave: "fminbnd(@cos, 3, 4, optimset('TolX', 1e-8))", run: (rt) => rt.callFunction('fminbnd', [handle(rt, (x) => Math.cos(x)), 3, 4, 'TolX', 1e-8])[0] },
-  // ---- controle (pacote control; shapes 1×1×N do Octave viram colunas com squeeze, como no Script Studio) ----
+  // ---- controle (pacote control; shapes 1×1×N do Octave viram colunas com squeeze, como no EEVL Scripts) ----
   { id: 'p2-nyquist-re', tier: 'P2', pkg: ['control'], tol: 1e-11, setup: 'G = tf(1, [1 2 0]); [re, im] = nyquist(G, [0.5 1 2]); re = squeeze(re); im = squeeze(im);', octave: 're', run: (rt) => rt.callFunction('nyquist', [G1(rt), M(rt, [[0.5, 1, 2]])], 3)[0] },
   { id: 'p2-nyquist-im', tier: 'P2', pkg: ['control'], tol: 1e-11, setup: 'G = tf(1, [1 2 0]); [re, im] = nyquist(G, [0.5 1 2]); re = squeeze(re); im = squeeze(im);', octave: 'im', run: (rt) => rt.callFunction('nyquist', [G1(rt), M(rt, [[0.5, 1, 2]])], 3)[1] },
   { id: 'p2-nichols-mag', tier: 'P2', pkg: ['control'], tol: 1e-11, setup: 'G = tf(1, [1 2 0]); [mag, ph] = nichols(G, [0.5 1 2]); mag = squeeze(mag); ph = squeeze(ph);', octave: 'mag', run: (rt) => rt.callFunction('nichols', [G1(rt), M(rt, [[0.5, 1, 2]])], 3)[0] },
@@ -268,8 +268,8 @@ export const cases = [
   { id: 'stat-quantile-p-column', tier: 'STAT', octave: 'quantile([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9], [0.25; 0.75])', run: (rt) => rt.callFunction('quantile', [STATA(rt), M(rt, [[0.25], [0.75]])])[0] },
   { id: 'stat-quantile-dim2', tier: 'STAT', octave: 'quantile([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9], [0.25 0.75], 2)', run: (rt) => rt.callFunction('quantile', [STATA(rt), M(rt, [[0.25, 0.75]]), 2])[0] },
   // DIVERGÊNCIA DE FORMA (valores iguais ao Octave 10.2, método 5): para x coluna e p linha o Octave devolve 1x6, enquanto o MATLAB
-  // (e o Script Studio) devolve 6x1 (numel(p) no lugar da dimensão operada). O run transpõe só para comparar os valores; a forma
-  // 6x1 do Script Studio é testada em tests/script-runtime-fn-stats.test.mjs.
+  // (e o EEVL Scripts) devolve 6x1 (numel(p) no lugar da dimensão operada). O run transpõe só para comparar os valores; a forma
+  // 6x1 do EEVL Scripts é testada em tests/script-runtime-fn-stats.test.mjs.
   { id: 'stat-quantile-even-n', tier: 'STAT', octave: "quantile([1 2 3 4 5 6 7 8]', [0.05 0.125 0.3 0.5 0.95 1])", run: (rt) => rt.transpose(rt.callFunction('quantile', [M(rt, [[1], [2], [3], [4], [5], [6], [7], [8]]), M(rt, [[0.05, 0.125, 0.3, 0.5, 0.95, 1]])])[0]) },
   { id: 'stat-prctile-cols', tier: 'STAT', octave: 'prctile([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9], [10 50 90])', run: (rt) => rt.callFunction('prctile', [STATA(rt), M(rt, [[10, 50, 90]])])[0] },
   { id: 'stat-bounds-min', tier: 'STAT', setup: '[s, l] = bounds([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9]);', octave: 's', run: (rt) => rt.callFunction('bounds', [STATA(rt)], 2)[0] },
@@ -333,7 +333,7 @@ export const cases = [
   { id: 'stat-normcdf', tier: 'STAT', pkg: ['statistics'], tol: 1e-13, octave: 'normcdf([-3 -1 0 0.5 2 4], 1, 2)', run: (rt) => rt.callFunction('normcdf', [M(rt, [[-3, -1, 0, 0.5, 2, 4]]), 1, 2])[0] },
   { id: 'stat-normcdf-standard', tier: 'STAT', pkg: ['statistics'], tol: 1e-13, octave: 'normcdf([-8 -1.96 0 1.96 8])', run: (rt) => rt.callFunction('normcdf', [M(rt, [[-8, -1.96, 0, 1.96, 8]])])[0] },
   { id: 'stat-norminv', tier: 'STAT', pkg: ['statistics'], tol: 1e-12, octave: 'norminv([0.001 0.1 0.5 0.975 0.999999], 1, 2)', run: (rt) => rt.callFunction('norminv', [M(rt, [[0.001, 0.1, 0.5, 0.975, 0.999999]]), 1, 2])[0] },
-  // PENDENTE: o norminv do Octave exige p, mu e sigma de mesmo tamanho ou escalares (sem broadcasting); o Script Studio faz broadcasting (extensão).
+  // PENDENTE: o norminv do Octave exige p, mu e sigma de mesmo tamanho ou escalares (sem broadcasting); o EEVL Scripts faz broadcasting (extensão).
   // Uma forma de tamanhos iguais precisaria de referência nova (--only-missing), por isso o caso fica todo.
   { id: 'stat-norminv-broadcast', tier: 'STAT', pkg: ['statistics'], tol: 1e-12, octave: 'norminv([0.1; 0.9], [0 1 2], 1)', run: (rt) => rt.callFunction('norminv', [M(rt, [[0.1], [0.9]]), M(rt, [[0, 1, 2]]), 1])[0] },
   // ---- ptrim exato (fix-ptrim): tf mal escalado do controle clássico do autor; valores do scipy em tests/fixtures/core-ptrim-scaling.json
@@ -350,9 +350,9 @@ export const cases = [
     run: (rt) => withFiles(rt, { 'a.txt': '1;2;3\n4;5;6\n' }, () => rt.callFunction('dlmread', ['a.txt', ';'])[0]) },
   { id: 'io-dlmread-delim-offset', tier: 'IO', setup: octFile('1;2;3\\n4;5;6\\n7;8;9\\n', "A__ = dlmread(f__, ';', 1, 1);"), octave: 'A__',
     run: (rt) => withFiles(rt, { 'a.txt': '1;2;3\n4;5;6\n7;8;9\n' }, () => rt.callFunction('dlmread', ['a.txt', ';', 1, 1])[0]) },
-  // Precisão padrão do csvwrite: o MATLAB grava no máximo 5 algarismos significativos (o Studio segue o MATLAB); o Octave
+  // Precisão padrão do csvwrite: o MATLAB grava no máximo 5 algarismos significativos (o EEVL Scripts segue o MATLAB); o Octave
   // grava com precisão completa (%.16g). Por isso o caso usa valores com até 5 algarismos, iguais nos dois; os 5 algarismos
-  // do Studio são cobertos por tests/script-fileio.test.mjs.
+  // do EEVL Scripts são cobertos por tests/script-fileio.test.mjs.
   { id: 'io-csvwrite-text', tier: 'IO', setup: octWrite('csvwrite(f__, [1.5 2; 3 4.25]);'), octave: 't__',
     run: (rt) => withFiles(rt, {}, () => rt.callFunction('csvwrite', ['a.csv', M(rt, [[1.5, 2], [3, 4.25]])]), 'a.csv') },
   { id: 'io-dlmwrite-precision', tier: 'IO', setup: octWrite("dlmwrite(f__, [pi 2*pi; 1/3 100], 'delimiter', ';', 'precision', 3);"), octave: 't__',

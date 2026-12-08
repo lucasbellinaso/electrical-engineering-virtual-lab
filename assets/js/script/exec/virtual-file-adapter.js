@@ -1,4 +1,4 @@
-// Script Studio-specific adapter: shared byte stores <-> existing Worker messages.
+// EEVL Scripts-specific adapter: shared byte stores <-> existing Worker messages.
 // Transport decoding/encoding is performed by the caller, not the script runtime.
 import {executableStem} from '../translate/protected-names.js';
 import {createVirtualFiles,validateFilePath} from '../../virtual-files.js';

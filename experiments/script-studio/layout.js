@@ -1,4 +1,4 @@
-// Layout de computador do Script Studio: divisórias arrastáveis (mouse, toque e teclado), pasta recolhível e tamanhos
+// Layout de computador do EEVL Scripts: divisórias arrastáveis (mouse, toque e teclado), pasta recolhível e tamanhos
 // guardados. A matemática dos tamanhos está em layout-core.js (testada em Node). Sem estilo inline: só variáveis CSS no
 // elemento do layout (CSSOM), permitidas pela CSP.
 import { SPLITS, boundsPx, clampPx, pxToPct, pctToPx, keyTarget, parseLayout, serializeLayout, STORAGE_KEY } from './layout-core.js';

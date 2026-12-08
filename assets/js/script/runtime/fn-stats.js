@@ -1,4 +1,4 @@
-// Function Registry do Script Studio: estatística descritiva, duas variáveis e histogramas.
+// Function Registry do EEVL Scripts: estatística descritiva, duas variáveis e histogramas.
 // quantile, prctile, iqr, range, bounds, skewness, kurtosis, mad, zscore, cummax, cummin, movmean, cov, corrcoef,
 // histcounts, hist. (mean, median, mode, std, var, min, max, sum, prod, cumsum, cumprod e sort ficam nos módulos
 // anteriores; as funções especiais e distribuições estão em fn-special.js.) Módulo ESM puro.

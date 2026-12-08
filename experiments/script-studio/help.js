@@ -1,4 +1,4 @@
-// EEVL Script Studio · página de ajuda (experimental). Monta tudo no navegador a partir do Function Registry
+// EEVL Scripts · página de ajuda (experimental). Monta tudo no navegador a partir do Function Registry
 // (via help-core.js), de help-forms.js e de help-content/*: nenhuma lista de funções é mantida à mão aqui.
 // A página não executa código do usuário. Sem scripts nem estilos inline (CSP).
 import { allEntries, helpEntry, loadHelpLang, isHelpLangLoaded, searchText, matchesQuery, fold, CATEGORIES, HELP_PRELUDE } from './help-core.js';
@@ -7,7 +7,7 @@ import { localizedSections } from './help-content/index.js';
 const LANGS = ['pt-BR', 'en', 'es'];
 const $ = (id) => document.getElementById(id);
 
-// ---- Idioma e tema (mesma chave do site e do Studio) -------------------------------
+// ---- Idioma e tema (mesma chave do site e do EEVL Scripts) -------------------------------
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* sem persistência */ } },

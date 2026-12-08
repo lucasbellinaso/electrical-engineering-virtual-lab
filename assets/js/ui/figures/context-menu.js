@@ -1,4 +1,4 @@
-// Menu de contexto compartilhado do Script Studio (abas de script, abas de figura, lista da pasta, Workspace).
+// Menu de contexto compartilhado do EEVL Scripts (abas de script, abas de figura, lista da pasta, Workspace).
 //
 // API (módulo ES, sem dependências; o menu vive no document da página, nunca num ShadowRoot):
 //

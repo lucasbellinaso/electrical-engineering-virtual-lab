@@ -1,4 +1,4 @@
-// Estado de figuras do Script Studio (fase 7): figura atual, eixos atuais, hold, subplot e as séries desenhadas.
+// Estado de figuras do EEVL Scripts (fase 7): figura atual, eixos atuais, hold, subplot e as séries desenhadas.
 // Módulo ESM puro, sem DOM, no Worker. Só guarda DADOS: a página (experiments/script-studio/figures.js) desenha com Plotly.
 // Contrato: docs/SCRIPT-EXECUTION.md ("Figuras") e docs/SCRIPT-RUNTIME.md ("Gráficos").
 //

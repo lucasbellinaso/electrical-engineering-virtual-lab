@@ -9,7 +9,7 @@ export const LANGUAGE_EN = {
     'lang-overview': {
       title: 'Overview',
       blocks: [
-        'The Script Studio language starts from MATLAB/Octave, but makes deliberate changes so that a script can be translated to JavaScript and run with good performance in the browser. Where there is a conflict, the principles below apply, in this order.',
+        'The EEVL Scripts language starts from MATLAB/Octave, but makes deliberate changes so that a script can be translated to JavaScript and run with good performance in the browser. Where there is a conflict, the principles below apply, in this order.',
         [
           '**Identical results in both modes.** `Run` (debugging) and `Fast Run` give the same values; only the display, the debugging, the speed and the moment an error appears change.',
           '**Types known before execution.** The result type of a function depends only on the types of the arguments, never on the values.',
@@ -42,9 +42,9 @@ export const LANGUAGE_EN = {
     'lang-diff': {
       title: 'Differences from Octave and MATLAB',
       blocks: [
-        'The table summarizes the documented, implemented differences. When the behavior changes in an example, the text shows the real error that Script Studio produces.',
+        'The table summarizes the documented, implemented differences. When the behavior changes in an example, the text shows the real error that EEVL Scripts produces.',
         {
-          head: ['Subject', 'Script Studio', 'MATLAB / Octave'],
+          head: ['Subject', 'EEVL Scripts', 'MATLAB / Octave'],
           rows: [
             ['`sqrt`, `log`, `log10`, `log2`, `asin`, `acos`, `acosh`, `atanh` of a real outside the domain', 'Domain error, with the suggested complex function (`complexsqrt`, `complexlog`...)', 'Complex result'],
             ['`^` with a negative real base and a non-integer exponent', 'Error; use `complexpower`', 'Complex result'],
@@ -163,7 +163,7 @@ export const TUTORIALS_EN = {
     'tut-graphics': {
       title: 'Plots',
       blocks: [
-        'Plots appear in the Figures panel, one tab per figure, with a toolbar (zoom, pan, fit scale, export PNG) and *datatips*: hover to see the values and click a point to pin the value (click again or Esc removes it). Script Studio has no command syntax: write `hold(\'on\')`, `grid(\'on\')` and `close(\'all\')`, never `hold on`. Nothing is printed to the console; the code below only computes and draws.',
+        'Plots appear in the Figures panel, one tab per figure, with a toolbar (zoom, pan, fit scale, export PNG) and *datatips*: hover to see the values and click a point to pin the value (click again or Esc removes it). EEVL Scripts has no command syntax: write `hold(\'on\')`, `grid(\'on\')` and `close(\'all\')`, never `hold on`. Nothing is printed to the console; the code below only computes and draws.',
         null,
         null,
         "There are also `histogram` (with `Normalization` and `BinWidth`), `errorbar`, `polarplot`, `yyaxis` (right y axis), `fill` and `contour`/`contourf`. There are no 3-D plots (`surf`, `mesh`, `plot3`): 3-D Plotly needs WebGL, which is incompatible with the page's security policy.",

@@ -122,9 +122,9 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
   .left-collapsed .ce-dock-left .ce-panel-head h2{display:none}
   .left-collapsed .ce-dock-left{margin-right:8px}
 }
-/* Phone (<= 900 px wide, portrait and landscape): Script Studio's pattern (studio.css: bottom tab bar .s-nav/.s-tab, ⋯ popover .s-menu-pop,
+/* Phone (<= 900 px wide, portrait and landscape): EEVL Scripts' pattern (studio.css: bottom tab bar .s-nav/.s-tab, ⋯ popover .s-menu-pop,
    one compact top bar, 40 x 44 px buttons under 400 px). The canvas is full-bleed; Components, Netlist and Operating point are
-   views chosen by the tab bar (4 tabs, as in Studio) (layout[data-panel], set by mobile.js); the parameter window becomes a bottom sheet. */
+   views chosen by the tab bar (4 tabs, as in EEVL Scripts) (layout[data-panel], set by mobile.js); the parameter window becomes a bottom sheet. */
 .ce-menu,.ce-nav{display:none}
 .ce-nudge,.ce-placebar,.ce-propbar{display:none}
 .ce-menu-pop{display:none}
@@ -183,7 +183,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
   .ce-errors{max-height:30vh}
   .ce-banner .ce-btn{min-height:44px}
   /* Inspector sheet over the canvas: Apply/Close stick to the bottom of the scrolling sheet, never below the fold. */
-  .ce-nav{display:flex} /* look: assets/css/bottom-tabs.css, shared with Script Studio */
+  .ce-nav{display:flex} /* look: assets/css/bottom-tabs.css, shared with EEVL Scripts */
   .eev-status{top:8px;bottom:auto}
 }
 @media(max-width:399px){.ce-menu-btn,.ce-toolbar .ce-icon-btn{min-width:40px}}
@@ -295,7 +295,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 @media(max-width:900px) and (max-height:500px){.ce-insp-win{left:auto;top:0;height:auto;width:min(380px,55%);max-height:none;border-width:0 0 0 2px;border-radius:0}}
 @media(forced-colors:active){.ce-win{border:2px solid CanvasText}}
 
-/* ---- results region: the Script Studio's Figures panel (experiments/script-studio/figures.js) inside the editor ---- */
+/* ---- results region: the EEVL Scripts' Figures panel (experiments/script-studio/figures.js) inside the editor ---- */
 #panel-op{flex:1 1 auto;min-height:0}
 .ce-figs{display:flex;flex-direction:column;min-height:280px;margin-top:8px}
 .ce-figs>.s-figs-panel{flex:1;min-height:280px}
@@ -349,7 +349,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-measures th,.ce-measures td{padding:2px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 .ce-measures td.ce-err{white-space:normal;max-width:24ch}
 
-/* Project tabs (assets/js/ui/doc-tabs.js): same look as the Script Studio file tabs; the bar is hidden with a single project */
+/* Project tabs (assets/js/ui/doc-tabs.js): same look as the EEVL Scripts file tabs; the bar is hidden with a single project */
 .eev-tabbar{display:flex;align-items:stretch;min-width:0;overflow-x:auto;scrollbar-width:thin;border-bottom:1px solid var(--line);background:var(--soft);flex:none}
 .eev-tabbar[hidden]{display:none}
 .eev-tab-wrap{flex:none;display:inline-flex;align-items:stretch;min-height:34px;border-right:1px solid var(--line);border-bottom:3px solid transparent;background:transparent}

@@ -3,7 +3,7 @@ import {figureText} from '../../graphics/figure-text.js';
 import {scientificStyle,figureTheme,styledAxes,exportFigureSize,physicalSvg} from './figure-style-adapter.js';
 import { svgToPng, blobDataUrl, decodeSvgDataUrl, svgDataUrl } from '../../graphics/image-export.js';
 import { hoverPlotlyAt } from '../../presenter/plotly-hover.js?v=1.1.90';
-// Script Studio · figura individual e barra de ferramentas, compartilhadas pelo painel Figuras (figures.js), pela sobreposição
+// EEVL Scripts · figura individual e barra de ferramentas, compartilhadas pelo painel Figuras (figures.js), pela sobreposição
 // "expandir" e pela janela da figura (figure-window.html). Desenha com figures-plot.js; sem estilos nem scripts inline (CSP).
 // Regras (docs/SCRIPT-EXECUTION.md, "Figuras"): a grade do botão e o modo datatip são só visualização e não mudam o runtime.
 import { buildPlot, gridState, legendState, legendAvailable } from './figures-plot.js';
@@ -335,7 +335,7 @@ const BUTTONS = {
 
 /**
  * Barra de botões-ícone. `names` na ordem; `actions[nome]` é o clique; `prefix` forma os ids (`fig-grid`...);
- * `titles` usa o atributo title em vez de data-tip (a janela da figura não tem o tooltip do Studio).
+ * `titles` usa o atributo title em vez de data-tip (a janela da figura não tem o tooltip do EEVL Scripts).
  */
 export function createToolbar(ctx, { names, actions, prefix = 'fig-', titles = false, label = 'figsTitle' }) {
   ensureFigureSprite();

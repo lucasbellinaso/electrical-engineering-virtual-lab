@@ -1074,7 +1074,7 @@ BLOCKS.script = {
     for (let j = 0; j < s.nout; j++) outs[j].set(s.held[j]);
   },
 };
-/** [re,im] intercalado -> {re, im} (número se largura 1; senão Float64Array) para o runtime do Script Studio. */
+/** [re,im] intercalado -> {re, im} (número se largura 1; senão Float64Array) para o runtime do EEVL Scripts. */
 function splitCx(u) {
   if (u.length === 2) return { re: u[0], im: u[1] };
   const n = u.length / 2, re = new Float64Array(n), im = new Float64Array(n);

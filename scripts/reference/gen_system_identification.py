@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Referência independente do exemplo de identificação do Script Studio.
+"""Referência independente do exemplo de identificação do EEVL Scripts.
 
 Uso: python scripts/reference/gen_system_identification.py
-SciPy calcula lsim com interp=False (ZOH do Studio), lfilter, Nelder-Mead e
+SciPy calcula lsim com interp=False (ZOH do EEVL Scripts), lfilter, Nelder-Mead e
 logm para d2c. O gerador de ruído replica Mulberry32 + Box-Muller somente para
 fornecer os MESMOS dados de entrada à referência; não é o RNG do NumPy.
 Nenhum resultado numérico do runtime JS é usado para gerar a referência.

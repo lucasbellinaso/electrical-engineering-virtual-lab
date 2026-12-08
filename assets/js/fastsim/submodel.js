@@ -12,7 +12,7 @@ export const SUB_PACKAGE_ID = 'fastsim-sub';
 export const SUB_PREFIX = 'sub.';
 export const KEY_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 const NAME_RE = KEY_RE;
-/** Parâmetros de texto literal (não são expressões do Script Studio); compartilhado por model.js e submodel.js. */
+/** Parâmetros de texto literal (não são expressões do EEVL Scripts); compartilhado por model.js e submodel.js. */
 export const STRING_PARAMS = new Set(['signs', 'op', 'fn', 'state', 'args', 'name', 'portKind', 'to', 'round', 'dtype', 'mode', 'ideal', 'criterion', 'method', 'measure', 'over', 'as', 'lines']);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -373,7 +373,7 @@ export function functionNames(text) {
 
 /**
  * Renomeia, no código-fonte de um texto de funções, as **chamadas, definições e referências `@nome`** de funções (`map`: nome antigo -> novo), usando o
- * lexer do Script Studio: só tokens de identificador mudam, então strings, comentários, números e a posição das linhas ficam intactos. Não renomeia campos
+ * lexer do EEVL Scripts: só tokens de identificador mudam, então strings, comentários, números e a posição das linhas ficam intactos. Não renomeia campos
  * (`s.nome`, token logo após um ponto sem espaço). Texto com erro léxico volta inalterado (o compilador relata o erro depois). Limitação: nomes citados
  * dentro de strings (p. ex. `feval('nome', ...)`) não são reescritos.
  * @param {string} text @param {Map<string,string>|Record<string,string>} map @returns {string}

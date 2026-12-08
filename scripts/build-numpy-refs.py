@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gera tests/script-studio/numpy/refs.json: referências independentes para o runtime do Script Studio.
+"""Gera tests/script-studio/numpy/refs.json: referências independentes para o runtime do EEVL Scripts.
 
 Fontes:
   - funções elementares (reais e complexas): mpmath com 30 dígitos; o cálculo interno usa 50 a 80

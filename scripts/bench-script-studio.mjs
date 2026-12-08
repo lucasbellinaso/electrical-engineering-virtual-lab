@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Benchmarks do Script Studio (fase 5): modo de depuração × modo rápido, no Node (V8, o motor do Chrome/Edge).
+// Benchmarks do EEVL Scripts (fase 5): modo de depuração × modo rápido, no Node (V8, o motor do Chrome/Edge).
 // Ferramenta de desenvolvimento; NÃO faz parte de `npm test`. Resultados registrados em docs/SCRIPT-EXECUTION.md.
 // Uso: node scripts/bench-script-studio.mjs [filtro]   (BENCH_REPS=5 para mais repetições)
 //

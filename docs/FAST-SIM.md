@@ -61,7 +61,7 @@ ambiente entra por fonte de "tensão" `Tamb`.
   parameters: { Vdc: { value: 600, unit: 'V', description: '...' } },  // por simulação, editáveis
   states:     { S0: 'zeros(1,8)' },           // valores iniciais de estados de scripts (expressões)
   scripts: {
-    init: '...',        // Script Studio: roda antes da simulação; vê constants e parameters
+    init: '...',        // EEVL Scripts: roda antes da simulação; vê constants e parameters
     functions: '...',   // funções chamadas pelos blocos de script durante a simulação
     post: '...'         // roda após; vê workspace do init + sinais registrados (vetores coluna) + t
   },
@@ -77,7 +77,7 @@ ambiente entra por fonte de "tensão" `Tamb`.
 ```
 
 - **Parâmetros de componentes** podem ser número ou **expressão** (string) no idioma do Script
-  Studio, avaliada no workspace após o `init` (ex.: `'Vdc/2'`, `'Kp_id'`, `'[1 2; 3 4]'`). A ponte
+  EEVL Scripts, avaliada no workspace após o `init` (ex.: `'Vdc/2'`, `'Kp_id'`, `'[1 2; 3 4]'`). A ponte
   acrescenta ao final do `init` atribuições geradas `fsp__<k> = <expr>;` e lê os valores do
   workspace; nunca usa `eval`/`Function`.
 - **Submodelos (modelos dentro de modelos).** Um modelo completo tem: *constantes* (compilação), *parâmetros* (a cada simulação), script `init`,
@@ -91,13 +91,13 @@ ambiente entra por fonte de "tensão" `Tamb`.
     alternando esquerda/direita; **tamanho** `H = max(40, 20·n+20)` (n = portas da maior lateral) e `W = max(80, 20·n_topo/base+20)`; título
     `external.symbol.label` (senão `name`, senão a chave); **parâmetros** da instância = `parameters` do submodelo (texto, padrão = valor).
   - **Achatamento** (`flattenModel`, recursivo, ciclos são erro): ids `<instância>/<filho>`; nomes de `probe` e sinais de sensores ganham o prefixo `<instância>/`
-    (no `post` pontos/barras viram `_`: `X1/vo` → `X1_vo`); `states` do filho viram `<instância>__<nome>`. Como o Script Studio não tem estruturas nem
+    (no `post` pontos/barras viram `_`: `X1/vo` → `X1_vo`); `states` do filho viram `<instância>__<nome>`. Como o EEVL Scripts não tem estruturas nem
     renomeação segura de variáveis, **cada instância tem um escopo de init próprio** (`flat.scopes`): o `init` do filho roda num workspace separado com suas
     constantes e parâmetros injetados; parâmetro da instância que difere do padrão do submodelo é avaliado no workspace do **pai** (pode ser expressão em
     constantes/parâmetros/variáveis do pai), e o padrão no do **filho**; expressões de parâmetros dos componentes do filho e de seus `states` são avaliadas no workspace do filho.
     Filho não enxerga variáveis do pai que não tenham sido passadas por parâmetro. `functions` do filho entram uma vez por submodelo no texto final **com os nomes das
     suas funções prefixados pela chave** (`ctrl` em `buck` vira `buck__ctrl`; a mesma chave em escopos distintos ganha `<chave>_<n>__`): o prefixo é aplicado no código-fonte
-    com o lexer do Script Studio, que troca só tokens de identificador (definições, chamadas, `@nome`), nunca strings, comentários, números nem campos (`s.ctrl`), e o parâmetro
+    com o lexer do EEVL Scripts, que troca só tokens de identificador (definições, chamadas, `@nome`), nunca strings, comentários, números nem campos (`s.ctrl`), e o parâmetro
     `fn` dos blocos `script` (e dos elementos não lineares `mode: 'fn'`) do submodelo é reescrito junto; assim dois submodelos podem definir `ctrl` sem conflito (o do modelo raiz
     não é renomeado; colisão com um nome já prefixado ainda é erro). Funções do pai não são vistas por nome dentro do filho se este define uma de mesmo nome (a do filho vence);
     uma função do pai que o filho **não** redefine continua acessível (o módulo é um só). Limitação: nomes de função escritos em strings (`feval('ctrl', …)`) não são reescritos.
@@ -196,7 +196,7 @@ era o que `mux`, `demux` e `script` desenhavam). A conexão de submodelo é um s
 | `product` | in: `u1..un`; out: `y` | `n` (entradas, 2 a 16, padrão 2): `y = u1·u2·…·un`, por elemento, complexos multiplicam como complexos |
 | `tf` | in: `u`; out: `y` | `num`, `den` |
 | `dtf` | in: `u`; out: `y` | `num`, `den`, `Ts` |
-| `ss` | in: `u` (largura m); out: `y` (largura p) | `A` (n×n), `B` (n×m), `C` (p×n), `D` (p×m), `x0` (n) — expressões do Script Studio, ex. `[0 1; -100 -2]`. Contínuo `x' = Ax+Bu`, `y = Cx+Du`, ZOH exato com o `dt` da simulação (`c2d`); feedthrough se `D ≠ 0`; saída extrapolada para `pwm`/`compare` como `tf`. Complexo: matrizes reais ⇒ `re` e `im` independentes. |
+| `ss` | in: `u` (largura m); out: `y` (largura p) | `A` (n×n), `B` (n×m), `C` (p×n), `D` (p×m), `x0` (n) — expressões do EEVL Scripts, ex. `[0 1; -100 -2]`. Contínuo `x' = Ax+Bu`, `y = Cx+Du`, ZOH exato com o `dt` da simulação (`c2d`); feedthrough se `D ≠ 0`; saída extrapolada para `pwm`/`compare` como `tf`. Complexo: matrizes reais ⇒ `re` e `im` independentes. |
 | `dss` | in: `u`; out: `y` | mesmos de `ss` + `Ts`: `x[k+1] = Ax[k]+Bu[k]`, `y[k] = Cx[k]+Du[k]` nos passos múltiplos de `Ts` (saída mantida entre amostras). |
 | `integrator` | in: `u`; out: `y` | `x0`, `lower`, `upper` (complexo: `lower`/`upper` limitam o módulo), `method`: `tustin` (padrão), `predictive` ou `euler` |
 | `saturation` | in: `u`; out: `y` | `lower`, `upper` (escalares ou vetores da largura do sinal; exige `lower < upper`, erro ao iniciar a simulação; entrada complexa: limita o módulo e preserva o ângulo) |
@@ -230,7 +230,7 @@ era o que `mux`, `demux` e `script` desenhavam). A conexão de submodelo é um s
 | `port` | e/m/th/in/out conforme `portKind` | `name`, `portKind` (porta externa de submodelo) |
 
 **Bloco de script:** chama a função `fn` do `scripts.functions` como
-`[y1, ..., ym] = fn(u1, ..., un, t, args...)`. Cada instância de bloco tem seu **próprio contexto de execução** do Script Studio: variáveis
+`[y1, ..., ym] = fn(u1, ..., un, t, args...)`. Cada instância de bloco tem seu **próprio contexto de execução** do EEVL Scripts: variáveis
 `persistent`/`static` (SCRIPT-STUDIO.md 6.1) guardam o estado **por bloco** (dois blocos com a mesma função não compartilham), e cada simulação começa do zero.
 `args` é uma lista de expressões (vírgulas de nível superior) avaliadas no workspace do `init` (do escopo do bloco) e passadas **depois** dos sinais e de `t`
 (ex.: `args='K, 3'` -> `fn(u1, u2, t, K, 3)`); serve para entregar ganhos, já que a função não enxerga o workspace. `t` é opcional: entra se o número de
@@ -281,15 +281,15 @@ mapeamentos de sinais).
 nout)` síncrono (devolve arrays de números).
 
 `assets/js/fastsim/sim-worker.js` — Worker de módulo: recebe `{type:'run', model, params}`, roda
-`init` (Script Studio, modo fast), compila funções, simula, roda `post`, devolve figuras/sinais.
+`init` (EEVL Scripts, modo fast), compila funções, simula, roda `post`, devolve figuras/sinais.
 
-`assets/js/script/exec/function-module.js` — infraestrutura compartilhada do Script Studio para
+`assets/js/script/exec/function-module.js` — infraestrutura compartilhada do EEVL Scripts para
 compilar uma vez e chamar funções do usuário repetidamente dentro de um Worker (ver seção 6).
 
 ## 6. Segurança dos scripts
 
-O código do usuário é traduzido **somente** pelo tradutor do Script Studio (`translate()`), validado
-(`validateGenerated`) e carregado por Blob URL dentro do Worker, exatamente como no Studio
+O código do usuário é traduzido **somente** pelo tradutor do EEVL Scripts (`translate()`), validado
+(`validateGenerated`) e carregado por Blob URL dentro do Worker, exatamente como no EEVL Scripts
 (seção 3 de [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md)). O aplicativo não gera nem executa outro
 JavaScript. A CSP da página permite `blob:` apenas em `script-src`/`worker-src`.
 
@@ -584,11 +584,11 @@ Referência 12 V (D ≈ 0,25). O `init` do submodelo roda por instância e impri
 - **Simulação:** `validateModel` exige `dt, tStop` finitos > 0, `tStop/dt ≤ 1e9`, `decimation`, `mechDecimation`, `thermalDecimation`, `cacheLimit`, `eventCacheLimit` inteiros ≥ 1 e `eventQuant ∈ (0, 1]`.
 - **Memória:** amostras gravadas × largura total > `MAX_RECORDED` (5e7 números) → erro sugerindo `decimation` maior. O worker devolve os buffers por transferência (sem cópia).
 - **Blocos `script`:** a sondagem de larguras (entradas zero, `{probe:true}`, não conta em `scriptCalls`) que falhar assume saídas escalares e registra `plan.warnings` (logado como `aviso:`).
-- **Script Studio:** `__userFunctions` aceita no máximo uma tabela e rejeita chaves `__proto__`, `constructor`, `prototype`; `exportFunctions` com esses nomes → erro `invalidExportFunction` (pt/en/es).
+- **EEVL Scripts:** `__userFunctions` aceita no máximo uma tabela e rejeita chaves `__proto__`, `constructor`, `prototype`; `exportFunctions` com esses nomes → erro `invalidExportFunction` (pt/en/es).
 
 ## 13. Interface gráfica (layout)
 
-Disposição como a do Script Studio (`experiments/fast-sim/`), sobre a infraestrutura compartilhada:
+Disposição como a do EEVL Scripts (`experiments/fast-sim/`), sobre a infraestrutura compartilhada:
 
 - **Coluna esquerda** (recolhível para uma faixa; largura e divisórias persistidas): seção **Pasta** (`assets/js/ui/folder-panel.js`:
   modelos da sessão no navegador via `project-sessions.js` e, opcionalmente, uma pasta do computador via File System Access com o handle em

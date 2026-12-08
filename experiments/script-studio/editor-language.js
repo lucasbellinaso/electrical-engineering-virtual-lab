@@ -1,5 +1,5 @@
-// Linguagem do editor do Script Studio para o CodeMirror 6 (sem DOM e sem importar o CodeMirror: recebe o `octave` do
-// legacy-modes). Envolve o modo octave e reclassifica as palavras segundo o LEXER REAL do Studio
+// Linguagem do editor do EEVL Scripts para o CodeMirror 6 (sem DOM e sem importar o CodeMirror: recebe o `octave` do
+// legacy-modes). Envolve o modo octave e reclassifica as palavras segundo o LEXER REAL do EEVL Scripts
 // (assets/js/script/lexer.js), que é a fonte das listas de palavras:
 //  - palavras-chave (KEYWORDS), declarações (DECL_TYPES e o modificador `varsize`) só no início da instrução e seguidas de
 //    um nome (como o parser decide: `real x` declara, `real(x)` chama a função), `π` e constantes como átomos;

@@ -1,4 +1,4 @@
-// Ponto de entrada do runtime do Script Studio (fase 2): reúne valores, operadores, indexação,
+// Ponto de entrada do runtime do EEVL Scripts (fase 2): reúne valores, operadores, indexação,
 // formatação, declarações e o registro de funções num único objeto `rt`, que o JavaScript gerado
 // pelo tradutor (fase 3) recebe. Módulo ESM puro, sem DOM. Ver docs/SCRIPT-RUNTIME.md.
 

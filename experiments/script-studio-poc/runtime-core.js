@@ -1,5 +1,5 @@
 /**
- * EEVL Script Studio · fase 0 · Núcleo do runtime (sem DOM, sem Worker; testável em Node).
+ * EEVL Scripts · fase 0 · Núcleo do runtime (sem DOM, sem Worker; testável em Node).
  *
  * createRt monta o objeto `rt` que o código "gerado" recebe. loadGenerated cria o módulo
  * a partir do texto gerado: Blob URL + import() no navegador (nos testes em Node, o

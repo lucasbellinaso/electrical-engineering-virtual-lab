@@ -1,5 +1,5 @@
-// Script Studio · ícones SVG das ferramentas de figura (mesmo estilo do sprite do Studio: viewBox 24, traço 2 em currentColor).
-// O sprite é montado pelo DOM (createElementNS), sem marcação em texto nem estilo inline (CSP); serve ao Studio e à janela da figura.
+// EEVL Scripts · ícones SVG das ferramentas de figura (mesmo estilo do sprite do EEVL Scripts: viewBox 24, traço 2 em currentColor).
+// O sprite é montado pelo DOM (createElementNS), sem marcação em texto nem estilo inline (CSP); serve ao EEVL Scripts e à janela da figura.
 // Prefixo `f-` para não colidir com os símbolos `i-` do index.html.
 const NS = 'http://www.w3.org/2000/svg';
 

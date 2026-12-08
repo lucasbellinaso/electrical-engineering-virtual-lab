@@ -1,5 +1,5 @@
 /**
- * EEVL Script Studio · fase 0 · página de testes. Script externo (a CSP não permite inline).
+ * EEVL Scripts · fase 0 · página de testes. Script externo (a CSP não permite inline).
  */
 import * as S from './samples.js';
 

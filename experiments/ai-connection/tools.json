@@ -5,8 +5,8 @@
     {
       "id": "script-studio.run",
       "status": "available",
-      "app": "Script Studio",
-      "description": "Execute a MATLAB-like script in the existing isolated Script Studio runtime. Use disp or print for numerical output.",
+      "app": "EEVL Scripts",
+      "description": "Execute a MATLAB-like script in the existing isolated EEVL Scripts runtime. Use disp or print for numerical output.",
       "documentation": "../script-studio/help.html",
       "example": {
         "tool": "script-studio.run",
@@ -57,8 +57,8 @@
     {
       "id": "script-studio.help",
       "status": "available",
-      "app": "Script Studio",
-      "description": "Look up one Script Studio function: signature limits, description, usage forms and related functions. Use it when a MATLAB/Octave call fails with an argument-count or undefined-function error; do not read the whole help.",
+      "app": "EEVL Scripts",
+      "description": "Look up one EEVL Scripts function: signature limits, description, usage forms and related functions. Use it when a MATLAB/Octave call fails with an argument-count or undefined-function error; do not read the whole help.",
       "documentation": "../script-studio/help.html",
       "example": {
         "tool": "script-studio.help",

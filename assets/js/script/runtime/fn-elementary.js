@@ -1,4 +1,4 @@
-// Function Registry do Script Studio: funções elementares elemento a elemento (trigonométricas, hiperbólicas, logaritmos, arredondamento, rem, hypot, nthroot) e variantes complex*.
+// Function Registry do EEVL Scripts: funções elementares elemento a elemento (trigonométricas, hiperbólicas, logaritmos, arredondamento, rem, hypot, nthroot) e variantes complex*.
 // Módulo ESM puro. Formato das entradas e utilitários em fnlib.js; ver o comentário inicial de registry.js.
 //
 // Divergências deliberadas em relação ao Octave 8.4 / MATLAB (numeração própria deste módulo):

@@ -1,4 +1,4 @@
-// Script Studio · ponto de uma curva mais próximo de um clique, em coordenadas de tela (sem DOM; testado em Node).
+// EEVL Scripts · ponto de uma curva mais próximo de um clique, em coordenadas de tela (sem DOM; testado em Node).
 // Usado pelo menu da figura ("Inserir datatip aqui"): cada série vira uma lista de vértices em pixels e o clique vale como "sobre a curva"
 // quando está a no máximo `tol` px de um vértice ou, nas séries com linha, de um segmento. O datatip vai ao vértice mais próximo do clique.
 

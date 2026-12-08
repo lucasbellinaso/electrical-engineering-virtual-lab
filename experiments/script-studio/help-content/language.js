@@ -1,4 +1,4 @@
-// Conteúdo da seção "A linguagem" da ajuda do Script Studio (pt-BR; en e es em help-content/i18n, tradução automática não revisada).
+// Conteúdo da seção "A linguagem" da ajuda do EEVL Scripts (pt-BR; en e es em help-content/i18n, tradução automática não revisada).
 // Dados puros, fora do HTML. Fontes: docs/SCRIPT-STUDIO.md (1, 1.1, 6.1, 8, 9, 12), SCRIPT-GRAMMAR.md, SCRIPT-EXECUTION.md.
 // Blocos: {k:'p', t}, {k:'ul', items}, {k:'table', head, rows}, {k:'code', id, code, error?}.
 //  - `t` e as células aceitam `código` entre crases (vira <code>).
@@ -14,7 +14,7 @@ export const LANGUAGE = {
       id: 'lang-overview',
       title: 'Visão geral',
       blocks: [
-        { k: 'p', t: 'A linguagem do Script Studio parte do MATLAB/Octave, mas faz modificações deliberadas para que o script possa ser traduzido para JavaScript e executado com bom desempenho no navegador. Onde há conflito, valem os princípios abaixo, nesta ordem.' },
+        { k: 'p', t: 'A linguagem do EEVL Scripts parte do MATLAB/Octave, mas faz modificações deliberadas para que o script possa ser traduzido para JavaScript e executado com bom desempenho no navegador. Onde há conflito, valem os princípios abaixo, nesta ordem.' },
         { k: 'ul', items: [
           '**Resultados idênticos nos dois modos.** `Run` (depuração) e `Fast Run` dão os mesmos valores; só mudam a exibição, a depuração, a velocidade e o momento em que um erro aparece.',
           '**Tipos conhecidos antes da execução.** O tipo do resultado de uma função depende só dos tipos dos argumentos, nunca dos valores.',
@@ -49,8 +49,8 @@ export const LANGUAGE = {
       id: 'lang-diff',
       title: 'Diferenças em relação ao Octave e ao MATLAB',
       blocks: [
-        { k: 'p', t: 'A tabela resume as diferenças documentadas e implementadas. Quando o comportamento muda de um exemplo, o texto mostra o erro real que o Script Studio produz.' },
-        { k: 'table', head: ['Assunto', 'Script Studio', 'MATLAB / Octave'], rows: [
+        { k: 'p', t: 'A tabela resume as diferenças documentadas e implementadas. Quando o comportamento muda de um exemplo, o texto mostra o erro real que o EEVL Scripts produz.' },
+        { k: 'table', head: ['Assunto', 'EEVL Scripts', 'MATLAB / Octave'], rows: [
           ['`sqrt`, `log`, `log10`, `log2`, `asin`, `acos`, `acosh`, `atanh` de real fora do domínio', 'Erro de domínio, com a função complexa sugerida (`complexsqrt`, `complexlog`...)', 'Resultado complexo'],
           ['`^` com base real negativa e expoente não inteiro', 'Erro; use `complexpower`', 'Resultado complexo'],
           ['Complexo com parte imaginária nula', 'Continua complexo (a exibição omite `+0i`); use `real(...)`', 'Pode voltar a real'],

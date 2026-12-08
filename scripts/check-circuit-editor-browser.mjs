@@ -235,7 +235,7 @@ try {
     assert.equal(await ev("document.querySelectorAll('.eev-menu-item svg.eev-menu-icon').length===document.querySelectorAll('.eev-menu-item').length"), true);
     await key('Escape', 'Escape', 27);
   });
-  // ---- Script Studio style shell: collapsible, resizable panels ----
+  // ---- EEVL Scripts style shell: collapsible, resizable panels ----
   const rect = (sel) => ev(`(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,cx:r.x+r.width/2,cy:r.y+r.height/2}})()`);
   const attr = (sel, a) => ev(`document.querySelector(${JSON.stringify(sel)}).getAttribute(${JSON.stringify(a)})`);
   const stored = () => ev("JSON.parse(localStorage.getItem('eevl-circuit-editor-layout')||'null')");
@@ -1129,13 +1129,13 @@ try {
     await wait(() => ev("document.querySelector('#sim-tran-tstop').value==='2m'&&document.querySelector('#sim-tran-tstep').value==='20u'"), 'the .tran card typed in the netlist filled the fields');
     await ev(`${H}.stack.setParam('${RA}','value',2200);true`);
     assert.equal(await ev("document.querySelector('#an-status').childElementCount===0"), true, 'an edit clears the status');
-    assert.equal(await ev("document.querySelectorAll('#fig-host .s-fig-tab').length"), 2, 'figures stay as tabs (Bode and waveforms), like the Studio');
-    // the figure tools are the Studio's: expand to the full window, then back
+    assert.equal(await ev("document.querySelectorAll('#fig-host .s-fig-tab').length"), 2, 'figures stay as tabs (Bode and waveforms), like the EEVL Scripts');
+    // the figure tools are the EEVL Scripts': expand to the full window, then back
     await ev("document.querySelector('#fig-expand').click();true");
     await wait(() => ev("!!document.querySelector('.s-fig-overlay .s-figs-panel')"), 'figure expanded');
     assert.equal(await ev("document.querySelector('#fig-expand').getAttribute('aria-expanded')"), 'true');
     const ov = await ev("(()=>{const p=[...document.querySelectorAll('.s-fig-overlay .s-fig-plot')].find(e=>e.offsetParent);const r=p.getBoundingClientRect();return {w:r.width,h:r.height}})()"); assert.ok(ov.w > 600 && ov.h > 300, 'expanded figure is large ' + JSON.stringify(ov));
-    assert.ok(await ev("document.querySelectorAll('.s-fig-overlay .s-fig-tools .s-fig-btn').length")>=4, 'Studio toolbar in the expanded view');
+    assert.ok(await ev("document.querySelectorAll('.s-fig-overlay .s-fig-tools .s-fig-btn').length")>=4, 'EEVL Scripts toolbar in the expanded view');
     await ev("document.querySelector('#fig-expand').click();true");
     await wait(() => ev("!document.querySelector('.s-fig-overlay')"), 'figure restored');
     // the operating point is still the default Play
@@ -1279,7 +1279,7 @@ try {
     await wait(async () => (await status()) === 'ok', 'undo in the text clears the error');
   });
   const shot = async (path) => { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(path, Buffer.from(r.data, 'base64')); };
-  // ---- phone layout (Script Studio pattern): 390x844 portrait and 844x390 landscape with touch emulation, then back to desktop ----
+  // ---- phone layout (EEVL Scripts pattern): 390x844 portrait and 844x390 landscape with touch emulation, then back to desktop ----
   const shotDir = arg('mobile-shots');
   const mshot = async (name) => { if (shotDir) await shot(`${shotDir}/${name}.png`); };
   const setViewport = async (w, h, mobile) => {
@@ -1329,7 +1329,7 @@ try {
     const m = await rect('#ce-menu-btn'); assert.ok(m.w >= 40 && m.h >= 44);
     assert.equal(await attr('#ce-menu-btn', 'aria-haspopup'), 'menu');
   });
-  await step('phone tabs: Components, Netlist, Operating point are views of the bottom tab bar (the shared Studio tab bar, 4 tabs); one at a time, no overflow, canvas size kept', async () => {
+  await step('phone tabs: Components, Netlist, Operating point are views of the bottom tab bar (the shared EEVL Scripts tab bar, 4 tabs); one at a time, no overflow, canvas size kept', async () => {
     const c0 = await rect('#canvas');
     const views = {parts: '#panel-components', netlist: '#panel-netlist', op: '#panel-op'};
     assert.equal(await ev('document.querySelectorAll(".ce-tab").length'), 4);

@@ -1,4 +1,4 @@
-// Verificação do idioma do conteúdo do Script Studio em Chrome real (Chrome DevTools Protocol), usada por
+// Verificação do idioma do conteúdo do EEVL Scripts em Chrome real (Chrome DevTools Protocol), usada por
 // scripts/check-script-studio-browser.mjs (--only-i18n): em en e es, a mensagem de um erro de execução (Run e Fast Run) e o
 // texto de `help sin` na Command Window saem no idioma da página, com o aviso de tradução automática; em pt-BR, sem aviso.
 // Ferramenta de desenvolvimento; não faz parte de `npm test`.

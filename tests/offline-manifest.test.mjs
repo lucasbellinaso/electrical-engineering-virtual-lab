@@ -13,7 +13,7 @@ test('offline manifest is generated from the current catalogue and all dependenc
  assert.doesNotThrow(()=>execFileSync(process.execPath,['scripts/build-offline-manifest.mjs','--check'],{cwd:root,stdio:'pipe'}));
 });
 
-test('experimental Studio prepares editor, runtime, lazy help, figures and presenter from the catalogue',async()=>{
+test('experimental EEVL Scripts prepares editor, runtime, lazy help, figures and presenter from the catalogue',async()=>{
  const {simulators}=await read('../data/offline-manifest.json'),catalogue=await read('../data/simulators.json');
  assert.ok(catalogue.some(entry=>entry.id==='script-studio' && entry.status==='available' && entry.validation.includes('experimental')));
  const files=simulators['script-studio'].files;

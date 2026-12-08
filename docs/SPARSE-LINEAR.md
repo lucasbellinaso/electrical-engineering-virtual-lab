@@ -7,7 +7,7 @@ os sete JS, tamanhos e hashes da base abaixo continuam preservados.
 Primeira integração matemática MIT do plano [analógico/SPICE](ANALOG-SPICE-PLAN.md),
 em 04/12/2026. Implementação pública em `assets/js/core/sparse.js`; algoritmos
 originais fixados em `assets/vendor/spice-ts/solver/`. É álgebra compartilhada,
-independente de circuito, DOM, Script Studio ou infraestrutura de diagramas.
+independente de circuito, DOM, EEVL Scripts ou infraestrutura de diagramas.
 
 ## Decisão LIN-001: especializar
 
@@ -98,7 +98,7 @@ const sameX=factor.solve([2,4]);
 As rotinas são síncronas e puras quanto ao ambiente; consumidores com cargas
 grandes devem usar os [serviços de Workers](WORKER-EXECUTION.md) existentes.
 Não foi criado um novo gerenciador. AI Connection: esta camada é álgebra
-genérica, portanto não ganhou ferramenta especializada redundante; Script Studio
+genérica, portanto não ganhou ferramenta especializada redundante; EEVL Scripts
 continua a rota de cálculo genérico. O registro de funções da linguagem não foi
 ampliado nesta entrega.
 
@@ -112,7 +112,7 @@ fontes ou hashes para aceitar divergências. Instruções completas no UPSTREAM.
 install, rede, TypeScript nem artifacts de desenvolvimento pré-existentes.
 
 O manifesto offline percorre o dist/ ESM em vez de tratá-lo como bundle fechado.
-O inventário do Studio já inclui o diretório core: agora inclui sparse.js e seus
+O inventário do EEVL Scripts já inclui o diretório core: agora inclui sparse.js e seus
 quatro arquivos vendor de runtime, sem arquivar fontes TS ou documentos de licença
 no cache. Essa inclusão no inventário não registra funções novas na linguagem.
 O código continua estático, sem build no navegador. VERSION avançou para 1.1.95;
@@ -145,7 +145,7 @@ npm.cmd test
 ```
 
 O driver de navegador existente foi reutilizado: testa o módulo publicado sob
-CSP somente self, subdiretório, prepara o inventário real do Studio, desliga o
+CSP somente self, subdiretório, prepara o inventário real do EEVL Scripts, desliga o
 servidor HTTP e importa o solver em um **documento novo**, eliminando falso
 positivo de cache de módulos em memória. Não valida um simulador SPICE completo.
 

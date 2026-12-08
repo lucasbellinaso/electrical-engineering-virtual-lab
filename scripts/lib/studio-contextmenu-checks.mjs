@@ -1,6 +1,6 @@
 // Verificação do menu de contexto compartilhado (context-menu.js) e da mensagem com Desfazer (undo-toast.js) em Chrome real,
 // usada por scripts/check-script-studio-browser.mjs (--only-ctxmenu). Os módulos são carregados por import() dinâmico na página
-// real do Studio (ainda não há menus ligados às abas): teclado, Esc, foco de retorno, setas ←/→, clique fora, posição e Desfazer.
+// real do EEVL Scripts (ainda não há menus ligados às abas): teclado, Esc, foco de retorno, setas ←/→, clique fora, posição e Desfazer.
 // Ferramenta de desenvolvimento; não faz parte de `npm test`.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

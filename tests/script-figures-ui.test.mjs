@@ -1,4 +1,4 @@
-// Painel Figuras do Script Studio sem DOM: especificação -> Plotly (figures-plot.js), traduções e regras da CSP.
+// Painel Figuras do EEVL Scripts sem DOM: especificação -> Plotly (figures-plot.js), traduções e regras da CSP.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -120,7 +120,7 @@ test('figure-view: nova especificação do script cancela a grade do botão e de
   assert.equal(v.gridOverride, null); assert.equal(v.grid(), true); assert.deepEqual(v.pins, [{ axes: 0, x: 1, y: 1 }]); assert.equal(v.rev, 1);
 });
 
-test('janela da figura: mesma CSP do Studio, sem unsafe-*, ícones do sprite e protocolo do canal', async () => {
+test('janela da figura: mesma CSP do EEVL Scripts, sem unsafe-*, ícones do sprite e protocolo do canal', async () => {
   const csp = (h) => /Content-Security-Policy" content="([^"]+)"/.exec(h)[1];
   const win = await read('figure-window.html'); const idx = await readFile(new URL('../experiments/script-studio/index.html', import.meta.url), 'utf8');
   assert.equal(csp(win), csp(idx)); assert.ok(!win.includes('unsafe-'));
@@ -160,7 +160,7 @@ test('buildPlot: histogram, errorbar, fill, yyaxis, polar e contour usam só tra
   }
 });
 
-test('o Plotly do Studio é o bundle SVG com os traços usados (polar e contour sem WebGL no código do Studio)', async () => {
+test('o Plotly do EEVL Scripts é o bundle SVG com os traços usados (polar e contour sem WebGL no código do EEVL Scripts)', async () => {
   const src = await read('figures-plot.js');
   assert.doesNotMatch(src, /scattergl|scatter3d|surface|mesh3d|heatmapgl|pointcloud/);
 });

@@ -1,4 +1,4 @@
-// EEVL Script Studio · infraestrutura compartilhada: scripts de inicialização e funções do usuário compiladas
+// EEVL Scripts · infraestrutura compartilhada: scripts de inicialização e funções do usuário compiladas
 // para outros Workers (por exemplo, o do simulador rápido). Contrato em docs/SCRIPT-EXECUTION.md.
 //
 // Todo JavaScript executado vem de translate() (modo rápido) + validateGenerated e é carregado como módulo por

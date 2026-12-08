@@ -1,4 +1,4 @@
-// Function Registry do Script Studio: gráficos (fase 7). figure, clf, cla, close, hold, subplot, plot, semilogx, semilogy, loglog, stem,
+// Function Registry do EEVL Scripts: gráficos (fase 7). figure, clf, cla, close, hold, subplot, plot, semilogx, semilogy, loglog, stem,
 // stairs, bar, scatter, area, title, xlabel, ylabel, sgtitle, legend, grid, axis, xlim, ylim, text, drawnow.
 // Módulo ESM puro. Formato das entradas e utilitários em fnlib.js; o estado e a decimação estão em figures.js.
 //

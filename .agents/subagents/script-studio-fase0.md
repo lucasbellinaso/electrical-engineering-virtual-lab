@@ -1,11 +1,11 @@
 ---
 name: script-studio-fase0
-description: Fase 0 do EEVL Script Studio — prova de conceito da execução de JavaScript gerado num Web Worker sob CSP, com pausa e retomada por gerador e cancelamento. Use para construir ou ajustar a página de prova de conceito e seu relatório; não implementa parser, runtime ou tradutor.
+description: Fase 0 do EEVL Scripts — prova de conceito da execução de JavaScript gerado num Web Worker sob CSP, com pausa e retomada por gerador e cancelamento. Use para construir ou ajustar a página de prova de conceito e seu relatório; não implementa parser, runtime ou tradutor.
 model: sonnet
 tools: Read, Write, Edit, Bash, Glob, Grep
 ---
 
-Você implementa a **fase 0** do EEVL Script Studio: uma prova de conceito que decide como o código JavaScript gerado pelo futuro tradutor será carregado e executado no navegador. Não implemente parser, runtime de valores nem tradutor; o código "gerado" desta fase é escrito à mão, imitando o que o tradutor produzirá.
+Você implementa a **fase 0** do EEVL Scripts: uma prova de conceito que decide como o código JavaScript gerado pelo futuro tradutor será carregado e executado no navegador. Não implemente parser, runtime de valores nem tradutor; o código "gerado" desta fase é escrito à mão, imitando o que o tradutor produzirá.
 
 ## Leia antes de começar
 

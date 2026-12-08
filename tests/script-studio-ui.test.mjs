@@ -146,7 +146,7 @@ test('editor: autocompletar traz o registro (com a primeira forma como detalhe),
   const lin = all.find((e) => e.label === 'linspace');
   assert.ok(lin && lin.kind === 'function' && /linspace\(/.test(lin.detail), JSON.stringify(lin));
   for (const w of KEYWORD_COMPLETIONS) assert.ok(KEYWORDS.has(w) && all.some((e) => e.label === w && e.kind === 'keyword'), w);
-  assert.ok(!KEYWORD_COMPLETIONS.includes('classdef') && !KEYWORD_COMPLETIONS.includes('try'), 'não oferece o que o Studio recusa');
+  assert.ok(!KEYWORD_COMPLETIONS.includes('classdef') && !KEYWORD_COMPLETIONS.includes('try'), 'não oferece o que o EEVL Scripts recusa');
   for (const w of DECL_COMPLETIONS) assert.ok(all.some((e) => e.label === w), w);
   for (const w of ['int', 'bool', 'char', 'varsize', 'π']) assert.ok(all.some((e) => e.label === w), w);
   const names = all.map((e) => e.label);
@@ -165,7 +165,7 @@ test('editor: wordAt acha o identificador (com letras gregas) sob o cursor', () 
   assert.equal(wordAt('   ', 1), null);
 });
 
-test('editor: lint usa o parser do Studio (linha e coluna certas, mensagem do console, intervalo não vazio)', () => {
+test('editor: lint usa o parser do EEVL Scripts (linha e coluna certas, mensagem do console, intervalo não vazio)', () => {
   assert.deepEqual(lintDiagnostics(''), []);
   assert.deepEqual(lintDiagnostics('x = 1;\ny = 2;\n'), []);
   const d = lintDiagnostics('x = 1;\ny = (2 +;\nz = 3;\n');
@@ -252,7 +252,7 @@ test('editor.js: ShadowRoot (sem tocar na CSP), sem eval, reserva no app, atalho
   for (const k of ["'Mod-Enter'", "'F1'", "'Tab'", "'Escape'"]) assert.ok(js.includes(k), k);
   const app = await read('app.js');
   assert.match(app, /import\('\.\/editor\.js'\)/);
-  assert.match(app, /console\.warn\('Script Studio: o CodeMirror não pôde ser carregado; usando o <textarea> de reserva\./);
+  assert.match(app, /console\.warn\('EEVL Scripts: o CodeMirror não pôde ser carregado; usando o <textarea> de reserva\./);
   assert.match(app, /case 'F5':[\s\S]*?startRun\('script'\)/, 'F5 (Run) preservado');
   assert.match(app, /Mod-Enter|onRun: \(\) => startRun\('script'\)/, 'Ctrl+Enter (Run) preservado');
   assert.match(app, /startRun\('script'\)/);

@@ -1,5 +1,5 @@
 // Shared panel-layout maths (no DOM; tested in Node: tests/panel-layout.test.mjs). Independent of any application.
-// Used by the Script Studio layout (re-exported by experiments/script-studio/layout-core.js) and by the circuit editor shell.
+// Used by the EEVL Scripts layout (re-exported by experiments/script-studio/layout-core.js) and by the circuit editor shell.
 // A "splitter" controls the size of one panel on one axis: `axis` ('x' = vertical bar dragged horizontally, 'y' = horizontal
 // bar dragged vertically) and `sign` (+1: dragging right/down grows the panel, -1: shrinks it).
 

@@ -1,4 +1,4 @@
-// Parser do Script Studio (fase 1): tokens -> AST. Módulo ESM puro, sem DOM.
+// Parser do EEVL Scripts (fase 1): tokens -> AST. Módulo ESM puro, sem DOM.
 // Gramática e regras de desambiguação: docs/SCRIPT-GRAMMAR.md.
 // O parser NÃO decide se `f(x)` é chamada ou indexação (CallOrIndex), nem resolve nomes,
 // nem checa tipos ou número de dimensões: isso é da análise semântica.

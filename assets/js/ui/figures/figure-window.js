@@ -1,8 +1,8 @@
-// Script Studio · janela da figura (figure-window.html). Aberta pelo botão "Abrir em nova janela" do painel Figuras (figures.js).
-// Recebe a especificação da figura e as atualizações seguintes por BroadcastChannel (o Studio é o único que fala com o Worker), desenha com o
+// EEVL Scripts · janela da figura (figure-window.html). Aberta pelo botão "Abrir em nova janela" do painel Figuras (figures.js).
+// Recebe a especificação da figura e as atualizações seguintes por BroadcastChannel (o EEVL Scripts é o único que fala com o Worker), desenha com o
 // mesmo código do painel (figure-view.js, figures-plot.js) e oferece as mesmas ferramentas: zoom, mover, grade, datatip e PNG.
 // Protocolo (docs/SCRIPT-EXECUTION.md, "Figuras"): janela -> {type:'hello', fig, wid} | {type:'bye', fig, wid};
-// Studio -> {type:'state', fig, spec|null, lang, theme} | {type:'prefs', lang, theme} | {type:'studio'}. Sem estilos nem scripts inline (CSP).
+// EEVL Scripts -> {type:'state', fig, spec|null, lang, theme} | {type:'prefs', lang, theme} | {type:'studio'}. Sem estilos nem scripts inline (CSP).
 import { loadPlotly, FIGURE_CHANNEL } from './figures.js';
 import { DEFAULT_THEME } from './figures-plot.js';
 import { createFigureView, createToolbar, el, readTheme, currentLang, makeTr, loadLocales, registerPlotlyLocales } from './figure-view.js?v=1.1.90';
@@ -12,7 +12,7 @@ const wid = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } } };
 const root = document.documentElement;
 
-// Idioma e tema iniciais iguais aos do Studio (mesmas chaves de armazenamento); depois o Studio os envia a cada mensagem.
+// Idioma e tema iniciais iguais aos do EEVL Scripts (mesmas chaves de armazenamento); depois o EEVL Scripts os envia a cada mensagem.
 const savedLang = store.get('eevl-language');
 const nav = (navigator.language || 'en').toLowerCase();
 root.lang = ['pt-BR', 'en', 'es'].includes(savedLang) ? savedLang : nav.startsWith('pt') ? 'pt-BR' : nav.startsWith('es') ? 'es' : 'en';
@@ -67,7 +67,7 @@ function applyPrefs(m) {
 function onState(m) {
   gotState = true;
   applyPrefs(m);
-  if (!m.spec) { // figura fechada no Studio: some o gráfico e avisa; volta quando um script desenhar de novo
+  if (!m.spec) { // figura fechada no EEVL Scripts: some o gráfico e avisa; volta quando um script desenhar de novo
     if (view) { view.hidden = true; view.div.hidden = true; }
     msg.hidden = false; msg.textContent = tr('winGone', { n: fig }); refresh(); retext(); return;
   }

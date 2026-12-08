@@ -1,4 +1,4 @@
-// Function Registry do Script Studio: álgebra linear sobre o core (matrix.js, eigen.js, cmatrix.js): det, inv, pinv, rank, trace, norm, cond, lu, qr, chol, svd, eig, expm, logm, sqrtm, null, orth, kron, diag, reshape.
+// Function Registry do EEVL Scripts: álgebra linear sobre o core (matrix.js, eigen.js, cmatrix.js): det, inv, pinv, rank, trace, norm, cond, lu, qr, chol, svd, eig, expm, logm, sqrtm, null, orth, kron, diag, reshape.
 // Módulo ESM puro. Formato das entradas e utilitários em fnlib.js; ver o comentário inicial de registry.js.
 //
 // Os adaptadores convertem a Matrix column-major do runtime em linhas (core) e de volta; o core não é reescrito.

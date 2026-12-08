@@ -1,4 +1,4 @@
-// Verificações do layout de computador do Script Studio (pasta, divisórias, fonte, botões de breakpoint) em Chrome real, usadas
+// Verificações do layout de computador do EEVL Scripts (pasta, divisórias, fonte, botões de breakpoint) em Chrome real, usadas
 // por scripts/check-script-studio-browser.mjs (--only-layout). Ferramenta de desenvolvimento; fora de `npm test`.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const KEYS = { ArrowRight: [39], ArrowLeft: [37], ArrowUp: [38], ArrowDown: [40], Home: [36], End: [35], F12: [123], Escape: [27], Enter: [13] };

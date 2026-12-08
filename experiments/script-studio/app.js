@@ -4,7 +4,7 @@ import { setupTheme, registerPWA } from '../../assets/js/common.js';
 import { resolveVariableLatex } from '../../assets/js/graphics/figure-text.js';
 import { renderLatexSvg } from '../../assets/js/graphics/latex-svg.js';
 import { setupOfflineButton } from '../../assets/js/offline.js';
-// EEVL Script Studio · fase 3: interface mínima (console, workspace, editor).
+// EEVL Scripts · fase 3: interface mínima (console, workspace, editor).
 // Página experimental. O editor é o CodeMirror 6 (editor.js, num ShadowRoot); o <textarea> abaixo é a reserva usada se o
 // CodeMirror não carregar. Sem scripts nem estilos inline (CSP).
 import { createSession } from '../../assets/js/script/exec/host.js';
@@ -2141,7 +2141,7 @@ async function linkSavedToFolder(tab, handle) {
   tab.rt.folderName = name;
   await listFolder();
 }
-// Ao voltar o foco à janela (alterações feitas fora do Studio): relê a pasta, no máximo a cada 2 s e sem seletor aberto.
+// Ao voltar o foco à janela (alterações feitas fora do EEVL Scripts): relê a pasta, no máximo a cada 2 s e sem seletor aberto.
 function refreshOnFocus() {
   if (document.visibilityState === 'hidden') return;
   if (shouldRefresh({ hasDir: !!dirHandle, busy: pickerOpen > 0 || listing, now: Date.now(), last: lastList })) listFolder();
@@ -2222,7 +2222,7 @@ async function folderDelete(en) {
 }
 bindContextMenu($('folder-disk'), 'button.s-fitem[data-name]', (t) => {
   const en = dirEntries.find((e) => e.name === t.dataset.name);
-  if (!en || !en.openable) return null; // arquivos que o Studio não abre: sem menu
+  if (!en || !en.openable) return null; // arquivos que o EEVL Scripts não abre: sem menu
   return { title: en.name, returnFocus: t, items: [
     ...(!entryConflict(en) ? [{ id: 'open', label: tr('fileOpen'), onSelect: () => openFolderEntry(en) }] : [{id:'download',label:tr('directoryDownload'),onSelect:()=>downloadEntry(en)}]),
     { id: 'rename', label: tr('folderMenuRename'), onSelect: () => folderRename(en) },
@@ -2736,7 +2736,7 @@ async function mountEditor(tab) {
     return;
   } catch (err) {
     cm = null;
-    console.warn('Script Studio: o CodeMirror não pôde ser carregado; usando o <textarea> de reserva.', err);
+    console.warn('EEVL Scripts: o CodeMirror não pôde ser carregado; usando o <textarea> de reserva.', err);
   }
   editor.value = doc;
   editor.hidden = false;

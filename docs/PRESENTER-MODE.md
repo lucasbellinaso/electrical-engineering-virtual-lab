@@ -9,7 +9,7 @@ não extrapolar para Safari, leitor de tela ou caneta/toque físicos. O relato
 complementa os ensaios automatizados e atualiza as pendências históricas abaixo.
 Estado consolidado: [SCRIPT-STUDIO-STATUS.md](SCRIPT-STUDIO-STATUS.md).
 
-**Estado: implementação experimental no Script Studio, com ensaios de aula e monitores físicos pendentes.** Este documento detalha o
+**Estado: implementação experimental no EEVL Scripts, com ensaios de aula e monitores físicos pendentes.** Este documento detalha o
 [roadmap](../ROADMAP.md#modo-apresentador-planejado). As regras de execução,
 segurança, caminhos e dependências continuam em [ARCHITECTURE.md](../ARCHITECTURE.md),
 [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md) e [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md).
@@ -22,7 +22,7 @@ figura seguem a mesma visualização, sem deslocar a transparência de anotaçõ
 A ajuda da função sob o cursor, aberta por `?` ou F1, aparece no editor,
 na projeção e na Tela de anotações. Esc fecha a dica nas três vistas. Repetir
 `?` ou F1 abre a documentação completa em outra aba do professor; essa aba
-separada não é transmitida pelo espelho do Studio.
+separada não é transmitida pelo espelho do EEVL Scripts.
 
 ## Como experimentar localmente
 
@@ -69,9 +69,9 @@ Depois de abrir um script, clique no ícone de tela no alto à direita
   Diálogos nativos do sistema/navegador, como o seletor de arquivos, ficam fora
   do espelho; o resultado da seleção aparece na pasta do aplicativo. A prévia da
   apresentação é excluída para evitar reprodução recursiva.
-  Ao sair da janela/aba do professor ou tirar o mouse do Studio, o ponteiro
+  Ao sair da janela/aba do professor ou tirar o mouse do EEVL Scripts, o ponteiro
   espelhado desaparece e só retorna com novo movimento no aplicativo. A projeção
-  mantém o Studio; outras abas e a área de trabalho não são transmitidas. Navegadores
+  mantém o EEVL Scripts; outras abas e a área de trabalho não são transmitidas. Navegadores
   podem limitar atualizações e suspender abas em segundo plano; não há garantia de
   execução/atualização em tempo real com a aba minimizada ou suspensa.
 - Editor de leitura com o mesmo realce, seleção, cursor e rolagem do professor.
@@ -143,7 +143,7 @@ O checador abre e fecha seu próprio navegador e servidor de desenvolvimento.
 estado/limites, isolamento, reconexão, ferramentas, desfazer entre vistas,
 cursor/rolagem, temas/idiomas, zoom 2-D, câmera 3-D e CSP em Edge. Ensaios com dois
 monitores, caneta/toque reais, leitor de tela, Firefox e Safari continuam pendentes;
-a preparação offline completa do Studio continua nas pendências desse módulo.
+a preparação offline completa do EEVL Scripts continua nas pendências desse módulo.
 
 Em Edge 158.0.4370.45 foram aprovadas 29 verificações específicas da apresentação,
 incluindo pasta, geometria dos painéis e metadados dos datatips paramétricos de
@@ -169,7 +169,7 @@ Usar o EEVL em aula com dois monitores: o professor trabalha no aplicativo e uma
 segunda janela apresenta o conteúdo aos alunos, com melhor aproveitamento do
 espaço e uma camada independente de anotações.
 
-Proposta de primeira integração: **Script Studio**, com editor, uma figura
+Proposta de primeira integração: **EEVL Scripts**, com editor, uma figura
 selecionada e console. Outros laboratórios poderão integrar a mesma camada de
 anotação por adaptadores próprios; não serão tratados como se já oferecessem uma
 vista de apresentação. Não duplicar a aplicação, o runtime ou os cálculos.
@@ -178,7 +178,7 @@ vista de apresentação. Não duplicar a aplicação, o runtime ou os cálculos.
 
 - Janela do professor mantém o controle do aplicativo; apresentação somente para
   visualização do conteúdo, sem executar comandos ou editar o script.
-- No Studio, espelhamento em tempo real do texto, digitação, cursor, seleção e
+- No EEVL Scripts, espelhamento em tempo real do texto, digitação, cursor, seleção e
   rolagem. Anotações não acionam os controles do conteúdo subjacente.
 - Ferramentas: **Pointer, Pen, Highlight, Line, Arrow, Box e Text**. Arrastar usa a
   ferramenta ativa. `Esc` retorna ao Pointer; atalhos previstos: `P`, `H`, `L`,
@@ -266,20 +266,20 @@ Integração sobre a base `bb23103` em 01/12/2026:
 | [`host.js`](../assets/js/script/exec/host.js) | Continua sendo o acesso do professor ao Worker. A projeção não cria outra sessão de execução |
 
 Organização atual: `presenter.html`/`presenter-view.js`, adaptador do professor em
-`presenter-host.js`, validação do Studio em `presenter-core.js` e adaptador de canal
+`presenter-host.js`, validação do EEVL Scripts em `presenter-core.js` e adaptador de canal
 em `presenter-channel.js`. Sessão, atualização e janela de projeção usam o gerenciador
 compartilhado `assets/js/presenter/manager.js`, com transporte em `channel.js` e
 posicionamento em `screens.js`; contratos em [API.md](API.md#apresentador-assetsjspresenter).
-O protocolo v1 e os snapshots do Studio são preservados. Controles de diálogo,
+O protocolo v1 e os snapshots do EEVL Scripts são preservados. Controles de diálogo,
 comandos e tela cheia usam `assets/js/presenter/controls.js`; persistência opcional
 usa `preferences.js`, com normalizador/chave fornecidos pelo aplicativo. Ícones e
 mensagens genéricas também são comuns. Estilos de host/vista ficam em
 `assets/css/presenter/`; o seletor de tamanho existente usa `assets/js/size-picker.js`.
-Os antigos pontos de entrada do Studio permanecem como adaptadores de compatibilidade.
+Os antigos pontos de entrada do EEVL Scripts permanecem como adaptadores de compatibilidade.
 Anotações usam `assets/js/annotations/` (modelo, esquema, sessão, renderizador,
 ferramentas/eventos e mensagens), com `assets/css/annotations.css`, sem depender do
-Studio ou do apresentador. `presenter-annotations*.js` reexportam o componente por
-compatibilidade. O Studio aplica ações à sessão comum e inclui seu snapshot no
+EEVL Scripts ou do apresentador. `presenter-annotations*.js` reexportam o componente por
+compatibilidade. O EEVL Scripts aplica ações à sessão comum e inclui seu snapshot no
 protocolo existente; captura passiva, vista e comandos agora são comuns; os adaptadores preservam
 a ligação ao estado e aos datatips de cada aplicativo. O SISO é o segundo consumidor.
 Guia: [PRESENTER-INTEGRATION.md](PRESENTER-INTEGRATION.md). Contratos em [API.md](API.md#anotações-assetsjsannotations).
@@ -290,7 +290,7 @@ caminhos relativos e a CSP vigente, sem `eval`, `Function` ou dependência remot
 ### Comunicação e sincronização
 
 - Canal próprio por sessão, com identificador aleatório e versão do protocolo;
-  não usar o canal global das figuras. Duas abas do Studio não podem projetar
+  não usar o canal global das figuras. Duas abas do EEVL Scripts não podem projetar
   conteúdo uma da outra por compartilharem a origem.
 - Professor é a fonte do estado de aplicação. Projeção envia apenas mensagens de
   conexão, pedido de sincronização e ações de anotação. Não há mensagem que peça
@@ -330,7 +330,7 @@ caminhos relativos e a CSP vigente, sem `eval`, `Function` ou dependência remot
 O modo só deve ser anunciado como utilizável após cumprir a composição e as
 ferramentas acordadas; etapas intermediárias devem ser identificadas como
 protótipos. Preparação offline e cache devem incluir os recursos novos quando a
-implementação os publicar, respeitando a condição experimental atual do Studio.
+implementação os publicar, respeitando a condição experimental atual do EEVL Scripts.
 
 Plano de verificação: testes de estado/revisões e mapeamento de anotações, seguidos
 de checador de navegador separado para apresentação. Cobrir seleção múltipla,

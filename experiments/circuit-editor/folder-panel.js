@@ -1,4 +1,4 @@
-// Folder column of the circuit editor (left dock, "Pasta" tab): the same File System Access flow as the Script Studio's Current Folder
+// Folder column of the circuit editor (left dock, "Pasta" tab): the same File System Access flow as the EEVL Scripts' Current Folder
 // (pick a folder, remember the handle in IndexedDB, "Reabrir <nome>" after a reload because requestPermission needs a click).
 // The folder feeds `.include` / `.lib`: every netlist/library text under it is read (within folder-core.js limits) into a {path: text}
 // map that the netlist parser receives as `files`. A circuit file opens in the editor; a library file lists the subcircuits it defines,

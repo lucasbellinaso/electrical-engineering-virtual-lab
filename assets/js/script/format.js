@@ -1,4 +1,4 @@
-// Formatador de indentação do Script Studio (em desenvolvimento).
+// Formatador de indentação do EEVL Scripts (em desenvolvimento).
 // Módulo ESM puro, sem DOM. Regras: docs/SCRIPT-GRAMMAR.md, seção "Formatador de indentação".
 //
 // formatIndentation(source, options) -> { text, edits, changedLines, ok, errors }

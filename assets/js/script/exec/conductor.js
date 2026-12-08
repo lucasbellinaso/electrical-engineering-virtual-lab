@@ -1,4 +1,4 @@
-// EEVL Script Studio · fase 3 · condutor do modo de depuração (lógica pura).
+// EEVL Scripts · fase 3 · condutor do modo de depuração (lógica pura).
 //
 // Consome o gerador `main(rt, env, io)` emitido pelo tradutor (docs/SCRIPT-STUDIO.md, seções 4, 5 e 9).
 // O gerador dá `yield <linha>` antes de cada instrução. O condutor:

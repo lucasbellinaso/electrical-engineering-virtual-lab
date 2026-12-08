@@ -2,7 +2,7 @@
 // Verificação em navegador (ferramenta de desenvolvimento; NÃO faz parte de `npm test`).
 // Sobe um servidor estático do repositório, abre tests/browser/script-exec.html num Chrome headless
 // (Chrome DevTools Protocol, sem dependências) e imprime PASS/FAIL/SKIP de cada teste.
-// Depois da página de execução, abre a página real do Script Studio e verifica o editor CodeMirror
+// Depois da página de execução, abre a página real do EEVL Scripts e verifica o editor CodeMirror
 // (scripts/lib/studio-editor-checks.mjs). Uso: node scripts/check-script-studio-browser.mjs [--only-editor | --only-figures | --only-debug | --only-files | --only-mobile | --only-layout | --only-i18n | --only-ctxmenu | --only-tabs | --only-ws | --only-3d]
 // (CHROME=/caminho/do/chrome para escolher o binário)
 import http from 'node:http';
@@ -183,10 +183,10 @@ try {
     exitCode=results.some(r=>r.status==='FAIL')?1:0;
     ws.close();await cleanup();process.exit(exitCode);
   }
-  // ---- editor CodeMirror na página real do Script Studio ----
+  // ---- editor CodeMirror na página real do EEVL Scripts ----
   if (!onlyFigures && !onlyDebug && !onlyFiles && !onlyMobile && !onlyLayout && !onlyI18n && !onlyCtx) {
     await fresh();
-    console.log('\nEditor do Script Studio (CodeMirror 6 num ShadowRoot, sob a CSP da página):');
+    console.log('\nEditor do EEVL Scripts (CodeMirror 6 num ShadowRoot, sob a CSP da página):');
     const { runEditorChecks } = await import('./lib/studio-editor-checks.mjs');
     const editorResults = await runEditorChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
     for (const r of editorResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
@@ -198,7 +198,7 @@ try {
   if (process.argv.includes('--only-editor')) { ws.close(); await cleanup(); process.exit(exitCode); }
   if (!onlyFigures && !onlyFiles && !onlyMobile && !onlyLayout && !onlyI18n && !onlyCtx) {
     await fresh();
-    console.log('\nDepuração do Script Studio (margem de breakpoints, pausa, passos, pilha, Run Section/Selection):');
+    console.log('\nDepuração do EEVL Scripts (margem de breakpoints, pausa, passos, pilha, Run Section/Selection):');
     const { runDebugChecks } = await import('./lib/studio-debug-checks.mjs');
     const dbgResults = await runDebugChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
     for (const r of dbgResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
@@ -210,7 +210,7 @@ try {
   // ---- painel Figuras (Plotly sob a CSP) na página real ----
   if (!onlyFiles && !onlyMobile && !onlyLayout && !onlyI18n && !onlyCtx) {
   await fresh();
-  console.log('\nPainel Figuras do Script Studio (Plotly SVG sob a CSP da página):');
+  console.log('\nPainel Figuras do EEVL Scripts (Plotly SVG sob a CSP da página):');
   const { runFigureChecks } = await import('./lib/studio-figures-checks.mjs');
   const figResults = await runFigureChecks({ cdp, events, base: `http://127.0.0.1:${port}`, debugPort });
   for (const r of figResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
@@ -221,7 +221,7 @@ try {
   // ---- arquivos, abas, persistência, Problemas e formatador na página real ----
   if (!onlyFigures && !onlyDebug && !onlyMobile && !onlyLayout && !onlyI18n && !onlyCtx && !process.argv.includes('--only-editor')) {
     await fresh();
-    console.log('\nArquivos do Script Studio (abas, persistência no IndexedDB, abrir/salvar, Problemas, Ctrl+I):');
+    console.log('\nArquivos do EEVL Scripts (abas, persistência no IndexedDB, abrir/salvar, Problemas, Ctrl+I):');
     const { runFilesChecks } = await import('./lib/studio-files-checks.mjs');
     const fileResults = await runFilesChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
     for (const r of fileResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
@@ -230,7 +230,7 @@ try {
     if (fileFails) exitCode = 1;
     // pasta do computador (File System Access simulado): menu, renomear/excluir no disco, atualização da lista
     await fresh();
-    console.log('\nPasta do computador do Script Studio (File System Access simulado: menu de contexto, renomear e excluir no disco):');
+    console.log('\nPasta do computador do EEVL Scripts (File System Access simulado: menu de contexto, renomear e excluir no disco):');
     const { runFolderChecks } = await import('./lib/studio-folder-checks.mjs');
     const shot = process.env.STUDIO_SHOTS ? async (name) => {
       const { writeFile, mkdir } = await import('node:fs/promises');
@@ -247,7 +247,7 @@ try {
   // ---- interface compacta: celular 390x844 e desktop 1366x768 ----
   if (!onlyFigures && !onlyDebug && !onlyFiles && !onlyLayout && !onlyI18n && !onlyCtx && !process.argv.includes('--only-editor')) {
     await fresh();
-    console.log('\nInterface compacta do Script Studio (celular 390x844 com toque e desktop 1366x768: barras, menus, aviso temporário):');
+    console.log('\nInterface compacta do EEVL Scripts (celular 390x844 com toque e desktop 1366x768: barras, menus, aviso temporário):');
     const { runMobileChecks } = await import('./lib/studio-mobile-checks.mjs');
     const mobResults = await runMobileChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
     for (const r of mobResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
@@ -258,7 +258,7 @@ try {
   // ---- layout de computador: pasta, divisórias, fonte ----
   if (!onlyFigures && !onlyDebug && !onlyFiles && !onlyMobile && !onlyI18n && !onlyCtx && !process.argv.includes('--only-editor')) {
     await fresh();
-    console.log('\nLayout de computador do Script Studio (pasta, divisórias arrastáveis e por teclado, fonte, sem botões de breakpoint):');
+    console.log('\nLayout de computador do EEVL Scripts (pasta, divisórias arrastáveis e por teclado, fonte, sem botões de breakpoint):');
     const { runLayoutChecks } = await import('./lib/studio-layout-checks.mjs');
     const layoutResults = await runLayoutChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
     for (const r of layoutResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
@@ -269,7 +269,7 @@ try {
   // ---- idioma do conteúdo (erro de execução e ajuda em pt-BR, en e es) ----
   if (onlyI18n || !(onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyCtx || process.argv.includes('--only-editor'))) {
     await fresh();
-    console.log('\nIdioma do conteúdo do Script Studio (mensagem de erro de execução e help em pt-BR, en e es):');
+    console.log('\nIdioma do conteúdo do EEVL Scripts (mensagem de erro de execução e help em pt-BR, en e es):');
     const { runI18nChecks } = await import('./lib/studio-i18n-checks.mjs');
     const i18nResults = await runI18nChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
     for (const r of i18nResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
@@ -280,7 +280,7 @@ try {
   // ---- menu de contexto compartilhado e mensagem com Desfazer ----
   if (onlyCtxMenu || !(onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyI18n || onlyCtx || process.argv.includes('--only-editor'))) {
     await fresh();
-    console.log('\nMenu de contexto e mensagem Desfazer do Script Studio (teclado, Esc, foco, toque longo):');
+    console.log('\nMenu de contexto e mensagem Desfazer do EEVL Scripts (teclado, Esc, foco, toque longo):');
     const { runContextMenuChecks } = await import('./lib/studio-contextmenu-checks.mjs');
     const ctxResults = await runContextMenuChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
     for (const r of ctxResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
@@ -291,7 +291,7 @@ try {
   // ---- menu por variável do Workspace ----
   if (onlyWs || !(onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyI18n || onlyCtx || process.argv.includes('--only-editor'))) {
     await fresh();
-    console.log('\nMenu do Workspace do Script Studio (linhas focáveis, comandos na Command Window, copiar, renomear, apagar, desativação, toque longo):');
+    console.log('\nMenu do Workspace do EEVL Scripts (linhas focáveis, comandos na Command Window, copiar, renomear, apagar, desativação, toque longo):');
     const { runWorkspaceChecks } = await import('./lib/studio-ws-checks.mjs');
     const wsResults = await runWorkspaceChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
     for (const r of wsResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
@@ -302,7 +302,7 @@ try {
   // ---- abas de script (estrutura, ×, +, extensão oculta, rolagem, ⌄, arrasto, menu, Desfazer, celular) ----
   if (onlyTabs || !(onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyI18n || onlyCtx || process.argv.includes('--only-editor'))) {
     await fresh();
-    console.log('\nAbas de script do Script Studio (estrutura, +, ⌄, rolagem, arrasto, menu de contexto, Desfazer, celular):');
+    console.log('\nAbas de script do EEVL Scripts (estrutura, +, ⌄, rolagem, arrasto, menu de contexto, Desfazer, celular):');
     const { runTabsChecks } = await import('./lib/studio-tabs-checks.mjs');
     const tabResults = await runTabsChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
     for (const r of tabResults) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);
@@ -313,7 +313,7 @@ try {
   // ---- gráficos 3-D próprios em SVG (surf, mesh, plot3, scatter3, giro, zoom, exportação, CSP) ----
   if (only3d || !(onlyFigures || onlyDebug || onlyFiles || onlyMobile || onlyLayout || onlyI18n || onlyCtx || process.argv.includes('--only-editor'))) {
     await fresh();
-    console.log('\nGráficos 3-D do Script Studio (renderizador SVG próprio: surf, mesh, plot3, scatter3, arrasto, zoom, duplo clique, SVG/PNG, CSP):');
+    console.log('\nGráficos 3-D do EEVL Scripts (renderizador SVG próprio: surf, mesh, plot3, scatter3, arrasto, zoom, duplo clique, SVG/PNG, CSP):');
     const { run3dChecks } = await import('./lib/studio-3d-checks.mjs');
     const r3 = await run3dChecks({ cdp, events, base: `http://127.0.0.1:${port}` });
     for (const r of r3) console.log(`${r.status}  ${r.name}${r.detail ? `  [${r.detail}]` : ''}`);

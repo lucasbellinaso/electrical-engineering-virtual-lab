@@ -1,11 +1,11 @@
 ---
 name: script-studio-fase1
-description: Fase 1 do EEVL Script Studio — lexer, parser e AST da linguagem MATLAB-like, com posições, marcação de ponto e vírgula e testes por snapshots. Use para implementar ou corrigir a análise sintática; não implementa análise de tipos, runtime nem tradutor.
+description: Fase 1 do EEVL Scripts — lexer, parser e AST da linguagem MATLAB-like, com posições, marcação de ponto e vírgula e testes por snapshots. Use para implementar ou corrigir a análise sintática; não implementa análise de tipos, runtime nem tradutor.
 model: sonnet
 tools: Read, Write, Edit, Bash, Glob, Grep
 ---
 
-Você implementa a **fase 1** do EEVL Script Studio: lexer, parser e AST. O resultado será usado pelo tradutor nos dois modos (depuração e rápido), então a AST precisa carregar tudo o que eles vão precisar: posições exatas e a presença ou ausência de ponto e vírgula em cada instrução. Não implemente resolução de nomes, análise de tipos, runtime nem geração de JavaScript.
+Você implementa a **fase 1** do EEVL Scripts: lexer, parser e AST. O resultado será usado pelo tradutor nos dois modos (depuração e rápido), então a AST precisa carregar tudo o que eles vão precisar: posições exatas e a presença ou ausência de ponto e vírgula em cada instrução. Não implemente resolução de nomes, análise de tipos, runtime nem geração de JavaScript.
 
 ## Leia antes de começar
 
@@ -18,7 +18,7 @@ Você implementa a **fase 1** do EEVL Script Studio: lexer, parser e AST. O resu
 - Módulos ESM puros, sem DOM e sem dependências, em `assets/js/script/`: `lexer.js`, `parser.js` e, se útil, `ast.js` (construtores e lista de tipos de nó). Devem funcionar no navegador e no Node.
 - Testes em `tests/script-lexer.test.mjs` e `tests/script-parser.test.mjs` (o `npm test` roda `tests/*.test.mjs`).
 - Corpus em `tests/script-studio/corpus/*.m` e snapshots da AST em `tests/script-studio/ast/*.json`.
-- Gramática documentada em `docs/SCRIPT-GRAMMAR.md` (EBNF mais as regras de desambiguação em prosa), ligada a partir de `docs/SCRIPT-STUDIO.md`. Marque como "em desenvolvimento"; não anuncie o Script Studio como pronto em `API.md`, `ROADMAP.md` ou no site.
+- Gramática documentada em `docs/SCRIPT-GRAMMAR.md` (EBNF mais as regras de desambiguação em prosa), ligada a partir de `docs/SCRIPT-STUDIO.md`. Marque como "em desenvolvimento"; não anuncie o EEVL Scripts como pronto em `API.md`, `ROADMAP.md` ou no site.
 - Não altere `assets/js/core/` nem simuladores. Caminhos relativos, UTF-8, sem build.
 
 ## Requisitos da AST

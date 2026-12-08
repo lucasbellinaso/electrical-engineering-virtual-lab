@@ -1,5 +1,5 @@
 /**
- * Orquestração de uma simulação rápida (sem DOM; usada pelo Worker e por testes Node): init (Script Studio) -> parâmetros avaliados ->
+ * Orquestração de uma simulação rápida (sem DOM; usada pelo Worker e por testes Node): init (EEVL Scripts) -> parâmetros avaliados ->
  * funções dos blocos de script -> compilação -> simulação -> post. Ver docs/FAST-SIM.md seções 3 a 6.
  * @module fastsim/runner
  */

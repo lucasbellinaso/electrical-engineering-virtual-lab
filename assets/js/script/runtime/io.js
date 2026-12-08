@@ -1,4 +1,4 @@
-// Canais de saída do runtime do Script Studio: texto do script (fprintf, toc sem saída) e avisos (warning).
+// Canais de saída do runtime do EEVL Scripts: texto do script (fprintf, toc sem saída) e avisos (warning).
 // Módulo ESM puro. O executor (fase 3) instala os destinos com setOutputSink/setWarningSink e encaminha ao
 // console; sem destino instalado, o texto fica num buffer interno (útil nos testes: takeOutput/takeWarnings).
 

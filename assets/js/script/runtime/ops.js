@@ -1,4 +1,4 @@
-// Operadores do runtime do Script Studio (fase 2): aritmética elemento a elemento com broadcasting,
+// Operadores do runtime do EEVL Scripts (fase 2): aritmética elemento a elemento com broadcasting,
 // operações matriciais, comparações, lógicas e transpostas. Módulo ESM puro.
 // Referência: docs/SCRIPT-STUDIO.md seções 6.1 (real por padrão) e 8; docs/SCRIPT-RUNTIME.md.
 //

@@ -1,4 +1,4 @@
-// Studio schema adapter for the shared presenter transport.
+// EEVL Scripts schema adapter for the shared presenter transport.
 import { createPresenterHost as createHost, createPresenterClient as createClient } from '../../assets/js/presenter/channel.js?v=1.1.83';
 import { validAction, validState } from './presenter-core.js?v=1.1.89';
 

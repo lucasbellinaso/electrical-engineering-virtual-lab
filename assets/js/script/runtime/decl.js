@@ -1,4 +1,4 @@
-// Declarações de tipo do Script Studio (fase 2): verificação dinâmica de `int real complex bool char sys`.
+// Declarações de tipo do EEVL Scripts (fase 2): verificação dinâmica de `int real complex bool char sys`.
 // Usada pelo modo de depuração (fase 3) e pelo modo rápido onde a inferência não consegue provar o tipo.
 // Referência: docs/SCRIPT-STUDIO.md seção 6.1 e item 9 da seção 8 (declaração violada é sempre erro).
 //

@@ -1,4 +1,4 @@
-// Verificação das abas de script do Script Studio em Chrome real (--only-tabs): estrutura, selos, × só na ativa, botão +,
+// Verificação das abas de script do EEVL Scripts em Chrome real (--only-tabs): estrutura, selos, × só na ativa, botão +,
 // extensão oculta, rolagem, ⌄, arrasto, Ctrl+Shift+←/→, menu de contexto e Desfazer de fechar; celular 390 px.
 // TABSHOTS=/pasta grava capturas de tela (computador e celular, claro e escuro). Ferramenta de desenvolvimento.
 import { mkdir, writeFile } from 'node:fs/promises';

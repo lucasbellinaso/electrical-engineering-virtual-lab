@@ -1,4 +1,4 @@
-// Function Registry do Script Studio: testes lógicos (is*, isequal, ismember), constantes, números aleatórios e tempo (tic/toc).
+// Function Registry do EEVL Scripts: testes lógicos (is*, isequal, ismember), constantes, números aleatórios e tempo (tic/toc).
 // Módulo ESM puro. Formato das entradas e utilitários em fnlib.js; ver o comentário inicial de registry.js.
 // (error, warning e assert pertencem ao módulo de texto, fn-text.js.)
 //

@@ -1,4 +1,4 @@
-// Verificações de arquivos, abas, persistência, Problemas e formatador do Script Studio em Chrome real (Chrome DevTools
+// Verificações de arquivos, abas, persistência, Problemas e formatador do EEVL Scripts em Chrome real (Chrome DevTools
 // Protocol), usadas por scripts/check-script-studio-browser.mjs. Abre experiments/script-studio/index.html (CSP por <meta>),
 // dirige a página com teclado/mouse reais e confere o DOM. Ferramenta de desenvolvimento; não faz parte de `npm test`.
 import { mkdtemp, rm, readFile, writeFile, readdir } from 'node:fs/promises';

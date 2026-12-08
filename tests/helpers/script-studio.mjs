@@ -1,4 +1,4 @@
-// Auxiliares dos testes do Script Studio (fase 1): JSON estável e forma compacta da AST.
+// Auxiliares dos testes do EEVL Scripts (fase 1): JSON estável e forma compacta da AST.
 
 // JSON determinístico: chaves na ordem de construção da AST; `loc` e arrays de primitivos em uma linha.
 export function stableJson(value, indent = 0) {

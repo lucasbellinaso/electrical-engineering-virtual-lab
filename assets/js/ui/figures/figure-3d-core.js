@@ -1,6 +1,6 @@
 import {figureText,coordinateMath} from '../../graphics/figure-text.js';
 import {ptToPx} from '../../graphics/figure-styles.js';
-// Script Studio · renderizador 3-D próprio (SVG), parte pura e sem DOM (testável em Node). Substitui o Plotly 3-D, que usa WebGL/regl e
+// EEVL Scripts · renderizador 3-D próprio (SVG), parte pura e sem DOM (testável em Node). Substitui o Plotly 3-D, que usa WebGL/regl e
 // gera código com `new Function` (exigiria `unsafe-eval`, proibido pela CSP e por AGENTS.md). Contrato da especificação: docs/SCRIPT-EXECUTION.md
 // ("Figuras 3-D"). A parte com DOM (SVG vivo, interação, tooltip) está em figure-3d.js.
 //

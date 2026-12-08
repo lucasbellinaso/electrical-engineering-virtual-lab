@@ -44,7 +44,7 @@
   tamanho, manutenção e confiabilidade de bibliotecas antes de incorporá-las.
 - Preserve PWA, módulos offline e cache sob demanda. Não edite VERSION à mão: o
   workflow de carimbo (scripts/update-sw-version.mjs) a gera do conteúdo dos recursos em cache. Não precacheie todos os aplicativos.
-- Nunca use eval ou Function para executar código do usuário. O Script Studio executa
+- Nunca use eval ou Function para executar código do usuário. O EEVL Scripts executa
   somente JavaScript emitido pelo seu tradutor a partir de AST validada, carregado num
   Worker por Blob URL, sob CSP sem unsafe-eval, conforme
   [docs/SCRIPT-STUDIO.md](docs/SCRIPT-STUDIO.md) (seção 3). Os aplicativos do projeto
@@ -55,9 +55,9 @@
 - Não envie arquivos pessoais automaticamente ao GitHub. Acesso a pastas é opcional;
   formatos de projeto e armazenamento devem seguir as decisões da arquitetura.
 
-## Script Studio
+## EEVL Scripts
 
-- Antes de trabalhar no Script Studio (`experiments/script-studio/`, `assets/js/script/`), leia
+- Antes de trabalhar no EEVL Scripts (`experiments/script-studio/`, `assets/js/script/`), leia
   [docs/SCRIPT-STUDIO-STATUS.md](docs/SCRIPT-STUDIO-STATUS.md): estado atual, decisões do autor, próximas etapas e como
   testar (checador de navegador por partes, arquivos gerados que precisam ser regenerados, referências do Octave).
 - Exemplos e scripts do autor não são adaptados para contornar limitações: corrija o aplicativo para rodar como no
@@ -90,4 +90,4 @@
 
 ## AI Connection
 
-Ao criar ou alterar aplicativos, avalie se há funcionalidades especializadas relevantes e não redundantes para expor em AI Connection. Reutilize os algoritmos existentes, priorize Script Studio para cálculos genéricos e documente contratos de entrada/saída, unidades, limites, exemplos e testes. Atualize o catálogo de ferramentas, sem alterar a Skill por cada nova ferramenta. Consulte [AI Connection](docs/AI-CONNECTION.md).
+Ao criar ou alterar aplicativos, avalie se há funcionalidades especializadas relevantes e não redundantes para expor em AI Connection. Reutilize os algoritmos existentes, priorize EEVL Scripts para cálculos genéricos e documente contratos de entrada/saída, unidades, limites, exemplos e testes. Atualize o catálogo de ferramentas, sem alterar a Skill por cada nova ferramenta. Consulte [AI Connection](docs/AI-CONNECTION.md).

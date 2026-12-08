@@ -25,7 +25,7 @@ test('directory operations preserve originals and require explicit recursive del
 });
 
 // The shared stylesheet must not reveal actions for arbitrary hovered containers.
-test('directory action visibility is scoped to a single row and versioned on Studio entry',async()=>{
+test('directory action visibility is scoped to a single row and versioned on EEVL Scripts entry',async()=>{
  const {readFile}=await import('node:fs/promises');
  const shared=await readFile(new URL('../assets/css/project-directory.css',import.meta.url),'utf8');
  const studio=await readFile(new URL('../experiments/script-studio/studio.css',import.meta.url),'utf8');

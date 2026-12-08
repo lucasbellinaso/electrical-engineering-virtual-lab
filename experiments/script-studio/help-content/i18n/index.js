@@ -1,4 +1,4 @@
-// Traduções (en, es) do conteúdo da ajuda do Script Studio: descrições do registro, textos das formas, "A linguagem" e
+// Traduções (en, es) do conteúdo da ajuda do EEVL Scripts: descrições do registro, textos das formas, "A linguagem" e
 // tutoriais. TRADUÇÃO AUTOMÁTICA, NÃO REVISADA por pessoa: a página de ajuda e a Command Window mostram esse aviso
 // (locales.json, chave helpMachineNote). O pt-BR é o original (registro, help-forms.js, language.js, tutorials.js);
 // aqui só há mapas por nome de função e por id de tópico, sem duplicar o registro nem o código dos exemplos.

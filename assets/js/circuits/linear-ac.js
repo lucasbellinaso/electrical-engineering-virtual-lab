@@ -19,7 +19,7 @@ function fail(code,message,extra){throw Object.assign(new Error(message),{code,.
 
 /**
  * Frequency grid in Hz from a SPICE .ac description. dec/oct use core logspace (the same
- * grid arithmetic as Bode in the Script Studio: logspace(log10 f1, log10 f2, round(n*span)+1));
+ * grid arithmetic as Bode in the EEVL Scripts: logspace(log10 f1, log10 f2, round(n*span)+1));
  * lin uses core linspace with `points` total points as in SPICE.
  */
 export function acFrequencyGrid({sweep,points,fstart,fstop},maxPoints=LINEAR_AC_LIMITS.maxPoints){

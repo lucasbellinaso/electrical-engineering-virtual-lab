@@ -1,4 +1,4 @@
-// Testes diferenciais do Script Studio (docs/SCRIPT-STUDIO.md, seção 10): o mesmo script é traduzido nos dois
+// Testes diferenciais do EEVL Scripts (docs/SCRIPT-STUDIO.md, seção 10): o mesmo script é traduzido nos dois
 // modos (depuração, `function*` com yield; e rápido, função comum sem instrumentação) e executado no Node com o
 // mesmo runtime. Deve dar o mesmo workspace final (classe, tamanho e cada elemento, comparados com Object.is),
 // a mesma saída explícita de print/disp/fprintf, o mesmo erro (código, linha, função e mensagem) e as mesmas

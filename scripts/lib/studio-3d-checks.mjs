@@ -212,7 +212,7 @@ export async function run3dChecks({ cdp, events, base, lang = process.env.STUDIO
     const att = await cdp('Target.attachToTarget', { targetId: t.targetId, flatten: true });
     void att;
     await sleep(3500);
-    // a janela recebe o estado por BroadcastChannel do Studio (mesma origem); confere pela lista de alvos que ela abriu sem erro
+    // a janela recebe o estado por BroadcastChannel do EEVL Scripts (mesma origem); confere pela lista de alvos que ela abriu sem erro
     const info = await cdp('Target.getTargets');
     await cdp('Target.closeTarget', { targetId: t.targetId });
     return info.targetInfos.some((x) => x.targetId === t.targetId) ? true : 'janela não abriu';

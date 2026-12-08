@@ -72,7 +72,7 @@ async function help(input){
   const lang=input.lang??'en';if(!['en','pt-BR','es'].includes(lang))throw Error('Invalid lang');
   const core=await import('../script-studio/help-core.js');await core.loadHelpLang(lang);
   const entry=core.helpEntry(name,lang);
-  if(!entry){const suggestions=core.suggestNames(name);return {found:false,name,suggestions,text:core.formatNotFound(name,lang==='en'?{notFound:"'{name}' is not a Script Studio function.",didYouMean:'Did you mean: {names}?'}:undefined)};}
+  if(!entry){const suggestions=core.suggestNames(name);return {found:false,name,suggestions,text:core.formatNotFound(name,lang==='en'?{notFound:"'{name}' is not an EEVL Scripts function.",didYouMean:'Did you mean: {names}?'}:undefined)};}
   const labels=lang==='en'?{forms:'Usage forms:',see:'See also:',alias:'{alias} is another name for {name}.',others:'Other names:'}:undefined;
   const {doc,aliases,related,minIn,maxIn,maxOut,example,forms}=entry;
   return {found:true,name:entry.name,aliases,doc,minIn,maxIn,maxOut,example,forms:forms.map(({call,text})=>({call,text})),related,text:core.formatHelpText(entry,labels)};

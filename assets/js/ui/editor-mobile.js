@@ -1,9 +1,9 @@
-// Phone layout of the circuit editor, following the Script Studio pattern (experiments/script-studio/app.js: narrowMq,
+// Phone layout of the circuit editor, following the EEVL Scripts pattern (experiments/script-studio/app.js: narrowMq,
 // placeLiteControls, menus, showPanel): one compact top bar with a ⋯ popover, the canvas full-bleed, and the panels as views
 // switched by a bottom tab bar. The inspector is not a tab: it opens as a sheet over the canvas. Same breakpoint as the shell's NARROW.
 // No eval, no innerHTML; every control keeps its id, so the desktop code paths are untouched.
 export const PHONE_QUERY = '(max-width: 900px)';
-// Four tabs, like Studio's bar (Editor, Console, Workspace, Figures): the inspector is a sheet over the schematic, not a tab.
+// Four tabs, like EEVL Scripts' bar (Editor, Console, Workspace, Figures): the inspector is a sheet over the schematic, not a tab.
 const VIEWS = ['canvas', 'parts', 'netlist', 'op'];
 const SECONDARY = ['act-mirror', 'act-flip-v', 'act-zoom-out', 'act-zoom-in', 'act-example'];
 
@@ -14,7 +14,7 @@ export function initMobile({layout, view, secondary = SECONDARY, runButton = 'ru
   const tabs = [...document.querySelectorAll('.ce-tab')];
   const menu = {box: $('ce-menu'), btn: $('ce-menu-btn'), pop: $('ce-menu-pop')};
   const prefs = $('ce-prefs'), header = document.querySelector('.ce-top'), toolbar = document.querySelector('.ce-toolbar');
-  // Secondary tools move into the ⋯ popover on phones (Studio's ordering rule: essentials stay in the bar, the rest in the menu).
+  // Secondary tools move into the ⋯ popover on phones (EEVL Scripts' ordering rule: essentials stay in the bar, the rest in the menu).
   const homes = secondary.filter((id) => $(id)).map((id) => { const b = $(id), slot = document.createComment(id); b.before(slot); return {b, slot}; });
   const prefsSlot = document.createComment('prefs'); prefs.before(prefsSlot);
 
@@ -82,7 +82,7 @@ export function initMobile({layout, view, secondary = SECONDARY, runButton = 'ru
   // Inspector: a sheet over the canvas while the canvas view is shown (CSS keys on [data-panel=canvas] and the panel's content).
   function onInspectorChange(open) { layout.dataset.sheet = open ? 'open' : ''; if (open && mq.matches && current !== 'canvas') showPanel('canvas'); }
 
-  // Virtual keyboard (iOS lacks interactive-widget): follow the visual viewport like Studio.
+  // Virtual keyboard (iOS lacks interactive-widget): follow the visual viewport like EEVL Scripts.
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', () => {
       const vv = window.visualViewport, shrunk = mq.matches && Math.abs(vv.height - window.innerHeight) > 80;

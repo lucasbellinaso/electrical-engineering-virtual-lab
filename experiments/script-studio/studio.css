@@ -1,4 +1,4 @@
-/* Script Studio (experimental). Reutiliza os tokens de assets/css/main.css (--paper, --ink, --blue...). */
+/* EEVL Scripts (experimental). Reutiliza os tokens de assets/css/main.css (--paper, --ink, --blue...). */
 :root{--s-fs:13px;--s-lh:calc(var(--s-fs) * 20 / 13);--s-err:#b3261e;--s-err-bg:#fdeceb;--s-warn:#8a5a00;--s-cur:#fff3c4;--s-mono:ui-monospace,"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace;--s-hot:#b3261e}
 :root[data-theme=dark]{--s-err:#ff9a92;--s-err-bg:#3a1f22;--s-warn:#f0c060;--s-cur:#4a4217;--s-hot:#ff9a92}
 /* Cores do editor (CodeMirror, num ShadowRoot: as variáveis atravessam o shadow; ver editor.js). Contraste mínimo 4,5:1 sobre --paper. */

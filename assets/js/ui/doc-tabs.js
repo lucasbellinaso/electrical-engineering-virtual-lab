@@ -1,4 +1,4 @@
-// Project tabs of the editor pages (Fast Sim, circuit editor): like the file tabs of the Script Studio, the bar shows only when more than one project is open.
+// Project tabs of the editor pages (Fast Sim, circuit editor): like the file tabs of the EEVL Scripts, the bar shows only when more than one project is open.
 // Pure bookkeeping + a small DOM bar; the page supplies `capture()` (snapshot of the live project) and `restore(snapshot)`.
 // No innerHTML: every label goes through textContent.
 

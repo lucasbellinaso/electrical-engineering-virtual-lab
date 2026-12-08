@@ -1,4 +1,4 @@
-// Menu "Exemplos" do Script Studio: contrato de examples.js, código idêntico nos 3 idiomas (só comentários e textos
+// Menu "Exemplos" do EEVL Scripts: contrato de examples.js, código idêntico nos 3 idiomas (só comentários e textos
 // impressos mudam) e execução de TODAS as fontes pelo caminho real (tradutor + condutor + runtime) em Run e Fast Run.
 import test from 'node:test';
 import assert from 'node:assert/strict';

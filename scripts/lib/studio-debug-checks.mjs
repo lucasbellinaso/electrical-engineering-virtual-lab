@@ -1,4 +1,4 @@
-// Verificações da depuração do Script Studio em Chrome real (Chrome DevTools Protocol), usadas por
+// Verificações da depuração do EEVL Scripts em Chrome real (Chrome DevTools Protocol), usadas por
 // scripts/check-script-studio-browser.mjs: breakpoints na margem do CodeMirror (clique real, F12), pausa, pilha e variáveis,
 // Step Over/Into/Out, Continue, breakpoint adicionado durante a pausa, Run Section, Run Selection, seções, pilha do erro e
 // CSP. Ferramenta de desenvolvimento; não faz parte de `npm test`.

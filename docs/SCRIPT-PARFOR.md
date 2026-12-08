@@ -1,4 +1,4 @@
-# parfor experimental no Script Studio
+# parfor experimental no EEVL Scripts
 
 Implementação inicial de paralelismo explícito, disponível em Run e Fast Run no
 navegador. Base de desenvolvimento: `1eb6954` (PR #129). Não há conversão automática
@@ -164,7 +164,7 @@ todo código sequencial, workspace, figuras e depuração.
 O índice determina a posição do resultado, independentemente da ordem de término.
 As saídas são reunidas e as declarações verificadas antes de qualquer atualização:
 erro ou cancelamento não confirma parcelas de uma região. A restauração do
-workspace após Stop mantém o contrato existente de snapshots do Studio.
+workspace após Stop mantém o contrato existente de snapshots do EEVL Scripts.
 
 Limites de `exec/parfor-data.js`:
 
@@ -183,7 +183,7 @@ internas de algoritmos e múltiplas abas também consomem memória: não há gar
 de limite absoluto de RAM. O prazo desta região experimental não altera a política
 de execução sem prazo máximo dos scripts sequenciais.
 
-Cada auxiliar usa o mesmo bootstrap por Blob e a CSP herdada do Studio, sem
+Cada auxiliar usa o mesmo bootstrap por Blob e a CSP herdada do EEVL Scripts, sem
 unsafe-eval. Recebe somente dados e fonte da linguagem: reanalisa a AST e as
 dependências, emite e valida JavaScript pelo tradutor e carrega esse módulo por
 Blob URL. Worker/postMessage/rede continuam neutralizados para código gerado.
@@ -208,7 +208,7 @@ Fast Run, comparação dos resultados, Stop e recuperação, rejeição antes de
 auxiliares e CSP. O navegador usa perfil temporário e hospedagem em subpasta.
 Os ensaios manuais anteriores do apresentador não validam este recurso novo.
 
-AI Connection no navegador herda parfor por usar a sessão do Studio. O adaptador
+AI Connection no navegador herda parfor por usar a sessão do EEVL Scripts. O adaptador
 numérico local Node não possui executor paralelo e devolve erro explícito e
 traduzido; não ignora a região nem a executa sequencialmente em silêncio. Não foi
 criada ferramenta redundante no catálogo. Gráficos e arquivos continuam possíveis

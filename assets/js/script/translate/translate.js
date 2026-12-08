@@ -1,4 +1,4 @@
-// Ponto de entrada do tradutor do Script Studio (fase 3): fonte -> texto de um módulo ES (modo de depuração 'debug' ou rápido 'fast', fase 4).
+// Ponto de entrada do tradutor do EEVL Scripts (fase 3): fonte -> texto de um módulo ES (modo de depuração 'debug' ou rápido 'fast', fase 4).
 // Módulo ESM puro, sem DOM. Referência: docs/SCRIPT-STUDIO.md seções 3, 5 e 10; contrato em codegen-debug.js.
 //
 //   translate(source, {mode: 'debug', knownVariables: [], name: 'script', validate})

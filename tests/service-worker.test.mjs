@@ -29,7 +29,7 @@ test('Updates preserve visited laboratories, remove only EEVL caches',async()=>{
  await h.lifecycle('install');await h.lifecycle('activate');h.offline();assert.equal(await (await h.request('simulators/old.html')).text(),'saved lab');assert.ok(!h.stores.has('eevl-v0-shell'));assert.ok(h.stores.has('unrelated-project'));
 });
 
-test('Studio directory and index URLs share a cache entry; versioned modules work offline without precaching the Studio',async()=>{
+test('EEVL Scripts directory and index URLs share a cache entry; versioned modules work offline without precaching the EEVL Scripts',async()=>{
  const h=harness();await h.lifecycle('install');await h.lifecycle('activate');
  assert.ok([...h.stores.values()].every(map=>[...map.keys()].every(url=>!url.includes('/experiments/script-studio/'))));
  assert.ok([...h.stores.values()].every(map=>[...map.keys()].every(url=>!url.includes('/assets/js/presenter/'))));

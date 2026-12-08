@@ -1,4 +1,4 @@
-// Lexer do Script Studio (fase 1). Módulo ESM puro, sem DOM e sem dependências.
+// Lexer do EEVL Scripts (fase 1). Módulo ESM puro, sem DOM e sem dependências.
 // Referência: docs/SCRIPT-STUDIO.md seção 8 e docs/SCRIPT-GRAMMAR.md.
 //
 // Decisões do lexer que o parser pressupõe:

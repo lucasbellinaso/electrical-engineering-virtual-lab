@@ -166,10 +166,10 @@ VERSION 1.1.96; o módulo compartilhado de fontes entrou no manifesto do
 aplicativo nodal. Os outros módulos em circuits/ são armazenados quando
 visitados, sem precache global e sem criar entrada fictícia no catálogo. Um
 futuro aplicativo deve declarar/importar sua raiz para o preparo offline; o
-gerador já percorre esses ESM vendor. O teste prepara o Studio como documento
+gerador já percorre esses ESM vendor. O teste prepara o EEVL Scripts como documento
 de suporte e visita o fechamento do núcleo, desliga o servidor e importa em
 documento novo, incluindo um Worker novo. Não registra funções na linguagem
-do Studio nem uma interface de netlist no aplicativo nodal.
+do EEVL Scripts nem uma interface de netlist no aplicativo nodal.
 
 Verificações: `tests/linear-netlist.test.mjs` e a regressão nodal existente
 cobrem soluções analíticas, todos os presets antigos, RC/RL, sinais de G/C,
@@ -277,7 +277,7 @@ fluem do primeiro ao segundo terminal, como no DC. Fonte `I` injeta `mag` no
 segundo terminal (`I1 0 n AC 1` injeta em `n`).
 
 Grade: `dec`/`oct` usam `logspace` do core com `round(n·décadas)+1` pontos (como a
-grade automática do Bode do Script Studio, 20 pontos/década lá); `lin` usa
+grade automática do Bode do EEVL Scripts, 20 pontos/década lá); `lin` usa
 `linspace` com `n` pontos totais. Não há faixa automática: sem `.ac`, `sweep` ou
 `frequencies` ocorre `AC_NO_SWEEP`. `maxPoints` (10000) limita a varredura
 (`AC_LIMIT`). Fase em graus desembrulhada pelo `unwrap` do core; dB por `mag2db`.

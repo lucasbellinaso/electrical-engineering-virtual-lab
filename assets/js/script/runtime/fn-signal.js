@@ -1,4 +1,4 @@
-// Function Registry do Script Studio: polinômios, sinais e funções numéricas sobre o core (polynomial.js, residue.js, signal.js, eigen.js): roots, poly, polyval, polyfit, polyder, polyint, conv, deconv, residue, fft, ifft, fftshift, ifftshift, filter, butter, filtfilt, unwrap, xcorr, freqz, janelas (hamming, hann, blackman), std, var, median, mode, trapz, cumtrapz, diff, interp1, logspace, meshgrid.
+// Function Registry do EEVL Scripts: polinômios, sinais e funções numéricas sobre o core (polynomial.js, residue.js, signal.js, eigen.js): roots, poly, polyval, polyfit, polyder, polyint, conv, deconv, residue, fft, ifft, fftshift, ifftshift, filter, butter, filtfilt, unwrap, xcorr, freqz, janelas (hamming, hann, blackman), std, var, median, mode, trapz, cumtrapz, diff, interp1, logspace, meshgrid.
 // Módulo ESM puro. Formato das entradas e utilitários em fnlib.js; ver o comentário inicial de registry.js.
 //
 // O core trabalha com vetores JS; aqui ficam os adaptadores: orientação linha/coluna do MATLAB, operação por coluna em
@@ -64,7 +64,7 @@
 //     inclui π) ou o vetor de frequências w (rad/amostra, ≥ 2 elementos; um escalar é sempre n). h e w são colunas; h é sempre
 //     complexo (retClass 'alwaysComplex'), w real. a não é normalizada por a(1). Sem 'whole', sem a frequência de amostragem
 //     fs (w sai em rad/amostra) e sem filtros em seções (SOS) ou sys. Sem argumentos de saída é um gráfico no MATLAB: o
-//     Script Studio dá erro até a fase 7 (campo plotsWithoutOutput do registro, ver registry.js).
+//     EEVL Scripts dá erro até a fase 7 (campo plotsWithoutOutput do registro, ver registry.js).
 // 21. [b, a] = butter(n, Wn[, tipo][, 's']) (core/signal.js butter): protótipo analógico de Butterworth (polos -exp(jπm/2n), sem zeros),
 //     transformação de banda (lp2lp/lp2hp/lp2bp/lp2bs em zpk) e, no caso digital, bilinear com pré-distorção ω = 4·tan(πWn/2) (Wn
 //     normalizado à frequência de Nyquist, em (0, 1)); 's' dá o filtro analógico (Wn em rad/s, > 0). Tipos 'low' (padrão com

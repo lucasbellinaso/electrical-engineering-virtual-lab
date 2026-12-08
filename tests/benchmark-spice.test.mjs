@@ -38,7 +38,7 @@ test('upstream runtime import closure is locked and forbidden engines are absent
     assert.ok(paths.has(resolved),`${f.path}: ${target} missing from lock`);
   }
 });
-test('Script Studio benchmark rejects an empty filter selection',()=>{
+test('EEVL Scripts benchmark rejects an empty filter selection',()=>{
   const result=spawnSync(process.execPath,['scripts/bench-script-studio.mjs','__no_such_case__'],{encoding:'utf8'});
   assert.notEqual(result.status,0);assert.match(result.stderr,/Nenhum caso corresponde/);
 });

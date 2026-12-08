@@ -1,4 +1,4 @@
-// EEVL Script Studio · fase 3 · API da thread principal para o Worker de execução.
+// EEVL Scripts · fase 3 · API da thread principal para o Worker de execução.
 //
 //   const s = createSession({ workerUrl?, onMessage, onLongRun?, onNotice? });
 //   s.run(source, { format, lang, folder?, files?, fileProblems? }); s.run(source, { mode: 'fast', format, lang }); s.stop(); s.pause(); s.step(); s.cont(); s.setFormat(f); s.dispose();

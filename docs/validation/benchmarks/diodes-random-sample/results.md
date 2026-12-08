@@ -132,7 +132,7 @@ por subcircuitos mais complexos.
 `tests/diode-model.test.mjs`, `tests/nonlinear-dc.test.mjs` e
 `tests/nonlinear-transient.test.mjs`: 39/39 passaram. Suíte completa
 `npm.cmd test`: 6327 testes, 6313 passaram, 0 falharam e 2 foram ignorados;
-o checador reportou 821 links locais válidos após esta atualização. O harness do Script Studio
+o checador reportou 821 links locais válidos após esta atualização. O harness do EEVL Scripts
 continua registrando sete lacunas conhecidas do validador como avisos, sem
 falhas de teste. `git diff --check` passou. A comparação independente do
 transiente está descrita acima.

@@ -1,5 +1,5 @@
 import {renderMathLabels,renderMathTip} from '../../graphics/figure-math-dom.js';
-// Script Studio · renderizador 3-D em SVG, parte com DOM: um conjunto de eixos 3-D numa <div>, com giro por arrasto, zoom por roda/pinça,
+// EEVL Scripts · renderizador 3-D em SVG, parte com DOM: um conjunto de eixos 3-D numa <div>, com giro por arrasto, zoom por roda/pinça,
 // duplo clique para a vista inicial, setas do teclado, datatip por proximidade e redesenho por requestAnimationFrame. A geometria e o
 // markup vêm de figure-3d-core.js (puro). Sem estilos nem scripts inline (CSP): atributos de apresentação do SVG e CSSOM (element.style).
 // O SVG é montado por innerHTML a partir de texto gerado por nós (texto de usuário escapado e cores só #rrggbb em figure-3d-core.js).
