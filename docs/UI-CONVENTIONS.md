@@ -56,6 +56,34 @@ knobs, sliders, switches e outros widgets podem ser compostos diretamente no mes
 Canvas que contém o circuito ou sistema. A conexão visual deve distinguir sinais de
 comando de conexões físicas quando a semântica for diferente.
 
+### Desenho complementar
+
+O objetivo de desenho **não é substituir um editor vetorial genérico**. A maior parte da
+figura técnica já é o próprio circuito ou diagrama; as ferramentas gráficas servem para
+organizar, demarcar, anotar e destacar esse conteúdo.
+
+A linguagem de ferramentas deve reutilizar a já adotada pelo Modo Apresentador sempre
+que a semântica for compatível: **Pointer, Pen, Highlight, Line, Arrow, Box, Circle e
+Text**. No editor persistente, essas primitivas podem ganhar propriedades adicionais
+necessárias à preparação de figuras, especialmente:
+
+- estilo e espessura de linha, inclusive contínua, tracejada e pontilhada;
+- estilos de início/fim de seta;
+- cor de contorno;
+- cor de preenchimento e transparência;
+- ordem visual, com trazer para frente e enviar para trás.
+
+Retângulos/boxes devem poder ser colocados **atrás dos componentes** para demarcar
+regiões funcionais do circuito ou sistema, opcionalmente com preenchimento translúcido
+e rótulo. Esses elementos são gráficos e não participam da simulação.
+
+Componentes cujo símbolo possua áreas fechadas também podem oferecer preenchimento
+com cor e transparência. O renderer de cada símbolo define quais partes aceitam
+preenchimento; a propriedade visual não altera identidade, parâmetros, conectividade
+ou equações. Sempre que possível, as primitivas e contratos gráficos devem reutilizar
+a infraestrutura compartilhada de anotações do Presenter Mode em vez de criar uma
+segunda implementação incompatível.
+
 ### Exportação
 
 O editor deve oferecer, no mínimo:

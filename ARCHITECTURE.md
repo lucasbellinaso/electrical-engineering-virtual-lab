@@ -232,11 +232,16 @@ agrupamento e edição de conexões. Diferenças entre os workspaces devem ficar
 componentes, tipos de porta, regras de conexão, modelos e adaptadores de domínio, não
 em duas implementações paralelas do editor.
 
-O editor visual também é uma **ferramenta de desenho técnico**. O mesmo diagrama usado
-para modelar e simular deve poder gerar figuras vetoriais publicáveis, preservando
-componentes, conexões, textos, matemática, widgets e gráficos como elementos vetoriais
-sempre que possível. A representação gráfica deve permanecer separada da identidade e
-da matemática do componente: trocar o estilo de um símbolo não altera o modelo.
+O editor visual também é uma **ferramenta de desenho técnico**, sem pretender substituir
+um editor vetorial genérico. O mesmo diagrama usado para modelar e simular deve poder
+gerar figuras vetoriais publicáveis, preservando componentes, conexões, textos,
+matemática, widgets e gráficos como elementos vetoriais sempre que possível. Ferramentas
+complementares devem partir das primitivas já compartilhadas pelo Presenter Mode
+(Pointer, Pen, Highlight, Line, Arrow, Box, Circle e Text) e acrescentar, quando
+necessário, estilos de linha e seta, preenchimento/transparência e ordem visual. Boxes
+podem ficar atrás dos componentes para demarcar regiões. A representação gráfica deve
+permanecer separada da identidade e da matemática do componente: trocar estilo,
+preenchimento ou forma de um símbolo não altera o modelo.
 
 Widgets de comando e visualização pertencem ao mesmo Canvas do modelo, sem um Canvas
 supervisório separado. Widgets de comando funcionam como **sources** de sinal e widgets

@@ -267,7 +267,11 @@ triângulo ou retângulo e estilos alternativos para medidores de corrente e ten
 Widgets de comando (sources), widgets de visualização (sinks) e scopes devem poder ser
 colocados no próprio Canvas do circuito/sistema; não criar um Canvas supervisório
 separado. A página e os estilos de publicação afetam apenas a representação gráfica,
-nunca a matemática ou os resultados da simulação.
+nunca a matemática ou os resultados da simulação. O conjunto de desenho complementar
+deve permanecer enxuto e reutilizar as ferramentas do Presenter Mode (Pointer, Pen,
+Highlight, Line, Arrow, Box, Circle e Text), ampliadas no editor com estilos de linha
+e seta, preenchimento/transparência e ordem visual; boxes podem ficar atrás dos
+componentes para demarcar regiões.
 
 ## Biblioteca compartilhada de componentes
 
