@@ -210,7 +210,9 @@ em vez de multiplicar variantes na paleta. Uma única **Fonte de tensão**, por 
 escolhe sua forma de onda como propriedade; ao selecionar senoide, amplitude, frequência,
 fase e demais parâmetros pertinentes aparecem no Inspector. Parâmetros elegíveis podem
 ser marcados individualmente como **Controle externo**, criando entradas de sinal somente
-para os parâmetros selecionados.
+para os parâmetros selecionados. Esse comportamento é específico do **Fast Sim**; o EEVL Spice
+deve manter uma interface mais simples e não adotar automaticamente a mesma externalização
+de parâmetros por portas de sinal.
 
 O Fast Sim deve ser chamável diretamente pelo Script Studio, sem automação da interface
 gráfica. Essa integração deve permitir carregar/criar um modelo, alterar parâmetros,

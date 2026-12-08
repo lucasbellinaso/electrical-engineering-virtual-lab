@@ -187,6 +187,10 @@ compatível. A interface deve manter clara a diferença entre o valor local do I
 e o valor comandado durante a simulação, incluindo a política definida pelo modelo
 para valor inicial/fallback quando ainda não houver entrada válida.
 
+Este mecanismo é específico do **Fast Sim**. O EEVL Spice não deve herdar automaticamente
+a mesma externalização dinâmica de parâmetros; sua interface deve permanecer mais simples
+e alinhada às fontes, parâmetros e análises SPICE efetivamente suportados.
+
 ### Múltiplas representações do mesmo componente
 
 A identidade semântica do componente é separada de sua representação. Quando duas

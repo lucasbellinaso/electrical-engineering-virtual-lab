@@ -245,6 +245,11 @@ cada um pode ser externalizado individualmente, sem criar uma "fonte senoidal co
 como componente separado. Entradas de controle são sinais e permanecem distintas das
 portas físicas do componente.
 
+Esse mecanismo de **Controle externo** é específico do Fast Sim e não define a UX do
+EEVL Spice. No Spice, priorizar uma configuração mais simples e coerente com os
+elementos, fontes, parâmetros e análises SPICE suportados, sem criar por padrão
+portas de sinal para externalizar parâmetros de componentes.
+
 O editor visual também é uma **ferramenta de desenho técnico**, sem pretender substituir
 um editor vetorial genérico. O mesmo diagrama usado para modelar e simular deve poder
 gerar figuras vetoriais publicáveis, preservando componentes, conexões, textos,
