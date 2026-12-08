@@ -240,6 +240,15 @@ continua sendo **Disponibilizar este aplicativo/workspace offline**, enquanto um
 avançada pode permitir selecionar vários workspaces, exemplos, documentação ou bibliotecas e
 mostrar o tamanho estimado. Projetos do usuário não devem depender apenas do cache da PWA.
 
+Para tornar esse grafo realmente seletivo, a infraestrutura compartilhada deve favorecer
+**módulos menores e coesos**, separados por responsabilidade e consumo independente real.
+Um workspace deve importar somente os módulos que utiliza, permitindo que o inventário offline
+siga esses imports e exclua os demais. Evitar tanto arquivos ou diretórios monolíticos que
+arrastem funcionalidades não usadas quanto fragmentação artificial em arquivos mínimos sem
+fronteira semântica. A unidade de divisão deve ser uma capacidade reutilizável — por exemplo,
+abas, gráficos, álgebra linear, FFT, ODE, otimização ou interpolação — e não cada operação
+elementar isolada.
+
 ## Biblioteca compartilhada de componentes
 
 EEVL Spice e Fast Sim devem compartilhar uma biblioteca conceitual e visual de componentes

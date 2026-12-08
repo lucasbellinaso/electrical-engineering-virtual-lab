@@ -236,6 +236,19 @@ ou outros laboratórios, calculando o tamanho antes da preparação. Cache de ap
 recriável e pode ser removido pelo navegador; arquivos/projetos do usuário exigem mecanismos
 de persistência, exportação ou pasta independentes do cache.
 
+O desenho dos módulos compartilhados deve apoiar essa seletividade. Preferir arquivos/módulos
+**menores e coesos**, com responsabilidade única o bastante para serem importados de forma
+independente por workspaces diferentes. Imports explícitos devem permitir que o gerador derive
+o grafo de arquivos realmente necessários. Não usar diretórios inteiros como dependência quando
+houver fronteiras estáveis mais precisas; ao mesmo tempo, não decompor utilidades intimamente
+acopladas em arquivos minúsculos apenas para reduzir contagem de bytes. A divisão é justificada
+quando a capacidade possui contrato próprio e pode ter consumidores independentes.
+
+Essa modularidade deve permitir, por exemplo, que um workspace carregue álgebra linear e
+otimização sem também carregar FFT, ODE ou SPICE, enquanto outro reutiliza exatamente os mesmos
+módulos compartilhados. O objetivo é reduzir download, atualização e armazenamento offline sem
+duplicar implementação nem transformar o EEVL em um conjunto de bundles monolíticos.
+
 ## Biblioteca compartilhada de componentes
 
 A identidade de um componente físico deve ser independente do motor de simulação quando a
