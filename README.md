@@ -54,7 +54,7 @@ Consulte estes documentos antes de propor mudanças:
 - [docs/API.md](docs/API.md) — APIs atuais dos modelos e módulos.
 - [docs/LANGUAGE.md](docs/LANGUAGE.md) — proposta de linguagem futura; não há intérprete implementado.
 - [docs/I18N.md](docs/I18N.md) — idiomas, seleção e contratos de tradução.
-  O conteúdo do Script Studio (mensagens de erro e ajuda) em en e es é tradução automática, aguardando revisão humana.
+  O conteúdo do EEVL Scripts (mensagens de erro e ajuda) em en e es é tradução automática, aguardando revisão humana.
 - [docs/VALIDATION.md](docs/VALIDATION.md) — critérios e evidências científicas.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — fluxo de contribuição.
 
@@ -62,9 +62,9 @@ Consulte estes documentos antes de propor mudanças:
 
 O site pode ser hospedado como conteúdo estático no GitHub Pages; o fluxo de contribuição não faz merge automaticamente. O Service Worker mantém o shell e armazena recursos visitados sob demanda. A PWA é opcional e o navegador pode remover dados em cache.
 
-Plotly 2.35.2 e KaTeX são distribuídos localmente; o Script Studio experimental desenha gráficos 3-D com renderizador SVG próprio; veja as licenças em `assets/vendor/`. O código original do portal está sob licença MIT ([LICENSE](LICENSE)); preserve atribuições e licenças dos materiais fornecidos.
+Plotly 2.35.2 e KaTeX são distribuídos localmente; o EEVL Scripts experimental desenha gráficos 3-D com renderizador SVG próprio; veja as licenças em `assets/vendor/`. O código original do portal está sob licença MIT ([LICENSE](LICENSE)); preserve atribuições e licenças dos materiais fornecidos.
 
-Um interpretador genérico MATLAB/Octave, um sistema de projetos compartilhado e um motor genérico de simulação permanecem planejados. O Script Studio experimental oferece hoje uma linguagem matemática implementada, sem equivaler a esses ambientes. Consulte [ROADMAP.md](ROADMAP.md) e os documentos do Studio para o estado de cada parte.
+Um interpretador genérico MATLAB/Octave, um sistema de projetos compartilhado e um motor genérico de simulação permanecem planejados. O EEVL Scripts experimental oferece hoje uma linguagem matemática implementada, sem equivaler a esses ambientes. Consulte [ROADMAP.md](ROADMAP.md) e os documentos do EEVL Scripts para o estado de cada parte.
 
 > **EN:** Run `python -m http.server 8000` for local development and `npm.cmd test` with Node.js 22+. No package installation or production build is required. The 17 catalog apps use the languages declared in each record; the six legacy apps keep the original Portuguese application and offer a partial EN/ES presentation. See the linked architecture and validation documents before contributing.
 >

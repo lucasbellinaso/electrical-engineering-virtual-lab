@@ -1,4 +1,4 @@
-// Verificações do editor CodeMirror do Script Studio em Chrome real (Chrome DevTools Protocol), usadas por
+// Verificações do editor CodeMirror do EEVL Scripts em Chrome real (Chrome DevTools Protocol), usadas por
 // scripts/check-script-studio-browser.mjs. Abre experiments/script-studio/index.html (CSP por <meta>), dirige o editor
 // com eventos de teclado/mouse reais (Input.dispatchKeyEvent, Input.insertText) e confere o DOM do ShadowRoot.
 // Ferramenta de desenvolvimento; não faz parte de `npm test`.

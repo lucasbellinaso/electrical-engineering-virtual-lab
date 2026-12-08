@@ -1,9 +1,9 @@
-// Formas de uso das funções do Function Registry, para a ajuda do Script Studio (help.html e comando `help`).
+// Formas de uso das funções do Function Registry, para a ajuda do EEVL Scripts (help.html e comando `help`).
 // Módulo ESM puro, sem DOM. Os dados ficam FORA de registry.js de propósito (o registro cresce em outras
 // branches); o teste tests/script-help-forms.test.mjs confere este arquivo contra o registro.
 //
 // Regras:
-//  - `HELP_FORMS[nome]` = { cat, forms: [{call, text, throws?}], related? }. `call` é código do Script Studio
+//  - `HELP_FORMS[nome]` = { cat, forms: [{call, text, throws?}], related? }. `call` é código do EEVL Scripts
 //    (uma ou mais instruções), `text` uma frase curta em pt-BR no tom do `doc` do registro.
 //  - Toda função registrada precisa de pelo menos uma forma. Função acrescentada ao registro depois deste
 //    arquivo faz o teste falhar até ganhar formas: isso é PROPOSITAL (a ajuda não pode ficar defasada).
@@ -18,7 +18,7 @@
 export const CATEGORIES = ['construction', 'constants', 'elementary', 'reductions', 'statistics', 'logic', 'linalg',
   'polynomials', 'signals', 'solvers', 'control', 'graphics', 'text', 'files', 'env'];
 
-/** Variáveis dos exemplos (script do Script Studio). Valem para todas as formas, no teste e na página. */
+/** Variáveis dos exemplos (script do EEVL Scripts). Valem para todas as formas, no teste e na página. */
 export const HELP_PRELUDE = `n = 3; m = 2; k = 1; N = 8; dim = 2; a = 0; b = 1; Ts = 0.1; tol = 1e-6;
 x = [3 1 4 1 5]; y = [2 7 1 8 2]; z = 2 + 3i; S = [2 1 7]; mu = [2 1];
 t = 0:0.1:1; u = sin(2*pi*t); w = [0.1 1 10 100];

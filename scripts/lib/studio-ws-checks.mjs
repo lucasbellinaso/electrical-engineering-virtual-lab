@@ -1,4 +1,4 @@
-// Verificação do menu por variável do Workspace do Script Studio em Chrome real (scripts/check-script-studio-browser.mjs,
+// Verificação do menu por variável do Workspace do EEVL Scripts em Chrome real (scripts/check-script-studio-browser.mjs,
 // --only-ws): linhas focáveis, setas, menu (Shift+F10, Enter, toque longo), comandos na Command Window, copiar nome e valor,
 // renomear, apagar, apagar todas, regras de desativação (execução, depuração pausada, Fast Run, variáveis do quadro).
 // Com WSSHOTS=<pasta> grava capturas de tela. Ferramenta de desenvolvimento; não faz parte de `npm test`.

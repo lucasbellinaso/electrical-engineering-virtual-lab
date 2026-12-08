@@ -14,19 +14,19 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
 | Aplicativos e PWA | 18 aplicativos; cache sob demanda e botão offline por aplicativo | Validar caminhos dinâmicos e limites de armazenamento por aplicativo |
 | Matemática | Matrizes, complexos, FFT/Bluestein, filtros, interpolação 1D/2D, quantização, solvers, ODE45 (Dormand–Prince 5(4)), ODE23 (Bogacki–Shampine 3(2)), otimização BFGS e ajuste de curvas; veja a API | Detecção/localização de eventos e integração híbrida; outras funções conforme casos concretos |
 | Cálculo em segundo plano | Piloto de fila/cancelamento/prazo compartilhado em RC/RL/RLC; Workers específicos em outros apps | Adoção incremental e pool somente com cargas independentes comprovadas |
-| Arquivos | JSON e recuperação local na busca de mínimo e no fotovoltaico; o fotovoltaico tem Novo e recentes; o Script Studio experimental tem abas, sessão IndexedDB, abrir/salvar arquivos e pasta para leitura/gravação de dados | Adoção de projetos e pastas em outros aplicativos, formatos/migrações compartilhados e ZIP/múltiplos arquivos conforme necessidade |
+| Arquivos | JSON e recuperação local na busca de mínimo e no fotovoltaico; o fotovoltaico tem Novo e recentes; o EEVL Scripts experimental tem abas, sessão IndexedDB, abrir/salvar arquivos e pasta para leitura/gravação de dados | Adoção de projetos e pastas em outros aplicativos, formatos/migrações compartilhados e ZIP/múltiplos arquivos conforme necessidade |
 | Interface | Idiomas, temas, KaTeX, gráficos e componentes pontualmente compartilhados | Extrair controles repetidos de maneira gradual |
-| Modelos e linguagem | Modelos puros em vários apps; o Script Studio experimental implementa parser/AST, tradutor, runtime, depuração e funções matemáticas próprias; o Fast Sim já possui modelo hierárquico e motor próprio; o núcleo de circuitos já oferece recortes SPICE reutilizáveis | Contratos explícitos entre modelos e motores; evolução para motores gerais sem exigir um único método numérico; APIs diretas do Script Studio para Fast Sim e EEVL Spice; a proposta de [LANGUAGE.md](docs/LANGUAGE.md) não é executável |
-| Motores de simulação | Fast Sim em desenvolvimento para sistemas rápidos multidomínio, inclusive elétricos; fundação SPICE em desenvolvimento para circuitos/dispositivos | Separar claramente os domínios numéricos, expor ambos ao Script Studio e criar extração/validação de modelos reduzidos EEVL Spice → Fast Sim |
+| Modelos e linguagem | Modelos puros em vários apps; o EEVL Scripts experimental implementa parser/AST, tradutor, runtime, depuração e funções matemáticas próprias; o Fast Sim já possui modelo hierárquico e motor próprio; o núcleo de circuitos já oferece recortes SPICE reutilizáveis | Contratos explícitos entre modelos e motores; evolução para motores gerais sem exigir um único método numérico; APIs diretas do EEVL Scripts para Fast Sim e EEVL Spice; a proposta de [LANGUAGE.md](docs/LANGUAGE.md) não é executável |
+| Motores de simulação | Fast Sim em desenvolvimento para sistemas rápidos multidomínio, inclusive elétricos; fundação SPICE em desenvolvimento para circuitos/dispositivos | Separar claramente os domínios numéricos, expor ambos ao EEVL Scripts e criar extração/validação de modelos reduzidos EEVL Spice → Fast Sim |
 
 ## Ordem e divisão em pequenas PRs
 
-1. **Arquivos e projetos:** JSON e recuperação explícita já existem na busca de mínimo e no fotovoltaico; recentes/permissões no fotovoltaico e abas/sessão/arquivos/pasta de dados no Script Studio experimental. Avaliar adoção por outros apps e formatos/migrações compartilhados; ZIP e múltiplos arquivos continuam opções futuras, com testes. Evitar perda de dados e documentar
+1. **Arquivos e projetos:** JSON e recuperação explícita já existem na busca de mínimo e no fotovoltaico; recentes/permissões no fotovoltaico e abas/sessão/arquivos/pasta de dados no EEVL Scripts experimental. Avaliar adoção por outros apps e formatos/migrações compartilhados; ZIP e múltiplos arquivos continuam opções futuras, com testes. Evitar perda de dados e documentar
    que downloads não confirmam gravação. Não exigir pasta nem enviar dados ao GitHub.
 2. **Workers:** inventário e piloto RC/RL/RLC implementados, com fila limitada,
    cancelamento, prazo e contrato de progresso/transferências. Próxima adoção:
    AI Connection/MRAC e magnetostática, preservando seus adaptadores. Avaliar pool
-   somente com cargas independentes e medições; `parfor` experimental do Studio usa dois auxiliares por padrão
+   somente com cargas independentes e medições; `parfor` experimental do EEVL Scripts usa dois auxiliares por padrão
    e aceita quantidade por laço em um subconjunto independente, preservando for e integração sequenciais.
    Expandir apenas com análise e regressão; ver [SCRIPT-PARFOR.md](docs/SCRIPT-PARFOR.md).
    Ver [WORKER-EXECUTION.md](docs/WORKER-EXECUTION.md).
@@ -46,7 +46,7 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
    subcircuitos e análises conforme evidência. BSIM4/ECL e fontes/efeitos de ruído
    permanecem com bloqueios ou auditorias próprias; referências externas como ngspice
    e Xyce devem ser usadas somente nos escopos efetivamente validados.
-5. **Matemática:** ODE45 e ODE23 já existem no core e no runtime do Studio; avaliar detecção/localização de eventos e sistemas híbridos. Avaliar lookup tables, Jacobianas,
+5. **Matemática:** ODE45 e ODE23 já existem no core e no runtime do EEVL Scripts; avaliar detecção/localização de eventos e sistemas híbridos. Avaliar lookup tables, Jacobianas,
    transformações de coordenadas, quatérnions, Clarke/Park/Fortescue, por unidade e
    matrizes esparsas conforme aplicações reais. Documentar convenções e usar referências
    independentes; comparar contratos antes de extrair funções legadas do SISO.
@@ -68,8 +68,8 @@ harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
    junções, hierarquia, submodelos/subcircuitos, toque, teclado e persistência sem transformar
    a camada gráfica no motor matemático. O circuito/modelo deve continuar simulável sem abrir
    a interface gráfica.
-8. **Visualização 3D:** gráficos 3-D SVG já existem no Script Studio; continua futura a visualização de modelos físicos GLB/glTF, independente do modelo e da linguagem. Avaliar referenciais, quatérnions e sincronização; CesiumJS apenas para uso georreferenciado concreto.
-9. **Script Studio como ambiente programável:** o Script Studio experimental já possui
+8. **Visualização 3D:** gráficos 3-D SVG já existem no EEVL Scripts; continua futura a visualização de modelos físicos GLB/glTF, independente do modelo e da linguagem. Avaliar referenciais, quatérnions e sincronização; CesiumJS apenas para uso georreferenciado concreto.
+9. **EEVL Scripts como ambiente programável:** o EEVL Scripts experimental já possui
    lexer/parser/AST, tradutor para execução em Worker, Run/Fast Run, Function Registry,
    ajuda, CodeMirror, arquivos, diagnósticos, figuras 2-D/3-D, depuração e `parfor`.
    Além da compatibilidade matemática incremental, deve tornar-se a camada programável
@@ -111,7 +111,7 @@ normais do EEVL, que permaneçam acessíveis ao usuário depois da execução.
 
 Quando uma tarefa envolver circuitos ou sistemas, o usuário deve poder abrir no editor
 correspondente o circuito, diagrama, modelo ou submodelo efetivamente usado. Quando houver
-análise programática, varredura, identificação ou otimização, o Script Studio deve permitir
+análise programática, varredura, identificação ou otimização, o EEVL Scripts deve permitir
 inspecionar o script executado, os parâmetros variados, a função objetivo, as restrições,
 o algoritmo escolhido e as configurações relevantes. Resultados intermediários úteis,
 curvas, medidas, diagnósticos de convergência e arquivos gerados devem permanecer disponíveis
@@ -156,13 +156,13 @@ adequada para atividades didáticas e avaliações em que essa condição seja s
 
 ## Modo Apresentador (entregue; manutenção incremental)
 
-A extração compartilhada para Studio e SISO foi integrada pela PR #128; as 10
+A extração compartilhada para EEVL Scripts e SISO foi integrada pela PR #128; as 10
 etapas dessa entrega estão concluídas. Em 03/12/2026 o autor relatou testes
 satisfatórios no Edge e Firefox, com dois monitores e ferramentas. Evidências,
 escopo e limitações em [SCRIPT-STUDIO-STATUS.md](docs/SCRIPT-STUDIO-STATUS.md) e
 [PRESENTER-MODE.md](docs/PRESENTER-MODE.md). Ensaios de acessibilidade e outros
 navegadores podem ampliar a cobertura; não são pré-requisito retroativo para
-encerrar este plano. A classificação experimental do Studio permanece.
+encerrar este plano. A classificação experimental do EEVL Scripts permanece.
 
 ## EEVL Spice (em desenvolvimento)
 
@@ -174,7 +174,7 @@ controlada de modelos. O suporte atual é parcial e evolutivo; não classificar 
 frente como concluída ou avançada e não alegar compatibilidade SPICE integral.
 
 A arquitetura deve permitir que o mesmo circuito seja executado sem UI e chamado
-diretamente pelo Script Studio. Essa API programável deve permitir variar parâmetros,
+diretamente pelo EEVL Scripts. Essa API programável deve permitir variar parâmetros,
 executar ponto de operação, varreduras e análises suportadas, processar sinais e
 resultados, ajustar parâmetros e usar otimização/execução em lote conforme os contratos
 efetivamente disponíveis.
@@ -189,7 +189,7 @@ unidades, origem, domínio de validade, método de ajuste e erro de validação.
 
 O pipeline desejado é:
 
-`modelo SPICE → EEVL Spice → caracterização/ajuste no Script Studio → modelo reduzido → Fast Sim`
+`modelo SPICE → EEVL Spice → caracterização/ajuste no EEVL Scripts → modelo reduzido → Fast Sim`
 
 Antes de publicar um modelo reduzido, comparar suas grandezas de interesse contra o
 EEVL Spice no domínio declarado e rejeitar extrapolações silenciosas. Essa redução de
@@ -214,7 +214,7 @@ para os parâmetros selecionados. Esse comportamento é específico do **Fast Si
 deve manter uma interface mais simples e não adotar automaticamente a mesma externalização
 de parâmetros por portas de sinal.
 
-O Fast Sim deve ser chamável diretamente pelo Script Studio, sem automação da interface
+O Fast Sim deve ser chamável diretamente pelo EEVL Scripts, sem automação da interface
 gráfica. Essa integração deve permitir carregar/criar um modelo, alterar parâmetros,
 executar simulações e recuperar sinais/medidas para varreduras, projeto e otimização de
 controladores, tolerâncias, Monte Carlo, estudos de eficiência e robustez. Simulações
@@ -229,7 +229,7 @@ toda a complexidade numérica do modelo SPICE.
 
 ## Ecossistema único e workspaces especializados
 
-O **EEVL é a plataforma comum**. Script Studio, Fast Sim, EEVL Spice, SisoApp, MRAC Design
+O **EEVL é a plataforma comum**. EEVL Scripts, Fast Sim, EEVL Spice, SisoApp, MRAC Design
 e os demais laboratórios/aplicativos não devem evoluir como ecossistemas paralelos. Cada um
 é um workspace ou aplicação especializada que consome as partes pertinentes da mesma
 infraestrutura EEVL. Isso não exige uma interface única nem um formato matemático único:
@@ -286,7 +286,7 @@ deve permanecer enxuto e reutilizar as ferramentas do Presenter Mode (Pointer, P
 Highlight, Line, Arrow, Box, Circle e Text), ampliadas no editor com estilos de linha
 e seta, preenchimento/transparência e ordem visual; boxes podem ficar atrás dos
 componentes para demarcar regiões. As opções gerais do editor, no canto superior
-direito seguindo o padrão do Script Studio, também devem permitir configurar a aparência
+direito seguindo o padrão do EEVL Scripts, também devem permitir configurar a aparência
 das conexões. O padrão usa cor para distinguir portas/domínios e tipos de sinal. A linha
 grossa indica multiplicidade apenas onde ela existe: portas elétricas podem agrupar
 múltiplas linhas e sinais podem carregar múltiplos valores; portas mecânicas e térmicas
@@ -318,9 +318,9 @@ Conversão entre motores deve mapear níveis compatíveis e avisar quando não h
 nunca assumir equivalência silenciosa. Modelos reduzidos Spice → Fast Sim devem preservar a
 identidade do componente e a proveniência do modelo detalhado que originou a redução.
 
-## Integração Script Studio ↔ motores
+## Integração EEVL Scripts ↔ motores
 
-O Script Studio é a camada programável de experimentação do EEVL. A integração com
+O EEVL Scripts é a camada programável de experimentação do EEVL. A integração com
 EEVL Spice e Fast Sim deve ocorrer pelas APIs puras dos motores/Workers, e **não** por
 cliques, DOM ou controle remoto dos editores. O mesmo arquivo ou modelo deve poder ser
 simulado pela interface gráfica ou por script usando o mesmo motor matemático.

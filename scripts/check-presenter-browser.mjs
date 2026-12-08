@@ -96,7 +96,7 @@ async function runChecks() {
   // The first service-worker activation reloads the page. Do not start against
   // its short-lived editor; wait for a document already controlled at startup.
   try {
-    await wait(() => teacher.ev("window.__controlledAtStart && document.body?.dataset.ready === '1' && !!window.__presenterHost && !!document.querySelector('#cm-host')?.shadowRoot?.querySelector('.cm-editor')"), 'Studio e host após ativação do service worker');
+    await wait(() => teacher.ev("window.__controlledAtStart && document.body?.dataset.ready === '1' && !!window.__presenterHost && !!document.querySelector('#cm-host')?.shadowRoot?.querySelector('.cm-editor')"), 'EEVL Scripts e host após ativação do service worker');
   } catch (error) {
     const errors = teacher.events.filter(e => e.method === 'Runtime.exceptionThrown').map(e => e.params.exceptionDetails.exception?.description || e.params.exceptionDetails.text);
     throw new Error(`${error.message}\n${errors.join('\n').slice(0,3000)}`);
@@ -106,7 +106,7 @@ async function runChecks() {
     assert(await teacher.ev("document.querySelector('#apps-btn').textContent.trim()==='Apps' && document.querySelector('#apps-btn').getAttribute('data-tooltip')!=='appsMenuTip'"),'stale Apps translations');
     assert(await teacher.ev('!window.__legacyStudioLoaded'),'cached app entry executed');
   });
-  await check('shared controls and annotations work without Studio and release their listeners', async () => {
+  await check('shared controls and annotations work without EEVL Scripts and release their listeners', async () => {
     const target = await json(`/json/new?${encodeURIComponent(`${base}/tests/browser/presenter-controls.html`)}`, {method:'PUT'});
     try {
       const page = await connect(target);
@@ -167,7 +167,7 @@ async function runChecks() {
     }
   });
   if (process.argv.includes('--only-apps')) return;
-  await check('Studio font uses shared TT menu with four symbolic sizes', async () => {
+  await check('EEVL Scripts font uses shared TT menu with four symbolic sizes', async () => {
     await teacher.cdp('Page.bringToFront');
     await teacher.ev("document.querySelector('#settings-btn').click();true");
     assert(await teacher.ev("(()=>{const a=document.querySelector('#settings-language-label'),b=document.querySelector('#settings-font-label'),g=document.querySelector('#font-field');return a.textContent==='Idioma'&&b.textContent==='Tamanho da fonte'&&getComputedStyle(g).borderTopWidth==='1px'&&g.getBoundingClientRect().top>document.querySelector('#language').getBoundingClientRect().bottom})()"),'settings sections not separated');
@@ -178,7 +178,7 @@ async function runChecks() {
     await teacher.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40,nativeVirtualKeyCode:40});
     await teacher.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});
     await teacher.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});
-    await wait(() => teacher.ev("document.documentElement.dataset.font==='large'"),'Studio large font');
+    await wait(() => teacher.ev("document.documentElement.dataset.font==='large'"),'EEVL Scripts large font');
     await teacher.ev("document.querySelector('#font-size-button').click();document.querySelector('.s-size-options:not([hidden]) [data-size-value=medium]').click();document.querySelector('#settings-btn').click();true");
   });
   const code = 't=0:0.1:1; plot(t,t.^2); disp(42)';
@@ -581,7 +581,7 @@ async function runChecks() {
     const prefs = await teacher.ev('window.__presenterHost.snapshot().state.toolPrefs');
     await teacher.ev('window.__reloadProbe=true;true');
     await teacher.cdp('Page.reload');
-    await wait(() => teacher.ev("!window.__reloadProbe && document.body?.dataset.ready==='1' && !!window.__presenterHost"),'reloaded Studio');
+    await wait(() => teacher.ev("!window.__reloadProbe && document.body?.dataset.ready==='1' && !!window.__presenterHost"),'reloaded EEVL Scripts');
     assert(await teacher.ev("!!document.querySelector('#presenter-btn svg') && !document.querySelector('#presenter-btn').textContent.trim() && document.querySelector('#presenter-btn').title==='Modo do apresentador'"),'presenter button icon');
     await teacher.ev("document.querySelector('#presenter-btn').click();true");
     assert(JSON.stringify(await teacher.ev('window.__presenterHost.snapshot().state.toolPrefs'))===JSON.stringify(prefs),'preferences lost on reload');

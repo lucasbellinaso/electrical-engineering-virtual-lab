@@ -8,7 +8,7 @@ export { REFRESH_MIN_MS, isDirHandle, restoreAction, shouldRefresh } from '../..
 
 /**
  * Valida o nome de destino de um Renomear no disco. Regras do files-core (sem espaços nas pontas, sem / \ : * ? " < > |,
- * sem ponto inicial, até 80 caracteres). Sem extensão conhecida, mantém a do arquivo atual (o Studio só lista o que abre).
+ * sem ponto inicial, até 80 caracteres). Sem extensão conhecida, mantém a do arquivo atual (o EEVL Scripts só lista o que abre).
  * `taken` são os nomes existentes na pasta; o próprio arquivo não conta (trocar só maiúsculas/minúsculas é permitido).
  * Erros: 'empty' | 'tooLong' | 'chars' | 'dots' | 'exists' | 'same' (mesmo nome, nada a fazer).
  */

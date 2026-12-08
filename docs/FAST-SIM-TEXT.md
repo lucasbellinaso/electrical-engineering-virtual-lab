@@ -3,7 +3,7 @@
 Estado: **experimental, implementado** em `assets/js/fastsim/text-model.js` (branch `feat/fast-sim`). É um **front-end textual** do formato
 `eevl-fastsim-model` ([FAST-SIM.md](FAST-SIM.md) seção 3): o texto compila para o mesmo JSON (forma `netlist`, seção 9) e um impressor faz o
 caminho inverso. **O motor não muda**: tudo que o texto expressa já existia no JSON. Parte da proposta preliminar da PR #27
-(`docs/MODELING-LANGUAGE.md` e `docs/NETLIST-GENERALIZADA.md` do ramo `docs/eevl-language-design`) e a adapta ao que o Script Studio implementa
+(`docs/MODELING-LANGUAGE.md` e `docs/NETLIST-GENERALIZADA.md` do ramo `docs/eevl-language-design`) e a adapta ao que o EEVL Scripts implementa
 ([SCRIPT-GRAMMAR.md](SCRIPT-GRAMMAR.md), [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md)); divergências na seção 8.
 
 ## 1. API
@@ -15,7 +15,7 @@ caminho inverso. **O motor não muda**: tudo que o texto expressa já existia no
 | `mergeTextIntoModel(model, parsed, {router})` | Aplica o texto a um modelo existente (política da seção 7). Não altera os argumentos. Retorna `{model, mode, topologyChanged, changes, layout:{placed, netsRouted, labelsAdded}, warnings}`. |
 | `sameTopology(netlistA, netlistB)` | Mesmas instâncias, tipos e conectividade (nomes de rede livres; redes de referência fundidas). |
 
-Nada é executado: scripts embutidos são texto do Script Studio, checados só com o parser (`assets/js/script/parser.js`); a execução continua no
+Nada é executado: scripts embutidos são texto do EEVL Scripts, checados só com o parser (`assets/js/script/parser.js`); a execução continua no
 runner (Worker, Blob URL, sem `eval`).
 
 ## 2. Gramática (EBNF)
@@ -37,9 +37,9 @@ kind        = "electrical" | "mechanical" | "thermal" | "input" | "output" ;
 port-decl   = ident [ "=" net ] ;                  (* rede da porta; padrão: a rede de mesmo nome *)
 constants   = "constants" EOL { ident "=" literal EOL } "end" ;
 parameters  = "parameters" EOL { ident "=" literal [ "%" [ "[" unit "]" ] description ] EOL } "end" ;
-states      = "states" EOL { ident "=" expr EOL } "end" ;     (* expr: texto do Script Studio (init) *)
+states      = "states" EOL { ident "=" expr EOL } "end" ;     (* expr: texto do EEVL Scripts (init) *)
 script      = ("init" | "functions" | "post") EOL raw-script "end" ;
-raw-script  = texto do Script Studio até o `end` que fecha a seção (ver seção 4) ;
+raw-script  = texto do EEVL Scripts até o `end` que fecha a seção (ver seção 4) ;
 netlist     = "netlist" EOL { instance } "end" ;
 instance    = (ident | string) "=" type "(" [ arg { "," arg } ] ")" [ ";" ] EOL ;
 type        = ident [ "." ident ] ;                (* tipo da seção 4 de FAST-SIM.md, ou `sub.<chave>`, ou <chave> do submodelo *)
@@ -63,7 +63,7 @@ Seções repetíveis: só `title`/`description` (por idioma) e `model`. As demai
   (como `R1 = Resistor(p,n,R)` da PR). O impressor escreve sempre a forma nomeada e **omite parâmetros iguais ao padrão** do descritor.
 - Chaves de portas e de parâmetros são distinguidas pelo tipo (portas do descritor/`portSpecs`; `sum` usa `signs`, `mux`/`demux` usam `n`,
   `script` usa `nin`/`nout`). Chave desconhecida é erro com linha e coluna.
-- Valor de parâmetro numérico = **expressão em texto do Script Studio**, guardada como string (avaliada depois do `init`): `V=Vdc`, `R=Rs*2`,
+- Valor de parâmetro numérico = **expressão em texto do EEVL Scripts**, guardada como string (avaliada depois do `init`): `V=Vdc`, `R=Rs*2`,
   `value=[1 2; 3 4]`. A forma entre aspas (`V='Vdc'`, da proposta) é aceita e equivale à sem aspas. Parâmetros de texto (`STRING_PARAMS`: `name`,
   `fn`, `state`, `signs`, `op`, `mode`, `portKind`, `to`, `round`, `dtype`) usam aspas: `name='vout'`, `fn='foc'`.
 - Redes: identificador, número ou texto entre aspas; `0`/`gnd` são a referência. Em submodelo, as portas `vin, g, …` são nomes de rede locais.
@@ -107,12 +107,12 @@ Completo e executável em `experiments/fast-sim/examples/rl-pi.evlm` (menu Exemp
 
 ## 4. Scripts embutidos
 
-`init`, `functions` e `post` são texto do Script Studio **verbatim**. O fim da seção é o primeiro `end` fora de bloco: o analisador usa o **lexer do
-Script Studio** (`tokenize`) e conta `if/for/while/switch/parfor/function` (+1) e `end` (−1); `end` dentro de índice, strings e comentários não contam.
+`init`, `functions` e `post` são texto do EEVL Scripts **verbatim**. O fim da seção é o primeiro `end` fora de bloco: o analisador usa o **lexer do
+EEVL Scripts** (`tokenize`) e conta `if/for/while/switch/parfor/function` (+1) e `end` (−1); `end` dentro de índice, strings e comentários não contam.
 Regra de recuo: o impressor recua o corpo em 2 níveis; o leitor remove o **prefixo de espaço em branco comum** a todas as linhas não vazias e os
-espaços/linhas finais. Logo `print(parse(print(m)))` é estável e os scripts voltam idênticos desde que o recuo mínimo original seja 0. Erros de sintaxe do script (parser do Studio) aparecem com a
+espaços/linhas finais. Logo `print(parse(print(m)))` é estável e os scripts voltam idênticos desde que o recuo mínimo original seja 0. Erros de sintaxe do script (parser do EEVL Scripts) aparecem com a
 linha/coluna do texto; erros de variável indefinida não são checados (dependem do workspace). `model` e `classdef` continuam palavras reservadas **dentro dos scripts**
-(`reservedWord`), como no Studio.
+(`reservedWord`), como no EEVL Scripts.
 
 ## 5. Mapeamento texto → JSON
 
@@ -170,7 +170,7 @@ o comportamento vem de blocos (`integrator`, `tf`, `script`…) e scripts, exata
 | Redes `0` / `"gnd"` | `0`, `gnd`, `GND` ou texto entre aspas | Igual ao motor (`GROUND_NAMES`). Em submodelos, `gnd` é a mesma referência global do motor. |
 | Seções `%% INITIAL_SCRIPT/NETLIST/ANALYSIS_SCRIPT` | seções nomeadas `init/functions/netlist/post` | Mapeiam um-a-um em `scripts.*` e `netlist`. |
 | Fios, junções e IDs estáveis de trechos | opcionais: seção `wires` (seção 10) só com `printModelText(m, {wires:true})`; por padrão só IDs de instâncias | O motor simula a partir da conectividade; sem `wires` o roteamento é automático. |
-| `model` e `netlist` como palavras contextuais em scripts | `model` continua **reservada nos scripts** (Studio) | Regra implementada em `lexer.js`; o texto de modelo não altera o Studio. `netlist`, `ports`, `parameters`, `states`… só valem no nível do modelo. |
+| `model` e `netlist` como palavras contextuais em scripts | `model` continua **reservada nos scripts** (EEVL Scripts) | Regra implementada em `lexer.js`; o texto de modelo não altera o EEVL Scripts. `netlist`, `ports`, `parameters`, `states`… só valem no nível do modelo. |
 | Unidade/descrição | comentário `% [unidade] descrição` na linha do parâmetro | Mantém o texto legível; vai para `parameters.x.unit/description`. |
 
 Limitações: submodelos só um nível (biblioteca da raiz); strings multilinha em `title`/`description` viram uma linha; nomes de parâmetro de instância de submodelo não podem coincidir com
@@ -198,7 +198,7 @@ Ids de componentes são os de `netlist`/`layout` (portas de submodelo: `PORT_<no
 auto-layout mantém tudo o que for consistente com a netlist e re-roteia só o resto, então um texto impresso com fios reproduz o desenho exato (testado) e um texto
 editado à mão com fios desatualizados é reparado. Sem a seção (padrão) o roteamento é automático. Erro de sintaxe: linha/coluna (`wiresSyntax`).
 
-## Alinhamento com as decisões do Script Studio
+## Alinhamento com as decisões do EEVL Scripts
 
 - **Extensão:** modelos em texto usam `.evlm`, conforme a decisão 7 de [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md) (scripts `.evls`, modelos `.evlm`). A página ainda abre arquivos `.eevl` gerados por versões anteriores desta branch.
-- **Modelos como tipo:** SCRIPT-STUDIO.md prevê que modelos sejam um tipo especial de classe, com portas, parâmetros, estados e equações (`der`, `next`), registrado no registro de tipos do runtime. Este front-end ainda não registra esse tipo: o texto é traduzido para o JSON `eevl-fastsim-model` fora do runtime do Studio. `der`, `next`, `every` e `equations` continuam reservados, à espera desse registro de tipos e de um motor acausal.
+- **Modelos como tipo:** SCRIPT-STUDIO.md prevê que modelos sejam um tipo especial de classe, com portas, parâmetros, estados e equações (`der`, `next`), registrado no registro de tipos do runtime. Este front-end ainda não registra esse tipo: o texto é traduzido para o JSON `eevl-fastsim-model` fora do runtime do EEVL Scripts. `der`, `next`, `every` e `equations` continuam reservados, à espera desse registro de tipos e de um motor acausal.

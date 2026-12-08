@@ -1,4 +1,4 @@
-// Núcleo do editor do Script Studio (sem DOM e sem CodeMirror): listas de autocompletar, palavra sob o cursor, ajuda da
+// Núcleo do editor do EEVL Scripts (sem DOM e sem CodeMirror): listas de autocompletar, palavra sob o cursor, ajuda da
 // palavra e diagnósticos de sintaxe. Usado por editor.js e testado em Node (tests/script-studio-ui.test.mjs).
 import { MATLAB_KEYWORDS, UNSUPPORTED_V1, DECL_TYPES, DECL_MODIFIER, isIdentChar } from '../../assets/js/script/lexer.js';
 import { parse } from '../../assets/js/script/parser.js';
@@ -11,7 +11,7 @@ import { analyze } from '../../assets/js/script/translate/diagnostics.js';
 
 export { helpEntry, helpUrl, loadHelpLang, isHelpLangLoaded, sectionRanges, sectionAtLine };
 
-/** Palavras-chave oferecidas (as do lexer, sem as que o Studio recusa ou reserva). */
+/** Palavras-chave oferecidas (as do lexer, sem as que o EEVL Scripts recusa ou reserva). */
 export const KEYWORD_COMPLETIONS = [...MATLAB_KEYWORDS].filter((w) => !UNSUPPORTED_V1.has(w) && w !== 'classdef').sort();
 /** Tipos de declaração e o modificador, do lexer (os que também são funções, como `real`, aparecem uma vez, como função). */
 export const DECL_COMPLETIONS = [...DECL_TYPES, DECL_MODIFIER].sort();
@@ -40,7 +40,7 @@ export function staticCompletions() {
   return out;
 }
 
-/** Palavra (identificador do Studio, com letras gregas) que contém ou toca `pos` em `text`; null se não há. */
+/** Palavra (identificador do EEVL Scripts, com letras gregas) que contém ou toca `pos` em `text`; null se não há. */
 export function wordAt(text, pos) {
   let from = Math.min(pos, text.length);
   let to = from;
@@ -52,7 +52,7 @@ export function wordAt(text, pos) {
 }
 
 /**
- * Diagnósticos de sintaxe do parser do Studio: [{from, to, line, col, code, message}], posições em unidades UTF-16 (as
+ * Diagnósticos de sintaxe do parser do EEVL Scripts: [{from, to, line, col, code, message}], posições em unidades UTF-16 (as
  * mesmas do CodeMirror). `message` é a do console, no idioma `lang` (pt-BR, en ou es). Intervalos vazios viram 1 caractere.
  */
 export function lintDiagnostics(source, limit = 50, lang = 'pt-BR') {

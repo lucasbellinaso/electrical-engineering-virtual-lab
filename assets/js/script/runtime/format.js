@@ -1,4 +1,4 @@
-// Formatação da saída do Script Studio (fase 2): UMA função serve console, workspace e testes.
+// Formatação da saída do EEVL Scripts (fase 2): UMA função serve console, workspace e testes.
 // Módulo ESM puro, sem DOM e sem dependências. Especificação: docs/SCRIPT-STUDIO.md seção 9.1.
 //
 // API

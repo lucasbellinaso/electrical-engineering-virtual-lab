@@ -1,4 +1,4 @@
-// Indexação, atribuição indexada, intervalos e concatenação do runtime do Script Studio (fase 2).
+// Indexação, atribuição indexada, intervalos e concatenação do runtime do EEVL Scripts (fase 2).
 // Módulo ESM puro, sem DOM e sem dependências. Referência: docs/SCRIPT-STUDIO.md seções 6.1, 7 e 8.
 //
 // Comportamento verificado com o Octave 8.4 (formas do resultado, crescimento, remoção, classes).

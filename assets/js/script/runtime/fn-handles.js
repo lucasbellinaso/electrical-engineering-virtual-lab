@@ -1,4 +1,4 @@
-// Function Registry do Script Studio: funções que recebem função (handle): ode45, ode23, fzero, fsolve, integral, fminsearch, fminbnd.
+// Function Registry do EEVL Scripts: funções que recebem função (handle): ode45, ode23, fzero, fsolve, integral, fminsearch, fminbnd.
 // Módulo ESM puro. Formato das entradas e utilitários em fnlib.js; ver o comentário inicial de registry.js.
 //
 // Valor função (contrato do tradutor): { type: 'function', name, text, call, callSync(args, nargout) → array de saídas }.

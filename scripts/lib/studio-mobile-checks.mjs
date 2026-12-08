@@ -1,4 +1,4 @@
-// Verificações da interface compacta do Script Studio (celular 390x844 com toque e desktop 1366x768) em Chrome real,
+// Verificações da interface compacta do EEVL Scripts (celular 390x844 com toque e desktop 1366x768) em Chrome real,
 // usadas por scripts/check-script-studio-browser.mjs (--only-mobile). Ferramenta de desenvolvimento; fora de `npm test`.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const KEYS = { F12: { code: 'F12', vk: 123 }, Enter: { code: 'Enter', vk: 13, text: '\r' }, Escape: { code: 'Escape', vk: 27 }, ArrowDown: { code: 'ArrowDown', vk: 40 }, Space: { code: 'Space', vk: 32, text: ' ' } };

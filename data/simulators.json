@@ -1645,9 +1645,9 @@
   {
     "id": "script-studio",
     "title": {
-      "en": "Script Studio",
-      "pt-BR": "Script Studio",
-      "es": "Script Studio"
+      "en": "Scripts",
+      "pt-BR": "Scripts",
+      "es": "Scripts"
     },
     "description": {
       "en": "A programming and numerical computing environment with a language inspired by MATLAB and GNU Octave, designed especially for teachers and students. Run scripts, perform matrix calculations, create 2D and 3D plots, and use presenter mode for interactive classroom demonstrations.",

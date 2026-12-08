@@ -6,7 +6,7 @@ import { takeWarnings } from '../assets/js/script/runtime/io.js';
 import { ENTRIES, SAMPLES } from '../assets/js/script/runtime/fn-linalg.js';
 import { fromRows, toRows, makeMatrix, isMatrix, isComplex, classOf } from '../assets/js/script/runtime/value.js';
 
-// Álgebra linear do Script Studio (fn-linalg.js). Referências numéricas: numpy (SVD, QR, Cholesky, autovalores, normas,
+// Álgebra linear do EEVL Scripts (fn-linalg.js). Referências numéricas: numpy (SVD, QR, Cholesky, autovalores, normas,
 // pinv, inv, det, complexos) e mpmath com 40 dígitos (expm, sqrtm, logm), geradas offline e coladas abaixo.
 // Fatorações MATLAB sem sinal único (svd, eig, null, orth): testam-se as propriedades (U*S*V' = A, A*V = V*D, ...).
 const cx = (v) => toRows(v, { im: true });

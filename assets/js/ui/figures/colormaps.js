@@ -1,4 +1,4 @@
-// Script Studio · mapas de cores compartilhados (módulo PURO, sem DOM). Fonte ÚNICA dos mapas usados pelo 2-D (figures-plot.js: scatter com cor
+// EEVL Scripts · mapas de cores compartilhados (módulo PURO, sem DOM). Fonte ÚNICA dos mapas usados pelo 2-D (figures-plot.js: scatter com cor
 // por valor e contornos) e pelo 3-D (figure-3d-core.js: surf, mesh, scatter3, colorbar). Quem precisar de um mapa importa daqui.
 //
 // Pontos de controle (t em [0, 1], cor) interpolados linearmente. O padrão 'parula' é uma APROXIMAÇÃO de 8 pontos do mapa do MATLAB

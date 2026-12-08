@@ -1,4 +1,4 @@
-// Gerador de JavaScript do modo de depuração ("Run") do Script Studio (fase 3).
+// Gerador de JavaScript do modo de depuração ("Run") do EEVL Scripts (fase 3).
 // Módulo ESM puro, sem DOM. Referência: docs/SCRIPT-STUDIO.md seções 3, 5, 6 e 9.
 //
 // Entrada: AST (parser.js) + tabelas de resolve.js. Saída: o TEXTO de um módulo ES:

@@ -8,7 +8,7 @@ export const LANGUAGE_ES = {
     'lang-overview': {
       title: 'Visión general',
       blocks: [
-        'El lenguaje de Script Studio parte de MATLAB/Octave, pero hace modificaciones deliberadas para que el script pueda traducirse a JavaScript y ejecutarse con buen rendimiento en el navegador. Cuando hay conflicto, valen los principios siguientes, en este orden.',
+        'El lenguaje de EEVL Scripts parte de MATLAB/Octave, pero hace modificaciones deliberadas para que el script pueda traducirse a JavaScript y ejecutarse con buen rendimiento en el navegador. Cuando hay conflicto, valen los principios siguientes, en este orden.',
         [
           '**Resultados idénticos en los dos modos.** `Run` (depuración) y `Fast Run` dan los mismos valores; solo cambian la visualización, la depuración, la velocidad y el momento en que aparece un error.',
           '**Tipos conocidos antes de la ejecución.** El tipo del resultado de una función depende solo de los tipos de los argumentos, nunca de los valores.',
@@ -41,9 +41,9 @@ export const LANGUAGE_ES = {
     'lang-diff': {
       title: 'Diferencias con Octave y MATLAB',
       blocks: [
-        'La tabla resume las diferencias documentadas e implementadas. Cuando el comportamiento cambia respecto de un ejemplo, el texto muestra el error real que produce Script Studio.',
+        'La tabla resume las diferencias documentadas e implementadas. Cuando el comportamiento cambia respecto de un ejemplo, el texto muestra el error real que produce EEVL Scripts.',
         {
-          head: ['Tema', 'Script Studio', 'MATLAB / Octave'],
+          head: ['Tema', 'EEVL Scripts', 'MATLAB / Octave'],
           rows: [
             ['`sqrt`, `log`, `log10`, `log2`, `asin`, `acos`, `acosh`, `atanh` de un real fuera del dominio', 'Error de dominio, con la función compleja sugerida (`complexsqrt`, `complexlog`...)', 'Resultado complejo'],
             ['`^` con base real negativa y exponente no entero', 'Error; use `complexpower`', 'Resultado complejo'],
@@ -162,7 +162,7 @@ export const TUTORIALS_ES = {
     'tut-graphics': {
       title: 'Gráficos',
       blocks: [
-        'Los gráficos aparecen en el panel Figuras, una pestaña por figura, con barra de herramientas (zoom, desplazamiento, ajuste de escala, exportar PNG) y *datatips*: pase el mouse para ver los valores y haga clic en un punto para fijar el valor (otro clic o Esc lo quita). Script Studio no tiene sintaxis de comando: escriba `hold(\'on\')`, `grid(\'on\')` y `close(\'all\')`, nunca `hold on`. No se imprime nada en la consola; el código siguiente solo calcula y dibuja.',
+        'Los gráficos aparecen en el panel Figuras, una pestaña por figura, con barra de herramientas (zoom, desplazamiento, ajuste de escala, exportar PNG) y *datatips*: pase el mouse para ver los valores y haga clic en un punto para fijar el valor (otro clic o Esc lo quita). EEVL Scripts no tiene sintaxis de comando: escriba `hold(\'on\')`, `grid(\'on\')` y `close(\'all\')`, nunca `hold on`. No se imprime nada en la consola; el código siguiente solo calcula y dibuja.',
         null,
         null,
         'También hay `histogram` (con `Normalization` y `BinWidth`), `errorbar`, `polarplot`, `yyaxis` (eje y derecho), `fill` y `contour`/`contourf`. No hay gráficos 3-D (`surf`, `mesh`, `plot3`): el Plotly 3-D exige WebGL, incompatible con la política de seguridad de la página.',

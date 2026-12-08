@@ -12,8 +12,8 @@ não modifica métodos numéricos e não executa código fornecido pelo usuário
 | Magnetostática | `simulators/electromagnetics/magnetostatics/{ui,worker}.js`: `{id,parameters,options}` → `{id,result/error}` | UI encerra Worker anterior; mapa 51×51 e linhas configuradas pela UI; validações em `model.js` | Próximo adaptador candidato; grade possui pontos independentes, mas cada linha de campo tem integração sequencial |
 | MRAC | `simulators/control-systems/mrac-design/{ui,worker}.js`: parâmetros → `{result}` ou `{error:{code,details}}` | UI bloqueia nova execução enquanto ocupado; transfere buffers de time/r/series; modelo define os limites | Preservar transferências, códigos e foco de erros antes da migração; não há ID no protocolo atual |
 | AI Connection / MRAC | `experiments/ai-connection/runner.js`, função privada `workerRun` | Já possui cancelamento por AbortSignal e prazo de 30 s; chama o Worker MRAC existente | Equivalente parcial identificado antes da conclusão do piloto. Não criar outro helper privado; migrar gradualmente ao módulo comum com regressão do envelope de erros. Nenhuma alteração nesta entrega |
-| Script Studio | `assets/js/script/exec/{host,runtime-worker,conductor}.js` | Sessão com ready/restore, console/figuras/arquivos/workspace, pausa/passos e Fast Run separado; aviso após 10 s. AI Connection acrescenta prazo de 30 s ao seu uso | Manter contrato específico de sessão. Não substituir por fila de tarefas sem estado; não generalizar o tradutor/Worker por Blob |
-| POC do Studio | `experiments/script-studio-poc/runtime-worker.js` | Registro histórico da fase de isolamento | Não migrar nem promover a API pública |
+| EEVL Scripts | `assets/js/script/exec/{host,runtime-worker,conductor}.js` | Sessão com ready/restore, console/figuras/arquivos/workspace, pausa/passos e Fast Run separado; aviso após 10 s. AI Connection acrescenta prazo de 30 s ao seu uso | Manter contrato específico de sessão. Não substituir por fila de tarefas sem estado; não generalizar o tradutor/Worker por Blob |
+| POC do EEVL Scripts | `experiments/script-studio-poc/runtime-worker.js` | Registro histórico da fase de isolamento | Não migrar nem promover a API pública |
 | PWA | `service-worker.js`, `assets/js/offline.js` | Cache, atualização e preparo offline por MessageChannel | Ciclo de vida de Service Worker é distinto de cálculo; fora deste gerenciador |
 
 Os modelos puros e as validações numéricas permanecem nos módulos de cada domínio
@@ -78,12 +78,12 @@ Medições e decisão sobre paralelismo: [validation/worker-execution.md](valida
 1. Consolidar este piloto com limites explícitos e regressão de resultados.
 2. Adaptar a chamada MRAC de AI Connection e a magnetostática, preservando seus
    contratos e testes; depois avaliar o host visual de MRAC e suas transferências.
-3. O paralelismo explícito do `parfor` experimental do Studio tem iterações independentes e limites de memória. As medições do piloto RC/RL/RLC
+3. O paralelismo explícito do `parfor` experimental do EEVL Scripts tem iterações independentes e limites de memória. As medições do piloto RC/RL/RLC
    não medem esse recurso; o novo subconjunto experimental é descrito em [SCRIPT-PARFOR.md](SCRIPT-PARFOR.md).
    Reduções, funções locais e efeitos em arquivos/figuras dentro da região continuam
-   pendentes, sem paralelismo automático nos simuladores. A sessão/depuração do Studio continua específica.
+   pendentes, sem paralelismo automático nos simuladores. A sessão/depuração do EEVL Scripts continua específica.
 
-AI Connection já expõe MRAC e cálculo genérico via Studio. Gerenciamento de tarefas
+AI Connection já expõe MRAC e cálculo genérico via EEVL Scripts. Gerenciamento de tarefas
 não é uma nova ferramenta científica; não se acrescentou entrada redundante ao
 catálogo. A exposição futura dos modelos didáticos de circuitos exige contrato
 próprio de parâmetros/unidades/resultados e justificativa de uso especializado.

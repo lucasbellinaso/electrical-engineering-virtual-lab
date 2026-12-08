@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Verificação em navegador do CodeMirror 6 vendorizado (ferramenta de desenvolvimento; NÃO faz parte de `npm test`).
 // Sobe um servidor estático do repositório (127.0.0.1), abre tests/browser/codemirror.html (mesma CSP do Script
-// Studio) num Chrome headless via Chrome DevTools Protocol e imprime PASS/FAIL, violações de CSP e erros de console.
+// EEVL Scripts) num Chrome headless via Chrome DevTools Protocol e imprime PASS/FAIL, violações de CSP e erros de console.
 // Uso: node scripts/check-codemirror-browser.mjs   (CHROME=/caminho/do/chrome para escolher o binário)
 import http from 'node:http';
 import net from 'node:net';

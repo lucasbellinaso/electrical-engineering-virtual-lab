@@ -42,7 +42,7 @@ Páginas com interface própria podem chamar `setupTheme()` (seletor opcional
 `#theme`, preferência `eevl-theme`, mudanças do sistema e de outras abas) e
 `registerPWA()` separadamente. `assets/js/offline.js` exporta
 `setupOfflineButton({before, translate})`; os padrões continuam sendo o seletor
-`#language` e `t` do portal. O Studio fornece seu destino na barra e seu tradutor.
+`#language` e `t` do portal. O EEVL Scripts fornece seu destino na barra e seu tradutor.
 
 ## Tarefas em Worker: assets/js/workers/
 
@@ -56,9 +56,9 @@ falhas nativas usam worker/message. Modelo, URL, protocolo e validações de dom
 pertencem ao adaptador. Payload e buffers devem ficar estáveis até o envio.
 Progresso só repassa mensagens reais, sem estimativa automática. Detalhes, limites,
 inventário, piloto RC/RL/RLC e medições em [WORKER-EXECUTION.md](WORKER-EXECUTION.md).
-Não é pool, agendador de tempo virtual, interpretador ou substituto da sessão do Studio.
+Não é pool, agendador de tempo virtual, interpretador ou substituto da sessão do EEVL Scripts.
 
-## parfor no Script Studio
+## parfor no EEVL Scripts
 
 `parfor` experimental está disponível em Run/Fast Run no navegador, com análise
 conservadora de independência, capturas numéricas reais, saídas reais fatiadas y(i), Y(:,i), Y(i,:) e atribuições múltiplas e
@@ -69,7 +69,7 @@ e Stop/dispose os encerram. Funções locais numéricas e suas dependências est
 
 ## Apresentador: assets/js/presenter/
 
-Infraestrutura de navegador, sem dependência dos aplicativos consumidores. Os consumidores são Script Studio e SISO. Captura passiva, composição da vista e
+Infraestrutura de navegador, sem dependência dos aplicativos consumidores. Os consumidores são EEVL Scripts e SISO. Captura passiva, composição da vista e
 comandos são comuns; os adaptadores mantêm documento/console/figuras e ligação ao
 aplicativo. Guia: [PRESENTER-INTEGRATION.md](PRESENTER-INTEGRATION.md). Controles,
 persistência opcional e estilos genéricos são compartilhados. Anotações usam os
@@ -78,7 +78,7 @@ módulos independentes descritos na seção seguinte.
 | Exportação | Contrato e limites |
 |---|---|
 | `controller.js`: `createPresenterController({button,getContent,getContentSignature?,validateState?,validateAction?,presentationUrl?,source?,preferenceKey?,onHover?,announce?,onDestroy?})` | Compõe sessão, ferramentas, preferências, controles e gerenciador. `getContent()` fornece mirror/lang/theme/options; acrescenta snapshot das anotações. Validadores e página comuns por padrão. API: open/close/preview/closeAnnotations/refresh/snapshot/destroy. `onHover` recebe pixels do viewport capturado ou null. |
-| `mirror.js`: `createMirrorCapture({source?,exclude?,cursorHidden?,getContext?})` | Captura DOM passivo e estilos locais; `capture()` retorna snapshot validável; `destroy()` desconecta observadores/listeners. Não copia scripts, iframe, canvas, handles ou execução. `getContext(root)` fornece identidade opcional do conteúdo sem dependência de seletores do Studio. |
+| `mirror.js`: `createMirrorCapture({source?,exclude?,cursorHidden?,getContext?})` | Captura DOM passivo e estilos locais; `capture()` retorna snapshot validável; `destroy()` desconecta observadores/listeners. Não copia scripts, iframe, canvas, handles ou execução. `getContext(root)` fornece identidade opcional do conteúdo sem dependência de seletores do EEVL Scripts. |
 | `schema.js`, `mirror-schema.js` | `validPresentationState` valida os oito campos mínimos; `validPresentationAction` aceita somente ferramentas, anotações, desfazer, limpeza e ponteiro. `validPlainData` rejeita ciclos e objetos não simples; permite números não finitos em dados científicos. `validMirror` limita árvores, profundidade, texto e vocabulário DOM passivo. |
 | `view.js`, `mirror-view.js` | Factories da vista de apresentação e receptor passivo; entradas estáticas em `assets/presenter/`. A vista recebe validadores opcionais para consumidores com campos adicionais. `destroy()` libera canal, controles, observadores e listeners. |
 | `commands.js` | Ponte síncrona de mesma origem para open/close/closeAnnotations, versão 1 e sessão de 128 bits; controles verificam janela do iframe e sessão antes de agir. Não contém execução ou arquivos. |
@@ -91,18 +91,18 @@ módulos independentes descritos na seção seguinte.
 | `controls.js`: `createPresenterHostControls({button,open,close,previewUrl,refresh,announce?,id?})` | Monta diálogo e iframe na página do botão, com nomes pt-BR/en/es e foco devolvido ao fechar. `previewUrl()` fornece URL ou null. Retorna `preview()`, `closeAnnotations()`, `setStatus(status)`, `setWarning(key)`, `sync(valid)` e `destroy()`. Observa idioma/tema e solicita `refresh(true)`. Não cria sessão nem conhece o conteúdo apresentado. `id` padrão `presenter-preview`; usar IDs diferentes para múltiplas instâncias. |
 | `controls.js`: `createPresenterViewControls({header,statusElement,fullscreenButton,stageFrame,preview,translate,onCommand?})` | `header` contém um `strong` de identificação e os elementos fornecidos. Na prévia, cria comandos `open`, `close`, `closeAnnotations` por callback; o consumidor verifica a sessão e a autorização. Na projeção, oculta a barra e oferece tela cheia por duplo clique ou F no palco. Falha de tela cheia mantém a janela e informa o status. Retorna `retext()` e `destroy()`, que remove listeners e restaura a estrutura original. |
 | `preferences.js`: `createPresenterPreferences({key,normalize,storage?})` | `key` não vazia e `normalize(value)` obrigatórios; `storage()` padrão acessa sessionStorage dentro de tratamento de erro. `get()` e `set(value)` retornam cópias independentes; `set` normaliza e tenta persistir. JSON corrompido usa o padrão do normalizador. Acesso negado mantém o valor em memória. O esquema e a chave pertencem ao consumidor; não muda automaticamente o escopo entre aplicativos. |
-| `messages.js`, `icons.js` | Mensagens genéricas de host/vista e `presenterText(lang,key)` com fallback inglês; `presenterIcon(name,document?)` gera SVG local. As mensagens específicas de editor/figuras ficam no adaptador do Studio. |
+| `messages.js`, `icons.js` | Mensagens genéricas de host/vista e `presenterText(lang,key)` com fallback inglês; `presenterIcon(name,document?)` gera SVG local. As mensagens específicas de editor/figuras ficam no adaptador do EEVL Scripts. |
 
 Estilos em `assets/css/presenter/host.css` e `view.css`, usando os tokens do portal.
 O CSS de vista destina-se à página de apresentação, não à página principal do app.
-A decisão de ocultar o botão do Studio no celular permanece no adaptador local.
+A decisão de ocultar o botão do EEVL Scripts no celular permanece no adaptador local.
 O seletor simbólico já existente foi movido para `assets/js/size-picker.js` e
 `assets/css/size-picker.css`: `createSizePicker({button,options,value,label,onChange,preserveFocus?})`
 retorna `setValue`, `close` e `destroy`. Cada opção possui `value` e `label` (texto
 ou função); rótulos podem ser atualizados ao mudar o idioma. Mantém navegação por
 setas/Home/End/Enter/Esc e a opção de preservar foco durante edição.
 
-As ferramentas/cores/tamanhos do Studio mantêm o normalizador existente e a chave
+As ferramentas/cores/tamanhos do EEVL Scripts mantêm o normalizador existente e a chave
 `eevl-presenter-tools-v1` na sessão da aba. O documento de anotações não é salvo por
 esse serviço. Estado, histórico e renderização de anotações são compartilhados em
 `assets/js/annotations/`; a captura passiva e a vista estão no módulo comum.
@@ -130,7 +130,7 @@ Testes: `tests/presenter-manager.test.mjs`, `tests/presenter-storage.test.mjs`,
 
 ## Anotações: assets/js/annotations/
 
-Componente independente do apresentador, editor, runtime e matemática do Studio.
+Componente independente do apresentador, editor, runtime e matemática do EEVL Scripts.
 Usar `assets/css/annotations.css` e os estilos do seletor de tamanho; o consumidor
 fornece o elemento `host` que recebe o SVG e o elemento `toolbar`. A camada usa
 coordenadas normalizadas de 0 a 1, em um viewBox de 1600 × 900, preservando a
@@ -162,7 +162,7 @@ Os handlers de teclado pertencem à superfície/barra; edição de texto mantém
 atalhos. Pointer Events usam captura, cancelamento e tolerância de borracha por
 objeto. A vista e o seletor usam o documento do host, inclusive em iframe.
 
-O Studio fornece apenas captura, consulta visual de datatips e os adaptadores do
+O EEVL Scripts fornece apenas captura, consulta visual de datatips e os adaptadores do
 seu estado/protocolo. Os antigos `presenter-annotations*.js` são reexportações e o
 CSS local importa o estilo comum. Testes: `tests/annotations-session.test.mjs`,
 `tests/presenter-annotations.test.mjs` e `tests/browser/presenter-controls.html`
@@ -254,7 +254,7 @@ adicionar condutância.
 `linear-ac.js` exporta `solveLinearAC(textOuParsed,{frequencies,sweep,maxPoints=10000,solver:'dense'|'sparse'})`,
 `acFrequencyGrid(sweep,maxPoints)` e `LINEAR_AC_LIMITS`. Fonte de frequências: `frequencies`
 (Hz, finitas e > 0), senão `sweep`, senão o cartão `.ac`; sem nenhuma, `AC_NO_SWEEP`
-(não há faixa automática: a grade do Bode do Script Studio depende de polos/zeros de uma
+(não há faixa automática: a grade do Bode do EEVL Scripts depende de polos/zeros de uma
 função de transferência). Grades `dec`/`oct`: `logspace(log10 f1, log10 f2, round(n·décadas|oitavas)+1)`
 do core (mesma aritmética do Bode); `lin`: `linspace(f1,f2,n)`. Excesso: `AC_LIMIT`.
 Resolve `(G + jωC)x = b_AC`; `solver:'dense'` usa `csolve` do core, `'sparse'` o
@@ -350,8 +350,8 @@ A abertura de arquivos `.asc` está habilitada no editor experimental. A convers
 
 ### Figuras das análises: `analysis-figures.js` e `experiments/circuit-editor/simulation.js`
 
-- `acBodeSpec(ac, {signals, label, labels})` e `tranWaveformSpec(tran, {…})` são puros e devolvem `{spec, shown, hidden}`, onde `spec` tem o formato de `figureSpec()` do runtime do Script Studio (eixos com `cell`, `xscale`, `traces` de `kind:'line'`): Bode = dois eixos (módulo em dB e fase desenrolada em graus, frequência logarítmica); transiente = tensões de nó no tempo. Sem sinais explícitos entram no máximo `MAX_DEFAULT_SIGNALS` (8) nós, sem o terra; `hidden` conta os omitidos. Séries acima de `FIGURE_LIMITS.maxTracePoints` são reduzidas com o `decimate` do runtime.
-- Nada de desenho é duplicado: a página experimental carrega sob demanda `createFigureView`/`loadPlotly` do Studio (`experiments/script-studio/figure-view.js`, `figures.js`), com Plotly local sob a mesma CSP, grade e PNG; os testes passam a mesma `spec` por `buildPlot` e pelo renderizador SVG sem navegador (`renderHeadlessFigure`).
+- `acBodeSpec(ac, {signals, label, labels})` e `tranWaveformSpec(tran, {…})` são puros e devolvem `{spec, shown, hidden}`, onde `spec` tem o formato de `figureSpec()` do runtime do EEVL Scripts (eixos com `cell`, `xscale`, `traces` de `kind:'line'`): Bode = dois eixos (módulo em dB e fase desenrolada em graus, frequência logarítmica); transiente = tensões de nó no tempo. Sem sinais explícitos entram no máximo `MAX_DEFAULT_SIGNALS` (8) nós, sem o terra; `hidden` conta os omitidos. Séries acima de `FIGURE_LIMITS.maxTracePoints` são reduzidas com o `decimate` do runtime.
+- Nada de desenho é duplicado: a página experimental carrega sob demanda `createFigureView`/`loadPlotly` do EEVL Scripts (`experiments/script-studio/figure-view.js`, `figures.js`), com Plotly local sob a mesma CSP, grade e PNG; os testes passam a mesma `spec` por `buildPlot` e pelo renderizador SVG sem navegador (`renderHeadlessFigure`).
 - O painel "Simulação" (`initSimulation`, Simulink-like) tem uma lista de tipo (ponto de operação, AC, transitório), os campos do tipo (tempo total `tstop`, passo de saída, `tstart`, `tmax`, UIC; varredura dec/oct/lin, pontos, frequências) e o botão Simular (Parar cancela). Os campos são validados por `parseSettings(kind, form)` (puro, com sufixos SPICE; códigos de erro por campo) e gravados em `doc.state.meta.analysis` por `stack.applyState` (uma entrada de desfazer), de modo que aparecem como cartões `.ac`/`.tran` na netlist e, ao digitar o cartão no texto, os campos se atualizam. A execução usa o Worker de análises (`analysis.submit`) e descarta o gráfico a qualquer edição. Falta: `.step`/`.measure`, escolha de sinais, correntes, ponteiras no esquema e janela dedicada. Testes: `tests/circuit-analysis-figures.test.mjs` e o passo "results" de `scripts/check-circuit-editor-browser.mjs` (`--screenshot-bode`, `--screenshot-tran`).
 
 ## Análise nodal DC: simulators/electrical-circuits/nodal-analysis/model.js
@@ -537,7 +537,7 @@ TypeError/RangeError; os kernels portados não validam resultados intermediário
 
 ### Fatorações, EDOs, ajuste polinomial e janelas
 
-Funções acrescentadas para o Script Studio ([SCRIPT-STUDIO.md](SCRIPT-STUDIO.md), seção 7.1) e
+Funções acrescentadas para o EEVL Scripts ([SCRIPT-STUDIO.md](SCRIPT-STUDIO.md), seção 7.1) e
 disponíveis para qualquer aplicativo. Seguem as convenções acima, validam as entradas
 (TypeError/RangeError) e não modificam os argumentos. Testes em `tests/core-matrix-factorizations`,
 `core-ode`, `core-fzero`, `core-fminbnd`, `core-polyfit`, `core-signal-windows` e
@@ -659,7 +659,7 @@ com `dt > 0` (segundos), polo no plano z e conversão pelo logaritmo principal.
 `tau`/`overshoot` são null quando inaplicáveis. `status`: `stable`, `unstable`,
 `no decay` ou `undefined` (z=0). Na origem contínua, wn=0 e zeta=NaN;
 z=0 discreto dá wn=Infinity e zeta=NaN. Não estima a resposta completa.
-Consumidor: datatips do Script Studio; testes analíticos em
+Consumidor: datatips do EEVL Scripts; testes analíticos em
 `tests/script-parametric-datatips.test.mjs`. O contrato de `damp` não muda.
 
 ## LT: simulators/power-systems/transmission-line/model.js
@@ -731,14 +731,14 @@ TypeError/RangeError. `det` e `cdet` não têm a opção (devolvem 0 só para pi
 
 **Contratos das extensões numéricas:** `ones(r,c)` cria matriz real; `diag(v,k)` cria matriz diagonal e `diag(A,k)` extrai a diagonal, com `k` positivo acima da diagonal. `reshape(A,r,c)` preserva a ordem por linhas (C order). `svd(A)` aceita matriz real e devolve a decomposição reduzida `{U,s,Vh}`, com valores singulares descendentes (Jacobi unilateral); U e V têm colunas ortonormais mesmo em matriz de posto deficiente ou nula (colunas de valor singular no nível do ruído, ≤ 10·max(m,n)·eps·σmax, são completadas por Gram–Schmidt com reortogonalização) e `U·diag(s)·Vh = A`; `expm(A)` sempre termina: entrada não finita dá `RangeError` e norma enorme (acima de ~9e307) dá resultado Inf/NaN como no MATLAB; `rank(A,tol?)` e `pinv(A,tol?)` usam corte absoluto informado ou, por padrão, `max(m,n)·eps·smax`.
 
-`median`, `quantile(v,q)` e `percentile(v,p)` usam interpolação linear/type 7 do NumPy. **Atenção:** o `quantile` do MATLAB e do Octave usa outro método (o 5 do Octave, "Hazen": os valores ordenados são os quantis em (k − 0,5)/n); por exemplo, o quantil 0,25 de `[1 2 3 4]` é 1,75 aqui e 1,5 no MATLAB/Octave. `quantileSorted(sorted, p, method = 5)` calcula o quantil de um vetor JÁ ORDENADO e sem NaN (±Infinity permitidos) pelo método 5 (padrão) ou 7; é o que o runtime do Script Studio usa em `quantile`, `prctile` e `iqr`, e deixa `quantile`/`percentile` como estão (método 7). `histogram(v,bins=10,range?)` devolve `{counts,edges}`, ignora amostras fora do intervalo e inclui a borda direita na última classe; pesos e normalização por densidade não fazem parte desta API. `simpson(y)` ou `simpson(x,y)` integra amostras; para número par de pontos aplica a correção Cartwright do SciPy. `quad(f,a,b,options?)` usa Simpson adaptativo em intervalo finito e devolve `{value,error,evaluations,converged}`; `options` aceita `epsAbs`, `epsRel` e `maxDepth`. Não é um porte do QUADPACK nem aceita limites infinitos.
+`median`, `quantile(v,q)` e `percentile(v,p)` usam interpolação linear/type 7 do NumPy. **Atenção:** o `quantile` do MATLAB e do Octave usa outro método (o 5 do Octave, "Hazen": os valores ordenados são os quantis em (k − 0,5)/n); por exemplo, o quantil 0,25 de `[1 2 3 4]` é 1,75 aqui e 1,5 no MATLAB/Octave. `quantileSorted(sorted, p, method = 5)` calcula o quantil de um vetor JÁ ORDENADO e sem NaN (±Infinity permitidos) pelo método 5 (padrão) ou 7; é o que o runtime do EEVL Scripts usa em `quantile`, `prctile` e `iqr`, e deixa `quantile`/`percentile` como estão (método 7). `histogram(v,bins=10,range?)` devolve `{counts,edges}`, ignora amostras fora do intervalo e inclui a borda direita na última classe; pesos e normalização por densidade não fazem parte desta API. `simpson(y)` ou `simpson(x,y)` integra amostras; para número par de pontos aplica a correção Cartwright do SciPy. `quad(f,a,b,options?)` usa Simpson adaptativo em intervalo finito e devolve `{value,error,evaluations,converged}`; `options` aceita `epsAbs`, `epsRel` e `maxDepth`. Não é um porte do QUADPACK nem aceita limites infinitos.
 
 `special.js` opera sobre escalares reais: `erf`, `erfc`, `qfunc`, `ndtr`, `ndtri` e `normalInterval(a,b)`. `erfc` usa aproximação racional de Cody; `ndtri(0)` e `ndtri(1)` devolvem infinidades.
 
 **Funções especiais e combinatória (`special.js`).** Todas recebem escalares reais (`TypeError` para não número) e, ao contrário de `ndtri`, devolvem `NaN` (em vez de lançar) fora do domínio, como `Math.sqrt`:
 `erfinv(y)` e `erfcinv(c)` (inversas de `erf` em [-1, 1] e de `erfc` em [0, 2]; `erfinv(±1) = ±Infinity`, `erfcinv(0) = Infinity`, `erfcinv(2) = -Infinity`) partem de `ndtri` (ou da série de Taylor, para y minúsculo) e refinam por iterações de Halley sobre `erf`/`erfc`, mantendo precisão relativa da ordem de 1e-15 na cauda (`erfcinv(1e-300)` ≈ 26,21) e perto de ±1 (a subtração `1 - |y|` é exata para |y| ≥ 0,5).
 `gamma(x)` vale para reais, inclusive negativos não inteiros (reflexão Γ(x) = π/(sin πx · Γ(1−x))); inteiros positivos até 171 vêm de uma tabela arredondada corretamente (BigInt), então `gamma(n + 1) === factorial(n)`; os demais usam a fórmula de Stirling a partir de z ≥ 10 (recorrência Γ(x) = Γ(x+n)/(x…(x+n−1)) abaixo, com o erro de arredondamento de x + n realimentado), com erro relativo de poucos ulps (≤ ~1e-15). `gamma(0) = Infinity`, `gamma(-0) = -Infinity`, polos negativos dão `Infinity` (convenção do MATLAB/Octave; o `tgamma` do C dá NaN), `gamma(-Infinity) = NaN`, e x > 171,6243769563027 dá `Infinity`.
-`gammaln(x)` é ln|Γ(x)| (o `lgamma` do C; o MATLAB só aceita x ≥ 0 e isso é imposto pelo runtime do Script Studio, não pelo core), sem estouro para x grande (Stirling), com erro absoluto da ordem de 1e-15; `gammaln(1) = gammaln(2) = 0`, polos dão `Infinity`.
+`gammaln(x)` é ln|Γ(x)| (o `lgamma` do C; o MATLAB só aceita x ≥ 0 e isso é imposto pelo runtime do EEVL Scripts, não pelo core), sem estouro para x grande (Stirling), com erro absoluto da ordem de 1e-15; `gammaln(1) = gammaln(2) = 0`, polos dão `Infinity`.
 `beta(z, w)` e `betaln(z, w)` para z, w ≥ 0 (negativo e NaN dão `NaN`; `beta(0, w) = Infinity`); `beta` usa o quociente de gamas quando z + w ≤ 170 e `exp(betaln)` acima disso; `betaln` é `gammaln(z) + gammaln(w) − gammaln(z + w)` (perde dígitos relativos se o resultado for próximo de 0).
 `factorial(n)` (inteiro ≥ 0; até 170 é o fatorial arredondado corretamente; acima, `Infinity`; outros valores, `NaN`) e `nchoosek(n, k)` (inteiros com 0 ≤ k ≤ n; aritmética exata em BigInt e um só arredondamento, portanto exato até 2^53; resultado acima do double dá `Infinity`; fora do domínio, `NaN`).
 Referências: SciPy 1.18 (`tests/fixtures/script-stats-python.json`, gerado por `scripts/reference/gen_script_stats.py`) e identidades (`erf(erfinv(y)) = y`, `gamma(n + 1) = n!`, reflexão, recorrência), em `tests/core-special-gamma.test.mjs`. `signal.js` fornece `fft`/`ifft` (resultado complexo em objetos `{re,im}`; radix-2 e Bluestein para outros comprimentos) e `filter`/`lfilter` em forma direta II transposta, devolvendo `{y,zf}`. `random.js` fornece sequência Mulberry32 reproduzível e amostras normais Box–Muller; a sequência não tem igualdade bit a bit com o gerador NumPy.
@@ -849,13 +849,13 @@ Para `min=0`, `max=5`, `bits=8`, o passo é `5/255` V e os níveis incluem 0 e 5
 
 ## Exportação gráfica compartilhada (assets/js/graphics)
 
-`image-export.js`: `svgToPng(svg,{width,height,dpi,background})` recebe SVG autossuficiente e dimensões em pixels CSS (96 por polegada); devolve Blob PNG com pHYs e limite de pixels. `svgDataUrl`, `decodeSvgDataUrl`, `pngDimensions`, `pngWithDpi` e `blobDataUrl` apoiam os consumidores. Studio e AI Connection usam a mesma conversão PNG.
+`image-export.js`: `svgToPng(svg,{width,height,dpi,background})` recebe SVG autossuficiente e dimensões em pixels CSS (96 por polegada); devolve Blob PNG com pHYs e limite de pixels. `svgDataUrl`, `decodeSvgDataUrl`, `pngDimensions`, `pngWithDpi` e `blobDataUrl` apoiam os consumidores. EEVL Scripts e AI Connection usam a mesma conversão PNG.
 
 `latex-svg.js`: `renderLatexSvg(latex,{fontSize,displayMode,color,document})` devolve Promise de {svg,width,height,baseline}; `appendLatexSvg(svgElement,latex,{x,y,anchor,rotation,...options})` insere equação vetorial ancorada na linha de base, em coordenadas do SVG. KaTeX 0.16.22 local calcula o layout; contornos TrueType dos TTF existentes são convertidos em paths, e regras e SVGs extensíveis são reproduzidos. Sem foreignObject, imagem raster ou fontes externas na equação exportada. trust:false; erros de sintaxe e fontes sem contorno suportado são explícitos. O leitor TrueType é restrito a glyf/loca/cmap dos arquivos locais, não é engine de fontes geral; texto com shaping complexo, estilos CSS arbitrários, fidelidade tipográfica completa e outros navegadores ainda exigem validação. Não altera a linguagem nem adiciona anotações de figura nesta etapa. Para consumidor offline, declarar assets/vendor/katex/ (ou inventário equivalente dos TTF, CSS e módulos). Teste: node scripts/check-worker-browser.mjs --math-export.
 
 ## Infraestrutura de figuras científicas
 
-Módulos independentes de aplicativo em `assets/js/graphics/` e `assets/js/math-notation/`. `identifierLatex(name,shape,{latex})` e `createNotationRegistry`: escalar/vetor itálico, duas dimensões não unitárias ou mais negrito romano para letras latinas, associação explícita prevalece. Não inferem significado físico. Gregas minúsculas em matrizes ainda precisam de validação de fonte upright bold no KaTeX. `splitMathText`, `mathTextLatex`, `appendMathText`: plain/latex/mixed com delimitadores $...$, escape de texto; erros explícitos. `coordinateTransform`: pixel SVG, figura/eixos normalizados com origem inferior esquerda, dados cartesianos lineares/log e reversos; frame fornecido pelo consumidor. `normalizeFigureAnnotations` e `renderFigureAnnotations`: objetos permanentes com id, pontos, estilo e rotação, sem alterar a transparência do apresentador. `createFigureEditor`: seleção por id, CRUD, transações de transformação em pixels, escala/rotação, cancelamento e histórico limitado; interface DOM, hit testing e gestos de ponteiro ficam a cargo do consumidor. `resolveFigureStyle`, `seriesAppearance`, `figureSize`, `plotlyStyle`: estilos compostos em ordem, overrides validados, mm/pt/DPI, adaptador parcial Plotly. SciencePlots MIT original selecionado em assets/vendor/scienceplots, com proveniência. IEEE double, thesis, presentation, monochrome são extensões EEVL, sem certificação editorial. `exportScientificFigure`: recebe SVG confiável já desenhado no frame, compõe anotações e exporta SVG físico ou PNG via exportador compartilhado. Não realiza relayout automático, nem converte texto comum já existente no SVG em contornos; o consumidor deve desenhar com dimensões adequadas. Não oferece PDF/EPS, suporte 3D, editor de UI nem comandos Script Studio nesta entrega. Para offline, o consumidor deve incluir KaTeX e TTF locais conforme contrato anterior. Testes unitários e Chromium previstos; comparação visual completa ainda pendente.
+Módulos independentes de aplicativo em `assets/js/graphics/` e `assets/js/math-notation/`. `identifierLatex(name,shape,{latex})` e `createNotationRegistry`: escalar/vetor itálico, duas dimensões não unitárias ou mais negrito romano para letras latinas, associação explícita prevalece. Não inferem significado físico. Gregas minúsculas em matrizes ainda precisam de validação de fonte upright bold no KaTeX. `splitMathText`, `mathTextLatex`, `appendMathText`: plain/latex/mixed com delimitadores $...$, escape de texto; erros explícitos. `coordinateTransform`: pixel SVG, figura/eixos normalizados com origem inferior esquerda, dados cartesianos lineares/log e reversos; frame fornecido pelo consumidor. `normalizeFigureAnnotations` e `renderFigureAnnotations`: objetos permanentes com id, pontos, estilo e rotação, sem alterar a transparência do apresentador. `createFigureEditor`: seleção por id, CRUD, transações de transformação em pixels, escala/rotação, cancelamento e histórico limitado; interface DOM, hit testing e gestos de ponteiro ficam a cargo do consumidor. `resolveFigureStyle`, `seriesAppearance`, `figureSize`, `plotlyStyle`: estilos compostos em ordem, overrides validados, mm/pt/DPI, adaptador parcial Plotly. SciencePlots MIT original selecionado em assets/vendor/scienceplots, com proveniência. IEEE double, thesis, presentation, monochrome são extensões EEVL, sem certificação editorial. `exportScientificFigure`: recebe SVG confiável já desenhado no frame, compõe anotações e exporta SVG físico ou PNG via exportador compartilhado. Não realiza relayout automático, nem converte texto comum já existente no SVG em contornos; o consumidor deve desenhar com dimensões adequadas. Não oferece PDF/EPS, suporte 3D, editor de UI nem comandos EEVL Scripts nesta entrega. Para offline, o consumidor deve incluir KaTeX e TTF locais conforme contrato anterior. Testes unitários e Chromium previstos; comparação visual completa ainda pendente.
 # Equações dos laboratórios de transistores
 
 `assets/js/circuits/transistor-lab-model.js` fornece `bjtLabEval(vbe, vbc, options)`

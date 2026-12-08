@@ -1,4 +1,4 @@
-# EEVL Script Studio — Runtime de valores (fase 2)
+# EEVL Scripts — Runtime de valores (fase 2)
 
 **Estado no baseline atual:** runtime implementado em `assets/js/script/runtime/` e chamado pelo tradutor/executor experimental. Fases e rótulos abaixo são registros do plano histórico. As funções, contratos e limitações atuais estão descritos por seção; veja também [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md) para host e interface. As regras de linguagem estão em [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md).
 
@@ -57,7 +57,7 @@ Todo resultado passa por `canon()`: matriz real 1×1 vira `number`, lógica 1×1
 
 ## Divergências do Octave que afetam resultados
 
-O Script Studio segue o MATLAB nos pontos abaixo (detalhes nos comentários iniciais dos módulos e em [tests/script-studio/octave/README.md](../tests/script-studio/octave/README.md)):
+O EEVL Scripts segue o MATLAB nos pontos abaixo (detalhes nos comentários iniciais dos módulos e em [tests/script-studio/octave/README.md](../tests/script-studio/octave/README.md)):
 
 - `A\b` retangular ou de posto deficiente devolve a solução **básica** (QR com pivotamento, como o MATLAB); o Octave devolve a de norma mínima. Exemplo: `[1 1]\5` dá `[5; 0]`, e não `[2.5; 2.5]`. NaN ou Inf no sistema dá `nonFiniteSystem`.
 - `<`, `<=`, `>`, `>=` com complexos comparam a parte real; `&`, `|` e `~` com complexos dão `typeError`.
@@ -79,7 +79,7 @@ O tradutor e o executor da fase 3 ([SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md)) c
 
 ### Pendências
 
-- **Fase 6, validação contra o Octave:** os casos `p2-*` de `tests/script-studio/octave/cases.mjs` têm referência do GNU Octave 10.2.0 (P1 em 8.4.0; ver o README da pasta) para 67 de 68; falta `p2-rlocus-roots-k5` (`todo`; reescrito para `rlocus(sys, 1, 0, 5)`, a gerar com `node scripts/build-octave-refs.mjs --only-missing`). A comparação mostrou a orientação de `freqz` com vetor `w` (corrigida) e que o Octave devolve `p`/`z` de `pzmap` reais (o Script Studio mantém complexos, como `pole`/`zero`, porque o tipo não pode depender dos valores; os casos comparam `sort(real(.))`). Pontos ainda sem referência: formato de `rlocus` e convenções de `nichols`.
+- **Fase 6, validação contra o Octave:** os casos `p2-*` de `tests/script-studio/octave/cases.mjs` têm referência do GNU Octave 10.2.0 (P1 em 8.4.0; ver o README da pasta) para 67 de 68; falta `p2-rlocus-roots-k5` (`todo`; reescrito para `rlocus(sys, 1, 0, 5)`, a gerar com `node scripts/build-octave-refs.mjs --only-missing`). A comparação mostrou a orientação de `freqz` com vetor `w` (corrigida) e que o Octave devolve `p`/`z` de `pzmap` reais (o EEVL Scripts mantém complexos, como `pole`/`zero`, porque o tipo não pode depender dos valores; os casos comparam `sort(real(.))`). Pontos ainda sem referência: formato de `rlocus` e convenções de `nichols`.
 - **Consistência de gráficos (decidida na fase 7):** `bode`, `step`, `impulse`, `margin`, `lsim` e `initial` ganharam `plotsWithoutOutput`: como instrução desenham (antes mostravam os dados em `ans`; nenhum teste dependia disso). Com saídas nada mudou.
 - **Avisos:** `A\b` de posto deficiente e conversões de texto ainda não avisam (o MATLAB avisa).
 - **Limites do executor:** o console guarda 10 000 linhas e o envio ao workspace tem teto de 10⁶ elementos; falta a estimativa de memória total (seção 4).
@@ -191,7 +191,7 @@ p = normcdf(norminv(0.975));                % 0.975
 rng(5); idx = randperm(10, 3);              % reprodutível
 ```
 
-**Testes:** `tests/script-runtime-fn-stats.test.mjs` (analíticos, bordas, matrizes e `dim`, identidades como `normcdf(norminv(p)) = p`, `erf(erfinv(y)) = y`, `gamma(n + 1) = factorial(n)`; referências NumPy/SciPy em `tests/fixtures/script-stats-python.json`, gerado por `scripts/reference/gen_script_stats.py`), `tests/core-special-gamma.test.mjs` (core), o corpus dos dois modos (`tests/fixtures/script-fast-corpus.mjs`: depuração e rápido iguais), o teste de tipos (requisito 2; `type-table.json` só com acréscimos) e os casos `stat-*` do Octave. **Validação contra o Octave 10.2.0:** 52 dos 56 casos `stat-*` (`tier: 'STAT'`) têm referência e passam; ficam `todo` os 3 de `histcounts` (inexistente no Octave 10.2) e `stat-norminv-broadcast` (o `norminv` do Octave não faz broadcasting; o do Script Studio faz). Divergências: `quantile` com x coluna e p linha dá 1×N no Octave e N×1 aqui (como no MATLAB); `erfinv`/`erfcinv` do Octave têm erro relativo de ~6e-13 e ~6e-10 nos extremos (o Script Studio coincide com SciPy). Ver [o README do Octave](../tests/script-studio/octave/README.md).
+**Testes:** `tests/script-runtime-fn-stats.test.mjs` (analíticos, bordas, matrizes e `dim`, identidades como `normcdf(norminv(p)) = p`, `erf(erfinv(y)) = y`, `gamma(n + 1) = factorial(n)`; referências NumPy/SciPy em `tests/fixtures/script-stats-python.json`, gerado por `scripts/reference/gen_script_stats.py`), `tests/core-special-gamma.test.mjs` (core), o corpus dos dois modos (`tests/fixtures/script-fast-corpus.mjs`: depuração e rápido iguais), o teste de tipos (requisito 2; `type-table.json` só com acréscimos) e os casos `stat-*` do Octave. **Validação contra o Octave 10.2.0:** 52 dos 56 casos `stat-*` (`tier: 'STAT'`) têm referência e passam; ficam `todo` os 3 de `histcounts` (inexistente no Octave 10.2) e `stat-norminv-broadcast` (o `norminv` do Octave não faz broadcasting; o do EEVL Scripts faz). Divergências: `quantile` com x coluna e p linha dá 1×N no Octave e N×1 aqui (como no MATLAB); `erfinv`/`erfcinv` do Octave têm erro relativo de ~6e-13 e ~6e-10 nos extremos (o EEVL Scripts coincide com SciPy). Ver [o README do Octave](../tests/script-studio/octave/README.md).
 
 ## Conversões de sistemas e saída em coeficientes/matrizes
 
@@ -215,7 +215,7 @@ Na forma SS aceita MIMO, exceto no método matched; D escalar zero é expandido 
 
 Os cálculos estão em `core/discretization.js`, reutilizando `core/control.js`,
 matrizes, modelos e conversões de polos/zeros existentes. O ZOH usa o `c2d(A,B,T)`
-compartilhado e balanceado. A realização de Tustin foi extraída do Studio, sem duplicá-la.
+compartilhado e balanceado. A realização de Tustin foi extraída do EEVL Scripts, sem duplicá-la.
 A API antiga `core/control.js:c2d(A,B,T)` continua disponível sem mudança.
 
 | Método | Definição e limites |
@@ -228,14 +228,14 @@ A API antiga `core/control.js:c2d(A,B,T)` continua disponível sem mudança.
 
 `d2d` usa `c2d(d2c(Gd,método),Tnovo,método)`; prewarp exige Wc abaixo de
 Nyquist tanto no período original quanto no novo. Métodos matched e Euler em d2d
-são extensões didáticas do Studio. Não há recuperação de frequências além de Nyquist:
+são extensões didáticas do EEVL Scripts. Não há recuperação de frequências além de Nyquist:
 o logaritmo principal e a remoção de zeros em −1 tornam a inversa matched não única.
 Polos/zeros próximos da origem usam tolerância absoluta 1e-10 na normalização do ganho;
 raízes múltiplas/agrupadas e polinômios de ordem alta herdam os limites numéricos do core.
 O limite em DC de matched com integrador pode diferir do ajuste em um ponto afastado
 da origem usado pelo Octave. Sem suporte a foh, impulse, atrasos ou sistemas impróprios.
 Matrizes de estado inversas podem ter escala diferente (mesma função de transferência).
-Erros de validação do Studio são traduzidos; detalhes numéricos do core mantêm a política
+Erros de validação do EEVL Scripts são traduzidos; detalhes numéricos do core mantêm a política
 atual de fallback em pt-BR.
 
 Exemplo solicitado: para num_s = [10], den_s = [1 30], T = 0.01 e tustin,
@@ -367,7 +367,7 @@ O Plotly 3-D usa WebGL/regl, que gera código com `new Function` e precisa de `u
 - **Rótulos automáticos em 3-D:** além do 2-D, `xlabel`, `ylabel` e `zlabel` ganham o nome simples da variável quando **todas** as séries usam o mesmo nome (`plot3(x, y, z)` → x, y, z; `surf(X, Y, Z)` → X, Y, Z; `surf(Z)` só z); a legenda automática usa os nomes de z quando há mais de uma série e todas têm nome. Explícitos prevalecem; `zlabelAuto` marca o automático (`restoreFigures`/`adoptFigure` o desfazem como os demais).
 - **Eixos 2-D e 3-D não se misturam** no mesmo conjunto de eixos (`badArgument`; use `subplot` ou `hold('off')`). O MATLAB aceita `plot` com `hold on` sobre eixos 3-D (z = 0); aqui isso é erro. Uma figura pode ter eixos 2-D e 3-D em `subplot`s diferentes.
 - **Limites:** superfícies até **200 × 200 faces** (201 × 201 vértices, `FIGURE_LIMITS.maxSurfFaces`); acima, a matriz é **subamostrada por passo inteiro** por direção (sempre com a primeira e a última linha/coluna) e sai o aviso `Graphics:decimated3` ("superfície de R×C pontos reduzida a r×c..."); os dados do workspace não mudam. `plot3` e `scatter3` acima de 20 000 pontos são subamostrados por passo (com o último ponto) e avisam com `Graphics:decimated`. Contam para os 500 000 pontos por figura e 100 séries por eixos.
-- **Referências do Octave:** as referências do repositório (`scripts/build-e2e-refs.mjs`, `scripts/build-octave-refs.mjs`) comparam variáveis do workspace; dados de figura (especificações) não são variáveis e o Octave deste ambiente não está disponível para gráficos 3-D (a comparação seria só de `get(h, 'ZData')` por handle, que o Studio não tem). Os testes conferem os dados contra valores analíticos (`meshgrid`, `peaks` simples, hélice) em `tests/script-figures3d.test.mjs`, com paridade Run × Fast Run.
+- **Referências do Octave:** as referências do repositório (`scripts/build-e2e-refs.mjs`, `scripts/build-octave-refs.mjs`) comparam variáveis do workspace; dados de figura (especificações) não são variáveis e o Octave deste ambiente não está disponível para gráficos 3-D (a comparação seria só de `get(h, 'ZData')` por handle, que o EEVL Scripts não tem). Os testes conferem os dados contra valores analíticos (`meshgrid`, `peaks` simples, hélice) em `tests/script-figures3d.test.mjs`, com paridade Run × Fast Run.
 
 ## Erros
 
@@ -404,7 +404,7 @@ As referências de mpmath/numpy são geradas por `python3 scripts/build-numpy-re
 
 `set(groot, 'DefaultFigurePlotStyle', 'ieee-single')` define o padrão para novas figuras (raiz numérica 0; Run integral reinicia o padrão); `figure(2, 'PlotStyle', 'ieee-double')`, `figure('PlotStyle', 'nature')`, `set(gcf, 'PlotStyle', 'science')` e `get(gcf, 'PlotStyle')` são as formas individuais. Não há handles de eixos/curvas, nem outras propriedades em set/get. `default` preserva o visual existente. Os presets vêm de figure-styles.js; o estilo não altera os dados. Propriedades explícitas de curvas prevalecem sobre defaults. O estilo de uma figura anterior não muda ao configurar a raiz. Exportação usa tamanho físico e DPI do estilo (Resolution explícito prevalece).
 
-`title`, `sgtitle`, `xlabel`, `ylabel`, `zlabel`, `legend`, `text` e DisplayName das variantes de plot com parseProps aceitam texto comum e matemática entre $...$ (auto). Par nome-valor Interpreter = 'latex' (todo o texto), 'none' (literal), 'auto'. Um dólar isolado no modo auto é literal; em strings do Studio a barra invertida é literal. Anotações textuais são 2-D. Os rótulos são processados pelo KaTeX local e exportados em contornos. Texto literal do renderer permanece SVG text. A reserva de espaço do Plotly usa o texto-fonte, não a geometria exata da equação; fórmulas longas e fontes de publicação ainda requerem validação visual. O caminho headless sem navegador rejeita estilo científico/LaTeX e indica o renderer browser. Notação automática por dimensões, formas annotation/xline/yline e editor visual não fazem parte desta etapa.
+`title`, `sgtitle`, `xlabel`, `ylabel`, `zlabel`, `legend`, `text` e DisplayName das variantes de plot com parseProps aceitam texto comum e matemática entre $...$ (auto). Par nome-valor Interpreter = 'latex' (todo o texto), 'none' (literal), 'auto'. Um dólar isolado no modo auto é literal; em strings do EEVL Scripts a barra invertida é literal. Anotações textuais são 2-D. Os rótulos são processados pelo KaTeX local e exportados em contornos. Texto literal do renderer permanece SVG text. A reserva de espaço do Plotly usa o texto-fonte, não a geometria exata da equação; fórmulas longas e fontes de publicação ainda requerem validação visual. O caminho headless sem navegador rejeita estilo científico/LaTeX e indica o renderer browser. Notação automática por dimensões, formas annotation/xline/yline e editor visual não fazem parte desta etapa.
 
 ### MathNotation e altura física (experimental)
 

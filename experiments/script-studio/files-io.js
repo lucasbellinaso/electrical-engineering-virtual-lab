@@ -1,4 +1,4 @@
-// Arquivos da pasta do computador para o script (Script Studio): leitura antes da execução e gravação depois. Módulo ESM sem
+// Arquivos da pasta do computador para o script (EEVL Scripts): leitura antes da execução e gravação depois. Módulo ESM sem
 // dependência de DOM (o File System Access entra por `dirHandle`; o download por uma função injetada), testado em Node com pastas
 // simuladas (tests/script-files-host.test.mjs). Contrato com o runtime: docs/SCRIPT-EXECUTION.md, "Arquivos da pasta".
 import { executableStem, protectedFunctionName } from '../../assets/js/script/translate/protected-names.js';

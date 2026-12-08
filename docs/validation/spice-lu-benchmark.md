@@ -15,7 +15,7 @@ continua pendente de revisão. Base EEVL:
 `assets/js/core/matrix.js` (eliminação densa de Gauss–Jordan com pivoteamento
 parcial). O candidato usa LU esparsa Gilbert–Peierls. O núcleo já possui álgebra densa, complexa e
 fatorações; não foi criado outro algoritmo EEVL. Consumidores preservados incluem
-análise nodal resistiva, Script Studio e demais rotinas do núcleo.
+análise nodal resistiva, EEVL Scripts e demais rotinas do núcleo.
 
 Candidato: [spicets/spice-ts, revisão fixada](https://github.com/spicets/spice-ts/tree/21159f75ea841530c8cdcaf64e5a98a844d79d47),
 `packages/core/src/solver/lu-solver.ts::solveLU`. O package declara versão 0.5.0.
@@ -184,16 +184,16 @@ npm.cmd test
 ```
 
 Execute os comandos de medição sequencialmente. Sem `--full`, o piloto usa nove
-fixtures/18 relatórios para testar o ambiente primeiro. Os casos do Script Studio
+fixtures/18 relatórios para testar o ambiente primeiro. Os casos do EEVL Scripts
 comparam saídas com debug, portanto são regressão, não referência científica
 independente. Filtro sem casos agora falha explicitamente. O smoke gráfico exige
 rótulos SVG existentes e caixas com dimensões positivas, além de caminhos reais.
 
-Registros dos smokes: [Script Studio](benchmarks/script-studio-smoke.json)
+Registros dos smokes: [EEVL Scripts](benchmarks/script-studio-smoke.json)
 (um caso, debug/fast, um aquecimento e duas amostras por candidato, todos válidos)
 e [SVG](benchmarks/schematic-smoke.json) (auto/astar, um aquecimento e três
 amostras por candidato; nove rótulos existentes com dimensões positivas por
-tentativa). A saída numérica de Studio foi igual em ambos os modos. A meta de
+tentativa). A saída numérica de EEVL Scripts foi igual em ambos os modos. A meta de
 velocidade do script é informativa; este smoke de duas amostras não seleciona
 solver nem valida cientificamente o aplicativo.
 

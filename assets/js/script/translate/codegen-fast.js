@@ -1,4 +1,4 @@
-// Gerador de JavaScript do modo rápido ("Fast Run") do Script Studio (fase 4).
+// Gerador de JavaScript do modo rápido ("Fast Run") do EEVL Scripts (fase 4).
 // Módulo ESM puro, sem DOM. Referência: docs/SCRIPT-STUDIO.md seções 4, 5 e 6; contrato em codegen-debug.js.
 //
 // Mesma tradução do modo de depuração, sem instrumentação:

@@ -1,8 +1,8 @@
 import {exportFigureSize} from './figure-style-adapter.js';
 import { svgToPng } from '../../graphics/image-export.js';
-// Script Studio · painel Figuras (fase 7). Recebe as mensagens `fig` do Worker e desenha com Plotly (assets/vendor, só traços SVG).
+// EEVL Scripts · painel Figuras (fase 7). Recebe as mensagens `fig` do Worker e desenha com Plotly (assets/vendor, só traços SVG).
 // Isolado de app.js: monta o próprio painel e a aba de navegação, traduz-se por figures-locales.json e segue lang/tema do <html>.
-// Contrato da mensagem e limites: docs/SCRIPT-EXECUTION.md ("Figuras"). Sem estilos nem scripts inline (CSP do Studio).
+// Contrato da mensagem e limites: docs/SCRIPT-EXECUTION.md ("Figuras"). Sem estilos nem scripts inline (CSP do EEVL Scripts).
 //
 // CSP: o Plotly cria <style> em tempo de execução, o que `style-src 'self'` bloqueia (o <style> vazio já viola a CSP e a folha fica nula;
 // o Plotly então lança em `insertRule`). Em vez de afrouxar a CSP, `installStyleShim` entrega ao Plotly folhas de estilo construídas
@@ -15,7 +15,7 @@ import { showUndo } from './undo-toast.js';
 import { FIGURE_LIMITS } from '../../script/runtime/figures.js';
 
 const PLOTLY_URL = new URL('../../../vendor/plotly-2.35.2.min.js', import.meta.url).href;
-/** Canal (BroadcastChannel) entre o Studio e as janelas das figuras; protocolo em docs/SCRIPT-EXECUTION.md. */
+/** Canal (BroadcastChannel) entre o EEVL Scripts e as janelas das figuras; protocolo em docs/SCRIPT-EXECUTION.md. */
 export const FIGURE_CHANNEL = 'eevl-script-studio-figures';
 
 // ---- Plotly sob a CSP ----------------------------------------------------------------------------
@@ -63,7 +63,7 @@ export function loadPlotly() {
   return plotlyPromise;
 }
 
-/** Cria o painel Figuras e a aba de navegação no Studio. Devolve a API (apply, exportPng, ...). */
+/** Cria o painel Figuras e a aba de navegação no EEVL Scripts. Devolve a API (apply, exportPng, ...). */
 export function createFigurePanel({ layout = document.getElementById('layout'), nav = document.querySelector('.s-nav'), channelName = FIGURE_CHANNEL } = {}) {
   if (!document.querySelector('link[data-figures-css]')) {
     const l = el('link', '', { rel: 'stylesheet', href: new URL('./figures.css?v=1.1.57', import.meta.url).href, 'data-figures-css': '' });
@@ -399,7 +399,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
         if (!watchers.get(m.fig).size) watchers.delete(m.fig);
       }
     };
-    channel.postMessage({ type: 'studio' }); // janelas abertas antes de recarregar o Studio voltam a se registrar
+    channel.postMessage({ type: 'studio' }); // janelas abertas antes de recarregar o EEVL Scripts voltam a se registrar
   }
 
   // ---- mensagens do Worker
@@ -482,7 +482,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
   return api;
 }
 
-// Same renderer used by the Studio panel and the AI Connection browser adapter.
+// Same renderer used by the EEVL Scripts panel and the AI Connection browser adapter.
 export async function renderFigureSnapshot(request,ctx) {
     const {spec,format,resolution,background} = request;
     const size=exportFigureSize(spec,640,480,resolution),w=Math.round(size.width),h=Math.round(size.height);

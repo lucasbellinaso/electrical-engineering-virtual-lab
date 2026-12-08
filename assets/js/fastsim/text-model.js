@@ -1,7 +1,7 @@
 /**
  * Textual front-end of the fast simulator (docs/FAST-SIM-TEXT.md): `model ... end` text <-> `eevl-fastsim-model` JSON.
  * The text compiles to the JSON the engine already runs (it uses the `netlist` form of docs/FAST-SIM.md section 9); the engine is not touched.
- * Pure module (no DOM, no eval, no network). Embedded scripts are raw Script Studio text, checked with the Script Studio parser
+ * Pure module (no DOM, no eval, no network). Embedded scripts are raw EEVL Scripts text, checked with the EEVL Scripts parser
  * (syntax only: they are never translated or run here).
  *
  * API: `parseModelText(text, opts) -> {ok, model, errors, warnings}`, `printModelText(model) -> text`,
@@ -649,7 +649,7 @@ class TextParser {
     M.simulation = sim;
   }
 
-  /** Raw Script Studio section: everything up to the `end` that closes it (block keywords are counted with the Script Studio lexer). */
+  /** Raw EEVL Scripts section: everything up to the `end` that closes it (block keywords are counted with the EEVL Scripts lexer). */
   script(M, w, at) {
     this.endOfLine(`'${w}'`);
     const start = this.i, firstLine = this.lineOf(start);

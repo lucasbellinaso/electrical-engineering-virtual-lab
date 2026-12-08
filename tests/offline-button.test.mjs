@@ -36,7 +36,7 @@ function page({ready=false,supported=true,waiting=false,holdStatus=false,path='s
  return {button,icon,progress,t,registration,control,async settled(){await until(()=>!button.disabled||button.dataset.state==='offlineUnsupported');},click:()=>buttonEvents.click(),language(code){language=code;events.languagechange();},get persistCalls(){return persistCalls;},get updateChecks(){return updateChecks;},update(){registration.waiting=takeover();registration.installing={state:'installed',addEventListener(type,fn){fn();}};registrationEvents.updatefound();},replyStatus(){statusPort.send({type:'status',ready:control.ready});},complete(fail=false){control.ready=!fail;preparePort.send(fail?{type:'error',message:'download failed'}:{type:'complete'});}};
 }
 
-test('Studio uses its explicit toolbar destination and supports the directory URL and translated state after reload',async()=>{
+test('EEVL Scripts uses its explicit toolbar destination and supports the directory URL and translated state after reload',async()=>{
  for(const path of ['experiments/script-studio/','experiments/script-studio/index.html']){
   const p=page({path,custom:true,ready:true});await p.settled();state(p,'offlineReady');
   for(const lang of ['pt-BR','en','es']){p.language(lang);assert.equal(p.button.title,p.t('offlineReady'));}

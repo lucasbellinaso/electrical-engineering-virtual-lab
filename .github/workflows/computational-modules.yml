@@ -38,7 +38,7 @@ jobs:
         with:
           node-version: '22'
       - run: node scripts/package-computational-module.mjs script-studio.run artifact
-      - name: Test isolated Script Studio package
+      - name: Test isolated EEVL Scripts package
         run: node scripts/check-computational-script.mjs artifact
       - name: Verify browser figure exports
         env:

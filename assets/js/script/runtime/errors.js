@@ -1,4 +1,4 @@
-// Erros de execução do runtime do Script Studio (fase 2).
+// Erros de execução do runtime do EEVL Scripts (fase 2).
 // Mesmo formato dos erros de sintaxe (../errors.js): `code` e `params` são estáveis e independentes
 // de idioma; `message` é gerada aqui em pt-BR (docs/I18N.md prevê en e es depois). A linha do script
 // é acrescentada pelo tradutor (fase 3) em `loc`; o runtime não conhece posições.
@@ -80,7 +80,7 @@ export const RUNTIME_MESSAGES_PT = {
   badFormat: (p) => `Formato ${q(p.name)} desconhecido; use short, long, shortEng ou longEng.`,
   noOutput: (p) => `${q(p.name)} não devolve valor.`,
   figureLimit: (p) => `Limite de gráficos atingido: ${p.what} (máximo ${p.limit}).`,
-  graphicsNotAvailable: (p) => `${q(p.name)} sem argumentos de saída desenha um gráfico, e os gráficos chegam na fase 7 do Script Studio; peça os dados com saídas, por exemplo ${p.hint}.`,
+  graphicsNotAvailable: (p) => `${q(p.name)} sem argumentos de saída desenha um gráfico, e os gráficos chegam na fase 7 do EEVL Scripts; peça os dados com saídas, por exemplo ${p.hint}.`,
   // ---- fim fn-session / fn-handles ----
   // ---- arquivos da pasta (fn-fileio, exec/files-session) ----
   fileNotFound: (p) => (p.noFolder

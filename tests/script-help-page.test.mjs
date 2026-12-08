@@ -1,4 +1,4 @@
-// Página de ajuda do Script Studio (experiments/script-studio/help.html) e o núcleo sem DOM (help-core.js).
+// Página de ajuda do EEVL Scripts (experiments/script-studio/help.html) e o núcleo sem DOM (help-core.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -9,7 +9,7 @@ import { functionNames } from '../assets/js/script/runtime/runtime.js';
 const dir = new URL('../experiments/script-studio/', import.meta.url);
 const read = (n) => readFile(new URL(n, dir), 'utf8');
 
-test('help.html: CSP igual à do Studio, nada inline, módulo local', async () => {
+test('help.html: CSP igual à do EEVL Scripts, nada inline, módulo local', async () => {
   const html = await read('help.html');
   const studio = await read('index.html');
   const csp = (h) => h.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1];
@@ -99,8 +99,8 @@ test('suggestNames e formatNotFound', () => {
   assert.deepEqual(suggestNames('zzzzzzzz'), []);
   assert.ok(suggestNames('step').length <= 5);
   const m = formatNotFound('sinn', {});
-  assert.match(m, /^'sinn' não é uma função do Script Studio\.\nVocê quis dizer: sin/);
-  assert.equal(formatNotFound('zzzzzzzz', {}), "'zzzzzzzz' não é uma função do Script Studio.\n");
+  assert.match(m, /^'sinn' não é uma função do EEVL Scripts\.\nVocê quis dizer: sin/);
+  assert.equal(formatNotFound('zzzzzzzz', {}), "'zzzzzzzz' não é uma função do EEVL Scripts.\n");
 });
 
 test('busca: sem acentos, sem diferenciar maiúsculas, todos os termos', () => {

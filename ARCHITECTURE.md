@@ -42,8 +42,8 @@ dependências de execução. Preserve fontes, licenças e proveniência de bibli
 | Navegação de legados | apresentações com iframe; arquivo de execução separado |
 | Modelos puros | template RC, RC/RL/RLC, análise nodal resistiva e fasorial, magnetostática (fios, espira e solenoide em `simulators/electromagnetics/magnetostatics/`), eletrostática (cargas, esfera, fio e placas em `simulators/electromagnetics/electrostatics/`) |
 | Núcleo matemático | `assets/js/core/`: polynomial, matrix, cmatrix, control, numeric, complex, residue, timeresp, design, riccati, analysis, solvers, eigen, models; LT consome complex/cmatrix/numeric; DC nodal analysis uses shared `msolve`; AC nodal analysis uses shared `complex`/`csolve`; fixtures SciPy |
-| Script Studio experimental | editor CodeMirror, linguagem matemática própria, tradutor/runtime em Worker, arquivos e pasta de dados, ajuda, figuras 2-D/3-D SVG, depuração e parfor numérico restrito com dois auxiliares por padrão e quantidade configurável por laço; disponível no catálogo, com preparo offline sob demanda |
-| Compartilhamento | modelo, Worker, gráficos e deduções em electrical-circuits/shared; sessão, transporte, controles e preferências em `assets/js/presenter/`; anotações independentes em `assets/js/annotations/`, com estilos compartilhados, consumidos por Studio e SISO; captura passiva e vista comuns, adaptadores de conteúdo específicos |
+| EEVL Scripts experimental | editor CodeMirror, linguagem matemática própria, tradutor/runtime em Worker, arquivos e pasta de dados, ajuda, figuras 2-D/3-D SVG, depuração e parfor numérico restrito com dois auxiliares por padrão e quantidade configurável por laço; disponível no catálogo, com preparo offline sob demanda |
+| Compartilhamento | modelo, Worker, gráficos e deduções em electrical-circuits/shared; sessão, transporte, controles e preferências em `assets/js/presenter/`; anotações independentes em `assets/js/annotations/`, com estilos compartilhados, consumidos por EEVL Scripts e SISO; captura passiva e vista comuns, adaptadores de conteúdo específicos |
 | PWA | manifesto, cache versionado, shell pela rede com fallback offline e labs sob demanda |
 | Validação | verificações de integridade, testes analíticos específicos e preservação por hash |
 
@@ -57,7 +57,7 @@ Elétricos de Potência, usa modelo puro por fase RMS e é o primeiro consumidor
 do núcleo matemático nos aplicativos. O núcleo também é armazenado sob demanda
 para manter o laboratório disponível offline depois da primeira visita.
 
-O núcleo oferece também integração ODE45/ODE23, otimização local e ajuste de curvas. O Script Studio experimental tem parser, linguagem matemática própria, tradutor/runtime, arquivos e depuração; isso não constitui compatibilidade completa com MATLAB/Octave nem motor compartilhado de modelos. Detecção de eventos ODE, gerenciador geral de projetos e motor genérico de blocos permanecem pendentes. Consulte [docs/SCRIPT-GRAMMAR.md](docs/SCRIPT-GRAMMAR.md), [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md) e [docs/SCRIPT-RUNTIME.md](docs/SCRIPT-RUNTIME.md) para o estado do Studio. A análise nodal atual
+O núcleo oferece também integração ODE45/ODE23, otimização local e ajuste de curvas. O EEVL Scripts experimental tem parser, linguagem matemática própria, tradutor/runtime, arquivos e depuração; isso não constitui compatibilidade completa com MATLAB/Octave nem motor compartilhado de modelos. Detecção de eventos ODE, gerenciador geral de projetos e motor genérico de blocos permanecem pendentes. Consulte [docs/SCRIPT-GRAMMAR.md](docs/SCRIPT-GRAMMAR.md), [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md) e [docs/SCRIPT-RUNTIME.md](docs/SCRIPT-RUNTIME.md) para o estado do EEVL Scripts. A análise nodal atual
 não equivale a um editor simbólico/multifísico completo.
 
 ## Organização dos aplicativos
@@ -103,7 +103,7 @@ Plotly 2.35.2 é uma dependência local herdada do SISO; KaTeX 0.16.22 renderiza
 localmente nos aplicativos originais. Licenças estão em `assets/vendor/`. O CodeMirror 6
 (MIT) e suas dependências diretas ficam vendorizados em `assets/vendor/codemirror/`,
 gerados sem npm por `scripts/vendor-codemirror.mjs` (versões, commits e a decisão sobre a
-CSP no README dessa pasta). O Script Studio experimental os usa no editor, montado num
+CSP no README dessa pasta). O EEVL Scripts experimental os usa no editor, montado num
 ShadowRoot para não alterar a CSP (`experiments/script-studio/editor.js`). A inclusão
 de Math.js, ml-matrix ou Nerdamer exigirá avaliação de licença, tamanho, manutenção,
 confiabilidade, compatibilidade offline e ganho efetivo. Nada foi incluído automaticamente.
@@ -174,12 +174,12 @@ IndexedDB para recuperação explícita, separadas por aba e sem substituir arqu
 fotovoltaico oferece arquivos recentes quando o navegador permite guardar referências.
 Documentação e limites em [docs/API.md](docs/API.md).
 
-O aplicativo fotovoltaico também oferece Novo e arquivos recentes; o Script Studio experimental oferece abas e acesso opcional a uma pasta para dados. Ainda faltam formatos e migrações de projeto compartilhados, múltiplos arquivos/ZIP e adoção desse fluxo por outros aplicativos. Sem extensões específicas por tipo; usar
+O aplicativo fotovoltaico também oferece Novo e arquivos recentes; o EEVL Scripts experimental oferece abas e acesso opcional a uma pasta para dados. Ainda faltam formatos e migrações de projeto compartilhados, múltiplos arquivos/ZIP e adoção desse fluxo por outros aplicativos. Sem extensões específicas por tipo; usar
 JSON, CSV, ZIP, SVG e GLB/glTF conforme o conteúdo. Um projeto poderá guardar planta/parâmetros, estados iniciais,
 controladores/memória/código, períodos, referências, perturbações, configuração de
 simulação/gráficos e resultados opcionais. CSV e SVG/PNG quando pertinentes.
 
-File System Access API é opcional: o Studio já permite escolher pasta por gesto do usuário, guardar
+File System Access API é opcional: o EEVL Scripts já permite escolher pasta por gesto do usuário, guardar
 handles em IndexedDB (não cookies), restaurar referências e verificar permissões;
 solicitar autorização novamente quando necessário. Sem suporte, usar IndexedDB e
 importação/exportação convencional. O aplicativo deve funcionar sem pasta obrigatória.
@@ -206,7 +206,7 @@ dependência atual. IA será opcional e não recebe credenciais no repositório.
 ## Plataforma EEVL e workspaces
 
 O EEVL deve ser tratado arquiteturalmente como **uma plataforma**, não como uma coleção de
-aplicativos independentes que duplicam infraestrutura. Script Studio, Fast Sim, EEVL Spice,
+aplicativos independentes que duplicam infraestrutura. EEVL Scripts, Fast Sim, EEVL Spice,
 SisoApp, MRAC Design e os demais simuladores/laboratórios são superfícies ou workspaces
 especializados sobre serviços compartilhados. Um workspace escolhe quais serviços usa e pode
 manter sua própria metáfora de interação, modelo e apresentação quando isso for necessário.
@@ -220,7 +220,7 @@ especializado a abandonar sua interface adequada.
 
 Essa regra também vale para aplicações de controle. O SisoApp e o MRAC Design devem participar
 do mesmo ecossistema compartilhado à medida que seus contratos permitirem, preservando seus
-algoritmos, validações e UX específicas. Integrações com Script Studio ou IA devem chamar
+algoritmos, validações e UX específicas. Integrações com EEVL Scripts ou IA devem chamar
 modelos/APIs reutilizáveis, não automatizar cliques ou duplicar algoritmos.
 
 ### Editor visual compartilhado e publicação
@@ -265,7 +265,7 @@ Widgets de comando e visualização pertencem ao mesmo Canvas do modelo, sem um 
 supervisório separado. Widgets de comando funcionam como **sources** de sinal e widgets
 de visualização como **sinks**; scopes e demais instrumentos usam os mesmos contratos
 gráficos e de sinais compartilhados. Preferências gerais de apresentação devem permitir,
-no canto superior direito conforme o padrão do Script Studio, configurar a aparência
+no canto superior direito conforme o padrão do EEVL Scripts, configurar a aparência
 das conexões. O padrão visual usa **cor** para distinguir domínio/tipo e **espessura**
 para multiplicidade somente nos tipos que a suportam. Portas elétricas podem ser
 unitárias ou agrupar múltiplas linhas; portas mecânicas e térmicas são sempre
@@ -283,7 +283,7 @@ pacotes por workspace/aplicativo e recursos opcionais (exemplos, documentação,
 modelos e assets maiores). Dependências idênticas devem ser armazenadas uma única vez.
 
 A UX padrão permanece simples — preparar o workspace/aplicativo atual offline. Uma opção
-avançada pode montar uma seleção com Script Studio, Fast Sim, EEVL Spice, SisoApp, MRAC Design
+avançada pode montar uma seleção com EEVL Scripts, Fast Sim, EEVL Spice, SisoApp, MRAC Design
 ou outros laboratórios, calculando o tamanho antes da preparação. Cache de aplicação é
 recriável e pode ser removido pelo navegador; arquivos/projetos do usuário exigem mecanismos
 de persistência, exportação ou pasta independentes do cache.

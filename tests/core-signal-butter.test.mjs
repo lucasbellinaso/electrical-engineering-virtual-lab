@@ -141,7 +141,7 @@ test('runtime: butter e filtfilt pelo registro (formas, saídas e erros)', () =>
   assert.throws(() => callFunction('butter', [2, 0.2], 3), /butter|saída/i);
 });
 
-test('Script Studio: script completo com butter, freqz, filter e filtfilt (tradutor + runtime)', async () => {
+test('EEVL Scripts: script completo com butter, freqz, filter e filtfilt (tradutor + runtime)', async () => {
   const r = await runScript(`[b, a] = butter(2, 0.2);
 t = 0:99;
 x = sin(2*pi*0.02*t) + 0.5*sin(2*pi*0.4*t);

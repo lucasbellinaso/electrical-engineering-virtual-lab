@@ -1,4 +1,4 @@
-// Workspace do Script Studio (parte 5): literal de valor com ida e volta pelo tradutor/runtime, validação de
+// Workspace do EEVL Scripts (parte 5): literal de valor com ida e volta pelo tradutor/runtime, validação de
 // nome, comandos e regras de ativação do menu (experiments/script-studio/ws-core.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';

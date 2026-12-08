@@ -1,4 +1,4 @@
-// EEVL Script Studio · fase 3 · Worker de execução (módulo).
+// EEVL Scripts · fase 3 · Worker de execução (módulo).
 //
 // Criado pela página a partir de um Blob mínimo (`import "<URL absoluta deste arquivo>";`), o que
 // faz o Worker herdar a CSP da página (docs/SCRIPT-STUDIO.md, seção 3). Fluxo:

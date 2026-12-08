@@ -1,4 +1,4 @@
-// Conteúdo da ajuda do Script Studio em en e es (tradução automática, NÃO revisada): estrutura alinhada ao original,
+// Conteúdo da ajuda do EEVL Scripts em en e es (tradução automática, NÃO revisada): estrutura alinhada ao original,
 // nenhum nome de função, opção ou código alterado, aviso visível e saídas dos exemplos por idioma.
 import test from 'node:test';
 import assert from 'node:assert/strict';

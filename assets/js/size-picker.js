@@ -1,4 +1,4 @@
-// Shared, symbol-only font-size picker for the Studio and annotation text.
+// Shared, symbol-only font-size picker for the EEVL Scripts and annotation text.
 let pickerId=0;
 export function createSizePicker({button, options, value, label, onChange, preserveFocus = false}) {
   const document=button.ownerDocument, window=document.defaultView;

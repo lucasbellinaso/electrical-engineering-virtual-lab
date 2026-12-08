@@ -1,4 +1,4 @@
-// Suíte adversarial do Script Studio (fase 3, critério de saída): prova que um script não escapa do código
+// Suíte adversarial do EEVL Scripts (fase 3, critério de saída): prova que um script não escapa do código
 // gerado. Traduz com translate(), valida com validate.js, carrega o módulo em Node (SÓ nos testes, via import()
 // de URL data:) e executa com o runtime real + support e um `io` falso. Depois de cada caso confere que
 // Object.prototype, Array.prototype e o objeto global continuam intactos.

@@ -1,4 +1,4 @@
-// Compara o runtime do Script Studio com referências geradas offline pelo GNU Octave
+// Compara o runtime do EEVL Scripts com referências geradas offline pelo GNU Octave
 // (tests/script-studio/octave/README.md; seção 10 de docs/SCRIPT-STUDIO.md).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -57,7 +57,7 @@ for (const c of cases) {
     const m = rt.toMatrix(got);
     const re = ref.re.map(num);
     const im = ref.im ? ref.im.map(num) : null;
-    // Complexo com parte imaginária zero continua complexo no Script Studio (questão 4): aceito
+    // Complexo com parte imaginária zero continua complexo no EEVL Scripts (questão 4): aceito
     // quando o Octave devolve real, desde que a parte imaginária seja zero.
     if (im) assert.ok(m.im, 'esperava resultado complexo');
     else if (m.im) assert.ok(m.im.every((v) => v === 0), 'parte imaginária deveria ser zero');

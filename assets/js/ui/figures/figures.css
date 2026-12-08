@@ -1,4 +1,4 @@
-/* Script Studio · painel Figuras. Tokens do site (--paper, --ink, --line, --blue). Sem estilo inline (CSP). */
+/* EEVL Scripts · painel Figuras. Tokens do site (--paper, --ink, --line, --blue). Sem estilo inline (CSP). */
 .s-layout.has-figures{grid-template-columns:minmax(0,1fr) minmax(320px,44%);grid-template-areas:"editor figs" "console ws"}
 .s-figs-panel{grid-area:figs}
 .s-fig-tabbar{display:flex;align-items:center;flex:none;min-width:0;background:var(--soft);border-bottom:1px solid var(--line)}
@@ -36,7 +36,7 @@
   .s-fig-x{width:44px;height:44px;margin:0 0 0 -8px;font-size:20px}
 }
 
-/* Barra de ferramentas da figura (painel, sobreposição e janela): botões-ícone com o mesmo traço do sprite do Studio. */
+/* Barra de ferramentas da figura (painel, sobreposição e janela): botões-ícone com o mesmo traço do sprite do EEVL Scripts. */
 .s-fig-sprite{position:absolute;width:0;height:0;overflow:hidden}
 .s-fig-tools{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .s-fig-btn{display:inline-flex;align-items:center;justify-content:center;min-width:36px;min-height:36px;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--soft);color:var(--ink);font:inherit;font-size:13px;font-weight:600}
@@ -46,7 +46,7 @@
 .s-fig-btn:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .s-fig-ico{width:20px;height:20px;flex:none;display:block;fill:none}
 .s-fig-btn .sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;padding:0}
-/* Expandir: sobreposição que ocupa a janela (acima de avisos e menus do Studio, abaixo da dica de ferramenta) */
+/* Expandir: sobreposição que ocupa a janela (acima de avisos e menus do EEVL Scripts, abaixo da dica de ferramenta) */
 .s-fig-overlay{position:fixed;inset:0;z-index:58;display:flex;padding:12px;background:rgba(10,20,28,.62)}
 .s-fig-ov-box{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);border:1px solid var(--blue);border-radius:10px;box-shadow:0 12px 40px #0008;overflow:hidden}
 .s-fig-ov-box>.s-figs-panel{display:flex;flex:1;min-height:0;min-width:0;border:0;border-radius:0}

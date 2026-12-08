@@ -614,7 +614,7 @@ function startLive(selected) {
   return L;
 }
 const running = () => worker !== null;
-const DISPLAY_CUT = /^(série|superfície|series|surface|serie|superficie)\b.*(reduzid|reduced|reducid)/i;   // Script Studio's per-series "reduced for display" warnings (emitted by the figure runtime)
+const DISPLAY_CUT = /^(série|superfície|series|surface|serie|superficie)\b.*(reduzid|reduced|reducid)/i;   // EEVL Scripts' per-series "reduced for display" warnings (emitted by the figure runtime)
 const REC_LINE = /^(mechanical|thermal|electrical): τmin=/;
 /** Fills the results panel with the engine's recommendation lines and final statistics. */
 function showStats(stats, recs) {
@@ -1001,7 +1001,7 @@ async function boot() {
     openModelText(await f.text(), f.name);
   });
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'F5' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) { e.preventDefault(); runSimulation(); return; }   // as in Script Studio
+    if (e.key === 'F5' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) { e.preventDefault(); runSimulation(); return; }   // as in EEVL Scripts
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
     if (k === 's' && !e.shiftKey) { e.preventDefault(); saveModelFile(); }

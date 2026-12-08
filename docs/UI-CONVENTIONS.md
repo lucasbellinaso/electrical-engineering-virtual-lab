@@ -86,7 +86,7 @@ segunda implementação incompatível.
 
 ### Cores e estilos das conexões
 
-Seguindo o padrão já usado no Script Studio, as **opções gerais** do editor devem
+Seguindo o padrão já usado no EEVL Scripts, as **opções gerais** do editor devem
 ficar acessíveis no canto superior direito e permitir configurar a aparência dos
 tipos de conexão.
 

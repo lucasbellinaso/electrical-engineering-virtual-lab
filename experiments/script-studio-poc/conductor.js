@@ -1,5 +1,5 @@
 /**
- * EEVL Script Studio · fase 0 · Condutor do modo de depuração.
+ * EEVL Scripts · fase 0 · Condutor do modo de depuração.
  *
  * Consome um gerador (o código "gerado" do modo de depuração, `function* main(env, rt)`) que
  * dá `yield <linha>` antes de cada instrução. Módulo puro (sem DOM, sem Worker): roda no Worker

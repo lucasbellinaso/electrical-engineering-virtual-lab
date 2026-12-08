@@ -1,8 +1,8 @@
-# Verificação em navegador do Script Studio (execução)
+# Verificação em navegador do EEVL Scripts (execução)
 
 Ferramenta de desenvolvimento; **não faz parte de `npm test`**. Depois da camada de execução, o mesmo comando
 verifica o **editor CodeMirror da página real** (`experiments/script-studio/index.html`; ver "Editor do Script
-Studio" abaixo). Verifica, num Chrome real e sob a
+EEVL Scripts" abaixo). Verifica, num Chrome real e sob a
 CSP da seção 3 de [docs/SCRIPT-STUDIO.md](../../docs/SCRIPT-STUDIO.md), a camada de execução
 (`assets/js/script/exec/`): Worker de módulo criado por Blob bootstrap, `eval` bloqueado,
 capacidades neutralizadas, ordem das mensagens, Pause/Step/Continue, Stop com restauração do
@@ -50,13 +50,13 @@ O restante (Worker, runtime, conductor, host, CSP) é o código real de produç�
 
 ## CodeMirror 6 vendorizado
 
-`node scripts/check-codemirror-browser.mjs` abre `tests/browser/codemirror.html` (mesma CSP do Studio) num
+`node scripts/check-codemirror-browser.mjs` abre `tests/browser/codemirror.html` (mesma CSP do EEVL Scripts) num
 Chrome headless e verifica o editor vendorizado em `assets/vendor/codemirror/` (destaque Octave, undo/redo,
 busca, lint, autocompletar, ausência de eval) e as violações de CSP, em modo ShadowRoot (sem violações) e em
 modo document (o `style-mod` injeta `<style>`, bloqueado por `style-src 'self'`; ver o README do vendor).
 Também fora de `npm test`.
 
-## Editor do Script Studio (CodeMirror 6 na página real)
+## Editor do EEVL Scripts (CodeMirror 6 na página real)
 
 `node scripts/check-script-studio-browser.mjs` termina abrindo `experiments/script-studio/index.html` (CSP por `<meta>`,
 a da página) e dirige o editor com eventos reais do DevTools (`Input.dispatchKeyEvent`, `Input.insertText`,
@@ -69,7 +69,7 @@ indentação ao dar Enter/digitar `end`; Ctrl+F e Ctrl+D; Esc (fecha a paleta, d
 idioma; e a reserva `<textarea>` quando o import do CodeMirror é bloqueado (`Network.setBlockedURLs`). Não cobre
 leitores de tela, Firefox/Safari nem toque real (só eventos de mouse e teclado).
 
-## Painel Figuras do Script Studio (Plotly na página real)
+## Painel Figuras do EEVL Scripts (Plotly na página real)
 
 Gráficos 3-D: `--only-3d` (`scripts/lib/studio-3d-checks.mjs`) roda `surf`, `mesh`, `plot3` e `scatter3` por Run e Fast Run e confere o SVG próprio (sem Plotly nem canvas), arrasto, roda, duplo clique, teclado, datatip por hover e clique, exportação SVG (XML válido) e PNG, menu da figura, tema, idioma, figura mista 2-D/3-D, janela, desempenho (50×50 e 200×200, impresso), celular com toque e zero violações de CSP; capturas em `/home/claude/shots/3d/` (ou `STUDIO_3D_SHOTS`).
 

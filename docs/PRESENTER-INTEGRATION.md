@@ -2,7 +2,7 @@
 
 Implementação compartilhada em `assets/js/presenter/` e `assets/js/annotations/`.
 Contratos e limites: [API.md](API.md#apresentador-assetsjspresenter).
-Consumidores reais: Script Studio e a página de integração do SISO.
+Consumidores reais: EEVL Scripts e a página de integração do SISO.
 
 ## Adaptador mínimo
 
@@ -37,7 +37,7 @@ cria outra sessão; somente preferências de ferramentas usam sessionStorage.
 O estado mínimo tem exatamente `mirror`, `lang`, `theme`, `options`, `annotations`,
 `annotationContext`, `pointer` e `toolPrefs`. O controlador acrescenta os quatro
 últimos campos. Não acrescente estado interno sem fornecer validadores nos dois
-lados e uma página de apresentação compatível. O Studio conserva seus validadores
+lados e uma página de apresentação compatível. O EEVL Scripts conserva seus validadores
 e campos de documento, figura e console por esse mecanismo.
 
 ## Responsabilidades
@@ -65,7 +65,7 @@ e campos de documento, figura e console por esse mecanismo.
 ## Recursos e verificação
 
 As páginas estáticas comuns são `assets/presenter/view.html` e `mirror.html`.
-Não dependem do Studio. Mantenha CSP sem unsafe-eval e caminhos relativos; atualize
+Não dependem do EEVL Scripts. Mantenha CSP sem unsafe-eval e caminhos relativos; atualize
 VERSION e regenere `data/offline-manifest.json` pelo gerador do repositório.
 Os recursos são preparados sob demanda, sem precache de todos os aplicativos.
 

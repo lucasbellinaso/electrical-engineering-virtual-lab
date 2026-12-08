@@ -1,4 +1,4 @@
-// Script Studio · painel Figuras: especificação de figura (runtime, figures.js) -> dados e layout do Plotly. Sem DOM (testável em Node).
+// EEVL Scripts · painel Figuras: especificação de figura (runtime, figures.js) -> dados e layout do Plotly. Sem DOM (testável em Node).
 // Só traços SVG (scatter e bar): nada de WebGL. Contrato da especificação: docs/SCRIPT-EXECUTION.md ("Figuras").
 
 import {figureText,coordinateMath} from '../../graphics/figure-text.js';

@@ -1,4 +1,4 @@
-// Function Registry do Script Studio: leitura e escrita de dados numéricos delimitados em arquivos da pasta aberta
+// Function Registry do EEVL Scripts: leitura e escrita de dados numéricos delimitados em arquivos da pasta aberta
 // (readmatrix, csvread, dlmread, writematrix, csvwrite, dlmwrite). Módulo ESM puro. O texto <-> número fica em
 // delimited.js; o acesso aos arquivos, em io.js (readTextFile/writeTextFile: ganchos da sessão do condutor, que entrega os
 // arquivos da pasta e envia os escritos em `files-out`; ver docs/SCRIPT-RUNTIME.md).

@@ -14,7 +14,7 @@ const syntax = {
   unexpectedChar: (p) => `Unexpected character ${q(p.char)}.`,
   invalidNumber: (p) => `Invalid number ${q(p.text)}.`,
   greekLookalike: (p) => `The Greek letter ${q(p.char)} looks identical to the Latin ${q(p.latin)}; use ${q(p.latin)}.`,
-  octaveComment: () => "'#' does not start a comment in Script Studio; use '%'.",
+  octaveComment: () => "'#' does not start a comment in EEVL Scripts; use '%'.",
   octaveNot: () => "'!' is not supported; use '~' for negation.",
   octaveNotEqual: () => "'!=' is not supported; use '~=' for not equal.",
   octaveCompoundAssign: (p) => `'${p.op}' is not supported; write the full assignment, for example 'a = a ${p.op[0]} b'.`,
@@ -103,7 +103,7 @@ const runtime = {
   badFormat: (p) => `Unknown format ${q(p.name)}; use short, long, shortEng or longEng.`,
   noOutput: (p) => `${q(p.name)} does not return a value.`,
   figureLimit: (p, t) => `Graphics limit reached: ${t(p.what)} (maximum ${p.limit}).`,
-  graphicsNotAvailable: (p) => `${q(p.name)} without output arguments draws a plot, and plots arrive in phase 7 of Script Studio; request the data with outputs, for example ${p.hint}.`,
+  graphicsNotAvailable: (p) => `${q(p.name)} without output arguments draws a plot, and plots arrive in phase 7 of EEVL Scripts; request the data with outputs, for example ${p.hint}.`,
   fileNotFound: (p) => (p.noFolder
     ? `No folder is open: the file ${q(p.name)} cannot be read. Open the folder that contains the file (Folder column).`
     : `File ${q(p.name)} not found in the open folder. Open the folder that contains the file (Folder column).`),
@@ -115,7 +115,7 @@ const runtime = {
 };
 
 const support = {
-  internalError: (p) => `Script Studio internal error: ${p.detail}`,
+  internalError: (p) => `EEVL Scripts internal error: ${p.detail}`,
   recursionTooDeep: (p) => (p && p.limit ? `Recursion too deep: more than ${p.limit} nested function calls (in '${p.name}').` : 'Recursion too deep: the limit of nested calls was exceeded.'),
   noOutput: (p) => `${q(p.name)} does not return a value, but the result was used in an expression.`,
   outputNotAssigned: (p) => `The output ${q(p.output)} of the function ${q(p.name)} was not assigned before the end of the function.`,

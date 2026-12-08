@@ -1,4 +1,4 @@
-// Trusted local adapter. Browser execution reuses AI Connection and Studio's exact renderers.
+// Trusted local adapter. Browser execution reuses AI Connection and EEVL Scripts' exact renderers.
 // Invoke only inside an isolated environment without external network access.
 import http from 'node:http';
 import {spawn} from 'node:child_process';

@@ -1,4 +1,4 @@
-// Leitura e escrita de texto delimitado (CSV, TSV, TXT, DAT...) para o Script Studio: módulo ESM puro, sem DOM,
+// Leitura e escrita de texto delimitado (CSV, TSV, TXT, DAT...) para o EEVL Scripts: módulo ESM puro, sem DOM,
 // sem dependências. Quem chama (fn-fileio.js) cuida de arquivos, valores do runtime e mensagens de erro; aqui só há
 // texto <-> números. Os números são lidos por reconhecimento EXPLÍCITO (expressão regular + separador decimal
 // informado ou inferido); nunca se removem separadores para "adivinhar" um número (regra do AGENTS.md).

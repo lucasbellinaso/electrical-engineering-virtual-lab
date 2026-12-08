@@ -1,4 +1,4 @@
-// Exemplos do menu "Exemplos" do Script Studio (sem DOM, sem imports de runtime).
+// Exemplos do menu "Exemplos" do EEVL Scripts (sem DOM, sem imports de runtime).
 // Cada exemplo tem o MESMO código nos três idiomas; só comentários e textos impressos (fprintf, title, legend...)
 // são traduzidos (en e es: tradução automática, não revisada). tests/script-studio-examples.test.mjs executa todas as
 // fontes pelo tradutor + runtime reais e confere que o código sem comentários e sem strings é idêntico entre idiomas.
@@ -304,7 +304,7 @@ title('Corriente en el inductor'); xlabel('t (ms)'); ylabel('iL (A)');
       "pt-BR": String.raw`%% Filtragem passa-baixas de um sinal ruidoso: tempo e espectro, antes e depois
 % Sinal útil: senoide de 5 Hz. Somam-se uma interferência de 120 Hz e ruído branco gaussiano (randn).
 % O filtro é um Butterworth passa-baixas de 4ª ordem com corte em 20 Hz, projetado com butter e
-% aplicado com filter. ATENÇÃO: butter ainda NÃO existe no Script Studio; enquanto não existir, este
+% aplicado com filter. ATENÇÃO: butter ainda NÃO existe no EEVL Scripts; enquanto não existir, este
 % exemplo falha na linha do butter. Alternativa sem butter, mais simples (1ª ordem), logo abaixo.
 
 rng(7)                                   % semente fixa: resultado reprodutível
@@ -346,7 +346,7 @@ title('Resposta em frequência do filtro'); xlabel('f (Hz)'); ylabel('|H| (dB)')
       en: String.raw`%% Low-pass filtering of a noisy signal: time and spectrum, before and after
 % Useful signal: 5 Hz sine. A 120 Hz interference and Gaussian white noise (randn) are added.
 % The filter is a 4th-order Butterworth low-pass with a 20 Hz cutoff, designed with butter and
-% applied with filter. NOTE: butter does NOT exist yet in the Script Studio; until it does, this
+% applied with filter. NOTE: butter does NOT exist yet in the EEVL Scripts; until it does, this
 % example fails at the butter line. A simpler alternative without butter (1st order) is just below.
 
 rng(7)                                   % fixed seed: reproducible result
@@ -388,7 +388,7 @@ title('Filter frequency response'); xlabel('f (Hz)'); ylabel('|H| (dB)');
       es: String.raw`%% Filtrado pasa-bajas de una señal ruidosa: tiempo y espectro, antes y después
 % Señal útil: senoide de 5 Hz. Se suman una interferencia de 120 Hz y ruido blanco gaussiano (randn).
 % El filtro es un Butterworth pasa-bajas de 4º orden con corte en 20 Hz, diseñado con butter y
-% aplicado con filter. ATENCIÓN: butter AÚN NO existe en el Script Studio; mientras no exista, este
+% aplicado con filter. ATENCIÓN: butter AÚN NO existe en el EEVL Scripts; mientras no exista, este
 % ejemplo falla en la línea de butter. Una alternativa más simple sin butter (1er orden) está justo debajo.
 
 rng(7)                                   % semilla fija: resultado reproducible
@@ -1015,7 +1015,7 @@ step(Gcl1, Gcl2)
 % Baseado no exemplo Python fornecido pelo autor. Os dados experimentais aqui são sintéticos.
 % G(s) = (4*s^2 + s + 1)/(s^2 + 3*s + 9): segunda ordem, dois zeros e condições iniciais nulas.
 % Tempo em segundos; entrada e saída normalizadas (sem unidade física especificada).
-% Semente fixa para repetir o experimento no Studio; randn difere de NumPy/MATLAB/Octave.
+% Semente fixa para repetir o experimento no EEVL Scripts; randn difere de NumPy/MATLAB/Octave.
 
 rng(1)
 G = tf([4, 1, 1], [1, 3, 9]);
@@ -1029,7 +1029,7 @@ u_experimental = u_ideal + 0.02*randn(size(time_s));
 y = lsim(G, u_experimental, time_s);
 y_experimental = y + 0.02*randn(size(time_s));
 y_ideal = lsim(G, u_ideal, time_s);
-% O lsim contínuo do Studio usa entrada mantida (ZOH); o Python lsim pode usar interpolação linear.
+% O lsim contínuo do EEVL Scripts usa entrada mantida (ZOH); o Python lsim pode usar interpolação linear.
 % G tem passagem direta de ganho 4: o ruído da entrada também aparece imediatamente na saída.
 
 figure(1)
@@ -1089,7 +1089,7 @@ legend('Dados experimentais sintéticos', 'Modelo discreto', 'Modelo contínuo')
 % Based on the Python example provided by the author. The experimental data here are synthetic.
 % G(s) = (4*s^2 + s + 1)/(s^2 + 3*s + 9): second order, two zeros and zero initial conditions.
 % Time in seconds; normalized input and output (no physical unit specified).
-% Fixed seed to repeat the experiment in the Studio; randn differs from NumPy/MATLAB/Octave.
+% Fixed seed to repeat the experiment in the EEVL Scripts; randn differs from NumPy/MATLAB/Octave.
 
 rng(1)
 G = tf([4, 1, 1], [1, 3, 9]);
@@ -1103,7 +1103,7 @@ u_experimental = u_ideal + 0.02*randn(size(time_s));
 y = lsim(G, u_experimental, time_s);
 y_experimental = y + 0.02*randn(size(time_s));
 y_ideal = lsim(G, u_ideal, time_s);
-% Continuous lsim in the Studio holds the input (ZOH); Python lsim may use linear interpolation.
+% Continuous lsim in the EEVL Scripts holds the input (ZOH); Python lsim may use linear interpolation.
 % G has direct feedthrough with gain 4: input noise also appears immediately at the output.
 
 figure(1)
@@ -1163,7 +1163,7 @@ legend('Synthetic experimental data', 'Discrete model', 'Continuous model');
 % Basado en el ejemplo Python proporcionado por el autor. Los datos experimentales aquí son sintéticos.
 % G(s) = (4*s^2 + s + 1)/(s^2 + 3*s + 9): segundo orden, dos ceros y condiciones iniciales nulas.
 % Tiempo en segundos; entrada y salida normalizadas (sin unidad física especificada).
-% Semilla fija para repetir el experimento en el Studio; randn difiere de NumPy/MATLAB/Octave.
+% Semilla fija para repetir el experimento en el EEVL Scripts; randn difiere de NumPy/MATLAB/Octave.
 
 rng(1)
 G = tf([4, 1, 1], [1, 3, 9]);
@@ -1177,7 +1177,7 @@ u_experimental = u_ideal + 0.02*randn(size(time_s));
 y = lsim(G, u_experimental, time_s);
 y_experimental = y + 0.02*randn(size(time_s));
 y_ideal = lsim(G, u_ideal, time_s);
-% El lsim continuo del Studio mantiene la entrada (ZOH); el lsim de Python puede interpolar linealmente.
+% El lsim continuo del EEVL Scripts mantiene la entrada (ZOH); el lsim de Python puede interpolar linealmente.
 % G tiene paso directo con ganancia 4: el ruido de entrada también aparece inmediatamente en la salida.
 
 figure(1)

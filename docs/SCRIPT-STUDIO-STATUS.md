@@ -1,13 +1,21 @@
-# Script Studio — estado do trabalho (01/12/2026)
+# EEVL Scripts — estado do trabalho (01/12/2026)
 
 Registro de passagem de trabalho, para qualquer agente (Claude, Codex) continuar sem o histórico das conversas. As regras
 continuam em [AGENTS.md](../AGENTS.md), [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md) (proposta e decisões),
 [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md) (execução, interface, figuras, depuração, diagnósticos, arquivos) e
 [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md) (funções). Este arquivo só resume onde paramos, as decisões do autor e como
-trabalhar no Studio.
+trabalhar no EEVL Scripts.
 
 **Baseline conferido:** `b96e73f` (PR #90, inclui `c2dm` e conversões compartilhadas). Página experimental disponível em:
 <https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/script-studio/> (ajuda em `help.html`).
+
+## Nome do aplicativo (08/12/2026)
+
+O aplicativo se chama **Scripts** no catálogo e na barra da página, e **EEVL Scripts** em títulos, documentação e textos
+corridos. O nome anterior foi abandonado por ser marca registrada de terceiros nos EUA. Identificadores internos continuam
+com `script-studio` para não quebrar links, favoritos, instalações offline e dados salvos: a pasta
+`experiments/script-studio/`, o id `script-studio` do catálogo, chaves de `localStorage`/IndexedDB (`eevl-script-studio*`),
+chaves de tradução, nomes de arquivos de documentação, testes e scripts. Não use o nome antigo em textos novos.
 
 ## Extensão proposta nesta entrega: simulações em funções locais
 
@@ -56,15 +64,15 @@ Continuação das etapas 5–9 do plano de 10 etapas, na branch
 #127 foram incorporados preservando as alterações locais e cópias em stash.
 Entrega autorizada pelo autor para commit, push e PR. A revisão usa cópia isolada para preservar a branch concorrente. VERSION: 1.1.90.
 
-- Studio usa controlador, captura passiva, vista, ponte de comandos e hover Plotly
+- EEVL Scripts usa controlador, captura passiva, vista, ponte de comandos e hover Plotly
   comuns. Seus adaptadores conservam documento/seleções, console, figuras e
-  validadores específicos. As páginas comuns não importam o Studio.
+  validadores específicos. As páginas comuns não importam o EEVL Scripts.
 - SISO consome os mesmos componentes pelo wrapper; seu arquivo de execução e os
   originais permanecem intactos. Revisões do espelho crescem mesmo após recarga do
   iframe. Diagramas preservam marcadores SVG e subscritos.
 - Projeção não reexecuta scripts, cálculos ou Workers. Anotações pertencem à sessão
   do professor; comandos da prévia verificam origem, janela e sessão. A camada de
-  anotações também funciona em página independente, sem Studio ou apresentador.
+  anotações também funciona em página independente, sem EEVL Scripts ou apresentador.
 - Recursos comuns entram no preparo offline sob demanda. Teste SISO força a falha
   do servidor HTTP após preparo e reabre aplicativo/projeção numa subpasta.
 - Barra móvel conserva dez controles, inclusive offline: 40×44 px abaixo de
@@ -85,7 +93,7 @@ Verificação em Node 26.13.1 / npm 11.20.0 e Edge 158.0.4370.45:
 | Verificação | Resultado observado |
 |---|---|
 | npm.cmd test após PR #127 | 5.346 aprovados, 0 falhas, 2 ignorados, 12 TODO |
-| Apresentador Studio | 37/37 |
+| Apresentador EEVL Scripts | 37/37 |
 | Segundo consumidor SISO | 7/7 (inclui subpasta e offline real) |
 | Preservação e módulos específicos selecionados | 29/29 |
 | Layout | 29/29 |
@@ -136,13 +144,13 @@ main do GitHub. As seções anteriores abaixo são registros das etapas locais.
 Etapa 4 de 10, na base `b8a8dcb` (inclui PR #125), preservando as etapas 2 e 3. Modelo, validação,
 sessão oficial/histórico, renderização SVG, ferramentas, eventos e mensagens foram
 extraídos para `assets/js/annotations/`; estilos em `assets/css/annotations.css`.
-O Studio conserva captura de conteúdo e consulta de datatips, delegando o estado
+O EEVL Scripts conserva captura de conteúdo e consulta de datatips, delegando o estado
 da camada ao módulo comum e mantendo os mesmos snapshots/ações do protocolo v1.
 Os pontos de entrada anteriores reexportam os módulos, sem segunda implementação.
 
 Mantém uma transparência presa à tela, sem novos recursos, refazer ou persistência
 do documento. O helper local de estado conserva 20 passos; a sessão oficial mantém
-também o orçamento agregado de 500.000 pontos, como antes no host do Studio.
+também o orçamento agregado de 500.000 pontos, como antes no host do EEVL Scripts.
 Handlers da edição de texto são removidos ao concluir/descartar cada rascunho;
 o descarte do componente remove eventos e controles. Vista, renderizador e seletor
 usam o documento do host, incluindo iframe. Contratos em [API.md](API.md#anotações-assetsjsannotations).
@@ -158,7 +166,7 @@ recursos comuns continuam sob demanda, sem precache de todos os aplicativos.
 Mantêm-se as limitações físicas/offline e as três falhas preexistentes dos
 checadores de layout/celular registradas na etapa 3.
 
-Próxima etapa do plano: consolidar a integração do Studio aos módulos comuns.
+Próxima etapa do plano: consolidar a integração do EEVL Scripts aos módulos comuns.
 Depois: regressão completa, adoção no SISO, ajustes de UI/offline, documentação e
 verificações/PR. Nenhuma dessas etapas posteriores foi declarada concluída.
 
@@ -168,12 +176,12 @@ Etapa 3, sobre a `main` com PR #124 (`735b6d9`), preservando a etapa 2:
 diálogo, barra de comandos, tela cheia, ícones e mensagens genéricas em
 `assets/js/presenter/`; estilos em `assets/css/presenter/`; seletor simbólico em
 `assets/js/size-picker.js`. Persistência compartilhada recebe normalizador e chave
-do Studio, conservando `eevl-presenter-tools-v1` e o fallback em memória. A página
+do EEVL Scripts, conservando `eevl-presenter-tools-v1` e o fallback em memória. A página
 de projeção não carrega mais os estilos do editor/figuras; o espelho continua
 recebendo o CSS do conteúdo do professor. Ferramentas e documento de anotações,
 captura do espelho e integração com SISO continuam pendentes.
 
-O checador inclui uma página sem Studio que exercita os controles compartilhados,
+O checador inclui uma página sem EEVL Scripts que exercita os controles compartilhados,
 suas traduções, foco, teclado, recusa de tela cheia e descarte de listeners.
 Sua preparação agora aguarda o documento iniciado sob controle do service worker:
 a primeira ativação provoca recarga em `registerPWA()`, e o checador antes podia
@@ -196,7 +204,7 @@ navegadores listados em [PRESENTER-MODE.md](PRESENTER-MODE.md).
 ## Extração local do gerenciador do apresentador (03/12/2026)
 
 Etapa 2 do plano: sessão, transporte e posicionamento da projeção em
-`assets/js/presenter/`, consumidos por `presenter-host.js`. O Studio conserva
+`assets/js/presenter/`, consumidos por `presenter-host.js`. O EEVL Scripts conserva
 captura, validação, diálogo, estilos, preferências e ferramentas de anotação;
 essas extrações e a integração com SISO continuam pendentes. O contrato compartilhado
 está em [API.md](API.md#apresentador-assetsjspresenter); o comportamento e os ensaios
@@ -213,12 +221,12 @@ ensaio offline completo continuam pendentes; testes de cache não os substituem.
 
 ## Publicação no catálogo (03/12/2026)
 
-O Studio passa a integrar o catálogo como aplicativo experimental, mantendo o endereço existente. O autor relatou validação bem-sucedida do funcionamento offline na versão anterior; isso não substitui a regressão desta integração. As traduções en/es continuam disponíveis na interface, mas não foram revisadas por humanos.
+O EEVL Scripts passa a integrar o catálogo como aplicativo experimental, mantendo o endereço existente. O autor relatou validação bem-sucedida do funcionamento offline na versão anterior; isso não substitui a regressão desta integração. As traduções en/es continuam disponíveis na interface, mas não foram revisadas por humanos.
 
 ## Preferências e offline (02/12/2026)
 
 Atualização de 02/12/2026, baseada na `main` com PR #100: preparo offline do
-Studio pelo botão entre Apresentador e Configurações, com o componente
+EEVL Scripts pelo botão entre Apresentador e Configurações, com o componente
 compartilhado; seletor Claro/Escuro/Automático em Configurações, preferência
 compartilhada com o portal. Contrato e teste `--only-preferences` em
 [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md#preferências-e-offline).
@@ -285,7 +293,7 @@ Run foram acrescentados ao checador; execução em navegador permanece pendente.
 
 ### 01/12/2026 (PRs #83-#90)
 
-PRs #83-#89 incrementaram o portal e aplicações fora do Studio. PR #86 acrescentou `fsolve` e #88 incluiu no Studio um exemplo didático de identificação por otimização. PR #90 acrescentou `c2dm` (coeficientes e matrizes), métodos compartilhados de conversão e `d2d`; detalhes, contratos e limites em [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md#conversões-de-sistemas-e-saída-em-coeficientesmatrizes) e [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md#conversões-de-sistemas-no-editor). A fase de conversões descrita como próxima etapa abaixo, portanto, já foi entregue.
+PRs #83-#89 incrementaram o portal e aplicações fora do EEVL Scripts. PR #86 acrescentou `fsolve` e #88 incluiu no EEVL Scripts um exemplo didático de identificação por otimização. PR #90 acrescentou `c2dm` (coeficientes e matrizes), métodos compartilhados de conversão e `d2d`; detalhes, contratos e limites em [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md#conversões-de-sistemas-e-saída-em-coeficientesmatrizes) e [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md#conversões-de-sistemas-no-editor). A fase de conversões descrita como próxima etapa abaixo, portanto, já foi entregue.
 
 ### 28–30/11/2026 (PRs #42–#67)
 
@@ -316,7 +324,7 @@ As PRs #80–#82 são de outros aplicativos (ícones e miniaturas; VERSION 1.1.4
 
 Valem até nova decisão; as já incorporadas aos documentos de referência estão marcadas com o local.
 
-- **Exemplos não são adaptados ao Studio**: o que não rodar é corrigido no aplicativo para rodar como no MATLAB/Octave.
+- **Exemplos não são adaptados ao EEVL Scripts**: o que não rodar é corrigido no aplicativo para rodar como no MATLAB/Octave.
 - **Sintaxe de comando aceita** (revisão da decisão anterior; ver SCRIPT-STUDIO.md, princípio 8).
 - **3-D próprio em SVG**, nunca `unsafe-eval` na CSP (o 3-D do Plotly exige `new Function`).
 - **Grade ligada por padrão; rótulos automáticos** só com variáveis simples; legenda automática só com mais de uma série
@@ -372,7 +380,7 @@ Python do autor. Procedimento, limitações e verificação numérica em
    flag) trava no bloco de figuras quando roda tudo de uma vez (isolado, `--only-figures` passa); o teste "script com
    breakpoint salvo roda até o fim" do `--only-mobile` falha às vezes; `build-octave-refs.mjs` diz "pacote ausente ou erro"
    quando o problema é outro (melhorar a mensagem).
-3. **Sair do estado experimental**: o preparo offline do Studio, ajuda, CodeMirror, Plotly e runtime foi implementado (ver [preferências e offline](SCRIPT-EXECUTION.md#preferências-e-offline)); continuam pendentes testes em Firefox, Safari (CSP com Worker por Blob), celular real, leitor de tela e revisão humana das traduções en/es (as mensagens do core numérico continuam em pt-BR).
+3. **Sair do estado experimental**: o preparo offline do EEVL Scripts, ajuda, CodeMirror, Plotly e runtime foi implementado (ver [preferências e offline](SCRIPT-EXECUTION.md#preferências-e-offline)); continuam pendentes testes em Firefox, Safari (CSP com Worker por Blob), celular real, leitor de tela e revisão humana das traduções en/es (as mensagens do core numérico continuam em pt-BR).
 
 ## Pendências técnicas (não bloqueiam o uso)
 
@@ -398,7 +406,7 @@ Python do autor. Procedimento, limitações e verificação numérica em
   broadcasting).
 - Um tutorial (funções) usa a variável `area`, que esconde a função `area` e gera um aviso `shadowsFunction`.
 
-## Como trabalhar no Studio
+## Como trabalhar no EEVL Scripts
 
 - **Testes**: `npm test` (Windows: `npm.cmd test`) roda `scripts/check.mjs` e `node --test tests/*.test.mjs`.
 - **Checador de navegador** (Chrome; `CHROME=/caminho` escolhe o binário): rode **por partes**, nunca o completo de uma vez
@@ -436,7 +444,7 @@ ser regeneradas (o 10.2 é menos preciso em `log(1+1e-9i)`); cada resultado novo
 
 - **Servidor MCP local** (preferido à integração de IA no navegador): servidor Node no repositório, distribuído como
   extensão `.mcpb` para o Claude Desktop (sem instalar Node) e por `npx` para outros clientes MCP; ferramentas para
-  ler/gravar scripts, verificar sintaxe, executar com o runtime do Studio, consultar a ajuda; ponte opcional por WebSocket
+  ler/gravar scripts, verificar sintaxe, executar com o runtime do EEVL Scripts, consultar a ajuda; ponte opcional por WebSocket
   em `localhost` com a página aberta. Login em assinatura de IA por site de terceiros não é permitido; WebMCP ainda é
   experimental.
 - **Outros mini aplicativos** na faixa `#app-strip`, como no MATLAB (o primeiro é "Importar dados").

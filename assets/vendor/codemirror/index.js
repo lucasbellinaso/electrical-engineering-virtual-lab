@@ -1,5 +1,5 @@
 // Gerado por scripts/vendor-codemirror.mjs. Não editar à mão. Veja README.md desta pasta.
-// Ponto de entrada do CodeMirror 6 vendorizado (MIT). Reexporta a API necessária ao Script Studio.
+// Ponto de entrada do CodeMirror 6 vendorizado (MIT). Reexporta a API necessária ao EEVL Scripts.
 export * from './codemirror-state/index.js';
 export * from './codemirror-view/index.js';
 export * from './codemirror-commands/commands.js';

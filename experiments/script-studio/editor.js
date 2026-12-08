@@ -1,4 +1,4 @@
-// Editor do Script Studio com CodeMirror 6 (vendorizado em assets/vendor/codemirror/), montado num ShadowRoot.
+// Editor do EEVL Scripts com CodeMirror 6 (vendorizado em assets/vendor/codemirror/), montado num ShadowRoot.
 // Por quê um ShadowRoot: a CSP da página (`style-src 'self'`) bloqueia o <style> que o style-mod injeta no `document`;
 // num ShadowRoot ele usa adoptedStyleSheets, aceito pela CSP, sem violações (README do vendor). Consequência: o CSS da
 // página não entra no editor; o tema vem de EditorView.theme, com as variáveis de cor do site e do studio.css
@@ -349,7 +349,7 @@ function helpNode(entry, ctx, compact) {
  */
 export function createEditor(o) {
   if (!('adoptedStyleSheets' in Document.prototype) || !('replaceSync' in CSSStyleSheet.prototype)) {
-    throw new Error('adoptedStyleSheets indisponível: o CodeMirror precisa dele sob a CSP do Studio');
+    throw new Error('adoptedStyleSheets indisponível: o CodeMirror precisa dele sob a CSP do EEVL Scripts');
   }
   const ctx = { tr: o.tr, lang: o.lang };
   const on = o.on || {};

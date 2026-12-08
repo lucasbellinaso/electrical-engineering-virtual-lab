@@ -1,4 +1,4 @@
-// Systematic property test for requirement 2 of the Script Studio (docs/SCRIPT-STUDIO.md 1.1, 6.1, 7):
+// Systematic property test for requirement 2 of the EEVL Scripts (docs/SCRIPT-STUDIO.md 1.1, 6.1, 7):
 //   "the type of every result is determined by the types of the arguments, never by their values".
 //
 // "Type" of a value = {class: double|logical|char, complex: boolean, shape kind: scalar|row|column|matrix|empty}.

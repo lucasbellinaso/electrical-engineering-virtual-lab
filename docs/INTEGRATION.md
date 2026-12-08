@@ -68,7 +68,7 @@ módulo externo. Os únicos utilitários numéricos do app são formatação dec
 específicos da interface. Um módulo compartilhado de FET só se justifica quando houver um segundo
 consumidor (por exemplo, o suporte a MOSFET/JFET previsto em `ANALOG-SPICE-PLAN.md`).
 AI Connection: não foi exposta nova ferramenta; o modelo é uma expressão algébrica de poucas linhas,
-coberta por Script Studio, e o aplicativo não possui módulo reutilizável.
+coberta por EEVL Scripts, e o aplicativo não possui módulo reutilizável.
 Testes: `tests/fet-lab.test.mjs` verifica o modelo extraído do próprio `app.html`
 (casos analíticos, continuidade entre triodo e saturação, monotonicidade, consistência com os
 parâmetros publicados), o dicionário de tradução, a ausência de URLs externas e o preparo offline.
@@ -139,7 +139,7 @@ pode importá-lo. O motor do app fica entre os marcadores `ENGINE-BEGIN`/`ENGINE
 puro: polarização CC, modelo r<sub>e</sub> de pequenos sinais (solução nodal e formas fechadas),
 solução não linear de Ebers-Moll para as formas de onda e excursão máxima. AI Connection: não
 foi exposta nova ferramenta; as análises de polarização e de pequenos sinais são expressões
-algébricas cobertas pelo Script Studio e pelo editor de circuitos.
+algébricas cobertas pelo EEVL Scripts e pelo editor de circuitos.
 Testes: `tests/bjt-amp.test.mjs` avalia o motor extraído do próprio `app.html` e o compara com
 referências independentes em `tests/helpers/bjt-amp-reference.mjs` (exemplos de polarização do
 capítulo 4 do Boylestad, formas fechadas de Z<sub>i</sub>, Z<sub>o</sub> e A<sub>v</sub> para as quatro topologias, coerência

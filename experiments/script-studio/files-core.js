@@ -1,4 +1,4 @@
-// Modelo de arquivos (abas) do Script Studio, sem DOM e sem CodeMirror. Usado por app.js e testado em Node
+// Modelo de arquivos (abas) do EEVL Scripts, sem DOM e sem CodeMirror. Usado por app.js e testado em Node
 // (tests/script-studio-files.test.mjs). Guarda só dados serializáveis (nome, texto, texto salvo, breakpoints, cursor);
 // o que a página anexa em runtime (EditorState, handle de arquivo) fica em `tab.rt` e nunca é serializado.
 // Formato da sessão e decisões: docs/SCRIPT-EXECUTION.md ("Arquivos e abas").
@@ -7,7 +7,7 @@ import { conflictingFile } from '../../assets/js/script/translate/protected-name
 
 export const APPLICATION = 'script-studio';
 export const SESSION_SCHEMA = 1;
-/** Extensões do Studio: `.evls` (script), `.evlm` (modelo), `.m` (MATLAB/Octave) e `.txt`. */
+/** Extensões do EEVL Scripts: `.evls` (script), `.evlm` (modelo), `.m` (MATLAB/Octave) e `.txt`. */
 export const EXTENSIONS = ['.evls', '.evlm', '.m', '.txt'];
 export const DEFAULT_EXTENSION = '.evls';
 export const LIMITS = Object.freeze({ maxTabs: 20, maxChars: 1_000_000, maxBytes: 1_000_000, maxName: 80, maxSessionChars: 2_000_000 });

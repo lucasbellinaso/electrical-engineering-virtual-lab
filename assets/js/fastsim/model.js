@@ -125,7 +125,7 @@ const encodeTag = (s) => String(s).replace(/[^A-Za-z0-9]/g, (ch) => { const n = 
  * submodelo (a que contém a instância) para a do pai, e assim até a do modelo raiz; o primeiro que define o nome vence. Ciclos (um submodelo que se instancia, direta ou
  * indiretamente) são erro; a detecção é por definição, não por nome.
  * **Funções:** `scripts.functions` de cada submodelo entra uma vez no texto final com os nomes das suas funções prefixados por `<chave>__` (`ctrl` em `buck` vira
- * `buck__ctrl`; chaves repetidas em escopos distintos ganham `<chave>_<n>__`), reescrevendo definições, chamadas e `@nome` no código (lexer do Script Studio, nunca em strings
+ * `buck__ctrl`; chaves repetidas em escopos distintos ganham `<chave>_<n>__`), reescrevendo definições, chamadas e `@nome` no código (lexer do EEVL Scripts, nunca em strings
  * ou comentários) e o parâmetro `fn` dos blocos do submodelo; o do modelo raiz não muda. Dois submodelos podem definir `ctrl` sem conflito.
  * @param {object} model @param {Record<string, object>} [library] submodelos extras (padrão: model.submodels)
  */

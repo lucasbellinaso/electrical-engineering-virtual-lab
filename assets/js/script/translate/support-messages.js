@@ -6,7 +6,7 @@ const q = (s) => `'${s}'`;
 
 export const SUPPORT_MESSAGES_PT = {
   // Execução
-  internalError: (p) => `Erro interno do Script Studio: ${p.detail}`,
+  internalError: (p) => `Erro interno do EEVL Scripts: ${p.detail}`,
   recursionTooDeep: (p) => (p && p.limit ? `Recursão profunda demais: mais de ${p.limit} chamadas aninhadas de funções (em '${p.name}').` : 'Recursão profunda demais: o limite de chamadas aninhadas foi excedido.'),
   noOutput: (p) => `${q(p.name)} não devolve valor, mas o resultado foi usado numa expressão.`,
   outputNotAssigned: (p) => `A saída ${q(p.output)} da função ${q(p.name)} não foi atribuída antes do fim da função.`,

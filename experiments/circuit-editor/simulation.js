@@ -1,7 +1,7 @@
 // Simulation panel of the circuit editor (Simulink-style): a type list (operating point, AC, transient), the settings of the chosen type
 // (total time, steps, UIC / sweep, points, frequencies) and a Play button. The settings are stored in the document (meta.analysis, one undo
 // entry) and therefore appear as the SPICE cards .ac/.tran in the netlist text, and the other way round. The solve runs in the analysis
-// Worker; the figures go to the Script Studio's own Figures panel (tabs, grid, datatips, PNG/SVG, expand, separate window), passed in as `figures`.
+// Worker; the figures go to the EEVL Scripts' own Figures panel (tabs, grid, datatips, PNG/SVG, expand, separate window), passed in as `figures`.
 // No eval, no innerHTML.
 import {acBodeSpec, tranWaveformSpec, mergeStepSpecs} from '../../assets/js/circuits/analysis-figures.js';
 import {parseSpiceNumber, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.139';
@@ -84,7 +84,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
   const typeSel = $('#sim-type'), play = $('#run-op'), stop = $('#stop-sim'), status = $('#an-status'), config = $('#sim-config'), dialog = $('#sim-dialog');
   const groups = {dc: $('#sim-dc'), ac: $('#sim-ac'), tran: $('#sim-tran')};
   let abort = null, last = null, running = false, nextFig = 1;
-  const FIG_KEEP = 8;   // figure tabs kept, like the Studio: the oldest one closes beyond this
+  const FIG_KEEP = 8;   // figure tabs kept, like the EEVL Scripts: the oldest one closes beyond this
 
   const type = () => typeSel.value;
   const input = (kind, k) => $(`#sim-${kind}-${k}`);
@@ -171,7 +171,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
     wrap.append(table); status.append(wrap);
   }
 
-  /** A new tab in the Studio's Figures panel (the oldest closes beyond FIG_KEEP). */
+  /** A new tab in the EEVL Scripts' Figures panel (the oldest closes beyond FIG_KEEP). */
   function showFigure(spec) {
     const id = nextFig++, ops = [];
     if (id - FIG_KEEP >= 1) ops.push({op: 'close', id: id - FIG_KEEP});

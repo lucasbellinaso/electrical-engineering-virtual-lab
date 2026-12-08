@@ -132,24 +132,24 @@ try {
   }
   if (parforFixture) {
     await ev(`navigator.serviceWorker.register(${JSON.stringify(base + '/service-worker.js')},{scope:${JSON.stringify(base + '/')}}).then(()=>navigator.serviceWorker.ready).then(()=>true)`);
-    await wait(() => ev('!!navigator.serviceWorker.controller'), 'PWA before Studio parfor');
+    await wait(() => ev('!!navigator.serviceWorker.controller'), 'PWA before EEVL Scripts parfor');
     await cdp('Page.navigate', {url:`${base}/experiments/script-studio/`});
-    await wait(() => ev("window.__controlledAtStart && document.body.dataset.ready==='1' && !!document.querySelector('#cm-host')?.shadowRoot?.querySelector('.cm-editor')"), 'Studio parfor UI');
+    await wait(() => ev("window.__controlledAtStart && document.body.dataset.ready==='1' && !!document.querySelector('#cm-host')?.shadowRoot?.querySelector('.cm-editor')"), 'EEVL Scripts parfor UI');
     for (const button of ['run','fast-run']) {
       await ev(`(async()=>{const {EditorView}=await import('../../assets/vendor/codemirror/index.js');const view=EditorView.findFromDOM(document.querySelector('#cm-host').shadowRoot.querySelector('.cm-editor'));view.dispatch({changes:{from:0,to:view.state.doc.length,insert:'y=zeros(1,6); parfor (i=1:6, workers=4); y(i)=i^2; end; disp(sum(y));'}});document.querySelector('#clear').click();document.querySelector('#${button}').click();return true;})()`);
       await wait(()=>ev("document.querySelector('#stop').disabled && /91/.test(document.querySelector('#console').textContent)"),`${button} parfor from editor`);
-      console.log(`PASS  ${button}: parfor executes through the Studio editor`);
+      console.log(`PASS  ${button}: parfor executes through the EEVL Scripts editor`);
     }
-    await wait(()=>ev("!!document.querySelector('.offline-button')&&!document.querySelector('.offline-button').disabled"),'Studio offline control');
+    await wait(()=>ev("!!document.querySelector('.offline-button')&&!document.querySelector('.offline-button').disabled"),'EEVL Scripts offline control');
     await ev("document.querySelector('.offline-button').click();true");
-    await wait(()=>ev("document.querySelector('.offline-button').dataset.state==='offlineReady'"),'Studio parfor offline preparation',60000);
+    await wait(()=>ev("document.querySelector('.offline-button').dataset.state==='offlineReady'"),'EEVL Scripts parfor offline preparation',60000);
     offline=true;
     await ev('window.__controlledAtStart=false;true');
     await cdp('Page.navigate',{url:`${base}/experiments/script-studio/`});
-    await wait(()=>ev("window.__controlledAtStart && document.body.dataset.ready==='1'"),'offline Studio reload');
+    await wait(()=>ev("window.__controlledAtStart && document.body.dataset.ready==='1'"),'offline EEVL Scripts reload');
     await ev("document.querySelector('#clear').click();document.querySelector('#fast-run').click();true");
     await wait(()=>ev("document.querySelector('#stop').disabled && /91/.test(document.querySelector('#console').textContent)"),'offline parfor');
-    if(!await ev('window.__csp.length===0'))throw Error('Studio parfor CSP');
+    if(!await ev('window.__csp.length===0'))throw Error('EEVL Scripts parfor CSP');
     console.log('PASS  parfor and child runtime resources work offline in a subdirectory');
   }
   if(sparseFixture||foundationFixture){
@@ -157,7 +157,7 @@ try {
     await ev(`navigator.serviceWorker.register(${JSON.stringify(base+'/service-worker.js')},{scope:${JSON.stringify(base+'/')}}).then(()=>navigator.serviceWorker.ready).then(()=>true)`);
     await wait(()=>ev('!!navigator.serviceWorker.controller'),'PWA before sparse offline');
     await ev(`window.__sparsePrepared=false;const channel=new MessageChannel();channel.port1.onmessage=e=>{if(e.data.type==='complete')window.__sparsePrepared=true;else if(e.data.type==='error')window.__sparsePrepared=e.data;};navigator.serviceWorker.controller.postMessage({type:'OFFLINE_PREPARE',id:'script-studio'},[channel.port2]);true`);
-    await wait(()=>ev('window.__sparsePrepared===true'),'prepare actual Studio offline inventory',60000);
+    await wait(()=>ev('window.__sparsePrepared===true'),'prepare actual EEVL Scripts offline inventory',60000);
     if(foundationFixture){
       const vendor=JSON.parse(await readFile(resolve(root,'assets/vendor/spice-ts/solver/UPSTREAM.json'),'utf8'));
       const foundation=JSON.parse(await readFile(resolve(root,'assets/vendor/spice-ts/solver/FOUNDATION.json'),'utf8'));
@@ -167,7 +167,7 @@ try {
     }
     offline=true;
     await cdp('Page.navigate',{url:base+'/experiments/script-studio/'});
-    await wait(()=>ev('document.body.dataset.ready===\'1\''),'fresh offline Studio');
+    await wait(()=>ev('document.body.dataset.ready===\'1\''),'fresh offline EEVL Scripts');
     const result=foundationFixture?await ev(`(async()=>{const {solveLinearDC}=await import(${JSON.stringify(base+'/assets/js/circuits/linear-netlist.js')});const {createLinearCircuitExecution}=await import(${JSON.stringify(base+'/assets/js/circuits/linear-execution.js')});const netlist='offline\\nV1 a 0 5\\nR1 a 0 1k';const direct=solveLinearDC(netlist);const lane=createLinearCircuitExecution();try{const worker=await lane.submit({netlist});return [direct.nodes[1].voltage,worker.nodes[1].voltage];}finally{lane.dispose();}})()`):
       await ev(`(async()=>{const {sparseSolve}=await import(${JSON.stringify(base+'/assets/js/core/sparse.js')});return [...sparseSolve({format:'csc',rows:2,cols:2,colPtr:[0,1,2],rowIndex:[0,1],values:[2,4]},[6,8])];})()`);
     if(JSON.stringify(result)!==(foundationFixture?'[5,5]':'[3,2]'))throw Error('offline solver result');

@@ -1,4 +1,4 @@
-// Comparação ponta a ponta: scripts inteiros (tradutor + runtime do Script Studio, modo de depuração) contra
+// Comparação ponta a ponta: scripts inteiros (tradutor + runtime do EEVL Scripts, modo de depuração) contra
 // o GNU Octave. Os scripts ficam em tests/script-studio/e2e/*.m e as referências (valor final de cada
 // variável) em tests/script-studio/e2e/expected.json, gerado por scripts/build-e2e-refs.mjs.
 // Não usa Worker: o módulo emitido é carregado por import() de uma URL data: (só nos testes).
@@ -16,7 +16,7 @@ const expected = JSON.parse(readFileSync(new URL('expected.json', dirE2e), 'utf8
 const TOL = 1e-12;
 
 /**
- * Diferenças conhecidas entre o Script Studio e o Octave, mantidas para a suíte ficar verde. Cada uma
+ * Diferenças conhecidas entre o EEVL Scripts e o Octave, mantidas para a suíte ficar verde. Cada uma
  * descreve o comportamento observado; o teste confere que ele continua igual (se mudar, o teste falha e
  * esta entrada deve ser revista). `error`: o script para com este código de erro na linha indicada.
  */
@@ -61,7 +61,7 @@ function close(a, b, scale) {
   return Math.abs(a - b) <= TOL * Math.max(Math.abs(b), scale);
 }
 
-/** Confere uma variável do Script Studio contra a referência do Octave. */
+/** Confere uma variável do EEVL Scripts contra a referência do Octave. */
 function checkVar(name, got, ref) {
   assert.equal(rt.classOf(got), ref.class, `${name}: classe`);
   assert.deepEqual(rt.sizeOf(got), ref.size, `${name}: tamanho`);
@@ -69,8 +69,8 @@ function checkVar(name, got, ref) {
   const re = ref.re.map(num);
   const im = ref.im ? ref.im.map(num) : null;
   assert.equal(m.re.length, re.length, `${name}: número de elementos`);
-  // Complexo com parte imaginária zero continua complexo no Script Studio (questão 4): aceito quando o
-  // Octave devolve real e a parte imaginária do Script Studio é toda zero.
+  // Complexo com parte imaginária zero continua complexo no EEVL Scripts (questão 4): aceito quando o
+  // Octave devolve real e a parte imaginária do EEVL Scripts é toda zero.
   if (im) assert.ok(m.im, `${name}: esperava complexo`);
   else if (m.im) assert.ok(m.im.every((v) => v === 0), `${name}: parte imaginária deveria ser zero`);
   const scale = Math.max(...re.concat(im || []).filter(Number.isFinite).map(Math.abs), 0);

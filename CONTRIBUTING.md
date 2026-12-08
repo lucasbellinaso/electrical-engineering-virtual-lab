@@ -87,10 +87,10 @@ Para registros `planned`, use `path: null`, versão nula e validação vazia; n�
 
 O botão de preparação offline usa `data/offline-manifest.json`, gerado por `npm run offline:manifest`. O gerador percorre os arquivos do diretório de cada simulador, importações locais, referências estáticas de HTML e CSS e URLs locais literais de módulos e workers. Recursos comuns de interface e os três idiomas também entram no inventário.
 
-O Script Studio possui uma entrada no catálogo; suas dependências explícitas
+O EEVL Scripts possui uma entrada no catálogo; suas dependências explícitas
 incluem CodeMirror, runtime e núcleo
 matemático. O preparo usa o mesmo componente, com destino e tradução fornecidos
-pelo Studio. Contrato em [SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md#preferências-e-offline).
+pelo EEVL Scripts. Contrato em [SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md#preferências-e-offline).
 
 Ao criar ou mudar um simulador, execute o gerador e inclua o manifesto atualizado no pull request. Referências calculadas dinamicamente fora do diretório do simulador não podem ser inferidas com segurança: liste os arquivos ou diretórios locais adicionais em `offlineDependencies` no registro de `data/simulators.json`. Não dependa de recursos externos para executar o simulador offline. Após preparar o aplicativo com a rede ligada, teste em uma sessão limpa sem rede, incluindo modos, idiomas e carregamentos sob demanda pertinentes. O teste automático verifica se o manifesto está atualizado, mas não comprova todos os caminhos dinâmicos de execução.
 
@@ -119,4 +119,4 @@ Abra um pull request descrevendo o comportamento, mudanças no modelo, hipótese
 
 ## AI Connection
 
-Ao criar ou alterar aplicativos, avalie se há funcionalidades especializadas relevantes e não redundantes para expor em AI Connection. Reutilize os algoritmos existentes, priorize Script Studio para cálculos genéricos e documente contratos de entrada/saída, unidades, limites, exemplos e testes. Atualize o catálogo de ferramentas, sem alterar a Skill por cada nova ferramenta. Consulte [AI Connection](docs/AI-CONNECTION.md).
+Ao criar ou alterar aplicativos, avalie se há funcionalidades especializadas relevantes e não redundantes para expor em AI Connection. Reutilize os algoritmos existentes, priorize EEVL Scripts para cálculos genéricos e documente contratos de entrada/saída, unidades, limites, exemplos e testes. Atualize o catálogo de ferramentas, sem alterar a Skill por cada nova ferramenta. Consulte [AI Connection](docs/AI-CONNECTION.md).

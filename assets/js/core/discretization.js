@@ -1,5 +1,5 @@
 // Conversões de modelos TF/SS. Não altera a API c2d(A,B,T) do core/control.js.
-// ZOH reutiliza c2d/d2c; Tustin é a realização já usada pelo Script Studio.
+// ZOH reutiliza c2d/d2c; Tustin é a realização já usada pelo EEVL Scripts.
 // Euler direto: s=(z-1)/T. Prewarp: s=alpha*(z-1)/(z+1), alpha=w/tan(w*T/2).
 // Matched (SISO): z=exp(s*T), zeros no infinito em -1 exceto um, ganho em DC
 // (limite de baixa frequência quando há integradores/zeros na origem).

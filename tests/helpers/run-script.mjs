@@ -1,4 +1,4 @@
-// Executa um script do Script Studio no Node com o tradutor, o condutor e o runtime reais (sem Worker), como
+// Executa um script do EEVL Scripts no Node com o tradutor, o condutor e o runtime reais (sem Worker), como
 // a página faz: devolve o texto exato do console (exibição implícita incluída, no modo de depuração), o erro
 // (código, mensagem, linha) e o workspace final. Usado pelos testes e por scripts/build-help-outputs.mjs.
 import * as runtime from '../../assets/js/script/runtime/runtime.js';

@@ -1,4 +1,4 @@
-// Núcleo da ajuda do Script Studio, sem DOM (usado por help.js e pela Command Window de app.js).
+// Núcleo da ajuda do EEVL Scripts, sem DOM (usado por help.js e pela Command Window de app.js).
 // Junta o índice gerado do Function Registry (doc, example, aliases; registry-index.js, sem imports, para que a
 // página de ajuda não carregue o runtime) com as formas de uso de help-forms.js.
 import { indexLookup as lookup, indexNames as functionNames } from '../../assets/js/script/runtime/registry-index.js';
@@ -103,7 +103,7 @@ export function suggestNames(query, max = 5) {
   return scored.sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1])).slice(0, max).map((x) => x[1]);
 }
 
-/** Endereço da página de ajuda para uma função (caminho relativo à página do Studio). */
+/** Endereço da página de ajuda para uma função (caminho relativo à página do EEVL Scripts). */
 export const helpUrl = (name) => (name ? `help.html#${encodeURIComponent(name)}` : 'help.html');
 
 /**
@@ -131,7 +131,7 @@ export function formatHelpText(entry, labels) {
 
 /** Ajuda de nome desconhecido, com sugestões. */
 export function formatNotFound(name, labels) {
-  const L = { notFound: "'{name}' não é uma função do Script Studio.", didYouMean: 'Você quis dizer: {names}?', ...labels };
+  const L = { notFound: "'{name}' não é uma função do EEVL Scripts.", didYouMean: 'Você quis dizer: {names}?', ...labels };
   const fill = (s, p) => s.replace(/\{(\w+)\}/g, (m, k) => (k in p ? p[k] : m));
   const sug = suggestNames(name);
   return `${fill(L.notFound, { name })}${sug.length ? `\n${fill(L.didYouMean, { names: sug.join(', ') })}` : ''}\n`;

@@ -2,9 +2,9 @@
 
 **Estado: proposta conceitual, não executável.** Este documento trata de formatos de
 projeto, netlists e integração futura entre modelos e simulações. Não descreve a
-linguagem matemática que já executa na página experimental do Script Studio. Consulte
+linguagem matemática que já executa na página experimental do EEVL Scripts. Consulte
 [gramática implementada](SCRIPT-GRAMMAR.md), [runtime e funções](SCRIPT-RUNTIME.md) e
-[execução, editor e limites](SCRIPT-EXECUTION.md). O Studio é um subconjunto próprio;
+[execução, editor e limites](SCRIPT-EXECUTION.md). O EEVL Scripts é um subconjunto próprio;
 não oferece compatibilidade completa com MATLAB/Octave.
 
 ## Implementações existentes relacionadas
@@ -16,7 +16,7 @@ não oferece compatibilidade completa com MATLAB/Octave.
   de cartas SPICE R/C/L/V/I e resolve DC com G/C/b. Esse parser limitado não
   implementa as seções de linguagem/modelagem propostas neste documento.
 
-- O Script Studio experimental analisa scripts com lexer/parser/AST, traduz AST
+- O EEVL Scripts experimental analisa scripts com lexer/parser/AST, traduz AST
   validada para JavaScript controlado e executa no Worker; possui Run/Fast Run,
   depuração, Function Registry, figuras e gerenciamento de arquivos. Seus contratos,
   sintaxe, funções e pendências estão nos documentos acima.
@@ -31,7 +31,7 @@ não oferece compatibilidade completa com MATLAB/Octave.
 A organização em seções `INITIAL_SCRIPT`, `NETLIST` e `ANALYSIS_SCRIPT`, a instanciação
 de componentes por conexões nomeadas e a associação entre scripts, modelos e projetos
 são apenas ideias para um contrato futuro. Nenhuma dessas seções ou sintaxe de netlist
-é aceita pelo Script Studio. A PR #27 é uma proposta separada e não integrada; qualquer
+é aceita pelo EEVL Scripts. A PR #27 é uma proposta separada e não integrada; qualquer
 revisão futura deve harmonizá-la com os contratos atuais antes de adotar decisões.
 
 O objetivo de uma proposta futura é permitir que modelos reutilizáveis descrevam

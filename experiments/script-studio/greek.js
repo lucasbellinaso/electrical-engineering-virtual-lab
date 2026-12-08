@@ -1,4 +1,4 @@
-// Letras gregas do Script Studio (sem DOM): dados da paleta e da sugestão `\nome`, usados por app.js (paleta, linha de
+// Letras gregas do EEVL Scripts (sem DOM): dados da paleta e da sugestão `\nome`, usados por app.js (paleta, linha de
 // comando, textarea de reserva) e por editor.js (autocompletar do CodeMirror).
 import { tokenize } from '../../assets/js/script/lexer.js';
 
@@ -22,7 +22,7 @@ for (const [latex, pt, , upper] of GREEK) {
 }
 export const isConstant = (ch) => ch === 'π';
 
-// Está o ponto `col` da linha dentro de texto (aspas) ou comentário? Usa o lexer do Studio.
+// Está o ponto `col` da linha dentro de texto (aspas) ou comentário? Usa o lexer do EEVL Scripts.
 export function inStringOrComment(lineText, col) {
   const prefix = lineText.slice(0, col);
   let result;

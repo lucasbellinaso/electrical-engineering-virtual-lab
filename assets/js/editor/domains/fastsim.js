@@ -1,6 +1,6 @@
 // Domain package "fastsim" of the generic visual editor: components of the fast switched-systems simulator (docs/FAST-SIM.md, section 4).
 // Pure data, no DOM. Numeric parameters are TEXT (type 'string'): the editor's 'number' type rejects strings, and FAST-SIM.md allows every
-// parameter to be a number or an expression of the Script Studio language evaluated after `init` ('Vdc/2', '[1 2; 3 4]', '1e-3').
+// parameter to be a number or an expression of the EEVL Scripts language evaluated after `init` ('Vdc/2', '[1 2; 3 4]', '1e-3').
 // Port kinds: electrical/mechanical/thermal ports are kind 'electrical' with domain 'electrical'|'mechanical'|'thermal' (so the editor only
 // joins ports of the same physical domain); signals are 'signal-in'/'signal-out' with domain 'signal'.
 //

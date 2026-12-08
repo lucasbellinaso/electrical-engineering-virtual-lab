@@ -1,4 +1,4 @@
-// Verificação cruzada do runtime do Script Studio contra referências independentes.
+// Verificação cruzada do runtime do EEVL Scripts contra referências independentes.
 // As referências são geradas por scripts/build-numpy-refs.py (mpmath com 30 dígitos para as
 // funções elementares, numpy para as de array) e ficam em tests/script-studio/numpy/refs.json.
 //

@@ -14,7 +14,7 @@ const syntax = {
   unexpectedChar: (p) => `Carácter inesperado ${q(p.char)}.`,
   invalidNumber: (p) => `Número no válido ${q(p.text)}.`,
   greekLookalike: (p) => `La letra griega ${q(p.char)} es idéntica a la latina ${q(p.latin)}; use ${q(p.latin)}.`,
-  octaveComment: () => "'#' no inicia un comentario en Script Studio; use '%'.",
+  octaveComment: () => "'#' no inicia un comentario en EEVL Scripts; use '%'.",
   octaveNot: () => "'!' no es compatible; use '~' para la negación.",
   octaveNotEqual: () => "'!=' no es compatible; use '~=' para distinto.",
   octaveCompoundAssign: (p) => `'${p.op}' no es compatible; escriba la asignación completa, por ejemplo 'a = a ${p.op[0]} b'.`,
@@ -103,7 +103,7 @@ const runtime = {
   badFormat: (p) => `Formato ${q(p.name)} desconocido; use short, long, shortEng o longEng.`,
   noOutput: (p) => `${q(p.name)} no devuelve ningún valor.`,
   figureLimit: (p, t) => `Límite de gráficos alcanzado: ${t(p.what)} (máximo ${p.limit}).`,
-  graphicsNotAvailable: (p) => `${q(p.name)} sin argumentos de salida dibuja un gráfico, y los gráficos llegan en la fase 7 de Script Studio; pida los datos con salidas, por ejemplo ${p.hint}.`,
+  graphicsNotAvailable: (p) => `${q(p.name)} sin argumentos de salida dibuja un gráfico, y los gráficos llegan en la fase 7 de EEVL Scripts; pida los datos con salidas, por ejemplo ${p.hint}.`,
   fileNotFound: (p) => (p.noFolder
     ? `No hay ninguna carpeta abierta: no se puede leer el archivo ${q(p.name)}. Abra la carpeta que contiene el archivo (columna Carpeta).`
     : `Archivo ${q(p.name)} no encontrado en la carpeta abierta. Abra la carpeta que contiene el archivo (columna Carpeta).`),
@@ -115,7 +115,7 @@ const runtime = {
 };
 
 const support = {
-  internalError: (p) => `Error interno de Script Studio: ${p.detail}`,
+  internalError: (p) => `Error interno de EEVL Scripts: ${p.detail}`,
   recursionTooDeep: (p) => (p && p.limit ? `Recursión demasiado profunda: más de ${p.limit} llamadas anidadas de funciones (en '${p.name}').` : 'Recursión demasiado profunda: se superó el límite de llamadas anidadas.'),
   noOutput: (p) => `${q(p.name)} no devuelve ningún valor, pero el resultado se usó en una expresión.`,
   outputNotAssigned: (p) => `La salida ${q(p.output)} de la función ${q(p.name)} no se asignó antes del fin de la función.`,

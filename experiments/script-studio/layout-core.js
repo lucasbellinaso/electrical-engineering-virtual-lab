@@ -1,4 +1,4 @@
-// Tamanhos das divisórias do layout de computador do Script Studio, sem DOM (testado em Node:
+// Tamanhos das divisórias do layout de computador do EEVL Scripts, sem DOM (testado em Node:
 // tests/script-studio-layout.test.mjs). layout.js liga isto ao DOM. Todo tamanho é guardado em porcentagem do contêiner (a
 // janela pode mudar entre sessões) e limitado por um mínimo em pixels, para que nenhum painel desapareça.
 

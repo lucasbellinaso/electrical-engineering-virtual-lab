@@ -1,4 +1,4 @@
-// Mensagem temporária com botão "Desfazer" (5 s, sem atalho de teclado) do Script Studio.
+// Mensagem temporária com botão "Desfazer" (5 s, sem atalho de teclado) do EEVL Scripts.
 //
 // API:
 //   showUndo({ text, onUndo, undoLabel = 'Desfazer', ms = 5000, announce })

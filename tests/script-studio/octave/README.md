@@ -1,4 +1,4 @@
-# Referências do Octave para o runtime do Script Studio
+# Referências do Octave para o runtime do EEVL Scripts
 
 Seção 10 de [SCRIPT-STUDIO.md](../../../docs/SCRIPT-STUDIO.md): os resultados do runtime são comparados com
 valores calculados offline pelo GNU Octave, para pegar erros que os dois modos de execução compartilhariam.
@@ -52,18 +52,18 @@ Sem `--only-missing` o script reescreve `runtime.expected.json` inteiro; confira
   padrão de `TolX` do `fminbnd` não é o do MATLAB), então os passos e as últimas casas não coincidem.
 - `null` e `orth` são comparados pelo projetor N·N' (a base não é única) e `qr` por |Q| e |R| (o sinal das colunas é livre).
 - Em `unique`, o caso `p2-unique-ia-default` (sem 'first' nem 'last') e a orientação de `ia`/`ic` mostram o padrão do Octave
-  10.2; o Script Studio segue o MATLAB (primeira ocorrência, colunas). Se a referência divergir, é uma divergência a documentar
+  10.2; o EEVL Scripts segue o MATLAB (primeira ocorrência, colunas). Se a referência divergir, é uma divergência a documentar
   (ou a decidir), não um valor a ajustar. O mesmo vale para a orientação (linha ou coluna) de `xcorr` e o formato de `rlocus`.
-- `p2-pzmap-poles` e `p2-pzmap-zeros` comparam `sort(real(.))`: o Octave devolve p e z reais (quando todos são reais) e o Script Studio
+- `p2-pzmap-poles` e `p2-pzmap-zeros` comparam `sort(real(.))`: o Octave devolve p e z reais (quando todos são reais) e o EEVL Scripts
   complexos (como `pole`/`zero`: o tipo não pode depender dos valores), e ordenar complexos é por módulo (trocaria -1 e -3).
 - `p2-freqz-vector`: com `w` vetor linha, `h` sai em linha (1×N) como no Octave; com `n`, em coluna.
 - Quando um caso passar a ter referência, o teste correspondente passa de `todo` a obrigatório automaticamente.
 
-Divergências deliberadas do Octave não entram aqui como referência (por exemplo, `sqrt(-4)` é erro no Script Studio,
-seção 6.1). Um resultado complexo cuja parte imaginária é zero continua complexo no Script Studio (questão 4) e é
+Divergências deliberadas do Octave não entram aqui como referência (por exemplo, `sqrt(-4)` é erro no EEVL Scripts,
+seção 6.1). Um resultado complexo cuja parte imaginária é zero continua complexo no EEVL Scripts (questão 4) e é
 aceito quando o Octave o devolve como real.
 
-Outras divergências conhecidas do Octave, em que o Script Studio segue o MATLAB:
+Outras divergências conhecidas do Octave, em que o EEVL Scripts segue o MATLAB:
 
 - `<`, `<=`, `>`, `>=` com complexos comparam só a parte real (MATLAB); o Octave compara o módulo e depois o ângulo.
 - `A\b` retangular ou de posto deficiente: solução básica (MATLAB); o Octave dá a de norma mínima.
@@ -77,12 +77,12 @@ hist, erf*, normpdf/normcdf/norminv, gamma*, beta*, factorial, nchoosek, randper
 **52 têm referência do GNU Octave 10.2.0** (com os pacotes statistics e control), geradas pelo autor com `--only-missing`. Ficam `todo`, com motivo:
 
 - `stat-histcounts-nbins`, `stat-histcounts-edges`, `stat-histcounts-edges-out`: `histcounts` não existe no Octave 10.2 (nem no statistics). A conferência é por `numpy.histogram` (`tests/fixtures/script-stats-python.json`) e testes analíticos.
-- `stat-norminv-broadcast`: o `norminv` do Octave exige p, mu e sigma de mesmo tamanho ou escalares ("must be of common size or scalars"); o Script Studio faz broadcasting (extensão, não conferida contra o MATLAB). Uma forma de tamanhos iguais precisa de referência nova.
+- `stat-norminv-broadcast`: o `norminv` do Octave exige p, mu e sigma de mesmo tamanho ou escalares ("must be of common size or scalars"); o EEVL Scripts faz broadcasting (extensão, não conferida contra o MATLAB). Uma forma de tamanhos iguais precisa de referência nova.
 
 (Os 4 acima mais `p2-rlocus-roots-k5` são os únicos `todo` de funções; os demais `todo` do `npm test` são lacunas do validador.) Divergências encontradas na comparação e decididas:
 
-- `quantile`/`prctile` com x coluna e p linha: o Octave 10.2 devolve 1×N; o MATLAB e o Script Studio devolvem N×1 (numel(p) no lugar da dimensão operada). Os valores coincidem (método 5); o caso `stat-quantile-even-n` transpõe o resultado só para comparar valores, e a forma N×1 fica nos testes do runtime.
-- `erfinv` e `erfcinv`: o Octave é menos preciso (relativo ~6e-13 em `erfinv(0.999999)` e ~6e-10 em `erfcinv(1e-10)`); o Script Studio coincide com SciPy a 1 ulp. Por isso `tol` é 1e-11 e 1e-9 nesses dois casos.
+- `quantile`/`prctile` com x coluna e p linha: o Octave 10.2 devolve 1×N; o MATLAB e o EEVL Scripts devolvem N×1 (numel(p) no lugar da dimensão operada). Os valores coincidem (método 5); o caso `stat-quantile-even-n` transpõe o resultado só para comparar valores, e a forma N×1 fica nos testes do runtime.
+- `erfinv` e `erfcinv`: o Octave é menos preciso (relativo ~6e-13 em `erfinv(0.999999)` e ~6e-10 em `erfcinv(1e-10)`); o EEVL Scripts coincide com SciPy a 1 ulp. Por isso `tol` é 1e-11 e 1e-9 nesses dois casos.
 - Os demais casos passaram com as tolerâncias originais (inclusive `iqr`, `range`, polos de `gamma` e `normpdf`/`normcdf`/`norminv` com pkg statistics).
 - `randperm`: os casos checam propriedades, não valores; a sequência difere da do MATLAB/Octave.
 
