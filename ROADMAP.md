@@ -273,6 +273,11 @@ objeto; e manter variantes gráficas do mesmo componente no Inspector, sem dupli
 sua identidade na paleta. Exemplos incluem resistor em zigzag ou retângulo, ganho em
 triângulo ou retângulo e estilos alternativos para medidores de corrente e tensão.
 
+A biblioteca conceitual compartilhada de componentes, blocos matemáticos/lógicos,
+instrumentos e widgets está especificada em [docs/SHARED-COMPONENTS.md](docs/SHARED-COMPONENTS.md).
+Ela deve preservar o mesmo símbolo e interação quando o conceito for comum, usando adaptadores
+distintos para portas elétricas no EEVL Spice e sinais tipados no Fast Sim.
+
 Widgets de comando (sources), widgets de visualização (sinks) e scopes devem poder ser
 colocados no próprio Canvas do circuito/sistema; não criar um Canvas supervisório
 separado. A página e os estilos de publicação afetam apenas a representação gráfica,
