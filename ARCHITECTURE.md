@@ -203,6 +203,34 @@ Uma eventual visualização 3D de GLB/glTF, orientação e trajetórias será in
 do modelo e da linguagem; CesiumJS é opção para aplicações georreferenciadas, não
 dependência atual. IA será opcional e não recebe credenciais no repositório.
 
+## Biblioteca compartilhada de componentes
+
+A identidade de um componente físico deve ser independente do motor de simulação quando a
+semântica for comum. EEVL Spice e Fast Sim devem reutilizar, sempre que aplicável, símbolos,
+nomes, designadores, categorias, metadados de apresentação, regras de rotação/espelhamento e
+convenções de portas. A paleta e os menus das categorias elétricas e eletrônicas compartilhadas
+devem ser derivados da mesma fonte de metadados ou de adaptadores sobre uma fonte comum, evitando
+duas taxonomias paralelas para o mesmo elemento.
+
+Essa biblioteca comum **não implica catálogos idênticos**. Fast Sim é multidomínio e pode possuir
+um conjunto maior de tipos — sinais, controle, sistemas elétricos, eletrônica de potência, máquinas,
+mecânica, térmica e outros domínios. EEVL Spice é especializado em circuitos e eletrônica e pode
+possuir maior profundidade de modelagem para um conjunto menor de tipos físicos, incluindo níveis
+SPICE, `.model`, `.subckt` e modelos de fabricantes conforme suporte documentado.
+
+Um componente compartilhado pode expor níveis de modelo diferentes por motor. Por exemplo, a mesma
+identidade MOSFET pode ter modelos SPICE detalhados no EEVL Spice e, no Fast Sim, chave ideal,
+modelo com condução/diodo e modelo reduzido de perdas. Parâmetros e portas comuns devem conservar
+nomes, unidades e significado; diferenças exigidas pela formulação matemática ficam em descritores
+ou adaptadores específicos do motor. Não duplicar símbolos ou metadados apenas porque o solver é
+diferente.
+
+A conversão de um modelo entre motores é uma transformação explícita, não uma equivalência implícita.
+Quando houver correspondência, preservar identidade, parâmetros comuns, layout e proveniência; quando
+não houver, exigir escolha de nível/modelo ou emitir diagnóstico. Modelos reduzidos produzidos pelo
+pipeline EEVL Spice → Fast Sim devem continuar associados ao componente físico original e registrar
+a origem e o domínio de validade da redução.
+
 ## SISO: referência e reutilização
 
 `simulators/control-systems/siso/app.html` permanece a aplicação integrada; o original
