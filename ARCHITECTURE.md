@@ -223,6 +223,58 @@ do mesmo ecossistema compartilhado à medida que seus contratos permitirem, pres
 algoritmos, validações e UX específicas. Integrações com Script Studio ou IA devem chamar
 modelos/APIs reutilizáveis, não automatizar cliques ou duplicar algoritmos.
 
+### Editor visual compartilhado e publicação
+
+EEVL Spice e Fast Sim devem consumir o **mesmo núcleo de editor/Canvas**, com o mesmo
+comportamento de navegação e edição — zoom, pan, seleção, seleção múltipla, arraste,
+snap, alinhamento, distribuição, rotação, espelhamento, copiar/colar, desfazer/refazer,
+agrupamento e edição de conexões. Diferenças entre os workspaces devem ficar nos
+componentes, tipos de porta, regras de conexão, modelos e adaptadores de domínio, não
+em duas implementações paralelas do editor.
+
+Componentes do Fast Sim devem favorecer **identidade única com modos e parâmetros
+configuráveis**, evitando variantes duplicadas na paleta. Parâmetros elegíveis podem
+ser marcados no Inspector como **Controle externo**; nesse caso, o componente passa a
+expor uma porta de entrada de sinal correspondente, existente somente enquanto esse
+controle estiver habilitado.
+
+Por exemplo, existe uma única **Fonte de tensão**. Sua forma de onda é uma propriedade
+do componente — DC, senoidal ou outra forma suportada. Ao selecionar senoide, os
+parâmetros pertinentes, como amplitude, frequência, fase e offset, tornam-se disponíveis;
+cada um pode ser externalizado individualmente, sem criar uma "fonte senoidal controlada"
+como componente separado. Entradas de controle são sinais e permanecem distintas das
+portas físicas do componente.
+
+Esse mecanismo de **Controle externo** é específico do Fast Sim e não define a UX do
+EEVL Spice. No Spice, priorizar uma configuração mais simples e coerente com os
+elementos, fontes, parâmetros e análises SPICE suportados, sem criar por padrão
+portas de sinal para externalizar parâmetros de componentes.
+
+O editor visual também é uma **ferramenta de desenho técnico**, sem pretender substituir
+um editor vetorial genérico. O mesmo diagrama usado para modelar e simular deve poder
+gerar figuras vetoriais publicáveis, preservando componentes, conexões, textos,
+matemática, widgets e gráficos como elementos vetoriais sempre que possível. Ferramentas
+complementares devem partir das primitivas já compartilhadas pelo Presenter Mode
+(Pointer, Pen, Highlight, Line, Arrow, Box, Circle e Text) e acrescentar, quando
+necessário, estilos de linha e seta, preenchimento/transparência e ordem visual. Boxes
+podem ficar atrás dos componentes para demarcar regiões. A representação gráfica deve
+permanecer separada da identidade e da matemática do componente: trocar estilo,
+preenchimento ou forma de um símbolo não altera o modelo.
+
+Widgets de comando e visualização pertencem ao mesmo Canvas do modelo, sem um Canvas
+supervisório separado. Widgets de comando funcionam como **sources** de sinal e widgets
+de visualização como **sinks**; scopes e demais instrumentos usam os mesmos contratos
+gráficos e de sinais compartilhados. Preferências gerais de apresentação devem permitir,
+no canto superior direito conforme o padrão do Script Studio, configurar a aparência
+das conexões. O padrão visual usa **cor** para distinguir domínio/tipo e **espessura**
+para multiplicidade somente nos tipos que a suportam. Portas elétricas podem ser
+unitárias ou agrupar múltiplas linhas; portas mecânicas e térmicas são sempre
+unitárias e permanecem finas. Sinais reais, complexos, booleanos e inteiros podem
+ser unitários ou múltiplos. Estilos de linha adicionais não são obrigatórios no
+padrão, mas ficam disponíveis nas opções gerais para personalização, daltonismo ou
+reprodução monocromática. O detalhamento de página, régua, escala, estilos e exportação está em
+[docs/UI-CONVENTIONS.md](docs/UI-CONVENTIONS.md).
+
 ### Pacotes offline modulares
 
 O mecanismo atual prepara recursos por aplicativo a partir do inventário offline. A direção

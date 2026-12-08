@@ -205,6 +205,15 @@ semicondutores devem ser apropriados à escala do sistema. O Fast Sim pode usar 
 implícitos quando necessário; a eletrônica fina baseada em modelos e análises SPICE
 continua sendo especialização do EEVL Spice por nível de modelagem e finalidade.
 
+Componentes devem manter identidade única e oferecer modos/configurações no Inspector
+em vez de multiplicar variantes na paleta. Uma única **Fonte de tensão**, por exemplo,
+escolhe sua forma de onda como propriedade; ao selecionar senoide, amplitude, frequência,
+fase e demais parâmetros pertinentes aparecem no Inspector. Parâmetros elegíveis podem
+ser marcados individualmente como **Controle externo**, criando entradas de sinal somente
+para os parâmetros selecionados. Esse comportamento é específico do **Fast Sim**; o EEVL Spice
+deve manter uma interface mais simples e não adotar automaticamente a mesma externalização
+de parâmetros por portas de sinal.
+
 O Fast Sim deve ser chamável diretamente pelo Script Studio, sem automação da interface
 gráfica. Essa integração deve permitir carregar/criar um modelo, alterar parâmetros,
 executar simulações e recuperar sinais/medidas para varreduras, projeto e otimização de
@@ -248,6 +257,36 @@ arrastem funcionalidades não usadas quanto fragmentação artificial em arquivo
 fronteira semântica. A unidade de divisão deve ser uma capacidade reutilizável — por exemplo,
 abas, gráficos, álgebra linear, FFT, ODE, otimização ou interpolação — e não cada operação
 elementar isolada.
+
+### Editor visual compartilhado e figuras publicáveis
+
+Convergir EEVL Spice e Fast Sim para o mesmo núcleo de editor/Canvas, preservando a
+semântica própria de cada motor por adaptadores. O comportamento de edição deve ser
+idêntico nos dois workspaces, de modo que o usuário aprenda uma única linguagem de
+seleção, conexão, navegação, alinhamento, cópia e organização do diagrama.
+
+Evoluir o editor também como ferramenta de desenho técnico e publicação: exportar
+**seleção** ou **todo o desenho** em SVG vetorial; oferecer página/régua e presets como
+IEEE single column, IEEE double column e formatos adicionais; permitir escala global
+de componentes e fontes (pequeno, normal, grande e personalizado) com override por
+objeto; e manter variantes gráficas do mesmo componente no Inspector, sem duplicar
+sua identidade na paleta. Exemplos incluem resistor em zigzag ou retângulo, ganho em
+triângulo ou retângulo e estilos alternativos para medidores de corrente e tensão.
+
+Widgets de comando (sources), widgets de visualização (sinks) e scopes devem poder ser
+colocados no próprio Canvas do circuito/sistema; não criar um Canvas supervisório
+separado. A página e os estilos de publicação afetam apenas a representação gráfica,
+nunca a matemática ou os resultados da simulação. O conjunto de desenho complementar
+deve permanecer enxuto e reutilizar as ferramentas do Presenter Mode (Pointer, Pen,
+Highlight, Line, Arrow, Box, Circle e Text), ampliadas no editor com estilos de linha
+e seta, preenchimento/transparência e ordem visual; boxes podem ficar atrás dos
+componentes para demarcar regiões. As opções gerais do editor, no canto superior
+direito seguindo o padrão do Script Studio, também devem permitir configurar a aparência
+das conexões. O padrão usa cor para distinguir portas/domínios e tipos de sinal. A linha
+grossa indica multiplicidade apenas onde ela existe: portas elétricas podem agrupar
+múltiplas linhas e sinais podem carregar múltiplos valores; portas mecânicas e térmicas
+são sempre unitárias e permanecem finas. Estilos de linha adicionais permanecem
+opcionais e configuráveis para personalização, daltonismo ou impressão monocromática.
 
 ## Biblioteca compartilhada de componentes
 
