@@ -84,6 +84,26 @@ ou equações. Sempre que possível, as primitivas e contratos gráficos devem r
 a infraestrutura compartilhada de anotações do Presenter Mode em vez de criar uma
 segunda implementação incompatível.
 
+### Cores e estilos dos sinais
+
+Seguindo o padrão já usado no Script Studio, as **opções gerais** do editor devem
+ficar acessíveis no canto superior direito e permitir configurar a aparência dos
+tipos/categorias de sinais. O usuário deve poder escolher, pelo menos, **cor** e
+**estilo de linha** para cada tipo aplicável.
+
+A distinção visual não deve depender somente de cor. Presets e valores padrão devem
+combinar cor com estilos de traço suficientemente distintos — por exemplo contínuo,
+tracejado, pontilhado e traço-ponto — para que sinais permaneçam identificáveis por
+usuários com daltonismo e também em impressão monocromática. Quando houver legendas,
+scopes, gráficos ou conexões que representem o mesmo tipo de sinal, a preferência
+compartilhada deve ser reutilizada sempre que isso não conflitar com uma convenção
+técnica específica do workspace.
+
+Essas preferências são de apresentação e acessibilidade. Alterar cor ou estilo de
+linha nunca modifica tipo, unidade, valor, conectividade ou comportamento da
+simulação. O sistema deve manter opções restauráveis e um conjunto padrão coerente,
+incluindo pelo menos um preset adequado a deficiências comuns de visão de cores.
+
 ### Exportação
 
 O editor deve oferecer, no mínimo:

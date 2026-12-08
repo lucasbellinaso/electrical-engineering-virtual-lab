@@ -271,7 +271,10 @@ nunca a matemática ou os resultados da simulação. O conjunto de desenho compl
 deve permanecer enxuto e reutilizar as ferramentas do Presenter Mode (Pointer, Pen,
 Highlight, Line, Arrow, Box, Circle e Text), ampliadas no editor com estilos de linha
 e seta, preenchimento/transparência e ordem visual; boxes podem ficar atrás dos
-componentes para demarcar regiões.
+componentes para demarcar regiões. As opções gerais do editor, no canto superior
+direito seguindo o padrão do Script Studio, também devem permitir escolher cor e estilo
+dos tipos de sinais. A identificação não deve depender somente de cor: oferecer estilos
+de linha distintos e presets adequados a daltonismo e impressão monocromática.
 
 ## Biblioteca compartilhada de componentes
 

@@ -246,8 +246,12 @@ preenchimento ou forma de um símbolo não altera o modelo.
 Widgets de comando e visualização pertencem ao mesmo Canvas do modelo, sem um Canvas
 supervisório separado. Widgets de comando funcionam como **sources** de sinal e widgets
 de visualização como **sinks**; scopes e demais instrumentos usam os mesmos contratos
-gráficos e de sinais compartilhados. O detalhamento de página, régua, escala, estilos
-e exportação está em [docs/UI-CONVENTIONS.md](docs/UI-CONVENTIONS.md).
+gráficos e de sinais compartilhados. Preferências gerais de apresentação devem permitir,
+no canto superior direito conforme o padrão do Script Studio, configurar cor e estilo
+dos tipos de sinais. A codificação visual não pode depender apenas de cor: estilos de
+linha e presets adequados a daltonismo devem fazer parte da infraestrutura compartilhada
+de acessibilidade. O detalhamento de página, régua, escala, estilos e exportação está em
+[docs/UI-CONVENTIONS.md](docs/UI-CONVENTIONS.md).
 
 ### Pacotes offline modulares
 
