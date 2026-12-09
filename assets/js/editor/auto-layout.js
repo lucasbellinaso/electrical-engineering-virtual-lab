@@ -14,8 +14,8 @@
 //    net pair by pair with the editor's `routeOrthogonal` (view/wire-route.js, which reuses schematic/routing.js `routePair`).
 //  - Incremental mode: components that exist in `previous` keep their placement (unless `positions` says otherwise); nets whose pins,
 //    placements and wiring are unchanged keep their wires, junctions and labels; only the other nets are removed and re-routed.
-import {FORMAT, FORMAT_VERSION, fromJSON, computeNets, componentPorts, transformPoint, endpointPosition} from './document.js?v=1.1.152';
-import {routeOrthogonal} from './view/wire-route.js?v=1.1.152';
+import {FORMAT, FORMAT_VERSION, fromJSON, computeNets, componentPorts, transformPoint, endpointPosition} from './document.js?v=1.1.172';
+import {routeOrthogonal} from './view/wire-route.js?v=1.1.172';
 
 const G_DEFAULT = 10;
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];

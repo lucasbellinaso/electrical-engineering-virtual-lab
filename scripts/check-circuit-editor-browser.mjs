@@ -146,8 +146,8 @@ try {
     const r = await ev(`${H}.doc.getComponent('R1').position`);
     await click(await client(r.x + 20, r.y + 10), {button: 'right', buttons: 2});
     await wait(() => ev("!!document.querySelector('.eev-menu')"), 'menu');
-    const items = await ev("[...document.querySelectorAll('.eev-menu-item')].map(b=>b.dataset.action)");
-    assert.deepEqual(items, ['rotate', 'mirror', 'flip-vertical', 'copy', 'duplicate', 'delete', 'params']);
+    const items = await ev("[...document.querySelectorAll('.eev-menu-item')].filter(b=>!b.closest('.eev-submenu')).map(b=>b.dataset.action)");
+    assert.deepEqual(items, ['rotate', 'mirror', 'flip-vertical', 'copy', 'duplicate', 'delete', 'params', 'selection-export']);
     await ev("document.querySelector('.eev-menu-item[data-action=params]').click();true");
     await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=value]')"), 'inspector');
     const depth = await ev(`${H}.stack.undoDepth`);
@@ -566,7 +566,7 @@ try {
     const m = await cl({x: (pts[k].x + pts[k - 1].x) / 2, y: pts[k].y});
     await click(m); assert.deepEqual(await ev(`${H}.view.getSelection()`), ['w:' + id]);
     await rightClick(m); await wait(() => ev("!!document.querySelector('.eev-menu')"), 'wire menu');
-    assert.deepEqual(await ev("[...document.querySelectorAll('.eev-menu-item')].map(b=>[b.dataset.action,!b.disabled])"), [['delete-wire', true], ['delete-segment', true], ['node-probe', true]]);
+    assert.deepEqual(await ev("[...document.querySelectorAll('.eev-menu-item')].filter(b=>!b.closest('.eev-submenu')).map(b=>[b.dataset.action,!b.disabled])"), [['delete-wire', true], ['delete-segment', true], ['node-probe', true], ['selection-export', true]]);
     await ev("document.querySelector('.eev-menu-item[data-action=delete-segment]').click();true");
     const s1 = await state(); assert.ok(s1.wires.length >= st0.wires.length && !s1.wires.some((w) => w.id === id && same(w, st0.wires.find((q) => q.id === id))));
     await undoK(); assert.ok(same(await state(), st0));
@@ -1781,7 +1781,7 @@ try {
     // AC / transient: the figure holds the meters' signals, voltages and currents in separate figures
     await ev("document.querySelector('#sim-config').click();true"); await sleep(120);
     await ev("(()=>{const s=document.querySelector('#sim-type');s.value='tran';s.dispatchEvent(new Event('change'));true})()");
-    await ev("document.querySelector('#sim-go').click();true");
+    await ev("document.querySelector('#sim-done').click();document.querySelector('#run-op').click();true");
     await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'null')?.signals?.length>0"), 'transient run');
     const sig = JSON.parse(await ev("document.querySelector('#an-status').dataset.result")).signals;
     assert.deepEqual([...sig].sort(), ['RVM1', 'RVP1', 'VAM1'], 'signals are the meters');
@@ -2131,13 +2131,13 @@ try {
     assert.deepEqual(JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#sim-dc-source option')].map(o=>o.value))")), ['V1']);
     const set = (id, v) => ev(`(()=>{const e=document.querySelector(${JSON.stringify(id)});e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('change',{bubbles:true}));true})()`);
     await set('#sim-dc-start', '0'); await set('#sim-dc-stop', '5'); await set('#sim-dc-step', '0');
-    await ev("document.querySelector('#sim-go').click();true"); await sleep(200);
+    await ev("document.querySelector('#sim-done').click();document.querySelector('#run-op').click();true"); await sleep(200);
     assert.equal(await ev("document.querySelector('#sim-dc-step').getAttribute('aria-invalid')"), 'true', 'zero step is flagged on its field');
     assert.equal(await ev("!!JSON.parse(document.querySelector('#an-status').dataset.result||'null')"), false, 'nothing ran');
     await ev("document.querySelector('#sim-config').click();true"); await sleep(120);
     await set('#sim-dc-step', '0.5');
     await ev(`${H}.stack.setParam(${H}.doc.state.components.find(c=>c.type==='resistor').id,'measureV',true);true`);
-    await ev("document.querySelector('#sim-go').click();true");
+    await ev("document.querySelector('#sim-done').click();document.querySelector('#run-op').click();true");
     await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'null')?.kind==='dc'"), 'dc sweep run');
     const res = JSON.parse(await ev("document.querySelector('#an-status').dataset.result"));
     assert.equal(res.points, 11); assert.equal(res.signals.length, 1, JSON.stringify(res));   // only what is marked: V across the first resistor

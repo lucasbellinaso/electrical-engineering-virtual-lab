@@ -5,7 +5,7 @@
  * @module fastsim/model
  */
 import { createRegistry, fromJSON, computeNets } from '../editor/document.js';
-import { isDrawingType } from '../editor/drawing.js?v=1.1.152';
+import { isDrawingType } from '../editor/drawing.js?v=1.1.168';
 import { createFastsimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
 import { fastsimDomain, FASTSIM_ALIASES, normalizeComponent, LABEL_TYPES, isBundleBlock } from '../editor/domains/fastsim.js';

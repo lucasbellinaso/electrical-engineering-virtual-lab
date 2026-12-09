@@ -1,32 +1,33 @@
 // EEVL Fast Sim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
 // switched-systems simulator (docs/FAST-SIM.md). The diagram is the generic editor (assets/js/editor/) with the `fastsim` domain; the model
 // is the `eevl-fastsim-model` JSON of section 3. The simulation runs in a module Worker (assets/js/fastsim/sim-worker.js). No eval, no innerHTML.
-import {createDocument, fromJSON, emptyState} from '../../assets/js/editor/document.js?v=1.1.152';
-import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.152';
-import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES} from '../../assets/js/editor/domains/fastsim.js?v=1.1.152';
-import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.152';
-import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/view/toolbar.js?v=1.1.152';
-import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.152';
+import {createDocument, fromJSON, emptyState} from '../../assets/js/editor/document.js?v=1.1.172';
+import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.172';
+import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES} from '../../assets/js/editor/domains/fastsim.js?v=1.1.172';
+import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.172';
+import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/view/toolbar.js?v=1.1.172';
+import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.172';
 import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.90';
 import {tranWaveformSpec, acBodeSpec} from '../../assets/js/circuits/analysis-figures.js';
-import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.152';
-import {initDockShell} from '../../assets/js/ui/editor-shell.js?v=1.1.152';
-import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.152';
-import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.152';
-import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage} from '../../assets/js/ui/canvas-workspace.js?v=1.1.152';
-import {createFolderPanel} from '../../assets/js/ui/folder-panel.js?v=1.1.152';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.172';
+import {mountSimulationTypes} from '../../assets/js/ui/simulation-types.js?v=1.1.172';
+import {initDockShell} from '../../assets/js/ui/editor-shell.js?v=1.1.172';
+import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.172';
+import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.172';
+import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.172';
+import {createFolderPanel} from '../../assets/js/ui/folder-panel.js?v=1.1.172';
 import {summarizeSignals, signalSeries} from '../../assets/js/fastsim/workspace-summary.js';
-import {createWorkspacePanel} from './workspace-panel.js?v=1.1.152';
-import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.152';
-import {createModelPanel} from './model-panel.js?v=1.1.152';
-import {createCodeEditor} from './code-editor.js?v=1.1.152';
-import {createSubmodelPanel} from './submodel-panel.js?v=1.1.152';
+import {createWorkspacePanel} from './workspace-panel.js?v=1.1.172';
+import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.172';
+import {createModelPanel} from './model-panel.js?v=1.1.172';
+import {createCodeEditor} from './code-editor.js?v=1.1.172';
+import {createSubmodelPanel} from './submodel-panel.js?v=1.1.172';
 import {createFastsimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {flattenModel} from '../../assets/js/fastsim/model.js';
-import {createProbeLayer, netRef, netOfRef, freeName} from './probe-layer.js?v=1.1.152';
-import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.152';
-import {EXAMPLES, fetchExample} from './examples.js?v=1.1.152';
-import {parseModelText, printModelText, mergeTextIntoModel} from '../../assets/js/fastsim/text-model.js?v=1.1.152';
+import {createProbeLayer, netRef, netOfRef, freeName} from './probe-layer.js?v=1.1.172';
+import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.172';
+import {EXAMPLES, fetchExample} from './examples.js?v=1.1.172';
+import {parseModelText, printModelText, mergeTextIntoModel} from '../../assets/js/fastsim/text-model.js?v=1.1.172';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const WORKER_URL = new URL('../../assets/js/fastsim/sim-worker.js', import.meta.url);
@@ -162,20 +163,11 @@ function syncToolButtons() {
   const tool = view.getTool();
   for (const [id, t] of [['select', 'select'], ['wire', 'wire'], ['erase', 'erase']]) $('#tool-' + id).setAttribute('aria-pressed', String(tool === t));
   if (tool !== 'insert') activeType = null;
-  if (probeMode && tool !== 'select') setProbeMode(false);
   markPalette();
 }
 // ---------- wire probes (docs/FAST-SIM.md section 13) ----------
-let probeMode = false, probeLayer = null;
+let probeLayer = null;
 const probeList = () => (path.length ? [] : (model.probes ??= []));
-function setProbeMode(on) {
-  on = !!on && !path.length;
-  if (on) view.setTool('select');
-  probeMode = on;
-  $('#tool-probe').setAttribute('aria-pressed', String(on)); view.svg.classList.toggle('fs-probing', on);
-  $('#tool-select').setAttribute('aria-pressed', String(!on && view.getTool() === 'select'));
-  if (on) say(tr('probe.hint'));
-}
 function removeProbe(name) {
   model.probes = probeList().filter((p) => p.name !== name);
   probeLayer.redraw(); say(tr('probe.removed', {name}));
@@ -218,6 +210,7 @@ function captureContext() {
 function buildModel() { captureContext(); return model; }
 const normalizeSub = (s) => Object.assign(s, {constants: s.constants ?? {}, parameters: s.parameters ?? {}, states: s.states ?? {}, title: s.title ?? {}, description: s.description ?? {},
   scripts: {init: '', functions: '', post: '', ...(s.scripts ?? {})}, external: s.external ?? {ports: [], symbol: {}}, submodels: s.submodels ?? {}});
+let analysisTypeButtons = null;
 /** Fields of the DC and AC analyses: [key, kind] with kind 'num' (text number), 'int', 'pick' (select filled when the dialog opens) or 'names' (signal names, empty = the probes). */
 const AN_FIELDS = {dc: [['param', 'pick'], ['start', 'num'], ['stop', 'num'], ['points', 'int'], ['out', 'names']],
   ac: [['input', 'pick'], ['amp', 'num'], ['out', 'names'], ['fstart', 'num'], ['fstop', 'num'], ['points', 'int'], ['settle', 'int'], ['measure', 'int']]};
@@ -226,6 +219,7 @@ function analysisFields(host) {
   for (const k of AN_TYPES) typeSel.append(el('option', {value: k}, tr('an.' + k)));
   typeSel.value = an.type;
   const trow = el('div', {class: 'ce-sim-field'}); trow.append(el('label', {for: 'sim-type'}, tr('sim.type')), typeSel, hint); host.append(trow);
+  analysisTypeButtons = mountSimulationTypes(typeSel, {label:()=>tr('sim.type')});
   for (const kind of ['dc', 'ac']) {
     const grp = el('fieldset', {class: 'ce-sim-group', id: 'sim-an-' + kind}); grp.append(el('legend', {}, tr('an.' + kind)));
     for (const [key, type] of AN_FIELDS[kind]) {
@@ -313,6 +307,7 @@ function showSimFields() {
 /** Continuous mode ignores the stop time and needs the scope window; real time only matters then. */
 function syncExec() {
   const tt = an.type;
+  analysisTypeButtons?.refresh();
   for (const k of ['dc', 'ac']) { const g = $('#sim-an-' + k); if (g) g.hidden = tt !== k; }
   const ex = $('#sim-exec'); if (ex) ex.hidden = tt !== 'tran';
   const hint = $('#sim-type-hint'); if (hint) hint.textContent = tr('an.' + tt + 'Hint');
@@ -321,35 +316,10 @@ function syncExec() {
   const rt = $('#sim-realtime'); if (rt) rt.disabled = !contOn;
   const ct = $('#sim-continuous'); if (ct) ct.disabled = false;
 }
-/** The small arrow beside the type icon opens a list of the simulation types (icon and name); the type icon itself (and the right button on it) opens the settings of that type. */
-function closeTypeMenu() { document.querySelector('#sim-type-menu')?.remove(); $('#sim-type-btn').setAttribute('aria-expanded', 'false'); }
 function setAnalysisType(type) {
   an.type = type; saveAn(); syncSimIcon();
   const sel = $('#sim-type'); if (sel) sel.value = type;
   syncExec();
-}
-function toggleTypeMenu() {
-  if (document.querySelector('#sim-type-menu')) { closeTypeMenu(); return; }
-  if (running()) return;
-  const btn = $('#sim-type-btn'), r = $('#sim-config').getBoundingClientRect();
-  const menu = el('div', {id: 'sim-type-menu', class: 'eev-menu', role: 'menu'});
-  menu.style.left = Math.max(4, r.left) + 'px'; menu.style.top = (r.bottom + 4) + 'px';
-  for (const k of AN_TYPES) {
-    const item = el('button', {type: 'button', class: 'eev-menu-item', role: 'menuitemradio', 'aria-checked': String(an.type === k)});
-    const label = el('span', {class: 'eev-menu-label'}); label.append(strokeIcon('sim-' + k, {className: 'eev-menu-icon'}), el('span', {}, tr('an.' + k)));
-    item.append(label, el('kbd', {}, an.type === k ? '✓' : ''));
-    item.addEventListener('click', () => { setAnalysisType(k); closeTypeMenu(); btn.focus({preventScroll: true}); });
-    menu.append(item);
-  }
-  menu.append(el('div', {class: 'eev-menu-sep'}));
-  const cfg = el('button', {type: 'button', class: 'eev-menu-item', role: 'menuitem'}); cfg.append(el('span', {}, tr('tb.simConfig')));
-  cfg.addEventListener('click', () => { closeTypeMenu(); openSimDialog(); });
-  menu.append(cfg);
-  document.body.append(menu); btn.setAttribute('aria-expanded', 'true');
-  menu.querySelector('[aria-checked=true]')?.focus();
-  const off = (e) => { if (!menu.isConnected) { document.removeEventListener('pointerdown', off, true); return; } if (!menu.contains(e.target) && e.target !== btn && !btn.contains(e.target)) { closeTypeMenu(); document.removeEventListener('pointerdown', off, true); } };
-  document.addEventListener('pointerdown', off, true);
-  menu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeTypeMenu(); btn.focus({preventScroll: true}); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const items = [...menu.querySelectorAll('button')], i = items.indexOf(document.activeElement); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); } });
 }
 /** Makes a floating window draggable by its title bar (`handleSel`); `onMove({x, y})` lets the caller remember where the person left it. */
 function dragWindow(win, handleSel, onMove) {
@@ -423,8 +393,7 @@ function showContext(label) {
   modelPanel.setModel(c);
   codeEditor?.setText(c.scripts?.[script] ?? '');
   buildPalette(); renderCrumb(); subPanel.refresh(); view.fit(); view.svg.focus({preventScroll: true});
-  if (path.length) setProbeMode(false);
-  probeLayer?.redraw(); $('#tool-probe').disabled = path.length > 0;
+  probeLayer?.redraw();
 }
 function openSub(key) {
   if (!model.submodels[key]) return;
@@ -505,12 +474,11 @@ function download(name, mime, text) {
   const a = el('a', {href: url, download: name}); document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-function saveModelFile() {
-  const m = buildModel(), name = fileStem(m) + '.json';
-  download(name, 'application/json', JSON.stringify(m, null, 1) + '\n'); say(tr('file.saved', {name}));
-  projectTabs.markClean();
-  projectTabs.setActiveName(fileStem(m));
-  return true;
+async function saveModelFile(asNew = false) {
+  const m = buildModel();
+  const ok=await saveCanvasProject({text:JSON.stringify(m,null,1)+'\n',extension:'json',mime:'application/json',projectTabs,getLang:()=>lang,asNew:asNew===true,onError:(e)=>say(e.message)});
+  if(ok)say(tr('file.saved', {name:projectTabs.activeName+'.json'}));
+  return ok;
 }
 /** Opens model text (JSON or .evlm) in a new project tab (an untouched empty tab is reused). Returns {ok, message?}. */
 function openModelText(text, name, tabName) {
@@ -653,7 +621,7 @@ function showStats(stats, recs) {
   box.hidden = !rows.length && !recs.length;
 }
 function setRunning(on) {
-  $('#run-sim').disabled = on; $('#stop-sim').hidden = !on; $('#pause-sim').hidden = !on; $('#sim-config').disabled = on; $('#sim-type-btn').disabled = on; $('#run-progress').hidden = !on || runContinuous;
+  $('#run-sim').disabled = on; $('#stop-sim').hidden = !on; $('#pause-sim').hidden = !on; $('#sim-config').disabled = on; $('#run-progress').hidden = !on || runContinuous;
   paused = false; syncPause();
   if (on) $('#run-progress').value = 0;
 }
@@ -962,18 +930,12 @@ async function boot() {
     }});
   mountCanvasToolbar($('#canvas-actions'), {view});
   drawingToolbar = mountDrawingToolbar($('#tool-drawing'), $('#tool-text'), view, {onImage: () => pickCanvasImage(view, lang)});
-  workspaceToolbar = mountCanvasWorkspace({view, getLang:() => lang, getName:() => fileStem(buildModel()), onNew:newModelAction, onError:(error) => say(error.message)});
+  workspaceToolbar = mountCanvasWorkspace({view, getLang:() => lang, getName:() => projectTabs.activeName || fileStem(buildModel()), onNew:newModelAction, onClose:() => projectTabs.close(projectTabs.activeId), onSaveAs:()=>saveModelFile(true), projectTabs, onError:(error) => say(error.message)});
   projectTabs.setActiveName(tr('tabs.untitled'));
   translateStatic();
   probeLayer = createProbeLayer({svg: view.svg, doc, getProbes: probeList, onRemove: removeProbe, title: (name) => tr('probe.aria', {name})});
-  view.svg.addEventListener('pointerdown', (e) => {
-    if (!probeMode || e.button !== 0 || e.target.closest?.('.fs-probe')) return;
-    e.stopImmediatePropagation(); e.preventDefault();
-    const hit = view.pickWire(e.clientX, e.clientY);
-    if (hit) toggleProbeAt(hit.netId); else say(tr('probe.hint'));
-  }, true);
   view.svg.addEventListener('eev-tool', syncToolButtons);
-  mobile = initMobile({layout: $('#ce-layout'), view, secondary: ['act-redo', 'act-mirror', 'act-flip-v', 'act-zoom-out', 'act-zoom-in'], runButton: 'run-sim',
+  mobile = initMobile({layout: $('#ce-layout'), view, secondary: ['act-undo', 'act-redo'], runButton: 'run-sim',
     views: ['canvas', 'parts', 'model', 'ws', 'console'], runView: 'ws'});
   mountInspector();
   shell = initFastSimShell();
@@ -1006,9 +968,9 @@ async function boot() {
     lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); syncSimIcon(); shell.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); syncLive(); modelPanel.refreshLabels(); showSimFields(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
-  on('#tool-select', () => { setProbeMode(false); view.setTool('select'); }); on('#tool-probe', () => setProbeMode(!probeMode));
+  on('#tool-select', () => view.setTool('select'));
   dragWindow($('#sim-dialog'), '.ce-win-head', (p) => { simWinPos = p; });
-  on('#pause-sim', togglePause); on('#sim-config', openSimDialog); on('#sim-type-btn', toggleTypeMenu); on('#sim-close', () => $('#sim-dialog').close()); on('#sim-done', () => $('#sim-dialog').close()); on('#sim-go', () => { $('#sim-dialog').close(); runSimulation(); });
+  on('#pause-sim', togglePause); on('#sim-config', openSimDialog); on('#sim-close', () => $('#sim-dialog').close()); on('#sim-done', () => $('#sim-dialog').close());
   $('#sim-config').addEventListener('contextmenu', (e) => { e.preventDefault(); openSimDialog(); });
   on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));
   on('#act-new', newModelAction); on('#act-save-file', saveModelFile); on('#act-open-file', () => $('#file-input').click());
@@ -1025,7 +987,7 @@ async function boot() {
     if (e.key === 'F5' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) { e.preventDefault(); runSimulation(); return; }   // as in EEVL Scripts
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
-    if (k === 's' && !e.shiftKey) { e.preventDefault(); saveModelFile(); }
+    if (k === 's') { e.preventDefault(); saveModelFile(e.shiftKey); }
     else if (k === 'o' && !e.shiftKey) { e.preventDefault(); $('#file-input').click(); }
     else if (k === 'enter') { e.preventDefault(); runSimulation(); }
   });

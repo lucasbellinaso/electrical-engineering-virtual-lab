@@ -1,3 +1,4 @@
+import {bindContextMenu} from './figures/context-menu.js';
 // Project tabs for Canvas workspaces; alwaysShow keeps the initial tab and New control visible.
 // Pure bookkeeping + a small DOM bar; the page supplies `capture()` (snapshot of the live project) and `restore(snapshot)`.
 // No innerHTML: every label goes through textContent.
@@ -13,19 +14,21 @@ export function uniqueTabName(name, taken) {
 }
 
 /**
- * createDocTabs({host, tr, capture, restore, isPristine, confirmClose, requestClose, save, alwaysShow, onNew, max})
+ * createDocTabs({host, tr, capture, restore, captureAux, restoreAux, isPristine, confirmClose, requestClose, save, alwaysShow, onNew, max})
  *  host: element that receives the bar (hidden with a single tab unless alwaysShow).
  *  tr(key, params): needs keys `tabs.label`, `tabs.close`, `tabs.closeAsk`, `tabs.full`, `tabs.modified`.
  *  capture() -> snapshot (any structured-clonable value); restore(snapshot) throws on failure.
  *  isPristine() -> true when the live project is an untouched empty one (an open request then reuses the tab).
  * API: open({name, load}) -> result of load(); a failed load (throws, or returns {ok:false}) leaves the previous project untouched.
- *      markDirty(), markClean(), setActiveName(name), list(), activeId, refreshLabels(), switchTo(id), close(id).
+ *      duplicate(), markDirty(), markClean(), setActiveName(name), list(), activeId, activeName, revision,
+ *      fileHandle, setFileHandle(handle), refreshLabels(), switchTo(id), close(id).
  */
-export function createDocTabs({host, tr, capture, restore, isPristine = () => false, confirmClose = (msg) => (typeof globalThis.confirm === 'function' ? globalThis.confirm(msg) : true), requestClose, save, alwaysShow = false, onNew, max = MAX_DOC_TABS, onChange = () => {}}) {
+export function createDocTabs({host, tr, capture, restore, captureAux = () => null, restoreAux = () => {}, isPristine = () => false, confirmClose = (msg) => (typeof globalThis.confirm === 'function' ? globalThis.confirm(msg) : true), requestClose, save, alwaysShow = false, onNew, max = MAX_DOC_TABS, onChange = () => {}}) {
   let seq = 0, quiet = 0;   // quiet: page-driven changes (restore/load) must not mark the project modified
   const quietly = (fn) => { quiet++; try { return fn(); } finally { quiet--; } };
   const tabs = [{id: ++seq, name: 'model', snapshot: null, dirty: false}];
   let active = tabs[0];
+  let dragId = null;
   const bar = document.createElement('div'); bar.className = 'eev-tabbar'; bar.setAttribute('role', 'tablist'); bar.hidden = true;
   host.append(bar);
 
@@ -36,15 +39,29 @@ export function createDocTabs({host, tr, capture, restore, isPristine = () => fa
     for (const t of tabs) {
       const wrap = document.createElement('div'); wrap.className = 'eev-tab-wrap' + (t === active ? ' is-active' : '');
       const b = document.createElement('button'); b.type = 'button'; b.className = 'eev-tab'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(t === active)); b.tabIndex = t === active ? 0 : -1;
+      b.setAttribute('draggable','true');
+      b.addEventListener('dragstart',e=>{dragId=t.id;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(t.id));});
+      b.addEventListener('dragend',()=>{dragId=null;});
+      wrap.addEventListener('dragover',e=>{if(dragId!==null){e.preventDefault();e.dataTransfer.dropEffect='move';}});
+      wrap.addEventListener('drop',e=>{
+        if(dragId===null)return;e.preventDefault();
+        const from=tabs.findIndex(q=>q.id===dragId), target=tabs.indexOf(t), rect=wrap.getBoundingClientRect();
+        let to=target+(e.clientX>rect.left+rect.width/2?1:0);if(from<to)to--;
+        if(from>=0 && to>=0 && to<tabs.length && from!==to){const [item]=tabs.splice(from,1);tabs.splice(to,0,item);render();}
+        dragId=null;
+      });
       const name = document.createElement('span'); name.className = 'eev-tab-name'; name.textContent = t.name; b.append(name);
       if (t.dirty) { const m = document.createElement('i'); m.className = 'eev-tab-mod'; m.textContent = '●'; m.setAttribute('role', 'img'); m.setAttribute('aria-label', tr('tabs.modified')); b.append(m); }
       b.addEventListener('click', () => switchTo(t.id));
       b.addEventListener('keydown', (e) => {
         const i = tabs.indexOf(t);
-        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); const n = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]; switchTo(n.id); bar.querySelector('[aria-selected=true]')?.focus(); }
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); move(t.id, e.key === 'ArrowRight' ? 1 : -1); bar.querySelector('[aria-selected=true]')?.focus(); }
+        else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End') { e.preventDefault(); const n = e.key === 'Home' ? tabs[0] : e.key === 'End' ? tabs[tabs.length-1] : tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]; switchTo(n.id); bar.querySelector('[aria-selected=true]')?.focus(); }
         else if (e.key === 'Delete' || (e.key === 'w' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); close(t.id); }
       });
-      b.addEventListener('auxclick', (e) => { if (e.button === 1) { e.preventDefault(); close(t.id); } });
+      b.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
+      wrap.addEventListener('auxclick', (e) => { if (e.button === 1) { e.preventDefault(); close(t.id); } });
+      wrap.setAttribute('data-tab-id',String(t.id));
       const x = document.createElement('button'); x.type = 'button'; x.className = 'eev-tab-x'; x.textContent = '×'; x.setAttribute('aria-label', tr('tabs.close', {name: t.name})); x.title = tr('tabs.close', {name: t.name});
       x.addEventListener('click', () => close(t.id));
       wrap.append(b, x); bar.append(wrap);
@@ -60,13 +77,13 @@ export function createDocTabs({host, tr, capture, restore, isPristine = () => fa
     onChange();
   }
 
-  function saveActive() { active.snapshot = capture(); }
+  function saveActive() { active.snapshot = capture(); active.aux = captureAux(); }
   function switchTo(id) {
     const t = tabs.find((q) => q.id === id);
     if (!t || t === active) return;
     saveActive();
     const prev = active; active = t;
-    try { quietly(() => restore(t.snapshot)); } catch (e) { active = prev; try { quietly(() => restore(prev.snapshot)); } catch { /* keep the page as it is */ } render(); throw e; }
+    try { quietly(() => { restore(t.snapshot); restoreAux(t.aux ?? null); }); } catch (e) { active = prev; try { quietly(() => { restore(prev.snapshot); restoreAux(prev.aux ?? null); }); } catch { /* keep the page as it is */ } render(); throw e; }
     render();
   }
   function open({name, load, reusePristine = true}) {
@@ -76,37 +93,65 @@ export function createDocTabs({host, tr, capture, restore, isPristine = () => fa
     let tab = active;
     if (!reuse) { saveActive(); tab = {id: ++seq, name: 'model', snapshot: null, dirty: false}; tabs.push(tab); active = tab; }
     let res, failed = false;
-    try { res = quietly(load); failed = res && res.ok === false; } catch (e) { failed = true; res = {ok: false, message: String(e?.message ?? e)}; }
+    try { res = quietly(() => { if (!reuse) restoreAux(null); return load(); }); failed = res && res.ok === false; } catch (e) { failed = true; res = {ok: false, message: String(e?.message ?? e)}; }
     if (failed) {
       if (!reuse) {
         tabs.splice(tabs.indexOf(tab), 1); active = prev;
-        try { quietly(() => restore(prev.snapshot)); } catch { /* the load may not have changed the page */ }
+        try { quietly(() => { restore(prev.snapshot); restoreAux(prev.aux ?? null); }); } catch { /* the load may not have changed the page */ }
       }
       render(); return res;
     }
+    tab.fileHandle = null; tab.generation = (tab.generation ?? 0) + 1;
     tab.name = uniqueTabName(name, tabs.filter((q) => q !== tab).map((q) => q.name)); tab.dirty = false;
     render(); return res;
   }
   function close(id) {
     const t = tabs.find((q) => q.id === id);
-    if (!t || (tabs.length < 2 && !onNew)) return;
+    if (!t || (tabs.length < 2 && !onNew)) return false;
     if (t.dirty && requestClose) return closeAfterDecision(t);
-    if (t.dirty && !confirmClose(tr('tabs.closeAsk', {name: t.name}))) return;
-    removeTab(t);
+    if (t.dirty && !confirmClose(tr('tabs.closeAsk', {name: t.name}))) return false;
+    removeTab(t); return true;
   }
   let closing = false;
   async function closeAfterDecision(t) {
-    if (closing) return;
+    if (closing) return false;
     closing = true;
     try {
       const decision = await requestClose(t.name);
-      if (decision === 'cancel') return;
+      if (decision === 'cancel') return false;
       if (decision === 'save') {
         switchTo(t.id);
-        if (await save?.() === false) return;
+        if (await save?.() === false) return false;
       }
-      if (decision === 'save' || decision === 'discard') removeTab(t);
+      if (decision === 'save' || decision === 'discard') { removeTab(t); return true; }
+      return false;
     } finally { closing = false; }
+  }
+  function move(id, delta) {
+    const i=tabs.findIndex(t=>t.id===id), j=i+delta;
+    if(i<0 || j<0 || j>=tabs.length)return false;
+    [tabs[i],tabs[j]]=[tabs[j],tabs[i]];render();return true;
+  }
+  async function closeOthers(id) {
+    if(!tabs.some(t=>t.id===id))return;
+    for(const t of [...tabs]) if(t.id!==id && await close(t.id)===false)return;
+  }
+  function setTabActions({labels, saveAs, rename, duplicate, onError=console.error}) {
+    bindContextMenu(bar,'.eev-tab-wrap',wrap=>{
+      const id=Number(wrap.dataset.tabId), t=tabs.find(q=>q.id===id);if(!t)return null;
+      const i=tabs.indexOf(t), l=labels();
+      const act=fn=>()=>{switchTo(id);fn();};
+      return {title:t.name,returnFocus:wrap.querySelector('.eev-tab'),items:[
+        {arrows:{left:{id:'tab-move-left',label:l.left,disabled:i===0,onSelect:()=>move(id,-1)},right:{id:'tab-move-right',label:l.right,disabled:i===tabs.length-1,onSelect:()=>move(id,1)}}},
+        {id:'tab-save',label:l.save,onSelect:act(()=>save?.())},
+        {id:'tab-saveas',label:l.saveAs,onSelect:act(()=>saveAs?.())},
+        {id:'tab-rename',label:l.rename,onSelect:act(()=>rename?.())},
+        {id:'tab-duplicate',label:l.duplicate,onSelect:act(()=>duplicate?.())},
+        {separator:true},
+        {id:'tab-close',label:l.close,hint:l.middle,onSelect:()=>close(id)},
+        {id:'tab-close-others',label:l.closeOthers,disabled:tabs.length<2,onSelect:()=>closeOthers(id)},
+      ]};
+    });
   }
   function removeTab(t) {
     if (!tabs.includes(t)) return;
@@ -119,18 +164,33 @@ export function createDocTabs({host, tr, capture, restore, isPristine = () => fa
     if (t === active) {
       const next = tabs[i + 1] ?? tabs[i - 1];
       tabs.splice(i, 1); active = next;
-      try { quietly(() => restore(next.snapshot)); } catch (e) { render(); throw e; }
+      try { quietly(() => { restore(next.snapshot); restoreAux(next.aux ?? null); }); } catch (e) { render(); throw e; }
     } else tabs.splice(i, 1);
     render();
   }
   return {
-    open, close, switchTo, render,
-    markDirty() { if (!quiet && !active.dirty) { active.dirty = true; render(); } },
+    open, close, closeOthers, move, switchTo, render, setTabActions,
+    duplicate() {
+      if (tabs.length >= max) return {ok:false, message:tr('tabs.full', {max})};
+      saveActive(); const prev=active;
+      const copy={id:++seq, name:uniqueTabName(prev.name,tabs.map((q)=>q.name)), snapshot:structuredClone(prev.snapshot), aux:structuredClone(prev.aux), dirty:true};
+      tabs.push(copy); active=copy;
+      try { quietly(() => { restore(copy.snapshot); restoreAux(copy.aux ?? null); }); }
+      catch (error) { tabs.pop(); active=prev; try { quietly(() => { restore(prev.snapshot); restoreAux(prev.aux ?? null); }); } catch { /* retain available state */ } render(); return {ok:false, message:String(error?.message ?? error)}; }
+      render(); return {ok:true};
+    },
+    markDirty() { if (!quiet) { active.revision=(active.revision ?? 0)+1; if (!active.dirty) { active.dirty = true; render(); } } },
     markClean() { if (active.dirty) { active.dirty = false; render(); } },
     setActiveName(name) { active.name = uniqueTabName(name, tabs.filter((q) => q !== active).map((q) => q.name)); render(); },
     refreshLabels: render,
     list: () => tabs.map((t) => ({id: t.id, name: t.name, dirty: t.dirty, active: t === active})),
     get activeId() { return active.id; },
+    get activeName() { return active.name; },
+    get revision() { return active.revision ?? 0; },
+    get generation() { return active.generation ?? 0; },
+    get fileHandle() { return active.fileHandle ?? null; },
+    setFileHandle(handle) { active.fileHandle = handle ?? null; },
+    setAuxiliaryState({capture: captureState, restore: restoreState}) { captureAux=captureState; restoreAux=restoreState; },
     get count() { return tabs.length; },
   };
 }

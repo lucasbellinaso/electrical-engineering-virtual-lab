@@ -1,5 +1,5 @@
 import { ANNOTATION_VIEWBOX } from './core.js?v=1.1.87';
-import { annotationBounds, annotationCircle, annotationArrowHead } from './geometry.js?v=1.1.152';
+import { annotationBounds, annotationCircle, annotationArrowHead } from './geometry.js?v=1.1.168';
 
 // The caller supplies validated items. Text is always inserted as textContent.
 export function createAnnotationRenderer(document = globalThis.document) {

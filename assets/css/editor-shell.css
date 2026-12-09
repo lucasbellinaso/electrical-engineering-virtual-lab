@@ -325,7 +325,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 /* ---- text notes ---- */
 .eev-svg[data-tool=text]{cursor:text}
 .eev-note-text{font-family:"Segoe UI",Arial,sans-serif;white-space:pre}
-.eev-note-editor{position:absolute;z-index:6;margin:0;padding:3px 4px;box-sizing:content-box;border:1.5px dashed var(--blue);border-radius:3px;background:color-mix(in srgb,var(--paper) 92%,transparent);color:var(--ink);font-family:"Segoe UI",Arial,sans-serif;line-height:1.25;resize:none;overflow:hidden;white-space:pre;outline:none;min-width:3ch}
+.eev-note-editor{position:absolute;z-index:6;margin:0;padding:3px 4px;box-sizing:content-box;border:1.5px dashed var(--blue);border-radius:3px;background:color-mix(in srgb,var(--paper) 92%,transparent);color:var(--ink);font-family:"Segoe UI",Arial,sans-serif;line-height:1.25;resize:none;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;outline:none;min-width:3ch}
 
 /* confirmed (phone) placement: the waiting ghost is bold and haloed */
 .eev-ghost-hot{opacity:1;filter:drop-shadow(0 0 5px var(--blue))}.eev-ghost-hot g,.eev-ghost-hot>g{stroke-width:2.2}

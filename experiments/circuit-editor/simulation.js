@@ -4,13 +4,14 @@
 // Worker; the figures go to the EEVL Scripts' own Figures panel (tabs, grid, datatips, PNG/SVG, expand, separate window), passed in as `figures`.
 // No eval, no innerHTML.
 import {acBodeSpec, tranWaveformSpec, mergeStepSpecs} from '../../assets/js/circuits/analysis-figures.js';
-import {parseSpiceNumber, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.152';
-import {analysisLines} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.152';
+import {parseSpiceNumber, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.172';
+import {analysisLines} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.172';
 import {validateTran} from '../../assets/js/circuits/linear-transient.js';
 import {acFrequencyGrid} from '../../assets/js/circuits/linear-ac.js';
 import {dcSweepValues} from '../../assets/js/circuits/dc-sweep.js';
 import {tranSignals, acSignals} from '../../assets/js/circuits/meter-signals.js';
-import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.152';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.172';
+import {mountSimulationTypes} from '../../assets/js/ui/simulation-types.js?v=1.1.172';
 
 export const SIM_TYPES = Object.freeze(['op', 'dc', 'ac', 'tran']);
 const KINDS = ['dc', 'ac', 'tran'];   // the analyses with settings (the operating point has none)
@@ -82,6 +83,7 @@ export function settingsToForm(kind, value) {
 export function initSimulation({doc, stack, tr, analysis, directives = () => [], buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, meters = () => [], sources = () => [], onResults = () => {}, root = document}) {
   const $ = (id) => root.querySelector(id);
   const typeSel = $('#sim-type'), play = $('#run-op'), stop = $('#stop-sim'), status = $('#an-status'), config = $('#sim-config'), dialog = $('#sim-dialog');
+  const typeButtons = mountSimulationTypes(typeSel, {label:()=>tr('simType')});
   const groups = {dc: $('#sim-dc'), ac: $('#sim-ac'), tran: $('#sim-tran')};
   let abort = null, last = null, running = false, nextFig = 1;
   const FIG_KEEP = 8;   // figure tabs kept, like the EEVL Scripts: the oldest one closes beyond this
@@ -112,6 +114,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
     for (const [k, g] of Object.entries(groups)) g.hidden = type() !== k;
     play.disabled = running; stop.disabled = !running; stop.hidden = !running;
     typeSel.disabled = running; config.disabled = running;
+    typeButtons.refresh();
     // The toolbar shows only the icon of the chosen type; the accessible name carries the words.
     const key = {op: 'simOp', dc: 'simDc', ac: 'simAc', tran: 'simTran'}[type()], name = `${tr('simConfigTip')}: ${tr(key)}`;
     if (config.dataset.shown !== type()) { config.querySelector('svg')?.replaceWith(strokeIcon('sim-' + type(), {className: 'ce-icon'})); config.dataset.shown = type(); }
@@ -264,7 +267,6 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
   typeSel.addEventListener('change', () => {
     clear(); clearOperatingPoint(); syncUi();
     for (const k of KINDS) showErrors(k, {});
-    const kind = type(); if (kind !== 'op' && stored(kind)) writeForm(kind, settingsToForm(kind, stored(kind)));
   });
   for (const kind of KINDS) for (const k of FIELDS[kind]) {
     const e = input(kind, k);
@@ -272,10 +274,9 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
     e.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && e.tagName === 'INPUT' && e.type !== 'checkbox') { ev.preventDefault(); e.dispatchEvent(new Event('change', {bubbles: true})); dialog.close(); playNow(); } });
   }
   play.addEventListener('click', playNow);
-  // The setup lives in a window opened from the toolbar icon; Simulate runs and closes it.
+  // The toolbar icon opens the setup; simulation runs from the toolbar.
   config.addEventListener('click', () => { if (!running && !dialog.open) dialog.showModal(); });
   for (const id of ['#sim-close', '#sim-done']) $(id).addEventListener('click', () => dialog.close());
-  $('#sim-go').addEventListener('click', () => { dialog.close(); playNow(); });
   dialog.addEventListener('close', () => config.focus({preventScroll: true}));
   stop.addEventListener('click', stopNow);
   for (const kind of KINDS) writeForm(kind, SIM_DEFAULTS[kind]);

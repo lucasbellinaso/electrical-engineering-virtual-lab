@@ -2,12 +2,13 @@ import {initialize} from '../../../assets/js/common.js';
 import {language} from '../../../assets/js/i18n.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
 import {functions,solve,gradientArrow} from './model.js';
-import {encodeProject,decodeProject,saveProject} from '../../../assets/js/project-files.js';
+import {encodeProject,decodeProject,saveProject,createProjectSaveGuard} from '../../../assets/js/project-files.js';
 import {createSessionStore} from '../../../assets/js/project-sessions.js';
 import {newRecoveryKey,packRecovery,listRecoveries} from '../../../assets/js/project-recovery.js';
 const $=id=>document.getElementById(id), plot=$('plot');
 let dictionary={},result=null,index=0,view='2d',timer=null;
 let projectHandle=null,projectSaved=null;
+const saveGuard=createProjectSaveGuard();
 const tr=key=>dictionary[language]?.[key]??dictionary.en?.[key]??key;
 const num=x=>Number.isFinite(x)?new Intl.NumberFormat(language,{maximumSignificantDigits:6}).format(x):'\u2014';
 const latex=(node,text,display=false)=>katex.render(text,node,{displayMode:display,throwOnError:false});
@@ -56,17 +57,17 @@ function projectChanged(){$('project-status').textContent=projectDirty()?tr('pro
 for(const id of projectFields)$(id).addEventListener('input',projectChanged);
 window.addEventListener('beforeunload',event=>{if(projectDirty()){event.preventDefault();event.returnValue='';}});
 async function saveConfiguration(saveAs){
- try{if(projectFields.some(id=>!$(id).checkValidity()||$(id).value.trim()==='')||!validProject(projectData()))throw Error('invalid');
+ let token;try{if(projectFields.some(id=>!$(id).checkValidity()||$(id).value.trim()==='')||!validProject(projectData()))throw Error('invalid');
   const snapshot=projectSnapshot(),text=encodeProject('minimum-search',projectData());
-  const handle=await saveProject(text,'minimum-search.json',saveAs?null:projectHandle);
+  token=saveGuard.begin();const handle=await saveProject(text,'minimum-search.json',saveAs?null:projectHandle);if(!saveGuard.isCurrent(token))return;
   projectHandle=handle;projectSaved=snapshot;$('project-status').textContent=projectDirty()?tr('projectUnsaved'):tr(handle?'projectSaved':'projectDownloaded');scheduleSession();
- }catch(error){if(error.name!=='AbortError')$('project-status').textContent=tr('projectError');}
+ }catch(error){if((token===undefined||saveGuard.isCurrent(token))&&error.name!=='AbortError')$('project-status').textContent=tr('projectError');}
 }
 $('project-save').addEventListener('click',()=>saveConfiguration(false));
 $('project-save-as').addEventListener('click',()=>saveConfiguration(true));
 async function openConfiguration(file,handle=null){if(!file)return;try{
  if(file.size>2_000_000)throw Error('size');const data=decodeProject(await file.text(),'minimum-search',validProject);
- $('function').value=data.function;choose(data.function);for(const id of projectFields)$(id).value=data[id];run();projectHandle=handle;projectSaved=projectSnapshot();$('project-status').textContent=tr('projectOpened');scheduleSession();
+ saveGuard.invalidate();$('function').value=data.function;choose(data.function);for(const id of projectFields)$(id).value=data[id];run();projectHandle=handle;projectSaved=projectSnapshot();$('project-status').textContent=tr('projectOpened');scheduleSession();
  }catch{$('project-status').textContent=tr('projectError');}}
 $('project-open').addEventListener('click',async()=>{
  if(projectDirty()&&!confirm(tr('projectDiscard')))return;
@@ -77,7 +78,7 @@ $('project-file').addEventListener('change',event=>openConfiguration(event.targe
 $('project-restore').addEventListener('click',()=>{
  if(projectDirty()&&!confirm(tr('projectDiscard')))return;
  const selected=recoveries[Number($('project-recovery-select').value)];let data;try{data=decodeProject(selected.text,sessionKey,validProject);}catch{$('project-status').textContent=tr('projectRecoveryInvalid');return;}
- $('function').value=data.function;choose(data.function);for(const id of projectFields)$(id).value=data[id];run();projectHandle=null;
+ saveGuard.invalidate();$('function').value=data.function;choose(data.function);for(const id of projectFields)$(id).value=data[id];run();projectHandle=null;
  // A recovered snapshot is still unsaved, even if it matches the initial defaults.
  projectSaved='recovered';recovery.hidden=true;recoveryPending=false;$('project-status').textContent=tr('projectRecovered');
  queueSession(()=>store.write(ownKey,packRecovery(encodeProject(sessionKey,data))));

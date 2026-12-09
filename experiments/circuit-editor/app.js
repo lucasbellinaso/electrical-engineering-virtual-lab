@@ -1,30 +1,30 @@
 // EEVL circuit editor (experimental page): palette + canvas + inspector + editable netlist (two-way sync) + operating point.
 // Wires the generic editor (assets/js/editor/) to the analog domain package. No eval, no innerHTML.
-import {createRegistry, createDocument, fromJSON} from '../../assets/js/editor/document.js?v=1.1.152';
-import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.152';
-import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.152';
-import {EXAMPLES} from './examples.js?v=1.1.152';
-import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.152';
-import {convertLtspiceAscToNetlist, LtspiceAscError} from '../../assets/js/editor/domains/ltspice-asc.js?v=1.1.152';
-import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.152';
-import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/view/toolbar.js?v=1.1.152';
-import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.152';
-import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.152';
-import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.152';
+import {createRegistry, createDocument, fromJSON} from '../../assets/js/editor/document.js?v=1.1.172';
+import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.172';
+import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.172';
+import {EXAMPLES} from './examples.js?v=1.1.172';
+import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.172';
+import {convertLtspiceAscToNetlist, LtspiceAscError} from '../../assets/js/editor/domains/ltspice-asc.js?v=1.1.172';
+import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.172';
+import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/view/toolbar.js?v=1.1.172';
+import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.172';
+import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.172';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.172';
 import {metersOf, meterValues, readingText} from '../../assets/js/circuits/meter-signals.js';
 import {opampBode} from '../../assets/js/circuits/opamp-gbw.js';
 import {acBodeSpec} from '../../assets/js/circuits/analysis-figures.js';
 import {createCircuitAnalysisExecution} from '../../assets/js/circuits/analysis-execution.js';
-import {initShell} from '../../assets/js/ui/editor-shell.js?v=1.1.152';
-import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.152';
-import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.152';
-import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage} from '../../assets/js/ui/canvas-workspace.js?v=1.1.152';
-import {canvasSvg, exportCanvas} from '../../assets/js/editor/view/canvas-export.js?v=1.1.152';
-import {initSimulation} from './simulation.js?v=1.1.152';
-import {initNetlistPanel} from './netlist-panel.js?v=1.1.152';
-import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.152';
-import {initFolderPanel} from './folder-panel.js?v=1.1.152';
-import {insertSubcircuitText, validateDiodeModelSelection} from './folder-core.js?v=1.1.152';
+import {initShell} from '../../assets/js/ui/editor-shell.js?v=1.1.172';
+import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.172';
+import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.172';
+import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.172';
+import {canvasSvg, exportCanvas} from '../../assets/js/editor/view/canvas-export.js?v=1.1.172';
+import {initSimulation} from './simulation.js?v=1.1.172';
+import {initNetlistPanel} from './netlist-panel.js?v=1.1.172';
+import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.172';
+import {initFolderPanel} from './folder-panel.js?v=1.1.172';
+import {insertSubcircuitText, validateDiodeModelSelection} from './folder-core.js?v=1.1.172';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const $ = (sel) => document.querySelector(sel);
@@ -221,18 +221,12 @@ async function runOperatingPoint() {
 // comments), so opening it again restores the drawing; any SPICE netlist of the supported cards opens too (the layout is then automatic).
 const FILE_MAX_BYTES = 24 * 1024 * 1024;
 const saying = (text) => { const st = document.querySelector('#canvas .eev-status'); if (st) st.textContent = text; };
-function download(name, mime, text) {
-  const url = URL.createObjectURL(new Blob([text], {type: mime + ';charset=utf-8'}));
-  const a = el('a', {href: url, download: name}); document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
 const fileStem = () => (doc.state.meta?.title && doc.state.meta.title !== 'EEVL analog netlist' ? doc.state.meta.title : 'circuit').replace(/[^\p{L}\p{N} ._-]+/gu, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'circuit';
-function saveNetlistFile() {
+async function saveNetlistFile(asNew = false) {
   let text; try { text = buildNetlist(doc, {layout: true}).text; } catch (e) { if (e instanceof NetlistError) { saying(String(e.message)); return false; } throw e; }
-  const name = fileStem() + '.cir'; download(name, 'text/plain', text); saying(tr('fileSaved', {name}));
-  projectTabs.markClean();
-  projectTabs.setActiveName(fileStem());
-  return true;
+  const ok=await saveCanvasProject({text,extension:'cir',mime:'text/plain',projectTabs,getLang:()=>lang,asNew:asNew===true,onError:(e)=>saying(e.message)});
+  if(ok)saying(tr('fileSaved', {name:projectTabs.activeName+'.cir'}));
+  return ok;
 }
 /** Opens netlist text as ONE undoable change; with errors the circuit stays as it was. Returns {ok, message?}. */
 function openNetlistText(text, name = 'netlist.cir') {
@@ -351,7 +345,7 @@ async function boot() {
     onSelection: (keys) => { selectedKeys = keys; syncNudge(); }});
   mountCanvasToolbar($('#canvas-actions'), {view});
   drawingToolbar = mountDrawingToolbar($('#tool-drawing'), $('#tool-text'), view, {onImage: () => pickCanvasImage(view, lang)});
-  workspaceToolbar = mountCanvasWorkspace({view, getLang: () => lang, getName: fileStem, onNew: newCanvas, onError: (error) => saying(error.message)});
+  workspaceToolbar = mountCanvasWorkspace({view, getLang: () => lang, getName: () => projectTabs.activeName || fileStem(), onNew: newCanvas, onClose: () => projectTabs.close(projectTabs.activeId), onSaveAs: () => saveNetlistFile(true), projectTabs, onError: (error) => saying(error.message)});
   projectTabs.setActiveName(tr('tabs.untitled'));
   translateStatic();
   $('#prop-open').addEventListener('click', () => { const k = selectedKeys.find((x) => x[0] === 'c'); if (k) { view.inspector.show(k.slice(2)); view.inspector.focus(); } });
@@ -424,7 +418,7 @@ async function boot() {
   window.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
-    if (k === 's' && !e.shiftKey) { e.preventDefault(); saveNetlistFile(); }
+    if (k === 's') { e.preventDefault(); saveNetlistFile(e.shiftKey); }
     else if (k === 'o' && !e.shiftKey) { e.preventDefault(); $('#file-input').click(); }
     else if (k === 'e' && e.shiftKey) { e.preventDefault(); exportSvgFile(); }
   });

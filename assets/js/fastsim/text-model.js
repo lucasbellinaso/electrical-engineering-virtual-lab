@@ -11,7 +11,7 @@
 import { createLocator, isIdentStart, isIdentChar, tokenize } from '../script/lexer.js';
 import { parse as parseScript } from '../script/parser.js';
 import { FORMAT, emptyState, fromJSON, computeNets } from '../editor/document.js';
-import { isDrawingType } from '../editor/drawing.js?v=1.1.152';
+import { isDrawingType } from '../editor/drawing.js?v=1.1.168';
 import { fastsimDomain, LABEL_TYPES } from '../editor/domains/fastsim.js';
 import { MODEL_FORMAT, DEFAULT_SIM, toNetlist, portSpecs, parseLiteral, validateModel } from './model.js';
 import { buildDiagram } from './netlist-diagram.js';

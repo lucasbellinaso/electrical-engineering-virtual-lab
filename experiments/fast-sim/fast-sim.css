@@ -159,9 +159,12 @@
   .fs-dock-body{padding:0;overflow:auto}
   .ce-main .fs-sect{display:none}
   .ce-main[data-panel=parts] .fs-dock-left,.ce-main[data-panel=model] .fs-dock-left{display:flex;flex:1 1 0;min-height:0;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+  /* Desktop dock collapse is a desktop preference; phone tabs must still expose their content. */
+  .ce-main[data-panel=parts] .fs-dock-left .fs-dock-body,.ce-main[data-panel=model] .fs-dock-left .fs-dock-body{display:flex}
   .ce-main[data-panel=parts] #panel-folder,.ce-main[data-panel=parts] #panel-components{display:flex;flex:0 0 auto;border-radius:0;border-width:0 0 1px}
   .ce-main[data-panel=parts] #panel-folder{max-height:40%}
   .ce-main[data-panel=parts] #panel-components{flex:1 0 auto}
+  .ce-main[data-panel=parts] #panel-components.is-collapsed{flex:1 0 auto!important}
   .ce-main[data-panel=model] #panel-model{display:flex;flex:1 0 auto;border-width:0}
   .ce-main[data-panel=ws] .fs-dock-right{display:flex;flex:1 1 0;min-height:0}
   .ce-main[data-panel=ws] .fs-dock-body{display:flex;overflow:hidden;padding:0}
@@ -174,11 +177,8 @@
   .left-collapsed .fs-dock-left,.right-collapsed .fs-dock-right{margin:0;min-width:0}
 }
 .fs-col-center>.ce-center{overflow:hidden}
-.eev-svg.fs-probing{cursor:crosshair}
 .fs-probe:focus-visible{outline:2px solid var(--blue,#2f6fd6)}
 
 /* type icon + small arrow of the simulation type (the arrow opens the list, the icon the settings) */
-.fs-split-main{border-top-right-radius:0;border-bottom-right-radius:0;margin-right:0}
-.fs-split-arrow{min-width:22px;width:22px;padding:0;margin-left:-1px;border-top-left-radius:0;border-bottom-left-radius:0}
 
 .fs-bundle-lead{stroke-width:3.4}

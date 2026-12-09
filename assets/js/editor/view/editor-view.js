@@ -3,19 +3,19 @@
 // createElementNS / createElement. Rendering is FULL and synchronous on every stack event (simple and always consistent;
 // cost is linear in components+wires, fine for hundreds). Stored wires are authoritative (the model keeps them
 // orthogonal with rubber-band edits); the view never re-routes at render time. See docs/API.md.
-import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js?v=1.1.152';
-import {DRAWING_KINDS, DRAWING_TYPE, MAX_DRAWING_POINTS} from '../drawing.js?v=1.1.152';
+import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js?v=1.1.172';
+import {DRAWING_KINDS, DRAWING_TYPE, MAX_DRAWING_POINTS} from '../drawing.js?v=1.1.172';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, unionBox,
-  rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect, pointInRect} from './geometry.js?v=1.1.152';
-import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize, layoutLabelLines, layoutLabelSlots} from './interaction.js?v=1.1.152';
-import {simplifyPath, locateOnPath, hopPathData} from '../wire-geometry.js?v=1.1.152';
-import {keyToAction, NUDGE} from './keymap.js?v=1.1.152';
-import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.152';
-import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked} from './wire-route.js?v=1.1.152';
-import {createInspector} from './inspector.js?v=1.1.152';
-import {artworkHandles, resizeArtworkParams} from './artwork-resize.js?v=1.1.152';
-import {snapAnnotationAngle} from '../../annotations/geometry.js?v=1.1.152';
-import {strokeIcon} from '../../ui/icons.js?v=1.1.152';
+  rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect, pointInRect} from './geometry.js?v=1.1.172';
+import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize, layoutLabelLines, layoutLabelSlots} from './interaction.js?v=1.1.172';
+import {simplifyPath, locateOnPath, hopPathData} from '../wire-geometry.js?v=1.1.172';
+import {keyToAction, NUDGE} from './keymap.js?v=1.1.172';
+import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.172';
+import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked} from './wire-route.js?v=1.1.172';
+import {createInspector} from './inspector.js?v=1.1.172';
+import {artworkHandles, resizeArtworkParams} from './artwork-resize.js?v=1.1.172';
+import {snapAnnotationAngle} from '../../annotations/geometry.js?v=1.1.172';
+import {strokeIcon} from '../../ui/icons.js?v=1.1.172';
 
 // Context-menu item id -> shared stroke icon name (assets/js/ui/icons.js).
 const MENU_ICONS = {copy: 'copy', duplicate: 'duplicate', paste: 'paste', 'delete-segment': 'clear', 'node-probe': 'pen', params: 'pen', 'artwork-group':'group', 'artwork-ungroup':'ungroup', 'artwork-back':'layer-back', 'artwork-front':'layer-front'};
@@ -113,6 +113,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   const artworkDefaults = new Map();
   const pointers = new Map();
   const editingListeners = new Set();
+  const contextProviders = new Set();
   const notifyEditing = () => { for (const listener of editingListeners) listener(); };
   let pendingEditingRefresh = false;
   const rectOf = () => { const r = svg.getBoundingClientRect(); return {left: r.left, top: r.top, width: r.width || 1, height: r.height || 1}; };
@@ -477,7 +478,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const type = kind === 'text' ? noteType() : DRAWING_TYPE;
     const schema = registry.hasType(type) ? registry.getType(type).params : {};
     const base = Object.fromEntries(STYLE_KEYS.filter(k => schema[k]).map(k => [k, schema[k].default]));
-    if (kind === 'highlight') Object.assign(base, {color: '#eab308', strokeWidth: 10, opacity: .35});
+    if (kind !== 'text' && kind !== 'highlight') base.strokeWidth = 2;
+    if (kind === 'highlight') Object.assign(base, {color: '#eab308', strokeWidth: 6, opacity: .35});
     return {...base, ...(artworkDefaults.get(kind) ?? {}), ...(selected ? Object.fromEntries(STYLE_KEYS.filter(k => k in selected.params).map(k => [k, selected.params[k]])) : {}), kind, selected: !!selected, selectedIds: items.map(c => c.id)};
   }
   function setDrawingProperties(patch) {
@@ -490,9 +492,9 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     try { localStorage.setItem(ARTWORK_STYLE_STORAGE, JSON.stringify(Object.fromEntries(artworkDefaults))); } catch { /* storage is optional */ }
     notifyEditing(); renderOverlay();
   }
-  function addImage(src, width, height) {
+  function addImage(src, width, height, {center = false} = {}) {
     const scale = Math.min(1, 320 / width, 240 / height);
-    const position = snapPoint(lastWorld ?? {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2}, 1);
+    const position = snapPoint(center ? {x:vb.x + (vb.w-width*scale)/2,y:vb.y + (vb.h-height*scale)/2} : lastWorld ?? {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2}, 1);
     const cid = attempt(() => stack.addComponent({type: DRAWING_TYPE, position, params: {kind: 'image', src, width: width * scale, height: height * scale}}));
     if (cid) { setTool('select'); setSelectionKeys([keyC(cid)]); }
     return cid;
@@ -507,8 +509,9 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const params = Object.fromEntries(Object.entries(d.params).map(([name, schema]) => [name, schema.default]));
     params.kind = g.kind;
     params.points = JSON.stringify(g.points);
+    if (g.kind !== 'highlight') params.strokeWidth = 2;
     if (g.kind === 'box') params.behind = true;
-    if (g.kind === 'highlight') Object.assign(params, {color: '#eab308', strokeWidth: 10, opacity: 0.35});
+    if (g.kind === 'highlight') Object.assign(params, {color: '#eab308', strokeWidth: 6, opacity: 0.35});
     Object.assign(params, artworkDefaults.get(g.kind) ?? {});
     return {id: '__drawing', type: DRAWING_TYPE, domainId: d.domainId, params, position: g.start, rotation: 0, mirror: false};
   }
@@ -607,6 +610,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   // In-memory clipboard of the view: the selected components (type, placement, parameters) and the wires that join two of them.
   // Pasting adds everything as ONE undoable entry, shifted by two grid steps more at each paste, with fresh names, and selects the copies.
   let clip = null, pasteCount = 0;
+  let clipboardImageHandler = null;
   function newGroupId() {
     const used = new Set(doc.state.components.map((c) => c.params.groupId).filter(Boolean));
     let i = 1; while (used.has('G' + i)) i++;
@@ -793,18 +797,29 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     }
     // optional host items: menuExtras({wireId, point}|null) -> [{id, label, enabled?, run()}]
     extraItems = typeof menuExtras === 'function' ? (menuExtras(menuSeg) ?? []) : [];
-    extraItems.forEach((it, i) => items.push({id: it.id, label: it.label, labelKey: '', enabled: it.enabled !== false, separatorBefore: i === 0}));
+    for (const provider of contextProviders) extraItems.push(...(provider({kind, world:toWorld({clientX,clientY}), selection:[...selection]}) ?? []));
+    extraItems.forEach((it, i) => items.push({...it, labelKey: '', enabled: it.enabled !== false, separatorBefore: it.separatorBefore ?? i === 0}));
     const el = H('div', {class: 'eev-menu', role: 'menu', 'aria-label': t('menu.title')});
     const buttons = [];
     items.forEach((it, i) => {
       if (it.separatorBefore) el.append(H('div', {class: 'eev-menu-sep', role: 'separator'}));
-      const b = H('button', {type: 'button', role: 'menuitem', class: 'eev-menu-item', tabindex: -1, disabled: !it.enabled, 'data-action': it.id});
+      const b = H('button', {type: 'button', role: it.checked === undefined ? 'menuitem' : 'menuitemcheckbox', class: 'eev-menu-item', tabindex: -1, disabled: !it.enabled, 'data-action': it.id});
       const label = H('span', {class: 'eev-menu-label'});
       const icon = it.icon ?? MENU_ICONS[it.id];
       if (icon) label.append(strokeIcon(icon, {className: 'eev-menu-icon'}));
       label.append(H('span', {text: it.label ?? t(it.labelKey)}));
+      if (it.checked !== undefined) { b.setAttribute('aria-checked',String(it.checked)); label.prepend(H('span',{text:it.checked?'✓':'　'})); }
       b.append(label);
       if (it.shortcut) b.append(H('kbd', {text: it.shortcut}));
+      if (it.children?.length) {
+        b.setAttribute('aria-haspopup','menu'); b.setAttribute('aria-expanded','false'); b.append(H('span',{text:'▸'}));
+        const sub=H('div',{class:'eev-submenu',role:'menu',hidden:true});
+        for (const child of it.children) { const c=H('button',{type:'button',role:'menuitem',class:'eev-menu-item','data-action':child.id}); c.textContent=child.label; c.addEventListener('click',()=>{closeMenu(); child.run?.();}); sub.append(c); }
+        b.addEventListener('click',()=>{const open=sub.hidden; for(const other of el.querySelectorAll('.eev-submenu'))other.hidden=true; for(const parent of el.querySelectorAll('[aria-expanded]'))parent.setAttribute('aria-expanded','false'); sub.hidden=!open;b.setAttribute('aria-expanded',String(open)); const pos=placeMenu(clientX,clientY,el.offsetWidth,el.offsetHeight,window.innerWidth,window.innerHeight);el.style.left=pos.x+'px';el.style.top=pos.y+'px';if(open){sub.querySelector('button')?.focus({preventScroll:true});sub.scrollIntoView({block:'nearest'});}});
+        b.addEventListener('keydown',(e)=>{if(e.key==='ArrowRight'){e.preventDefault();e.stopPropagation();b.click();}});
+        sub.addEventListener('keydown',(e)=>{const bs=[...sub.querySelectorAll('button')],n=bs.indexOf(document.activeElement);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();e.stopPropagation();bs[(n+(e.key==='ArrowDown'?1:bs.length-1))%bs.length].focus();}else if(e.key==='ArrowLeft'){e.preventDefault();e.stopPropagation();sub.hidden=true;b.setAttribute('aria-expanded','false');b.focus();}});
+        const wrap=H('div',{class:'eev-menu-subwrap'});wrap.append(b,sub);buttons[i]=b;el.append(wrap);return;
+      }
       b.addEventListener('click', () => runMenu(it.id));
       buttons[i] = b; el.append(b);
     });
@@ -852,17 +867,24 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const el = document.createElement('textarea');
     el.className = 'eev-note-editor'; el.value = comp?.params.text ?? ''; el.rows = 1; el.spellcheck = false; el.setAttribute('aria-label', t('note.editor'));
     container.append(el); noteEdit = {el, id};
+    const measure = document.createElement('canvas').getContext('2d');
     const fit = () => {
       const r = rectOf(), cr = container.getBoundingClientRect(), p = worldToClient(vb, r, pos.x, pos.y), k = r.width / vb.w, lines = el.value.split('\n');
-      el.style.left = `${p.x - cr.left}px`; el.style.top = `${p.y - cr.top}px`; el.style.fontSize = `${size * k}px`; el.rows = lines.length;
-      el.style.width = `${comp?.params.width ? comp.params.width * k : Math.max(3, ...lines.map((l) => l.length)) * size * k * 0.6 + 14}px`;
+      el.style.fontSize = `${size * k}px`;
       el.style.fontFamily = comp?.params.fontFamily ?? defaults.fontFamily ?? 'system-ui';
       el.style.color = comp?.params.color ?? defaults.color ?? '';
       el.style.fontWeight = (comp?.params.bold ?? defaults.bold) ? 'bold' : 'normal';
       el.style.fontStyle = (comp?.params.italic ?? defaults.italic) ? 'italic' : 'normal';
       el.style.textDecoration = (comp?.params.underline ?? defaults.underline) ? 'underline' : 'none';
       el.style.textAlign = comp?.params.align ?? defaults.align ?? 'left';
-      if (comp?.params.width) el.style.height = `${Math.max(size * k * 1.25, el.scrollHeight)}px`;
+      if (measure) measure.font = `${el.style.fontStyle} ${el.style.fontWeight} ${size * k}px ${el.style.fontFamily}`;
+      const textWidth = Math.max(3 * size * k * 0.6, ...lines.map(line => measure ? measure.measureText(line).width : line.length * size * k));
+      const width = Math.min(Math.max(30, cr.width - 12), Math.max((Number(comp?.params.width) || 0) * k, textWidth + 14));
+      el.style.width = `${width}px`; el.style.height = 'auto'; el.rows = 1;
+      const height = Math.min(Math.max(size * k * 1.25, el.scrollHeight - 6), Math.max(24, cr.height - 10));
+      el.style.height = `${height}px`;
+      el.style.left = `${Math.max(0, Math.min(p.x - cr.left, cr.width - width - 10))}px`;
+      el.style.top = `${Math.max(0, Math.min(p.y - cr.top, cr.height - height - 8))}px`;
     };
     const finish = (save) => {
       if (!noteEdit || noteEdit.el !== el) return;
@@ -1317,6 +1339,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (e.key === ' ' && !e.ctrlKey && !e.metaKey) { spaceHeld = true; svg.classList.add('eev-space'); e.preventDefault(); return; }
     const action = keyToAction(e, {tool});
     if (!action) return;
+    // Let the browser dispatch paste so the system clipboard can be inspected.
+    if (action === 'paste') return;
     e.preventDefault();
     switch (action) {
       case 'undo': doUndo(); break;
@@ -1358,6 +1382,17 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         }
     }
   }
+  function onPaste(e) {
+    if (e.target?.closest?.('input,textarea,[contenteditable]:not([contenteditable="false"])')) return;
+    const items=Array.from(e.clipboardData?.items ?? []);
+    const item=items.find(entry=>entry.kind==='file' && /^image\//i.test(entry.type));
+    if(item && clipboardImageHandler) {
+      e.preventDefault();
+      const file=item.getAsFile(); if(file) clipboardImageHandler(file);
+      return;
+    }
+    if(clip?.comps.length) { e.preventDefault(); doPaste(); }
+  }
   function onKeyUp(e) {
     if (e.key === ' ') { spaceHeld = false; svg.classList.remove('eev-space'); }
     if (e.key.startsWith('Arrow')) stack.breakCoalescing();
@@ -1368,7 +1403,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   const disposers = [];
   on(svg, 'pointerdown', onPointerDown); on(svg, 'pointermove', onPointerMove); on(svg, 'pointerup', onPointerUp);
   on(svg, 'pointercancel', onPointerCancel); on(svg, 'wheel', onWheel, {passive: false}); on(svg, 'contextmenu', onContextMenu);
-  on(svg, 'dblclick', onDblClick); on(svg, 'keydown', onKeyDown); on(svg, 'keyup', onKeyUp);
+  on(svg, 'dblclick', onDblClick); on(svg, 'keydown', onKeyDown); on(svg, 'keyup', onKeyUp); on(svg, 'paste', onPaste);
   on(svg, 'pointerleave', () => { if (!gesture && (hoverPort || hoverComp || hoverTarget)) { hoverPort = null; hoverComp = null; hoverTarget = null; render(); } });
   on(svg, 'blur', () => { spaceHeld = false; svg.classList.remove('eev-space'); });
   on(svg, 'eev-tool', notifyEditing);
@@ -1405,15 +1440,17 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     setTool, getTool: () => tool,
     getDrawingProperties, setDrawingProperties, getArtworkStyle: getDrawingProperties, setArtworkStyle: setDrawingProperties,
     getSelectedArtwork: selectedArtwork, addImage,
+    setClipboardImageHandler(handler) { clipboardImageHandler = handler; },
     getSelection: () => [...selection],
     canEdit,
     subscribeEditing(listener) {
       editingListeners.add(listener);
       return () => editingListeners.delete(listener);
     },
+    addContextMenuProvider(provider) { contextProviders.add(provider); return () => contextProviders.delete(provider); },
     setSelection: (keys) => setSelectionKeys(keys),
     selectComponents: (ids) => setSelectionKeys(ids.map(keyC)),
-    getViewBox: () => ({...vb}), setViewBox(v) { vb = {...v}; applyViewBox(); },
+    getViewBox: () => ({...vb}), getGridSize: () => grid, setViewBox(v) { vb = {...v}; applyViewBox(); },
     fit, zoomBy: (f) => zoomCentered(f), zoomAt: (f, x, y) => zoomView(f, {x, y}),
     editParams, openContextMenu, closeMenu,
     /** Net under a client point (wire segment, vertex or junction): {netId, wireId|null} (netId from doc.nets()) or null. */
@@ -1449,7 +1486,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     destroy() {
       if (destroyed) return;
       cancelGesture(); closeMenu({restoreFocus: false});
-      destroyed = true; unsub(); editingListeners.clear(); ro?.disconnect(); for (const d of disposers) d();
+      destroyed = true; unsub(); editingListeners.clear(); contextProviders.clear(); ro?.disconnect(); for (const d of disposers) d();
       clearTimeout(toolHintTimer); closeNoteEditor(); inspector.destroy(); svg.remove(); status.remove(); toolHint.remove(); container.classList.remove('eev-host');
     }
   };
