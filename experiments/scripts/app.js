@@ -29,7 +29,7 @@ import { menuPlan, valueLiteral, validateVarName, plotKind, cmdDisplay, cmdClear
 import { allDiagnostics } from './editor-core.js';
 import { needsFiles, prepareRunFiles, createFileWriter, downloadText } from './files-io.js';
 import { indexProjectDirectory, projectNameConflict, listVisibleDirectory, imageMime, downloadFile, renameDirectoryEntry, duplicateDirectoryFile, removeDirectoryEntry, createDirectoryActionIcons, validLeaf, createImageViewer } from '../../assets/js/project-directory.js?v=1.1.78';
-import { saveProject } from '../../assets/js/project-files.js';
+import { saveProject, createProjectSaveGuard } from '../../assets/js/project-files.js';
 import { createPresenterControls } from './presenter-host.js?v=1.1.107';
 import { createMirrorCapture } from './presenter-mirror.js?v=1.1.90';
 const figures = createFigurePanel(); // painel Figuras (figures.js): recebe as mensagens `fig` do Worker
@@ -2127,10 +2127,11 @@ $('folder-other').addEventListener('click', pickFolder);
 $('folder-refresh').addEventListener('click', () => { if (dirHandle) listFolder(); });
 
 // Depois de Salvar/Salvar como: se o arquivo gravado está na pasta aberta (dirHandle.resolve), liga a aba a ele e relê a lista.
-async function linkSavedToFolder(tab, handle) {
+async function linkSavedToFolder(tab, handle, isCurrent = () => true) {
   if (!dirHandle || !handle || typeof dirHandle.resolve !== 'function') return;
   let path = null;
   try { path = await dirHandle.resolve(handle); } catch { /* sem resolve: a lista só muda ao atualizar */ }
+  if (!isCurrent()) return;
   const name = Array.isArray(path)&&path.length?path.join('/'):null;
   if (name === null) {
     if (tab.rt.folderOf === dirHandle) { tab.rt.folderOf = null; tab.rt.folderName = null; } // gravou em outro lugar: a aba deixa a pasta
@@ -2322,6 +2323,7 @@ function renameTab() {
   if (next === null) return;
   const r = model.rename(tab.id, next);
   if (!r.ok) { say(`fileRename_${r.error}`, { name: r.name || next }, true); return; }
+  tab.rt.saveGuard?.invalidate();
   tab.rt.handle = null; // o arquivo no disco não é renomeado: o próximo Salvar pergunta onde gravar
   renderFiles();
   persistSoon();
@@ -2337,19 +2339,25 @@ async function saveFile(as) {
   if (!tab) return;
   syncActive();
   const text = tab.text;
+  const guard = tab.rt.saveGuard ??= createProjectSaveGuard();
+  const token = guard.begin();
+  const current = () => guard.isCurrent(token) && model.get(tab.id) === tab;
   pickerOpen++;
   try {
     const handle = await saveProject(text, tab.name, as ? null : (tab.rt.handle || null), { types: saveTypes(extensionOf(tab.name)), mime: 'text/plain;charset=utf-8' });
+    if (!current()) return;
     tab.savedText = text;
     if (handle) {
       tab.rt.handle = handle;
       if (handle.name && handle.name !== tab.name) model.rename(tab.id, handle.name); // nome escolhido no seletor (se válido e único)
     }
-    await linkSavedToFolder(tab, handle);
+    await linkSavedToFolder(tab, handle, current);
+    if (!current()) return;
     renderFiles();
     persistSoon();
     say(handle ? 'fileSaved' : 'fileDownloaded', { name: tab.name });
   } catch (e) {
+    if (!current()) return;
     if (e && e.name === 'AbortError') return;
     tab.rt.handle = null;
     say('fileSaveError', { name: tab.name }, true);

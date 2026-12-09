@@ -5,7 +5,7 @@
 export const PHONE_QUERY = '(max-width: 900px)';
 // Four tabs, like EEVL Scripts' bar (Editor, Console, Workspace, Figures): the inspector is a sheet over the schematic, not a tab.
 const VIEWS = ['canvas', 'parts', 'netlist', 'op'];
-const SECONDARY = ['act-redo', 'act-mirror', 'act-flip-v', 'act-zoom-out', 'act-zoom-in', 'act-example'];
+const SECONDARY = ['act-undo', 'act-redo', 'act-example'];
 
 /** Options let other apps (Fast Sim) reuse the pattern with their own ids: secondary = ids moved into the popover, runButton = id clicked by the menu's run item, views = the bottom-tab targets, runView = the view shown after Run. */
 export function initMobile({layout, view, secondary = SECONDARY, runButton = 'run-op', views = VIEWS, runView = 'op'}) {
@@ -13,10 +13,9 @@ export function initMobile({layout, view, secondary = SECONDARY, runButton = 'ru
   const mq = matchMedia(PHONE_QUERY);
   const tabs = [...document.querySelectorAll('.ce-tab')];
   const menu = {box: $('ce-menu'), btn: $('ce-menu-btn'), pop: $('ce-menu-pop')};
-  const prefs = $('ce-prefs'), header = document.querySelector('.ce-top'), toolbar = document.querySelector('.ce-toolbar');
+  const header = document.querySelector('.ce-top'), toolbar = document.querySelector('.ce-toolbar');
   // Secondary tools move into the ⋯ popover on phones (EEVL Scripts' ordering rule: essentials stay in the bar, the rest in the menu).
   const homes = secondary.filter((id) => $(id)).map((id) => { const b = $(id), slot = document.createComment(id); b.before(slot); return {b, slot}; });
-  const prefsSlot = document.createComment('prefs'); prefs.before(prefsSlot);
 
   const isOpen = () => menu.box.classList.contains('is-open');
   function closeMenu(restoreFocus) {
@@ -24,11 +23,12 @@ export function initMobile({layout, view, secondary = SECONDARY, runButton = 'ru
     menu.box.classList.remove('is-open'); menu.btn.setAttribute('aria-expanded', 'false');
     if (restoreFocus) menu.btn.focus();
   }
-  const items = () => [...menu.pop.querySelectorAll('button:not(:disabled), select:not(:disabled)')].filter((x) => x.getClientRects().length > 0);
+  const items = () => [...menu.pop.querySelectorAll('button:not(:disabled), select:not(:disabled), summary:not([aria-disabled="true"])')].filter((x) => x.getClientRects().length > 0);
   function openMenu() {
     const r = menu.btn.getBoundingClientRect();
     menu.pop.style.top = `${Math.round(r.bottom + 4)}px`;
-    menu.pop.style.right = `${Math.max(8, Math.round(document.documentElement.clientWidth - r.right))}px`;
+    menu.pop.style.left = `${Math.max(8, Math.min(Math.round(r.left), document.documentElement.clientWidth - 248))}px`;
+    menu.pop.style.right = 'auto';
     menu.box.classList.add('is-open'); menu.btn.setAttribute('aria-expanded', 'true');
     items()[0]?.focus();
   }
@@ -53,14 +53,15 @@ export function initMobile({layout, view, secondary = SECONDARY, runButton = 'ru
     if (mq.matches) {
       const run = $('menu-run-op');
       for (const {b} of homes) if (b.parentNode !== menu.pop) menu.pop.insertBefore(b, run);
-      if (prefs.parentNode !== menu.pop) menu.pop.append(prefs);
     } else {
       for (const {b, slot} of homes) if (b.parentNode !== slot.parentNode) slot.after(b);
-      if (prefs.parentNode !== prefsSlot.parentNode) prefsSlot.after(prefs);
       closeMenu(false);
     }
     menu.btn.hidden = false;
+    toolbar.dataset.placing = String(view.getTool() === 'insert');
   }
+  const syncPlacement = () => { toolbar.dataset.placing = String(view.getTool() === 'insert'); };
+  view.subscribeEditing(syncPlacement);
 
   let current = 'canvas';
   function showPanel(name, {focus = false} = {}) {

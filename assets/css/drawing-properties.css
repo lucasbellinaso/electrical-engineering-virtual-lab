@@ -23,6 +23,9 @@
 
 
 .eev-drawing-sample-button{width:48px;height:36px;border:1px solid var(--line);border-radius:5px;background:var(--paper);color:var(--ink);cursor:pointer}
+[data-property=cornerRadius] .eev-property-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+[data-property=cornerRadius] .eev-drawing-sample-button{width:100%;min-width:0}
+[data-property=cornerRadius] .eev-property-sample{max-width:100%}
 .eev-property-sample{display:block;width:40px;height:24px;margin:auto}
 .eev-property-preview .eev-property-sample{width:32px;height:20px}
 .eev-drawing-properties .eev-drawing-line-button{display:inline-flex;align-items:center;justify-content:center}

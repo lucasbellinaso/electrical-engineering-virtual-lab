@@ -77,3 +77,34 @@ test('createDocTabs: a page-driven restore does not mark the project modified; c
   tabs.markDirty(); assert.equal(tabs.list()[1].dirty, true);
   tabs.close(tabs.list()[1].id); assert.equal(tabs.count, 2, 'declined');
 });
+
+test('tabs preserve independent view state and duplicate without sharing a file handle', () => {
+  const mk=fakeDom(),host=mk(); let live={value:'first'}, guide={areas:[{x:10}]};
+  const tabs=createDocTabs({host,tr:(k)=>k,capture:()=>structuredClone(live),restore:(s)=>{live=structuredClone(s);},isPristine:()=>false});
+  tabs.setAuxiliaryState({capture:()=>structuredClone(guide),restore:(s)=>{guide=structuredClone(s);}});
+  const first=tabs.activeId;tabs.setActiveName('First');tabs.setFileHandle({name:'first.json'});
+  assert.equal(tabs.duplicate().ok,true);const copy=tabs.activeId;
+  assert.equal(tabs.activeName,'First (2)');assert.equal(tabs.fileHandle,null);assert.equal(tabs.list().find((t)=>t.id===copy).dirty,true);
+  guide.areas[0].x=30;live.value='copy';tabs.switchTo(first);
+  assert.equal(guide.areas[0].x,10);assert.equal(live.value,'first');assert.equal(tabs.fileHandle.name,'first.json');
+  tabs.switchTo(copy);assert.equal(guide.areas[0].x,30);assert.equal(live.value,'copy');
+  const failed=tabs.open({name:'bad',load:()=>({ok:false})});assert.equal(failed.ok,false);assert.equal(guide.areas[0].x,30);
+  tabs.open({name:'new',reusePristine:false,load:()=>({ok:true})});assert.equal(guide,null);
+});
+
+test('opening another project in a reused pristine tab clears its previous file handle', () => {
+  const mk=fakeDom(),host=mk();let live={value:'first'};
+  const tabs=createDocTabs({host,tr:(k)=>k,capture:()=>structuredClone(live),restore:(s)=>{live=structuredClone(s);},isPristine:()=>true});
+  const oldHandle={name:'old.cir'};tabs.setFileHandle(oldHandle);
+  assert.equal(tabs.open({name:'bad',load:()=>({ok:false})}).ok,false);assert.equal(tabs.fileHandle,oldHandle);
+  assert.equal(tabs.open({name:'new',load:()=>({ok:true})}).ok,true);assert.equal(tabs.fileHandle,null);
+});
+
+test('tab ordering and close others preserve a modified tab when closing is cancelled', async () => {
+  const mk=fakeDom(),host=mk();let live={value:'first'},decision='cancel';
+  const tabs=createDocTabs({host,tr:k=>k,capture:()=>structuredClone(live),restore:s=>{live=structuredClone(s);},isPristine:()=>false,requestClose:async()=>decision});
+  const first=tabs.activeId;tabs.markDirty();tabs.open({name:'second',load:()=>({ok:true})});const second=tabs.activeId;
+  assert.equal(tabs.move(first,1),true);assert.deepEqual(tabs.list().map(t=>t.id),[second,first]);
+  await tabs.closeOthers(second);assert.equal(tabs.count,2);
+  decision='discard';await tabs.closeOthers(second);assert.equal(tabs.count,1);assert.equal(tabs.activeId,second);
+});

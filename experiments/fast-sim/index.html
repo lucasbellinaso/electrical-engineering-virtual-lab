@@ -8,11 +8,11 @@
 <title>EEVL Fast Sim (experimental)</title>
 <link rel="icon" href="../../logoEEVL.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../../assets/css/main.css">
-<link rel="stylesheet" href="../../assets/css/bottom-tabs.css?v=1.1.152">
-<link rel="stylesheet" href="../../assets/css/editor-shell.css?v=1.1.152">
-<link rel="stylesheet" href="fast-sim.css?v=1.1.152">
-<link rel="stylesheet" href="../../assets/css/drawing-properties.css?v=1.1.152">
-<link rel="stylesheet" href="../../assets/css/canvas-workspace.css?v=1.1.152">
+<link rel="stylesheet" href="../../assets/css/bottom-tabs.css?v=1.1.172">
+<link rel="stylesheet" href="../../assets/css/editor-shell.css?v=1.1.172">
+<link rel="stylesheet" href="fast-sim.css?v=1.1.172">
+<link rel="stylesheet" href="../../assets/css/drawing-properties.css?v=1.1.172">
+<link rel="stylesheet" href="../../assets/css/canvas-workspace.css?v=1.1.172">
 </head>
 <body class="ce fs">
 <a class="skip" href="#canvas" data-m="skip">Ir para o editor</a>
@@ -103,9 +103,7 @@
       <span class="ce-sep" aria-hidden="true"></span>
       <span id="canvas-actions"></span>
       <span class="ce-sep" aria-hidden="true"></span>
-      <button type="button" class="ce-btn ce-icon-btn" id="tool-probe" aria-pressed="false" data-m="tb.probe" data-m-tip="tb.probeTip" data-icon="probe"></button>
-      <button type="button" class="ce-btn ce-icon-btn fs-split-main" id="sim-config" aria-haspopup="dialog" aria-controls="sim-dialog" data-m="tb.simConfig" data-m-tip="tb.simConfigTip" data-icon="sim-tran"></button>
-      <button type="button" class="ce-btn ce-icon-btn fs-split-arrow" id="sim-type-btn" aria-haspopup="menu" aria-expanded="false" data-m="tb.simType" data-m-tip="tb.simTypeTip" data-icon="chevron-down"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="sim-config" aria-haspopup="dialog" aria-controls="sim-dialog" data-m="tb.simConfig" data-m-tip="tb.simConfigTip" data-icon="sim-tran"></button>
       <button type="button" class="ce-btn ce-icon-btn ce-run" id="run-sim" aria-keyshortcuts="F5 Control+Enter" data-m="tb.run" data-m-tip="tb.runTip" data-icon="play"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="pause-sim" hidden aria-pressed="false" data-m="tb.pause" data-m-tip="tb.pauseTip" data-icon="pause"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="stop-sim" hidden data-m="tb.stop" data-m-tip="tb.stopTip" data-icon="stop"></button>
@@ -157,7 +155,7 @@
     <div id="sim-fields"></div>
     <p class="ce-hint" data-m="sim.hint">O passo deve ser muito menor que o período de chaveamento.</p>
   </div>
-  <div class="ce-win-foot"><button type="button" class="ce-btn ce-primary" id="sim-go" data-m="tb.run">Simular</button> <button type="button" class="ce-btn" id="sim-done" data-m="sim.close">Fechar</button></div>
+  <div class="ce-win-foot"><button type="button" class="ce-btn" id="sim-done" data-m="sim.close">Fechar</button></div>
 </dialog>
 <nav class="ce-nav ui-tabbar" role="tablist" data-m-aria="navLabel" aria-label="Painéis do editor">
   <button type="button" role="tab" id="tab-canvas" class="ce-tab ui-tab" data-target="canvas" aria-selected="true" aria-controls="canvas"><span data-m="navCanvas">Diagrama</span></button>
@@ -167,6 +165,6 @@
   <button type="button" role="tab" id="tab-console" class="ce-tab ui-tab" data-target="console" aria-selected="false" aria-controls="panel-console" tabindex="-1"><span data-m="navConsole">Console</span></button>
 </nav>
 <footer class="ce-foot"><span data-m="footer">Simulador rápido de sistemas chaveados (experimental).</span></footer>
-<script type="module" src="app.js?v=1.1.152"></script>
+<script type="module" src="app.js?v=1.1.172"></script>
 </body>
 </html>

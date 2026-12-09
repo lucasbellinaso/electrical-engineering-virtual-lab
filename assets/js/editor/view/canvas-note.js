@@ -1,5 +1,5 @@
 // Persistent notes use the same math syntax and vector outlines as scientific figures.
-import {DRAWING_FONT_FAMILIES} from '../drawing.js?v=1.1.152';
+import {DRAWING_FONT_FAMILIES} from '../drawing.js?v=1.1.172';
 import {splitMathText} from '../../graphics/math-text.js';
 import {renderLatexSvg} from '../../graphics/latex-svg.js';
 

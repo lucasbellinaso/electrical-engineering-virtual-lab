@@ -45,6 +45,8 @@ export const ICON_PATHS = {
   'flip-vertical': 'M3 12h3M10 12h4M18 12h3M17 9 7 4v5ZM17 15 7 20v-5Z',
   'zoom-out': 'M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15ZM16 16l5 5M7.5 10.5h6',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
+  ruler: 'M3 14 14 3l7 7-11 11-7-7ZM7 13l2 2m1-5 2 2m1-5 2 2m1-5 2 2',
+  plus: 'M12 4v16M4 12h16',
   properties: 'M4 7h9M17 7h3M13 4.5v5M17 4.5v5M4 17h3M11 17h9M7 14.5v5M11 14.5v5',
   'zoom-in': 'M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15ZM16 16l5 5M7.5 10.5h6M10.5 7.5v6',
   fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',

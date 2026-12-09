@@ -1,11 +1,11 @@
 import {COLORS} from '../../annotations/core.js?v=1.1.87';
-import {DRAWING_FONT_FAMILIES} from '../drawing.js?v=1.1.152';
-import {strokeIcon} from '../../ui/icons.js?v=1.1.152';
+import {DRAWING_FONT_FAMILIES} from '../drawing.js?v=1.1.172';
+import {strokeIcon} from '../../ui/icons.js?v=1.1.172';
 
 const WORDS = {
-  'pt-BR': {properties:'Propriedades do desenho', color:'Cor do traço', fill:'Preenchimento', opacity:'Opacidade', none:'Sem preenchimento', style:'Estilo do traço', width:'Espessura', font:'Fonte', size:'Tamanho do texto', decrease:'Diminuir tamanho', increase:'Aumentar tamanho', solid:'Contínuo', dashed:'Tracejado', dotted:'Pontilhado', arrowStart:'Início da seta', arrowEnd:'Fim da seta', cornerRadius:'Cantos', open:'Aberta', closed:'Fechada', dot:'Ponto', noArrow:'Sem ponta'},
-  en: {properties:'Drawing properties', color:'Stroke color', fill:'Fill', opacity:'Opacity', none:'No fill', style:'Stroke style', width:'Thickness', font:'Font', size:'Text size', decrease:'Decrease size', increase:'Increase size', solid:'Solid', dashed:'Dashed', dotted:'Dotted', arrowStart:'Arrow start', arrowEnd:'Arrow end', cornerRadius:'Corners', open:'Open', closed:'Closed', dot:'Dot', noArrow:'No arrowhead'},
-  es: {properties:'Propiedades del dibujo', color:'Color del trazo', fill:'Relleno', opacity:'Opacidad', none:'Sin relleno', style:'Estilo del trazo', width:'Grosor', font:'Fuente', size:'Tamaño del texto', decrease:'Reducir tamaño', increase:'Aumentar tamaño', solid:'Continuo', dashed:'Discontinuo', dotted:'Punteado', arrowStart:'Inicio de flecha', arrowEnd:'Final de flecha', cornerRadius:'Esquinas', open:'Abierta', closed:'Cerrada', dot:'Punto', noArrow:'Sin punta'},
+  'pt-BR': {properties:'Propriedades do desenho', color:'Cor do traço', fill:'Preenchimento', opacity:'Transparência', opacityLevel:'Opacidade', none:'Sem preenchimento', style:'Estilo do traço', width:'Espessura', font:'Fonte', size:'Tamanho do texto', decrease:'Diminuir tamanho', increase:'Aumentar tamanho', solid:'Contínuo', dashed:'Tracejado', dotted:'Pontilhado', arrowStart:'Início da seta', arrowEnd:'Fim da seta', cornerRadius:'Cantos', open:'Aberta', closed:'Fechada', dot:'Ponto', noArrow:'Sem ponta'},
+  en: {properties:'Drawing properties', color:'Stroke color', fill:'Fill', opacity:'Transparency', opacityLevel:'Opacity', none:'No fill', style:'Stroke style', width:'Thickness', font:'Font', size:'Text size', decrease:'Decrease size', increase:'Increase size', solid:'Solid', dashed:'Dashed', dotted:'Dotted', arrowStart:'Arrow start', arrowEnd:'Arrow end', cornerRadius:'Corners', open:'Open', closed:'Closed', dot:'Dot', noArrow:'No arrowhead'},
+  es: {properties:'Propiedades del dibujo', color:'Color del trazo', fill:'Relleno', opacity:'Transparencia', opacityLevel:'Opacidad', none:'Sin relleno', style:'Estilo del trazo', width:'Grosor', font:'Fuente', size:'Tamaño del texto', decrease:'Reducir tamaño', increase:'Aumentar tamaño', solid:'Continuo', dashed:'Discontinuo', dotted:'Punteado', arrowStart:'Inicio de flecha', arrowEnd:'Final de flecha', cornerRadius:'Esquinas', open:'Abierta', closed:'Cerrada', dot:'Punto', noArrow:'Sin punta'},
 };
 const FONTS = DRAWING_FONT_FAMILIES;
 const SIZES = [8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 72, 96];
@@ -54,7 +54,7 @@ export function mountDrawingProperties(panel, view, {openPanel} = {}) {
     palettes[key] = buttons;
   }
   const opacityRow = field('opacity');
-  const opacityButtons = [0.25, 0.5, 0.75, 1].map((value) => {
+  const opacityButtons = [0.13, 0.25, 0.5, 1].map((value) => {
     const button = document.createElement('button');
     button.type = 'button'; button.className = 'eev-opacity-button'; button.dataset.value = String(value);
     const icon = document.createElement('span'); icon.className = 'eev-opacity-icon';
@@ -77,7 +77,7 @@ export function mountDrawingProperties(panel, view, {openPanel} = {}) {
   styles.prepend(noOutline);
   styleButtons.unshift(noOutline);
   const widths = field('width');
-  const widthButtons = [1, 2, 3, 5, 8].map((width) => {
+  const widthButtons = [1, 2, 4, 6].map((width) => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'eev-drawing-line-button'; b.dataset.value = String(width);
     const line = document.createElement('span'); line.style.borderTopWidth = `${width}px`; b.append(line);
     b.addEventListener('click', () => view.setDrawingProperties({strokeWidth:width})); widths.append(b); return b;
@@ -99,7 +99,7 @@ export function mountDrawingProperties(panel, view, {openPanel} = {}) {
     return svg;
   };
   const optionButtons = {};
-  for (const [key, values] of Object.entries({arrowStart:['none', 'open', 'closed', 'dot'], arrowEnd:['none', 'open', 'closed', 'dot'], cornerRadius:[0, 4, 8, 16, 24]})) {
+  for (const [key, values] of Object.entries({arrowStart:['none', 'open', 'closed', 'dot'], arrowEnd:['none', 'open', 'closed', 'dot'], cornerRadius:[0, 4, 8, 24]})) {
     const row = field(key);
     optionButtons[key] = values.map((value) => {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'eev-drawing-sample-button'; button.dataset.value = String(value);
@@ -130,6 +130,7 @@ export function mountDrawingProperties(panel, view, {openPanel} = {}) {
     button.addEventListener('click', () => view.setDrawingProperties({align:key}));
     alignment.append(button); return button;
   });
+  for (const key of ['style','width','color','cornerRadius','fill','opacity','arrowStart','arrowEnd','font','size','format','align']) container.append(fields[key].el);
   const fontRequest = () => { openPanel?.(); font.focus(); font.scrollIntoView({block:'nearest'}); };
   view.svg.addEventListener('eev-artwork-font-request', fontRequest);
   const sync = () => {
@@ -199,7 +200,7 @@ export function mountDrawingProperties(panel, view, {openPanel} = {}) {
       b.setAttribute('aria-label', b.title);
     }
     for (const b of widthButtons) { b.title = `${words.width} ${b.dataset.value}`; b.setAttribute('aria-label', b.title); }
-    for (const button of opacityButtons) { button.title = `${words.opacity} ${Number(button.dataset.value) * 100}%`; button.setAttribute('aria-label', button.title); }
+    for (const button of opacityButtons) { button.title = `${words.opacity}: ${words.opacityLevel} ${Math.round(Number(button.dataset.value) * 100)}%`; button.setAttribute('aria-label', button.title); }
     for (const [key, buttons] of Object.entries(optionButtons)) for (const b of buttons) {
       const value = b.dataset.value; b.title = `${words[key]}: ${key === 'cornerRadius' ? value : value === 'none' ? words.noArrow : words[value]}`; b.setAttribute('aria-label', b.title);
     }

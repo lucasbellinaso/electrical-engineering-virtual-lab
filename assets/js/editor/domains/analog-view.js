@@ -3,13 +3,13 @@
 // Builds SVG nodes with createElementNS; element names/attributes are checked against the whitelist of
 // schematic/render.js. tscircuit SVG files are only referenced as <image href> resources, never inlined.
 import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbols.js';
-import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.152';
-import {transformVector} from '../document.js?v=1.1.152';
-import {getDescriptor, isParameterActive, symbolImagePath, parseSpiceNumber, formatSpiceNumber, wavePairs, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.152';
-import {vectorElements} from './analog-vector.js?v=1.1.152';
-import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.152';
-import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.152';
-export {canvasNoteBox as noteBox} from '../view/canvas-note.js?v=1.1.152';
+import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.172';
+import {transformVector} from '../document.js?v=1.1.172';
+import {getDescriptor, isParameterActive, symbolImagePath, parseSpiceNumber, formatSpiceNumber, wavePairs, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.172';
+import {vectorElements} from './analog-vector.js?v=1.1.172';
+import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.172';
+import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.172';
+export {canvasNoteBox as noteBox} from '../view/canvas-note.js?v=1.1.172';
 
 const NS = 'http://www.w3.org/2000/svg';
 
