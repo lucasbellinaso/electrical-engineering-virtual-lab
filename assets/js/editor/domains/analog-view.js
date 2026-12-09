@@ -3,10 +3,13 @@
 // Builds SVG nodes with createElementNS; element names/attributes are checked against the whitelist of
 // schematic/render.js. tscircuit SVG files are only referenced as <image href> resources, never inlined.
 import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbols.js';
-import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.139';
-import {transformVector} from '../document.js?v=1.1.139';
-import {getDescriptor, isParameterActive, symbolImagePath, parseSpiceNumber, formatSpiceNumber, wavePairs, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.139';
-import {vectorElements} from './analog-vector.js?v=1.1.139';
+import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.152';
+import {transformVector} from '../document.js?v=1.1.152';
+import {getDescriptor, isParameterActive, symbolImagePath, parseSpiceNumber, formatSpiceNumber, wavePairs, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.152';
+import {vectorElements} from './analog-vector.js?v=1.1.152';
+import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.152';
+import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.152';
+export {canvasNoteBox as noteBox} from '../view/canvas-note.js?v=1.1.152';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -58,7 +61,8 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
   const d = getDescriptor(component.type);
   if (!d) throw new RangeError('Unknown analog type: ' + component.type);
   const g = doc.createElementNS(NS, 'g');
-  if (d.annotation) return noteSymbol(g, component, doc);
+  if (d.annotation) return renderCanvasNote(g, component, doc);
+  if (d.drawing) return renderCanvasDrawing(g, component, doc);
   if (d.symbol.renderer === 'vgnd') return vgndSymbol(g, component, doc);
   if (d.symbol.renderer === 'meter') return meterSymbol(g, component, d, doc);
   if (d.symbol.renderer === 'dep') return depSymbol(g, component, d, doc);
@@ -331,26 +335,6 @@ function netLabelSymbol(g, component, doc) {
   text.textContent = name;
   g.appendChild(text);
   return {node: g, bbox: {x: 0, y: -h / 2, w: w + lead, h}, valueText: '', hideLabel: true};   // the internal id (LBLn) is never drawn
-}
-
-/**
- * Text note: free text with its top-left corner at the component origin. It turns with the component (vertical notes are fine) but is
- * never mirrored. Several lines are allowed (`\n`); the box is an estimate from the font size (average glyph 0.6 em) used for picking.
- */
-export function noteBox(text, size) {
-  const lines = String(text ?? '').split('\n'), longest = Math.max(1, ...lines.map((l) => l.length));
-  return {x: 0, y: 0, w: Math.ceil(longest * size * 0.6 + 8), h: Math.ceil(lines.length * size * 1.25 + 6)};
-}
-function noteSymbol(g, component, doc) {
-  const size = Number(component.params.size) || 16, text = String(component.params.text ?? ''), lines = text.split('\n');
-  const box = noteBox(text, size);
-  const mk = (tag, attrs) => { const n = doc.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
-  const t = mk('text', {x: 4, y: 3 + size, 'font-size': size, fill: 'currentColor', stroke: 'none', class: 'eev-note-text'});
-  if (component.mirror) t.setAttribute('transform', `translate(${box.w / 2} 0) scale(-1 1) translate(${-box.w / 2} 0)`);
-  lines.forEach((ln, i) => { const sp = mk('tspan', {x: 4, dy: i === 0 ? 0 : size * 1.25}); sp.textContent = ln === '' ? ' ' : ln; sp.setAttribute('xml:space', 'preserve'); t.appendChild(sp); });
-  g.appendChild(mk('rect', {x: 0, y: 0, width: box.w, height: box.h, fill: 'none', stroke: 'none', class: 'eev-note-hit', 'pointer-events': 'all'}));
-  g.appendChild(t);
-  return {node: g, bbox: box, valueText: '', hideLabel: true};
 }
 
 /** Hide parameters that belong to a different waveform or BJT model. */

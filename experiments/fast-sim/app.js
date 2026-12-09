@@ -1,30 +1,32 @@
 // EEVL Fast Sim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
 // switched-systems simulator (docs/FAST-SIM.md). The diagram is the generic editor (assets/js/editor/) with the `fastsim` domain; the model
 // is the `eevl-fastsim-model` JSON of section 3. The simulation runs in a module Worker (assets/js/fastsim/sim-worker.js). No eval, no innerHTML.
-import {createDocument, fromJSON, emptyState} from '../../assets/js/editor/document.js?v=1.1.136';
-import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.136';
-import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES} from '../../assets/js/editor/domains/fastsim.js?v=1.1.136';
-import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.136';
-import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.136';
+import {createDocument, fromJSON, emptyState} from '../../assets/js/editor/document.js?v=1.1.152';
+import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.152';
+import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES} from '../../assets/js/editor/domains/fastsim.js?v=1.1.152';
+import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.152';
+import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/view/toolbar.js?v=1.1.152';
+import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.152';
 import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.90';
 import {tranWaveformSpec, acBodeSpec} from '../../assets/js/circuits/analysis-figures.js';
-import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.136';
-import {initDockShell} from '../../assets/js/ui/editor-shell.js?v=1.1.136';
-import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.136';
-import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.136';
-import {createFolderPanel} from '../../assets/js/ui/folder-panel.js?v=1.1.136';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.152';
+import {initDockShell} from '../../assets/js/ui/editor-shell.js?v=1.1.152';
+import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.152';
+import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.152';
+import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage} from '../../assets/js/ui/canvas-workspace.js?v=1.1.152';
+import {createFolderPanel} from '../../assets/js/ui/folder-panel.js?v=1.1.152';
 import {summarizeSignals, signalSeries} from '../../assets/js/fastsim/workspace-summary.js';
-import {createWorkspacePanel} from './workspace-panel.js?v=1.1.136';
-import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.136';
-import {createModelPanel} from './model-panel.js?v=1.1.136';
-import {createCodeEditor} from './code-editor.js?v=1.1.136';
-import {createSubmodelPanel} from './submodel-panel.js?v=1.1.136';
+import {createWorkspacePanel} from './workspace-panel.js?v=1.1.152';
+import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.152';
+import {createModelPanel} from './model-panel.js?v=1.1.152';
+import {createCodeEditor} from './code-editor.js?v=1.1.152';
+import {createSubmodelPanel} from './submodel-panel.js?v=1.1.152';
 import {createFastsimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {flattenModel} from '../../assets/js/fastsim/model.js';
-import {createProbeLayer, netRef, netOfRef, freeName} from './probe-layer.js?v=1.1.136';
-import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.136';
-import {EXAMPLES, fetchExample} from './examples.js?v=1.1.136';
-import {parseModelText, printModelText, mergeTextIntoModel} from '../../assets/js/fastsim/text-model.js?v=1.1.136';
+import {createProbeLayer, netRef, netOfRef, freeName} from './probe-layer.js?v=1.1.152';
+import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.152';
+import {EXAMPLES, fetchExample} from './examples.js?v=1.1.152';
+import {parseModelText, printModelText, mergeTextIntoModel} from '../../assets/js/fastsim/text-model.js?v=1.1.152';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const WORKER_URL = new URL('../../assets/js/fastsim/sim-worker.js', import.meta.url);
@@ -50,6 +52,7 @@ function resolveLanguage() {
   const b = (navigator.language || 'en').toLowerCase();
   return b.startsWith('pt') ? 'pt-BR' : b.startsWith('es') ? 'es' : 'en';
 }
+let drawingToolbar, workspaceToolbar;
 function translateStatic() {
   document.documentElement.lang = lang;
   document.title = tr('pageTitle');
@@ -61,6 +64,8 @@ function translateStatic() {
   for (const n of document.querySelectorAll('[data-m-title]')) n.title = tr(n.dataset.mTitle);
   for (const n of document.querySelectorAll('[data-m-ph]')) n.placeholder = tr(n.dataset.mPh);
   for (const n of document.querySelectorAll('[data-m-aria]')) n.setAttribute('aria-label', tr(n.dataset.mAria));
+  drawingToolbar?.refreshLabels(lang);
+  workspaceToolbar?.refreshLabels();
   const list = $('#help-list'); list.replaceChildren();
   for (let i = 1; i <= 6; i++) list.append(el('li', {}, tr('help.' + i)));
 }
@@ -75,8 +80,18 @@ let view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0,
 
 // Project tabs (assets/js/ui/doc-tabs.js): each open project keeps a snapshot of its model; the bar shows with two or more.
 const projectTabs = createDocTabs({host: document.getElementById('doc-tabs'), tr,
-  capture: () => structuredClone(buildModel()),
-  restore: (m) => { loadModel(structuredClone(m), tr('file.openUndo')); },
+  alwaysShow:true, onNew:newModelAction,
+  requestClose:(name) => confirmCanvasClose(name, lang), save:saveModelFile,
+  capture: () => ({model:structuredClone(buildModel()), path:[...path], history:stack.captureSession(), viewport:view.getViewBox(), selection:view.getSelection(), script, textDraft:textEditor?.getText(), textDirty}),
+  restore: (snap) => {
+    loadModel(structuredClone(snap.model), tr('file.openUndo'));
+    path = [...snap.path];
+    if (path.length) showContext(tr('file.openUndo'));
+    stack.restoreSession(snap.history);
+    view.setViewBox(snap.viewport); view.setSelection(snap.selection);
+    script = snap.script; showScript();
+    textEditor?.setText(snap.textDraft ?? ''); textDirty = snap.textDirty;
+  },
   isPristine: () => !path.length && !doc.state.components.length && !model.netlist && !textDirty});
 const typeLabel = (name) => { const s = tr('type.' + name); return s === 'type.' + name ? registry.getType(name).label : s; };
 const defaultParams = (d) => Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]));
@@ -158,7 +173,8 @@ function setProbeMode(on) {
   if (on) view.setTool('select');
   probeMode = on;
   $('#tool-probe').setAttribute('aria-pressed', String(on)); view.svg.classList.toggle('fs-probing', on);
-  if (on) { $('#tool-select').setAttribute('aria-pressed', 'false'); say(tr('probe.hint')); }
+  $('#tool-select').setAttribute('aria-pressed', String(!on && view.getTool() === 'select'));
+  if (on) say(tr('probe.hint'));
 }
 function removeProbe(name) {
   model.probes = probeList().filter((p) => p.name !== name);
@@ -175,7 +191,6 @@ function toggleProbeAt(netId) {
   const p = {net: ref, name: freeName(net, list)};
   model.probes = [...list, p]; probeLayer.redraw(); say(tr('probe.added', {name: p.name, net: ref}));
 }
-const syncHistory = () => { $('#act-undo').disabled = !stack.canUndo; $('#act-redo').disabled = !stack.canRedo; };
 
 // ---------- status, console ----------
 const say = (text) => { $('#run-status').textContent = text; };
@@ -380,7 +395,7 @@ function loadModel(m, undoLabel) {
   model = {...m, submodels: subs, scripts: {...m.scripts}, simulation: {...m.simulation}};
   path = [];
   stack.applyState(loaded ? loaded.state : emptyState(FASTSIM_DOMAIN_ID), undoLabel);
-  stack.clearHistory(); syncHistory();
+  stack.clearHistory();
   modelPanel.setModel(model); showSimFields();
   codeEditor?.setText(model.scripts[script] ?? '');
   buildPalette(); renderCrumb(); subPanel?.refresh(); probeLayer?.redraw();
@@ -404,7 +419,7 @@ function showContext(label) {
   const c = ctxModel(); if (path.length) normalizeSub(c);
   const loaded = c.diagram ? fromJSON(c.diagram, registry) : null;
   stack.applyState(loaded ? loaded.state : emptyState(FASTSIM_DOMAIN_ID), label);
-  stack.clearHistory(); syncHistory();
+  stack.clearHistory();
   modelPanel.setModel(c);
   codeEditor?.setText(c.scripts?.[script] ?? '');
   buildPalette(); renderCrumb(); subPanel.refresh(); view.fit(); view.svg.focus({preventScroll: true});
@@ -461,7 +476,7 @@ function submodelFromSelection(key) {
     model.submodels = next;
     stack.applyState(fromJSON(r.diagram, registry).state, tr('sub.extractUndo', {name: key}));
     c.diagram = r.diagram;
-    buildPalette(); subPanel.refresh(); syncHistory();
+    buildPalette(); subPanel.refresh();
     say(tr('sub.extracted', {name: key, id: r.instanceId, n: ids.length}));
   } catch (e) { registry.setSubmodels(model.submodels); subPanel.error(String(e?.message ?? e)); }
 }
@@ -493,6 +508,9 @@ function download(name, mime, text) {
 function saveModelFile() {
   const m = buildModel(), name = fileStem(m) + '.json';
   download(name, 'application/json', JSON.stringify(m, null, 1) + '\n'); say(tr('file.saved', {name}));
+  projectTabs.markClean();
+  projectTabs.setActiveName(fileStem(m));
+  return true;
 }
 /** Opens model text (JSON or .evlm) in a new project tab (an untouched empty tab is reused). Returns {ok, message?}. */
 function openModelText(text, name, tabName) {
@@ -525,7 +543,7 @@ function openModelTextHere(text, name) {
   say(tr('file.opened', {name})); log(tr('file.opened', {name}));
   return {ok: true};
 }
-function newModelAction() { projectTabs.open({name: tr('tabs.untitled'), load: () => { loadModel(newModel(), tr('file.newUndo')); return {ok: true}; }}); say(tr('file.newDone')); }
+function newModelAction() { projectTabs.open({name: tr('tabs.untitled'), reusePristine:false, load: () => { loadModel(newModel(), tr('file.newUndo')); return {ok: true}; }}); say(tr('file.newDone')); }
 function fillExamples() {
   const sel = $('#example-select');
   sel.replaceChildren(el('option', {value: ''}, tr('tb.examples')), ...EXAMPLES.map((e) => el('option', {value: e.id}, tr('example.name.' + e.id))));
@@ -942,6 +960,11 @@ async function boot() {
       const has = probeList().some((p) => netOfRef(p.net, doc)?.id === net.id);
       return [{id: 'fs-probe', label: tr(has ? 'probe.menuRemove' : 'probe.menu'), run: () => toggleProbeAt(net.id)}];
     }});
+  mountCanvasToolbar($('#canvas-actions'), {view});
+  drawingToolbar = mountDrawingToolbar($('#tool-drawing'), $('#tool-text'), view, {onImage: () => pickCanvasImage(view, lang)});
+  workspaceToolbar = mountCanvasWorkspace({view, getLang:() => lang, getName:() => fileStem(buildModel()), onNew:newModelAction, onError:(error) => say(error.message)});
+  projectTabs.setActiveName(tr('tabs.untitled'));
+  translateStatic();
   probeLayer = createProbeLayer({svg: view.svg, doc, getProbes: probeList, onRemove: removeProbe, title: (name) => tr('probe.aria', {name})});
   view.svg.addEventListener('pointerdown', (e) => {
     if (!probeMode || e.button !== 0 || e.target.closest?.('.fs-probe')) return;
@@ -950,29 +973,29 @@ async function boot() {
     if (hit) toggleProbeAt(hit.netId); else say(tr('probe.hint'));
   }, true);
   view.svg.addEventListener('eev-tool', syncToolButtons);
-  mobile = initMobile({layout: $('#ce-layout'), view, secondary: ['act-new', 'act-open-file', 'act-save-file', 'example-select', 'act-mirror', 'act-zoom-out', 'act-zoom-in'], runButton: 'run-sim',
+  mobile = initMobile({layout: $('#ce-layout'), view, secondary: ['act-redo', 'act-mirror', 'act-flip-v', 'act-zoom-out', 'act-zoom-in'], runButton: 'run-sim',
     views: ['canvas', 'parts', 'model', 'ws', 'console'], runView: 'ws'});
   mountInspector();
   shell = initFastSimShell();
-  buildPalette(); syncHistory();
+  buildPalette();
 
-  modelPanel = createModelPanel({host: $('#pane-model'), tr, onChange: () => {}});
+  modelPanel = createModelPanel({host: $('#pane-model'), tr, onChange: () => projectTabs.markDirty()});
   subPanel = createSubmodelPanel({host: $('#pane-model'), tr, getSubs: () => model.submodels, getPath: () => path, getContext: ctxModel, getDiagram: () => doc.toJSON(),
     actions: {create: createSubmodel, fromSelection: submodelFromSelection, open: openSub, openSelected, rename: renameSub, remove: deleteSub, users: (k) => submodelUsers(model, k)}});
   renderCrumb();
   showSimFields();
   initTabs('edit', $('[data-tabs=edit]'), (t) => { if (t.id === 'tab-scripts') codeEditor?.refresh(); if (t.id === 'tab-text') { if (!textDirty && !path.length) { try { textEditor.setText(printModelText(buildModel(), printOpts())); } catch (e) { say(String(e?.message ?? e)); } } textEditor.refresh?.(); } });
   initTabs('scripts', $('[data-tabs=scripts]'), (t) => selectScript(t.dataset.script));
-  codeEditor = await createCodeEditor({host: $('#script-host'), label: tr('script.init'), text: model.scripts.init, onChange: () => { ctxModel().scripts[script] = codeEditor.getText(); }});
+  codeEditor = await createCodeEditor({host: $('#script-host'), label: tr('script.init'), text: model.scripts.init, onChange: () => { ctxModel().scripts[script] = codeEditor.getText(); projectTabs.markDirty(); }});
   showScript();
-  textEditor = await createCodeEditor({host: $('#text-host'), label: tr('text.label'), text: '', onChange: () => { textDirty = true; textConfirm = null; }});
+  textEditor = await createCodeEditor({host: $('#text-host'), label: tr('text.label'), text: '', onChange: () => { textDirty = true; textConfirm = null; projectTabs.markDirty(); }});
   refreshTextState();
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-fast-sim-figures'});
   wsPanel = createWorkspacePanel({body: $('#ws-body'), table: $('#ws-table'), empty: $('#ws-empty'), newFig: $('#ws-newfig'), tr, getLang: () => lang, onPlot: plotSignals});
   folder = createFolderPanel({host: $('#folder-body'), tr, extensions: ['.json', '.evlm'], getLang: () => lang, dbName: 'eevl-fast-sim', onOpen: (text, name) => openModelText(text, name), getSave: saveText4Folder});
 
   $('#palette-search').addEventListener('input', filterPalette); $('#cats-toggle').addEventListener('click', toggleAllCats);
-  stack.subscribe(syncHistory); stack.subscribe(() => probeLayer.redraw()); stack.subscribe(() => projectTabs.markDirty());
+  stack.subscribe(() => probeLayer.redraw()); stack.subscribe(() => projectTabs.markDirty());
   stack.subscribe(() => subPanel.renderExternal());
   view.svg.addEventListener('dblclick', () => {
     if (selectedKeys.length !== 1) return;
@@ -988,8 +1011,6 @@ async function boot() {
   on('#pause-sim', togglePause); on('#sim-config', openSimDialog); on('#sim-type-btn', toggleTypeMenu); on('#sim-close', () => $('#sim-dialog').close()); on('#sim-done', () => $('#sim-dialog').close()); on('#sim-go', () => { $('#sim-dialog').close(); runSimulation(); });
   $('#sim-config').addEventListener('contextmenu', (e) => { e.preventDefault(); openSimDialog(); });
   on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));
-  on('#act-undo', () => view.undo()); on('#act-redo', () => view.redo()); on('#act-rotate', () => view.rotate()); on('#act-mirror', () => view.mirror());
-  on('#act-delete', () => view.remove()); on('#act-zoom-in', () => view.zoomBy(1.25)); on('#act-zoom-out', () => view.zoomBy(1 / 1.25)); on('#act-fit', () => view.fit());
   on('#act-new', newModelAction); on('#act-save-file', saveModelFile); on('#act-open-file', () => $('#file-input').click());
   on('#text-generate', generateText); on('#text-apply', applyText); on('#text-save', saveText);
   on('#run-sim', runSimulation); on('#stop-sim', stopSimulation); on('#console-clear', () => $('#console-out').replaceChildren()); on('#console-copy', copyConsole);

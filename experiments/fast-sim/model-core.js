@@ -2,7 +2,7 @@
 // value parsing (numbers and number[][] matrices) and the payload posted to the simulation Worker.
 export const MODEL_FORMAT = 'eevl-fastsim-model';
 export const MODEL_VERSION = 1;
-export const MAX_FILE_BYTES = 8 * 1024 * 1024;
+export const MAX_FILE_BYTES = 24 * 1024 * 1024;
 export const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export const DEFAULT_SIM = Object.freeze({tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, autoDecimation: false, eventQuant: 1 / 64, integration: 'tustin'});
 /** Simulation settings, their validation limits and whether they must be integers. */

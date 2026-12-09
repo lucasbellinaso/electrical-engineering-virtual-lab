@@ -1,4 +1,4 @@
-// Project tabs of the editor pages (Fast Sim, circuit editor): like the file tabs of the EEVL Scripts, the bar shows only when more than one project is open.
+// Project tabs for Canvas workspaces; alwaysShow keeps the initial tab and New control visible.
 // Pure bookkeeping + a small DOM bar; the page supplies `capture()` (snapshot of the live project) and `restore(snapshot)`.
 // No innerHTML: every label goes through textContent.
 
@@ -13,15 +13,15 @@ export function uniqueTabName(name, taken) {
 }
 
 /**
- * createDocTabs({host, tr, capture, restore, isPristine, confirmClose, max})
- *  host: element that receives the bar (hidden with a single tab).
+ * createDocTabs({host, tr, capture, restore, isPristine, confirmClose, requestClose, save, alwaysShow, onNew, max})
+ *  host: element that receives the bar (hidden with a single tab unless alwaysShow).
  *  tr(key, params): needs keys `tabs.label`, `tabs.close`, `tabs.closeAsk`, `tabs.full`, `tabs.modified`.
  *  capture() -> snapshot (any structured-clonable value); restore(snapshot) throws on failure.
  *  isPristine() -> true when the live project is an untouched empty one (an open request then reuses the tab).
  * API: open({name, load}) -> result of load(); a failed load (throws, or returns {ok:false}) leaves the previous project untouched.
  *      markDirty(), markClean(), setActiveName(name), list(), activeId, refreshLabels(), switchTo(id), close(id).
  */
-export function createDocTabs({host, tr, capture, restore, isPristine = () => false, confirmClose = (msg) => (typeof globalThis.confirm === 'function' ? globalThis.confirm(msg) : true), max = MAX_DOC_TABS, onChange = () => {}}) {
+export function createDocTabs({host, tr, capture, restore, isPristine = () => false, confirmClose = (msg) => (typeof globalThis.confirm === 'function' ? globalThis.confirm(msg) : true), requestClose, save, alwaysShow = false, onNew, max = MAX_DOC_TABS, onChange = () => {}}) {
   let seq = 0, quiet = 0;   // quiet: page-driven changes (restore/load) must not mark the project modified
   const quietly = (fn) => { quiet++; try { return fn(); } finally { quiet--; } };
   const tabs = [{id: ++seq, name: 'model', snapshot: null, dirty: false}];
@@ -30,7 +30,7 @@ export function createDocTabs({host, tr, capture, restore, isPristine = () => fa
   host.append(bar);
 
   function render() {
-    bar.hidden = tabs.length < 2;
+    bar.hidden = !alwaysShow && tabs.length < 2;
     bar.setAttribute('aria-label', tr('tabs.label'));
     bar.replaceChildren();
     for (const t of tabs) {
@@ -49,6 +49,13 @@ export function createDocTabs({host, tr, capture, restore, isPristine = () => fa
       x.addEventListener('click', () => close(t.id));
       wrap.append(b, x); bar.append(wrap);
     }
+    if (onNew) {
+      const add = document.createElement('button');
+      add.type = 'button'; add.className = 'eev-tab-x'; add.textContent = '+';
+      add.setAttribute('aria-label', tr('tabs.new'));
+      add.title = tr('tabs.new'); add.addEventListener('click', onNew);
+      bar.append(add);
+    }
     bar.querySelector('.is-active')?.scrollIntoView?.({block: 'nearest', inline: 'nearest'});
     onChange();
   }
@@ -62,8 +69,8 @@ export function createDocTabs({host, tr, capture, restore, isPristine = () => fa
     try { quietly(() => restore(t.snapshot)); } catch (e) { active = prev; try { quietly(() => restore(prev.snapshot)); } catch { /* keep the page as it is */ } render(); throw e; }
     render();
   }
-  function open({name, load}) {
-    const reuse = isPristine();
+  function open({name, load, reusePristine = true}) {
+    const reuse = reusePristine && isPristine();
     if (!reuse && tabs.length >= max) { const r = {ok: false, message: tr('tabs.full', {max})}; return r; }
     const prev = active;
     let tab = active;
@@ -82,8 +89,32 @@ export function createDocTabs({host, tr, capture, restore, isPristine = () => fa
   }
   function close(id) {
     const t = tabs.find((q) => q.id === id);
-    if (!t || tabs.length < 2) return;
+    if (!t || (tabs.length < 2 && !onNew)) return;
+    if (t.dirty && requestClose) return closeAfterDecision(t);
     if (t.dirty && !confirmClose(tr('tabs.closeAsk', {name: t.name}))) return;
+    removeTab(t);
+  }
+  let closing = false;
+  async function closeAfterDecision(t) {
+    if (closing) return;
+    closing = true;
+    try {
+      const decision = await requestClose(t.name);
+      if (decision === 'cancel') return;
+      if (decision === 'save') {
+        switchTo(t.id);
+        if (await save?.() === false) return;
+      }
+      if (decision === 'save' || decision === 'discard') removeTab(t);
+    } finally { closing = false; }
+  }
+  function removeTab(t) {
+    if (!tabs.includes(t)) return;
+    if (tabs.length < 2) {
+      if (!onNew) return;
+      quietly(onNew);
+      if (tabs.length < 2) return;
+    }
     const i = tabs.indexOf(t);
     if (t === active) {
       const next = tabs[i + 1] ?? tabs[i - 1];

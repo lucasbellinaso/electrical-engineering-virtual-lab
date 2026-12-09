@@ -30,7 +30,7 @@ header-list = header-item { "," header-item } ;
 header-item = ident                                (* porta, elétrica por padrão *)
             | ident "=" literal ;                  (* parâmetro com padrão: igual a uma linha de `parameters` *)
 item        = prop | ports | constants | parameters | states | script | netlist
-            | simulation | layout | external | model ;      (* `model` interno = submodelo; um nível *)
+            | simulation | layout | drawings | external | model ;      (* `model` interno = submodelo; um nível *)
 prop        = "name" text EOL | ("title" | "description") lang text EOL ;
 ports       = "ports" EOL { kind port-decl { "," port-decl } EOL } "end" ;
 kind        = "electrical" | "mechanical" | "thermal" | "input" | "output" ;
@@ -49,6 +49,7 @@ net         = ident | integer | string ;           (* "0" e "gnd" = referência 
 simulation  = "simulation" { ident "=" (number | "true" | "false") [","] } EOL      (* uma linha *)
             | "simulation" EOL { ident "=" ... } "end" ;                              (* ou em bloco *)
 layout      = "layout" EOL { (ident | string) "at" "(" number "," number ")" [ "rot" number ] [ "mirror" ] EOL } "end" ;
+drawings    = "drawings" EOL { json-drawing EOL } "end" ;
 external    = "external" EOL { "port" ident ("left"|"right"|"top"|"bottom") [ integer ] EOL
                               | "symbol" "label" text EOL } "end" ;
 literal     = number | "inf" | "pi" | "[" matriz "]" ;       (* como `parseLiteral` de model.js *)
@@ -197,6 +198,12 @@ end
 Ids de componentes são os de `netlist`/`layout` (portas de submodelo: `PORT_<nome>`). O leitor aceita a seção e `mergeTextIntoModel` a usa como diagrama anterior: o
 auto-layout mantém tudo o que for consistente com a netlist e re-roteia só o resto, então um texto impresso com fios reproduz o desenho exato (testado) e um texto
 editado à mão com fios desatualizados é reparado. Sem a seção (padrão) o roteamento é automático. Erro de sintaxe: linha/coluna (`wiresSyntax`).
+
+## Desenhos e notas
+
+A seção opcional `drawings` guarda um objeto JSON do Canvas por linha. Cada registro contém ID, tipo (`drawing` ou `note`), posição, transformação e parâmetros gráficos. O texto de uma nota é armazenado com o LaTeX original. Os registros são validados como objetos do editor e ficam fora da netlist. O exportador escreve a seção quando há desenhos, independentemente da opção **Incluir fios**.
+
+Ao aplicar um texto editado, omitir a seção preserva os desenhos existentes. Uma seção vazia explícita os remove. O mesmo contrato vale dentro de um submodelo.
 
 ## Alinhamento com as decisões do EEVL Scripts
 

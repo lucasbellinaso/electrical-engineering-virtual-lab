@@ -1,6 +1,6 @@
 // Import the bounded LTspice schematic subset exported by the EEVL analog labs.
 // This is a text adapter only: it does not execute LTspice directives or ASC code.
-import {parseSpiceNumber} from './analog.js?v=1.1.139';
+import {parseSpiceNumber} from './analog.js?v=1.1.152';
 const MAX_ASC_BYTES = 512 * 1024;
 
 export class LtspiceAscError extends Error {

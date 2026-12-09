@@ -1609,7 +1609,7 @@ try {
     assert.equal(await vis('#ce-prefs'), true, 'language/theme back in the header');
     assert.equal(await ev("document.querySelector('#ce-prefs').parentElement.classList.contains('ce-top')"), true);
     for (const id of ['act-mirror', 'act-flip-v', 'act-zoom-out', 'act-zoom-in', 'act-example']) assert.equal(await ev(`document.querySelector('#${id}').parentElement.classList.contains('ce-toolbar')`), true, id + ' back in the toolbar');
-    assert.deepEqual(await ev('[...document.querySelectorAll(".ce-toolbar>button")].map(b=>b.id).join()'), 'tool-select,tool-wire,tool-erase,tool-text,act-undo,act-redo,act-rotate,act-mirror,act-flip-v,act-delete,act-zoom-out,act-zoom-in,act-fit,sim-config,run-op,stop-sim,act-open-file,act-save-file,act-export-svg,act-example');
+    assert.deepEqual(await ev('[...document.querySelectorAll(".ce-toolbar>button")].map(b=>b.id).join()'), 'tool-select,tool-wire,tool-erase,tool-text,tool-drawing,act-undo,act-redo,act-rotate,act-mirror,act-flip-v,act-delete,act-zoom-out,act-zoom-in,act-fit,sim-config,run-op,stop-sim,act-open-file,act-save-file,act-export-svg,act-example');
     for (const sel of ['#panel-components', '#panel-netlist', '#panel-op', '#split-left', '#split-right', '.ce-foot']) assert.equal(await vis(sel), true, sel + ' visible on desktop');
     assert.equal(Math.round((await rect('#panel-components')).w), deskLeft, 'saved Components width');
     assert.deepEqual(await ev(`${H}.shell.sizes()`), savedSizes);

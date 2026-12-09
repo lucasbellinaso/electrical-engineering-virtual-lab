@@ -10,7 +10,7 @@ import {solveNonlinearDC} from '../assets/js/circuits/nonlinear-dc.js';
 import * as A from '../assets/js/editor/domains/analog.js';
 import {compareSymbol,listSymbols,parseSvg,parseTransform,samplePath} from '../scripts/verify-tscircuit-orientation.mjs';
 
-const D=A.ANALOG_DESCRIPTORS.filter(d=>!d.annotation);   // drawing annotations (text notes) have no pins; see editor-note.test.mjs
+const D=A.ANALOG_DESCRIPTORS.filter(d=>!d.annotation&&!d.drawing);   // portless graphics have separate contract tests
 const ROT=[0,90,180,270];
 const onGrid=v=>Number.isInteger(v/A.SNAP_GRID);
 

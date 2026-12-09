@@ -11,14 +11,15 @@ import {validateTran} from '../../circuits/linear-transient.js';
 import {dcSweepValues} from '../../circuits/dc-sweep.js';
 import {LINEAR_NETLIST_LIMITS} from '../../circuits/linear-netlist.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
-import {expandSubcircuits} from './analog-subckt.js?v=1.1.139';
+import {expandSubcircuits} from './analog-subckt.js?v=1.1.152';
 import {extractDirectives} from '../../circuits/netlist-directives.js';
 import {splitTokens} from '../../circuits/netlist-expand.js';
 import {BJT_DEFAULTS, BJT_MODELS, hasGummelPoon} from '../../circuits/bjt-model.js';
-import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.139';
-import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.139';
-import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.139';
-import {routeOrthogonal} from '../view/wire-route.js?v=1.1.139';
+import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.152';
+import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.152';
+import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.152';
+import {routeOrthogonal} from '../view/wire-route.js?v=1.1.152';
+import {isDrawingType} from '../drawing.js?v=1.1.152';
 
 /** Ports of one net closer than this (Manhattan, px) are joined by a new wire; farther clusters get net labels named after the node. */
 export const WIRE_MAX_DISTANCE = 200;
@@ -77,7 +78,8 @@ export function analysisLines(a) {
 }
 
 /**
- * Structured layout comments of a document, canonical order: placements in component order (`@pos`/`@label`/`@ground`/`@note <id> <x> <y> r<rot> <size> <text>` for text notes),
+ * Structured layout comments of a document, canonical order: placements in component order
+ * (`@pos`/`@label`/`@ground`/`@note`/`@drawing`),
  * `@display` (only components with hidden labels, keys as stored), `@params` (INACTIVE parameters that differ from the default,
  * e.g. `dc` of a PULSE source: they have no card syntax), `@junction`, `@wire <id> <from> <to> <x1> <y1> ... <xn> <yn>`
  * (from/to: `comp.port`, a junction id, or `-` for a free point; the points are the full polyline).
@@ -88,7 +90,8 @@ export function layoutLines(doc) {
     const kind = getDescriptor(c.type)?.netlist?.kind;
     if (kind === 'ground') out.push(`* @ground ${c.id} ${placeText(c)}`);
     else if (kind === 'label') out.push(`* @label ${c.id} ${c.params.name} ${placeText(c)}`);
-    else if (kind === 'note') out.push(`* @note ${c.id} ${nz(c.position.x)} ${nz(c.position.y)} r${c.rotation} ${c.params.size} ${encodeNoteText(c.params.text)}`);
+    else if (kind === 'note') out.push(`* @note ${c.id} ${nz(c.position.x)} ${nz(c.position.y)} r${c.rotation} ${c.params.size} ${encodeNoteText(c.params.text)}${c.params.width || c.params.fontFamily !== 'system-ui' || c.params.color !== 'currentColor' || c.params.bold || c.params.italic || c.params.underline || c.params.align !== 'left' || c.params.groupId || c.params.behind || c.mirror ? ' ' + encodeURIComponent(JSON.stringify({width:c.params.width,fontFamily:c.params.fontFamily,color:c.params.color,bold:c.params.bold,italic:c.params.italic,underline:c.params.underline,align:c.params.align,groupId:c.params.groupId,behind:c.params.behind,mirror:c.mirror})) : ''}`);
+    else if (kind === 'drawing') out.push(`* @drawing ${c.id} ${placeText(c)} ${encodeURIComponent(JSON.stringify(c.params))}`);
     else out.push(`* @pos ${c.id} ${placeText(c)}`);
   }
   for (const c of st.components) {
@@ -300,8 +303,8 @@ function parseAnalysis(tokens) {
 }
 
 /** Layout directive parsing: returns warnings through D and fills `L`. */
-function parseDirectives(dirs, D) {
-  const L = {placements: new Map(), order: [], display: new Map(), xfmr: new Map(), params: new Map(), kinds: new Map(), waves: new Map(), probes: new Map(), junctions: [], wires: [], notes: [], present: false};
+function parseDirectives(dirs, D, reg) {
+  const L = {placements: new Map(), order: [], display: new Map(), xfmr: new Map(), params: new Map(), kinds: new Map(), waves: new Map(), probes: new Map(), junctions: [], wires: [], notes: [], drawings: [], present: false};
   const place = (a, line, what) => {
     const [xs, ys, rs, ms] = a;
     if (a.length < 3 || a.length > 4 || !INT_RE.test(xs) || !INT_RE.test(ys) || !ROT_RE.test(rs) || (ms !== undefined && ms !== 'm') || !Number.isSafeInteger(+xs) || !Number.isSafeInteger(+ys)) {
@@ -323,12 +326,45 @@ function parseDirectives(dirs, D) {
       case 'label': L.present = true; if (args.length < 5) D(line, 'warning', 'bad-layout', '@label: expected <id> <name> <x> <y> r<rot> [m].'); else addPlacement('label', args[0], place(args.slice(2), line, '@label'), line, {name: args[1]}); break;
       case 'note': {
         L.present = true;
-        const text = args.length === 6 ? decodeNoteText(args[5]) : null, size = Number(args[4]), syntax = '@note: expected <id> <x> <y> r<rot> <size 8-96> <text>.';
-        const pl = args.length === 6 ? place(args.slice(1, 4), line, '@note') : null;   // `place` already warns about a bad position
-        if (args.length !== 6) D(line, 'warning', 'bad-layout', syntax);
-        else if (pl && (!text || !/^[A-Za-z][A-Za-z0-9_]*$/.test(args[0]) || !(size >= 8 && size <= 96))) D(line, 'warning', 'bad-layout', syntax);
-        else if (pl && L.notes.some((n) => lc(n.id) === lc(args[0]))) D(line, 'error', 'duplicate-id', `Duplicate layout line for "${args[0]}".`);
-        else if (pl) L.notes.push({id: args[0], x: pl.x, y: pl.y, rot: pl.rot, size, text, line});
+        const validLength = args.length === 6 || args.length === 7;
+        const text = validLength ? decodeNoteText(args[5]) : null, size = Number(args[4]);
+        const syntax = '@note: expected <id> <x> <y> r<rot> <size 8-96> <text> [encoded style].';
+        const pl = validLength ? place(args.slice(1, 4), line, '@note') : null;
+        if (!validLength || !text || !/^[A-Za-z][A-Za-z0-9_]*$/.test(args[0]) || !(size >= 8 && size <= 96)) {
+          D(line, 'warning', 'bad-layout', syntax);
+          break;
+        }
+        if (!pl) break;
+        let style = {width: 0, fontFamily: 'system-ui', color: 'currentColor', bold: false, italic: false, underline: false, align: 'left', groupId: '', behind: false, mirror: false};
+        try {
+          if (args.length === 7) {
+            const extra = JSON.parse(decodeURIComponent(args[6]));
+            if (!extra || typeof extra !== 'object' || Array.isArray(extra) || Object.keys(extra).some((k) => !['width', 'fontFamily', 'color', 'bold', 'italic', 'underline', 'align', 'groupId', 'behind', 'mirror'].includes(k)) || (extra.mirror !== undefined && typeof extra.mirror !== 'boolean')) throw Error('Invalid note style');
+            style = {...style, ...extra};
+          }
+          resolveParams(reg.getType('note'), {text: text ?? '', size, width: style.width, fontFamily: style.fontFamily, color: style.color, bold:style.bold, italic:style.italic, underline:style.underline, align:style.align, groupId:style.groupId, behind:style.behind});
+        } catch { D(line, 'error', 'bad-layout', syntax); break; }
+        if (L.notes.some((n) => lc(n.id) === lc(args[0]))) D(line, 'error', 'duplicate-id', `Duplicate layout line for "${args[0]}".`);
+        else L.notes.push({id: args[0], x: pl.x, y: pl.y, rot: pl.rot, size, text, ...style, line});
+        break;
+      }
+      case 'drawing': {
+        L.present = true;
+        const syntax = '@drawing: expected <id> <x> <y> r<rot> [m] <encoded drawing parameters>.';
+        if (args.length < 5 || args.length > 6) { D(line, 'error', 'bad-layout', syntax); break; }
+        const p = place(args.slice(1, -1), line, '@drawing');
+        if (!p) { D(line, 'error', 'bad-layout', syntax); break; }
+        const [id] = args;
+        try {
+          checkComponentId(id);
+          const descriptor = reg.getType('drawing');
+          const params = resolveParams(descriptor, JSON.parse(decodeURIComponent(args.at(-1))));
+          const component = {id, type: 'drawing', domainId: descriptor.domainId,
+            position: {x: p.x, y: p.y}, rotation: p.rot, mirror: p.mirror, params};
+          L.drawings.push({component, line});
+        } catch {
+          D(line, 'error', 'bad-layout', syntax);
+        }
         break;
       }
       case 'kind': {   // `* @kind <id> <type> [style=circle]`: a V / R card that is really a grounded source or a meter
@@ -426,6 +462,7 @@ function shapeOf(reg, type, rotation, mirror) {
     ports: reg.getType(type).ports.map((p) => ({id: p.id, off: transformPoint(p.offset, rotation, mirror, O)}))};
 }
 const boxOf = (reg, c) => { const s = shapeOf(reg, c.type, c.rotation, c.mirror).box; return {x: s.x + c.position.x, y: s.y + c.position.y, w: s.w, h: s.h}; };
+const schematicComponents = (W) => W.comps.filter((c) => !isDrawingType(c.type));
 const inset = (b) => ({x: b.x + 2, y: b.y + 2, width: Math.max(b.w - 4, 1), height: Math.max(b.h - 4, 1)});
 const dist = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 const snap10 = (v) => Math.floor(v / 10 + 0.5) * 10;
@@ -455,7 +492,7 @@ function addWire(W, from, to) {
   const a = endpointPosition(stateOf(W), W.reg, from), b = endpointPosition(stateOf(W), W.reg, to);
   const pa = from.componentId ? portsOf(W.reg, W.comps.find((c) => c.id === from.componentId)).find((p) => p.id === from.portId) : null;
   const pb = to.componentId ? portsOf(W.reg, W.comps.find((c) => c.id === to.componentId)).find((p) => p.id === to.portId) : null;
-  const {points} = routeOrthogonal(a, b, {obstacles: W.comps.map((c) => inset(boxOf(W.reg, c))), existingWires: W.wires.map((w) => wirePts(W, w)), startDir: pa?.dir, endDir: pb?.dir});
+  const {points} = routeOrthogonal(a, b, {obstacles: schematicComponents(W).map((c) => inset(boxOf(W.reg, c))), existingWires: W.wires.map((w) => wirePts(W, w)), startDir: pa?.dir, endDir: pb?.dir});
   const id = newId(W, 'wire', WIRE_PREFIX);
   W.wires.push({id, from, to, vertices: points.slice(1, -1).map((p) => ({x: p.x, y: p.y}))});
   return id;
@@ -513,7 +550,7 @@ function tidy(W, queue) {
 
 /** Free-space search: best (lowest cost) non-overlapping placement of `type` around `center`. Returns {position,rotation} or null. */
 function searchSpot(W, type, {center, cost, rotations = [0, 90, 180, 270], exclude = null, margin = PLACE_MARGIN, radius = PLACE_RADIUS}) {
-  const others = W.comps.filter((c) => c.id !== exclude).map((c) => boxOf(W.reg, c));
+  const others = schematicComponents(W).filter((c) => c.id !== exclude).map((c) => boxOf(W.reg, c));
   let best = null, bestCost = Infinity;
   for (const rot of rotations) {
     const sh = shapeOf(W.reg, type, rot, false);
@@ -529,7 +566,7 @@ function searchSpot(W, type, {center, cost, rotations = [0, 90, 180, 270], exclu
 }
 /** Where a new unanchored component goes: right of everything, top aligned (or (100,100) on an empty sheet). */
 function freeTarget(W) {
-  const boxes = W.comps.map((c) => boxOf(W.reg, c));
+  const boxes = schematicComponents(W).map((c) => boxOf(W.reg, c));
   if (!boxes.length) return {x: 100, y: 100};
   return {x: Math.ceil((Math.max(...boxes.map((b) => b.x + b.w)) + 60) / 10) * 10, y: snap10(Math.min(...boxes.map((b) => b.y)))};
 }
@@ -622,7 +659,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   const lexed = lex(text, D), {title, dirs} = lexed, cards = expandSubcircuits(lexed.cards, D, {files});
   const inputIncludes = new Set(lexed.cards.map((card) => splitTokens(card.text)).filter((tokens) => ['.include','.inc'].includes((tokens[0] ?? '').toLowerCase()) && tokens[1]).map((tokens) => lc(tokens[1].replace(/^["']|["']$/g, '').split(/[\\/]/).pop())));
   if (/^[RCLVIDEMQ]\w*\s+\S+\s+\S+/i.test(title) || title.startsWith('.')) D(1, 'warning', 'title-looks-like-card', 'The first line is the title (not a card); it looks like a card.');
-  const L = parseDirectives(dirs, D);
+  const L = parseDirectives(dirs, D, reg);
 
   /* ---- cards ---- */
   const recs = [], byId = new Map(), models = new Map(), analysis = {};
@@ -976,7 +1013,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   if (prev) for (const p of prevComps) {
     if (matchedPrevIds.has(p.id)) continue;
     const kind = getDescriptor(p.type)?.netlist?.kind, visual = !getDescriptor(p.type)?.simulatable;
-    if (kind === 'note') continue;   // notes are rebuilt below (from the @note lines, or from the previous document when the text has no layout)
+    if (kind === 'note' || kind === 'drawing') continue;   // rebuilt from layout or carried from the previous document below
     if (visual || (!L.present && (kind === 'ground' || kind === 'label'))) carried.push(p);
   }
   const pending = [];                              // new components to place automatically
@@ -1043,13 +1080,21 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   {
     const taken = new Set(comps.map((c) => lc(c.id)));
     for (const p of carried) taken.add(lc(p.id));
-    const notes = L.present ? L.notes : prevComps.filter((c) => getDescriptor(c.type)?.netlist?.kind === 'note').map((c) => ({id: c.id, x: c.position.x, y: c.position.y, rot: c.rotation, size: c.params.size, text: c.params.text, line: 0}));
+    const notes = L.present ? L.notes : prevComps.filter((c) => getDescriptor(c.type)?.netlist?.kind === 'note').map((c) => ({id: c.id, x: c.position.x, y: c.position.y, rot: c.rotation, ...c.params, mirror: c.mirror, line: 0}));
     const nd = reg.getType('note');
     for (const n of notes) {
       if (taken.has(lc(n.id))) { D(n.line, 'error', 'duplicate-id', `Duplicate component id "${n.id}".`); continue; }
       taken.add(lc(n.id));
-      comps.push({id: n.id, type: 'note', domainId: nd.domainId, position: {x: n.x, y: n.y}, rotation: n.rot, mirror: false, params: {text: n.text, size: n.size}});
+      comps.push({id: n.id, type: 'note', domainId: nd.domainId, position: {x: n.x, y: n.y}, rotation: n.rot, mirror: n.mirror ?? false, params: resolveParams(nd, {text: n.text, size: n.size, width: n.width ?? 0, fontFamily: n.fontFamily ?? 'system-ui', color: n.color ?? 'currentColor', bold:n.bold ?? false, italic:n.italic ?? false, underline:n.underline ?? false, align:n.align ?? 'left', groupId:n.groupId ?? '', behind:n.behind ?? false})});
       W.rec.set(n.id, {id: n.id, kind: 'note'});
+    }
+    const drawings = L.present ? L.drawings : prevComps.filter((c) => c.type === 'drawing').map((component) => ({component, line: 0}));
+    for (const {component, line} of drawings) {
+      const {id} = component;
+      if (taken.has(lc(id))) { D(line, 'error', 'duplicate-id', `Duplicate component id "${id}".`); continue; }
+      taken.add(lc(id));
+      comps.push(component);
+      W.rec.set(id, {id, kind: 'drawing'});
     }
   }
   for (const p of carried) { comps.push(JSON.parse(JSON.stringify(p))); W.rec.set(p.id, {id: p.id, kind: getDescriptor(p.type)?.netlist?.kind ?? 'visual'}); }
@@ -1211,7 +1256,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
         for (const off of [...nearOffsets, ...wide]) {
           const c0 = {type: 'ground', rotation: 0, mirror: false, position: {x: pin.pos.x + off[0] - 10, y: pin.pos.y + off[1]}};
           const b = boxOf(reg, c0);
-          if (W.comps.some((o) => rectOverlap(b, boxOf(reg, o), 4))) continue;
+          if (schematicComponents(W).some((o) => rectOverlap(b, boxOf(reg, o), 4))) continue;
           // the ground's pin may not coincide with another port (coincident ports join nets: a short circuit)
           const gp = portsOf(reg, {...c0, id: '_'}).map((q) => q.position);
           if (W.comps.some((o) => portsOf(reg, o).some((q) => gp.some((r) => samePoint(q.position, r))))) continue;
@@ -1237,7 +1282,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
         const rot = dir.x > 0 ? 0 : dir.y > 0 ? 90 : dir.x < 0 ? 180 : 270;
         for (let k = 2; k <= 8 && !found; k++) {
           const c0 = {type: 'netlabel', rotation: rot, mirror: false, position: {x: pin.pos.x + dir.x * k * 10, y: pin.pos.y + dir.y * k * 10}};
-          if (W.comps.some((o) => rectOverlap(boxOf(reg, c0), boxOf(reg, o), 0))) continue;
+          if (schematicComponents(W).some((o) => rectOverlap(boxOf(reg, c0), boxOf(reg, o), 0))) continue;
           if (strict) {
             const pp = portsOf(reg, {...c0, id: '_', params: {name: labelName}}).map((q) => q.position);
             if (W.comps.some((o) => portsOf(reg, o).some((q) => pp.some((r) => samePoint(q.position, r))))) continue;
