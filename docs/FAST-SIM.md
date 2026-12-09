@@ -111,7 +111,7 @@ ambiente entra por fonte de "tensão" `Tamb`.
     instância refazendo os fios em L; constantes/parâmetros do pai usados nas expressões viram parâmetros do submodelo repassados pela instância; a
     conectividade achatada antes/depois é comparada e a operação é cancelada se mudar — `extractSubmodel` + `sameConnectivity`), abrir (duplo clique na instância),
     renomear, excluir (só se sem uso). Dentro de um submodelo há trilha (Modelo › Sub), tabelas, scripts e o editor de layout externo (lado/ordem das portas e
-    título); voltar salva e reconcilia as instâncias (`reconcileModel`). Simular só no modelo raiz.
+    título); voltar salva e reconcilia as instâncias (`reconcileModel`). A trilha fica oculta no modelo raiz. Simular só no modelo raiz.
 - **Sinais:** valores `Float64Array` com largura (`width`) ≥ 1; tipo `dtype` ∈
   `real | bool | int | complex`. bool/int são números (0/1; inteiros) guardados em `Float64Array`; **complexo é intercalado `[re, im]`**
   e `width` conta elementos complexos (o vetor tem comprimento `2·width`). O `dtype` é inferido na compilação junto com a largura

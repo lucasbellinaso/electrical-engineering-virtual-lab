@@ -1,6 +1,6 @@
 import {COLORS} from '../../annotations/core.js?v=1.1.87';
-import {DRAWING_FONT_FAMILIES} from '../drawing.js?v=1.1.172';
-import {strokeIcon} from '../../ui/icons.js?v=1.1.172';
+import {DRAWING_FONT_FAMILIES} from '../drawing.js?v=1.1.178';
+import {strokeIcon} from '../../ui/icons.js?v=1.1.178';
 
 const WORDS = {
   'pt-BR': {properties:'Propriedades do desenho', color:'Cor do traço', fill:'Preenchimento', opacity:'Transparência', opacityLevel:'Opacidade', none:'Sem preenchimento', style:'Estilo do traço', width:'Espessura', font:'Fonte', size:'Tamanho do texto', decrease:'Diminuir tamanho', increase:'Aumentar tamanho', solid:'Contínuo', dashed:'Tracejado', dotted:'Pontilhado', arrowStart:'Início da seta', arrowEnd:'Fim da seta', cornerRadius:'Cantos', open:'Aberta', closed:'Fechada', dot:'Ponto', noArrow:'Sem ponta'},

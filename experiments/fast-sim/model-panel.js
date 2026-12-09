@@ -1,7 +1,7 @@
 // Model tab of Fast Sim: editable tables of constants, parameters and script states (docs/FAST-SIM.md section 3).
 // Rows keep the text the person typed; invalid rows stay visible with an error message and are left out of getTables()
 // (hasErrors() tells the page, which refuses to run). No innerHTML.
-import {NAME_RE, parseValue, formatValue} from './model-core.js?v=1.1.172';
+import {NAME_RE, parseValue, formatValue} from './model-core.js?v=1.1.178';
 
 const el = (tag, attrs = {}, text) => {
   const e = document.createElement(tag);

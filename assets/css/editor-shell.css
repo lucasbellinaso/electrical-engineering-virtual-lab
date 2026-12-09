@@ -281,8 +281,8 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-sim-win[open]{display:flex;flex-direction:column}.ce-sim-win .ce-win-head{cursor:grab;touch-action:none}.ce-sim-win[data-dragging] .ce-win-head{cursor:grabbing}.ce-sim-win .ce-win-body{flex:1 1 auto;min-height:0;max-height:none}
 .ce-sim-win .ce-sim{margin:0}
 .ce-sim-win .ce-btn{border-radius:8px}
-#run-op:not(:disabled){color:#0a7a3b}#stop-sim{color:#ba3535}
-[data-theme=dark] #run-op:not(:disabled){color:#6fdc9b}[data-theme=dark] #stop-sim{color:#ff9a9a}
+#stop-sim{color:#ba3535}
+[data-theme=dark] #stop-sim{color:#ff9a9a}
 @media(max-width:900px){
   .ce-insp-win{left:0;right:0;top:auto;bottom:0;width:auto;max-width:none;max-height:min(62%,460px);border-radius:14px 14px 0 0;border-width:2px 0 0;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
   .ce-insp-win{display:flex;flex-direction:column;overflow:hidden}
@@ -355,8 +355,15 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-measures td.ce-err{white-space:normal;max-width:24ch}
 
 /* Project tabs (assets/js/ui/doc-tabs.js): same look as the EEVL Scripts file tabs; the bar is hidden with a single project */
-.eev-tabbar{display:flex;align-items:stretch;min-width:0;overflow-x:auto;scrollbar-width:thin;border-bottom:1px solid var(--line);background:var(--soft);flex:none}
-.eev-tabbar[hidden]{display:none}
+.eev-tabs-shell{display:flex;align-items:stretch;min-width:0;border-bottom:1px solid var(--line);background:var(--soft);flex:none}
+.eev-tabs-shell[hidden]{display:none}
+.eev-tabbar{display:flex;flex:0 1 auto;align-items:stretch;min-width:0;overflow-x:auto;scrollbar-width:none}
+.eev-tabbar::-webkit-scrollbar{display:none}
+.eev-tab-control{flex:none;display:inline-flex;align-items:center;justify-content:center;width:36px;min-height:36px;padding:0;border:0;background:transparent;color:var(--blue);font-size:20px;cursor:pointer}
+.eev-tab-control[hidden]{display:none}
+.eev-tab-control:hover{background:var(--blue-soft)}
+.eev-tab-control:focus-visible{outline:2px solid var(--blue);outline-offset:-3px}
+@media(max-width:900px){.eev-tab-control{width:40px;min-height:44px}}
 .eev-tab-wrap{flex:none;display:inline-flex;align-items:stretch;min-height:34px;border-right:1px solid var(--line);border-bottom:3px solid transparent;background:transparent}
 .eev-tab-wrap.is-active{background:var(--paper);border-bottom-color:var(--blue)}
 .eev-tab-wrap:hover{background:var(--blue-soft)}

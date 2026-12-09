@@ -11,11 +11,16 @@
 .canvas-close-dialog .ce-btn{margin:4px}
 .ce-top .ce-example-select{display:block;max-width:260px;margin-left:auto}
 .eev-tabbar{display:flex;overflow-x:auto}
-.eev-tab-wrap:not(.is-active) .eev-tab-x{visibility:hidden}
+.eev-tab-wrap:not(.is-active) .eev-tab-x{display:none}
 .s-ctx-arrows{display:flex;gap:4px}
 .s-ctx-arrow{flex:1 1 0;justify-content:center}
 .ce-btn[hidden]{display:none}
+.ce-toolbar>.ce-sep{display:none}
+.ce-toolbar .ce-run{background:#1569a8;border-color:#1569a8;color:#fff}
+.ce-toolbar .ce-run:hover:not(:disabled),.ce-toolbar .ce-run:focus-visible{background:#0d5388;border-color:#0d5388;color:#fff}
 .ce-run .ce-icon{fill:currentColor}
+.ce-toolbar #act-delete,.ce-toolbar #act-zoom-out,.ce-toolbar #act-zoom-in,.ce-toolbar #act-fit{display:none}
+.ce-toolbar:not([data-placing="true"]) #act-rotate,.ce-toolbar:not([data-placing="true"]) #act-mirror,.ce-toolbar:not([data-placing="true"]) #act-flip-v{display:none}
 .eev-svg .eev-artwork-handle{pointer-events:all;cursor:crosshair}
 .eev-artwork-handle[data-handle=n],.eev-artwork-handle[data-handle=s]{cursor:ns-resize}
 .eev-artwork-handle[data-handle=e],.eev-artwork-handle[data-handle=w]{cursor:ew-resize}
@@ -54,6 +59,8 @@
 .ce-menu-pop .canvas-menu-item{display:flex;justify-content:space-between;width:100%;border:0;background:transparent;padding:9px 12px;min-height:40px;text-align:left;font-weight:400}
 .ce-menu-pop .canvas-menu-item:hover{background:var(--blue-soft)}
 .ce-menu-pop .canvas-menu-item kbd{color:var(--muted);font-size:11px}
+.ce-menu-pop #act-undo::after,.ce-menu-pop #act-redo::after{order:-1}
+.ce-menu-pop #act-undo kbd,.ce-menu-pop #act-redo kbd{margin-left:auto;color:var(--muted);font-size:11px;font-weight:400}
 .ce-menu-pop .canvas-export-row{display:block;border-top:1px solid var(--line);padding:3px 0}
 .ce-menu-pop .canvas-export-row summary{cursor:pointer;list-style:none;padding:10px 12px;border-radius:5px}
 .ce-menu-pop .canvas-export-row summary::after{content:'▸';float:right;color:var(--blue)}
@@ -64,8 +71,6 @@
 .ce-menu-pop .ce-icon-btn svg{display:none}
 .ce-menu-pop .canvas-menu-item.canvas-menu-separator{border-top:1px solid var(--line);border-radius:0;margin-top:4px;padding-top:12px}
 @media(max-width:900px){
-  .ce-toolbar #act-zoom-out,.ce-toolbar #act-zoom-in{display:none}
-  .ce-toolbar:not([data-placing="true"]) #act-rotate,.ce-toolbar:not([data-placing="true"]) #act-mirror,.ce-toolbar:not([data-placing="true"]) #act-flip-v{display:none}
   .ce-toolbar[data-placing="true"]>#ce-menu,.ce-toolbar[data-placing="true"]>#act-save-file{order:-2}
   .ce-toolbar[data-placing="true"]>#act-rotate,.ce-toolbar[data-placing="true"]>#act-mirror,.ce-toolbar[data-placing="true"]>#act-flip-v{order:-1}
   .ce-toolbar .ce-menu-pop .ce-icon-btn{flex:none;width:100%;max-width:none;white-space:normal}

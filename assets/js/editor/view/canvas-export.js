@@ -1,4 +1,4 @@
-import {awaitCanvasNoteMath} from './canvas-note.js?v=1.1.172';
+import {awaitCanvasNoteMath} from './canvas-note.js?v=1.1.178';
 
 const NS = 'http://www.w3.org/2000/svg';
 const CONTENT = '.eev-wires, .eev-comps, .eev-labels, .eev-junctions, .eev-drawings-behind, .eev-drawings-front';
