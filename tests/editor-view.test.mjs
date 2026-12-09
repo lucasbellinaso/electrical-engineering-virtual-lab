@@ -94,10 +94,11 @@ test('context menu model and navigation', () => {
   assert.deepEqual(wire.map((i) => [i.id, i.enabled]), [['delete-wire', true], ['delete-segment', false], ['node-probe', false]]);
   assert.equal(buildContextMenu({kind: 'wire', components: 0, wires: 1, hasSegment: true}).at(-1).enabled, true);
   const canvas = buildContextMenu({kind: 'canvas', components: 0, wires: 0}, {canUndo: true, canRedo: false});
-  assert.deepEqual(canvas.map((i) => [i.id, i.enabled]), [['undo', true], ['redo', false], ['fit', true], ['paste', false]]);
-  assert.equal(menuNavigate(canvas, 0, 'ArrowDown'), 2); assert.equal(menuNavigate(canvas, 2, 'ArrowDown'), 0);
+  assert.deepEqual(canvas.map((i) => [i.id, i.enabled]), [['undo', true], ['redo', false], ['zoom-out', true], ['zoom-in', true], ['fit', true], ['paste', false]]);
+  assert.equal(menuNavigate(canvas, 0, 'ArrowDown'), 2); assert.equal(menuNavigate(canvas, 2, 'ArrowDown'), 3);
   assert.equal(buildContextMenu({kind: 'canvas', components: 0, wires: 0}, {canPaste: true}).at(-1).enabled, true);
-  assert.equal(menuNavigate(canvas, 0, 'ArrowUp'), 2); assert.equal(menuNavigate(canvas, 0, 'End'), 2); assert.equal(menuNavigate([], 0, 'Home'), -1);
+  assert.equal(menuNavigate(canvas, 0, 'ArrowUp'), 4); assert.equal(menuNavigate(canvas, 0, 'End'), 4); assert.equal(menuNavigate([], 0, 'Home'), -1);
+  assert.deepEqual(buildContextMenu({kind:'canvas'}, {showZoom:false}).map(i=>i.id),['undo','redo','fit','paste']);
   assert.deepEqual(placeMenu(790, 590, 200, 100, 800, 600), {x: 596, y: 496}); assert.deepEqual(placeMenu(-5, -5, 10, 10, 800, 600), {x: 4, y: 4});
 });
 test('wire routing: integer grid vertices, avoids obstacle, L-shape fallback', () => {

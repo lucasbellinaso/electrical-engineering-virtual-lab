@@ -1,5 +1,5 @@
-import {readDrawingPoints} from '../drawing.js?v=1.1.172';
-import {annotationCircle, snapAnnotationAngle} from '../../annotations/geometry.js?v=1.1.172';
+import {readDrawingPoints} from '../drawing.js?v=1.1.178';
+import {annotationCircle, snapAnnotationAngle} from '../../annotations/geometry.js?v=1.1.178';
 
 // Circles use the same normalized square as the renderer, even when their stored
 // drag endpoints describe a rectangle. Handles never expose that unused extent.

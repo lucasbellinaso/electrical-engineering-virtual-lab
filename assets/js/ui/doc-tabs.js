@@ -1,4 +1,4 @@
-import {bindContextMenu} from './figures/context-menu.js';
+import {bindContextMenu, openContextMenu} from './figures/context-menu.js';
 // Project tabs for Canvas workspaces; alwaysShow keeps the initial tab and New control visible.
 // Pure bookkeeping + a small DOM bar; the page supplies `capture()` (snapshot of the live project) and `restore(snapshot)`.
 // No innerHTML: every label goes through textContent.
@@ -29,12 +29,37 @@ export function createDocTabs({host, tr, capture, restore, captureAux = () => nu
   const tabs = [{id: ++seq, name: 'model', snapshot: null, dirty: false}];
   let active = tabs[0];
   let dragId = null;
-  const bar = document.createElement('div'); bar.className = 'eev-tabbar'; bar.setAttribute('role', 'tablist'); bar.hidden = true;
-  host.append(bar);
+  const shell = document.createElement('div'); shell.className = 'eev-tabs-shell'; shell.hidden = true;
+  const bar = document.createElement('div'); bar.className = 'eev-tabbar'; bar.setAttribute('role', 'tablist');
+  const add = document.createElement('button'); add.type='button'; add.className='eev-tab-control eev-tab-add'; add.textContent='+';
+  if(onNew) add.addEventListener('click',onNew); else add.hidden=true;
+  const list = document.createElement('button'); list.type='button'; list.className='eev-tab-control eev-tab-list'; list.textContent='⌄'; list.hidden=true;
+  list.setAttribute('aria-haspopup','menu');
+  shell.append(bar,add,list); host.append(shell);
+  list.addEventListener('click',()=>openContextMenu({
+    title:tr('tabs.label'),anchor:list,returnFocus:list,
+    items:tabs.map(t=>({id:`tab-go-${t.id}`,label:t.name,icon:t===active?'✓':'',hint:t.dirty?'●':'',onSelect:()=>{switchTo(t.id);bar.querySelector('[aria-selected=true]')?.focus();}})),
+  }));
+  function layout(reveal=false) {
+    if(shell.hidden || !shell.clientWidth) return;
+    const available=shell.clientWidth-(onNew?add.offsetWidth:0);
+    list.hidden=bar.scrollWidth<=available+1;
+    if(!reveal) return;
+    const selected=bar.querySelector('.is-active');
+    if(!selected)return;
+    const r=bar.getBoundingClientRect(), s=selected.getBoundingClientRect();
+    if(s.left<r.left)bar.scrollLeft+=s.left-r.left;
+    else if(s.right>r.right)bar.scrollLeft+=s.right-r.right;
+  }
+  bar.addEventListener('wheel',e=>{if(bar.scrollWidth<=bar.clientWidth || Math.abs(e.deltaX)>=Math.abs(e.deltaY) || e.ctrlKey)return;bar.scrollLeft+=e.deltaY*(e.deltaMode===1?16:1);e.preventDefault();},{passive:false});
+  if(typeof ResizeObserver==='function')new ResizeObserver(()=>layout(true)).observe(shell);
+  else globalThis.window?.addEventListener('resize',()=>layout(true));
 
   function render() {
-    bar.hidden = !alwaysShow && tabs.length < 2;
+    shell.hidden = !alwaysShow && tabs.length < 2;
     bar.setAttribute('aria-label', tr('tabs.label'));
+    list.setAttribute('aria-label',tr('tabs.label'));list.title=tr('tabs.label');
+    add.setAttribute('aria-label',tr('tabs.new'));add.title=tr('tabs.new');
     bar.replaceChildren();
     for (const t of tabs) {
       const wrap = document.createElement('div'); wrap.className = 'eev-tab-wrap' + (t === active ? ' is-active' : '');
@@ -66,14 +91,7 @@ export function createDocTabs({host, tr, capture, restore, captureAux = () => nu
       x.addEventListener('click', () => close(t.id));
       wrap.append(b, x); bar.append(wrap);
     }
-    if (onNew) {
-      const add = document.createElement('button');
-      add.type = 'button'; add.className = 'eev-tab-x'; add.textContent = '+';
-      add.setAttribute('aria-label', tr('tabs.new'));
-      add.title = tr('tabs.new'); add.addEventListener('click', onNew);
-      bar.append(add);
-    }
-    bar.querySelector('.is-active')?.scrollIntoView?.({block: 'nearest', inline: 'nearest'});
+    layout(true);
     onChange();
   }
 

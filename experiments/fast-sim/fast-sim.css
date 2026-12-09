@@ -91,6 +91,7 @@
 
 /* submodels: breadcrumb, list, external layout */
 .fs-crumb{display:flex;align-items:center;gap:4px;padding:2px 6px;min-height:28px;flex-wrap:wrap}
+.fs-crumb[hidden]{display:none}
 .fs-crumb-btn{min-height:24px;padding:1px 8px;font-size:12.5px}.fs-crumb-btn[disabled]{font-weight:700;opacity:1;color:var(--ink)}
 .fs-crumb-sep{color:var(--muted)}
 .fs-submodel{stroke:currentColor;fill:currentColor;fill-opacity:.06}

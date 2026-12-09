@@ -16,6 +16,10 @@ export function initMobile({layout, view, secondary = SECONDARY, runButton = 'ru
   const header = document.querySelector('.ce-top'), toolbar = document.querySelector('.ce-toolbar');
   // Secondary tools move into the ⋯ popover on phones (EEVL Scripts' ordering rule: essentials stay in the bar, the rest in the menu).
   const homes = secondary.filter((id) => $(id)).map((id) => { const b = $(id), slot = document.createComment(id); b.before(slot); return {b, slot}; });
+  for (const {b} of homes) {
+    const shortcut = b.id === 'act-undo' ? 'Ctrl+Z' : b.id === 'act-redo' ? 'Ctrl+Y' : null;
+    if (shortcut) { const key = document.createElement('kbd'); key.textContent = shortcut; key.setAttribute('aria-hidden','true'); b.append(key); }
+  }
 
   const isOpen = () => menu.box.classList.contains('is-open');
   function closeMenu(restoreFocus) {
@@ -48,15 +52,14 @@ export function initMobile({layout, view, secondary = SECONDARY, runButton = 'ru
   document.addEventListener('pointerdown', (e) => { if (isOpen() && !menu.box.contains(e.target)) closeMenu(false); });
   window.addEventListener('resize', () => closeMenu(false));
 
-  // Controls: phone = popover (secondary tools, language, theme, run OP); desktop = toolbar and header as authored.
+  // Undo and redo share the overflow menu at every width; other secondary controls retain their phone behavior.
   function placeControls() {
-    if (mq.matches) {
-      const run = $('menu-run-op');
-      for (const {b} of homes) if (b.parentNode !== menu.pop) menu.pop.insertBefore(b, run);
-    } else {
-      for (const {b, slot} of homes) if (b.parentNode !== slot.parentNode) slot.after(b);
-      closeMenu(false);
+    const run = $('menu-run-op');
+    for (const {b, slot} of homes) {
+      if (mq.matches || b.id === 'act-undo' || b.id === 'act-redo') { if (b.parentNode !== menu.pop) menu.pop.insertBefore(b, run); }
+      else if (b.parentNode !== slot.parentNode) slot.after(b);
     }
+    if (!mq.matches) closeMenu(false);
     menu.btn.hidden = false;
     toolbar.dataset.placing = String(view.getTool() === 'insert');
   }

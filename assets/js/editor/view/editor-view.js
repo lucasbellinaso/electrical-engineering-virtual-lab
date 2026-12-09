@@ -3,19 +3,19 @@
 // createElementNS / createElement. Rendering is FULL and synchronous on every stack event (simple and always consistent;
 // cost is linear in components+wires, fine for hundreds). Stored wires are authoritative (the model keeps them
 // orthogonal with rubber-band edits); the view never re-routes at render time. See docs/API.md.
-import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js?v=1.1.172';
-import {DRAWING_KINDS, DRAWING_TYPE, MAX_DRAWING_POINTS} from '../drawing.js?v=1.1.172';
+import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js?v=1.1.178';
+import {DRAWING_KINDS, DRAWING_TYPE, MAX_DRAWING_POINTS} from '../drawing.js?v=1.1.178';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, unionBox,
-  rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect, pointInRect} from './geometry.js?v=1.1.172';
-import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize, layoutLabelLines, layoutLabelSlots} from './interaction.js?v=1.1.172';
-import {simplifyPath, locateOnPath, hopPathData} from '../wire-geometry.js?v=1.1.172';
-import {keyToAction, NUDGE} from './keymap.js?v=1.1.172';
-import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.172';
-import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked} from './wire-route.js?v=1.1.172';
-import {createInspector} from './inspector.js?v=1.1.172';
-import {artworkHandles, resizeArtworkParams} from './artwork-resize.js?v=1.1.172';
-import {snapAnnotationAngle} from '../../annotations/geometry.js?v=1.1.172';
-import {strokeIcon} from '../../ui/icons.js?v=1.1.172';
+  rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect, pointInRect} from './geometry.js?v=1.1.178';
+import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize, layoutLabelLines, layoutLabelSlots} from './interaction.js?v=1.1.178';
+import {simplifyPath, locateOnPath, hopPathData} from '../wire-geometry.js?v=1.1.178';
+import {keyToAction, NUDGE} from './keymap.js?v=1.1.178';
+import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.178';
+import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked} from './wire-route.js?v=1.1.178';
+import {createInspector} from './inspector.js?v=1.1.178';
+import {artworkHandles, resizeArtworkParams} from './artwork-resize.js?v=1.1.178';
+import {snapAnnotationAngle} from '../../annotations/geometry.js?v=1.1.178';
+import {strokeIcon} from '../../ui/icons.js?v=1.1.178';
 
 // Context-menu item id -> shared stroke icon name (assets/js/ui/icons.js).
 const MENU_ICONS = {copy: 'copy', duplicate: 'duplicate', paste: 'paste', 'delete-segment': 'clear', 'node-probe': 'pen', params: 'pen', 'artwork-group':'group', 'artwork-ungroup':'ungroup', 'artwork-back':'layer-back', 'artwork-front':'layer-front'};
@@ -775,6 +775,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       case 'params': { const c = selectedComponents()[0]; if (c) editParams(c); break; }
       case 'undo': doUndo(); break;
       case 'redo': doRedo(); break;
+      case 'zoom-out': zoomCentered(1 / 1.25); break;
+      case 'zoom-in': zoomCentered(1.25); break;
       case 'fit': fit(); break;
       default: { const x = extraItems.find((it) => it.id === idv); x?.run?.(); break; }
     }
@@ -786,7 +788,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const cs = selectedComponents(), ws = selectedWires();
     const kind = cs.length ? 'component' : ws.length ? 'wire' : 'canvas';
     const hasParams = cs.length === 1 && Object.keys(registry.getType(doc.getComponent(cs[0]).type).params).length > 0;
-    const items = buildContextMenu({kind, components: cs.length, wires: ws.length, hasParams, hasSegment: !!menuSeg && ws.length === 1 && ws[0] === menuSeg.wireId}, {canUndo: stack.canUndo, canRedo: stack.canRedo, canPaste: !!clip?.comps.length});
+    const items = buildContextMenu({kind, components: cs.length, wires: ws.length, hasParams, hasSegment: !!menuSeg && ws.length === 1 && ws[0] === menuSeg.wireId}, {canUndo: stack.canUndo, canRedo: stack.canRedo, canPaste: !!clip?.comps.length, showZoom: !globalThis.matchMedia?.('(max-width: 900px)').matches});
     if (cs.length === 1 && isNote(cs[0])) items.push({id: 'artwork-font', labelKey: 'menu.font', enabled: true});
     const artwork = cs.filter((id) => isArtwork(registry.getType(doc.getComponent(id).type)));
     if (artwork.length > 1 && artwork.length === cs.length && !ws.length) items.push({id:'artwork-group',labelKey:'menu.artworkGroup',enabled:true,separatorBefore:true});

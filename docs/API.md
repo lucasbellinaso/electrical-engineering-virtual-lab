@@ -884,3 +884,5 @@ laboratórios.
 `insertCanvasImage(view, file, lang, options)` valida e decodifica uma imagem local antes de chamar `view.addImage`. O canvas compartilhado usa o evento `paste` para priorizar imagens da área de transferência e preserva a colagem interna de componentes e a edição de campos de texto. A inserção é descartada se a aba de origem deixar de ser a ativa antes do término da leitura.
 
 `createDocTabs` oferece `move(id, delta)`, `closeOthers(id)` e `setTabActions(...)` para o menu contextual compartilhado; as ações de arquivo são fornecidas pelo aplicativo hospedeiro. O fechamento múltiplo aguarda a decisão de cada aba modificada e para em caso de cancelamento ou falha no salvamento.
+
+O componente também mantém os controles de nova aba e de lista fora da faixa rolável. A lista aparece apenas quando as abas não cabem e identifica a aba ativa e as modificadas; ao selecionar uma aba, a faixa a coloca à vista. O cálculo é atualizado quando a barra muda de tamanho.

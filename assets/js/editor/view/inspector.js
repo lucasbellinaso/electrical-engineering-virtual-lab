@@ -1,7 +1,7 @@
 // Parameter inspector generated from a type's parameter schema (domain-agnostic).
 // number/integer fields parse through `numbers.parse` (domain formatter, e.g. SPICE suffixes) when provided;
 // enum -> <select>; boolean -> checkbox; string -> text. Apply commits all changed fields in ONE undoable transaction.
-import {EditorError, checkParamValue, checkLabelName, displayOf, LABEL_POSITIONS, linkedGroup} from '../document.js?v=1.1.172';
+import {EditorError, checkParamValue, checkLabelName, displayOf, LABEL_POSITIONS, linkedGroup} from '../document.js?v=1.1.178';
 
 const h = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);

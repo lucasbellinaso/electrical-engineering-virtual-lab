@@ -1,5 +1,5 @@
 // Shared icon selector for simulation types; the select remains the host's value adapter.
-import {strokeIcon} from './icons.js?v=1.1.172';
+import {strokeIcon} from './icons.js?v=1.1.178';
 
 export function mountSimulationTypes(select, {label = () => ''} = {}) {
   const group = document.createElement('div'); group.className = 'ce-sim-types'; group.setAttribute('role', 'group');

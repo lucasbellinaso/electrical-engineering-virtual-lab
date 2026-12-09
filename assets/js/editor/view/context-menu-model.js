@@ -6,8 +6,8 @@ export const CANVAS_EDIT_ACTIONS = Object.freeze({
   mirror: {labelKey: 'menu.mirror', shortcut: 'M', icon: 'mirror'},
   'flip-vertical': {labelKey: 'menu.flipVertical', shortcut: 'Shift+M', icon: 'flip-vertical'},
   delete: {labelKey: 'menu.delete', shortcut: 'Delete', icon: 'clear'},
-  'zoom-out': {shortcut: '-', icon: 'zoom-out'},
-  'zoom-in': {shortcut: '+', icon: 'zoom-in'},
+  'zoom-out': {labelKey: 'zoomOut', shortcut: '-', icon: 'zoom-out'},
+  'zoom-in': {labelKey: 'zoomIn', shortcut: '+', icon: 'zoom-in'},
   fit: {labelKey: 'menu.fit', shortcut: '0', icon: 'fit'},
 });
 
@@ -41,7 +41,11 @@ export function buildContextMenu(target, state = {}) {
   } else {
     items.push(editItem('undo', !!state.canUndo));
     items.push(editItem('redo', !!state.canRedo));
-    items.push(editItem('fit', true, {separatorBefore: true}));
+    if (state.showZoom !== false) {
+      items.push(editItem('zoom-out', true, {separatorBefore: true}));
+      items.push(editItem('zoom-in', true));
+    }
+    items.push(editItem('fit', true, state.showZoom === false ? {separatorBefore: true} : undefined));
     items.push({id: 'paste', labelKey: 'menu.paste', shortcut: 'Ctrl+V', enabled: !!state.canPaste, separatorBefore: true});
   }
   return items;

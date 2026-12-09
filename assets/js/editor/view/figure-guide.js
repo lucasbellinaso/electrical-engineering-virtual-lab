@@ -1,6 +1,6 @@
-import {strokeIcon} from '../../ui/icons.js?v=1.1.172';
-import {FIGURE_PRESETS, UNITS_PER_MM, figureBox, rulerStep} from './figure-guide-geometry.js?v=1.1.172';
-import {exportCanvas} from './canvas-export.js?v=1.1.172';
+import {strokeIcon} from '../../ui/icons.js?v=1.1.178';
+import {FIGURE_PRESETS, UNITS_PER_MM, figureBox, rulerStep} from './figure-guide-geometry.js?v=1.1.178';
+import {exportCanvas} from './canvas-export.js?v=1.1.178';
 
 const NS = 'http://www.w3.org/2000/svg';
 const TEXT = {

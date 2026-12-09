@@ -93,6 +93,12 @@ try {
     assert.equal(await ev("(()=>{const e=document.querySelector('#ce-menu-btn');return !!e&&e.getClientRects().length>0&&getComputedStyle(e).display!=='none'&&getComputedStyle(e.parentElement).display!=='none'})()"), true, `${app}: overflow menu is visibly rendered`);
     const primary=await ev(`(()=>{const toolbar=document.querySelector('.ce-toolbar'),buttons=[...toolbar.children].flatMap(e=>e.id==='ce-menu'?[e.querySelector('#ce-menu-btn')]:e.tagName==='BUTTON'?[e]:[]);return buttons.filter(b=>b&&b.getClientRects().length>0).map(b=>({id:b.id==='run-op'||b.id==='run-sim'?'run':b.id,icon:b.querySelector('svg path')?.getAttribute('d')||''}))})()`);
     if(primarySignature) assert.deepEqual(primary,primarySignature,`${app}: top canvas toolbar matches Spice`); else primarySignature=primary;
+    for(const theme of ['light','dark']) {
+      const runStyle=await ev(`(()=>{const root=document.documentElement,old=root.getAttribute('data-theme');root.setAttribute('data-theme',${JSON.stringify(theme)});const b=document.querySelector('.ce-toolbar .ce-run'),s=getComputedStyle(b),icon=getComputedStyle(b.querySelector('svg'));const result={background:s.backgroundColor,color:s.color,fill:icon.fill,width:b.getBoundingClientRect().width,height:b.getBoundingClientRect().height,label:b.getAttribute('aria-label')};if(old===null)root.removeAttribute('data-theme');else root.setAttribute('data-theme',old);return result})()`);
+      assert.equal(runStyle.background,'rgb(21, 105, 168)',`${app}: ${theme} run background matches Scripts`);
+      assert.equal(runStyle.color,'rgb(255, 255, 255)');assert.equal(runStyle.fill,'rgb(255, 255, 255)');
+      assert.ok(runStyle.label && Math.abs(runStyle.width-runStyle.height)<=1,`${app}: run is a labelled compact square`);
+    }
     assert.deepEqual(await ev("[...document.querySelector('.ce-toolbar').children].map(e=>e.id).filter(id=>['ce-menu','act-save-file','tool-select'].includes(id))"), ['ce-menu','act-save-file','tool-select'], `${app}: menu and save precede select`);
     assert.ok(await ev("document.querySelector('.canvas-settings #ce-prefs #language') && document.querySelector('.canvas-settings #ce-prefs #theme')"), `${app}: preferences in settings`);
     await ev("document.querySelector('.canvas-settings > button').click();true");
@@ -111,6 +117,7 @@ try {
     assert.deepEqual(await ev("[...document.querySelectorAll('.canvas-export-row button')].map(b=>b.textContent)"),['Selection PNG','Selection SVG','All PNG','All SVG'],`${app}: export submenu order`);
     const menuItems = await ev("[...document.querySelectorAll('#ce-menu-pop button')].map(b=>b.id)");
     for (const id of ['act-new','act-open-file','export-svg-all','export-svg-selection','export-png-all','export-png-selection']) assert.ok(menuItems.includes(id), `${app}: menu contains ${id}`);
+    assert.equal(await ev(`['act-undo','act-redo'].every(id=>{const b=document.getElementById(id),k=b.querySelector('kbd'),r=b.getBoundingClientRect(),q=k.getBoundingClientRect();return q.width>0&&q.right<=r.right&&getComputedStyle(b,'::after').content.includes(b.getAttribute('aria-label'))})`),true,`${app}: desktop menu shows undo/redo labels and shortcuts`);
     assert.deepEqual(await ev("['export-svg-selection','export-png-selection'].map(id=>document.getElementById(id).disabled)"), [true,true], `${app}: selection exports start disabled`);
     assert.ok(await ev("document.querySelector('.ce-top #example-select')"), `${app}: examples are in the header`);
     await ev("document.querySelector('#ce-menu-btn').click(); true");
@@ -121,6 +128,19 @@ try {
       if(toolbarSignature)assert.deepEqual(signature,toolbarSignature,`${app}: shared toolbar labels, icons and shortcuts match`);else toolbarSignature=signature;
       const enabled=key=>ev(`!document.querySelector('#act-${key}').disabled`);
       assert.equal(await enabled('undo'),false,`${app}: undo starts disabled`);
+      assert.equal(await ev(`['act-undo','act-redo'].every(id=>!!document.getElementById(id).closest('#ce-menu-pop'))`),true,`${app}: undo and redo are in the desktop overflow menu`);
+      assert.equal(await ev(`[...document.querySelectorAll('.ce-toolbar > .ce-sep')].every(e=>getComputedStyle(e).display==='none')`),true,`${app}: toolbar has no orphaned separators`);
+      assert.deepEqual(await ev(`['act-undo','act-redo'].map(id=>document.querySelector('#'+id+' kbd')?.textContent)`),['Ctrl+Z','Ctrl+Y'],`${app}: undo and redo show keyboard shortcuts`);
+      assert.equal(await ev(`['act-rotate','act-mirror','act-flip-v','act-delete','act-zoom-out','act-zoom-in','act-fit'].every(id=>getComputedStyle(document.getElementById(id)).display==='none')`),true,`${app}: desktop hides editing and zoom controls until placement`);
+      await ev(`${H}.view.setTool('insert',{type:'resistor'});true`);
+      assert.equal(await ev(`['act-rotate','act-mirror','act-flip-v'].every(id=>getComputedStyle(document.getElementById(id)).display!=='none')`),true,`${app}: desktop shows transforms when placing components`);
+      await ev(`${H}.view.setTool('select');${H}.view.setSelection([]);window.__zoomBefore=${H}.view.getViewBox();${H}.view.openContextMenu(400,300);true`);
+      assert.deepEqual(await ev(`['zoom-out','zoom-in','fit'].map(id=>!!document.querySelector('.eev-menu [data-action="'+id+'"]'))`),[true,true,true]);
+      await ev(`document.querySelector('.eev-menu [data-action="zoom-in"]').click();true`);
+      assert.ok(await ev(`${H}.view.getViewBox().w < window.__zoomBefore.w`),`${app}: context menu zoom in changes the canvas`);
+      await ev(`${H}.view.openContextMenu(400,300);document.querySelector('.eev-menu [data-action="zoom-out"]').click();true`);
+      assert.ok(await ev(`Math.abs(${H}.view.getViewBox().w-window.__zoomBefore.w)<0.001`),`${app}: context menu zoom out restores scale`);
+      await ev(`${H}.view.openContextMenu(400,300);document.querySelector('.eev-menu [data-action="fit"]').click();${H}.view.setViewBox(window.__zoomBefore);true`);
       const insert=async(type,x,y)=>{await ev(`document.querySelector('.ce-pal[data-type=${JSON.stringify(type)}]').click();true`);await wait(()=>ev(`${H}.view.getTool()==='insert'`),`${app} activate ${type}`);await click(await ev(`${H}.view.worldToClient(${x},${y})`));};
       const click=async(p,modifiers=0)=>{await cdp('Input.dispatchMouseEvent',{type:'mouseMoved',x:p.x,y:p.y,modifiers});await cdp('Input.dispatchMouseEvent',{type:'mousePressed',x:p.x,y:p.y,button:'left',buttons:1,clickCount:1,modifiers});await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',x:p.x,y:p.y,button:'left',buttons:0,clickCount:1,modifiers});};
       const drag = async (a, b, modifiers = 0) => {
@@ -141,14 +161,14 @@ try {
       await ev(`${H}.view.setTool('select');true`);
       await click(await ev(`${H}.view.worldToClient(${part.position.x+20},${part.position.y+10})`));
       assert.ok((await ev(`${H}.view.getSelection()`)).length>0,`${app}: component selectable`);
-      await ev("document.querySelector('#act-rotate').click();true");
-      await wait(()=>ev(`${H}.doc.state.components[0].rotation===90 || ${H}.doc.state.components[0].rotation===270`),`${app} toolbar rotates (rotation=${await ev(`${H}.doc.state.components[0].rotation`)}; disabled=${await ev("document.querySelector('#act-rotate').disabled")})`);
+      await ev(`${H}.view.openContextMenu(400,300);document.querySelector('.eev-menu [data-action="rotate"]').click();true`);
+      await wait(()=>ev(`${H}.doc.state.components[0].rotation===90 || ${H}.doc.state.components[0].rotation===270`),`${app} selected component rotates from context menu`);
       await wait(()=>enabled('undo'),`${app} undo enabled after edit`);
-      await ev("document.querySelector('#act-undo').click();true");
-      await wait(()=>ev(`${H}.doc.state.components[0].rotation===0`),`${app} toolbar undo`);
+      await ev("document.querySelector('#ce-menu-btn').click();document.querySelector('#act-undo').click();true");
+      await wait(()=>ev(`${H}.doc.state.components[0].rotation===0`),`${app} menu undo`);
       await wait(()=>enabled('redo'),`${app} redo enabled after undo`);
-      await ev("document.querySelector('#act-redo').click();true");
-      await wait(()=>ev(`${H}.doc.state.components[0].rotation===90`),`${app} toolbar redo`);
+      await ev("document.querySelector('#ce-menu-btn').click();document.querySelector('#act-redo').click();true");
+      await wait(()=>ev(`${H}.doc.state.components[0].rotation===90`),`${app} menu redo`);
       await insert('resistor',250,130);
       const parts=await ev(`${H}.doc.state.components.map(c=>({id:c.id,position:{...c.position}}))`), pair=parts.slice(-2);
       await ev(`${H}.view.setTool('select');true`);
@@ -622,12 +642,19 @@ try {
     console.log(`PASS  ${app} shared simulation type buttons and retained settings`);
     await cdp('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:1,mobile:false});
     await wait(()=>ev("matchMedia('(max-width: 900px)').matches"),`${app} phone layout`);
+    assert.equal(await ev(`getComputedStyle(document.querySelector('.ce-toolbar .ce-run')).backgroundColor`),'rgb(21, 105, 168)',`${app}: mobile run remains blue`);
     await ev(`${H}.view.setTool('select');true`);
+    await ev(`${H}.view.setSelection([]);${H}.view.openContextMenu(400,300);true`);
+    assert.equal(await ev(`!document.querySelector('.eev-menu [data-action="zoom-in"]') && !document.querySelector('.eev-menu [data-action="zoom-out"]') && !!document.querySelector('.eev-menu [data-action="fit"]')`),true,`${app}: phone context menu retains fit without zoom buttons`);
+    await ev(`${H}.view.closeMenu();true`);
     assert.deepEqual(await ev(`['act-rotate','act-mirror','act-flip-v','act-zoom-out','act-zoom-in'].map(id=>getComputedStyle(document.getElementById(id)).display)`),['none','none','none','none','none'],`${app}: phone hides transforms and zoom while not placing`);
     await wait(()=>ev(`document.querySelector('#act-undo').closest('#ce-menu-pop')!==null && document.querySelector('#act-redo').closest('#ce-menu-pop')!==null`),`${app} phone menu actions moved`);
     assert.equal(await ev(`['act-rotate','act-mirror','act-flip-v','act-zoom-out','act-zoom-in'].every(id=>!document.getElementById(id).closest('#ce-menu-pop'))`),true);
+    // A resize closes open menus; allow that event and its layout to settle before opening.
+    await ev(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))`);
     await ev(`document.querySelector('#ce-menu-btn').click();true`);
-    assert.ok(await ev(`document.querySelector('#act-undo').getBoundingClientRect().width>100`),`${app}: phone menu labels use the full width`);
+    await wait(()=>ev(`document.querySelector('#act-undo').getBoundingClientRect().width>100`),`${app}: phone menu labels use the full width`);
+    assert.equal(await ev(`(()=>{const b=document.querySelector('#act-undo'),k=b.querySelector('kbd');return k.getBoundingClientRect().right<=b.getBoundingClientRect().right && getComputedStyle(b,'::after').content.includes(b.getAttribute('aria-label'))})()`),true,`${app}: phone undo displays label and shortcut`);
     await ev(`document.querySelector('#ce-menu-btn').click(); ${H}.view.setTool('insert',{type:'resistor'});true`);
     assert.equal(await ev(`['act-rotate','act-mirror','act-flip-v'].every(id=>getComputedStyle(document.getElementById(id)).display!=='none')`),true,`${app}: phone shows placement transforms`);
     assert.equal(await ev(`['act-rotate','act-mirror','act-flip-v'].every(id=>{const r=document.getElementById(id).getBoundingClientRect();return r.left>=0&&r.right<=innerWidth})`),true,`${app}: placement transforms remain in the phone viewport`);
@@ -659,9 +686,47 @@ try {
     }
     await cdp('Emulation.setDeviceMetricsOverride', {width:1366,height:900,deviceScaleFactor:1,mobile:false});
     await wait(()=>ev("!matchMedia('(max-width: 900px)').matches"),`${app} desktop layout restored`);
-    await wait(()=>ev(`document.querySelector('#act-undo').closest('#ce-menu-pop')===null && getComputedStyle(document.querySelector('#act-zoom-in')).display!=='none'`),`${app} desktop controls restored`);
+    await wait(()=>ev(`!!document.querySelector('#act-undo').closest('#ce-menu-pop') && getComputedStyle(document.querySelector('#act-zoom-in')).display==='none'`),`${app} desktop controls stay compact after resizing`);
     if (app === 'fastsim') assert.equal(await ev(`document.querySelector('#ce-layout').classList.contains('left-collapsed') && getComputedStyle(document.querySelector('#dock-left-body')).display==='none'`),true,`${app}: desktop dock remains collapsed after resizing`);
     console.log(`PASS  ${app} phone placement controls and compact menu`);
+    const compactTabBar=await ev(`(()=>{const last=[...document.querySelectorAll('.eev-tab-wrap')].at(-1).getBoundingClientRect(),add=document.querySelector('.eev-tab-add').getBoundingClientRect(),list=document.querySelector('.eev-tab-list');return {gap:add.left-last.right,hidden:list.hidden}})()`);
+    assert.ok(Math.abs(compactTabBar.gap)<=1&&compactTabBar.hidden,`${app}: + stays immediately after the last tab when they fit: ${JSON.stringify(compactTabBar)}`);
+    const firstTabId=await ev(`document.querySelector('.eev-tab-wrap.is-active').dataset.tabId`);
+    await ev(`(()=>{for(let i=0;i<12;i++)document.querySelector('.eev-tab-add').click();return true})()`);
+    await wait(()=>ev(`!document.querySelector('.eev-tab-list').hidden`),`${app} shows overflow tab list`);
+    const lastTabId=await ev(`document.querySelector('.eev-tab-wrap.is-active').dataset.tabId`);
+    await ev(`${H}.stack.addComponent({type:'resistor',position:{x:50,y:50}});true`);
+    await wait(()=>ev(`!!document.querySelector('.eev-tab-wrap.is-active .eev-tab-mod')`),`${app} marks modified overflow tab`);
+    const overflow=await ev(`(()=>{const shell=document.querySelector('.eev-tabs-shell').getBoundingClientRect(),bar=document.querySelector('.eev-tabbar').getBoundingClientRect(),add=document.querySelector('.eev-tab-add').getBoundingClientRect(),list=document.querySelector('.eev-tab-list').getBoundingClientRect();return {count:document.querySelectorAll('.eev-tab').length,visible:add.width>0&&list.width>0&&add.left>=bar.right-1&&list.right<=shell.right+1,scrollbar:getComputedStyle(document.querySelector('.eev-tabbar')).scrollbarWidth}})()`);
+    assert.ok(overflow.count>=12&&overflow.visible,`${app}: + and list stay outside the scrolling tabs: ${JSON.stringify(overflow)}`);
+    assert.equal(overflow.scrollbar,'none');
+    await ev(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))`);
+    await ev(`document.querySelector('.eev-tab-list').click();true`);
+    assert.equal(await ev(`document.querySelectorAll('.s-ctx [data-id^="tab-go-"]').length`),overflow.count,`${app}: overflow menu lists every tab`);
+    assert.equal(await ev(`document.querySelector('.s-ctx [data-id="tab-go-${lastTabId}"] .s-ctx-hint')?.textContent`),'●',`${app}: overflow menu marks unsaved tabs`);
+    await ev(`document.querySelector('.s-ctx [data-id="tab-go-${firstTabId}"]').click();true`);
+    assert.equal(await ev(`document.querySelector('.eev-tab-wrap.is-active').dataset.tabId`),firstTabId,`${app}: overflow menu activates chosen tab`);
+    assert.equal(await ev(`(()=>{const a=document.querySelector('.eev-tab-wrap.is-active').getBoundingClientRect(),b=document.querySelector('.eev-tabbar').getBoundingClientRect();return a.left>=b.left-1&&a.right<=b.right+1})()`),true,`${app}: selected tab scrolls into view`);
+    await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
+    await wait(()=>ev(`innerWidth===390 && !document.querySelector('.eev-tab-list').hidden`),`${app} phone tab overflow`);
+    assert.equal(await ev(`(()=>{const a=document.querySelector('.eev-tab-add').getBoundingClientRect(),b=document.querySelector('.eev-tab-list').getBoundingClientRect();return a.width>=40&&b.width>=40&&a.left>=0&&b.right<=innerWidth})()`),true,`${app}: phone tab controls remain reachable`);
+    await cdp('Emulation.setDeviceMetricsOverride',{width:3600,height:900,deviceScaleFactor:1,mobile:false});
+    await wait(()=>ev(`innerWidth===3600 && document.querySelector('.eev-tab-list').hidden`),`${app} overflow list hides when tabs fit`);
+    await cdp('Emulation.setDeviceMetricsOverride',{width:1366,height:900,deviceScaleFactor:1,mobile:false});
+    console.log(`PASS  ${app} many tabs, overflow list and responsive controls`);
+    if(app==='fastsim') {
+      assert.equal(await ev(`document.querySelector('#crumb').hidden && document.querySelector('#crumb').getBoundingClientRect().height===0`),true,'root model has no breadcrumb row');
+      await ev(`${H}.createSubmodel('CrumbTest');${H}.openSub('CrumbTest');true`);
+      assert.equal(await ev(`!document.querySelector('#crumb').hidden && document.querySelector('#crumb').getBoundingClientRect().height>0 && document.querySelector('#crumb [data-depth="0"]')?.disabled===false`),true,'submodel shows breadcrumb and root navigation');
+      const submodelTab=await ev(`document.querySelector('.eev-tab-wrap.is-active').dataset.tabId`);
+      await ev(`document.querySelector('.eev-tab-add').click();true`);
+      assert.equal(await ev(`document.querySelector('#crumb').hidden`),true,'new root tab has no breadcrumb');
+      await ev(`document.querySelector('.eev-tab-wrap[data-tab-id="${submodelTab}"] .eev-tab').click();true`);
+      assert.equal(await ev(`!document.querySelector('#crumb').hidden && document.querySelector('#crumb [data-depth="1"]')?.textContent==='CrumbTest'`),true,'switching back restores submodel breadcrumb');
+      await ev(`document.querySelector('#crumb [data-depth="0"]').click();true`);
+      assert.equal(await ev(`document.querySelector('#crumb').hidden && document.querySelector('#crumb').getBoundingClientRect().height===0`),true,'returning to root hides breadcrumb');
+      console.log('PASS  fastsim breadcrumb shown only in submodels');
+    }
   }
   if (runtimeErrors.length) throw Error(`Browser runtime errors:\n${runtimeErrors.join('\n')}`);
 } finally {

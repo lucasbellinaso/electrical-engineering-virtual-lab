@@ -1,5 +1,5 @@
-import {readDrawingPoints, isRasterDataURL, MAX_IMAGE_DIMENSION} from '../drawing.js?v=1.1.172';
-import {annotationBounds, annotationCircle, annotationArrowHead} from '../../annotations/geometry.js?v=1.1.172';
+import {readDrawingPoints, isRasterDataURL, MAX_IMAGE_DIMENSION} from '../drawing.js?v=1.1.178';
+import {annotationBounds, annotationCircle, annotationArrowHead} from '../../annotations/geometry.js?v=1.1.178';
 
 const NS = 'http://www.w3.org/2000/svg';
 const element = (doc, name, attrs) => {

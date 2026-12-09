@@ -52,12 +52,12 @@ test('createDocTabs: the bar shows from two projects on; switching restores each
   const mk = fakeDom(), host = mk();
   let live = { v: 'first', empty: true }; const log = [];
   const tabs = createDocTabs({ host, tr: (k, p) => k + JSON.stringify(p ?? {}), capture: () => structuredClone(live), restore: (s) => { log.push(s.v); live = structuredClone(s); }, isPristine: () => live.empty, confirmClose: () => true });
-  const bar = host.children[0];
-  assert.equal(bar.hidden, true);
+  const shell = host.children[0], bar = shell.children[0];
+  assert.equal(shell.hidden, true);
   assert.equal(tabs.open({ name: 'A', load: () => { live = { v: 'A', empty: false }; return { ok: true }; } }).ok, true, 'pristine first tab is reused');
-  assert.equal(tabs.count, 1); assert.equal(bar.hidden, true);
+  assert.equal(tabs.count, 1); assert.equal(shell.hidden, true);
   tabs.open({ name: 'B', load: () => { live = { v: 'B', empty: false }; return { ok: true }; } });
-  assert.equal(tabs.count, 2); assert.equal(bar.hidden, false); assert.deepEqual(names(bar), ['A', 'B']);
+  assert.equal(tabs.count, 2); assert.equal(shell.hidden, false); assert.deepEqual(names(bar), ['A', 'B']);
   const r = tabs.open({ name: 'C', load: () => { live = { v: 'broken', empty: false }; return { ok: false, message: 'x' }; } });
   assert.equal(r.ok, false); assert.equal(tabs.count, 2); assert.equal(live.v, 'B', 'previous project restored after the failed load');
   tabs.open({ name: 'A', load: () => { live = { v: 'A2', empty: false }; return { ok: true }; } });

@@ -1,33 +1,33 @@
 // EEVL Fast Sim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
 // switched-systems simulator (docs/FAST-SIM.md). The diagram is the generic editor (assets/js/editor/) with the `fastsim` domain; the model
 // is the `eevl-fastsim-model` JSON of section 3. The simulation runs in a module Worker (assets/js/fastsim/sim-worker.js). No eval, no innerHTML.
-import {createDocument, fromJSON, emptyState} from '../../assets/js/editor/document.js?v=1.1.172';
-import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.172';
-import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES} from '../../assets/js/editor/domains/fastsim.js?v=1.1.172';
-import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.172';
-import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/view/toolbar.js?v=1.1.172';
-import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.172';
+import {createDocument, fromJSON, emptyState} from '../../assets/js/editor/document.js?v=1.1.178';
+import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.178';
+import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES} from '../../assets/js/editor/domains/fastsim.js?v=1.1.178';
+import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.178';
+import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/view/toolbar.js?v=1.1.178';
+import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.178';
 import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.90';
 import {tranWaveformSpec, acBodeSpec} from '../../assets/js/circuits/analysis-figures.js';
-import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.172';
-import {mountSimulationTypes} from '../../assets/js/ui/simulation-types.js?v=1.1.172';
-import {initDockShell} from '../../assets/js/ui/editor-shell.js?v=1.1.172';
-import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.172';
-import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.172';
-import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.172';
-import {createFolderPanel} from '../../assets/js/ui/folder-panel.js?v=1.1.172';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.178';
+import {mountSimulationTypes} from '../../assets/js/ui/simulation-types.js?v=1.1.178';
+import {initDockShell} from '../../assets/js/ui/editor-shell.js?v=1.1.178';
+import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.178';
+import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.178';
+import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.178';
+import {createFolderPanel} from '../../assets/js/ui/folder-panel.js?v=1.1.178';
 import {summarizeSignals, signalSeries} from '../../assets/js/fastsim/workspace-summary.js';
-import {createWorkspacePanel} from './workspace-panel.js?v=1.1.172';
-import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.172';
-import {createModelPanel} from './model-panel.js?v=1.1.172';
-import {createCodeEditor} from './code-editor.js?v=1.1.172';
-import {createSubmodelPanel} from './submodel-panel.js?v=1.1.172';
+import {createWorkspacePanel} from './workspace-panel.js?v=1.1.178';
+import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.178';
+import {createModelPanel} from './model-panel.js?v=1.1.178';
+import {createCodeEditor} from './code-editor.js?v=1.1.178';
+import {createSubmodelPanel} from './submodel-panel.js?v=1.1.178';
 import {createFastsimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {flattenModel} from '../../assets/js/fastsim/model.js';
-import {createProbeLayer, netRef, netOfRef, freeName} from './probe-layer.js?v=1.1.172';
-import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.172';
-import {EXAMPLES, fetchExample} from './examples.js?v=1.1.172';
-import {parseModelText, printModelText, mergeTextIntoModel} from '../../assets/js/fastsim/text-model.js?v=1.1.172';
+import {createProbeLayer, netRef, netOfRef, freeName} from './probe-layer.js?v=1.1.178';
+import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.178';
+import {EXAMPLES, fetchExample} from './examples.js?v=1.1.178';
+import {parseModelText, printModelText, mergeTextIntoModel} from '../../assets/js/fastsim/text-model.js?v=1.1.178';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const WORKER_URL = new URL('../../assets/js/fastsim/sim-worker.js', import.meta.url);
@@ -376,6 +376,7 @@ function loadModel(m, undoLabel) {
 // ---------- submodels: navigation, creation, rename, delete ----------
 function renderCrumb() {
   const nav = $('#crumb'); nav.replaceChildren();
+  nav.hidden = path.length === 0;
   const items = [{label: tr('sub.rootModel'), depth: 0}, ...path.map((k, i) => ({label: k, depth: i + 1}))];
   items.forEach((it, i) => {
     if (i) nav.append(el('span', {class: 'fs-crumb-sep', 'aria-hidden': 'true'}, '›'));
