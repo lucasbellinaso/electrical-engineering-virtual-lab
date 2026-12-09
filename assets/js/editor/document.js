@@ -1,7 +1,7 @@
 // Domain-agnostic document model of the generic visual editor (experimental, no app consumer yet).
 // Pure logic, no DOM. See docs/VISUAL-EDITOR.md (sections 2.1, 3, 6) and docs/API.md.
-import {indexNets} from '../schematic/connectivity.js?v=1.1.139';
-import {followEnds, isOrthogonalPath, orthogonalizePath} from './wire-geometry.js?v=1.1.139';
+import {indexNets} from '../schematic/connectivity.js?v=1.1.152';
+import {followEnds, isOrthogonalPath, orthogonalizePath} from './wire-geometry.js?v=1.1.152';
 
 export const FORMAT = 'eevl-editor-document';
 export const FORMAT_VERSION = 4;
@@ -78,6 +78,7 @@ function normalizeParamSchema(name, s, where) {
   if (!PARAM_TYPES.includes(s.type)) fail('invalid-descriptor', `${where}.${name}: tipo "${s.type}" inválido (${PARAM_TYPES.join('|')}).`);
   const out = {type: s.type};
   if (s.hidden === true) out.hidden = true;   // set by the domain itself (e.g. detected from the connections): not shown in the inspector
+  if (typeof s.validate === 'function') out.validate = s.validate;
   if (s.unit !== undefined) {
     if (typeof s.unit !== 'string') fail('invalid-descriptor', `${where}.${name}: unit deve ser texto.`);
     out.unit = s.unit;
@@ -119,6 +120,7 @@ export function checkParamValue(schema, name, value, code = 'invalid-param') {
     case 'boolean': if (typeof value !== 'boolean') bad('esperado booleano.'); break;
     case 'enum': if (!schema.options.includes(value)) bad(`valor fora de [${schema.options.join(', ')}].`); break;
   }
+  if (schema.validate && !schema.validate(value)) bad('valor inválido.');
   return value;
 }
 
@@ -237,6 +239,7 @@ export function validateTypeDescriptor(type, domainId, d) {
   return Object.freeze({
     type, domainId, prefix: d.prefix, label: d.label ?? type, interface: d.interface === true,
     status: d.status ?? 'ready', hiddenByDefault: d.hiddenByDefault === true,
+    ...(d.drawing === true ? {drawing: true} : {}),
     ports, ...(portsFor ? {dynamicPorts: true, portsFor} : {}), params: Object.freeze(params), pivot, ...(netLabel ? {netLabel} : {}), ...(variants ? {variants} : {}), ...(d.annotation === true ? {annotation: true} : {}), ...(d.fixedLabel === true ? {fixedLabel: true} : {}),
     // linked parameters: derive(paramsAfterChange, changedName) -> {set:{name:value}} | {error:message} | {} (pure; applied by setParam)
     ...(typeof d.derive === 'function' ? {derive: d.derive} : {}),

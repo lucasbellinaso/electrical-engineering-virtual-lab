@@ -3,7 +3,7 @@
 // The panel itself (folder-panel.js) reads the disk; everything decided here is tested in Node (tests/circuit-editor-folder.test.mjs).
 import {splitTokens, expandNetlistText} from '../../assets/js/circuits/netlist-expand.js';
 import {parseNetlist} from '../../assets/js/circuits/nonlinear-netlist.js';
-import {parseNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.139';
+import {parseNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.152';
 
 /** Files that are circuits: a click opens them in the editor. */
 export const CIRCUIT_EXTENSIONS = Object.freeze(['cir', 'sp', 'spice', 'net', 'ckt', 'txt']);

@@ -9,6 +9,7 @@ import {noteBox} from '../assets/js/editor/domains/analog-view.js';
 const registry = createRegistry([analogDomain]);
 const setup = () => { const doc = createDocument({domain: 'analog', registry}); return {doc, cs: createCommandStack(doc)}; };
 const P = (componentId, portId) => ({componentId, portId});
+const noteDefaults = {color:'currentColor', fontFamily:'system-ui', width:0, bold:false, italic:false, underline:false, align:'left', groupId:'', behind:false};
 function circuit() {
   const {doc, cs} = setup();
   const v = cs.addComponent({type: 'vsource', position: {x: 60, y: 60}, params: {dc: 5}}), r = cs.addComponent({type: 'resistor', position: {x: 140, y: 60}}), g = cs.addComponent({type: 'ground', position: {x: 60, y: 160}});
@@ -24,7 +25,7 @@ test('a note is a component with no pins that is not a simulatable or visual-onl
   const c = doc.getComponent(id);
   assert.deepEqual(registry.getType('note').ports, []);
   assert.equal(registry.getType('note').annotation, true);
-  assert.deepEqual(c.params, {text: 'Filtro RC', size: 20});
+  assert.deepEqual(c.params, {...noteDefaults, text: 'Filtro RC', size: 20});
   assert.ok(!visualOnlyTypes().some((d) => d.id === 'note'));
   assert.ok(!registry.typeNames({includeHidden: false}).includes('note'));
 });
@@ -43,7 +44,7 @@ test('notes do not enter the netlist cards, are saved as @note lines and come ba
   const res = applyNetlistText(fresh.cs, t);
   assert.ok(res.ok !== false);
   const n = fresh.doc.getComponent(id);
-  assert.ok(n, 'note recreated'); assert.deepEqual(n.params, {text: 'Saída: 2,5 V (R_1)', size: 18}); assert.deepEqual(n.position, {x: 100, y: 200});
+  assert.ok(n, 'note recreated'); assert.deepEqual(n.params, {...noteDefaults, text: 'Saída: 2,5 V (R_1)', size: 18}); assert.deepEqual(n.position, {x: 100, y: 200});
   assert.equal(text(fresh.doc), t, 'round trip is stable');
   void r;
 });
@@ -57,7 +58,7 @@ test('editing the netlist text keeps the notes; editing the @note line edits the
   assert.equal(doc.getComponent(r).params.value, 2000);
   applyNetlistText(cs, text(doc).replace(/^(\* @note \S+ )100 200( r0 )16 \S+$/m, `$1120 220$224 ${encodeNoteText('novo texto')}`));
   const n = doc.getComponent(id);
-  assert.deepEqual([n.position, n.params], [{x: 120, y: 220}, {text: 'novo texto', size: 24}]);
+  assert.deepEqual([n.position, n.params], [{x: 120, y: 220}, {...noteDefaults, text: 'novo texto', size: 24}]);
   applyNetlistText(cs, text(doc).replace(/^\* @note .*\n/m, ''));
   assert.ok(!doc.getComponent(id), 'removing the layout line removes the note');
   // a bare netlist without layout comments keeps the notes of the diagram

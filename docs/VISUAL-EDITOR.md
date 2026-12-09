@@ -225,6 +225,41 @@ Fontes controladas por **corrente** (estilo PSIM): losango com **4 pinos**, saí
 
 O seletor **Exemplos…** da barra de ferramentas (oculto em telas estreitas, onde fica só o botão de exemplo simples) abre circuitos prontos: filtro RC (AC), divisor com medidores, retificador de meia onda, RLC com degrau, TBJ com polarização fixa, amplificador inversor com amp-op, fontes dependentes e quatro amplificadores baseados nos presets dos laboratórios TBJ/FET (TBJ NPN e PNP, MOSFET de enriquecimento e depleção). Os exemplos de laboratório preservam topologias, valores e modelos de transistor representativos dos presets indicados; foram adaptados como netlists SPICE independentes para o simulador. São abertos com posicionamento automático como **uma** alteração desfazível; o tipo de análise do exemplo já fica selecionado. `tests/editor-examples.test.mjs` confere que todos leem sem erro, rodam e batem com o cálculo à mão nos casos de referência.
 
+## Barra de edição compartilhada
+
+EEVL Spice e Fast Sim usam `assets/js/editor/view/toolbar.js` para os grupos de histórico, transformação e navegação do Canvas. A ordem é desfazer/refazer, girar/espelhar/inverter na vertical/excluir e afastar/aproximar/ajustar à janela. Os atalhos e ícones das ações comuns vêm dos mesmos metadados que o menu de contexto. No celular, os dois editores movem espelhar, inverter na vertical e os dois controles de zoom para o menu de opções.
+
+O Canvas informa à barra quais ações estão disponíveis. Girar e espelhar atuam sobre componentes selecionados ou sobre o componente em processo de inserção. Excluir também atua sobre fios selecionados. O histórico é atualizado após concluir uma operação composta, como colar ou conectar uma porta a um fio. As regras de conexão continuam no adaptador de cada domínio.
+
+## Desenho no Canvas
+
+### Workspace compartilhado
+
+Os dois aplicativos consomem `assets/js/ui/canvas-workspace.js`, `assets/js/ui/doc-tabs.js` e os controles em `assets/js/editor/view/`. O menu **…** reúne Novo, Abrir, Salvar e exportação SVG/PNG de **Tudo** ou **Seleção**. O seletor de exemplos fica no cabeçalho. Cada aba guarda o documento, o histórico, a seleção e a vista do Canvas. Ao fechar uma aba modificada, o diálogo oferece Salvar, Descartar e Cancelar. Salvar inicia um download do projeto, cuja gravação final depende do navegador.
+
+O menu de desenho inclui Texto e Imagem. Abaixo das ferramentas, controles visuais alteram o objeto selecionado ou os padrões da ferramenta ativa. Cores usam a paleta básica do Apresentador. Fonte é apresentada na própria família, tamanho usa lista com botões +/− e estilos de linha mostram amostras. As escolhas de cada ferramenta persistem localmente quando o navegador permite. O menu de contexto de uma nota também abre o seletor de fonte.
+
+Cor do traço, preenchimento, estilo e espessura têm submenus visuais recolhidos, abertos por clique; cada linha mostra uma amostra da escolha atual. Após desenhar, alterar uma propriedade também atualiza o objeto selecionado da ferramenta ativa e conserva o padrão para o próximo desenho desse tipo.
+
+Caixas e círculos têm um submenu de opacidade com amostras de 25%, 50%, 75% e 100% (padrão). A opacidade afeta o objeto inteiro, incluindo traço e preenchimento.
+O submenu **Contorno** de caixas e círculos também permite ocultar a linha; o preenchimento permanece independente.
+
+A lista começa por Texto, Linha, Seta, Caixa e Círculo; Caneta, Marca-texto e Imagem aparecem depois. Clicar novamente no botão de desenho fecha o menu. Setas têm estilos independentes no início e no fim: sem ponta, aberta, fechada ou bolinha preenchida. Pontas fechadas e bolinhas usam a cor do traço. Nos desenhos, Ctrl ativa o encaixe à grade ao desenhar, mover ou redimensionar; sem Ctrl o ajuste é livre em unidades do Canvas. Shift trava linhas e setas em múltiplos de 45° e mantém caixas quadradas, durante criação ou redimensionamento. Caixas possuem arredondamento configurável, com raio padrão de 8 unidades do Canvas, limitado à metade do lado menor.
+
+Ao escolher uma ferramenta de desenho que usa esses modificadores, uma dica traduzida mostra os atalhos aplicáveis por três segundos.
+
+Objetos selecionados mostram alças de redimensionamento. Linhas e setas têm alças nas extremidades, notas têm alças de largura e imagens preservam a proporção por padrão. Shift permite ajustar os eixos da imagem independentemente. Um arraste corresponde a uma entrada de histórico; Esc cancela. Notas preservam a fonte e o tamanho durante o ajuste da largura.
+
+Imagens PNG, JPEG, WebP e GIF locais são incorporadas ao projeto como dados, com limite de 10 MB por imagem. A exportação incorpora esses dados e os símbolos locais. O PNG usa o mesmo enquadramento do SVG, limitado a 8192 pixels por eixo e 32 milhões de pixels para controlar memória.
+
+No EEVL Spice e no Fast Sim, **Texto** insere uma nota na posição escolhida. O menu **Ferramentas de desenho** tem **Caneta**, **Marca-texto**, **Linha**, **Seta**, **Caixa** e **Círculo**. Pressione e arraste para desenhar com mouse ou toque. Use o Ponteiro para selecionar, mover ou excluir. Cada desenho entra no histórico de edição e acompanha o projeto ao salvar e reabrir. Caixas podem demarcar regiões atrás do circuito ou diagrama.
+
+Um duplo clique com o botão esquerdo em uma área livre do Canvas também abre a edição de texto. No menu de desenho, quando Texto está ativo ou uma nota está selecionada, botões com ícones configuram negrito, itálico, sublinhado e alinhamento à esquerda, centralizado, à direita ou justificado. A justificação distribui os espaços em linhas intermediárias quebradas pela largura da caixa; a última linha de cada parágrafo conserva o alinhamento à esquerda. A cor aparece como **Cor do texto**.
+
+Selecione dois ou mais objetos gráficos e use **Agrupar desenhos** no menu de contexto. Selecionar um membro seleciona o grupo inteiro para mover, copiar ou excluir. **Desagrupar desenhos** e as opções de levar para frente ou para trás também ficam no menu de contexto e têm ícones. O grupo pode incluir texto e imagens; componentes do modelo não são agrupados. Agrupar, desagrupar e mudar a ordem podem ser desfeitos e são preservados no projeto.
+
+Notas aceitam texto e trechos LaTeX delimitados por `$`. Por exemplo, `Divisor: $\\frac{1}{2}$` mostra a palavra e a fração na mesma nota. O texto fonte fica disponível ao editar. Uma fórmula inválida continua legível como código. A exportação SVG do EEVL Spice inclui os desenhos e as fórmulas vetoriais.
+
 ## Copiar, colar, duplicar e recortar
 
 Com os componentes selecionados: **Ctrl+C** copia, **Ctrl+V** cola, **Ctrl+D** duplica e **Ctrl+X** recorta (também no menu de contexto: Copiar, Duplicar e, no fundo da folha, Colar). A área de transferência é interna ao editor: leva os componentes (tipo, posição, giro, espelho, parâmetros) e os fios que ligam dois deles; as cópias ganham nomes novos, entram deslocadas duas casas da grade a mais a cada colagem e ficam selecionadas. Cada colagem é **uma** entrada de desfazer. Rótulos de rede mantêm o nome, então um rótulo colado continua ligado à rede de mesmo nome.

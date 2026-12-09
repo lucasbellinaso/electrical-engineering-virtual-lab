@@ -6,6 +6,7 @@
  */
 import { createRegistry, fromJSON, computeNets, portsOf, createDocument, endpointPosition, transformPoint, componentPorts, migrateAliases } from '../editor/document.js';
 import { fastsimDomain } from '../editor/domains/fastsim.js';
+import { isDrawingType } from '../editor/drawing.js?v=1.1.152';
 import { tokenize } from '../script/lexer.js';
 
 export const SUB_PACKAGE_ID = 'fastsim-sub';
@@ -249,7 +250,7 @@ export function extractSubmodel({ diagram, selection, key, parent = {}, submodel
   const pars = parent.parameters ?? {}, consts = parent.constants ?? {}, pstates = parent.states ?? {};
   const used = new Set(), subStates = {};
   const scan = (expr) => { if (typeof expr === 'string') for (const m of expr.match(IDENT_RE) ?? []) if (Object.hasOwn(pars, m) || Object.hasOwn(consts, m)) used.add(m); };
-  for (const c of inComps) for (const [k, v] of Object.entries(c.params)) {
+  for (const c of inComps.filter((c) => !isDrawingType(c.type))) for (const [k, v] of Object.entries(c.params)) {
     if (k === 'state' && typeof v === 'string' && Object.hasOwn(pstates, v)) { subStates[v] = pstates[v]; scan(pstates[v]); }
     else if (!STRING_PARAMS.has(k)) scan(v);
   }

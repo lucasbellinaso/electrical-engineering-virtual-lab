@@ -1,7 +1,7 @@
 // Parameter inspector generated from a type's parameter schema (domain-agnostic).
 // number/integer fields parse through `numbers.parse` (domain formatter, e.g. SPICE suffixes) when provided;
 // enum -> <select>; boolean -> checkbox; string -> text. Apply commits all changed fields in ONE undoable transaction.
-import {EditorError, checkParamValue, checkLabelName, displayOf, LABEL_POSITIONS, linkedGroup} from '../document.js?v=1.1.139';
+import {EditorError, checkParamValue, checkLabelName, displayOf, LABEL_POSITIONS, linkedGroup} from '../document.js?v=1.1.152';
 
 const h = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -172,7 +172,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           update(); wrap.append(btn, list); line.append(wrap);
         }
         const isValue = name === primary;
-        if (!d.netLabel && !d.annotation && !['symbolStyle', 'modelLevel', 'bjtModel'].includes(name) && (!isGroup || isValue)) {
+        if (!d.netLabel && !d.annotation && !d.drawing && !['symbolStyle', 'modelLevel', 'bjtModel'].includes(name) && (!isGroup || isValue)) {
           showParam = h('input', {type: 'checkbox', class: 'eev-show-param', checked: isValue ? displayOf(comp).value : displayOf(comp).params[name] === true, title: t(isValue ? 'inspector.showValue' : 'inspector.showParam'), 'aria-label': t(isValue ? 'inspector.showValue' : 'inspector.showParam') + ': ' + label.textContent});
           showParam.dataset.field = isValue ? 'show-value' : 'show-param-' + name;
           line.append(showParam);

@@ -6,7 +6,8 @@ import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {BJT_MODELS, BJT_GP_PARAMETERS} from '../../circuits/bjt-model.js';
 import {evalWaveform} from '../../circuits/linear-transient.js';
-import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.139';
+import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.152';
+import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1.152';
 
 export const ANALOG_DOMAIN_ID='analog';
 /** Grade de simbolos do spice-ts (px). Todos os pinos dos simbolos caem em multiplos de SNAP_GRID. */
@@ -429,14 +430,19 @@ const VISUAL_ONLY=Object.freeze(Object.keys(VISUAL_LABEL).map(key=>{
 const NOTE=Object.freeze({
   id:'note',domain:ANALOG_DOMAIN_ID,nameKey:'editor.analog.note',name:'Text',status:'annotation',simulatable:false,annotation:true,hiddenByDefault:true,
   netlist:Object.freeze({kind:'note',prefix:null,letter:null}),ports:Object.freeze([]),pivot:Object.freeze({x:0,y:0}),center:Object.freeze({x:0,y:0}),
-  symbol:Object.freeze({renderer:'note',width:0,height:0}),parameterSchema:{text:{type:'string',default:'Text'},size:num({min:8,max:96,default:16})},solver:null
+  symbol:Object.freeze({renderer:'note',width:0,height:0}),parameterSchema:canvasNoteDescriptor.params,solver:null
 });
 export const NOTE_TYPE='note';
-export const ANALOG_DESCRIPTORS=Object.freeze([...SIMULATABLE,...VISUAL_ONLY,NOTE]);
+const DRAWING = Object.freeze({
+  id:'drawing',domain:ANALOG_DOMAIN_ID,name:'Drawing',status:'annotation',simulatable:false,drawing:true,hiddenByDefault:true,
+  netlist:Object.freeze({kind:'drawing',prefix:null,letter:null}),ports:[],center:{x:0,y:0},
+  symbol:{renderer:'drawing'},parameterSchema:canvasDrawingDescriptor.params,solver:null
+});
+export const ANALOG_DESCRIPTORS=Object.freeze([...SIMULATABLE,...VISUAL_ONLY,NOTE,DRAWING]);
 const BY_ID=new Map(ANALOG_DESCRIPTORS.map(d=>[d.id,d]));
 export function getDescriptor(id){return BY_ID.get(id);}
 export const simulatableTypes=()=>ANALOG_DESCRIPTORS.filter(d=>d.simulatable);
-export const visualOnlyTypes=()=>ANALOG_DESCRIPTORS.filter(d=>!d.simulatable&&!d.annotation);
+export const visualOnlyTypes=()=>ANALOG_DESCRIPTORS.filter(d=>!d.simulatable&&!d.annotation&&!d.drawing);
 /** Caminho do recurso de imagem tscircuit (usar como <img>/resource; nunca markup inline). */
 export function symbolImagePath(d){return d.symbol?.asset?TSCIRCUIT_DIR+d.symbol.asset+'.svg':null;}
 export function symbolPinsPath(d){return d.symbol?.asset?TSCIRCUIT_DIR+'generated/'+d.symbol.asset+'.json':null;}
@@ -849,7 +855,7 @@ function buildDocumentNetlist(doc,title,opts={}){
   for(const c of comps){
     const d=BY_ID.get(c.type);
     if(!d)throw new NetlistError('unknown-type',`Componente ${c.id}: tipo "${c.type}" nao pertence ao dominio analogico.`,c.id);
-    if(d.annotation)continue;                                   // text notes are drawing only
+    if(d.annotation||d.drawing)continue;
     if(!d.simulatable)throw new NetlistError('unsupported-component',`Componente ${c.id} (${c.type}) e apenas visual e nao tem modelo no solver; remova-o antes de gerar o netlist.`,c.id);
     if(d.netlist.kind==='ground')continue;
     if(d.netlist.kind==='label'){
@@ -922,6 +928,8 @@ function contractParam(spec){
   return out;
 }
 function contractType(d){
+  if(d.annotation)return {...canvasNoteDescriptor,pivot:{x:0,y:0}};
+  if(d.drawing)return canvasDrawingDescriptor;
   const out={
     prefix:d.simulatable?(d.netlist.prefix??ID_PREFIX[d.id]??d.id.toUpperCase()):d.annotation?ID_PREFIX[d.id]:VISUAL_PREFIX,
     label:d.name,

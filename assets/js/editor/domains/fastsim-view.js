@@ -3,10 +3,12 @@
 // Pins follow the descriptors of fastsim.js (getSpec); a coloured dot marks each pin by domain (classes fs-dom-*, painted by the app CSS:
 // electrical blue, mechanical green, thermal orange, signal gray) and signal inputs get an arrow. No innerHTML; every node is created
 // with createElementNS and text goes through textContent.
-import {addLabel, rm, nameTex, exprTex, polyTex} from './fastsim-tex.js?v=1.1.139';
-import {transformVector} from '../document.js?v=1.1.139';
-import {getSpec} from './fastsim.js?v=1.1.139';
+import {addLabel, rm, nameTex, exprTex, polyTex} from './fastsim-tex.js?v=1.1.152';
+import {transformVector} from '../document.js?v=1.1.152';
+import {getSpec} from './fastsim.js?v=1.1.152';
 import {getSubSpec} from '../../fastsim/submodel.js';
+import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.152';
+import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.152';
 
 const NS = 'http://www.w3.org/2000/svg';
 const mk = (doc, tag, attrs = {}) => { const n = doc.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
@@ -185,6 +187,8 @@ function subSymbol(component, spec, doc) {
 }
 
 export function fastsimSymbolRenderer(component, {document: doc = document} = {}) {
+  if (component.type === 'drawing') return renderCanvasDrawing(mk(doc, 'g'), component, doc);
+  if (component.type === 'note') return renderCanvasNote(mk(doc, 'g'), component, doc);
   const sub = getSubSpec(component.type);
   if (sub) return subSymbol(component, sub, doc);
   const spec = getSpec(component.type, component.params);

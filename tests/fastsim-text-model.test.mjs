@@ -8,6 +8,8 @@ import { runModel } from '../assets/js/fastsim/runner.js';
 import { toNetlist, validateModel } from '../assets/js/fastsim/model.js';
 import { createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
 import { parseModelText, printModelText, mergeTextIntoModel, sameTopology } from '../assets/js/fastsim/text-model.js';
+import { createDocument } from '../assets/js/editor/document.js';
+import { createCommandStack } from '../assets/js/editor/commands.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fstxt-'));
 let seq = 0;
@@ -15,6 +17,28 @@ const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 const ex = (n) => JSON.parse(readFileSync(new URL(`../experiments/fast-sim/examples/${n}.json`, import.meta.url), 'utf8'));
 const dedent = (s) => String(s).replace(/\s+$/, '');
+
+test('EVLM preserves drawing geometry and original LaTeX, including in a diagram without components', () => {
+  const doc = createDocument({registry: createFastsimRegistry(), domain: 'fastsim'});
+  const stack = createCommandStack(doc);
+  stack.addComponent({type: 'drawing', position: {x: 20, y: 40}, params: {kind: 'box', behind: true, fill: '#aabbcc'}});
+  stack.addComponent({type: 'note', position: {x: 140, y: 200}, params: {text: 'Quote: "50%"\n$\\frac{1}{2}$'}});
+  stack.addComponent({type: 'drawing', params: {kind: 'image', src: 'data:image/png;base64,AAAA', width: 300, height: 150}});
+  stack.setParam(doc.state.components.find((c) => c.type === 'note').id, 'fontFamily', 'Georgia');
+  stack.setParam(doc.state.components.find((c) => c.type === 'note').id, 'width', 180);
+  const model = {format: 'eevl-fastsim-model', version: 1, name: 'sketch', diagram: doc.toJSON()};
+  const text = printModelText(model);
+  const parsed = parseModelText(text);
+  assert.equal(parsed.ok, true, JSON.stringify(parsed.errors));
+  assert.deepEqual(parsed.model.drawings, model.diagram.components);
+  const reopened = mergeTextIntoModel(null, parsed).model;
+  assert.deepEqual(reopened.diagram.components, model.diagram.components);
+  assert.deepEqual(toNetlist(reopened, createFastsimRegistry()).components, []);
+  const noSection = parseModelText('model sketch\nend\n');
+  assert.deepEqual(mergeTextIntoModel(reopened, noSection).model.diagram.components, model.diagram.components);
+  const invalid = parseModelText('model sketch\n drawings\n {"type":"resistor"}\n end\nend\n');
+  assert.equal(invalid.errors[0]?.code, 'drawingSyntax');
+});
 
 /** Canonical connectivity of a model: instances (type + effective params) and the partition of pins (ports named, ground aliases merged). */
 function canon(model, subs = model.submodels ?? {}) {

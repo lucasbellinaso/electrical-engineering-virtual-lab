@@ -5,7 +5,7 @@
 export const PHONE_QUERY = '(max-width: 900px)';
 // Four tabs, like EEVL Scripts' bar (Editor, Console, Workspace, Figures): the inspector is a sheet over the schematic, not a tab.
 const VIEWS = ['canvas', 'parts', 'netlist', 'op'];
-const SECONDARY = ['act-mirror', 'act-flip-v', 'act-zoom-out', 'act-zoom-in', 'act-example'];
+const SECONDARY = ['act-redo', 'act-mirror', 'act-flip-v', 'act-zoom-out', 'act-zoom-in', 'act-example'];
 
 /** Options let other apps (Fast Sim) reuse the pattern with their own ids: secondary = ids moved into the popover, runButton = id clicked by the menu's run item, views = the bottom-tab targets, runView = the view shown after Run. */
 export function initMobile({layout, view, secondary = SECONDARY, runButton = 'run-op', views = VIEWS, runView = 'op'}) {
@@ -59,7 +59,7 @@ export function initMobile({layout, view, secondary = SECONDARY, runButton = 'ru
       if (prefs.parentNode !== prefsSlot.parentNode) prefsSlot.after(prefs);
       closeMenu(false);
     }
-    menu.btn.hidden = !mq.matches;
+    menu.btn.hidden = false;
   }
 
   let current = 'canvas';
