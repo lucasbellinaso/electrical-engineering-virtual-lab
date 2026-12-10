@@ -65,27 +65,23 @@ const PULSE_KEYS = ['v1', 'v2', 'tr', 'tf', 'pw', 'per'];
 const PROBE_KEYS = [['v', 'measureV'], ['i', 'measureI'], ['p', 'showPolarity']];
 
 /**
- * Options of a voltmeter in its `* @kind` line (what the R / E cards cannot say): ` grounded=1` (circle referred to ground), ` style=<s>`
- * (not circle), ` output=1` (circle with signal pin), ` name=<signal>` (name / signs), ` sh=<h> sg=<g>` (signs layout, when not the default).
- * A plain differential circle voltmeter writes nothing, exactly as before the shared meter.
+ * Options of a voltmeter in its `* @kind <id> voltmeter` line (what the R / E cards cannot say); defaults are omitted: ` style=<s>` (not circle),
+ * ` grounded=0` (differential circle), ` output=1` (circle with signal output), ` name=<signal>` (name / signs), ` sh=<h> sg=<g>` (signs layout,
+ * when not 14 / 10). The old word `vprobe` is still read (grounded circle), never written.
  */
-/** Type word of a `* @kind` line: a grounded circle voltmeter without output keeps the old word `vprobe` (old texts stay byte-identical). */
-function voltmeterKindType(c) {
-  if (c.type !== 'voltmeter') return c.type;
-  const t = voltmeterTraits(c.params);
-  return t.style === 'circle' && t.grounded && !t.output ? 'vprobe' : 'voltmeter';
-}
 function voltmeterKindText(p) {
   const t = voltmeterTraits(p), parts = [];
-  if (t.style === 'circle' && t.grounded && !t.output) return '';
   if (t.style !== 'circle') parts.push(`style=${t.style}`);
-  if (t.style === 'circle' && t.grounded) parts.push('grounded=1');
+  if (t.style === 'circle' && !t.grounded) parts.push('grounded=0');
   if (t.style === 'circle' && t.output) parts.push('output=1');
   if (t.named) parts.push(`name=${p.name}`);
   if (t.style === 'signs' && (p.signHeight !== SIGN_HEIGHT.default || p.signGap !== SIGN_GAP.default)) parts.push(`sh=${fmtNum(p.signHeight)}`, `sg=${fmtNum(p.signGap)}`);
   return parts.map((x) => ' ' + x).join('');
 }
-/** Voltmeter options of a `* @kind` line ({style?, grounded?, output?, name?, sh?, sg?} as text) -> parameters, or {error}. `vprobe` (old type) = grounded circle. */
+/**
+ * Voltmeter options of a `* @kind` line ({style?, grounded?, output?, name?, sh?, sg?} as text) -> parameters, or {error}. `vprobe` (old texts) = grounded
+ * circle. A circle without `grounded=` (texts written before the option) is resolved from its card: grounded when its second node is 0 (see meterOfCard).
+ */
 function voltmeterKindParams(type, kv) {
   if (type === 'vprobe') return {symbolStyle: 'circle', grounded: true};
   const style = kv.style ?? 'circle';
@@ -93,7 +89,7 @@ function voltmeterKindParams(type, kv) {
   const flag = (k) => (kv[k] === undefined ? undefined : kv[k] === '1' ? true : kv[k] === '0' ? false : null);
   const grounded = flag('grounded'), output = flag('output');
   if (grounded === null || output === null) return {error: 'grounded / output must be 0 or 1'};
-  const params = {symbolStyle: style, grounded: grounded ?? false};
+  const params = {symbolStyle: style, ...(grounded !== undefined ? {grounded} : {})};
   if (output !== undefined) params.output = output;
   if (style === 'name' || style === 'signs') {
     if (!isSignalName(kv.name)) return {error: 'name=<signal> (an identifier) is required for this style'};
@@ -144,7 +140,7 @@ export function layoutLines(doc) {
   }
   for (const c of st.components) {
     const d = getDescriptor(c.type);
-    if (d?.netlist?.tag) out.push(`* @kind ${c.id} ${voltmeterKindType(c)}${c.type === 'vgnd' && c.params.style !== VGND_STYLES[0] ? ' style=' + c.params.style : ''}${c.type === 'voltmeter' ? voltmeterKindText(c.params) : ''}`);
+    if (d?.netlist?.tag) out.push(`* @kind ${c.id} ${c.type}${c.type === 'vgnd' && c.params.style !== VGND_STYLES[0] ? ' style=' + c.params.style : ''}${c.type === 'voltmeter' ? voltmeterKindText(c.params) : ''}`);
   }
   for (const c of st.components) {   // `* @block <id> <type> key=value ...`: which Math functions / Logic block an `E VALUE` card is (analog-blocks.js)
     const d = getDescriptor(c.type);
@@ -689,6 +685,8 @@ const jsonSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /* ---------------- user node names (keepNodeNames) ---------------- */
 
+/** The voltmeter params of a `@kind` for a card: an unstated `grounded` follows the card (second node 0 and first not 0 -> grounded). */
+const meterOfCard = (meter, rec) => (meter.grounded !== undefined ? meter : {...meter, grounded: rec.nodes[1] === '0' && rec.nodes[0] !== '0'});
 /** Why a V / R card cannot become the `@kind` type (null when it can). */
 function kindConflict(rec, kd, letter, to, head) {
   if (letter !== to.netlist.letter) return `the card letter is ${letter}, not ${to.netlist.letter}`;
@@ -989,7 +987,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     } catch (e) { if (!e.code) throw e; err(e.code, e.message, e.token); continue; }
     rec.params = params; rec.nodes = nodes.map((n) => (n === '0' ? '0' : lc(n)));
     rec.spelling = nodes;
-    const kd = L.kinds.get(lc(head));
+    const kd0 = L.kinds.get(lc(head)), kd = kd0?.meter ? {...kd0, meter: meterOfCard(kd0.meter, rec)} : kd0;
     if (kd) {
       const to = getDescriptor(kd.type), why = kindConflict(rec, kd, letter, to, head);
       if (why) D(kd.line, 'warning', 'bad-layout', `@kind ${head}: ${why}; the card stays a plain ${rec.type}.`);

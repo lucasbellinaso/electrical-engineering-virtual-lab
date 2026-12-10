@@ -340,7 +340,9 @@ export function completeParams(registry, type, given = {}) {
  * positions: {id: {x, y, rotation?, mirror?}} placements imposed by the caller (the text `layout` section); they win over `previous`.
  * options:   {grid=10, sizeOf(c)->{W,H}, router:'grid'|'pair', groundTypes:{electrical,mechanical,thermal} (editor types of ground symbols per
  *             port domain), referenceNames:[names of reference nets, e.g. '0'], labelThreshold=420 (Manhattan span above which a net gets
- *             labels), maxCrossings=2, seedPriority(c)->number, domain, meta}
+ *             labels), maxCrossings=2, seedPriority(c)->number, domain, meta,
+ *             namedNets: Set of net names drawn only with labels of exactly that name, even with a single pin (the net is published
+ *             elsewhere under that name, e.g. by a component without a pin); names that cannot take a label are routed normally}
  * stats:     {components, placed, kept, nets, netsKept, netsRouted, labelsAdded, wiresKept, wires, junctions, crossings, length, bends}
  */
 export function autoLayout({registry, netlist, previous = null, positions = {}, options = {}}) {
@@ -351,6 +353,7 @@ export function autoLayout({registry, netlist, previous = null, positions = {}, 
   const refNames = new Set(options.referenceNames ?? []);
   const labelThreshold = options.labelThreshold ?? 420, maxCrossings = options.maxCrossings ?? 2;
   const routerKind = options.router ?? 'grid';
+  const namedNets = new Set(options.namedNets ?? []);
   const warnings = [];
   const labels = findLabelTypes(registry);
   const isLabelType = (t) => !!registry.getType(t).netLabel;
@@ -462,6 +465,7 @@ export function autoLayout({registry, netlist, previous = null, positions = {}, 
   };
   const labelNames = new Set(keptHelperComps.filter((c) => isLabelType(c.type)).map((c) => c.params[d_of(c.type).netLabel.param]));
   for (const c of outComps) if (isLabelType(c.type)) labelNames.add(c.params[d_of(c.type).netLabel.param]);
+  for (const name of namedNets) labelNames.add(name);   // reserved: other nets never take these names
 
   /* ---------- 6. helpers (ground symbols, labels) and routing of the nets that are not kept ---------- */
   const bodyComps = () => [...outComps, ...keptHelperComps, ...newHelpers];
@@ -568,6 +572,7 @@ export function autoLayout({registry, netlist, previous = null, positions = {}, 
     commitStub(pl); return true;
   }
   const labelName = (net) => {
+    if (namedNets.has(net.name)) return net.name;
     const base = /^[A-Za-z_]/.test(net.name) ? net.name.replace(/[^A-Za-z0-9_]/g, '_').slice(0, 20) : `n${String(net.name).replace(/[^A-Za-z0-9_]/g, '_')}`.slice(0, 20);
     let name = base || 'n', k = 2;
     while (labelNames.has(name)) name = `${base}_${k++}`.slice(0, 24);
@@ -598,7 +603,8 @@ export function autoLayout({registry, netlist, previous = null, positions = {}, 
   }
   // signal / physical nets: shortest first; labels for long, backward or crossing nets
   const spanOf = (n) => { const ps = n.pins.map((p) => router.pinPos(p.ref)); return Math.max(...ps.map((p) => p.x)) - Math.min(...ps.map((p) => p.x)) + Math.max(...ps.map((p) => p.y)) - Math.min(...ps.map((p) => p.y)); };
-  const work = netList.filter((n) => !n.reference && n.pins.length > 1 && !keptNetNames.has(n.name)).map((n) => ({n, span: spanOf(n)})).sort((a, b) => a.span - b.span);
+  const isNamed = (n) => namedNets.has(n.name) && n.pins.length > 0;
+  const work = netList.filter((n) => !n.reference && (n.pins.length > 1 || isNamed(n)) && !keptNetNames.has(n.name)).map((n) => ({n, span: spanOf(n)})).sort((a, b) => a.span - b.span);
   const labelCapable = (n) => {
     const kinds = new Set(n.pins.map((p) => (p.port.kind === 'electrical' ? 'e' : 's')));
     if (kinds.size !== 1) return false;
@@ -616,7 +622,7 @@ export function autoLayout({registry, netlist, previous = null, positions = {}, 
     for (const pin of n.pins) {
       const type = kinds === 'phys' ? labels.phys.get(pin.port.domain) : (pin.port.kind === 'signal-out' ? labels.goto : labels.from);
       const pl = planStub(pin, type, name);
-      if (!pl) { plans.forEach(dropPlan); labelNames.delete(name); return false; }
+      if (!pl) { plans.forEach(dropPlan); if (!namedNets.has(name)) labelNames.delete(name); return false; }
       plans.push(pl);
     }
     for (const pl of plans) { commitStub(pl); stats.labelsAdded++; }
@@ -625,6 +631,8 @@ export function autoLayout({registry, netlist, previous = null, positions = {}, 
   for (const {n, span} of work) {
     stats.netsRouted++;
     const cap = labelCapable(n);
+    if (isNamed(n) && cap) { if (labelNet(n)) continue; warnings.push(`rede ${n.name}: sem espaço para os rótulos com o nome da rede`); }
+    if (n.pins.length < 2) continue;
     if (cap && (span > labelThreshold || backward(n))) { if (labelNet(n)) continue; }
     const refs = n.pins.map((p) => p.ref);
     if (routerKind === 'grid') {

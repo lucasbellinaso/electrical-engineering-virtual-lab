@@ -14,14 +14,22 @@ const REFERENCE_NAMES = Object.freeze(['0', 'gnd', 'GND']);
 const SEED = { sources: 2, electrical: 1 };
 export const isGroundType = (t) => Object.values(GROUND_TYPES).includes(t);
 
-/** Canonical netlist component (`port` + portKind) -> editor component description. */
-/** The engine's voltage sensors (voltmeter / vprobe) are one editor type, `voltmeter` (canonicalMeterParams); a named style has no signal pin, so a wired `v` keeps the circle. */
+/**
+ * Canonical netlist component (`port` + portKind) -> editor component description.
+ * The engine's voltage sensors (voltmeter / vprobe) are one editor type, `voltmeter` (canonicalMeterParams): the circle has its output when `v` is connected
+ * or when it keeps an old frame (fs-h / fs-probe, drawn with the pin v);
+ * a named style has no signal pin, its `v` net (= its name) is drawn with net labels of that name; a `v` on another net keeps the circle.
+ */
 const toEditorComponent = (c) => {
   if (c.type === 'port') return { id: c.id, type: 'port', params: { name: String(c.params?.name ?? ''), portKind: c.params?.portKind ?? 'e' }, ports: c.ports };
   const meter = canonicalMeterParams(c.type, c.params ?? {});
   if (meter) {
-    if ((meter.symbolStyle === 'name' || meter.symbolStyle === 'signs') && c.ports?.v !== undefined) meter.symbolStyle = 'circle';
-    return { id: c.id, type: 'voltmeter', params: meter, ports: c.ports ?? {} };
+    const ports = { ...(c.ports ?? {}) }, named = meter.symbolStyle === 'name' || meter.symbolStyle === 'signs';
+    // a named meter has no pin: its signal net (named after it) is reached through labels with the name (buildDiagram: namedNets)
+    if (named && ports.v !== undefined && ports.v === meter.name) delete ports.v;
+    else if (named && ports.v !== undefined) meter.symbolStyle = 'circle';
+    meter.output = ports.v !== undefined || meter.frame === 'fs-h' || meter.frame === 'fs-probe';   // the old frames always had the pin v (legacy output on)
+    return { id: c.id, type: 'voltmeter', params: meter, ports };
   }
   return { id: c.id, type: c.type, params: c.params ?? {}, ports: c.ports ?? {} };
 };
@@ -69,9 +77,11 @@ export function buildDiagram({ model, previous = null, subs = {}, router = 'grid
   const fromWiring = documentFromWiring(comps, model.layout, model.wiring, registry);
   const sizeOf = (c) => { const s = getSpec(c.type, c.params) ?? getSubSpec(c.type) ?? DESC[c.type]; return { W: s?.W ?? 60, H: s?.H ?? 40 }; };
   const seedPriority = (c) => SEED[getSpec(c.type, c.params)?.cat] ?? 0;
+  // nets published by named voltmeters: their consumers get a label with the meter's name (the meter itself has no pin)
+  const namedNets = new Set(comps.filter((c) => c.type === 'voltmeter' && ['name', 'signs'].includes(c.params.symbolStyle) && c.ports.v === undefined).map((c) => c.params.name));
   const run = (kind) => autoLayout({
     registry, netlist: { components: comps }, previous: fromWiring ?? previous, positions: model.layout ?? {},
-    options: { sizeOf, groundTypes: GROUND_TYPES, referenceNames: REFERENCE_NAMES, seedPriority, router: kind, domain: 'fastsim' },
+    options: { sizeOf, groundTypes: GROUND_TYPES, referenceNames: REFERENCE_NAMES, seedPriority, router: kind, domain: 'fastsim', namedNets },
   });
   let r, extra = [];
   try { r = run(router); } catch (e) {

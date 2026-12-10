@@ -16,7 +16,8 @@ import {parseNetlistText} from '../assets/js/editor/domains/analog-sync.js';
 import {runCircuitAnalysis} from '../assets/js/circuits/analysis-core.js';
 import {metersOf, tranSignals, acSignals} from '../assets/js/circuits/meter-signals.js';
 import {fastsimDomain, normalizeComponent, canonicalMeterParams, getSpec} from '../assets/js/editor/domains/fastsim.js';
-import {validateModel, flattenModel, compileModel} from '../assets/js/fastsim/model.js';
+import {validateModel, flattenModel, compileModel, toNetlist, attachNamedMeters} from '../assets/js/fastsim/model.js';
+import {buildDiagram} from '../assets/js/fastsim/netlist-diagram.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
 import {parseModelText, printModelText} from '../assets/js/fastsim/text-model.js';
 
@@ -188,7 +189,7 @@ test('legacy Spice documents: voltmeter (plus / minus) and vprobe open as the sh
   assert.deepEqual(netlistLines('voltmeter', 'RVP1', ['a'], byId.RVP1.params), ['RVP1 a 0 1t']);
 });
 
-test('SPICE text: old @kind lines open the same; a meter without signal output writes the same text; round trip is idempotent', () => {
+test('SPICE text: old @kind lines (vprobe, voltmeter without grounded=) still open; the text always says voltmeter; round trip is idempotent', () => {
   const text = 'meters\nV1 N001 0 DC 12\nR1 N001 N002 1k\nR2 N002 0 1k\nRVM1 N001 N002 1t\nRVP1 N002 0 1t\n* @kind V1 vgnd style=circle\n* @kind RVM1 voltmeter\n* @kind RVP1 vprobe\n.end\n';
   const r = parseNetlistText(text);
   assert.ok(r.ok, JSON.stringify(r.diagnostics));
@@ -197,7 +198,10 @@ test('SPICE text: old @kind lines open the same; a meter without signal output w
   const reg = createRegistry([analogDomain]);
   const out = buildNetlist(fromJSON({format: FORMAT, ...r.state}, reg), {layout: true}).text;
   assert.ok(out.includes('\nRVM1 N001 N002 1t\n') && out.includes('\nRVP1 N002 0 1t\n'));
-  assert.ok(out.includes('* @kind RVM1 voltmeter\n') && out.includes('* @kind RVP1 vprobe\n'));   // the old words: old texts stay byte-identical
+  assert.ok(out.includes('* @kind RVM1 voltmeter grounded=0\n') && out.includes('* @kind RVP1 voltmeter\n') && !out.includes('vprobe'));   // always `voltmeter`, defaults omitted
+  // an old `@kind <id> voltmeter` without grounded= follows its card: differential between two nodes, grounded on (node, 0)
+  const old = parseNetlistText('m\nV1 a 0 DC 1\nR1 a b 1k\nR2 b 0 1k\nRVM1 a b 1t\nRVM2 b 0 1t\n* @kind RVM1 voltmeter\n* @kind RVM2 voltmeter\n.end\n');
+  assert.deepEqual(old.state.components.filter((c) => c.type === 'voltmeter').map((c) => [c.id, c.params.grounded]), [['RVM1', false], ['RVM2', true]]);
   assert.ok(!/@params RV/.test(out) && !/^E/m.test(out));
   // every style: text -> document -> text is a fixed point
   for (const params of [{symbolStyle: 'circle', grounded: false, output: true}, {symbolStyle: 'circle', grounded: true, output: true}, {symbolStyle: 'amplifier'},
@@ -251,10 +255,12 @@ test('Fast Sim: one voltmeter type; old voltmeter / vprobe documents keep their 
   assert.deepEqual(pins(vm.params), ['p:0,20', 'n:60,20', 'v:30,40']);   // the old horizontal voltmeter
   assert.deepEqual(pins(vp.params), ['p:0,20', 'v:60,20']);              // the old voltage probe
   assert.deepEqual([vp.type, vp.params.grounded, vp.params.frame], ['voltmeter', true, 'fs-probe']);
-  assert.deepEqual(pins(Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]))), ['p:20,0', 'v:60,30']);   // a new one: grounded circle, standard frame
+  assert.deepEqual(pins(Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]))), ['p:20,0']);   // a new one: grounded circle, standard frame, no output (output is optional, default off)
+  assert.deepEqual(pins({...Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default])), output: true}), ['p:20,0', 'v:60,30']);
+  assert.equal(vm.params.output, true);   // saved before the option: the pin v was there, so the legacy value is on
   assert.deepEqual(normalizeComponent({id: 'VM1', type: 'voltmeter', params: vm.params}).type, 'voltmeter');
   assert.deepEqual(normalizeComponent({id: 'VP1', type: 'voltmeter', params: vp.params}).type, 'vprobe');
-  assert.deepEqual(canonicalMeterParams('vprobe', {}), {symbolStyle: 'circle', grounded: true, frame: 'fs-probe'});
+  assert.deepEqual(canonicalMeterParams('vprobe', {}), {symbolStyle: 'circle', grounded: true, frame: 'fs-probe', output: true});
   assert.equal(getSpec('voltmeter', {symbolStyle: 'amplifier'}).W, 80);
   // examples saved before the shared meter still open (their voltmeter has no parameters)
   for (const name of ['inverter-motor', 'buck-submodel']) {
@@ -293,11 +299,82 @@ test('Fast Sim: named voltmeters are recorded under their signal name and read l
   assert.deepEqual([vm1.type, vm1.params.name, vm1.params.symbolStyle], ['vprobe', 'vmid', 'name']);
 });
 
+/** Fast Sim diagram on the grid: components with default parameters, straight or one-corner wires between pins. */
+function fastsimDiagram(reg, list, links) {
+  const cs = list.map(([id, type, x, y, params = {}]) => ({id, type, domainId: 'fastsim', position: {x, y}, rotation: 0, mirror: false,
+    params: {...Object.fromEntries(Object.entries(reg.getType(type).params).map(([k, s]) => [k, s.default])), ...params}}));
+  const pos = (ref) => { const [c, p] = ref.split('.'), cc = cs.find((x) => x.id === c), q = descriptorPorts(reg.getType(cc.type), cc.params).find((x) => x.id === p); return {x: cc.position.x + q.offset.x, y: cc.position.y + q.offset.y}; };
+  const wires = links.map(([a, b], i) => { const A = pos(a), B = pos(b), [ci, pi] = a.split('.'), [cj, pj] = b.split('.');
+    return {id: `W${i + 1}`, from: {componentId: ci, portId: pi}, to: {componentId: cj, portId: pj}, vertices: A.x === B.x || A.y === B.y ? [] : [{x: A.x, y: B.y}]}; });
+  const diagram = {format: FORMAT, version: 4, domain: 'fastsim', components: cs, junctions: [], wires, meta: {}, counters: {component: {}, wire: 0, junction: 0}};
+  fromJSON(diagram, reg);
+  return {format: 'eevl-fastsim-model', version: 1, name: 'm', diagram, simulation: {tStop: 1e-4, dt: 1e-6, decimation: 1}};
+}
+const NAMED_BASE = [['V1', 'vdc', 0, 0, {V: '6'}], ['R1', 'resistor', 200, 0, {R: '1000'}], ['R2', 'resistor', 400, 0, {R: '2000'}], ['G1', 'ground', 600, 200],
+  ['VM1', 'voltmeter', 300, 200, {symbolStyle: 'name', name: 'vmid'}], ['VC1', 'vcontrolled', 800, 300, {gain: '2'}], ['R3', 'resistor', 1000, 300, {R: '500'}],
+  ['G2', 'ground', 900, 600], ['VM2', 'voltmeter', 1100, 500]];
+const NAMED_LINKS = [['V1.p', 'R1.p'], ['R1.n', 'R2.p'], ['R2.n', 'G1.p'], ['V1.n', 'G1.p'], ['VM1.p', 'R1.n'], ['VC1.p', 'R3.p'], ['VC1.n', 'G2.p'], ['R3.n', 'G2.p'], ['VM2.p', 'VC1.p']];
+
+test('Fast Sim: a named voltmeter has no pin and publishes its reading to the labels with its name (diagram, text and back)', async () => {
+  const reg = createRegistry([fastsimDomain]);
+  const vm = reg.getType('voltmeter');
+  for (const symbolStyle of ['name', 'signs']) assert.deepEqual(descriptorPorts(vm, {symbolStyle, name: 'x', output: true}).map((p) => p.id), symbolStyle === 'name' ? ['p'] : ['p', 'n']);
+  const model = fastsimDiagram(reg, [...NAMED_BASE, ['NL1', 'label', 700, 400, {name: 'vmid'}]], [...NAMED_LINKS, ['NL1.p', 'VC1.u']]);
+  assert.ok(validateModel(model).ok, JSON.stringify(validateModel(model).errors));
+  const nl = toNetlist(model), by = Object.fromEntries(nl.components.map((c) => [c.id, c]));
+  assert.deepEqual([by.VM1.type, by.VM1.ports.v, by.VC1.ports.u], ['vprobe', 'vmid', 'vmid']);   // the label's net takes the meter's name
+  const res = await runModel(model, {}, {loader});
+  const last = (n) => res.signals[n].at(-1);
+  // the middle node of 6 V over 1k + 2k is at 4 V; VC1 = 2 * vmid = 8 V, read by the circle VM2 (no output: recorded under its id)
+  assert.ok(Math.abs(last('vmid') - 4) < 1e-9 && Math.abs(last('VM2') - 8) < 1e-9, `${last('vmid')} ${last('VM2')}`);
+  // text: the net keeps the name; text -> diagram draws the consumer with a label of that name and no meter pin; same netlist and same result
+  const text = printModelText(model);
+  assert.match(text, /VM1 = vprobe\(p=\w+, v=vmid,/); assert.match(text, /VC1 = vcontrolled\([^)]*u=vmid/);
+  const p = parseModelText(text);
+  assert.ok(p.ok, JSON.stringify(p.errors));
+  const {diagram, warnings} = buildDiagram({model: p.model});
+  assert.deepEqual(warnings, []);
+  const m1 = diagram.components.find((c) => c.id === 'VM1'), lab = diagram.components.filter((c) => c.type === 'label' && c.params.name === 'vmid');
+  assert.deepEqual([m1.params.symbolStyle, m1.params.name, m1.params.output], ['name', 'vmid', false]);
+  assert.equal(lab.length, 1);
+  assert.equal(diagram.components.find((c) => c.id === 'VM2').params.output, false);
+  const back = {...model, diagram}, res2 = await runModel(back, {}, {loader});
+  assert.deepEqual(toNetlist(back).components.find((c) => c.id === 'VC1').ports.u, 'vmid');
+  assert.equal(res2.signals.VM2.at(-1), last('VM2'));
+  // a netlist model: the net named after the meter reaches it with no `v=`
+  const plain = {format: 'eevl-fastsim-model', version: 1, name: 'm', simulation: model.simulation, netlist: {components: [
+    {id: 'V1', type: 'vdc', params: {V: 6}, ports: {p: 'a', n: '0'}}, {id: 'R1', type: 'resistor', params: {R: 1000}, ports: {p: 'a', n: 'b'}}, {id: 'R2', type: 'resistor', params: {R: 2000}, ports: {p: 'b', n: '0'}},
+    {id: 'VM1', type: 'vprobe', params: {symbolStyle: 'signs', name: 'vb'}, ports: {p: 'b'}}, {id: 'VC1', type: 'vcontrolled', params: {gain: 2}, ports: {p: 'c', n: '0', u: 'vb'}},
+    {id: 'R3', type: 'resistor', params: {R: 500}, ports: {p: 'c', n: '0'}}, {id: 'VM2', type: 'vprobe', params: {}, ports: {p: 'c', v: 'y'}}]}};
+  const r3 = await runModel(plain, {}, {loader});
+  assert.ok(Math.abs(r3.signals.vb.at(-1) - 4) < 1e-9 && Math.abs(r3.signals.VM2.at(-1) - 8) < 1e-9);
+});
+
+test('Fast Sim: name collisions of named voltmeters are clear errors', () => {
+  const reg = createRegistry([fastsimDomain]);
+  const err = (model) => { const v = validateModel(model); assert.equal(v.ok, false); return v.errors.join(' | '); };
+  // two meters, one name
+  assert.match(err(fastsimDiagram(reg, [...NAMED_BASE, ['VM3', 'voltmeter', 300, 400, {symbolStyle: 'name', name: 'vmid'}]], [...NAMED_LINKS, ['VM3.p', 'R1.p']])), /VM1 e VM3 publicam o mesmo sinal 'vmid'/);
+  // a meter named after a component
+  assert.match(err(fastsimDiagram(reg, NAMED_BASE.map((c) => (c[0] === 'VM1' ? [...c.slice(0, 4), {symbolStyle: 'name', name: 'R3'}] : c)), NAMED_LINKS)), /VM1: o sinal 'R3' do voltímetro tem o nome de um componente/);
+  // the name on a label of a physical net
+  assert.match(err(fastsimDiagram(reg, [...NAMED_BASE, ['NL1', 'label', 1100, 200, {name: 'vmid'}]], [...NAMED_LINKS, ['NL1.p', 'R3.p']])), /VM1: o sinal 'vmid' do voltímetro tem rótulos numa rede física/);
+  // the name on a label already driven by a signal output (the output of another voltmeter)
+  const drv = fastsimDiagram(reg, [...NAMED_BASE.map((c) => (c[0] === 'VM2' ? [...c.slice(0, 4), {output: true}] : c)), ['NL1', 'label', 1300, 600, {name: 'vmid'}]],
+    [...NAMED_LINKS, ['NL1.p', 'VM2.v']]);
+  assert.match(err(drv), /VM1: o sinal 'vmid' do voltímetro já é produzido por VM2\.v/);
+  // netlist form: the name used as the net of an output, or of a physical pin
+  const comps = (extra) => [{id: 'VM1', type: 'vprobe', params: {symbolStyle: 'name', name: 'vb'}, ports: {p: 'b'}}, ...extra];
+  assert.throws(() => attachNamedMeters(comps([{id: 'VM2', type: 'vprobe', params: {}, ports: {p: 'b', v: 'vb'}}])), /já é produzido por VM2\.v/);
+  assert.throws(() => attachNamedMeters(comps([{id: 'R1', type: 'resistor', params: {R: 1}, ports: {p: 'vb', n: '0'}}])), /ligado a uma porta física \(R1\.p\)/);
+  assert.throws(() => attachNamedMeters([{id: 'VM1', type: 'vprobe', params: {symbolStyle: 'name', name: 'vb'}, ports: {p: 'b', v: 'other'}}]), /não tem pino de sinal/);
+});
+
 test('i18n: the voltmeter keys exist in pt-BR, en and es of both applications', () => {
   for (const app of ['circuit-editor', 'fast-sim']) {
     const L = JSON.parse(readFileSync(new URL(`../experiments/${app}/locales.json`, import.meta.url), 'utf8'));
     for (const k of ['param.voltmeter.symbolStyle', 'opt.voltmeter.circle', 'opt.voltmeter.amplifier', 'opt.voltmeter.name', 'opt.voltmeter.signs', 'param.voltmeter.grounded', 'param.voltmeter.name',
-      'param.voltmeter.signHeight', 'param.voltmeter.signGap', 'inspector.err.meterNameRequired', 'inspector.err.meterNameInvalid', 'inspector.err.duplicateSignal'])
+      'param.voltmeter.signHeight', 'param.voltmeter.signGap', 'param.voltmeter.output', 'inspector.err.meterNameRequired', 'inspector.err.meterNameInvalid', 'inspector.err.duplicateSignal'])
       for (const lang of ['pt-BR', 'en', 'es']) assert.ok(typeof L[lang][k] === 'string' && L[lang][k], `${app} ${lang} ${k}`);
     assert.equal(L['pt-BR']['param.voltmeter.symbolStyle'], 'Tipo'); assert.equal(L.en['param.voltmeter.symbolStyle'], 'Type'); assert.equal(L.es['param.voltmeter.symbolStyle'], 'Tipo');
   }

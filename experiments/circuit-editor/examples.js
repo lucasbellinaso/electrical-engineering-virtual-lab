@@ -18,8 +18,8 @@ R2 N002 N003 1k
 VAM1 N003 0 DC 0
 RVP1 N002 0 1t
 RVM1 N001 N002 1t
-* @kind RVP1 vprobe
-* @kind RVM1 voltmeter
+* @kind RVP1 voltmeter
+* @kind RVM1 voltmeter grounded=0
 * @kind VAM1 ammeter
 .end
 `},
@@ -66,7 +66,7 @@ D1 0 N002 DZ_m
 .model DZ_m D(IS=1e-14 N=1 BV=5.1 IBV=5m)
 R2 N002 0 1k
 RVP1 N002 0 1t
-* @kind RVP1 vprobe
+* @kind RVP1 voltmeter
 .end
 `},
   {id: 'transformer', analysis: 'tran', text: `Transformer 1:2 (L1 = 1 H, L2 = 4 H, k = 0.9999) with a resistive load
@@ -272,8 +272,8 @@ E22 qb 0 LAPLACE {v(qb_g)} = {(1)/(0.0000014426950408889634*s+1)}
 * @probe VD v
 RVP1 qm 0 1t
 RVP2 q 0 1t
-* @kind RVP1 vprobe
-* @kind RVP2 vprobe
+* @kind RVP1 voltmeter
+* @kind RVP2 voltmeter
 .nodeset V(qm)=0 V(qmb)=5 V(q)=0 V(qb)=5 V(qm_g)=0 V(qmb_g)=5 V(q_g)=0 V(qb_g)=5
 .tran 0.1u 240u
 .end
@@ -307,8 +307,8 @@ E4 qn 0 LAPLACE {v(eevl_qn_g)} = {(1)/(0.0000014426950408889634*s+1)}
 * @label LBL3 q 480 -10 r0
 * @label LBL4 qn 480 10 r0
 * @block X1 logic_latch high=5 vs=0.1
-* @kind RVP1 vprobe
-* @kind RVP2 vprobe
+* @kind RVP1 voltmeter
+* @kind RVP2 voltmeter
 * @probe VS v
 * @probe VR v
 * @wire W1 VS.plus X1.s 140 -70 260 -70 260 -10 300 -10
@@ -366,7 +366,7 @@ E22 qn 0 LAPLACE {v(eevl_qn_g)} = {(1)/(0.0000014426950408889634*s+1)}
 * @label LBL3 q 480 -10 r0
 * @label LBL4 qn 480 10 r0
 * @block X1 logic_flipflop high=5 vs=0.1
-* @kind RVP1 vprobe
+* @kind RVP1 voltmeter
 * @probe VCLK v
 * @probe VD v
 * @wire W1 VD.plus X1.d 140 -70 260 -70 260 -10 300 -10

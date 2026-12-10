@@ -80,7 +80,7 @@ const normComp = (c) => {
 export function toNetlist(model, lib) {
   if (isObj(model.netlist)) {
     if (!Array.isArray(model.netlist.components)) throw new Error('fastsim: netlist.components deve ser array');
-    return { components: model.netlist.components.map(normComp) };
+    return { components: attachNamedMeters(model.netlist.components.map(normComp)) };
   }
   if (!isObj(model.diagram)) throw new Error('fastsim: modelo sem diagram nem netlist');
   const reg = lib && typeof lib.getType === 'function' ? lib : lib && Object.keys(lib).length ? createFastsimRegistry(lib) : registry;
@@ -107,7 +107,56 @@ export function toNetlist(model, lib) {
     }
   }
   if (merged) for (const c of out) for (const [k, v] of Object.entries(c.ports)) c.ports[k] = find(v);
-  return { components: out };
+  // named voltmeters (symbol styles name / signs) publish their reading as the net of the labels with their name: that net takes the name
+  const pdesc = nets._portDescriptors, rename = new Map();
+  for (const c of out) {
+    const name = meterSignalName(c);
+    if (!name || c.ports.v !== undefined) continue;
+    const ln = nets.filter((n) => n.labels.some((l) => l.name === name));
+    for (const n of ln) {
+      const kinds = n.ports.map((p) => pdesc.get(p.componentId)?.get(p.portId)).filter((q) => q && q.kind !== 'any');
+      if (kinds.some((q) => q.kind === 'electrical')) throw new Error(`fastsim: ${c.id}: o sinal '${name}' do voltímetro tem rótulos numa rede física (use outro nome)`);
+      const drv = n.ports.find((p) => pdesc.get(p.componentId)?.get(p.portId)?.kind === 'signal-out');
+      if (drv) throw new Error(`fastsim: ${c.id}: o sinal '${name}' do voltímetro já é produzido por ${drv.componentId}.${drv.portId} (dois produtores no mesmo rótulo)`);
+    }
+    if (ln.length) rename.set(find(ln[0].id), name);
+  }
+  if (rename.size) {
+    const used = new Set(out.flatMap((c) => Object.values(c.ports)));
+    for (const [from, to] of rename) if (used.has(to) && ![...rename.keys()].includes(to)) throw new Error(`fastsim: o sinal '${to}' de um voltímetro coincide com o nome de outra rede`);
+    for (const c of out) for (const [k, v] of Object.entries(c.ports)) if (rename.has(v)) c.ports[k] = rename.get(v);
+  }
+  return { components: attachNamedMeters(out) };
+}
+
+/** Signal name published by a named voltmeter (style name / signs), or null. */
+export const meterSignalName = (c) => ((c.type === 'voltmeter' || c.type === 'vprobe') && (c.params?.symbolStyle === 'name' || c.params?.symbolStyle === 'signs') && typeof c.params.name === 'string' && c.params.name ? c.params.name : null);
+/**
+ * Named voltmeters act as remote connections: the reading is published as the net named after the meter (`v` = name) when some other port uses that
+ * net (a label with the name in a diagram, the net name in a text model); otherwise it is only recorded under the name. Errors: two meters with one
+ * name, a name equal to a component id, a named net that is physical or already has a signal producer. Returns the same array (ports updated).
+ */
+export function attachNamedMeters(comps) {
+  const named = comps.filter((c) => meterSignalName(c));
+  if (!named.length) return comps;
+  const seen = new Map(), ids = new Set(comps.map((c) => c.id));
+  for (const c of named) {
+    const name = meterSignalName(c);
+    if (seen.has(name)) throw new Error(`fastsim: os voltímetros ${seen.get(name)} e ${c.id} publicam o mesmo sinal '${name}'`);
+    seen.set(name, c.id);
+    if (ids.has(name)) throw new Error(`fastsim: ${c.id}: o sinal '${name}' do voltímetro tem o nome de um componente`);
+    if (c.ports.v !== undefined && c.ports.v !== name) throw new Error(`fastsim: ${c.id}: um voltímetro com nome não tem pino de sinal (v = '${c.ports.v}')`);
+    const users = [];
+    for (const o of comps) if (o !== c) for (const [pid, n] of Object.entries(o.ports)) if (n === name) users.push([o, pid]);
+    if (!users.length) continue;
+    for (const [o, pid] of users) {
+      let dir = null; try { dir = portSpecs(o.type, { ...defaultParams(o.type), ...o.params }).find((x) => x.id === pid)?.dir ?? null; } catch { dir = null; }
+      if (dir === 'out') throw new Error(`fastsim: ${c.id}: o sinal '${name}' do voltímetro já é produzido por ${o.id}.${pid} (dois produtores)`);
+      if (dir && dir !== 'in') throw new Error(`fastsim: ${c.id}: o sinal '${name}' do voltímetro está ligado a uma porta física (${o.id}.${pid})`);
+    }
+    c.ports.v = name;
+  }
+  return comps;
 }
 
 /* ----------------------------- achatamento ----------------------------- */

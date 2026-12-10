@@ -171,8 +171,15 @@ era o que `mux`, `demux` e `script` desenhavam). A conexão de submodelo é um s
 No editor os dois são **um** componente, `voltmeter`, com `symbolStyle` (círculo, amplificador, nome, sinais) e `grounded`
 (ver [SHARED-COMPONENTS.md](SHARED-COMPONENTS.md#voltímetro-compartilhado-implementado)): `normalizeComponent` o entrega ao
 motor como `vprobe` (em relação à terra: `circle` aterrado, `name`) ou `voltmeter` (diferencial: `circle`, `amplifier`, `signs`).
-Os tipos `name` e `signs` não têm pino de sinal: a leitura é registrada também com o `name` dado. O antigo `vprobe` do editor é
-alias (`grounded=true`, quadro `fs-probe`); um voltímetro salvo sem parâmetros abre no quadro horizontal antigo (`fs-h`).
+A saída `v` do `circle` é opcional (`output`, padrão desligado; o `amplifier` tem sempre saída) e é um **sinal** (no EEVL Spice a
+saída é uma tensão de nó); sem saída a leitura continua registrada como `<id>`. Os tipos `name` e `signs` não têm pino de sinal: agem
+como rótulo remoto. A leitura é registrada com o `name` e publicada sob ele: todo rótulo (`label`) com esse nome recebe o sinal
+(`toNetlist` dá à rede desses rótulos o nome do medidor; `attachNamedMeters` em `model.js`). No texto a rede tem o próprio nome
+(`VM1 = vprobe(p=n2, v=vmid, name='vmid', symbolStyle='name')`, `u=vmid` no consumidor; numa netlist o `v=` pode ser omitido) e o
+diagrama gerado do texto põe nos consumidores rótulos com esse nome. São erro: dois voltímetros com o mesmo nome; nome igual ao id de
+um componente; o nome num rótulo de rede física ou de rede que já tem produtor de sinal; `v` de um medidor com nome ligado a outra rede.
+O antigo `vprobe` do editor é alias (`grounded=true`, quadro `fs-probe`); um voltímetro salvo sem parâmetros abre no quadro horizontal
+antigo (`fs-h`) e, como tinha o pino `v`, com a saída ligada (`legacyDefault`).
 | `ammeter` | e: `p`,`n`; out: `i` | — |
 | `mosfet` | e: `d`,`s`; in: `g`; th: `j` (opcional) | `Ron`, `Roff`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j`, `Tj0` (como o `igbt`, com `Vce0 = 0` e `rce = Ron`; mesmos `alphaR`, `kVce0`, `kVf`, `alphaE`, `Tref`) |
 | `thyristor` | e: `a`,`k`; in: `g` | `Ron`, `Roff`, `Vf`, `Ih` (corrente de manutenção) |
