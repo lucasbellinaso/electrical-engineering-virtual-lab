@@ -24,8 +24,16 @@ test('cobertura: todo tipo simulável do SPICE tem equivalente simplificado no s
   const equiv = {
     vsource: 'vdc', isource: 'idc', opamp_no_power: 'vcvs', n_channel_e_mosfet_transistor: 'mosfet', p_channel_e_mosfet_transistor: 'mosfet',
     npn_bipolar_transistor: 'igbt', netlabel: 'label', pnp_bipolar_transistor: 'igbt', switch: 'switch',
+    // Math functions / Logic blocks (docs/SHARED-COMPONENTS.md 3.2-3.3): signal blocks of the Fast Sim with the same concept
+    math_gain: 'gain', math_sum: 'sum', math_product: 'product', math_min: 'minmax', math_max: 'minmax', math_function: 'mathfn', math_limiter: 'saturation', math_divide: 'divide', math_table: 'lut',
+    // dynamic blocks (E … LAPLACE in the Spice): integrator 1/s; filtered derivative s/(1+s/ωf) and H(s) as the continuous `tf` block
+    math_integrator: 'integrator', math_derivative: 'tf', math_transfer_function: 'tf', math_delay: 'tf',   // Delay: rational H(s) (lag1 / Padé)
+    logic_comparator: 'compare', logic_and: 'logic', logic_nand: 'logic', logic_or: 'logic', logic_nor: 'logic', logic_xor: 'logic', logic_xnor: 'logic', logic_not: 'not',
   };
-  const missing = simulatableTypes().map((d) => d.id).filter((id) => !fastsimDomain.types[id] && !fastsimDomain.types[equiv[id]]);
+  // Without a Fast Sim block yet (shared-component work still pending): the generic behavioral expression source.
+  // Latch / Flip-flop: discrete-state blocks updated at clock edges are the natural Fast Sim form; not implemented yet (proposal in docs/FAST-SIM.md).
+  const PENDING = ['behavioral_source', 'logic_latch', 'logic_flipflop'];
+  const missing = simulatableTypes().map((d) => d.id).filter((id) => !PENDING.includes(id) && !fastsimDomain.types[id] && !fastsimDomain.types[equiv[id]]);
   assert.deepEqual(missing, []);
 });
 

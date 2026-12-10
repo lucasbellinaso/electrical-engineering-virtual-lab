@@ -75,6 +75,17 @@ compara 1.001 instantes Xyce; similaridade definida por RMSE/RMS: 99,9999998%
 na entrada, 99,21% na última saída. AC GP, `IRB>0` e efeitos listados no relatório
 seguem não suportados; não há alegação de compatibilidade SPICE completa.
 
+Progresso em 10/12/2026 (dialetos): auditoria das expressões comportamentais dos blocos Math functions/Logic por
+dialeto e exportador puro `netlist-dialect.js` (ngspice com fonte B, LTspice, PSpice, Xyce), em
+[SPICE-DIALECTS.md](SPICE-DIALECTS.md). Primeira comparação externa com o ngspice-41, restrita ao ponto de operação
+desses blocos ([VALIDATION.md](VALIDATION.md#exportação-para-o-ngspice)); LTspice, PSpice e Xyce não foram executados.
+
+Progresso em 10/12/2026 (`LAPLACE`): fonte dinâmica `E … LAPLACE {v(a[,b])} = {H(s)}` realizada como rede linear de
+estados (capacitores e VCCS) em DC, AC e transitório, sem mudar os motores; blocos Integrator, Derivative (filtrado) e
+Transfer Function no editor; exportação para LTspice/PSpice (`LAPLACE` nativo, não verificado) e ngspice/Xyce
+(realização linear). Validação analítica, de convergência e contra o ngspice-41 (realizações físicas, XSPICE `s_xfer` e
+a netlist exportada) em [validation/laplace-source.md](validation/laplace-source.md).
+
 Atualização em 05/12/2026: além do OPAMPAL, foram comparados os decks MCNC BJT
 latch (subcircuitos hierárquicos) e RCA; consulte
 [resultados](validation/benchmarks/xyce-gp-subcircuits-transient/results.md).

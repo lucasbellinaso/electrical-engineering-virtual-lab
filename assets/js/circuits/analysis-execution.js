@@ -5,7 +5,7 @@ export function createCircuitAnalysisExecution({timeoutMs=30000,maxQueue=2}={}){
     createWorker:()=>new Worker(new URL('./analysis-worker.js',import.meta.url),{type:'module'}),
     decode:(data,id)=>{
       if(data?.id!==id)return null;
-      if(data.error)return {type:'error',error:Object.assign(new Error(data.error.message),{code:data.error.code,lineNumber:data.error.lineNumber})};
+      if(data.error)return {type:'error',error:Object.assign(new Error(data.error.message),{code:data.error.code,lineNumber:data.error.lineNumber,...(data.error.details?{details:data.error.details}:{})})};
       return {type:'result',result:data.result};
     }
   });

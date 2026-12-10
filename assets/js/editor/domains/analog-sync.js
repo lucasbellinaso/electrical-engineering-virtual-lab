@@ -16,7 +16,11 @@ import {extractDirectives} from '../../circuits/netlist-directives.js';
 import {splitTokens} from '../../circuits/netlist-expand.js';
 import {BJT_DEFAULTS, BJT_MODELS, hasGummelPoon} from '../../circuits/bjt-model.js';
 import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.183';
-import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.183';
+import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, componentPorts, createRegistry, descriptorPorts, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.183';
+import {BEHAVIORAL_SOURCE_TYPE, behavioralSignature, blockLayoutLine, blockLocalBox, genericFromExpression, matchBehavioralCard, matchBlockExpression, matchLaplaceBlock, matchLaplaceBlockCard, inferLaplaceBlock, isDynamicBlockType, parseBlockLayout, blockExtraLines} from './analog-blocks.js?v=1.1.183';
+import {parseLaplaceCard} from '../../circuits/laplace-source.js';
+import {isSequentialType, sequentialLocalBox, matchSequentialInstance} from './analog-sequential.js?v=1.1.183';
+import {parseBehavioralExpression} from '../../circuits/behavioral-expression.js';
 import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.183';
 import {routeOrthogonal} from '../view/wire-route.js?v=1.1.183';
 import {isDrawingType} from '../drawing.js?v=1.1.183';
@@ -97,6 +101,10 @@ export function layoutLines(doc) {
   for (const c of st.components) {
     const d = getDescriptor(c.type);
     if (d?.netlist?.tag) out.push(`* @kind ${c.id} ${c.type}${c.type === 'vgnd' && c.params.style !== VGND_STYLES[0] ? ' style=' + c.params.style : ''}`);
+  }
+  for (const c of st.components) {   // `* @block <id> <type> key=value ...`: which Math functions / Logic block an `E VALUE` card is (analog-blocks.js)
+    const d = getDescriptor(c.type);
+    if (d?.netlist?.block) out.push(blockLayoutLine(c, d.parameterSchema));
   }
   for (const c of st.components) {
     if (getDescriptor(c.type)?.netlist?.kind !== 'card') continue;
@@ -304,7 +312,7 @@ function parseAnalysis(tokens) {
 
 /** Layout directive parsing: returns warnings through D and fills `L`. */
 function parseDirectives(dirs, D, reg) {
-  const L = {placements: new Map(), order: [], display: new Map(), xfmr: new Map(), params: new Map(), kinds: new Map(), waves: new Map(), probes: new Map(), junctions: [], wires: [], notes: [], drawings: [], present: false};
+  const L = {placements: new Map(), order: [], display: new Map(), xfmr: new Map(), params: new Map(), kinds: new Map(), blocks: new Map(), waves: new Map(), probes: new Map(), junctions: [], wires: [], notes: [], drawings: [], present: false};
   const place = (a, line, what) => {
     const [xs, ys, rs, ms] = a;
     if (a.length < 3 || a.length > 4 || !INT_RE.test(xs) || !INT_RE.test(ys) || !ROT_RE.test(rs) || (ms !== undefined && ms !== 'm') || !Number.isSafeInteger(+xs) || !Number.isSafeInteger(+ys)) {
@@ -374,6 +382,14 @@ function parseDirectives(dirs, D, reg) {
         else L.kinds.set(lc(args[0]), {type: args[1], style: kv.style, line});
         break;
       }
+      case 'block': {   // `* @block <id> <type> key=value ...`: the E VALUE card <id> is that Math functions / Logic block (checked against the card later)
+        L.present = true;
+        const b = parseBlockLayout(args, (type) => getDescriptor(type)?.parameterSchema);
+        if (b.error) D(line, 'warning', 'bad-layout', b.error);
+        else if (L.blocks.has(lc(b.id))) D(line, 'error', 'duplicate-id', `Duplicate @block line for "${b.id}".`);
+        else L.blocks.set(lc(b.id), {type: b.type, params: b.params, line, used: false});
+        break;
+      }
       case 'xfmr': {   // `* @xfmr <id> windings=N [mode=leakage <numbers>] [invert=1]`: a transformer made with several windings, the leakage / magnetizing mode or inverted polarity
         L.present = true;
         const kv = Object.fromEntries(args.slice(1).map((a) => a.split('=')).filter((x) => x.length === 2));
@@ -441,27 +457,67 @@ function parseDirectives(dirs, D, reg) {
   return L;
 }
 
+/* ---------------- Latch / Flip-flop instances ---------------- */
+
+/**
+ * Sequential blocks (analog-sequential.js) BEFORE the subcircuits are expanded: an `X` card described by `* @block <X> logic_latch|logic_flipflop`
+ * whose subcircuit is, card by card, the one generated for those parameters becomes that block (taken out of the cards, so it is not
+ * flattened); its `.subckt` definition stays in the cards, unused, and the block writes it again. Anything else stays an ordinary `X`
+ * (expanded into its cards, simulated as written) with a `block-mismatch` warning. Returns {cards, recs, diagnostics:[args of D]}.
+ */
+function takeSequentialBlocks(cards, L) {
+  const diagnostics = [], recs = [], defs = new Map(), keep = [];
+  for (let i = 0; i < cards.length; i++) {   // top-level definitions: name -> card texts from .subckt to .ends (nested ones included)
+    const w = splitTokens(cards[i].text);
+    if (lc(w[0] ?? '') !== '.subckt' || !w[1]) continue;
+    const body = [cards[i].text];
+    for (let j = i + 1, depth = 1; j < cards.length && depth > 0; j++) {
+      const h = lc(splitTokens(cards[j].text)[0] ?? '');
+      if (h === '.subckt') depth++; else if (h === '.ends') depth--;
+      body.push(cards[j].text);
+    }
+    if (!defs.has(lc(w[1]))) defs.set(lc(w[1]), body);
+  }
+  for (const card of cards) {
+    const w = splitTokens(card.text), head = w[0] ?? '', meta = /^x/i.test(head) ? L.blocks.get(lc(head)) : null;
+    if (!meta || !isSequentialType(meta.type)) { keep.push(card); continue; }
+    meta.used = true;
+    let reason = null, m = null;
+    if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(head) || head.includes('__')) reason = `invalid element name "${head}"`;
+    else if (w.slice(1).some((t) => t.includes('='))) reason = 'the instance passes parameters; the generated subcircuit has none';
+    else if (!validateParams(meta.type, meta.params).ok) reason = 'the @block parameters are invalid';
+    else if (w.slice(1, -1).some((n) => !NODE_RE.test(n))) reason = 'invalid node name';
+    else { m = matchSequentialInstance(meta.type, meta.params, w, (name) => defs.get(lc(name)) ?? null); if (m.reason) reason = m.reason; }
+    if (reason) { diagnostics.push([meta.line, 'warning', 'block-mismatch', `${head}: the instance is not the ${meta.type} block described by @block (${reason}); it is expanded and imported as the cards of its subcircuit.`]); keep.push(card); continue; }
+    if (m.q0Adopted) diagnostics.push([meta.line, 'warning', 'block-mismatch', `${head}: @block gives q0=${meta.params.q0 ?? 'low'} but the .nodeset of the subcircuit sets q0=${m.q0Adopted}; the text wins.`]);
+    recs.push({id: head, type: meta.type, kind: 'card', line: card.line, params: m.params, nodes: m.nodes.map((n) => (n === '0' ? '0' : lc(n))), spelling: m.nodes});
+  }
+  return {cards: keep, recs, diagnostics};
+}
+
 /* ---------------- geometry helpers ---------------- */
 
 const rectOverlap = (a, b, m) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
 /** Local symbol box of an analog type (origin = position). */
-function localBox(reg, type) {
+function localBox(reg, type, params) {
   const d = getDescriptor(type);
   if (d?.netlist?.kind === 'label') return {x: 0, y: -10, w: 60, h: 20};
+  if (isSequentialType(type)) return sequentialLocalBox(type, params ?? {});   // Latch / Flip-flop: grows with the rows and PRE / CLR
+  if (d?.netlist?.block) return blockLocalBox(type, params ?? {});   // the shared symbol's box: grows with the inputs (20 px each, at least 40); a circular Sum is 60 x 50/60
   if (d?.symbol?.width) return {x: 0, y: 0, w: d.symbol.width, h: d.symbol.height};
   if (d?.symbol?.bbox) return {...d.symbol.bbox};
   const xs = reg.getType(type).ports.map((p) => p.offset.x), ys = reg.getType(type).ports.map((p) => p.offset.y);
   return {x: Math.min(...xs) - 10, y: Math.min(...ys) - 10, w: Math.max(...xs) - Math.min(...xs) + 20, h: Math.max(...ys) - Math.min(...ys) + 20};
 }
 /** Box and ports of a type under (rotation, mirror), relative to the position. */
-function shapeOf(reg, type, rotation, mirror) {
-  const b = localBox(reg, type), O = {x: 0, y: 0};
+function shapeOf(reg, type, rotation, mirror, params) {
+  const b = localBox(reg, type, params), O = {x: 0, y: 0};
   const cs = [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]].map(([x, y]) => transformPoint({x, y}, rotation, mirror, O));
   const x0 = Math.min(...cs.map((p) => p.x)), y0 = Math.min(...cs.map((p) => p.y));
   return {box: {x: x0, y: y0, w: Math.max(...cs.map((p) => p.x)) - x0, h: Math.max(...cs.map((p) => p.y)) - y0},
-    ports: reg.getType(type).ports.map((p) => ({id: p.id, off: transformPoint(p.offset, rotation, mirror, O)}))};
+    ports: descriptorPorts(reg.getType(type), params).map((p) => ({id: p.id, off: transformPoint(p.offset, rotation, mirror, O)}))};
 }
-const boxOf = (reg, c) => { const s = shapeOf(reg, c.type, c.rotation, c.mirror).box; return {x: s.x + c.position.x, y: s.y + c.position.y, w: s.w, h: s.h}; };
+const boxOf = (reg, c) => { const s = shapeOf(reg, c.type, c.rotation, c.mirror, c.params).box; return {x: s.x + c.position.x, y: s.y + c.position.y, w: s.w, h: s.h}; };
 const schematicComponents = (W) => W.comps.filter((c) => !isDrawingType(c.type));
 const inset = (b) => ({x: b.x + 2, y: b.y + 2, width: Math.max(b.w - 4, 1), height: Math.max(b.h - 4, 1)});
 const dist = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
@@ -503,7 +559,7 @@ function groupOf(W, c, portId) {
   const r = W.rec.get(c.id);
   if (r.kind === 'ground') return '0';
   if (r.kind === 'label') { const k = lc(c.params.name); return k === '0' || W.nodeNames.has(k) ? k : null; }
-  if (r.kind === 'card') return r.nodes[W.reg.getType(c.type).ports.findIndex((p) => p.id === portId)];
+  if (r.kind === 'card') return r.nodes[componentPorts(W.reg, c).findIndex((p) => p.id === portId)];
   return null;
 }
 /** Port clusters: union over wires/junctions/coincidence (computeNets) and same-named labels. */
@@ -512,7 +568,7 @@ function clusters(W) {
   const find = (k) => { let r = k; while (parent.get(r) !== r) r = parent.get(r); while (parent.get(k) !== r) { const n = parent.get(k); parent.set(k, r); k = n; } return r; };
   const union = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(rb, ra); };
   const ports = [];
-  for (const c of W.comps) for (const p of W.reg.getType(c.type).ports) { const k = `${c.id}.${p.id}`; parent.set(k, k); ports.push({key: k, c, portId: p.id}); }
+  for (const c of W.comps) for (const p of componentPorts(W.reg, c)) { const k = `${c.id}.${p.id}`; parent.set(k, k); ports.push({key: k, c, portId: p.id}); }
   for (const n of computeNets(stateOf(W), W.reg)) for (let i = 1; i < n.ports.length; i++) union(`${n.ports[0].componentId}.${n.ports[0].portId}`, `${n.ports[i].componentId}.${n.ports[i].portId}`);
   const byName = new Map();
   for (const c of W.comps) if (W.rec.get(c.id).kind === 'label') { const k = lc(c.params.name), key = `${c.id}.p`; if (byName.has(k)) union(byName.get(k), key); else byName.set(k, key); }
@@ -549,11 +605,11 @@ function tidy(W, queue) {
 }
 
 /** Free-space search: best (lowest cost) non-overlapping placement of `type` around `center`. Returns {position,rotation} or null. */
-function searchSpot(W, type, {center, cost, rotations = [0, 90, 180, 270], exclude = null, margin = PLACE_MARGIN, radius = PLACE_RADIUS}) {
+function searchSpot(W, type, {center, cost, rotations = [0, 90, 180, 270], exclude = null, margin = PLACE_MARGIN, radius = PLACE_RADIUS, params = null}) {
   const others = schematicComponents(W).filter((c) => c.id !== exclude).map((c) => boxOf(W.reg, c));
   let best = null, bestCost = Infinity;
   for (const rot of rotations) {
-    const sh = shapeOf(W.reg, type, rot, false);
+    const sh = shapeOf(W.reg, type, rot, false, params);
     for (let dy = -radius; dy <= radius; dy += 10) for (let dx = -radius; dx <= radius; dx += 10) {
       const pos = {x: center.x + dx, y: center.y + dy};
       const b = {x: sh.box.x + pos.x, y: sh.box.y + pos.y, w: sh.box.w, h: sh.box.h};
@@ -656,15 +712,22 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   if (!text.trim()) { D(1, 'error', 'empty-netlist', 'Empty netlist: the first line is the title.'); return finish(); }
   const reg = registry ?? previousDoc?.registry ?? defaultRegistry();
   const prev = previousDoc ? previousDoc.state : null;
-  const lexed = lex(text, D), {title, dirs} = lexed, cards = expandSubcircuits(lexed.cards, D, {files});
+  // the directives are read first (into a buffer, reported in their usual place) because a `* @block` line decides whether an X card is a
+  // Latch / Flip-flop block (kept whole) or an ordinary instance (flattened by the expansion)
+  const lexed = lex(text, D), {title, dirs} = lexed, dirDiagnostics = [];
+  const L = parseDirectives(dirs, (...a) => dirDiagnostics.push(a), reg), seq = takeSequentialBlocks(lexed.cards, L);
+  const cards = expandSubcircuits(seq.cards, D, {files});
   const inputIncludes = new Set(lexed.cards.map((card) => splitTokens(card.text)).filter((tokens) => ['.include','.inc'].includes((tokens[0] ?? '').toLowerCase()) && tokens[1]).map((tokens) => lc(tokens[1].replace(/^["']|["']$/g, '').split(/[\\/]/).pop())));
   if (/^[RCLVIDEMQ]\w*\s+\S+\s+\S+/i.test(title) || title.startsWith('.')) D(1, 'warning', 'title-looks-like-card', 'The first line is the title (not a card); it looks like a card.');
-  const L = parseDirectives(dirs, D, reg);
+  for (const a of [...dirDiagnostics, ...seq.diagnostics]) D(...a);
 
   /* ---- cards ---- */
   const recs = [], byId = new Map(), models = new Map(), analysis = {};
   const claim = (id, line) => { if (byId.has(lc(id))) { D(line, 'error', 'duplicate-id', `Duplicate component id "${id}".`); return false; } return true; };
+  const pendingSeq = [...seq.recs];   // Latch / Flip-flop blocks, in their place in the card order
+  const addSeq = (rec) => { if (claim(rec.id, rec.line)) { byId.set(lc(rec.id), rec); recs.push(rec); } };
   for (const card of cards) {
+    while (pendingSeq.length && pendingSeq[0].line < card.line) addSeq(pendingSeq.shift());
     const tokens = tokenizeLine(card.text), head = tokens[0];
     const err = (code, message, token) => D(card.line, 'error', code, message, token ? (card.raw.indexOf(token) + 1 || card.column) : card.column);
     if (head[0] === '.') {
@@ -699,6 +762,71 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     if (!type) { err('unsupported-card', `Unsupported card "${head}" (supported: R C L K V I D E G F H M Q S X).`); continue; }
     const rec = {id: head, type, kind: 'card', line: card.line, nodes: [], params: {}};
     if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(head) || head.includes('__') || !validDesignator(type, head)) { err('invalid-name', `Invalid element name "${head}" (letters, digits and _; no "__").`); continue; }
+    if (letter === 'G' && /\svalue\s*=/i.test(card.text)) { err('unsupported-behavioral-current', `${head}: behavioral current sources (G ... VALUE={...}) are simulated from text but cannot be drawn in the diagram yet.`); continue; }
+    const lap = letter === 'E' && /\slaplace\b/i.test(card.text) ? matchLaplaceBlockCard(card.text) : null;
+    if (letter === 'E' && /\slaplace\b/i.test(card.text)) {
+      // dynamic source `E<name> n+ n- LAPLACE {V(a)} = {H(s)}` (laplace-source.js): the Integrator / Derivative / Transfer Function block
+      // described by `* @block` when it matches exactly; otherwise the block inferred from the card itself (inferLaplaceBlock: exact
+      // 1/s or derivative text, else Transfer Function with the polynomials of H(s)); when no block can represent it, a diagnostic
+      try { parseLaplaceCard(card.text); } catch (e) { err(e.subcode ?? 'laplace-syntax', e.message); continue; }
+      const bad = [lap.plus, lap.minus].find((n) => !NODE_RE.test(n));
+      if (bad) { err('invalid-node', `Invalid node name "${bad}".`, bad); continue; }
+      const meta = L.blocks.get(lc(head));
+      let found = null, reason = null;
+      if (lap.minus !== '0') reason = 'the output of a block is referred to ground (second node 0)';
+      else if (meta) {
+        meta.used = true;
+        let why = null;
+        if (!isDynamicBlockType(meta.type)) why = `@block names ${meta.type}, which is not an Integrator, Derivative, Transfer Function or Delay block`;
+        else if (!validateParams(meta.type, meta.params).ok) why = 'the @block parameters are invalid';
+        else { const m = matchLaplaceBlock(meta.type, meta.params, card.text); if (m.reason) why = m.reason; else found = {type: meta.type, params: meta.params, inputs: m.inputs, spelling: m.spelling}; }
+        if (why) D(meta.line, 'warning', 'block-mismatch', `${head}: the card is not the ${meta.type} block described by @block (${why}); it is imported from its H(s) as written when a block can represent it.`);
+      }
+      if (meta && reason) meta.used = true;
+      if (!found && !reason) {
+        const g = inferLaplaceBlock(card.text);
+        if (g.reason) reason = g.reason;
+        else if (!validateParams(g.type, g.params).ok) reason = 'the parameters inferred from H(s) are invalid';
+        else found = g;
+      }
+      if (!found) { err('unsupported-laplace', `${head}: this LAPLACE source cannot be drawn as an Integrator, Derivative or Transfer Function block (${reason}); the card is simulated from text but cannot be drawn in the diagram yet.`); continue; }
+      rec.type = found.type; rec.params = found.params; rec.sig = behavioralSignature(card.text);
+      rec.nodes = [lap.plus, ...found.inputs].map((n) => (n === '0' ? '0' : lc(n)));
+      rec.spelling = [lap.plus, ...found.spelling];
+      if (!claim(head, card.line)) continue;
+      byId.set(lc(head), rec); recs.push(rec);
+      continue;
+    }
+    const beh = letter === 'E' ? matchBehavioralCard(card.text) : null;
+    if (beh || (letter === 'E' && /\svalue\s*=/i.test(card.text))) {
+      // behavioral voltage source `E<name> n+ n- VALUE={expr}`: a Math functions / Logic block when `* @block` describes exactly this card,
+      // otherwise a generic behavioral source with the expression as written (never dropped, never guessed)
+      if (!beh) { err('syntax', 'Expected Ename n+ n- VALUE={expression}.'); continue; }
+      const bad = [beh.plus, beh.minus].find((n) => !NODE_RE.test(n));
+      if (bad) { err('invalid-node', `Invalid node name "${bad}".`, bad); continue; }
+      try { parseBehavioralExpression(beh.expression); } catch (e) { err('behavioral-expression', `Invalid behavioral expression: ${e.message}`); continue; }
+      const meta = L.blocks.get(lc(head));
+      let found = null;
+      if (meta) {
+        meta.used = true;
+        let reason = null;
+        if (meta.type !== BEHAVIORAL_SOURCE_TYPE && beh.minus !== '0') reason = 'the output of a block is referred to ground (second node 0)';
+        else if (!validateParams(meta.type, meta.params).ok) reason = 'the @block parameters are invalid';
+        else { const m = matchBlockExpression(meta.type, meta.params, beh.expression); if (m.reason) reason = m.reason; else found = {type: meta.type, params: meta.params, inputs: m.inputs, spelling: m.spelling}; }
+        if (reason) D(meta.line, 'warning', 'block-mismatch', `${head}: the card is not the ${meta.type} block described by @block (${reason}); it is imported as a behavioral source with the expression as written.`);
+      }
+      if (!found) {
+        try { const g = genericFromExpression(beh.expression); found = {type: BEHAVIORAL_SOURCE_TYPE, params: g.params, inputs: g.inputs, spelling: g.spelling}; }
+        catch (e) { err('behavioral-unsupported', `${head}: ${e.message}`); continue; }
+      }
+      const outs = found.type === BEHAVIORAL_SOURCE_TYPE ? [beh.plus, beh.minus] : [beh.plus];
+      rec.type = found.type; rec.params = found.params; rec.sig = behavioralSignature(card.text);
+      rec.nodes = [...outs, ...found.inputs].map((n) => (n === '0' ? '0' : lc(n)));
+      rec.spelling = [...outs, ...found.spelling];
+      if (!claim(head, card.line)) continue;
+      byId.set(lc(head), rec); recs.push(rec);
+      continue;
+    }
     if (letter === 'Q') {
       // BJT: Q c b e model (no substrate node, no area); polarity and IS/BF/BR come from the .model
       if (tokens.length !== 5) { err('syntax', 'Expected Qname collector base emitter modelName (no substrate node, no area).'); continue; }
@@ -825,6 +953,43 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     }
     if (!claim(head, card.line)) continue;
     byId.set(lc(head), rec); recs.push(rec);
+  }
+  while (pendingSeq.length) addSeq(pendingSeq.shift());
+  for (const [k, b] of L.blocks) if (!b.used) D(b.line, 'warning', 'orphan-layout', `@block refers to "${k}", which has no E ... VALUE={...} or E ... LAPLACE card.`);
+  // Integrator y0 (blockExtraLines): the `.ic V(__eevl_lap_<name>_x1)=…` line it writes goes back into the block only when `* @block`
+  // declares that same y0; without that line the text simulates with no initial state, so the block takes y0 = 0 (warning) and any
+  // other `.ic` stays a run directive as written
+  for (const rec of recs) {
+    if (rec.type !== 'math_integrator') continue;
+    // a non-zero `.ic V(__eevl_lap_<name>_x1)=v` line (written by the block, or by hand) IS the block's y0 (for 1/s the state is the output):
+    // the entry leaves the run directives and the block regenerates it; the text wins over a different y0 in `* @block`. y0 = 0 is not
+    // adopted: the block writes no .ic then, and a hand-written `.ic ...=0` also holds the t = 0 operating point of an open-loop integrator.
+    let adopted = false;
+    {
+      const re = new RegExp(`^v\\(__eevl_lap_${String(rec.id).toLowerCase().replace(/[^a-z0-9_]/g, '\\$&')}_x1\\)=(.+)$`, 'i');
+      const list = analysis.directives ?? [];
+      for (let i = 0; i < list.length; i++) {
+        const m = /^\.ic\s+(.*)$/i.exec(list[i].replace(/\s*=\s*/g, '=').trim());
+        if (!m) continue;
+        const entries = m[1].split(/\s+/).filter(Boolean), at = entries.findIndex((e) => { const q = re.exec(e); return q && tryNum(q[1]) !== undefined && tryNum(q[1]) !== 0; });
+        if (at < 0) continue;
+        const v = tryNum(re.exec(entries[at])[1]), declared = rec.params?.y0 === undefined ? undefined : tryNum(String(rec.params.y0));
+        if (declared !== undefined && declared !== v) D(rec.line, 'warning', 'block-mismatch', `${rec.id}: @block gives y0=${rec.params.y0} but the netlist initial state is ${v} V; the text wins.`);
+        rec.params = {...rec.params, y0: v}; adopted = true;
+        entries.splice(at, 1);
+        if (entries.length) list[i] = '.ic ' + entries.join(' '); else list.splice(i, 1);
+        if (!list.length) delete analysis.directives;
+        break;
+      }
+    }
+    if (adopted || rec.params?.y0 === undefined) continue;
+    let want = [];
+    try { want = blockExtraLines(rec.type, rec.id, rec.params); } catch { /* invalid y0: reported by the validation */ }
+    if (!want.length) continue;
+    const key = (x) => x.replace(/\s+/g, ' ').trim().toLowerCase(), list = analysis.directives ?? [], at = list.findIndex((x) => key(x) === key(want[0]));
+    if (at >= 0) { list.splice(at, 1); if (!list.length) delete analysis.directives; continue; }
+    D(rec.line, 'warning', 'block-mismatch', `${rec.id}: @block gives the Integrator y0=${rec.params.y0} but the netlist has no "${want[0]}" line; the block is imported with y0 = 0, as the text simulates.`);
+    rec.params = {...rec.params}; delete rec.params.y0;
   }
   // F/H: the controlling source must be a plain 0 V source (DC 0) of this netlist used by that one F/H only; it becomes the sensing branch (pins c+ c-)
   // of the symbol and leaves the diagram. Anything else cannot be drawn with the editor symbol and is reported instead of guessed.
@@ -985,7 +1150,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     const usedPrev = new Set([...matchOf.values()].map((p) => p.id));
     for (const r of live) {
       if (matchOf.has(r)) continue;
-      const cand = prevComps.find((p) => !usedPrev.has(p.id) && p.type === r.type && sig.get(p.id) === `${r.id[0].toUpperCase()}|${r.nodes.join(' ')}`
+      const cand = prevComps.find((p) => !usedPrev.has(p.id) && p.type === r.type && sig.get(p.id) === `${r.id[0].toUpperCase()}|${r.sig ?? r.nodes.join(' ')}`
         && !live.some((o) => o !== r && lc(o.id) === lc(p.id)));
       if (cand) { matchOf.set(r, cand); usedPrev.add(cand.id); renames.set(cand.id, r.id); }
     }
@@ -1036,6 +1201,9 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
         catch { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: invalid encoding for "${k}".`); continue; }
         try { if (val === undefined) throw 0; resolveParams({...d, params: {[k]: spec}}, {[k]: val}); params[k] = val; } catch { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: invalid value for "${k}".`); }
       }
+      // a symbol style that the block's other parameters do not allow (circular Sum with 4+ inputs): drawn with the default symbol
+      const bad = 'symbolStyle' in extra.kv && typeof d.check === 'function' ? d.check(params) : null;
+      if (bad?.param === 'symbolStyle') { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: ${bad.message} Drawn with the default symbol.`); params.symbolStyle = d.params.symbolStyle.default; }
     }
     // A text edit may replace the diode's model while leaving an old layout comment.
     // Never let stale metadata silently override the card the user just edited.
@@ -1110,12 +1278,12 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   const posOf = (c, portId) => portsOf(reg, c).find((q) => q.id === portId).position;
   for (const pc of pending) {
     const c = W.comps.find((x) => x.id === pc.id), r = W.rec.get(c.id), d = reg.getType(c.type);
-    const anchors = d.ports.map((port, i) => {
+    const anchors = componentPorts(reg, c).map((port, i) => {
       const g = r.kind === 'card' ? r.nodes[i] : r.kind === 'label' ? lc(c.params.name) : null;
       if (!g || g === '0') return [];
       return W.comps.filter((o) => placedIds.has(o.id) && o.id !== c.id).flatMap((o) => {
         const orr = W.rec.get(o.id);
-        return reg.getType(o.type).ports.filter((q, j) => (orr.kind === 'card' ? orr.nodes[j] : orr.kind === 'label' ? lc(o.params.name) : null) === g).map((q) => posOf(o, q.id));
+        return componentPorts(reg, o).filter((q, j) => (orr.kind === 'card' ? orr.nodes[j] : orr.kind === 'label' ? lc(o.params.name) : null) === g).map((q) => posOf(o, q.id));
       });
     });
     const flat = anchors.flat();
@@ -1126,7 +1294,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       sh.ports.forEach((sp, i) => { const q = {x: pos.x + sp.off.x, y: pos.y + sp.off.y}; if (anchors[i].length) s += Math.min(...anchors[i].map((a) => dist(q, a))); });
       return s + 0.001 * dist(pos, target);
     };
-    const spot = searchSpot(W, c.type, {center: target, cost, exclude: c.id}) ?? {position: freeTarget(W), rotation: 0};
+    const spot = searchSpot(W, c.type, {center: target, cost, exclude: c.id, params: c.params}) ?? {position: freeTarget(W), rotation: 0};
     const idx = W.comps.indexOf(c);
     W.comps[idx] = {...c, position: spot.position, rotation: spot.rotation};
     placedIds.add(c.id);
@@ -1136,7 +1304,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   /* ---- candidate geometry: text (when the text has layout) or the previous document ---- */
   const idMap = (id) => renames.get(id) ?? id;
   const canon = new Map(W.comps.map((c) => [lc(c.id), c.id]));
-  const portExists = (id, pid) => { const c = W.comps.find((x) => x.id === id); return c && reg.getType(c.type).ports.some((q) => q.id === pid); };
+  const portExists = (id, pid) => { const c = W.comps.find((x) => x.id === id); return c && componentPorts(reg, c).some((q) => q.id === pid); };
   const useText = L.present;
   const srcJ = useText ? L.junctions.map((j) => ({id: j.id, position: j.position, line: j.line})) : (prev?.junctions ?? []).map((j) => ({id: j.id, position: {...j.position}}));
   const seenJ = new Set();
@@ -1272,8 +1440,8 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     const cls = [...byRoot.values()];
     const labelName = spelling.get(g) ?? g;
     let addedLabel = false;
-    // strict (keepNodeNames): the label's pin may not coincide with another port (coincident ports join nets) and the other leads are
-    // tried when the pin's own lead is crowded; without a clean spot nothing is added and false is returned
+    // the label's pin may not coincide with another port (coincident ports join nets); strict (keepNodeNames): the other leads are
+    // also tried when the pin's own lead is crowded, and without a clean spot nothing is added and false is returned
     const labelAt = (pin, strict = false) => {
       const d0 = pin.dir.x || pin.dir.y ? pin.dir : {x: 1, y: 0};
       const dirs = strict ? [d0, {x: d0.y, y: d0.x}, {x: -d0.y, y: -d0.x}, {x: -d0.x, y: -d0.y}] : [d0];
@@ -1283,10 +1451,9 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
         for (let k = 2; k <= 8 && !found; k++) {
           const c0 = {type: 'netlabel', rotation: rot, mirror: false, position: {x: pin.pos.x + dir.x * k * 10, y: pin.pos.y + dir.y * k * 10}};
           if (schematicComponents(W).some((o) => rectOverlap(boxOf(reg, c0), boxOf(reg, o), 0))) continue;
-          if (strict) {
-            const pp = portsOf(reg, {...c0, id: '_', params: {name: labelName}}).map((q) => q.position);
-            if (W.comps.some((o) => portsOf(reg, o).some((q) => pp.some((r) => samePoint(q.position, r))))) continue;
-          }
+          // the label's pin may never land on another port: coincident ports join nets (it would short the node to that port's net)
+          const pp = portsOf(reg, {...c0, id: '_', params: {name: labelName}}).map((q) => q.position);
+          if (W.comps.some((o) => portsOf(reg, o).some((q) => pp.some((r) => samePoint(q.position, r))))) continue;
           found = c0;
         }
         if (found) break;
@@ -1349,7 +1516,8 @@ function prevNodeSignatures(previousDoc) {
   for (let i = 1; i < lines.length; i++) {
     const l = lines[i].trim();
     if (!l || l[0] === '.' || l[0] === '*') continue;
-    const t = tokenizeLine(l), type = CARD_TYPES[t[0][0].toUpperCase()];
+    const t = tokenizeLine(l), type = CARD_TYPES[t[0][0].toUpperCase()], bs = behavioralSignature(l);
+    if (bs !== null) { sig.set(t[0], `E|${bs}`); continue; }
     if (type) sig.set(t[0], `${t[0][0].toUpperCase()}|${cardNodes(t).map((n) => (n === '0' ? '0' : lc(n))).join(' ')}`);
   }
   return sig;

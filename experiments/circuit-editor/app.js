@@ -1,4 +1,4 @@
-// EEVL circuit editor (experimental page): palette + canvas + inspector + editable netlist (two-way sync) + operating point.
+// EEVL Spice (experimental page; folder experiments/circuit-editor/): palette + canvas + inspector + editable netlist (two-way sync) + operating point.
 // Wires the generic editor (assets/js/editor/) to the analog domain package. No eval, no innerHTML.
 import {createRegistry, createDocument, fromJSON} from '../../assets/js/editor/document.js?v=1.1.183';
 import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.183';
@@ -14,6 +14,7 @@ import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
 import {metersOf, meterValues, readingText} from '../../assets/js/circuits/meter-signals.js';
 import {opampBode} from '../../assets/js/circuits/opamp-gbw.js';
 import {acBodeSpec} from '../../assets/js/circuits/analysis-figures.js';
+import {visibleNodes} from '../../assets/js/circuits/internal-nodes.js';
 import {createCircuitAnalysisExecution} from '../../assets/js/circuits/analysis-execution.js';
 import {initShell} from '../../assets/js/ui/editor-shell.js?v=1.1.183';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
@@ -97,13 +98,19 @@ function trackVgndStyle() {
   for (const [id, style] of now) if (knownVgndStyles.has(id) && knownVgndStyles.get(id) !== style) lastVgndStyle = style;
   knownVgndStyles = now;
 }
+// Palette groups after the plain list of circuit components (docs/SHARED-COMPONENTS.md, sections 3.2 and 3.3).
+const PALETTE_GROUPS = ['math', 'logic'];
 function buildPalette() {
   const box = $('#palette'); box.replaceChildren();
-  for (const name of registry.typeNames({includeHidden: showVisual})) {
+  const names = registry.typeNames({includeHidden: showVisual}), cat = (n) => registry.getType(n).category ?? '';
+  const ordered = [...names.filter((n) => !PALETTE_GROUPS.includes(cat(n))), ...PALETTE_GROUPS.flatMap((g) => names.filter((n) => cat(n) === g))];
+  let group = '';
+  for (const name of ordered) {
     const d = registry.getType(name);
     if (d.annotation) continue;   // text notes come from the Text tool, not from the palette
+    if (PALETTE_GROUPS.includes(d.category) && d.category !== group) { group = d.category; box.append(el('h3', {class: 'ce-pal-group', 'data-group': group}, tr('cat.' + group))); }
     const params = Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]));
-    const b = el('button', {type: 'button', class: 'ce-pal', 'data-type': name, 'aria-pressed': String(activeType === name)});
+    const b = el('button', {type: 'button', class: 'ce-pal', 'data-type': name, 'aria-pressed': String(activeType === name), ...(d.category ? {'data-group': d.category} : {})});
     try {
       const out = analogViewAdapter.symbolRenderer({id: 'P', type: name, domainId: d.domainId, position: {x: 0, y: 0}, rotation: 0, mirror: false, params});
       const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
@@ -127,6 +134,7 @@ function filterPalette() {
     const hit = !q || fold(b.textContent).includes(q) || fold(b.dataset.type).includes(q);
     b.hidden = !hit; if (hit) shown++;
   }
+  for (const h of document.querySelectorAll('.ce-pal-group')) h.hidden = ![...document.querySelectorAll(`.ce-pal[data-group="${h.dataset.group}"]`)].some((b) => !b.hidden);
   $('#palette-none').hidden = shown > 0;
 }
 function markPalette() { for (const b of document.querySelectorAll('.ce-pal')) b.setAttribute('aria-pressed', String(b.dataset.type === activeType)); }
@@ -199,7 +207,7 @@ async function runOperatingPoint() {
     else head.append(el('th', {}, tr('opVoltage')));
     table.append(head);
     const names = netlistNodeNames(lastNetlist);
-    for (const node of Object.keys(r.nodeVoltages)) {
+    for (const node of visibleNodes(Object.keys(r.nodeVoltages))) {   // internal LAPLACE nodes are solver detail (internal-nodes.js)
       const row = el('tr'); row.append(el('td', {}, displayNodeName(names, node)));
       for (const run of steps ? steps.runs : [{result: r}]) row.append(el('td', {}, formatSpiceNumber(run.result.nodeVoltages[node])));
       table.append(row);

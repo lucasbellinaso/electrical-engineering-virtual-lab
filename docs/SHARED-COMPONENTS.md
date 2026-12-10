@@ -140,7 +140,7 @@ workspaces.
 No Fast Sim, são blocos dinâmicos do motor de sinais. No EEVL Spice, são casos
 particulares de uma fonte dependente/comportamental dinâmica:
 
-- Integrator: `H(s)=1/s`;
+- Integrator: `H(s)=1/s`, com saída inicial `y0` (V, padrão 0) no instante t = 0 do transitório;
 - Derivative: **derivador filtrado**, com largura de banda configurável.
 
 O Derivative não deve usar `H(s)=s` como comportamento prático padrão. Ele inclui
@@ -180,6 +180,27 @@ exemplo por numerador/denominador ou outra representação estruturada. Exportad
 O EEVL Spice ainda precisa implementar e validar essa dinâmica antes de considerar o
 recurso disponível em DC/AC/transiente.
 
+#### Delay
+
+**Delay** (`math_delay`) aproxima um atraso puro e^{-sT} por uma função racional e,
+portanto, é um caso particular do Transfer Function (mesmo cartão `LAPLACE`, mesma
+realização, DC = H(0) = 1, AC = H(jω) exato, condição inicial pelo ponto de operação).
+Parâmetros: `T` (s, > 0) e `form`:
+
+- `lag1` (padrão): H(s) = 1/(1 + sτ), τ = T/ln 2. `T` é o atraso de propagação tpd
+  medido no cruzamento de 50 % da resposta ao degrau; a resposta é monótona, sem
+  ultrapassagem nem valores negativos. É a forma indicada como atraso de porta.
+- `pade1`: (1 − sT/2)/(1 + sT/2). Atraso de grupo T em baixa frequência, mas zero no
+  semiplano direito: ao degrau, y(0+) = −1.
+- `pade2`: (1 − sT/2 + s²T²/12)/(1 + sT/2 + s²T²/12). Ao degrau, y(0+) = +1 e mínimo
+  de ≈ −0,3987 em t = πT/(6√3).
+
+As formas de Padé produzem pulsos espúrios que cruzam limiares; o Inspector avisa e só
+devem ser usadas com sinais suaves/limitados em banda. Nenhuma forma é um atraso de
+transporte exato (não há linha de atraso nem fila de eventos). No Fast Sim, o bloco
+equivalente é `tf` com o mesmo numerador/denominador; o bloco `delay` do Fast Sim é um
+atraso discreto de uma amostra e **não** é equivalente.
+
 ### 3.3 Logic
 
 **Logic** é uma categoria separada de Math functions.
@@ -193,7 +214,8 @@ Componentes iniciais:
 - NOR;
 - XOR;
 - XNOR;
-- NOT.
+- NOT;
+- Latch (SR, D) e Flip-flop (D, JK, T), blocos sequenciais (EEVL Spice; ver abaixo).
 
 Não existe componente **Equality** separado.
 
@@ -220,6 +242,96 @@ XNOR. **NOT** possui sempre uma entrada.
 No EEVL Spice, as entradas e a saída são representadas por níveis de tensão. Limiares,
 nível baixo, nível alto e eventual suavização de transição pertencem ao modelo/Inspector
 do adaptador SPICE. No Fast Sim, as portas usam sinais booleanos por padrão.
+
+#### Suavização (`vs`)
+
+Portas e Comparator têm o parâmetro `vs` (V, ≥ 0, padrão 0). Com `vs = 0` o cartão é o
+degrau ideal de sempre (documentos e netlists antigos ficam idênticos; `vs` não é escrito
+em `@block`). Com `vs > 0` cada entrada vira uma probabilidade suave
+x = ½(1 + tanh((v − vth)/vs)) (Comparator: v = v(p) − v(n), sem limiar), combinada por
+AND = Πx, OR = 1 − Π(1 − x), NOT = 1 − x, XOR pela paridade (½ − ½Π(1 − 2x)), com
+NAND/NOR/XNOR invertidas; a saída é a combinação convexa high·g + low·(1 − g). A
+derivada no limiar vale (high − low)/(2·vs) por entrada (com as outras entradas
+saturadas), de modo que o AC de pequeno sinal deixa de ser recusado. A forma `tanh` foi
+escolhida em vez da logística 1/(1 + e^{−u}) porque satura exatamente em ±1 sem
+estouro de `exp`; longe do limiar (|v − vth| ≳ 19·vs) a saída é bit a bit igual à da
+porta ideal. Limites: 0 ou 10⁻¹² ≤ vs ≤ 10⁹ V. A suavização não transforma o bloco em
+lógica digital: valores intermediários existem e se propagam.
+
+#### Latch e Flip-flop (EEVL Spice)
+
+Dois itens na paleta Logic, **Latch** (`logic_latch`) e **Flip-flop** (`logic_flipflop`); o
+tipo é escolhido no Inspector (`kind`), como no transformador: um descritor por bloco, portas
+calculadas dos parâmetros com ids estáveis. Ao mudar `kind`, `preset`, `clear` ou `qn`, as
+portas que mantêm o id mantêm os fios; as que somem perdem os fios; cada mudança é um passo
+de desfazer. Implementação em `assets/js/editor/domains/analog-sequential.js`, símbolo em
+`block-symbols.js` (`sequentialSymbol`), testes em `tests/logic-latch-flipflop-blocks.test.mjs`.
+
+| Bloco | `kind` | Entradas (ordem das portas) | Saídas |
+|---|---|---|---|
+| Latch | `sr` (padrão) | `s`, `r` | `q`, `qn` |
+| Latch | `d` | `d`, `en` | `q`, `qn` |
+| Flip-flop | `d` (padrão) | `d`, `clk` | `q`, `qn` |
+| Flip-flop | `jk` | `j`, `clk`, `k` | `q`, `qn` |
+| Flip-flop | `t` | `t`, `clk` | `q`, `qn` |
+
+Flip-flop: `edge` = `rising` (padrão) ou `falling` (bolha no CLK); `preset`/`clear`
+(padrão falso) acrescentam as entradas assíncronas `pre`/`clr`, ativas em nível baixo (com
+bolha), em cima e embaixo do retângulo. Parâmetros comuns: `high` (padrão 1 V), `low`
+(0 V), `vth` (opcional; vazio = (high + low)/2, deve ficar entre low e high), `vs` (0 ou
+10⁻¹² a 10⁹ V; padrão 0,02 V, 2 % da excursão, a razão dos exemplos validados 0,1 V/5 V),
+`tpd` (> 0 s; padrão 1 µs), `q0` (`low`/`high`; estado inicial) e `qn` (mostrar Q̄; padrão
+verdadeiro; ocultar remove a porta sem mudar Q). A validação do Inspector recusa `high ≤ low`,
+`vth` fora de (low, high), `vs` fora da faixa e `tpd ≤ 0`.
+
+Funções de transição (1 = nível alto, Q⁺ = estado depois da transição):
+
+| Bloco | Função | Casos proibidos ou de corrida |
+|---|---|---|
+| Latch SR (NOR) | S = 1, R = 0: Q⁺ = 1; S = 0, R = 1: Q⁺ = 0; S = R = 0: retém | S = R = 1 força Q = Q̄ = baixo; liberar S e R ao mesmo tempo é corrida (o estado final depende de diferenças de tempo de ordem tpd) |
+| Latch D | EN = 1: Q segue D (transparente); EN = 0: retém | nenhum (S = D·EN, R = D̄·EN nunca são 1 juntos) |
+| Flip-flop D | na borda ativa: Q⁺ = D | — |
+| Flip-flop JK | na borda ativa: Q⁺ = J·Q̄ + K̄·Q (J = K = 1 alterna) | — |
+| Flip-flop T | na borda ativa: Q⁺ = T ⊕ Q | — |
+| PRE/CLR (ativos baixos) | PRE = 0: Q = 1; CLR = 0: Q = 0; independem do clock e vencem as entradas síncronas | PRE = CLR = 0 é inválido, sem precedência: Q = Q̄ = alto (convenção 74x74/CD4013; um estágio OR extra de atraso, só quando PRE e CLR existem juntos); liberar os dois juntos é corrida |
+
+Realização (aproximação analógica, não lógica por eventos): cada estágio é uma porta
+suavizada de `compileBlock` (`E … VALUE`, a mesma forma `vs`/tanh das portas) seguida de um
+Delay `lag1` (`E … LAPLACE`, H(s) = 1/(1 + s·tpd/ln 2): atraso de 50 % igual a tpd).
+
+- Latch SR: Q = NOR(R, Q̄), Q̄ = NOR(S, Q).
+- Latch D: D̄ = NOT D; S = AND(D, EN), R = AND(D̄, EN); depois o latch SR.
+- Flip-flop D, mestre-escravo: CLK̄ = NOT CLK; na borda de subida, o mestre fica habilitado
+  com CLK̄ e o escravo com CLK (na de descida, trocados). Cada metade é um latch D por NOR.
+- JK e T são lógica de entrada sobre o flip-flop D, alimentada pelas saídas do escravo:
+  D = OR(AND(J, Q̄), NOR(K, Q̄)) = J·Q̄ + K̄·Q, e D = XOR(T, Q). Como o mestre fecha
+  cerca de 1·tpd depois da borda (CLK̄ passa por um estágio NOT) e Q só muda cerca de
+  2–3·tpd depois dela, a realimentação não atravessa na mesma borda (estimativa analítica a
+  partir da contagem de estágios).
+- PRE/CLR: NOT pre e NOT clr entram como terceira entrada das NOR dos dois latches (força o
+  estado) e as próprias entradas `pre`/`clr` entram nas AND de condução (bloqueiam a
+  condução oposta), de modo que Q responde em cerca de 3·tpd com qualquer nível de clock.
+
+Netlist: uma instância `X<nome> <nós> EEVL_<SRLATCH|DLATCH|DFF|JKFF|TFF>_<hash>` e o
+`.subckt` gerado, escrito uma vez por conjunto de parâmetros (hash FNV-1a de 32 bits dos
+parâmetros canônicos, 8 dígitos hexadecimais). `q0` vira um `.nodeset` dentro do subcircuito
+(nos dois nós de cada latch, nas saídas das portas e, com PRE/CLR, `pre`/`clr` = high, isto é,
+inativos): um latch realimentado não converge partindo de 0 V. `.nodeset` é só o ponto de
+partida do ponto de operação (EEVL: primeiro iterado de Newton; ngspice: nós presos numa
+passagem preliminar e depois soltos); entradas que forçam um estado em t = 0 vencem `q0`. O
+AC usa o mesmo `.nodeset` no ponto de operação. Ida e volta e diagnósticos em
+[VISUAL-EDITOR.md](VISUAL-EDITOR.md#blocos-latch-e-flip-flop).
+
+Limitações: não há eventos, verificação de setup/hold nem metaestabilidade modelada além da
+própria dinâmica contínua; os dados devem ficar estáveis por alguns tpd em torno da borda e os
+pulsos devem durar alguns tpd. Valores intermediários existem e se propagam. Os nós internos
+(`<X>_eevl_*`) ficam ocultos nas listas de resultados (`internal-nodes.js`).
+
+**Fast Sim (pendente, proposta):** os dois blocos ainda não existem no Fast Sim
+(`tests/fastsim-components.test.mjs` os lista como pendentes). Proposta em
+[FAST-SIM.md](FAST-SIM.md#latch-e-flip-flop-proposta): blocos de estado discreto, booleanos,
+atualizados por detecção de borda entre passos (sem aproximação analógica), com os mesmos
+`kind`, `edge`, `preset`, `clear`, `q0` e `qn` e as mesmas funções de transição.
 
 ### 3.4 Instrumentos, medição e visualização
 
@@ -344,7 +456,9 @@ Direção pretendida:
 - Integrator: `LAPLACE` com `1/s` ou realização equivalente;
 - Derivative: derivador filtrado, por exemplo `s/(1+s/ωf)`, via `LAPLACE` ou realização equivalente;
 - Transfer Function: fonte dependente `LAPLACE` ou realização equivalente;
-- Comparator: expressão comportamental com níveis elétricos explícitos.
+- Delay: o mesmo `LAPLACE` com a aproximação racional escolhida (`lag1`, `pade1`, `pade2`);
+- Comparator: expressão comportamental com níveis elétricos explícitos (com `vs > 0`,
+  `tanh` em vez do degrau).
 
 O modelo gráfico EEVL deve armazenar a intenção semântica, não texto específico de um
 único simulador. Exportadores para PSpice, LTspice, HSPICE, ngspice, Xyce ou outros
@@ -353,6 +467,9 @@ dialetos devem adaptar a sintaxe somente quando houver equivalência documentada
 Quando um dialeto não suportar um recurso, o exportador deve diagnosticar a limitação
 ou usar uma realização equivalente validada. Nunca degradar silenciosamente o modelo.
 
+Auditoria por dialeto das construções emitidas pelos blocos (ngspice-41 verificado por execução; LTspice, PSpice e
+Xyce apenas pela documentação) e o exportador `netlist-dialect.js`: [SPICE-DIALECTS.md](SPICE-DIALECTS.md).
+
 ## 6. Regras de paleta e Inspector
 
 - Evitar variantes duplicadas que representam o mesmo conceito.
@@ -360,11 +477,22 @@ ou usar uma realização equivalente validada. Nunca degradar silenciosamente o 
 - Sum, Product, Min e Max usam N entradas configuráveis.
 - Divide usa exatamente `N` e `D`.
 - Math Function respeita a aridade da função selecionada.
-- Integrator e Derivative possuem uma entrada e uma saída; Derivative também expõe a largura de banda do filtro derivativo no Inspector.
+- Integrator e Derivative possuem uma entrada e uma saída; Integrator expõe a saída inicial `y0` e Derivative a largura de banda do filtro derivativo no Inspector.
 - Comparator possui exatamente duas entradas.
 - AND/NAND/OR/NOR/XOR/XNOR usam N entradas configuráveis.
 - NOT possui exatamente uma entrada.
 - Variantes puramente gráficas ficam no estilo/Inspector, não criam novo modelo.
+  Implementado no EEVL Spice: `symbolStyle` do Gain (`triangle` | `square`) e do Sum
+  (`box` com Σ | `circle`, junção somadora sem Σ, até 3 entradas: `in1` à esquerda, `in2`
+  embaixo, `in3` em cima, sinais ao lado das setas), desenhados por `block-symbols.js`. A
+  junção circular move pinos, mas mantém ids, ordem, sinais, conectividade e o cartão; por
+  isso continua sendo estilo (os fios são re-roteados). Com mais de 3 entradas o círculo é
+  recusado no Inspector e o símbolo volta ao bloco com Σ. Detalhes em
+  [VISUAL-EDITOR.md](VISUAL-EDITOR.md#blocos-math-functions-e-logic-eevl-spice). Pendente no
+  Fast Sim, que ainda não usa `block-symbols.js` para `gain` e `sum`.
+- Sentido do sinal: corpos não direcionais (retângulo, quadrado, círculo do Sum) mostram
+  pontas de seta nas entradas e na saída; triângulos e portas lógicas IEEE, já
+  direcionais, não (`blockHasArrows` em `block-symbols.js`).
 - Quando a alteração muda topologia ou semântica real, ela é configuração semântica,
   não apenas aparência.
 
@@ -400,3 +528,14 @@ A implementação deve começar por contratos pequenos e verificáveis:
 7. testar round-trip, conectividade, análise e exportação SVG em cada workspace.
 
 Cada PR deve distinguir claramente o que já funciona do que permanece proposto.
+
+### Estado
+
+- **Implementado (EEVL Spice, itens 1, 3 e 4):** Math functions (Gain, Sum, Product, Divide, Min, Max, Math Function, Limiter, Table) e Logic (Comparator, AND, NAND, OR, NOR, XOR, XNOR, NOT) como componentes do pacote analógico, nas categorias *Math functions* e *Logic* da paleta. Cada bloco é um cartão `E<nome> <saída> 0 VALUE={…}` gerado por `compileBlock` (`assets/js/circuits/block-expressions.js`), simulável em ponto de operação, varredura DC e transitório. Símbolos simples no módulo compartilhado sem DOM `assets/js/editor/block-symbols.js`; descritores, cartão e reconhecimento em `assets/js/editor/domains/analog-blocks.js`.
+- **Decisão de ida e volta:** a fonte de verdade é o cartão `E … VALUE` mais o comentário `* @block <id> <tipo> parâmetros`. O bloco só é reconhecido quando o cartão é exatamente a expressão compilada para aqueles parâmetros; um cartão editado à mão ou sem `@block` continua válido e simulável e é importado como escrito, como fonte comportamental genérica (`behavioral_source`), com diagnóstico (`block-mismatch`) quando havia metadados. Nenhuma equivalência é inferida para `VALUE`. Para `LAPLACE` (blocos dinâmicos), o cartão sem `@block` correspondente é importado do próprio H(s) como Transfer Function (ou Integrator/Derivative quando o texto é exatamente o desses blocos), sem mudar o modelo racional. Detalhes em [VISUAL-EDITOR.md](VISUAL-EDITOR.md#blocos-math-functions-e-logic-eevl-spice) e [API.md](API.md).
+- **Implementado no Fast Sim (`divide` e `lut`, tabela 1-D):** Divide com `N` e `D` fixos e política explícita de denominador nulo (`zero`: erro, limitar a ±eps ou zero); Table como tabela 1-D com método e extrapolação. Detalhes e limites em [FAST-SIM.md](FAST-SIM.md), seção 4 ("Divisão e tabela 1-D").
+- **Implementado (EEVL Spice, item 5):** fonte dinâmica `E … LAPLACE {v(a[,b])} = {H(s)}` (modelo puro `assets/js/core/rational-tf.js`, realização em `assets/js/circuits/laplace-source.js`; DC = H(0), integrador com diagnóstico `LAPLACE_DC_SINGULAR`, AC = H(jω), transitório com o mesmo integrador do circuito), validada em [validation/laplace-source.md](validation/laplace-source.md), e os blocos Integrator (`math_integrator`, 1/s, saída inicial `y0` em V escrita como `.ic` no nó de estado; exportada como `.ic` + `IC=` para ngspice/Xyce, verificada no ngspice-41, e só como comentário com aviso para LTspice/PSpice), Derivative (`math_derivative`, filtrado s/(1+s/ωf), `ff` em Hz) e Transfer Function (`math_transfer_function`, `num`/`den`, SISO) em *Math functions*. Exportação: LTspice/PSpice com `LAPLACE` nativo (não verificado), ngspice/Xyce com a realização linear (ngspice verificado por execução); ver [SPICE-DIALECTS.md](SPICE-DIALECTS.md). Equivalentes no Fast Sim: `integrator` (`y0` ↔ `x0`) e `tf`. Importação de texto: um cartão `E<n> <saída> 0 LAPLACE {v(a)} = {H(s)}` sem `@block` vira Transfer Function com `num`/`den` extraídos de H(s) (Integrator/Derivative só para o texto exato que esses blocos escrevem); entrada diferencial ou saída não referida ao terra continuam recusadas com `unsupported-laplace`. Os nós internos `__eevl_lap_*` ficam ocultos nas listas de resultados do editor (só apresentação; `assets/js/circuits/internal-nodes.js`). O Transfer Function tem nome de apresentação `name` (padrão `G`; símbolo `<name>(s)`), que não altera H(s), o cartão nem a simulação. **Pendência:** o `tf` do Fast Sim ainda não tem esse nome; a ser decidida, sem mudar o motor.
+- **Implementado:** AC de pequeno sinal das fontes comportamentais `VALUE` (blocos Math/Logic e `behavioral_source`), linearizado no ponto de operação, com recusa explícita `AC_BEHAVIORAL_NONDIFFERENTIABLE` em limiares e pontos não diferenciáveis ([NONLINEAR-DC.md](NONLINEAR-DC.md#ac-de-fontes-comportamentais)).
+- **Implementado (EEVL Spice):** suavização `vs` das portas e do Comparator (seção 3.3; `smoothLogic` em `block-expressions.js`, testes `tests/logic-smooth.test.mjs`, comparação com o ngspice-41 em ponto de operação e AC) e o bloco Delay (`math_delay`, seção 3.2; testes `tests/editor-delay-block.test.mjs`). Exemplos *SR latch* e *Master-slave D flip-flop* com portas suavizadas e um Delay `lag1` por porta, validados em `tests/logic-latches.test.mjs` ([VISUAL-EDITOR.md](VISUAL-EDITOR.md#latches-e-flip-flops-por-portas-suavizadas)). Isso é aproximação analógica: lógica por eventos continua dependendo do motor híbrido do ROADMAP.
+- **Implementado (EEVL Spice):** blocos Latch (SR, D) e Flip-flop (D, JK, T; borda de subida/descida; PRE/CLR assíncronos opcionais) na paleta Logic, como instância `X` e `.subckt` gerado com portas suavizadas e Delay `lag1` (seção 3.3, "Latch e Flip-flop"); validados em `tests/logic-latch-flipflop-blocks.test.mjs` (instantes iguais aos dos exemplos por portas e comparação opcional com o ngspice-41). Fast Sim: pendente, com proposta.
+- **Proposto, não implementado:** itens 2, 6 e 7 para os demais workspaces; suavização equivalente no Fast Sim (as portas de lá continuam booleanas).

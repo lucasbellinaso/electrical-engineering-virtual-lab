@@ -161,8 +161,17 @@ try {
     if(foundationFixture){
       const vendor=JSON.parse(await readFile(resolve(root,'assets/vendor/spice-ts/solver/UPSTREAM.json'),'utf8'));
       const foundation=JSON.parse(await readFile(resolve(root,'assets/vendor/spice-ts/solver/FOUNDATION.json'),'utf8'));
-      const paths=['assets/js/circuits/linear-netlist.js','assets/js/circuits/linear-execution.js','assets/js/circuits/linear-worker.js','assets/js/circuits/dc-sources.js',
-        ...[...vendor.emitted,...foundation.emitted].map(f=>'assets/vendor/spice-ts/solver/dist/'+f.path)];
+      // the linear lane modules and every module they import (static relative imports, transitively): the lane grows new dependencies
+      // (for example laplace-source.js -> rational-tf.js -> core) and each one has to be warmed into the offline cache
+      const closure=new Set(),queue=['assets/js/circuits/linear-netlist.js','assets/js/circuits/linear-execution.js','assets/js/circuits/linear-worker.js','assets/js/circuits/dc-sources.js'];
+      while(queue.length){
+        const p=queue.shift();
+        if(closure.has(p))continue;
+        closure.add(p);
+        const src=await readFile(resolve(root,p),'utf8');
+        for(const m of src.matchAll(/(?:^|[;\s])(?:import|export)\b[^'"`;]*?\bfrom\s*['"](\.{1,2}\/[^'"]+)['"]/g))queue.push(resolve('/',p,'..',m[1]).slice(1));
+      }
+      const paths=[...closure,...[...vendor.emitted,...foundation.emitted].map(f=>'assets/vendor/spice-ts/solver/dist/'+f.path)];
       await ev(`Promise.all(${JSON.stringify(paths.map(p=>base+'/'+p))}.map(async url=>{const r=await fetch(url);if(!r.ok)throw Error(url);await r.arrayBuffer();})).then(()=>true)`);
     }
     offline=true;

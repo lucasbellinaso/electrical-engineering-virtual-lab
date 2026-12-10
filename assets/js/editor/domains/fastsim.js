@@ -207,6 +207,10 @@ dynBlock('selector', (p) => ({ins: p.mode === 'port' ? ['u', 'idx'] : ['u'], out
 dynBlock('logic', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'LOG', cat: 'logic', centre: true, params: {n: count(2, 1, MAXN), op: MODE(LOGIC_OPS, 'and')}});
 dynBlock('minmax', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'MM', cat: 'math', centre: true, params: {n: count(2, 1, MAXN), op: MODE(['min', 'max'], 'min')}});
 dynBlock('mathfn', (p) => ({ins: p.fn === 'atan2' || p.fn === 'mod' ? ['u', 'v'] : ['u'], outs: ['y']}), {prefix: 'FN', cat: 'math', params: {fn: MODE(MATH_FNS, 'abs')}});
+// divide: always two inputs, N (numerator) and D (denominator) (SHARED-COMPONENTS.md, 3.2); the zero-denominator policy is a parameter, not hidden in the symbol
+block('divide', ['n', 'd'], ['y'], {prefix: 'DIV', cat: 'math', centre: true, params: {zero: MODE(['error', 'clamp', 'zero'], 'error'), eps: num('1e-9')}});
+// lut: 1-D table, one input and one output; xtab/ytab are the table vectors (text, literal or expression). Not named x/y: the text form rejects a parameter and a port with the same name
+block('lut', ['u'], ['y'], {prefix: 'LUT', cat: 'math', params: {xtab: txt('[0 1]'), ytab: txt('[0 1]'), method: MODE(['linear', 'nearest', 'previous'], 'linear'), extrapolation: MODE(['clamp', 'linear', 'error'], 'clamp')}});
 block('sigswitch', ['u1', 'ctrl', 'u3'], ['y'], {prefix: 'SWS', cat: 'routing', params: {criterion: MODE(['>=', '>', '~=0'], '>='), threshold: num('0')}});
 // submodel connection ("Conexão de submodelo"): ONE editor type; `portKind` chooses what it is: e (electrical) | m (rotational mechanical) | th (thermal) | in (signal input of the
 // submodel: drives the inside) | out (signal output). Pin ids as the simulator's `port` component: p for physical kinds, y for `in`, u for `out`.

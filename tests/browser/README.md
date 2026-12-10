@@ -81,10 +81,12 @@ clique nele que o remove e Esc que remove todos; zoom por caixa arrastada e "Res
 botão Grade (SVG nos dois subplots; precedência ao rodar de novo), modo datatip desligado (clique não fixa) e Remover datatips, Ampliar (sobreposição, Tab preso, Esc fecha e devolve o foco), nova janela (alvo capturado pelo DevTools em `/json/list`, recebe a atualização do script, tema, PNG, zero erros/CSP nas duas páginas e aviso de pop-up bloqueado), tema escuro e troca de idioma (rótulos do painel e dicas da barra do Plotly). Detalhes da CSP em
 [docs/SCRIPT-EXECUTION.md](../../docs/SCRIPT-EXECUTION.md#figuras-fase-7).
 
-## Editor de circuitos (experimental)
+## EEVL Spice (experimental)
 
 `node scripts/check-circuit-editor-browser.mjs [--screenshot=a.png] [--screenshot2=b.png]` (como root: `EEVL_CHROME_NO_SANDBOX=1`).
 Abre `experiments/circuit-editor/index.html?test=1` num Chrome headless via CDP e usa entrada real de mouse e teclado:
 insere R/V/terra pela paleta, liga portas, gira, desfaz/refaz, move (uma entrada de histórico), seleção por retângulo, menu de
 contexto, inspetor (4.7k em uma transação), Shift+F10, zoom/pan, ponto de operação e ausência de erros de console/CSP.
+O passo "AC of a behavioral block" roda o AC de um Limiter (Bode) e, com a entrada exatamente no limite, confere a
+mensagem traduzida `anAcNondiff` do diagnóstico `AC_BEHAVIORAL_NONDIFFERENTIABLE`.
 Não faz parte de `npm test`. Contrato: [docs/API.md](../../docs/API.md).

@@ -243,6 +243,10 @@ export function validateTypeDescriptor(type, domainId, d) {
     ports, ...(portsFor ? {dynamicPorts: true, portsFor} : {}), params: Object.freeze(params), pivot, ...(netLabel ? {netLabel} : {}), ...(variants ? {variants} : {}), ...(d.annotation === true ? {annotation: true} : {}), ...(d.fixedLabel === true ? {fixedLabel: true} : {}),
     // linked parameters: derive(paramsAfterChange, changedName) -> {set:{name:value}} | {error:message} | {} (pure; applied by setParam)
     ...(typeof d.derive === 'function' ? {derive: d.derive} : {}),
+    // cross-field rules: check(params) -> null | {param, key, args?, message} (pure; run by the inspector before Apply, with key translated)
+    ...(typeof d.check === 'function' ? {check: d.check} : {}),
+    // palette group of the type (e.g. 'math', 'logic'); types without one keep the domain's plain list
+    ...(typeof d.category === 'string' && d.category ? {category: d.category} : {}),
     // partner link drawn by the view between two components of this type: {param: name of the parameter holding the partner's id, label: name of the parameter shown on the link}
     ...(isObj(d.link) && typeof d.link.param === 'string' ? {link: Object.freeze({param: d.link.param, label: typeof d.link.label === 'string' ? d.link.label : undefined,
       ...(isObj(d.link.group) && typeof d.link.group.typeFor === 'function' && typeof d.link.group.toVirtual === 'function' && typeof d.link.group.fromVirtual === 'function' ? {group: Object.freeze({typeFor: d.link.group.typeFor, toVirtual: d.link.group.toVirtual, fromVirtual: d.link.group.fromVirtual})} : {})})} : {})

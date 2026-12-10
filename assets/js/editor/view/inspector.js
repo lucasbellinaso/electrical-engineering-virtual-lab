@@ -111,13 +111,16 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     placeRows = [];
     function addField(sd, params, name, isGroup) {
       const s = sd.params[name], id = `eev-p-${comp.id}-${name}`, errId = id + '-err';
-      const label = h('label', {for: id, text: t('param.' + name) === 'param.' + name ? name : t('param.' + name)});
+      // label: `param.<type>.<name>` when a type names a shared parameter differently (Latch / Flip-flop `kind` = Type, a drawing's = Shape), else `param.<name>`
+      const own = `param.${comp.type}.${name}`, label = h('label', {for: id, text: t(own) !== own ? t(own) : t('param.' + name) === 'param.' + name ? name : t('param.' + name)});
       if (s.unit) label.append(h('span', {class: 'eev-unit', text: ` (${s.unit})`}));
       let input;
       const value = params[name];
       if (s.type === 'enum') {
         input = h('select', {id});
-        for (const o of s.options) input.append(h('option', {value: o, text: t('opt.' + o) === 'opt.' + o ? o : t('opt.' + o), selected: o === value}));
+        // option text: `opt.<param>.<value>` when the value needs a label of its own for that parameter (e.g. fn = sin), else `opt.<value>`
+        const optText = (o) => t(`opt.${name}.${o}`) !== `opt.${name}.${o}` ? t(`opt.${name}.${o}`) : t('opt.' + o) === 'opt.' + o ? o : t('opt.' + o);
+        for (const o of s.options) input.append(h('option', {value: o, text: optText(o), selected: o === value}));
       } else if (s.type === 'boolean') {
         input = h('input', {id, type: 'checkbox', checked: value === true});
       } else {
@@ -157,6 +160,10 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
               , 'opamp-unmarked': 'M0 5H16M0 15H16M16 1V19L45 10Z M45 10H60'
               , 'transistor-circle': 'M0 10H21M21 3V17M21 7L38 2M21 13L38 18M38 2V0M38 18V20M30 0A10 10 0 1 0 30 20A10 10 0 1 0 30 0'
               , 'transistor-no-circle': 'M0 10H21M21 3V17M21 7L38 2M21 13L38 18M38 2V0M38 18V20'
+              , triangle: 'M0 10H18M18 1V19L42 10ZM42 10H60'                              // Gain (block-symbols.js styles)
+              , square: 'M0 10H18M18 1H42V19H18ZM42 10H60'
+              , box: 'M0 6H18M0 14H18M18 1H42V19H18ZM42 10H60M35 5H26L31 10L26 15H35'     // Sum: box with Σ
+              , circle: 'M0 10H19M21 10A9 9 0 1 1 39 10A9 9 0 1 1 21 10M39 10H60M21 10L16 7.5V12.5Z'   // Sum: summing junction
             };
             const fet = 'M0 10H19M19 3V17M23 3V17M23 5H37V0M23 15H37V20';
             const circle = 'M30 0A10 10 0 1 0 30 20A10 10 0 1 0 30 0';
@@ -165,6 +172,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           };
           const btn = h('button', {type: 'button', class: 'eev-kind-btn', 'aria-label': t('param.symbolStyle'), 'aria-haspopup': 'listbox', 'aria-expanded': 'false'});
           const list = h('ul', {class: 'eev-kind-list', role: 'listbox', 'aria-label': t('param.symbolStyle'), hidden: true});
+          input.addEventListener('eev-linked', () => update());   // a linked field set this style (linkFields)
           function update() { btn.replaceChildren(art(input.value), h('span', {class: 'eev-kind-name', text: t('opt.' + input.value)})); for (const el of list.children) el.setAttribute('aria-selected', String(el.dataset.choice === input.value)); }
           for (const o of s.options) {
             const item = h('li', {class: 'eev-kind-item', role: 'option', tabindex: '-1', 'data-choice': o, 'aria-selected': String(o === input.value)}, art(o), h('span', {class: 'eev-kind-name', text: t('opt.' + o)}));
@@ -189,11 +197,25 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       if (name === 'symbolStyle' && comp.type === 'diode') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.diodeSymbolHint')}));
       if (name === 'symbolStyle' && (comp.type === 'capacitor' || comp.type === 'inductor')) row.append(h('p', {class: 'eev-field-hint', text: t('inspector.idealSymbolHint')}));
       if (name === 'symbolStyle' && comp.type === 'opamp_no_power') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.opampSymbolHint')}));
+      if (name === 'symbolStyle' && d.category) row.append(h('p', {class: 'eev-field-hint', text: t(comp.type === 'math_sum' ? 'inspector.sumSymbolHint' : 'inspector.blockSymbolHint')}));
       if (name === 'modelLevel' && comp.type === 'diode') {
         const hint = h('p', {class:'eev-field-hint', text:t('inspector.simpleDiodeHint')});
         const update = () => { hint.hidden = input.value !== 'simple-diode'; };
         input.addEventListener('change', update); update(); row.append(hint);
       }
+      if (name === 'form' && comp.type === 'math_delay') {
+        // lag1: monotone first-order lag (gate delay); Padé: warning about the undershoot / feedthrough on edges
+        const hint = h('p', {class: 'eev-field-hint'});
+        const update = () => { hint.textContent = t(input.value === 'lag1' ? 'inspector.delayLagHint' : 'inspector.delayPadeHint'); };
+        input.addEventListener('change', update); update(); row.append(hint);
+      }
+      if (name === 'kind' && (comp.type === 'logic_latch' || comp.type === 'logic_flipflop')) {
+        // transition function of the chosen kind, and what the block is (analog approximation, generated .subckt, Q0 as .nodeset)
+        const hint = h('p', {class: 'eev-field-hint'});
+        const update = () => { hint.textContent = `${t(`inspector.seqKind.${comp.type}.${input.value}`)} ${t('inspector.seqHint')}`; };
+        input.addEventListener('change', update); update(); row.append(hint);   // one paragraph: two hints would take two grid cells
+      }
+      if (name === 'vs' && d.category === 'logic') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.logicVsHint')}));
       if (name === 'bjtModel' || (name === 'modelLevel' && comp.type.includes('mosfet_transistor'))) {
         const bjt = name === 'bjtModel', target = bjt ? 'laboratory' : 'fet-laboratory';
         const hint = h('p', {class: 'eev-field-hint', text: t(bjt ? 'inspector.bjtLabModelHint' : 'inspector.fetLabModelHint')});
@@ -360,16 +382,17 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     for (const [name, f] of fields) {
       if (!!f.group !== inGroup) continue;
       if (f.s.type === 'enum' || f.s.type === 'boolean') { draft[name] = rawOf(f); continue; }
-      if (f.s.type === 'string') continue;
+      if (f.s.type === 'string') { draft[name] = rawOf(f); continue; }
       const r = parseField(f.s, rawOf(f), numbers);
       if (r.ok) draft[name] = r.value;
     }
     const out = src.derive(draft, changed) ?? {};
-    if (out.error) { if (own) fieldError(own, out.error); return; }
+    if (out.error) { if (own) fieldError(own, out.key && t(out.key, out.args) !== out.key ? t(out.key, out.args) : out.error); return; }
     for (const [name, v] of Object.entries(out.set ?? {})) {
       const f = fields.get(name);
       if (!f || name === changed || !!f.group !== inGroup) continue;
-      f.input.value = (() => { try { return numbers?.format ? numbers.format(v) : String(v); } catch { return String(v); } })();
+      f.input.value = f.s.type === 'string' || f.s.type === 'enum' ? String(v) : (() => { try { return numbers?.format ? numbers.format(v) : String(v); } catch { return String(v); } })();
+      if (f.s.type === 'enum') f.input.dispatchEvent(new Event('eev-linked'));
       fieldError(f, '');
     }
   }
@@ -435,6 +458,17 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     for (const [name, f] of fields) if (f.showParam && f.showParam.checked !== (disp.params[name] === true)) shownParams[name] = f.showParam.checked;
     if (Object.keys(shownParams).length) flags.params = shownParams;
     if (bad) { bad.input.focus(); onMessage(t('inspector.fix'), 'error'); return false; }
+    // cross-field rules of the type (descriptor.check, e.g. one sign per input of a Sum, lo < hi of a Limiter): checked on the final values, before anything is applied
+    if (typeof d.check === 'function' && changes.length) {
+      const e = d.check({...comp.params, ...Object.fromEntries(changes)});
+      if (e) {
+        const text = e.key && t(e.key, e.args) !== e.key ? t(e.key, e.args) : (e.message ?? t('inspector.fix'));
+        const f = e.param ? fields.get(e.param) : null;
+        if (f) { fieldError(f, text); f.input.focus(); }
+        onMessage(text, 'error');
+        return false;
+      }
+    }
     if (!changes.length && !gsets.length && !place.length && newId === null && !Object.keys(flags).length) { onMessage(t('inspector.nochange')); return true; }
     const was = comp.id;
     applying = true;

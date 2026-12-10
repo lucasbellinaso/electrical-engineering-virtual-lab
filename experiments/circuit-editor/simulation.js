@@ -146,6 +146,17 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
     abort?.abort(); last = null;
     status.replaceChildren(); delete status.dataset.result;
   }
+  /** Localized text of AC_BEHAVIORAL_NONDIFFERENTIABLE from its structured details (worker or direct call); the solver's
+   * English message is the fallback. `where`: the boundary (operator or function name as written) and the sensed voltages. */
+  const acNondifferentiableMessage = (e) => {
+    const d = e?.details;
+    if (!d) return tr('opError', {message: String(e?.message ?? e)});
+    const num = (v) => (Number.isFinite(v) ? shortNum(v) : String(v)), label = (n) => (nodeLabel ? nodeLabel(n) : n);
+    const cmp = ['>', '<', '>=', '<=', '=', '==', '!='];
+    const parts = (d.boundaries ?? []).map((b) => (cmp.includes(b.origin) ? `${num(b.value)} ${b.origin} ${num(b.threshold)}` : `${String(b.origin).toUpperCase()}: ${num(b.value)} ≈ ${num(b.threshold)}`));
+    for (const [n, v] of Object.entries(d.voltages ?? {})) parts.push(`V(${label(n)}) = ${num(v)}`);
+    return tr('anAcNondiff', {source: d.source, line: d.lineNumber, where: parts.join('; ')});
+  };
   const message = (text, cls) => { const p = document.createElement('p'); if (cls) p.className = cls; p.textContent = text; status.replaceChildren(p); };
   const shortNum = (v) => formatEngineeringNumber(Number(Number(v).toPrecision(6)));   // 6 significant digits: a measure is not exact to more
   /** The `.meas` values of the run as a small table under the status line (a measure that failed shows why). */
@@ -259,6 +270,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
       if (e?.name === 'AbortError') return;
       const code = e?.code;
       if (code === 'BJT_GP_ANALYSIS_UNSUPPORTED') { message(tr('anBjtGpUnsupported'), 'ce-err'); return; }
+      if (code === 'AC_BEHAVIORAL_NONDIFFERENTIABLE') { message(acNondifferentiableMessage(e), 'ce-err'); return; }
       message(code === 'DC_SWEEP_SOURCE' ? tr('simErr_dcsource') : code === 'DC_SWEEP_STEP' || code === 'DC_SWEEP_POINTS' ? tr('simErr_dcstep') : code === 'AC_NO_SOURCE' ? tr('anNoAcSource') : code === 'AC_OP_NOT_CONVERGED' || code === 'TRAN_OP_NOT_CONVERGED' ? tr('anBiasFailed', {message: String(e.message)}) : tr('opError', {message: String(e?.message ?? e)}), 'ce-err');
     } finally {
       if (abort === mine) { running = false; syncUi(); }

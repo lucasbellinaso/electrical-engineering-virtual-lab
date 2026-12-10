@@ -16,6 +16,7 @@ import {Capacitor} from '../../vendor/spice-ts/solver/dist/devices/capacitor.js'
 import {Inductor} from '../../vendor/spice-ts/solver/dist/devices/inductor.js';
 import {sparseSolve} from '../core/sparse.js';
 import {stampDCCurrent,stampDCVoltage} from './dc-sources.js';
+import {LAPLACE_STATE_NODE} from './laplace-source.js';
 
 const BRANCH_TYPES=new Set(['V','L','E','H']);   // elements whose current is an MNA unknown
 const DEPENDENT=new Set(['E','G','F','H']);
@@ -221,7 +222,9 @@ function assertDCReference(system){
   }
   const reached=new Set(['0']),queue=['0'];
   for(let i=0;i<queue.length;i++)for(const n of neighbors.get(queue[i]))if(!reached.has(n)){reached.add(n);queue.push(n);}
-  const floating=system.nodes.filter(n=>!reached.has(n));
+  // State nodes of a LAPLACE realization (laplace-source.js) are defined at DC by their controlled-source equation
+  // A x + B u = 0, not by an R/V/L path; when that equation is singular (pole at s = 0) the LU factorization reports it.
+  const floating=system.nodes.filter(n=>!reached.has(n)&&!LAPLACE_STATE_NODE.test(n));
   if(floating.length)fail('SINGULAR_MATRIX','No DC reference through R/V/L for nodes: '+floating.join(', '));
 }
 /** Current through element c from c.from to c.to at solution x. voltage(name) gives node voltages; branchIndex maps V/L/E/H names to x indices. */
