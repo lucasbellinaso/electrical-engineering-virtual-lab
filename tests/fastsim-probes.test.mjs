@@ -28,7 +28,7 @@ const THERM = [C('HS', 'heatsink', { p: 'a' }, { Rth: 0.1, Cth: 1e-3, Tamb: 25 }
 
 test('sonda elétrica = voltímetro explícito (tensão em relação à rede 0)', async () => {
   const a = await run(model(ELEC, {}, { probes: [{ net: 'n2', name: 'vc' }] }));
-  const b = await run(model([...ELEC, C('VM', 'vprobe', { p: 'n2', v: 'x' })], {}));
+  const b = await run(model([...ELEC, C('VM', 'voltmeter', { p: 'n2', v: 'x' }, { grounded: 1 })], {}));
   same(a.signals.vc, b.signals.VM);
   assert.ok(a.signals.vc.at(-1) > 3);
   const byPort = await run(model(ELEC, {}, { probes: [{ net: 'R1.n', name: 'vc' }] }));   // `Componente.porta`

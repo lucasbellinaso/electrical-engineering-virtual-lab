@@ -61,9 +61,9 @@ test('cccs e ccvs: controle pela corrente que entra em cp', async () => {
     C('VM', 'voltmeter', { p: 'o', n: '0', v: 'vo' })], { tStop: 1e-4 }));
   assert.ok(Math.abs(last(h.signals.VM) - 3) < 1e-9, `H: ${last(h.signals.VM)}`);
 });
-test('vgnd e vprobe', async () => {
+test('vgnd e voltmeter grounded=1', async () => {
   const r = await run(model([C('V', 'vgnd', { p: 'a' }, { V: 7 }), C('R1', 'resistor', { p: 'a', n: 'b' }, { R: 1e3 }), C('R2', 'resistor', { p: 'b', n: '0' }, { R: 1e3 }),
-    C('P', 'vprobe', { p: 'b', v: 'vb' })], { tStop: 1e-4 }));
+    C('P', 'voltmeter', { p: 'b', v: 'vb' }, { grounded: 1 })], { tStop: 1e-4 }));
   assert.ok(Math.abs(last(r.signals.P) - 3.5) < 1e-9);
 });
 

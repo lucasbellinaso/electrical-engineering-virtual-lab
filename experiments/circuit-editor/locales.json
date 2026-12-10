@@ -800,12 +800,19 @@
   "param.voltmeter.name": "Nome do sinal",
   "param.voltmeter.signHeight": "Altura dos sinais",
   "param.voltmeter.signGap": "Afastamento dos sinais",
-  "inspector.err.meterNameRequired": "Informe o nome do sinal: é obrigatório neste tipo de voltímetro.",
+  "inspector.err.meterNameRequired": "Informe o nome do sinal: é obrigatório neste tipo de medidor.",
   "inspector.err.meterNameInvalid": "Nome de sinal inválido: use uma letra seguida de letras, algarismos ou _ (até 24), sem nomes automáticos (N001) nem gnd.",
   "inspector.err.duplicateSignal": "O sinal {name} já é usado por {id}.",
   "inspector.voltmeterSymbolHint": "Nos tipos Nome e Sinais, o nome identifica a tensão medida nos gráficos.",
   "inspector.signHeightHint": "Os pontos de conexão ficam na grade de 10 px: a altura é arredondada para a grade ao posicioná-los; os sinais seguem o valor exato (passo de 2 px).",
-  "param.voltmeter.output": "Saída de sinal"
+  "param.voltmeter.output": "Saída de sinal",
+  "param.ammeter.symbolStyle": "Tipo",
+  "opt.ammeter.circle": "Círculo",
+  "opt.ammeter.arrow": "Seta e nome",
+  "opt.ammeter.hall": "Sensor Hall",
+  "param.ammeter.output": "Saída de sinal",
+  "param.ammeter.name": "Nome do sinal",
+  "inspector.ammeterSymbolHint": "Na seta e no Hall, o nome identifica a corrente medida nos gráficos; a saída de sinal vale 1 V por A."
  },
  "en": {
   "pageTitle": "EEVL Spice (experimental)",
@@ -1608,12 +1615,19 @@
   "param.voltmeter.name": "Signal name",
   "param.voltmeter.signHeight": "Sign height",
   "param.voltmeter.signGap": "Sign gap",
-  "inspector.err.meterNameRequired": "Enter the signal name: this voltmeter type requires it.",
+  "inspector.err.meterNameRequired": "Enter the signal name: this meter type requires it.",
   "inspector.err.meterNameInvalid": "Invalid signal name: use a letter followed by letters, digits or _ (up to 24), not an automatic node name (N001) nor gnd.",
   "inspector.err.duplicateSignal": "The signal {name} is already used by {id}.",
   "inspector.voltmeterSymbolHint": "In the Name and Signs types, the name identifies the measured voltage in the plots.",
   "inspector.signHeightHint": "The connection points stay on the 10 px grid: the height is rounded to the grid to place them; the signs follow the exact value (2 px step).",
-  "param.voltmeter.output": "Signal output"
+  "param.voltmeter.output": "Signal output",
+  "param.ammeter.symbolStyle": "Type",
+  "opt.ammeter.circle": "Circle",
+  "opt.ammeter.arrow": "Arrow and name",
+  "opt.ammeter.hall": "Hall sensor",
+  "param.ammeter.output": "Signal output",
+  "param.ammeter.name": "Signal name",
+  "inspector.ammeterSymbolHint": "With the arrow and the Hall sensor, the name identifies the measured current in the plots; the signal output is 1 V per A."
  },
  "es": {
   "pageTitle": "EEVL Spice (experimental)",
@@ -2416,11 +2430,18 @@
   "param.voltmeter.name": "Nombre de la señal",
   "param.voltmeter.signHeight": "Altura de los signos",
   "param.voltmeter.signGap": "Separación de los signos",
-  "inspector.err.meterNameRequired": "Indique el nombre de la señal: este tipo de voltímetro lo requiere.",
+  "inspector.err.meterNameRequired": "Indique el nombre de la señal: es obligatorio en este tipo de medidor.",
   "inspector.err.meterNameInvalid": "Nombre de señal no válido: use una letra seguida de letras, dígitos o _ (hasta 24), sin nombres automáticos (N001) ni gnd.",
   "inspector.err.duplicateSignal": "La señal {name} ya la usa {id}.",
   "inspector.voltmeterSymbolHint": "En los tipos Nombre y Signos, el nombre identifica la tensión medida en los gráficos.",
   "inspector.signHeightHint": "Los puntos de conexión quedan en la rejilla de 10 px: la altura se redondea a la rejilla para colocarlos; los signos siguen el valor exacto (paso de 2 px).",
-  "param.voltmeter.output": "Salida de señal"
+  "param.voltmeter.output": "Salida de señal",
+  "param.ammeter.symbolStyle": "Tipo",
+  "opt.ammeter.circle": "Círculo",
+  "opt.ammeter.arrow": "Flecha y nombre",
+  "opt.ammeter.hall": "Sensor Hall",
+  "param.ammeter.output": "Salida de señal",
+  "param.ammeter.name": "Nombre de la señal",
+  "inspector.ammeterSymbolHint": "En la flecha y el sensor Hall, el nombre identifica la corriente medida en los gráficos; la salida de señal vale 1 V por A."
  }
 }

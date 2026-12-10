@@ -317,8 +317,9 @@ parâmetros, `.model`, `.subckt` e modelos de fabricantes conforme o suporte rea
 semicondutor, Fast Sim pode oferecer menos níveis, orientados à escala de sistema, inclusive
 modelos reduzidos de perdas gerados a partir da caracterização no EEVL Spice.
 
-Primeiro componente da biblioteca entregue nos dois editores: o **voltímetro** único com tipos
-de desenho no Inspector (`assets/js/editor/meter-symbols.js`; o amperímetro é a próxima etapa).
+Primeiros componentes da biblioteca entregues nos dois editores: o **voltímetro** e o **amperímetro**
+únicos com tipos de desenho no Inspector (`assets/js/editor/meter-symbols.js`); a próxima etapa é a
+detecção automática da saída do amperímetro nas fontes controladas por corrente.
 
 A especialização deve ficar principalmente nos **níveis de modelo e adaptadores por motor**,
 e não em cópias independentes do mesmo componente. Quando portas ou parâmetros precisarem

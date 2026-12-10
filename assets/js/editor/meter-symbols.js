@@ -13,7 +13,7 @@
 export const METER_GRID = 10;
 /** Voltage meter styles (parameter `symbolStyle`); the first one is the default. */
 export const VOLTMETER_STYLES = Object.freeze(['circle', 'amplifier', 'name', 'signs']);
-/** Current meter styles (geometry only for now: the ammeter keeps its legacy descriptor until the next stage). */
+/** Current meter styles (parameter `symbolStyle` of the ammeter); the first one is the default. */
 export const AMMETER_STYLES = Object.freeze(['circle', 'arrow', 'hall']);
 /** Layout of the `signs` style: vertical distance from the name to the + / - signs and horizontal gap from the connection points to the signs (px). */
 export const SIGN_HEIGHT = Object.freeze({min: 12, max: 40, step: 2, default: 14});
@@ -130,8 +130,9 @@ function bboxOf(strokes, texts, pins) {
     else { const n = String(a.d ?? a.points ?? '').match(/-?\d+(\.\d+)?/g)?.map(Number) ?? []; for (let i = 0; i + 1 < n.length; i += 2) add(n[i], n[i + 1], n[i], n[i + 1]); }
   }
   for (const t of texts) { const b = textBox(t); add(b.x0, b.y0, b.x1, b.y1); }
-  const r = (v) => Math.round(v * 10) / 10;
-  return {x: r(x0), y: r(y0), w: r(x1 - x0), h: r(y1 - y0)};
+  // rounded OUTWARD to 0.1 px, so the box never cuts a text edge (e.g. -9.65 -> -9.7)
+  const lo = (v) => Math.floor(v * 10 + 1e-9) / 10, hi = (v) => Math.ceil(v * 10 - 1e-9) / 10, X0 = lo(x0), Y0 = lo(y0);
+  return {x: X0, y: Y0, w: Math.round((hi(x1) - X0) * 10) / 10, h: Math.round((hi(y1) - Y0) * 10) / 10};
 }
 
 /**
@@ -194,28 +195,56 @@ function bodyOf(style, params) {
 }
 
 /**
- * Drawing of a current meter (geometry ready for the next stage; no descriptor uses it yet): the current enters `p` and leaves
- * through `n`. circle: circle r 10 with A between leads of one grid step, p (0,0), n (40,0), signal pin (20,20); arrow: only the arrow
- * on the wire and the name above it, p (0,0), n (40,0); hall: oval around the wire with the arrow outside it, p (0,0), n (60,0), signal
- * pin (30,30). `output`: signal pin of circle / hall.
+ * Effective meaning of the parameters of a current meter: {style, output, named}. `circle`: signal pin when `output` is on; `arrow`: no
+ * signal pin, the (required) name IS the measured signal; `hall`: signal pin always, the name is optional (when given it is also the signal).
+ */
+export function ammeterTraits(params = {}) {
+  const style = AMMETER_STYLES.includes(params?.symbolStyle) ? params.symbolStyle : AMMETER_STYLES[0];
+  if (style === 'arrow') return {style, output: false, named: true};
+  if (style === 'hall') return {style, output: true, named: typeof params.name === 'string' && params.name !== ''};
+  return {style, output: isOn(params.output), named: false};
+}
+/** Styles in which each layout parameter of the current meter is active (`when` of the schemas). */
+export const AMMETER_PARAM_STYLES = Object.freeze({output: ['circle'], name: ['arrow', 'hall']});
+/**
+ * Cross-field rule of a current meter: the `arrow` style needs a signal name; a name given to `hall` must be valid. Returns null or {param, key, message}
+ * (same keys as the voltmeter). Uniqueness among the document's signals is checked by the caller.
+ */
+export function validateAmmeterParams(params = {}) {
+  const style = AMMETER_STYLES.includes(params?.symbolStyle) ? params.symbolStyle : AMMETER_STYLES[0];
+  if (style === 'circle') return null;
+  const s = params.name;
+  if (style === 'arrow' && (typeof s !== 'string' || s === '')) return {param: 'name', key: 'inspector.err.meterNameRequired', message: 'A signal name is required for this meter type.'};
+  if (typeof s === 'string' && s !== '' && !isSignalName(s)) return {param: 'name', key: 'inspector.err.meterNameInvalid', message: `Invalid signal name "${s}": a letter, then letters, digits or _ (up to 24), not an automatic node name (N001) nor gnd.`};
+  return null;
+}
+/**
+ * Drawing of a current meter: {pins, strokes, texts, bbox, body} (as voltmeterSymbol). The current enters `p` and leaves through `n`; the
+ * polarity dot sits by `p`; leads of one grid step; no red.
+ *  - circle: circle r 10 with A, p (0, 10), n (40, 10), signal pin (20, 30) when `output` is on;
+ *  - arrow: only the arrow on the wire and the (required) name above it, p (0, 10), n (40, 10), no signal pin;
+ *  - hall: oval around the wire with the arrow outside it (on the wire), p (0, 20), n (60, 20), signal pin (30, 50) always; optional name.
  */
 export function ammeterSymbol(params = {}) {
-  const style = AMMETER_STYLES.includes(params.symbolStyle) ? params.symbolStyle : AMMETER_STYLES[0], output = isOn(params.output);
-  const pins = [], strokes = [], texts = [];
-  if (style === 'circle') {
-    pins.push(pin('p', 0, 0, 'electrical', 'l'), pin('n', 40, 0, 'electrical', 'r'));
-    strokes.push(path('M0 0H10M30 0H40'), {tag: 'circle', role: 'body', attrs: {cx: 20, cy: 0, r: 10, fill: 'none'}}, dot(8, -7, 1.8, 'polarity'));
-    if (output) { pins.push(pin('out', 20, 20, 'signal', 'b')); strokes.push(path('M20 10V17'), signalPin(20, 20)); }
-    texts.push(text('A', 20, 0, 12, {role: 'letter'}));
-  } else if (style === 'arrow') {
-    pins.push(pin('p', 0, 0, 'electrical', 'l'), pin('n', 40, 0, 'electrical', 'r'));
-    strokes.push(path('M0 0H40'), path('M26 0L18 -4V4Z', {fill: 'currentColor'}), dot(8, -7, 1.8, 'polarity'));
-    const {base, sub} = splitSignalName(params.name);
-    if (base) texts.push(text(base, 20, -9, 13, {sub, italic: true, prefer: 'up', role: 'name'}));
+  const t = ammeterTraits(params), pins = [], strokes = [], texts = [];
+  const {base, sub} = splitSignalName(params.name);
+  if (t.style === 'circle') {
+    pins.push(pin('p', 0, 10, 'electrical', 'l'), pin('n', 40, 10, 'electrical', 'r'));
+    strokes.push(path('M0 10L10 10M30 10L40 10'), {tag: 'circle', role: 'body', attrs: {cx: 20, cy: 10, r: 10, fill: 'none'}}, dot(8, 3, 1.8, 'polarity'));
+    if (t.output) { pins.push(pin('out', 20, 30, 'signal', 'b')); strokes.push(path('M20 20L20 27'), signalPin(20, 30)); }
+    texts.push(text('A', 20, 10, 12, {role: 'letter'}));
+  } else if (t.style === 'arrow') {
+    pins.push(pin('p', 0, 10, 'electrical', 'l'), pin('n', 40, 10, 'electrical', 'r'));
+    strokes.push(path('M0 10L40 10'), path('M26 10L18 6L18 14Z', {fill: 'currentColor', 'data-part': 'arrow'}), dot(8, 3, 1.8, 'polarity'));
+    if (base) texts.push(text(base, 24, -2, 13, {sub, italic: true, prefer: 'up', role: 'name'}));   // above the arrow, clear of the polarity dot and the wire
   } else {
-    pins.push(pin('p', 0, 0, 'electrical', 'l'), pin('n', 60, 0, 'electrical', 'r'));
-    strokes.push(path('M0 0H60'), {tag: 'ellipse', role: 'body', attrs: {cx: 30, cy: 0, rx: 7, ry: 14, fill: 'none'}}, path('M52 0L45 -4V4Z', {fill: 'currentColor'}), dot(8, -7, 1.8, 'polarity'));
-    if (output) { pins.push(pin('out', 30, 30, 'signal', 'b')); strokes.push(path('M30 14V27'), signalPin(30, 30)); }
+    pins.push(pin('p', 0, 20, 'electrical', 'l'), pin('n', 60, 20, 'electrical', 'r'), pin('out', 30, 50, 'signal', 'b'));
+    strokes.push(path('M0 20L60 20'), {tag: 'ellipse', role: 'body', attrs: {cx: 30, cy: 20, rx: 7, ry: 14, fill: 'none'}}, path('M52 20L45 16L45 24Z', {fill: 'currentColor', 'data-part': 'arrow'}),
+      dot(8, 13, 1.8, 'polarity'), path('M30 34L30 47'), signalPin(30, 50));
+    if (base) texts.push(text(base, 40, 3, 13, {sub, italic: true, prefer: 'up-right', role: 'name'}));   // beside the top of the oval, growing away from it
   }
-  return {pins, strokes, texts, bbox: bboxOf(strokes, texts, pins)};
+  const body = t.style === 'hall' ? {w: 60, h: 50} : {w: 40, h: t.output ? 30 : 20};
+  return {pins, strokes, texts, bbox: bboxOf(strokes, texts, pins), body};
 }
+/** Ports of a current meter: [{id, kind, x, y, side}] (local, multiples of 10). */
+export function ammeterPorts(params = {}) { return ammeterSymbol(params).pins; }

@@ -1810,7 +1810,7 @@ try {
     await A('voltmeter', 200, 60); await A('voltmeter', 380, 60, ',rotation:90,params:{grounded:false}');   // one voltmeter type: grounded (default) and differential
     const ids = JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.map(c=>c.id))`));
     assert.deepEqual(ids.slice(0, 3), ['V1', 'R1', 'VAM1'], 'meters get their own name series: ' + ids);
-    await W(P2('V1', 'p'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('VAM1', 'plus')); await W(P2('VAM1', 'minus'), P2('R2', 'a')); await W(P2('R2', 'b'), P2('GND1', 'gnd'));
+    await W(P2('V1', 'p'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('VAM1', 'p')); await W(P2('VAM1', 'n'), P2('R2', 'a')); await W(P2('R2', 'b'), P2('GND1', 'gnd'));
     await W(P2('RVM1', 'p'), P2('R1', 'b')); await W(P2('RVM2', 'p'), P2('R2', 'a')); await W(P2('RVM2', 'n'), P2('R2', 'b'));
     await ev(`${H}.view.fit();true`); await sleep(200);
     const net = await ev(`${H}.getNetlist()`);

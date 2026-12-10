@@ -12,12 +12,12 @@ import { createLocator, isIdentStart, isIdentChar, tokenize } from '../script/le
 import { parse as parseScript } from '../script/parser.js';
 import { FORMAT, emptyState, fromJSON, computeNets } from '../editor/document.js';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.168';
-import { FASTSIM_MODEL_TYPES, LABEL_TYPES } from '../editor/domains/fastsim.js';
-import { MODEL_FORMAT, DEFAULT_SIM, toNetlist, portSpecs, parseLiteral, validateModel, meterSignalName } from './model.js';
+import { FASTSIM_MODEL_TYPES, LABEL_TYPES, canonicalMeterParams } from '../editor/domains/fastsim.js';
+import { MODEL_FORMAT, DEFAULT_SIM, toNetlist, portSpecs, parseLiteral, validateModel, meterSignalName, METER_SIGNAL_PORT } from './model.js';
 import { buildDiagram } from './netlist-diagram.js';
 import { createFastsimRegistry, KEY_RE, STRING_PARAMS, fmtValue, listSubPorts, subKeyOf, subTypeName } from './submodel.js';
 
-const DESC = FASTSIM_MODEL_TYPES;   // the engine's voltage sensors (voltmeter / vprobe), not the editor voltmeter
+const DESC = FASTSIM_MODEL_TYPES;   // the engine's voltage sensor (canonical voltmeter), not the editor voltmeter
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const isDrawing = (c) => isDrawingType(c?.type);
@@ -39,8 +39,8 @@ const SIM_BOOL = new Set(['switchingEvents', 'autoDecimation']);
 const EXTRA_PARAMS = { quantizer: ['dtype'] };
 const STRUCTURAL = ['signs', 'n', 'nin', 'nout'];
 const COUNTS = ['n', 'nin', 'nout'];
-/** Non-count parameters that also decide the ports of one type (selector.mode adds `idx`; mathfn.fn adds `v`). */
-const PORT_PARAMS = { selector: ['mode'], mathfn: ['fn'] };
+/** Non-count parameters that also decide the ports of one type (selector.mode adds `idx`; mathfn.fn adds `v`; voltmeter.grounded=1 drops `n`). */
+const PORT_PARAMS = { selector: ['mode'], mathfn: ['fn'], voltmeter: ['grounded'] };
 const structKeys = (type) => (PORT_PARAMS[type] ? [...STRUCTURAL, ...PORT_PARAMS[type]] : STRUCTURAL);
 
 /* ----------------------------- messages (en, pt-BR, es) ----------------------------- */
@@ -925,8 +925,8 @@ function nameDiagramNets(m, reg, comps) {
   };
   const GROUND = { ground: '0', mech_ground: 'gnd_m', thermal_ground: 'gnd_th' };
   for (const c of comps) if (GROUND[c.type]) for (const net of Object.values(c.ports)) if (!names.has(net)) { names.set(net, GROUND[c.type]); used.add(GROUND[c.type]); }
-  // a named voltmeter publishes its signal under its name: its net keeps that name in the text (other nets never take it)
-  for (const c of comps) { const nm = meterSignalName(c); if (nm && c.ports.v === nm && !used.has(nm)) { used.add(nm); names.set(nm, nm); } }
+  // a named meter publishes its signal under its name: its net keeps that name in the text (other nets never take it)
+  for (const c of comps) { const nm = meterSignalName(c); if (nm && c.ports[METER_SIGNAL_PORT[c.type]] === nm && !used.has(nm)) { used.add(nm); names.set(nm, nm); } }
   for (const c of comps) if (c.type === 'port') { const nm = String(c.params?.name ?? ''); if (!GROUND_ALIASES.has(nm) && isIdent(nm)) for (const net of Object.values(c.ports)) claim(net, nm); }
   for (const n of nets) for (const l of n.labels ?? []) if (isIdent(l.name) && !GROUND_ALIASES.has(l.name)) claim(n.id, l.name);
   let k = 1;
@@ -1134,7 +1134,13 @@ function patchDiagram(diagram, parsedModel, reg, subs) {
   const byId = new Map((parsedModel.netlist?.components ?? []).map((c) => [c.id, c]));
   for (const dc of diagram.components) {
     const pc = byId.get(dc.id);
-    if (pc) {
+    const meter = pc && METER_SIGNAL_PORT[dc.type] ? canonicalMeterParams(pc.type, pc.params ?? {}) : null;
+    if (meter) {
+      // a meter's editor parameters are its drawing (booleans, style, name): rebuilt from the canonical sensor, as buildDiagram does (the circle's
+      // output is on when its signal port is connected); grounded stays as the canonical says
+      if (meter.symbolStyle === 'circle' && pc.ports?.[METER_SIGNAL_PORT[dc.type]] !== undefined) meter.output = true;
+      for (const [k, v] of Object.entries(meter)) if (k in (reg.getType(dc.type).params ?? {}) && JSON.stringify(dc.params[k]) !== JSON.stringify(v)) { dc.params[k] = v; changed++; }
+    } else if (pc) {
       const d = reg.getType(dc.type), norm = normalizedParams(pc, subs);
       for (const k of Object.keys(d.params ?? {})) {
         const want = norm[k] !== undefined ? String(norm[k]) : (pc.params?.[k] !== undefined ? String(pc.params[k]) : undefined);

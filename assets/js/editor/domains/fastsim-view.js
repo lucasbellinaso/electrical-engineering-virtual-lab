@@ -61,7 +61,6 @@ const DRAW = {
   idc: ({path, add}) => { path('M0 20H16M44 20H60M23 20H37M32 15L37 20L32 25'); add('circle', {...dot([30, 20], 14)}); },
   vcontrolled: ({path, text}) => { path('M0 20H16M44 20H60M30 0V6M30 6L44 20L30 34L16 20Z'); text('+', 30, 15, 9); text('−', 30, 26, 9); },
   icontrolled: ({path}) => path('M0 20H16M44 20H60M30 0V6M30 6L44 20L30 34L16 20ZM24 20H36M32 16L36 20L32 24'),
-  ammeter: ({path, add, text}) => { path('M0 20H15M45 20H60M30 35V40'); add('circle', {...dot([30, 20], 15)}); text('A', 30, 20, 14); },
   switch: ({path, add}) => { path('M0 20H16M44 20H60M16 20L42 8M30 0V12'); add('circle', {...dot([16, 20], 2), 'class': 'fs-fill'}); add('circle', {...dot([44, 20], 2), 'class': 'fs-fill'}); },
   diode: ({path}) => path('M0 20H22M38 20H60M22 10L38 20L22 30ZM38 10V30'),
   igbt: ({path}) => {
@@ -196,7 +195,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
     addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform: uprightTransform(component, cx, cy), anchor: extra.anchor});
   };
   const ctx = {g, doc, p, W, H, add, path, text, spec};
-  // the voltmeter is the shared meter drawing of EEVL Spice and Fast Sim (editor/meter-symbols.js, via fastsim.js getSpec): its box is the drawing's
+  // the voltmeter and the ammeter are the shared meter drawings of EEVL Spice and Fast Sim (editor/meter-symbols.js, via fastsim.js getSpec): their box is the drawing's
   if (spec.geo) {
     appendMeterDrawing(g, component, spec.geo, doc); pinDots(add, spec, W);
     return {node: g, bbox: spec.geo.bbox, valueText: '', ...(spec.geo.texts.some((t) => t.role === 'name') ? {hideLabel: true} : {})};   // a named meter shows its signal name, not its id

@@ -171,8 +171,15 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
             // voltmeter (EEVL Spice and Fast Sim): its own miniatures, the same figures as editor/meter-symbols.js
             const meter = {circle: 'M10 0V3M10 17V20M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10M17 10H34M34 8H38V12H34Z', amplifier: 'M0 6H14M0 14H14M14 1L21 4V16L14 19ZM25 5V15L33 10ZM33 10H38',
               name: 'M0 14H24M12 14V13.2', signs: 'M4 4V20M10 3H16M13 0V6M10 17H16'};
-            const d = comp.type === 'voltmeter' ? meter[style] ?? '' : comp.type.includes('mosfet_transistor') && style.startsWith('transistor-') ? fet + (style === 'transistor-circle' ? circle : '') : paths[style] ?? '';
+            // ammeter (EEVL Spice and Fast Sim): circle with A, arrow on the wire, Hall oval around the wire with the arrow outside it
+            const amm = {circle: 'M0 10H20M40 10H60M40 10A10 10 0 1 1 20 10A10 10 0 1 1 40 10', arrow: 'M0 10H60M34 10L26 6V14Z', hall: 'M0 10H60M30 1A4 9 0 1 1 30 19A4 9 0 1 1 30 1M48 10L42 7V13Z'};
+            const d = comp.type === 'ammeter' ? amm[style] ?? '' : comp.type === 'voltmeter' ? meter[style] ?? '' : comp.type.includes('mosfet_transistor') && style.startsWith('transistor-') ? fet + (style === 'transistor-circle' ? circle : '') : paths[style] ?? '';
             path.setAttribute('d', d);
+            if (comp.type === 'ammeter' && style !== 'hall') {   // the A of the circle, the italic signal name of the arrow
+              const tx = document.createElementNS(ns, 'text');
+              for (const [k, v] of Object.entries(style === 'circle' ? {x: 30, y: 14, 'font-size': 11, 'text-anchor': 'middle', fill: 'currentColor', stroke: 'none'} : {x: 38, y: 6, 'font-size': 10, 'font-style': 'italic', fill: 'currentColor', stroke: 'none'})) tx.setAttribute(k, String(v));
+              tx.textContent = style === 'circle' ? 'A' : 'i'; svg.append(tx);
+            }
             if (comp.type === 'voltmeter' && (style === 'name' || style === 'signs')) {   // the italic signal name of the two named styles
               const tx = document.createElementNS(ns, 'text');
               for (const [k, v] of Object.entries({x: style === 'name' ? 28 : 22, y: style === 'name' ? 10 : 13, 'font-size': 10, 'font-style': 'italic', fill: 'currentColor', stroke: 'none'})) tx.setAttribute(k, String(v));
@@ -207,6 +214,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       if (name === 'symbolStyle' && comp.type === 'diode') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.diodeSymbolHint')}));
       if (name === 'symbolStyle' && (comp.type === 'capacitor' || comp.type === 'inductor')) row.append(h('p', {class: 'eev-field-hint', text: t('inspector.idealSymbolHint')}));
       if (name === 'symbolStyle' && comp.type === 'voltmeter') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.voltmeterSymbolHint')}));
+      if (name === 'symbolStyle' && comp.type === 'ammeter') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.ammeterSymbolHint')}));
       if (name === 'signHeight' && comp.type === 'voltmeter') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.signHeightHint')}));
       if (name === 'symbolStyle' && comp.type === 'opamp_no_power') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.opampSymbolHint')}));
       if (name === 'symbolStyle' && d.category) row.append(h('p', {class: 'eev-field-hint', text: t(comp.type === 'math_sum' ? 'inspector.sumSymbolHint' : 'inspector.blockSymbolHint')}));
@@ -471,14 +479,16 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     const shownParams = {};
     for (const [name, f] of fields) if (f.showParam && f.showParam.checked !== (disp.params[name] === true)) shownParams[name] = f.showParam.checked;
     if (Object.keys(shownParams).length) flags.params = shownParams;
-    // a parameter marked `unique` (the signal name of a named voltmeter) cannot repeat among the components of the same type that use it
+    // a parameter marked `unique` (the signal name of a named voltmeter or ammeter) cannot repeat among the components that use it: the
+    // components of any type whose descriptor marks the same parameter `unique` (voltmeters and ammeters share one space of signal names)
     for (const [name, f] of fields) {
       if (bad || !f.active || f.group || !f.s.unique) continue;
       const v = rawOf(f);
       if (v === '' || v === undefined) continue;
       const after = {...comp.params, ...Object.fromEntries(changes)};
       if (!paramActiveByWhen(d, after, name)) continue;
-      const other = doc.state.components.find((c) => c.id !== comp.id && c.type === comp.type && String(c.params[name]).toLowerCase() === String(v).toLowerCase() && paramActiveByWhen(d, c.params, name));   // case-insensitive, as SPICE node names
+      const uniqueIn = (c) => { const cd = c.type === comp.type ? d : registry.getType(c.type); return cd?.params?.[name]?.unique ? cd : null; };
+      const other = doc.state.components.find((c) => c.id !== comp.id && uniqueIn(c) && String(c.params[name]).toLowerCase() === String(v).toLowerCase() && paramActiveByWhen(uniqueIn(c), c.params, name));   // case-insensitive, as SPICE node names
       if (other) { fieldError(f, t('inspector.err.duplicateSignal', {name: v, id: other.id})); bad = f; }
     }
     if (bad) { bad.input.focus(); onMessage(t('inspector.fix'), 'error'); return false; }

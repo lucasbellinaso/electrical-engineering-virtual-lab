@@ -292,7 +292,7 @@ function buildInverterMotor() {
 
   /* power stage: DC bus on top */
   dg.place('V1', 'vdc', 240, 100, { rot: 90, params: { V: 'Vdc' } });
-  dg.place('AM4', 'ammeter', 300, 60);
+  dg.place('AM4', 'ammeter', 300, 70);   // the shared circle (pins p, n at y + 10)
   dg.place('GND1', 'ground', 200, 200);
   const legs = ['a', 'b', 'c'];
   legs.forEach((ph, i) => {
@@ -300,7 +300,7 @@ function buildInverterMotor() {
     dg.place(`Q${2 * i + 1}`, 'igbt', XQ, y, { params: igbtParams });
     dg.place(`Q${2 * i + 2}`, 'igbt', XQ, y + 140, { params: igbtParams });
     dg.place(`GND${i + 2}`, 'ground', XQ + 10, y + 240);
-    dg.place(`AM${i + 1}`, 'ammeter', XQ + 210, y + 80);
+    dg.place(`AM${i + 1}`, 'ammeter', XQ + 210, y + 90, { params: { output: true } });   // circle with its signal pin i (goto i<phase>)
     dg.place(`L${i + 1}`, 'inductor', XQ + 310, y + 80, { params: { L: 'Lf', i0: '0', rpar: '1e6' } });
     dg.place(`R${i + 1}`, 'resistor', XQ + 410, y + 80, { params: { R: 'Rf' } });
     dg.place(`PWM${i + 1}`, 'pwm', XP, y + 10, { params: { deadTime: '1e-6' } });
@@ -447,7 +447,7 @@ function buildBuck() {
   sd.place('PE1', 'port', 40, 100, { mirror: true, params: { name: 'vin', portKind: 'e' } });
   sd.place('PI1', 'port', 100, 0, { params: { name: 'g', portKind: 'in' } });
   sd.place('SW1', 'switch', 200, 100);
-  sd.place('AM1', 'ammeter', 320, 100);
+  sd.place('AM1', 'ammeter', 320, 110, { params: { output: true } });   // circle with its signal pin i (PO1)
   sd.place('L1', 'inductor', 440, 100, { params: { L: 'Lbuck', i0: '0', rpar: '0' } });
   sd.place('D1', 'diode', 280, 260, { rot: 270 });
   sd.place('C1', 'capacitor', 560, 140, { rot: 90, params: { C: 'Cbuck', v0: '0' } });
