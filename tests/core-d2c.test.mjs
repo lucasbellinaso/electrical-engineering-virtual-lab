@@ -95,8 +95,7 @@ for (const c of FIX.tustin_ss) {
     for (const k of ['A', 'B', 'C']) assert.ok(maxDiff(r[k], c.expected[k]) <= TOL.ss, `${k}`);
     assert.ok(maxDiff(asMat(r.D), c.expected.D) <= TOL.ss, 'D');
   });
-  test(`d2c tustin ${c.id}: mesma função de transferência do protótipo (SISO)`, (t) => {
-    if (!siso(c.proto)) return t.skip('MIMO: sem ss2tf');
+  if (siso(c.proto)) test(`d2c tustin ${c.id}: mesma função de transferência do protótipo (SISO)`, () => {
     const r = d2c(sysOf(c), 'tustin');
     const a = norm(ss2tf(r.A, r.B, r.C, r.D)), b = norm(ss2tf(c.proto.A, c.proto.B, c.proto.C, asMat(c.proto.D)[0][0]));
     samePoly(a.num, b.num, TOL.tf, 'num'); samePoly(a.den, b.den, TOL.tf, 'den');

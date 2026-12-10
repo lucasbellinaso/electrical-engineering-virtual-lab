@@ -32,8 +32,8 @@ fminsearch, meshgrid, kron, fftshift, fft(x, N), janelas, conv 'same', norm 2/'f
 `cases.mjs` com `tier: 'P2'`. Os 84 têm referência do Octave 10.2.0. Em `p2-rlocus-roots-k5`, o Octave calcula
 `roots([1 2 5])`, raízes da equação característica de `1/(s²+2s)` com ganho 5; o runtime calcula o último ponto
 do lugar das raízes. Isso compara o resultado numérico, não o formato completo de saída de `rlocus`.
-Sem referência o teste de um caso é `todo` (aparece como `# TODO` no `npm test`, não falha e não conta como aprovado);
-referências não podem ser inventadas. Para criar as que faltam, no
+Um caso sem referência falha na verificação de integridade do corpus; referências não podem ser inventadas.
+Para criar as que faltam, no
 Windows (PowerShell ou Prompt de Comando, na raiz do repositório, com Node 22+ e o GNU Octave instalados):
 
 ```
@@ -46,7 +46,8 @@ Sem `--only-missing` o script reescreve `runtime.expected.json` inteiro; confira
 
 - `xcorr` e `hann` pertencem ao pacote `signal` e `nyquist`, `nichols`, `pzmap` e `rlocus` ao pacote `control` do Octave Forge
   (campo `pkg` do caso; instale com `pkg install -forge signal control`). Sem o pacote o caso é ignorado com um aviso, fica
-  `todo` e não impede as outras referências; nos demais casos, erro no Octave interrompe a geração.
+  sem referência e não impede a geração das outras; o teste de integridade indicará a referência ausente.
+  Nos demais casos, erro no Octave interrompe a geração.
 - Referências de `ode45`, `ode23`, `fzero`, `fminsearch` e `fminbnd` comparam só o ponto final ou o mínimo, com tolerâncias da
   ordem da tolerância pedida (1e-4 a 1e-10, ver `tol` em cada caso): os algoritmos diferem (o Octave usa outro `fminsearch`, e o
   padrão de `TolX` do `fminbnd` não é o do MATLAB), então os passos e as últimas casas não coincidem.
@@ -73,13 +74,14 @@ Outras divergências conhecidas do Octave, em que o EEVL Scripts segue o MATLAB:
 ## Referências da estatística (tier `STAT`)
 
 Os casos `stat-*` (quantile, prctile, iqr, range, bounds, skewness, kurtosis, mad, zscore, cummax, cummin, movmean, cov, corrcoef,
-hist, erf*, normpdf/normcdf/norminv, gamma*, beta*, factorial, nchoosek, randperm) estão em `cases.mjs` com `tier: 'STAT'`. Dos 56,
-**53 têm referência do GNU Octave 10.2.0** (com os pacotes statistics e control). Em `stat-norminv-broadcast`,
+hist, erf*, normpdf/normcdf/norminv, gamma*, beta*, factorial, nchoosek, randperm) estão em `cases.mjs` com `tier: 'STAT'`. Os 53
+têm referência do GNU Octave 10.2.0 (com os pacotes statistics e control). Em `stat-norminv-broadcast`,
 as entradas são expandidas com `repmat` antes de chamar o `norminv` do Octave, que exige tamanhos iguais;
-o runtime recebe os argumentos originais e realiza o broadcasting. Ficam `todo`, com motivo:
+o runtime recebe os argumentos originais e realiza o broadcasting.
 
-- `stat-histcounts-nbins`, `stat-histcounts-edges`, `stat-histcounts-edges-out`: `histcounts` não existe no Octave 10.2 (nem no statistics). A conferência é por `numpy.histogram` (`tests/fixtures/script-stats-python.json`) e testes analíticos.
-(Os três acima são os únicos `todo` de funções; os demais `todo` do `npm test` são lacunas do validador.) Divergências encontradas na comparação e decididas:
+`histcounts` não integra o corpus Octave porque não existe no Octave 10.2 nem no pacote statistics.
+Sua conferência permanece em `tests/script-runtime-fn-stats.test.mjs`, com testes analíticos e `numpy.histogram`
+(`tests/fixtures/script-stats-python.json`). Divergências encontradas na comparação e decididas:
 
 - `quantile`/`prctile` com x coluna e p linha: o Octave 10.2 devolve 1×N; o MATLAB e o EEVL Scripts devolvem N×1 (numel(p) no lugar da dimensão operada). Os valores coincidem (método 5); o caso `stat-quantile-even-n` transpõe o resultado só para comparar valores, e a forma N×1 fica nos testes do runtime.
 - `erfinv` e `erfcinv`: o Octave é menos preciso (relativo ~6e-13 em `erfinv(0.999999)` e ~6e-10 em `erfcinv(1e-10)`); o EEVL Scripts coincide com SciPy a 1 ulp. Por isso `tol` é 1e-11 e 1e-9 nesses dois casos.
