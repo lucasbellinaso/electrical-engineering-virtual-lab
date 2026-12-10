@@ -120,7 +120,8 @@ test('wires section: default printing has none; printing with wires round-trips 
     assert.deepEqual([...byId(r.model.diagram.wires)].sort(), [...byId(m.diagram.wires)].sort());
     assert.deepEqual([...byId(r.model.diagram.junctions)].sort(), [...byId(m.diagram.junctions)].sort());
     const pos = (d) => d.components.map((c) => `${c.id}@${c.position.x},${c.position.y},${c.rotation},${c.mirror},${key(c.params)}`).sort();
-    assert.deepEqual(pos(r.model.diagram), pos(m.diagram));
+    // the example's voltmeter is saved without parameters (a file older than the shared meter): compare with the document as opened (legacy frame filled in)
+    assert.deepEqual(pos(r.model.diagram), pos(fromJSON(m.diagram, createFastsimRegistry(m.submodels ?? {})).toJSON()));
     assert.equal(r.layout.netsRouted, 0, 'nothing re-routed');
     assert.equal(printModelText(r.model, { wires: true }), printModelText(parseModelText(printModelText(r.model, { wires: true })).model && r.model, { wires: true }));
   }

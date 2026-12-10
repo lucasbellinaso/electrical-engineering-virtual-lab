@@ -203,8 +203,23 @@ Exemplos previstos:
 - resistor em **zigzag** ou **retângulo**;
 - bloco de ganho em **triângulo** ou **retângulo** (implementado no EEVL Spice, com o somador
   em bloco com Σ ou junção circular; ver [VISUAL-EDITOR.md](VISUAL-EDITOR.md#blocos-math-functions-e-logic-eevl-spice));
-- medidor de corrente com formas alternativas de desenho;
-- medidor de tensão com formas alternativas de desenho.
+- medidor de corrente com formas alternativas de desenho (geometria pronta, componente ainda não);
+- medidor de tensão com formas alternativas de desenho (implementado nos dois simuladores: um
+  só `voltmeter` com "Tipo" círculo, amplificador diferencial, nome ou sinais; ver
+  [SHARED-COMPONENTS.md](SHARED-COMPONENTS.md#voltímetro-compartilhado-implementado)). Aqui a
+  variante muda portas (em relação à terra ou diferencial, com ou sem saída de sinal) e isso é
+  tratado como configuração semântica explícita: os ids comuns (`p`, `n`, `out`) se mantêm e os
+  fios das portas comuns seguem a troca.
+
+#### Texto em pé
+
+Textos de símbolos (letra do medidor, nomes de sinais, sinais + e −, rótulos de redes) nunca
+giram nem espelham com o componente: só o ponto de ancoragem gira. O módulo compartilhado
+`assets/js/editor/upright-text.js` dá a transformação (`uprightTransform`) e o alinhamento
+(`labelAnchor(component, prefer)`: o lado preferido, em coordenadas locais, é girado com o
+componente e decide `text-anchor` e `dominant-baseline`, de modo que o texto cresça para longe
+do fio ou do corpo em qualquer das 8 orientações). Renderizadores novos devem usá-lo em vez de
+copiar a matriz.
 
 O documento pode definir um estilo gráfico padrão e cada instância pode sobrescrevê-lo.
 Trocar a representação não pode alterar o modelo matemático, os valores, a conectividade

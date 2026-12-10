@@ -8,7 +8,7 @@ import { createRegistry, fromJSON, computeNets } from '../editor/document.js';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.168';
 import { createFastsimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
-import { fastsimDomain, FASTSIM_ALIASES, normalizeComponent, LABEL_TYPES, isBundleBlock } from '../editor/domains/fastsim.js';
+import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, normalizeComponent, LABEL_TYPES, isBundleBlock } from '../editor/domains/fastsim.js';
 import { BLOCKS, toVec, INTEGRATION_METHODS } from './blocks.js';
 import { createNetwork } from './network.js';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
@@ -18,7 +18,7 @@ export const DEFAULT_SIM = Object.freeze({ tStop: 0.1, dt: 1e-6, mechDecimation:
 const GROUND_NAMES = new Set(['0', 'gnd', 'GND']);
 
 const registry = createRegistry([fastsimDomain]);
-const DESC = fastsimDomain.types;
+const DESC = FASTSIM_MODEL_TYPES;   // editor types + the canonical voltage sensors voltmeter (p, n, v) / vprobe (p, v)
 
 /* ----------------------------- literais ----------------------------- */
 const SCALAR_RE = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
@@ -223,6 +223,7 @@ export function flattenModel(model, library) {
       if (typeof params.state === 'string' && stateSet?.has(params.state)) params.state = stag + params.state;
       if (fnMap?.size && typeof params.fn === 'string' && fnMap.has(params.fn)) params.fn = fnMap.get(params.fn);
       if (scopeTag && c.type === 'probe') params.name = prefix + String(params.name || c.id);
+      if (scopeTag && (c.type === 'voltmeter' || c.type === 'vprobe') && params.name) params.name = prefix + String(params.name);   // signal name of a named voltmeter
       const ports = {};
       for (const [p, n] of Object.entries(c.ports)) ports[p] = netKey(prefix, n);
       comps.push({ id: prefix + c.id, type: c.type, params, ports, ...(scopeTag ? { scope: scopeTag } : {}) });
@@ -542,7 +543,9 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       const port = SENSOR_PORT[c.type];
       const s = outSigOf(c, port);
       sensorSig.set(c.id, s); scalarSigs.push(s);
-      record([c.id, `${c.id}.${port}`], s);
+      // a named voltmeter (symbol styles `name` / `signs`) is also recorded under its signal name
+      const named = (c.type === 'voltmeter' || c.type === 'vprobe') && typeof c.params.name === 'string' && c.params.name !== '' && c.params.name !== c.id ? [c.params.name] : [];
+      record([c.id, `${c.id}.${port}`, ...named], s);
     }
   }
   const sinkOnly = (c) => c.type === 'port' && (c.params.portKind === 'out' || c.params.portKind === 'in');

@@ -32,6 +32,8 @@ class Diagram {
   /** place(id, type, x, y, {rot, mirror, params}) -> component. Missing params take the descriptor defaults. */
   place(id, type, x, y, { rot = 0, mirror = false, params = {} } = {}) {
     const d = registry.getType(type);
+    // params null: written with no parameters, as files saved before they existed (the voltmeters: fromJSON gives them the old horizontal frame, see fastsim.js)
+    if (params === null) { const c = { id, type, domainId: d.domainId, position: { x, y }, rotation: rot, mirror, params: {} }; if (this.byId.has(id)) throw new Error(`id duplicado ${id}`); this.comps.push(c); this.byId.set(id, c); return c; }
     const full = Object.fromEntries(Object.entries(d.params ?? {}).map(([k, s]) => [k, s.default]));
     for (const k of Object.keys(params)) if (!(k in full)) throw new Error(`${id}: parâmetro desconhecido ${k} em ${type}`);
     const c = { id, type, domainId: d.domainId, position: { x, y }, rotation: rot, mirror, params: { ...full, ...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, d.params[k].type === 'integer' ? Number(v) : String(v)])) } };   // integer params (port counts) stay numbers, the rest is text
@@ -305,7 +307,7 @@ function buildInverterMotor() {
     dg.place(`R${i + 1}`, 'resistor', XQ + 410, y + 80, { params: { R: 'Rf' } });
     dg.place(`PWM${i + 1}`, 'pwm', XP, y + 10, { params: { deadTime: '1e-6' } });
   });
-  dg.place('VM1', 'voltmeter', XQ + 200, 440);
+  dg.place('VM1', 'voltmeter', XQ + 200, 440, { params: null });
   dg.place('M1', 'induction_motor', 1350, 570, { params: { Rs: 'Rs', Rr: 'Rr', Ls: 'Lls', Lr: 'Llr', Lm: 'Lm', p: 'np', J: 'J', B: 'Bm' } });
 
   /* thermal (bottom) */
@@ -479,7 +481,7 @@ function buildBuck() {
   dg.place('V1', 'vdc', 100, 200, { rot: 90, params: { V: 'Vdc' } });
   dg.place('GND1', 'ground', 60, 340);
   dg.place('X1', 'sub.buck_stage', 400, 200);
-  dg.place('VM1', 'voltmeter', 620, 300);
+  dg.place('VM1', 'voltmeter', 620, 300, { params: null });
   dg.place('GND2', 'ground', 660, 420);
   dg.place('PRB1', 'probe', 860, 300, { params: { name: 'vo' } });
   dg.place('PRB2', 'probe', 620, 180, { params: { name: 'iL' } });

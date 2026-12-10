@@ -5,11 +5,14 @@
 // a voltmeter reads V(plus) - V(minus) (minus = ground for the probe), the ammeter reads the branch current of its 0 V source, positive
 // when the current enters the + terminal and leaves through -.
 export const METER_KIND = Object.freeze({voltmeter: 'volt', vprobe: 'volt', ammeter: 'amp'});
+/** Signal name of a named voltmeter (symbol styles `name` / `signs`): the figures label its series with it instead of the id. */
+const signalOf = (c) => (c.type === 'voltmeter' && ['name', 'signs'].includes(c.params?.symbolStyle) && c.params?.name ? String(c.params.name) : null);
+const key = (m) => m.signal ?? m.id;
 const RAD_TO_DEG = 180 / Math.PI;
 const lc = (s) => String(s).toLowerCase();
 
 /**
- * Meters of a document: [{id, type, kind:'volt'|'amp', plus, minus}] with the node names (lower case) read from the netlist cards.
+ * Meters of a document: [{id, type, kind:'volt'|'amp', plus, minus, signal?}] (`signal`: the name of a named voltmeter) with the node names (lower case) read from the netlist cards.
  * `components` = doc.state.components, `netlistText` = the netlist built from the same document.
  */
 export function metersOf(components, netlistText) {
@@ -18,7 +21,8 @@ export function metersOf(components, netlistText) {
   const out = [];
   for (const c of components) {
     const kind = METER_KIND[c.type], t = kind && cards.get(lc(c.id));
-    if (t) out.push({id: c.id, type: c.type, kind, plus: lc(t[1]), minus: lc(t[2])});
+    const signal = t && signalOf(c);
+    if (t) out.push({id: c.id, type: c.type, kind, plus: lc(t[1]), minus: lc(t[2]), ...(signal ? {signal} : {})});
   }
   return out;
 }
@@ -36,15 +40,15 @@ export function readingText(value, kind, format) {
   return format(v) + (kind === 'volt' ? 'V' : 'A');
 }
 
-/** Transient: {time, nodes:[ids], nodeVoltages:{id: series}} for the meters of one kind (shape of tranWaveformSpec's input). */
+/** Transient: {time, nodes:[ids], nodeVoltages:{id: series}} (a named voltmeter is keyed by its signal name) for the meters of one kind (shape of tranWaveformSpec's input). */
 export function tranSignals(tran, meters, kind) {
   const list = meters.filter((m) => m.kind === kind), nodeVoltages = {};
   const zero = new Float64Array(tran.time.length);
   for (const m of list) {
-    if (kind === 'amp') nodeVoltages[m.id] = tran.branchCurrents?.[m.source ?? m.id] ?? zero;
-    else { const p = tran.nodeVoltages[m.plus] ?? zero, q = tran.nodeVoltages[m.minus] ?? zero; nodeVoltages[m.id] = Float64Array.from(p, (v, i) => v - q[i]); }
+    if (kind === 'amp') nodeVoltages[key(m)] = tran.branchCurrents?.[m.source ?? m.id] ?? zero;
+    else { const p = tran.nodeVoltages[m.plus] ?? zero, q = tran.nodeVoltages[m.minus] ?? zero; nodeVoltages[key(m)] = Float64Array.from(p, (v, i) => v - q[i]); }
   }
-  return {time: tran.time, nodes: list.map((m) => m.id), nodeVoltages};
+  return {time: tran.time, nodes: list.map(key), nodeVoltages};
 }
 const unwrap = (rad) => { const out = []; let off = 0; rad.forEach((p, i) => { if (i) { const d = p + off - out[i - 1]; if (d > Math.PI) off -= 2 * Math.PI * Math.ceil((d - Math.PI) / (2 * Math.PI)); else if (d < -Math.PI) off += 2 * Math.PI * Math.ceil((-d - Math.PI) / (2 * Math.PI)); } out.push(p + off); }); return out; };
 /** AC: {frequencies, nodes:[ids], magnitudeDb, phaseDeg} of the meters of one kind (complex difference for the voltmeters). */
@@ -58,8 +62,8 @@ export function acSignals(ac, meters, kind) {
       const p = ac.phasors[m.plus] ?? {re: zero, im: zero}, q = ac.phasors[m.minus] ?? {re: zero, im: zero};
       re = Array.from(p.re, (v, i) => v - q.re[i]); im = Array.from(p.im, (v, i) => v - q.im[i]);
     }
-    magnitudeDb[m.id] = Array.from(re, (v, i) => 20 * Math.log10(Math.max(Math.hypot(v, im[i]), 1e-300)));
-    phaseDeg[m.id] = unwrap(Array.from(re, (v, i) => Math.atan2(im[i], v))).map((p) => p * RAD_TO_DEG);
+    magnitudeDb[key(m)] = Array.from(re, (v, i) => 20 * Math.log10(Math.max(Math.hypot(v, im[i]), 1e-300)));
+    phaseDeg[key(m)] = unwrap(Array.from(re, (v, i) => Math.atan2(im[i], v))).map((p) => p * RAD_TO_DEG);
   }
-  return {frequencies: ac.frequencies, nodes: list.map((m) => m.id), magnitudeDb, phaseDeg};
+  return {frequencies: ac.frequencies, nodes: list.map(key), magnitudeDb, phaseDeg};
 }

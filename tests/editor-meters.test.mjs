@@ -6,7 +6,7 @@ import {netlistLines, validateParams, defaultParams, formatSpiceNumber, validDes
 import {parseNetlistText, layoutLines} from '../assets/js/editor/domains/analog-sync.js';
 
 const NET = 'meters\nV1 N001 0 DC 12 AC 1 0\nR1 N001 N002 1k\nR2 N002 0 1k\nRVP1 N002 0 1t\nRVM1 N001 N002 1t\nVAM1 N002 N003 DC 0\nR3 N003 0 1k\n.end\n';
-const comps = ['V1', 'R1', 'R2', 'RVP1', 'RVM1', 'VAM1', 'R3'].map((id) => ({id, type: {RVP1: 'vprobe', RVM1: 'voltmeter', VAM1: 'ammeter'}[id] ?? 'resistor'}));
+const comps = ['V1', 'R1', 'R2', 'RVP1', 'RVM1', 'VAM1', 'R3'].map((id) => ({id, type: {RVP1: 'voltmeter', RVM1: 'voltmeter', VAM1: 'ammeter'}[id] ?? 'resistor', params: {RVP1: {grounded: true}, RVM1: {grounded: false}}[id] ?? {}}));
 
 test('defaults: 12 V sources, 1 kOhm, 10 uF, 1 mH', () => {
   assert.equal(defaultParams('vsource').dc, 12); assert.equal(defaultParams('vgnd').dc, 12); assert.equal(defaultParams('vgnd').style, 'circle');
@@ -14,8 +14,9 @@ test('defaults: 12 V sources, 1 kOhm, 10 uF, 1 mH', () => {
 });
 test('cards: grounded DC source and meters are plain SPICE', () => {
   assert.deepEqual(netlistLines('vgnd', 'V1', ['N001'], {}), ['V1 N001 0 DC 12']);
-  assert.deepEqual(netlistLines('vprobe', 'RVP1', ['N001'], {}), ['RVP1 N001 0 1t']);
-  assert.deepEqual(netlistLines('voltmeter', 'RVM1', ['a', 'b'], {}), ['RVM1 a b 1t']);
+  assert.deepEqual(netlistLines('voltmeter', 'RVP1', ['N001'], {grounded: true}), ['RVP1 N001 0 1t']);   // the old vprobe = voltmeter grounded=true (the new default)
+  assert.deepEqual(netlistLines('voltmeter', 'RVM1', ['N001'], {}), ['RVM1 N001 0 1t']);
+  assert.deepEqual(netlistLines('voltmeter', 'RVM1', ['a', 'b'], {grounded: false}), ['RVM1 a b 1t']);
   assert.deepEqual(netlistLines('ammeter', 'VAM1', ['a', 'b'], {}), ['VAM1 a b DC 0']);
   assert.equal(validateParams('vgnd', {style: 'square'}).ok, false);
   assert.ok(validDesignator('ammeter', 'VAM7') && !validDesignator('ammeter', 'V7') && validDesignator('voltmeter', 'RVM2'));

@@ -356,6 +356,66 @@ Instrumentos de observação devem ser não invasivos quando essa for a intenç�
 No Spice, um Scope ou display não deve criar carga elétrica apenas por estar conectado
 como observador; o adaptador deve usar semântica de probe/medição.
 
+#### Voltímetro compartilhado (implementado)
+
+Um único componente `voltmeter` nos dois simuladores, com o desenho escolhido no Inspetor
+pelo parâmetro `symbolStyle` (rótulo "Tipo"). Geometria pura em
+`assets/js/editor/meter-symbols.js` (sem DOM, domínio ou motor: `voltmeterSymbol(params,
+{outputAlways})` → `{pins, strokes, texts, bbox, body}`), nós SVG em
+`assets/js/editor/view/meter-render.js` e texto em pé em `assets/js/editor/upright-text.js`
+(`uprightTransform`, `uprightMatrix`, `labelAnchor`; as cópias que havia em `analog-view.js`
+e `fastsim-view.js` foram removidas). Testes: `tests/meter-symbols.test.mjs`.
+
+| `symbolStyle` | Desenho | Medida | Portas |
+|---|---|---|---|
+| `circle` | círculo r 15 com V, ponto de polaridade junto ao + | `grounded` (padrão sim): `p`–terra; senão `p`–`n` | `p`, `n` se diferencial, `out` se houver saída |
+| `amplifier` | trapézio estreito (sem texto) e triângulo de saída separado | diferencial, sempre com saída | `p`, `n`, `out` |
+| `name` | só um ponto da espessura do fio e o nome do sinal em itálico ao lado | `p`–terra | `p` |
+| `signs` | nome ao centro, + acima e − abaixo, pontos de conexão à esquerda | `p`–`n` | `p`, `n` |
+
+- **Ids estáveis:** `p` (+), `n` (−), `out` (sinal). Trocar o tipo mantém os fios das
+  portas comuns (`commands.setParam` com portas dinâmicas) num só passo de desfazer; os fios
+  das portas que deixam de existir são removidos no mesmo passo.
+- **Grade:** todo pino é múltiplo de 10 px em todos os tipos e parâmetros, logo fica na
+  grade nas 8 orientações. No `circle` os terminais têm 15 px para que o centro (20, 30) e o
+  pino de sinal (60, 30) caiam na grade; o pino de sinal é um quadrado cheio de 6 × 6 px no
+  fim de um terminal de 22 px. No `amplifier` a saída fica em (80, 30).
+- **`signs` (quantização):** `signHeight` (12–40 px, passo 2, padrão 14) e `signGap` (6–30 px,
+  passo 2, padrão 10) movem os textos em passos de 2 px; os pontos de conexão ficam em
+  (20, 0) e (20, 2P), com P = 10·max(1, round(`signHeight`/10)) — a altura é arredondada para
+  a grade só para posicionar os pinos. O padrão é 14 e não 13 porque 13 não está na grade de
+  passo 2 a partir de 12.
+- **Nome do sinal** (`name`, tipos `name` e `signs`): obrigatório, identificador (letra, depois
+  letras, algarismos ou `_`, até 24), não pode ser nome automático de nó (`N001`) nem `gnd`;
+  único entre os voltímetros que o usam (sem distinguir maiúsculas). `v_C1` é desenhado v com
+  índice C1. Erros traduzidos: `inspector.err.meterNameRequired`, `meterNameInvalid`,
+  `duplicateSignal`.
+- **Textos:** nunca giram nem espelham; o ponto de ancoragem gira com o componente e
+  `labelAnchor(component, prefer)` escolhe `text-anchor`/`dominant-baseline` para que o texto
+  cresça para o lado preferido na tela (o nome do tipo `name` fica acima e à direita do ponto;
+  os textos do `signs` crescem para longe dos pontos), sem passar sobre o fio. O `bbox` contém
+  os textos nas 8 orientações. O tipo novo não usa vermelho (a cor do terminal + continua só
+  no amperímetro antigo).
+- **EEVL Spice:** cartão `R<id> p n 1t` (`p 0` se em relação à terra). Com saída
+  (`circle`+`output`, `amplifier`) ou nome (`name`, `signs`) sai também
+  `E<id>_o <sinal> 0 <p> <n|0> 1` (VCVS ideal de ganho 1); para os tipos com nome, o nó do
+  sinal é o próprio nome (deve diferir dos rótulos de rede e dos outros sinais). As figuras
+  identificam a série de um voltímetro com nome pelo nome. O layout guarda o tipo em
+  `* @kind <id> voltmeter [style=..] [grounded=1] [output=1] [name=..] [sh=.. sg=..]`; o
+  voltímetro em relação à terra, sem saída, continua escrito `* @kind <id> vprobe` (textos
+  antigos ficam idênticos).
+- **Fast Sim:** o pino de sinal mantém o id `v`; o `circle` tem sempre saída (não há `output`).
+  Para o motor, o voltímetro do editor vira o sensor canônico `vprobe` (em relação à terra) ou
+  `voltmeter` (diferencial); `name` também é registrado como nome do sinal. Os demais
+  parâmetros são só de desenho (o motor os ignora; o modelo em texto os preserva).
+- **Documentos antigos:** `vprobe` é alias de `voltmeter` com `grounded=true` (fora da paleta);
+  no Spice as portas `plus`/`minus` viram `p`/`n` ao abrir, sem mudar posições; um voltímetro
+  salvo antes do campo `grounded` é diferencial (`legacyDefault`). No Fast Sim o parâmetro
+  oculto `frame` mantém os pinos dos desenhos antigos (`fs-h`: voltímetro horizontal; `fs-probe`:
+  ponta de prova); voltímetros novos usam o quadro padrão.
+- **Amperímetro:** a geometria (`ammeterSymbol`: `circle`, `arrow`, `hall`) já está no módulo,
+  mas o componente `ammeter` e as fontes controladas não mudaram nesta etapa.
+
 ### 3.5 Widgets
 
 Widgets são componentes compartilhados do Canvas, não uma aplicação supervisória

@@ -165,8 +165,14 @@ era o que `mux`, `demux` e `script` desenhavam). A conexão de submodelo é um s
 | `diode_curve` | e: `a`,`k` | `Is`, `n`, `Vt`, `range`, `segments`, `gmin` (Shockley amostrado em PWL) |
 | `sat_inductor` | e: `p`,`n` | `mode` (`simple`\|`table`\|`fn`), `Lunsat`, `Lsat`, `Isat`; `i`, `lambda` (tabela (i, λ)); `fn`, `range`, `n`; `i0`, `rpar` |
 | `nl_capacitor` | e: `p`,`n` | `mode` (`table`\|`fn`), `v`, `q` (tabela (v, q)), `fn`, `range`, `n`, `v0`, `rser` |
-| `voltmeter` | e: `p`,`n`; out: `v` | — |
-| `vprobe` | e: `p`; out: `v` | — (tensão `p`–terra) |
+| `voltmeter` | e: `p`,`n`; out: `v` | — (desenho: `name`, `symbolStyle`, `signHeight`, `signGap`, `frame`, ignorados pelo motor) |
+| `vprobe` | e: `p`; out: `v` | — (tensão `p`–terra; mesmos parâmetros de desenho) |
+
+No editor os dois são **um** componente, `voltmeter`, com `symbolStyle` (círculo, amplificador, nome, sinais) e `grounded`
+(ver [SHARED-COMPONENTS.md](SHARED-COMPONENTS.md#voltímetro-compartilhado-implementado)): `normalizeComponent` o entrega ao
+motor como `vprobe` (em relação à terra: `circle` aterrado, `name`) ou `voltmeter` (diferencial: `circle`, `amplifier`, `signs`).
+Os tipos `name` e `signs` não têm pino de sinal: a leitura é registrada também com o `name` dado. O antigo `vprobe` do editor é
+alias (`grounded=true`, quadro `fs-probe`); um voltímetro salvo sem parâmetros abre no quadro horizontal antigo (`fs-h`).
 | `ammeter` | e: `p`,`n`; out: `i` | — |
 | `mosfet` | e: `d`,`s`; in: `g`; th: `j` (opcional) | `Ron`, `Roff`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j`, `Tj0` (como o `igbt`, com `Vce0 = 0` e `rce = Ron`; mesmos `alphaR`, `kVce0`, `kVf`, `alphaE`, `Tref`) |
 | `thyristor` | e: `a`,`k`; in: `g` | `Ron`, `Roff`, `Vf`, `Ih` (corrente de manutenção) |
@@ -588,7 +594,7 @@ logo o resultado é idêntico a dois filtros reais em paralelo (a resposta em re
 por baixo (o limite real `lower < upper` continua exigido). `x0` complexo e coeficientes complexos de `tf`/`dtf` não são suportados (parâmetros reais).
 
 **Sinais e nomes.** Sensores (`voltmeter`, `ammeter`, `speed_sensor`, `torque_sensor`, `temp_sensor`) são registrados como `<id>` e `<id>.<porta>` (`VM1`, `VM1.v`);
-motor/`dc_machine`/`pmsm`: `<id>.w` e `<id>.Te` (`pmsm`: também `<id>.theta`); `vprobe`: `<id>`/`<id>.v`; IGBT/MOSFET: `<id>.Ploss` (sempre) e `<id>.Tj` (se `j` ligada); blocos `probe`: o `name`. No `post`, pontos e símbolos viram `_`
+motor/`dc_machine`/`pmsm`: `<id>.w` e `<id>.Te` (`pmsm`: também `<id>.theta`); `vprobe`: `<id>`/`<id>.v`; voltímetro com nome (tipos `name`, `signs`): também o `name`; IGBT/MOSFET: `<id>.Ploss` (sempre) e `<id>.Tj` (se `j` ligada); blocos `probe`: o `name`. No `post`, pontos e símbolos viram `_`
 (`Q1.Tj` -> `Q1_Tj`), vetores de largura w viram matriz n×w, e `t` é o vetor de tempos. `runModel` devolve `figures` como mensagens `{type:'fig', ops, current}` da página.
 Convenções: `ammeter` p->n é fonte de tensão nula (corrente positiva de p a n); `torque_source`/`idc` injetam no nó `n`; fontes de tempo são avaliadas em `t+dt/2`.
 

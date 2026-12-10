@@ -10,6 +10,7 @@ import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1
 import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1.183';
 import {blockDescriptorSpecs, blockCard, blockExtraLines} from './analog-blocks.js?v=1.1.183';
 import {sequentialDescriptorSpecs, sequentialLines} from './analog-sequential.js?v=1.1.183';
+import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, isSignalName, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams} from '../meter-symbols.js?v=1.1.183';
 
 export const ANALOG_DOMAIN_ID='analog';
 /** Grade de simbolos do spice-ts (px). Todos os pinos dos simbolos caem em multiplos de SNAP_GRID. */
@@ -226,6 +227,10 @@ export const VGND_STYLES=Object.freeze(['circle','tee']);
 export const METER_RESISTANCE=1e12;
 const NODE_NAME_PATTERN='^[A-Za-z0-9_.$:-]{1,64}$';
 
+/** Ports of the voltmeter (shared geometry of meter-symbols.js): in the Spice the signal pin `out` is a node like any other. */
+function analogMeterPorts(params){
+  return voltmeterSymbol(params??{}).pins.map(q=>({id:q.id,kind:'electrical',domain:ANALOG_DOMAIN_ID,label:q.id==='p'?'+':q.id==='n'?'-':'out',side:q.side??'l',offset:{x:q.x,y:q.y}}));
+}
 function descriptor(d){
   // `portsFor(params)` (Math functions / Logic blocks): ports that depend on parameters; `ports` is then the list for the default parameters.
   const ports=Object.freeze(d.ports.map(p=>Object.freeze({...p,offset:Object.freeze({...p.offset})})));
@@ -318,14 +323,21 @@ const SIMULATABLE=[
     symbol:{renderer:'vgnd',width:20,height:30},
     parameterSchema:{...sourceSchema('V',12),style:{type:'enum',values:VGND_STYLES,default:'circle'}},fixedLabel:true,solver:sim(['dc','ac','tran'])}),
   // Medidores (estilo PSIM). Saem como cartoes SPICE comuns: o amperimetro e uma fonte de 0 V em serie (`V.. a b DC 0`, corrente de + para -);
-  // os voltimetros sao uma resistencia ideal de 1 TOhm (`R.. a b 1t`; o de "terra" liga o segundo no ao no 0). `* @kind` guarda o tipo no layout.
-  // O terminal + (lead vermelho) e o primeiro pino; a leitura aparece no simbolo (ponto de operacao) ou no grafico (AC/transiente).
-  descriptor({id:'voltmeter',nameKey:'editor.analog.voltmeter',name:'Voltmeter',netlist:{kind:'card',prefix:'RVM',letter:'R',meter:'volt',tag:true},
-    ports:[port('plus','+','t',20,0),port('minus','-','b',20,60)],center:{x:20,y:30},
-    symbol:{renderer:'meter',letter:'V',width:40,height:60},parameterSchema:{},fixedLabel:true,solver:sim(['dc','ac','tran'])}),
-  descriptor({id:'vprobe',nameKey:'editor.analog.vprobe',name:'Voltmeter to ground',netlist:{kind:'card',prefix:'RVP',letter:'R',meter:'volt',groundMinus:true,tag:true},
-    ports:[port('p','+','t',20,0)],center:{x:20,y:20},
-    symbol:{renderer:'meter',letter:'V',width:40,height:40,single:true},parameterSchema:{},fixedLabel:true,solver:sim(['dc','ac','tran'])}),
+  // o voltimetro e uma resistencia ideal de 1 TOhm (`R.. a b 1t`; aterrado: `R.. a 0 1t`). `* @kind` guarda o tipo e o estilo no layout.
+  // Voltimetro unico (docs/SHARED-COMPONENTS.md, 3.4): o estilo do simbolo (`symbolStyle`: circle | amplifier | name | signs) e a geometria
+  // vem de editor/meter-symbols.js (compartilhado com o Fast Sim); portas p (+), n (-) e out (sinal). Com saida de sinal (circle + output,
+  // amplifier) ou nome (name, signs) sai tambem `E<nome>_o <sinal> 0 <p> <n|0> 1`: o no do sinal tem a tensao medida (VCVS ideal de ganho 1).
+  // O antigo `vprobe` (voltimetro em relacao a terra) e um alias: vira voltmeter grounded=true ao abrir. O antigo terminal + era `plus`, o - `minus`.
+  descriptor({id:'voltmeter',nameKey:'editor.analog.voltmeter',name:'Voltmeter',netlist:{kind:'card',prefix:'RVM',altPrefixes:['RVP'],letter:'R',meter:'volt',tag:true},
+    ports:analogMeterPorts({}),portsFor:analogMeterPorts,center:{x:20,y:0},renamedPorts:{plus:'p',minus:'n'},
+    symbol:{renderer:'voltmeter',width:40,height:60},layoutParams:['symbolStyle','grounded','output','name','signHeight','signGap'],
+    parameterSchema:{symbolStyle:{type:'enum',values:VOLTMETER_STYLES,default:VOLTMETER_STYLES[0],since:true},
+      grounded:bool({default:true,legacyDefault:false,when:{symbolStyle:VOLTMETER_PARAM_STYLES.grounded}}),
+      output:bool({when:{symbolStyle:VOLTMETER_PARAM_STYLES.output}}),
+      name:{type:'string',default:'',since:true,validate:(s)=>s===''||isSignalName(s),unique:true,when:{symbolStyle:VOLTMETER_PARAM_STYLES.name}},
+      signHeight:num({unit:'px',min:SIGN_HEIGHT.min,max:SIGN_HEIGHT.max,step:SIGN_HEIGHT.step,default:SIGN_HEIGHT.default,since:true,when:{symbolStyle:VOLTMETER_PARAM_STYLES.signHeight}}),
+      signGap:num({unit:'px',min:SIGN_GAP.min,max:SIGN_GAP.max,step:SIGN_GAP.step,default:SIGN_GAP.default,since:true,when:{symbolStyle:VOLTMETER_PARAM_STYLES.signGap}})},
+    check:(params)=>validateVoltmeterParams(params),fixedLabel:true,solver:sim(['dc','ac','tran'])}),
   descriptor({id:'ammeter',nameKey:'editor.analog.ammeter',name:'Ammeter',netlist:{kind:'card',prefix:'VAM',letter:'V',meter:'amp',tag:true},
     ports:[port('plus','+','l',0,10),port('minus','-','r',60,10)],center:{x:30,y:10},
     symbol:{renderer:'meter',letter:'A',width:60,height:20,horizontal:true},parameterSchema:{},fixedLabel:true,solver:sim(['dc','ac','tran'])}),
@@ -536,7 +548,7 @@ const NAME_RE=/^[A-Za-z][A-Za-z0-9_.$:-]{0,63}$/;
 /** Nome de elemento valido para o tipo: comeca pela letra do prefixo e nao usa o prefixo reservado R__. */
 export function validDesignator(typeId,name){
   const d=BY_ID.get(typeId),p=d?.netlist?.prefix;
-  return Boolean(p)&&typeof name==='string'&&NAME_RE.test(name)&&name.toUpperCase().startsWith(p)&&!/^r__/i.test(name);
+  return Boolean(p)&&typeof name==='string'&&NAME_RE.test(name)&&[p,...(d.netlist.altPrefixes??[])].some(q=>name.toUpperCase().startsWith(q))&&!/^r__/i.test(name);
 }
 export function designator(typeId,index){
   const p=BY_ID.get(typeId)?.netlist?.prefix;
@@ -549,7 +561,7 @@ export function validateComponentName(typeId,name){
   const d=BY_ID.get(typeId);
   if(d?.netlist?.kind!=='card')return {ok:true};
   if(validDesignator(typeId,name))return {ok:true};
-  return {ok:false,reason:`O nome de ${d.name} deve comecar por "${d.netlist.prefix}" (${name}) e usar so letras, digitos e _.$:- (ate 64 caracteres).`};
+  return {ok:false,reason:`O nome de ${d.name} deve comecar por "${[d.netlist.prefix,...(d.netlist.altPrefixes??[])].join('" ou "')}" (${name}) e usar so letras, digitos e _.$:- (ate 64 caracteres).`};
 }
 /**
  * Degraus -> pontos do PWL: parte de (0,v0); para cada (t,nivel) segura o nivel anterior ate t e sobe/desce linearmente
@@ -678,11 +690,12 @@ export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
   const d=BY_ID.get(typeId);
   if(!d||!d.simulatable||d.netlist.kind!=='card')throw new RangeError('Type has no netlist card: '+typeId);
   if(!validDesignator(typeId,name))throw new RangeError('Invalid element name: '+name);
-  if(!Array.isArray(nodes)||nodes.length!==descriptorPortsOf(d,params).length||nodes.some(n=>typeof n!=='string'||!/^[A-Za-z0-9_.$:-]{1,64}$/.test(n)))throw new TypeError('Invalid node list');
+  if(!Array.isArray(nodes)||nodes.length!==descriptorPortsOf(d,{...defaultParams(typeId),...params}).length||nodes.some(n=>typeof n!=='string'||!/^[A-Za-z0-9_.$:-]{1,64}$/.test(n)))throw new TypeError('Invalid node list');
   const {ok,errors,values:v}=validateParams(typeId,params);
   if(!ok)throw new RangeError('Invalid parameters: '+errors.map(e=>e.param+':'+e.code).join(','));
   if(d.netlist.subckt)return sequentialLines(typeId,name,nodes,v);   // Latch / Flip-flop: X card + the generated .subckt text (written once)
   if(d.netlist.block)return [blockCard(typeId,name,nodes,v),...blockExtraLines(typeId,name,v)];   // Integrator y0: `.ic` on its state node
+  if(d.id==='voltmeter')return voltmeterLines(name,nodes,v);
   const head=d.netlist.groundMinus?`${name} ${nodes[0]} 0`:`${name} ${nodes.join(' ')}`;
   switch(d.netlist.letter){
     case 'R':if(d.netlist.meter)return [`${head} ${f(METER_RESISTANCE)}`];return [`${head} ${f(v.value)}`];
@@ -735,6 +748,19 @@ export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
   }
 }
 
+/**
+ * Cards of a voltmeter: the reading resistor `R<nome> p n 1t` (grounded: `R<nome> p 0 1t`) and, when the meter gives a signal (circle + output,
+ * amplifier, name, signs), `E<nome>_o <sinal> 0 <p> <n|0> 1`: an ideal VCVS of gain 1 whose output node is the measured voltage (the `out` node,
+ * or the node named after the signal for name / signs). Nothing loads the circuit beyond the 1 TOhm reading resistor.
+ */
+function voltmeterLines(name,nodes,v){
+  const t=voltmeterTraits(v),minus=t.grounded?'0':nodes[1],out=[`${name} ${nodes[0]} ${minus} ${f(METER_RESISTANCE)}`];
+  const signal=t.output?nodes[nodes.length-1]:t.named?v.name:null;
+  if(signal)out.push(`${voltmeterSignalCard(name)} ${signal} 0 ${nodes[0]} ${minus} 1`);
+  return out;
+}
+/** Name of the signal card of voltmeter `name` (E + name + `_o`): read back by the netlist parser. */
+export const voltmeterSignalCard=(name)=>`E${name}_o`;
 // Parametros de capacitancia do modelo: so entram no `.model` quando diferem do padrao (netlists antigas ficam iguais).
 const DIODE_EXTRA=Object.freeze([['CJO','cjo',0],['VJ','vj',1],['M','m',0.5],['TT','tt',0],['BV','bv',0],['IBV','ibv',1e-3]]);
 const MOS_EXTRA=Object.freeze([['CGS','cgs',0],['CGD','cgd',0]]);
@@ -865,6 +891,17 @@ function buildDocumentNetlist(doc,title,opts={}){
   const label=new Map(),reserved=new Set();
   const order=new Map(comps.map((c,i)=>[c.id,i]));
   for(const c of comps)if(BY_ID.get(c.type)?.netlist?.kind==='label'&&typeof c.params?.name==='string')reserved.add(c.params.name.toLowerCase()); // floating labels too: auto names never collide
+  // signals of named voltmeters (styles name / signs): their name is a node of the netlist (the E card of the meter drives it), so it must be
+  // unique among the signals and must not be a net label name; automatic node names never take it
+  const signalNames=new Map();
+  for(const c of comps){
+    if(c.type!=='voltmeter'||!voltmeterTraits(c.params).named||typeof c.params.name!=='string'||!c.params.name)continue;
+    const k=c.params.name.toLowerCase();
+    if(signalNames.has(k))throw new NetlistError('duplicate-signal',`Componente ${c.id}: o sinal "${c.params.name}" ja e o nome do medidor ${signalNames.get(k)}; cada sinal precisa de um nome proprio.`,c.id);
+    if(reserved.has(k))throw new NetlistError('duplicate-signal',`Componente ${c.id}: o sinal "${c.params.name}" tem o nome de um rotulo de rede; escolha outro nome.`,c.id);
+    signalNames.set(k,c.id);
+  }
+  for(const k of signalNames.keys())reserved.add(k);
   for(const n of nets){
     if(!n.labels?.length)continue;
     const ls=[...n.labels].sort((a,b)=>order.get(a.componentId)-order.get(b.componentId));
@@ -894,7 +931,7 @@ function buildDocumentNetlist(doc,title,opts={}){
     try{ports=descriptorPortsOf(d,c.params);}catch(e){throw new NetlistError('invalid-component',`Componente ${c.id} (${c.type}): ${e.message}`,c.id);}
     const nodes=ports.map(p=>{
       const n=netIndex.get(c.id+'\u0000'+p.id);
-      if(!n){diagnostics.push({code:'floating-port',component:c.id,port:p.id});return `nc_${c.id}_${p.id}`.replace(/[^A-Za-z0-9_.$:-]/g,'_');}
+      if(!n){if(!(d.netlist.meter&&p.id==='out'))diagnostics.push({code:'floating-port',component:c.id,port:p.id});return `nc_${c.id}_${p.id}`.replace(/[^A-Za-z0-9_.$:-]/g,'_');}   // a signal output needs no load
       if(groundNets.has(n))return '0';
       if(!label.has(n))label.set(n,autoName());
       return label.get(n);
@@ -946,6 +983,10 @@ const ID_PREFIX={ground:'GND',netlabel:'LBL',note:'TXT'};
 const VISUAL_PREFIX='X';
 const fmtPairs=pts=>pts.flatMap(p=>p.map(f)).join(' ');
 function contractParam(spec){
+  const extra={...(spec.legacyDefault!==undefined?{legacyDefault:spec.legacyDefault}:{}),...(spec.unique?{unique:true}:{}),...(spec.step!==undefined?{step:spec.step}:{}),...(spec.when?{when:spec.when}:{})};
+  return {...contractParamBase(spec),...extra};
+}
+function contractParamBase(spec){
   if(spec.type==='enum')return {type:'enum',options:[...spec.values],default:spec.default};
   if(spec.type==='pairs')return {type:'string',default:fmtPairs(spec.default)};
   if(spec.type==='string')return {type:'string',default:spec.default,...(typeof spec.validate==='function'?{validate:spec.validate}:{})};
@@ -974,6 +1015,7 @@ function contractType(d){
   if(typeof d.check==='function')out.check=d.check;   // cross-field rules (blocks), run by the inspector before Apply
   if(d.category)out.category=d.category;               // palette group (Math functions, Logic)
   if(d.link)out.link=d.link;
+  if(d.renamedPorts)out.renamedPorts=d.renamedPorts;   // the voltmeter's plus / minus became p / n: older files are migrated on load
   if(d.annotation)out.annotation=true;
   return out;
 }
@@ -986,6 +1028,8 @@ export const analogDomain=Object.freeze({
   connectionRules,
   validateComponentName,
   legacy:LEGACY_GEOMETRY,
+  // former types: the voltmeter to ground is the voltmeter with grounded=true (same pin p)
+  aliases:Object.freeze({vprobe:Object.freeze({type:'voltmeter',params:Object.freeze({grounded:true})})}),
   serialize:doc=>buildNetlist(doc).text,
   parse:(text,opts)=>parseNetlistText(text,opts),
   descriptors:ANALOG_DESCRIPTORS,

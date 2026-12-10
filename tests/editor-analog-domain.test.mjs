@@ -49,8 +49,8 @@ test('descriptor shape and unique ids', () => {
     assert.ok(Object.isFrozen(d)&&Object.isFrozen(d.ports));
     assert.ok(d.id in A.analogDomain.symbols&&d.id in A.analogDomain.parameterSchema);
   }
-  assert.equal(D.length,8+33+24);   // + 21 Math functions / Logic blocks (4 dynamic LAPLACE blocks), the generic behavioral source, Latch and Flip-flop
-  assert.deepEqual(D.filter(d=>d.simulatable).map(d=>d.id),['ground','resistor','capacitor','inductor','cinductor','vsource','isource','diode','opamp_no_power','n_channel_e_mosfet_transistor','p_channel_e_mosfet_transistor','npn_bipolar_transistor','pnp_bipolar_transistor','vgnd','voltmeter','vprobe','ammeter','vcvs','vccs','cccs','ccvs','transformer','transformer3','transformer4','transformer5','transformer6','switch','netlabel','math_gain','math_sum','math_product','math_divide','math_min','math_max','math_function','math_limiter','math_table','math_integrator','math_derivative','math_transfer_function','math_delay','logic_comparator','logic_and','logic_nand','logic_or','logic_nor','logic_xor','logic_xnor','logic_not','behavioral_source','logic_latch','logic_flipflop']);
+  assert.equal(D.length,8+32+24);   // the old vprobe is an alias of voltmeter (grounded=true)   // + 21 Math functions / Logic blocks (4 dynamic LAPLACE blocks), the generic behavioral source, Latch and Flip-flop
+  assert.deepEqual(D.filter(d=>d.simulatable).map(d=>d.id),['ground','resistor','capacitor','inductor','cinductor','vsource','isource','diode','opamp_no_power','n_channel_e_mosfet_transistor','p_channel_e_mosfet_transistor','npn_bipolar_transistor','pnp_bipolar_transistor','vgnd','voltmeter','ammeter','vcvs','vccs','cccs','ccvs','transformer','transformer3','transformer4','transformer5','transformer6','switch','netlabel','math_gain','math_sum','math_product','math_divide','math_min','math_max','math_function','math_limiter','math_table','math_integrator','math_derivative','math_transfer_function','math_delay','logic_comparator','logic_and','logic_nand','logic_or','logic_nor','logic_xor','logic_xnor','logic_not','behavioral_source','logic_latch','logic_flipflop']);
 });
 
 test('ports follow SPICE order and match the vendored spice-ts symbol pins', () => {
@@ -148,7 +148,7 @@ test('SPICE suffix formatting round-trips with the shared parser', () => {
 
 test('every simulatable type maps to a netlist letter accepted by the existing parsers', () => {
   const sim=A.simulatableTypes().filter(d=>d.netlist.kind==='card');
-  assert.deepEqual(sim.map(d=>d.netlist.letter),['R','C','L','L','V','I','D','E','M','M','Q','Q','V','R','R','V','E','G','F','H','K','K','K','K','K','S',...Array(22).fill('E'),'X','X']);   // Latch / Flip-flop: an X instance of the generated .subckt
+  assert.deepEqual(sim.map(d=>d.netlist.letter),['R','C','L','L','V','I','D','E','M','M','Q','Q','V','R','V','E','G','F','H','K','K','K','K','K','S',...Array(22).fill('E'),'X','X']);   // Latch / Flip-flop: an X instance of the generated .subckt
   for(const d of sim){assert.ok(d.netlist.prefix.startsWith(d.netlist.letter)); assert.ok(A.validDesignator(d.id,A.designator(d.id,1)));}
   const classic=sim.filter(d=>'RCLVID'.includes(d.netlist.letter)&&!d.netlist.tag);
   const lines=['one of each'];

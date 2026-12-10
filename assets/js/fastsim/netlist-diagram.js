@@ -4,7 +4,7 @@
  * @module fastsim/netlist-diagram
  */
 import { autoLayout, completeParams } from '../editor/auto-layout.js';
-import { fastsimDomain, getSpec, LABEL_TYPES } from '../editor/domains/fastsim.js';
+import { fastsimDomain, getSpec, LABEL_TYPES, canonicalMeterParams } from '../editor/domains/fastsim.js';
 import { createFastsimRegistry, getSubSpec } from './submodel.js';
 import { toNetlist } from './model.js';
 
@@ -15,7 +15,16 @@ const SEED = { sources: 2, electrical: 1 };
 export const isGroundType = (t) => Object.values(GROUND_TYPES).includes(t);
 
 /** Canonical netlist component (`port` + portKind) -> editor component description. */
-const toEditorComponent = (c) => (c.type === 'port' ? { id: c.id, type: 'port', params: { name: String(c.params?.name ?? ''), portKind: c.params?.portKind ?? 'e' }, ports: c.ports } : { id: c.id, type: c.type, params: c.params ?? {}, ports: c.ports ?? {} });
+/** The engine's voltage sensors (voltmeter / vprobe) are one editor type, `voltmeter` (canonicalMeterParams); a named style has no signal pin, so a wired `v` keeps the circle. */
+const toEditorComponent = (c) => {
+  if (c.type === 'port') return { id: c.id, type: 'port', params: { name: String(c.params?.name ?? ''), portKind: c.params?.portKind ?? 'e' }, ports: c.ports };
+  const meter = canonicalMeterParams(c.type, c.params ?? {});
+  if (meter) {
+    if ((meter.symbolStyle === 'name' || meter.symbolStyle === 'signs') && c.ports?.v !== undefined) meter.symbolStyle = 'circle';
+    return { id: c.id, type: 'voltmeter', params: meter, ports: c.ports ?? {} };
+  }
+  return { id: c.id, type: c.type, params: c.params ?? {}, ports: c.ports ?? {} };
+};
 
 /**
  * Editor document that restores the wiring of a text model (`wiring` section) on top of its netlist and `layout`; null when the layout does

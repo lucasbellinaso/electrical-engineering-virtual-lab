@@ -12,12 +12,12 @@ import { createLocator, isIdentStart, isIdentChar, tokenize } from '../script/le
 import { parse as parseScript } from '../script/parser.js';
 import { FORMAT, emptyState, fromJSON, computeNets } from '../editor/document.js';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.168';
-import { fastsimDomain, LABEL_TYPES } from '../editor/domains/fastsim.js';
+import { FASTSIM_MODEL_TYPES, LABEL_TYPES } from '../editor/domains/fastsim.js';
 import { MODEL_FORMAT, DEFAULT_SIM, toNetlist, portSpecs, parseLiteral, validateModel } from './model.js';
 import { buildDiagram } from './netlist-diagram.js';
 import { createFastsimRegistry, KEY_RE, STRING_PARAMS, fmtValue, listSubPorts, subKeyOf, subTypeName } from './submodel.js';
 
-const DESC = fastsimDomain.types;
+const DESC = FASTSIM_MODEL_TYPES;   // the engine's voltage sensors (voltmeter / vprobe), not the editor voltmeter
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const isDrawing = (c) => isDrawingType(c?.type);

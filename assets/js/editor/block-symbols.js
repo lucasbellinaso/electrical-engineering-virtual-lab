@@ -61,8 +61,8 @@ const arrowRight = (x, y) => path(`M${x} ${y}L${x - 6} ${y - 3.5}L${x - 6} ${y +
  */
 const DIRECTIONAL = new Set(['comparator', 'not', 'and', 'nand', 'or', 'nor', 'xor', 'xnor']);
 export const blockHasArrows = (shape, style = null, n = 1) => BLOCK_SHAPES.includes(shape) && !DIRECTIONAL.has(shape) && !(shape === 'gain' && effectiveBlockStyle('gain', style, n) === 'triangle');
-/** x of the quadratic back curve of an OR body (from (x0,-20) through control (x0+14, 0) to (x0, 20)) at height y; x0 outside |y| <= 20. */
-const backCurveX = (x0, y) => { if (Math.abs(y) >= 20) return x0; const t = (y + 20) / 40; return r(x0 + 28 * t * (1 - t)); };
+/** x of the quadratic back curve of an OR body (from (x0,-h) through control (x0+14, 0) to (x0, h)) at height y; x0 outside |y| <= h. */
+const backCurveX = (x0, y, h = 20) => { if (Math.abs(y) >= h) return x0; const t = (y + h) / (2 * h); return r(x0 + 28 * t * (1 - t)); };
 
 /**
  * Drawing of a block: {elements, bbox}. Elements are `{tag:'path'|'circle', attrs}` (fill none: the stroke follows the
@@ -108,17 +108,18 @@ export function blockSymbol(shape, {inputs = 1, signs = '', labels = null, glyph
       el.push(path('M25 5H31V-5H37'));
       break;
     case 'not': el.push(path(`M10 -20L${tip} 0L10 20Z`)); break;
-    case 'and': case 'nand':
-      el.push(path(`M10 -20H${tip - 20}A20 20 0 0 1 ${tip - 20} 20H10Z`));
-      if (ys.length && (ys[0] < -20 || ys.at(-1) > 20)) el.push(path(`M10 ${Math.min(-20, ys[0])}V${Math.max(20, ys.at(-1))}`));
+    // the body of a gate grows with the number of inputs: half height h = blockHeight(n) / 2 (20 for up to 2 inputs, 10 px per input
+    // beyond), so every input pin (|y| <= h - 10) stays inside the body; AND: half ellipse of radius 20 x h; OR family: curves scaled to h
+    case 'and': case 'nand': {
+      const h = H / 2;
+      el.push(path(`M10 ${-h}H${tip - 20}A20 ${h} 0 0 1 ${tip - 20} ${h}H10Z`));
       break;
+    }
     case 'or': case 'nor': case 'xor': case 'xnor': {
-      const xor = shape === 'xor' || shape === 'xnor', x0 = xor ? 14 : 10, back = xor ? 8 : 10;
-      el.push(path(`M${x0} -20Q${x0 + 24} -20 ${tip} 0Q${x0 + 24} 20 ${x0} 20Q${x0 + 14} 0 ${x0} -20Z`));
-      if (xor) el.push(path(`M${back} -20Q${back + 14} 0 ${back} 20`));
-      if (ys.length && ys[0] < -20) el.push(path(`M${back} ${ys[0]}V-20`));
-      if (ys.length && ys.at(-1) > 20) el.push(path(`M${back} 20V${ys.at(-1)}`));
-      leadEnd = (y) => backCurveX(back, y);
+      const xor = shape === 'xor' || shape === 'xnor', x0 = xor ? 14 : 10, back = xor ? 8 : 10, h = H / 2;
+      el.push(path(`M${x0} ${-h}Q${x0 + 24} ${-h} ${tip} 0Q${x0 + 24} ${h} ${x0} ${h}Q${x0 + 14} 0 ${x0} ${-h}Z`));
+      if (xor) el.push(path(`M${back} ${-h}Q${back + 14} 0 ${back} ${h}`));
+      leadEnd = (y) => backCurveX(back, y, h);
       break;
     }
   }

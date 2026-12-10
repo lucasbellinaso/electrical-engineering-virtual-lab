@@ -4,6 +4,8 @@
 // electrical blue, mechanical green, thermal orange, signal gray) and signal inputs get an arrow. No innerHTML; every node is created
 // with createElementNS and text goes through textContent.
 import {addLabel, rm, nameTex, exprTex, polyTex} from './fastsim-tex.js?v=1.1.183';
+import {uprightTransform} from '../upright-text.js?v=1.1.183';
+import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
 import {transformVector} from '../document.js?v=1.1.183';
 import {getSpec} from './fastsim.js?v=1.1.183';
 import {getSubSpec} from '../../fastsim/submodel.js';
@@ -13,13 +15,6 @@ import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
 const NS = 'http://www.w3.org/2000/svg';
 const mk = (doc, tag, attrs = {}) => { const n = doc.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
 
-/** Counter-rotation that keeps text upright (never rotated or mirrored) at local point (cx, cy), whatever the placement. */
-function uprightTransform(component, cx, cy) {
-  const u = transformVector({x: 1, y: 0}, component.rotation ?? 0, !!component.mirror), v = transformVector({x: 0, y: 1}, component.rotation ?? 0, !!component.mirror);
-  const det = u.x * v.y - v.x * u.y;
-  const T = [v.y / det, -u.y / det, -v.x / det, u.x / det].map((n) => (Object.is(n, -0) ? 0 : Math.round(n * 1e6) / 1e6));
-  return `translate(${cx} ${cy}) matrix(${T.join(' ')} 0 0)`;
-}
 const short = (s, n = 11) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
 /** Text shown under the id: the main parameter with its unit. */
@@ -66,7 +61,6 @@ const DRAW = {
   idc: ({path, add}) => { path('M0 20H16M44 20H60M23 20H37M32 15L37 20L32 25'); add('circle', {...dot([30, 20], 14)}); },
   vcontrolled: ({path, text}) => { path('M0 20H16M44 20H60M30 0V6M30 6L44 20L30 34L16 20Z'); text('+', 30, 15, 9); text('−', 30, 26, 9); },
   icontrolled: ({path}) => path('M0 20H16M44 20H60M30 0V6M30 6L44 20L30 34L16 20ZM24 20H36M32 16L36 20L32 24'),
-  voltmeter: ({path, add, text}) => { path('M0 20H15M45 20H60M30 35V40'); add('circle', {...dot([30, 20], 15)}); text('V', 30, 20, 14); },
   ammeter: ({path, add, text}) => { path('M0 20H15M45 20H60M30 35V40'); add('circle', {...dot([30, 20], 15)}); text('A', 30, 20, 14); },
   switch: ({path, add}) => { path('M0 20H16M44 20H60M16 20L42 8M30 0V12'); add('circle', {...dot([16, 20], 2), 'class': 'fs-fill'}); add('circle', {...dot([44, 20], 2), 'class': 'fs-fill'}); },
   diode: ({path}) => path('M0 20H22M38 20H60M22 10L38 20L22 30ZM38 10V30'),
@@ -81,7 +75,6 @@ const DRAW = {
     text('M', cx, cy - 6, 13); text('3~', cx, cy + 8, 11);
   },
   vgnd: ({path, add, text}) => { path('M20 0V4M20 32V38M8 38H32M13 43H27M18 48H22'); add('circle', {...dot([20, 18], 14)}); text('+', 20, 12, 10); text('−', 20, 25, 10); },
-  vprobe: ({path, add, text}) => { path('M0 20H15M45 20H60'); add('circle', {...dot([30, 20], 15)}); text('V', 30, 17, 13); path('M24 29H36'); },
   vcvs: dependent('E'), vccs: dependent('G'), cccs: dependent('F'), ccvs: dependent('H'),
   cinductor: ({path}) => {
     const coil = (y) => `M0 ${y}H12a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0H60`;
@@ -203,10 +196,19 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
     addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform: uprightTransform(component, cx, cy), anchor: extra.anchor});
   };
   const ctx = {g, doc, p, W, H, add, path, text, spec};
+  // the voltmeter is the shared meter drawing of EEVL Spice and Fast Sim (editor/meter-symbols.js, via fastsim.js getSpec): its box is the drawing's
+  if (spec.geo) {
+    appendMeterDrawing(g, component, spec.geo, doc); pinDots(add, spec, W);
+    return {node: g, bbox: spec.geo.bbox, valueText: '', ...(spec.geo.texts.some((t) => t.role === 'name') ? {hideLabel: true} : {})};   // a named meter shows its signal name, not its id
+  }
   const drawn = (spec.sym === 'mux' || spec.sym === 'demux') && spec.ports.some((q) => q.kind === 'bundle') ? bundleDraw : DRAW[spec.sym];
   if (drawn) drawn(ctx);
   else blockBody(ctx, spec, component);
-  // pins: coloured dot by domain, arrow on signal inputs pointing into the symbol
+  pinDots(add, spec, W);
+  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component)};
+}
+/** Pins: coloured dot by domain, arrow on signal inputs pointing into the symbol. */
+function pinDots(add, spec, W) {
   for (const q of spec.ports) {
     const {x, y} = q.offset;
     add('circle', {cx: x, cy: y, r: 2.6, class: `fs-port fs-dom-${q.kind === 'bundle' ? 'any' : q.domain}`, 'data-pin': q.id});
@@ -216,7 +218,6 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
       add('polygon', {points: `${pt(3, -3)} ${pt(9, 0)} ${pt(3, 3)}`, class: 'fs-arrow'});
     }
   }
-  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component)};
 }
 
 /** Simulink-like block: gain triangle, sum/product circle, or a rectangle with its drawing/text; leads join the pins to the body. */

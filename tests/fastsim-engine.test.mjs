@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runModel } from '../assets/js/fastsim/runner.js';
 import { flattenModel, compileModel, validateModel } from '../assets/js/fastsim/model.js';
-import { createRegistry, createDocument, fromJSON } from '../assets/js/editor/document.js';
+import { createRegistry, createDocument, fromJSON, descriptorPorts } from '../assets/js/editor/document.js';
 import { fastsimDomain } from '../assets/js/editor/domains/fastsim.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fs-'));
@@ -150,9 +150,9 @@ test('diagrama do editor (fios) -> mesmo resultado', async () => {
     return { id, type, domainId: 'fastsim', position: { x, y }, rotation: 0, mirror: false, params: { ...pr, ...params } };
   };
   const comps = [mk('V1', 'vdc', 0, 0, { V: '5' }), mk('R1', 'resistor', 200, 0, { R: '1000' }), mk('C1', 'capacitor', 400, 0, { C: '1e-6' }), mk('G1', 'ground', 600, 0),
-    mk('VM1', 'voltmeter', 200, 300), mk('PR1', 'probe', 400, 300, { name: 'vo' })];
+    mk('VM1', 'voltmeter', 200, 300, { grounded: false }), mk('PR1', 'probe', 400, 300, { name: 'vo' })];
   const st = { version: 4, domain: 'fastsim', components: comps, junctions: [], wires: [], meta: {}, counters: { component: {}, wire: 0, junction: 0 } };
-  const pos = (ref) => { const [c, p] = ref.split('.'), cc = comps.find((x) => x.id === c), pp = reg.getType(cc.type).ports.find((q) => q.id === p); return { x: cc.position.x + pp.offset.x, y: cc.position.y + pp.offset.y }; };
+  const pos = (ref) => { const [c, p] = ref.split('.'), cc = comps.find((x) => x.id === c), pp = descriptorPorts(reg.getType(cc.type), cc.params).find((q) => q.id === p); return { x: cc.position.x + pp.offset.x, y: cc.position.y + pp.offset.y }; };
   const wire = (a, b) => { const A = pos(a), B = pos(b); const [ci, pi] = a.split('.'), [cj, pj] = b.split('.'); return { id: `W${st.wires.length + 1}`, from: { componentId: ci, portId: pi }, to: { componentId: cj, portId: pj }, vertices: A.x === B.x || A.y === B.y ? [] : [{ x: A.x, y: B.y }] }; };
   for (const [a, b] of [['V1.p', 'R1.p'], ['R1.n', 'C1.p'], ['C1.n', 'G1.p'], ['V1.n', 'G1.p'], ['VM1.p', 'R1.n'], ['VM1.n', 'G1.p'], ['VM1.v', 'PR1.u']]) st.wires.push(wire(a, b));
   const diagram = { format: 'eevl-editor-document', ...st };
