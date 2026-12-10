@@ -1,6 +1,6 @@
-import {strokeIcon} from './icons.js?v=1.1.178';
-import {exportCanvas} from '../editor/view/canvas-export.js?v=1.1.178';
-import {mountFigureGuide} from '../editor/view/figure-guide.js?v=1.1.178';
+import {strokeIcon} from './icons.js?v=1.1.183';
+import {exportCanvas} from '../editor/view/canvas-export.js?v=1.1.183';
+import {mountFigureGuide} from '../editor/view/figure-guide.js?v=1.1.183';
 import {saveProject,createProjectSaveGuard} from '../project-files.js';
 
 const canvasSaveGuards = new WeakMap();

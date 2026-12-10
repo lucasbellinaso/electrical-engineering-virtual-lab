@@ -512,7 +512,7 @@ Símbolos tscircuit só entram como recurso `<image href>`, nunca inline. Págin
 (**não listada no catálogo**; abrir pela URL relativa; `?test=1` expõe `window.__editorTestHook`).
 
 `editor-view.js`: `createEditorView(container, {doc, stack, registry?, symbolRenderer, i18n, grid=10, numbers?, paramActive?, onMessage?, onSelection?})`.
-- `symbolRenderer(componente) → {node, bbox:{x,y,w,h}, valueText?}`: `node` SVG novo em coordenadas locais; a vista aplica `matrix(...)` da colocação do documento (espelho em x, rotação horária, translação) e o `bbox`. `i18n = {t(chave, params?)}` (chaves em `experiments/circuit-editor/locales.json`). `numbers = {parse, format}` vem do pacote de domínio (SPICE no analógico); `paramActive(componente, nome)` oculta parâmetros inativos (modos das fontes).
+- `symbolRenderer(componente) → {node, bbox:{x,y,w,h}, valueText?}`: `node` SVG novo em coordenadas locais; a vista aplica `matrix(...)` da colocação do documento (espelho em x, rotação horária, translação) e o `bbox`. `i18n = {t(chave, params?)}` (chaves em `experiments/circuit-editor/locales.json`). `numbers = {parse, format}` vem do pacote de domínio (notação de engenharia na interface analógica); a netlist continua com os sufixos SPICE. `paramActive(componente, nome)` oculta parâmetros inativos (modos das fontes).
 - Retorno: `{svg, inspector, setTool('select'|'wire'|'insert', {type, keep}), getTool, getSelection, setSelection(chaves 'c:ID'/'w:ID'), selectComponents(ids), fit, zoomBy, zoomAt, getViewBox/setViewBox, editParams(id), openContextMenu(x,y), rotate, mirror, remove, undo, redo, connect(from,to), refresh, worldToClient, getScene, destroy}`. Evento `eev-tool` no `svg` quando a ferramenta muda.
 - Barra de edição: `mountCanvasToolbar(placeholder, {view})` insere os controles comuns. A vista fornece `canEdit(action)` e `subscribeEditing(listener)`, que devolve uma função para cancelar a assinatura. O listener acompanha seleção, ferramenta e histórico. Transações síncronas agendam uma atualização após o commit, quando desfazer/refazer voltam a estar disponíveis.
 - Propriedades gráficas: `view.getDrawingProperties()` consulta a seleção ou ferramenta ativa; `view.setDrawingProperties(patch)` aplica estilos com histórico e mantém os padrões por ferramenta. `view.addImage(dataURL, width, height)` insere uma imagem raster incorporada. Notas possuem `fontFamily`, `color` e `width` (0 preserva largura automática dos documentos antigos).
@@ -885,4 +885,10 @@ laboratórios.
 
 `createDocTabs` oferece `move(id, delta)`, `closeOthers(id)` e `setTabActions(...)` para o menu contextual compartilhado; as ações de arquivo são fornecidas pelo aplicativo hospedeiro. O fechamento múltiplo aguarda a decisão de cada aba modificada e para em caso de cancelamento ou falha no salvamento.
 
+`simulation-types.js` fornece `formatSimulationSummary(state)` e `mountSimulationSummary(play, {root, read})` para apresentar o resumo da análise com dados fornecidos pelo aplicativo; a unidade de uma varredura genérica só é mostrada quando o hospedeiro a conhece.
+
+O domínio analógico distingue `parseEngineeringNumber`/`formatEngineeringNumber` para a interface (`M` mega, `m` mili, `u`/`μ` micro) de `parseSpiceNumber`/`formatSpiceNumber` para arquivos SPICE (`M` e `m` mili, `meg` mega). `formatEngineeringQuantity` apenas apresenta o número e a unidade separados; não converte valores nem substitui o analisador de netlist.
+
 O componente também mantém os controles de nova aba e de lista fora da faixa rolável. A lista aparece apenas quando as abas não cabem e identifica a aba ativa e as modificadas; ao selecionar uma aba, a faixa a coloca à vista. O cálculo é atualizado quando a barra muda de tamanho.
+
+`parseEngineeringQuantity` interpreta um escalar com prefixo SI e unidade esperada opcionais, como `1 MHz` ou `0.1 s`; unidades incompatíveis são rejeitadas. Essa função não interpreta netlists SPICE.

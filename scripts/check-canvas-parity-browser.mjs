@@ -93,6 +93,8 @@ try {
     assert.equal(await ev("(()=>{const e=document.querySelector('#ce-menu-btn');return !!e&&e.getClientRects().length>0&&getComputedStyle(e).display!=='none'&&getComputedStyle(e.parentElement).display!=='none'})()"), true, `${app}: overflow menu is visibly rendered`);
     const primary=await ev(`(()=>{const toolbar=document.querySelector('.ce-toolbar'),buttons=[...toolbar.children].flatMap(e=>e.id==='ce-menu'?[e.querySelector('#ce-menu-btn')]:e.tagName==='BUTTON'?[e]:[]);return buttons.filter(b=>b&&b.getClientRects().length>0).map(b=>({id:b.id==='run-op'||b.id==='run-sim'?'run':b.id,icon:b.querySelector('svg path')?.getAttribute('d')||''}))})()`);
     if(primarySignature) assert.deepEqual(primary,primarySignature,`${app}: top canvas toolbar matches Spice`); else primarySignature=primary;
+    const simulationPlacement=await ev(`(()=>{const draw=document.querySelector('#tool-drawing').getBoundingClientRect(),config=document.querySelector('#sim-config').getBoundingClientRect(),run=document.querySelector('.ce-toolbar .ce-run').getBoundingClientRect();return {gap:config.left-draw.right,between:run.left-config.right,configY:config.top,runY:run.top}})()`);
+    assert.ok(simulationPlacement.gap>30 && simulationPlacement.between>=0 && simulationPlacement.between<=10 && Math.abs(simulationPlacement.configY-simulationPlacement.runY)<1,`${app}: simulation controls stay grouped to the right: ${JSON.stringify(simulationPlacement)}`);
     for(const theme of ['light','dark']) {
       const runStyle=await ev(`(()=>{const root=document.documentElement,old=root.getAttribute('data-theme');root.setAttribute('data-theme',${JSON.stringify(theme)});const b=document.querySelector('.ce-toolbar .ce-run'),s=getComputedStyle(b),icon=getComputedStyle(b.querySelector('svg'));const result={background:s.backgroundColor,color:s.color,fill:icon.fill,width:b.getBoundingClientRect().width,height:b.getBoundingClientRect().height,label:b.getAttribute('aria-label')};if(old===null)root.removeAttribute('data-theme');else root.setAttribute('data-theme',old);return result})()`);
       assert.equal(runStyle.background,'rgb(21, 105, 168)',`${app}: ${theme} run background matches Scripts`);
@@ -158,6 +160,25 @@ try {
       assert.equal(await ev("document.querySelector('#canvas-drawing-palette').matches(':popover-open')"), false, `${app}: second pointer click closes drawing menu`);
       await insert('resistor',130,130);await wait(()=>enabled('undo'),`${app} toolbar undo updates`);
       const part=await ev(`${H}.doc.state.components[0]`);assert.equal(part.position.x%10,0);assert.equal(part.position.y%10,0);
+      if(app==='spice') {
+        await ev(`${H}.view.editParams(${JSON.stringify(part.id)});true`);
+        assert.ok(await ev(`document.querySelector('.eev-number-hint')?.textContent.includes('Meg')`),'Spice component inspector explains UI and netlist prefixes');
+        for(const [raw,expected] of [['1M',1e6],['1 m\u03a9',1e-3],['10u',1e-5]]) {
+          await ev(`(()=>{const e=document.querySelector('.eev-inspector input[data-param="value"]');e.value=${JSON.stringify(raw)};e.dispatchEvent(new Event('input',{bubbles:true}));${H}.view.inspector.apply();return true})()`);
+          assert.ok(await ev(`Math.abs(${H}.doc.getComponent(${JSON.stringify(part.id)}).params.value-${expected})<1e-12`),`Spice component ${raw} uses engineering prefix`);
+        }
+        assert.equal(await ev(`document.querySelector('.eev-inspector input[data-param="value"]').value.includes('μ')`),true,'Spice component field displays micro as μ');
+        await ev(`${H}.stack.setParam(${JSON.stringify(part.id)},'value',${part.params.value});${H}.view.inspector.hide();true`);
+      }
+      if(app==='fastsim') {
+        await ev(`${H}.view.editParams(${JSON.stringify(part.id)});true`);
+        for(const [raw,expected] of [['1 Mohm',null],['1 M\u03a9','1000000'],['1 m\u03a9','0.001'],['Vdc/2','Vdc/2']]) {
+          if(expected === null) continue;
+          await ev(`(()=>{const e=document.querySelector('.eev-inspector input[data-param="R"]');e.value=${JSON.stringify(raw)};e.dispatchEvent(new Event('input',{bubbles:true}));${H}.view.inspector.apply();return true})()`);
+          assert.equal(await ev(`${H}.doc.getComponent(${JSON.stringify(part.id)}).params.R`),expected,`FastSim component preserves numeric units and expressions: ${raw}`);
+        }
+        await ev(`${H}.stack.setParam(${JSON.stringify(part.id)},'R',${JSON.stringify(part.params.R)});${H}.view.inspector.hide();true`);
+      }
       await ev(`${H}.view.setTool('select');true`);
       await click(await ev(`${H}.view.worldToClient(${part.position.x+20},${part.position.y+10})`));
       assert.ok((await ev(`${H}.view.getSelection()`)).length>0,`${app}: component selectable`);
@@ -629,21 +650,68 @@ try {
     await ev(`document.querySelector('[data-sim-type="tran"]').click();true`);
     const tranInput=app==='spice'?'#sim-tran-tstop':'#sim-tStop';
     await ev(`(()=>{const input=document.querySelector(${JSON.stringify(tranInput)});input.value='0.02';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+    await ev(`(()=>{const input=document.querySelector(${JSON.stringify(tranInput)});input.value='0.1 s';input.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+    assert.notEqual(await ev(`document.querySelector(${JSON.stringify(tranInput)}).getAttribute('aria-invalid')`),'true',`${app}: time with unit is valid`);
+    if(app==='fastsim') assert.equal(await ev(`${H}.model.simulation.tStop`),0.1,'FastSim stores seconds as a number');
+    assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent`),'t \u2264 0.1 s',`${app}: time unit is not repeated`);
+    await ev(`(()=>{const input=document.querySelector(${JSON.stringify(tranInput)});input.value='0.02';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
     const savedTran=await ev(`document.querySelector(${JSON.stringify(tranInput)}).value`);
+    assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent`),app==='spice'?'t ≤ 20 ms':'t ≤ 0.02 s',`${app}: transient summary displays stop time and unit`);
+    if(app==='spice') {
+      assert.ok(await ev(`document.querySelector('#sim-dialog [data-m="spice.unitsHint"]').textContent.includes('Meg')`),'Spice simulation dialog explains prefix conventions');
+      await ev(`(()=>{const e=document.querySelector('#sim-tran-tstep');e.value='10u';e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+      assert.equal(await ev(`document.querySelector('#sim-tran-tstep').value`),'10μ','Spice simulation fields display micro as μ');
+      assert.ok(await ev(`Math.abs(${H}.doc.state.meta.analysis.tran.tstep-1e-5)<1e-15`),'Spice simulation stores microseconds as seconds');
+    }
+    if(app==='fastsim') {
+      await ev(`(()=>{const e=document.querySelector('#sim-continuous');e.checked=true;e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+      assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent`),'t = ∞','FastSim continuous simulation does not show a finite stop time');
+      await ev(`(()=>{const e=document.querySelector('#sim-continuous');e.checked=false;e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+    }
     await ev(`document.querySelector('[data-sim-type="ac"]').click();true`);
     await ev(`(()=>{const input=document.querySelector('#sim-ac-fstart');input.value='123';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
     const savedAc=await ev(`document.querySelector('#sim-ac-fstart').value`);
+    await ev(`(()=>{const input=document.querySelector('#sim-ac-fstop');input.value='9876';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+    assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent`),app==='spice'?'f: 123 Hz → 9.876 kHz':'f: 123 Hz → 9876 Hz',`${app}: AC summary displays initial and final frequencies with units`);
+    await ev(`(()=>{const e=document.querySelector('#sim-ac-fstop');e.value='1 MHz';e.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+    assert.notEqual(await ev(`document.querySelector('#sim-ac-fstop').getAttribute('aria-invalid')`),'true',`${app}: frequency with unit is valid`);
+    assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent`),'f: 123 Hz \u2192 1 MHz',`${app}: frequency unit is not repeated`);
+    if(app==='spice') {
+      await ev(`(()=>{const e=document.querySelector('#sim-ac-fstop');e.value='1M';e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+      assert.equal(await ev(`${H}.doc.state.meta.analysis.ac.fstop`),1e6,'Spice AC setup reads M as mega');
+      assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent`),'f: 123 Hz → 1 MHz','Spice AC summary displays engineering units');
+      assert.match(await ev(`${H}.getNetlist()`),/\.ac\s+\S+\s+\S+\s+\S+\s+1meg\b/i,'SPICE netlist serializes mega as meg');
+    }
+    await ev(`document.querySelector('[data-sim-type="dc"]').click();for(const [id,value] of [['sim-dc-start','1'],['sim-dc-stop','3']]){const input=document.getElementById(id);input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));}true`);
+    assert.ok(await ev(`document.querySelector('.ce-sim-summary').textContent.includes('1 → 3')`),`${app}: DC summary displays sweep limits`);
+    if(app==='spice') {
+      const source=await ev(`${H}.stack.addComponent({type:'isource',position:{x:30,y:30}})`);
+      await ev(`(()=>{const select=document.querySelector('#sim-dc-source');select.value=${JSON.stringify(source)};select.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+      assert.ok(await ev(`document.querySelector('.ce-sim-summary').textContent.includes(${JSON.stringify(source)}) && document.querySelector('.ce-sim-summary').textContent.includes(' A')`),'Spice current-source sweep shows amperes');
+    }
     await ev(`document.querySelector('[data-sim-type="dc"]').click();document.querySelector('[data-sim-type="op"]').click();document.querySelector('[data-sim-type="tran"]').click();true`);
     assert.equal(await ev(`document.querySelector(${JSON.stringify(tranInput)}).value`),savedTran,`${app}: transient settings retained across type changes`);
     await ev(`document.querySelector('[data-sim-type="ac"]').click();true`);
     assert.equal(await ev(`document.querySelector('#sim-ac-fstart').value`),savedAc,`${app}: AC settings retained across type changes`);
     assert.equal(await ev(`document.querySelector('[data-sim-type="ac"]').getAttribute('aria-pressed')`),'true');
     await ev(`document.querySelector('#sim-done').click();true`);
+    await cdp('Emulation.setDeviceMetricsOverride',{width:1024,height:900,deviceScaleFactor:1,mobile:false});
+    await wait(()=>ev(`innerWidth===1024`),`${app} narrow desktop`);
+    const summaryPlacement=await ev(`(()=>{const a=document.querySelector('.ce-toolbar .ce-run').getBoundingClientRect(),b=document.querySelector('.ce-sim-summary').getBoundingClientRect(),t=document.querySelector('.ce-toolbar');return {runY:a.top+a.height/2,summaryY:b.top+b.height/2,runRight:a.right,summaryLeft:b.left,width:b.width,bar:[t.getBoundingClientRect().left,t.getBoundingClientRect().right,t.scrollWidth,t.clientWidth],children:[...t.children].filter(e=>e.getClientRects().length).map(e=>[e.id,e.getBoundingClientRect().width])}})()`);
+    assert.ok(Math.abs(summaryPlacement.runY-summaryPlacement.summaryY)<3&&summaryPlacement.summaryLeft>=summaryPlacement.runRight&&summaryPlacement.width>20,`${app}: summary stays beside play at narrow desktop width: ${JSON.stringify(summaryPlacement)}`);
+    await cdp('Emulation.setDeviceMetricsOverride',{width:1366,height:900,deviceScaleFactor:1,mobile:false});
+    await wait(()=>ev(`innerWidth===1366`),`${app} desktop width restored`);
     console.log(`PASS  ${app} shared simulation type buttons and retained settings`);
     await cdp('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:1,mobile:false});
     await wait(()=>ev("matchMedia('(max-width: 900px)').matches"),`${app} phone layout`);
     assert.equal(await ev(`getComputedStyle(document.querySelector('.ce-toolbar .ce-run')).backgroundColor`),'rgb(21, 105, 168)',`${app}: mobile run remains blue`);
     await ev(`${H}.view.setTool('select');true`);
+    assert.equal(await ev(`getComputedStyle(document.querySelector('.ce-sim-summary')).display`),'none',`${app}: summary is hidden on phone`);
+    const fitButton=await ev(`(()=>{const b=document.querySelector('#act-fit'),r=b.getBoundingClientRect(),toolbar=document.querySelector('.ce-toolbar');return {display:getComputedStyle(b).display,left:r.left,right:r.right,width:r.width,viewport:innerWidth,scroll:toolbar.scrollLeft,children:[...toolbar.children].filter(e=>e.getClientRects().length).map(e=>[e.id,e.getBoundingClientRect().left,e.getBoundingClientRect().right])}})()`);
+    assert.ok(fitButton.display!=='none'&&fitButton.width>=40&&fitButton.left>=0&&fitButton.right<=fitButton.viewport,`${app}: fit button is visible on phone: ${JSON.stringify(fitButton)}`);
+    await ev(`window.__fitView=${H}.view.getViewBox();${H}.view.setViewBox({x:0,y:0,w:10000,h:10000});document.querySelector('#act-fit').click();true`);
+    assert.ok(await ev(`${H}.view.getViewBox().w<10000`),`${app}: phone fit button adjusts the viewport`);
+    await ev(`${H}.view.setViewBox(window.__fitView);true`);
     await ev(`${H}.view.setSelection([]);${H}.view.openContextMenu(400,300);true`);
     assert.equal(await ev(`!document.querySelector('.eev-menu [data-action="zoom-in"]') && !document.querySelector('.eev-menu [data-action="zoom-out"]') && !!document.querySelector('.eev-menu [data-action="fit"]')`),true,`${app}: phone context menu retains fit without zoom buttons`);
     await ev(`${H}.view.closeMenu();true`);
@@ -666,6 +734,7 @@ try {
     assert.equal(await ev(`['act-rotate','act-mirror','act-flip-v'].every(id=>{const r=document.getElementById(id).getBoundingClientRect();return r.left>=0&&r.right<=innerWidth})`),true,`${app}: placement controls remain visible on a narrow phone`);
     await ev(`${H}.view.setTool('select');true`);
     assert.equal(await ev(`getComputedStyle(document.querySelector('#act-rotate')).display`),'none');
+    assert.equal(await ev(`(()=>{const r=document.querySelector('#act-fit').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth})()`),true,`${app}: phone fit stays visible at 320 px`);
     if (app === 'fastsim') {
       await cdp('Page.navigate', {url:`http://127.0.0.1:${port}${path}`});
       await wait(()=>ev(`!!${H} && document.documentElement.dataset.ready==='1'`),`${app} fresh phone startup`);

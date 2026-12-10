@@ -1,33 +1,34 @@
+import {parseEngineeringQuantity} from '../../assets/js/engineering-notation.js?v=1.1.183';
 // EEVL Fast Sim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
 // switched-systems simulator (docs/FAST-SIM.md). The diagram is the generic editor (assets/js/editor/) with the `fastsim` domain; the model
 // is the `eevl-fastsim-model` JSON of section 3. The simulation runs in a module Worker (assets/js/fastsim/sim-worker.js). No eval, no innerHTML.
-import {createDocument, fromJSON, emptyState} from '../../assets/js/editor/document.js?v=1.1.178';
-import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.178';
-import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES} from '../../assets/js/editor/domains/fastsim.js?v=1.1.178';
-import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.178';
-import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/view/toolbar.js?v=1.1.178';
-import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.178';
+import {createDocument, fromJSON, emptyState} from '../../assets/js/editor/document.js?v=1.1.183';
+import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.183';
+import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES} from '../../assets/js/editor/domains/fastsim.js?v=1.1.183';
+import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
+import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/view/toolbar.js?v=1.1.183';
+import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.183';
 import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.90';
 import {tranWaveformSpec, acBodeSpec} from '../../assets/js/circuits/analysis-figures.js';
-import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.178';
-import {mountSimulationTypes} from '../../assets/js/ui/simulation-types.js?v=1.1.178';
-import {initDockShell} from '../../assets/js/ui/editor-shell.js?v=1.1.178';
-import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.178';
-import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.178';
-import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.178';
-import {createFolderPanel} from '../../assets/js/ui/folder-panel.js?v=1.1.178';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
+import {mountSimulationTypes, mountSimulationSummary} from '../../assets/js/ui/simulation-types.js?v=1.1.183';
+import {initDockShell} from '../../assets/js/ui/editor-shell.js?v=1.1.183';
+import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
+import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.183';
+import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.183';
+import {createFolderPanel} from '../../assets/js/ui/folder-panel.js?v=1.1.183';
 import {summarizeSignals, signalSeries} from '../../assets/js/fastsim/workspace-summary.js';
-import {createWorkspacePanel} from './workspace-panel.js?v=1.1.178';
-import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.178';
-import {createModelPanel} from './model-panel.js?v=1.1.178';
-import {createCodeEditor} from './code-editor.js?v=1.1.178';
-import {createSubmodelPanel} from './submodel-panel.js?v=1.1.178';
+import {createWorkspacePanel} from './workspace-panel.js?v=1.1.183';
+import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.183';
+import {createModelPanel} from './model-panel.js?v=1.1.183';
+import {createCodeEditor} from './code-editor.js?v=1.1.183';
+import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
 import {createFastsimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {flattenModel} from '../../assets/js/fastsim/model.js';
-import {createProbeLayer, netRef, netOfRef, freeName} from './probe-layer.js?v=1.1.178';
-import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.178';
-import {EXAMPLES, fetchExample} from './examples.js?v=1.1.178';
-import {parseModelText, printModelText, mergeTextIntoModel} from '../../assets/js/fastsim/text-model.js?v=1.1.178';
+import {createProbeLayer, netRef, netOfRef, freeName} from './probe-layer.js?v=1.1.183';
+import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
+import {EXAMPLES, fetchExample} from './examples.js?v=1.1.183';
+import {parseModelText, printModelText, mergeTextIntoModel} from '../../assets/js/fastsim/text-model.js?v=1.1.183';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const WORKER_URL = new URL('../../assets/js/fastsim/sim-worker.js', import.meta.url);
@@ -210,7 +211,7 @@ function captureContext() {
 function buildModel() { captureContext(); return model; }
 const normalizeSub = (s) => Object.assign(s, {constants: s.constants ?? {}, parameters: s.parameters ?? {}, states: s.states ?? {}, title: s.title ?? {}, description: s.description ?? {},
   scripts: {init: '', functions: '', post: '', ...(s.scripts ?? {})}, external: s.external ?? {ports: [], symbol: {}}, submodels: s.submodels ?? {}});
-let analysisTypeButtons = null;
+let analysisTypeButtons = null, simulationSummary = null;
 /** Fields of the DC and AC analyses: [key, kind] with kind 'num' (text number), 'int', 'pick' (select filled when the dialog opens) or 'names' (signal names, empty = the probes). */
 const AN_FIELDS = {dc: [['param', 'pick'], ['start', 'num'], ['stop', 'num'], ['points', 'int'], ['out', 'names']],
   ac: [['input', 'pick'], ['amp', 'num'], ['out', 'names'], ['fstart', 'num'], ['fstop', 'num'], ['points', 'int'], ['settle', 'int'], ['measure', 'int']]};
@@ -226,7 +227,7 @@ function analysisFields(host) {
       const id = `sim-${kind}-${key}`, field = el('div', {class: 'ce-sim-field'});
       const input = type === 'pick' ? el('select', {id}) : el('input', {id, type: 'text', inputmode: type === 'names' ? 'text' : 'decimal', autocomplete: 'off', spellcheck: 'false'});
       if (type !== 'pick') input.value = String(an[kind][key]);
-      const read = () => { an[kind][key] = type === 'num' || type === 'int' ? input.value.trim().replace(',', '.') : input.value.trim(); saveAn(); };
+      const read = () => { an[kind][key] = type === 'num' || type === 'int' ? input.value.trim().replace(',', '.') : input.value.trim(); if (type === 'num' || type === 'int') { try { parseEngineeringQuantity(input.value, kind === 'ac' && ['fstart','fstop'].includes(key) ? 'Hz' : ''); input.removeAttribute('aria-invalid'); } catch { input.setAttribute('aria-invalid', 'true'); } } saveAn(); };
       input.addEventListener(type === 'pick' ? 'change' : 'input', read);
       field.append(el('label', {for: id}, tr(`${kind}.${key}`)), input, el('p', {class: 'ce-hint'}, tr(`${kind}.${key}Hint`))); grp.append(field);
     }
@@ -251,6 +252,7 @@ function fillAnLists() {
   }
   an.ac.input = fill('#sim-ac-input', outs, an.ac.input) ?? '';
   saveAn();
+  simulationSummary?.refresh();
 }
 function showSimFields() {
   const host = $('#sim-fields'); host.replaceChildren();
@@ -261,7 +263,7 @@ function showSimFields() {
     const input = el('input', {id, type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': err.id, 'data-key': f.key});
     input.value = String(model.simulation[f.key]);
     input.addEventListener('input', () => {
-      const v = Number(input.value.trim().replace(',', '.'));
+      let v; try { v = parseEngineeringQuantity(input.value, ['tStop','dt'].includes(f.key) ? 's' : ''); } catch { v = NaN; }
       const ok = input.value.trim() !== '' && Number.isFinite(v) && v >= f.min && (f.min > 0 || v > 0) && (!f.int || Number.isInteger(v)) && (f.max === undefined || v <= f.max);
       input.toggleAttribute('aria-invalid', !ok); if (!ok) input.setAttribute('aria-invalid', 'true');
       err.hidden = ok; err.textContent = ok ? '' : tr('sim.invalid', {name: tr('sim.' + f.key)});
@@ -297,7 +299,7 @@ function showSimFields() {
   check('sim-live', LIVE_KEY, 'sim.live', 'sim.liveHint', () => liveOn, (v) => { liveOn = v; });
   check('sim-continuous', CONT_KEY, 'sim.continuous', 'sim.continuousHint', () => contOn, (v) => { contOn = v; });
   const win = el('input', {id: 'sim-window', type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': 'sim-window-hint'}); win.value = String(windowSec);
-  win.addEventListener('input', () => { const v = Number(win.value.trim().replace(',', '.')); const ok = Number.isFinite(v) && v > 0; win.setAttribute('aria-invalid', String(!ok)); if (!ok) return; windowSec = v; store.set(WIN_KEY, String(v)); });
+  win.addEventListener('input', () => { let v; try { v = parseEngineeringQuantity(win.value, 's'); } catch { v = NaN; } const ok = Number.isFinite(v) && v > 0; win.setAttribute('aria-invalid', String(!ok)); if (!ok) return; windowSec = v; store.set(WIN_KEY, String(v)); });
   const wrow = el('div', {class: 'ce-sim-field'}); wrow.append(el('label', {for: 'sim-window'}, tr('sim.window')), win, el('p', {class: 'ce-hint', id: 'sim-window-hint'}, tr('sim.windowHint'))); grp.append(wrow);
   check('sim-realtime', RT_KEY, 'sim.realtime', 'sim.realtimeHint', () => realtimeOn, (v) => { realtimeOn = v; });
   host.append(grp);
@@ -315,6 +317,7 @@ function syncExec() {
   const w = $('#sim-window'); if (w) w.disabled = !contOn;
   const rt = $('#sim-realtime'); if (rt) rt.disabled = !contOn;
   const ct = $('#sim-continuous'); if (ct) ct.disabled = false;
+  simulationSummary?.refresh();
 }
 function setAnalysisType(type) {
   an.type = type; saveAn(); syncSimIcon();
@@ -730,8 +733,9 @@ const csv = (t) => String(t ?? '').split(/[,\s;]+/).filter(Boolean);
 /** DC and AC sweeps: the Worker runs the model many times (analysis.js) and answers with the curves. */
 async function runSweep(m) {
   const kind = an.type, s = an[kind], out = csv(s.out).length ? csv(s.out) : probeList().map((p) => p.name);
-  const spec = kind === 'dc' ? {param: s.param, start: Number(s.start), stop: Number(s.stop), points: Number(s.points), out}
-    : {input: s.input, amp: Number(s.amp), out, fstart: Number(s.fstart), fstop: Number(s.fstop), points: Number(s.points), settle: Number(s.settle), measure: Number(s.measure)};
+  const numeric = (value, unit = '') => { try { return parseEngineeringQuantity(value, unit); } catch { return NaN; } };
+  const spec = kind === 'dc' ? {param: s.param, start: numeric(s.start), stop: numeric(s.stop), points: numeric(s.points), out}
+    : {input: s.input, amp: numeric(s.amp), out, fstart: numeric(s.fstart, 'Hz'), fstop: numeric(s.fstop, 'Hz'), points: numeric(s.points), settle: numeric(s.settle), measure: numeric(s.measure)};
   const bad = [];
   if (!out.length) bad.push(tr('an.noOut'));
   if (kind === 'dc' && !s.param) bad.push(tr('an.noParam'));
@@ -921,7 +925,7 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   translateStatic(); fillExamples(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, onSelection: (keys) => { selectedKeys = keys; },
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; },
     wireInfo: wireInfo,
     menuExtras: (seg) => {
       const net = seg && !path.length ? doc.nets().find((n) => n.wires.includes(seg.wireId)) : null;
@@ -947,6 +951,11 @@ async function boot() {
     actions: {create: createSubmodel, fromSelection: submodelFromSelection, open: openSub, openSelected, rename: renameSub, remove: deleteSub, users: (k) => submodelUsers(model, k)}});
   renderCrumb();
   showSimFields();
+  simulationSummary = mountSimulationSummary($('#run-sim'), {root:$('#sim-dialog'),config:$('#sim-config'),read:()=>{
+    const field=id=>{const e=$(id);return e?.getAttribute('aria-invalid')==='true'?'':e?.value;};
+    const type=field('#sim-type');
+    return {type,end:type==='ac'?field('#sim-ac-fstop'):field('#sim-tStop'),source:field('#sim-dc-param'),start:type==='ac'?field('#sim-ac-fstart'):field('#sim-dc-start'),stop:field('#sim-dc-stop'),points:field('#sim-dc-points'),continuous:$('#sim-continuous')?.checked};
+  }});
   initTabs('edit', $('[data-tabs=edit]'), (t) => { if (t.id === 'tab-scripts') codeEditor?.refresh(); if (t.id === 'tab-text') { if (!textDirty && !path.length) { try { textEditor.setText(printModelText(buildModel(), printOpts())); } catch (e) { say(String(e?.message ?? e)); } } textEditor.refresh?.(); } });
   initTabs('scripts', $('[data-tabs=scripts]'), (t) => selectScript(t.dataset.script));
   codeEditor = await createCodeEditor({host: $('#script-host'), label: tr('script.init'), text: model.scripts.init, onChange: () => { ctxModel().scripts[script] = codeEditor.getText(); projectTabs.markDirty(); }});

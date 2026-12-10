@@ -8,11 +8,28 @@ import {parseLinearNetlist} from '../assets/js/circuits/linear-netlist.js';
 import {parseTransientNetlist} from '../assets/js/circuits/linear-transient.js';
 import {solveNonlinearDC} from '../assets/js/circuits/nonlinear-dc.js';
 import * as A from '../assets/js/editor/domains/analog.js';
+import {valueText} from '../assets/js/editor/domains/analog-view.js';
 import {compareSymbol,listSymbols,parseSvg,parseTransform,samplePath} from '../scripts/verify-tscircuit-orientation.mjs';
 
 const D=A.ANALOG_DESCRIPTORS.filter(d=>!d.annotation&&!d.drawing);   // portless graphics have separate contract tests
 const ROT=[0,90,180,270];
 const onGrid=v=>Number.isInteger(v/A.SNAP_GRID);
+
+test('engineering UI distinguishes mega and milli without changing SPICE parsing',()=>{
+  assert.equal(A.parseEngineeringNumber('1M'),1e6);
+  assert.equal(A.parseEngineeringNumber('1MΩ'),1e6);
+  assert.equal(A.parseEngineeringNumber('1m'),1e-3);
+  assert.equal(A.parseEngineeringNumber('1M2'),1.2e6);
+  assert.equal(A.parseEngineeringNumber('1meg'),1e6);
+  for(const micro of ['u','μ','µ']) assert.ok(Math.abs(A.parseEngineeringNumber('10'+micro)-1e-5)<1e-19);
+  assert.equal(A.formatEngineeringNumber(1e6),'1M');
+  assert.equal(A.formatEngineeringNumber(1e-3),'1m');
+  assert.equal(A.formatEngineeringNumber(1e-6),'1μ');
+  assert.equal(valueText({type:'resistor',params:{value:1e6}}),'1 MΩ');
+  assert.equal(valueText({type:'capacitor',params:{value:1e-6}}),'1 μF');
+  assert.equal(A.parseSpiceNumber('1M'),1e-3);
+  assert.equal(A.formatSpiceNumber(1e6),'1meg');
+});
 
 test('descriptor shape and unique ids', () => {
   assert.equal(new Set(D.map(d=>d.id)).size,D.length);

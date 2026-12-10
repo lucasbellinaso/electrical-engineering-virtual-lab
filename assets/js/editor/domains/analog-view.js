@@ -3,13 +3,14 @@
 // Builds SVG nodes with createElementNS; element names/attributes are checked against the whitelist of
 // schematic/render.js. tscircuit SVG files are only referenced as <image href> resources, never inlined.
 import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbols.js';
-import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.178';
-import {transformVector} from '../document.js?v=1.1.178';
-import {getDescriptor, isParameterActive, symbolImagePath, parseSpiceNumber, formatSpiceNumber, wavePairs, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.178';
-import {vectorElements} from './analog-vector.js?v=1.1.178';
-import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.178';
-import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.178';
-export {canvasNoteBox as noteBox} from '../view/canvas-note.js?v=1.1.178';
+import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.183';
+import {transformVector} from '../document.js?v=1.1.183';
+import {getDescriptor, isParameterActive, symbolImagePath, parseEngineeringNumber, formatEngineeringNumber, wavePairs, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.183';
+import {formatEngineeringQuantity, parseEngineeringQuantity} from '../../engineering-notation.js?v=1.1.183';
+import {vectorElements} from './analog-vector.js?v=1.1.183';
+import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.183';
+import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
+export {canvasNoteBox as noteBox} from '../view/canvas-note.js?v=1.1.183';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -35,22 +36,23 @@ function symbolFor(d, component) {
 /** Short value text shown under the id (formatted with the SPICE formatter). */
 export function valueText(component) {
   const p = component.params;
-  const f = (v) => { try { return formatSpiceNumber(v); } catch { return String(v); } };
+  const f = (v) => { try { return formatEngineeringNumber(v); } catch { return String(v); } };
+  const q = (v, unit) => formatEngineeringQuantity(f(v), unit);
   switch (component.type) {
-    case 'resistor': return f(p.value) + 'Ω';
-    case 'capacitor': return f(p.value) + 'F';
-    case 'inductor': case 'cinductor': return f(p.value) + 'H';
+    case 'resistor': return q(p.value,'Ω');
+    case 'capacitor': return q(p.value,'F');
+    case 'inductor': case 'cinductor': return q(p.value,'H');
     case 'vgnd':
-    case 'vsource': return p.mode === 'dc' ? f(p.dc) + 'V' : '';   // the symbol shows the waveform: no mode name
+    case 'vsource': return p.mode === 'dc' ? q(p.dc,'V') : '';   // the symbol shows the waveform: no mode name
     case 'vcvs': return f(p.gain);
-    case 'diode': return p.bv > 0 ? 'BV ' + f(p.bv) + 'V' : '';
-    case 'vccs': return f(p.gm) + 'S';
+    case 'diode': return p.bv > 0 ? 'BV ' + q(p.bv,'V') : '';
+    case 'vccs': return q(p.gm,'S');
     case 'transformer': case 'transformer3': case 'transformer4': case 'transformer5': case 'transformer6':
-      return p.mode === 'leakage' ? `Lm ${f(p.lm)}H` : component.type === 'transformer' ? `${f(p.l1)}H:${f(p.l2)}H k=${f(p.k)}` : `k=${f(p.k)}`;
-    case 'switch': return `${f(p.ron)}Ω/${f(p.roff)}Ω`;
+      return p.mode === 'leakage' ? `Lm ${q(p.lm,'H')}` : component.type === 'transformer' ? `${q(p.l1,'H')}:${q(p.l2,'H')} k=${f(p.k)}` : `k=${f(p.k)}`;
+    case 'switch': return `${q(p.ron,'Ω')}/${q(p.roff,'Ω')}`;
     case 'cccs': return `×${f(p.gain)}`;
-    case 'ccvs': return `${f(p.r)}Ω`;
-    case 'isource': return p.mode === 'dc' ? f(p.dc) + 'A' : '';
+    case 'ccvs': return q(p.r,'Ω');
+    case 'isource': return p.mode === 'dc' ? q(p.dc,'A') : '';
     case 'n_channel_e_mosfet_transistor':
     case 'p_channel_e_mosfet_transistor': return `${f(p.w)}/${f(p.l)}`;
     default: return '';
@@ -249,15 +251,15 @@ function transformerSymbol(g, component, doc) {
  */
 export function transformerLabelSlots(component, disp, fmt) {
   const p = component.params, N = getDescriptor(component.type).symbol.windings, lay = transformerLayout(N);
-  const f = fmt ?? ((v) => { try { return formatSpiceNumber(v); } catch { return String(v); } });
+  const f = fmt ?? ((v) => { try { return formatEngineeringNumber(v); } catch { return String(v); } });
   const shown = (k) => disp.params?.[k] === true && k in p;
   const leak = p.mode === 'leakage';
   const top = [], windings = lay.windings.map((w) => ({w, items: []}));
-  if (disp.value) top.push(leak ? `Lm=${f(p.lm)}H` : `k=${f(p.k)}`);
-  for (const k of ['k', 'mut', 'lm']) if (shown(k) && !(k === 'k' && disp.value && !leak) && !(k === 'lm' && disp.value && leak)) top.push(`${k === 'k' ? 'k' : k === 'mut' ? 'M' : 'Lm'}=${f(p[k])}${k === 'k' ? '' : 'H'}`);
+  if (disp.value) top.push(leak ? `Lm=${formatEngineeringQuantity(f(p.lm),'H')}` : `k=${f(p.k)}`);
+  for (const k of ['k', 'mut', 'lm']) if (shown(k) && !(k === 'k' && disp.value && !leak) && !(k === 'lm' && disp.value && leak)) top.push(`${k === 'k' ? 'k' : k === 'mut' ? 'M' : 'Lm'}=${k === 'k' ? f(p[k]) : formatEngineeringQuantity(f(p[k]),'H')}`);
   windings.forEach(({w, items}) => {
     const j = w.j;
-    if (disp.value) items.push(leak ? `Ld${j}=${f(p['ll' + j])}H` : `L${j}=${f(p['l' + j])}H`);
+    if (disp.value) items.push(leak ? `Ld${j}=${formatEngineeringQuantity(f(p['ll' + j]),'H')}` : `L${j}=${formatEngineeringQuantity(f(p['l' + j]),'H')}`);
     for (const k of ['l' + j, 'r' + j, 'll' + j, ...(j === 1 ? ['n1'] : [])]) if (shown(k) && !(disp.value && k === (leak ? 'll' + j : 'l' + j))) items.push(`${k === 'll' + j ? 'Ld' + j : k === 'l' + j ? 'L' + j : k}=${f(p[k])}`);
     if (j > 1 && shown('n' + j)) top.push(`n${j}/n1=${f(p['n' + j])}`);
   });
@@ -344,7 +346,7 @@ export function analogParamActive(component, name) {
 }
 export const analogViewAdapter = Object.freeze({
   symbolRenderer: analogSymbolRenderer,
-  numbers: Object.freeze({parse: parseSpiceNumber, format: formatSpiceNumber}),
+  numbers: Object.freeze({parse: (text, unit) => { try { return parseEngineeringQuantity(text, unit); } catch (error) { if (!/\s/.test(text) && (!unit || /^[+-]?\d+[a-zA-Z??]\d+$/.test(text))) return parseEngineeringNumber(text); throw error; } }, format: formatEngineeringNumber, hintKey:'spice.unitsHint'}),
   paramActive: analogParamActive,
   unitPx: TSCIRCUIT_UNIT_PX
 });

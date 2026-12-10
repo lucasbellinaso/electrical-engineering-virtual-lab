@@ -21,6 +21,13 @@ const setup = () => {
   const doc = createDocument({domain: 'analog', registry});
   return {registry, doc, cs: createCommandStack(doc)};
 };
+test('engineering UI values serialize to SPICE mega and milli suffixes',()=>{
+  const {doc,cs}=setup();
+  cs.addComponent({type:'resistor',position:{x:0,y:0},params:{value:1e6}});
+  cs.addComponent({type:'resistor',position:{x:100,y:0},params:{value:1e-3}});
+  const text=buildNetlist(doc).text;
+  assert.match(text,/\b1meg\b/i);assert.match(text,/\b1m\b/i);
+});
 function diodeCircuit(cs) {
   const v = cs.addComponent({type: 'vsource', position: {x: 0, y: 0}, params: {dc: 5}});
   const r = cs.addComponent({type: 'resistor', position: {x: 100, y: 0}, params: {value: 1000}});
