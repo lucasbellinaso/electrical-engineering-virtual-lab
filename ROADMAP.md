@@ -361,3 +361,5 @@ geração de modelos reduzidos, comparação entre modelos e automação reprodu
   ao modelo/dados usados na extração.
 - PR #27 e a documentação conceitual atual divergem da proposta mais recente; rever antes
   de incorporar. Nada disso autoriza executar código arbitrário do usuário.
+
+Continuidade dos medidores, fontes controladas por sinal e demais etapas: [docs/METERS-CONTROLLED-SOURCES-HANDOFF.md](docs/METERS-CONTROLLED-SOURCES-HANDOFF.md).
