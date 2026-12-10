@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync} from 'node:fs';
-import {changedPaths, testPlan, testFiles, BASELINE} from '../scripts/run-ci-tests.mjs';
+import {changedPaths, needsNgspice, testPlan, testFiles, BASELINE} from '../scripts/run-ci-tests.mjs';
 
 test('CI limits the suite only for known documentation and stylesheet changes', () => {
   assert.equal(testPlan(['docs/API.md', 'assets/css/editor-shell.css']), 'baseline');
@@ -17,6 +17,14 @@ test('CI limits the suite only for known documentation and stylesheet changes', 
   assert.ok(canvas.includes('tests/editor-interaction.test.mjs') && canvas.includes('tests/fastsim-engine.test.mjs'));
   assert.ok(!canvas.includes('tests/core-matrix.test.mjs'));
   assert.equal(testFiles('full', files).length, files.length);
+});
+
+test('ngspice runs for its consumers and CI configuration, and when the diff is unavailable', () => {
+  for (const paths of [null, [], ['.github/workflows/checks.yml'], ['scripts/run-ci-tests.mjs'],
+    ['tests/logic-latches.test.mjs'], ['assets/js/core/matrix.js'], ['assets/js/circuits/linear-ac.js'],
+    ['assets/js/editor/domains/analog.js']]) assert.equal(needsNgspice(paths), true, String(paths));
+  for (const paths of [['docs/API.md'], ['assets/css/main.css'], ['assets/js/editor/view/toolbar.js'],
+    ['tests/script-security.test.mjs']]) assert.equal(needsNgspice(paths), false, String(paths));
 });
 
 test('CI falls back to all tests when git cannot provide a complete diff', () => {

@@ -16,6 +16,18 @@ const CANVAS_UI = new Set([
   'assets/js/editor/view/toolbar.js', 'assets/js/editor/view/drawing-properties.js',
   'assets/js/ui/canvas-workspace.js', 'assets/js/ui/simulation-types.js',
 ]);
+const NGSPICE_TESTS = new Set([
+  'tests/behavioral-ac.test.mjs', 'tests/editor-delay-block.test.mjs', 'tests/laplace-dialect.test.mjs',
+  'tests/laplace-source.test.mjs', 'tests/logic-latch-flipflop-blocks.test.mjs',
+  'tests/logic-latches.test.mjs', 'tests/logic-smooth.test.mjs', 'tests/netlist-dialect.test.mjs',
+]);
+
+export function needsNgspice(paths) {
+  if (!Array.isArray(paths) || paths.length === 0) return true;
+  return paths.some(path => path === '.github/workflows/checks.yml' || path === 'scripts/run-ci-tests.mjs'
+    || NGSPICE_TESTS.has(path) || path.startsWith('assets/js/circuits/') || path.startsWith('assets/js/core/')
+    || /^assets\/js\/editor\/domains\/analog/.test(path));
+}
 
 export function testPlan(paths, {forceFull = false} = {}) {
   const safe = path => typeof path === 'string' && !path.split('/').some(part => part === '..' || part === '.') &&
@@ -40,11 +52,15 @@ export function changedPaths(base, runGit = spawnSync) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const event = process.env.GITHUB_EVENT_NAME;
   const paths = changedPaths(process.env.EEVL_CI_BASE_SHA);
-  const plan = testPlan(paths, {forceFull: !['pull_request', 'push'].includes(event)});
-  const all = readdirSync(resolve(root, 'tests')).filter(f => f.endsWith('.test.mjs')).sort();
-  const files = testFiles(plan, all);
-  console.log(`CI test plan: ${plan} (${files.length} files)${paths ? `; changed: ${paths.length}` : '; diff unavailable'}`);
-  const run = spawnSync(process.execPath, ['--test', ...files], {cwd: root, stdio: 'inherit'});
-  if (run.error) { console.error(run.error); process.exitCode = 1; }
-  else process.exitCode = run.status ?? 1;
+  if (process.argv.includes('--ngspice-scope')) {
+    console.log(String(needsNgspice(paths)));
+  } else {
+    const plan = testPlan(paths, {forceFull: !['pull_request', 'push'].includes(event)});
+    const all = readdirSync(resolve(root, 'tests')).filter(f => f.endsWith('.test.mjs')).sort();
+    const files = testFiles(plan, all);
+    console.log(`CI test plan: ${plan} (${files.length} files)${paths ? `; changed: ${paths.length}` : '; diff unavailable'}`);
+    const run = spawnSync(process.execPath, ['--test', ...files], {cwd: root, stdio: 'inherit'});
+    if (run.error) { console.error(run.error); process.exitCode = 1; }
+    else process.exitCode = run.status ?? 1;
+  }
 }

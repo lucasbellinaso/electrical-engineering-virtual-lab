@@ -178,8 +178,8 @@ identificadores únicos, categorias, links locais e dimensões dos PNGs.
 No CI, `npm run test:ci` preserva essas verificações e seleciona uma base curta apenas para mudanças de
 documentação e CSS, ou testes dos consumidores para os poucos módulos de interface do canvas explicitamente
 listados em `scripts/run-ci-tests.mjs`. Mudanças de matemática, outros códigos, testes ou configurações e diffs
-indisponíveis executam a suíte completa. Execuções semanais e manuais também são completas e instalam ngspice com
-`analog.cm` para as comparações opcionais. A seleção curta não substitui as evidências e os testes específicos
+indisponíveis executam a suíte completa. Execuções semanais e manuais também são completas; essas execuções e as
+PRs que afetam simulação, comparações ngspice ou o workflow instalam ngspice com `analog.cm`. A seleção curta não substitui as evidências e os testes específicos
 exigidos para mudanças de modelos ou algoritmos.
 No ambiente local, `NGSPICE` pode apontar para o executável e `NGSPICE_CODEMODELS` para o arquivo `analog.cm`.
 Sem eles, as comparações correspondentes são ignoradas e não contam como validação externa. O job usa Ubuntu 24.04

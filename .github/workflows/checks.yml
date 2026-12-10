@@ -43,8 +43,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install ngspice for full external comparisons
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      - name: Identify ngspice changes
+        id: ngspice_scope
+        if: github.event_name == 'pull_request'
+        env:
+          EEVL_CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: echo "required=$(node scripts/run-ci-tests.mjs --ngspice-scope)" >> "$GITHUB_OUTPUT"
+      - name: Install ngspice for external comparisons
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || steps.ngspice_scope.outputs.required == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ngspice
