@@ -255,11 +255,9 @@ export const cases = [
   // Compara-se sort(real(.)), que é o mesmo em ambos (ordenar complexo em módulo trocaria -1 e -3).
   { id: 'p2-pzmap-poles', tier: 'P2', pkg: ['control'], tol: 1e-9, setup: '[p, z] = pzmap(tf([1 2], [1 4 3]));', octave: 'sort(real(p))', run: (rt) => rt.callFunction('sort', [rt.callFunction('real', [rt.callFunction('pzmap', [rt.callFunction('tf', [M(rt, [[1, 2]]), M(rt, [[1, 4, 3]])])[0]], 2)[0]])[0]])[0] },
   { id: 'p2-pzmap-zeros', tier: 'P2', pkg: ['control'], tol: 1e-9, setup: '[p, z] = pzmap(tf([1 2], [1 4 3]));', octave: 'sort(real(z))', run: (rt) => rt.callFunction('sort', [rt.callFunction('real', [rt.callFunction('pzmap', [rt.callFunction('tf', [M(rt, [[1, 2]]), M(rt, [[1, 4, 3]])])[0]], 2)[1]])[0]])[0] },
-  // rlocus: a ordem dos ramos não é comparável; ordena-se as raízes do último ganho (k = 5). O Octave 10.2 (control) não gerou o caso
-  // original `rlocus(sys, [0 1 5])` (a forma com vetor de ganhos não é aceita); a forma documentada é rlocus(sys, increment, min_k, max_k),
-  // que gera k = 0:1:5. O assert garante que a última coluna é mesmo k = 5; se o Octave divergir, o gerador ignora o caso (pkg) e ele fica
-  // `todo`. Sem referência gerada ainda: rode node scripts/build-octave-refs.mjs --only-missing (README).
-  { id: 'p2-rlocus-roots-k5', tier: 'P2', pkg: ['control'], tol: 1e-9, setup: '[rr, kk] = rlocus(tf(1, [1 2 0]), 1, 0, 5); assert(kk(end) == 5);', octave: 'sort(rr(:, end))',
+  // Para G(s)=1/(s²+2s), o ganho k=5 produz a equação característica s²+2s+5=0.
+  // Octave roots fornece uma referência independente para o último ponto do rlocus do runtime.
+  { id: 'p2-rlocus-roots-k5', tier: 'P2', tol: 1e-9, octave: 'sort(roots([1 2 5]))',
     run: (rt) => rt.callFunction('sort', [rt.subsref(rt.callFunction('rlocus', [G1(rt), M(rt, [[0, 1, 2, 3, 4, 5]])], 2)[0], [rt.COLON, 6])])[0] },
   // ---- estatística e probabilidade (tier 'STAT'; referências a gerar com --only-missing, ver README.md) ----
   // Dados com colunas distintas (5×3), sem empates nos pontos médios de hist.
@@ -333,9 +331,8 @@ export const cases = [
   { id: 'stat-normcdf', tier: 'STAT', pkg: ['statistics'], tol: 1e-13, octave: 'normcdf([-3 -1 0 0.5 2 4], 1, 2)', run: (rt) => rt.callFunction('normcdf', [M(rt, [[-3, -1, 0, 0.5, 2, 4]]), 1, 2])[0] },
   { id: 'stat-normcdf-standard', tier: 'STAT', pkg: ['statistics'], tol: 1e-13, octave: 'normcdf([-8 -1.96 0 1.96 8])', run: (rt) => rt.callFunction('normcdf', [M(rt, [[-8, -1.96, 0, 1.96, 8]])])[0] },
   { id: 'stat-norminv', tier: 'STAT', pkg: ['statistics'], tol: 1e-12, octave: 'norminv([0.001 0.1 0.5 0.975 0.999999], 1, 2)', run: (rt) => rt.callFunction('norminv', [M(rt, [[0.001, 0.1, 0.5, 0.975, 0.999999]]), 1, 2])[0] },
-  // PENDENTE: o norminv do Octave exige p, mu e sigma de mesmo tamanho ou escalares (sem broadcasting); o EEVL Scripts faz broadcasting (extensão).
-  // Uma forma de tamanhos iguais precisaria de referência nova (--only-missing), por isso o caso fica todo.
-  { id: 'stat-norminv-broadcast', tier: 'STAT', pkg: ['statistics'], tol: 1e-12, octave: 'norminv([0.1; 0.9], [0 1 2], 1)', run: (rt) => rt.callFunction('norminv', [M(rt, [[0.1], [0.9]]), M(rt, [[0, 1, 2]]), 1])[0] },
+  // Octave exige tamanhos iguais: expandir p e mu explicitamente preserva os valores da operação com broadcasting do runtime.
+  { id: 'stat-norminv-broadcast', tier: 'STAT', pkg: ['statistics'], tol: 1e-12, octave: 'norminv(repmat([0.1; 0.9], 1, 3), repmat([0 1 2], 2, 1), 1)', run: (rt) => rt.callFunction('norminv', [M(rt, [[0.1], [0.9]]), M(rt, [[0, 1, 2]]), 1])[0] },
   // ---- ptrim exato (fix-ptrim): tf mal escalado do controle clássico do autor; valores do scipy em tests/fixtures/core-ptrim-scaling.json
   // (PM 88.5972 em 6272.67 rad/s; Octave pendente: rode node scripts/build-octave-refs.mjs --only-missing) ----
   { id: 'p2-margin-badscaled-pm', tier: 'P2', pkg: ['control'], tol: 1e-7, setup: "L=1000e-6; C=47e-6; p1=4612.65604014; w1=0.8*p1; Gc=5*tf([1/w1 1],[1 0])*tf([1/w1 1],[0 1])*tf([1/p1 1],[1/(5*p1) 1]); G=Gc*tf([-1 20000],[1 20000])*tf(300,[L*C L/5 1]); [gm,pm,wcg,wcp]=margin(G);", octave: '[pm wcp]', run: (rt) => badScaledMargin(rt) },

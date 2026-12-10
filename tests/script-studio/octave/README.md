@@ -29,11 +29,11 @@ resultado gerado agora grava o seu (`"octave": "10.2.0"`). O teste mostra a vers
 
 Os casos `p2-*` (fminbnd, unique, xcorr, freqz, nyquist, nichols, pzmap, rlocus e as P2 que já existiam: ode45/ode23, fzero,
 fminsearch, meshgrid, kron, fftshift, fft(x, N), janelas, conv 'same', norm 2/'fro', null, orth, sqrtm, lu, qr, chol) estão em
-`cases.mjs` com `tier: 'P2'`. Dos 68, **67 têm referência** do Octave 10.2.0; falta `p2-rlocus-roots-k5`: a forma original
-`rlocus(sys, [0 1 5])` não foi gerada (o log não diz o motivo; no pacote control a forma documentada é
-`rlocus(sys, increment, min_k, max_k)`), então o caso foi reescrito para `rlocus(sys, 1, 0, 5)` com um `assert(kk(end) == 5)`, e
-continua `todo` até alguém rodar `--only-missing`. Sem referência o teste de um caso é `todo` (aparece como `# TODO` no `npm test`,
-não falha e não conta como aprovado); referências não podem ser inventadas. Para criar as que faltam, no
+`cases.mjs` com `tier: 'P2'`. Os 84 têm referência do Octave 10.2.0. Em `p2-rlocus-roots-k5`, o Octave calcula
+`roots([1 2 5])`, raízes da equação característica de `1/(s²+2s)` com ganho 5; o runtime calcula o último ponto
+do lugar das raízes. Isso compara o resultado numérico, não o formato completo de saída de `rlocus`.
+Sem referência o teste de um caso é `todo` (aparece como `# TODO` no `npm test`, não falha e não conta como aprovado);
+referências não podem ser inventadas. Para criar as que faltam, no
 Windows (PowerShell ou Prompt de Comando, na raiz do repositório, com Node 22+ e o GNU Octave instalados):
 
 ```
@@ -74,12 +74,12 @@ Outras divergências conhecidas do Octave, em que o EEVL Scripts segue o MATLAB:
 
 Os casos `stat-*` (quantile, prctile, iqr, range, bounds, skewness, kurtosis, mad, zscore, cummax, cummin, movmean, cov, corrcoef,
 hist, erf*, normpdf/normcdf/norminv, gamma*, beta*, factorial, nchoosek, randperm) estão em `cases.mjs` com `tier: 'STAT'`. Dos 56,
-**52 têm referência do GNU Octave 10.2.0** (com os pacotes statistics e control), geradas pelo autor com `--only-missing`. Ficam `todo`, com motivo:
+**53 têm referência do GNU Octave 10.2.0** (com os pacotes statistics e control). Em `stat-norminv-broadcast`,
+as entradas são expandidas com `repmat` antes de chamar o `norminv` do Octave, que exige tamanhos iguais;
+o runtime recebe os argumentos originais e realiza o broadcasting. Ficam `todo`, com motivo:
 
 - `stat-histcounts-nbins`, `stat-histcounts-edges`, `stat-histcounts-edges-out`: `histcounts` não existe no Octave 10.2 (nem no statistics). A conferência é por `numpy.histogram` (`tests/fixtures/script-stats-python.json`) e testes analíticos.
-- `stat-norminv-broadcast`: o `norminv` do Octave exige p, mu e sigma de mesmo tamanho ou escalares ("must be of common size or scalars"); o EEVL Scripts faz broadcasting (extensão, não conferida contra o MATLAB). Uma forma de tamanhos iguais precisa de referência nova.
-
-(Os 4 acima mais `p2-rlocus-roots-k5` são os únicos `todo` de funções; os demais `todo` do `npm test` são lacunas do validador.) Divergências encontradas na comparação e decididas:
+(Os três acima são os únicos `todo` de funções; os demais `todo` do `npm test` são lacunas do validador.) Divergências encontradas na comparação e decididas:
 
 - `quantile`/`prctile` com x coluna e p linha: o Octave 10.2 devolve 1×N; o MATLAB e o EEVL Scripts devolvem N×1 (numel(p) no lugar da dimensão operada). Os valores coincidem (método 5); o caso `stat-quantile-even-n` transpõe o resultado só para comparar valores, e a forma N×1 fica nos testes do runtime.
 - `erfinv` e `erfcinv`: o Octave é menos preciso (relativo ~6e-13 em `erfinv(0.999999)` e ~6e-10 em `erfcinv(1e-10)`); o EEVL Scripts coincide com SciPy a 1 ulp. Por isso `tol` é 1e-11 e 1e-9 nesses dois casos.
