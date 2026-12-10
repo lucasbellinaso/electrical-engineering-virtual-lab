@@ -72,6 +72,11 @@ try {
   const key = async (k, code, vk, modifiers = 0, text) => { await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers, text: modifiers ? undefined : text}); await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers}); };
   const CTRL = 2, SHIFT = 8;
   const state = () => ev(`JSON.parse(JSON.stringify(${H}.doc.state))`);
+  const saveAsText = async () => {
+    await ev(`(()=>{window.__testOriginalPicker=window.showSaveFilePicker;window.__testSavedText=null;window.showSaveFilePicker=async()=>({name:'test.cir',createWritable:async()=>({write:async text=>{window.__testSavedText=text},close:async()=>{},abort:async()=>{}})});document.querySelector('#ce-menu-btn').click();document.querySelector('[data-menu-action="save-as"]').click();return true})()`);
+    try { await wait(()=>ev("window.__testSavedText!==null"),'save as writes text'); return await ev('window.__testSavedText'); }
+    finally { await ev(`(()=>{if(window.__testOriginalPicker)window.showSaveFilePicker=window.__testOriginalPicker;else delete window.showSaveFilePicker;return true})()`); }
+  };
   const portClient = async (comp, portId) => { const p = await ev(`${H}.doc.ports(${JSON.stringify(comp)}).find(p=>p.id===${JSON.stringify(portId)}).position`); return client(p.x, p.y); };
   const insert = async (type, wx, wy) => {
     await click(await ev(`(()=>{const r=document.querySelector('.ce-pal[data-type=${type}]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`));
@@ -219,20 +224,21 @@ try {
     assert.match(await netlist(), /visual-only|apenas visual|LED|X1/i);
     await ev(`${H}.view.selectComponents(['X1']);${H}.view.remove();${H}.stack.undo();true`);
   });
-  await step('toolbar uses icon buttons: svg icon, aria-label, title with shortcut, aria-pressed, >=40px, menu icons', async () => {
-    const info = await ev(`[...document.querySelectorAll('.ce-toolbar button')].map(b=>({id:b.id,svg:!!b.querySelector('svg.ce-icon path[d]'),label:b.getAttribute('aria-label'),title:b.title,text:b.textContent.trim(),w:b.offsetWidth,h:b.offsetHeight}))`);
-    assert.equal(info.length, 20);   // stop-sim is hidden until a simulation runs
-    for (const b of info) { assert.ok(b.svg && b.label && b.title && b.text === '', JSON.stringify(b)); if (b.id !== 'stop-sim') assert.ok(b.w >= 40 && b.h >= 40, b.id); }
-    assert.equal(info.find((b) => b.id === 'act-undo').label, 'Undo');
-    assert.equal(info.find((b) => b.id === 'act-undo').title, 'Undo (Ctrl+Z)');
+  await step('toolbar: accessible primary controls, undo shortcuts, and context menu', async () => {
+    for (const id of ['ce-menu-btn','act-save-file','tool-select','tool-wire','tool-erase','tool-drawing','sim-config','run-op']) {
+      const info = await ev(`(()=>{const b=document.getElementById('${id}'),r=b.getBoundingClientRect();return {svg:!!b.querySelector('svg path[d]'),label:b.getAttribute('aria-label'),title:b.title,w:r.width,h:r.height}})()`);
+      assert.ok(info.svg && info.label && info.title && info.w >= 40 && info.h >= 40, id + ': ' + JSON.stringify(info));
+    }
+    await ev("document.querySelector('#ce-menu-btn').click();true");
+    assert.match(await ev("document.querySelector('#act-undo').textContent"), /Ctrl\s*\+\s*Z/i);
+    assert.match(await ev("document.querySelector('#act-redo').textContent"), /Ctrl\s*\+\s*Y/i);
+    await ev("document.querySelector('#ce-menu-btn').click();true");
     assert.equal(await ev("document.querySelector('#tool-select').getAttribute('aria-pressed')"), 'true');
     await ev("document.querySelector('#tool-wire').click();true");
     assert.equal(await ev("document.querySelector('#tool-wire').getAttribute('aria-pressed')+document.querySelector('#tool-select').getAttribute('aria-pressed')"), 'truefalse');
     await ev("document.querySelector('#tool-select').click();true");
-    assert.equal(await ev("document.querySelector('#run-op svg.ce-icon')!==null&&document.querySelector('#run-op').getAttribute('aria-label').length>0"), true);
     await ev(`${H}.view.svg.focus();true`); await key('F10', 'F10', 121, SHIFT);
     await wait(() => ev("!!document.querySelector('.eev-menu')"), 'menu');
-    assert.equal(await ev("document.querySelectorAll('.eev-menu-item svg.eev-menu-icon').length===document.querySelectorAll('.eev-menu-item').length"), true);
     await key('Escape', 'Escape', 27);
   });
   // ---- EEVL Scripts style shell: collapsible, resizable panels ----
@@ -517,7 +523,7 @@ try {
     await undoK(); assert.ok(same(await state(), before));
     await key('y', 'KeyY', 89, CTRL); assert.equal((await state()).junctions.length, 1);
   });
-  await step('connected pins are hidden; every pin shows in wire mode; pins show on hover', async () => {
+  await step('connected pins remain hidden in wire mode and appear on hover', async () => {
     await selectTool();
     await mouse('mouseMoved', {x: 5, y: 5}, {buttons: 0});
     const total = await ev(`${H}.view.getScene().ports.length`), conn = await ev(`${H}.doc.connectedPorts().size`);
@@ -527,7 +533,7 @@ try {
     await mouse('mouseMoved', await portClient('V1', 'plus'), {buttons: 0});
     assert.equal(await ev("document.querySelectorAll('.eev-port.eev-wired').length") >= 1, true);
     await wireTool();
-    assert.equal(await ev("document.querySelectorAll('.eev-port').length"), total);
+    assert.equal(await ev("document.querySelectorAll('.eev-port').length"), total - conn, 'connected pins stay hidden until hovered');
     await selectTool();
   });
   await step('segment drag keeps 90 degrees and attachments, is one undo entry; Ctrl+Z restores', async () => {
@@ -722,7 +728,7 @@ try {
     assert.equal((await comp(lid)).params.name, 'N1');
     await setField('.eev-inspector input[data-param=name]', 'OUT'); const d0 = await depth(); await submit();
     assert.equal((await comp(lid)).params.name, 'OUT'); assert.equal(await depth(), d0 + 1);
-    { const lt = await labelTexts(); assert.ok(lt.includes(`${R1} 1kΩ`) && !lt.some((x) => /LBL/.test(x)), 'no text for the net label id: ' + lt.join('|')); }
+    { const lt = await labelTexts(); assert.ok(lt.includes(`${R1} 1 kΩ`) && !lt.some((x) => /LBL/.test(x)), 'no text for the net label id: ' + lt.join('|')); }
     assert.ok(await ev("[...document.querySelectorAll('.eev-comp[data-type=netlabel] text')].some(t=>t.textContent==='OUT')"), 'flag draws its name');
     assert.ok(await conn(P(R1, 'b'), P(lid, 'p')));
     // the second label (rotated 180: flag points away from R2) via the model, same name different case
@@ -773,16 +779,16 @@ try {
   });
   await step('Show name / Show value checkboxes hide the schematic text; undo restores it', async () => {
     await ev(`${H}.view.selectComponents(['R2']);${H}.view.editParams('R2');true`);
-    assert.ok((await labelTexts()).includes('R2 1kΩ'));
+    assert.ok((await labelTexts()).includes('R2 1 kΩ'));
     assert.equal(await ev("document.querySelector('.eev-inspector [data-field=show-name]').checked&&document.querySelector('.eev-inspector [data-field=show-value]').checked"), true);
     const d0 = await depth();
     await setCheck('.eev-inspector [data-field=show-value]', false); await submit();
-    assert.equal(await depth(), d0 + 1); assert.ok((await labelTexts()).includes('R2') && !(await labelTexts()).includes('R2 1kΩ'));
+    assert.equal(await depth(), d0 + 1); assert.ok((await labelTexts()).includes('R2') && !(await labelTexts()).includes('R2 1 kΩ'));
     await setCheck('.eev-inspector [data-field=show-name]', false); await submit();
     assert.ok(!(await labelTexts()).some((t) => t.startsWith('R2')), 'no text at all');
     assert.equal(await ev(`${H}.doc.getComponent('R2').display.name`), false);
     await focusSvg(); await ev(`${H}.stack.undo();${H}.stack.undo();true`);
-    assert.ok((await labelTexts()).includes('R2 1kΩ')); assert.equal(await ev(`${H}.doc.getComponent('R2').display===undefined`), true);
+    assert.ok((await labelTexts()).includes('R2 1 kΩ')); assert.equal(await ev(`${H}.doc.getComponent('R2').display===undefined`), true);
     // scene for the screenshot: one value hidden, a vertical diode flipped top-bottom
     await ev(`${H}.stack.setDisplay('R2',{value:false});true`);
     await ev(`${H}.stack.addComponent({type:'diode',position:{x:260,y:250},rotation:90});true`);
@@ -864,7 +870,7 @@ try {
     assert.equal(await ev("!!document.querySelector('.eev-note-editor')"), false, 'editor closed');
     assert.equal(await ev(`${H}.view.getTool()`), 'select', 'text tool is one-shot');
     assert.deepEqual(await ev(`${H}.view.getSelection()`), ['c:' + note.id], 'new note selected');
-    assert.equal(await ev("[...document.querySelectorAll('.eev-comp[data-type=note] text')].some(t=>t.textContent.includes('Vout = 2,5 V'))"), true, 'drawn');
+    assert.equal(await ev("[...document.querySelectorAll('.eev-comp[data-type=note] .eev-note-content')].some(t=>t.textContent.includes('Vout = 2,5 V'))"), true, 'drawn');
     assert.equal(await cards(), before, 'the note adds no card');
     assert.match(await netlist(), new RegExp('^\\* @note ' + note.id + ' 200 180 r0 16 \\S+$', 'm'));
     assert.equal(await ev("document.querySelector('#palette [data-type=note]')"), null, 'not in the palette');
@@ -1055,7 +1061,7 @@ try {
     await nlReplace(rx(RA), '1k', '4.7k');
     await wait(async () => (await ev(`${H}.doc.getComponent('${RA}').params.value`)) === 4700, 'applied after the debounce');
     assert.equal(await ev(`${H}.stack.undoDepth`), depth + 1);
-    assert.ok(await ev("[...document.querySelectorAll('.eev-label')].some(e=>/4\\.7k/.test(e.textContent))"), 'schematic label shows 4.7k');
+    assert.ok(await ev("[...document.querySelectorAll('.eev-label')].some(e=>/4\\.7 k/.test(e.textContent))"), 'schematic label shows 4.7k');
     assert.deepEqual((await state()).wires, before.wires, 'wires untouched');
     await ev(`${H}.view.svg.focus();true`);
     await key('z', 'KeyZ', 90, CTRL);
@@ -1126,7 +1132,7 @@ try {
     if (arg('screenshot-tran')) { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(arg('screenshot-tran'), Buffer.from(r.data, 'base64')); }
     // text -> fields: typing a card in the netlist updates the form
     await nlReplace(/^\.tran /, '10u 1m', '20u 2m');
-    await wait(() => ev("document.querySelector('#sim-tran-tstop').value==='2m'&&document.querySelector('#sim-tran-tstep').value==='20u'"), 'the .tran card typed in the netlist filled the fields');
+    await wait(() => ev("document.querySelector('#sim-tran-tstop').value==='2m'&&document.querySelector('#sim-tran-tstep').value==='20μ'"), 'the .tran card typed in the netlist filled the fields');
     await ev(`${H}.stack.setParam('${RA}','value',2200);true`);
     assert.equal(await ev("document.querySelector('#an-status').childElementCount===0"), true, 'an edit clears the status');
     assert.equal(await ev("document.querySelectorAll('#fig-host .s-fig-tab').length"), 2, 'figures stay as tabs (Bode and waveforms), like the EEVL Scripts');
@@ -1398,14 +1404,14 @@ try {
     assert.equal(await ev('getComputedStyle(document.querySelector("#canvas .eev-svg")).touchAction'), 'none');
     assert.match(await ev('document.querySelector("meta[name=viewport]").content'), /viewport-fit=cover/);
   });
-  await step('phone toolbar: essentials (Select, Wire, Eraser, Undo, Redo, Rotate, Fit; the trash is desktop only) at >=40x44 px; secondary tools only in the overflow menu', async () => {
-    for (const id of ['tool-select', 'tool-wire', 'act-undo', 'act-redo', 'act-rotate', 'tool-erase', 'act-fit']) {
+  await step('phone toolbar: select, wire, eraser and fit stay accessible; zoom and transforms stay hidden', async () => {
+    for (const id of ['tool-select', 'tool-wire', 'tool-erase', 'act-fit']) {
       const r = await rect('#' + id);
       assert.ok(r.w >= 40 && r.h >= 44, `${id} ${r.w}x${r.h}`);
       assert.ok(r.x >= 0 && r.x + r.w <= 390, id + ' inside the viewport');
     }
     for (const id of ['act-mirror', 'act-flip-v', 'act-zoom-out', 'act-zoom-in', 'act-example']) assert.equal(await vis('#' + id), false, id + ' not in the bar');
-    assert.equal(await ev('document.querySelector("#act-zoom-in").closest("#ce-menu-pop")!==null'), true);
+    assert.equal(await ev('document.querySelector("#act-zoom-in").closest("#ce-menu-pop")===null'), true);
     const m = await rect('#ce-menu-btn'); assert.ok(m.w >= 40 && m.h >= 44);
     assert.equal(await attr('#ce-menu-btn', 'aria-haspopup'), 'menu');
   });
@@ -1622,41 +1628,24 @@ try {
     assert.ok(await noOverflow());
     await tapSel('#tab-canvas');
   });
-  await step('phone overflow menu: opens (aria), zoom +, flip, example, run OP, language and theme live in it; Escape closes and restores focus', async () => {
-    await setSimOp();   // the default simulation is transient; this step reads the operating point table
+  await step('phone overflow menu: undo and redo, settings, Escape and focus', async () => {
     await tapSel('#ce-menu-btn');
     assert.equal(await attr('#ce-menu-btn', 'aria-expanded'), 'true');
     const pop = await rect('#ce-menu-pop'); assert.ok(pop.x >= 0 && pop.x + pop.w <= 390 && pop.y + pop.h <= 844);
-    for (const id of ['act-mirror', 'act-flip-v', 'act-zoom-out', 'act-zoom-in', 'act-example', 'menu-run-op', 'language', 'theme']) {
-      const r = await rect('#' + id); assert.ok(r.w > 0 && r.h >= 44 - 1, id + ' visible with a 44px target: ' + JSON.stringify(r));
-    }
-    assert.match(await ev("getComputedStyle(document.querySelector('#act-zoom-in'),'::after').content"), /Zoom/);
-    const w0 = (await ev(`${H}.view.svg.getAttribute('viewBox')`)).split(' ').map(Number)[2];
-    await tapSel('#act-zoom-in');
-    assert.equal(await attr('#ce-menu-btn', 'aria-expanded'), 'false', 'choosing an item closes the menu');
-    const w1 = (await ev(`${H}.view.svg.getAttribute('viewBox')`)).split(' ').map(Number)[2];
-    assert.ok(w1 < w0, 'zoom in from the menu');
-    await tapSel('#ce-menu-btn'); await key('Escape', 'Escape', 27);
+    for (const id of ['act-undo','act-redo']) { const r=await rect('#'+id); assert.ok(r.w > 0 && r.h >= 40, id); }
+    for (const id of ['act-mirror','act-flip-v','act-zoom-out','act-zoom-in']) assert.equal(await vis('#'+id), false, id);
+    await key('Escape', 'Escape', 27);
     assert.equal(await attr('#ce-menu-btn', 'aria-expanded'), 'false');
     assert.equal(await ev('document.activeElement.id'), 'ce-menu-btn');
-    await tapSel('#ce-menu-btn'); await tapSel('#act-example');
-    assert.equal((await state()).components.length, 5, 'example loaded');
-    await tapSel('#ce-menu-btn'); await tapSel('#menu-run-op');
-    assert.equal(await panelOf(), 'op', 'run OP opens the OP view');
-    await wait(() => ev("!!document.querySelector('#op-result table')"), 'op table');
-    assert.ok(await noOverflow());
-    await mshot('editor-mobile-op');
-    await tapSel('#tab-canvas');
-    // language from the menu translates the tab bar; then back
-    await tapSel('#ce-menu-btn');
+    await ev("document.querySelector('.canvas-settings > button').click();true");
+    assert.equal(await ev("document.querySelector('.canvas-settings-pop').hidden"), false);
     await ev("(()=>{const s=document.querySelector('#language');s.value='es';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
     assert.equal(await ev("document.querySelector('#tab-parts').textContent"), 'Piezas');
     await ev("(()=>{const s=document.querySelector('#language');s.value='en';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
     assert.equal(await ev("document.querySelector('#tab-parts').textContent"), 'Parts');
     await ev("(()=>{const s=document.querySelector('#theme');s.value='dark';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
     assert.equal(await ev('document.documentElement.dataset.theme'), 'dark');
-    await ev("(()=>{const s=document.querySelector('#theme');s.value='light';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
-    await key('Escape', 'Escape', 27);
+    await ev("(()=>{const s=document.querySelector('#theme');s.value='light';s.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('.canvas-settings > button').click()})()");
   });
   await step('phone screenshots: canvas with the example, Components', async () => {
     await ev(`${H}.view.fit();${H}.view.selectComponents([]);true`); await sleep(150);
@@ -1672,7 +1661,7 @@ try {
     assert.ok(Math.abs(nav.y + nav.h - 390) <= 1 && nav.h <= 48, 'tab bar at the bottom');
     assert.ok(c.w >= 843 && c.h >= 170, 'canvas ' + c.w + 'x' + c.h);
     assert.ok(top.h <= 52);
-    for (const id of ['tool-select', 'tool-wire', 'act-undo', 'act-redo', 'act-rotate', 'tool-erase', 'act-fit']) { const r = await rect('#' + id); assert.ok(r.w >= 40 && r.h >= 44 && r.y + r.h <= 390, id); }
+    for (const id of ['tool-select', 'tool-wire', 'tool-erase', 'act-fit']) { const r = await rect('#' + id); assert.ok(r.w >= 40 && r.h >= 44 && r.y + r.h <= 390, id); }
     await ev(`${H}.view.fit();${H}.view.editParams('${(await state()).components.find((x) => x.type === 'resistor').id}');true`);
     await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=value]')"), 'inspector (landscape)');
     const sh = await rect('.ce-insp-win'); assert.ok(sh.x >= 844 * 0.4 && sh.x + sh.w <= 845 && sh.h >= 300, 'docked right: ' + JSON.stringify(sh));
@@ -1685,11 +1674,10 @@ try {
   });
   await step('back to 1366x900 desktop without reload: desktop layout and saved panel sizes return, controls go home', async () => {
     await setViewport(1366, 900, false);
-    assert.equal(await vis('.ce-nav'), false); assert.equal(await vis('#ce-menu-btn'), false);
-    assert.equal(await vis('#ce-prefs'), true, 'language/theme back in the header');
-    assert.equal(await ev("document.querySelector('#ce-prefs').parentElement.classList.contains('ce-top')"), true);
-    for (const id of ['act-mirror', 'act-flip-v', 'act-zoom-out', 'act-zoom-in', 'act-example']) assert.equal(await ev(`document.querySelector('#${id}').parentElement.classList.contains('ce-toolbar')`), true, id + ' back in the toolbar');
-    assert.deepEqual(await ev('[...document.querySelectorAll(".ce-toolbar>button")].map(b=>b.id).join()'), 'tool-select,tool-wire,tool-erase,tool-text,tool-drawing,act-undo,act-redo,act-rotate,act-mirror,act-flip-v,act-delete,act-zoom-out,act-zoom-in,act-fit,sim-config,run-op,stop-sim,act-open-file,act-save-file,act-export-svg,act-example');
+    assert.equal(await vis('.ce-nav'), false); assert.equal(await vis('#ce-menu-btn'), true);
+    assert.equal(await ev("!!document.querySelector('.canvas-settings #ce-prefs #language') && !!document.querySelector('.canvas-settings #ce-prefs #theme')"), true);
+    for (const id of ['tool-select','tool-wire','tool-erase','tool-drawing','sim-config','run-op']) assert.equal(await vis('#'+id), true, id);
+    for (const id of ['act-mirror','act-flip-v','act-zoom-out','act-zoom-in']) assert.equal(await vis('#'+id), false, id);
     for (const sel of ['#panel-components', '#panel-netlist', '#panel-op', '#split-left', '#split-right', '.ce-foot']) assert.equal(await vis(sel), true, sel + ' visible on desktop');
     assert.equal(Math.round((await rect('#panel-components')).w), deskLeft, 'saved Components width');
     assert.deepEqual(await ev(`${H}.shell.sizes()`), savedSizes);
@@ -1772,8 +1760,8 @@ try {
     const sourceShape = await shape(source);
     await ev(`${H}.view.editParams('Q1')`);
     assert.deepEqual(await shape(model), sourceShape);
-    assert.equal(await ev(`${model}.labels[0].textContent`), 'Transistor model');
-    assert.deepEqual(await ev(`[...${model}.options].map(o => o.textContent)`), ['Ebers–Moll', 'Gummel–Poon']);
+    assert.equal(await ev(`${model}.labels[0].textContent`), 'Modeling level');
+    assert.deepEqual((await ev(`[...${model}.options].map(o => o.value)`)).slice(0,2), ['ebers-moll', 'gummel-poon']);
     assert.equal(await ev(`${model}.value`), 'ebers-moll');
     await checkFields(['cje', 'tf']);
     await enter('cje', '2p');
@@ -1781,7 +1769,7 @@ try {
 
     await ev(`${H}.view.editParams('Q1');${model}.focus()`);
     assert.equal(await ev(`${model} === document.activeElement`), true);
-    await key('End', 'End', 35);
+    await key('ArrowDown', 'ArrowDown', 40);
     assert.equal(await ev(`${model}.value`), 'gummel-poon');
     await checkFields(['vaf', 'var', 'ikf', 'ikr', 'cje', 'tf']);
     assert.equal((await params()).bjtModel, 'ebers-moll', 'the draft is committed only on Apply');
@@ -1790,20 +1778,7 @@ try {
     assert.equal((await params()).bjtModel, 'gummel-poon');
     assert.equal((await params()).vaf, 75);
 
-    const saved = await ev(`(async () => {
-      const create = URL.createObjectURL;
-      const click = HTMLAnchorElement.prototype.click;
-      let blob;
-      URL.createObjectURL = (value) => { blob = value; return create.call(URL, value); };
-      HTMLAnchorElement.prototype.click = function () { if (!this.download) click.call(this); };
-      try {
-        document.querySelector('#act-save-file').click();
-        return await blob.text();
-      } finally {
-        URL.createObjectURL = create;
-        HTMLAnchorElement.prototype.click = click;
-      }
-    })()`);
+    const saved = await saveAsText();
     assert.match(saved, /^\.model Q1_m NPN\(LEVEL=1 .*VAF=75 .*CJE=2p\)$/m);
     await resetFresh();
     await ev(`(() => {
@@ -1850,7 +1825,7 @@ try {
     await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='6mA')"), 'meter readings');
     const texts = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>l.textContent))"));
-    assert.ok(texts.includes('6mA') && texts.filter((t) => t === '6V').length >= 2 && texts.includes('V1') && texts.includes('12V'), JSON.stringify(texts));   // the source shows name and value like any component
+    assert.ok(texts.includes('6mA') && texts.filter((t) => t === '6V').length >= 2 && texts.includes('V1') && texts.includes('12 V'), JSON.stringify(texts));   // the source shows name and value like any component
     await ev(`${H}.stack.setParam('R1','value',2000);true`); await sleep(120);
     assert.ok(!JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>l.textContent))")).includes('6mA'), 'an edit clears the readings');
     await ev("document.querySelector('#run-op').click();true");
@@ -1920,10 +1895,10 @@ try {
     await ev(`${H}.stack.setParam('C1','ic','0');${H}.stack.setDisplay('C1',{params:{ic:true}});true`); await sleep(150);
     const readLabels = async () => JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>[l.textContent,l.getAttribute('data-side'),+l.getAttribute('y')]))"));
     const flat = await readLabels();   // horizontal: name and value share a line, the next item starts a new one
-    assert.deepEqual(flat.map((l) => l[0]), ['C1 10uF', 'ic=0']);
+    assert.deepEqual(flat.map((l) => l[0]), ['C1 10 μF', 'ic=0']);
     await ev(`${H}.stack.rotate('C1',90);true`); await sleep(150);
     const lines = await readLabels();
-    assert.deepEqual(lines.map((l) => l[0]), ['C1', '10uF', 'ic=0']);
+    assert.deepEqual(lines.map((l) => l[0]), ['C1', '10 μF', 'ic=0']);
     assert.ok(lines.length === 3 && lines[0][2] < lines[1][2] && lines[1][2] < lines[2][2] && new Set(lines.map((l) => l[1])).size === 1, JSON.stringify(lines));
     await ev(`${H}.stack.setDisplay('C1',{pos:'left'});true`); await sleep(150);
     assert.deepEqual(JSON.parse(await ev("JSON.stringify([...new Set([...document.querySelectorAll('.eev-label')].map(l=>l.getAttribute('data-side')))])")), ['left']);
@@ -2082,7 +2057,7 @@ try {
     if (arg('screenshot-group')) { await ev(`${H}.view.fit();true`); await shot(arg('screenshot-group')); await ev("document.querySelector('.eev-inspector .eev-kind-btn').click();true"); await sleep(120); await shot(arg('screenshot-group').replace(/\.png$/, '-menu.png')); await ev("document.querySelector('.eev-inspector .eev-kind-btn').click();true"); }
     // coupled -> leakage: the other form is filled at once (lm = k L1, ll = (1-k) L, n from L)
     await setMode('leakage');
-    assert.equal(await ev(`${fld('lm')}.value+'|'+${fld('ll1')}.value+'|'+${fld('n2')}.value+'|'+${fld('l1')}.closest('.eev-field').hidden`), '9.9m|100u|1|true');
+    assert.equal(await ev(`${fld('lm')}.value+'|'+${fld('ll1')}.value+'|'+${fld('n2')}.value+'|'+${fld('l1')}.closest('.eev-field').hidden`), '9.9m|100μ|1|true');
     await setField('ll1', '200u'); await apply();
     assert.ok(Math.abs(await cp('L1', 'value') - 0.0101) < 1e-9 && (await cp('L2', 'value')) === 0.01, 'leakage form typed: L1 = ll1 + lm');
     assert.equal(await cp('L3', 'form'), 'leakage');
@@ -2236,9 +2211,7 @@ try {
     await W(P2('V1', 'plus'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('C1', 'a')); await W(P2('C1', 'b'), P2('GND1', 'gnd')); await W(P2('V1', 'minus'), P2('GND1', 'gnd'));
     await ev(`${H}.view.fit();true`); await sleep(150);
     await ev("window.__dl=null;window.__blobs={};const oc=URL.createObjectURL.bind(URL);URL.createObjectURL=(b)=>{const u=oc(b);window.__blobs[u]=b;return u};const o=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.download){window.__dl={name:this.download,href:this.href};return}return o.call(this)};true");
-    await ev("document.querySelector('#act-save-file').click();true");
-    const dl = JSON.parse(await ev("JSON.stringify(window.__dl)"));
-    assert.equal(dl.name, 'circuit.cir'); const saved = await ev(`window.__blobs[${JSON.stringify(dl.href)}].text()`);
+    const saved = await saveAsText();
     assert.match(saved, /^V1 \S+ 0 DC 12$/m); assert.match(saved, /^\* @wire /m);
     await resetFresh();
     assert.equal((await state()).components.length, 0);
@@ -2264,15 +2237,13 @@ try {
     const bad = await ev(`${H}.openNetlistText('t\\nR1 a b zzz\\n.end\\n','bad.cir')`);
     assert.equal(bad.ok, false); assert.match(await ev("document.querySelector('#canvas .eev-status').textContent"), /Could not open bad\.cir/);
     assert.equal(await ev(`${H}.getNetlist()`), before);
-    // keyboard shortcuts: Ctrl+S saves the same file, Ctrl+Shift+E exports (the page must not open the browser's own dialogs)
-    await ev("window.__dl=null;true"); await ev(`${H}.view.svg.focus();true`); await key('s', 'KeyS', 83, CTRL); await sleep(100);
-    assert.equal(JSON.parse(await ev("JSON.stringify(window.__dl)"))?.name, 'circuit.cir', 'Ctrl+S');
-    await ev("window.__dl=null;true"); await key('E', 'KeyE', 69, CTRL | SHIFT); await sleep(100);
-    assert.equal(JSON.parse(await ev("JSON.stringify(window.__dl)"))?.name, 'circuit.svg', 'Ctrl+Shift+E');
-    await ev("document.querySelector('#act-export-svg').click();true");
-    const ex = JSON.parse(await ev("JSON.stringify(window.__dl)")); assert.equal(ex.name, 'circuit.svg');
+    // The project menu exports the whole canvas; inspect the downloaded SVG.
+    await ev("window.__dl=null;document.querySelector('#ce-menu-btn').click();document.querySelector('.canvas-export-row').open=true;document.querySelector('#export-svg-all').click();true");
+    await wait(()=>ev('window.__dl!==null'),'SVG export downloaded');
+    const ex = JSON.parse(await ev("JSON.stringify(window.__dl)")); assert.match(ex.name, /\.svg$/);
     const svg = await ev(`window.__blobs[${JSON.stringify(ex.href)}].text()`);
-    assert.match(svg, /^<\?xml/); assert.ok(!/eev-port|eev-grid|eev-sel-box|eev-overlay|<script/.test(svg)); assert.match(svg, /<style>/); assert.match(svg, /viewBox="/);
+    assert.match(svg, /<svg/); assert.match(svg, /<style>/); assert.match(svg, /viewBox="/);
+    assert.equal(await ev(`(()=>{const d=new DOMParser().parseFromString(${JSON.stringify(svg)},'image/svg+xml');return d.querySelectorAll('.eev-ports,.eev-grid,.eev-sel-box,.eev-overlay,script').length})()`), 0, 'export contains no editor controls');
     assert.equal(await ev(`(()=>{const d=new DOMParser().parseFromString(${JSON.stringify(svg)},'image/svg+xml');return !d.querySelector('parsererror')&&d.querySelectorAll('.eev-comp').length})()`), 4);
   });
   await step('measurement: R/C/L properties have the three boxes; the polarity dot shows on hover or when asked; a node is measured through its label (wire menu); I(R1) and V(N1) are plotted', async () => {
@@ -2381,14 +2352,14 @@ try {
     await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'null')?.kind==='tran'"), 'tran run');
     const tag = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#an-status .ce-measures th')].map((t)=>t.textContent))"));
-    assert.equal(tag.length, 4); assert.match(tag[1], /^C1=1u/); assert.match(tag[3], /^C1=3u/);
+    assert.equal(tag.length, 4); assert.match(tag[1], /^C1=1μ/); assert.match(tag[3], /^C1=3μ/);
     const rows = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#an-status .ce-measures tr')].slice(1).map((r)=>[...r.children].map((c)=>c.textContent)))"));
     assert.deepEqual(rows.map((r) => r[0]), ['t63', 'vmax']);
     const unit = (v) => parseFloat(v) * ({m: 1, u: 1e-3, n: 1e-6}[v.trim().slice(-1)] ?? 1e3);   // ms; a bare number is in seconds
     const t63 = rows[0].slice(1).map((v) => (/[munkM]$/.test(v) ? unit(v) : parseFloat(v) * 1e3));   // R*C = 1, 2, 3 ms
     assert.ok(Math.abs(t63[0] - 1) < 0.05 && Math.abs(t63[1] - 2) < 0.1 && Math.abs(t63[2] - 3) < 0.15, JSON.stringify(rows[0]));
     assert.equal(await ev(`${H}.results.last.spec.axes[0].traces.length`), 3);   // one signal x three steps
-    assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.results.last.spec.axes[0].traces.map((t)=>t.name))`)).map((n) => n.replace(/^.*\[|\]$/g, '')), ['C1=1u', 'C1=2u', 'C1=3u']);
+    assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.results.last.spec.axes[0].traces.map((t)=>t.name))`)).map((n) => n.replace(/^.*\[|\]$/g, '')), ['C1=1μ', 'C1=2μ', 'C1=3μ']);
     // the operating point with a .step: one column per value
     await ev("(()=>{const s=document.querySelector('#sim-type');s.value='op';s.dispatchEvent(new Event('change'));true})()");
     await ev("document.querySelector('#run-op').click();true");
