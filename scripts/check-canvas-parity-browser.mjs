@@ -33,16 +33,23 @@ const probe = http.createServer();
 const debugPort = await listen(probe);
 await new Promise((resolve) => probe.close(resolve));
 const profile = await mkdtemp(join(tmpdir(), 'eevl-parity-'));
-const chrome = spawn(process.env.CHROME || 'msedge', [
+const args = [
   '--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions',
   `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, 'about:blank',
-], {stdio: 'ignore'});
+];
+if (process.env.EEVL_CHROME_NO_SANDBOX === '1') args.unshift('--no-sandbox');
+const chrome = spawn(process.env.CHROME || (process.platform === 'win32' ? 'msedge' : '/usr/bin/google-chrome'), args, {stdio: 'ignore'});
+let chromeError;
+chrome.once('error', error => { chromeError = error; });
+const chromeClosed = new Promise(resolve => chrome.once('close', resolve));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const get = async (path) => (await fetch(`http://127.0.0.1:${debugPort}${path}`)).json();
 const runtimeErrors = [];
 async function wait(fn, label) {
   const end = Date.now() + 20000;
   while (Date.now() < end) {
+    if (chromeError) throw Error(`Could not start browser: ${chromeError.message}`);
+    if (chrome.exitCode !== null) throw Error(`Browser exited with code ${chrome.exitCode}`);
     try { const value = await fn(); if (value) return value; } catch {}
     await sleep(50);
   }
@@ -801,7 +808,7 @@ try {
 } finally {
   ws?.close();
   chrome.kill();
-  await new Promise((resolve) => chrome.once('close', resolve));
+  await chromeClosed;
   server.close();
   for (let attempt = 0; attempt < 5; attempt++) {
     try { await rm(profile, {recursive: true, force: true, maxRetries: 3, retryDelay: 250}); break; }

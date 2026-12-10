@@ -358,8 +358,8 @@ try {
     await focusEl('#split-right'); await key('Home', 'Home', 36);
     const rw = Math.round((await rect('#dock-right')).w);
     await ev("document.querySelector('#collapse-op').click();true");
-    await cdp('Page.reload'); await sleep(200);
-    await wait(() => ev("document.documentElement.dataset.ready==='1'"), 'page ready after reload');
+    await ev('window.__beforeReload=true'); await cdp('Page.reload');
+    await wait(() => ev("window.__beforeReload!==true && document.documentElement.dataset.ready==='1'"), 'page ready after reload');
     assert.equal(Math.round((await rect('#panel-components')).w), w);
     assert.equal(Math.round((await rect('#dock-right')).w), rw);
     assert.equal(await attr('#collapse-op', 'aria-expanded'), 'false');
@@ -367,14 +367,14 @@ try {
     assert.equal(Number(await attr('#split-left', 'aria-valuenow')), w);
     await ev("document.querySelector('#collapse-op').click();true");
     await ev("document.querySelector('#collapse-left').click();true");
-    await cdp('Page.reload'); await sleep(200);
-    await wait(() => ev("document.documentElement.dataset.ready==='1'"), 'page ready after reload 2');
+    await ev('window.__beforeReload=true'); await cdp('Page.reload');
+    await wait(() => ev("window.__beforeReload!==true && document.documentElement.dataset.ready==='1'"), 'page ready after reload 2');
     assert.equal(Math.round((await rect('#panel-components')).w), 44, 'collapsed Components rail persists');
     await ev("document.querySelector('#collapse-left').click();true");
     // damaged storage falls back to defaults without errors
     await ev("localStorage.setItem('eevl-circuit-editor-layout','{broken');true");
-    await cdp('Page.reload'); await sleep(200);
-    await wait(() => ev("document.documentElement.dataset.ready==='1'"), 'page ready after bad storage');
+    await ev('window.__beforeReload=true'); await cdp('Page.reload');
+    await wait(() => ev("window.__beforeReload!==true && document.documentElement.dataset.ready==='1'"), 'page ready after bad storage');
     assert.equal(Math.round((await rect('#panel-components')).w), 248);
   });
   await step('shell: narrow width (600px) switches to the phone layout: tab bar, one view at a time, splitters hidden, no horizontal overflow', async () => {
@@ -533,8 +533,11 @@ try {
     await mouse('mouseMoved', await portClient('V1', 'plus'), {buttons: 0});
     assert.equal(await ev("document.querySelectorAll('.eev-port.eev-wired').length") >= 1, true);
     await wireTool();
-    assert.equal(await ev("document.querySelectorAll('.eev-port').length"), total - conn, 'connected pins stay hidden until hovered');
-    await selectTool();
+    try {
+      assert.equal(await ev("document.querySelectorAll('.eev-port').length"), total - conn, 'connected pins stay hidden until hovered');
+    } finally {
+      await selectTool();
+    }
   });
   await step('segment drag keeps 90 degrees and attachments, is one undo entry; Ctrl+Z restores', async () => {
     const id = wBase, before = await wpts(id), st0 = await state(), depth = await ev(`${H}.stack.undoDepth`);
