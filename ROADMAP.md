@@ -4,8 +4,9 @@ Planejamento incremental; estado revisto em 07/12/2026. Para contratos implement
 [ARCHITECTURE.md](ARCHITECTURE.md) e [docs/API.md](docs/API.md). Propostas não são
 funcionalidades prontas. Não criar módulos vazios nem implementar infraestrutura sem
 consumidor ou testes. A [PR #27](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/27)
-é uma proposta de linguagem em rascunho, ainda não integrada e que precisa ser
-harmonizada com [docs/LANGUAGE.md](docs/LANGUAGE.md).
+atualiza a proposta de linguagem em [docs/MODELING-LANGUAGE.md](docs/MODELING-LANGUAGE.md) e
+[docs/NETLIST-GENERALIZADA.md](docs/NETLIST-GENERALIZADA.md); ainda é proposta, em revisão, e
+[docs/LANGUAGE.md](docs/LANGUAGE.md) aponta para ela.
 
 ## Estado verificado
 
@@ -359,7 +360,7 @@ geração de modelos reduzidos, comparação entre modelos e automação reprodu
 - Modelos reduzidos de perdas gerados a partir de caracterização SPICE podem extrapolar mal;
   o Fast Sim deve detectar ou sinalizar uso fora da faixa validada e preservar a referência
   ao modelo/dados usados na extração.
-- PR #27 e a documentação conceitual atual divergem da proposta mais recente; rever antes
+- A proposta atualizada da PR #27 deve ser revista contra a PR #190 (front-end textual) antes
   de incorporar. Nada disso autoriza executar código arbitrário do usuário.
 
 Continuidade dos medidores, fontes controladas por sinal e demais etapas: [docs/METERS-CONTROLLED-SOURCES-HANDOFF.md](docs/METERS-CONTROLLED-SOURCES-HANDOFF.md).
