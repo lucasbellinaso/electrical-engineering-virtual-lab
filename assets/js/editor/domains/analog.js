@@ -10,7 +10,7 @@ import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1
 import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1.183';
 import {blockDescriptorSpecs, blockCard, blockExtraLines} from './analog-blocks.js?v=1.1.183';
 import {sequentialDescriptorSpecs, sequentialLines} from './analog-sequential.js?v=1.1.183';
-import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, isSignalName, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams} from '../meter-symbols.js?v=1.1.183';
+import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, isSignalName, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams, AMMETER_STYLES, AMMETER_PARAM_STYLES, ammeterSymbol, ammeterTraits, validateAmmeterParams} from '../meter-symbols.js?v=1.1.183';
 
 export const ANALOG_DOMAIN_ID='analog';
 /** Grade de simbolos do spice-ts (px). Todos os pinos dos simbolos caem em multiplos de SNAP_GRID. */
@@ -231,6 +231,10 @@ const NODE_NAME_PATTERN='^[A-Za-z0-9_.$:-]{1,64}$';
 function analogMeterPorts(params){
   return voltmeterSymbol(params??{}).pins.map(q=>({id:q.id,kind:'electrical',domain:ANALOG_DOMAIN_ID,label:q.id==='p'?'+':q.id==='n'?'-':'out',side:q.side??'l',offset:{x:q.x,y:q.y}}));
 }
+/** Ports of the ammeter (shared geometry of meter-symbols.js): p (the current enters), n (it leaves), out (signal node, 1 V per A) when the style has one. */
+function analogAmmeterPorts(params){
+  return ammeterSymbol(params??{}).pins.map(q=>({id:q.id,kind:'electrical',domain:ANALOG_DOMAIN_ID,label:q.id==='p'?'+':q.id==='n'?'-':'out',side:q.side??'l',offset:{x:q.x,y:q.y}}));
+}
 function descriptor(d){
   // `portsFor(params)` (Math functions / Logic blocks): ports that depend on parameters; `ports` is then the list for the default parameters.
   const ports=Object.freeze(d.ports.map(p=>Object.freeze({...p,offset:Object.freeze({...p.offset})})));
@@ -337,9 +341,17 @@ const SIMULATABLE=[
       signHeight:num({unit:'px',min:SIGN_HEIGHT.min,max:SIGN_HEIGHT.max,step:SIGN_HEIGHT.step,default:SIGN_HEIGHT.default,since:true,when:{symbolStyle:VOLTMETER_PARAM_STYLES.signHeight}}),
       signGap:num({unit:'px',min:SIGN_GAP.min,max:SIGN_GAP.max,step:SIGN_GAP.step,default:SIGN_GAP.default,since:true,when:{symbolStyle:VOLTMETER_PARAM_STYLES.signGap}})},
     check:(params)=>validateVoltmeterParams(params),fixedLabel:true,solver:sim(['dc','ac','tran'])}),
+  // Amperimetro unico (docs/SHARED-COMPONENTS.md, 3.4): fonte de 0 V `VAM<nome> p n DC 0` (a corrente entra em p e sai por n). O estilo
+  // (`symbolStyle`: circle | arrow | hall) e a geometria vem de editor/meter-symbols.js (compartilhado com o Fast Sim); portas p, n e out (sinal).
+  // Com saida (circle + output, hall) ou nome (arrow, hall com nome) sai tambem `H<nome>_o <sinal> 0 <nome> 1`: transresistencia de 1 ohm,
+  // o no do sinal vale 1 V por A da corrente medida (fonte ideal: nao carrega o circuito).
   descriptor({id:'ammeter',nameKey:'editor.analog.ammeter',name:'Ammeter',netlist:{kind:'card',prefix:'VAM',letter:'V',meter:'amp',tag:true},
-    ports:[port('plus','+','l',0,10),port('minus','-','r',60,10)],center:{x:30,y:10},
-    symbol:{renderer:'meter',letter:'A',width:60,height:20,horizontal:true},parameterSchema:{},fixedLabel:true,solver:sim(['dc','ac','tran'])}),
+    ports:analogAmmeterPorts({}),portsFor:analogAmmeterPorts,center:{x:20,y:10},
+    symbol:{renderer:'ammeter',width:40,height:20},layoutParams:['symbolStyle','output','name'],
+    parameterSchema:{symbolStyle:{type:'enum',values:AMMETER_STYLES,default:AMMETER_STYLES[0],since:true},
+      output:bool({when:{symbolStyle:AMMETER_PARAM_STYLES.output}}),
+      name:{type:'string',default:'',optional:true,since:true,validate:(s)=>s===''||isSignalName(s),unique:true,when:{symbolStyle:AMMETER_PARAM_STYLES.name}}},   // optional for hall; the arrow requires it (check)
+    check:(params)=>validateAmmeterParams(params),fixedLabel:true,solver:sim(['dc','ac','tran'])}),
   // Fontes dependentes lineares (losango): VCVS `E<nome> o+ o- c+ c- ganho` e VCCS `G<nome> o+ o- c+ c- gm` (a corrente gm*V(c+,c-) flui de o+ para o- DENTRO da fonte).
   // O cartao E de 4 nos nao se confunde com o amp-op (`E out 0 inp inn`): `* @kind` guarda o tipo mesmo quando o 2o no e o terra.
   descriptor({id:'vcvs',nameKey:'editor.analog.vcvs',name:'Voltage-controlled voltage source',netlist:{kind:'card',prefix:'E',letter:'E',ctrl:true,tag:true},
@@ -695,6 +707,7 @@ export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
   if(d.netlist.subckt)return sequentialLines(typeId,name,nodes,v);   // Latch / Flip-flop: X card + the generated .subckt text (written once)
   if(d.netlist.block)return [blockCard(typeId,name,nodes,v),...blockExtraLines(typeId,name,v)];   // Integrator y0: `.ic` on its state node
   if(d.id==='voltmeter')return voltmeterLines(name,nodes,v);
+  if(d.id==='ammeter')return ammeterLines(name,nodes,v);
   const head=d.netlist.groundMinus?`${name} ${nodes[0]} 0`:`${name} ${nodes.join(' ')}`;
   switch(d.netlist.letter){
     case 'R':if(d.netlist.meter)return [`${head} ${f(METER_RESISTANCE)}`];return [`${head} ${f(v.value)}`];
@@ -760,6 +773,20 @@ function voltmeterLines(name,nodes,v){
 }
 /** Name of the signal card of voltmeter `name` (E + name + `_o`): read back by the netlist parser. */
 export const voltmeterSignalCard=(name)=>`E${name}_o`;
+/**
+ * Cards of an ammeter: the 0 V source `VAM<nome> p n DC 0` (its branch current is the reading: it enters p and leaves through n) and, when the
+ * meter gives a signal (circle + output, hall, arrow), `H<nome>_o <sinal> 0 VAM<nome> 1`: an ideal CCVS of 1 ohm whose output node carries the
+ * measured current as 1 V per A (the `out` node, or the node named after the signal for a named arrow / hall). The signal node is a signal,
+ * not a power node: the source is ideal and nothing loads the circuit.
+ */
+function ammeterLines(name,nodes,v){
+  const t=ammeterTraits(v),out=[`${name} ${nodes[0]} ${nodes[1]} DC 0`];
+  const signal=t.named?v.name:t.output?nodes[2]:null;
+  if(signal)out.push(`${ammeterSignalCard(name)} ${signal} 0 ${name} 1`);
+  return out;
+}
+/** Name of the signal card of ammeter `name` (H + name + `_o`): read back by the netlist parser and by meter-signals.js. */
+export const ammeterSignalCard=(name)=>`H${name}_o`;
 // Parametros de capacitancia do modelo: so entram no `.model` quando diferem do padrao (netlists antigas ficam iguais).
 const DIODE_EXTRA=Object.freeze([['CJO','cjo',0],['VJ','vj',1],['M','m',0.5],['TT','tt',0],['BV','bv',0],['IBV','ibv',1e-3]]);
 const MOS_EXTRA=Object.freeze([['CGS','cgs',0],['CGD','cgd',0]]);
@@ -890,18 +917,35 @@ function buildDocumentNetlist(doc,title,opts={}){
   const label=new Map(),reserved=new Set();
   const order=new Map(comps.map((c,i)=>[c.id,i]));
   for(const c of comps)if(BY_ID.get(c.type)?.netlist?.kind==='label'&&typeof c.params?.name==='string')reserved.add(c.params.name.toLowerCase()); // floating labels too: auto names never collide
-  // signals of named voltmeters (styles name / signs): their name is a node of the netlist (the E card of the meter drives it), so it must be
-  // unique among the signals and must not be a net label name; automatic node names never take it
-  const signalNames=new Map();
+  // Named meters (voltmeter name / signs, ammeter arrow / named hall) act as automatic net labels: their signal name is a node of the netlist
+  // (the E / H card of the meter drives it) and every net label with that name (without case, as the labels) is that node, so another component
+  // is drawn connected to the signal through a label of the meter's name; a named Hall's `out` net is that node too. Collisions are errors:
+  // two meters with one name, a name equal to a component id, the signal's net with a label of another name, on ground, or on the meter's own
+  // measured pins. Automatic node names never take a signal name.
+  const signalNames=new Map(),meterNet=new Map();
+  const ids=new Map(comps.map(c=>[c.id.toLowerCase(),c.id]));
+  const ERR=(c,m)=>new NetlistError('duplicate-signal',`Componente ${c.id}: ${m}`,c.id);
   for(const c of comps){
-    if(c.type!=='voltmeter'||!voltmeterTraits(c.params).named||typeof c.params.name!=='string'||!c.params.name)continue;
-    const k=c.params.name.toLowerCase();
-    if(signalNames.has(k))throw new NetlistError('duplicate-signal',`Componente ${c.id}: o sinal "${c.params.name}" ja e o nome do medidor ${signalNames.get(k)}; cada sinal precisa de um nome proprio.`,c.id);
-    if(reserved.has(k))throw new NetlistError('duplicate-signal',`Componente ${c.id}: o sinal "${c.params.name}" tem o nome de um rotulo de rede; escolha outro nome.`,c.id);
+    if(!((c.type==='voltmeter'&&voltmeterTraits(c.params).named)||(c.type==='ammeter'&&ammeterTraits(c.params).named))||typeof c.params.name!=='string'||!c.params.name)continue;
+    const name=c.params.name,k=name.toLowerCase();
+    if(signalNames.has(k))throw ERR(c,`o sinal "${name}" ja e o nome do medidor ${signalNames.get(k)}; cada sinal precisa de um nome proprio.`);
+    if(ids.has(k))throw ERR(c,`o sinal "${name}" tem o nome do componente ${ids.get(k)}; escolha outro nome.`);
     signalNames.set(k,c.id);
+    const own=c.type==='ammeter'?netIndex.get(c.id+'\u0000out'):undefined;
+    const reach=new Set(nets.filter(n=>n.labels?.some(l=>l.name.toLowerCase()===k)));
+    if(own)reach.add(own);
+    for(const n of reach){
+      const other=(n.labels??[]).find(l=>l.name.toLowerCase()!==k);
+      if(other)throw ERR(c,`o sinal "${name}" do medidor esta numa rede com o rotulo "${other.name}"; use o mesmo nome ou retire o rotulo.`);
+      if(groundNets.has(n))throw ERR(c,`o sinal "${name}" do medidor esta ligado a terra.`);
+      if(n.ports.some(p=>p.componentId===c.id&&p.portId!=='out'))throw ERR(c,`o sinal "${name}" do medidor esta ligado aos proprios terminais de medicao.`);
+      if(meterNet.has(n))throw ERR(c,`o sinal "${name}" do medidor esta na mesma rede do sinal do medidor ${meterNet.get(n).id}.`);
+      meterNet.set(n,c);
+    }
   }
   for(const k of signalNames.keys())reserved.add(k);
   for(const n of nets){
+    if(meterNet.has(n)){label.set(n,meterNet.get(n).params.name);continue;}
     if(!n.labels?.length)continue;
     const ls=[...n.labels].sort((a,b)=>order.get(a.componentId)-order.get(b.componentId));
     const distinct=[...new Set(ls.map(l=>l.name.toLowerCase()))];

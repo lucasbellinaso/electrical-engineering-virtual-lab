@@ -208,10 +208,6 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .eev-comp,.eev-wire{color:var(--ink)}
 .eev-comp g,.eev-comp>g{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .eev-comp .eev-polarity{opacity:0;fill:currentColor;stroke:none}.eev-comp .eev-polarity[data-on="1"],.eev-comp.eev-hovered .eev-polarity{opacity:1}
-.eev-comp .eev-meter-plus{stroke:#c62828}
-.eev-comp .eev-meter-sign{fill:#c62828}
-[data-theme=dark] .eev-comp .eev-meter-plus{stroke:#ff6b6b}
-[data-theme=dark] .eev-comp .eev-meter-sign{fill:#ff6b6b}
 .eev-comp image{opacity:1}
 [data-theme=dark] .eev-comp image{filter:invert(1) hue-rotate(180deg)}
 .eev-wire{stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}

@@ -40,7 +40,7 @@ export function canvasSvg(view, {selection = false, margin = 20, area = null} = 
   clone.setAttribute('width', String(Math.ceil(width * 1.5)));
   clone.setAttribute('height', String(Math.ceil(height * 1.5)));
   const style = document.createElementNS(NS, 'style');
-  style.textContent = '.eev-comp,.eev-wire{color:#1b2a3a}.eev-comp g{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.eev-wire{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}.eev-junction{fill:#1b2a3a}.eev-label{font:11px "Segoe UI",Arial,sans-serif;fill:#1b2a3a}.eev-note-text{font-family:"Segoe UI",Arial,sans-serif}.eev-comp .eev-meter-plus{stroke:#c62828}.eev-comp .eev-meter-sign{fill:#c62828}';
+  style.textContent = '.eev-comp,.eev-wire{color:#1b2a3a}.eev-comp g{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.eev-wire{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}.eev-junction{fill:#1b2a3a}.eev-label{font:11px "Segoe UI",Arial,sans-serif;fill:#1b2a3a}.eev-note-text{font-family:"Segoe UI",Arial,sans-serif}';
   const background = document.createElementNS(NS, 'rect');
   for (const [key, value] of Object.entries({x, y, width, height, fill: '#ffffff'})) background.setAttribute(key, String(value));
   if (area) clone.prepend(style); else clone.prepend(style, background);

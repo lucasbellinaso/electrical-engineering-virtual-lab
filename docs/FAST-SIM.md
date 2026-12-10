@@ -165,23 +165,22 @@ era o que `mux`, `demux` e `script` desenhavam). A conexão de submodelo é um s
 | `diode_curve` | e: `a`,`k` | `Is`, `n`, `Vt`, `range`, `segments`, `gmin` (Shockley amostrado em PWL) |
 | `sat_inductor` | e: `p`,`n` | `mode` (`simple`\|`table`\|`fn`), `Lunsat`, `Lsat`, `Isat`; `i`, `lambda` (tabela (i, λ)); `fn`, `range`, `n`; `i0`, `rpar` |
 | `nl_capacitor` | e: `p`,`n` | `mode` (`table`\|`fn`), `v`, `q` (tabela (v, q)), `fn`, `range`, `n`, `v0`, `rser` |
-| `voltmeter` | e: `p`,`n`; out: `v` | — (desenho: `name`, `symbolStyle`, `signHeight`, `signGap`, `output`, ignorados pelo motor) |
-| `vprobe` | e: `p`; out: `v` | — (tensão `p`–terra; mesmos parâmetros de desenho) |
+| `voltmeter` | e: `p`,`n`; out: `v` (com `grounded=1`: e: `p`; out: `v`) | `grounded` (0: V(p)−V(n); 1: V(p), sem a porta `n`); desenho: `name`, `symbolStyle`, `signHeight`, `signGap`, `output`, ignorados pelo motor |
 
-No editor os dois são **um** componente, `voltmeter`, com `symbolStyle` (círculo, amplificador, nome, sinais) e `grounded`
+No editor é o mesmo componente, `voltmeter`, com `symbolStyle` (círculo, amplificador, nome, sinais) e `grounded`
 (ver [SHARED-COMPONENTS.md](SHARED-COMPONENTS.md#voltímetro-compartilhado-implementado)): `normalizeComponent` o entrega ao
-motor como `vprobe` (em relação à terra: `circle` aterrado, `name`) ou `voltmeter` (diferencial: `circle`, `amplifier`, `signs`).
+motor como `voltmeter` com `grounded=1` (em relação à terra: `circle` aterrado, `name`) ou sem ele (diferencial: `circle`, `amplifier`, `signs`).
 A saída `v` do `circle` é opcional (`output`, padrão desligado; o `amplifier` tem sempre saída) e é um **sinal** (no EEVL Spice a
 saída é uma tensão de nó); sem saída a leitura continua registrada como `<id>`. Os tipos `name` e `signs` não têm pino de sinal: agem
 como rótulo remoto. A leitura é registrada com o `name` e publicada sob ele: todo rótulo (`label`) com esse nome recebe o sinal
 (`toNetlist` dá à rede desses rótulos o nome do medidor; `attachNamedMeters` em `model.js`). No texto a rede tem o próprio nome
-(`VM1 = vprobe(p=n2, v=vmid, name='vmid', symbolStyle='name')`, `u=vmid` no consumidor; numa netlist o `v=` pode ser omitido) e o
+(`VM1 = voltmeter(p=n2, v=vmid, grounded=1, name='vmid', symbolStyle='name')`, `u=vmid` no consumidor; numa netlist o `v=` pode ser omitido) e o
 diagrama gerado do texto põe nos consumidores rótulos com esse nome. São erro, comparando nomes sem distinguir maiúsculas/minúsculas
 (como o Inspetor): dois voltímetros com o mesmo nome; nome igual ao id de um componente; rótulo ou rede cujo nome difere do sinal só em
 maiúsculas; o nome num rótulo de rede física ou de rede que já tem produtor de sinal; `v` de um medidor com nome ligado a outra rede.
 No texto, um `circle` com saída ligada e nada em `v` grava `output=1`, para que a ida e volta texto → diagrama preserve o pino. Não há
-mais o tipo `vprobe` no editor nem os quadros antigos do voltímetro: `vprobe` é só o sensor canônico do motor (texto, sondas de fio).
-| `ammeter` | e: `p`,`n`; out: `i` | — |
+tipo `vprobe` (nem no editor, nem no motor, nem no texto).
+| `ammeter` | e: `p`,`n`; out: `i` (opcional: livre = sem saída) | apresentação: `symbolStyle` (`circle`, `arrow`, `hall`), `name` (`arrow`, `hall`), `output=1` (círculo com saída e nada em `i`). Amperímetro compartilhado com o EEVL Spice ([SHARED-COMPONENTS.md](SHARED-COMPONENTS.md#amperímetro-compartilhado-implementado)): `i` é um sinal (a corrente de `p` para `n`, em A); `arrow` publica o sinal sob o nome (rótulo automático, sem pino); `hall` tem sempre o pino e, com nome, a rede do pino recebe o nome. No editor, o círculo só tem o pino `i` com `output` ligado. |
 | `mosfet` | e: `d`,`s`; in: `g`; th: `j` (opcional) | `Ron`, `Roff`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j`, `Tj0` (como o `igbt`, com `Vce0 = 0` e `rce = Ron`; mesmos `alphaR`, `kVce0`, `kVf`, `alphaE`, `Tref`) |
 | `thyristor` | e: `a`,`k`; in: `g` | `Ron`, `Roff`, `Vf`, `Ih` (corrente de manutenção) |
 | `dc_machine` | e: `a`,`b`; m: `shaft` | `Ra`, `La`, `k` (V·s/rad = N·m/A), `J`, `B`, `w0` |
@@ -602,7 +601,7 @@ logo o resultado é idêntico a dois filtros reais em paralelo (a resposta em re
 por baixo (o limite real `lower < upper` continua exigido). `x0` complexo e coeficientes complexos de `tf`/`dtf` não são suportados (parâmetros reais).
 
 **Sinais e nomes.** Sensores (`voltmeter`, `ammeter`, `speed_sensor`, `torque_sensor`, `temp_sensor`) são registrados como `<id>` e `<id>.<porta>` (`VM1`, `VM1.v`);
-motor/`dc_machine`/`pmsm`: `<id>.w` e `<id>.Te` (`pmsm`: também `<id>.theta`); `vprobe`: `<id>`/`<id>.v`; voltímetro com nome (tipos `name`, `signs`): também o `name`; IGBT/MOSFET: `<id>.Ploss` (sempre) e `<id>.Tj` (se `j` ligada); blocos `probe`: o `name`. No `post`, pontos e símbolos viram `_`
+motor/`dc_machine`/`pmsm`: `<id>.w` e `<id>.Te` (`pmsm`: também `<id>.theta`); voltímetro com nome (tipos `name`, `signs`) e amperímetro com nome (`arrow`, `hall` com nome): também o `name`; IGBT/MOSFET: `<id>.Ploss` (sempre) e `<id>.Tj` (se `j` ligada); blocos `probe`: o `name`. No `post`, pontos e símbolos viram `_`
 (`Q1.Tj` -> `Q1_Tj`), vetores de largura w viram matriz n×w, e `t` é o vetor de tempos. `runModel` devolve `figures` como mensagens `{type:'fig', ops, current}` da página.
 Convenções: `ammeter` p->n é fonte de tensão nula (corrente positiva de p a n); `torque_source`/`idc` injetam no nó `n`; fontes de tempo são avaliadas em `t+dt/2`.
 
@@ -688,7 +687,7 @@ Disposição como a do EEVL Scripts (`experiments/fast-sim/`), sobre a infraestr
 - Tamanhos e recolhimentos: `initDockShell` (`assets/js/ui/editor-shell.js`, `parsePanelState`/`serializePanelState`, chave `eevl-fast-sim-layout-v2`).
 - No celular, as abas Componentes e Modelo exibem seu conteúdo mesmo se a coluna esquerda estiver recolhida na configuração de computador. A preferência de recolhimento é preservada para quando a tela voltar ao tamanho de computador.
 - **Telefone** (<= 900 px): abas inferiores Diagrama / Componentes (Pasta + Componentes) / Modelo / Workspace (Workspace + Figuras) / Console (`initMobile` com `views`).
-- **Sondas de fio** (menu de contexto do fio *Sondar esta rede*): a ação marca a rede com uma bandeira colorida com o nome; clicar na bandeira remove. Ficam em `model.probes: [{net, name}]` (JSON; seção `probes` do texto, `nome = Componente.porta`; `net` também pode ser o nome de uma rede da netlist) e **não** adicionam componentes ao diagrama: `withProbes(flat)` (`model.js`, chamada por `compileModel`) acrescenta sensores sintéticos ao modelo achatado conforme o domínio da rede: elétrica `vprobe` (tensão em relação à rede 0; grava `nome` e `nome.v`), mecânica `speed_sensor` (velocidade), térmica `temp_sensor` (temperatura), sinal bloco `probe`. Sonda inválida, de nome repetido ou de rede inexistente vira aviso. Aparecem no Workspace como os demais sinais. A referência `Componente.porta` não depende dos ids de rede (`N1...`) e sobrevive a edições que mantêm a conectividade. Só no modelo raiz (desligado dentro de submodelo).
+- **Sondas de fio** (menu de contexto do fio *Sondar esta rede*): a ação marca a rede com uma bandeira colorida com o nome; clicar na bandeira remove. Ficam em `model.probes: [{net, name}]` (JSON; seção `probes` do texto, `nome = Componente.porta`; `net` também pode ser o nome de uma rede da netlist) e **não** adicionam componentes ao diagrama: `withProbes(flat)` (`model.js`, chamada por `compileModel`) acrescenta sensores sintéticos ao modelo achatado conforme o domínio da rede: elétrica `voltmeter` com `grounded=1` (tensão em relação à rede 0; grava `nome` e `nome.v`), mecânica `speed_sensor` (velocidade), térmica `temp_sensor` (temperatura), sinal bloco `probe`. Sonda inválida, de nome repetido ou de rede inexistente vira aviso. Aparecem no Workspace como os demais sinais. A referência `Componente.porta` não depende dos ids de rede (`N1...`) e sobrevive a edições que mantêm a conectividade. Só no modelo raiz (desligado dentro de submodelo).
 - **Modo ao vivo** (botão *Ao vivo* ao lado de Executar; lembrado em `eevl-fast-sim-live`): `simulate(plano, {onChunk, chunkSignals, chunkMs = 100})` chama `onChunk({t, signals, final})` com as amostras gravadas novas dos sinais pedidos a cada ~`chunkMs` ms de relógio (a verificação do relógio é um teste de bits a cada 256 passos, sem custo no modo normal; a concatenação das fatias é igual ao resultado final). O Worker (`{type:'run', live:{names, chunkMs}}`) responde `{type:'live', names}` e `{type:'chunk', t, signals, final}`; sem nomes válidos usa as sondas e, na falta delas, os 4 primeiros sinais gravados. A página escolhe os sinais (selecionados no Workspace, senão as sondas), acumula as fatias em `live-buffer.js` (redução min/máx para ≤ 2000 pontos por série na exibição) e redesenha a figura no máximo uma vez por `requestAnimationFrame`; o Workspace e a figura final (resolução total, ou as figuras do `post`) vêm ao fim.
 
 

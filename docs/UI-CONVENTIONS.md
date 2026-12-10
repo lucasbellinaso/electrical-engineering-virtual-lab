@@ -203,7 +203,9 @@ Exemplos previstos:
 - resistor em **zigzag** ou **retângulo**;
 - bloco de ganho em **triângulo** ou **retângulo** (implementado no EEVL Spice, com o somador
   em bloco com Σ ou junção circular; ver [VISUAL-EDITOR.md](VISUAL-EDITOR.md#blocos-math-functions-e-logic-eevl-spice));
-- medidor de corrente com formas alternativas de desenho (geometria pronta, componente ainda não);
+- medidor de corrente com formas alternativas de desenho (implementado nos dois simuladores: um
+  só `ammeter` com "Tipo" círculo, seta e nome, ou sensor Hall; ver
+  [SHARED-COMPONENTS.md](SHARED-COMPONENTS.md#amperímetro-compartilhado-implementado));
 - medidor de tensão com formas alternativas de desenho (implementado nos dois simuladores: um
   só `voltmeter` com "Tipo" círculo, amplificador diferencial, nome ou sinais; ver
   [SHARED-COMPONENTS.md](SHARED-COMPONENTS.md#voltímetro-compartilhado-implementado)). Aqui a

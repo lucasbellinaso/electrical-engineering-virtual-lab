@@ -805,11 +805,15 @@
             "domainId": "fastsim",
             "position": {
               "x": 320,
-              "y": 100
+              "y": 110
             },
             "rotation": 0,
             "mirror": false,
-            "params": {}
+            "params": {
+              "symbolStyle": "circle",
+              "output": true,
+              "name": ""
+            }
           },
           {
             "id": "L1",
@@ -1100,7 +1104,7 @@
             },
             "vertices": [
               {
-                "x": 350,
+                "x": 340,
                 "y": 340
               }
             ]

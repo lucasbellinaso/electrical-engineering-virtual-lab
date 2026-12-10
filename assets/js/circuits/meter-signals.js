@@ -5,14 +5,17 @@
 // a voltmeter reads V(plus) - V(minus) (minus = ground for the probe), the ammeter reads the branch current of its 0 V source, positive
 // when the current enters the + terminal and leaves through -.
 export const METER_KIND = Object.freeze({voltmeter: 'volt', ammeter: 'amp'});
-/** Signal name of a named voltmeter (symbol styles `name` / `signs`): the figures label its series with it instead of the id. */
-const signalOf = (c) => (c.type === 'voltmeter' && ['name', 'signs'].includes(c.params?.symbolStyle) && c.params?.name ? String(c.params.name) : null);
+/**
+ * Signal name of a named meter (voltmeter styles `name` / `signs`, ammeter styles `arrow` / `hall` with a name): the figures label its series with
+ * it instead of the id.
+ */
+const signalOf = (c) => ((c.type === 'voltmeter' && ['name', 'signs'].includes(c.params?.symbolStyle)) || (c.type === 'ammeter' && ['arrow', 'hall'].includes(c.params?.symbolStyle))) && c.params?.name ? String(c.params.name) : null;
 const key = (m) => m.signal ?? m.id;
 const RAD_TO_DEG = 180 / Math.PI;
 const lc = (s) => String(s).toLowerCase();
 
 /**
- * Meters of a document: [{id, type, kind:'volt'|'amp', plus, minus, signal?}] (`signal`: the name of a named voltmeter) with the node names (lower case) read from the netlist cards.
+ * Meters of a document: [{id, type, kind:'volt'|'amp', plus, minus, signal?}] (`signal`: the name of a named meter) with the node names (lower case) read from the netlist cards.
  * `components` = doc.state.components, `netlistText` = the netlist built from the same document.
  */
 export function metersOf(components, netlistText) {
@@ -67,3 +70,22 @@ export function acSignals(ac, meters, kind) {
   }
   return {frequencies: ac.frequencies, nodes: list.map(key), magnitudeDb, phaseDeg};
 }
+
+/**
+ * Current-meter outputs of a netlist: Map node (lower case) -> ammeter id (the `VAM..` 0 V source, as written). An ammeter with a signal (circle with
+ * output, arrow, hall) writes `H<id>_o <node> 0 <id> 1` (editor/domains/analog.js ammeterLines): the node carries the current through <id> as 1 V
+ * per A (transresistance 1 ohm, ideal). Only that exact shape counts (an H card named after its control source plus `_o`, output to ground, r = 1);
+ * any other CCVS is an ordinary component. Pure text scan: no solver, no document. The current-controlled sources of a later stage use this to
+ * recognise a signal that is a measured current.
+ */
+export function currentMeterOutputs(netlistText) {
+  const out = new Map();
+  for (const line of String(netlistText).split('\n')) {
+    const t = line.trim().split(/\s+/);
+    if (t.length !== 5 || !/^h/i.test(t[0]) || t[2] !== '0' || lc(t[0]) !== lc(`h${t[3]}_o`) || !/^vam/i.test(t[3]) || Number(t[4]) !== 1) continue;
+    out.set(lc(t[1]), t[3]);
+  }
+  return out;
+}
+/** The ammeter (`VAM..` id) whose signal output is `node` in `netlistText`, or null when `node` is not a current-meter output (see currentMeterOutputs). */
+export function currentMeterOf(node, netlistText) { return currentMeterOutputs(netlistText).get(lc(node)) ?? null; }

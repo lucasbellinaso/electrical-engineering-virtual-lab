@@ -15,7 +15,7 @@ export {canvasNoteBox as noteBox} from '../view/canvas-note.js?v=1.1.183';
 import {blockSymbol, effectiveBlockStyle} from '../block-symbols.js?v=1.1.183';
 import {blockGlyph, blockInputCount, blockTypeOf, blockValueText} from './analog-blocks.js?v=1.1.183';
 import {isSequentialType, sequentialBlockSymbol, sequentialValueText} from './analog-sequential.js?v=1.1.183';
-import {voltmeterSymbol} from '../meter-symbols.js?v=1.1.183';
+import {voltmeterSymbol, ammeterSymbol} from '../meter-symbols.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -77,7 +77,11 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
     appendMeterDrawing(g, component, geo, doc);
     return {node: g, bbox: geo.bbox, valueText: '', labelText: METER_READINGS.get(component.id) ?? ''};
   }
-  if (d.symbol.renderer === 'meter') return meterSymbol(g, component, d, doc);
+  if (d.symbol.renderer === 'ammeter') {
+    const geo = ammeterSymbol({...defaultParams(component.type), ...component.params});
+    appendMeterDrawing(g, component, geo, doc);
+    return {node: g, bbox: geo.bbox, valueText: '', labelText: METER_READINGS.get(component.id) ?? ''};
+  }
   if (d.symbol.renderer === 'dep') return depSymbol(g, component, d, doc);
   if (d.symbol.renderer === 'switch') return switchSymbol(g, component, doc);
   if (d.symbol.renderer === 'transformer') return transformerSymbol(g, component, doc);
@@ -326,26 +330,6 @@ function vgndSymbol(g, component, doc) {
   else g.appendChild(mkSvg(doc, 'path', {d: 'M10 30V10M0 10H20'}));
   return {node: g, bbox: {x: 0, y: 0, w: 20, h: 30}, valueText: valueText(component)};
 }
-/**
- * PSIM-style meter: a circle with V or A, a RED lead on the + terminal (and a small +), the other lead plain. A voltmeter reads
- * V(+) - V(-); the voltmeter to ground reads V(+); the ammeter reads the current that enters + and leaves through - (the arrow of the
- * SPICE convention). The reading (after a run) is the label.
- */
-function meterSymbol(g, component, d, doc) {
-  const {width: w, height: h, letter, horizontal, single} = d.symbol, plus = d.ports[0].offset, minus = d.ports[1]?.offset;
-  const cx = horizontal ? w / 2 : w / 2, cy = horizontal ? h / 2 : single ? 25 : h / 2, r = horizontal ? 10 : 15;
-  g.appendChild(mkSvg(doc, 'circle', {cx, cy, r}));
-  const lead = (a, b, cls) => g.appendChild(mkSvg(doc, 'line', {x1: a.x, y1: a.y, x2: b.x, y2: b.y, ...(cls ? {class: cls} : {})}));
-  if (horizontal) { lead(plus, {x: cx - r, y: cy}, 'eev-meter-plus'); lead({x: cx + r, y: cy}, minus); }
-  else { lead(plus, {x: cx, y: cy - r}, 'eev-meter-plus'); if (minus) lead({x: cx, y: cy + r}, minus); }
-  const text = (t, x, y, size, cls) => { const n = mkSvg(doc, 'text', {x: 0, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': size, 'font-weight': 600,
-    fill: 'currentColor', stroke: 'none', transform: uprightTransform(component, x, y), ...(cls ? {class: cls} : {})}); n.textContent = t; g.appendChild(n); };
-  text(letter, cx, cy, horizontal ? 12 : 16);
-  if (horizontal) text('+', plus.x + 6, plus.y - 6, 10, 'eev-meter-sign');
-  else { text('+', plus.x + 8, plus.y + 6, 10, 'eev-meter-sign'); if (minus) text('−', minus.x + 8, minus.y - 6, 10); }
-  return {node: g, bbox: {x: 0, y: 0, w, h}, valueText: '', labelText: METER_READINGS.get(component.id) ?? ''};
-}
-
 /**
  * Net label (PSIM / KiCad global-label style): an elongated pentagon whose FLAT short side is joined to the pin (local
  * (0,0), outward direction -x) by a 10 px (one grid) lead line, the far end chamfered at 45 degrees into a blunt point; the name is drawn inside, centred.

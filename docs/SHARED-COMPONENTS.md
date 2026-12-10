@@ -387,27 +387,27 @@ e `fastsim-view.js` foram removidas). Testes: `tests/meter-symbols.test.mjs`.
   passo 2 a partir de 12.
 - **Nome do sinal** (`name`, tipos `name` e `signs`): obrigatório, identificador (letra, depois
   letras, algarismos ou `_`, até 24), não pode ser nome automático de nó (`N001`) nem `gnd`;
-  único entre os voltímetros que o usam (sem distinguir maiúsculas). `v_C1` é desenhado v com
+  único entre os medidores que o usam, voltímetros e amperímetros (sem distinguir maiúsculas). `v_C1` é desenhado v com
   índice C1. Erros traduzidos: `inspector.err.meterNameRequired`, `meterNameInvalid`,
   `duplicateSignal`.
 - **Textos:** nunca giram nem espelham; o ponto de ancoragem gira com o componente e
   `labelAnchor(component, prefer)` escolhe `text-anchor`/`dominant-baseline` para que o texto
   cresça para o lado preferido na tela (o nome do tipo `name` fica acima e à direita do ponto;
   os textos do `signs` crescem para longe dos pontos), sem passar sobre o fio. O `bbox` contém
-  os textos nas 8 orientações. O tipo novo não usa vermelho (a cor do terminal + continua só
-  no amperímetro antigo).
+  os textos nas 8 orientações. Nenhum medidor usa vermelho.
 - **EEVL Spice:** cartão `R<id> p n 1t` (`p 0` se em relação à terra). Com saída
   (`circle`+`output`, `amplifier`) ou nome (`name`, `signs`) sai também
   `E<id>_o <sinal> 0 <p> <n|0> 1` (VCVS ideal de ganho 1); para os tipos com nome, o nó do
-  sinal é o próprio nome (deve diferir dos rótulos de rede e dos outros sinais). As figuras
+  sinal é o próprio nome e o medidor age como um **rótulo de rede automático** (ver
+  "Medidores com nome no Spice" na seção do amperímetro). As figuras
   identificam a série de um voltímetro com nome pelo nome. O layout guarda sempre
   `* @kind <id> voltmeter [style=..] [grounded=0] [output=1] [name=..] [sh=.. sg=..]`, omitindo
   os padrões (circle, em relação à terra, sem saída). O designador é `RVM…`.
 - **Fast Sim:** o pino de sinal mantém o id `v`. A saída do `circle` é opcional (`output`,
   padrão não, como no Spice); o `amplifier` tem sempre saída. Diferença de semântica: no Spice
   a saída é uma TENSÃO (um nó); no Fast Sim é um SINAL (porta de saída de sinal). Para o motor,
-  o voltímetro do editor vira o sensor canônico `vprobe` (em relação à terra) ou `voltmeter`
-  (diferencial); a leitura é registrada pelo id (ou pelo nome) mesmo sem saída. Os demais
+  o voltímetro do editor vira o sensor canônico `voltmeter`, com `grounded=1` quando em relação
+  à terra (sem a porta `n`); a leitura é registrada pelo id (ou pelo nome) mesmo sem saída. Os demais
   parâmetros são só de desenho (o motor os ignora; o modelo em texto os preserva). No texto, o
   `circle` com saída ligada e nada conectado em `v` grava `output=1` (com `v` ligado a ligação
   já diz que há saída, e `output` não é gravado); ao gerar o diagrama a partir do texto, o
@@ -417,7 +417,7 @@ e `fastsim-view.js` foram removidas). Testes: `tests/meter-symbols.test.mjs`.
   rótulo remoto. O sinal medido é publicado sob o nome e todo rótulo (`label`) com esse nome
   o recebe (`toNetlist` dá à rede desses rótulos o nome do medidor e liga `v` a ela;
   `attachNamedMeters` em `assets/js/fastsim/model.js`). No modelo em texto a rede chama-se o
-  próprio nome (`VM1 = vprobe(p=n2, v=vmid, name='vmid', …)`, `u=vmid` no consumidor; numa
+  próprio nome (`VM1 = voltmeter(p=n2, v=vmid, grounded=1, name='vmid', …)`, `u=vmid` no consumidor; numa
   netlist o `v=` pode ser omitido), e ao gerar o diagrama a partir do texto os consumidores
   recebem rótulos com exatamente esse nome (`autoLayout` com `options.namedNets`). Colisões
   são erro claro, e os nomes são comparados sem distinguir maiúsculas/minúsculas, como no
@@ -429,10 +429,71 @@ e `fastsim-view.js` foram removidas). Testes: `tests/meter-symbols.test.mjs`.
   não há mais o tipo/alias `vprobe` no editor (Spice e Fast Sim), o designador `RVP`, a
   palavra `vprobe` no `* @kind`, as portas `plus`/`minus` do voltímetro, os quadros
   `fs-h`/`fs-probe` nem o `legacyDefault`/`renamedPorts` do contrato. Um parâmetro ausente
-  recebe o padrão atual. No Fast Sim, `vprobe` continua sendo só o nome do sensor canônico do
-  motor (voltímetro em relação à terra), usado no texto e nas sondas de fio.
-- **Amperímetro:** a geometria (`ammeterSymbol`: `circle`, `arrow`, `hall`) já está no módulo,
-  mas o componente `ammeter` e as fontes controladas não mudaram nesta etapa.
+  recebe o padrão atual. O motor do Fast Sim também não tem mais `vprobe`: o texto e as sondas
+  de fio usam `voltmeter(…, grounded=1)`.
+
+#### Amperímetro compartilhado (implementado)
+
+Um único componente `ammeter` nos dois editores, com o tipo de desenho no Inspector
+(`symbolStyle`) e a geometria em `assets/js/editor/meter-symbols.js` (`ammeterSymbol`,
+`ammeterTraits`, `validateAmmeterParams`, `AMMETER_STYLES`, `AMMETER_PARAM_STYLES`). Mede a
+corrente que **entra em `p` e sai por `n`**.
+
+| `symbolStyle` | Desenho | Sinal | Portas |
+|---|---|---|---|
+| `circle` (padrão) | círculo r 10 com A entre terminais de 10 px | `output` opcional (padrão não): pino de sinal abaixo | `p` (0, 10), `n` (40, 10), `out` (20, 30) se houver saída |
+| `arrow` | só a seta sobre o fio e o nome em itálico acima | sem pino visível; o nome (obrigatório) é o sinal, como um rótulo automático | `p` (0, 10), `n` (40, 10) |
+| `hall` | oval vertical em volta do fio, seta de polaridade fora do oval e sobre o fio | pino de sinal abaixo, sempre; `name` opcional | `p` (0, 20), `n` (60, 20), `out` (30, 50) |
+
+- **Regras de desenho:** terminais de 10 px, sem vermelho; a polaridade é o ponto ao lado de
+  `p`; pinos múltiplos de 10 px (na grade nas 8 orientações) e nas bordas do `body`. Os textos
+  (A, nome) seguem as mesmas regras do voltímetro (de pé, `labelAnchor`/`textAnchorAt`, dentro
+  do `bbox`, sem passar sobre os fios nem entre si; `tests/ammeter.test.mjs`).
+- **Parâmetros por tipo (`when`):** `output` só no `circle`; `name` só em `arrow` e `hall`. O
+  nome segue as regras do voltímetro (identificador; `i_L1` é desenhado i com índice L1) e é
+  **único entre voltímetros e amperímetros** (um só espaço de nomes de sinal, sem distinguir
+  maiúsculas; o Inspetor compara entre os tipos que marcam `name` como `unique`).
+- **Ids estáveis:** `p`, `n`, `out`. Trocar o tipo mantém os fios das portas comuns (círculo
+  com saída ↔ Hall mantém também o fio do sinal) num só passo de desfazer.
+- **Sem compatibilidade com o amperímetro antigo:** as portas `plus`/`minus`, o renderizador
+  `meter` e a cor vermelha do terminal + deixaram de existir, sem aliases.
+- **EEVL Spice:** o cartão continua `VAM<id> p n DC 0` (a corrente do ramo é a leitura). Com
+  saída (`circle`+`output`, `hall`) ou nome (`arrow`, `hall` com nome) sai também
+  `H<id>_o <sinal> 0 VAM<id> 1`: CCVS ideal de transresistência 1 Ω, isto é, **o nó do sinal
+  vale 1 V por A** da corrente medida. É um nó de SINAL (fonte ideal, não carrega o circuito;
+  não o use como alimentação). Com nome, o nó é o próprio nome; no `hall` com nome, a rede do
+  pino `out` recebe esse nome. O layout guarda `* @kind <id> ammeter [style=arrow|hall]
+  [output=1] [name=..]`, omitindo os padrões; ao ler o texto, o cartão `H<id>_o` volta para
+  dentro do medidor **antes** de as fontes F/H absorverem seus ramos de controle. Cartão
+  `H<id>_o` ausente ou diferente: aviso `bad-layout` e o medidor vira um círculo sem saída.
+- **Medidores com nome no Spice** (voltímetro `name`/`signs`, amperímetro `arrow` e `hall`
+  com nome) agem como **rótulos de rede automáticos**, como no Fast Sim: um rótulo (`netlabel`)
+  com o mesmo nome liga outro componente ao nó do sinal, e na netlist o nó é o próprio nome
+  (`buildDocumentNetlist` em `assets/js/editor/domains/analog.js`). Como os rótulos do Spice,
+  o nome é comparado **sem distinguir maiúsculas** (`VB` liga ao sinal `vb`; o nó leva a grafia
+  do medidor). No `hall` com nome, a rede do pino `out` também é o sinal. Ao gerar o diagrama a
+  partir do texto (`parseNetlistText` em `analog-sync.js`), cada grupo de pinos de outros
+  cartões no nó do nome recebe um rótulo com o nome (o medidor é o próprio rótulo; não se
+  desenha fio até ele), e a ida e volta diagrama → texto → diagrama é idempotente e sem avisos
+  (`tests/meter-labels.test.mjs`, com OP, AC e transiente de consumidores ligados pelo nome).
+  Colisões são erro `duplicate-signal` claro: dois medidores com o mesmo nome; nome igual ao id
+  de um componente; rótulo de outro nome na rede do sinal (inclusive a rede do `out` do Hall);
+  rede do sinal ligada à terra ou aos terminais de medição do próprio medidor; duas redes de
+  sinal de medidores fundidas. O nó do sinal continua sendo uma fonte ideal (não o use como
+  alimentação).
+- **Saída identificável:** `currentMeterOutputs(netlist)` e `currentMeterOf(nó, netlist)` em
+  `assets/js/circuits/meter-signals.js` dizem se um nó é a saída de um amperímetro e qual
+  `VAM…` a produz (só a forma exata `H<id>_o <nó> 0 <id> 1` conta). A detecção automática nas
+  fontes controladas por corrente fica para a próxima etapa.
+- **Fast Sim:** mesma geometria; o pino de sinal mantém o id `i` (o `out` compartilhado) e é
+  um SINAL de verdade (a corrente, em A). Para o motor, o amperímetro do editor vira o sensor
+  canônico `ammeter` (portas `p`, `n`, `i` sempre; `i` livre = sem saída), com `symbolStyle`,
+  `name` e `output` só como dados de apresentação. No texto, `output=1` só é gravado para o
+  círculo com saída ligada e nada em `i`. `arrow` com nome age como rótulo automático (publica
+  o sinal sob o nome; rótulos com o nome o recebem); `hall` com nome publica o sinal na rede
+  do seu pino, que recebe o nome (e rótulos com o nome ligam-se a ela; um rótulo de outro nome
+  nessa rede é erro). Colisões como no voltímetro (sem distinguir maiúsculas), inclusive
+  entre voltímetro e amperímetro.
 
 ### 3.5 Widgets
 
@@ -617,3 +678,5 @@ Cada PR deve distinguir claramente o que já funciona do que permanece proposto.
 - **Implementado (EEVL Spice):** suavização `vs` das portas e do Comparator (seção 3.3; `smoothLogic` em `block-expressions.js`, testes `tests/logic-smooth.test.mjs`, comparação com o ngspice-41 em ponto de operação e AC) e o bloco Delay (`math_delay`, seção 3.2; testes `tests/editor-delay-block.test.mjs`). Exemplos *SR latch* e *Master-slave D flip-flop* com portas suavizadas e um Delay `lag1` por porta, validados em `tests/logic-latches.test.mjs` ([VISUAL-EDITOR.md](VISUAL-EDITOR.md#latches-e-flip-flops-por-portas-suavizadas)). Isso é aproximação analógica: lógica por eventos continua dependendo do motor híbrido do ROADMAP.
 - **Implementado (EEVL Spice):** blocos Latch (SR, D) e Flip-flop (D, JK, T; borda de subida/descida; PRE/CLR assíncronos opcionais) na paleta Logic, como instância `X` e `.subckt` gerado com portas suavizadas e Delay `lag1` (seção 3.3, "Latch e Flip-flop"); validados em `tests/logic-latch-flipflop-blocks.test.mjs` (instantes iguais aos dos exemplos por portas e comparação opcional com o ngspice-41). Fast Sim: pendente, com proposta.
 - **Proposto, não implementado:** itens 2, 6 e 7 para os demais workspaces; suavização equivalente no Fast Sim (as portas de lá continuam booleanas).
+
+Próximas etapas dos medidores e das fontes controladas: [METERS-CONTROLLED-SOURCES-HANDOFF.md](METERS-CONTROLLED-SOURCES-HANDOFF.md).
