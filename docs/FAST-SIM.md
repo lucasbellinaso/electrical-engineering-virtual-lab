@@ -1,6 +1,6 @@
 # Simulador rápido de sistemas chaveados (tipo PSIM/Simulink) — contrato de trabalho
 
-Estado: **experimental, em implementação** (branch `feat/fast-sim`). Este documento é o contrato
+Estado: **experimental, em desenvolvimento incremental na `main`**; o motor e o front-end textual foram integrados pela PR #190. Este documento é o contrato
 entre o motor (`assets/js/fastsim/`), a ponte de scripts (`assets/js/script/exec/function-module.js`),
 o domínio do editor (`assets/js/editor/domains/fastsim*.js`) e o aplicativo (`experiments/fast-sim/`).
 Não substitui o EEVL Spice (`experiments/circuit-editor/`), que usa MNA completa e modelos de
