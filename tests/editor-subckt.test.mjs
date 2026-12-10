@@ -45,8 +45,9 @@ test('subckt: nested instances, models defined inside are hoisted once, F/H and 
   const tr = k.state.components.find((c) => c.type === 'transformer');
   assert.equal(tr.id, 'K1_X1'); assert.deepEqual(tr.params, {...defaultParams('transformer'), l1: 1, l2: 4, k: 0.9, mut: 1.8});
   const fh = parseNetlistText('cc\nV1 a 0 DC 2\nX1 a o sense\nR2 o 0 1k\n.subckt sense i o\nVS i m DC 0\nR1 m 0 1k\nF1 0 o VS 3\n.ends\n.end\n');
-  assert.ok(fh.ok, JSON.stringify(fh.diagnostics));
-  assert.ok(fh.state.components.some((c) => c.type === 'cccs' && c.id === 'F1_X1'));
+  // F on a plain 0 V source cannot be drawn by the controlled source of the editor (controlled by a signal): reported with the renamed names
+  const bad = fh.diagnostics.find((d) => d.severity === 'error');
+  assert.equal(bad?.code, 'unsupported-control'); assert.match(bad.message, /^F1_X1: .*"VS_X1"/);
 });
 test('subckt: unsupported or wrong use is reported, never guessed', () => {
   assert.ok(errs('t\nV1 a 0 1\nX1 a b nope\nR1 b 0 1\n.end').includes('unknown-subckt'));

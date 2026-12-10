@@ -22,7 +22,7 @@ const peak = (a) => a.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
 
 test('cobertura: todo tipo simulável do SPICE tem equivalente simplificado no simulador rápido', () => {
   const equiv = {
-    vsource: 'vdc', isource: 'idc', opamp_no_power: 'vcvs', n_channel_e_mosfet_transistor: 'mosfet', p_channel_e_mosfet_transistor: 'mosfet',
+    vsource: 'vdc', isource: 'idc', opamp_no_power: 'vcontrolled', n_channel_e_mosfet_transistor: 'mosfet', p_channel_e_mosfet_transistor: 'mosfet',
     npn_bipolar_transistor: 'igbt', netlabel: 'label', pnp_bipolar_transistor: 'igbt', switch: 'switch',
     // Math functions / Logic blocks (docs/SHARED-COMPONENTS.md 3.2-3.3): signal blocks of the Fast Sim with the same concept
     math_gain: 'gain', math_sum: 'sum', math_product: 'product', math_min: 'minmax', math_max: 'minmax', math_function: 'mathfn', math_limiter: 'saturation', math_divide: 'divide', math_table: 'lut',
@@ -38,28 +38,25 @@ test('cobertura: todo tipo simulável do SPICE tem equivalente simplificado no s
 });
 
 /* ---------------- fontes controladas ---------------- */
-test('vcvs: v(op) = ganho · (v(cp) − v(cn))', async () => {
+test('vcontrolled (pino u): v(p,n) = ganho · u; u vindo da saída do voltímetro', async () => {
   const r = await run(model([
-    C('V', 'vdc', { p: 'i', n: '0' }, { V: 1.5 }), C('Rc', 'resistor', { p: 'i', n: '0' }, { R: 1e3 }),
-    C('E', 'vcvs', { op: 'o', on: '0', cp: 'i', cn: '0' }, { gain: 4 }), C('RL', 'resistor', { p: 'o', n: '0' }, { R: 100 }),
+    C('V', 'vdc', { p: 'i', n: '0' }, { V: 1.5 }), C('VC', 'voltmeter', { p: 'i', n: '0', v: 'vc' }),
+    C('E', 'vcontrolled', { p: 'o', n: '0', u: 'vc' }, { gain: 4 }), C('RL', 'resistor', { p: 'o', n: '0' }, { R: 100 }),
     C('VM', 'voltmeter', { p: 'o', n: '0', v: 'vo' })], { tStop: 1e-4 }));
   assert.ok(Math.abs(last(r.signals.VM) - 6) < 1e-9);
 });
-test('vccs: i = gm·v(cp,cn) de op para on (SPICE G)', async () => {
+test('icontrolled (sinal escrito): i = ganho · iA de p para n por dentro, sinal = nome do amperímetro', async () => {
   const r = await run(model([
-    C('V', 'vdc', { p: 'i', n: '0' }, { V: 3 }), C('Rc', 'resistor', { p: 'i', n: '0' }, { R: 1e3 }),
-    C('G', 'vccs', { op: 'o', on: '0', cp: 'i', cn: '0' }, { gm: 2e-3 }), C('RL', 'resistor', { p: 'o', n: '0' }, { R: 1e3 }),
+    C('V', 'vdc', { p: 'a', n: '0' }, { V: 2 }), C('R1', 'resistor', { p: 'a', n: 'm' }, { R: 1e3 }), C('A', 'ammeter', { p: 'm', n: '0', i: 'ia' }),
+    C('G', 'icontrolled', { p: '0', n: 'o' }, { symbolStyle: 'name', signal: 'ia', gain: 3 }), C('RL', 'resistor', { p: 'o', n: '0' }, { R: 1e3 }),
     C('VM', 'voltmeter', { p: 'o', n: '0', v: 'vo' })], { tStop: 1e-4 }));
-  assert.ok(Math.abs(last(r.signals.VM) + 6) < 1e-9, `v=${last(r.signals.VM)}`);   // corrente gm·3 = 6 mA drenada do nó op: −6 V sobre 1 kΩ
+  assert.ok(Math.abs(last(r.signals.VM) - 6) < 1e-9, `v=${last(r.signals.VM)}`);   // 3 · 2 mA saem por n para RL: +6 V
 });
-test('cccs e ccvs: controle pela corrente que entra em cp', async () => {
-  const ctl = [C('V', 'vdc', { p: 'a', n: '0' }, { V: 2 }), C('R1', 'resistor', { p: 'a', n: 'cp' }, { R: 1e3 })];   // 2 mA em cp -> cn (terra)
-  const f = await run(model([...ctl, C('F', 'cccs', { op: 'o', on: '0', cp: 'cp', cn: '0' }, { gain: 10 }), C('RL', 'resistor', { p: 'o', n: '0' }, { R: 100 }),
-    C('VM', 'voltmeter', { p: 'o', n: '0', v: 'vo' })], { tStop: 1e-4 }));
-  assert.ok(Math.abs(last(f.signals.VM) + 2) < 1e-9, `F: ${last(f.signals.VM)}`);   // 20 mA drenados × 100 Ω
-  const h = await run(model([...ctl, C('H', 'ccvs', { op: 'o', on: '0', cp: 'cp', cn: '0' }, { r: 1500 }), C('RL', 'resistor', { p: 'o', n: '0' }, { R: 100 }),
-    C('VM', 'voltmeter', { p: 'o', n: '0', v: 'vo' })], { tStop: 1e-4 }));
-  assert.ok(Math.abs(last(h.signals.VM) - 3) < 1e-9, `H: ${last(h.signals.VM)}`);
+test('vcontrolled (sinal escrito) sem sinal é recusada', () => {
+  const check = fastsimDomain.types.vcontrolled.check;
+  assert.equal(check({ symbolStyle: 'name', signal: '', gain: 1 }).key, 'inspector.err.controlSignalRequired');
+  assert.equal(check({ symbolStyle: 'name', signal: 'ia', gain: 1 }), null);
+  assert.equal(check({ symbolStyle: 'pin', gain: 1 }), null);
 });
 test('vgnd e voltmeter grounded=1', async () => {
   const r = await run(model([C('V', 'vgnd', { p: 'a' }, { V: 7 }), C('R1', 'resistor', { p: 'a', n: 'b' }, { R: 1e3 }), C('R2', 'resistor', { p: 'b', n: '0' }, { R: 1e3 }),

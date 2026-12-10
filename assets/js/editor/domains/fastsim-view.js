@@ -28,12 +28,6 @@ export function valueText(component) {
 
 // Each drawer gets {g, doc, p (params), W, H, add(tag, attrs), path(d, attrs), text(str, x, y, size, anchor), lead(x1,y1,x2,y2)} and draws the body.
 const dot = (c, r) => ({cx: c[0], cy: c[1], r});
-/** Diamond with the letter of the SPICE card (E, G, F, H): output pins on the top/bottom, control pins on the left. */
-const dependent = (letter) => ({path, text}) => {
-  path('M30 0V12M30 48V60M0 10H16M0 50H16M16 10V50M30 12L48 30L30 48L12 30Z');
-  text(letter, 30, 31, 12);
-  if (letter === 'E' || letter === 'H') { text('+', 30, 19, 8); text('−', 30, 43, 8); } else path('M30 42V36M27 39L30 36L33 39');
-};
 /** Bundle join / split: a bar with a thin lead per member line and one thick lead for the bundle. */
 const bundleDraw = ({path, add, spec, W, H}) => {
   const bar = [W / 2 - 5, W / 2 + 5], leads = [];
@@ -59,8 +53,6 @@ const DRAW = {
   vdc: ({path, add, text}) => { path('M0 20H16M44 20H60'); add('circle', {...dot([30, 20], 14)}); text('+', 22, 20, 11); text('−', 38, 20, 11); },
   vsine: ({path, add, text}) => { path('M0 20H16M44 20H60M22 20c2-8 6-8 8 0s6 8 8 0'); add('circle', {...dot([30, 20], 14)}); text('+', 9, 12, 9); },
   idc: ({path, add}) => { path('M0 20H16M44 20H60M23 20H37M32 15L37 20L32 25'); add('circle', {...dot([30, 20], 14)}); },
-  vcontrolled: ({path, text}) => { path('M0 20H16M44 20H60M30 0V6M30 6L44 20L30 34L16 20Z'); text('+', 30, 15, 9); text('−', 30, 26, 9); },
-  icontrolled: ({path}) => path('M0 20H16M44 20H60M30 0V6M30 6L44 20L30 34L16 20ZM24 20H36M32 16L36 20L32 24'),
   switch: ({path, add}) => { path('M0 20H16M44 20H60M16 20L42 8M30 0V12'); add('circle', {...dot([16, 20], 2), 'class': 'fs-fill'}); add('circle', {...dot([44, 20], 2), 'class': 'fs-fill'}); },
   diode: ({path}) => path('M0 20H22M38 20H60M22 10L38 20L22 30ZM38 10V30'),
   igbt: ({path}) => {
@@ -74,7 +66,6 @@ const DRAW = {
     text('M', cx, cy - 6, 13); text('3~', cx, cy + 8, 11);
   },
   vgnd: ({path, add, text}) => { path('M20 0V4M20 32V38M8 38H32M13 43H27M18 48H22'); add('circle', {...dot([20, 18], 14)}); text('+', 20, 12, 10); text('−', 20, 25, 10); },
-  vcvs: dependent('E'), vccs: dependent('G'), cccs: dependent('F'), ccvs: dependent('H'),
   cinductor: ({path}) => {
     const coil = (y) => `M0 ${y}H12a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0H60`;
     path(coil(10) + coil(50) + 'M12 29H48M12 33H48');
@@ -195,9 +186,11 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
     addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform: uprightTransform(component, cx, cy), anchor: extra.anchor});
   };
   const ctx = {g, doc, p, W, H, add, path, text, spec};
-  // the voltmeter and the ammeter are the shared meter drawings of EEVL Spice and Fast Sim (editor/meter-symbols.js, via fastsim.js getSpec): their box is the drawing's
+  // the voltmeter, the ammeter and the controlled sources are shared drawings of EEVL Spice and Fast Sim (editor/meter-symbols.js, controlled-source-symbols.js,
+  // via fastsim.js getSpec): their box is the drawing's
   if (spec.geo) {
     appendMeterDrawing(g, component, spec.geo, doc); pinDots(add, spec, W);
+    if (spec.geoValue) return {node: g, bbox: spec.geo.bbox, valueText: valueText(component)};   // controlled source (controlled-source-symbols.js): id and gain as usual
     return {node: g, bbox: spec.geo.bbox, valueText: '', ...(spec.geo.texts.some((t) => t.role === 'name') ? {hideLabel: true} : {})};   // a named meter shows its signal name, not its id
   }
   const drawn = (spec.sym === 'mux' || spec.sym === 'demux') && spec.ports.some((q) => q.kind === 'bundle') ? bundleDraw : DRAW[spec.sym];

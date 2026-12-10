@@ -9,6 +9,7 @@
 // survive only as package aliases (FASTSIM_ALIASES) that fromJSON migrates to the base type with the matching params, so old files still open.
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
 import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1.183';
+import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourceSymbol, validateControlledParams} from '../controlled-source-symbols.js?v=1.1.183';
 import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams, AMMETER_STYLES, AMMETER_PARAM_STYLES, ammeterSymbol, ammeterTraits, validateAmmeterParams} from '../meter-symbols.js?v=1.1.183';
 export const FASTSIM_DOMAIN_ID = 'fastsim';
 export const SIGNAL_DOMAIN = 'signal';
@@ -70,8 +71,29 @@ def('ground', {prefix: 'GND', cat: 'electrical', W: 40, H: 30, ports: [port('e',
 def('resistor', {prefix: 'R', cat: 'electrical', ports: E2(), params: {R: num('1', 'Ω')}, val: ['R', 'Ω']});
 def('inductor', {prefix: 'L', cat: 'electrical', ports: E2(), params: {L: num('1e-3', 'H'), i0: num('0', 'A'), rpar: num('0', 'Ω')}, val: ['L', 'H']});
 def('capacitor', {prefix: 'C', cat: 'electrical', ports: E2(), params: {C: num('1e-6', 'F'), v0: num('0', 'V')}, val: ['C', 'F']});
-def('vcontrolled', {prefix: 'VC', cat: 'electrical', ports: [...E2(), port('in', 'u', 30, 0)], params: {gain: num('1', 'V/V')}, val: ['gain', '']});
-def('icontrolled', {prefix: 'IC', cat: 'electrical', ports: [...E2(), port('in', 'u', 30, 0)], params: {gain: num('1', 'A/V')}, val: ['gain', '']});
+// ---- controlled sources: the shared drawing of EEVL Spice and Fast Sim (editor/controlled-source-symbols.js). `pin`: the control is the signal on the
+// pin `u` (top); `name`: no pin, the signal is written inside (`signal`: the name of a signal of the diagram: a named meter or a net label, which
+// model.js toNetlist connects to `u`). The engine always sees the canonical `vcontrolled` / `icontrolled` with `u`; style and signal are presentation.
+const CONTROLLED_PARAMS = (unit) => ({symbolStyle: {type: 'enum', options: CONTROLLED_STYLES, default: CONTROLLED_STYLES[0], since: true},
+  signal: {type: 'string', default: '', since: true, when: {symbolStyle: CONTROLLED_PARAM_STYLES.signal}, suggest: fastsimSignalChoices}, gain: num('1', unit)});
+/** Signal names a controlled source can have written inside (Inspector suggestions): net label names and the names of the named meters. */
+function fastsimSignalChoices(state) {
+  const out = new Set();
+  for (const c of state?.components ?? []) {
+    const p = c.params ?? {};
+    if (c.type === 'label' && typeof p.name === 'string' && p.name) out.add(p.name);
+    if (((c.type === 'voltmeter' && voltmeterTraits(p).named) || (c.type === 'ammeter' && ammeterTraits(p).named)) && p.name) out.add(p.name);
+  }
+  return [...out].sort((a, b) => a.localeCompare(b));
+}
+for (const [type, prefix, unit] of [['vcontrolled', 'VC', 'V/V'], ['icontrolled', 'IC', 'A/V']]) {
+  const layout = (p0) => {
+    const geo = controlledSourceSymbol(type, p0);
+    return {W: geo.body.w, H: geo.body.h, ports: geo.pins.map((q) => (q.kind === 'signal' ? port('in', q.id, q.x, q.y) : port('e', q.id, q.x, q.y))), geo, geoValue: true};
+  };
+  const first = layout({});
+  def(type, {prefix, cat: 'electrical', layout, W: first.W, H: first.H, ports: first.ports, params: CONTROLLED_PARAMS(unit), val: ['gain', ''], check: (p) => validateControlledParams(p, {measures: false})});
+}
 // ---- nonlinear elements by piecewise-linear table (FAST-SIM.md section 8): `mode` = table | fn (sampled function of scripts.functions) | simple ----
 const MODE = (options, d) => ({type: 'enum', options, default: d});
 def('nl_resistor', {prefix: 'RN', cat: 'nonlinear', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-1 0 1]', 'V'), i: num('[-1 0 2]', 'A'), fn: txt('iv'), range: txt('[-1 1]'), n: txt('32'), gmin: num('0', 'S')}, val: ['mode', '']});
@@ -120,12 +142,7 @@ const AMMETER_PARAMS = {
   const first = ammeterLayout(Object.fromEntries(Object.entries(AMMETER_PARAMS).map(([k, v]) => [k, v.default])));
   def('ammeter', {prefix: 'AM', cat: 'electrical', layout: ammeterLayout, W: first.W, H: first.H, ports: first.ports, params: AMMETER_PARAMS, check: validateAmmeterParams});
 }
-// ---- same names and port ids as the SPICE editor (analog.js): controlled sources, coupled inductor / transformers, probes (simplified models, FAST-SIM.md section 4) ----
-const dep = (prefix, k, unit) => ({prefix, cat: 'electrical', W: 60, H: 60, ports: [port('e', 'op', 30, 0), port('e', 'on', 30, 60), port('e', 'cp', 0, 10), port('e', 'cn', 0, 50)], params: {[k]: num('1', unit)}, val: [k, unit]});
-def('vcvs', dep('E', 'gain', 'V/V'));
-def('vccs', dep('G', 'gm', 'S'));
-def('cccs', dep('F', 'gain', 'A/A'));
-def('ccvs', dep('H', 'r', 'Ω'));
+// ---- same names and port ids as the SPICE editor (analog.js): coupled inductor / transformers, probes (simplified models, FAST-SIM.md section 4) ----
 def('cinductor', {prefix: 'LK', cat: 'electrical', W: 60, H: 60, ports: [port('e', 'a1', 0, 10), port('e', 'b1', 60, 10), port('e', 'a2', 0, 50), port('e', 'b2', 60, 50)],
   params: {L1: num('1e-3', 'H'), L2: num('1e-3', 'H'), k: num('0.9'), i1: num('0', 'A'), i2: num('0', 'A'), rpar: num('0', 'Ω')}});
 /** N-winding transformer: winding k = pins (a, b); odd windings on the left, even on the right. Params: n_k (turns), r_k (Ω), ll_k (leakage, H), lm (magnetizing, referred to winding 1), rpar. */

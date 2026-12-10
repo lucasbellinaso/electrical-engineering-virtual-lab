@@ -17,6 +17,7 @@ import {blockGlyph, blockInputCount, blockTypeOf, blockValueText} from './analog
 import {isSequentialType, sequentialBlockSymbol, sequentialValueText} from './analog-sequential.js?v=1.1.183';
 import {voltmeterSymbol, ammeterSymbol} from '../meter-symbols.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
+import {controlledSourceSymbol} from '../controlled-source-symbols.js?v=1.1.183';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -50,14 +51,11 @@ export function valueText(component) {
     case 'inductor': case 'cinductor': return q(p.value,'H');
     case 'vgnd':
     case 'vsource': return p.mode === 'dc' ? q(p.dc,'V') : '';   // the symbol shows the waveform: no mode name
-    case 'vcvs': return f(p.gain);
     case 'diode': return p.bv > 0 ? 'BV ' + q(p.bv,'V') : '';
-    case 'vccs': return q(p.gm,'S');
     case 'transformer': case 'transformer3': case 'transformer4': case 'transformer5': case 'transformer6':
       return p.mode === 'leakage' ? `Lm ${q(p.lm,'H')}` : component.type === 'transformer' ? `${q(p.l1,'H')}:${q(p.l2,'H')} k=${f(p.k)}` : `k=${f(p.k)}`;
     case 'switch': return `${q(p.ron,'Ω')}/${q(p.roff,'Ω')}`;
-    case 'cccs': return `×${f(p.gain)}`;
-    case 'ccvs': return q(p.r,'Ω');
+    case 'vcontrolled': case 'icontrolled': return `×${f(p.gain)}`;
     case 'isource': return p.mode === 'dc' ? q(p.dc,'A') : '';
     case 'n_channel_e_mosfet_transistor':
     case 'p_channel_e_mosfet_transistor': return `${f(p.w)}/${f(p.l)}`;
@@ -82,7 +80,11 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
     appendMeterDrawing(g, component, geo, doc);
     return {node: g, bbox: geo.bbox, valueText: '', labelText: METER_READINGS.get(component.id) ?? ''};
   }
-  if (d.symbol.renderer === 'dep') return depSymbol(g, component, d, doc);
+  if (d.symbol.renderer === 'controlled') {   // shared drawing of EEVL Spice and Fast Sim (controlled-source-symbols.js)
+    const geo = controlledSourceSymbol(component.type, {...defaultParams(component.type), ...component.params});
+    appendMeterDrawing(g, component, geo, doc);
+    return {node: g, bbox: geo.bbox, valueText: valueText(component)};
+  }
   if (d.symbol.renderer === 'switch') return switchSymbol(g, component, doc);
   if (d.symbol.renderer === 'transformer') return transformerSymbol(g, component, doc);
   if (d.symbol.renderer === 'block') return blockSymbolNode(g, component, d, doc);
@@ -208,20 +210,6 @@ export function meterReadings() { return METER_READINGS; }
  * Grounded DC source: one terminal (local (10,30), at the bottom); the other side of the source is ground. The figure is the `style`
  * parameter: a T (a bar across the lead, the default) or a circle. The value is the label (as in PSIM), not a separate name.
  */
-/** Dependent source: diamond, output leads on top (+) and bottom (-), control leads on the left (+ above, - below); VCCS draws the current arrow o+ -> o-. */
-function depSymbol(g, component, d, doc) {
-  const {width: w, height: h, current} = d.symbol, cx = w / 2, cy = h / 2, r = 20;
-  g.appendChild(mkSvg(doc, 'path', {d: `M${cx} ${cy - r}L${cx + r} ${cy}L${cx} ${cy + r}L${cx - r} ${cy}Z`}));
-  const four = d.ports.length === 4;
-  g.appendChild(mkSvg(doc, 'path', {d: `M${cx} 0V${cy - r}M${cx} ${cy + r}V${h}` + (four ? `M0 20H${cx - r}M0 40H${cx - r}` : '')}));
-  const text = (t, x, y, size) => { const n = mkSvg(doc, 'text', {x: 0, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': size, 'font-weight': 600,
-    fill: 'currentColor', stroke: 'none', transform: uprightTransform(component, x, y)}); n.textContent = t; g.appendChild(n); };
-  if (current) g.appendChild(mkSvg(doc, 'path', {d: `M${cx} ${cy - 10}V${cy + 8}M${cx - 5} ${cy + 3}L${cx} ${cy + 9}L${cx + 5} ${cy + 3}`}));
-  else { text('+', cx, cy - 9, 11); text('−', cx, cy + 9, 11); }
-  if (d.symbol.sense) g.appendChild(mkSvg(doc, 'path', {d: 'M8 23V37M4 32L8 37L12 32'}));   // sensing branch c+ -> c-: the controlling current flows down through it
-  else if (four) { text('+', 8, 12, 9); text('−', 8, 32, 9); }
-  return {node: g, bbox: {x: 0, y: 0, w, h}, valueText: valueText(component)};
-}
 /**
  * Math functions / Logic block (shared drawing of block-symbols.js): the body grows with the number of inputs, the glyphs stay upright.
  * Divide labels its inputs N and D; the comparator shows + and -; a Sum shows the sign of each input.

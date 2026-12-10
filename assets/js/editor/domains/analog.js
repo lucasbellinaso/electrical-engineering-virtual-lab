@@ -10,6 +10,8 @@ import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1
 import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1.183';
 import {blockDescriptorSpecs, blockCard, blockExtraLines} from './analog-blocks.js?v=1.1.183';
 import {sequentialDescriptorSpecs, sequentialLines} from './analog-sequential.js?v=1.1.183';
+import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourcePorts, isControlSignal, parseControlSignal, validateControlledParams, controlledStyle} from '../controlled-source-symbols.js?v=1.1.183';
+import {currentMeterOf} from '../../circuits/meter-signals.js';
 import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, isSignalName, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams, AMMETER_STYLES, AMMETER_PARAM_STYLES, ammeterSymbol, ammeterTraits, validateAmmeterParams} from '../meter-symbols.js?v=1.1.183';
 
 export const ANALOG_DOMAIN_ID='analog';
@@ -235,6 +237,27 @@ function analogMeterPorts(params){
 function analogAmmeterPorts(params){
   return ammeterSymbol(params??{}).pins.map(q=>({id:q.id,kind:'electrical',domain:ANALOG_DOMAIN_ID,label:q.id==='p'?'+':q.id==='n'?'-':'out',side:q.side??'l',offset:{x:q.x,y:q.y}}));
 }
+/** Ports of a controlled source (shared geometry of controlled-source-symbols.js): p, n and, in the `pin` style, the control node `u`. */
+function analogControlledPorts(type,params){
+  return controlledSourcePorts(type,params??{}).map(q=>({id:q.id,kind:'electrical',domain:ANALOG_DOMAIN_ID,label:q.id==='p'?'+':q.id==='n'?'-':'in',side:q.side??'l',offset:{x:q.x,y:q.y}}));
+}
+/**
+ * Control signals a `name`-style controlled source can use in this document (suggestions of the Inspector): signal names of named meters,
+ * net label names (not ground), and I(X) / V(X) of the two-terminal components with that measurement turned on. Sorted, without repeats.
+ */
+export function controlSignalChoices(state){
+  const out=new Set();
+  for(const c of state?.components??[]){
+    const p=c.params??{},d=BY_ID.get(c.type);
+    if(!d)continue;
+    if((c.type==='voltmeter'&&voltmeterTraits(p).named)||(c.type==='ammeter'&&ammeterTraits(p).named)){if(p.name)out.add(p.name);continue;}
+    if(d.netlist?.kind==='label'){if(typeof p.name==='string'&&p.name!=='0'&&isSignalName(p.name))out.add(p.name);continue;}
+    if(d.netlist?.kind!=='card'||d.netlist.meter||d.ports.length!==2)continue;
+    if(p.measureI)out.add(`I(${c.id})`);
+    if(p.measureV)out.add(`V(${c.id})`);
+  }
+  return [...out].sort((a,b)=>a.localeCompare(b));
+}
 function descriptor(d){
   // `portsFor(params)` (Math functions / Logic blocks): ports that depend on parameters; `ports` is then the list for the default parameters.
   const ports=Object.freeze(d.ports.map(p=>Object.freeze({...p,offset:Object.freeze({...p.offset})})));
@@ -352,27 +375,24 @@ const SIMULATABLE=[
       output:bool({when:{symbolStyle:AMMETER_PARAM_STYLES.output}}),
       name:{type:'string',default:'',optional:true,since:true,validate:(s)=>s===''||isSignalName(s),unique:true,when:{symbolStyle:AMMETER_PARAM_STYLES.name}}},   // optional for hall; the arrow requires it (check)
     check:(params)=>validateAmmeterParams(params),fixedLabel:true,solver:sim(['dc','ac','tran'])}),
-  // Fontes dependentes lineares (losango): VCVS `E<nome> o+ o- c+ c- ganho` e VCCS `G<nome> o+ o- c+ c- gm` (a corrente gm*V(c+,c-) flui de o+ para o- DENTRO da fonte).
-  // O cartao E de 4 nos nao se confunde com o amp-op (`E out 0 inp inn`): `* @kind` guarda o tipo mesmo quando o 2o no e o terra.
-  descriptor({id:'vcvs',nameKey:'editor.analog.vcvs',name:'Voltage-controlled voltage source',netlist:{kind:'card',prefix:'E',letter:'E',ctrl:true,tag:true},
-    ports:[port('op','o+','t',30,0),port('on','o-','b',30,60),port('cp','c+','l',0,20),port('cn','c-','l',0,40)],center:{x:30,y:30},
-    symbol:{renderer:'dep',width:60,height:60,current:false},
-    parameterSchema:{gain:num({unit:'',min:-1e12,max:1e12,default:1})},solver:sim(['dc','ac','tran'])}),
-  descriptor({id:'vccs',nameKey:'editor.analog.vccs',name:'Voltage-controlled current source',netlist:{kind:'card',prefix:'G',letter:'G',ctrl:true},
-    ports:[port('op','o+','t',30,0),port('on','o-','b',30,60),port('cp','c+','l',0,20),port('cn','c-','l',0,40)],center:{x:30,y:30},
-    symbol:{renderer:'dep',width:60,height:60,current:true},
-    parameterSchema:{gm:num({unit:'S',min:-1e6,max:1e6,default:1e-3})},solver:sim(['dc','ac','tran'])}),
-  // Fontes controladas por corrente (estilo PSIM): losango com 4 pinos, saida o+/o- e ramo sensor c+/c- (a corrente controladora e a que entra em c+ e sai em c-).
-  // O netlist ganha uma fonte de 0 V interna `VS_<id> c+ c- DC 0` e o cartao `F<id> o+ o- VS_<id> ganho` (ou `H`). Ao importar texto, uma fonte V de 0 V usada so por
-  // um F/H vira o ramo sensor; um F/H controlado por outra fonte nao e editavel (diagnostico `unsupported-control`).
-  descriptor({id:'cccs',nameKey:'editor.analog.cccs',name:'Current-controlled current source',netlist:{kind:'card',prefix:'F',letter:'F',ctrl:true},
-    ports:[port('op','o+','t',30,0),port('on','o-','b',30,60),port('cp','c+','l',0,20),port('cn','c-','l',0,40)],center:{x:30,y:30},
-    symbol:{renderer:'dep',width:60,height:60,current:true,sense:true},
-    parameterSchema:{gain:num({unit:'',min:-1e12,max:1e12,default:1})},solver:sim(['dc','ac','tran'])}),
-  descriptor({id:'ccvs',nameKey:'editor.analog.ccvs',name:'Current-controlled voltage source',netlist:{kind:'card',prefix:'H',letter:'H',ctrl:true},
-    ports:[port('op','o+','t',30,0),port('on','o-','b',30,60),port('cp','c+','l',0,20),port('cn','c-','l',0,40)],center:{x:30,y:30},
-    symbol:{renderer:'dep',width:60,height:60,current:false,sense:true},
-    parameterSchema:{r:num({unit:'Ω',min:-1e12,max:1e12,default:1e3})},solver:sim(['dc','ac','tran'])}),
+  // Fontes controladas por sinal (docs/SHARED-COMPONENTS.md, 3.1; mesmo desenho do Fast Sim, editor/controlled-source-symbols.js): tensao
+  // `vcontrolled` (V(p) - V(n) = gain * s) e corrente `icontrolled` (gain * s flui de p para n DENTRO da fonte). O sinal de controle s e sempre
+  // uma tensao de no referida ao terra: o no do pino `u` (estilo `pin`) ou o sinal escrito dentro da fonte (estilo `name`: nome de medidor ou de
+  // rotulo, ou I(X) / V(X) de um componente com essa medida ativada). Cartoes: `E<nome> p n <s> 0 gain` / `G<nome> p n <s> 0 gain`; quando s e a
+  // saida de um amperimetro (meter-signals.js currentMeterOf) ou I(X), `H` / `F` direto sobre a fonte de 0 V que mede a corrente (sem conversao).
+  // O nome do cartao e o id quando a letra coincide (E1, H1); senao a letra + o id (E1 controlada por corrente sai como HE1). `* @kind` guarda tipo,
+  // estilo e sinal. Resolucao do controle: buildDocumentNetlist (precisa do documento inteiro).
+  ...['vcontrolled','icontrolled'].map(id=>{
+    const current=id==='icontrolled';
+    return descriptor({id,nameKey:'editor.analog.'+id,name:current?'Controlled current source':'Controlled voltage source',
+      netlist:{kind:'card',prefix:current?'G':'E',letter:current?'G':'E',alt:current?'F':'H',controlled:current?'i':'v',tag:true},
+      ports:analogControlledPorts(id,{}),portsFor:(params)=>analogControlledPorts(id,params),center:{x:30,y:20},
+      symbol:{renderer:'controlled',width:60,height:40},layoutParams:['symbolStyle','signal'],
+      parameterSchema:{symbolStyle:{type:'enum',values:CONTROLLED_STYLES,default:CONTROLLED_STYLES[0],since:true},
+        signal:{type:'string',default:'',optional:true,since:true,validate:(s)=>s===''||isControlSignal(s),when:{symbolStyle:CONTROLLED_PARAM_STYLES.signal},suggest:controlSignalChoices},
+        gain:num({unit:current?'A/V':'V/V',min:-1e12,max:1e12,default:1})},
+      check:(params)=>validateControlledParams(params),solver:sim(['dc','ac','tran'])});
+  }),
   // Transformador de 2 a 6 enrolamentos (um tipo por contagem: o seletor do inspetor converte entre eles). Dois modos de configuracao: `coupled` = indutancias dos
   // enrolamentos e um coeficiente de acoplamento k; `leakage` = resistencia, dispersao e espiras de cada enrolamento mais a magnetizacao lm (modelo PSIM; as
   // espiras so dao a relacao de transformacao). O netlist e sempre um conjunto de indutores acoplados (um cartao K por par) com resistores em serie.
@@ -558,8 +578,8 @@ export function validateParams(typeId,params={}){
 const NAME_RE=/^[A-Za-z][A-Za-z0-9_.$:-]{0,63}$/;
 /** Nome de elemento valido para o tipo: comeca pela letra do prefixo e nao usa o prefixo reservado R__. */
 export function validDesignator(typeId,name){
-  const d=BY_ID.get(typeId),p=d?.netlist?.prefix;
-  return Boolean(p)&&typeof name==='string'&&NAME_RE.test(name)&&name.toUpperCase().startsWith(p)&&!/^r__/i.test(name);
+  const d=BY_ID.get(typeId),p=d?.netlist?.prefix,alt=d?.netlist?.alt;   // alt: the other card letter of a controlled source (E/H, G/F)
+  return Boolean(p)&&typeof name==='string'&&NAME_RE.test(name)&&(name.toUpperCase().startsWith(p)||(alt!==undefined&&name.toUpperCase().startsWith(alt)))&&!/^r__/i.test(name);
 }
 export function designator(typeId,index){
   const p=BY_ID.get(typeId)?.netlist?.prefix;
@@ -572,7 +592,7 @@ export function validateComponentName(typeId,name){
   const d=BY_ID.get(typeId);
   if(d?.netlist?.kind!=='card')return {ok:true};
   if(validDesignator(typeId,name))return {ok:true};
-  return {ok:false,reason:`O nome de ${d.name} deve comecar por "${d.netlist.prefix}" (${name}) e usar so letras, digitos e _.$:- (ate 64 caracteres).`};
+  return {ok:false,reason:`O nome de ${d.name} deve comecar por "${d.netlist.prefix}"${d.netlist.alt?` ou "${d.netlist.alt}"`:''} (${name}) e usar so letras, digitos e _.$:- (ate 64 caracteres).`};
 }
 /**
  * Degraus -> pontos do PWL: parte de (0,v0); para cada (t,nivel) segura o nivel anterior ate t e sobe/desce linearmente
@@ -697,7 +717,7 @@ function sourceValueAtZero(v){
  * Linhas SPICE de um componente: [cartao, ...extras]. nodes na ordem das portas do tipo. Lanca RangeError se os
  * parametros forem invalidos. O diodo emite o cartao `.model <nome>_m D(IS= N=)` como linha extra; o MOSFET, `.model <nome>_m NMOS|PMOS(VTO= KP= LAMBDA=)`; o amp-op, `E<nome> out 0 inp inn <ganho>`; o BJT, `Q<nome> c b e <nome>_m` e `.model <nome>_m NPN|PNP(IS= BF= BR=)`.
  */
-export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
+export function netlistLines(typeId,name,nodes,params={},{analysis,control}={}){
   const d=BY_ID.get(typeId);
   if(!d||!d.simulatable||d.netlist.kind!=='card')throw new RangeError('Type has no netlist card: '+typeId);
   if(!validDesignator(typeId,name))throw new RangeError('Invalid element name: '+name);
@@ -708,6 +728,7 @@ export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
   if(d.netlist.block)return [blockCard(typeId,name,nodes,v),...blockExtraLines(typeId,name,v)];   // Integrator y0: `.ic` on its state node
   if(d.id==='voltmeter')return voltmeterLines(name,nodes,v);
   if(d.id==='ammeter')return ammeterLines(name,nodes,v);
+  if(d.netlist.controlled)return controlledLines(d,name,nodes,v,control);
   const head=d.netlist.groundMinus?`${name} ${nodes[0]} 0`:`${name} ${nodes.join(' ')}`;
   switch(d.netlist.letter){
     case 'R':if(d.netlist.meter)return [`${head} ${f(METER_RESISTANCE)}`];return [`${head} ${f(v.value)}`];
@@ -730,7 +751,7 @@ export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
         return [`${head} ${v.libraryModel}`,`.include "${v.libraryFile}"`];
       }
       const model=`${name}_m`;return [`${head} ${model}`,`.model ${model} D(IS=${f(v.is)} N=${f(v.n)}${extras(v,DIODE_EXTRA)})`];}
-    case 'E':if(d.netlist.ctrl)return [`${name} ${nodes.join(' ')} ${f(v.gain)}`];return [`${name} ${nodes[0]} 0 ${nodes[1]} ${nodes[2]} ${f(v.gain)}${v.modelLevel==='gbw-opamp'?` GBW=${f(v.gbw)}`:''}`];
+    case 'E':return [`${name} ${nodes[0]} 0 ${nodes[1]} ${nodes[2]} ${f(v.gain)}${v.modelLevel==='gbw-opamp'?` GBW=${f(v.gbw)}`:''}`];
     case 'K':{
       const N=transformerWindings(d.id),net=transformerNetwork(v,N),out=[],ends=[];
       for(let j=1;j<=N;j++){let a=nodes[2*j-2],b=nodes[2*j-1];if(N===2&&j===2&&v.invert)[a,b]=[b,a];ends.push([a,b]);}
@@ -742,9 +763,6 @@ export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
       });
       return out;
     }
-    case 'F':return [`${name} ${nodes[0]} ${nodes[1]} VS_${name} ${f(v.gain)}`,`VS_${name} ${nodes[2]} ${nodes[3]} DC 0`];
-    case 'H':return [`${name} ${nodes[0]} ${nodes[1]} VS_${name} ${f(v.r)}`,`VS_${name} ${nodes[2]} ${nodes[3]} DC 0`];
-    case 'G':return [`${name} ${nodes.join(' ')} ${f(v.gm)}`];
     case 'M':{const model=`${name}_m`;if(v.modelLevel==='fet-laboratory')return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[2]} ${model} W=${f(v.w)} L=${f(v.l)}`,
       `.model ${model} ${d.netlist.model}(EEVLLAB=1 LABVT=${f(v.labvt)} LABK=${f(v.labk)})`];return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[2]} ${model} W=${f(v.w)} L=${f(v.l)}`,
       `.model ${model} ${d.netlist.model}(VTO=${f(v.vto)} KP=${f(v.kp)} LAMBDA=${f(v.lambda)}${extras(v,MOS_EXTRA)})`];}
@@ -770,6 +788,37 @@ function voltmeterLines(name,nodes,v){
   const signal=t.output?nodes[nodes.length-1]:t.named?v.name:null;
   if(signal)out.push(`${voltmeterSignalCard(name)} ${signal} 0 ${nodes[0]} ${minus} 1`);
   return out;
+}
+/**
+ * Card name of controlled source `name` written with SPICE letter `letter`: the id itself when it starts with that letter, otherwise the letter + the id
+ * (E1 controlled by a current is written HE1; read back through its `* @kind E1 vcontrolled` line).
+ */
+export const controlledCardName=(name,letter)=>name[0].toUpperCase()===letter?name:letter+name;
+/**
+ * Default control of a controlled source when the caller gives none (netlistLines without a document): the `u` node (style pin) or the signal name
+ * as a node (style name). Measurements I(X) / V(X) need the document (buildDocumentNetlist resolves them).
+ */
+function defaultControl(nodes,v){
+  if(controlledStyle(v)==='pin')return {nodes:[nodes[2],'0']};
+  const c=parseControlSignal(v.signal);
+  if(c?.kind!=='signal')throw new RangeError(`Control signal ${v.signal} needs the document (component measurements)`);
+  return {nodes:[c.name,'0']};
+}
+/**
+ * Card of a controlled source: `E|G<nome> p n <c+> <c-> gain` for a voltage control, or `H|F<nome> p n <fonte> gain` when the control is the
+ * current through a 0 V source (an ammeter `VAM..` or the series source `VIP_<X>` of a component whose current is measured). `control`:
+ * {nodes:[c+, c-]} or {source}. Units: vcontrolled V/V (H: ohm, the meter gives 1 V per A), icontrolled A/V (F: A/A).
+ */
+function controlledLines(d,name,nodes,v,control){
+  const ctl=control??defaultControl(nodes,v);
+  if(ctl.source){
+    const letter=d.netlist.alt;
+    if(!/^v/i.test(ctl.source))throw new RangeError('The controlling source must be a V source');
+    return [`${controlledCardName(name,letter)} ${nodes[0]} ${nodes[1]} ${ctl.source} ${f(v.gain)}`];
+  }
+  const [cp,cn]=ctl.nodes;
+  if([cp,cn].some(x=>typeof x!=='string'||!/^[A-Za-z0-9_.$:-]{1,64}$/.test(x)))throw new TypeError('Invalid control node');
+  return [`${controlledCardName(name,d.netlist.letter)} ${nodes[0]} ${nodes[1]} ${cp} ${cn} ${f(v.gain)}`];
 }
 /** Name of the signal card of voltmeter `name` (E + name + `_o`): read back by the netlist parser. */
 export const voltmeterSignalCard=(name)=>`E${name}_o`;
@@ -958,6 +1007,10 @@ function buildDocumentNetlist(doc,title,opts={}){
   const autoName=()=>{let name;do name='N'+String(++auto).padStart(3,'0');while(reserved.has(name.toLowerCase()));return name;};
   const lines=[title.replace(/[\r\n]+/g,' ')],extra=[],probes=[];
   const nodeOf=(n)=>groundNets.has(n)?'0':label.get(n);
+  // Controlled sources written with a measurement I(X) need the 0 V source in series with X (the probe of `measureI`) even when the figures do not
+  // ask for probes: it is the controlling branch of the F / H card. measured: id (lower case) -> {plus, minus, source?} of the two-terminal components.
+  const needCurrent=new Set(),measured=new Map(),deferred=[];
+  for(const c of comps)if(BY_ID.get(c.type)?.netlist?.controlled&&controlledStyle(c.params)==='name'){const k=parseControlSignal(c.params.signal);if(k?.kind==='current')needCurrent.add(k.component.toLowerCase());}
   for(const c of comps){
     const d=BY_ID.get(c.type);
     if(!d)throw new NetlistError('unknown-type',`Componente ${c.id}: tipo "${c.type}" nao pertence ao dominio analogico.`,c.id);
@@ -979,22 +1032,72 @@ function buildDocumentNetlist(doc,title,opts={}){
       if(!label.has(n))label.set(n,autoName());
       return label.get(n);
     });
-    if(opts.probes&&!d.netlist.meter&&nodes.length===2){
+    if(!d.netlist.meter&&!d.netlist.controlled&&nodes.length===2){
       // V(id) = tensao entre os terminais (1o terminal e o positivo); I(id) = corrente do 1o para o 2o terminal, lida numa fonte de 0 V em serie
-      if(c.params?.measureV)probes.push({id:`V(${c.id})`,kind:'volt',plus:nodes[0].toLowerCase(),minus:nodes[1].toLowerCase(),component:c.id});
-      if(c.params?.measureI){
+      const m={plus:nodes[0],minus:nodes[1],voltage:c.params?.measureV===true};
+      if(opts.probes&&c.params?.measureV)probes.push({id:`V(${c.id})`,kind:'volt',plus:nodes[0].toLowerCase(),minus:nodes[1].toLowerCase(),component:c.id});
+      if(c.params?.measureI&&(opts.probes||needCurrent.has(c.id.toLowerCase()))){
         const src=`VIP_${c.id}`,mid=`ip_${c.id}`.replace(/[^A-Za-z0-9_.$:-]/g,'_');
-        probes.push({id:`I(${c.id})`,kind:'amp',source:src,component:c.id});
-        extra.push(`${src} ${nodes[0]} ${mid} DC 0`);nodes[0]=mid;
+        if(opts.probes)probes.push({id:`I(${c.id})`,kind:'amp',source:src,component:c.id});
+        extra.push(`${src} ${nodes[0]} ${mid} DC 0`);nodes[0]=mid;m.source=src;
       }
+      measured.set(c.id.toLowerCase(),m);
+    }
+    if(d.netlist.controlled){
+      try{validateParamsOrThrow(c.type,c.params);}catch(e){throw new NetlistError('invalid-component',`Componente ${c.id} (${c.type}): ${e.message}`,c.id);}
+      deferred.push({c,d,nodes,at:lines.length});lines.push(null);continue;
     }
     try{const [card,...more]=netlistLines(c.type,c.id,nodes,c.params,opts);lines.push(card);extra.push(...more);}
     catch(e){throw new NetlistError('invalid-component',`Componente ${c.id} (${c.type}): ${e.message}`,c.id);}
   }
+  if(deferred.length)resolveControlledSources(deferred,{lines,extra,measured,ids,known:new Set([...label.values(),...signalNames.keys()].map(x=>String(x).toLowerCase())),opts});
   for(const p of couplingPairs(comps))extra.push(`K${p.a}_${p.b} ${p.a} ${p.b} ${f(p.k)}`);
   const tail=opts.layout&&!opts.analysis?[...analysisLines(doc.state.meta?.analysis),...layoutLines(doc)]:[];
   const includes=new Set(),uniqueExtra=extra.filter(line=>{if(!/^\.(include|subckt)\s/i.test(line))return true;const key=line.toLowerCase();if(includes.has(key))return false;includes.add(key);return true;});   // one .include per file, one generated .subckt per parameter set
   return {text:[...lines,...uniqueExtra,...tail,'.end',''].join('\n'),diagnostics,...(opts.probes?{probes}:{})};
+}
+const validateParamsOrThrow=(type,params)=>{const r=validateParams(type,params);if(!r.ok)throw new RangeError(r.errors[0]?.message??('Invalid parameters: '+r.errors.map(e=>e.param+':'+e.code).join(',')));return r.values;};
+/**
+ * Cards of the controlled sources of a document (decisions of docs/METERS-CONTROLLED-SOURCES-HANDOFF.md): the control is ALWAYS a node voltage
+ * referred to ground: the node of the pin `u` or the signal written inside (a named meter, a net label), or a measurement of a component with
+ * that measurement turned on (V(X): the voltage across X; I(X): the current through X, read by its series 0 V source). When that node is the
+ * output of an ammeter (meter-signals.js currentMeterOf on the cards already written) or the signal is I(X), the source is written as `H` / `F`
+ * straight on the 0 V source that measures the current: same numbers as current -> 1 V/A node -> E / G, without the extra conversion.
+ * Fills the reserved slots of `lines`. Throws NetlistError with a stable code: missing-control, unknown-signal, invalid-control, duplicate-card.
+ */
+function resolveControlledSources(deferred,{lines,extra,measured,ids,known,opts}){
+  const text=[...lines.filter(x=>x!==null),...extra].join('\n'),cards=new Set(lines.filter(x=>x!==null).map(x=>x.split(/\s+/)[0].toLowerCase()));
+  for(const {c,d,nodes,at} of deferred){
+    const E=(code,msg)=>new NetlistError(code,`Componente ${c.id}: ${msg}`,c.id);
+    let control;
+    if(controlledStyle(c.params)==='pin'){
+      if(nodes[2].startsWith('nc_'))throw E('missing-control','o pino de controle (u) nao esta ligado; ligue-o a um sinal (medidor, rotulo) ou escreva o sinal dentro da fonte.');
+      control={nodes:[nodes[2],'0']};
+    }else{
+      const s=parseControlSignal(c.params.signal);
+      if(s.kind==='signal'){
+        if(!known.has(s.name.toLowerCase()))throw E('unknown-signal',`o sinal "${s.name}" nao existe no circuito: use o nome de um medidor ou de um rotulo de rede, ou I(componente) / V(componente).`);
+        control={nodes:[s.name,'0']};
+      }else{
+        const k=s.component.toLowerCase(),m=measured.get(k),real=ids.get(k);
+        if(!real)throw E('invalid-control',`o sinal ${c.params.signal} cita o componente ${s.component}, que nao existe.`);
+        if(s.kind==='current'){
+          if(!m?.source)throw E('invalid-control',`o sinal I(${real}) exige a medida de corrente de ${real} ativada (propriedades de ${real}).`);
+          control={source:m.source};
+        }else{
+          if(!m?.voltage)throw E('invalid-control',`o sinal V(${real}) exige a medida de tensao de ${real} ativada (propriedades de ${real}).`);
+          control={nodes:[m.plus,m.minus]};
+        }
+      }
+    }
+    if(control.nodes&&control.nodes[1]==='0'&&control.nodes[0]!=='0'){const am=currentMeterOf(control.nodes[0],text);if(am)control={source:am};}
+    let card;
+    try{card=netlistLines(c.type,c.id,nodes,c.params,{analysis:opts.analysis,control})[0];}
+    catch(e){throw E('invalid-component',e.message);}
+    const head=card.split(/\s+/)[0].toLowerCase();
+    if(cards.has(head)||(head!==c.id.toLowerCase()&&ids.has(head)))throw E('duplicate-card',`o cartao ${card.split(/\s+/)[0]} coincide com o nome de outro componente; renomeie ${c.id}.`);
+    cards.add(head);lines[at]=card;
+  }
 }
 /**
  * Netlist SPICE. Aceita (a) documento real do editor (ver buildDocumentNetlist; lanca para componentes visual-only) ou
@@ -1026,7 +1129,7 @@ const ID_PREFIX={ground:'GND',netlabel:'LBL',note:'TXT'};
 const VISUAL_PREFIX='X';
 const fmtPairs=pts=>pts.flatMap(p=>p.map(f)).join(' ');
 function contractParam(spec){
-  const extra={...(spec.unique?{unique:true}:{}),...(spec.step!==undefined?{step:spec.step}:{}),...(spec.when?{when:spec.when}:{})};
+  const extra={...(spec.unique?{unique:true}:{}),...(typeof spec.suggest==='function'?{suggest:spec.suggest}:{}),...(spec.step!==undefined?{step:spec.step}:{}),...(spec.when?{when:spec.when}:{})};
   return {...contractParamBase(spec),...extra};
 }
 function contractParamBase(spec){

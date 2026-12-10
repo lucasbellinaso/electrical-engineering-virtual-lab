@@ -114,10 +114,10 @@ test('layout comments keep the netlist valid SPICE and are deterministic', () =>
 
 let checked = 0;
 test('round trip (property): parse(buildNetlist(D,{layout})) reproduces D and the text byte for byte', () => {
-  const types = ['resistor', 'capacitor', 'inductor', 'vsource', 'isource', 'diode', 'ground', 'netlabel', 'vcvs', 'vccs', 'cccs', 'ccvs', 'ammeter'];
+  const types = ['resistor', 'capacitor', 'inductor', 'vsource', 'isource', 'diode', 'ground', 'netlabel', 'vcontrolled', 'icontrolled', 'vcontrolled', 'icontrolled', 'ammeter'];
   const names = ['out', 'in', 'vcc', 'a', 'b', '0'];
   const vals = [1, 4.7, 10, 22, 100, 330, 1000, 4700, 2.2e-6, 1e-9, 0.5, 3.3];
-  for (let seed = 1; seed <= 60; seed++) {
+  for (let seed = 1; seed <= 150   /* a controlled source with its control pin free or an unknown written signal is refused by buildNetlist: the seed is skipped */; seed++) {
     const rnd = mulberry32(seed), pick = (a) => a[Math.floor(rnd() * a.length)], int = (n) => Math.floor(rnd() * n);
     const {doc, cs} = setup();
     const n = 3 + int(8);
@@ -131,11 +131,12 @@ test('round trip (property): parse(buildNetlist(D,{layout})) reproduces D and th
         if (rnd() < 0.5) params.points = '0 0 1m 2 2m 1';
       }
       if (type === 'netlabel') params.name = pick(names);
-      if (type === 'vcvs') params.gain = nice(pick(vals) - 5);
-      if (type === 'vccs') params.gm = nice(pick(vals) * 1e-3);
-      if (type === 'cccs') { params.gain = nice(pick(vals)); }
-      if (type === 'ccvs') { params.r = nice(pick(vals) * 10); }
-      if (type === 'diode' && rnd() < 0.4) { params.bv = nice(pick(vals)); params.ibv = nice(pick(vals) * 1e-3); }
+      if (type === 'vcontrolled' || type === 'icontrolled') {   // control pin u, or a written signal (a label name of this sheet, when it exists)
+        params.gain = nice(pick(vals) - 5);
+        if (rnd() < 0.4) { params.symbolStyle = 'name'; params.signal = pick(names.filter((x) => x !== '0')); }
+      }
+      if (type === 'diode' && rnd() < 0.4) { params.bv = nice(Math.min(pick(vals), 1000));   // BV <= 1000 V (schema)
+        params.ibv = nice(pick(vals) * 1e-3); }
       const id = cs.addComponent({type, position: {x: 10 * int(30), y: 10 * int(20)}, rotation: pick([0, 90, 180, 270]), mirror: rnd() < 0.3, params});
       if (rnd() < 0.3 && type !== 'netlabel') cs.setDisplay(id, pick([{name: false}, {value: false}, {name: false, value: false}]));
     }

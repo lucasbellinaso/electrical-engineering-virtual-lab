@@ -16,6 +16,7 @@ import {extractDirectives} from '../../circuits/netlist-directives.js';
 import {splitTokens} from '../../circuits/netlist-expand.js';
 import {BJT_DEFAULTS, BJT_MODELS, hasGummelPoon} from '../../circuits/bjt-model.js';
 import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE, voltmeterSignalCard, ammeterSignalCard, defaultParams} from './analog.js?v=1.1.183';
+import {CONTROLLED_SOURCE_TYPES, CONTROLLED_STYLES, controlledStyle, controlledSourceSymbol, isControlSignal, parseControlSignal} from '../controlled-source-symbols.js?v=1.1.183';
 import {VOLTMETER_STYLES, SIGN_HEIGHT, SIGN_GAP, isSignalName, voltmeterTraits, voltmeterSymbol, AMMETER_STYLES, ammeterTraits, ammeterSymbol} from '../meter-symbols.js?v=1.1.183';
 import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, componentPorts, createRegistry, descriptorPorts, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.183';
 import {BEHAVIORAL_SOURCE_TYPE, behavioralSignature, blockLayoutLine, blockLocalBox, genericFromExpression, matchBehavioralCard, matchBlockExpression, matchLaplaceBlock, matchLaplaceBlockCard, inferLaplaceBlock, isDynamicBlockType, parseBlockLayout, blockExtraLines} from './analog-blocks.js?v=1.1.183';
@@ -35,8 +36,8 @@ export const PLACE_RADIUS = 300;
 
 // coupled form of the transformer shows the mutual inductance of windings 1 and 2 (m = k sqrt(L1 L2)); it is not part of the netlist, so it is rebuilt from the cards
 const mutual = (k, l1, l2) => Math.min(1e3, Math.max(1e-15, +(k * Math.sqrt(l1 * l2)).toPrecision(12)));
-const KIND_TYPES = ['vgnd', 'voltmeter', 'ammeter', 'vcvs', 'cinductor'];
-const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', G: 'vccs', F: 'cccs', H: 'ccvs', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor', K: 'transformer', S: 'switch'};
+const KIND_TYPES = ['vgnd', 'voltmeter', 'ammeter', 'vcontrolled', 'icontrolled', 'cinductor'];
+const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', G: 'icontrolled', F: 'icontrolled', H: 'vcontrolled', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor', K: 'transformer', S: 'switch'};
 const MOS_TYPE = {NMOS: 'n_channel_e_mosfet_transistor', PMOS: 'p_channel_e_mosfet_transistor'};
 const BJT_TYPE = {NPN: 'npn_bipolar_transistor', PNP: 'pnp_bipolar_transistor'};
 const [EBERS_MOLL, GUMMEL_POON] = BJT_MODELS;
@@ -102,6 +103,18 @@ function voltmeterKindParams(kv) {
   return {params};
 }
 
+/** Options of a controlled source in its `* @kind <id> vcontrolled|icontrolled` line: ` style=name signal=<s>` (the `pin` style writes nothing). */
+function controlledKindText(p) {
+  return controlledStyle(p) === 'name' ? ` style=name signal=${p.signal}` : '';
+}
+/** Controlled-source options of a `* @kind` line ({style?, signal?}) -> parameters ({symbolStyle, signal?}), or {error}. */
+function controlledKindParams(kv) {
+  const style = kv.style ?? 'pin';
+  if (!CONTROLLED_STYLES.includes(style)) return {error: `style must be ${CONTROLLED_STYLES.join('|')}`};
+  if (style === 'pin') return {params: {symbolStyle: 'pin'}};
+  if (!isControlSignal(kv.signal)) return {error: 'signal=<name>|I(<id>)|V(<id>) is required for style=name'};
+  return {params: {symbolStyle: 'name', signal: kv.signal}};
+}
 /**
  * Options of an ammeter in its `* @kind <id> ammeter` line (what the V / H cards cannot say); defaults are omitted: ` style=<s>` (not circle),
  * ` output=1` (circle with signal output), ` name=<signal>` (arrow, named hall).
@@ -166,7 +179,7 @@ export function layoutLines(doc) {
   }
   for (const c of st.components) {
     const d = getDescriptor(c.type);
-    if (d?.netlist?.tag) out.push(`* @kind ${c.id} ${c.type}${c.type === 'vgnd' && c.params.style !== VGND_STYLES[0] ? ' style=' + c.params.style : ''}${c.type === 'voltmeter' ? voltmeterKindText(c.params) : ''}${c.type === 'ammeter' ? ammeterKindText(c.params) : ''}`);
+    if (d?.netlist?.tag) out.push(`* @kind ${c.id} ${c.type}${c.type === 'vgnd' && c.params.style !== VGND_STYLES[0] ? ' style=' + c.params.style : ''}${c.type === 'voltmeter' ? voltmeterKindText(c.params) : ''}${c.type === 'ammeter' ? ammeterKindText(c.params) : ''}${d.netlist.controlled ? controlledKindText(c.params) : ''}`);
   }
   for (const c of st.components) {   // `* @block <id> <type> key=value ...`: which Math functions / Logic block an `E VALUE` card is (analog-blocks.js)
     const d = getDescriptor(c.type);
@@ -197,7 +210,7 @@ export function layoutLines(doc) {
   }
   for (const c of st.components) {
     const d = getDescriptor(c.type);
-    if (d?.netlist?.kind !== 'card' || c.type === 'voltmeter' || c.type === 'ammeter') continue;   // the meters' options travel in their `* @kind` line
+    if (d?.netlist?.kind !== 'card' || c.type === 'voltmeter' || c.type === 'ammeter' || d.netlist.controlled) continue;   // the meters' and controlled sources' options travel in their `* @kind` line
     const items = [];
     for (const [k, spec] of Object.entries(d.parameterSchema)) {
       const localDiode = c.type === 'diode' && ['folder-diode','simple-diode'].includes(c.params.modelLevel) && ['is','n','cjo','vj','m','tt','bv','ibv'].includes(k);
@@ -444,10 +457,11 @@ function parseDirectives(dirs, D, reg) {
       case 'kind': {   // `* @kind <id> <type> [style=circle]`: a V / R card that is really a grounded source or a meter
         L.present = true;
         const kv = Object.fromEntries(args.slice(2).map((a) => a.split('=')));
-        const meter = args[1] === 'voltmeter', amm = args[1] === 'ammeter', vm = meter ? voltmeterKindParams(kv) : amm ? ammeterKindParams(kv) : null;
+        const meter = args[1] === 'voltmeter', amm = args[1] === 'ammeter', ctl = CONTROLLED_SOURCE_TYPES.includes(args[1]);
+        const vm = meter ? voltmeterKindParams(kv) : amm ? ammeterKindParams(kv) : ctl ? controlledKindParams(kv) : null;
         if (vm?.error) D(line, 'warning', 'bad-layout', `@kind ${args[0]} ${args[1]}: ${vm.error}.`);
         else if (args.length < 2 || !KIND_TYPES.includes(args[1]) || (!vm && kv.style !== undefined && !VGND_STYLES.includes(kv.style))) D(line, 'warning', 'bad-layout', `@kind: expected <id> ${KIND_TYPES.join('|')} [style=${VGND_STYLES.join('|')}].`);
-        else L.kinds.set(lc(args[0]), meter ? {type: 'voltmeter', meter: vm.params, line} : amm ? {type: 'ammeter', amm: vm.params, line} : {type: args[1], style: kv.style, line});
+        else L.kinds.set(lc(args[0]), meter ? {type: 'voltmeter', meter: vm.params, line} : amm ? {type: 'ammeter', amm: vm.params, line} : ctl ? {type: args[1], id: args[0], ctl: vm.params, line} : {type: args[1], style: kv.style, line});
         break;
       }
       case 'block': {   // `* @block <id> <type> key=value ...`: the E VALUE card <id> is that Math functions / Logic block (checked against the card later)
@@ -572,8 +586,12 @@ function localBox(reg, type, params) {
   if (d?.netlist?.kind === 'label') return {x: 0, y: -10, w: 60, h: 20};
   if (isSequentialType(type)) return sequentialLocalBox(type, params ?? {});   // Latch / Flip-flop: grows with the rows and PRE / CLR
   if (d?.netlist?.block) return blockLocalBox(type, params ?? {});
-  if (d?.symbol?.renderer === 'ammeter') return {...ammeterSymbol({...defaultParams(type), ...(params ?? {})}).bbox};
-  if (d?.symbol?.renderer === 'voltmeter') return {...voltmeterSymbol({...defaultParams(type), ...(params ?? {})}).bbox};   // the shared drawing's box (editor/meter-symbols.js)   // the shared symbol's box: grows with the inputs (20 px each, at least 40); a circular Sum is 60 x 50/60
+  // the shared drawings' boxes (meter-symbols.js, controlled-source-symbols.js) hold upright texts and are rounded to 0.1 px; the layout routes wires
+  // along the boxes, so they are widened to whole pixels (a fractional box gave wire vertices off the grid: a named voltmeter with a card on its node)
+  const whole = (b) => { const x = Math.floor(b.x), y = Math.floor(b.y); return {x, y, w: Math.ceil(b.x + b.w) - x, h: Math.ceil(b.y + b.h) - y}; };
+  if (d?.symbol?.renderer === 'ammeter') return whole(ammeterSymbol({...defaultParams(type), ...(params ?? {})}).bbox);
+  if (d?.symbol?.renderer === 'voltmeter') return whole(voltmeterSymbol({...defaultParams(type), ...(params ?? {})}).bbox);
+  if (d?.symbol?.renderer === 'controlled') return whole(controlledSourceSymbol(type, {...defaultParams(type), ...(params ?? {})}).bbox);   // the shared drawing's box (editor/meter-symbols.js)   // the shared symbol's box: grows with the inputs (20 px each, at least 40); a circular Sum is 60 x 50/60
   if (d?.symbol?.width) return {x: 0, y: 0, w: d.symbol.width, h: d.symbol.height};
   if (d?.symbol?.bbox) return {...d.symbol.bbox};
   const xs = reg.getType(type).ports.map((p) => p.offset.x), ys = reg.getType(type).ports.map((p) => p.offset.y);
@@ -911,14 +929,15 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       continue;
     }
     if (letter === 'F' || letter === 'H') {
-      // current-controlled sources: `F o+ o- Vname gain` / `H o+ o- Vname r`. The editor symbol has its own sensing pins (c+ c-), so the
-      // controlling 0 V source is absorbed into the symbol once all cards are read (see below); the card keeps the control name until then.
-      if (tokens.length !== 5) { err('syntax', `Expected ${letter}name o+ o- Vname <${letter === 'F' ? 'gain' : 'r'}>.`); continue; }
+      // sources controlled by a current: `F p n Vname gain` / `H p n Vname gain`. The controlled source of the editor (icontrolled / vcontrolled) is
+      // controlled by a signal; the controlling 0 V source must be an ammeter with a signal or the series source VIP_<X> of a measured current
+      // (resolved once all cards are read, see below); the card keeps the control name until then.
+      if (tokens.length !== 5) { err('syntax', `Expected ${letter}name p n Vname <gain>.`); continue; }
       const bad = tokens.slice(1, 3).find((n) => !NODE_RE.test(n));
       if (bad) { err('invalid-node', `Invalid node name "${bad}".`, bad); continue; }
       if (!/^[Vv]\w*$/.test(tokens[3])) { err('invalid-control', `The controlling source "${tokens[3]}" must be a V source name.`, tokens[3]); continue; }
       const g = tryNum(tokens[4]); if (g === undefined) { err('invalid-number', `Invalid number: ${tokens[4]}`, tokens[4]); continue; }
-      rec.params = letter === 'F' ? {gain: g} : {r: g};
+      rec.params = {gain: g}; rec.ctlLetter = letter;
       rec.control = tokens[3];
       rec.nodes = tokens.slice(1, 3).map((n) => (n === '0' ? '0' : lc(n)));
       rec.spelling = tokens.slice(1, 3);
@@ -947,16 +966,18 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       byId.set(lc(head), rec); recs.push(rec);
       continue;
     }
-    if (letter === 'G' || (letter === 'E' && (tokens[2] !== '0' || L.kinds.get(lc(head))?.type === 'vcvs'))) {
-      // controlled sources with four nodes: E (VCVS, `E o+ o- c+ c- gain`) and G (VCCS, `G o+ o- c+ c- gm`)
-      const isE = letter === 'E', synt = isE ? 'Ename o+ o- c+ c- <gain>' : 'Gname o+ o- c+ c- <gm>';
+    if (letter === 'G' || (letter === 'E' && (tokens[2] !== '0' || L.kinds.get(lc(head))?.type === 'vcontrolled'))) {
+      // sources controlled by a voltage: `E p n c+ c- gain` (vcontrolled) and `G p n c+ c- gain` (icontrolled); the control nodes are resolved
+      // into the signal pin u or the written signal once all cards are read (see below). `E out 0 inp inn` without `* @kind` stays an op-amp.
+      const isE = letter === 'E', synt = isE ? 'Ename p n c+ c- <gain>' : 'Gname p n c+ c- <gain>';
       if (tokens.length !== 6) { err('syntax', `Expected ${synt}.`); continue; }
       const bad = tokens.slice(1, 5).find((n) => !NODE_RE.test(n));
       if (bad) { err('invalid-node', `Invalid node name "${bad}".`, bad); continue; }
       const g = tryNum(tokens[5]); if (g === undefined) { err('invalid-number', `Invalid number: ${tokens[5]}`, tokens[5]); continue; }
-      rec.type = isE ? 'vcvs' : 'vccs'; rec.params = isE ? {gain: g} : {gm: g};
-      rec.nodes = tokens.slice(1, 5).map((n) => (n === '0' ? '0' : lc(n)));
-      rec.spelling = tokens.slice(1, 5);
+      rec.type = isE ? 'vcontrolled' : 'icontrolled'; rec.params = {gain: g}; rec.ctlLetter = letter;
+      rec.nodes = tokens.slice(1, 3).map((n) => (n === '0' ? '0' : lc(n)));
+      rec.spelling = tokens.slice(1, 3);
+      rec.ctlNodes = tokens.slice(3, 5).map((n) => (n === '0' ? '0' : lc(n))); rec.ctlSpelling = tokens.slice(3, 5);
       if (!claim(head, card.line)) continue;
       byId.set(lc(head), rec); recs.push(rec);
       continue;
@@ -1088,28 +1109,71 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     const t = ammeterTraits(rec.params);
     if (!t.output && !t.named) continue;
     const h = byId.get(lc(ammeterSignalCard(rec.id)));
-    const ok = h && !h.dead && h.type === 'ccvs' && h.params?.r === 1 && h.nodes[1] === '0' && h.nodes[0] !== '0' && lc(h.control) === lc(rec.id)
-      && recs.filter((r) => r.control && lc(r.control) === lc(rec.id)).length === 1 && (!t.named || lc(h.nodes[0]) === lc(rec.params.name));
+    const ok = h && !h.dead && h.type === 'vcontrolled' && h.ctlLetter === 'H' && h.params?.gain === 1 && h.nodes[1] === '0' && h.nodes[0] !== '0' && lc(h.control) === lc(rec.id)
+      && (!t.named || lc(h.nodes[0]) === lc(rec.params.name));
     if (!ok) {
       D(rec.kindLine ?? rec.line, 'warning', 'bad-layout', `@kind ${rec.id}: the meter's signal needs the card "${ammeterSignalCard(rec.id)} ${t.named ? rec.params.name : '<out>'} 0 ${rec.id} 1"; the meter is imported without its signal.`);
       rec.params = {symbolStyle: 'circle', output: false};   // same pins p, n
       continue;
     }
     if (t.output) { rec.nodes = [...rec.nodes, h.nodes[0]]; rec.spelling = [...rec.spelling, (h.spelling ?? h.nodes)[0]]; }
+    rec.signalNode = h.nodes[0]; rec.signalSpelling = (h.spelling ?? h.nodes)[0];   // the node that carries the current at 1 V per A (controlled sources below)
     byId.delete(lc(h.id)); h.dead = true;
   }
-  // F/H: the controlling source must be a plain 0 V source (DC 0) of this netlist used by that one F/H only; it becomes the sensing branch (pins c+ c-)
-  // of the symbol and leaves the diagram. Anything else cannot be drawn with the editor symbol and is reported instead of guessed.
-  for (const rec of recs.filter((r) => (r.type === 'cccs' || r.type === 'ccvs') && !r.dead)) {   // dead: an ammeter's H<id>_o card, taken above
-    const ctl = byId.get(lc(rec.control)), users = recs.filter((r) => !r.dead && r.control && lc(r.control) === lc(rec.control)).length;
-    if (!ctl || ctl.id[0].toUpperCase() !== 'V') { D(rec.line, 'error', 'unknown-control', `${rec.id}: the controlling source "${rec.control}" is not a V source of this netlist.`); byId.delete(lc(rec.id)); rec.dead = true; continue; }
-    const zero = ctl.type === 'vsource' && ctl.params?.mode === 'dc' && ctl.params?.dc === 0 && ctl.nodes?.length === 2 && !ctl.dead;
-    if (!zero || users !== 1) {
-      D(rec.line, 'error', 'unsupported-control', `${rec.id}: the editor's current-controlled source senses the current through its own pins; "${rec.control}" must be a 0 V source (DC 0) used only by ${rec.id}.`);
-      byId.delete(lc(rec.id)); rec.dead = true; continue;
+  // Measured currents (`measureI` of a two-terminal component X): the series source `VIP_<X> a ip_<X> DC 0` and the first node ip_<X> of X are the
+  // measurement, not a component: X takes back its node a and the source leaves the diagram (the `* @probe X i` line restores the flag).
+  for (const v of recs.filter((r) => r.type === 'vsource' && !r.dead && /^vip_/i.test(r.id))) {
+    const x = byId.get(lc(v.id.slice(4))), mid = lc(`ip_${v.id.slice(4)}`.replace(/[^A-Za-z0-9_.$:-]/g, '_'));
+    const zero = v.params?.mode === 'dc' && v.params?.dc === 0 && v.nodes.length === 2 && v.nodes[1] === mid;
+    if (!x || x.dead || !zero || x.nodes?.length !== 2 || x.nodes[0] !== mid || recs.some((r) => r !== x && r !== v && !r.dead && r.nodes?.includes(mid))) continue;
+    x.nodes = [v.nodes[0], x.nodes[1]]; x.spelling = [(v.spelling ?? v.nodes)[0], (x.spelling ?? x.nodes)[1]]; x.measuredBy = v.id;
+    byId.delete(lc(v.id)); v.dead = true;
+  }
+  // Controlled sources (docs/METERS-CONTROLLED-SOURCES-HANDOFF.md, decisions 4 to 6): the card's control becomes the signal of the editor symbol.
+  //  - `* @kind <id> vcontrolled|icontrolled style=name signal=<s>`: the signal written inside; the card must be the one that signal gives (a node
+  //    referred to ground, the ammeter whose output is that node, VIP_<X> for I(X), the nodes of X for V(X)); otherwise warning and the pin style.
+  //  - pin style (no `* @kind` style): E / G controlled by a node referred to ground -> the pin u on that node; F / H controlled by an ammeter with a
+  //    signal -> u on the ammeter's signal node. Anything else (a differential control, a plain 0 V source) cannot be drawn: error, never guessed.
+  const ammeterOf = (name) => { const a = byId.get(lc(name)); return a && !a.dead && a.type === 'ammeter' && a.signalNode ? a : null; };
+  for (const rec of recs.filter((r) => (r.type === 'vcontrolled' || r.type === 'icontrolled') && r.ctlLetter && !r.dead)) {
+    const head = rec.id, kd = L.kinds.get(lc(head))?.type === rec.type ? L.kinds.get(lc(head)) : (L.kinds.get(lc(head.slice(1)))?.type === rec.type ? L.kinds.get(lc(head.slice(1))) : null);
+    const drop = (code, msg) => { D(rec.line, 'error', code, `${head}: ${msg}`); byId.delete(lc(head)); rec.dead = true; };
+    if (kd && lc(kd.id) !== lc(head)) {   // H<id> / F<id>: the card of source <id> written with the other letter
+      if (byId.has(lc(kd.id))) { drop('duplicate-id', `the card is the controlled source ${kd.id}, but "${kd.id}" is also another card.`); continue; }
+      byId.delete(lc(head)); rec.id = kd.id; byId.set(lc(rec.id), rec);
     }
-    rec.nodes = [...rec.nodes, ...ctl.nodes]; rec.spelling = [...rec.spelling, ...(ctl.spelling ?? ctl.nodes)];
-    byId.delete(lc(ctl.id)); ctl.dead = true;
+    const measuredX = rec.control ? recs.find((r) => !r.dead && r.measuredBy && lc(r.measuredBy) === lc(rec.control)) ?? null : null;
+    const amm = rec.control ? ammeterOf(rec.control) : null;
+    if (rec.control && !measuredX && !(byId.get(lc(rec.control)) && !byId.get(lc(rec.control)).dead && /^v/i.test(rec.control))) { drop('unknown-control', `the controlling source "${rec.control}" is not a V source of this netlist.`); continue; }
+    let params = null;
+    if (kd?.ctl?.symbolStyle === 'name') {
+      const s = parseControlSignal(kd.ctl.signal), x = s.component ? byId.get(lc(s.component)) : null;
+      const ok = s.kind === 'signal' ? (rec.ctlNodes ? rec.ctlNodes[0] === lc(s.name) && rec.ctlNodes[1] === '0' : amm && lc(amm.signalNode) === lc(s.name))
+        : s.kind === 'current' ? Boolean(x && !x.dead && measuredX === x)
+        : Boolean(rec.ctlNodes && x && !x.dead && x.nodes?.length === 2 && rec.ctlNodes[0] === x.nodes[0] && rec.ctlNodes[1] === x.nodes[1]);
+      if (ok) {
+        params = {symbolStyle: 'name', signal: kd.ctl.signal};
+        if (s.kind === 'voltage' && !L.probes.get(lc(x.id))?.has('v')) (L.probes.get(lc(x.id)) ?? L.probes.set(lc(x.id), new Set()).get(lc(x.id))).add('v');
+        if (s.kind === 'current' && !L.probes.get(lc(x.id))?.has('i')) (L.probes.get(lc(x.id)) ?? L.probes.set(lc(x.id), new Set()).get(lc(x.id))).add('i');
+      } else D(kd.line, 'warning', 'bad-layout', `@kind ${rec.id}: the card is not controlled by the signal ${kd.ctl.signal}; the source is read with its control pin.`);
+    }
+    if (params) { rec.params = {...rec.params, ...params}; continue; }
+    if (measuredX) {   // F / H on VIP_<X> without the layout line: the written signal I(X)
+      rec.params = {...rec.params, symbolStyle: 'name', signal: `I(${measuredX.id})`};
+      (L.probes.get(lc(measuredX.id)) ?? L.probes.set(lc(measuredX.id), new Set()).get(lc(measuredX.id))).add('i');
+      continue;
+    }
+    // a signal node that only a named meter publishes (no pin carries it): the source is drawn with that signal written inside
+    const node = rec.ctlNodes ? (rec.ctlNodes[1] === '0' ? rec.ctlNodes[0] : null) : amm?.signalNode ?? null;
+    const named = !kd && node && recs.find((r) => !r.dead && ((r.type === 'voltmeter' && voltmeterTraits(r.params).named && !voltmeterTraits(r.params).output) || (r.type === 'ammeter' && r.params.symbolStyle === 'arrow')) && lc(r.params.name ?? '') === node);
+    if (named) { rec.params = {...rec.params, symbolStyle: 'name', signal: named.params.name}; continue; }
+    if (rec.ctlNodes) {
+      if (rec.ctlNodes[1] !== '0') { drop('unsupported-control', `the control of the editor's controlled source is a node voltage referred to ground; ${rec.ctlSpelling.join(', ')} is a differential voltage (measure it with a voltmeter and use its signal).`); continue; }
+      rec.nodes = [...rec.nodes, rec.ctlNodes[0]]; rec.spelling = [...rec.spelling, rec.ctlSpelling[0]];
+    } else if (amm) {
+      rec.nodes = [...rec.nodes, amm.signalNode]; rec.spelling = [...rec.spelling, amm.signalSpelling];
+    } else { drop('unsupported-control', `the editor's controlled source is controlled by a signal; "${rec.control}" must be an ammeter with a signal output (or the current measurement of a component).`); continue; }
+    rec.params = {...rec.params, symbolStyle: 'pin'};
   }
   // K: the inductors (L cards with no initial current) used only by couplings become the windings of the transformer symbol. Several windings, the
   // leakage / magnetizing mode and inverted polarity are written by the editor in a `@xfmr` line; they are read back only while the cards still have

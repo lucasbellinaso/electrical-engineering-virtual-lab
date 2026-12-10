@@ -148,16 +148,12 @@ era o que `mux`, `demux` e `script` desenhavam). A conexão de submodelo é um s
 | `vsine` | e: `p`,`n` | `Vpk`, `f`, `phase` (graus), `offset` |
 | `vsine3` | e: `a`,`b`,`c`,`n` | `Vll` (rms linha), `f`, `phase` |
 | `idc` | e: `p`,`n` | `I` |
-| `vcontrolled` | e: `p`,`n`; in: `u` | `gain` |
-| `icontrolled` | e: `p`,`n`; in: `u` | `gain` |
+| `vcontrolled` | e: `p`,`n`; in: `u` | `gain`; `symbolStyle` (`pin` \| `name`), `signal` — com `name` não há pino `u`: o sinal é o rótulo ou medidor nomeado escrito dentro do losango (desenho compartilhado com o EEVL Spice) |
+| `icontrolled` | e: `p`,`n`; in: `u` | `gain` (corrente `gain·u` de `p` para `n` por dentro); `symbolStyle`, `signal` como em `vcontrolled` |
 | `switch` | e: `p`,`n`; in: `g` | `Ron`, `Roff` |
 | `diode` | e: `a`,`k` | `Ron`, `Roff`, `Vf` |
 | `igbt` | e: `c`,`e`; in: `g`; th: `j` (opcional) | `Ron`, `Roff`, `Vce0`, `rce`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j` (0 = sem capacitância de junção), `Tj0`; opcionais (padrão 0 = sem efeito): `alphaR` (1/K), `kVce0`, `kVf` (V/K), `alphaE` (1/K), `Tref` (°C, 25) — dependência da temperatura de junção, seção 8 |
 | `vgnd` | e: `p` | `V` (fonte CC entre `p` e o terra) |
-| `vcvs` | e: `op`,`on`,`cp`,`cn` | `gain` — `v(op,on) = gain·v(cp,cn)` (SPICE `E`) |
-| `vccs` | e: `op`,`on`,`cp`,`cn` | `gm` — corrente `gm·v(cp,cn)` de `op` para `on` pelo interior da fonte (SPICE `G`) |
-| `cccs` | e: `op`,`on`,`cp`,`cn` | `gain` — corrente `gain·i_c` de `op` para `on`; `i_c` = corrente que entra em `cp` e sai em `cn` (SPICE `F`; `cp`–`cn` é um amperímetro de 0 V) |
-| `ccvs` | e: `op`,`on`,`cp`,`cn` | `r` — `v(op,on) = r·i_c` (SPICE `H`) |
 | `cinductor` | e: `a1`,`b1`,`a2`,`b2` | `L1`, `L2`, `k` (\|k\| < 1), `i1`, `i2`, `rpar` (indutores acoplados; mútua `M = k√(L1 L2)`; difere do SPICE, que liga dois indutores por `partner`) |
 | `transformer` | e: `p1`,`p2`,`s1`,`s2` | `lm`, `n1`,`n2`, `r1`,`r2`, `ll1`,`ll2`, `rpar`, `ideal` (`auto`\|`true`\|`false`; ver "Transformadores" na seção 8) |
 | `transformer3`…`transformer6` | e: `w1a`,`w1b`…`w6a`,`w6b` | `lm`, `rpar`, `ideal`, `n1..nN`, `r1..rN`, `ll1..llN` |

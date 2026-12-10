@@ -118,7 +118,7 @@ export function textAnchorAt(t, rotation = 0, mirror = false) {
 /** Unit-ish local vectors of the text preferences (see labelAnchor). */
 export const PREFER_VECTORS = Object.freeze({center: [0, 0], up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0], 'up-right': [1, -1], 'up-left': [-1, -1], 'down-right': [1, 1], 'down-left': [-1, 1]});
 
-function bboxOf(strokes, texts, pins) {
+export function bboxOf(strokes, texts, pins) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const add = (a, b, c, d) => { x0 = Math.min(x0, a); y0 = Math.min(y0, b); x1 = Math.max(x1, c); y1 = Math.max(y1, d); };
   for (const p of pins) add(p.x - 3, p.y - 3, p.x + 3, p.y + 3);

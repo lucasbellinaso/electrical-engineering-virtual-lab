@@ -95,14 +95,28 @@ R1 N004 0 5
 .tran 100n 3m
 .end
 `},
-  {id: 'dependent', analysis: 'op', text: `Dependent sources: VCVS gain 5 and CCCS sensing the current of R1
+  {id: 'controlled-sources', analysis: 'op', text: `Signal-controlled sources (gains 5 V/V, 3 A/A and 1k V/A)
 V1 N001 0 DC 2
 R1 N001 N002 1k
-VS_F1 N002 0 DC 0
-E1 N003 0 N001 0 5
-R2 N003 0 1k
-F1 0 N004 VS_F1 3
-R3 N004 0 1k
+VAM1 N002 0 DC 0
+HVAM1_o iR1 0 VAM1 1
+RVM1 N001 0 1t
+ERVM1_o vin 0 N001 0 1
+E1 N003 0 vin 0 5
+R3 N003 0 1k
+FG1 0 N004 VAM1 3
+R4 N004 0 1k
+R2 ip_R2 N005 2k
+VIP_R2 N001 ip_R2 DC 0
+R5 N005 0 2k
+HE2 N006 0 VIP_R2 1k
+R6 N006 0 1k
+* @kind VAM1 ammeter style=arrow name=iR1
+* @kind RVM1 voltmeter style=name name=vin
+* @kind E1 vcontrolled style=name signal=vin
+* @kind G1 icontrolled style=name signal=iR1
+* @kind E2 vcontrolled style=name signal=I(R2)
+* @probe R2 i
 .end
 `},
   {id: 'lab-bjt-emitter', analysis: 'tran', text: `Laboratorio TBJ: amplificador emissor-comum com resistor de emissor e capacitores de acoplamento (preset e2)
