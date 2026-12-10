@@ -46,6 +46,8 @@ function tokenize(code, problems) {
   while (i < n) {
     const ch = code[i];
     if (ch === ' ' || ch === '\n' || ch === '\t' || ch === '\r') { i++; continue; }
+    // Dois sinais contíguos formam um operador de deslocamento, que o gerador nunca emite.
+    if (code.startsWith('<<', i) || code.startsWith('>>', i)) { bad('deslocamento de bits não permitido', i); i += 2; continue; }
     if (ch === '/') {
       const m = i === 0 ? SOURCE_URL.exec(code) : null;
       if (m) { i += m[0].length; continue; }
@@ -272,6 +274,14 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {
       }
       if (KEYWORDS.has(v)) {
         if (fast && v === 'yield') { bad("'yield' não é permitido no modo rápido", t); continue; }
+        if (!fast && v === 'yield') {
+          const pause = isPunct(next, '(') && T(k + 2).value === 'ln' && isPunct(T(k + 3), '=')
+            && T(k + 4).type === 'num' && isPunct(T(k + 5), ')') && isPunct(T(k + 6), ';')
+            && ['{', '}', ';'].some(x => isPunct(prev, x));
+          const parfor = isPunct(prev, '=') && /^t\d+$/.test(T(k - 2).value) && next.value === 'io'
+            && isPunct(T(k + 2), '.') && T(k + 3).value === 'parfor' && isPunct(T(k + 4), '(');
+          if (!pause && !parfor && !isPunct(next, '*')) bad("'yield' só com ponto de pausa, parfor ou delegação", t);
+        }
         if (v === 'async' && !(fast && prev.value === 'export' && next.value === 'function' && T(k+2).value === 'main')) bad('async somente em main do modo rápido', t);
         if (v === 'await' && !(fast && next.value === 'io' && T(k+2).value === '.' && T(k+3).value === 'parfor')) bad('await somente em io.parfor', t);
         if (v === 'export' && !(next.type === 'word' && (next.value === 'function' || (fast && next.value === 'async')))) bad("'export' só antes de function", t);
@@ -296,7 +306,14 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {
         continue;
       }
       if (BARE.has(v) || /^uf_[A-Za-z0-9_]+$/.test(v) || /^t\d+$/.test(v) || /^v_[A-Za-z0-9_]+$/.test(v) || (fast && /^a\d+$/.test(v))) {
-        if (v === 'env' && !(isPunct(next, '[') || isPunct(next, ',') || isPunct(next, ')'))) bad("'env' só pode ser indexado com texto", t);
+        if (v === 'env') {
+          // O workspace inteiro aparece apenas na assinatura main(rt, env, io); usos no corpo são indexados.
+          const signature = isPunct(prev, ',') && T(k - 2).value === 'rt' && isPunct(T(k - 3), '(')
+            && T(k - 4).value === 'main' && (T(k - 5).value === 'function'
+              || (isPunct(T(k - 5), '*') && T(k - 6).value === 'function'))
+            && isPunct(next, ',') && T(k + 2).value === 'io' && isPunct(T(k + 3), ')');
+          if (!isPunct(next, '[') && !signature) bad("'env' só pode ser indexado com texto ou declarado em main", t);
+        }
         continue;
       }
       bad(`identificador não permitido: ${v}`, t);

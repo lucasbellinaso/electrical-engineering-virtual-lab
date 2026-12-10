@@ -9,26 +9,15 @@ import { cases } from './script-studio/octave/cases.mjs';
 const expected = JSON.parse(readFileSync(new URL('./script-studio/octave/runtime.expected.json', import.meta.url), 'utf8'));
 const num = (x) => (x === 'Inf' ? Infinity : x === '-Inf' ? -Infinity : x === 'NaN' ? NaN : x);
 
-// Casos da fase 6 (tier 'P2'), de arquivos delimitados (tier 'IO') e do pacote de estatística (tier 'STAT') podem ainda não ter referência: o Octave não roda no ambiente de desenvolvimento do agente, então
-// `node scripts/build-octave-refs.mjs` (README desta pasta) é quem as cria. Sem referência o teste fica `todo` (não falha e não
-// passa em silêncio) e nada é inventado. Caso P1 sem referência, ou referência sem caso, continua sendo falha.
+// Todo caso deste corpus precisa de uma referência gerada pelo Octave; funções indisponíveis no Octave são
+// verificadas em outros testes com referências adequadas, e não como casos sem resultado neste corpus.
 const hasRef = (c) => Object.prototype.hasOwnProperty.call(expected.results, c.id);
-const PENDING_TIERS = ['P2', 'STAT', 'IO'];
-const PENDING_TODO = 'referência do Octave pendente: rode node scripts/build-octave-refs.mjs (tests/script-studio/octave/README.md)';
 
-test('toda referência tem um caso; só casos P2 e STAT podem estar sem referência', () => {
+test('cada caso tem referência Octave e toda referência tem um caso', () => {
   const ids = new Set(cases.map((c) => c.id));
   assert.deepEqual(Object.keys(expected.results).filter((id) => !ids.has(id)), [], 'referência sem caso');
-  assert.deepEqual(cases.filter((c) => !hasRef(c) && !PENDING_TIERS.includes(c.tier)).map((c) => c.id), [], 'caso P1 sem referência');
+  assert.deepEqual(cases.filter((c) => !hasRef(c)).map((c) => c.id), [], 'caso sem referência Octave');
   assert.equal(new Set(cases.map((c) => c.id)).size, cases.length, 'ids repetidos');
-});
-
-test('casos P2 e STAT sem referência executam no runtime e devolvem um valor (sem comparar com o Octave)', () => {
-  for (const c of cases.filter((c) => !hasRef(c))) {
-    const got = c.run(rt);
-    assert.ok(['double', 'logical', 'char'].includes(rt.classOf(got)), `${c.id}: classe ${rt.classOf(got)}`);
-    assert.ok(rt.numelOf(got) > 0, `${c.id}: resultado vazio`);
-  }
 });
 
 // Tolerância relativa POR ELEMENTO, com piso absoluto de tol·10⁻³·escala (escala = maior |elemento|
@@ -41,12 +30,7 @@ function close(a, b, scale, tol) {
 }
 
 for (const c of cases) {
-  if (!hasRef(c)) {
-    test(`Octave: ${c.id} — ${c.octave}`, { todo: PENDING_TODO }, () => {
-      assert.fail(PENDING_TODO);
-    });
-    continue;
-  }
+  if (!hasRef(c)) continue; // O teste de integridade acima relata todos os casos ausentes.
   // Cada resultado pode gravar a própria versão do Octave (campo `octave`); sem o campo vale a do arquivo (P1: 8.4.0).
   const ref = expected.results[c.id];
   test(`Octave ${ref.octave ?? expected.octave}: ${c.id} — ${c.octave}`, () => {

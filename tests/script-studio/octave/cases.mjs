@@ -320,12 +320,7 @@ export const cases = [
   // iqr: o Octave pode calcular o iqr com outro método de quantil; se a referência divergir, é uma divergência a documentar (ou decidir), não um valor a ajustar.
   { id: 'stat-iqr-cols', tier: 'STAT', pkg: ['statistics'], octave: 'iqr([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9])', run: (rt) => rt.callFunction('iqr', [STATA(rt)])[0] },
   { id: 'stat-range-cols', tier: 'STAT', pkg: ['statistics'], octave: 'range([3 1 4; 1 5 9; 2 6 5; 3 5 8; 9 7 9])', run: (rt) => rt.callFunction('range', [STATA(rt)])[0] },
-  // histcounts não existe no Octave 10 core (e talvez nem no pacote statistics): se o gerador não achar a função, o caso é ignorado (pkg) e fica `todo`.
-  // PENDENTES POR MOTIVO: 'histcounts' não existe no Octave 10.2 (nem no pacote statistics): os 3 casos histcounts ficam todo; a conferência
-  // fica por conta de numpy.histogram (fixture script-stats-python.json) e dos testes analíticos.
-  { id: 'stat-histcounts-nbins', tier: 'STAT', pkg: ['statistics'], setup: '[n, e] = histcounts([1 2 2 3 5 7 8 9.5 4.1 6.3], 4);', octave: 'n', run: (rt) => rt.callFunction('histcounts', [M(rt, [[1, 2, 2, 3, 5, 7, 8, 9.5, 4.1, 6.3]]), 4], 2)[0] },
-  { id: 'stat-histcounts-edges', tier: 'STAT', pkg: ['statistics'], setup: '[n, e] = histcounts([1 2 2 3 5 7 8 9.5 4.1 6.3], [0 2 4 6 10]);', octave: 'n', run: (rt) => rt.callFunction('histcounts', [M(rt, [[1, 2, 2, 3, 5, 7, 8, 9.5, 4.1, 6.3]]), M(rt, [[0, 2, 4, 6, 10]])], 2)[0] },
-  { id: 'stat-histcounts-edges-out', tier: 'STAT', pkg: ['statistics'], setup: '[n, e] = histcounts([1 2 2 3 5 7 8 9.5 4.1 6.3], 4);', octave: 'e', run: (rt) => rt.callFunction('histcounts', [M(rt, [[1, 2, 2, 3, 5, 7, 8, 9.5, 4.1, 6.3]]), 4], 2)[1] },
+  // histcounts não existe no Octave 10.2; sua cobertura analítica e NumPy está em script-runtime-fn-stats.test.mjs.
   // normpdf, normcdf e norminv: pacote statistics no Octave (no MATLAB, Statistics Toolbox).
   { id: 'stat-normpdf', tier: 'STAT', pkg: ['statistics'], tol: 1e-13, octave: 'normpdf([-3 -1 0 0.5 2 4], 1, 2)', run: (rt) => rt.callFunction('normpdf', [M(rt, [[-3, -1, 0, 0.5, 2, 4]]), 1, 2])[0] },
   { id: 'stat-normcdf', tier: 'STAT', pkg: ['statistics'], tol: 1e-13, octave: 'normcdf([-3 -1 0 0.5 2 4], 1, 2)', run: (rt) => rt.callFunction('normcdf', [M(rt, [[-3, -1, 0, 0.5, 2, 4]]), 1, 2])[0] },
