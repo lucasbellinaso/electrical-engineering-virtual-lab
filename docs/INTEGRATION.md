@@ -139,7 +139,7 @@ pode importá-lo. O motor do app fica entre os marcadores `ENGINE-BEGIN`/`ENGINE
 puro: polarização CC, modelo r<sub>e</sub> de pequenos sinais (solução nodal e formas fechadas),
 solução não linear de Ebers-Moll para as formas de onda e excursão máxima. AI Connection: não
 foi exposta nova ferramenta; as análises de polarização e de pequenos sinais são expressões
-algébricas cobertas pelo EEVL Scripts e pelo editor de circuitos.
+algébricas cobertas pelo EEVL Scripts e pelo EEVL Spice.
 Testes: `tests/bjt-amp.test.mjs` avalia o motor extraído do próprio `app.html` e o compara com
 referências independentes em `tests/helpers/bjt-amp-reference.mjs` (exemplos de polarização do
 capítulo 4 do Boylestad, formas fechadas de Z<sub>i</sub>, Z<sub>o</sub> e A<sub>v</sub> para as quatro topologias, coerência

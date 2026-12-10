@@ -8,10 +8,14 @@
  *   BJT    (c b e):   ic = a vbe + b vbc,  ib = c vbe + d vbc  (vbe = Vb-Ve, vbc = Vb-Vc, partials of bjtEval) ->
  *                     G c e b e a, G c e b c b, G b e b e c, G b e b c d;
  *                     capacitances b-e: cje(vbe) + tf gf, b-c: cjc(vbc) + tr gr (gf, gr = diffusion conductances)
+ *   behavioral E/G VALUE={f}: analytic ∂f/∂V(k) of the expression at the operating point (behavioralSmallSignal below); a source that
+ *                     is not differentiable there (branch boundary) is refused with AC_BEHAVIORAL_NONDIFFERENTIABLE
  * The linear netlist is the parsed linearText of the nonlinear netlist without the placeholder cards (R__*, G__*), plus the cards above
- * (names G__ss_*, C__ss_*, reserved prefix). A netlist without nonlinear devices is passed unchanged to solveLinearAC.
+ * (names G__ss_*, C__ss_*, reserved prefix) and, for behavioral E sources, extra G entries passed to solveLinearAC (extraStamps).
+ * A netlist without nonlinear devices or behavioral sources is passed unchanged to solveLinearAC.
  */
 import {parseNetlist} from './nonlinear-netlist.js';
+import {parseBehavioralExpression} from './behavioral-expression.js';
 import {solveNonlinearDC} from './nonlinear-dc.js';
 import {solveLinearAC} from './linear-ac.js';
 import {bjtEval,BJT_DEFAULTS,assertBjtAnalysis} from './bjt-model.js';
@@ -60,23 +64,80 @@ export function smallSignalCards(parsed,op,gmin=DIODE_DEFAULTS.gmin){
   return {cards,devices};
 }
 
-/** Linear netlist text equivalent at the operating point, or null when the circuit has no nonlinear device. */
-export function linearizeNetlist(text,{op,opOptions={},firstLineIsTitle=true}={}){
+/** Tolerances of the "on a boundary" test of behavioral expressions at the operating point (see behavioralSmallSignal). */
+export const BEHAVIORAL_AC_DEFAULTS=Object.freeze({reltol:1e-9,abstol:1e-12});
+const fmt=v=>Number.isFinite(v)?String(Number(v.toPrecision(12))):String(v);
+/** Short English description of a boundary reported by evaluateSmallSignal (operators and function names as written). */
+export function describeBoundary(b){
+  const o=b.origin;
+  if(['>','<','>=','<=','=','==','!='].includes(o))return `comparison ${fmt(b.value)} ${o} ${fmt(b.threshold)} is on its threshold`;
+  if(['if','&','|','!'].includes(o))return `${o==='if'?'IF':o} condition ${fmt(b.value)} is at 0`;
+  if(o==='min'||o==='max')return `${o.toUpperCase()} arguments ${fmt(b.value)} and ${fmt(b.threshold)} are tied`;
+  if(o==='limit')return `LIMIT selects between tied values ${fmt(b.value)} and ${fmt(b.threshold)} (at a bound)`;
+  if(o==='table')return `TABLE input ${fmt(b.value)} is at the breakpoint ${fmt(b.threshold)}`;
+  if(o==='atan2')return `ATAN2 is on its branch cut (y=${fmt(b.value)}, x=${fmt(b.other)})`;
+  return `${o.toUpperCase()} argument ${fmt(b.value)} is at 0`;
+}
+
+/**
+ * Small-signal model of the behavioral E/G VALUE={f(v)} sources at a converged operating point. f and its node derivatives
+ * g_k = ∂f/∂V(k) come from the same AST as Newton, evaluated at the operating-point node voltages:
+ *   G (current f from n+ to n- through the source):  i = Σ g_k v_k  ->  cards `G__ss_<name>_b<i> n+ n- k 0 g_k`
+ *   E (branch row V(n+) - V(n-) = f):   v(n+) - v(n-) - Σ g_k v_k = 0  ->  extra G entries (row = branch of E, column k) = -g_k,
+ *     added to the zero-gain card `E<name> n+ n- 0 0 0` the parser left in the linear text (the branch current keeps its name).
+ * A source whose expression is not differentiable at the point (a branch boundary whose two sides give different values or
+ * derivatives: comparison/logic threshold, IF condition at 0, LIMIT/MIN/MAX tie, ABS/SGN/PWR at 0, TABLE breakpoint with a
+ * slope change, ATAN2 branch cut) has no small-signal AC: Error code AC_BEHAVIORAL_NONDIFFERENTIABLE (no number is returned).
+ * "On a boundary": |distance to the threshold| <= abstol + reltol*scale (BEHAVIORAL_AC_DEFAULTS, options.behavioral).
+ * @returns {{cards:string[],stamps:object[],sources:object[]}}
+ */
+export function behavioralSmallSignal(parsed,op,options={}){
+  const tol={...BEHAVIORAL_AC_DEFAULTS,...options};
+  const volts=new Map(Object.entries(op.nodeVoltages??{}).map(([n,v])=>[n.toLowerCase(),v]));
+  const cards=[],stamps=[],sources=[];
+  for(const s of parsed.behavioralSources??[]){
+    const voltages=Object.fromEntries(s.nodes.map(n=>[n,volts.get(n)??0]));
+    const r=parseBehavioralExpression(s.expression).evaluateSmallSignal(n=>volts.get(n)??0,{reltol:tol.reltol,abstol:tol.abstol});
+    if(!r.differentiable){
+      const at=Object.entries(voltages).map(([n,v])=>`V(${n})=${fmt(v)}`).join(', ');
+      const why=r.truncated?`more than ${r.evaluations} branch combinations to check`:r.conflict.boundaries.map(describeBoundary).join('; ');
+      const side=r.truncated?'':r.conflict.error?`; on the other side the expression is undefined (${r.conflict.error})`:`; the two sides give different ${Math.abs(r.conflict.value-r.value)>tol.abstol+tol.reltol*Math.max(Math.abs(r.value),Math.abs(r.conflict.value))?'values':'derivatives'}`;
+      fail('AC_BEHAVIORAL_NONDIFFERENTIABLE',`Behavioral source ${s.name} (line ${s.lineNumber}, VALUE={${s.expression}}) has no small-signal AC at the operating point: ${why}${side}${at?` (${at}, output ${fmt(r.value)})`:''}. The output is not differentiable there; move the operating point off the threshold.`,
+        {lineNumber:s.lineNumber,source:s.name,expression:s.expression,value:r.value,voltages,boundaries:r.conflict?.boundaries??r.boundaries,truncated:r.truncated,
+          details:{source:s.name,lineNumber:s.lineNumber,expression:s.expression,value:r.value,voltages,boundaries:(r.conflict?.boundaries??r.boundaries).map(b=>({origin:b.origin,value:b.value,threshold:b.threshold,nodes:[...b.nodes]}))}});
+    }
+    const gains=Object.fromEntries([...r.derivatives].filter(([n])=>n!=='0'));
+    let i=0;
+    for(const [node,g] of Object.entries(gains)){
+      if(g===0)continue;
+      if(s.type==='G')cards.push(`G__ss_${s.name}_b${i++} ${s.p} ${s.n} ${node} 0 ${num(g)}`);
+      else stamps.push({row:{branch:s.name},col:{node},value:-g});
+    }
+    sources.push({name:s.name,type:'behavioral',sourceType:s.type,lineNumber:s.lineNumber,value:r.value,gains,
+      ...(r.onBoundary?{maskedBoundaries:r.boundaries.map(b=>({...b,nodes:[...b.nodes]}))}:{}),
+      ...(r.nearest?{nearestDecision:{origin:r.nearest.origin,value:r.nearest.value,threshold:r.nearest.threshold,distance:r.nearest.distance}}:{})});
+  }
+  return {cards,stamps,sources};
+}
+
+/** Linear netlist text equivalent at the operating point, or null when the circuit has no nonlinear device or behavioral source.
+ * With behavioral E sources `stamps` (extra G entries, see behavioralSmallSignal) completes `text`; pass both to solveLinearAC. */
+export function linearizeNetlist(text,{op,opOptions={},behavioral={},firstLineIsTitle=true}={}){
   const parsed=parseNetlist(text,{firstLineIsTitle});
-  if(parsed.behavioralSources.length)fail('NETLIST_UNSUPPORTED','Small-signal AC linearization of behavioral E/G sources is not implemented');
   const softRecovery=parsed.diodes.find(d=>d.vp>0);
   if(softRecovery)fail('NETLIST_UNSUPPORTED',`Diode ${softRecovery.name} uses VP=${softRecovery.vp}; soft reverse recovery is not implemented in small-signal AC`,{lineNumber:softRecovery.lineNumber});
   for(const q of parsed.bjts)assertBjtAnalysis(q,'ac');
   for(const m of parsed.mosfets)assertFetAnalysis(m,'ac');
-  if(!parsed.diodes.length&&!parsed.mosfets.length&&!parsed.bjts.length&&!parsed.switches.length)return null;
+  if(!parsed.diodes.length&&!parsed.mosfets.length&&!parsed.bjts.length&&!parsed.switches.length&&!parsed.behavioralSources.length)return null;
   const result=op??solveNonlinearDC(parsed,{...opOptions,firstLineIsTitle});
   if(!result.converged)fail('AC_OP_NOT_CONVERGED',`The operating point did not converge (${result.reason}); small-signal AC needs a converged bias point`);
   const {cards,devices}=smallSignalCards(parsed,result,opOptions.gmin??DIODE_DEFAULTS.gmin);
+  const beh=parsed.behavioralSources.length?behavioralSmallSignal(parsed,result,behavioral):{cards:[],stamps:[],sources:[]};
   const lines=parsed.linearText.split('\n').filter(l=>!/^\s*[rg]__/i.test(l));
   let at=lines.length;
   for(let i=firstLineIsTitle?1:0;i<lines.length;i++)if(/^\.end$/i.test(lines[i].replace(/;.*$/,'').trim())){at=i;break;}
-  lines.splice(at,0,...cards);
-  return {text:lines.join('\n'),op:result,devices,parsed};
+  lines.splice(at,0,...cards,...beh.cards);
+  return {text:lines.join('\n'),op:result,devices:[...devices,...beh.sources],stamps:beh.stamps,parsed};
 }
 
 /**
@@ -85,11 +146,12 @@ export function linearizeNetlist(text,{op,opOptions={},firstLineIsTitle=true}={}
  * @returns {object} solveLinearAC result; with devices also {operatingPoint:{nodeVoltages,diodes,mosfets,bjts,iterations}, smallSignal:object[]}
  */
 export function solveSmallSignalAC(text,options={}){
-  const {op:opOptions={},...acOptions}=options;
+  const {op:opOptions={},behavioral={},...acOptions}=options;
   if(typeof text!=='string')throw new TypeError('Expected netlist text');
-  const lin=linearizeNetlist(text,{opOptions});
+  const lin=linearizeNetlist(text,{opOptions,behavioral});
   if(!lin)return solveLinearAC(text,acOptions);
-  const r=solveLinearAC(lin.text,acOptions);
+  const r=solveLinearAC(lin.text,lin.stamps.length?{...acOptions,extraStamps:lin.stamps}:acOptions);
   const o=lin.op;
-  return {...r,operatingPoint:{nodeVoltages:o.nodeVoltages,diodes:o.diodes,mosfets:o.mosfets,bjts:o.bjts,switches:o.switches,iterations:o.iterations},smallSignal:lin.devices};
+  return {...r,operatingPoint:{nodeVoltages:o.nodeVoltages,diodes:o.diodes,mosfets:o.mosfets,bjts:o.bjts,switches:o.switches,
+    ...(o.behavioralSources?.length?{behavioralSources:o.behavioralSources}:{}),iterations:o.iterations},smallSignal:lin.devices};
 }

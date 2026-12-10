@@ -8,6 +8,8 @@ import {BJT_MODELS, BJT_GP_PARAMETERS} from '../../circuits/bjt-model.js';
 import {evalWaveform} from '../../circuits/linear-transient.js';
 import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.178';
 import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1.178';
+import {blockDescriptorSpecs, blockCard, blockExtraLines} from './analog-blocks.js?v=1.1.178';
+import {sequentialDescriptorSpecs, sequentialLines} from './analog-sequential.js?v=1.1.178';
 
 export const ANALOG_DOMAIN_ID='analog';
 /** Grade de simbolos do spice-ts (px). Todos os pinos dos simbolos caem em multiplos de SNAP_GRID. */
@@ -214,6 +216,7 @@ export const METER_RESISTANCE=1e12;
 const NODE_NAME_PATTERN='^[A-Za-z0-9_.$:-]{1,64}$';
 
 function descriptor(d){
+  // `portsFor(params)` (Math functions / Logic blocks): ports that depend on parameters; `ports` is then the list for the default parameters.
   const ports=Object.freeze(d.ports.map(p=>Object.freeze({...p,offset:Object.freeze({...p.offset})})));
   return Object.freeze({
     domain:ANALOG_DOMAIN_ID,status:'simulatable',simulatable:true,pivot:ports[0].offset,center:Object.freeze(snapCenter(d.symbol?.width??0,d.symbol?.height??0)),...d,ports
@@ -368,8 +371,14 @@ const SIMULATABLE=[
   descriptor({id:'netlabel',nameKey:'editor.analog.netlabel',name:'Net label',netlist:{kind:'label',prefix:null,letter:null},
     ports:[port('p','p','l',0,0)],center:{x:0,y:0},
     symbol:{renderer:'spice-ts',symbol:'netlabel',width:60,height:20,shift:{x:0,y:0},extend:[[0,0,10,0]],body:{x1:10,y1:-8,x2:60,y2:8}},
-    parameterSchema:{name:{type:'string',default:'NET',pattern:NODE_NAME_PATTERN},measureV:bool()},solver:sim(['dc','ac','tran'])})
+    parameterSchema:{name:{type:'string',default:'NET',pattern:NODE_NAME_PATTERN},measureV:bool()},solver:sim(['dc','ac','tran'])}),
+  // Math functions and Logic blocks (analog-blocks.js): one `E<nome> <saida> 0 VALUE={...}` card each; the inputs are only sensed.
+  ...blockDescriptorSpecs().map(descriptor),
+  // Latch and Flip-flop (analog-sequential.js): one `X<nome> <nos> EEVL_<tipo>_<hash>` instance of a generated `.subckt` (smooth gates + lag1 delays)
+  ...sequentialDescriptorSpecs().map(descriptor)
 ];
+/** Ports of a component of descriptor `d` with parameters `params` (blocks: they depend on the number of inputs or the function). */
+export const descriptorPortsOf=(d,params)=>typeof d?.portsFor==='function'?d.portsFor(params??{}):d.ports;
 
 /** Geometria dos documentos de formato <= 2 (terminais curtos): ver migrateToCurrent em editor/document.js. */
 const LEGACY_GEOMETRY=Object.freeze({2:Object.freeze({
@@ -456,7 +465,8 @@ export function isParameterActive(spec,values){
     &&(!spec?.bjtModel||spec.bjtModel===(values.bjtModel??EBERS_MOLL))
     &&(!spec?.excludeBjtModel||spec.excludeBjtModel!==(values.bjtModel??EBERS_MOLL))
     &&(!spec?.modelLevel||spec.modelLevel===values.modelLevel)
-    &&(!spec?.excludeModelLevel||spec.excludeModelLevel!==values.modelLevel);
+    &&(!spec?.excludeModelLevel||spec.excludeModelLevel!==values.modelLevel)
+    &&(!spec?.when||Object.entries(spec.when).every(([k,vs])=>vs.includes(values[k])));
 }
 /** Parametros padrao (somente os que tem default). */
 export function defaultParams(typeId){
@@ -483,7 +493,7 @@ export function validateParams(typeId,params={}){
     if(s.type==='boolean'){if(typeof raw!=='boolean')errors.push({param:k,code:'invalid'});else values[k]=raw;continue;}
     if(s.type==='enum'){if(!s.values.includes(raw))errors.push({param:k,code:'enum'});else values[k]=raw;continue;}
     if(s.type==='string'){
-      if(typeof raw!=='string'||(s.pattern&&!new RegExp(s.pattern).test(raw)))errors.push({param:k,code:'invalid'});else values[k]=raw;
+      if(typeof raw!=='string'||(s.pattern&&!new RegExp(s.pattern).test(raw))||(s.validate&&!s.validate(raw)))errors.push({param:k,code:'invalid'});else values[k]=raw;
       continue;
     }
     if(s.type==='pairs'){
@@ -498,8 +508,10 @@ export function validateParams(typeId,params={}){
     }
     let v;
     try{v=parseSpiceNumber(raw);}catch{errors.push({param:k,code:'invalid'});continue;}
-    if(v<s.min||v>s.max)errors.push({param:k,code:'range'});else values[k]=v;
+    if(v<s.min||v>s.max)errors.push({param:k,code:'range'});else if(s.integer&&!Number.isInteger(v))errors.push({param:k,code:'invalid'});else values[k]=v;
   }
+  // cross-field rules of a type (blocks: one sign per input, lo < hi, table, expression inputs): reported on the named parameter
+  if(!errors.length&&typeof d.check==='function'){const e=d.check(input);if(e)errors.push({param:e.param??Object.keys(d.parameterSchema)[0],code:'invalid',message:e.message});}
   if(PERIODIC_MODES.includes(values.mode)&&!(values.freq>0)&&!errors.some(e=>e.param==='freq'))errors.push({param:'freq',code:'range'});
   // degraus: cada transicao termina antes de a seguinte comecar
   if(values.mode==='steps'&&values.steps&&values.trans!==undefined&&!errors.some(e=>e.param==='steps'||e.param==='trans')&&
@@ -655,9 +667,11 @@ export function netlistLines(typeId,name,nodes,params={},{analysis}={}){
   const d=BY_ID.get(typeId);
   if(!d||!d.simulatable||d.netlist.kind!=='card')throw new RangeError('Type has no netlist card: '+typeId);
   if(!validDesignator(typeId,name))throw new RangeError('Invalid element name: '+name);
-  if(!Array.isArray(nodes)||nodes.length!==d.ports.length||nodes.some(n=>typeof n!=='string'||!/^[A-Za-z0-9_.$:-]{1,64}$/.test(n)))throw new TypeError('Invalid node list');
+  if(!Array.isArray(nodes)||nodes.length!==descriptorPortsOf(d,params).length||nodes.some(n=>typeof n!=='string'||!/^[A-Za-z0-9_.$:-]{1,64}$/.test(n)))throw new TypeError('Invalid node list');
   const {ok,errors,values:v}=validateParams(typeId,params);
   if(!ok)throw new RangeError('Invalid parameters: '+errors.map(e=>e.param+':'+e.code).join(','));
+  if(d.netlist.subckt)return sequentialLines(typeId,name,nodes,v);   // Latch / Flip-flop: X card + the generated .subckt text (written once)
+  if(d.netlist.block)return [blockCard(typeId,name,nodes,v),...blockExtraLines(typeId,name,v)];   // Integrator y0: `.ic` on its state node
   const head=d.netlist.groundMinus?`${name} ${nodes[0]} 0`:`${name} ${nodes.join(' ')}`;
   switch(d.netlist.letter){
     case 'R':if(d.netlist.meter)return [`${head} ${f(METER_RESISTANCE)}`];return [`${head} ${f(v.value)}`];
@@ -734,7 +748,8 @@ function buildLegacyNetlist(doc,title,opts={}){
   const find=k=>{let r=k;while(parent.get(r)!==r)r=parent.get(r);while(parent.get(k)!==r){const n=parent.get(k);parent.set(k,r);k=n;}return r;};
   const key=(c,p)=>c+'\u0000'+p;
   const comps=doc.components;
-  for(const c of comps){const d=BY_ID.get(c.type);if(d)for(const p of d.ports)parent.set(key(c.id,p.id),key(c.id,p.id));}
+  const portsOfComp=c=>{try{return descriptorPortsOf(BY_ID.get(c.type),c.params);}catch{return BY_ID.get(c.type).ports;}};
+  for(const c of comps){const d=BY_ID.get(c.type);if(d)for(const p of portsOfComp(c))parent.set(key(c.id,p.id),key(c.id,p.id));}
   const names=new Map();
   for(const net of doc.connections??[]){
     const ends=net.ends.filter(e=>parent.has(key(e.component,e.port)));
@@ -761,7 +776,7 @@ function buildLegacyNetlist(doc,title,opts={}){
     if(!d.simulatable){diagnostics.push({code:'unsupported-component',component:c.id});continue;}
     if(d.netlist.kind==='ground'||d.netlist.kind==='label')continue;
     const used=new Set((doc.connections??[]).flatMap(n=>n.ends.filter(e=>e.component===c.id).map(e=>e.port)));
-    const nodes=d.ports.map(p=>{
+    const nodes=portsOfComp(c).map(p=>{
       if(!used.has(p.id)){diagnostics.push({code:'floating-port',component:c.id,port:p.id});return `nc_${c.id}_${p.id}`.replace(/[^A-Za-z0-9_.$:-]/g,'_');}
       return node(c,p);
     });
@@ -864,7 +879,9 @@ function buildDocumentNetlist(doc,title,opts={}){
       else if(opts.probes&&c.params?.measureV){if(!groundNets.has(n)&&!label.has(n))label.set(n,autoName());probes.push({id:`V(${nodeOf(n)})`,kind:'volt',plus:nodeOf(n).toLowerCase(),minus:'0',component:c.id});}
       continue;
     }
-    const nodes=d.ports.map(p=>{
+    let ports;
+    try{ports=descriptorPortsOf(d,c.params);}catch(e){throw new NetlistError('invalid-component',`Componente ${c.id} (${c.type}): ${e.message}`,c.id);}
+    const nodes=ports.map(p=>{
       const n=netIndex.get(c.id+'\u0000'+p.id);
       if(!n){diagnostics.push({code:'floating-port',component:c.id,port:p.id});return `nc_${c.id}_${p.id}`.replace(/[^A-Za-z0-9_.$:-]/g,'_');}
       if(groundNets.has(n))return '0';
@@ -885,7 +902,7 @@ function buildDocumentNetlist(doc,title,opts={}){
   }
   for(const p of couplingPairs(comps))extra.push(`K${p.a}_${p.b} ${p.a} ${p.b} ${f(p.k)}`);
   const tail=opts.layout&&!opts.analysis?[...analysisLines(doc.state.meta?.analysis),...layoutLines(doc)]:[];
-  const includes=new Set(),uniqueExtra=extra.filter(line=>{if(!/^\.include\s/i.test(line))return true;const key=line.toLowerCase();if(includes.has(key))return false;includes.add(key);return true;});
+  const includes=new Set(),uniqueExtra=extra.filter(line=>{if(!/^\.(include|subckt)\s/i.test(line))return true;const key=line.toLowerCase();if(includes.has(key))return false;includes.add(key);return true;});   // one .include per file, one generated .subckt per parameter set
   return {text:[...lines,...uniqueExtra,...tail,'.end',''].join('\n'),diagnostics,...(opts.probes?{probes}:{})};
 }
 /**
@@ -920,20 +937,21 @@ const fmtPairs=pts=>pts.flatMap(p=>p.map(f)).join(' ');
 function contractParam(spec){
   if(spec.type==='enum')return {type:'enum',options:[...spec.values],default:spec.default};
   if(spec.type==='pairs')return {type:'string',default:fmtPairs(spec.default)};
-  if(spec.type==='string')return {type:'string',default:spec.default};
+  if(spec.type==='string')return {type:'string',default:spec.default,...(typeof spec.validate==='function'?{validate:spec.validate}:{})};
   if(spec.type==='boolean')return {type:'boolean',default:spec.default};
   if(spec.optional&&spec.default===undefined)return {type:'string',default:''};
-  const out={type:'number',default:spec.default};
+  const out={type:spec.integer?'integer':'number',default:spec.default};
   for(const k of ['unit','min','max'])if(spec[k]!==undefined)out[k]=spec[k];
   return out;
 }
+const contractPort=p=>({id:p.id,kind:p.kind,domain:p.domain,offset:{...p.offset},...(p.side?{side:p.side}:{}),...(p.label?{label:p.label}:{})});
 function contractType(d){
   if(d.annotation)return {...canvasNoteDescriptor,pivot:{x:0,y:0}};
   if(d.drawing)return canvasDrawingDescriptor;
   const out={
     prefix:d.simulatable?(d.netlist.prefix??ID_PREFIX[d.id]??d.id.toUpperCase()):d.annotation?ID_PREFIX[d.id]:VISUAL_PREFIX,
     label:d.name,
-    ports:d.ports.map(p=>({id:p.id,kind:p.kind,domain:p.domain,offset:{...p.offset},...(p.side?{side:p.side}:{}),...(p.label?{label:p.label}:{})})),
+    ports:typeof d.portsFor==='function'?(params)=>d.portsFor(params).map(contractPort):d.ports.map(contractPort),
     params:Object.fromEntries(Object.entries(d.parameterSchema).map(([k,s])=>[k,{...contractParam(s),...(s.since?{since:true}:{})}])),   // since: added after documents existed (older files get the default)
     pivot:{...d.center}
   };
@@ -942,6 +960,8 @@ function contractType(d){
   else if(d.hiddenByDefault)out.hiddenByDefault=true;
   if(d.variants)out.variants=d.variants;
   if(typeof d.derive==='function')out.derive=d.derive;
+  if(typeof d.check==='function')out.check=d.check;   // cross-field rules (blocks), run by the inspector before Apply
+  if(d.category)out.category=d.category;               // palette group (Math functions, Logic)
   if(d.link)out.link=d.link;
   if(d.annotation)out.annotation=true;
   return out;

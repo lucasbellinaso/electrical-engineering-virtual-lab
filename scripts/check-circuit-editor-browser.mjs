@@ -1,5 +1,5 @@
 // Development only: real-Chrome smoke test of experiments/circuit-editor/ (CDP, real mouse/keyboard input).
-// Usage: node scripts/check-circuit-editor-browser.mjs [--screenshot-wiring=/path/w.png --screenshot-hover=/path/h.png] [--screenshot-bode=/path/b.png --screenshot-tran=/path/t.png] [--screenshot=/path/a.png] [--screenshot-narrow=/path/b.png] [--screenshot2=/path/c.png (before the inspector opens)] [--theme=light|dark] [--mobile-shots=/dir (editor-mobile-*.png from the phone steps)]
+// Usage: node scripts/check-circuit-editor-browser.mjs [--screenshot-wiring=/path/w.png --screenshot-hover=/path/h.png] [--screenshot-bode=/path/b.png --screenshot-tran=/path/t.png] [--screenshot=/path/a.png] [--screenshot-narrow=/path/b.png] [--screenshot2=/path/c.png (before the inspector opens)] [--theme=light|dark] [--mobile-shots=/dir (editor-mobile-*.png from the phone steps)] [--screenshot-delay=/path/d.png --screenshot-latch=/path/l.png (Delay block Inspector with the Padé warning; SR latch example after its transient)] [--screenshot-seq=/dir (seq-*.png: Latch / Flip-flop palette, canvas, Inspector, block examples simulated)]
 // Needs Node 22 and Chrome/Chromium (CHROME=/path, default /usr/bin/google-chrome; EEVL_CHROME_NO_SANDBOX=1 when root).
 import http from 'node:http';
 import assert from 'node:assert/strict';
@@ -1141,6 +1141,86 @@ try {
     // the operating point is still the default Play
     await setType('op'); await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result table')"), 'operating point computed', 30000);
+  });
+  await step('AC of a behavioral block: Bode from the operating-point gain; exactly on a Limiter bound the panel explains the non-differentiable point', async () => {
+    const text = 'beh ac\nV1 a 0 DC 0.2 AC 1\nR1 a 0 1k\nE1 o 0 VALUE={limit(v(a),(-0.5),0.5)}\n* @block E1 math_limiter lo=-0.5 hi=0.5\nRL o 0 1k\n.ac dec 5 10 1k\n.end\n';
+    const r = await ev(`${H}.openNetlistText(${JSON.stringify(text)},'beh.cir')`); assert.equal(r.ok, true);
+    await wait(() => ev(`${H}.doc.state.components.some(c=>c.id==='E1'&&c.type==='math_limiter')`), 'the Limiter block is drawn');
+    await ev(`${H}.stack.setParam('RL','measureV',true);true`);
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='ac';e.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev(`JSON.parse(document.querySelector('#an-status').dataset.result||'{}').kind==='ac'&&!!${PLOT}`), 'Bode of the block drawn', 30000);
+    await ev(`${H}.stack.setParam('V1','dc',0.5);true`);   // the input now sits exactly on hi = 0.5
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("!!document.querySelector('#an-status .ce-err')"), 'error shown', 30000);
+    const msg = await ev("document.querySelector('#an-status .ce-err').textContent");
+    assert.match(msg, /^AC undefined: behavioral source E1 \(line \d+\)/, msg);
+    assert.match(msg, /LIMIT: 500m ≈ 500m/, msg);   // SPICE notation, as the other numbers of the panel
+    assert.match(msg, /V\(a\) = 500m/, msg);
+  });
+  await step('Delay block and smooth logic: Padé warning in the Inspector, vs field, SR latch example drawn and simulated', async () => {
+    const capture = async (path) => { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(path, Buffer.from(r.data, 'base64')); };
+    const {blockCard} = await import('../assets/js/editor/domains/analog-blocks.js');
+    const text = `delay\nV1 a 0 PULSE(0 1 0 1n 1n 1 2)\n${blockCard('math_delay', 'E1', ['o', 'a'], {T: 1e-3, form: 'pade2'})}\n* @block E1 math_delay T=0.001 form=pade2\nRL o 0 1k\n.tran 10u 5m\n.end\n`;
+    assert.equal((await ev(`${H}.openNetlistText(${JSON.stringify(text)},'delay.cir')`)).ok, true);
+    await wait(() => ev(`${H}.doc.state.components.some(c=>c.id==='E1'&&c.type==='math_delay')`), 'the Delay block is drawn').catch(async (e) => { throw new Error(e.message + ' ' + await ev(`JSON.stringify(${H}.doc.state.components.map(c=>c.id+':'+c.type))`)); });
+    await ev(`${H}.view.fit();${H}.view.selectComponents(['E1']);${H}.view.inspector.show('E1');true`); await sleep(250);
+    const hint = await ev("[...document.querySelectorAll('.eev-inspector select[data-param=form]')].map(s=>s.closest('.eev-field').querySelector('.eev-field-hint')?.textContent)[0]||''");
+    assert.match(hint, /Padé/); assert.match(hint, /−1/);
+    if (arg('screenshot-delay')) { await capture(arg('screenshot-delay').replace(/\.png$/, '-inspector.png')); await ev(`${H}.view.inspector.hide();${H}.view.selectComponents([]);true`); await sleep(150); await capture(arg('screenshot-delay')); await ev(`${H}.view.selectComponents(['E1']);${H}.view.inspector.show('E1');true`); await sleep(250); }
+    await ev("(()=>{const s=document.querySelector('.eev-inspector select[data-param=form]');s.value='lag1';s.dispatchEvent(new Event('change'));return true})()"); await sleep(120);
+    assert.match(await ev("document.querySelector('.eev-inspector select[data-param=form]').closest('.eev-field').querySelector('.eev-field-hint').textContent"), /ln 2/);
+    const sr = (await import('../experiments/circuit-editor/examples.js')).EXAMPLES.find((e) => e.id === 'logic-sr-latch').text;
+    assert.equal((await ev(`${H}.openNetlistText(${JSON.stringify(sr)},'sr.cir')`)).ok, true);
+    await wait(() => ev(`${H}.doc.state.components.filter(c=>c.type==='logic_nor').length===2&&${H}.doc.state.components.filter(c=>c.type==='math_delay').length===2`), 'the SR latch is drawn with gates and delays');
+    await ev(`${H}.view.fit();${H}.view.selectComponents(['E1']);${H}.view.inspector.show('E1');true`); await sleep(250);
+    assert.equal(await ev("!!document.querySelector('.eev-inspector input[data-param=vs]')"), true, 'vs field in the Inspector');
+    assert.match(await ev("document.querySelector('.eev-inspector input[data-param=vs]').closest('.eev-field').querySelector('.eev-field-hint').textContent"), /tanh/);
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='tran';e.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev(`JSON.parse(document.querySelector('#an-status').dataset.result||'{}').kind==='tran'&&!!${PLOT}`), 'latch waveforms drawn', 60000);
+    await ev(`${H}.view.inspector.hide();${H}.view.selectComponents([]);true`); await sleep(200);
+    if (arg('screenshot-latch')) await capture(arg('screenshot-latch'));
+  });
+  await step('Latch and Flip-flop blocks: two Logic palette items, kind chosen in the Inspector (ports change, wires kept), block examples simulated', async () => {
+    const capture = async (path) => { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(path, Buffer.from(r.data, 'base64')); };
+    const dir = arg('screenshot-seq');   // directory for seq-*.png
+    assert.deepEqual(await ev("[...document.querySelectorAll('.ce-pal[data-group=logic]')].map(b=>b.dataset.type).filter(t=>/latch|flipflop/.test(t))"), ['logic_latch', 'logic_flipflop']);
+    assert.equal(await ev("document.querySelector('.ce-pal[data-type=logic_flipflop] > span').textContent"), 'Flip-flop');
+    if (dir) { await ev("document.querySelector('.ce-pal[data-type=logic_latch]').scrollIntoView({block:'center'});true"); await sleep(150); await capture(`${dir}/seq-palette.png`); }
+    // one of each configuration on the canvas (kind, falling edge, PRE / CLR, hidden Q̄)
+    const all = 'seq\n* configurations\n.end\n';
+    assert.equal((await ev(`${H}.openNetlistText(${JSON.stringify(all)},'seq.cir')`)).ok, true);
+    await ev(`(()=>{const c=${H}.doc.state.components.map(c=>c.id);if(c.length)${H}.stack.removeComponent(c);return true})()`);   // a clean sheet for the screenshot
+    const add = (type, x, y, params) => ev(`${H}.stack.addComponent({type:'${type}',position:{x:${x},y:${y}},params:${JSON.stringify(params)}})`);
+    const ids = [await add('logic_latch', 100, 100, {kind: 'sr'}), await add('logic_latch', 260, 100, {kind: 'd'}), await add('logic_latch', 420, 100, {kind: 'sr', qn: false}),
+      await add('logic_flipflop', 100, 300, {kind: 'd'}), await add('logic_flipflop', 260, 300, {kind: 'jk', edge: 'falling'}), await add('logic_flipflop', 420, 300, {kind: 't', preset: true, clear: true})];
+    assert.equal(ids.length, 6);
+    await ev(`${H}.view.fit();true`); await sleep(200);
+    assert.equal(await ev("[...document.querySelectorAll('[data-block=latch],[data-block=flipflop]')].filter(e=>!e.closest('.ce-pal')).length"), 6, 'six sequential symbols drawn');
+    if (dir) await capture(`${dir}/seq-canvas.png`);
+    // the Inspector: kind select with the transition-function hint; changing it changes the ports and keeps CLK
+    await ev(`${H}.view.selectComponents(['${ids[3]}']);${H}.view.inspector.show('${ids[3]}');true`); await sleep(250);
+    assert.deepEqual(await ev("[...document.querySelectorAll('.eev-inspector select[data-param=kind] option')].map(o=>o.value)"), ['d', 'jk', 't']);
+    assert.match(await ev("document.querySelector('.eev-inspector select[data-param=kind]').closest('.eev-field').querySelector('.eev-field-hint').textContent"), /D flip-flop/);
+    assert.equal(await ev("document.querySelector('label[for$=-kind]').textContent"), 'Type');
+    if (dir) await capture(`${dir}/seq-inspector.png`);
+    await ev("(()=>{const s=document.querySelector('.eev-inspector select[data-param=kind]');s.value='jk';s.dispatchEvent(new Event('change'));return true})()"); await sleep(120);
+    assert.match(await ev("document.querySelector('.eev-inspector select[data-param=kind]').closest('.eev-field').querySelector('.eev-field-hint').textContent"), /toggles/);
+    await ev(`${H}.view.inspector.hide();${H}.view.selectComponents([]);true`);
+    // the block examples: drawn as ONE block each, simulated (waveforms)
+    for (const [id, type] of [['logic-latch-block', 'logic_latch'], ['logic-flipflop-block', 'logic_flipflop']]) {
+      const text = (await import('../experiments/circuit-editor/examples.js')).EXAMPLES.find((e) => e.id === id).text;
+      assert.equal((await ev(`${H}.openNetlistText(${JSON.stringify(text)},'${id}.cir')`)).ok, true);
+      await wait(() => ev(`${H}.doc.state.components.filter(c=>c.type==='${type}').length===1`), `${id}: one ${type} block`);
+      await ev("(()=>{const e=document.querySelector('#sim-type');e.value='tran';e.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+      await ev("document.querySelector('#run-op').click();true");
+      await wait(() => ev(`JSON.parse(document.querySelector('#an-status').dataset.result||'{}').kind==='tran'&&!!${PLOT}`), `${id} waveforms drawn`, 60000);
+      const names = await ev(`(${PLOT}.data||[]).map(t=>t.name).join(' ')`);
+      assert.ok(!/eevl/i.test(names), 'no internal subcircuit node in the figure: ' + names);
+      await ev(`${H}.view.fit();true`); await sleep(250);
+      if (dir) await capture(`${dir}/seq-${id}.png`);
+    }
   });
   await step('typo: diagram unchanged, status and list name the error at the right line; clicking the link moves the caret; fixing applies', async () => {
     await resetExample();

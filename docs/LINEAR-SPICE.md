@@ -261,6 +261,60 @@ O editor oferece também símbolos próprios para E/G/F/H e preserva o amp-op de
 três terminais (`E out 0 inp inn ganho`). A [validação estendida com Xyce](validation/xyce-extended.md)
 verifica os quatro tipos em OP/AC/transiente, incluindo sinais e corrente controladora.
 
+## Fonte dinâmica `LAPLACE`
+
+Cartão (forma PSpice; módulo [laplace-source.js](../assets/js/circuits/laplace-source.js), API em
+[API.md](API.md#fonte-dinâmica-laplace-assetsjscircuitslaplace-sourcejs)):
+
+```
+E<nome> <n+> <n-> LAPLACE {V(<a>[,<b>])} = {<H(s)>}
+```
+
+V(n+) − V(n−) = y(t) com Y(s) = H(s)·U(s), u = V(a) − V(b). A entrada só é sensada (sem carga). H(s) é racional em `s`
+(rad/s), real, própria (grau(N) ≤ grau(D)) e de ordem ≤ 8 (modelo [rational-tf.js](API.md#função-de-transferência-racional-assetsjscorerational-tfjs));
+`s` é reservado dentro do cartão e `.param` são substituídos antes. Só fatores comuns `s^k` exatos são cancelados.
+
+**Realização.** Com p = s/ω0 e estados escalados x̃ = σx, `realizeRationalTF` dá `(1/ω0)·dx̃/dt = A x̃ + B u`,
+`y = C x̃ + D u` (forma canônica controlável de H(ω0 p); ω0 = média geométrica dos polos não nulos; σ = max|C|). Cada
+estado é um nó interno `__eevl_lap_<nome>_x<i>` com capacitor 1/ω0 F ao terra e VCCS `G 0 x_i x_j 0 A_ij` /
+`G 0 x_i a b B_i`; a KCL do nó é exatamente a equação de estado. A saída é o próprio `E<nome>` controlado por um estado
+(termo único) ou por um nó de soma `__eevl_lap_<nome>_y` (resistor de 1 Ω que recebe as correntes C_j x_j e D u).
+Como são elementos lineares comuns, todas as análises os tratam sem código específico:
+
+- **DC / `.dc`:** os estados ficam no equilíbrio A x + B u = 0 e y = H(0)·u. Polo em s = 0 (integrador): a linha do
+  estado não define o nó; o sistema é singular a não ser que uma realimentação externa imponha u = 0 (ex.: integrador em
+  malha fechada). O caso singular é reportado como `LAPLACE_DC_SINGULAR` — nenhum valor é inventado (não há gmin nos nós
+  de estado; eles são isentos só da verificação topológica por R/V/L).
+- **AC:** (jω/ω0·I − A)·x = B·u ⇒ y = H(jω)·u exatamente (a menos de arredondamento); o integrador puro tem AC definido.
+- **Transiente:** os estados são tensões de capacitor integradas pelo mesmo método (TR com BE no primeiro passo e após
+  pontos de quebra, ou BE), passo e controle de erro local (`vntol`, `reltol` sobre o estado escalado) dos demais
+  capacitores, linear ou com Newton. **Condições iniciais:** sem UIC, o ponto de operação (estados em equilíbrio com as
+  fontes em t = 0; integrador em malha aberta ⇒ `LAPLACE_DC_SINGULAR` com sugestão); com `.tran … UIC`, estados nulos
+  (capacitores internos a 0 V, como o `int_ic=0` do XSPICE `s_xfer`); `.ic V(__eevl_lap_<nome>_x<i>)=…` fixa um estado.
+  Semântica do `.ic` num nó de estado (a do SPICE): sem UIC, o nó fica preso no valor durante o ponto de operação de
+  t = 0 (fonte ideal só nesse cálculo) e é solto no transiente; com UIC, o valor vira a condição inicial `IC=` do capacitor
+  de estado (`applyLaplaceStateIC`, chamada por `runCircuitAnalysis`), pois o nó só tem esse capacitor ao terra. Num nó
+  comum, UIC com `.ic` continua recusado com `IC_CONFLICT`. O `.ic` não muda `.op`, `.dc` nem AC.
+
+**Saída inicial do integrador (`y0` do bloco Integrator).** Para H(s) = 1/s a realização é exata e trivial: D(s) = s não
+tem polo não nulo, então ω0 é o ganho de alta frequência |b0|^(1/(n−m)) = 1; a forma controlável de 1/p é A = [0], B = [1],
+C = [1], D = 0, logo σ = max|C| = 1. O estado obedece (1/ω0)·x1' = u com capacitor de 1/ω0 = 1 F, e o cartão vira
+`E<nome> out 0 __eevl_lap_<nome>_x1 0 1`: y = x1. Portanto y(t) = x1(0) + ∫₀ᵗ u dτ e a condição de saída y(0) = y0 é
+x1(0) = y0, sem escala nem arredondamento (`firstOrderInitialState(tf, y0)` = y0/C1, para ordem 1 com D = 0). O bloco
+escreve `.ic V(__eevl_lap_<nome>_x1)=<y0>` junto do cartão; com y0 = 0 (padrão) nada é escrito. Resultado: transiente com
+ou sem UIC parte de y0 (com o integrador em malha aberta, sem UIC, o ponto de operação existe porque o `.ic` fixa o
+estado); `.op` continua `LAPLACE_DC_SINGULAR` (y0 é condição inicial do transiente, não valor DC). Num integrador dentro de
+uma realimentação, sem UIC, o `.ic` também impõe y0 no ponto de operação de t = 0 (o restante do circuito se ajusta a ele),
+como faria o SPICE.
+
+**Limites numéricos.** Forma companheira: bem escalada para polos agrupados (|A| = O(1) nos casos de referência), mal
+condicionada para ordem alta com polos muito espalhados (ex.: ordem 8 de 1 a 1e6 rad/s) — daí o limite de ordem 8.
+Funções bipróprias (D ≠ 0), como o derivador filtrado s/(1+s/ωf) = ωf − ωf²/(s+ωf), formam a saída por diferença
+ωf·(u − x): o erro absoluto da saída escala com ωf·|u|·reltol. Polos rápidos (ω0 alto) exigem passos ~1/ω0 nas
+transições (TR é A-estável, mas o erro local controla o passo). Os nós internos ficam no resultado do motor (API, `.meas`,
+`.ic`); o editor EEVL Spice os omite das suas listas de resultados (`assets/js/circuits/internal-nodes.js`).
+Evidências: [validation/laplace-source.md](validation/laplace-source.md).
+
 ## Análise AC
 
 Extensão linear e de pequenos sinais, sem transientes nem modelos não lineares.
@@ -302,7 +356,10 @@ foi medido. Não houve comparação com ngspice nesta etapa.
 
 Diodos, MOSFET, BJT e Newton-Raphson DC, além do AC de pequenos sinais e do transiente não linear desses dispositivos, estão em
 [NONLINEAR-DC.md](NONLINEAR-DC.md); a API linear acima permanece inalterada e
-continua rejeitando cartões D, M e Q (`solveLinearAC`/`solveLinearTransient`).
+continua rejeitando cartões D, M e Q (`solveLinearAC`/`solveLinearTransient`). O AC de pequenos sinais das fontes
+comportamentais `E/G VALUE` (`nonlinear-ac.js`) usa a opção aditiva `extraStamps` de `solveLinearAC` para os coeficientes
+da linha de ramo das fontes E ([API.md](API.md), [NONLINEAR-DC.md](NONLINEAR-DC.md#ac-de-fontes-comportamentais)); sem
+essa opção a montagem é exatamente a mesma.
 
 ## Análise transiente
 

@@ -54,6 +54,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-hint{font-size:12px;color:var(--muted);margin:4px 0 8px}
 .ce-palette-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
 .ce-pal[hidden]{display:none}
+.ce-pal-group{grid-column:1/-1;margin:8px 0 0;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}.ce-pal-group[hidden]{display:none}
 .ce-pal{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font-size:12px;min-height:64px}
 .ce-pal:hover{border-color:var(--blue)}.ce-pal[aria-pressed=true]{background:var(--blue-soft);border-color:var(--blue);color:var(--blue)}
 .ce-pal svg{width:48px;height:32px;color:currentColor;overflow:visible}

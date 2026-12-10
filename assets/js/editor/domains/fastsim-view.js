@@ -137,6 +137,7 @@ const BLOCK = {
   relay: ({path}) => path('M16 {H-12}H44V12H62M16 {H-12}H30V12'),
   backlash: ({path}) => path('M18 {H-14}L34 {H-14}L50 12M18 {H-14}L30 {H-8}H46L60 12'),
   quantizer: ({path}) => path('M20 {H-12}H28V{H-18}H36V{H-24}H44V12H52'),
+  lut: ({path}) => path('M16 {H-12}L30 {H-22}L40 {H-16}L52 12H62'),   // tabela 1-D: curva por trechos
   integrator: ({text}) => text('1/s', 'mid', 'mid', 14, {tex: '\\frac{1}{s}'}),
   zoh: ({text}) => text('ZOH', 'mid', 'mid', 12, {tex: rm('ZOH')}),
   delay: ({text}) => text('z⁻¹', 'mid', 'mid', 14, {tex: 'z^{-1}'}),
@@ -231,16 +232,18 @@ function blockBody(ctx, spec, component) {
   if (sym === 'gain') {
     path(`M0 20H14M66 20H80M14 4V${H - 4}L66 ${H / 2}Z`); text(short(ctx.p.K, 6), 32, 'mid', 12, {tex: exprTex(short(ctx.p.K, 10))}); return;
   }
-  if (sym === 'sum' || sym === 'product') {
+  if (sym === 'sum' || sym === 'product' || sym === 'divide') {
     // circle up to 4 inputs; taller blocks (5..16 inputs) use a rounded rectangle, so the body stays inside the block's width
     const boxed = H > 100, r = boxed ? 0 : H / 2 - 10, cx = W / 2, cy = H / 2, edge = (y) => boxed ? 10 : +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
     if (boxed) add('rect', {x: 10, y: 5, width: W - 20, height: H - 10, rx: 8, fill: 'none'}); else add('circle', {cx, cy, r, fill: 'none'});
     for (const [i, q] of ins.entries()) {
       const e = edge(q.offset.y); path(`M0 ${q.offset.y}H${e}M${e - 5} ${q.offset.y - 3.5}L${e} ${q.offset.y}L${e - 5} ${q.offset.y + 3.5}`);   // arrow into the body
-      if (sym !== 'product') text(ctx.p.signs?.[i] === '-' ? '−' : '+', Math.max(8, e - 13), q.offset.y - 8, 11, {tex: ctx.p.signs?.[i] === '-' ? '-' : '+'});
+      if (sym === 'sum') text(ctx.p.signs?.[i] === '-' ? '−' : '+', Math.max(8, e - 13), q.offset.y - 8, 11, {tex: ctx.p.signs?.[i] === '-' ? '-' : '+'});
+      if (sym === 'divide') text(i === 0 ? 'N' : 'D', Math.max(8, e - 13), q.offset.y - 8, 9, {tex: i === 0 ? 'N' : 'D'});   // numerator and denominator pins are labelled on the drawing
     }
     path(`M${boxed ? W - 10 : cx + r} ${cy}H${W}`);
     if (sym === 'product') text('×', cx, cy, 16, {tex: '\\times'});
+    else if (sym === 'divide') text('÷', cx, cy, 16, {tex: '\\div'});
     else text('Σ', cx, cy, 15, {tex: '\\Sigma'});
     return;
   }

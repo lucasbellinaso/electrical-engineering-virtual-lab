@@ -7,6 +7,9 @@ import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.178';
 import {transformVector} from '../document.js?v=1.1.178';
 import {getDescriptor, isParameterActive, symbolImagePath, parseSpiceNumber, formatSpiceNumber, wavePairs, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.178';
 import {vectorElements} from './analog-vector.js?v=1.1.178';
+import {blockSymbol, effectiveBlockStyle} from '../block-symbols.js?v=1.1.178';
+import {blockGlyph, blockInputCount, blockTypeOf, blockValueText} from './analog-blocks.js?v=1.1.178';
+import {isSequentialType, sequentialBlockSymbol, sequentialValueText} from './analog-sequential.js?v=1.1.178';
 import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.178';
 import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.178';
 export {canvasNoteBox as noteBox} from '../view/canvas-note.js?v=1.1.178';
@@ -53,7 +56,7 @@ export function valueText(component) {
     case 'isource': return p.mode === 'dc' ? f(p.dc) + 'A' : '';
     case 'n_channel_e_mosfet_transistor':
     case 'p_channel_e_mosfet_transistor': return `${f(p.w)}/${f(p.l)}`;
-    default: return '';
+    default: return isSequentialType(component.type) ? sequentialValueText(component, f) : getDescriptor(component.type)?.netlist?.block ? blockValueText(component, f) : '';
   }
 }
 /** symbolRenderer(component) -> {node, bbox:{x,y,w,h} (local), valueText}. `node` is fresh and in local coordinates. */
@@ -68,6 +71,7 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
   if (d.symbol.renderer === 'dep') return depSymbol(g, component, d, doc);
   if (d.symbol.renderer === 'switch') return switchSymbol(g, component, doc);
   if (d.symbol.renderer === 'transformer') return transformerSymbol(g, component, doc);
+  if (d.symbol.renderer === 'block') return blockSymbolNode(g, component, d, doc);
   if (d.symbol.renderer === 'cinductor') return cinductorSymbol(g, component, doc);
   if (d.symbol.renderer === 'vector') {
     // Simulatable op-amp/MOSFET: the tscircuit geometry drawn as numeric path/circle elements (analog-vector.js); leads reach the grid pins.
@@ -213,6 +217,38 @@ function depSymbol(g, component, d, doc) {
   if (d.symbol.sense) g.appendChild(mkSvg(doc, 'path', {d: 'M8 23V37M4 32L8 37L12 32'}));   // sensing branch c+ -> c-: the controlling current flows down through it
   else if (four) { text('+', 8, 12, 9); text('−', 8, 32, 9); }
   return {node: g, bbox: {x: 0, y: 0, w, h}, valueText: valueText(component)};
+}
+/**
+ * Math functions / Logic block (shared drawing of block-symbols.js): the body grows with the number of inputs, the glyphs stay upright.
+ * Divide labels its inputs N and D; the comparator shows + and -; a Sum shows the sign of each input.
+ */
+function blockSymbolNode(g, component, d, doc) {
+  let n = 1, elements, bbox;
+  if (isSequentialType(component.type)) ({elements, bbox} = sequentialBlockSymbol(component.type, component.params));   // Latch / Flip-flop (IEEE rectangle)
+  else {
+    try { n = blockInputCount(component.type, component.params); } catch { n = 1; }
+    const t = blockTypeOf(component.type), labels = t?.kind === 'divide' ? ['N', 'D'] : null;
+    ({elements, bbox} = blockSymbol(d.symbol.shape, {inputs: n, signs: String(component.params.signs ?? ''), labels, style: component.params.symbolStyle, glyph: blockGlyph(component.type, component.params)}));
+  }
+  for (const e of elements) {
+    if (e.tag !== 'text') { g.appendChild(mkSvg(doc, e.tag, e.attrs)); continue; }
+    const node = mkSvg(doc, 'text', {x: 0, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': e.size, 'font-weight': 600,
+      ...(e.italic ? {'font-style': 'italic'} : {}), fill: 'currentColor', stroke: 'none', transform: uprightTransform(component, e.x, e.y)});
+    node.textContent = e.text;
+    g.appendChild(node);
+  }
+  g.setAttribute('data-block', d.symbol.shape);
+  if (component.params.symbolStyle) g.setAttribute('data-symbol-style', component.params.symbolStyle);
+  // circular Sum with 3 inputs: wires arrive on the left, top and bottom and leave on the right, so with the automatic position the
+  // name (and the parameters shown) go to the free lower-right quadrant, below the output lead
+  if (d.symbol.shape === 'sum' && n === 3 && effectiveBlockStyle('sum', component.params.symbolStyle, n) === 'circle') {
+    const labelSlots = (disp, fmt) => {
+      const items = [...(disp.name ? [component.id] : []), ...Object.keys(disp.params ?? {}).filter((k) => disp.params[k] && k in component.params).map((k) => `${k}=${fmt ? fmt(component.params[k]) : component.params[k]}`)];
+      return items.length ? [{key: 'name', side: 'right', at: {x: 44, y: 22}, items}] : [];
+    };
+    return {node: g, bbox, valueText: valueText(component), labelSlots};
+  }
+  return {node: g, bbox, valueText: valueText(component)};
 }
 /** Two coupled coils with a core between them; dots at the first terminal (p1 / s1) of each winding. Pins at (0,10) (0,50) (60,10) (60,50). */
 function switchSymbol(g, component, doc) {
