@@ -6,7 +6,7 @@
 // open arrow p -> n inside). Two styles (`symbolStyle`):
 //  - `pin`:  the control signal enters through the signal pin `u` on top (filled square);
 //  - `name`: no signal pin; the signal is written outside, above the diamond (`signal` parameter), after the gain when it is not 1 ("2.5 i_L2", a
-//            space only): a signal name (named meter, net label) or, in the Spice, the measurement of a component with that measurement turned
+//            space only; no k / m / M prefixes: large or small gains are written 5·10³): a signal name (named meter, net label) or, in the Spice, the measurement of a component with that measurement turned
 //            on, I(R1) / V(C1).
 // Coordinates: px, y down, local frame, editor grid of 10 px; every pin is a multiple of 10 (p (0,20), n (60,20), u (30,0)), so the pins stay on
 // the grid in the 8 orientations. Port ids are stable across styles: switching from `pin` to `name` only removes `u`.
@@ -48,6 +48,25 @@ export function validateControlledParams(params = {}, {measures = true} = {}) {
   return null;
 }
 
+/**
+ * Gain written before the signal: {lead, exp}. Plain decimal (up to 4 significant digits) for 0.01 <= |g| < 1000; otherwise mantissa·10 with the
+ * exponent `exp` drawn as a superscript (5000 -> {lead: '5·10', exp: '3'}; 0.002 -> {lead: '2·10', exp: '−3'}). No SI prefixes. A gain that is not a
+ * finite number (a Fast Sim expression) is written as given. Null when the gain is 1 (not shown).
+ */
+export function gainLead(gain) {
+  if (gain === undefined || gain === '') return null;
+  const g = Number(gain);
+  if (!Number.isFinite(g)) return {lead: String(gain).trim(), exp: ''};
+  if (g === 1) return null;
+  const minus = (s) => s.replace('-', '−'), trim = (x) => String(Number(x.toPrecision(4)));
+  const a = Math.abs(g);
+  if (a === 0 || (a >= 0.01 && a < 1000)) return {lead: minus(trim(g)), exp: ''};
+  let e = Math.floor(Math.log10(a)), m = g / 10 ** e;
+  if (Math.abs(Number(m.toPrecision(4))) >= 10) { e += 1; m = g / 10 ** e; }
+  const ms = trim(m);
+  return {lead: minus(ms === '1' ? '' : ms === '-1' ? '-' : ms + '·') + '10', exp: minus(String(e))};
+}
+
 const path = (d, extra = {}) => ({tag: 'path', attrs: {d, fill: 'none', ...extra}});
 const signalPin = (x, y) => ({tag: 'rect', role: 'signal-pin', attrs: {x: x - 3, y: y - 3, width: 6, height: 6, fill: 'currentColor', stroke: 'none'}});
 const text = (t, x, y, size, extra = {}) => ({text: t, x, y, size, weight: 600, italic: false, prefer: 'center', ...extra});
@@ -55,10 +74,9 @@ const text = (t, x, y, size, extra = {}) => ({text: t, x, y, size, weight: 600, 
 /**
  * Drawing of a controlled source: {pins, strokes, texts, bbox, body} (shape of meter-symbols.js, drawn by view/meter-render.js appendMeterDrawing).
  * `type` = vcontrolled | icontrolled. Leads p (0,20) and n (60,20), diamond centred at (30,20) with half-diagonal 14, + and - (or the open arrow)
- * inside; `pin` adds the signal pin u at (30,0); `name` writes the signal above the diamond, after the gain when it is not 1. `gainText` is the
- * gain as the workspace writes numbers (default: the parameter as given).
+ * inside; `pin` adds the signal pin u at (30,0); `name` writes the signal above the diamond, after the gain (gainLead) when it is not 1.
  */
-export function controlledSourceSymbol(type, params = {}, {gainText} = {}) {
+export function controlledSourceSymbol(type, params = {}) {
   const current = type === 'icontrolled', style = controlledStyle(params), pins = [], strokes = [], texts = [];
   pins.push({id: 'p', x: 0, y: 20, kind: 'electrical', side: 'l'}, {id: 'n', x: 60, y: 20, kind: 'electrical', side: 'r'});
   strokes.push(path('M0 20H16M44 20H60'), path('M30 6L44 20L30 34L16 20Z', {'data-part': 'diamond'}));
@@ -66,11 +84,10 @@ export function controlledSourceSymbol(type, params = {}, {gainText} = {}) {
     pins.push({id: 'u', x: 30, y: 0, kind: 'signal', side: 't'});
     strokes.push(path('M30 3V6'), signalPin(30, 0));
   } else {
-    const s = String(params.signal ?? '').trim(), g = Number(params.gain);
+    const s = String(params.signal ?? '').trim();
     if (s) {
-      const named = parseControlSignal(s)?.kind === 'signal', {base, sub} = named ? splitSignalName(s) : {base: s, sub: ''};
-      const lead = params.gain === undefined || params.gain === '' || g === 1 ? '' : String(gainText ?? params.gain);
-      texts.push(text(base, 30, 3, 12, {sub, lead, italic: named, prefer: 'up', role: 'name'}));
+      const named = parseControlSignal(s)?.kind === 'signal', {base, sub} = named ? splitSignalName(s) : {base: s, sub: ''}, g = gainLead(params.gain);
+      texts.push(text(base, 30, 3, 12, {sub, lead: g?.lead ?? '', leadExp: g?.exp ?? '', italic: named, prefer: 'up', role: 'name'}));
     }
   }
   if (current) strokes.push(path('M22 20H37'), path('M32 16L37 20L32 24', {'data-part': 'arrow'}));

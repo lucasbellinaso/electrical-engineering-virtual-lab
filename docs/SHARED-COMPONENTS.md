@@ -77,7 +77,8 @@ e a proveniência quando houver correspondência.
 **Fontes controladas (implementado).** `vcontrolled` e `icontrolled` têm o mesmo tipo e o mesmo desenho nos dois
 aplicativos (`controlled-source-symbols.js`, desenhado por `view/meter-render.js`): losango, pinos elétricos `p`/`n` e,
 no estilo `pin`, o pino de sinal `u` no topo; no estilo `name` o sinal (`signal`) vai escrito por fora, acima do losango, depois do
-ganho quando ele não é 1 (`2.5 i_L2`, separados só por espaço). Dentro ficam sempre + e − (tensão) ou a seta aberta
+ganho quando ele não é 1 (`2.5 i_L2`, separados só por espaço; sem k, m ou M: fora de 0,01 a 1000 o ganho é
+escrito `5·10³`, com o expoente sobrescrito; função `gainLead`). Dentro ficam sempre + e − (tensão) ou a seta aberta
 (corrente). No Fast Sim o
 sinal é um sinal real (nome de rótulo ou de medidor nomeado); no Spice é uma tensão de nó (medidores e, só no Spice,
 `I(X)`/`V(X)` de componentes com a medida ativada), e o controle por corrente sai como `F`/`H` direto sobre o

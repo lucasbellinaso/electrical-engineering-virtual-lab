@@ -26,10 +26,16 @@ export function appendMeterDrawing(g, component, geo, doc = document) {
     const {anchor, baseline} = labelAnchor(component, t.prefer), at = textAnchorAt(t, component.rotation ?? 0, !!component.mirror);
     const n = mk(doc, 'text', {x: 0, y: 0, 'text-anchor': anchor, 'dominant-baseline': baseline, 'font-size': t.size, 'font-weight': t.weight ?? 600,
       ...(t.italic ? {'font-style': 'italic'} : {}), fill: 'currentColor', stroke: 'none', transform: uprightTransform(component, at.x, at.y), 'data-role': t.role});
-    if (t.lead) {   // upright prefix (the gain of a controlled source), then one space
+    if (t.lead) {   // upright prefix (the gain of a controlled source, 5·10 with the superscript 3), then one space
       const lead = mk(doc, 'tspan', {'font-style': 'normal', 'data-role': 'lead'});
-      lead.textContent = t.lead + ' ';
+      lead.textContent = t.lead + (t.leadExp ? '' : ' ');
       n.appendChild(lead);
+      if (t.leadExp) {
+        const sup = mk(doc, 'tspan', {'font-style': 'normal', 'font-size': Math.round(t.size * 0.75 * 10) / 10, 'baseline-shift': 'super', 'data-role': 'lead-exp'});
+        sup.textContent = t.leadExp;
+        n.appendChild(sup);
+        n.appendChild(doc.createTextNode(' '));   // the shift ends with its tspan: the space and the signal are on the baseline
+      }
     }
     n.appendChild(doc.createTextNode(t.text));
     if (t.sub) {

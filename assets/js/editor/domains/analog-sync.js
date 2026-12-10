@@ -15,7 +15,7 @@ import {expandSubcircuits} from './analog-subckt.js?v=1.1.183';
 import {extractDirectives} from '../../circuits/netlist-directives.js';
 import {splitTokens} from '../../circuits/netlist-expand.js';
 import {BJT_DEFAULTS, BJT_MODELS, hasGummelPoon} from '../../circuits/bjt-model.js';
-import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, formatEngineeringNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE, voltmeterSignalCard, ammeterSignalCard, defaultParams} from './analog.js?v=1.1.183';
+import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE, voltmeterSignalCard, ammeterSignalCard, defaultParams} from './analog.js?v=1.1.183';
 import {CONTROLLED_SOURCE_TYPES, CONTROLLED_STYLES, controlledStyle, controlledSourceSymbol, isControlSignal, parseControlSignal} from '../controlled-source-symbols.js?v=1.1.183';
 import {VOLTMETER_STYLES, SIGN_HEIGHT, SIGN_GAP, isSignalName, voltmeterTraits, voltmeterSymbol, AMMETER_STYLES, ammeterTraits, ammeterSymbol} from '../meter-symbols.js?v=1.1.183';
 import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, componentPorts, createRegistry, descriptorPorts, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.183';
@@ -59,7 +59,6 @@ const close = (a, b) => a === b || Math.abs(a - b) <= SPICE_FORMAT_RELTOL * Math
 const NOISE_KEYS = ['vo', 'sigma', 'ts', 'dur', 'seed'];
 const xfmrKeys = (N) => [...Array.from({length: N}, (_, j) => `r${j + 1}`), ...Array.from({length: N}, (_, j) => `ll${j + 1}`), 'lm', ...Array.from({length: N}, (_, j) => `n${j + 1}`)];
 const fmtNum = (v) => { try { return formatSpiceNumber(v); } catch { return String(v); } };
-const fmtEng = (v) => { try { return formatEngineeringNumber(v); } catch { return String(v); } };
 const placeText = (c) => `${nz(c.position.x)} ${nz(c.position.y)} r${c.rotation}${c.mirror ? ' m' : ''}`;
 const endText = (e) => e.componentId !== undefined ? `${e.componentId}.${e.portId}` : e.junctionId !== undefined ? e.junctionId : '-';
 const PULSE_KEYS = ['v1', 'v2', 'tr', 'tf', 'pw', 'per'];
@@ -591,7 +590,7 @@ function localBox(reg, type, params) {
   const whole = (b) => { const x = Math.floor(b.x), y = Math.floor(b.y); return {x, y, w: Math.ceil(b.x + b.w) - x, h: Math.ceil(b.y + b.h) - y}; };
   if (d?.symbol?.renderer === 'ammeter') return whole(ammeterSymbol({...defaultParams(type), ...(params ?? {})}).bbox);
   if (d?.symbol?.renderer === 'voltmeter') return whole(voltmeterSymbol({...defaultParams(type), ...(params ?? {})}).bbox);
-  if (d?.symbol?.renderer === 'controlled') { const p = {...defaultParams(type), ...(params ?? {})}; return whole(controlledSourceSymbol(type, p, {gainText: fmtEng(p.gain)}).bbox); }   // the shared drawing's box, with the gain as drawn
+  if (d?.symbol?.renderer === 'controlled') return whole(controlledSourceSymbol(type, {...defaultParams(type), ...(params ?? {})}).bbox);   // the shared drawing's box, with the gain as drawn
   if (d?.symbol?.width) return {x: 0, y: 0, w: d.symbol.width, h: d.symbol.height};
   if (d?.symbol?.bbox) return {...d.symbol.bbox};
   const xs = reg.getType(type).ports.map((p) => p.offset.x), ys = reg.getType(type).ports.map((p) => p.offset.y);

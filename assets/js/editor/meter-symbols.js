@@ -84,7 +84,7 @@ export function splitSignalName(s) {
   return m ? {base: m[1], sub: m[2]} : {base: String(s ?? ''), sub: ''};
 }
 /** Rough width (px) of a text of `size` (0.6 em per character; a subscript at 0.75 of the size): only for bounding boxes. */
-export const textWidth = (t, size, sub = '', lead = '') => 0.6 * size * ((lead ? String(lead).length + 1 : 0) + String(t).length + 0.75 * String(sub).length);
+export const textWidth = (t, size, sub = '', lead = '', leadExp = '') => 0.6 * size * ((lead ? String(lead).length + 1 : 0) + String(t).length + 0.75 * (String(sub).length + String(leadExp).length));
 /** Linear part of a placement (mirror x, then clockwise rotation, y down), as document.js transformVector: kept here so the module has no import. */
 const ORIENT = (rot, mirror) => ([x, y]) => { const u = mirror ? -x : x; return rot === 90 ? [-y, u] : rot === 180 ? [-u, -y] : rot === 270 ? [y, -u] : [u, y]; };
 const INVERSE = (rot, mirror) => ([x, y]) => { const [a, b] = rot === 90 ? [y, -x] : rot === 180 ? [-x, -y] : rot === 270 ? [-y, x] : [x, y]; return [mirror ? -a : a, b]; };
@@ -95,7 +95,7 @@ export const ORIENTATIONS = Object.freeze([0, 90, 180, 270].flatMap((rotation) =
  * box (side of the anchor chosen by the turned preference, as labelAnchor does) is mapped back to the local frame.
  */
 function textBox(t) {
-  const w = textWidth(t.text, t.size, t.sub, t.lead), h = t.size, d = PREFER_VECTORS[t.prefer] ?? [0, 0];
+  const w = textWidth(t.text, t.size, t.sub, t.lead, t.leadExp), h = t.size, d = PREFER_VECTORS[t.prefer] ?? [0, 0];
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const {rotation, mirror} of ORIENTATIONS) {
     const [wx, wy] = ORIENT(rotation, mirror)(d), inv = INVERSE(rotation, mirror), at = textAnchorAt(t, rotation, mirror);
@@ -144,7 +144,7 @@ export function voltmeterPorts(params = {}) { return voltmeterSymbol(params).pin
  *  - pins: [{id, x, y, kind:'electrical'|'signal', side}]
  *  - strokes: [{tag:'path'|'circle'|'rect', attrs, role?}] (fill 'none' -> stroke in the component colour; fill 'currentColor' -> filled
  *    in the component colour: polarity dot, signal pin, connection points). No colour is fixed here.
- *  - texts: [{text, sub?, lead?, x, y, size, weight, italic, prefer, role}] drawn upright (`lead`: an upright prefix and a space, as the gain of a controlled source); `prefer` is the local direction from the anchor point
+ *  - texts: [{text, sub?, lead?, x, y, size, weight, italic, prefer, role}] drawn upright (`lead`: an upright prefix and a space, as the gain of a controlled source, with `leadExp` as its superscript); `prefer` is the local direction from the anchor point
  *    towards the text ('center' = centred on the point), turned with the component by labelAnchor.
  *  - bbox: {x, y, w, h} containing strokes, pins and texts in every orientation.
  *  - body: {w, h} box from the origin with every pin on its edges (automatic layout).

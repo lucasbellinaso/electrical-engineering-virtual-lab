@@ -81,9 +81,7 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
     return {node: g, bbox: geo.bbox, valueText: '', labelText: METER_READINGS.get(component.id) ?? ''};
   }
   if (d.symbol.renderer === 'controlled') {   // shared drawing of EEVL Spice and Fast Sim (controlled-source-symbols.js)
-    const p = {...defaultParams(component.type), ...component.params};
-    let gainText; try { gainText = formatEngineeringNumber(p.gain); } catch { gainText = String(p.gain); }
-    const geo = controlledSourceSymbol(component.type, p, {gainText});
+    const geo = controlledSourceSymbol(component.type, {...defaultParams(component.type), ...component.params});
     appendMeterDrawing(g, component, geo, doc);
     return {node: g, bbox: geo.bbox, valueText: valueText(component)};
   }

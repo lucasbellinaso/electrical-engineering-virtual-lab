@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {controlledSourceSymbol, parseControlSignal, validateControlledParams} from '../assets/js/editor/controlled-source-symbols.js';
+import {controlledSourceSymbol, gainLead, parseControlSignal, validateControlledParams} from '../assets/js/editor/controlled-source-symbols.js';
 import {createRegistry, createDocument, fromJSON, FORMAT} from '../assets/js/editor/document.js';
 import {createCommandStack} from '../assets/js/editor/commands.js';
 import {analogDomain, buildNetlist, controlSignalChoices} from '../assets/js/editor/domains/analog.js';
@@ -27,7 +27,11 @@ test('shared symbol: two styles, pins on the 10 px grid, the u pin only in the p
   // the gain before the signal when it is not 1, separated by a space only (no dot, * or x); subscript of i_L2; I(X) upright
   const g = controlledSourceSymbol('icontrolled', {symbolStyle: 'name', signal: 'i_L2', gain: 2.5}).texts.find((t) => t.role === 'name');
   assert.deepEqual([g.lead, g.text, g.sub, g.italic], ['2.5', 'i', 'L2', true]);
-  assert.equal(controlledSourceSymbol('vcontrolled', {symbolStyle: 'name', signal: 'I(R2)', gain: 1000}, {gainText: '1k'}).texts.find((t) => t.role === 'name').lead, '1k');
+  // no k / m / M: large and small gains as mantissa·10 with a superscript exponent
+  const big = controlledSourceSymbol('vcontrolled', {symbolStyle: 'name', signal: 'I(R2)', gain: 5000}).texts.find((t) => t.role === 'name');
+  assert.deepEqual([big.lead, big.leadExp, big.text], ['5·10', '3', 'I(R2)']);
+  assert.deepEqual([1000, 0.002, -3, 0.05, 1.5e6, -1e-4].map((g) => { const r = gainLead(g); return r.lead + (r.exp ? '^' + r.exp : ''); }), ['10^3', '2·10^−3', '−3', '0.05', '1.5·10^6', '−10^−4']);
+  assert.equal(gainLead(1), null);
   assert.equal(controlledSourceSymbol('vcontrolled', {symbolStyle: 'name', signal: 'I(R2)', gain: 1000}).texts.find((t) => t.role === 'name').italic, false);
   // the editor places it in the 8 orientations with every pin still on the grid
   const registry = createRegistry([analogDomain]);

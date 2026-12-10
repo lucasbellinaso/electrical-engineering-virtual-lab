@@ -203,7 +203,7 @@ O sinal de controle é sempre uma tensão de nó referida ao terra e entra de um
 - **com pino** (`pin`, padrão): pino de sinal `u` no topo (quadrado cheio); o controle é a tensão do nó ligado a ele.
 - **sinal escrito** (`name`): sem pino; o parâmetro `signal` é escrito por fora, acima do losango: o nome de um medidor
   nomeado ou de um rótulo de rede (`vin`, `ia`) ou a medida de um componente com a medida ativada (`I(R1)`, `V(C1)`).
-  Quando o ganho não é 1 ele vem antes do sinal, separado só por espaço (`2.5 i_L2`, `1k I(R2)`), e o rótulo de valor
+  Quando o ganho não é 1 ele vem antes do sinal, separado só por espaço (`2.5 i_L2`, `5·10³ I(R2)`; sem os prefixos k, m e M), e o rótulo de valor
   some; com pino, o valor mostra só o número do ganho. O Inspector sugere os sinais existentes (`controlSignalChoices`).
 
 Netlist: tensão → `E<id> p n <nó> 0 ganho`, corrente → `G<id> p n <nó> 0 ganho`. **Controle por corrente detectado
