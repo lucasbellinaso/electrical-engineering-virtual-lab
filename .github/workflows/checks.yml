@@ -3,6 +3,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * 0'
 # Keep only the newest validation for each workflow and pull request or ref.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
@@ -31,14 +34,28 @@ jobs:
           CHROME: /usr/bin/google-chrome
         run: node scripts/check-canvas-parity-browser.mjs
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm test
+      - name: Install ngspice for full external comparisons
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ngspice
+          ngspice -v
+          test -r /usr/lib/x86_64-linux-gnu/ngspice/analog.cm
+          echo 'NGSPICE=/usr/bin/ngspice' >> "$GITHUB_ENV"
+          echo 'NGSPICE_CODEMODELS=/usr/lib/x86_64-linux-gnu/ngspice/analog.cm' >> "$GITHUB_ENV"
+      - name: Verify integrity and select tests conservatively
+        env:
+          EEVL_CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: npm run test:ci
       - name: Verify EEVL Scripts execution and external-file debugging in Chromium
         timeout-minutes: 5
         env:

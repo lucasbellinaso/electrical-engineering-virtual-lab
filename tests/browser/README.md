@@ -96,7 +96,6 @@ Para ambos, use `CHROME` para escolher o executável; em ambiente root, defina `
 Contrato: [docs/API.md](../../docs/API.md).
 
 Os testes ignorados e TODO da suíte geral não são convertidos automaticamente em aprovações. Entre os ignorados
-há comparações opcionais com ngspice e seus code models, um deck OPAMPAL externo, um caso MIMO sem `ss2tf` e
-uma divergência deliberada de arredondamento. Os TODO incluem referências independentes do Octave ainda não
-geradas (veja [o guia de referências](../script-studio/octave/README.md)) e casos conhecidos do validador de
-Scripts. Cada um precisa de sua referência, dependência ou correção própria antes de se tornar obrigatório.
+há comparações opcionais com ngspice e seus code models, um deck OPAMPAL externo e uma divergência deliberada
+de arredondamento. As referências disponíveis estão descritas no [guia do Octave](../script-studio/octave/README.md);
+os casos adversariais do validador são executados em `tests/script-security.test.mjs`.

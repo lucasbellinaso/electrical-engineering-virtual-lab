@@ -175,6 +175,15 @@ experimental do aplicativo SISO ou dos outros legados.
 `npm test` usa apenas Node.js (22+). `scripts/check.mjs` verifica sintaxe JS e
 scripts inline, JSON, chaves e placeholders de tradução, metadados, arquivos,
 identificadores únicos, categorias, links locais e dimensões dos PNGs.
+No CI, `npm run test:ci` preserva essas verificações e seleciona uma base curta apenas para mudanças de
+documentação e CSS, ou testes dos consumidores para os poucos módulos de interface do canvas explicitamente
+listados em `scripts/run-ci-tests.mjs`. Mudanças de matemática, outros códigos, testes ou configurações e diffs
+indisponíveis executam a suíte completa. Execuções semanais e manuais também são completas e instalam ngspice com
+`analog.cm` para as comparações opcionais. A seleção curta não substitui as evidências e os testes específicos
+exigidos para mudanças de modelos ou algoritmos.
+No ambiente local, `NGSPICE` pode apontar para o executável e `NGSPICE_CODEMODELS` para o arquivo `analog.cm`.
+Sem eles, as comparações correspondentes são ignoradas e não contam como validação externa. O job usa Ubuntu 24.04
+e registra a versão instalada do ngspice no log.
 `tests/preservation.test.mjs` compara hashes dos originais e dependência Plotly e
 confirma que os arquivos integrados correspondem somente às transformações documentadas
 sobre os originais: guarda de inicialização do SISO e observação/apresentação da escala

@@ -389,9 +389,9 @@ Python do autor. Procedimento, limitações e verificação numérica em
 
 - Linguagem: tipo `string`, `table`, `datetime`, arrays N-D, tipos inteiros do MATLAB (`int8`…`uint64`); `[z,p,k] =
   butter(...)` (o tipo de saída dependeria de `nargout`); `help` só existe na Command Window.
-- Validador do código gerado: 7 lacunas conhecidas marcadas como `todo` em `tests/script-security.test.mjs`
-  (env como argumento, operador vírgula, `<<`, índice em palavra-chave, `yield*`/`function*` soltos, `yield` atribuído).
-  Não são falhas; o resumo automático do CI às vezes as lista junto com falhas reais.
+- Validador do código gerado: os casos pendentes foram revisados. Passagem indevida de `env`, deslocamentos e
+  `yield` fora das formas emitidas são rejeitados; vírgula de sequência e retorno de lista são aceitos por serem
+  usados pelo gerador. A análise continua sendo uma defesa adicional, não um parser JavaScript completo.
 - `filtfilt` usa o estado inicial do scipy (não o método completo de Gustafsson do MATLAB): pode diferir nas bordas.
 - Fase 5: crescimento com capacidade reservada, painel de desempenho, especialização de funções por tipo (§6.2).
 - Diagnóstico `intDivision` (a análise de tipos não sabe se um quociente é inteiro).
@@ -404,9 +404,9 @@ Python do autor. Procedimento, limitações e verificação numérica em
 - Arquivos: renomear/excluir no disco e a leitura/escrita de dados só foram testados com File System Access simulado
   (o checador cria uma pasta em memória / OPFS); falta teste com pasta real no Chrome. Nome de arquivo montado em tempo de
   execução envia todos os arquivos de texto da raiz da pasta até 20 MB.
-- Referências Octave sem valor (ficam `todo`): `stat-histcounts-*` (`histcounts` não existe no Octave 10.2).
-  O ponto de `rlocus` com ganho 5 é comparado às raízes da equação característica; `norminv` com broadcasting é
-  comparado ao Octave com entradas previamente expandidas. Veja [as referências](../tests/script-studio/octave/README.md).
+- `histcounts` não integra o corpus Octave porque não existe no Octave 10.2; a validação analítica e com NumPy
+  permanece. O ponto de `rlocus` com ganho 5 é comparado às raízes da equação característica; `norminv` com
+  broadcasting é comparado ao Octave com entradas previamente expandidas. Veja [as referências](../tests/script-studio/octave/README.md).
 - Um tutorial (funções) usa a variável `area`, que esconde a função `area` e gera um aviso `shadowsFunction`.
 
 ## Como trabalhar no EEVL Scripts
