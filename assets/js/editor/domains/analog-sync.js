@@ -15,7 +15,7 @@ import {expandSubcircuits} from './analog-subckt.js?v=1.1.183';
 import {extractDirectives} from '../../circuits/netlist-directives.js';
 import {splitTokens} from '../../circuits/netlist-expand.js';
 import {BJT_DEFAULTS, BJT_MODELS, hasGummelPoon} from '../../circuits/bjt-model.js';
-import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE, voltmeterSignalCard, ammeterSignalCard, defaultParams} from './analog.js?v=1.1.183';
+import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, formatEngineeringNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE, voltmeterSignalCard, ammeterSignalCard, defaultParams} from './analog.js?v=1.1.183';
 import {CONTROLLED_SOURCE_TYPES, CONTROLLED_STYLES, controlledStyle, controlledSourceSymbol, isControlSignal, parseControlSignal} from '../controlled-source-symbols.js?v=1.1.183';
 import {VOLTMETER_STYLES, SIGN_HEIGHT, SIGN_GAP, isSignalName, voltmeterTraits, voltmeterSymbol, AMMETER_STYLES, ammeterTraits, ammeterSymbol} from '../meter-symbols.js?v=1.1.183';
 import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, componentPorts, createRegistry, descriptorPorts, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.183';
@@ -59,6 +59,7 @@ const close = (a, b) => a === b || Math.abs(a - b) <= SPICE_FORMAT_RELTOL * Math
 const NOISE_KEYS = ['vo', 'sigma', 'ts', 'dur', 'seed'];
 const xfmrKeys = (N) => [...Array.from({length: N}, (_, j) => `r${j + 1}`), ...Array.from({length: N}, (_, j) => `ll${j + 1}`), 'lm', ...Array.from({length: N}, (_, j) => `n${j + 1}`)];
 const fmtNum = (v) => { try { return formatSpiceNumber(v); } catch { return String(v); } };
+const fmtEng = (v) => { try { return formatEngineeringNumber(v); } catch { return String(v); } };
 const placeText = (c) => `${nz(c.position.x)} ${nz(c.position.y)} r${c.rotation}${c.mirror ? ' m' : ''}`;
 const endText = (e) => e.componentId !== undefined ? `${e.componentId}.${e.portId}` : e.junctionId !== undefined ? e.junctionId : '-';
 const PULSE_KEYS = ['v1', 'v2', 'tr', 'tf', 'pw', 'per'];
@@ -67,29 +68,28 @@ const PROBE_KEYS = [['v', 'measureV'], ['i', 'measureI'], ['p', 'showPolarity']]
 
 /**
  * Options of a voltmeter in its `* @kind <id> voltmeter` line (what the R / E cards cannot say); defaults are omitted: ` style=<s>` (not circle),
- * ` grounded=0` (differential circle), ` output=1` (circle with signal output), ` name=<signal>` (name / signs), ` sh=<h> sg=<g>` (signs layout,
- * when not 14 / 10).
+ * ` output=1` (circle or differential circle with signal output), ` name=<signal>` (name / signs), ` sh=<h> sg=<g>` (signs layout,
+ * when not the defaults).
  */
 function voltmeterKindText(p) {
   const t = voltmeterTraits(p), parts = [];
   if (t.style !== 'circle') parts.push(`style=${t.style}`);
-  if (t.style === 'circle' && !t.grounded) parts.push('grounded=0');
-  if (t.style === 'circle' && t.output) parts.push('output=1');
+  if ((t.style === 'circle' || t.style === 'differential') && t.output) parts.push('output=1');
   if (t.named) parts.push(`name=${p.name}`);
   if (t.style === 'signs' && (p.signHeight !== SIGN_HEIGHT.default || p.signGap !== SIGN_GAP.default)) parts.push(`sh=${fmtNum(p.signHeight)}`, `sg=${fmtNum(p.signGap)}`);
   return parts.map((x) => ' ' + x).join('');
 }
 /**
- * Voltmeter options of a `* @kind` line ({style?, grounded?, output?, name?, sh?, sg?} as text) -> parameters, or {error}. Unstated options take
- * the defaults (a grounded circle without output).
+ * Voltmeter options of a `* @kind` line ({style?, output?, name?, sh?, sg?} as text) -> parameters, or {error}. Unstated options take
+ * the defaults (a circle referred to ground, without output).
  */
 function voltmeterKindParams(kv) {
   const style = kv.style ?? 'circle';
   if (!VOLTMETER_STYLES.includes(style)) return {error: `style must be ${VOLTMETER_STYLES.join('|')}`};
   const flag = (k) => (kv[k] === undefined ? undefined : kv[k] === '1' ? true : kv[k] === '0' ? false : null);
-  const grounded = flag('grounded'), output = flag('output');
-  if (grounded === null || output === null) return {error: 'grounded / output must be 0 or 1'};
-  const params = {symbolStyle: style, grounded: grounded ?? true};
+  const output = flag('output');
+  if (output === null) return {error: 'output must be 0 or 1'};
+  const params = {symbolStyle: style};
   if (output !== undefined) params.output = output;
   if (style === 'name' || style === 'signs') {
     if (!isSignalName(kv.name)) return {error: 'name=<signal> (an identifier) is required for this style'};
@@ -591,7 +591,7 @@ function localBox(reg, type, params) {
   const whole = (b) => { const x = Math.floor(b.x), y = Math.floor(b.y); return {x, y, w: Math.ceil(b.x + b.w) - x, h: Math.ceil(b.y + b.h) - y}; };
   if (d?.symbol?.renderer === 'ammeter') return whole(ammeterSymbol({...defaultParams(type), ...(params ?? {})}).bbox);
   if (d?.symbol?.renderer === 'voltmeter') return whole(voltmeterSymbol({...defaultParams(type), ...(params ?? {})}).bbox);
-  if (d?.symbol?.renderer === 'controlled') return whole(controlledSourceSymbol(type, {...defaultParams(type), ...(params ?? {})}).bbox);   // the shared drawing's box (editor/meter-symbols.js)   // the shared symbol's box: grows with the inputs (20 px each, at least 40); a circular Sum is 60 x 50/60
+  if (d?.symbol?.renderer === 'controlled') { const p = {...defaultParams(type), ...(params ?? {})}; return whole(controlledSourceSymbol(type, p, {gainText: fmtEng(p.gain)}).bbox); }   // the shared drawing's box, with the gain as drawn
   if (d?.symbol?.width) return {x: 0, y: 0, w: d.symbol.width, h: d.symbol.height};
   if (d?.symbol?.bbox) return {...d.symbol.bbox};
   const xs = reg.getType(type).ports.map((p) => p.offset.x), ys = reg.getType(type).ports.map((p) => p.offset.y);
@@ -1095,7 +1095,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       && (!t.named || lc(e.nodes[0]) === lc(rec.params.name));
     if (!ok) {
       D(rec.kindLine ?? rec.line, 'warning', 'bad-layout', `@kind ${rec.id}: the meter's signal needs the card "${voltmeterSignalCard(rec.id)} ${t.named ? rec.params.name : '<out>'} 0 ${rec.nodes[0]} ${minus} 1"; the meter is imported without its signal.`);
-      rec.params = {...rec.params, symbolStyle: 'circle', grounded: t.grounded, output: false};   // same pins (p, and n when differential)
+      rec.params = {...rec.params, symbolStyle: t.grounded ? 'circle' : 'differential', output: false};   // same pins (p, and n when differential)
       continue;
     }
     if (t.output) { rec.nodes = [...rec.nodes, e.nodes[0]]; rec.spelling = [...rec.spelling, (e.spelling ?? e.nodes)[0]]; }

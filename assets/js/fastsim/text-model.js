@@ -1137,8 +1137,8 @@ function patchDiagram(diagram, parsedModel, reg, subs) {
     const meter = pc && METER_SIGNAL_PORT[dc.type] ? canonicalMeterParams(pc.type, pc.params ?? {}) : null;
     if (meter) {
       // a meter's editor parameters are its drawing (booleans, style, name): rebuilt from the canonical sensor, as buildDiagram does (the circle's
-      // output is on when its signal port is connected); grounded stays as the canonical says
-      if (meter.symbolStyle === 'circle' && pc.ports?.[METER_SIGNAL_PORT[dc.type]] !== undefined) meter.output = true;
+      // output is on when its signal port is connected); the reference (circle / differential) follows the canonical grounded flag
+      if ((meter.symbolStyle === 'circle' || meter.symbolStyle === 'differential') && pc.ports?.[METER_SIGNAL_PORT[dc.type]] !== undefined) meter.output = true;
       for (const [k, v] of Object.entries(meter)) if (k in (reg.getType(dc.type).params ?? {}) && JSON.stringify(dc.params[k]) !== JSON.stringify(v)) { dc.params[k] = v; changed++; }
     } else if (pc) {
       const d = reg.getType(dc.type), norm = normalizedParams(pc, subs);

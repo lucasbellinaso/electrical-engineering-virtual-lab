@@ -16,8 +16,19 @@ test('shared symbol: two styles, pins on the 10 px grid, the u pin only in the p
     assert.deepEqual(pin.pins.map((p) => p.id), ['p', 'n', 'u']);
     assert.deepEqual(name.pins.map((p) => p.id), ['p', 'n']);
     for (const p of [...pin.pins, ...name.pins]) assert.ok(p.x % 10 === 0 && p.y % 10 === 0, `${type}.${p.id}`);
-    assert.ok(name.texts.some((t) => t.text === 'vin'), 'the signal is written inside the diamond');
+    // the signal goes outside, above the diamond (y < 6, its top vertex); inside stay + and - (voltage) or the open arrow (current)
+    const sig = name.texts.find((t) => t.role === 'name');
+    assert.ok(sig && sig.text === 'vin' && sig.y < 6 && sig.prefer === 'up' && !sig.lead, 'the signal outside, no gain shown for 1');
+    for (const geo of [pin, name]) {
+      if (type === 'vcontrolled') assert.deepEqual(geo.texts.filter((t) => t.role === 'plus' || t.role === 'minus').map((t) => [t.text, t.x, t.y]), [['+', 23, 20], ['−', 37, 20]]);
+      else { const a = geo.strokes.find((s) => s.attrs['data-part'] === 'arrow').attrs; assert.ok(a.fill === 'none' && !/Z/i.test(a.d), 'open arrow'); }
+    }
   }
+  // the gain before the signal when it is not 1, separated by a space only (no dot, * or x); subscript of i_L2; I(X) upright
+  const g = controlledSourceSymbol('icontrolled', {symbolStyle: 'name', signal: 'i_L2', gain: 2.5}).texts.find((t) => t.role === 'name');
+  assert.deepEqual([g.lead, g.text, g.sub, g.italic], ['2.5', 'i', 'L2', true]);
+  assert.equal(controlledSourceSymbol('vcontrolled', {symbolStyle: 'name', signal: 'I(R2)', gain: 1000}, {gainText: '1k'}).texts.find((t) => t.role === 'name').lead, '1k');
+  assert.equal(controlledSourceSymbol('vcontrolled', {symbolStyle: 'name', signal: 'I(R2)', gain: 1000}).texts.find((t) => t.role === 'name').italic, false);
   // the editor places it in the 8 orientations with every pin still on the grid
   const registry = createRegistry([analogDomain]);
   for (const type of TYPES) for (const symbolStyle of ['pin', 'name']) for (const rotation of [0, 90, 180, 270]) for (const mirror of [false, true]) {

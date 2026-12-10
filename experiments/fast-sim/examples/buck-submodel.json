@@ -114,12 +114,11 @@
         "rotation": 0,
         "mirror": false,
         "params": {
-          "symbolStyle": "circle",
-          "grounded": false,
+          "symbolStyle": "differential",
           "output": true,
           "name": "",
-          "signHeight": 14,
-          "signGap": 10
+          "signHeight": 30,
+          "signGap": 20
         }
       },
       {

@@ -105,15 +105,14 @@ def('nl_capacitor', {prefix: 'CN', cat: 'nonlinear', ports: E2(), params: {mode:
 // SIGNAL (in EEVL Spice the output is a voltage node). The circle has it when `output` is on (default off); the amplifier always has it; `name` / `signs`
 // have no pin: the meter publishes its reading under `name`, and every net label with that name receives it (a remote connection, model.js
 // attachNamedMeters). Layout parameters are drawing only: normalizeComponent maps the editor voltmeter to the canonical `voltmeter` of the engine.
-const METER_LAYOUT = ['symbolStyle', 'grounded', 'output', 'name', 'signHeight', 'signGap'];
+const METER_LAYOUT = ['symbolStyle', 'output', 'name', 'signHeight', 'signGap'];
 const meterLayout = (p0) => {
-  const geo = voltmeterSymbol({grounded: true, output: false, ...p0});
+  const geo = voltmeterSymbol({output: false, ...p0});
   const ports = geo.pins.map((q) => q.kind === 'signal' ? port('out', 'v', q.x, q.y) : port('e', q.id, q.x, q.y));
   return {W: geo.body.w, H: geo.body.h, ports, geo};   // W x H: the body box with every pin on its edges (auto-layout); the drawing's box is geo.bbox
 };
 const METER_PARAMS = {
   symbolStyle: {type: 'enum', options: VOLTMETER_STYLES, default: VOLTMETER_STYLES[0], since: true},
-  grounded: {type: 'boolean', default: true, since: true, when: {symbolStyle: VOLTMETER_PARAM_STYLES.grounded}},
   output: {type: 'boolean', default: false, since: true, when: {symbolStyle: VOLTMETER_PARAM_STYLES.output}},
   name: {type: 'string', default: '', since: true, unique: true, when: {symbolStyle: VOLTMETER_PARAM_STYLES.name}},
   signHeight: {type: 'number', unit: 'px', min: SIGN_HEIGHT.min, max: SIGN_HEIGHT.max, step: SIGN_HEIGHT.step, default: SIGN_HEIGHT.default, since: true, when: {symbolStyle: VOLTMETER_PARAM_STYLES.signHeight}},
@@ -305,7 +304,7 @@ export const FASTSIM_ALIASES = Object.freeze({
   ...COUNT_ALIASES, ...PORT_ALIASES,
 });
 /**
- * Engine form of an editor voltmeter: the canonical `voltmeter`, with `grounded=1` (ports p, v) when referred to ground (circle grounded, `name`) and
+ * Engine form of an editor voltmeter: the canonical `voltmeter`, with `grounded=1` (ports p, v) when referred to ground (`circle`, `name`) and
  * without it (ports p, n, v) when differential. The drawing parameters stay in `params` as presentation data (ignored by the engine, STRING_PARAMS).
  * A canonical voltmeter (netlist, text model: no `symbolStyle`) passes unchanged.
  */
@@ -314,9 +313,9 @@ function meterToCanonical(c) {
   if (c.type === 'ammeter' && 'symbolStyle' in p) return ammeterToCanonical(c);
   if (c.type !== 'voltmeter' || !('symbolStyle' in p)) return {...c};
   const t = voltmeterTraits(p), params = {...p};
-  delete params.grounded; delete params.output;   // grounded=1 only when referred to ground; the output is whether `v` is connected ...
+  delete params.grounded; delete params.output;   // engine flag grounded=1 only when referred to ground; the output is whether `v` is connected ...
   // ... except a circle whose output is on: `output=1` keeps the pin when nothing is connected to v (toNetlist drops it when v is)
-  if (t.style === 'circle' && t.output) params.output = 1;
+  if ((t.style === 'circle' || t.style === 'differential') && t.output) params.output = 1;
   if (!t.named) delete params.name;
   if (t.style !== 'signs') { delete params.signHeight; delete params.signGap; }
   if (t.grounded) params.grounded = 1;
@@ -350,10 +349,9 @@ export function canonicalMeterParams(type, params = {}) {
   }
   if (type !== 'voltmeter') return null;
   const g = params.grounded, grounded = g === true || g === 1 || g === '1' || g === 'true', out = {symbolStyle: 'circle'};
-  for (const k of METER_LAYOUT) if (k !== 'grounded' && params[k] !== undefined && params[k] !== '') out[k] = params[k];
+  for (const k of METER_LAYOUT) if (params[k] !== undefined && params[k] !== '') out[k] = params[k];
   const style = VOLTMETER_STYLES.includes(out.symbolStyle) ? out.symbolStyle : 'circle', t = voltmeterTraits({...out, symbolStyle: style});
-  if (t.grounded !== grounded) out.symbolStyle = 'circle';   // a style that does not fit (e.g. signs with grounded=1): plain circle
-  out.grounded = grounded;
+  if (t.grounded !== grounded) out.symbolStyle = grounded ? 'circle' : 'differential';   // a style that does not fit (e.g. signs with grounded=1): the plain circle of that reference
   out.output = out.output === true || Number(out.output) === 1;   // the caller (netlist-diagram.js) also turns it on when `v` is connected
   return out;
 }

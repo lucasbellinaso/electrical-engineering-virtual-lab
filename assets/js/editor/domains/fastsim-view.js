@@ -190,7 +190,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
   // via fastsim.js getSpec): their box is the drawing's
   if (spec.geo) {
     appendMeterDrawing(g, component, spec.geo, doc); pinDots(add, spec, W);
-    if (spec.geoValue) return {node: g, bbox: spec.geo.bbox, valueText: valueText(component)};   // controlled source (controlled-source-symbols.js): id and gain as usual
+    if (spec.geoValue) return {node: g, bbox: spec.geo.bbox, valueText: component.params?.symbolStyle === 'name' ? '' : valueText(component)};   // controlled source: id and gain (with the written signal the gain goes before it)
     return {node: g, bbox: spec.geo.bbox, valueText: '', ...(spec.geo.texts.some((t) => t.role === 'name') ? {hideLabel: true} : {})};   // a named meter shows its signal name, not its id
   }
   const drawn = (spec.sym === 'mux' || spec.sym === 'demux') && spec.ports.some((q) => q.kind === 'bundle') ? bundleDraw : DRAW[spec.sym];

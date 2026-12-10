@@ -356,9 +356,8 @@ const SIMULATABLE=[
   // amplifier) ou nome (name, signs) sai tambem `E<nome>_o <sinal> 0 <p> <n|0> 1`: o no do sinal tem a tensao medida (VCVS ideal de ganho 1).
   descriptor({id:'voltmeter',nameKey:'editor.analog.voltmeter',name:'Voltmeter',netlist:{kind:'card',prefix:'RVM',letter:'R',meter:'volt',tag:true},
     ports:analogMeterPorts({}),portsFor:analogMeterPorts,center:{x:20,y:0},
-    symbol:{renderer:'voltmeter',width:40,height:60},layoutParams:['symbolStyle','grounded','output','name','signHeight','signGap'],
+    symbol:{renderer:'voltmeter',width:40,height:60},layoutParams:['symbolStyle','output','name','signHeight','signGap'],
     parameterSchema:{symbolStyle:{type:'enum',values:VOLTMETER_STYLES,default:VOLTMETER_STYLES[0],since:true},
-      grounded:bool({default:true,when:{symbolStyle:VOLTMETER_PARAM_STYLES.grounded}}),
       output:bool({when:{symbolStyle:VOLTMETER_PARAM_STYLES.output}}),
       name:{type:'string',default:'',since:true,validate:(s)=>s===''||isSignalName(s),unique:true,when:{symbolStyle:VOLTMETER_PARAM_STYLES.name}},
       signHeight:num({unit:'px',min:SIGN_HEIGHT.min,max:SIGN_HEIGHT.max,step:SIGN_HEIGHT.step,default:SIGN_HEIGHT.default,since:true,when:{symbolStyle:VOLTMETER_PARAM_STYLES.signHeight}}),

@@ -76,7 +76,9 @@ e a proveniência quando houver correspondência.
 
 **Fontes controladas (implementado).** `vcontrolled` e `icontrolled` têm o mesmo tipo e o mesmo desenho nos dois
 aplicativos (`controlled-source-symbols.js`, desenhado por `view/meter-render.js`): losango, pinos elétricos `p`/`n` e,
-no estilo `pin`, o pino de sinal `u` no topo; no estilo `name` o sinal (`signal`) vai escrito dentro. No Fast Sim o
+no estilo `pin`, o pino de sinal `u` no topo; no estilo `name` o sinal (`signal`) vai escrito por fora, acima do losango, depois do
+ganho quando ele não é 1 (`2.5 i_L2`, separados só por espaço). Dentro ficam sempre + e − (tensão) ou a seta aberta
+(corrente). No Fast Sim o
 sinal é um sinal real (nome de rótulo ou de medidor nomeado); no Spice é uma tensão de nó (medidores e, só no Spice,
 `I(X)`/`V(X)` de componentes com a medida ativada), e o controle por corrente sai como `F`/`H` direto sobre o
 amperímetro. Detalhes em [VISUAL-EDITOR.md](VISUAL-EDITOR.md) (fontes controladas por sinal) e [FAST-SIM.md](FAST-SIM.md).
@@ -375,7 +377,8 @@ e `fastsim-view.js` foram removidas). Testes: `tests/meter-symbols.test.mjs`.
 
 | `symbolStyle` | Desenho | Medida | Portas |
 |---|---|---|---|
-| `circle` | círculo r 15 com V, ponto de polaridade junto ao + | `grounded` (padrão sim): `p`–terra; senão `p`–`n` | `p`, `n` se diferencial, `out` se houver saída |
+| `circle` (padrão) | círculo r 15 com V, ponto de polaridade junto ao + | `p`–terra | `p`, `out` se houver saída |
+| `differential` | o mesmo círculo com o terminal − | `p`–`n` | `p`, `n`, `out` se houver saída |
 | `amplifier` | trapézio estreito (sem texto) e triângulo de saída separado | diferencial, sempre com saída | `p`, `n`, `out` |
 | `name` | só um ponto da espessura do fio e o nome do sinal em itálico ao lado | `p`–terra | `p` |
 | `signs` | nome ao centro, + acima e − abaixo, pontos de conexão à esquerda | `p`–`n` | `p`, `n` |
@@ -387,11 +390,12 @@ e `fastsim-view.js` foram removidas). Testes: `tests/meter-symbols.test.mjs`.
   grade nas 8 orientações. No `circle` os terminais têm 15 px para que o centro (20, 30) e o
   pino de sinal (60, 30) caiam na grade; o pino de sinal é um quadrado cheio de 6 × 6 px no
   fim de um terminal de 22 px. No `amplifier` a saída fica em (80, 30).
-- **`signs` (quantização):** `signHeight` (12–40 px, passo 2, padrão 14) e `signGap` (6–30 px,
-  passo 2, padrão 10) movem os textos em passos de 2 px; os pontos de conexão ficam em
+- **Sem caixa "em relação à terra":** a referência é o tipo (`circle` ou `differential`); o ícone do
+  diferencial no menu de tipos é o círculo entre dois pontos de conexão, `o--(V)--o`.
+- **`signs` (quantização):** `signHeight` (12–40 px, passo 2, padrão 30) e `signGap` (6–30 px,
+  passo 2, padrão 20) movem os textos em passos de 2 px; os pontos de conexão ficam em
   (20, 0) e (20, 2P), com P = 10·max(1, round(`signHeight`/10)) — a altura é arredondada para
-  a grade só para posicionar os pinos. O padrão é 14 e não 13 porque 13 não está na grade de
-  passo 2 a partir de 12.
+  a grade só para posicionar os pinos.
 - **Nome do sinal** (`name`, tipos `name` e `signs`): obrigatório, identificador (letra, depois
   letras, algarismos ou `_`, até 24), não pode ser nome automático de nó (`N001`) nem `gnd`;
   único entre os medidores que o usam, voltímetros e amperímetros (sem distinguir maiúsculas). `v_C1` é desenhado v com
@@ -408,9 +412,9 @@ e `fastsim-view.js` foram removidas). Testes: `tests/meter-symbols.test.mjs`.
   sinal é o próprio nome e o medidor age como um **rótulo de rede automático** (ver
   "Medidores com nome no Spice" na seção do amperímetro). As figuras
   identificam a série de um voltímetro com nome pelo nome. O layout guarda sempre
-  `* @kind <id> voltmeter [style=..] [grounded=0] [output=1] [name=..] [sh=.. sg=..]`, omitindo
+  `* @kind <id> voltmeter [style=..] [output=1] [name=..] [sh=.. sg=..]`, omitindo
   os padrões (circle, em relação à terra, sem saída). O designador é `RVM…`.
-- **Fast Sim:** o pino de sinal mantém o id `v`. A saída do `circle` é opcional (`output`,
+- **Fast Sim:** o pino de sinal mantém o id `v`. A saída do `circle` e do `differential` é opcional (`output`,
   padrão não, como no Spice); o `amplifier` tem sempre saída. Diferença de semântica: no Spice
   a saída é uma TENSÃO (um nó); no Fast Sim é um SINAL (porta de saída de sinal). Para o motor,
   o voltímetro do editor vira o sensor canônico `voltmeter`, com `grounded=1` quando em relação
@@ -450,10 +454,11 @@ corrente que **entra em `p` e sai por `n`**.
 |---|---|---|---|
 | `circle` (padrão) | círculo r 10 com A entre terminais de 10 px | `output` opcional (padrão não): pino de sinal abaixo | `p` (0, 10), `n` (40, 10), `out` (20, 30) se houver saída |
 | `arrow` | só a seta sobre o fio e o nome em itálico acima | sem pino visível; o nome (obrigatório) é o sinal, como um rótulo automático | `p` (0, 10), `n` (40, 10) |
-| `hall` | oval vertical em volta do fio, seta de polaridade fora do oval e sobre o fio | pino de sinal abaixo, sempre; `name` opcional | `p` (0, 20), `n` (60, 20), `out` (30, 50) |
+| `hall` | oval vertical pequeno em volta do fio, seta aberta depois do oval e sobre o fio | pino de sinal abaixo, sempre; `name` opcional | `p` (0, 10), `n` (40, 10), `out` (20, 30) |
 
-- **Regras de desenho:** terminais de 10 px, sem vermelho; a polaridade é o ponto ao lado de
-  `p`; pinos múltiplos de 10 px (na grade nas 8 orientações) e nas bordas do `body`. Os textos
+- **Regras de desenho:** os três tipos têm 40 px entre os pontos de conexão; sem vermelho; setas
+  abertas; no `circle` a polaridade é o ponto ao lado de `p`, e na seta e no Hall a própria seta
+  dá o sentido (sem ponto); pinos múltiplos de 10 px (na grade nas 8 orientações) e nas bordas do `body`. Os textos
   (A, nome) seguem as mesmas regras do voltímetro (de pé, `labelAnchor`/`textAnchorAt`, dentro
   do `bbox`, sem passar sobre os fios nem entre si; `tests/ammeter.test.mjs`).
 - **Parâmetros por tipo (`when`):** `output` só no `circle`; `name` só em `arrow` e `hall`. O

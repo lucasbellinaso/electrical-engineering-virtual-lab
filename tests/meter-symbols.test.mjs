@@ -27,8 +27,8 @@ let seq = 0;
 const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
 test.after(() => rmSync(dir, {recursive: true, force: true}));
 const onGrid = (v) => Math.abs(v / 10 - Math.round(v / 10)) < 1e-9;
-const SPICE_PARAMS = [];   // every combination worth drawing: styles x grounded x output, and the signs sweep
-for (const symbolStyle of VOLTMETER_STYLES) for (const grounded of [false, true]) for (const output of [false, true]) SPICE_PARAMS.push({symbolStyle, grounded, output, name: 'v_C1', signHeight: SIGN_HEIGHT.default, signGap: SIGN_GAP.default});
+const SPICE_PARAMS = [];   // every combination worth drawing: styles x output, and the signs sweep
+for (const symbolStyle of VOLTMETER_STYLES) for (const output of [false, true]) SPICE_PARAMS.push({symbolStyle, output, name: 'v_C1', signHeight: SIGN_HEIGHT.default, signGap: SIGN_GAP.default});
 for (let h = SIGN_HEIGHT.min; h <= SIGN_HEIGHT.max; h += SIGN_HEIGHT.step) for (let g = SIGN_GAP.min; g <= SIGN_GAP.max; g += SIGN_GAP.step) SPICE_PARAMS.push({symbolStyle: 'signs', name: 'vout', signHeight: h, signGap: g});
 
 /** Local box of one upright text for one placement (what labelAnchor draws on the screen, mapped back to the local frame). */
@@ -95,7 +95,7 @@ test('the box holds strokes, pins and every upright text; no text crosses the le
     }
   }
   // texts: V inside the circle, an italic name with subscript, + / - of the signs; the new type has no red lead (no class at all)
-  const c = voltmeterSymbol({symbolStyle: 'circle', grounded: false, output: true});
+  const c = voltmeterSymbol({symbolStyle: 'differential', output: true});
   assert.deepEqual(c.texts.map((t) => [t.text, t.x, t.y]), [['V', 20, 30]]);
   assert.ok(c.strokes.every((s) => !('class' in s.attrs) && !/red|#f00/i.test(JSON.stringify(s.attrs))));
   assert.ok(c.strokes.some((s) => s.role === 'polarity') && c.strokes.some((s) => s.role === 'signal-pin' && s.attrs.width === 6));
@@ -146,18 +146,18 @@ test('names: identifier rules, required in the named styles, unique among the me
 test('switching the style keeps the wires of the common ports and is one undo step (Spice)', () => {
   const reg = createRegistry([analogDomain]), doc = createDocument({domain: 'analog', registry: reg}), st = createCommandStack(doc);
   const r = st.addComponent({type: 'resistor', position: {x: 0, y: 0}});
-  const m = st.addComponent({type: 'voltmeter', position: {x: 100, y: -100}, params: {grounded: false}});
+  const m = st.addComponent({type: 'voltmeter', position: {x: 100, y: -100}, params: {symbolStyle: 'differential'}});
   const rp = doc.ports(r)[0], mp = doc.ports(m).find((q) => q.id === 'p');
   const w = st.addWire({from: {componentId: r, portId: rp.id}, to: {componentId: m, portId: 'p'}, vertices: [{x: rp.position.x, y: mp.position.y}]});
   const before = JSON.stringify(doc.state);
-  for (const style of ['amplifier', 'name', 'signs', 'circle']) {
+  for (const style of ['amplifier', 'name', 'signs', 'circle', 'differential']) {
     const n0 = doc.state.wires.length;
     if (style === 'name' || style === 'signs') st.setParam(m, 'name', 'vm');
     assert.equal(st.setParam(m, 'symbolStyle', style), true);
     assert.ok(doc.state.wires.some((x) => x.id === w), style);                                    // p exists in every style: its wire stays (and follows the pin)
     assert.equal(doc.state.wires.length, n0);
     for (const x of doc.state.wires) assert.ok(doc.wirePoints(x.id).every(Boolean));
-    st.undo(); assert.equal(doc.getComponent(m).params.symbolStyle, style === 'amplifier' ? 'circle' : doc.getComponent(m).params.symbolStyle);
+    st.undo(); assert.equal(doc.getComponent(m).params.symbolStyle, style === 'amplifier' ? 'differential' : doc.getComponent(m).params.symbolStyle);
     st.redo();
   }
   while (st.canUndo && JSON.stringify(doc.state) !== before) st.undo();
@@ -165,18 +165,19 @@ test('switching the style keeps the wires of the common ports and is one undo st
 });
 
 test('SPICE text: the layout always says voltmeter, defaults omitted (grounded circle without output); round trip is idempotent', () => {
-  const text = 'meters\nV1 N001 0 DC 12\nR1 N001 N002 1k\nR2 N002 0 1k\nRVM1 N001 N002 1t\nRVM2 N002 0 1t\n* @kind V1 vgnd style=circle\n* @kind RVM1 voltmeter grounded=0\n* @kind RVM2 voltmeter\n.end\n';
+  const text = 'meters\nV1 N001 0 DC 12\nR1 N001 N002 1k\nR2 N002 0 1k\nRVM1 N001 N002 1t\nRVM2 N002 0 1t\n* @kind V1 vgnd style=circle\n* @kind RVM1 voltmeter style=differential\n* @kind RVM2 voltmeter\n.end\n';
   const r = parseNetlistText(text);
   assert.ok(r.ok, JSON.stringify(r.diagnostics));
   const by = Object.fromEntries(r.state.components.map((c) => [c.id, c]));
-  assert.deepEqual([by.RVM1.type, by.RVM1.params.grounded, by.RVM2.type, by.RVM2.params.grounded, by.RVM2.params.output], ['voltmeter', false, 'voltmeter', true, false]);
+  assert.deepEqual([by.RVM1.type, by.RVM1.params.symbolStyle, by.RVM2.type, by.RVM2.params.symbolStyle, by.RVM2.params.output], ['voltmeter', 'differential', 'voltmeter', 'circle', false]);
+  assert.ok(!('grounded' in by.RVM1.params) && !('grounded' in by.RVM2.params), 'no grounded checkbox: the type says it');
   const reg = createRegistry([analogDomain]);
   const out = buildNetlist(fromJSON({format: FORMAT, ...r.state}, reg), {layout: true}).text;
   assert.ok(out.includes('\nRVM1 N001 N002 1t\n') && out.includes('\nRVM2 N002 0 1t\n'));
-  assert.ok(out.includes('* @kind RVM1 voltmeter grounded=0\n') && out.includes('* @kind RVM2 voltmeter\n'));   // always `voltmeter`, defaults omitted
+  assert.ok(out.includes('* @kind RVM1 voltmeter style=differential\n') && out.includes('* @kind RVM2 voltmeter\n'));   // always `voltmeter`, defaults omitted
   assert.ok(!/@params RV/.test(out) && !/^E/m.test(out));
   // every style: text -> document -> text is a fixed point
-  for (const params of [{symbolStyle: 'circle', grounded: false, output: true}, {symbolStyle: 'circle', grounded: true, output: true}, {symbolStyle: 'amplifier'},
+  for (const params of [{symbolStyle: 'differential', output: true}, {symbolStyle: 'circle', output: true}, {symbolStyle: 'amplifier'},
     {symbolStyle: 'name', name: 'v_x'}, {symbolStyle: 'signs', name: 'vab', signHeight: 26, signGap: 8}]) {
     const doc = fromJSON({format: FORMAT, ...r.state}, reg), st = createCommandStack(doc);
     for (const [k, v] of Object.entries(params)) if (k !== 'symbolStyle') st.setParam('RVM1', k, v);
@@ -224,20 +225,21 @@ test('Fast Sim: one voltmeter type with an optional signal output; the engine se
   const defaults = Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]));
   assert.deepEqual(pins(defaults), ['p:20,0']);   // a new one: grounded circle, no output (output is optional, default off)
   assert.deepEqual(pins({...defaults, output: true}), ['p:20,0', 'v:60,30']);
-  assert.deepEqual(pins({...defaults, grounded: false, output: true}), ['p:20,0', 'n:20,60', 'v:60,30']);
-  assert.deepEqual(normalizeComponent({id: 'VM1', type: 'voltmeter', params: {...defaults, grounded: false}}).type, 'voltmeter');
+  assert.deepEqual(pins({...defaults, symbolStyle: 'differential', output: true}), ['p:20,0', 'n:20,60', 'v:60,30']);
+  assert.ok(!('grounded' in d.params), 'no grounded checkbox: circle (to ground) and differential are types');
+  assert.deepEqual(normalizeComponent({id: 'VM1', type: 'voltmeter', params: {...defaults, symbolStyle: 'differential'}}).params.grounded, undefined);
   assert.deepEqual(normalizeComponent({id: 'VP1', type: 'voltmeter', params: defaults}), {id: 'VP1', type: 'voltmeter', params: {symbolStyle: 'circle', grounded: 1}});
   assert.equal(FASTSIM_MODEL_TYPES.vprobe, undefined);
   assert.deepEqual(portSpecs('voltmeter', {grounded: 1}).map((p) => p.id), ['p', 'v']); assert.deepEqual(portSpecs('voltmeter', {}).map((p) => p.id), ['p', 'n', 'v']);
-  assert.deepEqual(canonicalMeterParams('voltmeter', {grounded: 1}), {symbolStyle: 'circle', grounded: true, output: false});
-  assert.deepEqual(canonicalMeterParams('voltmeter', {output: 1}), {symbolStyle: 'circle', grounded: false, output: true});
+  assert.deepEqual(canonicalMeterParams('voltmeter', {grounded: 1}), {symbolStyle: 'circle', output: false});
+  assert.deepEqual(canonicalMeterParams('voltmeter', {output: 1}), {symbolStyle: 'differential', output: true});
   assert.equal(getSpec('voltmeter', {symbolStyle: 'amplifier'}).W, 80);
   // the examples carry their voltmeter parameters explicitly
   for (const name of ['inverter-motor', 'buck-submodel']) {
     const m = JSON.parse(readFileSync(new URL(`../experiments/fast-sim/examples/${name}.json`, import.meta.url), 'utf8'));
     assert.ok(validateModel(m).ok, name);
     const vm = m.diagram.components.find((c) => c.id === 'VM1');
-    assert.deepEqual([vm.params.symbolStyle, vm.params.grounded, vm.params.output], ['circle', false, name === 'buck-submodel']);
+    assert.deepEqual([vm.params.symbolStyle, vm.params.grounded, vm.params.output], ['differential', undefined, name === 'buck-submodel']);
   }
 });
 
@@ -355,11 +357,11 @@ test('Fast Sim text: a circle with its output on and nothing on v keeps the pin 
     ['VM2', {output: true}, false, true, true],                                          // output on, v free: output=1
     ['VM2', {output: false}, false, false, false],                                       // output off: nothing written
     ['VM2', {output: true}, true, false, true],                                          // v wired: the wire says it
-    ['VM2', {output: true, grounded: false}, false, true, true],                          // differential circle
+    ['VM2', {output: true, symbolStyle: 'differential'}, false, true, true],             // differential circle
   ];
   for (const [id, params, wired, written, expected] of variants) {
     const list = NAMED_BASE.map((c) => (c[0] === id ? [...c.slice(0, 4), params] : c));
-    const links = [...NAMED_LINKS, ...(params.grounded === false ? [['VM2.n', 'G2.p']] : [])];
+    const links = [...NAMED_LINKS, ...(params.symbolStyle === 'differential' ? [['VM2.n', 'G2.p']] : [])];
     if (wired) {   // v drives a second controlled source (through a label pair): a real consumer
       list.push(['NL7', 'label', 1300, 700, {name: 'vout'}], ['NL8', 'label', 1300, 900, {name: 'vout'}], ['VC2', 'vcontrolled', 1500, 800, {gain: '1'}], ['R4', 'resistor', 1700, 800, {R: '100'}], ['G3', 'ground', 1600, 1100]);
       links.push(['VM2.v', 'NL7.p'], ['NL8.p', 'VC2.u'], ['VC2.p', 'R4.p'], ['VC2.n', 'G3.p'], ['R4.n', 'G3.p']);
@@ -381,7 +383,7 @@ test('Fast Sim text: a circle with its output on and nothing on v keeps the pin 
 test('i18n: the voltmeter keys exist in pt-BR, en and es of both applications', () => {
   for (const app of ['circuit-editor', 'fast-sim']) {
     const L = JSON.parse(readFileSync(new URL(`../experiments/${app}/locales.json`, import.meta.url), 'utf8'));
-    for (const k of ['param.voltmeter.symbolStyle', 'opt.voltmeter.circle', 'opt.voltmeter.amplifier', 'opt.voltmeter.name', 'opt.voltmeter.signs', 'param.voltmeter.grounded', 'param.voltmeter.name',
+    for (const k of ['param.voltmeter.symbolStyle', 'opt.voltmeter.circle', 'opt.voltmeter.differential', 'opt.voltmeter.amplifier', 'opt.voltmeter.name', 'opt.voltmeter.signs', 'param.voltmeter.name',
       'param.voltmeter.signHeight', 'param.voltmeter.signGap', 'param.voltmeter.output', 'inspector.err.meterNameRequired', 'inspector.err.meterNameInvalid', 'inspector.err.duplicateSignal'])
       for (const lang of ['pt-BR', 'en', 'es']) assert.ok(typeof L[lang][k] === 'string' && L[lang][k], `${app} ${lang} ${k}`);
     assert.equal(L['pt-BR']['param.voltmeter.symbolStyle'], 'Tipo'); assert.equal(L.en['param.voltmeter.symbolStyle'], 'Type'); assert.equal(L.es['param.voltmeter.symbolStyle'], 'Tipo');
@@ -392,7 +394,7 @@ test('computeNets: a grounded meter has one pin, the differential two (no dangli
   const reg = createRegistry([analogDomain]), doc = createDocument({domain: 'analog', registry: reg}), st = createCommandStack(doc);
   const m = st.addComponent({type: 'voltmeter', position: {x: 0, y: 0}});
   assert.deepEqual(doc.ports(m).map((p) => p.id), ['p']);
-  st.setParam(m, 'grounded', false); assert.deepEqual(doc.ports(m).map((p) => p.id), ['p', 'n']);
+  st.setParam(m, 'symbolStyle', 'differential'); assert.deepEqual(doc.ports(m).map((p) => p.id), ['p', 'n']);
   st.setParam(m, 'output', true); assert.deepEqual(doc.ports(m).map((p) => [p.id, p.kind]), [['p', 'electrical'], ['n', 'electrical'], ['out', 'electrical']]);
   assert.equal(computeNets(doc.state, reg).length, 0);
 });

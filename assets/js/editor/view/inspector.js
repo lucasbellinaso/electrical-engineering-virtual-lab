@@ -179,16 +179,23 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
             const fet = 'M0 10H19M19 3V17M23 3V17M23 5H37V0M23 15H37V20';
             const circle = 'M30 0A10 10 0 1 0 30 20A10 10 0 1 0 30 0';
             // voltmeter (EEVL Spice and Fast Sim): its own miniatures, the same figures as editor/meter-symbols.js
-            const meter = {circle: 'M10 0V3M10 17V20M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10M17 10H34M34 8H38V12H34Z', amplifier: 'M0 6H14M0 14H14M14 1L21 4V16L14 19ZM25 5V15L33 10ZM33 10H38',
+            // circle: referred to ground (one lead, ground bars under it); differential: o--(V)--o between its two connection points
+            const meter = {circle: 'M10 0V3M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10M10 17V18M5 18H15M7 20H13', differential: 'M5 10H21M39 10H55M39 10A9 9 0 1 1 21 10A9 9 0 1 1 39 10M5 10A2 2 0 1 1 1 10A2 2 0 1 1 5 10M59 10A2 2 0 1 1 55 10A2 2 0 1 1 59 10', amplifier: 'M0 6H14M0 14H14M14 1L21 4V16L14 19ZM25 5V15L33 10ZM33 10H38',
               name: 'M0 14H24M12 14V13.2', signs: 'M4 4V20M10 3H16M13 0V6M10 17H16'};
             // ammeter (EEVL Spice and Fast Sim): circle with A, arrow on the wire, Hall oval around the wire with the arrow outside it
-            const amm = {circle: 'M0 10H20M40 10H60M40 10A10 10 0 1 1 20 10A10 10 0 1 1 40 10', arrow: 'M0 10H60M34 10L26 6V14Z', hall: 'M0 10H60M30 1A4 9 0 1 1 30 19A4 9 0 1 1 30 1M48 10L42 7V13Z'};
+            const amm = {circle: 'M0 10H20M40 10H60M40 10A10 10 0 1 1 20 10A10 10 0 1 1 40 10', arrow: 'M0 10H60M26 5L34 10L26 15', hall: 'M0 10H60M30 2A3 8 0 1 1 30 18A3 8 0 1 1 30 2M38 6L44 10L38 14'};
             const d = comp.type === 'ammeter' ? amm[style] ?? '' : comp.type === 'voltmeter' ? meter[style] ?? '' : comp.type.includes('mosfet_transistor') && style.startsWith('transistor-') ? fet + (style === 'transistor-circle' ? circle : '') : paths[style] ?? '';
             path.setAttribute('d', d);
             if (comp.type === 'ammeter' && style !== 'hall') {   // the A of the circle, the italic signal name of the arrow
               const tx = document.createElementNS(ns, 'text');
               for (const [k, v] of Object.entries(style === 'circle' ? {x: 30, y: 14, 'font-size': 11, 'text-anchor': 'middle', fill: 'currentColor', stroke: 'none'} : {x: 38, y: 6, 'font-size': 10, 'font-style': 'italic', fill: 'currentColor', stroke: 'none'})) tx.setAttribute(k, String(v));
               tx.textContent = style === 'circle' ? 'A' : 'i'; svg.append(tx);
+            }
+            if (comp.type === 'voltmeter' && (style === 'circle' || style === 'differential')) {   // the V of the two circles
+              const tx = document.createElementNS(ns, 'text');
+              for (const [k, v] of Object.entries(style === 'circle' ? {x: 10, y: 13.5, 'font-size': 9} : {x: 30, y: 14, 'font-size': 11})) tx.setAttribute(k, String(v));
+              for (const [k, v] of Object.entries({'text-anchor': 'middle', fill: 'currentColor', stroke: 'none'})) tx.setAttribute(k, v);
+              tx.textContent = 'V'; svg.append(tx);
             }
             if (comp.type === 'voltmeter' && (style === 'name' || style === 'signs')) {   // the italic signal name of the two named styles
               const tx = document.createElementNS(ns, 'text');

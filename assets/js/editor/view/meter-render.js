@@ -26,6 +26,11 @@ export function appendMeterDrawing(g, component, geo, doc = document) {
     const {anchor, baseline} = labelAnchor(component, t.prefer), at = textAnchorAt(t, component.rotation ?? 0, !!component.mirror);
     const n = mk(doc, 'text', {x: 0, y: 0, 'text-anchor': anchor, 'dominant-baseline': baseline, 'font-size': t.size, 'font-weight': t.weight ?? 600,
       ...(t.italic ? {'font-style': 'italic'} : {}), fill: 'currentColor', stroke: 'none', transform: uprightTransform(component, at.x, at.y), 'data-role': t.role});
+    if (t.lead) {   // upright prefix (the gain of a controlled source), then one space
+      const lead = mk(doc, 'tspan', {'font-style': 'normal', 'data-role': 'lead'});
+      lead.textContent = t.lead + ' ';
+      n.appendChild(lead);
+    }
     n.appendChild(doc.createTextNode(t.text));
     if (t.sub) {
       const sub = mk(doc, 'tspan', {'font-size': Math.round(t.size * 0.75 * 10) / 10, 'baseline-shift': 'sub'});

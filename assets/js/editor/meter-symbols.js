@@ -12,12 +12,12 @@
 
 export const METER_GRID = 10;
 /** Voltage meter styles (parameter `symbolStyle`); the first one is the default. */
-export const VOLTMETER_STYLES = Object.freeze(['circle', 'amplifier', 'name', 'signs']);
+export const VOLTMETER_STYLES = Object.freeze(['circle', 'differential', 'amplifier', 'name', 'signs']);
 /** Current meter styles (parameter `symbolStyle` of the ammeter); the first one is the default. */
 export const AMMETER_STYLES = Object.freeze(['circle', 'arrow', 'hall']);
 /** Layout of the `signs` style: vertical distance from the name to the + / - signs and horizontal gap from the connection points to the signs (px). */
-export const SIGN_HEIGHT = Object.freeze({min: 12, max: 40, step: 2, default: 14});
-export const SIGN_GAP = Object.freeze({min: 6, max: 30, step: 2, default: 10});
+export const SIGN_HEIGHT = Object.freeze({min: 12, max: 40, step: 2, default: 30});
+export const SIGN_GAP = Object.freeze({min: 6, max: 30, step: 2, default: 20});
 /** Signal names: an identifier (letter, then letters, digits or _), up to 24 characters; `v_C1` is drawn v with subscript C1. */
 export const SIGNAL_NAME_PATTERN = '^[A-Za-z][A-Za-z0-9_]{0,23}$';
 const SIGNAL_RE = new RegExp(SIGNAL_NAME_PATTERN);
@@ -29,8 +29,8 @@ const styleOf = (p) => (VOLTMETER_STYLES.includes(p?.symbolStyle) ? p.symbolStyl
 const clampStep = (v, s) => { const x = Number(v); if (!Number.isFinite(x)) return s.default; return Math.min(s.max, Math.max(s.min, x)); };
 
 /**
- * Effective meaning of the parameters of a voltage meter: {style, grounded, output, named}. `circle` follows `grounded` and `output`; `amplifier` is
- * differential with a signal output; `name` is referred to ground; `signs` is differential; `name` and `signs` have no separate signal
+ * Effective meaning of the parameters of a voltage meter: {style, grounded, output, named}. `circle` is referred to ground and `differential` has
+ * the - pin, both with the signal output of `output`; `amplifier` is differential with a signal output; `name` is referred to ground; `signs` is differential; `name` and `signs` have no separate signal
  * pin: the name IS the measured signal.
  */
 export function voltmeterTraits(params = {}) {
@@ -38,7 +38,7 @@ export function voltmeterTraits(params = {}) {
   if (style === 'amplifier') return {style, grounded: false, output: true, named: false};
   if (style === 'name') return {style, grounded: true, output: false, named: true};
   if (style === 'signs') return {style, grounded: false, output: false, named: true};
-  return {style, grounded: isOn(params.grounded), output: isOn(params.output), named: false};
+  return {style, grounded: style === 'circle', output: isOn(params.output), named: false};
 }
 /**
  * Parameters of a voltage meter that are active (shown, validated) for the current style.
@@ -47,15 +47,14 @@ export function voltmeterParamActive(name, params = {}) {
   const style = styleOf(params);
   switch (name) {
     case 'symbolStyle': return true;
-    case 'grounded': return style === 'circle';
-    case 'output': return style === 'circle';
+    case 'output': return style === 'circle' || style === 'differential';
     case 'name': return style === 'name' || style === 'signs';
     case 'signHeight': case 'signGap': return style === 'signs';
     default: return true;
   }
 }
 /** Styles in which each layout parameter is active (`when` of the schemas: {symbolStyle:[...]}). */
-export const VOLTMETER_PARAM_STYLES = Object.freeze({grounded: ['circle'], output: ['circle'], name: ['name', 'signs'], signHeight: ['signs'], signGap: ['signs']});
+export const VOLTMETER_PARAM_STYLES = Object.freeze({output: ['circle', 'differential'], name: ['name', 'signs'], signHeight: ['signs'], signGap: ['signs']});
 /**
  * Cross-field rule of a voltage meter (run by the inspector before Apply and by the netlist): the `name` and `signs` styles need a
  * signal name. Returns null or {param, key, message}. Uniqueness among the document's signals is checked by the caller (it needs the document).
@@ -85,7 +84,7 @@ export function splitSignalName(s) {
   return m ? {base: m[1], sub: m[2]} : {base: String(s ?? ''), sub: ''};
 }
 /** Rough width (px) of a text of `size` (0.6 em per character; a subscript at 0.75 of the size): only for bounding boxes. */
-export const textWidth = (t, size, sub = '') => 0.6 * size * (String(t).length + 0.75 * String(sub).length);
+export const textWidth = (t, size, sub = '', lead = '') => 0.6 * size * ((lead ? String(lead).length + 1 : 0) + String(t).length + 0.75 * String(sub).length);
 /** Linear part of a placement (mirror x, then clockwise rotation, y down), as document.js transformVector: kept here so the module has no import. */
 const ORIENT = (rot, mirror) => ([x, y]) => { const u = mirror ? -x : x; return rot === 90 ? [-y, u] : rot === 180 ? [-u, -y] : rot === 270 ? [y, -u] : [u, y]; };
 const INVERSE = (rot, mirror) => ([x, y]) => { const [a, b] = rot === 90 ? [y, -x] : rot === 180 ? [-x, -y] : rot === 270 ? [-y, x] : [x, y]; return [mirror ? -a : a, b]; };
@@ -96,7 +95,7 @@ export const ORIENTATIONS = Object.freeze([0, 90, 180, 270].flatMap((rotation) =
  * box (side of the anchor chosen by the turned preference, as labelAnchor does) is mapped back to the local frame.
  */
 function textBox(t) {
-  const w = textWidth(t.text, t.size, t.sub), h = t.size, d = PREFER_VECTORS[t.prefer] ?? [0, 0];
+  const w = textWidth(t.text, t.size, t.sub, t.lead), h = t.size, d = PREFER_VECTORS[t.prefer] ?? [0, 0];
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const {rotation, mirror} of ORIENTATIONS) {
     const [wx, wy] = ORIENT(rotation, mirror)(d), inv = INVERSE(rotation, mirror), at = textAnchorAt(t, rotation, mirror);
@@ -145,7 +144,7 @@ export function voltmeterPorts(params = {}) { return voltmeterSymbol(params).pin
  *  - pins: [{id, x, y, kind:'electrical'|'signal', side}]
  *  - strokes: [{tag:'path'|'circle'|'rect', attrs, role?}] (fill 'none' -> stroke in the component colour; fill 'currentColor' -> filled
  *    in the component colour: polarity dot, signal pin, connection points). No colour is fixed here.
- *  - texts: [{text, sub?, x, y, size, weight, italic, prefer, role}] drawn upright; `prefer` is the local direction from the anchor point
+ *  - texts: [{text, sub?, lead?, x, y, size, weight, italic, prefer, role}] drawn upright (`lead`: an upright prefix and a space, as the gain of a controlled source); `prefer` is the local direction from the anchor point
  *    towards the text ('center' = centred on the point), turned with the component by labelAnchor.
  *  - bbox: {x, y, w, h} containing strokes, pins and texts in every orientation.
  *  - body: {w, h} box from the origin with every pin on its edges (automatic layout).
@@ -155,7 +154,7 @@ export function voltmeterPorts(params = {}) { return voltmeterSymbol(params).pin
  */
 export function voltmeterSymbol(params = {}) {
   const t = voltmeterTraits(params), pins = [], strokes = [], texts = [];
-  if (t.style === 'circle') {
+  if (t.style === 'circle' || t.style === 'differential') {
     pins.push(pin('p', 20, 0, 'electrical', 't'));
     strokes.push(path(`M20 0V${30 - R}`), {tag: 'circle', role: 'body', attrs: {cx: 20, cy: 30, r: R, fill: 'none'}}, dot(27, 5, 1.8, 'polarity'));
     if (!t.grounded) { pins.push(pin('n', 20, 60, 'electrical', 'b')); strokes.push(path(`M20 ${30 + R}V60`)); }
@@ -188,7 +187,7 @@ export function voltmeterSymbol(params = {}) {
  * outside the box). The drawing may pass it (texts, the circle of a grounded meter); `bbox` is the full drawing.
  */
 function bodyOf(style, params) {
-  if (style === 'circle') return {w: 60, h: 60};
+  if (style === 'circle' || style === 'differential') return {w: 60, h: 60};
   if (style === 'amplifier') return {w: 80, h: 60};
   if (style === 'name') return {w: 40, h: 20};
   return {w: 40, h: 2 * signsPinOffset(params.signHeight)};
@@ -220,10 +219,11 @@ export function validateAmmeterParams(params = {}) {
 }
 /**
  * Drawing of a current meter: {pins, strokes, texts, bbox, body} (as voltmeterSymbol). The current enters `p` and leaves through `n`; the
- * polarity dot sits by `p`; leads of one grid step; no red.
+ * circle has a polarity dot by `p` (the arrow of the other two already gives the direction); leads of one grid step; no red; open arrows.
+ * The three styles are 40 px between the connection points.
  *  - circle: circle r 10 with A, p (0, 10), n (40, 10), signal pin (20, 30) when `output` is on;
  *  - arrow: only the arrow on the wire and the (required) name above it, p (0, 10), n (40, 10), no signal pin;
- *  - hall: oval around the wire with the arrow outside it (on the wire), p (0, 20), n (60, 20), signal pin (30, 50) always; optional name.
+ *  - hall: small oval around the wire with the arrow after it (on the wire), p (0, 10), n (40, 10), signal pin (20, 30) always; optional name.
  */
 export function ammeterSymbol(params = {}) {
   const t = ammeterTraits(params), pins = [], strokes = [], texts = [];
@@ -235,15 +235,15 @@ export function ammeterSymbol(params = {}) {
     texts.push(text('A', 20, 10, 12, {role: 'letter'}));
   } else if (t.style === 'arrow') {
     pins.push(pin('p', 0, 10, 'electrical', 'l'), pin('n', 40, 10, 'electrical', 'r'));
-    strokes.push(path('M0 10L40 10'), path('M26 10L18 6L18 14Z', {fill: 'currentColor', 'data-part': 'arrow'}), dot(8, 3, 1.8, 'polarity'));
+    strokes.push(path('M0 10L40 10'), path('M18 5L26 10L18 15', {'data-part': 'arrow'}));
     if (base) texts.push(text(base, 24, -2, 13, {sub, italic: true, prefer: 'up', role: 'name'}));   // above the arrow, clear of the polarity dot and the wire
   } else {
-    pins.push(pin('p', 0, 20, 'electrical', 'l'), pin('n', 60, 20, 'electrical', 'r'), pin('out', 30, 50, 'signal', 'b'));
-    strokes.push(path('M0 20L60 20'), {tag: 'ellipse', role: 'body', attrs: {cx: 30, cy: 20, rx: 7, ry: 14, fill: 'none'}}, path('M52 20L45 16L45 24Z', {fill: 'currentColor', 'data-part': 'arrow'}),
-      dot(8, 13, 1.8, 'polarity'), path('M30 34L30 47'), signalPin(30, 50));
-    if (base) texts.push(text(base, 40, 3, 13, {sub, italic: true, prefer: 'up-right', role: 'name'}));   // beside the top of the oval, growing away from it
+    pins.push(pin('p', 0, 10, 'electrical', 'l'), pin('n', 40, 10, 'electrical', 'r'), pin('out', 20, 30, 'signal', 'b'));
+    strokes.push(path('M0 10L40 10'), {tag: 'ellipse', role: 'body', attrs: {cx: 20, cy: 10, rx: 4, ry: 9, fill: 'none'}}, path('M28 6L34 10L28 14', {'data-part': 'arrow'}),
+      path('M20 19L20 27'), signalPin(20, 30));
+    if (base) texts.push(text(base, 26, -2, 13, {sub, italic: true, prefer: 'up-right', role: 'name'}));   // beside the top of the oval, growing away from it
   }
-  const body = t.style === 'hall' ? {w: 60, h: 50} : {w: 40, h: t.output ? 30 : 20};
+  const body = {w: 40, h: t.output ? 30 : 20};
   return {pins, strokes, texts, bbox: bboxOf(strokes, texts, pins), body};
 }
 /** Ports of a current meter: [{id, kind, x, y, side}] (local, multiples of 10). */
