@@ -30,8 +30,9 @@ não oferece compatibilidade completa com MATLAB/Octave.
 
 A proposta de modelagem e netlists foi atualizada em [MODELING-LANGUAGE.md](MODELING-LANGUAGE.md) e
 [NETLIST-GENERALIZADA.md](NETLIST-GENERALIZADA.md), que indicam o que já existe e o que segue futuro. A primeira implementação
-de um front-end textual `model … end` está proposta na
-[PR #190](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/190) (simulador rápido), ainda fora de `main`.
+de um front-end textual `model … end` foi integrada à `main` pela
+[PR #190](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/190), no simulador rápido. A implementação é experimental e
+não oferece uma linguagem geral de modelos acausais.
 
 ## Escopo ainda proposto
 
