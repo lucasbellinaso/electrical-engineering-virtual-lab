@@ -107,11 +107,14 @@ capacitor de estado), `.options reltol=1e-6`, `tran 1u 3m 0 1u [uic]`, contra a 
 1,03e-9 com UIC e 1,05e-9 sem UIC (3,3e-6 da escala 1/ω); degrau, 4,3e-13 e 9,9e-14. Só `.ic` ou só `IC=` com UIC dão os
 mesmos números; só `IC=` sem UIC é ignorado e o ponto de operação singular termina no "transient op" do ngspice com valor
 arbitrário (y(0) = 0 com seno, 1,0e-5 V com degrau). Tabela completa da semântica em
-[SPICE-DIALECTS.md](../SPICE-DIALECTS.md#fonte-laplace). Tolerância do teste: 1e-4 da escala. LTspice, PSpice e Xyce:
-não executados (LTspice/PSpice recebem a condição só como comentário, com aviso).
+[SPICE-DIALECTS.md](../SPICE-DIALECTS.md#fonte-laplace). Tolerância do teste: 1e-4 da escala. LTspice e PSpice não
+foram executados (recebem a condição só como comentário, com aviso). O XyceNF 7.10.0 foi testado em casos selecionados
+de realização linear e na primeira amostra da condição inicial; os números e a limitação observada estão no
+[cross-check](benchmarks/spice-expression-cross-check-20261210.md).
 
 ## Limitações
 
-Polos muito rápidos ou muito espalhados, ordens 4–8 e entradas com descontinuidades sem pontos de quebra não foram
-medidos. O derivador filtrado forma a saída por diferença (erro absoluto ∝ ωf·|u|·reltol). Nenhum resultado aqui vale
-para LTspice, PSpice ou Xyce (não executados).
+Polos muito rápidos ou muito espalhados e entradas com descontinuidades sem pontos de quebra não foram medidos. Ordens
+4–8 foram comparadas no XyceNF 7.10.0 em casos selecionados, mas sem teste de convergência; veja o relatório ligado
+acima. O derivador filtrado forma a saída por diferença (erro absoluto ∝ ωf·|u|·reltol). Nenhum resultado aqui vale
+para LTspice ou PSpice.

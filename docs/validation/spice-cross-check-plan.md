@@ -5,10 +5,11 @@ afirmações "não verificado" de [SPICE-DIALECTS.md](../SPICE-DIALECTS.md) em m
 [`LAPLACE`](laplace-source.md), e achar divergências entre o EEVL Spice e os simuladores de referência **antes** de
 alegar qualquer compatibilidade. Critérios gerais de evidência: [VALIDATION.md](../VALIDATION.md).
 
-Estado de partida (10/12/2026): só o **ngspice-41** (conda-forge, sem XSPICE `spinit`, sem `ngbehavior`) foi executado,
-com os blocos Math/Logic em ponto de operação e o `LAPLACE` em AC e transiente. **Xyce, LTspice e PSpice nunca foram
-executados** contra estas expressões. LTspice e PSpice ficam fora deste roteiro (são Windows, proprietários); as
-colunas deles continuam "não verificado" e devem permanecer assim.
+Estado de partida ao criar o roteiro (10/12/2026): só o **ngspice-41** (conda-forge, sem XSPICE `spinit`, sem
+`ngbehavior`) tinha sido executado com os blocos Math/Logic em ponto de operação e `LAPLACE` em AC e transiente.
+Na rodada de 10/12/2026, XyceNF 7.10.0 foi testado parcialmente; o escopo e os limites estão em
+[spice-expression-cross-check-20261210.md](benchmarks/spice-expression-cross-check-20261210.md). LTspice e PSpice
+continuam sem execução e suas colunas permanecem "não verificado".
 
 ## 0. Regras
 
@@ -65,6 +66,11 @@ use a tolerância mínima que o explique, nunca uma folga genérica.
 
 ### 3.1 Blocos Math e Logic em ponto de operação (P1) — ngspice e Xyce
 
+**Executado parcialmente no XyceNF 7.10.0 em 10/12/2026:** 43 expressões, seis pontos de entrada, 247 comparações
+dentro do domínio do EEVL; todas dentro da tolerância, diferença absoluta máxima de 1,14e-13 V. Onze avaliações fora
+do domínio foram excluídas da comparação e registradas como divergências semânticas do Xyce. Não cobre todos os
+limiares, números de entradas e pontos exigidos abaixo; veja o relatório da rodada.
+
 Para cada tipo de `BLOCK_KINDS` (gain, sum com sinais mistos, product, divide, min, max, mathFunction com as 16
 funções, limiter, table, comparator, not, and, nand, or, nor, xor, xnor, e a fonte comportamental genérica):
 
@@ -78,6 +84,10 @@ funções, limiter, table, comparator, not, and, nand, or, nor, xor, xnor, e a f
   `PWR`, `~`, `==`/`!=`, `TABLE`, `LIMIT`, `ATAN2`, `SGN`, `ASIN`/`ACOS`, `MIN`/`MAX`, `TEMP`.
 
 ### 3.2 Microtestes de construção (P1) — preencher as colunas "?" e "D" da tabela de SPICE-DIALECTS.md
+
+**Sondas selecionadas executadas** no XyceNF 7.10.0; valores medidos e escopo estão no relatório da rodada. A lista
+completa de construções e condições abaixo permanece parcialmente pendente. Não converter a coluna Xyce para uma
+alegação geral de compatibilidade.
 
 Um netlist mínimo por construção (`V1 a 0 2`, `V2 b 0 -0.5`, `B1 o 0 V={expr}`), em ngspice e Xyce, e registrar
 valor ou erro. Itens que a tabela marca como incertos e interessam mais:
@@ -120,8 +130,10 @@ Divide, e todo o Xyce. Repetir:
 ### 3.6 `LAPLACE` — Integrator, Derivative filtrado, Transfer Function (P1)
 
 Referências analíticas já estão em [laplace-source.md](laplace-source.md). Repetir em **ngspice (já feito: confirmar)** e
-**Xyce (novo)**, usando a **realização linear** que `translateNetlist(..., 'ngspice'|'xyce')` emite (o ngspice-41 recusa
-`E … LAPLACE`; veja se o Xyce aceita a forma nativa e **não assuma**: se aceitar, registre a sintaxe exata e o resultado).
+**XyceNF 7.10.0:** a forma nativa `E … LAPLACE` também foi recusada no microteste; a validação abaixo usa a
+**realização linear** que `translateNetlist(..., 'ngspice'|'xyce')` emite. Foram medidos integrador, funções de
+transferência de ordem 1, 3, 4 e 8, entrada diferencial e um caso combinado; ver o relatório da rodada. Casos de
+derivador filtrado, polos complexos e convergência seguem pendentes.
 
 Casos: integrador (degrau e seno), passa-baixas de 1ª e 2ª ordem, derivador filtrado com `ff = 100 kHz` (padrão atual) e
 outro valor, Transfer Function de ordem 3 com polos reais e complexos, ordem 4–8 com polos espalhados, entrada diferencial
@@ -135,7 +147,17 @@ Implementado no EEVL (10/12/2026): o Integrator tem a condição inicial de saí
 `.ic V(__eevl_lap_<n>_x1)=y0` e `IC=y0` no capacitor de estado (ngspice e Xyce). O **ngspice-41 já foi medido** (integrador,
 `y0 = -0,75`, `.tran 1u 3m`): `.ic` com ou sem `IC=` é respeitado com ou sem `UIC` (erro do seno ~1e-9, do degrau
 ~1e-13); `IC=` sozinho é **ignorado** sem `UIC`; `.op` não é afetado por `.ic`; com `UIC` o `wrdata` começa em t = 10 ns,
-sem linha em t = 0 (detalhes em [SPICE-DIALECTS.md](../SPICE-DIALECTS.md)). **Falta o Xyce.** Medir:
+sem linha em t = 0 (detalhes em [SPICE-DIALECTS.md](../SPICE-DIALECTS.md)).
+
+**XyceNF 7.10.0 parcialmente medido:** estado inicial `-0,75 V` aparece no nó interno em `t=0`, mas a saída do cartão
+comportamental é registrada como zero nessa primeira amostra sob `UIC`. Uma fonte controlada simples exibiu o mesmo
+comportamento; sem `UIC`, a fonte controlada simples começa com a entrada em `1 V` e a saída em `2 V`. Isso é
+consistente com o início sem ponto DC e as variáveis não especificadas zeradas descritos no [Users' Guide do Xyce,
+§12.3](https://xyce.sandia.gov/files/xyce/Xyce_Users_Guide_7.6.pdf#page=194), não com perda da condição inicial no
+estado exportado. A partida sem `UIC` do integrador aberto não convergiu ao ponto de operação, que não existe para
+entrada DC não nula. O teste de seno e uma tabela completa de sintaxes continuam pendentes.
+
+Medir:
 
 - Realização do integrador (use `translateNetlist(..., 'xyce')` com `y0 != 0`): `.IC V(nó)=...` e `IC=` no capacitor, com
   e sem `UIC` (ou a opção equivalente do Xyce; registrar qual), em `.TRAN`.
@@ -155,8 +177,10 @@ medir diferenças de tempo de cruzamento do limiar entre simuladores.
 
 ### 3.9 Temperatura (P3)
 
-`TEMP` (EEVL) × `temper` (ngspice) × `TEMP` (Xyce) em `.temp 27` e `.temp 85`, em uma expressão que dependa da
-temperatura; conferir a conversão (°C vs K) e o resultado.
+**Sonda XyceNF 7.10.0 executada:** `TEMP` na fonte comportamental retorna 27 com o padrão e 85 com
+`.OPTIONS DEVICE TEMP=85`. `.TEMP 85` foi ignorado com aviso e manteve 27. Para a comparação completa, usar `.temp` no
+ngspice e `.OPTIONS DEVICE TEMP=...` no Xyce, confirmar a convenção em °C nos dois e comparar com `TEMP` no EEVL.
+Esse teste cruzado ainda está pendente.
 
 ### 3.10 Regressão dos benchmarks existentes (P2)
 
@@ -166,6 +190,10 @@ atuais ([xyce-linear.md](xyce-linear.md), [xyce-extended.md](xyce-extended.md), 
 reportar qualquer mudança de erro (a árvore recebeu alterações no Newton e no parser).
 
 ### 3.11 Exportação ponta a ponta (P1)
+
+**Caso representativo executado no XyceNF 7.10.0:** ganho comportamental seguido de `LAPLACE 1/(1+s)`, com AC e
+transiente comparados à referência analítica. Resultados e limites no relatório da rodada; a matriz completa continua
+pendente.
 
 Para um conjunto de circuitos montados com os blocos (os do teste do editor servem), exportar com
 `translateNetlist` para ngspice e Xyce, rodar, e comparar com o EEVL (OP e uma varredura/transiente). Registrar todo
