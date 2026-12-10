@@ -113,7 +113,14 @@
         },
         "rotation": 0,
         "mirror": false,
-        "params": {}
+        "params": {
+          "symbolStyle": "circle",
+          "grounded": false,
+          "output": true,
+          "name": "",
+          "signHeight": 14,
+          "signGap": 10
+        }
       },
       {
         "id": "GND2",
@@ -132,7 +139,7 @@
         "type": "probe",
         "domainId": "fastsim",
         "position": {
-          "x": 860,
+          "x": 960,
           "y": 300
         },
         "rotation": 0,
@@ -253,8 +260,8 @@
         "type": "label",
         "domainId": "fastsim",
         "position": {
-          "x": 650,
-          "y": 360
+          "x": 700,
+          "y": 320
         },
         "rotation": 0,
         "mirror": false,
@@ -267,7 +274,7 @@
         "type": "label",
         "domainId": "fastsim",
         "position": {
-          "x": 790,
+          "x": 890,
           "y": 310
         },
         "rotation": 0,
@@ -455,7 +462,11 @@
           },
           {
             "x": 500,
-            "y": 320
+            "y": 240
+          },
+          {
+            "x": 640,
+            "y": 240
           }
         ]
       },
@@ -471,24 +482,12 @@
         },
         "vertices": [
           {
-            "x": 700,
-            "y": 320
-          },
-          {
-            "x": 700,
-            "y": 340
-          },
-          {
-            "x": 730,
-            "y": 340
-          },
-          {
-            "x": 730,
-            "y": 400
+            "x": 640,
+            "y": 380
           },
           {
             "x": 680,
-            "y": 400
+            "y": 380
           }
         ]
       },
@@ -504,11 +503,11 @@
         },
         "vertices": [
           {
-            "x": 520,
+            "x": 490,
             "y": 240
           },
           {
-            "x": 520,
+            "x": 490,
             "y": 200
           }
         ]
@@ -523,20 +522,7 @@
           "componentId": "NL1",
           "portId": "p"
         },
-        "vertices": [
-          {
-            "x": 650,
-            "y": 350
-          },
-          {
-            "x": 640,
-            "y": 350
-          },
-          {
-            "x": 640,
-            "y": 370
-          }
-        ]
+        "vertices": []
       },
       {
         "id": "W9",

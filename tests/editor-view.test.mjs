@@ -141,8 +141,8 @@ test('locales: pt-BR/en/es have the same keys and placeholders; used keys exist'
     assert.ok('type.' + tn in L.en || d.status === 'visual-only', 'type.' + tn);
     for (const [pn, ps] of Object.entries(d.params)) {
       if (ps.hidden) continue;
-      assert.ok('param.' + pn in L.en, 'param.' + pn);
-      for (const o of ps.options ?? []) assert.ok('opt.' + o in L.en || `opt.${pn}.${o}` in L.en, 'opt.' + o);
+      assert.ok('param.' + pn in L.en || `param.${tn}.${pn}` in L.en, 'param.' + pn);   // a type may name its own parameters (param.<type>.<name>, inspector.js)
+      for (const o of ps.options ?? []) assert.ok('opt.' + o in L.en || `opt.${pn}.${o}` in L.en || `opt.${tn}.${o}` in L.en, 'opt.' + o);
     }
   }
   for (const c of ['domain-mismatch', 'kind-mismatch', 'signal-direction', 'multiple-drivers', 'duplicate-wire', 'same-endpoint', 'domain-rule']) assert.ok('reason.' + c in L.en);

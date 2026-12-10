@@ -1,7 +1,7 @@
 // Parameter inspector generated from a type's parameter schema (domain-agnostic).
 // number/integer fields parse through `numbers.parse` (domain formatter, e.g. SPICE suffixes) when provided;
 // enum -> <select>; boolean -> checkbox; string -> text. Apply commits all changed fields in ONE undoable transaction.
-import {EditorError, checkParamValue, checkLabelName, displayOf, LABEL_POSITIONS, linkedGroup} from '../document.js?v=1.1.183';
+import {EditorError, checkParamValue, checkLabelName, displayOf, LABEL_POSITIONS, linkedGroup, paramActiveByWhen} from '../document.js?v=1.1.183';
 
 const h = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -116,10 +116,11 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       if (s.unit) label.append(h('span', {class: 'eev-unit', text: ` (${s.unit})`}));
       let input;
       const value = params[name];
+      // option text: `opt.<type>.<value>` (a type naming the options of its own symbol, e.g. the voltmeter's circle / amplifier / name / signs),
+      // then `opt.<param>.<value>` (a value that needs a label of its own for that parameter, e.g. fn = sin), then `opt.<value>`
+      const optText = (o) => [`opt.${comp.type}.${o}`, `opt.${name}.${o}`, 'opt.' + o].map((k) => [k, t(k)]).find(([k, v]) => v !== k)?.[1] ?? o;
       if (s.type === 'enum') {
         input = h('select', {id});
-        // option text: `opt.<param>.<value>` when the value needs a label of its own for that parameter (e.g. fn = sin), else `opt.<value>`
-        const optText = (o) => t(`opt.${name}.${o}`) !== `opt.${name}.${o}` ? t(`opt.${name}.${o}`) : t('opt.' + o) === 'opt.' + o ? o : t('opt.' + o);
         for (const o of s.options) input.append(h('option', {value: o, text: optText(o), selected: o === value}));
       } else if (s.type === 'boolean') {
         input = h('input', {id, type: 'checkbox', checked: value === true});
@@ -167,15 +168,24 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
             };
             const fet = 'M0 10H19M19 3V17M23 3V17M23 5H37V0M23 15H37V20';
             const circle = 'M30 0A10 10 0 1 0 30 20A10 10 0 1 0 30 0';
-            path.setAttribute('d', comp.type.includes('mosfet_transistor') && style.startsWith('transistor-') ? fet + (style === 'transistor-circle' ? circle : '') : paths[style] ?? '');
+            // voltmeter (EEVL Spice and Fast Sim): its own miniatures, the same figures as editor/meter-symbols.js
+            const meter = {circle: 'M10 0V3M10 17V20M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10M17 10H34M34 8H38V12H34Z', amplifier: 'M0 6H14M0 14H14M14 1L21 4V16L14 19ZM25 5V15L33 10ZM33 10H38',
+              name: 'M0 14H24M12 14V13.2', signs: 'M4 4V20M10 3H16M13 0V6M10 17H16'};
+            const d = comp.type === 'voltmeter' ? meter[style] ?? '' : comp.type.includes('mosfet_transistor') && style.startsWith('transistor-') ? fet + (style === 'transistor-circle' ? circle : '') : paths[style] ?? '';
+            path.setAttribute('d', d);
+            if (comp.type === 'voltmeter' && (style === 'name' || style === 'signs')) {   // the italic signal name of the two named styles
+              const tx = document.createElementNS(ns, 'text');
+              for (const [k, v] of Object.entries({x: style === 'name' ? 28 : 22, y: style === 'name' ? 10 : 13, 'font-size': 10, 'font-style': 'italic', fill: 'currentColor', stroke: 'none'})) tx.setAttribute(k, String(v));
+              tx.textContent = 'v'; svg.append(tx);
+            }
             path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor'); svg.append(path); span.append(svg); return span;
           };
-          const btn = h('button', {type: 'button', class: 'eev-kind-btn', 'aria-label': t('param.symbolStyle'), 'aria-haspopup': 'listbox', 'aria-expanded': 'false'});
-          const list = h('ul', {class: 'eev-kind-list', role: 'listbox', 'aria-label': t('param.symbolStyle'), hidden: true});
+          const btn = h('button', {type: 'button', class: 'eev-kind-btn', 'aria-label': label.textContent, 'aria-haspopup': 'listbox', 'aria-expanded': 'false'});
+          const list = h('ul', {class: 'eev-kind-list', role: 'listbox', 'aria-label': label.textContent, hidden: true});
           input.addEventListener('eev-linked', () => update());   // a linked field set this style (linkFields)
-          function update() { btn.replaceChildren(art(input.value), h('span', {class: 'eev-kind-name', text: t('opt.' + input.value)})); for (const el of list.children) el.setAttribute('aria-selected', String(el.dataset.choice === input.value)); }
+          function update() { btn.replaceChildren(art(input.value), h('span', {class: 'eev-kind-name', text: optText(input.value)})); for (const el of list.children) el.setAttribute('aria-selected', String(el.dataset.choice === input.value)); }
           for (const o of s.options) {
-            const item = h('li', {class: 'eev-kind-item', role: 'option', tabindex: '-1', 'data-choice': o, 'aria-selected': String(o === input.value)}, art(o), h('span', {class: 'eev-kind-name', text: t('opt.' + o)}));
+            const item = h('li', {class: 'eev-kind-item', role: 'option', tabindex: '-1', 'data-choice': o, 'aria-selected': String(o === input.value)}, art(o), h('span', {class: 'eev-kind-name', text: optText(o)}));
             item.addEventListener('click', () => { input.value = o; input.dispatchEvent(new Event('change', {bubbles: true})); update(); list.hidden = true; btn.setAttribute('aria-expanded', 'false'); btn.focus(); });
             item.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); item.click(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); list.hidden = true; btn.setAttribute('aria-expanded', 'false'); btn.focus(); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); (e.key === 'ArrowDown' ? item.nextElementSibling : item.previousElementSibling)?.focus(); } });
             list.append(item);
@@ -185,7 +195,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           update(); wrap.append(btn, list); line.append(wrap);
         }
         const isValue = name === primary;
-        if (!d.netLabel && !d.annotation && !d.drawing && !['symbolStyle', 'modelLevel', 'bjtModel'].includes(name) && (!isGroup || isValue)) {
+        if (!d.netLabel && !d.annotation && !d.drawing && !['symbolStyle', 'modelLevel', 'bjtModel'].includes(name) && !s.unique && s.unit !== 'px' && (!isGroup || isValue)) {
           showParam = h('input', {type: 'checkbox', class: 'eev-show-param', checked: isValue ? displayOf(comp).value : displayOf(comp).params[name] === true, title: t(isValue ? 'inspector.showValue' : 'inspector.showParam'), 'aria-label': t(isValue ? 'inspector.showValue' : 'inspector.showParam') + ': ' + label.textContent});
           showParam.dataset.field = isValue ? 'show-value' : 'show-param-' + name;
           line.append(showParam);
@@ -196,6 +206,8 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       form.append(row);
       if (name === 'symbolStyle' && comp.type === 'diode') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.diodeSymbolHint')}));
       if (name === 'symbolStyle' && (comp.type === 'capacitor' || comp.type === 'inductor')) row.append(h('p', {class: 'eev-field-hint', text: t('inspector.idealSymbolHint')}));
+      if (name === 'symbolStyle' && comp.type === 'voltmeter') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.voltmeterSymbolHint')}));
+      if (name === 'signHeight' && comp.type === 'voltmeter') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.signHeightHint')}));
       if (name === 'symbolStyle' && comp.type === 'opamp_no_power') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.opampSymbolHint')}));
       if (name === 'symbolStyle' && d.category) row.append(h('p', {class: 'eev-field-hint', text: t(comp.type === 'math_sum' ? 'inspector.sumSymbolHint' : 'inspector.blockSymbolHint')}));
       if (name === 'modelLevel' && comp.type === 'diode') {
@@ -359,12 +371,14 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     for (const [name, f] of fields) if (!!f.group === !!grp && (f.s.type === 'enum' || f.s.type === 'boolean')) params[name] = rawOf(f);
     return grp ? {...comp, type: grp.vd.type, params} : {...comp, params};
   }
+  // without an adapter rule (Fast Sim), a field follows the `when` of its schema (e.g. the voltmeter's fields of each symbol style)
+  const activeOf = (c, name) => (paramActive ? paramActive(c, name) : paramActiveByWhen(registry.getType(c.type), c.params, name));
   function updateVisibility() {
-    if (!current || !paramActive) return;
+    if (!current) return;
     const draft = draftComponent(false), gdraft = fields.size && [...fields.values()].some((f) => f.group) ? draftComponent(true) : null;
     if (folderRow) folderRow.hidden = draft.params.modelLevel !== 'folder-diode';
     for (const [name, f] of fields) {
-      f.active = paramActive(f.group ? gdraft : draft, name);
+      f.active = activeOf(f.group ? gdraft : draft, name);
       f.row.hidden = !f.active;
       if (draft.type === 'diode' && ['is','n','cjo','vj','m','tt','bv','ibv'].includes(name)) {
         if (draft.params.modelLevel === 'simple-diode') f.row.hidden = true;
@@ -457,6 +471,16 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     const shownParams = {};
     for (const [name, f] of fields) if (f.showParam && f.showParam.checked !== (disp.params[name] === true)) shownParams[name] = f.showParam.checked;
     if (Object.keys(shownParams).length) flags.params = shownParams;
+    // a parameter marked `unique` (the signal name of a named voltmeter) cannot repeat among the components of the same type that use it
+    for (const [name, f] of fields) {
+      if (bad || !f.active || f.group || !f.s.unique) continue;
+      const v = rawOf(f);
+      if (v === '' || v === undefined) continue;
+      const after = {...comp.params, ...Object.fromEntries(changes)};
+      if (!paramActiveByWhen(d, after, name)) continue;
+      const other = doc.state.components.find((c) => c.id !== comp.id && c.type === comp.type && String(c.params[name]).toLowerCase() === String(v).toLowerCase() && paramActiveByWhen(d, c.params, name));   // case-insensitive, as SPICE node names
+      if (other) { fieldError(f, t('inspector.err.duplicateSignal', {name: v, id: other.id})); bad = f; }
+    }
     if (bad) { bad.input.focus(); onMessage(t('inspector.fix'), 'error'); return false; }
     // cross-field rules of the type (descriptor.check, e.g. one sign per input of a Sum, lo < hi of a Limiter): checked on the final values, before anything is applied
     if (typeof d.check === 'function' && changes.length) {

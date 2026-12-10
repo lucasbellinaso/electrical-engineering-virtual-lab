@@ -1807,14 +1807,14 @@ try {
     const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
     const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
     await A('vgnd', 60, 160); await A('resistor', 140, 160); await A('ammeter', 240, 160); await A('resistor', 340, 160); await A('ground', 420, 220);
-    await A('vprobe', 200, 60); await A('voltmeter', 380, 60, ',rotation:90');
+    await A('voltmeter', 200, 60); await A('voltmeter', 380, 60, ',rotation:90,params:{grounded:false}');   // one voltmeter type: grounded (default) and differential
     const ids = JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.map(c=>c.id))`));
     assert.deepEqual(ids.slice(0, 3), ['V1', 'R1', 'VAM1'], 'meters get their own name series: ' + ids);
     await W(P2('V1', 'p'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('VAM1', 'plus')); await W(P2('VAM1', 'minus'), P2('R2', 'a')); await W(P2('R2', 'b'), P2('GND1', 'gnd'));
-    await W(P2('RVP1', 'p'), P2('R1', 'b')); await W(P2('RVM1', 'plus'), P2('R2', 'a')); await W(P2('RVM1', 'minus'), P2('R2', 'b'));
+    await W(P2('RVM1', 'p'), P2('R1', 'b')); await W(P2('RVM2', 'p'), P2('R2', 'a')); await W(P2('RVM2', 'n'), P2('R2', 'b'));
     await ev(`${H}.view.fit();true`); await sleep(200);
     const net = await ev(`${H}.getNetlist()`);
-    assert.match(net, /^V1 \S+ 0 DC 12$/m); assert.match(net, /^VAM1 \S+ \S+ DC 0$/m); assert.match(net, /^RVP1 \S+ 0 1t$/m); assert.match(net, /^RVM1 \S+ \S+ 1t$/m); assert.match(net, /^\* @kind V1 vgnd$/m);
+    assert.match(net, /^V1 \S+ 0 DC 12$/m); assert.match(net, /^VAM1 \S+ \S+ DC 0$/m); assert.match(net, /^RVM1 \S+ 0 1t$/m); assert.match(net, /^RVM2 \S+ \S+ 1t$/m); assert.match(net, /^\* @kind V1 vgnd$/m);
     // the small circle by default; the T (chosen in the properties) is kept for the next ones
     assert.equal(await ev("document.querySelectorAll('.eev-comp[data-type=vgnd] circle').length"), 1, 'circle figure');
     await ev(`${H}.stack.setParam('V1','style','tee');true`); await sleep(80);
@@ -1834,7 +1834,7 @@ try {
     await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='4mA')"), 'new readings');
     // the letters never rotate: the voltmeter is turned 90 degrees and its V keeps an identity-like screen matrix
-    const m = JSON.parse(await ev("(()=>{const t=document.querySelector('.eev-comp[data-id=RVM1] text:not(.eev-meter-sign)');const c=t.getScreenCTM();return JSON.stringify({a:c.a,b:c.b,c:c.c,d:c.d})})()"));
+    const m = JSON.parse(await ev("(()=>{const t=document.querySelector('.eev-comp[data-id=RVM2] text[data-role=letter]');const c=t.getScreenCTM();return JSON.stringify({a:c.a,b:c.b,c:c.c,d:c.d})})()"));
     assert.ok(m.a > 0 && m.d > 0 && Math.abs(m.b) < 1e-6 && Math.abs(m.c) < 1e-6, 'upright letter: ' + JSON.stringify(m));
     // AC / transient: the figure holds the meters' signals, voltages and currents in separate figures
     await ev("document.querySelector('#sim-config').click();true"); await sleep(120);
@@ -1842,7 +1842,7 @@ try {
     await ev("document.querySelector('#sim-done').click();document.querySelector('#run-op').click();true");
     await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'null')?.signals?.length>0"), 'transient run');
     const sig = JSON.parse(await ev("document.querySelector('#an-status').dataset.result")).signals;
-    assert.deepEqual([...sig].sort(), ['RVM1', 'RVP1', 'VAM1'], 'signals are the meters');
+    assert.deepEqual([...sig].sort(), ['RVM1', 'RVM2', 'VAM1'], 'signals are the meters');
     if (arg('screenshot-meters')) await shot(arg('screenshot-meters'));
   });
   await step('Dependent sources: VCVS (E, gain 2) and VCCS (G) drawn as diamonds with four pins, @kind in the netlist, solved with meter readings', async () => {
@@ -1851,13 +1851,13 @@ try {
     const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
     const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
     await A('vgnd', 40, 200); await A('vcvs', 160, 120); await A('resistor', 300, 140); await A('vccs', 160, 300); await A('resistor', 300, 330); await A('ground', 40, 420);
-    await A('vprobe', 420, 120); await A('vprobe', 420, 300);
+    await A('voltmeter', 420, 120); await A('voltmeter', 420, 300);   // grounded voltmeters (the default)
     const ids = JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.map(c=>c.id))`));
     assert.deepEqual(ids.slice(0, 6), ['V1', 'E1', 'R1', 'G1', 'R2', 'GND1'], ids.join());
     await ev(`${H}.stack.setParam('E1','gain',2);true`);
     await W(P2('V1', 'p'), P2('E1', 'cp')); await W(P2('E1', 'cn'), P2('GND1', 'gnd')); await W(P2('E1', 'on'), P2('GND1', 'gnd')); await W(P2('E1', 'op'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('GND1', 'gnd'));
     await W(P2('V1', 'p'), P2('G1', 'cp')); await W(P2('G1', 'cn'), P2('GND1', 'gnd')); await W(P2('G1', 'op'), P2('GND1', 'gnd')); await W(P2('G1', 'on'), P2('R2', 'a')); await W(P2('R2', 'b'), P2('GND1', 'gnd'));
-    await W(P2('RVP1', 'p'), P2('E1', 'op')); await W(P2('RVP2', 'p'), P2('G1', 'on'));
+    await W(P2('RVM1', 'p'), P2('E1', 'op')); await W(P2('RVM2', 'p'), P2('G1', 'on'));
     await ev(`${H}.view.fit();true`); await sleep(200);
     const net = await ev(`${H}.getNetlist()`);
     assert.match(net, /^E1 \S+ 0 \S+ 0 2$/m); assert.match(net, /^G1 0 \S+ \S+ 0 1m$/m); assert.match(net, /^\* @kind E1 vcvs$/m);
@@ -1876,11 +1876,11 @@ try {
     const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}});true`);
     const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
     const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
-    await A('vsource', 40, 120); await A('resistor', 140, 100); await A('cccs', 260, 200); await A('resistor', 400, 280); await A('ground', 40, 420); await A('vprobe', 500, 260);
+    await A('vsource', 40, 120); await A('resistor', 140, 100); await A('cccs', 260, 200); await A('resistor', 400, 280); await A('ground', 40, 420); await A('voltmeter', 500, 260);
     assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.doc.getComponent('F1').params)`)), {gain: 1});
     await ev(`${H}.stack.setParam('F1','gain',2);true`);
     await W(P2('V1', 'plus'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('F1', 'cp')); await W(P2('F1', 'cn'), P2('GND1', 'gnd')); await W(P2('V1', 'minus'), P2('GND1', 'gnd'));
-    await W(P2('F1', 'op'), P2('GND1', 'gnd')); await W(P2('F1', 'on'), P2('R2', 'a')); await W(P2('R2', 'b'), P2('GND1', 'gnd')); await W(P2('RVP1', 'p'), P2('R2', 'a'));
+    await W(P2('F1', 'op'), P2('GND1', 'gnd')); await W(P2('F1', 'on'), P2('R2', 'a')); await W(P2('R2', 'b'), P2('GND1', 'gnd')); await W(P2('RVM1', 'p'), P2('R2', 'a'));
     await ev(`${H}.view.fit();true`); await sleep(200);
     const net = await ev(`${H}.getNetlist()`);
     assert.match(net, /^F1 0 \S+ VS_F1 2$/m); assert.match(net, /^VS_F1 \S+ 0 DC 0$/m);
@@ -2090,9 +2090,9 @@ try {
     const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}});true`);
     const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
     const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
-    await A('vsource', 40, 120); await A('vsource', 40, 300); await A('switch', 260, 160); await A('resistor', 400, 280); await A('ground', 40, 420); await A('vprobe', 500, 260);
+    await A('vsource', 40, 120); await A('vsource', 40, 300); await A('switch', 260, 160); await A('resistor', 400, 280); await A('ground', 40, 420); await A('voltmeter', 500, 260);
     await ev(`${H}.stack.setParam('V2','dc',5);${H}.stack.setParam('S1','vt',2.5);${H}.stack.setParam('S1','ron',1);true`);
-    await W(P2('V1', 'plus'), P2('S1', 'p')); await W(P2('S1', 'n'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('GND1', 'gnd')); await W(P2('RVP1', 'p'), P2('R1', 'a'));
+    await W(P2('V1', 'plus'), P2('S1', 'p')); await W(P2('S1', 'n'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('GND1', 'gnd')); await W(P2('RVM1', 'p'), P2('R1', 'a'));
     await W(P2('V2', 'plus'), P2('S1', 'cp')); await W(P2('S1', 'cn'), P2('GND1', 'gnd'));
     await W(P2('V1', 'minus'), P2('GND1', 'gnd')); await W(P2('V2', 'minus'), P2('GND1', 'gnd'));
     await ev(`${H}.view.fit();true`); await sleep(200);

@@ -102,7 +102,23 @@ function normalizeParamSchema(name, s, where) {
   out.default = s.default;
   checkParamValue(out, name, s.default, 'invalid-descriptor');
   if (s.since === true) out.since = true;   // added after documents existed: older files take the default (fillMissingParams)
+  if (s.unique === true) out.unique = true;   // text that must differ (case-insensitive) from the same parameter of the other components that use it (checked by the inspector)
+  if (s.step !== undefined) {
+    if (typeof s.step !== 'number' || !(s.step > 0)) fail('invalid-descriptor', `${where}.${name}: step deve ser positivo.`);
+    out.step = s.step;
+  }
+  // when: {param: [values]}: the parameter is active (shown, applied) only while those parameters have one of the values (used by the
+  // inspector when the host gives no paramActive)
+  if (s.when !== undefined) {
+    if (!isObj(s.when) || Object.values(s.when).some((v) => !Array.isArray(v))) fail('invalid-descriptor', `${where}.${name}: when deve ser {parâmetro: [valores]}.`);
+    out.when = Object.freeze(Object.fromEntries(Object.entries(s.when).map(([k, v]) => [k, Object.freeze([...v])])));
+  }
   return out;
+}
+/** Whether parameter `name` of descriptor `d` is active for `params` (schema `when`); parameters without `when` are always active. */
+export function paramActiveByWhen(d, params, name) {
+  const w = d?.params?.[name]?.when;
+  return !w || Object.entries(w).every(([k, vs]) => vs.includes(params?.[k]));
 }
 
 /** Validate a value against a normalized param schema entry. Throws EditorError. */

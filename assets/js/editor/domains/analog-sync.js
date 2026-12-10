@@ -15,7 +15,8 @@ import {expandSubcircuits} from './analog-subckt.js?v=1.1.183';
 import {extractDirectives} from '../../circuits/netlist-directives.js';
 import {splitTokens} from '../../circuits/netlist-expand.js';
 import {BJT_DEFAULTS, BJT_MODELS, hasGummelPoon} from '../../circuits/bjt-model.js';
-import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.183';
+import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE, voltmeterSignalCard, defaultParams} from './analog.js?v=1.1.183';
+import {VOLTMETER_STYLES, SIGN_HEIGHT, SIGN_GAP, isSignalName, voltmeterTraits, voltmeterSymbol} from '../meter-symbols.js?v=1.1.183';
 import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, componentPorts, createRegistry, descriptorPorts, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.183';
 import {BEHAVIORAL_SOURCE_TYPE, behavioralSignature, blockLayoutLine, blockLocalBox, genericFromExpression, matchBehavioralCard, matchBlockExpression, matchLaplaceBlock, matchLaplaceBlockCard, inferLaplaceBlock, isDynamicBlockType, parseBlockLayout, blockExtraLines} from './analog-blocks.js?v=1.1.183';
 import {parseLaplaceCard} from '../../circuits/laplace-source.js';
@@ -34,7 +35,7 @@ export const PLACE_RADIUS = 300;
 
 // coupled form of the transformer shows the mutual inductance of windings 1 and 2 (m = k sqrt(L1 L2)); it is not part of the netlist, so it is rebuilt from the cards
 const mutual = (k, l1, l2) => Math.min(1e3, Math.max(1e-15, +(k * Math.sqrt(l1 * l2)).toPrecision(12)));
-const KIND_TYPES = ['vgnd', 'voltmeter', 'vprobe', 'ammeter', 'vcvs', 'cinductor'];
+const KIND_TYPES = ['vgnd', 'voltmeter', 'ammeter', 'vcvs', 'cinductor'];
 const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', G: 'vccs', F: 'cccs', H: 'ccvs', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor', K: 'transformer', S: 'switch'};
 const MOS_TYPE = {NMOS: 'n_channel_e_mosfet_transistor', PMOS: 'p_channel_e_mosfet_transistor'};
 const BJT_TYPE = {NPN: 'npn_bipolar_transistor', PNP: 'pnp_bipolar_transistor'};
@@ -62,6 +63,44 @@ const endText = (e) => e.componentId !== undefined ? `${e.componentId}.${e.portI
 const PULSE_KEYS = ['v1', 'v2', 'tr', 'tf', 'pw', 'per'];
 /** `* @probe <id> v i p`: measure V (graph V(id)), measure I (graph I(id)), show the polarity dot. */
 const PROBE_KEYS = [['v', 'measureV'], ['i', 'measureI'], ['p', 'showPolarity']];
+
+/**
+ * Options of a voltmeter in its `* @kind <id> voltmeter` line (what the R / E cards cannot say); defaults are omitted: ` style=<s>` (not circle),
+ * ` grounded=0` (differential circle), ` output=1` (circle with signal output), ` name=<signal>` (name / signs), ` sh=<h> sg=<g>` (signs layout,
+ * when not 14 / 10).
+ */
+function voltmeterKindText(p) {
+  const t = voltmeterTraits(p), parts = [];
+  if (t.style !== 'circle') parts.push(`style=${t.style}`);
+  if (t.style === 'circle' && !t.grounded) parts.push('grounded=0');
+  if (t.style === 'circle' && t.output) parts.push('output=1');
+  if (t.named) parts.push(`name=${p.name}`);
+  if (t.style === 'signs' && (p.signHeight !== SIGN_HEIGHT.default || p.signGap !== SIGN_GAP.default)) parts.push(`sh=${fmtNum(p.signHeight)}`, `sg=${fmtNum(p.signGap)}`);
+  return parts.map((x) => ' ' + x).join('');
+}
+/**
+ * Voltmeter options of a `* @kind` line ({style?, grounded?, output?, name?, sh?, sg?} as text) -> parameters, or {error}. Unstated options take
+ * the defaults (a grounded circle without output).
+ */
+function voltmeterKindParams(kv) {
+  const style = kv.style ?? 'circle';
+  if (!VOLTMETER_STYLES.includes(style)) return {error: `style must be ${VOLTMETER_STYLES.join('|')}`};
+  const flag = (k) => (kv[k] === undefined ? undefined : kv[k] === '1' ? true : kv[k] === '0' ? false : null);
+  const grounded = flag('grounded'), output = flag('output');
+  if (grounded === null || output === null) return {error: 'grounded / output must be 0 or 1'};
+  const params = {symbolStyle: style, grounded: grounded ?? true};
+  if (output !== undefined) params.output = output;
+  if (style === 'name' || style === 'signs') {
+    if (!isSignalName(kv.name)) return {error: 'name=<signal> (an identifier) is required for this style'};
+    params.name = kv.name;
+  }
+  if (style === 'signs' && (kv.sh !== undefined || kv.sg !== undefined)) {
+    const h = Number(kv.sh), g = Number(kv.sg);
+    if (!(h >= SIGN_HEIGHT.min && h <= SIGN_HEIGHT.max) || !(g >= SIGN_GAP.min && g <= SIGN_GAP.max)) return {error: `sh in ${SIGN_HEIGHT.min}..${SIGN_HEIGHT.max} and sg in ${SIGN_GAP.min}..${SIGN_GAP.max}`};
+    params.signHeight = h; params.signGap = g;
+  }
+  return {params};
+}
 
 /** `.op`, `.dc`, `.ac`, `.tran` lines of meta.analysis ({op?:true, dc?:{source,start,stop,step}, ac?:{sweep,points,fstart,fstop}, tran?:{tstep,tstop,tstart?,tmax?,uic?}}). */
 export function analysisLines(a) {
@@ -100,7 +139,7 @@ export function layoutLines(doc) {
   }
   for (const c of st.components) {
     const d = getDescriptor(c.type);
-    if (d?.netlist?.tag) out.push(`* @kind ${c.id} ${c.type}${c.type === 'vgnd' && c.params.style !== VGND_STYLES[0] ? ' style=' + c.params.style : ''}`);
+    if (d?.netlist?.tag) out.push(`* @kind ${c.id} ${c.type}${c.type === 'vgnd' && c.params.style !== VGND_STYLES[0] ? ' style=' + c.params.style : ''}${c.type === 'voltmeter' ? voltmeterKindText(c.params) : ''}`);
   }
   for (const c of st.components) {   // `* @block <id> <type> key=value ...`: which Math functions / Logic block an `E VALUE` card is (analog-blocks.js)
     const d = getDescriptor(c.type);
@@ -131,7 +170,7 @@ export function layoutLines(doc) {
   }
   for (const c of st.components) {
     const d = getDescriptor(c.type);
-    if (d?.netlist?.kind !== 'card') continue;
+    if (d?.netlist?.kind !== 'card' || c.type === 'voltmeter') continue;   // the voltmeter's options travel in its `* @kind` line
     const items = [];
     for (const [k, spec] of Object.entries(d.parameterSchema)) {
       const localDiode = c.type === 'diode' && ['folder-diode','simple-diode'].includes(c.params.modelLevel) && ['is','n','cjo','vj','m','tt','bv','ibv'].includes(k);
@@ -378,8 +417,10 @@ function parseDirectives(dirs, D, reg) {
       case 'kind': {   // `* @kind <id> <type> [style=circle]`: a V / R card that is really a grounded source or a meter
         L.present = true;
         const kv = Object.fromEntries(args.slice(2).map((a) => a.split('=')));
-        if (args.length < 2 || !KIND_TYPES.includes(args[1]) || (kv.style !== undefined && !VGND_STYLES.includes(kv.style))) D(line, 'warning', 'bad-layout', `@kind: expected <id> ${KIND_TYPES.join('|')} [style=${VGND_STYLES.join('|')}].`);
-        else L.kinds.set(lc(args[0]), {type: args[1], style: kv.style, line});
+        const meter = args[1] === 'voltmeter', vm = meter ? voltmeterKindParams(kv) : null;
+        if (vm?.error) D(line, 'warning', 'bad-layout', `@kind ${args[0]} voltmeter: ${vm.error}.`);
+        else if (args.length < 2 || !KIND_TYPES.includes(args[1]) || (!meter && kv.style !== undefined && !VGND_STYLES.includes(kv.style))) D(line, 'warning', 'bad-layout', `@kind: expected <id> ${KIND_TYPES.join('|')} [style=${VGND_STYLES.join('|')}].`);
+        else L.kinds.set(lc(args[0]), meter ? {type: 'voltmeter', meter: vm.params, line} : {type: args[1], style: kv.style, line});
         break;
       }
       case 'block': {   // `* @block <id> <type> key=value ...`: the E VALUE card <id> is that Math functions / Logic block (checked against the card later)
@@ -503,7 +544,8 @@ function localBox(reg, type, params) {
   const d = getDescriptor(type);
   if (d?.netlist?.kind === 'label') return {x: 0, y: -10, w: 60, h: 20};
   if (isSequentialType(type)) return sequentialLocalBox(type, params ?? {});   // Latch / Flip-flop: grows with the rows and PRE / CLR
-  if (d?.netlist?.block) return blockLocalBox(type, params ?? {});   // the shared symbol's box: grows with the inputs (20 px each, at least 40); a circular Sum is 60 x 50/60
+  if (d?.netlist?.block) return blockLocalBox(type, params ?? {});
+  if (d?.symbol?.renderer === 'voltmeter') return {...voltmeterSymbol({...defaultParams(type), ...(params ?? {})}).bbox};   // the shared drawing's box (editor/meter-symbols.js)   // the shared symbol's box: grows with the inputs (20 px each, at least 40); a circular Sum is 60 x 50/60
   if (d?.symbol?.width) return {x: 0, y: 0, w: d.symbol.width, h: d.symbol.height};
   if (d?.symbol?.bbox) return {...d.symbol.bbox};
   const xs = reg.getType(type).ports.map((p) => p.offset.x), ys = reg.getType(type).ports.map((p) => p.offset.y);
@@ -646,7 +688,8 @@ const jsonSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function kindConflict(rec, kd, letter, to, head) {
   if (letter !== to.netlist.letter) return `the card letter is ${letter}, not ${to.netlist.letter}`;
   if (!validDesignator(kd.type, head)) return `the name must start with ${to.netlist.prefix}`;
-  if (to.ports.length === 1 && (rec.nodes[1] !== '0' || rec.nodes[0] === '0')) return 'the second node must be 0 (ground) and the first one must not be';
+  const single = kd.meter ? voltmeterTraits(kd.meter).grounded : to.ports.length === 1;
+  if (single && (rec.nodes[1] !== '0' || rec.nodes[0] === '0')) return 'the second node must be 0 (ground) and the first one must not be';
   if (to.netlist.meter === 'amp' && !(rec.params.mode === 'dc' && rec.params.dc === 0)) return 'an ammeter is a 0 V DC source';
   if (to.netlist.meter === 'volt' && !(Math.abs((rec.params.value ?? 0) - METER_RESISTANCE) <= 1e-9 * METER_RESISTANCE)) return `a voltmeter is a ${formatSpiceNumber(METER_RESISTANCE)} ohm resistor`;
   return null;
@@ -947,8 +990,9 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       if (why) D(kd.line, 'warning', 'bad-layout', `@kind ${head}: ${why}; the card stays a plain ${rec.type}.`);
       else {
         rec.type = kd.type;
-        if (kd.type === 'vgnd') rec.params = {...rec.params, style: kd.style ?? VGND_STYLES[0]}; else rec.params = kd.type === 'cinductor' ? {value: rec.params.value} : {};
-        if (to.ports.length === 1) { rec.nodes = [rec.nodes[0]]; rec.spelling = [rec.spelling[0]]; }
+        if (kd.type === 'vgnd') rec.params = {...rec.params, style: kd.style ?? VGND_STYLES[0]}; else rec.params = kd.type === 'cinductor' ? {value: rec.params.value} : kd.meter ? {...kd.meter} : {};
+        if (kd.meter ? voltmeterTraits(kd.meter).grounded : to.ports.length === 1) { rec.nodes = [rec.nodes[0]]; rec.spelling = [rec.spelling[0]]; }
+        if (kd.meter) rec.kindLine = kd.line;
       }
     }
     if (!claim(head, card.line)) continue;
@@ -990,6 +1034,23 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     if (at >= 0) { list.splice(at, 1); if (!list.length) delete analysis.directives; continue; }
     D(rec.line, 'warning', 'block-mismatch', `${rec.id}: @block gives the Integrator y0=${rec.params.y0} but the netlist has no "${want[0]}" line; the block is imported with y0 = 0, as the text simulates.`);
     rec.params = {...rec.params}; delete rec.params.y0;
+  }
+  // Voltmeter signal (`* @kind <id> voltmeter output=1 | style=amplifier | style=name | style=signs`): the card `E<id>_o <signal> 0 <p> <n|0> 1`
+  // (read as an op-amp card: its 2nd node is 0) is part of the meter. Its output node becomes the meter's `out` port, or must be the signal
+  // name (name / signs). Any other shape: warning, the card stays a separate component and the meter keeps no signal.
+  for (const rec of recs.filter((r) => r.type === 'voltmeter' && !r.dead)) {
+    const t = voltmeterTraits(rec.params);
+    if (!t.output && !t.named) continue;
+    const e = byId.get(lc(voltmeterSignalCard(rec.id))), minus = t.grounded ? '0' : rec.nodes[1];
+    const ok = e && !e.dead && e.type === 'opamp_no_power' && e.params?.gain === 1 && e.params?.modelLevel === 'gain-opamp' && e.nodes[1] === rec.nodes[0] && e.nodes[2] === minus
+      && (!t.named || lc(e.nodes[0]) === lc(rec.params.name));
+    if (!ok) {
+      D(rec.kindLine ?? rec.line, 'warning', 'bad-layout', `@kind ${rec.id}: the meter's signal needs the card "${voltmeterSignalCard(rec.id)} ${t.named ? rec.params.name : '<out>'} 0 ${rec.nodes[0]} ${minus} 1"; the meter is imported without its signal.`);
+      rec.params = {...rec.params, symbolStyle: 'circle', grounded: t.grounded, output: false};   // same pins (p, and n when differential)
+      continue;
+    }
+    if (t.output) { rec.nodes = [...rec.nodes, e.nodes[0]]; rec.spelling = [...rec.spelling, (e.spelling ?? e.nodes)[0]]; }
+    byId.delete(lc(e.id)); e.dead = true;
   }
   // F/H: the controlling source must be a plain 0 V source (DC 0) of this netlist used by that one F/H only; it becomes the sensing branch (pins c+ c-)
   // of the symbol and leaves the diagram. Anything else cannot be drawn with the editor symbol and is reported instead of guessed.

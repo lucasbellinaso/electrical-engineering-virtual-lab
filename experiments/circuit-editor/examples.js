@@ -16,10 +16,10 @@ V1 N001 0 DC 12
 R1 N001 N002 2k
 R2 N002 N003 1k
 VAM1 N003 0 DC 0
-RVP1 N002 0 1t
+RVM2 N002 0 1t
 RVM1 N001 N002 1t
-* @kind RVP1 vprobe
-* @kind RVM1 voltmeter
+* @kind RVM2 voltmeter
+* @kind RVM1 voltmeter grounded=0
 * @kind VAM1 ammeter
 .end
 `},
@@ -65,8 +65,8 @@ R1 N001 N002 330
 D1 0 N002 DZ_m
 .model DZ_m D(IS=1e-14 N=1 BV=5.1 IBV=5m)
 R2 N002 0 1k
-RVP1 N002 0 1t
-* @kind RVP1 vprobe
+RVM1 N002 0 1t
+* @kind RVM1 voltmeter
 .end
 `},
   {id: 'transformer', analysis: 'tran', text: `Transformer 1:2 (L1 = 1 H, L2 = 4 H, k = 0.9999) with a resistive load
@@ -270,10 +270,10 @@ E22 qb 0 LAPLACE {v(qb_g)} = {(1)/(0.0000014426950408889634*s+1)}
 * @block E22 math_delay T=0.000001 form=lag1
 * @probe VCLK v
 * @probe VD v
-RVP1 qm 0 1t
-RVP2 q 0 1t
-* @kind RVP1 vprobe
-* @kind RVP2 vprobe
+RVM1 qm 0 1t
+RVM2 q 0 1t
+* @kind RVM1 voltmeter
+* @kind RVM2 voltmeter
 .nodeset V(qm)=0 V(qmb)=5 V(q)=0 V(qb)=5 V(qm_g)=0 V(qmb_g)=5 V(q_g)=0 V(qb_g)=5
 .tran 0.1u 240u
 .end
@@ -285,8 +285,8 @@ RVP2 q 0 1t
 VS s 0 PWL(0 0 10u 0 10.1u 5 20u 5 20.1u 0 60u 0 60.1u 5 70u 5 70.1u 0)
 VR r 0 PWL(0 0 35u 0 35.1u 5 45u 5 45.1u 0 60u 0 60.1u 5 70u 5 70.1u 0)
 X1 s r q qn EEVL_SRLATCH_087F9E33
-RVP1 q 0 1t
-RVP2 qn 0 1t
+RVM1 q 0 1t
+RVM2 qn 0 1t
 .subckt EEVL_SRLATCH_087F9E33 s r q qn
 * EEVL SR latch: smooth gates (vs=0.1 V) + lag1 delay tpd=0.000001 s per stage; Q0=low. Generated from the editor block: edit the block, not this text.
 E1 eevl_q_g 0 VALUE={5*(0.5-0.5*tanh((v(r)-2.5)/0.1))*(0.5-0.5*tanh((v(qn)-2.5)/0.1))}
@@ -298,8 +298,8 @@ E4 qn 0 LAPLACE {v(eevl_qn_g)} = {(1)/(0.0000014426950408889634*s+1)}
 * @pos VS 120 -70 r0
 * @pos VR 180 50 r0
 * @pos X1 300 0 r0
-* @pos RVP1 420 -50 r0
-* @pos RVP2 420 50 r0
+* @pos RVM1 420 -50 r0
+* @pos RVM2 420 50 r0
 * @ground GND1 130 10 r0
 * @ground GND2 190 130 r0
 * @label LBL1 s 100 -70 r180
@@ -307,8 +307,8 @@ E4 qn 0 LAPLACE {v(eevl_qn_g)} = {(1)/(0.0000014426950408889634*s+1)}
 * @label LBL3 q 480 -10 r0
 * @label LBL4 qn 480 10 r0
 * @block X1 logic_latch high=5 vs=0.1
-* @kind RVP1 vprobe
-* @kind RVP2 vprobe
+* @kind RVM1 voltmeter
+* @kind RVM2 voltmeter
 * @probe VS v
 * @probe VR v
 * @wire W1 VS.plus X1.s 140 -70 260 -70 260 -10 300 -10
@@ -317,9 +317,9 @@ E4 qn 0 LAPLACE {v(eevl_qn_g)} = {(1)/(0.0000014426950408889634*s+1)}
 * @wire W4 VR.plus X1.r 200 50 200 10 300 10
 * @wire W5 VR.plus LBL2.p 200 50 100 50
 * @wire W6 VR.minus GND2.gnd 200 110 200 130
-* @wire W7 X1.q RVP1.p 380 -10 400 -10 400 -50 440 -50
+* @wire W7 X1.q RVM1.p 380 -10 400 -10 400 -50 440 -50
 * @wire W8 X1.q LBL3.p 380 -10 480 -10
-* @wire W9 X1.qn RVP2.p 380 10 400 10 400 50 440 50
+* @wire W9 X1.qn RVM2.p 380 10 400 10 400 50 440 50
 * @wire W10 X1.qn LBL4.p 380 10 480 10
 .tran 0.1u 100u
 .end
@@ -328,7 +328,7 @@ E4 qn 0 LAPLACE {v(eevl_qn_g)} = {(1)/(0.0000014426950408889634*s+1)}
 VCLK clk 0 PULSE(0 5 20u 0.1u 0.1u 19.9u 40u)
 VD d 0 PWL(0 0 30u 0 30.1u 5 110u 5 110.1u 0 135u 0 135.1u 5 145u 5 145.1u 0)
 X1 d clk q qn EEVL_DFF_8CB892F6
-RVP1 q 0 1t
+RVM1 q 0 1t
 .subckt EEVL_DFF_8CB892F6 d clk q qn
 * EEVL D flip-flop, rising edge: smooth gates (vs=0.1 V) + lag1 delay tpd=0.000001 s per stage; Q0=low. Generated from the editor block: edit the block, not this text.
 E1 eevl_clkn_g 0 VALUE={5*(0.5-0.5*tanh((v(clk)-2.5)/0.1))}
@@ -358,7 +358,7 @@ E22 qn 0 LAPLACE {v(eevl_qn_g)} = {(1)/(0.0000014426950408889634*s+1)}
 * @pos VCLK 180 50 r0
 * @pos VD 120 -70 r0
 * @pos X1 300 0 r0
-* @pos RVP1 420 -50 r0
+* @pos RVM1 420 -50 r0
 * @ground GND1 190 130 r0
 * @ground GND2 130 10 r0
 * @label LBL1 clk 100 50 r180
@@ -366,7 +366,7 @@ E22 qn 0 LAPLACE {v(eevl_qn_g)} = {(1)/(0.0000014426950408889634*s+1)}
 * @label LBL3 q 480 -10 r0
 * @label LBL4 qn 480 10 r0
 * @block X1 logic_flipflop high=5 vs=0.1
-* @kind RVP1 vprobe
+* @kind RVM1 voltmeter
 * @probe VCLK v
 * @probe VD v
 * @wire W1 VD.plus X1.d 140 -70 260 -70 260 -10 300 -10
@@ -375,7 +375,7 @@ E22 qn 0 LAPLACE {v(eevl_qn_g)} = {(1)/(0.0000014426950408889634*s+1)}
 * @wire W4 VCLK.plus X1.clk 200 50 200 10 300 10
 * @wire W5 VCLK.plus LBL1.p 200 50 100 50
 * @wire W6 VCLK.minus GND1.gnd 200 110 200 130
-* @wire W7 X1.q RVP1.p 380 -10 400 -10 400 -50 440 -50
+* @wire W7 X1.q RVM1.p 380 -10 400 -10 400 -50 440 -50
 * @wire W8 X1.q LBL3.p 380 -10 480 -10
 * @wire W9 X1.qn LBL4.p 380 10 480 10
 .tran 0.1u 240u

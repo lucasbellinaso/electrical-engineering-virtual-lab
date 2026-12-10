@@ -12,12 +12,12 @@ import { createLocator, isIdentStart, isIdentChar, tokenize } from '../script/le
 import { parse as parseScript } from '../script/parser.js';
 import { FORMAT, emptyState, fromJSON, computeNets } from '../editor/document.js';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.168';
-import { fastsimDomain, LABEL_TYPES } from '../editor/domains/fastsim.js';
-import { MODEL_FORMAT, DEFAULT_SIM, toNetlist, portSpecs, parseLiteral, validateModel } from './model.js';
+import { FASTSIM_MODEL_TYPES, LABEL_TYPES } from '../editor/domains/fastsim.js';
+import { MODEL_FORMAT, DEFAULT_SIM, toNetlist, portSpecs, parseLiteral, validateModel, meterSignalName } from './model.js';
 import { buildDiagram } from './netlist-diagram.js';
 import { createFastsimRegistry, KEY_RE, STRING_PARAMS, fmtValue, listSubPorts, subKeyOf, subTypeName } from './submodel.js';
 
-const DESC = fastsimDomain.types;
+const DESC = FASTSIM_MODEL_TYPES;   // the engine's voltage sensors (voltmeter / vprobe), not the editor voltmeter
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const isDrawing = (c) => isDrawingType(c?.type);
@@ -925,6 +925,8 @@ function nameDiagramNets(m, reg, comps) {
   };
   const GROUND = { ground: '0', mech_ground: 'gnd_m', thermal_ground: 'gnd_th' };
   for (const c of comps) if (GROUND[c.type]) for (const net of Object.values(c.ports)) if (!names.has(net)) { names.set(net, GROUND[c.type]); used.add(GROUND[c.type]); }
+  // a named voltmeter publishes its signal under its name: its net keeps that name in the text (other nets never take it)
+  for (const c of comps) { const nm = meterSignalName(c); if (nm && c.ports.v === nm && !used.has(nm)) { used.add(nm); names.set(nm, nm); } }
   for (const c of comps) if (c.type === 'port') { const nm = String(c.params?.name ?? ''); if (!GROUND_ALIASES.has(nm) && isIdent(nm)) for (const net of Object.values(c.ports)) claim(net, nm); }
   for (const n of nets) for (const l of n.labels ?? []) if (isIdent(l.name) && !GROUND_ALIASES.has(l.name)) claim(n.id, l.name);
   let k = 1;

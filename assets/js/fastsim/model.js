@@ -8,7 +8,7 @@ import { createRegistry, fromJSON, computeNets } from '../editor/document.js';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.168';
 import { createFastsimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
-import { fastsimDomain, FASTSIM_ALIASES, normalizeComponent, LABEL_TYPES, isBundleBlock } from '../editor/domains/fastsim.js';
+import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, normalizeComponent, LABEL_TYPES, isBundleBlock } from '../editor/domains/fastsim.js';
 import { BLOCKS, toVec, INTEGRATION_METHODS } from './blocks.js';
 import { createNetwork } from './network.js';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
@@ -18,7 +18,7 @@ export const DEFAULT_SIM = Object.freeze({ tStop: 0.1, dt: 1e-6, mechDecimation:
 const GROUND_NAMES = new Set(['0', 'gnd', 'GND']);
 
 const registry = createRegistry([fastsimDomain]);
-const DESC = fastsimDomain.types;
+const DESC = FASTSIM_MODEL_TYPES;   // editor types + the canonical voltage sensors voltmeter (p, n, v) / vprobe (p, v)
 
 /* ----------------------------- literais ----------------------------- */
 const SCALAR_RE = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
@@ -80,7 +80,7 @@ const normComp = (c) => {
 export function toNetlist(model, lib) {
   if (isObj(model.netlist)) {
     if (!Array.isArray(model.netlist.components)) throw new Error('fastsim: netlist.components deve ser array');
-    return { components: model.netlist.components.map(normComp) };
+    return { components: attachNamedMeters(model.netlist.components.map(normComp)) };
   }
   if (!isObj(model.diagram)) throw new Error('fastsim: modelo sem diagram nem netlist');
   const reg = lib && typeof lib.getType === 'function' ? lib : lib && Object.keys(lib).length ? createFastsimRegistry(lib) : registry;
@@ -107,7 +107,66 @@ export function toNetlist(model, lib) {
     }
   }
   if (merged) for (const c of out) for (const [k, v] of Object.entries(c.ports)) c.ports[k] = find(v);
-  return { components: out };
+  // `output=1` of a canonical meter only tells that the pin exists with nothing on v: a connected v already says it
+  for (const c of out) if ((c.type === 'voltmeter' || c.type === 'vprobe') && c.ports.v !== undefined) delete c.params.output;
+  // named voltmeters (symbol styles name / signs) publish their reading as the net of the labels with their name: that net takes the name
+  const pdesc = nets._portDescriptors, rename = new Map();
+  const labelNames = new Set(nets.flatMap((n) => n.labels.map((l) => l.name)));
+  for (const c of out) {
+    const name = meterSignalName(c);
+    if (!name || c.ports.v !== undefined) continue;
+    const near = [...labelNames].find((l) => l !== name && l.toLowerCase() === name.toLowerCase());
+    if (near) throw new Error(`fastsim: ${c.id}: o rótulo '${near}' difere do sinal '${name}' do voltímetro só em maiúsculas/minúsculas (use o mesmo nome ou outro)`);
+    const ln = nets.filter((n) => n.labels.some((l) => l.name === name));
+    for (const n of ln) {
+      const kinds = n.ports.map((p) => pdesc.get(p.componentId)?.get(p.portId)).filter((q) => q && q.kind !== 'any');
+      if (kinds.some((q) => q.kind === 'electrical')) throw new Error(`fastsim: ${c.id}: o sinal '${name}' do voltímetro tem rótulos numa rede física (use outro nome)`);
+      const drv = n.ports.find((p) => pdesc.get(p.componentId)?.get(p.portId)?.kind === 'signal-out');
+      if (drv) throw new Error(`fastsim: ${c.id}: o sinal '${name}' do voltímetro já é produzido por ${drv.componentId}.${drv.portId} (dois produtores no mesmo rótulo)`);
+    }
+    if (ln.length) rename.set(find(ln[0].id), name);
+  }
+  if (rename.size) {
+    const used = new Set(out.flatMap((c) => Object.values(c.ports)));
+    for (const [from, to] of rename) if (used.has(to) && ![...rename.keys()].includes(to)) throw new Error(`fastsim: o sinal '${to}' de um voltímetro coincide com o nome de outra rede`);
+    for (const c of out) for (const [k, v] of Object.entries(c.ports)) if (rename.has(v)) c.ports[k] = rename.get(v);
+  }
+  return { components: attachNamedMeters(out) };
+}
+
+/** Signal name published by a named voltmeter (style name / signs), or null. */
+export const meterSignalName = (c) => ((c.type === 'voltmeter' || c.type === 'vprobe') && (c.params?.symbolStyle === 'name' || c.params?.symbolStyle === 'signs') && typeof c.params.name === 'string' && c.params.name ? c.params.name : null);
+/**
+ * Named voltmeters act as remote connections: the reading is published as the net named after the meter (`v` = name) when some other port uses that
+ * net (a label with the name in a diagram, the net name in a text model); otherwise it is only recorded under the name. Errors: two meters with one
+ * name, a name equal to a component id, a net whose name differs from it only in case (names compare without case, as in the Inspector), a named
+ * net that is physical or already has a signal producer. Returns the same array (ports updated).
+ */
+export function attachNamedMeters(comps) {
+  const named = comps.filter((c) => meterSignalName(c));
+  if (!named.length) return comps;
+  // names compare without case, as in the Inspector (`unique`): vmid and VMid are the same signal name
+  const seen = new Map(), ids = new Map(comps.map((c) => [c.id.toLowerCase(), c.id]));
+  for (const c of named) {
+    const name = meterSignalName(c), key = name.toLowerCase();
+    if (seen.has(key)) throw new Error(`fastsim: os voltímetros ${seen.get(key).id} e ${c.id} publicam o mesmo sinal '${seen.get(key).name}'${seen.get(key).name === name ? '' : ` / '${name}' (maiúsculas/minúsculas não distinguem)`}`);
+    seen.set(key, { id: c.id, name });
+    if (ids.has(key)) throw new Error(`fastsim: ${c.id}: o sinal '${name}' do voltímetro tem o nome de um componente (${ids.get(key)})`);
+    if (c.ports.v !== undefined && c.ports.v !== name) throw new Error(`fastsim: ${c.id}: um voltímetro com nome não tem pino de sinal (v = '${c.ports.v}')`);
+    const users = [];
+    for (const o of comps) if (o !== c) for (const [pid, n] of Object.entries(o.ports)) {
+      if (n === name) users.push([o, pid]);
+      else if (typeof n === 'string' && n.toLowerCase() === key) throw new Error(`fastsim: ${c.id}: a rede '${n}' (${o.id}.${pid}) difere do sinal '${name}' do voltímetro só em maiúsculas/minúsculas`);
+    }
+    if (!users.length) continue;
+    for (const [o, pid] of users) {
+      let dir = null; try { dir = portSpecs(o.type, { ...defaultParams(o.type), ...o.params }).find((x) => x.id === pid)?.dir ?? null; } catch { dir = null; }
+      if (dir === 'out') throw new Error(`fastsim: ${c.id}: o sinal '${name}' do voltímetro já é produzido por ${o.id}.${pid} (dois produtores)`);
+      if (dir && dir !== 'in') throw new Error(`fastsim: ${c.id}: o sinal '${name}' do voltímetro está ligado a uma porta física (${o.id}.${pid})`);
+    }
+    c.ports.v = name;
+  }
+  return comps;
 }
 
 /* ----------------------------- achatamento ----------------------------- */
@@ -223,6 +282,7 @@ export function flattenModel(model, library) {
       if (typeof params.state === 'string' && stateSet?.has(params.state)) params.state = stag + params.state;
       if (fnMap?.size && typeof params.fn === 'string' && fnMap.has(params.fn)) params.fn = fnMap.get(params.fn);
       if (scopeTag && c.type === 'probe') params.name = prefix + String(params.name || c.id);
+      if (scopeTag && (c.type === 'voltmeter' || c.type === 'vprobe') && params.name) params.name = prefix + String(params.name);   // signal name of a named voltmeter
       const ports = {};
       for (const [p, n] of Object.entries(c.ports)) ports[p] = netKey(prefix, n);
       comps.push({ id: prefix + c.id, type: c.type, params, ports, ...(scopeTag ? { scope: scopeTag } : {}) });
@@ -542,7 +602,9 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       const port = SENSOR_PORT[c.type];
       const s = outSigOf(c, port);
       sensorSig.set(c.id, s); scalarSigs.push(s);
-      record([c.id, `${c.id}.${port}`], s);
+      // a named voltmeter (symbol styles `name` / `signs`) is also recorded under its signal name
+      const named = (c.type === 'voltmeter' || c.type === 'vprobe') && typeof c.params.name === 'string' && c.params.name !== '' && c.params.name !== c.id ? [c.params.name] : [];
+      record([c.id, `${c.id}.${port}`, ...named], s);
     }
   }
   const sinkOnly = (c) => c.type === 'port' && (c.params.portKind === 'out' || c.params.portKind === 'in');

@@ -5,7 +5,8 @@
 import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbols.js';
 import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.183';
 import {transformVector} from '../document.js?v=1.1.183';
-import {getDescriptor, isParameterActive, symbolImagePath, parseEngineeringNumber, formatEngineeringNumber, wavePairs, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.183';
+import {uprightTransform, uprightMatrix} from '../upright-text.js?v=1.1.183';
+import {getDescriptor, defaultParams, isParameterActive, symbolImagePath, parseEngineeringNumber, formatEngineeringNumber, wavePairs, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.183';
 import {formatEngineeringQuantity, parseEngineeringQuantity} from '../../engineering-notation.js?v=1.1.183';
 import {vectorElements} from './analog-vector.js?v=1.1.183';
 import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.183';
@@ -14,6 +15,8 @@ export {canvasNoteBox as noteBox} from '../view/canvas-note.js?v=1.1.183';
 import {blockSymbol, effectiveBlockStyle} from '../block-symbols.js?v=1.1.183';
 import {blockGlyph, blockInputCount, blockTypeOf, blockValueText} from './analog-blocks.js?v=1.1.183';
 import {isSequentialType, sequentialBlockSymbol, sequentialValueText} from './analog-sequential.js?v=1.1.183';
+import {voltmeterSymbol} from '../meter-symbols.js?v=1.1.183';
+import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -69,6 +72,11 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
   if (d.annotation) return renderCanvasNote(g, component, doc);
   if (d.drawing) return renderCanvasDrawing(g, component, doc);
   if (d.symbol.renderer === 'vgnd') return vgndSymbol(g, component, doc);
+  if (d.symbol.renderer === 'voltmeter') {
+    const geo = voltmeterSymbol({...defaultParams(component.type), ...component.params});
+    appendMeterDrawing(g, component, geo, doc);
+    return {node: g, bbox: geo.bbox, valueText: '', labelText: METER_READINGS.get(component.id) ?? ''};
+  }
   if (d.symbol.renderer === 'meter') return meterSymbol(g, component, d, doc);
   if (d.symbol.renderer === 'dep') return depSymbol(g, component, d, doc);
   if (d.symbol.renderer === 'switch') return switchSymbol(g, component, doc);
@@ -192,16 +200,6 @@ const mkSvg = (doc, tag, attrs) => { const n = doc.createElementNS(NS, tag); for
 let METER_READINGS = new Map();
 export function setMeterReadings(map) { METER_READINGS = new Map(map ?? []); }
 export function meterReadings() { return METER_READINGS; }
-/**
- * Transform that keeps text upright (never rotated or mirrored) at local point (cx, cy) whatever the placement of the component:
- * the inverse of the linear part of the placement.
- */
-function uprightTransform(component, cx, cy) {
-  const u = transformVector({x: 1, y: 0}, component.rotation ?? 0, !!component.mirror), v = transformVector({x: 0, y: 1}, component.rotation ?? 0, !!component.mirror);
-  const det = u.x * v.y - v.x * u.y;
-  const T = [v.y / det, -u.y / det, -v.x / det, u.x / det].map((n) => (Object.is(n, -0) ? 0 : Math.round(n * 1e6) / 1e6));
-  return `translate(${cx} ${cy}) matrix(${T.join(' ')} 0 0)`;
-}
 /**
  * Grounded DC source: one terminal (local (10,30), at the bottom); the other side of the source is ground. The figure is the `style`
  * parameter: a T (a bar across the lead, the default) or a circle. The value is the label (as in PSIM), not a separate name.
@@ -360,11 +358,10 @@ function netLabelSymbol(g, component, doc) {
   const lead = 10;   // one grid step of terminal between the pin (0,0) and the flat side of the flag
   g.appendChild(mk('path', {d: `M0 0H${lead}`, fill: 'none'}));
   g.appendChild(mk('path', {d: `M${lead} ${-h / 2}H${lead + w - c}L${lead + w} ${-h / 2 + c}V${h / 2 - c}L${lead + w - c} ${h / 2}H${lead}Z`, fill: 'none'}));
-  const u = transformVector({x: 1, y: 0}, component.rotation ?? 0, !!component.mirror), v = transformVector({x: 0, y: 1}, component.rotation ?? 0, !!component.mirror);
-  const det = u.x * v.y - v.x * u.y, vertical = Math.abs(u.y) > Math.abs(u.x);
+  const u = transformVector({x: 1, y: 0}, component.rotation ?? 0, !!component.mirror), vertical = Math.abs(u.y) > Math.abs(u.x);
   // local matrix T = M^-1 . W, W = identity (horizontal box) or a quarter turn counter-clockwise (vertical box)
   const W = vertical ? [0, -1, 1, 0] : [1, 0, 0, 1];                       // [a b c d] of x' = a x + c y, y' = b x + d y
-  const inv = [v.y / det, -u.y / det, -v.x / det, u.x / det];              // M^-1 as [a b c d]
+  const inv = uprightMatrix(component);                                    // M^-1 as [a b c d]
   const mul = (A, B) => [A[0] * B[0] + A[2] * B[1], A[1] * B[0] + A[3] * B[1], A[0] * B[2] + A[2] * B[3], A[1] * B[2] + A[3] * B[3]];
   const T = mul(inv, W).map((n) => (Object.is(n, -0) ? 0 : Math.round(n * 1e6) / 1e6));
   const cx = lead + (w - c / 2) / 2, cy = 0;
