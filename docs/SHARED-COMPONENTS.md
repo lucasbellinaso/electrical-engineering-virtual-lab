@@ -74,6 +74,13 @@ O nível de modelo pode mudar. Um MOSFET pode usar um modelo SPICE detalhado no 
 Spice e um modelo reduzido/ideal/de perdas no Fast Sim, preservando a identidade visual
 e a proveniência quando houver correspondência.
 
+**Fontes controladas (implementado).** `vcontrolled` e `icontrolled` têm o mesmo tipo e o mesmo desenho nos dois
+aplicativos (`controlled-source-symbols.js`, desenhado por `view/meter-render.js`): losango, pinos elétricos `p`/`n` e,
+no estilo `pin`, o pino de sinal `u` no topo; no estilo `name` o sinal (`signal`) vai escrito dentro. No Fast Sim o
+sinal é um sinal real (nome de rótulo ou de medidor nomeado); no Spice é uma tensão de nó (medidores e, só no Spice,
+`I(X)`/`V(X)` de componentes com a medida ativada), e o controle por corrente sai como `F`/`H` direto sobre o
+amperímetro. Detalhes em [VISUAL-EDITOR.md](VISUAL-EDITOR.md) (fontes controladas por sinal) e [FAST-SIM.md](FAST-SIM.md).
+
 ### 3.2 Math functions
 
 A categoria da paleta deve se chamar **Math functions**.

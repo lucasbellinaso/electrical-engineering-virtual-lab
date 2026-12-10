@@ -191,19 +191,36 @@ portas de um componente (com cache por objeto `params`, que é imutável). Descr
   porta devem ser iguais, de modo que os fios não são reescritos. Parâmetros novos de um tipo existente devem usar `since: true` para que arquivos antigos recebam o padrão.
 - Usado por `fastsim` (`sum`, `product`, `mux`, `demux`, `script`; `docs/FAST-SIM.md`, seção 4). Testes: `tests/editor-dynamic-ports.test.mjs`, `tests/fastsim-count-params.test.mjs`.
 
-## Fontes dependentes (E e G)
+## Fontes controladas por sinal
 
-Dois componentes em forma de losango, com quatro pinos (saída o+/o-, controle c+/c-):
+Só dois tipos na paleta, com o mesmo desenho do Fast Sim (`assets/js/editor/controlled-source-symbols.js`, desenhado
+pelo `meter-render.js` nos dois aplicativos): **fonte de tensão controlada** (`vcontrolled`, ganho em V/V ou, com
+controle por corrente, V/A) e **fonte de corrente controlada** (`icontrolled`, ganho em A/V ou A/A). Losango com os
+pinos `p` (+) e `n`; a fonte de corrente empurra `ganho · sinal` de `p` para `n` por dentro (convenção do `G` do SPICE).
+O sinal de controle é sempre uma tensão de nó referida ao terra e entra de um de dois jeitos (`symbolStyle`):
 
-- **Fonte de tensão controlada por tensão** (`E<nome> o+ o- c+ c- ganho`): `V(o+,o-) = ganho · V(c+,c-)`.
-- **Fonte de corrente controlada por tensão** (`G<nome> o+ o- c+ c- gm`): a corrente `gm · V(c+,c-)` flui de o+ para o- dentro da fonte.
+- **com pino** (`pin`, padrão): pino de sinal `u` no topo (quadrado cheio); o controle é a tensão do nó ligado a ele.
+- **nome dentro** (`name`): sem pino; o parâmetro `signal` escreve dentro do losango o nome de um medidor nomeado ou de
+  um rótulo de rede (`vin`, `ia`) ou a medida de um componente com a medida ativada (`I(R1)`, `V(C1)`). O Inspector
+  sugere os sinais existentes (`controlSignalChoices`).
+
+Netlist: tensão → `E<id> p n <nó> 0 ganho`, corrente → `G<id> p n <nó> 0 ganho`. **Controle por corrente detectado
+automaticamente:** quando o nó de controle é a saída de um amperímetro (`currentMeterOf`), ou o sinal é `I(X)`, o
+cartão sai como `H`/`F` direto sobre o `VAM` do amperímetro ou sobre a fonte sensora `VIP_X` do componente, sem passar por
+corrente → tensão → corrente; o resultado numérico é o mesmo. O nome do cartão é o id quando a letra coincide e a letra
+mais o id quando não (`E1` controlado por corrente vira `HE1`). O layout guarda `* @kind <id> vcontrolled|icontrolled
+[style=name signal=<sinal>]`. Erros da netlist: `missing-control`, `unknown-signal`, `invalid-control` (por exemplo
+`I(R1)` sem a medida de corrente de R1 ativada) e `duplicate-card`.
+
+Ao ler texto: um `E`/`G` de quatro nós com o controle referido ao terra vira a fonte com pino `u`; com `* @kind` vale o
+estilo gravado. Um `F`/`H` sobre um amperímetro nomeado ou sobre `VIP_X` vira a fonte com o sinal escrito (`ia`, `I(X)`);
+sobre um amperímetro com saída ligada, a fonte com pino no nó da saída. Os demais (`E` com controle diferencial, `F`/`H`
+sobre uma fonte comum) não têm símbolo e dão `unsupported-control`. `E out 0 inp inn ganho` sem `@kind` continua
+sendo o amp-op ideal. As antigas VCVS/VCCS/CCVS/CCCS de quatro pinos foram removidas, sem compatibilidade.
 
 **Formas de onda das fontes V e I.** O modo da fonte escolhe o desenho dentro do círculo (CC mantém o símbolo de sempre): senoide, **CA (varredura)** (só a senoide), quadrada, triangular, dente de serra, pulso, degrau, escada e PWL (o desenho do PWL acompanha os pontos reais); degrau e dente de serra que descem aparecem espelhados. A tensão ganha um `+` ao lado do terminal positivo e a corrente leva uma seta de duas casas da grade ao lado do círculo. O desenho interno fica sempre em pé, mesmo com o componente girado ou espelhado (como o A e o V dos medidores). A **fonte de tensão aterrada** tem os mesmos modos: em CC mantém o círculo pequeno (padrão) ou o T; nos outros, um círculo do tamanho da fonte comum, com o mesmo desenho. Quadrada, triangular e dente de serra têm parâmetros próprios (offset, amplitude, frequência, atraso; quadrada também ciclo de trabalho) e viram um cartão `PULSE`; **Degraus** tem nível inicial, pares (instante em que a transição começa, novo nível) e *tempo de transição* e vira um `PWL`. **Ruído aleatório** tem média, desvio padrão σ, passo da amostra `ts`, duração `dur` e semente `seed` (mesma semente, mesmo ruído; no máximo 2000 amostras): vira um `PWL` gaussiano com linhas de continuação `+`, e depois de `dur` a fonte segura o último valor. Não há cartão SPICE novo: o layout guarda `* @wave <id> steps trans=<t>` ou `* @wave <id> square duty=<d>|triangle|sawtooth`, ou `* @wave <id> noise vo=.. sigma=.. ts=.. dur=.. seed=..`, e o modo só volta se o cartão ainda tem exatamente aquela forma (editou o `PWL`/`PULSE` à mão, vira PWL/PULSE comum, sem erro). Funções puras em `analog.js` (`waveShape`, `stepsToPoints`, `periodicToPulse` e inversas). Arquivos salvos antes desses parâmetros abrem normalmente (`since` no esquema: o padrão preenche o que falta).
 
 **O que aparece nos gráficos (medição).** Nos gráficos de tempo, AC e varredura DC entra só o que foi marcado; o ponto de operação continua mostrando todas as tensões. Nas propriedades de **R, C e L** há três caixas, todas desmarcadas: *Medir tensão* (gráfico `V(R1)`), *Medir corrente* (`I(R1)`) e *Mostrar polaridade*; diodo e fontes têm as duas primeiras. O 1º terminal é o positivo de `V(R1)` e por ele entra a corrente de `I(R1)`; o ponto de polaridade (pequeno círculo ao lado desse terminal) aparece ao passar o mouse, quando o componente está selecionado ou sempre, com *Mostrar polaridade*. Um **nó** é medido pelo seu rótulo de rede: botão direito num fio → *Nome e medição do nó…* cria o rótulo (N1, N2…) ou abre o que já existe; ali se muda o nome e se marca *Medir tensão* (`V(N1)`). Os medidores do circuito continuam entrando. Sem nada marcado, a simulação não roda e o editor explica como marcar. No netlist simulado a corrente é lida numa fonte de 0 V em série (`VIP_<id> a ip_<id> DC 0`), só na simulação: o texto do netlist não muda. Os flags ficam no layout (`* @probe <id> v i p`; não é um cartão SPICE) e arquivos antigos abrem com tudo desligado. `meters` e `buildNetlist(doc, {probes:true})` entregam a lista; `meter-signals.js` aceita `source` (ramo cuja corrente é lida).
-
-Um cartão `E` de quatro nós distintos é lido como fonte controlada; o amp-op ideal continua sendo `E out 0 inp inn ganho`. Quando a fonte controlada tem o- no terra, o layout guarda `* @kind <id> vcvs` para não confundi-la com o amp-op. 
-Fontes controladas por **corrente** (estilo PSIM): losango com **4 pinos**, saída `o+`/`o-` e ramo sensor `c+`/`c-` (a corrente controladora entra por `c+` e sai por `c-`; ligue o ramo em série no fio cuja corrente quer medir). **CCCS** = `F<nome>` (ganho) e **CCVS** = `H<nome>` (r). Não há parâmetro de controle: o netlist ganha uma fonte interna de 0 V, `VS_<nome> c+ c- DC 0`, e o cartão `F<nome> o+ o- VS_<nome> ganho`. Ao ler texto, uma fonte V de 0 V (`DC 0`) usada só por um F/H vira o ramo sensor do símbolo; um F/H controlado por outra fonte (por exemplo uma fonte real, ou uma fonte de 0 V compartilhada por dois F/H) não é editável: o editor avisa com `unsupported-control` (`unknown-control` se o nome não existir).
 
 **Rótulos ao redor do componente.** Nome, valor e os parâmetros marcados para exibição formam um bloco de linhas. Componente **vertical**: uma informação por linha, empilhadas ao lado (à direita, depois à esquerda). Componente **horizontal**: as informações dividem a linha enquanto ela não passar da largura do componente mais uma casa da grade de cada lado; a seguinte vai para uma nova linha, abaixo (depois acima, à direita, à esquerda). Os checkboxes de *mostrar nome* e *mostrar valor* ficam ao lado do campo Nome e do parâmetro principal (valor de R/C/L, nível CC das fontes, gm, ganho…); o campo **Posição dos rótulos** (`auto`, `right`, `left`, `top`, `bottom`) fixa o lado, e vira `* @display <id> pos=right` no layout. Arrastar o rótulo ainda não existe. Funções puras: `layoutLabelLines` e `chooseLabelPlacement` em `view/interaction.js`.
 

@@ -6,6 +6,7 @@
  */
 import { createRegistry, fromJSON, computeNets } from '../editor/document.js';
 import { isDrawingType } from '../editor/drawing.js?v=1.1.168';
+import { controlledStyle, validateControlledParams } from '../editor/controlled-source-symbols.js';
 import { createFastsimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
 import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, normalizeComponent, LABEL_TYPES, isBundleBlock } from '../editor/domains/fastsim.js';
@@ -54,6 +55,7 @@ export function portSpecs(type, params = {}) {
   const I = (id) => ({ id, dir: 'in' }), O = (id) => ({ id, dir: 'out' });
   switch (type) {
     case 'sum': return [...seq('u', String(params.signs ?? '+-').length).map(I), O('y')];
+    case 'vcontrolled': case 'icontrolled': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, I('u')];   // `name` style: u is the written signal (toNetlist)
     case 'product': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
     case 'mux': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
     case 'selector': return [I('u'), ...(params.mode === 'port' ? [I('idx')] : []), O('y')];
@@ -83,7 +85,7 @@ const normComp = (c) => {
 export function toNetlist(model, lib) {
   if (isObj(model.netlist)) {
     if (!Array.isArray(model.netlist.components)) throw new Error('fastsim: netlist.components deve ser array');
-    return { components: attachNamedMeters(model.netlist.components.map(normComp)) };
+    return { components: attachNamedMeters(model.netlist.components.map(normComp).map((c) => writtenSignal(c))) };
   }
   if (!isObj(model.diagram)) throw new Error('fastsim: modelo sem diagram nem netlist');
   const reg = lib && typeof lib.getType === 'function' ? lib : lib && Object.keys(lib).length ? createFastsimRegistry(lib) : registry;
@@ -136,6 +138,12 @@ export function toNetlist(model, lib) {
     for (const n of ln) rename.set(find(n.id), name);
     if (own) rename.set(c.ports[sp], name);
   }
+  // controlled sources with the signal written inside (`name` style, no pin): u is the net of the labels with that name, or the name itself (a named
+  // meter then publishes its reading there, attachNamedMeters)
+  for (const c of out) if (CONTROLLED.has(c.type) && c.ports.u === undefined && controlledStyle(c.params) === 'name') {
+    const n = nets.find((x) => x.labels.some((l) => l.name === c.params.signal));
+    c.ports.u = n ? find(n.id) : String(c.params.signal ?? '');
+  }
   if (rename.size) {
     const used = new Set(out.flatMap((c) => Object.values(c.ports)));
     for (const [, to] of rename) if (used.has(to) && ![...rename.keys()].includes(to)) throw new Error(`fastsim: o sinal '${to}' de um medidor coincide com o nome de outra rede`);
@@ -144,6 +152,19 @@ export function toNetlist(model, lib) {
   return { components: attachNamedMeters(out) };
 }
 
+const CONTROLLED = new Set(['vcontrolled', 'icontrolled']);
+/**
+ * Controlled source of a netlist / text model with the signal written inside (`symbolStyle=name signal=<s>`) and no `u`: `u` is the net named <s>.
+ * A written signal must be a signal name (Fast Sim has no I(X) / V(X) measurements as signals). Returns the component (ports updated).
+ */
+function writtenSignal(c) {
+  if (!CONTROLLED.has(c.type) || controlledStyle(c.params) !== 'name') return c;
+  const bad = validateControlledParams(c.params, { measures: false });
+  if (bad) throw new Error(`fastsim: ${c.id}: ${bad.message}`);
+  if (c.ports.u === undefined) c.ports.u = String(c.params.signal);
+  else if (c.ports.u !== c.params.signal) throw new Error(`fastsim: ${c.id}: o sinal escrito '${c.params.signal}' difere da rede de u ('${c.ports.u}')`);
+  return c;
+}
 /** Signal port of the canonical meters: the reading of a voltmeter is `v`, of an ammeter `i` (FAST-SIM.md section 4). */
 export const METER_SIGNAL_PORT = Object.freeze({ voltmeter: 'v', ammeter: 'i' });
 const NAMED_STYLES = { voltmeter: ['name', 'signs'], ammeter: ['arrow', 'hall'] };
@@ -791,11 +812,6 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         E.elements.push({ id, kind: 'THY', a: node(c, 'a'), b: node(c, 'k'), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf'), ih: num(c, 'Ih') });
         E.gates = E.gates || {}; E.gates[id] = needSig(c, 'g'); break;
       case 'vgnd': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: '0', input: addIn(E, { kind: 'dc', value: num(c, 'V') }) }); break;
-      case 'vcvs': E.elements.push({ id, kind: 'E', a: node(c, 'op'), b: node(c, 'on'), cp: node(c, 'cp'), cn: node(c, 'cn'), gain: num(c, 'gain') }); break;
-      case 'vccs': E.elements.push({ id, kind: 'G', a: node(c, 'op'), b: node(c, 'on'), cp: node(c, 'cp'), cn: node(c, 'cn'), gain: num(c, 'gm') }); break;
-      case 'cccs': case 'ccvs':   // corrente de controle: entra em cp e sai em cn, medida por uma fonte interna de 0 V
-        E.elements.push({ id: `${id}_ctl`, kind: 'V', a: node(c, 'cp'), b: node(c, 'cn'), gain: 0, input: zero(E, 'e0') });
-        E.elements.push({ id, kind: t === 'cccs' ? 'F' : 'H', a: node(c, 'op'), b: node(c, 'on'), ctrl: `${id}_ctl`, gain: num(c, t === 'cccs' ? 'gain' : 'r') }); break;
       case 'cinductor': {
         const l1 = num(c, 'L1'), l2 = num(c, 'L2'), kk = num(c, 'k');
         if (!(Math.abs(kk) < 1)) throw new Error(`fastsim: ${id}: |k| deve ser < 1`);

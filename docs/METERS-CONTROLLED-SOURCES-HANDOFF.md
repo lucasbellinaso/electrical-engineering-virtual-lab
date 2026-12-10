@@ -16,6 +16,9 @@ ordem do que falta. Tudo é experimental: **não há compatibilidade a preservar
 - **Medidor de corrente** compartilhado (círculo, seta, Hall; portas `p`, `n`, `out`) e medidores **nomeados como rótulos
   de rede automáticos** no Spice: PR #226. Funções `currentMeterOutputs(netlist)` e `currentMeterOf(nó, netlist)` em
   `assets/js/circuits/meter-signals.js` identificam a saída de um amperímetro.
+- **Fontes controladas por sinal** (decisões 4 a 6, item 1 abaixo): `vcontrolled`/`icontrolled` compartilhadas, com pino
+  `u` ou sinal escrito dentro, `F`/`H` automáticos sobre amperímetros e `I(X)`, VCVS/VCCS/CCVS/CCCS removidas; exemplo
+  `controlled-sources` no catálogo; testes em `tests/editor-controlled-sources.test.mjs`. Ver VISUAL-EDITOR.md.
 
 ## Decisões do autor (valem para o que falta)
 
@@ -36,7 +39,7 @@ ordem do que falta. Tudo é experimental: **não há compatibilidade a preservar
 
 ## O que falta, na ordem
 
-1. **Fontes controladas por sinal** (decisões 4 a 6): dois tipos com `symbolStyle` (com pino / nome dentro), ganho (V/V e
+1. ~~**Fontes controladas por sinal**~~ (feito; ver acima) (decisões 4 a 6): dois tipos com `symbolStyle` (com pino / nome dentro), ganho (V/V e
    A/V ou Ω), seleção do sinal por nome (medidores e medidas `I()`/`V()`); netlist `E o+ o- <sinal> 0 ganho` e `G ...`;
    detecção automática de controle por corrente; remover VCVS/VCCS/CCVS/CCCS da paleta (e do código, sem compatibilidade);
    atualizar exemplos do catálogo, testes de OP/AC/transiente (ganho analítico a 1e-9), docs, capturas.

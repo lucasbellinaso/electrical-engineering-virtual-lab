@@ -29,8 +29,8 @@ test('example values match the hand calculation', () => {
   assert.ok(Math.abs(ic / ib - 100) < 0.5);
   const z = op('zener-regulator').nodeVoltages.n002;   // reverse breakdown: the node sits just above BV (0.1 V of margin at most), well below the 8.8 V of a plain divider
   assert.ok(z > 5.1 && z < 5.2, String(z));
-  const d = op('dependent').nodeVoltages;
-  assert.ok(Math.abs(d.n003 - 10) < 1e-9 && Math.abs(d.n004 - 6) < 1e-9);
+  const d = op('controlled-sources').nodeVoltages;   // E1 = 5 vin, G1 = 3 iR1 into 1k, E2 = 1k I(R2)
+  assert.ok(Math.abs(d.n003 - 10) < 1e-9 && Math.abs(d.n004 - 6) < 1e-9 && Math.abs(d.n006 - 0.5) < 1e-9);
 });
 
 test('analog lab amplifier examples run transiently with biased transistor stages', () => {

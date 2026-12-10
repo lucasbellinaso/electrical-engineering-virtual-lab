@@ -130,6 +130,16 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       }
       input.dataset.param = name;
       input.setAttribute('aria-describedby', errId);
+      // suggestions of a text parameter (`suggest(state)`, e.g. the signals a controlled source can use): a datalist, typing stays free
+      let choices = null;
+      if (s.type === 'string' && typeof s.suggest === 'function') {
+        const list = (() => { try { return s.suggest(doc.state, comp) ?? []; } catch { return []; } })();
+        if (list.length) {
+          choices = h('datalist', {id: id + '-choices'});
+          for (const o of list) choices.append(h('option', {value: o}));
+          input.setAttribute('list', choices.id);
+        }
+      }
       const err = h('div', {class: 'eev-field-error', id: errId, role: 'alert'});
       let row, showParam = null;
       if (s.type === 'boolean') {
@@ -215,6 +225,8 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       if (name === 'symbolStyle' && (comp.type === 'capacitor' || comp.type === 'inductor')) row.append(h('p', {class: 'eev-field-hint', text: t('inspector.idealSymbolHint')}));
       if (name === 'symbolStyle' && comp.type === 'voltmeter') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.voltmeterSymbolHint')}));
       if (name === 'symbolStyle' && comp.type === 'ammeter') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.ammeterSymbolHint')}));
+      if (name === 'symbolStyle' && (comp.type === 'vcontrolled' || comp.type === 'icontrolled')) row.append(h('p', {class: 'eev-field-hint', text: t('inspector.controlledSymbolHint')}));
+      if (choices) row.append(choices);
       if (name === 'signHeight' && comp.type === 'voltmeter') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.signHeightHint')}));
       if (name === 'symbolStyle' && comp.type === 'opamp_no_power') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.opampSymbolHint')}));
       if (name === 'symbolStyle' && d.category) row.append(h('p', {class: 'eev-field-hint', text: t(comp.type === 'math_sum' ? 'inspector.sumSymbolHint' : 'inspector.blockSymbolHint')}));
