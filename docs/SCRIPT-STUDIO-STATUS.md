@@ -404,9 +404,9 @@ Python do autor. Procedimento, limitações e verificação numérica em
 - Arquivos: renomear/excluir no disco e a leitura/escrita de dados só foram testados com File System Access simulado
   (o checador cria uma pasta em memória / OPFS); falta teste com pasta real no Chrome. Nome de arquivo montado em tempo de
   execução envia todos os arquivos de texto da raiz da pasta até 20 MB.
-- Referências Octave sem valor (ficam `todo`): `p2-rlocus-roots-k5` (o `rlocus` do control 10.2 falha),
-  `stat-histcounts-*` (`histcounts` não existe no Octave 10.2), `stat-norminv-broadcast` (o `norminv` do Octave não faz
-  broadcasting).
+- Referências Octave sem valor (ficam `todo`): `stat-histcounts-*` (`histcounts` não existe no Octave 10.2).
+  O ponto de `rlocus` com ganho 5 é comparado às raízes da equação característica; `norminv` com broadcasting é
+  comparado ao Octave com entradas previamente expandidas. Veja [as referências](../tests/script-studio/octave/README.md).
 - Um tutorial (funções) usa a variável `area`, que esconde a função `area` e gera um aviso `shadowsFunction`.
 
 ## Como trabalhar no EEVL Scripts
