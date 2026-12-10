@@ -18,8 +18,6 @@ export const AMMETER_STYLES = Object.freeze(['circle', 'arrow', 'hall']);
 /** Layout of the `signs` style: vertical distance from the name to the + / - signs and horizontal gap from the connection points to the signs (px). */
 export const SIGN_HEIGHT = Object.freeze({min: 12, max: 40, step: 2, default: 14});
 export const SIGN_GAP = Object.freeze({min: 6, max: 30, step: 2, default: 10});
-/** Legacy frames (Fast Sim only): the horizontal voltmeter (p, n on a line, out below) and voltage probe (p left, out right) of documents saved before the shared meter. */
-export const METER_FRAMES = Object.freeze(['standard', 'fs-h', 'fs-probe']);
 /** Signal names: an identifier (letter, then letters, digits or _), up to 24 characters; `v_C1` is drawn v with subscript C1. */
 export const SIGNAL_NAME_PATTERN = '^[A-Za-z][A-Za-z0-9_]{0,23}$';
 const SIGNAL_RE = new RegExp(SIGNAL_NAME_PATTERN);
@@ -31,31 +29,28 @@ const styleOf = (p) => (VOLTMETER_STYLES.includes(p?.symbolStyle) ? p.symbolStyl
 const clampStep = (v, s) => { const x = Number(v); if (!Number.isFinite(x)) return s.default; return Math.min(s.max, Math.max(s.min, x)); };
 
 /**
- * Effective meaning of the parameters of a voltage meter: {style, grounded, output, named}. `circle` follows `grounded` and `output`
- * (`outputAlways`: the workspace has no `output` parameter and the circle always has its signal pin, as in Fast Sim); `amplifier` is
+ * Effective meaning of the parameters of a voltage meter: {style, grounded, output, named}. `circle` follows `grounded` and `output`; `amplifier` is
  * differential with a signal output; `name` is referred to ground; `signs` is differential; `name` and `signs` have no separate signal
  * pin: the name IS the measured signal.
  */
-export function voltmeterTraits(params = {}, {outputAlways = false} = {}) {
+export function voltmeterTraits(params = {}) {
   const style = styleOf(params);
   if (style === 'amplifier') return {style, grounded: false, output: true, named: false};
   if (style === 'name') return {style, grounded: true, output: false, named: true};
   if (style === 'signs') return {style, grounded: false, output: false, named: true};
-  return {style, grounded: isOn(params.grounded), output: outputAlways || isOn(params.output), named: false};
+  return {style, grounded: isOn(params.grounded), output: isOn(params.output), named: false};
 }
 /**
- * Parameters of a voltage meter that are active (shown, validated) for the current style. `hasOutput`: the workspace has the
- * `output` parameter (EEVL Spice; Fast Sim always has the signal pin). `frame` is never shown (it only keeps legacy documents identical).
+ * Parameters of a voltage meter that are active (shown, validated) for the current style.
  */
-export function voltmeterParamActive(name, params = {}, {hasOutput = true} = {}) {
+export function voltmeterParamActive(name, params = {}) {
   const style = styleOf(params);
   switch (name) {
     case 'symbolStyle': return true;
     case 'grounded': return style === 'circle';
-    case 'output': return hasOutput && style === 'circle';
+    case 'output': return style === 'circle';
     case 'name': return style === 'name' || style === 'signs';
     case 'signHeight': case 'signGap': return style === 'signs';
-    case 'frame': return false;
     default: return true;
   }
 }
@@ -140,9 +135,9 @@ function bboxOf(strokes, texts, pins) {
 }
 
 /**
- * Ports of a voltage meter: [{id, kind:'electrical'|'signal', x, y, side}] (local, multiples of 10). `outputAlways`: see voltmeterTraits.
+ * Ports of a voltage meter: [{id, kind:'electrical'|'signal', x, y, side}] (local, multiples of 10).
  */
-export function voltmeterPorts(params = {}, opts = {}) { return voltmeterSymbol(params, opts).pins; }
+export function voltmeterPorts(params = {}) { return voltmeterSymbol(params).pins; }
 
 /**
  * Drawing of a voltage meter: {pins, strokes, texts, bbox}.
@@ -153,26 +148,13 @@ export function voltmeterPorts(params = {}, opts = {}) { return voltmeterSymbol(
  *    towards the text ('center' = centred on the point), turned with the component by labelAnchor.
  *  - bbox: {x, y, w, h} containing strokes, pins and texts in every orientation.
  *  - body: {w, h} box from the origin with every pin on its edges (automatic layout).
- * Standard frame: + pin at (20, 0). circle: circle centre (20, 30) r 15 (leads of 15 px so the centre and the signal pin are on the grid),
+ * + pin at (20, 0). circle: circle centre (20, 30) r 15 (leads of 15 px so the centre and the signal pin are on the grid),
  * - pin at (20, 60), signal pin at (60, 30); amplifier: inputs (0, 20) and (0, 40), signal pin (80, 30); name: the point (20, 0); signs:
  * points (20, 0) and (20, 2P) with P = the sign height rounded to the grid.
  */
-export function voltmeterSymbol(params = {}, {outputAlways = false} = {}) {
-  const t = voltmeterTraits(params, {outputAlways}), pins = [], strokes = [], texts = [];
-  const frame = METER_FRAMES.includes(params.frame) ? params.frame : 'standard';
-  if (t.style === 'circle' && frame === 'fs-h' && !t.grounded) {
-    // legacy Fast Sim voltmeter: p (0,20) and n (60,20) on a horizontal line through the circle (30,20), the signal pin below (30,40)
-    pins.push(pin('p', 0, 20, 'electrical', 'l'), pin('n', 60, 20, 'electrical', 'r'));
-    strokes.push(path('M0 20H15M45 20H60'), {tag: 'circle', role: 'body', attrs: {cx: 30, cy: 20, r: R, fill: 'none'}}, dot(7, 13, 1.8, 'polarity'));
-    if (t.output) { pins.push(pin('out', 30, 40, 'signal', 'b')); strokes.push(path('M30 35V37'), signalPin(30, 40)); }
-    texts.push(text('V', 30, 20, 14, {role: 'letter'}));
-  } else if (t.style === 'circle' && frame === 'fs-probe' && t.grounded) {
-    // legacy Fast Sim voltage probe: p (0,20), circle (30,20), the signal pin on the right (60,20); the bar under the V marks "to ground"
-    pins.push(pin('p', 0, 20, 'electrical', 'l'));
-    strokes.push(path('M0 20H15'), {tag: 'circle', role: 'body', attrs: {cx: 30, cy: 20, r: R, fill: 'none'}}, path('M24 29H36'), dot(7, 13, 1.8, 'polarity'));
-    if (t.output) { pins.push(pin('out', 60, 20, 'signal', 'r')); strokes.push(path('M45 20H57'), signalPin(60, 20)); }
-    texts.push(text('V', 30, 17, 13, {role: 'letter'}));
-  } else if (t.style === 'circle') {
+export function voltmeterSymbol(params = {}) {
+  const t = voltmeterTraits(params), pins = [], strokes = [], texts = [];
+  if (t.style === 'circle') {
     pins.push(pin('p', 20, 0, 'electrical', 't'));
     strokes.push(path(`M20 0V${30 - R}`), {tag: 'circle', role: 'body', attrs: {cx: 20, cy: 30, r: R, fill: 'none'}}, dot(27, 5, 1.8, 'polarity'));
     if (!t.grounded) { pins.push(pin('n', 20, 60, 'electrical', 'b')); strokes.push(path(`M20 ${30 + R}V60`)); }
@@ -198,15 +180,13 @@ export function voltmeterSymbol(params = {}, {outputAlways = false} = {}) {
     // the three texts start at the column x = 20 + g and grow AWAY from the points (prefer 'right'), so in no orientation they reach the wires
     texts.push(text('+', 20 + g, P - h, 12, {role: 'plus', prefer: 'right'}), text('−', 20 + g, P + h, 12, {role: 'minus', prefer: 'right'}), text(base, 20 + g, P, 13, {sub, italic: true, prefer: 'right', role: 'name', stack: [15, 0]}));
   }
-  return {pins, strokes, texts, bbox: bboxOf(strokes, texts, pins), body: bodyOf(t.style, frame, t, params)};
+  return {pins, strokes, texts, bbox: bboxOf(strokes, texts, pins), body: bodyOf(t.style, params)};
 }
 /**
  * Body box {w, h} from the local origin with EVERY pin on one of its edges (what the automatic layout of Fast Sim requires: pins are entered from
  * outside the box). The drawing may pass it (texts, the circle of a grounded meter); `bbox` is the full drawing.
  */
-function bodyOf(style, frame, t, params) {
-  if (style === 'circle' && frame === 'fs-h' && !t.grounded) return {w: 60, h: 40};
-  if (style === 'circle' && frame === 'fs-probe' && t.grounded) return {w: 60, h: 40};
+function bodyOf(style, params) {
   if (style === 'circle') return {w: 60, h: 60};
   if (style === 'amplifier') return {w: 80, h: 60};
   if (style === 'name') return {w: 40, h: 20};

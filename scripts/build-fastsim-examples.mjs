@@ -32,11 +32,9 @@ class Diagram {
   /** place(id, type, x, y, {rot, mirror, params}) -> component. Missing params take the descriptor defaults. */
   place(id, type, x, y, { rot = 0, mirror = false, params = {} } = {}) {
     const d = registry.getType(type);
-    // params null: written with no parameters, as files saved before they existed (the voltmeters: fromJSON gives them the old horizontal frame, see fastsim.js)
-    if (params === null) { const c = { id, type, domainId: d.domainId, position: { x, y }, rotation: rot, mirror, params: {} }; if (this.byId.has(id)) throw new Error(`id duplicado ${id}`); this.comps.push(c); this.byId.set(id, c); return c; }
     const full = Object.fromEntries(Object.entries(d.params ?? {}).map(([k, s]) => [k, s.default]));
     for (const k of Object.keys(params)) if (!(k in full)) throw new Error(`${id}: parâmetro desconhecido ${k} em ${type}`);
-    const c = { id, type, domainId: d.domainId, position: { x, y }, rotation: rot, mirror, params: { ...full, ...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, d.params[k].type === 'integer' ? Number(v) : String(v)])) } };   // integer params (port counts) stay numbers, the rest is text
+    const c = { id, type, domainId: d.domainId, position: { x, y }, rotation: rot, mirror, params: { ...full, ...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, d.params[k].type === 'integer' ? Number(v) : d.params[k].type === 'boolean' ? Boolean(v) : String(v)])) } };   // integer params (port counts) stay numbers, booleans (voltmeter) booleans, the rest is text
     if (this.byId.has(id)) throw new Error(`id duplicado ${id}`);
     this.comps.push(c); this.byId.set(id, c);
     return c;
@@ -307,7 +305,7 @@ function buildInverterMotor() {
     dg.place(`R${i + 1}`, 'resistor', XQ + 410, y + 80, { params: { R: 'Rf' } });
     dg.place(`PWM${i + 1}`, 'pwm', XP, y + 10, { params: { deadTime: '1e-6' } });
   });
-  dg.place('VM1', 'voltmeter', XQ + 200, 440, { params: null });
+  dg.place('VM1', 'voltmeter', XQ + 200, 440, { params: { grounded: false } });   // differential, no output: read as VM1
   dg.place('M1', 'induction_motor', 1350, 570, { params: { Rs: 'Rs', Rr: 'Rr', Ls: 'Lls', Lr: 'Llr', Lm: 'Lm', p: 'np', J: 'J', B: 'Bm' } });
 
   /* thermal (bottom) */
@@ -352,7 +350,7 @@ function buildInverterMotor() {
     L(`PWM${i + 1}.m`, 'from', 'm' + ph, -30, -20);
     L(`PWM${i + 1}.c`, 'from', 'car', -30, 30);
   });
-  L('VM1.p', 'net_label', 'Va', -20, 0, { mirror: true }); L('VM1.n', 'net_label', 'Vb', 20, 0);
+  L('VM1.p', 'net_label', 'Va', 20, -20); L('VM1.n', 'net_label', 'Vb', 20, 20);
   L('CAR1.y', 'goto', 'car', 20, 0);
   const hs = dg.place('TL_hs', 'label', 880, 1130, { params: { name: 'Tcase' } });
   N('HS1.p', 'TSN1.p', `${hs.id}.p`); N('TSN1.T', 'PRB5.u');
@@ -481,9 +479,9 @@ function buildBuck() {
   dg.place('V1', 'vdc', 100, 200, { rot: 90, params: { V: 'Vdc' } });
   dg.place('GND1', 'ground', 60, 340);
   dg.place('X1', 'sub.buck_stage', 400, 200);
-  dg.place('VM1', 'voltmeter', 620, 300, { params: null });
+  dg.place('VM1', 'voltmeter', 620, 300, { params: { grounded: false, output: true } });   // differential, its signal output v feeds the label vo
   dg.place('GND2', 'ground', 660, 420);
-  dg.place('PRB1', 'probe', 860, 300, { params: { name: 'vo' } });
+  dg.place('PRB1', 'probe', 960, 300, { params: { name: 'vo' } });
   dg.place('PRB2', 'probe', 620, 180, { params: { name: 'iL' } });
   dg.place('CAR1', 'carrier', 60, 520, { params: { f: 'fsw', min: '0', max: '1', phase: '0' } });
   dg.place('PWM1', 'pwm', 360, 520, { params: { deadTime: '0' } });
@@ -494,7 +492,7 @@ function buildBuck() {
   const N = (...p) => dg.net(...p);
   N('V1.p', 'X1.vin'); N('V1.n', 'GND1.p', 'X1.gnd');
   N('X1.vout', 'VM1.p'); N('VM1.n', 'GND2.p'); N('X1.iL', 'PRB2.u');
-  L('VM1.v', 'goto', 'vo', 0, 30); L('PRB1.u', 'from', 'vo', -70, 0); L('SCR1.u1', 'from', 'vo', -70, -20);
+  L('VM1.v', 'goto', 'vo', 20, 0); L('PRB1.u', 'from', 'vo', -70, 0); L('SCR1.u1', 'from', 'vo', -70, -20);
   N('K1.y', 'SCR1.u2');
   L('SCR1.y1', 'goto', 'duty', 60, -20); L('PWM1.m', 'from', 'duty', -70, -20);
   L('PRB3.u', 'from', 'duty', -70, 0); N('SCR1.y2', 'PRB4.u');

@@ -165,7 +165,7 @@ era o que `mux`, `demux` e `script` desenhavam). A conexão de submodelo é um s
 | `diode_curve` | e: `a`,`k` | `Is`, `n`, `Vt`, `range`, `segments`, `gmin` (Shockley amostrado em PWL) |
 | `sat_inductor` | e: `p`,`n` | `mode` (`simple`\|`table`\|`fn`), `Lunsat`, `Lsat`, `Isat`; `i`, `lambda` (tabela (i, λ)); `fn`, `range`, `n`; `i0`, `rpar` |
 | `nl_capacitor` | e: `p`,`n` | `mode` (`table`\|`fn`), `v`, `q` (tabela (v, q)), `fn`, `range`, `n`, `v0`, `rser` |
-| `voltmeter` | e: `p`,`n`; out: `v` | — (desenho: `name`, `symbolStyle`, `signHeight`, `signGap`, `frame`, ignorados pelo motor) |
+| `voltmeter` | e: `p`,`n`; out: `v` | — (desenho: `name`, `symbolStyle`, `signHeight`, `signGap`, `output`, ignorados pelo motor) |
 | `vprobe` | e: `p`; out: `v` | — (tensão `p`–terra; mesmos parâmetros de desenho) |
 
 No editor os dois são **um** componente, `voltmeter`, com `symbolStyle` (círculo, amplificador, nome, sinais) e `grounded`
@@ -176,10 +176,11 @@ saída é uma tensão de nó); sem saída a leitura continua registrada como `<i
 como rótulo remoto. A leitura é registrada com o `name` e publicada sob ele: todo rótulo (`label`) com esse nome recebe o sinal
 (`toNetlist` dá à rede desses rótulos o nome do medidor; `attachNamedMeters` em `model.js`). No texto a rede tem o próprio nome
 (`VM1 = vprobe(p=n2, v=vmid, name='vmid', symbolStyle='name')`, `u=vmid` no consumidor; numa netlist o `v=` pode ser omitido) e o
-diagrama gerado do texto põe nos consumidores rótulos com esse nome. São erro: dois voltímetros com o mesmo nome; nome igual ao id de
-um componente; o nome num rótulo de rede física ou de rede que já tem produtor de sinal; `v` de um medidor com nome ligado a outra rede.
-O antigo `vprobe` do editor é alias (`grounded=true`, quadro `fs-probe`); um voltímetro salvo sem parâmetros abre no quadro horizontal
-antigo (`fs-h`) e, como tinha o pino `v`, com a saída ligada (`legacyDefault`).
+diagrama gerado do texto põe nos consumidores rótulos com esse nome. São erro, comparando nomes sem distinguir maiúsculas/minúsculas
+(como o Inspetor): dois voltímetros com o mesmo nome; nome igual ao id de um componente; rótulo ou rede cujo nome difere do sinal só em
+maiúsculas; o nome num rótulo de rede física ou de rede que já tem produtor de sinal; `v` de um medidor com nome ligado a outra rede.
+No texto, um `circle` com saída ligada e nada em `v` grava `output=1`, para que a ida e volta texto → diagrama preserve o pino. Não há
+mais o tipo `vprobe` no editor nem os quadros antigos do voltímetro: `vprobe` é só o sensor canônico do motor (texto, sondas de fio).
 | `ammeter` | e: `p`,`n`; out: `i` | — |
 | `mosfet` | e: `d`,`s`; in: `g`; th: `j` (opcional) | `Ron`, `Roff`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j`, `Tj0` (como o `igbt`, com `Vce0 = 0` e `rce = Ron`; mesmos `alphaR`, `kVce0`, `kVf`, `alphaE`, `Tref`) |
 | `thyristor` | e: `a`,`k`; in: `g` | `Ron`, `Roff`, `Vf`, `Ih` (corrente de manutenção) |

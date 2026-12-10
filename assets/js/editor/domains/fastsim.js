@@ -9,7 +9,7 @@
 // survive only as package aliases (FASTSIM_ALIASES) that fromJSON migrates to the base type with the matching params, so old files still open.
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
 import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1.183';
-import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, METER_FRAMES, SIGN_HEIGHT, SIGN_GAP, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams} from '../meter-symbols.js?v=1.1.183';
+import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams} from '../meter-symbols.js?v=1.1.183';
 export const FASTSIM_DOMAIN_ID = 'fastsim';
 export const SIGNAL_DOMAIN = 'signal';
 export const DOMAINS = Object.freeze({e: 'electrical', m: 'mechanical', th: 'thermal', in: SIGNAL_DOMAIN, out: SIGNAL_DOMAIN, any: 'any'});
@@ -80,26 +80,22 @@ def('sat_inductor', {prefix: 'LS', cat: 'nonlinear', ports: E2(), params: {mode:
   i: num('[-10 -5 5 10]', 'A'), lambda: num('[-0.055 -0.05 0.05 0.055]', 'Wb'), fn: txt('lambda_i'), range: txt('[-10 10]'), n: txt('32'), i0: num('0', 'A'), rpar: num('0', 'Ω')}, val: ['Lunsat', 'H']});
 def('nl_capacitor', {prefix: 'CN', cat: 'nonlinear', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-10 -5 5 10]', 'V'), q: num('[-7.5e-6 -5e-6 5e-6 7.5e-6]', 'C'), fn: txt('q_v'), range: txt('[-10 10]'), n: txt('32'), v0: num('0', 'V'), rser: num('0', 'Ω')}, val: ['mode', '']});
 // ---- voltmeter: the shared meter of EEVL Spice and Fast Sim (editor/meter-symbols.js). Fast Sim keeps its signal pin id `v` (the shared `out`): a real
-// SIGNAL (in EEVL Spice the output is a voltage node). The circle has it when `output` is on (default off; files saved before the option had the pin, so
-// their legacy value is on); the amplifier always has it; `name` / `signs` have no pin: the meter publishes its reading under `name`, and every net
-// label with that name receives it (a remote connection, model.js attachNamedMeters). `frame` (hidden) keeps the pins of documents saved before the shared meter: a voltmeter without the
-// field is the old horizontal one (`fs-h`: p, n on a line, v below), the old `vprobe` (now an alias) the probe (`fs-probe`: p left, v right); new ones use
-// the standard frame. Layout parameters are drawing only: normalizeComponent maps the editor voltmeter to the canonical `voltmeter` / `vprobe` of the engine.
-const METER_LAYOUT = ['symbolStyle', 'grounded', 'output', 'name', 'signHeight', 'signGap', 'frame'];
+// SIGNAL (in EEVL Spice the output is a voltage node). The circle has it when `output` is on (default off); the amplifier always has it; `name` / `signs`
+// have no pin: the meter publishes its reading under `name`, and every net label with that name receives it (a remote connection, model.js
+// attachNamedMeters). Layout parameters are drawing only: normalizeComponent maps the editor voltmeter to the canonical `voltmeter` / `vprobe` of the engine.
+const METER_LAYOUT = ['symbolStyle', 'grounded', 'output', 'name', 'signHeight', 'signGap'];
 const meterLayout = (p0) => {
-  const p = {grounded: false, output: true, frame: 'fs-h', ...p0};   // a missing field reads as in files saved before it existed (legacyDefault), as fromJSON fills it
-  const geo = voltmeterSymbol(p);
+  const geo = voltmeterSymbol({grounded: true, output: false, ...p0});
   const ports = geo.pins.map((q) => q.kind === 'signal' ? port('out', 'v', q.x, q.y) : port('e', q.id, q.x, q.y));
   return {W: geo.body.w, H: geo.body.h, ports, geo};   // W x H: the body box with every pin on its edges (auto-layout); the drawing's box is geo.bbox
 };
 const METER_PARAMS = {
   symbolStyle: {type: 'enum', options: VOLTMETER_STYLES, default: VOLTMETER_STYLES[0], since: true},
-  grounded: {type: 'boolean', default: true, legacyDefault: false, since: true, when: {symbolStyle: VOLTMETER_PARAM_STYLES.grounded}},
-  output: {type: 'boolean', default: false, legacyDefault: true, since: true, when: {symbolStyle: VOLTMETER_PARAM_STYLES.output}},
+  grounded: {type: 'boolean', default: true, since: true, when: {symbolStyle: VOLTMETER_PARAM_STYLES.grounded}},
+  output: {type: 'boolean', default: false, since: true, when: {symbolStyle: VOLTMETER_PARAM_STYLES.output}},
   name: {type: 'string', default: '', since: true, unique: true, when: {symbolStyle: VOLTMETER_PARAM_STYLES.name}},
   signHeight: {type: 'number', unit: 'px', min: SIGN_HEIGHT.min, max: SIGN_HEIGHT.max, step: SIGN_HEIGHT.step, default: SIGN_HEIGHT.default, since: true, when: {symbolStyle: VOLTMETER_PARAM_STYLES.signHeight}},
   signGap: {type: 'number', unit: 'px', min: SIGN_GAP.min, max: SIGN_GAP.max, step: SIGN_GAP.step, default: SIGN_GAP.default, since: true, when: {symbolStyle: VOLTMETER_PARAM_STYLES.signGap}},
-  frame: {type: 'enum', options: METER_FRAMES, default: 'standard', legacyDefault: 'fs-h', since: true, hidden: true},
 };
 {
   const first = meterLayout(Object.fromEntries(Object.entries(METER_PARAMS).map(([k, v]) => [k, v.default])));   // ports of a new voltmeter (palette)
@@ -273,9 +269,6 @@ const COUNT_ALIASES = {
 export const FASTSIM_ALIASES = Object.freeze({
   ...COUNT_ALIASES, ...PORT_ALIASES,
 });
-/** The former editor type `vprobe` (voltage to ground) is the shared voltmeter, grounded, in its old probe frame (same pins p and v). */
-const METER_ALIASES = {vprobe: {type: 'voltmeter', params: {symbolStyle: 'circle', grounded: true, frame: 'fs-probe'}}};   // `output` missing -> legacy on
-
 /**
  * Engine form of an editor voltmeter: grounded (circle grounded, `name`) -> canonical `vprobe` (p, v), differential -> canonical `voltmeter` (p, n, v).
  * The drawing parameters stay in `params` as text-free presentation data (ignored by the engine, STRING_PARAMS); `grounded` is the type itself.
@@ -285,7 +278,9 @@ function meterToCanonical(c) {
   const p = c.params ?? {};
   if (c.type !== 'voltmeter' || !('symbolStyle' in p)) return {...c};
   const t = voltmeterTraits(p), params = {...p};
-  delete params.grounded; delete params.output;   // the type says grounded; the output is whether `v` is connected
+  delete params.grounded; delete params.output;   // the type says grounded; the output is whether `v` is connected ...
+  // ... except a circle whose output is on: `output=1` keeps the pin when nothing is connected to v (toNetlist drops it when v is)
+  if (t.style === 'circle' && t.output) params.output = 1;
   if (!t.named) delete params.name;
   if (t.style !== 'signs') { delete params.signHeight; delete params.signGap; }
   return {...c, type: t.grounded ? 'vprobe' : 'voltmeter', params};
@@ -296,17 +291,16 @@ export function normalizeComponent(c) {
   return alias ? {...c, type: alias.type, params: {...c.params, ...(alias.params ?? {})}} : meterToCanonical(c);
 }
 /**
- * Canonical voltmeter / vprobe (netlist, text model) -> editor voltmeter params: the layout parameters it carries, or the legacy frame of its type
- * (the drawing of models written before the shared meter). Other types: null.
+ * Canonical voltmeter / vprobe (netlist, text model) -> editor voltmeter params: the layout parameters it carries (a plain circle by default). Other types: null.
  */
 export function canonicalMeterParams(type, params = {}) {
   if (type !== 'voltmeter' && type !== 'vprobe') return null;
-  const grounded = type === 'vprobe', out = {symbolStyle: 'circle', grounded, frame: grounded ? 'fs-probe' : 'fs-h'};
+  const grounded = type === 'vprobe', out = {symbolStyle: 'circle', grounded};
   for (const k of METER_LAYOUT) if (params[k] !== undefined && params[k] !== '') out[k] = params[k];
   const style = VOLTMETER_STYLES.includes(out.symbolStyle) ? out.symbolStyle : 'circle', t = voltmeterTraits({...out, symbolStyle: style});
   if (t.grounded !== grounded) out.symbolStyle = 'circle';   // a style that does not fit the engine type (e.g. signs on a vprobe): plain circle
   out.grounded = grounded;
-  if (out.output === undefined) out.output = true;   // the caller (netlist-diagram.js) sets it from whether `v` is connected
+  out.output = out.output === true || Number(out.output) === 1;   // the caller (netlist-diagram.js) also turns it on when `v` is connected
   return out;
 }
 /** Editor document -> same document with every component in canonical form (used for the simulation payload). */
@@ -360,19 +354,20 @@ function adaptToConnection({component: c, portId, otherPort: q, state}) {
 /**
  * Engine (canonical, FAST-SIM.md section 4) descriptors of the two voltage sensors, which are ONE editor type (`voltmeter`): `voltmeter` (p, n, v) and `vprobe` (p, v).
  * Their extra parameters are presentation only (the editor drawing, kept by text models): `name` (signal name of the `name` / `signs` styles, also
- * recorded as a signal name), `symbolStyle`, `frame`, `signHeight`, `signGap`. Defaults = the drawing of models written before the shared meter.
+ * recorded as a signal name), `symbolStyle`, `signHeight`, `signGap`, `output` (1: a circle keeps its output pin with nothing connected to v; written
+ * only then). Pin positions = the standard circle of the editor voltmeter (only ids and directions matter to the engine).
  */
-const canonicalMeter = (type, ports, frame) => Object.freeze({prefix: type === 'vprobe' ? 'VP' : 'VM', label: type, ports: Object.freeze(ports),
-  params: Object.freeze({name: txt(''), symbolStyle: txt('circle'), frame: txt(frame), signHeight: num(String(SIGN_HEIGHT.default), 'px'), signGap: num(String(SIGN_GAP.default), 'px')})});
+const canonicalMeter = (type, ports) => Object.freeze({prefix: type === 'vprobe' ? 'VP' : 'VM', label: type, ports: Object.freeze(ports),
+  params: Object.freeze({name: txt(''), symbolStyle: txt('circle'), signHeight: num(String(SIGN_HEIGHT.default), 'px'), signGap: num(String(SIGN_GAP.default), 'px'), output: num('0', '')})});
 const CANONICAL_METERS = Object.freeze({
-  voltmeter: canonicalMeter('voltmeter', [port('e', 'p', 0, 20), port('e', 'n', 60, 20), port('out', 'v', 30, 40)], 'fs-h'),
-  vprobe: canonicalMeter('vprobe', [port('e', 'p', 0, 20), port('out', 'v', 60, 20)], 'fs-probe'),
+  voltmeter: canonicalMeter('voltmeter', [port('e', 'p', 20, 0), port('e', 'n', 20, 60), port('out', 'v', 60, 30)]),
+  vprobe: canonicalMeter('vprobe', [port('e', 'p', 20, 0), port('out', 'v', 60, 30)]),
 });
 export const fastsimDomain = Object.freeze({
   id: FASTSIM_DOMAIN_ID, adaptToConnection,
   types: Object.freeze({...Object.fromEntries(Object.entries(SPECS).map(([t, s]) => [t, descriptor(t, s)])),
     drawing: canvasDrawingDescriptor, note: canvasNoteDescriptor}),
-  aliases: Object.freeze(Object.fromEntries(Object.entries({...COUNT_ALIASES, ...LABEL_ALIASES, ...PORT_ALIASES, ...METER_ALIASES}).map(([t, a]) => [t, Object.freeze({type: a.type, params: Object.freeze({...(a.params ?? {})}), ...(a.portMap ? {portMap: a.portMap} : {})})]))),
+  aliases: Object.freeze(Object.fromEntries(Object.entries({...COUNT_ALIASES, ...LABEL_ALIASES, ...PORT_ALIASES}).map(([t, a]) => [t, Object.freeze({type: a.type, params: Object.freeze({...(a.params ?? {})}), ...(a.portMap ? {portMap: a.portMap} : {})})]))),
 });
 /** Types of the engine and of the text models: the editor types, with the canonical voltage sensors in place of the editor voltmeter (see CANONICAL_METERS). */
 export const FASTSIM_MODEL_TYPES = Object.freeze({...fastsimDomain.types, ...CANONICAL_METERS});

@@ -35,7 +35,7 @@ export const PLACE_RADIUS = 300;
 
 // coupled form of the transformer shows the mutual inductance of windings 1 and 2 (m = k sqrt(L1 L2)); it is not part of the netlist, so it is rebuilt from the cards
 const mutual = (k, l1, l2) => Math.min(1e3, Math.max(1e-15, +(k * Math.sqrt(l1 * l2)).toPrecision(12)));
-const KIND_TYPES = ['vgnd', 'voltmeter', 'vprobe', 'ammeter', 'vcvs', 'cinductor'];
+const KIND_TYPES = ['vgnd', 'voltmeter', 'ammeter', 'vcvs', 'cinductor'];
 const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', G: 'vccs', F: 'cccs', H: 'ccvs', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor', K: 'transformer', S: 'switch'};
 const MOS_TYPE = {NMOS: 'n_channel_e_mosfet_transistor', PMOS: 'p_channel_e_mosfet_transistor'};
 const BJT_TYPE = {NPN: 'npn_bipolar_transistor', PNP: 'pnp_bipolar_transistor'};
@@ -67,7 +67,7 @@ const PROBE_KEYS = [['v', 'measureV'], ['i', 'measureI'], ['p', 'showPolarity']]
 /**
  * Options of a voltmeter in its `* @kind <id> voltmeter` line (what the R / E cards cannot say); defaults are omitted: ` style=<s>` (not circle),
  * ` grounded=0` (differential circle), ` output=1` (circle with signal output), ` name=<signal>` (name / signs), ` sh=<h> sg=<g>` (signs layout,
- * when not 14 / 10). The old word `vprobe` is still read (grounded circle), never written.
+ * when not 14 / 10).
  */
 function voltmeterKindText(p) {
   const t = voltmeterTraits(p), parts = [];
@@ -79,17 +79,16 @@ function voltmeterKindText(p) {
   return parts.map((x) => ' ' + x).join('');
 }
 /**
- * Voltmeter options of a `* @kind` line ({style?, grounded?, output?, name?, sh?, sg?} as text) -> parameters, or {error}. `vprobe` (old texts) = grounded
- * circle. A circle without `grounded=` (texts written before the option) is resolved from its card: grounded when its second node is 0 (see meterOfCard).
+ * Voltmeter options of a `* @kind` line ({style?, grounded?, output?, name?, sh?, sg?} as text) -> parameters, or {error}. Unstated options take
+ * the defaults (a grounded circle without output).
  */
-function voltmeterKindParams(type, kv) {
-  if (type === 'vprobe') return {symbolStyle: 'circle', grounded: true};
+function voltmeterKindParams(kv) {
   const style = kv.style ?? 'circle';
   if (!VOLTMETER_STYLES.includes(style)) return {error: `style must be ${VOLTMETER_STYLES.join('|')}`};
   const flag = (k) => (kv[k] === undefined ? undefined : kv[k] === '1' ? true : kv[k] === '0' ? false : null);
   const grounded = flag('grounded'), output = flag('output');
   if (grounded === null || output === null) return {error: 'grounded / output must be 0 or 1'};
-  const params = {symbolStyle: style, ...(grounded !== undefined ? {grounded} : {})};
+  const params = {symbolStyle: style, grounded: grounded ?? true};
   if (output !== undefined) params.output = output;
   if (style === 'name' || style === 'signs') {
     if (!isSignalName(kv.name)) return {error: 'name=<signal> (an identifier) is required for this style'};
@@ -418,7 +417,7 @@ function parseDirectives(dirs, D, reg) {
       case 'kind': {   // `* @kind <id> <type> [style=circle]`: a V / R card that is really a grounded source or a meter
         L.present = true;
         const kv = Object.fromEntries(args.slice(2).map((a) => a.split('=')));
-        const meter = args[1] === 'voltmeter' || args[1] === 'vprobe', vm = meter ? voltmeterKindParams(args[1], kv) : null;
+        const meter = args[1] === 'voltmeter', vm = meter ? voltmeterKindParams(kv) : null;
         if (vm?.error) D(line, 'warning', 'bad-layout', `@kind ${args[0]} voltmeter: ${vm.error}.`);
         else if (args.length < 2 || !KIND_TYPES.includes(args[1]) || (!meter && kv.style !== undefined && !VGND_STYLES.includes(kv.style))) D(line, 'warning', 'bad-layout', `@kind: expected <id> ${KIND_TYPES.join('|')} [style=${VGND_STYLES.join('|')}].`);
         else L.kinds.set(lc(args[0]), meter ? {type: 'voltmeter', meter: vm.params, line} : {type: args[1], style: kv.style, line});
@@ -685,8 +684,6 @@ const jsonSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /* ---------------- user node names (keepNodeNames) ---------------- */
 
-/** The voltmeter params of a `@kind` for a card: an unstated `grounded` follows the card (second node 0 and first not 0 -> grounded). */
-const meterOfCard = (meter, rec) => (meter.grounded !== undefined ? meter : {...meter, grounded: rec.nodes[1] === '0' && rec.nodes[0] !== '0'});
 /** Why a V / R card cannot become the `@kind` type (null when it can). */
 function kindConflict(rec, kd, letter, to, head) {
   if (letter !== to.netlist.letter) return `the card letter is ${letter}, not ${to.netlist.letter}`;
@@ -987,7 +984,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     } catch (e) { if (!e.code) throw e; err(e.code, e.message, e.token); continue; }
     rec.params = params; rec.nodes = nodes.map((n) => (n === '0' ? '0' : lc(n)));
     rec.spelling = nodes;
-    const kd0 = L.kinds.get(lc(head)), kd = kd0?.meter ? {...kd0, meter: meterOfCard(kd0.meter, rec)} : kd0;
+    const kd = L.kinds.get(lc(head));
     if (kd) {
       const to = getDescriptor(kd.type), why = kindConflict(rec, kd, letter, to, head);
       if (why) D(kd.line, 'warning', 'bad-layout', `@kind ${head}: ${why}; the card stays a plain ${rec.type}.`);
@@ -1368,8 +1365,6 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   /* ---- candidate geometry: text (when the text has layout) or the previous document ---- */
   const idMap = (id) => renames.get(id) ?? id;
   const canon = new Map(W.comps.map((c) => [lc(c.id), c.id]));
-  // ports renamed after files existed (voltmeter plus / minus -> p / n): a wire end written with the old id lands on the new one
-  const renamedPort = (id, pid) => { const c = W.comps.find((x) => x.id === id), r = c && reg.getType(c.type).renamedPorts; return r?.[pid] ?? pid; };
   const portExists = (id, pid) => { const c = W.comps.find((x) => x.id === id); return c && componentPorts(reg, c).some((q) => q.id === pid); };
   const useText = L.present;
   const srcJ = useText ? L.junctions.map((j) => ({id: j.id, position: j.position, line: j.line})) : (prev?.junctions ?? []).map((j) => ({id: j.id, position: {...j.position}}));
@@ -1381,7 +1376,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   const ends = (s) => {
     if (s === '-') return {point: true};
     const m = /^(.+)\.([A-Za-z][A-Za-z0-9_]*)$/.exec(s);
-    if (m) { const id = canon.get(lc(m[1])), pid = id ? renamedPort(id, m[2]) : m[2]; return id && portExists(id, pid) ? {componentId: id, portId: pid} : null; }
+    if (m) { const id = canon.get(lc(m[1])); return id && portExists(id, m[2]) ? {componentId: id, portId: m[2]} : null; }
     return W.junctions.some((j) => j.id === s) ? {junctionId: s} : null;
   };
   const srcW = useText ? L.wires.map((w) => ({id: w.id, from: ends(w.from), to: ends(w.to), pts: w.pts, line: w.line, stale: false}))

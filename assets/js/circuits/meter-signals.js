@@ -4,7 +4,7 @@
 // A meter is an ordinary SPICE card (ammeter = `VAM.. a b DC 0`, voltmeters = a 1 TOhm resistor), so the solver needs nothing special:
 // a voltmeter reads V(plus) - V(minus) (minus = ground for the probe), the ammeter reads the branch current of its 0 V source, positive
 // when the current enters the + terminal and leaves through -.
-export const METER_KIND = Object.freeze({voltmeter: 'volt', vprobe: 'volt', ammeter: 'amp'});
+export const METER_KIND = Object.freeze({voltmeter: 'volt', ammeter: 'amp'});
 /** Signal name of a named voltmeter (symbol styles `name` / `signs`): the figures label its series with it instead of the id. */
 const signalOf = (c) => (c.type === 'voltmeter' && ['name', 'signs'].includes(c.params?.symbolStyle) && c.params?.name ? String(c.params.name) : null);
 const key = (m) => m.signal ?? m.id;

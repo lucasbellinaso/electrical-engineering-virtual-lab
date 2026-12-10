@@ -606,7 +606,14 @@
         },
         "rotation": 0,
         "mirror": false,
-        "params": {}
+        "params": {
+          "symbolStyle": "circle",
+          "grounded": false,
+          "output": false,
+          "name": "",
+          "signHeight": 14,
+          "signGap": 10
+        }
       },
       {
         "id": "M1",
@@ -1261,11 +1268,11 @@
         "type": "label",
         "domainId": "fastsim",
         "position": {
-          "x": 860,
-          "y": 450
+          "x": 920,
+          "y": 410
         },
         "rotation": 0,
-        "mirror": true,
+        "mirror": false,
         "params": {
           "name": "Va"
         }
@@ -1275,8 +1282,8 @@
         "type": "label",
         "domainId": "fastsim",
         "position": {
-          "x": 960,
-          "y": 450
+          "x": 920,
+          "y": 510
         },
         "rotation": 0,
         "mirror": false,
@@ -2368,7 +2375,12 @@
           "componentId": "NL26",
           "portId": "p"
         },
-        "vertices": []
+        "vertices": [
+          {
+            "x": 900,
+            "y": 420
+          }
+        ]
       },
       {
         "id": "W63",
@@ -2380,7 +2392,12 @@
           "componentId": "NL27",
           "portId": "p"
         },
-        "vertices": []
+        "vertices": [
+          {
+            "x": 900,
+            "y": 520
+          }
+        ]
       },
       {
         "id": "W64",

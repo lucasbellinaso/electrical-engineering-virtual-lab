@@ -17,7 +17,7 @@ export const isGroundType = (t) => Object.values(GROUND_TYPES).includes(t);
 /**
  * Canonical netlist component (`port` + portKind) -> editor component description.
  * The engine's voltage sensors (voltmeter / vprobe) are one editor type, `voltmeter` (canonicalMeterParams): the circle has its output when `v` is connected
- * or when it keeps an old frame (fs-h / fs-probe, drawn with the pin v);
+ * or when it says `output=1` (the pin kept with nothing connected);
  * a named style has no signal pin, its `v` net (= its name) is drawn with net labels of that name; a `v` on another net keeps the circle.
  */
 const toEditorComponent = (c) => {
@@ -28,7 +28,8 @@ const toEditorComponent = (c) => {
     // a named meter has no pin: its signal net (named after it) is reached through labels with the name (buildDiagram: namedNets)
     if (named && ports.v !== undefined && ports.v === meter.name) delete ports.v;
     else if (named && ports.v !== undefined) meter.symbolStyle = 'circle';
-    meter.output = ports.v !== undefined || meter.frame === 'fs-h' || meter.frame === 'fs-probe';   // the old frames always had the pin v (legacy output on)
+    // output: v connected, or `output=1` (pin kept with nothing on v)
+    meter.output = meter.symbolStyle === 'circle' && (ports.v !== undefined || meter.output);
     return { id: c.id, type: 'voltmeter', params: meter, ports };
   }
   return { id: c.id, type: c.type, params: c.params ?? {}, ports: c.ports ?? {} };

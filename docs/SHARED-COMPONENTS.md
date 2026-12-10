@@ -360,8 +360,8 @@ como observador; o adaptador deve usar semântica de probe/medição.
 
 Um único componente `voltmeter` nos dois simuladores, com o desenho escolhido no Inspetor
 pelo parâmetro `symbolStyle` (rótulo "Tipo"). Geometria pura em
-`assets/js/editor/meter-symbols.js` (sem DOM, domínio ou motor: `voltmeterSymbol(params,
-{outputAlways})` → `{pins, strokes, texts, bbox, body}`), nós SVG em
+`assets/js/editor/meter-symbols.js` (sem DOM, domínio ou motor: `voltmeterSymbol(params)`
+→ `{pins, strokes, texts, bbox, body}`), nós SVG em
 `assets/js/editor/view/meter-render.js` e texto em pé em `assets/js/editor/upright-text.js`
 (`uprightTransform`, `uprightMatrix`, `labelAnchor`; as cópias que havia em `analog-view.js`
 e `fastsim-view.js` foram removidas). Testes: `tests/meter-symbols.test.mjs`.
@@ -402,19 +402,17 @@ e `fastsim-view.js` foram removidas). Testes: `tests/meter-symbols.test.mjs`.
   sinal é o próprio nome (deve diferir dos rótulos de rede e dos outros sinais). As figuras
   identificam a série de um voltímetro com nome pelo nome. O layout guarda sempre
   `* @kind <id> voltmeter [style=..] [grounded=0] [output=1] [name=..] [sh=.. sg=..]`, omitindo
-  os padrões (circle, em relação à terra, sem saída); `vprobe` não é mais escrito. Textos
-  antigos com `* @kind <id> vprobe` (ou designador `RVP…`) continuam abrindo, e um
-  `* @kind <id> voltmeter` antigo, sem `grounded=`, segue o cartão (`p 0` → em relação à terra;
-  dois nós → diferencial).
+  os padrões (circle, em relação à terra, sem saída). O designador é `RVM…`.
 - **Fast Sim:** o pino de sinal mantém o id `v`. A saída do `circle` é opcional (`output`,
   padrão não, como no Spice); o `amplifier` tem sempre saída. Diferença de semântica: no Spice
   a saída é uma TENSÃO (um nó); no Fast Sim é um SINAL (porta de saída de sinal). Para o motor,
   o voltímetro do editor vira o sensor canônico `vprobe` (em relação à terra) ou `voltmeter`
   (diferencial); a leitura é registrada pelo id (ou pelo nome) mesmo sem saída. Os demais
-  parâmetros são só de desenho (o motor os ignora; o modelo em texto os preserva). O texto não
-  grava `output`: ao gerar o diagrama a partir do texto, o `circle` tem saída se `v` estiver
-  ligado ou se mantiver um quadro antigo (`fs-h`, `fs-probe`); um `circle` novo com saída
-  ligada mas sem nada ligado em `v` volta sem o pino (limitação conhecida).
+  parâmetros são só de desenho (o motor os ignora; o modelo em texto os preserva). No texto, o
+  `circle` com saída ligada e nada conectado em `v` grava `output=1` (com `v` ligado a ligação
+  já diz que há saída, e `output` não é gravado); ao gerar o diagrama a partir do texto, o
+  `circle` tem saída se `v` estiver ligado ou se o texto disser `output=1`, de modo que a ida e
+  volta preserva o pino.
 - **Fast Sim, voltímetro com nome** (`name`, `signs`): não tem pino de sinal; age como um
   rótulo remoto. O sinal medido é publicado sob o nome e todo rótulo (`label`) com esse nome
   o recebe (`toNetlist` dá à rede desses rótulos o nome do medidor e liga `v` a ela;
@@ -422,15 +420,17 @@ e `fastsim-view.js` foram removidas). Testes: `tests/meter-symbols.test.mjs`.
   próprio nome (`VM1 = vprobe(p=n2, v=vmid, name='vmid', …)`, `u=vmid` no consumidor; numa
   netlist o `v=` pode ser omitido), e ao gerar o diagrama a partir do texto os consumidores
   recebem rótulos com exatamente esse nome (`autoLayout` com `options.namedNets`). Colisões
-  são erro claro: dois voltímetros com o mesmo nome; nome igual ao id de um componente;
+  são erro claro, e os nomes são comparados sem distinguir maiúsculas/minúsculas, como no
+  Inspetor: dois voltímetros com o mesmo nome (`vmid` e `VMid` colidem); nome igual ao id de
+  um componente (`r3` e `R3`); rótulo ou rede cujo nome difere do sinal só em maiúsculas;
   rótulo com o nome numa rede física; rótulo com o nome numa rede que já tem produtor de
   sinal; `v` de um medidor com nome ligado a outra rede.
-- **Documentos antigos:** `vprobe` é alias de `voltmeter` com `grounded=true` (fora da paleta);
-  no Spice as portas `plus`/`minus` viram `p`/`n` ao abrir, sem mudar posições; um voltímetro
-  salvo antes do campo `grounded` é diferencial (`legacyDefault`). No Fast Sim o parâmetro
-  oculto `frame` mantém os pinos dos desenhos antigos (`fs-h`: voltímetro horizontal; `fs-probe`:
-  ponta de prova); voltímetros novos usam o quadro padrão. Um voltímetro salvo
-  antes de `output` tinha o pino `v`, logo abre com saída (`legacyDefault: true`).
+- **Sem compatibilidade com os medidores antigos** (decisão do autor; tudo é experimental):
+  não há mais o tipo/alias `vprobe` no editor (Spice e Fast Sim), o designador `RVP`, a
+  palavra `vprobe` no `* @kind`, as portas `plus`/`minus` do voltímetro, os quadros
+  `fs-h`/`fs-probe` nem o `legacyDefault`/`renamedPorts` do contrato. Um parâmetro ausente
+  recebe o padrão atual. No Fast Sim, `vprobe` continua sendo só o nome do sensor canônico do
+  motor (voltímetro em relação à terra), usado no texto e nas sondas de fio.
 - **Amperímetro:** a geometria (`ammeterSymbol`: `circle`, `arrow`, `hall`) já está no módulo,
   mas o componente `ammeter` e as fontes controladas não mudaram nesta etapa.
 

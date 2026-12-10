@@ -327,12 +327,11 @@ const SIMULATABLE=[
   // Voltimetro unico (docs/SHARED-COMPONENTS.md, 3.4): o estilo do simbolo (`symbolStyle`: circle | amplifier | name | signs) e a geometria
   // vem de editor/meter-symbols.js (compartilhado com o Fast Sim); portas p (+), n (-) e out (sinal). Com saida de sinal (circle + output,
   // amplifier) ou nome (name, signs) sai tambem `E<nome>_o <sinal> 0 <p> <n|0> 1`: o no do sinal tem a tensao medida (VCVS ideal de ganho 1).
-  // O antigo `vprobe` (voltimetro em relacao a terra) e um alias: vira voltmeter grounded=true ao abrir. O antigo terminal + era `plus`, o - `minus`.
-  descriptor({id:'voltmeter',nameKey:'editor.analog.voltmeter',name:'Voltmeter',netlist:{kind:'card',prefix:'RVM',altPrefixes:['RVP'],letter:'R',meter:'volt',tag:true},
-    ports:analogMeterPorts({}),portsFor:analogMeterPorts,center:{x:20,y:0},renamedPorts:{plus:'p',minus:'n'},
+  descriptor({id:'voltmeter',nameKey:'editor.analog.voltmeter',name:'Voltmeter',netlist:{kind:'card',prefix:'RVM',letter:'R',meter:'volt',tag:true},
+    ports:analogMeterPorts({}),portsFor:analogMeterPorts,center:{x:20,y:0},
     symbol:{renderer:'voltmeter',width:40,height:60},layoutParams:['symbolStyle','grounded','output','name','signHeight','signGap'],
     parameterSchema:{symbolStyle:{type:'enum',values:VOLTMETER_STYLES,default:VOLTMETER_STYLES[0],since:true},
-      grounded:bool({default:true,legacyDefault:false,when:{symbolStyle:VOLTMETER_PARAM_STYLES.grounded}}),
+      grounded:bool({default:true,when:{symbolStyle:VOLTMETER_PARAM_STYLES.grounded}}),
       output:bool({when:{symbolStyle:VOLTMETER_PARAM_STYLES.output}}),
       name:{type:'string',default:'',since:true,validate:(s)=>s===''||isSignalName(s),unique:true,when:{symbolStyle:VOLTMETER_PARAM_STYLES.name}},
       signHeight:num({unit:'px',min:SIGN_HEIGHT.min,max:SIGN_HEIGHT.max,step:SIGN_HEIGHT.step,default:SIGN_HEIGHT.default,since:true,when:{symbolStyle:VOLTMETER_PARAM_STYLES.signHeight}}),
@@ -548,7 +547,7 @@ const NAME_RE=/^[A-Za-z][A-Za-z0-9_.$:-]{0,63}$/;
 /** Nome de elemento valido para o tipo: comeca pela letra do prefixo e nao usa o prefixo reservado R__. */
 export function validDesignator(typeId,name){
   const d=BY_ID.get(typeId),p=d?.netlist?.prefix;
-  return Boolean(p)&&typeof name==='string'&&NAME_RE.test(name)&&[p,...(d.netlist.altPrefixes??[])].some(q=>name.toUpperCase().startsWith(q))&&!/^r__/i.test(name);
+  return Boolean(p)&&typeof name==='string'&&NAME_RE.test(name)&&name.toUpperCase().startsWith(p)&&!/^r__/i.test(name);
 }
 export function designator(typeId,index){
   const p=BY_ID.get(typeId)?.netlist?.prefix;
@@ -561,7 +560,7 @@ export function validateComponentName(typeId,name){
   const d=BY_ID.get(typeId);
   if(d?.netlist?.kind!=='card')return {ok:true};
   if(validDesignator(typeId,name))return {ok:true};
-  return {ok:false,reason:`O nome de ${d.name} deve comecar por "${[d.netlist.prefix,...(d.netlist.altPrefixes??[])].join('" ou "')}" (${name}) e usar so letras, digitos e _.$:- (ate 64 caracteres).`};
+  return {ok:false,reason:`O nome de ${d.name} deve comecar por "${d.netlist.prefix}" (${name}) e usar so letras, digitos e _.$:- (ate 64 caracteres).`};
 }
 /**
  * Degraus -> pontos do PWL: parte de (0,v0); para cada (t,nivel) segura o nivel anterior ate t e sobe/desce linearmente
@@ -983,7 +982,7 @@ const ID_PREFIX={ground:'GND',netlabel:'LBL',note:'TXT'};
 const VISUAL_PREFIX='X';
 const fmtPairs=pts=>pts.flatMap(p=>p.map(f)).join(' ');
 function contractParam(spec){
-  const extra={...(spec.legacyDefault!==undefined?{legacyDefault:spec.legacyDefault}:{}),...(spec.unique?{unique:true}:{}),...(spec.step!==undefined?{step:spec.step}:{}),...(spec.when?{when:spec.when}:{})};
+  const extra={...(spec.unique?{unique:true}:{}),...(spec.step!==undefined?{step:spec.step}:{}),...(spec.when?{when:spec.when}:{})};
   return {...contractParamBase(spec),...extra};
 }
 function contractParamBase(spec){
@@ -1015,7 +1014,6 @@ function contractType(d){
   if(typeof d.check==='function')out.check=d.check;   // cross-field rules (blocks), run by the inspector before Apply
   if(d.category)out.category=d.category;               // palette group (Math functions, Logic)
   if(d.link)out.link=d.link;
-  if(d.renamedPorts)out.renamedPorts=d.renamedPorts;   // the voltmeter's plus / minus became p / n: older files are migrated on load
   if(d.annotation)out.annotation=true;
   return out;
 }
@@ -1028,8 +1026,6 @@ export const analogDomain=Object.freeze({
   connectionRules,
   validateComponentName,
   legacy:LEGACY_GEOMETRY,
-  // former types: the voltmeter to ground is the voltmeter with grounded=true (same pin p)
-  aliases:Object.freeze({vprobe:Object.freeze({type:'voltmeter',params:Object.freeze({grounded:true})})}),
   serialize:doc=>buildNetlist(doc).text,
   parse:(text,opts)=>parseNetlistText(text,opts),
   descriptors:ANALOG_DESCRIPTORS,

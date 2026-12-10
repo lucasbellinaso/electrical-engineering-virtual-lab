@@ -1851,7 +1851,7 @@ try {
     const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
     const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
     await A('vgnd', 40, 200); await A('vcvs', 160, 120); await A('resistor', 300, 140); await A('vccs', 160, 300); await A('resistor', 300, 330); await A('ground', 40, 420);
-    await A('voltmeter', 420, 120); await A('voltmeter', 420, 300);   // grounded voltmeters (the default; the former vprobe)
+    await A('voltmeter', 420, 120); await A('voltmeter', 420, 300);   // grounded voltmeters (the default)
     const ids = JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.map(c=>c.id))`));
     assert.deepEqual(ids.slice(0, 6), ['V1', 'E1', 'R1', 'G1', 'R2', 'GND1'], ids.join());
     await ev(`${H}.stack.setParam('E1','gain',2);true`);

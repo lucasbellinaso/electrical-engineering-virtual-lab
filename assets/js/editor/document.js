@@ -102,9 +102,6 @@ function normalizeParamSchema(name, s, where) {
   out.default = s.default;
   checkParamValue(out, name, s.default, 'invalid-descriptor');
   if (s.since === true) out.since = true;   // added after documents existed: older files take the default (fillMissingParams)
-  // legacyDefault: the value a saved document that lacks the parameter means (it was made before the parameter existed); new components
-  // still take `default` (e.g. a voltmeter is grounded by default, but an old voltmeter without the field was differential)
-  if (s.legacyDefault !== undefined) { checkParamValue(out, name, s.legacyDefault, 'invalid-descriptor'); out.legacyDefault = s.legacyDefault; }
   if (s.unique === true) out.unique = true;   // text that must differ (case-insensitive) from the same parameter of the other components that use it (checked by the inspector)
   if (s.step !== undefined) {
     if (typeof s.step !== 'number' || !(s.step > 0)) fail('invalid-descriptor', `${where}.${name}: step deve ser positivo.`);
@@ -259,8 +256,6 @@ export function validateTypeDescriptor(type, domainId, d) {
     type, domainId, prefix: d.prefix, label: d.label ?? type, interface: d.interface === true,
     status: d.status ?? 'ready', hiddenByDefault: d.hiddenByDefault === true,
     ...(d.drawing === true ? {drawing: true} : {}),
-    // renamedPorts: {oldId: newId}: ports renamed after documents existed (same type); fromJSON moves the wire ends of older files
-    ...(isObj(d.renamedPorts) && Object.keys(d.renamedPorts).length ? {renamedPorts: Object.freeze({...d.renamedPorts})} : {}),
     ports, ...(portsFor ? {dynamicPorts: true, portsFor} : {}), params: Object.freeze(params), pivot, ...(netLabel ? {netLabel} : {}), ...(variants ? {variants} : {}), ...(d.annotation === true ? {annotation: true} : {}), ...(d.fixedLabel === true ? {fixedLabel: true} : {}),
     // linked parameters: derive(paramsAfterChange, changedName) -> {set:{name:value}} | {error:message} | {} (pure; applied by setParam)
     ...(typeof d.derive === 'function' ? {derive: d.derive} : {}),
@@ -919,7 +914,7 @@ function fillMissingParams(data, registry) {
     let d; try { d = registry.getType(c.type); } catch { return c; }
     if (!d) return c;
     const missing = Object.entries(d.params ?? {}).filter(([k, spec]) => !own(c.params, k) && spec.since === true && spec.default !== undefined);
-    return missing.length ? {...c, params: {...c.params, ...Object.fromEntries(missing.map(([k, spec]) => [k, spec.legacyDefault ?? spec.default]))}} : c;
+    return missing.length ? {...c, params: {...c.params, ...Object.fromEntries(missing.map(([k, spec]) => [k, spec.default]))}} : c;
   });
   return {...data, components};
 }
@@ -930,20 +925,14 @@ function fillMissingParams(data, registry) {
 export function migrateAliases(data, registry) {
   if (!isObj(data) || !Array.isArray(data.components) || typeof registry.resolveAlias !== 'function') return data;
   let changed = false;
-  const remap = new Map();   // component id -> {oldPort: newPort} (aliases that rename ports, types whose ports were renamed)
+  const remap = new Map();   // component id -> {oldPort: newPort} (aliases that rename ports)
   const components = data.components.map((c) => {
     const a = isObj(c) && typeof c.type === 'string' && !registry.hasType(c.type) ? registry.resolveAlias(c.type) : null;
-    if (!a) {
-      let d = null; try { d = isObj(c) && typeof c.type === 'string' && registry.hasType(c.type) ? registry.getType(c.type) : null; } catch { d = null; }
-      if (d?.renamedPorts) remap.set(c.id, d.renamedPorts);
-      return c;
-    }
+    if (!a) return c;
     changed = true;
-    const target = registry.getType(a.type);
-    if (a.portMap || target?.renamedPorts) remap.set(c.id, {...(target?.renamedPorts ?? {}), ...(a.portMap ?? {})});
+    if (a.portMap) remap.set(c.id, a.portMap);
     return {...c, type: a.type, params: {...(isObj(c.params) ? c.params : {}), ...a.params}};
   });
-  if (!changed && remap.size && Array.isArray(data.wires)) changed = data.wires.some((w) => isObj(w) && [w.from, w.to].some((e) => isObj(e) && remap.get(e.componentId)?.[e.portId]));
   if (!changed) return data;
   const fix = (e) => (isObj(e) && remap.has(e.componentId) && remap.get(e.componentId)[e.portId] ? {...e, portId: remap.get(e.componentId)[e.portId]} : e);
   return {...data, components, ...(remap.size && Array.isArray(data.wires) ? {wires: data.wires.map((w) => (isObj(w) ? {...w, from: fix(w.from), to: fix(w.to)} : w))} : {})};

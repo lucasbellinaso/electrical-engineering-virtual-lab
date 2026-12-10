@@ -49,7 +49,7 @@ test('descriptor shape and unique ids', () => {
     assert.ok(Object.isFrozen(d)&&Object.isFrozen(d.ports));
     assert.ok(d.id in A.analogDomain.symbols&&d.id in A.analogDomain.parameterSchema);
   }
-  assert.equal(D.length,8+32+24);   // the old vprobe is an alias of voltmeter (grounded=true)   // + 21 Math functions / Logic blocks (4 dynamic LAPLACE blocks), the generic behavioral source, Latch and Flip-flop
+  assert.equal(D.length,8+32+24);   // + 21 Math functions / Logic blocks (4 dynamic LAPLACE blocks), the generic behavioral source, Latch and Flip-flop
   assert.deepEqual(D.filter(d=>d.simulatable).map(d=>d.id),['ground','resistor','capacitor','inductor','cinductor','vsource','isource','diode','opamp_no_power','n_channel_e_mosfet_transistor','p_channel_e_mosfet_transistor','npn_bipolar_transistor','pnp_bipolar_transistor','vgnd','voltmeter','ammeter','vcvs','vccs','cccs','ccvs','transformer','transformer3','transformer4','transformer5','transformer6','switch','netlabel','math_gain','math_sum','math_product','math_divide','math_min','math_max','math_function','math_limiter','math_table','math_integrator','math_derivative','math_transfer_function','math_delay','logic_comparator','logic_and','logic_nand','logic_or','logic_nor','logic_xor','logic_xnor','logic_not','behavioral_source','logic_latch','logic_flipflop']);
 });
 

@@ -107,11 +107,16 @@ export function toNetlist(model, lib) {
     }
   }
   if (merged) for (const c of out) for (const [k, v] of Object.entries(c.ports)) c.ports[k] = find(v);
+  // `output=1` of a canonical meter only tells that the pin exists with nothing on v: a connected v already says it
+  for (const c of out) if ((c.type === 'voltmeter' || c.type === 'vprobe') && c.ports.v !== undefined) delete c.params.output;
   // named voltmeters (symbol styles name / signs) publish their reading as the net of the labels with their name: that net takes the name
   const pdesc = nets._portDescriptors, rename = new Map();
+  const labelNames = new Set(nets.flatMap((n) => n.labels.map((l) => l.name)));
   for (const c of out) {
     const name = meterSignalName(c);
     if (!name || c.ports.v !== undefined) continue;
+    const near = [...labelNames].find((l) => l !== name && l.toLowerCase() === name.toLowerCase());
+    if (near) throw new Error(`fastsim: ${c.id}: o rótulo '${near}' difere do sinal '${name}' do voltímetro só em maiúsculas/minúsculas (use o mesmo nome ou outro)`);
     const ln = nets.filter((n) => n.labels.some((l) => l.name === name));
     for (const n of ln) {
       const kinds = n.ports.map((p) => pdesc.get(p.componentId)?.get(p.portId)).filter((q) => q && q.kind !== 'any');
@@ -134,20 +139,25 @@ export const meterSignalName = (c) => ((c.type === 'voltmeter' || c.type === 'vp
 /**
  * Named voltmeters act as remote connections: the reading is published as the net named after the meter (`v` = name) when some other port uses that
  * net (a label with the name in a diagram, the net name in a text model); otherwise it is only recorded under the name. Errors: two meters with one
- * name, a name equal to a component id, a named net that is physical or already has a signal producer. Returns the same array (ports updated).
+ * name, a name equal to a component id, a net whose name differs from it only in case (names compare without case, as in the Inspector), a named
+ * net that is physical or already has a signal producer. Returns the same array (ports updated).
  */
 export function attachNamedMeters(comps) {
   const named = comps.filter((c) => meterSignalName(c));
   if (!named.length) return comps;
-  const seen = new Map(), ids = new Set(comps.map((c) => c.id));
+  // names compare without case, as in the Inspector (`unique`): vmid and VMid are the same signal name
+  const seen = new Map(), ids = new Map(comps.map((c) => [c.id.toLowerCase(), c.id]));
   for (const c of named) {
-    const name = meterSignalName(c);
-    if (seen.has(name)) throw new Error(`fastsim: os voltímetros ${seen.get(name)} e ${c.id} publicam o mesmo sinal '${name}'`);
-    seen.set(name, c.id);
-    if (ids.has(name)) throw new Error(`fastsim: ${c.id}: o sinal '${name}' do voltímetro tem o nome de um componente`);
+    const name = meterSignalName(c), key = name.toLowerCase();
+    if (seen.has(key)) throw new Error(`fastsim: os voltímetros ${seen.get(key).id} e ${c.id} publicam o mesmo sinal '${seen.get(key).name}'${seen.get(key).name === name ? '' : ` / '${name}' (maiúsculas/minúsculas não distinguem)`}`);
+    seen.set(key, { id: c.id, name });
+    if (ids.has(key)) throw new Error(`fastsim: ${c.id}: o sinal '${name}' do voltímetro tem o nome de um componente (${ids.get(key)})`);
     if (c.ports.v !== undefined && c.ports.v !== name) throw new Error(`fastsim: ${c.id}: um voltímetro com nome não tem pino de sinal (v = '${c.ports.v}')`);
     const users = [];
-    for (const o of comps) if (o !== c) for (const [pid, n] of Object.entries(o.ports)) if (n === name) users.push([o, pid]);
+    for (const o of comps) if (o !== c) for (const [pid, n] of Object.entries(o.ports)) {
+      if (n === name) users.push([o, pid]);
+      else if (typeof n === 'string' && n.toLowerCase() === key) throw new Error(`fastsim: ${c.id}: a rede '${n}' (${o.id}.${pid}) difere do sinal '${name}' do voltímetro só em maiúsculas/minúsculas`);
+    }
     if (!users.length) continue;
     for (const [o, pid] of users) {
       let dir = null; try { dir = portSpecs(o.type, { ...defaultParams(o.type), ...o.params }).find((x) => x.id === pid)?.dir ?? null; } catch { dir = null; }
