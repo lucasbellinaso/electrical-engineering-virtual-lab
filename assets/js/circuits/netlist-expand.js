@@ -15,7 +15,8 @@
 import {parseNumber} from '../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
 import {endOfLineCommentStart} from '../../vendor/spice-ts/solver/dist/parser/end-of-line-comment.js';
 import {translateMicroSign} from '../../vendor/spice-ts/solver/dist/parser/micro-sign.js';
-import {parseBehavioralExpression} from './behavioral-expression.js';
+import {parseBehavioralExpression,renameVoltageNodes} from './behavioral-expression.js';
+import {isLaplaceCard,splitLaplaceCard,parseLaplaceTransform} from './laplace-source.js';
 
 export const EXPAND_LIMITS = Object.freeze({maxIncludeDepth: 8, maxSubcktDepth: 16, maxCards: 4000, maxExpression: 512});
 const lc = (s) => s.toLowerCase();
@@ -273,7 +274,7 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
 
   /* ---- parameters ---- */
   const isBehavioral = text => /^\s*[eg]\S*\s+\S+\s+\S+\s+value\s*=/i.test(text);
-  const subst = (text, scope, c, line) => isBehavioral(text)?text:text.replace(/\{([^{}]*)\}|'([^']*)'/g, (m, a, b) => {
+  const subst = (text, scope, c, line) => isBehavioral(text)||isLaplaceCard(text)?text:text.replace(/\{([^{}]*)\}|'([^']*)'/g, (m, a, b) => {
     // Output expressions containing circuit probes are not parameter
     // expressions; retain them for the downstream directive handler.
     if (/^\s*\.print\b/i.test(text) && /\b[vi]\s*\(/i.test(a ?? b)) return m;
@@ -301,6 +302,25 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
     }
     return {name:match[1],p:mapNode(match[2]),n:mapNode(match[3]),expression:out};
   };
+  // E … LAPLACE {V(a,b)} = {H(s)} (laplace-source.js): map the input nodes and the output nodes, substitute scoped
+  // numeric parameters in H(s) except `s`, the Laplace variable. The realization itself happens after expansion.
+  const bindLaplace = (text, scope, mapNode, c, line) => {
+    const parts=splitLaplaceCard(text);
+    if(!parts){D(line,'error','laplace-syntax','Expected E<name> n+ n- LAPLACE {V(a[,b])} = {H(s)}.',c.column);return null;}
+    let input;
+    try{input=renameVoltageNodes(parts.inputText,n=>n==='0'?'0':mapNode(n));}catch(e){D(line,'error','laplace-input',e.message,c.column);return null;}
+    const tf=parts.transform;let i=0,out='';
+    while(i<tf.length){
+      const rest=tf.slice(i);
+      const num=/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[a-z]*/i.exec(rest);
+      if(num){out+=num[0];i+=num[0].length;continue;}
+      const id=/^[a-z_][\w.$]*/i.exec(rest);
+      if(id){const key=lc(id[0]),after=rest.slice(id[0].length);out+=key!=='s'&&scope.has(key)&&!/^\s*\(/.test(after)?`(${String(scope.get(key))})`:id[0];i+=id[0].length;continue;}
+      out+=tf[i++];
+    }
+    try{parseLaplaceTransform(out);}catch(e){D(line,'error',e.code==='TF_IMPROPER'?'laplace-improper':e.code==='TF_ORDER'?'laplace-order':'laplace-transform',`Invalid LAPLACE H(s) of ${parts.name}: ${e.message}`,c.column);return null;}
+    return {name:parts.name,p:mapNode(parts.p),n:mapNode(parts.n),text:(name)=>`${name} ${mapNode(parts.p)} ${mapNode(parts.n)} LAPLACE {${input}} = {${out}}`};
+  };
   const assign = (c, scope, line, global = false) => {   // .param a=1 b={a*2}; `overrides` (a .step) replace a global parameter's value
     for (const t of splitTokens(c.text).slice(1)) {
       const eq = t.indexOf('=');
@@ -321,6 +341,11 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
     const w = splitTokens(text), h0 = w[0], letter = h0[0].toUpperCase();
     const node = (n) => (globals.has(lc(n)) ? n : nodeMap.get(lc(n)) ?? `${inst}_${n}`);
     const name = (n) => `${n}_${inst}`.replace(/__+/g, '_');
+    if(isLaplaceCard(text)){
+      const b=bindLaplace(text,scope,node,c,c.line);if(!b)return null;
+      const t=b.text(name(b.name));
+      return {...c,text:t,raw:t};
+    }
     if(isBehavioral(text)){
       const b=bindBehavioral(text,scope,node,c,c.line);if(!b)return null;
       const t=`${name(b.name)} ${b.p} ${b.n} VALUE={${b.expression}}`;
@@ -401,7 +426,8 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
           const key = lc(splitTokens(text)[1] ?? ''), prev = seenModels.get(key);
           if (prev === undefined) { seenModels.set(key, text); hoisted.push({...c, text, raw: text, line}); } else if (prev !== text) D(line, 'error', 'model-conflict', `.model ${splitTokens(text)[1]} is defined twice with different parameters.`, x.column);
         } else if(lc(hw)==='.nodeset'){
-          const values=splitTokens(text).slice(1),node=n=>(globals.has(lc(n))?n:nodeMap.get(lc(n))??`${inst}_${n}`);
+          // both spellings: the standard `V(node)=value` and the `node value` pairs of some vendor macros
+          const values=splitTokens(text).slice(1).flatMap(t=>{const m=/^v\(\s*([^(),\s]+)\s*\)=(\S+)$/i.exec(t);return m?[m[1],m[2]]:[t];}),node=n=>(globals.has(lc(n))?n:nodeMap.get(lc(n))??`${inst}_${n}`);
           if(!values.length||values.length%2)D(line,'error','nodeset-syntax',`.nodeset inside "${def.name}" expects node/value pairs.`,x.column);
           else{
             const assignments=[];
@@ -443,6 +469,9 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
       while (kk > 1 && w[kk - 1].includes('=')) kk--;
       if (made.length) D(c.line, 'warning', 'subckt-flattened', `${w[0]} (${w[kk - 1]}) is expanded into ${made.length} cards; the diagram keeps the flat circuit.`, c.column);
       result.push(...made);
+    } else if(isLaplaceCard(text)){
+      const b=bindLaplace(text,globalParams,n=>n,c,c.line);
+      if(b){const t=b.text(b.name);result.push({...c,text:t,raw:t});}
     } else if(isBehavioral(text)){
       const b=bindBehavioral(text,globalParams,n=>n,c,c.line);
       if(b){const t=`${b.name} ${b.p} ${b.n} VALUE={${b.expression}}`;result.push({...c,text:t,raw:t});}

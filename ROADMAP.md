@@ -196,6 +196,12 @@ EEVL Spice no domínio declarado e rejeitar extrapolações silenciosas. Essa re
 ordem não torna Fast Sim um simulador SPICE e não implica que o modelo detalhado esteja
 cientificamente validado fora das referências e faixas documentadas.
 
+Exportação dos blocos comportamentais por dialeto (API pronta; ngspice verificado em ponto de operação e, para Gain/Product/Math Function, em AC de pequenos sinais, LTspice/PSpice/Xyce pendentes de execução, opção no editor pendente): [SPICE-DIALECTS.md](docs/SPICE-DIALECTS.md).
+
+Portas lógicas suavizadas (`vs`), bloco Delay (aproximação racional de e^{-sT}) e exemplos de latch SR e flip-flop D já rodam no EEVL Spice como aproximação analógica; lógica por eventos (atrasos de transporte, setup/hold, metaestabilidade) continua dependendo do motor híbrido/eventos acima: [VISUAL-EDITOR.md](docs/VISUAL-EDITOR.md#latches-e-flip-flops-por-portas-suavizadas).
+
+Blocos Latch (SR, D) e Flip-flop (D, JK, T; bordas; PRE/CLR) na paleta Logic do EEVL Spice (instância `X` + `.subckt` gerado, mesma aproximação analógica; ngspice-41 verificado); Fast Sim pendente, com proposta: [VISUAL-EDITOR.md](docs/VISUAL-EDITOR.md#blocos-latch-e-flip-flop).
+
 ## Fast Sim (em desenvolvimento)
 
 Fast Sim é o motor rápido de simulação de sistemas do EEVL. Seu escopo inclui sinais e

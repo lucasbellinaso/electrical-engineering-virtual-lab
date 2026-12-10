@@ -201,7 +201,8 @@ estilo padrão do documento, e não componentes duplicados na paleta.
 Exemplos previstos:
 
 - resistor em **zigzag** ou **retângulo**;
-- bloco de ganho em **triângulo** ou **retângulo**;
+- bloco de ganho em **triângulo** ou **retângulo** (implementado no EEVL Spice, com o somador
+  em bloco com Σ ou junção circular; ver [VISUAL-EDITOR.md](VISUAL-EDITOR.md#blocos-math-functions-e-logic-eevl-spice));
 - medidor de corrente com formas alternativas de desenho;
 - medidor de tensão com formas alternativas de desenho.
 

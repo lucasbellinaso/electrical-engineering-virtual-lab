@@ -233,7 +233,11 @@ export function parseNetlist(text,{firstLineIsTitle=true,capacitivePattern=false
     const lineNumber=c.start+1,tokens=c.card.replace(/[()]/g,' ').replace(/\s*=\s*/g,'=').split(/\s+/).filter(Boolean);
     if(c.isBehavioral){
       const match=/^([eg]\S*)\s+(\S+)\s+(\S+)\s+value\s*=\s*\{([^{}]*)\}\s*$/i.exec(c.card);
-      if(!match)fail('PARSE_ERROR','Expected E/G n+ n- VALUE={expression}',lineNumber);
+      if(!match){
+        const extra=/^[eg]\S*\s+\S+\s+\S+\s+value\s*=\s*\{[^{}]*\}\s*(\S.*)$/i.exec(c.card);
+        if(extra)fail('PARSE_ERROR',`Unexpected "${extra[1]}" after VALUE={...}: a behavioral E/G source takes no AC, DC or transient specification of its own (put AC on an independent V or I source)`,lineNumber);
+        fail('PARSE_ERROR','Expected E/G n+ n- VALUE={expression}',lineNumber);
+      }
       let compiled;try{compiled=parseBehavioralExpression(match[4]);}catch(e){fail('PARSE_ERROR',`Invalid behavioral expression: ${e.message}`,lineNumber);}
       const [,name,p,n,expression]=match,type=name[0].toUpperCase();
       behavioralSources.push({name,type,p:p.toLowerCase(),n:n.toLowerCase(),expression,nodes:[...compiled.nodes],lineNumber});

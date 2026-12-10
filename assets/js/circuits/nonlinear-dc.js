@@ -8,6 +8,11 @@
  * Convergence (iteration > 1, no limiting): |dx_i| <= tol_i + reltol |x_i|, tol = vntol (nodes) or abstol (branches).
  * Fallbacks (standard homotopies): gmin stepping (node-to-ground shunt 1e-2 ... 1e-12, then 0, warm
  * started) and source stepping (independent sources scaled s: 0 -> 1, adaptive step).
+ * Behavioral E/G expressions undefined at the start (RangeError: SQRT/LN domain, undefined derivative, division by zero,
+ * ATAN2(0,0), non-finite) stop that Newton run with reason 'behavioral-domain'. Only then a staged seed is built (behavioral
+ * sources at their zero placeholders, then enabled as their expressions become defined) and the full Newton restarts from
+ * it; the homotopies follow if needed. If nothing converges, a RangeError with code BEHAVIORAL_DOMAIN reports source, line,
+ * function message and node voltages of the first and of the seed diagnostics. Converging circuits never take this path.
  * A MOSFET (drain d, gate g, source s; id from d to s) is linearised at (vgs0, vds0):
  *   id ~ gm vgs + gds vds + Ieq,  Ieq = id0 - gm vgs0 - gds vds0
  * and stamped on rows d (+) and s (-) with columns d (gds), g (gm), s (-(gm+gds)); RHS b_d -= Ieq, b_s += Ieq. vgs and vds of the next
@@ -116,12 +121,25 @@ export function solveNonlinearDC(input,options={}){
   // Use the existing homotopy as a fallback by default for these sources;
   // callers can still explicitly disable it with `sourceStepping: false`.
   if(!Object.hasOwn(options,'sourceStepping'))opt.sourceStepping=behaviorals.length>0;
-  const behaviorState=x=>behaviorals.map(source=>({source,...source.ast.evaluate(name=>{const i=idx(name);return i<0?0:x[i];})}));
+  // A RangeError of an expression (argument outside the domain, undefined derivative, division by zero, non-finite
+  // result) is wrapped with the source, its card and the voltages it read, so that it is never reported without context.
+  const domainError=(err,source,x,phase)=>{
+    const voltages=Object.fromEntries(source.ast.nodes.map(n=>[n,volt(x,idx(n))]));
+    const at=Object.entries(voltages).map(([n,v])=>`V(${n})=${v}`).join(', ');
+    return Object.assign(new RangeError(`Behavioral source ${source.name} (line ${source.lineNumber}, VALUE={${source.expression}}) cannot be evaluated: ${err.message}${at?` (${at})`:''}`),
+      {code:'BEHAVIORAL_DOMAIN',source:source.name,lineNumber:source.lineNumber,expression:source.expression,detail:err.message,voltages,phase,cause:err});
+  };
+  const evalSource=(source,x,phase)=>{
+    try{return source.ast.evaluate(name=>{const i=idx(name);return i<0?0:x[i];});}
+    catch(err){if(err instanceof RangeError)throw domainError(err,source,x,phase);throw err;}
+  };
+  // `active` (optional boolean per source) leaves a source at its zero-valued placeholder: E forces 0 V, G carries 0 A.
+  const behaviorState=(x,active=null,phase='newton')=>behaviorals.flatMap((source,k)=>active&&!active[k]?[]:[{source,...evalSource(source,x,phase)}]);
   const volt=(x,i)=>i<0?0:x[i];
   const values=new Float64Array(base.length),rhs=new Float64Array(size);
   const history=[];let totalIter=0;
 
-  function newton(x0,vs0,fs0,bs0,{scale=1,shunt=0,phase='newton'}){
+  function newton(x0,vs0,fs0,bs0,{scale=1,shunt=0,phase='newton',active=null}){
     let x=Float64Array.from(x0);const vs=Float64Array.from(vs0),fs=Float64Array.from(fs0),bs=Float64Array.from(bs0);
     for(let iter=1;iter<=opt.maxIter;iter++){
       totalIter++;
@@ -144,7 +162,10 @@ export function solveNonlinearDC(input,options={}){
         if(w.pcp>=0)values[w.pcp]+=gc;if(w.pcn>=0)values[w.pcn]-=gc;if(w.ncp>=0)values[w.ncp]-=gc;if(w.ncn>=0)values[w.ncn]+=gc;
         if(w.p>=0)rhs[w.p]-=ieq;if(w.n>=0)rhs[w.n]+=ieq;
       });
-      for(const {source,value,derivatives} of behaviorState(x)){
+      let state;
+      try{state=behaviorState(x,active,phase);}
+      catch(err){if(err.code!=='BEHAVIORAL_DOMAIN')throw err;history.push({iter:totalIter,maxDx:NaN,limited:false,phase,domainError:err.message});return {converged:false,reason:'behavioral-domain',domainError:err,x,vs,fs,bs};}
+      for(const {source,value,derivatives} of state){
         let jv=0;for(const [node,g] of derivatives){const col=idx(node);if(col>=0)jv+=g*x[col];}
         if(source.type==='G'){
           const ieq=value-jv;
@@ -232,11 +253,39 @@ export function solveNonlinearDC(input,options={}){
   const zero=()=>[new Float64Array(size),new Float64Array(diodes.length),new Float64Array(2*fets.length),new Float64Array(2*bjtList.length)];
   // .nodeset: node voltages the first Newton iteration starts from (a hint: when it does not converge, the usual stepping starts from zero)
   const guess=()=>{const z=zero();for(const [n,v] of Object.entries(options.nodeset??{})){const k=nodeIndex.get(String(n).toLowerCase());if(k!==undefined&&Number.isFinite(v))z[0][k]=v;}return z;};
-  let r=newton(...guess(),{});
+  // Behavioral domain errors (e.g. SQRT(V(x)) or 1/V(d) at the all-zero start) are recorded, never swallowed: a Newton run that
+  // meets one stops with reason 'behavioral-domain', and if no strategy converges the first and the last diagnostics are thrown.
+  const domainErrors=[];
+  const note=res=>{if(res.domainError)domainErrors.push(res.domainError);return res;};
+  let seedError=null;   // the diagnostic at the seed is the informative one (e.g. SQRT of a source held at -1 V, not of 0 V)
+  // Staged seed, used only after the user's start (.nodeset or zeros) met a domain error, so circuits that already converge
+  // are untouched: solve the circuit with every behavioral source at its zero placeholder, then enable the sources whose
+  // expression (value and derivatives) is defined at that solution and solve again, until all are enabled or none can be
+  // added. The final full Newton from the seed decides convergence with the usual tolerances; the seed is only a start.
+  const seeded=()=>{
+    let [x,vs,fs,bs]=guess(),active=behaviorals.map(()=>false);
+    const definedAt=(source,x)=>{try{evalSource(source,x,'behavioral-seed');return true;}catch(err){if(err.code==='BEHAVIORAL_DOMAIN')return false;throw err;}};
+    for(let round=0;round<=behaviorals.length;round++){
+      fact=null;   // the factorization is rebuilt whenever the stamped Jacobian changes structure (sources enabled)
+      const res=note(newton(x,vs,fs,bs,{phase:'behavioral-seed',active}));
+      if(!res.converged)break;
+      x=res.x;vs=res.vs;fs=res.fs;bs=res.bs;
+      const next=behaviorals.map((source,k)=>active[k]||definedAt(source,x));
+      if(next.every((v,k)=>v===active[k]))break;
+      active=next;
+      if(active.every(Boolean))break;
+    }
+    fact=null;
+    const res=note(newton(x,vs,fs,bs,{phase:'behavioral-seed'}));
+    if(res.domainError)seedError=res.domainError;
+    return res;
+  };
+  let r=note(newton(...guess(),{}));
+  if(!r.converged&&r.reason==='behavioral-domain')r=seeded();
   if(!r.converged&&opt.gminStepping){
     let [x,vs,fs,bs]=zero(),res;
     for(const shunt of [1e-2,1e-3,1e-4,1e-5,1e-6,1e-7,1e-8,1e-9,1e-10,1e-11,1e-12,0]){
-      res=newton(x,vs,fs,bs,{shunt,phase:'gmin-stepping'});
+      res=note(newton(x,vs,fs,bs,{shunt,phase:'gmin-stepping'}));
       if(!res.converged)break;
       x=res.x;vs=res.vs;fs=res.fs;bs=res.bs;
     }
@@ -246,12 +295,19 @@ export function solveNonlinearDC(input,options={}){
     let [x,vs,fs,bs]=zero(),s=0,step=0.1,res={converged:true};
     for(let guard=0;guard<2000&&s<1;guard++){
       const target=Math.min(1,s+step);
-      res=newton(x,vs,fs,bs,{scale:target,phase:'source-stepping'});
+      res=note(newton(x,vs,fs,bs,{scale:target,phase:'source-stepping'}));
       if(res.converged){s=target;x=res.x;vs=res.vs;fs=res.fs;bs=res.bs;step*=1.5;}
       else{step/=2;if(step<1e-6)break;}
     }
     r=s>=1?res:{...res,converged:false,reason:res.reason};
   }
+  const throwDomain=last=>{
+    const first=domainErrors[0]??last;
+    const msg=last&&last!==first&&last.message!==first.message?`${last.message} (initial Newton start: ${first.message})`:first.message;
+    throw Object.assign(new RangeError(`${msg}; no start strategy (automatic seed${opt.gminStepping?', gmin stepping':''}${opt.sourceStepping?', source stepping':''}) reached a point where the expression is defined`),
+      {code:'BEHAVIORAL_DOMAIN',source:(last??first).source,lineNumber:(last??first).lineNumber,expression:(last??first).expression,detail:(last??first).detail,voltages:(last??first).voltages,diagnostics:domainErrors.map(e=>({phase:e.phase,source:e.source,lineNumber:e.lineNumber,detail:e.detail,voltages:e.voltages})),cause:first});
+  };
+  if(!r.converged&&r.reason==='behavioral-domain')throwDomain(seedError??r.domainError);
 
   // Final bookkeeping at the returned x (true nonlinear residual).
   const x=r.x,res=new Float64Array(size);
@@ -302,5 +358,7 @@ export function solveNonlinearDC(input,options={}){
   const finite=[...x].every(Number.isFinite);
   return {converged:r.converged&&finite,reason:finite?r.reason:'non-finite',iterations:totalIter,x,
     nodes:[{name:'0',voltage:0},...sys.nodes.map(name=>({name,voltage:V(name)}))],nodeVoltages,branchCurrents,components,
-    diodes:dres,mosfets:fres,bjts:bres,switches:sres,behavioralSources:behavioralResults,residual:kcl,maxKclResidual:kcl,maxVoltageConstraintResidual:vc,powerBalanceError:pbal,history};
+    diodes:dres,mosfets:fres,bjts:bres,switches:sres,behavioralSources:behavioralResults,residual:kcl,maxKclResidual:kcl,maxVoltageConstraintResidual:vc,powerBalanceError:pbal,history,
+    // only present when a start met a behavioral domain error (recovered by the seed or a homotopy): the diagnostics are kept visible
+    ...(domainErrors.length?{behavioralDomainErrors:domainErrors.map(e=>({phase:e.phase,source:e.source,lineNumber:e.lineNumber,detail:e.detail,voltages:e.voltages}))}:{})};
 }

@@ -8,6 +8,7 @@ import {solveDCSweep} from './dc-sweep.js';
 import {expandNetlistText,evaluateExpression} from './netlist-expand.js';
 import {extractDirectives, setElementValue} from './netlist-directives.js';
 import {evaluateMeasures} from './measure.js';
+import {expandLaplaceSources, applyLaplaceStateIC} from './laplace-source.js';
 
 export const ANALYSIS_KINDS = Object.freeze(['op', 'ac', 'tran', 'dc']);
 
@@ -61,12 +62,28 @@ export function runCircuitAnalysis(request) {
     if (err) fail(err);
     const dir = extractDirectives(expanded.text);
     if (dir.diagnostics.length) fail(dir.diagnostics[0]);
-    return {text: dir.text, dir, params: expanded.params};
+    const laplace = expandLaplaceSources(dir.text);   // E … LAPLACE -> linear state-space realization (laplace-source.js)
+    return {text: laplace.text, dir, params: expanded.params, laplace: laplace.sources};
   };
-  const solve = (text, dir) => {
+  /** A singular DC system with a LAPLACE pole at s = 0 is reported as such, never replaced by an invented value. */
+  const laplaceSingular = (e, sources, o) => {
+    const integrators = (sources ?? []).filter((x) => x.originPoles > 0);
+    if (!integrators.length || kind === 'ac') return e;
+    const singular = e?.code === 'SINGULAR_MATRIX' || /singular|zero pivot/i.test(String(e?.message)) || (e?.code === 'DC_NOT_CONVERGED' && /singular/i.test(String(e?.message)));
+    if (!singular) return e;
+    const names = integrators.map((x) => x.name).join(', ');
+    const hint = kind === 'tran' ? (o.initialNodes ? '' : ' For a transient, start the states at zero with .tran ... UIC, or fix them with .ic V(<state node>)=...') : '';
+    return Object.assign(new Error(`The DC operating point is undefined: LAPLACE source ${names} has a pole at s = 0 (integrator) and no feedback fixes its input.${hint}`), {code: 'LAPLACE_DC_SINGULAR', sources: integrators.map((x) => x.name), stateNodes: integrators.flatMap((x) => x.stateNodes), cause: e});
+  };
+  const solve = (text, dir, laplace) => {
     const o = {...options};
-    if (kind === 'tran' && Object.keys(dir.ic).length) o.initialNodes = dir.ic;
+    let ic = dir.ic;
+    // .ic on a LAPLACE state node with UIC: IC= of its state capacitor (SPICE semantics; laplace-source.js applyLaplaceStateIC)
+    if (kind === 'tran' && laplace?.length && Object.keys(ic).length && (options.tran?.uic ?? /^\s*\.tran\b[^\n]*\suic\s*$/im.test(text))) ({text, ic} = applyLaplaceStateIC(text, laplace, ic));
+    if (kind === 'tran' && Object.keys(ic).length) o.initialNodes = ic;
     if (kind !== 'ac' && Object.keys(dir.nodeset).length) o.nodeset = dir.nodeset;
+    // AC: the .nodeset seeds the operating point the circuit is linearised at (as in SPICE; a bistable latch needs it to converge)
+    if (kind === 'ac' && Object.keys(dir.nodeset).length) o.op = {...(o.op ?? {}), nodeset: dir.nodeset};
     let result;
     try {
       result = kind === 'op' ? solveNonlinearDC(text, o)
@@ -75,15 +92,15 @@ export function runCircuitAnalysis(request) {
         : solveNonlinearTransient(text, o);
     } catch (e) {
       if (o.initialNodes && /voltage-source\/inductor loop/.test(String(e?.message))) throw Object.assign(new Error('.ic holds a node that UIC or a capacitor IC= already fixes: use one or the other.'), {code: 'IC_CONFLICT'});
-      throw e;
+      throw laplaceSingular(e, laplace, o);
     }
     const mine = dir.measures.filter((m) => m.analysis === kind);
     const data = kind === 'ac' ? result : kind === 'dc' ? {...result, x: result.sweep} : {...result, x: result.time};
     const print=printResults(dir.prints??[],kind,result);
-    return {result, measures: mine.length && kind !== 'op' ? evaluateMeasures(mine, kind, data) : [], ...(print?{print}: {})};
+    return {result, measures: mine.length && kind !== 'op' ? evaluateMeasures(mine, kind, data) : [], ...(print?{print}: {}), ...(laplace?.length ? {laplace: laplace.map((x) => ({...x}))} : {})};
   };
   const first = prepare(null);
-  if (!first.dir.step) { const r = solve(first.text, first.dir); return {kind, ...r}; }
+  if (!first.dir.step) { const r = solve(first.text, first.dir, first.laplace); return {kind, ...r}; }
   const step = first.dir.step;
   let asParam = step.kind === 'param';
   if (!asParam && !first.text.split('\n').some((l, i) => i > 0 && new RegExp(`^\\s*${step.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`, 'i').test(l)) && first.params.includes(step.name.toLowerCase())) asParam = true;
@@ -91,13 +108,13 @@ export function runCircuitAnalysis(request) {
     fail({code: 'step-param-unknown', message: `.step param ${step.name}: the netlist has no .param ${step.name}. (The editor's diagram holds plain numbers: sweep an element instead, e.g. .step R1 1k 3k 1k.)`});
   }
   const runs = step.values.map((value) => {
-    let text, dir;
-    if (asParam) ({text, dir} = prepare({[step.name]: value}));
+    let text, dir, laplace;
+    if (asParam) ({text, dir, laplace} = prepare({[step.name]: value}));
     else {
-      ({text, dir} = first);
+      ({text, dir, laplace} = first);
       try { text = setElementValue(text, step.name, value); } catch (e) { if (e?.code) fail({code: e.code, message: e.message}); throw e; }
     }
-    return {value, ...solve(text, dir)};
+    return {value, ...solve(text, dir, laplace)};
   });
   return {kind, result: runs[0].result, measures: runs[0].measures, steps: {kind: asParam ? 'param' : 'element', name: step.name, sweep: step.sweep, values: step.values, runs}};
 }

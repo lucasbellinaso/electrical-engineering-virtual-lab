@@ -68,12 +68,38 @@ function residual(G,C,omega,b,xr,xi){
   return {residual:r,scale:a1*xmax+bmax};
 }
 
+/** Assembly with extra real, frequency-independent G entries (small-signal stamps that no linear card expresses, e.g. the row of a
+ * behavioral E source with several sensed nodes). stamp = {row:{node}|{branch}, col:{node}, value}; names are case-insensitive,
+ * ground ('0') entries are dropped. Unknown names fail with INTERNAL_STAMP. */
+function assembleWithStamps(circuit,stamps){
+  if(!Array.isArray(stamps))throw new TypeError('extraStamps must be an array');
+  const first=assembleParsedLinearNetlist(circuit),N=first.nodes.length;
+  const nodes=new Map(first.nodes.map((n,i)=>[String(n).toLowerCase(),i])),branches=new Map(first.branches.map((n,i)=>[String(n).toLowerCase(),N+i]));
+  const at=(ref,what)=>{
+    if(ref?.node!==undefined){const n=String(ref.node).toLowerCase();if(n==='0')return -1;if(nodes.has(n))return nodes.get(n);}
+    else if(what==='row'&&ref?.branch!==undefined&&branches.has(String(ref.branch).toLowerCase()))return branches.get(String(ref.branch).toLowerCase());
+    fail('INTERNAL_STAMP',`Small-signal stamp ${what} ${JSON.stringify(ref)} is not a node${what==='row'?' or branch':''} of the circuit`);
+  };
+  const entries=stamps.map(s=>{
+    if(typeof s?.value!=='number'||!Number.isFinite(s.value))fail('INTERNAL_STAMP','Small-signal stamp value must be finite');
+    return [at(s.row,'row'),at(s.col,'col'),s.value];
+  }).filter(([r,c])=>r>=0&&c>=0);
+  const system=assembleParsedLinearNetlist(circuit,{structuralEntries:entries.map(([r,c])=>[r,c])}),G=system.G;
+  for(const [r,c,v] of entries){
+    let k=-1;for(let p=G.colPtr[c];p<G.colPtr[c+1];p++)if(G.rowIndex[p]===r){k=p;break;}
+    G.values[k]+=v;
+  }
+  return system;
+}
+
 /**
  * @param {string|{nodes:string[],components:object[],ac?:object}} textOrParsed SPICE text or parseLinearNetlist output
- * @param {{frequencies?:number[],sweep?:{sweep:string,points:number,fstart:number,fstop:number},maxPoints?:number,solver?:'dense'|'sparse'}} [options]
- *   frequency source priority: frequencies, sweep, the netlist's .ac card; otherwise AC_NO_SWEEP.
+ * @param {{frequencies?:number[],sweep?:{sweep:string,points:number,fstart:number,fstop:number},maxPoints?:number,solver?:'dense'|'sparse',
+ *   extraStamps?:{row:{node?:string,branch?:string},col:{node:string},value:number}[]}} [options]
+ *   frequency source priority: frequencies, sweep, the netlist's .ac card; otherwise AC_NO_SWEEP. extraStamps (optional, used by
+ *   nonlinear-ac.js for behavioral E sources) adds real entries to G; without it the assembly is exactly the usual one.
  */
-export function solveLinearAC(textOrParsed,{frequencies,sweep,maxPoints=LINEAR_AC_LIMITS.maxPoints,solver='dense'}={}){
+export function solveLinearAC(textOrParsed,{frequencies,sweep,maxPoints=LINEAR_AC_LIMITS.maxPoints,solver='dense',extraStamps}={}){
   if(!['dense','sparse'].includes(solver))throw new TypeError("solver must be 'dense' or 'sparse'");
   if(!Number.isSafeInteger(maxPoints)||maxPoints<1)throw new RangeError('maxPoints must be a positive integer');
   const circuit=typeof textOrParsed==='string'?parseLinearNetlist(textOrParsed):textOrParsed;
@@ -90,7 +116,7 @@ export function solveLinearAC(textOrParsed,{frequencies,sweep,maxPoints=LINEAR_A
     if(!card)fail('AC_NO_SWEEP','No frequencies: pass frequencies, sweep or a .ac card');
     freq=acFrequencyGrid(card,maxPoints);
   }
-  const system=assembleParsedLinearNetlist(circuit),b=acVector(system),n=system.G.rows,{G,C}=system;
+  const system=extraStamps?.length?assembleWithStamps(circuit,extraStamps):assembleParsedLinearNetlist(circuit),b=acVector(system),n=system.G.rows,{G,C}=system;
   if(G.colPtr.some((v,i)=>v!==C.colPtr[i])||G.rowIndex.some((v,i)=>v!==C.rowIndex[i]))fail('INTERNAL_PATTERN','G and C must share one sparsity pattern');
   const omega=freq.map(f=>2*Math.PI*f),X=[],R=[],S=[];
   let sparse;

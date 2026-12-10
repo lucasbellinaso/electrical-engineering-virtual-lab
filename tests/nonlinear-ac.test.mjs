@@ -9,10 +9,11 @@ const OP={reltol:1e-12,vntol:1e-12,abstol:1e-18,gmin:0};
 const Vt=0.025852;
 const at=(r,node,k=0)=>({mag:r.magnitude[node][k],ph:r.phaseDeg[node][k],re:r.phasors[node].re[k],im:r.phasors[node].im[k]});
 
-test('behavioral E/G AC is rejected explicitly until its small-signal stamp is implemented',()=>{
+test('behavioral E/G AC: linearised at the operating point (details and refusals in tests/behavioral-ac.test.mjs)',()=>{
   const text='behavioral ac\nV1 in 0 DC 1 AC 1\nR1 out 0 1k\nG1 out 0 VALUE={1m*V(in)}\n.ac lin 1 1k 1k\n.end';
-  assert.throws(()=>solveSmallSignalAC(text),{code:'NETLIST_UNSUPPORTED'});
-  assert.throws(()=>linearizeNetlist(text),{code:'NETLIST_UNSUPPORTED'});
+  const r=solveSmallSignalAC(text);
+  assert.ok(Math.abs(r.phasors.out.re[0]+1)<1e-12&&r.phasors.out.im[0]===0);   // 1 mA/V from out to 0 through 1 kΩ: v(out) = -1
+  assert.ok(linearizeNetlist(text).text.includes('G__ss_G1_b0 out 0 in 0 0.001'));
 });
 
 test('depletion charge: capacitance continuity at the knee, q is the integral of c, zero bias values',()=>{

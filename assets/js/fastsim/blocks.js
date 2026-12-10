@@ -25,6 +25,7 @@
  * @module fastsim/blocks
  */
 import { tf2ss, c2d } from '../core/control.js';
+import { interp1 } from '../core/numeric.js';
 
 /** number | number[][] | Float64Array -> Float64Array (achatado por linhas). */
 export function toVec(v) {
@@ -929,6 +930,118 @@ BLOCKS.mathfn = {
       return;
     }
     for (let i = 0; i < y.length; i++) y[i] = s.f1(u[i]);
+  },
+};
+
+/* ------------------------------ divisão e tabela 1-D ------------------------------ */
+/**
+ * divide: y = n / d por elemento, com broadcast escalar (como `product`). Complexos dividem como números complexos
+ * ((a+jb)/(c+jd) = ((ac+bd) + j(bc−ad)) / (c²+d²)); entradas reais/int/bool dão saída real (divisão real, sem arredondamento).
+ * Política de denominador nulo (parâmetro `zero`):
+ *  - 'error' (padrão): erro de simulação com o id do bloco, o elemento e o instante (no passo seco de inicialização não lança: usa 0);
+ *  - 'clamp': denominadores com |d| < eps são trocados por ±eps (real: +eps se d ≥ 0, −eps se d < 0; complexo: d·eps/|d|, e
+ *    eps + 0j se d = 0); exige eps finito e > 0;
+ *  - 'zero': y = 0 onde d = 0 (complexo: |d| = 0).
+ */
+const DIV_ZERO = ['error', 'clamp', 'zero'];
+/** Denominador nulo sem clamp: 'zero' dá 0 (sem erro); 'error' lança fora do passo seco. */
+function divNull(s, c, i) {
+  if (s.zero === 'zero' || c.dry) return;
+  throw new Error(`fastsim: ${s.id}: denominador nulo no elemento ${i + 1} em t = ${c.t} s (zero = 'error'; use 'clamp' ou 'zero')`);
+}
+BLOCKS.divide = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true, complex: true,
+  widths: (p, inW, c) => { const w = bwidth(inW, 2, c.id); return w === null ? null : [w]; },
+  types: (p, inT) => [inT.slice(0, 2).some(isCx) ? 'complex' : 'real'],
+  init: (p, c) => {
+    const zero = String(p.zero ?? 'error');
+    if (!DIV_ZERO.includes(zero)) throw new Error(`fastsim: ${c.id}: zero inválido '${p.zero}' (error, clamp, zero)`);
+    const cxN = isCx(c.inT?.[0]), cxD = isCx(c.inT?.[1]);
+    let eps = 0;
+    if (zero === 'clamp') {
+      eps = scalar(p.eps ?? 1e-9, 'eps', c.id);
+      if (!(eps > 0) || !Number.isFinite(eps)) throw new Error(`fastsim: ${c.id}: eps deve ser finito e > 0 com zero = 'clamp' (recebido ${p.eps})`);
+      if ((cxN || cxD) && !(eps * eps > 0)) throw new Error(`fastsim: ${c.id}: eps = ${eps} pequeno demais para divisão complexa (eps² deve ser > 0)`);
+    }
+    return { id: c.id, zero, eps, cxN, cxD, co: isCx(c.outT?.[0]), scN: c.inW[0] === 1, scD: c.inW[1] === 1 };
+  },
+  output: (s, ins, outs, c) => {
+    const N = ins[0], D = ins[1], y = outs[0];
+    if (s.co) {
+      for (let i = 0; i < y.length / 2; i++) {
+        const nr = cxAt(N, i, s.scN, s.cxN), ni = cyAt(N, i, s.scN, s.cxN);
+        let dr = cxAt(D, i, s.scD, s.cxD), di = cyAt(D, i, s.scD, s.cxD);
+        const m = Math.hypot(dr, di);
+        if (m === 0) {
+          if (s.zero === 'clamp') { dr = s.eps; di = 0; } else { divNull(s, c, i); y[2 * i] = 0; y[2 * i + 1] = 0; continue; }
+        } else if (s.zero === 'clamp' && m < s.eps) { const k = s.eps / m; dr *= k; di *= k; }
+        const m2 = dr * dr + di * di;
+        y[2 * i] = (nr * dr + ni * di) / m2;
+        y[2 * i + 1] = (ni * dr - nr * di) / m2;
+      }
+      return;
+    }
+    for (let i = 0; i < y.length; i++) {
+      const n = N[s.scN ? 0 : i];
+      let d = D[s.scD ? 0 : i];
+      if (s.zero === 'clamp' && Math.abs(d) < s.eps) d = d >= 0 ? s.eps : -s.eps;   // inclui d = 0 (→ +eps)
+      else if (d === 0) { divNull(s, c, i); y[i] = 0; continue; }
+      y[i] = n / d;
+    }
+  },
+};
+
+/**
+ * lut: tabela 1-D y = f(u) por elemento. Parâmetros `xtab` (estritamente crescente, ≥ 2 pontos) e `ytab` (mesmo comprimento), ambos
+ * vetores (linha ou coluna). Os nomes não são `x`/`y` porque a forma textual (FAST-SIM-TEXT) não aceita parâmetro e porta com o mesmo nome. `method`: 'linear' (interpolação linear por partes), 'nearest' (ponto mais próximo; empate → ponto
+ * superior) ou 'previous' (valor do nó à esquerda, degrau). `extrapolation` (u fora de [x₁, xₙ]): 'clamp' (valor do extremo),
+ * 'linear' (prolonga o primeiro/último segmento linearmente, qualquer que seja `method`) ou 'error' (erro de simulação com o id).
+ * Busca binária O(log n) por amostra; a tabela é validada na construção (validação de `interp1` do núcleo). Entrada complexa é erro
+ * de compilação; saída real.
+ */
+const LUT_METHODS = ['linear', 'nearest', 'previous'], LUT_EXT = ['clamp', 'linear', 'error'];
+/** Vetor de um parâmetro de tabela: número, linha ou coluna (matriz com mais de uma linha e mais de uma coluna é erro). */
+function tableVec(v, name, id) {
+  if (Array.isArray(v) && v.length > 1 && v.some((r) => Array.isArray(r) && r.length !== 1)) throw new Error(`fastsim: ${id}: '${name}' deve ser um vetor (linha ou coluna)`);
+  return toVec(v);
+}
+/** Valor da tabela em q (escalar) com o método e a extrapolação de s; `i` = elemento (só para mensagens). */
+function lutAt(s, q, c, i) {
+  const x = s.x, y = s.y, last = x.length - 1;
+  if (Number.isNaN(q)) return NaN;
+  if (q < x[0] || q > x[last]) {
+    if (s.ext === 'clamp') return q < x[0] ? y[0] : y[last];
+    if (s.ext === 'error') {
+      if (c.dry) return 0;
+      throw new Error(`fastsim: ${s.id}: u = ${q} fora da tabela [${x[0]}, ${x[last]}] no elemento ${i + 1} em t = ${c.t} s (extrapolation = 'error')`);
+    }
+    const a = q < x[0] ? 0 : last - 1;   // 'linear': extensão do primeiro ou do último segmento
+    return y[a] + (q - x[a]) * (y[a + 1] - y[a]) / (x[a + 1] - x[a]);
+  }
+  let lo = 0, hi = last;   // invariante: x[lo] ≤ q ≤ x[hi]; ao fim hi = lo + 1 (ou q = x[last])
+  while (hi - lo > 1) { const mid = (lo + hi) >>> 1; if (x[mid] <= q) lo = mid; else hi = mid; }
+  const x0 = x[lo], x1 = x[hi], y0 = y[lo], y1 = y[hi];
+  if (s.method === 'previous') return q === x1 ? y1 : y0;
+  if (s.method === 'nearest') return q - x0 < x1 - q ? y0 : y1;
+  if (q === x1) return y1;
+  return y0 + (q - x0) * (y1 - y0) / (x1 - x0);
+}
+BLOCKS.lut = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true,
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  init: (p, c) => {
+    const x = tableVec(p.xtab ?? '[0 1]', 'xtab', c.id), y = tableVec(p.ytab ?? '[0 1]', 'ytab', c.id);
+    if (x.length < 2) throw new Error(`fastsim: ${c.id}: a tabela exige pelo menos 2 pontos (xtab tem ${x.length})`);
+    if (y.length !== x.length) throw new Error(`fastsim: ${c.id}: xtab e ytab devem ter o mesmo número de pontos (${x.length} e ${y.length})`);
+    try { interp1(x, y, x[0]); } catch (e) { throw new Error(`fastsim: ${c.id}: tabela inválida: ${e.message}`); }
+    const method = String(p.method ?? 'linear'), ext = String(p.extrapolation ?? 'clamp');
+    if (!LUT_METHODS.includes(method)) throw new Error(`fastsim: ${c.id}: method inválido '${p.method}' (linear, nearest, previous)`);
+    if (!LUT_EXT.includes(ext)) throw new Error(`fastsim: ${c.id}: extrapolation inválida '${p.extrapolation}' (clamp, linear, error)`);
+    return { id: c.id, x, y, method, ext, sc: c.inW[0] === 1 };
+  },
+  output: (s, ins, outs, c) => {
+    const u = ins[0], y = outs[0];
+    for (let i = 0; i < y.length; i++) y[i] = lutAt(s, u[s.sc ? 0 : i], c, i);
   },
 };
 

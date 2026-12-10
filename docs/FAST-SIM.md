@@ -3,7 +3,7 @@
 Estado: **experimental, em implementação** (branch `feat/fast-sim`). Este documento é o contrato
 entre o motor (`assets/js/fastsim/`), a ponte de scripts (`assets/js/script/exec/function-module.js`),
 o domínio do editor (`assets/js/editor/domains/fastsim*.js`) e o aplicativo (`experiments/fast-sim/`).
-Não substitui o simulador SPICE (`experiments/circuit-editor/`), que usa MNA completa e modelos de
+Não substitui o EEVL Spice (`experiments/circuit-editor/`), que usa MNA completa e modelos de
 dispositivos; aqui os modelos são simplificados para velocidade, conforme o item 8 de
 [ANALOG-SPICE-PLAN.md](ANALOG-SPICE-PLAN.md) ("não impor MNA a diagramas causais").
 
@@ -116,7 +116,7 @@ ambiente entra por fonte de "tensão" `Tamb`.
   `real | bool | int | complex`. bool/int são números (0/1; inteiros) guardados em `Float64Array`; **complexo é intercalado `[re, im]`**
   e `width` conta elementos complexos (o vetor tem comprimento `2·width`). O `dtype` é inferido na compilação junto com a largura
   (`BLOCKS[t].types(params, inT)`; padrão `real`): `compare`, `not`, `pwm` → bool; `quantizer` com `dtype: 'int'` → int; `sum`/`product`
-  só de int/bool → int; `real2complex` → complex; `gain`/`sum`/`product`/`mux`/`demux`/`zoh`/`delay`/`script`/`tf`/`dtf`/`integrator`/`saturation` propagam complexo (semântica em "Blocos complexos", seção 9); `datatype`
+  só de int/bool → int; `real2complex` → complex; `gain`/`sum`/`product`/`divide`/`mux`/`demux`/`zoh`/`delay`/`script`/`tf`/`dtf`/`integrator`/`saturation` propagam complexo (semântica em "Blocos complexos", seção 9); `datatype`
   converte. Conversões implícitas real ↔ bool/int são livres (bool é 0/1). **Erros de compilação:** sinal complexo em bloco que não o aceita
   (p. ex. `compare`, `deadzone`, `relay`, fontes/chaves físicas) e sinal bool em entrada que exige número (`complex2real`, `abs_angle`);
   real/int em porta complexa converte (im = 0). **Registro:** sinal complexo vira duas séries `nome.re` e `nome.im` (no `post`:
@@ -194,6 +194,8 @@ era o que `mux`, `demux` e `script` desenhavam). A conexão de submodelo é um s
 | `gain` | in: `u`; out: `y` | `K` (escalar ou matriz) |
 | `sum` | in: `u1..un`; out: `y` | `signs` (ex. `'+-'`; uma entrada por sinal, 1 a 16) |
 | `product` | in: `u1..un`; out: `y` | `n` (entradas, 2 a 16, padrão 2): `y = u1·u2·…·un`, por elemento, complexos multiplicam como complexos |
+| `divide` | in: `n`, `d`; out: `y` | `zero` (`error`\|`clamp`\|`zero`, padrão `error`), `eps` (padrão `1e-9`; só usado com `clamp`): `y = n/d` por elemento, broadcast escalar, complexo como complexo; política de denominador nulo na subseção "Divisão e tabela 1-D" |
+| `lut` | in: `u`; out: `y` | `xtab` (abscissas, estritamente crescentes, ≥ 2), `ytab` (valores, mesmo comprimento), `method` (`linear`\|`nearest`\|`previous`, padrão `linear`), `extrapolation` (`clamp`\|`linear`\|`error`, padrão `clamp`): tabela 1-D `y = f(u)` por elemento |
 | `tf` | in: `u`; out: `y` | `num`, `den` |
 | `dtf` | in: `u`; out: `y` | `num`, `den`, `Ts` |
 | `ss` | in: `u` (largura m); out: `y` (largura p) | `A` (n×n), `B` (n×m), `C` (p×n), `D` (p×m), `x0` (n) — expressões do EEVL Scripts, ex. `[0 1; -100 -2]`. Contínuo `x' = Ax+Bu`, `y = Cx+Du`, ZOH exato com o `dt` da simulação (`c2d`); feedthrough se `D ≠ 0`; saída extrapolada para `pwm`/`compare` como `tf`. Complexo: matrizes reais ⇒ `re` e `im` independentes. |
@@ -239,6 +241,74 @@ entradas declarado pela função o comporta (`nin_declarado - n - |args| >= 1`);
 Os argumentos são vetores coluna reais (`width` da porta); **argumento complexo** chega como valor complexo do runtime (escalar ou vetor
 coluna complexo, via `toRuntime({re, im})`) e **saída complexa** (detectada na chamada de sondagem) volta como `{re, im}` e vira sinal
 `complex` (uma função que devolve real onde se esperava complexo é aceita com im = 0; o contrário é erro).
+
+### Equivalentes dos blocos dinâmicos do EEVL Spice
+
+`math_integrator` (1/s) corresponde a `integrator`, com a saída inicial `y0` do Spice equivalente a `x0` (y(0) = x0); `math_derivative` (s/(1+s/ωf), ωf = 2π·ff) e
+`math_transfer_function` (`num`/`den`) correspondem a `tf` com os mesmos coeficientes (derivador: `num = [1 0]`,
+`den = [1/ωf 1]`). A correspondência é de conceito: o Fast Sim discretiza com passo fixo e o Spice integra a rede de
+estados com regra trapezoidal. `tests/editor-laplace-blocks.test.mjs` aplica a rampa u = t aos dois e compara com a
+resposta analítica (ff = 1 kHz, dt = 1 µs): derivador, y = 1 − e^(−ωf·t), erro < 5e-3 no Fast
+Sim (`tf` discretizado por ZOH, erro ≈ ωf·dt/2) e < 1e-5 no Spice; integrador, t²/2, erro < 1e-8 nos dois. Com seno de
+1 kHz e y0 = x0 = 0,3 V, os dois seguem y0 + (1 − cos ωt)/ω com erro < 1e-6 (mesmo teste). A correspondência de parâmetros é
+documental (não há conversão automática entre os dois aplicativos).
+
+O bloco **Delay** do Spice (`math_delay`, aproximação racional de e^{-sT}: `lag1` = 1/(1 + sT/ln 2), `pade1`, `pade2`)
+corresponde a `tf` com o `num`/`den` de `blockTransfer` (`tests/editor-delay-block.test.mjs`: degrau, erro ≤ 2,9e-13
+contra a solução fechada, porque o ZOH é exato para degraus). **Não** corresponde ao `delay` do Fast Sim, que é um atraso
+discreto de uma amostra `Ts`.
+
+### Latch e Flip-flop (proposta)
+
+**Pendente.** Os blocos **Latch** (`logic_latch`: SR, D) e **Flip-flop** (`logic_flipflop`: D, JK, T; borda de subida ou
+descida; PRE/CLR assíncronos ativos em nível baixo) existem só no EEVL Spice, como aproximação analógica (portas
+suavizadas e Delay `lag1` num `.subckt` gerado; [SHARED-COMPONENTS.md 3.3](SHARED-COMPONENTS.md#latch-e-flip-flop-eevl-spice)).
+`tests/fastsim-components.test.mjs` os lista como pendentes. Nenhum bloco atual do Fast Sim os cobre: `relay` tem
+histerese sobre um sinal contínuo, `delay` atrasa uma amostra e `logic`/`not`/`compare` não guardam estado.
+
+Proposta (não implementada): dois tipos do domínio `fastsim`, `latch` e `flipflop`, com os mesmos parâmetros de forma do
+Spice (`kind`, `edge`, `preset`, `clear`, `q0`, `qn`) e as mesmas portas e ids (`s r | d en`, `d clk | j clk k | t clk`,
+`pre`, `clr`, `q`, `qn`), para que o descritor e o símbolo (`sequentialSymbol` de `block-symbols.js`) sejam
+compartilhados; `high`/`low`/`vth`/`vs`/`tpd` não se aplicam (saídas booleanas; entrada ≠ 0 é verdadeira, como em
+`logic`).
+
+- Estado discreto por bloco (`q`), inicializado por `q0`, atualizado uma vez por passo depois das entradas, como os
+  blocos discretos atuais; a saída do passo k é o estado no fim do passo k − 1 (sem laço algébrico em realimentações,
+  como `delay`/`zoh`).
+- Latch: SR, `q = s ? 1 : r ? 0 : q`, com S = R = 1 → `q = qn = 0` (o mesmo caso proibido do NOR do Spice; documentar);
+  D, `q = en ? d : q`.
+- Flip-flop: detecção de borda comparando `clk` com o valor do passo anterior (subida: 0 → 1; descida: 1 → 0); na borda,
+  `q⁺ = d`, `j·q̄ + k̄·q` ou `t ⊕ q`. PRE/CLR assíncronos avaliados antes da borda: PRE = 0 → 1, CLR = 0 → 0,
+  PRE = CLR = 0 → `q = qn = 1` (convenção 74x74, sem precedência).
+- Sem tpd: a transição aparece no passo seguinte ao evento (atraso de um `dt`); setup/hold e metaestabilidade não são
+  modelados. Vetores elemento a elemento como em `logic`; complexo é erro.
+- Testes a criar: tabelas de transição de cada tipo, bordas nas duas polaridades, prioridade de PRE/CLR e comparação de
+  sequência de estados (não de instantes analógicos) com os exemplos do Spice.
+
+### Divisão e tabela 1-D (`divide`, `lut`)
+
+**`divide`** (`BLOCKS.divide` em `assets/js/fastsim/blocks.js`): `y = n / d`, elemento a elemento, com broadcast escalar (largura 1 contra largura k, como `product`).
+- *Complexo:* `(a+jb)/(c+jd) = ((ac+bd) + j(bc−ad)) / (c²+d²)`; reais misturados entram com parte imaginária nula. Saída complexa se alguma entrada for complexa.
+- *Inteiros e booleanos:* a saída é **real** (divisão real, sem truncamento: `7/2 = 3,5`). Para divisão inteira, use `quantizer` ou `datatype` depois.
+- *Política de denominador nulo (`zero`), explícita e validada:*
+  - `error` (padrão): denominador exatamente zero lança erro de simulação com o id do bloco, o elemento e o instante. No passo seco de inicialização não lança (usa 0); o erro aparece no primeiro passo real em que o denominador for nulo.
+  - `clamp`: denominadores com `|d| < eps` são trocados por `d' = +eps` se `d ≥ 0` e `−eps` se `d < 0` (o zero vira `+eps`). `eps` deve ser finito e > 0 (erro de construção caso contrário). Complexo: `d' = d·eps/|d|` se `0 < |d| < eps` (preserva a fase) e `d' = eps + 0j` se `d = 0`; exige `eps² > 0`.
+  - `zero`: `y = 0` onde `d = 0` (complexo: `|d| = 0`). Denominadores pequenos e não nulos são divididos normalmente.
+- *Hipótese:* a política é do bloco, não do símbolo (SHARED-COMPONENTS.md, 3.2). O símbolo mostra `N`, `D` e `÷`.
+- *Limite:* `clamp` e `zero` não tratam `NaN` no denominador (propaga `NaN`).
+
+**`lut`** (`BLOCKS.lut`): `y = f(u)` por elemento, `f` definida pela tabela `(xtab, ytab)`. Os nomes dos parâmetros não são `x`/`y` porque a forma textual (`text-model.js`) rejeita um parâmetro e uma porta com o mesmo nome (a porta de saída é `y`, como em todos os blocos de sinal).
+- *Validação na construção:* `xtab` e `ytab` são vetores (linha ou coluna; matriz com mais de uma linha e uma coluna é erro), com ≥ 2 pontos, mesmo comprimento e `xtab` estritamente crescente e finito. A validação reutiliza `interp1` de `assets/js/core/numeric.js`, chamado uma vez na construção (`interp1` valida o vetor inteiro a cada chamada e não tem os métodos e a extrapolação abaixo; por isso o avaliador por amostra é próprio do bloco).
+- *Método (`method`)* para `u` em `[x₁, xₙ]`, com `x_k ≤ u ≤ x_{k+1}` localizado por busca binária (O(log n) por amostra):
+  - `linear`: `y = y_k + (u − x_k)(y_{k+1} − y_k)/(x_{k+1} − x_k)`; nos nós, o valor do nó.
+  - `nearest`: `y_k` se `u − x_k < x_{k+1} − u`, senão `y_{k+1}` (empate → ponto superior).
+  - `previous` (degrau à esquerda): `y_k` (em `u = x_n`, `y_n`).
+- *Extrapolação (`extrapolation`)* para `u < x₁` ou `u > xₙ`:
+  - `clamp`: valor do extremo (`y₁` ou `yₙ`);
+  - `linear`: prolonga o primeiro (`u < x₁`) ou o último segmento por interpolação linear, qualquer que seja `method`;
+  - `error`: erro de simulação com o id do bloco e o valor de `u` (no passo seco não lança).
+- *Entrada:* `NaN` produz `NaN`. Entrada complexa é erro de compilação (use `complex2real` ou `abs_angle`); a saída é sempre real e tem a largura da entrada.
+- *Limites:* 1-D apenas (tabela 2-D fica para depois); tabelas dependentes de outro sinal ou de tempo não são suportadas; sem interpolação cúbica ou por spline; a tabela é fixa durante a simulação (os parâmetros são avaliados antes do passo 0).
 
 ## 5. APIs dos módulos
 
@@ -600,6 +670,7 @@ Disposição como a do EEVL Scripts (`experiments/fast-sim/`), sobre a infraestr
 - **Direita** (toda recolhível): **Workspace** em cima (variáveis do `init` — `initVars` do runner — e sinais gravados: nome, tamanho, mín, máx, último;
   `assets/js/fastsim/workspace-summary.js`) e **Figuras** embaixo (`assets/js/ui/figures/figures.js`). Clique num sinal o plota na figura do workspace
   (substitui); Ctrl/Cmd/Shift+clique sobrepõe vários; "Nova figura" abre a seleção em outra figura.
+- **Variantes gráficas de `gain` e `sum` (pendente):** no EEVL Spice, Gain (triângulo/quadrado) e Sum (bloco com Σ/junção circular sem Σ, até 3 entradas) têm `symbolStyle` desenhado pelo módulo compartilhado `assets/js/editor/block-symbols.js` ([VISUAL-EDITOR.md](VISUAL-EDITOR.md#blocos-math-functions-e-logic-eevl-spice)). O Fast Sim ainda desenha `gain` e `sum` com seus próprios símbolos (`assets/js/editor/domains/fastsim-view.js`) e não oferece essas variantes; adotá-las exige passar esses dois blocos para `block-symbols.js` (portas `u1..uN`/`y` do Fast Sim) sem mudar o modelo.
 - Tamanhos e recolhimentos: `initDockShell` (`assets/js/ui/editor-shell.js`, `parsePanelState`/`serializePanelState`, chave `eevl-fast-sim-layout-v2`).
 - No celular, as abas Componentes e Modelo exibem seu conteúdo mesmo se a coluna esquerda estiver recolhida na configuração de computador. A preferência de recolhimento é preservada para quando a tela voltar ao tamanho de computador.
 - **Telefone** (<= 900 px): abas inferiores Diagrama / Componentes (Pasta + Componentes) / Modelo / Workspace (Workspace + Figuras) / Console (`initMobile` com `views`).
@@ -637,12 +708,12 @@ Escolha em Simulação › Integração (texto: `simulation ... integration=rk4`
 
 ## 16. Configurações da simulação, pausa e modo contínuo
 
-- A aba Simulação foi substituída por uma **janela de configurações** aberta pelo botão do relógio na barra (botão direito ou esquerdo), como no editor de circuitos: tempo final, passo, regra de integração (`simulation.integration`; o método **não** é parâmetro do bloco `integrator`), opções avançadas e o grupo **Execução** (Ao vivo, Simulação contínua, janela do osciloscópio, tempo real). Os botões da barra são relógio, executar, **pausar/retomar** e parar.
+- A aba Simulação foi substituída por uma **janela de configurações** aberta pelo botão do relógio na barra (botão direito ou esquerdo), como no EEVL Spice: tempo final, passo, regra de integração (`simulation.integration`; o método **não** é parâmetro do bloco `integrator`), opções avançadas e o grupo **Execução** (Ao vivo, Simulação contínua, janela do osciloscópio, tempo real). Os botões da barra são relógio, executar, **pausar/retomar** e parar.
 - **Pausa:** o motor roda como gerador (`simulateSteps` em `engine.js`, `simulate` o esgota) e cede o controle a cada ~30 ms (`onYield` do `runModel`); o Worker (`sim-worker.js`) atende `{type:'pause'}` / `{type:'resume'}` nessas folgas.
 - **Simulação contínua** (`continuous: true`): sem tempo final; só saem fatias ao vivo (`onChunk`), nada fica gravado nem é plotado ao final (nem `post`); a figura mostra a janela das últimas `windowSec` (`createLiveBuffer({windowSec})`). *Tempo real* limita a velocidade ao relógio. Pare com o botão Parar.
 - Rótulos LaTeX (`fastsim-tex.js`): `renderLatexSvg` devolve o SVG serializado; os glifos são pintados por `.fs-tex` em `fast-sim.css` (a CSP da página bloqueia estilos em linha).
 
-## 17. Tipos de simulação (mesmos do editor de circuitos)
+## 17. Tipos de simulação (mesmos do EEVL Spice)
 
 Na barra, o **ícone do tipo** escolhido abre a janela de configuração. Quatro botões com ícones (`sim-op`, `sim-dc`, `sim-ac`, `sim-tran`) escolhem o tipo; os campos de cada análise permanecem ao alternar. O rodapé oferece Fechar, e a execução fica no botão da barra. Os quatro tipos são:
 

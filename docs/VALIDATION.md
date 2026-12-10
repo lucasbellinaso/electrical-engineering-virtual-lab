@@ -37,6 +37,7 @@ Nova amostra de compatibilidade com arquivos SPICE da Diodes Inc.: [resultados e
 | Macromodelos TI de amp-op | [ti-opamp-models/results.md](validation/benchmarks/ti-opamp-models/results.md) | TLV9062 validado em ponto DC, varredura e transiente vs. XyceNF 7.10.0; LMx58/LM2904 falha nos dois motores na mesma bancada; bibliotecas proprietárias permanecem fora do repositório |
 | Compatibilidade de novos modelos comerciais | [vendor-model-smoke/results.md](validation/benchmarks/vendor-model-smoke/results.md) | testes locais do parser/DC/transiente para BAT54S, BAV70W e IRFR6215; sem referência independente, sem alegação de precisão; um parâmetro físico do BAT54S ainda bloqueia AC/transiente |
 | MOSFET nível 1 em subcircuito/transiente | [xyce-mos1-transient/results.md](validation/benchmarks/xyce-mos1-transient/results.md) | fixture inspirada em topologia da regressão Xyce, XyceNF 7.10.0; saída transitória diverge e não valida equivalência de modelo |
+| Fonte dinâmica `LAPLACE` (EEVL Spice) | [laplace-source.md](validation/laplace-source.md) | integrador, passa-baixas 1ª/2ª ordem, derivador filtrado e ordem 3: AC contra H(jω) fechado, transiente contra soluções analíticas/expm com convergência TR/BE, e ngspice-41 (realizações físicas e XSPICE `s_xfer`); integrador com saída inicial y0 (`.ic` no estado) contra y0 + ∫u no EEVL (com e sem UIC, ordens 2,00/1,00) e no ngspice-41 exportado (`.ic`/`IC=`, erro ≤ 3,3e-6 da escala); sem LTspice/PSpice/Xyce nem ordens 4–8 em transiente |
 | LT como quadripolo | [transmission-line.md](validation/transmission-line.md) | linha sem perdas, Ferranti, limites, π/cascata, resíduos e balanço de potência; sem medições ou simulador independente |
 | Magnetostática | [magnetostatics.md](validation/magnetostatics.md) | soluções analíticas (Ampère, Biot–Savart), simetria, superposição e convergência; sem FEM nem medições |
 | Eletrostática | [electrostatics.md](validation/electrostatics.md) | soluções analíticas (Coulomb, Gauss), E = −∇V, simetria e superposição; sem FEM nem medições |
@@ -85,6 +86,78 @@ O [piloto EEVL / spice-ts](validation/spice-lu-benchmark.md) registra a compara�
 de sistemas lineares reais com solução conhecida e MNA analítica, usando o
 executor compartilhado em Node e Chromium. Inclui dados brutos, tolerâncias,
 fases, proveniência e limites; não constitui validação de um motor SPICE completo.
+
+### Exportação para o ngspice
+
+`tests/netlist-dialect.test.mjs` (parte opcional, ignorada quando não há executável; `NGSPICE=/caminho/ngspice`)
+compara o ponto de operação de cada bloco Math functions/Logic e de expressões avulsas no EEVL (`solveNonlinearDC`,
+reltol/vntol 1e-12, abstol 1e-15) e no ngspice, a partir da netlist gerada por `translateNetlist(…, 'ngspice')`.
+Execução de 10/12/2026: ngspice-41 (conda-forge `ngspice-exe-41-hb224a76_0`, Linux x86_64, sem `spinit`), Node
+v22.23.5; 6 pontos de entrada; 247 valores comparados; erro absoluto máximo 5,33e-15 V, relativo máximo 1,46e-15.
+Tolerância do teste: 1e-12 + 1e-9·|valor| (literais da fonte B do ngspice ficam com 11 algarismos; impressão com 15).
+Pontos fora do domínio do EEVL (por exemplo `sqrt` de entrada negativa) não são comparados; cada caso é comparado em
+ao menos um ponto. Escopo: só ponto de operação com entradas de fontes DC ideais, longe de limiares exatos; não cobre
+AC, transiente, convergência em laços de realimentação, LTspice, PSpice nem Xyce. Detalhes e divergências em
+[SPICE-DIALECTS.md](SPICE-DIALECTS.md). O roteiro para repetir essas medições com ngspice e Xyce (inclui o que ainda não foi executado) está em
+[validation/spice-cross-check-plan.md](validation/spice-cross-check-plan.md).
+
+**AC de pequenos sinais das fontes comportamentais** (`tests/behavioral-ac.test.mjs`). Parte determinística: blocos Gain,
+Sum, Product, Divide, Math Function (12 funções de uma variável e `atan2`), Limiter, Table, Min/Max, Comparator e portas contra as derivadas
+analíticas em vários pontos de operação (tolerância relativa 1e-12, 1e-9 para funções transcendentais e laços), laço de
+realimentação não linear (`10·tanh(v(in)−0,5·v(o))`, ganho `f′/(1+0,5f′)`), G comportamental, RC após o bloco (fase),
+recusa `AC_BEHAVIORAL_NONDIFFERENTIABLE` exatamente nos limiares e regressão do AC de diodo, MOSFET, BJT e linear contra
+números da implementação anterior (1e-13; a comparação completa antes/depois de 4 circuitos AC e do DC/transiente de 2
+circuitos comportamentais foi idêntica bit a bit). Parte opcional (`NGSPICE=/caminho/ngspice`): Gain, Product (2 e 3
+entradas) e Math Function (`sqrt exp sin cos ln log10 tanh atan sinh atan2`) em 3 pontos de operação e o laço com `tanh` em
+2 pontos, exportados como fontes B por `translateNetlist(…, 'ngspice')`, AC a 2 kHz com uma entrada através de RC (fase não
+nula). Execução de 10/12/2026: ngspice-41 (mesmo binário conda-forge acima, Linux x86_64), Node v22.23.5; 41 fasores
+comparados; erro complexo máximo 1,40e-12 V, relativo máximo 8,40e-13, erro de fase máximo 4,44e-15 rad. Tolerância:
+1e-12 + 1e-9·|fasor| e fase ≤ 1e-8 rad. Medido também, no mesmo ngspice, o valor que ele devolve num limiar (o EEVL
+recusa): `min(max(v(a),-0.5),0.5)` em `v(a)=0,5` dá ganho 0 e `abs(v(a)-0.5)` em `v(a)=0,5` dá ganho 1. Escopo: não
+cobre os blocos lógicos, Limiter, Table, Min/Max e Divide no ngspice, nem LTspice, PSpice ou Xyce.
+
+**Portas suavizadas, bloco Delay e latches** (10/12/2026; Node v22.23.5; ngspice-41, o mesmo binário conda-forge acima;
+números medidos pelos testes, salvo quando marcado como analítico).
+
+- `tests/logic-smooth.test.mjs`: com `vs = 0` o cartão é idêntico ao anterior (byte a byte); tabela verdade de todas
+  as portas (2–4 entradas) e do NOT com `vs = 1e-3·Δ` e níveis 0/1, 0/5 e −1,2/3,3 V: saída bit a bit igual à da porta
+  ideal nos níveis (contra o literal JS, ≤ 1e-15·Δ, porque o leitor de números lê 3,3 como 3,3000000000000003 nas duas)
+  e a ≤ 1e-12·Δ com entradas a 0,1·Δ dentro dos níveis; valores em pontos aleatórios contra a forma fechada em
+  1e-11·max(1, Δ); AC no limiar = ±Δ/(2·vs) (NOT, `vs = 0.05`: −10) e contra diferença finita central em
+  ≤ 1e-5 relativo; `vs = 0` continua recusado no limiar. ngspice (opcional): 20 comparações de OP e AC (NOT, NAND,
+  XOR de 3 entradas, NOR, Comparator), tolerância 1e-9 relativa no OP e 1e-8 no AC, aprovadas.
+- `tests/editor-delay-block.test.mjs` (T = 1 ms, degrau `PULSE` com borda de 1 ns, `reltol = 1e-6`): `lag1` cruza
+  50 % em 0,99999657 ms (analítico: T) e é monótono; `pade1` vale −0,999998 1 ns após a borda (analítico y(0+) = −1);
+  `pade2` dá 0,991 na primeira amostra (analítico +1), mínimo −0,39891 em ≈ 0,3 ms (analítico −0,3987146 em
+  t = πT/(6√3) ≈ 0,3023 ms) e cruza 0,5 três vezes. Erro máximo contra a solução fechada do degrau (UIC): 1,46e-6
+  (`lag1`), 2,37e-5 (`pade1`), 1,02e-4 (`pade2`). Ordem com passo fixo (seno de 200 Hz, h = 20/10/5 µs): trapezoidal
+  1,983/1,992 (`lag1`), 1,953/1,977 (`pade1`), 1,854/1,928 (`pade2`); Euler implícito 0,997–0,999, 0,996–0,998 e
+  0,974–0,987. AC = H(jω) em 1e-9. Fast Sim (`tf`, ZOH): erro do degrau 1,2e-13 a 2,9e-13 (tolerância 1e-9).
+  ngspice (opcional): erro do degrau 3,5e-7, 6,0e-6 e 5,7e-5; AC igual em 1e-9.
+- `tests/logic-latches.test.mjs` (5 V, `vs = 0.1`, `lag1` com tpd = 1 µs por porta, `.tran 0.1u`): latch SR — Q sobe em
+  12,0523 µs (set em 10,05 µs: 2,0023 tpd) e cai em 36,0495 µs (reset em 35,05 µs: 0,9995 tpd); Q̄ cruza em 11,0495,
+  37,0523, 61,0502 e 71,1322 µs (liberação de S = R = 1: 1,08 tpd); 1250 pontos, ≈ 95 ms. Latch D: Q em 33,0812,
+  43,0483 e 53,0755 µs. Flip-flop D: Q em 63,0533 µs (3,0033 tpd após a borda) e 182,0506 µs (2,0006 tpd); `qm` em
+  44,0547, 123,0527, 138,081 e 163,0527 µs; 3799 pontos, ≈ 362 ms. Sensibilidade: `tstep = 1u` desloca os instantes
+  ≈ 4,5 % de tpd; 0,02u contra 0,1u, < 0,1 %; `reltol = 1e-4` sem mudança relevante; `reltol = 1e-2` falha (passo
+  pequeno demais em ≈ 71,8 µs); com `vs = 0` (degraus) o SR também roda, com instantes a 0,5 % de tpd (12,0505 µs). ngspice
+  (opcional; tolerância 1 % de tpd no SR, 2 % no flip-flop, 3 % após S = R): diferenças, em fração de tpd, q 0,0021 e
+  0,0010, qb 0,0010, 0,0021, 0,0003 e −0,0168 (SR); q 0,0084 e 0,0073, qm 0,0109, 0,0091, 0,0090 e 0,0091 (flip-flop).
+- `tests/logic-latch-flipflop-blocks.test.mjs` (blocos Latch e Flip-flop: instância `X` + `.subckt` gerado; 5 V,
+  `vs = 0.1`, tpd = 1 µs, `.tran 0.1u`): os blocos SR e flip-flop D repetem os instantes de cruzamento dos exemplos por
+  portas acima com diferença ≤ 1e-12 s (tolerância do teste). Latch D: Q em 33,081, 43,048 e 53,075 µs; flip-flop D de
+  descida: Q em 44,055 e 123,053 µs; JK: Q em 103,052, 142,051, 183,052, 222,051, 263,052 e 302,051 µs; PRE (clock
+  alto): Q em 33,053 µs. Contra a contagem de estágios à mão (analítica: n·tpd após o evento), diferença máxima de 3,1 %
+  de tpd (tolerância do teste: 5 %; 2 % no SR). AC (`vs = 1`, 5 V, 1 Hz): ponto de operação q = 0,03814554853796448 V
+  (`q0 = low`) e 4,930679306928232 V (`q0 = high`); |dq/ds| igual à diferença finita do ponto de operação em 1e-5
+  relativo. ngspice (opcional; tolerância 2 % de tpd; sentidos de cruzamento iguais; estado final em 1e-2 V): diferenças
+  ngspice − EEVL, em fração de tpd, entre −0,0006 e 0,0102 nos sete casos (latch SR, latch D, flip-flop D de subida e
+  de descida, JK, T com `q0 = high`, PRE/CLR), exceto a corrida após liberar S = R = 1 no SR (−0,0168).
+
+Escopo e limites: os tempos de execução variam com a máquina e não são critério de aprovação. Não cobre Xyce, LTspice
+nem PSpice ([roteiro](validation/spice-cross-check-plan.md), seções 3.12–3.14); setup/hold e metaestabilidade não foram
+caracterizados; o vencedor de uma liberação simétrica é decidido por arredondamento e não é resultado. São aproximações
+analógicas de lógica, não validação de simulação digital.
 
 `assets/js/core/` também contém testes de contrato e comparações reproduzíveis
 com referências independentes para funções matemáticas específicas. Por exemplo,
