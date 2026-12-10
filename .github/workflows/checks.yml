@@ -11,6 +11,25 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  canvas-browser:
+    name: Spice and shared canvas in Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify Spice editor
+        timeout-minutes: 8
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: node scripts/check-circuit-editor-browser.mjs
+      - name: Verify shared canvas in Spice and FastSim
+        timeout-minutes: 8
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: node scripts/check-canvas-parity-browser.mjs
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20

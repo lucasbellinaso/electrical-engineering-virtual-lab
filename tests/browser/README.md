@@ -89,4 +89,14 @@ insere R/V/terra pela paleta, liga portas, gira, desfaz/refaz, move (uma entrada
 contexto, inspetor (4.7k em uma transação), Shift+F10, zoom/pan, ponto de operação e ausência de erros de console/CSP.
 O passo "AC of a behavioral block" roda o AC de um Limiter (Bode) e, com a entrada exatamente no limite, confere a
 mensagem traduzida `anAcNondiff` do diagnóstico `AC_BEHAVIORAL_NONDIFFERENTIABLE`.
-Não faz parte de `npm test`. Contrato: [docs/API.md](../../docs/API.md).
+Não faz parte de `npm test`. O job `canvas-browser` do workflow `Verify portal` executa este verificador e
+`node scripts/check-canvas-parity-browser.mjs` no Chromium, em cada PR e push para a main. O segundo verifica
+o canvas compartilhado no Spice e no FastSim, incluindo desenho, abas, exportação e controles responsivos.
+Para ambos, use `CHROME` para escolher o executável; em ambiente root, defina `EEVL_CHROME_NO_SANDBOX=1`.
+Contrato: [docs/API.md](../../docs/API.md).
+
+Os testes ignorados e TODO da suíte geral não são convertidos automaticamente em aprovações. Entre os ignorados
+há comparações opcionais com ngspice e seus code models, um deck OPAMPAL externo, um caso MIMO sem `ss2tf` e
+uma divergência deliberada de arredondamento. Os TODO incluem referências independentes do Octave ainda não
+geradas (veja [o guia de referências](../script-studio/octave/README.md)) e casos conhecidos do validador de
+Scripts. Cada um precisa de sua referência, dependência ou correção própria antes de se tornar obrigatório.
