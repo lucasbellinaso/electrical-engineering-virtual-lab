@@ -7,11 +7,14 @@ functions e Logic ([block-expressions.js](../assets/js/circuits/block-expression
 [SHARED-COMPONENTS.md §5](SHARED-COMPONENTS.md#5-compatibilidade-spice-e-portabilidade). Critérios de evidência:
 [VALIDATION.md](VALIDATION.md).
 
-Este documento não declara compatibilidade geral com nenhum simulador. Só o **ngspice-41** foi executado.
+Este documento não declara compatibilidade geral com nenhum simulador. O **ngspice-41** tem a matriz registrada abaixo;
+o **XyceNF 7.10.0** foi executado em uma seleção limitada de sondas e casos (10/12/2026). Os valores e limites estão
+no [relatório da rodada](validation/benchmarks/spice-expression-cross-check-20261210.md). LTspice e PSpice continuam
+sem execução.
 
 ## Legenda e ambiente
 
-- **V** — verificado por execução no ngspice-41 (abaixo). O valor obtido está anotado.
+- **V** — verificado por execução; a versão e o escopo medido estão anotados na célula ou no relatório ligado.
 - **D** — consta da documentação do fabricante conforme conhecida pelo autor desta auditoria; **não verificado por execução**.
   Nenhum manual foi baixado nesta etapa (sem acesso aos sites dos fabricantes neste ambiente); confira a versão do alvo.
 - **?** — incerto: a documentação conhecida não é conclusiva ou a lembrança do autor não é confiável. Tratar como não suportado.
@@ -22,7 +25,8 @@ Ambiente da verificação (10/12/2026): ngspice-41 do pacote conda-forge `ngspic
 `e2133d4de15ef869bff834740afd4a6167b792441278875048c7258423533759`), Linux x86_64 (Ubuntu 24.04), modo `-b`, sem
 `spinit` (portanto sem os code models XSPICE) e sem modo de compatibilidade (`ngbehavior` não definido), exceto onde
 indicado. Cada construção foi testada num cartão `B1 o 0 V=<expr>` com `V1 a 0 2`, `V2 b 0 -0.5` e `V3 z 0 0`.
-LTspice e PSpice (Windows, proprietários) e Xyce não estavam disponíveis; o HSPICE é comercial.
+LTspice e PSpice (Windows, proprietários) não foram executados; o HSPICE é comercial. Para as sondas de Xyce, consulte
+o relatório da rodada indicado acima.
 
 ## Construções
 
@@ -32,44 +36,44 @@ LTspice e PSpice (Windows, proprietários) e Xyce não estavam disponíveis; o H
 | Cartão `B n+ n- V=expr` | não | V | D | ✗ (D: usa E/G VALUE) | D (`V={expr}`) |
 | Comentário `*` na 1ª coluna (inclui `* @block`) | sim | V | D | D | D |
 | Comentário em linha `;` / `$` | não | V (`;` e `$`) | D (`;`) | D (`;`) | D (`;`) |
-| `if(c,a,b)` | sim (c ≠ 0) | ✗ (`no such function 'if'`) | D (verdadeiro se c > 0,5) | D (`IF`, c booleano) | D (`IF`) |
+| `if(c,a,b)` | sim (c ≠ 0) | ✗ (`no such function 'if'`) | D (verdadeiro se c > 0,5) | D (`IF`, c booleano) | V (`IF(-0.3,1,0)` = 1; sonda constante) |
 | Ternário `c ? a : b` | não | V (verdadeiro se c ≠ 0: `-1 ? 3 : 4` = 3, `0.3 ? 3 : 4` = 3) | ? | ✗ | ? |
-| `limit(x,lo,hi)` | sim (mediana de três) | ✗ resultado inesperado: `limit(v(a),0,1)` = 0 com v(a) = 2 | D (valor intermediário) | D (`LIMIT`) | D (`LIMIT`) |
+| `limit(x,lo,hi)` | sim (mediana de três) | ✗ resultado inesperado: `limit(v(a),0,1)` = 0 com v(a) = 2 | D (valor intermediário) | D (`LIMIT`) | V (`LIMIT(-2,-1,1)` = −1; sonda constante) |
 | `min(x,y)`, `max(x,y)` | sim | V | D | D | D |
-| `TABLE(x,x1,y1,…)` (função) | sim (extremos mantidos) | ✗ (`no such function 'table'`) | D (`table`; extrapolação não documentada) | D (`TABLE`) | D (`TABLE`) |
+| `TABLE(x,x1,y1,…)` (função) | sim (extremos mantidos) | ✗ (`no such function 'table'`) | D (`table`; extrapolação não documentada) | D (`TABLE`) | V (`TABLE(0.5,-1,0,0,1,1,2)` = 1,5) |
 | `pwl(x,x1,y1,…)` (função da fonte B) | não | V, **extrapola linearmente**: `pwl(-3,0,0,1,10)` = −30 | ? | ✗ | ? |
 | Cartão `E … TABLE {expr} = (x,y) …` | não | ✗ nesta instalação: exige o code model XSPICE (`xfer`), ausente sem `spinit` | D | D | D |
-| Cartão `E … LAPLACE {v(a[,b])} = {H(s)}` | sim ([fonte dinâmica](LINEAR-SPICE.md#fonte-dinâmica-laplace)) | ✗ (`E … LAPLACE {v(a)} = {1/(1+s)}`: erro de expressão, também com os code models carregados); o exportador emite a realização linear (V) | D (`E n+ n- a b Laplace=H(s)`) | D (`E … LAPLACE {V(a)} = {H(s)}`) | ? (recebe a realização linear) |
+| Cartão `E … LAPLACE {v(a[,b])} = {H(s)}` | sim ([fonte dinâmica](LINEAR-SPICE.md#fonte-dinâmica-laplace)) | ✗ (`E … LAPLACE {v(a)} = {1/(1+s)}`: erro de expressão, também com os code models carregados); o exportador emite a realização linear (V) | D (`E n+ n- a b Laplace=H(s)`) | D (`E … LAPLACE {V(a)} = {H(s)}`) | ✗ cartão nativo recusado; realização exportada verificada parcialmente (ver relatório) |
 | `x^y` | sim (`Math.pow`; base < 0 só com expoente inteiro) | V **= \|x\|^y** sem modo de compatibilidade: `(-2)^3` = 8; `-8` com `ngbehavior=lt` e `hs`; 8 com `ps` | ✗ (`^` é XOR; D) | ? | ? |
 | `x**y` | sim (= `^`) | V (`2**3` = 8) | D (parte real) | D | D |
 | `pow(x,y)` | não | V **= \|x\|^y** (`pow(-2,3)` = 8, `pow(-4,0.5)` = 2); −8 com `ngbehavior=lt` | D | ? | D |
-| `pwr(x,y)` | sim (= \|x\|^y) | V **= sgn(x)·\|x\|^y** em todos os modos medidos (`pwr(-2,2)` = −4) | D (\|x\|^y) | D (\|x\|^y) | D |
+| `pwr(x,y)` | sim (= \|x\|^y) | V **= sgn(x)·\|x\|^y** em todos os modos medidos (`pwr(-2,2)` = −4) | D (\|x\|^y) | D (\|x\|^y) | V (sonda exportada selecionada; ver relatório) |
 | `pwrs(x,y)` | não | ✗ | D | D | D |
 | Associatividade de `^` | à direita (`2^3^2` = 512) | V à esquerda (`2^3^2` = 64) | ? | ? | ? |
 | `-2^2` | −4 | V −4 | ? | ? | ? |
 | `&`, `\|` | sim (lógicos, resultado 1/0) | ✗ (`unknown parameter (&)`) | D (com limiar 0,5) | D (só dentro de `IF`) | D |
 | `&&`, `\|\|` | não | V (1/0; `0.3 && 2` = 1) | ? | ✗ | ? |
 | `!x` | sim (1 se x = 0) | V (`!0.3` = 0, `!(-1)` = 0) | D (limiar 0,5) | ✗ (`~`) | ? (`~` D) |
-| `~x` | não | ✗ | ✗ | D | D |
+| `~x` | não | ✗ | ✗ | D | V (`~0` = 1; `~0.3` = 0) |
 | `==`, `!=` | sim (também `=`) | V | ? (não documentados; o exportador reescreve) | D | D |
 | `>`, `<`, `>=`, `<=` como número | sim (1/0) | V (`(v(a)>1)+(v(b)<0)` = 2) | D | ✗ (só em `IF`) | ? |
-| `ln(x)` | sim | V | D | ✗ (`LOG` é ln) | D |
-| `log(x)` | não | V (= ln: `log(2)` = 0,6931) | D (= ln) | D (= ln) | ? |
-| `log10(x)` | sim | V | D | D | D |
+| `ln(x)` | sim | V | D | ✗ (`LOG` é ln) | V (`LN(2)` = ln(2)) |
+| `log(x)` | não | V (= ln: `log(2)` = 0,6931) | D (= ln) | D (= ln) | V (= log10; `LOG(2)` = 0,3010299956639812) |
+| `log10(x)` | sim | V | D | D | V (`LOG10(100)` = 2) |
 | `atan2(y,x)` | sim | ✗ (`no such function`) | D | D | D |
-| `sqrt`, `exp`, `sin`, `cos`, `tan`, `atan`, `sinh`, `cosh`, `tanh` | sim | V | D | D | D |
-| `asin`, `acos` | sim | V | D | ? | D |
+| `sqrt`, `exp`, `sin`, `cos`, `tan`, `atan`, `sinh`, `cosh`, `tanh` | sim | V | D | D | V parcial (`SQRT(-4)` = 0; fora do domínio válido) |
+| `asin`, `acos` | sim | V | D | ? | V parcial (`ASIN(1.5)` = π/2; `ACOS(1.5)` = 0) |
 | `abs(x)` | sim | V | D | D | D |
-| `sgn(x)` | sim (`sgn(0)` = 0) | V (`sgn(0)` = 0) | D | D | D |
+| `sgn(x)` | sim (`sgn(0)` = 0) | V (`sgn(0)` = 0) | D | D | V (`SGN(0)` = 0) |
 | `sign(x)` | não | ✗ | ? | ? | D (`SIGN(x,y)`, outra aridade) |
 | `u(x)` (degrau) | não | V (`u(1)` = 1) | D | ✗ (`STP`) | D (`STP`) |
 | `v(a,b)`, nós `n-1`, `n.1`, `x:1`, `a$b`, `n+1`, caixa | sim | V | D | D | D |
-| `TEMP` | sim (opção `temperatureC`, padrão 27) | ✗ `temp`; V `temper` = 27 | D (`temp`) | D (`TEMP`) | D (`TEMP`) |
+| `TEMP` | sim (opção `temperatureC`, padrão 27) | ✗ `temp`; V `temper` = 27 | D (`temp`) | D (`TEMP`) | V (`TEMP` = 27 padrão; 85 com `.OPTIONS DEVICE TEMP=85`; `.TEMP` ignorado) |
 | `pi` | não (literal) | V (`pi/2` com precisão total) | ? | ? | D |
-| Sufixos SPICE (`1meg`, `2m`) | sim | V | D | D | D |
-| Literais com mais de 11 algarismos significativos | exatos | V **arredondados a 11 algarismos** na fonte B (`1.2345678901234567` → `1.2345678901`) | ? | ? | ? |
-| Divisão por zero | erro (RangeError) | V devolve 1e32 sem erro | ? | ? | ? |
-| `sqrt(-4)`, `ln(-1)` | erro | V erro (`out of range`) | ? | ? | ? |
+| Sufixos SPICE (`1meg`, `2m`) | sim | V | D | D | V (`1meg + 2m + 1u` preserva escalas) |
+| Literais com mais de 11 algarismos significativos | exatos | V **arredondados a 11 algarismos** na fonte B (`1.2345678901234567` → `1.2345678901`) | ? | ? | V (literal de 17 algarismos preservado na sonda) |
+| Divisão por zero | erro (RangeError) | V devolve 1e32 sem erro | ? | ? | V devolve 1e50, sem erro fatal |
+| `sqrt(-4)`, `ln(-1)` | erro | V erro (`out of range`) | ? | ? | V devolve 0, sem erro fatal |
 
 HSPICE e o dialeto SPICE3 não têm exportador. Pelo que o autor conhece (D, não verificado): o SPICE3f5 aceita na fonte
 B apenas aritmética, `^` e funções elementares (sem comparações nem condicionais), e o HSPICE usa `E … VOL='expr'` com
@@ -126,7 +130,8 @@ nomes ocupados, para a realização manter o nome citado):
 
 - **ngspice e Xyce:** o `.ic` é copiado e o capacitor de estado recebe `IC=v` (`info` `laplace-initial-state`). Sem UIC,
   o `.ic` prende o nó no ponto de operação; com UIC, valem o `IC=` e o `.ic` (iguais). Medido no ngspice-41 (abaixo).
-  Xyce: não executado; a mesma forma segue a documentação de `.IC` e `IC=`.
+  No XyceNF 7.10.0, o valor do estado em `t=0` foi confirmado, mas a primeira amostra da saída comportamental foi zero
+  sob UIC, assim como numa fonte controlada simples; veja [relatório](validation/benchmarks/spice-expression-cross-check-20261210.md).
 - **LTspice e PSpice:** o `LAPLACE` nativo não tem nó de estado e não se sabe se aceita condição inicial; a entrada sai do
   `.ic` (as demais ficam), vira o comentário `* EEVL: V(__eevl_lap_e1_x1)=v (initial state of LAPLACE source E1;
   Integrator: output at t = 0) not translated to …` e gera `warning` `laplace-initial-state`, além do
@@ -233,8 +238,9 @@ de latch SR e flip-flop D (instantes de comutação em transiente); números em 
 
 ## Pendências
 
-- Executar LTspice, PSpice e Xyce e atualizar as colunas D/? (até lá, toda exportação para eles leva aviso).
-  Roteiro de execução com ngspice e Xyce: [validation/spice-cross-check-plan.md](validation/spice-cross-check-plan.md).
+- Executar LTspice e PSpice; ampliar a cobertura Xyce além das sondas selecionadas (até lá, toda exportação para esses
+  dialetos mantém o aviso `dialect-unverified`). Resultados parciais de Xyce: [relatório](validation/benchmarks/spice-expression-cross-check-20261210.md).
+  Roteiro: [validation/spice-cross-check-plan.md](validation/spice-cross-check-plan.md).
 - Opção de exportação por dialeto no editor (cópia/salvamento da netlist): não incluída; a API está pronta.
 - Comparação em transiente das expressões comportamentais (o AC de Gain, Product e Math Function já é comparado; a fonte
   `LAPLACE` exportada já é comparada em AC e transiente); AC dos demais blocos; HSPICE/SPICE3; cartões `G … VALUE` (corrente).
