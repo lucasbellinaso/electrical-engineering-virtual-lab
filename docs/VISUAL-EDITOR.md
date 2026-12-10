@@ -9,11 +9,11 @@ os valores inativos ao alternar, salvar e reabrir o circuito. A seleção també
 é preservada quando todos os efeitos adicionais estão desabilitados.
 Equações, domínio e limites estão em [GUMMEL-POON.md](GUMMEL-POON.md).
 
-> **Proposta, parcialmente implementada.** Existem o modelo de documento, a pilha de comandos, o pacote analógico e a vista SVG com página experimental (seção 7); sincronização netlist↔grafo (modelo, sem interface; seção 4), análises além do ponto de operação e validação descritos aqui ainda não existem. Referências: [arquitetura](../ARCHITECTURE.md), [plano analógico](ANALOG-SPICE-PLAN.md), [diagramas](SCHEMATIC.md), [EEVL Scripts](SCRIPT-STUDIO.md) e [linguagem](LANGUAGE.md).
+> **Estado em 10/12/2026: editor analógico experimental parcialmente implementado.** A página `experiments/circuit-editor/` já tem vista SVG, pacote analógico, sincronização com netlist editável, solver e análises de ponto de operação, varredura DC, AC e transiente para os modelos suportados. A página ainda não está no catálogo; a cobertura dos modelos e a validação continuam limitadas. Não promete compatibilidade SPICE integral. Referências: [API](API.md), [plano analógico](ANALOG-SPICE-PLAN.md), [diagramas](SCHEMATIC.md) e [validação](VALIDATION.md).
 
 ## 1. Objetivo
 
-Um único editor visual genérico, em vez de um editor por aplicativo. O primeiro consumidor será a eletrônica analógica (etapas 5 e 7 do plano analógico); depois, eletrônica de potência, sistemas de potência e diagramas de blocos.
+Um núcleo de edição visual compartilhado, usado primeiro pelo editor analógico experimental em `experiments/circuit-editor/`. O Fast Sim também já reutiliza partes do modelo e da vista; a convergência completa de Canvas e ferramentas e a expansão para eletrônica de potência, sistemas de potência e diagramas de blocos continuam em evolução.
 
 - Visual e shell semelhantes ao EEVL Scripts: mesma identidade, arquivos/pastas, diagnósticos, figuras, idiomas e apresentador.
 - Possibilidade de scripts sobre o diagrama, na linguagem do EEVL Scripts, executados em Worker. Nunca `eval` nem `Function`; vale a política de [execução segura](SCRIPT-STUDIO.md).
@@ -110,23 +110,16 @@ Pendências: auditoria do pipeline de roteamento do tscircuit e de símbolos adi
 ## 6. Domínios mistos
 
 - Portas tipadas desde o início (`kind`, `domain`) permitem, no futuro, co-simulação de conversor e controle: sinais saem do circuito (sensores) e entram nele (comando PWM).
-- Regras de compatibilidade: `electrical`↔`electrical` do mesmo domínio; `signal-out`→`signal-in` (um driver por entrada, fan-out permitido); conexões elétrica↔sinal só por componentes de interface explícitos (sensor, fonte controlada, modulador).
-- Um ponto de interface define a taxa e a causalidade da fronteira; o editor apenas valida tipos e mostra o motivo da recusa.
+- Regras de compatibilidade: `electrical`↔`electrical` do mesmo domínio; `signal-out`→`signal-in` (um driver por entrada, fan-out permitido); conexões elétrica↔sinal só por componentes de## 7. Estado e entregas incrementais
 
-## 7. Entregas incrementais
+O plano inicial previa a implementação do núcleo, do pacote analógico e da página de edição em etapas separadas. O estado atual já ultrapassou esse primeiro corte:
 
-PRs pequenas, sem merge automático, sem anunciar o que não foi validado:
+- **Implementado experimentalmente:** modelo de documento e pilha de comandos em `assets/js/editor/`, pacotes de domínio analógico e Fast Sim, vista SVG em `assets/js/editor/view/` e página `experiments/circuit-editor/index.html` (fora do catálogo).
+- **Sincronização netlist↔diagrama:** modelo e painel de texto editável já estão integrados; texto inválido não substitui o circuito, e edições válidas são aplicadas como uma única operação desfazível.
+- **Editor e análise:** seleção, inserção, movimento, giro/espelhamento, fios, junções, inspetor, menu de contexto, desfazer/refazer, desenhos e notas, abrir/salvar, exportação SVG e análises de ponto de operação, varredura DC, AC e transitório estão disponíveis nos limites documentados para o EEVL Spice.
+- **Em evolução:** cobertura de modelos e análises, integração e validação dos fluxos completos, acessibilidade, ensaios em dispositivos e expansão para outros workspaces. A página experimental não equivale a um simulador SPICE completo nem está publicada no catálogo.
 
-1. Este documento.
-2. Núcleo do editor e pacote analógico mínimo (R, C, L, V, I, D, terra), sem solver.
-   *Em andamento:* modelo de documento e pilha de comandos prontos e testados em `assets/js/editor/` (experimental, sem consumidor; ver [API.md](API.md)). Pacote analógico pronto (`domains/analog.js`).
-   *Vista SVG (experimental, pronta):* `assets/js/editor/view/` (seleção, marquee, mover com snap, girar/espelhar/excluir, undo/redo, inserção por paleta, fios porta a porta com roteamento A*, zoom/pan/pinça, menu de contexto, inspetor de parâmetros) e página `experiments/circuit-editor/index.html` (não listada no catálogo; paleta, canvas, inspetor, netlist somente leitura, ponto de operação na thread principal). Contrato e lacunas em [API.md](API.md#vista-svg-do-editor-experimental-assetsjseditorview); teste em navegador real com `scripts/check-circuit-editor-browser.mjs`.
-3. Sincronização netlist↔diagrama com `solveLinearDC` e `solveNonlinearDC`. *Modelo pronto e testado (`domains/analog-sync.js`, `tests/editor-netlist-sync.test.mjs`); painel de texto editável na vista pronto (experimental).*
-4. Inspetor, menu de contexto e undo/redo completos.
-5. Aplicativo experimental (editor, parâmetros, sondas, análises) conforme o item 7 do plano analógico.
-6. Depois: eletrônica de potência, sistemas de potência e blocos.
-
-Cada etapa inclui testes determinísticos, ensaio de teclado/toque e i18n.
+Os contratos e limites estão em [API.md](API.md), [ANALOG-SPICE-PLAN.md](ANALOG-SPICE-PLAN.md) e nos documentos específicos dos motores. As verificações de navegador usam `scripts/check-circuit-editor-browser.mjs`.
 
 ## 8. Riscos e questões abertas
 
@@ -138,19 +131,19 @@ Cada etapa inclui testes determinísticos, ensaio de teclado/toque e i18n.
 - **Contraste e temas:** símbolos e fios legíveis em todos os temas.
 - **Persistência:** versão do formato e migrações antes de compartilhar arquivos.
 - **Scripts sobre o diagrama:** contrato de API mínima e limites de recursos a definir.
-- **Roteamento manual versus automático:** decidido no modelo (formato v2): a geometria do fio é do usuário e autoritativa; não há reroteamento global. Mover componentes ajusta só os segmentos das extremidades (fio elástico ortogonal); `routeOrthogonal` serve apenas à pré-visualização/criação e `orthogonalizeTrace` converte traço livre em polilinha ortogonal. Ligar a qualquer ponto de um fio divide-o e cria junção (ponto visível com 3+ extremidades); cruzamento sem junção não conecta. *Modelo pronto e testado; falta a interação de ponteiro na vista (arrastar segmentos, traço livre, ocultar pinos ligados com `doc.connectedPorts()`).*
+- **Roteamento manual versus automático:** decidido no modelo atual do editor (formato v4): a geometria do fio é do usuário e autoritativa; não há reroteamento global. Mover componentes ajusta só os segmentos das extremidades (fio elástico ortogonal); `routeOrthogonal` serve apenas à pré-visualização/criação e `orthogonalizeTrace` converte traço livre em polilinha ortogonal. Ligar a qualquer ponto de um fio divide-o e cria junção (ponto visível com 3+ extremidades); cruzamento sem junção não conecta. *Interações implementadas na vista:* arrastar segmentos e vértices de fio, traço livre, conectar a um ponto do fio com divisão/junção e ocultar pinos conectados via `doc.connectedPorts()`. Não há reroteamento global; a geometria do usuário permanece autoritativa.
 
-## Status: modelo v3 e vista (branch feat/editor-labels-flip)
+## Entrega integrada: modelo v3 e vista
 
 Modelo: giro/espelho horizontal/espelho vertical pelo centro (`pivot`), rótulos de rede, `setDisplay`, regras de renomeação com códigos, direção de porta (`dir`), terminais mais longos em R/V/I/terra com migração v2→v3 (ver docs/API.md).
 Vista: espelho vertical (botão, Shift+M, menu), fantasma de colocação que gira/espelha pelo centro (`placementAfter` + `positionForPivot`), ícone de giro com duas setas num círculo (`rotate-arrows`) e `flip-vertical`, rótulo de rede como caixa pentagonal estilo PSIM/KiCad (pino no meio do lado reto, nome dentro, texto sempre legível), inspetor com Nome (renomear), "Mostrar nome/valor" e mensagens traduzidas num único undo, diagnósticos de rótulos no painel da netlist, e roteamento ortogonal livre (como todo símbolo já tem um terminal de comprimento mínimo, a vista não força mais o fio a sair/entrar pelo eixo do pino; `routeOrthogonal({startDir, endDir})` continua disponível na biblioteca).
 
-## Ligação automática e toque (branch feat/nonlinear-ac-tran-simulation)
+## Entrega integrada: ligação automática e toque
 
 - **Pino sobre fio:** `stack.joinPortsToWires(ids)` divide o fio no pino quando um pino de `ids` cai no interior de um fio (a junção coincide com o pino e o liga, sem fio extra). Ignora pinos já ligados, pontas de fio e fios do próprio componente (sem curto-circuito). A inserção usa uma transação (um desfazer) e o fim de um arraste junta-se à mesma entrada do movimento.
 - **Toque:** com uma peça armada, o fantasma acompanha o dedo 64 px acima dele (o dedo não cobre o símbolo), arrasta-se para posicionar e solta-se para colocar; o raio de captura dos pinos no toque é 20 px; com um componente selecionado aparece o bloco de ajuste fino (quatro setas, alvos de 44 px, uma casa da grade por toque, `view.nudge(dx, dy)`).
 
-## Borracha, texto, simulação na barra e janelas (branch feat/nonlinear-ac-tran-simulation)
+## Entrega integrada: borracha, texto, simulação e janelas
 
 - **Um componente por vez no celular:** tocar numa peça da paleta arma a inserção só para uma colocação (`setTool('insert', {keep:false})`); no computador a inserção continua repetindo até Esc. No celular não há lixeira: a **borracha** (`setTool('erase')`, tecla E, mesmo ícone `eraser` do modo apresentação) apaga o componente ou o fio tocado, também ao arrastar por cima de vários; cada item é uma entrada de undo e a ferramenta continua ativa.
 - **Texto (ferramenta T):** o toque abre um campo no próprio desenho (Enter conclui, Shift+Enter quebra a linha, Esc cancela; ao concluir o texto vira o componente `note`). Tocar num texto existente com a ferramenta, ou dar duplo clique no modo Selecionar, edita no lugar; texto vazio remove a nota. O tamanho (8–96, padrão 16) e a posição seguem os parâmetros do componente (menu *Editar parâmetros*). `note` é uma *anotação* (`descriptor.annotation`): sem pinos, sem modelo, fora da paleta e da netlist (`buildNetlist` a ignora e não gera diagnóstico), movida, girada, copiada e desfeita como qualquer componente. Na netlist com layout vira `* @note <id> <x> <y> r<rot> <tamanho> <texto>`, com o texto em um só token (percent-encoding, espaço como `_`, `_` literal como `%5F`; `encodeNoteText`/`decodeNoteText`). Editar o texto da netlist preserva as notas; apagar a linha `@note` apaga a nota; uma netlist sem comentários de layout mantém as notas do diagrama.
