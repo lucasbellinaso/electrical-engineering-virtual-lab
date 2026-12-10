@@ -1,7 +1,7 @@
 # Arquitetura do EEVL
 
 Referência normativa de princípios, decisões e contratos. Estado inspecionado em
-01/12/2026; evolução proposta em [ROADMAP.md](ROADMAP.md).
+10/12/2026; evolução proposta em [ROADMAP.md](ROADMAP.md).
 
 ## Propósito e limites
 
@@ -47,7 +47,7 @@ dependências de execução. Preserve fontes, licenças e proveniência de bibli
 | PWA | manifesto, cache versionado, shell pela rede com fallback offline e labs sob demanda |
 | Validação | verificações de integridade, testes analíticos específicos e preservação por hash |
 
-Há 17 entradas disponíveis no catálogo desta base; nos legados a tradução é parcial e o original segue em português. O espanhol das descrições, sozinho, **não** muda
+Há 24 entradas disponíveis no catálogo desta base; nos legados a tradução é parcial e o original segue em português. O espanhol das descrições, sozinho, **não** muda
 essa classificação; vale o campo `languages` de cada entrada.
 O template RC fica disponível no catálogo. A lista atualizável de arquivos e metadados é
 [data/simulators.json](data/simulators.json), não este inventário datado.
