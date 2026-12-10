@@ -148,7 +148,7 @@ era o que `mux`, `demux` e `script` desenhavam). A conexão de submodelo é um s
 | `vsine` | e: `p`,`n` | `Vpk`, `f`, `phase` (graus), `offset` |
 | `vsine3` | e: `a`,`b`,`c`,`n` | `Vll` (rms linha), `f`, `phase` |
 | `idc` | e: `p`,`n` | `I` |
-| `vcontrolled` | e: `p`,`n`; in: `u` | `gain`; `symbolStyle` (`pin` \| `name`), `signal` — com `name` não há pino `u`: o sinal é o rótulo ou medidor nomeado escrito dentro do losango (desenho compartilhado com o EEVL Spice) |
+| `vcontrolled` | e: `p`,`n`; in: `u` | `gain`; `symbolStyle` (`pin` \| `name`), `signal` — com `name` não há pino `u`: o sinal é o rótulo ou medidor nomeado escrito acima do losango, depois do ganho quando não é 1 (desenho compartilhado com o EEVL Spice) |
 | `icontrolled` | e: `p`,`n`; in: `u` | `gain` (corrente `gain·u` de `p` para `n` por dentro); `symbolStyle`, `signal` como em `vcontrolled` |
 | `switch` | e: `p`,`n`; in: `g` | `Ron`, `Roff` |
 | `diode` | e: `a`,`k` | `Ron`, `Roff`, `Vf` |
@@ -163,10 +163,10 @@ era o que `mux`, `demux` e `script` desenhavam). A conexão de submodelo é um s
 | `nl_capacitor` | e: `p`,`n` | `mode` (`table`\|`fn`), `v`, `q` (tabela (v, q)), `fn`, `range`, `n`, `v0`, `rser` |
 | `voltmeter` | e: `p`,`n`; out: `v` (com `grounded=1`: e: `p`; out: `v`) | `grounded` (0: V(p)−V(n); 1: V(p), sem a porta `n`); desenho: `name`, `symbolStyle`, `signHeight`, `signGap`, `output`, ignorados pelo motor |
 
-No editor é o mesmo componente, `voltmeter`, com `symbolStyle` (círculo, amplificador, nome, sinais) e `grounded`
+No editor é o mesmo componente, `voltmeter`, com `symbolStyle` (círculo em relação à terra, círculo diferencial, amplificador, nome, sinais)
 (ver [SHARED-COMPONENTS.md](SHARED-COMPONENTS.md#voltímetro-compartilhado-implementado)): `normalizeComponent` o entrega ao
-motor como `voltmeter` com `grounded=1` (em relação à terra: `circle` aterrado, `name`) ou sem ele (diferencial: `circle`, `amplifier`, `signs`).
-A saída `v` do `circle` é opcional (`output`, padrão desligado; o `amplifier` tem sempre saída) e é um **sinal** (no EEVL Spice a
+motor como `voltmeter` com `grounded=1` (em relação à terra: `circle`, `name`) ou sem ele (diferencial: `differential`, `amplifier`, `signs`).
+A saída `v` do `circle` e do `differential` é opcional (`output`, padrão desligado; o `amplifier` tem sempre saída) e é um **sinal** (no EEVL Spice a
 saída é uma tensão de nó); sem saída a leitura continua registrada como `<id>`. Os tipos `name` e `signs` não têm pino de sinal: agem
 como rótulo remoto. A leitura é registrada com o `name` e publicada sob ele: todo rótulo (`label`) com esse nome recebe o sinal
 (`toNetlist` dá à rede desses rótulos o nome do medidor; `attachNamedMeters` em `model.js`). No texto a rede tem o próprio nome

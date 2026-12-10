@@ -53,22 +53,24 @@ test('ammeter geometry: pins p / n / out on the 10 px grid in the 8 orientations
   assert.deepEqual(ammeterSymbol({}).pins.map((q) => [q.id, q.x, q.y]), [['p', 0, 10], ['n', 40, 10]]);
   assert.deepEqual(ammeterSymbol({output: true}).pins.map((q) => [q.id, q.x, q.y]), [['p', 0, 10], ['n', 40, 10], ['out', 20, 30]]);
   assert.deepEqual(ammeterSymbol({symbolStyle: 'arrow', name: 'i'}).pins.map((q) => [q.id, q.x, q.y]), [['p', 0, 10], ['n', 40, 10]]);
-  assert.deepEqual(ammeterSymbol({symbolStyle: 'hall'}).pins.map((q) => [q.id, q.x, q.y]), [['p', 0, 20], ['n', 60, 20], ['out', 30, 50]]);
-  // circle r 10 between 10 px leads; Hall: vertical oval on the wire and the arrow outside it, still on the wire
+  assert.deepEqual(ammeterSymbol({symbolStyle: 'hall'}).pins.map((q) => [q.id, q.x, q.y]), [['p', 0, 10], ['n', 40, 10], ['out', 20, 30]]);   // same width as the others
+  // circle r 10 between 10 px leads; Hall: small vertical oval on the wire and the open arrow after it, still on the wire
   const c = ammeterSymbol({}).strokes, h = ammeterSymbol({symbolStyle: 'hall'}).strokes;
   assert.deepEqual(c.find((s) => s.role === 'body').attrs, {cx: 20, cy: 10, r: 10, fill: 'none'});
   assert.equal(c[0].attrs.d, 'M0 10L10 10M30 10L40 10');
   const oval = h.find((s) => s.tag === 'ellipse').attrs, arrow = h.find((s) => s.attrs['data-part'] === 'arrow').attrs.d.match(/\d+/g).map(Number);
   assert.ok(oval.ry > oval.rx, 'vertical oval');
   for (let i = 0; i < arrow.length; i += 2) assert.ok(arrow[i] > oval.cx + oval.rx, 'the arrow is outside the oval');
-  assert.ok(arrow.includes(20), 'the arrow tip is on the wire (y = 20)');
+  assert.ok(arrow.includes(10), 'the arrow tip is on the wire (y = 10)');
+  for (const st of ['arrow', 'hall']) { const a = ammeterSymbol({symbolStyle: st, name: 'i'}).strokes.find((s) => s.attrs['data-part'] === 'arrow').attrs; assert.ok(a.fill === 'none' && !/Z/i.test(a.d), `open arrow (${st})`); }
 });
 
-test('ammeter drawing: no red, polarity dot by p, A in the circle, italic name of the arrow, optional name of the Hall sensor', () => {
+test('ammeter drawing: no red, polarity dot by p only on the circle (the arrow gives the direction), A in the circle, italic name of the arrow, optional name of the Hall sensor', () => {
   for (const p of VARIANTS) {
     const geo = ammeterSymbol(p), dot = geo.strokes.find((s) => s.role === 'polarity'), P = geo.pins.find((q) => q.id === 'p');
     assert.ok(geo.strokes.every((s) => !('class' in s.attrs) && !/red|#f00|#c62828/i.test(JSON.stringify(s.attrs))), JSON.stringify(p));
-    assert.ok(dot && Math.hypot(dot.attrs.cx - P.x, dot.attrs.cy - P.y) < 12, `polarity dot next to p ${JSON.stringify(p)}`);
+    if (ammeterTraits(p).style === 'circle') assert.ok(dot && Math.hypot(dot.attrs.cx - P.x, dot.attrs.cy - P.y) < 12, `polarity dot next to p ${JSON.stringify(p)}`);
+    else assert.equal(dot, undefined, `no polarity dot with an arrow ${JSON.stringify(p)}`);
     assert.equal(geo.strokes.some((s) => s.role === 'signal-pin'), ammeterTraits(p).output);
   }
   assert.deepEqual(ammeterSymbol({}).texts.map((t) => [t.text, t.x, t.y, t.role]), [['A', 20, 10, 'letter']]);

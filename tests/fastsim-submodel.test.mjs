@@ -63,7 +63,7 @@ test('diagrama pai com duas instâncias do submodelo RC (R diferente) == modelo 
   const reg = createFastsimRegistry(subs);
   const parentDiagram = diagram(reg, [
     ['V1', 'vdc', 0, 0, { V: '5' }], ['X1', 'sub.rc', 300, 0, { R: '1000' }], ['X2', 'sub.rc', 300, 300, { R: '2000' }], ['GND1', 'ground', 0, 600],
-    ['VM1', 'voltmeter', 700, 0, { grounded: false, output: true }], ['VM2', 'voltmeter', 700, 300, { grounded: false, output: true }], ['PR1', 'probe', 900, 0, { name: 'v1' }], ['PR2', 'probe', 900, 300, { name: 'v2' }]],
+    ['VM1', 'voltmeter', 700, 0, { symbolStyle: 'differential', output: true }], ['VM2', 'voltmeter', 700, 300, { symbolStyle: 'differential', output: true }], ['PR1', 'probe', 900, 0, { name: 'v1' }], ['PR2', 'probe', 900, 300, { name: 'v2' }]],
   [['V1.p', 'X1.in', 'X2.in'], ['X1.out', 'VM1.p'], ['X2.out', 'VM2.p'], ['V1.n', 'GND1.p', 'VM1.n', 'VM2.n'], ['VM1.v', 'PR1.u'], ['VM2.v', 'PR2.u']]);
   const sim = { tStop: 5e-3, dt: 1e-5, decimation: 1 };
   const m = { format: 'eevl-fastsim-model', version: 1, name: 'h', diagram: parentDiagram, submodels: subs, simulation: sim };
@@ -113,7 +113,7 @@ test('criar submodelo a partir da seleção preserva a conectividade e o resulta
   const parent = { constants: {}, parameters: { Rv: { value: 1000 } }, states: {} };
   const diag = diagram(base, [
     ['V1', 'vdc', 0, 0, { V: '5' }], ['R1', 'resistor', 300, 0, { R: 'Rv' }], ['C1', 'capacitor', 500, 200, { C: '1e-6' }], ['GND1', 'ground', 500, 500],
-    ['VM1', 'voltmeter', 800, 0, { grounded: false, output: true }], ['PR1', 'probe', 1000, 0, { name: 'vo' }]],
+    ['VM1', 'voltmeter', 800, 0, { symbolStyle: 'differential', output: true }], ['PR1', 'probe', 1000, 0, { name: 'vo' }]],
   [['V1.p', 'R1.p'], ['R1.n', 'C1.p', 'VM1.p'], ['C1.n', 'GND1.p', 'V1.n', 'VM1.n'], ['VM1.v', 'PR1.u']]);
   const sim = { tStop: 5e-3, dt: 1e-5, decimation: 1 };
   const before = { format: 'eevl-fastsim-model', version: 1, name: 'b', ...parent, diagram: diag, simulation: sim };

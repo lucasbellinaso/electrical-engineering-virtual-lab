@@ -1807,7 +1807,7 @@ try {
     const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
     const W = (a, b) => ev(`${H}.stack.addWire({from:${a},to:${b}});true`);
     await A('vgnd', 60, 160); await A('resistor', 140, 160); await A('ammeter', 240, 160); await A('resistor', 340, 160); await A('ground', 420, 220);
-    await A('voltmeter', 200, 60); await A('voltmeter', 380, 60, ',rotation:90,params:{grounded:false}');   // one voltmeter type: grounded (default) and differential
+    await A('voltmeter', 200, 60); await A('voltmeter', 380, 60, ',rotation:90,params:{symbolStyle:"differential"}');   // one voltmeter type: grounded (default) and differential
     const ids = JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.map(c=>c.id))`));
     assert.deepEqual(ids.slice(0, 3), ['V1', 'R1', 'VAM1'], 'meters get their own name series: ' + ids);
     await W(P2('V1', 'p'), P2('R1', 'a')); await W(P2('R1', 'b'), P2('VAM1', 'p')); await W(P2('VAM1', 'n'), P2('R2', 'a')); await W(P2('R2', 'b'), P2('GND1', 'gnd'));
@@ -1874,7 +1874,7 @@ try {
     assert.deepEqual(JSON.parse(await ev(pick)), before);
     if (arg('screenshot-controlled')) await shot(arg('screenshot-controlled'));
   });
-  await step('Controlled sources (written signal): the ammeter name inside the diamond, F straight on the ammeter, solved with the meter reading', async () => {
+  await step('Controlled sources (written signal): the gain and the ammeter name beside the diamond, F straight on the ammeter, solved with the meter reading', async () => {
     await resetFresh();
     const A = (t, x, y, extra = '') => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}}${extra}});true`);
     const P2 = (c, p) => `{componentId:${JSON.stringify(c)},portId:${JSON.stringify(p)}}`;
@@ -1886,7 +1886,7 @@ try {
     await ev(`${H}.view.fit();true`); await sleep(200);
     const net = await ev(`${H}.getNetlist()`);
     assert.match(net, /^FG1 0 \S+ VAM1 2$/m); assert.match(net, /^\* @kind G1 icontrolled style=name signal=ia$/m);
-    assert.equal(await ev("[...document.querySelectorAll('.eev-comp[data-type=icontrolled] text')].some(t=>t.textContent==='ia')"), true, 'signal written inside');
+    assert.equal(await ev("[...document.querySelectorAll('.eev-comp[data-type=icontrolled] text')].some(t=>t.textContent==='2 ia')"), true, 'gain and signal written beside the diamond (a space only)');
     await ev("(()=>{const s=document.querySelector('#sim-type');s.value='op';s.dispatchEvent(new Event('change'));document.querySelector('#run-op').click();true})()");
     await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='24V')"), 'F reading', 8000);   // 12 mA through the ammeter; 2 x 12 mA through 1 k
     const r = await ev(`${H}.openNetlistText(${H}.getNetlist(),'rt.cir')`); assert.equal(r.ok, true);

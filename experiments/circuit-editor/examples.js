@@ -19,7 +19,7 @@ VAM1 N003 0 DC 0
 RVM2 N002 0 1t
 RVM1 N001 N002 1t
 * @kind RVM2 voltmeter
-* @kind RVM1 voltmeter grounded=0
+* @kind RVM1 voltmeter style=differential
 * @kind VAM1 ammeter
 .end
 `},

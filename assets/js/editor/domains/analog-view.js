@@ -55,7 +55,7 @@ export function valueText(component) {
     case 'transformer': case 'transformer3': case 'transformer4': case 'transformer5': case 'transformer6':
       return p.mode === 'leakage' ? `Lm ${q(p.lm,'H')}` : component.type === 'transformer' ? `${q(p.l1,'H')}:${q(p.l2,'H')} k=${f(p.k)}` : `k=${f(p.k)}`;
     case 'switch': return `${q(p.ron,'Ω')}/${q(p.roff,'Ω')}`;
-    case 'vcontrolled': case 'icontrolled': return `×${f(p.gain)}`;
+    case 'vcontrolled': case 'icontrolled': return p.symbolStyle === 'name' ? '' : f(p.gain);   // with the written signal the gain goes before it
     case 'isource': return p.mode === 'dc' ? q(p.dc,'A') : '';
     case 'n_channel_e_mosfet_transistor':
     case 'p_channel_e_mosfet_transistor': return `${f(p.w)}/${f(p.l)}`;

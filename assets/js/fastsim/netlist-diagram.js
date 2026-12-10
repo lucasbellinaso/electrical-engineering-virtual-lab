@@ -39,9 +39,9 @@ const toEditorComponent = (c) => {
     const ports = { ...(c.ports ?? {}) }, named = meter.symbolStyle === 'name' || meter.symbolStyle === 'signs';
     // a named meter has no pin: its signal net (named after it) is reached through labels with the name (buildDiagram: namedNets)
     if (named && ports.v !== undefined && ports.v === meter.name) delete ports.v;
-    else if (named && ports.v !== undefined) meter.symbolStyle = 'circle';
+    else if (named && ports.v !== undefined) meter.symbolStyle = meter.symbolStyle === 'signs' ? 'differential' : 'circle';
     // output: v connected, or `output=1` (pin kept with nothing on v)
-    meter.output = meter.symbolStyle === 'circle' && (ports.v !== undefined || meter.output);
+    meter.output = (meter.symbolStyle === 'circle' || meter.symbolStyle === 'differential') && (ports.v !== undefined || meter.output);
     return { id: c.id, type: 'voltmeter', params: meter, ports };
   }
   if ((c.type === 'vcontrolled' || c.type === 'icontrolled') && c.params?.symbolStyle === 'name') {

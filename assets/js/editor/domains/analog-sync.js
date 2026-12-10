@@ -67,29 +67,28 @@ const PROBE_KEYS = [['v', 'measureV'], ['i', 'measureI'], ['p', 'showPolarity']]
 
 /**
  * Options of a voltmeter in its `* @kind <id> voltmeter` line (what the R / E cards cannot say); defaults are omitted: ` style=<s>` (not circle),
- * ` grounded=0` (differential circle), ` output=1` (circle with signal output), ` name=<signal>` (name / signs), ` sh=<h> sg=<g>` (signs layout,
- * when not 14 / 10).
+ * ` output=1` (circle or differential circle with signal output), ` name=<signal>` (name / signs), ` sh=<h> sg=<g>` (signs layout,
+ * when not the defaults).
  */
 function voltmeterKindText(p) {
   const t = voltmeterTraits(p), parts = [];
   if (t.style !== 'circle') parts.push(`style=${t.style}`);
-  if (t.style === 'circle' && !t.grounded) parts.push('grounded=0');
-  if (t.style === 'circle' && t.output) parts.push('output=1');
+  if ((t.style === 'circle' || t.style === 'differential') && t.output) parts.push('output=1');
   if (t.named) parts.push(`name=${p.name}`);
   if (t.style === 'signs' && (p.signHeight !== SIGN_HEIGHT.default || p.signGap !== SIGN_GAP.default)) parts.push(`sh=${fmtNum(p.signHeight)}`, `sg=${fmtNum(p.signGap)}`);
   return parts.map((x) => ' ' + x).join('');
 }
 /**
- * Voltmeter options of a `* @kind` line ({style?, grounded?, output?, name?, sh?, sg?} as text) -> parameters, or {error}. Unstated options take
- * the defaults (a grounded circle without output).
+ * Voltmeter options of a `* @kind` line ({style?, output?, name?, sh?, sg?} as text) -> parameters, or {error}. Unstated options take
+ * the defaults (a circle referred to ground, without output).
  */
 function voltmeterKindParams(kv) {
   const style = kv.style ?? 'circle';
   if (!VOLTMETER_STYLES.includes(style)) return {error: `style must be ${VOLTMETER_STYLES.join('|')}`};
   const flag = (k) => (kv[k] === undefined ? undefined : kv[k] === '1' ? true : kv[k] === '0' ? false : null);
-  const grounded = flag('grounded'), output = flag('output');
-  if (grounded === null || output === null) return {error: 'grounded / output must be 0 or 1'};
-  const params = {symbolStyle: style, grounded: grounded ?? true};
+  const output = flag('output');
+  if (output === null) return {error: 'output must be 0 or 1'};
+  const params = {symbolStyle: style};
   if (output !== undefined) params.output = output;
   if (style === 'name' || style === 'signs') {
     if (!isSignalName(kv.name)) return {error: 'name=<signal> (an identifier) is required for this style'};
@@ -591,7 +590,7 @@ function localBox(reg, type, params) {
   const whole = (b) => { const x = Math.floor(b.x), y = Math.floor(b.y); return {x, y, w: Math.ceil(b.x + b.w) - x, h: Math.ceil(b.y + b.h) - y}; };
   if (d?.symbol?.renderer === 'ammeter') return whole(ammeterSymbol({...defaultParams(type), ...(params ?? {})}).bbox);
   if (d?.symbol?.renderer === 'voltmeter') return whole(voltmeterSymbol({...defaultParams(type), ...(params ?? {})}).bbox);
-  if (d?.symbol?.renderer === 'controlled') return whole(controlledSourceSymbol(type, {...defaultParams(type), ...(params ?? {})}).bbox);   // the shared drawing's box (editor/meter-symbols.js)   // the shared symbol's box: grows with the inputs (20 px each, at least 40); a circular Sum is 60 x 50/60
+  if (d?.symbol?.renderer === 'controlled') return whole(controlledSourceSymbol(type, {...defaultParams(type), ...(params ?? {})}).bbox);   // the shared drawing's box, with the gain as drawn
   if (d?.symbol?.width) return {x: 0, y: 0, w: d.symbol.width, h: d.symbol.height};
   if (d?.symbol?.bbox) return {...d.symbol.bbox};
   const xs = reg.getType(type).ports.map((p) => p.offset.x), ys = reg.getType(type).ports.map((p) => p.offset.y);
@@ -1095,7 +1094,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       && (!t.named || lc(e.nodes[0]) === lc(rec.params.name));
     if (!ok) {
       D(rec.kindLine ?? rec.line, 'warning', 'bad-layout', `@kind ${rec.id}: the meter's signal needs the card "${voltmeterSignalCard(rec.id)} ${t.named ? rec.params.name : '<out>'} 0 ${rec.nodes[0]} ${minus} 1"; the meter is imported without its signal.`);
-      rec.params = {...rec.params, symbolStyle: 'circle', grounded: t.grounded, output: false};   // same pins (p, and n when differential)
+      rec.params = {...rec.params, symbolStyle: t.grounded ? 'circle' : 'differential', output: false};   // same pins (p, and n when differential)
       continue;
     }
     if (t.output) { rec.nodes = [...rec.nodes, e.nodes[0]]; rec.spelling = [...rec.spelling, (e.spelling ?? e.nodes)[0]]; }
