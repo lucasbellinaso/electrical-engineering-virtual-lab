@@ -92,6 +92,18 @@ existentes executaram **45 fixtures sem falhas de validação** (7 lineares, 22 
 componentes principais). Foram rodados sem aquecimentos e com uma amostra por fixture; esses números não servem para
 comparar desempenho.
 
+### Reexecução local da revisão do PR — 10/12/2026
+
+Após instalar o pacote Windows ngspice 42, a revisão repetiu os testes no checkout `fef341b988e720deddccfb08550b58e85547367f`
+(branch do PR), com Node `v26.13.1`, Windows 10 x64 (`10.0.26300`) e Intel Core Ultra 7 155H. O executável
+`%LOCALAPPDATA%\Programs\ngspice-42\Spice64\bin\ngspice_con.exe` tinha o SHA-256 registrado acima e passou uma
+execução batch simples (`V1 a 0 1`, `R1 a 0 1k`, ponto de operação: `V(a)=1 V`).
+
+- `node --test tests/netlist-dialect.test.mjs tests/laplace-source.test.mjs tests/laplace-dialect.test.mjs tests/logic-smooth.test.mjs tests/editor-delay-block.test.mjs`: **45 aprovados, 0 falhas, 1 ignorado**. O teste de XSPICE `s_xfer` foi ignorado porque `analog.cm` não foi instalado; `NGSPICE_CODEMODELS` ficou sem definir. A comparação de blocos em ponto de operação repetiu 247 valores, com erro absoluto máximo `5,33e-15 V` e erro relativo máximo `1,46e-15`.
+- `npm.cmd test`: **6.643 aprovados, 0 falhas, 3 ignorados, 0 TODO**; o `scripts/check.mjs` também passou (815 scripts JS, 176 arquivos JSON, 992 links locais, 24 entradas de catálogo e 294 chaves de tradução por idioma).
+
+Essas reexecuções confirmam os testes disponíveis sem XSPICE neste checkout; não substituem a cobertura ainda pendente listada abaixo.
+
 ## Ainda falta no roteiro
 
 - Curvas DC com entradas variáveis, transientes comportamentais fora de `LAPLACE` e temperatura.
