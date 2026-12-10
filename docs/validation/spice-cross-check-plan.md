@@ -15,7 +15,8 @@ colunas deles continuam "não verificado" e devem permanecer assim.
 1. **Não invente resultado.** Todo número do relatório vem de uma execução registrada (comando, versão, arquivo de saída).
 2. **Não corrija o EEVL para fazer o teste passar**, nem altere equações, parâmetros ou tolerâncias para esconder um erro.
    Divergência é achado: classifique (seção 7) e reporte. Correções são decisão do dono.
-3. **Não faça commit nem push.** Entregue arquivos novos e o relatório; o dono decide.
+3. **Não faça merge e não altere `assets/js/`.** Entregue o relatório e os arquivos novos em PR própria (rascunho), a partir da branch
+   que contém os blocos (PR [#219](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/219) ou a `main` depois do merge); o dono decide.
 4. Registre o ambiente de cada rodada (seção 1). Sem isso o número não vale como evidência.
 5. Os mesmos netlists têm de ir ao EEVL e ao simulador: gere os arquivos uma vez, guarde com SHA-256 e use-os nos dois lados.
 6. Separe correção determinística (compare números) de desempenho (variável; não faz parte deste roteiro).
@@ -25,9 +26,8 @@ colunas deles continuam "não verificado" e devem permanecer assim.
 
 - `ngspice --version` e o SHA-256 do binário; se usar `ngbehavior`, o valor. Xyce: `Xyce -v`, SHA-256 do executável
   (o relatório já usado cita XyceNF 7.10.0, ver [xyce-linear.md](xyce-linear.md)).
-- SO, CPU, data (UTC), `node --version`, `git rev-parse HEAD` e `git status --porcelain` do EEVL (a árvore tem muitas
-  alterações locais não commitadas; registre o hash de cada arquivo de `assets/js/circuits/` e `assets/js/editor/`
-  relevante ou a saída de `git diff --stat`).
+- SO, CPU, data (UTC), `node --version`, `git rev-parse HEAD` e `git status --porcelain` do EEVL (use um commit que contenha os blocos; a árvore deve estar
+  limpa, senão registre a saída de `git diff --stat`).
 - Opções de simulação usadas em cada lado (`.options`, método de integração, `reltol`, `abstol`, passo máximo).
 
 ## 2. Como obter os números do EEVL e os netlists exportados
@@ -232,6 +232,10 @@ S = R = 1 (−0,0168 tpd). **Falta o Xyce.** Gerar os netlists com o teste opcio
 - Estado inicial com `q0 = low` e `q0 = high` (SR e flip-flop D): Q e Q̄ no ponto de operação.
 - Os mesmos sete transientes do teste, passo máximo 0,1 µs: instantes de 50 % de `q` e `qn` em fração de tpd; a
   liberação S = R = 1 é corrida (registrar o vencedor, não exigir concordância além de 3 % de tpd).
+- PRE = CLR = 0: o bloco deve dar Q = Q̄ = alto (convenção 74x74; um estágio OR extra, PRE em 4·tpd e CLR em 3·tpd quando os dois
+  existem). Medido no ngspice-41 com PRE ativo de 120 a 133 µs e CLR de 125 a 131 µs: sentidos e estados iguais, instantes a
+  ≤ 0,0105 tpd. Janelas curtas (2 µs) deixam Q̄ no limite de 50 % e os simuladores podem discordar na contagem de cruzamentos:
+  use janelas ≥ 5 tpd. Registrar o que o Xyce faz.
 - PRE/CLR: com `pre`/`clr` = high no `.nodeset`, o EEVL e o ngspice chegam ao estado de `q0`; sem eles, os dois caíram
   no ponto metaestável Q = Q̄ = 2,5 V (medido). Registrar o que o Xyce faz nos dois casos.
 - LTspice e PSpice continuam `dialect-unverified`: se forem executados, verificar primeiro se aceitam `.nodeset` dentro
@@ -289,4 +293,5 @@ Um diretório por rodada (por exemplo `artifacts/spice-cross-check-<data>/`, **n
 2. 3.6 (`LAPLACE` realizado) e 3.11 (exportação ponta a ponta).
 3. 3.7 (condições iniciais) — alimenta o desenho do `y0`.
 4. 3.3, 3.4 e 3.10 (convergência, DC e regressão dos benchmarks).
-5. 3.5 (AC) quando o EEVL liberar o AC dos blocos; 3.12 e 3.13 junto com 3.5 e 3.6; 3.8, 3.9 e 3.14 por último.
+5. 3.5 (AC; o EEVL já linearizou as fontes comportamentais no ponto de operação); 3.12 e 3.13 junto com 3.5 e 3.6; 3.8, 3.9, 3.14 e
+   3.15 por último.
