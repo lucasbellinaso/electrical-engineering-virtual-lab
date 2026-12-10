@@ -1,4 +1,4 @@
-// Function Registry do Script Studio: gráficos 3-D (renderizador próprio em SVG, sem WebGL e sem unsafe-eval; ver
+// Function Registry do EEVL Scripts: gráficos 3-D (renderizador próprio em SVG, sem WebGL e sem unsafe-eval; ver
 // docs/SCRIPT-EXECUTION.md, "Figuras", e docs/SCRIPT-RUNTIME.md, "Gráficos 3-D"). plot3, scatter3, surf, mesh, shading, zlabel, zlim,
 // view, colorbar, colormap. Complementa fn-graphics.js (mesmos utilitários, mesmo estado em figures.js). Módulo ESM puro, sem DOM.
 //

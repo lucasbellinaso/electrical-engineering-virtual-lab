@@ -173,6 +173,11 @@ export function parseTransientNetlist(text,{firstLineIsTitle=true,tran,nonlinear
   }
   const tr=tran?validateTran(tran,undefined):tranCard;
   if(!tr){validate(out.join('\n'));fail('PARSE_ERROR','Missing .tran card (or tran option)');}   // linear errors (with line numbers) take precedence
+  // A one-pole E source has an internal capacitor. The UIC text rewrite does
+  // not expose that internal state, so do not silently initialize it at DC.
+  const logical=out.slice(firstLineIsTitle?1:0).join('\n').replace(/\n\s*\+\s*/g,' ');
+  if(tr.uic && /^\s*E\S+\s+[^;\n]*\bGBW\s*=/im.test(logical))
+    fail('NETLIST_UNSUPPORTED','UIC initialization of an op amp with GBW is not implemented');
   const sources=pending.map(p=>{
     const wave=buildWaveform(p.kind,p.args,p.lineNumber,tr,p.name),v0=evalWaveform(wave,0);
     const card=`${p.name} ${p.n1} ${p.n2} DC ${String(v0)}`;

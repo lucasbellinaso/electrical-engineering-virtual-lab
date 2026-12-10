@@ -1,5 +1,5 @@
 /**
- * EEVL Script Studio · fase 0 · Worker de execução (módulo, carregado do próprio site).
+ * EEVL Scripts · fase 0 · Worker de execução (módulo, carregado do próprio site).
  *
  * 1. Importa o core por caminho relativo (linspace) e o expõe ao código gerado via `rt`.
  * 2. Neutraliza capacidades de rede/armazenamento e guarda postMessage numa closure privada

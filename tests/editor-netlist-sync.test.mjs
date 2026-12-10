@@ -41,6 +41,67 @@ function diodeDoc() {
   return {doc, cs};
 }
 
+test('resistor symbol selection survives layout netlist and does not change the electrical circuit', () => {
+  const {doc, cs} = diodeDoc();
+  const before = buildNetlist(doc).text;
+  cs.setParam('R1', 'symbolStyle', 'rectangle');
+  assert.equal(buildNetlist(doc).text, before);
+  const text = withLayout(doc);
+  assert.match(text, /\* @params R1 symbolStyle=rectangle/);
+  const parsed = analogDomain.parse(text);
+  assert.deepEqual(errors(parsed), []);
+  const restored = fromJSON({format: FORMAT, ...parsed.state}, registry);
+  assert.equal(restored.getComponent('R1').params.symbolStyle, 'rectangle');
+  assert.equal(restored.getComponent('R1').params.value, 1000);
+  assert.equal(buildNetlist(restored).text, before);
+  assert.equal(solveNonlinearDC(text).converged, true);
+});
+
+test('RLC and diode symbols do not alter cards, model parameters or connections', () => {
+  for (const [type, styles] of [['resistor', ['zigzag', 'rectangle']], ['capacitor', ['parallel-plates', 'polarized']], ['inductor', ['air-core', 'iron-core']], ['diode', ['automatic-diode', 'standard-diode', 'schottky', 'zener', 'tvs']]]) {
+    const {doc, cs} = diodeDoc();
+    const id = type === 'resistor' ? 'R1' : type === 'diode' ? 'D1' : cs.addComponent({type, position: {x: 300, y: 0}});
+    const electrical = buildNetlist(doc).text;
+    const wires = JSON.stringify(doc.state.wires);
+    const otherParams = {...doc.getComponent(id).params}; delete otherParams.symbolStyle;
+    for (const style of styles) {
+      cs.setParam(id, 'symbolStyle', style);
+      assert.equal(buildNetlist(doc).text, electrical, `${type}: ${style}`);
+      assert.equal(JSON.stringify(doc.state.wires), wires);
+      const parsed = analogDomain.parse(withLayout(doc));
+      assert.deepEqual(errors(parsed), []);
+      const reopened = fromJSON({format: FORMAT, ...parsed.state}, registry).getComponent(id);
+      assert.equal(reopened.params.symbolStyle, style);
+      const params = {...reopened.params}; delete params.symbolStyle;
+      assert.deepEqual(params, otherParams);
+    }
+  }
+});
+
+test('op-amp symbol marks preserve inputs, gain and layout netlist', () => {
+  const {doc,cs}=setup();
+  cs.addComponent({type:'opamp_no_power',position:{x:0,y:0},params:{gain:200}});
+  const before=buildNetlist(doc).text;
+  cs.setParam('E1','symbolStyle','opamp-unmarked');
+  assert.equal(buildNetlist(doc).text,before);
+  const parsed=analogDomain.parse(withLayout(doc));
+  assert.deepEqual(errors(parsed),[]);
+  const reopened=fromJSON({format:FORMAT,...parsed.state},registry).getComponent('E1');
+  assert.equal(reopened.params.symbolStyle,'opamp-unmarked');
+  assert.equal(reopened.params.gain,200);
+});
+
+test('transistor circle is visual only and survives layout round trip', () => {
+  for (const type of ['npn_bipolar_transistor','pnp_bipolar_transistor','n_channel_e_mosfet_transistor','p_channel_e_mosfet_transistor']) {
+    const {doc,cs}=setup(), id=cs.addComponent({type,position:{x:0,y:0}}), before=buildNetlist(doc).text;
+    cs.setParam(id,'symbolStyle','transistor-no-circle');
+    assert.equal(buildNetlist(doc).text,before);
+    const parsed=analogDomain.parse(withLayout(doc));
+    assert.deepEqual(errors(parsed),[]);
+    assert.equal(fromJSON({format:FORMAT,...parsed.state},registry).getComponent(id).params.symbolStyle,'transistor-no-circle');
+  }
+});
+
 test('layout comments keep the netlist valid SPICE and are deterministic', () => {
   const {doc} = diodeDoc();
   const t = withLayout(doc);
@@ -53,10 +114,10 @@ test('layout comments keep the netlist valid SPICE and are deterministic', () =>
 
 let checked = 0;
 test('round trip (property): parse(buildNetlist(D,{layout})) reproduces D and the text byte for byte', () => {
-  const types = ['resistor', 'capacitor', 'inductor', 'vsource', 'isource', 'diode', 'ground', 'netlabel', 'vcvs', 'vccs', 'cccs', 'ccvs', 'ammeter'];
+  const types = ['resistor', 'capacitor', 'inductor', 'vsource', 'isource', 'diode', 'ground', 'netlabel', 'vcontrolled', 'icontrolled', 'vcontrolled', 'icontrolled', 'ammeter'];
   const names = ['out', 'in', 'vcc', 'a', 'b', '0'];
   const vals = [1, 4.7, 10, 22, 100, 330, 1000, 4700, 2.2e-6, 1e-9, 0.5, 3.3];
-  for (let seed = 1; seed <= 60; seed++) {
+  for (let seed = 1; seed <= 150   /* a controlled source with its control pin free or an unknown written signal is refused by buildNetlist: the seed is skipped */; seed++) {
     const rnd = mulberry32(seed), pick = (a) => a[Math.floor(rnd() * a.length)], int = (n) => Math.floor(rnd() * n);
     const {doc, cs} = setup();
     const n = 3 + int(8);
@@ -70,11 +131,12 @@ test('round trip (property): parse(buildNetlist(D,{layout})) reproduces D and th
         if (rnd() < 0.5) params.points = '0 0 1m 2 2m 1';
       }
       if (type === 'netlabel') params.name = pick(names);
-      if (type === 'vcvs') params.gain = nice(pick(vals) - 5);
-      if (type === 'vccs') params.gm = nice(pick(vals) * 1e-3);
-      if (type === 'cccs') { params.gain = nice(pick(vals)); }
-      if (type === 'ccvs') { params.r = nice(pick(vals) * 10); }
-      if (type === 'diode' && rnd() < 0.4) { params.bv = nice(pick(vals)); params.ibv = nice(pick(vals) * 1e-3); }
+      if (type === 'vcontrolled' || type === 'icontrolled') {   // control pin u, or a written signal (a label name of this sheet, when it exists)
+        params.gain = nice(pick(vals) - 5);
+        if (rnd() < 0.4) { params.symbolStyle = 'name'; params.signal = pick(names.filter((x) => x !== '0')); }
+      }
+      if (type === 'diode' && rnd() < 0.4) { params.bv = nice(Math.min(pick(vals), 1000));   // BV <= 1000 V (schema)
+        params.ibv = nice(pick(vals) * 1e-3); }
       const id = cs.addComponent({type, position: {x: 10 * int(30), y: 10 * int(20)}, rotation: pick([0, 90, 180, 270]), mirror: rnd() < 0.3, params});
       if (rnd() < 0.3 && type !== 'netlabel') cs.setDisplay(id, pick([{name: false}, {value: false}, {name: false, value: false}]));
     }
@@ -393,7 +455,7 @@ test('op-amp (E) and MOSFET (M + .model NMOS/PMOS) cards: text -> graph -> text 
   assert.equal(errors(r).length, 0, JSON.stringify(r.diagnostics));
   const types = Object.fromEntries(doc.state.components.map((c) => [c.id, c.type]));
   assert.equal(types.M1, 'n_channel_e_mosfet_transistor'); assert.equal(types.M2, 'p_channel_e_mosfet_transistor'); assert.equal(types.E1, 'opamp_no_power');
-  assert.deepEqual(doc.getComponent('M1').params, {w: 20e-6, l: 2e-6, vto: 1, kp: 100e-6, lambda: 0.01, cgs: 0, cgd: 0});
+  assert.deepEqual(doc.getComponent('M1').params, {symbolStyle:'transistor-circle', modelLevel: 'mos-level1', labvt: 2, labk: 10/36000, w: 20e-6, l: 2e-6, vto: 1, kp: 100e-6, lambda: 0.01, cgs: 0, cgd: 0});
   assert.equal(doc.getComponent('E1').params.gain, 10);
   // graph -> text -> graph again keeps the parameters and the types
   const again = setup();
@@ -424,7 +486,7 @@ test('BJT (Q + .model NPN/PNP) cards: text -> graph -> text round trip, solved, 
   const r = applyNetlistText(cs, text);
   assert.equal(errors(r).length, 0, JSON.stringify(r.diagnostics));
   assert.equal(doc.getComponent('Q1').type, 'npn_bipolar_transistor'); assert.equal(doc.getComponent('Q2').type, 'pnp_bipolar_transistor');
-  const defaults = {bjtModel: 'ebers-moll', vaf: 0, var: 0, ikf: 0, ikr: 0, cje: 0, vje: 0.75, mje: 0.33, cjc: 0, vjc: 0.75, mjc: 0.33, cjs: 0, vjs: 0.75, mjs: 0.33, tf: 0, tr: 0};
+  const defaults = {symbolStyle:'transistor-circle', bjtModel: 'ebers-moll', labtemp:25, labva:80, labicbo:5e-9, vaf: 0, var: 0, ikf: 0, ikr: 0, cje: 0, vje: 0.75, mje: 0.33, cjc: 0, vjc: 0.75, mjc: 0.33, cjs: 0, vjs: 0.75, mjs: 0.33, tf: 0, tr: 0};
   assert.deepEqual(doc.getComponent('Q1').params, {...defaults, is: 1e-14, bf: 120, br: 2});
   assert.deepEqual(doc.getComponent('Q2').params, {...defaults, is: parseSpiceNumber('20f'), bf: 100, br: 1}); // SPICE defaults for omitted parameters
   const again = setup();

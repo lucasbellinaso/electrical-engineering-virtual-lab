@@ -1,4 +1,4 @@
-// Function Registry do Script Studio: mais gráficos 2-D usados em aulas de Engenharia Elétrica (fase 7, extensão):
+// Function Registry do EEVL Scripts: mais gráficos 2-D usados em aulas de Engenharia Elétrica (fase 7, extensão):
 // histogram, errorbar, polarplot (e o legado polar), yyaxis, fill, contour e contourf. Complementa fn-graphics.js
 // (mesmos utilitários, mesmo estado em figures.js). Módulo ESM puro, sem DOM. Todas têm efeitos (pure: false) e maxOut 0.
 //

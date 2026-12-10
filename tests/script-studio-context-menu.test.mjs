@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { placeMenu, nextRowIndex, isRowEnabled, arrowSide, longPressStep, LONG_PRESS } from '../experiments/script-studio/context-menu.js';
-import { createUndoSlot } from '../experiments/script-studio/undo-toast.js';
+import { placeMenu, nextRowIndex, isRowEnabled, arrowSide, longPressStep, LONG_PRESS } from '../experiments/scripts/context-menu.js';
+import { createUndoSlot } from '../experiments/scripts/undo-toast.js';
 
 test('posicionamento: cabe, inverte à esquerda/acima e fica dentro da viewport', () => {
   const v = { w: 200, h: 100, vw: 1000, vh: 800 };

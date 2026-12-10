@@ -1,4 +1,4 @@
-// Verificações da depuração do Script Studio em Chrome real (Chrome DevTools Protocol), usadas por
+// Verificações da depuração do EEVL Scripts em Chrome real (Chrome DevTools Protocol), usadas por
 // scripts/check-script-studio-browser.mjs: breakpoints na margem do CodeMirror (clique real, F12), pausa, pilha e variáveis,
 // Step Over/Into/Out, Continue, breakpoint adicionado durante a pausa, Run Section, Run Selection, seções, pilha do erro e
 // CSP. Ferramenta de desenvolvimento; não faz parte de `npm test`.
@@ -70,7 +70,7 @@ export async function runDebugChecks({ cdp, events, base, lang = 'en', theme = '
 
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','${lang}');localStorage.setItem('eevl-theme','${theme}');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI+' '+(e.sample||''));});` });
   events.length = 0;
-  await cdp('Page.navigate', { url: `${base}/experiments/script-studio/index.html` });
+  await cdp('Page.navigate', { url: `${base}/experiments/scripts/index.html` });
   const mounted = await waitFor(`document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000);
   await test('o editor monta e a margem de breakpoints existe (antes dos números de linha)', async () => {
     if (!mounted) return 'o editor não montou';

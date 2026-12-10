@@ -1,4 +1,4 @@
-// Function Registry do Script Studio: funções especiais, distribuição normal e combinatória.
+// Function Registry do EEVL Scripts: funções especiais, distribuição normal e combinatória.
 // erf, erfc, erfinv, erfcinv, normpdf, normcdf, norminv, gamma, gammaln, beta, betaln, factorial, nchoosek.
 // (randperm, que usa o gerador de rand, está em fn-env.js.) Módulo ESM puro sobre core/special.js.
 //

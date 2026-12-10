@@ -1,4 +1,4 @@
-// Testes do tradutor do Script Studio (fase 3, modo de depuração): translate/{resolve,codegen-debug,support,
+// Testes do tradutor do EEVL Scripts (fase 3, modo de depuração): translate/{resolve,codegen-debug,support,
 // translate,validate}.js. Não dependem de Worker: o módulo emitido é carregado com import() de uma URL data:
 // (SÓ nos testes), executado com um `rt` montado aqui e um `io` falso que registra a saída.
 import test from 'node:test';

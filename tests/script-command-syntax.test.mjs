@@ -1,4 +1,4 @@
-// Sintaxe de comando do Script Studio (regra do MATLAB; docs/SCRIPT-GRAMMAR.md, regra 7): execução nos dois modos,
+// Sintaxe de comando do EEVL Scripts (regra do MATLAB; docs/SCRIPT-GRAMMAR.md, regra 7): execução nos dois modos,
 // equivalência com a forma de função, ambiguidade (diagnóstico e erro), formatador, lint e realce do editor.
 // O analisador sintático (casos aceitos e recusados, variáveis conhecidas) é testado em script-parser.test.mjs.
 import test from 'node:test';
@@ -8,8 +8,8 @@ import { runScript } from './helpers/run-script.mjs';
 import { translate } from '../assets/js/script/translate/translate.js';
 import { analyze } from '../assets/js/script/translate/diagnostics.js';
 import { formatIndentation } from '../assets/js/script/format.js';
-import { createStudioParser } from '../experiments/script-studio/editor-language.js';
-import { lintDiagnostics, allDiagnostics } from '../experiments/script-studio/editor-core.js';
+import { createStudioParser } from '../experiments/scripts/editor-language.js';
+import { lintDiagnostics, allDiagnostics } from '../experiments/scripts/editor-core.js';
 import { localizeDiagnostic } from '../assets/js/script/messages/index.js';
 import { lookup } from '../assets/js/script/runtime/registry.js';
 import * as runtime from '../assets/js/script/runtime/runtime.js';
@@ -31,7 +31,7 @@ test('comando: disp hello, clc, clear a b, who, close all, axis equal, hold on, 
   for (const mode of MODES) {
     assert.equal((await runScript('disp hello', { mode })).text, 'hello\n');
     assert.equal((await runScript("disp 'hello world'", { mode })).text, 'hello world\n');
-    assert.equal((await runScript('disp "a b" c', { mode })).text, 'a b c\n'); // disp aceita vários argumentos (extensão do Studio)
+    assert.equal((await runScript('disp "a b" c', { mode })).text, 'a b c\n'); // disp aceita vários argumentos (extensão do EEVL Scripts)
     for (const src of ['clc', 'close all', 'hold on\nhold off\nhold on', 'grid on\ngrid off', 'plot(1:3)\naxis equal\naxis tight', 'figure\nclf\ncla']) {
       const r = await runScript(src, { mode });
       assert.equal(r.error, null, `${mode}: ${src}: ${r.error && r.error.message}`);

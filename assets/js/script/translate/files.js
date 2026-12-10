@@ -1,4 +1,4 @@
-// Nomes de arquivo literais usados pelo script (Script Studio, leitura/escrita de dados delimitados). Módulo ESM puro.
+// Nomes de arquivo literais usados pelo script (EEVL Scripts, leitura/escrita de dados delimitados). Módulo ESM puro.
 //
 // `collectFileNames(ast, info)` -> {read: [...], write: [...], dynamic: boolean}
 //   read     nomes lidos: 1.º argumento de readmatrix, csvread e dlmread;

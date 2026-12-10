@@ -1,4 +1,4 @@
-// Tipos de nó da AST do Script Studio (fase 1). Documentados em docs/SCRIPT-GRAMMAR.md.
+// Tipos de nó da AST do EEVL Scripts (fase 1). Documentados em docs/SCRIPT-GRAMMAR.md.
 // Todo nó é um objeto simples {type, ...campos, loc}, serializável em JSON sem ciclos.
 // loc = {line, col, endLine, endCol, start, end}: 1-based; start/end são deslocamentos
 // (unidades UTF-16) e end é exclusivo.

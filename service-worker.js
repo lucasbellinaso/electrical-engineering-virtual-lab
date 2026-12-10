@@ -1,14 +1,14 @@
 /* VERSION is stamped automatically from the content of every cached resource (scripts/update-sw-version.mjs, run by the Stamp service worker version workflow on push to main): do not edit it by hand. Paths are scope-relative. */
-const VERSION='eevl-40ad980c2aaf';
+const VERSION='eevl-8cf14cb50269';
 const SHELL=VERSION+'-shell', VISITED=VERSION+'-visited';
 const root=new URL('./',self.location.href);
 const urls=[
  './','index.html','about.html','contribute.html','manifest.json',
  'assets/css/main.css','assets/js/app.js','assets/js/offline.js','assets/js/common.js','assets/js/i18n.js','assets/js/document.js','assets/js/simulator-authors.js','assets/js/lab.js','assets/js/legacy-i18n.js',
- 'assets/js/legacy-runtime.js','assets/js/legacy-locales/siso.js','assets/js/legacy-locales/power.js','assets/js/legacy-locales/opamp-pid.js','assets/js/legacy-locales/fet-lab.js','assets/js/legacy-locales/bjt-amp.js','assets/js/legacy-locales/bjt-lab.js',
+ 'assets/js/legacy-runtime.js','assets/js/legacy-locales/siso.js','assets/js/legacy-locales/power.js','assets/js/legacy-locales/opamp-pid.js','assets/js/legacy-locales/fet-lab.js','assets/js/legacy-locales/bjt-amp.js','assets/js/legacy-locales/bjt-lab.js','assets/js/legacy-locales/fet-amp.js',
  'data/config.json','data/categories.json','data/simulators.json','data/offline-manifest.json','locales/en.json','locales/pt-BR.json','locales/es.json',
- 'assets/branding/logo-icon.svg','assets/branding/favicon.svg','assets/icons/icon-192.png','assets/icons/icon-512.png','assets/images/minimum-search.svg','assets/images/photovoltaic.svg','assets/images/dft-spectrum.svg','assets/images/transmission-line.svg','assets/images/digital-modulation.svg',
- 'assets/images/control-lab.svg','assets/images/siso.svg','assets/images/buck.svg','assets/images/buck-step.svg','assets/images/dab.svg','assets/images/opamp.svg','assets/images/nodal-analysis.svg','assets/images/rc-rl.svg','assets/images/rlc.svg','assets/images/nodal-analysis-ac.svg','assets/images/magnetostatics.svg','assets/images/electrostatics.svg','assets/images/mrac-design.svg','assets/images/script-studio.svg','assets/images/ai-connection.svg','assets/images/fet-lab.svg','assets/images/bjt-amp.svg','assets/images/bjt-lab.svg'
+ 'assets/branding/logo-icon.svg','assets/branding/favicon.svg','assets/icons/icon-192.png','assets/icons/icon-512.png','assets/images/minimum-search.svg','assets/images/photovoltaic.svg','assets/images/dft-spectrum.svg','assets/images/transmission-line.svg','assets/images/digital-modulation.svg','assets/images/adc-sampling-quantization.svg',
+ 'assets/images/control-lab.svg','assets/images/siso.svg','assets/images/buck.svg','assets/images/buck-step.svg','assets/images/dab.svg','assets/images/opamp.svg','assets/images/nodal-analysis.svg','assets/images/rc-rl.svg','assets/images/rlc.svg','assets/images/nodal-analysis-ac.svg','assets/images/magnetostatics.svg','assets/images/electrostatics.svg','assets/images/mrac-design.svg','assets/images/script-studio.svg','assets/images/ai-connection.svg','assets/images/fet-lab.svg','assets/images/bjt-amp.svg','assets/images/bjt-lab.svg','assets/images/fet-amp.svg'
 ].map(p=>new URL(p,root).href);
 self.addEventListener('install',event=>{event.waitUntil(caches.open(SHELL).then(cache=>cache.addAll(urls)));});
 self.addEventListener('message',event=>{
@@ -77,8 +77,8 @@ self.addEventListener('fetch',event=>{
  const request=event.request,url=new URL(request.url);
  if(request.method!=='GET'||url.origin!==root.origin||!url.pathname.startsWith(root.pathname))return;
  const path=url.pathname.slice(root.pathname.length), key=new URL(url); key.search=''; key.hash='';
- if(path==='experiments/script-studio/'||path==='experiments/ai-connection/')key.pathname+='index.html';
- const isLab=path.startsWith('simulators/')||path.startsWith('templates/')||path.startsWith('experiments/script-studio/')||path.startsWith('experiments/ai-connection/')||path.startsWith('assets/vendor/')||path.startsWith('assets/js/core/')||path.startsWith('assets/js/circuits/')||path.startsWith('assets/js/workers/')||path.startsWith('assets/js/script/')||path.startsWith('assets/js/presenter/')||path.startsWith('assets/presenter/')||path.startsWith('assets/js/annotations/')||path==='assets/css/annotations.css'||path.startsWith('assets/css/presenter/')||path==='assets/js/size-picker.js'||path==='assets/css/size-picker.css'||path==='assets/js/buck-pid-scale.js';
+ if(path==='experiments/scripts/'||path==='experiments/script-studio/'||path==='experiments/ai-connection/'||path==='experiments/fast-sim/')key.pathname+='index.html';
+ const isLab=path.startsWith('simulators/')||path.startsWith('templates/')||path.startsWith('experiments/scripts/')||path.startsWith('experiments/script-studio/')||path.startsWith('experiments/ai-connection/')||path.startsWith('experiments/fast-sim/')||path.startsWith('experiments/circuit-editor/')||path.startsWith('assets/js/fastsim/')||path.startsWith('assets/js/editor/')||path.startsWith('assets/js/schematic/')||path.startsWith('assets/js/ui/')||path==='assets/css/editor-shell.css'||path.startsWith('assets/vendor/')||path.startsWith('assets/js/core/')||path.startsWith('assets/js/circuits/')||path.startsWith('assets/js/workers/')||path.startsWith('assets/js/script/')||path.startsWith('assets/js/presenter/')||path.startsWith('assets/presenter/')||path.startsWith('assets/js/annotations/')||path==='assets/css/annotations.css'||path.startsWith('assets/css/presenter/')||path==='assets/js/size-picker.js'||path==='assets/css/size-picker.css'||path==='assets/js/buck-pid-scale.js';
  if(urls.includes(key.href)) {
    // Network first so edits to pages, scripts, data and translations show up without clearing caches;
    // the saved copy is used when offline or when the connection does not answer.

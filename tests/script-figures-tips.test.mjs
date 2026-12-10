@@ -2,14 +2,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { buildPlot, legendState, legendAvailable } from '../experiments/script-studio/figures-plot.js';
-import { createFigureView } from '../experiments/script-studio/figure-view.js';
-import { nearestPoint, segmentDistance, HIT_TOLERANCE } from '../experiments/script-studio/figure-nearest.js';
+import { buildPlot, legendState, legendAvailable } from '../assets/js/ui/figures/figures-plot.js';
+import { createFigureView } from '../assets/js/ui/figures/figure-view.js';
+import { nearestPoint, segmentDistance, HIT_TOLERANCE } from '../assets/js/ui/figures/figure-nearest.js';
 import { translate } from '../assets/js/script/translate/translate.js';
 import * as runtime from '../assets/js/script/runtime/runtime.js';
 import * as support from '../assets/js/script/translate/support.js';
 
-const dir = new URL('../experiments/script-studio/', import.meta.url);
+const dir = new URL('../assets/js/ui/figures/', import.meta.url);
 const read = (n) => readFile(new URL(n, dir), 'utf8');
 const rt = Object.freeze({ ...runtime, ...support });
 async function specOf(src) {

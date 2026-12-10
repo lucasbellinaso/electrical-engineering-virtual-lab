@@ -14,7 +14,7 @@ const syntax = {
   unexpectedChar: (p) => `Unexpected character ${q(p.char)}.`,
   invalidNumber: (p) => `Invalid number ${q(p.text)}.`,
   greekLookalike: (p) => `The Greek letter ${q(p.char)} looks identical to the Latin ${q(p.latin)}; use ${q(p.latin)}.`,
-  octaveComment: () => "'#' does not start a comment in Script Studio; use '%'.",
+  octaveComment: () => "'#' does not start a comment in EEVL Scripts; use '%'.",
   octaveNot: () => "'!' is not supported; use '~' for negation.",
   octaveNotEqual: () => "'!=' is not supported; use '~=' for not equal.",
   octaveCompoundAssign: (p) => `'${p.op}' is not supported; write the full assignment, for example 'a = a ${p.op[0]} b'.`,
@@ -40,6 +40,7 @@ const syntax = {
   nestedFunction: () => 'Nested functions are not supported; define local functions at the end of the script.',
   statementAfterFunction: () => 'Only other functions may follow the first local function; move this code before the functions.',
   constantAssignment: (p) => `${q(p.name)} is a constant${p.name === 'π' ? ' (equal to pi)' : ''} and cannot be redefined; choose another name.`,
+  persistentTypeNotSupported: (p) => `'persistent' cannot be combined with the type '${p.type}' in this version; remove the type.`,
   declExpectedName: (p) => `Expected the variable name in the '${p.type}' declaration, but found ${found(p.found)}.`,
 };
 
@@ -102,7 +103,7 @@ const runtime = {
   badFormat: (p) => `Unknown format ${q(p.name)}; use short, long, shortEng or longEng.`,
   noOutput: (p) => `${q(p.name)} does not return a value.`,
   figureLimit: (p, t) => `Graphics limit reached: ${t(p.what)} (maximum ${p.limit}).`,
-  graphicsNotAvailable: (p) => `${q(p.name)} without output arguments draws a plot, and plots arrive in phase 7 of Script Studio; request the data with outputs, for example ${p.hint}.`,
+  graphicsNotAvailable: (p) => `${q(p.name)} without output arguments draws a plot, and plots arrive in phase 7 of EEVL Scripts; request the data with outputs, for example ${p.hint}.`,
   fileNotFound: (p) => (p.noFolder
     ? `No folder is open: the file ${q(p.name)} cannot be read. Open the folder that contains the file (Folder column).`
     : `File ${q(p.name)} not found in the open folder. Open the folder that contains the file (Folder column).`),
@@ -114,7 +115,7 @@ const runtime = {
 };
 
 const support = {
-  internalError: (p) => `Script Studio internal error: ${p.detail}`,
+  internalError: (p) => `EEVL Scripts internal error: ${p.detail}`,
   recursionTooDeep: (p) => (p && p.limit ? `Recursion too deep: more than ${p.limit} nested function calls (in '${p.name}').` : 'Recursion too deep: the limit of nested calls was exceeded.'),
   noOutput: (p) => `${q(p.name)} does not return a value, but the result was used in an expression.`,
   outputNotAssigned: (p) => `The output ${q(p.output)} of the function ${q(p.name)} was not assigned before the end of the function.`,
@@ -139,6 +140,8 @@ const support = {
   argumentsUnknownName: (p) => `'arguments' block: ${q(p.name)} is not a parameter of the function ${q(p.func)}.`,
   namedArgNotSupported: (p) => `Named arguments (${p.name}=...) are not supported in this version; pass the values by position.`,
   handleQualified: (p) => `A handle to a qualified name (@${p.name}) is not supported in this version.`,
+  persistentOutsideFunction: (p) => `'persistent' can only be used inside a function (the variable ${q(p.name)} is at script level).`,
+  persistentConflict: (p) => `The variable ${q(p.name)} cannot be persistent: it is already a parameter, an output, or was assigned before the 'persistent' declaration.`,
   declAfterUse: (p) => `The variable ${q(p.name)} is declared after it was already assigned; declare it before its first use.`,
   nestingTooDeep: (p) => `The script is nested too deeply (${p.depth} levels; the maximum is ${p.max}). Split the expression or the block into parts.`,
   nameCollision: (p) => `The names ${q(p.a)} and ${q(p.b)} produce the same internal identifier; rename one of them.`,
@@ -148,6 +151,8 @@ const support = {
   noSection: (p) => `There is no section (%%) at line ${p.line}.`,
   emptySelection: () => 'The selection is empty: there is nothing to run.',
   badSelection: () => 'The selection is not valid for this text.',
+  invalidExportFunction: (p) => `The name ${q(p.name)} cannot be used as an exported function.`,
+  unknownExportFunction: (p) => `The exported function ${q(p.name)} is not defined in the code.`,
   generatedCodeRejected: (p) => `The generated code was rejected by the security validator: ${p.detail}`,
 };
 

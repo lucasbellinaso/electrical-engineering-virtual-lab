@@ -1,7 +1,7 @@
-// Catálogo trilíngue (pt-BR, en, es) das mensagens do Script Studio: erros de sintaxe, de tradução e de execução,
+// Catálogo trilíngue (pt-BR, en, es) das mensagens do EEVL Scripts: erros de sintaxe, de tradução e de execução,
 // avisos do runtime e falhas do Worker. Módulo ESM puro, sem DOM, usado pelo Worker, pelo condutor e pela página (lint).
 //
-// Contrato (docs/I18N.md, "Script Studio"): `code` e `params` são estáveis e independentes de idioma; o texto é uma
+// Contrato (docs/I18N.md, "EEVL Scripts"): `code` e `params` são estáveis e independentes de idioma; o texto é uma
 // função do idioma. Os textos pt-BR continuam nas tabelas de origem (errors.js, runtime/errors.js,
 // translate/support-messages.js) e são os que o runtime grava em `message`; este módulo re-renderiza o mesmo
 // código e os mesmos parâmetros em en ou es (`localizeError`). Identificadores, variáveis, unidades e nomes de função

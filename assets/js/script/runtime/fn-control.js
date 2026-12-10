@@ -1,4 +1,4 @@
-// Function Registry do Script Studio: tipo sistema (sys) e funções de controle sobre o core (models.js, analysis.js, control.js, timeresp.js, design.js, riccati.js).
+// Function Registry do EEVL Scripts: tipo sistema (sys) e funções de controle sobre o core (models.js, analysis.js, control.js, timeresp.js, design.js, riccati.js).
 // Módulo ESM puro. Formato das entradas e utilitários em fnlib.js; ver o comentário inicial de registry.js.
 // A representação, as conversões e a aritmética de sistemas estão em sys.js (divergências 1 a 9 lá).
 //
@@ -42,7 +42,7 @@
 //  22. [r, k] = rlocus(sys[, k]): raízes de den + K·num (1 + K·G = 0, realimentação negativa unitária) para cada ganho. r é
 //      complexa com uma linha por ramo e uma coluna por ganho (r(:, j) = polos de malha fechada com k(j), como o MATLAB) e
 //      k é linha. As raízes são associadas por proximidade entre ganhos consecutivos (continuidade dos ramos; a ordem dos
-//      ramos pode diferir da do MATLAB). Sem k, a grade é a do Script Studio (NÃO a adaptativa do MATLAB): k = 0 e 100 ganhos
+//      ramos pode diferir da do MATLAB). Sem k, a grade é a do EEVL Scripts (NÃO a adaptativa do MATLAB): k = 0 e 100 ganhos
 //      em escala logarítmica de kref·10^-3 a kref·10^3, com kref = ρ^(n-m)·|d0/n0| (ρ = maior módulo de polo ou zero, n e
 //      m os graus de den e num, d0 e n0 os coeficientes líderes); k explícito é qualquer vetor real finito. Sistema impróprio
 //      é `badArgument`, e ganho que muda o grau de den + K·num (K = -d0/n0 em sistema bipróprio) também.
@@ -731,7 +731,7 @@ function convertedModel(s, r, T, name) {
 
 function modelCore(s, method, name) {
   if (method === 'matched') S.needSISO(s, name);
-  // Preserva sysImproper no contrato do Studio antes de chamar o core.
+  // Preserva sysImproper no contrato do EEVL Scripts antes de chamar o core.
   if (s.kind === 'ss') return s.core;
   const t = S.tfCore(s, name);
   if (t.num.length > t.den.length) fail('sysImproper', { name });

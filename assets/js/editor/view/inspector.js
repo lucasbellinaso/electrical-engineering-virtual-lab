@@ -1,7 +1,7 @@
 // Parameter inspector generated from a type's parameter schema (domain-agnostic).
 // number/integer fields parse through `numbers.parse` (domain formatter, e.g. SPICE suffixes) when provided;
 // enum -> <select>; boolean -> checkbox; string -> text. Apply commits all changed fields in ONE undoable transaction.
-import {EditorError, checkParamValue, checkLabelName, displayOf, LABEL_POSITIONS, linkedGroup} from '../document.js?v=1.1.136';
+import {EditorError, checkParamValue, checkLabelName, displayOf, LABEL_POSITIONS, linkedGroup, paramActiveByWhen} from '../document.js?v=1.1.183';
 
 const h = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -20,7 +20,7 @@ export function parseField(schema, raw, numbers) {
       const text = String(raw).trim();
       if (text === '') return {ok: false, key: 'inspector.required'};
       let v;
-      try { v = numbers?.parse ? numbers.parse(text) : Number(text); } catch { return {ok: false, key: 'inspector.invalidNumber'}; }
+      try { v = numbers?.parse ? numbers.parse(text, schema.unit) : Number(text); } catch { return {ok: false, key: 'inspector.invalidNumber'}; }
       if (typeof v !== 'number' || !Number.isFinite(v)) return {ok: false, key: 'inspector.invalidNumber'};
       if (schema.type === 'integer' && !Number.isInteger(v)) return {ok: false, key: 'inspector.notInteger'};
       if (schema.min !== undefined && v < schema.min) return {ok: false, key: 'inspector.belowMin', params: {min: fmt(numbers, schema.min, schema.unit)}};
@@ -28,6 +28,10 @@ export function parseField(schema, raw, numbers) {
       return {ok: true, value: v};
     }
     case 'boolean': return {ok: true, value: raw === true || raw === 'true'};
+    case 'string': {
+      try { return {ok: true, value: numbers?.parseExpression ? numbers.parseExpression(String(raw), schema) : String(raw)}; }
+      catch { return {ok: false, key: 'inspector.invalidNumber'}; }
+    }
     default: return {ok: true, value: String(raw)};
   }
 }
@@ -44,11 +48,11 @@ function fmt(numbers, v, unit) {
  * in ONE undoable transaction. onRename(from, to) is called right before a rename and onRename(null) when it is over, so the
  * host can keep its selection on the renamed component.
  */
-export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}, onSelect = null}) {
+export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, getFolderDiodeModels, validateFolderDiode, showOpampBode, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}, onSelect = null}) {
   const t = (k, p) => i18n.t(k, p);
   const root = h('section', {class: 'eev-inspector', 'aria-label': t('inspector.title'), hidden: true});
   container.append(root);
-  let current = null, fields = new Map(), nameField = null, showName = null, showValue = null, posField = null, applying = false, rendered = null, placeRows = [];
+  let current = null, fields = new Map(), nameField = null, showName = null, showValue = null, posField = null, applying = false, rendered = null, placeRows = [], folderSelect = null, folderRow = null, folderModels = [];
 
   const signature = (c) => { const g = groupOf(c); return JSON.stringify([c.id, c.type, c.params, displayOf(c), g ? g.members.map((m) => [m.id, m.params, m.rotation, m.mirror]) : null]); };
   /** The coupled components tied to `comp` (descriptor.link.group), seen as the equivalent transformer: {ids, members, vd, vparams, g} or null. */
@@ -64,7 +68,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
   }
   function render() {
     root.replaceChildren();
-    fields = new Map(); nameField = null; showName = null; showValue = null; posField = null; placeRows = [];
+    fields = new Map(); nameField = null; showName = null; showValue = null; posField = null; placeRows = []; folderSelect = null; folderRow = null; folderModels = [];
     const comp = current && doc.getComponent(current);
     if (!comp) { root.hidden = true; current = null; rendered = null; return; }
     rendered = {id: comp.id, sig: signature(comp), disp: displayOf(comp)};
@@ -77,6 +81,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     const x = h('button', {type: 'button', class: 'eev-inspector-x', 'aria-label': t('inspector.close'), title: t('inspector.close'), text: '×'});
     x.addEventListener('click', () => closeInspector());
     form.append(h('div', {class: 'eev-inspector-head'}, h('h2', {class: 'eev-inspector-title', text: (d.netLabel || d.annotation) ? typeLabel : `${comp.id} · ${typeLabel}`}), x));
+    if (numbers?.hintKey && !d.drawing && !d.annotation) form.append(h('p', {class:'ce-hint eev-number-hint', text:t(numbers.hintKey)}));
     if (!d.netLabel && !d.annotation) {
       const nid = `eev-name-${comp.id}`, errId = nid + '-err';
       const input = h('input', {id: nid, type: 'text', autocomplete: 'off', spellcheck: 'false', value: comp.id, 'aria-describedby': errId});
@@ -99,20 +104,24 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     // switching e.g. a source mode immediately shows that mode's fields.
     const GROUP_HIDE = new Set(['invert', 'core', 'showDots']), OWN_HIDE = new Set(['value', 'partner', 'k', 'form']);   // a group of coupled inductors edits the fields of the equivalent transformer
     const groupNames = grp ? Object.keys(grp.vd.params).filter((n) => !GROUP_HIDE.has(n) && !/^r\d+$/.test(n)) : [];
-    const ownNames = Object.keys(d.params).filter((n) => !grp || !OWN_HIDE.has(n));
+    const ownNames = Object.keys(d.params).filter((n) => !d.params[n].hidden && !(comp.type === 'diode' && ['libraryFile', 'libraryModel'].includes(n)) && !(d.drawing && comp.params.kind !== 'arrow' && ['arrowStart','arrowEnd'].includes(n)) && !(d.drawing && comp.params.kind !== 'box' && n === 'cornerRadius') && (!grp || !OWN_HIDE.has(n)));
     // the checkbox that shows the value sits beside the main parameter (the value of R/C/L, the DC level of a source, gm, gain...)
     const primary = d.netLabel || d.annotation || d.fixedLabel ? null : grp ? 'l1' : ['value', 'dc', 'gm', 'gain', 'r', 'l1', 'vt', 'w', 'is', 'bv'].find((n) => n in d.params && !['enum', 'boolean'].includes(d.params[n].type)) ?? ownNames.find((n) => !['enum', 'boolean'].includes(d.params[n].type));
     if (!groupNames.length && !ownNames.length) form.append(h('p', {class: 'eev-inspector-empty', text: t('inspector.noParams')}));
     placeRows = [];
     function addField(sd, params, name, isGroup) {
       const s = sd.params[name], id = `eev-p-${comp.id}-${name}`, errId = id + '-err';
-      const label = h('label', {for: id, text: t('param.' + name) === 'param.' + name ? name : t('param.' + name)});
+      // label: `param.<type>.<name>` when a type names a shared parameter differently (Latch / Flip-flop `kind` = Type, a drawing's = Shape), else `param.<name>`
+      const own = `param.${comp.type}.${name}`, label = h('label', {for: id, text: t(own) !== own ? t(own) : t('param.' + name) === 'param.' + name ? name : t('param.' + name)});
       if (s.unit) label.append(h('span', {class: 'eev-unit', text: ` (${s.unit})`}));
       let input;
       const value = params[name];
+      // option text: `opt.<type>.<value>` (a type naming the options of its own symbol, e.g. the voltmeter's circle / amplifier / name / signs),
+      // then `opt.<param>.<value>` (a value that needs a label of its own for that parameter, e.g. fn = sin), then `opt.<value>`
+      const optText = (o) => [`opt.${comp.type}.${o}`, `opt.${name}.${o}`, 'opt.' + o].map((k) => [k, t(k)]).find(([k, v]) => v !== k)?.[1] ?? o;
       if (s.type === 'enum') {
         input = h('select', {id});
-        for (const o of s.options) input.append(h('option', {value: o, text: t('opt.' + o) === 'opt.' + o ? o : t('opt.' + o), selected: o === value}));
+        for (const o of s.options) input.append(h('option', {value: o, text: optText(o), selected: o === value}));
       } else if (s.type === 'boolean') {
         input = h('input', {id, type: 'checkbox', checked: value === true});
       } else {
@@ -121,6 +130,16 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       }
       input.dataset.param = name;
       input.setAttribute('aria-describedby', errId);
+      // suggestions of a text parameter (`suggest(state)`, e.g. the signals a controlled source can use): a datalist, typing stays free
+      let choices = null;
+      if (s.type === 'string' && typeof s.suggest === 'function') {
+        const list = (() => { try { return s.suggest(doc.state, comp) ?? []; } catch { return []; } })();
+        if (list.length) {
+          choices = h('datalist', {id: id + '-choices'});
+          for (const o of list) choices.append(h('option', {value: o}));
+          input.setAttribute('list', choices.id);
+        }
+      }
       const err = h('div', {class: 'eev-field-error', id: errId, role: 'alert'});
       let row, showParam = null;
       if (s.type === 'boolean') {
@@ -129,8 +148,78 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       } else {
         // PSIM style: a small checkbox beside each parameter shows it next to the symbol
         const line = h('div', {class: 'eev-input-line'}, input);
+        if (name === 'symbolStyle') {
+          input.hidden = true;
+          const wrap = h('div', {class: 'eev-kind'});
+          const art = (style) => {
+            const span = h('span', {class: 'eev-kind-art'}), ns = 'http://www.w3.org/2000/svg';
+            const svg = document.createElementNS(ns, 'svg'), path = document.createElementNS(ns, 'path');
+            svg.setAttribute('viewBox', '0 0 60 20'); svg.setAttribute('aria-hidden', 'true');
+            const paths = {
+              rectangle: 'M0 10H15V3H45V17H15V10M45 10H60',
+              zigzag: 'M0 10H10L14 1L19 19L24 1L29 19L34 1L39 19L45 10H60',
+              'parallel-plates': 'M0 10H26M26 2V18M34 2V18M34 10H60',
+              polarized: 'M0 10H26M26 2V18M34 2Q29 10 34 18M34 10H60M16 2V8M13 5H19',
+              'air-core': 'M0 10H10C10 0 18 0 18 10C18 0 26 0 26 10C26 0 34 0 34 10C34 0 42 0 42 10H60',
+              'iron-core': 'M0 10H10C10 0 18 0 18 10C18 0 26 0 26 10C26 0 34 0 34 10C34 0 42 0 42 10H60M10 1H42',
+              'automatic-diode': 'M0 10H20M20 2V18L37 10Z M37 2V18 M37 10H60',
+              'standard-diode': 'M0 10H20M20 2V18L37 10Z M37 2V18 M37 10H60',
+              schottky: 'M0 10H20M20 2V18L37 10Z M37 2V18 M33 2H37 M37 18H41 M37 10H60',
+              zener: 'M0 10H20M20 2V18L37 10Z M34 0L37 2V18L40 20 M37 10H60',
+              tvs: 'M0 10H20M20 2V18L37 10Z M34 0L37 2V18L40 20 M37 10H60 M20 2L17 0M20 18L23 20'
+              , 'opamp-marked': 'M0 5H16M0 15H16M16 1V19L45 10Z M45 10H60M19 5H25M22 2V8M19 15H25'
+              , 'opamp-unmarked': 'M0 5H16M0 15H16M16 1V19L45 10Z M45 10H60'
+              , 'transistor-circle': 'M0 10H21M21 3V17M21 7L38 2M21 13L38 18M38 2V0M38 18V20M30 0A10 10 0 1 0 30 20A10 10 0 1 0 30 0'
+              , 'transistor-no-circle': 'M0 10H21M21 3V17M21 7L38 2M21 13L38 18M38 2V0M38 18V20'
+              , triangle: 'M0 10H18M18 1V19L42 10ZM42 10H60'                              // Gain (block-symbols.js styles)
+              , square: 'M0 10H18M18 1H42V19H18ZM42 10H60'
+              , box: 'M0 6H18M0 14H18M18 1H42V19H18ZM42 10H60M35 5H26L31 10L26 15H35'     // Sum: box with Σ
+              , circle: 'M0 10H19M21 10A9 9 0 1 1 39 10A9 9 0 1 1 21 10M39 10H60M21 10L16 7.5V12.5Z'   // Sum: summing junction
+            };
+            const fet = 'M0 10H19M19 3V17M23 3V17M23 5H37V0M23 15H37V20';
+            const circle = 'M30 0A10 10 0 1 0 30 20A10 10 0 1 0 30 0';
+            // voltmeter (EEVL Spice and Fast Sim): its own miniatures, the same figures as editor/meter-symbols.js
+            // circle: referred to ground (one lead, ground bars under it); differential: o--(V)--o between its two connection points
+            const meter = {circle: 'M10 0V3M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10M10 17V18M5 18H15M7 20H13', differential: 'M5 10H21M39 10H55M39 10A9 9 0 1 1 21 10A9 9 0 1 1 39 10M5 10A2 2 0 1 1 1 10A2 2 0 1 1 5 10M59 10A2 2 0 1 1 55 10A2 2 0 1 1 59 10', amplifier: 'M0 6H14M0 14H14M14 1L21 4V16L14 19ZM25 5V15L33 10ZM33 10H38',
+              name: 'M0 14H24M12 14V13.2', signs: 'M4 4V20M10 3H16M13 0V6M10 17H16'};
+            // ammeter (EEVL Spice and Fast Sim): circle with A, arrow on the wire, Hall oval around the wire with the arrow outside it
+            const amm = {circle: 'M0 10H20M40 10H60M40 10A10 10 0 1 1 20 10A10 10 0 1 1 40 10', arrow: 'M0 10H60M26 5L34 10L26 15', hall: 'M0 10H60M30 2A3 8 0 1 1 30 18A3 8 0 1 1 30 2M38 6L44 10L38 14'};
+            const d = comp.type === 'ammeter' ? amm[style] ?? '' : comp.type === 'voltmeter' ? meter[style] ?? '' : comp.type.includes('mosfet_transistor') && style.startsWith('transistor-') ? fet + (style === 'transistor-circle' ? circle : '') : paths[style] ?? '';
+            path.setAttribute('d', d);
+            if (comp.type === 'ammeter' && style !== 'hall') {   // the A of the circle, the italic signal name of the arrow
+              const tx = document.createElementNS(ns, 'text');
+              for (const [k, v] of Object.entries(style === 'circle' ? {x: 30, y: 14, 'font-size': 11, 'text-anchor': 'middle', fill: 'currentColor', stroke: 'none'} : {x: 38, y: 6, 'font-size': 10, 'font-style': 'italic', fill: 'currentColor', stroke: 'none'})) tx.setAttribute(k, String(v));
+              tx.textContent = style === 'circle' ? 'A' : 'i'; svg.append(tx);
+            }
+            if (comp.type === 'voltmeter' && (style === 'circle' || style === 'differential')) {   // the V of the two circles
+              const tx = document.createElementNS(ns, 'text');
+              for (const [k, v] of Object.entries(style === 'circle' ? {x: 10, y: 13.5, 'font-size': 9} : {x: 30, y: 14, 'font-size': 11})) tx.setAttribute(k, String(v));
+              for (const [k, v] of Object.entries({'text-anchor': 'middle', fill: 'currentColor', stroke: 'none'})) tx.setAttribute(k, v);
+              tx.textContent = 'V'; svg.append(tx);
+            }
+            if (comp.type === 'voltmeter' && (style === 'name' || style === 'signs')) {   // the italic signal name of the two named styles
+              const tx = document.createElementNS(ns, 'text');
+              for (const [k, v] of Object.entries({x: style === 'name' ? 28 : 22, y: style === 'name' ? 10 : 13, 'font-size': 10, 'font-style': 'italic', fill: 'currentColor', stroke: 'none'})) tx.setAttribute(k, String(v));
+              tx.textContent = 'v'; svg.append(tx);
+            }
+            path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor'); svg.append(path); span.append(svg); return span;
+          };
+          const btn = h('button', {type: 'button', class: 'eev-kind-btn', 'aria-label': label.textContent, 'aria-haspopup': 'listbox', 'aria-expanded': 'false'});
+          const list = h('ul', {class: 'eev-kind-list', role: 'listbox', 'aria-label': label.textContent, hidden: true});
+          input.addEventListener('eev-linked', () => update());   // a linked field set this style (linkFields)
+          function update() { btn.replaceChildren(art(input.value), h('span', {class: 'eev-kind-name', text: optText(input.value)})); for (const el of list.children) el.setAttribute('aria-selected', String(el.dataset.choice === input.value)); }
+          for (const o of s.options) {
+            const item = h('li', {class: 'eev-kind-item', role: 'option', tabindex: '-1', 'data-choice': o, 'aria-selected': String(o === input.value)}, art(o), h('span', {class: 'eev-kind-name', text: optText(o)}));
+            item.addEventListener('click', () => { input.value = o; input.dispatchEvent(new Event('change', {bubbles: true})); update(); list.hidden = true; btn.setAttribute('aria-expanded', 'false'); btn.focus(); });
+            item.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); item.click(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); list.hidden = true; btn.setAttribute('aria-expanded', 'false'); btn.focus(); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); (e.key === 'ArrowDown' ? item.nextElementSibling : item.previousElementSibling)?.focus(); } });
+            list.append(item);
+          }
+          btn.addEventListener('click', () => { list.hidden = !list.hidden; btn.setAttribute('aria-expanded', String(!list.hidden)); if (!list.hidden) list.querySelector('[aria-selected="true"]')?.focus(); });
+          wrap.addEventListener('focusout', (e) => { if (!wrap.contains(e.relatedTarget)) { list.hidden = true; btn.setAttribute('aria-expanded', 'false'); } });
+          update(); wrap.append(btn, list); line.append(wrap);
+        }
         const isValue = name === primary;
-        if (!d.netLabel && !d.annotation && (!isGroup || isValue)) {
+        if (!d.netLabel && !d.annotation && !d.drawing && !['symbolStyle', 'modelLevel', 'bjtModel'].includes(name) && !s.unique && s.unit !== 'px' && (!isGroup || isValue)) {
           showParam = h('input', {type: 'checkbox', class: 'eev-show-param', checked: isValue ? displayOf(comp).value : displayOf(comp).params[name] === true, title: t(isValue ? 'inspector.showValue' : 'inspector.showParam'), 'aria-label': t(isValue ? 'inspector.showValue' : 'inspector.showParam') + ': ' + label.textContent});
           showParam.dataset.field = isValue ? 'show-value' : 'show-param-' + name;
           line.append(showParam);
@@ -139,6 +228,39 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
         row = h('div', {class: 'eev-field'}, label, line, err);
       }
       form.append(row);
+      if (name === 'symbolStyle' && comp.type === 'diode') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.diodeSymbolHint')}));
+      if (name === 'symbolStyle' && (comp.type === 'capacitor' || comp.type === 'inductor')) row.append(h('p', {class: 'eev-field-hint', text: t('inspector.idealSymbolHint')}));
+      if (name === 'symbolStyle' && comp.type === 'voltmeter') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.voltmeterSymbolHint')}));
+      if (name === 'symbolStyle' && comp.type === 'ammeter') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.ammeterSymbolHint')}));
+      if (name === 'symbolStyle' && (comp.type === 'vcontrolled' || comp.type === 'icontrolled')) row.append(h('p', {class: 'eev-field-hint', text: t('inspector.controlledSymbolHint')}));
+      if (choices) row.append(choices);
+      if (name === 'signHeight' && comp.type === 'voltmeter') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.signHeightHint')}));
+      if (name === 'symbolStyle' && comp.type === 'opamp_no_power') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.opampSymbolHint')}));
+      if (name === 'symbolStyle' && d.category) row.append(h('p', {class: 'eev-field-hint', text: t(comp.type === 'math_sum' ? 'inspector.sumSymbolHint' : 'inspector.blockSymbolHint')}));
+      if (name === 'modelLevel' && comp.type === 'diode') {
+        const hint = h('p', {class:'eev-field-hint', text:t('inspector.simpleDiodeHint')});
+        const update = () => { hint.hidden = input.value !== 'simple-diode'; };
+        input.addEventListener('change', update); update(); row.append(hint);
+      }
+      if (name === 'form' && comp.type === 'math_delay') {
+        // lag1: monotone first-order lag (gate delay); Padé: warning about the undershoot / feedthrough on edges
+        const hint = h('p', {class: 'eev-field-hint'});
+        const update = () => { hint.textContent = t(input.value === 'lag1' ? 'inspector.delayLagHint' : 'inspector.delayPadeHint'); };
+        input.addEventListener('change', update); update(); row.append(hint);
+      }
+      if (name === 'kind' && (comp.type === 'logic_latch' || comp.type === 'logic_flipflop')) {
+        // transition function of the chosen kind, and what the block is (analog approximation, generated .subckt, Q0 as .nodeset)
+        const hint = h('p', {class: 'eev-field-hint'});
+        const update = () => { hint.textContent = `${t(`inspector.seqKind.${comp.type}.${input.value}`)} ${t('inspector.seqHint')}`; };
+        input.addEventListener('change', update); update(); row.append(hint);   // one paragraph: two hints would take two grid cells
+      }
+      if (name === 'vs' && d.category === 'logic') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.logicVsHint')}));
+      if (name === 'bjtModel' || (name === 'modelLevel' && comp.type.includes('mosfet_transistor'))) {
+        const bjt = name === 'bjtModel', target = bjt ? 'laboratory' : 'fet-laboratory';
+        const hint = h('p', {class: 'eev-field-hint', text: t(bjt ? 'inspector.bjtLabModelHint' : 'inspector.fetLabModelHint')});
+        const syncHint = () => { hint.hidden = input.value !== target; };
+        input.addEventListener('change', syncHint); syncHint(); row.append(hint);
+      }
       const entry = {s, input, err, row, showParam, original: value, active: true, group: isGroup, edited: false, shown: s.type === 'boolean' ? input.checked : input.value};
       fields.set(name, entry);
       input.addEventListener('input', () => { if (s.type !== 'enum' && s.type !== 'boolean') entry.edited = true; if (validateOne(name).ok) linkFields(name); });
@@ -148,6 +270,34 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     for (const name of groupNames) addField(grp.vd, grp.vparams, name, true);
     if (grp) form.append(buildPlacement(comp, grp));
     for (const name of ownNames) addField(d, comp.params, name, false);
+    if (comp.type === 'opamp_no_power' && showOpampBode) {
+      const button = h('button', {type:'button', class:'eev-btn', text:t('inspector.opampBode')});
+      const hint = h('p', {class:'eev-field-hint', text:t('inspector.opampGbwHint')});
+      const model = fields.get('modelLevel').input;
+      const update = () => { button.hidden = hint.hidden = model.value !== 'gbw-opamp'; };
+      model.addEventListener('change', update); update();
+      button.addEventListener('click', () => {
+        const gain=validateOne('gain'),gbw=validateOne('gbw');
+        if (gain.ok && gbw.ok) showOpampBode({gain:gain.value,gbw:gbw.value,name:comp.id});
+      });
+      form.append(button,hint);
+    }
+    if (comp.type === 'diode' && getFolderDiodeModels && validateFolderDiode) {
+      folderModels = (getFolderDiodeModels() ?? []).filter((model) => validateFolderDiode(comp.id, model).ok);
+      const id = `eev-library-${comp.id}`;
+      folderSelect = h('select', {id, 'aria-label': t('inspector.folderDiode')});
+      folderSelect.dataset.field = 'folder-diode-selection';
+      folderSelect.append(h('option', {value: '', text: t('inspector.folderDiodeChoose')}));
+      folderModels.forEach((model, index) => folderSelect.append(h('option', {value: String(index + 1), text: `${model.name} — ${model.path}`, selected: model.name.toLowerCase() === String(comp.params.libraryModel).toLowerCase() && model.path.split('/').pop().toLowerCase() === String(comp.params.libraryFile).toLowerCase()})));
+      folderRow = h('div', {class:'eev-field'}, h('label', {for:id, text:t('inspector.folderDiode')}), folderSelect, h('p', {class:'eev-field-hint', text:t('inspector.folderDiodeHint')}));
+      form.append(folderRow);
+    }
+    if (['npn_bipolar_transistor', 'pnp_bipolar_transistor', 'n_channel_e_mosfet_transistor', 'p_channel_e_mosfet_transistor'].includes(comp.type)) {
+      const lab = comp.type.includes('bipolar') ? 'bjt-lab' : 'fet-lab';
+      const href = new URL(`../../../../simulators/analog-electronics/${lab}/index.html`, import.meta.url).href;
+      form.append(h('a', {class: 'eev-btn', href, target: '_blank', rel: 'noopener', text: t('inspector.transistorLab')}),
+        h('p', {class: 'eev-field-hint', text: t('inspector.transistorLabHint')}));
+    }
     if (!d.netLabel && !d.annotation && !d.fixedLabel) {   // where the name / value / shown parameters go
       const pid = `eev-labelpos-${comp.id}`, sel = h('select', {id: pid});
       for (const o of LABEL_POSITIONS) sel.append(h('option', {value: o, text: t('inspector.pos.' + o), selected: o === displayOf(comp).pos}));
@@ -248,12 +398,19 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     for (const [name, f] of fields) if (!!f.group === !!grp && (f.s.type === 'enum' || f.s.type === 'boolean')) params[name] = rawOf(f);
     return grp ? {...comp, type: grp.vd.type, params} : {...comp, params};
   }
+  // without an adapter rule (Fast Sim), a field follows the `when` of its schema (e.g. the voltmeter's fields of each symbol style)
+  const activeOf = (c, name) => (paramActive ? paramActive(c, name) : paramActiveByWhen(registry.getType(c.type), c.params, name));
   function updateVisibility() {
-    if (!current || !paramActive) return;
+    if (!current) return;
     const draft = draftComponent(false), gdraft = fields.size && [...fields.values()].some((f) => f.group) ? draftComponent(true) : null;
+    if (folderRow) folderRow.hidden = draft.params.modelLevel !== 'folder-diode';
     for (const [name, f] of fields) {
-      f.active = paramActive(f.group ? gdraft : draft, name);
+      f.active = activeOf(f.group ? gdraft : draft, name);
       f.row.hidden = !f.active;
+      if (draft.type === 'diode' && ['is','n','cjo','vj','m','tt','bv','ibv'].includes(name)) {
+        if (draft.params.modelLevel === 'simple-diode') f.row.hidden = true;
+        f.input.disabled = draft.params.modelLevel === 'folder-diode';
+      }
       if (!f.active) { f.err.textContent = ''; f.input.setAttribute('aria-invalid', 'false'); }
     }
   }
@@ -266,16 +423,17 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     for (const [name, f] of fields) {
       if (!!f.group !== inGroup) continue;
       if (f.s.type === 'enum' || f.s.type === 'boolean') { draft[name] = rawOf(f); continue; }
-      if (f.s.type === 'string') continue;
+      if (f.s.type === 'string') { draft[name] = rawOf(f); continue; }
       const r = parseField(f.s, rawOf(f), numbers);
       if (r.ok) draft[name] = r.value;
     }
     const out = src.derive(draft, changed) ?? {};
-    if (out.error) { if (own) fieldError(own, out.error); return; }
+    if (out.error) { if (own) fieldError(own, out.key && t(out.key, out.args) !== out.key ? t(out.key, out.args) : out.error); return; }
     for (const [name, v] of Object.entries(out.set ?? {})) {
       const f = fields.get(name);
       if (!f || name === changed || !!f.group !== inGroup) continue;
-      f.input.value = (() => { try { return numbers?.format ? numbers.format(v) : String(v); } catch { return String(v); } })();
+      f.input.value = f.s.type === 'string' || f.s.type === 'enum' ? String(v) : (() => { try { return numbers?.format ? numbers.format(v) : String(v); } catch { return String(v); } })();
+      if (f.s.type === 'enum') f.input.dispatchEvent(new Event('eev-linked'));
       fieldError(f, '');
     }
   }
@@ -300,6 +458,15 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     const d = registry.getType(comp.type), grp = groupOf(comp);
     const changes = [], gvals = {};
     let bad = null;
+    if (folderSelect && fields.get('modelLevel')?.input.value === 'folder-diode') {
+      const selected = folderModels[Number(folderSelect.value) - 1];
+      if (!selected) { onMessage(t('inspector.folderDiodeRequired'), 'error'); folderSelect.focus(); return false; }
+      const validation = validateFolderDiode(comp.id, selected);
+      if (!validation.ok) { onMessage(validation.diagnostics?.[0]?.message ?? t('inspector.folderDiodeRequired'), 'error'); folderSelect.focus(); return false; }
+      const file = selected.path.split('/').pop();
+      if (comp.params.libraryFile !== file) changes.push(['libraryFile', file]);
+      if (comp.params.libraryModel !== selected.name) changes.push(['libraryModel', selected.name]);
+    }
     for (const [name, f] of fields) {
       if (!f.active) continue;
       const r = validateOne(name);
@@ -331,7 +498,30 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     const shownParams = {};
     for (const [name, f] of fields) if (f.showParam && f.showParam.checked !== (disp.params[name] === true)) shownParams[name] = f.showParam.checked;
     if (Object.keys(shownParams).length) flags.params = shownParams;
+    // a parameter marked `unique` (the signal name of a named voltmeter or ammeter) cannot repeat among the components that use it: the
+    // components of any type whose descriptor marks the same parameter `unique` (voltmeters and ammeters share one space of signal names)
+    for (const [name, f] of fields) {
+      if (bad || !f.active || f.group || !f.s.unique) continue;
+      const v = rawOf(f);
+      if (v === '' || v === undefined) continue;
+      const after = {...comp.params, ...Object.fromEntries(changes)};
+      if (!paramActiveByWhen(d, after, name)) continue;
+      const uniqueIn = (c) => { const cd = c.type === comp.type ? d : registry.getType(c.type); return cd?.params?.[name]?.unique ? cd : null; };
+      const other = doc.state.components.find((c) => c.id !== comp.id && uniqueIn(c) && String(c.params[name]).toLowerCase() === String(v).toLowerCase() && paramActiveByWhen(uniqueIn(c), c.params, name));   // case-insensitive, as SPICE node names
+      if (other) { fieldError(f, t('inspector.err.duplicateSignal', {name: v, id: other.id})); bad = f; }
+    }
     if (bad) { bad.input.focus(); onMessage(t('inspector.fix'), 'error'); return false; }
+    // cross-field rules of the type (descriptor.check, e.g. one sign per input of a Sum, lo < hi of a Limiter): checked on the final values, before anything is applied
+    if (typeof d.check === 'function' && changes.length) {
+      const e = d.check({...comp.params, ...Object.fromEntries(changes)});
+      if (e) {
+        const text = e.key && t(e.key, e.args) !== e.key ? t(e.key, e.args) : (e.message ?? t('inspector.fix'));
+        const f = e.param ? fields.get(e.param) : null;
+        if (f) { fieldError(f, text); f.input.focus(); }
+        onMessage(text, 'error');
+        return false;
+      }
+    }
     if (!changes.length && !gsets.length && !place.length && newId === null && !Object.keys(flags).length) { onMessage(t('inspector.nochange')); return true; }
     const was = comp.id;
     applying = true;
@@ -377,12 +567,13 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
      * unapplied edits in fields whose underlying value did not change are kept. Changes that do not affect the component
      * leave the form untouched.
      */
-    refresh() {
+    refresh(force = false) {
       if (applying || !current) return;
       const comp = doc.getComponent(current);
       if (!comp) { hide(); return; }
-      if (rendered && signature(comp) === rendered.sig) return;
+      if (!force && rendered && signature(comp) === rendered.sig) return;
       const ae = document.activeElement, inside = root.contains(ae) ? ae : null;
+      const draftFolderModel = force && folderSelect ? folderModels[Number(folderSelect.value)-1] : null;
       const focusKey = inside ? (inside.dataset.param ? 'param:' + inside.dataset.param : inside.dataset.field ? 'field:' + inside.dataset.field : null) : null;
       const caret = inside && typeof inside.selectionStart === 'number' ? [inside.selectionStart, inside.selectionEnd] : null;
       const kept = [];   // unapplied edits whose underlying value did not change
@@ -397,6 +588,10 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       if (showValue && showValue.checked !== prev.disp.value && nd.value === prev.disp.value) kept.push(['field:show-value', showValue.checked]);
       if (posField && posField.value !== prev.disp.pos && nd.pos === prev.disp.pos) kept.push(['field:label-pos', posField.value]);
       render();
+      if (draftFolderModel && folderSelect) {
+        const index = folderModels.findIndex((model) => model.path === draftFolderModel.path && model.name === draftFolderModel.name);
+        if (index >= 0) folderSelect.value = String(index+1);
+      }
       const find = (key) => root.querySelector(key.startsWith('param:') ? `[data-param="${key.slice(6)}"]` : `[data-field="${key.slice(6)}"]`);
       for (const [key, v] of kept) { const el = find(key); if (!el) continue; if (el.type === 'checkbox') el.checked = v === true; else el.value = v; }
       updateVisibility();

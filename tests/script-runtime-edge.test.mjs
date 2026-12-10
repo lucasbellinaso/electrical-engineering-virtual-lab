@@ -1,4 +1,4 @@
-// Casos de borda do runtime do Script Studio encontrados na revisão independente da fase 2:
+// Casos de borda do runtime do EEVL Scripts encontrados na revisão independente da fase 2:
 // semântica IEEE (Inf, NaN), complexos com operando real, sistemas lineares vazios ou não finitos,
 // limites de tamanho para texto e a regra "complexo nunca volta a real".
 import test from 'node:test';

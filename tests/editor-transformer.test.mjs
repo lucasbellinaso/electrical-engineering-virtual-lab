@@ -207,11 +207,11 @@ test('label slots: each winding\'s information beside it, k / Lm / turns ratios 
   let slots = transformerLabelSlots(comp('transformer', {k: 0.9, l1: 1e-2, l2: 4e-2}), disp({value: true, params: {r1: true, r2: true}}));
   const by = Object.fromEntries(slots.map((s) => [s.key, s]));
   assert.deepEqual(by.top.items, ['k=900m']); assert.equal(by.top.side, 'top');
-  assert.deepEqual(by.w1.items, ['L1=10mH', 'r1=1m']); assert.equal(by.w1.side, 'left');
-  assert.deepEqual(by.w2.items, ['L2=40mH', 'r2=1m']); assert.equal(by.w2.side, 'right');
+  assert.deepEqual(by.w1.items, ['L1=10 mH', 'r1=1m']); assert.equal(by.w1.side, 'left');
+  assert.deepEqual(by.w2.items, ['L2=40 mH', 'r2=1m']); assert.equal(by.w2.side, 'right');
   assert.deepEqual(by.name.items, ['T1']);
   slots = transformerLabelSlots(comp('transformer', {mode: 'leakage', n2: 2}), disp({value: true, params: {n2: true}}));
-  assert.deepEqual(slots.find((s) => s.key === 'top').items, ['Lm=9.9mH', 'n2/n1=2']);   // 9.9m: default lm
+  assert.deepEqual(slots.find((s) => s.key === 'top').items, ['Lm=9.9 mH', 'n2/n1=2']);   // 9.9m: default lm
   assert.deepEqual(transformerLabelSlots(comp('transformer', {}), disp({name: false})), [], 'nothing shown, no slot');
   // geometry: rotated 90 degrees the winding that was on the left is on the top of the symbol, the coupling text on the right side
   const flat = layoutLabelSlots(transformerLabelSlots(comp('transformer', {}), disp({value: true})), placementMatrix(0, false, {x: 100, y: 100}));

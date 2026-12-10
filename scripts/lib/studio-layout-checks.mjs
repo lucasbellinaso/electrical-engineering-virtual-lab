@@ -1,4 +1,4 @@
-// Verificações do layout de computador do Script Studio (pasta, divisórias, fonte, botões de breakpoint) em Chrome real, usadas
+// Verificações do layout de computador do EEVL Scripts (pasta, divisórias, fonte, botões de breakpoint) em Chrome real, usadas
 // por scripts/check-script-studio-browser.mjs (--only-layout). Ferramenta de desenvolvimento; fora de `npm test`.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const KEYS = { ArrowRight: [39], ArrowLeft: [37], ArrowUp: [38], ArrowDown: [40], Home: [36], End: [35], F12: [123], Escape: [27], Enter: [13] };
@@ -78,7 +78,7 @@ export async function runLayoutChecks({ cdp, events, base }) {
     // mistake its ready editor for the new page when reopening the same URL.
     await ev("if (document.body) document.body.dataset.ready = '0'; true");
     const query = `?layout-check=${++navigation}`;
-    await cdp('Page.navigate', { url: `${base}/experiments/script-studio/index.html${query}` });
+    await cdp('Page.navigate', { url: `${base}/experiments/scripts/index.html${query}` });
     if (!(await waitFor(`window.__controlledAtStart && location.search === ${JSON.stringify(query)} && document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000))) throw new Error('a página não montou');
     // A pasta começa recolhida (sem pasta aberta); os testes que precisam da coluna a expandem, salvo `expand: false`.
     if (expand && !mobile) { await ev("(() => { const t = document.getElementById('folder-toggle'); if (t.getAttribute('aria-expanded') === 'false') t.click(); return true; })()"); await sleep(200); }

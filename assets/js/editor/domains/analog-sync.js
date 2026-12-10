@@ -11,13 +11,21 @@ import {validateTran} from '../../circuits/linear-transient.js';
 import {dcSweepValues} from '../../circuits/dc-sweep.js';
 import {LINEAR_NETLIST_LIMITS} from '../../circuits/linear-netlist.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
-import {expandSubcircuits} from './analog-subckt.js?v=1.1.136';
+import {expandSubcircuits} from './analog-subckt.js?v=1.1.183';
 import {extractDirectives} from '../../circuits/netlist-directives.js';
+import {splitTokens} from '../../circuits/netlist-expand.js';
 import {BJT_DEFAULTS, BJT_MODELS, hasGummelPoon} from '../../circuits/bjt-model.js';
-import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE} from './analog.js?v=1.1.136';
-import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, createRegistry, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.136';
-import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.136';
-import {routeOrthogonal} from '../view/wire-route.js?v=1.1.136';
+import {ANALOG_DOMAIN_ID, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE, voltmeterSignalCard, ammeterSignalCard, defaultParams} from './analog.js?v=1.1.183';
+import {CONTROLLED_SOURCE_TYPES, CONTROLLED_STYLES, controlledStyle, controlledSourceSymbol, isControlSignal, parseControlSignal} from '../controlled-source-symbols.js?v=1.1.183';
+import {VOLTMETER_STYLES, SIGN_HEIGHT, SIGN_GAP, isSignalName, voltmeterTraits, voltmeterSymbol, AMMETER_STYLES, ammeterTraits, ammeterSymbol} from '../meter-symbols.js?v=1.1.183';
+import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, componentPorts, createRegistry, descriptorPorts, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.183';
+import {BEHAVIORAL_SOURCE_TYPE, behavioralSignature, blockLayoutLine, blockLocalBox, genericFromExpression, matchBehavioralCard, matchBlockExpression, matchLaplaceBlock, matchLaplaceBlockCard, inferLaplaceBlock, isDynamicBlockType, parseBlockLayout, blockExtraLines} from './analog-blocks.js?v=1.1.183';
+import {parseLaplaceCard} from '../../circuits/laplace-source.js';
+import {isSequentialType, sequentialLocalBox, matchSequentialInstance} from './analog-sequential.js?v=1.1.183';
+import {parseBehavioralExpression} from '../../circuits/behavioral-expression.js';
+import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.183';
+import {routeOrthogonal} from '../view/wire-route.js?v=1.1.183';
+import {isDrawingType} from '../drawing.js?v=1.1.183';
 
 /** Ports of one net closer than this (Manhattan, px) are joined by a new wire; farther clusters get net labels named after the node. */
 export const WIRE_MAX_DISTANCE = 200;
@@ -28,8 +36,8 @@ export const PLACE_RADIUS = 300;
 
 // coupled form of the transformer shows the mutual inductance of windings 1 and 2 (m = k sqrt(L1 L2)); it is not part of the netlist, so it is rebuilt from the cards
 const mutual = (k, l1, l2) => Math.min(1e3, Math.max(1e-15, +(k * Math.sqrt(l1 * l2)).toPrecision(12)));
-const KIND_TYPES = ['vgnd', 'voltmeter', 'vprobe', 'ammeter', 'vcvs', 'cinductor'];
-const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', G: 'vccs', F: 'cccs', H: 'ccvs', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor', K: 'transformer', S: 'switch'};
+const KIND_TYPES = ['vgnd', 'voltmeter', 'ammeter', 'vcontrolled', 'icontrolled', 'cinductor'];
+const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', G: 'icontrolled', F: 'icontrolled', H: 'vcontrolled', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor', K: 'transformer', S: 'switch'};
 const MOS_TYPE = {NMOS: 'n_channel_e_mosfet_transistor', PMOS: 'p_channel_e_mosfet_transistor'};
 const BJT_TYPE = {NPN: 'npn_bipolar_transistor', PNP: 'pnp_bipolar_transistor'};
 const [EBERS_MOLL, GUMMEL_POON] = BJT_MODELS;
@@ -57,6 +65,82 @@ const PULSE_KEYS = ['v1', 'v2', 'tr', 'tf', 'pw', 'per'];
 /** `* @probe <id> v i p`: measure V (graph V(id)), measure I (graph I(id)), show the polarity dot. */
 const PROBE_KEYS = [['v', 'measureV'], ['i', 'measureI'], ['p', 'showPolarity']];
 
+/**
+ * Options of a voltmeter in its `* @kind <id> voltmeter` line (what the R / E cards cannot say); defaults are omitted: ` style=<s>` (not circle),
+ * ` output=1` (circle or differential circle with signal output), ` name=<signal>` (name / signs), ` sh=<h> sg=<g>` (signs layout,
+ * when not the defaults).
+ */
+function voltmeterKindText(p) {
+  const t = voltmeterTraits(p), parts = [];
+  if (t.style !== 'circle') parts.push(`style=${t.style}`);
+  if ((t.style === 'circle' || t.style === 'differential') && t.output) parts.push('output=1');
+  if (t.named) parts.push(`name=${p.name}`);
+  if (t.style === 'signs' && (p.signHeight !== SIGN_HEIGHT.default || p.signGap !== SIGN_GAP.default)) parts.push(`sh=${fmtNum(p.signHeight)}`, `sg=${fmtNum(p.signGap)}`);
+  return parts.map((x) => ' ' + x).join('');
+}
+/**
+ * Voltmeter options of a `* @kind` line ({style?, output?, name?, sh?, sg?} as text) -> parameters, or {error}. Unstated options take
+ * the defaults (a circle referred to ground, without output).
+ */
+function voltmeterKindParams(kv) {
+  const style = kv.style ?? 'circle';
+  if (!VOLTMETER_STYLES.includes(style)) return {error: `style must be ${VOLTMETER_STYLES.join('|')}`};
+  const flag = (k) => (kv[k] === undefined ? undefined : kv[k] === '1' ? true : kv[k] === '0' ? false : null);
+  const output = flag('output');
+  if (output === null) return {error: 'output must be 0 or 1'};
+  const params = {symbolStyle: style};
+  if (output !== undefined) params.output = output;
+  if (style === 'name' || style === 'signs') {
+    if (!isSignalName(kv.name)) return {error: 'name=<signal> (an identifier) is required for this style'};
+    params.name = kv.name;
+  }
+  if (style === 'signs' && (kv.sh !== undefined || kv.sg !== undefined)) {
+    const h = Number(kv.sh), g = Number(kv.sg);
+    if (!(h >= SIGN_HEIGHT.min && h <= SIGN_HEIGHT.max) || !(g >= SIGN_GAP.min && g <= SIGN_GAP.max)) return {error: `sh in ${SIGN_HEIGHT.min}..${SIGN_HEIGHT.max} and sg in ${SIGN_GAP.min}..${SIGN_GAP.max}`};
+    params.signHeight = h; params.signGap = g;
+  }
+  return {params};
+}
+
+/** Options of a controlled source in its `* @kind <id> vcontrolled|icontrolled` line: ` style=name signal=<s>` (the `pin` style writes nothing). */
+function controlledKindText(p) {
+  return controlledStyle(p) === 'name' ? ` style=name signal=${p.signal}` : '';
+}
+/** Controlled-source options of a `* @kind` line ({style?, signal?}) -> parameters ({symbolStyle, signal?}), or {error}. */
+function controlledKindParams(kv) {
+  const style = kv.style ?? 'pin';
+  if (!CONTROLLED_STYLES.includes(style)) return {error: `style must be ${CONTROLLED_STYLES.join('|')}`};
+  if (style === 'pin') return {params: {symbolStyle: 'pin'}};
+  if (!isControlSignal(kv.signal)) return {error: 'signal=<name>|I(<id>)|V(<id>) is required for style=name'};
+  return {params: {symbolStyle: 'name', signal: kv.signal}};
+}
+/**
+ * Options of an ammeter in its `* @kind <id> ammeter` line (what the V / H cards cannot say); defaults are omitted: ` style=<s>` (not circle),
+ * ` output=1` (circle with signal output), ` name=<signal>` (arrow, named hall).
+ */
+function ammeterKindText(p) {
+  const t = ammeterTraits(p), parts = [];
+  if (t.style !== 'circle') parts.push(`style=${t.style}`);
+  if (t.style === 'circle' && t.output) parts.push('output=1');
+  if (t.named) parts.push(`name=${p.name}`);
+  return parts.map((x) => ' ' + x).join('');
+}
+/** Ammeter options of a `* @kind` line ({style?, output?, name?} as text) -> parameters, or {error}. Unstated options take the defaults (a circle without output). */
+function ammeterKindParams(kv) {
+  const style = kv.style ?? 'circle';
+  if (!AMMETER_STYLES.includes(style)) return {error: `style must be ${AMMETER_STYLES.join('|')}`};
+  const output = kv.output === undefined ? undefined : kv.output === '1' ? true : kv.output === '0' ? false : null;
+  if (output === null) return {error: 'output must be 0 or 1'};
+  const params = {symbolStyle: style};
+  if (style === 'circle' && output !== undefined) params.output = output;
+  if (style !== 'circle' && kv.name !== undefined) {
+    if (!isSignalName(kv.name)) return {error: 'name=<signal> must be an identifier'};
+    params.name = kv.name;
+  }
+  if (style === 'arrow' && !params.name) return {error: 'name=<signal> (an identifier) is required for this style'};
+  return {params};
+}
+
 /** `.op`, `.dc`, `.ac`, `.tran` lines of meta.analysis ({op?:true, dc?:{source,start,stop,step}, ac?:{sweep,points,fstart,fstop}, tran?:{tstep,tstop,tstart?,tmax?,uic?}}). */
 export function analysisLines(a) {
   if (!a || typeof a !== 'object') return [];
@@ -76,7 +160,8 @@ export function analysisLines(a) {
 }
 
 /**
- * Structured layout comments of a document, canonical order: placements in component order (`@pos`/`@label`/`@ground`/`@note <id> <x> <y> r<rot> <size> <text>` for text notes),
+ * Structured layout comments of a document, canonical order: placements in component order
+ * (`@pos`/`@label`/`@ground`/`@note`/`@drawing`),
  * `@display` (only components with hidden labels, keys as stored), `@params` (INACTIVE parameters that differ from the default,
  * e.g. `dc` of a PULSE source: they have no card syntax), `@junction`, `@wire <id> <from> <to> <x1> <y1> ... <xn> <yn>`
  * (from/to: `comp.port`, a junction id, or `-` for a free point; the points are the full polyline).
@@ -87,12 +172,17 @@ export function layoutLines(doc) {
     const kind = getDescriptor(c.type)?.netlist?.kind;
     if (kind === 'ground') out.push(`* @ground ${c.id} ${placeText(c)}`);
     else if (kind === 'label') out.push(`* @label ${c.id} ${c.params.name} ${placeText(c)}`);
-    else if (kind === 'note') out.push(`* @note ${c.id} ${nz(c.position.x)} ${nz(c.position.y)} r${c.rotation} ${c.params.size} ${encodeNoteText(c.params.text)}`);
+    else if (kind === 'note') out.push(`* @note ${c.id} ${nz(c.position.x)} ${nz(c.position.y)} r${c.rotation} ${c.params.size} ${encodeNoteText(c.params.text)}${c.params.width || c.params.fontFamily !== 'system-ui' || c.params.color !== 'currentColor' || c.params.bold || c.params.italic || c.params.underline || c.params.align !== 'left' || c.params.groupId || c.params.behind || c.mirror ? ' ' + encodeURIComponent(JSON.stringify({width:c.params.width,fontFamily:c.params.fontFamily,color:c.params.color,bold:c.params.bold,italic:c.params.italic,underline:c.params.underline,align:c.params.align,groupId:c.params.groupId,behind:c.params.behind,mirror:c.mirror})) : ''}`);
+    else if (kind === 'drawing') out.push(`* @drawing ${c.id} ${placeText(c)} ${encodeURIComponent(JSON.stringify(c.params))}`);
     else out.push(`* @pos ${c.id} ${placeText(c)}`);
   }
   for (const c of st.components) {
     const d = getDescriptor(c.type);
-    if (d?.netlist?.tag) out.push(`* @kind ${c.id} ${c.type}${c.type === 'vgnd' && c.params.style !== VGND_STYLES[0] ? ' style=' + c.params.style : ''}`);
+    if (d?.netlist?.tag) out.push(`* @kind ${c.id} ${c.type}${c.type === 'vgnd' && c.params.style !== VGND_STYLES[0] ? ' style=' + c.params.style : ''}${c.type === 'voltmeter' ? voltmeterKindText(c.params) : ''}${c.type === 'ammeter' ? ammeterKindText(c.params) : ''}${d.netlist.controlled ? controlledKindText(c.params) : ''}`);
+  }
+  for (const c of st.components) {   // `* @block <id> <type> key=value ...`: which Math functions / Logic block an `E VALUE` card is (analog-blocks.js)
+    const d = getDescriptor(c.type);
+    if (d?.netlist?.block) out.push(blockLayoutLine(c, d.parameterSchema));
   }
   for (const c of st.components) {
     if (getDescriptor(c.type)?.netlist?.kind !== 'card') continue;
@@ -119,13 +209,14 @@ export function layoutLines(doc) {
   }
   for (const c of st.components) {
     const d = getDescriptor(c.type);
-    if (d?.netlist?.kind !== 'card') continue;
+    if (d?.netlist?.kind !== 'card' || c.type === 'voltmeter' || c.type === 'ammeter' || d.netlist.controlled) continue;   // the meters' and controlled sources' options travel in their `* @kind` line
     const items = [];
     for (const [k, spec] of Object.entries(d.parameterSchema)) {
-      if (k === 'mode' || (isParameterActive(spec, c.params) && !d.layoutParams?.includes(k)) || (k === 'points' && (c.params.mode === 'steps' || c.params.mode === 'noise')) || (PULSE_KEYS.includes(k) && PERIODIC_MODES.includes(c.params.mode))) continue;
+      const localDiode = c.type === 'diode' && ['folder-diode','simple-diode'].includes(c.params.modelLevel) && ['is','n','cjo','vj','m','tt','bv','ibv'].includes(k);
+      if (k === 'mode' || (!localDiode && isParameterActive(spec, c.params) && !d.layoutParams?.includes(k)) || (k === 'points' && (c.params.mode === 'steps' || c.params.mode === 'noise')) || (PULSE_KEYS.includes(k) && PERIODIC_MODES.includes(c.params.mode))) continue;
       const v = c.params[k];
       if (spec.type === 'pairs') { if (typeof v === 'string' && /^[^\s,]+( [^\s,]+)*$/.test(v) && v !== defaultText(spec)) items.push(`${k}=${v.replace(/ /g, ',')}`); continue; }
-      if (v !== undefined && v !== (spec.default)) items.push(`${k}=${typeof v === 'number' ? fmtNum(v) : v}`);
+      if (v !== undefined && (localDiode || v !== spec.default)) items.push(`${k}=${k === 'libraryFile' ? encodeURIComponent(v) : typeof v === 'number' ? fmtNum(v) : v}`);
     }
     if (items.length) out.push(`* @params ${c.id} ${items.join(' ')}`);
   }
@@ -226,9 +317,9 @@ function parseModel(tokens) {
   const kind = t[2].toUpperCase();
   if (!['D', 'NMOS', 'PMOS', 'NPN', 'PNP', 'SW'].includes(kind)) throw {code: 'unsupported-model', message: `Unsupported .model type "${t[2]}" (supported: D, NMOS, PMOS, NPN, PNP, SW).`, token: t[2]};
   const bjt = kind === 'NPN' || kind === 'PNP';
-  const allowed = kind === 'SW' ? ['VT', 'VH', 'RON', 'ROFF'] : kind === 'D' ? ['IS', 'N', 'CJO', 'VJ', 'M', 'TT', 'BV', 'IBV']
-    : bjt ? ['LEVEL', ...Object.keys(getDescriptor(BJT_TYPE[kind]).parameterSchema).filter((k) => k !== 'bjtModel').map((k) => k.toUpperCase())]
-    : ['VTO', 'KP', 'LAMBDA', 'CGS', 'CGD'];
+  const allowed = kind === 'SW' ? ['VT', 'VH', 'RON', 'ROFF'] : kind === 'D' ? ['EEVLSIMPLE', 'VF', 'RON', 'IS', 'N', 'CJO', 'VJ', 'M', 'TT', 'BV', 'IBV']
+    : bjt ? ['LEVEL', 'EEVLLAB', ...Object.keys(getDescriptor(BJT_TYPE[kind]).parameterSchema).filter((k) => k !== 'bjtModel').map((k) => k.toUpperCase())]
+    : ['EEVLLAB', 'LABVT', 'LABK', 'VTO', 'KP', 'LAMBDA', 'CGS', 'CGD'];
   const par = kind === 'SW' ? {vt: 0, vh: 0, ron: 1, roff: 1e6} : kind === 'D' ? {is: DIODE_DEFAULTS.Is, n: DIODE_DEFAULTS.n, cjo: 0, vj: 1, m: 0.5, tt: 0, bv: 0, ibv: 1e-3}
     : bjt ? {is: BJT_DEFAULTS.is, bf: BJT_DEFAULTS.bf, br: BJT_DEFAULTS.br}
     : {vto: 0, kp: 2e-5, lambda: 0, cgs: 0, cgd: 0}, seen = new Set(), ignored = []; // SPICE level 1 defaults (as mosfet-model.js MOSFET_DEFAULTS)
@@ -250,9 +341,24 @@ function parseModel(tokens) {
     if (key === 'LEVEL' && v !== 1) throw {code: 'unsupported-model-param', message: `Unsupported ${kind} model LEVEL=${m[2]} (supported: LEVEL=1).`, token: tok};
     par[key.toLowerCase()] = v;
   }
+  if (kind === 'D' && par.eevlsimple !== undefined) {
+    if (par.eevlsimple !== 1 || !Number.isFinite(par.vf) || par.vf < 0 || !(par.ron > 0) || seen.size !== 3) throw {code:'unsupported-model-param',message:'EEVLSIMPLE=1 requires VF and RON only.'};
+    for (const key of ['is','n','cjo','vj','m','tt','bv','ibv','eevlsimple']) delete par[key];
+    par.modelLevel = 'simple-diode';
+  } else if (kind === 'D' && (seen.has('VF') || seen.has('RON'))) throw {code:'unsupported-model-param',message:'VF and RON require EEVLSIMPLE=1.'};
   if (bjt) {
-    par.bjtModel = par.level === 1 || hasGummelPoon(par) ? GUMMEL_POON : EBERS_MOLL;
-    delete par.level;
+    if(par.eevllab!==undefined && (par.eevllab!==1 || par.level!==undefined || hasGummelPoon(par))) throw {code:'unsupported-model-param',message:'EEVLLAB=1 cannot be combined with LEVEL or Gummel-Poon parameters.'};
+    if(par.eevllab===undefined && ['labtemp','labva','labicbo'].some(k=>k in par)) throw {code:'unsupported-model-param',message:'Laboratory parameters require EEVLLAB=1.'};
+    par.bjtModel = par.eevllab === 1 ? 'laboratory' : par.level === 1 || hasGummelPoon(par) ? GUMMEL_POON : EBERS_MOLL;
+    delete par.level; delete par.eevllab;
+  }
+  if (kind === 'NMOS' || kind === 'PMOS') {
+    if (par.eevllab !== undefined) {
+      if (par.eevllab !== 1 || !Number.isFinite(par.labvt) || !(par.labk > 0) || ['VTO','KP','LAMBDA','CGS','CGD'].some(k => seen.has(k))) throw {code:'unsupported-model-param',message:'EEVLLAB=1 requires LABVT and LABK and cannot be combined with MOSFET model parameters.'};
+      for (const k of ['vto','kp','lambda','cgs','cgd']) delete par[k];
+      par.modelLevel = 'fet-laboratory';
+    } else if (seen.has('LABVT') || seen.has('LABK')) throw {code:'unsupported-model-param',message:'Laboratory parameters require EEVLLAB=1.'};
+    delete par.eevllab;
   }
   return {name: lc(t[1]), kind, params: par, ignored, levelNote};
 }
@@ -283,8 +389,8 @@ function parseAnalysis(tokens) {
 }
 
 /** Layout directive parsing: returns warnings through D and fills `L`. */
-function parseDirectives(dirs, D) {
-  const L = {placements: new Map(), order: [], display: new Map(), xfmr: new Map(), params: new Map(), kinds: new Map(), waves: new Map(), probes: new Map(), junctions: [], wires: [], notes: [], present: false};
+function parseDirectives(dirs, D, reg) {
+  const L = {placements: new Map(), order: [], display: new Map(), xfmr: new Map(), params: new Map(), kinds: new Map(), blocks: new Map(), waves: new Map(), probes: new Map(), junctions: [], wires: [], notes: [], drawings: [], present: false};
   const place = (a, line, what) => {
     const [xs, ys, rs, ms] = a;
     if (a.length < 3 || a.length > 4 || !INT_RE.test(xs) || !INT_RE.test(ys) || !ROT_RE.test(rs) || (ms !== undefined && ms !== 'm') || !Number.isSafeInteger(+xs) || !Number.isSafeInteger(+ys)) {
@@ -306,19 +412,63 @@ function parseDirectives(dirs, D) {
       case 'label': L.present = true; if (args.length < 5) D(line, 'warning', 'bad-layout', '@label: expected <id> <name> <x> <y> r<rot> [m].'); else addPlacement('label', args[0], place(args.slice(2), line, '@label'), line, {name: args[1]}); break;
       case 'note': {
         L.present = true;
-        const text = args.length === 6 ? decodeNoteText(args[5]) : null, size = Number(args[4]), syntax = '@note: expected <id> <x> <y> r<rot> <size 8-96> <text>.';
-        const pl = args.length === 6 ? place(args.slice(1, 4), line, '@note') : null;   // `place` already warns about a bad position
-        if (args.length !== 6) D(line, 'warning', 'bad-layout', syntax);
-        else if (pl && (!text || !/^[A-Za-z][A-Za-z0-9_]*$/.test(args[0]) || !(size >= 8 && size <= 96))) D(line, 'warning', 'bad-layout', syntax);
-        else if (pl && L.notes.some((n) => lc(n.id) === lc(args[0]))) D(line, 'error', 'duplicate-id', `Duplicate layout line for "${args[0]}".`);
-        else if (pl) L.notes.push({id: args[0], x: pl.x, y: pl.y, rot: pl.rot, size, text, line});
+        const validLength = args.length === 6 || args.length === 7;
+        const text = validLength ? decodeNoteText(args[5]) : null, size = Number(args[4]);
+        const syntax = '@note: expected <id> <x> <y> r<rot> <size 8-96> <text> [encoded style].';
+        const pl = validLength ? place(args.slice(1, 4), line, '@note') : null;
+        if (!validLength || !text || !/^[A-Za-z][A-Za-z0-9_]*$/.test(args[0]) || !(size >= 8 && size <= 96)) {
+          D(line, 'warning', 'bad-layout', syntax);
+          break;
+        }
+        if (!pl) break;
+        let style = {width: 0, fontFamily: 'system-ui', color: 'currentColor', bold: false, italic: false, underline: false, align: 'left', groupId: '', behind: false, mirror: false};
+        try {
+          if (args.length === 7) {
+            const extra = JSON.parse(decodeURIComponent(args[6]));
+            if (!extra || typeof extra !== 'object' || Array.isArray(extra) || Object.keys(extra).some((k) => !['width', 'fontFamily', 'color', 'bold', 'italic', 'underline', 'align', 'groupId', 'behind', 'mirror'].includes(k)) || (extra.mirror !== undefined && typeof extra.mirror !== 'boolean')) throw Error('Invalid note style');
+            style = {...style, ...extra};
+          }
+          resolveParams(reg.getType('note'), {text: text ?? '', size, width: style.width, fontFamily: style.fontFamily, color: style.color, bold:style.bold, italic:style.italic, underline:style.underline, align:style.align, groupId:style.groupId, behind:style.behind});
+        } catch { D(line, 'error', 'bad-layout', syntax); break; }
+        if (L.notes.some((n) => lc(n.id) === lc(args[0]))) D(line, 'error', 'duplicate-id', `Duplicate layout line for "${args[0]}".`);
+        else L.notes.push({id: args[0], x: pl.x, y: pl.y, rot: pl.rot, size, text, ...style, line});
+        break;
+      }
+      case 'drawing': {
+        L.present = true;
+        const syntax = '@drawing: expected <id> <x> <y> r<rot> [m] <encoded drawing parameters>.';
+        if (args.length < 5 || args.length > 6) { D(line, 'error', 'bad-layout', syntax); break; }
+        const p = place(args.slice(1, -1), line, '@drawing');
+        if (!p) { D(line, 'error', 'bad-layout', syntax); break; }
+        const [id] = args;
+        try {
+          checkComponentId(id);
+          const descriptor = reg.getType('drawing');
+          const params = resolveParams(descriptor, JSON.parse(decodeURIComponent(args.at(-1))));
+          const component = {id, type: 'drawing', domainId: descriptor.domainId,
+            position: {x: p.x, y: p.y}, rotation: p.rot, mirror: p.mirror, params};
+          L.drawings.push({component, line});
+        } catch {
+          D(line, 'error', 'bad-layout', syntax);
+        }
         break;
       }
       case 'kind': {   // `* @kind <id> <type> [style=circle]`: a V / R card that is really a grounded source or a meter
         L.present = true;
         const kv = Object.fromEntries(args.slice(2).map((a) => a.split('=')));
-        if (args.length < 2 || !KIND_TYPES.includes(args[1]) || (kv.style !== undefined && !VGND_STYLES.includes(kv.style))) D(line, 'warning', 'bad-layout', `@kind: expected <id> ${KIND_TYPES.join('|')} [style=${VGND_STYLES.join('|')}].`);
-        else L.kinds.set(lc(args[0]), {type: args[1], style: kv.style, line});
+        const meter = args[1] === 'voltmeter', amm = args[1] === 'ammeter', ctl = CONTROLLED_SOURCE_TYPES.includes(args[1]);
+        const vm = meter ? voltmeterKindParams(kv) : amm ? ammeterKindParams(kv) : ctl ? controlledKindParams(kv) : null;
+        if (vm?.error) D(line, 'warning', 'bad-layout', `@kind ${args[0]} ${args[1]}: ${vm.error}.`);
+        else if (args.length < 2 || !KIND_TYPES.includes(args[1]) || (!vm && kv.style !== undefined && !VGND_STYLES.includes(kv.style))) D(line, 'warning', 'bad-layout', `@kind: expected <id> ${KIND_TYPES.join('|')} [style=${VGND_STYLES.join('|')}].`);
+        else L.kinds.set(lc(args[0]), meter ? {type: 'voltmeter', meter: vm.params, line} : amm ? {type: 'ammeter', amm: vm.params, line} : ctl ? {type: args[1], id: args[0], ctl: vm.params, line} : {type: args[1], style: kv.style, line});
+        break;
+      }
+      case 'block': {   // `* @block <id> <type> key=value ...`: the E VALUE card <id> is that Math functions / Logic block (checked against the card later)
+        L.present = true;
+        const b = parseBlockLayout(args, (type) => getDescriptor(type)?.parameterSchema);
+        if (b.error) D(line, 'warning', 'bad-layout', b.error);
+        else if (L.blocks.has(lc(b.id))) D(line, 'error', 'duplicate-id', `Duplicate @block line for "${b.id}".`);
+        else L.blocks.set(lc(b.id), {type: b.type, params: b.params, line, used: false});
         break;
       }
       case 'xfmr': {   // `* @xfmr <id> windings=N [mode=leakage <numbers>] [invert=1]`: a transformer made with several windings, the leakage / magnetizing mode or inverted polarity
@@ -388,27 +538,74 @@ function parseDirectives(dirs, D) {
   return L;
 }
 
+/* ---------------- Latch / Flip-flop instances ---------------- */
+
+/**
+ * Sequential blocks (analog-sequential.js) BEFORE the subcircuits are expanded: an `X` card described by `* @block <X> logic_latch|logic_flipflop`
+ * whose subcircuit is, card by card, the one generated for those parameters becomes that block (taken out of the cards, so it is not
+ * flattened); its `.subckt` definition stays in the cards, unused, and the block writes it again. Anything else stays an ordinary `X`
+ * (expanded into its cards, simulated as written) with a `block-mismatch` warning. Returns {cards, recs, diagnostics:[args of D]}.
+ */
+function takeSequentialBlocks(cards, L) {
+  const diagnostics = [], recs = [], defs = new Map(), keep = [];
+  for (let i = 0; i < cards.length; i++) {   // top-level definitions: name -> card texts from .subckt to .ends (nested ones included)
+    const w = splitTokens(cards[i].text);
+    if (lc(w[0] ?? '') !== '.subckt' || !w[1]) continue;
+    const body = [cards[i].text];
+    for (let j = i + 1, depth = 1; j < cards.length && depth > 0; j++) {
+      const h = lc(splitTokens(cards[j].text)[0] ?? '');
+      if (h === '.subckt') depth++; else if (h === '.ends') depth--;
+      body.push(cards[j].text);
+    }
+    if (!defs.has(lc(w[1]))) defs.set(lc(w[1]), body);
+  }
+  for (const card of cards) {
+    const w = splitTokens(card.text), head = w[0] ?? '', meta = /^x/i.test(head) ? L.blocks.get(lc(head)) : null;
+    if (!meta || !isSequentialType(meta.type)) { keep.push(card); continue; }
+    meta.used = true;
+    let reason = null, m = null;
+    if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(head) || head.includes('__')) reason = `invalid element name "${head}"`;
+    else if (w.slice(1).some((t) => t.includes('='))) reason = 'the instance passes parameters; the generated subcircuit has none';
+    else if (!validateParams(meta.type, meta.params).ok) reason = 'the @block parameters are invalid';
+    else if (w.slice(1, -1).some((n) => !NODE_RE.test(n))) reason = 'invalid node name';
+    else { m = matchSequentialInstance(meta.type, meta.params, w, (name) => defs.get(lc(name)) ?? null); if (m.reason) reason = m.reason; }
+    if (reason) { diagnostics.push([meta.line, 'warning', 'block-mismatch', `${head}: the instance is not the ${meta.type} block described by @block (${reason}); it is expanded and imported as the cards of its subcircuit.`]); keep.push(card); continue; }
+    if (m.q0Adopted) diagnostics.push([meta.line, 'warning', 'block-mismatch', `${head}: @block gives q0=${meta.params.q0 ?? 'low'} but the .nodeset of the subcircuit sets q0=${m.q0Adopted}; the text wins.`]);
+    recs.push({id: head, type: meta.type, kind: 'card', line: card.line, params: m.params, nodes: m.nodes.map((n) => (n === '0' ? '0' : lc(n))), spelling: m.nodes});
+  }
+  return {cards: keep, recs, diagnostics};
+}
+
 /* ---------------- geometry helpers ---------------- */
 
 const rectOverlap = (a, b, m) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
 /** Local symbol box of an analog type (origin = position). */
-function localBox(reg, type) {
+function localBox(reg, type, params) {
   const d = getDescriptor(type);
   if (d?.netlist?.kind === 'label') return {x: 0, y: -10, w: 60, h: 20};
+  if (isSequentialType(type)) return sequentialLocalBox(type, params ?? {});   // Latch / Flip-flop: grows with the rows and PRE / CLR
+  if (d?.netlist?.block) return blockLocalBox(type, params ?? {});
+  // the shared drawings' boxes (meter-symbols.js, controlled-source-symbols.js) hold upright texts and are rounded to 0.1 px; the layout routes wires
+  // along the boxes, so they are widened to whole pixels (a fractional box gave wire vertices off the grid: a named voltmeter with a card on its node)
+  const whole = (b) => { const x = Math.floor(b.x), y = Math.floor(b.y); return {x, y, w: Math.ceil(b.x + b.w) - x, h: Math.ceil(b.y + b.h) - y}; };
+  if (d?.symbol?.renderer === 'ammeter') return whole(ammeterSymbol({...defaultParams(type), ...(params ?? {})}).bbox);
+  if (d?.symbol?.renderer === 'voltmeter') return whole(voltmeterSymbol({...defaultParams(type), ...(params ?? {})}).bbox);
+  if (d?.symbol?.renderer === 'controlled') return whole(controlledSourceSymbol(type, {...defaultParams(type), ...(params ?? {})}).bbox);   // the shared drawing's box, with the gain as drawn
   if (d?.symbol?.width) return {x: 0, y: 0, w: d.symbol.width, h: d.symbol.height};
   if (d?.symbol?.bbox) return {...d.symbol.bbox};
   const xs = reg.getType(type).ports.map((p) => p.offset.x), ys = reg.getType(type).ports.map((p) => p.offset.y);
   return {x: Math.min(...xs) - 10, y: Math.min(...ys) - 10, w: Math.max(...xs) - Math.min(...xs) + 20, h: Math.max(...ys) - Math.min(...ys) + 20};
 }
 /** Box and ports of a type under (rotation, mirror), relative to the position. */
-function shapeOf(reg, type, rotation, mirror) {
-  const b = localBox(reg, type), O = {x: 0, y: 0};
+function shapeOf(reg, type, rotation, mirror, params) {
+  const b = localBox(reg, type, params), O = {x: 0, y: 0};
   const cs = [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]].map(([x, y]) => transformPoint({x, y}, rotation, mirror, O));
   const x0 = Math.min(...cs.map((p) => p.x)), y0 = Math.min(...cs.map((p) => p.y));
   return {box: {x: x0, y: y0, w: Math.max(...cs.map((p) => p.x)) - x0, h: Math.max(...cs.map((p) => p.y)) - y0},
-    ports: reg.getType(type).ports.map((p) => ({id: p.id, off: transformPoint(p.offset, rotation, mirror, O)}))};
+    ports: descriptorPorts(reg.getType(type), params).map((p) => ({id: p.id, off: transformPoint(p.offset, rotation, mirror, O)}))};
 }
-const boxOf = (reg, c) => { const s = shapeOf(reg, c.type, c.rotation, c.mirror).box; return {x: s.x + c.position.x, y: s.y + c.position.y, w: s.w, h: s.h}; };
+const boxOf = (reg, c) => { const s = shapeOf(reg, c.type, c.rotation, c.mirror, c.params).box; return {x: s.x + c.position.x, y: s.y + c.position.y, w: s.w, h: s.h}; };
+const schematicComponents = (W) => W.comps.filter((c) => !isDrawingType(c.type));
 const inset = (b) => ({x: b.x + 2, y: b.y + 2, width: Math.max(b.w - 4, 1), height: Math.max(b.h - 4, 1)});
 const dist = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 const snap10 = (v) => Math.floor(v / 10 + 0.5) * 10;
@@ -438,7 +635,7 @@ function addWire(W, from, to) {
   const a = endpointPosition(stateOf(W), W.reg, from), b = endpointPosition(stateOf(W), W.reg, to);
   const pa = from.componentId ? portsOf(W.reg, W.comps.find((c) => c.id === from.componentId)).find((p) => p.id === from.portId) : null;
   const pb = to.componentId ? portsOf(W.reg, W.comps.find((c) => c.id === to.componentId)).find((p) => p.id === to.portId) : null;
-  const {points} = routeOrthogonal(a, b, {obstacles: W.comps.map((c) => inset(boxOf(W.reg, c))), existingWires: W.wires.map((w) => wirePts(W, w)), startDir: pa?.dir, endDir: pb?.dir});
+  const {points} = routeOrthogonal(a, b, {obstacles: schematicComponents(W).map((c) => inset(boxOf(W.reg, c))), existingWires: W.wires.map((w) => wirePts(W, w)), startDir: pa?.dir, endDir: pb?.dir});
   const id = newId(W, 'wire', WIRE_PREFIX);
   W.wires.push({id, from, to, vertices: points.slice(1, -1).map((p) => ({x: p.x, y: p.y}))});
   return id;
@@ -449,7 +646,7 @@ function groupOf(W, c, portId) {
   const r = W.rec.get(c.id);
   if (r.kind === 'ground') return '0';
   if (r.kind === 'label') { const k = lc(c.params.name); return k === '0' || W.nodeNames.has(k) ? k : null; }
-  if (r.kind === 'card') return r.nodes[W.reg.getType(c.type).ports.findIndex((p) => p.id === portId)];
+  if (r.kind === 'card') return r.nodes[componentPorts(W.reg, c).findIndex((p) => p.id === portId)];
   return null;
 }
 /** Port clusters: union over wires/junctions/coincidence (computeNets) and same-named labels. */
@@ -458,7 +655,7 @@ function clusters(W) {
   const find = (k) => { let r = k; while (parent.get(r) !== r) r = parent.get(r); while (parent.get(k) !== r) { const n = parent.get(k); parent.set(k, r); k = n; } return r; };
   const union = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(rb, ra); };
   const ports = [];
-  for (const c of W.comps) for (const p of W.reg.getType(c.type).ports) { const k = `${c.id}.${p.id}`; parent.set(k, k); ports.push({key: k, c, portId: p.id}); }
+  for (const c of W.comps) for (const p of componentPorts(W.reg, c)) { const k = `${c.id}.${p.id}`; parent.set(k, k); ports.push({key: k, c, portId: p.id}); }
   for (const n of computeNets(stateOf(W), W.reg)) for (let i = 1; i < n.ports.length; i++) union(`${n.ports[0].componentId}.${n.ports[0].portId}`, `${n.ports[i].componentId}.${n.ports[i].portId}`);
   const byName = new Map();
   for (const c of W.comps) if (W.rec.get(c.id).kind === 'label') { const k = lc(c.params.name), key = `${c.id}.p`; if (byName.has(k)) union(byName.get(k), key); else byName.set(k, key); }
@@ -495,11 +692,11 @@ function tidy(W, queue) {
 }
 
 /** Free-space search: best (lowest cost) non-overlapping placement of `type` around `center`. Returns {position,rotation} or null. */
-function searchSpot(W, type, {center, cost, rotations = [0, 90, 180, 270], exclude = null, margin = PLACE_MARGIN, radius = PLACE_RADIUS}) {
-  const others = W.comps.filter((c) => c.id !== exclude).map((c) => boxOf(W.reg, c));
+function searchSpot(W, type, {center, cost, rotations = [0, 90, 180, 270], exclude = null, margin = PLACE_MARGIN, radius = PLACE_RADIUS, params = null}) {
+  const others = schematicComponents(W).filter((c) => c.id !== exclude).map((c) => boxOf(W.reg, c));
   let best = null, bestCost = Infinity;
   for (const rot of rotations) {
-    const sh = shapeOf(W.reg, type, rot, false);
+    const sh = shapeOf(W.reg, type, rot, false, params);
     for (let dy = -radius; dy <= radius; dy += 10) for (let dx = -radius; dx <= radius; dx += 10) {
       const pos = {x: center.x + dx, y: center.y + dy};
       const b = {x: sh.box.x + pos.x, y: sh.box.y + pos.y, w: sh.box.w, h: sh.box.h};
@@ -512,7 +709,7 @@ function searchSpot(W, type, {center, cost, rotations = [0, 90, 180, 270], exclu
 }
 /** Where a new unanchored component goes: right of everything, top aligned (or (100,100) on an empty sheet). */
 function freeTarget(W) {
-  const boxes = W.comps.map((c) => boxOf(W.reg, c));
+  const boxes = schematicComponents(W).map((c) => boxOf(W.reg, c));
   if (!boxes.length) return {x: 100, y: 100};
   return {x: Math.ceil((Math.max(...boxes.map((b) => b.x + b.w)) + 60) / 10) * 10, y: snap10(Math.min(...boxes.map((b) => b.y)))};
 }
@@ -536,7 +733,8 @@ const jsonSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function kindConflict(rec, kd, letter, to, head) {
   if (letter !== to.netlist.letter) return `the card letter is ${letter}, not ${to.netlist.letter}`;
   if (!validDesignator(kd.type, head)) return `the name must start with ${to.netlist.prefix}`;
-  if (to.ports.length === 1 && (rec.nodes[1] !== '0' || rec.nodes[0] === '0')) return 'the second node must be 0 (ground) and the first one must not be';
+  const single = kd.meter ? voltmeterTraits(kd.meter).grounded : to.ports.length === 1;
+  if (single && (rec.nodes[1] !== '0' || rec.nodes[0] === '0')) return 'the second node must be 0 (ground) and the first one must not be';
   if (to.netlist.meter === 'amp' && !(rec.params.mode === 'dc' && rec.params.dc === 0)) return 'an ammeter is a 0 V DC source';
   if (to.netlist.meter === 'volt' && !(Math.abs((rec.params.value ?? 0) - METER_RESISTANCE) <= 1e-9 * METER_RESISTANCE)) return `a voltmeter is a ${formatSpiceNumber(METER_RESISTANCE)} ohm resistor`;
   return null;
@@ -602,14 +800,22 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   if (!text.trim()) { D(1, 'error', 'empty-netlist', 'Empty netlist: the first line is the title.'); return finish(); }
   const reg = registry ?? previousDoc?.registry ?? defaultRegistry();
   const prev = previousDoc ? previousDoc.state : null;
-  const lexed = lex(text, D), {title, dirs} = lexed, cards = expandSubcircuits(lexed.cards, D, {files});
+  // the directives are read first (into a buffer, reported in their usual place) because a `* @block` line decides whether an X card is a
+  // Latch / Flip-flop block (kept whole) or an ordinary instance (flattened by the expansion)
+  const lexed = lex(text, D), {title, dirs} = lexed, dirDiagnostics = [];
+  const L = parseDirectives(dirs, (...a) => dirDiagnostics.push(a), reg), seq = takeSequentialBlocks(lexed.cards, L);
+  const cards = expandSubcircuits(seq.cards, D, {files});
+  const inputIncludes = new Set(lexed.cards.map((card) => splitTokens(card.text)).filter((tokens) => ['.include','.inc'].includes((tokens[0] ?? '').toLowerCase()) && tokens[1]).map((tokens) => lc(tokens[1].replace(/^["']|["']$/g, '').split(/[\\/]/).pop())));
   if (/^[RCLVIDEMQ]\w*\s+\S+\s+\S+/i.test(title) || title.startsWith('.')) D(1, 'warning', 'title-looks-like-card', 'The first line is the title (not a card); it looks like a card.');
-  const L = parseDirectives(dirs, D);
+  for (const a of [...dirDiagnostics, ...seq.diagnostics]) D(...a);
 
   /* ---- cards ---- */
   const recs = [], byId = new Map(), models = new Map(), analysis = {};
   const claim = (id, line) => { if (byId.has(lc(id))) { D(line, 'error', 'duplicate-id', `Duplicate component id "${id}".`); return false; } return true; };
+  const pendingSeq = [...seq.recs];   // Latch / Flip-flop blocks, in their place in the card order
+  const addSeq = (rec) => { if (claim(rec.id, rec.line)) { byId.set(lc(rec.id), rec); recs.push(rec); } };
   for (const card of cards) {
+    while (pendingSeq.length && pendingSeq[0].line < card.line) addSeq(pendingSeq.shift());
     const tokens = tokenizeLine(card.text), head = tokens[0];
     const err = (code, message, token) => D(card.line, 'error', code, message, token ? (card.raw.indexOf(token) + 1 || card.column) : card.column);
     if (head[0] === '.') {
@@ -644,6 +850,71 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     if (!type) { err('unsupported-card', `Unsupported card "${head}" (supported: R C L K V I D E G F H M Q S X).`); continue; }
     const rec = {id: head, type, kind: 'card', line: card.line, nodes: [], params: {}};
     if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(head) || head.includes('__') || !validDesignator(type, head)) { err('invalid-name', `Invalid element name "${head}" (letters, digits and _; no "__").`); continue; }
+    if (letter === 'G' && /\svalue\s*=/i.test(card.text)) { err('unsupported-behavioral-current', `${head}: behavioral current sources (G ... VALUE={...}) are simulated from text but cannot be drawn in the diagram yet.`); continue; }
+    const lap = letter === 'E' && /\slaplace\b/i.test(card.text) ? matchLaplaceBlockCard(card.text) : null;
+    if (letter === 'E' && /\slaplace\b/i.test(card.text)) {
+      // dynamic source `E<name> n+ n- LAPLACE {V(a)} = {H(s)}` (laplace-source.js): the Integrator / Derivative / Transfer Function block
+      // described by `* @block` when it matches exactly; otherwise the block inferred from the card itself (inferLaplaceBlock: exact
+      // 1/s or derivative text, else Transfer Function with the polynomials of H(s)); when no block can represent it, a diagnostic
+      try { parseLaplaceCard(card.text); } catch (e) { err(e.subcode ?? 'laplace-syntax', e.message); continue; }
+      const bad = [lap.plus, lap.minus].find((n) => !NODE_RE.test(n));
+      if (bad) { err('invalid-node', `Invalid node name "${bad}".`, bad); continue; }
+      const meta = L.blocks.get(lc(head));
+      let found = null, reason = null;
+      if (lap.minus !== '0') reason = 'the output of a block is referred to ground (second node 0)';
+      else if (meta) {
+        meta.used = true;
+        let why = null;
+        if (!isDynamicBlockType(meta.type)) why = `@block names ${meta.type}, which is not an Integrator, Derivative, Transfer Function or Delay block`;
+        else if (!validateParams(meta.type, meta.params).ok) why = 'the @block parameters are invalid';
+        else { const m = matchLaplaceBlock(meta.type, meta.params, card.text); if (m.reason) why = m.reason; else found = {type: meta.type, params: meta.params, inputs: m.inputs, spelling: m.spelling}; }
+        if (why) D(meta.line, 'warning', 'block-mismatch', `${head}: the card is not the ${meta.type} block described by @block (${why}); it is imported from its H(s) as written when a block can represent it.`);
+      }
+      if (meta && reason) meta.used = true;
+      if (!found && !reason) {
+        const g = inferLaplaceBlock(card.text);
+        if (g.reason) reason = g.reason;
+        else if (!validateParams(g.type, g.params).ok) reason = 'the parameters inferred from H(s) are invalid';
+        else found = g;
+      }
+      if (!found) { err('unsupported-laplace', `${head}: this LAPLACE source cannot be drawn as an Integrator, Derivative or Transfer Function block (${reason}); the card is simulated from text but cannot be drawn in the diagram yet.`); continue; }
+      rec.type = found.type; rec.params = found.params; rec.sig = behavioralSignature(card.text);
+      rec.nodes = [lap.plus, ...found.inputs].map((n) => (n === '0' ? '0' : lc(n)));
+      rec.spelling = [lap.plus, ...found.spelling];
+      if (!claim(head, card.line)) continue;
+      byId.set(lc(head), rec); recs.push(rec);
+      continue;
+    }
+    const beh = letter === 'E' ? matchBehavioralCard(card.text) : null;
+    if (beh || (letter === 'E' && /\svalue\s*=/i.test(card.text))) {
+      // behavioral voltage source `E<name> n+ n- VALUE={expr}`: a Math functions / Logic block when `* @block` describes exactly this card,
+      // otherwise a generic behavioral source with the expression as written (never dropped, never guessed)
+      if (!beh) { err('syntax', 'Expected Ename n+ n- VALUE={expression}.'); continue; }
+      const bad = [beh.plus, beh.minus].find((n) => !NODE_RE.test(n));
+      if (bad) { err('invalid-node', `Invalid node name "${bad}".`, bad); continue; }
+      try { parseBehavioralExpression(beh.expression); } catch (e) { err('behavioral-expression', `Invalid behavioral expression: ${e.message}`); continue; }
+      const meta = L.blocks.get(lc(head));
+      let found = null;
+      if (meta) {
+        meta.used = true;
+        let reason = null;
+        if (meta.type !== BEHAVIORAL_SOURCE_TYPE && beh.minus !== '0') reason = 'the output of a block is referred to ground (second node 0)';
+        else if (!validateParams(meta.type, meta.params).ok) reason = 'the @block parameters are invalid';
+        else { const m = matchBlockExpression(meta.type, meta.params, beh.expression); if (m.reason) reason = m.reason; else found = {type: meta.type, params: meta.params, inputs: m.inputs, spelling: m.spelling}; }
+        if (reason) D(meta.line, 'warning', 'block-mismatch', `${head}: the card is not the ${meta.type} block described by @block (${reason}); it is imported as a behavioral source with the expression as written.`);
+      }
+      if (!found) {
+        try { const g = genericFromExpression(beh.expression); found = {type: BEHAVIORAL_SOURCE_TYPE, params: g.params, inputs: g.inputs, spelling: g.spelling}; }
+        catch (e) { err('behavioral-unsupported', `${head}: ${e.message}`); continue; }
+      }
+      const outs = found.type === BEHAVIORAL_SOURCE_TYPE ? [beh.plus, beh.minus] : [beh.plus];
+      rec.type = found.type; rec.params = found.params; rec.sig = behavioralSignature(card.text);
+      rec.nodes = [...outs, ...found.inputs].map((n) => (n === '0' ? '0' : lc(n)));
+      rec.spelling = [...outs, ...found.spelling];
+      if (!claim(head, card.line)) continue;
+      byId.set(lc(head), rec); recs.push(rec);
+      continue;
+    }
     if (letter === 'Q') {
       // BJT: Q c b e model (no substrate node, no area); polarity and IS/BF/BR come from the .model
       if (tokens.length !== 5) { err('syntax', 'Expected Qname collector base emitter modelName (no substrate node, no area).'); continue; }
@@ -657,14 +928,15 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       continue;
     }
     if (letter === 'F' || letter === 'H') {
-      // current-controlled sources: `F o+ o- Vname gain` / `H o+ o- Vname r`. The editor symbol has its own sensing pins (c+ c-), so the
-      // controlling 0 V source is absorbed into the symbol once all cards are read (see below); the card keeps the control name until then.
-      if (tokens.length !== 5) { err('syntax', `Expected ${letter}name o+ o- Vname <${letter === 'F' ? 'gain' : 'r'}>.`); continue; }
+      // sources controlled by a current: `F p n Vname gain` / `H p n Vname gain`. The controlled source of the editor (icontrolled / vcontrolled) is
+      // controlled by a signal; the controlling 0 V source must be an ammeter with a signal or the series source VIP_<X> of a measured current
+      // (resolved once all cards are read, see below); the card keeps the control name until then.
+      if (tokens.length !== 5) { err('syntax', `Expected ${letter}name p n Vname <gain>.`); continue; }
       const bad = tokens.slice(1, 3).find((n) => !NODE_RE.test(n));
       if (bad) { err('invalid-node', `Invalid node name "${bad}".`, bad); continue; }
       if (!/^[Vv]\w*$/.test(tokens[3])) { err('invalid-control', `The controlling source "${tokens[3]}" must be a V source name.`, tokens[3]); continue; }
       const g = tryNum(tokens[4]); if (g === undefined) { err('invalid-number', `Invalid number: ${tokens[4]}`, tokens[4]); continue; }
-      rec.params = letter === 'F' ? {gain: g} : {r: g};
+      rec.params = {gain: g}; rec.ctlLetter = letter;
       rec.control = tokens[3];
       rec.nodes = tokens.slice(1, 3).map((n) => (n === '0' ? '0' : lc(n)));
       rec.spelling = tokens.slice(1, 3);
@@ -693,30 +965,37 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       byId.set(lc(head), rec); recs.push(rec);
       continue;
     }
-    if (letter === 'G' || (letter === 'E' && (tokens[2] !== '0' || L.kinds.get(lc(head))?.type === 'vcvs'))) {
-      // controlled sources with four nodes: E (VCVS, `E o+ o- c+ c- gain`) and G (VCCS, `G o+ o- c+ c- gm`)
-      const isE = letter === 'E', synt = isE ? 'Ename o+ o- c+ c- <gain>' : 'Gname o+ o- c+ c- <gm>';
+    if (letter === 'G' || (letter === 'E' && (tokens[2] !== '0' || L.kinds.get(lc(head))?.type === 'vcontrolled'))) {
+      // sources controlled by a voltage: `E p n c+ c- gain` (vcontrolled) and `G p n c+ c- gain` (icontrolled); the control nodes are resolved
+      // into the signal pin u or the written signal once all cards are read (see below). `E out 0 inp inn` without `* @kind` stays an op-amp.
+      const isE = letter === 'E', synt = isE ? 'Ename p n c+ c- <gain>' : 'Gname p n c+ c- <gain>';
       if (tokens.length !== 6) { err('syntax', `Expected ${synt}.`); continue; }
       const bad = tokens.slice(1, 5).find((n) => !NODE_RE.test(n));
       if (bad) { err('invalid-node', `Invalid node name "${bad}".`, bad); continue; }
       const g = tryNum(tokens[5]); if (g === undefined) { err('invalid-number', `Invalid number: ${tokens[5]}`, tokens[5]); continue; }
-      rec.type = isE ? 'vcvs' : 'vccs'; rec.params = isE ? {gain: g} : {gm: g};
-      rec.nodes = tokens.slice(1, 5).map((n) => (n === '0' ? '0' : lc(n)));
-      rec.spelling = tokens.slice(1, 5);
+      rec.type = isE ? 'vcontrolled' : 'icontrolled'; rec.params = {gain: g}; rec.ctlLetter = letter;
+      rec.nodes = tokens.slice(1, 3).map((n) => (n === '0' ? '0' : lc(n)));
+      rec.spelling = tokens.slice(1, 3);
+      rec.ctlNodes = tokens.slice(3, 5).map((n) => (n === '0' ? '0' : lc(n))); rec.ctlSpelling = tokens.slice(3, 5);
       if (!claim(head, card.line)) continue;
       byId.set(lc(head), rec); recs.push(rec);
       continue;
     }
     if (letter === 'E' || letter === 'M') {
       // op-amp (E out 0 inp inn gain) and MOSFET (M d g s b model [W= L=]); everything else is rejected, never guessed
-      if (tokens.length < 6 || (letter === 'E' && tokens.length !== 6)) { err('syntax', letter === 'E' ? 'Expected Ename out 0 inp inn <gain>.' : 'Expected Mname d g s b modelName [W=.. L=..].'); continue; }
+      if (tokens.length < 6 || (letter === 'E' && tokens.length !== 6 && !(tokens.length === 7 && /^GBW=/i.test(tokens[6])))) { err('syntax', letter === 'E' ? 'Expected Ename out 0 inp inn <gain> [GBW=frequency].' : 'Expected Mname d g s b modelName [W=.. L=..].'); continue; }
       const nn = letter === 'E' ? [tokens[1], tokens[3], tokens[4]] : tokens.slice(1, 4);
       const bad = [...nn, tokens[2], tokens[4]].find((n) => !NODE_RE.test(n));
       if (bad) { err('invalid-node', `Invalid node name "${bad}".`, bad); continue; }
             if (letter === 'M' && lc(tokens[4]) !== lc(tokens[3])) { err('unsupported-mosfet-bulk', 'The editor MOSFET has 3 terminals: the bulk must equal the source node.', tokens[4]); continue; }
       if (letter === 'E') {
         const g = tryNum(tokens[5]); if (g === undefined) { err('invalid-number', `Invalid number: ${tokens[5]}`, tokens[5]); continue; }
-        rec.params = {gain: g};
+        rec.params = {gain: g, modelLevel:'gain-opamp'};
+        if (tokens.length === 7) {
+          const gbw = tryNum(tokens[6].slice(4));
+          if (gbw === undefined || gbw <= 0 || g < 1) { err('invalid-number', 'GBW requires gain >= 1 and positive frequency.', tokens[6]); continue; }
+          rec.params.modelLevel = 'gbw-opamp'; rec.params.gbw = gbw;
+        }
       } else {
         rec.model = lc(tokens[5]); rec.params = {};
         let bad2 = false;
@@ -759,25 +1038,141 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       if (why) D(kd.line, 'warning', 'bad-layout', `@kind ${head}: ${why}; the card stays a plain ${rec.type}.`);
       else {
         rec.type = kd.type;
-        if (kd.type === 'vgnd') rec.params = {...rec.params, style: kd.style ?? VGND_STYLES[0]}; else rec.params = kd.type === 'cinductor' ? {value: rec.params.value} : {};
-        if (to.ports.length === 1) { rec.nodes = [rec.nodes[0]]; rec.spelling = [rec.spelling[0]]; }
+        if (kd.type === 'vgnd') rec.params = {...rec.params, style: kd.style ?? VGND_STYLES[0]}; else rec.params = kd.type === 'cinductor' ? {value: rec.params.value} : kd.meter ? {...kd.meter} : kd.amm ? {...kd.amm} : {};
+        if (kd.meter ? voltmeterTraits(kd.meter).grounded : to.ports.length === 1) { rec.nodes = [rec.nodes[0]]; rec.spelling = [rec.spelling[0]]; }
+        if (kd.meter || kd.amm) rec.kindLine = kd.line;
       }
     }
     if (!claim(head, card.line)) continue;
     byId.set(lc(head), rec); recs.push(rec);
   }
-  // F/H: the controlling source must be a plain 0 V source (DC 0) of this netlist used by that one F/H only; it becomes the sensing branch (pins c+ c-)
-  // of the symbol and leaves the diagram. Anything else cannot be drawn with the editor symbol and is reported instead of guessed.
-  for (const rec of recs.filter((r) => r.type === 'cccs' || r.type === 'ccvs')) {
-    const ctl = byId.get(lc(rec.control)), users = recs.filter((r) => r.control && lc(r.control) === lc(rec.control)).length;
-    if (!ctl || ctl.id[0].toUpperCase() !== 'V') { D(rec.line, 'error', 'unknown-control', `${rec.id}: the controlling source "${rec.control}" is not a V source of this netlist.`); byId.delete(lc(rec.id)); rec.dead = true; continue; }
-    const zero = ctl.type === 'vsource' && ctl.params?.mode === 'dc' && ctl.params?.dc === 0 && ctl.nodes?.length === 2 && !ctl.dead;
-    if (!zero || users !== 1) {
-      D(rec.line, 'error', 'unsupported-control', `${rec.id}: the editor's current-controlled source senses the current through its own pins; "${rec.control}" must be a 0 V source (DC 0) used only by ${rec.id}.`);
-      byId.delete(lc(rec.id)); rec.dead = true; continue;
+  while (pendingSeq.length) addSeq(pendingSeq.shift());
+  for (const [k, b] of L.blocks) if (!b.used) D(b.line, 'warning', 'orphan-layout', `@block refers to "${k}", which has no E ... VALUE={...} or E ... LAPLACE card.`);
+  // Integrator y0 (blockExtraLines): the `.ic V(__eevl_lap_<name>_x1)=…` line it writes goes back into the block only when `* @block`
+  // declares that same y0; without that line the text simulates with no initial state, so the block takes y0 = 0 (warning) and any
+  // other `.ic` stays a run directive as written
+  for (const rec of recs) {
+    if (rec.type !== 'math_integrator') continue;
+    // a non-zero `.ic V(__eevl_lap_<name>_x1)=v` line (written by the block, or by hand) IS the block's y0 (for 1/s the state is the output):
+    // the entry leaves the run directives and the block regenerates it; the text wins over a different y0 in `* @block`. y0 = 0 is not
+    // adopted: the block writes no .ic then, and a hand-written `.ic ...=0` also holds the t = 0 operating point of an open-loop integrator.
+    let adopted = false;
+    {
+      const re = new RegExp(`^v\\(__eevl_lap_${String(rec.id).toLowerCase().replace(/[^a-z0-9_]/g, '\\$&')}_x1\\)=(.+)$`, 'i');
+      const list = analysis.directives ?? [];
+      for (let i = 0; i < list.length; i++) {
+        const m = /^\.ic\s+(.*)$/i.exec(list[i].replace(/\s*=\s*/g, '=').trim());
+        if (!m) continue;
+        const entries = m[1].split(/\s+/).filter(Boolean), at = entries.findIndex((e) => { const q = re.exec(e); return q && tryNum(q[1]) !== undefined && tryNum(q[1]) !== 0; });
+        if (at < 0) continue;
+        const v = tryNum(re.exec(entries[at])[1]), declared = rec.params?.y0 === undefined ? undefined : tryNum(String(rec.params.y0));
+        if (declared !== undefined && declared !== v) D(rec.line, 'warning', 'block-mismatch', `${rec.id}: @block gives y0=${rec.params.y0} but the netlist initial state is ${v} V; the text wins.`);
+        rec.params = {...rec.params, y0: v}; adopted = true;
+        entries.splice(at, 1);
+        if (entries.length) list[i] = '.ic ' + entries.join(' '); else list.splice(i, 1);
+        if (!list.length) delete analysis.directives;
+        break;
+      }
     }
-    rec.nodes = [...rec.nodes, ...ctl.nodes]; rec.spelling = [...rec.spelling, ...(ctl.spelling ?? ctl.nodes)];
-    byId.delete(lc(ctl.id)); ctl.dead = true;
+    if (adopted || rec.params?.y0 === undefined) continue;
+    let want = [];
+    try { want = blockExtraLines(rec.type, rec.id, rec.params); } catch { /* invalid y0: reported by the validation */ }
+    if (!want.length) continue;
+    const key = (x) => x.replace(/\s+/g, ' ').trim().toLowerCase(), list = analysis.directives ?? [], at = list.findIndex((x) => key(x) === key(want[0]));
+    if (at >= 0) { list.splice(at, 1); if (!list.length) delete analysis.directives; continue; }
+    D(rec.line, 'warning', 'block-mismatch', `${rec.id}: @block gives the Integrator y0=${rec.params.y0} but the netlist has no "${want[0]}" line; the block is imported with y0 = 0, as the text simulates.`);
+    rec.params = {...rec.params}; delete rec.params.y0;
+  }
+  // Voltmeter signal (`* @kind <id> voltmeter output=1 | style=amplifier | style=name | style=signs`): the card `E<id>_o <signal> 0 <p> <n|0> 1`
+  // (read as an op-amp card: its 2nd node is 0) is part of the meter. Its output node becomes the meter's `out` port, or must be the signal
+  // name (name / signs). Any other shape: warning, the card stays a separate component and the meter keeps no signal.
+  for (const rec of recs.filter((r) => r.type === 'voltmeter' && !r.dead)) {
+    const t = voltmeterTraits(rec.params);
+    if (!t.output && !t.named) continue;
+    const e = byId.get(lc(voltmeterSignalCard(rec.id))), minus = t.grounded ? '0' : rec.nodes[1];
+    const ok = e && !e.dead && e.type === 'opamp_no_power' && e.params?.gain === 1 && e.params?.modelLevel === 'gain-opamp' && e.nodes[1] === rec.nodes[0] && e.nodes[2] === minus
+      && (!t.named || lc(e.nodes[0]) === lc(rec.params.name));
+    if (!ok) {
+      D(rec.kindLine ?? rec.line, 'warning', 'bad-layout', `@kind ${rec.id}: the meter's signal needs the card "${voltmeterSignalCard(rec.id)} ${t.named ? rec.params.name : '<out>'} 0 ${rec.nodes[0]} ${minus} 1"; the meter is imported without its signal.`);
+      rec.params = {...rec.params, symbolStyle: t.grounded ? 'circle' : 'differential', output: false};   // same pins (p, and n when differential)
+      continue;
+    }
+    if (t.output) { rec.nodes = [...rec.nodes, e.nodes[0]]; rec.spelling = [...rec.spelling, (e.spelling ?? e.nodes)[0]]; }
+    byId.delete(lc(e.id)); e.dead = true;
+  }
+  // Ammeter signal (`* @kind <id> ammeter output=1 | style=arrow name=<s> | style=hall [name=<s>]`): the card `H<id>_o <signal> 0 <id> 1` (1 V per A)
+  // is part of the meter, so it is taken here, BEFORE the F/H loop below would treat the meter's 0 V source as a sensing branch. Its output node
+  // becomes the meter's `out` port (circle + output, hall) and must be the signal name when the meter is named (arrow, named hall). Any other
+  // shape: warning, the card stays a separate component and the meter becomes a plain circle (same pins p, n).
+  for (const rec of recs.filter((r) => r.type === 'ammeter' && !r.dead)) {
+    const t = ammeterTraits(rec.params);
+    if (!t.output && !t.named) continue;
+    const h = byId.get(lc(ammeterSignalCard(rec.id)));
+    const ok = h && !h.dead && h.type === 'vcontrolled' && h.ctlLetter === 'H' && h.params?.gain === 1 && h.nodes[1] === '0' && h.nodes[0] !== '0' && lc(h.control) === lc(rec.id)
+      && (!t.named || lc(h.nodes[0]) === lc(rec.params.name));
+    if (!ok) {
+      D(rec.kindLine ?? rec.line, 'warning', 'bad-layout', `@kind ${rec.id}: the meter's signal needs the card "${ammeterSignalCard(rec.id)} ${t.named ? rec.params.name : '<out>'} 0 ${rec.id} 1"; the meter is imported without its signal.`);
+      rec.params = {symbolStyle: 'circle', output: false};   // same pins p, n
+      continue;
+    }
+    if (t.output) { rec.nodes = [...rec.nodes, h.nodes[0]]; rec.spelling = [...rec.spelling, (h.spelling ?? h.nodes)[0]]; }
+    rec.signalNode = h.nodes[0]; rec.signalSpelling = (h.spelling ?? h.nodes)[0];   // the node that carries the current at 1 V per A (controlled sources below)
+    byId.delete(lc(h.id)); h.dead = true;
+  }
+  // Measured currents (`measureI` of a two-terminal component X): the series source `VIP_<X> a ip_<X> DC 0` and the first node ip_<X> of X are the
+  // measurement, not a component: X takes back its node a and the source leaves the diagram (the `* @probe X i` line restores the flag).
+  for (const v of recs.filter((r) => r.type === 'vsource' && !r.dead && /^vip_/i.test(r.id))) {
+    const x = byId.get(lc(v.id.slice(4))), mid = lc(`ip_${v.id.slice(4)}`.replace(/[^A-Za-z0-9_.$:-]/g, '_'));
+    const zero = v.params?.mode === 'dc' && v.params?.dc === 0 && v.nodes.length === 2 && v.nodes[1] === mid;
+    if (!x || x.dead || !zero || x.nodes?.length !== 2 || x.nodes[0] !== mid || recs.some((r) => r !== x && r !== v && !r.dead && r.nodes?.includes(mid))) continue;
+    x.nodes = [v.nodes[0], x.nodes[1]]; x.spelling = [(v.spelling ?? v.nodes)[0], (x.spelling ?? x.nodes)[1]]; x.measuredBy = v.id;
+    byId.delete(lc(v.id)); v.dead = true;
+  }
+  // Controlled sources (docs/METERS-CONTROLLED-SOURCES-HANDOFF.md, decisions 4 to 6): the card's control becomes the signal of the editor symbol.
+  //  - `* @kind <id> vcontrolled|icontrolled style=name signal=<s>`: the signal written inside; the card must be the one that signal gives (a node
+  //    referred to ground, the ammeter whose output is that node, VIP_<X> for I(X), the nodes of X for V(X)); otherwise warning and the pin style.
+  //  - pin style (no `* @kind` style): E / G controlled by a node referred to ground -> the pin u on that node; F / H controlled by an ammeter with a
+  //    signal -> u on the ammeter's signal node. Anything else (a differential control, a plain 0 V source) cannot be drawn: error, never guessed.
+  const ammeterOf = (name) => { const a = byId.get(lc(name)); return a && !a.dead && a.type === 'ammeter' && a.signalNode ? a : null; };
+  for (const rec of recs.filter((r) => (r.type === 'vcontrolled' || r.type === 'icontrolled') && r.ctlLetter && !r.dead)) {
+    const head = rec.id, kd = L.kinds.get(lc(head))?.type === rec.type ? L.kinds.get(lc(head)) : (L.kinds.get(lc(head.slice(1)))?.type === rec.type ? L.kinds.get(lc(head.slice(1))) : null);
+    const drop = (code, msg) => { D(rec.line, 'error', code, `${head}: ${msg}`); byId.delete(lc(head)); rec.dead = true; };
+    if (kd && lc(kd.id) !== lc(head)) {   // H<id> / F<id>: the card of source <id> written with the other letter
+      if (byId.has(lc(kd.id))) { drop('duplicate-id', `the card is the controlled source ${kd.id}, but "${kd.id}" is also another card.`); continue; }
+      byId.delete(lc(head)); rec.id = kd.id; byId.set(lc(rec.id), rec);
+    }
+    const measuredX = rec.control ? recs.find((r) => !r.dead && r.measuredBy && lc(r.measuredBy) === lc(rec.control)) ?? null : null;
+    const amm = rec.control ? ammeterOf(rec.control) : null;
+    if (rec.control && !measuredX && !(byId.get(lc(rec.control)) && !byId.get(lc(rec.control)).dead && /^v/i.test(rec.control))) { drop('unknown-control', `the controlling source "${rec.control}" is not a V source of this netlist.`); continue; }
+    let params = null;
+    if (kd?.ctl?.symbolStyle === 'name') {
+      const s = parseControlSignal(kd.ctl.signal), x = s.component ? byId.get(lc(s.component)) : null;
+      const ok = s.kind === 'signal' ? (rec.ctlNodes ? rec.ctlNodes[0] === lc(s.name) && rec.ctlNodes[1] === '0' : amm && lc(amm.signalNode) === lc(s.name))
+        : s.kind === 'current' ? Boolean(x && !x.dead && measuredX === x)
+        : Boolean(rec.ctlNodes && x && !x.dead && x.nodes?.length === 2 && rec.ctlNodes[0] === x.nodes[0] && rec.ctlNodes[1] === x.nodes[1]);
+      if (ok) {
+        params = {symbolStyle: 'name', signal: kd.ctl.signal};
+        if (s.kind === 'voltage' && !L.probes.get(lc(x.id))?.has('v')) (L.probes.get(lc(x.id)) ?? L.probes.set(lc(x.id), new Set()).get(lc(x.id))).add('v');
+        if (s.kind === 'current' && !L.probes.get(lc(x.id))?.has('i')) (L.probes.get(lc(x.id)) ?? L.probes.set(lc(x.id), new Set()).get(lc(x.id))).add('i');
+      } else D(kd.line, 'warning', 'bad-layout', `@kind ${rec.id}: the card is not controlled by the signal ${kd.ctl.signal}; the source is read with its control pin.`);
+    }
+    if (params) { rec.params = {...rec.params, ...params}; continue; }
+    if (measuredX) {   // F / H on VIP_<X> without the layout line: the written signal I(X)
+      rec.params = {...rec.params, symbolStyle: 'name', signal: `I(${measuredX.id})`};
+      (L.probes.get(lc(measuredX.id)) ?? L.probes.set(lc(measuredX.id), new Set()).get(lc(measuredX.id))).add('i');
+      continue;
+    }
+    // a signal node that only a named meter publishes (no pin carries it): the source is drawn with that signal written inside
+    const node = rec.ctlNodes ? (rec.ctlNodes[1] === '0' ? rec.ctlNodes[0] : null) : amm?.signalNode ?? null;
+    const named = !kd && node && recs.find((r) => !r.dead && ((r.type === 'voltmeter' && voltmeterTraits(r.params).named && !voltmeterTraits(r.params).output) || (r.type === 'ammeter' && r.params.symbolStyle === 'arrow')) && lc(r.params.name ?? '') === node);
+    if (named) { rec.params = {...rec.params, symbolStyle: 'name', signal: named.params.name}; continue; }
+    if (rec.ctlNodes) {
+      if (rec.ctlNodes[1] !== '0') { drop('unsupported-control', `the control of the editor's controlled source is a node voltage referred to ground; ${rec.ctlSpelling.join(', ')} is a differential voltage (measure it with a voltmeter and use its signal).`); continue; }
+      rec.nodes = [...rec.nodes, rec.ctlNodes[0]]; rec.spelling = [...rec.spelling, rec.ctlSpelling[0]];
+    } else if (amm) {
+      rec.nodes = [...rec.nodes, amm.signalNode]; rec.spelling = [...rec.spelling, amm.signalSpelling];
+    } else { drop('unsupported-control', `the editor's controlled source is controlled by a signal; "${rec.control}" must be an ammeter with a signal output (or the current measurement of a component).`); continue; }
+    rec.params = {...rec.params, symbolStyle: 'pin'};
   }
   // K: the inductors (L cards with no initial current) used only by couplings become the windings of the transformer symbol. Several windings, the
   // leakage / magnetizing mode and inverted polarity are written by the editor in a `@xfmr` line; they are read back only while the cards still have
@@ -925,7 +1320,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     const usedPrev = new Set([...matchOf.values()].map((p) => p.id));
     for (const r of live) {
       if (matchOf.has(r)) continue;
-      const cand = prevComps.find((p) => !usedPrev.has(p.id) && p.type === r.type && sig.get(p.id) === `${r.id[0].toUpperCase()}|${r.nodes.join(' ')}`
+      const cand = prevComps.find((p) => !usedPrev.has(p.id) && p.type === r.type && sig.get(p.id) === `${r.id[0].toUpperCase()}|${r.sig ?? r.nodes.join(' ')}`
         && !live.some((o) => o !== r && lc(o.id) === lc(p.id)));
       if (cand) { matchOf.set(r, cand); usedPrev.add(cand.id); renames.set(cand.id, r.id); }
     }
@@ -953,7 +1348,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   if (prev) for (const p of prevComps) {
     if (matchedPrevIds.has(p.id)) continue;
     const kind = getDescriptor(p.type)?.netlist?.kind, visual = !getDescriptor(p.type)?.simulatable;
-    if (kind === 'note') continue;   // notes are rebuilt below (from the @note lines, or from the previous document when the text has no layout)
+    if (kind === 'note' || kind === 'drawing') continue;   // rebuilt from layout or carried from the previous document below
     if (visual || (!L.present && (kind === 'ground' || kind === 'label'))) carried.push(p);
   }
   const pending = [];                              // new components to place automatically
@@ -968,10 +1363,25 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     if (extra && r.kind === 'card') {
       for (const [k, raw] of Object.entries(extra.kv)) {
         const spec = d.params[k];
-        if (!spec || k in r.params) { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: "${k}" ignored.`); continue; }
-        const val = spec.type === 'number' ? tryNum(raw) : spec.type === 'boolean' ? (raw === 'true' ? true : raw === 'false' ? false : undefined) : raw.replace(/,/g, ' ');
+        if (k === 'modelLevel' && raw === r.params[k]) continue;
+        const savedLocalDiode = r.type === 'diode' && ['folder-diode','simple-diode'].includes(extra.kv.modelLevel) && ['is','n','cjo','vj','m','tt','bv','ibv'].includes(k);
+        if (!spec || (k in r.params && !savedLocalDiode)) { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: "${k}" ignored.`); continue; }
+        let val;
+        try { val = k === 'libraryFile' ? decodeURIComponent(raw) : spec.type === 'number' ? tryNum(raw) : spec.type === 'boolean' ? (raw === 'true' ? true : raw === 'false' ? false : undefined) : raw.replace(/,/g, ' '); }
+        catch { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: invalid encoding for "${k}".`); continue; }
         try { if (val === undefined) throw 0; resolveParams({...d, params: {[k]: spec}}, {[k]: val}); params[k] = val; } catch { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: invalid value for "${k}".`); }
       }
+      // a symbol style that the block's other parameters do not allow (circular Sum with 4+ inputs): drawn with the default symbol
+      const bad = 'symbolStyle' in extra.kv && typeof d.check === 'function' ? d.check(params) : null;
+      if (bad?.param === 'symbolStyle') { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: ${bad.message} Drawn with the default symbol.`); params.symbolStyle = d.params.symbolStyle.default; }
+    }
+    // A text edit may replace the diode's model while leaving an old layout comment.
+    // Never let stale metadata silently override the card the user just edited.
+    if (r.type === 'diode' && params.modelLevel === 'folder-diode' &&
+        (!params.libraryFile || !params.libraryModel || lc(params.libraryModel) !== lc(r.model ?? '') || !inputIncludes.has(lc(params.libraryFile)))) {
+      params.libraryFile = ''; params.libraryModel = ''; params.modelLevel = 'spice-diode';
+      for (const key of ['is','n','cjo','vj','m','tt','bv','ibv']) if (key in r.params) params[key] = r.params[key];
+      D(extra?.line ?? r.line, 'warning', 'stale-library-reference', `${r.id}: library layout reference does not match the diode card and was cleared.`);
     }
     const wave = L.waves.get(lc(r.id));
     if (wave && r.kind === 'card') {   // only when the card still has exactly the shape of that mode (hand edits fall back to the plain PWL / PULSE)
@@ -1008,13 +1418,21 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   {
     const taken = new Set(comps.map((c) => lc(c.id)));
     for (const p of carried) taken.add(lc(p.id));
-    const notes = L.present ? L.notes : prevComps.filter((c) => getDescriptor(c.type)?.netlist?.kind === 'note').map((c) => ({id: c.id, x: c.position.x, y: c.position.y, rot: c.rotation, size: c.params.size, text: c.params.text, line: 0}));
+    const notes = L.present ? L.notes : prevComps.filter((c) => getDescriptor(c.type)?.netlist?.kind === 'note').map((c) => ({id: c.id, x: c.position.x, y: c.position.y, rot: c.rotation, ...c.params, mirror: c.mirror, line: 0}));
     const nd = reg.getType('note');
     for (const n of notes) {
       if (taken.has(lc(n.id))) { D(n.line, 'error', 'duplicate-id', `Duplicate component id "${n.id}".`); continue; }
       taken.add(lc(n.id));
-      comps.push({id: n.id, type: 'note', domainId: nd.domainId, position: {x: n.x, y: n.y}, rotation: n.rot, mirror: false, params: {text: n.text, size: n.size}});
+      comps.push({id: n.id, type: 'note', domainId: nd.domainId, position: {x: n.x, y: n.y}, rotation: n.rot, mirror: n.mirror ?? false, params: resolveParams(nd, {text: n.text, size: n.size, width: n.width ?? 0, fontFamily: n.fontFamily ?? 'system-ui', color: n.color ?? 'currentColor', bold:n.bold ?? false, italic:n.italic ?? false, underline:n.underline ?? false, align:n.align ?? 'left', groupId:n.groupId ?? '', behind:n.behind ?? false})});
       W.rec.set(n.id, {id: n.id, kind: 'note'});
+    }
+    const drawings = L.present ? L.drawings : prevComps.filter((c) => c.type === 'drawing').map((component) => ({component, line: 0}));
+    for (const {component, line} of drawings) {
+      const {id} = component;
+      if (taken.has(lc(id))) { D(line, 'error', 'duplicate-id', `Duplicate component id "${id}".`); continue; }
+      taken.add(lc(id));
+      comps.push(component);
+      W.rec.set(id, {id, kind: 'drawing'});
     }
   }
   for (const p of carried) { comps.push(JSON.parse(JSON.stringify(p))); W.rec.set(p.id, {id: p.id, kind: getDescriptor(p.type)?.netlist?.kind ?? 'visual'}); }
@@ -1030,12 +1448,12 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   const posOf = (c, portId) => portsOf(reg, c).find((q) => q.id === portId).position;
   for (const pc of pending) {
     const c = W.comps.find((x) => x.id === pc.id), r = W.rec.get(c.id), d = reg.getType(c.type);
-    const anchors = d.ports.map((port, i) => {
+    const anchors = componentPorts(reg, c).map((port, i) => {
       const g = r.kind === 'card' ? r.nodes[i] : r.kind === 'label' ? lc(c.params.name) : null;
       if (!g || g === '0') return [];
       return W.comps.filter((o) => placedIds.has(o.id) && o.id !== c.id).flatMap((o) => {
         const orr = W.rec.get(o.id);
-        return reg.getType(o.type).ports.filter((q, j) => (orr.kind === 'card' ? orr.nodes[j] : orr.kind === 'label' ? lc(o.params.name) : null) === g).map((q) => posOf(o, q.id));
+        return componentPorts(reg, o).filter((q, j) => (orr.kind === 'card' ? orr.nodes[j] : orr.kind === 'label' ? lc(o.params.name) : null) === g).map((q) => posOf(o, q.id));
       });
     });
     const flat = anchors.flat();
@@ -1046,7 +1464,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       sh.ports.forEach((sp, i) => { const q = {x: pos.x + sp.off.x, y: pos.y + sp.off.y}; if (anchors[i].length) s += Math.min(...anchors[i].map((a) => dist(q, a))); });
       return s + 0.001 * dist(pos, target);
     };
-    const spot = searchSpot(W, c.type, {center: target, cost, exclude: c.id}) ?? {position: freeTarget(W), rotation: 0};
+    const spot = searchSpot(W, c.type, {center: target, cost, exclude: c.id, params: c.params}) ?? {position: freeTarget(W), rotation: 0};
     const idx = W.comps.indexOf(c);
     W.comps[idx] = {...c, position: spot.position, rotation: spot.rotation};
     placedIds.add(c.id);
@@ -1056,7 +1474,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   /* ---- candidate geometry: text (when the text has layout) or the previous document ---- */
   const idMap = (id) => renames.get(id) ?? id;
   const canon = new Map(W.comps.map((c) => [lc(c.id), c.id]));
-  const portExists = (id, pid) => { const c = W.comps.find((x) => x.id === id); return c && reg.getType(c.type).ports.some((q) => q.id === pid); };
+  const portExists = (id, pid) => { const c = W.comps.find((x) => x.id === id); return c && componentPorts(reg, c).some((q) => q.id === pid); };
   const useText = L.present;
   const srcJ = useText ? L.junctions.map((j) => ({id: j.id, position: j.position, line: j.line})) : (prev?.junctions ?? []).map((j) => ({id: j.id, position: {...j.position}}));
   const seenJ = new Set();
@@ -1159,6 +1577,9 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   }
   const spelling = new Map();
   for (const r of live) r.nodes.forEach((n, i) => { if (!spelling.has(n)) spelling.set(n, r.spelling[i]); });
+  // named meters (voltmeter name / signs, ammeter arrow / named hall): lower-case signal -> the meter's spelling; ids of those meters
+  const namedSignal = new Map(), namedMeterIds = new Set();
+  for (const r of live) if (typeof r.params?.name === 'string' && r.params.name && ((r.type === 'voltmeter' && voltmeterTraits(r.params).named) || (r.type === 'ammeter' && ammeterTraits(r.params).named))) { namedSignal.set(lc(r.params.name), r.params.name); namedMeterIds.add(r.id); }
   for (const [g, ports] of [...groups].sort((a, b) => (a[0] === '0' ? -1 : b[0] === '0' ? 1 : 0))) {
     const byRoot = new Map();
     for (const p of ports) { if (!byRoot.has(p.root)) byRoot.set(p.root, []); byRoot.get(p.root).push(p); }
@@ -1176,7 +1597,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
         for (const off of [...nearOffsets, ...wide]) {
           const c0 = {type: 'ground', rotation: 0, mirror: false, position: {x: pin.pos.x + off[0] - 10, y: pin.pos.y + off[1]}};
           const b = boxOf(reg, c0);
-          if (W.comps.some((o) => rectOverlap(b, boxOf(reg, o), 4))) continue;
+          if (schematicComponents(W).some((o) => rectOverlap(b, boxOf(reg, o), 4))) continue;
           // the ground's pin may not coincide with another port (coincident ports join nets: a short circuit)
           const gp = portsOf(reg, {...c0, id: '_'}).map((q) => q.position);
           if (W.comps.some((o) => portsOf(reg, o).some((q) => gp.some((r) => samePoint(q.position, r))))) continue;
@@ -1190,10 +1611,11 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       continue;
     }
     const cls = [...byRoot.values()];
-    const labelName = spelling.get(g) ?? g;
+    const meterName = namedSignal.get(lc(g));   // the node of a named meter: an automatic net label of the meter's name
+    const labelName = meterName ?? spelling.get(g) ?? g;
     let addedLabel = false;
-    // strict (keepNodeNames): the label's pin may not coincide with another port (coincident ports join nets) and the other leads are
-    // tried when the pin's own lead is crowded; without a clean spot nothing is added and false is returned
+    // the label's pin may not coincide with another port (coincident ports join nets); strict (keepNodeNames): the other leads are
+    // also tried when the pin's own lead is crowded, and without a clean spot nothing is added and false is returned
     const labelAt = (pin, strict = false) => {
       const d0 = pin.dir.x || pin.dir.y ? pin.dir : {x: 1, y: 0};
       const dirs = strict ? [d0, {x: d0.y, y: d0.x}, {x: -d0.y, y: -d0.x}, {x: -d0.x, y: -d0.y}] : [d0];
@@ -1202,11 +1624,10 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
         const rot = dir.x > 0 ? 0 : dir.y > 0 ? 90 : dir.x < 0 ? 180 : 270;
         for (let k = 2; k <= 8 && !found; k++) {
           const c0 = {type: 'netlabel', rotation: rot, mirror: false, position: {x: pin.pos.x + dir.x * k * 10, y: pin.pos.y + dir.y * k * 10}};
-          if (W.comps.some((o) => rectOverlap(boxOf(reg, c0), boxOf(reg, o), 0))) continue;
-          if (strict) {
-            const pp = portsOf(reg, {...c0, id: '_', params: {name: labelName}}).map((q) => q.position);
-            if (W.comps.some((o) => portsOf(reg, o).some((q) => pp.some((r) => samePoint(q.position, r))))) continue;
-          }
+          if (schematicComponents(W).some((o) => rectOverlap(boxOf(reg, c0), boxOf(reg, o), 0))) continue;
+          // the label's pin may never land on another port: coincident ports join nets (it would short the node to that port's net)
+          const pp = portsOf(reg, {...c0, id: '_', params: {name: labelName}}).map((q) => q.position);
+          if (W.comps.some((o) => portsOf(reg, o).some((q) => pp.some((r) => samePoint(q.position, r))))) continue;
           found = c0;
         }
         if (found) break;
@@ -1220,6 +1641,13 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       addWire(W, {componentId: pin.c.id, portId: pin.portId}, {componentId: lc0.id, portId: 'p'}); rebuilt.wiresAdded++;
       return true;
     };
+    if (meterName) {
+      // the named meter is itself the label of its node (a named voltmeter / the arrow has no pin there; a named Hall's pin may stand alone):
+      // each cluster of consumers that has neither a label nor the meter's pin reaches it through a label with the meter's name
+      const isMeter = (p) => p.kind === 'card' && namedMeterIds.has(p.c.id);
+      for (const list of cls) if (!list.some((p) => p.kind === 'label' || isMeter(p))) { const pin = [...list].sort((x, y) => Number(x.wired) - Number(y.wired))[0]; if (!labelAt(pin, true)) labelAt(pin); }
+      continue;
+    }
     const root = cls.reduce((a, b) => (b.length > a.length ? b : a), cls[0]);
     const tree = [root], rest = cls.filter((x) => x !== root);
     let treeLabelled = root.some((p) => p.kind === 'label');
@@ -1269,7 +1697,8 @@ function prevNodeSignatures(previousDoc) {
   for (let i = 1; i < lines.length; i++) {
     const l = lines[i].trim();
     if (!l || l[0] === '.' || l[0] === '*') continue;
-    const t = tokenizeLine(l), type = CARD_TYPES[t[0][0].toUpperCase()];
+    const t = tokenizeLine(l), type = CARD_TYPES[t[0][0].toUpperCase()], bs = behavioralSignature(l);
+    if (bs !== null) { sig.set(t[0], `E|${bs}`); continue; }
     if (type) sig.set(t[0], `${t[0][0].toUpperCase()}|${cardNodes(t).map((n) => (n === '0' ? '0' : lc(n))).join(' ')}`);
   }
   return sig;

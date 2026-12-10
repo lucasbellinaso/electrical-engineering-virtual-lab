@@ -1,4 +1,4 @@
-// Verificações da interface compacta do Script Studio (celular 390x844 com toque e desktop 1366x768) em Chrome real,
+// Verificações da interface compacta do EEVL Scripts (celular 390x844 com toque e desktop 1366x768) em Chrome real,
 // usadas por scripts/check-script-studio-browser.mjs (--only-mobile). Ferramenta de desenvolvimento; fora de `npm test`.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const KEYS = { F12: { code: 'F12', vk: 123 }, Enter: { code: 'Enter', vk: 13, text: '\r' }, Escape: { code: 'Escape', vk: 27 }, ArrowDown: { code: 'ArrowDown', vk: 40 }, Space: { code: 'Space', vk: 32, text: ' ' } };
@@ -48,7 +48,7 @@ export async function runMobileChecks({ cdp, events, base }) {
     if (scriptId) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: scriptId });
     ({ identifier: scriptId } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','${lang}');localStorage.setItem('eevl-theme','${theme}');window.__controlledAtStart=!!navigator.serviceWorker.controller;window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI);});` }));
     events.length = 0;
-    await cdp('Page.navigate', { url: `${base}/experiments/script-studio/index.html` });
+    await cdp('Page.navigate', { url: `${base}/experiments/scripts/index.html` });
     const ok = await waitFor(`window.__controlledAtStart && document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000);
     if (!ok) throw new Error('a página não montou');
     await cdp('Page.bringToFront');

@@ -1,4 +1,4 @@
-// Erros de sintaxe do Script Studio (fase 1).
+// Erros de sintaxe do EEVL Scripts (fase 1).
 // Cada erro é {code, params, loc, message}. Somente `code` e `params` são estáveis
 // e independentes de idioma; `message` é gerada aqui em pt-BR (docs/I18N.md prevê en e es depois).
 // Em `params`, os símbolos especiais <eol>, <eof> e <identifier> são neutros quanto ao idioma.
@@ -25,7 +25,7 @@ export const MESSAGES_PT = {
   invalidNumber: (p) => `Número inválido ${q(p.text)}.`,
   greekLookalike: (p) => `A letra grega ${q(p.char)} é igual à latina ${q(p.latin)}; use ${q(p.latin)}.`,
   // Sintaxe exclusiva do Octave
-  octaveComment: () => "'#' não inicia comentário no Script Studio; use '%'.",
+  octaveComment: () => "'#' não inicia comentário no EEVL Scripts; use '%'.",
   octaveNot: () => "'!' não é suportado; use '~' para negação.",
   octaveNotEqual: () => "'!=' não é suportado; use '~=' para diferente.",
   octaveCompoundAssign: (p) => `'${p.op}' não é suportado; escreva a atribuição completa, por exemplo 'a = a ${p.op[0]} b'.`,
@@ -52,6 +52,7 @@ export const MESSAGES_PT = {
   nestedFunction: () => 'Funções aninhadas não são suportadas; defina funções locais no fim do script.',
   statementAfterFunction: () => 'Depois da primeira função local só podem aparecer outras funções; mova este código para antes das funções.',
   constantAssignment: (p) => `${q(p.name)} é uma constante${p.name === 'π' ? ' (igual a pi)' : ''} e não pode ser redefinida; escolha outro nome.`,
+  persistentTypeNotSupported: (p) => `'persistent' não pode ser combinado com o tipo '${p.type}' nesta versão; remova o tipo.`,
   declExpectedName: (p) => `Esperava o nome da variável na declaração '${p.type}', mas encontrou ${found(p.found)}.`,
 };
 

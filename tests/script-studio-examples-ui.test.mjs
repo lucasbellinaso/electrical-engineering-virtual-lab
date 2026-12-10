@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { planOpenExample, exampleView, exampleMenuItems } from '../experiments/script-studio/examples-core.js';
-import { EXAMPLES, exampleSource } from '../experiments/script-studio/examples.js';
-import { LIMITS } from '../experiments/script-studio/files-core.js';
+import { planOpenExample, exampleView, exampleMenuItems } from '../experiments/scripts/examples-core.js';
+import { EXAMPLES, exampleSource } from '../experiments/scripts/examples.js';
+import { LIMITS } from '../experiments/scripts/files-core.js';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const ex = { id: 'x', file: 'exemplo_x.evls', title: { 'pt-BR': 'T', en: 'Te' }, summary: { 'pt-BR': 'R', en: 'Re' }, source: { 'pt-BR': 'a=1;\n', en: 'a=1; % en\n' } };
@@ -59,6 +59,6 @@ test('itens do menu: título, resumo em segunda linha e dica', () => {
 });
 
 test('locales: chaves ex* existem nos 3 idiomas', async () => {
-  const loc = JSON.parse(await readFile(new URL('../experiments/script-studio/locales.json', import.meta.url), 'utf8'));
+  const loc = JSON.parse(await readFile(new URL('../experiments/scripts/locales.json', import.meta.url), 'utf8'));
   for (const l of LANGS) for (const k of ['exMenu', 'exMenuTip', 'exMenuFile', 'exMenuLabel', 'exOpened', 'exActivated']) assert.ok(loc[l][k], `${l}/${k}`);
 });

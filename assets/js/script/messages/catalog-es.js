@@ -14,7 +14,7 @@ const syntax = {
   unexpectedChar: (p) => `Carácter inesperado ${q(p.char)}.`,
   invalidNumber: (p) => `Número no válido ${q(p.text)}.`,
   greekLookalike: (p) => `La letra griega ${q(p.char)} es idéntica a la latina ${q(p.latin)}; use ${q(p.latin)}.`,
-  octaveComment: () => "'#' no inicia un comentario en Script Studio; use '%'.",
+  octaveComment: () => "'#' no inicia un comentario en EEVL Scripts; use '%'.",
   octaveNot: () => "'!' no es compatible; use '~' para la negación.",
   octaveNotEqual: () => "'!=' no es compatible; use '~=' para distinto.",
   octaveCompoundAssign: (p) => `'${p.op}' no es compatible; escriba la asignación completa, por ejemplo 'a = a ${p.op[0]} b'.`,
@@ -40,6 +40,7 @@ const syntax = {
   nestedFunction: () => 'Las funciones anidadas no son compatibles; defina funciones locales al final del script.',
   statementAfterFunction: () => 'Después de la primera función local solo pueden aparecer otras funciones; mueva este código antes de las funciones.',
   constantAssignment: (p) => `${q(p.name)} es una constante${p.name === 'π' ? ' (igual a pi)' : ''} y no se puede redefinir; elija otro nombre.`,
+  persistentTypeNotSupported: (p) => `'persistent' no se puede combinar con el tipo '${p.type}' en esta versión; quite el tipo.`,
   declExpectedName: (p) => `Se esperaba el nombre de la variable en la declaración '${p.type}', pero se encontró ${found(p.found)}.`,
 };
 
@@ -102,7 +103,7 @@ const runtime = {
   badFormat: (p) => `Formato ${q(p.name)} desconocido; use short, long, shortEng o longEng.`,
   noOutput: (p) => `${q(p.name)} no devuelve ningún valor.`,
   figureLimit: (p, t) => `Límite de gráficos alcanzado: ${t(p.what)} (máximo ${p.limit}).`,
-  graphicsNotAvailable: (p) => `${q(p.name)} sin argumentos de salida dibuja un gráfico, y los gráficos llegan en la fase 7 de Script Studio; pida los datos con salidas, por ejemplo ${p.hint}.`,
+  graphicsNotAvailable: (p) => `${q(p.name)} sin argumentos de salida dibuja un gráfico, y los gráficos llegan en la fase 7 de EEVL Scripts; pida los datos con salidas, por ejemplo ${p.hint}.`,
   fileNotFound: (p) => (p.noFolder
     ? `No hay ninguna carpeta abierta: no se puede leer el archivo ${q(p.name)}. Abra la carpeta que contiene el archivo (columna Carpeta).`
     : `Archivo ${q(p.name)} no encontrado en la carpeta abierta. Abra la carpeta que contiene el archivo (columna Carpeta).`),
@@ -114,7 +115,7 @@ const runtime = {
 };
 
 const support = {
-  internalError: (p) => `Error interno de Script Studio: ${p.detail}`,
+  internalError: (p) => `Error interno de EEVL Scripts: ${p.detail}`,
   recursionTooDeep: (p) => (p && p.limit ? `Recursión demasiado profunda: más de ${p.limit} llamadas anidadas de funciones (en '${p.name}').` : 'Recursión demasiado profunda: se superó el límite de llamadas anidadas.'),
   noOutput: (p) => `${q(p.name)} no devuelve ningún valor, pero el resultado se usó en una expresión.`,
   outputNotAssigned: (p) => `La salida ${q(p.output)} de la función ${q(p.name)} no se asignó antes del fin de la función.`,
@@ -139,6 +140,8 @@ const support = {
   argumentsUnknownName: (p) => `Bloque 'arguments': ${q(p.name)} no es un parámetro de la función ${q(p.func)}.`,
   namedArgNotSupported: (p) => `El argumento con nombre (${p.name}=...) no es compatible en esta versión; pase los valores por posición.`,
   handleQualified: (p) => `El handle a un nombre calificado (@${p.name}) no es compatible en esta versión.`,
+  persistentOutsideFunction: (p) => `'persistent' solo se puede usar dentro de una función (la variable ${q(p.name)} está en el nivel del script).`,
+  persistentConflict: (p) => `La variable ${q(p.name)} no puede ser persistente: ya es parámetro, salida o fue asignada antes de la declaración 'persistent'.`,
   declAfterUse: (p) => `La variable ${q(p.name)} se declara después de haber sido asignada; declárela antes del primer uso.`,
   nestingTooDeep: (p) => `El script tiene un anidamiento demasiado profundo (${p.depth} niveles; el máximo es ${p.max}). Divida la expresión o el bloque en partes.`,
   nameCollision: (p) => `Los nombres ${q(p.a)} y ${q(p.b)} generan el mismo identificador interno; cambie el nombre de uno de ellos.`,
@@ -148,6 +151,8 @@ const support = {
   noSection: (p) => `No hay sección (%%) en la línea ${p.line}.`,
   emptySelection: () => 'La selección está vacía: no hay nada que ejecutar.',
   badSelection: () => 'La selección no es válida para este texto.',
+  invalidExportFunction: (p) => `El nombre ${q(p.name)} no puede usarse como función exportada.`,
+  unknownExportFunction: (p) => `La función exportada ${q(p.name)} no está definida en el código.`,
   generatedCodeRejected: (p) => `El código generado fue rechazado por el validador de seguridad: ${p.detail}`,
 };
 

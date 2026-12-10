@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runCircuitAnalysis} from '../assets/js/circuits/analysis-core.js';
 import {acBodeSpec,tranWaveformSpec,MAX_DEFAULT_SIGNALS} from '../assets/js/circuits/analysis-figures.js';
-import {buildPlot} from '../experiments/script-studio/figures-plot.js';
-import {renderHeadlessFigure} from '../experiments/script-studio/headless-figures.js';
+import {buildPlot} from '../experiments/scripts/figures-plot.js';
+import {renderHeadlessFigure} from '../experiments/scripts/headless-figures.js';
 
 const RC_AC='rc\nV1 in 0 DC 0 AC 1 0\nR1 in out 1k\nC1 out 0 159.15494309189535n\n.ac dec 10 10 100k\n.end\n';
 const RC_TRAN='rc step\nV1 in 0 PULSE(0 1 0 1p 1p 1 2)\nR1 in out 1k\nC1 out 0 1u\n.tran 10u 5m\n.end\n';
 
-test('Bode spec: two linked axes (dB and degrees) with the -3 dB / -45 deg point at fc, drawn by the Studio plot builder',()=>{
+test('Bode spec: two linked axes (dB and degrees) with the -3 dB / -45 deg point at fc, drawn by the EEVL Scripts plot builder',()=>{
   const ac=runCircuitAnalysis({kind:'ac',netlist:RC_AC}).result;
   const {spec,shown}=acBodeSpec(ac,{signals:['out']});
   assert.deepEqual(shown,['out']);

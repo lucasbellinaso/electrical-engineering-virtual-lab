@@ -8,6 +8,11 @@
  * Convergence (iteration > 1, no limiting): |dx_i| <= tol_i + reltol |x_i|, tol = vntol (nodes) or abstol (branches).
  * Fallbacks (standard homotopies): gmin stepping (node-to-ground shunt 1e-2 ... 1e-12, then 0, warm
  * started) and source stepping (independent sources scaled s: 0 -> 1, adaptive step).
+ * Behavioral E/G expressions undefined at the start (RangeError: SQRT/LN domain, undefined derivative, division by zero,
+ * ATAN2(0,0), non-finite) stop that Newton run with reason 'behavioral-domain'. Only then a staged seed is built (behavioral
+ * sources at their zero placeholders, then enabled as their expressions become defined) and the full Newton restarts from
+ * it; the homotopies follow if needed. If nothing converges, a RangeError with code BEHAVIORAL_DOMAIN reports source, line,
+ * function message and node voltages of the first and of the seed diagnostics. Converging circuits never take this path.
  * A MOSFET (drain d, gate g, source s; id from d to s) is linearised at (vgs0, vds0):
  *   id ~ gm vgs + gds vds + Ieq,  Ieq = id0 - gm vgs0 - gds vds0
  * and stamped on rows d (+) and s (-) with columns d (gds), g (gm), s (-(gm+gds)); RHS b_d -= Ieq, b_s += Ieq. vgs and vds of the next
@@ -19,8 +24,9 @@
  * cards (nonlinear-netlist.js), so numeric refactorisation reuses the symbolic analysis.
  */
 import {switchEval} from './switch-model.js';
-import {assembleLinearNetlist,solveLinearDC,componentCurrent} from './linear-netlist.js';
+import {parseLinearNetlist,assembleParsedLinearNetlist,solveLinearDC,componentCurrent} from './linear-netlist.js';
 import {parseNetlist} from './nonlinear-netlist.js';
+import {parseBehavioralExpression} from './behavioral-expression.js';
 import {diodeEval,junctionVcrit,limitJunction,limitDiodeVoltage,DIODE_DEFAULTS} from './diode-model.js';
 import {mosfetEval,limitFetVoltage} from './mosfet-model.js';
 import {bjtEval,bjtVcrit,bjtBaseResistance,BJT_DEFAULTS,bjtBiasInDomain,hasGummelPoon} from './bjt-model.js';
@@ -51,16 +57,26 @@ export function solveNonlinearDC(input,options={}){
   const opt=normalizeOptions(options);
   const parsed=typeof input==='string'?parseNetlist(input,{firstLineIsTitle:options.firstLineIsTitle??true}):input;
   if(!parsed||typeof parsed.linearText!=='string'||!Array.isArray(parsed.diodes)||(parsed.mosfets!==undefined&&!Array.isArray(parsed.mosfets))||(parsed.bjts!==undefined&&!Array.isArray(parsed.bjts)))throw new TypeError('Expected netlist text or parseNetlist() result');
-  // Structural DC validation (floating islands, ideal V/L loops); placeholders make diodes conductive edges.
-  solveLinearDC(parsed.linearText,{firstLineIsTitle:parsed.firstLineIsTitle});
-  const sys=assembleLinearNetlist(parsed.linearText,{firstLineIsTitle:parsed.firstLineIsTitle});
-  const N=sys.nodes.length,size=N+sys.branches.length,nodeIndex=new Map(sys.nodes.map((n,i)=>[n,i]));
+  // Zero-valued behavioral placeholders do not define the real DC topology;
+  // their analytic Jacobian is assembled with the first Newton matrix below.
+  if(!(parsed.behavioralSources?.length))solveLinearDC(parsed.linearText,{firstLineIsTitle:parsed.firstLineIsTitle});
+  const linear=parseLinearNetlist(parsed.linearText,{firstLineIsTitle:parsed.firstLineIsTitle});
+  const preliminaryBranches=linear.components.filter(c=>['V','L','E','H'].includes(c.type)).map(c=>c.name),preBranchIndex=new Map(preliminaryBranches.map((n,i)=>[n.toLowerCase(),i]));
+  const preliminaryNodes=new Map(linear.nodes.map((n,i)=>[n.toLowerCase(),i])),preN=linear.nodes.length,structuralEntries=[];
+  const behavioral=(parsed.behavioralSources??[]).map(source=>{
+    const ast=parseBehavioralExpression(source.expression),p=preliminaryNodes.get(source.p)??-1,n=preliminaryNodes.get(source.n)??-1;
+    const row=source.type==='E'?preN+preBranchIndex.get(source.name.toLowerCase()):-1;
+    for(const node of ast.nodes){const col=preliminaryNodes.get(node);if(col===undefined)continue;if(source.type==='E')structuralEntries.push([row,col]);else{if(p>=0)structuralEntries.push([p,col]);if(n>=0)structuralEntries.push([n,col]);}}
+    return {...source,ast,p,n,row};
+  });
+  const sys=assembleParsedLinearNetlist(linear,{structuralEntries});
+  const N=sys.nodes.length,size=N+sys.branches.length,nodeIndex=new Map(sys.nodes.map((n,i)=>[n.toLowerCase(),i]));
   const G=sys.G,base=Float64Array.from(G.values),b=Float64Array.from(sys.b);
-  const fact=createSparseFactorization(G); // pattern of the original G (placeholder diodes = 1 S, nonsingular)
+  let fact=null; // defer numeric factorization until behavioral Jacobians have been stamped
   const diodes=parsed.diodes.map(d=>{
     const p=nodeIndex.get(d.anode)??-1,n=nodeIndex.get(d.cathode)??-1;
-    const bv=d.bv??0,ibv=d.ibv??DIODE_DEFAULTS.ibv,par={Is:d.Is,n:d.n,Vt:DIODE_DEFAULTS.Vt,gmin:opt.gmin,bv,ibv};
-    const k={name:d.name,p,n,par,nVt:d.n*DIODE_DEFAULTS.Vt,vcrit:junctionVcrit(d.Is,d.n,DIODE_DEFAULTS.Vt),bv,vcritRev:bv>0?junctionVcrit(ibv,d.n,DIODE_DEFAULTS.Vt):undefined,
+    const bv=d.bv??0,ibv=d.ibv??DIODE_DEFAULTS.ibv,nbv=d.nbv??DIODE_DEFAULTS.nbv,par={diodeModel:d.diodeModel,vf:d.vf,ron:d.ron,Is:d.Is,n:d.n,isr:d.isr??0,nr:d.nr??DIODE_DEFAULTS.nr,Vt:DIODE_DEFAULTS.Vt,gmin:opt.gmin,bv,ibv,nbv};
+    const k={name:d.name,p,n,par,nVt:d.n*DIODE_DEFAULTS.Vt,nBVt:nbv*DIODE_DEFAULTS.Vt,vcrit:junctionVcrit(d.Is,d.n,DIODE_DEFAULTS.Vt),bv,vcritRev:bv>0?junctionVcrit(ibv,nbv,DIODE_DEFAULTS.Vt):undefined,
       pp:p>=0?find(G,p,p):-1,nn:n>=0?find(G,n,n):-1,pn:p>=0&&n>=0?find(G,n,p):-1,np:p>=0&&n>=0?find(G,p,n):-1};
     // remove the 1 S placeholder resistor stamp from the linear base values
     if(k.pp>=0)base[k.pp]-=1;if(k.nn>=0)base[k.nn]-=1;if(k.pn>=0)base[k.pn]+=1;if(k.np>=0)base[k.np]+=1;
@@ -76,7 +92,7 @@ export function solveNonlinearDC(input,options={}){
     subtract(d,g,1);subtract(d,s,-1);subtract(s,g,-1);subtract(s,s,1);           // G__ gate: d,s <- (g - s)
     if(m.placeholders.bulk){subtract(bk,bk,1);subtract(s,s,1);subtract(bk,s,-1);subtract(s,bk,-1);}
     const at=(row,col)=>row>=0&&col>=0?find(G,col,row):-1;
-    return {name:m.name,d,g,s,par:{type:m.type,vto:m.vto,kp:m.kp,lambda:m.lambda,w:m.w,l:m.l,gmin:opt.gmin},
+    return {name:m.name,d,g,s,par:{type:m.type,vto:m.vto,kp:m.kp,lambda:m.lambda,w:m.w,l:m.l,fetModel:m.fetModel,labThreshold:m.labThreshold,labK:m.labK,gmin:opt.gmin},
       dd:at(d,d),dg:at(d,g),ds:at(d,s),sd:at(s,d),sg:at(s,g),ss:at(s,s)};
   });
   // BJTs: remove the three 1 S placeholder resistors (b-e, b-c, c-e) from the linear base values; remember all nine stamp positions.
@@ -88,7 +104,7 @@ export function solveNonlinearDC(input,options={}){
       for(const ctl of [c,e]){subtract(bx,bb,1);subtract(bx,ctl,-1);subtract(bb,bb,-1);subtract(bb,ctl,1);}
     }
     const at=(row,col)=>row>=0&&col>=0?find(G,col,row):-1,nodes=[c,bb,e];
-    return {name:q.name,c,b:bb,e,bx,par:{type:q.type,is:q.is,bf:q.bf,br:q.br,bjtModel:q.bjtModel,vaf:q.vaf??0,var:q.var??0,ikf:q.ikf??0,ikr:q.ikr??0,nf:q.nf??1,nr:q.nr??1,ise:q.ise??0,ne:q.ne??1,isc:q.isc??0,nc:q.nc??1,rb:q.rb??0,rbm:q.rbm??q.rb??0,irb:q.irb??0,gmin:opt.gmin},vcrit:bjtVcrit(q.is,BJT_DEFAULTS.vt*(q.nf??1)),
+    return {name:q.name,c,b:bb,e,bx,par:{type:q.type,is:q.is,bf:q.bf,br:q.br,bjtModel:q.bjtModel,labTemperature:q.labTemperature,labVa:q.labVa,labIcbo:q.labIcbo,vaf:q.vaf??0,var:q.var??0,ikf:q.ikf??0,ikr:q.ikr??0,nf:q.nf??1,nr:q.nr??1,ise:q.ise??0,ne:q.ne??1,isc:q.isc??0,nc:q.nc??1,rb:q.rb??0,rbm:q.rbm??q.rb??0,irb:q.irb??0,gmin:opt.gmin},vcrit:bjtVcrit(q.is,BJT_DEFAULTS.vt*(q.nf??1)),
       pos:nodes.map(r=>nodes.map(col=>at(r,col))),rbPos:q.placeholders.rb?[bx,bb].map(r=>[bx,bb,c,e].map(col=>at(r,col))):null,sign:q.type==='pnp'?-1:1};
   });
   // Switches: remove the placeholders (R__ n+ n- 1 S, G__ n+ n- nc+ nc- 1 S) from the base values; the stamp positions of the 2x4 block are kept.
@@ -97,13 +113,33 @@ export function solveNonlinearDC(input,options={}){
     subtract(p,p,1);subtract(n,n,1);subtract(p,n,-1);subtract(n,p,-1);
     subtract(p,cp,1);subtract(p,cn,-1);subtract(n,cp,-1);subtract(n,cn,1);
     const at=(row,col)=>row>=0&&col>=0?find(G,col,row):-1;
-    return {name:w.name,p,n,cp,cn,par:{vt:w.vt,vh:w.vh,ron:w.ron,roff:w.roff},pp:at(p,p),pn:at(p,n),np:at(n,p),nn:at(n,n),pcp:at(p,cp),pcn:at(p,cn),ncp:at(n,cp),ncn:at(n,cn)};
+    return {name:w.name,p,n,cp,cn,par:{...w},pp:at(p,p),pn:at(p,n),np:at(n,p),nn:at(n,n),pcp:at(p,cp),pcn:at(p,cn),ncp:at(n,cp),ncn:at(n,cn)};
   });
+  const behaviorals=behavioral.map(source=>({...source,p:idx(source.p===-1?'0':linear.nodes[source.p]),n:idx(source.n===-1?'0':linear.nodes[source.n])}));
+  // Behavioral macromodels often have multiple nonlinear branches and fail a
+  // zero-bias Newton start even when the operating point is well behaved.
+  // Use the existing homotopy as a fallback by default for these sources;
+  // callers can still explicitly disable it with `sourceStepping: false`.
+  if(!Object.hasOwn(options,'sourceStepping'))opt.sourceStepping=behaviorals.length>0;
+  // A RangeError of an expression (argument outside the domain, undefined derivative, division by zero, non-finite
+  // result) is wrapped with the source, its card and the voltages it read, so that it is never reported without context.
+  const domainError=(err,source,x,phase)=>{
+    const voltages=Object.fromEntries(source.ast.nodes.map(n=>[n,volt(x,idx(n))]));
+    const at=Object.entries(voltages).map(([n,v])=>`V(${n})=${v}`).join(', ');
+    return Object.assign(new RangeError(`Behavioral source ${source.name} (line ${source.lineNumber}, VALUE={${source.expression}}) cannot be evaluated: ${err.message}${at?` (${at})`:''}`),
+      {code:'BEHAVIORAL_DOMAIN',source:source.name,lineNumber:source.lineNumber,expression:source.expression,detail:err.message,voltages,phase,cause:err});
+  };
+  const evalSource=(source,x,phase)=>{
+    try{return source.ast.evaluate(name=>{const i=idx(name);return i<0?0:x[i];});}
+    catch(err){if(err instanceof RangeError)throw domainError(err,source,x,phase);throw err;}
+  };
+  // `active` (optional boolean per source) leaves a source at its zero-valued placeholder: E forces 0 V, G carries 0 A.
+  const behaviorState=(x,active=null,phase='newton')=>behaviorals.flatMap((source,k)=>active&&!active[k]?[]:[{source,...evalSource(source,x,phase)}]);
   const volt=(x,i)=>i<0?0:x[i];
   const values=new Float64Array(base.length),rhs=new Float64Array(size);
   const history=[];let totalIter=0;
 
-  function newton(x0,vs0,fs0,bs0,{scale=1,shunt=0,phase='newton'}){
+  function newton(x0,vs0,fs0,bs0,{scale=1,shunt=0,phase='newton',active=null}){
     let x=Float64Array.from(x0);const vs=Float64Array.from(vs0),fs=Float64Array.from(fs0),bs=Float64Array.from(bs0);
     for(let iter=1;iter<=opt.maxIter;iter++){
       totalIter++;
@@ -126,6 +162,20 @@ export function solveNonlinearDC(input,options={}){
         if(w.pcp>=0)values[w.pcp]+=gc;if(w.pcn>=0)values[w.pcn]-=gc;if(w.ncp>=0)values[w.ncp]-=gc;if(w.ncn>=0)values[w.ncn]+=gc;
         if(w.p>=0)rhs[w.p]-=ieq;if(w.n>=0)rhs[w.n]+=ieq;
       });
+      let state;
+      try{state=behaviorState(x,active,phase);}
+      catch(err){if(err.code!=='BEHAVIORAL_DOMAIN')throw err;history.push({iter:totalIter,maxDx:NaN,limited:false,phase,domainError:err.message});return {converged:false,reason:'behavioral-domain',domainError:err,x,vs,fs,bs};}
+      for(const {source,value,derivatives} of state){
+        let jv=0;for(const [node,g] of derivatives){const col=idx(node);if(col>=0)jv+=g*x[col];}
+        if(source.type==='G'){
+          const ieq=value-jv;
+          for(const [node,g] of derivatives){const col=idx(node);if(col<0)continue;const a=source.p>=0?find(G,col,source.p):-1,b2=source.n>=0?find(G,col,source.n):-1;if(a>=0)values[a]+=g;if(b2>=0)values[b2]-=g;}
+          if(source.p>=0)rhs[source.p]-=ieq;if(source.n>=0)rhs[source.n]+=ieq;
+        }else{
+          for(const [node,g] of derivatives){const col=idx(node),a=col>=0?find(G,col,source.row):-1;if(a>=0)values[a]-=g;}
+          rhs[source.row]+=value-jv;
+        }
+      }
       bjtList.forEach((q,k)=>{
         const vbe=bs[2*k],vbc=bs[2*k+1],e=bjtEval(vbe,vbc,q.par);
         // terminal rows: c, b, e ; derivatives of (ic, ib, ie) wrt (vbe, vbc)
@@ -149,12 +199,12 @@ export function solveNonlinearDC(input,options={}){
         }
       });
       let xn;
-      try{fact.refactor(values);xn=fact.solve(rhs);}
+      try{if(fact)fact.refactor(values);else fact=createSparseFactorization({...G,values});xn=fact.solve(rhs);}
       catch(err){return {converged:false,reason:/nonfinite|non-finite/i.test(err.message)?'non-finite':'singular',x,vs,fs,bs};}
       let limited=false,maxDx=0,ok=iter>1;
       const vsn=new Float64Array(vs.length);
       diodes.forEach((d,k)=>{
-        const vNew=volt(xn,d.p)-volt(xn,d.n),lim=limitDiodeVoltage(vNew,vs[k],d);
+        const vNew=volt(xn,d.p)-volt(xn,d.n),lim=d.par.diodeModel==='simple'?{v:vNew,limited:false}:limitDiodeVoltage(vNew,vs[k],d);
         vsn[k]=lim.v;if(lim.limited)limited=true;
       });
       const fsn=new Float64Array(fs.length);
@@ -203,11 +253,39 @@ export function solveNonlinearDC(input,options={}){
   const zero=()=>[new Float64Array(size),new Float64Array(diodes.length),new Float64Array(2*fets.length),new Float64Array(2*bjtList.length)];
   // .nodeset: node voltages the first Newton iteration starts from (a hint: when it does not converge, the usual stepping starts from zero)
   const guess=()=>{const z=zero();for(const [n,v] of Object.entries(options.nodeset??{})){const k=nodeIndex.get(String(n).toLowerCase());if(k!==undefined&&Number.isFinite(v))z[0][k]=v;}return z;};
-  let r=newton(...guess(),{});
+  // Behavioral domain errors (e.g. SQRT(V(x)) or 1/V(d) at the all-zero start) are recorded, never swallowed: a Newton run that
+  // meets one stops with reason 'behavioral-domain', and if no strategy converges the first and the last diagnostics are thrown.
+  const domainErrors=[];
+  const note=res=>{if(res.domainError)domainErrors.push(res.domainError);return res;};
+  let seedError=null;   // the diagnostic at the seed is the informative one (e.g. SQRT of a source held at -1 V, not of 0 V)
+  // Staged seed, used only after the user's start (.nodeset or zeros) met a domain error, so circuits that already converge
+  // are untouched: solve the circuit with every behavioral source at its zero placeholder, then enable the sources whose
+  // expression (value and derivatives) is defined at that solution and solve again, until all are enabled or none can be
+  // added. The final full Newton from the seed decides convergence with the usual tolerances; the seed is only a start.
+  const seeded=()=>{
+    let [x,vs,fs,bs]=guess(),active=behaviorals.map(()=>false);
+    const definedAt=(source,x)=>{try{evalSource(source,x,'behavioral-seed');return true;}catch(err){if(err.code==='BEHAVIORAL_DOMAIN')return false;throw err;}};
+    for(let round=0;round<=behaviorals.length;round++){
+      fact=null;   // the factorization is rebuilt whenever the stamped Jacobian changes structure (sources enabled)
+      const res=note(newton(x,vs,fs,bs,{phase:'behavioral-seed',active}));
+      if(!res.converged)break;
+      x=res.x;vs=res.vs;fs=res.fs;bs=res.bs;
+      const next=behaviorals.map((source,k)=>active[k]||definedAt(source,x));
+      if(next.every((v,k)=>v===active[k]))break;
+      active=next;
+      if(active.every(Boolean))break;
+    }
+    fact=null;
+    const res=note(newton(x,vs,fs,bs,{phase:'behavioral-seed'}));
+    if(res.domainError)seedError=res.domainError;
+    return res;
+  };
+  let r=note(newton(...guess(),{}));
+  if(!r.converged&&r.reason==='behavioral-domain')r=seeded();
   if(!r.converged&&opt.gminStepping){
     let [x,vs,fs,bs]=zero(),res;
     for(const shunt of [1e-2,1e-3,1e-4,1e-5,1e-6,1e-7,1e-8,1e-9,1e-10,1e-11,1e-12,0]){
-      res=newton(x,vs,fs,bs,{shunt,phase:'gmin-stepping'});
+      res=note(newton(x,vs,fs,bs,{shunt,phase:'gmin-stepping'}));
       if(!res.converged)break;
       x=res.x;vs=res.vs;fs=res.fs;bs=res.bs;
     }
@@ -217,12 +295,19 @@ export function solveNonlinearDC(input,options={}){
     let [x,vs,fs,bs]=zero(),s=0,step=0.1,res={converged:true};
     for(let guard=0;guard<2000&&s<1;guard++){
       const target=Math.min(1,s+step);
-      res=newton(x,vs,fs,bs,{scale:target,phase:'source-stepping'});
+      res=note(newton(x,vs,fs,bs,{scale:target,phase:'source-stepping'}));
       if(res.converged){s=target;x=res.x;vs=res.vs;fs=res.fs;bs=res.bs;step*=1.5;}
       else{step/=2;if(step<1e-6)break;}
     }
     r=s>=1?res:{...res,converged:false,reason:res.reason};
   }
+  const throwDomain=last=>{
+    const first=domainErrors[0]??last;
+    const msg=last&&last!==first&&last.message!==first.message?`${last.message} (initial Newton start: ${first.message})`:first.message;
+    throw Object.assign(new RangeError(`${msg}; no start strategy (automatic seed${opt.gminStepping?', gmin stepping':''}${opt.sourceStepping?', source stepping':''}) reached a point where the expression is defined`),
+      {code:'BEHAVIORAL_DOMAIN',source:(last??first).source,lineNumber:(last??first).lineNumber,expression:(last??first).expression,detail:(last??first).detail,voltages:(last??first).voltages,diagnostics:domainErrors.map(e=>({phase:e.phase,source:e.source,lineNumber:e.lineNumber,detail:e.detail,voltages:e.voltages})),cause:first});
+  };
+  if(!r.converged&&r.reason==='behavioral-domain')throwDomain(seedError??r.domainError);
 
   // Final bookkeeping at the returned x (true nonlinear residual).
   const x=r.x,res=new Float64Array(size);
@@ -249,12 +334,18 @@ export function solveNonlinearDC(input,options={}){
     if(w.p>=0)res[w.p]+=i;if(w.n>=0)res[w.n]-=i;
     return {name:w.name,v,vc,i,g:e.g,state:e.s};
   });
+  const behavioralResults=behaviorState(x).map(({source,value,derivatives})=>{
+    if(source.type==='G'){if(source.p>=0)res[source.p]+=value;if(source.n>=0)res[source.n]-=value;}
+    else res[source.row]-=value;
+    return {name:source.name,type:source.type,value,derivatives:Object.fromEntries(derivatives)};
+  });
   let kcl=0,vc=0;for(let i=0;i<N;i++)kcl=Math.max(kcl,Math.abs(res[i]));for(let i=N;i<size;i++)vc=Math.max(vc,Math.abs(res[i]));
-  const bIndex=new Map(sys.branches.map((n,i)=>[n,N+i])),V=name=>name==='0'?0:x[nodeIndex.get(name)];
+  const bIndex=new Map(sys.branches.map((n,i)=>[n,N+i])),V=name=>name==='0'?0:x[nodeIndex.get(String(name).toLowerCase())];
   let pbal=0;
   const components=parsed.components.map(c=>{
     const drop=V(c.from)-V(c.to);
-    const current=componentCurrent(c,V,x,bIndex);
+    const behavioral=behavioralResults.find(s=>s.name.toLowerCase()===c.name.toLowerCase());
+    const current=behavioral?.type==='G'?behavioral.value:componentCurrent(c,V,x,bIndex);
     pbal+=drop*current;return {...c,voltageDrop:drop,current,power:drop*current};
   });
   for(const d of dres)pbal+=d.v*d.i;
@@ -267,5 +358,7 @@ export function solveNonlinearDC(input,options={}){
   const finite=[...x].every(Number.isFinite);
   return {converged:r.converged&&finite,reason:finite?r.reason:'non-finite',iterations:totalIter,x,
     nodes:[{name:'0',voltage:0},...sys.nodes.map(name=>({name,voltage:V(name)}))],nodeVoltages,branchCurrents,components,
-    diodes:dres,mosfets:fres,bjts:bres,switches:sres,residual:kcl,maxKclResidual:kcl,maxVoltageConstraintResidual:vc,powerBalanceError:pbal,history};
+    diodes:dres,mosfets:fres,bjts:bres,switches:sres,behavioralSources:behavioralResults,residual:kcl,maxKclResidual:kcl,maxVoltageConstraintResidual:vc,powerBalanceError:pbal,history,
+    // only present when a start met a behavioral domain error (recovered by the seed or a homotopy): the diagnostics are kept visible
+    ...(domainErrors.length?{behavioralDomainErrors:domainErrors.map(e=>({phase:e.phase,source:e.source,lineNumber:e.lineNumber,detail:e.detail,voltages:e.voltages}))}:{})};
 }

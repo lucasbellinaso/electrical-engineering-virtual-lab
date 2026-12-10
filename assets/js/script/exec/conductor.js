@@ -1,4 +1,4 @@
-// EEVL Script Studio · fase 3 · condutor do modo de depuração (lógica pura).
+// EEVL Scripts · fase 3 · condutor do modo de depuração (lógica pura).
 //
 // Consome o gerador `main(rt, env, io)` emitido pelo tradutor (docs/SCRIPT-STUDIO.md, seções 4, 5 e 9).
 // O gerador dá `yield <linha>` antes de cada instrução. O condutor:
@@ -307,6 +307,7 @@ export class Conductor {
       },
       clearVars(names) {
         const all = names === null || names === undefined;
+        if (all && self.rt && typeof self.rt.persistReset === 'function') self.rt.persistReset(self.io);
         const list = all ? Object.keys(self.env) : [...names];
         for (const n of list) {
           delete self.env[n];

@@ -10,6 +10,87 @@ const near = (a, b, tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol * Math.max(1
 const errs = (r) => r.diagnostics.filter((d) => d.severity === 'error').map((d) => d.code);
 const op = (netlist, files) => runCircuitAnalysis({kind: 'op', netlist, files}).result.nodeVoltages;
 
+test('behavioral E/G keep runtime expressions, map probe nodes and bind each instance scope',()=>{
+  const source=`Behavioral scope
+.global rail
+.param gain=99
+.subckt inner VC+ VC- OUT params: gain=2
+G1 OUT 0 VALUE={LIMIT(gain*V(VC+,VC-), V(local,rail), 1E-3)}
+E1 local 0 VALUE={IF(V(VC+,0)>0, V(VC-,local)*gain, TEMP-27)}
+.ends inner
+X1 input1 0 output1 inner gain=3
+X2 input2 0 output2 inner gain=4
+.end
+`;
+  const r=expandNetlistText(source);
+  assert.deepEqual(errs(r),[],JSON.stringify(r.diagnostics));
+  assert.match(r.text,/G1_X1 output1 0 VALUE=\{LIMIT\(\(3\)\*V\(input1,0\), V\(X1_local,rail\), 1E-3\)\}/i);
+  assert.match(r.text,/G1_X2 output2 0 VALUE=\{LIMIT\(\(4\)\*V\(input2,0\), V\(X2_local,rail\), 1E-3\)\}/i);
+  assert.match(r.text,/E1_X1 X1_local 0 VALUE=\{IF\(V\(input1,0\)>0, V\(0,X1_local\)\*\(3\), TEMP-27\)\}/i);
+  assert.doesNotMatch(r.text,/V\(VC[+-]/i);
+});
+
+test('behavioral E/G handle top-level constants and reject invalid or unknown expressions',()=>{
+  const r=expandNetlistText('test\n.param gain=-3\nG1 out 0 VALUE={gain*V(in)}\nE1 other 0 VALUE={1E-3+gain}\n.end\n');
+  assert.deepEqual(errs(r),[]);
+  assert.match(r.text,/G1 out 0 VALUE=\{\(-3\)\*V\(in\)\}/i);
+  assert.match(r.text,/E1 other 0 VALUE=\{1E-3\+\(-3\)\}/i);
+  for(const expression of ['NOPE(V(in))','MISSING*V(in)','V(in,)', 'V(in)+']){
+    const bad=expandNetlistText(`test\nG1 out 0 VALUE={${expression}}\n.end\n`);
+    assert.ok(errs(bad).includes('behavioral-expression'),expression);
+  }
+  assert.ok(errs(expandNetlistText('test\nG1 out 0 VALUE={1;evil}\n.end\n')).length);
+});
+
+test('PSpice E/G TABLE cards expand into behavioral sources and run with interpolation',()=>{
+  const voltage=`voltage table
+V1 in 0 DC 0.5
+E1 out 0 TABLE {(V(in))} = (0,0) +(1,2)
+R1 out 0 1k
+.end
+`;
+  const expanded=expandNetlistText(voltage);
+  assert.deepEqual(errs(expanded),[],JSON.stringify(expanded.diagnostics));
+  assert.match(expanded.text,/E1 out 0 VALUE=\{TABLE\(\(V\(in\)\),0,0,1,2\)\}/i);
+  near(op(voltage).out,1);
+  const current=`current table
+V1 in 0 DC 0.5
+G1 out 0 TABLE {ABS(V(in))} = (0,0) (1,0.5) (2,2.5)
+R1 out 0 1
+.end
+`;
+  near(op(current).out,-0.25);
+  const bad=expandNetlistText('bad\nE1 out 0 TABLE {V(in)} = (0,0)\n.end\n');
+  assert.ok(errs(bad).includes('behavioral-table'),JSON.stringify(bad.diagnostics));
+  assert.throws(()=>op('bad\nV1 in 0 0\nE1 out 0 TABLE {V(in)} = (0,0) (0,1)\nR1 out 0 1k\n.end\n'),/strictly increasing/i);
+});
+
+test('subcircuit-local model names are unique after flattening',()=>{
+  const source=`local models
+V1 a 0 1
+X1 a b cell1
+X2 a c cell2
+.subckt cell1 p q
+D1 p q dm
+.model dm D(IS=1e-12)
+.model rm RES(TCE=0 T_ABS=-273.15)
+R1 p q rm 1k
+.ends cell1
+.subckt cell2 p q
+D1 p q dm
+.model dm D(IS=2e-12)
+.ends cell2
+.end`;
+  const r=expandNetlistText(source);
+  assert.deepEqual(errs(r),[],JSON.stringify(r.diagnostics));
+  assert.match(r.text,/\.model dm_X1 D\(IS=1e-12\)/i);
+  assert.match(r.text,/D1_X1 a b dm_X1/i);
+  assert.match(r.text,/R1_X1 a b rm_X1 1k/i);
+  assert.match(r.text,/\.model rm_X1 RES\(TCE=0 T_ABS=-273\.15\)/i);
+  assert.match(r.text,/\.model dm_X2 D\(IS=2e-12\)/i);
+  assert.match(r.text,/D1_X2 a c dm_X2/i);
+});
+
 test('BJT substrate and internal nodes are mapped per instance without treating area as a node', () => {
   const input = `four terminals
 .subckt amp input output supply
@@ -29,6 +110,20 @@ X2 c d w amp
   assert.match(result.text, /Q3_X1 b a X1_local np 2/);
   assert.match(result.text, /Q1_X2 d c X2_local w np/);
   assert.match(result.text, /R1_X2 X2_local 0 1k/);
+});
+
+test('nodeset inside a subcircuit maps private nodes independently per instance',()=>{
+  const input=`private nodeset\nV1 a 0 1\nX1 a b fixture\nX2 a c fixture\n.subckt fixture p q\nR1 p private 1k\nR2 private q 1k\n.nodeset private 0.2\n.ends fixture\n.end`;
+  const result=expandNetlistText(input);
+  assert.deepEqual(errs(result),[]);
+  assert.match(result.text,/\.nodeset V\(X1_private\)=0\.2/i);
+  assert.match(result.text,/\.nodeset V\(X2_private\)=0\.2/i);
+  assert.equal((result.text.match(/\.nodeset/gi)||[]).length,2);
+});
+
+test('PSpice PWR evaluates absolute-base powers for model parameters',()=>{
+  near(ev('1.184*PWR(80,2)'),7577.6);
+  near(ev('PWR(-3,2)'),9);
 });
 
 const opampalDeck = new URL('../../xyce-access/opampal-upstream.cir', import.meta.url);

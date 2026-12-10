@@ -1,4 +1,4 @@
-// EEVL Script Studio · fase 8 · núcleo da depuração: funções puras (sem DOM, sem Worker).
+// EEVL Scripts · fase 8 · núcleo da depuração: funções puras (sem DOM, sem Worker).
 // Referência: docs/SCRIPT-EXECUTION.md, seção "Depuração".
 //
 //   resolveBreakpoints(executableLines, lines)  breakpoint em linha sem instrução vai para a próxima linha executável

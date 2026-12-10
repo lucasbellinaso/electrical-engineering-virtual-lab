@@ -26,6 +26,22 @@ function openText(text) {
 const card = (kind, params) => ['BJT test', 'V1 c 0 DC 5', 'V2 b 0 DC 0.6', 'Q1 c b 0 q', `.model q ${kind}(${params})`, '.end'].join('\n');
 const modelLine = (text) => text.split('\n').find((line) => line.startsWith('.model'));
 
+test('laboratory BJT model survives netlist conversion with its parameters', () => {
+  const {doc} = openText(card('NPN', 'EEVLLAB=1 LABTEMP=40 LABVA=60 LABICBO=2n IS=5f BF=100 BR=1'));
+  const q = doc.getComponent('Q1');
+  assert.equal(q.params.bjtModel, 'laboratory');
+  assert.equal(q.params.labtemp, 40);
+  assert.equal(q.params.labva, 60);
+  assert.equal(q.params.labicbo, 2e-9);
+  const generated = buildNetlist(doc, {layout:true}).text;
+  assert.match(generated, /EEVLLAB=1/);
+  const again = openText(generated).doc.getComponent('Q1');
+  assert.deepEqual(again.params, q.params);
+  const parsed = parseNetlist(generated);
+  assert.equal(parsed.bjts[0].bjtModel, 'laboratory');
+  assert.equal(parsed.bjts[0].labTemperature, 40);
+});
+
 test('NPN and PNP share an inspector selector with a legacy Ebers–Moll default', () => {
   const doc = createDocument({domain: 'analog', registry});
   const stack = createCommandStack(doc);
@@ -35,7 +51,7 @@ test('NPN and PNP share an inspector selector with a legacy Ebers–Moll default
     const id = `Q${index + 1}`;
     const schema = registry.getType(type).params.bjtModel;
     assert.equal(schema.type, sourceType);
-    assert.deepEqual(schema.options, ['ebers-moll', 'gummel-poon']);
+    assert.deepEqual(schema.options, ['ebers-moll', 'gummel-poon', 'laboratory']);
     stack.addComponent({type, position: {x: 100 * index, y: 0}});
     const component = doc.getComponent(id);
     assert.equal(component.params.bjtModel, 'ebers-moll');
@@ -44,7 +60,7 @@ test('NPN and PNP share an inspector selector with a legacy Ebers–Moll default
       const draft = {...component, params: {...component.params, bjtModel: model}};
       for (const field of ['is', 'bf', 'br']) assert.ok(analogParamActive(draft, field), field);
       for (const field of gpFields) assert.equal(analogParamActive(draft, field), model === 'gummel-poon', field);
-      for (const field of chargeFields) assert.equal(analogParamActive(draft, field), true, field);
+      for (const field of chargeFields) assert.equal(analogParamActive(draft, field), model !== 'laboratory', field);
     }
   }
   const oldJson = doc.toJSON();
@@ -53,7 +69,7 @@ test('NPN and PNP share an inspector selector with a legacy Ebers–Moll default
   }
   assert.deepEqual(fromJSON(oldJson, registry).toJSON(), doc.toJSON());
 
-  for (const [language, label] of Object.entries({'pt-BR': 'Modelo do transistor', en: 'Transistor model', es: 'Modelo del transistor'})) {
+  for (const [language, label] of Object.entries({'pt-BR': 'Nível de modelagem', en: 'Modeling level', es: 'Nivel de modelado'})) {
     assert.equal(locales[language]['param.bjtModel'], label);
     assert.equal(locales[language]['opt.ebers-moll'], 'Ebers–Moll');
     assert.equal(locales[language]['opt.gummel-poon'], 'Gummel–Poon');

@@ -1,4 +1,4 @@
-// Teste de navegador do CodeMirror 6 vendorizado sob a CSP do Script Studio (ver codemirror.html).
+// Teste de navegador do CodeMirror 6 vendorizado sob a CSP do EEVL Scripts (ver codemirror.html).
 // Executado por scripts/check-codemirror-browser.mjs; resultados em window.__cm.
 const mode = new URLSearchParams(location.search).get('mode') === 'shadow' ? 'shadow' : 'document';
 const state = { mode, done: false, results: [], violations: [], errors: [] };

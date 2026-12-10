@@ -1,8 +1,9 @@
-// Pure builders: circuit analysis results -> Script Studio figure specs (the shape assets/js/script/runtime/figures.js emits as
+// Pure builders: circuit analysis results -> EEVL Scripts figure specs (the shape assets/js/script/runtime/figures.js emits as
 // figureSpec(): {id, sgtitle, current, axes:[{cell,title,xlabel,ylabel,xscale,traces,...}]}). The interactive view
-// (experiments/script-studio/figure-view.js: Plotly, datatips, grid/legend toggles, PNG) and the headless SVG renderer then draw them
-// exactly like a Studio figure; nothing here duplicates drawing code. No DOM, no Plotly.
+// (experiments/scripts/figure-view.js: Plotly, datatips, grid/legend toggles, PNG) and the headless SVG renderer then draw them
+// exactly like an EEVL Scripts figure; nothing here duplicates drawing code. No DOM, no Plotly.
 import {decimate, FIGURE_LIMITS, PALETTE_SIZE} from '../script/runtime/figures.js';
+import {visibleNodes} from './internal-nodes.js';
 
 export const MAX_DEFAULT_SIGNALS = 8;
 
@@ -26,7 +27,10 @@ function addLine(ax, name, x, y, {shape = null} = {}) {
   });
   ax.nextColor = ax.traces.length;
 }
-const pickSignals = (available, wanted) => {
+// Default selection: the first MAX_DEFAULT_SIGNALS visible nodes (internal LAPLACE nodes are left out, internal-nodes.js); a node
+// named in `signals` is drawn even when internal.
+const pickSignals = (all, wanted) => {
+  const available = wanted ? all : visibleNodes(all);
   const list = wanted ? wanted.filter((n) => available.includes(n)) : available.slice(0, MAX_DEFAULT_SIGNALS);
   return {list, hidden: wanted ? 0 : Math.max(0, available.length - list.length)};
 };

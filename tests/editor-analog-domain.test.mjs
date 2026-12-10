@@ -8,11 +8,28 @@ import {parseLinearNetlist} from '../assets/js/circuits/linear-netlist.js';
 import {parseTransientNetlist} from '../assets/js/circuits/linear-transient.js';
 import {solveNonlinearDC} from '../assets/js/circuits/nonlinear-dc.js';
 import * as A from '../assets/js/editor/domains/analog.js';
+import {valueText} from '../assets/js/editor/domains/analog-view.js';
 import {compareSymbol,listSymbols,parseSvg,parseTransform,samplePath} from '../scripts/verify-tscircuit-orientation.mjs';
 
-const D=A.ANALOG_DESCRIPTORS.filter(d=>!d.annotation);   // drawing annotations (text notes) have no pins; see editor-note.test.mjs
+const D=A.ANALOG_DESCRIPTORS.filter(d=>!d.annotation&&!d.drawing);   // portless graphics have separate contract tests
 const ROT=[0,90,180,270];
 const onGrid=v=>Number.isInteger(v/A.SNAP_GRID);
+
+test('engineering UI distinguishes mega and milli without changing SPICE parsing',()=>{
+  assert.equal(A.parseEngineeringNumber('1M'),1e6);
+  assert.equal(A.parseEngineeringNumber('1MΩ'),1e6);
+  assert.equal(A.parseEngineeringNumber('1m'),1e-3);
+  assert.equal(A.parseEngineeringNumber('1M2'),1.2e6);
+  assert.equal(A.parseEngineeringNumber('1meg'),1e6);
+  for(const micro of ['u','μ','µ']) assert.ok(Math.abs(A.parseEngineeringNumber('10'+micro)-1e-5)<1e-19);
+  assert.equal(A.formatEngineeringNumber(1e6),'1M');
+  assert.equal(A.formatEngineeringNumber(1e-3),'1m');
+  assert.equal(A.formatEngineeringNumber(1e-6),'1μ');
+  assert.equal(valueText({type:'resistor',params:{value:1e6}}),'1 MΩ');
+  assert.equal(valueText({type:'capacitor',params:{value:1e-6}}),'1 μF');
+  assert.equal(A.parseSpiceNumber('1M'),1e-3);
+  assert.equal(A.formatSpiceNumber(1e6),'1meg');
+});
 
 test('descriptor shape and unique ids', () => {
   assert.equal(new Set(D.map(d=>d.id)).size,D.length);
@@ -32,8 +49,8 @@ test('descriptor shape and unique ids', () => {
     assert.ok(Object.isFrozen(d)&&Object.isFrozen(d.ports));
     assert.ok(d.id in A.analogDomain.symbols&&d.id in A.analogDomain.parameterSchema);
   }
-  assert.equal(D.length,8+33);
-  assert.deepEqual(D.filter(d=>d.simulatable).map(d=>d.id),['ground','resistor','capacitor','inductor','cinductor','vsource','isource','diode','opamp_no_power','n_channel_e_mosfet_transistor','p_channel_e_mosfet_transistor','npn_bipolar_transistor','pnp_bipolar_transistor','vgnd','voltmeter','vprobe','ammeter','vcvs','vccs','cccs','ccvs','transformer','transformer3','transformer4','transformer5','transformer6','switch','netlabel']);
+  assert.equal(D.length,8+30+24);   // controlled sources: vcontrolled / icontrolled replace VCVS, VCCS, CCCS, CCVS   // + 21 Math functions / Logic blocks (4 dynamic LAPLACE blocks), the generic behavioral source, Latch and Flip-flop
+  assert.deepEqual(D.filter(d=>d.simulatable).map(d=>d.id),['ground','resistor','capacitor','inductor','cinductor','vsource','isource','diode','opamp_no_power','n_channel_e_mosfet_transistor','p_channel_e_mosfet_transistor','npn_bipolar_transistor','pnp_bipolar_transistor','vgnd','voltmeter','ammeter','vcontrolled','icontrolled','transformer','transformer3','transformer4','transformer5','transformer6','switch','netlabel','math_gain','math_sum','math_product','math_divide','math_min','math_max','math_function','math_limiter','math_table','math_integrator','math_derivative','math_transfer_function','math_delay','logic_comparator','logic_and','logic_nand','logic_or','logic_nor','logic_xor','logic_xnor','logic_not','behavioral_source','logic_latch','logic_flipflop']);
 });
 
 test('ports follow SPICE order and match the vendored spice-ts symbol pins', () => {
@@ -112,7 +129,7 @@ test('parameter defaults are within bounds and validate', () => {
   assert.equal(A.validateParams('vsource',{mode:'pwl',points:[[0,0],[0,1]]}).errors[0].code,'order');
   assert.ok(A.validateParams('vsource',{mode:'pwl',points:[[0,0],['1m',2]]}).ok);
   assert.ok(A.validateParams('vsource',{mode:'sin',acMag:-5}).errors.some(e=>e.code==='unknown-param')===false,'inactive-mode params are ignored');
-  assert.deepEqual(A.defaultParams('diode'),{is:1e-14,n:1,cjo:0,vj:1,m:0.5,tt:0,bv:0,ibv:1e-3,measureV:false,measureI:false});
+  assert.deepEqual(A.defaultParams('diode'),{symbolStyle:'automatic-diode',modelLevel:'spice-diode',vf:0.7,ron:1,libraryFile:'',libraryModel:'',is:1e-14,n:1,cjo:0,vj:1,m:0.5,tt:0,bv:0,ibv:1e-3,measureV:false,measureI:false});
 });
 
 test('SPICE suffix formatting round-trips with the shared parser', () => {
@@ -131,7 +148,7 @@ test('SPICE suffix formatting round-trips with the shared parser', () => {
 
 test('every simulatable type maps to a netlist letter accepted by the existing parsers', () => {
   const sim=A.simulatableTypes().filter(d=>d.netlist.kind==='card');
-  assert.deepEqual(sim.map(d=>d.netlist.letter),['R','C','L','L','V','I','D','E','M','M','Q','Q','V','R','R','V','E','G','F','H','K','K','K','K','K','S']);
+  assert.deepEqual(sim.map(d=>d.netlist.letter),['R','C','L','L','V','I','D','E','M','M','Q','Q','V','R','V','E','G','K','K','K','K','K','S',...Array(22).fill('E'),'X','X']);   // Latch / Flip-flop: an X instance of the generated .subckt
   for(const d of sim){assert.ok(d.netlist.prefix.startsWith(d.netlist.letter)); assert.ok(A.validDesignator(d.id,A.designator(d.id,1)));}
   const classic=sim.filter(d=>'RCLVID'.includes(d.netlist.letter)&&!d.netlist.tag);
   const lines=['one of each'];

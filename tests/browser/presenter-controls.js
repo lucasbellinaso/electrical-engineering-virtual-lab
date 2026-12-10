@@ -171,6 +171,6 @@ await check('annotation view and size picker use the supplied host document, inc
   } finally { mounted?.destroy(); frame.remove(); }
 });
 
-// The browser driver draws here with real mouse events, without Studio or its runtime.
+// The browser driver draws here with real mouse events, without EEVL Scripts or its runtime.
 window.__annotationDemo = mountAnnotations(document, document.getElementById('stage'));
 window.__sharedPresenterChecks = results;

@@ -9,6 +9,30 @@ const code = (fn) => { try { fn(); } catch (e) { assert.ok(e instanceof EditorEr
 const setup = (opts) => { const registry = makeRegistry(); const doc = createDocument({registry}); return {registry, doc, st: createCommandStack(doc, opts)}; };
 const ep = (componentId, portId) => ({componentId, portId});
 
+test('Canvas sessions preserve independent undo and redo across tab switches', () => {
+  const {doc, st} = setup();
+  const id = st.addComponent({type:'res', position:{x:10,y:20}});
+  st.moveComponents(id, 20, 30);
+  st.undo();
+  const first = st.captureSession();
+  st.clearHistory();
+  st.addComponent({type:'node'});
+  const second = st.captureSession();
+  st.restoreSession(first);
+  assert.equal(st.canRedo, true);
+  st.redo();
+  assert.deepEqual(doc.getComponent(id).position, {x:30,y:50});
+  st.restoreSession(second);
+  assert.equal(doc.state.components.length, 2);
+  st.undo();
+  assert.equal(doc.state.components.length, 1);
+  st.restoreSession(first);
+  assert.equal(st.canRedo, true);
+  st.begin();
+  assert.equal(code(() => st.captureSession()), 'transaction-open');
+  st.rollback();
+});
+
 test('do/undo/redo restore exact states and clear redo on new command', () => {
   const {doc, st} = setup();
   const s0 = doc.state;

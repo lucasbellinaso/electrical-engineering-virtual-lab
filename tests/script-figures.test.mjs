@@ -1,4 +1,4 @@
-// Estado de figuras do Script Studio (sem DOM): sequência de comandos -> especificação da figura; paridade Run × Fast Run.
+// Estado de figuras do EEVL Scripts (sem DOM): sequência de comandos -> especificação da figura; paridade Run × Fast Run.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { translate } from '../assets/js/script/translate/translate.js';

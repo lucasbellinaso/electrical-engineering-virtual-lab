@@ -2,56 +2,18 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; style-src 'self'; img-src 'self' data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; style-src 'self'; img-src 'self' data:">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>EEVL Script Studio · Ajuda</title>
+<meta http-equiv="refresh" content="1; url=../scripts/help.html">
+<link rel="canonical" href="../scripts/help.html">
+<title>EEVL Scripts</title>
 <link rel="icon" href="../../logoEEVL.svg" type="image/svg+xml">
-<link rel="stylesheet" href="../../assets/css/main.css">
-<link rel="stylesheet" href="studio.css">
-<link rel="stylesheet" href="help.css">
-<!-- Dados e módulos que help.js vai pedir: começam já, em paralelo, em vez de esperar a cascata de imports (os módulos de en/es não entram: só baixam sob demanda). -->
-<link rel="preload" href="locales.json" as="fetch" crossorigin>
-<link rel="preload" href="help-content/outputs.json" as="fetch" crossorigin>
-<link rel="modulepreload" href="help-core.js">
-<link rel="modulepreload" href="help-content/index.js">
-<link rel="modulepreload" href="help-content/i18n/index.js">
-<link rel="modulepreload" href="help-content/language.js">
-<link rel="modulepreload" href="help-content/tutorials.js">
-<link rel="modulepreload" href="../../assets/js/script/runtime/registry-index.js">
-<link rel="modulepreload" href="../../assets/js/script/runtime/help-forms.js">
+<script src="redirect.js"></script>
 </head>
-<body class="help">
-<a class="skip" href="#h-content" data-m="skip">Ir para o conteúdo</a>
-
-<header class="s-top h-top">
-  <button type="button" id="h-menu-btn" class="s-btn h-menu-btn" aria-expanded="false" aria-controls="h-side" data-m-tip="helpMenuTip"><span data-m="helpMenu">Menu</span></button>
-  <div class="s-brand"><img src="../../logoEEVL.svg" alt="" width="28" height="28"><strong>EEVL</strong> <span data-m="brand">Script Studio</span> <span class="s-badge" data-m="helpBrand">Ajuda</span></div>
-  <a class="s-btn h-back" href="index.html" data-m="helpBack">Voltar ao Script Studio</a>
-  <div class="s-prefs">
-    <label class="sr-only" for="language" data-m="language">Idioma</label>
-    <select id="language"><option value="pt-BR">PT-BR</option><option value="en">EN</option><option value="es">Español</option></select>
-  </div>
-</header>
-
-<div class="h-layout">
-  <nav class="h-side" id="h-side" data-m-aria="helpNav" aria-label="Navegação da ajuda">
-    <div class="h-search">
-      <label for="h-q" data-m="helpSearch">Buscar</label>
-      <input type="search" id="h-q" autocomplete="off" spellcheck="false" data-m-placeholder="helpSearchPh" data-m-aria="helpSearchHint" aria-label="Busca por nome, descrição e formas de uso" aria-describedby="h-q-status">
-      <p class="h-qstatus" id="h-q-status" role="status" aria-live="polite"></p>
-    </div>
-    <div id="h-toc" class="h-toc"></div>
-  </nav>
-  <main class="h-main" id="h-content" tabindex="-1">
-    <noscript><p data-m="helpNoJs">Esta página precisa de JavaScript para montar a ajuda a partir do registro de funções.</p></noscript>
-    <p class="h-notice" id="h-notice" hidden></p>
-    <div id="h-doc"></div>
-    <p class="h-empty" id="h-empty" hidden></p>
-  </main>
-</div>
-<div class="sr-only" id="h-copy-status" role="status" aria-live="polite"></div>
-
-<script type="module" src="help.js"></script>
+<body>
+<p lang="pt-BR">O EEVL Scripts mudou de endereço: <a href="../scripts/help.html">abrir o EEVL Scripts</a>.</p>
+<p lang="en">EEVL Scripts has moved: <a href="../scripts/help.html">open EEVL Scripts</a>.</p>
+<p lang="es">EEVL Scripts cambió de dirección: <a href="../scripts/help.html">abrir EEVL Scripts</a>.</p>
 </body>
 </html>

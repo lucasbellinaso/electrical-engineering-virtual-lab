@@ -13,9 +13,9 @@ const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml' };
 let legacyCacheProbe = false, networkUnavailable = false;
 const legacyAssets = {
-  '/experiments/script-studio/app.js': ['text/javascript', 'window.__legacyStudioLoaded=true;'],
-  '/experiments/script-studio/presenter-annotations-core.js': ['text/javascript', "export const TOOLS=['pointer','pen'];"],
-  '/experiments/script-studio/locales.json': ['application/json', JSON.stringify({'pt-BR':{exMenu:'Exemplos'},en:{exMenu:'Examples'},es:{exMenu:'Ejemplos'}})]
+  '/experiments/scripts/app.js': ['text/javascript', 'window.__legacyStudioLoaded=true;'],
+  '/experiments/scripts/presenter-annotations-core.js': ['text/javascript', "export const TOOLS=['pointer','pen'];"],
+  '/experiments/scripts/locales.json': ['application/json', JSON.stringify({'pt-BR':{exMenu:'Exemplos'},en:{exMenu:'Examples'},es:{exMenu:'Ejemplos'}})]
 };
 const server = http.createServer(async (req, res) => {
   try {
@@ -24,7 +24,7 @@ const server = http.createServer(async (req, res) => {
     const requestedPath = decodeURIComponent(requestUrl.pathname);
     const pathname = requestedPath.startsWith('/subdir/') ? requestedPath.slice('/subdir'.length) : requestedPath;
     if (pathname === '/cache-warm.html') {
-      res.writeHead(200, {'content-type':'text/html','cache-control':'no-store'}).end(`<script type="module">import '/experiments/script-studio/app.js';import '/experiments/script-studio/presenter-annotations-core.js';await fetch('/experiments/script-studio/locales.json');window.__cachePrimed=true;</script>`);return;
+      res.writeHead(200, {'content-type':'text/html','cache-control':'no-store'}).end(`<script type="module">import '/experiments/scripts/app.js';import '/experiments/scripts/presenter-annotations-core.js';await fetch('/experiments/scripts/locales.json');window.__cachePrimed=true;</script>`);return;
     }
     if (legacyCacheProbe && !requestUrl.search && legacyAssets[pathname]) {
       const [type, body] = legacyAssets[pathname];res.writeHead(200, {'content-type':type,'cache-control':'public,max-age=600'}).end(body);return;
@@ -90,13 +90,13 @@ async function runChecks() {
   await teacher.cdp('Page.navigate', {url:`${base}/cache-warm.html`});
   await wait(()=>teacher.ev('window.__cachePrimed && window.__legacyStudioLoaded'),'old release HTTP cache primed');
   legacyCacheProbe = false;
-  assert(await teacher.ev("(async()=>{const a=await(await fetch('/experiments/script-studio/app.js')).text(),l=await(await fetch('/experiments/script-studio/locales.json')).json();return a.includes('__legacyStudioLoaded')&&!l['pt-BR'].appsMenu})()"),'legacy resources not retained in fresh HTTP cache');
+  assert(await teacher.ev("(async()=>{const a=await(await fetch('/experiments/scripts/app.js')).text(),l=await(await fetch('/experiments/scripts/locales.json')).json();return a.includes('__legacyStudioLoaded')&&!l['pt-BR'].appsMenu})()"),'legacy resources not retained in fresh HTTP cache');
   }
-  await teacher.cdp('Page.navigate', {url:`${base}/experiments/script-studio/`});
+  await teacher.cdp('Page.navigate', {url:`${base}/experiments/scripts/`});
   // The first service-worker activation reloads the page. Do not start against
   // its short-lived editor; wait for a document already controlled at startup.
   try {
-    await wait(() => teacher.ev("window.__controlledAtStart && document.body?.dataset.ready === '1' && !!window.__presenterHost && !!document.querySelector('#cm-host')?.shadowRoot?.querySelector('.cm-editor')"), 'Studio e host após ativação do service worker');
+    await wait(() => teacher.ev("window.__controlledAtStart && document.body?.dataset.ready === '1' && !!window.__presenterHost && !!document.querySelector('#cm-host')?.shadowRoot?.querySelector('.cm-editor')"), 'EEVL Scripts e host após ativação do service worker');
   } catch (error) {
     const errors = teacher.events.filter(e => e.method === 'Runtime.exceptionThrown').map(e => e.params.exceptionDetails.exception?.description || e.params.exceptionDetails.text);
     throw new Error(`${error.message}\n${errors.join('\n').slice(0,3000)}`);
@@ -106,7 +106,7 @@ async function runChecks() {
     assert(await teacher.ev("document.querySelector('#apps-btn').textContent.trim()==='Apps' && document.querySelector('#apps-btn').getAttribute('data-tooltip')!=='appsMenuTip'"),'stale Apps translations');
     assert(await teacher.ev('!window.__legacyStudioLoaded'),'cached app entry executed');
   });
-  await check('shared controls and annotations work without Studio and release their listeners', async () => {
+  await check('shared controls and annotations work without EEVL Scripts and release their listeners', async () => {
     const target = await json(`/json/new?${encodeURIComponent(`${base}/tests/browser/presenter-controls.html`)}`, {method:'PUT'});
     try {
       const page = await connect(target);
@@ -167,7 +167,7 @@ async function runChecks() {
     }
   });
   if (process.argv.includes('--only-apps')) return;
-  await check('Studio font uses shared TT menu with four symbolic sizes', async () => {
+  await check('EEVL Scripts font uses shared TT menu with four symbolic sizes', async () => {
     await teacher.cdp('Page.bringToFront');
     await teacher.ev("document.querySelector('#settings-btn').click();true");
     assert(await teacher.ev("(()=>{const a=document.querySelector('#settings-language-label'),b=document.querySelector('#settings-font-label'),g=document.querySelector('#font-field');return a.textContent==='Idioma'&&b.textContent==='Tamanho da fonte'&&getComputedStyle(g).borderTopWidth==='1px'&&g.getBoundingClientRect().top>document.querySelector('#language').getBoundingClientRect().bottom})()"),'settings sections not separated');
@@ -178,7 +178,7 @@ async function runChecks() {
     await teacher.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40,nativeVirtualKeyCode:40});
     await teacher.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});
     await teacher.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});
-    await wait(() => teacher.ev("document.documentElement.dataset.font==='large'"),'Studio large font');
+    await wait(() => teacher.ev("document.documentElement.dataset.font==='large'"),'EEVL Scripts large font');
     await teacher.ev("document.querySelector('#font-size-button').click();document.querySelector('.s-size-options:not([hidden]) [data-size-value=medium]').click();document.querySelector('#settings-btn').click();true");
   });
   const code = 't=0:0.1:1; plot(t,t.^2); disp(42)';
@@ -189,7 +189,7 @@ async function runChecks() {
   const host = await wait(() => teacher.ev('window.__presenterHost.snapshot()?.session && window.__presenterHost.snapshot()'), 'sessão do professor');
   const target = await wait(async () => (await json('/json/list')).find(t => t.type === 'page' && t.url.includes('presenter.html') && t.url.includes(host.session) && !t.url.includes('preview=1')), 'janela de projeção');
   const audience = await connect(target);
-  const annotationTarget = await json(`/json/new?${encodeURIComponent(`${base}/experiments/script-studio/presenter.html?session=${host.session}&preview=1`)}`, {method:'PUT'});
+  const annotationTarget = await json(`/json/new?${encodeURIComponent(`${base}/experiments/scripts/presenter.html?session=${host.session}&preview=1`)}`, {method:'PUT'});
   const projection = await connect(annotationTarget);
   let beforeText;
   await wait(() => audience.ev("window.__presenter?.snapshot().status === 'connected'"), 'audience connected');
@@ -305,7 +305,7 @@ async function runChecks() {
     await wait(() => teacher.ev("window.__presenterHost.snapshot().state.toolPrefs.ink==='#22c55e'"), 'cor da sessão');
   });
   await check('cliente de outra sessão não recebe conteúdo', async () => {
-    const isolatedTarget = await json(`/json/new?${encodeURIComponent(`${base}/experiments/script-studio/presenter.html?session=${'f'.repeat(32)}`)}`, {method:'PUT'});
+    const isolatedTarget = await json(`/json/new?${encodeURIComponent(`${base}/experiments/scripts/presenter.html?session=${'f'.repeat(32)}`)}`, {method:'PUT'});
     const isolated = await connect(isolatedTarget);
     await wait(() => isolated.ev('!!window.__presenter'), 'cliente isolado'); await sleep(600);
     const s = await isolated.ev('window.__presenter.snapshot()');
@@ -581,7 +581,7 @@ async function runChecks() {
     const prefs = await teacher.ev('window.__presenterHost.snapshot().state.toolPrefs');
     await teacher.ev('window.__reloadProbe=true;true');
     await teacher.cdp('Page.reload');
-    await wait(() => teacher.ev("!window.__reloadProbe && document.body?.dataset.ready==='1' && !!window.__presenterHost"),'reloaded Studio');
+    await wait(() => teacher.ev("!window.__reloadProbe && document.body?.dataset.ready==='1' && !!window.__presenterHost"),'reloaded EEVL Scripts');
     assert(await teacher.ev("!!document.querySelector('#presenter-btn svg') && !document.querySelector('#presenter-btn').textContent.trim() && document.querySelector('#presenter-btn').title==='Modo do apresentador'"),'presenter button icon');
     await teacher.ev("document.querySelector('#presenter-btn').click();true");
     assert(JSON.stringify(await teacher.ev('window.__presenterHost.snapshot().state.toolPrefs'))===JSON.stringify(prefs),'preferences lost on reload');

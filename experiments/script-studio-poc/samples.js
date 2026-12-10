@@ -1,5 +1,5 @@
 /**
- * EEVL Script Studio · fase 0 · Código "gerado" escrito à mão, imitando o que o tradutor
+ * EEVL Scripts · fase 0 · Código "gerado" escrito à mão, imitando o que o tradutor
  * produzirá (seção 5 de docs/SCRIPT-STUDIO.md). Strings: o conteúdo só é executado
  * dentro do Worker, por Blob URL.
  *

@@ -1,4 +1,4 @@
-// Sessão de arquivos de uma execução do Script Studio (lado do host/Worker; docs/SCRIPT-EXECUTION.md, "Arquivos da pasta").
+// Sessão de arquivos de uma execução do EEVL Scripts (lado do host/Worker; docs/SCRIPT-EXECUTION.md, "Arquivos da pasta").
 // Módulo ESM puro, sem DOM. O condutor cria uma sessão por execução a partir da configuração que a página manda em `run`
 // ({files, folder, problems}) e a entrega ao runtime pelos ganchos `readTextFile(nome)` / `writeTextFile(nome, texto)` de
 // `setSession`; as funções de dados (readmatrix, writematrix...) só chamam esses ganchos (runtime/io.js):

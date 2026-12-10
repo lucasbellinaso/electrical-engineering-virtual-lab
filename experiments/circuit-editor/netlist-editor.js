@@ -1,9 +1,9 @@
-// Text editor of the netlist panel. CodeMirror 6 (vendored in assets/vendor/codemirror/, same copy as the Script Studio but its own
-// small setup: line numbers, history, diagnostics gutter, no Studio code) mounted in a ShadowRoot (the page CSP `style-src 'self'`
+// Text editor of the netlist panel. CodeMirror 6 (vendored in assets/vendor/codemirror/, same copy as the EEVL Scripts but its own
+// small setup: line numbers, history, diagnostics gutter, no EEVL Scripts code) mounted in a ShadowRoot (the page CSP `style-src 'self'`
 // blocks the <style> that style-mod injects into the document; in a ShadowRoot it uses adoptedStyleSheets). If CodeMirror cannot
 // be loaded, a <textarea> with the same API is used (no gutter markers, diagnostics only in the list).
 // API: {kind, getText, setText(text,{preserve}), setReadOnly, setDiagnostics([{line,message}]), focus, hasFocus, goToLine, select, setLabel, destroy}
-import {matchLine, minimalChange} from './netlist-text-core.js?v=1.1.136';
+import {matchLine, minimalChange} from './netlist-text-core.js?v=1.1.183';
 
 const CM_URL = '../../assets/vendor/codemirror/index.js';
 

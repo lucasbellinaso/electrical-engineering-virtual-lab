@@ -1,0 +1,734 @@
+# Simulador rápido de sistemas chaveados (tipo PSIM/Simulink) — contrato de trabalho
+
+Estado: **experimental, em implementação** (branch `feat/fast-sim`). Este documento é o contrato
+entre o motor (`assets/js/fastsim/`), a ponte de scripts (`assets/js/script/exec/function-module.js`),
+o domínio do editor (`assets/js/editor/domains/fastsim*.js`) e o aplicativo (`experiments/fast-sim/`).
+Não substitui o EEVL Spice (`experiments/circuit-editor/`), que usa MNA completa e modelos de
+dispositivos; aqui os modelos são simplificados para velocidade, conforme o item 8 de
+[ANALOG-SPICE-PLAN.md](ANALOG-SPICE-PLAN.md) ("não impor MNA a diagramas causais").
+
+## 1. Ideia numérica
+
+- **Rede linear por partes (PWL).** Elementos físicos (elétricos, mecânicos rotacionais e térmicos)
+  são lineares; chaves e diodos são resistências `Ron`/`Roff` (mais fonte `Vf` em série quando
+  conduzem). Para cada combinação de estados das chaves (topologia) a rede é um sistema LTI
+  `dx/dt = A x + B u`, `y = C x + D u`, com `x = [i_L; v_C]` (ou análogos mecânico/térmico).
+- **Construção de A,B,C,D por topologia.** Indutores viram fontes de corrente de valor `x_k`,
+  capacitores viram fontes de tensão de valor `x_k`; resolve-se a rede resistiva por MNA densa
+  (`msolve` de `assets/js/core/matrix.js`) para cada coluna unitária de `[x; u]`, obtendo `v_L`
+  (→ `di/dt = L^{-1} v_L`, com matriz de indutâncias acopladas) e `i_C` (→ `dv/dt = C^{-1} i_C`),
+  além das saídas medidas (tensões entre nós, correntes de ramos, corrente em cada chave).
+- **Discretização exata (ZOH) em cache.** `Ad = e^{A h}`, `Bd = ∫ e^{A τ} dτ B` via `c2d` de
+  `assets/js/core/control.js`. O par `(Ad, Bd, C, D)` é guardado em um `Map` com chave igual à
+  string de estados das chaves. Em regime, um passo é só `x ← Ad x + Bd u` (explícito, estável
+  mesmo com `Roff` grande). Limite de cache configurável (padrão 4096 topologias, LRU).
+- **Diodos/comutação natural.** Após escolher a topologia pelos comandos, verifica-se a
+  consistência dos diodos **no início e no fim de cada passo** (corrente direta negativa em diodo conduzindo ou tensão direta positiva
+  acima de `Vf` em diodo bloqueado). Inconsistência → troca de estado e repetição do passo
+  (máx. `maxSwitchIter` = 8 iterações).
+- **Separação de dinâmicas (multitaxa).** Cada domínio físico forma uma rede separada (domínios
+  não se conectam diretamente no editor). Rede elétrica a cada `dt`; rede mecânica a cada
+  `mechDecimation·dt`; rede térmica a cada `thermalDecimation·dt`, com potência injetada média no
+  intervalo. Acoplamentos entre domínios (torque do motor, fonte de força contraeletromotriz,
+  perdas → fluxo térmico, temperatura → parâmetro; este último só nos passos térmicos, ver "Dependência da temperatura" na seção 8) são entradas `u` mantidas constantes no passo
+  da rede que as recebe (atraso de um passo do domínio mais lento; documentado como limitação).
+- **Blocos de sinal (causais).** Ordenação topológica; blocos com estado (integrador, FT contínua)
+  quebram laços algébricos; laço algébrico sem estado → erro explícito. FTs contínuas são
+  discretizadas exatamente com `dt` (ZOH na entrada); FTs discretas rodam no seu `Ts`.
+- **Comutação PWM.** Por padrão (`simulation.switchingEvents: false`) os instantes de comutação ficam quantizados em `dt` (o passo deve
+  ser ≪ período de chaveamento, p. ex. `dt = 1/(100·fsw)` ou menor). Com `switchingEvents: true` os blocos `pwm`/`compare` calculam o
+  instante exato do cruzamento dentro do passo e a rede divide o passo nesses instantes (seção 9, "Eventos de comutação"); o passo pode
+  então ser bem maior (ver desempenho e precisão na seção 10). Com `switchingEvents` os diodos e tiristores também têm o cruzamento por zero localizado e o passo dividido nele (seção 9).
+
+## 2. Unidades e analogias
+
+| Domínio | "Tensão" (esforço) | "Corrente" (fluxo) | R | C | L |
+|---|---|---|---|---|---|
+| elétrico | V | A | Ω | F | H |
+| mecânico rotacional | velocidade angular ω (rad/s) | torque (N·m) | 1/B (atrito viscoso B em N·m·s/rad) | inércia J (kg·m²) | 1/k (mola) |
+| térmico | temperatura (°C) | potência (W) | Rth (K/W) | Cth (J/K) | — |
+
+O nó de referência mecânico é a carcaça parada (ω = 0); o térmico é o nó de 0 °C, e a temperatura
+ambiente entra por fonte de "tensão" `Tamb`.
+
+## 3. Formato do modelo (`eevl-fastsim-model`, versão 1)
+
+```js
+{
+  format: 'eevl-fastsim-model', version: 1,
+  name: 'inversor-motor', title: {en, 'pt-BR', es}, description: {...},
+  constants:  { fsw: 10000 },                 // de compilação: só números (ou matrizes number[][])
+  parameters: { Vdc: { value: 600, unit: 'V', description: '...' } },  // por simulação, editáveis
+  states:     { S0: 'zeros(1,8)' },           // valores iniciais de estados de scripts (expressões)
+  scripts: {
+    init: '...',        // EEVL Scripts: roda antes da simulação; vê constants e parameters
+    functions: '...',   // funções chamadas pelos blocos de script durante a simulação
+    post: '...'         // roda após; vê workspace do init + sinais registrados (vetores coluna) + t
+  },
+  simulation: { tStop: 0.5, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000,
+                decimation: 10, maxSwitchIter: 8, cacheLimit: 4096,
+                switchingEvents: false, eventQuant: 1/64, eventCacheLimit: 8192,   // eventos: ver seção 9
+                autoDecimation: false },                                            // multitaxa automática: ver seção 9
+  diagram: <documento eevl-editor-document v4 do editor> ,   // layout interno + componentes + fios (mesmos tipos da seção 4; contagens de portas são parâmetros)
+  netlist: { components: [ {id, type, params, ports:{porta: 'nome-da-rede'}} ] },  // alternativa a `diagram` (ver abaixo)
+  external: { ports: [ {id, kind, domain, side, offset} ], symbol: {...} },  // layout externo
+  submodels: { <tipo>: <modelo eevl-fastsim-model> }          // netlist generalizada hierárquica
+}
+```
+
+- **Parâmetros de componentes** podem ser número ou **expressão** (string) no idioma do Script
+  EEVL Scripts, avaliada no workspace após o `init` (ex.: `'Vdc/2'`, `'Kp_id'`, `'[1 2; 3 4]'`). A ponte
+  acrescenta ao final do `init` atribuições geradas `fsp__<k> = <expr>;` e lê os valores do
+  workspace; nunca usa `eval`/`Function`.
+- **Submodelos (modelos dentro de modelos).** Um modelo completo tem: *constantes* (compilação), *parâmetros* (a cada simulação), script `init`,
+  *states*, netlist generalizada (`diagram`/`netlist` com instâncias de outros modelos), scripts `functions` (durante) e `post` (depois), layout
+  interno (`diagram`) e externo (`external`). Todo submodelo em `submodels: {<chave>: <modelo>}` tem esse mesmo formato.
+  - **Instância.** No `diagram`, o tipo é `sub.<chave>` (não `sub:<chave>`: o registro do editor só aceita `[A-Za-z0-9_.-]` em nomes de tipo);
+    num `netlist`, vale `type: '<chave>'` (ou `sub.<chave>`). `assets/js/fastsim/submodel.js` deriva o descritor do tipo e o registra dinamicamente no
+    pacote `fastsim-sub` (`createFastsimRegistry(submodels)`; `interface: true`, para conviver com o domínio `fastsim`): **portas** = componentes
+    `port` do diagrama interno (nome = `name`, tipo = `portKind`; `in` vira entrada `signal-in` da instância, `out` saída
+    `signal-out`); **lado** por `external.ports: [{id, side:'l'|'r'|'t'|'b', order}]`, senão entradas à esquerda, saídas à direita e portas físicas
+    alternando esquerda/direita; **tamanho** `H = max(40, 20·n+20)` (n = portas da maior lateral) e `W = max(80, 20·n_topo/base+20)`; título
+    `external.symbol.label` (senão `name`, senão a chave); **parâmetros** da instância = `parameters` do submodelo (texto, padrão = valor).
+  - **Achatamento** (`flattenModel`, recursivo, ciclos são erro): ids `<instância>/<filho>`; nomes de `probe` e sinais de sensores ganham o prefixo `<instância>/`
+    (no `post` pontos/barras viram `_`: `X1/vo` → `X1_vo`); `states` do filho viram `<instância>__<nome>`. Como o EEVL Scripts não tem estruturas nem
+    renomeação segura de variáveis, **cada instância tem um escopo de init próprio** (`flat.scopes`): o `init` do filho roda num workspace separado com suas
+    constantes e parâmetros injetados; parâmetro da instância que difere do padrão do submodelo é avaliado no workspace do **pai** (pode ser expressão em
+    constantes/parâmetros/variáveis do pai), e o padrão no do **filho**; expressões de parâmetros dos componentes do filho e de seus `states` são avaliadas no workspace do filho.
+    Filho não enxerga variáveis do pai que não tenham sido passadas por parâmetro. `functions` do filho entram uma vez por submodelo no texto final **com os nomes das
+    suas funções prefixados pela chave** (`ctrl` em `buck` vira `buck__ctrl`; a mesma chave em escopos distintos ganha `<chave>_<n>__`): o prefixo é aplicado no código-fonte
+    com o lexer do EEVL Scripts, que troca só tokens de identificador (definições, chamadas, `@nome`), nunca strings, comentários, números nem campos (`s.ctrl`), e o parâmetro
+    `fn` dos blocos `script` (e dos elementos não lineares `mode: 'fn'`) do submodelo é reescrito junto; assim dois submodelos podem definir `ctrl` sem conflito (o do modelo raiz
+    não é renomeado; colisão com um nome já prefixado ainda é erro). Funções do pai não são vistas por nome dentro do filho se este define uma de mesmo nome (a do filho vence);
+    uma função do pai que o filho **não** redefine continua acessível (o módulo é um só). Limitação: nomes de função escritos em strings (`feval('ctrl', …)`) não são reescritos.
+    **Bibliotecas aninhadas:** `submodels` dentro de um submodelo valem para as instâncias dele e de seus descendentes; o tipo de uma instância é buscado primeiro na biblioteca do próprio
+    submodelo que contém a instância, depois na do pai, e assim até a do modelo raiz (o primeiro que define o nome vence; o mesmo nome pode existir em escopos distintos). Ciclos
+    (direto, indireto ou via biblioteca aninhada) são erro com o caminho (`submodelos em ciclo: a > b > a`; a detecção é por definição, não por nome). O `post` de cada instância roda após o do pai, no workspace dela, vendo só os sinais
+    `<instância>/…` (sem o prefixo) e `t`; ids de figura iguais entre `post`s se sobrescrevem. Limitações: a edição gráfica de submodelos aninhados (abrir/criar a partir da seleção dentro de um submodelo que
+    tem `submodels`) ainda usa só a biblioteca do modelo raiz no editor (a simulação e `reconcileModel` respeitam o escopo); o padrão de um parâmetro só se propaga para instâncias existentes se a instância não o tiver sobrescrito (instâncias de
+    diagrama guardam o texto do padrão e, enquanto igual a ele, valem como "não sobrescrito").
+  - **GUI** (aba Modelo › Submodelos): criar vazio, criar a partir da seleção (move os componentes, cria um `port_*` por rede que cruza a fronteira e liga a
+    instância refazendo os fios em L; constantes/parâmetros do pai usados nas expressões viram parâmetros do submodelo repassados pela instância; a
+    conectividade achatada antes/depois é comparada e a operação é cancelada se mudar — `extractSubmodel` + `sameConnectivity`), abrir (duplo clique na instância),
+    renomear, excluir (só se sem uso). Dentro de um submodelo há trilha (Modelo › Sub), tabelas, scripts e o editor de layout externo (lado/ordem das portas e
+    título); voltar salva e reconcilia as instâncias (`reconcileModel`). A trilha fica oculta no modelo raiz. Simular só no modelo raiz.
+- **Sinais:** valores `Float64Array` com largura (`width`) ≥ 1; tipo `dtype` ∈
+  `real | bool | int | complex`. bool/int são números (0/1; inteiros) guardados em `Float64Array`; **complexo é intercalado `[re, im]`**
+  e `width` conta elementos complexos (o vetor tem comprimento `2·width`). O `dtype` é inferido na compilação junto com a largura
+  (`BLOCKS[t].types(params, inT)`; padrão `real`): `compare`, `not`, `pwm` → bool; `quantizer` com `dtype: 'int'` → int; `sum`/`product`
+  só de int/bool → int; `real2complex` → complex; `gain`/`sum`/`product`/`divide`/`mux`/`demux`/`zoh`/`delay`/`script`/`tf`/`dtf`/`integrator`/`saturation` propagam complexo (semântica em "Blocos complexos", seção 9); `datatype`
+  converte. Conversões implícitas real ↔ bool/int são livres (bool é 0/1). **Erros de compilação:** sinal complexo em bloco que não o aceita
+  (p. ex. `compare`, `deadzone`, `relay`, fontes/chaves físicas) e sinal bool em entrada que exige número (`complex2real`, `abs_angle`);
+  real/int em porta complexa converte (im = 0). **Registro:** sinal complexo vira duas séries `nome.re` e `nome.im` (no `post`:
+  `nome_re`, `nome_im`); bool/int/real viram uma série `nome`. Nenhum campo novo é obrigatório no modelo (compatível com arquivos antigos).
+
+- **Forma textual.** O mesmo modelo pode ser escrito/lido como texto (`model … end`, front-end sem mudanças no motor): ver [FAST-SIM-TEXT.md](FAST-SIM-TEXT.md) (`assets/js/fastsim/text-model.js`, aba Texto da página).
+
+## 4. Biblioteca de componentes (tipos do domínio `fastsim`)
+
+Portas: `e` = elétrica (`kind:'electrical', domain:'electrical'`), `m` = mecânica
+(`kind:'electrical', domain:'mechanical'`), `th` = térmica (`kind:'electrical', domain:'thermal'`),
+`in`/`out` = sinal (`signal-in`/`signal-out`, `domain:'signal'`).
+
+**Contagens de portas são parâmetros.** (Também `logic`/`minmax` com `n`, `selector` com `mode` e `mathfn` com `fn`: ver a tabela abaixo.) `sum` (`signs`: uma entrada por sinal), `product`, `mux` e `demux` (`n`) e `script` (`nin`, `nout`) têm uma única entrada
+na paleta; o descritor do editor declara `ports` como função dos parâmetros (mecanismo genérico do editor, ver `docs/VISUAL-EDITOR.md`, "Portas dependentes de
+parâmetros"), de modo que mudar o parâmetro no inspetor acrescenta ou remove portas (ids `u1..un`, `y1..ym`; o bloco cresce com as portas, no máximo 16 de cada lado)
+e os fios nas portas removidas são apagados no mesmo passo de desfazer. Os tipos antigos de cada contagem (`sum3`, `sum4`, `mux3`, `mux4`, `mux6`, `demux3`, `demux4`,
+`demux6`, `script1`, `script3`, `script4`, `script6`) continuam abrindo: são *aliases* ocultos do pacote (`FASTSIM_ALIASES`) que `fromJSON` migra para o tipo base com
+`n` / `nin` / `nout` (os ids de porta não mudam, então os fios valem). Arquivos salvos antes de existirem esses parâmetros recebem o padrão (`n = 2`, `nin = nout = 2`, que
+era o que `mux`, `demux` e `script` desenhavam). A conexão de submodelo é um só tipo do editor, `port` ("Conexão de submodelo"), com o parâmetro `portKind` (`e` elétrica, `m` mecânica rotacional, `th` térmica, `in` sinal de entrada, `out` sinal de saída), que define o pino (`p`, `y` para `in`, `u` para `out`). Os tipos antigos `port_e`, `port_m`, `port_th`, `port_in` e `port_out` abrem como `port` + `portKind` (aliases do pacote). Na paleta, `label` aparece como "Ligação remota".
+
+| Tipo | Portas | Parâmetros |
+|---|---|---|
+| `ground` | e: `p` | — |
+| `resistor` | e: `p`,`n` | `R` |
+| `inductor` | e: `p`,`n` | `L`, `i0`, `rpar` (resistência em paralelo; 0 = nenhuma; necessária para indutores em série/corte de indutores) |
+| `capacitor` | e: `p`,`n` | `C`, `v0` |
+| `vdc` | e: `p`,`n` | `V` |
+| `vsine` | e: `p`,`n` | `Vpk`, `f`, `phase` (graus), `offset` |
+| `vsine3` | e: `a`,`b`,`c`,`n` | `Vll` (rms linha), `f`, `phase` |
+| `idc` | e: `p`,`n` | `I` |
+| `vcontrolled` | e: `p`,`n`; in: `u` | `gain`; `symbolStyle` (`pin` \| `name`), `signal` — com `name` não há pino `u`: o sinal é o rótulo ou medidor nomeado escrito acima do losango, depois do ganho quando não é 1 (desenho compartilhado com o EEVL Spice) |
+| `icontrolled` | e: `p`,`n`; in: `u` | `gain` (corrente `gain·u` de `p` para `n` por dentro); `symbolStyle`, `signal` como em `vcontrolled` |
+| `switch` | e: `p`,`n`; in: `g` | `Ron`, `Roff` |
+| `diode` | e: `a`,`k` | `Ron`, `Roff`, `Vf` |
+| `igbt` | e: `c`,`e`; in: `g`; th: `j` (opcional) | `Ron`, `Roff`, `Vce0`, `rce`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j` (0 = sem capacitância de junção), `Tj0`; opcionais (padrão 0 = sem efeito): `alphaR` (1/K), `kVce0`, `kVf` (V/K), `alphaE` (1/K), `Tref` (°C, 25) — dependência da temperatura de junção, seção 8 |
+| `vgnd` | e: `p` | `V` (fonte CC entre `p` e o terra) |
+| `cinductor` | e: `a1`,`b1`,`a2`,`b2` | `L1`, `L2`, `k` (\|k\| < 1), `i1`, `i2`, `rpar` (indutores acoplados; mútua `M = k√(L1 L2)`; difere do SPICE, que liga dois indutores por `partner`) |
+| `transformer` | e: `p1`,`p2`,`s1`,`s2` | `lm`, `n1`,`n2`, `r1`,`r2`, `ll1`,`ll2`, `rpar`, `ideal` (`auto`\|`true`\|`false`; ver "Transformadores" na seção 8) |
+| `transformer3`…`transformer6` | e: `w1a`,`w1b`…`w6a`,`w6b` | `lm`, `rpar`, `ideal`, `n1..nN`, `r1..rN`, `ll1..llN` |
+| `nl_resistor` | e: `p`,`n` | `mode` (`table`\|`fn`), `v`, `i` (tabela (v, i)), `fn`, `range`, `n` (função amostrada), `gmin` (S) — ver "Elementos não lineares" na seção 8 |
+| `diode_curve` | e: `a`,`k` | `Is`, `n`, `Vt`, `range`, `segments`, `gmin` (Shockley amostrado em PWL) |
+| `sat_inductor` | e: `p`,`n` | `mode` (`simple`\|`table`\|`fn`), `Lunsat`, `Lsat`, `Isat`; `i`, `lambda` (tabela (i, λ)); `fn`, `range`, `n`; `i0`, `rpar` |
+| `nl_capacitor` | e: `p`,`n` | `mode` (`table`\|`fn`), `v`, `q` (tabela (v, q)), `fn`, `range`, `n`, `v0`, `rser` |
+| `voltmeter` | e: `p`,`n`; out: `v` (com `grounded=1`: e: `p`; out: `v`) | `grounded` (0: V(p)−V(n); 1: V(p), sem a porta `n`); desenho: `name`, `symbolStyle`, `signHeight`, `signGap`, `output`, ignorados pelo motor |
+
+No editor é o mesmo componente, `voltmeter`, com `symbolStyle` (círculo em relação à terra, círculo diferencial, amplificador, nome, sinais)
+(ver [SHARED-COMPONENTS.md](SHARED-COMPONENTS.md#voltímetro-compartilhado-implementado)): `normalizeComponent` o entrega ao
+motor como `voltmeter` com `grounded=1` (em relação à terra: `circle`, `name`) ou sem ele (diferencial: `differential`, `amplifier`, `signs`).
+A saída `v` do `circle` e do `differential` é opcional (`output`, padrão desligado; o `amplifier` tem sempre saída) e é um **sinal** (no EEVL Spice a
+saída é uma tensão de nó); sem saída a leitura continua registrada como `<id>`. Os tipos `name` e `signs` não têm pino de sinal: agem
+como rótulo remoto. A leitura é registrada com o `name` e publicada sob ele: todo rótulo (`label`) com esse nome recebe o sinal
+(`toNetlist` dá à rede desses rótulos o nome do medidor; `attachNamedMeters` em `model.js`). No texto a rede tem o próprio nome
+(`VM1 = voltmeter(p=n2, v=vmid, grounded=1, name='vmid', symbolStyle='name')`, `u=vmid` no consumidor; numa netlist o `v=` pode ser omitido) e o
+diagrama gerado do texto põe nos consumidores rótulos com esse nome. São erro, comparando nomes sem distinguir maiúsculas/minúsculas
+(como o Inspetor): dois voltímetros com o mesmo nome; nome igual ao id de um componente; rótulo ou rede cujo nome difere do sinal só em
+maiúsculas; o nome num rótulo de rede física ou de rede que já tem produtor de sinal; `v` de um medidor com nome ligado a outra rede.
+No texto, um `circle` com saída ligada e nada em `v` grava `output=1`, para que a ida e volta texto → diagrama preserve o pino. Não há
+tipo `vprobe` (nem no editor, nem no motor, nem no texto).
+| `ammeter` | e: `p`,`n`; out: `i` (opcional: livre = sem saída) | apresentação: `symbolStyle` (`circle`, `arrow`, `hall`), `name` (`arrow`, `hall`), `output=1` (círculo com saída e nada em `i`). Amperímetro compartilhado com o EEVL Spice ([SHARED-COMPONENTS.md](SHARED-COMPONENTS.md#amperímetro-compartilhado-implementado)): `i` é um sinal (a corrente de `p` para `n`, em A); `arrow` publica o sinal sob o nome (rótulo automático, sem pino); `hall` tem sempre o pino e, com nome, a rede do pino recebe o nome. No editor, o círculo só tem o pino `i` com `output` ligado. |
+| `mosfet` | e: `d`,`s`; in: `g`; th: `j` (opcional) | `Ron`, `Roff`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j`, `Tj0` (como o `igbt`, com `Vce0 = 0` e `rce = Ron`; mesmos `alphaR`, `kVce0`, `kVf`, `alphaE`, `Tref`) |
+| `thyristor` | e: `a`,`k`; in: `g` | `Ron`, `Roff`, `Vf`, `Ih` (corrente de manutenção) |
+| `dc_machine` | e: `a`,`b`; m: `shaft` | `Ra`, `La`, `k` (V·s/rad = N·m/A), `J`, `B`, `w0` |
+| `pmsm` | e: `a`,`b`,`c`; m: `shaft`; out: `theta` (opcional) | `Rs`, `Ls`, `lambda` (Wb), `p`, `theta0` (°), `J`, `B`, `w0`; opcionais (padrão 0): `Ld`, `Lq` (H; 0 = `Ls`, saliência quando diferem), `Rc` (Ω, perdas no ferro; sinal `<id>.Pfe`) |
+| `induction_motor` | e: `a`,`b`,`c`; m: `shaft` | `Rs`, `Rr`, `Ls` (dispersão), `Lr` (dispersão), `Lm`, `p` (pares de polos), `J`, `B`; opcional `Rc` (Ω, perdas no ferro, 0 = nenhuma; sinal `<id>.Pfe`; aceito pelo simulador e pelo netlist/texto, ainda fora do inspetor do editor) |
+| `mech_ground` | m: `p` | — |
+| `inertia` | m: `p` | `J`, `w0` |
+| `friction` | m: `p`,`n` | `B` |
+| `torque_source` | m: `p`,`n`; in: `u` | `gain` |
+| `speed_sensor` | m: `p`; out: `w` | — |
+| `torque_sensor` | m: `p`,`n`; out: `T` | — |
+| `thermal_ground` | th: `p` | — |
+| `ambient` | th: `p` | `T` (°C) |
+| `thermal_resistor` | th: `p`,`n` | `R` |
+| `thermal_capacitor` | th: `p` | `C`, `T0` |
+| `heat_source` | th: `p`,`n`; in: `u` | `gain` (W; injeta P = gain·u em `p`, retorno por `n`) |
+| `heatsink` | th: `p` | `Rth`, `Cth`, `Tamb` |
+| `temp_sensor` | th: `p`; out: `T` | — |
+| `constant` | out: `y` | `value` (escalar/vetor) |
+| `step` | out: `y` | `t0`, `before`, `after` |
+| `sine` | out: `y` | `amp`, `f`, `phase`, `offset` |
+| `ramp` | out: `y` | `slope`, `t0` |
+| `carrier` | out: `y` | `f`, `min`, `max`, `phase` (triangular) |
+| `gain` | in: `u`; out: `y` | `K` (escalar ou matriz) |
+| `sum` | in: `u1..un`; out: `y` | `signs` (ex. `'+-'`; uma entrada por sinal, 1 a 16) |
+| `product` | in: `u1..un`; out: `y` | `n` (entradas, 2 a 16, padrão 2): `y = u1·u2·…·un`, por elemento, complexos multiplicam como complexos |
+| `divide` | in: `n`, `d`; out: `y` | `zero` (`error`\|`clamp`\|`zero`, padrão `error`), `eps` (padrão `1e-9`; só usado com `clamp`): `y = n/d` por elemento, broadcast escalar, complexo como complexo; política de denominador nulo na subseção "Divisão e tabela 1-D" |
+| `lut` | in: `u`; out: `y` | `xtab` (abscissas, estritamente crescentes, ≥ 2), `ytab` (valores, mesmo comprimento), `method` (`linear`\|`nearest`\|`previous`, padrão `linear`), `extrapolation` (`clamp`\|`linear`\|`error`, padrão `clamp`): tabela 1-D `y = f(u)` por elemento |
+| `tf` | in: `u`; out: `y` | `num`, `den` |
+| `dtf` | in: `u`; out: `y` | `num`, `den`, `Ts` |
+| `ss` | in: `u` (largura m); out: `y` (largura p) | `A` (n×n), `B` (n×m), `C` (p×n), `D` (p×m), `x0` (n) — expressões do EEVL Scripts, ex. `[0 1; -100 -2]`. Contínuo `x' = Ax+Bu`, `y = Cx+Du`, ZOH exato com o `dt` da simulação (`c2d`); feedthrough se `D ≠ 0`; saída extrapolada para `pwm`/`compare` como `tf`. Complexo: matrizes reais ⇒ `re` e `im` independentes. |
+| `dss` | in: `u`; out: `y` | mesmos de `ss` + `Ts`: `x[k+1] = Ax[k]+Bu[k]`, `y[k] = Cx[k]+Du[k]` nos passos múltiplos de `Ts` (saída mantida entre amostras). |
+| `integrator` | in: `u`; out: `y` | `x0`, `lower`, `upper` (complexo: `lower`/`upper` limitam o módulo), `method`: `tustin` (padrão), `predictive` ou `euler` |
+| `saturation` | in: `u`; out: `y` | `lower`, `upper` (escalares ou vetores da largura do sinal; exige `lower < upper`, erro ao iniciar a simulação; entrada complexa: limita o módulo e preserva o ângulo) |
+| `dynamic_saturation` | in: `u`, `up`, `lo`; out: `y` | — (`y = min(max(u, lo), up)`; larguras por broadcast; se `lo > up` vale `up`) |
+| `rate_limiter` | in: `u`; out: `y` | `rising`, `falling` (unid./s; `falling` negativo como no Simulink, positivo vale como −\|falling\|), `y0` — `y_k = y_{k-1} + clamp(u_k − y_{k-1}, falling·dt, rising·dt)`, `y_0 = y0`; por elemento |
+| `deadzone` | in: `u`; out: `y` | `start`, `end` — `y = 0` em [start, end], `u − end` acima, `u − start` abaixo (`start <= end`) |
+| `relay` | in: `u`; out: `y` | `on`, `off`, `yon`, `yoff`, `y0` — histerese: liga em `u >= on`, desliga em `u <= off`, mantém entre os limiares (`off <= on`; `y0` escolhe o estado inicial) |
+| `backlash` | in: `u`; out: `y` | `width`, `y0` — folga: `y = u − w/2` se `u > y + w/2`, `y = u + w/2` se `u < y − w/2`, senão mantém |
+| `quantizer` | in: `u`; out: `y` | `q`; `dtype: 'int'` (só netlist) emite o nível inteiro `round(u/q)` em vez de `q·round(u/q)` |
+| `zoh` | in: `u`; out: `y` | `Ts` |
+| `delay` | in: `u`; out: `y` | `Ts`, `x0` (atraso unitário discreto) |
+| `compare` | in: `a`,`b`; out: `y` (bool) | `op` (`>`,`<`,`>=`,`<=`) |
+| `not` | in: `u`; out: `y` | — |
+| `pwm` | in: `m`, `c`; out: `g`, `gn` | `deadTime` (s) — `g = m > c`, `gn` complementar com tempo morto |
+| `datatype` | in: `u`; out: `y` | `to` (`bool` ≠0, `int`, `real`, `complex`), `round` (`round`\|`floor`\|`ceil`\|`trunc`, para `int`) |
+| `real2complex` | in: `re`, `im`; out: `z` | — (`z = re + j·im`, broadcast de larguras) |
+| `complex2real` | in: `z`; out: `re`, `im` | — |
+| `abs_angle` | in: `z`; out: `abs`, `ang` | — (`|z|` e `atan2(im, re)` em rad) |
+| `mux` | in: `u1..un`; out: `y` | `n` (1 a 16, padrão 2) |
+| `demux` | in: `u`; out: `y1..yn` | `n` (1 a 16, padrão 2) |
+| `selector` | in: `u` (e `idx` se `mode: 'port'`); out: `y` | `indices` (base 1 como no MATLAB; vetor ou expressão: `[1 3]`, `2:4`), `mode` (`fixed` \| `port`) — `y = u(indices)`, qualquer dtype (complexo incluso). `fixed`: índice não inteiro ou fora de 1..largura(u) = erro de compilação. `port`: `idx` dá os índices em tempo de execução (largura de `y` = largura de `idx`); arredonda, limita a [1, largura(u)] e emite um único aviso (`aviso:` no log) |
+| `logic` | in: `u1..un`; out: `y` (bool) | `n` (1 a 16, padrão 2), `op` (`and` \| `or` \| `xor` (paridade ímpar) \| `nand` \| `nor`) — elemento a elemento, broadcast escalar; entrada ≠ 0 é verdadeira; complexo = erro |
+| `minmax` | in: `u1..un`; out: `y` | `n` (1 a 16, padrão 2), `op` (`min` \| `max`) — `n ≥ 2`: elemento a elemento com broadcast; `n = 1`: reduz os elementos do vetor a um escalar; só real/int/bool (complexo = erro de compilação); dtype = tipo comum |
+| `mathfn` | in: `u` (e `v` se `fn` = `atan2`/`mod`); out: `y` | `fn`: `abs sqrt exp log sin cos tan atan sign floor ceil round square reciprocal conj atan2 mod` (`round` = meio para longe de zero; `mod` com o sinal de `v`, `mod(u,0) = u`; `sqrt`/`log` de real negativo dão NaN). Complexo: `abs` → real; `conj exp log sqrt` (ramo principal) `square reciprocal` → complexo; as demais = erro de compilação. `floor ceil round sign abs square conj` de int/bool → int |
+| `sigswitch` | in: `u1`, `ctrl`, `u3`; out: `y` | `criterion` (`>=` \| `>` \| `~=0`), `threshold` — `y = u1` se `criterion(ctrl)` senão `u3`; larguras por broadcast escalar; dtype = tipo comum de `u1` e `u3` (complexo aceito nelas, não em `ctrl`) |
+| `abc2dq` | in: `abc`, `theta`; out: `dq` | — (transformação de Park invariante em amplitude) |
+| `dq2abc` | in: `dq`, `theta`; out: `abc` | — |
+| `script` | in: `u1..un`; out: `y1..ym` | `fn` (nome), `nin`, `nout` (1 a 16; padrão 2 e 2 no editor), `Ts` (0 = cada passo), `state` (nome em `states`; opcional), `args` (expressões separadas por vírgula; opcional), `withTime` (padrão 1) |
+| `probe` | in: `u` | `name` (registra o sinal para o `post` e gráficos) |
+| `label` (rótulo único; `net_label`, `netlabel`, `th_label`, `goto` e `from` antigos abrem como `label`, com a porta `u`/`y` virando `p`) | `any` (curinga) | `name` — rótulo de rede do editor (`netLabel`): mesmo nome = mesma rede, sem fio, para qualquer tipo de porta (elétrica, mecânica, térmica, sinal). O pino `any` assume o tipo da rede e não conta nas regras de tipo, domínio e driver. O editor recusa o fio ou o nome que ligaria tipos diferentes ou dois drivers de sinal (X vermelho com o motivo ao arrastar o fio). Só nomeiam redes: são removidos do netlist de simulação. |
+| `port` | e/m/th/in/out conforme `portKind` | `name`, `portKind` (porta externa de submodelo) |
+
+**Bloco de script:** chama a função `fn` do `scripts.functions` como
+`[y1, ..., ym] = fn(u1, ..., un, t, args...)`. Cada instância de bloco tem seu **próprio contexto de execução** do EEVL Scripts: variáveis
+`persistent`/`static` (SCRIPT-STUDIO.md 6.1) guardam o estado **por bloco** (dois blocos com a mesma função não compartilham), e cada simulação começa do zero.
+`args` é uma lista de expressões (vírgulas de nível superior) avaliadas no workspace do `init` (do escopo do bloco) e passadas **depois** dos sinais e de `t`
+(ex.: `args='K, 3'` -> `fn(u1, u2, t, K, 3)`); serve para entregar ganhos, já que a função não enxerga o workspace. `t` é opcional: entra se o número de
+entradas declarado pela função o comporta (`nin_declarado - n - |args| >= 1`); com `varargin` vale `withTime` (padrão 1; `0` omite `t`); declarar menos entradas que o necessário é erro.
+**Compatibilidade:** com `state` preenchido vale a forma antiga `[y1..ym, S] = fn(u1..un, t, S, args...)` (`t` e `S` sempre passados; `S` é vetor real do bloco, iniciado por `states[state]`).
+Os argumentos são vetores coluna reais (`width` da porta); **argumento complexo** chega como valor complexo do runtime (escalar ou vetor
+coluna complexo, via `toRuntime({re, im})`) e **saída complexa** (detectada na chamada de sondagem) volta como `{re, im}` e vira sinal
+`complex` (uma função que devolve real onde se esperava complexo é aceita com im = 0; o contrário é erro).
+
+### Equivalentes dos blocos dinâmicos do EEVL Spice
+
+`math_integrator` (1/s) corresponde a `integrator`, com a saída inicial `y0` do Spice equivalente a `x0` (y(0) = x0); `math_derivative` (s/(1+s/ωf), ωf = 2π·ff) e
+`math_transfer_function` (`num`/`den`) correspondem a `tf` com os mesmos coeficientes (derivador: `num = [1 0]`,
+`den = [1/ωf 1]`). A correspondência é de conceito: o Fast Sim discretiza com passo fixo e o Spice integra a rede de
+estados com regra trapezoidal. `tests/editor-laplace-blocks.test.mjs` aplica a rampa u = t aos dois e compara com a
+resposta analítica (ff = 1 kHz, dt = 1 µs): derivador, y = 1 − e^(−ωf·t), erro < 5e-3 no Fast
+Sim (`tf` discretizado por ZOH, erro ≈ ωf·dt/2) e < 1e-5 no Spice; integrador, t²/2, erro < 1e-8 nos dois. Com seno de
+1 kHz e y0 = x0 = 0,3 V, os dois seguem y0 + (1 − cos ωt)/ω com erro < 1e-6 (mesmo teste). A correspondência de parâmetros é
+documental (não há conversão automática entre os dois aplicativos).
+
+O bloco **Delay** do Spice (`math_delay`, aproximação racional de e^{-sT}: `lag1` = 1/(1 + sT/ln 2), `pade1`, `pade2`)
+corresponde a `tf` com o `num`/`den` de `blockTransfer` (`tests/editor-delay-block.test.mjs`: degrau, erro ≤ 2,9e-13
+contra a solução fechada, porque o ZOH é exato para degraus). **Não** corresponde ao `delay` do Fast Sim, que é um atraso
+discreto de uma amostra `Ts`.
+
+### Latch e Flip-flop (proposta)
+
+**Pendente.** Os blocos **Latch** (`logic_latch`: SR, D) e **Flip-flop** (`logic_flipflop`: D, JK, T; borda de subida ou
+descida; PRE/CLR assíncronos ativos em nível baixo) existem só no EEVL Spice, como aproximação analógica (portas
+suavizadas e Delay `lag1` num `.subckt` gerado; [SHARED-COMPONENTS.md 3.3](SHARED-COMPONENTS.md#latch-e-flip-flop-eevl-spice)).
+`tests/fastsim-components.test.mjs` os lista como pendentes. Nenhum bloco atual do Fast Sim os cobre: `relay` tem
+histerese sobre um sinal contínuo, `delay` atrasa uma amostra e `logic`/`not`/`compare` não guardam estado.
+
+Proposta (não implementada): dois tipos do domínio `fastsim`, `latch` e `flipflop`, com os mesmos parâmetros de forma do
+Spice (`kind`, `edge`, `preset`, `clear`, `q0`, `qn`) e as mesmas portas e ids (`s r | d en`, `d clk | j clk k | t clk`,
+`pre`, `clr`, `q`, `qn`), para que o descritor e o símbolo (`sequentialSymbol` de `block-symbols.js`) sejam
+compartilhados; `high`/`low`/`vth`/`vs`/`tpd` não se aplicam (saídas booleanas; entrada ≠ 0 é verdadeira, como em
+`logic`).
+
+- Estado discreto por bloco (`q`), inicializado por `q0`, atualizado uma vez por passo depois das entradas, como os
+  blocos discretos atuais; a saída do passo k é o estado no fim do passo k − 1 (sem laço algébrico em realimentações,
+  como `delay`/`zoh`).
+- Latch: SR, `q = s ? 1 : r ? 0 : q`, com S = R = 1 → `q = qn = 0` (o mesmo caso proibido do NOR do Spice; documentar);
+  D, `q = en ? d : q`.
+- Flip-flop: detecção de borda comparando `clk` com o valor do passo anterior (subida: 0 → 1; descida: 1 → 0); na borda,
+  `q⁺ = d`, `j·q̄ + k̄·q` ou `t ⊕ q`. PRE/CLR assíncronos avaliados antes da borda: PRE = 0 → 1, CLR = 0 → 0,
+  PRE = CLR = 0 → `q = qn = 1` (convenção 74x74, sem precedência).
+- Sem tpd: a transição aparece no passo seguinte ao evento (atraso de um `dt`); setup/hold e metaestabilidade não são
+  modelados. Vetores elemento a elemento como em `logic`; complexo é erro.
+- Testes a criar: tabelas de transição de cada tipo, bordas nas duas polaridades, prioridade de PRE/CLR e comparação de
+  sequência de estados (não de instantes analógicos) com os exemplos do Spice.
+
+### Divisão e tabela 1-D (`divide`, `lut`)
+
+**`divide`** (`BLOCKS.divide` em `assets/js/fastsim/blocks.js`): `y = n / d`, elemento a elemento, com broadcast escalar (largura 1 contra largura k, como `product`).
+- *Complexo:* `(a+jb)/(c+jd) = ((ac+bd) + j(bc−ad)) / (c²+d²)`; reais misturados entram com parte imaginária nula. Saída complexa se alguma entrada for complexa.
+- *Inteiros e booleanos:* a saída é **real** (divisão real, sem truncamento: `7/2 = 3,5`). Para divisão inteira, use `quantizer` ou `datatype` depois.
+- *Política de denominador nulo (`zero`), explícita e validada:*
+  - `error` (padrão): denominador exatamente zero lança erro de simulação com o id do bloco, o elemento e o instante. No passo seco de inicialização não lança (usa 0); o erro aparece no primeiro passo real em que o denominador for nulo.
+  - `clamp`: denominadores com `|d| < eps` são trocados por `d' = +eps` se `d ≥ 0` e `−eps` se `d < 0` (o zero vira `+eps`). `eps` deve ser finito e > 0 (erro de construção caso contrário). Complexo: `d' = d·eps/|d|` se `0 < |d| < eps` (preserva a fase) e `d' = eps + 0j` se `d = 0`; exige `eps² > 0`.
+  - `zero`: `y = 0` onde `d = 0` (complexo: `|d| = 0`). Denominadores pequenos e não nulos são divididos normalmente.
+- *Hipótese:* a política é do bloco, não do símbolo (SHARED-COMPONENTS.md, 3.2). O símbolo mostra `N`, `D` e `÷`.
+- *Limite:* `clamp` e `zero` não tratam `NaN` no denominador (propaga `NaN`).
+
+**`lut`** (`BLOCKS.lut`): `y = f(u)` por elemento, `f` definida pela tabela `(xtab, ytab)`. Os nomes dos parâmetros não são `x`/`y` porque a forma textual (`text-model.js`) rejeita um parâmetro e uma porta com o mesmo nome (a porta de saída é `y`, como em todos os blocos de sinal).
+- *Validação na construção:* `xtab` e `ytab` são vetores (linha ou coluna; matriz com mais de uma linha e uma coluna é erro), com ≥ 2 pontos, mesmo comprimento e `xtab` estritamente crescente e finito. A validação reutiliza `interp1` de `assets/js/core/numeric.js`, chamado uma vez na construção (`interp1` valida o vetor inteiro a cada chamada e não tem os métodos e a extrapolação abaixo; por isso o avaliador por amostra é próprio do bloco).
+- *Método (`method`)* para `u` em `[x₁, xₙ]`, com `x_k ≤ u ≤ x_{k+1}` localizado por busca binária (O(log n) por amostra):
+  - `linear`: `y = y_k + (u − x_k)(y_{k+1} − y_k)/(x_{k+1} − x_k)`; nos nós, o valor do nó.
+  - `nearest`: `y_k` se `u − x_k < x_{k+1} − u`, senão `y_{k+1}` (empate → ponto superior).
+  - `previous` (degrau à esquerda): `y_k` (em `u = x_n`, `y_n`).
+- *Extrapolação (`extrapolation`)* para `u < x₁` ou `u > xₙ`:
+  - `clamp`: valor do extremo (`y₁` ou `yₙ`);
+  - `linear`: prolonga o primeiro (`u < x₁`) ou o último segmento por interpolação linear, qualquer que seja `method`;
+  - `error`: erro de simulação com o id do bloco e o valor de `u` (no passo seco não lança).
+- *Entrada:* `NaN` produz `NaN`. Entrada complexa é erro de compilação (use `complex2real` ou `abs_angle`); a saída é sempre real e tem a largura da entrada.
+- *Limites:* 1-D apenas (tabela 2-D fica para depois); tabelas dependentes de outro sinal ou de tempo não são suportadas; sem interpolação cúbica ou por spline; a tabela é fixa durante a simulação (os parâmetros são avaliados antes do passo 0).
+
+## 5. APIs dos módulos
+
+`assets/js/fastsim/network.js`
+- `createNetwork({domain, nodes:[name], elements:[...]})` — elemento:
+  `{id, kind:'R'|'L'|'C'|'V'|'I'|'SW'|'D', a, b, value, ...}`; `SW`: `{ron, roff}`; `D`: `{ron, roff, vf}`;
+  `L`: `{value, i0}` (indutâncias mútuas: `{kind:'M', l1, l2, value}`); `C`: `{value, v0}`;
+  `V`/`I`: `{input: k}` (índice em `u`). Medições: `addProbe({id, type:'v', a, b})`,
+  `addProbe({id, type:'i', element})`.
+- Retorna `{nx, nu, ny, x0(), switchIds, diodeIds, stateNames, inputNames, outputNames,
+  stepper(dt, {cacheLimit, maxSwitchIter, tauQuant, eventCacheLimit})}`.
+- `stepper.step(x, u, switchStates:Uint8Array, out?:Float64Array)` → atualiza `x` in place,
+  ajusta diodos (em `stepper.diodeStates`), escreve `y` (saídas no fim do passo) em `out`; retorna
+  `{iterations, topologyKey}`. `stepper.output(x, u, out)`; `stepper.stats()` →
+  `{topologies, cacheHits, cacheMisses, buildMs, subSteps, tauCacheSize, tauHits, tauMisses, diodeSplits, ...}`. Opções extras do `stepper`: `locateDiodes` (localiza o cruzamento por zero de
+  diodos/tiristores e divide o passo, seção 9) e `binWidth` (largura relativa do bin de `Ron`/`Vf`, padrão 0,01). `stepper.setDeviceBins(id, rBin, vBin)` fixa os bins de um elemento `D`/`IGBTD`/`THY` com `tvar: true`
+  (`ron = ron0·(1 + w·rBin)`, `vf = vf0·(1 + w·vBin)`); os bins entram na chave de topologia (seção 8, "Dependência da temperatura").
+- `stepper.stepEvents(x, u, switchStates, events, out?)` — `events = [{tau, switchIndex, newState}]` (tau em s dentro de [0, dt], qualquer
+  ordem; `switchStates` = estados no início do passo). Sem eventos ≡ `step`. O passo é dividido nos instantes (arredondados a múltiplos de
+  `dt·tauQuant`, padrão 1e-6; o motor usa `eventQuant` = 1/64); cada trecho de duração `h` usa `Ad(h), Bd(h)` por `c2d` em um LRU próprio
+  (chave = topologia + múltiplo inteiro de `dt·tauQuant`, limite `eventCacheLimit`; `C, D` são os da topologia); eventos que não mudam o
+  estado são descartados; diodos verificados no início e no fim de cada trecho. `stepper.setSubStepHook((h, yInício, yFim, chaves) => ...)`
+  é chamado após cada trecho aceito (também em `step`, com `h = dt`) e serve às perdas por sub-intervalo.
+
+`assets/js/fastsim/devices.js` — modelos auxiliares sem rede: perdas do IGBT
+(`igbtConductionLoss`, `switchingEnergy`), `inductionMotor(params)` → `{electricalElements,
+derivatives(state, iabc, w_m) → ..., torque(state, iabc), emf(state, w_m)}` (modelo "tensão atrás
+da indutância transitória": por fase `R = Rs + (Lm/Lr_total)²·Rr`, `L = σ·Ls_total`,
+fonte `e = (Lm/Lr)(−Rr/Lr + jω)ψr`).
+
+`assets/js/fastsim/blocks.js` — `BLOCKS[type] = {init(params, ctx), output(state, inputs, t, ctx),
+update(state, inputs, t, ctx), feedthrough:boolean, sampleTime(params)}`.
+
+`assets/js/fastsim/model.js` — `validateModel`, `flattenModel(model, library)`,
+`compileModel(flatModel, paramValues)` → plano executável (redes por domínio, ordem dos blocos,
+mapeamentos de sinais).
+
+`assets/js/fastsim/engine.js` — `simulate(plan, {scriptHost, onProgress, signal})` →
+`{t:Float64Array, signals:{name: Float64Array|Float64Array[]}, stats}`; `scriptHost.call(fn, args,
+nout)` síncrono (devolve arrays de números).
+
+`assets/js/fastsim/sim-worker.js` — Worker de módulo: recebe `{type:'run', model, params}`, roda
+`init` (EEVL Scripts, modo fast), compila funções, simula, roda `post`, devolve figuras/sinais.
+
+`assets/js/script/exec/function-module.js` — infraestrutura compartilhada do EEVL Scripts para
+compilar uma vez e chamar funções do usuário repetidamente dentro de um Worker (ver seção 6).
+
+## 6. Segurança dos scripts
+
+O código do usuário é traduzido **somente** pelo tradutor do EEVL Scripts (`translate()`), validado
+(`validateGenerated`) e carregado por Blob URL dentro do Worker, exatamente como no EEVL Scripts
+(seção 3 de [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md)). O aplicativo não gera nem executa outro
+JavaScript. A CSP da página permite `blob:` apenas em `script-src`/`worker-src`.
+
+## 7. Exemplo de referência
+
+Arquivo `experiments/fast-sim/examples/inverter-motor.json`, gerado por `node scripts/build-fastsim-examples.mjs`
+(posiciona os componentes numa grade, roteia os fios ortogonalmente e **verifica com `computeNets`** que a conectividade
+desenhada é exatamente a pretendida; `tests/fastsim-example.test.mjs` garante que o JSON está em dia com o gerador).
+Inversor trifásico de dois níveis (6 IGBTs com diodo antiparalelo, Vdc = 600 V, fonte única com o polo negativo no terra) → filtro L
+(1 mH + 10 mΩ por fase) → motor de indução 4 kW / 380 V / 50 Hz / 4 polos (Rs 1,405 Ω, Rr 1,395 Ω, Lls = Llr = 5,839 mH, Lm 172,2 mH,
+J 0,0131, B 0,003; valores de catálogo genéricos) → carga por `torque_source` comandada por degrau (15 N·m em 0,6 s). Perdas e
+parâmetros térmicos dos IGBTs são **ilustrativos** (Vce0 1 V, rce 10 mΩ, Vf 1 V, rf 8 mΩ, Eon/Eoff/Err 3/2,5/1,5 mJ a 600 V/50 A,
+Rth_jc 0,3 K/W, Cth_j 0,05 J/K), os seis `j` ligam-se a um único dissipador (0,1 K/W, 500 J/K, 40 °C; constante de tempo de ~50 s,
+logo quase estático em 1 s). Simulação: 1 s, `dt` = 1 µs, `decimation` 49 (≈ 20 mil pontos; **não** múltiplo do semiperíodo da
+portadora, senão a amostragem cairia sempre nos instantes de vetor nulo e a corrente CC mediria 0).
+
+**Modulação.** Portadora triangular ±1 de fase 180° (pico em t = 0); `g = m > c`, `gn` complementar com 1 µs de tempo morto. O bloco
+`foc` (Ts = 1/fsw) é chamado nos picos da portadora, quando a corrente de fase é igual à sua média de período, e a tensão fica
+aplicada no período seguinte (ângulo avançado de ωs·Ts/2).
+
+**Controle (FOC indireto, referencial dq do fluxo rotórico, Park invariante em amplitude).**
+`id = 2/3 Σ i_k cos(θ−φ_k)`, `iq = −2/3 Σ i_k sin(θ−φ_k)`; fluxo estimado `dψ/dt = (Lm id − ψ)/τr`; escorregamento
+`ωsl = (Lm/τr) iq*/ψ`; `θ̇ = p ω_m + ωsl`. PI de velocidade → `iq*` com limite `√(Imax² − id*²)` e anti-windup por recálculo
+(ganho Ki/Kp); `id* = ψ*/Lm + kf(ψ* − ψ)` limitado a [0, 12 A] (forçamento de fluxo na partida). PIs dq com desacoplamento e
+compensação da fcem do modelo da seção 8: `vd = PI − ωs Leq iq − kr/τr ψ`, `vq = PI + ωs Leq id + kr p ω_m ψ`. Limite
+`|v| ≤ Vdc/√3` (escala do vetor, anti-windup por recálculo), Park inversa, injeção de sequência zero min-max
+(`−(max+min)/2`, equivalente ao SVPWM) e normalização `m = v/(Vdc/2)` saturada em ±1.
+
+**Projeto no `init`** (`Req = Rs + kr² Rr + Rf`, `Leq = σ Lss + Lf`, `kr = Lm/Lrr`): banda de corrente `ωci = 2π fsw/20` com cancelamento
+polo-zero (`Kp = Leq ωci`, `Ki = Req ωci`); banda de velocidade `ωcw = ωci/10`, `Kp = J ωcw/KT`, `Ki = Kp ωcw/4`, `KT = 1,5 p kr ψ*`,
+`ψ* = Lm·id_nom`. Ganhos e parâmetros chegam à função `foc` pelo vetor de estado `S0foc` (a função não vê o workspace do `init`).
+O `post` plota velocidade, torque, correntes (e zoom), dq, tensão de linha, temperaturas, perdas e fluxo, e imprime rendimentos.
+Limitações: `igbt` sem saturação de corrente nem cauda; sem atraso de cálculo (ZOH ideal); a referência de velocidade é uma rampa
+saturada; motor linear e, neste exemplo, sem perdas no ferro (`Rc` omitido; rendimento do conjunto ≈ 88 % a 1,6 kW é só cobre + atrito + inversor).
+
+## 8. Modelos de dispositivos (implementados)
+
+Implementação em `assets/js/fastsim/devices.js` e `assets/js/fastsim/network.js`.
+
+**Rede (`network.js`).** Elementos `R, L, M, C, V, I, SW, D, IGBTD, THY, E, G, F, H, XF` (transformador ideal, ver "Transformadores"). Cada topologia gera `dx/dt = A x + B [u;1]`,
+`y = C x + D [u;1]`; a coluna extra constante (valor 1) carrega as quedas `Vf` dos diodos (Norton: `1/ron` com fonte
+`vf/ron`). Entradas `V`/`I` usam `input` (+ `gain`). `IGBTD` (a = coletor, b = emissor): porta ligada → `Ron`
+bidirecional; porta desligada → diodo antiparalelo (e→c) com `ron/roff/vf`. Saídas internas por chave/diodo:
+`<id>.i` (a→b; IGBTD: c→e, negativa = diodo) e `<id>.v` (va−vb), seguidas das sondas. Opções de regularização:
+`rpar` (L) e `rser` (C). Rede singular → `Error.code = 'FASTSIM_SINGULAR'`. Diodos: após o passo, diodo conduzindo com
+`i < 0` desliga; bloqueado com `v > vf` liga; repete até `maxSwitchIter` e mantém o último. Os mesmos elementos servem
+aos domínios mecânico e térmico (seção 2).
+
+**Perdas do IGBT.** Condução: `i ≥ 0`: `p = i(Vce0 + rce·i)`; `i < 0`: `p = |i|(Vf + rf|i|)` (diodo).
+Comutação: `E = E_{on|off|rr} (|v|/Vref)(|i|/Iref)`.
+
+**Dependência da temperatura de junção (IGBT/MOSFET com a porta `j` ligada).** Com `ΔT = Tj − Tref` (`Tref` padrão 25 °C), coeficientes lineares opcionais (padrão 0 ⇒ comportamento idêntico ao anterior):
+`Ron(Tj) = Ron (1 + αR ΔT)` (a mesma razão vale para `rce` e `rf`), `Vce0(Tj) = Vce0 + kVce0 ΔT`, `Vf(Tj) = Vf + kVf ΔT`, `E(Tj) = E (1 + αE ΔT)` para `Eon`, `Eoff`, `Err`
+(parâmetros `alphaR`, `kVce0`, `kVf`, `alphaE`, `Tref`; fatores limitados a `Ron ≥ 10 %` do nominal, `Vce0, Vf ≥ 0`, `E ≥ 0`). Método: `Ron` e `Vf` mudam as matrizes `A, B, C, D` da rede
+(o canal e o diodo antiparalelo do `IGBTD`), por isso **só são atualizados nos passos térmicos** (a cada `thermalDecimation·dt`, com a `Tj` lida do sensor da rede térmica; também no instante
+inicial, com `Tj0`/ambiente) e **quantizados em bins relativos de 1 %**: `rBin = round(αR ΔT / 0,01)`, `Ron_q = Ron (1 + 0,01 rBin)`, `vBin = round((Vf(Tj)/Vf − 1)/0,01)`. O par `(rBin, vBin)` de cada
+dispositivo entra na chave de topologia (`"<chaves>|<diodos>|T<bins>"`; o sufixo só existe com dispositivos `tvar`), então cada combinação de bins monta e discretiza a rede uma vez (cache LRU, `cacheLimit`).
+As perdas usam os mesmos fatores quantizados (`rce`, `rf`, `Vf`; consistência com a dissipação da rede; no MOSFET `rce = Ron`) e valores exatos para `Vce0` e `E`.
+`Vce0` e `E` não alteram a rede, só as perdas, e não geram bins. Compromisso: o erro de `Ron` fica ≤ 0,5 % (relativo ao nominal) e a dissipação segue `Ron_q`; um bin menor reduziria o erro
+mas multiplicaria as topologias (uma por degrau de `Tj` e por dispositivo: durante uma rampa de 25 a 125 °C com `αR = 0,4 %/K` há ~40 degraus por dispositivo; com 6 dispositivos as combinações
+de bins visitadas ao longo do tempo reaproveitam o cache só enquanto a temperatura se repete) e o custo é um passo de montagem (`buildMs`) por topologia nova. A realimentação tem o atraso de um passo
+térmico (a `Tj` do fim do passo vale até o fim do próximo). Regime permanente com corrente constante `I`: `Tj = Ta + Rth I² Ron (1 + αR (Tj − Tref))`, isto é
+`Tj = (Ta + K (1 − αR Tref)) / (1 − K αR)` com `K = Rth I² Ron` (válido para `K αR < 1`; caso contrário há fuga térmica, que a simulação reproduz). Sem a porta `j` não há `Tj`
+e os coeficientes não têm efeito; o `diode` isolado não tem porta térmica nem perdas (só o diodo antiparalelo do IGBT/MOSFET depende de `Tj`, por `kVf`, `αR` (`rf`/`Ron`) e `αE` (`Err`)).
+
+**Fontes controladas (`E`, `G`, `F`, `H`).** Estampas MNA na rede resistiva (a corrente de ramo `z` de uma fonte de tensão entra em KCL do
+nó `a`, saindo por `b`): `E`: linha extra `v_a − v_b − g (v_cp − v_cn) = 0`; `G`: `i = gm (v_cp − v_cn)` sai do nó `a` e entra em `b`;
+`F`: `i = gain·z_c` onde `z_c` é a corrente do ramo `V` de controle (o modelo cria uma fonte interna de 0 V `<id>_ctl` entre `cp` e `cn`);
+`H`: linha extra `v_a − v_b − r z_c = 0`. São algébricas (sem estado) e entram em `A,B,C,D` como qualquer elemento, preservando o cache por
+topologia. Elemento de rede: `{kind:'E'|'G', a, b, cp, cn, gain}`, `{kind:'F'|'H', a, b, ctrl:<id de um V>, gain}`. Limitação: o controle de `F`/`H` deve
+ser um ramo `V` (ou `ammeter`); laços de fontes controladas sem resistência/dinâmica fornecem rede singular (`FASTSIM_SINGULAR`).
+
+**Elementos não lineares (tabelas PWL; `nl_resistor`, `diode_curve`, `sat_inductor`, `nl_capacitor`).** Elementos de rede `NR`, `NL`, `NC` com tabela de pontos
+`(x_j, y_j)`, `x` estritamente crescente, `j = 0..N-1`; o segmento `k` (`x_k ≤ x ≤ x_{k+1}`) tem inclinação `s_k = (y_{k+1} − y_k)/(x_{k+1} − x_k)` e
+deslocamento `c_k = y_k − s_k x_k`; os segmentos extremos se estendem linearmente ao infinito.
+- **`NR`** (`i = f(v)`, `i` de `a` para `b`): no segmento `k` é um Norton, `i = G_k v + I_k` com `G_k = s_k`, `I_k = c_k` (condutância na MNA, fonte de corrente na
+  coluna constante "1", como o `Vf` dos diodos). Exige `s_k ≥ 0` (monótono não decrescente); `gmin` soma `gmin·v` à tabela (`diode_curve` usa 1e-12 S por padrão para
+  que um diodo bloqueado não deixe nó flutuante). O segmento ativo é decidido pela tensão `v_ab` **no fim do passo**: se `v` saiu do segmento, troca-se de segmento e
+  o passo é refeito (até `maxSwitchIter`), como nos diodos; o segmento inicial é o de `v = 0`.
+- **`NL`** (indutor saturável, tabela `(i, λ)`): estado = corrente `i`; no segmento `k`, `λ = L_k i + c_k` e `v = dλ/dt = L_k di/dt` (o deslocamento `c_k` não
+  aparece na derivada), com `L_k = s_k > 0` a indutância incremental. Como a tabela é contínua, `λ` é contínuo na troca de segmento, sem conversão de estado.
+  `Linv` (indutâncias acopladas, `di/dt = 𝓛⁻¹ v_L`) é recalculada por combinação de segmentos. Modelo `simple`: `λ = L_unsat i` até `±I_sat` e inclinação
+  `L_sat` além (pontos em ±100·I_sat). Fluxo esperado sob `v(t)`: `λ(t) = λ(0) + ∫v dt`, `i = λ⁻¹(λ)`.
+- **`NC`** (capacitor, tabela `(v, q)`): estado = tensão; `C_k = dq/dv = s_k > 0` por segmento, `i = C_k dv/dt` (mesma observação sobre continuidade de `q`).
+- **Tabelas.** `mode: 'table'`: `v`/`i` (etc.) são números ou **expressões do `init`** (`linspace(-2,3,501)`, `(linspace(-2,3,501)).^3`, matrizes linha/coluna são achatadas).
+  `mode: 'fn'`: a função `fn` de `scripts.functions` (`y = f(x)`, escalar) é chamada na **compilação** (`scriptHost`, sem contar nas estatísticas) em `n` segmentos uniformes
+  de `range = [min max]` — alternativa ao Newton local: curvas suaves viram PWL fina. `diode_curve` amostra `i = Is (e^{v/(n Vt)} − 1)` do mesmo modo (`segments`).
+- **Chave de topologia e cache.** Os índices dos segmentos ativos entram na chave (`"<chaves>|<diodos>|<seg1,seg2,…>"`, o sufixo só existe com elementos
+  não lineares) e valem o mesmo limite `cacheLimit` (LRU); `stepper.stats()` informa `segmentSwitches` (trocas de NR), `segmentSplits` (passos divididos) e `segments`.
+  Sem NR/NL/NC o caminho quente e a chave são idênticos aos anteriores.
+- **Cruzamento de segmento de `NL`/`NC`** (variável de estado): se o estado cruza uma fronteira dentro do passo, o instante é estimado por interpolação linear entre o
+  estado inicial e o final provisório, quantizado em `dt·max(tauQuant, 1/64)`; o passo é dividido (trecho no segmento antigo até a fronteira, o restante no vizinho, que
+  fica forçado por um início de trecho). Usa o mesmo caminho de `stepEvents` (cache `Ad(h)` próprio). Várias fronteiras no mesmo passo geram vários trechos.
+- **Hipóteses e limitações.** (i) Exatidão ∝ tamanho do segmento: o erro da curva por tabela uniforme cai como `O(h²)` (diodo de Shockley: erro relativo do ponto de
+  operação 2,5e-1, 2,7e-2, 3,1e-4 com 8, 32, 128 segmentos em [−1; 0,9] V); concentre pontos onde a curvatura é grande. (ii) `NR` é avaliado pela tensão do fim do passo
+  e mantém um só segmento no passo: erro `O(dt)` quando `v` cruza fronteiras (use `dt` pequeno ou mais segmentos); `NL`/`NC` dividem o passo e só têm o erro da
+  quantização do instante. (iii) **Vibração (chattering)** em fronteiras de segmento: (a) histerese — o segmento corrente só é abandonado se a variável sai dele por
+  mais de `10⁻⁹·(x_N − x_0)`; (b) o laço de verificação é limitado a `maxSwitchIter`, mantendo o último segmento (ponto de operação possivelmente inconsistente por
+  uma fronteira, com erro de ordem da diferença de inclinações × passo); (c) tabela contínua: a corrente/fluxo não saltam na troca, só a inclinação. Para `NR`
+  não monótonas ou com `s_k < 0` o método não é garantido (recusadas). (iv) Só no domínio elétrico (mecânico/térmico não têm versões não lineares); sem histerese
+  magnética (λ é função unívoca de i) e sem dependência da temperatura.
+
+**Indutores acoplados e transformadores.** Dois modelos. (a) **Indutâncias acopladas** (`cinductor`; `transformer`/`transformerN` com dispersão): usam `L` e `M` (matriz de indutâncias `𝓛`,
+`di/dt = 𝓛⁻¹ v_L`). `cinductor`: `𝓛 = [[L1, M],[M, L2]]`, `M = k√(L1 L2)`. `transformer`/`transformerN` (N enrolamentos, a→b com o ponto em `a`; correntes positivas entrando pelo ponto):
+com `lm` = indutância de magnetização referida ao enrolamento 1 e `n_k` as espiras, `L_k = ll_k + lm (n_k/n_1)²`, `M_jk = lm n_j n_k / n_1²`
+(fluxo de magnetização totalmente acoplado; `ll_k` = dispersão própria; `r_k` em série). Em vazio `v_k/v_1 = n_k/n_1 · lm/(lm + ll_1)` e a corrente
+de magnetização é `v_1/(ω (lm + ll_1))`. Enrolamento em aberto leva `rpar` (padrão 1 GΩ) em paralelo com o indutor para não formar corte de indutores.
+(b) **Transformador ideal por restrição exata** (elemento de rede `XF`, sem estados). `XF {a, b, sa, sb, ratio}`: `v(a,b) = ratio · v(sa,sb)` e `i_sa = −ratio · i_a` (correntes entrando
+pelos nós `a` e `sa`), isto é, `v_1 i_1 + v_2 i_2 = 0` a cada instante. Estampa na MNA: uma incógnita `z = i_a` por elemento, KCL `+z` em `a`, `−z` em `b`, `−ratio·z` em `sa`, `+ratio·z` em
+`sb`, e a linha de restrição `v_a − v_b − ratio (v_sa − v_sb) = 0`. Nos tipos `transformer`/`transformerN` o enrolamento 1 é ligado a cada enrolamento `k ≥ 2` por um `XF` de
+`ratio = n_1/n_k` (`v_k = (n_k/n_1) v_1`, `Σ n_k i_k = 0` com as correntes entrando pelos pontos, sem aproximação); `r_k` ficam em série, antes do enrolamento ideal, e `lm > 0`
+é um indutor em paralelo com o enrolamento 1 (corrente de magnetização `v_1/(ω lm)` em quadratura, sem dispersão; `lm = 0` = sem magnetização).
+**Seleção** pelo parâmetro `ideal`: `auto` (padrão) usa o modelo ideal quando todos os `ll_k = 0` e as indutâncias acopladas caso contrário; `true` força o ideal (erro se algum `ll_k ≠ 0`:
+com dois indutores de dispersão em série com enrolamentos ideais as correntes dos indutores deixam de ser estados independentes; use um indutor externo em série); `false` força as indutâncias
+acopladas (com `ll_k = 0` aplica a aproximação antiga `ll_k = 10⁻⁴ · lm (n_k/n_1)²`, k ≈ 0,9999, mantida só para comparação; exige `lm > 0`). **Comparação** (1:2, `lm = 0,1 H`, carga de 10 Ω, 50 Hz): a razão
+`v_2/v_1` fica exata (< 10⁻⁹) no modelo ideal e erra ~10⁻⁴ na aproximação antiga, que além disso começa com correntes nulas e leva alguns passos a acompanhar a fonte. Hipóteses: o
+enrolamento isolado precisa de referência (o secundário flutuante é uma rede singular, como antes); `XF` com fontes de tensão em laço nos dois lados ou sem caminho resistivo dá `FASTSIM_SINGULAR`. Sem saturação nem perdas no ferro.
+
+**MOSFET.** Mesmo elemento `IGBTD` da rede: canal `Ron` bidirecional com a porta ligada; desligado, diodo do corpo (`Vf`, resistência `Ron`).
+Perdas: porta ligada e `i < 0` (MOSFET **ou IGBT**): `i² rce` (a rede `IGBTD` conduz pelo canal `Ron` nos dois sentidos com a porta ligada; contabilizar a perda como diodo seria inconsistente com a rede; um IGBT real não conduziria em reverso pelo canal, mas modelar isso exigiria três regiões PWL por elemento, fora do escopo) ; `i ≥ 0`: `i (Vce0 + rce i)`; porta desligada com `i < 0`: `|i|(Vf + rf|i|)`; energias de
+comutação `Eon/Eoff/Err` escaladas como no IGBT; porta térmica `j` idêntica à do IGBT (`<id>.Ploss`, `<id>.Tj`). Sem capacitâncias nem Miller (comutação ideal).
+
+**Tiristor (SCR).** Elemento de rede `THY` (diodo com `Ron/Roff/Vf` e trava): liga quando `v_ak > Vf` **e** `g > 0,5`; uma vez ligado
+independe do gate (latch) e desliga quando `i < Ih` (com `Ih = 0`: corrente reversa, como o diodo). O gate não entra na chave de topologia
+(só o estado do diodo), e a verificação segue o esquema dos diodos (início e fim de passo, até `maxSwitchIter`). O ângulo de disparo é quantizado em
+`dt` (ou no instante do evento, com `switchingEvents`). Sem `di/dt`/`dv/dt` críticos, sem tempo de recuperação `trr` nem de desligamento `tq`.
+
+**Máquina CC (`dc_machine`).** Armadura `v = Ra i + La di/dt + e`, `e = k ω`, `Te = k i`; eixo (`J`, `B`, `w0` inicial) na rede mecânica como no motor de
+indução. Excitação constante (ímã permanente ou campo independente), sem escovas/comutação, sem reação de armadura, sem saturação.
+
+**PMSM (`pmsm`).** Coordenadas de fase, fluxo dos ímãs `λ` senoidal, `φ = [0, 2π/3, −2π/3]`, `ωe = p ω_m`, Park invariante em amplitude como `abc2dq` (eixo d no fluxo do ímã):
+`id = (2/3) Σ i_k cos(θe − φ_k)`, `iq = −(2/3) Σ i_k sen(θe − φ_k)`. `θe` é **estado**: integrado a cada passo elétrico com a velocidade mecânica vigente
+(`θe ← θe + p ω_m dt`, em [0, 2π)), inicial `theta0` (graus); a saída de sinal opcional `theta` (e o registro `<id>.theta`) entrega `θe` em rad. Registra também
+`<id>.w` e `<id>.Te`.
+- **Polos lisos (`Ld = Lq = Ls`).** `v_k = Rs i_k + Ls di_k/dt + e_k`, `e_k = −λ ωe sen(θe − φ_k)`, `Te = 1,5 p λ iq`: a indutância de fase é constante, sem transformação para a rede.
+- **Saliência (`Ld ≠ Lq`, parâmetros `Ld`, `Lq`; 0/omitido = `Ls`).** Equações dq: `ψd = Ld id + λ`, `ψq = Lq iq`, `vd = Rs id + dψd/dt − ωe ψq`, `vq = Rs iq + dψq/dt + ωe ψd`,
+  `Te = 1,5 p [λ iq + (Ld − Lq) id iq]` (torque de relutância). Em αβ (`ψ = ψα + jψβ`): `ψ = L0 i + ΔL e^{j2θe} i* + λ e^{jθe}`, `L0 = (Ld + Lq)/2`, `ΔL = (Ld − Lq)/2`. **Método
+  ("tensão atrás da indutância média"):** a rede usa `L0` por fase (matriz de indutâncias constante, cache de topologias inalterado) e o termo de saliência entra como **fonte de tensão**
+  `e_sal = dψ_sal/dt = ΔL e^{j2θe} [ j 2ωe i* + di*/dt ]`, calculada no passo anterior (atraso de um passo, como a fem do motor de indução) com `i` = corrente do ramo no fim do passo e
+  `di/dt ≈ (i_k − i_{k−1})/h`; a fem do ímã e `e_sal` usam o ângulo do **ponto médio** do passo, `θe + ωe h/2` (erro de fase O(h²) em vez de O(h)), e o torque usa o `θe` do fim do passo (consistente
+  com as correntes do fim do passo). Alternativa descartada: recalcular a matriz 3×3 por faixa de ângulo (a chave de topologia ganharia o ângulo: topologias demais).
+  **Estabilidade do acoplamento explícito.** O termo em `di/dt` dá a recorrência `i_{k+1} − i_k = (…) − r (i_k − i_{k−1})`, `r = ΔL/L0`, de raízes `1` e `−r`, com `|r| < 1` sempre
+  (`Ld, Lq > 0`): **incondicionalmente estável**. O termo rotacional `j 2ωe ΔL i*` é um acoplamento de Euler direto num giro, que amplifica por passo `|1 + jx|`, `x = 2 ωe r h`, e é
+  amortecido por `Rs` (decaimento `Rs h/L0` por passo): estável se **`h < Rs/(2 L0 ωe² r²)`** (aproximadamente; sem limite para `r = 0`). Verificado numericamente (`tests/fastsim-phase2.test.mjs`): com
+  `Rs = 0,5 Ω`, `Ld = 16 mH`, `Lq = 4 mH`, 200 Hz o limite é 4,4·10⁻⁵ s; estável em `h` = limite/3 e divergente em 5× o limite; com `Rs = 0,05 Ω`, `Ld = 16 mH`, `Lq = 4 mH`, 400 Hz o limite é 1,1 µs (estável em 1 µs, divergente em 5 µs). Para máquinas típicas (`r ≈ 0,3`, `Rs ≥ 0,1 Ω`, até 200–400 Hz) o limite fica em 30–300 µs, acima dos `dt` de inversores (≤ 2 µs). Precisão em regime (fonte trifásica,
+  velocidade fixa, `ωe dt` até 0,06): torque `Te` e correntes `id`, `iq` dentro de 0,1 % da solução dq algébrica, para `Ld < Lq` e `Ld > Lq`. Hipóteses: indutâncias constantes (sem saturação nem
+  saturação cruzada), sem harmônicas de espaço, sem amortecimento.
+- **Perdas no ferro (`Rc` > 0, opcional).** Resistência `Rc` por fase em paralelo com o ramo (`L0` + fem), isto é, entre o nó após `Rs` e a estrela ("tensão do entreferro" `e = v − Rs i_s`);
+  `i_s = i_m + e/Rc`; fluxo, torque e `e_sal` usam a corrente `i_m` do ramo da máquina, os sinais de corrente do terminal usam `i_s` (a de `Rs`). Registra `<id>.Pfe = Σ_fases v_G²/Rc` (W, instantânea;
+  em regime dq `Pfe = 1,5 (ed² + eq²)/Rc`). Balanço: `P_terminal = Rs Σ i_s² + Pfe + Te ω_m + dW/dt`. `Rc` constante (sem dependência da frequência ou do fluxo).
+Estrela isolada com `rpar`; sem saturação, harmônicas de fem nem amortecimento. A fem usa a velocidade da rede mecânica (atualizada a cada `mechDecimation`), com o atraso de um passo do item 1.
+O ângulo do ponto médio da fem do ímã e o torque com `θe` do fim do passo são refinamentos da fase 2 (com `Ld = Lq` e `Rc = 0` as equações são as mesmas; o erro de fase de ~`ωe dt/2` do modelo anterior desaparece).
+
+**Motor de indução (αβ, Clarke invariante em amplitude).** `Lss = Ls+Lm`, `Lrr = Lr+Lm`, `σ = 1 − Lm²/(Lss Lrr)`.
+Por fase: `v = R_eq i + L_eq di/dt + e`, `R_eq = Rs + (Lm/Lrr)² Rr`, `L_eq = σ Lss`,
+`e = (Lm/Lrr)(−Rr/Lrr + j we) ψr`, `we = p ω_m`; `dψr/dt = −(Rr/Lrr) ψr + j we ψr + (Lm Rr/Lrr) i_s`
+(integrado exatamente por passo com `i_s`, `we` constantes); `Te = 1,5 p (Lm/Lrr)(ψα iβ − ψβ iα)`.
+Estrela isolada: os indutores levam `rpar` (padrão 1e6 Ω) para fixar a soma das correntes; sequência zero ignorada.
+Linear, sem saturação; `e` e `ψr` com atraso de um passo em relação à rede.
+**Perdas no ferro (`Rc` > 0, opcional).** Forma "L" padrão do circuito equivalente: `Rc` em paralelo com o ramo de magnetização, isto é, com a tensão do entreferro `e_g` (a que alimenta `Lm` e o
+rotor). Por fase, na rede: terminal → `Rs` → `Ls` (dispersão do estator) → nó G; de G à estrela, `Rc` em paralelo com o ramo da máquina "pura" (`Rs = 0`, `Ls = 0`), de equivalente
+`R' = (Lm/Lrr)² Rr`, `L' = Lm Lr/Lrr` (`σ Lss` com `Ls = 0`) e a mesma fonte `e`. A corrente do ramo `i_m` (não a do terminal) alimenta `ψr` e o torque (as equações do fluxo não mudam de forma); os sinais `<id>.ia…` são a
+corrente do terminal (através de `Ls`). `Pfe = Σ_fases v_G²/Rc` (`<id>.Pfe`, W). Em regime senoidal o circuito é exatamente `Z = Rs + jXls + [Rc ∥ jXm ∥ (Rr/s + jXlr)]`; verificado em `tests/fastsim-phase2.test.mjs`
+contra a solução fasorial (corrente de pico, `Pfe` e torque `Te = p·3 I2² Rr/(s ωs)`) dentro de 2 % (observado: < 0,3 %), e o balanço `P_ent − Rs Σ i² − Pfe = Te ωs/p` dentro de 1 %. Com `Rc = 0` ou omitido a rede e os
+resultados são idênticos aos anteriores. Hipótese: `Rc` constante (sem dependência da frequência/fluxo, que exigiria um modelo de perdas por histerese e correntes parasitas); sem saturação. Nota de interface:
+`Rc` ainda não aparece no inspetor do editor para o `induction_motor` (acrescentá-lo ao descritor muda o JSON gerado do exemplo `inverter-motor`, que deve ser regenerado junto).
+
+
+## 9. Motor, plano, engine e runner (implementados)
+
+**Eventos de comutação (`simulation.switchingEvents`, padrão `false`).** Blocos com `events(state, samples, c, emit)` (`pwm`, `compare`)
+calculam, em cada passo, os instantes de cruzamento por interpolação linear de `m − c` entre amostras: a do início do passo (valores reais) e
+as de **avaliação antecipada** em `t+τ` dos blocos marcados `pure` (sem estado: `constant, step, sine, ramp, carrier, gain, sum, product,
+saturation, quantizer, mux, demux, not, compare, datatype...`) que alimentam esses blocos; entradas vindas de blocos com estado e dinâmica contínua (`integrator`, `tf`) são **extrapoladas linearmente** no passo (ver abaixo); as de blocos amostrados
+(scripts, `dtf`, `zoh`), `rate_limiter`/`relay`/`backlash` e sensores são **mantidas constantes** (ZOH: a saída é de fato constante entre amostras, ou não tem derivada confiável). A portadora triangular informa suas quebras de inclinação
+(`breaks`), de modo que o cruzamento é exato também no passo que contém um pico/vale. O `pwm` com `deadTime` emite o desligamento do lado ativo
+no cruzamento e a ligação do complementar em `tcruzamento + td` (inclusive nos passos seguintes); `raw/tch` do bloco guardam o instante exato
+e o `output` do passo seguinte é coerente com eles. O motor segue o sinal de porta de cada chave até o `pwm`/`compare` que o produz
+(através de `not`, `mux`, `demux`, `datatype`); chaves sem origem rastreável comutam na grade. Em seguida chama `stepEvents`. **Perdas** (modo
+de eventos): a condução do IGBT/diodo é integrada por sub-intervalo (regra do trapézio entre início e fim do trecho, em vez do valor de fim
+de passo × dt do modo normal) e as energias `Eon/Eoff/Err` são contadas **uma vez** na transição de porta, com a tensão/corrente dos
+trechos vizinhos. Estatísticas extras: `stats.switchingEvents`, `stats.events`, `stats.diodeSplits`.
+
+**Modulante vinda de blocos com estado (extrapolação linear).** Para cada sinal `x` produzido por um bloco com `extrap` (`integrator`, `tf`) que alimenta a cadeia de `pwm`/`compare`, o motor guarda a amostra
+anterior `x_{k−1}` e avalia a cadeia em `t_k + τ` com `x(t_k + τ) ≈ x_k + (x_k − x_{k−1}) τ/dt` (o cruzamento é então por interpolação linear entre essas amostras antecipadas, exato para modulante em rampa:
+um integrador de entrada constante). Sem ela (ZOH) o instante de cruzamento sofria um atraso médio de `ẋ·dt/2` em duty, por exemplo `K dt/2` para `x = K t`. Limitações: o erro é `O(ẍ dt²)` para modulantes curvas; o primeiro passo
+não extrapola; saturações/limites do integrador dentro do passo não são previstos; sinais de blocos amostrados não são extrapolados (a extrapolação projetaria o salto da amostra anterior).
+
+**Localização do cruzamento por zero dos diodos (`switchingEvents`).** Com o modo de eventos ligado, `step`/`stepEvents` passam a usar o caminho dividido de trechos (como o de `NL`/`NC`, seção 8): em cada trecho de `m` unidades (`dt/nq`),
+se o fim provisório (mesma topologia) tornaria um diodo ou tiristor inconsistente, interpola-se linearmente o instante entre as saídas do início `y0` e do fim `y1`: diodo conduzindo, `f = (i0 − Ih)/(i0 − i1)` (corrente direta cruza a de
+manutenção `Ih`; `Ih = 0` no diodo; também o desligamento do `THY`); diodo bloqueado, `f = (Vf − v0)/(v1 − v0)` (tensão direta cruza `Vf`, e gate do `THY` ativo). O instante é arredondado a múltiplos de `dt·eventQuant`, o trecho
+é encurtado até ele (mesma topologia), o diodo é **forçado ao novo estado** no início do trecho seguinte (e ignorado na verificação do fim do trecho encurtado) e o restante do passo usa a nova topologia; vários diodos usam o primeiro instante,
+e os demais são reavaliados no trecho seguinte. Sem cruzamento localizável (instante no último `dt·eventQuant` do trecho, ou saída já inconsistente no início por salto de entrada) o comportamento é o anterior (troca no contorno). O custo
+só existe nos passos com troca (a verificação extra roda apenas quando algum diodo é inconsistente). Equações, para corrente que cai de `i0 > 0` a `i1 < 0`: `t* = t0 + h·i0/(i0 − i1)`; o erro do instante é `O(h² i'')` (interpolação linear) mais
+`dt·eventQuant/2` (quantização). Resultado (retificador de meia onda com carga RL, 50 Hz, R = 10 Ω, L = 30 mH, `dt` = 130–230 µs; `tests/fastsim-phase1.test.mjs`): erro do instante de extinção ≈ 0,5 µs contra ≈ 40 µs sem a localização (a extinção sem ela cai no contorno anterior do passo).
+O **acendimento** por tensão de fonte permanece quantizado no passo: as fontes são constantes no passo (valor do ponto médio), então `v_ak` não cruza `Vf` dentro dele, e o instante de ignição de uma fonte senoidal continua com erro `O(dt)`.
+
+**Sugestão e escolha automática de decimação multitaxa (`simulation.autoDecimation`, padrão `false`).** Ao iniciar a simulação o motor calcula, para cada rede
+(`network.timeConstants(sw)`, que usa `eigvals` de `assets/js/core/eigen.js` sobre `A` da topologia inicial; mecânica e térmica têm topologia única; a elétrica usa os
+estados iniciais das chaves e diodos desligados), `τmin = 1/max|λ|` (dinâmica mais rápida, inclui oscilações) e `τmax = 1/min|Re λ|` (autovalores não nulos, `|Re λ| > 1e-9 max|λ|`),
+e registra via `onLog`, por exemplo, `mechanical: τmin=0.1 s, τmax=0.1 s, suggested decimation ≤ 50 (current 10)` (idem `thermal:`; `electrical:` informa `τmin`, `τmax` e `dt/τmin`).
+A decimação sugerida é o maior inteiro `N` com `dt·N ≤ τmin/20` (mínimo 1, teto 10000; sem estados: 10000). Com `autoDecimation: true`, `mechDecimation` e `thermalDecimation`
+passam a ser esses valores (os campos do modelo são ignorados), e `stats.mechDecimation`/`stats.thermalDecimation` informam o valor efetivamente usado. Limitações:
+só a topologia inicial é analisada (conversores com mudança grande de dinâmica entre estados podem exigir outro `N`); o critério `τmin/20` controla o erro da
+discretização do acoplamento por um passo de atraso (item 1), não a precisão de transitórios mais rápidos que `τmin` da própria rede (que é exata, ZOH).
+
+**`netlist` (alternativa a `diagram`).** `{components:[{id:'R1', type:'resistor', params:{R:'1e3'}, ports:{p:'n1', n:'0'}}]}`. Tipos canônicos da
+seção 4 (`sum` com `signs`, `product`/`mux`/`demux` com `n`, `script` com `nin`/`nout`, `port` com `portKind: 'e'|'m'|'th'|'in'|'out'`); os nomes antigos do editor
+(`sum3`, `mux4`, `script6`...) ainda valem em netlists e arquivos antigos (são *aliases* do pacote: viram o tipo base com `n`/`nin`/`nout`). Portas de mesma rede compartilham o nome; redes `'0'`/`'gnd'` são a referência de qualquer domínio (além de
+`ground`/`mech_ground`/`thermal_ground`). Redes de sinal têm exatamente uma saída (porta `out`) e qualquer número de entradas. Parâmetros são
+número ou texto (literal/expressão). O `diagram` do editor é enviado **sem normalizar** (o ModelCore calcula as redes com `computeNets`; `fromJSON` já migra os nomes antigos).
+Submodelos: `submodels:{tipo: modelo}`; o pai usa `type: '<tipo>'` (netlist) ou `sub.<tipo>` (diagrama), liga as portas pelo `name` dos `port` do filho e sobrescreve `parameters` do filho em `params`.
+Filhos viram `pai/filho`; cada instância tem escopo de init próprio e `states` `pai__nome` (seção 3).
+
+**Blocos** (`blocks.js`): `BLOCKS[tipo] = {feedthrough(params), widths(params, inW, ctx), init(params, ctx), output(state, ins, outs, c), update(state, ins, c), sampleTime(params)}`
+com `c = {t, k, dt, dry}`. `output` roda uma vez por passo; `update` depois de todas as saídas e antes do passo das redes. Sensores devolvem o valor do
+fim do passo anterior da sua rede. Blocos amostrados (`dtf`, `zoh`, `delay`, `script` com `Ts>0`) agem nos passos múltiplos de `round(Ts/dt)` (erro se `Ts` não for múltiplo de `dt`) e seguram a saída. `dq` tem largura 2.
+`scriptHost.call(fn, args, nout, {caller})`: `args = [u1..un, (t), (S), ...extra]` (escalar como número, vetor como `Float64Array`), `nout` = saídas (+1 com `state`: o último é o novo `S`); `caller = scriptHost.bind()` é o contexto próprio do bloco (sem ele, um contexto compartilhado; `scriptHost.arity(fn)` = aridade declarada);
+a largura das saídas é descoberta por uma chamada inicial com entradas nulas.
+
+**Dimensões de `ss`/`dss`.** `n` = linhas de `A` (quadrada); `B` n×m com `m` = largura da entrada; `C` p×n com `p` = largura da saída. Escalar é sempre 1×1 (não há expansão de `A`, `B`, `C`: ambígua); `D` escalar `0` ou vazio vale zeros(p×m), `D` escalar não nulo só com p = m = 1; `x0` escalar é replicado nos n estados (padrão: zeros). Incompatibilidades são erros de compilação.
+
+**Blocos complexos (`tf`, `dtf`, `integrator`, `saturation`).** `tf`/`dtf`: coeficientes reais ⇒ `H(a + jb) = H(a) + jH(b)`; `re` e `im` são dois canais reais independentes do mesmo filtro (largura `2w`, mesma matriz `Ad`),
+logo o resultado é idêntico a dois filtros reais em paralelo (a resposta em regime a `e^{jωt}` é `H(jω)e^{jωt}` para `H` de coeficientes reais). `integrator`: `x_{k+1} = x_k + dt u_k` em `re` e `im`; `x0` real vale como parte real. `saturation` e os limites do
+`integrator` atuam sobre o **módulo**: `|y| = min(max(|u|, lower), upper)` com o ângulo preservado, `y = u·(upper/|u|)` se `|u| > upper`, `y = u·(lower/|u|)` se `0 < |u| < lower` (e `lower + 0j` se `u = 0` com `lower > 0`); `lower ≤ 0` não limita
+por baixo (o limite real `lower < upper` continua exigido). `x0` complexo e coeficientes complexos de `tf`/`dtf` não são suportados (parâmetros reais).
+
+**Sinais e nomes.** Sensores (`voltmeter`, `ammeter`, `speed_sensor`, `torque_sensor`, `temp_sensor`) são registrados como `<id>` e `<id>.<porta>` (`VM1`, `VM1.v`);
+motor/`dc_machine`/`pmsm`: `<id>.w` e `<id>.Te` (`pmsm`: também `<id>.theta`); voltímetro com nome (tipos `name`, `signs`) e amperímetro com nome (`arrow`, `hall` com nome): também o `name`; IGBT/MOSFET: `<id>.Ploss` (sempre) e `<id>.Tj` (se `j` ligada); blocos `probe`: o `name`. No `post`, pontos e símbolos viram `_`
+(`Q1.Tj` -> `Q1_Tj`), vetores de largura w viram matriz n×w, e `t` é o vetor de tempos. `runModel` devolve `figures` como mensagens `{type:'fig', ops, current}` da página.
+Convenções: `ammeter` p->n é fonte de tensão nula (corrente positiva de p a n); `torque_source`/`idc` injetam no nó `n`; fontes de tempo são avaliadas em `t+dt/2`.
+
+**IGBT e térmico.** Condução (`igbtConductionLoss`) com a corrente do fim do passo; comutação: `Eon` quando a porta liga e `i>0` (tensão = bloqueada antes), `Eoff` quando desliga com `i>0`
+antes (tensão após), `Err` quando o diodo (i<0) deixa de conduzir; escala `E·(|v|/Vref)(|i|/Iref)`. A energia é acumulada e injetada na rede térmica como potência média
+sobre `thermalDecimation·dt` (fonte de corrente no nó de junção). A porta `j` é a base/caixa: se ligada, cria-se o nó de junção com `Rth_jc` até `j` (e `Cth_j` opcional, padrão ausente = só resistor; `Tj0` inicial) e o sinal `Tj`;
+sem `j`, as perdas são calculadas mas não há `Tj`. Cada domínio precisa de referência (nó `0`); sem ela, `compileModel` falha.
+
+**APIs.** `flattenModel(model, library?)`, `validateModel(model)` -> `{ok, errors, warnings, flat}`, `compileModel(flat, {params:{id:{param:valor}}, states:{nome:valor}}, {scriptHost})` -> plano,
+`simulate(plano, {scriptHost, onProgress, signal, onLog})` -> `{t, signals, stats:{mechDecimation, thermalDecimation, steps, wallMs, topologies, cacheHits, cacheMisses, scriptCalls}}`,
+`runModel(model, params, {loader, onProgress, onLog, signal})` (async; init -> funções -> simulação -> post). Limitações: complexo só nos blocos listados na seção 3 (sensores e redes físicas não têm complexo); `functions` não enxerga o workspace do `init`
+(passe ganhos pelo vetor de estado `states`); acoplamento entre domínios com atraso de um passo.
+
+## 10. Desempenho e precisão
+
+Medido por `node scripts/bench-fastsim.mjs --tStop 0.3` (exemplo `inverter-motor.json`, `tStop` = 0,3 s, FOC com `Ts` = 100 µs; todos os casos
+registram na mesma grade de 20 µs, `mechDecimation` e `thermalDecimation` ajustados para manter 20 µs e 1 ms; `post` desligado; tempo = só o
+laço de simulação). Estado da máquina: Node v22.23.5, CPU `Intel(R) Xeon(R) Processor @ 2.10GHz` (VM compartilhada; os tempos oscilam
+cerca de ±15 % entre execuções). Erros relativos à referência `dt` = 1 µs sem eventos, em janela dos últimos 0,1 s (I_rms = média das três
+fases; T = torque eletromagnético médio; P = soma da perda média dos 6 IGBTs).
+
+| caso | tempo (s) | passos/s | aceleração | I_rms (A) | erro | T médio (N·m) | erro | w final (rad/s) | erro | P perdas IGBT (W) | erro |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| ref 1 µs | 0,79 | 378 k | 1,0x | 4,109 | 0 | 3,737 | 0 | 104,736 | 0 | 22,32 | 0 |
+| 5 µs | 0,32 | 187 k | 2,5x | 4,110 | 0,01 % | 3,731 | -0,15 % | 104,694 | -0,04 % | 23,14 | 3,66 % |
+| 5 µs + eventos | 0,74 | 81 k | 1,1x | 4,109 | -0,02 % | 3,730 | -0,18 % | 104,728 | -0,01 % | 22,28 | -0,19 % |
+| 10 µs | 0,33 | 92 k | 2,4x | 4,100 | -0,22 % | 3,736 | 0,00 % | 104,781 | 0,04 % | 23,87 | 6,97 % |
+| 10 µs + eventos | 0,55 | 55 k | 1,4x | 4,108 | -0,04 % | 3,727 | -0,25 % | 104,728 | -0,01 % | 22,27 | -0,22 % |
+| 20 µs | 0,24 | 62 k | 3,3x | 4,191 | 1,98 % | 3,717 | -0,54 % | 105,047 | 0,30 % | 20,43 | -8,45 % |
+| 20 µs + eventos | 0,47 | 32 k | 1,7x | 4,107 | -0,07 % | 3,728 | -0,24 % | 104,729 | -0,01 % | 22,26 | -0,25 % |
+
+**Leitura honesta.**
+- Os eventos **não aceleram por passo**: cada passo com comutação divide-se em 2 a 3 sub-passos (neste exemplo há ≈ 1,2 evento por passo de
+  10 µs), com `evalOut` e verificação de diodos em cada um, e o cache de `Ad(h)` só amortiza depois de preencher (≈ 64 valores de `h` por topologia).
+  Em passos/s o modo de eventos é ~2x mais lento que o modo normal com o mesmo `dt`.
+- O ganho está na **precisão por passo**: com eventos, `dt` = 20 µs (5 passos por período de 100 µs) mantém todos os erros ≤ 0,3 %
+  (perdas 0,25 %), contra 8,5 % de erro de perdas e 2 % de corrente sem eventos; é 1,7x mais rápido que a referência. Para tolerância de ≈ 1–2 %
+  em corrente/torque/velocidade, o modo normal com `dt` = 5–10 µs é mais rápido (2,4–2,5x) e suficiente; as **perdas de comutação/condução**
+  são o que mais degrada com o passo grosso no modo normal (+3,7 % em 5 µs, +7,0 % em 10 µs, −8,5 % em 20 µs).
+- A localização do cruzamento dos diodos, a extrapolação da modulante e a realimentação térmica (padrão desligada) não alteraram estes números além do ruído (erros iguais a ±0,05 ponto percentual; tempos dentro da variação de ±15 % da VM): a verificação extra roda só em passos com troca de diodo.
+- Corte de erro de temporização do conversor (caso de teste do buck, `dt` = 40 µs, período 100 µs): média de saída com eventos concorda com
+  `D·Vin` (corrigido pelas Ron) em < 0,2 %; sem eventos, o erro passa de 2 %.
+- Limitações do modo de eventos: (i) a extinção de diodos/tiristores é localizada por interpolação linear (seção 9), mas o **acendimento** por fonte continua no contorno do passo
+  (fontes constantes no passo) e a energia de recuperação reversa `Err` usa o instante localizado só no nível do passo; (ii) entradas do `pwm`/`compare` vindas de `integrator`/`tf` são
+  extrapoladas linearmente (seção 9); as de blocos amostrados (controlador em script, `dtf`, `zoh`) e de sensores continuam constantes no passo (ZOH); (iii) o instante é quantizado em `dt·eventQuant` (1/64 ⇒ ≤ 78 ns em `dt` = 10 µs; `eventQuant` menor
+  aumenta as falhas do cache e o tempo: 1/2048 deixou o caso de 10 µs ≈ 2x mais lento); (iv) sub-passos usam as mesmas entradas `u` (fontes no
+  ponto médio do passo inteiro); (v) o motor de indução, o fluxo e as redes mecânica/térmica continuam no passo `dt`.
+
+## 11. Exemplo hierárquico: buck com estágio de potência em submodelo
+
+`experiments/fast-sim/examples/buck-submodel.json` (gerado por `scripts/build-fastsim-examples.mjs`, verificado por `tests/fastsim-submodel.test.mjs`): fonte de
+48 V, instância `X1` do submodelo `buck_stage` (chave, diodo de roda livre, L = 100 µH, C = 100 µF, carga 5 Ω; portas `vin`, `gnd`, `vout`, `g`, `iL`), portadora
+triangular de 20 kHz, `pwm` e um PI de tensão num bloco de script (`pictl`, amostrado em 1/fsw, saturação de 0,02 a 0,95 e anti-windup por integração condicional).
+Referência 12 V (D ≈ 0,25). O `init` do submodelo roda por instância e imprime a frequência de ressonância do filtro. Parâmetros ilustrativos (ganhos não otimizados).
+
+
+## 12. Validações e limites (revisão)
+
+- **Entradas físicas escalares:** porta de `switch`/`igbt`/`mosfet`/`thyristor`, `vcontrolled`, `icontrolled` e `torque_source` exigem sinal de largura 1; vetor → erro de compilação (use `demux`).
+- **Larguras:** `sum`, `product`, `compare`, `pwm` e `real2complex` inferem a largura das entradas já conhecidas (escalar faz broadcast), então laços vetoriais (`sum → integrator → sum`) resolvem; o padrão 1 só se aplica se nada decidir.
+- **`carrier`:** `f` deve ser finito e > 0. **`dtf`:** zeros à esquerda do denominador são removidos também em `feedthrough`.
+- **Submodelos:** o prefixo de estados usa codificação injetiva do caminho (`a_b` → `a_x5fb__`, `a/b` → `a_x2fb__`). `STRING_PARAMS` é único (`submodel.js`, reexportado por `model.js`).
+- **Simulação:** `validateModel` exige `dt, tStop` finitos > 0, `tStop/dt ≤ 1e9`, `decimation`, `mechDecimation`, `thermalDecimation`, `cacheLimit`, `eventCacheLimit` inteiros ≥ 1 e `eventQuant ∈ (0, 1]`.
+- **Memória:** amostras gravadas × largura total > `MAX_RECORDED` (5e7 números) → erro sugerindo `decimation` maior. O worker devolve os buffers por transferência (sem cópia).
+- **Blocos `script`:** a sondagem de larguras (entradas zero, `{probe:true}`, não conta em `scriptCalls`) que falhar assume saídas escalares e registra `plan.warnings` (logado como `aviso:`).
+- **EEVL Scripts:** `__userFunctions` aceita no máximo uma tabela e rejeita chaves `__proto__`, `constructor`, `prototype`; `exportFunctions` com esses nomes → erro `invalidExportFunction` (pt/en/es).
+
+## 13. Interface gráfica (layout)
+
+Disposição como a do EEVL Scripts (`experiments/fast-sim/`), sobre a infraestrutura compartilhada:
+
+- **Coluna esquerda** (recolhível para uma faixa; largura e divisórias persistidas): seção **Pasta** (`assets/js/ui/folder-panel.js`:
+  modelos da sessão no navegador via `project-sessions.js` e, opcionalmente, uma pasta do computador via File System Access com o handle em
+  `project-directory-store.js`; abre/salva `.json` e `.evlm`), **Componentes** em categorias recolhíveis (estado em `localStorage`
+  `eevl-fast-sim-categories`; a busca filtra todas as categorias e as abre sem alterar o estado salvo), **Modelo e scripts**
+  (abas Modelo / Scripts / Simulação / Texto).
+- **Centro**: barra de ferramentas e diagrama, sobre o qual flutua o **inspetor** (Parâmetros) do componente selecionado (em telefones, uma folha inferior); abaixo, a **Command Window** (log, prints do init, avisos, tabela de estatísticas e recomendações multitaxa, erros),
+  recolhível, com divisória. Duplo clique num bloco `script` (ou bloco não linear em modo `fn`) abre Scripts › functions rolado até `function ... fn(` e seleciona o nome.
+- **Direita** (toda recolhível): **Workspace** em cima (variáveis do `init` — `initVars` do runner — e sinais gravados: nome, tamanho, mín, máx, último;
+  `assets/js/fastsim/workspace-summary.js`) e **Figuras** embaixo (`assets/js/ui/figures/figures.js`). Clique num sinal o plota na figura do workspace
+  (substitui); Ctrl/Cmd/Shift+clique sobrepõe vários; "Nova figura" abre a seleção em outra figura.
+- **Variantes gráficas de `gain` e `sum` (pendente):** no EEVL Spice, Gain (triângulo/quadrado) e Sum (bloco com Σ/junção circular sem Σ, até 3 entradas) têm `symbolStyle` desenhado pelo módulo compartilhado `assets/js/editor/block-symbols.js` ([VISUAL-EDITOR.md](VISUAL-EDITOR.md#blocos-math-functions-e-logic-eevl-spice)). O Fast Sim ainda desenha `gain` e `sum` com seus próprios símbolos (`assets/js/editor/domains/fastsim-view.js`) e não oferece essas variantes; adotá-las exige passar esses dois blocos para `block-symbols.js` (portas `u1..uN`/`y` do Fast Sim) sem mudar o modelo.
+- Tamanhos e recolhimentos: `initDockShell` (`assets/js/ui/editor-shell.js`, `parsePanelState`/`serializePanelState`, chave `eevl-fast-sim-layout-v2`).
+- No celular, as abas Componentes e Modelo exibem seu conteúdo mesmo se a coluna esquerda estiver recolhida na configuração de computador. A preferência de recolhimento é preservada para quando a tela voltar ao tamanho de computador.
+- **Telefone** (<= 900 px): abas inferiores Diagrama / Componentes (Pasta + Componentes) / Modelo / Workspace (Workspace + Figuras) / Console (`initMobile` com `views`).
+- **Sondas de fio** (menu de contexto do fio *Sondar esta rede*): a ação marca a rede com uma bandeira colorida com o nome; clicar na bandeira remove. Ficam em `model.probes: [{net, name}]` (JSON; seção `probes` do texto, `nome = Componente.porta`; `net` também pode ser o nome de uma rede da netlist) e **não** adicionam componentes ao diagrama: `withProbes(flat)` (`model.js`, chamada por `compileModel`) acrescenta sensores sintéticos ao modelo achatado conforme o domínio da rede: elétrica `voltmeter` com `grounded=1` (tensão em relação à rede 0; grava `nome` e `nome.v`), mecânica `speed_sensor` (velocidade), térmica `temp_sensor` (temperatura), sinal bloco `probe`. Sonda inválida, de nome repetido ou de rede inexistente vira aviso. Aparecem no Workspace como os demais sinais. A referência `Componente.porta` não depende dos ids de rede (`N1...`) e sobrevive a edições que mantêm a conectividade. Só no modelo raiz (desligado dentro de submodelo).
+- **Modo ao vivo** (botão *Ao vivo* ao lado de Executar; lembrado em `eevl-fast-sim-live`): `simulate(plano, {onChunk, chunkSignals, chunkMs = 100})` chama `onChunk({t, signals, final})` com as amostras gravadas novas dos sinais pedidos a cada ~`chunkMs` ms de relógio (a verificação do relógio é um teste de bits a cada 256 passos, sem custo no modo normal; a concatenação das fatias é igual ao resultado final). O Worker (`{type:'run', live:{names, chunkMs}}`) responde `{type:'live', names}` e `{type:'chunk', t, signals, final}`; sem nomes válidos usa as sondas e, na falta delas, os 4 primeiros sinais gravados. A página escolhe os sinais (selecionados no Workspace, senão as sondas), acumula as fatias em `live-buffer.js` (redução min/máx para ≤ 2000 pontos por série na exibição) e redesenha a figura no máximo uma vez por `requestAnimationFrame`; o Workspace e a figura final (resolução total, ou as figuras do `post`) vêm ao fim.
+
+
+## Exemplo: pêndulo invertido (planta não linear contínua + servo/observador discretos)
+
+`experiments/fast-sim/examples/pendulum-observer.evlm`. A planta é uma **função de espaço de estados não linear contínuo, no estilo MATLAB Function do Simulink**: o script `plant(x, F, par)` só devolve a derivada `xd = f(x, F)`; um bloco `integrator` (vetorial, `x0` do `init`) fecha a realimentação e um `demux` separa `y, v, th, w`. O controlador servo (LQR discreto com integral do erro de posição) e o **observador de estados** formam **outro script em tempo discreto** (`ctrl`, `Ts=0,01`). O **projeto e a linearização ficam no script de inicialização**: linearização numérica (diferenças centrais) de `pend_f` em torno do ponto vertical, `c2dm`, `dlqr` (servo) e `dlqr` dual (ganho do observador). Para isso o `init` da raiz enxerga as funções do script `functions` (acrescentadas ao fim do `init`, mantendo as linhas de erro do `init`). Os `args` de blocos script conservam a forma de matriz (`number[][]` com mais de uma linha ou coluna chega como matriz). A simulação usa `integration=predictive` (Tustin com a entrada atual estimada, pois o integrador está num laço de realimentação), com `dt = 1 ms`. Teste: `tests/fastsim-text-model.test.mjs`.
+
+**Regra do integrador contínuo (`integrator`).** O padrão é **Tustin** (trapezoidal): `y_k = y_{k-1} + dt/2 (u_{k-1} + u_k)`, com `y_0 = x0`; exato para entradas lineares no tempo (uma rampa `2t` integra a `t²` sem defasagem) e com alimentação direta de `dt/2`. Dentro de um **laço de realimentação** a alimentação direta cria um laço algébrico; nesse caso o compilador usa o **Tustin preditivo** (`method=predictive`): a entrada atual é estimada pela sua variação, `u_k ≈ 2u_{k-1} − u_{k-2}` (no 1º passo, `u_k ≈ u_{k-1}`), de modo que `y_k = y_{k-1} + dt/2 (u_{k-1} + 2u_{k-1} − u_{k-2})` não tem alimentação direta e continua de 2ª ordem. Um aviso é registrado; defina `simulation.integration` como `predictive` (ou `euler`) para silenciar. `integration=euler` é o Euler explícito (`x_{k+1} = x_k + dt u_k`, 1ª ordem). Sinais complexos sempre usam Euler. Os limites `lower`/`upper` atuam na saída `y`. Cuidado de estabilidade: o preditivo é explícito (limite `|λ dt| < 1` no eixo real; Euler: 2), então em laços rápidos escolha `dt` menor ou `method=euler`. Teste: `tests/fastsim-integrator-method.test.mjs`.
+
+## 14. Integração dos blocos `integrator` (ajuste `simulation.integration`)
+
+Escolha em Simulação › Integração (texto: `simulation ... integration=rk4`); vale para todos os integradores (o método é configuração da simulação, não parâmetro do bloco): `tustin`, `euler`, `predictive`, `heun`, `rk4`, `rosenbrock`. Critérios (λ = autovalor mais rápido do laço de sinais, `dt` = passo):
+
+| Método | Erro | Estabilidade | Tempo (avaliações do laço por passo) |
+|---|---|---|---|
+| `tustin` (padrão) | 2ª ordem; exato para entrada linear | `\|λ·dt\| < 2`; em laço de realimentação usa `predictive` (< 1) | 1 |
+| `euler` | 1ª ordem | `\|λ·dt\| < 2` | 1 (o mais rápido) |
+| `predictive` | 2ª ordem (`u_k ≈ 2u_{k-1} − u_{k-2}`) | `\|λ·dt\| < 1` | 1 |
+| `heun` | 2ª ordem (preditor-corretor) | `\|λ·dt\| < 2` | 2 |
+| `rk4` | 4ª ordem | `\|λ·dt\| < 2,78` | 4 |
+| `rosenbrock` | 2ª ordem (ROS2, linearmente implícito) | L-estável: qualquer passo em laços lineares estáveis | n + 2 e um sistema linear n×n (n = estados dos integradores) |
+
+`heun`, `rk4` e `rosenbrock` (`assets/js/fastsim/multistage.js`) avançam **juntos** todos os integradores que os usam: a derivada `F(t, x)` é a entrada desses integradores, avaliada reexecutando só os blocos do **laço de sinais** (caminho de uma saída de integrador até uma entrada de integrador) nos estados de cada estágio. Blocos amostrados (`Ts > 0`), redes elétrica/mecânica/térmica, sensores e blocos com saída não pura (`pwm`, `compare`, `relay`, `backlash`, `rate_limiter`, `dynamic_saturation`, `zoh`, `delay`, `dtf`, `dss`) mantêm o valor do passo (retenção de ordem zero). Um `script` com `Ts = 0` no laço é chamado a cada avaliação e não deve ter estado `persistent`. Sinais complexos usam Euler. Testes: `tests/fastsim-integrator-method.test.mjs` (ordem de precisão, limites de estabilidade, configuração, exemplo do pêndulo).
+
+## 15. Medidas nos componentes e somador vetorial
+
+- **`measure`** (como as sondas V/I das propriedades do editor SPICE): componente elétrico de dois terminais: `v` (V_<id> = tensão do 1º ao 2º terminal), `i` (I_<id> = corrente do 1º ao 2º terminal, por amperímetro inserido em série no 1º terminal) ou `vi`; mecânico: `w` (W_<id>, velocidade do 1º terminal); térmico: `T` (T_<id>). Implementado em `withMeasures` (`model.js`) com sensores sintéticos que não aparecem no diagrama nem no Workspace (`__m*`).
+- **Cores dos fios**: por domínio (elétrico, mecânico, térmico) e, após executar, por dtype do sinal (real, bool, int, complex); vetores (largura > 1) ficam mais grossos. O runner devolve `sigInfo` (largura e dtype por sinal).
+- **Rótulos**: um só tipo (`label`) liga redes do mesmo nome. Nome usado em redes de tipos diferentes (elétrica × sinal, domínios elétricos distintos) ou com dois drivers de sinal é erro, apontando o rótulo. `mux`/`demux` aparecem na paleta como **Agrupar** e **Separar**. Só sinais, com `as` = `vector` (padrão): juntam sinais escalares em um vetor numérico / extraem seus elementos. Com qualquer linha física (ou `as` = `bundle`) carregam um **feixe**, em que cada linha tem o seu tipo (elétrica `e`, mecânica `m`, térmica `t` ou sinal `s`), em ordem, guardado no parâmetro oculto `lines`. O tipo de cada linha é detectado (hook `adaptToConnection` do pacote) ao ligar o fio naquele pino; pino já ligado não muda e outro tipo é recusado (X vermelho). O feixe é desenhado com fio grosso (ex.: linha trifásica) e é só visual: `toNetlist` junta a linha *i* de todos os blocos de uma rede de feixe, e o simulador nunca vê o feixe. A porta de feixe tem domínio `b.<códigos das linhas>`: só feixes com as mesmas linhas, na mesma ordem, se ligam (X vermelho com o motivo nas demais ligações); rótulos podem nomear feixes. Os ids automáticos são `JN` (Agrupar) e `SP` (Separar). Janelas flutuantes (inspetor e configurações da simulação) são arrastadas pelo título e redimensionadas.
+- **`sum`**: `over=ports` (padrão, elemento a elemento entre as entradas) ou `over=elements` (uma entrada vetorial, a saída é o sinal vezes a soma dos elementos).
+
+## 16. Configurações da simulação, pausa e modo contínuo
+
+- A aba Simulação foi substituída por uma **janela de configurações** aberta pelo botão do relógio na barra (botão direito ou esquerdo), como no EEVL Spice: tempo final, passo, regra de integração (`simulation.integration`; o método **não** é parâmetro do bloco `integrator`), opções avançadas e o grupo **Execução** (Ao vivo, Simulação contínua, janela do osciloscópio, tempo real). Os botões da barra são relógio, executar, **pausar/retomar** e parar.
+- **Pausa:** o motor roda como gerador (`simulateSteps` em `engine.js`, `simulate` o esgota) e cede o controle a cada ~30 ms (`onYield` do `runModel`); o Worker (`sim-worker.js`) atende `{type:'pause'}` / `{type:'resume'}` nessas folgas.
+- **Simulação contínua** (`continuous: true`): sem tempo final; só saem fatias ao vivo (`onChunk`), nada fica gravado nem é plotado ao final (nem `post`); a figura mostra a janela das últimas `windowSec` (`createLiveBuffer({windowSec})`). *Tempo real* limita a velocidade ao relógio. Pare com o botão Parar.
+- Rótulos LaTeX (`fastsim-tex.js`): `renderLatexSvg` devolve o SVG serializado; os glifos são pintados por `.fs-tex` em `fast-sim.css` (a CSP da página bloqueia estilos em linha).
+
+## 17. Tipos de simulação (mesmos do EEVL Spice)
+
+Na barra, o **ícone do tipo** escolhido abre a janela de configuração. Quatro botões com ícones (`sim-op`, `sim-dc`, `sim-ac`, `sim-tran`) escolhem o tipo; os campos de cada análise permanecem ao alternar. O rodapé oferece Fechar, e a execução fica no botão da barra. Os quatro tipos são:
+
+- **Simulação no tempo**: a simulação no tempo, com as opções de execução (ao vivo, contínua).
+- **Ponto de operação**: roda até o tempo final e lista no console o último valor de cada sinal escalar (regime permanente, se o tempo bastar).
+- **Parameter Sweep (varredura de parâmetro)** (`runDcSweep`, `analysis.js`): um parâmetro do modelo vai de *início* a *fim* em *pontos* passos; cada ponto roda até o tempo final e grava o último valor das saídas (nomes de sinais gravados ou, vazio, as sondas); sai uma figura saída × parâmetro.
+- **AC Sweep (varredura em frequência)** (`runAcSweep`): em cada frequência (escala logarítmica) soma-se uma senoide de amplitude `amp` ao sinal de uma saída de bloco (`Componente.porta`, `injectSine` em `model.js`) e mede-se o fasor das saídas (transformada de Fourier em períodos inteiros, depois de *períodos de assentamento*); sai o diagrama de Bode (ganho em dB e fase desenrolada). É a resposta do sistema simulado, com os blocos não lineares e amostrados incluídos; pontos com menos de 8 amostras por período ou mais de 3·10⁶ passos são pulados com aviso.
+
+As configurações de DC e AC e o tipo ficam no navegador (`eevl-fast-sim-analysis`), não no modelo. O Worker atende `{type:'sweep', kind, spec, model}` e responde `{type:'sweepResult'}`. Teste: `tests/fastsim-labels-siginfo.test.mjs` (lag de 1ª ordem: −3 dB e −45° em 1/(2π) Hz).

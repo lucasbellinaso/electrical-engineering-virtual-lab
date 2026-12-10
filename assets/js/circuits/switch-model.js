@@ -14,7 +14,14 @@ export function validateSwitchParams(p){
   return p;
 }
 /** Conductance, its derivative with respect to the control voltage and the state s in [0,1] at control voltage vc. */
-export function switchEval(vc,{vt,vh,ron,roff}){
+export function switchEval(vc,{vt,vh,ron,roff,vSwitch}){
+  if(vSwitch){
+    const {von,voff}=vSwitch,d=von-voff,s=(vc-voff)/d;
+    if(s>1)return {g:1/ron,dg:0,s:1};
+    if(s<=0)return {g:1/roff,dg:0,s:0};
+    const u=2*s-1,lr=Math.log(ron/roff),r=Math.exp(0.5*(Math.log(ron)+Math.log(roff))+0.75*lr*u-0.25*lr*u*u*u),g=1/r;
+    return {g,dg:-g*1.5*lr*(1-u*u)/d,s};
+  }
   const w=Math.max(vh,SWITCH_MIN_WIDTH),th=Math.tanh((vc-vt)/w),s=0.5*(1+th),lnr=Math.log(roff/ron);
   const g=(1/roff)*Math.exp(lnr*s);
   return {g,dg:g*lnr*0.5*(1-th*th)/w,s};

@@ -13,7 +13,7 @@ export async function runPreferencesChecks({cdp,base}){
  try{
   await cdp('Network.enable');await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'}]});
   await cdp('Page.addScriptToEvaluateOnNewDocument',{source:"window.__csp=[];document.addEventListener('securitypolicyviolation',e=>window.__csp.push(e.effectiveDirective));"});
-  await cdp('Page.navigate',{url:base+'/experiments/script-studio/index.html'});
+  await cdp('Page.navigate',{url:base+'/experiments/scripts/index.html'});
   await wait("navigator.serviceWorker.controller && "+ready);
   // The first activation reloads via the shared PWA handler; verify a stable document afterwards.
   await reload();await offlineState('offlineDownload');

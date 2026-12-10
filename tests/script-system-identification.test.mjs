@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { exampleSource } from '../experiments/script-studio/examples.js';
+import { exampleSource } from '../experiments/scripts/examples.js';
 import * as runtime from '../assets/js/script/runtime/runtime.js';
 import { runScript } from './helpers/run-script.mjs';
 

@@ -3,6 +3,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * 0'
 # Keep only the newest validation for each workflow and pull request or ref.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
@@ -11,16 +14,55 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  check:
+  canvas-browser:
+    name: Spice and shared canvas in Chromium
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm test
-      - name: Verify Script Studio execution and external-file debugging in Chromium
+      - name: Verify Spice editor
+        timeout-minutes: 8
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: node scripts/check-circuit-editor-browser.mjs
+      - name: Verify shared canvas in Spice and FastSim
+        timeout-minutes: 8
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: node scripts/check-canvas-parity-browser.mjs
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Identify ngspice changes
+        id: ngspice_scope
+        if: github.event_name == 'pull_request'
+        env:
+          EEVL_CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: echo "required=$(node scripts/run-ci-tests.mjs --ngspice-scope)" >> "$GITHUB_OUTPUT"
+      - name: Install ngspice for external comparisons
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || steps.ngspice_scope.outputs.required == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ngspice
+          ngspice -v
+          test -r /usr/lib/x86_64-linux-gnu/ngspice/analog.cm
+          echo 'NGSPICE=/usr/bin/ngspice' >> "$GITHUB_ENV"
+          echo 'NGSPICE_CODEMODELS=/usr/lib/x86_64-linux-gnu/ngspice/analog.cm' >> "$GITHUB_ENV"
+      - name: Verify integrity and select tests conservatively
+        env:
+          EEVL_CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: npm run test:ci
+      - name: Verify EEVL Scripts execution and external-file debugging in Chromium
         timeout-minutes: 5
         env:
           CHROME: /usr/bin/google-chrome
@@ -30,7 +72,7 @@ jobs:
         env:
           CHROME: /usr/bin/google-chrome
         run: node scripts/check-script-studio-browser.mjs --only-project
-      - name: Verify Script Studio parallel external functions in Chromium
+      - name: Verify EEVL Scripts parallel external functions in Chromium
         timeout-minutes: 5
         env:
           CHROME: /usr/bin/google-chrome
@@ -99,7 +141,7 @@ jobs:
           path: artifacts/benchmark/
           if-no-files-found: error
           retention-days: 14
-      - name: Script Studio benchmark regression smoke
+      - name: EEVL Scripts benchmark regression smoke
         env:
           BENCH_REPS: '2'
           BENCH_JSON: artifacts/benchmark/script-studio.json

@@ -1,4 +1,4 @@
-// Function Registry do Script Studio: forma e reduções de matrizes (concatenação, flips, circshift, tril/triu, find, any/all, sort, unique, cumsum/cumprod, dot, cross).
+// Function Registry do EEVL Scripts: forma e reduções de matrizes (concatenação, flips, circshift, tril/triu, find, any/all, sort, unique, cumsum/cumprod, dot, cross).
 // Módulo ESM puro. Formato das entradas e utilitários em fnlib.js; ver o comentário inicial de registry.js.
 //
 // Divergências deliberadas / decisões (seguimos o MATLAB onde o Octave difere):

@@ -1,4 +1,4 @@
-// Tipo sistema (sys) do Script Studio: representação, conversões e aritmética de sistemas lineares.
+// Tipo sistema (sys) do EEVL Scripts: representação, conversões e aritmética de sistemas lineares.
 // Módulo ESM puro, sem DOM. Referência: docs/SCRIPT-STUDIO.md seção 7.2; adaptadores sobre o core
 // (core/models.js, core/analysis.js, core/control.js).
 //

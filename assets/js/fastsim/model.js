@@ -1,0 +1,965 @@
+/**
+ * Modelo do simulador rápido: validação, achatamento hierárquico e compilação para um plano executável
+ * (docs/FAST-SIM.md, seções 3 e 5). Aceita o diagrama do editor (`model.diagram`) ou um `model.netlist`
+ * `{components:[{id,type,params,ports:{porta:nome-da-rede}}]}`; redes chamadas '0' ou 'gnd' são a referência de qualquer domínio.
+ * @module fastsim/model
+ */
+import { createRegistry, fromJSON, computeNets } from '../editor/document.js';
+import { isDrawingType } from '../editor/drawing.js?v=1.1.168';
+import { controlledStyle, validateControlledParams } from '../editor/controlled-source-symbols.js';
+import { createFastsimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
+export { STRING_PARAMS };
+import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, normalizeComponent, LABEL_TYPES, isBundleBlock } from '../editor/domains/fastsim.js';
+import { BLOCKS, toVec, INTEGRATION_METHODS } from './blocks.js';
+import { createNetwork } from './network.js';
+import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
+
+export const MODEL_FORMAT = 'eevl-fastsim-model';
+export const DEFAULT_SIM = Object.freeze({ tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, eventQuant: 1 / 64, eventCacheLimit: 8192, autoDecimation: false, integration: 'tustin' });
+const GROUND_NAMES = new Set(['0', 'gnd', 'GND']);
+
+const registry = createRegistry([fastsimDomain]);
+const DESC = FASTSIM_MODEL_TYPES;   // editor types + the canonical voltage sensor voltmeter (p, n, v; grounded=1: p, v)
+/** Canonical voltmeter referred to ground (`grounded` = 1 / '1' / true): no port n, it reads V(p) - V(0). */
+export const meterGrounded = (params) => { const v = params?.grounded; return v === true || v === 1 || v === '1' || v === 'true'; };
+
+/* ----------------------------- literais ----------------------------- */
+const SCALAR_RE = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+function scalarLiteral(t) {
+  const x = t.trim();
+  if (SCALAR_RE.test(x)) return Number(x);
+  if (/^[+-]?(inf|Inf)$/.test(x)) return x[0] === '-' ? -Infinity : Infinity;
+  if (/^[+-]?pi$/.test(x)) return x[0] === '-' ? -Math.PI : Math.PI;
+  throw new RangeError(x);
+}
+/** "12", "1e-3", "-inf", "[1 2; 3 4]", "[1,2,3]" -> number | number[][]. Lança RangeError se não for literal. */
+export function parseLiteral(v) {
+  if (typeof v === 'number' || Array.isArray(v) || typeof v === 'boolean') return typeof v === 'boolean' ? (v ? 1 : 0) : v;
+  const s = String(v).trim();
+  if (!s) throw new RangeError('vazio');
+  if (s[0] !== '[') return scalarLiteral(s);
+  if (s.at(-1) !== ']') throw new RangeError(s);
+  const rows = s.slice(1, -1).split(/;|\n/).map((r) => r.trim()).filter(Boolean).map((r) => r.split(/[\s,]+/).filter(Boolean).map(scalarLiteral));
+  if (!rows.length || rows.some((r) => r.length !== rows[0].length)) throw new RangeError(s);
+  return rows;
+}
+export function isLiteral(v) { try { parseLiteral(v); return true; } catch { return false; } }
+
+/* ----------------------------- portas ----------------------------- */
+const DIR = (p) => (p.kind === 'signal-in' ? 'in' : p.kind === 'signal-out' ? 'out' : p.domain === 'mechanical' ? 'm' : p.domain === 'thermal' ? 'th' : 'e');
+const seq = (pre, n) => Array.from({ length: n }, (_, i) => `${pre}${i + 1}`);
+/** Valor de parâmetro estrutural (n, nin, nout, signs), literal. */
+const structural = (params, k, dflt) => { const v = params?.[k]; if (v === undefined) return dflt; const x = typeof v === 'number' ? v : Number(v); return Number.isFinite(x) ? x : dflt; };
+/** Portas de um tipo canônico: [{id, dir:'e'|'m'|'th'|'in'|'out'}]. Lança Error se o tipo for desconhecido. */
+export function portSpecs(type, params = {}) {
+  const I = (id) => ({ id, dir: 'in' }), O = (id) => ({ id, dir: 'out' });
+  switch (type) {
+    case 'sum': return [...seq('u', String(params.signs ?? '+-').length).map(I), O('y')];
+    case 'vcontrolled': case 'icontrolled': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, I('u')];   // `name` style: u is the written signal (toNetlist)
+    case 'product': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
+    case 'mux': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
+    case 'selector': return [I('u'), ...(params.mode === 'port' ? [I('idx')] : []), O('y')];
+    case 'logic': case 'minmax': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
+    case 'mathfn': return [I('u'), ...(params.fn === 'atan2' || params.fn === 'mod' ? [I('v')] : []), O('y')];
+    case 'demux': return [I('u'), ...seq('y', structural(params, 'n', 2)).map(O)];
+    case 'script': return [...seq('u', structural(params, 'nin', 1)).map(I), ...seq('y', structural(params, 'nout', 1)).map(O)];
+    case 'port': { const k = params.portKind ?? 'e'; return k === 'in' ? [O('y')] : k === 'out' ? [I('u')] : [{ id: 'p', dir: k }]; }
+    case 'voltmeter': return meterGrounded(params) ? [{ id: 'p', dir: 'e' }, O('v')] : [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, O('v')];
+    default: {
+      const d = DESC[type];
+      if (!d) throw new Error(`fastsim: tipo de componente desconhecido '${type}'`);
+      return d.ports.map((p) => ({ id: p.id, dir: DIR(p) }));
+    }
+  }
+}
+const defaultParams = (type) => Object.fromEntries(Object.entries(DESC[type]?.params ?? {}).map(([k, s]) => [k, s.default]));
+
+/* ----------------------------- netlist ----------------------------- */
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const normComp = (c) => {
+  const alias = FASTSIM_ALIASES[c.type];
+  const n = alias ? normalizeComponent(c) : { ...c };
+  return { id: String(n.id), type: n.type, params: { ...(n.params ?? {}) }, ports: n.ports ? { ...n.ports } : {} };
+};
+/** model -> {components:[{id,type,params,ports:{porta:rede}}]} (diagrama do editor ou netlist). `lib` (submodelos) permite instâncias `sub.<chave>` no diagrama. */
+export function toNetlist(model, lib) {
+  if (isObj(model.netlist)) {
+    if (!Array.isArray(model.netlist.components)) throw new Error('fastsim: netlist.components deve ser array');
+    return { components: attachNamedMeters(model.netlist.components.map(normComp).map((c) => writtenSignal(c))) };
+  }
+  if (!isObj(model.diagram)) throw new Error('fastsim: modelo sem diagram nem netlist');
+  const reg = lib && typeof lib.getType === 'function' ? lib : lib && Object.keys(lib).length ? createFastsimRegistry(lib) : registry;
+  const { state } = fromJSON(model.diagram, reg);
+  const nets = computeNets(state, reg);
+  const isBundle = (c) => (c.type === 'mux' || c.type === 'demux') && isBundleBlock(c.params ?? {});   // Agrupar/Separar carrying a bundle (visual)
+  const comps = state.components.filter((c) => !LABEL_TYPES.includes(c.type) && !isDrawingType(c.type) && !isBundle(c))
+    .map((c) => normalizeComponent({ id: c.id, type: c.type, params: c.params }));
+  const out = comps.map((c) => ({ id: c.id, type: c.type, params: { ...c.params }, ports: {} }));
+  const byId = new Map(out.map((c) => [c.id, c]));
+  for (const n of nets) for (const p of n.ports) if (byId.has(p.componentId)) byId.get(p.componentId).ports[p.portId] = n.id;
+  // bundles are visual: line i of a bundle net is one net, i.e. the nets on member `m<i>` of every bundle/unbundle block of that bundle net are the same net
+  const parent = new Map(), find = (a) => { while (parent.has(a) && parent.get(a) !== a) a = parent.get(a); return a; };
+  const netOf = new Map(); for (const n of nets) for (const p of n.ports) netOf.set(`${p.componentId}.${p.portId}`, n.id);
+  const kindOfComp = new Map(state.components.map((c) => [c.id, c]));
+  let merged = false;
+  for (const n of nets) {
+    if (n.kind !== 'bundle') continue;
+    const blocks = n.ports.map((p) => kindOfComp.get(p.componentId)).filter((c) => c && isBundle(c));
+    const width = Math.max(0, ...blocks.map((c) => Number(c.params.n)));
+    for (let i = 1; i <= width; i++) {
+      const ids = blocks.map((c) => netOf.get(`${c.id}.${c.type === 'mux' ? 'u' : 'y'}${i}`)).filter(Boolean);
+      for (const x of ids.slice(1)) { const a = find(ids[0]), b = find(x); if (a !== b) { parent.set(b, a); merged = true; } }
+    }
+  }
+  if (merged) for (const c of out) for (const [k, v] of Object.entries(c.ports)) c.ports[k] = find(v);
+  // `output=1` of a canonical meter only tells that the pin exists with nothing on v / i: a connected pin already says it
+  for (const c of out) if (METER_SIGNAL_PORT[c.type] && c.ports[METER_SIGNAL_PORT[c.type]] !== undefined) delete c.params.output;
+  // named meters (voltmeter name / signs, ammeter arrow / named hall) publish their reading as the net of the labels with their name: that net takes
+  // the name. A named Hall sensor also has its pin: the pin's net takes the name too (and is the same net as the labels).
+  const pdesc = nets._portDescriptors, rename = new Map();
+  const labelNames = new Set(nets.flatMap((n) => n.labels.map((l) => l.name)));
+  for (const c of out) {
+    const name = meterSignalName(c), sp = METER_SIGNAL_PORT[c.type], what = c.type === 'ammeter' ? 'do amperímetro' : 'do voltímetro';
+    if (!name || (c.type === 'voltmeter' && c.ports.v !== undefined)) continue;
+    const near = [...labelNames].find((l) => l !== name && l.toLowerCase() === name.toLowerCase());
+    if (near) throw new Error(`fastsim: ${c.id}: o rótulo '${near}' difere do sinal '${name}' ${what} só em maiúsculas/minúsculas (use o mesmo nome ou outro)`);
+    const ln = nets.filter((n) => n.labels.some((l) => l.name === name));
+    const own = c.ports[sp] !== undefined ? nets.find((n) => n.id === c.ports[sp] || find(n.id) === c.ports[sp]) : null;   // the Hall pin's net
+    if (own) {
+      const other = own.labels.find((l) => l.name !== name);
+      if (other) throw new Error(`fastsim: ${c.id}: a saída ${what} tem o rótulo '${other.name}', diferente do seu nome '${name}' (use o mesmo nome ou retire o rótulo)`);
+    }
+    for (const n of ln) {
+      const kinds = n.ports.map((p) => pdesc.get(p.componentId)?.get(p.portId)).filter((q) => q && q.kind !== 'any');
+      if (kinds.some((q) => q.kind === 'electrical')) throw new Error(`fastsim: ${c.id}: o sinal '${name}' ${what} tem rótulos numa rede física (use outro nome)`);
+      const drv = n.ports.find((p) => pdesc.get(p.componentId)?.get(p.portId)?.kind === 'signal-out' && !(p.componentId === c.id && p.portId === sp));
+      if (drv) throw new Error(`fastsim: ${c.id}: o sinal '${name}' ${what} já é produzido por ${drv.componentId}.${drv.portId} (dois produtores no mesmo rótulo)`);
+    }
+    for (const n of ln) rename.set(find(n.id), name);
+    if (own) rename.set(c.ports[sp], name);
+  }
+  // controlled sources with the signal written inside (`name` style, no pin): u is the net of the labels with that name, or the name itself (a named
+  // meter then publishes its reading there, attachNamedMeters)
+  for (const c of out) if (CONTROLLED.has(c.type) && c.ports.u === undefined && controlledStyle(c.params) === 'name') {
+    const n = nets.find((x) => x.labels.some((l) => l.name === c.params.signal));
+    c.ports.u = n ? find(n.id) : String(c.params.signal ?? '');
+  }
+  if (rename.size) {
+    const used = new Set(out.flatMap((c) => Object.values(c.ports)));
+    for (const [, to] of rename) if (used.has(to) && ![...rename.keys()].includes(to)) throw new Error(`fastsim: o sinal '${to}' de um medidor coincide com o nome de outra rede`);
+    for (const c of out) for (const [k, v] of Object.entries(c.ports)) if (rename.has(v)) c.ports[k] = rename.get(v);
+  }
+  return { components: attachNamedMeters(out) };
+}
+
+const CONTROLLED = new Set(['vcontrolled', 'icontrolled']);
+/**
+ * Controlled source of a netlist / text model with the signal written inside (`symbolStyle=name signal=<s>`) and no `u`: `u` is the net named <s>.
+ * A written signal must be a signal name (Fast Sim has no I(X) / V(X) measurements as signals). Returns the component (ports updated).
+ */
+function writtenSignal(c) {
+  if (!CONTROLLED.has(c.type) || controlledStyle(c.params) !== 'name') return c;
+  const bad = validateControlledParams(c.params, { measures: false });
+  if (bad) throw new Error(`fastsim: ${c.id}: ${bad.message}`);
+  if (c.ports.u === undefined) c.ports.u = String(c.params.signal);
+  else if (c.ports.u !== c.params.signal) throw new Error(`fastsim: ${c.id}: o sinal escrito '${c.params.signal}' difere da rede de u ('${c.ports.u}')`);
+  return c;
+}
+/** Signal port of the canonical meters: the reading of a voltmeter is `v`, of an ammeter `i` (FAST-SIM.md section 4). */
+export const METER_SIGNAL_PORT = Object.freeze({ voltmeter: 'v', ammeter: 'i' });
+const NAMED_STYLES = { voltmeter: ['name', 'signs'], ammeter: ['arrow', 'hall'] };
+/** Signal name published by a named meter (voltmeter styles name / signs; ammeter styles arrow / hall with a name), or null. */
+export const meterSignalName = (c) => (NAMED_STYLES[c.type]?.includes(c.params?.symbolStyle) && typeof c.params.name === 'string' && c.params.name ? c.params.name : null);
+/**
+ * Named meters act as remote connections: the reading is published as the net named after the meter (`v` / `i` = name) when some other port uses that
+ * net (a label with the name in a diagram, the net name in a text model); otherwise it is only recorded under the name. Voltmeters and ammeters share
+ * one space of names. Errors: two meters with one name, a name equal to a component id, a net whose name differs from it only in case (names compare
+ * without case, as in the Inspector), a named net that is physical or already has a signal producer, a signal pin on another net (a named voltmeter
+ * and the arrow have no pin; a named Hall sensor's pin is the net with its name). Returns the same array (ports updated).
+ */
+export function attachNamedMeters(comps) {
+  const named = comps.filter((c) => meterSignalName(c));
+  if (!named.length) return comps;
+  // names compare without case, as in the Inspector (`unique`): vmid and VMid are the same signal name
+  const seen = new Map(), ids = new Map(comps.map((c) => [c.id.toLowerCase(), c.id]));
+  for (const c of named) {
+    const name = meterSignalName(c), key = name.toLowerCase(), sp = METER_SIGNAL_PORT[c.type], what = c.type === 'ammeter' ? 'do amperímetro' : 'do voltímetro';
+    if (seen.has(key)) throw new Error(`fastsim: os medidores ${seen.get(key).id} e ${c.id} publicam o mesmo sinal '${seen.get(key).name}'${seen.get(key).name === name ? '' : ` / '${name}' (maiúsculas/minúsculas não distinguem)`}`);
+    seen.set(key, { id: c.id, name });
+    if (ids.has(key)) throw new Error(`fastsim: ${c.id}: o sinal '${name}' ${what} tem o nome de um componente (${ids.get(key)})`);
+    if (c.ports[sp] !== undefined && c.ports[sp] !== name) throw new Error(c.params.symbolStyle === 'hall'
+      ? `fastsim: ${c.id}: um sensor Hall com nome publica o sinal na rede com o seu nome (${sp} = '${c.ports[sp]}', nome '${name}')`
+      : `fastsim: ${c.id}: um medidor com nome não tem pino de sinal (${sp} = '${c.ports[sp]}')`);
+    const users = [];
+    for (const o of comps) if (o !== c) for (const [pid, n] of Object.entries(o.ports)) {
+      if (n === name) users.push([o, pid]);
+      else if (typeof n === 'string' && n.toLowerCase() === key) throw new Error(`fastsim: ${c.id}: a rede '${n}' (${o.id}.${pid}) difere do sinal '${name}' ${what} só em maiúsculas/minúsculas`);
+    }
+    if (!users.length) continue;
+    for (const [o, pid] of users) {
+      let dir = null; try { dir = portSpecs(o.type, { ...defaultParams(o.type), ...o.params }).find((x) => x.id === pid)?.dir ?? null; } catch { dir = null; }
+      if (dir === 'out') throw new Error(`fastsim: ${c.id}: o sinal '${name}' ${what} já é produzido por ${o.id}.${pid} (dois produtores)`);
+      if (dir && dir !== 'in') throw new Error(`fastsim: ${c.id}: o sinal '${name}' ${what} está ligado a uma porta física (${o.id}.${pid})`);
+    }
+    c.ports[sp] = name;
+  }
+  return comps;
+}
+
+/* ----------------------------- achatamento ----------------------------- */
+/** Codificação injetiva do caminho da instância em identificador: [A-Za-z0-9] literais, o resto (inclusive '_') vira `_xHH`/`_uHHHH`;
+ *  assim `a_b` e `a/b` não colidem (o terminador '__' nunca ocorre dentro do código). */
+const encodeTag = (s) => String(s).replace(/[^A-Za-z0-9]/g, (ch) => { const n = ch.charCodeAt(0); return n < 256 ? `_x${n.toString(16).padStart(2, '0')}` : `_u${n.toString(16).padStart(4, '0')}`; });
+
+/**
+ * Achata submodelos recursivamente. Retorna
+ * `{name, constants, parameters, states, stateScope, scopes, scripts, simulation, components:[{id,type,params,ports,scope?}], nets:[{id,ports}]}`.
+ * Um componente cujo `type` é chave de `submodels` (netlist) ou `sub.<chave>` (diagrama do editor) é expandido; ids de filhos viram `pai/filho`,
+ * nomes de `probe` ganham o prefixo `pai/`, `states` do filho viram `pai__nome` (escopo em `stateScope`).
+ * **Escopos de init:** cada instância tem seu próprio escopo `{tag:'pai/', parent, key, init, constants, params:{nome:{raw, from:'parent'|'self'}}, post}`;
+ * o runner roda o `init` do filho num workspace separado, com constantes e parâmetros injetados (override da instância avaliado no escopo do pai;
+ * valor padrão avaliado no do filho). As expressões dos componentes filhos (`scope` = tag) são avaliadas nesse workspace. Não há renomeação de variáveis.
+ * **Bibliotecas aninhadas:** `submodels` dentro de um submodelo valem para as instâncias dele (e dos seus descendentes): a busca do tipo vai da biblioteca do próprio
+ * submodelo (a que contém a instância) para a do pai, e assim até a do modelo raiz; o primeiro que define o nome vence. Ciclos (um submodelo que se instancia, direta ou
+ * indiretamente) são erro; a detecção é por definição, não por nome.
+ * **Funções:** `scripts.functions` de cada submodelo entra uma vez no texto final com os nomes das suas funções prefixados por `<chave>__` (`ctrl` em `buck` vira
+ * `buck__ctrl`; chaves repetidas em escopos distintos ganham `<chave>_<n>__`), reescrevendo definições, chamadas e `@nome` no código (lexer do EEVL Scripts, nunca em strings
+ * ou comentários) e o parâmetro `fn` dos blocos do submodelo; o do modelo raiz não muda. Dois submodelos podem definir `ctrl` sem conflito.
+ * @param {object} model @param {Record<string, object>} [library] submodelos extras (padrão: model.submodels)
+ */
+export function flattenModel(model, library) {
+  const rootLib = { ...(model.submodels ?? {}), ...(library ?? {}) };
+  const flat = {
+    name: model.name ?? 'model', constants: { ...(model.constants ?? {}) }, parameters: structuredCloneSafe(model.parameters ?? {}), states: { ...(model.states ?? {}) }, stateScope: {}, scopes: [],
+    scripts: { init: model.scripts?.init ?? '', functions: model.scripts?.functions ?? '', post: model.scripts?.post ?? '' },
+    simulation: { ...DEFAULT_SIM, ...(model.simulation ?? {}) }, components: [], nets: [],
+    probes: Array.isArray(model.probes) ? model.probes.map((p) => ({ net: String(p?.net ?? ''), name: String(p?.name ?? '') })) : [],
+  };
+  const parent = new Map();
+  const find = (k) => { let r = k; while (parent.has(r) && parent.get(r) !== r) r = parent.get(r); return r; };
+  const union = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(rb, ra); };
+  const comps = [];
+  const netKey = (prefix, net) => (GROUND_NAMES.has(String(net)) ? '0' : `${prefix}${net}`);
+
+  /* bibliotecas em escopo: `libs` = [própria do submodelo, ..., do pai, ..., raiz]; o tipo é procurado nessa ordem (mescla com a mais próxima vencendo) */
+  const objId = new WeakMap(); let objSeq = 0;
+  const idOf = (o) => { let i = objId.get(o); if (i === undefined) { i = ++objSeq; objId.set(o, i); } return i; };
+  const scopeCache = new Map();
+  const scopeOf = (libs) => {
+    const key = libs.map(idOf).join(',');
+    let sc = scopeCache.get(key);
+    if (!sc) {
+      const merged = Object.assign({}, ...libs.slice().reverse());
+      sc = { key, lib: merged, reg: Object.keys(merged).length ? createFastsimRegistry(merged) : registry };
+      scopeCache.set(key, sc);
+    }
+    return sc;
+  };
+  const defs = new Map();         // definição de submodelo (objeto) -> {prefix, map:Map(nome->nome prefixado)}; escrita uma vez
+  const usedPrefix = new Set(), claimed = new Map();
+  const claim = (text, owner) => {
+    for (const n of functionNames(text)) {
+      if (claimed.has(n) && claimed.get(n) !== owner) throw new Error(`fastsim: função '${n}' definida em '${claimed.get(n) || 'modelo'}' e em '${owner}' (nomes de função devem ser únicos)`);
+      claimed.set(n, owner);
+    }
+  };
+  claim(flat.scripts.functions, '');
+  const defOf = (sub, key) => {
+    let d = defs.get(sub);
+    if (d) return d;
+    const names = functionNames(sub.scripts?.functions), map = new Map();
+    let prefix = `${key}__`;
+    for (let n = 2; usedPrefix.has(prefix); n++) prefix = `${key}_${n}__`;
+    usedPrefix.add(prefix);
+    for (const n of names) map.set(n, prefix + n);
+    d = { prefix, map };
+    defs.set(sub, d);
+    if (sub.scripts?.functions) {
+      const text = renameFunctions(sub.scripts.functions, map);
+      claim(text, key);
+      flat.scripts.functions += `\n${text}`;
+    }
+    return d;
+  };
+  const netlists = new Map();
+  const fmt = (v) => fmtValue(isObj(v) && !Array.isArray(v) ? v.value : v);
+
+  function expand(netlist, prefix, scopeTag, stag, stateSet, depth, chain, libs, fnMap) {
+    if (depth > 16) throw new Error('fastsim: hierarquia de submodelos profunda demais');
+    const scope = scopeOf(libs);
+    for (const c of netlist.components) {
+      const key = scope.lib[c.type] ? c.type : (subKeyOf(c.type) && scope.lib[subKeyOf(c.type)] ? subKeyOf(c.type) : null);
+      if (key) {
+        const sub = scope.lib[key];
+        if (chain.some((x) => x.sub === sub)) throw new Error(`fastsim: submodelos em ciclo: ${[...chain.map((x) => x.key), key].join(' > ')}`);
+        const cp = `${prefix}${c.id}/`, ctag = encodeTag(cp.replace(/\/$/, '')) + '__';
+        const sc = { tag: cp, parent: scopeTag, key, init: sub.scripts?.init ?? '', post: sub.scripts?.post ?? '', constants: {}, params: {} };
+        for (const [k, v] of Object.entries(sub.constants ?? {})) sc.constants[k] = isObj(v) && !Array.isArray(v) ? v.value : v;
+        for (const [k, p] of Object.entries(sub.parameters ?? {})) {
+          const dflt = isObj(p) && !Array.isArray(p) ? p.value : p, over = c.params?.[k];
+          sc.params[k] = over !== undefined && String(over).trim() !== fmt(p) ? { raw: over, from: 'parent' } : { raw: dflt, from: 'self' };
+        }
+        flat.scopes.push(sc);
+        for (const [k, e] of Object.entries(sub.states ?? {})) { flat.states[ctag + k] = e; flat.stateScope[ctag + k] = cp; }
+        const def = defOf(sub, key);
+        const childLibs = sub.submodels && Object.keys(sub.submodels).length ? [sub.submodels, ...libs] : libs;
+        const nkey = `${idOf(sub)}|${scopeOf(childLibs).key}`;
+        if (!netlists.has(nkey)) netlists.set(nkey, toNetlist(sub, scopeOf(childLibs).reg));
+        const subNet = netlists.get(nkey);
+        for (const sp of subNet.components) {
+          if (sp.type !== 'port') continue;
+          const name = sp.params.name, pn = c.ports[name];
+          const pid = Object.keys(sp.ports)[0];
+          if (pn !== undefined && pid !== undefined) union(netKey(prefix, pn), netKey(cp, sp.ports[pid]));
+        }
+        expand({ components: subNet.components.filter((sp) => sp.type !== 'port') }, cp, cp, ctag, new Set(Object.keys(sub.states ?? {})), depth + 1, [...chain, { sub, key }], childLibs, def.map);
+        continue;
+      }
+      const params = { ...c.params };
+      if (typeof params.state === 'string' && stateSet?.has(params.state)) params.state = stag + params.state;
+      if (fnMap?.size && typeof params.fn === 'string' && fnMap.has(params.fn)) params.fn = fnMap.get(params.fn);
+      if (scopeTag && c.type === 'probe') params.name = prefix + String(params.name || c.id);
+      if (scopeTag && METER_SIGNAL_PORT[c.type] && params.name) params.name = prefix + String(params.name);   // signal name of a named meter
+      const ports = {};
+      for (const [p, n] of Object.entries(c.ports)) ports[p] = netKey(prefix, n);
+      comps.push({ id: prefix + c.id, type: c.type, params, ports, ...(scopeTag ? { scope: scopeTag } : {}) });
+    }
+  }
+  const rootLibs = [rootLib];
+  expand(toNetlist(model, scopeOf(rootLibs).reg), '', '', '', null, 0, [], rootLibs, null);
+
+  const nets = new Map();
+  for (const c of comps) {
+    const ports = {};
+    for (const [p, k] of Object.entries(c.ports)) {
+      const r = find(k);
+      ports[p] = r;
+      if (!nets.has(r)) nets.set(r, { id: r, ports: [] });
+      nets.get(r).ports.push({ componentId: c.id, portId: p });
+    }
+    flat.components.push({ ...c, ports });
+  }
+  flat.nets = [...nets.values()];
+  return flat;
+}
+function structuredCloneSafe(o) { return JSON.parse(JSON.stringify(o)); }
+
+/* ----------------------------- validação ----------------------------- */
+/** Verificações estruturais de um modelo achatado. Retorna {ok, errors:[string], warnings:[string]}. */
+export function validateFlat(flat) {
+  const errors = [], warnings = [];
+  const ids = new Set();
+  const netInfo = new Map(flat.nets.map((n) => [n.id, { drivers: [], sinks: [], dirs: new Set() }]));
+  for (const c of flat.components) {
+    if (ids.has(c.id)) errors.push(`id duplicado '${c.id}'`);
+    ids.add(c.id);
+    let specs;
+    try { specs = portSpecs(c.type, { ...defaultParams(c.type), ...c.params }); } catch (e) { errors.push(`${c.id}: ${e.message}`); continue; }
+    const optional = c.type === 'igbt' || c.type === 'mosfet' ? new Set(['j']) : new Set();
+    for (const p of specs) {
+      const net = c.ports[p.id];
+      if (net === undefined) {
+        if (optional.has(p.id)) continue;
+        if (p.dir === 'out') continue;
+        if (c.type === 'port') continue;
+        errors.push(`${c.id}.${p.id}: porta não conectada`);
+        continue;
+      }
+      const info = netInfo.get(net);
+      info.dirs.add(p.dir);
+      if (p.dir === 'out') info.drivers.push(`${c.id}.${p.id}`);
+      else if (p.dir === 'in') info.sinks.push(`${c.id}.${p.id}`);
+    }
+    for (const pid of Object.keys(c.ports)) if (!specs.some((s) => s.id === pid)) errors.push(`${c.id}: porta desconhecida '${pid}'`);
+  }
+  for (const [id, info] of netInfo) {
+    const physical = [...info.dirs].filter((d) => d !== 'in' && d !== 'out');
+    if (physical.length > 1 && id !== '0') errors.push(`rede ${id}: mistura domínios (${physical.join(', ')})`);
+    if (physical.length && (info.dirs.has('in') || info.dirs.has('out'))) errors.push(`rede ${id}: mistura porta física e de sinal`);
+    if (info.drivers.length > 1) errors.push(`rede ${id}: várias saídas de sinal (${info.drivers.join(', ')})`);
+    if (info.sinks.length && !info.drivers.length) errors.push(`rede ${id}: entrada sem fonte (${info.sinks.join(', ')})`);
+  }
+  return { ok: errors.length === 0, errors, warnings };
+}
+/** validateModel(model, library?) -> {ok, errors, warnings, flat?}. */
+export function validateModel(model, library) {
+  const errors = [], warnings = [];
+  if (!isObj(model)) return { ok: false, errors: ['modelo não é objeto'], warnings };
+  if (model.format !== MODEL_FORMAT) errors.push(`format deve ser "${MODEL_FORMAT}"`);
+  if (model.version !== 1) errors.push(`versão ${model.version} não suportada`);
+  if (errors.length) return { ok: false, errors, warnings };
+  let flat;
+  try { flat = flattenModel(model, library); } catch (e) { return { ok: false, errors: [String(e.message ?? e)], warnings }; }
+  const r = validateFlat(flat);
+  const sim = flat.simulation;
+  const full = { ...DEFAULT_SIM, ...sim };
+  if (!(full.dt > 0) || !Number.isFinite(full.dt) || !(full.tStop > 0) || !Number.isFinite(full.tStop)) r.errors.push('simulation.dt e tStop devem ser finitos e > 0');
+  else if (full.tStop / full.dt > 1e9) r.errors.push(`simulation: tStop/dt = ${(full.tStop / full.dt).toExponential(2)} passos excede o máximo de 1e9`);
+  const posInt = (k) => { const v = full[k]; if (!Number.isInteger(v) || v < 1) r.errors.push(`simulation.${k} deve ser inteiro positivo (recebido ${JSON.stringify(v)})`); };
+  for (const k of ['decimation', 'mechDecimation', 'thermalDecimation', 'cacheLimit', 'eventCacheLimit']) posInt(k);
+  if (!INTEGRATION_METHODS.includes(String(full.integration))) r.errors.push(`simulation.integration deve ser um de ${INTEGRATION_METHODS.join(', ')} (recebido ${JSON.stringify(full.integration)})`);
+  if (!(full.eventQuant > 0 && full.eventQuant <= 1)) r.errors.push(`simulation.eventQuant deve estar em (0, 1] (recebido ${JSON.stringify(full.eventQuant)})`);
+  return { ok: r.errors.length === 0, errors: r.errors, warnings: r.warnings, flat };
+}
+
+/* ----------------------------- parâmetros ----------------------------- */
+/**
+ * Expressões não literais de parâmetros numéricos: [{key:'<id>.<param>', id, param, expr}] e dos `states`.
+ * O runner as avalia no workspace do init e devolve `resolved`.
+ */
+export function pendingExpressions(flat) {
+  const out = [];
+  for (const c of flat.components) {
+    for (const [k, v] of Object.entries(c.params)) if (typeof v === 'string' && !STRING_PARAMS.has(k) && !isLiteral(v)) out.push({ id: c.id, param: k, expr: v, scope: c.scope ?? '' });
+  }
+  return out;
+}
+
+/* ----------------------------- compilação ----------------------------- */
+const SIGNAL_SOURCE_SENSORS = new Set(['voltmeter', 'ammeter', 'speed_sensor', 'torque_sensor', 'temp_sensor']);
+const SENSOR_PORT = { voltmeter: 'v', ammeter: 'i', speed_sensor: 'w', torque_sensor: 'T', temp_sensor: 'T' };
+const GROUND_TYPE = { ground: 'e', mech_ground: 'm', thermal_ground: 'th' };
+
+/* ----------------------------- tabelas PWL (elementos não lineares) ----------------------------- */
+/** Amostra `f` em n+1 pontos uniformes de [lo, hi] (n segmentos). */
+function sampleGrid(c, f) {
+  const r = toVec(c.params.range), n = Number(typeof c.params.n === 'number' ? c.params.n : toVec(c.params.n ?? c.params.segments)[0]);
+  if (r.length !== 2 || !(r[0] < r[1]) || !r.every(Number.isFinite)) throw new Error(`fastsim: ${c.id}: range deve ser [min max] finito com min < max`);
+  if (!Number.isInteger(n) || n < 1 || n > 100000) throw new Error(`fastsim: ${c.id}: número de segmentos deve ser inteiro em [1, 100000]`);
+  const x = new Float64Array(n + 1), y = new Float64Array(n + 1);
+  for (let k = 0; k <= n; k++) { x[k] = k === n ? r[1] : r[0] + (r[1] - r[0]) * k / n; y[k] = f(x[k]); if (!Number.isFinite(y[k])) throw new Error(`fastsim: ${c.id}: função não finita em x = ${x[k]}`); }
+  return { x, y };
+}
+/**
+ * Tabela (x, y) de um componente não linear: `mode` = 'table' (parâmetros `xKey`, `yKey`, números ou expressões já avaliadas), 'fn' (função `fn`
+ * de scripts.functions amostrada em `range`/`n` na compilação, via scriptHost) ou 'simple' (sat_inductor: λ = Lunsat·i até ±Isat, Lsat além).
+ */
+function tableOf(c, xKey, yKey, scriptHost) {
+  const mode = String(c.params.mode ?? 'table');
+  if (mode === 'fn') {
+    if (!scriptHost) throw new Error(`fastsim: ${c.id}: mode 'fn' exige scriptHost (função '${c.params.fn}' em scripts.functions)`);
+    return sampleGrid(c, (x) => { const v = scriptHost.call(String(c.params.fn), [x], 1, { probe: true })[0]; if (typeof v !== 'number') throw new Error(`fastsim: ${c.id}: '${c.params.fn}' deve devolver escalar`); return v; });
+  }
+  if (mode === 'simple') {
+    const Lu = Number(toVec(c.params.Lunsat)[0]), Ls = Number(toVec(c.params.Lsat)[0]), Is = Number(toVec(c.params.Isat)[0]);
+    if (!(Lu > 0 && Ls > 0 && Is > 0)) throw new Error(`fastsim: ${c.id}: Lunsat, Lsat e Isat devem ser > 0`);
+    const K = 100 * Is, l1 = Lu * Is;   // pontos extremos afastados: além deles a extrapolação mantém a inclinação Lsat
+    return { x: Float64Array.of(-K, -Is, Is, K), y: Float64Array.of(-l1 - Ls * (K - Is), -l1, l1, l1 + Ls * (K - Is)) };
+  }
+  if (mode !== 'table') throw new Error(`fastsim: ${c.id}: mode '${mode}' desconhecido`);
+  const x = toVec(c.params[xKey]), y = toVec(c.params[yKey]);
+  if (x.length !== y.length) throw new Error(`fastsim: ${c.id}: ${xKey} e ${yKey} devem ter o mesmo número de pontos (${x.length} e ${y.length})`);
+  return { x, y };
+}
+
+/**
+ * AC analysis input: adds `amp·sin(2π f t)` to the signal produced by output port `ref` ("Componente.porta"): the driver is rewired to a new net and a `sine` + `sum` pair
+ * puts the sum on the original net. Returns the new flat model; throws when `ref` is not a connected signal output.
+ */
+export function injectSine(flat, { ref, amp, f }) {
+  const i = String(ref).lastIndexOf('.');
+  const comp = i > 0 ? flat.components.find((c) => c.id === ref.slice(0, i)) : null;
+  const port = i > 0 ? ref.slice(i + 1) : '';
+  let spec = null;
+  try { spec = comp ? portSpecs(comp.type, { ...defaultParams(comp.type), ...comp.params }).find((s) => s.id === port) : null; } catch { spec = null; }
+  if (!comp || !spec || spec.dir !== 'out' || comp.ports[port] === undefined) throw new Error(`fastsim: entrada AC '${ref}': esperado Componente.porta de uma saída de sinal conectada`);
+  const net = comp.ports[port], pre = '__ac_pre', add = '__ac_s';
+  const comps = flat.components.map((c) => (c === comp ? { ...c, ports: { ...c.ports, [port]: pre } } : c));
+  comps.push({ id: '__ac_sine', type: 'sine', params: { amp, f, phase: 0, offset: 0 }, ports: { y: add } },
+    { id: '__ac_sum', type: 'sum', params: { signs: '++' }, ports: { u1: pre, u2: add, y: net } });
+  return { ...flat, components: comps, nets: [...(flat.nets ?? []), { id: pre, ports: [] }, { id: add, ports: [] }] };
+}
+
+/**
+ * Medidas nos componentes (parâmetro `measure`, como as sondas V/I das propriedades do editor SPICE): `v` tensão entre os terminais (primeiro menos segundo) -> `V_<id>`;
+ * `i` corrente do primeiro para o segundo terminal, lida por um amperímetro inserido em série no primeiro terminal -> `I_<id>`; `w` velocidade e `T` temperatura do primeiro
+ * terminal -> `W_<id>` / `T_<id>`. Sensores e blocos `probe` sintéticos, sem alterar o diagrama. Retorna o modelo achatado novo ou null (nada a medir).
+ */
+function withMeasures(flat, warnings) {
+  if (!flat.components.some((c) => typeof c.params?.measure === 'string' && c.params.measure)) return null;
+  const extra = [], seen = new Set(flat.components.map((c) => c.id));
+  const safe = (id) => String(id).replace(/[^A-Za-z0-9_]/g, '_');
+  const comps = flat.components.map((c) => {
+    const m = typeof c.params?.measure === 'string' ? c.params.measure : '';
+    if (!m) return c;
+    let specs;
+    try { specs = portSpecs(c.type, { ...defaultParams(c.type), ...c.params }); } catch { return c; }
+    const p1 = specs[0]?.id, p2 = specs[1]?.id, n1 = c.ports[p1], n2 = c.ports[p2];
+    const tag = safe(c.id), add = (comp) => { if (seen.has(comp.id)) return false; seen.add(comp.id); extra.push(comp); return true; };
+    const rec = (kind, net) => add({ id: `__m${kind}_${tag}`, type: 'probe', params: { name: `${kind}_${tag}` }, ports: { u: net } });
+    if (n1 === undefined) { warnings.push(`medida ${c.id}: terminal ${p1} não conectado`); return c; }
+    let out = c;
+    if (m.includes('v')) {
+      if (n2 === undefined) warnings.push(`medida ${c.id}: terminal ${p2} não conectado`);
+      else { add({ id: `__mvm_${tag}`, type: 'voltmeter', params: {}, ports: { p: n1, n: n2, v: `__m_v_${tag}` } }); rec('V', `__m_v_${tag}`); }
+    }
+    if (m.includes('i')) {
+      const mid = `__m_n_${tag}`;
+      add({ id: `__mam_${tag}`, type: 'ammeter', params: {}, ports: { p: n1, n: mid, i: `__m_i_${tag}` } });
+      rec('I', `__m_i_${tag}`);
+      out = { ...c, ports: { ...c.ports, [p1]: mid } };
+    }
+    if (m === 'w') { add({ id: `__msw_${tag}`, type: 'speed_sensor', params: {}, ports: { p: n1, w: `__m_w_${tag}` } }); rec('W', `__m_w_${tag}`); }
+    if (m === 'T') { add({ id: `__mst_${tag}`, type: 'temp_sensor', params: {}, ports: { p: n1, T: `__m_t_${tag}` } }); rec('T', `__m_t_${tag}`); }
+    return out;
+  });
+  const nets = [...(flat.nets ?? [])], known = new Set(nets.map((n) => n.id));
+  for (const c of extra) for (const n of Object.values(c.ports)) if (!known.has(n)) { known.add(n); nets.push({ id: n, ports: [] }); }
+  return { ...flat, components: [...comps, ...extra], nets };
+}
+
+/**
+ * Sondas de fio (`model.probes: [{net, name}]`, docs/FAST-SIM.md seção 13): cada uma vira um sensor sintético na rede, sem alterar o diagrama.
+ * `net` é `Componente.porta` (qualquer porta da rede) ou o nome de uma rede da netlist; o domínio da rede decide o sensor:
+ * elétrica -> `voltmeter` com `grounded=1` (tensão em relação à rede 0), mecânica -> `speed_sensor`, térmica -> `temp_sensor`, sinal -> bloco `probe`.
+ * Sondas inválidas, repetidas ou de rede inexistente viram aviso. @returns {{flat:object, warnings:string[]}}
+ */
+export function withProbes(flat) {   // eslint-disable-line no-param-reassign
+  const list = flat.probes ?? [], warnings = [];
+  const mres = withMeasures(flat, warnings);
+  if (mres) flat = mres;
+  if (!list.length) return { flat, warnings };
+  const extra = [], used = new Set(flat.components.map((c) => c.id)), names = new Set();
+  const netOfPort = (ref) => {
+    const i = ref.lastIndexOf('.');
+    if (i <= 0) return undefined;
+    const c = flat.components.find((x) => x.id === ref.slice(0, i));
+    return c?.ports?.[ref.slice(i + 1)];
+  };
+  list.forEach((p, k) => {
+    const name = String(p.name ?? ''), ref = String(p.net ?? '');
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) { warnings.push(`sonda '${name}': nome inválido`); return; }
+    if (names.has(name) || used.has(name)) { warnings.push(`sonda '${name}': nome repetido`); return; }
+    let net = netOfPort(ref);
+    if (net === undefined) net = flat.components.some((c) => Object.values(c.ports).includes(ref)) ? ref : (GROUND_NAMES.has(ref) ? '0' : undefined);
+    if (net === undefined) { warnings.push(`sonda '${name}': rede '${ref}' não existe`); return; }
+    let dir = null;
+    for (const c of flat.components) {
+      for (const [pid, n] of Object.entries(c.ports)) {
+        if (n !== net) continue;
+        try { dir = portSpecs(c.type, { ...defaultParams(c.type), ...c.params }).find((x) => x.id === pid)?.dir ?? null; } catch { dir = null; }
+        if (dir) break;
+      }
+      if (dir) break;
+    }
+    if (!dir) { warnings.push(`sonda '${name}': domínio da rede '${ref}' desconhecido`); return; }
+    names.add(name);
+    const comp = dir === 'e' ? { id: name, type: 'voltmeter', params: { grounded: 1 }, ports: { p: net } }
+      : dir === 'm' ? { id: name, type: 'speed_sensor', params: {}, ports: { p: net } }
+      : dir === 'th' ? { id: name, type: 'temp_sensor', params: {}, ports: { p: net } }
+      : { id: `__probe${k}`, type: 'probe', params: { name }, ports: { u: net } };
+    extra.push(comp);
+  });
+  if (!extra.length) return { flat, warnings };
+  return { flat: { ...flat, components: [...flat.components, ...extra] }, warnings };
+}
+
+/**
+ * Compila o modelo achatado em um plano executável.
+ * @param {object} flat  resultado de flattenModel
+ * @param {{params?:Record<string,Record<string,any>>, states?:Record<string,any>}} [resolved]  valores avaliados de parâmetros
+ *   por componente (`params[id][param]`) e de `states` (nome -> number | number[][])
+ * @param {{scriptHost?:{call:Function}}} [opts]  necessário para inferir a largura das saídas de blocos script
+ */
+export function compileModel(flat0, resolved = {}, opts = {}) {
+  const pr = withProbes(flat0), flat = pr.flat;
+  const v = validateFlat(flat);
+  if (!v.ok) throw new Error(`fastsim: modelo inválido: ${v.errors.join('; ')}`);
+  const sim = { ...DEFAULT_SIM, ...flat.simulation };
+  const warnings = [...pr.warnings];
+  const comps = new Map();
+  for (const c of flat.components) {
+    const params = {};
+    const dflt = defaultParams(c.type);
+    for (const k of new Set([...Object.keys(dflt), ...Object.keys(c.params)])) {
+      let val = resolved.params?.[c.id]?.[k];
+      if (val === undefined) {
+        val = c.params[k] ?? dflt[k];
+        if (typeof val === 'string' && !STRING_PARAMS.has(k)) {
+          try { val = parseLiteral(val); } catch { throw new Error(`fastsim: ${c.id}.${k} = '${val}' não foi avaliado`); }
+        }
+      }
+      params[k] = val;
+    }
+    comps.set(c.id, { ...c, params, specs: portSpecs(c.type, params) });
+  }
+
+  /* referências */
+  const groundNet = new Set();
+  for (const c of comps.values()) {
+    const d = GROUND_TYPE[c.type];
+    if (d) { const n = c.ports.p; if (n !== undefined) groundNet.add(n); }
+  }
+  groundNet.add('0');
+  const netDomain = new Map();
+  for (const c of comps.values()) for (const s of c.specs) { const n = c.ports[s.id]; if (n !== undefined && !netDomain.has(n)) netDomain.set(n, s.dir); }
+  const node = (c, port) => { const n = c.ports[port]; if (n === undefined) throw new Error(`fastsim: ${c.id}.${port} não conectado`); return groundNet.has(n) ? '0' : String(n); };
+
+  /* sinais */
+  const signals = [];
+  const newSig = (name, width) => { signals.push({ name, width, dtype: undefined }); return signals.length - 1; };
+  const sigOfNet = new Map();
+  const outSigOf = (c, port) => {   // sinal que a porta de saída produz (rede ou privado)
+    const n = c.ports[port];
+    if (n === undefined) return newSig(`${c.id}.${port}`, undefined);
+    if (!sigOfNet.has(n)) sigOfNet.set(n, newSig(`${c.id}.${port}`, undefined));
+    return sigOfNet.get(n);
+  };
+  const inSigOf = (c, port) => {
+    const n = c.ports[port];
+    if (n === undefined || !sigOfNet.has(n)) throw new Error(`fastsim: entrada ${c.id}.${port} sem fonte de sinal`);
+    return sigOfNet.get(n);
+  };
+  const records = [];
+  const recordNames = new Set();
+  const record = (names, sig) => {
+    for (const n of names) { if (recordNames.has(n)) throw new Error(`fastsim: nome de sinal registrado duplicado '${n}'`); recordNames.add(n); }
+    records.push({ names, sig });
+  };
+
+  // 1) saídas de sinal de todos os produtores (blocos e sensores) antes de resolver entradas
+  const blocks = [];
+  const thetaSig = new Map();
+  const scalarSigs = [];
+  const sensorSig = new Map();
+  for (const c of comps.values()) {
+    if (BLOCKS[c.type]) {
+      const outs = c.specs.filter((s) => s.dir === 'out').map((s) => outSigOf(c, s.id));
+      blocks.push({ id: c.id, type: c.type, comp: c, outSig: outs, inSig: [] });
+    } else if (c.type === 'port') {
+      const k = c.params.portKind;
+      if (k === 'in') {   // porta de entrada no topo: constante 0
+        const s = outSigOf(c, 'y');
+        blocks.push({ id: c.id, type: 'constant', comp: { ...c, params: { value: 0 } }, outSig: [s], inSig: [] });
+      }
+    } else if (c.type === 'pmsm') {   // ângulo elétrico do rotor (saída de sinal opcional)
+      const s = outSigOf(c, 'theta');
+      scalarSigs.push(s); thetaSig.set(c.id, s); record([`${c.id}.theta`], s);
+    } else if (SIGNAL_SOURCE_SENSORS.has(c.type)) {
+      const port = SENSOR_PORT[c.type];
+      const s = outSigOf(c, port);
+      sensorSig.set(c.id, s); scalarSigs.push(s);
+      // a named meter (voltmeter `name` / `signs`, ammeter `arrow` / named `hall`) is also recorded under its signal name
+      const named = METER_SIGNAL_PORT[c.type] && typeof c.params.name === 'string' && c.params.name !== '' && c.params.name !== c.id ? [c.params.name] : [];
+      record([c.id, `${c.id}.${port}`, ...named], s);
+    }
+  }
+  const sinkOnly = (c) => c.type === 'port' && (c.params.portKind === 'out' || c.params.portKind === 'in');
+  for (const b of blocks) {
+    const c = b.comp;
+    if (sinkOnly(c) && c.params.portKind === 'in') continue;
+    b.inSig = c.specs.filter((s) => s.dir === 'in').map((s) => inSigOf(c, s.id));
+  }
+  for (const b of blocks) {
+    if (b.type === 'probe') record([String(b.comp.params.name || b.id)], b.inSig[0]);
+    b.params = b.comp.params;
+    if (b.type === 'integrator') b.params = { ...b.params, method: sim.integration };   // the method is a simulation setting (simulation.integration), not a block parameter
+    b.S0 = undefined;
+    b.A = Array.isArray(b.params.args) ? b.params.args.map(toArgValue) : [];   // `args` do bloco script (avaliados pelo runner)
+    if (b.type === 'script') {
+      const st = String(b.params.state ?? '');
+      if (st) {
+        if (!resolved.states || resolved.states[st] === undefined) throw new Error(`fastsim: ${b.id}: estado '${st}' não definido em states`);
+        b.S0 = toVecOrNum(resolved.states[st]);
+      }
+    }
+  }
+
+  /* 2) ordenação topológica */
+  const driverBlock = new Map();
+  blocks.forEach((b, i) => b.outSig.forEach((s) => driverBlock.set(s, i)));
+  let order;
+  for (;;) {
+    const indeg = blocks.map(() => 0), succ = blocks.map(() => []);
+    blocks.forEach((b, i) => {
+      if (!BLOCKS[b.type].feedthrough(b.params)) return;
+      for (const s of b.inSig) { const j = driverBlock.get(s); if (j !== undefined && j !== i) { succ[j].push(i); indeg[i]++; } else if (j === i) { indeg[i]++; } }
+    });
+    order = []; const q = [];
+    indeg.forEach((d, i) => { if (d === 0) q.push(i); });
+    while (q.length) { const i = q.shift(); order.push(i); for (const j of succ[i]) if (--indeg[j] === 0) q.push(j); }
+    if (order.length === blocks.length) break;
+    const rest = blocks.filter((_, i) => !order.includes(i));
+    // a Tustin integrator has a feedthrough of dt/2: inside a feedback loop it uses the predictive rule (current input estimated as 2u_{k-1} - u_{k-2}), one note per block
+    const demote = rest.filter((b) => b.type === 'integrator' && BLOCKS.integrator.method(b.params) === 'tustin');
+    if (!demote.length) throw new Error(`fastsim: laço algébrico entre blocos: ${rest.map((b) => b.id).join(', ')} (quebre o laço com integrator, tf, delay ou zoh)`);
+    for (const b of demote) { b.params = { ...b.params, method: 'predictive' }; warnings.push(`${b.id}: integrador em laço de realimentação usa Tustin preditivo (entrada atual estimada por 2u[k-1]-u[k-2]); defina method=predictive ou euler para silenciar`); }
+  }
+  const sorted = order.map((i) => blocks[i]);
+
+  /* 3) larguras */
+  for (const s of scalarSigs) { signals[s].width = 1; signals[s].dtype = 'real'; }
+  const winfo = (b) => ({ id: b.id, scriptHost: opts.scriptHost, warn: (m) => warnings.push(m), S0: b.S0, A: b.A, inT: b.inSig.map((s) => signals[s].dtype) });
+  /** dtypes: complexo só em blocos que o aceitam; bool não vale como número complexo (portas `complexPorts`). */
+  const checkTypes = (b, B, inT) => {
+    inT.forEach((t, k) => {
+      if (t === 'complex' && !B.complex) throw new Error(`fastsim: ${b.id} (${b.type}): a entrada ${k + 1} é complexa, o bloco só aceita sinais reais/bool/int (use complex2real ou abs_angle)`);
+      if (t === 'bool' && B.complexPorts?.includes(k)) throw new Error(`fastsim: ${b.id} (${b.type}): a entrada ${k + 1} é bool; esperado número real, int ou complexo`);
+    });
+  };
+  const pending = new Set(sorted);
+  const assign = (b, ow) => {
+    const inT = b.inSig.map((s) => signals[s].dtype);
+    const B = BLOCKS[b.type];
+    if (inT.every((t) => t !== undefined)) checkTypes(b, B, inT);
+    const outT = ow.dtypes ?? (inT.every((t) => t !== undefined) && B.types ? B.types(b.params, inT, winfo(b)) : ow.map(() => 'real'));
+    ow.forEach((w, k) => {
+      const s = signals[b.outSig[k]];
+      if (s.width !== undefined && s.width !== w) throw new Error(`fastsim: ${b.id}: largura de saída ${k + 1} conflitante (${s.width} e ${w})`);
+      s.width = w; s.dtype = outT[k] ?? 'real';
+    });
+    pending.delete(b);
+  };
+  while (pending.size) {
+    let progress = false;
+    for (const b of [...pending]) {
+      const inW = b.inSig.map((s) => signals[s].width);
+      const ow = BLOCKS[b.type].widths(b.params, inW, winfo(b));
+      if (ow) { assign(b, ow); progress = true; }
+    }
+    if (!progress) {
+      const b = [...pending].find((x) => BLOCKS[x.type].defaultWidth);
+      if (!b) throw new Error(`fastsim: não foi possível inferir larguras de sinal em: ${[...pending].map((x) => x.id).join(', ')}`);
+      assign(b, b.outSig.map(() => BLOCKS[b.type].defaultWidth));
+    }
+  }
+  for (const b of sorted) {
+    b.inW = b.inSig.map((s) => signals[s].width);
+    b.outW = b.outSig.map((s) => signals[s].width);
+    b.inT = b.inSig.map((s) => signals[s].dtype ?? 'real');
+    b.outT = b.outSig.map((s) => signals[s].dtype ?? 'real');
+    if (b.inW.some((w) => w === undefined)) throw new Error(`fastsim: ${b.id}: largura de entrada indefinida`);
+    const ow = BLOCKS[b.type].widths(b.params, b.inW, winfo(b));
+    if (ow && ow.length === b.outW.length && ow.some((w, k) => w !== b.outW[k])) throw new Error(`fastsim: ${b.id}: larguras de entrada incompatíveis com a saída (${b.inW.join(',')} -> ${b.outW.join(',')})`);
+    delete b.comp;
+  }
+  for (const s of signals) { if (s.width === undefined) s.width = 1; if (s.dtype === undefined) s.dtype = 'real'; }
+  for (const r of records) { r.width = signals[r.sig].width; r.dtype = signals[r.sig].dtype; }
+
+  /* 4) redes físicas */
+  const E = { elements: [], probes: [], inputs: [], swSig: [], sensors: [], motors: [], igbts: [] };
+  const M = { elements: [], probes: [], inputs: [], sensors: [] };
+  const T = { elements: [], probes: [], inputs: [], sensors: [] };
+  const needSig = (c, port) => {
+    const sg = inSigOf(c, port), w = signals[sg].width;
+    if (w !== 1) throw new Error(`fastsim: ${c.id}.${port}: entrada física exige sinal escalar (largura 1), recebeu largura ${w}; use demux/seleção de um elemento`);
+    return sg;
+  };
+  const addIn = (dom, spec) => { dom.inputs.push(spec); return dom.inputs.length - 1; };
+  const zeroIn = {};
+  const zero = (dom, key) => (zeroIn[key] ??= addIn(dom, { kind: 'dc', value: 0 }));
+  const motors = [];
+  const igbtList = [];
+  const num = (c, k) => { const x = c.params[k]; if (typeof x !== 'number') throw new Error(`fastsim: ${c.id}.${k} deve ser escalar`); return x; };
+  const optNum = (c, k) => (c.params[k] === undefined ? 0 : num(c, k));   // parâmetro opcional (ausente = 0 = "sem efeito")
+
+  for (const c of comps.values()) {
+    const t = c.type, id = c.id;
+    switch (t) {
+      case 'resistor': E.elements.push({ id, kind: 'R', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'R') }); break;
+      case 'inductor': E.elements.push({ id, kind: 'L', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'L'), i0: num(c, 'i0'), ...(c.params.rpar ? { rpar: num(c, 'rpar') } : {}) }); break;
+      case 'capacitor': E.elements.push({ id, kind: 'C', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'C'), v0: num(c, 'v0'), ...(c.params.rser ? { rser: num(c, 'rser') } : {}) }); break;
+      case 'vdc': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'dc', value: num(c, 'V') }) }); break;
+      case 'vsine': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'sine', amp: num(c, 'Vpk'), w: 2 * Math.PI * num(c, 'f'), ph: num(c, 'phase') * Math.PI / 180, off: num(c, 'offset') }) }); break;
+      case 'vsine3': {
+        const vp = num(c, 'Vll') * Math.sqrt(2 / 3), ph = num(c, 'phase') * Math.PI / 180;
+        ['a', 'b', 'c'].forEach((p, k) => E.elements.push({ id: `${id}_${p}`, kind: 'V', a: node(c, p), b: node(c, 'n'), input: addIn(E, { kind: 'sine', amp: vp, w: 2 * Math.PI * num(c, 'f'), ph: ph - k * 2 * Math.PI / 3, off: 0 }) }));
+        break;
+      }
+      case 'idc': E.elements.push({ id, kind: 'I', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'dc', value: num(c, 'I') }) }); break;
+      case 'nl_resistor': { const tb = tableOf(c, 'v', 'i', opts.scriptHost); E.elements.push({ id, kind: 'NR', a: node(c, 'p'), b: node(c, 'n'), x: tb.x, y: tb.y, gmin: num(c, 'gmin') }); break; }
+      case 'diode_curve': {   // Shockley i = Is (e^{v/(n Vt)} − 1) amostrado em PWL (n segmentos uniformes em range)
+        const Is = num(c, 'Is'), nn = num(c, 'n'), Vt = num(c, 'Vt');
+        if (!(Is > 0 && nn > 0 && Vt > 0)) throw new Error(`fastsim: ${id}: Is, n e Vt devem ser > 0`);
+        const tb = sampleGrid({ id, params: { range: c.params.range, n: c.params.segments } }, (v) => Is * Math.expm1(v / (nn * Vt)));
+        E.elements.push({ id, kind: 'NR', a: node(c, 'a'), b: node(c, 'k'), x: tb.x, y: tb.y, gmin: num(c, 'gmin') }); break;
+      }
+      case 'sat_inductor': { const tb = tableOf(c, 'i', 'lambda', opts.scriptHost); E.elements.push({ id, kind: 'NL', a: node(c, 'p'), b: node(c, 'n'), x: tb.x, y: tb.y, i0: num(c, 'i0'), ...(c.params.rpar ? { rpar: num(c, 'rpar') } : {}) }); break; }
+      case 'nl_capacitor': { const tb = tableOf(c, 'v', 'q', opts.scriptHost); E.elements.push({ id, kind: 'NC', a: node(c, 'p'), b: node(c, 'n'), x: tb.x, y: tb.y, v0: num(c, 'v0'), ...(c.params.rser ? { rser: num(c, 'rser') } : {}) }); break; }
+      case 'vcontrolled': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), gain: num(c, 'gain'), input: addIn(E, { kind: 'sig', sig: needSig(c, 'u') }) }); break;
+      case 'icontrolled': E.elements.push({ id, kind: 'I', a: node(c, 'p'), b: node(c, 'n'), gain: num(c, 'gain'), input: addIn(E, { kind: 'sig', sig: needSig(c, 'u') }) }); break;
+      case 'switch':
+        E.elements.push({ id, kind: 'SW', a: node(c, 'p'), b: node(c, 'n'), ron: num(c, 'Ron'), roff: num(c, 'Roff') });
+        E.gates = E.gates || {}; E.gates[id] = needSig(c, 'g'); break;
+      case 'diode': E.elements.push({ id, kind: 'D', a: node(c, 'a'), b: node(c, 'k'), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf') }); break;
+      case 'igbt': case 'mosfet': {
+        const mos = t === 'mosfet', pc = mos ? 'd' : 'c', pe = mos ? 's' : 'e';
+        // dependência da temperatura de junção (opcional; coeficientes 0 = sem efeito; só com a porta j ligada): ver docs/FAST-SIM.md seção 8
+        const opt = (k) => (c.params[k] === undefined ? 0 : num(c, k));
+        const th = { alphaR: opt('alphaR'), kVce0: opt('kVce0'), kVf: opt('kVf'), alphaE: opt('alphaE'), Tref: c.params.Tref === undefined ? 25 : num(c, 'Tref') };
+        const thActive = c.ports.j !== undefined && (th.alphaR !== 0 || th.kVce0 !== 0 || th.kVf !== 0 || th.alphaE !== 0);
+        E.elements.push({ id, kind: 'IGBTD', a: node(c, pc), b: node(c, pe), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf'), tvar: thActive && (th.alphaR !== 0 || th.kVf !== 0) });
+        E.gates = E.gates || {}; E.gates[id] = needSig(c, 'g');
+        // MOSFET: mesma rede (canal Ron nos dois sentidos + diodo do corpo Vf/Ron); perda de condução i²·Ron (Vce0 = 0, rce = Ron)
+        const q = { id, c, p: { Vce0: mos ? 0 : num(c, 'Vce0'), rce: mos ? num(c, 'Ron') : num(c, 'rce'), Vf: num(c, 'Vf'), rf: num(c, 'rf'), Eon: num(c, 'Eon'), Eoff: num(c, 'Eoff'), Err: num(c, 'Err'), Vref: num(c, 'Vref'), Iref: num(c, 'Iref'), ...(mos ? { mos: true } : {}) } };
+        if (thActive) q.th = th;
+        q.plossSig = newSig(`${id}.Ploss`, 1); scalarSigs.push(q.plossSig); record([`${id}.Ploss`], q.plossSig);
+        if (c.ports.j !== undefined) {
+          const caseNode = node(c, 'j'), rjc = num(c, 'Rth_jc'), cj = c.params.Cth_j === undefined ? 0 : num(c, 'Cth_j');
+          let tj = caseNode;
+          if (rjc > 0) { tj = `${id}.Tj`; T.elements.push({ id: `${id}_Rjc`, kind: 'R', a: tj, b: caseNode, value: rjc }); }
+          if (cj > 0) T.elements.push({ id: `${id}_Cj`, kind: 'C', a: tj, b: '0', value: cj, v0: c.params.Tj0 === undefined ? 0 : num(c, 'Tj0') });
+          q.thermInput = addIn(T, { kind: 'ploss', q: igbtList.length });
+          T.elements.push({ id: `${id}_P`, kind: 'I', a: '0', b: tj, input: q.thermInput });
+          q.tjSig = newSig(`${id}.Tj`, 1); signals[q.tjSig].width = 1; record([`${id}.Tj`], q.tjSig);
+          T.probes.push({ id: `${id}.Tj`, type: 'v', a: tj, b: '0' });
+          T.sensors.push({ sig: q.tjSig, probe: `${id}.Tj` });
+        }
+        igbtList.push(q);
+        break;
+      }
+      case 'thyristor':
+        E.elements.push({ id, kind: 'THY', a: node(c, 'a'), b: node(c, 'k'), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf'), ih: num(c, 'Ih') });
+        E.gates = E.gates || {}; E.gates[id] = needSig(c, 'g'); break;
+      case 'vgnd': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: '0', input: addIn(E, { kind: 'dc', value: num(c, 'V') }) }); break;
+      case 'cinductor': {
+        const l1 = num(c, 'L1'), l2 = num(c, 'L2'), kk = num(c, 'k');
+        if (!(Math.abs(kk) < 1)) throw new Error(`fastsim: ${id}: |k| deve ser < 1`);
+        const rp = c.params.rpar ? { rpar: num(c, 'rpar') } : {};
+        E.elements.push({ id: `${id}_L1`, kind: 'L', a: node(c, 'a1'), b: node(c, 'b1'), value: l1, i0: num(c, 'i1'), ...rp });
+        E.elements.push({ id: `${id}_L2`, kind: 'L', a: node(c, 'a2'), b: node(c, 'b2'), value: l2, i0: num(c, 'i2'), ...rp });
+        E.elements.push({ kind: 'M', l1: `${id}_L1`, l2: `${id}_L2`, value: kk * Math.sqrt(l1 * l2) });
+        break;
+      }
+      case 'transformer': case 'transformer3': case 'transformer4': case 'transformer5': case 'transformer6': {
+        const nw = t === 'transformer' ? 2 : Number(t.slice(11));
+        const pn = (k) => (nw === 2 ? (k === 1 ? ['p1', 'p2'] : ['s1', 's2']) : [`w${k}a`, `w${k}b`]);
+        const n1 = num(c, 'n1'), rp = c.params.rpar ? num(c, 'rpar') : 1e9, lm = num(c, 'lm');
+        if (!n1) throw new Error(`fastsim: ${id}: n1 deve ser ≠ 0`);
+        const allLl0 = Array.from({ length: nw }, (_, k) => num(c, `ll${k + 1}`)).every((x) => x === 0);
+        const im = String(c.params.ideal ?? 'auto').trim().toLowerCase();
+        if (!['auto', 'true', 'false', '1', '0'].includes(im)) throw new Error(`fastsim: ${id}: ideal deve ser 'auto', 'true' ou 'false'`);
+        const ideal = im === 'true' || im === '1' || (im === 'auto' && allLl0);
+        if (ideal) {
+          // Transformador ideal: restrições exatas v1/n1 = vk/nk e Σ nk ik = 0 (elementos XF entre o enrolamento 1 e cada k ≥ 2); sem estados.
+          // lm > 0 acrescenta a indutância de magnetização em paralelo ao enrolamento 1 (depois da resistência série r1); lm = 0: sem magnetização.
+          if (!allLl0) throw new Error(`fastsim: ${id}: ideal=true exige ll1..ll${nw} = 0 (dispersão: use ideal=false, ou um indutor externo em série)`);
+          if (!(lm >= 0)) throw new Error(`fastsim: ${id}: lm deve ser >= 0`);
+          const win = [];
+          for (let k = 1; k <= nw; k++) {
+            const nk = num(c, `n${k}`), rk = num(c, `r${k}`);
+            if (!nk) throw new Error(`fastsim: ${id}: n${k} deve ser ≠ 0`);
+            const [pa, pb] = pn(k);
+            let na = node(c, pa);
+            if (rk > 0) { E.elements.push({ id: `${id}_R${k}`, kind: 'R', a: na, b: `${id}.r${k}`, value: rk }); na = `${id}.r${k}`; }
+            win.push({ a: na, b: node(c, pb), n: nk });
+          }
+          if (lm > 0) E.elements.push({ id: `${id}_Lm`, kind: 'L', a: win[0].a, b: win[0].b, value: lm, i0: 0, rpar: rp });
+          for (let k = 2; k <= nw; k++) E.elements.push({ id: `${id}_X${k}`, kind: 'XF', a: win[0].a, b: win[0].b, sa: win[k - 1].a, sb: win[k - 1].b, ratio: win[0].n / win[k - 1].n });
+          break;
+        }
+        // Indutâncias acopladas: Lm referido ao enrolamento 1; enrolamento k: Lk = ll_k + Lm (n_k/n_1)², Mjk = Lm n_j n_k / n_1² (acoplamento total do fluxo de magnetização)
+        if (!(lm > 0)) throw new Error(`fastsim: ${id}: lm deve ser > 0 com ideal=false`);
+        const nk = [];
+        for (let k = 1; k <= nw; k++) {
+          const n = num(c, `n${k}`), rk = num(c, `r${k}`);
+          if (!n) throw new Error(`fastsim: ${id}: n${k} deve ser ≠ 0`);
+          nk.push(n);
+          const lmk = lm * (n / n1) ** 2, llk = Math.max(num(c, `ll${k}`), 1e-4 * lmk);   // ll = 0 com ideal=false -> k ≈ 0,9999 (aproximação antiga, só para comparação)
+          const [pa, pb] = pn(k);
+          let na = node(c, pa);
+          if (rk > 0) { E.elements.push({ id: `${id}_R${k}`, kind: 'R', a: na, b: `${id}.r${k}`, value: rk }); na = `${id}.r${k}`; }
+          E.elements.push({ id: `${id}_L${k}`, kind: 'L', a: na, b: node(c, pb), value: llk + lmk, i0: 0, rpar: rp });
+          for (let j = 1; j < k; j++) E.elements.push({ kind: 'M', l1: `${id}_L${j}`, l2: `${id}_L${k}`, value: lm * nk[j - 1] * n / (n1 * n1) });
+        }
+        break;
+      }
+      case 'voltmeter': E.probes.push({ id: `${id}.v`, type: 'v', a: node(c, 'p'), b: meterGrounded(c.params) ? '0' : node(c, 'n') }); E.sensors.push({ sig: sensorSig.get(id), probe: `${id}.v` }); break;
+      case 'ammeter':
+        E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), gain: 0, input: zero(E, 'e0') });
+        E.probes.push({ id: `${id}.i`, type: 'i', element: id }); E.sensors.push({ sig: sensorSig.get(id), probe: `${id}.i` }); break;
+      case 'induction_motor': case 'dc_machine': case 'pmsm': {
+        const base = E.inputs.length, shaft = node(c, 'shaft');
+        let motor, nph, nodes;
+        if (t === 'induction_motor') {
+          const mp = {};
+          for (const k of ['Rs', 'Rr', 'Ls', 'Lr', 'Lm', 'p']) mp[k] = num(c, k);
+          mp.Rc = optNum(c, 'Rc');
+          motor = createInductionMotor(mp); nph = 3;
+        } else if (t === 'pmsm') {
+          motor = createPmsm({ Rs: num(c, 'Rs'), Ls: optNum(c, 'Ls'), Ld: optNum(c, 'Ld'), Lq: optNum(c, 'Lq'), lambda: num(c, 'lambda'), p: num(c, 'p'), theta0: num(c, 'theta0') * Math.PI / 180, Rc: optNum(c, 'Rc') }); nph = 3;
+        } else { motor = createDcMachine({ Ra: num(c, 'Ra'), La: num(c, 'La'), k: num(c, 'k') }); nph = 1; }
+        for (let k = 0; k < nph; k++) addIn(E, { kind: 'none' });
+        if (nph === 3) {
+          nodes = { a: node(c, 'a'), b: node(c, 'b'), c: node(c, 'c') };
+          E.elements.push(...motor.electricalElements(id, nodes, base, { rpar: c.params.rpar ? num(c, 'rpar') : undefined }));
+        } else E.elements.push(...motor.electricalElements(id, { a: node(c, 'a'), b: node(c, 'b') }, base));
+        const phs = nph === 3 ? ['a', 'b', 'c'] : ['a'];
+        const cur = (k) => (motor.currentElements ? motor.currentElements(id)[k] : `${id}_L${phs[k]}`);   // corrente do ramo da máquina (fluxo e torque)
+        const iNames = phs.map((ph) => `${id}.i${ph}`);   // sinais `<id>.ia…`: corrente do terminal (igual à do ramo, salvo com perdas no ferro)
+        const term = motor.terminalElements ? motor.terminalElements(id) : null;
+        iNames.forEach((n, k) => E.probes.push({ id: n, type: 'i', element: term ? term[k] : cur(k) }));
+        const imNames = term ? phs.map((ph) => `${id}.im${ph}`) : iNames;
+        if (term) imNames.forEach((n, k) => E.probes.push({ id: n, type: 'i', element: cur(k) }));
+        const iron = motor.ironLoss ? { Rc: motor.ironLoss.Rc, vNames: motor.ironLoss.nodes(id).map((nd, k) => { const n = `${id}.vg${phs[k]}`; E.probes.push({ id: n, type: 'v', a: nd.a, b: nd.b }); return n; }) } : null;
+        const m = { id, motor, base, iNames, imNames, ...(iron ? { iron, pfeSig: newSig(`${id}.Pfe`, 1) } : {}), wmSig: newSig(`${id}.w`, 1), teSig: newSig(`${id}.Te`, 1), ...(thetaSig.has(id) ? { thetaSig: thetaSig.get(id) } : {}) };
+        scalarSigs.push(m.wmSig, m.teSig);
+        if (iron) { scalarSigs.push(m.pfeSig); record([`${id}.Pfe`], m.pfeSig); }
+        record([`${id}.w`], m.wmSig); record([`${id}.Te`], m.teSig);
+        m.teInput = addIn(M, { kind: 'motorTe', m: motors.length });
+        M.elements.push({ id: `${id}_T`, kind: 'I', a: '0', b: shaft, input: m.teInput });
+        M.elements.push({ id: `${id}_J`, kind: 'C', a: shaft, b: '0', value: num(c, 'J'), v0: c.params.w0 === undefined ? 0 : num(c, 'w0') });
+        if (num(c, 'B') > 0) M.elements.push({ id: `${id}_B`, kind: 'R', a: shaft, b: '0', value: 1 / num(c, 'B') });
+        M.probes.push({ id: `${id}.w`, type: 'v', a: shaft, b: '0' });
+        m.wProbe = `${id}.w`;
+        motors.push(m);
+        break;
+      }
+      case 'inertia': M.elements.push({ id, kind: 'C', a: node(c, 'p'), b: '0', value: num(c, 'J'), v0: num(c, 'w0') }); break;
+      case 'friction': M.elements.push({ id, kind: 'R', a: node(c, 'p'), b: node(c, 'n'), value: 1 / num(c, 'B') }); break;
+      case 'torque_source': M.elements.push({ id, kind: 'I', a: node(c, 'p'), b: node(c, 'n'), gain: num(c, 'gain'), input: addIn(M, { kind: 'sig', sig: needSig(c, 'u') }) }); break;
+      case 'speed_sensor': M.probes.push({ id: `${id}.w`, type: 'v', a: node(c, 'p'), b: '0' }); M.sensors.push({ sig: sensorSig.get(id), probe: `${id}.w` }); break;
+      case 'torque_sensor':
+        M.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), gain: 0, input: zero(M, 'm0') });
+        M.probes.push({ id: `${id}.T`, type: 'i', element: id }); M.sensors.push({ sig: sensorSig.get(id), probe: `${id}.T` }); break;
+      case 'ambient': T.elements.push({ id, kind: 'V', a: node(c, 'p'), b: '0', input: addIn(T, { kind: 'dc', value: num(c, 'T') }) }); break;
+      case 'thermal_resistor': T.elements.push({ id, kind: 'R', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'R') }); break;
+      case 'thermal_capacitor': T.elements.push({ id, kind: 'C', a: node(c, 'p'), b: '0', value: num(c, 'C'), v0: num(c, 'T0') }); break;
+      case 'heat_source': T.elements.push({ id, kind: 'I', a: node(c, 'n'), b: node(c, 'p'), gain: num(c, 'gain'), input: addIn(T, { kind: 'sig', sig: needSig(c, 'u') }) }); break;   // I de a→b injeta em b: P entra no nó p
+      case 'heatsink':
+        T.elements.push({ id: `${id}_R`, kind: 'R', a: node(c, 'p'), b: `${id}.amb`, value: num(c, 'Rth') });
+        T.elements.push({ id: `${id}_T`, kind: 'V', a: `${id}.amb`, b: '0', input: addIn(T, { kind: 'dc', value: num(c, 'Tamb') }) });
+        T.elements.push({ id: `${id}_C`, kind: 'C', a: node(c, 'p'), b: '0', value: num(c, 'Cth'), v0: num(c, 'Tamb') }); break;
+      case 'temp_sensor': T.probes.push({ id: `${id}.T`, type: 'v', a: node(c, 'p'), b: '0' }); T.sensors.push({ sig: sensorSig.get(id), probe: `${id}.T` }); break;
+      default: break;
+    }
+  }
+
+  const build = (dom, domain, label) => {
+    if (!dom.elements.length) return null;
+    if (!dom.elements.some((e) => e.a === '0' || e.b === '0')) throw new Error(`fastsim: rede ${label} sem referência (use ${label === 'elétrica' ? 'ground' : label === 'mecânica' ? 'mech_ground' : 'thermal_ground/ambient'})`);
+    let net;
+    try { net = createNetwork({ domain, elements: dom.elements, probes: dom.probes }); } catch (e) { e.message = `${e.message} [rede ${label}]`; throw e; }
+    return net;
+  };
+  const eNet = build(E, 'electrical', 'elétrica'), mNet = build(M, 'mechanical', 'mecânica'), tNet = build(T, 'thermal', 'térmica');
+  const out = (net, probe) => net.outputIndex(probe);
+  const plan = {
+    name: flat.name, warnings, sim, signals, blocks: sorted, records,
+    sigInfo: Object.fromEntries(signals.filter((s) => s.width !== undefined).map((s) => [s.name, { width: s.width, dtype: s.dtype ?? 'real' }])),   // por nome do sinal (`bloco.porta` do driver): o editor colore os fios
+    elec: null, mech: null, therm: null,
+  };
+  if (eNet) {
+    const gates = E.gates ?? {};
+    plan.elec = {
+      net: eNet, inputs: E.inputs, swSig: eNet.switchIds.map((id) => gates[id]),
+      sensors: E.sensors.map((s) => ({ sig: s.sig, out: out(eNet, s.probe) })),
+      motors: motors.map((m) => ({ ...m, iOut: m.imNames.map((n) => out(eNet, n)), ...(m.iron ? { pfeOut: m.iron.vNames.map((n) => out(eNet, n)) } : {}) })),
+      igbts: igbtList.map((q) => ({ ...q, c: undefined, iOut: out(eNet, `${q.id}.i`), vOut: out(eNet, `${q.id}.v`), gate: eNet.switchIds.indexOf(q.id) })),
+    };
+  } else if (igbtList.length || motors.length) throw new Error('fastsim: IGBT/motor sem rede elétrica');
+  if (mNet) plan.mech = { net: mNet, inputs: M.inputs, sensors: M.sensors.map((s) => ({ sig: s.sig, out: out(mNet, s.probe) })), motors: motors.map((m) => ({ wOut: out(mNet, m.wProbe) })) };
+  else if (motors.length) throw new Error('fastsim: motor sem rede mecânica');
+  if (tNet) plan.therm = { net: tNet, inputs: T.inputs, sensors: T.sensors.map((s) => ({ sig: s.sig, out: out(tNet, s.probe) })) };
+  for (const s of signals) { if (s.width === undefined) s.width = 1; if (s.dtype === undefined) s.dtype = 'real'; }
+  for (const r of records) { r.width = signals[r.sig].width; r.dtype = signals[r.sig].dtype; }
+  // sinais complexos não podem comandar as redes físicas (fontes, chaves, torque, potência)
+  const physIn = [...(plan.elec?.inputs ?? []), ...(plan.mech?.inputs ?? []), ...(plan.therm?.inputs ?? [])].filter((i) => i.kind === 'sig').map((i) => i.sig);
+  for (const sg of [...physIn, ...(plan.elec?.swSig ?? [])]) {
+    if (sg !== undefined && signals[sg].dtype === 'complex') throw new Error(`fastsim: o sinal complexo '${signals[sg].name}' não pode comandar uma fonte/chave/entrada física (use complex2real ou abs_angle)`);
+  }
+  return plan;
+}
+/** `args` of a script block keep their matrix shape (`number[][]` with more than one row or column reaches the function as a matrix); other values flatten as in toVecOrNum. */
+function toArgValue(v) { return Array.isArray(v) && Array.isArray(v[0]) && (v.length > 1 || v[0].length > 1) ? v.map((r) => r.slice()) : toVecOrNum(v); }
+function toVecOrNum(v) { if (typeof v === 'number') return v; const a = toVec(v); return a.length === 1 ? a[0] : a; }

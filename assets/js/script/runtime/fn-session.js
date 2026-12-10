@@ -1,4 +1,4 @@
-// Function Registry do Script Studio: funções de sessão (disp, print, clc, clear, format, who, exist, class, π).
+// Function Registry do EEVL Scripts: funções de sessão (disp, print, clc, clear, format, who, exist, class, π).
 // Módulo ESM puro. Formato das entradas e utilitários em fnlib.js; ver o comentário inicial de registry.js.
 //
 // As funções que mexem no ambiente usam os ganchos da sessão instalados com setSession (io.js):

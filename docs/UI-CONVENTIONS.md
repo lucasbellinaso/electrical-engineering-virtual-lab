@@ -1,4 +1,4 @@
-# Convenções de apresentação matemática e gráficos
+# Convenções de interface, apresentação matemática e gráficos
 
 Padrão definido em 26/11/2026 para desenvolvimento e revisão dos aplicativos EEVL.
 Complementa [ARCHITECTURE.md](../ARCHITECTURE.md) e [I18N.md](I18N.md).
@@ -40,6 +40,193 @@ O mesmo símbolo deve manter a mesma notação em toda a interface: por exemplo,
 ### Nomes de variáveis e dimensões
 
 O nome no código não muda. Na notação automática, escalares e vetores linha/coluna usam itálico; matrizes com pelo menos duas dimensões não unitárias usam negrito sem itálico. Não inferir série temporal a partir do plot. A representação LaTeX explícita prevalece. Índices descritivos de múltiplas letras usam romano; índices simples permanecem matemáticos. Consulte [API.md](API.md#infraestrutura-de-figuras-científicas) para o contrato e limitações de fontes.
+
+## Editor visual, página e exportação vetorial
+
+O editor visual compartilhado por EEVL Spice e Fast Sim deve servir tanto à
+modelagem/simulação quanto à preparação de figuras técnicas. Os dois workspaces usam o
+mesmo comportamento de Canvas para zoom, pan, seleção simples/múltipla, seleção por
+área, arraste, snap, alinhamento, distribuição, rotação, espelhamento, copiar/colar,
+desfazer/refazer, agrupamento, ordem visual e edição de conexões. Recursos específicos
+de domínio ficam nos componentes, portas e regras de conexão.
+
+Widgets não exigem um editor supervisório separado. Widgets de comando são **sources**
+de sinal; widgets de visualização são **sinks**. Scopes, displays, gauges, indicadores,
+knobs, sliders, switches e outros widgets podem ser compostos diretamente no mesmo
+Canvas que contém o circuito ou sistema. A conexão visual deve distinguir sinais de
+comando de conexões físicas quando a semântica for diferente.
+
+### Desenho complementar
+
+O objetivo de desenho **não é substituir um editor vetorial genérico**. A maior parte da
+figura técnica já é o próprio circuito ou diagrama; as ferramentas gráficas servem para
+organizar, demarcar, anotar e destacar esse conteúdo.
+
+A linguagem de ferramentas deve reutilizar a já adotada pelo Modo Apresentador sempre
+que a semântica for compatível: **Pointer, Pen, Highlight, Line, Arrow, Box, Circle e
+Text**. No editor persistente, essas primitivas podem ganhar propriedades adicionais
+necessárias à preparação de figuras, especialmente:
+
+- estilo e espessura de linha, inclusive contínua, tracejada e pontilhada;
+- estilos de início/fim de seta;
+- cor de contorno;
+- cor de preenchimento e transparência;
+- ordem visual, com trazer para frente e enviar para trás.
+
+Retângulos/boxes devem poder ser colocados **atrás dos componentes** para demarcar
+regiões funcionais do circuito ou sistema, opcionalmente com preenchimento translúcido
+e rótulo. Esses elementos são gráficos e não participam da simulação.
+
+Componentes cujo símbolo possua áreas fechadas também podem oferecer preenchimento
+com cor e transparência. O renderer de cada símbolo define quais partes aceitam
+preenchimento; a propriedade visual não altera identidade, parâmetros, conectividade
+ou equações. Sempre que possível, as primitivas e contratos gráficos devem reutilizar
+a infraestrutura compartilhada de anotações do Presenter Mode em vez de criar uma
+segunda implementação incompatível.
+
+### Cores e estilos das conexões
+
+Seguindo o padrão já usado no EEVL Scripts, as **opções gerais** do editor devem
+ficar acessíveis no canto superior direito e permitir configurar a aparência dos
+tipos de conexão.
+
+O padrão do EEVL deve permanecer visualmente simples:
+
+- **cor** diferencia o domínio ou tipo da conexão;
+- **linha fina** representa uma única grandeza ou porta;
+- **linha grossa** representa múltiplos elementos somente nos tipos que admitem
+  multiplicidade.
+
+As conexões físicas previstas incluem portas **elétricas, mecânicas e térmicas**.
+A porta elétrica pode representar uma única linha ou múltiplas linhas agrupadas,
+usando respectivamente traço fino ou grosso. Portas mecânicas e térmicas são sempre
+unitárias e permanecem com traço fino; não possuem variante vetorial/agregada.
+
+Os sinais previstos incluem **real, complexo, booleano e inteiro**. Sinais podem
+representar um único valor ou múltiplos valores na mesma conexão, usando traço fino
+ou grosso conforme a multiplicidade. Assim, a espessura continua reservada à
+multiplicidade, mas somente onde essa multiplicidade existe semanticamente.
+
+Por padrão, não é necessário usar padrões de traço diferentes. Nas opções gerais,
+o usuário pode alterar as cores e, quando desejar maior diferenciação visual ou
+acessibilidade, também escolher estilos de linha como contínuo, tracejado,
+pontilhado ou traço-ponto. Essas escolhas são preferências de apresentação e podem
+ser usadas, por exemplo, para melhorar a leitura por usuários com daltonismo ou em
+figuras monocromáticas.
+
+Quando legendas, scopes, gráficos ou conexões representarem o mesmo tipo, a
+preferência compartilhada deve ser reutilizada sempre que isso não conflitar com
+uma convenção técnica específica do workspace. Alterar cor, espessura visual
+configurável ou estilo de linha nunca modifica tipo, unidade, valor, conectividade,
+multiplicidade real ou comportamento da simulação. O sistema deve permitir restaurar
+os padrões visuais.
+
+### Exportação
+
+O editor deve oferecer, no mínimo:
+
+- **Exportar seleção**, enquadrando apenas os objetos selecionados;
+- **Exportar tudo**, enquadrando todo o conteúdo do desenho;
+- SVG como formato vetorial principal de publicação;
+- margem de exportação configurável e fundo transparente ou definido pelo estilo;
+- exclusão de grid, seleção, handles, guias, pontos de snap e demais artefatos de edição;
+- preservação de texto, símbolos, linhas, curvas, scopes e gráficos como vetores sempre
+  que possível, sem depender de CSS, fontes ou recursos remotos para a figura funcionar.
+
+O SVG exportado deve possuir dimensões e `viewBox` previsíveis e permanecer utilizável
+em editores vetoriais externos. Metadados EEVL podem ser incluídos sem impedir o uso do
+arquivo como SVG padrão. Exportação gráfica nunca altera o modelo nem os dados.
+
+### Página, régua e formatos de publicação
+
+O Canvas pode continuar maior que a página, mas deve permitir ativar uma **página de
+referência de publicação**. A interface deve mostrar régua horizontal e vertical e as
+dimensões físicas da página, permitindo ao usuário dimensionar o diagrama antes de
+exportar.
+
+Devem existir presets, pelo menos, para **IEEE single column** e **IEEE double column**,
+além de formatos adicionais úteis e tamanho personalizado. Cada preset deve declarar
+suas dimensões físicas explicitamente; a página serve como referência de composição e
+recorte, não como unidade da simulação. Unidades de régua podem incluir mm, cm e in,
+com conversão consistente.
+
+### Escala global e override
+
+O documento deve oferecer uma configuração geral de tamanho:
+
+- **Pequeno**;
+- **Normal**;
+- **Grande**;
+- **Personalizado**.
+
+A escala global coordena geometria nominal dos componentes, tamanho de fonte, espessura
+de traço, terminais, setas e outros elementos de desenho para manter proporções
+consistentes. Cada objeto pode herdar a configuração do documento ou aplicar um
+**override** local. Alterar tamanho ou estilo gráfico não modifica parâmetros físicos,
+topologia ou equações.
+
+### Controle externo de parâmetros
+
+No Fast Sim, um mesmo componente deve poder expor entradas de comando para parâmetros
+selecionados pelo usuário, sem criar componentes duplicados "fixos" e "controlados".
+No Inspector, parâmetros elegíveis podem oferecer a opção **Controle externo**. Ao
+habilitá-la, o editor cria uma porta de entrada de sinal compatível com o tipo e a
+unidade daquele parâmetro; ao desabilitá-la, a porta desaparece e volta a valer o
+valor configurado localmente.
+
+Essa lógica deve respeitar a configuração interna do próprio componente. Por exemplo,
+existe uma única **Fonte de tensão**. A forma de onda é uma propriedade desse componente
+— por exemplo DC, senoidal ou outra forma suportada — e não um componente separado.
+Ao escolher a forma senoidal, aparecem seus parâmetros pertinentes, como amplitude,
+frequência, fase e offset. Cada parâmetro que admitir controle externo pode ser
+selecionado individualmente; somente os selecionados passam a expor portas de comando.
+
+Portas de controle externo são **sinais**, não portas físicas do domínio do componente.
+O controle pode vir de widgets, blocos, scripts ou qualquer outra fonte de sinal
+compatível. A interface deve manter clara a diferença entre o valor local do Inspector
+e o valor comandado durante a simulação, incluindo a política definida pelo modelo
+para valor inicial/fallback quando ainda não houver entrada válida.
+
+Este mecanismo é específico do **Fast Sim**. O EEVL Spice não deve herdar automaticamente
+a mesma externalização dinâmica de parâmetros; sua interface deve permanecer mais simples
+e alinhada às fontes, parâmetros e análises SPICE efetivamente suportados.
+
+### Múltiplas representações do mesmo componente
+
+A identidade semântica do componente é separada de sua representação. Quando duas
+formas representam o mesmo componente e preservam a mesma semântica externa, devem ser
+opções de desenho do mesmo item, preferencialmente escolhidas no Inspector ou por um
+estilo padrão do documento, e não componentes duplicados na paleta.
+
+Exemplos previstos:
+
+- resistor em **zigzag** ou **retângulo**;
+- bloco de ganho em **triângulo** ou **retângulo** (implementado no EEVL Spice, com o somador
+  em bloco com Σ ou junção circular; ver [VISUAL-EDITOR.md](VISUAL-EDITOR.md#blocos-math-functions-e-logic-eevl-spice));
+- medidor de corrente com formas alternativas de desenho (implementado nos dois simuladores: um
+  só `ammeter` com "Tipo" círculo, seta e nome, ou sensor Hall; ver
+  [SHARED-COMPONENTS.md](SHARED-COMPONENTS.md#amperímetro-compartilhado-implementado));
+- medidor de tensão com formas alternativas de desenho (implementado nos dois simuladores: um
+  só `voltmeter` com "Tipo" círculo, amplificador diferencial, nome ou sinais; ver
+  [SHARED-COMPONENTS.md](SHARED-COMPONENTS.md#voltímetro-compartilhado-implementado)). Aqui a
+  variante muda portas (em relação à terra ou diferencial, com ou sem saída de sinal) e isso é
+  tratado como configuração semântica explícita: os ids comuns (`p`, `n`, `out`) se mantêm e os
+  fios das portas comuns seguem a troca.
+
+#### Texto em pé
+
+Textos de símbolos (letra do medidor, nomes de sinais, sinais + e −, rótulos de redes) nunca
+giram nem espelham com o componente: só o ponto de ancoragem gira. O módulo compartilhado
+`assets/js/editor/upright-text.js` dá a transformação (`uprightTransform`) e o alinhamento
+(`labelAnchor(component, prefer)`: o lado preferido, em coordenadas locais, é girado com o
+componente e decide `text-anchor` e `dominant-baseline`, de modo que o texto cresça para longe
+do fio ou do corpo em qualquer das 8 orientações). Renderizadores novos devem usá-lo em vez de
+copiar a matriz.
+
+O documento pode definir um estilo gráfico padrão e cada instância pode sobrescrevê-lo.
+Trocar a representação não pode alterar o modelo matemático, os valores, a conectividade
+ou os resultados. Quando uma variante realmente mudar portas ou topologia, ela deve ser
+tratada explicitamente como configuração semântica e não apenas como estilo.
 
 ## Escala Y estável nos gráficos atualizados continuamente
 

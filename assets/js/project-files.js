@@ -23,3 +23,8 @@ export async function saveProject(text, filename, previousHandle=null, options={
  try{link.href=url;link.download=filename;link.click();}finally{setTimeout(()=>URL.revokeObjectURL(url),1500);}
  return null;
 }
+/** Ignore completion of an obsolete asynchronous save after a document change. */
+export function createProjectSaveGuard() {
+ let generation=0;
+ return {begin:()=>++generation,invalidate:()=>{generation++;},isCurrent:token=>token===generation};
+}

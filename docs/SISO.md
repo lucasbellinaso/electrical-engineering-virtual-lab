@@ -115,7 +115,7 @@ classificação experimental do SISO.
 A página `index.html` adiciona botão de apresentação pelo adaptador `presenter.js`
 e estilos `presenter.css`. Captura o iframe da mesma origem, sem modificar
 `app.html`, os originais ou os cálculos. A vista passiva e a camada de anotações
-são as mesmas do Studio; hover consulta o Plotly da origem. As traduções dos
+são as mesmas do EEVL Scripts; hover consulta o Plotly da origem. As traduções dos
 controles comuns não ampliam os idiomas revisados do simulador legado.
 Guia e limites: [PRESENTER-INTEGRATION.md](PRESENTER-INTEGRATION.md).
 Regressão: `node scripts/check-presenter-browser.mjs --only-siso` (7 cenários,

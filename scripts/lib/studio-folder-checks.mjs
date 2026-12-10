@@ -1,4 +1,4 @@
-// Verificações da coluna da pasta do computador do Script Studio (lista, menu de contexto, renomear/duplicar/excluir no disco, efeitos
+// Verificações da coluna da pasta do computador do EEVL Scripts (lista, menu de contexto, renomear/duplicar/excluir no disco, efeitos
 // nas abas, atualização automática, reabrir a última pasta guardada no IndexedDB) em Chrome real. O File System Access é SIMULADO na página (pasta em memória com
 // entries, getFileHandle, removeEntry, resolve, createWritable e, opcionalmente, move). Chamado por check-script-studio-browser.mjs
 // (--only-files). Ferramenta de desenvolvimento; não faz parte de `npm test`.
@@ -52,7 +52,7 @@ export async function runFolderChecks({ cdp, events, base, shot, projectOnly=fal
   const { identifier: firstScript } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','pt-BR');localStorage.setItem('eevl-theme','light');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI);});
     window.__confirm=true;window.__prompt=null;window.__asked=[];window.confirm=function(m){window.__asked.push(m);return window.__confirm;};window.prompt=function(m,d){return window.__prompt===null?d:window.__prompt;};${FAKE_FSA}` });
   events.length = 0;
-  const url = `${base}/experiments/script-studio/index.html`;
+  const url = `${base}/experiments/scripts/index.html`;
   await cdp('Storage.clearDataForOrigin', { origin: new URL(url).origin, storageTypes: 'indexeddb,local_storage' });
   await cdp('Page.navigate', { url });
   if (!(await waitFor("document.body.dataset.ready === '1'", 20000))) { record('pasta: a página monta', false, 'não montou'); return results; }
@@ -365,7 +365,7 @@ export async function runFolderChecks({ cdp, events, base, shot, projectOnly=fal
   });
 
   await test('recarregar com permissão concedida reabre direto: coluna expandida, lista, título e abas limpas religadas (pelo conteúdo igual); aba cujo arquivo mudou no disco não', async () => {
-    await seed('eevl-check-proj', { 'b.m': 'b = 99;\n' }); // b.m mudou fora do Studio: a aba b.m (sem alterações) NÃO pode ser religada
+    await seed('eevl-check-proj', { 'b.m': 'b = 99;\n' }); // b.m mudou fora do EEVL Scripts: a aba b.m (sem alterações) NÃO pode ser religada
     await sleep(300);
     if (!(await reload())) return 'não montou';
     const v = await view();

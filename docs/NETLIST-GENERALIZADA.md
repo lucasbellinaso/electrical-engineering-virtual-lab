@@ -22,7 +22,7 @@ netlist: { components: [ { id: 'R1', type: 'resistor', params: { R: '1e3' }, por
     entrando no componente; domínios não se misturam numa rede, exceto pela referência.
   - Portas de sinal `in`/`out` (causais) com `dtype` ∈ `real | bool | int | complex` e largura; uma rede de sinal tem exatamente uma saída e
     qualquer número de entradas.
-  - Parâmetros: número ou expressão em texto do Script Studio, avaliada após o `init`.
+  - Parâmetros: número ou expressão em texto do EEVL Scripts, avaliada após o `init`.
   - Submodelos: `submodels: { chave: modelo }`; instância `type: '<chave>'` ou `sub.<chave>`; portas ligadas pelo `name` dos componentes
     `port` do filho; achatamento com ids `pai/filho`.
   - **Layout separado da topologia**: no texto, seção `layout` (`ID at (x, y) rot r mirror`); no JSON, campo `layout` ignorado pelo motor.

@@ -10,7 +10,7 @@ import { createSession } from '../assets/js/script/exec/host.js';
 
 const rt = Object.freeze({ ...runtime, ...support });
 
-/** Executa um trecho no runtime atual (sem reset das figuras), como a linha de comando do Studio. */
+/** Executa um trecho no runtime atual (sem reset das figuras), como a linha de comando do EEVL Scripts. */
 async function exec(src) {
   const r = translate(src, { mode: 'fast', validate: true });
   assert.ok(r.ok, JSON.stringify(r.errors));

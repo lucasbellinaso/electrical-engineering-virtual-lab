@@ -1,4 +1,5 @@
 import { ANNOTATION_VIEWBOX } from './core.js?v=1.1.87';
+import { annotationBounds, annotationCircle, annotationArrowHead } from './geometry.js?v=1.1.168';
 
 // The caller supplies validated items. Text is always inserted as textContent.
 export function createAnnotationRenderer(document = globalThis.document) {
@@ -13,16 +14,22 @@ export function createAnnotationRenderer(document = globalThis.document) {
       el.setAttribute('stroke-width', item.type === 'highlight' ? '18' : '3');
       if (item.type === 'highlight') el.setAttribute('opacity', '.35');
     } else if (item.type === 'circle') {
-      const radius = Math.min(Math.abs(last.x-first.x),Math.abs(last.y-first.y))/2;
-      el = svgElement('circle'); el.setAttribute('cx',Math.min(first.x,last.x)+radius); el.setAttribute('cy',Math.min(first.y,last.y)+radius); el.setAttribute('r',radius); el.setAttribute('stroke-width','3');
+      el = svgElement('circle');
+      for (const [name, value] of Object.entries(annotationCircle(first, last))) el.setAttribute(name, value);
+      el.setAttribute('stroke-width','3');
     } else if (item.type === 'box') {
-      el = svgElement('rect'); el.setAttribute('x', Math.min(first.x,last.x)); el.setAttribute('y', Math.min(first.y,last.y)); el.setAttribute('width', Math.abs(last.x-first.x)); el.setAttribute('height', Math.abs(last.y-first.y)); el.setAttribute('rx','12'); el.setAttribute('stroke-width','3');
+      el = svgElement('rect');
+      for (const [name, value] of Object.entries(annotationBounds(first, last))) el.setAttribute(name, value);
+      el.setAttribute('rx','12'); el.setAttribute('stroke-width','3');
     } else if (item.type === 'text') {
       return textElement(item).element;
     } else {
       el = svgElement('path');
       let d = `M ${first.x} ${first.y} L ${last.x} ${last.y}`;
-      if (item.type === 'arrow') { const a = Math.atan2(last.y-first.y,last.x-first.x), size = 20; d += ` M ${last.x-size*Math.cos(a-.5)} ${last.y-size*Math.sin(a-.5)} L ${last.x} ${last.y} L ${last.x-size*Math.cos(a+.5)} ${last.y-size*Math.sin(a+.5)}`; }
+      if (item.type === 'arrow') {
+        const [a, b] = annotationArrowHead(first, last, 20);
+        d += ` M ${a.x} ${a.y} L ${last.x} ${last.y} L ${b.x} ${b.y}`;
+      }
       el.setAttribute('d', d); el.setAttribute('stroke-width','3');
     }
     el.setAttribute('fill','none'); el.setAttribute('stroke',item.color); el.setAttribute('stroke-linecap','round'); el.setAttribute('stroke-linejoin','round'); el.setAttribute('vector-effect','non-scaling-stroke'); return el;

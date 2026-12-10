@@ -1,4 +1,4 @@
-// Gerador de JavaScript do modo rápido ("Fast Run") do Script Studio (fase 4).
+// Gerador de JavaScript do modo rápido ("Fast Run") do EEVL Scripts (fase 4).
 // Módulo ESM puro, sem DOM. Referência: docs/SCRIPT-STUDIO.md seções 4, 5 e 6; contrato em codegen-debug.js.
 //
 // Mesma tradução do modo de depuração, sem instrumentação:
@@ -355,7 +355,9 @@ class FastGen extends Gen {
 
   lineStmt(line) { return `ln = ${line};`; }
   frameEnterLines() { return []; }
-  frameCatchLines(nm) { return ['  } catch (e) {', `    throw rt.atLine(e, ln, ${nm});`, '  }', '}']; }
+  frameCatchLines(nm, saves = []) {
+    return ['  } catch (e) {', `    throw rt.atLine(e, ln, ${nm});`, ...(saves.length ? ['  } finally {', ...saves] : []), '  }', '}'];
+  }
   userCall(name, argsJs, nargoutJs) { return `uf_${mangle(name)}(rt, io, ${nargoutJs}, ${argsJs})`; }
   indexCallJs(baseJs, argsJs, nargoutJs) { return `rt.indexOrCallSync(${baseJs}, [${argsJs}], ${nargoutJs}, io)`; }
   userHandleJs(name) { return `rt.userHandleSync(rt, ${str(name)}, uf_${mangle(name)}, io)`; }
@@ -434,10 +436,12 @@ export function scriptNameCollision(info) {
 }
 
 /** Gera o texto do módulo (modo rápido). `knownVariables`: nomes lidos do `env` ao começar. */
-export function generateFast(ast, info, { source = '', knownVariables = [] } = {}) {
+export function generateFast(ast, info, { source = '', knownVariables = [], exportFunctions = [] } = {}) {
   const g = new FastGen(info, source, knownVariables, mentionsEnvFunction(ast));
   const parts = ['//# sourceURL=eevl-script-fast.js'];
   parts.push(...g.genMain(ast));
   for (const fn of info.funcs.values()) parts.push(...g.genFunction(fn));
+  // Tabela de funções exportadas ao módulo hospedeiro: `export const __userFunctions = {"nome": uf_nome, ...};` (o validador aceita só esta forma).
+  if (exportFunctions.length) parts.push(`export const __userFunctions = {${exportFunctions.map((n) => `${str(n)}: uf_${mangle(n)}`).join(', ')}};`);
   return `${parts.join('\n')}\n`;
 }

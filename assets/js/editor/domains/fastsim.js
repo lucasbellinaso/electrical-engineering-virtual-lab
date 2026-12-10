@@ -1,0 +1,427 @@
+// Domain package "fastsim" of the generic visual editor: components of the fast switched-systems simulator (docs/FAST-SIM.md, section 4).
+// Pure data, no DOM. Numeric parameters are TEXT (type 'string'): the editor's 'number' type rejects strings, and FAST-SIM.md allows every
+// parameter to be a number or an expression of the EEVL Scripts language evaluated after `init` ('Vdc/2', '[1 2; 3 4]', '1e-3').
+// Port kinds: electrical/mechanical/thermal ports are kind 'electrical' with domain 'electrical'|'mechanical'|'thermal' (so the editor only
+// joins ports of the same physical domain); signals are 'signal-in'/'signal-out' with domain 'signal'.
+//
+// Variable port counts come from parameters (descriptor `ports` as a function of the params, docs/VISUAL-EDITOR.md): sum (`signs`: one input per
+// sign), product and mux/demux (`n`), script (`nin`, `nout`). The old editor types of each count (sum3, sum4, mux3..6, demux3..6, script1/3/4/6)
+// survive only as package aliases (FASTSIM_ALIASES) that fromJSON migrates to the base type with the matching params, so old files still open.
+// The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
+import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1.183';
+import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourceSymbol, validateControlledParams} from '../controlled-source-symbols.js?v=1.1.183';
+import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams, AMMETER_STYLES, AMMETER_PARAM_STYLES, ammeterSymbol, ammeterTraits, validateAmmeterParams} from '../meter-symbols.js?v=1.1.183';
+export const FASTSIM_DOMAIN_ID = 'fastsim';
+export const SIGNAL_DOMAIN = 'signal';
+export const DOMAINS = Object.freeze({e: 'electrical', m: 'mechanical', th: 'thermal', in: SIGNAL_DOMAIN, out: SIGNAL_DOMAIN, any: 'any'});
+
+const KIND = {e: 'electrical', m: 'electrical', th: 'electrical', in: 'signal-in', out: 'signal-out', any: 'any'};
+const port = (k, id, x, y, label, relay) => ({id, kind: KIND[k], domain: DOMAINS[k], offset: {x, y}, ...(label ? {label} : {}), ...(relay ? {relay: true} : {})});
+/** Port list helper for signal blocks: inputs on the left (x=0), outputs on the right (x=W); centred when there is one on that side of a taller block. */
+function blockPorts(ins, outs, W, centre) {
+  const H = Math.max(40, 20 * Math.max(ins.length, outs.length) + 20);
+  const y = (i, n) => (centre && n === 1 && H > 40 ? H / 2 : 20 + 20 * i);
+  return {W, H, ports: [...ins.map((id, i) => port('in', id, 0, y(i, ins.length))), ...outs.map((id, i) => port('out', id, W, y(i, outs.length)))]};
+}
+const num = (def, unit) => ({type: 'string', default: def, ...(unit ? {unit} : {})});
+const txt = (def) => ({type: 'string', default: def});
+const OPS = ['>', '<', '>=', '<='];
+
+/** SPECS[type] = {prefix, cat, sym, W, H, ports, params, val:[param, unit]} (W,H = body box of the symbol, used by fastsim-view.js). */
+const SPECS = {};
+/** Measurement option (like the SPICE editor's V/I probes in the properties): pure physical-domain components (no signal pins) can record their own
+ *  voltage across (`v`), current through (`i`, an inline 0 V ammeter, first to second terminal) or both (`vi`); mechanical: speed (`w`); thermal: temperature (`T`) of the first terminal. */
+const MEASURE = {electrical: [['', 'v', 'i', 'vi'], 2], mechanical: [['', 'w'], 1], thermal: [['', 'T'], 1]};
+function def(type, o) {
+  const box = o.W ? {W: o.W, H: o.H} : {W: 60, H: 40};
+  const ports = o.ports ?? [], dom = ports[0]?.domain, m = MEASURE[dom];
+  const measurable = m && !['mux', 'demux'].includes(type) && (dom === 'electrical' ? ports.length === m[1] : ports.length >= 1) && ports.every((q) => q.domain === dom) && !['ground', 'thermal_ground', 'mech_ground', 'voltmeter', 'ammeter'].includes(type);   // a meter measures by itself
+  const params = measurable ? {...(o.params ?? {}), measure: {type: 'enum', options: m[0], default: '', since: true}} : (o.params ?? {});
+  SPECS[type] = {sym: type, ...box, ...o, params};
+}
+/** Structural integer parameter (a port count): added after documents existed (`since`), so older files take the default. */
+const count = (def, min, max) => ({type: 'integer', default: def, min, max, since: true});
+/** Signal block whose pins depend on its parameters: layout(params) -> {ins:[ids], outs:[ids]}; the symbol box follows (grows with the pin count). */
+function dynBlock(type, layout, o = {}) {
+  const lay = (p) => { const {ins, outs} = layout(p); return blockPorts(ins, outs, o.W ?? 80, o.centre); };
+  const first = lay(Object.fromEntries(Object.entries(o.params ?? {}).map(([k, s]) => [k, s.default])));
+  def(type, {...o, layout: lay, W: first.W, H: first.H, ports: first.ports});
+}
+const seqIds = (pre, n) => Array.from({length: n}, (_, i) => pre + (i + 1));
+const MAXN = 16;
+/** Number of inputs of a sum: one per sign in `signs` ('+-+'); throws on text that is not 1..16 signs + / - (setParam / validateState report it). */
+const signsCount = (p) => { const t = p.signs; if (typeof t !== 'string' || !/^[+-]+$/.test(t) || t.length > MAXN) throw new Error(`signs: 1–${MAXN} signs, each + or −`); return t.length; };
+/** Structural count of a mux / demux / script param (number or numeric text, as netlists may carry it); throws outside 1..16. */
+const countOf = (p, k) => { const n = Number(p[k]); if (!Number.isInteger(n) || n < 1 || n > MAXN) throw new Error(`${k}: inteiro 1–${MAXN}`); return n; };
+const E2 = (n1 = 'p', n2 = 'n', k = 'e') => [port(k, n1, 0, 20), port(k, n2, 60, 20)];
+
+// ---- net label (same name = same net, no wire needed; editor netLabel contract, names are case-sensitive) ----
+// ONE label for every kind of net (electrical, mechanical, thermal, signal): its pin is a wildcard (`any`) that takes the kind of the net it touches.
+// Labels with the same name join their nets; the editor refuses a wire or a name that would join different kinds/domains or two signal drivers, and
+// the simulation checks that every name is used at least twice (model.js). The label is drawn as a flag whose pin side is the wire side.
+const LABEL = {pattern: '^[A-Za-z_][A-Za-z0-9_]{0,23}$'};
+export const LABEL_TYPES = Object.freeze(['label']);
+def('label', {prefix: 'NL', cat: 'routing', W: 70, H: 20, ports: [port('any', 'p', 0, 10)], params: {name: txt('Vbus')}, netLabel: {param: 'name', caseSensitive: true, ...LABEL}});
+/** Former label types (one per kind): migrated on load to `label`; goto/from had their pin on `u`/`y`. */
+/** Former submodel port types (one per kind): migrated on load to `port` + portKind (pin ids are unchanged). */
+const PORT_ALIASES = {port_e: {type: 'port', params: {portKind: 'e'}}, port_m: {type: 'port', params: {portKind: 'm'}}, port_th: {type: 'port', params: {portKind: 'th'}}, port_in: {type: 'port', params: {portKind: 'in'}}, port_out: {type: 'port', params: {portKind: 'out'}}};
+const LABEL_ALIASES = {net_label: {type: 'label'}, netlabel: {type: 'label'}, th_label: {type: 'label'}, goto: {type: 'label', portMap: {u: 'p'}}, from: {type: 'label', portMap: {y: 'p'}}};
+// ---- electrical ----
+def('ground', {prefix: 'GND', cat: 'electrical', W: 40, H: 30, ports: [port('e', 'p', 20, 0)]});
+def('resistor', {prefix: 'R', cat: 'electrical', ports: E2(), params: {R: num('1', 'Ω')}, val: ['R', 'Ω']});
+def('inductor', {prefix: 'L', cat: 'electrical', ports: E2(), params: {L: num('1e-3', 'H'), i0: num('0', 'A'), rpar: num('0', 'Ω')}, val: ['L', 'H']});
+def('capacitor', {prefix: 'C', cat: 'electrical', ports: E2(), params: {C: num('1e-6', 'F'), v0: num('0', 'V')}, val: ['C', 'F']});
+// ---- controlled sources: the shared drawing of EEVL Spice and Fast Sim (editor/controlled-source-symbols.js). `pin`: the control is the signal on the
+// pin `u` (top); `name`: no pin, the signal is written inside (`signal`: the name of a signal of the diagram: a named meter or a net label, which
+// model.js toNetlist connects to `u`). The engine always sees the canonical `vcontrolled` / `icontrolled` with `u`; style and signal are presentation.
+const CONTROLLED_PARAMS = (unit) => ({symbolStyle: {type: 'enum', options: CONTROLLED_STYLES, default: CONTROLLED_STYLES[0], since: true},
+  signal: {type: 'string', default: '', since: true, when: {symbolStyle: CONTROLLED_PARAM_STYLES.signal}, suggest: fastsimSignalChoices}, gain: num('1', unit)});
+/** Signal names a controlled source can have written inside (Inspector suggestions): net label names and the names of the named meters. */
+function fastsimSignalChoices(state) {
+  const out = new Set();
+  for (const c of state?.components ?? []) {
+    const p = c.params ?? {};
+    if (c.type === 'label' && typeof p.name === 'string' && p.name) out.add(p.name);
+    if (((c.type === 'voltmeter' && voltmeterTraits(p).named) || (c.type === 'ammeter' && ammeterTraits(p).named)) && p.name) out.add(p.name);
+  }
+  return [...out].sort((a, b) => a.localeCompare(b));
+}
+for (const [type, prefix, unit] of [['vcontrolled', 'VC', 'V/V'], ['icontrolled', 'IC', 'A/V']]) {
+  const layout = (p0) => {
+    const geo = controlledSourceSymbol(type, p0);
+    return {W: geo.body.w, H: geo.body.h, ports: geo.pins.map((q) => (q.kind === 'signal' ? port('in', q.id, q.x, q.y) : port('e', q.id, q.x, q.y))), geo, geoValue: true};
+  };
+  const first = layout({});
+  def(type, {prefix, cat: 'electrical', layout, W: first.W, H: first.H, ports: first.ports, params: CONTROLLED_PARAMS(unit), val: ['gain', ''], check: (p) => validateControlledParams(p, {measures: false})});
+}
+// ---- nonlinear elements by piecewise-linear table (FAST-SIM.md section 8): `mode` = table | fn (sampled function of scripts.functions) | simple ----
+const MODE = (options, d) => ({type: 'enum', options, default: d});
+def('nl_resistor', {prefix: 'RN', cat: 'nonlinear', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-1 0 1]', 'V'), i: num('[-1 0 2]', 'A'), fn: txt('iv'), range: txt('[-1 1]'), n: txt('32'), gmin: num('0', 'S')}, val: ['mode', '']});
+def('diode_curve', {prefix: 'DN', cat: 'nonlinear', ports: E2('a', 'k'), params: {Is: num('1e-12', 'A'), n: txt('1'), Vt: num('25.85e-3', 'V'), range: txt('[-1 0.9]'), segments: txt('64'), gmin: num('1e-12', 'S')}, val: ['Is', 'A']});
+def('sat_inductor', {prefix: 'LS', cat: 'nonlinear', ports: E2(), params: {mode: MODE(['simple', 'table', 'fn'], 'simple'), Lunsat: num('10e-3', 'H'), Lsat: num('1e-3', 'H'), Isat: num('5', 'A'),
+  i: num('[-10 -5 5 10]', 'A'), lambda: num('[-0.055 -0.05 0.05 0.055]', 'Wb'), fn: txt('lambda_i'), range: txt('[-10 10]'), n: txt('32'), i0: num('0', 'A'), rpar: num('0', 'Ω')}, val: ['Lunsat', 'H']});
+def('nl_capacitor', {prefix: 'CN', cat: 'nonlinear', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-10 -5 5 10]', 'V'), q: num('[-7.5e-6 -5e-6 5e-6 7.5e-6]', 'C'), fn: txt('q_v'), range: txt('[-10 10]'), n: txt('32'), v0: num('0', 'V'), rser: num('0', 'Ω')}, val: ['mode', '']});
+// ---- voltmeter: the shared meter of EEVL Spice and Fast Sim (editor/meter-symbols.js). Fast Sim keeps its signal pin id `v` (the shared `out`): a real
+// SIGNAL (in EEVL Spice the output is a voltage node). The circle has it when `output` is on (default off); the amplifier always has it; `name` / `signs`
+// have no pin: the meter publishes its reading under `name`, and every net label with that name receives it (a remote connection, model.js
+// attachNamedMeters). Layout parameters are drawing only: normalizeComponent maps the editor voltmeter to the canonical `voltmeter` of the engine.
+const METER_LAYOUT = ['symbolStyle', 'output', 'name', 'signHeight', 'signGap'];
+const meterLayout = (p0) => {
+  const geo = voltmeterSymbol({output: false, ...p0});
+  const ports = geo.pins.map((q) => q.kind === 'signal' ? port('out', 'v', q.x, q.y) : port('e', q.id, q.x, q.y));
+  return {W: geo.body.w, H: geo.body.h, ports, geo};   // W x H: the body box with every pin on its edges (auto-layout); the drawing's box is geo.bbox
+};
+const METER_PARAMS = {
+  symbolStyle: {type: 'enum', options: VOLTMETER_STYLES, default: VOLTMETER_STYLES[0], since: true},
+  output: {type: 'boolean', default: false, since: true, when: {symbolStyle: VOLTMETER_PARAM_STYLES.output}},
+  name: {type: 'string', default: '', since: true, unique: true, when: {symbolStyle: VOLTMETER_PARAM_STYLES.name}},
+  signHeight: {type: 'number', unit: 'px', min: SIGN_HEIGHT.min, max: SIGN_HEIGHT.max, step: SIGN_HEIGHT.step, default: SIGN_HEIGHT.default, since: true, when: {symbolStyle: VOLTMETER_PARAM_STYLES.signHeight}},
+  signGap: {type: 'number', unit: 'px', min: SIGN_GAP.min, max: SIGN_GAP.max, step: SIGN_GAP.step, default: SIGN_GAP.default, since: true, when: {symbolStyle: VOLTMETER_PARAM_STYLES.signGap}},
+};
+{
+  const first = meterLayout(Object.fromEntries(Object.entries(METER_PARAMS).map(([k, v]) => [k, v.default])));   // ports of a new voltmeter (palette)
+  def('voltmeter', {prefix: 'VM', cat: 'electrical', layout: meterLayout, W: first.W, H: first.H, ports: first.ports, params: METER_PARAMS, check: validateVoltmeterParams});
+}
+// ---- ammeter: the shared current meter of EEVL Spice and Fast Sim (editor/meter-symbols.js). Fast Sim keeps its signal pin id `i` (the shared `out`): a
+// real SIGNAL, the current that enters p and leaves through n (in EEVL Spice the output is a node at 1 V per A). The circle has it when `output` is on
+// (default off); the Hall sensor always has it; the arrow has no pin: it publishes its reading under `name` (required), and every net label with that
+// name receives it (as the named voltmeter, model.js attachNamedMeters); a Hall with a name publishes on its pin's net, which takes the name.
+const AMMETER_LAYOUT = ['symbolStyle', 'output', 'name'];
+const ammeterLayout = (p0) => {
+  const geo = ammeterSymbol({output: false, ...p0});
+  const ports = geo.pins.map((q) => q.kind === 'signal' ? port('out', 'i', q.x, q.y) : port('e', q.id, q.x, q.y));
+  return {W: geo.body.w, H: geo.body.h, ports, geo};
+};
+const AMMETER_PARAMS = {
+  symbolStyle: {type: 'enum', options: AMMETER_STYLES, default: AMMETER_STYLES[0], since: true},
+  output: {type: 'boolean', default: false, since: true, when: {symbolStyle: AMMETER_PARAM_STYLES.output}},
+  name: {type: 'string', default: '', since: true, unique: true, when: {symbolStyle: AMMETER_PARAM_STYLES.name}},
+};
+{
+  const first = ammeterLayout(Object.fromEntries(Object.entries(AMMETER_PARAMS).map(([k, v]) => [k, v.default])));
+  def('ammeter', {prefix: 'AM', cat: 'electrical', layout: ammeterLayout, W: first.W, H: first.H, ports: first.ports, params: AMMETER_PARAMS, check: validateAmmeterParams});
+}
+// ---- same names and port ids as the SPICE editor (analog.js): coupled inductor / transformers, probes (simplified models, FAST-SIM.md section 4) ----
+def('cinductor', {prefix: 'LK', cat: 'electrical', W: 60, H: 60, ports: [port('e', 'a1', 0, 10), port('e', 'b1', 60, 10), port('e', 'a2', 0, 50), port('e', 'b2', 60, 50)],
+  params: {L1: num('1e-3', 'H'), L2: num('1e-3', 'H'), k: num('0.9'), i1: num('0', 'A'), i2: num('0', 'A'), rpar: num('0', 'Ω')}});
+/** N-winding transformer: winding k = pins (a, b); odd windings on the left, even on the right. Params: n_k (turns), r_k (Ω), ll_k (leakage, H), lm (magnetizing, referred to winding 1), rpar. */
+function transformer(type, nw) {
+  const left = Math.ceil(nw / 2), ports = [];
+  for (let k = 1; k <= nw; k++) {
+    const j = (k - 1) >> 1, x = k % 2 ? 0 : 60, y = 10 + 40 * j;
+    const [a, b] = nw === 2 ? (k === 1 ? ['p1', 'p2'] : ['s1', 's2']) : [`w${k}a`, `w${k}b`];
+    ports.push(port('e', a, x, y), port('e', b, x, y + 20));
+  }
+  const params = {lm: num('0.1', 'H'), rpar: num('0', 'Ω'), ideal: {...txt('auto'), since: true}};
+  for (let k = 1; k <= nw; k++) Object.assign(params, {['n' + k]: num('1'), ['r' + k]: num('0', 'Ω'), ['ll' + k]: num('0', 'H')});
+  def(type, {prefix: 'TR', cat: 'electrical', sym: 'transformer', W: 60, H: Math.max(60, 40 * left), ports, params});
+}
+transformer('transformer', 2);
+for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
+// ---- electrical sources ----
+def('vdc', {prefix: 'V', cat: 'sources', ports: E2(), params: {V: num('12', 'V')}, val: ['V', 'V']});
+def('vgnd', {prefix: 'VG', cat: 'sources', W: 40, H: 50, ports: [port('e', 'p', 20, 0)], params: {V: num('12', 'V')}, val: ['V', 'V']});   // source between the pin and ground
+def('vsine', {prefix: 'VS', cat: 'sources', ports: E2(), params: {Vpk: num('311', 'V'), f: num('60', 'Hz'), phase: num('0', '°'), offset: num('0', 'V')}, val: ['Vpk', 'V']});
+def('vsine3', {prefix: 'VT', cat: 'sources', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('e', 'n', 60, 30)],
+  params: {Vll: num('380', 'V'), f: num('60', 'Hz'), phase: num('0', '°')}, val: ['Vll', 'V']});
+def('idc', {prefix: 'IS', cat: 'sources', ports: E2(), params: {I: num('1', 'A')}, val: ['I', 'A']});
+// ---- power semiconductors ----
+def('switch', {prefix: 'SW', cat: 'power', ports: [...E2(), port('in', 'g', 30, 0)], params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω')}});
+def('diode', {prefix: 'D', cat: 'power', ports: E2('a', 'k'), params: {Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.7', 'V')}});
+/** Temperature feedback (docs/FAST-SIM.md section 8): all optional, 0 = no dependence; `since`: files saved before take the default. */
+const THERMAL_FB = Object.fromEntries([['alphaR', '0', '1/K'], ['kVce0', '0', 'V/K'], ['kVf', '0', 'V/K'], ['alphaE', '0', '1/K'], ['Tref', '25', '°C']].map(([k, d, u]) => [k, {...num(d, u), since: true}]));
+def('igbt', {prefix: 'Q', cat: 'power', W: 60, H: 60, ports: [port('e', 'c', 30, 0), port('e', 'e', 30, 60), port('in', 'g', 0, 30), port('th', 'j', 60, 30)],
+  params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vce0: num('1', 'V'), rce: num('8e-3', 'Ω'), Vf: num('1', 'V'), rf: num('5e-3', 'Ω'),
+    Eon: num('2.5e-3', 'J'), Eoff: num('1.5e-3', 'J'), Err: num('1e-3', 'J'), Vref: num('600', 'V'), Iref: num('50', 'A'), Rth_jc: num('0.3', 'K/W'),
+    Cth_j: num('0', 'J/K'), Tj0: num('25', '°C'), ...THERMAL_FB}});
+def('mosfet', {prefix: 'MQ', cat: 'power', W: 60, H: 60, ports: [port('e', 'd', 30, 0), port('e', 's', 30, 60), port('in', 'g', 0, 30), port('th', 'j', 60, 30)],
+  params: {Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.8', 'V'), rf: num('5e-3', 'Ω'),
+    Eon: num('100e-6', 'J'), Eoff: num('60e-6', 'J'), Err: num('20e-6', 'J'), Vref: num('400', 'V'), Iref: num('20', 'A'), Rth_jc: num('0.5', 'K/W'),
+    Cth_j: num('0', 'J/K'), Tj0: num('25', '°C'), ...THERMAL_FB}});
+def('thyristor', {prefix: 'TH', cat: 'power', ports: [...E2('a', 'k'), port('in', 'g', 48, 40)], params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('1', 'V'), Ih: num('0.01', 'A')}});
+// ---- machines ----
+def('induction_motor', {prefix: 'M', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30)],
+  params: {Rs: num('0.5', 'Ω'), Rr: num('0.4', 'Ω'), Ls: num('2e-3', 'H'), Lr: num('2e-3', 'H'), Lm: num('60e-3', 'H'), p: num('2'), J: num('0.05', 'kg·m²'), B: num('0.005', 'N·m·s/rad'), Rc: {...num('0', 'Ω'), since: true}}});   // Rc = 0: no iron loss
+def('dc_machine', {prefix: 'MD', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 50), port('m', 'shaft', 60, 30)],
+  params: {Ra: num('0.5', 'Ω'), La: num('5e-3', 'H'), k: num('0.5', 'V·s/rad'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s')}});
+def('pmsm', {prefix: 'MP', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30), port('out', 'theta', 30, 60)],
+  params: {Rs: num('0.5', 'Ω'), Ls: num('5e-3', 'H'), lambda: num('0.1', 'Wb'), p: num('4'), theta0: num('0', '°'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s'),
+    Ld: {...num('0', 'H'), since: true}, Lq: {...num('0', 'H'), since: true}, Rc: {...num('0', 'Ω'), since: true}}});   // Ld/Lq = 0: use Ls; Rc = 0: no iron loss
+// ---- mechanical (rotational) ----
+def('mech_ground', {prefix: 'MG', cat: 'mechanical', W: 40, H: 30, ports: [port('m', 'p', 20, 0)]});
+def('inertia', {prefix: 'JM', cat: 'mechanical', W: 60, H: 40, ports: [port('m', 'p', 0, 20)], params: {J: num('0.01', 'kg·m²'), w0: num('0', 'rad/s')}, val: ['J', 'kg·m²']});
+def('friction', {prefix: 'FR', cat: 'mechanical', ports: E2('p', 'n', 'm'), params: {B: num('1e-3', 'N·m·s/rad')}, val: ['B', '']});
+def('torque_source', {prefix: 'TQS', cat: 'mechanical', ports: [...E2('p', 'n', 'm'), port('in', 'u', 30, 0)], params: {gain: num('1', 'N·m')}, val: ['gain', '']});
+def('speed_sensor', {prefix: 'SPS', cat: 'mechanical', ports: [port('m', 'p', 0, 20), port('out', 'w', 60, 20)]});
+def('torque_sensor', {prefix: 'TQM', cat: 'mechanical', ports: [...E2('p', 'n', 'm'), port('out', 'T', 30, 40)]});
+// ---- thermal ----
+def('thermal_ground', {prefix: 'TG', cat: 'thermal', W: 40, H: 30, ports: [port('th', 'p', 20, 0)]});
+def('ambient', {prefix: 'AMB', cat: 'thermal', W: 40, H: 40, ports: [port('th', 'p', 20, 0)], params: {T: num('25', '°C')}, val: ['T', '°C']});
+def('thermal_resistor', {prefix: 'RT', cat: 'thermal', ports: E2('p', 'n', 'th'), params: {R: num('1', 'K/W')}, val: ['R', 'K/W']});
+def('thermal_capacitor', {prefix: 'CT', cat: 'thermal', W: 40, H: 40, ports: [port('th', 'p', 20, 0)], params: {C: num('10', 'J/K'), T0: num('25', '°C')}, val: ['C', 'J/K']});
+def('heat_source', {prefix: 'HQS', cat: 'thermal', ports: [...E2('p', 'n', 'th'), port('in', 'u', 30, 0)], params: {gain: num('1', 'W')}, val: ['gain', 'W']});
+def('heatsink', {prefix: 'HS', cat: 'thermal', W: 60, H: 50, ports: [port('th', 'p', 30, 0)], params: {Rth: num('0.1', 'K/W'), Cth: num('500', 'J/K'), Tamb: num('40', '°C')}, val: ['Rth', 'K/W']});
+def('temp_sensor', {prefix: 'TSN', cat: 'thermal', ports: [port('th', 'p', 0, 20), port('out', 'T', 60, 20)]});
+// ---- signal blocks ----
+const block = (type, ins, outs, o = {}) => { const b = blockPorts(ins, outs, o.W ?? 80, o.centre); def(type, {...o, W: b.W, H: b.H, ports: b.ports}); };
+block('constant', [], ['y'], {prefix: 'K', cat: 'sources', params: {value: txt('1')}, val: ['value', '']});
+block('step', [], ['y'], {prefix: 'ST', cat: 'sources', params: {t0: num('0', 's'), before: txt('0'), after: txt('1')}});
+block('sine', [], ['y'], {prefix: 'SIN', cat: 'sources', params: {amp: txt('1'), f: num('50', 'Hz'), phase: num('0', '°'), offset: txt('0')}});
+block('ramp', [], ['y'], {prefix: 'RMP', cat: 'sources', params: {slope: txt('1'), t0: num('0', 's')}});
+block('carrier', [], ['y'], {prefix: 'CAR', cat: 'sources', params: {f: num('10e3', 'Hz'), min: txt('-1'), max: txt('1'), phase: num('0', '°')}, val: ['f', 'Hz']});
+block('gain', ['u'], ['y'], {prefix: 'G', cat: 'math', params: {K: txt('1')}, val: ['K', '']});
+dynBlock('sum', (p) => ({ins: seqIds('u', signsCount(p)), outs: ['y']}), {prefix: 'SUM', cat: 'math', centre: true, params: {signs: txt('+-'), over: {type: 'enum', options: ['ports', 'elements'], default: 'ports', since: true}}, val: ['signs', '']});
+dynBlock('product', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'PR', cat: 'math', centre: true, params: {n: count(2, 2, MAXN)}});
+block('saturation', ['u'], ['y'], {prefix: 'SAT', cat: 'math', params: {lower: txt('-1'), upper: txt('1')}});
+block('dynamic_saturation', ['u', 'up', 'lo'], ['y'], {prefix: 'DSAT', cat: 'math'});
+block('rate_limiter', ['u'], ['y'], {prefix: 'RL', cat: 'math', params: {rising: txt('1e3'), falling: txt('-1e3'), y0: txt('0')}});
+block('deadzone', ['u'], ['y'], {prefix: 'DZ', cat: 'math', params: {start: txt('-0.5'), end: txt('0.5')}});
+block('relay', ['u'], ['y'], {prefix: 'RLY', cat: 'math', params: {on: txt('0.5'), off: txt('-0.5'), yon: txt('1'), yoff: txt('0'), y0: txt('0')}});
+block('backlash', ['u'], ['y'], {prefix: 'BKL', cat: 'math', params: {width: txt('0.2'), y0: txt('0')}});
+block('abc2dq', ['abc', 'theta'], ['dq'], {prefix: 'PK', cat: 'math'});
+block('dq2abc', ['dq', 'theta'], ['abc'], {prefix: 'IPK', cat: 'math'});
+block('tf', ['u'], ['y'], {prefix: 'TF', cat: 'continuous', params: {num: txt('[1]'), den: txt('[1e-3 1]')}});
+block('ss', ['u'], ['y'], {prefix: 'SS', cat: 'continuous', params: {A: txt('[0 1; -100 -2]'), B: txt('[0; 1]'), C: txt('[1 0]'), D: txt('0'), x0: txt('0')}});
+block('integrator', ['u'], ['y'], {prefix: 'INT', cat: 'continuous', params: {x0: txt('0'), lower: txt('-inf'), upper: txt('inf')}});
+block('dtf', ['u'], ['y'], {prefix: 'DTF', cat: 'discrete', params: {num: txt('[1]'), den: txt('[1 -0.5]'), Ts: num('1e-4', 's')}});
+block('dss', ['u'], ['y'], {prefix: 'DSS', cat: 'discrete', params: {A: txt('[0.9]'), B: txt('[1]'), C: txt('[1]'), D: txt('0'), x0: txt('0'), Ts: num('1e-4', 's')}});
+block('zoh', ['u'], ['y'], {prefix: 'ZOH', cat: 'discrete', params: {Ts: num('1e-4', 's')}, val: ['Ts', 's']});
+block('delay', ['u'], ['y'], {prefix: 'DLY', cat: 'discrete', params: {Ts: num('1e-4', 's'), x0: txt('0')}, val: ['Ts', 's']});
+block('quantizer', ['u'], ['y'], {prefix: 'QZ', cat: 'discrete', params: {q: txt('0.1')}, val: ['q', '']});
+block('compare', ['a', 'b'], ['y'], {prefix: 'CMP', cat: 'logic', params: {op: {type: 'enum', options: OPS, default: '>'}}});
+block('not', ['u'], ['y'], {prefix: 'NOT', cat: 'logic'});
+block('pwm', ['m', 'c'], ['g', 'gn'], {prefix: 'PWM', cat: 'logic', params: {deadTime: num('0', 's')}});
+// Agrupar (mux) / Separar (demux). Only signals of one kind (and `as` = vector, the default) -> they join scalar signals into one numeric vector / extract its elements.
+// Otherwise they carry a BUNDLE: N lines, each line its own kind (electrical / mechanical / thermal port or signal), in order, on one thick wire. A bundle is visual only: the simulator
+// never sees it, toNetlist (model.js) merges line i of every bundle block on a bundle net. The hidden param `lines` holds one code per line (e m t s; missing = s), detected from the
+// wiring (adaptToConnection below); the bundle pin's domain is "b.<codes>", so only bundles with the same lines in the same order connect. Same pin ids in both modes (u1..un/y, u/y1..yn).
+const LINE_CODES = {e: ['e', 'electrical'], m: ['m', 'mechanical'], t: ['th', 'thermal'], s: [null, 'signal']};
+const AGG_AS = {type: 'enum', options: ['vector', 'bundle'], default: 'vector', since: true};
+const AGG_LINES = {type: 'string', default: '', since: true, hidden: true};
+/** Line codes of a join/split (length n, missing = signal). */
+export const aggLines = (p) => { const n = countOf(p, 'n'), t = String(p.lines ?? ''); return Array.from({length: n}, (_, i) => (LINE_CODES[t[i]] ? t[i] : 's')); };
+/** True when the block carries a bundle (some physical line, or the person chose `bundle`), false when it makes/extracts a numeric vector. */
+export const isBundleBlock = (p) => p.as === 'bundle' || aggLines(p).some((c) => c !== 's');
+function aggBlock(type, join, o) {
+  const lay = (p) => {
+    const n = countOf(p, 'n');
+    if (!isBundleBlock(p)) { const {ins, outs} = join ? {ins: seqIds('u', n), outs: ['y']} : {ins: ['u'], outs: seqIds('y', n)}; return blockPorts(ins, outs, 60, true); }
+    const codes = aggLines(p), H = Math.max(40, 20 * n + 20), W = 60, bundle = {id: join ? 'y' : 'u', kind: 'bundle', domain: `b.${codes.join('')}`, offset: {x: join ? W : 0, y: H / 2}};
+    const members = seqIds(join ? 'u' : 'y', n).map((id, i) => port(LINE_CODES[codes[i]][0] ?? (join ? 'in' : 'out'), id, join ? 0 : W, 20 + 20 * i));
+    return {W, H, ports: [...members, bundle]};
+  };
+  const first = lay(Object.fromEntries(Object.entries(o.params).map(([k, s]) => [k, s.default])));
+  def(type, {...o, layout: lay, W: first.W, H: first.H, ports: first.ports});
+}
+aggBlock('mux', true, {prefix: 'JN', cat: 'routing', params: {n: count(2, 2, MAXN), as: AGG_AS, lines: AGG_LINES}});
+aggBlock('demux', false, {prefix: 'SP', cat: 'routing', params: {n: count(2, 2, MAXN), as: AGG_AS, lines: AGG_LINES}});
+// ---- signal utilities (selector / logic / minmax / mathfn / sigswitch): pins follow a parameter (mode, n, fn) ----
+const LOGIC_OPS = ['and', 'or', 'xor', 'nand', 'nor'];
+const MATH_FNS = ['abs', 'sqrt', 'exp', 'log', 'sin', 'cos', 'tan', 'atan', 'sign', 'floor', 'ceil', 'round', 'square', 'reciprocal', 'conj', 'atan2', 'mod'];
+dynBlock('selector', (p) => ({ins: p.mode === 'port' ? ['u', 'idx'] : ['u'], outs: ['y']}), {prefix: 'SEL', cat: 'routing', params: {indices: txt('[1 2]'), mode: MODE(['fixed', 'port'], 'fixed')}});
+dynBlock('logic', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'LOG', cat: 'logic', centre: true, params: {n: count(2, 1, MAXN), op: MODE(LOGIC_OPS, 'and')}});
+dynBlock('minmax', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'MM', cat: 'math', centre: true, params: {n: count(2, 1, MAXN), op: MODE(['min', 'max'], 'min')}});
+dynBlock('mathfn', (p) => ({ins: p.fn === 'atan2' || p.fn === 'mod' ? ['u', 'v'] : ['u'], outs: ['y']}), {prefix: 'FN', cat: 'math', params: {fn: MODE(MATH_FNS, 'abs')}});
+// divide: always two inputs, N (numerator) and D (denominator) (SHARED-COMPONENTS.md, 3.2); the zero-denominator policy is a parameter, not hidden in the symbol
+block('divide', ['n', 'd'], ['y'], {prefix: 'DIV', cat: 'math', centre: true, params: {zero: MODE(['error', 'clamp', 'zero'], 'error'), eps: num('1e-9')}});
+// lut: 1-D table, one input and one output; xtab/ytab are the table vectors (text, literal or expression). Not named x/y: the text form rejects a parameter and a port with the same name
+block('lut', ['u'], ['y'], {prefix: 'LUT', cat: 'math', params: {xtab: txt('[0 1]'), ytab: txt('[0 1]'), method: MODE(['linear', 'nearest', 'previous'], 'linear'), extrapolation: MODE(['clamp', 'linear', 'error'], 'clamp')}});
+block('sigswitch', ['u1', 'ctrl', 'u3'], ['y'], {prefix: 'SWS', cat: 'routing', params: {criterion: MODE(['>=', '>', '~=0'], '>='), threshold: num('0')}});
+// submodel connection ("Conexão de submodelo"): ONE editor type; `portKind` chooses what it is: e (electrical) | m (rotational mechanical) | th (thermal) | in (signal input of the
+// submodel: drives the inside) | out (signal output). Pin ids as the simulator's `port` component: p for physical kinds, y for `in`, u for `out`.
+const portName = {name: txt('p1')};
+const PORT_KINDS_FS = ['e', 'm', 'th', 'in', 'out'];
+{
+  const lay = (p) => {
+    const k = PORT_KINDS_FS.includes(p.portKind) ? p.portKind : 'e';
+    return {W: 60, H: 40, ports: [k === 'in' ? port('out', 'y', 60, 20) : k === 'out' ? port('in', 'u', 0, 20) : port(k, 'p', 0, 20)]};
+  };
+  const first = lay({portKind: 'e'});
+  def('port', {prefix: 'P', cat: 'routing', W: 60, H: 40, sym: 'port', layout: lay, ports: first.ports, params: {...portName, portKind: {type: 'enum', options: PORT_KINDS_FS, default: 'e'}}, val: ['name', '']});
+}
+// scripts: fn(u1..unin, t, S) -> [y1..ynout, S]
+dynBlock('script', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y', countOf(p, 'nout'))}),
+  {prefix: 'SCR', cat: 'scripts', W: 100, params: {fn: txt('myfn'), Ts: num('0', 's'), state: txt(''), args: {...txt(''), since: true}, withTime: {...txt('1'), since: true}, nin: count(2, 1, MAXN), nout: count(2, 1, MAXN)}, val: ['fn', '']});
+block('probe', ['u'], [], {prefix: 'PRB', cat: 'sinks', W: 60, params: {name: txt('sig1')}, val: ['name', '']});
+// ---- data types (appended): complex <-> real, magnitude/angle, explicit conversion to bool/int/real/complex ----
+block('real2complex', ['re', 'im'], ['z'], {prefix: 'R2C', cat: 'math', W: 90});
+block('complex2real', ['z'], ['re', 'im'], {prefix: 'C2R', cat: 'math', W: 90});
+block('abs_angle', ['z'], ['abs', 'ang'], {prefix: 'ABA', cat: 'math', W: 90});
+block('datatype', ['u'], ['y'], {prefix: 'DT', cat: 'math', params: {to: {type: 'enum', options: ['bool', 'int', 'real', 'complex'], default: 'real'}}, val: ['to', '']});
+
+/**
+ * Editor type -> canonical FAST-SIM type and the params to add. Two kinds: (1) the former per-count types (sum3.., mux3.., script1..), registered as package aliases:
+ * documents using them are migrated by fromJSON; (2) the submodel port kinds (port_e..), which stay editor types and map to `port` + `portKind`.
+ */
+const COUNT_ALIASES = {
+  sum3: {type: 'sum'}, sum4: {type: 'sum'},
+  mux3: {type: 'mux', params: {n: 3}}, mux4: {type: 'mux', params: {n: 4}}, mux6: {type: 'mux', params: {n: 6}},
+  demux3: {type: 'demux', params: {n: 3}}, demux4: {type: 'demux', params: {n: 4}}, demux6: {type: 'demux', params: {n: 6}},
+  script1: {type: 'script', params: {nin: 1, nout: 1}}, script3: {type: 'script', params: {nin: 3, nout: 3}},
+  script4: {type: 'script', params: {nin: 4, nout: 4}}, script6: {type: 'script', params: {nin: 6, nout: 6}},
+};
+export const FASTSIM_ALIASES = Object.freeze({
+  ...COUNT_ALIASES, ...PORT_ALIASES,
+});
+/**
+ * Engine form of an editor voltmeter: the canonical `voltmeter`, with `grounded=1` (ports p, v) when referred to ground (`circle`, `name`) and
+ * without it (ports p, n, v) when differential. The drawing parameters stay in `params` as presentation data (ignored by the engine, STRING_PARAMS).
+ * A canonical voltmeter (netlist, text model: no `symbolStyle`) passes unchanged.
+ */
+function meterToCanonical(c) {
+  const p = c.params ?? {};
+  if (c.type === 'ammeter' && 'symbolStyle' in p) return ammeterToCanonical(c);
+  if (c.type !== 'voltmeter' || !('symbolStyle' in p)) return {...c};
+  const t = voltmeterTraits(p), params = {...p};
+  delete params.grounded; delete params.output;   // engine flag grounded=1 only when referred to ground; the output is whether `v` is connected ...
+  // ... except a circle whose output is on: `output=1` keeps the pin when nothing is connected to v (toNetlist drops it when v is)
+  if ((t.style === 'circle' || t.style === 'differential') && t.output) params.output = 1;
+  if (!t.named) delete params.name;
+  if (t.style !== 'signs') { delete params.signHeight; delete params.signGap; }
+  if (t.grounded) params.grounded = 1;
+  return {...c, type: 'voltmeter', params};
+}
+/**
+ * Engine form of an editor ammeter: the canonical `ammeter` (ports p, n, i always; `i` unconnected = no output). Presentation data kept: `symbolStyle`
+ * (not circle), `name` (arrow, named hall), `output=1` (a circle whose output is on: keeps the pin with nothing on i; toNetlist drops it when i is).
+ */
+function ammeterToCanonical(c) {
+  const t = ammeterTraits(c.params), params = {...c.params};
+  delete params.output; if (!t.named) delete params.name;
+  if (t.style === 'circle' && t.output) params.output = 1;
+  return {...c, type: 'ammeter', params};
+}
+/** Canonical (FAST-SIM.md section 4) form of one component: aliased types become the base type + params (counts already are params). Returns a new object. */
+export function normalizeComponent(c) {
+  const alias = FASTSIM_ALIASES[c.type];
+  return alias ? {...c, type: alias.type, params: {...c.params, ...(alias.params ?? {})}} : meterToCanonical(c);
+}
+/**
+ * Canonical voltmeter / ammeter (netlist, text model) -> editor params: the layout parameters it carries (a plain circle by default). Other types: null.
+ */
+export function canonicalMeterParams(type, params = {}) {
+  if (type === 'ammeter') {
+    const out = {symbolStyle: AMMETER_STYLES.includes(params.symbolStyle) ? params.symbolStyle : 'circle'};
+    if (typeof params.name === 'string' && params.name !== '' && out.symbolStyle !== 'circle') out.name = params.name;
+    if (out.symbolStyle === 'arrow' && !out.name) out.symbolStyle = 'circle';   // an arrow without its name cannot be drawn: plain circle
+    out.output = out.symbolStyle === 'circle' && (params.output === true || Number(params.output) === 1);   // the caller also turns it on when `i` is connected
+    return out;
+  }
+  if (type !== 'voltmeter') return null;
+  const g = params.grounded, grounded = g === true || g === 1 || g === '1' || g === 'true', out = {symbolStyle: 'circle'};
+  for (const k of METER_LAYOUT) if (params[k] !== undefined && params[k] !== '') out[k] = params[k];
+  const style = VOLTMETER_STYLES.includes(out.symbolStyle) ? out.symbolStyle : 'circle', t = voltmeterTraits({...out, symbolStyle: style});
+  if (t.grounded !== grounded) out.symbolStyle = grounded ? 'circle' : 'differential';   // a style that does not fit (e.g. signs with grounded=1): the plain circle of that reference
+  out.output = out.output === true || Number(out.output) === 1;   // the caller (netlist-diagram.js) also turns it on when `v` is connected
+  return out;
+}
+/** Editor document -> same document with every component in canonical form (used for the simulation payload). */
+export function normalizeDiagram(diagram) {
+  return diagram && Array.isArray(diagram.components) ? {...diagram, components: diagram.components.map(normalizeComponent)} : diagram;
+}
+
+export const FASTSIM_CATEGORIES = Object.freeze([
+  'electrical', 'nonlinear', 'power', 'machines', 'mechanical', 'thermal', 'sources', 'math', 'continuous', 'discrete', 'logic', 'routing', 'scripts', 'sinks',
+].map((id) => Object.freeze({id, types: Object.freeze(Object.entries(SPECS).filter(([, s]) => s.cat === id).map(([t]) => t))})));
+
+/**
+ * Specification (symbol size, ports, params, category) of an editor type, for the symbol renderer. Types whose pins depend on their
+ * parameters (sum, product, mux, demux, script) take the component's `params`: box and ports follow the count.
+ */
+export function getSpec(type, params) {
+  const s = SPECS[type];
+  if (!s?.layout || !params) return s;
+  try { return {...s, ...s.layout(params)}; } catch { return s; }
+}
+
+// A sum's `signs` must be one + or - per input (1..16): the number of inputs is its length.
+const derive = (type) => type === 'sum' ? (params) => { try { const n = signsCount(params); if (params.over === 'elements' && n !== 1) throw new Error('over=elements: a single sign'); return {}; } catch (e) { return {error: e.message}; } } : undefined;
+
+function descriptor(type, s) {
+  return {prefix: s.prefix, label: type, ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
+    ...(s.check ? {check: s.check} : {})};
+}
+/**
+ * Join/split (mux/demux) detect their lines from the wiring, line by line. A member pin without a wire takes the kind of the port it is connected to (physical port -> that line
+ * becomes e/m/t; signal -> s); a bundle pin connected to a bundle takes its whole line list (block still without wires). Turning a vector block into a bundle needs its
+ * vector pin free. A pin that already has a wire never changes: the normal connection rule then refuses a mismatch (red X).
+ */
+function adaptToConnection({component: c, portId, otherPort: q, state}) {
+  if (c.type !== 'mux' && c.type !== 'demux') return null;
+  const join = c.type === 'mux', bundlePin = join ? 'y' : 'u', wired = (id) => state.wires.some((w) => [w.from, w.to].some((e) => e.componentId === c.id && e.portId === id));
+  const n = Number(c.params.n), lines = aggLines(c.params);
+  if (portId === bundlePin) {
+    if (q.kind !== 'bundle' || state.wires.some((w) => [w.from, w.to].some((e) => e.componentId === c.id))) return null;
+    const m = /^b\.([emts]+)$/.exec(q.domain);
+    return m && m[1].length >= 2 && m[1].length <= MAXN && (m[1] !== lines.join('') || m[1].length !== n || c.params.as !== 'bundle') ? {n: m[1].length, lines: m[1], as: 'bundle'} : null;
+  }
+  const i = Number(portId.slice(1)) - 1;
+  if (!(i >= 0 && i < n) || wired(portId)) return null;
+  const code = q.kind === 'electrical' ? ({electrical: 'e', mechanical: 'm', thermal: 't'})[q.domain] : q.kind === 'signal-in' || q.kind === 'signal-out' ? 's' : null;
+  if (!code || code === lines[i]) return null;
+  if (!isBundleBlock(c.params) && code !== 's' && wired(bundlePin)) return null;   // the vector pin is wired to a signal: keep it a vector (the connection is then refused)
+  const next = lines.map((x, k) => (k === i ? code : x));
+  return {lines: next.join(''), ...(next.some((x) => x !== 's') ? {as: 'bundle'} : {})};
+}
+/**
+ * Engine (canonical, FAST-SIM.md section 4) descriptor of the voltage sensor: `voltmeter` (p, n, v), or (p, v) with `grounded=1` (reads V(p); model.js portSpecs).
+ * Its other parameters are presentation only (the editor drawing, kept by text models): `name` (signal name of the `name` / `signs` styles, also
+ * recorded as a signal name), `symbolStyle`, `signHeight`, `signGap`, `output` (1: a circle keeps its output pin with nothing connected to v; written
+ * only then). Pin positions = the standard circle of the editor voltmeter (only ids and directions matter to the engine).
+ */
+const canonicalMeter = (type, ports) => Object.freeze({prefix: 'VM', label: type, ports: Object.freeze(ports),
+  params: Object.freeze({grounded: num('0', ''), name: txt(''), symbolStyle: txt('circle'), signHeight: num(String(SIGN_HEIGHT.default), 'px'), signGap: num(String(SIGN_GAP.default), 'px'), output: num('0', '')})});
+const CANONICAL_METERS = Object.freeze({
+  voltmeter: canonicalMeter('voltmeter', [port('e', 'p', 20, 0), port('e', 'n', 20, 60), port('out', 'v', 60, 30)]),
+  // the current sensor: ports p, n, i always (the editor pins of the circle with output); presentation params symbolStyle, name, output (as above)
+  ammeter: Object.freeze({prefix: 'AM', label: 'ammeter', ports: Object.freeze([port('e', 'p', 0, 10), port('e', 'n', 40, 10), port('out', 'i', 20, 30)]),
+    params: Object.freeze({name: txt(''), symbolStyle: txt('circle'), output: num('0', '')})}),
+});
+export const fastsimDomain = Object.freeze({
+  id: FASTSIM_DOMAIN_ID, adaptToConnection,
+  types: Object.freeze({...Object.fromEntries(Object.entries(SPECS).map(([t, s]) => [t, descriptor(t, s)])),
+    drawing: canvasDrawingDescriptor, note: canvasNoteDescriptor}),
+  aliases: Object.freeze(Object.fromEntries(Object.entries({...COUNT_ALIASES, ...LABEL_ALIASES, ...PORT_ALIASES}).map(([t, a]) => [t, Object.freeze({type: a.type, params: Object.freeze({...(a.params ?? {})}), ...(a.portMap ? {portMap: a.portMap} : {})})]))),
+});
+/** Types of the engine and of the text models: the editor types, with the canonical voltage and current sensors in place of the editor meters (see CANONICAL_METERS). */
+export const FASTSIM_MODEL_TYPES = Object.freeze({...fastsimDomain.types, ...CANONICAL_METERS});

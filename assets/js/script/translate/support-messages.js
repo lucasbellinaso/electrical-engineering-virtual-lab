@@ -6,7 +6,7 @@ const q = (s) => `'${s}'`;
 
 export const SUPPORT_MESSAGES_PT = {
   // Execução
-  internalError: (p) => `Erro interno do Script Studio: ${p.detail}`,
+  internalError: (p) => `Erro interno do EEVL Scripts: ${p.detail}`,
   recursionTooDeep: (p) => (p && p.limit ? `Recursão profunda demais: mais de ${p.limit} chamadas aninhadas de funções (em '${p.name}').` : 'Recursão profunda demais: o limite de chamadas aninhadas foi excedido.'),
   noOutput: (p) => `${q(p.name)} não devolve valor, mas o resultado foi usado numa expressão.`,
   outputNotAssigned: (p) => `A saída ${q(p.output)} da função ${q(p.name)} não foi atribuída antes do fim da função.`,
@@ -32,6 +32,8 @@ export const SUPPORT_MESSAGES_PT = {
   argumentsUnknownName: (p) => `Bloco 'arguments': ${q(p.name)} não é parâmetro da função ${q(p.func)}.`,
   namedArgNotSupported: (p) => `Argumento nomeado (${p.name}=...) não é suportado nesta versão; passe os valores por posição.`,
   handleQualified: (p) => `Handle para nome qualificado (@${p.name}) não é suportado nesta versão.`,
+  persistentOutsideFunction: (p) => `'persistent' só pode ser usado dentro de uma função (a variável ${q(p.name)} está no nível do script).`,
+  persistentConflict: (p) => `A variável ${q(p.name)} não pode ser persistente: já é parâmetro, saída ou foi atribuída antes da declaração 'persistent'.`,
   declAfterUse: (p) => `A variável ${q(p.name)} é declarada depois de já ter sido atribuída; declare antes do primeiro uso.`,
   nestingTooDeep: (p) => `O script tem aninhamento profundo demais (${p.depth} níveis; o máximo é ${p.max}). Divida a expressão ou o bloco em partes.`,
   nameCollision: (p) => `Os nomes ${q(p.a)} e ${q(p.b)} geram o mesmo identificador interno; renomeie um deles.`,
@@ -42,5 +44,7 @@ export const SUPPORT_MESSAGES_PT = {
   noSection: (p) => `Não há seção (%%) na linha ${p.line}.`,
   emptySelection: () => 'A seleção está vazia: não há nada para executar.',
   badSelection: () => 'A seleção é inválida para este texto.',
+  invalidExportFunction: (p) => `O nome ${q(p.name)} não pode ser usado como função exportada.`,
+  unknownExportFunction: (p) => `A função exportada ${q(p.name)} não está definida no código.`,
   generatedCodeRejected: (p) => `O código gerado foi rejeitado pelo validador de segurança: ${p.detail}`,
 };

@@ -42,7 +42,7 @@ Páginas com interface própria podem chamar `setupTheme()` (seletor opcional
 `#theme`, preferência `eevl-theme`, mudanças do sistema e de outras abas) e
 `registerPWA()` separadamente. `assets/js/offline.js` exporta
 `setupOfflineButton({before, translate})`; os padrões continuam sendo o seletor
-`#language` e `t` do portal. O Studio fornece seu destino na barra e seu tradutor.
+`#language` e `t` do portal. O EEVL Scripts fornece seu destino na barra e seu tradutor.
 
 ## Tarefas em Worker: assets/js/workers/
 
@@ -56,9 +56,9 @@ falhas nativas usam worker/message. Modelo, URL, protocolo e validações de dom
 pertencem ao adaptador. Payload e buffers devem ficar estáveis até o envio.
 Progresso só repassa mensagens reais, sem estimativa automática. Detalhes, limites,
 inventário, piloto RC/RL/RLC e medições em [WORKER-EXECUTION.md](WORKER-EXECUTION.md).
-Não é pool, agendador de tempo virtual, interpretador ou substituto da sessão do Studio.
+Não é pool, agendador de tempo virtual, interpretador ou substituto da sessão do EEVL Scripts.
 
-## parfor no Script Studio
+## parfor no EEVL Scripts
 
 `parfor` experimental está disponível em Run/Fast Run no navegador, com análise
 conservadora de independência, capturas numéricas reais, saídas reais fatiadas y(i), Y(:,i), Y(i,:) e atribuições múltiplas e
@@ -69,7 +69,7 @@ e Stop/dispose os encerram. Funções locais numéricas e suas dependências est
 
 ## Apresentador: assets/js/presenter/
 
-Infraestrutura de navegador, sem dependência dos aplicativos consumidores. Os consumidores são Script Studio e SISO. Captura passiva, composição da vista e
+Infraestrutura de navegador, sem dependência dos aplicativos consumidores. Os consumidores são EEVL Scripts e SISO. Captura passiva, composição da vista e
 comandos são comuns; os adaptadores mantêm documento/console/figuras e ligação ao
 aplicativo. Guia: [PRESENTER-INTEGRATION.md](PRESENTER-INTEGRATION.md). Controles,
 persistência opcional e estilos genéricos são compartilhados. Anotações usam os
@@ -78,7 +78,7 @@ módulos independentes descritos na seção seguinte.
 | Exportação | Contrato e limites |
 |---|---|
 | `controller.js`: `createPresenterController({button,getContent,getContentSignature?,validateState?,validateAction?,presentationUrl?,source?,preferenceKey?,onHover?,announce?,onDestroy?})` | Compõe sessão, ferramentas, preferências, controles e gerenciador. `getContent()` fornece mirror/lang/theme/options; acrescenta snapshot das anotações. Validadores e página comuns por padrão. API: open/close/preview/closeAnnotations/refresh/snapshot/destroy. `onHover` recebe pixels do viewport capturado ou null. |
-| `mirror.js`: `createMirrorCapture({source?,exclude?,cursorHidden?,getContext?})` | Captura DOM passivo e estilos locais; `capture()` retorna snapshot validável; `destroy()` desconecta observadores/listeners. Não copia scripts, iframe, canvas, handles ou execução. `getContext(root)` fornece identidade opcional do conteúdo sem dependência de seletores do Studio. |
+| `mirror.js`: `createMirrorCapture({source?,exclude?,cursorHidden?,getContext?})` | Captura DOM passivo e estilos locais; `capture()` retorna snapshot validável; `destroy()` desconecta observadores/listeners. Não copia scripts, iframe, canvas, handles ou execução. `getContext(root)` fornece identidade opcional do conteúdo sem dependência de seletores do EEVL Scripts. |
 | `schema.js`, `mirror-schema.js` | `validPresentationState` valida os oito campos mínimos; `validPresentationAction` aceita somente ferramentas, anotações, desfazer, limpeza e ponteiro. `validPlainData` rejeita ciclos e objetos não simples; permite números não finitos em dados científicos. `validMirror` limita árvores, profundidade, texto e vocabulário DOM passivo. |
 | `view.js`, `mirror-view.js` | Factories da vista de apresentação e receptor passivo; entradas estáticas em `assets/presenter/`. A vista recebe validadores opcionais para consumidores com campos adicionais. `destroy()` libera canal, controles, observadores e listeners. |
 | `commands.js` | Ponte síncrona de mesma origem para open/close/closeAnnotations, versão 1 e sessão de 128 bits; controles verificam janela do iframe e sessão antes de agir. Não contém execução ou arquivos. |
@@ -91,18 +91,18 @@ módulos independentes descritos na seção seguinte.
 | `controls.js`: `createPresenterHostControls({button,open,close,previewUrl,refresh,announce?,id?})` | Monta diálogo e iframe na página do botão, com nomes pt-BR/en/es e foco devolvido ao fechar. `previewUrl()` fornece URL ou null. Retorna `preview()`, `closeAnnotations()`, `setStatus(status)`, `setWarning(key)`, `sync(valid)` e `destroy()`. Observa idioma/tema e solicita `refresh(true)`. Não cria sessão nem conhece o conteúdo apresentado. `id` padrão `presenter-preview`; usar IDs diferentes para múltiplas instâncias. |
 | `controls.js`: `createPresenterViewControls({header,statusElement,fullscreenButton,stageFrame,preview,translate,onCommand?})` | `header` contém um `strong` de identificação e os elementos fornecidos. Na prévia, cria comandos `open`, `close`, `closeAnnotations` por callback; o consumidor verifica a sessão e a autorização. Na projeção, oculta a barra e oferece tela cheia por duplo clique ou F no palco. Falha de tela cheia mantém a janela e informa o status. Retorna `retext()` e `destroy()`, que remove listeners e restaura a estrutura original. |
 | `preferences.js`: `createPresenterPreferences({key,normalize,storage?})` | `key` não vazia e `normalize(value)` obrigatórios; `storage()` padrão acessa sessionStorage dentro de tratamento de erro. `get()` e `set(value)` retornam cópias independentes; `set` normaliza e tenta persistir. JSON corrompido usa o padrão do normalizador. Acesso negado mantém o valor em memória. O esquema e a chave pertencem ao consumidor; não muda automaticamente o escopo entre aplicativos. |
-| `messages.js`, `icons.js` | Mensagens genéricas de host/vista e `presenterText(lang,key)` com fallback inglês; `presenterIcon(name,document?)` gera SVG local. As mensagens específicas de editor/figuras ficam no adaptador do Studio. |
+| `messages.js`, `icons.js` | Mensagens genéricas de host/vista e `presenterText(lang,key)` com fallback inglês; `presenterIcon(name,document?)` gera SVG local. As mensagens específicas de editor/figuras ficam no adaptador do EEVL Scripts. |
 
 Estilos em `assets/css/presenter/host.css` e `view.css`, usando os tokens do portal.
 O CSS de vista destina-se à página de apresentação, não à página principal do app.
-A decisão de ocultar o botão do Studio no celular permanece no adaptador local.
+A decisão de ocultar o botão do EEVL Scripts no celular permanece no adaptador local.
 O seletor simbólico já existente foi movido para `assets/js/size-picker.js` e
 `assets/css/size-picker.css`: `createSizePicker({button,options,value,label,onChange,preserveFocus?})`
 retorna `setValue`, `close` e `destroy`. Cada opção possui `value` e `label` (texto
 ou função); rótulos podem ser atualizados ao mudar o idioma. Mantém navegação por
 setas/Home/End/Enter/Esc e a opção de preservar foco durante edição.
 
-As ferramentas/cores/tamanhos do Studio mantêm o normalizador existente e a chave
+As ferramentas/cores/tamanhos do EEVL Scripts mantêm o normalizador existente e a chave
 `eevl-presenter-tools-v1` na sessão da aba. O documento de anotações não é salvo por
 esse serviço. Estado, histórico e renderização de anotações são compartilhados em
 `assets/js/annotations/`; a captura passiva e a vista estão no módulo comum.
@@ -130,7 +130,7 @@ Testes: `tests/presenter-manager.test.mjs`, `tests/presenter-storage.test.mjs`,
 
 ## Anotações: assets/js/annotations/
 
-Componente independente do apresentador, editor, runtime e matemática do Studio.
+Componente independente do apresentador, editor, runtime e matemática do EEVL Scripts.
 Usar `assets/css/annotations.css` e os estilos do seletor de tamanho; o consumidor
 fornece o elemento `host` que recebe o SVG e o elemento `toolbar`. A camada usa
 coordenadas normalizadas de 0 a 1, em um viewBox de 1600 × 900, preservando a
@@ -162,7 +162,7 @@ Os handlers de teclado pertencem à superfície/barra; edição de texto mantém
 atalhos. Pointer Events usam captura, cancelamento e tolerância de borracha por
 objeto. A vista e o seletor usam o documento do host, inclusive em iframe.
 
-O Studio fornece apenas captura, consulta visual de datatips e os adaptadores do
+O EEVL Scripts fornece apenas captura, consulta visual de datatips e os adaptadores do
 seu estado/protocolo. Os antigos `presenter-annotations*.js` são reexportações e o
 CSS local importa o estilo comum. Testes: `tests/annotations-session.test.mjs`,
 `tests/presenter-annotations.test.mjs` e `tests/browser/presenter-controls.html`
@@ -226,6 +226,10 @@ Resultado `{parameters,samples,tau,step,maxError}`; samples têm time/voltage/ex
 s/V/V. Duração ≤100τ, bounds próprios e integração de primeira ordem. O formato **não
 é o mesmo** de shared/model.js; use adaptador explícito se for compartilhar consumidores.
 
+## Amp-op de um polo: assets/js/circuits/opamp-gbw.js
+
+`opampBode(gain, gbw)` devolve dados de magnitude em dB e fase em graus, com frequência em Hz, reutilizando a análise SISO compartilhada. Requer ganho finito ≥ 1 e GBW finito positivo. O modelo é `A(s)=gain/(1+s*gain/(2π*gbw))`; GBW é o produto assintótico. Ele não modela saturação, alimentação ou slew rate. A extensão de netlist EEVL `E... gain GBW=...` é detalhada em `docs/VISUAL-EDITOR.md` e não é SPICE padrão.
+
 ## Fundação linear de netlists: assets/js/circuits/
 
 `linear-netlist.js` exporta `parseLinearNetlist(text,options)`,
@@ -243,12 +247,14 @@ SPICE `AC <mag> [faseGraus]` (`V1 a 0 DC 1 AC 1 0`, `V1 a 0 1 AC 1`, `V1 a 0 AC 
 DC omitido vale 0; fase em graus, magnitude ≥ 0) e o cartão `.ac dec|oct|lin <n> <fstart> <fstop>`
 (Hz, `0 < fstart ≤ fstop`, no máximo um). O resultado ganha `ac` (cartão) e `components[i].ac`
 somente quando presentes; o DC ignora o estímulo AC. Cartões malformados lançam `PARSE_ERROR`
-com `lineNumber`. `assembleParsedLinearNetlist(circuit)` monta um circuito já analisado
-(os limites de texto valem só no parser).
+com `lineNumber`. `assembleParsedLinearNetlist(circuit,{structuralEntries=[]})` monta um circuito já analisado
+(os limites de texto valem só no parser). `structuralEntries` contém pares `[linha,coluna]`
+validados e reservados como zeros na estrutura CSC, para Jacobianas não lineares sem
+adicionar condutância.
 `linear-ac.js` exporta `solveLinearAC(textOuParsed,{frequencies,sweep,maxPoints=10000,solver:'dense'|'sparse'})`,
 `acFrequencyGrid(sweep,maxPoints)` e `LINEAR_AC_LIMITS`. Fonte de frequências: `frequencies`
 (Hz, finitas e > 0), senão `sweep`, senão o cartão `.ac`; sem nenhuma, `AC_NO_SWEEP`
-(não há faixa automática: a grade do Bode do Script Studio depende de polos/zeros de uma
+(não há faixa automática: a grade do Bode do EEVL Scripts depende de polos/zeros de uma
 função de transferência). Grades `dec`/`oct`: `logspace(log10 f1, log10 f2, round(n·décadas|oitavas)+1)`
 do core (mesma aritmética do Bode); `lin`: `linspace(f1,f2,n)`. Excesso: `AC_LIMIT`.
 Resolve `(G + jωC)x = b_AC`; `solver:'dense'` usa `csolve` do core, `'sparse'` o
@@ -257,36 +263,82 @@ phasors{nó:{re[],im[]}},magnitude,magnitudeDb,phaseDeg (desembrulhada por unwra
 branchCurrents{V/L:{re,im,magnitude,phaseDeg}},residual,residualScale}`. Matriz singular:
 `SINGULAR_MATRIX` com `frequency` e a frequência na mensagem. Somente regime senoidal permanente
 de circuitos lineares R/C/L/V/I; sem transiente, não linearidade ou ponto de operação.
+Opção aditiva `extraStamps:[{row:{node}|{branch},col:{node},value}]` (usada por `nonlinear-ac.js` para fontes
+comportamentais E): entradas reais somadas a `G` depois da montagem (posições reservadas por `structuralEntries`);
+nomes sem distinção de caixa, terra `'0'` ignorada, nome desconhecido → `INTERNAL_STAMP`. Sem a opção, a montagem é
+exatamente a usual.
 
 ## Diodos e DC não linear: assets/js/circuits/
 
 Módulos `diode-model.js`, `nonlinear-netlist.js` e `nonlinear-dc.js`; contrato,
 cartões e limites em [NONLINEAR-DC.md](NONLINEAR-DC.md). Unidades SI; v = V(anodo) - V(catodo).
 
-- `diodeEval(v,params={})` retorna `{i,g}` com `i = Is(exp(v/(n Vt))-1)+gmin v` e
+- `diodeEval(v,params={})` retorna `{i,g}` com `i = Is(exp(v/(n Vt))-1) + ISR(exp(v/(NR Vt))-1) + gmin v` e
   `g = di/dv`. Padrões `{Is:1e-14,n:1,Vt:0.025852,gmin:1e-12}` (`DIODE_DEFAULTS`).
-  Aceita ainda `bv:0` e `ibv:1e-3`; `bv>0` ativa o termo suave de ruptura reversa
-  e sua derivada, conforme [modelo e limites](NONLINEAR-DC.md#ruptura-reversa-e-referência-externa).
+  `isr:0,nr:2` controlam o ramo de recombinação.
+  Aceita ainda `bv:0`, `ibv:1e-3` e `nbv:1`; `bv>0` ativa o termo suave de ruptura reversa
+  e sua derivada. `nbv` define seu fator de idealidade reversa (PSpice NBV), conforme
+  [modelo e limites](NONLINEAR-DC.md#ruptura-reversa-e-referência-externa).
   Acima de v/(n Vt)=80 o exponencial é continuado linearmente. `RangeError` se
   Is, n, Vt não forem finitos > 0, gmin < 0 ou v não finito.
 - `junctionVcrit(Is,n,Vt)` retorna `n Vt ln(n Vt/(sqrt(2) Is))`; `RangeError` para parâmetros inválidos.
 - `limitJunction(vNew,vOld,nVt,vcrit)` retorna `{v,limited}`. Só limita se
   vNew > vcrit e |vNew-vOld|/nVt > 2 (compressão logarítmica); `limited` é
   verdadeiro quando v difere de vNew. `RangeError` para argumentos não finitos ou nVt <= 0.
-- `parseNetlist(text,{firstLineIsTitle=true})` aceita R/C/L/V/I, `Dnome a k modelo` e
-  `.model nome D(...)`, com os parâmetros de junção, carga e ruptura listados
-  em [NONLINEAR-DC.md](NONLINEAR-DC.md#cartões-suportados). Retorna `{nodes,components,diodes,models,linearText,firstLineIsTitle}`;
-  cada diodo traz `{name,anode,cathode,model,Is,n,lineNumber,placeholder}`. Erros com
+- `parseNetlist(text,{firstLineIsTitle=true})` aceita R/C/L/V/I, fontes comportamentais
+  `E/G ... VALUE={expr}`, diodos, MOSFETs, BJTs e chaves nos subconjuntos descritos
+  em [NONLINEAR-DC.md](NONLINEAR-DC.md#cartões-suportados). Retorna
+  `{nodes,components,diodes,mosfets,bjts,switches,behavioralSources,models,linearText,firstLineIsTitle}`;
+  cada diodo traz `{name,anode,externalAnode,cathode,model,area,Is,n,rs,isr,nr,cjo,vj,m,fc,tt,lineNumber,placeholder}`. Erros com
   `code` (`PARSE_ERROR`, `NETLIST_UNSUPPORTED`, `NETLIST_LIMIT`, `NETLIST_RESERVED_NAME`)
   e `lineNumber`. Nomes iniciados por `R__` são reservados. Somente o nó `"0"` é terra.
   `TypeError` para argumentos de tipo errado.
+- `parseBehavioralExpression(source,{temperatureC=27,parameters={}})` compila uma AST
+  restrita, sem `eval`, e retorna `{nodes,ast,evaluate(voltageFn),evaluateSmallSignal(voltageFn,{reltol=1e-9,abstol=1e-12,maxEvaluations=1024})}`;
+  `evaluate` (caminho do Newton, inalterado) retorna `{value,derivatives:Map}`. `evaluateSmallSignal` (só AC de pequenos
+  sinais) devolve os mesmos `value`/`derivatives` mais `{onBoundary,differentiable,boundaries,conflict,nearest,evaluations,truncated}`:
+  cada decisão de ramo (comparação, verdade do operando de `IF`/`&`/`|`/`!`, empate de `MIN`/`MAX`/`LIMIT`, segmento de
+  `TABLE`, sinal de `ABS`/`SGN`/`PWR` em 0, corte de `ATAN2`) está numa fronteira quando a grandeza testada depende de
+  tensão e `|distância ao limiar| <= abstol + reltol·escala`; `boundaries[]` traz `{origin,value,threshold,distance,scale,nodes}`.
+  A expressão é reavaliada com os desfechos alternativos de cada fronteira (combinações, até `maxEvaluations`);
+  `differentiable` é falso se algum lado dá valor ou derivada diferente, ou se o limite de avaliações for excedido.
+  Critério em [NONLINEAR-DC.md](NONLINEAR-DC.md#ac-de-fontes-comportamentais). Suporta aritmética, comparações/lógica, `V(n[,n])`, `IF`,
+  `LIMIT` (valor intermediário dos três argumentos), `ABS`, `SGN`, `TABLE` (interpolação
+  linear com clamp nas extremidades), `PWR(x,y)=abs(x)^y`, `MIN`/`MAX`, `ATAN2`, as funções
+  `SQRT SIN COS TAN ASIN ACOS ATAN SINH COSH TANH EXP LN LOG10` e `TEMP` fixa. Derivadas analíticas
+  por nó para todas elas; domínio inválido (ex.: `SQRT` de negativo, `ATAN2(0,0)`) lança `RangeError`.
+  Rejeita funções e parâmetros desconhecidos, aridade errada ou resultados não finitos.
 - `solveNonlinearDC(netlistOuParsed,options)` com padrões `NONLINEAR_DC_DEFAULTS`:
   `reltol 1e-3, vntol 1e-6, abstol 1e-12, gmin 1e-12, maxIter 100, gminStepping false,
-  sourceStepping false` (e `firstLineIsTitle`). Opções inválidas lançam `RangeError`/`TypeError`.
+  sourceStepping false` sem fontes comportamentais (e `firstLineIsTitle`). Com fontes
+  comportamentais, tenta source stepping automaticamente se Newton direto falhar; o chamador
+  pode usar `sourceStepping: false` para desativá-lo. Se uma expressão comportamental não está
+  definida na partida (`SQRT`/`LN` fora do domínio, derivada indefinida, divisão por zero,
+  `ATAN2(0,0)`), monta uma semente em estágios (fontes comportamentais em zero, depois ativadas
+  quando definidas) e reinicia o Newton dela; sem convergência, lança `RangeError` com
+  `code: 'BEHAVIORAL_DOMAIN'`, `source`, `lineNumber`, `expression`, `detail`, `voltages` e
+  `diagnostics`. Após recuperação, o resultado traz `behavioralDomainErrors` (ausente quando não
+  houve erro) e fases `behavioral-seed` no `history`. Ver
+  [NONLINEAR-DC.md](NONLINEAR-DC.md#partida-com-expressões-fora-do-domínio-em-0-v).
+  Opções inválidas lançam `RangeError`/`TypeError`.
   Resultado: `converged`, `reason` (`converged|max-iterations|singular|non-finite`), `iterations`,
   `x`, `nodes`, `nodeVoltages`, `branchCurrents`, `components`, `diodes[{name,v,i,g}]`,
   `residual`/`maxKclResidual`, `maxVoltageConstraintResidual`, `powerBalanceError`, `history`.
+  Fontes `E/G VALUE` participam da Jacobiana analítica no DC e da integração transitória;
+  `behavioralSources` informa valor/derivadas finais. Ao inicializar transientes com fontes
+  comportamentais, tenta gmin/source stepping se o Newton direto falhar.
   Falhas estruturais (ilhas flutuantes, laços V/L) lançam os erros de `solveLinearDC`.
+- `nonlinear-ac.js::solveSmallSignalAC(text,{op,behavioral,...opçõesDeSolveLinearAC})`: AC de pequenos sinais linearizado
+  no ponto de operação (`solveNonlinearDC` com `op`) para diodos, MOSFET, BJT, chaves e fontes comportamentais `E/G VALUE`.
+  Resultado de `solveLinearAC` mais `operatingPoint` (com `behavioralSources` quando houver) e `smallSignal[]`; cada fonte
+  comportamental aparece como `{name,type:'behavioral',sourceType:'E'|'G',lineNumber,value,gains:{nó:∂f/∂V(nó)},maskedBoundaries?,nearestDecision?}`.
+  `behavioral:{reltol,abstol}` (padrão `BEHAVIORAL_AC_DEFAULTS = {reltol:1e-9,abstol:1e-12}`) é a tolerância do teste
+  "no limiar". Fonte não diferenciável no ponto de operação: `Error` com `code:'AC_BEHAVIORAL_NONDIFFERENTIABLE'`,
+  `source`, `lineNumber`, `expression`, `value`, `voltages`, `boundaries` e `details` (os mesmos campos, clonáveis, que o
+  Worker de análise repassa). `linearizeNetlist(text,{op,opOptions,behavioral})` devolve `{text,stamps,op,devices,parsed}`
+  (`stamps` completa `text` para fontes E; passe ambos a `solveLinearAC`); `behavioralSmallSignal(parsed,op,tol)` devolve
+  `{cards,stamps,sources}`; `describeBoundary(b)` descreve uma fronteira em inglês. Contrato em
+  [NONLINEAR-DC.md](NONLINEAR-DC.md#ac-de-fontes-comportamentais).
 
 ## Transiente linear: assets/js/circuits/linear-transient.js
 
@@ -311,6 +363,41 @@ Análise transiente de R, C, L, V e I (sem diodos); método, erro local e limite
   `breakpoints[]`, `stats {accepted,rejected,factorizations,restarts}`. Em falha numérica ou
   `max-steps` devolve o trecho já calculado com `converged:false`. Opções inválidas lançam `RangeError`/`TypeError`.
 
+## Fonte dinâmica `LAPLACE`: assets/js/circuits/laplace-source.js
+
+Fonte de tensão `E<nome> n+ n- LAPLACE {V(a[,b])} = {H(s)}` (forma PSpice), simulada em ponto de operação, varredura DC,
+AC e transiente pela realização em espaço de estados de [rational-tf.js](#função-de-transferência-racional-assetsjscorerational-tfjs)
+convertida em elementos lineares. Equações, condições iniciais e limites em
+[LINEAR-SPICE.md](LINEAR-SPICE.md#fonte-dinâmica-laplace); evidências em [validation/laplace-source.md](validation/laplace-source.md).
+
+- `parseLaplaceTransform(texto,{maxOrder=8})` → objeto de `rationalTF`. Aceita números (sufixos SPICE), `s`, `pi`,
+  `+ - * / ^` (expoente inteiro constante, |k| ≤ 16) e parênteses; recusa funções, `V()`, `TEMP`, comparações e números
+  seguidos de letras que não são sufixo SPICE (`2s`, `1ms`). Erros: `SyntaxError`/`RangeError` (`code` `TF_IMPROPER`, `TF_ORDER`).
+- `parseLaplaceCard(cartão,{lineNumber})` → `{name,p,n,input:{a,b},inputText,transform,tf}`; `splitLaplaceCard(cartão)` só separa
+  as partes (ou `null`); `isLaplaceCard(linha)`. Erros: `code:'PARSE_ERROR'` com `subcode` `laplace-syntax`, `laplace-input`
+  (a entrada deve ser só `V(a)` ou `V(a,b)`), `laplace-improper`, `laplace-order`, `laplace-transform`, `laplace-limit`.
+- `parseLaplaceRational(texto,{maxOrder=8})` → `{num, den, tf}`: os polinômios de H(s) como escritos (potências decrescentes, D não
+  normalizado, fator comum exato s^k cancelado) e `tf` = `rationalTF(num, den)` (o que `parseLaplaceTransform` devolve). Usado pela
+  importação do editor para preencher `num`/`den` do bloco Transfer Function.
+- `laplaceRealizationCards(fonte, unique, {initialStates?})` → `{card, extra, stateNodes, stateCapacitors, realization}` (cartões
+  C/G/R/E gerados; `initialStates` = {nó de estado: valor} vira `IC=` nos capacitores de estado, usado pela exportação).
+- `firstOrderInitialState(tf, y0)` → estado x1 que dá a saída y0 numa H(s) de ordem 1 sem termo direto (y0/C1; para 1/s, x1 = y0
+  exatamente). `RangeError` para outras ordens, D ≠ 0 ou y0 não finito.
+- `applyLaplaceStateIC(texto, sources, ic)` → `{text, ic}`: com `.tran … UIC`, move as entradas do `.ic` sobre nós de estado para
+  `IC=` do capacitor de estado (semântica SPICE; o resto do `.ic` volta em `ic`). Chamada por `runCircuitAnalysis`.
+- `expandLaplaceSources(texto,{firstLineIsTitle=true})` → `{text, sources}`: substitui cada cartão pela realização (o cartão
+  mantém nome e número de linha; os cartões gerados vão antes de `.end`). `sources[k]`: `{name, lineNumber, num, den, order,
+  originPoles, omega0, sigma, stateNodes, stateCapacitors, input}`. `LAPLACE_STATE_NODE` reconhece os nós de estado `__eevl_lap_<nome>_x<i>` (com o sufixo `_<k>` de colisão de nomes);
+  `LAPLACE_LIMITS` = `{maxOrder:8, maxIntermediateDegree:32, maxExponent:16, maxSources:64}`.
+- Integração: `netlist-expand.js` substitui `.param` em `H(s)` (exceto `s`) e renomeia nós/nome em `.subckt`;
+  `runCircuitAnalysis` chama `expandLaplaceSources` depois da expansão e das diretivas, devolve `laplace` (metadados acima)
+  quando há fontes e troca um sistema DC singular por `code:'LAPLACE_DC_SINGULAR'` (`sources`, `stateNodes`, `cause`) quando
+  alguma fonte tem polo em `s = 0`. `.ic V(<nó de estado>)=v`: sem UIC prende o nó no ponto de operação de t = 0; com UIC
+  (cartão `.tran … UIC` ou `options.tran.uic`) vira `IC=v` do capacitor de estado (`applyLaplaceStateIC`); UIC com `.ic` em nó
+  comum continua `IC_CONFLICT`. `linear-netlist.js` isenta os nós de estado da verificação de referência DC por R/V/L.
+- Testes: `tests/laplace-source.test.mjs` (analítico, convergência e, opcionalmente, ngspice com `NGSPICE` e
+  `NGSPICE_CODEMODELS`) e `tests/rational-tf.test.mjs`.
+
 ## Análises do editor em Worker: assets/js/circuits/analysis-*.js
 
 - `analysis-core.js::runCircuitAnalysis({kind, netlist, options})` é o único ponto de entrada, síncrono e puro: `kind` é `'op'` (`solveNonlinearDC`), `'ac'` (`solveLinearAC`) ou `'tran'` (`solveLinearTransient`). Devolve `{kind, result}` com dados clonáveis (objetos, arrays, typed arrays). `kind` desconhecido lança `ANALYSIS_KIND`; `netlist` que não seja texto, `ANALYSIS_INPUT`.
@@ -318,11 +405,22 @@ Análise transiente de R, C, L, V e I (sem diodos); método, erro local e limite
 - `analysis-execution.js::createCircuitAnalysisExecution({timeoutMs, maxQueue})` usa a faixa limitada de `assets/js/workers/task-manager.js` (`submit(request, {signal})`, cancelamento por `AbortSignal`). O editor experimental já executa o ponto de operação por ela; `.ac` e `.tran` usam o mesmo canal, mas o editor ainda não gera esses cartões nem exibe os resultados.
 - Teste: `tests/circuit-analysis-core.test.mjs` (divisor resistivo, RC passa-baixa em fc: 1/√2 e −45°, carga RC contra 1−e^(−t/RC), clonagem estruturada). O `linear-worker.js` original (só `solveLinearDC`) permanece para os consumidores atuais.
 
+### Importação dos esquemas LTspice dos laboratórios
+
+`assets/js/editor/domains/ltspice-asc.js::convertLtspiceAscToNetlist(text,{title})` converte o ASC ASCII Version 4 gerado pelas páginas `simulators/analog-electronics/bjt-amp/` e `fet-amp/` para a netlist do editor. Retorna `{netlist,warnings,stats:{components,wires,labels}}`; entradas acima de 512 KiB, registros, orientações, símbolos, diretivas ou topologias fora do subconjunto são rejeitados com `LtspiceAscError` (inclui a linha quando disponível). O adaptador reconstrói a conectividade ortogonal dos fios, cruzamentos, pinos e `FLAG`s, preserva nomes dos componentes/nós, normaliza `SINE` para `SIN` e traduz `.tran 0 ... tmax` usando `tmax` como passo. `.temp` e `.options` são ignorados com avisos porque o motor EEVL não implementa o ambiente térmico do LTspice. Os modelos MOSFET nível 1 e BJT NPN/PNP usam o parser e o solver nativos.
+
+Para JFET nível 1 `NJF`/`PJF` com `B=1`, o importador mapeia a lei de canal quadrática do caso suportado para MOS1 (`KP=2·BETA`, `VTO`, `LAMBDA`, `RD` e `RS`) e cria duas junções explícitas de porta (`DGS` e `DGD`). Elas reutilizam o modelo nativo de diodo do EEVL: corrente direta/reversa com `IS`, `N`, `ISR` e `NR`, mais carga de depleção transitória `CJO`, `VJ`, `M` e `FC`, usando `CGS`/`CGD` e `PB` do modelo JFET. Em `PJF`, a orientação dos diodos é invertida. Assim, a física de canal, fuga de porta e capacitância de junção nos casos representáveis atua em CC, CA linearizada e transitório sem duplicar equações do solver. A representação ocupa três elementos de netlist e não preserva um único símbolo J; o identificador original `J` é convertido em `M` e o aviso explicita a expansão. A tradução segue a forma de corrente de canal do nível 1 com `B=1` descrita no [manual ngspice](https://ngspice.sourceforge.io/docs/ngspice-45-manual.pdf) e os parâmetros/capacitâncias listados na [referência LTspice para JFET](https://ltspicehelpmanual.azurewebsites.net/jjfet.htm); os testes verificam a corrente Shockley da porta e uma resposta RC transitória.
+
+O subconjunto ainda não é compatibilidade geral LTspice: `B≠1`, impacto de ionização (`ALPHA`/`VK`), coeficientes ou condições térmicas não padrão, multiplicador de área da instância e ruído não são representados. Parâmetros físicos desconhecidos ou malformados são rejeitados; parâmetros de ruído não padrão são avisados. O multiplicador de área de instância não é lido pelo conversor e não deve ser usado nesses arquivos. O modelo JFET de nível 1 contém efeitos e defaults além do canal quadrático; resultados só se aplicam ao subconjunto explicitamente mapeado e não declaram equivalência geral ao LTspice.
+
+A abertura de arquivos `.asc` está habilitada no editor experimental. A conversão ocorre localmente antes de `applyNetlistText`; erros deixam o circuito atual intacto. Testes do conversor e execução transitória: `tests/ltspice-asc.test.mjs`.
+
 ### Figuras das análises: `analysis-figures.js` e `experiments/circuit-editor/simulation.js`
 
-- `acBodeSpec(ac, {signals, label, labels})` e `tranWaveformSpec(tran, {…})` são puros e devolvem `{spec, shown, hidden}`, onde `spec` tem o formato de `figureSpec()` do runtime do Script Studio (eixos com `cell`, `xscale`, `traces` de `kind:'line'`): Bode = dois eixos (módulo em dB e fase desenrolada em graus, frequência logarítmica); transiente = tensões de nó no tempo. Sem sinais explícitos entram no máximo `MAX_DEFAULT_SIGNALS` (8) nós, sem o terra; `hidden` conta os omitidos. Séries acima de `FIGURE_LIMITS.maxTracePoints` são reduzidas com o `decimate` do runtime.
-- Nada de desenho é duplicado: a página experimental carrega sob demanda `createFigureView`/`loadPlotly` do Studio (`experiments/script-studio/figure-view.js`, `figures.js`), com Plotly local sob a mesma CSP, grade e PNG; os testes passam a mesma `spec` por `buildPlot` e pelo renderizador SVG sem navegador (`renderHeadlessFigure`).
-- O painel "Simulação" (`initSimulation`, Simulink-like) tem uma lista de tipo (ponto de operação, AC, transitório), os campos do tipo (tempo total `tstop`, passo de saída, `tstart`, `tmax`, UIC; varredura dec/oct/lin, pontos, frequências) e o botão Simular (Parar cancela). Os campos são validados por `parseSettings(kind, form)` (puro, com sufixos SPICE; códigos de erro por campo) e gravados em `doc.state.meta.analysis` por `stack.applyState` (uma entrada de desfazer), de modo que aparecem como cartões `.ac`/`.tran` na netlist e, ao digitar o cartão no texto, os campos se atualizam. A execução usa o Worker de análises (`analysis.submit`) e descarta o gráfico a qualquer edição. Falta: `.step`/`.measure`, escolha de sinais, correntes, ponteiras no esquema e janela dedicada. Testes: `tests/circuit-analysis-figures.test.mjs` e o passo "results" de `scripts/check-circuit-editor-browser.mjs` (`--screenshot-bode`, `--screenshot-tran`).
+- `acBodeSpec(ac, {signals, label, labels})` e `tranWaveformSpec(tran, {…})` são puros e devolvem `{spec, shown, hidden}`, onde `spec` tem o formato de `figureSpec()` do runtime do EEVL Scripts (eixos com `cell`, `xscale`, `traces` de `kind:'line'`): Bode = dois eixos (módulo em dB e fase desenrolada em graus, frequência logarítmica); transiente = tensões de nó no tempo. Sem sinais explícitos entram no máximo `MAX_DEFAULT_SIGNALS` (8) nós, sem o terra e sem os nós internos da realização `LAPLACE` (`internal-nodes.js`); `hidden` conta os omitidos visíveis. Um nó interno pedido em `signals` é desenhado.
+- `assets/js/circuits/internal-nodes.js` (puro): `LAPLACE_INTERNAL_NODE` (`/^__eevl_lap_.+_(?:x\d+|y)(?:_\d+)?$/i`), `SUBCKT_INTERNAL_NODE` (`/^x[a-z0-9_.$:-]*?_eevl_[a-z0-9_]+$/i`: nós internos dos subcircuitos gerados pelos blocos Latch/Flip-flop depois do achatamento, `<X>_eevl_*`), `isInternalNode(nó)` (qualquer dos dois padrões) e `visibleNodes(nós)`. Filtro só de apresentação, usado pela tabela do ponto de operação do editor (`experiments/circuit-editor/app.js`) e pela seleção padrão das figuras; `runCircuitAnalysis`, a API, a netlist, `.meas` e `.step` mantêm todos os nós (o `data-result` do ponto de operação também). Teste: `tests/internal-nodes.test.mjs`. Séries acima de `FIGURE_LIMITS.maxTracePoints` são reduzidas com o `decimate` do runtime.
+- Nada de desenho é duplicado: a página experimental carrega sob demanda `createFigureView`/`loadPlotly` do EEVL Scripts (`experiments/scripts/figure-view.js`, `figures.js`), com Plotly local sob a mesma CSP, grade e PNG; os testes passam a mesma `spec` por `buildPlot` e pelo renderizador SVG sem navegador (`renderHeadlessFigure`).
+- A janela do EEVL Spice usa `mountSimulationTypes` (`assets/js/ui/simulation-types.js`) para quatro botões compartilhados de análise. `parseSettings(kind, form)` valida sufixos SPICE e os campos válidos são gravados em `doc.state.meta.analysis` por `stack.applyState`; o Worker executa as análises a partir da barra. Os formulários conservam os campos ao alternar tipos.
 
 ## Análise nodal DC: simulators/electrical-circuits/nodal-analysis/model.js
 
@@ -385,6 +483,10 @@ formatam dados do solver; não calculam nem validam o circuito.
 - API de fios/portas no documento: `doc.wirePoints(id)` (polilinha completa), `doc.isPortConnected(comp, porta)`, `doc.connectedPorts()` (conjunto `"comp.porta"`; a vista oculta o pino de portas ligadas), `doc.junctionDegree(id)`, `doc.connectionDots()` → `[{kind:'junction'|'port', id, x, y, degree}]` (pontos visíveis: junções com 3+ extremidades de fio e portas com 2+ fios). Exportados: `endpointPosition`, `wirePoints`, `migrateToCurrent`, `MIGRATABLE_VERSIONS`.
 - Regra de conexão de fios: **só se conectam** fios cujas extremidades compartilham porta ou junção. Cruzamento ou sobreposição geométrica sem junção **não** conecta (redes separadas). Ligar a um ponto qualquer de um fio exige dividi-lo e criar uma junção naquele ponto (T), o que une as redes; `buildNetlist` não muda (redes continuam derivadas por `computeNets`).
 - `EditorError` (`code`, `message`, `details?`): todo erro é explícito. Comandos **lançam**; `checkConnection` é a pré-verificação sem exceção.
+
+- Esquema de parâmetros (acréscimos do voltímetro compartilhado): `when: {param: [valores]}` (parâmetro ativo só nesses valores; `paramActiveByWhen(descritor, params, nome)`, usado pelo Inspetor quando o aplicativo não dá `paramActive`), `unique: true` (o Inspetor recusa o mesmo texto, sem distinguir maiúsculas, em outro componente do tipo que o usa), `step` (> 0).
+- Módulos puros compartilhados: `meter-symbols.js` (geometria dos medidores: `voltmeterSymbol(params)` → `{pins, strokes, texts, bbox, body}`, `ammeterSymbol(params)` → `{pins, strokes, texts, bbox, body}` (`circle`, `arrow`, `hall`), `ammeterTraits`, `validateAmmeterParams`, `AMMETER_STYLES`, `AMMETER_PARAM_STYLES`, `voltmeterTraits`, `validateVoltmeterParams`, `isSignalName`, `signsPinOffset`, constantes `VOLTMETER_STYLES`, `SIGN_HEIGHT`, `SIGN_GAP`, `ORIENTATIONS`) e `upright-text.js` (`uprightMatrix`, `uprightTransform`, `labelAnchor`); nós SVG em `view/meter-render.js::appendMeterDrawing(g, component, geo, doc)`. Contrato em [SHARED-COMPONENTS.md](SHARED-COMPONENTS.md#voltímetro-compartilhado-implementado) e [amperímetro](SHARED-COMPONENTS.md#amperímetro-compartilhado-implementado); testes em `tests/meter-symbols.test.mjs`, `tests/ammeter.test.mjs` e `tests/meter-labels.test.mjs` (no Spice, `buildDocumentNetlist` trata os medidores com nome como rótulos de rede automáticos, sem distinguir maiúsculas, e `parseNetlistText` recria os rótulos nos consumidores; colisões lançam `NetlistError` `duplicate-signal`). Saída do amperímetro no netlist (`H<id>_o <nó> 0 VAM<id> 1`, 1 V por A): `assets/js/circuits/meter-signals.js::currentMeterOutputs(netlistText)` → `Map(nó em minúsculas → id do VAM)` e `currentMeterOf(nó, netlistText)` → id ou `null`.
+- `auto-layout.js::autoLayout({registry, netlist, previous, positions, options})`: opção `namedNets` (conjunto de nomes de rede desenhadas só com rótulos de exatamente esse nome, mesmo com um único pino; os nomes ficam reservados para as demais redes). Usada pelo Fast Sim (`buildDiagram`) para as redes publicadas por voltímetros com nome. No Fast Sim, `fastsim/model.js` exporta `meterSignalName(c)` (nome do sinal de um voltímetro `name`/`signs`, ou `null`) e `attachNamedMeters(comps)` (liga `v` do medidor à rede com o seu nome e lança erro em colisões; ver [FAST-SIM.md](FAST-SIM.md)).
 
 `commands.js`: `createCommandStack(doc, {limit=500, onListenerError})`.
 - Comandos: `addComponent({type, position, rotation?, mirror?, params?, id?})→id`, `removeComponent(id|ids)`, `moveComponents(ids, dx, dy)`, `rotate(ids, graus=90)` (pelo pivô), `mirror(ids)`, `flipVertical(ids)`, `setDisplay(ids, {name?,value?})`, `setParam(id, nome, valor)` (valida tipo, min/max, enum), `renameComponent(id, novoId)`, `addWire({from,to,vertices?,id?})→id` (extremidade também `{wireId, point}`: divide o fio nesse ponto, cria/reutiliza junção e liga; vértices diagonais ganham cotovelos ortogonais), `removeWire(id)`, `splitWire(wireId, ponto)→junctionId`, `connectWireEnd(wireId, 'from'|'to', alvo)`, `moveWireSegment(wireId, seg, delta)→novoÍndice`, `moveWireVertex(wireId, i, dx, dy)→novoÍndice`, `deleteWireSegment(wireId, seg)→ids`, `moveJunction(id, dx, dy)`, `addJunction({position,id?})→id`, `removeJunction(id)`. Comando inválido lança e não altera estado nem histórico; comando sem efeito não gera entrada.
@@ -468,8 +570,52 @@ Política em [VISUAL-EDITOR.md §4](VISUAL-EDITOR.md#4-sincronização-netlistdi
 - **Ida e volta:** para qualquer documento `D`, `parse(buildNetlist(D,{layout:true}).text).state` reproduz `D` (exceto `counters`, recalculados dos ids, e `meta` além de `title`/`analysis`) e regenera o texto byte a byte, desde que os números sejam pontos fixos de `parse∘format` (o formatador garante só 1e-14 relativo; padrões do esquema são recuperados exatamente) e `ic`/`points` estejam na forma canônica.
 - Lacunas: componentes só visuais não têm texto (preservados pelo diff-apply, mas `buildNetlist` falha com eles); nomes de nó escolhidos pelo usuário (`in`, `out`) viram `N001…` na regeneração a menos que existam rótulos (use `keepNodeNames:true`, que o painel da página usa); fios que passam por cima de componentes não são evitados fora dos novos fios; só 4 rotações, sem espelho nas colocações automáticas.
 
+### Blocos Math functions e Logic (experimental): assets/js/editor/domains/analog-blocks.js, assets/js/editor/block-symbols.js
 
-### Painel de netlist editável (experimental): experiments/circuit-editor/
+Política, lista de tipos e limitações em [VISUAL-EDITOR.md, «Blocos Math functions e Logic»](VISUAL-EDITOR.md#blocos-math-functions-e-logic-eevl-spice). Sem DOM, sem `eval`/`Function`.
+
+- **Tipos** (ids estáveis, `BLOCK_TYPES`): `math_gain math_sum math_product math_divide math_min math_max math_function math_limiter math_table`, `logic_comparator logic_and logic_nand logic_or logic_nor logic_xor logic_xnor logic_not` e `behavioral_source` (fonte genérica, fora da paleta). Registrados no pacote `analog` (`blockDescriptorSpecs()`), com `category` (`math`|`logic`), `netlist:{kind:'card', letter:'E', block:true}`, `symbol:{renderer:'block', shape}` e `solver.analyses = ['dc','tran']`.
+- **Cartão:** `blockCard(tipo, nome, nós, params)` → `E<nome> <out> 0 VALUE={…}` (genérica: `E<nome> <out> <ref> VALUE={…}`), com a expressão de `blockExpression(tipo, params, nósDeEntrada)` = `compileBlock` de `assets/js/circuits/block-expressions.js`. `netlistLines`/`buildNetlist` usam as portas dinâmicas.
+- **Layout:** `blockLayoutLine(c, schema)` → `* @block <id> <tipo> k=v…` (sem os parâmetros só de desenho, como `symbolStyle`, que vão em `* @params`); `parseBlockLayout(args, schemaOf)` → `{id,type,params}|{error}`; `blockLocalBox(tipo, params)` → caixa local do símbolo (a do `blockSymbol`), usada no posicionamento automático.
+- **Reconhecimento:** `matchBehavioralCard(linha)` → `{name,plus,minus,expression}|null` (só `E … VALUE={…}`); `matchBlockExpression(tipo, params, expr)` → `{inputs, spelling}` ou `{reason}` (o cartão precisa ser exatamente a expressão compilada; espaços e maiúsculas à parte); `genericFromExpression(expr)` → `{inputs:[nó], spelling:[texto], params:{inputs, expr}}`; `behavioralSignature(cartão)` (renomeação no diff-apply). Diagnósticos do importador: `block-mismatch` (aviso; importado como `behavioral_source`), `orphan-layout`, `unsupported-behavioral-current` (erro, `G … VALUE`).
+- **Inspector:** `checkBlockParams(tipo, params)` → `null | {param, key, args, message}` (chaves `block.err.signs|limits|table|number|expr|exprInputs|compile|circleInputs`), exposto como `check` no descritor; `deriveBlockParams` (sinais ↔ N; entradas da expressão genérica; Sum circular: escolher `circle` com mais de 3 entradas devolve `{error, key:'block.err.circleInputs', args}`, e subir N acima de 3 com `circle` inclui `symbolStyle:'box'` no mesmo passo); `blockValueText` (texto do valor no desenho).
+- **Variantes gráficas (`symbolStyle`, parâmetro de layout, `since`):** `math_gain` `triangle` (padrão) | `square`; `math_sum` `box` (padrão, Σ) | `circle` (junção somadora sem Σ, no máximo 3 entradas: `in1` à esquerda em (0, 0), `in2` embaixo em (30, 30), `in3` em cima em (30, −30)). O descritor declara `layoutParams:['symbolStyle']`; o estilo não entra no cartão nem em `* @block` e não altera a expressão, o reconhecimento nem a simulação.
+- **Descritores do núcleo** (`document.js`): campos opcionais `check(params) → erro|null` e `category` (string) passam pela validação; o esquema analógico aceita `integer`, `validate` em strings e `when` (parâmetro ativo condicionado a outro).
+- **Símbolos** (`block-symbols.js`, compartilhado, sem DOM): `BLOCK_SHAPES`, `BLOCK_WIDTH` (60), `BLOCK_PITCH` (20), `blockHeight(n)`, `blockInputOffsets(n)`, `BLOCK_OUTPUT`, `blockReferencePin(n)`, `blockSymbol(shape,{inputs,signs,labels,glyph,style})` → `{elements:[{tag:'path'|'circle'|'text',…}], bbox}`; `BLOCK_SYMBOL_STYLES` (`{gain:['triangle','square'], sum:['box','circle']}`), `SUM_CIRCLE_MAX_INPUTS` (3), `effectiveBlockStyle(shape, style, n)` (estilo desconhecido → padrão; `circle` com n > 3 → `box`), `blockInputPins(shape, n, style)` → `[{x, y, side}]` (todos na grade de 10 px); `blockHasArrows(shape, style, n)` (corpos não direcionais: pontas de seta preenchidas, `fill: currentColor`, de 6 × 7 px, com a ponta em x = 10 em cada entrada e de x = 50 a 56 na saída; falso para o triângulo do Gain, Comparator, NOT e portas lógicas). O Sum circular tem setas nas entradas (encostando no círculo) e na saída.
+- **Expressões** (`behavioral-expression.js`): `voltageReferences(expr)` → `[{a:{text,node,start,end}, b|null}]` com o mesmo léxico do parser; `renameVoltageNodes(expr, f)` troca só os nós e revalida (lança `SyntaxError`/`RangeError`). `parseBehavioralExpression(expr).ast` é a árvore sintática congelada (tipos `const` com `ref:'temp'|'param'` quando veio de TEMP ou de parâmetro, `voltage`, `unary`, `binary`, `call`, `table`), lida pelos exportadores.
+- **Blocos dinâmicos** (`math_integrator` com saída inicial `y0` em V, padrão 0, `math_derivative` com `ff` em Hz, `math_transfer_function` com `num`/`den` em texto): `isDynamicBlockType(tipo)`; `blockTransfer(tipo, params)` → `{num, den}`; `blockTransferText(tipo, params)` → texto de H(s); `blockCard` emite `E<nome> <out> 0 LAPLACE {v(<in>)} = {H}` (`blockExpression` recusa esses tipos); `blockExtraLines(tipo, nome, params)` → linhas após os cartões (Integrator com y0 ≠ 0: `.ic V(__eevl_lap_<nome>_x1)=<y0>`; senão `[]`), emitidas por `netlistLines`; o `y0` só entra no `* @block` quando ≠ 0 e a importação adota como y0 qualquer entrada `.ic V(__eevl_lap_<nome>_x1)=<v>` com v ≠ 0 (do bloco ou escrita à mão; o texto vence um y0 diferente do `@block`, com `block-mismatch`; `.ic …=0` e demais entradas ficam como diretiva); `@block` com y0 e sem a linha `.ic` dá y0 = 0 com `block-mismatch`; `solver.analyses = ['dc','ac','tran']`; erros do Inspector `block.err.ff|y0|coefficients|improper|order`. `matchLaplaceBlockCard(linha)` e `matchLaplaceBlock(tipo, params, cartão)` → `{inputs, spelling}` ou `{reason}` (entrada simples e H(s) normalizada idêntica). `inferLaplaceBlock(cartão)` → `{type, params, inputs, spelling}` ou `{reason}`: bloco de um cartão sem `@block` correspondente (Integrator para o texto exato `1/s`, Derivative para o texto exato do bloco, senão Transfer Function com `num`/`den` de `parseLaplaceRational`, conferidos por reescrita e releitura exatas); a importação usa-o também depois de um `block-mismatch` e recusa com `unsupported-laplace` a entrada diferencial (b ≠ 0) e a saída não referida ao terra. Símbolos `integrator`, `derivative` e `transfer`.
+- **Delay** (`math_delay`, dinâmico, forma `delay`): parâmetros `T` (s, 1e-15 a 1e6, padrão `DELAY_DEFAULT_T` = 1e-6) e `form` (`DELAY_FORMS` = `['lag1','pade1','pade2']`, padrão `lag1`). `blockTransfer` → `lag1`: `{num:[1], den:[T/ln 2, 1]}`; `pade1`: `{num:[-T/2, 1], den:[T/2, 1]}`; `pade2`: `{num:[T²/12, -T/2, 1], den:[T²/12, T/2, 1]}`; o cartão é o `LAPLACE` dos demais blocos dinâmicos. Erro do Inspector `block.err.delayT`; `blockValueText` → `T=…s` (com prefixo `Padé 1 `/`Padé 2 `). Sem `@block` o cartão é importado como Transfer Function. Fast Sim: `tf`. Teste: `tests/editor-delay-block.test.mjs`.
+- **Suavização das portas** (`vs`, V, padrão 0, `omitDefault`): parâmetro de `logic_comparator` e de todas as portas; `vs = 0` gera o mesmo cartão de antes; `vs > 0` gera a expressão `tanh` de `compileBlock` (abaixo). Erro do Inspector `block.err.vs` (`{min, max}`). Teste: `tests/logic-smooth.test.mjs`.
+- **Nome do Transfer Function** (só apresentação): parâmetro `name` (padrão `G`, `TRANSFER_NAME_DEFAULT`). `transferNameOf(texto)` → nome sem o `(s)` final, ou `null` se não for identificador (letra, depois letras, dígitos ou `_`, até 12 caracteres). `blockGlyph(tipo, params)` → `<name>(s)` para `math_transfer_function` (`null` nos demais), passado como `glyph` a `blockSymbol`. O `* @block` omite `name` enquanto for o padrão (`omitDefault` no esquema). Erro do Inspector: `block.err.name`. Não entra no cartão, na netlist de cálculo nem na simulação. O Fast Sim (`tf`) não tem nome.
+- Testes: `tests/editor-blocks.test.mjs`, `tests/editor-laplace-blocks.test.mjs`, `tests/editor-delay-block.test.mjs`, `tests/logic-latches.test.mjs`, `tests/logic-latch-flipflop-blocks.test.mjs`.
+- **Latch e Flip-flop** (`assets/js/editor/domains/analog-sequential.js`, sem DOM, sem `eval`/`Function`; política em [SHARED-COMPONENTS.md 3.3](SHARED-COMPONENTS.md#latch-e-flip-flop-eevl-spice) e [VISUAL-EDITOR.md](VISUAL-EDITOR.md#blocos-latch-e-flip-flop)): `LATCH_TYPE` (`logic_latch`), `FLIPFLOP_TYPE` (`logic_flipflop`), `SEQUENTIAL_TYPES`, `isSequentialType(tipo)`, `LATCH_KINDS` (`sr`, `d`), `FLIPFLOP_KINDS` (`d`, `jk`, `t`), `FLIPFLOP_EDGES` (`rising`, `falling`), `Q0_VALUES` (`low`, `high`), `SEQUENTIAL_DEFAULTS` (`{high:1, low:0, vs:0.02, tpd:1e-6}`). `sequentialParamSchema(tipo)` (todos `omitDefault`; `vth` opcional; `kind`, `edge`, `preset`, `clear`, `q0`, `qn`), `resolveSequentialParams(tipo, params)`, `sequentialPortIds(tipo, params)` (entradas de dados/clock, `pre`, `clr`, `q`, `qn`), `sequentialPorts`, `sequentialBlockSymbol(c)`, `sequentialLocalBox(tipo, params)`. Netlist: `sequentialSubcktName(tipo, params)` → `EEVL_<SRLATCH|DLATCH|DFF|JKFF|TFF>_<FNV-1a de 8 dígitos hex>`; `sequentialSubcktLines(tipo, params)` → linhas do `.subckt` (portas `E … VALUE` de `blockCard`, Delay `lag1`, `.nodeset` de `q0`, `.ends`); `sequentialLines(tipo, nome, nós, params)` → `[cartão X, texto do .subckt]` (o `.subckt` é deduplicado por `buildNetlist` junto com `.include`). Inspector: `checkSequentialParams(tipo, params)` → `null | {param, key, args, message}` (chaves `block.err.vs|tpd|seqLevels|seqVth|compile`); `sequentialValueText(c, fmt)`. Importação: `matchSequentialInstance(tipo, params, tokens, defOf)` → `{params, nodes}`, `{params, nodes, q0Adopted}` (só o `.nodeset` de `q0` difere; o texto vence) ou `{reason}`; usado por `takeSequentialBlocks` de `analog-sync.js` antes de `expandSubcircuits`. Descritores: `sequentialDescriptorSpecs()` (prefixo `X`, `netlist.subckt: true`, categoria `logic`). Símbolo: `sequentialSymbol({left, right, top, bottom})` e `sequentialGeometry({left, right, top, bottom})` (rótulos e bolhas por lado), `SEQ_WIDTH` (80), `SEQ_CENTER`, `Q_BAR` em `block-symbols.js`.
+- **Ponto de operação do AC:** `runCircuitAnalysis` passa o `.nodeset` da netlist ao ponto de operação do AC (antes só OP/DC/transitório o usavam). `netlist-expand.js` aceita `.nodeset` dentro de `.subckt` nas formas `V(nó)=valor` e `nó valor`.
+- **`compileBlock` com `vs`** (`assets/js/circuits/block-expressions.js`): `VS_MIN` (1e-12) e `VS_MAX` (1e9); `vs` fora de {0} ∪ [VS_MIN, VS_MAX] lança `RangeError` (não número: `TypeError`). Com `vs > 0`, para cada entrada t = `tanh((v − vth)/vs)` (Comparator: `tanh(v(p,n)/vs)`), x = 0,5 + 0,5·t; g = Πx (AND), 1 − Π(1 − x) (OR), 1 − x (NOT), 0,5 ± 0,5·Πt pela paridade (XOR/XNOR), complementos para NAND/NOR/XNOR; saída `high*g + low*(1−g)` (termos de nível 0 omitidos). Ex.: `logic_and` com 2 entradas, níveis 0/1, `vs = 0.1` → `(0.5+0.5*tanh((v(a)-0.5)/0.1))*(0.5+0.5*tanh((v(b)-0.5)/0.1))`.
+
+### Exportação por dialeto SPICE: assets/js/circuits/netlist-dialect.js
+
+Módulo puro (sem DOM, sem `eval`/`Function`) que reescreve expressões e cartões `E<nome> n+ n- VALUE={expr}` do EEVL
+para outro simulador a partir da árvore do parser. Auditoria, tabela de equivalências e divergências em
+[SPICE-DIALECTS.md](SPICE-DIALECTS.md); só o ngspice foi verificado por execução.
+
+- `DIALECTS`: `eevl` (identidade), `ngspice` (`B … V=expr`, verificado no ngspice-41), `ltspice` (`B … V=expr`),
+  `pspice` (`E … VALUE={expr}`) e `xyce` (`B … V={expr}`), com `{id,label,card,verified,evidence}`.
+- `translateExpression(expr, dialeto, {parameters?, temperatureC?})` → `{ok, expression|null, diagnostics}`.
+- `translateCard(cartão, dialeto)` → `{ok, line|null, name|null, diagnostics}` (em dialetos B, `E1` vira `B1`).
+- `translateNetlist(texto, dialeto)` → `{ok, text, dialect, diagnostics}`: título, linhas vazias e comentários `*`
+  (inclusive `* @block`) copiados; cartões `E … VALUE` traduzidos; demais linhas copiadas sem verificação (`verbatim-lines`).
+  Um cartão sem tradução segura fica como está e gera erro (`ok` = false).
+- `translateLaplaceCard(cartão, dialeto, {taken?, initialStates?})` → `{ok, lines, name, diagnostics}`: cartão `E … LAPLACE` em forma
+  canônica (LTspice `Laplace=`, PSpice `LAPLACE {V(…)} = {…}`) ou, no ngspice/Xyce, comentário com H(s) seguido da
+  realização linear de `laplaceRealizationCards` (nomes fora de `taken`; `IC=` nos capacitores de estado citados em
+  `initialStates`). `translateNetlist` a aplica a cada cartão `LAPLACE`, lê `initialStates` do `.ic` (entradas
+  `V(__eevl_lap_…_x<i>)`) e, no LTspice/PSpice, troca essas entradas do `.ic` por um comentário com o aviso
+  `laplace-initial-state` (SPICE-DIALECTS.md).
+- Diagnósticos `{line, severity:'error'|'warning'|'info', code, message}`; códigos em SPICE-DIALECTS.md.
+- Não há importação de outros dialetos nem opção na interface do editor (pendência registrada).
+- Testes: `tests/netlist-dialect.test.mjs` e `tests/laplace-dialect.test.mjs` (comparação opcional com o ngspice: variável `NGSPICE`).
+
+### Painel de netlist editável (experimental): EEVL Spice, `experiments/circuit-editor/`
 
 `netlist-panel.js` (controlador), `netlist-editor.js` (CodeMirror 6 vendorizado em ShadowRoot; reserva `<textarea>`), `netlist-text-core.js` (funções puras: `splitLayout`/`mergeLayout`/`visibleLine`, `matchLine`, `minimalChange`, `describeDiagnostic`; testes em `tests/circuit-editor-netlist-text.test.mjs`).
 Texto → diagrama: 400 ms após a última digitação ou Ctrl+Enter, `applyNetlistText(stack,texto,{keepNodeNames:true})`; uma entrada de undo por aplicação; com erros o diagrama não muda e a lista (`#netlist-errors`, `role=list`, links que levam o cursor à linha) mostra os erros traduzidos (`nlErr.<código>` em `locales.json`). Diagrama → texto: qualquer mudança que não venha do painel regenera o texto (rolagem e linha do cursor preservadas; troca mínima, fora do histórico do editor); com texto não aplicado só aparece o aviso "Recarregar texto / Continuar editando". "Mostrar comentários de layout" desligado oculta só na vista: as linhas `* @...` continuam no documento e são reinseridas antes de `.end` ao aplicar. Undo/redo dentro do texto é o do editor; o desfazer global desfaz os passos aplicados e atualiza o texto. Gancho de teste: `__editorTestHook.netlist` (`?test=1`).
@@ -482,8 +628,13 @@ Símbolos tscircuit só entram como recurso `<image href>`, nunca inline. Págin
 (**não listada no catálogo**; abrir pela URL relativa; `?test=1` expõe `window.__editorTestHook`).
 
 `editor-view.js`: `createEditorView(container, {doc, stack, registry?, symbolRenderer, i18n, grid=10, numbers?, paramActive?, onMessage?, onSelection?})`.
-- `symbolRenderer(componente) → {node, bbox:{x,y,w,h}, valueText?}`: `node` SVG novo em coordenadas locais; a vista aplica `matrix(...)` da colocação do documento (espelho em x, rotação horária, translação) e o `bbox`. `i18n = {t(chave, params?)}` (chaves em `experiments/circuit-editor/locales.json`). `numbers = {parse, format}` vem do pacote de domínio (SPICE no analógico); `paramActive(componente, nome)` oculta parâmetros inativos (modos das fontes).
+- `symbolRenderer(componente) → {node, bbox:{x,y,w,h}, valueText?}`: `node` SVG novo em coordenadas locais; a vista aplica `matrix(...)` da colocação do documento (espelho em x, rotação horária, translação) e o `bbox`. `i18n = {t(chave, params?)}` (chaves em `experiments/circuit-editor/locales.json`). `numbers = {parse, format}` vem do pacote de domínio (notação de engenharia na interface analógica); a netlist continua com os sufixos SPICE. `paramActive(componente, nome)` oculta parâmetros inativos (modos das fontes).
 - Retorno: `{svg, inspector, setTool('select'|'wire'|'insert', {type, keep}), getTool, getSelection, setSelection(chaves 'c:ID'/'w:ID'), selectComponents(ids), fit, zoomBy, zoomAt, getViewBox/setViewBox, editParams(id), openContextMenu(x,y), rotate, mirror, remove, undo, redo, connect(from,to), refresh, worldToClient, getScene, destroy}`. Evento `eev-tool` no `svg` quando a ferramenta muda.
+- Barra de edição: `mountCanvasToolbar(placeholder, {view})` insere os controles comuns. A vista fornece `canEdit(action)` e `subscribeEditing(listener)`, que devolve uma função para cancelar a assinatura. O listener acompanha seleção, ferramenta e histórico. Transações síncronas agendam uma atualização após o commit, quando desfazer/refazer voltam a estar disponíveis.
+- Propriedades gráficas: `view.getDrawingProperties()` consulta a seleção ou ferramenta ativa; `view.setDrawingProperties(patch)` aplica estilos com histórico e mantém os padrões por ferramenta. `view.addImage(dataURL, width, height)` insere uma imagem raster incorporada. Notas possuem `fontFamily`, `color` e `width` (0 preserva largura automática dos documentos antigos).
+- Setas persistem `arrowStart` e `arrowEnd` (`none|open|closed|dot`, padrões `none` e `open`). Caixas persistem `cornerRadius` (padrão 8). Documentos antigos recebem esses valores ao serem carregados. Esses estilos acompanham os metadados gráficos dos projetos e a exportação.
+- Sessões de abas: `stack.captureSession()/restoreSession(session)` preservam estado e histórico em memória. A sessão é interna ao workspace. Os formatos de projeto continuam sendo validados por seus adaptadores.
+- Exportação: `canvasSvg(view, {selection})` captura o desenho vetorial; `exportCanvas(view, {format:'svg'|'png', selection, name})` aguarda fórmulas, incorpora símbolos e inicia o download. Os dois modos compartilham o recorte; os controles de seleção e edição são removidos.
 - Renderização: **completa e síncrona** a cada evento da pilha (inclusive dentro de transações; `commit()` não emite evento). Custo linear; adequado a centenas de itens. Desde o formato v2 os fios armazenados são autoritativos: a vista **não** reroteia ao desenhar (o modelo faz o rubber-band ortogonal).
 - Interação (Pointer Events, mouse e toque): clique, Shift+clique e retângulo de seleção; arrastar move com snap à grade em **uma única entrada de histórico** (`moveComponents` coalescido; Esc durante o arrasto desfaz); `R` gira (90° em torno da origem do componente), `M` espelha, `Delete`/`Backspace` excluem (uma transação), `Ctrl/Cmd+Z`, `Ctrl+Y`, `Ctrl+Shift+Z`; setas movem a seleção, `[`/`]` percorrem componentes, `Ctrl+A`, `W`/`V` trocam a ferramenta, `0`/`F` ajustam, `+`/`-` zoom, Shift+setas deslocam; inserção por paleta com **fantasma** que segue o cursor (clique no tipo, clique no esquema; `R` ou botão direito gira o fantasma 90°, `M` espelha, o botão direito nunca abre o menu durante a inserção; a inserção é contínua: o tipo continua ativo após cada clique, até Esc, outra ferramenta ou outro item da paleta — `setTool('insert',{type,keep:false})` dá inserção única; Enter insere na posição do cursor); **ferramenta de fio** (`W`): clique em porta, ponto de fio ou ponto livre inicia; a prévia elástica usa `routeOrthogonal` (evita corpos e pinos alheios); cliques em vazio fixam cantos; clicar em porta ou em qualquer ponto de um fio termina (no interior de um fio: `addWire {wireId, point}` cria a junção T, numa transação = um desfazer); duplo clique ou Enter termina em ponto livre; Backspace remove o último canto; Esc cancela; ou **pressionar e arrastar** (movimento ≥ `DRAG_PX`): o traço vira fio por `orthogonalizeTrace` (se cruzar um corpo, cai no roteador); soltar sobre alvo termina, soltar no vazio fixa o traço e continua clique a clique (no modo seleção, soltar no vazio cancela). Arrastar de uma porta no modo seleção também cria fio. Toque: toque-toque funciona; o toque longo abre o menu só fora dos modos de inserção/fio. Pinos: só os desligados ficam visíveis (`doc.isPortConnected`); todos no modo fio, e os do componente/porta sob o cursor; pontos de junção vêm de `doc.connectionDots()` (cruzamentos sem junção não têm ponto). Edição no modo seleção: cursor de redimensionamento perpendicular sobre segmentos; arrastar segmento (`moveWireSegment`), vértice (`moveWireVertex`) ou junção (`moveJunction`), uma entrada de desfazer por arrasto (`breakCoalescing` ao soltar; Esc desfaz); fio selecionado + Delete remove; menu de fio: Excluir fio / Excluir segmento (`deleteWireSegment`). Rótulos escolhem o lado (baixo, cima, direita, esquerda) com menos sobreposições com fios, pinos, corpos e outros rótulos; zoom por roda/pinça, pan por botão do meio, Espaço+arrastar ou um dedo no vazio; menu de contexto por botão direito, toque longo (550 ms) ou Shift+F10/ContextMenu (Rotacionar, Espelhar, Excluir, Editar parâmetros…); duplo clique edita parâmetros. O canvas é focável (`role=application`, foco visível) e os componentes têm `aria-label`.
 - `inspector.js`: `createInspector(container, {doc, stack, registry, i18n, numbers?, paramActive?, onMessage?})`, formulário gerado do esquema de parâmetros (número via `numbers.parse`, enum → select, boolean, texto); validação por campo com mensagens; **Aplicar** grava todos os campos alterados em uma transação (`setParam`), um único desfazer. `parseField(schema, texto, numbers)` é puro.
@@ -505,9 +656,25 @@ como `[re, im]`, frequências em rad/s, fase em graus. Entradas inválidas lanç
 TypeError/RangeError; os kernels portados não validam resultados intermediários
 (podem produzir Infinity/NaN como o original).
 
+### Função de transferência racional: assets/js/core/rational-tf.js
+
+Modelo estruturado `H(s) = N(s)/D(s)` independente de sintaxe (consumidor inicial: a fonte `LAPLACE` do EEVL Spice).
+Reutiliza `models.tf` (validação), `control.tf2ss` (forma canônica controlável), `control.evalTF` e `polynomial.roots`.
+
+- `rationalTF(num, den, {maxOrder=8})` → objeto congelado `{num, den, order, relativeDegree}` com `den` mônico. Cancela
+  apenas fatores comuns `s^k` exatos; exige grau(N) ≤ grau(D) (`RangeError` `code:'TF_IMPROPER'`) e ordem ≤ `maxOrder`
+  (`TF_ORDER`); `RATIONAL_TF_LIMITS.maxOrder = 8`.
+- `evalRationalTF(h, ω)` → `[re, im]` de H(jω) (ω em rad/s); `dcGainRationalTF(h)` → `{value, singular}` (`singular:true`,
+  `value:NaN` com polo na origem); `originPoleCount(h)`; `polesZerosRationalTF(h)` → `{poles, zeros}` como pares `[re, im]`.
+- `frequencyScale(h)` → ω0 > 0: média geométrica dos módulos dos polos não nulos; com todos os polos na origem,
+  |b_m|^(1/(n−m)); senão 1.
+- `realizeRationalTF(h)` → `{A, B, C, D, n, omega0, sigma}` com `(1/ω0)·dx/dt = A x + B u`, `y = C x + D u`: forma canônica
+  controlável de H(ω0·p) com estados escalados por σ = max|C| (C normalizado para max|C| = 1). Limitação: forma companheira
+  mal condicionada para ordens altas com polos muito espalhados.
+
 ### Fatorações, EDOs, ajuste polinomial e janelas
 
-Funções acrescentadas para o Script Studio ([SCRIPT-STUDIO.md](SCRIPT-STUDIO.md), seção 7.1) e
+Funções acrescentadas para o EEVL Scripts ([SCRIPT-STUDIO.md](SCRIPT-STUDIO.md), seção 7.1) e
 disponíveis para qualquer aplicativo. Seguem as convenções acima, validam as entradas
 (TypeError/RangeError) e não modificam os argumentos. Testes em `tests/core-matrix-factorizations`,
 `core-ode`, `core-fzero`, `core-fminbnd`, `core-polyfit`, `core-signal-windows` e
@@ -629,7 +796,7 @@ com `dt > 0` (segundos), polo no plano z e conversão pelo logaritmo principal.
 `tau`/`overshoot` são null quando inaplicáveis. `status`: `stable`, `unstable`,
 `no decay` ou `undefined` (z=0). Na origem contínua, wn=0 e zeta=NaN;
 z=0 discreto dá wn=Infinity e zeta=NaN. Não estima a resposta completa.
-Consumidor: datatips do Script Studio; testes analíticos em
+Consumidor: datatips do EEVL Scripts; testes analíticos em
 `tests/script-parametric-datatips.test.mjs`. O contrato de `damp` não muda.
 
 ## LT: simulators/power-systems/transmission-line/model.js
@@ -701,14 +868,14 @@ TypeError/RangeError. `det` e `cdet` não têm a opção (devolvem 0 só para pi
 
 **Contratos das extensões numéricas:** `ones(r,c)` cria matriz real; `diag(v,k)` cria matriz diagonal e `diag(A,k)` extrai a diagonal, com `k` positivo acima da diagonal. `reshape(A,r,c)` preserva a ordem por linhas (C order). `svd(A)` aceita matriz real e devolve a decomposição reduzida `{U,s,Vh}`, com valores singulares descendentes (Jacobi unilateral); U e V têm colunas ortonormais mesmo em matriz de posto deficiente ou nula (colunas de valor singular no nível do ruído, ≤ 10·max(m,n)·eps·σmax, são completadas por Gram–Schmidt com reortogonalização) e `U·diag(s)·Vh = A`; `expm(A)` sempre termina: entrada não finita dá `RangeError` e norma enorme (acima de ~9e307) dá resultado Inf/NaN como no MATLAB; `rank(A,tol?)` e `pinv(A,tol?)` usam corte absoluto informado ou, por padrão, `max(m,n)·eps·smax`.
 
-`median`, `quantile(v,q)` e `percentile(v,p)` usam interpolação linear/type 7 do NumPy. **Atenção:** o `quantile` do MATLAB e do Octave usa outro método (o 5 do Octave, "Hazen": os valores ordenados são os quantis em (k − 0,5)/n); por exemplo, o quantil 0,25 de `[1 2 3 4]` é 1,75 aqui e 1,5 no MATLAB/Octave. `quantileSorted(sorted, p, method = 5)` calcula o quantil de um vetor JÁ ORDENADO e sem NaN (±Infinity permitidos) pelo método 5 (padrão) ou 7; é o que o runtime do Script Studio usa em `quantile`, `prctile` e `iqr`, e deixa `quantile`/`percentile` como estão (método 7). `histogram(v,bins=10,range?)` devolve `{counts,edges}`, ignora amostras fora do intervalo e inclui a borda direita na última classe; pesos e normalização por densidade não fazem parte desta API. `simpson(y)` ou `simpson(x,y)` integra amostras; para número par de pontos aplica a correção Cartwright do SciPy. `quad(f,a,b,options?)` usa Simpson adaptativo em intervalo finito e devolve `{value,error,evaluations,converged}`; `options` aceita `epsAbs`, `epsRel` e `maxDepth`. Não é um porte do QUADPACK nem aceita limites infinitos.
+`median`, `quantile(v,q)` e `percentile(v,p)` usam interpolação linear/type 7 do NumPy. **Atenção:** o `quantile` do MATLAB e do Octave usa outro método (o 5 do Octave, "Hazen": os valores ordenados são os quantis em (k − 0,5)/n); por exemplo, o quantil 0,25 de `[1 2 3 4]` é 1,75 aqui e 1,5 no MATLAB/Octave. `quantileSorted(sorted, p, method = 5)` calcula o quantil de um vetor JÁ ORDENADO e sem NaN (±Infinity permitidos) pelo método 5 (padrão) ou 7; é o que o runtime do EEVL Scripts usa em `quantile`, `prctile` e `iqr`, e deixa `quantile`/`percentile` como estão (método 7). `histogram(v,bins=10,range?)` devolve `{counts,edges}`, ignora amostras fora do intervalo e inclui a borda direita na última classe; pesos e normalização por densidade não fazem parte desta API. `simpson(y)` ou `simpson(x,y)` integra amostras; para número par de pontos aplica a correção Cartwright do SciPy. `quad(f,a,b,options?)` usa Simpson adaptativo em intervalo finito e devolve `{value,error,evaluations,converged}`; `options` aceita `epsAbs`, `epsRel` e `maxDepth`. Não é um porte do QUADPACK nem aceita limites infinitos.
 
 `special.js` opera sobre escalares reais: `erf`, `erfc`, `qfunc`, `ndtr`, `ndtri` e `normalInterval(a,b)`. `erfc` usa aproximação racional de Cody; `ndtri(0)` e `ndtri(1)` devolvem infinidades.
 
 **Funções especiais e combinatória (`special.js`).** Todas recebem escalares reais (`TypeError` para não número) e, ao contrário de `ndtri`, devolvem `NaN` (em vez de lançar) fora do domínio, como `Math.sqrt`:
 `erfinv(y)` e `erfcinv(c)` (inversas de `erf` em [-1, 1] e de `erfc` em [0, 2]; `erfinv(±1) = ±Infinity`, `erfcinv(0) = Infinity`, `erfcinv(2) = -Infinity`) partem de `ndtri` (ou da série de Taylor, para y minúsculo) e refinam por iterações de Halley sobre `erf`/`erfc`, mantendo precisão relativa da ordem de 1e-15 na cauda (`erfcinv(1e-300)` ≈ 26,21) e perto de ±1 (a subtração `1 - |y|` é exata para |y| ≥ 0,5).
 `gamma(x)` vale para reais, inclusive negativos não inteiros (reflexão Γ(x) = π/(sin πx · Γ(1−x))); inteiros positivos até 171 vêm de uma tabela arredondada corretamente (BigInt), então `gamma(n + 1) === factorial(n)`; os demais usam a fórmula de Stirling a partir de z ≥ 10 (recorrência Γ(x) = Γ(x+n)/(x…(x+n−1)) abaixo, com o erro de arredondamento de x + n realimentado), com erro relativo de poucos ulps (≤ ~1e-15). `gamma(0) = Infinity`, `gamma(-0) = -Infinity`, polos negativos dão `Infinity` (convenção do MATLAB/Octave; o `tgamma` do C dá NaN), `gamma(-Infinity) = NaN`, e x > 171,6243769563027 dá `Infinity`.
-`gammaln(x)` é ln|Γ(x)| (o `lgamma` do C; o MATLAB só aceita x ≥ 0 e isso é imposto pelo runtime do Script Studio, não pelo core), sem estouro para x grande (Stirling), com erro absoluto da ordem de 1e-15; `gammaln(1) = gammaln(2) = 0`, polos dão `Infinity`.
+`gammaln(x)` é ln|Γ(x)| (o `lgamma` do C; o MATLAB só aceita x ≥ 0 e isso é imposto pelo runtime do EEVL Scripts, não pelo core), sem estouro para x grande (Stirling), com erro absoluto da ordem de 1e-15; `gammaln(1) = gammaln(2) = 0`, polos dão `Infinity`.
 `beta(z, w)` e `betaln(z, w)` para z, w ≥ 0 (negativo e NaN dão `NaN`; `beta(0, w) = Infinity`); `beta` usa o quociente de gamas quando z + w ≤ 170 e `exp(betaln)` acima disso; `betaln` é `gammaln(z) + gammaln(w) − gammaln(z + w)` (perde dígitos relativos se o resultado for próximo de 0).
 `factorial(n)` (inteiro ≥ 0; até 170 é o fatorial arredondado corretamente; acima, `Infinity`; outros valores, `NaN`) e `nchoosek(n, k)` (inteiros com 0 ≤ k ≤ n; aritmética exata em BigInt e um só arredondamento, portanto exato até 2^53; resultado acima do double dá `Infinity`; fora do domínio, `NaN`).
 Referências: SciPy 1.18 (`tests/fixtures/script-stats-python.json`, gerado por `scripts/reference/gen_script_stats.py`) e identidades (`erf(erfinv(y)) = y`, `gamma(n + 1) = n!`, reflexão, recorrência), em `tests/core-special-gamma.test.mjs`. `signal.js` fornece `fft`/`ifft` (resultado complexo em objetos `{re,im}`; radix-2 e Bluestein para outros comprimentos) e `filter`/`lfilter` em forma direta II transposta, devolvendo `{y,zf}`. `random.js` fornece sequência Mulberry32 reproduzível e amostras normais Box–Muller; a sequência não tem igualdade bit a bit com o gerador NumPy.
@@ -815,14 +982,45 @@ Estas rotinas não oferecem limites, restrições, pesos, perdas robustas nem eq
 
 Para `min=0`, `max=5`, `bits=8`, o passo é `5/255` V e os níveis incluem 0 e 5 V. Isso representa um quantizador ideal com extremos inclusos; ADCs podem usar outros limiares e uma convenção de LSB `5/256` V. Faixas simétricas com número par de níveis não incluem zero exato.
 
-- **Polimento do editor de circuitos.** `routeOrthogonal`: pontuação por curvas e depois comprimento; o terminal de partida só exige que o primeiro segmento siga `startDir` (≥ uma grade). Para pinos que se encaram (`endDir = -startDir`, ex.: terra abaixo da fonte) a chegada não é forçada, o que dá um L em vez de um Z; nos demais casos a chegada segue `endDir`. `orthogonalizeTraceWithLeads(pontos, {grid, start, end, startDir, endDir, lead})` dá o mesmo terminal ao traço à mão livre (sem curva extra quando o traço já sai no eixo; `null` se dobrar sobre si). Rótulos de rede: inserção contínua, cada rótulo recebe o último nome usado (o primeiro, o primeiro `N<k>` livre), o inspetor mostra o rótulo sem roubar o foco (inserção única ainda abre o inspetor com o nome focado); "mostrar nome/valor" não existe para rótulos porque ocultar o nome o tornaria sem sentido. Inspetor: `refresh()` reconstrói o formulário em qualquer mudança do documento que afete o componente (inclusive desfazer/refazer com o foco dentro), restaurando o campo focado e o cursor e mantendo edições não aplicadas de campos cujo valor não mudou. Ferramenta de seleção: clicar num pino ou numa ponta livre de fio inicia o fio (clique-clique; arrastar traça).
+- **Polimento do EEVL Spice.** `routeOrthogonal`: pontuação por curvas e depois comprimento; o terminal de partida só exige que o primeiro segmento siga `startDir` (≥ uma grade). Para pinos que se encaram (`endDir = -startDir`, ex.: terra abaixo da fonte) a chegada não é forçada, o que dá um L em vez de um Z; nos demais casos a chegada segue `endDir`. `orthogonalizeTraceWithLeads(pontos, {grid, start, end, startDir, endDir, lead})` dá o mesmo terminal ao traço à mão livre (sem curva extra quando o traço já sai no eixo; `null` se dobrar sobre si). Rótulos de rede: inserção contínua, cada rótulo recebe o último nome usado (o primeiro, o primeiro `N<k>` livre), o inspetor mostra o rótulo sem roubar o foco (inserção única ainda abre o inspetor com o nome focado); "mostrar nome/valor" não existe para rótulos porque ocultar o nome o tornaria sem sentido. Inspetor: `refresh()` reconstrói o formulário em qualquer mudança do documento que afete o componente (inclusive desfazer/refazer com o foco dentro), restaurando o campo focado e o cursor e mantendo edições não aplicadas de campos cujo valor não mudou. Ferramenta de seleção: clicar num pino ou numa ponta livre de fio inicia o fio (clique-clique; arrastar traça).
 
 ## Exportação gráfica compartilhada (assets/js/graphics)
 
-`image-export.js`: `svgToPng(svg,{width,height,dpi,background})` recebe SVG autossuficiente e dimensões em pixels CSS (96 por polegada); devolve Blob PNG com pHYs e limite de pixels. `svgDataUrl`, `decodeSvgDataUrl`, `pngDimensions`, `pngWithDpi` e `blobDataUrl` apoiam os consumidores. Studio e AI Connection usam a mesma conversão PNG.
+`image-export.js`: `svgToPng(svg,{width,height,dpi,background})` recebe SVG autossuficiente e dimensões em pixels CSS (96 por polegada); devolve Blob PNG com pHYs e limite de pixels. `svgDataUrl`, `decodeSvgDataUrl`, `pngDimensions`, `pngWithDpi` e `blobDataUrl` apoiam os consumidores. EEVL Scripts e AI Connection usam a mesma conversão PNG.
 
 `latex-svg.js`: `renderLatexSvg(latex,{fontSize,displayMode,color,document})` devolve Promise de {svg,width,height,baseline}; `appendLatexSvg(svgElement,latex,{x,y,anchor,rotation,...options})` insere equação vetorial ancorada na linha de base, em coordenadas do SVG. KaTeX 0.16.22 local calcula o layout; contornos TrueType dos TTF existentes são convertidos em paths, e regras e SVGs extensíveis são reproduzidos. Sem foreignObject, imagem raster ou fontes externas na equação exportada. trust:false; erros de sintaxe e fontes sem contorno suportado são explícitos. O leitor TrueType é restrito a glyf/loca/cmap dos arquivos locais, não é engine de fontes geral; texto com shaping complexo, estilos CSS arbitrários, fidelidade tipográfica completa e outros navegadores ainda exigem validação. Não altera a linguagem nem adiciona anotações de figura nesta etapa. Para consumidor offline, declarar assets/vendor/katex/ (ou inventário equivalente dos TTF, CSS e módulos). Teste: node scripts/check-worker-browser.mjs --math-export.
 
 ## Infraestrutura de figuras científicas
 
-Módulos independentes de aplicativo em `assets/js/graphics/` e `assets/js/math-notation/`. `identifierLatex(name,shape,{latex})` e `createNotationRegistry`: escalar/vetor itálico, duas dimensões não unitárias ou mais negrito romano para letras latinas, associação explícita prevalece. Não inferem significado físico. Gregas minúsculas em matrizes ainda precisam de validação de fonte upright bold no KaTeX. `splitMathText`, `mathTextLatex`, `appendMathText`: plain/latex/mixed com delimitadores $...$, escape de texto; erros explícitos. `coordinateTransform`: pixel SVG, figura/eixos normalizados com origem inferior esquerda, dados cartesianos lineares/log e reversos; frame fornecido pelo consumidor. `normalizeFigureAnnotations` e `renderFigureAnnotations`: objetos permanentes com id, pontos, estilo e rotação, sem alterar a transparência do apresentador. `createFigureEditor`: seleção por id, CRUD, transações de transformação em pixels, escala/rotação, cancelamento e histórico limitado; interface DOM, hit testing e gestos de ponteiro ficam a cargo do consumidor. `resolveFigureStyle`, `seriesAppearance`, `figureSize`, `plotlyStyle`: estilos compostos em ordem, overrides validados, mm/pt/DPI, adaptador parcial Plotly. SciencePlots MIT original selecionado em assets/vendor/scienceplots, com proveniência. IEEE double, thesis, presentation, monochrome são extensões EEVL, sem certificação editorial. `exportScientificFigure`: recebe SVG confiável já desenhado no frame, compõe anotações e exporta SVG físico ou PNG via exportador compartilhado. Não realiza relayout automático, nem converte texto comum já existente no SVG em contornos; o consumidor deve desenhar com dimensões adequadas. Não oferece PDF/EPS, suporte 3D, editor de UI nem comandos Script Studio nesta entrega. Para offline, o consumidor deve incluir KaTeX e TTF locais conforme contrato anterior. Testes unitários e Chromium previstos; comparação visual completa ainda pendente.
+Módulos independentes de aplicativo em `assets/js/graphics/` e `assets/js/math-notation/`. `identifierLatex(name,shape,{latex})` e `createNotationRegistry`: escalar/vetor itálico, duas dimensões não unitárias ou mais negrito romano para letras latinas, associação explícita prevalece. Não inferem significado físico. Gregas minúsculas em matrizes ainda precisam de validação de fonte upright bold no KaTeX. `splitMathText`, `mathTextLatex`, `appendMathText`: plain/latex/mixed com delimitadores $...$, escape de texto; erros explícitos. `coordinateTransform`: pixel SVG, figura/eixos normalizados com origem inferior esquerda, dados cartesianos lineares/log e reversos; frame fornecido pelo consumidor. `normalizeFigureAnnotations` e `renderFigureAnnotations`: objetos permanentes com id, pontos, estilo e rotação, sem alterar a transparência do apresentador. `createFigureEditor`: seleção por id, CRUD, transações de transformação em pixels, escala/rotação, cancelamento e histórico limitado; interface DOM, hit testing e gestos de ponteiro ficam a cargo do consumidor. `resolveFigureStyle`, `seriesAppearance`, `figureSize`, `plotlyStyle`: estilos compostos em ordem, overrides validados, mm/pt/DPI, adaptador parcial Plotly. SciencePlots MIT original selecionado em assets/vendor/scienceplots, com proveniência. IEEE double, thesis, presentation, monochrome são extensões EEVL, sem certificação editorial. `exportScientificFigure`: recebe SVG confiável já desenhado no frame, compõe anotações e exporta SVG físico ou PNG via exportador compartilhado. Não realiza relayout automático, nem converte texto comum já existente no SVG em contornos; o consumidor deve desenhar com dimensões adequadas. Não oferece PDF/EPS, suporte 3D, editor de UI nem comandos EEVL Scripts nesta entrega. Para offline, o consumidor deve incluir KaTeX e TTF locais conforme contrato anterior. Testes unitários e Chromium previstos; comparação visual completa ainda pendente.
+# Equações dos laboratórios de transistores
+
+`assets/js/circuits/transistor-lab-model.js` fornece `bjtLabEval(vbe, vbc, options)`
+e `fetLabEval(vgs, vds, options)`, com tensões em V, correntes em A e temperatura
+em °C. O parâmetro `k` do FET é expresso em A/V². A avaliação retorna correntes e
+derivadas analíticas; a corrente do emissor do BJT segue a convenção de entrada no
+terminal. O modelo FET do laboratório retorna corrente zero para tensão dreno-fonte
+negativa no referencial do canal. As equações reproduzem os limites e aproximações
+dos laboratórios, não um modelo SPICE geral. Estas funções ainda não estão conectadas
+ao código original dos laboratórios. Os modelos BJT e FET estão integrados ao
+ponto de operação, varredura CC, AC e transiente como `EEVLLAB=1` no cartão
+`.model`. AC lineariza as equações e o transiente não inclui armazenamento de carga.
+Essa extensão não é SPICE padrão. O editor ainda não transfere parâmetros aos
+laboratórios.
+# Guias de área de figura do Canvas
+
+`assets/js/editor/view/figure-guide-geometry.js` expõe `FIGURE_PRESETS`, `UNITS_PER_MM`, `figureBox` e `rulerStep` para guias de publicação; a escala é de 96 unidades por polegada, com dimensões de 1 a 2000 mm na interface. `mountFigureGuide({view, getLang, getName, onError})` em `assets/js/editor/view/figure-guide.js` monta uma sobreposição removível com múltiplas áreas; a vista oferece `svg`, `getViewBox()`, `setViewBox()` e `addContextMenuProvider()`. `getGridSize()` é opcional e define o encaixe da origem (padrão: 10 unidades). O provedor recebe tipo do alvo, ponto em coordenadas do Canvas e seleção, e retorna itens com ação, estado marcado ou submenu; o registro retorna uma função para removê-lo. A montagem das guias retorna `refreshLabels()` e `destroy()`. A sobreposição não integra o documento ou o arquivo exportado. `exportCanvas(view, {area:{x,y,w,h}, format, dpi, name, onClipped})` recorta e apara o conteúdo visível da área e chama `onClipped` após salvar quando detecta conteúdo atravessando a borda; SVG registra dimensões em mm e PNG usa DPI para pixels e metadados. O recorte e a detecção de corte são estimados por amostragem transparente limitada; dimensões e limites estão descritos em [VISUAL-EDITOR.md](VISUAL-EDITOR.md).
+
+`mountFigureGuide` também oferece `capture()` e `restore(snapshot)` para guardar as guias por aba, sem incluí-las no documento. `createDocTabs` aceita `captureAux`/`restoreAux`, mantém o handle de arquivo por aba e oferece `duplicate()` com cópia independente e sem handle. `saveCanvasProject` usa `saveProject` com seletor de arquivos quando disponível e download como alternativa; uma revisão impede marcar como salvas alterações feitas durante a gravação.
+
+`insertCanvasImage(view, file, lang, options)` valida e decodifica uma imagem local antes de chamar `view.addImage`. O canvas compartilhado usa o evento `paste` para priorizar imagens da área de transferência e preserva a colagem interna de componentes e a edição de campos de texto. A inserção é descartada se a aba de origem deixar de ser a ativa antes do término da leitura.
+
+`createDocTabs` oferece `move(id, delta)`, `closeOthers(id)` e `setTabActions(...)` para o menu contextual compartilhado; as ações de arquivo são fornecidas pelo aplicativo hospedeiro. O fechamento múltiplo aguarda a decisão de cada aba modificada e para em caso de cancelamento ou falha no salvamento.
+
+`simulation-types.js` fornece `formatSimulationSummary(state)` e `mountSimulationSummary(play, {root, read})` para apresentar o resumo da análise com dados fornecidos pelo aplicativo; a unidade de uma varredura genérica só é mostrada quando o hospedeiro a conhece.
+
+O domínio analógico distingue `parseEngineeringNumber`/`formatEngineeringNumber` para a interface (`M` mega, `m` mili, `u`/`μ` micro) de `parseSpiceNumber`/`formatSpiceNumber` para arquivos SPICE (`M` e `m` mili, `meg` mega). `formatEngineeringQuantity` apenas apresenta o número e a unidade separados; não converte valores nem substitui o analisador de netlist.
+
+O componente também mantém os controles de nova aba e de lista fora da faixa rolável. A lista aparece apenas quando as abas não cabem e identifica a aba ativa e as modificadas; ao selecionar uma aba, a faixa a coloca à vista. O cálculo é atualizado quando a barra muda de tamanho.
+
+`parseEngineeringQuantity` interpreta um escalar com prefixo SI e unidade esperada opcionais, como `1 MHz` ou `0.1 s`; unidades incompatíveis são rejeitadas. Essa função não interpreta netlists SPICE.

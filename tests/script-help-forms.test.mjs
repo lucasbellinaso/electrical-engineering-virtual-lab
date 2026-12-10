@@ -1,4 +1,4 @@
-// Ajuda do Script Studio: confere assets/js/script/runtime/help-forms.js contra o Function Registry.
+// Ajuda do EEVL Scripts: confere assets/js/script/runtime/help-forms.js contra o Function Registry.
 // Toda função registrada precisa de formas de uso. Função acrescentada ao registro DEPOIS deste arquivo faz
 // o primeiro teste falhar até ganhar formas em help-forms.js: é proposital (a ajuda não pode ficar defasada).
 import test from 'node:test';
@@ -87,7 +87,7 @@ test('nenhuma forma cita função inexistente', () => {
   }
 });
 
-test('toda forma é analisada sem erro pelo parser do Script Studio', () => {
+test('toda forma é analisada sem erro pelo parser do EEVL Scripts', () => {
   for (const f of allForms()) {
     const r = parse(f.call);
     assert.deepEqual(r.errors, [], `${f.name}: ${f.call}: ${JSON.stringify(r.errors)}`);

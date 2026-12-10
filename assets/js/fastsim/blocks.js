@@ -1,0 +1,1257 @@
+/**
+ * Blocos de sinal do simulador rápido (docs/FAST-SIM.md, seção 4). Sinais são `Float64Array` de largura (width) >= 1;
+ * escalares são largura 1, bool/int são números. Os blocos escrevem em vetores de saída pré-alocados (laço quente sem alocação).
+ *
+ * Contrato de cada tipo `BLOCKS[type]`:
+ *  - `feedthrough(params) -> boolean`  a saída no passo depende das entradas do mesmo passo (usado na ordenação e no erro de laço
+ *    algébrico; blocos com estado puro, como integrator e delay, não têm);
+ *  - `widths(params, inW, ctx) -> number[]|null`  larguras das saídas dadas as larguras das entradas (`undefined` = desconhecida
+ *    ainda; devolve `null` se não der para decidir; lança Error em incompatibilidade);
+ *  - `init(params, ctx) -> state`  `ctx = {id, dt, inW, outW, scriptHost, S0}`;
+ *  - `output(state, ins, outs, c)`  chamado uma vez por passo na ordem topológica; `c = {t, k, dt, dry}` (k = índice do passo,
+ *    t = k·dt; `dry` = passada de inicialização, sem efeitos colaterais);
+ *  - `update(state, ins, c)` (opcional) avança o estado discreto com as entradas do passo (após todas as saídas);
+ *  - `sampleTime(params) -> number` (0 = a cada passo);
+ *  - `types(params, inT, ctx) -> string[]`  (opcional) dtype das saídas ('real'|'bool'|'int'|'complex') dados os das entradas (padrão: tudo 'real');
+ *    `complex: true` declara que o bloco aceita entradas complexas (senão erro de compilação); `complexPorts: [k]` = entradas que exigem
+ *    número (real/int/complexo) e rejeitam bool;
+ *  - `events(state, samples, c, emit)`  (opcional; pwm, compare) instantes de comutação dentro de [t, t+dt]: `samples = [{tau, ins}]`
+ *    (tau crescente, o primeiro em 0 com as entradas reais; os demais são extrapolações exatas por avaliação antecipada dos blocos
+ *    `pure`), chama `emit(port, elem, tau, newValue)` com o instante por interpolação linear;
+ *  - `pure: true`  saída sem estado (função só de t e das entradas), avaliável antecipadamente em t+τ; `breaks(state, t, dt) -> tau[]`
+ *    (opcional) instantes de quebra da linearidade por trecho (portadora triangular).
+ * Sinais complexos são `Float64Array` intercalados [re,im] com largura = número de elementos complexos (comprimento 2·width).
+ * Blocos amostrados (dtf, zoh, delay, script com Ts>0) agem nos passos k múltiplos de round(Ts/dt) e seguram a saída entre amostras.
+ * @module fastsim/blocks
+ */
+import { tf2ss, c2d } from '../core/control.js';
+import { interp1 } from '../core/numeric.js';
+
+/** number | number[][] | Float64Array -> Float64Array (achatado por linhas). */
+export function toVec(v) {
+  if (typeof v === 'number') return Float64Array.of(v);
+  if (typeof v === 'boolean') return Float64Array.of(v ? 1 : 0);
+  if (v instanceof Float64Array) return v;
+  if (Array.isArray(v)) {
+    const out = [];
+    for (const r of v) { if (Array.isArray(r)) out.push(...r); else out.push(r); }
+    return Float64Array.from(out);
+  }
+  throw new Error(`fastsim: valor numérico esperado, recebido ${typeof v}`);
+}
+const row = (v) => Array.from(toVec(v));
+const scalar = (v, name, id) => {
+  const a = toVec(v);
+  if (a.length !== 1) throw new Error(`fastsim: ${id}: '${name}' deve ser escalar`);
+  return a[0];
+};
+const posFinite = (v, name, id) => { if (!(v > 0) || !Number.isFinite(v)) throw new Error(`fastsim: ${id}: ${name} deve ser finito e > 0 (recebido ${v})`); return v; };
+const samples = (Ts, dt, id) => {
+  if (!(Ts > 0)) return 1;
+  const n = Math.round(Ts / dt);
+  if (n < 1 || Math.abs(n * dt - Ts) > 1e-6 * Ts + 1e-12) throw new Error(`fastsim: ${id}: Ts=${Ts} deve ser múltiplo inteiro de dt=${dt}`);
+  return n;
+};
+const bcast = (a, b, id) => {
+  if (a === b) return a;
+  if (a === 1) return b;
+  if (b === 1) return a;
+  throw new Error(`fastsim: ${id}: larguras incompatíveis (${a} e ${b})`);
+};
+const known = (w) => w.every((x) => x !== undefined);
+/** largura de saída de um bloco elemento a elemento com broadcast escalar, inferida das entradas já conhecidas (laços vetoriais):
+ *  alguma conhecida > 1 decide; todas conhecidas = 1 e alguma desconhecida -> null (pode ser vetor). */
+const bwidth = (inW, n, id) => {
+  const sl = inW.slice(0, n), k = sl.filter((x) => x !== undefined);
+  if (!k.length) return null;
+  const w = k.reduce((a, b) => bcast(a, b, id), 1);
+  return w > 1 || k.length === sl.length ? w : null;
+};
+
+/** Rank dos dtypes: bool < int < real < complex. */
+const RANK = { bool: 0, int: 1, real: 2, complex: 3 };
+export const joinType = (...ts) => ts.reduce((a, b) => (RANK[b] > RANK[a] ? b : a), 'bool');
+export const isCx = (t) => t === 'complex';
+/** Comprimento do vetor de um sinal de `w` elementos do tipo `t`. */
+export const sigLength = (w, t) => (t === 'complex' ? 2 * w : w);
+const cxAt = (u, i, sc, cx) => { const j = sc ? 0 : i; return cx ? u[2 * j] : u[j]; };
+const cyAt = (u, i, sc, cx) => (cx ? u[2 * (sc ? 0 : i) + 1] : 0);
+
+const BLOCKS = {};
+
+/* ------------------------------ fontes ------------------------------ */
+BLOCKS.constant = {
+  feedthrough: () => false, sampleTime: () => 0, pure: true,
+  widths: (p) => [toVec(p.value).length],
+  init: (p) => ({ v: toVec(p.value) }),
+  output: (s, ins, outs) => { outs[0].set(s.v); },
+};
+BLOCKS.step = {
+  feedthrough: () => false, sampleTime: () => 0, pure: true,
+  widths: (p) => [Math.max(toVec(p.before).length, toVec(p.after).length)],
+  init: (p, c) => ({ t0: scalar(p.t0, 't0', c.id), b: toVec(p.before), a: toVec(p.after) }),
+  output: (s, ins, outs, c) => {
+    const src = c.t >= s.t0 ? s.a : s.b, o = outs[0];
+    for (let i = 0; i < o.length; i++) o[i] = src[src.length === 1 ? 0 : i];
+  },
+};
+BLOCKS.sine = {
+  feedthrough: () => false, sampleTime: () => 0, pure: true,
+  widths: (p) => [Math.max(toVec(p.amp).length, toVec(p.offset ?? 0).length)],
+  init: (p, c) => ({ amp: toVec(p.amp), off: toVec(p.offset ?? 0), w: 2 * Math.PI * scalar(p.f, 'f', c.id), ph: scalar(p.phase ?? 0, 'phase', c.id) * Math.PI / 180 }),
+  output: (s, ins, outs, c) => {
+    const sn = Math.sin(s.w * c.t + s.ph), o = outs[0];
+    for (let i = 0; i < o.length; i++) o[i] = s.amp[s.amp.length === 1 ? 0 : i] * sn + s.off[s.off.length === 1 ? 0 : i];
+  },
+};
+BLOCKS.ramp = {
+  feedthrough: () => false, sampleTime: () => 0, pure: true,
+  widths: (p) => [toVec(p.slope).length],
+  init: (p, c) => ({ sl: toVec(p.slope), t0: scalar(p.t0 ?? 0, 't0', c.id) }),
+  output: (s, ins, outs, c) => {
+    const o = outs[0], d = c.t > s.t0 ? c.t - s.t0 : 0;
+    for (let i = 0; i < o.length; i++) o[i] = s.sl[s.sl.length === 1 ? 0 : i] * d;
+  },
+};
+BLOCKS.carrier = {
+  feedthrough: () => false, sampleTime: () => 0, pure: true,
+  widths: () => [1],
+  /** instantes (dentro de (0,dt) após t) em que a triangular troca de inclinação: picos e vales em fase 0 e 1/2 */
+  breaks: (s, t, dt) => {
+    const out = [], x0 = s.f * t + s.ph;
+    for (let n = Math.floor(x0 * 2) + 1, guard = 0; guard < 1e6; n++, guard++) {
+      const tau = (n / 2 - x0) / s.f;
+      if (tau >= dt * (1 - 1e-9)) break;
+      if (tau > dt * 1e-9) out.push(tau);
+    }
+    return out;
+  },
+  init: (p, c) => ({ f: posFinite(scalar(p.f, 'f', c.id), 'f', c.id), lo: scalar(p.min ?? -1, 'min', c.id), hi: scalar(p.max ?? 1, 'max', c.id), ph: scalar(p.phase ?? 0, 'phase', c.id) / 360 }),
+  output: (s, ins, outs, c) => {
+    let x = s.f * c.t + s.ph; x -= Math.floor(x);
+    outs[0][0] = s.lo + (s.hi - s.lo) * (x < 0.5 ? 2 * x : 2 - 2 * x);
+  },
+};
+
+/* ------------------------------ matemática ------------------------------ */
+BLOCKS.gain = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true,
+  widths: (p, inW, c) => {
+    if (typeof p.K === 'number' || !Array.isArray(p.K) || (p.K.length === 1 && p.K[0].length === 1)) return inW[0] === undefined ? null : [inW[0]];
+    const rows = p.K.length, cols = p.K[0].length;
+    if (inW[0] !== undefined && inW[0] !== cols) throw new Error(`fastsim: ${c.id}: ganho matricial ${rows}x${cols} exige entrada de largura ${cols} (recebeu ${inW[0]})`);
+    return [rows];
+  },
+  types: (p, inT) => [isCx(inT[0]) ? 'complex' : 'real'],
+  complex: true,
+  init: (p, c) => {
+    const cx = isCx(c.inT?.[0]);
+    if (typeof p.K === 'number') return { k: p.K, m: null, cx };
+    if (p.K.length === 1 && p.K[0].length === 1) return { k: p.K[0][0], m: null, cx };
+    const rows = p.K.length, cols = p.K[0].length, m = new Float64Array(rows * cols);
+    p.K.forEach((r, i) => r.forEach((x, j) => { m[i * cols + j] = x; }));
+    return { k: 1, m, rows, cols, cx };
+  },
+  output: (s, ins, outs) => {
+    const u = ins[0], y = outs[0];
+    if (!s.m) { for (let i = 0; i < y.length; i++) y[i] = s.k * u[i]; return; }   // complexo: re e im intercalados, mesma conta
+    if (s.cx) {
+      for (let i = 0; i < s.rows; i++) {
+        let a = 0, b = 0;
+        for (let j = 0; j < s.cols; j++) { const g = s.m[i * s.cols + j]; a += g * u[2 * j]; b += g * u[2 * j + 1]; }
+        y[2 * i] = a; y[2 * i + 1] = b;
+      }
+      return;
+    }
+    for (let i = 0; i < s.rows; i++) { let a = 0; for (let j = 0; j < s.cols; j++) a += s.m[i * s.cols + j] * u[j]; y[i] = a; }
+  },
+};
+BLOCKS.sum = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true,
+  widths: (p, inW, c) => {
+    const signs = String(p.signs ?? '++');
+    if (!/^[+-]+$/.test(signs)) throw new Error(`fastsim: ${c.id}: signs inválido '${signs}'`);
+    if (p.over === 'elements') {   // vector sum: one input, y = ± the sum of its elements (scalar)
+      if (signs.length !== 1) throw new Error(`fastsim: ${c.id}: soma dos elementos (over=elements) exige um único sinal em signs`);
+      return inW[0] === undefined ? null : [1];
+    }
+    const w = bwidth(inW.slice(0, signs.length), signs.length, c.id);
+    return w === null ? null : [w];
+  },
+  types: (p, inT) => { const n = String(p.signs ?? '++').length, t = inT.slice(0, n); return [t.some(isCx) ? 'complex' : t.every((x) => x === 'int' || x === 'bool') ? 'int' : 'real']; },
+  complex: true,
+  init: (p, c) => {
+    const sg = Float64Array.from([...String(p.signs ?? '++')].map((ch) => (ch === '-' ? -1 : 1)));
+    return { sg, cxIn: sg.map((_, k) => isCx(c.inT?.[k])), cxOut: isCx(c.outT?.[0]), sc: sg.map((_, k) => c.inW[k] === 1), elems: p.over === 'elements' };
+  },
+  output: (s, ins, outs) => {
+    const y = outs[0];
+    if (s.elems) {
+      const u = ins[0], g = s.sg[0];
+      if (s.cxOut) { let a = 0, b = 0; for (let i = 0; i < u.length; i += 2) { a += u[i]; b += u[i + 1]; } y[0] = g * a; y[1] = g * b; }
+      else { let a = 0; for (let i = 0; i < u.length; i++) a += u[i]; y[0] = g * a; }
+      return;
+    }
+    if (s.cxOut) {
+      y.fill(0);
+      const w = y.length / 2;
+      for (let k = 0; k < s.sg.length; k++) {
+        const u = ins[k], g = s.sg[k], sc = s.sc[k], cx = s.cxIn[k];
+        for (let i = 0; i < w; i++) { y[2 * i] += g * cxAt(u, i, sc, cx); y[2 * i + 1] += g * cyAt(u, i, sc, cx); }
+      }
+      return;
+    }
+    for (let i = 0; i < y.length; i++) y[i] = 0;
+    for (let k = 0; k < s.sg.length; k++) {
+      const u = ins[k], g = s.sg[k], sc = u.length === 1;
+      for (let i = 0; i < y.length; i++) y[i] += g * u[sc ? 0 : i];
+    }
+  },
+};
+/** product: y = u1·u2·...·un (n = params.n, padrão 2), elemento a elemento com broadcast escalar; complexos multiplicam como números complexos. */
+const prodN = (p) => { const n = Number(p.n ?? 2); if (!Number.isInteger(n) || n < 1) throw new Error(`fastsim: product: n inválido '${p.n}'`); return n; };
+BLOCKS.product = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true,
+  widths: (p, inW, c) => { const w = bwidth(inW, prodN(p), c.id); return w === null ? null : [w]; },
+  types: (p, inT) => { const t = inT.slice(0, prodN(p)); return [t.some(isCx) ? 'complex' : t.every((x) => x === 'int' || x === 'bool') ? 'int' : 'real']; },
+  complex: true,
+  init: (p, c) => { const n = prodN(p); return { n, cx: Array.from({ length: n }, (_, k) => isCx(c.inT?.[k])), co: isCx(c.outT?.[0]), sc: Array.from({ length: n }, (_, k) => c.inW[k] === 1) }; },
+  output: (s, ins, outs) => {
+    const y = outs[0], n = s.n;
+    if (s.co) {
+      const w = y.length / 2;
+      for (let i = 0; i < w; i++) {
+        let re = cxAt(ins[0], i, s.sc[0], s.cx[0]), im = cyAt(ins[0], i, s.sc[0], s.cx[0]);
+        for (let k = 1; k < n; k++) {
+          const br = cxAt(ins[k], i, s.sc[k], s.cx[k]), bi = cyAt(ins[k], i, s.sc[k], s.cx[k]);
+          const r = re * br - im * bi; im = re * bi + im * br; re = r;
+        }
+        y[2 * i] = re; y[2 * i + 1] = im;
+      }
+      return;
+    }
+    for (let i = 0; i < y.length; i++) {
+      let v = ins[0][s.sc[0] ? 0 : i];
+      for (let k = 1; k < n; k++) v *= ins[k][s.sc[k] ? 0 : i];
+      y[i] = v;
+    }
+  },
+};
+/** Parâmetro por elemento: escalar (broadcast) ou vetor com a largura `w` do sinal; erro caso contrário. */
+function perElem(v, w, name, id, dflt) {
+  const a = toVec(v ?? dflt);
+  if (a.length !== 1 && a.length !== w) throw new Error(`fastsim: ${id}: '${name}' deve ser escalar ou ter ${w} elementos (largura do sinal), recebeu ${a.length}`);
+  for (let i = 0; i < a.length; i++) if (Number.isNaN(a[i])) throw new Error(`fastsim: ${id}: '${name}' é NaN`);
+  return a;
+}
+const at = (a, i) => a[a.length === 1 ? 0 : i];
+/** Limita o módulo de z = (re, im) a [lo, hi] preservando o ângulo (lo <= 0: sem limite inferior; z = 0 com lo > 0 vira lo + 0j). Escreve em y[2e], y[2e+1]. */
+function limitMag(re, im, lo, hi, y, e) {
+  const m = Math.hypot(re, im);
+  if (m > hi) { const k = hi / m; y[2 * e] = re * k; y[2 * e + 1] = im * k; }
+  else if (lo > 0 && m < lo) { if (m > 0) { const k = lo / m; y[2 * e] = re * k; y[2 * e + 1] = im * k; } else { y[2 * e] = lo; y[2 * e + 1] = 0; } }
+  else { y[2 * e] = re; y[2 * e + 1] = im; }
+}
+/**
+ * saturation: y = min(max(u, lower), upper) por elemento; `lower`/`upper` escalares ou vetores da largura do sinal; exige lower < upper (erro ao iniciar a simulação).
+ * Entrada complexa: limita o módulo, |y| = min(max(|u|, lower), upper) com o ângulo preservado (`lower <= 0` = sem limite inferior).
+ */
+BLOCKS.saturation = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true,
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  types: (p, inT) => [isCx(inT[0]) ? 'complex' : 'real'],
+  complex: true,
+  init: (p, c) => {
+    const w = c.inW?.[0] ?? 1, lo = perElem(p.lower, w, 'lower', c.id, -Infinity), hi = perElem(p.upper, w, 'upper', c.id, Infinity);
+    for (let i = 0; i < w; i++) if (!(at(lo, i) < at(hi, i))) throw new Error(`fastsim: ${c.id}: saturação exige lower < upper (elemento ${i + 1}: ${at(lo, i)} >= ${at(hi, i)})`);
+    return { lo, hi, cx: isCx(c.inT?.[0]) };
+  },
+  output: (s, ins, outs) => {
+    const u = ins[0], y = outs[0];
+    if (s.cx) {
+      for (let e = 0; e < y.length / 2; e++) limitMag(u[2 * e], u[2 * e + 1], s.lo[s.lo.length === 1 ? 0 : e], s.hi[s.hi.length === 1 ? 0 : e], y, e);
+      return;
+    }
+    for (let i = 0; i < y.length; i++) {
+      const lo = s.lo[s.lo.length === 1 ? 0 : i], hi = s.hi[s.hi.length === 1 ? 0 : i];
+      y[i] = u[i] < lo ? lo : u[i] > hi ? hi : u[i];
+    }
+  },
+};
+/** dynamic_saturation: limites por sinal, entradas `u`, `up`, `lo`; y = min(max(u, lo), up) (se lo > up, vale up). Larguras por broadcast. */
+BLOCKS.dynamic_saturation = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true,
+  widths: (p, inW, c) => { const w = bwidth(inW, 3, c.id); return w === null ? null : [w]; },
+  init: (p, c) => ({ sc: c.inW.map((w) => w === 1) }),
+  output: (s, ins, outs) => {
+    const u = ins[0], up = ins[1], lo = ins[2], y = outs[0];
+    for (let i = 0; i < y.length; i++) {
+      const v = u[s.sc[0] ? 0 : i], l = lo[s.sc[2] ? 0 : i], h = up[s.sc[1] ? 0 : i];
+      y[i] = Math.min(Math.max(v, l), h);
+    }
+  },
+};
+/** deadzone: y = 0 em [start, end]; u − end acima; u − start abaixo. Exige start <= end. */
+BLOCKS.deadzone = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true,
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  init: (p, c) => {
+    const w = c.inW?.[0] ?? 1, a = perElem(p.start, w, 'start', c.id, 0), b = perElem(p.end, w, 'end', c.id, 0);
+    for (let i = 0; i < w; i++) if (!(at(a, i) <= at(b, i))) throw new Error(`fastsim: ${c.id}: zona morta exige start <= end (elemento ${i + 1}: ${at(a, i)} > ${at(b, i)})`);
+    return { a, b };
+  },
+  output: (s, ins, outs) => {
+    const u = ins[0], y = outs[0];
+    for (let i = 0; i < y.length; i++) { const a = at(s.a, i), b = at(s.b, i); y[i] = u[i] > b ? u[i] - b : u[i] < a ? u[i] - a : 0; }
+  },
+};
+/**
+ * rate_limiter: variação por passo limitada a [falling·dt, rising·dt] (por elemento): y_k = y_{k-1} + clamp(u_k − y_{k-1}, falling·dt, rising·dt);
+ * y_0 = y0 (saída inicial, sem limitar). `falling` é a taxa de descida (negativa, como no Simulink; um valor positivo vale como −|falling|).
+ */
+BLOCKS.rate_limiter = {
+  feedthrough: () => true, sampleTime: () => 0,
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  defaultWidth: 1,
+  init: (p, c) => {
+    const w = c.outW[0], rise = perElem(p.rising, w, 'rising', c.id, Infinity), fall = perElem(p.falling, w, 'falling', c.id, -Infinity), y0 = perElem(p.y0, w, 'y0', c.id, 0);
+    for (let i = 0; i < w; i++) if (!(at(rise, i) >= 0)) throw new Error(`fastsim: ${c.id}: rising deve ser >= 0`);
+    const s = { rise, fall, dt: c.dt, prev: new Float64Array(w), cur: new Float64Array(w) };
+    for (let i = 0; i < w; i++) s.prev[i] = at(y0, i);
+    return s;
+  },
+  output: (s, ins, outs, c) => {
+    const u = ins[0], y = outs[0];
+    for (let i = 0; i < y.length; i++) {
+      if (c.k === 0) { y[i] = s.prev[i]; s.cur[i] = y[i]; continue; }
+      const d = u[u.length === 1 ? 0 : i] - s.prev[i], up = at(s.rise, i) * s.dt, dn = -Math.abs(at(s.fall, i)) * s.dt;
+      y[i] = s.prev[i] + (d > up ? up : d < dn ? dn : d);
+      s.cur[i] = y[i];
+    }
+  },
+  update: (s) => { s.prev.set(s.cur); },
+};
+/** relay: histerese; liga (y = yon) quando u >= on, desliga (y = yoff) quando u <= off, mantém entre os limiares; exige off <= on. `y0` = saída inicial. */
+BLOCKS.relay = {
+  feedthrough: () => true, sampleTime: () => 0,
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  defaultWidth: 1,
+  init: (p, c) => {
+    const w = c.outW[0], on = perElem(p.on, w, 'on', c.id, 0.5), off = perElem(p.off, w, 'off', c.id, -0.5), yon = perElem(p.yon, w, 'yon', c.id, 1), yoff = perElem(p.yoff, w, 'yoff', c.id, 0), y0 = perElem(p.y0, w, 'y0', c.id, 0);
+    const st = new Uint8Array(w);
+    for (let i = 0; i < w; i++) {
+      if (!(at(off, i) <= at(on, i))) throw new Error(`fastsim: ${c.id}: relé exige off <= on (elemento ${i + 1}: ${at(off, i)} > ${at(on, i)})`);
+      st[i] = Math.abs(at(y0, i) - at(yon, i)) < Math.abs(at(y0, i) - at(yoff, i)) ? 1 : 0;
+    }
+    return { on, off, yon, yoff, st, nx: new Uint8Array(w), first: true };
+  },
+  output: (s, ins, outs, c) => {
+    const u = ins[0], y = outs[0];
+    for (let i = 0; i < y.length; i++) {
+      const v = u[u.length === 1 ? 0 : i];
+      let on = s.st[i];
+      if (v >= at(s.on, i)) on = 1; else if (v <= at(s.off, i)) on = 0;
+      s.nx[i] = on; y[i] = on ? at(s.yon, i) : at(s.yoff, i);
+    }
+  },
+  update: (s) => { s.st.set(s.nx); },
+};
+/** backlash (folga): largura `width` da banda morta; a saída só se move quando a entrada vence a folga: y = u − w/2 se u > y + w/2; y = u + w/2 se u < y − w/2; senão mantém. */
+BLOCKS.backlash = {
+  feedthrough: () => true, sampleTime: () => 0,
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  defaultWidth: 1,
+  init: (p, c) => {
+    const w = c.outW[0], width = perElem(p.width, w, 'width', c.id, 0), y0 = perElem(p.y0, w, 'y0', c.id, 0);
+    for (let i = 0; i < w; i++) if (!(at(width, i) >= 0)) throw new Error(`fastsim: ${c.id}: width deve ser >= 0`);
+    const s = { width, prev: new Float64Array(w), cur: new Float64Array(w) };
+    for (let i = 0; i < w; i++) s.prev[i] = at(y0, i);
+    return s;
+  },
+  output: (s, ins, outs) => {
+    const u = ins[0], y = outs[0];
+    for (let i = 0; i < y.length; i++) {
+      const v = u[u.length === 1 ? 0 : i], h = at(s.width, i) / 2, p = s.prev[i];
+      y[i] = v > p + h ? v - h : v < p - h ? v + h : p;
+      s.cur[i] = y[i];
+    }
+  },
+  update: (s) => { s.prev.set(s.cur); },
+};
+/** quantizer: y = q·round(u/q); com `dtype: 'int'` a saída é o nível inteiro round(u/q) (dtype int). */
+BLOCKS.quantizer = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true,
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  types: (p) => [p.dtype === 'int' ? 'int' : 'real'],
+  init: (p, c) => ({ q: scalar(p.q, 'q', c.id), lv: p.dtype === 'int' }),
+  output: (s, ins, outs) => {
+    const u = ins[0], y = outs[0];
+    if (s.lv) { for (let i = 0; i < y.length; i++) y[i] = s.q > 0 ? Math.round(u[i] / s.q) : Math.round(u[i]); return; }
+    for (let i = 0; i < y.length; i++) y[i] = s.q > 0 ? s.q * Math.round(u[i] / s.q) : u[i];
+  },
+};
+
+/* ------------------------------ dinâmicos ------------------------------ */
+/** integrator: x[k+1] = x[k] + dt·u[k], com limites. Complexo: re e im integrados independentemente (mesma conta) e `lower`/`upper` limitam o módulo (ângulo preservado, como em `saturation`). */
+/**
+ * integrator, `method`: 'tustin' (default) = trapezoidal rule, y_k = y_{k-1} + dt/2 (u_{k-1} + u_k), with a feedthrough of dt/2 (y_0 = x0);
+ * 'heun' (predictor-corrector, 2 evaluations), 'rk4' (4 evaluations) and 'rosenbrock' (ROS2, linearly implicit: n+2 evaluations and one n x n solve) advance ALL integrators that use them
+ * together over the signal loop (engine.js msStep); they have no feedthrough. 'predictive' = the same rule with the current input estimated from its variation, u_k ~ 2u_{k-1} - u_{k-2} (no feedthrough; used by the compiler for a
+ * Tustin integrator inside a feedback loop); 'euler' = forward Euler, y_k = x_k, x_{k+1} = x_k + dt u_k, no feedthrough.
+ * Complex signals always use Euler (the limits act on the modulus).
+ */
+/** Integration rules of the `integrator` block / `simulation.integration` setting (docs/FAST-SIM.md section 14). */
+export const INTEGRATION_METHODS = Object.freeze(['tustin', 'euler', 'predictive', 'heun', 'rk4', 'rosenbrock']);
+export const MULTISTAGE = Object.freeze(['heun', 'rk4', 'rosenbrock']);
+BLOCKS.integrator = {
+  method: (p) => { const m = String(p.method ?? 'tustin').toLowerCase(); return INTEGRATION_METHODS.includes(m) ? m : 'tustin'; },
+  feedthrough: (p) => BLOCKS.integrator.method(p) === 'tustin', sampleTime: () => 0, extrap: true,
+  widths: (p, inW) => { const n = toVec(p.x0 ?? 0).length; return n > 1 ? [n] : inW[0] === undefined ? null : [inW[0]]; },
+  defaultWidth: 1,
+  types: (p, inT) => [isCx(inT[0]) ? 'complex' : 'real'],
+  complex: true,
+  init: (p, c) => {
+    const w = c.outW[0], cx = isCx(c.outT?.[0]), x0 = toVec(p.x0 ?? 0), lo = toVec(p.lower ?? -Infinity), hi = toVec(p.upper ?? Infinity);
+    const m = BLOCKS.integrator.method(p), ms = !cx && MULTISTAGE.includes(m) ? m : null;   // multi-stage rules are advanced by the engine (engine.js, msStep)
+    if (cx && MULTISTAGE.includes(m)) c.warn?.(`${c.id}: o método ${m} não vale para sinais complexos; usando Euler`);
+    const s = { ms, x: new Float64Array(sigLength(w, c.outT?.[0])), y: null, x0: null, lo, hi, dt: c.dt, cx, w, tustin: !cx && m === 'tustin', pred: !cx && m === 'predictive', u1: null, u2: null };
+    for (let i = 0; i < w; i++) s.x[cx ? 2 * i : i] = x0[x0.length === 1 ? 0 : i];
+    if (s.tustin || s.pred) { s.x0 = Float64Array.from(s.x); s.y = new Float64Array(s.x.length); s.u1 = new Float64Array(s.x.length); s.u2 = new Float64Array(s.x.length); }
+    return s;
+  },
+  output: (s, ins, outs, c) => {
+    if (!s.tustin && !s.pred) { outs[0].set(s.x); return; }   // euler and multi-stage: the output is the state
+    const u = ins[0], y = s.y, h = s.dt / 2;
+    for (let i = 0; i < y.length; i++) {
+      let v = c.k === 0 ? s.x0[i] : s.pred ? s.x[i] + h * (s.u1[i] + (c.k === 1 ? s.u1[i] : 2 * s.u1[i] - s.u2[i])) : s.x[i] + h * u[u.length === 1 ? 0 : i];
+      const lo = s.lo[s.lo.length === 1 ? 0 : i], hi = s.hi[s.hi.length === 1 ? 0 : i];
+      if (v < lo) v = lo; else if (v > hi) v = hi;
+      y[i] = v;
+    }
+    outs[0].set(y);
+  },
+  update: (s, ins, c) => {
+    const u = ins[0], x = s.x;
+    if (s.ms) return;   // advanced by the engine
+    if (s.pred) { if (!c?.dry) for (let i = 0; i < x.length; i++) { x[i] = s.y[i]; s.u2[i] = s.u1[i]; s.u1[i] = u[u.length === 1 ? 0 : i]; } return; }
+    if (s.tustin) { const h = s.dt / 2; for (let i = 0; i < x.length; i++) x[i] = s.y[i] + h * u[u.length === 1 ? 0 : i]; return; }
+    if (s.cx) {
+      const sc = u.length === 2;
+      for (let e = 0; e < s.w; e++) {
+        const j = sc ? 0 : 2 * e;
+        const lo = s.lo[s.lo.length === 1 ? 0 : e], hi = s.hi[s.hi.length === 1 ? 0 : e];
+        limitMag(x[2 * e] + s.dt * u[j], x[2 * e + 1] + s.dt * u[j + 1], lo, hi, x, e);
+      }
+      return;
+    }
+    for (let i = 0; i < x.length; i++) {
+      let v = x[i] + s.dt * u[u.length === 1 ? 0 : i];
+      const lo = s.lo[s.lo.length === 1 ? 0 : i], hi = s.hi[s.hi.length === 1 ? 0 : i];
+      if (v < lo) v = lo; else if (v > hi) v = hi;
+      x[i] = v;
+    }
+  },
+};
+/** tf: FT contínua discretizada exatamente (ZOH). Complexo: coeficientes reais ⇒ H(a + jb) = H(a) + jH(b); re e im são canais reais independentes (largura 2w). */
+BLOCKS.tf = {
+  feedthrough: (p) => { const s = tf2ss(row(p.num), row(p.den)); return s.D !== 0; },
+  sampleTime: () => 0, extrap: true,
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  defaultWidth: 1,
+  types: (p, inT) => [isCx(inT[0]) ? 'complex' : 'real'],
+  complex: true,
+  init: (p, c) => {
+    const { A, B, C, D, n } = tf2ss(row(p.num), row(p.den));
+    const w = sigLength(c.inW[0], c.inT?.[0]);
+    const s = { n, w, D, x: new Float64Array(n * w), xn: new Float64Array(n * w), C: Float64Array.from(C[0] ?? []), Ad: null, Bd: null };
+    if (n) {
+      const d = c2d(A, B, c.dt);
+      s.Ad = new Float64Array(n * n); s.Bd = new Float64Array(n);
+      for (let i = 0; i < n; i++) { s.Bd[i] = d.Bd[i][0]; for (let j = 0; j < n; j++) s.Ad[i * n + j] = d.Ad[i][j]; }
+    }
+    return s;
+  },
+  output: (s, ins, outs) => {
+    const u = ins[0], y = outs[0], n = s.n;
+    for (let e = 0; e < s.w; e++) {
+      let a = s.D * u[e];
+      for (let i = 0; i < n; i++) a += s.C[i] * s.x[e * n + i];
+      y[e] = a;
+    }
+  },
+  update: (s, ins) => {
+    const u = ins[0], n = s.n;
+    for (let e = 0; e < s.w; e++) {
+      for (let i = 0; i < n; i++) {
+        let a = s.Bd[i] * u[e];
+        for (let j = 0; j < n; j++) a += s.Ad[i * n + j] * s.x[e * n + j];
+        s.xn[e * n + i] = a;
+      }
+    }
+    s.x.set(s.xn);
+  },
+};
+BLOCKS.dtf = {
+  feedthrough: (p) => {
+    const b = row(p.num); let a = row(p.den);
+    while (a.length > 1 && a[0] === 0) a = a.slice(1);
+    return b.length >= a.length && b[b.length - a.length] !== 0 ? true : (b.length > a.length);
+  },
+  sampleTime: (p) => Number(p.Ts),
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  defaultWidth: 1,
+  types: (p, inT) => [isCx(inT[0]) ? 'complex' : 'real'],
+  complex: true,   // coeficientes reais: re e im são canais reais independentes (largura 2w)
+  init: (p, c) => {
+    let b = row(p.num), a = row(p.den);
+    while (a.length > 1 && a[0] === 0) a = a.slice(1);
+    if (!(a[0] !== 0)) throw new Error(`fastsim: ${c.id}: den inválido`);
+    if (b.length > a.length) throw new Error(`fastsim: ${c.id}: função de transferência discreta imprópria`);
+    const n = a.length - 1, a0 = a[0];
+    const bb = new Float64Array(n + 1), aa = new Float64Array(n + 1);
+    for (let i = 0; i <= n; i++) aa[i] = a[i] / a0;
+    for (let i = 0; i < b.length; i++) bb[n + 1 - b.length + i] = b[i] / a0;
+    const w = sigLength(c.inW[0], c.inT?.[0]);
+    return { n, w, b: bb, a: aa, z: new Float64Array(n * w), hold: new Float64Array(w), step: samples(Number(p.Ts), c.dt, c.id) };
+  },
+  // forma transposta II: y = b0 u + z0; z_i = b_{i+1} u + z_{i+1} - a_{i+1} y
+  output: (s, ins, outs, c) => {
+    const y = outs[0];
+    if (c.k % s.step === 0) {
+      const u = ins[0];
+      for (let e = 0; e < s.w; e++) s.hold[e] = s.b[0] * u[e] + (s.n ? s.z[e * s.n] : 0);
+    }
+    y.set(s.hold);
+  },
+  update: (s, ins, c) => {
+    if (c.k % s.step !== 0 || !s.n) return;
+    const u = ins[0], n = s.n;
+    for (let e = 0; e < s.w; e++) {
+      const y = s.hold[e], z = e * n;
+      for (let i = 0; i < n; i++) s.z[z + i] = s.b[i + 1] * u[e] + (i + 1 < n ? s.z[z + i + 1] : 0) - s.a[i + 1] * y;
+    }
+  },
+};
+/* ------------------------------ espaço de estados (ss, dss) ------------------------------ */
+/** Valor de parâmetro -> matriz r×c achatada por linhas. Escalar = 1×1; vetor 1D = linha; `[]`/vazio = 0×0. */
+function toMat(v, name, id) {
+  if (typeof v === 'number' || typeof v === 'boolean') return { r: 1, c: 1, a: Float64Array.of(Number(v)) };
+  if (v instanceof Float64Array) return { r: 1, c: v.length, a: v };
+  if (Array.isArray(v)) {
+    if (!v.length) return { r: 0, c: 0, a: new Float64Array(0) };
+    if (!Array.isArray(v[0])) return { r: 1, c: v.length, a: Float64Array.from(v) };
+    const c = v[0].length;
+    if (v.some((q) => !Array.isArray(q) || q.length !== c)) throw new Error(`fastsim: ${id}: '${name}' não é uma matriz retangular`);
+    return { r: v.length, c, a: Float64Array.from(v.flat()) };
+  }
+  throw new Error(`fastsim: ${id}: '${name}' deve ser uma matriz numérica`);
+}
+/** Valida e normaliza A,B,C,D,x0. D escalar 0 ou vazio = zeros(p×m); escalar não nulo só se p = m = 1; x0 escalar é replicado.
+ *  Escalar B/C/A é sempre 1×1 (sem expansão: ambígua com n, m, p); `m` = largura da entrada quando já conhecida. */
+function ssParams(p, id, m0) {
+  const A = toMat(p.A, 'A', id), B = toMat(p.B, 'B', id), C = toMat(p.C, 'C', id);
+  const n = A.r;
+  if (!n || A.c !== n) throw new Error(`fastsim: ${id}: A deve ser quadrada n×n (recebido ${A.r}×${A.c})`);
+  if (B.r !== n) throw new Error(`fastsim: ${id}: B deve ter n=${n} linhas (recebido ${B.r}×${B.c})`);
+  if (C.c !== n) throw new Error(`fastsim: ${id}: C deve ter n=${n} colunas (recebido ${C.r}×${C.c})`);
+  const m = B.c, q = C.r;
+  if (m0 !== undefined && m0 !== m) throw new Error(`fastsim: ${id}: B tem ${m} colunas mas a entrada tem largura ${m0}`);
+  let D = p.D === undefined ? { r: 0, c: 0, a: new Float64Array(0) } : toMat(p.D, 'D', id);
+  if (!D.r || (D.r === 1 && D.c === 1 && D.a[0] === 0 && (q !== 1 || m !== 1))) D = { r: q, c: m, a: new Float64Array(q * m) };
+  if (D.r !== q || D.c !== m) throw new Error(`fastsim: ${id}: D deve ser p×m = ${q}×${m} (recebido ${D.r}×${D.c}); escalar só vale 0 (zeros) ou com p = m = 1`);
+  const x0 = p.x0 === undefined ? new Float64Array(n) : toVec(p.x0);
+  let X0;
+  if (x0.length === n) X0 = x0; else if (x0.length === 1) X0 = new Float64Array(n).fill(x0[0]);
+  else throw new Error(`fastsim: ${id}: x0 deve ter n=${n} elementos (ou ser escalar), recebido ${x0.length}`);
+  for (const [nm, M] of [['A', A], ['B', B], ['C', C], ['D', D], ['x0', { a: X0 }]]) if (M.a.some((x) => !Number.isFinite(x))) throw new Error(`fastsim: ${id}: ${nm} contém valor não finito`);
+  return { n, m, p: q, A, B, C, D, x0: X0 };
+}
+const hasFeed = (p, id) => { try { return ssParams(p, id ?? 'ss').D.a.some((x) => x !== 0); } catch { return false; } };
+const rowsOf = (M) => Array.from({ length: M.r }, (_, i) => Array.from(M.a.subarray(i * M.c, (i + 1) * M.c)));
+/** Estado compartilhado de ss/dss. Sinais complexos: canais re (e=0) e im (e=1) independentes; estado x[e·n + i]. */
+function ssState(p, c, Ad, Bd) {
+  const P = ssParams(p, c.id, c.inW[0]);
+  const ch = isCx(c.inT?.[0]) ? 2 : 1, n = P.n;
+  const s = { n, m: P.m, q: P.p, ch, Ad, Bd, C: P.C.a, D: P.D.a, x: new Float64Array(ch * n), xn: new Float64Array(ch * n), P };
+  return s;
+}
+/** y = C x + D u para o canal e (u/y intercalados em complexo). */
+function ssOut(s, u, y) {
+  const { n, m, q, ch } = s;
+  for (let e = 0; e < ch; e++) {
+    for (let i = 0; i < q; i++) {
+      let a = 0;
+      for (let j = 0; j < n; j++) a += s.C[i * n + j] * s.x[e * n + j];
+      for (let j = 0; j < m; j++) a += s.D[i * m + j] * u[ch * j + e];
+      y[ch * i + e] = a;
+    }
+  }
+}
+/** x⁺ = Ad x + Bd u por canal. */
+function ssNext(s, u) {
+  const { n, m, ch, Ad, Bd, x, xn } = s;
+  for (let e = 0; e < ch; e++) {
+    for (let i = 0; i < n; i++) {
+      let a = 0;
+      for (let j = 0; j < n; j++) a += Ad[i * n + j] * x[e * n + j];
+      for (let j = 0; j < m; j++) a += Bd[i * m + j] * u[ch * j + e];
+      xn[e * n + i] = a;
+    }
+  }
+  x.set(xn);
+}
+const ssCommon = {
+  widths: (p, inW, c) => (inW[0] === undefined ? null : [ssParams(p, c.id, inW[0]).p]),
+  defaultWidth: 1,
+  types: (p, inT) => [isCx(inT[0]) ? 'complex' : 'real'],
+  complex: true,
+};
+/** ss: x' = A x + B u, y = C x + D u. Discretização ZOH exata com dt da simulação (c2d); matrizes reais ⇒ re e im independentes. */
+BLOCKS.ss = {
+  ...ssCommon, feedthrough: (p) => hasFeed(p), sampleTime: () => 0, extrap: true,
+  init: (p, c) => {
+    const P = ssParams(p, c.id, c.inW[0]), n = P.n, m = P.m;
+    const d = c2d(rowsOf(P.A), rowsOf(P.B), c.dt);
+    const Ad = new Float64Array(n * n), Bd = new Float64Array(n * m);
+    for (let i = 0; i < n; i++) { for (let j = 0; j < n; j++) Ad[i * n + j] = d.Ad[i][j]; for (let j = 0; j < m; j++) Bd[i * m + j] = d.Bd[i][j]; }
+    const s = ssState(p, c, Ad, Bd);
+    for (let e = 0; e < s.ch; e++) s.x.set(P.x0, e * n);
+    return s;
+  },
+  output: (s, ins, outs) => { ssOut(s, ins[0], outs[0]); },
+  update: (s, ins) => ssNext(s, ins[0]),
+};
+/** dss: x[k+1] = A x[k] + B u[k], y[k] = C x[k] + D u[k] nos instantes múltiplos de Ts; saída mantida entre amostras. */
+BLOCKS.dss = {
+  ...ssCommon, feedthrough: (p) => hasFeed(p), sampleTime: (p) => Number(p.Ts),
+  init: (p, c) => {
+    const P = ssParams(p, c.id, c.inW[0]);
+    const s = ssState(p, c, Float64Array.from(P.A.a), Float64Array.from(P.B.a));
+    for (let e = 0; e < s.ch; e++) s.x.set(P.x0, e * P.n);
+    s.hold = new Float64Array(s.ch * s.q); s.step = samples(Number(p.Ts), c.dt, c.id);
+    return s;
+  },
+  output: (s, ins, outs, c) => { if (c.k % s.step === 0) ssOut(s, ins[0], s.hold); outs[0].set(s.hold); },
+  update: (s, ins, c) => { if (c.k % s.step === 0) ssNext(s, ins[0]); },
+};
+BLOCKS.zoh = {
+  feedthrough: () => true, sampleTime: (p) => Number(p.Ts),
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  types: (p, inT) => [inT[0]], complex: true,
+  init: (p, c) => ({ hold: new Float64Array(sigLength(c.inW[0], c.inT?.[0])), step: samples(Number(p.Ts), c.dt, c.id) }),
+  output: (s, ins, outs, c) => { if (c.k % s.step === 0) s.hold.set(ins[0]); outs[0].set(s.hold); },
+};
+BLOCKS.delay = {
+  feedthrough: () => false, sampleTime: (p) => Number(p.Ts),
+  widths: (p, inW) => { const n = toVec(p.x0 ?? 0).length; return n > 1 ? [n] : inW[0] === undefined ? null : [inW[0]]; },
+  defaultWidth: 1,
+  types: (p, inT) => [inT[0]], complex: true,
+  init: (p, c) => {
+    const w = c.outW[0], x0 = toVec(p.x0 ?? 0), cx = isCx(c.outT?.[0]), n = sigLength(w, c.outT?.[0]);
+    const s = { mem: new Float64Array(n), cur: new Float64Array(n), step: samples(Number(p.Ts), c.dt, c.id) };
+    for (let i = 0; i < w; i++) s.mem[cx ? 2 * i : i] = s.cur[cx ? 2 * i : i] = x0[x0.length === 1 ? 0 : i];
+    return s;
+  },
+  output: (s, ins, outs, c) => { if (c.k % s.step === 0) s.cur.set(s.mem); outs[0].set(s.cur); },
+  update: (s, ins, c) => { if (c.k % s.step === 0) s.mem.set(ins[0]); },
+};
+
+/* ------------------------------ lógica ------------------------------ */
+const CMP = { '>': (a, b) => a > b, '<': (a, b) => a < b, '>=': (a, b) => a >= b, '<=': (a, b) => a <= b };
+BLOCKS.compare = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true,
+  widths: (p, inW, c) => { const w = bwidth(inW, 2, c.id); return w === null ? null : [w]; },
+  types: () => ['bool'],
+  /** cruzamento de a−b por interpolação linear entre as amostras: emit(0, elemento, tau, novoValor) */
+  events: (s, samples, c, emit) => {
+    for (let j = 0; j + 1 < samples.length; j++) {
+      const A = samples[j], B = samples[j + 1], w = A.ins[0].length > A.ins[1].length ? A.ins[0].length : A.ins[1].length;
+      for (let i = 0; i < w; i++) {
+        const a0 = A.ins[0][A.ins[0].length === 1 ? 0 : i], b0 = A.ins[1][A.ins[1].length === 1 ? 0 : i];
+        const a1 = B.ins[0][B.ins[0].length === 1 ? 0 : i], b1 = B.ins[1][B.ins[1].length === 1 ? 0 : i];
+        const r0 = s.f(a0, b0), r1 = s.f(a1, b1);
+        if (r0 === r1) continue;
+        const d0 = a0 - b0, d1 = a1 - b1;
+        emit(0, i, d0 === d1 ? B.tau : A.tau + (B.tau - A.tau) * (d0 / (d0 - d1)), r1 ? 1 : 0);
+      }
+    }
+  },
+  init: (p, c) => {
+    const f = CMP[p.op ?? '>'];
+    if (!f) throw new Error(`fastsim: ${c.id}: op inválido '${p.op}'`);
+    return { f };
+  },
+  output: (s, ins, outs) => {
+    const a = ins[0], b = ins[1], y = outs[0], sa = a.length === 1, sb = b.length === 1;
+    for (let i = 0; i < y.length; i++) y[i] = s.f(a[sa ? 0 : i], b[sb ? 0 : i]) ? 1 : 0;
+  },
+};
+BLOCKS.not = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true, types: () => ['bool'],
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  init: () => ({}),
+  output: (s, ins, outs) => { const u = ins[0], y = outs[0]; for (let i = 0; i < y.length; i++) y[i] = u[i] ? 0 : 1; },
+};
+/** pwm: g = (m > c); gn = complementar. Com tempo morto td, cada saída só liga td após a transição de `raw`. */
+BLOCKS.pwm = {
+  feedthrough: () => true, sampleTime: () => 0,
+  types: () => ['bool', 'bool'],
+  /**
+   * Eventos em [t, t+dt]: cruzamento m−c (linear por trecho, a portadora é exata entre os `samples`) e, com tempo morto, a ligação
+   * atrasada do lado complementar (tch+td). Atualiza raw/tch para o fim do passo; `output` do passo seguinte concorda com isso.
+   * emit(porta 0=g|1=gn, elemento, tau, novoValor)
+   */
+  events: (s, samples, c, emit) => {
+    const t = c.t, dt = c.dt, td = s.td, eps = s.eps, w = s.raw.length;
+    const prim = samples[0].ins;
+    for (let i = 0; i < w; i++) {
+      let raw = s.raw[i];
+      if (raw < 0) continue;
+      for (let j = 0; j + 1 < samples.length; j++) {
+        const A = samples[j], B = samples[j + 1];
+        const m0 = A.ins[0][A.ins[0].length === 1 ? 0 : i], c0 = A.ins[1][A.ins[1].length === 1 ? 0 : i];
+        const m1 = B.ins[0][B.ins[0].length === 1 ? 0 : i], c1 = B.ins[1][B.ins[1].length === 1 ? 0 : i];
+        const r1 = m1 > c1 ? 1 : 0;
+        if (r1 === raw) continue;
+        const d0 = m0 - c0, d1 = m1 - c1;
+        let tau = d0 === d1 ? B.tau : A.tau + (B.tau - A.tau) * (d0 / (d0 - d1));
+        if (tau < A.tau) tau = A.tau; else if (tau > B.tau) tau = B.tau;
+        const tc = t + tau, tchPrev = s.tch[i], on = tchPrev + td;
+        // lado que estava ligado desaparece; se o seu atraso ainda não vencera, antes liga (e desliga) no mesmo passo
+        if (on - t > eps && on < tc - eps) emit(raw ? 0 : 1, i, on - t, 1);
+        if (tc - tchPrev >= td - eps || tchPrev === -Infinity) emit(raw ? 0 : 1, i, tau, 0);
+        if (td <= 0) emit(r1 ? 0 : 1, i, tau, 1);
+        raw = r1; s.raw[i] = r1; s.tch[i] = tc;
+      }
+      if (td > 0) {
+        const on = s.tch[i] + td - t;
+        if (s.tch[i] > -Infinity && on > eps && on <= dt) emit(raw ? 0 : 1, i, on, 1);
+      }
+    }
+    void prim;
+  },
+  widths: (p, inW, c) => { const w = bwidth(inW, 2, c.id); return w === null ? null : [w, w]; },
+  init: (p, c) => {
+    const w = c.outW[0];
+    return { td: scalar(p.deadTime ?? 0, 'deadTime', c.id), eps: 1e-6 * c.dt, raw: new Int8Array(w).fill(-1), tch: new Float64Array(w).fill(-Infinity) };
+  },
+  output: (s, ins, outs, c) => {
+    const m = ins[0], cr = ins[1], g = outs[0], gn = outs[1], sm = m.length === 1, sc = cr.length === 1;
+    for (let i = 0; i < g.length; i++) {
+      const raw = m[sm ? 0 : i] > cr[sc ? 0 : i] ? 1 : 0;
+      let tch = s.tch[i];
+      if (raw !== s.raw[i]) { tch = s.raw[i] < 0 ? -Infinity : c.t; if (!c.dry) { s.raw[i] = raw; s.tch[i] = tch; } }
+      const ready = c.t - tch >= s.td - s.eps;
+      g[i] = raw && ready ? 1 : 0;
+      gn[i] = !raw && ready ? 1 : 0;
+    }
+  },
+};
+
+/* ------------------------------ roteamento ------------------------------ */
+BLOCKS.mux = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true, complex: true,
+  widths: (p, inW) => { const n = Number(p.n ?? inW.length), w = inW.slice(0, n); return known(w) ? [w.reduce((a, b) => a + b, 0)] : null; },
+  types: (p, inT) => [joinType(...inT.slice(0, Number(p.n ?? inT.length)))],
+  init: (p, c) => {
+    const n = Number(p.n ?? c.inW.length);
+    return { n, cxOut: isCx(c.outT?.[0]), cxIn: Array.from({ length: n }, (_, k) => isCx(c.inT?.[k])) };
+  },
+  output: (s, ins, outs) => {
+    const y = outs[0];
+    if (!s.cxOut) { let o = 0; for (let k = 0; k < s.n; k++) { y.set(ins[k], o); o += ins[k].length; } return; }
+    let o = 0;
+    for (let k = 0; k < s.n; k++) {
+      const u = ins[k];
+      if (s.cxIn[k]) { y.set(u, o); o += u.length; } else { for (let i = 0; i < u.length; i++) { y[o++] = u[i]; y[o++] = 0; } }
+    }
+  },
+};
+BLOCKS.demux = {
+  feedthrough: () => true, sampleTime: () => 0,
+  widths: (p, inW, c) => {
+    const n = Number(p.n ?? 2);
+    if (inW[0] === undefined) return null;
+    if (inW[0] % n) throw new Error(`fastsim: ${c.id}: demux de ${n} saídas exige largura múltipla (entrada ${inW[0]})`);
+    return Array(n).fill(inW[0] / n);
+  },
+  types: (p, inT) => Array(Number(p.n ?? 2)).fill(inT[0]), complex: true, pure: true,
+  init: (p) => ({ n: Number(p.n ?? 2) }),
+  output: (s, ins, outs) => { const u = ins[0], w = u.length / s.n; for (let k = 0; k < s.n; k++) for (let i = 0; i < w; i++) outs[k][i] = u[k * w + i]; },
+};
+/* ------------------------------ seleção, lógica n-ária, min/max, funções, chave de sinal ------------------------------ */
+const nOf = (p, name, dflt = 2) => { const n = Number(p.n ?? dflt); if (!Number.isInteger(n) || n < 1) throw new Error(`fastsim: ${name}: n inválido '${p.n}'`); return n; };
+const bool01 = (v) => (v !== 0 ? 1 : 0);
+
+/**
+ * selector: y = u(indices), índices de 1 em diante (como no MATLAB). `mode: 'fixed'` (padrão) usa `indices` (vetor/expressão, p. ex. '[1 3]' ou '2:4';
+ * índice fora de 1..largura(u) ou não inteiro = erro de compilação). `mode: 'port'` adiciona a entrada `idx` (índices em tempo de execução, largura de
+ * `idx` = largura de `y`): valores não inteiros são arredondados, fora de faixa são limitados a [1, largura(u)] com um único aviso. Aceita complexo em `u`.
+ */
+const selFixed = (p, w, id) => {
+  const v = toVec(p.indices ?? 1);
+  if (!v.length) throw new Error(`fastsim: ${id}: 'indices' vazio`);
+  for (let i = 0; i < v.length; i++) {
+    if (!Number.isInteger(v[i]) || v[i] < 1 || v[i] > w) throw new Error(`fastsim: ${id}: índice ${v[i]} (elemento ${i + 1} de 'indices') fora de 1..${w} (largura de u)`);
+  }
+  return v;
+};
+BLOCKS.selector = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true, complex: true,
+  widths: (p, inW, c) => {
+    if (inW[0] === undefined) return null;
+    if (p.mode === 'port') return inW[1] === undefined ? null : [inW[1]];
+    return [selFixed(p, inW[0], c.id).length];
+  },
+  types: (p, inT, c) => { if (inT[1] === 'complex') throw new Error(`fastsim: ${c.id} (selector): a entrada idx deve ser real, int ou bool`); return [inT[0]]; },
+  init: (p, c) => {
+    const port = p.mode === 'port', wu = c.inW[0];
+    return { port, wu, cx: isCx(c.inT?.[0]), idx: port ? null : selFixed(p, wu, c.id), warned: false, warn: c.warn, id: c.id };
+  },
+  output: (s, ins, outs, c) => {
+    const u = ins[0], y = outs[0], w = y.length / (s.cx ? 2 : 1);
+    for (let i = 0; i < w; i++) {
+      let j;
+      if (s.port) {
+        const raw = ins[1][ins[1].length === 1 ? 0 : i];
+        j = Math.round(raw);
+        if (!(j >= 1 && j <= s.wu)) {
+          if (!s.warned && !c.dry) { s.warned = true; s.warn?.(`${s.id} (selector): índice ${raw} fora de 1..${s.wu}; limitado (aviso único)`); }
+          j = j >= s.wu ? s.wu : 1;   // NaN e valores < 1 vão para 1
+        }
+        j -= 1;
+      } else j = s.idx[i] - 1;
+      if (s.cx) { y[2 * i] = u[2 * j]; y[2 * i + 1] = u[2 * j + 1]; } else y[i] = u[j];
+    }
+  },
+};
+
+/** logic: y = op(u1..un) elemento a elemento (broadcast escalar), entradas ≠ 0 são verdadeiras; op: and | or | xor (paridade ímpar) | nand | nor. Saída bool. */
+const LOGIC = { and: 0, or: 1, xor: 2, nand: 3, nor: 4 };
+const logicOp = (p, id) => { const op = String(p.op ?? 'and'); if (!(op in LOGIC)) throw new Error(`fastsim: ${id}: op inválido '${p.op}' (and, or, xor, nand, nor)`); return LOGIC[op]; };
+BLOCKS.logic = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true,
+  widths: (p, inW, c) => { const w = bwidth(inW, nOf(p, c.id), c.id); return w === null ? null : [w]; },
+  types: (p, inT, c) => { logicOp(p, c.id); return ['bool']; },
+  init: (p, c) => { const n = nOf(p, c.id); return { n, op: logicOp(p, c.id), sc: Array.from({ length: n }, (_, k) => c.inW[k] === 1) }; },
+  output: (s, ins, outs) => {
+    const y = outs[0], n = s.n;
+    for (let i = 0; i < y.length; i++) {
+      let all = 1, any = 0, par = 0;
+      for (let k = 0; k < n; k++) { const b = bool01(ins[k][s.sc[k] ? 0 : i]); all &= b; any |= b; par ^= b; }
+      y[i] = s.op === 0 ? all : s.op === 1 ? any : s.op === 2 ? par : s.op === 3 ? 1 - all : 1 - any;
+    }
+  },
+};
+
+/** minmax: n >= 2 entradas -> mínimo/máximo elemento a elemento (broadcast escalar); n = 1 -> reduz os elementos do vetor (saída escalar). Só real/int/bool (complexo = erro de compilação). */
+BLOCKS.minmax = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true,
+  widths: (p, inW, c) => {
+    const n = nOf(p, c.id, 2);
+    if (n === 1) return inW[0] === undefined ? null : [1];
+    const w = bwidth(inW, n, c.id); return w === null ? null : [w];
+  },
+  types: (p, inT, c) => { if (p.op !== undefined && p.op !== 'min' && p.op !== 'max') throw new Error(`fastsim: ${c.id}: op inválido '${p.op}' (min, max)`); return [joinType(...inT.slice(0, nOf(p, c.id, 2)))]; },
+  init: (p, c) => {
+    const n = nOf(p, c.id, 2);
+    if (p.op !== undefined && p.op !== 'min' && p.op !== 'max') throw new Error(`fastsim: ${c.id}: op inválido '${p.op}' (min, max)`);
+    return { n, max: p.op === 'max', sc: Array.from({ length: n }, (_, k) => c.inW[k] === 1) };
+  },
+  output: (s, ins, outs) => {
+    const y = outs[0], n = s.n;
+    if (n === 1) {
+      const u = ins[0]; let v = u[0];
+      for (let i = 1; i < u.length; i++) v = s.max ? Math.max(v, u[i]) : Math.min(v, u[i]);
+      y[0] = v; return;
+    }
+    for (let i = 0; i < y.length; i++) {
+      let v = ins[0][s.sc[0] ? 0 : i];
+      for (let k = 1; k < n; k++) { const x = ins[k][s.sc[k] ? 0 : i]; v = s.max ? Math.max(v, x) : Math.min(v, x); }
+      y[i] = v;
+    }
+  },
+};
+
+/**
+ * mathfn: y = fn(u) elemento a elemento. Reais: abs sqrt exp log sin cos tan atan sign floor ceil round (meio-inteiro para longe de zero) square reciprocal conj;
+ * duas entradas (`u`, `v`): atan2(u, v) e mod(u, v) (resto com o sinal de v, como no MATLAB; mod(u, 0) = u). Complexo (z = a + jb): abs -> real; conj, exp, log
+ * (ramo principal), sqrt (raiz principal), square, reciprocal -> complexo; os demais são erro de compilação. sqrt/log de real negativo dão NaN (use datatype → complex
+ * antes). `conj` de real é identidade.
+ */
+const roundAway = (x) => (x < 0 ? -Math.round(-x) : Math.round(x));
+const REAL1 = { abs: Math.abs, sqrt: Math.sqrt, exp: Math.exp, log: Math.log, sin: Math.sin, cos: Math.cos, tan: Math.tan, atan: Math.atan, sign: Math.sign,
+  floor: Math.floor, ceil: Math.ceil, round: roundAway, square: (x) => x * x, reciprocal: (x) => 1 / x, conj: (x) => x };
+const REAL2 = { atan2: Math.atan2, mod: (a, b) => (b === 0 ? a : a - Math.floor(a / b) * b) };
+const CX_FN = {   // (a, b, y, e) escreve y[2e], y[2e+1]
+  conj: (a, b, y, e) => { y[2 * e] = a; y[2 * e + 1] = -b; },
+  exp: (a, b, y, e) => { const m = Math.exp(a); y[2 * e] = m * Math.cos(b); y[2 * e + 1] = m * Math.sin(b); },
+  log: (a, b, y, e) => { y[2 * e] = Math.log(Math.hypot(a, b)); y[2 * e + 1] = Math.atan2(b, a); },
+  sqrt: (a, b, y, e) => { const m = Math.hypot(a, b); y[2 * e] = Math.sqrt((m + a) / 2); y[2 * e + 1] = (b < 0 ? -1 : 1) * Math.sqrt((m - a) / 2); },
+  square: (a, b, y, e) => { y[2 * e] = a * a - b * b; y[2 * e + 1] = 2 * a * b; },
+  reciprocal: (a, b, y, e) => { const d = a * a + b * b; y[2 * e] = a / d; y[2 * e + 1] = -b / d; },
+};
+const INT_KEEP = new Set(['abs', 'sign', 'floor', 'ceil', 'round', 'square', 'conj']);
+const mathFn = (p, id) => {
+  const fn = String(p.fn ?? 'abs');
+  if (!(fn in REAL1) && !(fn in REAL2)) throw new Error(`fastsim: ${id}: fn inválido '${p.fn}'`);
+  return fn;
+};
+BLOCKS.mathfn = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true, complex: true,
+  widths: (p, inW, c) => {
+    const fn = mathFn(p, c.id);
+    if (fn in REAL2) { const w = bwidth(inW, 2, c.id); return w === null ? null : [w]; }
+    return inW[0] === undefined ? null : [inW[0]];
+  },
+  types: (p, inT, c) => {
+    const fn = mathFn(p, c.id);
+    if (fn in REAL2) {
+      if (inT[0] === 'complex' || inT[1] === 'complex') throw new Error(`fastsim: ${c.id} (mathfn): ${fn} não aceita entradas complexas`);
+      return [fn === 'mod' && inT.slice(0, 2).every((t) => t === 'int' || t === 'bool') ? 'int' : 'real'];
+    }
+    if (inT[0] === 'complex') {
+      if (fn === 'abs') return ['real'];
+      if (!(fn in CX_FN)) throw new Error(`fastsim: ${c.id} (mathfn): ${fn} não aceita entrada complexa (use complex2real ou abs_angle)`);
+      return ['complex'];
+    }
+    return [INT_KEEP.has(fn) && (inT[0] === 'int' || inT[0] === 'bool') ? 'int' : 'real'];
+  },
+  init: (p, c) => {
+    const fn = mathFn(p, c.id);
+    return { fn, f2: REAL2[fn], f1: REAL1[fn], cf: CX_FN[fn], cx: isCx(c.inT?.[0]), abs: fn === 'abs', sv: c.inW[1] === 1, su: c.inW[0] === 1 };
+  },
+  output: (s, ins, outs) => {
+    const u = ins[0], y = outs[0];
+    if (s.f2) { const v = ins[1]; for (let i = 0; i < y.length; i++) y[i] = s.f2(u[s.su ? 0 : i], v[s.sv ? 0 : i]); return; }
+    if (s.cx) {
+      if (s.abs) { for (let i = 0; i < y.length; i++) y[i] = Math.hypot(u[2 * i], u[2 * i + 1]); return; }
+      for (let i = 0; i < y.length / 2; i++) s.cf(u[2 * i], u[2 * i + 1], y, i);
+      return;
+    }
+    for (let i = 0; i < y.length; i++) y[i] = s.f1(u[i]);
+  },
+};
+
+/* ------------------------------ divisão e tabela 1-D ------------------------------ */
+/**
+ * divide: y = n / d por elemento, com broadcast escalar (como `product`). Complexos dividem como números complexos
+ * ((a+jb)/(c+jd) = ((ac+bd) + j(bc−ad)) / (c²+d²)); entradas reais/int/bool dão saída real (divisão real, sem arredondamento).
+ * Política de denominador nulo (parâmetro `zero`):
+ *  - 'error' (padrão): erro de simulação com o id do bloco, o elemento e o instante (no passo seco de inicialização não lança: usa 0);
+ *  - 'clamp': denominadores com |d| < eps são trocados por ±eps (real: +eps se d ≥ 0, −eps se d < 0; complexo: d·eps/|d|, e
+ *    eps + 0j se d = 0); exige eps finito e > 0;
+ *  - 'zero': y = 0 onde d = 0 (complexo: |d| = 0).
+ */
+const DIV_ZERO = ['error', 'clamp', 'zero'];
+/** Denominador nulo sem clamp: 'zero' dá 0 (sem erro); 'error' lança fora do passo seco. */
+function divNull(s, c, i) {
+  if (s.zero === 'zero' || c.dry) return;
+  throw new Error(`fastsim: ${s.id}: denominador nulo no elemento ${i + 1} em t = ${c.t} s (zero = 'error'; use 'clamp' ou 'zero')`);
+}
+BLOCKS.divide = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true, complex: true,
+  widths: (p, inW, c) => { const w = bwidth(inW, 2, c.id); return w === null ? null : [w]; },
+  types: (p, inT) => [inT.slice(0, 2).some(isCx) ? 'complex' : 'real'],
+  init: (p, c) => {
+    const zero = String(p.zero ?? 'error');
+    if (!DIV_ZERO.includes(zero)) throw new Error(`fastsim: ${c.id}: zero inválido '${p.zero}' (error, clamp, zero)`);
+    const cxN = isCx(c.inT?.[0]), cxD = isCx(c.inT?.[1]);
+    let eps = 0;
+    if (zero === 'clamp') {
+      eps = scalar(p.eps ?? 1e-9, 'eps', c.id);
+      if (!(eps > 0) || !Number.isFinite(eps)) throw new Error(`fastsim: ${c.id}: eps deve ser finito e > 0 com zero = 'clamp' (recebido ${p.eps})`);
+      if ((cxN || cxD) && !(eps * eps > 0)) throw new Error(`fastsim: ${c.id}: eps = ${eps} pequeno demais para divisão complexa (eps² deve ser > 0)`);
+    }
+    return { id: c.id, zero, eps, cxN, cxD, co: isCx(c.outT?.[0]), scN: c.inW[0] === 1, scD: c.inW[1] === 1 };
+  },
+  output: (s, ins, outs, c) => {
+    const N = ins[0], D = ins[1], y = outs[0];
+    if (s.co) {
+      for (let i = 0; i < y.length / 2; i++) {
+        const nr = cxAt(N, i, s.scN, s.cxN), ni = cyAt(N, i, s.scN, s.cxN);
+        let dr = cxAt(D, i, s.scD, s.cxD), di = cyAt(D, i, s.scD, s.cxD);
+        const m = Math.hypot(dr, di);
+        if (m === 0) {
+          if (s.zero === 'clamp') { dr = s.eps; di = 0; } else { divNull(s, c, i); y[2 * i] = 0; y[2 * i + 1] = 0; continue; }
+        } else if (s.zero === 'clamp' && m < s.eps) { const k = s.eps / m; dr *= k; di *= k; }
+        const m2 = dr * dr + di * di;
+        y[2 * i] = (nr * dr + ni * di) / m2;
+        y[2 * i + 1] = (ni * dr - nr * di) / m2;
+      }
+      return;
+    }
+    for (let i = 0; i < y.length; i++) {
+      const n = N[s.scN ? 0 : i];
+      let d = D[s.scD ? 0 : i];
+      if (s.zero === 'clamp' && Math.abs(d) < s.eps) d = d >= 0 ? s.eps : -s.eps;   // inclui d = 0 (→ +eps)
+      else if (d === 0) { divNull(s, c, i); y[i] = 0; continue; }
+      y[i] = n / d;
+    }
+  },
+};
+
+/**
+ * lut: tabela 1-D y = f(u) por elemento. Parâmetros `xtab` (estritamente crescente, ≥ 2 pontos) e `ytab` (mesmo comprimento), ambos
+ * vetores (linha ou coluna). Os nomes não são `x`/`y` porque a forma textual (FAST-SIM-TEXT) não aceita parâmetro e porta com o mesmo nome. `method`: 'linear' (interpolação linear por partes), 'nearest' (ponto mais próximo; empate → ponto
+ * superior) ou 'previous' (valor do nó à esquerda, degrau). `extrapolation` (u fora de [x₁, xₙ]): 'clamp' (valor do extremo),
+ * 'linear' (prolonga o primeiro/último segmento linearmente, qualquer que seja `method`) ou 'error' (erro de simulação com o id).
+ * Busca binária O(log n) por amostra; a tabela é validada na construção (validação de `interp1` do núcleo). Entrada complexa é erro
+ * de compilação; saída real.
+ */
+const LUT_METHODS = ['linear', 'nearest', 'previous'], LUT_EXT = ['clamp', 'linear', 'error'];
+/** Vetor de um parâmetro de tabela: número, linha ou coluna (matriz com mais de uma linha e mais de uma coluna é erro). */
+function tableVec(v, name, id) {
+  if (Array.isArray(v) && v.length > 1 && v.some((r) => Array.isArray(r) && r.length !== 1)) throw new Error(`fastsim: ${id}: '${name}' deve ser um vetor (linha ou coluna)`);
+  return toVec(v);
+}
+/** Valor da tabela em q (escalar) com o método e a extrapolação de s; `i` = elemento (só para mensagens). */
+function lutAt(s, q, c, i) {
+  const x = s.x, y = s.y, last = x.length - 1;
+  if (Number.isNaN(q)) return NaN;
+  if (q < x[0] || q > x[last]) {
+    if (s.ext === 'clamp') return q < x[0] ? y[0] : y[last];
+    if (s.ext === 'error') {
+      if (c.dry) return 0;
+      throw new Error(`fastsim: ${s.id}: u = ${q} fora da tabela [${x[0]}, ${x[last]}] no elemento ${i + 1} em t = ${c.t} s (extrapolation = 'error')`);
+    }
+    const a = q < x[0] ? 0 : last - 1;   // 'linear': extensão do primeiro ou do último segmento
+    return y[a] + (q - x[a]) * (y[a + 1] - y[a]) / (x[a + 1] - x[a]);
+  }
+  let lo = 0, hi = last;   // invariante: x[lo] ≤ q ≤ x[hi]; ao fim hi = lo + 1 (ou q = x[last])
+  while (hi - lo > 1) { const mid = (lo + hi) >>> 1; if (x[mid] <= q) lo = mid; else hi = mid; }
+  const x0 = x[lo], x1 = x[hi], y0 = y[lo], y1 = y[hi];
+  if (s.method === 'previous') return q === x1 ? y1 : y0;
+  if (s.method === 'nearest') return q - x0 < x1 - q ? y0 : y1;
+  if (q === x1) return y1;
+  return y0 + (q - x0) * (y1 - y0) / (x1 - x0);
+}
+BLOCKS.lut = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true,
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  init: (p, c) => {
+    const x = tableVec(p.xtab ?? '[0 1]', 'xtab', c.id), y = tableVec(p.ytab ?? '[0 1]', 'ytab', c.id);
+    if (x.length < 2) throw new Error(`fastsim: ${c.id}: a tabela exige pelo menos 2 pontos (xtab tem ${x.length})`);
+    if (y.length !== x.length) throw new Error(`fastsim: ${c.id}: xtab e ytab devem ter o mesmo número de pontos (${x.length} e ${y.length})`);
+    try { interp1(x, y, x[0]); } catch (e) { throw new Error(`fastsim: ${c.id}: tabela inválida: ${e.message}`); }
+    const method = String(p.method ?? 'linear'), ext = String(p.extrapolation ?? 'clamp');
+    if (!LUT_METHODS.includes(method)) throw new Error(`fastsim: ${c.id}: method inválido '${p.method}' (linear, nearest, previous)`);
+    if (!LUT_EXT.includes(ext)) throw new Error(`fastsim: ${c.id}: extrapolation inválida '${p.extrapolation}' (clamp, linear, error)`);
+    return { id: c.id, x, y, method, ext, sc: c.inW[0] === 1 };
+  },
+  output: (s, ins, outs, c) => {
+    const u = ins[0], y = outs[0];
+    for (let i = 0; i < y.length; i++) y[i] = lutAt(s, u[s.sc ? 0 : i], c, i);
+  },
+};
+
+/** sigswitch: y = u1 se criterion(ctrl) senão u3. criterion: '>=' (ctrl >= threshold), '>' (ctrl > threshold) ou '~=0' (ctrl ≠ 0; threshold ignorado). Larguras por broadcast escalar; dtype = tipo comum de u1 e u3 (complexo aceito neles, não em ctrl). */
+const SWC = { '>=': (c, t) => c >= t, '>': (c, t) => c > t, '~=0': (c) => c !== 0 };
+BLOCKS.sigswitch = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true, complex: true,
+  widths: (p, inW, c) => { const w = bwidth(inW, 3, c.id); return w === null ? null : [w]; },
+  types: (p, inT, c) => {
+    if (inT[1] === 'complex') throw new Error(`fastsim: ${c.id} (sigswitch): a entrada de controle (ctrl) deve ser real, int ou bool`);
+    return [joinType(inT[0], inT[2])];
+  },
+  init: (p, c) => {
+    const crit = String(p.criterion ?? '>='), f = SWC[crit];
+    if (!f) throw new Error(`fastsim: ${c.id}: criterion inválido '${p.criterion}' (>=, >, ~=0)`);
+    return { f, th: scalar(p.threshold ?? 0, 'threshold', c.id), sa: c.inW[0] === 1, sc: c.inW[1] === 1, sb: c.inW[2] === 1, cxA: isCx(c.inT?.[0]), cxB: isCx(c.inT?.[2]), cxO: isCx(c.outT?.[0]) };
+  },
+  output: (s, ins, outs) => {
+    const a = ins[0], ct = ins[1], b = ins[2], y = outs[0];
+    if (s.cxO) {
+      for (let i = 0; i < y.length / 2; i++) {
+        const t = s.f(ct[s.sc ? 0 : i], s.th);
+        y[2 * i] = t ? cxAt(a, i, s.sa, s.cxA) : cxAt(b, i, s.sb, s.cxB);
+        y[2 * i + 1] = t ? cyAt(a, i, s.sa, s.cxA) : cyAt(b, i, s.sb, s.cxB);
+      }
+      return;
+    }
+    for (let i = 0; i < y.length; i++) y[i] = s.f(ct[s.sc ? 0 : i], s.th) ? a[s.sa ? 0 : i] : b[s.sb ? 0 : i];
+  },
+};
+
+const TWO_PI_3 = 2 * Math.PI / 3;
+/** Park invariante em amplitude: d = 2/3 Σ x_k cos(θ−φ_k), q = −2/3 Σ x_k sin(θ−φ_k), φ = 0, 2π/3, −2π/3 (largura de dq = 2). */
+BLOCKS.abc2dq = {
+  feedthrough: () => true, sampleTime: () => 0,
+  widths: (p, inW, c) => { if (inW[0] !== undefined && inW[0] !== 3) throw new Error(`fastsim: ${c.id}: abc deve ter largura 3`); return [2]; },
+  init: () => ({}),
+  output: (s, ins, outs) => {
+    const x = ins[0], th = ins[1][0], y = outs[0];
+    const c0 = Math.cos(th), s0 = Math.sin(th), c1 = Math.cos(th - TWO_PI_3), s1 = Math.sin(th - TWO_PI_3), c2 = Math.cos(th + TWO_PI_3), s2 = Math.sin(th + TWO_PI_3);
+    y[0] = (2 / 3) * (x[0] * c0 + x[1] * c1 + x[2] * c2);
+    y[1] = -(2 / 3) * (x[0] * s0 + x[1] * s1 + x[2] * s2);
+  },
+};
+BLOCKS.dq2abc = {
+  feedthrough: () => true, sampleTime: () => 0,
+  widths: (p, inW, c) => { if (inW[0] !== undefined && inW[0] !== 2) throw new Error(`fastsim: ${c.id}: dq deve ter largura 2`); return [3]; },
+  init: () => ({}),
+  output: (s, ins, outs) => {
+    const x = ins[0], th = ins[1][0], y = outs[0];
+    y[0] = x[0] * Math.cos(th) - x[1] * Math.sin(th);
+    y[1] = x[0] * Math.cos(th - TWO_PI_3) - x[1] * Math.sin(th - TWO_PI_3);
+    y[2] = x[0] * Math.cos(th + TWO_PI_3) - x[1] * Math.sin(th + TWO_PI_3);
+  },
+};
+
+/* ------------------------------ script ------------------------------ */
+const asNum = (v) => (v instanceof Float64Array || Array.isArray(v) ? (v.length === 1 ? v[0] : Float64Array.from(v)) : v);
+const isCxVal = (v) => v !== null && typeof v === 'object' && !(v instanceof Float64Array) && !Array.isArray(v) && v.im !== undefined;
+const lenOf = (v) => (typeof v === 'number' ? 1 : isCxVal(v) ? (typeof v.re === 'number' ? 1 : v.re.length) : v.length);
+/**
+ * Assinatura da chamada: `[y1..ym(, S)] = fn(u1..un(, t)(, S)(, args...)`. `S` só existe com o parâmetro `state` (compatibilidade);
+ * sem `state` as funções guardam estado em `persistent` (um contexto de execução por bloco). `t` entra quando o nº de entradas
+ * declarado da função o comporta (nin_declarado - n - |S| - |args| >= 1; sem `varargin`); se a aridade for desconhecida ou houver
+ * `varargin`, vale `withTime` (padrão 1); com `state` o `t` entra sempre. Retorna {withT, hasS, extra} ou lança erro de aridade.
+ */
+function scriptSig(p, c, nin) {
+  const hasS = c.S0 !== undefined, na = (c.A ?? []).length, ar = c.scriptHost?.arity?.(String(p.fn));
+  let withT = hasS || !['0', 'false', 'no'].includes(String(p.withTime ?? '1').toLowerCase());
+  if (ar && !ar.varargin) {
+    const spare = ar.nin - nin - (hasS ? 1 : 0) - na;
+    if (spare < 0 && !hasS) throw new Error(`fastsim: ${c.id}: '${p.fn}' declara ${ar.nin} entrada(s), mas o bloco passa ${nin} sinal(is)${na ? ` + ${na} arg(s)` : ''}`);
+    if (!hasS) withT = spare >= 1;
+  }
+  return { withT, hasS };
+}
+/**
+ * script: `[y1..ym, S] = fn(u1..un, t, S)` (com `state`) ou `[y1..ym] = fn(u1..un[, t])` (sem; ver scriptSig); entradas escalares chegam como número, vetores como Float64Array (coluna).
+ * A largura das saídas é descoberta por uma chamada com entradas nulas em t=0 (sem contar nas estatísticas). Ts=0: a cada passo;
+ * senão nos passos múltiplos de round(Ts/dt), segurando as saídas. Chamado em `output` (uma vez por passo): S é confirmado ali.
+ */
+BLOCKS.script = {
+  feedthrough: () => true,
+  sampleTime: (p) => Number(p.Ts ?? 0),
+  widths: (p, inW, c) => {
+    const nin = Number(p.nin ?? inW.length), nout = Number(p.nout ?? 1);
+    if (!known(inW.slice(0, nin))) return null;
+    if (!c.scriptHost) return Array(nout).fill(1);
+    const args = inW.slice(0, nin).map((w, k) => (isCx(c.inT?.[k]) ? { re: w === 1 ? 0 : new Float64Array(w), im: w === 1 ? 0 : new Float64Array(w) } : w === 1 ? 0 : new Float64Array(w)));
+    const sg = scriptSig(p, c, nin);
+    if (sg.withT) args.push(0);
+    if (sg.hasS) args.push(cloneS(c.S0));
+    for (const a of c.A ?? []) args.push(a);
+    let r;
+    try { r = c.scriptHost.call(String(p.fn), args, nout + (sg.hasS ? 1 : 0), { probe: true }); } catch (e) {
+      // a chamada de sondagem usa entradas zero e pode falhar legitimamente (divisão, índice...): cai para saídas escalares
+      c.warn?.(`${c.id}: sondagem de larguras de '${p.fn}' falhou (${e?.message ?? e}); assumindo ${nout} saída(s) escalar(es)`);
+      return Array(nout).fill(1);
+    }
+    const ow = r.slice(0, nout).map(lenOf);
+    ow.dtypes = r.slice(0, nout).map((v) => (isCxVal(v) ? 'complex' : 'real'));
+    return ow;
+  },
+  complex: true,
+  init: (p, c) => {
+    const nin = Number(p.nin ?? c.inW.length), nout = Number(p.nout ?? c.outW.length);
+    const host = c.scriptHost;
+    if (!host) throw new Error(`fastsim: ${c.id}: bloco script exige scriptHost`);
+    const sg = scriptSig(p, c, nin), extra = c.A ?? [];
+    return {
+      host, caller: host.bind?.(), fn: String(p.fn), nin, nout, hasS: sg.hasS, withT: sg.withT, S: sg.hasS ? cloneS(c.S0) : 0, extra,
+      args: new Array(nin + (sg.withT ? 1 : 0) + (sg.hasS ? 1 : 0) + extra.length),
+      cxIn: Array.from({ length: nin }, (_, k) => isCx(c.inT?.[k])), cxOut: c.outW.map((_, j) => isCx(c.outT?.[j])),
+      held: c.outW.map((w, j) => new Float64Array(sigLength(w, c.outT?.[j]))), step: samples(Number(p.Ts ?? 0), c.dt, c.id), calls: 0,
+    };
+  },
+  output: (s, ins, outs, c) => {
+    if (!c.dry && c.k % s.step === 0) {
+      const a = s.args;
+      for (let i = 0; i < s.nin; i++) a[i] = s.cxIn[i] ? splitCx(ins[i]) : ins[i].length === 1 ? ins[i][0] : ins[i];
+      let q = s.nin;
+      if (s.withT) a[q++] = c.t;
+      if (s.hasS) a[q++] = s.S;
+      for (let i = 0; i < s.extra.length; i++) a[q++] = s.extra[i];
+      const r = s.host.call(s.fn, a, s.nout + (s.hasS ? 1 : 0), { caller: s.caller });
+      s.calls++;
+      for (let j = 0; j < s.nout; j++) {
+        const v = r[j], h = s.held[j];
+        if (s.cxOut[j]) {
+          if (isCxVal(v)) {
+            const n = typeof v.re === 'number' ? 1 : v.re.length;
+            if (2 * n !== h.length) throw new Error(`fastsim: ${s.fn}: saída ${j + 1} mudou de largura (${h.length / 2} -> ${n})`);
+            if (n === 1 && typeof v.re === 'number') { h[0] = v.re; h[1] = v.im; } else for (let i = 0; i < n; i++) { h[2 * i] = v.re[i]; h[2 * i + 1] = v.im[i]; }
+          } else if (typeof v === 'number') { h[0] = v; h[1] = 0; } else for (let i = 0; i < v.length; i++) { h[2 * i] = v[i]; h[2 * i + 1] = 0; }
+          continue;
+        }
+        if (isCxVal(v)) throw new Error(`fastsim: ${s.fn}: saída ${j + 1} tornou-se complexa (era real na sondagem)`);
+        if (typeof v === 'number') { if (h.length !== 1) throw new Error(`fastsim: ${s.fn}: saída ${j + 1} mudou de largura`); h[0] = v; }
+        else { if (v.length !== h.length) throw new Error(`fastsim: ${s.fn}: saída ${j + 1} mudou de largura (${h.length} -> ${v.length})`); h.set(v); }
+      }
+      if (s.hasS) s.S = r[s.nout];
+    }
+    for (let j = 0; j < s.nout; j++) outs[j].set(s.held[j]);
+  },
+};
+/** [re,im] intercalado -> {re, im} (número se largura 1; senão Float64Array) para o runtime do EEVL Scripts. */
+function splitCx(u) {
+  if (u.length === 2) return { re: u[0], im: u[1] };
+  const n = u.length / 2, re = new Float64Array(n), im = new Float64Array(n);
+  for (let i = 0; i < n; i++) { re[i] = u[2 * i]; im[i] = u[2 * i + 1]; }
+  return { re, im };
+}
+function cloneS(v) { return typeof v === 'number' ? v : Float64Array.from(toVec(v)); }
+export { asNum as _asNum };
+
+/* ------------------------------ tipos de dados ------------------------------ */
+/** real2complex: z = re + j·im (largura por broadcast). */
+BLOCKS.real2complex = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true,
+  widths: (p, inW, c) => { const w = bwidth(inW, 2, c.id); return w === null ? null : [w]; },
+  types: () => ['complex'],
+  init: (p, c) => ({ sa: c.inW[0] === 1, sb: c.inW[1] === 1 }),
+  output: (s, ins, outs) => {
+    const a = ins[0], b = ins[1], y = outs[0], w = y.length / 2;
+    for (let i = 0; i < w; i++) { y[2 * i] = a[s.sa ? 0 : i]; y[2 * i + 1] = b[s.sb ? 0 : i]; }
+  },
+};
+/** Número (real/int/complexo) -> partes: converte a entrada real para complexo (im = 0) implicitamente; bool não é aceito. */
+const zin = (u, i, cx) => (cx ? [u[2 * i], u[2 * i + 1]] : [u[i], 0]);
+/** complex2real: (re, im) = z. */
+BLOCKS.complex2real = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true, complex: true, complexPorts: [0],
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0], inW[0]]),
+  types: () => ['real', 'real'],
+  init: (p, c) => ({ cx: isCx(c.inT?.[0]) }),
+  output: (s, ins, outs) => { const z = ins[0], a = outs[0], b = outs[1]; for (let i = 0; i < a.length; i++) { const [re, im] = zin(z, i, s.cx); a[i] = re; b[i] = im; } },
+};
+/** abs_angle: |z| e ∠z (rad, atan2). */
+BLOCKS.abs_angle = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true, complex: true, complexPorts: [0],
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0], inW[0]]),
+  types: () => ['real', 'real'],
+  init: (p, c) => ({ cx: isCx(c.inT?.[0]) }),
+  output: (s, ins, outs) => { const z = ins[0], a = outs[0], b = outs[1]; for (let i = 0; i < a.length; i++) { const [re, im] = zin(z, i, s.cx); a[i] = Math.hypot(re, im); b[i] = Math.atan2(im, re); } },
+};
+/** datatype: converte para `to` ∈ bool (≠0), int (arredonda; `round`: round|floor|ceil|trunc), real (identidade) ou complex (im = 0). */
+const ROUND = { round: Math.round, floor: Math.floor, ceil: Math.ceil, trunc: Math.trunc };
+BLOCKS.datatype = {
+  feedthrough: () => true, sampleTime: () => 0, pure: true,
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  types: (p) => { const to = String(p.to ?? 'real'); if (!(to in RANK)) throw new Error(`fastsim: datatype: 'to' inválido '${to}' (bool, int, real, complex)`); return [to]; },
+  init: (p, c) => {
+    const to = String(p.to ?? 'real'), r = ROUND[String(p.round ?? 'round')];
+    if (!r) throw new Error(`fastsim: ${c.id}: round inválido '${p.round}'`);
+    return { to, r };
+  },
+  output: (s, ins, outs) => {
+    const u = ins[0], y = outs[0];
+    if (s.to === 'complex') { for (let i = 0; i < u.length; i++) { y[2 * i] = u[i]; y[2 * i + 1] = 0; } return; }
+    for (let i = 0; i < y.length; i++) y[i] = s.to === 'bool' ? (u[i] !== 0 ? 1 : 0) : s.to === 'int' ? s.r(u[i]) : u[i];
+  },
+};
+
+/** probe: sem saídas (o motor registra o sinal de entrada sob `name`). */
+BLOCKS.probe = {
+  feedthrough: () => false, sampleTime: () => 0, complex: true,
+  widths: () => [],
+  init: () => ({}),
+  output: () => {},
+};
+
+export { BLOCKS };
+export const BLOCK_TYPES = new Set(Object.keys(BLOCKS));

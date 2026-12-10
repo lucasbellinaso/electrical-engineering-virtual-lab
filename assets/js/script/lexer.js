@@ -1,4 +1,4 @@
-// Lexer do Script Studio (fase 1). Módulo ESM puro, sem DOM e sem dependências.
+// Lexer do EEVL Scripts (fase 1). Módulo ESM puro, sem DOM e sem dependências.
 // Referência: docs/SCRIPT-STUDIO.md seção 8 e docs/SCRIPT-GRAMMAR.md.
 //
 // Decisões do lexer que o parser pressupõe:
@@ -22,11 +22,13 @@ export const MATLAB_KEYWORDS = new Set([
 // são identificadores comuns; no futuro serão palavras-chave contextuais só dentro de um bloco `model`.
 export const FUTURE_RESERVED = new Set(['classdef', 'model']);
 // Existem no MATLAB, mas não na v1.
-export const UNSUPPORTED_V1 = new Set(['try', 'catch', 'global', 'persistent', 'spmd']);
+export const UNSUPPORTED_V1 = new Set(['try', 'catch', 'global', 'spmd']);
 export const KEYWORDS = new Set([...MATLAB_KEYWORDS, ...FUTURE_RESERVED]);
 // Palavras de declaração: só valem no início da instrução, seguidas de identificador.
 export const DECL_TYPES = new Set(['int', 'real', 'complex', 'bool', 'char', 'sys']);
 // Modificador de declaração (`varsize real x`): vale só antes de um tipo, no início da instrução.
+// `persistent x = 0, y` (e o sinônimo contextual `static x`): variáveis que mantêm o valor entre chamadas da função.
+export const PERSISTENT_WORDS = new Set(['persistent', 'static']);
 export const DECL_MODIFIER = 'varsize';
 
 // ---- REGRA OCTAVE (confirmada pelo autor) ------------------------------------------

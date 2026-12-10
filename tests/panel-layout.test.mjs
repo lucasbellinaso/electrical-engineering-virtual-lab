@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { boundsPx, clampPx, keyTarget, STEP_PX, BIG_STEP_PX, parsePanelState, serializePanelState } from '../assets/js/ui/panel-layout-core.js';
-import * as studio from '../experiments/script-studio/layout-core.js';
+import * as studio from '../experiments/scripts/layout-core.js';
 import { SPEC, STORAGE_KEY } from '../experiments/circuit-editor/shell.js';
 
-test('panel-layout-core: Script Studio re-exports the shared maths (same functions)', () => {
+test('panel-layout-core: EEVL Scripts re-exports the shared maths (same functions)', () => {
   for (const n of ['boundsPx', 'clampPx', 'pxToPct', 'pctToPx', 'keyTarget', 'STEP_PX', 'BIG_STEP_PX']) assert.ok(n in studio, n);
   assert.equal(studio.keyTarget, keyTarget);
   assert.equal(studio.boundsPx, boundsPx);

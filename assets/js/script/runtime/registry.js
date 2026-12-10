@@ -1,4 +1,4 @@
-// Function Registry do Script Studio (fase 2): funções P1 escritas à mão, com metadados.
+// Function Registry do EEVL Scripts (fase 2): funções P1 escritas à mão, com metadados.
 // Módulo ESM puro. Referência: docs/SCRIPT-STUDIO.md seções 6.1, 6.2, 7 e 7.1.
 //
 // Formato de uma entrada (todas congeladas):

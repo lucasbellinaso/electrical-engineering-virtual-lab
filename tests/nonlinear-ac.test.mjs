@@ -9,6 +9,13 @@ const OP={reltol:1e-12,vntol:1e-12,abstol:1e-18,gmin:0};
 const Vt=0.025852;
 const at=(r,node,k=0)=>({mag:r.magnitude[node][k],ph:r.phaseDeg[node][k],re:r.phasors[node].re[k],im:r.phasors[node].im[k]});
 
+test('behavioral E/G AC: linearised at the operating point (details and refusals in tests/behavioral-ac.test.mjs)',()=>{
+  const text='behavioral ac\nV1 in 0 DC 1 AC 1\nR1 out 0 1k\nG1 out 0 VALUE={1m*V(in)}\n.ac lin 1 1k 1k\n.end';
+  const r=solveSmallSignalAC(text);
+  assert.ok(Math.abs(r.phasors.out.re[0]+1)<1e-12&&r.phasors.out.im[0]===0);   // 1 mA/V from out to 0 through 1 kΩ: v(out) = -1
+  assert.ok(linearizeNetlist(text).text.includes('G__ss_G1_b0 out 0 in 0 0.001'));
+});
+
 test('depletion charge: capacitance continuity at the knee, q is the integral of c, zero bias values',()=>{
   const j={cj0:2e-12,vj:0.8,m:0.4};
   assert.deepEqual([depletion(0,j).q,depletion(0,j).c],[0,2e-12]);
@@ -17,6 +24,9 @@ test('depletion charge: capacitance continuity at the knee, q is the integral of
   for(const v of [-5,-1,0.2,0.39,0.41,0.7,1.5]){const h=1e-6,num=(depletion(v+h,j).q-depletion(v-h,j).q)/(2*h);assert.ok(rel(num,depletion(v,j).c)<1e-6,`c=dq/dv @${v}`);}
   assert.deepEqual(depletion(0.3,{cj0:0}),{q:0,c:0});
   assert.throws(()=>validateJunctionCap({cj0:-1}),RangeError);assert.throws(()=>validateJunctionCap({vj:0}),RangeError);assert.throws(()=>validateJunctionCap({m:1}),RangeError);
+  const fc=0.3,vj=0.8,k=fc*vj,left=depletion(k-1e-9,{...j,fc}),right=depletion(k+1e-9,{...j,fc});
+  assert.ok(rel(left.c,right.c)<1e-7&&rel(left.q,right.q)<1e-7);
+  const custom={...j,fc};for(const v of [-1,0.1,k-0.02,k+0.02,0.7]){const h=1e-7,num=(depletion(v+h,custom).q-depletion(v-h,custom).q)/(2*h);assert.ok(rel(num,depletion(v,custom).c)<1e-6,`custom FC dQ/dV @${v}`);}
 });
 
 test('MOSFET common source: AC gain = -gm/(gds + 1/RD) from the analytic saturation bias, phase 180 degrees',()=>{
@@ -30,6 +40,13 @@ test('MOSFET common source: AC gain = -gm/(gds + 1/RD) from the analytic saturat
   assert.ok(Math.abs(Math.abs(y.ph)-180)<1e-6);
   assert.ok(rel(r.smallSignal[0].gm,gm)<1e-6&&rel(r.smallSignal[0].gds,gds)<1e-6);
   assert.ok(Math.abs(r.operatingPoint.nodeVoltages.d-(vdd-rd*id))<1e-9);
+});
+test('MOSFET model RS/RD AC stamp matches explicit resistors around the intrinsic device',()=>{
+  const model=`NMOS(VTO=1 KP=1m LAMBDA=0.02 CGS=2p CGD=1p`;
+  const internal=`mos_rs\nVDD vdd 0 DC 5\nVG g 0 DC 2 AC 1\nRLOAD vdd d 1k\nM1 d g 0 0 mn\n.model mn ${model} RS=10 RD=20)\n.ac dec 3 1k 100k\n.end`;
+  const external=`mos_rs\nVDD vdd 0 DC 5\nVG g 0 DC 2 AC 1\nRLOAD vdd d 1k\nRDS d di 20\nRSS si 0 10\nM1 di g si 0 mn\n.model mn ${model})\n.ac dec 3 1k 100k\n.end`;
+  const a=solveSmallSignalAC(internal,{frequencies:[1e3,1e4,1e5]}),b=solveSmallSignalAC(external,{frequencies:[1e3,1e4,1e5]});
+  for(let i=0;i<3;i++)assert.ok(rel(a.magnitude.d[i],b.magnitude.d[i])<1e-8,`f index ${i}`);
 });
 test('MOSFET with a source resistance and CGS: single pole at 1/(2 pi Rs Cgs) (-3 dB)',()=>{
   const rs=10e3,cgs=2e-12,fc=1/(2*Math.PI*rs*cgs);
@@ -67,6 +84,14 @@ test('diode: small-signal resistance rd = n Vt / Id divides the source; TT adds 
   // single pole of the RC formed by R1 || rd and C: |H| = |H0| / sqrt(1 + (f/fc)^2), fc = 1/(2 pi (R1||rd) C)
   const fc=1/(2*Math.PI*(1/(1/4.3e3+s.g))*s.c),r3=solveSmallSignalAC(text('1u'),{op:OP,frequencies:[1e3,fc]});
   assert.ok(rel(r3.magnitude.b[1],r3.magnitude.b[0]/Math.SQRT2)<2e-3,`${r3.magnitude.b[1]}`);
+});
+test('diode RS AC stamp matches an explicit terminal series resistor while charge stays at the junction',()=>{
+  const rs=17,source=(model,external)=>`d_rs\nV1 src 0 DC 0.8 AC 1\nRdrive src a 1k\n${external?`Rint a junction ${rs}`:''}\nD1 ${external?'junction':'a'} 0 dm\n.model dm D(IS=1e-14 CJO=2p VJ=0.8 FC=0.3 TT=0.4n RS=${model})\n.ac dec 1 1k 1k\n.end`;
+  const internal=solveSmallSignalAC(source(rs,false),{op:OP,frequencies:[1e3]}),external=solveSmallSignalAC(source(0,true),{op:OP,frequencies:[1e3]});
+  assert.ok(rel(internal.magnitude.a[0],external.magnitude.a[0])<1e-8);
+  assert.ok(rel(internal.smallSignal[0].g,external.smallSignal[0].g)<1e-8);
+  assert.ok(rel(internal.smallSignal[0].c,external.smallSignal[0].c)<1e-8);
+  assert.ok(Math.abs(internal.operatingPoint.diodes[0].v-external.operatingPoint.diodes[0].v)<1e-10);
 });
 test('op-amp (VCVS) with feedback and a nonlinear stage in the same netlist; linear circuits take the unchanged path',()=>{
   const r=solveSmallSignalAC(`amp\nVin in 0 DC 0 AC 1\nE1 out 0 p n 1e6\nR1 in n 1k\nR2 n out 9k\nVp p 0 DC 0\n.ac dec 1 10 100\n.end`);

@@ -17,6 +17,7 @@
  * The exponential is continued linearly beyond DIODE_MAX_EXPONENT (same rule as diode-model.js) so currents and derivatives stay finite.
  */
 import {DIODE_DEFAULTS,DIODE_MAX_EXPONENT} from './diode-model.js';
+import {bjtLabEval} from './transistor-lab-model.js';
 
 export const BJT_DEFAULTS=Object.freeze({is:1e-16,bf:100,br:1,vt:DIODE_DEFAULTS.Vt,gmin:1e-12,vaf:0,var:0,ikf:0,ikr:0,nf:1,nr:1,ise:0,ne:1,isc:0,nc:1,rb:0,rc:0,re:0,irb:0});
 export const BJT_MODELS=Object.freeze(['ebers-moll','gummel-poon']);
@@ -39,7 +40,7 @@ export function validateBjtParams({type,is,bf,br,vt=BJT_DEFAULTS.vt,gmin=0,vaf=0
   for(const [name,value] of [['ISE',ise],['ISC',isc]])if(typeof value!=='number'||!Number.isFinite(value)||value<0)throw new RangeError(`BJT parameter ${name} must be finite and >= 0`);
   for(const [name,value] of [['RB',rb],['RBM',rbm],['RC',rc],['RE',re],['IRB',irb]])if(typeof value!=='number'||!Number.isFinite(value)||value<0)throw new RangeError(`BJT parameter ${name} must be finite and >= 0`);
   if(rbm>rb)throw new RangeError('BJT parameter RBM must not exceed RB');
-  if(bjtModel!==undefined&&!BJT_MODELS.includes(bjtModel))throw new RangeError('Unknown BJT model');
+  if(bjtModel!==undefined&&bjtModel!=='laboratory'&&!BJT_MODELS.includes(bjtModel))throw new RangeError('Unknown BJT model');
   if(bjtModel==='ebers-moll'&&gpEffectsOn({vaf,var:reverseEarly,ikf,ikr,nf,nr,ne,nc,ise,isc,rb,rbm,rc,re}))throw new RangeError('Ebers-Moll does not accept active Gummel-Poon parameters');
   if(typeof gmin!=='number'||!Number.isFinite(gmin)||gmin<0)throw new RangeError(`BJT parameter gmin must be a finite number >= 0 (received ${gmin})`);
 }
@@ -103,6 +104,11 @@ export function bjtBiasInDomain(vbe,vbc,params){
 export function bjtEval(vbe,vbc,params){
   const par={...BJT_DEFAULTS,...params};validateBjtParams(par);
   for(const [name,v] of [['vbe',vbe],['vbc',vbc]])if(typeof v!=='number'||!Number.isFinite(v))throw new RangeError(`BJT ${name} must be finite (received ${v})`);
+  if(par.bjtModel==='laboratory'){
+    const r=bjtLabEval(vbe,vbc,{type:par.type,is0:par.is,beta:par.bf,br:par.br,temperature:par.labTemperature??25,va:par.labVa??80,icbo0:par.labIcbo??5e-9});
+    const g=par.gmin, ic=r.ic-g*vbc, ib=r.ib+g*(vbe+vbc), s=par.type==='pnp'?-1:1, ve=s*vbe,vc=s*vbc,on=BJT_REGION_THRESHOLD;
+    return {...r,ic,ib,ie:-ic-ib,dIcDvbc:r.dIcDvbc-g,dIbDvbe:r.dIbDvbe+g,dIbDvbc:r.dIbDvbc+g,gm:r.dIcDvbe,region:ve>on?(vc>on?'saturation':'forward-active'):(vc>on?'reverse-active':'cutoff')};
+  }
   const p=par.type==='pnp'?-1:1,ve=p*vbe,vc=p*vbc,{is,bf,br,vt,gmin}=par;
   const vtf=vt*par.nf,vtr=vt*par.nr,f=expc(ve/vtf),r=expc(vc/vtr),If=is*f.em1,Ir=is*r.em1,gf=is*f.e/vtf,gr=is*r.e/vtr;
   const ef=expc(ve/(vt*par.ne)),er=expc(vc/(vt*par.nc)),Ise=par.ise*ef.em1,Isc=par.isc*er.em1,gse=par.ise*ef.e/(vt*par.ne),gsc=par.isc*er.e/(vt*par.nc);

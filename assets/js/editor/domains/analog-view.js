@@ -3,10 +3,21 @@
 // Builds SVG nodes with createElementNS; element names/attributes are checked against the whitelist of
 // schematic/render.js. tscircuit SVG files are only referenced as <image href> resources, never inlined.
 import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbols.js';
-import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.136';
-import {transformVector} from '../document.js?v=1.1.136';
-import {getDescriptor, isParameterActive, symbolImagePath, parseSpiceNumber, formatSpiceNumber, wavePairs, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.136';
-import {vectorElements} from './analog-vector.js?v=1.1.136';
+import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.183';
+import {transformVector} from '../document.js?v=1.1.183';
+import {uprightTransform, uprightMatrix} from '../upright-text.js?v=1.1.183';
+import {getDescriptor, defaultParams, isParameterActive, symbolImagePath, parseEngineeringNumber, formatEngineeringNumber, wavePairs, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.183';
+import {formatEngineeringQuantity, parseEngineeringQuantity} from '../../engineering-notation.js?v=1.1.183';
+import {vectorElements} from './analog-vector.js?v=1.1.183';
+import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.183';
+import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
+export {canvasNoteBox as noteBox} from '../view/canvas-note.js?v=1.1.183';
+import {blockSymbol, effectiveBlockStyle} from '../block-symbols.js?v=1.1.183';
+import {blockGlyph, blockInputCount, blockTypeOf, blockValueText} from './analog-blocks.js?v=1.1.183';
+import {isSequentialType, sequentialBlockSymbol, sequentialValueText} from './analog-sequential.js?v=1.1.183';
+import {voltmeterSymbol, ammeterSymbol} from '../meter-symbols.js?v=1.1.183';
+import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
+import {controlledSourceSymbol} from '../controlled-source-symbols.js?v=1.1.183';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -32,25 +43,23 @@ function symbolFor(d, component) {
 /** Short value text shown under the id (formatted with the SPICE formatter). */
 export function valueText(component) {
   const p = component.params;
-  const f = (v) => { try { return formatSpiceNumber(v); } catch { return String(v); } };
+  const f = (v) => { try { return formatEngineeringNumber(v); } catch { return String(v); } };
+  const q = (v, unit) => formatEngineeringQuantity(f(v), unit);
   switch (component.type) {
-    case 'resistor': return f(p.value) + 'Ω';
-    case 'capacitor': return f(p.value) + 'F';
-    case 'inductor': case 'cinductor': return f(p.value) + 'H';
+    case 'resistor': return q(p.value,'Ω');
+    case 'capacitor': return q(p.value,'F');
+    case 'inductor': case 'cinductor': return q(p.value,'H');
     case 'vgnd':
-    case 'vsource': return p.mode === 'dc' ? f(p.dc) + 'V' : '';   // the symbol shows the waveform: no mode name
-    case 'vcvs': return f(p.gain);
-    case 'diode': return p.bv > 0 ? 'BV ' + f(p.bv) + 'V' : '';
-    case 'vccs': return f(p.gm) + 'S';
+    case 'vsource': return p.mode === 'dc' ? q(p.dc,'V') : '';   // the symbol shows the waveform: no mode name
+    case 'diode': return p.bv > 0 ? 'BV ' + q(p.bv,'V') : '';
     case 'transformer': case 'transformer3': case 'transformer4': case 'transformer5': case 'transformer6':
-      return p.mode === 'leakage' ? `Lm ${f(p.lm)}H` : component.type === 'transformer' ? `${f(p.l1)}H:${f(p.l2)}H k=${f(p.k)}` : `k=${f(p.k)}`;
-    case 'switch': return `${f(p.ron)}Ω/${f(p.roff)}Ω`;
-    case 'cccs': return `×${f(p.gain)}`;
-    case 'ccvs': return `${f(p.r)}Ω`;
-    case 'isource': return p.mode === 'dc' ? f(p.dc) + 'A' : '';
+      return p.mode === 'leakage' ? `Lm ${q(p.lm,'H')}` : component.type === 'transformer' ? `${q(p.l1,'H')}:${q(p.l2,'H')} k=${f(p.k)}` : `k=${f(p.k)}`;
+    case 'switch': return `${q(p.ron,'Ω')}/${q(p.roff,'Ω')}`;
+    case 'vcontrolled': case 'icontrolled': return p.symbolStyle === 'name' ? '' : f(p.gain);   // with the written signal the gain goes before it
+    case 'isource': return p.mode === 'dc' ? q(p.dc,'A') : '';
     case 'n_channel_e_mosfet_transistor':
     case 'p_channel_e_mosfet_transistor': return `${f(p.w)}/${f(p.l)}`;
-    default: return '';
+    default: return isSequentialType(component.type) ? sequentialValueText(component, f) : getDescriptor(component.type)?.netlist?.block ? blockValueText(component, f) : '';
   }
 }
 /** symbolRenderer(component) -> {node, bbox:{x,y,w,h} (local), valueText}. `node` is fresh and in local coordinates. */
@@ -58,17 +67,36 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
   const d = getDescriptor(component.type);
   if (!d) throw new RangeError('Unknown analog type: ' + component.type);
   const g = doc.createElementNS(NS, 'g');
-  if (d.annotation) return noteSymbol(g, component, doc);
+  if (d.annotation) return renderCanvasNote(g, component, doc);
+  if (d.drawing) return renderCanvasDrawing(g, component, doc);
   if (d.symbol.renderer === 'vgnd') return vgndSymbol(g, component, doc);
-  if (d.symbol.renderer === 'meter') return meterSymbol(g, component, d, doc);
-  if (d.symbol.renderer === 'dep') return depSymbol(g, component, d, doc);
+  if (d.symbol.renderer === 'voltmeter') {
+    const geo = voltmeterSymbol({...defaultParams(component.type), ...component.params});
+    appendMeterDrawing(g, component, geo, doc);
+    return {node: g, bbox: geo.bbox, valueText: '', labelText: METER_READINGS.get(component.id) ?? ''};
+  }
+  if (d.symbol.renderer === 'ammeter') {
+    const geo = ammeterSymbol({...defaultParams(component.type), ...component.params});
+    appendMeterDrawing(g, component, geo, doc);
+    return {node: g, bbox: geo.bbox, valueText: '', labelText: METER_READINGS.get(component.id) ?? ''};
+  }
+  if (d.symbol.renderer === 'controlled') {   // shared drawing of EEVL Spice and Fast Sim (controlled-source-symbols.js)
+    const geo = controlledSourceSymbol(component.type, {...defaultParams(component.type), ...component.params});
+    appendMeterDrawing(g, component, geo, doc);
+    return {node: g, bbox: geo.bbox, valueText: valueText(component)};
+  }
   if (d.symbol.renderer === 'switch') return switchSymbol(g, component, doc);
   if (d.symbol.renderer === 'transformer') return transformerSymbol(g, component, doc);
+  if (d.symbol.renderer === 'block') return blockSymbolNode(g, component, d, doc);
   if (d.symbol.renderer === 'cinductor') return cinductorSymbol(g, component, doc);
   if (d.symbol.renderer === 'vector') {
     // Simulatable op-amp/MOSFET: the tscircuit geometry drawn as numeric path/circle elements (analog-vector.js); leads reach the grid pins.
     const grid = Object.fromEntries(d.ports.map((q) => [q.id, q.offset]));
-    appendSymbolElements(g, vectorElements(d.symbol.vector, TSCIRCUIT_PINS[d.symbol.vector], grid), doc);
+    let elements = vectorElements(d.symbol.vector, TSCIRCUIT_PINS[d.symbol.vector], grid);
+    // The first six paths form the outline and leads; the following three are the + and - marks.
+    if (component.type === 'opamp_no_power' && component.params.symbolStyle === 'opamp-unmarked') elements = [...elements.slice(0, 6), ...elements.slice(9)];
+    if (component.params.symbolStyle === 'transistor-no-circle') elements = elements.filter((e) => e.tag !== 'circle');
+    appendSymbolElements(g, elements, doc);
     return {node: g, bbox: {...d.symbol.bbox}, valueText: valueText(component)};
   }
   if (d.symbol.renderer === 'image') {
@@ -98,11 +126,24 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
   if (body !== g) { body.setAttribute('transform', `translate(${sh.x} ${sh.y})`); g.appendChild(body); }
   const glyph = (component.type === 'vsource' || component.type === 'isource') ? sourceGlyph(component, doc) : null;
   // a source that is not constant keeps the leads and the circle of the spice-ts symbol; its inner drawing shows the waveform
-  appendSymbolElements(body, glyph ? s.elements.slice(0, 3) : s.elements, doc);
+  const elements = component.type === 'resistor' && component.params.symbolStyle === 'rectangle'
+    ? [{tag: 'path', attrs: {d: 'M0,10 H5 M5,3 H35 V17 H5 Z M35,10 H40', fill: 'none'}}]
+    : (glyph ? s.elements.slice(0, 3) : s.elements);
+  appendSymbolElements(body, elements, doc);
   if (glyph) body.appendChild(glyph);
   appendSymbolElements(g, (d.symbol.extend ?? []).map(([x1, y1, x2, y2]) => ({tag: 'line', attrs: {x1, y1, x2, y2}})), doc);
-  // a diode with a breakdown voltage (BV > 0) is a Zener: the cathode bar gets bent ends
-  if (component.type === 'diode' && component.params.bv > 0) g.appendChild(mkSvg(doc, 'path', {d: 'M18 0L21 3M21 17L24 20'}));
+  // In old documents automatic mode retains the historic BV-based symbol. Explicit styles never change the model.
+  if (component.type === 'diode') {
+    const style = component.params.symbolStyle ?? 'automatic-diode';
+    if (style === 'zener' || style === 'tvs' || (style === 'automatic-diode' && component.params.bv > 0))
+      g.appendChild(mkSvg(doc, 'path', {d: 'M18 0L21 3M21 17L24 20', fill: 'none'}));
+    if (style === 'schottky') g.appendChild(mkSvg(doc, 'path', {d: 'M17 3H21M21 17H25', fill: 'none'}));
+    if (style === 'tvs') g.appendChild(mkSvg(doc, 'path', {d: 'M9 3L6 0M9 17L12 20', fill: 'none'}));
+  }
+  if (component.type === 'capacitor' && component.params.symbolStyle === 'polarized')
+    g.appendChild(mkSvg(doc, 'path', {d: 'M7 2V8M4 5H10', fill: 'none'}));
+  if (component.type === 'inductor' && component.params.symbolStyle === 'iron-core')
+    g.appendChild(mkSvg(doc, 'path', {d: 'M10 1H50', fill: 'none'}));
   if (POLARITY_TYPES.has(component.type)) g.appendChild(polarityDot(component, d, doc));
   return {node: g, bbox: {x: 0, y: 0, w: d.symbol.width + (glyph && component.type === 'isource' ? 12 : 0), h: d.symbol.height}, valueText: valueText(component)};
 }
@@ -166,32 +207,40 @@ let METER_READINGS = new Map();
 export function setMeterReadings(map) { METER_READINGS = new Map(map ?? []); }
 export function meterReadings() { return METER_READINGS; }
 /**
- * Transform that keeps text upright (never rotated or mirrored) at local point (cx, cy) whatever the placement of the component:
- * the inverse of the linear part of the placement.
- */
-function uprightTransform(component, cx, cy) {
-  const u = transformVector({x: 1, y: 0}, component.rotation ?? 0, !!component.mirror), v = transformVector({x: 0, y: 1}, component.rotation ?? 0, !!component.mirror);
-  const det = u.x * v.y - v.x * u.y;
-  const T = [v.y / det, -u.y / det, -v.x / det, u.x / det].map((n) => (Object.is(n, -0) ? 0 : Math.round(n * 1e6) / 1e6));
-  return `translate(${cx} ${cy}) matrix(${T.join(' ')} 0 0)`;
-}
-/**
  * Grounded DC source: one terminal (local (10,30), at the bottom); the other side of the source is ground. The figure is the `style`
  * parameter: a T (a bar across the lead, the default) or a circle. The value is the label (as in PSIM), not a separate name.
  */
-/** Dependent source: diamond, output leads on top (+) and bottom (-), control leads on the left (+ above, - below); VCCS draws the current arrow o+ -> o-. */
-function depSymbol(g, component, d, doc) {
-  const {width: w, height: h, current} = d.symbol, cx = w / 2, cy = h / 2, r = 20;
-  g.appendChild(mkSvg(doc, 'path', {d: `M${cx} ${cy - r}L${cx + r} ${cy}L${cx} ${cy + r}L${cx - r} ${cy}Z`}));
-  const four = d.ports.length === 4;
-  g.appendChild(mkSvg(doc, 'path', {d: `M${cx} 0V${cy - r}M${cx} ${cy + r}V${h}` + (four ? `M0 20H${cx - r}M0 40H${cx - r}` : '')}));
-  const text = (t, x, y, size) => { const n = mkSvg(doc, 'text', {x: 0, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': size, 'font-weight': 600,
-    fill: 'currentColor', stroke: 'none', transform: uprightTransform(component, x, y)}); n.textContent = t; g.appendChild(n); };
-  if (current) g.appendChild(mkSvg(doc, 'path', {d: `M${cx} ${cy - 10}V${cy + 8}M${cx - 5} ${cy + 3}L${cx} ${cy + 9}L${cx + 5} ${cy + 3}`}));
-  else { text('+', cx, cy - 9, 11); text('−', cx, cy + 9, 11); }
-  if (d.symbol.sense) g.appendChild(mkSvg(doc, 'path', {d: 'M8 23V37M4 32L8 37L12 32'}));   // sensing branch c+ -> c-: the controlling current flows down through it
-  else if (four) { text('+', 8, 12, 9); text('−', 8, 32, 9); }
-  return {node: g, bbox: {x: 0, y: 0, w, h}, valueText: valueText(component)};
+/**
+ * Math functions / Logic block (shared drawing of block-symbols.js): the body grows with the number of inputs, the glyphs stay upright.
+ * Divide labels its inputs N and D; the comparator shows + and -; a Sum shows the sign of each input.
+ */
+function blockSymbolNode(g, component, d, doc) {
+  let n = 1, elements, bbox;
+  if (isSequentialType(component.type)) ({elements, bbox} = sequentialBlockSymbol(component.type, component.params));   // Latch / Flip-flop (IEEE rectangle)
+  else {
+    try { n = blockInputCount(component.type, component.params); } catch { n = 1; }
+    const t = blockTypeOf(component.type), labels = t?.kind === 'divide' ? ['N', 'D'] : null;
+    ({elements, bbox} = blockSymbol(d.symbol.shape, {inputs: n, signs: String(component.params.signs ?? ''), labels, style: component.params.symbolStyle, glyph: blockGlyph(component.type, component.params)}));
+  }
+  for (const e of elements) {
+    if (e.tag !== 'text') { g.appendChild(mkSvg(doc, e.tag, e.attrs)); continue; }
+    const node = mkSvg(doc, 'text', {x: 0, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': e.size, 'font-weight': 600,
+      ...(e.italic ? {'font-style': 'italic'} : {}), fill: 'currentColor', stroke: 'none', transform: uprightTransform(component, e.x, e.y)});
+    node.textContent = e.text;
+    g.appendChild(node);
+  }
+  g.setAttribute('data-block', d.symbol.shape);
+  if (component.params.symbolStyle) g.setAttribute('data-symbol-style', component.params.symbolStyle);
+  // circular Sum with 3 inputs: wires arrive on the left, top and bottom and leave on the right, so with the automatic position the
+  // name (and the parameters shown) go to the free lower-right quadrant, below the output lead
+  if (d.symbol.shape === 'sum' && n === 3 && effectiveBlockStyle('sum', component.params.symbolStyle, n) === 'circle') {
+    const labelSlots = (disp, fmt) => {
+      const items = [...(disp.name ? [component.id] : []), ...Object.keys(disp.params ?? {}).filter((k) => disp.params[k] && k in component.params).map((k) => `${k}=${fmt ? fmt(component.params[k]) : component.params[k]}`)];
+      return items.length ? [{key: 'name', side: 'right', at: {x: 44, y: 22}, items}] : [];
+    };
+    return {node: g, bbox, valueText: valueText(component), labelSlots};
+  }
+  return {node: g, bbox, valueText: valueText(component)};
 }
 /** Two coupled coils with a core between them; dots at the first terminal (p1 / s1) of each winding. Pins at (0,10) (0,50) (60,10) (60,50). */
 function switchSymbol(g, component, doc) {
@@ -228,15 +277,15 @@ function transformerSymbol(g, component, doc) {
  */
 export function transformerLabelSlots(component, disp, fmt) {
   const p = component.params, N = getDescriptor(component.type).symbol.windings, lay = transformerLayout(N);
-  const f = fmt ?? ((v) => { try { return formatSpiceNumber(v); } catch { return String(v); } });
+  const f = fmt ?? ((v) => { try { return formatEngineeringNumber(v); } catch { return String(v); } });
   const shown = (k) => disp.params?.[k] === true && k in p;
   const leak = p.mode === 'leakage';
   const top = [], windings = lay.windings.map((w) => ({w, items: []}));
-  if (disp.value) top.push(leak ? `Lm=${f(p.lm)}H` : `k=${f(p.k)}`);
-  for (const k of ['k', 'mut', 'lm']) if (shown(k) && !(k === 'k' && disp.value && !leak) && !(k === 'lm' && disp.value && leak)) top.push(`${k === 'k' ? 'k' : k === 'mut' ? 'M' : 'Lm'}=${f(p[k])}${k === 'k' ? '' : 'H'}`);
+  if (disp.value) top.push(leak ? `Lm=${formatEngineeringQuantity(f(p.lm),'H')}` : `k=${f(p.k)}`);
+  for (const k of ['k', 'mut', 'lm']) if (shown(k) && !(k === 'k' && disp.value && !leak) && !(k === 'lm' && disp.value && leak)) top.push(`${k === 'k' ? 'k' : k === 'mut' ? 'M' : 'Lm'}=${k === 'k' ? f(p[k]) : formatEngineeringQuantity(f(p[k]),'H')}`);
   windings.forEach(({w, items}) => {
     const j = w.j;
-    if (disp.value) items.push(leak ? `Ld${j}=${f(p['ll' + j])}H` : `L${j}=${f(p['l' + j])}H`);
+    if (disp.value) items.push(leak ? `Ld${j}=${formatEngineeringQuantity(f(p['ll' + j]),'H')}` : `L${j}=${formatEngineeringQuantity(f(p['l' + j]),'H')}`);
     for (const k of ['l' + j, 'r' + j, 'll' + j, ...(j === 1 ? ['n1'] : [])]) if (shown(k) && !(disp.value && k === (leak ? 'll' + j : 'l' + j))) items.push(`${k === 'll' + j ? 'Ld' + j : k === 'l' + j ? 'L' + j : k}=${f(p[k])}`);
     if (j > 1 && shown('n' + j)) top.push(`n${j}/n1=${f(p['n' + j])}`);
   });
@@ -270,26 +319,6 @@ function vgndSymbol(g, component, doc) {
   return {node: g, bbox: {x: 0, y: 0, w: 20, h: 30}, valueText: valueText(component)};
 }
 /**
- * PSIM-style meter: a circle with V or A, a RED lead on the + terminal (and a small +), the other lead plain. A voltmeter reads
- * V(+) - V(-); the voltmeter to ground reads V(+); the ammeter reads the current that enters + and leaves through - (the arrow of the
- * SPICE convention). The reading (after a run) is the label.
- */
-function meterSymbol(g, component, d, doc) {
-  const {width: w, height: h, letter, horizontal, single} = d.symbol, plus = d.ports[0].offset, minus = d.ports[1]?.offset;
-  const cx = horizontal ? w / 2 : w / 2, cy = horizontal ? h / 2 : single ? 25 : h / 2, r = horizontal ? 10 : 15;
-  g.appendChild(mkSvg(doc, 'circle', {cx, cy, r}));
-  const lead = (a, b, cls) => g.appendChild(mkSvg(doc, 'line', {x1: a.x, y1: a.y, x2: b.x, y2: b.y, ...(cls ? {class: cls} : {})}));
-  if (horizontal) { lead(plus, {x: cx - r, y: cy}, 'eev-meter-plus'); lead({x: cx + r, y: cy}, minus); }
-  else { lead(plus, {x: cx, y: cy - r}, 'eev-meter-plus'); if (minus) lead({x: cx, y: cy + r}, minus); }
-  const text = (t, x, y, size, cls) => { const n = mkSvg(doc, 'text', {x: 0, y: 0, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': size, 'font-weight': 600,
-    fill: 'currentColor', stroke: 'none', transform: uprightTransform(component, x, y), ...(cls ? {class: cls} : {})}); n.textContent = t; g.appendChild(n); };
-  text(letter, cx, cy, horizontal ? 12 : 16);
-  if (horizontal) text('+', plus.x + 6, plus.y - 6, 10, 'eev-meter-sign');
-  else { text('+', plus.x + 8, plus.y + 6, 10, 'eev-meter-sign'); if (minus) text('−', minus.x + 8, minus.y - 6, 10); }
-  return {node: g, bbox: {x: 0, y: 0, w, h}, valueText: '', labelText: METER_READINGS.get(component.id) ?? ''};
-}
-
-/**
  * Net label (PSIM / KiCad global-label style): an elongated pentagon whose FLAT short side is joined to the pin (local
  * (0,0), outward direction -x) by a 10 px (one grid) lead line, the far end chamfered at 45 degrees into a blunt point; the name is drawn inside, centred.
  * Height 20 (two grid steps), width grows with the name (minimum 30). The outline rotates with the component but the text
@@ -301,11 +330,10 @@ function netLabelSymbol(g, component, doc) {
   const lead = 10;   // one grid step of terminal between the pin (0,0) and the flat side of the flag
   g.appendChild(mk('path', {d: `M0 0H${lead}`, fill: 'none'}));
   g.appendChild(mk('path', {d: `M${lead} ${-h / 2}H${lead + w - c}L${lead + w} ${-h / 2 + c}V${h / 2 - c}L${lead + w - c} ${h / 2}H${lead}Z`, fill: 'none'}));
-  const u = transformVector({x: 1, y: 0}, component.rotation ?? 0, !!component.mirror), v = transformVector({x: 0, y: 1}, component.rotation ?? 0, !!component.mirror);
-  const det = u.x * v.y - v.x * u.y, vertical = Math.abs(u.y) > Math.abs(u.x);
+  const u = transformVector({x: 1, y: 0}, component.rotation ?? 0, !!component.mirror), vertical = Math.abs(u.y) > Math.abs(u.x);
   // local matrix T = M^-1 . W, W = identity (horizontal box) or a quarter turn counter-clockwise (vertical box)
   const W = vertical ? [0, -1, 1, 0] : [1, 0, 0, 1];                       // [a b c d] of x' = a x + c y, y' = b x + d y
-  const inv = [v.y / det, -u.y / det, -v.x / det, u.x / det];              // M^-1 as [a b c d]
+  const inv = uprightMatrix(component);                                    // M^-1 as [a b c d]
   const mul = (A, B) => [A[0] * B[0] + A[2] * B[1], A[1] * B[0] + A[3] * B[1], A[0] * B[2] + A[2] * B[3], A[1] * B[2] + A[3] * B[3]];
   const T = mul(inv, W).map((n) => (Object.is(n, -0) ? 0 : Math.round(n * 1e6) / 1e6));
   const cx = lead + (w - c / 2) / 2, cy = 0;
@@ -316,26 +344,6 @@ function netLabelSymbol(g, component, doc) {
   return {node: g, bbox: {x: 0, y: -h / 2, w: w + lead, h}, valueText: '', hideLabel: true};   // the internal id (LBLn) is never drawn
 }
 
-/**
- * Text note: free text with its top-left corner at the component origin. It turns with the component (vertical notes are fine) but is
- * never mirrored. Several lines are allowed (`\n`); the box is an estimate from the font size (average glyph 0.6 em) used for picking.
- */
-export function noteBox(text, size) {
-  const lines = String(text ?? '').split('\n'), longest = Math.max(1, ...lines.map((l) => l.length));
-  return {x: 0, y: 0, w: Math.ceil(longest * size * 0.6 + 8), h: Math.ceil(lines.length * size * 1.25 + 6)};
-}
-function noteSymbol(g, component, doc) {
-  const size = Number(component.params.size) || 16, text = String(component.params.text ?? ''), lines = text.split('\n');
-  const box = noteBox(text, size);
-  const mk = (tag, attrs) => { const n = doc.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
-  const t = mk('text', {x: 4, y: 3 + size, 'font-size': size, fill: 'currentColor', stroke: 'none', class: 'eev-note-text'});
-  if (component.mirror) t.setAttribute('transform', `translate(${box.w / 2} 0) scale(-1 1) translate(${-box.w / 2} 0)`);
-  lines.forEach((ln, i) => { const sp = mk('tspan', {x: 4, dy: i === 0 ? 0 : size * 1.25}); sp.textContent = ln === '' ? ' ' : ln; sp.setAttribute('xml:space', 'preserve'); t.appendChild(sp); });
-  g.appendChild(mk('rect', {x: 0, y: 0, width: box.w, height: box.h, fill: 'none', stroke: 'none', class: 'eev-note-hit', 'pointer-events': 'all'}));
-  g.appendChild(t);
-  return {node: g, bbox: box, valueText: '', hideLabel: true};
-}
-
 /** Hide parameters that belong to a different waveform or BJT model. */
 export function analogParamActive(component, name) {
   const spec = getDescriptor(component.type)?.parameterSchema?.[name];
@@ -343,7 +351,7 @@ export function analogParamActive(component, name) {
 }
 export const analogViewAdapter = Object.freeze({
   symbolRenderer: analogSymbolRenderer,
-  numbers: Object.freeze({parse: parseSpiceNumber, format: formatSpiceNumber}),
+  numbers: Object.freeze({parse: (text, unit) => { try { return parseEngineeringQuantity(text, unit); } catch (error) { if (!/\s/.test(text) && (!unit || /^[+-]?\d+[a-zA-Z??]\d+$/.test(text))) return parseEngineeringNumber(text); throw error; } }, format: formatEngineeringNumber, hintKey:'spice.unitsHint'}),
   paramActive: analogParamActive,
   unitPx: TSCIRCUIT_UNIT_PX
 });

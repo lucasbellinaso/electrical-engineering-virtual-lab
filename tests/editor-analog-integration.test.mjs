@@ -21,6 +21,13 @@ const setup = () => {
   const doc = createDocument({domain: 'analog', registry});
   return {registry, doc, cs: createCommandStack(doc)};
 };
+test('engineering UI values serialize to SPICE mega and milli suffixes',()=>{
+  const {doc,cs}=setup();
+  cs.addComponent({type:'resistor',position:{x:0,y:0},params:{value:1e6}});
+  cs.addComponent({type:'resistor',position:{x:100,y:0},params:{value:1e-3}});
+  const text=buildNetlist(doc).text;
+  assert.match(text,/\b1meg\b/i);assert.match(text,/\b1m\b/i);
+});
 function diodeCircuit(cs) {
   const v = cs.addComponent({type: 'vsource', position: {x: 0, y: 0}, params: {dc: 5}});
   const r = cs.addComponent({type: 'resistor', position: {x: 100, y: 0}, params: {value: 1000}});
@@ -46,7 +53,7 @@ test('analog package satisfies the document contract; visual-only types are regi
   assert.equal(reg.getType('resistor').status, 'ready');
   assert.ok(reg.typeNames().includes('led'));
   assert.ok(!reg.typeNames({includeHidden: false}).includes('led'));
-  assert.deepEqual(reg.typeNames({includeHidden: false}), ['ground', 'resistor', 'capacitor', 'inductor', 'cinductor', 'vsource', 'isource', 'diode', 'opamp_no_power', 'n_channel_e_mosfet_transistor', 'p_channel_e_mosfet_transistor', 'npn_bipolar_transistor', 'pnp_bipolar_transistor', 'vgnd', 'voltmeter', 'vprobe', 'ammeter', 'vcvs', 'vccs', 'cccs', 'ccvs', 'transformer', 'switch', 'netlabel']);
+  assert.deepEqual(reg.typeNames({includeHidden: false}), ['ground', 'resistor', 'capacitor', 'inductor', 'cinductor', 'vsource', 'isource', 'diode', 'opamp_no_power', 'n_channel_e_mosfet_transistor', 'p_channel_e_mosfet_transistor', 'npn_bipolar_transistor', 'pnp_bipolar_transistor', 'vgnd', 'voltmeter', 'ammeter', 'vcontrolled', 'icontrolled', 'transformer', 'switch', 'netlabel', 'math_gain', 'math_sum', 'math_product', 'math_divide', 'math_min', 'math_max', 'math_function', 'math_limiter', 'math_table', 'math_integrator', 'math_derivative', 'math_transfer_function', 'math_delay', 'logic_comparator', 'logic_and', 'logic_nand', 'logic_or', 'logic_nor', 'logic_xor', 'logic_xnor', 'logic_not', 'behavioral_source', 'logic_latch', 'logic_flipflop']);
 });
 
 test('diode circuit built through commands, undo/redo, solved against Lambert-W', () => {

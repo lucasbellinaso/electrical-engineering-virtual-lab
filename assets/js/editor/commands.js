@@ -2,8 +2,8 @@
 // Every mutation goes through a command: a pure reducer (state) -> {state, result}. History keeps
 // immutable before/after snapshots (structurally shared), so undo restores the exact previous state.
 import {EditorError, ROTATIONS, checkComponentId, checkConnection, checkParamValue, checkPoint, nextId,
-  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup} from './document.js?v=1.1.136';
-import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js?v=1.1.136';
+  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup, descriptorPorts, componentPorts, computeNets, checkNetPorts, adaptConnection} from './document.js?v=1.1.183';
+import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js?v=1.1.183';
 
 export const DEFAULT_LIMIT = 500;
 const fail = (code, message, details) => { throw new EditorError(code, message, details); };
@@ -167,7 +167,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
     get limit() { return limit; },
     get inTransaction() { return tx !== null; },
 
-    /** Subscribe to change events {type:'do'|'undo'|'redo'|'rollback'|'clear', label, state, previous, inTransaction}. Returns unsubscribe. */
+    /** Subscribe to change events {type:'do'|'undo'|'redo'|'rollback'|'clear'|'restore', label, state, previous, inTransaction}. Returns unsubscribe. */
     subscribe(fn) {
       if (typeof fn !== 'function') fail('invalid-listener', 'Listener deve ser função.');
       listeners.add(fn);
@@ -198,6 +198,20 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
       return true;
     },
     clearHistory() { undoStack = []; redoStack = []; lastKey = null; emit('clear', 'clear', doc.state); },
+    /** Trusted in-memory Canvas tab snapshot; never used as an external file format. */
+    captureSession() {
+      if (tx) fail('transaction-open', 'Conclua a edição antes de trocar de aba.');
+      return {state: doc.state, undo: [...undoStack], redo: [...redoStack]};
+    },
+    restoreSession(session) {
+      if (tx) fail('transaction-open', 'Conclua a edição antes de trocar de aba.');
+      const previous = doc.state;
+      doc.replaceState(session.state);
+      undoStack = [...session.undo].slice(-limit);
+      redoStack = [...session.redo].slice(-limit);
+      lastKey = null;
+      emit('restore', 'restore', previous);
+    },
 
     /** Group commands into one history entry. Nested begin/commit pairs join the outermost one. */
     begin(label = 'transação') {
@@ -430,7 +444,21 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
           if (r.error) fail('invalid-param', `Parâmetro "${name}": ${r.error}`, {name, value});
           for (const [k, v] of Object.entries(r.set ?? {})) { checkParamValue(d.params[k], k, v); params[k] = v; }
         }
-        return {state: mapComponents(s, new Set([id]), (x) => ({...x, params})), result: true};
+        const next = mapComponents(s, new Set([id]), (x) => ({...x, params}));
+        if (d.netLabel?.param === name) {   // a label name joins nets: refuse a name that would mix kinds/domains or give a net two drivers
+          const nets = computeNets(next, registry);
+          for (const n of nets) {
+            const r = checkNetPorts(n.ports.map((p) => nets._portDescriptors.get(p.componentId).get(p.portId)));
+            if (!r.ok) fail(r.code, `Rótulo "${value}": ${r.reason}`, {name, value});
+          }
+        }
+        if (!d.dynamicPorts) return {state: next, result: true};
+        // parameter-dependent ports (descriptor.portsFor): wires on the ports that disappear are removed (junctions tidied), the others follow their (possibly moved) ports
+        const before = descriptorPorts(d, c.params), after = new Map(descriptorPorts(d, params).map((p) => [p.id, p]));
+        const dead = new Set(before.filter((p) => !after.has(p.id) || after.get(p.id).kind !== p.kind || after.get(p.id).domain !== p.domain).map((p) => p.id));   // gone, or now of another kind/domain (e.g. bundle `kind`)
+        const gone = s.wires.filter((w) => [w.from, w.to].some((e) => e.componentId === id && dead.has(e.portId)));
+        const kept = {...next, wires: next.wires.filter((w) => !gone.includes(w))};
+        return {state: tidyJunctions(followWires(s, kept, {components: new Set([id])}), junctionsOf(gone)), result: true};
       });
     },
     /**
@@ -500,7 +528,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         if (!Array.isArray(vertices)) fail('invalid-wire', 'vertices deve ser array.');
         const vs = vertices.map((v, i) => checkPoint(v, `vertices[${i}]`));
         const ra = resolveEndpoint(s0, from), rb = resolveEndpoint(ra.state, to);
-        const s = rb.state, a = ra.endpoint, b = rb.endpoint;
+        const a = ra.endpoint, b = rb.endpoint, s = adaptConnection(rb.state, registry, a, b);   // a join/split takes the kind of what it is wired to
         const r = checkConnection(s, registry, a, b);
         if (!r.ok) fail(r.code, r.reason, {from: a, to: b});
         // geometry is user-owned but must be orthogonal: diagonal hops get one elbow each (horizontal first)
@@ -549,14 +577,14 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         let s = s0;
         for (const cid of set) {
           const c = s.components.find((x) => x.id === cid), d = registry.getType(c.type);
-          for (const p of d.ports) {
+          for (const p of componentPorts(registry, c)) {
             const P = pos(s, {componentId: cid, portId: p.id});
             if (!P) continue;
             const wires = s.wires;
             const taken = wires.some((w) => (w.from.componentId === cid && w.from.portId === p.id) || (w.to.componentId === cid && w.to.portId === p.id))
               || wires.some((w) => [w.from, w.to].some((e) => e.componentId === undefined && samePoint(pos(s, e), P)))
               || s.junctions.some((j) => samePoint(j.position, P))
-              || s.components.some((o) => o.id !== cid && registry.getType(o.type).ports.some((q) => samePoint(pos(s, {componentId: o.id, portId: q.id}) ?? {x: NaN, y: NaN}, P)));
+              || s.components.some((o) => o.id !== cid && componentPorts(registry, o).some((q) => samePoint(pos(s, {componentId: o.id, portId: q.id}) ?? {x: NaN, y: NaN}, P)));
             if (taken) continue;
             const w = wires.find((x) => {
               if ([x.from, x.to].some((e) => e.componentId === cid)) return false;

@@ -1,0 +1,62 @@
+// Worker de módulo do simulador rápido (docs/FAST-SIM.md). Recebe {type:'run', model, params}; responde
+// Com `msg.live = {names, chunkMs?}` (modo ao vivo) envia também {type:'chunk', t, signals, final} a cada ~100 ms (só os sinais escolhidos; sem
+// nomes válidos, probes e depois os primeiros sinais escalares gravados) e {type:'live', names} antes. Respostas: {type:'progress', fraction} | {type:'log', text} | {type:'result', t, signals, figures, stats, output, workspace} | {type:'error', message}.
+import { runModel } from './runner.js';
+import { summarizeVars } from './workspace-summary.js';
+
+let lastProgress = 0;
+let paused = false;   // {type:'pause'} / {type:'resume'} reach the Worker between slices of the run (the engine yields, see simulateSteps)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+self.onmessage = async (ev) => {
+  const msg = ev.data ?? {};
+  if (msg.type === 'pause') { paused = true; self.postMessage({ type: 'paused' }); return; }
+  if (msg.type === 'resume') { paused = false; self.postMessage({ type: 'resumed' }); return; }
+  if (msg.type === 'sweep') {   // DC / AC analyses: many runs of the same model (assets/js/fastsim/analysis.js)
+    try {
+      const { runDcSweep, runAcSweep } = await import('./analysis.js');
+      const run = (m, p, extra) => runModel(m, { ...(msg.params ?? {}), ...p }, { ...extra });
+      const hooks = { run, onProgress: (f) => self.postMessage({ type: 'progress', fraction: f }), onLog: (text) => self.postMessage({ type: 'log', text }) };
+      const r = msg.kind === 'dc' ? await runDcSweep(msg.model, msg.spec, hooks) : await runAcSweep(msg.model, msg.spec, hooks);
+      self.postMessage({ type: 'sweepResult', kind: msg.kind, result: r });
+    } catch (e) { self.postMessage({ type: 'error', message: String(e?.message ?? e) }); }
+    return;
+  }
+  if (msg.type !== 'run') return;
+  paused = false;
+  try {
+    const live = msg.live ? msg.live : null;
+    let wall0 = Date.now();
+    const pickNames = (rec) => {
+      const ok = (live.names ?? []).filter((n) => rec.includes(n));
+      const plain = rec.filter((n) => !n.includes('.')), names = ok.length ? ok : (plain.length ? plain : rec).slice(0, 4);
+      self.postMessage({ type: 'live', names });
+      return names;
+    };
+    const sendChunk = (c) => {
+      const seen = new Set(), tr = [];
+      const add = (a) => { if (a.buffer.byteLength && !seen.has(a.buffer)) { seen.add(a.buffer); tr.push(a.buffer); } };
+      add(c.t);
+      for (const v of Object.values(c.signals)) { if (Array.isArray(v)) v.forEach(add); else add(v); }
+      self.postMessage({ type: 'chunk', t: c.t, signals: c.signals, final: c.final }, tr);
+    };
+    const r = await runModel(msg.model, msg.params ?? {}, {
+      ...(live ? { onChunk: sendChunk, chunkSignals: pickNames, chunkMs: live.chunkMs ?? 100 } : {}),
+      continuous: !!msg.continuous, yieldMs: 30,
+      onYield: async ({t}) => {   // lets pause / resume messages in; `realtime` paces the simulated time to the wall clock
+        const p0 = Date.now();
+        while (paused) await sleep(40);
+        wall0 += Date.now() - p0;
+        if (msg.realtime) { const ahead = t / (msg.speed || 1) * 1000 - (Date.now() - wall0); if (ahead > 2) await sleep(Math.min(ahead, 100)); else await sleep(0); } else await sleep(0);
+      },
+      onProgress: (f) => { const t = Date.now(); if (t - lastProgress >= 50 || f >= 1) { lastProgress = t; self.postMessage({ type: 'progress', fraction: f }); } },
+      onLog: (text) => self.postMessage({ type: 'log', text }),
+    });
+    const seen = new Set();   // buffers transferidos (sem cópia); sinais compartilhados entre nomes entram uma vez
+    const add = (a) => { if (a instanceof Float64Array && a.buffer.byteLength && !seen.has(a.buffer)) seen.add(a.buffer); };
+    add(r.t);
+    for (const v of Object.values(r.signals)) { if (Array.isArray(v)) v.forEach(add); else add(v); }
+    self.postMessage({ type: 'result', t: r.t, signals: r.signals, figures: r.figures, stats: r.stats, output: r.output, sigInfo: r.sigInfo, workspace: summarizeVars(r.initVars ?? r.vars) }, [...seen]);
+  } catch (e) {
+    self.postMessage({ type: 'error', message: String(e?.message ?? e) });
+  }
+};

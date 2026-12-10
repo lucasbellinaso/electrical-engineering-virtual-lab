@@ -1,4 +1,4 @@
-// Ponto de entrada do tradutor do Script Studio (fase 3): fonte -> texto de um módulo ES (modo de depuração 'debug' ou rápido 'fast', fase 4).
+// Ponto de entrada do tradutor do EEVL Scripts (fase 3): fonte -> texto de um módulo ES (modo de depuração 'debug' ou rápido 'fast', fase 4).
 // Módulo ESM puro, sem DOM. Referência: docs/SCRIPT-STUDIO.md seções 3, 5 e 10; contrato em codegen-debug.js.
 //
 //   translate(source, {mode: 'debug', knownVariables: [], name: 'script', validate})
@@ -111,7 +111,11 @@ export function translate(source, options = {}) {
     const clash = scriptNameCollision(resolved.info);
     if (clash) return fail([makeCompileError('nameCollision', { a: clash[0], b: clash[1] }, null)]);
     if (mode === 'fast') {
-      code = generateFast(parsed.ast, resolved.info, { source: String(source), knownVariables });
+      // `exportFunctions` (só modo rápido): nomes de funções do usuário expostos em `__userFunctions` (function-module.js).
+      const exported = Array.isArray(options.exportFunctions) ? options.exportFunctions.map(String) : [];
+      for (const fname of exported) if (['__proto__', 'constructor', 'prototype'].includes(fname)) return fail([makeCompileError('invalidExportFunction', { name: fname }, null)]);
+      for (const fname of exported) if (!resolved.info.funcs.has(fname)) return fail([makeCompileError('unknownExportFunction', { name: fname }, null)]);
+      code = generateFast(parsed.ast, resolved.info, { source: String(source), knownVariables, exportFunctions: exported });
     } else code = generateDebug(parsed.ast, resolved.info, { source: String(source), execLines });
   } catch (e) {
     if (e instanceof RangeError) return tooDeep('>' + MAX_DEPTH);
@@ -133,6 +137,7 @@ export function translate(source, options = {}) {
     ...(provenance.lines ? { sourceLines: provenance.lines } : {}),
     executableLines: [...execLines].sort((a, b) => a - b), // modo debug: linhas onde um breakpoint pode parar
     functions: [...info.funcs.keys()],
+    functionArity: Object.fromEntries([...info.funcs].map(([k, f]) => [k, { nin: f.params.length, varargin: f.params.length > 0 && f.params[f.params.length - 1].name === 'varargin', nout: f.outputs.length }])),   // nargin/nargout declarados (fastsim: assinatura das chamadas)
     async: mode === 'fast' && info.parfors.size > 0,
     files: mayUseFiles(source) ? collectFileNames(parsed.ast, info) : NO_FILES,
     name,

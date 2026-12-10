@@ -1,4 +1,4 @@
-"""Generate NumPy/SciPy reference fixtures for the statistics package of the Script Studio runtime
+"""Generate NumPy/SciPy reference fixtures for the statistics package of the EEVL Scripts runtime
 (assets/js/script/runtime/fn-stats.js, fn-special.js) and the special functions of assets/js/core/special.js.
 
 Run from the repository root: python scripts/reference/gen_script_stats.py (needs numpy and scipy).

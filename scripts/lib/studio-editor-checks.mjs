@@ -1,5 +1,5 @@
-// Verificações do editor CodeMirror do Script Studio em Chrome real (Chrome DevTools Protocol), usadas por
-// scripts/check-script-studio-browser.mjs. Abre experiments/script-studio/index.html (CSP por <meta>), dirige o editor
+// Verificações do editor CodeMirror do EEVL Scripts em Chrome real (Chrome DevTools Protocol), usadas por
+// scripts/check-script-studio-browser.mjs. Abre experiments/scripts/index.html (CSP por <meta>), dirige o editor
 // com eventos de teclado/mouse reais (Input.dispatchKeyEvent, Input.insertText) e confere o DOM do ShadowRoot.
 // Ferramenta de desenvolvimento; não faz parte de `npm test`.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -55,7 +55,7 @@ export async function runEditorChecks({ cdp, events, base, lang = 'en', theme = 
 
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','${lang}');localStorage.setItem('eevl-theme','${theme}');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI+' '+(e.sample||''));});` });
   events.length = 0;
-  const url = `${base}/experiments/script-studio/index.html`;
+  const url = `${base}/experiments/scripts/index.html`;
   await cdp('Page.navigate', { url });
   const mounted = await waitFor(`document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000);
 

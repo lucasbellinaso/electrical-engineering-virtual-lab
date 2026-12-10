@@ -24,13 +24,14 @@ export function validateJunctionCap({cj0=0,vj=1,m=0.5}){
 }
 
 /** Depletion charge and capacitance of a junction at voltage v (volts, positive = forward). */
-export function depletion(v,{cj0=0,vj=1,m=0.5}){
+export function depletion(v,{cj0=0,vj=1,m=0.5,fc=FORWARD_BIAS_KNEE}){
   if(typeof v!=='number'||!Number.isFinite(v))throw new RangeError(`Junction voltage must be finite (received ${v})`);
   validateJunctionCap({cj0,vj,m});
+  if(!(Number.isFinite(fc)&&fc>0&&fc<1))throw new RangeError(`Junction forward-bias coefficient FC must be in (0, 1) (received ${fc})`);
   if(cj0===0)return {q:0,c:0};
-  const knee=FORWARD_BIAS_KNEE*vj;
+  const knee=fc*vj;
   if(v<knee){const r=1-v/vj;return {q:cj0*vj/(1-m)*(1-Math.pow(r,1-m)),c:cj0/Math.pow(r,m)};}
-  const fc=FORWARD_BIAS_KNEE,F1=vj/(1-m)*(1-Math.pow(1-fc,1-m)),F2=Math.pow(1-fc,1+m),F3=1-fc*(1+m);
+  const F1=vj/(1-m)*(1-Math.pow(1-fc,1-m)),F2=Math.pow(1-fc,1+m),F3=1-fc*(1+m);
   return {q:cj0*F1+cj0/F2*(F3*(v-knee)+m/(2*vj)*(v*v-knee*knee)),c:cj0/F2*(F3+m*v/vj)};
 }
 
@@ -43,8 +44,8 @@ export function bjtSubstrateCharge(v,{cj0=0,vj=0.75,m=0.33}){
 }
 
 /** Diode charge q(v) = depletion + tt i(v) and its derivative c(v) (gmin excluded from the diffusion term). */
-export function diodeCharge(v,{Is=DIODE_DEFAULTS.Is,n=DIODE_DEFAULTS.n,cjo=0,vj=1,m=0.5,tt=0}={}){
-  const dep=depletion(v,{cj0:cjo,vj,m}),e=diodeEval(v,{Is,n,gmin:0});
+export function diodeCharge(v,{Is=DIODE_DEFAULTS.Is,n=DIODE_DEFAULTS.n,isr=0,nr=DIODE_DEFAULTS.nr,cjo=0,vj=1,m=0.5,fc=FORWARD_BIAS_KNEE,tt=0}={}){
+  const dep=depletion(v,{cj0:cjo,vj,m,fc}),e=diodeEval(v,{Is,n,isr,nr,gmin:0});
   return {q:dep.q+tt*e.i,c:dep.c+tt*e.g};
 }
 /**

@@ -42,8 +42,8 @@ dependências de execução. Preserve fontes, licenças e proveniência de bibli
 | Navegação de legados | apresentações com iframe; arquivo de execução separado |
 | Modelos puros | template RC, RC/RL/RLC, análise nodal resistiva e fasorial, magnetostática (fios, espira e solenoide em `simulators/electromagnetics/magnetostatics/`), eletrostática (cargas, esfera, fio e placas em `simulators/electromagnetics/electrostatics/`) |
 | Núcleo matemático | `assets/js/core/`: polynomial, matrix, cmatrix, control, numeric, complex, residue, timeresp, design, riccati, analysis, solvers, eigen, models; LT consome complex/cmatrix/numeric; DC nodal analysis uses shared `msolve`; AC nodal analysis uses shared `complex`/`csolve`; fixtures SciPy |
-| Script Studio experimental | editor CodeMirror, linguagem matemática própria, tradutor/runtime em Worker, arquivos e pasta de dados, ajuda, figuras 2-D/3-D SVG, depuração e parfor numérico restrito com dois auxiliares por padrão e quantidade configurável por laço; disponível no catálogo, com preparo offline sob demanda |
-| Compartilhamento | modelo, Worker, gráficos e deduções em electrical-circuits/shared; sessão, transporte, controles e preferências em `assets/js/presenter/`; anotações independentes em `assets/js/annotations/`, com estilos compartilhados, consumidos por Studio e SISO; captura passiva e vista comuns, adaptadores de conteúdo específicos |
+| EEVL Scripts experimental | editor CodeMirror, linguagem matemática própria, tradutor/runtime em Worker, arquivos e pasta de dados, ajuda, figuras 2-D/3-D SVG, depuração e parfor numérico restrito com dois auxiliares por padrão e quantidade configurável por laço; disponível no catálogo, com preparo offline sob demanda |
+| Compartilhamento | modelo, Worker, gráficos e deduções em electrical-circuits/shared; sessão, transporte, controles e preferências em `assets/js/presenter/`; anotações independentes em `assets/js/annotations/`, com estilos compartilhados, consumidos por EEVL Scripts e SISO; captura passiva e vista comuns, adaptadores de conteúdo específicos |
 | PWA | manifesto, cache versionado, shell pela rede com fallback offline e labs sob demanda |
 | Validação | verificações de integridade, testes analíticos específicos e preservação por hash |
 
@@ -57,7 +57,7 @@ Elétricos de Potência, usa modelo puro por fase RMS e é o primeiro consumidor
 do núcleo matemático nos aplicativos. O núcleo também é armazenado sob demanda
 para manter o laboratório disponível offline depois da primeira visita.
 
-O núcleo oferece também integração ODE45/ODE23, otimização local e ajuste de curvas. O Script Studio experimental tem parser, linguagem matemática própria, tradutor/runtime, arquivos e depuração; isso não constitui compatibilidade completa com MATLAB/Octave nem motor compartilhado de modelos. Detecção de eventos ODE, gerenciador geral de projetos e motor genérico de blocos permanecem pendentes. Consulte [docs/SCRIPT-GRAMMAR.md](docs/SCRIPT-GRAMMAR.md), [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md) e [docs/SCRIPT-RUNTIME.md](docs/SCRIPT-RUNTIME.md) para o estado do Studio. A análise nodal atual
+O núcleo oferece também integração ODE45/ODE23, otimização local e ajuste de curvas. O EEVL Scripts experimental tem parser, linguagem matemática própria, tradutor/runtime, arquivos e depuração; isso não constitui compatibilidade completa com MATLAB/Octave nem motor compartilhado de modelos. Detecção de eventos ODE, gerenciador geral de projetos e motor genérico de blocos permanecem pendentes. Consulte [docs/SCRIPT-GRAMMAR.md](docs/SCRIPT-GRAMMAR.md), [docs/SCRIPT-EXECUTION.md](docs/SCRIPT-EXECUTION.md) e [docs/SCRIPT-RUNTIME.md](docs/SCRIPT-RUNTIME.md) para o estado do EEVL Scripts. A análise nodal atual
 não equivale a um editor simbólico/multifísico completo.
 
 ## Organização dos aplicativos
@@ -103,8 +103,8 @@ Plotly 2.35.2 é uma dependência local herdada do SISO; KaTeX 0.16.22 renderiza
 localmente nos aplicativos originais. Licenças estão em `assets/vendor/`. O CodeMirror 6
 (MIT) e suas dependências diretas ficam vendorizados em `assets/vendor/codemirror/`,
 gerados sem npm por `scripts/vendor-codemirror.mjs` (versões, commits e a decisão sobre a
-CSP no README dessa pasta). O Script Studio experimental os usa no editor, montado num
-ShadowRoot para não alterar a CSP (`experiments/script-studio/editor.js`). A inclusão
+CSP no README dessa pasta). O EEVL Scripts experimental os usa no editor, montado num
+ShadowRoot para não alterar a CSP (`experiments/scripts/editor.js`). A inclusão
 de Math.js, ml-matrix ou Nerdamer exigirá avaliação de licença, tamanho, manutenção,
 confiabilidade, compatibilidade offline e ganho efetivo. Nada foi incluído automaticamente.
 
@@ -174,12 +174,12 @@ IndexedDB para recuperação explícita, separadas por aba e sem substituir arqu
 fotovoltaico oferece arquivos recentes quando o navegador permite guardar referências.
 Documentação e limites em [docs/API.md](docs/API.md).
 
-O aplicativo fotovoltaico também oferece Novo e arquivos recentes; o Script Studio experimental oferece abas e acesso opcional a uma pasta para dados. Ainda faltam formatos e migrações de projeto compartilhados, múltiplos arquivos/ZIP e adoção desse fluxo por outros aplicativos. Sem extensões específicas por tipo; usar
+O aplicativo fotovoltaico também oferece Novo e arquivos recentes; o EEVL Scripts experimental oferece abas e acesso opcional a uma pasta para dados. Ainda faltam formatos e migrações de projeto compartilhados, múltiplos arquivos/ZIP e adoção desse fluxo por outros aplicativos. Sem extensões específicas por tipo; usar
 JSON, CSV, ZIP, SVG e GLB/glTF conforme o conteúdo. Um projeto poderá guardar planta/parâmetros, estados iniciais,
 controladores/memória/código, períodos, referências, perturbações, configuração de
 simulação/gráficos e resultados opcionais. CSV e SVG/PNG quando pertinentes.
 
-File System Access API é opcional: o Studio já permite escolher pasta por gesto do usuário, guardar
+File System Access API é opcional: o EEVL Scripts já permite escolher pasta por gesto do usuário, guardar
 handles em IndexedDB (não cookies), restaurar referências e verificar permissões;
 solicitar autorização novamente quando necessário. Sem suporte, usar IndexedDB e
 importação/exportação convencional. O aplicativo deve funcionar sem pasta obrigatória.
@@ -202,6 +202,136 @@ não altera matemática; sinais direcionais e conexões físicas devem ser disti
 Uma eventual visualização 3D de GLB/glTF, orientação e trajetórias será independente
 do modelo e da linguagem; CesiumJS é opção para aplicações georreferenciadas, não
 dependência atual. IA será opcional e não recebe credenciais no repositório.
+
+## Plataforma EEVL e workspaces
+
+O EEVL deve ser tratado arquiteturalmente como **uma plataforma**, não como uma coleção de
+aplicativos independentes que duplicam infraestrutura. EEVL Scripts, Fast Sim, EEVL Spice,
+SisoApp, MRAC Design e os demais simuladores/laboratórios são superfícies ou workspaces
+especializados sobre serviços compartilhados. Um workspace escolhe quais serviços usa e pode
+manter sua própria metáfora de interação, modelo e apresentação quando isso for necessário.
+
+Serviços transversais candidatos à reutilização incluem: shell/navegação, catálogo, projetos
+e arquivos, sessões e preferências, i18n/tema, execução em Worker, utilidades numéricas,
+gráficos e resultados, transporte de arquivos, Presenter Mode/anotações, AI Connection,
+validação/proveniência e gerenciamento offline. A extração continua guiada por consumidores
+reais: não criar abstrações apenas para uniformizar código nem obrigar um laboratório
+especializado a abandonar sua interface adequada.
+
+Essa regra também vale para aplicações de controle. O SisoApp e o MRAC Design devem participar
+do mesmo ecossistema compartilhado à medida que seus contratos permitirem, preservando seus
+algoritmos, validações e UX específicas. Integrações com EEVL Scripts ou IA devem chamar
+modelos/APIs reutilizáveis, não automatizar cliques ou duplicar algoritmos.
+
+### Editor visual compartilhado e publicação
+
+EEVL Spice e Fast Sim devem consumir o **mesmo núcleo de editor/Canvas**, com o mesmo
+comportamento de navegação e edição — zoom, pan, seleção, seleção múltipla, arraste,
+snap, alinhamento, distribuição, rotação, espelhamento, copiar/colar, desfazer/refazer,
+agrupamento e edição de conexões. Diferenças entre os workspaces devem ficar nos
+componentes, tipos de porta, regras de conexão, modelos e adaptadores de domínio, não
+em duas implementações paralelas do editor.
+
+Componentes do Fast Sim devem favorecer **identidade única com modos e parâmetros
+configuráveis**, evitando variantes duplicadas na paleta. Parâmetros elegíveis podem
+ser marcados no Inspector como **Controle externo**; nesse caso, o componente passa a
+expor uma porta de entrada de sinal correspondente, existente somente enquanto esse
+controle estiver habilitado.
+
+Por exemplo, existe uma única **Fonte de tensão**. Sua forma de onda é uma propriedade
+do componente — DC, senoidal ou outra forma suportada. Ao selecionar senoide, os
+parâmetros pertinentes, como amplitude, frequência, fase e offset, tornam-se disponíveis;
+cada um pode ser externalizado individualmente, sem criar uma "fonte senoidal controlada"
+como componente separado. Entradas de controle são sinais e permanecem distintas das
+portas físicas do componente.
+
+Esse mecanismo de **Controle externo** é específico do Fast Sim e não define a UX do
+EEVL Spice. No Spice, priorizar uma configuração mais simples e coerente com os
+elementos, fontes, parâmetros e análises SPICE suportados, sem criar por padrão
+portas de sinal para externalizar parâmetros de componentes.
+
+O editor visual também é uma **ferramenta de desenho técnico**, sem pretender substituir
+um editor vetorial genérico. O mesmo diagrama usado para modelar e simular deve poder
+gerar figuras vetoriais publicáveis, preservando componentes, conexões, textos,
+matemática, widgets e gráficos como elementos vetoriais sempre que possível. Ferramentas
+complementares devem partir das primitivas já compartilhadas pelo Presenter Mode
+(Pointer, Pen, Highlight, Line, Arrow, Box, Circle e Text) e acrescentar, quando
+necessário, estilos de linha e seta, preenchimento/transparência e ordem visual. Boxes
+podem ficar atrás dos componentes para demarcar regiões. A representação gráfica deve
+permanecer separada da identidade e da matemática do componente: trocar estilo,
+preenchimento ou forma de um símbolo não altera o modelo.
+
+Widgets de comando e visualização pertencem ao mesmo Canvas do modelo, sem um Canvas
+supervisório separado. Widgets de comando funcionam como **sources** de sinal e widgets
+de visualização como **sinks**; scopes e demais instrumentos usam os mesmos contratos
+gráficos e de sinais compartilhados. Preferências gerais de apresentação devem permitir,
+no canto superior direito conforme o padrão do EEVL Scripts, configurar a aparência
+das conexões. O padrão visual usa **cor** para distinguir domínio/tipo e **espessura**
+para multiplicidade somente nos tipos que a suportam. Portas elétricas podem ser
+unitárias ou agrupar múltiplas linhas; portas mecânicas e térmicas são sempre
+unitárias e permanecem finas. Sinais reais, complexos, booleanos e inteiros podem
+ser unitários ou múltiplos. Estilos de linha adicionais não são obrigatórios no
+padrão, mas ficam disponíveis nas opções gerais para personalização, daltonismo ou
+reprodução monocromática. O detalhamento de página, régua, escala, estilos e exportação está em
+[docs/UI-CONVENTIONS.md](docs/UI-CONVENTIONS.md).
+
+### Pacotes offline modulares
+
+O mecanismo atual prepara recursos por aplicativo a partir do inventário offline. A direção
+arquitetural é evoluí-lo para um grafo de pacotes/dependências: núcleo EEVL compartilhado,
+pacotes por workspace/aplicativo e recursos opcionais (exemplos, documentação, bibliotecas,
+modelos e assets maiores). Dependências idênticas devem ser armazenadas uma única vez.
+
+A UX padrão permanece simples — preparar o workspace/aplicativo atual offline. Uma opção
+avançada pode montar uma seleção com EEVL Scripts, Fast Sim, EEVL Spice, SisoApp, MRAC Design
+ou outros laboratórios, calculando o tamanho antes da preparação. Cache de aplicação é
+recriável e pode ser removido pelo navegador; arquivos/projetos do usuário exigem mecanismos
+de persistência, exportação ou pasta independentes do cache.
+
+O desenho dos módulos compartilhados deve apoiar essa seletividade. Preferir arquivos/módulos
+**menores e coesos**, com responsabilidade única o bastante para serem importados de forma
+independente por workspaces diferentes. Imports explícitos devem permitir que o gerador derive
+o grafo de arquivos realmente necessários. Não usar diretórios inteiros como dependência quando
+houver fronteiras estáveis mais precisas; ao mesmo tempo, não decompor utilidades intimamente
+acopladas em arquivos minúsculos apenas para reduzir contagem de bytes. A divisão é justificada
+quando a capacidade possui contrato próprio e pode ter consumidores independentes.
+
+Essa modularidade deve permitir, por exemplo, que um workspace carregue álgebra linear e
+otimização sem também carregar FFT, ODE ou SPICE, enquanto outro reutiliza exatamente os mesmos
+módulos compartilhados. O objetivo é reduzir download, atualização e armazenamento offline sem
+duplicar implementação nem transformar o EEVL em um conjunto de bundles monolíticos.
+
+## Biblioteca compartilhada de componentes
+
+A identidade de um componente físico deve ser independente do motor de simulação quando a
+semântica for comum. EEVL Spice e Fast Sim devem reutilizar, sempre que aplicável, símbolos,
+nomes, designadores, categorias, metadados de apresentação, regras de rotação/espelhamento e
+convenções de portas. A paleta e os menus das categorias elétricas e eletrônicas compartilhadas
+devem ser derivados da mesma fonte de metadados ou de adaptadores sobre uma fonte comum, evitando
+duas taxonomias paralelas para o mesmo elemento.
+
+Essa biblioteca comum **não implica catálogos idênticos**. Fast Sim é multidomínio e pode possuir
+um conjunto maior de tipos — sinais, controle, sistemas elétricos, eletrônica de potência, máquinas,
+mecânica, térmica e outros domínios. EEVL Spice é especializado em circuitos e eletrônica e pode
+possuir maior profundidade de modelagem para um conjunto menor de tipos físicos, incluindo níveis
+SPICE, `.model`, `.subckt` e modelos de fabricantes conforme suporte documentado.
+
+Um componente compartilhado pode expor níveis de modelo diferentes por motor. Por exemplo, a mesma
+identidade MOSFET pode ter modelos SPICE detalhados no EEVL Spice e, no Fast Sim, chave ideal,
+modelo com condução/diodo e modelo reduzido de perdas. Parâmetros e portas comuns devem conservar
+nomes, unidades e significado; diferenças exigidas pela formulação matemática ficam em descritores
+ou adaptadores específicos do motor. Não duplicar símbolos ou metadados apenas porque o solver é
+diferente.
+
+A conversão de um modelo entre motores é uma transformação explícita, não uma equivalência implícita.
+Quando houver correspondência, preservar identidade, parâmetros comuns, layout e proveniência; quando
+não houver, exigir escolha de nível/modelo ou emitir diagnóstico. Modelos reduzidos produzidos pelo
+pipeline EEVL Spice → Fast Sim devem continuar associados ao componente físico original e registrar
+a origem e o domínio de validade da redução.
+
+A especificação da biblioteca compartilhada — incluindo componentes elétricos, **Math functions**,
+**Logic**, instrumentos, widgets e a diferença de semântica entre portas elétricas do EEVL Spice e
+sinais tipados do Fast Sim — está em [docs/SHARED-COMPONENTS.md](docs/SHARED-COMPONENTS.md).
 
 ## SISO: referência e reutilização
 

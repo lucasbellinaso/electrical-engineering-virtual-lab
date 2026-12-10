@@ -86,7 +86,7 @@ test('context menu model and navigation', () => {
   const one = buildContextMenu({kind: 'component', components: 1, wires: 0, hasParams: true});
   assert.deepEqual(one.map((i) => i.id), ['rotate', 'mirror', 'flip-vertical', 'copy', 'duplicate', 'delete', 'params']);
   assert.ok(one.every((i) => i.enabled));
-  assert.deepEqual(one.find((i) => i.id === 'flip-vertical'), {id: 'flip-vertical', labelKey: 'menu.flipVertical', shortcut: 'Shift+M', enabled: true});
+  assert.deepEqual(one.find((i) => i.id === 'flip-vertical'), {id: 'flip-vertical', labelKey: 'menu.flipVertical', shortcut: 'Shift+M', icon: 'flip-vertical', enabled: true});
   assert.equal(buildContextMenu({kind: 'component', components: 1, wires: 0, hasParams: false}).at(-1).enabled, false);
   const many = buildContextMenu({kind: 'component', components: 2, wires: 0, hasParams: true});
   assert.ok(!many.some((i) => i.id === 'params'));
@@ -94,10 +94,11 @@ test('context menu model and navigation', () => {
   assert.deepEqual(wire.map((i) => [i.id, i.enabled]), [['delete-wire', true], ['delete-segment', false], ['node-probe', false]]);
   assert.equal(buildContextMenu({kind: 'wire', components: 0, wires: 1, hasSegment: true}).at(-1).enabled, true);
   const canvas = buildContextMenu({kind: 'canvas', components: 0, wires: 0}, {canUndo: true, canRedo: false});
-  assert.deepEqual(canvas.map((i) => [i.id, i.enabled]), [['undo', true], ['redo', false], ['fit', true], ['paste', false]]);
-  assert.equal(menuNavigate(canvas, 0, 'ArrowDown'), 2); assert.equal(menuNavigate(canvas, 2, 'ArrowDown'), 0);
+  assert.deepEqual(canvas.map((i) => [i.id, i.enabled]), [['undo', true], ['redo', false], ['zoom-out', true], ['zoom-in', true], ['fit', true], ['paste', false]]);
+  assert.equal(menuNavigate(canvas, 0, 'ArrowDown'), 2); assert.equal(menuNavigate(canvas, 2, 'ArrowDown'), 3);
   assert.equal(buildContextMenu({kind: 'canvas', components: 0, wires: 0}, {canPaste: true}).at(-1).enabled, true);
-  assert.equal(menuNavigate(canvas, 0, 'ArrowUp'), 2); assert.equal(menuNavigate(canvas, 0, 'End'), 2); assert.equal(menuNavigate([], 0, 'Home'), -1);
+  assert.equal(menuNavigate(canvas, 0, 'ArrowUp'), 4); assert.equal(menuNavigate(canvas, 0, 'End'), 4); assert.equal(menuNavigate([], 0, 'Home'), -1);
+  assert.deepEqual(buildContextMenu({kind:'canvas'}, {showZoom:false}).map(i=>i.id),['undo','redo','fit','paste']);
   assert.deepEqual(placeMenu(790, 590, 200, 100, 800, 600), {x: 596, y: 496}); assert.deepEqual(placeMenu(-5, -5, 10, 10, 800, 600), {x: 4, y: 4});
 });
 test('wire routing: integer grid vertices, avoids obstacle, L-shape fallback', () => {
@@ -138,7 +139,11 @@ test('locales: pt-BR/en/es have the same keys and placeholders; used keys exist'
   for (const k of keys) if (!k.endsWith('.')) assert.ok(k in L.en, 'missing locale key ' + k);
   for (const [tn, d] of Object.entries(analogDomain.types)) {
     assert.ok('type.' + tn in L.en || d.status === 'visual-only', 'type.' + tn);
-    for (const [pn, ps] of Object.entries(d.params)) { assert.ok('param.' + pn in L.en, 'param.' + pn); for (const o of ps.options ?? []) assert.ok('opt.' + o in L.en, 'opt.' + o); }
+    for (const [pn, ps] of Object.entries(d.params)) {
+      if (ps.hidden) continue;
+      assert.ok('param.' + pn in L.en || `param.${tn}.${pn}` in L.en, 'param.' + pn);   // a type may name its own parameters (param.<type>.<name>, inspector.js)
+      for (const o of ps.options ?? []) assert.ok('opt.' + o in L.en || `opt.${pn}.${o}` in L.en || `opt.${tn}.${o}` in L.en, 'opt.' + o);
+    }
   }
   for (const c of ['domain-mismatch', 'kind-mismatch', 'signal-direction', 'multiple-drivers', 'duplicate-wire', 'same-endpoint', 'domain-rule']) assert.ok('reason.' + c in L.en);
 });

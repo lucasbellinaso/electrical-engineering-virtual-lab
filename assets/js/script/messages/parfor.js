@@ -11,7 +11,7 @@ const reasons = {
   'data exceeds 16 MiB': ['os dados ultrapassam 16 MiB', 'data exceeds 16 MiB', 'los datos superan 16 MiB'],
   'real scalar output required': ['cada saída deve ser um escalar real', 'each output must be a real scalar', 'cada salida debe ser un escalar real'],
   'warnings unsupported in parallel iteration': ['a iteração emitiu um aviso; execute com for para inspecioná-lo', 'iteration emitted a warning; use for to inspect it', 'la iteración emitió un aviso; use for para inspeccionarlo'],
-  'parfor execution is unavailable': ['parfor exige o executor de navegador do Script Studio', 'parfor requires the Script Studio browser executor', 'parfor requiere el ejecutor de navegador de Script Studio'],
+  'parfor execution is unavailable': ['parfor exige o executor de navegador do EEVL Scripts', 'parfor requires the EEVL Scripts browser executor', 'parfor requiere el ejecutor de navegador de EEVL Scripts'],
   'Worker task timed out': ['a tarefa ultrapassou o prazo de 30 segundos', 'task exceeded the 30-second deadline', 'la tarea superó el plazo de 30 segundos'],
 };
 export function parforMessage(params, language) {

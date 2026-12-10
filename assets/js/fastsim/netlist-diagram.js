@@ -1,0 +1,116 @@
+/**
+ * Fast Sim adapter of the shared auto-layout (assets/../editor/auto-layout.js): turns the netlist of a model (docs/FAST-SIM.md section 9; text
+ * models, docs/FAST-SIM-TEXT.md) into an editor diagram, from scratch or incrementally on top of an existing one. Pure module.
+ * @module fastsim/netlist-diagram
+ */
+import { autoLayout, completeParams } from '../editor/auto-layout.js';
+import { fastsimDomain, getSpec, LABEL_TYPES, canonicalMeterParams } from '../editor/domains/fastsim.js';
+import { createFastsimRegistry, getSubSpec } from './submodel.js';
+import { toNetlist } from './model.js';
+
+const DESC = fastsimDomain.types;
+const GROUND_TYPES = Object.freeze({ electrical: 'ground', mechanical: 'mech_ground', thermal: 'thermal_ground' });
+const REFERENCE_NAMES = Object.freeze(['0', 'gnd', 'GND']);
+const SEED = { sources: 2, electrical: 1 };
+export const isGroundType = (t) => Object.values(GROUND_TYPES).includes(t);
+
+/**
+ * Canonical netlist component (`port` + portKind) -> editor component description.
+ * The engine's voltage sensor (canonical voltmeter, grounded=1 or not) is the editor type `voltmeter` (canonicalMeterParams): the circle has its output when `v` is connected
+ * or when it says `output=1` (the pin kept with nothing connected);
+ * a named style has no signal pin, its `v` net (= its name) is drawn with net labels of that name; a `v` on another net keeps the circle.
+ * The current sensor (canonical ammeter) is the editor `ammeter` likewise: circle with output when `i` is connected or `output=1`; the arrow has no pin
+ * (labels with its name); the Hall sensor always has its pin. A controlled source with its signal written inside (`symbolStyle=name`) has no pin either.
+ */
+const toEditorComponent = (c) => {
+  if (c.type === 'port') return { id: c.id, type: 'port', params: { name: String(c.params?.name ?? ''), portKind: c.params?.portKind ?? 'e' }, ports: c.ports };
+  const meter = canonicalMeterParams(c.type, c.params ?? {});
+  if (meter && c.type === 'ammeter') {
+    const ports = { ...(c.ports ?? {}) };
+    // the arrow has no pin: its net (= its name) is reached through labels with the name; an `i` on another net keeps a circle with output.
+    // The Hall sensor keeps its pin (its net is the one with its name when it has one).
+    if (meter.symbolStyle === 'arrow' && ports.i !== undefined && ports.i === meter.name) delete ports.i;
+    else if (meter.symbolStyle === 'arrow' && ports.i !== undefined) { meter.symbolStyle = 'circle'; delete meter.name; }
+    if (meter.symbolStyle === 'hall' && meter.name && ports.i !== undefined && ports.i !== meter.name) delete meter.name;
+    meter.output = meter.symbolStyle === 'circle' && (ports.i !== undefined || meter.output);
+    return { id: c.id, type: 'ammeter', params: meter, ports };
+  }
+  if (meter) {
+    const ports = { ...(c.ports ?? {}) }, named = meter.symbolStyle === 'name' || meter.symbolStyle === 'signs';
+    // a named meter has no pin: its signal net (named after it) is reached through labels with the name (buildDiagram: namedNets)
+    if (named && ports.v !== undefined && ports.v === meter.name) delete ports.v;
+    else if (named && ports.v !== undefined) meter.symbolStyle = meter.symbolStyle === 'signs' ? 'differential' : 'circle';
+    // output: v connected, or `output=1` (pin kept with nothing on v)
+    meter.output = (meter.symbolStyle === 'circle' || meter.symbolStyle === 'differential') && (ports.v !== undefined || meter.output);
+    return { id: c.id, type: 'voltmeter', params: meter, ports };
+  }
+  if ((c.type === 'vcontrolled' || c.type === 'icontrolled') && c.params?.symbolStyle === 'name') {
+    // the signal written inside: no pin; its net (= the signal) is reached through labels with that name (buildDiagram: namedNets). A `u` on another
+    // net keeps the pin.
+    const ports = { ...(c.ports ?? {}) }, params = { ...c.params };
+    if (ports.u === undefined || ports.u === params.signal) delete ports.u; else params.symbolStyle = 'pin';
+    return { id: c.id, type: c.type, params, ports };
+  }
+  return { id: c.id, type: c.type, params: c.params ?? {}, ports: c.ports ?? {} };
+};
+
+/**
+ * Editor document that restores the wiring of a text model (`wiring` section) on top of its netlist and `layout`; null when the layout does
+ * not cover every instance. The result is a candidate `previous` for autoLayout, which keeps what is consistent with the netlist.
+ */
+export function documentFromWiring(netlistComps, layout, wiring, registry) {
+  if (!wiring) return null;
+  const comps = [];
+  for (const c of netlistComps) {
+    const L = layout?.[c.id];
+    if (!L) { if (isGroundType(c.type)) continue; return null; }
+    const d = registry.getType(c.type);
+    comps.push({ id: c.id, type: c.type, domainId: d.domainId, position: { x: L.x, y: L.y }, rotation: [0, 90, 180, 270].includes(L.rotation) ? L.rotation : 0, mirror: !!L.mirror, params: completeParams(registry, c.type, c.params) });
+  }
+  const portMaps = new Map();   // former label types (goto/from...) -> `label`, with their port renamed
+  for (const l0 of wiring.labels ?? []) {
+    const al = !registry.hasType(l0.type) && registry.resolveAlias ? registry.resolveAlias(l0.type) : null;
+    const l = al && LABEL_TYPES.includes(al.type) ? { ...l0, type: al.type } : l0;
+    if (al?.portMap) portMaps.set(l.id, al.portMap);
+    if (!registry.hasType(l.type) || !LABEL_TYPES.includes(l.type)) continue;
+    const d = registry.getType(l.type);
+    comps.push({ id: l.id, type: l.type, domainId: d.domainId, position: { x: l.x, y: l.y }, rotation: [0, 90, 180, 270].includes(l.rotation) ? l.rotation : 0, mirror: !!l.mirror, params: { [d.netLabel.param]: l.name } });
+  }
+  const fixEnd = (e) => (e && portMaps.get(e.componentId)?.[e.portId] ? { ...e, portId: portMaps.get(e.componentId)[e.portId] } : e);
+  return {
+    format: 'eevl-editor-document', version: 4, domain: 'fastsim', components: comps,
+    junctions: (wiring.junctions ?? []).map((j) => ({ id: j.id, position: { x: j.x, y: j.y } })),
+    wires: (wiring.wires ?? []).map((w) => ({ id: w.id, from: fixEnd(w.from), to: fixEnd(w.to), vertices: (w.via ?? []).map((p) => ({ x: p.x, y: p.y })) })),
+    meta: {}, counters: { component: {}, wire: 0, junction: 0 },
+  };
+}
+
+/**
+ * Diagram for the netlist of `model` ({netlist, layout?, wiring?}) with the submodel library `subs`.
+ * @param {{model:object, previous?:object|null, subs?:object, router?:'grid'|'pair', overrides?:object}} a
+ * @returns {{diagram:object, stats:object, warnings:string[]}}  throws if the connectivity cannot be reproduced
+ */
+export function buildDiagram({ model, previous = null, subs = {}, router = 'grid' }) {
+  const registry = createFastsimRegistry(subs);
+  const nl = toNetlist({ netlist: model.netlist }, registry);
+  const comps = nl.components.map(toEditorComponent);
+  const fromWiring = documentFromWiring(comps, model.layout, model.wiring, registry);
+  const sizeOf = (c) => { const s = getSpec(c.type, c.params) ?? getSubSpec(c.type) ?? DESC[c.type]; return { W: s?.W ?? 60, H: s?.H ?? 40 }; };
+  const seedPriority = (c) => SEED[getSpec(c.type, c.params)?.cat] ?? 0;
+  // nets published by named meters without a pin (voltmeter name / signs, ammeter arrow): their consumers get a label with the meter's name
+  const namedNets = new Set(comps.filter((c) => (c.type === 'voltmeter' && ['name', 'signs'].includes(c.params.symbolStyle) && c.ports.v === undefined)
+    || (c.type === 'ammeter' && c.params.symbolStyle === 'arrow' && c.ports.i === undefined)).map((c) => c.params.name));
+  // ... and so do the nets of the signals written inside controlled sources (no pin): the producer and the other consumers get a label with that name
+  for (const c of comps) if ((c.type === 'vcontrolled' || c.type === 'icontrolled') && c.params.symbolStyle === 'name' && c.ports.u === undefined) namedNets.add(c.params.signal);
+  const run = (kind) => autoLayout({
+    registry, netlist: { components: comps }, previous: fromWiring ?? previous, positions: model.layout ?? {},
+    options: { sizeOf, groundTypes: GROUND_TYPES, referenceNames: REFERENCE_NAMES, seedPriority, router: kind, domain: 'fastsim', namedNets },
+  });
+  let r, extra = [];
+  try { r = run(router); } catch (e) {
+    // the grid router can leave a wire touching a foreign pin (verification fails): retry with the simple pair router before giving up
+    if (router === 'pair') throw e;
+    try { r = run('pair'); extra = [`grid layout failed (${e.message}); simple routing used`]; } catch { throw e; }
+  }
+  return { diagram: r.document, stats: r.stats, warnings: [...r.warnings, ...extra] };
+}

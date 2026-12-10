@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validMirror, safeUrl } from '../experiments/script-studio/presenter-mirror-core.js';
+import { validMirror, safeUrl } from '../experiments/scripts/presenter-mirror-core.js';
 
 const element = (tag = 'div') => ({ tag, ns: 'html', attrs: {}, styles: {}, children: [] });
 const mirror = () => ({ width: 1366, height: 768, revision: 1, context: 1, root: { className: '', styles: {}, bodyStyles: {}, dataset: {} }, tree: [element()], sheets: ['body { margin: 0 }'], cursor: { x: 30, y: 50, visible: true } });

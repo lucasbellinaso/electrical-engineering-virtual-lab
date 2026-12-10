@@ -4,11 +4,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { SECTIONS, allExamples } from '../experiments/script-studio/help-content/index.js';
+import { SECTIONS, allExamples } from '../experiments/scripts/help-content/index.js';
 import { runScript, showValue } from './helpers/run-script.mjs';
 import { buildOutputs } from '../scripts/build-help-outputs.mjs';
 
-const stored = JSON.parse(readFileSync(new URL('../experiments/script-studio/help-content/outputs.json', import.meta.url), 'utf8'));
+const stored = JSON.parse(readFileSync(new URL('../experiments/scripts/help-content/outputs.json', import.meta.url), 'utf8'));
 const examples = allExamples();
 
 test('ids de seções, tópicos e exemplos são únicos; blocos bem formados', () => {

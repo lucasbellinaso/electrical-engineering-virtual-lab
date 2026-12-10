@@ -3,19 +3,22 @@
 // createElementNS / createElement. Rendering is FULL and synchronous on every stack event (simple and always consistent;
 // cost is linear in components+wires, fine for hundreds). Stored wires are authoritative (the model keeps them
 // orthogonal with rubber-band edits); the view never re-routes at render time. See docs/API.md.
-import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js?v=1.1.136';
+import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js?v=1.1.183';
+import {DRAWING_KINDS, DRAWING_TYPE, MAX_DRAWING_POINTS} from '../drawing.js?v=1.1.183';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, unionBox,
-  rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect} from './geometry.js?v=1.1.136';
-import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize, layoutLabelLines, layoutLabelSlots} from './interaction.js?v=1.1.136';
-import {simplifyPath, locateOnPath} from '../wire-geometry.js?v=1.1.136';
-import {keyToAction, NUDGE} from './keymap.js?v=1.1.136';
-import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.136';
-import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked} from './wire-route.js?v=1.1.136';
-import {createInspector} from './inspector.js?v=1.1.136';
-import {strokeIcon} from '../../ui/icons.js?v=1.1.136';
+  rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect, pointInRect} from './geometry.js?v=1.1.183';
+import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize, layoutLabelLines, layoutLabelSlots} from './interaction.js?v=1.1.183';
+import {simplifyPath, locateOnPath, hopPathData} from '../wire-geometry.js?v=1.1.183';
+import {keyToAction, NUDGE} from './keymap.js?v=1.1.183';
+import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.183';
+import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked} from './wire-route.js?v=1.1.183';
+import {createInspector} from './inspector.js?v=1.1.183';
+import {artworkHandles, resizeArtworkParams} from './artwork-resize.js?v=1.1.183';
+import {snapAnnotationAngle} from '../../annotations/geometry.js?v=1.1.183';
+import {strokeIcon} from '../../ui/icons.js?v=1.1.183';
 
 // Context-menu item id -> shared stroke icon name (assets/js/ui/icons.js).
-const MENU_ICONS = {rotate: 'rotate-arrows', mirror: 'mirror', 'flip-vertical': 'flip-vertical', copy: 'copy', duplicate: 'duplicate', paste: 'paste', delete: 'clear', 'delete-wire': 'clear', 'delete-segment': 'clear', 'node-probe': 'pen', params: 'pen', undo: 'undo', redo: 'redo', fit: 'fit'};
+const MENU_ICONS = {copy: 'copy', duplicate: 'duplicate', paste: 'paste', 'delete-segment': 'clear', 'node-probe': 'pen', params: 'pen', 'artwork-group':'group', 'artwork-ungroup':'ungroup', 'artwork-back':'layer-back', 'artwork-front':'layer-front'};
 
 const NS = 'http://www.w3.org/2000/svg';
 let uid = 0;
@@ -35,13 +38,15 @@ const obstacle = (b) => (b.w > 4 && b.h > 4 ? {x: b.x + 2, y: b.y + 2, width: b.
 const TOUCH_LIFT_PX = 64;   // touch placement: the ghost is shown this far above the finger
 const keyC = (id) => 'c:' + id, keyW = (id) => 'w:' + id;
 const LONG_PRESS_MS = 550;
+const DRAWING_TOOLS = new Set(DRAWING_KINDS);
+const freehandTool = (tool) => tool === 'pen' || tool === 'highlight';
 
 /**
  * createEditorView(container, {doc, stack, registry, symbolRenderer, i18n, grid=10, numbers, paramActive, onMessage, onSelection})
  * symbolRenderer(component) -> {node: SVGElement (fresh, local coords), bbox:{x,y,w,h}, valueText?}
  * i18n: {t(key, params?)}. Returns the view API (see docs/API.md).
  */
-export function createEditorView(container, {doc, stack, registry = doc.registry, symbolRenderer, i18n, grid = 10, numbers, paramActive, onMessage, onSelection, insertParams} = {}) {
+export function createEditorView(container, {doc, stack, registry = doc.registry, symbolRenderer, i18n, grid = 10, numbers, paramActive, onMessage, onSelection, insertParams, menuExtras, wireInfo, getFolderDiodeModels, validateFolderDiode, showOpampBode} = {}) {
   if (!container || !doc || !stack || typeof symbolRenderer !== 'function' || !i18n) throw new TypeError('createEditorView: container, doc, stack, symbolRenderer and i18n are required');
   const t = (k, p) => i18n.t(k, p);
   const id = ++uid;
@@ -54,10 +59,22 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   const gridRect = S('rect', {class: 'eev-grid', fill: `url(#${gridId})`});
   const gWires = S('g', {class: 'eev-wires'}), gComps = S('g', {class: 'eev-comps'}), gLabels = S('g', {class: 'eev-labels'});
   const gJunctions = S('g', {class: 'eev-junctions'}), gPorts = S('g', {class: 'eev-ports'}), gOverlay = S('g', {class: 'eev-overlay'});
-  svg.append(S('title', {}, ), S('defs', {}, pattern), gridRect, gWires, gComps, gLabels, gJunctions, gPorts, gOverlay);
+  const gDrawBehind = S('g', {class: 'eev-drawings-behind'}), gDrawFront = S('g', {class: 'eev-drawings-front'});
+  svg.append(S('title', {}, ), S('defs', {}, pattern), gridRect, gDrawBehind, gWires, gComps, gDrawFront, gLabels, gJunctions, gPorts, gOverlay);
   svg.firstChild.textContent = t('aria.canvas');
   const status = H('div', {class: 'eev-status', id: `eev-status-${id}`, role: 'status', 'aria-live': 'polite'});
-  container.append(svg, status);
+  const toolHint = H('div', {class: 'eev-tool-hint', role: 'status', 'aria-live': 'polite'});
+  container.append(svg, status, toolHint);
+  let toolHintTimer = null;
+  function showToolHint(next) {
+    clearTimeout(toolHintTimer);
+    let key = null;
+    if (next === 'line' || next === 'arrow') key = 'status.modifierAngle';
+    else if (next === 'box') key = 'status.modifierSquare';
+    else if (next === 'circle' || next === 'pen' || next === 'highlight' || next === 'text') key = 'status.modifierGrid';
+    toolHint.textContent = key ? t(key) : '';
+    if (key) toolHintTimer = setTimeout(() => { toolHint.textContent = ''; toolHintTimer = null; }, 3000);
+  }
   // miniature of a type (default parameters) for pickers in the inspector: an <svg> in the symbol's own box
   // count > 1: that many copies side by side with the dashed coupling line between their core bars (a group of separate coupled components)
   const thumbnail = (type, count = 1, preset = null) => {
@@ -79,7 +96,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     }
     return svgEl;
   };
-  const inspector = createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, onMessage: (m, kind) => say(m, kind), onRename: (from, to) => { renameFollow = from === null ? null : {from, to}; },
+  const inspector = createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, getFolderDiodeModels, validateFolderDiode, showOpampBode, onMessage: (m, kind) => say(m, kind), onRename: (from, to) => { renameFollow = from === null ? null : {from, to}; },
     onLabelName: (name) => { lastLabelName = name; },
     onSelect: (ids) => { setSelectionKeys([keyC(ids[0])], {silent: true}); render(); inspector.show(ids[0]); }});
   let lastLabelName = null;   // sticky net-label placement repeats the last name used / typed
@@ -88,11 +105,17 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   let vb = {...DEFAULT_VIEWBOX}, tool = 'select', insertType = null, insertKeep = false;
   let selection = new Set();           // 'c:<id>' | 'w:<id>'
   let scene = {ports: [], components: [], wires: [], junctions: []};
+  let modelComponents = [], drawings = [];
   let gesture = null, menu = null, spaceHeld = false, hoverPort = null, hoverComp = null, hoverTarget = null, lastWorld = null, destroyed = false;
   let insertConfirm = false;   // touch (phone) insertion: the ghost waits, highlighted, until it is confirmed (rotate / nudge meanwhile)
   let ghostRot = 0, ghostMirror = false, wiring = null, lastFinish = null, menuSeg = null, menuClient = {x: 0, y: 0}, lastClientPos = {x: 0, y: 0};
   let lastPointerType = 'mouse', renameFollow = null;   // renameFollow: the inspector is renaming {from,to}: the selection follows
+  const artworkDefaults = new Map();
   const pointers = new Map();
+  const editingListeners = new Set();
+  const contextProviders = new Set();
+  const notifyEditing = () => { for (const listener of editingListeners) listener(); };
+  let pendingEditingRefresh = false;
   const rectOf = () => { const r = svg.getBoundingClientRect(); return {left: r.left, top: r.top, width: r.width || 1, height: r.height || 1}; };
   const toWorld = (e) => clientToWorld(vb, rectOf(), e.clientX, e.clientY);
   const pxToWorld = (px) => px * vb.w / rectOf().width;
@@ -111,9 +134,11 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     gridRect.setAttribute('x', vb.x - sp); gridRect.setAttribute('y', vb.y - sp); gridRect.setAttribute('width', vb.w + 2 * sp); gridRect.setAttribute('height', vb.h + 2 * sp);
     gridRect.setAttribute('transform', '');
     pattern.firstChild.setAttribute('r', Math.max(0.8, vb.w / r.width * 0.9));
+    renderOverlay();
   }
 
   // ---------- scene + rendering ----------
+  const isArtwork = (d) => !!(d.drawing || d.annotation);
   function render() {
     if (destroyed) return;
     const state = doc.state;
@@ -121,27 +146,37 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     for (const c of state.components) {
       const out = symbolRenderer(c);
       const bbox = transformBBox(out.bbox, c.rotation, c.mirror, c.position);
-      comps.push({c, out, bbox});
+      const d = registry.getType(c.type);
+      comps.push({c, d, out, bbox});
       for (const p of doc.ports(c.id)) { ports.push({componentId: c.id, portId: p.id, x: p.position.x, y: p.position.y, dir: p.dir}); portPos.set(c.id + '.' + p.id, p.position); }
     }
     const wires = [];
     for (const w of state.wires) { const pts = doc.wirePoints(w.id); if (pts) wires.push({id: w.id, points: pts, from: w.from, to: w.to}); }
     const junctions = state.junctions.map((j) => ({id: j.id, x: j.position.x, y: j.position.y}));
     scene = {ports, components: comps.map(({c, bbox}) => ({id: c.id, bbox})), wires, junctions, portPos};
+    modelComponents = comps.filter(({d}) => !isArtwork(d)).map(({c, bbox}) => ({id: c.id, bbox}));
+    drawings = [];
 
     gComps.replaceChildren(); gLabels.replaceChildren(); gWires.replaceChildren(); gJunctions.replaceChildren(); gPorts.replaceChildren();
+    gDrawBehind.replaceChildren(); gDrawFront.replaceChildren();
     const obstacles = {
       segments: wires.flatMap((w) => w.points.slice(1).map((p, i) => [w.points[i], p])),
       points: ports.map((p) => ({x: p.x, y: p.y, r: 5})), rects: []
     };
-    for (const {c, out, bbox} of comps) {
-      const d = registry.getType(c.type), sel = selection.has(keyC(c.id));
+    for (const {c, d, out, bbox} of comps) {
+      const sel = selection.has(keyC(c.id));
       const g = S('g', {class: 'eev-comp' + (sel ? ' eev-selected' : '') + (hoverComp === c.id ? ' eev-hovered' : ''), 'data-id': c.id, 'data-type': c.type, role: 'img',
         'aria-label': t('aria.component', {id: c.id, type: d.label, value: out.valueText ?? ''}),
         transform: `matrix(${placementMatrix(c.rotation, c.mirror, c.position).join(' ')})`});
       g.append(out.node);
-      gComps.append(g);
-      if (sel) gComps.append(S('rect', {class: 'eev-sel-box', x: bbox.x - 4, y: bbox.y - 4, width: bbox.w + 8, height: bbox.h + 8, rx: 3}));
+      const artwork = isArtwork(d), behind = artwork && c.params.behind;
+      const outline = sel ? S('rect', {class: 'eev-sel-box', rx: 3}) : null;
+      if (artwork) drawings.push({c, d, out, bbox, behind, outline});
+      (artwork ? behind ? gDrawBehind : gDrawFront : gComps).append(g);
+      if (outline) {
+        updateSelectionOutline(outline, bbox);
+        (artwork ? gDrawFront : gComps).append(outline);
+      }
     }
     // partner links (coupled inductors): a dashed line between the core bars of two components, with the coupling on it. Drawn once per pair, under the symbols' labels.
     {
@@ -166,12 +201,12 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         obstacles.segments.push([p, q]);   // labels of the symbols keep away from the link
         if (c.params.linkStyle === 'z' && pi === 0) {   // common-mode choke: a Z between the core bars, upright on the sheet (top stroke on one bar, bottom stroke on the other)
           gComps.append(S('path', {class: 'eev-link eev-link-z', d: `M${p.x - 16} ${p.y}H${p.x + 16}L${q.x - 16} ${q.y}H${q.x + 16}`}));
-          if (link.label) { const t = S('text', {class: 'eev-label eev-link-label', x: Math.max(p.x, q.x) + 22, y: (p.y + q.y) / 2 + 4, 'text-anchor': 'start', 'data-slot': 'link'}); t.textContent = `${link.label}=${paramText(c.params[link.label])}`; gLabels.append(t); }
+          if (link.label) { const t = S('text', {class: 'eev-label eev-link-label', x: Math.max(p.x, q.x) + 22, y: (p.y + q.y) / 2 + 4, 'text-anchor': 'start', 'data-slot': 'link', 'data-owners': `${c.id} ${o.c.id}`}); t.textContent = `${link.label}=${paramText(c.params[link.label])}`; gLabels.append(t); }
           continue;
         }
         gComps.append(S('path', {class: 'eev-link', d: pi ? `M${p.x} ${p.y}Q${2 * mx - (p.x + q.x) / 2} ${2 * my - (p.y + q.y) / 2} ${q.x} ${q.y}` : `M${p.x} ${p.y}L${q.x} ${q.y}`, 'stroke-dasharray': '4 3'}));
         if (link.label && pi === 0) {   // one coefficient per component: its first link carries it
-          const t = S('text', {class: 'eev-label eev-link-label', x: mx, y: my - 8, 'text-anchor': 'middle', 'data-slot': 'link'});
+          const t = S('text', {class: 'eev-label eev-link-label', x: mx, y: my - 8, 'text-anchor': 'middle', 'data-slot': 'link', 'data-owners': `${c.id} ${o.c.id}`});
           t.textContent = `${link.label}=${paramText(c.params[link.label])}`;
           gLabels.append(t);
         }
@@ -179,14 +214,15 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       }
     }
     // labels: pick the side with the fewest overlaps with wires, pins, other bodies and earlier labels
-    for (const {c, out, bbox} of comps) {
+    for (const {c, d, out, bbox} of comps) {
+      if (isArtwork(d)) continue;
       // name / value text follow the component's display flags; renderers can opt out entirely (net label flags draw their own name)
       const disp = displayOf(c);
       if (out.labelSlots && disp.pos === 'auto') {   // placed by slot: each winding's information beside it, coupling above the bars, name below
         for (const sl of layoutLabelSlots(out.labelSlots(disp, paramText), placementMatrix(c.rotation, c.mirror, c.position))) {
           obstacles.rects.push({...sl.box, label: true});
           for (const ln of sl.lines) {
-            const lab = S('text', {class: 'eev-label', x: ln.x, y: ln.y, 'text-anchor': sl.anchor, 'data-side': sl.side, 'data-slot': sl.key});
+            const lab = S('text', {class: 'eev-label', x: ln.x, y: ln.y, 'text-anchor': sl.anchor, 'data-side': sl.side, 'data-slot': sl.key, 'data-owner': c.id});
             lab.textContent = ln.text;
             gLabels.append(lab);
           }
@@ -197,7 +233,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       const items = out.labelText !== undefined ? [out.labelText] : out.hideLabel ? [] : [disp.name ? c.id : '', disp.value ? out.valueText : '', ...shownParams];
       const {lines, size, lineHeight} = layoutLabelLines(items, bbox, {grid});
       if (!lines.length) continue;
-      const others = comps.filter((o) => o.c !== c).map((o) => ({x: o.bbox.x, y: o.bbox.y, w: o.bbox.w, h: o.bbox.h}));
+      const others = modelComponents.filter((o) => o.id !== c.id).map(({bbox}) => bbox);
       const sides = disp.pos !== 'auto' ? [disp.pos] : bbox.h > bbox.w ? ['right', 'left', 'bottom', 'top'] : ['bottom', 'top', 'right', 'left'];
       const pick = chooseLabelPlacement(bbox, size, {...obstacles, rects: [...others, ...obstacles.rects]}, {sides});
       obstacles.rects.push({...pick.box, label: true});
@@ -205,28 +241,43 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       const anchor = pick.side === 'right' ? 'start' : pick.side === 'left' ? 'end' : 'middle';
       const x = anchor === 'start' ? pick.box.x : anchor === 'end' ? pick.box.x + pick.box.w : pick.box.x + pick.box.w / 2;
       lines.forEach((line, i) => {
-        const lab = S('text', {class: 'eev-label', x, y: pick.box.y + (i + 1) * lineHeight - 3, 'text-anchor': anchor, 'data-side': pick.side});
+        const lab = S('text', {class: 'eev-label', x, y: pick.box.y + (i + 1) * lineHeight - 3, 'text-anchor': anchor, 'data-side': pick.side, 'data-owner': c.id});
         lab.textContent = line;
         gLabels.append(lab);
       });
     }
     scene.labels = obstacles.rects.filter((r) => r.label);
     for (const w of wires) {
-      gWires.append(S('polyline', {class: 'eev-wire' + (selection.has(keyW(w.id)) ? ' eev-selected' : ''), 'data-id': w.id, points: w.points.map((p) => `${p.x},${p.y}`).join(' '),
+      gWires.append(S('path', {class: 'eev-wire' + (selection.has(keyW(w.id)) ? ' eev-selected' : ''), 'data-id': w.id, ...(wireInfo?.(w.id) ?? {}), d: hopPathData(w.points, wires.filter((o) => o !== w).map((o) => o.points)),
         fill: 'none', role: 'img', 'aria-label': t('aria.wire', {id: w.id})}));
     }
-    for (const d of doc.connectionDots()) gJunctions.append(S('circle', {class: 'eev-junction', cx: d.x, cy: d.y, r: 3.5, 'data-kind': d.kind}));
+    for (const d of doc.connectionDots()) gJunctions.append(S('circle', {class: 'eev-junction', cx: d.x, cy: d.y, r: 3.5, 'data-kind': d.kind, 'data-id': d.id}));
     // pins: only unconnected ones, plus every pin in wire mode and the pins under the pointer
     const connected = doc.connectedPorts(), showAll = tool === 'wire' || !!wiring;
+    // pin marks drawn by the symbols (data-pin) disappear once the pin is connected: a connected pin shows no ball
+    for (const m of gComps.querySelectorAll('[data-pin]')) { const owner = m.closest('[data-id]'); if (owner && connected.has(owner.getAttribute('data-id') + '.' + m.getAttribute('data-pin'))) m.setAttribute('visibility', 'hidden'); }
     for (const p of ports) {
       const key = p.componentId + '.' + p.portId, isConn = connected.has(key);
       const isHover = hoverPort && hoverPort.componentId === p.componentId && hoverPort.portId === p.portId;
-      if (isConn && !showAll && !isHover && hoverComp !== p.componentId) continue;
+      if (isConn && !isHover) continue;   // a connected pin shows no ball (black dots mark >= 3 connections, see connectionDots); only the pin under the pointer is highlighted
       gPorts.append(S('circle', {class: 'eev-port' + (isConn ? ' eev-wired' : '') + (isHover ? ' eev-hover' : '') + (showAll ? ' eev-armed' : ''),
         cx: p.x, cy: p.y, r: isHover ? 5 : showAll ? 4 : 3, 'data-port': key}));
     }
     renderOverlay();
     svg.dataset.tool = tool;
+    svg.toggleAttribute('data-drawing-tool', DRAWING_TOOLS.has(tool));
+  }
+
+  function updateSelectionOutline(outline, {x, y, w, h}) {
+    for (const [name, value] of Object.entries({x: x - 4, y: y - 4, width: w + 8, height: h + 8})) outline.setAttribute(name, value);
+  }
+  function updateNoteBounds(event) {
+    const id = event.target.closest('[data-id]')?.getAttribute('data-id');
+    const note = drawings.find(({c, d}) => c.id === id && d.annotation);
+    if (!note) return;
+    const {c, outline, bbox} = note;
+    Object.assign(bbox, transformBBox(event.detail, c.rotation, c.mirror, c.position));
+    if (outline) updateSelectionOutline(outline, bbox);
   }
 
   // ---------- wiring (click-click and press-and-drag trace) ----------
@@ -241,10 +292,10 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (nw) return {kind: 'wire', wireId: nw.wireId, segment: nw.segment, x: nw.point.x, y: nw.point.y};
     return null;
   }
-  const insideBody = (world) => scene.components.some((c) => world.x > c.bbox.x + 3 && world.x < c.bbox.x + c.bbox.w - 3 && world.y > c.bbox.y + 3 && world.y < c.bbox.y + c.bbox.h - 3);
+  const insideBody = (world) => modelComponents.some((c) => world.x > c.bbox.x + 3 && world.x < c.bbox.x + c.bbox.w - 3 && world.y > c.bbox.y + 3 && world.y < c.bbox.y + c.bbox.h - 3);
   function routeObstacles(...specs) {
     const own = new Set(specs.filter((s) => s?.kind === 'port').map((s) => s.componentId + '.' + s.portId));
-    const rects = scene.components.map(({bbox}) => obstacle(bbox));
+    const rects = modelComponents.map(({bbox}) => obstacle(bbox));
     for (const p of scene.ports) if (!own.has(p.componentId + '.' + p.portId)) rects.push({x: p.x - 1, y: p.y - 1, width: 2, height: 2});
     return rects;
   }
@@ -280,11 +331,13 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     renderOverlay();
   }
   function wiringEnd() { return wiring.target ?? freeSpec(wiring.cursor); }
-  function wiringOk() {
+  /** Result of the pre-check of the wire being drawn onto its target: {ok} or {ok:false, code, reason}. */
+  function wiringCheck() {
     const tg = wiring.target;
-    if (tg?.kind === 'port' && wiring.start.kind === 'port') return doc.checkConnection(endpointOf(wiring.start), endpointOf(tg)).ok;
-    return true;
+    if (tg?.kind === 'port' && wiring.start.kind === 'port') return doc.checkConnection(endpointOf(wiring.start), endpointOf(tg));
+    return {ok: true};
   }
+  const wiringOk = () => wiringCheck().ok;
   /** addWire; wire-interior ends are resolved to junctions inside one transaction (one undo entry). */
   function addWireSpecs(a, b, vertices) {
     if (a.wireId === undefined && b.wireId === undefined) return stack.addWire({from: a, to: b, vertices});
@@ -340,6 +393,21 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   // ---------- overlay (marquee, wire preview, insert ghost) ----------
   function renderOverlay() {
     gOverlay.replaceChildren();
+    if (tool === 'select' && selection.size === 1) {
+      const item = drawings.find(({c}) => selection.has(keyC(c.id)));
+      if (item) for (const h of artworkHandles(item.c, item.out.bbox)) {
+        const point = transformPoint(h, item.c.rotation, item.c.mirror, item.c.position), r = pxToWorld(5);
+        gOverlay.append(S('rect', {class: 'eev-artwork-handle', 'data-artwork-id': item.c.id, 'data-handle': h.handle,
+          x: point.x-r, y: point.y-r, width: 2*r, height: 2*r, fill: 'var(--surface, white)', stroke: 'var(--accent, #2563eb)',
+          'stroke-width': pxToWorld(1.5)}));
+      }
+    }
+    if (gesture?.type === 'drawing' && gesture.points.length > 1) {
+      const preview = drawingComponent(gesture);
+      const {node} = symbolRenderer(preview);
+      const {x, y} = preview.position;
+      gOverlay.append(S('g', {class: 'eev-drawing-preview', transform: `translate(${x} ${y})`, opacity: 0.75}, node));
+    }
     if (gesture?.type === 'marquee' && gesture.started) {
       const r = rectFromPoints(gesture.start, gesture.current);
       gOverlay.append(S('rect', {class: 'eev-marquee', x: r.x, y: r.y, width: r.w, height: r.h}));
@@ -349,6 +417,14 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       gOverlay.append(S('polyline', {class: 'eev-wire-preview' + (wiring.target ? (wiringOk() ? ' eev-ok' : ' eev-bad') : ''), points: pts.map((p) => `${p.x},${p.y}`).join(' '), fill: 'none'}));
       gOverlay.append(S('circle', {class: 'eev-wire-start', cx: wiring.startPos.x, cy: wiring.startPos.y, r: 3.5}));
       if (wiring.target) gOverlay.append(S('circle', {class: 'eev-snap', cx: end.x, cy: end.y, r: end.kind === 'port' ? 6 : 4.5}));
+      const chk = wiring.target ? wiringCheck() : {ok: true};
+      if (!chk.ok) {   // refused connection: red X on the target with the reason (tooltip and status line); releasing there creates no wire
+        const g = S('g', {class: 'eev-refused', transform: `translate(${end.x} ${end.y})`}), tt = S('title', {});
+        tt.textContent = refusal(chk.code, chk.reason);
+        g.append(tt, S('circle', {r: 9, class: 'eev-refused-bg'}), S('path', {d: 'M-5 -5L5 5M5 -5L-5 5', class: 'eev-refused-x'}));
+        gOverlay.append(g);
+        say(refusal(chk.code, chk.reason), 'error');
+      }
     } else if (tool === 'wire' && hoverTarget) {
       gOverlay.append(S('circle', {class: 'eev-snap', cx: hoverTarget.x, cy: hoverTarget.y, r: hoverTarget.kind === 'port' ? 6 : 4.5, 'data-kind': hoverTarget.kind}));
     }
@@ -369,6 +445,107 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     Object.assign(params, insertParams?.(insertType) ?? {});
     return {id: '__ghost', type: insertType, domainId: d.domainId, position: pos, rotation: ghostRot, mirror: ghostMirror, params};
   }
+
+  // Drawings use the same component commands as the other editable Canvas objects.
+  // Their path is stored in local coordinates so moving or copying a drawing only changes its anchor.
+  const STYLE_KEYS = ['color', 'fill', 'opacity', 'strokeWidth', 'strokeStyle', 'arrowStart', 'arrowEnd', 'cornerRadius', 'behind', 'size', 'fontFamily', 'bold', 'italic', 'underline', 'align'];
+  const ARTWORK_STYLE_STORAGE = 'eevl:canvas-artwork-styles';
+  function restoreArtworkDefaults() {
+    try {
+      const data = JSON.parse(localStorage.getItem(ARTWORK_STYLE_STORAGE) ?? '{}');
+      for (const [kind,style] of Object.entries(data)) {
+        const type = kind === 'text' ? noteType() : DRAWING_TYPE;
+        if ((!DRAWING_TOOLS.has(kind) && kind !== 'text') || !registry.hasType(type) || !style || typeof style !== 'object') continue;
+        const schema = registry.getType(type).params, clean = {};
+        for (const key of STYLE_KEYS) {
+          const value = style[key], spec = schema[key];
+          if (!spec || value === undefined) continue;
+          if (spec.type === 'enum' ? !spec.options.includes(value) : spec.type === 'number' ? !Number.isFinite(value) || value < spec.min || value > spec.max : typeof value !== spec.type) continue;
+          if (spec.validate && !spec.validate(value)) continue;
+          clean[key] = value;
+        }
+        artworkDefaults.set(kind, clean);
+      }
+    } catch { /* storage is optional */ }
+  }
+  function selectedArtwork() { return selectedComponents().map(id => doc.getComponent(id)).filter(c => c && isArtwork(registry.getType(c.type))); }
+  function editableArtwork() {
+    return selectedArtwork().filter((c) => tool === 'select' || (c.params.kind ?? 'text') === tool);
+  }
+  function getDrawingProperties() {
+    const items = editableArtwork(), selected = items[0];
+    const kind = selected ? selected.params.kind ?? 'text' : tool === 'text' ? 'text' : DRAWING_TOOLS.has(tool) ? tool : 'line';
+    const type = kind === 'text' ? noteType() : DRAWING_TYPE;
+    const schema = registry.hasType(type) ? registry.getType(type).params : {};
+    const base = Object.fromEntries(STYLE_KEYS.filter(k => schema[k]).map(k => [k, schema[k].default]));
+    if (kind !== 'text' && kind !== 'highlight') base.strokeWidth = 2;
+    if (kind === 'highlight') Object.assign(base, {color: '#eab308', strokeWidth: 6, opacity: .35});
+    return {...base, ...(artworkDefaults.get(kind) ?? {}), ...(selected ? Object.fromEntries(STYLE_KEYS.filter(k => k in selected.params).map(k => [k, selected.params[k]])) : {}), kind, selected: !!selected, selectedIds: items.map(c => c.id)};
+  }
+  function setDrawingProperties(patch) {
+    const current = getDrawingProperties(), values = Object.fromEntries(Object.entries(patch).filter(([k]) => STYLE_KEYS.includes(k)));
+    const items = editableArtwork();
+    if (items.length) attempt(() => stack.transaction('artwork-style', () => {
+      for (const c of items) for (const [k,v] of Object.entries(values)) if (registry.getType(c.type).params[k]) stack.setParam(c.id,k,v);
+    }));
+    artworkDefaults.set(current.kind, {...artworkDefaults.get(current.kind), ...values});
+    try { localStorage.setItem(ARTWORK_STYLE_STORAGE, JSON.stringify(Object.fromEntries(artworkDefaults))); } catch { /* storage is optional */ }
+    notifyEditing(); renderOverlay();
+  }
+  function addImage(src, width, height, {center = false} = {}) {
+    const scale = Math.min(1, 320 / width, 240 / height);
+    const position = snapPoint(center ? {x:vb.x + (vb.w-width*scale)/2,y:vb.y + (vb.h-height*scale)/2} : lastWorld ?? {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2}, 1);
+    const cid = attempt(() => stack.addComponent({type: DRAWING_TYPE, position, params: {kind: 'image', src, width: width * scale, height: height * scale}}));
+    if (cid) { setTool('select'); setSelectionKeys([keyC(cid)]); }
+    return cid;
+  }
+  function localArtworkPoint(c, world) {
+    const local = transformPoint({x: world.x-c.position.x, y: world.y-c.position.y}, (360-c.rotation)%360, false, {x:0,y:0});
+    if(c.mirror) local.x = -local.x;
+    return local;
+  }
+  function drawingComponent(g) {
+    const d = registry.getType(DRAWING_TYPE);
+    const params = Object.fromEntries(Object.entries(d.params).map(([name, schema]) => [name, schema.default]));
+    params.kind = g.kind;
+    params.points = JSON.stringify(g.points);
+    if (g.kind !== 'highlight') params.strokeWidth = 2;
+    if (g.kind === 'box') params.behind = true;
+    if (g.kind === 'highlight') Object.assign(params, {color: '#eab308', strokeWidth: 6, opacity: 0.35});
+    Object.assign(params, artworkDefaults.get(g.kind) ?? {});
+    return {id: '__drawing', type: DRAWING_TYPE, domainId: d.domainId, params, position: g.start, rotation: 0, mirror: false};
+  }
+  function collectDrawingPoint(g, world, finish = false, shift = false, ctrl = false) {
+    let point = snapPoint(world, ctrl ? grid : 1);
+    if (shift && (g.kind === 'arrow' || g.kind === 'line')) point = snapAnnotationAngle(g.start, point);
+    if (shift && g.kind === 'box') {
+      const dx = point.x - g.start.x, dy = point.y - g.start.y, side = Math.max(Math.abs(dx), Math.abs(dy));
+      point = {x: g.start.x + (Math.sign(dx) || 1) * side, y: g.start.y + (Math.sign(dy) || 1) * side};
+    }
+    if (ctrl) point = snapPoint(point, grid);
+    const local = {x: point.x - g.start.x, y: point.y - g.start.y};
+    if (!g.freehand) {
+      if (local.x || local.y) g.points[1] = local;
+      else g.points.length = 1;
+      return;
+    }
+    if (g.points.length >= MAX_DRAWING_POINTS) {
+      g.points = g.points.filter((_, index) => index % 2 === 0);
+      g.sampleGap *= 2;
+    }
+    appendTrace(g.points, local, finish ? 1 : g.sampleGap);
+  }
+  function completeDrawing(g, world, e) {
+    collectDrawingPoint(g, world, true, e.shiftKey, e.ctrlKey);
+    const distance = Math.hypot(e.clientX - g.startClient.x, e.clientY - g.startClient.y);
+    if (g.points.length < 2 || (!g.freehand && !g.started && !isDrag({distPx: distance, pointerType: e.pointerType}))) return;
+    if ((g.kind === 'box' || g.kind === 'circle') && (!g.points[1].x || !g.points[1].y)) return;
+    const {type, position, params} = drawingComponent(g);
+    const id = attempt(() => stack.addComponent({type, position, params}));
+    if (!id) return;
+    setSelectionKeys([keyC(id)], {silent: true});
+    say(t('status.drawingAdded'));
+  }
   // The ghost (and the placement) keeps the type's pivot (the symbol centre on the grid) under the snapped cursor, so
   // rotating / flipping it never makes it jump: position = positionForPivot(pivot at the cursor, rotation, mirror).
   function ghostPos(w) { return positionForPivot(registry.getType(insertType), snapPoint(w, grid), ghostRot, ghostMirror); }
@@ -383,17 +560,32 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   // ---------- selection ----------
   function setSelectionKeys(keys, {silent = false} = {}) {
     const valid = new Set(keys.filter((k) => k.startsWith('c:') ? !!doc.getComponent(k.slice(2)) : doc.state.wires.some((w) => w.id === k.slice(2))));
+    const groups = new Set([...valid].filter((k) => k.startsWith('c:')).map((k) => doc.getComponent(k.slice(2))?.params.groupId).filter(Boolean));
+    for (const c of doc.state.components) if (groups.has(c.params.groupId) && isArtwork(registry.getType(c.type))) valid.add(keyC(c.id));
     const same = valid.size === selection.size && [...valid].every((k) => selection.has(k));
     selection = valid;
     syncInspector();
     if (!same) {
       if (!silent) { const nc = selectedComponents().length, nw = selectedWires().length; say(valid.size ? t('status.selected', {components: nc, wires: nw}) : t('status.none')); }
       onSelection?.([...selection]);   // silent only mutes the status message, never the listener (the touch nudge pad follows the selection)
+      notifyEditing();
     }
     render();
   }
   const selectedComponents = () => [...selection].filter((k) => k[0] === 'c').map((k) => k.slice(2));
   const selectedWires = () => [...selection].filter((k) => k[0] === 'w').map((k) => k.slice(2));
+  const clearSelection = () => { if (selection.size) setSelectionKeys([], {silent: true}); };
+  function canEdit(action) {
+    switch (action) {
+      case 'undo': return stack.canUndo;
+      case 'redo': return stack.canRedo;
+      case 'rotate': case 'mirror': case 'flip-vertical':
+        return tool === 'insert' || selectedComponents().length > 0;
+      case 'delete': return selection.size > 0;
+      case 'fit': case 'zoom-in': case 'zoom-out': return true;
+      default: return false;
+    }
+  }
   function syncInspector() {
     if (inspector.applying) return;
     const comps = selectedComponents();
@@ -418,6 +610,12 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   // In-memory clipboard of the view: the selected components (type, placement, parameters) and the wires that join two of them.
   // Pasting adds everything as ONE undoable entry, shifted by two grid steps more at each paste, with fresh names, and selects the copies.
   let clip = null, pasteCount = 0;
+  let clipboardImageHandler = null;
+  function newGroupId() {
+    const used = new Set(doc.state.components.map((c) => c.params.groupId).filter(Boolean));
+    let i = 1; while (used.has('G' + i)) i++;
+    return 'G' + i;
+  }
   function doCopy({quiet = false} = {}) {
     const ids = selectedComponents(); if (!ids.length) return false;
     const set = new Set(ids);
@@ -435,7 +633,12 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const d = grid * 2 * ++pasteCount, made = [];
     const ok = attempt(() => stack.transaction(t('undo.paste'), (s) => {
       const map = new Map();
-      for (const c of clip.comps) map.set(c.id, s.addComponent({type: c.type, position: {x: c.position.x + d, y: c.position.y + d}, rotation: c.rotation, mirror: c.mirror, params: structuredClone(c.params)}));
+      const groups = new Map();
+      for (const c of clip.comps) {
+        const params = structuredClone(c.params);
+        if (params.groupId) { if (!groups.has(params.groupId)) groups.set(params.groupId, newGroupId()); params.groupId = groups.get(params.groupId); }
+        map.set(c.id, s.addComponent({type: c.type, position: {x: c.position.x + d, y: c.position.y + d}, rotation: c.rotation, mirror: c.mirror, params}));
+      }
       for (const w of clip.wires) s.addWire({from: {componentId: map.get(w.from.componentId), portId: w.from.portId}, to: {componentId: map.get(w.to.componentId), portId: w.to.portId}, vertices: w.vertices.map((v) => ({x: v.x + d, y: v.y + d}))});
       made.push(...map.values());
       return true;
@@ -454,32 +657,37 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       for (const w of ws) if (s.state.wires.some((x) => x.id === w)) s.removeWire(w);
       if (cs.length) s.removeComponent(cs);
     }));
-    selection = new Set();
+    clearSelection();
     say(t('status.deleted'));
   }
-  function doUndo() { stack.undo() ? say(t('status.undone')) : say(t('status.nothingUndo')); }
-  function doRedo() { stack.redo() ? say(t('status.redone')) : say(t('status.nothingRedo')); }
+  function doUndo() { if (gesture?.type === 'artwork-resize') { cancelGesture(); render(); return; } stack.undo() ? say(t('status.undone')) : say(t('status.nothingUndo')); }
+  function doRedo() { if (gesture?.type === 'artwork-resize') { cancelGesture(); render(); return; } stack.redo() ? say(t('status.redone')) : say(t('status.nothingRedo')); }
   /**
    * Name and measurement of a node: the net's net label is its properties (name + "measure voltage"). A node without a label gets one,
    * dropped on the wire where the menu was opened, named with the first free N<k>; the inspector opens on it.
    */
   function doNodeProbe() {
-    const seg = menuSeg, labelType = registry.typeNames().find((ty) => registry.getType(ty).netLabel); menuSeg = null;
-    if (!seg || !labelType) return;
+    const seg = menuSeg; menuSeg = null;
+    if (!seg) return;
     const net = doc.nets().find((n) => n.wires.includes(seg.wireId));
+    // optional registry hook (domains with several label kinds): {type, prefix?} for this net, or null when the net cannot be labelled
+    const pick = typeof registry.nodeLabel === 'function' ? registry.nodeLabel(net, doc) : undefined;
+    if (pick === null) { say(t('status.noNodeLabel')); return; }
+    const labelType = pick?.type ?? registry.typeNames().find((ty) => registry.getType(ty).netLabel), prefix = pick?.prefix ?? 'N';
+    if (!labelType) return;
     let cid = net?.labels?.[0]?.componentId;
     if (!cid) {
-      const d = registry.getType(labelType), p = d.netLabel.param, used = new Set(doc.state.components.filter((c) => c.type === labelType).map((c) => String(c.params[p] ?? '').toLowerCase()));
-      let k = 1; while (used.has('n' + k)) k++;
+      const d = registry.getType(labelType), p = d.netLabel.param, used = new Set(doc.state.components.filter((c) => registry.getType(c.type).netLabel).map((c) => String(c.params[registry.getType(c.type).netLabel.param] ?? '').toLowerCase()));
+      let k = 1; while (used.has((prefix + k).toLowerCase())) k++;
       const world = clientToWorld(vb, rectOf(), menuClient.x, menuClient.y), hit = nearestOnWires(scene.wires.filter((w) => w.id === seg.wireId), world, 1e6, grid);
       if (!hit) return;
       cid = attempt(() => stack.transaction(t('undo.insert'), (s) => {
-        const id = s.addComponent({type: labelType, position: hit.point, rotation: 0, mirror: false, params: {[p]: 'N' + k, measureV: true}});
+        const id = s.addComponent({type: labelType, position: hit.point, rotation: 0, mirror: false, params: {[p]: prefix + k, ...(d.params.measureV ? {measureV: true} : {})}});
         s.joinPortsToWires([id]);
         return id;
       }));
       if (cid === undefined) return;
-      say(t('status.nodeLabeled', {name: 'N' + k}));
+      say(t('status.nodeLabeled', {name: prefix + k}));
     }
     setSelectionKeys([keyC(cid)], {silent: true}); render();
     inspector.show(cid); inspector.focus();
@@ -488,7 +696,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (!menuSeg || !doc.state.wires.some((w) => w.id === menuSeg.wireId)) return;
     const {wireId, segment} = menuSeg; menuSeg = null;
     attempt(() => stack.deleteWireSegment(wireId, segment));
-    selection = new Set();
+    clearSelection();
     say(t('status.segmentDeleted'));
   }
   /** Name for the next placed net label: the last one used (so one label can be dropped at several places), else the first free "N<k>". */
@@ -524,8 +732,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (!r.ok) { say(refusal(r.code, r.reason), 'error'); return false; }
     const find = (e) => doc.ports(e.componentId).find((p) => p.id === e.portId);
     const pa = find(from), pb = find(to), a = pa.position, b = pb.position;
-    const rects = [];
-    for (const c of doc.state.components) { const o = symbolRenderer(c); const bb = transformBBox(o.bbox, c.rotation, c.mirror, c.position); rects.push(obstacle(bb)); }
+    const rects = modelComponents.map(({bbox}) => obstacle(bbox));
     const existing = doc.state.wires.map((w) => doc.wirePoints(w.id)).filter(Boolean);
     const {points} = routeOrthogonal(a, b, {obstacles: rects, existingWires: existing, grid});
     const wid = attempt(() => stack.addWire({from, to, vertices: points.slice(1, -1)}));
@@ -552,30 +759,69 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       case 'paste': doPaste(); break;
       case 'delete-segment': doDeleteSegment(); break;
       case 'node-probe': doNodeProbe(); break;
+      case 'artwork-font': svg.dispatchEvent(new CustomEvent('eev-artwork-font-request', {detail: {id: selectedComponents()[0]}})); break;
+      case 'artwork-group': case 'artwork-ungroup':
+        attempt(() => stack.transaction(idv, () => {
+          const groupId = idv === 'artwork-group' ? newGroupId() : '';
+          for (const id of selectedComponents()) if (isArtwork(registry.getType(doc.getComponent(id).type))) stack.setParam(id, 'groupId', groupId);
+        })); break;
+      case 'artwork-back': case 'artwork-front':
+        attempt(() => stack.transaction('artwork-layer', () => {
+          const ids = new Set(selectedComponents().filter((id) => isArtwork(registry.getType(doc.getComponent(id).type))));
+          for (const id of ids) stack.setParam(id, 'behind', idv === 'artwork-back');
+          const state = doc.state, selected = state.components.filter((c) => ids.has(c.id)), rest = state.components.filter((c) => !ids.has(c.id));
+          stack.applyState({...state, components: idv === 'artwork-back' ? [...selected, ...rest] : [...rest, ...selected]}, 'artwork-order');
+        })); break;
       case 'params': { const c = selectedComponents()[0]; if (c) editParams(c); break; }
       case 'undo': doUndo(); break;
       case 'redo': doRedo(); break;
+      case 'zoom-out': zoomCentered(1 / 1.25); break;
+      case 'zoom-in': zoomCentered(1.25); break;
       case 'fit': fit(); break;
-      default: break;
+      default: { const x = extraItems.find((it) => it.id === idv); x?.run?.(); break; }
     }
   }
+  let extraItems = [];
   function openContextMenu(clientX, clientY, seg = null) {
     closeMenu({restoreFocus: false});
     menuSeg = seg; menuClient = {x: clientX, y: clientY};
     const cs = selectedComponents(), ws = selectedWires();
     const kind = cs.length ? 'component' : ws.length ? 'wire' : 'canvas';
     const hasParams = cs.length === 1 && Object.keys(registry.getType(doc.getComponent(cs[0]).type).params).length > 0;
-    const items = buildContextMenu({kind, components: cs.length, wires: ws.length, hasParams, hasSegment: !!menuSeg && ws.length === 1 && ws[0] === menuSeg.wireId}, {canUndo: stack.canUndo, canRedo: stack.canRedo, canPaste: !!clip?.comps.length});
+    const items = buildContextMenu({kind, components: cs.length, wires: ws.length, hasParams, hasSegment: !!menuSeg && ws.length === 1 && ws[0] === menuSeg.wireId}, {canUndo: stack.canUndo, canRedo: stack.canRedo, canPaste: !!clip?.comps.length, showZoom: !globalThis.matchMedia?.('(max-width: 900px)').matches});
+    if (cs.length === 1 && isNote(cs[0])) items.push({id: 'artwork-font', labelKey: 'menu.font', enabled: true});
+    const artwork = cs.filter((id) => isArtwork(registry.getType(doc.getComponent(id).type)));
+    if (artwork.length > 1 && artwork.length === cs.length && !ws.length) items.push({id:'artwork-group',labelKey:'menu.artworkGroup',enabled:true,separatorBefore:true});
+    if (artwork.some((id) => doc.getComponent(id).params.groupId)) items.push({id:'artwork-ungroup',labelKey:'menu.artworkUngroup',enabled:true});
+    if (artwork.length && artwork.length === cs.length && !ws.length) {
+      items.push({id:'artwork-back', labelKey:'menu.artworkBack', enabled:true, separatorBefore:true});
+      items.push({id:'artwork-front', labelKey:'menu.artworkFront', enabled:true});
+    }
+    // optional host items: menuExtras({wireId, point}|null) -> [{id, label, enabled?, run()}]
+    extraItems = typeof menuExtras === 'function' ? (menuExtras(menuSeg) ?? []) : [];
+    for (const provider of contextProviders) extraItems.push(...(provider({kind, world:toWorld({clientX,clientY}), selection:[...selection]}) ?? []));
+    extraItems.forEach((it, i) => items.push({...it, labelKey: '', enabled: it.enabled !== false, separatorBefore: it.separatorBefore ?? i === 0}));
     const el = H('div', {class: 'eev-menu', role: 'menu', 'aria-label': t('menu.title')});
     const buttons = [];
     items.forEach((it, i) => {
       if (it.separatorBefore) el.append(H('div', {class: 'eev-menu-sep', role: 'separator'}));
-      const b = H('button', {type: 'button', role: 'menuitem', class: 'eev-menu-item', tabindex: -1, disabled: !it.enabled, 'data-action': it.id});
+      const b = H('button', {type: 'button', role: it.checked === undefined ? 'menuitem' : 'menuitemcheckbox', class: 'eev-menu-item', tabindex: -1, disabled: !it.enabled, 'data-action': it.id});
       const label = H('span', {class: 'eev-menu-label'});
-      if (MENU_ICONS[it.id]) label.append(strokeIcon(MENU_ICONS[it.id], {className: 'eev-menu-icon'}));
-      label.append(H('span', {text: t(it.labelKey)}));
+      const icon = it.icon ?? MENU_ICONS[it.id];
+      if (icon) label.append(strokeIcon(icon, {className: 'eev-menu-icon'}));
+      label.append(H('span', {text: it.label ?? t(it.labelKey)}));
+      if (it.checked !== undefined) { b.setAttribute('aria-checked',String(it.checked)); label.prepend(H('span',{text:it.checked?'✓':'　'})); }
       b.append(label);
       if (it.shortcut) b.append(H('kbd', {text: it.shortcut}));
+      if (it.children?.length) {
+        b.setAttribute('aria-haspopup','menu'); b.setAttribute('aria-expanded','false'); b.append(H('span',{text:'▸'}));
+        const sub=H('div',{class:'eev-submenu',role:'menu',hidden:true});
+        for (const child of it.children) { const c=H('button',{type:'button',role:'menuitem',class:'eev-menu-item','data-action':child.id}); c.textContent=child.label; c.addEventListener('click',()=>{closeMenu(); child.run?.();}); sub.append(c); }
+        b.addEventListener('click',()=>{const open=sub.hidden; for(const other of el.querySelectorAll('.eev-submenu'))other.hidden=true; for(const parent of el.querySelectorAll('[aria-expanded]'))parent.setAttribute('aria-expanded','false'); sub.hidden=!open;b.setAttribute('aria-expanded',String(open)); const pos=placeMenu(clientX,clientY,el.offsetWidth,el.offsetHeight,window.innerWidth,window.innerHeight);el.style.left=pos.x+'px';el.style.top=pos.y+'px';if(open){sub.querySelector('button')?.focus({preventScroll:true});sub.scrollIntoView({block:'nearest'});}});
+        b.addEventListener('keydown',(e)=>{if(e.key==='ArrowRight'){e.preventDefault();e.stopPropagation();b.click();}});
+        sub.addEventListener('keydown',(e)=>{const bs=[...sub.querySelectorAll('button')],n=bs.indexOf(document.activeElement);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();e.stopPropagation();bs[(n+(e.key==='ArrowDown'?1:bs.length-1))%bs.length].focus();}else if(e.key==='ArrowLeft'){e.preventDefault();e.stopPropagation();sub.hidden=true;b.setAttribute('aria-expanded','false');b.focus();}});
+        const wrap=H('div',{class:'eev-menu-subwrap'});wrap.append(b,sub);buttons[i]=b;el.append(wrap);return;
+      }
       b.addEventListener('click', () => runMenu(it.id));
       buttons[i] = b; el.append(b);
     });
@@ -609,23 +855,38 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   let noteEdit = null, lastNoteSize = 16;
   function closeNoteEditor() { if (!noteEdit) return; const {el} = noteEdit; noteEdit = null; el.remove(); }
   /** Tap with the text tool: on a note it edits that note, anywhere else it starts a new one at the snapped point. */
-  function textAt(world, touch) {
+  function textAt(world, touch, snapToGrid = false) {
     const hit = pickAt(world, touch);
-    if (hit?.kind === 'component' && isNote(hit.id)) editNote(hit.id); else openNoteEditor({world});
+    if (hit?.kind === 'component' && isNote(hit.id)) editNote(hit.id); else openNoteEditor({world, snapToGrid});
   }
   function editNote(cid) { setSelectionKeys([keyC(cid)], {silent: true}); render(); openNoteEditor({id: cid}); }
-  function openNoteEditor({id = null, world = null}) {
+  function openNoteEditor({id = null, world = null, snapToGrid = false}) {
     closeNoteEditor();
     const comp = id ? doc.getComponent(id) : null, type = noteType();
     if (!comp && !type) return;
-    const size = Number(comp?.params.size) || lastNoteSize, pos = comp ? comp.position : snapPoint(world, grid);
+    const defaults = artworkDefaults.get('text') ?? {};
+    const size = Number(comp?.params.size) || defaults.size || lastNoteSize, pos = comp ? comp.position : snapPoint(world, snapToGrid ? grid : 1);
     const el = document.createElement('textarea');
     el.className = 'eev-note-editor'; el.value = comp?.params.text ?? ''; el.rows = 1; el.spellcheck = false; el.setAttribute('aria-label', t('note.editor'));
     container.append(el); noteEdit = {el, id};
+    const measure = document.createElement('canvas').getContext('2d');
     const fit = () => {
       const r = rectOf(), cr = container.getBoundingClientRect(), p = worldToClient(vb, r, pos.x, pos.y), k = r.width / vb.w, lines = el.value.split('\n');
-      el.style.left = `${p.x - cr.left}px`; el.style.top = `${p.y - cr.top}px`; el.style.fontSize = `${size * k}px`; el.rows = lines.length;
-      el.style.width = `${Math.max(3, ...lines.map((l) => l.length)) * size * k * 0.6 + 14}px`;
+      el.style.fontSize = `${size * k}px`;
+      el.style.fontFamily = comp?.params.fontFamily ?? defaults.fontFamily ?? 'system-ui';
+      el.style.color = comp?.params.color ?? defaults.color ?? '';
+      el.style.fontWeight = (comp?.params.bold ?? defaults.bold) ? 'bold' : 'normal';
+      el.style.fontStyle = (comp?.params.italic ?? defaults.italic) ? 'italic' : 'normal';
+      el.style.textDecoration = (comp?.params.underline ?? defaults.underline) ? 'underline' : 'none';
+      el.style.textAlign = comp?.params.align ?? defaults.align ?? 'left';
+      if (measure) measure.font = `${el.style.fontStyle} ${el.style.fontWeight} ${size * k}px ${el.style.fontFamily}`;
+      const textWidth = Math.max(3 * size * k * 0.6, ...lines.map(line => measure ? measure.measureText(line).width : line.length * size * k));
+      const width = Math.min(Math.max(30, cr.width - 12), Math.max((Number(comp?.params.width) || 0) * k, textWidth + 14));
+      el.style.width = `${width}px`; el.style.height = 'auto'; el.rows = 1;
+      const height = Math.min(Math.max(size * k * 1.25, el.scrollHeight - 6), Math.max(24, cr.height - 10));
+      el.style.height = `${height}px`;
+      el.style.left = `${Math.max(0, Math.min(p.x - cr.left, cr.width - width - 10))}px`;
+      el.style.top = `${Math.max(0, Math.min(p.y - cr.top, cr.height - height - 8))}px`;
     };
     const finish = (save) => {
       if (!noteEdit || noteEdit.el !== el) return;
@@ -633,10 +894,10 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       closeNoteEditor();
       if (!save) { say(t('status.cancelled')); svg.focus({preventScroll: true}); return; }
       if (comp) {
-        if (!text) { attempt(() => stack.removeComponent([comp.id])); selection = new Set(); onSelection?.([]); say(t('status.erased')); }
+        if (!text) { attempt(() => stack.removeComponent([comp.id])); clearSelection(); say(t('status.erased')); }
         else if (text !== comp.params.text) { attempt(() => stack.setParam(comp.id, 'text', text)); say(t('status.noteEdited')); }
       } else if (text) {
-        const nid = attempt(() => stack.addComponent({type, position: pos, params: {text, size}}));
+        const nid = attempt(() => stack.addComponent({type, position: pos, params: {text, size, ...defaults}}));
         if (nid) { lastNoteSize = size; setSelectionKeys([keyC(nid)]); say(t('status.noteAdded')); }
       }
       if (tool === 'text') setTool('select');
@@ -671,9 +932,11 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   // Insertion is sticky by default: the chosen type stays armed after each placement until Esc, another
   // tool or another palette item. keep:false gives a one-shot insertion.
   function setTool(next, {type = null, keep = true, confirm = false} = {}) {
-    if (!['select', 'wire', 'insert', 'erase', 'text'].includes(next)) throw new RangeError('Unknown tool: ' + next);
+    if (!['select', 'wire', 'insert', 'erase', 'text'].includes(next) && !DRAWING_TOOLS.has(next)) throw new RangeError('Unknown tool: ' + next);
     if (next === 'insert' && (!type || !registry.hasType(type))) throw new RangeError('insert needs a registered type');
+    if (DRAWING_TOOLS.has(next) && !registry.hasType(DRAWING_TYPE)) return;
     cancelGesture(); wiring = null; hoverTarget = null;
+    hoverPort = null; hoverComp = null; svg.dataset.hover = ''; svg.classList.remove('eev-over-port');
     tool = next; insertType = next === 'insert' ? type : null; insertKeep = keep;
     insertConfirm = next === 'insert' && confirm;
     ghostRot = 0; ghostMirror = false;
@@ -683,6 +946,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     else if (next === 'wire') say(t('status.wireHint'));
     else if (next === 'erase') say(t('status.eraseHint'));
     else if (next === 'text') say(t('status.textHint'));
+    else if (DRAWING_TOOLS.has(next)) say(t('status.drawingHint'));
+    showToolHint(next);
     svg.dispatchEvent(new CustomEvent('eev-tool', {detail: tool}));
     render();
   }
@@ -692,11 +957,12 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (hit?.kind === 'component') attempt(() => stack.removeComponent([hit.id]));
     else if (hit?.kind === 'segment' || hit?.kind === 'vertex') attempt(() => stack.removeWire(hit.wireId));
     else return false;
-    selection = new Set(); onSelection?.([]); say(t('status.erased'));
+    clearSelection(); say(t('status.erased'));
     return true;
   }
   function cancelGesture() {
     clearTimeout(gesture?.timer);
+    if (gesture?.type === 'artwork-resize' && gesture.started) stack.rollback();
     if (['move', 'wireedit', 'junction'].includes(gesture?.type) && gesture.started && gesture.depth !== undefined) {
       // abort a drag: undo the (single, coalesced) entry
       if (stack.undoDepth > gesture.depth) stack.undo();
@@ -706,7 +972,34 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   }
   const tolPort = (touch) => pxToWorld(touch ? 20 : 9);
   const lifted = (w) => ({x: w.x, y: w.y - pxToWorld(TOUCH_LIFT_PX)});
-  const pickAt = (world, touch) => pickTarget(scene, world, {portRadius: tolPort(touch) * (tool === 'wire' ? 1.3 : 1), wireTol: pxToWorld(touch ? 10 : 5)});
+  function artworkAt(world, tolerance) {
+    for (const behind of [false, true]) {
+      for (let i = drawings.length - 1; i >= 0; i--) {
+        const {c, d, bbox, out, behind: inBackground} = drawings[i];
+        if (behind !== !!inBackground || !pointInRect(world, bbox, Math.max(tolerance, grid))) continue;
+        const hit = {kind: 'component', id: c.id};
+        if (d.annotation || c.params.kind === 'image') return hit;
+        const offset = {x: world.x - c.position.x, y: world.y - c.position.y};
+        const local = transformPoint(offset, (360 - c.rotation) % 360, false, {x: 0, y: 0});
+        if (c.mirror) local.x = -local.x;
+        const shapes = typeof out.node.isPointInStroke === 'function' ? [out.node] : [...out.node.querySelectorAll('path, polyline, line, rect, circle, ellipse')];
+        // Use the exact SVG outline instead of its bounding box. Empty boxes and diagonal
+        // lines must leave the rest of their bounds free for ordinary Canvas interactions.
+        const {x, y} = local;
+        const radius = Math.max(tolerance, grid), samples = [local];
+        for (let ring = 1; ring <= 4; ring++) for (let i = 0; i < 24; i++) {
+          const angle = i * Math.PI / 12, r = radius * ring / 4;
+          samples.push({x: x + Math.cos(angle) * r, y: y + Math.sin(angle) * r});
+        }
+        if (shapes.some((shape) => ((shape.getAttribute('fill') !== 'none') && shape.isPointInFill(local)) || samples.some((p) => shape.isPointInStroke(p)))) return hit;
+      }
+    }
+    return null;
+  }
+  function pickAt(world, touch, opts) {
+    const options = opts ?? {portRadius: tolPort(touch) * (tool === 'wire' ? 1.3 : 1), wireTol: pxToWorld(touch ? 10 : 5)};
+    return pickTarget({...scene, components: modelComponents}, world, options) ?? artworkAt(world, pxToWorld(touch ? 8 : 5));
+  }
   // Selects what a context menu is about; returns the segment under the pointer (for "Delete segment").
   function selectForMenu(hit) {
     if (hit?.kind === 'component' && !selection.has(keyC(hit.id))) setSelectionKeys([keyC(hit.id)]);
@@ -756,8 +1049,21 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       if (touch) { lastWorld = lifted(world); renderOverlay(); }
       return;
     }
+    const handle = e.target?.closest?.('[data-artwork-id][data-handle]');
+    if (tool === 'select' && handle) {
+      const c = doc.getComponent(handle.dataset.artworkId), item = drawings.find(item => item.c.id === c?.id);
+      if (item) { gesture = {type: 'artwork-resize', pointerId: e.pointerId, startClient: clientPt(e), start: world, started: false,
+        component: c, bbox: {...item.out.bbox}, handle: handle.dataset.handle}; e.preventDefault(); return; }
+    }
     if (tool === 'erase') { gesture = {type: 'erase', pointerId: e.pointerId, touch}; eraseAt(world, touch); return; }
     if (tool === 'text') { gesture = {type: 'text', pointerId: e.pointerId, startClient: clientPt(e), touch}; return; }   // the editor opens on release: a focus taken now would be lost to the click
+    if (DRAWING_TOOLS.has(tool)) {
+      const freehand = freehandTool(tool);
+      gesture = {type: 'drawing', kind: tool, freehand, start: snapPoint(world, e.ctrlKey ? grid : 1),
+        points: [{x: 0, y: 0}], sampleGap: pxToWorld(2), started: false, pointerId: e.pointerId, startClient: clientPt(e), startTime: e.timeStamp};
+      e.preventDefault();
+      return;
+    }
     if (tool === 'wire' || wiring) { wireDown(e, world, touch); return; }
     const hit = pickAt(world, touch);
     const longPress = () => setTimeout(() => {
@@ -777,7 +1083,12 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (hit?.kind === 'junction') { gesture = {...start, type: 'junction', id: hit.id}; return; }
     if (hit?.kind === 'component') {
       const k = keyC(hit.id);
-      if (e.shiftKey) { const next = new Set(selection); next.has(k) ? next.delete(k) : next.add(k); setSelectionKeys([...next]); gesture = {type: 'idle', pointerId: e.pointerId}; return; }
+      if (e.shiftKey) {
+        const next = new Set(selection), groupId = doc.getComponent(hit.id)?.params.groupId;
+        const keys = groupId ? doc.state.components.filter((c) => c.params.groupId === groupId && isArtwork(registry.getType(c.type))).map((c) => keyC(c.id)) : [k];
+        for (const key of keys) { if (selection.has(k)) next.delete(key); else next.add(key); }
+        setSelectionKeys([...next]); gesture = {type: 'idle', pointerId: e.pointerId}; return;
+      }
       const wasSelected = selection.has(k);
       if (!wasSelected) setSelectionKeys([k]);
       gesture = {...start, type: 'move', collapseTo: wasSelected && selection.size > 1 ? k : null};
@@ -804,7 +1115,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const touch = e.pointerType === 'touch';
     if (!gesture) {
       if (tool === 'insert') { renderOverlay(); return; }
-      if (touch) return;
+      if (touch || DRAWING_TOOLS.has(tool)) return;
       if (wiring) { updateWiringCursor(world, false); return; }
       if (tool === 'wire') {
         const tg = targetAt(world, false);
@@ -841,9 +1152,41 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         if (g.touch) { lastWorld = lifted(world); renderOverlay(); }
         break;
       case 'erase': eraseAt(world, touch); break;
+      case 'drawing':
+        if (farEnough) g.started = true;
+        collectDrawingPoint(g, world, false, e.shiftKey, e.ctrlKey);
+        renderOverlay();
+        break;
+      case 'artwork-resize': {
+        if (!g.started) { if (!farEnough) break; g.started = true; stack.begin('artwork-resize'); }
+        const target = snapPoint(world, e.ctrlKey ? grid : 1);
+        const local = localArtworkPoint(g.component, target);
+        const patch = resizeArtworkParams(g.component, g.bbox, g.handle, local, e.shiftKey);
+        const schema = registry.getType(g.component.type).params;
+        if (Object.entries(patch).some(([key,value]) => !schema[key] || (schema[key].type === 'number' && (!Number.isFinite(value) || value < schema[key].min || value > schema[key].max)) || (schema[key].validate && !schema[key].validate(value)))) break;
+        attempt(() => {
+          if (g.component.params.text !== undefined && g.handle === 'w') {
+            const x = (g.component.params.width || g.bbox.w) - patch.width;
+            const y = 0;
+            const anchor = transformPoint({x,y}, g.component.rotation, g.component.mirror, g.component.position), current = doc.getComponent(g.component.id).position;
+            stack.moveComponents([g.component.id], Math.round(anchor.x) - current.x, Math.round(anchor.y) - current.y);
+            delete patch.x; delete patch.y;
+          }
+          for (const [key,value] of Object.entries(patch)) stack.setParam(g.component.id,key,value);
+        });
+        break;
+      }
       case 'move': {
         if (!g.started) { if (!farEnough) break; begin(); }
-        const d = total(), ids = selectedComponents(), inc = {x: d.x - g.applied.x, y: d.y - g.applied.y};
+        const ids = selectedComponents();
+        const onlyArtwork = ids.length && ids.every((id) => isArtwork(registry.getType(doc.getComponent(id).type))) && !selectedWires().length;
+        let d = total();
+        if (onlyArtwork) {
+          const first = g.artworkAnchor ??= {...doc.getComponent(ids[0]).position};
+          const target = snapPoint({x:first.x+world.x-g.start.x,y:first.y+world.y-g.start.y}, e.ctrlKey ? grid : 1);
+          d = {x:target.x-first.x,y:target.y-first.y};
+        }
+        const inc = {x: d.x - g.applied.x, y: d.y - g.applied.y};
         if ((inc.x || inc.y) && ids.length) { attempt(() => stack.moveComponents(ids, inc.x, inc.y)); g.applied = d; }
         break;
       }
@@ -893,12 +1236,16 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const world = toWorld(e), touch = e.pointerType === 'touch';
     switch (g.type) {
       case 'text':
-        if (Math.hypot(e.clientX - g.startClient.x, e.clientY - g.startClient.y) < 12) textAt(world, touch);
+        if (Math.hypot(e.clientX - g.startClient.x, e.clientY - g.startClient.y) < 12) textAt(world, touch, e.ctrlKey);
         break;
+      case 'drawing': completeDrawing(g, world, e); break;
       case 'place':
         if (g.touch && insertConfirm) { lastWorld = lifted(world); renderOverlay(); }   // only positions the ghost: Place confirms
         else if (g.touch) place(lifted(world), e.shiftKey);
         else if (Math.hypot(e.clientX - g.startClient.x, e.clientY - g.startClient.y) < 12) place(world, e.shiftKey);
+        break;
+      case 'artwork-resize':
+        if (g.started) { stack.commit(); notifyEditing(); }
         break;
       case 'move':
         if (g.started) { const ids = selectedComponents(); if (ids.length) attempt(() => stack.joinPortsToWires(ids)); stack.breakCoalescing(); say(t('status.moved')); }
@@ -909,7 +1256,12 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         break;
       case 'marquee': {
         if (g.started) {
-          const keys = marqueeSelect(scene, rectFromPoints(g.start, g.current));
+          const rect = rectFromPoints(g.start, g.current);
+          // A backdrop surrounding the selection should stay put unless the marquee encloses it.
+          const backdrops = new Set(drawings.filter(({behind}) => behind).map(({c}) => c.id));
+          const components = scene.components.filter(({id, bbox: b}) => !backdrops.has(id)
+            || (pointInRect(b, rect) && pointInRect({x: b.x + b.w, y: b.y + b.h}, rect)));
+          const keys = marqueeSelect({...scene, components}, rect);
           setSelectionKeys(g.additive ? [...selection, ...keys] : keys);
         } else if (!g.additive) setSelectionKeys([]);
         else render();
@@ -965,14 +1317,16 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     e.preventDefault();
     if (tool === 'insert') { if (lastPointerType !== 'touch') rotateGhost(); return; }   // right-click rotates the ghost, never a menu
     if (tool === 'wire' && lastPointerType === 'touch') return;                          // long-press while wiring: no menu
+    if (DRAWING_TOOLS.has(tool)) return;
     if (wiring) { cancelWiring(); return; }
-    const seg = selectForMenu(pickTarget(scene, toWorld(e), {portRadius: 0, wireTol: pxToWorld(6)}));
+    const seg = selectForMenu(pickAt(toWorld(e), false, {portRadius: 0, wireTol: pxToWorld(6)}));
     openContextMenu(e.clientX, e.clientY, seg);
   }
   function onDblClick(e) {
     if (tool !== 'select') return;
-    const hit = pickTarget(scene, toWorld(e), {portRadius: 0, wireTol: 0});
-    if (hit?.kind !== 'component') return;
+    const hit = pickAt(toWorld(e), false, {portRadius: 0, wireTol: 0});
+    if (!hit) { openNoteEditor({world: toWorld(e), snapToGrid: e.ctrlKey}); return; }
+    if (hit.kind !== 'component') return;
     if (isNote(hit.id)) editNote(hit.id); else editParams(hit.id);
   }
 
@@ -987,6 +1341,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (e.key === ' ' && !e.ctrlKey && !e.metaKey) { spaceHeld = true; svg.classList.add('eev-space'); e.preventDefault(); return; }
     const action = keyToAction(e, {tool});
     if (!action) return;
+    // Let the browser dispatch paste so the system clipboard can be inspected.
+    if (action === 'paste') return;
     e.preventDefault();
     switch (action) {
       case 'undo': doUndo(); break;
@@ -1028,6 +1384,17 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         }
     }
   }
+  function onPaste(e) {
+    if (e.target?.closest?.('input,textarea,[contenteditable]:not([contenteditable="false"])')) return;
+    const items=Array.from(e.clipboardData?.items ?? []);
+    const item=items.find(entry=>entry.kind==='file' && /^image\//i.test(entry.type));
+    if(item && clipboardImageHandler) {
+      e.preventDefault();
+      const file=item.getAsFile(); if(file) clipboardImageHandler(file);
+      return;
+    }
+    if(clip?.comps.length) { e.preventDefault(); doPaste(); }
+  }
   function onKeyUp(e) {
     if (e.key === ' ') { spaceHeld = false; svg.classList.remove('eev-space'); }
     if (e.key.startsWith('Arrow')) stack.breakCoalescing();
@@ -1038,12 +1405,14 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   const disposers = [];
   on(svg, 'pointerdown', onPointerDown); on(svg, 'pointermove', onPointerMove); on(svg, 'pointerup', onPointerUp);
   on(svg, 'pointercancel', onPointerCancel); on(svg, 'wheel', onWheel, {passive: false}); on(svg, 'contextmenu', onContextMenu);
-  on(svg, 'dblclick', onDblClick); on(svg, 'keydown', onKeyDown); on(svg, 'keyup', onKeyUp);
+  on(svg, 'dblclick', onDblClick); on(svg, 'keydown', onKeyDown); on(svg, 'keyup', onKeyUp); on(svg, 'paste', onPaste);
   on(svg, 'pointerleave', () => { if (!gesture && (hoverPort || hoverComp || hoverTarget)) { hoverPort = null; hoverComp = null; hoverTarget = null; render(); } });
   on(svg, 'blur', () => { spaceHeld = false; svg.classList.remove('eev-space'); });
+  on(svg, 'eev-tool', notifyEditing);
+  on(svg, 'eev-note-layout', updateNoteBounds);
   on(container, 'eev-inspector-close', () => svg.focus({preventScroll: true}));
   // Every event (including those inside a transaction: commit() emits none) re-renders; selection is pruned first.
-  const unsub = stack.subscribe(() => {
+  const unsub = stack.subscribe(({inTransaction}) => {
     if (renameFollow) {   // selection follows a rename (and its rollback) done by the inspector
       const {from, to} = renameFollow;
       if (selection.has(keyC(from)) && doc.getComponent(to) && !doc.getComponent(from)) selection = new Set([...selection].map((k) => (k === keyC(from) ? keyC(to) : k)));
@@ -1051,22 +1420,49 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     }
     setSelectionKeys([...selection], {silent: true});
     inspector.refresh();
+    if (!inTransaction) notifyEditing();
+    // Subcommands render immediately, but undo/redo become available only after commit.
+    else if (!pendingEditingRefresh) {
+      pendingEditingRefresh = true;
+      queueMicrotask(() => {
+        pendingEditingRefresh = false;
+        notifyEditing();
+      });
+    }
   });
   let ro = null;
   if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => applyViewBox()); ro.observe(container); }
 
+  restoreArtworkDefaults();
   applyViewBox(); render(); say(t('status.ready'));
 
   return {
     svg, inspector,
     get tool() { return tool; },
     setTool, getTool: () => tool,
+    getDrawingProperties, setDrawingProperties, getArtworkStyle: getDrawingProperties, setArtworkStyle: setDrawingProperties,
+    getSelectedArtwork: selectedArtwork, addImage,
+    setClipboardImageHandler(handler) { clipboardImageHandler = handler; },
     getSelection: () => [...selection],
+    canEdit,
+    subscribeEditing(listener) {
+      editingListeners.add(listener);
+      return () => editingListeners.delete(listener);
+    },
+    addContextMenuProvider(provider) { contextProviders.add(provider); return () => contextProviders.delete(provider); },
     setSelection: (keys) => setSelectionKeys(keys),
     selectComponents: (ids) => setSelectionKeys(ids.map(keyC)),
-    getViewBox: () => ({...vb}), setViewBox(v) { vb = {...v}; applyViewBox(); },
+    getViewBox: () => ({...vb}), getGridSize: () => grid, setViewBox(v) { vb = {...v}; applyViewBox(); },
     fit, zoomBy: (f) => zoomCentered(f), zoomAt: (f, x, y) => zoomView(f, {x, y}),
     editParams, openContextMenu, closeMenu,
+    /** Net under a client point (wire segment, vertex or junction): {netId, wireId|null} (netId from doc.nets()) or null. */
+    pickWire(clientX, clientY) {
+      const hit = pickTarget(scene, clientToWorld(vb, rectOf(), clientX, clientY), {portRadius: 0, wireTol: pxToWorld(6)});
+      if (!hit) return null;
+      const wireId = hit.wireId ?? null;
+      const net = doc.nets().find((n) => (wireId ? n.wires.includes(wireId) : hit.kind === 'junction' && n.junctions.includes(hit.id)));
+      return net ? {netId: net.id, wireId} : null;
+    },
     /** Move the selected components by whole grid cells (touch nudge pad). */
     nudge(dx, dy) {
       if (tool === 'insert' && insertConfirm) { lastWorld = snapPoint({x: (lastWorld?.x ?? 0) + dx * grid, y: (lastWorld?.y ?? 0) + dy * grid}, grid); renderOverlay(); return; }
@@ -1092,8 +1488,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     destroy() {
       if (destroyed) return;
       cancelGesture(); closeMenu({restoreFocus: false});
-      destroyed = true; unsub(); ro?.disconnect(); for (const d of disposers) d();
-      closeNoteEditor(); inspector.destroy(); svg.remove(); status.remove(); container.classList.remove('eev-host');
+      destroyed = true; unsub(); editingListeners.clear(); contextProviders.clear(); ro?.disconnect(); for (const d of disposers) d();
+      clearTimeout(toolHintTimer); closeNoteEditor(); inspector.destroy(); svg.remove(); status.remove(); toolHint.remove(); container.classList.remove('eev-host');
     }
   };
 }

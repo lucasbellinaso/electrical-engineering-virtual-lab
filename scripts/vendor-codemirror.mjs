@@ -203,9 +203,9 @@ for (const p of PKGS) {
 }
 console.log(`especificadores só-de-tipo removidos: ${elided}`);
 
-// Ponto de entrada. Reexporta a superfície necessária ao editor do Script Studio.
+// Ponto de entrada. Reexporta a superfície necessária ao editor do EEVL Scripts.
 const entry = `// Gerado por scripts/vendor-codemirror.mjs. Não editar à mão. Veja README.md desta pasta.
-// Ponto de entrada do CodeMirror 6 vendorizado (MIT). Reexporta a API necessária ao Script Studio.
+// Ponto de entrada do CodeMirror 6 vendorizado (MIT). Reexporta a API necessária ao EEVL Scripts.
 export * from './codemirror-state/index.js';
 export * from './codemirror-view/index.js';
 export * from './codemirror-commands/commands.js';
@@ -227,8 +227,8 @@ const readme = () => `# CodeMirror 6 (vendorizado)
 
 Cópia local, sem npm e sem CDN, do CodeMirror 6 e de suas dependências diretas, todas sob licença MIT
 (o LICENSE de cada pacote, com a autoria original, está na pasta do pacote). Este diretório é GERADO por
-\`scripts/vendor-codemirror.mjs\`; não edite à mão. É carregado pelo editor do Script Studio experimental
-(\`experiments/script-studio/editor.js\`, por \`import()\` dinâmico; se falhar, a página volta ao \`<textarea>\`).
+\`scripts/vendor-codemirror.mjs\`; não edite à mão. É carregado pelo editor do EEVL Scripts experimental
+(\`experiments/scripts/editor.js\`, por \`import()\` dinâmico; se falhar, a página volta ao \`<textarea>\`).
 
 Ponto de entrada: \`index.js\` (reexporta state, view, commands, language, search, autocomplete, lint, o
 \`basicSetup\`/\`minimalSetup\`, o modo \`octave\` do legacy-modes e \`Tag\`/\`tags\`/\`classHighlighter\`/\`tagHighlighter\`
@@ -272,10 +272,10 @@ comparação byte a byte com o npm, que não estava acessível.
 
 ## Content Security Policy (decisão tomada: ShadowRoot)
 
-A CSP atual do Script Studio (\`style-src 'self'\`, sem \`unsafe-eval\`) NÃO bloqueia nenhum script do CodeMirror
+A CSP atual do EEVL Scripts (\`style-src 'self'\`, sem \`unsafe-eval\`) NÃO bloqueia nenhum script do CodeMirror
 (não usa eval/Function), mas o \`style-mod\` injeta as folhas de estilo do editor num elemento \`<style>\` quando o
 editor é montado no \`document\`, e isso viola \`style-src\` (\`style-src-elem\`, bloqueado). Duas saídas, nenhuma
-aplicada ao site (adotada a 1, em \`experiments/script-studio/editor.js\`; a CSP do site não foi alterada):
+aplicada ao site (adotada a 1, em \`experiments/scripts/editor.js\`; a CSP do site não foi alterada):
 
 1. Montar o editor dentro de um ShadowRoot (\`new EditorView({parent, root: shadowRoot})\`): o style-mod usa
    \`adoptedStyleSheets\`, que a CSP atual aceita. Testado em \`tests/browser/codemirror.html?mode=shadow\`:
@@ -287,12 +287,12 @@ aplicada ao site (adotada a 1, em \`experiments/script-studio/editor.js\`; a CSP
 ## Verificação
 
 \`node scripts/check-codemirror-browser.mjs\` (Chrome headless via CDP, sem dependências): monta o editor sob a
-mesma CSP do Studio, em modo ShadowRoot (deve passar sem violações) e em modo document (documenta as violações
+mesma CSP do EEVL Scripts, em modo ShadowRoot (deve passar sem violações) e em modo document (documenta as violações
 de \`style-src-elem\` esperadas). Testa destaque Octave, undo/redo, busca, lint, autocompletar e a ausência de eval.
-O editor do Studio é verificado na página real por \`node scripts/check-script-studio-browser.mjs\` (ver
+O editor do EEVL Scripts é verificado na página real por \`node scripts/check-script-studio-browser.mjs\` (ver
 \`tests/browser/README.md\`).
 
-Offline: a página experimental do Studio ainda não está no catálogo, no manifesto offline nem no service worker, então
+Offline: a página experimental do EEVL Scripts ainda não está no catálogo, no manifesto offline nem no service worker, então
 nada precisou mudar ali. Quando ganhar entrada em \`data/simulators.json\`, esta pasta (e \`assets/js/script\`) terá de ser
 listada em \`offlineDependencies\`, pois \`scripts/build-offline-manifest.mjs\` não analisa os imports de arquivos em
 \`assets/vendor/\`.

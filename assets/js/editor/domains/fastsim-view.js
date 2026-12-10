@@ -1,0 +1,263 @@
+// Symbol renderer of the fastsim domain for the generic editor view (docs/FAST-SIM.md): Simulink-like rectangles for signal blocks,
+// simple electrical / mechanical / thermal symbols, an IGBT with its antiparallel diode, an induction motor, a heatsink...
+// Pins follow the descriptors of fastsim.js (getSpec); a coloured dot marks each pin by domain (classes fs-dom-*, painted by the app CSS:
+// electrical blue, mechanical green, thermal orange, signal gray) and signal inputs get an arrow. No innerHTML; every node is created
+// with createElementNS and text goes through textContent.
+import {addLabel, rm, nameTex, exprTex, polyTex} from './fastsim-tex.js?v=1.1.183';
+import {uprightTransform} from '../upright-text.js?v=1.1.183';
+import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
+import {transformVector} from '../document.js?v=1.1.183';
+import {getSpec} from './fastsim.js?v=1.1.183';
+import {getSubSpec} from '../../fastsim/submodel.js';
+import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.183';
+import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
+
+const NS = 'http://www.w3.org/2000/svg';
+const mk = (doc, tag, attrs = {}) => { const n = doc.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
+
+const short = (s, n = 11) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+
+/** Text shown under the id: the main parameter with its unit. */
+export function valueText(component) {
+  const spec = getSpec(component.type);
+  if (!spec?.val) return '';
+  const [name, unit] = spec.val;
+  const v = component.params?.[name];
+  return v === undefined || v === '' ? '' : short(v + (unit && /^[-+0-9.eE]+$/.test(String(v)) ? unit : ''), 18);
+}
+
+// Each drawer gets {g, doc, p (params), W, H, add(tag, attrs), path(d, attrs), text(str, x, y, size, anchor), lead(x1,y1,x2,y2)} and draws the body.
+const dot = (c, r) => ({cx: c[0], cy: c[1], r});
+/** Bundle join / split: a bar with a thin lead per member line and one thick lead for the bundle. */
+const bundleDraw = ({path, add, spec, W, H}) => {
+  const bar = [W / 2 - 5, W / 2 + 5], leads = [];
+  for (const q of spec.ports) {
+    if (q.kind === 'bundle') add('path', {d: `M${q.offset.x} ${q.offset.y}H${q.offset.x === 0 ? bar[0] : bar[1]}`, fill: 'none', class: 'fs-bundle-lead'});
+    else leads.push(`M${q.offset.x} ${q.offset.y}H${q.offset.x === 0 ? bar[0] : bar[1]}`);
+  }
+  path(leads.join(''));
+  add('rect', {x: bar[0], y: 5, width: bar[1] - bar[0], height: H - 10, rx: 2, fill: 'none', class: 'fs-bar'});
+};
+const DRAW = {
+  ground: ({path}) => path('M20 0V12M8 12H32M13 18H27M18 24H22'),
+  mech_ground: ({path}) => path('M20 0V12M8 12H32M10 12L6 20M18 12L14 20M26 12L22 20M34 12L30 20'),
+  thermal_ground: ({path}) => path('M20 0V12M8 12H32M13 18H27M18 24H22'),
+  resistor: ({path}) => path('M0 20H15L19 12L26 28L33 12L40 28L45 20H60'),
+  inductor: ({path}) => path('M0 20H12a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0H60'),
+  capacitor: ({path}) => path('M0 20H26M26 8V32M34 8V32M34 20H60'),
+  // nonlinear elements: linear symbol crossed by a diagonal arrow (resistor, capacitor), diode with a curve mark, inductor with a core line saturating at the ends
+  nl_resistor: ({path}) => path('M0 20H15L19 12L26 28L33 12L40 28L45 20H60M14 36L46 4M40 4H46V10'),
+  nl_capacitor: ({path}) => path('M0 20H26M26 8V32M34 8V32M34 20H60M18 36L42 4M36 4H42V10'),
+  diode_curve: ({path}) => path('M0 20H22M38 20H60M22 10L38 20L22 30ZM38 10V30M18 36L42 4M36 4H42V10'),
+  sat_inductor: ({path}) => path('M0 20H12a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0H60M10 8H50M10 12H50M14 34H24L28 28L32 28L36 34H46'),
+  vdc: ({path, add, text}) => { path('M0 20H16M44 20H60'); add('circle', {...dot([30, 20], 14)}); text('+', 22, 20, 11); text('−', 38, 20, 11); },
+  vsine: ({path, add, text}) => { path('M0 20H16M44 20H60M22 20c2-8 6-8 8 0s6 8 8 0'); add('circle', {...dot([30, 20], 14)}); text('+', 9, 12, 9); },
+  idc: ({path, add}) => { path('M0 20H16M44 20H60M23 20H37M32 15L37 20L32 25'); add('circle', {...dot([30, 20], 14)}); },
+  switch: ({path, add}) => { path('M0 20H16M44 20H60M16 20L42 8M30 0V12'); add('circle', {...dot([16, 20], 2), 'class': 'fs-fill'}); add('circle', {...dot([44, 20], 2), 'class': 'fs-fill'}); },
+  diode: ({path}) => path('M0 20H22M38 20H60M22 10L38 20L22 30ZM38 10V30'),
+  igbt: ({path}) => {
+    path('M0 30H12M12 20V40M18 14V46M18 22H30V0M18 38H30V60M25 35L21 38L25 41');   // gate, plate, channel, collector, emitter
+    path('M30 12H44V24M44 36V48H30M38 36H50L44 24ZM38 24H50');                       // antiparallel diode (cathode up)
+    path('M60 30H52', {'stroke-dasharray': '2 2'});                                    // thermal pin j
+  },
+  induction_motor: ({path, add, text, H}) => {
+    const r = 22, cx = 30, cy = 30, edge = (y) => +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
+    path(`M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}M52 30H60`); add('circle', {...dot([cx, cy], r)});
+    text('M', cx, cy - 6, 13); text('3~', cx, cy + 8, 11);
+  },
+  vgnd: ({path, add, text}) => { path('M20 0V4M20 32V38M8 38H32M13 43H27M18 48H22'); add('circle', {...dot([20, 18], 14)}); text('+', 20, 12, 10); text('−', 20, 25, 10); },
+  cinductor: ({path}) => {
+    const coil = (y) => `M0 ${y}H12a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0H60`;
+    path(coil(10) + coil(50) + 'M12 29H48M12 33H48');
+  },
+  transformer: ({path, spec, W, H}) => {
+    path(`M${W / 2 - 2} 4V${H - 4}M${W / 2 + 2} 4V${H - 4}`);
+    for (let i = 0; i < spec.ports.length; i += 2) {
+      const a = spec.ports[i].offset, b = spec.ports[i + 1].offset, left = a.x === 0, x = left ? 20 : W - 20;
+      path(`M${a.x} ${a.y}H${x}a5 5 0 0 ${left ? 0 : 1} 0 10a5 5 0 0 ${left ? 0 : 1} 0 10H${b.x}`);
+    }
+  },
+  mosfet: ({path}) => {
+    path('M0 30H12M12 18V42M18 14V22M18 28V32M18 38V46M18 18H30V0M18 42H30V60M18 30H30V42M24 30L28 27M24 30L28 33');   // gate, plate, channel (enhancement), drain, source
+    path('M30 12H44V24M44 36V48H30M38 36H50L44 24ZM38 24H50');                                                       // body diode
+    path('M60 30H52', {'stroke-dasharray': '2 2'});                                                                    // thermal pin j
+  },
+  thyristor: ({path}) => path('M0 20H22M38 20H60M22 10L38 20L22 30ZM38 10V30M38 26L48 40'),
+  dc_machine: ({path, add, text}) => {
+    const r = 22, cx = 30, cy = 30, edge = (y) => +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
+    path(`M0 10H${edge(10)}M0 50H${edge(50)}M52 30H60`); add('circle', {...dot([cx, cy], r)});
+    text('M', cx, cy - 6, 13); text('DC', cx, cy + 9, 10);
+  },
+  pmsm: ({path, add, text}) => {
+    const r = 22, cx = 30, cy = 30, edge = (y) => +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
+    path(`M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}M52 30H60M30 52V60`); add('circle', {...dot([cx, cy], r)});
+    text('PM', cx, cy - 6, 12); text('3~', cx, cy + 8, 10);
+  },
+  inertia: ({path, add}) => { path('M0 20H22'); add('circle', {...dot([38, 20], 16)}); add('circle', {...dot([38, 20], 4)}); path('M38 4V16M38 24V36M22 20H34M42 20H54'); },
+  friction: ({path}) => path('M0 20H16M16 10V30M16 10H40M16 30H40M28 14V26M28 20H60'),
+  torque_source: ({path, add}) => { path('M0 20H16M44 20H60M30 0V6'); add('circle', {...dot([30, 20], 14)}); path('M23 24A8 8 0 1 1 37 24M37 24L38 18M37 24L32 22'); },
+  speed_sensor: ({path, add, text}) => { path('M0 20H10M50 20H60'); add('rect', {x: 10, y: 6, width: 40, height: 28}); text('ω', 30, 20, 14); },
+  torque_sensor: ({path, add, text}) => { path('M0 20H15M45 20H60M30 35V40'); add('circle', {...dot([30, 20], 15)}); text('T', 30, 20, 14); },
+  temp_sensor: ({path, add, text}) => { path('M0 20H10M50 20H60'); add('rect', {x: 10, y: 6, width: 40, height: 28}); text('T °C', 30, 20, 11); },
+  ambient: ({path, add, text}) => { path('M20 0V16'); add('circle', {...dot([20, 26], 10)}); text('T', 20, 26, 10); },
+  thermal_resistor: ({path, add}) => { path('M0 20H14M46 20H60'); add('rect', {x: 14, y: 10, width: 32, height: 20}); path('M20 30L26 10M28 30L34 10M36 30L42 10M44 30L46 26M14 14L18 10'); },
+  thermal_capacitor: ({path}) => path('M20 0V14M8 14H32M8 22H32M20 22V30M12 30H28M15 34H25'),
+  heat_source: ({path, add, text}) => { path('M0 20H16M44 20H60M30 0V6'); add('circle', {...dot([30, 20], 14)}); text('P', 30, 20, 13); },
+  heatsink: ({path, add}) => { path('M30 0V10M12 20V46M21 20V46M30 20V46M39 20V46M48 20V46'); add('rect', {x: 6, y: 10, width: 48, height: 10}); path('M9 12L13 18M19 12L23 18M29 12L33 18M39 12L43 18M49 12L53 18'); },
+};
+// ---- signal blocks: body rectangle x in [10, W-10], y in [5, H-5], leads from the pins ----
+const BLOCK = {
+  constant: ({text, p}) => text(short(p.value, 9), 40, 'mid', 12, {tex: exprTex(short(p.value, 14))}),
+  step: ({path}) => path('M16 {H-12}H38V12H64'),
+  sine: ({path}) => path('M16 20c6-14 12-14 24 0s18 14 24 0'),
+  ramp: ({path}) => path('M16 {H-12}H30L62 12'),
+  carrier: ({path}) => path('M14 {H-12}L26 12L38 {H-12}L50 12L62 {H-12}'),
+  gain: null, sum: null, product: null,
+  saturation: ({path}) => path('M20 {H-12}H28L52 12H60'),
+  dynamic_saturation: ({path, text}) => { path('M20 {H-14}H28L52 14H60'); text('lim', 'mid', 'mid', 8, {tex: rm('lim')}); },
+  rate_limiter: ({path}) => path('M18 {H-12}H26L50 12H62M22 {H-18}L36 {H-30}'),
+  deadzone: ({path}) => path('M16 {H-12}L30 {H-22}H44L58 12'),
+  relay: ({path}) => path('M16 {H-12}H44V12H62M16 {H-12}H30V12'),
+  backlash: ({path}) => path('M18 {H-14}L34 {H-14}L50 12M18 {H-14}L30 {H-8}H46L60 12'),
+  quantizer: ({path}) => path('M20 {H-12}H28V{H-18}H36V{H-24}H44V12H52'),
+  lut: ({path}) => path('M16 {H-12}L30 {H-22}L40 {H-16}L52 12H62'),   // tabela 1-D: curva por trechos
+  integrator: ({text}) => text('1/s', 'mid', 'mid', 14, {tex: '\\frac{1}{s}'}),
+  zoh: ({text}) => text('ZOH', 'mid', 'mid', 12, {tex: rm('ZOH')}),
+  delay: ({text}) => text('z⁻¹', 'mid', 'mid', 14, {tex: 'z^{-1}'}),
+  compare: ({text, p}) => text(p.op, 'mid', 'mid', 15),
+  not: ({text}) => text('NOT', 'mid', 'mid', 12, {tex: rm('NOT')}),
+  pwm: ({text}) => text('PWM', 'mid', 'mid', 12, {tex: rm('PWM')}),
+  abc2dq: ({text}) => text('abc→dq', 'mid', 'mid', 11, {tex: '\\mathrm{abc}\\to\\mathrm{dq}'}),
+  dq2abc: ({text}) => text('dq→abc', 'mid', 'mid', 11, {tex: '\\mathrm{dq}\\to\\mathrm{abc}'}),
+  real2complex: ({text}) => text('re + j·im', 'mid', 'mid', 10.5, {tex: '\\mathrm{re}+j\\,\\mathrm{im}'}),
+  complex2real: ({text}) => text('z → re, im', 'mid', 'mid', 10.5, {tex: 'z\\to\\mathrm{re},\\mathrm{im}'}),
+  abs_angle: ({text}) => text('|z|  ∠z', 'mid', 'mid', 11.5, {tex: '|z|\\;\\angle z'}),
+  datatype: ({text, p}) => text('→ ' + short(p.to, 7), 'mid', 'mid', 11, {tex: '\\to ' + rm(short(p.to, 7))}),
+  selector: ({text, p}) => text(p.mode === 'port' ? 'u(idx)' : 'u(' + short(p.indices, 5) + ')', 'mid', 'mid', 11, {tex: p.mode === 'port' ? 'u(\\mathrm{idx})' : 'u(' + exprTex(short(p.indices, 8)) + ')'}),
+  logic: ({text, p}) => text(String(p.op ?? 'and').toUpperCase(), 'mid', 'mid', 12, {tex: rm(String(p.op ?? 'and').toUpperCase())}),
+  minmax: ({text, p}) => text(p.op === 'max' ? 'max' : 'min', 'mid', 'mid', 13, {tex: p.op === 'max' ? '\\max' : '\\min'}),
+  mathfn: ({text, p}) => text(short(p.fn, 9) + '(u)', 'mid', 'mid', 12, {tex: '\\operatorname{' + String(short(p.fn, 9)).replace(/[^A-Za-z0-9]/g, '') + '}(u)'}),
+  sigswitch: ({text, p}) => text(p.criterion === '~=0' ? '≠0' : p.criterion === '>' ? '> t' : '≥ t', 'mid', 'mid', 12),
+  script: ({text, p}) => { text('f(u)', 'mid', 'mid', 13, {tex: 'f(u)'}); void p; },
+  probe: ({path, add}) => { add('rect', {x: 16, y: 11, width: 28, height: 18, rx: 3}); path('M19 24L25 16L31 22L37 14L41 18'); },
+};
+const fraction = (disc) => ({text, add, p, W, H}) => {
+  const cx = W / 2, y = H / 2, v = disc ? 'z' : 's';
+  text(short(p.num, 12), cx, y - 8, 10, {tex: polyTex(p.num, v)}); add('line', {x1: 18, y1: y, x2: W - 18, y2: y}); text(short(p.den, 12), cx, y + 9, 10, {tex: polyTex(p.den, v)});
+};
+function stateSpace(disc) {
+  return ({text, W, H}) => {
+    const cx = W / 2;
+    text(disc ? 'x[k+1]=Ax+Bu' : "x'=Ax+Bu", cx, H / 2 - 8, 9, {tex: disc ? 'x[k{+}1]=Ax[k]+Bu[k]' : '\\dot{x}=Ax+Bu'}); text('y=Cx+Du', cx, H / 2 + 9, 9, {tex: 'y=Cx+Du'});
+  };
+}
+BLOCK.ss = stateSpace(false); BLOCK.dss = stateSpace(true);
+BLOCK.tf = fraction(false); BLOCK.dtf = fraction(true);
+
+/** Submodel instance (type `sub.<key>`): rectangle with the external layout's title and the port names beside each pin (docs/FAST-SIM.md section 3). */
+function subSymbol(component, spec, doc) {
+  const {W, H} = spec, g = mk(doc, 'g', {'data-sym': 'submodel'});
+  g.appendChild(mk(doc, 'rect', {x: 8, y: 6, width: W - 16, height: H - 12, rx: 6, fill: 'none', 'class': 'fs-submodel'}));
+  const txt = (str, x, y, size, anchor = 'middle', weight = 600) => addLabel(doc, g, {text: str, tex: rm(str), size, transform: uprightTransform(component, x, y), anchor, weight});
+  txt(short(spec.title, Math.max(6, Math.floor((W - 24) / 7))), W / 2, H / 2, 12);
+  for (const q of spec.ports) {
+    const {x, y} = q.offset, inward = q.side === 'l' ? [1, 0] : q.side === 'r' ? [-1, 0] : q.side === 't' ? [0, 1] : [0, -1];
+    g.appendChild(mk(doc, 'path', {d: `M${x} ${y}L${x + inward[0] * 8} ${y + inward[1] * 8}`, fill: 'none'}));
+    g.appendChild(mk(doc, 'circle', {cx: x, cy: y, r: 2.6, class: `fs-port fs-dom-${q.domain}`, 'data-pin': q.id}));
+    const lx = x + inward[0] * 11, ly = y + inward[1] * 11;
+    txt(short(q.label ?? q.id, 5), lx, ly, 8.5, q.side === 'l' ? 'start' : q.side === 'r' ? 'end' : 'middle', 500);
+  }
+  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: ''};
+}
+
+export function fastsimSymbolRenderer(component, {document: doc = document} = {}) {
+  if (component.type === 'drawing') return renderCanvasDrawing(mk(doc, 'g'), component, doc);
+  if (component.type === 'note') return renderCanvasNote(mk(doc, 'g'), component, doc);
+  const sub = getSubSpec(component.type);
+  if (sub) return subSymbol(component, sub, doc);
+  const spec = getSpec(component.type, component.params);
+  if (!spec) throw new RangeError('Unknown fastsim type: ' + component.type);
+  if (spec.netLabel) return labelSymbol(component, spec, doc);
+  const {W, H} = spec, p = component.params ?? {}, g = mk(doc, 'g', {'data-sym': spec.sym});
+  const add = (tag, attrs) => g.appendChild(mk(doc, tag, attrs));
+  const path = (d, attrs = {}) => add('path', {d: d.replace(/\{H-(\d+)\}/g, (_, n) => H - Number(n)), fill: 'none', ...attrs});
+  const text = (str, x, y, size, extra = {}) => {
+    const cx = x === 'mid' ? W / 2 : x, cy = y === 'mid' ? H / 2 : y;
+    addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform: uprightTransform(component, cx, cy), anchor: extra.anchor});
+  };
+  const ctx = {g, doc, p, W, H, add, path, text, spec};
+  // the voltmeter, the ammeter and the controlled sources are shared drawings of EEVL Spice and Fast Sim (editor/meter-symbols.js, controlled-source-symbols.js,
+  // via fastsim.js getSpec): their box is the drawing's
+  if (spec.geo) {
+    appendMeterDrawing(g, component, spec.geo, doc); pinDots(add, spec, W);
+    if (spec.geoValue) return {node: g, bbox: spec.geo.bbox, valueText: component.params?.symbolStyle === 'name' ? '' : valueText(component)};   // controlled source: id and gain (with the written signal the gain goes before it)
+    return {node: g, bbox: spec.geo.bbox, valueText: '', ...(spec.geo.texts.some((t) => t.role === 'name') ? {hideLabel: true} : {})};   // a named meter shows its signal name, not its id
+  }
+  const drawn = (spec.sym === 'mux' || spec.sym === 'demux') && spec.ports.some((q) => q.kind === 'bundle') ? bundleDraw : DRAW[spec.sym];
+  if (drawn) drawn(ctx);
+  else blockBody(ctx, spec, component);
+  pinDots(add, spec, W);
+  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component)};
+}
+/** Pins: coloured dot by domain, arrow on signal inputs pointing into the symbol. */
+function pinDots(add, spec, W) {
+  for (const q of spec.ports) {
+    const {x, y} = q.offset;
+    add('circle', {cx: x, cy: y, r: 2.6, class: `fs-port fs-dom-${q.kind === 'bundle' ? 'any' : q.domain}`, 'data-pin': q.id});
+    if (q.kind === 'signal-in') {
+      const d = x <= 0 ? [1, 0] : x >= W ? [-1, 0] : y <= 0 ? [0, 1] : [0, -1], n = [-d[1], d[0]];
+      const pt = (a, b) => `${x + d[0] * a + n[0] * b},${y + d[1] * a + n[1] * b}`;
+      add('polygon', {points: `${pt(3, -3)} ${pt(9, 0)} ${pt(3, 3)}`, class: 'fs-arrow'});
+    }
+  }
+}
+
+/** Simulink-like block: gain triangle, sum/product circle, or a rectangle with its drawing/text; leads join the pins to the body. */
+function blockBody(ctx, spec, component) {
+  const {add, path, text, W, H} = ctx, ins = spec.ports.filter((q) => q.kind === 'signal-in'), outs = spec.ports.filter((q) => q.kind === 'signal-out');
+  const sym = spec.sym;
+  if (sym === 'port') {
+    const right = spec.ports[0].offset.x > 0;
+    path(right ? 'M50 20H60M18 10H50V30H18L8 20Z' : 'M0 20H10M10 10H42L52 20L42 30H10Z');
+    text(short(ctx.p.name, 6), right ? 31 : 26, 20, 11, {tex: nameTex(short(ctx.p.name, 6))});
+    return;
+  }
+  if (sym === 'gain') {
+    path(`M0 20H14M66 20H80M14 4V${H - 4}L66 ${H / 2}Z`); text(short(ctx.p.K, 6), 32, 'mid', 12, {tex: exprTex(short(ctx.p.K, 10))}); return;
+  }
+  if (sym === 'sum' || sym === 'product' || sym === 'divide') {
+    // circle up to 4 inputs; taller blocks (5..16 inputs) use a rounded rectangle, so the body stays inside the block's width
+    const boxed = H > 100, r = boxed ? 0 : H / 2 - 10, cx = W / 2, cy = H / 2, edge = (y) => boxed ? 10 : +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
+    if (boxed) add('rect', {x: 10, y: 5, width: W - 20, height: H - 10, rx: 8, fill: 'none'}); else add('circle', {cx, cy, r, fill: 'none'});
+    for (const [i, q] of ins.entries()) {
+      const e = edge(q.offset.y); path(`M0 ${q.offset.y}H${e}M${e - 5} ${q.offset.y - 3.5}L${e} ${q.offset.y}L${e - 5} ${q.offset.y + 3.5}`);   // arrow into the body
+      if (sym === 'sum') text(ctx.p.signs?.[i] === '-' ? '−' : '+', Math.max(8, e - 13), q.offset.y - 8, 11, {tex: ctx.p.signs?.[i] === '-' ? '-' : '+'});
+      if (sym === 'divide') text(i === 0 ? 'N' : 'D', Math.max(8, e - 13), q.offset.y - 8, 9, {tex: i === 0 ? 'N' : 'D'});   // numerator and denominator pins are labelled on the drawing
+    }
+    path(`M${boxed ? W - 10 : cx + r} ${cy}H${W}`);
+    if (sym === 'product') text('×', cx, cy, 16, {tex: '\\times'});
+    else if (sym === 'divide') text('÷', cx, cy, 16, {tex: '\\div'});
+    else text('Σ', cx, cy, 15, {tex: '\\Sigma'});
+    return;
+  }
+  const bx = sym === 'mux' || sym === 'demux' ? [W / 2 - 5, W / 2 + 5] : [10, W - 10];
+  const leads = [...ins.map((q) => `M0 ${q.offset.y}H${bx[0]}`), ...outs.map((q) => `M${bx[1]} ${q.offset.y}H${W}`)].join('');
+  if (leads) path(leads);
+  add('rect', {x: bx[0], y: 5, width: bx[1] - bx[0], height: H - 10, rx: sym.includes('mux') ? 2 : 5, fill: 'none', 'class': sym.includes('mux') ? 'fs-bar' : ''});
+  const inner = BLOCK[sym];
+  if (typeof inner === 'function') inner({...ctx, text: (s, x, y, size, extra) => text(s, x === 'mid' ? (bx[0] + bx[1]) / 2 : x, y, size, extra)});
+  else if (sym.includes('mux')) { /* bar only */ }
+  void component;
+}
+
+/** Net label flag (net_label / goto / from, 70 x 20): lead from the pin to a flat-sided pentagon pointing away from the wire; the name is the text, the id is never drawn. */
+function labelSymbol(component, spec, doc) {
+  const g = mk(doc, 'g', {'data-sym': spec.sym}), {W, H} = spec, right = spec.ports[0].offset.x > 0, c = 6, lead = 10;
+  const d = right ? `M${W} 10H${W - lead}M${W - lead} 0H${c}L0 ${c}V${H - c}L${c} ${H}H${W - lead}Z` : `M0 10H${lead}M${lead} 0H${W - c}L${W} ${c}V${H - c}L${W - c} ${H}H${lead}Z`;
+  g.appendChild(mk(doc, 'path', {d, fill: 'none'}));
+  const q = spec.ports[0], dom = q.domain;
+  g.appendChild(mk(doc, 'circle', {cx: q.offset.x, cy: q.offset.y, r: 2.6, class: `fs-port fs-dom-${dom}`, 'data-pin': q.id}));
+  const cx = right ? (W - lead + c) / 2 : (lead + W - c) / 2, nm = short(component.params?.name, 9);
+  addLabel(doc, g, {text: nm, tex: nameTex(nm), size: 10.5, transform: uprightTransform(component, cx, H / 2)});
+  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: '', hideLabel: true};
+}

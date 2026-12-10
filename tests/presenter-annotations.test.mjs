@@ -1,7 +1,7 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COLORS, normalizeDocument, createAnnotationState } from '../experiments/script-studio/presenter-annotations-core.js';
-import {validAction, validItems} from '../experiments/script-studio/presenter-core.js';
+import { COLORS, normalizeDocument, createAnnotationState } from '../experiments/scripts/presenter-annotations-core.js';
+import {validAction, validItems} from '../experiments/scripts/presenter-core.js';
 
 const shape = {type:'line', color:COLORS[0], points:[{x:0,y:1},{x:.5,y:.25}]};
 test('circles use two validated endpoints and survive shared undo',()=>{

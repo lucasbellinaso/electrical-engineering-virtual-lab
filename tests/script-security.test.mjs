@@ -1,4 +1,4 @@
-// Suíte adversarial do Script Studio (fase 3, critério de saída): prova que um script não escapa do código
+// Suíte adversarial do EEVL Scripts (fase 3, critério de saída): prova que um script não escapa do código
 // gerado. Traduz com translate(), valida com validate.js, carrega o módulo em Node (SÓ nos testes, via import()
 // de URL data:) e executa com o runtime real + support e um `io` falso. Depois de cada caso confere que
 // Object.prototype, Array.prototype e o objeto global continuam intactos.
@@ -713,6 +713,8 @@ const MALICIOUS_BODIES = {
   'env.constructor': 'env.constructor;',
   'env sem índice': 'let q = env;',
   'env passado': 'rt.callFunction("a", env, 1);',
+  'env em chamada main': 'main(rt, env, io);',
+  'env chamado como função': 'env("x");',
   'io.constructor': 'io.constructor;',
   'io desconhecido': 'io.secret;',
   'io["write"]': 'io["write"]("x");',
@@ -796,11 +798,11 @@ const MALICIOUS_BODIES = {
   'decremento': 'ln--;',
   'atribuição composta': 'ln += 1;',
   'atribuição composta **': 'ln **= 2;',
-  'operador ,': 'ln = (1, 2);',
   'bitwise': 'ln = 1 | 2;',
   'bitwise &': 'ln = 1 & 2;',
   'xor': 'ln = 1 ^ 2;',
   'shift': 'ln = 1 << 2;',
+  'shift direita': 'ln = 1 >> 2;',
   'módulo': 'ln = 1 % 2;',
   'exponenciação': 'ln = 2 ** 3;',
   'tilde': 'ln = ~1;',
@@ -868,7 +870,6 @@ const MALICIOUS_BODIES = {
   'índice em e': 'e[0];',
   'índice em rt': 'rt[0];',
   'índice em io': 'io[0];',
-  'índice em keyword': 'return[0];',
   'array literal com índice': '[1][0];',
   'array literal com índice string': '["a"]["constructor"];',
   'chamada com índice string': 'rt.len(1)["constructor"];',
@@ -881,10 +882,10 @@ const MALICIOUS_BODIES = {
   'io.lang.constructor': 'io.lang.constructor;',
   'io sozinho': 'let q = io;',
   'io em chamada (allowedRt)': 'rt.f(io);',
-  'yield*': 'yield* ;',
-  'function* solta': 'function* ;',
   'keyword inválida': 'let let = 1;',
   'yield atribuído': 'let t1 = yield;',
+  'yield atribuído com pausa': 'let t1 = yield (ln = 1);',
+  'yield com valor arbitrário': 'yield (1);',
   'yield em argumento (allowedRt)': 'rt.f(yield);',
   'yield em atribuição de rt (allowedRt)': 'rt.x = yield 1;',
   'atribuição a rt': 'rt = null;',
@@ -908,21 +909,6 @@ const MALICIOUS_BODIES = {
   'let _x': 'let _x = 1;',
   'let ln2': 'let ln2 = 1;',
 };
-// Construções que o validador (tokenizador + lista de permissões) ACEITA hoje. Nenhuma dá acesso a globais, protótipos
-// ou código novo: são lacunas de "aperto" (atribuição a rt/io/args..., sintaxe sem sentido). O gerador não as emite.
-// Ficam como `todo` para o integrador decidir se endurece o validador (p.ex. restringir alvos de atribuição a
-// env["..."], v_*, t<n>, ln, io.decls["..."]).
-// Lacunas restantes do validador: construções sem sentido ou inofensivas que o gerador nunca emite (o V8 recusa
-// várias ao carregar). As demais, apontadas pela revisão independente, passaram a ser rejeitadas na integração.
-const VALIDATOR_GAPS = {
-  'env passado': 'env entregue como argumento (inofensivo: é o próprio workspace)',
-  'operador ,': 'vírgula aceita (lista de argumentos)',
-  'shift': '<< tokeniza como dois < ',
-  'índice em keyword': 'return[0] não é rejeitado',
-  'yield*': 'sintaxe sem sentido (V8 recusa ao carregar)',
-  'function* solta': 'sintaxe sem sentido (V8 recusa ao carregar)',
-  'yield atribuído': 'let t1 = yield;',
-};
 for (const [label, body] of Object.entries(MALICIOUS_BODIES)) {
   const fn = () => {
     for (const code of [wrap(body), `${HEAD}${body}\n`, `${HEAD}export function* main(rt, env, io) {\n${body}\n}\n`]) {
@@ -933,9 +919,15 @@ for (const [label, body] of Object.entries(MALICIOUS_BODIES)) {
       if (!/allowedRt/.test(label)) assert.equal(validateGenerated(code).ok, false, `aceito sem allowedRt: ${JSON.stringify(body)}`);
     }
   };
-  if (VALIDATOR_GAPS[label]) test(`validador rejeita: ${label}`, { todo: `lacuna do validador: ${VALIDATOR_GAPS[label]}` }, fn);
-  else test(`validador rejeita: ${label}`, fn);
+  test(`validador rejeita: ${label}`, fn);
 }
+
+test('validador aceita formas legítimas de sequência e retorno de lista', () => {
+  // A geração de indexOrCall usa uma expressão de sequência; funções anônimas podem retornar uma lista.
+  for (const body of ['let t1 = 0; ln = (t1 = 1, 2);', 'return [0];']) {
+    assert.equal(validateGenerated(wrap(body), {allowedRt: rtNames}).ok, true, body);
+  }
+});
 
 test('validador: tipos de entrada inesperados e cabeçalho sourceURL', () => {
   for (const bad of [undefined, null, 1, {}, [], Symbol.iterator && 'x'.length]) assert.equal(validateGenerated(bad).ok, false);
@@ -994,36 +986,6 @@ test('validador: mutações de código gerado legítimo são rejeitadas (injeç�
     }
   }
   assert.ok(n > 100);
-});
-
-test('validador: lacunas conhecidas — construções que o validador aceita mas que merecem atenção', () => {
-  // Registro explícito do que passa pelo validador (documentação do que ele NÃO cobre sozinho).
-  const accepted = {
-    'throw com atLine arbitrário': wrap('throw rt.atLine(e, ln, null);'),
-    'let/const com nomes permitidos (shadowing de rt/env/io)': null,
-    'atribuição a ln': wrap('ln = 5;'),
-    'chamada de uf_ com qualquer args': wrap('yield* uf_x(rt, io, 1, [env["a"]]);'),
-    'chamada de variável local v_': wrap('let v_a = 1; v_a(1);'),
-    'chamada de t1': wrap('let t1 = 1; t1(1);'),
-    'chamada de ln': wrap('ln(1);'),
-    'chamada de nargout': wrap('nargout(1);'),
-    'chamada de main': wrap('main(rt, env, io);'),
-    'chamada de e': wrap('e(1);'),
-    'chamada de io': wrap('io(1);'),
-    'chamada de env': wrap('env("x");'),
-    'rt como valor (passado)': wrap('rt.callFunction("a", [], rt);'),
-    'io passado a rt': wrap('rt.callFunction("a", [], 1, io);'),
-    'env passado a rt': wrap('rt.callFunction("a", [env], 1);'),
-    'io.decls passado': wrap('rt.declare("x", "real", io.decls);'),
-  };
-  const report = [];
-  for (const [label, code] of Object.entries(accepted)) {
-    if (code === null) continue;
-    const v = validateGenerated(code, { allowedRt: rtNames });
-    report.push(`${label}: ${v.ok ? 'aceito' : 'rejeitado'}`);
-  }
-  // O teste só documenta (não falha): o gerador, e não o validador, impede esses usos. Ver relatório.
-  assert.ok(report.length > 0);
 });
 
 // ======================================================================================================

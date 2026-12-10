@@ -1,4 +1,4 @@
-# Referências do Octave para o runtime do Script Studio
+# Referências do Octave para o runtime do EEVL Scripts
 
 Seção 10 de [SCRIPT-STUDIO.md](../../../docs/SCRIPT-STUDIO.md): os resultados do runtime são comparados com
 valores calculados offline pelo GNU Octave, para pegar erros que os dois modos de execução compartilhariam.
@@ -29,11 +29,11 @@ resultado gerado agora grava o seu (`"octave": "10.2.0"`). O teste mostra a vers
 
 Os casos `p2-*` (fminbnd, unique, xcorr, freqz, nyquist, nichols, pzmap, rlocus e as P2 que já existiam: ode45/ode23, fzero,
 fminsearch, meshgrid, kron, fftshift, fft(x, N), janelas, conv 'same', norm 2/'fro', null, orth, sqrtm, lu, qr, chol) estão em
-`cases.mjs` com `tier: 'P2'`. Dos 68, **67 têm referência** do Octave 10.2.0; falta `p2-rlocus-roots-k5`: a forma original
-`rlocus(sys, [0 1 5])` não foi gerada (o log não diz o motivo; no pacote control a forma documentada é
-`rlocus(sys, increment, min_k, max_k)`), então o caso foi reescrito para `rlocus(sys, 1, 0, 5)` com um `assert(kk(end) == 5)`, e
-continua `todo` até alguém rodar `--only-missing`. Sem referência o teste de um caso é `todo` (aparece como `# TODO` no `npm test`,
-não falha e não conta como aprovado); referências não podem ser inventadas. Para criar as que faltam, no
+`cases.mjs` com `tier: 'P2'`. Os 84 têm referência do Octave 10.2.0. Em `p2-rlocus-roots-k5`, o Octave calcula
+`roots([1 2 5])`, raízes da equação característica de `1/(s²+2s)` com ganho 5; o runtime calcula o último ponto
+do lugar das raízes. Isso compara o resultado numérico, não o formato completo de saída de `rlocus`.
+Um caso sem referência falha na verificação de integridade do corpus; referências não podem ser inventadas.
+Para criar as que faltam, no
 Windows (PowerShell ou Prompt de Comando, na raiz do repositório, com Node 22+ e o GNU Octave instalados):
 
 ```
@@ -46,24 +46,25 @@ Sem `--only-missing` o script reescreve `runtime.expected.json` inteiro; confira
 
 - `xcorr` e `hann` pertencem ao pacote `signal` e `nyquist`, `nichols`, `pzmap` e `rlocus` ao pacote `control` do Octave Forge
   (campo `pkg` do caso; instale com `pkg install -forge signal control`). Sem o pacote o caso é ignorado com um aviso, fica
-  `todo` e não impede as outras referências; nos demais casos, erro no Octave interrompe a geração.
+  sem referência e não impede a geração das outras; o teste de integridade indicará a referência ausente.
+  Nos demais casos, erro no Octave interrompe a geração.
 - Referências de `ode45`, `ode23`, `fzero`, `fminsearch` e `fminbnd` comparam só o ponto final ou o mínimo, com tolerâncias da
   ordem da tolerância pedida (1e-4 a 1e-10, ver `tol` em cada caso): os algoritmos diferem (o Octave usa outro `fminsearch`, e o
   padrão de `TolX` do `fminbnd` não é o do MATLAB), então os passos e as últimas casas não coincidem.
 - `null` e `orth` são comparados pelo projetor N·N' (a base não é única) e `qr` por |Q| e |R| (o sinal das colunas é livre).
 - Em `unique`, o caso `p2-unique-ia-default` (sem 'first' nem 'last') e a orientação de `ia`/`ic` mostram o padrão do Octave
-  10.2; o Script Studio segue o MATLAB (primeira ocorrência, colunas). Se a referência divergir, é uma divergência a documentar
+  10.2; o EEVL Scripts segue o MATLAB (primeira ocorrência, colunas). Se a referência divergir, é uma divergência a documentar
   (ou a decidir), não um valor a ajustar. O mesmo vale para a orientação (linha ou coluna) de `xcorr` e o formato de `rlocus`.
-- `p2-pzmap-poles` e `p2-pzmap-zeros` comparam `sort(real(.))`: o Octave devolve p e z reais (quando todos são reais) e o Script Studio
+- `p2-pzmap-poles` e `p2-pzmap-zeros` comparam `sort(real(.))`: o Octave devolve p e z reais (quando todos são reais) e o EEVL Scripts
   complexos (como `pole`/`zero`: o tipo não pode depender dos valores), e ordenar complexos é por módulo (trocaria -1 e -3).
 - `p2-freqz-vector`: com `w` vetor linha, `h` sai em linha (1×N) como no Octave; com `n`, em coluna.
 - Quando um caso passar a ter referência, o teste correspondente passa de `todo` a obrigatório automaticamente.
 
-Divergências deliberadas do Octave não entram aqui como referência (por exemplo, `sqrt(-4)` é erro no Script Studio,
-seção 6.1). Um resultado complexo cuja parte imaginária é zero continua complexo no Script Studio (questão 4) e é
+Divergências deliberadas do Octave não entram aqui como referência (por exemplo, `sqrt(-4)` é erro no EEVL Scripts,
+seção 6.1). Um resultado complexo cuja parte imaginária é zero continua complexo no EEVL Scripts (questão 4) e é
 aceito quando o Octave o devolve como real.
 
-Outras divergências conhecidas do Octave, em que o Script Studio segue o MATLAB:
+Outras divergências conhecidas do Octave, em que o EEVL Scripts segue o MATLAB:
 
 - `<`, `<=`, `>`, `>=` com complexos comparam só a parte real (MATLAB); o Octave compara o módulo e depois o ângulo.
 - `A\b` retangular ou de posto deficiente: solução básica (MATLAB); o Octave dá a de norma mínima.
@@ -73,16 +74,17 @@ Outras divergências conhecidas do Octave, em que o Script Studio segue o MATLAB
 ## Referências da estatística (tier `STAT`)
 
 Os casos `stat-*` (quantile, prctile, iqr, range, bounds, skewness, kurtosis, mad, zscore, cummax, cummin, movmean, cov, corrcoef,
-hist, erf*, normpdf/normcdf/norminv, gamma*, beta*, factorial, nchoosek, randperm) estão em `cases.mjs` com `tier: 'STAT'`. Dos 56,
-**52 têm referência do GNU Octave 10.2.0** (com os pacotes statistics e control), geradas pelo autor com `--only-missing`. Ficam `todo`, com motivo:
+hist, erf*, normpdf/normcdf/norminv, gamma*, beta*, factorial, nchoosek, randperm) estão em `cases.mjs` com `tier: 'STAT'`. Os 53
+têm referência do GNU Octave 10.2.0 (com os pacotes statistics e control). Em `stat-norminv-broadcast`,
+as entradas são expandidas com `repmat` antes de chamar o `norminv` do Octave, que exige tamanhos iguais;
+o runtime recebe os argumentos originais e realiza o broadcasting.
 
-- `stat-histcounts-nbins`, `stat-histcounts-edges`, `stat-histcounts-edges-out`: `histcounts` não existe no Octave 10.2 (nem no statistics). A conferência é por `numpy.histogram` (`tests/fixtures/script-stats-python.json`) e testes analíticos.
-- `stat-norminv-broadcast`: o `norminv` do Octave exige p, mu e sigma de mesmo tamanho ou escalares ("must be of common size or scalars"); o Script Studio faz broadcasting (extensão, não conferida contra o MATLAB). Uma forma de tamanhos iguais precisa de referência nova.
+`histcounts` não integra o corpus Octave porque não existe no Octave 10.2 nem no pacote statistics.
+Sua conferência permanece em `tests/script-runtime-fn-stats.test.mjs`, com testes analíticos e `numpy.histogram`
+(`tests/fixtures/script-stats-python.json`). Divergências encontradas na comparação e decididas:
 
-(Os 4 acima mais `p2-rlocus-roots-k5` são os únicos `todo` de funções; os demais `todo` do `npm test` são lacunas do validador.) Divergências encontradas na comparação e decididas:
-
-- `quantile`/`prctile` com x coluna e p linha: o Octave 10.2 devolve 1×N; o MATLAB e o Script Studio devolvem N×1 (numel(p) no lugar da dimensão operada). Os valores coincidem (método 5); o caso `stat-quantile-even-n` transpõe o resultado só para comparar valores, e a forma N×1 fica nos testes do runtime.
-- `erfinv` e `erfcinv`: o Octave é menos preciso (relativo ~6e-13 em `erfinv(0.999999)` e ~6e-10 em `erfcinv(1e-10)`); o Script Studio coincide com SciPy a 1 ulp. Por isso `tol` é 1e-11 e 1e-9 nesses dois casos.
+- `quantile`/`prctile` com x coluna e p linha: o Octave 10.2 devolve 1×N; o MATLAB e o EEVL Scripts devolvem N×1 (numel(p) no lugar da dimensão operada). Os valores coincidem (método 5); o caso `stat-quantile-even-n` transpõe o resultado só para comparar valores, e a forma N×1 fica nos testes do runtime.
+- `erfinv` e `erfcinv`: o Octave é menos preciso (relativo ~6e-13 em `erfinv(0.999999)` e ~6e-10 em `erfcinv(1e-10)`); o EEVL Scripts coincide com SciPy a 1 ulp. Por isso `tol` é 1e-11 e 1e-9 nesses dois casos.
 - Os demais casos passaram com as tolerâncias originais (inclusive `iqr`, `range`, polos de `gamma` e `normpdf`/`normcdf`/`norminv` com pkg statistics).
 - `randperm`: os casos checam propriedades, não valores; a sequência difere da do MATLAB/Octave.
 

@@ -1,4 +1,4 @@
-// Valores do runtime do Script Studio (fase 2). Módulo ESM puro, sem DOM e sem dependências.
+// Valores do runtime do EEVL Scripts (fase 2). Módulo ESM puro, sem DOM e sem dependências.
 // Referência: docs/SCRIPT-STUDIO.md seções 6.1 e 7; docs/SCRIPT-RUNTIME.md.
 //
 // Formas canônicas (todo resultado do runtime está numa delas):

@@ -1,4 +1,4 @@
-# EEVL Script Studio — Proposta de execução, segurança e contrato semântico
+# EEVL Scripts — Proposta de execução, segurança e contrato semântico
 
 **Natureza:** proposta e registro de decisões, não uma descrição integral do estado atual. A implementação cresceu além das fases originalmente previstas: lexer/parser, tradutor, runtime, Run/Fast Run, depuração, diagnósticos, figuras 2-D/3-D em SVG, arquivos de dados, conversões `c2dm`/`d2d`, ajuda e interface experimental existem no baseline atual. Consulte [SCRIPT-STUDIO-STATUS.md](SCRIPT-STUDIO-STATUS.md) para o estado por entrega e [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md) / [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md) para contratos implementados e limitações. As fases e tabelas de pendências abaixo preservam o plano histórico; não devem ser lidas como inventário atual sem conferência nesses documentos.
 
@@ -11,7 +11,7 @@ Esta proposta resolve os problemas identificados na revisão da especificação 
 - **Modo de depuração** (botão *Run*): executa instrução por instrução, com exibição implícita, linha atual e depuração.
 - **Modo rápido** (botão *Fast Run*): executa o script inteiro como uma única função JavaScript, sem visualizações implícitas.
 - **Tradutor**: o componente único (parser → AST → gerador de JavaScript) que atende aos dois modos. Não há interpretador de AST separado.
-- **Runtime**: as rotinas JavaScript do Script Studio (valores, operadores, indexação, variantes de funções) usadas pelo código gerado.
+- **Runtime**: as rotinas JavaScript do EEVL Scripts (valores, operadores, indexação, variantes de funções) usadas pelo código gerado.
 - **Core**: a biblioteca matemática existente em `assets/js/core/`.
 
 1. **Princípios como requisitos** (seção 1.1): resultados idênticos nos dois modos, tipos conhecidos antes da execução, padrões pelo uso mais comum, exceções explícitas, declarações opcionais, erro em vez de resultado silencioso, compatibilidade com MATLAB como preferência, sem ambiguidade sintática.
@@ -26,7 +26,7 @@ Esta proposta resolve os problemas identificados na revisão da especificação 
 
 ### 1.1 Princípios da linguagem (requisitos)
 
-A linguagem do Script Studio parte do MATLAB/Octave, mas faz modificações deliberadas para que o script possa ser traduzido corretamente para JavaScript e executado com o desempenho que o JIT do navegador oferece. Toda decisão de linguagem deve respeitar os requisitos abaixo. Quando dois deles conflitarem, vale a ordem da lista.
+A linguagem do EEVL Scripts parte do MATLAB/Octave, mas faz modificações deliberadas para que o script possa ser traduzido corretamente para JavaScript e executado com o desempenho que o JIT do navegador oferece. Toda decisão de linguagem deve respeitar os requisitos abaixo. Quando dois deles conflitarem, vale a ordem da lista.
 
 1. **Resultados idênticos nos dois modos.** O modo de depuração e o modo rápido produzem os mesmos valores, bit a bit. As diferenças permitidas são só de exibição, depuração, velocidade e do momento em que um erro aparece (a mensagem e a linha são as mesmas).
 2. **Tipos conhecidos antes da execução.** O tipo de cada variável e de cada expressão (classe, real ou complexo, forma) deve poder ser determinado antes de executar, a partir do código, das declarações e do Function Registry. O tipo do resultado de uma função depende do tipo dos argumentos, nunca do seu valor.
@@ -67,16 +67,16 @@ Verificação rápida de `assets/js/core/` (21 módulos, cerca de 5.600 linhas) 
 
 **Consequências:**
 
-- A convenção do core difere da que o Studio precisa (column-major, base 1, real e complexo unificados). A camada de adaptação é inevitável e é o maior custo oculto do projeto (seção 7).
-- O core não deve ser alterado para servir o Studio. O Studio se adapta, e o core mantém seus contratos e testes.
+- A convenção do core difere da que o EEVL Scripts precisa (column-major, base 1, real e complexo unificados). A camada de adaptação é inevitável e é o maior custo oculto do projeto (seção 7).
+- O core não deve ser alterado para servir o EEVL Scripts. O EEVL Scripts se adapta, e o core mantém seus contratos e testes.
 - Os erros do core já têm tipos distintos, então o runtime pode convertê-los em mensagens no estilo MATLAB, com a linha do script.
-- O levantamento do que falta no core, e do que pertence ao runtime do Studio, está na seção 7.1.
+- O levantamento do que falta no core, e do que pertence ao runtime do EEVL Scripts, está na seção 7.1.
 
 ## 3. Execução segura do código gerado
 
 **Natureza da execução.** Nenhum dos modos é compilação no sentido clássico. Os dois traduzem o script para JavaScript e deixam o motor do navegador executar e otimizar esse código com o JIT que ele já tem. O EEVL não gera código de máquina. O termo "compilar" fica só no nome do botão, se for mantido (questão em aberto), e a documentação técnica fala em tradução.
 
-**Problema.** A seção 13 da especificação proíbe `eval()` e `new Function()`, mas os dois modos precisam executar JavaScript gerado em tempo de execução. Todo mecanismo para isso (`new Function`, `eval`, `import()` de Blob URL, `importScripts`) é execução de código dinâmico. Lida literalmente, a regra tornaria o Script Studio impossível.
+**Problema.** A seção 13 da especificação proíbe `eval()` e `new Function()`, mas os dois modos precisam executar JavaScript gerado em tempo de execução. Todo mecanismo para isso (`new Function`, `eval`, `import()` de Blob URL, `importScripts`) é execução de código dinâmico. Lida literalmente, a regra tornaria o EEVL Scripts impossível.
 
 **Proposta.** Trocar a regra "não usar eval" por "executar só o JavaScript que o tradutor emitiu, num ambiente sem capacidades":
 
@@ -84,8 +84,8 @@ Verificação rápida de `assets/js/core/` (21 módulos, cerca de 5.600 linhas) 
 2. **Validação da saída.** Nos testes e em modo de desenvolvimento, parsear o JS emitido e verificar que ele só referencia identificadores permitidos (`v_*`, temporários `t_*`, `rt`). É uma rede contra bugs do gerador.
 3. **Carregamento (corrigido pela fase 0).** A página cria o Worker de execução **a partir de um Blob mínimo** cujo conteúdo é só `import "<URL absoluta de runtime-worker.js>";`, com `new Worker(blobURL, {type: 'module'})`. Um Worker criado por Blob herda a CSP da página; um Worker carregado direto do arquivo do site **não** herda, porque recebe a política da própria resposta HTTP, e o GitHub Pages não envia CSP (verificado no Edge: `eval` permitido no Worker por URL, bloqueado no Worker por Blob). O `runtime-worker.js` importa o core por caminhos relativos, resolvidos a partir da URL dele. Ele recebe o texto gerado, cria um Blob URL de um módulo que exporta `main(rt)` e faz `import()` desse Blob.
 4. **Redução de capacidades.** Antes de carregar o código gerado, o bootstrap do Worker remove ou neutraliza `fetch`, `XMLHttpRequest`, `WebSocket`, `importScripts`, `indexedDB` e `caches`, e guarda `postMessage` numa closure privada do runtime. Não é uma sandbox completa (por isso a defesa principal é a geração controlada), mas limita o impacto de um bug.
-5. **CSP por `<meta>`** na página do Studio, já que o GitHub Pages não permite cabeçalhos: `default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'`. Sem `'unsafe-eval'`. **Resultado da fase 0 no Edge 158:** todos os testes passaram com essa CSP e o Worker por Blob (carregamento do core, código gerado, `eval` bloqueado, capacidades neutralizadas, pausa e passo a passo, Stop, verificação de laço infinito); detalhes em `experiments/script-studio-poc/RESULTADOS.md`. Faltam Firefox e Safari.
-6. **Fallback por *closure compilation*.** Se Blob URLs forem bloqueados (política corporativa, extensão), os dois modos passam a compilar a AST para uma árvore de closures JavaScript escritas à mão. Não gera texto e não exige CSP especial. É mais lento que o JavaScript gerado, mas bem mais rápido que interpretar a AST. A semântica de cada modo (exibição, depuração) não muda. Uma alternativa intermediária é permitir `new Function` só na página do Studio, mantendo a geração controlada como defesa principal.
+5. **CSP por `<meta>`** na página do EEVL Scripts, já que o GitHub Pages não permite cabeçalhos: `default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'`. Sem `'unsafe-eval'`. **Resultado da fase 0 no Edge 158:** todos os testes passaram com essa CSP e o Worker por Blob (carregamento do core, código gerado, `eval` bloqueado, capacidades neutralizadas, pausa e passo a passo, Stop, verificação de laço infinito); detalhes em `experiments/script-studio-poc/RESULTADOS.md`. Faltam Firefox e Safari.
+6. **Fallback por *closure compilation*.** Se Blob URLs forem bloqueados (política corporativa, extensão), os dois modos passam a compilar a AST para uma árvore de closures JavaScript escritas à mão. Não gera texto e não exige CSP especial. É mais lento que o JavaScript gerado, mas bem mais rápido que interpretar a AST. A semântica de cada modo (exibição, depuração) não muda. Uma alternativa intermediária é permitir `new Function` só na página do EEVL Scripts, mantendo a geração controlada como defesa principal.
 
 **Texto proposto para substituir a seção 13:**
 
@@ -310,6 +310,7 @@ end
 - **Parâmetros de função** continuam declarados pelo bloco `arguments`, que é compatível com o MATLAB. Dentro da função, variáveis locais podem usar `int`, `real`, `complex`, `bool`, `char` e `sys`.
 - **Futuro:** `int8` a `uint64` e `single` podem entrar depois como palavras-chave do mesmo tipo, com a aritmética do MATLAB. A linguagem de modelagem pode estender o mesmo mecanismo (`parameter`, `state`, unidades).
 - **Inicialização na mesma linha:** permitida, com os declaradores separados por vírgula: `real x = 0, y = 1, z`. Quando nenhum é inicializado, também vale a forma com espaços, como no `persistent` (`real x y z`). A inicialização segue as regras de uma atribuição comum: sem `;` no fim, o modo de depuração exibe e publica as variáveis inicializadas. A vírgula aqui separa declaradores, não instruções, ao contrário de `a = 1, b = 2` fora de uma declaração.
+- **`persistent` / `static` (variáveis persistentes):** mesma sintaxe de declaração, inclusive com inicialização na linha: `persistent x = 0, y = 1`, `persistent a b c`, `persistent k = zeros(3,1)`; `static` é sinônimo contextual. Só em função (no script: erro `persistentOutsideFunction`). O valor se mantém entre as chamadas; o inicializador roda SÓ na primeira chamada; sem inicializador a variável começa `[]` (vale o idioma `if isempty(x), x = 0; end`). Não combina com tipo (`persistent real x` é erro `persistentTypeNotSupported`). Não pode repetir parâmetro/saída/variável já atribuída. O armazenamento fica no contexto de execução (Map por `io`, chave função+nome; o código gerado só usa `rt.persistFirst/persistLoad/persistSave`): cada execução do EEVL Scripts e cada `createScriptContext` tem o seu, então dois `bindFunction` em contextos diferentes têm estados independentes; nova execução e `clear`/`clear all` zeram. A função carrega o valor na declaração e o grava num `finally` (também em `return` e erro). Limitações: chamada recursiva não enxerga a gravação da chamada interna até esta sair; regiões `parfor` rejeitam funções com `persistent`. Na depuração a variável aparece no quadro da função.
 - **Funções `real()`, `imag()` e `complex()`:** continuam disponíveis normalmente. A palavra-chave só é reconhecida no início da instrução seguida de um identificador, então `y = real(z)` e `imag(z)` não têm ambiguidade.
 - - **Tamanho fixo por padrão:** uma variável declarada fica com o tamanho da inicialização.
 
@@ -414,7 +415,7 @@ Essa regra entra no contrato semântico (seção 8) e nos testes: alterar uma c�
 
 ## 7. Representação de valores e camada de adaptação
 
-**Tipos do runtime do Studio:**
+**Tipos do runtime do EEVL Scripts:**
 
 - **Escalar real:** `number` do JavaScript. É o que torna o caminho rápido possível.
 - **Matriz numérica** (inclusive complexo 1×1): `{rows, cols, re: Float64Array, im: Float64Array | null}` em column-major. Isso dá indexação linear trivial e transferência ao Worker sem cópia.
@@ -435,7 +436,7 @@ Essa regra entra no contrato semântico (seção 8) e nos testes: alterar uma c�
 
 - `toRows`/`fromRows` (array de linhas, base 0), `toPair`/`fromPair` (`[re, im]`) e conversão para o formato do `cmatrix.js`.
 - São aplicados uma vez por chamada de função do registro, nunca dentro de laços. O custo O(n) por chamada é aceitável em funções de alto nível (`eig`, `lqr`, `bode`, `roots`), mas não em operações elementares.
-- Por isso, operações elemento a elemento, broadcasting, indexação, concatenação e reduções são implementadas no runtime do Studio sobre `Float64Array`. Isso não duplica o core, que não tem essas operações nessa forma. A álgebra de alto nível vem sempre do core.
+- Por isso, operações elemento a elemento, broadcasting, indexação, concatenação e reduções são implementadas no runtime do EEVL Scripts sobre `Float64Array`. Isso não duplica o core, que não tem essas operações nessa forma. A álgebra de alto nível vem sempre do core.
 
 **O Function Registry declara, para cada função:**
 
@@ -452,7 +453,7 @@ Levantamento das funções exportadas por `assets/js/core/` (21 módulos) compar
 
 | Categoria | Já existe no core | Falta | Onde implementar | Prioridade |
 | --- | --- | --- | --- | --- |
-| Construção e forma | `zeros`, `ones`, `eye`, `diag`, `reshape`, `linspace`, `logspace` | `size`, `numel`, `length`, `isempty`, `repmat`, `horzcat`/`vertcat`/`cat`, `fliplr`, `flipud`, `circshift`, `tril`, `triu`; `meshgrid`, `kron` | runtime do Studio | P1; `meshgrid`, `kron` P2 |
+| Construção e forma | `zeros`, `ones`, `eye`, `diag`, `reshape`, `linspace`, `logspace` | `size`, `numel`, `length`, `isempty`, `repmat`, `horzcat`/`vertcat`/`cat`, `fliplr`, `flipud`, `circshift`, `tril`, `triu`; `meshgrid`, `kron` | runtime do EEVL Scripts | P1; `meshgrid`, `kron` P2 |
 | Elementares | escalares complexos (`exp`, `sqrt`, `pow`, `sinh`, `cosh`, `tanh`); `round`, `floor`, `ceil`, `fix`; `deg2rad`, `rad2deg`, `cart2pol`... | versões elemento a elemento de `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `log`, `log10`, `log2`, `sqrt`, `abs`, `sign`, `mod`, `rem`, `hypot`, `nthroot`, `real`, `imag`, `conj`, `angle`; variantes `complex*`; `gamma`, `factorial`, `nchoosek` | runtime, sobre `Math.*` e `complex.js` | P1; `gamma` e afins P3 |
 | Reduções e estatística | `sum`, `mean`, `std`, `median`, `quantile`, `cumsum`, `diff`, `norm`, `histogram`, `trapz`, `cumtrapz` (**só vetores**) | `max` e `min` com índice, `prod`, `cumprod`, `sort` com índices, `find`, `any`, `all`, `nnz`, `dot`, `cross`, `var`, `mode`, `unique`; **argumento de dimensão** (operação por coluna em matrizes) para todas | runtime | P1; `var`, `mode`, `unique` P2 |
 | Lógica e teste | — | `isequal`, `isscalar`, `isvector`, `isreal`, `isnan`, `isinf`, `isfinite`, `ismember`, `xor` | runtime | P1 |
@@ -467,7 +468,7 @@ Levantamento das funções exportadas por `assets/js/core/` (21 módulos) compar
 
 **Achados que afetam o projeto:**
 
-- **O core opera só sobre vetores** nas funções estatísticas e numéricas. No MATLAB, `sum(A)`, `max(A)` e `mean(A)` operam por coluna em matrizes, e aceitam o argumento de dimensão (`sum(A,2)`). Essa semântica fica no runtime do Studio, sobre `Float64Array`, e não no core.
+- **O core opera só sobre vetores** nas funções estatísticas e numéricas. No MATLAB, `sum(A)`, `max(A)` e `mean(A)` operam por coluna em matrizes, e aceitam o argumento de dimensão (`sum(A,2)`). Essa semântica fica no runtime do EEVL Scripts, sobre `Float64Array`, e não no core.
 - **Complexos aparecem em duas representações no core:** pares `[re, im]` (`eig`, `roots`, `analysis.js`) e objetos `{re, im}` (`signal.js`, `complex.js`). A camada de adaptação precisa tratar as duas. Unificar o core ficaria fora do escopo, por causa da regra de não alterar a aritmética já testada.
 - **Falta um tipo "sistema"** no runtime. As funções de controle trabalham com objetos de modelo (`tf`, `ss`, `zpk`). O contrato semântico precisa incluir esse tipo, com sobrecarga de `*`, `+` e `/` para interconectar sistemas, como no MATLAB.
 - **`ode45` é a maior lacuna para engenharia elétrica.** Transitórios de circuitos e simulação de sistemas não lineares dependem dela, e hoje só existe um passo RK4 fixo dentro de um simulador. Implementar no core (Dormand–Prince com controle de passo) beneficia também os simuladores.
@@ -475,7 +476,7 @@ Levantamento das funções exportadas por `assets/js/core/` (21 módulos) compar
 
 **Estado da fase 6 (registry, core e referências do Octave): concluída, com uma pendência (`rlocus`).** Do levantamento acima, a fase 6 acrescentou `fminbnd` (core `solvers.js`), `unique` com `[C, ia, ic]`, `xcorr` e `freqz` (core `signal.js`) e os dados de `nyquist`, `nichols`, `pzmap` e `rlocus` (sem saída, que no MATLAB desenha, davam erro até a fase 7; hoje desenham); as demais funções P2 (`meshgrid`, `kron`, `fftshift`, janelas, `fft(x, N)`, `conv 'same'`, `norm 2/'fro'`, `null`, `orth`, `sqrtm`, `lu`, `qr`, `chol`, `ode45`/`ode23`, `integral`, `fzero`, `fsolve`, `fminsearch`, `var`, `mode`, operadores sobre sistemas) já estavam registradas. Detalhes e limitações em [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md) e [API.md](API.md). O critério de saída da fase 6 exige "testadas contra o Octave": os casos `p2-*` de `tests/script-studio/octave/cases.mjs` têm referências geradas pelo autor com o GNU Octave 10.2.0 (os P1 seguem na 8.4.0; ver o README da pasta) para 67 dos 68 casos. Pendência: `p2-rlocus-roots-k5` não foi gerado (forma `rlocus(sys, [0 1 5])` não aceita; o caso foi reescrito para `rlocus(sys, 1, 0, 5)` e fica `todo` até `node scripts/build-octave-refs.mjs --only-missing`). A comparação levou a duas correções: `freqz` com vetor `w` devolve `h` e `w` na orientação de `w` e os casos de `pzmap` comparam `sort(real(.))` (o runtime devolve complexos, como `pole`/`zero`). Chamadas sem saída de funções que desenham no MATLAB (hoje `freqz`, `nyquist`, `nichols`, `pzmap`, `rlocus`) dão `graphicsNotAvailable` até a fase 7; `bode`, `step` etc. ainda devolvem dados como instrução.
 
-**Estado da estatística (pacote pedido pelo autor).** Registradas e testadas: `quantile`, `prctile`, `iqr`, `range`, `bounds`, `skewness`, `kurtosis`, `mad`, `zscore`, `cummax`, `cummin`, `movmean`, `cov`, `corrcoef`, `histcounts`, `hist`, `erf`, `erfc`, `erfinv`, `erfcinv`, `normpdf`, `normcdf`, `norminv`, `gamma`, `gammaln`, `beta`, `betaln`, `factorial`, `nchoosek`, `randperm`, com a categoria de ajuda "Estatística e probabilidade". `quantile` e `prctile` seguem o método do MATLAB/Octave (Hazen), diferente do tipo 7 do `quantile` de `core/numeric.js`. Conferidas contra NumPy/SciPy (`tests/fixtures/script-stats-python.json`) e identidades matemáticas; **e contra o Octave 10.2.0**: 52 dos 56 casos `stat-*` (`tier: 'STAT'`) passam; 4 ficam `todo` (3 de `histcounts`, inexistente no Octave 10.2, e `norminv` com broadcasting, que o Octave não aceita). `quantile` coluna/linha: 1×N no Octave, N×1 aqui como no MATLAB. Não implementados: número automático de classes de `histcounts`, opções `'omitnan'`, `[R, P]` de `corrcoef`, `hist` de matriz, outras distribuições. Detalhes em [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md).
+**Estado da estatística (pacote pedido pelo autor).** Registradas e testadas: `quantile`, `prctile`, `iqr`, `range`, `bounds`, `skewness`, `kurtosis`, `mad`, `zscore`, `cummax`, `cummin`, `movmean`, `cov`, `corrcoef`, `histcounts`, `hist`, `erf`, `erfc`, `erfinv`, `erfcinv`, `normpdf`, `normcdf`, `norminv`, `gamma`, `gammaln`, `beta`, `betaln`, `factorial`, `nchoosek`, `randperm`, com a categoria de ajuda "Estatística e probabilidade". `quantile` e `prctile` seguem o método do MATLAB/Octave (Hazen), diferente do tipo 7 do `quantile` de `core/numeric.js`. Conferidas contra NumPy/SciPy (`tests/fixtures/script-stats-python.json`) e identidades matemáticas; **e contra o Octave 10.2.0**: os 53 casos `stat-*` (`tier: 'STAT'`) têm referência. `histcounts` não existe no Octave e é conferida com casos analíticos e NumPy; `norminv` com broadcasting é comparada a entradas previamente expandidas no Octave. `quantile` coluna/linha: 1×N no Octave, N×1 aqui como no MATLAB. Não implementados: número automático de classes de `histcounts`, opções `'omitnan'`, `[R, P]` de `corrcoef`, `hist` de matriz, outras distribuições. Detalhes em [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md).
 
 ### 7.2 Tipo sistema (`sys`)
 
@@ -531,7 +532,7 @@ z = tf('z', 0.01);            % variável discreta com Ts = 0,01
 
 **Registro de tipos.** Para que `sys` não seja um caso especial espalhado pelo código, o runtime deve ter um **registro de tipos embutidos**, análogo ao Function Registry. Cada tipo declara: nome, palavra-chave de declaração, como exibir, como copiar, propriedades legíveis e as implementações dos operadores. O `sys` é o primeiro tipo registrado; a futura linguagem de modelagem pode registrar outros (modelo, netlist, porta) pelo mesmo mecanismo.
 
-**Como um tipo é registrado (v1).** Os tipos embutidos são registrados em JavaScript, no runtime, pela equipe do EEVL; o usuário do Script Studio só os usa. Esboço:
+**Como um tipo é registrado (v1).** Os tipos embutidos são registrados em JavaScript, no runtime, pela equipe do EEVL; o usuário do EEVL Scripts só os usa. Esboço:
 
 ```javascript
 registerType({
@@ -595,7 +596,7 @@ Decisões a fechar antes do parser. Elas definem o que os testes verificam.
 | Variável ou função | Regra estática | Seção 6 |
 | Funções | Funções locais no fim do script; `nargin` e `nargout`; múltiplos retornos; bloco `arguments` |  |
 | Funções anônimas | Capturam as variáveis por valor no momento da criação; handles com `@f` |  |
-| Escopos | Escopo do script e escopo próprio de cada função | Sem `global` e `persistent` na v1 |
+| Escopos | Escopo do script e escopo próprio de cada função | `persistent`/`static` suportado (ver §6.1.1); sem `global` na v1 |
 | Controle de fluxo | `if`/`elseif`/`else`, `for`, `while`, `switch`, `break`, `continue`, `return` | `try`/`catch` na v2 |
 | Precedência | Igual ao MATLAB: `-2^2 = -4`; `^`, `.^`, `'` e `.'` no mesmo nível, associativos à esquerda (`a^b'` é `(a^b)'`, `2^3^2` é `(2^3)^2`) |  |
 | `ans` | Criado por expressão sem atribuição, nos dois modos | Exibido só no modo de depuração |
@@ -688,7 +689,7 @@ Sistemas discretos usam `z` e indicam o período de amostragem (`Sample time: 0.
 - Lógicos são exibidos sem o cabeçalho `logical` (`b = 1`); o tipo aparece no workspace.
 - Textos fixos da saída (`Columns 1 through 8`, `empty double row vector`, `Continuous-time transfer function`) são traduzidos conforme o idioma da interface; números e nomes ficam inalterados.
 
-### 9.2 Interface do Script Studio (proposta)
+### 9.2 Interface do EEVL Scripts (proposta)
 
 **Princípio: todo botão equivale a um comando.** Cada ação de botão executa o comando correspondente na Command Window, que fica visível no histórico (por exemplo, `format("long")` ou `clear("x", "y")`, na forma de função, já que a sintaxe de comando não é suportada), como no MATLAB. O usuário aprende a sintaxe usando a interface. No sentido inverso, um comando no código atualiza o estado dos botões. Durante uma execução, os botões que alteram o workspace ficam desabilitados.
 
@@ -705,7 +706,7 @@ Sistemas discretos usam `z` e indicam o período de amostragem (`Sample time: 0.
 | Arquivos | Scripts do projeto, reaproveitando a infraestrutura de arquivos e sessões do EEVL | logo depois. **Feito na página experimental:** abas (novo, abrir `.evls`/`.m`/`.txt`, salvar `.evls` ou `.m`, renomear, fechar com confirmação), sessão no IndexedDB com recuperação, desfazer e breakpoints por aba; funções de outros arquivos abertos **não** são visíveis na v1 (ver [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md#arquivos-e-abas-fase-7)) | |
 | Visualizador de variável | Matriz como tabela (duplo clique no workspace), carregada sob demanda | logo depois |
 | Problemas | Erros de sintaxe, avisos da análise de tipos, painel de desempenho | logo depois. **Feito (erros de sintaxe, avisos e dicas estáticos, todos os arquivos, clique leva à linha, contadores separados, filtro de dicas):** `analyze` do tradutor com `growInLoop`, `undefinedBeforeUse`, `shadowsFunction` e `unusedVariable` (ver [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md#diagnósticos-estáticos)); o painel de desempenho continua pendente | |
-| Ajuda | Documentação da função sob o cursor, a partir do Function Registry | logo depois. **Já existe, em forma reduzida:** a página `experiments/script-studio/help.html` (A linguagem, tutoriais e todas as funções com formas de uso e botão de copiar), o botão `?` e o comando `help nome` na Command Window; ver [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md#ajuda-helphtml-e-comando-help). A ajuda sob o cursor **já existe no editor** (F1, em dica junto ao cursor, com link para `help.html#nome`); o painel esquerdo recolhível de Ajuda continua pendente |
+| Ajuda | Documentação da função sob o cursor, a partir do Function Registry | logo depois. **Já existe, em forma reduzida:** a página `experiments/scripts/help.html` (A linguagem, tutoriais e todas as funções com formas de uso e botão de copiar), o botão `?` e o comando `help nome` na Command Window; ver [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md#ajuda-helphtml-e-comando-help). A ajuda sob o cursor **já existe no editor** (F1, em dica junto ao cursor, com link para `help.html#nome`); o painel esquerdo recolhível de Ajuda continua pendente |
 | Depuração | Breakpoints na margem, pilha de chamadas, variáveis locais | fase 8. **Só na tela larga (> 820 px); o celular não tem depuração nem Run Selection (ver "Celular e tablet").** **Feito na página experimental:** margem de breakpoints, pilha, variáveis do quadro, passos e seções; ver [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md#interface-da-depuração-página-experimental) |
 | Futuro | Visualização do JavaScript gerado; configurações (formato, limites, tema, idioma) | depois |
 
@@ -715,7 +716,7 @@ Sistemas discretos usam `z` e indicam o período de amostragem (`Sample time: 0.
 - **Dica com o atalho:** ao parar o mouse sobre uma letra do painel, ou ao chegar nela pelo teclado, aparece acima dela o nome e o comando que a produz, no formato `\beta` → Tab ("beta — `\beta` → Tab"). No toque, a dica aparece com um toque longo. Assim o painel ensina o atalho de digitação.
 - **Sugestão ao digitar:** no editor e na linha de comando, `\` seguido de letras abre uma lista junto ao cursor, filtrada a cada letra digitada (`\om` mostra `ω ômega` e `Ω Ômega`), com a letra, o nome e o atalho. Valem os nomes do LaTeX (`\alpha`, `\omega`, `\Delta`, `\mu`, `\pi`) e os nomes em português (`\alfa`, `\gama`, `\teta`, `\mi`, `\ni`, `\ro`, `\fi`, `\qui`); a inicial maiúscula dá a maiúscula (`\Omega` → `Ω`). A lista não oferece as letras iguais às latinas.
 - **Só Tab aceita** a sugestão destacada (ou um clique nela); setas mudam a destacada. Enter **não** aceita: `\` também é o operador de divisão à esquerda, e `x = A\b` seguido de Enter tem de continuar `x = A\b`, não virar `x = Aβ`. Esc, espaço, operador ou qualquer caractere que não continue um nome fecham a lista sem trocar nada.
-- Sem sugestão dentro de textos e comentários (o editor usa o lexer do Script Studio para saber onde estão): em `fprintf('%d\n')`, `\n` não vira `ν`.
+- Sem sugestão dentro de textos e comentários (o editor usa o lexer do EEVL Scripts para saber onde estão): em `fprintf('%d\n')`, `\n` não vira `ν`.
 - A troca acontece no editor; o código salvo contém a letra grega, nunca o atalho.
 - Acessível pelo teclado: o botão recebe foco, as setas percorrem as letras, Enter insere e Esc fecha. Os nomes das letras e as dicas seguem os três idiomas.
 - O painel também fica disponível na linha de comando da Command Window. Inserir uma letra não é um comando, então é exceção ao princípio de que todo botão equivale a um comando.
@@ -746,18 +747,18 @@ Sistemas discretos usam `z` e indicam o período de amostragem (`Sample time: 0.
 
 **Layout de computador aprovado (página experimental, > 820 px).** Substitui, na página, o painel direito "em abas" e o painel esquerdo de ícones descritos acima:
 
-- **Barra superior:** à esquerda "EEVL Script Studio" e o selo Experimental; no centro, um espaço reservado e vazio (`<nav id="app-strip">`, oculto até haver itens; não existe no celular) para futuros links a mini aplicativos, como a faixa de apps do MATLAB; à direita, a lista **Fonte**, **Ajuda** (livro, abre `help.html`) e **Configurações** (idioma).
+- **Barra superior:** à esquerda "EEVL Scripts" e o selo Experimental; no centro, um espaço reservado e vazio (`<nav id="app-strip">`, oculto até haver itens; não existe no celular) para futuros links a mini aplicativos, como a faixa de apps do MATLAB; à direita, a lista **Fonte**, **Ajuda** (livro, abre `help.html`) e **Configurações** (idioma).
 - **Coluna esquerda "Pasta"** (como o Current Folder do MATLAB), recolhível: Novo, Abrir, Salvar, Salvar como, Renomear (e Fechar) no topo (com a pasta recolhida, os seis ficam na vertical, abaixo do `>`, na faixa de 44 px, usando os mesmos botões); os scripts da sessão guardados no navegador, com o aberto destacado e marca de modificado; e, se o usuário abrir uma pasta do computador (File System Access, quando disponível), os arquivos dela (`.evls`, `.evlm`, `.m` e `.txt` abrem numa aba; outros só aparecem). Reaproveita o modelo de abas e a sessão de `files-core.js`/`files-store.js`.
 - **Centro:** editor com abas (barra do editor em três zonas: à esquerda `π` e Indentar; no meio, centralizados, Run, Fast Run, Run Section, Run Selection e Stop, mais Pausar, Continuar e Passos durante a depuração, que não deslocam os demais; à direita `?`. A dica "Tab recua; Esc sai do editor; F1 mostra a ajuda" saiu da barra e foi para a descrição acessível do editor e a dica do botão `?`. Só ícones se a coluna central tiver menos de 640 px) e o resumo "Problemas" embaixo; abaixo, a Command Window (formato, limpar, copiar). Não há botões Breakpoint nem Limpar breakpoints: margem e F12 continuam, e "Limpar todos" fica na lista de breakpoints do painel de depuração.
 - **Coluna direita:** Workspace em cima e Figuras embaixo; a Depuração (pilha, variáveis, breakpoints), quando ativa, entra entre os dois como seção, sem escondê-los. O botão Depuração fica no cabeçalho do Workspace.
 - **Rodapé:** barra de status (modo, tempo, linha, problemas, cursor, estado).
 - **Divisórias** pasta|centro, centro|direita, editor/Command Window e Workspace/Figuras: arrastáveis, acessíveis por teclado (`role="separator"`, `aria-valuenow`, setas, Shift, Home/End), duplo clique restaura o padrão, tamanhos em `localStorage`, mínimos em pixels. Ainda **não** há recolher/maximizar os demais painéis nem arrastar abas entre painéis.
 - **Fonte:** quatro tamanhos (pequena, média, grande, muito grande) por variável CSS, valendo para o editor, a Command Window e o Workspace; guardada; no celular fica no menu de configurações.
-- Implementação e verificação: `experiments/script-studio/layout-core.js`, `layout.js`, README do experimento e `check-script-studio-browser.mjs --only-layout`.
+- Implementação e verificação: `experiments/scripts/layout-core.js`, `layout.js`, README do experimento e `check-script-studio-browser.mjs --only-layout`.
 
 **Mockup — computador.** Editor com a linha em execução destacada; Command Window com a lista suspensa de formato e os botões acima da linha de comando; painel direito com a aba Workspace ativa e um ponto laranja na aba Figuras indicando figura nova; painel esquerdo recolhido (só os ícones de Arquivos, Ajuda e Busca); divisórias arrastáveis entre os painéis; barra de status embaixo. Os botões de execução são *Run* e *Fast Run* (questão 8); o mockup pode mostrar os nomes antigos.
 
-![Mockup do Script Studio no computador](images/script-studio-mockup-computador.png)
+![Mockup do EEVL Scripts no computador](images/script-studio-mockup-computador.png)
 
 **Tamanho dos painéis:**
 
@@ -781,7 +782,7 @@ Sistemas discretos usam `z` e indicam o período de amostragem (`Sample time: 0.
 
 **Mockup — celular.** À esquerda, a aba Editor; à direita, a aba Console com o teclado aberto e a linha de símbolos acima dele. Nas duas, a barra de navegação embaixo com ponto de aviso na aba que mudou, e os botões de execução no topo.
 
-![Mockup do Script Studio no celular](images/script-studio-mockup-celular.png)
+![Mockup do EEVL Scripts no celular](images/script-studio-mockup-celular.png)
 
 **Requisitos gerais:** três idiomas (pt-BR, en, es), teclado, foco visível, toque e contraste, conforme o `AGENTS.md`.
 
@@ -800,9 +801,9 @@ Sistemas discretos usam `z` e indicam o período de amostragem (`Sample time: 0.
 
 ### 9.3 Navegadores suportados
 
-**Script Studio em geral** (editor, execução nos dois modos, Command Window, workspace, gráficos, projetos guardados no navegador): previsto para todos os navegadores modernos. A execução depende da confirmação da fase 0 em cada um.
+**EEVL Scripts em geral** (editor, execução nos dois modos, Command Window, workspace, gráficos, projetos guardados no navegador): previsto para todos os navegadores modernos. A execução depende da confirmação da fase 0 em cada um.
 
-| Navegador | Script Studio | Situação |
+| Navegador | EEVL Scripts | Situação |
 | --- | --- | --- |
 | Edge (computador) | Sim | **Confirmado na fase 0** (Edge 158, Windows) |
 | Chrome (computador) | Sim | Mesmo motor do Edge; testar quando possível |
@@ -868,7 +869,7 @@ Há duas mudanças em relação à seção 15 da especificação. A prova de con
 
 **Decididas em 28/11/2026** (primeira rodada de questões):
 
-1. **Blob URLs na CSP do site:** adotada a arquitetura da seção 3 (Worker criado por Blob, CSP sem `unsafe-eval`), confirmada no Edge e no Firefox. O Safari será confirmado quando houver um aparelho da Apple; se falhar, permitir `new Function` só na página do Studio, ou *closure compilation* só nesse navegador.
+1. **Blob URLs na CSP do site:** adotada a arquitetura da seção 3 (Worker criado por Blob, CSP sem `unsafe-eval`), confirmada no Edge e no Firefox. O Safari será confirmado quando houver um aparelho da Apple; se falhar, permitir `new Function` só na página do EEVL Scripts, ou *closure compilation* só nesse navegador.
 2. **Workspace no modo rápido:** cada execução começa vazia, para ser reprodutível (seção 9, item 7).
 3. **Texto:** `"..."` e `'...'` produzem o mesmo `char` na v1; tipo `string` depois.
 4. **Complexo voltando a real:** sem conversão automática. Só funções explícitas mudam o tipo (`real`, `abs`, `angle`, `imag`, `complex` etc.).

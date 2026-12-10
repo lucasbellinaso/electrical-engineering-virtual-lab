@@ -46,6 +46,8 @@ function tokenize(code, problems) {
   while (i < n) {
     const ch = code[i];
     if (ch === ' ' || ch === '\n' || ch === '\t' || ch === '\r') { i++; continue; }
+    // Dois sinais contíguos formam um operador de deslocamento, que o gerador nunca emite.
+    if (code.startsWith('<<', i) || code.startsWith('>>', i)) { bad('deslocamento de bits não permitido', i); i += 2; continue; }
     if (ch === '/') {
       const m = i === 0 ? SOURCE_URL.exec(code) : null;
       if (m) { i += m[0].length; continue; }
@@ -129,8 +131,30 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {
   };
   const valueStart = (t) => t.type === 'word' || t.type === 'num' || isPunct(t, '(');
 
+  // Modo rápido: `export const __userFunctions = {"nome": uf_nome, ...};` (tabela de funções exportadas, function-module.js).
+  const skip = new Set();
+  let tables = 0;
+  const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+  const table = (k) => {
+    if (!(fast && T(k).value === 'export' && T(k + 1).value === 'const' && T(k + 2).value === '__userFunctions' && isPunct(T(k + 3), '=') && isPunct(T(k + 4), '{'))) return false;
+    let j = k + 5;
+    while (!isPunct(T(j), '}')) {
+      if (T(j).type === 'str' && FORBIDDEN_KEYS.has(T(j).value)) return false;
+      if (!(T(j).type === 'str' && isPunct(T(j + 1), ':') && T(j + 2).type === 'word' && /^uf_[A-Za-z0-9_]+$/.test(T(j + 2).value))) return false;
+      j += 3;
+      if (isPunct(T(j), ',')) j++;
+      else if (!isPunct(T(j), '}')) return false;
+    }
+    if (!isPunct(T(j + 1), ';')) return false;
+    if (++tables > 1) return false;   // no máximo uma tabela
+    for (let x = k; x <= j + 1; x++) skip.add(x);
+    return true;
+  };
+
   for (let k = 0; k < tokens.length; k++) {
+    if (skip.has(k)) continue;
     const t = tokens[k];
+    if (t.type === 'word' && t.value === 'export' && table(k)) continue;
     const prev = T(k - 1);
     const next = T(k + 1);
 
@@ -241,15 +265,23 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {
         continue;
       }
       if (!fast && v === 'finally') {
-        // Modo de depuração: só o `finally { rt.leaveFrame(io); }` das funções do usuário.
+        // Modo de depuração: só o `finally { rt.leaveFrame(io); [rt.persistSave(...);] }` das funções do usuário.
         const shape = isPunct(prev, '}') && isPunct(next, '{') && T(k + 2).value === 'rt' && isPunct(T(k + 3), '.')
           && T(k + 4).value === 'leaveFrame' && isPunct(T(k + 5), '(') && T(k + 6).value === 'io' && isPunct(T(k + 7), ')')
-          && isPunct(T(k + 8), ';') && isPunct(T(k + 9), '}');
+          && isPunct(T(k + 8), ';') && (isPunct(T(k + 9), '}') || (T(k + 9).value === 'rt' && T(k + 11).value === 'persistSave')); // depois de leaveFrame só rt.persistSave(...) (validadas como qualquer rt.*)
         if (!shape) bad("'finally' só como } finally { rt.leaveFrame(io); }", t);
         continue;
       }
       if (KEYWORDS.has(v)) {
         if (fast && v === 'yield') { bad("'yield' não é permitido no modo rápido", t); continue; }
+        if (!fast && v === 'yield') {
+          const pause = isPunct(next, '(') && T(k + 2).value === 'ln' && isPunct(T(k + 3), '=')
+            && T(k + 4).type === 'num' && isPunct(T(k + 5), ')') && isPunct(T(k + 6), ';')
+            && ['{', '}', ';'].some(x => isPunct(prev, x));
+          const parfor = isPunct(prev, '=') && /^t\d+$/.test(T(k - 2).value) && next.value === 'io'
+            && isPunct(T(k + 2), '.') && T(k + 3).value === 'parfor' && isPunct(T(k + 4), '(');
+          if (!pause && !parfor && !isPunct(next, '*')) bad("'yield' só com ponto de pausa, parfor ou delegação", t);
+        }
         if (v === 'async' && !(fast && prev.value === 'export' && next.value === 'function' && T(k+2).value === 'main')) bad('async somente em main do modo rápido', t);
         if (v === 'await' && !(fast && next.value === 'io' && T(k+2).value === '.' && T(k+3).value === 'parfor')) bad('await somente em io.parfor', t);
         if (v === 'export' && !(next.type === 'word' && (next.value === 'function' || (fast && next.value === 'async')))) bad("'export' só antes de function", t);
@@ -274,7 +306,14 @@ export function validateGenerated(code, { allowedRt = null, mode = 'debug' } = {
         continue;
       }
       if (BARE.has(v) || /^uf_[A-Za-z0-9_]+$/.test(v) || /^t\d+$/.test(v) || /^v_[A-Za-z0-9_]+$/.test(v) || (fast && /^a\d+$/.test(v))) {
-        if (v === 'env' && !(isPunct(next, '[') || isPunct(next, ',') || isPunct(next, ')'))) bad("'env' só pode ser indexado com texto", t);
+        if (v === 'env') {
+          // O workspace inteiro aparece apenas na assinatura main(rt, env, io); usos no corpo são indexados.
+          const signature = isPunct(prev, ',') && T(k - 2).value === 'rt' && isPunct(T(k - 3), '(')
+            && T(k - 4).value === 'main' && (T(k - 5).value === 'function'
+              || (isPunct(T(k - 5), '*') && T(k - 6).value === 'function'))
+            && isPunct(next, ',') && T(k + 2).value === 'io' && isPunct(T(k + 3), ')');
+          if (!isPunct(next, '[') && !signature) bad("'env' só pode ser indexado com texto ou declarado em main", t);
+        }
         continue;
       }
       bad(`identificador não permitido: ${v}`, t);

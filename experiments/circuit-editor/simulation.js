@@ -1,20 +1,22 @@
 // Simulation panel of the circuit editor (Simulink-style): a type list (operating point, AC, transient), the settings of the chosen type
 // (total time, steps, UIC / sweep, points, frequencies) and a Play button. The settings are stored in the document (meta.analysis, one undo
 // entry) and therefore appear as the SPICE cards .ac/.tran in the netlist text, and the other way round. The solve runs in the analysis
-// Worker; the figures go to the Script Studio's own Figures panel (tabs, grid, datatips, PNG/SVG, expand, separate window), passed in as `figures`.
+// Worker; the figures go to the EEVL Scripts' own Figures panel (tabs, grid, datatips, PNG/SVG, expand, separate window), passed in as `figures`.
 // No eval, no innerHTML.
 import {acBodeSpec, tranWaveformSpec, mergeStepSpecs} from '../../assets/js/circuits/analysis-figures.js';
-import {parseSpiceNumber, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.136';
-import {analysisLines} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.136';
+import {parseEngineeringNumber, formatEngineeringNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.183';
+import {parseEngineeringQuantity} from '../../assets/js/engineering-notation.js?v=1.1.183';
+import {analysisLines} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.183';
 import {validateTran} from '../../assets/js/circuits/linear-transient.js';
 import {acFrequencyGrid} from '../../assets/js/circuits/linear-ac.js';
 import {dcSweepValues} from '../../assets/js/circuits/dc-sweep.js';
 import {tranSignals, acSignals} from '../../assets/js/circuits/meter-signals.js';
-import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.136';
+import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
+import {mountSimulationTypes, mountSimulationSummary} from '../../assets/js/ui/simulation-types.js?v=1.1.183';
 
 export const SIM_TYPES = Object.freeze(['op', 'dc', 'ac', 'tran']);
 const KINDS = ['dc', 'ac', 'tran'];   // the analyses with settings (the operating point has none)
-export const SIM_DEFAULTS = Object.freeze({tran: {tstop: '10m', tstep: '', tstart: '0', tmax: '0', uic: false}, ac: {sweep: 'dec', points: '20', fstart: '10', fstop: '1meg'}, dc: {source: '', start: '0', stop: '10', step: '0.1'}});
+export const SIM_DEFAULTS = Object.freeze({tran: {tstop: '10m', tstep: '', tstart: '0', tmax: '0', uic: false}, ac: {sweep: 'dec', points: '20', fstart: '10', fstop: '1M'}, dc: {source: '', start: '0', stop: '10', step: '0.1'}});
 const AUTO_STEPS = 500; // an empty "output step" means total time / 500
 
 /** Parse a settings form ({field: text}) of `kind`; returns {ok, value?, errors:{field:code}} (codes: number, positive, integer, order, start, sweep). */
@@ -23,7 +25,7 @@ export function parseSettings(kind, form) {
   const num = (k, {allowEmpty = false} = {}) => {
     const raw = String(form[k] ?? '').trim();
     if (raw === '') { if (!allowEmpty) errors[k] = 'number'; return undefined; }
-    try { const v = parseSpiceNumber(raw); if (Number.isFinite(v)) return v; } catch { /* below */ }
+    try { const unit = kind === 'tran' ? 's' : kind === 'ac' && k !== 'points' ? 'Hz' : kind === 'dc' && k !== 'source' ? (/^i/i.test(String(form.source ?? '')) ? 'A' : 'V') : ''; const v = parseEngineeringQuantity(raw, unit); if (Number.isFinite(v)) return v; } catch { /* below */ }
     errors[k] = 'number'; return undefined;
   };
   if (kind === 'tran') {
@@ -68,9 +70,9 @@ export function sameSettings(a, b) {
 }
 /** Form texts of a stored card (the inverse of parseSettings, with SPICE-suffix numbers). */
 export function settingsToForm(kind, value) {
-  if (kind === 'tran') return {tstop: formatSpiceNumber(value.tstop), tstep: formatSpiceNumber(value.tstep), tstart: formatSpiceNumber(value.tstart ?? 0), tmax: formatSpiceNumber(value.tmax ?? 0), uic: Boolean(value.uic)};
-  if (kind === 'dc') return {source: value.source, start: formatSpiceNumber(value.start), stop: formatSpiceNumber(value.stop), step: formatSpiceNumber(value.step)};
-  if (kind === 'ac') return {sweep: value.sweep, points: String(value.points), fstart: formatSpiceNumber(value.fstart), fstop: formatSpiceNumber(value.fstop)};
+  if (kind === 'tran') return {tstop: formatEngineeringNumber(value.tstop), tstep: formatEngineeringNumber(value.tstep), tstart: formatEngineeringNumber(value.tstart ?? 0), tmax: formatEngineeringNumber(value.tmax ?? 0), uic: Boolean(value.uic)};
+  if (kind === 'dc') return {source: value.source, start: formatEngineeringNumber(value.start), stop: formatEngineeringNumber(value.stop), step: formatEngineeringNumber(value.step)};
+  if (kind === 'ac') return {sweep: value.sweep, points: String(value.points), fstart: formatEngineeringNumber(value.fstart), fstop: formatEngineeringNumber(value.fstop)};
   return {};
 }
 
@@ -82,12 +84,20 @@ export function settingsToForm(kind, value) {
 export function initSimulation({doc, stack, tr, analysis, directives = () => [], buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, meters = () => [], sources = () => [], onResults = () => {}, root = document}) {
   const $ = (id) => root.querySelector(id);
   const typeSel = $('#sim-type'), play = $('#run-op'), stop = $('#stop-sim'), status = $('#an-status'), config = $('#sim-config'), dialog = $('#sim-dialog');
+  const typeButtons = mountSimulationTypes(typeSel, {label:()=>tr('simType')});
   const groups = {dc: $('#sim-dc'), ac: $('#sim-ac'), tran: $('#sim-tran')};
   let abort = null, last = null, running = false, nextFig = 1;
-  const FIG_KEEP = 8;   // figure tabs kept, like the Studio: the oldest one closes beyond this
+  const FIG_KEEP = 8;   // figure tabs kept, like the EEVL Scripts: the oldest one closes beyond this
 
   const type = () => typeSel.value;
   const input = (kind, k) => $(`#sim-${kind}-${k}`);
+  const summary = mountSimulationSummary(play, {root:dialog, config, read:()=>{
+    const field=(kind,key)=>{const e=input(kind,key);return e.getAttribute('aria-invalid')==='true'?'':e.value;};
+    const kind=type(), source=field('dc','source');
+    const component=doc.state.components.find(c=>c.id===source);
+    const unit=component?.type==='isource'?'A':['vsource','vgnd'].includes(component?.type)?'V':'';
+    return {type:kind,end:kind==='ac'?field('ac','fstop'):field('tran','tstop'),source,start:kind==='ac'?field('ac','fstart'):field('dc','start'),stop:field('dc','stop'),step:field('dc','step'),unit};
+  }});
   const FIELDS = {dc: ['source', 'start', 'stop', 'step'], tran: ['tstop', 'tstep', 'tstart', 'tmax', 'uic'], ac: ['sweep', 'points', 'fstart', 'fstop']};
   const readForm = (kind) => Object.fromEntries(FIELDS[kind].map((k) => [k, k === 'uic' ? input(kind, k).checked : input(kind, k).value]));
   function writeForm(kind, f) { for (const k of FIELDS[kind]) { const e = input(kind, k); if (k === 'uic') e.checked = Boolean(f[k]); else e.value = f[k] ?? ''; } }
@@ -112,10 +122,12 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
     for (const [k, g] of Object.entries(groups)) g.hidden = type() !== k;
     play.disabled = running; stop.disabled = !running; stop.hidden = !running;
     typeSel.disabled = running; config.disabled = running;
+    typeButtons.refresh();
     // The toolbar shows only the icon of the chosen type; the accessible name carries the words.
     const key = {op: 'simOp', dc: 'simDc', ac: 'simAc', tran: 'simTran'}[type()], name = `${tr('simConfigTip')}: ${tr(key)}`;
     if (config.dataset.shown !== type()) { config.querySelector('svg')?.replaceWith(strokeIcon('sim-' + type(), {className: 'ce-icon'})); config.dataset.shown = type(); }
     config.title = name; config.setAttribute('aria-label', name);
+    summary.refresh();
   }
   // The stored cards of the document fill the form (typing .tran in the netlist text updates the fields), unless the user is typing there.
   function syncFromDoc() {
@@ -128,13 +140,25 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
       const cur = parseSettings(kind, now);
       if (!cur.ok || !sameSettings(cur.value, card)) writeForm(kind, wanted);
     }
+    summary.refresh();
   }
   function clear() {
     abort?.abort(); last = null;
     status.replaceChildren(); delete status.dataset.result;
   }
+  /** Localized text of AC_BEHAVIORAL_NONDIFFERENTIABLE from its structured details (worker or direct call); the solver's
+   * English message is the fallback. `where`: the boundary (operator or function name as written) and the sensed voltages. */
+  const acNondifferentiableMessage = (e) => {
+    const d = e?.details;
+    if (!d) return tr('opError', {message: String(e?.message ?? e)});
+    const num = (v) => (Number.isFinite(v) ? shortNum(v) : String(v)), label = (n) => (nodeLabel ? nodeLabel(n) : n);
+    const cmp = ['>', '<', '>=', '<=', '=', '==', '!='];
+    const parts = (d.boundaries ?? []).map((b) => (cmp.includes(b.origin) ? `${num(b.value)} ${b.origin} ${num(b.threshold)}` : `${String(b.origin).toUpperCase()}: ${num(b.value)} ≈ ${num(b.threshold)}`));
+    for (const [n, v] of Object.entries(d.voltages ?? {})) parts.push(`V(${label(n)}) = ${num(v)}`);
+    return tr('anAcNondiff', {source: d.source, line: d.lineNumber, where: parts.join('; ')});
+  };
   const message = (text, cls) => { const p = document.createElement('p'); if (cls) p.className = cls; p.textContent = text; status.replaceChildren(p); };
-  const shortNum = (v) => formatSpiceNumber(Number(Number(v).toPrecision(6)));   // 6 significant digits: a measure is not exact to more
+  const shortNum = (v) => formatEngineeringNumber(Number(Number(v).toPrecision(6)));   // 6 significant digits: a measure is not exact to more
   /** The `.meas` values of the run as a small table under the status line (a measure that failed shows why). */
   function showMeasures(measures) {
     status.querySelector('.ce-measures')?.remove();
@@ -161,7 +185,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
     const h = document.createElement('p'); h.className = 'ce-meas-title'; h.textContent = tr('anMeasures'); wrap.append(h);
     const table = document.createElement('table'), head = document.createElement('tr'), th0 = document.createElement('th');
     th0.textContent = tr('anMeasName'); head.append(th0);
-    for (const v of steps.values) { const th = document.createElement('th'); th.textContent = `${steps.name}=${formatSpiceNumber(v)}`; head.append(th); }
+    for (const v of steps.values) { const th = document.createElement('th'); th.textContent = `${steps.name}=${formatEngineeringNumber(v)}`; head.append(th); }
     table.append(head);
     for (const n of names) {
       const row = document.createElement('tr'), a = document.createElement('td'); a.textContent = n; row.append(a);
@@ -171,7 +195,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
     wrap.append(table); status.append(wrap);
   }
 
-  /** A new tab in the Studio's Figures panel (the oldest closes beyond FIG_KEEP). */
+  /** A new tab in the EEVL Scripts' Figures panel (the oldest closes beyond FIG_KEEP). */
   function showFigure(spec) {
     const id = nextFig++, ops = [];
     if (id - FIG_KEEP >= 1) ops.push({op: 'close', id: id - FIG_KEEP});
@@ -229,7 +253,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
         return list;
       };
       if (steps) {
-        const per = steps.runs.map((run) => build(run.result, `${steps.name}=${formatSpiceNumber(run.value)}`));
+        const per = steps.runs.map((run) => build(run.result, `${steps.name}=${formatEngineeringNumber(run.value)}`));
         for (let i = 0; i < per[0].length; i++) outs.push(mergeStepSpecs(per.map((l) => l[i])));
       } else outs.push(...build(r, ''));
       const out = {shown: outs.flatMap((o) => o.shown), hidden: outs.reduce((n, o) => n + o.hidden, 0)};
@@ -246,6 +270,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
       if (e?.name === 'AbortError') return;
       const code = e?.code;
       if (code === 'BJT_GP_ANALYSIS_UNSUPPORTED') { message(tr('anBjtGpUnsupported'), 'ce-err'); return; }
+      if (code === 'AC_BEHAVIORAL_NONDIFFERENTIABLE') { message(acNondifferentiableMessage(e), 'ce-err'); return; }
       message(code === 'DC_SWEEP_SOURCE' ? tr('simErr_dcsource') : code === 'DC_SWEEP_STEP' || code === 'DC_SWEEP_POINTS' ? tr('simErr_dcstep') : code === 'AC_NO_SOURCE' ? tr('anNoAcSource') : code === 'AC_OP_NOT_CONVERGED' || code === 'TRAN_OP_NOT_CONVERGED' ? tr('anBiasFailed', {message: String(e.message)}) : tr('opError', {message: String(e?.message ?? e)}), 'ce-err');
     } finally {
       if (abort === mine) { running = false; syncUi(); }
@@ -264,25 +289,23 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
   typeSel.addEventListener('change', () => {
     clear(); clearOperatingPoint(); syncUi();
     for (const k of KINDS) showErrors(k, {});
-    const kind = type(); if (kind !== 'op' && stored(kind)) writeForm(kind, settingsToForm(kind, stored(kind)));
   });
   for (const kind of KINDS) for (const k of FIELDS[kind]) {
     const e = input(kind, k);
-    e.addEventListener('change', () => { if (!running) { clear(); commit(kind); } });
+    e.addEventListener('change', () => { if (!running) { clear(); commit(kind); if (e.tagName==='INPUT' && e.type==='text' && e.value.trim()) { try { e.value=formatEngineeringNumber(parseEngineeringQuantity(e.value, kind === 'tran' ? 's' : kind === 'ac' && e.id !== 'sim-ac-points' ? 'Hz' : kind === 'dc' ? (/^i/i.test(input('dc','source').value) ? 'A' : 'V') : '')); } catch { /* keep invalid input editable */ } } } });
     e.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && e.tagName === 'INPUT' && e.type !== 'checkbox') { ev.preventDefault(); e.dispatchEvent(new Event('change', {bubbles: true})); dialog.close(); playNow(); } });
   }
   play.addEventListener('click', playNow);
-  // The setup lives in a window opened from the toolbar icon; Simulate runs and closes it.
+  // The toolbar icon opens the setup; simulation runs from the toolbar.
   config.addEventListener('click', () => { if (!running && !dialog.open) dialog.showModal(); });
   for (const id of ['#sim-close', '#sim-done']) $(id).addEventListener('click', () => dialog.close());
-  $('#sim-go').addEventListener('click', () => { dialog.close(); playNow(); });
   dialog.addEventListener('close', () => config.focus({preventScroll: true}));
   stop.addEventListener('click', stopNow);
   for (const kind of KINDS) writeForm(kind, SIM_DEFAULTS[kind]);
   syncUi();
   return {
     /** The document changed: the results no longer belong to it. */
-    refresh: syncFromDoc, clear,
+    refresh: syncFromDoc, clear, showFigure,
     /** A language or theme change redraws the current figure; the figure itself is not recomputed. */
     redraw: () => { for (const k of KINDS) { const r = parseSettings(k, readForm(k)); if (!r.ok) showErrors(k, r.errors); } config.dataset.shown = ''; syncUi(); },
     play: playNow, stop: stopNow, setType: (t) => { if (SIM_TYPES.includes(t)) { typeSel.value = t; typeSel.dispatchEvent(new Event('change')); } },

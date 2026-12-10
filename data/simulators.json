@@ -621,6 +621,114 @@
     ]
   },
   {
+    "id": "fet-amp",
+    "title": {
+      "en": "Common-Source FET Amplifier",
+      "pt-BR": "Amplificador Fonte-Comum com FET",
+      "es": "Amplificador en Fuente Común con FET"
+    },
+    "description": {
+      "en": "Analyze fixed, self- and voltage-divider bias for JFETs and depletion- and enhancement-type MOSFETs, n- or p-channel: DC and AC equivalents, step-by-step small-signal analysis (gₘ, r_d), transfer and drain curves with load lines, Q point and nonlinear waveforms.",
+      "pt-BR": "Analise as polarizações fixa, autopolarização e por divisor de tensão com JFET e MOSFET tipo depleção e tipo intensificação, canal n ou p: equivalentes CC e CA, análise passo a passo de pequenos sinais (gₘ, r_d), curvas de transferência e de dreno com retas de carga, ponto Q e formas de onda não lineares.",
+      "es": "Analiza la polarización fija, la autopolarización y la polarización por divisor de voltaje con JFET y MOSFET de empobrecimiento y de enriquecimiento, canal n o p: equivalentes de CC y CA, análisis paso a paso de pequeña señal (gₘ, r_d), curvas de transferencia y de drenador con rectas de carga, punto Q y formas de onda no lineales."
+    },
+    "category": "analog-electronics",
+    "keywords": {
+      "en": [
+        "FET",
+        "JFET",
+        "MOSFET",
+        "common source",
+        "amplifier",
+        "bias",
+        "Shockley",
+        "transconductance"
+      ],
+      "pt-BR": [
+        "FET",
+        "JFET",
+        "MOSFET",
+        "fonte comum",
+        "amplificador",
+        "polarização",
+        "Shockley",
+        "transcondutância"
+      ],
+      "es": [
+        "FET",
+        "JFET",
+        "MOSFET",
+        "fuente común",
+        "amplificador",
+        "polarización",
+        "Shockley",
+        "transconductancia"
+      ]
+    },
+    "path": "simulators/analog-electronics/fet-amp/index.html",
+    "thumbnail": "assets/images/fet-amp.svg",
+    "authors": [
+      "Renan Rodrigo Duarte"
+    ],
+    "contributors": [],
+    "version": "1.0.0",
+    "created": "2026-12-05",
+    "updated": "2026-12-05",
+    "difficulty": "intermediate",
+    "languages": [
+      "pt-BR",
+      "en",
+      "es"
+    ],
+    "status": "available",
+    "validation": [
+      "experimental"
+    ],
+    "validationEvidence": [],
+    "references": [
+      {
+        "title": {
+          "en": "BOYLESTAD, R. L.; NASHELSKY, L. Dispositivos Eletrônicos e Teoria de Circuitos. 11th ed. Pearson, 2013.",
+          "pt-BR": "BOYLESTAD, R. L.; NASHELSKY, L. Dispositivos Eletrônicos e Teoria de Circuitos. 11ª ed. Pearson, 2013.",
+          "es": "BOYLESTAD, R. L.; NASHELSKY, L. Dispositivos Eletrônicos e Teoria de Circuitos. 11.ª ed. Pearson, 2013."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "RAZAVI, B. Fundamentos de Microeletrônica. 2nd ed. Grupo GEN, 2017.",
+          "pt-BR": "RAZAVI, B. Fundamentos de Microeletrônica. 2ª ed. Grupo GEN, 2017.",
+          "es": "RAZAVI, B. Fundamentos de Microeletrônica. 2.ª ed. Grupo GEN, 2017."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "SEDRA, A. S. Microeletrônica. 5th ed. Prentice-Hall do Brasil (Pearson), 2011.",
+          "pt-BR": "SEDRA, A. S. Microeletrônica. 5ª ed. Prentice-Hall do Brasil (Pearson), 2011.",
+          "es": "SEDRA, A. S. Microeletrônica. 5.ª ed. Prentice-Hall do Brasil (Pearson), 2011."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "MALVINO, A. P. Eletrônica: diodos, transistores e amplificadores. 7th ed. São Paulo: AMGH, 2011.",
+          "pt-BR": "MALVINO, A. P. Eletrônica: diodos, transistores e amplificadores. 7ª ed. São Paulo: AMGH, 2011.",
+          "es": "MALVINO, A. P. Eletrônica: diodos, transistores e amplificadores. 7.ª ed. São Paulo: AMGH, 2011."
+        },
+        "url": null
+      },
+      {
+        "title": {
+          "en": "The code, graphics and animations were generated with AI assistance.",
+          "pt-BR": "O código, os gráficos e as animações foram gerados com auxílio de IA.",
+          "es": "El código, los gráficos y las animaciones se generaron con ayuda de IA."
+        },
+        "url": null
+      }
+    ]
+  },
+  {
     "id": "buck-pid",
     "title": {
       "en": "Buck Converter · PID Control",
@@ -1537,9 +1645,9 @@
   {
     "id": "script-studio",
     "title": {
-      "en": "Script Studio",
-      "pt-BR": "Script Studio",
-      "es": "Script Studio"
+      "en": "Scripts",
+      "pt-BR": "Scripts",
+      "es": "Scripts"
     },
     "description": {
       "en": "A programming and numerical computing environment with a language inspired by MATLAB and GNU Octave, designed especially for teachers and students. Run scripts, perform matrix calculations, create 2D and 3D plots, and use presenter mode for interactive classroom demonstrations.",
@@ -1567,11 +1675,12 @@
         "programación"
       ]
     },
-    "path": "experiments/script-studio/index.html",
+    "path": "experiments/scripts/index.html",
     "offlineDependencies": [
       "assets/js/script/",
       "assets/js/core/",
-      "assets/vendor/codemirror/"
+      "assets/vendor/codemirror/",
+      "experiments/script-studio/"
     ],
     "thumbnail": "assets/images/script-studio.svg",
     "authors": [
@@ -1592,6 +1701,75 @@
       "experimental"
     ],
     "validationEvidence": [],
+    "references": []
+  },
+  {
+    "id": "adc-sampling-quantization",
+    "title": {
+      "en": "ADC: Sampling and quantization",
+      "pt-BR": "ADC: Amostragem e quantização",
+      "es": "ADC: Muestreo y cuantización"
+    },
+    "description": {
+      "en": "Explore uniform sampling, aliasing, anti-aliasing filtering, mid-tread/mid-rise quantization, binary coding, and FFT spectrum.",
+      "pt-BR": "Explore amostragem uniforme, aliasing, filtro anti-aliasing, quantização mid-tread/mid-rise, código binário e espectro FFT.",
+      "es": "Explora muestreo uniforme, aliasing, filtro anti-aliasing, cuantización mid-tread/mid-rise, código binario y espectro FFT."
+    },
+    "category": "signal-processing",
+    "keywords": {
+      "en": [
+        "ADC",
+        "sampling",
+        "quantization",
+        "Nyquist",
+        "aliasing",
+        "SQNR",
+        "FFT"
+      ],
+      "pt-BR": [
+        "ADC",
+        "amostragem",
+        "quantização",
+        "Nyquist",
+        "aliasing",
+        "SQNR",
+        "FFT"
+      ],
+      "es": [
+        "ADC",
+        "muestreo",
+        "cuantización",
+        "Nyquist",
+        "aliasing",
+        "SQNR",
+        "FFT"
+      ]
+    },
+    "path": "simulators/signal-processing/adc-sampling-quantization/index.html",
+    "thumbnail": "assets/images/adc-sampling-quantization.svg",
+    "authors": [
+      "Carlos Henrique Barriquello"
+    ],
+    "contributors": [],
+    "version": "1.0.0",
+    "created": "2026-12-03",
+    "updated": "2026-12-03",
+    "difficulty": "beginner",
+    "languages": [
+      "pt-BR",
+      "en",
+      "es"
+    ],
+    "status": "available",
+    "validation": [
+      "analytically-verified"
+    ],
+    "validationEvidence": [
+      {
+        "level": "analytically-verified",
+        "path": "docs/validation/adc-sampling-quantization.md"
+      }
+    ],
     "references": []
   }
 ]

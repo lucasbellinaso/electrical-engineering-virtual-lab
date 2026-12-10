@@ -1,4 +1,4 @@
-// Testes de fn-stats.js e fn-special.js (estatística e probabilidade do Script Studio) e de randperm (fn-env.js).
+// Testes de fn-stats.js e fn-special.js (estatística e probabilidade do EEVL Scripts) e de randperm (fn-env.js).
 // Referências numéricas: tests/fixtures/script-stats-python.json (NumPy/SciPy, scripts/reference/gen_script_stats.py);
 // o método de quantile é o do MATLAB/Octave (NumPy method='hazen'). Os demais casos são analíticos ou de borda.
 import test from 'node:test';

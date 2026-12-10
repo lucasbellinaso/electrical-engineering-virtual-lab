@@ -5,16 +5,18 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; style-src 'self'; img-src 'self' data:">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="robots" content="noindex">
-<title>EEVL Circuit Editor (experimental)</title>
+<title>EEVL Spice (experimental)</title>
 <link rel="icon" href="../../logoEEVL.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../../assets/css/main.css">
-<link rel="stylesheet" href="../../assets/css/bottom-tabs.css?v=1.1.136">
-<link rel="stylesheet" href="circuit-editor.css?v=1.1.136">
+<link rel="stylesheet" href="../../assets/css/bottom-tabs.css?v=1.1.183">
+<link rel="stylesheet" href="../../assets/css/editor-shell.css?v=1.1.183">
+<link rel="stylesheet" href="../../assets/css/drawing-properties.css?v=1.1.183">
+<link rel="stylesheet" href="../../assets/css/canvas-workspace.css?v=1.1.183">
 </head>
 <body class="ce">
 <a class="skip" href="#canvas" data-m="skip">Ir para o editor</a>
 <header class="ce-top">
-  <div class="ce-brand"><img src="../../logoEEVL.svg" alt="" width="28" height="28"><span><strong>EEVL</strong> <span data-m="brand">Editor de circuitos</span></span> <span class="ce-badge" data-m="experimental">Experimental</span></div>
+  <div class="ce-brand"><img src="../../logoEEVL.svg" alt="" width="28" height="28"><span><strong>EEVL</strong> <span data-m="brand">Spice</span></span> <span class="ce-badge" data-m="experimental">Experimental</span></div>
   <div class="ce-prefs" id="ce-prefs">
     <label><span data-m="language">Idioma</span> <select id="language"><option value="pt-BR">PT-BR</option><option value="en">EN</option><option value="es">ES</option></select></label>
     <label><span data-m="theme">Tema</span> <select id="theme"><option value="auto" data-m="themeAuto">Automático</option><option value="light" data-m="themeLight">Claro</option><option value="dark" data-m="themeDark">Escuro</option></select></label>
@@ -63,18 +65,9 @@
       <button type="button" class="ce-btn ce-icon-btn" id="tool-wire" aria-pressed="false" data-m="toolWire" data-m-tip="toolWireTip" data-icon="wire"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="tool-erase" aria-pressed="false" data-m="toolErase" data-m-tip="toolEraseTip" data-icon="eraser"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="tool-text" aria-pressed="false" data-m="toolText" data-m-tip="toolTextTip" data-icon="text"></button>
+      <button type="button" class="ce-btn ce-icon-btn" id="tool-drawing" aria-pressed="false" data-m="toolDrawing" data-icon="pen"></button>
       <span class="ce-sep" aria-hidden="true"></span>
-      <button type="button" class="ce-btn ce-icon-btn" id="act-undo" data-m="undo" data-m-tip="undoTip" data-icon="undo"></button>
-      <button type="button" class="ce-btn ce-icon-btn" id="act-redo" data-m="redo" data-m-tip="redoTip" data-icon="redo"></button>
-      <span class="ce-sep" aria-hidden="true"></span>
-      <button type="button" class="ce-btn ce-icon-btn" id="act-rotate" data-m="rotate" data-m-tip="rotateTip" data-icon="rotate-arrows"></button>
-      <button type="button" class="ce-btn ce-icon-btn" id="act-mirror" data-m="mirror" data-m-tip="mirrorTip" data-icon="mirror"></button>
-      <button type="button" class="ce-btn ce-icon-btn" id="act-flip-v" data-m="flipV" data-m-tip="flipVTip" data-icon="flip-vertical"></button>
-      <button type="button" class="ce-btn ce-icon-btn" id="act-delete" data-m="delete" data-m-tip="deleteTip" data-icon="clear"></button>
-      <span class="ce-sep" aria-hidden="true"></span>
-      <button type="button" class="ce-btn ce-icon-btn" id="act-zoom-out" data-m="zoomOut" data-m-tip="zoomOutTip" data-icon="zoom-out"></button>
-      <button type="button" class="ce-btn ce-icon-btn" id="act-zoom-in" data-m="zoomIn" data-m-tip="zoomInTip" data-icon="zoom-in"></button>
-      <button type="button" class="ce-btn ce-icon-btn" id="act-fit" data-m="fit" data-m-tip="fitTip" data-icon="fit"></button>
+      <span id="canvas-actions"></span>
       <span class="ce-sep" aria-hidden="true"></span>
       <button type="button" class="ce-btn ce-icon-btn" id="sim-config" data-m="simConfig" aria-haspopup="dialog" aria-controls="sim-dialog" data-m-tip="simConfigTip" data-icon="sim-tran"></button>
       <button type="button" class="ce-btn ce-icon-btn ce-run" id="run-op" data-m="simPlay" data-m-tip="simPlayTip" data-icon="play"></button>
@@ -83,11 +76,12 @@
       <button type="button" class="ce-btn ce-icon-btn" id="act-open-file" data-m="fileOpen" data-m-tip="fileOpenTip" data-icon="file-open"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="act-save-file" data-m="fileSave" data-m-tip="fileSaveTip" data-icon="save"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="act-export-svg" data-m="fileExport" data-m-tip="fileExportTip" data-icon="image"></button>
-      <input type="file" id="file-input" accept=".cir,.sp,.spice,.net,.txt,text/plain" hidden>
+      <input type="file" id="file-input" accept=".cir,.sp,.spice,.net,.txt,.asc,text/plain" hidden>
       <span class="ce-sep" aria-hidden="true"></span>
       <select id="example-select" class="ce-example-select" data-m-title="examplesTip" aria-label="Exemplos"></select>
       <button type="button" class="ce-btn ce-icon-btn" id="act-example" data-m="example" data-m-tip="exampleTip" data-icon="example"></button>
     </div>
+    <div id="doc-tabs"></div>
     <div id="canvas" class="ce-canvas"></div>
     <div class="ce-nudge" id="nudge" role="group" data-m-aria="nudgeGroup" hidden>
       <button type="button" class="ce-btn ce-icon-btn" id="nudge-up" data-m="nudge_up" data-m-tip="nudgeTip" data-icon="chevron-up"></button>
@@ -144,6 +138,7 @@
   <div class="ce-win-head"><h2 id="sim-win-title" data-m="simConfigTitle">Configurar simulação</h2>
     <button type="button" class="ce-btn ce-icon-btn ce-win-x" id="sim-close" data-m="inspector.close" data-m-tip="inspector.close" data-icon="dismiss"></button></div>
   <div class="ce-win-body ce-sim">
+          <p class="ce-hint" data-m="spice.unitsHint"></p>
           <div class="ce-sim-field"><label for="sim-type" data-m="simType">Tipo de simulação</label>
             <select id="sim-type"><option value="op" data-m="simOp">Ponto de operação</option><option value="ac" data-m="simAc">Resposta em frequência (AC)</option><option value="dc" data-m="simDc">Varredura DC</option><option value="tran" data-m="simTran" selected>Transitório</option></select></div>
           <fieldset class="ce-sim-group" id="sim-dc" hidden><legend data-m="simDcSettings">Varredura DC</legend>
@@ -166,7 +161,7 @@
             <div class="ce-sim-field"><label for="sim-ac-fstop" data-m="sim_ac_fstop">fstop</label><input id="sim-ac-fstop" type="text" inputmode="text" autocomplete="off" spellcheck="false" aria-describedby="sim-ac-fstop-err"><p class="ce-sim-err" id="sim-ac-fstop-err" hidden></p></div>
           </fieldset>
   </div>
-  <div class="ce-win-foot"><button type="button" class="ce-btn ce-primary" id="sim-go" data-m="simPlay">Simular</button> <button type="button" class="ce-btn" id="sim-done" data-m="inspector.close">Fechar</button></div>
+  <div class="ce-win-foot"><button type="button" class="ce-btn" id="sim-done" data-m="inspector.close">Fechar</button></div>
 </dialog>
 <nav class="ce-nav ui-tabbar" role="tablist" data-m-aria="navLabel" aria-label="Painéis do editor">
   <button type="button" role="tab" id="tab-canvas" class="ce-tab ui-tab" data-target="canvas" aria-selected="true" aria-controls="canvas"><span data-m="navCanvas">Esquema</span></button>
@@ -175,6 +170,6 @@
   <button type="button" role="tab" id="tab-op" class="ce-tab ui-tab" data-target="op" aria-selected="false" aria-controls="panel-op" tabindex="-1" data-m-title="operatingPoint"><span data-m="navOp">Ponto op.</span></button>
 </nav>
 <footer class="ce-foot"><span data-m="footer">Infraestrutura experimental do editor visual genérico. Sem validação externa; ver docs/VISUAL-EDITOR.md.</span></footer>
-<script type="module" src="app.js?v=1.1.136"></script>
+<script type="module" src="app.js?v=1.1.183"></script>
 </body>
 </html>

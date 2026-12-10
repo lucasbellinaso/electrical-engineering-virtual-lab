@@ -6,7 +6,7 @@ import { translate } from '../assets/js/script/translate/translate.js';
 import * as runtime from '../assets/js/script/runtime/runtime.js';
 import * as support from '../assets/js/script/translate/support.js';
 import { takeOutput, takeWarnings } from '../assets/js/script/runtime/io.js';
-import { buildPlot } from '../experiments/script-studio/figures-plot.js';
+import { buildPlot } from '../experiments/scripts/figures-plot.js';
 
 const rt = Object.freeze({ ...runtime, ...support });
 

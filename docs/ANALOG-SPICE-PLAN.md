@@ -18,7 +18,7 @@ fora do fechamento elegível; a implementação do simulador completo segue prop
 4. Validar o motor isoladamente: divisores resistivos, RC/RL/RLC, fontes dependentes, diodos, BJT/MOSFET e amplificador por subcircuito conforme suporte comprovado. Comparar soluções analíticas e referências independentes, incluindo KCL, resíduos, convergência, estabilidade e falhas explícitas. Testar limites de recursos e cancelamento em Worker. Não alegar compatibilidade SPICE integral.
 5. Completar infraestrutura gráfica compartilhada: portas arbitrárias, símbolos analógicos, subcircuitos, junções, edição de fios, seleção, movimento, rotação, zoom/pan e undo/redo. Auditar primeiro os módulos MIT candidatos e os serviços já existentes. Não duplicar layout, roteamento ou renderização da PR #132. Separar netlist e layout; preservar conectividade em edições e testar no navegador.
    Proposta de arquitetura do editor genérico: [VISUAL-EDITOR.md](VISUAL-EDITOR.md) (não implementado).
-6. Integrar importação de modelos SPICE ao serviço de arquivos/pastas utilizado pelo Script Studio, extraindo somente lacunas genéricas comprovadas. Catalogar .MODEL e .SUBCKT; resolver .INCLUDE e .LIB por caminhos relativos autorizados, detectar ciclos, ausências e ambiguidades, limitar tamanho/profundidade e rejeitar escapes da pasta. Preservar originais, permissões opcionais e fallback de importação convencional; nunca enviar arquivos pessoais ao GitHub. Testar .PARAM, .FUNC e fontes comportamentais conforme suporte real; informar extensões não suportadas. Gerar símbolo genérico a partir das portas de subcircuitos quando não houver símbolo específico. Respeitar licenças dos modelos de fabricantes.
+6. Integrar importação de modelos SPICE ao serviço de arquivos/pastas utilizado pelo EEVL Scripts, extraindo somente lacunas genéricas comprovadas. Catalogar .MODEL e .SUBCKT; resolver .INCLUDE e .LIB por caminhos relativos autorizados, detectar ciclos, ausências e ambiguidades, limitar tamanho/profundidade e rejeitar escapes da pasta. Preservar originais, permissões opcionais e fallback de importação convencional; nunca enviar arquivos pessoais ao GitHub. Testar .PARAM, .FUNC e fontes comportamentais conforme suporte real; informar extensões não suportadas. Gerar símbolo genérico a partir das portas de subcircuitos quando não houver símbolo específico. Respeitar licenças dos modelos de fabricantes.
 7. Entregar aplicativo experimental com editor, parâmetros, sondas, análises CC (ponto de operação e varredura), CA e transiente; reutilizar gráficos, arquivos, anotações, apresentador, idiomas e workers quando adequados. Validar fluxo completo, toque, teclado, pt-BR/en/es, execução offline e caminhos relativos. Atualizar catálogo, manifesto e VERSION quando houver recursos publicados.
 8. Evoluir a linguagem e representação interna com consumidores reais. Não impor MNA a diagramas causais: futuro motor de blocos pode ordenar dependências, compilar equações explícitas, tratar laços algébricos localmente e executar tarefas discretas no tempo virtual. Eletrônica de potência pode usar modelos médios ou híbridos com eventos de comutação; escolher método e tolerâncias pelo fenômeno, não presumir menor precisão universal. Compartilhar primitivas numéricas e contratos quando equivalentes, não forçar um motor universal.
 
@@ -74,6 +74,17 @@ no EEVL e no XyceNF 7.10.0. O relatório
 compara 1.001 instantes Xyce; similaridade definida por RMSE/RMS: 99,9999998%
 na entrada, 99,21% na última saída. AC GP, `IRB>0` e efeitos listados no relatório
 seguem não suportados; não há alegação de compatibilidade SPICE completa.
+
+Progresso em 10/12/2026 (dialetos): auditoria das expressões comportamentais dos blocos Math functions/Logic por
+dialeto e exportador puro `netlist-dialect.js` (ngspice com fonte B, LTspice, PSpice, Xyce), em
+[SPICE-DIALECTS.md](SPICE-DIALECTS.md). Primeira comparação externa com o ngspice-41, restrita ao ponto de operação
+desses blocos ([VALIDATION.md](VALIDATION.md#exportação-para-o-ngspice)); LTspice, PSpice e Xyce não foram executados.
+
+Progresso em 10/12/2026 (`LAPLACE`): fonte dinâmica `E … LAPLACE {v(a[,b])} = {H(s)}` realizada como rede linear de
+estados (capacitores e VCCS) em DC, AC e transitório, sem mudar os motores; blocos Integrator, Derivative (filtrado) e
+Transfer Function no editor; exportação para LTspice/PSpice (`LAPLACE` nativo, não verificado) e ngspice/Xyce
+(realização linear). Validação analítica, de convergência e contra o ngspice-41 (realizações físicas, XSPICE `s_xfer` e
+a netlist exportada) em [validation/laplace-source.md](validation/laplace-source.md).
 
 Atualização em 05/12/2026: além do OPAMPAL, foram comparados os decks MCNC BJT
 latch (subcircuitos hierárquicos) e RCA; consulte

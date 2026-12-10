@@ -1,4 +1,4 @@
-# EEVL Script Studio · fase 0 · resultados
+# EEVL Scripts · fase 0 · resultados
 
 Página: `experiments/script-studio-poc/index.html` (abrir por HTTP: `npm start`, depois
 `http://localhost:8000/experiments/script-studio-poc/`, ou pelo GitHub Pages). O botão

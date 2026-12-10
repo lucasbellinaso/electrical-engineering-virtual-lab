@@ -45,6 +45,8 @@ class Scope {
     this.declared = new Set();
     this.assignedHere = new Set();
     this.captures = new Set();
+    this.persist = new Set(); // nomes `persistent` (só em função)
+    this.fn = null;
     this.known = null; // só no script
   }
 
@@ -242,6 +244,18 @@ export function resolve(ast, { knownVariables = [], externalFunctionNames = new 
         return;
       }
       case 'Decl': {
+        if (s.persistent) {
+          for (const d of s.declarators) {
+            if (scope.kind !== 'function') { err('persistentOutsideFunction', { name: d.name }, d); continue; }
+            if (d.init) expr(d.init, scope, ctx);
+            const again = scope.persist.has(d.name);
+            if (!again && (scope.vars.has(d.name) || scope.assignedHere.has(d.name) || scope.fn.outputs.some((o) => o.name === d.name))) { err('persistentConflict', { name: d.name }, d); continue; }
+            protectedVariable(d.name, d);
+            scope.vars.add(d.name);
+            scope.persist.add(d.name);
+          }
+          return;
+        }
         for (const d of s.declarators) {
           if (d.init) expr(d.init, scope, ctx);
           if (scope.assignedHere.has(d.name)) err('declAfterUse', { name: d.name }, d);
@@ -315,6 +329,7 @@ export function resolve(ast, { knownVariables = [], externalFunctionNames = new 
 
   function func(fn) {
     const scope = new Scope('function');
+    scope.fn = fn;
     const ctx = { ends: [], inCall: null };
     const seen = new Set();
     for (const p of fn.params) {
@@ -338,7 +353,7 @@ export function resolve(ast, { knownVariables = [], externalFunctionNames = new 
       if (byMangled.has(m) && byMangled.get(m) !== name) err('nameCollision', { a: byMangled.get(m), b: name }, fn);
       byMangled.set(m, name);
     }
-    info.funcInfo.set(fn, { vars: [...all] });
+    info.funcInfo.set(fn, { vars: [...all], persist: [...scope.persist] });
   }
 
   // ---- programa -------------------------------------------------------------------------------------

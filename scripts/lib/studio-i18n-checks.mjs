@@ -1,4 +1,4 @@
-// Verificação do idioma do conteúdo do Script Studio em Chrome real (Chrome DevTools Protocol), usada por
+// Verificação do idioma do conteúdo do EEVL Scripts em Chrome real (Chrome DevTools Protocol), usada por
 // scripts/check-script-studio-browser.mjs (--only-i18n): em en e es, a mensagem de um erro de execução (Run e Fast Run) e o
 // texto de `help sin` na Command Window saem no idioma da página, com o aviso de tradução automática; em pt-BR, sem aviso.
 // Ferramenta de desenvolvimento; não faz parte de `npm test`.
@@ -40,7 +40,7 @@ export async function runI18nChecks({ cdp, events, base, theme = 'light' }) {
 
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','pt-BR');localStorage.setItem('eevl-theme','${theme}');window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI+' '+(e.sample||''));});` });
   events.length = 0;
-  await cdp('Page.navigate', { url: `${base}/experiments/script-studio/index.html` });
+  await cdp('Page.navigate', { url: `${base}/experiments/scripts/index.html` });
   const mounted = await waitFor(`document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content'))`, 20000);
   if (!mounted) { record('o editor monta', false, 'não montou'); return results; }
   await setDoc('x = [1 2 3];\ny = x(7);\n');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { baseName, keepExtension, insertionSlot, targetIndex, autoScrollStep, scrollToReveal, pastThreshold } from '../experiments/script-studio/tabs-core.js';
+import { baseName, keepExtension, insertionSlot, targetIndex, autoScrollStep, scrollToReveal, pastThreshold } from '../experiments/scripts/tabs-core.js';
 
 test('extensão oculta: só abas cujo nome sem extensão colide com outra mantêm a extensão', () => {
   assert.equal(baseName('filtro.evls'), 'filtro');

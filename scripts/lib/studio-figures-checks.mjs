@@ -1,5 +1,5 @@
-// Verificações do painel Figuras do Script Studio em Chrome real (Chrome DevTools Protocol), usadas por
-// scripts/check-script-studio-browser.mjs. Abre experiments/script-studio/index.html (CSP por <meta>), roda scripts pelos botões
+// Verificações do painel Figuras do EEVL Scripts em Chrome real (Chrome DevTools Protocol), usadas por
+// scripts/check-script-studio-browser.mjs. Abre experiments/scripts/index.html (CSP por <meta>), roda scripts pelos botões
 // Run e Fast Run e confere o SVG do Plotly, a CSP, a exportação PNG, o datatip por hover e por clique e o zoom.
 // Ferramenta de desenvolvimento; não faz parte de `npm test`.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -54,7 +54,7 @@ export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang =
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eevl-language','${lang}');localStorage.setItem('eevl-theme','${theme}');window.__controlledAtStart=!!navigator.serviceWorker.controller;window.__csp=[];document.addEventListener('securitypolicyviolation',function(e){window.__csp.push(e.effectiveDirective+' '+e.blockedURI+' '+(e.sample||''));});` });
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
   events.length = 0;
-  await cdp('Page.navigate', { url: `${base}/experiments/script-studio/index.html` });
+  await cdp('Page.navigate', { url: `${base}/experiments/scripts/index.html` });
   const mounted = await waitFor(`window.__controlledAtStart && document.body.dataset.ready === '1' && !!(${SH} && ${SH}.querySelector('.cm-content')) && !!document.getElementById('panel-figures')`, 20000);
   record('página com editor e painel Figuras montados', !!mounted);
   if (!mounted) return results;
@@ -385,7 +385,7 @@ export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang =
     if ((await popup.pev('window.__figwin.snapshot().pins')) !== 0) return 'janela: remover datatips não limpou';
     const png = await popup.pev("window.__figwin.exportPng().then((u) => u.slice(0, 22))");
     if (png !== 'data:image/png;base64,') return `PNG da janela: ${png}`;
-    // atualização: o Studio roda outro script e a janela acompanha
+    // atualização: o EEVL Scripts roda outro script e a janela acompanha
     await setDoc("t = 0:0.1:1;\nplot(t, t.^2, 'g');\ntitle('Atualizada'); xlabel('t'); ylabel('y');\n");
     await runWith('run');
     const upd = await popup.pwait("Array.from(document.querySelectorAll('.infolayer .annotation-text')).some((n) => n.textContent === 'Atualizada')", 15000);
@@ -394,7 +394,7 @@ export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang =
     return upd && sp === 1 && sn.gridOverride === null ? true : `sem atualização: ${JSON.stringify(sn)} subplots=${sp}`;
   });
 
-  await test('Nova janela: tema do Studio chega à janela; fechar a janela não quebra o Studio', async () => {
+  await test('Nova janela: tema do EEVL Scripts chega à janela; fechar a janela não quebra o EEVL Scripts', async () => {
     if (!popup) return 'sem janela';
     await ev("document.documentElement.dataset.theme = 'dark'; true");
     const dark = await popup.pwait("document.documentElement.dataset.theme === 'dark'", 8000);

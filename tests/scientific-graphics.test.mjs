@@ -38,3 +38,10 @@ test('figure text transport distinguishes mixed, literal and explicit math',asyn
  assert.deepEqual(decodeFigureText(figureText('$5','none')),{mode:'plain',value:'$5'});
  assert.deepEqual(decodeFigureText(figureText('x_1','latex')),{mode:'latex',value:'x_1'});
 });
+
+test("Interpreter 'latex' accepts $...$ delimiters (MATLAB style) and bare math", () => {
+ assert.deepEqual(splitMathText('$t\;(\\mathrm{ms})$','latex'),[{kind:'latex',value:'t\;(\\mathrm{ms})'}]);
+ assert.deepEqual(splitMathText('v $v_C$ (V)','latex').map(p=>p.kind),['plain','latex','plain']);
+ assert.deepEqual(splitMathText('x_1^2','latex'),[{kind:'latex',value:'x_1^2'}]);
+ assert.equal(mathTextLatex('$v_C$','latex'),'{v_C}');
+});

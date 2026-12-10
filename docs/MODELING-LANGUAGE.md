@@ -8,14 +8,14 @@ Substitui a versão preliminar da PR #27, escrita antes dos itens abaixo.
 
 | Parte | Estado |
 |---|---|
-| Script Studio (lexer/parser/AST, tradutor, Worker, depuração) | Implementado, experimental: [gramática](SCRIPT-GRAMMAR.md), [contrato](SCRIPT-STUDIO.md), [execução](SCRIPT-EXECUTION.md), [estado](SCRIPT-STUDIO-STATUS.md). Subconjunto próprio; não é MATLAB/Octave completo. |
+| EEVL Scripts (lexer/parser/AST, tradutor, Worker, depuração) | Implementado, experimental: [gramática](SCRIPT-GRAMMAR.md), [contrato](SCRIPT-STUDIO.md), [execução](SCRIPT-EXECUTION.md), [estado](SCRIPT-STUDIO-STATUS.md). Subconjunto próprio; não é MATLAB/Octave completo. |
 | Editor visual genérico e editor SPICE | Documento versionado (`FORMAT_VERSION = 4`), comandos e vista SVG: [VISUAL-EDITOR.md](VISUAL-EDITOR.md). O motor SPICE nativo é limitado: [ANALOG-SPICE-PLAN.md](ANALOG-SPICE-PLAN.md), [LINEAR-SPICE.md](LINEAR-SPICE.md), [NONLINEAR-DC.md](NONLINEAR-DC.md). |
 | Simulador rápido (`eevl-fastsim-model`) e front-end textual `model … end` | **Proposto na [PR #190](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/190)** (branch `feat/fast-sim`; `docs/FAST-SIM.md` e `docs/FAST-SIM-TEXT.md` ainda não estão em `main`). Até a integração, não é recurso publicado. |
 | Linguagem geral de modelos (`equations`, `der`, `next`, `every`, DAE acausal), `netlist2ss`, `lsim` sobre netlists | Não implementado; ver seção 4. |
 
 ## 2. O que a PR #190 já atende desta proposta
 
-O front-end textual da PR #190 compila para o JSON do simulador rápido e adapta esta proposta ao que o Script Studio implementa. O motor
+O front-end textual da PR #190 compila para o JSON do simulador rápido e adapta esta proposta ao que o EEVL Scripts implementa. O motor
 é de redes lineares por partes e blocos causais, não um solver acausal geral.
 
 | Conceito desta proposta | Na PR #190 (`FAST-SIM-TEXT`) |
@@ -24,7 +24,7 @@ O front-end textual da PR #190 compila para o JSON do simulador rápido e adapta
 | Portas físicas locais e de sinal | seção `ports` com `electrical`, `mechanical`, `thermal`, `input`, `output` (`=rede` opcional) |
 | Redes `0` / `gnd` como referência | `0`, `gnd`, `GND` ou texto entre aspas |
 | Hierarquia por instâncias de netlist | submodelos `sub.<chave>` (um nível; biblioteca da raiz) |
-| Parâmetros com padrão, unidade e descrição | `parameters` com `% [unidade] descrição`; parâmetro como expressão do Script Studio |
+| Parâmetros com padrão, unidade e descrição | `parameters` com `% [unidade] descrição`; parâmetro como expressão do EEVL Scripts |
 | Scripts iniciais e de análise | `init`, `functions`, `post` (texto do Studio; só checados pelo parser, nunca `eval`) |
 | Estados | `states` = valores iniciais do vetor `S` dos blocos `script` |
 | Topologia separada de geometria; ida e volta | seção `layout` (`ID at (x, y) rot r mirror`); política de mesclagem com o diagrama |
