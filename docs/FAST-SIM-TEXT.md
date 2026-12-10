@@ -1,6 +1,6 @@
 # Linguagem textual do simulador rápido (front-end `model … end`)
 
-Estado: **experimental, implementado** em `assets/js/fastsim/text-model.js` (branch `feat/fast-sim`). É um **front-end textual** do formato
+Estado: **experimental, implementado na `main`** em `assets/js/fastsim/text-model.js` (PR #190). É um **front-end textual** do formato
 `eevl-fastsim-model` ([FAST-SIM.md](FAST-SIM.md) seção 3): o texto compila para o mesmo JSON (forma `netlist`, seção 9) e um impressor faz o
 caminho inverso. **O motor não muda**: tudo que o texto expressa já existia no JSON. Parte da proposta preliminar da PR #27
 (`docs/MODELING-LANGUAGE.md` e `docs/NETLIST-GENERALIZADA.md` do ramo `docs/eevl-language-design`) e a adapta ao que o EEVL Scripts implementa
