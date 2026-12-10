@@ -471,7 +471,7 @@ formatam dados do solver; não calculam nem validam o circuito.
 
 ## Editor visual genérico: assets/js/editor/ (experimental)
 
-> **Infraestrutura experimental, sem consumidor em aplicativo ainda.** Modelo de documento e pilha de comandos, puros (sem DOM), em JavaScript ESM (sem TypeScript: sem ferramenta de tipos no repositório; contratos em JSDoc). Não há vista, pacote analógico nem solver. Arquitetura: [VISUAL-EDITOR.md](VISUAL-EDITOR.md).
+> **Estado em 10/12/2026:** infraestrutura experimental com consumidor na página `experiments/circuit-editor/` (fora do catálogo). O modelo de documento, a pilha de comandos, os pacotes analógico e Fast Sim, a vista SVG, a sincronização com netlist e o solver para o subconjunto implementado estão descritos abaixo. Continua experimental; não oferece compatibilidade SPICE integral. Arquitetura e lacunas: [VISUAL-EDITOR.md](VISUAL-EDITOR.md).
 
 `document.js`
 - `createRegistry(packages?)` → `{register(pkg), getType(nome), hasType, getPackage(id), hasPackage, packageIds, typeNames}`. `validateDomainPackage(pkg)` e `validateTypeDescriptor(tipo, dominio, d)` validam o contrato. Pacote: `{id, types:{tipo:{prefix, label?, interface?, ports:[{id, kind:'electrical'|'signal-in'|'signal-out', domain, side?, offset?{x,y}, label?}], params?:{nome:{type:'number'|'integer'|'string'|'boolean'|'enum', unit?, default, min?, max?, options?}}}}, connectionRules?(a,b)→{ok,reason?}, serialize?, parse?}`. Nomes de tipo são únicos no registry. `interface:true` permite o tipo em documento de outro domínio.
@@ -509,7 +509,7 @@ formatam dados do solver; não calculam nem validam o circuito.
 
 ## Pacote de domínio analógico (experimental): assets/js/editor/domains/analog.js
 
-Experimental, **sem consumidor no aplicativo** (apenas a página experimental do editor) e sem dependência do núcleo do editor; segue o contrato `DomainPackage` de
+Experimental; consumido pela página `experiments/circuit-editor/`, ainda não integrado a um aplicativo do catálogo. O pacote analógico segue o contrato `DomainPackage` de
 [VISUAL-EDITOR.md](VISUAL-EDITOR.md) (seção 3). Sem DOM, sem `eval`.
 
 - `ANALOG_DESCRIPTORS` (congelado), `getDescriptor(id)`, `simulatableTypes()`, `visualOnlyTypes()`. Cada tipo:
@@ -574,7 +574,7 @@ Política em [VISUAL-EDITOR.md §4](VISUAL-EDITOR.md#4-sincronização-netlistdi
 
 Política, lista de tipos e limitações em [VISUAL-EDITOR.md, «Blocos Math functions e Logic»](VISUAL-EDITOR.md#blocos-math-functions-e-logic-eevl-spice). Sem DOM, sem `eval`/`Function`.
 
-- **Tipos** (ids estáveis, `BLOCK_TYPES`): `math_gain math_sum math_product math_divide math_min math_max math_function math_limiter math_table`, `logic_comparator logic_and logic_nand logic_or logic_nor logic_xor logic_xnor logic_not` e `behavioral_source` (fonte genérica, fora da paleta). Registrados no pacote `analog` (`blockDescriptorSpecs()`), com `category` (`math`|`logic`), `netlist:{kind:'card', letter:'E', block:true}`, `symbol:{renderer:'block', shape}` e `solver.analyses = ['dc','tran']`.
+- **Tipos** (ids estáveis, `BLOCK_TYPES`): `math_gain math_sum math_product math_divide math_min math_max math_function math_limiter math_table`, `logic_comparator logic_and logic_nand logic_or logic_nor logic_xor logic_xnor logic_not` e `behavioral_source` (fonte genérica, fora da paleta). Registrados no pacote `analog` (`blockDescriptorSpecs()`), com `category` (`math`|`logic`), `netlist:{kind:'card', letter:'E', block:true}`, `symbol:{renderer:'block', shape}` e `solver.analyses = ['dc','ac','tran']`.
 - **Cartão:** `blockCard(tipo, nome, nós, params)` → `E<nome> <out> 0 VALUE={…}` (genérica: `E<nome> <out> <ref> VALUE={…}`), com a expressão de `blockExpression(tipo, params, nósDeEntrada)` = `compileBlock` de `assets/js/circuits/block-expressions.js`. `netlistLines`/`buildNetlist` usam as portas dinâmicas.
 - **Layout:** `blockLayoutLine(c, schema)` → `* @block <id> <tipo> k=v…` (sem os parâmetros só de desenho, como `symbolStyle`, que vão em `* @params`); `parseBlockLayout(args, schemaOf)` → `{id,type,params}|{error}`; `blockLocalBox(tipo, params)` → caixa local do símbolo (a do `blockSymbol`), usada no posicionamento automático.
 - **Reconhecimento:** `matchBehavioralCard(linha)` → `{name,plus,minus,expression}|null` (só `E … VALUE={…}`); `matchBlockExpression(tipo, params, expr)` → `{inputs, spelling}` ou `{reason}` (o cartão precisa ser exatamente a expressão compilada; espaços e maiúsculas à parte); `genericFromExpression(expr)` → `{inputs:[nó], spelling:[texto], params:{inputs, expr}}`; `behavioralSignature(cartão)` (renomeação no diff-apply). Diagnósticos do importador: `block-mismatch` (aviso; importado como `behavioral_source`), `orphan-layout`, `unsupported-behavioral-current` (erro, `G … VALUE`).
