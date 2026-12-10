@@ -11,6 +11,15 @@ test('transient form: total time with SPICE suffixes, automatic step = total/500
   assert.ok(sameSettings(full.value, {tstep: 10e-6, tstop: 5e-3, tstart: 1e-3, tmax: 20e-6, uic: true}), JSON.stringify(full.value));
   assert.match(analysisLines({tran: full.value})[0], /^\.tran 10u 5m 1m 20u uic$/i);
 });
+
+test('simulation form uses engineering case while generated cards retain SPICE units',()=>{
+  const ac=parseSettings('ac',{sweep:'dec',points:'20',fstart:'1m',fstop:'1M'});
+  assert.equal(ac.ok,true);assert.equal(ac.value.fstart,1e-3);assert.equal(ac.value.fstop,1e6);
+  assert.equal(settingsToForm('ac',ac.value).fstop,'1M');
+  assert.match(analysisLines({ac:ac.value})[0],/1meg/i);
+  const tran=parseSettings('tran',{tstop:'10m',tstep:'10u',tstart:'0',tmax:'0'});
+  assert.equal(settingsToForm('tran',tran.value).tstep,'10μ');
+});
 test('transient form: errors are per field', () => {
   assert.deepEqual(parseSettings('tran', {tstop: 'abc'}).errors, {tstop: 'number'});
   assert.deepEqual(parseSettings('tran', {tstop: '0'}).errors, {tstop: 'positive'});
@@ -47,4 +56,14 @@ test('form <-> stored card round trip and defaults', () => {
   }
   assert.deepEqual([...SIM_TYPES], ['op', 'dc', 'ac', 'tran']);
   assert.deepEqual(parseSettings('op', {}), {ok: true, value: true});
+});
+
+
+test('simulation fields accept their units and reject incompatible units', () => {
+  const ac = parseSettings('ac', {sweep:'dec', points:'20', fstart:'1 kHz', fstop:'1 MHz'});
+  assert.equal(ac.value.fstart, 1000);
+  assert.equal(ac.value.fstop, 1e6);
+  const tran = parseSettings('tran', {tstop:'0.1 s', tstep:'10 us'});
+  assert.ok(sameSettings(tran.value, {tstop:0.1, tstep:1e-5}));
+  assert.equal(parseSettings('tran', {tstop:'1 MHz'}).errors.tstop, 'number');
 });

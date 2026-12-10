@@ -297,7 +297,11 @@ O seletor **Exemplos…** da barra de ferramentas (oculto em telas estreitas, on
 
 ## Barra de edição compartilhada
 
-EEVL Spice e Fast Sim compartilham os controles de edição e seus atalhos. Desfazer e refazer ficam no menu de opções em todas as larguras. Os controles de giro e espelhamento na barra aparecem durante o posicionamento de um componente; as ações para objetos selecionados permanecem no menu de contexto. A lixeira não aparece na barra. No computador, o menu de contexto da área vazia reúne afastar, aproximar e ajustar à janela; no celular, o zoom usa a pinça e o ajuste à janela permanece no menu de contexto.
+EEVL Spice e Fast Sim compartilham os controles de edição e seus atalhos. Desfazer e refazer ficam no menu de opções em todas as larguras. Os controles de giro e espelhamento na barra aparecem durante o posicionamento de um componente; as ações para objetos selecionados permanecem no menu de contexto. A lixeira não aparece na barra. No computador, o menu de contexto da área vazia reúne afastar, aproximar e ajustar à janela; no celular, o zoom usa a pinça e ajustar à janela também tem um botão na barra.
+
+No computador, o resumo junto ao botão de simulação mostra o tempo final em transitório, as frequências inicial e final em AC ou o parâmetro/fonte e os limites da varredura DC. O Spice inclui a unidade da fonte quando é conhecida; o FastSim não atribui unidades aos parâmetros genéricos. Número e unidade ficam separados, com o prefixo junto da unidade (por exemplo, `10 ms` e `1 MHz`). No modo contínuo, o resumo do tempo indica duração ilimitada. O texto é atualizado ao editar as configurações e não ocupa espaço na barra do celular.
+
+Nos campos numéricos do Spice, `M` significa mega, `m` significa mili e `u` significa micro, apresentado como `μ`. A netlist mantém a convenção SPICE: `Meg`/`meg` significa mega e tanto `M` quanto `m` significam mili. Ao salvar valores numéricos da interface na netlist, o serializador usa `meg` para mega e `m` para mili; netlists abertas continuam interpretadas conforme SPICE.
 
 O Canvas informa quais ações estão disponíveis. Girar e espelhar atuam sobre componentes selecionados ou sobre o componente em processo de inserção. Excluir também atua sobre fios selecionados. O histórico é atualizado após concluir uma operação composta, como colar ou conectar uma porta a um fio. As regras de conexão continuam no adaptador de cada domínio.
 

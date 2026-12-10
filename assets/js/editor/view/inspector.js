@@ -1,7 +1,7 @@
 // Parameter inspector generated from a type's parameter schema (domain-agnostic).
 // number/integer fields parse through `numbers.parse` (domain formatter, e.g. SPICE suffixes) when provided;
 // enum -> <select>; boolean -> checkbox; string -> text. Apply commits all changed fields in ONE undoable transaction.
-import {EditorError, checkParamValue, checkLabelName, displayOf, LABEL_POSITIONS, linkedGroup} from '../document.js?v=1.1.178';
+import {EditorError, checkParamValue, checkLabelName, displayOf, LABEL_POSITIONS, linkedGroup} from '../document.js?v=1.1.183';
 
 const h = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -20,7 +20,7 @@ export function parseField(schema, raw, numbers) {
       const text = String(raw).trim();
       if (text === '') return {ok: false, key: 'inspector.required'};
       let v;
-      try { v = numbers?.parse ? numbers.parse(text) : Number(text); } catch { return {ok: false, key: 'inspector.invalidNumber'}; }
+      try { v = numbers?.parse ? numbers.parse(text, schema.unit) : Number(text); } catch { return {ok: false, key: 'inspector.invalidNumber'}; }
       if (typeof v !== 'number' || !Number.isFinite(v)) return {ok: false, key: 'inspector.invalidNumber'};
       if (schema.type === 'integer' && !Number.isInteger(v)) return {ok: false, key: 'inspector.notInteger'};
       if (schema.min !== undefined && v < schema.min) return {ok: false, key: 'inspector.belowMin', params: {min: fmt(numbers, schema.min, schema.unit)}};
@@ -28,6 +28,10 @@ export function parseField(schema, raw, numbers) {
       return {ok: true, value: v};
     }
     case 'boolean': return {ok: true, value: raw === true || raw === 'true'};
+    case 'string': {
+      try { return {ok: true, value: numbers?.parseExpression ? numbers.parseExpression(String(raw), schema) : String(raw)}; }
+      catch { return {ok: false, key: 'inspector.invalidNumber'}; }
+    }
     default: return {ok: true, value: String(raw)};
   }
 }
@@ -77,6 +81,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     const x = h('button', {type: 'button', class: 'eev-inspector-x', 'aria-label': t('inspector.close'), title: t('inspector.close'), text: '×'});
     x.addEventListener('click', () => closeInspector());
     form.append(h('div', {class: 'eev-inspector-head'}, h('h2', {class: 'eev-inspector-title', text: (d.netLabel || d.annotation) ? typeLabel : `${comp.id} · ${typeLabel}`}), x));
+    if (numbers?.hintKey && !d.drawing && !d.annotation) form.append(h('p', {class:'ce-hint eev-number-hint', text:t(numbers.hintKey)}));
     if (!d.netLabel && !d.annotation) {
       const nid = `eev-name-${comp.id}`, errId = nid + '-err';
       const input = h('input', {id: nid, type: 'text', autocomplete: 'off', spellcheck: 'false', value: comp.id, 'aria-describedby': errId});

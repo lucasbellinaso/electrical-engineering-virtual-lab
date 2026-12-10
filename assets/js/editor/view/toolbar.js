@@ -1,10 +1,10 @@
 // Shared editing controls for visual editor workspaces. The placeholder is replaced
 // with direct toolbar children so existing responsive controls keep working.
-import {strokeIcon} from '../../ui/icons.js?v=1.1.178';
-import {CANVAS_EDIT_ACTIONS} from './context-menu-model.js?v=1.1.178';
+import {strokeIcon} from '../../ui/icons.js?v=1.1.183';
+import {CANVAS_EDIT_ACTIONS} from './context-menu-model.js?v=1.1.183';
 import {ANNOTATION_LABELS} from '../../annotations/messages.js?v=1.1.87';
-import {DRAWING_KINDS} from '../drawing.js?v=1.1.178';
-import {mountDrawingProperties} from './drawing-properties.js?v=1.1.178';
+import {DRAWING_KINDS} from '../drawing.js?v=1.1.183';
+import {mountDrawingProperties} from './drawing-properties.js?v=1.1.183';
 
 const GROUPS = [
   ['undo', 'redo'],

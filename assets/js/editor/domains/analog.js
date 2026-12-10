@@ -6,10 +6,10 @@ import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {BJT_MODELS, BJT_GP_PARAMETERS} from '../../circuits/bjt-model.js';
 import {evalWaveform} from '../../circuits/linear-transient.js';
-import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.178';
-import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1.178';
-import {blockDescriptorSpecs, blockCard, blockExtraLines} from './analog-blocks.js?v=1.1.178';
-import {sequentialDescriptorSpecs, sequentialLines} from './analog-sequential.js?v=1.1.178';
+import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1.1.183';
+import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1.183';
+import {blockDescriptorSpecs, blockCard, blockExtraLines} from './analog-blocks.js?v=1.1.183';
+import {sequentialDescriptorSpecs, sequentialLines} from './analog-sequential.js?v=1.1.183';
 
 export const ANALOG_DOMAIN_ID='analog';
 /** Grade de simbolos do spice-ts (px). Todos os pinos dos simbolos caem em multiplos de SNAP_GRID. */
@@ -29,6 +29,15 @@ export function parseSpiceNumber(text){
   const v=parseNumber(text);
   if(!Number.isFinite(v))throw new RangeError('Nonfinite number');
   return v;
+}
+/** UI engineering notation: M is mega, m is milli, and u/μ/µ are micro.
+ * SPICE files continue to use parseSpiceNumber, where M means milli. */
+export function parseEngineeringNumber(text){
+  if(typeof text!=='string')return parseSpiceNumber(text);
+  const normalized=text.trim().replace(/[μµ]/g,'u')
+    .replace(/^([+-]?\d+)M(?=\d)/,'$1meg')
+    .replace(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))M(?![eE][gG])(?=$|[^\d])/,'$1meg');
+  return parseSpiceNumber(normalized);
 }
 const SCALES=[[1e12,'t'],[1e9,'g'],[1e6,'meg'],[1e3,'k'],[1,''],[1e-3,'m'],[1e-6,'u'],[1e-9,'n'],[1e-12,'p'],[1e-15,'f']];
 /** Erro relativo maximo aceito entre v e parseSpiceNumber(formatSpiceNumber(v)): o analisador do solver usa pow10 e nao e exato (ex.: 0.3 -> 0.30000000000000004). */
@@ -119,6 +128,8 @@ export function formatSpiceNumber(v){
   if(!close(parseNumber(text),v))throw new RangeError('Cannot represent number');
   return text;
 }
+/** UI only; SPICE serialization must keep its own unambiguous suffixes. */
+export function formatEngineeringNumber(v){return formatSpiceNumber(v).replace(/meg$/,'M').replace(/u$/,'μ');}
 
 /* ---------------- geometria: rotacao/espelho em grade ---------------- */
 const COS={0:1,90:0,180:-1,270:0},SIN={0:0,90:1,180:0,270:-1};

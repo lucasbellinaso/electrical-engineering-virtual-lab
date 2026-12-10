@@ -22,8 +22,8 @@
 // `X` (simulated as written, never dropped) with a `block-mismatch` warning.
 import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
 import {VS_MIN, VS_MAX} from '../../circuits/block-expressions.js';
-import {blockCard} from './analog-blocks.js?v=1.1.178';
-import {sequentialSymbol, sequentialGeometry, Q_BAR, SEQ_CENTER, SEQ_WIDTH} from '../block-symbols.js?v=1.1.178';
+import {blockCard} from './analog-blocks.js?v=1.1.183';
+import {sequentialSymbol, sequentialGeometry, Q_BAR, SEQ_CENTER, SEQ_WIDTH} from '../block-symbols.js?v=1.1.183';
 
 export const LATCH_TYPE = 'logic_latch';
 export const FLIPFLOP_TYPE = 'logic_flipflop';

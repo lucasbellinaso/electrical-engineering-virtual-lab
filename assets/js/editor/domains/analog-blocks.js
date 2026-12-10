@@ -36,7 +36,7 @@ import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer
 import {compileBlock, MATH_FUNCTIONS, VS_MIN, VS_MAX} from '../../circuits/block-expressions.js';
 import {parseBehavioralExpression, renameVoltageNodes, voltageReferences} from '../../circuits/behavioral-expression.js';
 import {parseLaplaceTransform, parseLaplaceRational, parseLaplaceCard, splitLaplaceCard, firstOrderInitialState} from '../../circuits/laplace-source.js';
-import {blockInputPins, blockReferencePin, blockSymbol, BLOCK_OUTPUT, BLOCK_SYMBOL_STYLES, BLOCK_WIDTH, SUM_CIRCLE_MAX_INPUTS} from '../block-symbols.js?v=1.1.178';
+import {blockInputPins, blockReferencePin, blockSymbol, BLOCK_OUTPUT, BLOCK_SYMBOL_STYLES, BLOCK_WIDTH, SUM_CIRCLE_MAX_INPUTS} from '../block-symbols.js?v=1.1.183';
 
 export const BLOCK_CATEGORIES = Object.freeze(['math', 'logic']);
 export const BEHAVIORAL_SOURCE_TYPE = 'behavioral_source';
