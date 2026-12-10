@@ -1098,14 +1098,6 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     if (t.output) { rec.nodes = [...rec.nodes, h.nodes[0]]; rec.spelling = [...rec.spelling, (h.spelling ?? h.nodes)[0]]; }
     byId.delete(lc(h.id)); h.dead = true;
   }
-  // A named meter's signal (voltmeter name / signs, ammeter arrow / named hall) is a node driven by its E / H card; in the diagram it is the meter's
-  // name, not a net label, so another card on that node cannot be drawn connected to it: warn instead of dropping the connection silently.
-  for (const rec of recs.filter((r) => !r.dead && (r.type === 'voltmeter' || r.type === 'ammeter') && typeof r.params?.name === 'string' && r.params.name)) {
-    if (!(rec.type === 'voltmeter' ? voltmeterTraits(rec.params).named : ammeterTraits(rec.params).named)) continue;
-    const sig = lc(rec.params.name), outPort = rec.type === 'ammeter' && ammeterTraits(rec.params).output ? rec.nodes.at(-1) : null;
-    const users = recs.filter((r) => r !== rec && !r.dead && r.nodes?.some((n) => n === sig)).map((r) => r.id);
-    if (users.length && outPort !== sig) D(rec.kindLine ?? rec.line, 'warning', 'bad-layout', `@kind ${rec.id}: the signal "${rec.params.name}" is used by ${users.join(', ')}; the diagram draws no connection to a meter's name, so ${users.length > 1 ? 'they lose' : 'it loses'} that connection.`);
-  }
   // F/H: the controlling source must be a plain 0 V source (DC 0) of this netlist used by that one F/H only; it becomes the sensing branch (pins c+ c-)
   // of the symbol and leaves the diagram. Anything else cannot be drawn with the editor symbol and is reported instead of guessed.
   for (const rec of recs.filter((r) => (r.type === 'cccs' || r.type === 'ccvs') && !r.dead)) {   // dead: an ammeter's H<id>_o card, taken above
@@ -1522,6 +1514,9 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   }
   const spelling = new Map();
   for (const r of live) r.nodes.forEach((n, i) => { if (!spelling.has(n)) spelling.set(n, r.spelling[i]); });
+  // named meters (voltmeter name / signs, ammeter arrow / named hall): lower-case signal -> the meter's spelling; ids of those meters
+  const namedSignal = new Map(), namedMeterIds = new Set();
+  for (const r of live) if (typeof r.params?.name === 'string' && r.params.name && ((r.type === 'voltmeter' && voltmeterTraits(r.params).named) || (r.type === 'ammeter' && ammeterTraits(r.params).named))) { namedSignal.set(lc(r.params.name), r.params.name); namedMeterIds.add(r.id); }
   for (const [g, ports] of [...groups].sort((a, b) => (a[0] === '0' ? -1 : b[0] === '0' ? 1 : 0))) {
     const byRoot = new Map();
     for (const p of ports) { if (!byRoot.has(p.root)) byRoot.set(p.root, []); byRoot.get(p.root).push(p); }
@@ -1553,7 +1548,8 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       continue;
     }
     const cls = [...byRoot.values()];
-    const labelName = spelling.get(g) ?? g;
+    const meterName = namedSignal.get(lc(g));   // the node of a named meter: an automatic net label of the meter's name
+    const labelName = meterName ?? spelling.get(g) ?? g;
     let addedLabel = false;
     // the label's pin may not coincide with another port (coincident ports join nets); strict (keepNodeNames): the other leads are
     // also tried when the pin's own lead is crowded, and without a clean spot nothing is added and false is returned
@@ -1582,6 +1578,13 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       addWire(W, {componentId: pin.c.id, portId: pin.portId}, {componentId: lc0.id, portId: 'p'}); rebuilt.wiresAdded++;
       return true;
     };
+    if (meterName) {
+      // the named meter is itself the label of its node (a named voltmeter / the arrow has no pin there; a named Hall's pin may stand alone):
+      // each cluster of consumers that has neither a label nor the meter's pin reaches it through a label with the meter's name
+      const isMeter = (p) => p.kind === 'card' && namedMeterIds.has(p.c.id);
+      for (const list of cls) if (!list.some((p) => p.kind === 'label' || isMeter(p))) { const pin = [...list].sort((x, y) => Number(x.wired) - Number(y.wired))[0]; if (!labelAt(pin, true)) labelAt(pin); }
+      continue;
+    }
     const root = cls.reduce((a, b) => (b.length > a.length ? b : a), cls[0]);
     const tree = [root], rest = cls.filter((x) => x !== root);
     let treeLabelled = root.some((p) => p.kind === 'label');

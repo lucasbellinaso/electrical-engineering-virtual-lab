@@ -200,8 +200,9 @@ test('SPICE text: `* @kind <id> ammeter` with the non-default options; text -> d
   assert.equal(bad.state.components.find((c) => c.id === 'VAM1').params.output, false);
   assert.ok(bad.diagnostics.some((d) => d.severity === 'error' && /HVAM1_o/.test(d.message)), 'the left-over H card cannot sense a meter: reported');
   assert.ok(parseNetlistText(base('', ' style=arrow')).diagnostics.some((d) => d.severity === 'warning' && /name/.test(d.message)));
-  // a named meter's node used by another card cannot be drawn: warning (not a silent loss)
-  assert.ok(parseNetlistText(base(H('iL') + 'R3 iL 0 1k\n', ' style=arrow name=iL')).diagnostics.some((d) => d.severity === 'warning' && /R3/.test(d.message)));
+  // a named meter is an automatic net label: another card on its node is drawn with a label of the meter's name (tests/meter-labels.test.mjs)
+  const lab = parseNetlistText(base(H('iL') + 'R3 iL 0 1k\n', ' style=arrow name=iL'));
+  assert.deepEqual(lab.diagnostics, []); assert.deepEqual(lab.state.components.filter((c) => c.type === 'netlabel').map((c) => c.params.name), ['iL']);
   // no old ports: plus / minus are gone
   assert.deepEqual(createRegistry([analogDomain]).getType('ammeter').ports.map((q) => q.id), ['p', 'n']);
 });

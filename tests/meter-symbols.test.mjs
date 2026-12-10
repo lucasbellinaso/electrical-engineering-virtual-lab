@@ -131,7 +131,7 @@ test('names: identifier rules, required in the named styles, unique among the me
   const reg = createRegistry([analogDomain]), d = reg.getType('voltmeter');
   assert.equal(d.params.name.unique, true);
   assert.deepEqual(d.params.name.when, {symbolStyle: ['name', 'signs']});
-  // the netlist refuses two meters with one signal, or a signal that is already a net label
+  // the netlist refuses two meters with one signal (a net label with the name is a connection: tests/meter-labels.test.mjs)
   const doc = createDocument({domain: 'analog', registry: reg}), st = createCommandStack(doc);
   const v1 = st.addComponent({type: 'vgnd', position: {x: 0, y: 0}});
   const a = st.addComponent({type: 'voltmeter', position: {x: 100, y: 0}, params: {symbolStyle: 'name', name: 'vx'}});

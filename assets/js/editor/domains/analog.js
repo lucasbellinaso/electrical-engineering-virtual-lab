@@ -917,27 +917,33 @@ function buildDocumentNetlist(doc,title,opts={}){
   const label=new Map(),reserved=new Set();
   const order=new Map(comps.map((c,i)=>[c.id,i]));
   for(const c of comps)if(BY_ID.get(c.type)?.netlist?.kind==='label'&&typeof c.params?.name==='string')reserved.add(c.params.name.toLowerCase()); // floating labels too: auto names never collide
-  // signals of named meters (voltmeter name / signs, ammeter arrow / named hall): their name is a node of the netlist (the E / H card of the meter drives it), so it must be
-  // unique among the signals and must not be a net label name; automatic node names never take it
-  const signalNames=new Map();
+  // Named meters (voltmeter name / signs, ammeter arrow / named hall) act as automatic net labels: their signal name is a node of the netlist
+  // (the E / H card of the meter drives it) and every net label with that name (without case, as the labels) is that node, so another component
+  // is drawn connected to the signal through a label of the meter's name; a named Hall's `out` net is that node too. Collisions are errors:
+  // two meters with one name, a name equal to a component id, the signal's net with a label of another name, on ground, or on the meter's own
+  // measured pins. Automatic node names never take a signal name.
+  const signalNames=new Map(),meterNet=new Map();
+  const ids=new Map(comps.map(c=>[c.id.toLowerCase(),c.id]));
+  const ERR=(c,m)=>new NetlistError('duplicate-signal',`Componente ${c.id}: ${m}`,c.id);
   for(const c of comps){
     if(!((c.type==='voltmeter'&&voltmeterTraits(c.params).named)||(c.type==='ammeter'&&ammeterTraits(c.params).named))||typeof c.params.name!=='string'||!c.params.name)continue;
-    const k=c.params.name.toLowerCase();
-    if(signalNames.has(k))throw new NetlistError('duplicate-signal',`Componente ${c.id}: o sinal "${c.params.name}" ja e o nome do medidor ${signalNames.get(k)}; cada sinal precisa de um nome proprio.`,c.id);
-    if(reserved.has(k))throw new NetlistError('duplicate-signal',`Componente ${c.id}: o sinal "${c.params.name}" tem o nome de um rotulo de rede; escolha outro nome.`,c.id);
+    const name=c.params.name,k=name.toLowerCase();
+    if(signalNames.has(k))throw ERR(c,`o sinal "${name}" ja e o nome do medidor ${signalNames.get(k)}; cada sinal precisa de um nome proprio.`);
+    if(ids.has(k))throw ERR(c,`o sinal "${name}" tem o nome do componente ${ids.get(k)}; escolha outro nome.`);
     signalNames.set(k,c.id);
+    const own=c.type==='ammeter'?netIndex.get(c.id+'\u0000out'):undefined;
+    const reach=new Set(nets.filter(n=>n.labels?.some(l=>l.name.toLowerCase()===k)));
+    if(own)reach.add(own);
+    for(const n of reach){
+      const other=(n.labels??[]).find(l=>l.name.toLowerCase()!==k);
+      if(other)throw ERR(c,`o sinal "${name}" do medidor esta numa rede com o rotulo "${other.name}"; use o mesmo nome ou retire o rotulo.`);
+      if(groundNets.has(n))throw ERR(c,`o sinal "${name}" do medidor esta ligado a terra.`);
+      if(n.ports.some(p=>p.componentId===c.id&&p.portId!=='out'))throw ERR(c,`o sinal "${name}" do medidor esta ligado aos proprios terminais de medicao.`);
+      if(meterNet.has(n))throw ERR(c,`o sinal "${name}" do medidor esta na mesma rede do sinal do medidor ${meterNet.get(n).id}.`);
+      meterNet.set(n,c);
+    }
   }
   for(const k of signalNames.keys())reserved.add(k);
-  // a named Hall ammeter has a signal pin AND a name: the net of its pin is that signal node (it takes the meter's name)
-  const meterNet=new Map();
-  for(const c of comps){
-    if(c.type!=='ammeter'||ammeterTraits(c.params).style!=='hall'||!ammeterTraits(c.params).named)continue;
-    const n=netIndex.get(c.id+'\u0000out');
-    if(!n)continue;
-    if(n.labels?.length)diagnostics.push({code:'label-conflict',net:n.id,labels:[...new Set(n.labels.map(l=>l.name)),c.params.name],used:c.params.name});
-    if(meterNet.has(n))throw new NetlistError('duplicate-signal',`Componente ${c.id}: a saida do medidor esta ligada a saida do medidor ${meterNet.get(n).id}; cada sinal precisa de um no proprio.`,c.id);
-    meterNet.set(n,c);
-  }
   for(const n of nets){
     if(meterNet.has(n)){label.set(n,meterNet.get(n).params.name);continue;}
     if(!n.labels?.length)continue;

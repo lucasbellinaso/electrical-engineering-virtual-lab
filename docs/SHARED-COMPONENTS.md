@@ -398,7 +398,8 @@ e `fastsim-view.js` foram removidas). Testes: `tests/meter-symbols.test.mjs`.
 - **EEVL Spice:** cartão `R<id> p n 1t` (`p 0` se em relação à terra). Com saída
   (`circle`+`output`, `amplifier`) ou nome (`name`, `signs`) sai também
   `E<id>_o <sinal> 0 <p> <n|0> 1` (VCVS ideal de ganho 1); para os tipos com nome, o nó do
-  sinal é o próprio nome (deve diferir dos rótulos de rede e dos outros sinais). As figuras
+  sinal é o próprio nome e o medidor age como um **rótulo de rede automático** (ver
+  "Medidores com nome no Spice" na seção do amperímetro). As figuras
   identificam a série de um voltímetro com nome pelo nome. O layout guarda sempre
   `* @kind <id> voltmeter [style=..] [grounded=0] [output=1] [name=..] [sh=.. sg=..]`, omitindo
   os padrões (circle, em relação à terra, sem saída). O designador é `RVM…`.
@@ -465,9 +466,21 @@ corrente que **entra em `p` e sai por `n`**.
   [output=1] [name=..]`, omitindo os padrões; ao ler o texto, o cartão `H<id>_o` volta para
   dentro do medidor **antes** de as fontes F/H absorverem seus ramos de controle. Cartão
   `H<id>_o` ausente ou diferente: aviso `bad-layout` e o medidor vira um círculo sem saída.
-  Limitação (também do voltímetro com nome): no diagrama do Spice o nome não é um rótulo de
-  rede, então outro cartão no nó do nome não pode ser desenhado ligado a ele; a importação
-  avisa em vez de perder a ligação em silêncio.
+- **Medidores com nome no Spice** (voltímetro `name`/`signs`, amperímetro `arrow` e `hall`
+  com nome) agem como **rótulos de rede automáticos**, como no Fast Sim: um rótulo (`netlabel`)
+  com o mesmo nome liga outro componente ao nó do sinal, e na netlist o nó é o próprio nome
+  (`buildDocumentNetlist` em `assets/js/editor/domains/analog.js`). Como os rótulos do Spice,
+  o nome é comparado **sem distinguir maiúsculas** (`VB` liga ao sinal `vb`; o nó leva a grafia
+  do medidor). No `hall` com nome, a rede do pino `out` também é o sinal. Ao gerar o diagrama a
+  partir do texto (`parseNetlistText` em `analog-sync.js`), cada grupo de pinos de outros
+  cartões no nó do nome recebe um rótulo com o nome (o medidor é o próprio rótulo; não se
+  desenha fio até ele), e a ida e volta diagrama → texto → diagrama é idempotente e sem avisos
+  (`tests/meter-labels.test.mjs`, com OP, AC e transiente de consumidores ligados pelo nome).
+  Colisões são erro `duplicate-signal` claro: dois medidores com o mesmo nome; nome igual ao id
+  de um componente; rótulo de outro nome na rede do sinal (inclusive a rede do `out` do Hall);
+  rede do sinal ligada à terra ou aos terminais de medição do próprio medidor; duas redes de
+  sinal de medidores fundidas. O nó do sinal continua sendo uma fonte ideal (não o use como
+  alimentação).
 - **Saída identificável:** `currentMeterOutputs(netlist)` e `currentMeterOf(nó, netlist)` em
   `assets/js/circuits/meter-signals.js` dizem se um nó é a saída de um amperímetro e qual
   `VAM…` a produz (só a forma exata `H<id>_o <nó> 0 <id> 1` conta). A detecção automática nas
