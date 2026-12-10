@@ -1,18 +1,18 @@
 # Roadmap do EEVL
 
-Planejamento incremental; estado revisto em 07/12/2026. Para contratos implementados consulte
+Planejamento incremental; estado revisto em 10/12/2026. Para contratos implementados consulte
 [ARCHITECTURE.md](ARCHITECTURE.md) e [docs/API.md](docs/API.md). Propostas não são
 funcionalidades prontas. Não criar módulos vazios nem implementar infraestrutura sem
 consumidor ou testes. A [PR #27](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/27)
-atualiza a proposta de linguagem em [docs/MODELING-LANGUAGE.md](docs/MODELING-LANGUAGE.md) e
-[docs/NETLIST-GENERALIZADA.md](docs/NETLIST-GENERALIZADA.md); ainda é proposta, em revisão, e
-[docs/LANGUAGE.md](docs/LANGUAGE.md) aponta para ela.
+foi integrada em 10/12/2026 como atualização documental de [docs/MODELING-LANGUAGE.md](docs/MODELING-LANGUAGE.md) e
+[docs/NETLIST-GENERALIZADA.md](docs/NETLIST-GENERALIZADA.md). A linguagem geral de modelos continua sendo proposta e não está
+implementada; [docs/LANGUAGE.md](docs/LANGUAGE.md) explica esse limite.
 
 ## Estado verificado
 
 | Área | Disponível ou parcial | Pendente |
 |---|---|---|
-| Aplicativos e PWA | 18 aplicativos; cache sob demanda e botão offline por aplicativo | Validar caminhos dinâmicos e limites de armazenamento por aplicativo |
+| Aplicativos e PWA | 24 aplicativos; cache sob demanda e botão offline por aplicativo | Validar caminhos dinâmicos e limites de armazenamento por aplicativo |
 | Matemática | Matrizes, complexos, FFT/Bluestein, filtros, interpolação 1D/2D, quantização, solvers, ODE45 (Dormand–Prince 5(4)), ODE23 (Bogacki–Shampine 3(2)), otimização BFGS e ajuste de curvas; veja a API | Detecção/localização de eventos e integração híbrida; outras funções conforme casos concretos |
 | Cálculo em segundo plano | Piloto de fila/cancelamento/prazo compartilhado em RC/RL/RLC; Workers específicos em outros apps | Adoção incremental e pool somente com cargas independentes comprovadas |
 | Arquivos | JSON e recuperação local na busca de mínimo e no fotovoltaico; o fotovoltaico tem Novo e recentes; o EEVL Scripts experimental tem abas, sessão IndexedDB, abrir/salvar arquivos e pasta para leitura/gravação de dados | Adoção de projetos e pastas em outros aplicativos, formatos/migrações compartilhados e ZIP/múltiplos arquivos conforme necessidade |
@@ -360,7 +360,9 @@ geração de modelos reduzidos, comparação entre modelos e automação reprodu
 - Modelos reduzidos de perdas gerados a partir de caracterização SPICE podem extrapolar mal;
   o Fast Sim deve detectar ou sinalizar uso fora da faixa validada e preservar a referência
   ao modelo/dados usados na extração.
-- A proposta atualizada da PR #27 deve ser revista contra a PR #190 (front-end textual) antes
-  de incorporar. Nada disso autoriza executar código arbitrário do usuário.
+- A proposta de modelagem em [docs/MODELING-LANGUAGE.md](docs/MODELING-LANGUAGE.md) e
+  [docs/NETLIST-GENERALIZADA.md](docs/NETLIST-GENERALIZADA.md) deve permanecer alinhada ao front-end textual
+  experimental do Fast Sim, integrado pela PR #190. A linguagem acausal geral segue futura. Nada disso autoriza
+  executar código arbitrário do usuário.
 
 Continuidade dos medidores, fontes controladas por sinal e demais etapas: [docs/METERS-CONTROLLED-SOURCES-HANDOFF.md](docs/METERS-CONTROLLED-SOURCES-HANDOFF.md).

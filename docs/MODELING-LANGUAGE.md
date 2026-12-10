@@ -10,15 +10,15 @@ Substitui a versão preliminar da PR #27, escrita antes dos itens abaixo.
 |---|---|
 | EEVL Scripts (lexer/parser/AST, tradutor, Worker, depuração) | Implementado, experimental: [gramática](SCRIPT-GRAMMAR.md), [contrato](SCRIPT-STUDIO.md), [execução](SCRIPT-EXECUTION.md), [estado](SCRIPT-STUDIO-STATUS.md). Subconjunto próprio; não é MATLAB/Octave completo. |
 | Editor visual genérico e editor SPICE | Documento versionado (`FORMAT_VERSION = 4`), comandos e vista SVG: [VISUAL-EDITOR.md](VISUAL-EDITOR.md). O motor SPICE nativo é limitado: [ANALOG-SPICE-PLAN.md](ANALOG-SPICE-PLAN.md), [LINEAR-SPICE.md](LINEAR-SPICE.md), [NONLINEAR-DC.md](NONLINEAR-DC.md). |
-| Simulador rápido (`eevl-fastsim-model`) e front-end textual `model … end` | **Proposto na [PR #190](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/190)** (branch `feat/fast-sim`; `docs/FAST-SIM.md` e `docs/FAST-SIM-TEXT.md` ainda não estão em `main`). Até a integração, não é recurso publicado. |
+| Simulador rápido (`eevl-fastsim-model`) e front-end textual `model … end` | Implementados experimentalmente na `main` e integrados pela [PR #190](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/190); consulte [FAST-SIM](FAST-SIM.md) e [FAST-SIM-TEXT](FAST-SIM-TEXT.md). Não constituem uma linguagem geral acausal nem um produto estável. |
 | Linguagem geral de modelos (`equations`, `der`, `next`, `every`, DAE acausal), `netlist2ss`, `lsim` sobre netlists | Não implementado; ver seção 4. |
 
-## 2. O que a PR #190 já atende desta proposta
+## 2. O que a implementação atual do Fast Sim atende desta proposta
 
-O front-end textual da PR #190 compila para o JSON do simulador rápido e adapta esta proposta ao que o EEVL Scripts implementa. O motor
+O front-end textual integrado pela PR #190 compila para o JSON do simulador rápido e adapta esta proposta ao que o EEVL Scripts implementa. O motor
 é de redes lineares por partes e blocos causais, não um solver acausal geral.
 
-| Conceito desta proposta | Na PR #190 (`FAST-SIM-TEXT`) |
+| Conceito desta proposta | Implementação experimental atual (`FAST-SIM-TEXT`) |
 |---|---|
 | Tipo de modelo, instâncias, topologia | `model Nome(portas, par=val) … end`; `netlist` com `R1 = resistor(p=a, n=b, R=1e3)` (posicional aceito) |
 | Portas físicas locais e de sinal | seção `ports` com `electrical`, `mechanical`, `thermal`, `input`, `output` (`=rede` opcional) |
@@ -105,7 +105,7 @@ Não se promete compatibilidade MATLAB/Octave total nem DAE universal; cada recu
 
 ### Construções e nomes da linguagem
 
-Mapeamento das construções propostas. "PR #190" indica o front-end textual proposto na [PR #190](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/190).
+Mapeamento das construções propostas. As referências à PR #190 identificam a origem da implementação experimental do Fast Sim, hoje integrada à `main`.
 
 | Nome / notação | Significado | Estado |
 |---|---|---|
@@ -203,7 +203,7 @@ de relógio e fase; relógios independentes e múltiplas taxas também devem ser
 
 ## Consolidação incremental com Fast Sim (06/12/2026)
 
-Referência auditada: PR #190, commit `55204991145d8a455c47c31e2002a80ad9134980`. Esta seção distingue contrato proposto de implementação experimental; não certifica o solver.
+Referência auditada: implementação integrada pela PR #190, commit `55204991145d8a455c47c31e2002a80ad9134980`. Esta seção distingue contrato proposto de implementação experimental; não certifica o solver.
 
 - O formato textual `.evlm` é a interface de modelagem; `.evls` permanece para scripts. O JSON `eevl-fastsim-model` v1 é um formato específico do consumidor, não o formato universal.
 - Portas físicas acausais e sinais direcionais não são intercambiáveis. Domínios elétrico instantâneo, mecânico rotacional e térmico são experimentais no Fast Sim; elétrico fasorial permanece futuro. Sinais reais por padrão; bool, int e complex explícitos. O suporte a matrizes em parâmetros/scripts não implica portas matriciais generalizadas: forma e compatibilidade devem ser validadas explicitamente.
@@ -215,7 +215,7 @@ Referência auditada: PR #190, commit `55204991145d8a455c47c31e2002a80ad9134980`
 
 ### Fronteiras de infraestrutura (auditoria preliminar)
 
-| Módulo observado na PR #190 | Classificação e ação |
+| Módulo observado na implementação integrada pela PR #190 | Classificação e ação |
 |---|---|
 | `assets/js/editor/auto-layout.js`, documento, comandos, roteamento | Compartilhados corretamente; preservar independência dos domínios e testes de conectividade. |
 | `assets/js/core/matrix.js`, `control.js`, `eigen.js` | Reutilizados pelo motor; manter como núcleo matemático. |

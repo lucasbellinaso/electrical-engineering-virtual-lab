@@ -29,7 +29,7 @@ execute `node scripts/vendor-spice-schematic.mjs` (Node 22.18.0) e versione os m
 
 ## Aplicativos disponíveis
 
-O catálogo contém 18 aplicativos. Como idiomas, estado e caminhos mudam com o catálogo,
+O catálogo contém 24 aplicativos. Como idiomas, estado e caminhos mudam com o catálogo,
 consulte a lista vigente em [data/simulators.json](data/simulators.json). Nos seis
 aplicativos legados, o original preservado continua em português e a apresentação
 EN/ES é parcial. O template RC é um exemplo de contribuição, não um aplicativo listado.
@@ -66,6 +66,6 @@ Plotly 2.35.2 e KaTeX são distribuídos localmente; o EEVL Scripts experimental
 
 Um interpretador genérico MATLAB/Octave, um sistema de projetos compartilhado e um motor genérico de simulação permanecem planejados. O EEVL Scripts experimental oferece hoje uma linguagem matemática implementada, sem equivaler a esses ambientes. Consulte [ROADMAP.md](ROADMAP.md) e os documentos do EEVL Scripts para o estado de cada parte.
 
-> **EN:** Run `python -m http.server 8000` for local development and `npm.cmd test` with Node.js 22+. No package installation or production build is required. The 17 catalog apps use the languages declared in each record; the six legacy apps keep the original Portuguese application and offer a partial EN/ES presentation. See the linked architecture and validation documents before contributing.
+> **EN:** Run `python -m http.server 8000` for local development and `npm.cmd test` with Node.js 22+. No package installation or production build is required. The 24 catalog apps use the languages declared in each record; the six legacy apps keep the original Portuguese application and offer a partial EN/ES presentation. See the linked architecture and validation documents before contributing.
 >
-> **ES:** Para desarrollo local, ejecute `python -m http.server 8000`; las pruebas requieren Node.js 22+ (`npm.cmd test`). No hace falta instalar paquetes ni generar una compilación. El catálogo contiene 17 aplicaciones; cada registro indica sus idiomas. Seis aplicaciones heredadas conservan la aplicación original en portugués y ofrecen una presentación EN/ES parcial.
+> **ES:** Para desarrollo local, ejecute `python -m http.server 8000`; las pruebas requieren Node.js 22+ (`npm.cmd test`). No hace falta instalar paquetes ni generar una compilación. El catálogo contiene 24 aplicaciones; cada registro indica sus idiomas. Seis aplicaciones heredadas conservan la aplicación original en portugués y ofrecen una presentación EN/ES parcial.

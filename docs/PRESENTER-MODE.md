@@ -9,7 +9,7 @@ não extrapolar para Safari, leitor de tela ou caneta/toque físicos. O relato
 complementa os ensaios automatizados e atualiza as pendências históricas abaixo.
 Estado consolidado: [SCRIPT-STUDIO-STATUS.md](SCRIPT-STUDIO-STATUS.md).
 
-**Estado: implementação experimental no EEVL Scripts, com ensaios de aula e monitores físicos pendentes.** Este documento detalha o
+**Estado: implementação experimental no EEVL Scripts.** Em 03/12/2026, o autor relatou uso satisfatório no Edge e Firefox com dois monitores. Ainda faltam ensaios formais reproduzíveis em aula e documentação de versões e hardware. Este documento detalha o
 [roadmap](../ROADMAP.md#modo-apresentador-planejado). As regras de execução,
 segurança, caminhos e dependências continuam em [ARCHITECTURE.md](../ARCHITECTURE.md),
 [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md) e [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md).
@@ -141,8 +141,7 @@ Verificação: `node --test tests/presenter-*.test.mjs` e
 O checador abre e fecha seu próprio navegador e servidor de desenvolvimento.
 `PRESENTER_SHOTS=<pasta>` guarda capturas opcionais. Os testes específicos cobrem
 estado/limites, isolamento, reconexão, ferramentas, desfazer entre vistas,
-cursor/rolagem, temas/idiomas, zoom 2-D, câmera 3-D e CSP em Edge. Ensaios com dois
-monitores, caneta/toque reais, leitor de tela, Firefox e Safari continuam pendentes;
+cursor/rolagem, temas/idiomas, zoom 2-D, câmera 3-D e CSP em Edge. Ensaios automatizados em Firefox e Safari, caneta/toque reais e leitor de tela continuam pendentes. O relato manual do autor em Edge e Firefox com dois monitores (03/12/2026) não substitui cobertura automatizada ou um protocolo reproduzível;
 a preparação offline completa do EEVL Scripts continua nas pendências desse módulo.
 
 Em Edge 158.0.4370.45 foram aprovadas 29 verificações específicas da apresentação,
@@ -159,8 +158,7 @@ de hover do Bode (Run e Fast Run), reproduzidas também num checkout limpo da
 `main` em `bb23103`, sem esta implementação. As verificações da apresentação
 confirmam os metadados paramétricos no espelho por chamadas do Plotly.
 O posicionamento automático foi verificado com telas simuladas e testes de
-permissão negada, API ausente, coordenadas negativas e janela fechada. Falta
-conferir o movimento em dois monitores físicos. Referência da API:
+permissão negada, API ausente, coordenadas negativas e janela fechada. O posicionamento automático foi verificado com telas simuladas; o relato de uso em dois monitores não documenta hardware nem um ensaio reproduzível do posicionamento automático. Referência da API:
 [Window Management](https://developer.chrome.com/docs/capabilities/web-apis/window-management).
 
 ## Objetivo e escopo proposto

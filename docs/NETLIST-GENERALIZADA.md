@@ -2,15 +2,16 @@
 
 **Estado: proposta conceitual, alinhada ao que existe.** O formato de documento do editor (v4) e a netlist do simulador rápido já
 implementam parte do contrato; a sintaxe textual geral e a netlist física acausal continuam propostas. As convenções semânticas estão em
-[MODELING-LANGUAGE.md](MODELING-LANGUAGE.md). Itens marcados "PR #190" estão em [PR #190](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/190)
-(`docs/FAST-SIM.md`, `docs/FAST-SIM-TEXT.md`, branch `feat/fast-sim`) e não estão em `main`.
+[MODELING-LANGUAGE.md](MODELING-LANGUAGE.md). O motor e o front-end textual do Fast Sim foram integrados à `main` pela
+[PR #190](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/190) e permanecem experimentais;
+consulte [`docs/FAST-SIM.md`](FAST-SIM.md) e [`docs/FAST-SIM-TEXT.md`](FAST-SIM-TEXT.md). A linguagem acausal geral continua proposta.
 
 ## 1. O que existe
 
 - **Documento do editor** (`assets/js/editor/document.js`, `FORMAT_VERSION = 4`): grafo de componentes com portas tipadas, fios, comandos de
   mutação e geometria de roteamento opcional. Ver [VISUAL-EDITOR.md](VISUAL-EDITOR.md). O editor SPICE serializa para cartões de netlist
   (`.cir`) com comentários de layout; o motor nativo é limitado ([LINEAR-SPICE.md](LINEAR-SPICE.md)).
-- **Netlist do simulador rápido** (PR #190), `eevl-fastsim-model` versão 1, forma alternativa ao `diagram`:
+- **Netlist experimental do simulador rápido** (integrada pela PR #190), `eevl-fastsim-model` versão 1, forma alternativa ao `diagram`:
 
 ```js
 netlist: { components: [ { id: 'R1', type: 'resistor', params: { R: '1e3' }, ports: { p: 'n1', n: '0' } } ] }
@@ -26,7 +27,7 @@ netlist: { components: [ { id: 'R1', type: 'resistor', params: { R: '1e3' }, por
   - Submodelos: `submodels: { chave: modelo }`; instância `type: '<chave>'` ou `sub.<chave>`; portas ligadas pelo `name` dos componentes
     `port` do filho; achatamento com ids `pai/filho`.
   - **Layout separado da topologia**: no texto, seção `layout` (`ID at (x, y) rot r mirror`); no JSON, campo `layout` ignorado pelo motor.
-- **Forma textual** `model … end` (PR #190): sintaxe, mapeamento texto → JSON e política de ida e volta em `FAST-SIM-TEXT.md`.
+- **Forma textual** `model … end` (implementada no Fast Sim pela PR #190): sintaxe, mapeamento texto → JSON e política de ida e volta em `FAST-SIM-TEXT.md`.
 
 ## 2. Contrato proposto (mantido)
 

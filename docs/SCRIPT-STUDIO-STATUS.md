@@ -1,12 +1,12 @@
-# EEVL Scripts — estado do trabalho (01/12/2026)
+# EEVL Scripts — registro iniciado em 01/12/2026 (atualizações até 08/12/2026)
 
-Registro de passagem de trabalho, para qualquer agente (Claude, Codex) continuar sem o histórico das conversas. As regras
+Registro de passagem iniciado em 01/12/2026 e atualizado por seções datadas até 08/12/2026. Pendências e resultados em seções históricas descrevem aquela revisão, salvo atualização explícita posterior. Em 03/12, o autor relatou uso satisfatório do apresentador em Edge e Firefox com dois monitores; isso complementa, mas não substitui, ensaios formais reproduzíveis. As regras
 continuam em [AGENTS.md](../AGENTS.md), [SCRIPT-STUDIO.md](SCRIPT-STUDIO.md) (proposta e decisões),
 [SCRIPT-EXECUTION.md](SCRIPT-EXECUTION.md) (execução, interface, figuras, depuração, diagnósticos, arquivos) e
 [SCRIPT-RUNTIME.md](SCRIPT-RUNTIME.md) (funções). Este arquivo só resume onde paramos, as decisões do autor e como
 trabalhar no EEVL Scripts.
 
-**Baseline conferido:** `b96e73f` (PR #90, inclui `c2dm` e conversões compartilhadas). Página experimental disponível em:
+**Baseline histórico da abertura deste registro:** `b96e73f` (PR #90, inclui `c2dm` e conversões compartilhadas); não representa o estado atual da `main`. Página experimental disponível em:
 <https://lucasbellinaso.github.io/electrical-engineering-virtual-lab/experiments/scripts/> (ajuda em `help.html`).
 
 ## Nome do aplicativo (08/12/2026)
@@ -268,7 +268,7 @@ Validação local: Node 26.13.1, `npm test` com 5.267 aprovações, nenhuma falh
 já reproduzidas no baseline anterior à mudança. O ensaio de apresentação verifica
 sete abas, espelhamento da expansão/restauração, tamanho do gráfico ao trocar de
 aba, identidade do painel, zoom, datatip, anotações fixas e fechamento da última figura.
-Ensaio com dois monitores físicos continua pendente.
+Na revisão local registrada nesta seção, o ensaio com dois monitores físicos permanecia pendente; em 03/12/2026, o autor relatou uso satisfatório com dois monitores, sem registro de versões ou hardware.
 
 Na mesma versão local: borracha antes de Desfazer na Tela de anotações, com exclusão
 individual do objeto, sincronização e desfazer compartilhado; menu Apps ao lado de
