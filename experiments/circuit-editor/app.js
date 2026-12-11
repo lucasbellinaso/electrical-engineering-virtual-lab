@@ -4,6 +4,7 @@ import {createRegistry, createDocument, fromJSON} from '../../assets/js/editor/d
 import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.183';
 import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.183';
 import {METER_PALETTE_PREVIEW} from '../../assets/js/editor/meter-symbols.js?v=1.1.183';
+import {aliasMatches} from '../../assets/js/editor/palette-aliases.js?v=1.1.183';
 import {EXAMPLES} from './examples.js?v=1.1.183';
 import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.183';
 import {convertLtspiceAscToNetlist, decodeAscBytes, LtspiceAscError} from '../../assets/js/editor/domains/ltspice-asc.js?v=1.1.183';
@@ -133,7 +134,7 @@ function filterPalette() {
   const q = fold($('#palette-search').value.trim());
   let shown = 0;
   for (const b of document.querySelectorAll('.ce-pal')) {
-    const hit = !q || fold(b.textContent).includes(q) || fold(b.dataset.type).includes(q);
+    const hit = !q || fold(b.textContent).includes(q) || fold(b.dataset.type).includes(q) || aliasMatches(b.dataset.type, q, fold);
     b.hidden = !hit; if (hit) shown++;
   }
   for (const h of document.querySelectorAll('.ce-pal-group')) h.hidden = ![...document.querySelectorAll(`.ce-pal[data-group="${h.dataset.group}"]`)].some((b) => !b.hidden);

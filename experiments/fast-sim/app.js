@@ -17,6 +17,8 @@ import {initDockShell} from '../../assets/js/ui/editor-shell.js?v=1.1.183';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
 import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.183';
 import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.183';
+import {enhanceIntegerField} from '../../assets/js/ui/int-stepper.js?v=1.1.183';
+import {aliasMatches} from '../../assets/js/editor/palette-aliases.js?v=1.1.183';
 import {createFolderPanel} from '../../assets/js/ui/folder-panel.js?v=1.1.183';
 import {summarizeSignals, signalSeries} from '../../assets/js/fastsim/workspace-summary.js';
 import {createWorkspacePanel} from './workspace-panel.js?v=1.1.183';
@@ -139,7 +141,7 @@ function filterPalette() {
   let shown = 0;
   for (const sec of document.querySelectorAll('.fs-cat')) {
     let any = 0;
-    for (const b of sec.querySelectorAll('.ce-pal')) { const hit = !q || fold(b.textContent).includes(q) || fold(b.dataset.type).includes(q) || fold(tr('cat.' + sec.dataset.cat)).includes(q); b.hidden = !hit; if (hit) any++; }
+    for (const b of sec.querySelectorAll('.ce-pal')) { const hit = !q || fold(b.textContent).includes(q) || fold(b.dataset.type).includes(q) || aliasMatches(b.dataset.type, q, fold) || fold(tr('cat.' + sec.dataset.cat)).includes(q); b.hidden = !hit; if (hit) any++; }
     sec.hidden = !any; shown += any;
   }
   $('#palette-none').hidden = shown > 0;
@@ -231,6 +233,7 @@ function analysisFields(host) {
       const read = () => { an[kind][key] = type === 'num' || type === 'int' ? input.value.trim().replace(',', '.') : input.value.trim(); if (type === 'num' || type === 'int') { try { parseEngineeringQuantity(input.value, kind === 'ac' && ['fstart','fstop'].includes(key) ? 'Hz' : ''); input.removeAttribute('aria-invalid'); } catch { input.setAttribute('aria-invalid', 'true'); } } saveAn(); };
       input.addEventListener(type === 'pick' ? 'change' : 'input', read);
       field.append(el('label', {for: id}, tr(`${kind}.${key}`)), input, el('p', {class: 'ce-hint'}, tr(`${kind}.${key}Hint`))); grp.append(field);
+      if (type === 'int') { input.min = '1'; enhanceIntegerField(input, {minusLabel: tr('inspector.stepDown'), plusLabel: tr('inspector.stepUp')}); }
     }
     host.append(grp);
   }
@@ -272,6 +275,7 @@ function showSimFields() {
     });
     const field = el('div', {class: 'ce-sim-field'});
     field.append(el('label', {for: id}, tr('sim.' + f.key)), input, err);
+    if (f.int) { input.min = String(f.min); enhanceIntegerField(input, {minusLabel: tr('inspector.stepDown'), plusLabel: tr('inspector.stepUp')}); }
     if (f.advanced) { field.append(el('p', {class: 'ce-hint'}, tr('sim.' + f.key + 'Hint'))); advanced.append(field); } else host.append(field);
     if (f.key === 'dt') for (const k of SIM_FLAGS) {
       const cid = 'sim-' + k, box = el('input', {id: cid, type: 'checkbox', 'data-key': k, 'aria-describedby': cid + '-hint'});

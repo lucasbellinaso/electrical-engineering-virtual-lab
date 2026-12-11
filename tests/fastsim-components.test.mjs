@@ -220,3 +220,19 @@ test('autoDecimation: τmin por autovalores de A e decimação máxima com dt·N
     { tStop: 1e-3, dt: 1e-7, autoDecimation: true }));
   assert.equal(slow.stats.mechDecimation, 10000);
 });
+
+/* ---------------- resistência série (ESR / DCR): valor único, sem temperatura ---------------- */
+test('rser do indutor (DCR) e do capacitor (ESR): queda no regime permanente e padrão 0 sem efeito', async () => {
+  // 10 V -> indutor 1 mH com DCR 2 Ω -> 3 Ω ao terra: i = 10 / 5 = 2 A; sem rser o indutor é um curto: i = 10 / 3 A
+  const ind = (rser) => model([C('V', 'vdc', { p: 'a', n: '0' }, { V: 10 }), C('L1', 'inductor', { p: 'a', n: 'b' }, { L: 1e-3, ...(rser === undefined ? {} : { rser }) }),
+    C('AM', 'ammeter', { p: 'b', n: 'c', i: 'i' }), C('R', 'resistor', { p: 'c', n: '0' }, { R: 3 })], { tStop: 5e-3, dt: 1e-6 });
+  const withR = await run(ind(2)), without = await run(ind(0)), absent = await run(ind());
+  assert.ok(Math.abs(last(withR.signals.AM) - 10 / 5) < 1e-3, `i=${last(withR.signals.AM)}`);
+  assert.ok(Math.abs(last(without.signals.AM) - last(absent.signals.AM)) < 1e-12);
+  // capacitor with ESR charged through 1 Ω from a 10 V source in series with a 2 Ω ESR: step of the voltage across the pins at t = 0+ is 10 * 2/3 ... checked as the steady state (no current): v = 10
+  const cap = model([C('V', 'vdc', { p: 'a', n: '0' }, { V: 10 }), C('R', 'resistor', { p: 'a', n: 'b' }, { R: 1 }), C('C1', 'capacitor', { p: 'b', n: '0' }, { C: 1e-6, rser: 2 }),
+    C('P', 'voltmeter', { p: 'b', n: '0', v: 'vb' })], { tStop: 5e-5, dt: 1e-8 });
+  const rc = await run(cap);
+  assert.ok(Math.abs(rc.signals.P[0] - 10 * 2 / 3) < 0.2, `v(0+)=${rc.signals.P[0]}`);   // the ESR makes the pin voltage jump to the divider value at the first step
+  assert.ok(last(rc.signals.P) > 9.9);
+});

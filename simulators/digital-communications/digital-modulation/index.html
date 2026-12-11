@@ -85,7 +85,7 @@
 
         <div class="field-group">
           <label for="symbols-input"><span data-m="symbolCountLabel"></span></label>
-          <input id="symbols-input" name="symbolCount" type="number" min="100" max="20000" step="100" required value="2000">
+          <input data-int-stepper id="symbols-input" name="symbolCount" type="number" min="100" max="20000" step="100" required value="2000">
         </div>
 
         <div class="field-group">
@@ -96,7 +96,7 @@
 
         <div class="field-group">
           <label for="seed-input"><span data-m="seedLabel"></span></label>
-          <input id="seed-input" name="seed" type="number" min="1" max="2147483647" step="1" required value="2026">
+          <input data-int-stepper id="seed-input" name="seed" type="number" min="1" max="2147483647" step="1" required value="2026">
         </div>
 
         <div class="actions">
@@ -241,5 +241,6 @@
   <span data-i18n="updateReady"></span>
   <button id="update-button" type="button" data-i18n="update"></button>
 </div>
+<script type="module" src="../../../assets/js/ui/int-stepper.js"></script>
 </body>
 </html>

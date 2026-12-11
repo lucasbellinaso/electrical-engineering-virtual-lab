@@ -142,8 +142,8 @@ era o que `mux`, `demux` e `script` desenhavam). A conexão de submodelo é um s
 |---|---|---|
 | `ground` | e: `p` | — |
 | `resistor` | e: `p`,`n` | `R` |
-| `inductor` | e: `p`,`n` | `L`, `i0`, `rpar` (resistência em paralelo; 0 = nenhuma; necessária para indutores em série/corte de indutores) |
-| `capacitor` | e: `p`,`n` | `C`, `v0` |
+| `inductor` | e: `p`,`n` | `L`, `i0`, `rser` (resistência série, DCR; valor único, sem variação com a temperatura; 0 = nenhuma), `rpar` (resistência em paralelo; 0 = nenhuma; necessária para indutores em série/corte de indutores) |
+| `capacitor` | e: `p`,`n` | `C`, `v0`, `rser` (resistência série, ESR; valor único, sem variação com a temperatura; 0 = nenhuma) |
 | `vdc` | e: `p`,`n` | `V` |
 | `vsine` | e: `p`,`n` | `Vpk`, `f`, `phase` (graus), `offset` |
 | `vsine3` | e: `a`,`b`,`c`,`n` | `Vll` (rms linha), `f`, `phase` |

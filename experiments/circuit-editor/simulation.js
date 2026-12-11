@@ -3,6 +3,7 @@
 // entry) and therefore appear as the SPICE cards .ac/.tran in the netlist text, and the other way round. The solve runs in the analysis
 // Worker; the figures go to the EEVL Scripts' own Figures panel (tabs, grid, datatips, PNG/SVG, expand, separate window), passed in as `figures`.
 // No eval, no innerHTML.
+import {enhanceIntegerField} from '../../assets/js/ui/int-stepper.js?v=1.1.183';
 import {acBodeSpec, tranWaveformSpec, mergeStepSpecs} from '../../assets/js/circuits/analysis-figures.js';
 import {parseEngineeringNumber, formatEngineeringNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.183';
 import {parseEngineeringQuantity} from '../../assets/js/engineering-notation.js?v=1.1.183';
@@ -85,6 +86,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
   const $ = (id) => root.querySelector(id);
   const typeSel = $('#sim-type'), play = $('#run-op'), stop = $('#stop-sim'), status = $('#an-status'), config = $('#sim-config'), dialog = $('#sim-dialog');
   const typeButtons = mountSimulationTypes(typeSel, {label:()=>tr('simType')});
+  { const pts = $('#sim-ac-points'); if (pts) enhanceIntegerField(pts, {minusLabel: tr('inspector.stepDown'), plusLabel: tr('inspector.stepUp')}); }   // AC points: whole number with − / +
   const groups = {dc: $('#sim-dc'), ac: $('#sim-ac'), tran: $('#sim-tran')};
   let abort = null, last = null, running = false, nextFig = 1;
   const FIG_KEEP = 8;   // figure tabs kept, like the EEVL Scripts: the oldest one closes beyond this

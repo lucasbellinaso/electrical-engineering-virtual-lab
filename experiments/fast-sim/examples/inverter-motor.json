@@ -303,6 +303,7 @@
         "params": {
           "L": "Lf",
           "i0": "0",
+          "rser": "0",
           "rpar": "1e6",
           "measure": ""
         }
@@ -441,6 +442,7 @@
         "params": {
           "L": "Lf",
           "i0": "0",
+          "rser": "0",
           "rpar": "1e6",
           "measure": ""
         }
@@ -579,6 +581,7 @@
         "params": {
           "L": "Lf",
           "i0": "0",
+          "rser": "0",
           "rpar": "1e6",
           "measure": ""
         }

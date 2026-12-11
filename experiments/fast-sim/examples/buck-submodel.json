@@ -829,6 +829,7 @@
             "params": {
               "L": "Lbuck",
               "i0": "0",
+              "rser": "0",
               "rpar": "0",
               "measure": ""
             }
@@ -863,6 +864,7 @@
             "params": {
               "C": "Cbuck",
               "v0": "0",
+              "rser": "0",
               "measure": ""
             }
           },

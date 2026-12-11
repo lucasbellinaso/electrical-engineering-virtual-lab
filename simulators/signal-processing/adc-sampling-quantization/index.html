@@ -150,7 +150,7 @@
           <legend data-m="quantizerLegend"></legend>
           <div class="field-group">
             <label for="bits-input"><span data-m="bitsLabel"></span></label>
-            <input id="bits-input" name="bits" type="number" min="1" max="12" step="1" required value="4">
+            <input data-int-stepper id="bits-input" name="bits" type="number" min="1" max="12" step="1" required value="4">
             <input id="bits-slider" type="range" min="1" max="12" step="1" value="4" aria-label="Resolution bits">
           </div>
 
@@ -273,5 +273,6 @@
     </section>
   </div>
 </main>
+<script type="module" src="../../../assets/js/ui/int-stepper.js"></script>
 </body>
 </html>

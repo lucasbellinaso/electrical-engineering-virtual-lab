@@ -725,7 +725,9 @@
   "opt.ammeter.hall": "Sensor Hall",
   "param.ammeter.output": "Saída de sinal",
   "param.ammeter.name": "Nome do sinal",
-  "inspector.ammeterSymbolHint": "Na seta e no Hall, o nome identifica a corrente medida nos gráficos; a saída de sinal vale 1 V por A."
+  "inspector.ammeterSymbolHint": "Na seta e no Hall, o nome identifica a corrente medida nos gráficos; a saída de sinal vale 1 V por A.",
+  "selbar.group": "Ações do componente selecionado",
+  "selbar.done": "Concluir (desmarcar)"
  },
  "en": {
   "skip": "Skip to the editor",
@@ -1453,7 +1455,9 @@
   "opt.ammeter.hall": "Hall sensor",
   "param.ammeter.output": "Signal output",
   "param.ammeter.name": "Signal name",
-  "inspector.ammeterSymbolHint": "With the arrow and the Hall sensor, the name identifies the measured current in the plots; the signal output is 1 V per A."
+  "inspector.ammeterSymbolHint": "With the arrow and the Hall sensor, the name identifies the measured current in the plots; the signal output is 1 V per A.",
+  "selbar.group": "Actions of the selected component",
+  "selbar.done": "Done (deselect)"
  },
  "es": {
   "skip": "Ir al editor",
@@ -2181,6 +2185,8 @@
   "opt.ammeter.hall": "Sensor Hall",
   "param.ammeter.output": "Salida de señal",
   "param.ammeter.name": "Nombre de la señal",
-  "inspector.ammeterSymbolHint": "En la flecha y el sensor Hall, el nombre identifica la corriente medida en los gráficos; la salida de señal vale 1 V por A."
+  "inspector.ammeterSymbolHint": "En la flecha y el sensor Hall, el nombre identifica la corriente medida en los gráficos; la salida de señal vale 1 V por A.",
+  "selbar.group": "Acciones del componente seleccionado",
+  "selbar.done": "Listo (deseleccionar)"
  }
 }

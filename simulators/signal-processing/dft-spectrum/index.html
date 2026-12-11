@@ -67,11 +67,11 @@
      </table>
      <p class="hint" data-m="componentsHint"></p>
      <label><span data-m="samples"></span> <span data-tex="N"></span>
-      <input id="samples" type="number" min="8" max="4096" step="1" value="100" required></label>
+      <input data-int-stepper id="samples" type="number" min="8" max="4096" step="1" value="100" required></label>
      <label><span data-m="noise"></span> <span data-tex="\sigma"></span>
       <input id="noise" type="number" min="0" max="1000" step="any" value="0" required></label>
      <label><span data-m="seed"></span>
-      <input id="seed" type="number" min="0" max="4294967295" step="1" value="1" required></label>
+      <input data-int-stepper id="seed" type="number" min="0" max="4294967295" step="1" value="1" required></label>
     </fieldset>
 
     <fieldset id="dataFields" hidden>
@@ -177,5 +177,6 @@
   <p class="hint"><span data-m="docsReferences"></span> Chapra e Canale, <cite>Métodos numéricos para engenharia</cite>, 7. ed., 2016 · <a href="https://github.com/tiagoburiol/MatComp_IV/blob/main/04_transformada_discreta_de_fourier.ipynb" target="_blank" rel="noopener noreferrer">MatComp IV — aula 4</a> · <a href="../../../docs/DFT-SPECTRUM.md">docs/DFT-SPECTRUM.md</a></p>
  </section>
 </main>
+<script type="module" src="../../../assets/js/ui/int-stepper.js"></script>
 </body>
 </html>
