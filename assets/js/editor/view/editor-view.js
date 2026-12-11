@@ -339,8 +339,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   }
   const wiringOk = () => wiringCheck().ok;
   /** addWire; wire-interior ends are resolved to junctions inside one transaction (one undo entry). */
+  // A free end that lands on another wire (or junction) is joined there too (joinFreeEnds), so a wire that looks connected is connected.
   function addWireSpecs(a, b, vertices) {
-    if (a.wireId === undefined && b.wireId === undefined) return stack.addWire({from: a, to: b, vertices});
     return stack.transaction(t('undo.wire'), (s) => {
       const resolve = (e) => {
         if (e.wireId === undefined) return e;
@@ -350,7 +350,9 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         return jid ? {junctionId: jid} : {wireId: w, point: e.point};
       };
       const from = resolve(a), to = resolve(b);
-      return s.addWire({from, to, vertices});
+      const wid = s.addWire({from, to, vertices});
+      s.joinFreeEnds([wid]);
+      return wid;
     });
   }
   function finishWiring(endSpec) {
@@ -1252,7 +1254,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         else if (g.collapseTo && !e.shiftKey) setSelectionKeys([g.collapseTo]);
         break;
       case 'wireedit': case 'junction':
-        if (g.started) { stack.breakCoalescing(); say(t('status.moved')); }
+        if (g.started) { if (g.type === 'wireedit') attempt(() => stack.joinFreeEnds([g.wireId])); stack.breakCoalescing(); say(t('status.moved')); }
         break;
       case 'marquee': {
         if (g.started) {

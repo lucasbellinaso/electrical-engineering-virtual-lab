@@ -156,13 +156,13 @@ try {
     await ev("document.querySelector('.eev-menu-item[data-action=params]').click();true");
     await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=value]')"), 'inspector');
     const depth = await ev(`${H}.stack.undoDepth`);
-    await ev("(()=>{const i=document.querySelector('input[data-param=value]');i.value='4.7k';i.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.eev-inspector button[type=submit]').click();})()");
+    await ev("(()=>{const i=document.querySelector('input[data-param=value]');i.value='4.7k';i.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.eev-inspector button[data-action=apply]').click();})()");
     assert.equal(await ev(`${H}.doc.getComponent('R1').params.value`), 4700);
     assert.equal(await ev(`${H}.stack.undoDepth`), depth + 1);
     assert.match(await netlist(), /^R1 N001 0 4\.7k$/m);
     await ev("(()=>{const i=document.querySelector('input[data-param=value]');i.value='abc';i.dispatchEvent(new Event('input',{bubbles:true}));})()");
     assert.match(await ev("document.querySelector('input[data-param=value]').closest('.eev-field').querySelector('.eev-field-error').textContent"), /Invalid number/);
-    await ev("document.querySelector('.eev-inspector button[type=submit]').click();true");
+    await ev("document.querySelector('.eev-inspector button[data-action=apply]').click();true");
     assert.equal(await ev(`${H}.doc.getComponent('R1').params.value`), 4700, 'invalid input not applied');
   });
   await step('Shift+F10 opens the menu by keyboard; Escape closes and returns focus', async () => {
@@ -199,7 +199,7 @@ try {
     await setMode('sin');
     assert.equal(await vis('vo'), true, 'sin fields shown without applying'); assert.equal(await vis('v1'), false); assert.equal(await vis('per'), false);
     await setMode('pulse');
-    await ev("(()=>{const i=document.querySelector('.eev-inspector [data-param=\"v1\"]');i.value='2';i.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.eev-inspector button[type=submit]').click();return true;})()");
+    await ev("(()=>{const i=document.querySelector('.eev-inspector [data-param=\"v1\"]');i.value='2';i.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.eev-inspector button[data-action=apply]').click();return true;})()");
     assert.match(await netlist(), /V1 \S+ 0 PULSE\(2 /);
     await ev("document.querySelector('#run-op').click();true"); await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"), 'op result');
     const res = JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
@@ -637,7 +637,7 @@ try {
   const depth = () => ev(`${H}.stack.undoDepth`);
   const setField = (sel, value) => ev(`(()=>{const i=document.querySelector(${JSON.stringify(sel)});i.value=${JSON.stringify(value)};i.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
   const setCheck = (sel, on) => ev(`(()=>{const i=document.querySelector(${JSON.stringify(sel)});i.checked=${on};i.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
-  const submit = () => ev("document.querySelector('.eev-inspector button[type=submit]').click();true");
+  const submit = () => ev("document.querySelector('.eev-inspector button[data-action=apply]').click();true");
   const labelTexts = () => ev("[...document.querySelectorAll('.eev-label')].map(t=>t.textContent)");
   const addC = (o) => ev(`${H}.stack.addComponent(${JSON.stringify(o)})`);
   const PP = (componentId, portId) => ({componentId, portId});
@@ -1568,7 +1568,7 @@ try {
     const sheet = await rect('.ce-insp-win'), nav = await rect('.ce-nav'), field = await rect('input[data-param=value]');
     assert.equal(await ev("getComputedStyle(document.querySelector('.ce-insp-win')).position"), 'fixed');
     assert.ok(sheet.y + sheet.h <= nav.y + 1 && sheet.h < 844 * 0.7 && sheet.y > 100, 'sheet above the tab bar, canvas still visible above it');
-    for (const sel of ['.eev-inspector button[type=submit]', '.eev-actions .eev-btn:not([type=submit])', 'input[data-param=value]']) {
+    for (const sel of ['.eev-inspector button[data-action=apply]', '.eev-actions [data-action=close]', 'input[data-param=value]']) {
       const r = await rect(sel); assert.ok(r.y >= sheet.y - 1 && r.y + r.h <= sheet.y + sheet.h + 1 && r.h >= 44 - 1, sel + ' inside the sheet without scrolling ' + JSON.stringify(r));
     }
     assert.ok(await ev("parseFloat(getComputedStyle(document.querySelector('input[data-param=value]')).fontSize)>=16"), 'field font >= 16px');
@@ -1577,10 +1577,10 @@ try {
     await ev("document.querySelector('input[data-param=value]').select();true");
     await cdp('Input.insertText', {text: '4.7k'});
     await mshot('editor-mobile-inspector');
-    await tapSel('.eev-inspector button[type=submit]');
+    await tapSel('.eev-inspector button[data-action=apply]');
     assert.equal(await ev(`${H}.doc.getComponent('${R.id}').params.value`), 4700);
     assert.equal(await ev(`${H}.stack.undoDepth`), depth + 1);
-    await tapSel('.eev-actions .eev-btn:not([type=submit])');
+    await tapSel('.eev-actions [data-action=close]');
     assert.equal(await vis('.ce-insp-win'), false, 'sheet closed');
     assert.equal(await attr('#ce-layout', 'data-sheet'), '');
     assert.equal(await ev("document.querySelector('#ce-layout').querySelectorAll('[data-target=inspector]').length"), 0, 'no Inspector tab');
@@ -1595,7 +1595,7 @@ try {
     await tapSel('#prop-open');
     await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=value]')"), 'inspector from the button');
     assert.equal(await vis('#propbar'), false, 'the button gives way to the sheet');
-    await tapSel('.eev-actions .eev-btn:not([type=submit])');
+    await tapSel('.eev-actions [data-action=close]');
   });
   await step('phone: long-press a component -> Copy / Duplicate, long-press the empty canvas -> Paste (touch-sized menu items, one undo entry each)', async () => {
     await ev(`${H}.view.setTool('select');${H}.view.fit();true`); await sleep(100);
@@ -1668,9 +1668,9 @@ try {
     await ev(`${H}.view.fit();${H}.view.editParams('${(await state()).components.find((x) => x.type === 'resistor').id}');true`);
     await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=value]')"), 'inspector (landscape)');
     const sh = await rect('.ce-insp-win'); assert.ok(sh.x >= 844 * 0.4 && sh.x + sh.w <= 845 && sh.h >= 300, 'docked right: ' + JSON.stringify(sh));
-    for (const sel of ['.eev-inspector button[type=submit]', '.eev-actions .eev-btn:not([type=submit])']) { const r = await rect(sel); assert.ok(r.y >= sh.y && r.y + r.h <= sh.y + sh.h + 1 && r.x >= sh.x, sel + ' reachable: ' + JSON.stringify(r)); }
+    for (const sel of ['.eev-inspector button[data-action=apply]', '.eev-actions [data-action=close]']) { const r = await rect(sel); assert.ok(r.y >= sh.y && r.y + r.h <= sh.y + sh.h + 1 && r.x >= sh.x, sel + ' reachable: ' + JSON.stringify(r)); }
     await mshot('editor-mobile-landscape');
-    await tapSel('.eev-actions .eev-btn:not([type=submit])');
+    await tapSel('.eev-actions [data-action=close]');
     assert.equal(await vis('.ce-insp-win'), false);
     for (const t of ['parts', 'netlist', 'op']) { await tapSel('#tab-' + t); assert.equal(await panelOf(), t); assert.ok(await noOverflow(), t); }
     await tapSel('#tab-canvas');
@@ -1741,7 +1741,7 @@ try {
     const model = field('bjtModel');
     const source = field('mode');
     const params = () => ev(`${H}.doc.getComponent('Q1').params`);
-    const apply = "document.querySelector('.eev-inspector:not([hidden]) button[type=submit]').click()";
+    const apply = "document.querySelector('.eev-inspector:not([hidden]) button[data-action=apply]').click()";
     const enter = (name, value) => ev(`(() => {
       const input = ${field(name)};
       input.value = ${JSON.stringify(value)};
@@ -2005,7 +2005,7 @@ try {
     await ev(`${H}.view.selectComponents(['L1']);${H}.view.inspector.show('L1');true`); await sleep(250);
     assert.equal(await ev("!!document.querySelector('.eev-inspector input[data-param=showLink]')&&!document.querySelector('.eev-inspector [data-param=partner]')"), true, 'the group form replaces the per-inductor L, k and partner fields');
     await ev("(()=>{const c=document.querySelector('.eev-inspector input[data-param=showLink]');c.checked=false;c.dispatchEvent(new Event('change',{bubbles:true}));true})()");
-    await ev("document.querySelector('.eev-inspector button[type=submit]').click();true"); await sleep(250);
+    await ev("document.querySelector('.eev-inspector button[data-action=apply]').click();true"); await sleep(250);
     assert.equal(await link(), null, 'line hidden');
     assert.equal(await ev(`${H}.doc.getComponent('L2').rotation+'|'+${H}.doc.getComponent('L2').mirror`), '90|true');
     // the transformer's option list also offers 2, 3 and 4 separate coupled inductors (miniature + click)
@@ -2050,7 +2050,7 @@ try {
     const fld = (n) => `document.querySelector('.eev-inspector [data-param=${n}]')`;
     const setField = (n, v) => ev(`(()=>{const i=${fld(n)};i.value=${JSON.stringify(v)};i.dispatchEvent(new Event('input',{bubbles:true}));true})()`);
     const setMode = (v) => ev(`(()=>{const i=${fld('mode')};i.value=${JSON.stringify(v)};i.dispatchEvent(new Event('change',{bubbles:true}));true})()`);
-    const apply = async () => { await ev("document.querySelector('.eev-inspector button[type=submit]').click();true"); await sleep(250); };
+    const apply = async () => { await ev("document.querySelector('.eev-inspector button[data-action=apply]').click();true"); await sleep(250); };
     const sel = async (id) => { await ev(`${H}.view.selectComponents(['${id}']);${H}.view.inspector.show('${id}');true`); await sleep(250); };
     const cp = (id, k) => ev(`${H}.doc.getComponent('${id}').params.${k}`);
     // the menu is the same one and now rests on "3 coupled inductors"; any of the inductors opens the same form

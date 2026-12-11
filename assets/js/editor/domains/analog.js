@@ -2,6 +2,7 @@
 // EXPERIMENTAL: sem consumidor no aplicativo e sem dependencia do nucleo do editor. Segue o contrato
 // DomainPackage (symbols, parameterSchema, connectionRules, serialize) para encaixe futuro.
 // Sem DOM, sem eval/Function. Numeros SPICE: o analisador e o do solver vendorizado (parseNumber).
+import {nodesWithoutDcPath} from '../../circuits/dc-path.js?v=1.1.183';
 import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {BJT_MODELS, BJT_GP_PARAMETERS} from '../../circuits/bjt-model.js';
@@ -1053,7 +1054,17 @@ function buildDocumentNetlist(doc,title,opts={}){
   for(const p of couplingPairs(comps))extra.push(`K${p.a}_${p.b} ${p.a} ${p.b} ${f(p.k)}`);
   const tail=opts.layout&&!opts.analysis?[...analysisLines(doc.state.meta?.analysis),...layoutLines(doc)]:[];
   const includes=new Set(),uniqueExtra=extra.filter(line=>{if(!/^\.(include|subckt)\s/i.test(line))return true;const key=line.toLowerCase();if(includes.has(key))return false;includes.add(key);return true;});   // one .include per file, one generated .subckt per parameter set
-  return {text:[...lines,...uniqueExtra,...tail,'.end',''].join('\n'),diagnostics,...(opts.probes?{probes}:{})};
+  const text=[...lines,...uniqueExtra,...tail,'.end',''].join('\n');
+  // Nodes without a DC path to ground (dc-path.js): a voltmeter's 1 TOhm does not count, or a broken wire would read ~1e9 V instead of being
+  // reported. Unconnected ports (nc_*) already have their own diagnostic. The nets / wires let the editor point at the node in the drawing.
+  const meterCards=comps.filter(c=>BY_ID.get(c.type)?.netlist?.meter==='volt').map(c=>c.id);
+  const loose=nodesWithoutDcPath(text,{ignore:meterCards}).filter(x=>!/^nc_/i.test(x));
+  if(loose.length){
+    const netOfNode=new Map([...label].map(([n,name])=>[String(name).toLowerCase(),n]));
+    const found=loose.map(x=>netOfNode.get(x.toLowerCase())).filter(Boolean);
+    diagnostics.push({code:'no-dc-path',nodes:loose,nets:found.map(n=>n.id),wires:found.flatMap(n=>n.wires??[])});
+  }
+  return {text,diagnostics,...(opts.probes?{probes}:{})};
 }
 const validateParamsOrThrow=(type,params)=>{const r=validateParams(type,params);if(!r.ok)throw new RangeError(r.errors[0]?.message??('Invalid parameters: '+r.errors.map(e=>e.param+':'+e.code).join(',')));return r.values;};
 /**
