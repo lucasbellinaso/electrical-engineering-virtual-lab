@@ -65,6 +65,7 @@ export function portSpecs(type, params = {}) {
     case 'demux': return [I('u'), ...seq('y', structural(params, 'n', 2)).map(O)];
     case 'script': return [...seq('u', structural(params, 'nin', 1)).map(I), ...seq('y', structural(params, 'nout', 1)).map(O)];
     case 'port': { const k = params.portKind ?? 'e'; return k === 'in' ? [O('y')] : k === 'out' ? [I('u')] : [{ id: 'p', dir: k }]; }
+    case 'opamp': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, { id: 'o', dir: 'e' }];
     case 'voltmeter': return meterGrounded(params) ? [{ id: 'p', dir: 'e' }, O('v')] : [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, O('v')];
     default: {
       const d = DESC[type];
@@ -798,6 +799,18 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       case 'switch':
         E.elements.push({ id, kind: 'SW', a: node(c, 'p'), b: node(c, 'n'), ron: num(c, 'Ron'), roff: num(c, 'Roff') });
         E.gates = E.gates || {}; E.gates[id] = needSig(c, 'g'); break;
+      case 'opamp': {   // level 1: E (Aol 1e6) straight to the output; level 2: E -> R-C pole at GBW/Aol -> unit buffer -> Rout
+        const o = node(c, 'o'), cp = node(c, 'p'), cn = node(c, 'n');
+        if (c.params.level === 'ideal') { E.elements.push({ id, kind: 'E', a: o, b: '0', cp, cn, gain: 1e6 }); break; }
+        const aol = num(c, 'gain'), gbw = num(c, 'gbw'), rout = num(c, 'rout');
+        if (!(aol > 0 && gbw > 0 && rout >= 0)) throw new Error(`fastsim: ${id}: gain e gbw devem ser > 0 e rout ≥ 0`);
+        E.elements.push({ id, kind: 'E', a: `${id}.m`, b: '0', cp, cn, gain: aol });
+        E.elements.push({ id: `${id}_Rp`, kind: 'R', a: `${id}.m`, b: `${id}.q`, value: 1 });
+        E.elements.push({ id: `${id}_Cp`, kind: 'C', a: `${id}.q`, b: '0', value: aol / (2 * Math.PI * gbw), v0: 0 });
+        if (rout > 0) { E.elements.push({ id: `${id}_B`, kind: 'E', a: `${id}.b`, b: '0', cp: `${id}.q`, cn: '0', gain: 1 }); E.elements.push({ id: `${id}_Ro`, kind: 'R', a: `${id}.b`, b: o, value: rout }); }
+        else E.elements.push({ id: `${id}_B`, kind: 'E', a: o, b: '0', cp: `${id}.q`, cn: '0', gain: 1 });
+        break;
+      }
       case 'diode': c = atLevel(c); E.elements.push({ id, kind: 'D', a: node(c, 'a'), b: node(c, 'k'), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf') }); break;
       case 'igbt': case 'mosfet': {
         c = atLevel(c);

@@ -730,7 +730,10 @@
   "selbar.done": "Concluir (desmarcar)",
   "param.level": "Nível do modelo",
   "opt.level.ideal": "Nível 1 · Ideal",
-  "opt.level.basic": "Nível 2 · Básico"
+  "opt.level.basic": "Nível 2 · Básico",
+  "type.opamp": "Amp-op",
+  "param.gbw": "Produto ganho-banda GBW",
+  "param.rout": "Resistência de saída Rout"
  },
  "en": {
   "skip": "Skip to the editor",
@@ -1463,7 +1466,10 @@
   "selbar.done": "Done (deselect)",
   "param.level": "Model level",
   "opt.level.ideal": "Level 1 · Ideal",
-  "opt.level.basic": "Level 2 · Basic"
+  "opt.level.basic": "Level 2 · Basic",
+  "type.opamp": "Op-amp",
+  "param.gbw": "Gain-bandwidth product GBW",
+  "param.rout": "Output resistance Rout"
  },
  "es": {
   "skip": "Ir al editor",
@@ -2196,6 +2202,9 @@
   "selbar.done": "Listo (deseleccionar)",
   "param.level": "Nivel del modelo",
   "opt.level.ideal": "Nivel 1 · Ideal",
-  "opt.level.basic": "Nivel 2 · Básico"
+  "opt.level.basic": "Nivel 2 · Básico",
+  "type.opamp": "Amp. op.",
+  "param.gbw": "Producto ganancia-ancho de banda GBW",
+  "param.rout": "Resistencia de salida Rout"
  }
 }

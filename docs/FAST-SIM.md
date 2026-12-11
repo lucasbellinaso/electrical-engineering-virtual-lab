@@ -152,6 +152,7 @@ era o que `mux`, `demux` e `script` desenhavam). A conexão de submodelo é um s
 | `icontrolled` | e: `p`,`n`; in: `u` | `gain` (corrente `gain·u` de `p` para `n` por dentro); `symbolStyle`, `signal` como em `vcontrolled` |
 | `switch` | e: `p`,`n`; in: `g` | `Ron`, `Roff` |
 | `diode` | e: `a`,`k` | `level` (`basic` = nível 2, padrão; `ideal` = nível 1: sem queda, sem resistência de condução e sem perdas; esconde os demais), `Ron`, `Roff`, `Vf` |
+| `opamp` | e: `p` (+), `n` (−), `o` (saída) | `level` (`ideal` = nível 1, padrão: ganho 1e6 sem polo nem Rout; `basic` = nível 2: `gain` (Aol), `gbw`, `rout`; polo único em GBW/Aol). Sem saturação nas alimentações |
 | `igbt` | e: `c`,`e`; in: `g`; th: `j` (opcional) | `level` (`basic`, padrão, ou `ideal`: sem `Vce0`, `Vf`, `rce`, `rf` nem energias de comutação; como o `diode`), `Ron`, `Roff`, `Vce0`, `rce`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j` (0 = sem capacitância de junção), `Tj0`; opcionais (padrão 0 = sem efeito): `alphaR` (1/K), `kVce0`, `kVf` (V/K), `alphaE` (1/K), `Tref` (°C, 25) — dependência da temperatura de junção, seção 8 |
 | `vgnd` | e: `p` | `V` (fonte CC entre `p` e o terra) |
 | `cinductor` | e: `a1`,`b1`,`a2`,`b2` | `L1`, `L2`, `k` (\|k\| < 1), `i1`, `i2`, `rpar` (indutores acoplados; mútua `M = k√(L1 L2)`; difere do SPICE, que liga dois indutores por `partner`) |

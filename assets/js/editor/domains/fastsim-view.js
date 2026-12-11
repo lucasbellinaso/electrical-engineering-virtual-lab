@@ -61,6 +61,7 @@ const DRAW = {
     add('circle', {...dot([16, 20], 2), 'class': 'fs-fill'}); add('circle', {...dot([44, 20], 2), 'class': 'fs-fill'});
     if (named && p.signal) text(String(p.signal).length > 10 ? String(p.signal).slice(0, 9) + '…' : String(p.signal), 30, 3, 10);
   },
+  opamp: ({path, text}) => { path('M0 10H12M0 30H12M48 20H60M12 2L48 20L12 38Z'); text('+', 18, 11, 9); text('−', 18, 29, 9); },
   diode: ({path}) => path('M0 20H22M38 20H60M22 10L38 20L22 30ZM38 10V30'),
   igbt: ({path}) => {
     path('M0 30H12M12 20V40M18 14V46M18 22H30V0M18 38H30V60M25 35L21 38L25 41');   // gate, plate, channel, collector, emitter

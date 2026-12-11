@@ -181,6 +181,11 @@ const LEVELS = ['basic', 'ideal'];
 const levelParam = () => ({type: 'enum', options: LEVELS, default: 'basic', since: true});
 /** Parameters that only mean something at level 2 (basic): they hide when the level is ideal. */
 const atBasic = (params) => Object.fromEntries(Object.entries(params).map(([k, spec]) => [k, {...spec, when: {level: ['basic']}}]));
+// Op-amp (levels 1 and 2 only; no saturation at the rails): out = Aol (+ − −). Level 1 = ideal (Aol 1e6, no pole, no output resistance); level 2 = basic
+// (Aol, a single pole at GBW / Aol and Rout). Pins: + (p), − (n), o (output, referred to ground).
+def('opamp', {prefix: 'OA', cat: 'power', W: 60, H: 40, ports: [port('e', 'p', 0, 10), port('e', 'n', 0, 30), port('e', 'o', 60, 20)],
+  params: {level: {type: 'enum', options: LEVELS, default: 'ideal', since: true},
+    ...atBasic({gain: num('1e5', 'V/V'), gbw: num('1e6', 'Hz'), rout: num('50', 'Ω')})}});
 def('diode', {prefix: 'D', cat: 'power', ports: E2('a', 'k'), params: {level: levelParam(), ...atBasic({Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.7', 'V')})}});
 /** Temperature feedback (docs/FAST-SIM.md section 8): all optional, 0 = no dependence; `since`: files saved before take the default. */
 const THERMAL_FB = Object.fromEntries([['alphaR', '0', '1/K'], ['kVce0', '0', 'V/K'], ['kVf', '0', 'V/K'], ['alphaE', '0', '1/K'], ['Tref', '25', '°C']].map(([k, d, u]) => [k, {...num(d, u), since: true}]));
