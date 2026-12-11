@@ -88,7 +88,7 @@ function iconRow(choices, groupLabel, current, pick, rows = iconRowsOf(choices.m
   return {row, update};
 }
 
-export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, getFolderDiodeModels, validateFolderDiode, showOpampBode, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}, onSelect = null}) {
+export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, getFolderDiodeModels, validateFolderDiode, showOpampBode, extraPanel, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}, onSelect = null}) {
   const t = (k, p) => i18n.t(k, p);
   const root = h('section', {class: 'eev-inspector', 'aria-label': t('inspector.title'), hidden: true});
   container.append(root);
@@ -408,6 +408,12 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     for (const name of groupNames) addField(grp.vd, grp.vparams, name, true);
     if (grp) form.append(buildPlacement(comp, grp));
     for (const name of ownNames) addField(d, comp.params, name, false);
+    if (extraPanel) {   // panel of the host for the type (e.g. the equations and the energy graphs of the Fast Sim's transistors), redrawn as the fields change
+      const get = (n) => { const f = fields.get(n); return f ? rawOf(f) : undefined; };
+      const subscribe = (cb) => { for (const f of fields.values()) { f.input.addEventListener('input', cb); f.input.addEventListener('change', cb); } };
+      const panel = extraPanel(comp, {h, t, get, subscribe});
+      if (panel) form.append(panel);
+    }
     if (comp.type === 'opamp_no_power' && showOpampBode) {
       const button = h('button', {type:'button', class:'eev-btn', text:t('inspector.opampBode')});
       const hint = h('p', {class:'eev-field-hint', text:t('inspector.opampGbwHint')});
