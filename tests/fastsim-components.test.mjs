@@ -236,3 +236,20 @@ test('rser do indutor (DCR) e do capacitor (ESR): queda no regime permanente e p
   assert.ok(Math.abs(rc.signals.P[0] - 10 * 2 / 3) < 0.2, `v(0+)=${rc.signals.P[0]}`);   // the ESR makes the pin voltage jump to the divider value at the first step
   assert.ok(last(rc.signals.P) > 9.9);
 });
+
+/* ---------------- nível do modelo (1 = ideal, 2 = básico) dos semicondutores ---------------- */
+test('diodo nível 1 (ideal): sem queda nem resistência; nível 2 (padrão) mantém Vf e Ron', async () => {
+  const circ = (params) => model([C('V', 'vdc', { p: 'a', n: '0' }, { V: 10 }), C('D1', 'diode', { a: 'a', k: 'b' }, params), C('R', 'resistor', { p: 'b', n: '0' }, { R: 10 }),
+    C('P', 'voltmeter', { p: 'b', n: '0', v: 'vb' })], { tStop: 1e-4, dt: 1e-6 });
+  const basic = await run(circ({})), ideal = await run(circ({ level: 'ideal' })), explicit = await run(circ({ level: 'basic' }));
+  assert.ok(Math.abs(last(basic.signals.P) - (10 - 0.7) * 10 / (10 + 0.01)) < 2e-2, `basic=${last(basic.signals.P)}`);
+  assert.ok(Math.abs(last(ideal.signals.P) - 10) < 1e-3, `ideal=${last(ideal.signals.P)}`);
+  assert.equal(last(explicit.signals.P), last(basic.signals.P));
+});
+test('mosfet nível 1 (ideal) conduz sem queda e sem perdas', async () => {
+  const circ = (level) => model([C('V', 'vdc', { p: 'a', n: '0' }, { V: 10 }), C('G', 'constant', { y: 'g' }, { value: 1 }), C('Q', 'mosfet', { d: 'a', s: 'b', g: 'g' }, { level }),
+    C('R', 'resistor', { p: 'b', n: '0' }, { R: 10 }), C('P', 'voltmeter', { p: 'b', n: '0', v: 'vb' })], { tStop: 1e-4, dt: 1e-6 });
+  const ideal = await run(circ('ideal'));
+  assert.ok(Math.abs(last(ideal.signals.P) - 10) < 1e-3, `ideal=${last(ideal.signals.P)}`);
+  assert.ok(peak(ideal.signals['Q.Ploss'] ?? [0]) < 1e-6);
+});

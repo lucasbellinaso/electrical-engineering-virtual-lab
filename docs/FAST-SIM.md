@@ -151,8 +151,8 @@ era o que `mux`, `demux` e `script` desenhavam). A conexão de submodelo é um s
 | `vcontrolled` | e: `p`,`n`; in: `u` | `gain`; `symbolStyle` (`pin` \| `name`), `signal` — com `name` não há pino `u`: o sinal é o rótulo ou medidor nomeado escrito acima do losango, depois do ganho quando não é 1 (desenho compartilhado com o EEVL Spice) |
 | `icontrolled` | e: `p`,`n`; in: `u` | `gain` (corrente `gain·u` de `p` para `n` por dentro); `symbolStyle`, `signal` como em `vcontrolled` |
 | `switch` | e: `p`,`n`; in: `g` | `Ron`, `Roff` |
-| `diode` | e: `a`,`k` | `Ron`, `Roff`, `Vf` |
-| `igbt` | e: `c`,`e`; in: `g`; th: `j` (opcional) | `Ron`, `Roff`, `Vce0`, `rce`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j` (0 = sem capacitância de junção), `Tj0`; opcionais (padrão 0 = sem efeito): `alphaR` (1/K), `kVce0`, `kVf` (V/K), `alphaE` (1/K), `Tref` (°C, 25) — dependência da temperatura de junção, seção 8 |
+| `diode` | e: `a`,`k` | `level` (`basic` = nível 2, padrão; `ideal` = nível 1: sem queda, sem resistência de condução e sem perdas; esconde os demais), `Ron`, `Roff`, `Vf` |
+| `igbt` | e: `c`,`e`; in: `g`; th: `j` (opcional) | `level` (`basic`, padrão, ou `ideal`: sem `Vce0`, `Vf`, `rce`, `rf` nem energias de comutação; como o `diode`), `Ron`, `Roff`, `Vce0`, `rce`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j` (0 = sem capacitância de junção), `Tj0`; opcionais (padrão 0 = sem efeito): `alphaR` (1/K), `kVce0`, `kVf` (V/K), `alphaE` (1/K), `Tref` (°C, 25) — dependência da temperatura de junção, seção 8 |
 | `vgnd` | e: `p` | `V` (fonte CC entre `p` e o terra) |
 | `cinductor` | e: `a1`,`b1`,`a2`,`b2` | `L1`, `L2`, `k` (\|k\| < 1), `i1`, `i2`, `rpar` (indutores acoplados; mútua `M = k√(L1 L2)`; difere do SPICE, que liga dois indutores por `partner`) |
 | `transformer` | e: `p1`,`p2`,`s1`,`s2` | `lm`, `n1`,`n2`, `r1`,`r2`, `ll1`,`ll2`, `rpar`, `ideal` (`auto`\|`true`\|`false`; ver "Transformadores" na seção 8) |
@@ -177,7 +177,7 @@ maiúsculas; o nome num rótulo de rede física ou de rede que já tem produtor 
 No texto, um `circle` com saída ligada e nada em `v` grava `output=1`, para que a ida e volta texto → diagrama preserve o pino. Não há
 tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `ammeter` | e: `p`,`n`; out: `i` (opcional: livre = sem saída) | apresentação: `symbolStyle` (`circle`, `arrow`, `hall`), `name` (`arrow`, `hall`), `output=1` (círculo com saída e nada em `i`). Amperímetro compartilhado com o EEVL Spice ([SHARED-COMPONENTS.md](SHARED-COMPONENTS.md#amperímetro-compartilhado-implementado)): `i` é um sinal (a corrente de `p` para `n`, em A); `arrow` publica o sinal sob o nome (rótulo automático, sem pino); `hall` tem sempre o pino e, com nome, a rede do pino recebe o nome. No editor, o círculo só tem o pino `i` com `output` ligado. |
-| `mosfet` | e: `d`,`s`; in: `g`; th: `j` (opcional) | `Ron`, `Roff`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j`, `Tj0` (como o `igbt`, com `Vce0 = 0` e `rce = Ron`; mesmos `alphaR`, `kVce0`, `kVf`, `alphaE`, `Tref`) |
+| `mosfet` | e: `d`,`s`; in: `g`; th: `j` (opcional) | `level` (`basic`, padrão, ou `ideal`; como o `igbt`), `Ron`, `Roff`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j`, `Tj0` (como o `igbt`, com `Vce0 = 0` e `rce = Ron`; mesmos `alphaR`, `kVce0`, `kVf`, `alphaE`, `Tref`) |
 | `thyristor` | e: `a`,`k`; in: `g` | `Ron`, `Roff`, `Vf`, `Ih` (corrente de manutenção) |
 | `dc_machine` | e: `a`,`b`; m: `shaft` | `Ra`, `La`, `k` (V·s/rad = N·m/A), `J`, `B`, `w0` |
 | `pmsm` | e: `a`,`b`,`c`; m: `shaft`; out: `theta` (opcional) | `Rs`, `Ls`, `lambda` (Wb), `p`, `theta0` (°), `J`, `B`, `w0`; opcionais (padrão 0): `Ld`, `Lq` (H; 0 = `Ls`, saliência quando diferem), `Rc` (Ω, perdas no ferro; sinal `<id>.Pfe`) |

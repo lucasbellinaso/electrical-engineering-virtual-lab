@@ -176,17 +176,22 @@ def('switch', {prefix: 'SW', cat: 'power', W: 60, H: 40,
   params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), symbolStyle: {type: 'enum', options: CONTROLLED_STYLES, default: CONTROLLED_STYLES[0], since: true},
     signal: {type: 'string', default: '', since: true, when: {symbolStyle: CONTROLLED_PARAM_STYLES.signal}, suggest: fastsimSignalChoices}},
   check: (p) => validateControlledParams(p, {measures: false})});
-def('diode', {prefix: 'D', cat: 'power', ports: E2('a', 'k'), params: {Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.7', 'V')}});
+/** Model level of the semiconductors (docs/FAST-SIM.md section 8): 1 = Ideal (no voltage, no resistance, no losses; the parameters of level 2 are hidden), 2 = Basic (the parameters below). */
+const LEVELS = ['basic', 'ideal'];
+const levelParam = () => ({type: 'enum', options: LEVELS, default: 'basic', since: true});
+/** Parameters that only mean something at level 2 (basic): they hide when the level is ideal. */
+const atBasic = (params) => Object.fromEntries(Object.entries(params).map(([k, spec]) => [k, {...spec, when: {level: ['basic']}}]));
+def('diode', {prefix: 'D', cat: 'power', ports: E2('a', 'k'), params: {level: levelParam(), ...atBasic({Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.7', 'V')})}});
 /** Temperature feedback (docs/FAST-SIM.md section 8): all optional, 0 = no dependence; `since`: files saved before take the default. */
 const THERMAL_FB = Object.fromEntries([['alphaR', '0', '1/K'], ['kVce0', '0', 'V/K'], ['kVf', '0', 'V/K'], ['alphaE', '0', '1/K'], ['Tref', '25', '°C']].map(([k, d, u]) => [k, {...num(d, u), since: true}]));
 def('igbt', {prefix: 'Q', cat: 'power', W: 60, H: 60, ports: [port('e', 'c', 30, 0), port('e', 'e', 30, 60), port('in', 'g', 0, 30), port('th', 'j', 60, 30)],
-  params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vce0: num('1', 'V'), rce: num('8e-3', 'Ω'), Vf: num('1', 'V'), rf: num('5e-3', 'Ω'),
+  params: {level: levelParam(), ...atBasic({Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vce0: num('1', 'V'), rce: num('8e-3', 'Ω'), Vf: num('1', 'V'), rf: num('5e-3', 'Ω'),
     Eon: num('2.5e-3', 'J'), Eoff: num('1.5e-3', 'J'), Err: num('1e-3', 'J'), Vref: num('600', 'V'), Iref: num('50', 'A'), Rth_jc: num('0.3', 'K/W'),
-    Cth_j: num('0', 'J/K'), Tj0: num('25', '°C'), ...THERMAL_FB}});
+    Cth_j: num('0', 'J/K'), Tj0: num('25', '°C'), ...THERMAL_FB})}});
 def('mosfet', {prefix: 'MQ', cat: 'power', W: 60, H: 60, ports: [port('e', 'd', 30, 0), port('e', 's', 30, 60), port('in', 'g', 0, 30), port('th', 'j', 60, 30)],
-  params: {Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.8', 'V'), rf: num('5e-3', 'Ω'),
+  params: {level: levelParam(), ...atBasic({Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.8', 'V'), rf: num('5e-3', 'Ω'),
     Eon: num('100e-6', 'J'), Eoff: num('60e-6', 'J'), Err: num('20e-6', 'J'), Vref: num('400', 'V'), Iref: num('20', 'A'), Rth_jc: num('0.5', 'K/W'),
-    Cth_j: num('0', 'J/K'), Tj0: num('25', '°C'), ...THERMAL_FB}});
+    Cth_j: num('0', 'J/K'), Tj0: num('25', '°C'), ...THERMAL_FB})}});
 def('thyristor', {prefix: 'TH', cat: 'power', ports: [...E2('a', 'k'), port('in', 'g', 48, 40)], params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('1', 'V'), Ih: num('0.01', 'A')}});
 // ---- machines ----
 def('induction_motor', {prefix: 'M', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30)],

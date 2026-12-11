@@ -155,6 +155,12 @@ export function toNetlist(model, lib) {
 
 /** Sources of a control signal that can have it written inside (`name` style, no pin) -> their control pin: the controlled sources (`u`) and the switch (`g`). */
 const CONTROL_PIN = { vcontrolled: 'u', icontrolled: 'u', switch: 'g' };
+/**
+ * Model level of the diode, IGBT and MOSFET (`level`: `basic` = the written parameters, `ideal` = level 1): no voltage, no conduction resistance and
+ * no switching energy, with a negligible on-resistance and a huge off-resistance for the solver. Returns the component with those parameters.
+ */
+const IDEAL = { Ron: 1e-6, Roff: 1e9, Vf: 0, Vce0: 0, rce: 0, rf: 0, Eon: 0, Eoff: 0, Err: 0, alphaR: 0, kVce0: 0, kVf: 0, alphaE: 0 };
+export const atLevel = (c) => (c.params?.level === 'ideal' ? { ...c, params: { ...c.params, ...IDEAL } } : c);
 const CONTROLLED = new Set(Object.keys(CONTROL_PIN));
 /**
  * Controlled source of a netlist / text model with the signal written inside (`symbolStyle=name signal=<s>`) and no `u`: `u` is the net named <s>.
@@ -757,7 +763,8 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const num = (c, k) => { const x = c.params[k]; if (typeof x !== 'number') throw new Error(`fastsim: ${c.id}.${k} deve ser escalar`); return x; };
   const optNum = (c, k) => (c.params[k] === undefined ? 0 : num(c, k));   // parâmetro opcional (ausente = 0 = "sem efeito")
 
-  for (const c of comps.values()) {
+  for (const c0 of comps.values()) {
+    let c = c0;   // `let`: the semiconductors take their model level (atLevel)
     const t = c.type, id = c.id;
     switch (t) {
       case 'resistor': E.elements.push({ id, kind: 'R', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'R') }); break;
@@ -791,8 +798,9 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       case 'switch':
         E.elements.push({ id, kind: 'SW', a: node(c, 'p'), b: node(c, 'n'), ron: num(c, 'Ron'), roff: num(c, 'Roff') });
         E.gates = E.gates || {}; E.gates[id] = needSig(c, 'g'); break;
-      case 'diode': E.elements.push({ id, kind: 'D', a: node(c, 'a'), b: node(c, 'k'), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf') }); break;
+      case 'diode': c = atLevel(c); E.elements.push({ id, kind: 'D', a: node(c, 'a'), b: node(c, 'k'), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf') }); break;
       case 'igbt': case 'mosfet': {
+        c = atLevel(c);
         const mos = t === 'mosfet', pc = mos ? 'd' : 'c', pe = mos ? 's' : 'e';
         // dependência da temperatura de junção (opcional; coeficientes 0 = sem efeito; só com a porta j ligada): ver docs/FAST-SIM.md seção 8
         const opt = (k) => (c.params[k] === undefined ? 0 : num(c, k));

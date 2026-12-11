@@ -209,6 +209,7 @@
         "rotation": 0,
         "mirror": false,
         "params": {
+          "level": "basic",
           "Ron": "1e-3",
           "Roff": "1e7",
           "Vce0": "1.0",
@@ -241,6 +242,7 @@
         "rotation": 0,
         "mirror": false,
         "params": {
+          "level": "basic",
           "Ron": "1e-3",
           "Roff": "1e7",
           "Vce0": "1.0",
@@ -348,6 +350,7 @@
         "rotation": 0,
         "mirror": false,
         "params": {
+          "level": "basic",
           "Ron": "1e-3",
           "Roff": "1e7",
           "Vce0": "1.0",
@@ -380,6 +383,7 @@
         "rotation": 0,
         "mirror": false,
         "params": {
+          "level": "basic",
           "Ron": "1e-3",
           "Roff": "1e7",
           "Vce0": "1.0",
@@ -487,6 +491,7 @@
         "rotation": 0,
         "mirror": false,
         "params": {
+          "level": "basic",
           "Ron": "1e-3",
           "Roff": "1e7",
           "Vce0": "1.0",
@@ -519,6 +524,7 @@
         "rotation": 0,
         "mirror": false,
         "params": {
+          "level": "basic",
           "Ron": "1e-3",
           "Roff": "1e7",
           "Vce0": "1.0",

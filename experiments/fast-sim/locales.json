@@ -727,7 +727,10 @@
   "param.ammeter.name": "Nome do sinal",
   "inspector.ammeterSymbolHint": "Na seta e no Hall, o nome identifica a corrente medida nos gráficos; a saída de sinal vale 1 V por A.",
   "selbar.group": "Ações do componente selecionado",
-  "selbar.done": "Concluir (desmarcar)"
+  "selbar.done": "Concluir (desmarcar)",
+  "param.level": "Nível do modelo",
+  "opt.level.ideal": "Nível 1 · Ideal",
+  "opt.level.basic": "Nível 2 · Básico"
  },
  "en": {
   "skip": "Skip to the editor",
@@ -1457,7 +1460,10 @@
   "param.ammeter.name": "Signal name",
   "inspector.ammeterSymbolHint": "With the arrow and the Hall sensor, the name identifies the measured current in the plots; the signal output is 1 V per A.",
   "selbar.group": "Actions of the selected component",
-  "selbar.done": "Done (deselect)"
+  "selbar.done": "Done (deselect)",
+  "param.level": "Model level",
+  "opt.level.ideal": "Level 1 · Ideal",
+  "opt.level.basic": "Level 2 · Basic"
  },
  "es": {
   "skip": "Ir al editor",
@@ -2187,6 +2193,9 @@
   "param.ammeter.name": "Nombre de la señal",
   "inspector.ammeterSymbolHint": "En la flecha y el sensor Hall, el nombre identifica la corriente medida en los gráficos; la salida de señal vale 1 V por A.",
   "selbar.group": "Acciones del componente seleccionado",
-  "selbar.done": "Listo (deseleccionar)"
+  "selbar.done": "Listo (deseleccionar)",
+  "param.level": "Nivel del modelo",
+  "opt.level.ideal": "Nivel 1 · Ideal",
+  "opt.level.basic": "Nivel 2 · Básico"
  }
 }
