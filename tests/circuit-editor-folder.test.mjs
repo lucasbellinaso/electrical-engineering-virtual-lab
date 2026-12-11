@@ -26,8 +26,8 @@ R9 a b 1
 `;
 
 test('file kinds: circuits open, libraries list their subcircuits, others are ignored', () => {
-  for (const n of ['a.cir', 'A.SP', 'x.net', 'n.txt', 'k.spice']) assert.ok(isCircuitFile(n) && isNetlistFile(n) && !isLibraryFile(n), n);
-  for (const n of ['p.lib', 'p.INC', 'p.sub', 'p.subckt', 'p.mod']) assert.ok(isLibraryFile(n) && isNetlistFile(n) && !isCircuitFile(n), n);
+  for (const n of ['a.cir', 'A.SP', 'x.net', 'n.txt', 'k.spice', 'demo.asc']) assert.ok(isCircuitFile(n) && isNetlistFile(n) && !isLibraryFile(n), n);
+  for (const n of ['p.lib', 'p.INC', 'p.sub', 'p.subckt', 'p.mod', 'LT8610.asy']) assert.ok(isLibraryFile(n) && isNetlistFile(n) && !isCircuitFile(n), n);
   for (const n of ['a.png', 'readme', 'a.pdf']) assert.ok(!isNetlistFile(n), n);
 });
 

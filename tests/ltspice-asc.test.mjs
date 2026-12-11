@@ -209,7 +209,7 @@ TEXT 0 180 Left 2 !.tran 0 1m 0 10u
 
 // ---------- generic LTspice symbols (textbook schematics, not only the lab exports) ----------
 const op = (netlist) => {
-  const run = runCircuitAnalysis({kind: 'op', netlist: netlist.replace(/^\.(?:tran|ac|dc)\b[^\n]*\n/gim, '').replace('.end', '.op\n.end')});
+  const run = runCircuitAnalysis({kind: 'op', netlist: netlist.replace(/^\.(?:tran|ac|dc|op)\b[^\n]*\n/gim, '').replace(/^\.end$/m, '.op\n.end')});
   assert.ok(run.result, run.error?.message ?? 'operating point did not return a result');
   return run.result.nodeVoltages;
 };
@@ -458,4 +458,45 @@ test('opens a user LTspice 4.1 file in Windows-1252: CWG 1.2/50 us surge generat
   // IEC 61000-4-5 open-circuit voltage: front 1.2 us ± 30 %, time to half value 50 us ± 20 %.
   assert.ok(front > 0.84e-6 && front < 1.56e-6, `front time ${front}`);
   assert.ok(t[h] - origin > 40e-6 && t[h] - origin < 60e-6, `time to half value ${t[h] - origin}`);
+});
+
+// ---------- Analog Devices parts through EEVL's own simplified models (generic-ic-models.js) ----------
+// The .asy texts below are written for these tests (pin names from the datasheets, positions invented); the importer
+// reads the real ones from the user's LTspice installation.
+const asyOf = (pins) => ['Version 4', 'SymbolType BLOCK', ...pins.flatMap(([x, y, name], k) => [`PIN ${x} ${y} LEFT 8`, `PINATTR PinName ${name}`, `PINATTR SpiceOrder ${k + 1}`])].join('\n');
+const LT8610_PINS = ['SYNC', 'TR/SS', 'RT', 'EN/UV', 'VIN', 'PGND', 'SW', 'BST', 'INTVCC', 'BIAS', 'PG', 'FB', 'GND'].map((name, k) => [0, 16 * k, name]);
+
+test('LT8610 demo-style buck: the user .asy gives the pins and EEVL_BUCK_IC regulates FB to 0.970 V', () => {
+  const flags = ['NSYNC', 'ss', 'rt', 'vin', 'vin', '0', 'sw', 'bst', 'intvcc', 'out', 'pg', 'fb', '0'];
+  const asc = ['Version 4', 'SHEET 1 880 680', 'SYMBOL PowerProducts\\\\LT8610 0 0 R0', 'SYMATTR InstName U1', 'SYMATTR Value LT8610',
+    ...flags.map((f, k) => `FLAG 0 ${16 * k} ${f}`),
+    'FLAG 200 0 vin', 'FLAG 200 80 0', 'SYMBOL voltage 200 -16 R0', 'SYMATTR InstName V1', 'SYMATTR Value 12',
+    'TEXT 0 400 Left 2 !L1 sw out 4.7u\\nC1 out 0 47u\\nRload out 0 2\\nR1 out fb 1Meg\\nR2 fb 0 412k\\nCss ss 0 10n\\nRrt rt 0 18.2k\\nCb bst sw 0.1u\\nCi intvcc 0 1u',
+    'TEXT 0 500 Left 2 !.lib LT8610.sub', 'TEXT 0 530 Left 2 !.tran 1m startup', ''].join('\n');
+  assert.throws(() => convertLtspiceAscToNetlist(asc), /simplified model for LT8610.*LT8610\.asy/);
+  const converted = convertLtspiceAscToNetlist(asc, {symbols: {'lt8610.asy': asyOf(LT8610_PINS)}});
+  assert.match(converted.netlist, /^XU1 vin sw fb 0 EEVL_BUCK_IC Vref=0\.97 Ilim=4\.8$/m);
+  assert.match(converted.netlist, /^\.subckt EEVL_BUCK_IC vin sw fb gnd params:/m);
+  assert.match(converted.netlist, /^RXU1_BST bst 0 1G$/m);
+  assert.doesNotMatch(converted.netlist, /LT8610\.sub/);
+  assert.ok(converted.warnings.some((w) => /not the manufacturer's model/.test(w)));
+  const parsed = parseNetlistText(converted.netlist, {keepNodeNames: true});
+  assert.ok(parsed.ok, JSON.stringify(parsed.diagnostics));
+  const v = op(converted.netlist), target = 0.97 * (1 + 1e6 / 412e3);
+  assert.ok(Math.abs(v.out - target) / target < 2e-3, `v(out) = ${v.out}, divider target ${target}`);
+  assert.ok(Math.abs(v.fb - 0.97) < 2e-3);
+});
+
+test('an op amp library symbol uses EEVL_OPAMP: LT1001 from the datasheet table, others with defaults', () => {
+  const pins = [[-32, 80, 'In+'], [-32, 48, 'In-'], [0, 32, 'V+'], [0, 96, 'V-'], [32, 64, 'OUT']];
+  const make = (sym) => ['Version 4', 'SHEET 1 880 680', `SYMBOL Opamps\\\\${sym} 0 0 R0`, 'SYMATTR InstName U1',
+    'FLAG -32 80 0', 'FLAG -32 48 inv', 'FLAG 0 32 vcc', 'FLAG 0 96 vee', 'FLAG 32 64 out',
+    'TEXT 0 300 Left 2 !Vcc vcc 0 15\\nVee vee 0 -15\\nVin in 0 2\\nRin in inv 1k\\nRf inv out 10k', 'TEXT 0 330 Left 2 !.op', ''].join('\n');
+  const lt1001 = convertLtspiceAscToNetlist(make('LT1001'), {symbols: {LT1001: asyOf(pins)}});
+  assert.match(lt1001.netlist, /^XU1 0 inv vcc vee out EEVL_OPAMP Aol=800000 GBW=800000 SR=250000 Vsat=1 Vos=0$/m);
+  { const o = op(lt1001.netlist).out; assert.ok(Math.abs(o + 14) < 5e-3, `gain -10 saturates (1 Ω output resistance and 1.5 mA load) at the -14 V swing of the datasheet: ${o}`); }
+  const other = convertLtspiceAscToNetlist(make('LT1234'), {symbols: {LT1234: asyOf(pins)}});
+  assert.match(other.netlist, /^XU1 0 inv vcc vee out EEVL_OPAMP$/m);
+  assert.ok(other.warnings.some((w) => /generic op amp model with default parameters/.test(w)));
+  assert.throws(() => convertLtspiceAscToNetlist(make('LT1234').replace('FLAG 32 64 out', 'FLAG 32 64 out'), {symbols: {LT1234: asyOf([...pins, [0, 0, 'SHDN']])}}), /no EEVL model for LT1234/);
 });

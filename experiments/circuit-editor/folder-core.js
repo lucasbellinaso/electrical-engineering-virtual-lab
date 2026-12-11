@@ -6,9 +6,11 @@ import {parseNetlist} from '../../assets/js/circuits/nonlinear-netlist.js';
 import {parseNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.183';
 
 /** Files that are circuits: a click opens them in the editor. */
-export const CIRCUIT_EXTENSIONS = Object.freeze(['cir', 'sp', 'spice', 'net', 'ckt', 'txt']);
+export const CIRCUIT_EXTENSIONS = Object.freeze(['cir', 'sp', 'spice', 'net', 'ckt', 'txt', 'asc']);
 /** Files that only hold definitions (models, subcircuits): a click lists what they define. */
-export const LIBRARY_EXTENSIONS = Object.freeze(['lib', 'inc', 'mod', 'sub', 'subckt', 'lb']);
+export const LIBRARY_EXTENSIONS = Object.freeze(['lib', 'inc', 'mod', 'sub', 'subckt', 'lb', 'asy']);
+/** LTspice files (schematic .asc, symbol .asy): saved as UTF-16LE or Windows-1252, so they are read as bytes. */
+export const isLtspiceFile = (name) => /\.(?:asc|asy)$/i.test(String(name));
 export const FOLDER_LIMITS = Object.freeze({fileBytes: 256 * 1024, totalBytes: 8 * 1024 * 1024, files: 400, depth: 6});
 
 const ext = (name) => (/\.([^.\\/]+)$/.exec(String(name))?.[1] ?? '').toLowerCase();

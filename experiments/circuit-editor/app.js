@@ -257,7 +257,9 @@ function openNetlistTextHere(text, name) {
   if (new Blob([text]).size > FILE_MAX_BYTES) { const message = tr('fileOpenTooBig', {kb: FILE_MAX_BYTES / 1024}); saying(tr('fileOpenError', {name, message})); return {ok: false, message}; }
   let conversionWarnings = [];
   if (/\.asc$/i.test(name)) {
-    try { const converted = convertLtspiceAscToNetlist(text, {title: name.replace(/\.asc$/i, '')}); text = converted.netlist; conversionWarnings = converted.warnings; }
+    // LTspice symbol files (.asy) of the folder give the pins of library ICs that EEVL replaces by its own models.
+    const symbols = Object.fromEntries(Object.entries(libraryFiles() ?? {}).filter(([path]) => /\.asy$/i.test(path)));
+    try { const converted = convertLtspiceAscToNetlist(text, {title: name.replace(/\.asc$/i, ''), symbols}); text = converted.netlist; conversionWarnings = converted.warnings; }
     catch (e) { const message = e instanceof LtspiceAscError ? e.message : tr('ascImportFailed'); saying(tr('fileOpenError', {name, message})); return {ok: false, message}; }
   }
   const r = applyNetlistAsNewProject(text, {keepNodeNames: true, files: libraryFiles(), label: tr('fileOpenUndo')});

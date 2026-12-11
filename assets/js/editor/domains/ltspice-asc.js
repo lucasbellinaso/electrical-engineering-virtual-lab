@@ -4,6 +4,7 @@
 // those models ship with LTspice under ADI's license and are not available in EEVL.
 // This is a text adapter only: it does not execute LTspice directives or ASC code.
 import {parseSpiceNumber} from './analog.js?v=1.1.183';
+import {IC_PARTS, icModelFor, mapIcPins, genericIcSubckt, GENERIC_IC_PORTS} from '../../circuits/generic-ic-models.js';
 const MAX_ASC_BYTES = 512 * 1024;
 
 export class LtspiceAscError extends Error {
@@ -54,12 +55,33 @@ const SYMBOLS = Object.freeze({
 /** Lower-case symbol path with `/` separators (`Opamps\\opamp` -> `opamps/opamp`). */
 const symbolKey = (symbol) => symbol.replace(/\\+/g, '/').replace(/^\/+/, '').toLowerCase();
 
-function symbolInfo(symbol, line) {
+/** Pins of an LTspice symbol file (.asy): [{x, y, name}] in file order. */
+export function parseAsyPins(text) {
+  let t = String(text);
+  if (/^\uFEFF?V\u0000/.test(t)) t = t.replace(/\u0000/g, '');
+  const pins = [];
+  for (const raw of t.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    const line = raw.trim(); let m;
+    if ((m = /^PIN\s+(-?\d+)\s+(-?\d+)\b/i.exec(line))) pins.push({x: Number(m[1]), y: Number(m[2]), name: ''});
+    else if ((m = /^PINATTR\s+PinName\s+(.+)$/i.exec(line)) && pins.length) pins.at(-1).name = m[1].trim();
+  }
+  return pins;
+}
+
+function symbolInfo(symbol, line, symbols) {
   const key = symbolKey(symbol), info = SYMBOLS[key];
   if (info) return info;
+  const part = key.split('/').pop(), asy = symbols?.[part];
+  if (asy !== undefined) {
+    const pins = parseAsyPins(asy);
+    if (!pins.length || pins.some((p) => !p.name)) throw new LtspiceAscError(`Symbol file ${part}.asy has no named pins.`, line);
+    return {kind: 'IC', part, pins: pins.map((p) => [p.x, p.y]), pinNames: pins.map((p) => p.name)};
+  }
+  if (IC_PARTS[part.toUpperCase()])
+    throw new LtspiceAscError(`ASC symbol "${symbol}": EEVL has a simplified model for ${part.toUpperCase()}, but it needs the pin positions of the symbol. Put ${part.toUpperCase()}.asy from your LTspice installation (lib/sym) in the EEVL Spice folder and open the schematic again.`, line);
   const dir = key.includes('/') ? key.slice(0, key.lastIndexOf('/')) : '';
   if (/^(?:powerproducts|opamps|comparators|references|switches|filterproducts|adc|dac|digital|special functions|optos|misc)$/.test(dir) || /^(?:lt|ltc|ltm|ad|ada|adp|max|hmc|ssm)\d/i.test(key.split('/').pop()))
-    throw new LtspiceAscError(`ASC symbol "${symbol}" is an LTspice library part; its model ships with LTspice under Analog Devices' license and is not available in EEVL.`, line);
+    throw new LtspiceAscError(`ASC symbol "${symbol}" is an LTspice library part; its model ships with LTspice under Analog Devices' license and is not available in EEVL. If it is an op amp, its .asy from your LTspice installation in the EEVL Spice folder lets EEVL use a generic op amp model.`, line);
   throw new LtspiceAscError(`ASC symbol "${symbol}" is not one of the generic LTspice symbols EEVL imports (R, C, L, D, V, I, E, G, F, H, S, B, Q, M, J, opamp).`, line);
 }
 
@@ -129,7 +151,10 @@ const IGNORED_DIRECTIVES = new Set(['.temp', '.options', '.option', '.opt', '.sa
  * Returns `{netlist, warnings, stats}`. Library parts (Analog Devices ICs), hierarchical symbols, unknown records and
  * directives are rejected with `LtspiceAscError`, so a partial conversion cannot appear valid.
  */
-export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice schematic'} = {}) {
+export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice schematic', symbols: symbolTexts = null} = {}) {
+  // Symbol files supplied by the caller (the user's own LTspice .asy files), looked up by lower-case base name.
+  const symbolFiles = {};
+  for (const [name, body] of Object.entries(symbolTexts ?? {})) if (/\.asy$/i.test(name) || !/\./.test(name)) symbolFiles[name.replace(/\\/g, '/').split('/').pop().replace(/\.asy$/i, '').toLowerCase()] = body;
   if (typeof text !== 'string' || new Blob([text]).size > MAX_ASC_BYTES) throw new LtspiceAscError('ASC file is empty or exceeds 512 KB.');
   // UTF-16LE read as if it were 8-bit text leaves a NUL after every ASCII character: drop them.
   if (/^\uFEFF?V\u0000e\u0000/.test(text)) text = text.replace(/\u0000/g, '');
@@ -151,8 +176,8 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
       flags.push({x, y, name, line: i + 1}); continue;
     }
     if ((m = /^SYMBOL\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)$/i.exec(raw))) {
-      const info = symbolInfo(m[1], i + 1);
-      current = {symbol: m[1], key: symbolKey(m[1]), kind: info.kind, x: finiteCoord(m[2], i + 1), y: finiteCoord(m[3], i + 1), orientation: m[4].toUpperCase(), line: i + 1, attrs: {}};
+      const info = symbolInfo(m[1], i + 1, symbolFiles);
+      current = {symbol: m[1], key: symbolKey(m[1]), kind: info.kind, info, x: finiteCoord(m[2], i + 1), y: finiteCoord(m[3], i + 1), orientation: m[4].toUpperCase(), line: i + 1, attrs: {}};
       current.pins = info.pins.map((p) => transformedPin([current.x, current.y], p, current.orientation, current.line));
       symbols.push(current); continue;
     }
@@ -239,6 +264,7 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
   const definedModels = () => new Set([...directives.map((d) => /^\.model\s+(\S+)/i.exec(d.text)?.[1]), ...generatedModelCards.map((d) => /^\.model\s+(\S+)/i.exec(d)?.[1])].filter(Boolean).map((x) => x.toLowerCase()));
   const ids = new Set(), cards = [], generatedCards = [], generatedModelCards = [], jfetModels = new Map();
   let usesOpamp = false, internal = 0;
+  const icModels = new Set(), mappedParts = new Set();
   const claim = (name, line) => {
     spiceName(name, line, 'instance name');
     if (ids.has(name.toLowerCase())) throw new LtspiceAscError(`Duplicate ASC instance name "${name}".`, line);
@@ -271,7 +297,7 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
     const value = plainMicro([attr('value') || attr('spicemodel'), attr('value2')].filter(Boolean).join(' ').trim());
     const spiceLine = plainMicro([s.attrs.spiceline, s.attrs.spiceline2].filter(Boolean).join(' ').trim());
     const n = s.pins.map(nodeAt);
-    const letter = {R: 'R', C: 'C', L: 'L', D: 'D', V: 'V', I: 'I', E: 'E', G: 'G', F: 'F', H: 'H', S: 'S', BV: 'E', BI: 'G', Q: 'Q', M: 'M', M4: 'M', J: 'M', OPAMP: 'E'}[s.kind];
+    const letter = {R: 'R', C: 'C', L: 'L', D: 'D', V: 'V', I: 'I', E: 'E', G: 'G', F: 'F', H: 'H', S: 'S', BV: 'E', BI: 'G', Q: 'Q', M: 'M', M4: 'M', J: 'M', OPAMP: 'E', IC: 'X'}[s.kind];
     // LTspice prefixes the symbol's letter when the instance name does not start with it (`U1` of an opamp is `XU1`).
     const id = s.kind === 'J' ? `M${originalId.slice(1)}` : originalId[0].toUpperCase() === letter ? originalId : `${letter}${originalId}`;
     if (id !== originalId && s.kind !== 'J') warnings.push(`${originalId} renamed ${id}: the EEVL card for this element starts with ${letter}.`);
@@ -334,6 +360,26 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
       needValue();
       const bulk = s.kind === 'M4' ? n[3] : n[2];
       cards.push(`${id} ${n[0]} ${n[1]} ${n[2]} ${bulk} ${value}${spiceLine ? ` ${spiceLine}` : ''}`);
+    } else if (s.kind === 'IC') {
+      const {part, pinNames} = s.info, found = icModelFor(attr('value') || part, pinNames) ?? icModelFor(part, pinNames);
+      if (!found) throw new LtspiceAscError(`${id}: no EEVL model for ${part.toUpperCase()} (pins ${pinNames.join(', ')}). EEVL models op amps (5 pins), ${Object.keys(IC_PARTS).join(', ')}.`, s.line);
+      const map = mapIcPins(found.model, pinNames);
+      if (!map) throw new LtspiceAscError(`${id}: the pins of ${part}.asy (${pinNames.join(', ')}) do not match the ${found.model} model.`, s.line);
+      const ports = map.ports.map((group) => n[group[0]]), gndPort = GENERIC_IC_PORTS[found.model].indexOf('gnd');
+      const gnd = gndPort >= 0 ? ports[gndPort] : '0';
+      map.ports.forEach((group, k) => group.slice(1).forEach((pin, j) => {
+        if (n[pin] !== ports[k]) cards.push(`${claim(`R${id}_${GENERIC_IC_PORTS[found.model][k]}${j + 2}`, s.line)} ${n[pin]} ${ports[k]} 1m`);
+      }));
+      // Pins the model does not use keep a 1 GΩ path to ground so the nets they drive (soft start, BST, RT...) stay defined.
+      map.extra.forEach((pin) => { if (n[pin] !== gnd) cards.push(`${claim(`R${id}_${pinNames[pin].replace(/[^A-Za-z0-9]/g, '') || pin}`, s.line)} ${n[pin]} ${gnd} 1G`); });
+      const params = Object.entries(found.params).map(([k, v]) => `${k}=${v}`).join(' ');
+      cards.push(`${id} ${ports.join(' ')} ${found.model}${params ? ` ${params}` : ''}`);
+      icModels.add(found.model);
+      mappedParts.add(part.toLowerCase());
+      if (map.extra.length) warnings.push(`${id} (${part.toUpperCase()}): pins ${map.extra.map((i) => pinNames[i]).join(', ')} are not modeled; each has 1 GΩ to ground.`);
+      warnings.push(found.fromTable
+        ? `${id} uses EEVL's simplified ${found.model} model set from the ${found.part} datasheet (${IC_PARTS[found.part].ref}); it is not the manufacturer's model.`
+        : `${id} (${part}) uses EEVL's generic op amp model with default parameters (Aol 100k, GBW 1 MHz, SR 1 V/µs); it is not the manufacturer's model.`);
     } else if (s.kind === 'OPAMP') {
       // LTspice's ideal `opamp` symbol: one-pole amplifier with open-loop gain Aol and gain-bandwidth GBW (its defaults
       // Aol=100K, GBW=10Meg). EEVL's op amp card `E out 0 in+ in- Aol GBW=..` has the same single pole, without rails.
@@ -443,6 +489,7 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
     if ((head === '.lib' || head === '.inc' || head === '.include')) {
       const file = line.split(/\s+/)[1]?.replace(/^["']|["']$/g, '') ?? '', base = file.replace(/\\/g, '/').split('/').pop().toLowerCase();
       if (base === 'opamp.sub' && usesOpamp) continue; // the ideal opamp is built in (above)
+      if (mappedParts.has(base.replace(/\.(?:sub|lib|mod)$/, ''))) { warnings.push(`${head} ${file} dropped: EEVL uses its own model for that part.`); continue; }
       if (/^(?:ltc|lt|adi|standard|ltm)[\w-]*\.(?:lib|sub|mod)$/.test(base) || /^standard\./.test(base))
         throw new LtspiceAscError(`${head} ${file}: this LTspice library ships with LTspice under Analog Devices' license and is not available in EEVL.`, d.line);
       warnings.push(`${head} ${file}: the file must be in the EEVL Spice folder for the import to find it.`);
@@ -477,6 +524,7 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
     if (name && uniqueModels.has(name)) throw new LtspiceAscError(`Duplicate model "${name}" in ASC.`);
     if (name) uniqueModels.add(name);
   }
-  const netlist = [String(title).replace(/[\r\n]+/g, ' ').trim() || 'Imported LTspice schematic', ...cards, ...passed, ...modelLines, ...analysis, '.end', ''].join('\n');
+  const subckts = [...icModels].map(genericIcSubckt);
+  const netlist = [String(title).replace(/[\r\n]+/g, ' ').trim() || 'Imported LTspice schematic', ...cards, ...passed, ...subckts, ...modelLines, ...analysis, '.end', ''].join('\n');
   return {netlist, warnings: [...new Set(warnings)], stats: {components: cards.length, wires: wires.length, labels: flags.length}};
 }
