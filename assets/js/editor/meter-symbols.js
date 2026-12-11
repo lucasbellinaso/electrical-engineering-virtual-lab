@@ -14,6 +14,8 @@ export const METER_GRID = 10;
 /** Voltage meter styles (parameter `symbolStyle`); the first one is the default. */
 export const VOLTMETER_STYLES = Object.freeze(['circle', 'differential', 'amplifier', 'name', 'signs']);
 /** Current meter styles (parameter `symbolStyle` of the ammeter); the first one is the default. */
+/** Rows of the voltmeter's symbol picker (inspector): referred to ground, then differential (see voltmeterTraits). */
+export const VOLTMETER_STYLE_ROWS = Object.freeze([Object.freeze(['circle', 'name']), Object.freeze(['differential', 'amplifier', 'signs'])]);
 export const AMMETER_STYLES = Object.freeze(['circle', 'arrow', 'hall']);
 /** Layout of the `signs` style: vertical distance from the name to the + / - signs and horizontal gap from the connection points to the signs (px). */
 export const SIGN_HEIGHT = Object.freeze({min: 12, max: 40, step: 2, default: 30});

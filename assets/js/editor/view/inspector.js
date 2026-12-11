@@ -1,6 +1,7 @@
 // Parameter inspector generated from a type's parameter schema (domain-agnostic).
 // number/integer fields parse through `numbers.parse` (domain formatter, e.g. SPICE suffixes) when provided;
 // enum -> <select>; boolean -> checkbox; string -> text. Apply commits all changed fields in ONE undoable transaction.
+import {VOLTMETER_STYLE_ROWS} from '../meter-symbols.js?v=1.1.183';
 import {EditorError, checkParamValue, checkLabelName, displayOf, LABEL_POSITIONS, linkedGroup, paramActiveByWhen} from '../document.js?v=1.1.183';
 
 const h = (tag, props = {}, ...kids) => {
@@ -48,6 +49,45 @@ function fmt(numbers, v, unit) {
  * in ONE undoable transaction. onRename(from, to) is called right before a rename and onRename(null) when it is over, so the
  * host can keep its selection on the renamed component.
  */
+/** Icon grid of a picker: at most ICON_COLS columns and ICON_ROWS rows (2 x 4 = 8 choices); more choices open a list. */
+export const ICON_COLS = 4, ICON_ROWS = 2, ICON_ROW_MAX = ICON_COLS * ICON_ROWS;
+/** Choices of a picker that go on rows of their own (one family per row, even with fewer than ICON_COLS), by component type. */
+const ICON_ROW_GROUPS = {voltmeter: VOLTMETER_STYLE_ROWS};
+/** Rows of a picker's choice ids: the type's families when they cover every choice and fit the grid, else ICON_COLS per row; null: too many, use a list. */
+export function iconRowsOf(ids, groups = null) {
+  if (groups) {
+    const rows = groups.map((g) => g.filter((id) => ids.includes(id))).filter((r) => r.length);
+    if (rows.flat().length === ids.length && rows.length <= ICON_ROWS && rows.every((r) => r.length <= ICON_COLS)) return rows;
+  }
+  if (ids.length > ICON_ROW_MAX) return null;
+  const rows = [];
+  for (let i = 0; i < ids.length; i += ICON_COLS) rows.push(ids.slice(i, i + ICON_COLS));
+  return rows;
+}
+/**
+ * Grid of miniatures, one radio button per choice (`choices`: [{id, label, art: () => Element}], laid out by `rows` of ids); the choice `current()` is
+ * highlighted. `pick(id)` is called on a click, the arrows, Home or End (radio-group keys: moving is choosing). Returns {row, update}.
+ */
+function iconRow(choices, groupLabel, current, pick, rows = iconRowsOf(choices.map((c) => c.id))) {
+  const row = h('div', {class: 'eev-kind-row', role: 'radiogroup', 'aria-label': groupLabel}), opts = [];
+  const update = () => { const now = current(); for (const b of opts) { const on = b.dataset.choice === now; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; } };
+  for (const c of choices) {
+    const b = h('button', {type: 'button', class: 'eev-kind-opt', role: 'radio', title: c.label, 'aria-label': c.label, 'data-choice': c.id}, c.art());
+    b.addEventListener('click', () => { if (current() !== c.id) pick(c.id); update(); b.focus(); });
+    b.addEventListener('keydown', (e) => {
+      const i = opts.indexOf(b), n = opts.length;
+      const j = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? (i + 1) % n : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? (i - 1 + n) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+      if (j >= 0) { e.preventDefault(); opts[j].click(); }
+    });
+    opts.push(b);
+  }
+  // one line per row, in the order of `rows` (arrow keys follow it)
+  const byId = new Map(opts.map((b) => [b.dataset.choice, b])); opts.length = 0;
+  for (const r of rows) { const line = h('div', {class: 'eev-kind-line'}); for (const id of r) { opts.push(byId.get(id)); line.append(byId.get(id)); } row.append(line); }
+  update();
+  return {row, update};
+}
+
 export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, getFolderDiodeModels, validateFolderDiode, showOpampBode, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}, onSelect = null}) {
   const t = (k, p) => i18n.t(k, p);
   const root = h('section', {class: 'eev-inspector', 'aria-label': t('inspector.title'), hidden: true});
@@ -148,6 +188,24 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       } else {
         // PSIM style: a small checkbox beside each parameter shows it next to the symbol
         const line = h('div', {class: 'eev-input-line'}, input);
+        if (s.type === 'integer') {
+          // integer: − and + on the sides (as the font size of the drawings), typing stays free; the steps stay inside [min, max]
+          const minus = h('button', {type: 'button', class: 'eev-step', text: '−', 'aria-label': t('inspector.stepDown') + ': ' + label.textContent, title: t('inspector.stepDown')});
+          const plus = h('button', {type: 'button', class: 'eev-step', text: '+', 'aria-label': t('inspector.stepUp') + ': ' + label.textContent, title: t('inspector.stepUp')});
+          const stepBy = (dir) => {
+            const now = parseField(s, input.value, numbers);
+            const base = now.ok ? now.value : Number(value);
+            let next = (Number.isInteger(base) ? base : Math.round(Number(base) || 0)) + dir * (Number.isInteger(s.step) && s.step > 0 ? s.step : 1);
+            if (s.min !== undefined) next = Math.max(s.min, next);
+            if (s.max !== undefined) next = Math.min(s.max, next);
+            input.value = (() => { try { return numbers?.format ? numbers.format(next) : String(next); } catch { return String(next); } })();
+            input.dispatchEvent(new Event('input', {bubbles: true}));
+          };
+          minus.addEventListener('click', () => stepBy(-1)); plus.addEventListener('click', () => stepBy(1));
+          input.addEventListener('keydown', (e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); stepBy(e.key === 'ArrowUp' ? 1 : -1); } });
+          input.classList.add('eev-step-input');
+          line.replaceChildren(h('div', {class: 'eev-stepper'}, minus, input, plus));
+        }
         if (name === 'symbolStyle') {
           input.hidden = true;
           const wrap = h('div', {class: 'eev-kind'});
@@ -202,8 +260,16 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
               for (const [k, v] of Object.entries({x: style === 'name' ? 28 : 22, y: style === 'name' ? 10 : 13, 'font-size': 10, 'font-style': 'italic', fill: 'currentColor', stroke: 'none'})) tx.setAttribute(k, String(v));
               tx.textContent = 'v'; svg.append(tx);
             }
+            if (!d && svg.childNodes.length === 0) { span.append(h('span', {class: 'eev-kind-txt', text: optText(style)})); return span; }   // no miniature: its name
             path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor'); svg.append(path); span.append(svg); return span;
           };
+          const iconRows = iconRowsOf(s.options, ICON_ROW_GROUPS[comp.type]);
+          if (iconRows) {   // few symbols (grid up to 2 x 4): every miniature visible, no list to open
+            const pick = (o) => { input.value = o; input.dispatchEvent(new Event('change', {bubbles: true})); };
+            const r = iconRow(s.options.map((o) => ({id: o, label: optText(o), art: () => art(o)})), label.textContent, () => input.value, pick, iconRows);
+            input.addEventListener('eev-linked', () => r.update());   // a linked field set this style (linkFields)
+            wrap.append(r.row); line.append(wrap);
+          } else {
           const btn = h('button', {type: 'button', class: 'eev-kind-btn', 'aria-label': label.textContent, 'aria-haspopup': 'listbox', 'aria-expanded': 'false'});
           const list = h('ul', {class: 'eev-kind-list', role: 'listbox', 'aria-label': label.textContent, hidden: true});
           input.addEventListener('eev-linked', () => update());   // a linked field set this style (linkFields)
@@ -217,6 +283,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           btn.addEventListener('click', () => { list.hidden = !list.hidden; btn.setAttribute('aria-expanded', String(!list.hidden)); if (!list.hidden) list.querySelector('[aria-selected="true"]')?.focus(); });
           wrap.addEventListener('focusout', (e) => { if (!wrap.contains(e.relatedTarget)) { list.hidden = true; btn.setAttribute('aria-expanded', 'false'); } });
           update(); wrap.append(btn, list); line.append(wrap);
+          }
         }
         const isValue = name === primary;
         if (!d.netLabel && !d.annotation && !d.drawing && !['symbolStyle', 'modelLevel', 'bjtModel'].includes(name) && !s.unique && s.unit !== 'px' && (!isGroup || isValue)) {
@@ -341,6 +408,12 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     const now = grp ? (grp.ids.length === 2 && comp.params.linkStyle === 'z' ? 'choke' : 's:' + grp.ids.length) : 't:' + comp.type;
     const mid = `eev-variant-${comp.id}`, wrap = h('div', {class: 'eev-field eev-kind'}), cur = entries.find((e) => e.id === now) ?? entries[0];
     const art = (e) => { const span = h('span', {class: 'eev-kind-art'}); try { if (thumbnail) span.append(thumbnail === undefined ? '' : e.thumb()); } catch { /* name only */ } return span; };
+    if (iconRowsOf(entries.map((e) => e.id))) {   // few kinds: every miniature visible (the same rule as the symbol styles)
+      const r = iconRow(entries.map((e) => ({id: e.id, label: e.label, art: () => art(e)})), t('inspector.menu.title'), () => cur.id, (id) => choose(comp, grp, id));
+      r.row.id = mid; r.row.dataset.field = 'variant';
+      wrap.append(h('span', {class: 'eev-kind-label', text: t('inspector.menu.label')}), r.row);
+      return wrap;
+    }
     const btn = h('button', {type: 'button', id: mid, class: 'eev-kind-btn', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', title: t('inspector.menu.title')}, art(cur), h('span', {class: 'eev-kind-name', text: cur.label}), h('span', {class: 'eev-kind-caret', 'aria-hidden': 'true', text: '▾'}));
     btn.dataset.field = 'variant';
     const list = h('ul', {class: 'eev-kind-list', role: 'listbox', 'aria-label': t('inspector.menu.title'), hidden: true}), opts = [];
