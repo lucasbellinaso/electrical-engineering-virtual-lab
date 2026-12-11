@@ -58,6 +58,7 @@ export function registerPlotlyLocales(P, locales) {
 export function createFigureView(ctx, id, spec, div) {
   const v = { id, spec, rev: 0, div, pins: [], dirty: true, bound: false, rendered: false, gridOverride: null, legendOverride: null, disposed: false, wanted: () => true,
     mode: '2d', cells: [], root3: null, sig3: '', cams: new Map(), active3: -1, usedPlotly: false, keyBound: false, unitScales: {}, unitSignature: null };
+  let plotUpdating = false;
   const FULL = { m: 1, n: 1, r0: 0, c0: 0, r1: 0, c1: 0 };
 
   v.setSpec = (next) => {
@@ -84,6 +85,9 @@ export function createFigureView(ctx, id, spec, div) {
     if (v.disposed || !v.wanted()) return;
     const { data, layout } = buildPlot(v.spec, { theme: ctx.theme(), tr: { x: ctx.tr('tipX'), y: ctx.tr('tipY') }, pins: v.pins, rev: String(v.rev), fmt: ctx.num, unitScales: v.unitScales, gridOverride: v.gridOverride, legendOverride: v.legendOverride });
     try {
+      // Ignore Plotly relayout events while react() and the matching presentation update run.
+      // A queued autorange event here can start a second restyle/relayout against the same plot.
+      plotUpdating = true;
       await P.react(v.div, data, layout, plotConfig(P));
       v.unitSignature = null;
       await renderMathLabels(v.div);
@@ -93,6 +97,7 @@ export function createFigureView(ctx, id, spec, div) {
       await updateUnits(P);
       ctx.onDrawn && ctx.onDrawn(v);
     } catch (e) { ctx.onError(e, 'render'); }
+    finally { plotUpdating = false; }
   };
 
   const plotConfig = (P) => ({
@@ -256,7 +261,7 @@ export function createFigureView(ctx, id, spec, div) {
     v.div.on('plotly_relayout', (ev) => {
       // Plotly may emit an autorange event while restyling these same traces.
       // Re-entering updateUnits for that event causes a self-sustaining redraw.
-      if (unitsUpdating) return;
+      if (plotUpdating || unitsUpdating) return;
       if (Object.keys(ev || {}).some(k => /^xaxis\d*\.(range(?:\[\d\])?|autorange)$/.test(k))) {
         ctx.getPlotly().then(updateUnits).catch(e => ctx.onError(e, 'render'));
       }
