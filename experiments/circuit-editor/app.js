@@ -260,7 +260,7 @@ function openNetlistTextHere(text, name) {
     try { const converted = convertLtspiceAscToNetlist(text, {title: name.replace(/\.asc$/i, '')}); text = converted.netlist; conversionWarnings = converted.warnings; }
     catch (e) { const message = e instanceof LtspiceAscError ? e.message : tr('ascImportFailed'); saying(tr('fileOpenError', {name, message})); return {ok: false, message}; }
   }
-  const r = applyNetlistText(stack, text, {keepNodeNames: true, files: libraryFiles(), label: tr('fileOpenUndo')});
+  const r = applyNetlistAsNewProject(text, {keepNodeNames: true, files: libraryFiles(), label: tr('fileOpenUndo')});
   if (!r.ok) {
     const first = r.diagnostics.find((d) => d.severity === 'error') ?? r.diagnostics[0], message = first ? `${first.line ? tr('netlistLine', {line: first.line}) + ': ' : ''}${first.message}` : '';
     saying(tr('fileOpenError', {name, message})); return {ok: false, message};
@@ -296,11 +296,28 @@ function makeProjectTabs() {
     },
     isPristine: () => !doc.state.components.length});
 }
+/** Empties the live document (a blank schematic, no undo history): the start of a new tab, so nothing of the tab that was open before carries over. */
+function startBlank(label = tr('tabs.new')) {
+  view.setTool('select');
+  stack.applyState(createDocument({domain:ANALOG_DOMAIN_ID, registry}).state, label);
+  stack.clearHistory(); view.setSelection([]);
+}
+/**
+ * Netlist text opened as a new project (example, file, folder circuit): parsed against a blank document, never against the
+ * schematic of the tab that was open, so its drawings, notes, loose wires, title and directives are not carried into it.
+ * The live document changes only when the text is valid: then it becomes blank and the circuit is ONE undo entry on top.
+ */
+function applyNetlistAsNewProject(text, opts) {
+  const scratch = createCommandStack(createDocument({domain:ANALOG_DOMAIN_ID, registry}));
+  const r = applyNetlistText(scratch, text, opts);
+  if (!r.ok) return r;
+  startBlank(opts.label);
+  stack.applyState(scratch.doc.state, opts.label);
+  return r;
+}
 function newCanvas() {
   return projectTabs.open({name: tr('tabs.untitled'), reusePristine:false, load: () => {
-    view.setTool('select');
-    stack.applyState(createDocument({domain:ANALOG_DOMAIN_ID, registry}).state, tr('tabs.new'));
-    stack.clearHistory(); view.setSelection([]); view.fit();
+    startBlank(); view.fit();
     netlistPanel?.refreshFromDoc();
     return {ok:true};
   }});
@@ -316,12 +333,16 @@ function openExample(id) {
   return projectTabs.open({name: tr('ex.' + id), load: () => openExampleHere(ex)});
 }
 function openExampleHere(ex) {
-  const r = applyNetlistText(stack, ex.text, {keepNodeNames: true, label: tr('exampleOpenUndo')});
+  const r = applyNetlistAsNewProject(ex.text, {keepNodeNames: true, label: tr('exampleOpenUndo')});
   if (r.ok) { view.fit(); view.svg.focus({preventScroll: true}); const t = $('#sim-type'); if (t) { t.value = ex.analysis; t.dispatchEvent(new Event('change')); } }
   return {ok: r.ok};
 }
 
 // ---------- example ----------
+/** The toolbar's Example button: the divider opens in a new tab (an untouched empty tab is reused), never over the current drawing. */
+function openDividerExample() {
+  return projectTabs.open({name: tr('example'), load: () => { startBlank(); loadExample(); return {ok: true}; }});
+}
 function loadExample() {
   const P = (componentId, portId) => ({componentId, portId});
   stack.transaction('exemplo', (s) => {
@@ -434,7 +455,7 @@ async function boot() {
   $('#place-mirror').addEventListener('click', () => view.mirror());
   $('#place-ok').addEventListener('click', () => view.confirmInsert());
   $('#place-cancel').addEventListener('click', () => view.cancelInsert());
-  $('#act-example').addEventListener('click', loadExample);
+  $('#act-example').addEventListener('click', openDividerExample);
   $('#example-select').addEventListener('change', (e) => { const id = e.target.value; e.target.value = ''; if (id) openExample(id); });
   // Ctrl+S saves the netlist, Ctrl+O opens a file, Ctrl+Shift+E exports the SVG (the browser's own save/open dialogs are not wanted here)
   window.addEventListener('keydown', (e) => {
@@ -454,7 +475,7 @@ async function boot() {
   });
 
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__editorTestHook = {folder, openExample, openNetlistText, schematicSvg, view, shell, figures, mobile, doc, stack, registry, netlist: netlistPanel, getNetlist: () => netlistPanel.getText(), loadExample, runOperatingPoint, results};
+    window.__editorTestHook = {folder, openExample, openNetlistText, schematicSvg, view, shell, figures, mobile, doc, stack, registry, netlist: netlistPanel, getNetlist: () => netlistPanel.getText(), loadExample, openDividerExample, projectTabs, runOperatingPoint, results};
   }
   document.documentElement.dataset.ready = '1';
 }
