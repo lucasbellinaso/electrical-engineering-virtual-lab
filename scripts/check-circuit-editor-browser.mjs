@@ -2152,7 +2152,7 @@ try {
     await ev("(()=>{const s=document.querySelector('#sim-type');s.value='op';s.dispatchEvent(new Event('change'));document.querySelector('#run-op').click();true})()");
     await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>/^11\\.99/.test(l.textContent))"), 'switch reading', 8000);   // 12 V through RON = 1 and 1 k
     const r = await ev(`${H}.openNetlistText(${H}.getNetlist(),'rt.cir')`); assert.equal(r.ok, true);
-    assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.filter(c=>c.type==='switch').map(c=>c.params))`)), [{vt: 2.5, vh: 0, ron: 1, roff: 1e6}]);
+    assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.doc.state.components.filter(c=>c.type==='switch').map(c=>c.params))`)), [{control: 'two', signal: '', vt: 2.5, vh: 0, ron: 1, roff: 1e6}]);
   });
   await step('Labels: sources do not print the mode, the display flags rule, parameters can be shown beside the symbol', async () => {
     await resetFresh();

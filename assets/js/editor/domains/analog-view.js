@@ -246,11 +246,19 @@ function blockSymbolNode(g, component, d, doc) {
 }
 /** Two coupled coils with a core between them; dots at the first terminal (p1 / s1) of each winding. Pins at (0,10) (0,50) (60,10) (60,50). */
 function switchSymbol(g, component, doc) {
-  // contacts at (30,18) and (30,42); the blade lies open towards the right; the control pins end at a small coil box linked by a dashed line
-  g.appendChild(mkSvg(doc, 'path', {d: 'M30 0V16M30 44V60M30 42L42 24M0 20H14M0 40H14M14 20H24V40H14Z'}));
+  // control inputs: two pins (c+ / c-), one pin `in` (middle) or none (signal written to the left of the coil box)
+  const control = component.params.control ?? 'two', pins = control === 'two' ? 'M0 20H14M0 40H14' : control === 'pin' ? 'M0 30H14' : '';
+  g.appendChild(mkSvg(doc, 'path', {d: `M30 0V16M30 44V60M30 42L42 24${pins}M14 20H24V40H14Z`}));
   g.appendChild(mkSvg(doc, 'path', {d: 'M24 30H36', 'stroke-dasharray': '2 2'}));
   for (const y of [18, 42]) g.appendChild(mkSvg(doc, 'circle', {cx: 30, cy: y, r: 2, fill: 'currentColor', stroke: 'none'}));
-  return {node: g, bbox: {x: 0, y: 0, w: 60, h: 60}, valueText: valueText(component)};
+  const bbox = {x: 0, y: 0, w: 60, h: 60};
+  if (control === 'name' && component.params.signal) {
+    const sig = String(component.params.signal), node = mkSvg(doc, 'text', {x: 0, y: 0, 'text-anchor': 'end', 'dominant-baseline': 'central', 'font-size': 10, 'font-weight': 600,
+      fill: 'currentColor', stroke: 'none', transform: uprightTransform(component, 12, 30)});
+    node.textContent = sig.length > 10 ? sig.slice(0, 9) + '…' : sig;
+    g.appendChild(node);
+  }
+  return {node: g, bbox, valueText: valueText(component)};
 }
 function transformerSymbol(g, component, doc) {
   const N = getDescriptor(component.type).symbol.windings, lay = transformerLayout(N);

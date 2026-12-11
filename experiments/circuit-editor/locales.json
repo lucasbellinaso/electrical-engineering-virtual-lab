@@ -883,7 +883,11 @@
   "opt.mode.sub.byFreq": "Por frequência",
   "opt.mode.sub.byLevels": "Por níveis e tempos",
   "opt.mode.sub.triangle": "Triangular",
-  "opt.mode.sub.sawtooth": "Dente de serra"
+  "opt.mode.sub.sawtooth": "Dente de serra",
+  "param.control": "Controle",
+  "opt.switch.two": "Duas entradas (c+ e c−)",
+  "opt.switch.pin": "Uma entrada (sinal no pino)",
+  "opt.switch.name": "Uma entrada (sinal escrito ao lado)"
  },
  "en": {
   "pageTitle": "EEVL Spice (experimental)",
@@ -1769,7 +1773,11 @@
   "opt.mode.sub.byFreq": "By frequency",
   "opt.mode.sub.byLevels": "By levels and times",
   "opt.mode.sub.triangle": "Triangle",
-  "opt.mode.sub.sawtooth": "Sawtooth"
+  "opt.mode.sub.sawtooth": "Sawtooth",
+  "param.control": "Control",
+  "opt.switch.two": "Two inputs (c+ and c−)",
+  "opt.switch.pin": "One input (signal on the pin)",
+  "opt.switch.name": "One input (signal written beside it)"
  },
  "es": {
   "pageTitle": "EEVL Spice (experimental)",
@@ -2655,6 +2663,10 @@
   "opt.mode.sub.byFreq": "Por frecuencia",
   "opt.mode.sub.byLevels": "Por niveles y tiempos",
   "opt.mode.sub.triangle": "Triangular",
-  "opt.mode.sub.sawtooth": "Diente de sierra"
+  "opt.mode.sub.sawtooth": "Diente de sierra",
+  "param.control": "Control",
+  "opt.switch.two": "Dos entradas (c+ y c−)",
+  "opt.switch.pin": "Una entrada (señal en el pin)",
+  "opt.switch.name": "Una entrada (señal escrita al lado)"
  }
 }
