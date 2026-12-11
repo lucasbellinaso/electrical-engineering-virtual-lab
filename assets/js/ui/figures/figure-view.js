@@ -59,7 +59,6 @@ export function createFigureView(ctx, id, spec, div) {
   const v = { id, spec, rev: 0, div, pins: [], dirty: true, bound: false, rendered: false, gridOverride: null, legendOverride: null, disposed: false, wanted: () => true,
     mode: '2d', cells: [], root3: null, sig3: '', cams: new Map(), active3: -1, usedPlotly: false, keyBound: false, unitScales: {}, unitSignature: null };
   let plotOperations = 0;
-  const figureDebug = (message) => { if (globalThis.__EEVL_FIGURE_DEBUG) console.log(`[figure-debug ${id}] ${message}`); };
   const FULL = { m: 1, n: 1, r0: 0, c0: 0, r1: 0, c1: 0 };
 
   v.setSpec = (next) => {
@@ -89,19 +88,14 @@ export function createFigureView(ctx, id, spec, div) {
       // Ignore Plotly relayout events while react() and the matching presentation update run.
       // A queued autorange event here can start a second restyle/relayout against the same plot.
       plotOperations += 1;
-      figureDebug('react:start');
       await P.react(v.div, data, layout, plotConfig(P));
-      figureDebug('react:end');
       v.unitSignature = null;
       await renderMathLabels(v.div);
-      figureDebug('math-labels:end');
       v.usedPlotly = true;
       v.dirty = false; v.rendered = true;
       bind();
       await updateUnits(P);
-      figureDebug('units:end');
       ctx.onDrawn && ctx.onDrawn(v);
-      figureDebug('onDrawn:end');
     } catch (e) { ctx.onError(e, 'render'); }
     finally { plotOperations -= 1; }
   };
@@ -120,7 +114,7 @@ export function createFigureView(ctx, id, spec, div) {
       do {
         unitsPending = false;
         const signature = JSON.stringify(v.spec.axes.map((ax, i) => ax.xunit ? [ax.xunit, v.div._fullLayout?.[`xaxis${i ? i + 1 : ''}`]?.range] : null));
-        if (signature === v.unitSignature) { figureDebug('units:unchanged'); break; }
+        if (signature === v.unitSignature) break;
         v.unitSignature = signature;
         const updates = {}, scales = {};
         for (const [i, ax] of v.spec.axes.entries()) {
@@ -135,9 +129,7 @@ export function createFigureView(ctx, id, spec, div) {
           for (const [j, trace] of (v.div.data || []).entries()) {
             if (trace.meta?.axes !== i || !Array.isArray(trace.x) || !trace.hovertemplate) continue;
             const hovertemplate = trace.hovertemplate.replace(/%\{x(?::[^}]*)?\}|%\{text\}/, '%{text}');
-            figureDebug(`restyle:start axes=${i} trace=${j}`);
             await P.restyle(v.div, {text: [trace.x.map(x => Number.isFinite(x) ? `${unit.format(x)} ${unit.label}` : '')], hovertemplate}, [j]);
-            figureDebug(`restyle:end axes=${i} trace=${j}`);
           }
         }
         v.unitScales = scales;
@@ -150,9 +142,7 @@ export function createFigureView(ctx, id, spec, div) {
           }
         }
         if (Object.keys(updates).length) {
-          figureDebug(`relayout:start ${JSON.stringify(Object.keys(updates))}`);
           await P.relayout(v.div, updates);
-          figureDebug('relayout:end');
         }
       } while (unitsPending && !v.disposed);
     } finally { unitsUpdating = false; }
@@ -247,11 +237,10 @@ export function createFigureView(ctx, id, spec, div) {
     const visible = div => div?.isConnected && div.getClientRects().length > 0;
     const resizePlot = div => {
       if (!P || !visible(div)) return;
-      if (plotOperations) { figureDebug('resize:skip-plot-operation'); return; }
+      if (plotOperations) return;
       plotOperations += 1;
-      figureDebug('resize:start');
       // The panel can be hidden between the animation frame and Plotly's resize.
-      Promise.resolve(P.Plots.resize(div)).then(() => figureDebug('resize:end')).catch(error => { if (visible(div)) ctx.onError(error, 'render'); }).finally(() => { plotOperations -= 1; });
+      Promise.resolve(P.Plots.resize(div)).catch(error => { if (visible(div)) ctx.onError(error, 'render'); }).finally(() => { plotOperations -= 1; });
     };
     if (v.mode === '3d') { for (const c of v.cells) { if (c.view) c.view.resize(); else if (c.plotDiv?.data) resizePlot(c.plotDiv); } return; }
     if (v.rendered) resizePlot(v.div);
@@ -271,7 +260,6 @@ export function createFigureView(ctx, id, spec, div) {
     v.div.on('plotly_afterplot',()=>{renderMathLabels(v.div).catch(e=>ctx.onError(e,'render'));});
     v.div.on('plotly_hover',()=>{requestAnimationFrame(()=>{if(!v.disposed)renderMathLabels(v.div).catch(()=>{});});});
     v.div.on('plotly_relayout', (ev) => {
-      figureDebug(`relayout:event ${JSON.stringify(ev || {})}`);
       // Plotly may emit an autorange event while restyling these same traces.
       // Re-entering updateUnits for that event causes a self-sustaining redraw.
       if (plotOperations || unitsUpdating) return;
