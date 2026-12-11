@@ -176,3 +176,15 @@ test('changing the mode of a source in the document redraws its icon (pairs are 
   cs.setParam(id, 'mode', 'pwl'); cs.setParam(id, 'points', '0 0 1m 0 1.1m 1 2m 1');
   assert.equal(shape(), 'step');
 });
+
+test('waveform icons of the sources: 7 icons (8 on the grounded source, T last), every stored mode reachable, same positions', async () => {
+  const {SOURCE_MODE_GROUPS, VGND_MODE_GROUPS} = await import('../assets/js/editor/domains/analog.js');
+  const ids = SOURCE_MODE_GROUPS.map((g) => g.id);
+  assert.deepEqual(ids, ['dc', 'ac', 'points', 'noise', 'sin', 'square', 'triangle']);
+  assert.deepEqual(VGND_MODE_GROUPS.slice(0, 7).map((g) => g.id), ids);            // the other sources' positions are kept
+  assert.equal(VGND_MODE_GROUPS.length, 8); assert.equal(VGND_MODE_GROUPS[7].id, 'dc-tee'); assert.equal(VGND_MODE_GROUPS[7].style, 'tee');
+  const reachable = new Set(SOURCE_MODE_GROUPS.flatMap((g) => g.modes));
+  assert.deepEqual([...reachable].sort(), ['ac', 'dc', 'noise', 'pulse', 'pwl', 'sawtooth', 'sin', 'square', 'steps', 'triangle']);
+  for (const g of SOURCE_MODE_GROUPS.filter((x) => x.modes.length > 1)) assert.deepEqual(Object.keys(g.sub).sort(), [...g.modes].sort());
+  assert.ok(ids.length <= 8 && VGND_MODE_GROUPS.length <= 8);                       // fits the 2 x 4 grid
+});

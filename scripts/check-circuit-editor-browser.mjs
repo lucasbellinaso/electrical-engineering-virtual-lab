@@ -207,6 +207,36 @@ try {
     await ev(`${H}.stack.undo();true`);
     assert.doesNotMatch(await netlist(), /PULSE/);
   });
+  await step('source waveform icons: 7 (8 with T on the grounded source), sub-buttons choose among the stored modes, T sets the style', async () => {
+    await ev(`${H}.view.editParams('V1');true`);
+    const modeNow = () => ev("document.querySelector('.eev-inspector select[data-param=\"mode\"]').value");
+    const icons = () => ev("document.querySelectorAll('.eev-inspector [data-param=\"mode\"] ~ .eev-kind .eev-kind-opt, .eev-inspector .eev-kind .eev-kind-opt').length");
+    assert.equal(await icons(), 7, 'vsource: seven waveform icons');
+    const click = (sel) => ev(`(()=>{const b=document.querySelector(${JSON.stringify(sel)});b.click();return !!b;})()`);
+    await click('.eev-inspector .eev-kind-opt[data-choice="square"]');
+    assert.equal(await modeNow(), 'square');
+    assert.equal(await ev("document.querySelectorAll('.eev-inspector .eev-sub-opt').length"), 2, 'square: two sub-buttons');
+    await click('.eev-inspector .eev-sub-opt[data-mode="pulse"]');
+    assert.equal(await modeNow(), 'pulse'); assert.equal(await ev("!document.querySelector('.eev-inspector [data-param=\"v1\"]').closest('.eev-field').hidden"), true, 'levels and times: pulse fields');
+    await click('.eev-inspector .eev-kind-opt[data-choice="points"]');
+    assert.equal(await modeNow(), 'steps');
+    await click('.eev-inspector .eev-sub-opt[data-mode="pwl"]');
+    assert.equal(await modeNow(), 'pwl');
+    await click('.eev-inspector .eev-kind-opt[data-choice="triangle"]');
+    assert.equal(await modeNow(), 'triangle');
+    await click('.eev-inspector .eev-sub-opt[data-mode="sawtooth"]');
+    assert.equal(await modeNow(), 'sawtooth');
+    await ev(`${H}.stack.addComponent({type:'vgnd',position:{x:300,y:260}});true`);
+    const gid = await ev(`${H}.doc.state.components.find((c)=>c.type==='vgnd').id`);
+    await ev(`${H}.view.editParams(${JSON.stringify(gid)});true`);
+    assert.equal(await icons(), 8, 'grounded source: eight icons');
+    assert.equal(await ev("document.querySelector('.eev-inspector .eev-kind-line:last-child .eev-kind-opt:last-child').dataset.choice"), 'dc-tee', 'T is the last icon');
+    await click('.eev-inspector .eev-kind-opt[data-choice="dc-tee"]');
+    assert.equal(await modeNow(), 'dc'); assert.equal(await ev("document.querySelector('.eev-inspector [data-param=\"style\"]').value"), 'tee');
+    await click('.eev-inspector .eev-kind-opt[data-choice="sin"]');
+    assert.equal(await ev("document.querySelector('.eev-inspector [data-param=\"style\"]').value"), 'circle');
+    await ev(`${H}.stack.undo();true`);
+  });
   await step('operating point button solves the divider in the analysis Worker', async () => {
     await ev(`${H}.stack.setParam('V1','dc',5);true`);
     await ev("document.querySelector('#run-op').click();true"); await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"), 'op result');
