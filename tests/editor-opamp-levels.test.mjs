@@ -42,3 +42,20 @@ test('level 1 (ideal): imported as the component, writes the same instance back,
     assert.ok(v(1).some((x) => Math.abs(x + 5) < 1e-3), 'clamped at the negative rail');
   }
 });
+
+test('diodo nível 1 (ideal): sem queda nem resistência; ida e volta pelo texto SPICE reconhece o nível; nível 2 continua distinto', () => {
+  const registry = createRegistry([analogDomain]);
+  const txt = (card) => `t\nV1 a 0 DC 5\nD1 a b dm\nR1 b 0 10\n${card}\n* @kind D1 diode\n.end\n`;
+  const ideal = parseNetlistText('t\nV1 a 0 DC 5\nD1 a b D1_m\nR1 b 0 10\n.model D1_m D(EEVLSIMPLE=1 VF=0 RON=1u)\n.end\n');
+  assert.ok(ideal.ok, JSON.stringify(ideal.diagnostics));
+  assert.equal(ideal.state.components.find((c) => c.id === 'D1').params.modelLevel, 'ideal-diode');
+  const basic = parseNetlistText('t\nV1 a 0 DC 5\nD1 a b D1_m\nR1 b 0 10\n.model D1_m D(EEVLSIMPLE=1 VF=0.7 RON=1)\n.end\n');
+  assert.equal(basic.state.components.find((c) => c.id === 'D1').params.modelLevel, 'simple-diode');
+  const out = buildNetlist(fromJSON({format: FORMAT, ...ideal.state}, registry), {layout: true}).text;
+  const again = parseNetlistText(out);
+  assert.ok(again.ok, JSON.stringify(again.diagnostics));
+  assert.equal(again.state.components.find((c) => c.id === 'D1').params.modelLevel, 'ideal-diode');
+  assert.equal(buildNetlist(fromJSON({format: FORMAT, ...again.state}, registry), {layout: true}).text, out, 'fixed point');
+  const v = Object.values(runCircuitAnalysis({kind: 'op', netlist: buildNetlist(fromJSON({format: FORMAT, ...ideal.state}, registry)).text}).result.nodeVoltages);
+  assert.ok(v.some((x) => Math.abs(x - 5) < 1e-4) && v.filter((x) => Math.abs(x - 5) < 1e-4).length >= 2, `a e b em 5 V: ${v}`);
+});

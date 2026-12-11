@@ -648,8 +648,8 @@
   "opt.tvs": "TVS",
   "opt.ideal-capacitor": "Capacitor ideal",
   "opt.ideal-inductor": "Indutor ideal",
-  "opt.spice-diode": "Diodo SPICE parametrizado",
-  "opt.simple-diode": "Diodo ideal com queda e resistência",
+  "opt.spice-diode": "Nível 3 · Detalhado (SPICE parametrizado)",
+  "opt.simple-diode": "Nível 2 · Básico (queda e resistência)",
   "inspector.simpleDiodeHint": "Conduz acima de VF com resistência RON; abaixo, apenas a condutância numérica. Sem capacitância, recuperação reversa ou ruptura. VF e RON não dependem do símbolo.",
   "param.vf": "Queda direta VF",
   "opt.gain-opamp": "Ganho finito",
@@ -897,7 +897,8 @@
   "opt.supply.pins": "Com pinos vcc e vee",
   "param.rout": "Resistência de saída Rout",
   "param.vplus": "Alimentação positiva V+",
-  "param.vminus": "Alimentação negativa V−"
+  "param.vminus": "Alimentação negativa V−",
+  "opt.ideal-diode": "Nível 1 · Ideal (sem queda e sem resistência)"
  },
  "en": {
   "pageTitle": "EEVL Spice (experimental)",
@@ -1548,8 +1549,8 @@
   "opt.tvs": "TVS",
   "opt.ideal-capacitor": "Ideal capacitor",
   "opt.ideal-inductor": "Ideal inductor",
-  "opt.spice-diode": "Parameterized SPICE diode",
-  "opt.simple-diode": "Ideal diode with voltage drop and resistance",
+  "opt.spice-diode": "Level 3 · Detailed (parameterized SPICE)",
+  "opt.simple-diode": "Level 2 · Basic (drop and resistance)",
   "inspector.simpleDiodeHint": "Conducts above VF with resistance RON; below it only numerical conductance remains. No capacitance, reverse recovery or breakdown. VF and RON are independent of the symbol.",
   "param.vf": "Forward voltage VF",
   "opt.gain-opamp": "Finite gain",
@@ -1797,7 +1798,8 @@
   "opt.supply.pins": "With vcc and vee pins",
   "param.rout": "Output resistance Rout",
   "param.vplus": "Positive supply V+",
-  "param.vminus": "Negative supply V−"
+  "param.vminus": "Negative supply V−",
+  "opt.ideal-diode": "Level 1 · Ideal (no drop, no resistance)"
  },
  "es": {
   "pageTitle": "EEVL Spice (experimental)",
@@ -2448,8 +2450,8 @@
   "opt.tvs": "TVS",
   "opt.ideal-capacitor": "Condensador ideal",
   "opt.ideal-inductor": "Inductor ideal",
-  "opt.spice-diode": "Diodo SPICE parametrizado",
-  "opt.simple-diode": "Diodo ideal con caída y resistencia",
+  "opt.spice-diode": "Nivel 3 · Detallado (SPICE parametrizado)",
+  "opt.simple-diode": "Nivel 2 · Básico (caída y resistencia)",
   "inspector.simpleDiodeHint": "Conduce por encima de VF con resistencia RON; por debajo solo queda la conductancia numérica. Sin capacitancia, recuperación inversa ni ruptura. VF y RON son independientes del símbolo.",
   "param.vf": "Caída directa VF",
   "opt.gain-opamp": "Ganancia finita",
@@ -2697,6 +2699,7 @@
   "opt.supply.pins": "Con pines vcc y vee",
   "param.rout": "Resistencia de salida Rout",
   "param.vplus": "Alimentación positiva V+",
-  "param.vminus": "Alimentación negativa V−"
+  "param.vminus": "Alimentación negativa V−",
+  "opt.ideal-diode": "Nivel 1 · Ideal (sin caída ni resistencia)"
  }
 }

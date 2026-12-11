@@ -258,6 +258,8 @@ function analogAmmeterPorts(params){
   return ammeterSymbol(params??{}).pins.map(q=>({id:q.id,kind:'electrical',domain:ANALOG_DOMAIN_ID,label:q.id==='p'?'+':q.id==='n'?'-':'out',side:q.side??'l',offset:{x:q.x,y:q.y}}));
 }
 /** Op-amp: forms of the supply and the model levels that write the EEVL_OPAMP subcircuit (see the descriptor). */
+/** Conduction resistance of the ideal diode (level 1); the importer recognises the card by VF = 0 and this RON. */
+export const IDEAL_DIODE_RON=1e-6;
 export const OPAMP_SUPPLY=Object.freeze(['none','pins']);
 export const OPAMP_RAIL_LEVELS=Object.freeze(['ideal-opamp','basic-opamp']);
 /** Ports of the op-amp: out, + and - always; vcc (top) and vee (bottom) when the form has the supply pins (only for the levels with rails). */
@@ -344,7 +346,7 @@ const SIMULATABLE=[
     ports:[port('anode','A','l',0,10),port('cathode','K','r',30,10)],
     symbol:{renderer:'spice-ts',type:'D',horizontal:true,width:30,height:20,asset:'diode',shift:{x:0,y:0},extend:[],body:{x1:9,y1:3,x2:21,y2:17}},
     layoutParams:['symbolStyle','modelLevel','libraryFile','libraryModel'],
-    parameterSchema:{symbolStyle:{type:'enum',values:['automatic-diode','standard-diode','schottky','zener','tvs'],default:'automatic-diode',since:true},modelLevel:{type:'enum',values:['simple-diode','spice-diode','folder-diode'],default:'spice-diode',since:true},vf:num({unit:'V',min:0,max:1000,default:0.7,modelLevel:'simple-diode',since:true}),ron:num({unit:'ohm',min:1e-6,max:1e12,default:1,modelLevel:'simple-diode',since:true}),libraryFile:{type:'string',default:'',optional:true,hidden:true,since:true},libraryModel:{type:'string',default:'',optional:true,hidden:true,since:true},is:num({unit:'A',min:1e-30,max:1e-3,default:DIODE_DEFAULTS.Is}),n:num({unit:'',min:0.1,max:10,default:DIODE_DEFAULTS.n}),
+    parameterSchema:{symbolStyle:{type:'enum',values:['automatic-diode','standard-diode','schottky','zener','tvs'],default:'automatic-diode',since:true},modelLevel:{type:'enum',values:['ideal-diode','simple-diode','spice-diode','folder-diode'],default:'spice-diode',since:true},vf:num({unit:'V',min:0,max:1000,default:0.7,modelLevel:'simple-diode',since:true}),ron:num({unit:'ohm',min:1e-6,max:1e12,default:1,modelLevel:'simple-diode',since:true}),libraryFile:{type:'string',default:'',optional:true,hidden:true,since:true},libraryModel:{type:'string',default:'',optional:true,hidden:true,since:true},is:num({unit:'A',min:1e-30,max:1e-3,default:DIODE_DEFAULTS.Is}),n:num({unit:'',min:0.1,max:10,default:DIODE_DEFAULTS.n}),
       cjo:num({unit:'F',min:0,max:1,default:0}),vj:num({unit:'V',min:0.01,max:10,default:1}),m:num({unit:'',min:0.01,max:0.99,default:0.5}),tt:num({unit:'s',min:0,max:1,default:0}),
       bv:num({unit:'V',min:0,max:1000,default:0}),ibv:num({unit:'A',min:1e-15,max:100,default:1e-3}),...PROBE_VI},
     solver:sim(['dc','ac','tran'])}),
@@ -801,6 +803,7 @@ export function netlistLines(typeId,name,nodes,params={},{analysis,control}={}){
       if(v.mode==='noise')return [wrapCard(`${head} PWL(${noiseToPoints(v).flatMap(p=>p.map(f)).join(' ')})`)];
       return [`${head} PWL(${v.points.flatMap(p=>p.map(f)).join(' ')})`];
     case 'D':{
+      if(v.modelLevel==='ideal-diode')return [`${head} ${name}_m`,`.model ${name}_m D(EEVLSIMPLE=1 VF=0 RON=${f(IDEAL_DIODE_RON)})`];   // level 1: no forward voltage, no resistance (negligible RON)
       if(v.modelLevel==='simple-diode')return [`${head} ${name}_m`,`.model ${name}_m D(EEVLSIMPLE=1 VF=${f(v.vf)} RON=${f(v.ron)})`];
       if(v.modelLevel==='folder-diode'){
         if(!/^[^"\\/;$\x00-\x1f]+$/.test(v.libraryFile??'')||!/^[A-Za-z][A-Za-z0-9_]*$/.test(v.libraryModel??''))throw new RangeError('Invalid diode library reference');

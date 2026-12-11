@@ -15,7 +15,7 @@ import {expandSubcircuits} from './analog-subckt.js?v=1.1.183';
 import {extractDirectives} from '../../circuits/netlist-directives.js';
 import {splitTokens} from '../../circuits/netlist-expand.js';
 import {BJT_DEFAULTS, BJT_MODELS, hasGummelPoon} from '../../circuits/bjt-model.js';
-import {ANALOG_DOMAIN_ID, OPAMP_RAIL_LEVELS, opampCardName, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE, voltmeterSignalCard, ammeterSignalCard, defaultParams} from './analog.js?v=1.1.183';
+import {ANALOG_DOMAIN_ID, OPAMP_RAIL_LEVELS, IDEAL_DIODE_RON, opampCardName, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE, voltmeterSignalCard, ammeterSignalCard, defaultParams} from './analog.js?v=1.1.183';
 import {CONTROLLED_SOURCE_TYPES, CONTROLLED_STYLES, controlledStyle, controlledSourceSymbol, isControlSignal, parseControlSignal} from '../controlled-source-symbols.js?v=1.1.183';
 import {VOLTMETER_STYLES, SIGN_HEIGHT, SIGN_GAP, isSignalName, voltmeterTraits, voltmeterSymbol, AMMETER_STYLES, ammeterTraits, ammeterSymbol} from '../meter-symbols.js?v=1.1.183';
 import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, componentPorts, createRegistry, descriptorPorts, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.183';
@@ -232,7 +232,7 @@ export function layoutLines(doc) {
     if (d?.netlist?.kind !== 'card' || c.type === 'voltmeter' || c.type === 'ammeter' || d.netlist.controlled) continue;   // the meters' and controlled sources' options travel in their `* @kind` line
     const items = [];
     for (const [k, spec] of Object.entries(d.parameterSchema)) {
-      const localDiode = c.type === 'diode' && ['folder-diode','simple-diode'].includes(c.params.modelLevel) && ['is','n','cjo','vj','m','tt','bv','ibv'].includes(k);
+      const localDiode = c.type === 'diode' && ['folder-diode','simple-diode','ideal-diode'].includes(c.params.modelLevel) && ['is','n','cjo','vj','m','tt','bv','ibv'].includes(k);
       if (k === 'mode' || (!localDiode && isParameterActive(spec, c.params) && !d.layoutParams?.includes(k)) || (k === 'points' && (c.params.mode === 'steps' || c.params.mode === 'noise')) || (PULSE_KEYS.includes(k) && PERIODIC_MODES.includes(c.params.mode))) continue;
       const v = c.params[k];
       if (spec.type === 'pairs') { if (typeof v === 'string' && /^[^\s,]+( [^\s,]+)*$/.test(v) && v !== defaultText(spec)) items.push(`${k}=${v.replace(/ /g, ',')}`); continue; }
@@ -364,7 +364,7 @@ function parseModel(tokens) {
   if (kind === 'D' && par.eevlsimple !== undefined) {
     if (par.eevlsimple !== 1 || !Number.isFinite(par.vf) || par.vf < 0 || !(par.ron > 0) || seen.size !== 3) throw {code:'unsupported-model-param',message:'EEVLSIMPLE=1 requires VF and RON only.'};
     for (const key of ['is','n','cjo','vj','m','tt','bv','ibv','eevlsimple']) delete par[key];
-    par.modelLevel = 'simple-diode';
+    if (par.vf === 0 && par.ron === IDEAL_DIODE_RON) { delete par.vf; delete par.ron; par.modelLevel = 'ideal-diode'; } else par.modelLevel = 'simple-diode';
   } else if (kind === 'D' && (seen.has('VF') || seen.has('RON'))) throw {code:'unsupported-model-param',message:'VF and RON require EEVLSIMPLE=1.'};
   if (bjt) {
     if(par.eevllab!==undefined && (par.eevllab!==1 || par.level!==undefined || hasGummelPoon(par))) throw {code:'unsupported-model-param',message:'EEVLLAB=1 cannot be combined with LEVEL or Gummel-Poon parameters.'};
@@ -1432,7 +1432,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       for (const [k, raw] of Object.entries(extra.kv)) {
         const spec = d.params[k];
         if (k === 'modelLevel' && raw === r.params[k]) continue;
-        const savedLocalDiode = r.type === 'diode' && ['folder-diode','simple-diode'].includes(extra.kv.modelLevel) && ['is','n','cjo','vj','m','tt','bv','ibv'].includes(k);
+        const savedLocalDiode = r.type === 'diode' && ['folder-diode','simple-diode','ideal-diode'].includes(extra.kv.modelLevel) && ['is','n','cjo','vj','m','tt','bv','ibv'].includes(k);
         if (!spec || (k in r.params && !savedLocalDiode)) { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: "${k}" ignored.`); continue; }
         let val;
         try { val = k === 'libraryFile' ? decodeURIComponent(raw) : spec.type === 'number' ? tryNum(raw) : spec.type === 'boolean' ? (raw === 'true' ? true : raw === 'false' ? false : undefined) : raw.replace(/,/g, ' '); }
