@@ -761,7 +761,13 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     const t = c.type, id = c.id;
     switch (t) {
       case 'resistor': E.elements.push({ id, kind: 'R', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'R') }); break;
-      case 'inductor': E.elements.push({ id, kind: 'L', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'L'), i0: num(c, 'i0'), ...(c.params.rpar ? { rpar: num(c, 'rpar') } : {}) }); break;
+      case 'inductor': {   // `rser` = series resistance (DCR, a single value, no temperature dependence): a resistor between p and the coil's first terminal
+        const rs = c.params.rser ? num(c, 'rser') : 0;
+        let a = node(c, 'p');
+        if (rs > 0) { E.elements.push({ id: `${id}_Rs`, kind: 'R', a, b: `${id}.x`, value: rs }); a = `${id}.x`; }
+        E.elements.push({ id, kind: 'L', a, b: node(c, 'n'), value: num(c, 'L'), i0: num(c, 'i0'), ...(c.params.rpar ? { rpar: num(c, 'rpar') } : {}) });
+        break;
+      }
       case 'capacitor': E.elements.push({ id, kind: 'C', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'C'), v0: num(c, 'v0'), ...(c.params.rser ? { rser: num(c, 'rser') } : {}) }); break;
       case 'vdc': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'dc', value: num(c, 'V') }) }); break;
       case 'vsine': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'sine', amp: num(c, 'Vpk'), w: 2 * Math.PI * num(c, 'f'), ph: num(c, 'phase') * Math.PI / 180, off: num(c, 'offset') }) }); break;
