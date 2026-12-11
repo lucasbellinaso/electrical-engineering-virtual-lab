@@ -207,23 +207,22 @@ try {
     await ev(`${H}.stack.undo();true`);
     assert.doesNotMatch(await netlist(), /PULSE/);
   });
-  await step("selection action menu: next to the selected component; rotate, mirror, done and delete", async () => {
+  await step("selection tools: rotate / mirror / flip in the top toolbar (no floating menu); hidden with no selection", async () => {
+    const vis = (id) => ev(`(()=>{const b=document.querySelector('#${id}');return !!b&&b.offsetParent!==null&&!b.disabled;})()`);
+    await ev(`${H}.view.setSelection([]);true`); await sleep(100);
+    assert.equal(await vis('act-rotate'), false, 'no selection: rotate is not offered');
+    assert.equal(await ev("!!document.querySelector('.eev-selbar')"), false, 'the floating menu is gone');
     await ev(`${H}.view.setSelection(['c:R1']);true`); await sleep(100);
-    const bar = () => ev("(()=>{const b=document.querySelector('.eev-selbar');return b?{hidden:b.hidden,n:b.querySelectorAll('button').length}:null;})()");
-    assert.deepEqual(await bar(), {hidden: false, n: 4}, 'visible with four actions for a selected component');
+    assert.equal(await vis('act-rotate') && await vis('act-mirror') && await vis('act-flip-v'), true, 'selected: rotate, mirror and flip are offered');
     const rot0 = await ev(`${H}.doc.getComponent('R1').rotation`);
-    await ev("document.querySelector('.eev-selbar [data-action=rotate]').click();true");
+    await ev("document.querySelector('#act-rotate').click();true");
     assert.equal(await ev(`${H}.doc.getComponent('R1').rotation`), (rot0 + 90) % 360, 'rotate turns it by 90');
     const m0 = await ev(`${H}.doc.getComponent('R1').mirror`);
-    await ev("document.querySelector('.eev-selbar [data-action=mirror]').click();true");
+    await ev("document.querySelector('#act-mirror').click();true");
     assert.equal(await ev(`${H}.doc.getComponent('R1').mirror`), !m0, 'mirror toggles');
-    await ev("document.querySelector('.eev-selbar [data-action=done]').click();true");
-    assert.equal((await bar()).hidden, true, 'done deselects and hides the menu');
-    await ev(`${H}.view.setSelection(['c:R1']);true`); await sleep(50);
-    const n0 = await ev(`${H}.doc.state.components.length`);
-    await ev("document.querySelector('.eev-selbar [data-action=delete]').click();true");
-    assert.equal(await ev(`${H}.doc.state.components.length`), n0 - 1, 'delete removes the component');
-    await ev(`${H}.stack.undo();true`);
+    await ev(`${H}.view.setSelection([]);true`); await sleep(100);
+    assert.equal(await vis('act-rotate'), false, 'deselected: hidden again');
+    await ev(`${H}.stack.undo();true`); await ev(`${H}.stack.undo();true`);
   });
   await step('source waveform icons: 7 (8 with T on the grounded source), sub-buttons choose among the stored modes, T sets the style', async () => {
     await ev(`${H}.view.editParams('V1');true`);
@@ -1749,6 +1748,7 @@ try {
     assert.equal(await vis('.ce-nav'), false); assert.equal(await vis('#ce-menu-btn'), true);
     assert.equal(await ev("!!document.querySelector('.canvas-settings #ce-prefs #language') && !!document.querySelector('.canvas-settings #ce-prefs #theme')"), true);
     for (const id of ['tool-select','tool-wire','tool-erase','tool-drawing','sim-config','run-op']) assert.equal(await vis('#'+id), true, id);
+    await ev(`${H}.view.setSelection([]);true`); await sleep(100);   // rotate / mirror / flip are offered only while placing or with a selection
     for (const id of ['act-mirror','act-flip-v','act-zoom-out','act-zoom-in']) assert.equal(await vis('#'+id), false, id);
     for (const sel of ['#panel-components', '#panel-netlist', '#panel-op', '#split-left', '#split-right', '.ce-foot']) assert.equal(await vis(sel), true, sel + ' visible on desktop');
     assert.equal(Math.round((await rect('#panel-components')).w), deskLeft, 'saved Components width');
@@ -2375,7 +2375,6 @@ try {
     const pts = await ev(`${H}.doc.wirePoints('${w.id}')`);
     const k = pts.findIndex((p, i) => i > 0 && (p.x !== pts[i - 1].x || p.y !== pts[i - 1].y));
     const m = await client((pts[k].x + pts[k - 1].x) / 2, (pts[k].y + pts[k - 1].y) / 2);
-    await ev("document.querySelector('.eev-selbar [data-action=done]')?.click();true");   // the selection's action menu may sit over the wire: finish (deselect) first
     await click(m); await rightClick(m); await wait(() => ev("!!document.querySelector('.eev-menu')"), 'wire menu');
     await ev("document.querySelector('.eev-menu-item[data-action=node-probe]').click();true");
     await wait(async () => (await state()).components.some((c) => c.type === 'netlabel' && c.params.measureV === true), 'a labelled, measured node');
