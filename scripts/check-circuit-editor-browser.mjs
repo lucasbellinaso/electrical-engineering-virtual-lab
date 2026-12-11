@@ -1141,6 +1141,8 @@ try {
     assert.equal(bode.kind, 'ac'); assert.ok(bode.points >= 40, JSON.stringify(bode));
     assert.equal(await ev(`${PLOT}.querySelectorAll('.scatterlayer .trace').length>=2`), true, 'magnitude and phase traces');
     assert.equal(await ev(`${PLOT}.layout.xaxis.type`), 'log');
+    await wait(() => ev(`${PLOT}.layout.xaxis.minor?.dtick === 'D1' && ${PLOT}.layout.xaxis.tickmode === 'array'`), 'log engineering ticks and minor grid');
+    assert.equal(await ev(`${PLOT}._fullLayout.xaxis.minor.showgrid`), true, 'log minor grid remains visible');
     if (arg('screenshot-bode')) { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(arg('screenshot-bode'), Buffer.from(r.data, 'base64')); }
     assert.equal(await ev("document.querySelector('#sim-config').getAttribute('aria-label')"), 'Set up the simulation (type and parameters): Frequency response (AC)', 'toolbar names the chosen type');
     assert.equal(await ev("document.querySelector('#sim-config').dataset.shown"), 'ac');

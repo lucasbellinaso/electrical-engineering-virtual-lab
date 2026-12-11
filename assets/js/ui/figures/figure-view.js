@@ -124,6 +124,8 @@ export function createFigureView(ctx, id, spec, div) {
           const unit = engineeringAxis(ax.xunit, range, ax.xscale === 'log');
           if (!unit || !unit.values.length) continue;
           scales[i] = unit;
+          // Explicit log subdivisions avoid Plotly auto minor-tick calculation with array ticks.
+          if (ax.xscale === 'log' && ax.grid.minor) updates[`${key}.minor.dtick`] = 'D1';
           updates[`${key}.tickmode`] = 'array'; updates[`${key}.tickvals`] = unit.values; updates[`${key}.ticktext`] = unit.text;
           if (ax.xlabel) updates[`${key}.title.text`] = figureText(ax.xlabel.replace(`(${ax.xunit})`, `(${unit.label})`), ax.xlabelMode);
           for (const [j, trace] of (v.div.data || []).entries()) {
