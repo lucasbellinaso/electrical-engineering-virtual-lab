@@ -237,6 +237,27 @@ try {
     assert.equal(await ev("document.querySelector('.eev-inspector [data-param=\"style\"]').value"), 'circle');
     await ev(`${H}.stack.undo();true`);
   });
+  await step('meters: signal output is a symbol of the grid (no field), palette voltmeter is the circle with V with its connections top and bottom', async () => {
+    const pal = await ev("(()=>{const s=document.querySelector('.ce-pal[data-type=\"voltmeter\"] svg');const b=s.firstElementChild.getBBox();return {w:b.width,h:b.height,v:[...s.querySelectorAll('text')].some((t)=>t.textContent==='V')};})()");
+    assert.ok(pal.h > pal.w && pal.v, 'palette voltmeter: vertical circle with V ' + JSON.stringify(pal));
+    await ev(`${H}.stack.addComponent({type:'voltmeter',position:{x:400,y:120}});${H}.stack.addComponent({type:'ammeter',position:{x:480,y:120}});true`);
+    const ids = await ev(`${H}.doc.state.components.filter((c)=>c.type==='voltmeter'||c.type==='ammeter').map((c)=>c.id)`);
+    const click = (sel) => ev(`(()=>{const b=document.querySelector(${JSON.stringify(sel)});b.click();return !!b;})()`);
+    const val = (p) => ev(`document.querySelector('.eev-inspector [data-param="${p}"]').value`);
+    const outRowHidden = () => ev("document.querySelector('.eev-inspector [data-param=\"output\"]').closest('.eev-field').hidden");
+    const [vm, am] = ids;
+    await ev(`${H}.view.editParams(${JSON.stringify(vm)});true`);
+    assert.equal(await ev("document.querySelectorAll('.eev-inspector .eev-kind-opt').length"), 7, 'voltmeter: seven symbols'); assert.equal(await outRowHidden(), true, 'no output field');
+    await click('.eev-inspector .eev-kind-opt[data-choice="differential-out"]');
+    assert.equal(await val('symbolStyle'), 'differential'); assert.equal(await ev("document.querySelector('.eev-inspector [data-param=\"output\"]').checked"), true);
+    await click('.eev-inspector .eev-kind-opt[data-choice="differential"]');
+    assert.equal(await ev("document.querySelector('.eev-inspector [data-param=\"output\"]').checked"), false);
+    await ev(`${H}.view.editParams(${JSON.stringify(am)});true`);
+    assert.equal(await ev("document.querySelectorAll('.eev-inspector .eev-kind-opt').length"), 4, 'ammeter: four symbols');
+    await click('.eev-inspector .eev-kind-opt[data-choice="circle-out"]');
+    assert.equal(await ev("document.querySelector('.eev-inspector [data-param=\"output\"]').checked"), true);
+    await ev(`${H}.stack.undo();${H}.stack.undo();true`);
+  });
   await step('operating point button solves the divider in the analysis Worker', async () => {
     await ev(`${H}.stack.setParam('V1','dc',5);true`);
     await ev("document.querySelector('#run-op').click();true"); await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"), 'op result');

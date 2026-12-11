@@ -11,6 +11,11 @@
 // picks text-anchor / dominant-baseline from `prefer` with labelAnchor (editor/upright-text.js).
 
 export const METER_GRID = 10;
+/**
+ * How the palette (component catalog) draws a meter, whatever its default style once placed: the voltmeter shows the circle with V (`differential`
+ * style), with its two connections on top and below (rotated 90 degrees). Only the miniature changes, the placed component keeps its default.
+ */
+export const METER_PALETTE_PREVIEW = Object.freeze({voltmeter: Object.freeze({params: Object.freeze({symbolStyle: 'differential'}), rotation: 90})});
 /** Voltage meter styles (parameter `symbolStyle`); the first one is the default. */
 export const VOLTMETER_STYLES = Object.freeze(['circle', 'differential', 'amplifier', 'name', 'signs']);
 /** Current meter styles (parameter `symbolStyle` of the ammeter); the first one is the default. */
