@@ -67,7 +67,9 @@ const BY_ID = new Map(BLOCK_TYPES.map((t) => [t.id, t]));
 export const isBlockType = (id) => BY_ID.has(id);
 /** Sequential blocks (Latch, Flip-flop; analog-sequential.js): an `X` instance of a generated `.subckt`, described by the same `* @block` line. */
 export const SEQUENTIAL_BLOCK_TYPES = Object.freeze(['logic_latch', 'logic_flipflop']);
-const hasLayoutLine = (id) => BY_ID.has(id) || id === BEHAVIORAL_SOURCE_TYPE || SEQUENTIAL_BLOCK_TYPES.includes(id);
+/** Power converter controller (analog-power-controller.js): also an `X` instance of a generated `.subckt` with a `* @block` line. */
+export const SUBCKT_BLOCK_TYPES = Object.freeze([...SEQUENTIAL_BLOCK_TYPES, 'power_controller']);
+const hasLayoutLine = (id) => BY_ID.has(id) || id === BEHAVIORAL_SOURCE_TYPE || SUBCKT_BLOCK_TYPES.includes(id);
 export const blockTypeOf = (id) => BY_ID.get(id) ?? null;
 
 /* ---------------- numbers ---------------- */

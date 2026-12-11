@@ -81,7 +81,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-btn:disabled{opacity:.5;cursor:default}.ce-primary{background:#1569a8;color:#fff;border-color:#1569a8}.ce-primary:hover:not(:disabled){background:#0d5388;border-color:#0d5388}
 .ce-btn:focus-visible,.ce-pal:focus-visible,.eev-btn:focus-visible,.eev-menu-item:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .ce-canvas{position:relative;flex:1 1 0;min-height:240px;border:1px solid var(--line);border-radius:8px;background:var(--paper);overflow:hidden}
-.ce-help{font-size:12px;color:var(--muted)}.ce-help ul{margin:6px 0 0;padding-left:18px}
+.ce-help{font-size:12px;color:var(--muted)}.ce-help ul{margin:6px 0 0;padding-left:18px}.ce-help p{margin:6px 0 0}
 .ce-pre{margin:0;padding:10px;background:var(--soft);border-radius:6px;font:12px/1.5 Consolas,monospace;overflow:auto;max-height:none;white-space:pre;color:var(--ink)}
 .ce-diag{margin:6px 0 0;padding-left:18px;font-size:12px;color:var(--muted)}
 /* editable netlist panel */

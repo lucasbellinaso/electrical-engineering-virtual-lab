@@ -254,6 +254,12 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
         const update = () => { hint.textContent = `${t(`inspector.seqKind.${comp.type}.${input.value}`)} ${t('inspector.seqHint')}`; };
         input.addEventListener('change', update); update(); row.append(hint);   // one paragraph: two hints would take two grid cells
       }
+      if (name === 'kind' && comp.type === 'power_controller') {
+        // what to wire around the chosen converter stage, and what the block is (averaged model, generated .subckt)
+        const hint = h('p', {class: 'eev-field-hint'});
+        const update = () => { hint.textContent = `${t(`inspector.pwrKind.${input.value}`)} ${t('inspector.pwrHint')}`; };
+        input.addEventListener('change', update); update(); row.append(hint);
+      }
       if (name === 'vs' && d.category === 'logic') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.logicVsHint')}));
       if (name === 'bjtModel' || (name === 'modelLevel' && comp.type.includes('mosfet_transistor'))) {
         const bjt = name === 'bjtModel', target = bjt ? 'laboratory' : 'fet-laboratory';

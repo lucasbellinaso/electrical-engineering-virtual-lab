@@ -11,6 +11,7 @@ import {layoutLines, analysisLines, parseNetlistText} from './analog-sync.js?v=1
 import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1.183';
 import {blockDescriptorSpecs, blockCard, blockExtraLines} from './analog-blocks.js?v=1.1.183';
 import {sequentialDescriptorSpecs, sequentialLines} from './analog-sequential.js?v=1.1.183';
+import {powerControllerDescriptorSpec, powerControllerLines, isPowerControllerType} from './analog-power-controller.js?v=1.1.183';
 import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourcePorts, isControlSignal, parseControlSignal, validateControlledParams, controlledStyle} from '../controlled-source-symbols.js?v=1.1.183';
 import {currentMeterOf} from '../../circuits/meter-signals.js';
 import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, isSignalName, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams, AMMETER_STYLES, AMMETER_PARAM_STYLES, ammeterSymbol, ammeterTraits, validateAmmeterParams} from '../meter-symbols.js?v=1.1.183';
@@ -429,7 +430,9 @@ const SIMULATABLE=[
   // Math functions and Logic blocks (analog-blocks.js): one `E<nome> <saida> 0 VALUE={...}` card each; the inputs are only sensed.
   ...blockDescriptorSpecs().map(descriptor),
   // Latch and Flip-flop (analog-sequential.js): one `X<nome> <nos> EEVL_<tipo>_<hash>` instance of a generated `.subckt` (smooth gates + lag1 delays)
-  ...sequentialDescriptorSpecs().map(descriptor)
+  ...sequentialDescriptorSpecs().map(descriptor),
+  // Power converter controller (analog-power-controller.js): one `X<nome> <nos> EEVL_PWRCTRL_<tipo>_<hash>` instance of a generated averaged model
+  descriptor(powerControllerDescriptorSpec())
 ];
 /** Ports of a component of descriptor `d` with parameters `params` (blocks: they depend on the number of inputs or the function). */
 export const descriptorPortsOf=(d,params)=>typeof d?.portsFor==='function'?d.portsFor(params??{}):d.ports;
@@ -724,7 +727,7 @@ export function netlistLines(typeId,name,nodes,params={},{analysis,control}={}){
   if(!Array.isArray(nodes)||nodes.length!==descriptorPortsOf(d,{...defaultParams(typeId),...params}).length||nodes.some(n=>typeof n!=='string'||!/^[A-Za-z0-9_.$:-]{1,64}$/.test(n)))throw new TypeError('Invalid node list');
   const {ok,errors,values:v}=validateParams(typeId,params);
   if(!ok)throw new RangeError('Invalid parameters: '+errors.map(e=>e.param+':'+e.code).join(','));
-  if(d.netlist.subckt)return sequentialLines(typeId,name,nodes,v);   // Latch / Flip-flop: X card + the generated .subckt text (written once)
+  if(d.netlist.subckt)return isPowerControllerType(typeId)?powerControllerLines(name,nodes,v):sequentialLines(typeId,name,nodes,v);   // Latch / Flip-flop: X card + the generated .subckt text (written once)
   if(d.netlist.block)return [blockCard(typeId,name,nodes,v),...blockExtraLines(typeId,name,v)];   // Integrator y0: `.ic` on its state node
   if(d.id==='voltmeter')return voltmeterLines(name,nodes,v);
   if(d.id==='ammeter')return ammeterLines(name,nodes,v);

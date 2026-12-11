@@ -4,7 +4,10 @@
 // those models ship with LTspice under ADI's license and are not available in EEVL.
 // This is a text adapter only: it does not execute LTspice directives or ASC code.
 import {parseSpiceNumber} from './analog.js?v=1.1.183';
-import {IC_PARTS, icModelFor, mapIcPins, genericIcSubckt, GENERIC_IC_PORTS, GENERIC_IC_STAGE_PORTS, DEVICE_PARTS} from '../../circuits/generic-ic-models.js';
+import {IC_PARTS, icModelFor, mapIcPins, mapControllerPins, genericIcSubckt, GENERIC_IC_PORTS, DEVICE_PARTS} from '../../circuits/generic-ic-models.js';
+import {POWER_STAGE_PORTS} from '../../circuits/power-controller-model.js';
+import {POWER_CONTROLLER_TYPE, powerControllerPortIds, powerControllerLines, powerControllerParamSchema} from './analog-power-controller.js?v=1.1.183';
+import {blockLayoutLine} from './analog-blocks.js?v=1.1.183';
 const MAX_ASC_BYTES = 512 * 1024;
 
 export class LtspiceAscError extends Error {
@@ -273,7 +276,16 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
   const definedModels = () => new Set([...directives.map((d) => /^\.model\s+(\S+)/i.exec(d.text)?.[1]), ...generatedModelCards.map((d) => /^\.model\s+(\S+)/i.exec(d)?.[1])].filter(Boolean).map((x) => x.toLowerCase()));
   const ids = new Set(), cards = [], generatedCards = [], generatedModelCards = [], jfetModels = new Map();
   let usesOpamp = false, internal = 0;
-  const icModels = new Set(), mappedParts = new Set(), stageICs = [];
+  const icModels = new Set(), mappedParts = new Set(), controllers = [], blockLines = [], controllerSubckts = new Map();
+  /** Writes the `* @block` line, the X card and the generated `.subckt` of a controller whose nodes are all known. */
+  function finishController(ic) {
+    const params = {kind: ic.config.kind, comp: ic.config.comp, aux: ic.config.aux, ...ic.params};
+    const nodes = powerControllerPortIds(params).map((p) => ic.nodeOf[p]);
+    const [card, sub] = powerControllerLines(ic.id, nodes, params);
+    cards[ic.card] = card;
+    blockLines.push(blockLayoutLine({id: ic.id, type: POWER_CONTROLLER_TYPE, params}, powerControllerParamSchema()));
+    controllerSubckts.set(card.split(/\s+/).at(-1), sub);
+  }
   const claim = (name, line) => {
     spiceName(name, line, 'instance name');
     if (ids.has(name.toLowerCase())) throw new LtspiceAscError(`Duplicate ASC instance name "${name}".`, line);
@@ -372,27 +384,39 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
     } else if (s.kind === 'IC') {
       const {part, pinNames} = s.info, found = icModelFor(attr('value') || part, pinNames) ?? icModelFor(part, pinNames);
       if (!found) throw new LtspiceAscError(`${id}: no EEVL model for ${part.toUpperCase()} (pins ${pinNames.join(', ')}). EEVL models op amps (5 pins), ${Object.keys(IC_PARTS).join(', ')}.`, s.line);
-      const map = mapIcPins(found.model, pinNames);
-      if (!map) throw new LtspiceAscError(`${id}: the pins of ${part}.asy (${pinNames.join(', ')}) do not match the ${found.model} model.`, s.line);
-      const ports = map.ports.map((group) => n[group[0]]), gndPort = GENERIC_IC_PORTS[found.model].indexOf('gnd');
+      // A switching-converter controller becomes EEVL's generic power converter controller block; its port list is the
+      // block's, and the power-stage nodes that are not IC pins (boost, PFC boost: lin/in, sw, out) are found later.
+      const config = found.controller ? {kind: found.controller.kind, comp: found.controller.comp ?? 'internal', aux: found.controller.aux ?? 'none'} : null;
+      const allPorts = config ? powerControllerPortIds(config) : GENERIC_IC_PORTS[found.model];
+      const stagePorts = config && config.kind !== 'buck' ? POWER_STAGE_PORTS[config.kind] : [];
+      const pinPorts = allPorts.filter((p) => !stagePorts.includes(p));
+      const what = config ? `the ${config.kind} power converter controller` : `the ${found.model} model`;
+      const map = config ? mapControllerPins(pinPorts, pinNames) : mapIcPins(found.model, pinNames);
+      if (!map) throw new LtspiceAscError(`${id}: the pins of ${part}.asy (${pinNames.join(', ')}) do not match ${what}.`, s.line);
+      const ports = map.ports.map((group) => n[group[0]]), gndPort = pinPorts.indexOf('gnd');
       const gnd = gndPort >= 0 ? ports[gndPort] : '0';
       map.ports.forEach((group, k) => group.slice(1).forEach((pin, j) => {
-        if (n[pin] !== ports[k]) cards.push(`${claim(`R${id}_${GENERIC_IC_PORTS[found.model][k]}${j + 2}`, s.line)} ${n[pin]} ${ports[k]} 1m`);
+        if (n[pin] !== ports[k]) cards.push(`${claim(`R${id}_${pinPorts[k]}${j + 2}`, s.line)} ${n[pin]} ${ports[k]} 1m`);
       }));
       // Pins the model does not use keep a 1 GΩ path to ground so the nets they drive (soft start, BST, RT...) stay defined.
       map.extra.forEach((pin) => { if (n[pin] !== gnd) cards.push(`${claim(`R${id}_${pinNames[pin].replace(/[^A-Za-z0-9]/g, '') || pin}`, s.line)} ${n[pin]} ${gnd} 1G`); });
-      const params = Object.entries(found.params).map(([k, v]) => `${k}=${v}`).join(' ');
-      // A controller that drives a power stage (EEVL_PFC_CRM) also needs the stage's nodes; they are filled in once
-      // every element is known (resolveStage below), where the placeholder stands.
-      const stage = GENERIC_IC_STAGE_PORTS[found.model];
-      if (stage) stageICs.push({id, part: found.part, line: s.line, card: cards.length, gate: ports[GENERIC_IC_PORTS[found.model].indexOf('gate')], gnd});
-      cards.push(`${id} ${ports.join(' ')}${stage ? ' @STAGE@' : ''} ${found.model}${params ? ` ${params}` : ''}`);
-      icModels.add(found.model);
       mappedParts.add(part.toLowerCase());
       if (map.extra.length) warnings.push(`${id} (${part.toUpperCase()}): pins ${map.extra.map((i) => pinNames[i]).join(', ')} are not modeled; each has 1 GΩ to ground.`);
-      warnings.push(found.fromTable
-        ? `${id} uses EEVL's simplified ${found.model} model set from the ${found.part} datasheet (${IC_PARTS[found.part].ref}); it is not the manufacturer's model.`
-        : `${id} (${part}) uses EEVL's generic op amp model with default parameters (Aol 100k, GBW 1 MHz, SR 1 V/µs); it is not the manufacturer's model.`);
+      if (config) {
+        const nodeOf = Object.fromEntries(pinPorts.map((p, k) => [p, ports[k]]));
+        const ic = {id, part: found.part, line: s.line, card: cards.length, config, params: {...found.params}, nodeOf, gnd};
+        cards.push(null);   // the X card, written by finishController once the stage nodes (and the sense resistor) are known
+        controllers.push(ic);
+        warnings.push(`${id} (${found.part}) is mapped to EEVL's generic power converter controller (${config.kind}, averaged model), set from the datasheet (${IC_PARTS[found.part].ref}); it is not the manufacturer's model.`);
+        if (!stagePorts.length) finishController(ic);
+      } else {
+        const params = Object.entries(found.params).map(([k, v]) => `${k}=${v}`).join(' ');
+        cards.push(`${id} ${ports.join(' ')} ${found.model}${params ? ` ${params}` : ''}`);
+        icModels.add(found.model);
+        warnings.push(found.fromTable
+          ? `${id} uses EEVL's simplified ${found.model} model set from the ${found.part} datasheet (${IC_PARTS[found.part].ref}); it is not the manufacturer's model.`
+          : `${id} (${part}) uses EEVL's generic op amp model with default parameters (Aol 100k, GBW 1 MHz, SR 1 V/µs); it is not the manufacturer's model.`);
+      }
     } else if (s.kind === 'OPAMP') {
       // LTspice's ideal `opamp` symbol: one-pole amplifier with open-loop gain Aol and gain-bandwidth GBW (its defaults
       // Aol=100K, GBW=10Meg). EEVL's op amp card `E out 0 in+ in- Aol GBW=..` has the same single pole, without rails.
@@ -532,16 +556,18 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
   if (!analysis.length) warnings.push('The schematic has no .tran, .ac, .dc or .op directive; choose the analysis in the EEVL Spice panel.');
   const known = definedModels();
   // Element cards from symbols and those typed on the sheet (`!L1 a b 1u`), as token lists.
-  const cardTokens = () => [...cards, ...passed.filter((l) => /^[a-z]/i.test(l))].map((c) => ({t: c.split(/\s+/)}));
+  const cardTokens = () => [...cards.filter(Boolean), ...passed.filter((l) => /^[a-z]/i.test(l))].map((c) => ({t: c.split(/\s+/)}));
   const ofKind = (letter) => cardTokens().filter(({t}) => t[0][0].toUpperCase() === letter);
-  /** Finds the power stage each EEVL_PFC_CRM controller drives: the MOSFET on GATE (directly or through one resistor),
+  /** Finds the power stage each boost / PFC boost controller drives: the MOSFET on GATE (directly or through one resistor),
    * the inductor and diode at its drain, and the sense resistor from its source to ground. The coupling of that inductor
    * (an auxiliary winding) is dropped. */
   function resolveStage() {
-    for (const ic of stageICs) {
-      const fail = (what) => { throw new LtspiceAscError(`${ic.id} (${ic.part}): EEVL's averaged ${ic.part} model needs ${what}.`, ic.line); };
-      const gateNets = new Set([ic.gate]);
-      for (const {t} of ofKind('R')) { if (t[1] === ic.gate) gateNets.add(t[2]); else if (t[2] === ic.gate) gateNets.add(t[1]); }
+    for (const ic of controllers) {
+      if (ic.config.kind === 'buck') continue;
+      const fail = (what) => { throw new LtspiceAscError(`${ic.id} (${ic.part}): EEVL's averaged ${ic.config.kind} controller needs ${what}.`, ic.line); };
+      if (!ic.nodeOf.gate) fail('a GATE pin');
+      const gateNets = new Set([ic.nodeOf.gate]);
+      for (const {t} of ofKind('R')) { if (t[1] === ic.nodeOf.gate) gateNets.add(t[2]); else if (t[2] === ic.nodeOf.gate) gateNets.add(t[1]); }
       const fets = ofKind('M').filter(({t}) => gateNets.has(t[2]));
       if (fets.length !== 1) fail('exactly one MOSFET whose gate is driven by GATE (directly or through a resistor)');
       const [fet, sw, , src] = fets[0].t;
@@ -549,18 +575,22 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
       if (inductors.length !== 1) fail(`one inductor at the drain of ${fet} (net ${sw})`);
       if (diodes.length !== 1) fail(`one boost diode whose anode is the drain of ${fet} (net ${sw})`);
       const ind = inductors[0].t, lin = ind[1] === sw ? ind[2] : ind[1], out = diodes[0].t[2];
-      const rs = ofKind('R').find(({t}) => (t[1] === src && t[2] === ic.gnd) || (t[2] === src && t[1] === ic.gnd));
-      let rsValue = null;
-      try { rsValue = rs ? parseSpiceNumber(rs.t[3]) : null; } catch { rsValue = null; }
-      if (!(rsValue > 0)) fail(`a current-sense resistor with a numeric value from the source of ${fet} to ground`);
-      cards[ic.card] = cards[ic.card].replace('@STAGE@', `${lin} ${sw} ${out}`) + ` Rs=${modelNumber(rsValue)}`;
-      warnings.push(`${ic.id} (${ic.part}) is EEVL's averaged critical-conduction PFC model: the switching of ${fet} and ${diodes[0].t[0]} is replaced by its cycle average. GATE stays low, so ${fet} stays off and I(${ind[0]}) is zero; the line current (peak inductor current / 2) is drawn at net ${lin} and its power is delivered to ${out}. No switching ripple, and the DCM pin is not used.`);
-      // An auxiliary winding coupled to the boost inductor would only see the averaged inductor voltage (about zero), and
-      // a perfectly coupled one (K = 1) with its small RC loads made the averaged transient fail to converge.
+      Object.assign(ic.nodeOf, {[POWER_STAGE_PORTS[ic.config.kind][0]]: lin, sw, out});
+      if (ic.config.kind === 'pfc_boost') {
+        const rs = ofKind('R').find(({t}) => (t[1] === src && t[2] === ic.gnd) || (t[2] === src && t[1] === ic.gnd));
+        let rsValue = null;
+        try { rsValue = rs ? parseSpiceNumber(rs.t[3]) : null; } catch { rsValue = null; }
+        if (!(rsValue > 0)) fail(`a current-sense resistor with a numeric value from the source of ${fet} to ground`);
+        ic.params.Rs = +modelNumber(rsValue);
+      }
+      finishController(ic);
+      warnings.push(`${ic.id} (${ic.part}): the switching of ${fet} and ${diodes[0].t[0]} is replaced by its cycle average, inside the controller between ${lin}, ${sw} and ${out}. GATE stays low, so ${fet} stays off; I(${ind[0]}) is the cycle-average inductor current, without switching ripple.${ic.config.kind === 'pfc_boost' ? ' Critical conduction: average current = peak / 2; the DCM pin is not used.' : ''}`);
+      // An auxiliary winding coupled to the boost inductor would only see the averaged inductor voltage, and a perfectly
+      // coupled one (K = 1) with its small RC loads made the averaged transient fail to converge.
       for (let k = passed.length - 1; k >= 0; k--) {
         const words = passed[k].split(/\s+/);
         if (/^k/i.test(words[0]) && words.slice(1).some((w) => w.toLowerCase() === ind[0].toLowerCase())) {
-          warnings.push(`${words[0]} (coupling of ${ind[0]}) dropped: with the averaged ${ic.part} model the winding only sees the cycle-average voltage of ${ind[0]} (about zero); the other winding stays as a plain inductor.`);
+          warnings.push(`${words[0]} (coupling of ${ind[0]}) dropped: with the averaged controller the winding only sees the cycle-average voltage of ${ind[0]}; the other winding stays as a plain inductor.`);
           passed.splice(k, 1);
         }
       }
@@ -594,7 +624,7 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
     }
     known.add(model.toLowerCase());
   }
-  if (stageICs.length) resolveStage();
+  if (controllers.length) resolveStage();
   groundFloatingSources();
   const uniqueModels = new Set();
   for (const line of modelLines) {
@@ -602,7 +632,7 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
     if (name && uniqueModels.has(name)) throw new LtspiceAscError(`Duplicate model "${name}" in ASC.`);
     if (name) uniqueModels.add(name);
   }
-  const subckts = [...icModels].map(genericIcSubckt);
-  const netlist = [String(title).replace(/[\r\n]+/g, ' ').trim() || 'Imported LTspice schematic', ...cards, ...passed, ...subckts, ...modelLines, ...analysis, '.end', ''].join('\n');
+  const subckts = [...[...icModels].map(genericIcSubckt), ...controllerSubckts.values()];
+  const netlist = [String(title).replace(/[\r\n]+/g, ' ').trim() || 'Imported LTspice schematic', ...blockLines, ...cards, ...passed, ...subckts, ...modelLines, ...analysis, '.end', ''].join('\n');
   return {netlist, warnings: [...new Set(warnings)], stats: {components: cards.length, wires: wires.length, labels: flags.length}};
 }

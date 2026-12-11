@@ -319,6 +319,27 @@ O Canvas informa quais ações estão disponíveis. Girar e espelhar atuam sobre
 
 ## Desenho no Canvas
 
+
+### Controlador de conversor de potência
+
+A paleta **Eletrônica de potência** tem um item, **Controlador de conversor de potência** (`power_controller`): o
+controlador e as chaves de um conversor, num modelo médio no ciclo de chaveamento. O tipo é escolhido no inspetor
+(`kind`: buck, boost ou boost PFC), e os pinos mudam com ele; a dica do inspetor diz o que ligar em cada pino, e o painel
+de ajuda do EEVL Spice («Controlador de conversor de potência») explica o modelo. Não há nomes de CIs de fabricantes no
+componente, na interface nem na ajuda.
+
+- **Ligações.** Buck: VIN na alimentação, indutor de SW à saída, capacitor de saída, divisor da saída até FB. Boost: IN na
+  alimentação, indutor de IN a SW, capacitor em OUT, divisor de OUT até FB. Boost PFC: ponte retificadora até LIN, indutor
+  de LIN a SW, capacitor em OUT, divisor de OUT até FB, resistor da linha retificada até VSENSE e, de preferência,
+  compensação externa lenta em COMP. Saída = Vref·(1 + Rcima/Rbaixo).
+- **Opções.** `comp`: interna (Rc, Cc) ou externa (pino COMP). `aux`: nenhum ou o conjunto de pinos de CI (EN, OVP, VREF,
+  VCC, VREG, GATE, CS, ZCD), usado pelos circuitos importados do LTspice. Os parâmetros numéricos aparecem só quando o
+  tipo e as opções os usam.
+- **Netlist.** Como os blocos Latch e Flip-flop: uma instância `X<nome> <nós> EEVL_PWRCTRL_<TIPO>_<hash>`, o `.subckt`
+  gerado e a linha `* @block <nome> power_controller k=v …` (padrões omitidos). Texto → diagrama reconhece o bloco só
+  quando a definição é, linha a linha, a gerada; senão o `.subckt` é expandido, com aviso. Modelo e limitações em
+  [API.md](API.md#controlador-de-conversor-de-potência-power-controller-modeljs).
+
 ### Workspace compartilhado
 
 Os dois aplicativos consomem `assets/js/ui/canvas-workspace.js`, `assets/js/ui/doc-tabs.js` e os controles em `assets/js/editor/view/`. Na barra do Canvas, **…** e Salvar antecedem Selecionar; o menu textual mostra o nome da aba e reúne Novo, Abrir, Salvar, Salvar como, Renomear, Duplicar, **Exportar figura** e Fechar aba. A exportação de seleção fica desabilitada quando não há seleção. Duplicar cria uma aba independente sem vínculo com o arquivo de origem; Renomear altera o nome da aba e desvincula o arquivo anterior, sem renomeá-lo no disco. Salvar e Salvar como usam o seletor de arquivos quando disponível; caso contrário, iniciam um download, com escolha de nome em Salvar como. Edições feitas enquanto um salvamento está em andamento continuam marcadas como não salvas. Idioma e tema ficam no menu de configurações do cabeçalho, junto ao seletor de exemplos. Cada aba guarda o documento, o histórico, a seleção e a vista do Canvas. Ao fechar uma aba modificada, o diálogo oferece Salvar, Descartar e Cancelar.

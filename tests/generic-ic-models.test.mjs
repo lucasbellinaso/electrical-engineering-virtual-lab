@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {genericIcSubckt, GENERIC_IC_MODELS, GENERIC_IC_PORTS, mapIcPins, icModelFor} from '../assets/js/circuits/generic-ic-models.js';
+import {genericIcSubckt, GENERIC_IC_MODELS, GENERIC_IC_PORTS, mapIcPins, mapControllerPins, icModelFor} from '../assets/js/circuits/generic-ic-models.js';
+import {powerControllerLines} from '../assets/js/editor/domains/analog-power-controller.js';
 import {parseNetlistText} from '../assets/js/editor/domains/analog-sync.js';
 import {runCircuitAnalysis} from '../assets/js/circuits/analysis-core.js';
 
-const deck = (body) => ['generic IC test', ...[...new Set([...body.matchAll(/EEVL_[A-Z_]+/g)].map((m) => m[0]))].map(genericIcSubckt), body, '.end'].join('\n');
-const run = (kind, body) => {
-  const r = runCircuitAnalysis({kind, netlist: deck(body)});
+const deck = (body) => ['generic IC test', ...[...new Set([...body.matchAll(/EEVL_[A-Z_]+/g)].map((m) => m[0]))].filter((m) => GENERIC_IC_MODELS.includes(m)).map(genericIcSubckt), body, '.end'].join('\n');
+const run = (kind, body, extra = []) => {
+  const r = runCircuitAnalysis({kind, netlist: deck(body).replace(/\n\.end$/, ['', ...extra, '.end'].join('\n'))});
   assert.ok(r.result, r.error?.message);
   if (kind === 'op') assert.equal(r.result.converged, true, 'operating point converged');
   return r.result;
@@ -56,15 +57,16 @@ test('EEVL_LDO and EEVL_LDO_ADJ: regulation, dropout and input current = output 
   assert.ok(Math.abs(adj.nodeVoltages.out - 3.66) / 3.66 < 1e-3, `${adj.nodeVoltages.out}`);
 });
 
-test('EEVL_BUCK / EEVL_BUCK_IC: regulation, power balance and a damped 1 A load step', () => {
-  for (const [x, extra] of [['X1 in sw fb 0 EEVL_BUCK_IC Vref=0.8', ''], ['X1 in sw fb 0 vc EEVL_BUCK Vref=0.8', 'Rc vc cz 20k\nCc cz 0 2.2n']]) {
+test('power converter controller (buck), internal and external compensation: regulation, power balance and a damped 1 A load step', () => {
+  for (const [params, nodes, extra] of [[{Vref: 0.8}, ['in', 'sw', 'fb', '0'], ''], [{Vref: 0.8, comp: 'external'}, ['in', 'sw', 'fb', '0', 'vc'], 'Rc vc cz 20k\nCc cz 0 2.2n']]) {
+    const [x, sub] = powerControllerLines('X1', nodes, params);
     const body = `${x}\n${extra}\nV1 in 0 12\nL1 sw out 10u\nC1 out 0 22u\nRl out 0 5\nR1 out fb 31.25k\nR2 fb 0 10k`;
-    const o = run('op', body), vout = o.nodeVoltages.out;
+    const o = run('op', body, [sub]), vout = o.nodeVoltages.out;
     assert.ok(Math.abs(vout - 3.3) < 0.01, `${x}: ${vout}`);
     const iin = Math.abs(Object.entries(o.branchCurrents).find(([k]) => /^v1$/i.test(k))[1]);
     const pout = vout * vout / 5 + vout * vout / 41.25e3;
     assert.ok(Math.abs(12 * iin - pout) / pout < 1e-3, `lossless averaged switch: Pin ${12 * iin}, Pout ${pout}`);
-    const tr = run('tran', `${body}\nIload out 0 PULSE(0 1 0.5m 1u 1u 1m 2m)\n.tran 1u 2m`);
+    const tr = run('tran', `${body}\nIload out 0 PULSE(0 1 0.5m 1u 1u 1m 2m)\n.tran 1u 2m`, [sub]);
     const t = [...tr.time], v = [...tr.nodeVoltages.out], near = (T) => v[t.findIndex((y) => y >= T)];
     assert.ok(Math.abs(near(1.49e-3) - vout) < 0.01, 'recovers within the 1 ms load step');
     assert.ok(Math.abs(v.at(-1) - vout) < 0.01, 'recovers after the step');
@@ -74,14 +76,14 @@ test('EEVL_BUCK / EEVL_BUCK_IC: regulation, power balance and a damped 1 A load 
 
 test('pin mapping by datasheet names, aliases tied together, and the op amp fallback', () => {
   const lt8610 = ['SYNC', 'TR/SS', 'RT', 'EN/UV', 'VIN', 'PGND', 'SW', 'BST', 'INTVCC', 'BIAS', 'PG', 'FB', 'GND'];
-  assert.deepEqual(mapIcPins('EEVL_BUCK_IC', lt8610), {ports: [[4], [6], [11], [5, 12]], extra: [0, 1, 2, 3, 7, 8, 9, 10]});
-  assert.equal(mapIcPins('EEVL_BUCK_IC', ['VIN', 'SW', 'GND']), null);
-  assert.equal(icModelFor('lt8610', lt8610).model, 'EEVL_BUCK_IC');
+  assert.deepEqual(mapControllerPins(['vin', 'sw', 'fb', 'gnd'], lt8610), {ports: [[4], [6], [11], [5, 12]], extra: [0, 1, 2, 3, 7, 8, 9, 10]});
+  assert.equal(mapControllerPins(['vin', 'sw', 'fb', 'gnd'], ['VIN', 'SW', 'GND']), null);
+  assert.deepEqual(icModelFor('lt8610', lt8610).controller, {kind: 'buck'});
   assert.equal(icModelFor('ADA4000', ['+IN', '-IN', 'V+', 'V-', 'OUT']).model, 'EEVL_OPAMP');
   assert.equal(icModelFor('ADA4000', ['+IN', '-IN', 'V+', 'V-', 'OUT', 'SHDN']), null);
-  // EEVL_PFC_CRM: the IC pins map to the first 12 ports; lin, sw and out are stage nodes the importer finds.
+  // PFC boost controller with the IC pin set: the 12 IC pins map to the ports after lin, sw and out (stage nodes the importer finds).
   const lt8312 = ['GND', 'VREF', 'OVP', 'VC', 'FB', 'DCM', 'VIN', 'EN/UVLO', 'INTVCC', 'GATE', 'SENSE', 'VIN_SENSE'];
-  assert.deepEqual(mapIcPins('EEVL_PFC_CRM', lt8312), {ports: [[7], [11], [1], [2], [3], [4], [5], [6], [8], [9], [10], [0]], extra: []});
-  assert.deepEqual(GENERIC_IC_PORTS.EEVL_PFC_CRM.slice(-3), ['lin', 'sw', 'out']);
-  assert.equal(icModelFor('LT8312', lt8312).model, 'EEVL_PFC_CRM');
+  assert.deepEqual(mapControllerPins(['fb', 'vsense', 'gnd', 'comp', 'en', 'ovp', 'vref', 'vcc', 'vreg', 'gate', 'cs', 'zcd'], lt8312),
+    {ports: [[4], [11], [0], [3], [7], [2], [1], [6], [8], [9], [10], [5]], extra: []});
+  assert.deepEqual(icModelFor('LT8312', lt8312).controller, {kind: 'pfc_boost', comp: 'external', aux: 'ic'});
 });

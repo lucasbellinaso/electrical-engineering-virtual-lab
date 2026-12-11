@@ -221,3 +221,22 @@ export function sequentialSymbol({left, right, top = null, bottom = null}) {
   const y0 = g.pins.top ? g.pins.top.y : g.top, y1 = g.pins.bottom ? g.pins.bottom.y : g.bottom;
   return {elements: el, bbox: {x: 0, y: y0, w: SEQ_WIDTH, h: y1 - y0}, pins: g.pins};
 }
+
+/* ---------------- controller chip (power converter controller block) ---------------- */
+export const CHIP_WIDTH = 100;
+/**
+ * Drawing of a rectangular controller block: pins on the left and right (20 px apart, the first row at y = 0), an optional pin
+ * at the bottom centre, a title inside the top of the body. {elements, bbox, pins: {left, right, bottom}} (pins on the 10 px grid).
+ * @param {{title:string, left:string[], right:string[], bottom?:string|null}} spec labels of the pins, top to bottom
+ */
+export function chipSymbol({title, left, right, bottom = null}) {
+  const n = Math.max(left.length, right.length, 1), X0 = 10, X1 = CHIP_WIDTH - 10, size = 10, top = -30, bot = 20 * (n - 1) + 20;
+  const el = [path(`M${X0} ${top}H${X1}V${bot}H${X0}Z`)], leads = [];
+  el.push(text(title, CHIP_WIDTH / 2, top + 10, size, {bold: true}));
+  const pins = {left: [], right: [], bottom: null};
+  left.forEach((label, i) => { const y = 20 * i; pins.left.push({x: 0, y, side: 'l'}); leads.push(`M0 ${y}H${X0}`); el.push(text(label, r(X0 + 3 + labelWidth(label, size) / 2), y, size)); });
+  right.forEach((label, i) => { const y = 20 * i; pins.right.push({x: CHIP_WIDTH, y, side: 'r'}); leads.push(`M${X1} ${y}H${CHIP_WIDTH}`); el.push(text(label, r(X1 - 3 - labelWidth(label, size) / 2), y, size)); });
+  if (bottom) { pins.bottom = {x: CHIP_WIDTH / 2, y: bot + 10, side: 'b'}; leads.push(`M${CHIP_WIDTH / 2} ${bot}V${bot + 10}`); el.push(text(bottom, CHIP_WIDTH / 2, bot - 7, size)); }
+  el.push(path(leads.join('')));
+  return {elements: el, bbox: {x: 0, y: top, w: CHIP_WIDTH, h: (bottom ? bot + 10 : bot) - top}, pins};
+}
