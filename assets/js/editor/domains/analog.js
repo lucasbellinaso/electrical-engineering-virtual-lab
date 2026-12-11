@@ -1172,6 +1172,7 @@ function contractType(d){
   if(d.category)out.category=d.category;               // palette group (Math functions, Logic)
   if(d.link)out.link=d.link;
   if(d.annotation)out.annotation=true;
+  if(d.netlist?.meter==='volt')out.across=true;        // voltmeter: a wire under it stays between its pins (joinPortsToWires)
   return out;
 }
 
