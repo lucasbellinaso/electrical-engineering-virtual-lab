@@ -35,7 +35,7 @@ async function wait(fn, label, timeout = 20000) {
   while (Date.now() < until) { try { const v = await fn(); if (v) return v; } catch (e) { if (cdpTimeout) throw cdpTimeout; last = e; } await sleep(50); }
   throw Error(`${label}: timeout${last ? ': ' + last.message : ''}`);
 }
-let socket, seq = 0; const pending = new Map(); const consoleErrors = [];
+let socket, seq = 0; const pending = new Map(); const consoleErrors = [], figureDebugLogs = [];
 const cdp = (method, params = {}) => new Promise((resolve, reject) => {
   if (cdpTimeout) { reject(cdpTimeout); return; }
   const id = ++seq, hint = method === 'Runtime.evaluate' ? ` (${String(params.expression || '').replace(/\s+/g, ' ').slice(0, 120)})` : '';
@@ -55,7 +55,7 @@ const step = async (name, fn) => {
   activeStep = name;
   console.log('RUN   ' + name);
   try { await fn(); results.push([true, name]); console.log('PASS  ' + name); }
-  catch (e) { results.push([false, name]); console.log('FAIL  ' + e.message + ' @' + String(e.stack).split('\n').find((l) => /check-circuit-editor-browser/.test(l))); }
+  catch (e) { results.push([false, name]); console.log('FAIL  ' + e.message + ' @' + String(e.stack).split('\n').find((l) => /check-circuit-editor-browser/.test(l))); if (cdpTimeout && figureDebugLogs.length) console.log('FIGURE DEBUG  ' + JSON.stringify(figureDebugLogs.slice(-40))); }
 };
 let failed = false;
 try {
@@ -67,6 +67,7 @@ try {
     if (m.id) { const t = pending.get(m.id); if (!t) return; pending.delete(m.id); m.error ? t.reject(Error(m.error.message)) : t.resolve(m.result); return; }
     if (m.method === 'Runtime.exceptionThrown') consoleErrors.push('exception: ' + (m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text));
     if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') consoleErrors.push('console.error: ' + m.params.args.map((a) => a.value ?? a.description).join(' '));
+    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'log' && String(m.params.args[0]?.value || '').startsWith('[figure-debug ')) figureDebugLogs.push(m.params.args[0].value);
     if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') consoleErrors.push('log: ' + m.params.entry.text + ' ' + (m.params.entry.url ?? ''));
   };
   const ev = async (expression) => {
@@ -1112,6 +1113,7 @@ try {
   });
   const PLOT = "[...document.querySelectorAll('#fig-host .js-plotly-plot')].find(p=>p.offsetParent)";
   await step('simulation panel: type list + fields + Play (AC Bode, transient waveforms), fields saved as netlist cards both ways, invalid fields flagged, an edit clears the figure', async () => {
+    await ev('window.__EEVL_FIGURE_DEBUG=true;true');
     await resetExample();
     const setField = (id, v) => ev(`(()=>{const e=document.querySelector('${id}');e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
     const setType = (t) => setField('#sim-type', t);
