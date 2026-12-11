@@ -305,12 +305,17 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       posField = sel;
       form.append(h('div', {class: 'eev-field'}, h('label', {for: pid, text: t('inspector.labelPos')}), sel));
     }
-    const apply = h('button', {type: 'submit', class: 'eev-btn eev-primary', text: t('inspector.apply')});
+    // OK (and Enter, the form's first submit button) applies and closes when everything was accepted; Apply applies and keeps the form open.
+    // With an error both keep the form open on the field to fix.
+    const ok = h('button', {type: 'submit', class: 'eev-btn eev-primary', text: t('inspector.ok')});
+    ok.dataset.action = 'ok';
+    const apply = h('button', {type: 'submit', class: 'eev-btn', text: t('inspector.apply')});
+    apply.dataset.action = 'apply';
     const close = h('button', {type: 'button', class: 'eev-btn', text: t('inspector.close')});
+    close.dataset.action = 'close';
     close.addEventListener('click', () => closeInspector());
-    form.append(h('div', {class: 'eev-actions'}, apply, close));
-    // Apply (button or Enter) closes the properties when everything was accepted; with an error the form stays open on the field to fix.
-    form.addEventListener('submit', (e) => { e.preventDefault(); if (applyAll()) closeInspector(); });
+    form.append(h('div', {class: 'eev-actions'}, ok, apply, close));
+    form.addEventListener('submit', (e) => { e.preventDefault(); if (applyAll() && e.submitter !== apply) closeInspector(); });
     root.append(form);
     updateVisibility();
   }
@@ -554,7 +559,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     onRename(null); applying = false;
     if (d.netLabel) { const nm = doc.getComponent(current)?.params[d.netLabel.param]; if (typeof nm === 'string' && nm) onLabelName(nm); }
     render();
-    root.querySelector('button[type=submit]')?.focus();
+    root.querySelector('button[data-action=apply]')?.focus();
     onMessage(t('inspector.applied', {id: d.netLabel ? (doc.getComponent(current)?.params[d.netLabel.param] ?? current) : current}));
     return true;
   }
