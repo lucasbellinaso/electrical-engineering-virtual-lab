@@ -12,7 +12,7 @@ export function resolveLanguage(saved, browserLanguage = 'en') {
 export let language = resolveLanguage(storage.get('eevl-language'), navigator.language);
 let messages = {}, english = {}, englishPromise, requestVersion = 0;
 export const languageLabel = code => ({'pt-BR': 'PT-BR', en: 'EN', es: 'ES'}[code] ?? code);
-export function formatNumber(value, options = {}) { return new Intl.NumberFormat(language, options).format(value); }
+export function formatNumber(value, options = {}) { return new Intl.NumberFormat('en', {useGrouping: false, ...options}).format(value); }
 export function t(key, values = {}) {
   const text = [messages[key], english[key]].find(value => typeof value === 'string' && value.length) ?? key;
   return Object.entries(values).reduce((result, [name, value]) => result.replaceAll(`{${name}}`, String(value)), text);

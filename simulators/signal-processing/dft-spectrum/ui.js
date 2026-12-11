@@ -1,5 +1,6 @@
 import {initialize} from '../../../assets/js/common.js';
 import {language} from '../../../assets/js/i18n.js';
+import {engineeringAxis} from '../../../assets/js/graphics/engineering-axis.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
 import {proseParts} from '../../electrical-circuits/shared/presentation.js';
 import {MAX_COMPONENTS, simulate, analyze, evaluateCosines, evaluateSines, parseSamples, halfLength, sampleTimes, displayAmplitude} from './model.js';
@@ -12,7 +13,7 @@ const scales = {time: {ref: null, cur: null}, amp: {ref: null, cur: null}};
 
 // ---------- presentation helpers ----------
 const tr = (key, vars = {}) => String(dictionary[language]?.[key] ?? dictionary.en?.[key] ?? key).replace(/\{(\w+)\}/g, (match, name) => Object.hasOwn(vars, name) ? vars[name] : match);
-const fmt = (value, digits = 4) => new Intl.NumberFormat(language, {maximumSignificantDigits: digits}).format(Math.abs(value) < 1e-12 ? 0 : value);
+const fmt = (value, digits = 4) => new Intl.NumberFormat('en', {useGrouping: false, maximumSignificantDigits: digits}).format(Math.abs(value) < 1e-12 ? 0 : value);
 const math = (node, source, display = false) => katex.render(source, node, {throwOnError: false, displayMode: display, trust: false});
 function prose(node, value) {
   node.replaceChildren();
@@ -36,15 +37,21 @@ function niceTicks(min, max, count = 5) {
   return ticks;
 }
 /** Draw grid, ticks and a clipped plot group; returns scale functions. */
-function frame(element, height, xr, yr, {xTicks = niceTicks(...xr), yTicks = niceTicks(...yr)} = {}) {
+function frame(element, height, xr, yr, {xTicks = niceTicks(...xr), yTicks = niceTicks(...yr), unit = 'Hz'} = {}) {
   element.replaceChildren();
+  const scaled = engineeringAxis(unit, xr);
+  const axis = element.nextElementSibling;
+  if (scaled && axis?.classList.contains('axis-x')) {
+    const quantity = element.id === 'timeChart' ? 't' : element.id === 'ampChart' ? 'f_k=k/T' : 'f_k';
+    math(axis, `${quantity}\\;(\\mathrm{${scaled.label.replace('µ', '\\mu ')}})`);
+  }
   const h = height - 40, {left, top, width} = area, clip = element.id + 'Clip';
   const x = v => left + (v - xr[0]) / (xr[1] - xr[0]) * width, y = v => top + h - (v - yr[0]) / (yr[1] - yr[0]) * h;
   const defs = svg('defs'), clipPath = svg('clipPath', {id: clip});
   clipPath.append(svg('rect', {x: left, y: top, width, height: h})); defs.append(clipPath); element.append(defs);
   element.append(svg('rect', {x: left, y: top, width, height: h, class: 'plot-bg'}));
   for (const v of yTicks) if (v >= yr[0] && v <= yr[1]) element.append(svg('line', {x1: left, x2: left + width, y1: y(v), y2: y(v), class: v === 0 ? 'axis' : 'grid'}), svg('text', {x: left - 7, y: y(v) + 4, 'text-anchor': 'end', class: 'tick'}, fmt(v, 3)));
-  for (const v of xTicks) if (v >= xr[0] && v <= xr[1]) element.append(svg('line', {x1: x(v), x2: x(v), y1: top, y2: top + h, class: 'grid'}), svg('text', {x: x(v), y: top + h + 18, 'text-anchor': 'middle', class: 'tick'}, fmt(v, 4)));
+  for (const v of xTicks) if (v >= xr[0] && v <= xr[1]) element.append(svg('line', {x1: x(v), x2: x(v), y1: top, y2: top + h, class: 'grid'}), svg('text', {x: x(v), y: top + h + 18, 'text-anchor': 'middle', class: 'tick'}, scaled ? scaled.format(v) : fmt(v, 4)));
   const plot = svg('g', {'clip-path': `url(#${clip})`}); element.append(plot);
   return {x, y, plot, h, xr, yr};
 }
@@ -152,7 +159,7 @@ function renderWarnings() {
 }
 
 function renderTime() {
-  const r = result, T = r.parameters.duration, yr = scales.time.cur, f = frame($('timeChart'), 260, [0, T], yr);
+  const r = result, T = r.parameters.duration, yr = scales.time.cur, f = frame($('timeChart'), 260, [0, T], yr, {unit: 's'});
   const a = r.analysis, out = [];
   if (r.fineClean) { f.plot.append(polyline(r.fineTime, r.fineClean, f, 'line clean')); out.push(...r.fineClean); }
   if ($('showSamples').checked) {

@@ -7,7 +7,7 @@ const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls)
 export function createWorkspacePanel({body, table, empty, newFig, tr, getLang = () => 'en', onPlot}) {
   let rows = [];
   const selection = new Set();
-  const fmt = () => new Intl.NumberFormat(getLang(), {maximumSignificantDigits: 5});
+  const fmt = () => new Intl.NumberFormat('en', {useGrouping: false, maximumSignificantDigits: 5});
   const plottable = (r) => r.kind === 'signal';
   function render() {
     const nf = fmt(), num = (v) => (Number.isFinite(v) ? nf.format(v) : '–');

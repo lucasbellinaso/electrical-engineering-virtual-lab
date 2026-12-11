@@ -131,7 +131,7 @@ const TEXT = {
       'wheatstone-bridge': 'Ponte equilibrada: o resistor central não conduz corrente.',
       'supernode-dc': 'Uma fonte de tensão flutuante liga os nós 1 e 2 (supernó, MNA).',
       'ladder-4node': 'Rede em escada: cada estágio divide a tensão.',
-      'voltage-divider': 'Dois resistores em série: V2 = V1·R2/(R1+R2) = 7,5 V.',
+      'voltage-divider': 'Dois resistores em série: V2 = V1·R2/(R1+R2) = 7.5 V.',
       'current-divider': 'A corrente da fonte se divide entre resistores em paralelo e um ramo série: V1 = 60/11 V, V2 = V1/2.',
       'mixed-sources': 'Uma fonte de tensão e uma de corrente atuando juntas.',
       'ring-5node': 'Cinco nós com um resistor de ligação, para testar o esquemático e a matriz.'
@@ -199,7 +199,7 @@ const TEXT = {
       INVALID_NODE: 'O componente referencia um nó inválido.',
       SELF_LOOP: 'Um componente não pode ligar um nó a ele mesmo.',
       NON_FINITE_VALUE: 'Todos os valores devem ser números finitos.',
-      RESISTANCE_RANGE: 'A resistência deve estar entre 0,001 Ω e 10⁹ Ω.',
+      RESISTANCE_RANGE: 'A resistência deve estar entre 0.001 Ω e 10⁹ Ω.',
       CURRENT_RANGE: 'A fonte de corrente deve estar entre −10⁴ A e 10⁴ A.',
       VOLTAGE_RANGE: 'A fonte de tensão deve estar entre −10⁴ V e 10⁴ V.',
       DISCONNECTED_NODE: 'Todos os nós precisam ter caminho até o terra (nó 0).',
@@ -227,7 +227,7 @@ const TEXT = {
       'wheatstone-bridge': 'Puente equilibrado: no circula corriente por la resistencia central.',
       'supernode-dc': 'Una fuente de tensión flotante conecta los nodos 1 y 2 (supernodo, MNA).',
       'ladder-4node': 'Red en escalera: cada etapa divide la tensión.',
-      'voltage-divider': 'Dos resistencias en serie: V2 = V1·R2/(R1+R2) = 7,5 V.',
+      'voltage-divider': 'Dos resistencias en serie: V2 = V1·R2/(R1+R2) = 7.5 V.',
       'current-divider': 'La corriente se divide entre resistencias en paralelo y una rama en serie: V1 = 60/11 V, V2 = V1/2.',
       'mixed-sources': 'Una fuente de tensión y otra de corriente actúan juntas.',
       'ring-5node': 'Cinco nodos con una resistencia de puente para comprobar el esquema y la matriz.'
@@ -265,7 +265,7 @@ const TEXT = {
       INVALID_COMPONENT_COUNT:'Añada entre 1 y 24 componentes.', INVALID_COMPONENT:'Entrada de componente no válida.',
       INVALID_TYPE:'Tipo de componente no compatible.', INVALID_NODE:'El componente hace referencia a un nodo no válido.',
       SELF_LOOP:'Un componente no puede conectar un nodo consigo mismo.', NON_FINITE_VALUE:'Todos los valores deben ser números finitos.',
-      RESISTANCE_RANGE:'La resistencia debe estar entre 0,001 Ω y 10⁹ Ω.', CURRENT_RANGE:'La fuente de corriente debe estar entre −10⁴ A y 10⁴ A.',
+      RESISTANCE_RANGE:'La resistencia debe estar entre 0.001 Ω y 10⁹ Ω.', CURRENT_RANGE:'La fuente de corriente debe estar entre −10⁴ A y 10⁴ A.',
       VOLTAGE_RANGE:'La fuente de tensión debe estar entre −10⁴ V y 10⁴ V.', DISCONNECTED_NODE:'Todos los nodos deben tener un camino a tierra (nodo 0).',
       SINGULAR_SYSTEM:'Matriz singular: compruebe si hay lazos de fuentes de tensión o nodos sin camino de CC a tierra.'
     }

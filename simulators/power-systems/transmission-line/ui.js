@@ -8,7 +8,7 @@ import {steps} from './equations.js';
 const $ = id => document.getElementById(id), form = $('parameters');
 let dictionary = {}, result, selectedTerm = 'av', representation = 'twoport', experiment = 'lesson', errorCode = '';
 const tr = (key, values = {}) => Object.entries(values).reduce((s, [k, v]) => s.replaceAll('{'+k+'}', String(v)), dictionary[language]?.[key] ?? dictionary.en?.[key] ?? key);
-const number = (x, digits = 5) => new Intl.NumberFormat(language, {maximumSignificantDigits: digits, notation: x !== 0 && (Math.abs(x) < .001 || Math.abs(x) > 1e6) ? 'scientific' : 'standard'}).format(Object.is(x, -0) ? 0 : x);
+const number = (x, digits = 5) => new Intl.NumberFormat('en', {useGrouping: false, maximumSignificantDigits: digits, notation: x !== 0 && (Math.abs(x) < .001 || Math.abs(x) > 1e6) ? 'scientific' : 'standard'}).format(Object.is(x, -0) ? 0 : x);
 const rectangular = z => `${number(z.re)} ${z.im < 0 ? '−' : '+'} j${number(Math.abs(z.im))}`;
 const polar = z => `${number(c.abs(z))} ∠ ${number(c.abs(z) === 0 ? 0 : c.toPolarDeg(z).phase, 4)}°`;
 const math = (node, latex, displayMode = true) => katex.render(latex, node, {displayMode, throwOnError: false, trust: false, output: 'htmlAndMathml'});
@@ -18,7 +18,7 @@ function mathNumber(value, digits = 5) {
   const scientific = value !== 0 && (Math.abs(value) < .001 || Math.abs(value) > 1e6);
   const exponent = scientific ? Math.floor(Math.log10(Math.abs(value))) : 0;
   const mantissa = scientific ? value / 10 ** exponent : value;
-  const formatted = new Intl.NumberFormat(language, {maximumSignificantDigits: digits}).formatToParts(Object.is(mantissa,-0) ? 0 : mantissa)
+  const formatted = new Intl.NumberFormat('en', {useGrouping: false, maximumSignificantDigits: digits}).formatToParts(Object.is(mantissa,-0) ? 0 : mantissa)
     .map(part => part.type === 'group' ? '\\,' : part.type === 'decimal' ? (part.value === ',' ? '{,}' : '.') : part.value).join('');
   return scientific ? `${formatted}\\times10^{${exponent}}` : formatted;
 }

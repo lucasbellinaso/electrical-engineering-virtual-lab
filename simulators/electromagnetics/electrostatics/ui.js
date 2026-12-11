@@ -8,7 +8,7 @@ const $=id=>document.getElementById(id),canvas=$('plot'),ctx=canvas.getContext('
 let dictionaries={},s=createDefaults(),loaded=false,W=800,H=571,dirty=true,dragging=null,range={low:0,high:2};
 const probe={x:0,y:.6};
 const tr=(key,values={})=>Object.entries(values).reduce((text,[name,value])=>text.replaceAll('{'+name+'}',String(value)),dictionaries[language]?.[key]??dictionaries.en?.[key]??key);
-const num=x=>{if(!Number.isFinite(x))return '—';if(Math.abs(x)<1e-12)return '0';return new Intl.NumberFormat(language,{maximumSignificantDigits:4,notation:Math.abs(x)>=1e4||Math.abs(x)<.001?'scientific':'standard'}).format(x);};
+const num=x=>{if(!Number.isFinite(x))return '—';if(Math.abs(x)<1e-12)return '0';return new Intl.NumberFormat('en',{useGrouping:false,maximumSignificantDigits:4,notation:Math.abs(x)>=1e4||Math.abs(x)<.001?'scientific':'standard'}).format(x);};
 const xy=(px,py)=>({x:(px/W-.5)*s.extent,y:(.5-py/H)*s.extent*H/W});
 const pixel=(x,y)=>({x:W*(.5+x/s.extent),y:H/2-y*W/s.extent});
 

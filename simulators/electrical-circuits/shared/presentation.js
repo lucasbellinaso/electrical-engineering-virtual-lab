@@ -7,7 +7,7 @@ export function traceLatex(topology, key) {
 export function numberLatex(value, locale, digits = 5) {
   if (!Number.isFinite(value)) throw new RangeError('A finite presentation value is required.');
   const scientific = value !== 0 && (Math.abs(value) < .001 || Math.abs(value) >= 1e6);
-  const parts = new Intl.NumberFormat(locale, {maximumSignificantDigits: digits, notation: scientific ? 'scientific' : 'standard'}).formatToParts(Object.is(value,-0) ? 0 : value);
+  const parts = new Intl.NumberFormat('en', {useGrouping: false, maximumSignificantDigits: digits, notation: scientific ? 'scientific' : 'standard'}).formatToParts(Object.is(value,-0) ? 0 : value);
   let exponent = false;
   const latex = parts.map(part => {
     if (part.type === 'group') return '\\,';

@@ -114,7 +114,7 @@ test('device parameters in the model match the limitation text published in the 
   assert.equal(DEV.depl.IDSS, 8);
   assert.equal(DEV.enh.VT, 2);
   near(DEV.enh.k, 0.278, 'k rounds to the documented 0.278', 5e-4);
-  for (const [language, decimal] of [['en', '0.278'], ['pt-BR', '0,278'], ['es', '0,278']]) {
+  for (const [language, decimal] of [['en', '0.278'], ['pt-BR', '0.278'], ['es', '0.278']]) {
     const text = JSON.parse(await read(`locales/${language}.json`)).fetLimitations;
     for (const fragment of ['V<sub>P</sub> = −4 V', 'V<sub>P</sub> = −6 V', 'V<sub>T</sub> = 2 V', 'I<sub>DSS</sub> = 8 mA', `k ≈ ${decimal} mA/V²`]) {
       assert.ok(text.includes(fragment), `${language}: ${fragment}`);

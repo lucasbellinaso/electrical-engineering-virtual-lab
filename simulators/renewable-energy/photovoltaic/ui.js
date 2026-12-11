@@ -9,7 +9,7 @@ const $=id=>document.getElementById(id), form=$('parameters'), svgNS='http://www
 const plotArea={left:55,top:12,width:565,height:265};
 let dictionary={}, fit=null, signature='', result=null, bounds=null, inspectIndex=null, currentParameters=null, valid=false;
 const tr=key=>dictionary[language]?.[key]??dictionary.en?.[key]??key;
-const fmt=value=>new Intl.NumberFormat(language,{maximumFractionDigits:2}).format(value);
+const fmt=value=>new Intl.NumberFormat('en',{useGrouping:false,maximumFractionDigits:2}).format(value);
 const math=(node,source,display=false)=>katex.render(source,node,{throwOnError:false,displayMode:display,trust:false});
 const text=(tag,content,attrs={})=>{const e=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(content!==null)e.textContent=content;return e;};
 function read(){const p={};for(const key of Object.keys(defaults)){const input=$(key);if(input.value.trim()===''||!input.checkValidity())throw new RangeError('invalid');p[key]=Number(input.value);}return validate(p);}
@@ -40,7 +40,7 @@ const iec=[String.raw`F_{Fv}=\frac{V_{mp,STC}}{V_{oc,STC}},\qquad F_{Fi}=\frac{I
 function precise(value){
  const scientific=value!==0&&(Math.abs(value)<1e-3||Math.abs(value)>=1e5);
  const [mantissa,exponent]=scientific?value.toExponential(9).split('e'):[String(value),null];
- const number=new Intl.NumberFormat(language,{maximumSignificantDigits:10,useGrouping:false}).format(Number(mantissa)).replace(',','{,}');
+ const number=new Intl.NumberFormat('en',{useGrouping:false,maximumSignificantDigits:10}).format(Number(mantissa)).replace(',','{,}');
  return exponent===null?number:number+String.raw`\times 10^{${Number(exponent)}}`;
 }
 function fitCards(container,items){

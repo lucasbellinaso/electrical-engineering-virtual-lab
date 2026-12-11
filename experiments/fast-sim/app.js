@@ -609,7 +609,7 @@ const REC_LINE = /^(mechanical|thermal|electrical): τmin=/;
 /** Fills the results panel with the engine's recommendation lines and final statistics. */
 function showStats(stats, recs) {
   const box = $('#run-stats'), body = $('#run-stats-body'); body.replaceChildren();
-  const nf = new Intl.NumberFormat(lang), s = stats ?? {};
+  const nf = new Intl.NumberFormat('en', {useGrouping: false}), s = stats ?? {};
   const rows = [];
   if (Number.isFinite(s.steps)) rows.push(['stats.steps', nf.format(s.steps)]);
   if (Number.isFinite(s.wallMs)) rows.push(['stats.wall', `${nf.format(Math.round(s.wallMs) / 1000)} s`]);
@@ -762,7 +762,7 @@ async function runSweep(m) {
       const r = msg.result, fig = nextFig++;
       if (shownFigs.length) figures.apply({type: 'fig', ops: shownFigs.map((i) => ({op: 'close', id: i})), current: 0});
       shownFigs = [fig]; wsFig = fig;
-      const built = kind === 'dc' ? tranWaveformSpec({nodes: spec.out, time: r.x, nodeVoltages: r.series}, {id: fig, labels: {time: spec.param, volt: '', title: tr('an.dcTitle')}})
+      const built = kind === 'dc' ? tranWaveformSpec({nodes: spec.out, time: r.x, nodeVoltages: r.series}, {id: fig, xunit: null, labels: {time: spec.param, volt: '', title: tr('an.dcTitle')}})
         : acBodeSpec(r, {id: fig, labels: {freq: tr('an.freq'), mag: tr('an.mag'), phase: tr('an.phase'), title: tr('an.acTitle', {input: spec.input})}});
       figures.apply({type: 'fig', ops: [{op: 'set', id: fig, spec: {...built.spec, id: fig}}], current: fig});
       const ms = Math.round(performance.now() - t0); say(tr('run.sweepDone', {ms})); log(tr('run.sweepDone', {ms}));

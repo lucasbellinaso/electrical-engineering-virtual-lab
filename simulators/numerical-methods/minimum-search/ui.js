@@ -10,7 +10,7 @@ let dictionary={},result=null,index=0,view='2d',timer=null;
 let projectHandle=null,projectSaved=null;
 const saveGuard=createProjectSaveGuard();
 const tr=key=>dictionary[language]?.[key]??dictionary.en?.[key]??key;
-const num=x=>Number.isFinite(x)?new Intl.NumberFormat(language,{maximumSignificantDigits:6}).format(x):'\u2014';
+const num=x=>Number.isFinite(x)?new Intl.NumberFormat('en',{useGrouping:false,maximumSignificantDigits:6}).format(x):'\u2014';
 const latex=(node,text,display=false)=>katex.render(text,node,{displayMode:display,throwOnError:false});
 const equations={p:String.raw`\mathbf{p}_k=-H_k\nabla f(\mathbf{x}_k)`,update:String.raw`\mathbf{x}_{k+1}=\mathbf{x}_k+\alpha_k\mathbf{p}_k`,wolfe:String.raw`f(\mathbf{x}_k+\alpha_k\mathbf{p}_k)\le f(\mathbf{x}_k)+c_1\alpha_k\nabla f_k^T\mathbf{p}_k,\quad |\nabla f_{k+1}^T\mathbf{p}_k|\le c_2|\nabla f_k^T\mathbf{p}_k|`,bfgs:String.raw`H_{k+1}=(I-\rho_k s_k y_k^T)H_k(I-\rho_k y_k s_k^T)+\rho_k s_k s_k^T,\quad s_k=x_{k+1}-x_k,\;y_k=\nabla f_{k+1}-\nabla f_k,\;\rho_k=1/(y_k^T s_k)`};
 function translate(){document.querySelectorAll('[data-m]').forEach(e=>e.textContent=tr(e.dataset.m));document.querySelectorAll('[data-option]').forEach(e=>e.textContent=tr(e.dataset.option));document.querySelectorAll('[data-math]').forEach(e=>latex(e,e.dataset.math));document.querySelectorAll('[data-equation]').forEach(e=>latex(e,equations[e.dataset.equation],true));$('play').textContent=tr(timer?'pause':'play');if(result)render();}

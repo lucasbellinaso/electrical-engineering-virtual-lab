@@ -7,7 +7,7 @@ import {equations} from './equations.js';
 
 const $=s=>document.querySelector(s),form=$('#settings'),canvas=$('#map'),ctx=canvas.getContext('2d');
 let dictionaries={},p={...defaults},view={...defaultView},probe={x:.3,y:.2},result=null,evaluate=null,worker=null,job=0,busy=false,dirty=false,texture=null,lastError='',loaded=false;
-const fmt=(v,n=5)=>new Intl.NumberFormat(language,{maximumSignificantDigits:n}).format(v);
+const fmt=(v,n=5)=>new Intl.NumberFormat('en',{useGrouping:false,maximumSignificantDigits:n}).format(v);
 const tr=(key,values={})=>Object.entries(values).reduce((s,[k,v])=>s.replaceAll('{'+k+'}',String(v)),dictionaries[language]?.[key]??dictionaries.en?.[key]??key);
 const pad=65,width=1000-2*pad;
 const X=x=>pad+(x/p.extent+.5)*width,Y=y=>pad+(.5-y/p.extent)*width;
