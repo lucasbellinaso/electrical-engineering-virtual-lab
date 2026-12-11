@@ -82,7 +82,7 @@ test('Delay symbol: rectangle with e^(−sT) and the direction arrows of the non
   const s = blockSymbol('delay', {inputs: 1});
   assert.deepEqual(s.bbox, {x: 0, y: -20, w: 60, h: 40});
   assert.deepEqual(s.elements.filter((e) => e.tag === 'text').map((e) => e.text), ['e⁻ˢᵀ']);
-  assert.equal(s.elements.filter((e) => e.tag === 'path' && e.attrs.fill === 'currentColor').length, 2);   // input and output arrowheads
+  assert.equal(s.elements.filter((e) => e.tag === 'path' && /^M-?[\d.]+ -?[\d.]+L-?[\d.]+ -?[\d.]+L-?[\d.]+ -?[\d.]+$/.test(e.attrs.d)).length, 1);   // the input arrowhead only (open)
   const L = JSON.parse(readFileSync(new URL('../experiments/circuit-editor/locales.json', import.meta.url), 'utf8'));
   for (const lang of ['pt-BR', 'en', 'es']) {
     for (const k of ['type.math_delay', 'param.T', 'opt.form.lag1', 'opt.form.pade1', 'opt.form.pade2', 'block.err.delayT', 'inspector.delayLagHint', 'inspector.delayPadeHint']) {

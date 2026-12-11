@@ -261,7 +261,7 @@ test('symbol variants: Gain triangle | square, Sum box | circle (no Σ, arrows, 
     assert.deepEqual(texts(c), want, 'signs beside the arrows, no Σ');
     assert.ok(!texts(c).includes('Σ'));
     assert.equal(c.elements.filter((e) => e.tag === 'circle').length, 1);
-    assert.equal(c.elements.filter((e) => e.attrs?.fill === 'currentColor').length, n + 1, 'one filled arrowhead per input and one on the output (theme colour)');
+    assert.equal(c.elements.filter((e) => e.tag === 'path' && /^M-?[\d.]+ -?[\d.]+L-?[\d.]+ -?[\d.]+L-?[\d.]+ -?[\d.]+$/.test(e.attrs.d)).length, n, 'one open arrowhead per input, none on the output');
     assert.deepEqual(c.bbox, bbox);
     assert.deepEqual(blockInputPins('sum', n, 'circle').map((p) => [p.x, p.y, p.side]), pins);
     assert.deepEqual(blockPorts('math_sum', {inputs: n, signs, symbolStyle: 'circle'}).map((p) => [p.id, p.offset.x, p.offset.y, p.side]),
@@ -364,24 +364,24 @@ test('symbol variants: stored in `* @params` (not in the card nor `* @block`), r
   assert.equal(docOf(r.state).getComponent('E2').params.symbolStyle, 'box');
 });
 
-test('signal direction: arrowheads on every input and on the output of the non-directional bodies, none on triangles and gates', () => {
-  const heads = (sym) => sym.elements.filter((e) => e.tag === 'path' && e.attrs.fill === 'currentColor').map((e) => e.attrs.d);
-  const directional = ['comparator', 'not', 'and', 'nand', 'or', 'nor', 'xor', 'xnor'];
+test('signal direction: OPEN arrowheads on every input only (no output arrow); none on NOT and the logic gates', () => {
+  const heads = (sym) => sym.elements.filter((e) => e.tag === 'path' && /^M-?[\d.]+ -?[\d.]+L-?[\d.]+ -?[\d.]+L-?[\d.]+ -?[\d.]+$/.test(e.attrs.d)).map((e) => e.attrs.d);
+  const directional = ['not', 'and', 'nand', 'or', 'nor', 'xor', 'xnor'];
   for (const shape of BLOCK_SHAPES) for (const n of [1, 2, 3, 5]) for (const style of BLOCK_SYMBOL_STYLES[shape] ?? [null]) {
     if (style === 'circle' && n > 3) continue;
     const sym = blockSymbol(shape, {inputs: n, signs: '+-+-+', style, labels: shape === 'divide' ? ['N', 'D'] : null});
-    const want = directional.includes(shape) || (shape === 'gain' && style === 'triangle') ? 0 : n + 1;
+    const want = directional.includes(shape) ? 0 : n;   // the gain triangle and the comparator have input arrowheads too
     assert.equal(heads(sym).length, want, `${shape} ${style} ${n}`);
     assert.equal(blockHasArrows(shape, style, n), want > 0, `${shape} ${style}`);
+    assert.ok(sym.elements.every((e) => e.attrs?.fill !== 'currentColor'), `${shape}: no filled arrowhead`);
     if (!want || style === 'circle') continue;
-    // input heads: tip on the body (x = 10) at each pin height; output head from the body (x = 50) to x = 56, clear of the pin at 60
+    // input heads: tip on the body (x = 10) at each pin height; nothing at the output
     const ys = blockInputOffsets(n);
-    assert.deepEqual(heads(sym).slice(0, n), ys.map((y) => `M10 ${y}L4 ${y - 3.5}L4 ${y + 3.5}Z`));
-    assert.equal(heads(sym)[n], 'M56 0L50 -3.5L50 3.5Z');
+    assert.deepEqual(heads(sym), ys.map((y) => `M4 ${y - 3.5}L10 ${y}L4 ${y + 3.5}`));
     // no collision with the labels: texts (signs, N/D, glyphs) stay at x >= 14, away from the input heads (x 4..10)
     for (const t of sym.elements.filter((e) => e.tag === 'text')) assert.ok(t.x >= 14 && !(t.x > 48 && Math.abs(t.y) < 8), `${shape} text ${t.text} at ${t.x},${t.y}`);
-    assert.ok(sym.bbox.x <= 4 && sym.bbox.x + sym.bbox.w >= 56);
   }
   assert.equal(blockHasArrows('gain', 'square'), true);
-  assert.equal(blockHasArrows('gain'), false, 'the triangle already points');
+  assert.equal(blockHasArrows('gain'), true, 'the triangle gets the input arrowhead too');
+  assert.equal(blockHasArrows('comparator'), true); assert.equal(blockHasArrows('not'), false); assert.equal(blockHasArrows('and'), false);
 });

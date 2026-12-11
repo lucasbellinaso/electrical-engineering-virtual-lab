@@ -85,7 +85,7 @@ test('symbol: IEEE rectangle with arrows, edge triangle on CLK, bubbles on a fal
   assert.deepEqual(texts(sr), ['S', 'R', 'Q', Q_BAR]);
   assert.deepEqual(sr.bbox, {x: 0, y: -30, w: 80, h: 60});
   assert.deepEqual(circles(sr), []);
-  assert.equal(sr.elements.filter((e) => e.attrs?.fill === 'currentColor').length, 4);   // two input and two output arrowheads
+  assert.equal(sr.elements.filter((e) => e.tag === 'path' && /^M-?[\d.]+ -?[\d.]+L-?[\d.]+ -?[\d.]+L-?[\d.]+ -?[\d.]+$/.test(e.attrs.d)).length, 2);   // two input arrowheads (open), none on the outputs
   assert.deepEqual(texts(sequentialBlockSymbol('logic_latch', {kind: 'd', qn: false})), ['D', 'EN', 'Q']);
   const ff = sequentialBlockSymbol('logic_flipflop', {});
   assert.deepEqual(texts(ff), ['D', 'CLK', 'Q', Q_BAR]);
