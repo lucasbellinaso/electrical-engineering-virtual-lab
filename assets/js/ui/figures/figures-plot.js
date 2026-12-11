@@ -189,7 +189,7 @@ export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }
   const data = []; const layout = {
     paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: theme.paper, font: { color: theme.ink, size: 12 },
     margin: { l: 56, r: 18, t: spec.sgtitle ? 56 : 30, b: 44 }, hovermode: 'closest', dragmode: 'zoom', uirevision: `${spec.id}:${rev}`,
-    showlegend: false, annotations: [], barmode: 'group',
+    showlegend: false, annotations: [], barmode: 'group', separators: '.,',
   };
   const axes = spec.axes.map(a=>styledAxes(a,stylePreset));
   const anyLegend = axes.find((a) => axisLegend(a, legendOverride));

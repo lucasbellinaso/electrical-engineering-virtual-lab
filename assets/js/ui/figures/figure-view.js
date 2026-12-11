@@ -47,7 +47,7 @@ export function registerPlotlyLocales(P, locales) {
     P.register({ moduleType: 'locale', name: l, dictionary: {
       Zoom: d.mbZoom, Pan: d.mbPan, 'Zoom in': d.mbZoomIn, 'Zoom out': d.mbZoomOut, Autoscale: d.mbAutoscale, 'Reset axes': d.mbReset,
       'Download plot as a png': d.mbPng, 'Toggle Spike Lines': d.mbSpike, 'Show closest data on hover': d.mbClosest, 'Compare data on hover': d.mbCompare,
-    }, format: { decimal: '.', thousands: ',' } });
+    }, format: l === 'en' ? {} : { decimal: ',', thousands: '.' } });
   }
 }
 

@@ -47,6 +47,7 @@ test('paletas: sete cores por tema, como o runtime espera', () => {
 test('buildPlot: subplots, escalas log, grade, legenda, limites, datatips fixos e só traços SVG', async () => {
   const spec = await specOf("subplot(2, 1, 1); semilogx([1 10 100], [1 2 3], 'o-'); grid('on'); title('A'); xlabel('f'); legend('s'); xlim([1 100]);\nsubplot(2, 1, 2); stem([1 2 3]); bar([1 2 3]); hold('on'); stairs([3 2 1]); grid('off');");
   const { data, layout } = buildPlot(spec, { pins: [{ axes: 0, x: 10, y: 2 }], rev: '3' });
+  assert.equal(layout.separators, '.,', 'ponto decimal independente do idioma');
   assert.ok(data.every((t) => t.type === 'scatter' || t.type === 'bar'), 'só scatter e bar (SVG)');
   assert.equal(layout.xaxis.type, 'log'); assert.deepEqual(layout.xaxis.range, [0, 2]);
   assert.equal(layout.xaxis.showgrid, true); assert.equal(layout.xaxis2.showgrid, false);

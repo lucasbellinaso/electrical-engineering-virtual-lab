@@ -1118,7 +1118,7 @@ try {
     assert.equal(await ev("document.querySelector('#an-status').dataset.result===undefined"), true, 'nothing was plotted');
     await ev(`${H}.stack.setParam(${H}.doc.state.components.find(c=>c.type==='resistor').id,'measureV',true);true`);
     await ev("document.querySelector('#run-op').click();true");
-    await wait(() => ev(`document.querySelector('#an-status').dataset.result!==undefined&&!!${PLOT}`), 'Bode drawn', 30000);
+    await wait(() => ev(`document.querySelector('#an-status').dataset.result!==undefined&&!!${PLOT}&&${PLOT}.querySelectorAll('.scatterlayer .trace').length>=2`), 'Bode drawn', 30000);
     const bode = JSON.parse(await ev("document.querySelector('#an-status').dataset.result"));
     assert.equal(bode.kind, 'ac'); assert.ok(bode.points >= 40, JSON.stringify(bode));
     assert.equal(await ev(`${PLOT}.querySelectorAll('.scatterlayer .trace').length>=2`), true, 'magnitude and phase traces');
