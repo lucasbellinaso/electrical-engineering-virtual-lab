@@ -82,6 +82,9 @@ export const IC_PARTS = Object.freeze({
   LT8312: {controller: {kind: 'pfc_boost', comp: 'external', aux: 'ic'},
     params: {Vref: 1.25, gm: 170e-6, Rea: 1.06e6, Vrefo: 2, Vvreg: 10, Ven: 1.25, Vlim: 0.102, Ivmax: 360e-6, Vshunt: 42},
     ref: 'LT8312 datasheet: FB 1.25 V, error amplifier 170 µmho and 180 V/V, VREF 2 V, INTVCC 10 V, EN/UVLO 1.25 V, SENSE limit 102 mV, VIN_SENSE 360 µA at VMAX, VIN shunt 42 V; critical conduction mode'},
+  LT3798: {controller: {kind: 'pfc_flyback', comp: 'external', aux: 'ic'},
+    params: {Vref: 1.25, Vrefo: 2, Vvreg: 10, Ven: 1.25, Vlim: 0.102, Ivmax: 360e-6, Vshunt: 42},
+    ref: 'LT3798 datasheet: FB 1.25 V sampled from the third winding, VREF 2 V, INTVCC 10 V, EN/UVLO 1.25 V, SENSE limit 102 mV, VIN_SENSE 360 µA at VMAX, VIN shunt 42 V; critical conduction mode; output current control (CTRL1-3) not modeled'},
 });
 
 /**
@@ -95,6 +98,14 @@ export const DEVICE_PARTS = Object.freeze({
     ref: '1N914 datasheet: VF 1 V max at 10 mA, trr 4 ns, VRRM 100 V, CT 4 pF'},
   'IPB65R420CFD': {type: 'NMOS', params: 'VTO=4 KP=0.4',
     ref: 'IPB65R420CFD datasheet: 650 V, RDS(on) 0.42 Ω max at VGS 10 V, VGS(th) 3.5 to 4.5 V'},
+  'BSC42DN25NS3': {type: 'NMOS', params: 'VTO=3 KP=0.36',
+    ref: 'BSZ42DN25NS3 G datasheet (single-switch part of the same 250 V OptiMOS 3 family; the BSC42DN25NS3 sheet was not read): 250 V, RDS(on) 425 mΩ max at VGS 10 V, VGS(th) 2 to 4 V'},
+  'GSD2004W-V': {type: 'D', params: 'IS=1n N=1.8 RS=1 CJO=2p TT=50n BV=300 IBV=100u',
+    ref: 'GSD2004W datasheet: VF 0.87 V max at 20 mA and 1 V max at 100 mA, V(BR) 300 V min at 100 µA, trr 50 ns, CD 2 pF'},
+  DFLZ33: {type: 'D', params: 'IS=1n N=1.5 RS=0.5 BV=33 IBV=1m',
+    ref: 'DFLZ33 datasheet: 33 V ±6 % zener, 1 W, ZZT 15 Ω max, VF 1.2 V max at 200 mA'},
+  MBRS1100: {type: 'D', params: 'IS=1u N=1.3 RS=0.25 BV=100 IBV=500u',
+    ref: 'MBRS1100 data: 100 V, 1 A Schottky, VF 0.75 V max at 1 A, IR 500 µA max at 100 V'},
 });
 
 /** Pin-name aliases (upper case, spaces removed) of each model port. */

@@ -16,6 +16,15 @@
 //                                       sense threshold Vcs = min(Vlim, Kmul·u·Ivs/Ivmax): u = (v(comp) − Vc0)/Vcspan in 0..1 and
 //                                       Ivs the current into VSENSE (a resistor from the rectified line gives a current
 //                                       proportional to the line voltage, hence a line current in phase with it).
+//   flyback    ports in sw out ret aux fb gnd
+//                                       isolated current-mode flyback: the magnetizing (primary) inductance goes from IN to SW
+//                                       and carries i (command as the boost); SW = vr·(1 − d), vr = v(in) + Nps·(v(out,ret)
+//                                       + Vfo) the drain voltage while the switch is off; the input supplies i only while the
+//                                       switch is on (i·(1 − d) returns to IN) and Nps·i·(1 − d) reaches OUT from RET. AUX is
+//                                       the auxiliary winding's flyback plateau Naux·(v(out,ret) + Vfo) through 1 Ω, for
+//                                       primary-side regulation (FB divider) and a bias supply.
+//   pfc_flyback ports lin sw out ret aux fb vsense gnd
+//                                       the flyback in critical conduction with the pfc_boost multiplier.
 //   then [comp] when the compensation is external (otherwise Rc + Cc inside), then, with the IC pin set (aux = 'ic'):
 //   en ovp vref vcc vreg gate cs zcd. EN enables above Ven (smooth gate); switching stops while FB > OVP; VREF is a Vrefo source
 //   through 10 Ω; VREG = min(Vvreg, VCC − 0.3 V), and VCC is clamped at Vshunt; GATE is held low (the averaged model has no
@@ -31,9 +40,10 @@
 // Not modeled: switching ripple and frequency, discontinuous conduction (critical conduction for pfc_boost), slope
 // compensation and subharmonic instability, soft start, quiescent and gate-drive currents, thermal limits.
 
-export const POWER_CONTROLLER_KINDS = Object.freeze(['buck', 'boost', 'pfc_boost']);
-export const POWER_STAGE_PORTS = Object.freeze({buck: ['vin', 'sw'], boost: ['in', 'sw', 'out'], pfc_boost: ['lin', 'sw', 'out']});
-const SENSE_PORTS = Object.freeze({buck: ['fb'], boost: ['fb'], pfc_boost: ['fb', 'vsense']});
+export const POWER_CONTROLLER_KINDS = Object.freeze(['buck', 'boost', 'pfc_boost', 'flyback', 'pfc_flyback']);
+export const POWER_STAGE_PORTS = Object.freeze({buck: ['vin', 'sw'], boost: ['in', 'sw', 'out'], pfc_boost: ['lin', 'sw', 'out'],
+  flyback: ['in', 'sw', 'out', 'ret', 'aux'], pfc_flyback: ['lin', 'sw', 'out', 'ret', 'aux']});
+const SENSE_PORTS = Object.freeze({buck: ['fb'], boost: ['fb'], pfc_boost: ['fb', 'vsense'], flyback: ['fb'], pfc_flyback: ['fb', 'vsense']});
 export const POWER_AUX_PORTS = Object.freeze(['en', 'ovp', 'vref', 'vcc', 'vreg', 'gate', 'cs', 'zcd']);
 
 /** Default parameters (all kinds; each kind reads the ones it uses). */
@@ -42,11 +52,13 @@ export const POWER_CONTROLLER_DEFAULTS = Object.freeze({
   Gcs: 4, Voff: 0.7, Ilim: 3,
   Rs: 0.05, Vlim: 0.102, Ivmax: 360e-6, Kmul: 0.3, Vc0: 0.5, Vcspan: 2, Vcmax: 3,
   Ven: 1.25, Vrefo: 2, Vvreg: 10, Vshunt: 42,
+  Nps: 4, Naux: 1, Vfo: 0.5,
 });
 /** Parameters each kind uses (aux parameters only with aux = 'ic'; Rc, Cc only with internal compensation). */
 export const POWER_CONTROLLER_PARAMS = Object.freeze({
   common: ['Vref', 'gm', 'Rea'], comp: ['Rc', 'Cc'],
   buck: ['Gcs', 'Voff', 'Ilim'], boost: ['Gcs', 'Voff', 'Ilim'], pfc_boost: ['Rs', 'Vlim', 'Ivmax', 'Kmul', 'Vc0', 'Vcspan', 'Vcmax'],
+  flyback: ['Gcs', 'Voff', 'Ilim', 'Nps', 'Naux', 'Vfo'], pfc_flyback: ['Rs', 'Vlim', 'Ivmax', 'Kmul', 'Vc0', 'Vcspan', 'Vcmax', 'Nps', 'Naux', 'Vfo'],
   aux: ['Ven', 'Vrefo', 'Vvreg', 'Vshunt'],
 });
 
@@ -89,8 +101,8 @@ export function powerControllerSubcktLines(name, config, params = {}) {
       ...isrc('cl', 'sw', 'gnd', '100*(max(v(sw,gnd)-v(vin,gnd),0)+min(v(sw,gnd),0))'),
       ...isrc('in', 'vin', 'gnd', `${cmd}*limit(v(sw,gnd)/max(v(vin,gnd),1e-3),0,1)`));
   } else {
-    const inn = kind === 'boost' ? 'in' : 'lin';
-    if (kind === 'boost') { const g = `${P.Gcs}*(v(${vc},gnd)-${P.Voff})`; cmd = `${gate}(${softPos(g, '1e-4')}-${softPos(`${g}-${P.Ilim}`, '1e-4')})`; }
+    const inn = POWER_STAGE_PORTS[kind][0], fly = kind === 'flyback' || kind === 'pfc_flyback';
+    if (kind === 'boost' || kind === 'flyback') { const g = `${P.Gcs}*(v(${vc},gnd)-${P.Voff})`; cmd = `${gate}(${softPos(g, '1e-4')}-${softPos(`${g}-${P.Ilim}`, '1e-4')})`; }
     else {
       const x = `(v(${vc},gnd)-${P.Vc0})/${P.Vcspan}`, u = `(${softPos(x, '1e-4')}-${softPos(`${x}-1`, '1e-4')})`;
       const ivs = softPos(`v(vsense,eevl_vs0)/1000/${P.Ivmax}`, '1e-6'), mult = `${P.Kmul}*${u}*${ivs}`;
@@ -99,12 +111,28 @@ export function powerControllerSubcktLines(name, config, params = {}) {
         ...isrc('cl', vc, 'gnd', `max(v(${vc},gnd)-${P.Vcmax},0)+min(v(${vc},gnd),0)`));
       cmd = '0.5*v(eevl_ipk)';
     }
+    // Voltage at the switch node while the switch is off: v(out) for the boost; for the flyback, the input plus the output
+    // reflected through the turns ratio Nps (with the output diode drop Vfo). Averaged switch node: (1 - d)·vr.
+    const vo = fly ? softPos('v(out,ret)', '1e-4') : 'max(v(out,gnd),0)';
+    // The diode drop Vfo fades in over the first few hundred mV of output (no drop without conduction): with a constant
+    // drop, AUX stayed at Naux·Vfo with the converter off and the operating point of a bias supply on AUX did not converge.
+    const vf = `${P.Vfo}*tanh(${vo}/0.3)`;
+    const vr = fly ? `(v(${inn},gnd)+${P.Nps}*(${vo}+${vf}))` : vo, vrMin = fly ? `max(${vr},1)` : 'max(v(out,gnd),1)';
     // duty d from the switch-node voltage the current loop asks for; at d = 0 (switch off) all the inductor current reaches OUT
     L.push('Rcs sw eevl_vt 0.1',
-      `Ed eevl_dr 0 VALUE={1-(v(${inn},gnd)-50*((${cmd})-v(sw,eevl_vt)/0.1)-v(sw,eevl_vt))/max(v(out,gnd),1)}`,
+      `Ed eevl_dr 0 VALUE={1-(v(${inn},gnd)-50*((${cmd})-v(sw,eevl_vt)/0.1)-v(sw,eevl_vt))/${vrMin}}`,
       `Ed2 eevl_d 0 VALUE={${softPos('v(eevl_dr)', '1e-6')}-${softPos('v(eevl_dr)-1', '1e-6')}}`,
-      'Evt eevl_vt gnd VALUE={max(v(out,gnd),0)*(1-v(eevl_d))}',
-      ...isrc('out', 'gnd', 'out', 'v(sw,eevl_vt)/0.1*(1-v(eevl_d))+v(sw,eevl_vt)^2/0.1/max(v(out,gnd),1)'));
+      `Evt eevl_vt gnd VALUE={${vr}*(1-v(eevl_d))}`);
+    if (!fly) L.push(...isrc('out', 'gnd', 'out', 'v(sw,eevl_vt)/0.1*(1-v(eevl_d))+v(sw,eevl_vt)^2/0.1/max(v(out,gnd),1)'));
+    else {
+      // Flyback: the magnetizing current i flows from the input only while the switch is on (the input gets i·(1 - d)
+      // back), and Nps·i·(1 - d) reaches the isolated output (OUT from RET) while it is off. AUX is the auxiliary winding's
+      // flyback plateau Naux·(v(out, ret) + Vfo) through 1 Ω: the voltage a primary-side-regulation divider samples and a
+      // bias supply rectifies.
+      L.push(...isrc('rin', 'gnd', inn, 'v(sw,eevl_vt)/0.1*(1-v(eevl_d))'),
+        ...isrc('out', 'ret', 'out', `${P.Nps}*v(sw,eevl_vt)/0.1*(1-v(eevl_d))+v(sw,eevl_vt)^2/0.1/max(v(out,ret),1)`),
+        `Eax eevl_ax gnd VALUE={${P.Naux}*(${vo}+${vf})}`, 'Rax eevl_ax aux 1');
+    }
   }
   if (ic) L.push('Eint vreg vcc VALUE={max(min(' + P.Vvreg + '-v(vcc,gnd),-0.3),-v(vcc,gnd))}',
     ...isrc('sh', 'vcc', 'gnd', softPos(`v(vcc,gnd)-${P.Vshunt}`, '1e-2')),

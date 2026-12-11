@@ -17,14 +17,14 @@ export const isPowerControllerType = (id) => id === POWER_CONTROLLER_TYPE;
 export const POWER_COMP_MODES = Object.freeze(['internal', 'external']);
 export const POWER_AUX_MODES = Object.freeze(['none', 'ic']);
 const DOMAIN = 'analog';
-const LABELS = Object.freeze({vin: 'VIN', in: 'IN', lin: 'LIN', sw: 'SW', out: 'OUT', fb: 'FB', vsense: 'VSENSE', gnd: 'GND', comp: 'COMP',
+const LABELS = Object.freeze({vin: 'VIN', in: 'IN', lin: 'LIN', sw: 'SW', out: 'OUT', ret: 'RET', aux: 'AUX', fb: 'FB', vsense: 'VSENSE', gnd: 'GND', comp: 'COMP',
   en: 'EN', ovp: 'OVP', vref: 'VREF', vcc: 'VCC', vreg: 'VREG', gate: 'GATE', cs: 'CS', zcd: 'ZCD'});
-const TITLES = Object.freeze({buck: 'BUCK', boost: 'BOOST', pfc_boost: 'PFC BOOST'});
-const RIGHT = new Set(['sw', 'out', 'vref', 'vreg', 'gate', 'cs', 'zcd']);
+const TITLES = Object.freeze({buck: 'BUCK', boost: 'BOOST', pfc_boost: 'PFC BOOST', flyback: 'FLYBACK', pfc_flyback: 'PFC FLYBACK'});
+const RIGHT = new Set(['sw', 'out', 'ret', 'aux', 'vref', 'vreg', 'gate', 'cs', 'zcd']);
 /** Units of the numeric parameters (Inspector). */
 const UNITS = Object.freeze({Vref: 'V', gm: 'S', Rea: 'Ω', Rc: 'Ω', Cc: 'F', Gcs: 'A/V', Voff: 'V', Ilim: 'A', Rs: 'Ω', Vlim: 'V',
-  Ivmax: 'A', Kmul: 'V', Vc0: 'V', Vcspan: 'V', Vcmax: 'V', Ven: 'V', Vrefo: 'V', Vvreg: 'V', Vshunt: 'V'});
-const POSITIVE = new Set(['gm', 'Rea', 'Rc', 'Cc', 'Gcs', 'Ilim', 'Rs', 'Vlim', 'Ivmax', 'Kmul', 'Vcspan', 'Vcmax', 'Vvreg', 'Vshunt']);
+  Ivmax: 'A', Kmul: 'V', Vc0: 'V', Vcspan: 'V', Vcmax: 'V', Ven: 'V', Vrefo: 'V', Vvreg: 'V', Vshunt: 'V', Nps: '', Naux: '', Vfo: 'V'});
+const POSITIVE = new Set(['gm', 'Rea', 'Rc', 'Cc', 'Gcs', 'Ilim', 'Rs', 'Vlim', 'Ivmax', 'Kmul', 'Vcspan', 'Vcmax', 'Vvreg', 'Vshunt', 'Nps', 'Naux']);
 
 /* ---------------- parameters ---------------- */
 const enumOf = (values, def) => ({type: 'enum', values: [...values], default: def, omitDefault: true});
@@ -34,7 +34,7 @@ export function powerControllerParamSchema() {
   const numOf = (k, when) => ({type: 'number', unit: UNITS[k], default: POWER_CONTROLLER_DEFAULTS[k], min: POSITIVE.has(k) ? 0 : -1e6, max: 1e12, omitDefault: true, ...(when ? {when} : {})});
   for (const k of POWER_CONTROLLER_PARAMS.common) s[k] = numOf(k);
   for (const k of POWER_CONTROLLER_PARAMS.comp) s[k] = numOf(k, {comp: ['internal']});
-  for (const k of new Set([...POWER_CONTROLLER_PARAMS.buck, ...POWER_CONTROLLER_PARAMS.pfc_boost])) s[k] = numOf(k, {kind: kindsUsing(k)});
+  for (const k of new Set(POWER_CONTROLLER_KINDS.flatMap((kind) => POWER_CONTROLLER_PARAMS[kind]))) s[k] = numOf(k, {kind: kindsUsing(k)});
   for (const k of POWER_CONTROLLER_PARAMS.aux) s[k] = numOf(k, {aux: ['ic']});
   return s;
 }

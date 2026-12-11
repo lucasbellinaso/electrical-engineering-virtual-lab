@@ -324,14 +324,17 @@ O Canvas informa quais ações estão disponíveis. Girar e espelhar atuam sobre
 
 A paleta **Eletrônica de potência** tem um item, **Controlador de conversor de potência** (`power_controller`): o
 controlador e as chaves de um conversor, num modelo médio no ciclo de chaveamento. O tipo é escolhido no inspetor
-(`kind`: buck, boost ou boost PFC), e os pinos mudam com ele; a dica do inspetor diz o que ligar em cada pino, e o painel
+(`kind`: buck, boost, boost PFC, flyback ou flyback PFC), e os pinos mudam com ele; a dica do inspetor diz o que ligar em cada pino, e o painel
 de ajuda do EEVL Spice («Controlador de conversor de potência») explica o modelo. Não há nomes de CIs de fabricantes no
 componente, na interface nem na ajuda.
 
 - **Ligações.** Buck: VIN na alimentação, indutor de SW à saída, capacitor de saída, divisor da saída até FB. Boost: IN na
   alimentação, indutor de IN a SW, capacitor em OUT, divisor de OUT até FB. Boost PFC: ponte retificadora até LIN, indutor
   de LIN a SW, capacitor em OUT, divisor de OUT até FB, resistor da linha retificada até VSENSE e, de preferência,
-  compensação externa lenta em COMP. Saída = Vref·(1 + Rcima/Rbaixo).
+  compensação externa lenta em COMP. Flyback e flyback PFC: só a indutância de magnetização de IN (ou LIN) a SW; o
+  transformador fica no bloco (Nps), a saída isolada sai entre OUT e RET (RET precisa de caminho DC para o terra) e AUX dá
+  o patamar do enrolamento auxiliar, Naux·(Vout + Vfo), para o divisor de FB (regulação pelo primário). Saída =
+  Vref·(1 + Rcima/Rbaixo) (no flyback regulado pelo AUX, menos Vfo).
 - **Opções.** `comp`: interna (Rc, Cc) ou externa (pino COMP). `aux`: nenhum ou o conjunto de pinos de CI (EN, OVP, VREF,
   VCC, VREG, GATE, CS, ZCD), usado pelos circuitos importados do LTspice. Os parâmetros numéricos aparecem só quando o
   tipo e as opções os usam.
