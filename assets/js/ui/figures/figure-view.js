@@ -101,6 +101,7 @@ export function createFigureView(ctx, id, spec, div) {
       await updateUnits(P);
       figureDebug('units:end');
       ctx.onDrawn && ctx.onDrawn(v);
+      figureDebug('onDrawn:end');
     } catch (e) { ctx.onError(e, 'render'); }
     finally { plotUpdating = false; }
   };
@@ -249,8 +250,9 @@ export function createFigureView(ctx, id, spec, div) {
     const visible = div => div?.isConnected && div.getClientRects().length > 0;
     const resizePlot = div => {
       if (!P || !visible(div)) return;
+      figureDebug('resize:start');
       // The panel can be hidden between the animation frame and Plotly's resize.
-      Promise.resolve(P.Plots.resize(div)).catch(error => { if (visible(div)) ctx.onError(error, 'render'); });
+      Promise.resolve(P.Plots.resize(div)).then(() => figureDebug('resize:end')).catch(error => { if (visible(div)) ctx.onError(error, 'render'); });
     };
     if (v.mode === '3d') { for (const c of v.cells) { if (c.view) c.view.resize(); else if (c.plotDiv?.data) resizePlot(c.plotDiv); } return; }
     if (v.rendered) resizePlot(v.div);
@@ -270,6 +272,7 @@ export function createFigureView(ctx, id, spec, div) {
     v.div.on('plotly_afterplot',()=>{renderMathLabels(v.div).catch(e=>ctx.onError(e,'render'));});
     v.div.on('plotly_hover',()=>{requestAnimationFrame(()=>{if(!v.disposed)renderMathLabels(v.div).catch(()=>{});});});
     v.div.on('plotly_relayout', (ev) => {
+      figureDebug(`relayout:event ${JSON.stringify(ev || {})}`);
       // Plotly may emit an autorange event while restyling these same traces.
       // Re-entering updateUnits for that event causes a self-sustaining redraw.
       if (plotUpdating || unitsUpdating) return;
