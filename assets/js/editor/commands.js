@@ -123,6 +123,51 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
     const wires = st.wires.flatMap((x) => x.id === w.id ? [w1, w2] : [x]);
     return {state: {...st, counters: {...st.counters, wire: wn.n}, wires}, endpoint: ep};
   }
+  /**
+   * Remove the piece of wire under a component dropped on a wire (joinPortsToWires). `made` maps the junctions just created at pins to
+   * their {componentId, portId}. A wire is removed when one of its ends is such a junction, its other end is a junction or free end on ANOTHER
+   * pin of the same component of the same domain and net class (throughPair), and its path is a straight segment between the two pins (so it
+   * runs under the component and short-circuits it, or carries a signal past a block). The pin junction is then dropped and the remaining piece of wire ends on the pin itself. Components whose type is `across`
+   * (voltmeter: no current between its pins) keep the wire. A removal the domain refuses (validateState) is skipped, leaving the old result.
+   */
+  // Two pins can pass a wire through the component only when they are of the same domain and net class (electrical, signal in/out, bundle):
+  // a gain's input and output do, a speed sensor's shaft pin and its signal output do not.
+  const netClass = (k) => (k === 'electrical' ? 'e' : k === 'bundle' ? 'b' : 's');
+  const throughPair = (s, cid, pa, pb) => {
+    const c = s.components.find((x) => x.id === cid), ports = componentPorts(registry, c);
+    const a = ports.find((q) => q.id === pa), b = ports.find((q) => q.id === pb);
+    return a && b && a.domain === b.domain && (a.kind === 'any' || b.kind === 'any' || netClass(a.kind) === netClass(b.kind));
+  };
+  function removeWiresUnder(s, made) {
+    const pinAt = (st, e, cid) => {
+      if (e.junctionId !== undefined && made.has(e.junctionId)) { const m = made.get(e.junctionId); return m.componentId === cid ? m.portId : null; }
+      if (e.componentId !== undefined) return null;
+      const P = pos(st, e), c = st.components.find((x) => x.id === cid);
+      const q = P && componentPorts(registry, c).find((k) => { const at = pos(st, {componentId: cid, portId: k.id}); return at && samePoint(at, P); });
+      return q ? q.id : null;
+    };
+    for (const [jid, {componentId: cid}] of made) {
+      if (registry.getType(s.components.find((c) => c.id === cid).type).across) continue;
+      for (const w of s.wires.filter((x) => x.from.junctionId === jid || x.to.junctionId === jid)) {
+        if (!s.wires.includes(w)) continue;
+        const pa = pinAt(s, w.from, cid), pb = pinAt(s, w.to, cid);
+        if (!pa || !pb || pa === pb || !throughPair(s, cid, pa, pb) || simplifyPath(fullPts(s, w)).length !== 2) continue;
+        let next = {...s, wires: s.wires.filter((x) => x !== w)};
+        for (const e of [w.from, w.to]) {
+          const j = e.junctionId;
+          if (j === undefined || !made.has(j)) continue;
+          const others = next.wires.filter((x) => x.from.junctionId === j || x.to.junctionId === j);
+          if (others.length > 1) continue;   // a junction with two or more wires stays: it coincides with the pin, which connects it
+          const pin = {componentId: cid, portId: made.get(j).portId};
+          next = {...next, junctions: next.junctions.filter((x) => x.id !== j),
+            wires: next.wires.map((x) => (others.includes(x) ? {...x, from: x.from.junctionId === j ? pin : x.from, to: x.to.junctionId === j ? pin : x.to} : x))};
+        }
+        try { validateState(next, registry); } catch (e) { if (e instanceof EditorError) continue; throw e; }
+        s = next;
+      }
+    }
+    return s;
+  }
   const resolveEndpoint = (s, e) => (e && typeof e === 'object' && 'wireId' in e) ? resolveOnWire(s, e.wireId, e.point)
     : {state: s, endpoint: normalizeEndpoint(s, registry, e)};
   let undoStack = [], redoStack = [];       // entries: {label, before, after, key}
@@ -567,14 +612,17 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
     /**
      * joinPortsToWires(ids) -> number of connections made. A port of one of `ids` that lies on the INTERIOR of a wire (not at its ends,
      * not already attached to a wire / junction / another port, and the wire is not attached to the same component) splits the wire there:
-     * the new junction coincides with the port, which connects them (no extra wire). Shares the coalescing key of moveComponents, so right
-     * after a drag it merges into the same history entry.
+     * the new junction coincides with the port, which connects them (no extra wire). When two pins of the same component fall on the same
+     * wire, the straight piece of wire between them (under the component) is removed and the outer pieces end on the pins: the component
+     * takes the place of that piece instead of being short-circuited by it (removeWiresUnder; a voltmeter, descriptor `across`, keeps it).
+     * Shares the coalescing key of moveComponents, so right after a drag it merges into the same history entry.
      */
     joinPortsToWires(ids) {
       let count = 0;
       return run('mover', (s0) => {
         const set = idList(s0, ids);
         let s = s0;
+        const made = new Map();   // junction id created at a pin -> {componentId, portId}
         for (const cid of set) {
           const c = s.components.find((x) => x.id === cid), d = registry.getType(c.type);
           for (const p of componentPorts(registry, c)) {
@@ -592,10 +640,12 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
               return loc && loc.vertex !== 0 && loc.vertex !== last;
             });
             if (!w) continue;
-            s = resolveOnWire(s, w.id, P).state; count++;
+            const r = resolveOnWire(s, w.id, P);
+            s = r.state; count++;
+            if (r.endpoint.junctionId !== undefined) made.set(r.endpoint.junctionId, {componentId: cid, portId: p.id});
           }
         }
-        return {state: s, result: count};
+        return {state: made.size ? removeWiresUnder(s, made) : s, result: count};
       }, (() => { try { return 'move:' + [...idList(doc.state, ids)].sort().join(','); } catch { return null; } })());
     },
     /**

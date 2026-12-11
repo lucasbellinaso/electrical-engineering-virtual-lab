@@ -212,7 +212,7 @@ export const componentPorts = (registry, c) => descriptorPorts(registry.getType(
 
 /**
  * Validate and normalize a type descriptor.
- * {prefix, label?, interface?, status?, hiddenByDefault?, ports:[{id,kind,domain,label?,side?,offset?}] | (params) => ports, params?:{name:{type,unit?,default,min?,max?,options?}}}
+ * {prefix, label?, interface?, status?, hiddenByDefault?, across?, ports:[{id,kind,domain,label?,side?,offset?}] | (params) => ports, params?:{name:{type,unit?,default,min?,max?,options?}}}
  */
 export function validateTypeDescriptor(type, domainId, d) {
   const where = `tipo ${type}`;
@@ -256,6 +256,9 @@ export function validateTypeDescriptor(type, domainId, d) {
     type, domainId, prefix: d.prefix, label: d.label ?? type, interface: d.interface === true,
     status: d.status ?? 'ready', hiddenByDefault: d.hiddenByDefault === true,
     ...(d.drawing === true ? {drawing: true} : {}),
+    // across: the component reads the voltage across its pins (a voltmeter) and carries no current between them, so a wire it is dropped on is
+    // kept between its pins (joinPortsToWires); other components take the place of the piece of wire between two of their pins
+    ...(d.across === true ? {across: true} : {}),
     ports, ...(portsFor ? {dynamicPorts: true, portsFor} : {}), params: Object.freeze(params), pivot, ...(netLabel ? {netLabel} : {}), ...(variants ? {variants} : {}), ...(d.annotation === true ? {annotation: true} : {}), ...(d.fixedLabel === true ? {fixedLabel: true} : {}),
     // linked parameters: derive(paramsAfterChange, changedName) -> {set:{name:value}} | {error:message} | {} (pure; applied by setParam)
     ...(typeof d.derive === 'function' ? {derive: d.derive} : {}),
