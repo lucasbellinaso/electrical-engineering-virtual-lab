@@ -32,5 +32,8 @@ test('simulation figure formats its visible time range and leaves coordinates un
   assert.equal(div.data[0].x[1], .001);
   assert.equal(div.data[0].text[1], '1000 µs');
   assert.equal(restyles, 2, 'autorange emitted by restyle must not schedule another redraw');
+  events.plotly_relayout({'xaxis.autorange': true});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(restyles, 2, 'a delayed event with the same range must not redraw again');
   assert.equal(errors.length, 0);
 });

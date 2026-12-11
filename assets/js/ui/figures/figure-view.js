@@ -57,7 +57,7 @@ export function registerPlotlyLocales(P, locales) {
  */
 export function createFigureView(ctx, id, spec, div) {
   const v = { id, spec, rev: 0, div, pins: [], dirty: true, bound: false, rendered: false, gridOverride: null, legendOverride: null, disposed: false, wanted: () => true,
-    mode: '2d', cells: [], root3: null, sig3: '', cams: new Map(), active3: -1, usedPlotly: false, keyBound: false, unitScales: {} };
+    mode: '2d', cells: [], root3: null, sig3: '', cams: new Map(), active3: -1, usedPlotly: false, keyBound: false, unitScales: {}, unitSignature: null };
   const FULL = { m: 1, n: 1, r0: 0, c0: 0, r1: 0, c1: 0 };
 
   v.setSpec = (next) => {
@@ -85,6 +85,7 @@ export function createFigureView(ctx, id, spec, div) {
     const { data, layout } = buildPlot(v.spec, { theme: ctx.theme(), tr: { x: ctx.tr('tipX'), y: ctx.tr('tipY') }, pins: v.pins, rev: String(v.rev), fmt: ctx.num, unitScales: v.unitScales, gridOverride: v.gridOverride, legendOverride: v.legendOverride });
     try {
       await P.react(v.div, data, layout, plotConfig(P));
+      v.unitSignature = null;
       await renderMathLabels(v.div);
       v.usedPlotly = true;
       v.dirty = false; v.rendered = true;
@@ -107,6 +108,9 @@ export function createFigureView(ctx, id, spec, div) {
     try {
       do {
         unitsPending = false;
+        const signature = JSON.stringify(v.spec.axes.map((ax, i) => ax.xunit ? [ax.xunit, v.div._fullLayout?.[`xaxis${i ? i + 1 : ''}`]?.range] : null));
+        if (signature === v.unitSignature) break;
+        v.unitSignature = signature;
         const updates = {}, scales = {};
         for (const [i, ax] of v.spec.axes.entries()) {
           if (!ax.xunit) continue;
