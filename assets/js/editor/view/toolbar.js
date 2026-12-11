@@ -42,7 +42,11 @@ export function mountCanvasToolbar(placeholder, {view}) {
     }
   });
   placeholder.replaceWith(fragment);
-  const sync = () => { for (const [action, button] of buttons) button.disabled = !view.canEdit(action); };
+  const sync = () => {
+    for (const [action, button] of buttons) button.disabled = !view.canEdit(action);
+    const bar = buttons.get('rotate')?.parentElement;   // rotate / mirror / flip show while placing and while components are selected (the same place on the phone)
+    if (bar) bar.dataset.selected = String(!!view.hasSelection?.());
+  };
   const unsubscribe = view.subscribeEditing(sync);
   sync();
   return {sync, destroy: unsubscribe};

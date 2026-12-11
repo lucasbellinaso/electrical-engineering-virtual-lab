@@ -399,9 +399,3 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .eev-step{flex:none;min-width:32px;min-height:32px;border:1px solid var(--line);border-radius:5px;background:var(--paper);color:var(--ink);font-size:16px;line-height:1;cursor:pointer}
 .eev-step:hover{background:var(--blue-soft)}.eev-step:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
 /* Action menu of the selected component(s) (rotate, mirror, done, delete), placed by the editor view next to the selection (editor-view.js). */
-.eev-selbar{position:absolute;z-index:5;display:flex;gap:2px;padding:3px;border:1px solid var(--blue);border-radius:10px;background:color-mix(in srgb,var(--paper) 94%,transparent);box-shadow:0 3px 12px #0004}
-.eev-selbar[hidden]{display:none}
-.eev-selbar-btn{min-width:36px;min-height:36px;padding:2px 6px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:18px;line-height:1;cursor:pointer}
-.eev-selbar-btn:hover{background:var(--blue-soft)}.eev-selbar-btn:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
-.eev-selbar-btn[data-action="done"]{background:#1569a8;border-color:#1569a8;color:#fff}
-@media(pointer:coarse){.eev-selbar-btn{min-width:44px;min-height:44px}}

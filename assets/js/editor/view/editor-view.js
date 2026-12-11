@@ -65,8 +65,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   const status = H('div', {class: 'eev-status', id: `eev-status-${id}`, role: 'status', 'aria-live': 'polite'});
   const toolHint = H('div', {class: 'eev-tool-hint', role: 'status', 'aria-live': 'polite'});
   // Action menu of the selected component(s), next to them (touch and mouse): rotate 90°, mirror, done (deselect) and delete.
-  const selbar = H('div', {class: 'eev-selbar', role: 'toolbar', 'aria-label': t('selbar.group'), hidden: true});
-  container.append(svg, status, toolHint, selbar);
+  container.append(svg, status, toolHint);
   let toolHintTimer = null;
   function showToolHint(next) {
     clearTimeout(toolHintTimer);
@@ -109,7 +108,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   let scene = {ports: [], components: [], wires: [], junctions: []};
   let modelComponents = [], drawings = [];
   let gesture = null, menu = null, spaceHeld = false, hoverPort = null, hoverComp = null, hoverTarget = null, lastWorld = null, destroyed = false;
-  let noteEdit = null, lastNoteSize = 16, selbarReady = false;   // selbarReady: the action menu works once the view is built (render may run earlier)
+  let noteEdit = null, lastNoteSize = 16;
   let insertConfirm = false;   // touch (phone) insertion: the ghost waits, highlighted, until it is confirmed (rotate / nudge meanwhile)
   let ghostRot = 0, ghostMirror = false, wiring = null, lastFinish = null, menuSeg = null, menuClient = {x: 0, y: 0}, lastClientPos = {x: 0, y: 0};
   let lastPointerType = 'mouse', renameFollow = null;   // renameFollow: the inspector is renaming {from,to}: the selection follows
@@ -132,7 +131,6 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const r = rectOf();
     vb = fixAspect(vb, r.width, r.height);
     svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
-    refreshSelbar();
     let sp = grid; while (r.width / (vb.w / sp) < 7) sp *= 5;
     pattern.setAttribute('width', sp); pattern.setAttribute('height', sp);
     gridRect.setAttribute('x', vb.x - sp); gridRect.setAttribute('y', vb.y - sp); gridRect.setAttribute('width', vb.w + 2 * sp); gridRect.setAttribute('height', vb.h + 2 * sp);
@@ -399,7 +397,6 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   // ---------- overlay (marquee, wire preview, insert ghost) ----------
   function renderOverlay() {
     gOverlay.replaceChildren();
-    queueMicrotask(refreshSelbar);   // after the scene of this render is stored
     if (tool === 'select' && selection.size === 1) {
       const item = drawings.find(({c}) => selection.has(keyC(c.id)));
       if (item) for (const h of artworkHandles(item.c, item.out.bbox)) {
@@ -574,7 +571,6 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     syncInspector();
     if (!same) {
       if (!silent) { const nc = selectedComponents().length, nw = selectedWires().length; say(valid.size ? t('status.selected', {components: nc, wires: nw}) : t('status.none')); }
-      refreshSelbar();
       onSelection?.([...selection]);   // silent only mutes the status message, never the listener (the touch nudge pad follows the selection)
       notifyEditing();
     }
@@ -855,30 +851,6 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const box = cs.length ? unionBox(scene.components.filter((c) => cs.includes(c.id)).map((c) => c.bbox)) : null;
     const w = box ? {x: box.x + box.w / 2, y: box.y + box.h / 2} : {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2};
     return worldToClient(vb, r, w.x, w.y);
-  }
-
-  // ---------- action menu of the selection (shared by the editors) ----------
-  const SELBAR_ACTIONS = [['rotate', '↻', 'menu.rotate', () => doRotate()], ['mirror', '⇋', 'menu.mirror', () => doMirror()], ['done', '✓', 'selbar.done', () => clearSelection()], ['delete', '✕', 'menu.delete', () => doDelete()]];
-  for (const [action, glyph, key, run] of SELBAR_ACTIONS) {
-    const b = H('button', {type: 'button', class: 'eev-selbar-btn', 'data-action': action, 'aria-label': t(key), title: t(key)}, glyph);
-    b.addEventListener('pointerdown', (e) => e.stopPropagation());   // never starts a canvas gesture
-    b.addEventListener('click', (e) => { e.stopPropagation(); run(); svg.focus?.({preventScroll: true}); });
-    selbar.append(b);
-  }
-  selbarReady = true;
-  /** Shows the menu under the selected components (above them when there is no room), only in the Select tool and not during a gesture. */
-  function refreshSelbar() {
-    if (!selbarReady) return;
-    const cs = selectedComponents(), box = cs.length ? unionBox(scene.components.filter((c) => cs.includes(c.id)).map((c) => c.bbox)) : null;
-    const show = !!box && tool === 'select' && !gesture && !insertConfirm && !noteEdit;
-    selbar.hidden = !show;
-    if (!show || !selbar.style) return;
-    const r = rectOf(), a = worldToClient(vb, r, box.x + box.w / 2, box.y + box.h), b = worldToClient(vb, r, box.x + box.w / 2, box.y);
-    const host = container.getBoundingClientRect?.() ?? {left: r.left, top: r.top}, w = selbar.offsetWidth || 150, h = selbar.offsetHeight || 40;
-    let left = a.x - host.left - w / 2, top = a.y - host.top + 10;
-    if (top + h > r.height) top = Math.max(4, b.y - host.top - h - 10);
-    left = Math.min(Math.max(4, left), Math.max(4, r.width - w - 4)); top = Math.min(Math.max(4, top), Math.max(4, r.height - h - 4));
-    selbar.style.left = left + 'px'; selbar.style.top = top + 'px';
   }
 
   // ---------- text notes (annotation components): written in place, edited like any component ----------
@@ -1263,7 +1235,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const g = gesture;
     if (g?.type === 'pinch') { if (pointers.size < 2) { gesture = null; } return; }
     if (!g || e.pointerId !== g.pointerId) return;
-    clearTimeout(g.timer); gesture = null; svg.classList.remove('eev-panning'); refreshSelbar();
+    clearTimeout(g.timer); gesture = null; svg.classList.remove('eev-panning');
     const world = toWorld(e), touch = e.pointerType === 'touch';
     switch (g.type) {
       case 'text':
@@ -1476,6 +1448,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     setClipboardImageHandler(handler) { clipboardImageHandler = handler; },
     getSelection: () => [...selection],
     canEdit,
+    /** True while components are selected in the Select tool (the toolbar then offers rotate / mirror, as while placing). */
+    hasSelection() { return tool === 'select' && selectedComponents().length > 0; },
     subscribeEditing(listener) {
       editingListeners.add(listener);
       return () => editingListeners.delete(listener);
