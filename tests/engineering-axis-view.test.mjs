@@ -4,11 +4,15 @@ import {createFigureView} from '../assets/js/ui/figures/figure-view.js';
 import {tranWaveformSpec} from '../assets/js/circuits/analysis-figures.js';
 
 test('simulation figure formats its visible time range and leaves coordinates unchanged', async () => {
-  const events = {}, changes = [];
+  const events = {}, changes = []; let restyles = 0;
   const div = {ownerDocument: {defaultView: {}}, querySelectorAll: () => [], on: (name, callback) => {events[name] = callback;}};
   const P = {
     async react(target, data, layout) {target.data = data; target.layout = layout; target._fullLayout = {xaxis: {range: [0, .002]}};},
-    async restyle(target, update, indices) {for (const i of indices) {target.data[i].text = update.text[0]; target.data[i].hovertemplate = update.hovertemplate;}},
+    async restyle(target, update, indices) {
+      if (++restyles > 5) throw Error('recursive autorange');
+      for (const i of indices) {target.data[i].text = update.text[0]; target.data[i].hovertemplate = update.hovertemplate;}
+      events.plotly_relayout?.({'xaxis.autorange': true});
+    },
     async relayout(target, update) {changes.push(update);},
     Icons: {camera: {}}
   };
@@ -27,5 +31,6 @@ test('simulation figure formats its visible time range and leaves coordinates un
   assert.match(changes.at(-1)['xaxis.title.text'], /µs/);
   assert.equal(div.data[0].x[1], .001);
   assert.equal(div.data[0].text[1], '1000 µs');
+  assert.equal(restyles, 2, 'autorange emitted by restyle must not schedule another redraw');
   assert.equal(errors.length, 0);
 });

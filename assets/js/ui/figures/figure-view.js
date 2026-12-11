@@ -240,6 +240,9 @@ export function createFigureView(ctx, id, spec, div) {
     v.div.on('plotly_afterplot',()=>{renderMathLabels(v.div).catch(e=>ctx.onError(e,'render'));});
     v.div.on('plotly_hover',()=>{requestAnimationFrame(()=>{if(!v.disposed)renderMathLabels(v.div).catch(()=>{});});});
     v.div.on('plotly_relayout', (ev) => {
+      // Plotly may emit an autorange event while restyling these same traces.
+      // Re-entering updateUnits for that event causes a self-sustaining redraw.
+      if (unitsUpdating) return;
       if (Object.keys(ev || {}).some(k => /^xaxis\d*\.(range(?:\[\d\])?|autorange)$/.test(k))) {
         ctx.getPlotly().then(updateUnits).catch(e => ctx.onError(e, 'render'));
       }
