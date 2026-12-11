@@ -276,7 +276,7 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
   const definedModels = () => new Set([...directives.map((d) => /^\.model\s+(\S+)/i.exec(d.text)?.[1]), ...generatedModelCards.map((d) => /^\.model\s+(\S+)/i.exec(d)?.[1])].filter(Boolean).map((x) => x.toLowerCase()));
   const ids = new Set(), cards = [], generatedCards = [], generatedModelCards = [], jfetModels = new Map();
   let usesOpamp = false, internal = 0;
-  const icModels = new Set(), mappedParts = new Set(), controllers = [], blockLines = [], controllerSubckts = new Map();
+  const seriesDiodes = [], icModels = new Set(), mappedParts = new Set(), controllers = [], blockLines = [], controllerSubckts = new Map();
   /** Writes the `* @block` line, the X card and the generated `.subckt` of a controller whose nodes are all known. */
   function finishController(ic) {
     const params = {kind: ic.config.kind, comp: ic.config.comp, aux: ic.config.aux, ...ic.params};
@@ -341,7 +341,14 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
       const ic = params.get('ic');
       cards.push(`${id} ${from} ${n[1]} ${rest}${ic !== undefined ? ` IC=${ic}` : ''}`, ...extra);
     } else if (s.kind === 'D') {
-      const model = value || 'D';
+      // LTspice's diode instance option N=<k> is k identical diodes in series: a derived model (see seriesDiodeModels).
+      const {params: dp, rest: drest} = splitAssignments(value);
+      const series = dp.has('n') ? Number(dp.get('n')) : 1;
+      if (!(Number.isInteger(series) && series >= 1 && series <= 100)) throw new LtspiceAscError(`${id}: N=${dp.get('n')} (diodes in series) must be a whole number from 1 to 100.`, s.line);
+      dp.delete('n');
+      const base = (dp.size ? value.replace(/\bN\s*=\s*\S+/i, '').trim().split(/\s+/)[0] : drest.split(/\s+/)[0]) || '';
+      const model = series > 1 ? `${base || 'D'}_S${series}` : (dp.size ? value.replace(/\bN\s*=\s*\S+/i, '').replace(/\s+/g, ' ').trim() : drest) || 'D';
+      if (series > 1) seriesDiodes.push({id, base: base || 'D', name: model, k: series});
       if (!value && !definedModels().has('d')) { generatedModelCards.push('.model D D'); warnings.push(`${id} has no model; the SPICE default diode (.model D D) was used, as LTspice does.`); }
       cards.push(`${id} ${n[0]} ${n[1]} ${model}${spiceLine ? ` ${spiceLine}` : ''}`);
     } else if (s.kind === 'V' || s.kind === 'I') {
@@ -399,7 +406,7 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
         if (n[pin] !== ports[k]) cards.push(`${claim(`R${id}_${pinPorts[k]}${j + 2}`, s.line)} ${n[pin]} ${ports[k]} 1m`);
       }));
       // Pins the model does not use keep a 1 GΩ path to ground so the nets they drive (soft start, BST, RT...) stay defined.
-      map.extra.forEach((pin) => { if (n[pin] !== gnd) cards.push(`${claim(`R${id}_${pinNames[pin].replace(/[^A-Za-z0-9]/g, '') || pin}`, s.line)} ${n[pin]} ${gnd} 1G`); });
+      map.extra.forEach((pin) => { if (n[pin] !== gnd) cards.push(`${claim(`R${id}_${pinNames[pin].replace(/\+/g, 'P').replace(/-/g, 'N').replace(/[^A-Za-z0-9]/g, '') || pin}`, s.line)} ${n[pin]} ${gnd} 1G`); });
       mappedParts.add(part.toLowerCase());
       if (map.extra.length) warnings.push(`${id} (${part.toUpperCase()}): pins ${map.extra.map((i) => pinNames[i]).join(', ')} are not modeled; each has 1 GΩ to ground.`);
       if (config) {
@@ -561,6 +568,59 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
   /** Finds the power stage each boost / PFC boost controller drives: the MOSFET on GATE (directly or through one resistor),
    * the inductor and diode at its drain, and the sense resistor from its source to ground. The coupling of that inductor
    * (an auxiliary winding) is dropped. */
+  const valueOf = (word) => { try { return parseSpiceNumber(word); } catch { return NaN; } };
+  /** Value of the current-sense resistor from the MOSFET source to the controller ground (numeric, positive). */
+  function senseResistor(ic, fail, fet, src) {
+    const rs = ofKind('R').find(({t}) => (t[1] === src && t[2] === ic.gnd) || (t[2] === src && t[1] === ic.gnd));
+    const v = rs ? valueOf(rs.t[3]) : NaN;
+    if (!(v > 0)) fail(`a current-sense resistor with a numeric value from the source of ${fet} to ground`);
+    return +modelNumber(v);
+  }
+  /** Flyback stage: the primary winding at the drain, its coupling K to the other windings, the secondary (a winding with
+   * a diode whose anode is on it: OUT is the cathode, RET the winding's other end) and, when one feeds FB through a
+   * resistor, the auxiliary winding. Turns ratios from the inductances (n = sqrt(L1/L2)). The coupling is dropped; the
+   * auxiliary winding is replaced by the controller's AUX pin (its flyback plateau); primary and secondary stay as plain
+   * inductors (the primary carries the magnetizing current). */
+  function resolveFlyback(ic, fail, fet, sw, src, prim) {
+    const lin = prim[1] === sw ? prim[2] : prim[1], lc = (w) => w.toLowerCase();
+    const kIndex = passed.findIndex((l) => { const w = l.split(/\s+/); return /^k/i.test(w[0]) && w.slice(1).some((x) => lc(x) === lc(prim[0])); });
+    if (kIndex < 0) fail(`a coupling K between ${prim[0]} and the secondary winding`);
+    const kWords = passed[kIndex].split(/\s+/), others = kWords.slice(1, -1).filter((w) => lc(w) !== lc(prim[0]));
+    const card = (name) => ofKind('L').find(({t}) => lc(t[0]) === lc(name))?.t;
+    const windings = others.map(card);
+    if (windings.some((w) => !w)) fail(`the inductors of ${kWords[0]} drawn or typed in the schematic`);
+    const resistorsTo = (net) => ofKind('R').filter(({t}) => t[1] === net || t[2] === net).map(({t}) => (t[1] === net ? t[2] : t[1]));
+    const aux = windings.find((w) => [w[1], w[2]].some((n) => n !== ic.gnd && resistorsTo(n).includes(ic.nodeOf.fb)));
+    let sec = null, out = null, ret = null;
+    for (const w of windings) {
+      if (w === aux) continue;
+      // the rectifier's anode is on the winding's hot end (the ground end of a secondary returned to ground also reaches
+      // the anodes of a bridge rectifier, so the controller ground is not taken as the hot end)
+      const d = ofKind('D').find(({t}) => t[1] !== ic.gnd && (t[1] === w[1] || t[1] === w[2]));
+      if (d) { sec = w; out = d.t[2]; ret = d.t[1] === w[1] ? w[2] : w[1]; break; }
+    }
+    if (!sec) fail(`a secondary winding of ${kWords[0]} with a rectifier diode whose anode is on the winding`);
+    const lp = valueOf(prim[3]), ls = valueOf(sec[3]);
+    if (!(lp > 0 && ls > 0)) fail(`numeric inductances on ${prim[0]} and ${sec[0]}`);
+    ic.params.Nps = +Math.sqrt(lp / ls).toPrecision(6);
+    let auxNode;
+    if (aux) {
+      const hot = aux[1] === ic.gnd ? aux[2] : aux[2] === ic.gnd ? aux[1] : null;
+      if (!hot) fail(`the auxiliary winding ${aux[0]} returned to the controller ground`);
+      const la = valueOf(aux[3]);
+      if (!(la > 0)) fail(`a numeric inductance on ${aux[0]}`);
+      ic.params.Naux = +Math.sqrt(la / ls).toPrecision(6);
+      auxNode = hot;
+      const k = cards.findIndex((c) => c && lc(c.split(/\s+/)[0]) === lc(aux[0]));
+      if (k >= 0) cards[k] = null; else passed.splice(passed.findIndex((l) => lc(l.split(/\s+/)[0]) === lc(aux[0])), 1);
+    } else auxNode = `${ic.id}_aux`;
+    passed.splice(passed.findIndex((l) => l.split(/\s+/)[0] === kWords[0]), 1);
+    Object.assign(ic.nodeOf, {[POWER_STAGE_PORTS[ic.config.kind][0]]: lin, sw, out, ret, aux: auxNode});
+    if (ic.config.kind === 'pfc_flyback') ic.params.Rs = senseResistor(ic, fail, fet, src);
+    finishController(ic);
+    warnings.push(`${ic.id} (${ic.part}): the switching of ${fet} and of the output rectifier is replaced by its cycle average, inside the controller: ${prim[0]} (from ${lin} to the drain ${sw}) carries the cycle-average magnetizing current, the input supplies it only while ${fet} would be on, and Nps = ${ic.params.Nps} times it reaches ${out} (from ${ret}) while it would be off. GATE stays low, so ${fet} stays off. No switching ripple.${ic.config.kind === 'pfc_flyback' ? ' Critical conduction: average magnetizing current = peak / 2; the DCM pin is not used.' : ''}`);
+    warnings.push(`${kWords[0]} (coupling of ${[prim[0], ...others].join(', ')}) dropped: the averaged controller transfers the energy; ${sec[0]} stays as a plain inductor${aux ? `, and ${aux[0]} is replaced by the controller's AUX pin, which holds ${auxNode} at the winding's flyback plateau Naux·(Vout + Vfo) with Naux = ${ic.params.Naux} (what the FB divider samples and the bias supply rectifies)` : ''}.`);
+  }
   function resolveStage() {
     for (const ic of controllers) {
       if (ic.config.kind === 'buck') continue;
@@ -573,16 +633,11 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
       const [fet, sw, , src] = fets[0].t;
       const inductors = ofKind('L').filter(({t}) => t[1] === sw || t[2] === sw), diodes = ofKind('D').filter(({t}) => t[1] === sw);
       if (inductors.length !== 1) fail(`one inductor at the drain of ${fet} (net ${sw})`);
+      if (ic.config.kind === 'flyback' || ic.config.kind === 'pfc_flyback') { resolveFlyback(ic, fail, fet, sw, src, inductors[0].t); continue; }
       if (diodes.length !== 1) fail(`one boost diode whose anode is the drain of ${fet} (net ${sw})`);
       const ind = inductors[0].t, lin = ind[1] === sw ? ind[2] : ind[1], out = diodes[0].t[2];
       Object.assign(ic.nodeOf, {[POWER_STAGE_PORTS[ic.config.kind][0]]: lin, sw, out});
-      if (ic.config.kind === 'pfc_boost') {
-        const rs = ofKind('R').find(({t}) => (t[1] === src && t[2] === ic.gnd) || (t[2] === src && t[1] === ic.gnd));
-        let rsValue = null;
-        try { rsValue = rs ? parseSpiceNumber(rs.t[3]) : null; } catch { rsValue = null; }
-        if (!(rsValue > 0)) fail(`a current-sense resistor with a numeric value from the source of ${fet} to ground`);
-        ic.params.Rs = +modelNumber(rsValue);
-      }
+      if (ic.config.kind === 'pfc_boost') ic.params.Rs = senseResistor(ic, fail, fet, src);
       finishController(ic);
       warnings.push(`${ic.id} (${ic.part}): the switching of ${fet} and ${diodes[0].t[0]} is replaced by its cycle average, inside the controller between ${lin}, ${sw} and ${out}. GATE stays low, so ${fet} stays off; I(${ind[0]}) is the cycle-average inductor current, without switching ripple.${ic.config.kind === 'pfc_boost' ? ' Critical conduction: average current = peak / 2; the DCM pin is not used.' : ''}`);
       // An auxiliary winding coupled to the boost inductor would only see the averaged inductor voltage, and a perfectly
@@ -626,6 +681,21 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
   }
   if (controllers.length) resolveStage();
   groundFloatingSources();
+  // N=<k> diodes in series: one model with k times the emission coefficient, series resistance and breakdown voltage
+  // and 1/k of the junction capacitance (k identical junctions carry the same current and share the voltage).
+  const seen = new Set();
+  for (const sd of seriesDiodes) {
+    if (seen.has(sd.name.toLowerCase())) continue;
+    seen.add(sd.name.toLowerCase());
+    const line = [...modelLines, ...passed].find((l) => new RegExp(`^\\.model\\s+${sd.base.replace(/[^A-Za-z0-9_]/g, (c) => '\\' + c)}\\s+D\\b`, 'i').test(l));
+    const inner = line ? (/\(([^)]*)\)/.exec(line)?.[1] ?? line.replace(/^\.model\s+\S+\s+D\s*/i, '')) : '';
+    const {params: mp} = splitAssignments(inner.replace(/,/g, ' '));
+    const scaled = (k, f) => { const v = mp.has(k) ? valueOf(mp.get(k)) : NaN; return Number.isFinite(v) ? modelNumber(f(v)) : null; };
+    mp.set('n', scaled('n', (v) => v * sd.k) ?? String(sd.k));
+    for (const [k, f] of [['rs', (v) => v * sd.k], ['bv', (v) => v * sd.k], ['cjo', (v) => v / sd.k]]) { const v = scaled(k, f); if (v !== null) mp.set(k, v); }
+    modelLines.push(`.model ${sd.name} D(${[...mp].map(([k, v]) => `${k.toUpperCase()}=${v}`).join(' ')})`);
+    warnings.push(`${sd.id}: ${sd.k} diodes ${sd.base} in series (LTspice N=${sd.k}) use the derived model ${sd.name} (N, RS and BV times ${sd.k}, CJO divided by ${sd.k}).`);
+  }
   const uniqueModels = new Set();
   for (const line of modelLines) {
     const name = /^\.model\s+(\S+)/i.exec(line)?.[1]?.toLowerCase();
@@ -633,6 +703,6 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
     if (name) uniqueModels.add(name);
   }
   const subckts = [...[...icModels].map(genericIcSubckt), ...controllerSubckts.values()];
-  const netlist = [String(title).replace(/[\r\n]+/g, ' ').trim() || 'Imported LTspice schematic', ...blockLines, ...cards, ...passed, ...subckts, ...modelLines, ...analysis, '.end', ''].join('\n');
-  return {netlist, warnings: [...new Set(warnings)], stats: {components: cards.length, wires: wires.length, labels: flags.length}};
+  const netlist = [String(title).replace(/[\r\n]+/g, ' ').trim() || 'Imported LTspice schematic', ...blockLines, ...cards.filter(Boolean), ...passed, ...subckts, ...modelLines, ...analysis, '.end', ''].join('\n');
+  return {netlist, warnings: [...new Set(warnings)], stats: {components: cards.filter(Boolean).length, wires: wires.length, labels: flags.length}};
 }

@@ -469,8 +469,8 @@ CA de uma ponte) fica sem referência quando todos os diodos cortam; o LTspice a
 acrescenta `R<fonte>_gnd` de 100 MΩ do terminal negativo ao terra, com aviso: sem ele, o `LT8312_boost.asc` levava 62 s em
 vez de 13 s.
 
-**Controladores de conversores chaveados.** Um CI controlador da tabela `IC_PARTS` com `controller` (hoje LT8610, buck, e
-LT8312, PFC boost) vira o bloco genérico **Controlador de conversor de potência** do editor
+**Controladores de conversores chaveados.** Um CI controlador da tabela `IC_PARTS` com `controller` (hoje LT8610, buck;
+LT8312, PFC boost; LT3798, flyback PFC) vira o bloco genérico **Controlador de conversor de potência** do editor
 ([abaixo](#controlador-de-conversor-de-potência-power-controller-modeljs)), com a configuração e os parâmetros da tabela:
 linha `* @block X<nome> power_controller …`, instância `X<nome> <nós> EEVL_PWRCTRL_<TIPO>_<hash>` e o `.subckt` gerado. Os
 pinos do CI são ligados às portas do bloco por `mapControllerPins` (aliases em `CONTROLLER_PIN_ALIASES`: VC/ITH → comp,
@@ -482,6 +482,30 @@ erro explícito. O MOSFET e o diodo ficam no circuito (GATE em nível baixo: o M
 polarizado); o chaveamento médio fica dentro do bloco, e o indutor conduz a corrente média por ciclo. Um acoplamento `K`
 desse indutor (enrolamento auxiliar) é descartado com aviso: o enrolamento só veria a tensão média do indutor, e com K = 1
 e as pequenas cargas RC do enrolamento o transitório deixava de convergir.
+
+Nos tipos flyback e flyback PFC, o indutor no dreno é o primário (indutância de magnetização; o outro terminal é a
+entrada) e o `K` que o acopla dá os outros enrolamentos. O secundário é o enrolamento com um diodo cujo anodo está no seu
+terminal quente (o catodo é `out`, o outro terminal é `ret`); o auxiliar, quando existe, é o enrolamento ligado ao FB por
+um resistor e voltado ao terra do controlador. As relações de espiras saem das indutâncias: Nps = √(Lp/Ls) e
+Naux = √(Laux/Ls). O `K` é descartado, o enrolamento auxiliar é retirado e o nó dele passa a ser a porta `aux` do bloco
+(o patamar de desmagnetização Naux·(Vout + Vfo), que o divisor do FB amostra e a fonte de polarização retifica); primário
+e secundário ficam como indutores simples (o primário conduz a corrente média de magnetização; o diodo de saída fica
+reversamente polarizado). Sem enrolamento auxiliar, `aux` vai para um nó próprio (`X<nome>_aux`). O MOSFET, o grampo RCD
+e o resistor de sensoriamento (`Rs`) seguem como no boost.
+
+**Diodos em série (`N=`).** A opção de instância `N=<k>` de um diodo do LTspice são k diodos iguais em série; o importador
+usa um modelo derivado `<modelo>_S<k>` com N, RS e BV multiplicados por k e CJO dividido por k (mesma corrente, tensão
+dividida), com aviso. `k` deve ser inteiro de 1 a 100.
+
+Teste local com o `LT3798_flyback.asc` das demos da ADI (arquivo enviado pelo usuário, com aviso de copyright; **não**
+incluído no repositório) e um `.asy` escrito para o teste com 17 pinos nas posições das pontas dos fios e nomes pela
+função de cada rede (datasheet do LT3798: CTRL1–3, VREF, OVP, VC, COMP+, COMP−, FB, DCM, VIN, EN/UVLO, INTVCC, GATE,
+SENSE, VIN_SENSE, GND): abre com avisos (K1 com três indutores descartado, L2 trocado pela porta AUX, Nps = 3,9736,
+quatro DFLZ33 em série, modelos próprios de BSC42DN25NS3, GSD2004W-V, DFLZ33 e MBRS1100, pinos CTRL e COMP± com 1 GΩ).
+Os 20 ms do `.tran 20m` rodam em 0,6 s no Node; com 60 ms, nos 6 últimos ciclos de 600 Hz: saída média 23,50 V (patamar
+do divisor 1,25·(1 + 100 kΩ/5,49 kΩ) = 24,02 V menos Vfo = 0,5 V), ondulação 2,2 V pico a pico (C5 de 200 µF, reduzido
+10× no esquema), fator de potência 0,969, entrada 47,4 W e saída 46,0 W. A regulação de corrente de saída (CTRL) não é
+modelada. Não comparado com o LTspice.
 
 Teste local com o `LT8312_boost.asc` das demos da ADI (arquivo enviado pelo usuário, com aviso de copyright; **não**
 incluído no repositório) e um `.asy` escrito para o teste com os pinos nas posições deduzidas das pontas dos fios
@@ -553,7 +577,7 @@ os modelos da ADI nem com o LTspice.
 `assets/js/circuits/power-controller-model.js` gera o `.subckt` do controlador genérico de conversor de potência, médio
 no ciclo de chaveamento, escrito pelo EEVL a partir do controle por corrente média (não derivado de modelos de
 fabricantes). Um único gerador serve o bloco do editor (`editor/domains/analog-power-controller.js`, tipo
-`power_controller`) e o importador `.asc`. Exporta `POWER_CONTROLLER_KINDS` (`buck`, `boost`, `pfc_boost`),
+`power_controller`) e o importador `.asc`. Exporta `POWER_CONTROLLER_KINDS` (`buck`, `boost`, `pfc_boost`, `flyback`, `pfc_flyback`),
 `POWER_STAGE_PORTS`, `POWER_AUX_PORTS`, `POWER_CONTROLLER_DEFAULTS`, `POWER_CONTROLLER_PARAMS`,
 `powerControllerPorts({kind, comp, aux})`, `powerControllerSubcktLines(nome, config, valores)` e
 `powerControllerSubcktName(config, valores)` (`EEVL_PWRCTRL_<TIPO>_<8 hex do FNV-1a das linhas>`; os números ficam nas
@@ -564,13 +588,15 @@ linhas, então o texto diz sozinho o que simula).
 | `buck` | vin sw fb gnd | buck síncrono em modo corrente, condução contínua: SW fornece Gcs·(v(comp) − Voff), limitado a ±Ilim, preso entre gnd e vin (razão cíclica 0…1); a entrada consome a mesma potência (d = v(sw)/v(vin)) |
 | `boost` | in sw out fb gnd | boost em modo corrente, condução contínua: o indutor vai de IN a SW; SW é uma fonte E em v(out)·(1 − d) em série com 0,1 Ω (que mede a corrente i do indutor), com d escolhido para que i siga o comando Gcs·(v(comp) − Voff) (0…Ilim) com constante de tempo L/50 Ω; OUT recebe i·(1 − d) + 0,1·i²/v(out), e as chaves não têm perdas |
 | `pfc_boost` | lin sw out fb vsense gnd | PFC boost em condução crítica: corrente média = Ipk/2, Ipk = Vcs/Rs, Vcs = mín(Vlim, Kmul·u·Ivs/Ivmax), u = (v(comp) − Vc0)/Vcspan limitado a 0…1, Ivs a corrente em VSENSE (1 kΩ até 0 V; um resistor da linha retificada dá corrente em fase com a tensão); mesma célula de chaveamento do boost, com LIN no lugar de IN; COMP limitado a 0…Vcmax |
+| `flyback` | in sw out ret aux fb gnd | flyback isolado em modo corrente: a indutância de magnetização (primário) vai de IN a SW e conduz i, que segue Gcs·(v(comp) − Voff) (0…Ilim); SW = vr·(1 − d) com vr = v(in) + Nps·(v(out, ret) + Vfo), a tensão do dreno com a chave aberta; a entrada só fornece i enquanto a chave conduz (i·(1 − d) volta a IN) e Nps·i·(1 − d) chega a OUT, saindo de RET; AUX = Naux·(v(out, ret) + Vfo) por 1 Ω, o patamar do enrolamento auxiliar para a regulação pelo primário. Vfo entra suavemente nas primeiras centenas de mV de saída |
+| `pfc_flyback` | lin sw out ret aux fb vsense gnd | flyback PFC em condução crítica: corrente média de magnetização = Ipk/2 com o multiplicador do `pfc_boost`; mesma célula do `flyback`, com LIN |
 
 Depois das portas do estágio vem `comp` quando a compensação é externa (senão Rc + Cc internos) e, com `aux = ic`, os
 pinos `en ovp vref vcc vreg gate cs zcd`: habilitação suave por EN > Ven, parada por FB > OVP, VREF = Vrefo por 10 Ω,
 VREG = mín(Vvreg, VCC − 0,3 V), grampo de VCC em Vshunt, GATE em nível baixo por 10 Ω, CS e ZCD só com 1 MΩ. Amplificador
 de erro: gm·(Vref − v(fb)) com Rea. Cantos de mín/máx suavizados (√) para o Newton. Padrões: Vref 1,25 V, gm 100 µS, Rea
 10 MΩ, Rc 50 kΩ, Cc 1 nF, Gcs 4 A/V, Voff 0,7 V, Ilim 3 A, Rs 50 mΩ, Vlim 102 mV, Ivmax 360 µA, Kmul 0,3 V, Vc0 0,5 V,
-Vcspan 2 V, Vcmax 3 V, Ven 1,25 V, Vrefo 2 V, Vvreg 10 V, Vshunt 42 V.
+Vcspan 2 V, Vcmax 3 V, Ven 1,25 V, Vrefo 2 V, Vvreg 10 V, Vshunt 42 V, Nps 4, Naux 1, Vfo 0,5 V.
 
 Não modelados: frequência e ondulação de chaveamento, condução descontínua, compensação de rampa e instabilidade
 subarmônica, partida suave, histerese de habilitação, correntes quiescente e de acionamento, limites térmicos. O ganho
@@ -580,7 +606,10 @@ finito gm·Rea deixa um erro de regulação de ~0,1 %. Os nós internos (`<X>_ee
 Testes: `tests/power-controller-block.test.mjs` (portas por tipo, pinos do símbolo na grade de 10 px, verificação dos
 parâmetros; netlist e ida e volta texto ↔ diagrama nas três configurações; buck 12 V → 3,3 V com balanço de potência
 < 1 %; boost 12 V → 24 V com I(L) = Pout/12 V a 1 %; PFC boost em 120 Vef/600 Hz: fator de potência > 0,99, saída a 1 %
-de 394,7 V, rendimento > 97 % com a ponte de diodos).
+de 394,7 V, rendimento > 97 % com a ponte de diodos; flyback 48 V → 23,5 V regulado pelo AUX, d/(1 − d) =
+Nps·(Vout + Vfo)/Vin a 0,5 %, entrada = d·I(L), balanço de potência a 0,2 % com a perda Io·Vfo; flyback PFC: saída a 1 %
+do alvo do divisor do AUX, fator de potência > 0,95) e o caso LT3798 de `tests/ltspice-asc.test.mjs` (flyback PFC
+montado no próprio teste, com K de três enrolamentos, enrolamento auxiliar para FB e polarização e quatro zeners em série).
 
 ### Figuras das análises: `analysis-figures.js` e `experiments/circuit-editor/simulation.js`
 

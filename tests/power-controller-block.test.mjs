@@ -28,7 +28,10 @@ test('ports per kind, compensation and IC pins; symbol pins on the 10 px grid; p
   assert.deepEqual(powerControllerPortIds({kind: 'boost', comp: 'external'}), ['in', 'sw', 'out', 'fb', 'gnd', 'comp']);
   assert.deepEqual(powerControllerPortIds({kind: 'pfc_boost', comp: 'external', aux: 'ic'}),
     ['lin', 'sw', 'out', 'fb', 'vsense', 'gnd', 'comp', 'en', 'ovp', 'vref', 'vcc', 'vreg', 'gate', 'cs', 'zcd']);
-  for (const params of [{}, {kind: 'boost'}, {kind: 'pfc_boost', aux: 'ic', comp: 'external'}])
+  assert.deepEqual(powerControllerPortIds({kind: 'flyback'}), ['in', 'sw', 'out', 'ret', 'aux', 'fb', 'gnd']);
+  assert.deepEqual(powerControllerPortIds({kind: 'pfc_flyback', comp: 'external'}), ['lin', 'sw', 'out', 'ret', 'aux', 'fb', 'vsense', 'gnd', 'comp']);
+  assert.equal(checkPowerControllerParams({kind: 'flyback', Nps: '0'})?.param, 'Nps');
+  for (const params of [{}, {kind: 'boost'}, {kind: 'pfc_boost', aux: 'ic', comp: 'external'}, {kind: 'flyback'}, {kind: 'pfc_flyback', aux: 'ic', comp: 'external'}])
     for (const p of powerControllerPortsOf(params)) assert.ok(p.offset.x % 10 === 0 && p.offset.y % 10 === 0, `${p.id} ${JSON.stringify(p.offset)}`);
   assert.equal(checkPowerControllerParams({kind: 'boost', Ilim: '0'})?.param, 'Ilim');
   assert.equal(checkPowerControllerParams({kind: 'boost', Ilim: '5'}), null);
@@ -38,7 +41,7 @@ test('ports per kind, compensation and IC pins; symbol pins on the 10 px grid; p
 });
 
 test('netlist and round trip: one X card, the generated .subckt, `* @block` without defaults; internal nodes hidden', () => {
-  for (const params of [{}, {kind: 'boost', comp: 'external', Ilim: 8}, {kind: 'pfc_boost', aux: 'ic', Rs: 0.015}]) {
+  for (const params of [{}, {kind: 'boost', comp: 'external', Ilim: 8}, {kind: 'pfc_boost', aux: 'ic', Rs: 0.015}, {kind: 'pfc_flyback', comp: 'external', aux: 'ic', Nps: 3.9736}]) {
     const doc = createDocument({domain: 'analog', registry: reg}), cs = createCommandStack(doc);
     const x = cs.addComponent({type: 'power_controller', position: {x: 300, y: 200}, params});
     const g = cs.addComponent({type: 'ground', position: {x: 40, y: 600}});
@@ -86,4 +89,29 @@ test('PFC boost (critical conduction): regulated output, unity power factor, lin
   assert.ok(p / (vrms * irms) > 0.99, `power factor ${p / (vrms * irms)}`);
   assert.ok(p > vo * vo / 2000 && vo * vo / 2000 / p > 0.97, `input ${p} W, output ${vo * vo / 2000} W`);
   assert.ok(Math.max(...r.branchCurrents.L1) > 0.8, 'the inductor carries the averaged current');
+});
+
+test('flyback: output regulated through the auxiliary winding plateau, d/(1 - d) = Nps·(Vout + Vfo)/Vin, power balance', () => {
+  // primary-side regulation: AUX = Naux·(Vout + Vfo) = 1.25·(1 + 18.2k/1k) V, so Vout = 24 − 0.5 V
+  const r = tran(deck({kind: 'flyback', Ilim: 8}, ['in', 'sw', 'out', '0', 'aux', 'fb', '0'], 'V1 in 0 48\nL1 in sw 100u\nC1 out 0 200u\nRl out 0 12\nR1 aux fb 18.2k\nR2 fb 0 1k', '.tran 10u 20m'));
+  const vo = r.nodeVoltages.out.at(-1), d = r.nodeVoltages.x1_eevl_d.at(-1), iin = -r.branchCurrents.V1.at(-1), il = r.branchCurrents.L1.at(-1);
+  assert.ok(Math.abs(vo / 23.5 - 1) < 0.005, `v(out) = ${vo}`);
+  assert.ok(Math.abs(r.nodeVoltages.aux.at(-1) - (vo + 0.5)) < 5e-3, 'AUX = Naux·(Vout + Vfo), less the divider current through 1 Ω');
+  assert.ok(Math.abs(d / (1 - d) / (4 * (vo + 0.5) / 48) - 1) < 5e-3, `duty ${d}`);   // within the 0.1 Ω current-measuring drop
+  assert.ok(Math.abs(iin / (d * il) - 1) < 1e-3, 'the input supplies the magnetizing current only while the switch is on');
+  const pout = vo * vo / 12, loss = vo / 12 * 0.5;
+  assert.ok(Math.abs(48 * iin / (pout + loss) - 1) < 2e-3, `input ${48 * iin} W, output ${pout} W + diode ${loss} W`);
+});
+
+test('PFC flyback (critical conduction): isolated output regulated from AUX, high power factor', () => {
+  const body = ['V1 pin nin SIN(0 167 600)', 'Rcm nin 0 100Meg', 'D5 pin lin DB', 'D6 0 nin DB', 'D7 0 pin DB', 'D8 nin lin DB', 'C6 lin 0 0.22u',
+    'R3 lin vs 1Meg', 'L1 lin sw 300u', 'C5 out sret 200u', 'Rload out sret 12', 'Rret sret 0 1Meg', 'R6 aux fb 100k', 'R5 fb 0 5.49k', 'C7 vc 0 0.22u',
+    '.model DB D(Is=90p Rs=40m Cjo=30p N=1.4 TT=5u)'].join('\n');
+  const r = tran(deck({kind: 'pfc_flyback', comp: 'external', Rs: 0.03, Nps: 3.9736}, ['lin', 'sw', 'out', 'sret', 'aux', 'fb', 'vs', '0', 'vc'], body, '.tran 20u 60m 30m'));
+  const from = r.time.at(-1) - 6 / 600, line = (i) => r.nodeVoltages.pin[i] - r.nodeVoltages.nin[i], il = r.branchCurrents.V1;
+  const p = avg(r, (i) => -line(i) * il[i], from), vrms = Math.sqrt(avg(r, (i) => line(i) ** 2, from)), irms = Math.sqrt(avg(r, (i) => il[i] ** 2, from));
+  const vo = avg(r, (i) => r.nodeVoltages.out[i] - r.nodeVoltages.sret[i], from), target = 1.25 * (1 + 100 / 5.49) - 0.5;
+  assert.ok(Math.abs(vo / target - 1) < 0.01, `average output ${vo} V, target ${target} V`);
+  assert.ok(p / (vrms * irms) > 0.95, `power factor ${p / (vrms * irms)}`);
+  assert.ok(p > vo * vo / 12 && vo * vo / 12 / p > 0.95, `input ${p} W, output ${vo * vo / 12} W`);
 });
