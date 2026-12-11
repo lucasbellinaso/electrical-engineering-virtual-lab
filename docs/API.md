@@ -438,7 +438,8 @@ renomeados (`pVs`, `V_out`), com aviso. Um nome de instância que não começa p
 Diretivas: `.model`, `.param` (também `.param nome valor`), `.ic`, `.nodeset`, `.step`, `.meas`, `.global`, `.subckt`/`.ends`,
 `.include`/`.lib`, `.op`, `.ac`, `.dc` e cartões SPICE digitados na folha (por exemplo `K1 L1 L2 1`) passam para a netlist,
 onde o parser do editor aplica os próprios limites. `.tran` aceita `Tstop`, `Tstep Tstop [Tstart [Tmax]]` e `uic`;
-`startup`, `steady` e `nodiscard` são ignorados com aviso; com `Tstep = 0` o passo é `Tmax` ou `Tstop/1000`.
+`startup`, `steady` e `nodiscard` são ignorados com aviso; com `Tstep = 0` o passo é `Tmax` ou `Tstop/1000`, no máximo
+1/50 do período da fonte `SIN` mais rápida (50 pontos por ciclo de rede).
 `.temp`, `.options`, `.save`, `.backanno`, `.probe`, `.plot`, `.wave` e afins são ignorados com aviso. Outras diretivas
 (`.noise`, `.four`, `.tf`, `.func`, `.machine`…) são recusadas. Sem diretiva de análise, só há aviso.
 
@@ -452,10 +453,39 @@ aliases da mesma porta (GND e PGND) são unidos por 1 mΩ, e cada pino sem papel
 1 GΩ para o terra do CI, para que a rede dele continue definida. A instância vira `X<nome> … EEVL_<MODELO> <parâmetros>`,
 a definição `.subckt` entra na netlist, um `.lib <parte>.sub` do esquema é descartado e um aviso diz que o modelo é
 simplificado e não é o do fabricante. Sem o `.asy`, a mensagem pede o arquivo. Um símbolo de biblioteca sem modelo no
-EEVL, ou um amp-op sem `.asy`, continua recusado com a explicação de licença, assim como `.lib LTC.lib`/`standard.*` e
-um diodo, transistor ou chave cujo `.model` não está no esquema (por exemplo `1N4148`, que o LTspice tira de
-`standard.dio`), a menos que o esquema inclua uma biblioteca da pasta. Por isso a maioria das demos de produtos ainda
-não abre.
+EEVL, ou um amp-op sem `.asy`, continua recusado com a explicação de licença, assim como `.lib LTC.lib`/`standard.*`.
+Por isso a maioria das demos de produtos ainda não abre.
+
+**Modelos das bibliotecas do LTspice.** Um diodo, transistor ou MOSFET cujo `.model` não está no esquema (o LTspice o
+tira de `standard.dio`/`.bjt`/`.mos`, que o EEVL não distribui) recebe, com aviso, uma aproximação própria do EEVL a partir
+do datasheet quando a peça está em `DEVICE_PARTS` (`generic-ic-models.js`: 1N4148 e 1N914 `D(IS=4n N=1.9 RS=0.6 CJO=4p
+TT=6n BV=100 IBV=5u)`, VF ≈ 0,72 V a 10 mA; IPB65R420CFD `NMOS(VTO=4 KP=0.4)`, RDS(on) 0,42 Ω a VGS 10 V), e, nos outros
+casos, um modelo genérico: `D` e `NPN`/`PNP` com os padrões SPICE, MOSFET de 3 pinos `NMOS(VTO=2 KP=1)` ou
+`PMOS(VTO=-2 KP=1)`. Uma chave `S` sem `.model` continua recusada. Com uma biblioteca da pasta no esquema, nada é
+acrescentado.
+
+**Fonte flutuante de ponte retificadora.** Uma fonte `V` sem terminal no terra cujas duas redes só tocam diodos (a entrada
+CA de uma ponte) fica sem referência quando todos os diodos cortam; o LTspice a segura com o gmin das junções. O importador
+acrescenta `R<fonte>_gnd` de 100 MΩ do terminal negativo ao terra, com aviso: sem ele, o `LT8312_boost.asc` levava 62 s em
+vez de 13 s.
+
+**Controlador PFC (LT8312).** `EEVL_PFC_CRM` (abaixo) é um modelo médio: além dos pinos, precisa dos nós do estágio boost.
+O importador segue o pino GATE até o MOSFET (direto ou por um resistor), toma o dreno como nó de chaveamento, o indutor
+ligado a ele (o outro terminal é a entrada `lin`), o diodo cujo anodo é o dreno (o catodo é a saída) e o resistor de
+sensoriamento da fonte do MOSFET ao terra (`Rs`, numérico), e completa a instância `X… <pinos> lin sw out EEVL_PFC_CRM …
+Rs=<valor>`. Falta de qualquer um deles é erro explícito. Um acoplamento `K` desse indutor (enrolamento auxiliar) é
+descartado com aviso: no modelo médio o enrolamento só veria a tensão média do indutor (≈ 0), e com K = 1 e as pequenas
+cargas RC do enrolamento o transitório deixava de convergir.
+
+Teste local com o `LT8312_boost.asc` das demos da ADI (arquivo enviado pelo usuário, com aviso de copyright; **não**
+incluído no repositório) e um `.asy` escrito para o teste com os pinos nas posições deduzidas das pontas dos fios
+(o `.asy` real vem da instalação do LTspice do usuário): o esquema abre com avisos (1N4148 e IPB65R420CFD pelos modelos
+acima, K1 descartado, 100 MΩ na fonte da rede) e os 500 ms do `.tran 0 500m 400m` rodam em ~13 s no Node. Nos 10 últimos
+ciclos de 600 Hz: saída média 393,2 V (alvo do divisor 1,25·(1 + 3 MΩ/9,53 kΩ) = 394,7 V), ondulação 5,3 V pico a pico,
+fator de potência 0,997, distorção harmônica da corrente de rede 2,0 % (até a 13ª), pico da corrente de rede 1,00 A,
+potência de entrada 78,1 W e de saída 77,3 W.
+A simulação com chaveamento, que o LTspice faz, levaria cerca de 12 min no EEVL (2 ms em 3 s, medido) e não foi feita;
+os números acima não foram comparados com o LTspice.
 
 Conferência com saídas do próprio LTspice (11/12/2026): os esquemas de exemplo `AC.asc`, `DC op point.asc`,
 `DC sweep.asc`, `TRAN.asc` e `DC op point - STEP.asc` do projeto [spicelib](https://github.com/nunobrum/spicelib)
@@ -493,22 +523,33 @@ fontes `G` comportamentais; a instância aparece como um bloco.
 | `EEVL_LDO_ADJ` | in out adj gnd | amplificador de erro (Aol, GBW) mantém adj em Vref; saída limitada a in − Vdo | Vref 1,22 V, Vdo 0,3 V, Aol 1e4, GBW 100 kHz |
 | `EEVL_BUCK` | vin sw fb gnd vc | buck síncrono em modo corrente, médio por ciclo em condução contínua: SW fornece Gcs·(v(vc) − Voff), limitado a ±Ilim; SW preso entre gnd e vin (razão cíclica 0 e 1); a entrada consome a mesma potência (d = v(sw)/v(vin)); amplificador de transcondutância gm·(Vref − fb) com Rea em vc | Vref 0,8 V, gm 100 µS, Rea 10 MΩ, Gcs 4 A/V, Voff 0,7 V, Ilim 3 A |
 | `EEVL_BUCK_IC` | vin sw fb gnd | o mesmo, com Rc + Cc internos em vc | os de `EEVL_BUCK` e Rc 50 kΩ, Cc 1 nF |
+| `EEVL_PFC_CRM` | en vsense vref ovp vc fb dcm vin intvcc gate sense gnd · lin sw out | controlador PFC boost em condução crítica, médio por ciclo: cada ciclo vai de corrente zero ao pico Ipk, então a corrente média de entrada é Ipk/2, tirada de `lin`; Ipk = Vcs/Rs com Vcs = mín(Vlim, Kmul·u(vc)·Ivs/Ivmax), u = (vc − Vc0)/Vcspan limitado a 0…1 e Ivs a corrente de VIN_SENSE (segue a linha retificada, o que dá corrente proporcional à tensão); `out` recebe a mesma potência; `sw` segue `lin` por 0,1 Ω e o que o nó de chaveamento consome (diodo na partida, fuga do MOSFET) também sai de `lin`; GATE fica em 0 V. Amplificador de erro gm·(Vfb − fb) com Rea em vc, vc descarregado quando desabilitado e limitado a 0…Vcmax; habilitação por EN > Ven e parada por FB > OVP (portas suaves); INTVCC = mín(Vcc, VIN − 0,3 V); grampo de VIN em Vshunt; VREF por 10 Ω. Cantos suavizados (√) para o Newton | Vfb 1,25 V, gm 170 µS, Rea 1,06 MΩ, Vrefo 2 V, Vcc 10 V, Ven 1,25 V, Vlim 102 mV, Ivmax 360 µA, Kmul 0,3 V, Vc0 0,5 V, Vcspan 2 V, Vcmax 3 V, Rs 50 mΩ, Vshunt 42 V |
 
 Não modelados: ondulação de chaveamento, condução descontínua, compensação de rampa e instabilidade subarmônica, partida
 suave, habilitação/UVLO, correntes quiescente e de acionamento, limites térmicos. A compensação de `EEVL_BUCK_IC` é a do
 EEVL, escolhida para uma malha estável, não a do CI; o ganho finito gm·Rea deixa um erro de regulação de ~0,1 %.
+Em `EEVL_PFC_CRM` também não há: frequência e ondulação de chaveamento, o pino DCM e o limite de 400 kHz (DCM em carga
+leve), a histerese de 10 µA do EN/UVLO, a corrente de VIN e a autoalimentação pelo enrolamento auxiliar, partida suave.
+O indutor do boost tem tensão média zero e não conduz (I(L) = 0): a corrente de rede aparece na ponte e em `lin`.
+`Kmul`, `Vc0`, `Vcspan` e `Vcmax` são escolhas do EEVL (o datasheet não dá a faixa de VC nem o ganho do multiplicador):
+com 90 VCA (Ivs ≈ 0,35·Ivmax) Vcs ainda chega ao limite de 102 mV. As portas são os pinos do CI e, depois deles,
+`GENERIC_IC_STAGE_PORTS` (`lin sw out`), que `mapIcPins` não procura nos pinos.
 
 `IC_PARTS` dá os parâmetros de datasheet (valores típicos, com a referência em `ref`) de LT1001 (`EEVL_OPAMP`: AVOL 800 V/mV,
-GBW 0,8 MHz, SR 0,25 V/µs, excursão ±14 V em ±15 V), LT1763 (`EEVL_LDO_ADJ`: ADJ 1,220 V, queda 0,35 V a 500 mA) e
-LT8610 (`EEVL_BUCK_IC`: FB 0,970 V, síncrono, limite da chave superior 4,8 A). `mapIcPins(modelo, nomesDosPinos)` liga
+GBW 0,8 MHz, SR 0,25 V/µs, excursão ±14 V em ±15 V), LT1763 (`EEVL_LDO_ADJ`: ADJ 1,220 V, queda 0,35 V a 500 mA),
+LT8610 (`EEVL_BUCK_IC`: FB 0,970 V, síncrono, limite da chave superior 4,8 A) e LT8312 (`EEVL_PFC_CRM`: FB 1,25 V,
+amplificador de erro 170 µmho e 180 V/V, VREF 2 V, INTVCC 10 V, EN/UVLO 1,25 V, limite de SENSE 102 mV, VIN_SENSE
+360 µA em VMAX, grampo de VIN 42 V). `mapIcPins(modelo, nomesDosPinos)` liga
 pinos a portas por aliases; `icModelFor(parte, nomesDosPinos)` devolve a entrada da tabela ou, para um símbolo com
 exatamente os cinco pinos de amp-op, `EEVL_OPAMP` com os padrões.
 
 Testes: `tests/generic-ic-models.test.mjs` (ganho fechado com Aol finito, grampo nos trilhos, taxa de subida de 1 V/µs
 medida com erro < 1 %, polo de malha fechada em GBW/100, corrente de saída vinda do trilho, regulação e queda dos LDOs,
 corrente de entrada = de saída, regulação do buck, balanço de potência < 0,1 % e degrau de carga de 1 A amortecido) e os
-casos LT8610 e LT1001 de `tests/ltspice-asc.test.mjs` (com `.asy` escritos para o teste: nomes de pinos do datasheet,
-posições inventadas). Não houve comparação com os modelos da ADI nem com o LTspice.
+casos LT8610, LT1001 e LT8312 de `tests/ltspice-asc.test.mjs` (com `.asy` escritos para o teste: nomes de pinos do
+datasheet, posições inventadas). O caso LT8312 é um PFC boost de 80 W montado no próprio teste (ponte, 450 µH, 10 µF,
+2 kΩ, divisor 3 MΩ/9,53 kΩ, VIN de 20 V) e confere saída média a 1 % de 394,7 V, fator de potência > 0,99 e
+entrada > saída > 97 % da entrada em 120 ms. Não houve comparação com os modelos da ADI nem com o LTspice.
 
 ### Figuras das análises: `analysis-figures.js` e `experiments/circuit-editor/simulation.js`
 

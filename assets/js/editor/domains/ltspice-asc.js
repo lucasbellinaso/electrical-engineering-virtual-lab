@@ -4,7 +4,7 @@
 // those models ship with LTspice under ADI's license and are not available in EEVL.
 // This is a text adapter only: it does not execute LTspice directives or ASC code.
 import {parseSpiceNumber} from './analog.js?v=1.1.183';
-import {IC_PARTS, icModelFor, mapIcPins, genericIcSubckt, GENERIC_IC_PORTS} from '../../circuits/generic-ic-models.js';
+import {IC_PARTS, icModelFor, mapIcPins, genericIcSubckt, GENERIC_IC_PORTS, GENERIC_IC_STAGE_PORTS, DEVICE_PARTS} from '../../circuits/generic-ic-models.js';
 const MAX_ASC_BYTES = 512 * 1024;
 
 export class LtspiceAscError extends Error {
@@ -142,6 +142,15 @@ const isZero = (v) => { try { return parseSpiceNumber(v) === 0; } catch { return
 /** Ratings LTspice keeps on parts for its BOM/derating, and temperature coefficients (no effect at the fixed 27 °C). */
 const RATING_KEYS = new Set(['tc1', 'tc2', 'v', 'irms', 'ipk', 'mfg', 'type', 'pwr', 'tol', 'ppm', 'rpeak', 'ppkg', 'idc', 'vdc', 'part']);
 /** Netlist directives the EEVL Spice editor reads directly (passed through unchanged). */
+/** Generic models for a device whose model is neither in the schematic nor in DEVICE_PARTS (power-device thresholds for
+ * the 3-pin MOSFET symbols, which LTspice uses for discrete parts). */
+const DEFAULT_DEVICE_PARAMS = Object.freeze({NMOS: 'VTO=2 KP=1', PMOS: 'VTO=-2 KP=1'});
+function defaultDeviceType(s) {
+  const sym = String(s.symbol).replace(/\\/g, '/').split('/').pop().toLowerCase();
+  if (s.kind === 'D') return 'D';
+  if (s.kind === 'Q') return sym.startsWith('pnp') ? 'PNP' : 'NPN';
+  return sym.startsWith('p') ? 'PMOS' : 'NMOS';
+}
 const PASS_DIRECTIVES = new Set(['.model', '.param', '.params', '.ic', '.nodeset', '.step', '.meas', '.measure', '.global', '.subckt', '.ends', '.include', '.inc', '.lib', '.op', '.ac', '.dc']);
 /** Directives that only affect LTspice's output, waveform viewer or environment: dropped with a warning. */
 const IGNORED_DIRECTIVES = new Set(['.temp', '.options', '.option', '.opt', '.save', '.backanno', '.probe', '.plot', '.print', '.wave', '.savebias', '.loadbias', '.width', '.nodealias', '.text']);
@@ -264,7 +273,7 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
   const definedModels = () => new Set([...directives.map((d) => /^\.model\s+(\S+)/i.exec(d.text)?.[1]), ...generatedModelCards.map((d) => /^\.model\s+(\S+)/i.exec(d)?.[1])].filter(Boolean).map((x) => x.toLowerCase()));
   const ids = new Set(), cards = [], generatedCards = [], generatedModelCards = [], jfetModels = new Map();
   let usesOpamp = false, internal = 0;
-  const icModels = new Set(), mappedParts = new Set();
+  const icModels = new Set(), mappedParts = new Set(), stageICs = [];
   const claim = (name, line) => {
     spiceName(name, line, 'instance name');
     if (ids.has(name.toLowerCase())) throw new LtspiceAscError(`Duplicate ASC instance name "${name}".`, line);
@@ -373,7 +382,11 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
       // Pins the model does not use keep a 1 GΩ path to ground so the nets they drive (soft start, BST, RT...) stay defined.
       map.extra.forEach((pin) => { if (n[pin] !== gnd) cards.push(`${claim(`R${id}_${pinNames[pin].replace(/[^A-Za-z0-9]/g, '') || pin}`, s.line)} ${n[pin]} ${gnd} 1G`); });
       const params = Object.entries(found.params).map(([k, v]) => `${k}=${v}`).join(' ');
-      cards.push(`${id} ${ports.join(' ')} ${found.model}${params ? ` ${params}` : ''}`);
+      // A controller that drives a power stage (EEVL_PFC_CRM) also needs the stage's nodes; they are filled in once
+      // every element is known (resolveStage below), where the placeholder stands.
+      const stage = GENERIC_IC_STAGE_PORTS[found.model];
+      if (stage) stageICs.push({id, part: found.part, line: s.line, card: cards.length, gate: ports[GENERIC_IC_PORTS[found.model].indexOf('gate')], gnd});
+      cards.push(`${id} ${ports.join(' ')}${stage ? ' @STAGE@' : ''} ${found.model}${params ? ` ${params}` : ''}`);
       icModels.add(found.model);
       mappedParts.add(part.toLowerCase());
       if (map.extra.length) warnings.push(`${id} (${part.toUpperCase()}): pins ${map.extra.map((i) => pinNames[i]).join(', ')} are not modeled; each has 1 GΩ to ground.`);
@@ -480,9 +493,15 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
         let defaultStep;
         try { defaultStep = parseSpiceNumber(stop) / 1000; }
         catch { throw new LtspiceAscError('Invalid stop time in LTspice .tran card.', d.line); }
+        // At least 50 points per period of the fastest SIN source, so a line-frequency waveform is drawn smoothly.
+        for (const c of [...cards, ...directives.map((x) => x.text)]) {
+          const f = /\bSIN\(\s*\S+\s+\S+\s+([^\s)]+)/i.exec(c)?.[1];
+          let freq = 0; try { freq = f ? parseSpiceNumber(f) : 0; } catch { freq = 0; }
+          if (freq > 0) defaultStep = Math.min(defaultStep, 1 / (50 * freq));
+        }
         const tstep = hasMaxStep ? maxstep : modelNumber(defaultStep);
         analysis.push(`.tran ${tstep} ${stop} ${start}${uic}`);
-        if (!hasMaxStep) warnings.push('LTspice .tran used automatic maximum step; EEVL uses stop/1000 as the output step.');
+        if (!hasMaxStep) warnings.push('LTspice .tran used automatic maximum step; EEVL uses stop/1000 as the output step (at most 1/50 of the period of the fastest SIN source).');
       } else analysis.push(`.tran ${step} ${stop} ${start}${maxstep ? ` ${maxstep}` : ''}${uic}`);
       continue;
     }
@@ -512,12 +531,71 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
   cards.push(...generatedCards);
   if (!analysis.length) warnings.push('The schematic has no .tran, .ac, .dc or .op directive; choose the analysis in the EEVL Spice panel.');
   const known = definedModels();
+  // Element cards from symbols and those typed on the sheet (`!L1 a b 1u`), as token lists.
+  const cardTokens = () => [...cards, ...passed.filter((l) => /^[a-z]/i.test(l))].map((c) => ({t: c.split(/\s+/)}));
+  const ofKind = (letter) => cardTokens().filter(({t}) => t[0][0].toUpperCase() === letter);
+  /** Finds the power stage each EEVL_PFC_CRM controller drives: the MOSFET on GATE (directly or through one resistor),
+   * the inductor and diode at its drain, and the sense resistor from its source to ground. The coupling of that inductor
+   * (an auxiliary winding) is dropped. */
+  function resolveStage() {
+    for (const ic of stageICs) {
+      const fail = (what) => { throw new LtspiceAscError(`${ic.id} (${ic.part}): EEVL's averaged ${ic.part} model needs ${what}.`, ic.line); };
+      const gateNets = new Set([ic.gate]);
+      for (const {t} of ofKind('R')) { if (t[1] === ic.gate) gateNets.add(t[2]); else if (t[2] === ic.gate) gateNets.add(t[1]); }
+      const fets = ofKind('M').filter(({t}) => gateNets.has(t[2]));
+      if (fets.length !== 1) fail('exactly one MOSFET whose gate is driven by GATE (directly or through a resistor)');
+      const [fet, sw, , src] = fets[0].t;
+      const inductors = ofKind('L').filter(({t}) => t[1] === sw || t[2] === sw), diodes = ofKind('D').filter(({t}) => t[1] === sw);
+      if (inductors.length !== 1) fail(`one inductor at the drain of ${fet} (net ${sw})`);
+      if (diodes.length !== 1) fail(`one boost diode whose anode is the drain of ${fet} (net ${sw})`);
+      const ind = inductors[0].t, lin = ind[1] === sw ? ind[2] : ind[1], out = diodes[0].t[2];
+      const rs = ofKind('R').find(({t}) => (t[1] === src && t[2] === ic.gnd) || (t[2] === src && t[1] === ic.gnd));
+      let rsValue = null;
+      try { rsValue = rs ? parseSpiceNumber(rs.t[3]) : null; } catch { rsValue = null; }
+      if (!(rsValue > 0)) fail(`a current-sense resistor with a numeric value from the source of ${fet} to ground`);
+      cards[ic.card] = cards[ic.card].replace('@STAGE@', `${lin} ${sw} ${out}`) + ` Rs=${modelNumber(rsValue)}`;
+      warnings.push(`${ic.id} (${ic.part}) is EEVL's averaged critical-conduction PFC model: the switching of ${fet} and ${diodes[0].t[0]} is replaced by its cycle average. GATE stays low, so ${fet} stays off and I(${ind[0]}) is zero; the line current (peak inductor current / 2) is drawn at net ${lin} and its power is delivered to ${out}. No switching ripple, and the DCM pin is not used.`);
+      // An auxiliary winding coupled to the boost inductor would only see the averaged inductor voltage (about zero), and
+      // a perfectly coupled one (K = 1) with its small RC loads made the averaged transient fail to converge.
+      for (let k = passed.length - 1; k >= 0; k--) {
+        const words = passed[k].split(/\s+/);
+        if (/^k/i.test(words[0]) && words.slice(1).some((w) => w.toLowerCase() === ind[0].toLowerCase())) {
+          warnings.push(`${words[0]} (coupling of ${ind[0]}) dropped: with the averaged ${ic.part} model the winding only sees the cycle-average voltage of ${ind[0]} (about zero); the other winding stays as a plain inductor.`);
+          passed.splice(k, 1);
+        }
+      }
+    }
+  }
+  /** A voltage source whose two nets reach only diodes (the AC input of a bridge rectifier) floats whenever every diode is
+   * off; LTspice holds it with its junction gmin. EEVL gets a well-conditioned matrix from 100 MΩ to ground instead. */
+  function groundFloatingSources() {
+    const tokens = cardTokens();
+    for (const {t} of tokens) {
+      if (t[0][0].toUpperCase() !== 'V' || t[1] === '0' || t[2] === '0') continue;
+      const onlyDiodes = (net) => tokens.every(({t: u}) => u === t || u[0][0].toUpperCase() === 'D' || !u.slice(1).includes(net));
+      if (!onlyDiodes(t[1]) || !onlyDiodes(t[2])) continue;
+      cards.push(`${claim(`R${t[0]}_gnd`, 0)} ${t[2]} 0 100Meg`);
+      warnings.push(`R${t[0]}_gnd (100 MΩ from ${t[2]} to ground) added: ${t[0]} feeds only diodes, so it floats when they are all off.`);
+    }
+  }
   const needsLibrary = passed.some((l) => /^\.(?:lib|inc|include)\b/i.test(l));
   if (!needsLibrary) for (const s of symbols) {
     const model = ((s.attrs.value ?? '').replace(/^""$/, '').trim() || (s.attrs.spicemodel ?? '').trim()).split(/\s+/)[0];
-    if (['D', 'Q', 'M', 'M4', 'S'].includes(s.kind) && model && !known.has(model.toLowerCase()))
-      throw new LtspiceAscError(`Model "${model}" of ${s.attrs.instname} is not defined in the schematic. LTspice takes it from its bundled libraries (standard.dio/bjt/mos), which EEVL does not ship; add the .model line to the schematic.`, s.line);
+    if (!['D', 'Q', 'M', 'M4', 'S'].includes(s.kind) || !model || known.has(model.toLowerCase())) continue;
+    // LTspice takes such a model from its bundled libraries (standard.dio/bjt/mos), which EEVL does not ship.
+    if (s.kind === 'S') throw new LtspiceAscError(`Model "${model}" of ${s.attrs.instname} is not defined in the schematic; add its .model SW(...) line.`, s.line);
+    const part = DEVICE_PARTS[model.toUpperCase()], type = defaultDeviceType(s);
+    if (part && part.type === type) {
+      modelLines.push(`.model ${model} ${type}(${part.params})`);
+      warnings.push(`Model ${model} (${s.attrs.instname}) is not in the schematic: EEVL used its own approximate ${type} model from the datasheet (${part.ref}), not LTspice's library model.`);
+    } else {
+      modelLines.push(`.model ${model} ${type}${DEFAULT_DEVICE_PARAMS[type] ? `(${DEFAULT_DEVICE_PARAMS[type]})` : ''}`);
+      warnings.push(`Model ${model} (${s.attrs.instname}) is not in the schematic and EEVL does not know it: a generic ${type} model${DEFAULT_DEVICE_PARAMS[type] ? ` (${DEFAULT_DEVICE_PARAMS[type]})` : ' with the SPICE default parameters'} was used. Add the .model line for the real part.`);
+    }
+    known.add(model.toLowerCase());
   }
+  if (stageICs.length) resolveStage();
+  groundFloatingSources();
   const uniqueModels = new Set();
   for (const line of modelLines) {
     const name = /^\.model\s+(\S+)/i.exec(line)?.[1]?.toLowerCase();

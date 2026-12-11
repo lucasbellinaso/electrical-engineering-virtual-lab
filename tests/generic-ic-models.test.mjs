@@ -79,4 +79,9 @@ test('pin mapping by datasheet names, aliases tied together, and the op amp fall
   assert.equal(icModelFor('lt8610', lt8610).model, 'EEVL_BUCK_IC');
   assert.equal(icModelFor('ADA4000', ['+IN', '-IN', 'V+', 'V-', 'OUT']).model, 'EEVL_OPAMP');
   assert.equal(icModelFor('ADA4000', ['+IN', '-IN', 'V+', 'V-', 'OUT', 'SHDN']), null);
+  // EEVL_PFC_CRM: the IC pins map to the first 12 ports; lin, sw and out are stage nodes the importer finds.
+  const lt8312 = ['GND', 'VREF', 'OVP', 'VC', 'FB', 'DCM', 'VIN', 'EN/UVLO', 'INTVCC', 'GATE', 'SENSE', 'VIN_SENSE'];
+  assert.deepEqual(mapIcPins('EEVL_PFC_CRM', lt8312), {ports: [[7], [11], [1], [2], [3], [4], [5], [6], [8], [9], [10], [0]], extra: []});
+  assert.deepEqual(GENERIC_IC_PORTS.EEVL_PFC_CRM.slice(-3), ['lin', 'sw', 'out']);
+  assert.equal(icModelFor('LT8312', lt8312).model, 'EEVL_PFC_CRM');
 });

@@ -16,6 +16,20 @@
 //                                     drives the vc pin. EEVL_BUCK_IC is the same with the compensation (Rc, Cc) inside.
 // Not modeled: switching ripple, discontinuous conduction, slope compensation and subharmonic instability, soft start,
 // enable/UVLO, quiescent and gate-drive currents, thermal limits.
+//
+//   EEVL_PFC_CRM  en vsense vref ovp vc fb dcm vin intvcc gate sense gnd | lin sw out
+//                 boost PFC controller in critical (boundary) conduction, averaged over the switching cycle. The pins
+//                 before the bar are the IC's; lin, sw and out are the boost stage the IC drives (the inductor's input
+//                 node, the switch node and the output), which the LTspice importer finds from the MOSFET on GATE.
+//                 In critical conduction each cycle starts at zero inductor current and ends at the peak Ipk, so the
+//                 average input current is Ipk/2. Ipk = Vcs/Rs, where the current-sense threshold Vcs is the multiplier
+//                 Kmul·u(vc)·Ivs/Ivmax (Ivs, the VIN_SENSE current, follows the rectified line, which makes the input
+//                 current proportional to the line voltage) limited to Vlim. The stage is lossless: the output receives
+//                 the input power. GATE is held low, so the external MOSFET stays off and only carries its leakage; the
+//                 switch node follows the inductor input (the inductor has zero average voltage), so the averaged
+//                 inductor itself carries no current: the line current is drawn at lin.
+//                 Not modeled: the switching ripple and frequency, the DCM pin and the 400 kHz clamp (light-load DCM),
+//                 EN/UVLO hysteresis, the VIN supply current and bootstrap, soft start.
 
 const PI2 = 6.283185307179586;
 /** E+R pair that drives the current `expr` from node `from` to node `to` (SPICE G convention). */
@@ -27,11 +41,16 @@ export const GENERIC_IC_DEFAULTS = Object.freeze({
   EEVL_LDO_ADJ: Object.freeze({Vref: 1.22, Vdo: 0.3, Aol: 1e4, GBW: 1e5}),
   EEVL_BUCK: Object.freeze({Vref: 0.8, gm: 1e-4, Rea: 1e7, Gcs: 4, Voff: 0.7, Ilim: 3}),
   EEVL_BUCK_IC: Object.freeze({Vref: 0.8, gm: 1e-4, Rea: 1e7, Gcs: 4, Voff: 0.7, Ilim: 3, Rc: 50e3, Cc: 1e-9}),
+  EEVL_PFC_CRM: Object.freeze({Vfb: 1.25, gm: 170e-6, Rea: 1.06e6, Vrefo: 2, Vcc: 10, Ven: 1.25, Vlim: 0.102, Ivmax: 360e-6,
+    Kmul: 0.3, Vc0: 0.5, Vcspan: 2, Vcmax: 3, Rs: 0.05, Vshunt: 42}),
 });
 export const GENERIC_IC_PORTS = Object.freeze({
   EEVL_OPAMP: ['inp', 'inn', 'vcc', 'vee', 'out'], EEVL_LDO: ['in', 'out', 'gnd'], EEVL_LDO_ADJ: ['in', 'out', 'adj', 'gnd'],
   EEVL_BUCK: ['vin', 'sw', 'fb', 'gnd', 'vc'], EEVL_BUCK_IC: ['vin', 'sw', 'fb', 'gnd'],
+  EEVL_PFC_CRM: ['en', 'vsense', 'vref', 'ovp', 'vc', 'fb', 'dcm', 'vin', 'intvcc', 'gate', 'sense', 'gnd', 'lin', 'sw', 'out'],
 });
+/** Ports that are not IC pins but nodes of the power stage the IC drives (always the last ports of the model). */
+export const GENERIC_IC_STAGE_PORTS = Object.freeze({EEVL_PFC_CRM: Object.freeze(['lin', 'sw', 'out'])});
 
 const params = (name) => Object.entries(GENERIC_IC_DEFAULTS[name]).map(([k, v]) => `${k}=${v}`).join(' ');
 const head = (name) => `.subckt ${name} ${GENERIC_IC_PORTS[name].join(' ')} params: ${params(name)}`;
@@ -73,7 +92,36 @@ const buckStage = () => [
 const buck = () => [head('EEVL_BUCK'), ...buckStage(), '.ends'];
 const buckIc = () => [head('EEVL_BUCK_IC'), ...buckStage(), 'Rc vc cz {Rc}', 'Cc cz gnd {Cc}', '.ends'];
 
-const BUILDERS = {EEVL_OPAMP: opamp, EEVL_LDO: ldo, EEVL_LDO_ADJ: ldoAdj, EEVL_BUCK: buck, EEVL_BUCK_IC: buckIc};
+/** Smooth max(x, 0) with corner width sqrt(e): differentiable everywhere, so Newton does not stall on a kink. */
+const softPos = (x, e) => `0.5*((${x})+sqrt((${x})^2+${e}))`;
+function pfcCrm() {
+  const x = '(v(vc,gnd)-Vc0)/Vcspan', u = `(${softPos(x, '1e-4')}-${softPos(`${x}-1`, '1e-4')})`;
+  const ivs = softPos('v(vsense,vs0)/1000/Ivmax', '1e-6'), mult = `Kmul*${u}*${ivs}`;
+  const vcs = `(Vlim-${softPos(`Vlim-${mult}`, '1e-8')})`; // smooth min(Vlim, multiplier)
+  return [head('EEVL_PFC_CRM'),
+    // Enable (EN/UVLO above Ven) and overvoltage stop (FB above OVP) as smooth 0..1 gates.
+    'Een es 0 VALUE={0.5*(1+tanh((v(en,gnd)-Ven)/0.02))}', 'Eov os 0 VALUE={0.5*(1-tanh((v(fb,gnd)-v(ovp,gnd))/0.03))}',
+    // VIN_SENSE sinks the line-sense current into a 0 V node; 1 kΩ measures it.
+    'Rvs vsense vs0 1k', 'Vvs vs0 gnd 0',
+    // Peak inductor current (A) from the sense threshold and the sense resistor Rs.
+    `Eipk ipk 0 VALUE={v(es)*v(os)*${vcs}/Rs}`,
+    // Averaged stage: lin supplies Ipk/2, out receives the same power; sw follows lin through 0.1 Ω and whatever the switch
+    // node draws (the boost diode at start-up, the MOSFET leakage) is also taken from lin.
+    'Evt vt gnd VALUE={v(lin,gnd)}', 'Rcs sw vt 0.1',
+    ...isrc('buf', 'lin', 'gnd', 'v(vt,sw)/0.1'), ...isrc('in', 'lin', 'gnd', '0.5*v(ipk)'),
+    ...isrc('out', 'gnd', 'out', `0.5*v(ipk)*${softPos('v(lin,gnd)', '1e-4')}/max(v(out,gnd),1)`),
+    // Transconductance error amplifier into VC (output resistance Rea), VC discharged while disabled, clamped to 0..Vcmax.
+    ...isrc('ea', 'gnd', 'vc', 'v(es)*gm*(Vfb-v(fb,gnd))'), 'Rea vc gnd {Rea}',
+    ...isrc('dis', 'vc', 'gnd', '(1-v(es))*1e-3*v(vc,gnd)'),
+    ...isrc('cl', 'vc', 'gnd', 'max(v(vc,gnd)-Vcmax,0)+min(v(vc,gnd),0)'),
+    // INTVCC regulator from VIN, VIN shunt clamp, VREF output, GATE held low; DCM and SENSE only load their nets.
+    'Eint intvcc vin VALUE={max(min(Vcc-v(vin,gnd),-0.3),-v(vin,gnd))}',
+    ...isrc('sh', 'vin', 'gnd', softPos('v(vin,gnd)-Vshunt', '1e-2')),
+    'Erf vrt gnd VALUE={Vrefo}', 'Rrf vrt vref 10', 'Rg gate gnd 10', 'Rdcm dcm gnd 1Meg', 'Rsn sense gnd 1Meg',
+    '.ends'];
+}
+
+const BUILDERS = {EEVL_OPAMP: opamp, EEVL_LDO: ldo, EEVL_LDO_ADJ: ldoAdj, EEVL_BUCK: buck, EEVL_BUCK_IC: buckIc, EEVL_PFC_CRM: pfcCrm};
 export const GENERIC_IC_MODELS = Object.freeze(Object.keys(BUILDERS));
 
 /** `.subckt` text of one model (with its default parameters). */
@@ -97,6 +145,21 @@ export const IC_PARTS = Object.freeze({
     ref: 'LT1763 datasheet: ADJ 1.220 V, dropout 0.35 V at 500 mA'},
   LT8610: {model: 'EEVL_BUCK_IC', params: {Vref: 0.97, Ilim: 4.8},
     ref: 'LT8610 datasheet: FB 0.970 V, internal compensation, synchronous, top-switch limit 4.8 A'},
+  LT8312: {model: 'EEVL_PFC_CRM', params: {Vfb: 1.25, gm: 170e-6, Rea: 1.06e6, Vrefo: 2, Vcc: 10, Ven: 1.25, Vlim: 0.102, Ivmax: 360e-6, Vshunt: 42},
+    ref: 'LT8312 datasheet: FB 1.25 V, error amplifier 170 µmho and 180 V/V, VREF 2 V, INTVCC 10 V, EN/UVLO 1.25 V, SENSE limit 102 mV, VIN_SENSE 360 µA at VMAX, VIN shunt 42 V; critical conduction mode'},
+});
+
+/**
+ * Discrete parts whose models LTspice takes from its bundled libraries (standard.dio, standard.mos), which EEVL does not
+ * ship. These are EEVL's own approximations from the datasheet values in `ref`, not LTspice's library models.
+ */
+export const DEVICE_PARTS = Object.freeze({
+  '1N4148': {type: 'D', params: 'IS=4n N=1.9 RS=0.6 CJO=4p TT=6n BV=100 IBV=5u',
+    ref: '1N4148 datasheet: VF about 0.72 V at 10 mA (1 V max), trr 4 ns, VRRM 100 V, CT 4 pF'},
+  '1N914': {type: 'D', params: 'IS=4n N=1.9 RS=0.6 CJO=4p TT=6n BV=100 IBV=5u',
+    ref: '1N914 datasheet: VF 1 V max at 10 mA, trr 4 ns, VRRM 100 V, CT 4 pF'},
+  'IPB65R420CFD': {type: 'NMOS', params: 'VTO=4 KP=0.4',
+    ref: 'IPB65R420CFD datasheet: 650 V, RDS(on) 0.42 Ω max at VGS 10 V, VGS(th) 3.5 to 4.5 V'},
 });
 
 /** Pin-name aliases (upper case, spaces removed) of each model port. */
@@ -106,6 +169,9 @@ const PIN_ALIASES = Object.freeze({
   EEVL_LDO_ADJ: {in: ['IN', 'VIN'], out: ['OUT', 'VOUT'], adj: ['ADJ', 'FB', 'SET'], gnd: ['GND', 'PGND', 'AGND', 'SGND']},
   EEVL_BUCK: {vin: ['VIN', 'PVIN', 'IN'], sw: ['SW', 'LX'], fb: ['FB', 'VFB'], gnd: ['GND', 'PGND', 'SGND', 'AGND'], vc: ['VC', 'ITH', 'COMP']},
   EEVL_BUCK_IC: {vin: ['VIN', 'PVIN', 'IN'], sw: ['SW', 'LX'], fb: ['FB', 'VFB'], gnd: ['GND', 'PGND', 'SGND', 'AGND']},
+  EEVL_PFC_CRM: {en: ['EN/UVLO', 'EN', 'UVLO', 'EN_UVLO'], vsense: ['VIN_SENSE', 'VINSENSE', 'VSENSE'], vref: ['VREF'], ovp: ['OVP'],
+    vc: ['VC', 'COMP'], fb: ['FB'], dcm: ['DCM', 'ZCD'], vin: ['VIN', 'VCC'], intvcc: ['INTVCC'], gate: ['GATE', 'GD', 'DRV'],
+    sense: ['SENSE', 'CS', 'ISENSE'], gnd: ['GND', 'PGND', 'SGND', 'AGND']},
 });
 const pinKey = (name) => String(name).toUpperCase().replace(/\s+/g, '');
 
@@ -120,7 +186,8 @@ export function mapIcPins(model, pinNames) {
   if (!aliases) return null;
   const keys = pinNames.map(pinKey), byPort = new Map();
   keys.forEach((k, i) => { for (const [port, list] of Object.entries(aliases)) if (list.includes(k)) { if (!byPort.has(port)) byPort.set(port, []); byPort.get(port).push(i); } });
-  const ports = GENERIC_IC_PORTS[model].map((p) => byPort.get(p) ?? null);
+  const stage = GENERIC_IC_STAGE_PORTS[model] ?? [];
+  const ports = GENERIC_IC_PORTS[model].filter((p) => !stage.includes(p)).map((p) => byPort.get(p) ?? null);
   if (ports.some((x) => !x)) return null;
   const used = new Set(ports.flat());
   return {ports, extra: keys.map((_, i) => i).filter((i) => !used.has(i))};
