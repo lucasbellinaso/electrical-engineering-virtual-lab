@@ -23,12 +23,14 @@ test('simulation figure formats its visible time range and leaves coordinates un
   await view.draw();
   assert.equal(errors.length, 0);
   assert.deepEqual(div.data[0].x, [0, .001, .002]);
+  assert.deepEqual(changes.at(-1)['xaxis.range'], [0, .002], 'unit ticks preserve the autoranged coordinates');
   assert.match(changes.at(-1)['xaxis.title.text'], /ms/);
   assert.equal(div.data[0].text[1], '1 ms');
   div._fullLayout.xaxis.range = [0, .000002];
   events.plotly_relayout({'xaxis.range[0]': 0, 'xaxis.range[1]': .000002});
   for (let i = 0; i < 10 && !changes.at(-1)['xaxis.title.text'].includes('µs'); i++) await new Promise(resolve => setImmediate(resolve));
   assert.match(changes.at(-1)['xaxis.title.text'], /µs/);
+  assert.deepEqual(changes.at(-1)['xaxis.range'], [0, .000002], 'unit ticks preserve the zoomed coordinates');
   assert.equal(div.data[0].x[1], .001);
   assert.equal(div.data[0].text[1], '1000 µs');
   assert.equal(restyles, 2, 'autorange emitted by restyle must not schedule another redraw');

@@ -115,9 +115,13 @@ export function createFigureView(ctx, id, spec, div) {
         for (const [i, ax] of v.spec.axes.entries()) {
           if (!ax.xunit) continue;
           const key = `xaxis${i ? i + 1 : ''}`;
-          const unit = engineeringAxis(ax.xunit, v.div._fullLayout?.[key]?.range, ax.xscale === 'log');
+          const range = v.div._fullLayout?.[key]?.range;
+          const unit = engineeringAxis(ax.xunit, range, ax.xscale === 'log');
           if (!unit || !unit.values.length) continue;
           scales[i] = unit;
+          // Keep Plotly from autoranging in response to the replacement tick array.
+          // The next relayout event must reflect a user range change, not this presentation update.
+          updates[`${key}.range`] = [...range];
           updates[`${key}.tickmode`] = 'array'; updates[`${key}.tickvals`] = unit.values; updates[`${key}.ticktext`] = unit.text;
           if (ax.xlabel) updates[`${key}.title.text`] = figureText(ax.xlabel.replace(`(${ax.xunit})`, `(${unit.label})`), ax.xlabelMode);
           for (const [j, trace] of (v.div.data || []).entries()) {
