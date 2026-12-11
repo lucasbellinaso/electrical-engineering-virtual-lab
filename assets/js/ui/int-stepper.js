@@ -2,16 +2,21 @@
 // Mark an <input> with `data-int-stepper` (the module wraps every marked input on load) or call enhanceIntegerField(input) for inputs created later.
 // Typing stays free; the buttons and the ↑ / ↓ keys step by the input's `step` (a whole number, default 1) inside [min, max]; a text input steps
 // only from a written whole number. The input gets an `input` and a `change` event after each step, so the page's own listeners keep working.
-const STYLE_ID = 'eevl-int-stepper-style';
 const CSS = `.eevl-stepper{display:inline-flex;align-items:stretch;gap:2px;max-width:100%}
 .eevl-stepper>input{flex:1 1 auto;min-width:0;text-align:center;-moz-appearance:textfield;appearance:textfield}
 .eevl-stepper>input::-webkit-outer-spin-button,.eevl-stepper>input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .eevl-stepper>button{flex:0 0 auto;min-width:2em;padding:0 .5em;font:inherit;line-height:1;border:1px solid currentColor;border-radius:4px;background:transparent;color:inherit;cursor:pointer;opacity:.75}
 .eevl-stepper>button:hover:not(:disabled){opacity:1}.eevl-stepper>button:focus-visible{outline:2px solid currentColor;outline-offset:1px}`;
 
+// Constructed stylesheet (adoptedStyleSheets): allowed by a CSP without 'unsafe-inline' styles, unlike a <style> element.
+const sheets = new WeakSet();
 function ensureStyle(doc) {
-  if (doc.getElementById(STYLE_ID)) return;
-  const s = doc.createElement('style'); s.id = STYLE_ID; s.textContent = CSS; doc.head.append(s);
+  if (sheets.has(doc)) return;
+  sheets.add(doc);
+  try {
+    const win = doc.defaultView, sheet = new win.CSSStyleSheet(); sheet.replaceSync(CSS);
+    doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
+  } catch { /* old browser: the buttons stay unstyled but work */ }
 }
 const bound = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) ? undefined : Number(v));
 
