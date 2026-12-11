@@ -2132,7 +2132,39 @@ try {
     assert.equal(await ev("document.querySelector('#sim-type').value"), 'op');
     await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("[...document.querySelectorAll('.eev-label')].some(l=>l.textContent==='4mA')"), 'ammeter reading from the example');
-    await ev(`${H}.stack.undo();true`); assert.ok((await state()).components.some((c) => c.type === 'capacitor') && !(await state()).components.some((c) => c.type === 'ammeter'), 'undo returns to the previous example');
+    // each example opens in its own tab: undo empties it (it never goes back to the previous tab's circuit)
+    await ev(`${H}.stack.undo();true`); assert.equal((await state()).components.length, 0, 'undo leaves the example tab blank');
+  });
+  await step('Opening an example or a file starts a clean tab: the drawing of the open tab is not carried and stays in its own tab', async () => {
+    await resetFresh();
+    const pts = JSON.stringify(JSON.stringify([{x: 0, y: 0}, {x: 40, y: 30}]));
+    const draw = async () => {
+      await ev(`${H}.stack.addComponent({type:'resistor',position:{x:400,y:400},params:{value:4700}});true`);
+      await ev(`${H}.stack.addComponent({type:'drawing',position:{x:500,y:300},params:{kind:'box',points:${pts}}});true`);
+      await ev(`${H}.stack.addComponent({type:'note',position:{x:520,y:260},params:{}});true`);
+      await ev(`${H}.stack.addJunction({position:{x:600,y:600}});true`);
+    };
+    const drawn = (st) => st.components.some((c) => c.type === 'drawing') || st.components.some((c) => c.type === 'note') || st.junctions.some((j) => j.position.x === 600 && j.position.y === 600) || st.components.some((c) => c.type === 'resistor' && c.params.value === 4700);
+    await draw();
+    const sketch = await ev(`${H}.projectTabs.activeId`), sketchState = await state();
+    assert.ok(drawn(sketchState), 'the sketch is drawn');
+    for (const [label, open, ready] of [
+      ['example selector', "(()=>{const s=document.querySelector('#example-select');s.value='rc-lowpass';s.dispatchEvent(new Event('change'));true})()", (st) => st.components.some((c) => c.type === 'capacitor')],
+      ['Example button', "document.querySelector('#act-example').click();true", (st) => st.components.filter((c) => c.type === 'resistor').length === 2],
+      ['file open', `${H}.openNetlistText('* t\\nV1 1 0 1\\nR9 1 0 1k\\n.end\\n','t.cir');true`, (st) => st.components.some((c) => c.id === 'R9')],
+    ]) {
+      await ev(`${H}.projectTabs.switchTo(${sketch});true`);
+      assert.deepEqual((await state()).components, sketchState.components, label + ': sketch intact before opening');
+      await ev(open);
+      await wait(async () => ready(await state()), label + ' opened');
+      assert.notEqual(await ev(`${H}.projectTabs.activeId`), sketch, label + ' opens in another tab');
+      const st = await state();
+      assert.equal(drawn(st), false, label + ': nothing of the sketch is carried over: ' + JSON.stringify(st.components.map((c) => c.type)));
+      assert.ok(await ev(`${H}.stack.undoDepth`) <= 1, label + ': the history starts at the opened circuit');
+      await ev(`${H}.stack.undo();true`); assert.equal(drawn(await state()), false, label + ': undo does not bring the sketch back');
+    }
+    await ev(`${H}.projectTabs.switchTo(${sketch});true`);
+    assert.deepEqual((await state()).components, sketchState.components, 'the sketch stays in its own tab');
   });
   await step('Copy / paste / duplicate / cut: Ctrl+C, Ctrl+V, Ctrl+D, Ctrl+X copy components with their joining wires under fresh names, one undo entry each', async () => {
     await resetFresh();
