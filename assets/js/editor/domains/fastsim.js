@@ -41,6 +41,8 @@ function def(type, o) {
 }
 /** Structural integer parameter (a port count): added after documents existed (`since`), so older files take the default. */
 const count = (def, min, max) => ({type: 'integer', default: def, min, max, since: true});
+/** Whole number kept as text, so it may still be a script expression or variable (e.g. p = np): the inspector gives it − / +, the engine checks the integer. */
+const intTxt = (def, min, max) => ({type: 'string', default: def, integer: true, ...(min !== undefined ? {min} : {}), ...(max !== undefined ? {max} : {})});
 /** Signal block whose pins depend on its parameters: layout(params) -> {ins:[ids], outs:[ids]}; the symbol box follows (grows with the pin count). */
 function dynBlock(type, layout, o = {}) {
   const lay = (p) => { const {ins, outs} = layout(p); return blockPorts(ins, outs, o.W ?? 80, o.centre); };
@@ -96,11 +98,11 @@ for (const [type, prefix, unit] of [['vcontrolled', 'VC', 'V/V'], ['icontrolled'
 }
 // ---- nonlinear elements by piecewise-linear table (FAST-SIM.md section 8): `mode` = table | fn (sampled function of scripts.functions) | simple ----
 const MODE = (options, d) => ({type: 'enum', options, default: d});
-def('nl_resistor', {prefix: 'RN', cat: 'nonlinear', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-1 0 1]', 'V'), i: num('[-1 0 2]', 'A'), fn: txt('iv'), range: txt('[-1 1]'), n: txt('32'), gmin: num('0', 'S')}, val: ['mode', '']});
-def('diode_curve', {prefix: 'DN', cat: 'nonlinear', ports: E2('a', 'k'), params: {Is: num('1e-12', 'A'), n: txt('1'), Vt: num('25.85e-3', 'V'), range: txt('[-1 0.9]'), segments: txt('64'), gmin: num('1e-12', 'S')}, val: ['Is', 'A']});
+def('nl_resistor', {prefix: 'RN', cat: 'nonlinear', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-1 0 1]', 'V'), i: num('[-1 0 2]', 'A'), fn: txt('iv'), range: txt('[-1 1]'), n: intTxt('32', 1, 100000), gmin: num('0', 'S')}, val: ['mode', '']});
+def('diode_curve', {prefix: 'DN', cat: 'nonlinear', ports: E2('a', 'k'), params: {Is: num('1e-12', 'A'), n: txt('1'), Vt: num('25.85e-3', 'V'), range: txt('[-1 0.9]'), segments: intTxt('64', 1, 100000), gmin: num('1e-12', 'S')}, val: ['Is', 'A']});
 def('sat_inductor', {prefix: 'LS', cat: 'nonlinear', ports: E2(), params: {mode: MODE(['simple', 'table', 'fn'], 'simple'), Lunsat: num('10e-3', 'H'), Lsat: num('1e-3', 'H'), Isat: num('5', 'A'),
-  i: num('[-10 -5 5 10]', 'A'), lambda: num('[-0.055 -0.05 0.05 0.055]', 'Wb'), fn: txt('lambda_i'), range: txt('[-10 10]'), n: txt('32'), i0: num('0', 'A'), rpar: num('0', 'Ω')}, val: ['Lunsat', 'H']});
-def('nl_capacitor', {prefix: 'CN', cat: 'nonlinear', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-10 -5 5 10]', 'V'), q: num('[-7.5e-6 -5e-6 5e-6 7.5e-6]', 'C'), fn: txt('q_v'), range: txt('[-10 10]'), n: txt('32'), v0: num('0', 'V'), rser: num('0', 'Ω')}, val: ['mode', '']});
+  i: num('[-10 -5 5 10]', 'A'), lambda: num('[-0.055 -0.05 0.05 0.055]', 'Wb'), fn: txt('lambda_i'), range: txt('[-10 10]'), n: intTxt('32', 1, 100000), i0: num('0', 'A'), rpar: num('0', 'Ω')}, val: ['Lunsat', 'H']});
+def('nl_capacitor', {prefix: 'CN', cat: 'nonlinear', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-10 -5 5 10]', 'V'), q: num('[-7.5e-6 -5e-6 5e-6 7.5e-6]', 'C'), fn: txt('q_v'), range: txt('[-10 10]'), n: intTxt('32', 1, 100000), v0: num('0', 'V'), rser: num('0', 'Ω')}, val: ['mode', '']});
 // ---- voltmeter: the shared meter of EEVL Spice and Fast Sim (editor/meter-symbols.js). Fast Sim keeps its signal pin id `v` (the shared `out`): a real
 // SIGNAL (in EEVL Spice the output is a voltage node). The circle has it when `output` is on (default off); the amplifier always has it; `name` / `signs`
 // have no pin: the meter publishes its reading under `name`, and every net label with that name receives it (a remote connection, model.js
@@ -181,11 +183,11 @@ def('mosfet', {prefix: 'MQ', cat: 'power', W: 60, H: 60, ports: [port('e', 'd', 
 def('thyristor', {prefix: 'TH', cat: 'power', ports: [...E2('a', 'k'), port('in', 'g', 48, 40)], params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('1', 'V'), Ih: num('0.01', 'A')}});
 // ---- machines ----
 def('induction_motor', {prefix: 'M', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30)],
-  params: {Rs: num('0.5', 'Ω'), Rr: num('0.4', 'Ω'), Ls: num('2e-3', 'H'), Lr: num('2e-3', 'H'), Lm: num('60e-3', 'H'), p: num('2'), J: num('0.05', 'kg·m²'), B: num('0.005', 'N·m·s/rad'), Rc: {...num('0', 'Ω'), since: true}}});   // Rc = 0: no iron loss
+  params: {Rs: num('0.5', 'Ω'), Rr: num('0.4', 'Ω'), Ls: num('2e-3', 'H'), Lr: num('2e-3', 'H'), Lm: num('60e-3', 'H'), p: intTxt('2', 1), J: num('0.05', 'kg·m²'), B: num('0.005', 'N·m·s/rad'), Rc: {...num('0', 'Ω'), since: true}}});   // Rc = 0: no iron loss
 def('dc_machine', {prefix: 'MD', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 50), port('m', 'shaft', 60, 30)],
   params: {Ra: num('0.5', 'Ω'), La: num('5e-3', 'H'), k: num('0.5', 'V·s/rad'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s')}});
 def('pmsm', {prefix: 'MP', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30), port('out', 'theta', 30, 60)],
-  params: {Rs: num('0.5', 'Ω'), Ls: num('5e-3', 'H'), lambda: num('0.1', 'Wb'), p: num('4'), theta0: num('0', '°'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s'),
+  params: {Rs: num('0.5', 'Ω'), Ls: num('5e-3', 'H'), lambda: num('0.1', 'Wb'), p: intTxt('4', 1), theta0: num('0', '°'), J: num('0.01', 'kg·m²'), B: num('1e-3', 'N·m·s/rad'), w0: num('0', 'rad/s'),
     Ld: {...num('0', 'H'), since: true}, Lq: {...num('0', 'H'), since: true}, Rc: {...num('0', 'Ω'), since: true}}});   // Ld/Lq = 0: use Ls; Rc = 0: no iron loss
 // ---- mechanical (rotational) ----
 def('mech_ground', {prefix: 'MG', cat: 'mechanical', W: 40, H: 30, ports: [port('m', 'p', 20, 0)]});

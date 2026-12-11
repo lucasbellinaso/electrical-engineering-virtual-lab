@@ -88,6 +88,7 @@ export function createInductionMotor(params) {
   for (const [k, v] of Object.entries({ Rs, Rr, Ls, Lr, Lm, p })) {
     if (typeof v !== 'number' || !Number.isFinite(v) || !(v > 0)) throw new Error(`createInductionMotor: ${k} deve ser > 0`);
   }
+  if (!Number.isInteger(p)) throw new Error('createInductionMotor: p (pares de polos) deve ser inteiro');
   if (typeof Rc !== 'number' || !Number.isFinite(Rc) || Rc < 0) throw new Error('createInductionMotor: Rc deve ser >= 0 (0 = sem perdas no ferro)');
   const Lss = Ls + Lm, Lrr = Lr + Lm;
   const sigma = 1 - (Lm * Lm) / (Lss * Lrr);
@@ -225,6 +226,7 @@ export function createPmsm(params) {
   const { Rs, lambda, p } = params, theta0 = params.theta0 ?? 0, Rc = params.Rc ?? 0;
   const Ld = params.Ld > 0 ? params.Ld : params.Ls, Lq = params.Lq > 0 ? params.Lq : params.Ls;
   for (const [n, v] of Object.entries({ Rs, p, Ld, Lq })) if (typeof v !== 'number' || !(v > 0)) throw new Error(`createPmsm: ${n === 'Ld' || n === 'Lq' ? `${n} (ou Ls)` : n} deve ser > 0`);
+  if (!Number.isInteger(p)) throw new Error('createPmsm: p (pares de polos) deve ser inteiro');
   if (typeof lambda !== 'number' || !Number.isFinite(lambda)) throw new Error('createPmsm: lambda inválido');
   if (typeof Rc !== 'number' || !Number.isFinite(Rc) || Rc < 0) throw new Error('createPmsm: Rc deve ser >= 0 (0 = sem perdas no ferro)');
   const L0 = 0.5 * (Ld + Lq), dL = 0.5 * (Ld - Lq), salient = dL !== 0;

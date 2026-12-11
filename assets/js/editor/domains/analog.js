@@ -208,7 +208,7 @@ function sourceSchema(unit,dcDefault){
     sigma:num({unit,min:0,max:big,default:0.1,modes:['noise'],since:true}),
     ts:num({unit:'s',min:1e-12,max:1e3,default:1e-5,modes:['noise'],since:true}),
     dur:num({unit:'s',min:1e-9,max:1e6,default:1e-2,modes:['noise'],since:true}),
-    seed:num({unit:'',min:0,max:1e9,default:1,modes:['noise'],since:true}),
+    seed:num({unit:'',min:0,max:1e9,default:1,integer:true,modes:['noise'],since:true}),
     points:{type:'pairs',unit:['s',unit],default:[[0,0],[1e-3,1]],minLength:1,modes:['pwl']}
   };
 }

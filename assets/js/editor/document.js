@@ -92,6 +92,15 @@ function normalizeParamSchema(name, s, where) {
     }
     if (out.min !== undefined && out.max !== undefined && out.min > out.max) fail('invalid-descriptor', `${where}.${name}: min > max.`);
   }
+  if (s.type === 'string' && s.integer === true) {   // whole number written as text (may be an expression): − / + in the inspector, limits only for the steps
+    out.integer = true;
+    for (const k of ['min', 'max']) {
+      if (s[k] !== undefined) {
+        if (typeof s[k] !== 'number' || !Number.isFinite(s[k])) fail('invalid-descriptor', `${where}.${name}: ${k} deve ser finito.`);
+        out[k] = s[k];
+      }
+    }
+  }
   if (s.type === 'enum') {
     if (!Array.isArray(s.options) || !s.options.length || !s.options.every((o) => typeof o === 'string') || new Set(s.options).size !== s.options.length) {
       fail('invalid-descriptor', `${where}.${name}: enum exige options (textos únicos, não vazio).`);
@@ -917,7 +926,11 @@ function fillMissingParams(data, registry) {
     let d; try { d = registry.getType(c.type); } catch { return c; }
     if (!d) return c;
     const missing = Object.entries(d.params ?? {}).filter(([k, spec]) => !own(c.params, k) && spec.since === true && spec.default !== undefined);
-    return missing.length ? {...c, params: {...c.params, ...Object.fromEntries(missing.map(([k, spec]) => [k, spec.default]))}} : c;
+    // integer parameters saved by older versions as text ('32') or as a real (a seed of 2.7, used floored): the integer they meant
+    const ints = Object.entries(d.params ?? {}).filter(([k, spec]) => spec.type === 'integer' && own(c.params, k)).map(([k]) => [k, c.params[k]])
+      .filter(([, v]) => (typeof v === 'string' && /^\s*[+-]?\d+\s*$/.test(v)) || (typeof v === 'number' && Number.isFinite(v) && !Number.isInteger(v)))
+      .map(([k, v]) => [k, typeof v === 'string' ? Number(v) : Math.floor(v)]);
+    return missing.length || ints.length ? {...c, params: {...c.params, ...Object.fromEntries(missing.map(([k, spec]) => [k, spec.default])), ...Object.fromEntries(ints)}} : c;
   });
   return {...data, components};
 }

@@ -188,17 +188,20 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       } else {
         // PSIM style: a small checkbox beside each parameter shows it next to the symbol
         const line = h('div', {class: 'eev-input-line'}, input);
-        if (s.type === 'integer') {
-          // integer: − and + on the sides (as the font size of the drawings), typing stays free; the steps stay inside [min, max]
+        if (s.type === 'integer' || (s.type === 'string' && s.integer === true)) {
+          // integer (or a whole number kept as text, which may be an expression): − and + on the sides (as the font size of the drawings), typing stays free; the steps stay inside [min, max]
           const minus = h('button', {type: 'button', class: 'eev-step', text: '−', 'aria-label': t('inspector.stepDown') + ': ' + label.textContent, title: t('inspector.stepDown')});
           const plus = h('button', {type: 'button', class: 'eev-step', text: '+', 'aria-label': t('inspector.stepUp') + ': ' + label.textContent, title: t('inspector.stepUp')});
           const stepBy = (dir) => {
-            const now = parseField(s, input.value, numbers);
-            const base = now.ok ? now.value : Number(value);
+            let base;
+            if (s.type === 'string') {   // text: steps only from a written whole number; an expression (e.g. np) is left as it is
+              if (!/^\s*[+-]?\d+\s*$/.test(input.value)) { input.focus(); return; }
+              base = Number(input.value);
+            } else { const now = parseField(s, input.value, numbers); base = now.ok ? now.value : Number(value); }
             let next = (Number.isInteger(base) ? base : Math.round(Number(base) || 0)) + dir * (Number.isInteger(s.step) && s.step > 0 ? s.step : 1);
             if (s.min !== undefined) next = Math.max(s.min, next);
             if (s.max !== undefined) next = Math.min(s.max, next);
-            input.value = (() => { try { return numbers?.format ? numbers.format(next) : String(next); } catch { return String(next); } })();
+            input.value = s.type === 'string' ? String(next) : (() => { try { return numbers?.format ? numbers.format(next) : String(next); } catch { return String(next); } })();
             input.dispatchEvent(new Event('input', {bubbles: true}));
           };
           minus.addEventListener('click', () => stepBy(-1)); plus.addEventListener('click', () => stepBy(1));
@@ -408,7 +411,9 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     const now = grp ? (grp.ids.length === 2 && comp.params.linkStyle === 'z' ? 'choke' : 's:' + grp.ids.length) : 't:' + comp.type;
     const mid = `eev-variant-${comp.id}`, wrap = h('div', {class: 'eev-field eev-kind'}), cur = entries.find((e) => e.id === now) ?? entries[0];
     const art = (e) => { const span = h('span', {class: 'eev-kind-art'}); try { if (thumbnail) span.append(thumbnail === undefined ? '' : e.thumb()); } catch { /* name only */ } return span; };
-    if (iconRowsOf(entries.map((e) => e.id))) {   // few kinds: every miniature visible (the same rule as the symbol styles)
+    // the whole family decides (the 2-winding kind also offers the choke), so the picker keeps one form while converting between its kinds
+    const family = v.options.length + (v.split ? v.split.counts.length + (v.split.type === 'cinductor' ? 1 : 0) : 0);
+    if (family <= ICON_ROW_MAX && iconRowsOf(entries.map((e) => e.id))) {   // few kinds: every miniature visible (the same rule as the symbol styles)
       const r = iconRow(entries.map((e) => ({id: e.id, label: e.label, art: () => art(e)})), t('inspector.menu.title'), () => cur.id, (id) => choose(comp, grp, id));
       r.row.id = mid; r.row.dataset.field = 'variant';
       wrap.append(h('span', {class: 'eev-kind-label', text: t('inspector.menu.label')}), r.row);
