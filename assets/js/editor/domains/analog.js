@@ -12,6 +12,7 @@ import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1
 import {blockDescriptorSpecs, blockCard, blockExtraLines} from './analog-blocks.js?v=1.1.183';
 import {sequentialDescriptorSpecs, sequentialLines} from './analog-sequential.js?v=1.1.183';
 import {powerControllerDescriptorSpec, powerControllerLines, isPowerControllerType} from './analog-power-controller.js?v=1.1.183';
+import {genericIcSubckt} from '../../circuits/generic-ic-models.js';
 import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourcePorts, isControlSignal, parseControlSignal, validateControlledParams, controlledStyle} from '../controlled-source-symbols.js?v=1.1.183';
 import {currentMeterOf} from '../../circuits/meter-signals.js';
 import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, isSignalName, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams, AMMETER_STYLES, AMMETER_PARAM_STYLES, ammeterSymbol, ammeterTraits, validateAmmeterParams} from '../meter-symbols.js?v=1.1.183';
@@ -256,6 +257,15 @@ function analogMeterPorts(params){
 function analogAmmeterPorts(params){
   return ammeterSymbol(params??{}).pins.map(q=>({id:q.id,kind:'electrical',domain:ANALOG_DOMAIN_ID,label:q.id==='p'?'+':q.id==='n'?'-':'out',side:q.side??'l',offset:{x:q.x,y:q.y}}));
 }
+/** Op-amp: forms of the supply and the model levels that write the EEVL_OPAMP subcircuit (see the descriptor). */
+export const OPAMP_SUPPLY=Object.freeze(['none','pins']);
+export const OPAMP_RAIL_LEVELS=Object.freeze(['ideal-opamp','basic-opamp']);
+/** Ports of the op-amp: out, + and - always; vcc (top) and vee (bottom) when the form has the supply pins (only for the levels with rails). */
+function opampPorts(params){
+  const out=[port('right1','out','r',40,0),port('left1','+','l',-40,-10),port('left2','-','l',-40,10)];
+  if(params?.supply==='pins'&&OPAMP_RAIL_LEVELS.includes(params?.modelLevel))out.push(port('vcc','vcc','t',0,-20),port('vee','vee','b',0,20));
+  return out;
+}
 /** Control forms of the switch (see the descriptor): two inputs c+ / c-, one signal pin, or the signal written beside the symbol. */
 export const SWITCH_CONTROLS=Object.freeze(['two','pin','name']);
 /** Ports of the switch: n+ / n- (top, bottom) and its control input(s) on the left. */
@@ -341,10 +351,21 @@ const SIMULATABLE=[
   // Amp-op ideal de tres terminais (saida referida ao terra, sem alimentacao): VCVS de ganho finito `gain`,
   // cartao `E<nome> out 0 inp inn <gain>` (SPICE valido em qualquer simulador). Simbolo tscircuit opamp_no_power, pinos
   // identificados pelo desenho: left1 = entrada "+" (superior), left2 = entrada "-" (inferior), right1 = saida.
-  descriptor({id:'opamp_no_power',nameKey:'editor.analog.opamp',name:'Op-amp (ideal)',netlist:{kind:'card',prefix:'E',letter:'E'},
-    ports:[port('right1','out','r',40,0),port('left1','+','l',-40,-10),port('left2','-','l',-40,10)],center:{x:0,y:0},
+  // Op-amp unico (docs/SHARED-COMPONENTS.md): `supply` escolhe a forma (sem pinos de alimentacao, V+ e V- sao parametros; ou com os pinos vcc / vee)
+  // e `modelLevel` o modelo: `gain-opamp` / `gbw-opamp` (arquivos antigos: cartao E, ganho finito, sem grampeamento), `ideal-opamp` (nivel 1: ganho muito
+  // alto, saida grampeada entre V+ e V-) e `basic-opamp` (nivel 2: ganho CC, GBW e resistencia de saida). Os dois ultimos escrevem uma instancia
+  // `X<nome> inp inn vcc vee out EEVL_OPAMP ...` do subcircuito de generic-ic-models.js (mais as fontes V<nome>_vp / _vn sem pinos de alimentacao) e `* @kind`.
+  descriptor({id:'opamp_no_power',nameKey:'editor.analog.opamp',name:'Op-amp',netlist:{kind:'card',prefix:'E',letter:'E'},
+    ports:opampPorts({}),portsFor:opampPorts,center:{x:0,y:0},
     symbol:{renderer:'vector',vector:'opamp_no_power',bbox:{x:-40,y:-20,w:80,h:40}},
-    layoutParams:['symbolStyle','modelLevel'],parameterSchema:{symbolStyle:{type:'enum',values:['opamp-marked','opamp-unmarked'],default:'opamp-marked',since:true},modelLevel:{type:'enum',values:['gain-opamp','gbw-opamp'],default:'gain-opamp',since:true},gain:num({unit:'',min:1,max:1e12,default:1e6}),gbw:num({unit:'Hz',min:1e-6,max:1e15,default:1e6,modelLevel:'gbw-opamp',since:true})},solver:sim(['dc','ac','tran'])}),
+    layoutParams:['symbolStyle','modelLevel','supply'],parameterSchema:{symbolStyle:{type:'enum',values:['opamp-marked','opamp-unmarked'],default:'opamp-marked',since:true},
+      supply:{type:'enum',values:OPAMP_SUPPLY,default:'none',since:true,when:{modelLevel:OPAMP_RAIL_LEVELS}},
+      modelLevel:{type:'enum',values:['gain-opamp','gbw-opamp','ideal-opamp','basic-opamp'],default:'gain-opamp',since:true},
+      gain:num({unit:'',min:1,max:1e12,default:1e6,when:{modelLevel:['gain-opamp','gbw-opamp','basic-opamp']}}),
+      gbw:num({unit:'Hz',min:1e-6,max:1e15,default:1e6,when:{modelLevel:['gbw-opamp','basic-opamp']},since:true}),
+      rout:num({unit:'Ω',min:0,max:1e9,default:1,when:{modelLevel:['basic-opamp']},since:true}),
+      vplus:num({unit:'V',min:-1e6,max:1e6,default:15,when:{modelLevel:OPAMP_RAIL_LEVELS,supply:['none']},since:true}),
+      vminus:num({unit:'V',min:-1e6,max:1e6,default:-15,when:{modelLevel:OPAMP_RAIL_LEVELS,supply:['none']},since:true})},solver:sim(['dc','ac','tran'])}),
   // MOSFET nivel 1 (Shichman-Hodges), 3 terminais: o substrato fica ligado a fonte (cartao `M d g s s modelo W= L=`). Pinos do
   // simbolo tscircuit: top1 = dreno, left1 = porta, bottom1 = fonte (o terminal de baixo traz a seta do substrato). So ponto de operacao.
   ...[['n_channel_e_mosfet_transistor','NMOS','N-channel MOSFET',1,100e-6],['p_channel_e_mosfet_transistor','PMOS','P-channel MOSFET',-1,50e-6]].map(([id,model,name,vto,kp])=>
@@ -763,6 +784,7 @@ export function netlistLines(typeId,name,nodes,params={},{analysis,control}={}){
   if(d.id==='voltmeter')return voltmeterLines(name,nodes,v);
   if(d.id==='ammeter')return ammeterLines(name,nodes,v);
   if(d.netlist.controlled)return controlledLines(d,name,nodes,v,control);
+  if(d.id==='opamp_no_power'&&OPAMP_RAIL_LEVELS.includes(v.modelLevel))return opampLines(name,nodes,v);
   const head=d.netlist.groundMinus?`${name} ${nodes[0]} 0`:`${name} ${nodes.join(' ')}`;
   switch(d.netlist.letter){
     case 'R':if(d.netlist.meter)return [`${head} ${f(METER_RESISTANCE)}`];return [`${head} ${f(v.value)}`];
@@ -855,6 +877,21 @@ function controlledLines(d,name,nodes,v,control){
   const [cp,cn]=ctl.nodes;
   if([cp,cn].some(x=>typeof x!=='string'||!/^[A-Za-z0-9_.$:-]{1,64}$/.test(x)))throw new TypeError('Invalid control node');
   return [`${controlledCardName(name,d.netlist.letter)} ${nodes[0]} ${nodes[1]} ${cp} ${cn} ${f(v.gain)}`];
+}
+/** Card name of the op-amp instance: X + the id (the id itself when it already starts with X). */
+export const opampCardName=(name)=>name[0].toUpperCase()==='X'?name:'X'+name;
+/**
+ * Op-amp of level 1 (ideal) or 2 (basic): `X<nome> inp inn vcc vee out EEVL_OPAMP Aol= GBW= SR= Vsat= Rout=` plus the `.subckt` text (written once). Without the
+ * supply pins the rails are the nodes vcc_<nome> / vee_<nome> driven by `V<nome>_vp` / `V<nome>_vn`. Level 1: Aol 1e6, GBW 1e9, no slew limit, Rout 1 mohm.
+ */
+export const OPAMP_IDEAL=Object.freeze({gain:1e6,gbw:1e9,rout:1e-3});
+function opampLines(name,nodes,v){
+  const pins=v.supply==='pins',ideal=v.modelLevel==='ideal-opamp',[out,inp,inn]=nodes;
+  const vcc=pins?nodes[3]:`vcc_${name}`.replace(/[^A-Za-z0-9_.$:-]/g,'_'),vee=pins?nodes[4]:`vee_${name}`.replace(/[^A-Za-z0-9_.$:-]/g,'_');
+  const aol=ideal?OPAMP_IDEAL.gain:v.gain,gbw=ideal?OPAMP_IDEAL.gbw:v.gbw,rout=ideal?OPAMP_IDEAL.rout:v.rout;
+  const lines=[`${opampCardName(name)} ${inp} ${inn} ${vcc} ${vee} ${out} EEVL_OPAMP Aol=${f(aol)} GBW=${f(gbw)} SR=1e12 Vsat=0 Rout=${f(rout)}`,genericIcSubckt('EEVL_OPAMP')];
+  if(!pins)lines.push(`V${name}_vp ${vcc} 0 DC ${f(v.vplus)}`,`V${name}_vn ${vee} 0 DC ${f(v.vminus)}`);
+  return lines;
 }
 /** Name of the signal card of voltmeter `name` (E + name + `_o`): read back by the netlist parser. */
 export const voltmeterSignalCard=(name)=>`E${name}_o`;

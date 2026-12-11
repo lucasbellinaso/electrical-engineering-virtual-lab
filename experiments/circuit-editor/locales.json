@@ -226,7 +226,7 @@
   "type.vsource": "Fonte de tensão",
   "type.isource": "Fonte de corrente",
   "type.diode": "Diodo",
-  "type.opamp_no_power": "Amp-op ideal",
+  "type.opamp_no_power": "Amp-op",
   "type.n_channel_e_mosfet_transistor": "MOSFET canal N",
   "type.p_channel_e_mosfet_transistor": "MOSFET canal P",
   "type.npn_bipolar_transistor": "BJT NPN",
@@ -889,7 +889,15 @@
   "opt.switch.pin": "Uma entrada (sinal no pino)",
   "opt.switch.name": "Uma entrada (sinal escrito ao lado)",
   "selbar.group": "Ações do componente selecionado",
-  "selbar.done": "Concluir (desmarcar)"
+  "selbar.done": "Concluir (desmarcar)",
+  "opt.ideal-opamp": "Nível 1 · Ideal (satura nas alimentações)",
+  "opt.basic-opamp": "Nível 2 · Básico (ganho, GBW e Rout)",
+  "param.supply": "Alimentação",
+  "opt.supply.none": "Sem pinos (V+ e V− como parâmetros)",
+  "opt.supply.pins": "Com pinos vcc e vee",
+  "param.rout": "Resistência de saída Rout",
+  "param.vplus": "Alimentação positiva V+",
+  "param.vminus": "Alimentação negativa V−"
  },
  "en": {
   "pageTitle": "EEVL Spice (experimental)",
@@ -1118,7 +1126,7 @@
   "type.vsource": "Voltage source",
   "type.isource": "Current source",
   "type.diode": "Diode",
-  "type.opamp_no_power": "Ideal op-amp",
+  "type.opamp_no_power": "Op-amp",
   "type.n_channel_e_mosfet_transistor": "N-channel MOSFET",
   "type.p_channel_e_mosfet_transistor": "P-channel MOSFET",
   "type.npn_bipolar_transistor": "NPN BJT",
@@ -1781,7 +1789,15 @@
   "opt.switch.pin": "One input (signal on the pin)",
   "opt.switch.name": "One input (signal written beside it)",
   "selbar.group": "Actions of the selected component",
-  "selbar.done": "Done (deselect)"
+  "selbar.done": "Done (deselect)",
+  "opt.ideal-opamp": "Level 1 · Ideal (saturates at the rails)",
+  "opt.basic-opamp": "Level 2 · Basic (gain, GBW and Rout)",
+  "param.supply": "Supply",
+  "opt.supply.none": "No pins (V+ and V− as parameters)",
+  "opt.supply.pins": "With vcc and vee pins",
+  "param.rout": "Output resistance Rout",
+  "param.vplus": "Positive supply V+",
+  "param.vminus": "Negative supply V−"
  },
  "es": {
   "pageTitle": "EEVL Spice (experimental)",
@@ -2010,7 +2026,7 @@
   "type.vsource": "Fuente de tensión",
   "type.isource": "Fuente de corriente",
   "type.diode": "Diodo",
-  "type.opamp_no_power": "Amp. operacional ideal",
+  "type.opamp_no_power": "Amp. op.",
   "type.n_channel_e_mosfet_transistor": "MOSFET canal N",
   "type.p_channel_e_mosfet_transistor": "MOSFET canal P",
   "type.npn_bipolar_transistor": "BJT NPN",
@@ -2673,6 +2689,14 @@
   "opt.switch.pin": "Una entrada (señal en el pin)",
   "opt.switch.name": "Una entrada (señal escrita al lado)",
   "selbar.group": "Acciones del componente seleccionado",
-  "selbar.done": "Listo (deseleccionar)"
+  "selbar.done": "Listo (deseleccionar)",
+  "opt.ideal-opamp": "Nivel 1 · Ideal (satura en las alimentaciones)",
+  "opt.basic-opamp": "Nivel 2 · Básico (ganancia, GBW y Rout)",
+  "param.supply": "Alimentación",
+  "opt.supply.none": "Sin pines (V+ y V− como parámetros)",
+  "opt.supply.pins": "Con pines vcc y vee",
+  "param.rout": "Resistencia de salida Rout",
+  "param.vplus": "Alimentación positiva V+",
+  "param.vminus": "Alimentación negativa V−"
  }
 }
