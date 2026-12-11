@@ -65,6 +65,8 @@ export function portSpecs(type, params = {}) {
     case 'demux': return [I('u'), ...seq('y', structural(params, 'n', 2)).map(O)];
     case 'script': return [...seq('u', structural(params, 'nin', 1)).map(I), ...seq('y', structural(params, 'nout', 1)).map(O)];
     case 'port': { const k = params.portKind ?? 'e'; return k === 'in' ? [O('y')] : k === 'out' ? [I('u')] : [{ id: 'p', dir: k }]; }
+    case 'igbt': return [{ id: 'c', dir: 'e' }, { id: 'e', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];   // j is optional (thermal = pin | label; none: ignored)
+    case 'mosfet': return [{ id: 'd', dir: 'e' }, { id: 's', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];
     case 'opamp': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, { id: 'o', dir: 'e' }];
     case 'voltmeter': return meterGrounded(params) ? [{ id: 'p', dir: 'e' }, O('v')] : [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, O('v')];
     default: {
@@ -87,7 +89,7 @@ const normComp = (c) => {
 export function toNetlist(model, lib) {
   if (isObj(model.netlist)) {
     if (!Array.isArray(model.netlist.components)) throw new Error('fastsim: netlist.components deve ser array');
-    return { components: attachNamedMeters(model.netlist.components.map(normComp).map((c) => writtenSignal(c))) };
+    return { components: attachNamedMeters(model.netlist.components.map(normComp).map((c) => writtenSignal(c)).map((c) => writtenThermal(c))) };
   }
   if (!isObj(model.diagram)) throw new Error('fastsim: modelo sem diagram nem netlist');
   const reg = lib && typeof lib.getType === 'function' ? lib : lib && Object.keys(lib).length ? createFastsimRegistry(lib) : registry;
@@ -146,6 +148,11 @@ export function toNetlist(model, lib) {
     const n = nets.find((x) => x.labels.some((l) => l.name === c.params.signal));
     c.ports[CONTROL_PIN[c.type]] = n ? find(n.id) : String(c.params.signal ?? '');
   }
+  for (const c of out) if (THERMAL_TYPES.has(c.type) && c.params?.thermal === 'label' && c.ports.j === undefined && String(c.params.thermalNet ?? '').trim() !== '') {
+    const name = String(c.params.thermalNet).trim(), n = nets.find((x) => x.labels.some((l) => l.name === name));
+    c.ports.j = n ? find(n.id) : name;
+  }
+  for (const c of out) if (THERMAL_TYPES.has(c.type) && c.params?.thermal === 'none') delete c.ports.j;
   if (rename.size) {
     const used = new Set(out.flatMap((c) => Object.values(c.ports)));
     for (const [, to] of rename) if (used.has(to) && ![...rename.keys()].includes(to)) throw new Error(`fastsim: o sinal '${to}' de um medidor coincide com o nome de outra rede`);
@@ -174,6 +181,17 @@ function writtenSignal(c) {
   const pin = CONTROL_PIN[c.type];
   if (c.ports[pin] === undefined) c.ports[pin] = String(c.params.signal);
   else if (c.ports[pin] !== c.params.signal) throw new Error(`fastsim: ${c.id}: o sinal escrito '${c.params.signal}' difere da rede de ${pin} ('${c.ports[pin]}')`);
+  return c;
+}
+/**
+ * Thermal connection of the IGBT / MOSFET written as a name (`thermal = label`, no pin on the symbol): the pin `j` is the thermal net named `thermalNet`
+ * (the net of the labels with that name in the editor, or the name itself in a text model). `thermal = none`: no thermal dynamics (pin `j` ignored).
+ */
+const THERMAL_TYPES = new Set(['igbt', 'mosfet']);
+function writtenThermal(c) {
+  if (!THERMAL_TYPES.has(c.type)) return c;
+  if (c.params?.thermal === 'none' && c.ports.j !== undefined) { const { j, ...rest } = c.ports; return { ...c, ports: rest }; }
+  if (c.params?.thermal === 'label' && c.ports.j === undefined && String(c.params.thermalNet ?? '').trim() !== '') return { ...c, ports: { ...c.ports, j: String(c.params.thermalNet).trim() } };
   return c;
 }
 /** Signal port of the canonical meters: the reading of a voltmeter is `v`, of an ammeter `i` (FAST-SIM.md section 4). */

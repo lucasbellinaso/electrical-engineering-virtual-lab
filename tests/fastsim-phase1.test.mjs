@@ -215,3 +215,17 @@ test('energias por temperatura e expoente b: Eon(Tj) = interpolação linear; E 
   assert.ok(Math.abs(r.p.Eon - 2.5) < 1e-12 && r.p.Eoff === 1 && r.p.Err === 0.5);
   assert.ok(Math.abs(r.p.rf - 0.0125) < 1e-12);   // rf has its own coefficient
 });
+
+/* ---------------- térmica como escolha de desenho: pino, rótulo (sem pino) ou sem dinâmica ---------------- */
+test('thermal = label: o pino j é a rede térmica com o nome de thermalNet; thermal = none ignora j; sem a chave nada muda', async () => {
+  const circ = (qp, qports) => model([
+    C('I1', 'idc', { p: '0', n: 'n1' }, { I: 20 }), C('G', 'constant', { y: 'g' }, { value: 1 }),
+    C('Q', 'mosfet', { d: 'n1', s: '0', g: 'g', ...qports }, { Ron: 0.05, Roff: 1e7, Vf: 0.8, rf: 0.005, Eon: 0, Eoff: 0, Err: 0, Vref: 1, Iref: 1, Rth_jc: 1, Cth_j: 0.02, Tj0: 25, ...qp }),
+    C('Amb', 'ambient', { p: 'tj' }, { T: 25 }), C('VM', 'voltmeter', { p: 'n1', n: '0', v: 'v' }), C('P', 'probe', { u: 'v' }, { name: 'v' }), C('G0', 'ground', { p: '0' })],
+  { tStop: 0.2, dt: 1e-4, decimation: 10, thermalDecimation: 10 });
+  const pin = await run(circ({}, { j: 'tj' })), label = await run(circ({ thermal: 'label', thermalNet: 'tj' }, {}));
+  assert.ok(Math.abs(last(label.signals['Q.Tj']) - last(pin.signals['Q.Tj'])) < 1e-9 && last(pin.signals['Q.Tj']) > 40, `Tj ${last(label.signals['Q.Tj'])}`);
+  const none = await run(circ({ thermal: 'none' }, { j: 'tj' }));
+  assert.equal(none.signals['Q.Tj'], undefined);   // no thermal dynamics: the junction is not simulated
+  assert.ok(last(none.signals.v) > 0.9 && last(none.signals.v) < 1.1);   // the electrical part is the same
+});

@@ -39,6 +39,13 @@ const bundleDraw = ({path, add, spec, W, H}) => {
   path(leads.join(''));
   add('rect', {x: bar[0], y: 5, width: bar[1] - bar[0], height: H - 10, rx: 2, fill: 'none', class: 'fs-bar'});
 };
+/** Thermal connection of the IGBT / MOSFET: the dashed pin j (`pin`, default), the net name written beside the symbol (`label`), or nothing (`none`). */
+function thermalMark(path, text, p) {
+  if (p.thermal === 'none') return;
+  if (p.thermal === 'label') { if (p.thermalNet) text(String(p.thermalNet).length > 8 ? String(p.thermalNet).slice(0, 7) + '…' : String(p.thermalNet), 52, 22, 9); return; }
+  path('M60 30H52', {'stroke-dasharray': '2 2'});
+}
+
 const DRAW = {
   ground: ({path}) => path('M20 0V12M8 12H32M13 18H27M18 24H22'),
   mech_ground: ({path}) => path('M20 0V12M8 12H32M10 12L6 20M18 12L14 20M26 12L22 20M34 12L30 20'),
@@ -63,10 +70,10 @@ const DRAW = {
   },
   opamp: ({path, text}) => { path('M0 10H12M0 30H12M48 20H60M12 2L48 20L12 38Z'); text('+', 18, 11, 9); text('−', 18, 29, 9); },
   diode: ({path}) => path('M0 20H22M38 20H60M22 10L38 20L22 30ZM38 10V30'),
-  igbt: ({path}) => {
+  igbt: ({path, text, p}) => {
     path('M0 30H12M12 20V40M18 14V46M18 22H30V0M18 38H30V60M25 35L21 38L25 41');   // gate, plate, channel, collector, emitter
     path('M30 12H44V24M44 36V48H30M38 36H50L44 24ZM38 24H50');                       // antiparallel diode (cathode up)
-    path('M60 30H52', {'stroke-dasharray': '2 2'});                                    // thermal pin j
+    thermalMark(path, text, p);
   },
   induction_motor: ({path, add, text, H}) => {
     const r = 22, cx = 30, cy = 30, edge = (y) => +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
@@ -85,10 +92,10 @@ const DRAW = {
       path(`M${a.x} ${a.y}H${x}a5 5 0 0 ${left ? 0 : 1} 0 10a5 5 0 0 ${left ? 0 : 1} 0 10H${b.x}`);
     }
   },
-  mosfet: ({path}) => {
+  mosfet: ({path, text, p}) => {
     path('M0 30H12M12 18V42M18 14V22M18 28V32M18 38V46M18 18H30V0M18 42H30V60M18 30H30V42M24 30L28 27M24 30L28 33');   // gate, plate, channel (enhancement), drain, source
     path('M30 12H44V24M44 36V48H30M38 36H50L44 24ZM38 24H50');                                                       // body diode
-    path('M60 30H52', {'stroke-dasharray': '2 2'});                                                                    // thermal pin j
+    thermalMark(path, text, p);
   },
   thyristor: ({path}) => path('M0 20H22M38 20H60M22 10L38 20L22 30ZM38 10V30M38 26L48 40'),
   dc_machine: ({path, add, text}) => {

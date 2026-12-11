@@ -745,7 +745,12 @@
   "thermal.axisI": "Corrente (A)",
   "thermal.axisE": "{name} (mJ)",
   "thermal.graphHint": "Cor por temperatura; traço por tensão: pontilhado 0,5·Vref, cheio 1·Vref, tracejado 1,5·Vref. A terceira temperatura mostra a extrapolação.",
-  "thermal.graphNumbers": "Os gráficos precisam de valores numéricos (sem variáveis do workspace) em Vref, Iref, T1, T2 e na energia."
+  "thermal.graphNumbers": "Os gráficos precisam de valores numéricos (sem variáveis do workspace) em Vref, Iref, T1, T2 e na energia.",
+  "param.thermal": "Térmica",
+  "opt.thermal.pin": "Com pino térmico",
+  "opt.thermal.label": "Por rótulo (sem pino)",
+  "opt.thermal.none": "Sem dinâmica térmica",
+  "param.thermalNet": "Rede térmica (nome)"
  },
  "en": {
   "skip": "Skip to the editor",
@@ -1493,7 +1498,12 @@
   "thermal.axisI": "Current (A)",
   "thermal.axisE": "{name} (mJ)",
   "thermal.graphHint": "Colour by temperature; line style by voltage: dotted 0.5·Vref, solid 1·Vref, dashed 1.5·Vref. The third temperature shows the extrapolation.",
-  "thermal.graphNumbers": "The graphs need numeric values (no workspace variables) in Vref, Iref, T1, T2 and the energy."
+  "thermal.graphNumbers": "The graphs need numeric values (no workspace variables) in Vref, Iref, T1, T2 and the energy.",
+  "param.thermal": "Thermal",
+  "opt.thermal.pin": "With thermal pin",
+  "opt.thermal.label": "By label (no pin)",
+  "opt.thermal.none": "No thermal dynamics",
+  "param.thermalNet": "Thermal net (name)"
  },
  "es": {
   "skip": "Ir al editor",
@@ -2241,6 +2251,11 @@
   "thermal.axisI": "Corriente (A)",
   "thermal.axisE": "{name} (mJ)",
   "thermal.graphHint": "Color por temperatura; trazo por tensión: punteado 0,5·Vref, continuo 1·Vref, discontinuo 1,5·Vref. La tercera temperatura muestra la extrapolación.",
-  "thermal.graphNumbers": "Los gráficos necesitan valores numéricos (sin variables del workspace) en Vref, Iref, T1, T2 y la energía."
+  "thermal.graphNumbers": "Los gráficos necesitan valores numéricos (sin variables del workspace) en Vref, Iref, T1, T2 y la energía.",
+  "param.thermal": "Térmica",
+  "opt.thermal.pin": "Con pin térmico",
+  "opt.thermal.label": "Por etiqueta (sin pin)",
+  "opt.thermal.none": "Sin dinámica térmica",
+  "param.thermalNet": "Red térmica (nombre)"
  }
 }
