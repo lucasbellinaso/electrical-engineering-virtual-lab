@@ -190,3 +190,28 @@ test('saturation complexa: módulo em [lower, upper], ângulo preservado; real i
   const re = await run(model([C('A', 'constant', { y: 'a' }, { value: -7 }), C('S', 'saturation', { u: 'a', y: 'y' }, { lower: -2, upper: 2 }), C('P', 'probe', { u: 'y' }, { name: 'y' })], { tStop: 2e-4, dt: 1e-4 }));
   assert.equal(re.signals.y[1], -2);
 });
+
+/* ---------------- nível 2: valores em duas temperaturas (T1, T2) e expoente da corrente ---------------- */
+test('dois pontos T1/T2 ≡ coeficiente linear: Ron 0,05 Ω em 25 °C e 0,10 Ω em 75 °C dá o mesmo resultado que alphaR = 0,02 e Tref = 25', async () => {
+  const two = await run(mosModel({ level: 'basic', T1: 25, T2: '75', Ron_2: 0.1, Vf_2: 0.8, rf_2: 0.005, Eon_2: 0, Eoff_2: 0, Err_2: 0 }));
+  const old = await run(mosModel({ alphaR: 0.02, Tref: 25 }));
+  assert.ok(Math.abs(last(two.signals['Q.Tj']) - last(old.signals['Q.Tj'])) < 1e-6);
+  assert.ok(last(two.signals['Q.Tj']) > 58, `Tj=${last(two.signals['Q.Tj'])}`);   // a variação existe (sem ela daria 45 °C)
+  // T2 vazio: sem variação, mesmo com valores em T2 diferentes
+  const none = await run(mosModel({ level: 'basic', T1: 25, T2: '', Ron_2: 0.5 }));
+  assert.ok(Math.abs(last(none.signals['Q.Tj']) - 45) < 0.05);
+  await assert.rejects(run(mosModel({ level: 'basic', T1: 25, T2: '25', Ron_2: 0.1 })), /T2 deve ser/);
+});
+
+test('energias por temperatura e expoente b: Eon(Tj) = interpolação linear; E = Eref (|v|/Vref)(|i|/Iref)^b', async () => {
+  const { switchingEnergy, thermalParams } = await import('../assets/js/fastsim/devices.js');
+  const p = { Eon: 2, Eoff: 1, Err: 0.5, Vref: 100, Iref: 10, bOn: 1.4, bOff: 1, bRr: 0.5, Vce0: 1, rce: 0.01, rf: 0.01, Vf: 1 };
+  assert.ok(Math.abs(switchingEnergy('on', 50, 20, p) - 2 * 0.5 * 2 ** 1.4) < 1e-12);
+  assert.ok(Math.abs(switchingEnergy('off', 100, 5, p) - 0.5) < 1e-12);
+  assert.ok(Math.abs(switchingEnergy('rr', 100, 40, p) - 0.5 * 2) < 1e-12);
+  assert.equal(switchingEnergy('on', 100, 10, { Eon: 3, Vref: 100, Iref: 10 }), 3);   // no b: exponent 1
+  // T1 = 25 (Eon 2), T2 = 125 (Eon 3): alphaEon = 0.5/100 per K in relation to the value at T1; at 75 °C it is 2.5; Eoff and Err do not vary
+  const r = thermalParams({ Tref: 25, alphaEon: (3 - 2) / 2 / 100, alphaRf: 0.5 / 100 }, p, 75);
+  assert.ok(Math.abs(r.p.Eon - 2.5) < 1e-12 && r.p.Eoff === 1 && r.p.Err === 0.5);
+  assert.ok(Math.abs(r.p.rf - 0.0125) < 1e-12);   // rf has its own coefficient
+});

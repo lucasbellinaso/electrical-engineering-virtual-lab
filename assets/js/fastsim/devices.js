@@ -30,8 +30,8 @@ export function igbtConductionLoss(i, p = {}, gateOn = false) {
 export function switchingEnergy(kind, v, i, p) {
   const E = kind === 'on' ? p.Eon : kind === 'off' ? p.Eoff : kind === 'rr' ? p.Err : undefined;
   if (E === undefined) { if (kind !== 'on' && kind !== 'off' && kind !== 'rr') throw new Error(`switchingEnergy: tipo '${kind}' inválido`); return 0; }
-  const { Vref = 1, Iref = 1 } = p;
-  return E * (Math.abs(v) / Vref) * (Math.abs(i) / Iref);
+  const { Vref = 1, Iref = 1 } = p, b = (kind === 'on' ? p.bOn : kind === 'off' ? p.bOff : p.bRr) ?? 1;   // current exponent of each energy (default 1)
+  return E * (Math.abs(v) / Vref) * (b === 1 ? Math.abs(i) / Iref : (Math.abs(i) / Iref) ** b);
 }
 
 /* ------------------- IGBT/MOSFET: dependência da temperatura de junção ------------------- */
@@ -44,7 +44,8 @@ export const THERMAL_BIN = 0.01;
  *   Ron(Tj) = Ron (1 + αR ΔT)  (também rce e rf),  Vce0(Tj) = Vce0 + kVce0 ΔT,  Vf(Tj) = Vf + kVf ΔT,  E(Tj) = E (1 + αE ΔT)  (Eon, Eoff, Err).
  * Os fatores da rede (Ron e Vf) são quantizados em bins relativos de `THERMAL_BIN`: `rBin = round(αR ΔT / bin)`, `vBin = round((Vf(Tj)/Vf − 1)/bin)`,
  * `fR = 1 + bin·rBin` (≥ 0,1), e os parâmetros de perda usam os mesmos fatores quantizados (consistência com a dissipação na rede); Vce0 e E usam o valor exato.
- * @param {{alphaR?:number, kVce0?:number, kVf?:number, alphaE?:number, Tref?:number}} th  coeficientes (padrão 0 ⇒ sem dependência) e Tref (°C, padrão 25)
+ * (`alphaRf`, `alphaEon`, `alphaEoff`, `alphaErr`, when present, are the coefficients of rf and of each energy on its own; `alphaE` is added to the three)
+ * @param {{alphaR?:number, alphaRf?:number, kVce0?:number, kVf?:number, alphaE?:number, alphaEon?:number, alphaEoff?:number, alphaErr?:number, Tref?:number}} th  coeficientes (padrão 0 ⇒ sem dependência) e Tref (°C, padrão 25)
  * @param {object} p0  parâmetros nominais `{Vce0, rce, Vf, rf, Eon, Eoff, Err, Vref, Iref, ...}`  @param {number} Tj
  * @returns {{rBin:number, vBin:number, fR:number, p:object}}
  */
@@ -54,10 +55,11 @@ export function thermalParams(th, p0, Tj) {
   const fR = 1 + THERMAL_BIN * rBin;
   const vfT = Math.max(0, p0.Vf + (th.kVf ?? 0) * dT);
   const vBin = p0.Vf > 0 ? Math.max(Math.round((vfT / p0.Vf - 1) / THERMAL_BIN), -Math.floor(1 / THERMAL_BIN)) : 0;
-  const fE = Math.max(0, 1 + (th.alphaE ?? 0) * dT);
+  const fE = Math.max(0, 1 + (th.alphaE ?? 0) * dT), fEk = (a) => Math.max(0, 1 + ((th.alphaE ?? 0) + (a ?? 0)) * dT);
+  const fRf = th.alphaRf === undefined ? fR : Math.max(0.1, 1 + th.alphaRf * dT);   // diode resistance (losses only): its own coefficient when there is one
   return {
     rBin, vBin, fR,
-    p: { ...p0, Vce0: Math.max(0, (p0.Vce0 ?? 0) + (th.kVce0 ?? 0) * dT), rce: p0.rce * fR, rf: p0.rf * fR, Vf: p0.Vf * (1 + THERMAL_BIN * vBin), Eon: p0.Eon * fE, Eoff: p0.Eoff * fE, Err: p0.Err * fE },
+    p: { ...p0, Vce0: Math.max(0, (p0.Vce0 ?? 0) + (th.kVce0 ?? 0) * dT), rce: p0.rce * fR, rf: p0.rf * fRf, Vf: p0.Vf * (1 + THERMAL_BIN * vBin), Eon: p0.Eon * fEk(th.alphaEon), Eoff: p0.Eoff * fEk(th.alphaEoff), Err: p0.Err * fEk(th.alphaErr) },
   };
 }
 

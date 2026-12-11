@@ -188,15 +188,27 @@ def('opamp', {prefix: 'OA', cat: 'power', W: 60, H: 40, ports: [port('e', 'p', 0
     ...atBasic({gain: num('1e5', 'V/V'), gbw: num('1e6', 'Hz'), rout: num('50', 'Ω')})}});
 def('diode', {prefix: 'D', cat: 'power', ports: E2('a', 'k'), params: {level: levelParam(), ...atBasic({Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.7', 'V')})}});
 /** Temperature feedback (docs/FAST-SIM.md section 8): all optional, 0 = no dependence; `since`: files saved before take the default. */
-const THERMAL_FB = Object.fromEntries([['alphaR', '0', '1/K'], ['kVce0', '0', 'V/K'], ['kVf', '0', 'V/K'], ['alphaE', '0', '1/K'], ['Tref', '25', '°C']].map(([k, d, u]) => [k, {...num(d, u), since: true}]));
+// Replaced at level 2 by the values at two temperatures (T1, T2; below): the old coefficients stay valid in saved files (the engine still reads them) but are never shown
+// (`when` never matches).
+const THERMAL_FB = Object.fromEntries([['alphaR', '0', '1/K'], ['kVce0', '0', 'V/K'], ['kVf', '0', 'V/K'], ['alphaE', '0', '1/K'], ['Tref', '25', '°C']].map(([k, d, u]) => [k, {...num(d, u), since: true, when: {level: ['legacy']}}]));
+/**
+ * Second temperature of level 2 (docs/FAST-SIM.md section 8): the parameters above are the values at T1; `T2` (empty = no variation with the temperature) and the
+ * values `<name>_2` are those at T2, interpolated (and extrapolated) linearly with the junction temperature. `bOn`, `bOff`, `bRr`: current exponent of each energy.
+ * `second`: the values at T2, [name, default, unit].
+ */
+const atTwoTemperatures = (second) => atBasic({T1: num('25', '°C'), T2: {type: 'string', default: '', since: true},
+  ...Object.fromEntries(second.map(([k, d, u]) => [k + '_2', {...num(d, u), since: true}])),
+  bOn: {...num('1', ''), since: true}, bOff: {...num('1', ''), since: true}, bRr: {...num('1', ''), since: true}});
 def('igbt', {prefix: 'Q', cat: 'power', W: 60, H: 60, ports: [port('e', 'c', 30, 0), port('e', 'e', 30, 60), port('in', 'g', 0, 30), port('th', 'j', 60, 30)],
   params: {level: levelParam(), ...atBasic({Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vce0: num('1', 'V'), rce: num('8e-3', 'Ω'), Vf: num('1', 'V'), rf: num('5e-3', 'Ω'),
     Eon: num('2.5e-3', 'J'), Eoff: num('1.5e-3', 'J'), Err: num('1e-3', 'J'), Vref: num('600', 'V'), Iref: num('50', 'A'), Rth_jc: num('0.3', 'K/W'),
-    Cth_j: num('0', 'J/K'), Tj0: num('25', '°C'), ...THERMAL_FB})}});
+    Cth_j: num('0', 'J/K'), Tj0: num('25', '°C')}),
+    ...atTwoTemperatures([['Vce0', '0.9', 'V'], ['rce', '12e-3', 'Ω'], ['Vf', '0.9', 'V'], ['rf', '8e-3', 'Ω'], ['Eon', '3.5e-3', 'J'], ['Eoff', '2.2e-3', 'J'], ['Err', '1.6e-3', 'J']]), ...THERMAL_FB}});
 def('mosfet', {prefix: 'MQ', cat: 'power', W: 60, H: 60, ports: [port('e', 'd', 30, 0), port('e', 's', 30, 60), port('in', 'g', 0, 30), port('th', 'j', 60, 30)],
   params: {level: levelParam(), ...atBasic({Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.8', 'V'), rf: num('5e-3', 'Ω'),
     Eon: num('100e-6', 'J'), Eoff: num('60e-6', 'J'), Err: num('20e-6', 'J'), Vref: num('400', 'V'), Iref: num('20', 'A'), Rth_jc: num('0.5', 'K/W'),
-    Cth_j: num('0', 'J/K'), Tj0: num('25', '°C'), ...THERMAL_FB})}});
+    Cth_j: num('0', 'J/K'), Tj0: num('25', '°C')}),
+    ...atTwoTemperatures([['Ron', '18e-3', 'Ω'], ['Vf', '0.7', 'V'], ['rf', '8e-3', 'Ω'], ['Eon', '150e-6', 'J'], ['Eoff', '90e-6', 'J'], ['Err', '30e-6', 'J']]), ...THERMAL_FB}});
 def('thyristor', {prefix: 'TH', cat: 'power', ports: [...E2('a', 'k'), port('in', 'g', 48, 40)], params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('1', 'V'), Ih: num('0.01', 'A')}});
 // ---- machines ----
 def('induction_motor', {prefix: 'M', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30)],
