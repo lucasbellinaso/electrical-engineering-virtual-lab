@@ -17,7 +17,7 @@ test('simulation figure formats its visible time range and leaves coordinates un
       events.plotly_relayout?.({'xaxis.autorange': true});
     },
     async relayout(target, update) {changes.push(update);},
-    Icons: {camera: {}}, Plots: {resize: () => {resizes++; return Promise.reject(Error('hidden during resize'));}}
+    Icons: {camera: {}}, Plots: {resize: () => {resizes++; events.plotly_relayout?.({'xaxis.autorange':true}); return Promise.reject(Error('hidden during resize'));}}
   };
   const errors = [];
   const ctx = {theme: () => ({dark:false,ink:'#000000',paper:'#ffffff',line:'#cccccc',muted:'#777777',blue:'#0000ff'}), lang: () => 'en', tr: key => key, num: String, announce: () => {}, getPlotly: async () => P, tipMode: () => true, onError: error => errors.push(error)};
@@ -46,5 +46,6 @@ test('simulation figure formats its visible time range and leaves coordinates un
   visible = true; view.resize(P); visible = false;
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(resizes, 1, 'a plot hidden during resize does not produce an unhandled rejection');
+  assert.equal(restyles, beforeReact + 1, 'relayout emitted by resize does not start another Plotly update');
   assert.equal(errors.length, 0);
 });

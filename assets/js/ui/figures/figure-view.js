@@ -58,7 +58,7 @@ export function registerPlotlyLocales(P, locales) {
 export function createFigureView(ctx, id, spec, div) {
   const v = { id, spec, rev: 0, div, pins: [], dirty: true, bound: false, rendered: false, gridOverride: null, legendOverride: null, disposed: false, wanted: () => true,
     mode: '2d', cells: [], root3: null, sig3: '', cams: new Map(), active3: -1, usedPlotly: false, keyBound: false, unitScales: {}, unitSignature: null };
-  let plotUpdating = false;
+  let plotOperations = 0;
   const figureDebug = (message) => { if (globalThis.__EEVL_FIGURE_DEBUG) console.log(`[figure-debug ${id}] ${message}`); };
   const FULL = { m: 1, n: 1, r0: 0, c0: 0, r1: 0, c1: 0 };
 
@@ -88,7 +88,7 @@ export function createFigureView(ctx, id, spec, div) {
     try {
       // Ignore Plotly relayout events while react() and the matching presentation update run.
       // A queued autorange event here can start a second restyle/relayout against the same plot.
-      plotUpdating = true;
+      plotOperations += 1;
       figureDebug('react:start');
       await P.react(v.div, data, layout, plotConfig(P));
       figureDebug('react:end');
@@ -103,7 +103,7 @@ export function createFigureView(ctx, id, spec, div) {
       ctx.onDrawn && ctx.onDrawn(v);
       figureDebug('onDrawn:end');
     } catch (e) { ctx.onError(e, 'render'); }
-    finally { plotUpdating = false; }
+    finally { plotOperations -= 1; }
   };
 
   const plotConfig = (P) => ({
@@ -247,9 +247,11 @@ export function createFigureView(ctx, id, spec, div) {
     const visible = div => div?.isConnected && div.getClientRects().length > 0;
     const resizePlot = div => {
       if (!P || !visible(div)) return;
+      if (plotOperations) { figureDebug('resize:skip-plot-operation'); return; }
+      plotOperations += 1;
       figureDebug('resize:start');
       // The panel can be hidden between the animation frame and Plotly's resize.
-      Promise.resolve(P.Plots.resize(div)).then(() => figureDebug('resize:end')).catch(error => { if (visible(div)) ctx.onError(error, 'render'); });
+      Promise.resolve(P.Plots.resize(div)).then(() => figureDebug('resize:end')).catch(error => { if (visible(div)) ctx.onError(error, 'render'); }).finally(() => { plotOperations -= 1; });
     };
     if (v.mode === '3d') { for (const c of v.cells) { if (c.view) c.view.resize(); else if (c.plotDiv?.data) resizePlot(c.plotDiv); } return; }
     if (v.rendered) resizePlot(v.div);
@@ -272,7 +274,7 @@ export function createFigureView(ctx, id, spec, div) {
       figureDebug(`relayout:event ${JSON.stringify(ev || {})}`);
       // Plotly may emit an autorange event while restyling these same traces.
       // Re-entering updateUnits for that event causes a self-sustaining redraw.
-      if (plotUpdating || unitsUpdating) return;
+      if (plotOperations || unitsUpdating) return;
       if (Object.keys(ev || {}).some(k => /^xaxis\d*\.(range(?:\[\d\])?|autorange)$/.test(k))) {
         ctx.getPlotly().then(updateUnits).catch(e => ctx.onError(e, 'render'));
       }
