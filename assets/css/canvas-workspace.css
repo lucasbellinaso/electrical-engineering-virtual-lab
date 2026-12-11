@@ -79,6 +79,8 @@
   .ce-toolbar[data-placing="true"]>#ce-menu,.ce-toolbar[data-placing="true"]>#act-save-file{order:-2}
   .ce-toolbar[data-placing="true"]>#act-rotate,.ce-toolbar[data-placing="true"]>#act-mirror,.ce-toolbar[data-placing="true"]>#act-flip-v,.ce-toolbar[data-selected="true"]>#act-rotate,.ce-toolbar[data-selected="true"]>#act-mirror,.ce-toolbar[data-selected="true"]>#act-flip-v{order:-1}
   .ce-toolbar[data-selected="true"]>#ce-menu,.ce-toolbar[data-selected="true"]>#act-save-file{order:-2}
+  /* three more buttons while something is selected: the phone row gives up save, setup, fit and flip (rotate + mirror reach every orientation) to keep Run on screen */
+  .ce-toolbar[data-selected="true"]:not([data-placing="true"]) #act-save-file,.ce-toolbar[data-selected="true"]:not([data-placing="true"]) #sim-config,.ce-toolbar[data-selected="true"]:not([data-placing="true"]) #act-fit,.ce-toolbar[data-selected="true"]:not([data-placing="true"]) #act-flip-v{display:none}
   .ce-toolbar .ce-menu-pop .ce-icon-btn{flex:none;width:100%;max-width:none;white-space:normal}
 }
 .ce-sim-types{display:flex;gap:6px;align-items:center;flex-wrap:wrap}

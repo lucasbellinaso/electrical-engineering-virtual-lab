@@ -712,10 +712,17 @@ try {
     await cdp('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:1,mobile:false});
     await wait(()=>ev("matchMedia('(max-width: 900px)').matches"),`${app} phone layout`);
     assert.equal(await ev(`getComputedStyle(document.querySelector('.ce-toolbar .ce-run')).backgroundColor`),'rgb(21, 105, 168)',`${app}: mobile run remains blue`);
-    await ev(`${H}.view.setTool('select');true`);
+    await ev(`${H}.view.setSelection([]);${H}.view.setTool('select');true`);   // with a selection the row also carries rotate / mirror / flip and drops save, setup and fit
     assert.equal(await ev(`getComputedStyle(document.querySelector('.ce-sim-summary')).display`),'none',`${app}: summary is hidden on phone`);
     const fitButton=await ev(`(()=>{const b=document.querySelector('#act-fit'),r=b.getBoundingClientRect(),toolbar=document.querySelector('.ce-toolbar');return {display:getComputedStyle(b).display,left:r.left,right:r.right,width:r.width,viewport:innerWidth,scroll:toolbar.scrollLeft,children:[...toolbar.children].filter(e=>e.getClientRects().length).map(e=>[e.id,e.getBoundingClientRect().left,e.getBoundingClientRect().right])}})()`);
     assert.ok(fitButton.display!=='none'&&fitButton.width>=40&&fitButton.left>=0&&fitButton.right<=fitButton.viewport,`${app}: fit button is visible on phone: ${JSON.stringify(fitButton)}`);
+    {   // with a component selected the phone row carries rotate / mirror / flip and keeps Run on screen
+      const id=await ev(`${H}.doc.state.components[0]?.id??null`);
+      if(id){await ev(`${H}.view.setSelection(['c:${id}']);true`);await sleep(150);
+        const sel=await ev(`(()=>{const r=document.querySelector('.ce-toolbar .ce-run').getBoundingClientRect(),m=document.querySelector('#act-mirror').getBoundingClientRect();return {runRight:r.right,runW:r.width,mirrorW:m.width,vw:innerWidth}})()`);
+        assert.ok(sel.runW>=40&&sel.runRight<=sel.vw&&sel.mirrorW>=40,`${app}: with a selection Run stays on screen and mirror is offered: ${JSON.stringify(sel)}`);
+        await ev(`${H}.view.setSelection([]);true`);}
+    }
     await ev(`window.__fitView=${H}.view.getViewBox();${H}.view.setViewBox({x:0,y:0,w:10000,h:10000});document.querySelector('#act-fit').click();true`);
     assert.ok(await ev(`${H}.view.getViewBox().w<10000`),`${app}: phone fit button adjusts the viewport`);
     await ev(`${H}.view.setViewBox(window.__fitView);true`);
