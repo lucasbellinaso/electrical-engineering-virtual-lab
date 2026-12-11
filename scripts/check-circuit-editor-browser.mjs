@@ -29,16 +29,34 @@ if (process.env.EEVL_CHROME_NO_SANDBOX === '1') args.unshift('--no-sandbox');
 const child = spawn(process.env.CHROME || '/usr/bin/google-chrome', args, {stdio: 'ignore'});
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const json = async (p) => (await fetch(`http://127.0.0.1:${debugPort}${p}`)).json();
+let activeStep = 'browser setup', cdpTimeout = null;
 async function wait(fn, label, timeout = 20000) {
   const until = Date.now() + timeout; let last;
-  while (Date.now() < until) { try { const v = await fn(); if (v) return v; } catch (e) { last = e; } await sleep(50); }
+  while (Date.now() < until) { try { const v = await fn(); if (v) return v; } catch (e) { if (cdpTimeout) throw cdpTimeout; last = e; } await sleep(50); }
   throw Error(`${label}: timeout${last ? ': ' + last.message : ''}`);
 }
 let socket, seq = 0; const pending = new Map(); const consoleErrors = [];
-const cdp = (method, params = {}) => new Promise((resolve, reject) => { const id = ++seq; pending.set(id, {resolve, reject}); socket.send(JSON.stringify({id, method, params})); });
+const cdp = (method, params = {}) => new Promise((resolve, reject) => {
+  if (cdpTimeout) { reject(cdpTimeout); return; }
+  const id = ++seq, hint = method === 'Runtime.evaluate' ? ` (${String(params.expression || '').replace(/\s+/g, ' ').slice(0, 120)})` : '';
+  const timer = setTimeout(() => {
+    pending.delete(id);
+    cdpTimeout = Error(`CDP ${method} timed out after 30 s during "${activeStep}"${hint}`);
+    reject(cdpTimeout);
+  }, 30000);
+  pending.set(id, {resolve: value => { clearTimeout(timer); resolve(value); }, reject: error => { clearTimeout(timer); reject(error); }});
+  try { socket.send(JSON.stringify({id, method, params})); }
+  catch (error) { pending.delete(id); clearTimeout(timer); reject(error); }
+});
 const results = [];
 const only = arg('only');   // --only=<text>: run just the steps whose name contains it (steps that need an earlier step's state may then fail)
-const step = async (name, fn) => { if (only && !name.includes(only)) return; try { await fn(); results.push([true, name]); console.log('PASS  ' + name); } catch (e) { results.push([false, name]); console.log('FAIL  ' + name + ': ' + e.message + ' @' + String(e.stack).split('\n').find((l) => /check-circuit-editor-browser/.test(l))); } };
+const step = async (name, fn) => {
+  if ((only && !name.includes(only)) || cdpTimeout) return;
+  activeStep = name;
+  console.log('RUN   ' + name);
+  try { await fn(); results.push([true, name]); console.log('PASS  ' + name); }
+  catch (e) { results.push([false, name]); console.log('FAIL  ' + e.message + ' @' + String(e.stack).split('\n').find((l) => /check-circuit-editor-browser/.test(l))); }
+};
 let failed = false;
 try {
   const targets = await wait(() => json('/json/list'), 'browser');
@@ -46,7 +64,7 @@ try {
   await new Promise((res, rej) => { socket.onopen = res; socket.onerror = rej; });
   socket.onmessage = (event) => {
     const m = JSON.parse(event.data);
-    if (m.id) { const t = pending.get(m.id); pending.delete(m.id); m.error ? t.reject(Error(m.error.message)) : t.resolve(m.result); return; }
+    if (m.id) { const t = pending.get(m.id); if (!t) return; pending.delete(m.id); m.error ? t.reject(Error(m.error.message)) : t.resolve(m.result); return; }
     if (m.method === 'Runtime.exceptionThrown') consoleErrors.push('exception: ' + (m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text));
     if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') consoleErrors.push('console.error: ' + m.params.args.map((a) => a.value ?? a.description).join(' '));
     if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') consoleErrors.push('log: ' + m.params.entry.text + ' ' + (m.params.entry.url ?? ''));
