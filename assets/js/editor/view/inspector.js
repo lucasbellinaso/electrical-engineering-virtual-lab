@@ -309,7 +309,8 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     const close = h('button', {type: 'button', class: 'eev-btn', text: t('inspector.close')});
     close.addEventListener('click', () => closeInspector());
     form.append(h('div', {class: 'eev-actions'}, apply, close));
-    form.addEventListener('submit', (e) => { e.preventDefault(); applyAll(); });
+    // Apply (button or Enter) closes the properties when everything was accepted; with an error the form stays open on the field to fix.
+    form.addEventListener('submit', (e) => { e.preventDefault(); if (applyAll()) closeInspector(); });
     root.append(form);
     updateVisibility();
   }

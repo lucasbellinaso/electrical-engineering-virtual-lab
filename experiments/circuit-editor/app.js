@@ -174,11 +174,22 @@ function updateNetlist() {
       else if (d.code === 'label-conflict') diag.append(el('li', {'data-code': d.code}, tr('diagLabelConflict', {labels: d.labels.join(', '), used: d.used})));
       else if (d.code === 'label-looks-like-ground') diag.append(el('li', {'data-code': d.code}, tr('diagLabelGround')));
       else if (d.code === 'floating-label') diag.append(el('li', {'data-code': d.code}, tr('diagLabelFloating', {component: d.component})));
+      else if (d.code === 'no-dc-path') {   // click (or Enter) selects the wires of those nodes, so the broken connection is found in the drawing
+        const li = el('li', {'data-code': d.code, class: 'ce-err', tabindex: 0, role: 'button', title: tr('diagNoDcPathShow')}, tr('diagNoDcPath', {nodes: d.nodes.join(', ')}));
+        const pick = () => showLooseNodes(d);
+        li.addEventListener('click', pick);
+        li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+        diag.append(li);
+      }
     }
   } catch (e) {
     if (!(e instanceof NetlistError)) throw e;
   }
 }
+/** Selects the wires of the nodes without a DC path to ground (diagnostic `no-dc-path`), so they stand out in the drawing. */
+function showLooseNodes(d) { if (d?.wires?.length) view.setSelection(d.wires.map((w) => 'w:' + w)); }
+/** The `no-dc-path` diagnostic of the current drawing, or null. A simulation of such a node gives arbitrary numbers (only GMIN fixes it). */
+function looseNodes() { try { return buildNetlist(doc).diagnostics.find((d) => d.code === 'no-dc-path') ?? null; } catch (e) { if (e instanceof NetlistError) return null; throw e; } }
 // Results belong to the netlist they were computed from: any edit invalidates them.
 function clearOperatingPoint() {
   opAbort?.abort();
@@ -191,6 +202,8 @@ let opAbort = null;
 async function runOperatingPoint() {
   const out = $('#op-result'); out.replaceChildren();
   if (!lastNetlist) { out.append(el('p', {class: 'ce-err'}, tr('opNoNetlist'))); return; }
+  const loose = looseNodes();
+  if (loose) { out.append(el('p', {class: 'ce-err'}, tr('anNoDcPath', {nodes: loose.nodes.join(', ')}))); showLooseNodes(loose); return; }
   out.textContent = tr('opRunning');
   opAbort?.abort(); const abort = opAbort = new AbortController();
   try {
@@ -403,6 +416,7 @@ async function boot() {
   results = initSimulation({doc, stack, tr, analysis, directives, root: document, runOperatingPoint, clearOperatingPoint, figures,
     onResults: () => { if (mobile.isPhone()) mobile.showPanel('op'); },
     meters: () => { try { const n = buildNetlist(doc, {probes: true}); return [...metersOf(doc.state.components, n.text), ...n.probes]; } catch (e) { if (e instanceof NetlistError) return []; throw e; } },
+    looseNodes, showLooseNodes,
     sources: () => doc.state.components.filter((c) => ['vsource', 'isource', 'vgnd'].includes(c.type)).map((c) => c.id),
     buildCircuit: (kind) => { try { return buildNetlist(doc, kind === 'dc' ? {analysis: 'op', probes: true} : {probes: true}).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
     nodeLabel: (node) => displayNodeName(netlistNodeNames(lastNetlist ?? ''), node)});

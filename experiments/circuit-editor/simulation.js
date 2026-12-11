@@ -81,7 +81,7 @@ export function settingsToForm(kind, value) {
  *   nodeLabel:(node:string)=>string, runOperatingPoint:()=>Promise<void>, clearOperatingPoint:()=>void, figures:{apply:Function},
  *   onResults?:()=>void, root:ParentNode}} o
  */
-export function initSimulation({doc, stack, tr, analysis, directives = () => [], buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, meters = () => [], sources = () => [], onResults = () => {}, root = document}) {
+export function initSimulation({doc, stack, tr, analysis, directives = () => [], buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, meters = () => [], looseNodes = () => null, showLooseNodes = () => {}, sources = () => [], onResults = () => {}, root = document}) {
   const $ = (id) => root.querySelector(id);
   const typeSel = $('#sim-type'), play = $('#run-op'), stop = $('#stop-sim'), status = $('#an-status'), config = $('#sim-config'), dialog = $('#sim-dialog');
   const typeButtons = mountSimulationTypes(typeSel, {label:()=>tr('simType')});
@@ -224,6 +224,8 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
     const extra = directives(), hasMeas = extra.some((x) => new RegExp(`^\\.meas(ure)?\\s+${kind}\\s`, 'i').test(x));
     if (circuit && !meters().length && !hasMeas) { message(tr('anNothingMeasured'), 'ce-warn'); return; }   // nothing chosen to be measured: explain how instead of plotting everything
     if (!circuit || !card) { message(tr('opNoNetlist'), 'ce-err'); return; }
+    const loose = circuit ? looseNodes() : null;   // a node without a DC path to ground: refuse, as ngspice does, instead of plotting ~1e9 V
+    if (loose) { message(tr('anNoDcPath', {nodes: loose.nodes.join(', ')}), 'ce-err'); showLooseNodes(loose); return; }
     message(tr('opRunning'));
     abort = new AbortController(); const mine = abort;
     running = true; syncUi();

@@ -598,6 +598,41 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         return {state: s, result: count};
       }, (() => { try { return 'move:' + [...idList(doc.state, ids)].sort().join(','); } catch { return null; } })());
     },
+    /**
+     * joinFreeEnds(wireIds?) -> number of ends joined. A free end ({point}) of one of `wireIds` (default: every wire) that lies on ANOTHER wire
+     * (on its interior, a bend or a free end) or on a junction is attached there: the other wire is split at a junction (resolveOnWire), so the
+     * connection is real and shows its dot. Without this, a free end merely touching a wire joins only its own wire (computeNets) and the
+     * drawing looks connected while the netlist is not. Ends on a port are left alone (the coincidence rule already connects them). A join the
+     * domain refuses (validateState) is skipped. Wiring then calls this in the same transaction (one undo entry).
+     */
+    joinFreeEnds(wireIds) {
+      let count = 0;
+      return run('ligar pontas soltas', (s0) => {
+        let s = s0;
+        const ids = wireIds === undefined ? s0.wires.map((w) => w.id) : [...new Set(wireIds)];
+        const portAt = (st, P) => st.components.some((c) => componentPorts(registry, c).some((q) => { const at = pos(st, {componentId: c.id, portId: q.id}); return at && samePoint(at, P); }));
+        for (const wid of ids) for (const which of ['from', 'to']) {
+          const w = s.wires.find((x) => x.id === wid);
+          if (!w || w[which].point === undefined) continue;
+          const P = w[which].point;
+          if (portAt(s, P)) continue;
+          let target = null, st = s;
+          const j = s.junctions.find((x) => samePoint(x.position, P));
+          if (j) target = {junctionId: j.id};
+          else {
+            const other = s.wires.find((x) => x.id !== wid && locateOnPath(fullPts(s, x), P));
+            if (!other) continue;
+            ({state: st, endpoint: target} = resolveOnWire(s, other.id, P));
+            if (target.point !== undefined) continue;
+          }
+          const cur = st.wires.find((x) => x.id === wid);
+          const next = withWire(st, {...cur, [which]: target});
+          try { validateState(next, registry); } catch (e) { if (e instanceof EditorError) continue; throw e; }
+          s = next; count++;
+        }
+        return {state: s, result: count};
+      });
+    },
     /** splitWire(wireId, point) -> junction id: cut a wire at any point of its path and create (or reuse) a junction there. */
     splitWire(wireId, point) {
       return run('dividir fio', (s) => {
