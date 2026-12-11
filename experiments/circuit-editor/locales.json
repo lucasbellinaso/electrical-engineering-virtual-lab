@@ -887,7 +887,9 @@
   "param.control": "Controle",
   "opt.switch.two": "Duas entradas (c+ e c−)",
   "opt.switch.pin": "Uma entrada (sinal no pino)",
-  "opt.switch.name": "Uma entrada (sinal escrito ao lado)"
+  "opt.switch.name": "Uma entrada (sinal escrito ao lado)",
+  "selbar.group": "Ações do componente selecionado",
+  "selbar.done": "Concluir (desmarcar)"
  },
  "en": {
   "pageTitle": "EEVL Spice (experimental)",
@@ -1777,7 +1779,9 @@
   "param.control": "Control",
   "opt.switch.two": "Two inputs (c+ and c−)",
   "opt.switch.pin": "One input (signal on the pin)",
-  "opt.switch.name": "One input (signal written beside it)"
+  "opt.switch.name": "One input (signal written beside it)",
+  "selbar.group": "Actions of the selected component",
+  "selbar.done": "Done (deselect)"
  },
  "es": {
   "pageTitle": "EEVL Spice (experimental)",
@@ -2667,6 +2671,8 @@
   "param.control": "Control",
   "opt.switch.two": "Dos entradas (c+ y c−)",
   "opt.switch.pin": "Una entrada (señal en el pin)",
-  "opt.switch.name": "Una entrada (señal escrita al lado)"
+  "opt.switch.name": "Una entrada (señal escrita al lado)",
+  "selbar.group": "Acciones del componente seleccionado",
+  "selbar.done": "Listo (deseleccionar)"
  }
 }
