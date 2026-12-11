@@ -54,7 +54,13 @@ const DRAW = {
   vdc: ({path, add, text}) => { path('M0 20H16M44 20H60'); add('circle', {...dot([30, 20], 14)}); text('+', 22, 20, 11); text('−', 38, 20, 11); },
   vsine: ({path, add, text}) => { path('M0 20H16M44 20H60M22 20c2-8 6-8 8 0s6 8 8 0'); add('circle', {...dot([30, 20], 14)}); text('+', 9, 12, 9); },
   idc: ({path, add}) => { path('M0 20H16M44 20H60M23 20H37M32 15L37 20L32 25'); add('circle', {...dot([30, 20], 14)}); },
-  switch: ({path, add}) => { path('M0 20H16M44 20H60M16 20L42 8M30 0V12'); add('circle', {...dot([16, 20], 2), 'class': 'fs-fill'}); add('circle', {...dot([44, 20], 2), 'class': 'fs-fill'}); },
+  // control signal on the pin g (top), or (symbolStyle name) written above the blade, no pin
+  switch: ({path, add, text, p}) => {
+    const named = p.symbolStyle === 'name';
+    path(named ? 'M0 20H16M44 20H60M16 20L42 8' : 'M0 20H16M44 20H60M16 20L42 8M30 0V12');
+    add('circle', {...dot([16, 20], 2), 'class': 'fs-fill'}); add('circle', {...dot([44, 20], 2), 'class': 'fs-fill'});
+    if (named && p.signal) text(String(p.signal).length > 10 ? String(p.signal).slice(0, 9) + '…' : String(p.signal), 30, 3, 10);
+  },
   diode: ({path}) => path('M0 20H22M38 20H60M22 10L38 20L22 30ZM38 10V30'),
   igbt: ({path}) => {
     path('M0 30H12M12 20V40M18 14V46M18 22H30V0M18 38H30V60M25 35L21 38L25 41');   // gate, plate, channel, collector, emitter

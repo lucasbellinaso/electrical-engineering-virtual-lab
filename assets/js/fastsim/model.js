@@ -56,6 +56,7 @@ export function portSpecs(type, params = {}) {
   switch (type) {
     case 'sum': return [...seq('u', String(params.signs ?? '+-').length).map(I), O('y')];
     case 'vcontrolled': case 'icontrolled': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, I('u')];   // `name` style: u is the written signal (toNetlist)
+    case 'switch': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, I('g')];   // `name` style: g is the written signal (toNetlist)
     case 'product': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
     case 'mux': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
     case 'selector': return [I('u'), ...(params.mode === 'port' ? [I('idx')] : []), O('y')];
@@ -140,9 +141,9 @@ export function toNetlist(model, lib) {
   }
   // controlled sources with the signal written inside (`name` style, no pin): u is the net of the labels with that name, or the name itself (a named
   // meter then publishes its reading there, attachNamedMeters)
-  for (const c of out) if (CONTROLLED.has(c.type) && c.ports.u === undefined && controlledStyle(c.params) === 'name') {
+  for (const c of out) if (CONTROLLED.has(c.type) && c.ports[CONTROL_PIN[c.type]] === undefined && controlledStyle(c.params) === 'name') {
     const n = nets.find((x) => x.labels.some((l) => l.name === c.params.signal));
-    c.ports.u = n ? find(n.id) : String(c.params.signal ?? '');
+    c.ports[CONTROL_PIN[c.type]] = n ? find(n.id) : String(c.params.signal ?? '');
   }
   if (rename.size) {
     const used = new Set(out.flatMap((c) => Object.values(c.ports)));
@@ -152,7 +153,9 @@ export function toNetlist(model, lib) {
   return { components: attachNamedMeters(out) };
 }
 
-const CONTROLLED = new Set(['vcontrolled', 'icontrolled']);
+/** Sources of a control signal that can have it written inside (`name` style, no pin) -> their control pin: the controlled sources (`u`) and the switch (`g`). */
+const CONTROL_PIN = { vcontrolled: 'u', icontrolled: 'u', switch: 'g' };
+const CONTROLLED = new Set(Object.keys(CONTROL_PIN));
 /**
  * Controlled source of a netlist / text model with the signal written inside (`symbolStyle=name signal=<s>`) and no `u`: `u` is the net named <s>.
  * A written signal must be a signal name (Fast Sim has no I(X) / V(X) measurements as signals). Returns the component (ports updated).
@@ -161,8 +164,9 @@ function writtenSignal(c) {
   if (!CONTROLLED.has(c.type) || controlledStyle(c.params) !== 'name') return c;
   const bad = validateControlledParams(c.params, { measures: false });
   if (bad) throw new Error(`fastsim: ${c.id}: ${bad.message}`);
-  if (c.ports.u === undefined) c.ports.u = String(c.params.signal);
-  else if (c.ports.u !== c.params.signal) throw new Error(`fastsim: ${c.id}: o sinal escrito '${c.params.signal}' difere da rede de u ('${c.ports.u}')`);
+  const pin = CONTROL_PIN[c.type];
+  if (c.ports[pin] === undefined) c.ports[pin] = String(c.params.signal);
+  else if (c.ports[pin] !== c.params.signal) throw new Error(`fastsim: ${c.id}: o sinal escrito '${c.params.signal}' difere da rede de ${pin} ('${c.ports[pin]}')`);
   return c;
 }
 /** Signal port of the canonical meters: the reading of a voltmeter is `v`, of an ammeter `i` (FAST-SIM.md section 4). */

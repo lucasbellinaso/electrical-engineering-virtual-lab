@@ -795,7 +795,9 @@
             "mirror": false,
             "params": {
               "Ron": "1e-3",
-              "Roff": "1e7"
+              "Roff": "1e7",
+              "symbolStyle": "pin",
+              "signal": ""
             }
           },
           {
