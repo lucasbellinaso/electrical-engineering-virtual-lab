@@ -74,6 +74,7 @@ function translateStatic() {
   projectTabs?.refreshLabels();
   const list = $('#help-list'); list.replaceChildren();
   for (let i = 1; i <= 6; i++) list.append(el('li', {}, tr('help.' + i)));
+  const power = $('#help-power'); power?.replaceChildren(...[1, 2, 3, 4, 5].map((i) => el('p', {}, tr('helpPower.' + i))));
 }
 // ---------- theme ----------
 const system = matchMedia('(prefers-color-scheme: dark)');
@@ -99,7 +100,7 @@ function trackVgndStyle() {
   knownVgndStyles = now;
 }
 // Palette groups after the plain list of circuit components (docs/SHARED-COMPONENTS.md, sections 3.2 and 3.3).
-const PALETTE_GROUPS = ['math', 'logic'];
+const PALETTE_GROUPS = ['math', 'logic', 'power'];
 function buildPalette() {
   const box = $('#palette'); box.replaceChildren();
   const names = registry.typeNames({includeHidden: showVisual}), cat = (n) => registry.getType(n).category ?? '';

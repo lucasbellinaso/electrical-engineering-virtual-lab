@@ -469,21 +469,27 @@ CA de uma ponte) fica sem referência quando todos os diodos cortam; o LTspice a
 acrescenta `R<fonte>_gnd` de 100 MΩ do terminal negativo ao terra, com aviso: sem ele, o `LT8312_boost.asc` levava 62 s em
 vez de 13 s.
 
-**Controlador PFC (LT8312).** `EEVL_PFC_CRM` (abaixo) é um modelo médio: além dos pinos, precisa dos nós do estágio boost.
-O importador segue o pino GATE até o MOSFET (direto ou por um resistor), toma o dreno como nó de chaveamento, o indutor
-ligado a ele (o outro terminal é a entrada `lin`), o diodo cujo anodo é o dreno (o catodo é a saída) e o resistor de
-sensoriamento da fonte do MOSFET ao terra (`Rs`, numérico), e completa a instância `X… <pinos> lin sw out EEVL_PFC_CRM …
-Rs=<valor>`. Falta de qualquer um deles é erro explícito. Um acoplamento `K` desse indutor (enrolamento auxiliar) é
-descartado com aviso: no modelo médio o enrolamento só veria a tensão média do indutor (≈ 0), e com K = 1 e as pequenas
-cargas RC do enrolamento o transitório deixava de convergir.
+**Controladores de conversores chaveados.** Um CI controlador da tabela `IC_PARTS` com `controller` (hoje LT8610, buck, e
+LT8312, PFC boost) vira o bloco genérico **Controlador de conversor de potência** do editor
+([abaixo](#controlador-de-conversor-de-potência-power-controller-modeljs)), com a configuração e os parâmetros da tabela:
+linha `* @block X<nome> power_controller …`, instância `X<nome> <nós> EEVL_PWRCTRL_<TIPO>_<hash>` e o `.subckt` gerado. Os
+pinos do CI são ligados às portas do bloco por `mapControllerPins` (aliases em `CONTROLLER_PIN_ALIASES`: VC/ITH → comp,
+INTVCC → vreg, SENSE → cs, DCM → zcd…). O nome do CI só aparece nos avisos. Nos tipos boost e PFC boost, os nós do
+estágio (`in`/`lin`, `sw`, `out`) não são pinos: o importador segue o pino GATE até o MOSFET (direto ou por um resistor),
+toma o dreno como `sw`, o indutor ligado a ele (o outro terminal é a entrada), o diodo cujo anodo é o dreno (o catodo é
+`out`) e, no PFC, o resistor de sensoriamento da fonte do MOSFET ao terra (`Rs`, numérico). Falta de qualquer um deles é
+erro explícito. O MOSFET e o diodo ficam no circuito (GATE em nível baixo: o MOSFET fica cortado e o diodo, reversamente
+polarizado); o chaveamento médio fica dentro do bloco, e o indutor conduz a corrente média por ciclo. Um acoplamento `K`
+desse indutor (enrolamento auxiliar) é descartado com aviso: o enrolamento só veria a tensão média do indutor, e com K = 1
+e as pequenas cargas RC do enrolamento o transitório deixava de convergir.
 
 Teste local com o `LT8312_boost.asc` das demos da ADI (arquivo enviado pelo usuário, com aviso de copyright; **não**
 incluído no repositório) e um `.asy` escrito para o teste com os pinos nas posições deduzidas das pontas dos fios
 (o `.asy` real vem da instalação do LTspice do usuário): o esquema abre com avisos (1N4148 e IPB65R420CFD pelos modelos
 acima, K1 descartado, 100 MΩ na fonte da rede) e os 500 ms do `.tran 0 500m 400m` rodam em ~13 s no Node. Nos 10 últimos
 ciclos de 600 Hz: saída média 393,2 V (alvo do divisor 1,25·(1 + 3 MΩ/9,53 kΩ) = 394,7 V), ondulação 5,3 V pico a pico,
-fator de potência 0,997, distorção harmônica da corrente de rede 2,0 % (até a 13ª), pico da corrente de rede 1,00 A,
-potência de entrada 78,1 W e de saída 77,3 W.
+fator de potência 0,999, distorção harmônica da corrente de rede 3,2 % (até a 13ª), pico da corrente de rede 0,95 A,
+potência de entrada 78,0 W e de saída 77,3 W; corrente média em L1 0,594 A, igual à média de |I(V1)| (0,592 A) a 0,3 %.
 A simulação com chaveamento, que o LTspice faz, levaria cerca de 12 min no EEVL (2 ms em 3 s, medido) e não foi feita;
 os números acima não foram comparados com o LTspice.
 
@@ -521,35 +527,60 @@ fontes `G` comportamentais; a instância aparece como um bloco.
 | `EEVL_OPAMP` | inp inn vcc vee out | um polo: corrente gm·vd (gm = 2π·GBW·1 nF) em 1 nF ∥ Aol/gm; corrente limitada a SR·1 nF (taxa de subida SR); saída presa entre os trilhos ± Vsat (condutância de 1 S além deles, sem wind-up); Rout em série; a corrente de saída sai de vcc ou de vee (divisão suave, derivável para a análise AC) | Aol 1e5, GBW 1 MHz, SR 1 V/µs, Vsat 10 mV (mín. 1 mV), Rout 1 Ω, Vos 0 |
 | `EEVL_LDO` | in out gnd | elemento série: out = min(Vout, in − Vdo), nunca abaixo de gnd; corrente de entrada = corrente de saída | Vout 3,3 V, Vdo 0,3 V |
 | `EEVL_LDO_ADJ` | in out adj gnd | amplificador de erro (Aol, GBW) mantém adj em Vref; saída limitada a in − Vdo | Vref 1,22 V, Vdo 0,3 V, Aol 1e4, GBW 100 kHz |
-| `EEVL_BUCK` | vin sw fb gnd vc | buck síncrono em modo corrente, médio por ciclo em condução contínua: SW fornece Gcs·(v(vc) − Voff), limitado a ±Ilim; SW preso entre gnd e vin (razão cíclica 0 e 1); a entrada consome a mesma potência (d = v(sw)/v(vin)); amplificador de transcondutância gm·(Vref − fb) com Rea em vc | Vref 0,8 V, gm 100 µS, Rea 10 MΩ, Gcs 4 A/V, Voff 0,7 V, Ilim 3 A |
-| `EEVL_BUCK_IC` | vin sw fb gnd | o mesmo, com Rc + Cc internos em vc | os de `EEVL_BUCK` e Rc 50 kΩ, Cc 1 nF |
-| `EEVL_PFC_CRM` | en vsense vref ovp vc fb dcm vin intvcc gate sense gnd · lin sw out | controlador PFC boost em condução crítica, médio por ciclo: cada ciclo vai de corrente zero ao pico Ipk, então a corrente média de entrada é Ipk/2, tirada de `lin`; Ipk = Vcs/Rs com Vcs = mín(Vlim, Kmul·u(vc)·Ivs/Ivmax), u = (vc − Vc0)/Vcspan limitado a 0…1 e Ivs a corrente de VIN_SENSE (segue a linha retificada, o que dá corrente proporcional à tensão); `out` recebe a mesma potência; `sw` segue `lin` por 0,1 Ω e o que o nó de chaveamento consome (diodo na partida, fuga do MOSFET) também sai de `lin`; GATE fica em 0 V. Amplificador de erro gm·(Vfb − fb) com Rea em vc, vc descarregado quando desabilitado e limitado a 0…Vcmax; habilitação por EN > Ven e parada por FB > OVP (portas suaves); INTVCC = mín(Vcc, VIN − 0,3 V); grampo de VIN em Vshunt; VREF por 10 Ω. Cantos suavizados (√) para o Newton | Vfb 1,25 V, gm 170 µS, Rea 1,06 MΩ, Vrefo 2 V, Vcc 10 V, Ven 1,25 V, Vlim 102 mV, Ivmax 360 µA, Kmul 0,3 V, Vc0 0,5 V, Vcspan 2 V, Vcmax 3 V, Rs 50 mΩ, Vshunt 42 V |
-
-Não modelados: ondulação de chaveamento, condução descontínua, compensação de rampa e instabilidade subarmônica, partida
-suave, habilitação/UVLO, correntes quiescente e de acionamento, limites térmicos. A compensação de `EEVL_BUCK_IC` é a do
-EEVL, escolhida para uma malha estável, não a do CI; o ganho finito gm·Rea deixa um erro de regulação de ~0,1 %.
-Em `EEVL_PFC_CRM` também não há: frequência e ondulação de chaveamento, o pino DCM e o limite de 400 kHz (DCM em carga
-leve), a histerese de 10 µA do EN/UVLO, a corrente de VIN e a autoalimentação pelo enrolamento auxiliar, partida suave.
-O indutor do boost tem tensão média zero e não conduz (I(L) = 0): a corrente de rede aparece na ponte e em `lin`.
-`Kmul`, `Vc0`, `Vcspan` e `Vcmax` são escolhas do EEVL (o datasheet não dá a faixa de VC nem o ganho do multiplicador):
-com 90 VCA (Ivs ≈ 0,35·Ivmax) Vcs ainda chega ao limite de 102 mV. As portas são os pinos do CI e, depois deles,
-`GENERIC_IC_STAGE_PORTS` (`lin sw out`), que `mapIcPins` não procura nos pinos.
+Não modelados: limites térmicos e, nos LDOs, a corrente de terra. Os controladores de conversores chaveados não estão
+aqui: o importador os leva ao bloco genérico (seção seguinte).
 
 `IC_PARTS` dá os parâmetros de datasheet (valores típicos, com a referência em `ref`) de LT1001 (`EEVL_OPAMP`: AVOL 800 V/mV,
 GBW 0,8 MHz, SR 0,25 V/µs, excursão ±14 V em ±15 V), LT1763 (`EEVL_LDO_ADJ`: ADJ 1,220 V, queda 0,35 V a 500 mA),
-LT8610 (`EEVL_BUCK_IC`: FB 0,970 V, síncrono, limite da chave superior 4,8 A) e LT8312 (`EEVL_PFC_CRM`: FB 1,25 V,
-amplificador de erro 170 µmho e 180 V/V, VREF 2 V, INTVCC 10 V, EN/UVLO 1,25 V, limite de SENSE 102 mV, VIN_SENSE
-360 µA em VMAX, grampo de VIN 42 V). `mapIcPins(modelo, nomesDosPinos)` liga
-pinos a portas por aliases; `icModelFor(parte, nomesDosPinos)` devolve a entrada da tabela ou, para um símbolo com
+LT8610 (controlador buck: FB 0,970 V, síncrono, limite da chave superior 4,8 A) e LT8312 (controlador PFC boost com os
+pinos de CI e compensação externa: FB 1,25 V, amplificador de erro 170 µmho e 180 V/V, VREF 2 V, INTVCC 10 V, EN/UVLO
+1,25 V, limite de SENSE 102 mV, VIN_SENSE 360 µA em VMAX, grampo de VIN 42 V). `mapIcPins(modelo, nomesDosPinos)` liga
+pinos a portas por aliases (`mapControllerPins(portas, nomesDosPinos)`, o mesmo para as portas do controlador); `icModelFor(parte, nomesDosPinos)` devolve a entrada da tabela ou, para um símbolo com
 exatamente os cinco pinos de amp-op, `EEVL_OPAMP` com os padrões.
 
 Testes: `tests/generic-ic-models.test.mjs` (ganho fechado com Aol finito, grampo nos trilhos, taxa de subida de 1 V/µs
 medida com erro < 1 %, polo de malha fechada em GBW/100, corrente de saída vinda do trilho, regulação e queda dos LDOs,
-corrente de entrada = de saída, regulação do buck, balanço de potência < 0,1 % e degrau de carga de 1 A amortecido) e os
+corrente de entrada = de saída; controlador buck com compensação interna e externa: regulação, balanço de potência
+< 0,1 % e degrau de carga de 1 A amortecido) e os
 casos LT8610, LT1001 e LT8312 de `tests/ltspice-asc.test.mjs` (com `.asy` escritos para o teste: nomes de pinos do
 datasheet, posições inventadas). O caso LT8312 é um PFC boost de 80 W montado no próprio teste (ponte, 450 µH, 10 µF,
 2 kΩ, divisor 3 MΩ/9,53 kΩ, VIN de 20 V) e confere saída média a 1 % de 394,7 V, fator de potência > 0,99 e
-entrada > saída > 97 % da entrada em 120 ms. Não houve comparação com os modelos da ADI nem com o LTspice.
+entrada > saída > 97 % da entrada e corrente média em L1 = média de |I(V1)| a 5 % em 120 ms. Não houve comparação com
+os modelos da ADI nem com o LTspice.
+
+### Controlador de conversor de potência: `power-controller-model.js`
+
+`assets/js/circuits/power-controller-model.js` gera o `.subckt` do controlador genérico de conversor de potência, médio
+no ciclo de chaveamento, escrito pelo EEVL a partir do controle por corrente média (não derivado de modelos de
+fabricantes). Um único gerador serve o bloco do editor (`editor/domains/analog-power-controller.js`, tipo
+`power_controller`) e o importador `.asc`. Exporta `POWER_CONTROLLER_KINDS` (`buck`, `boost`, `pfc_boost`),
+`POWER_STAGE_PORTS`, `POWER_AUX_PORTS`, `POWER_CONTROLLER_DEFAULTS`, `POWER_CONTROLLER_PARAMS`,
+`powerControllerPorts({kind, comp, aux})`, `powerControllerSubcktLines(nome, config, valores)` e
+`powerControllerSubcktName(config, valores)` (`EEVL_PWRCTRL_<TIPO>_<8 hex do FNV-1a das linhas>`; os números ficam nas
+linhas, então o texto diz sozinho o que simula).
+
+| Tipo | Portas | Comportamento |
+|---|---|---|
+| `buck` | vin sw fb gnd | buck síncrono em modo corrente, condução contínua: SW fornece Gcs·(v(comp) − Voff), limitado a ±Ilim, preso entre gnd e vin (razão cíclica 0…1); a entrada consome a mesma potência (d = v(sw)/v(vin)) |
+| `boost` | in sw out fb gnd | boost em modo corrente, condução contínua: o indutor vai de IN a SW; SW é uma fonte E em v(out)·(1 − d) em série com 0,1 Ω (que mede a corrente i do indutor), com d escolhido para que i siga o comando Gcs·(v(comp) − Voff) (0…Ilim) com constante de tempo L/50 Ω; OUT recebe i·(1 − d) + 0,1·i²/v(out), e as chaves não têm perdas |
+| `pfc_boost` | lin sw out fb vsense gnd | PFC boost em condução crítica: corrente média = Ipk/2, Ipk = Vcs/Rs, Vcs = mín(Vlim, Kmul·u·Ivs/Ivmax), u = (v(comp) − Vc0)/Vcspan limitado a 0…1, Ivs a corrente em VSENSE (1 kΩ até 0 V; um resistor da linha retificada dá corrente em fase com a tensão); mesma célula de chaveamento do boost, com LIN no lugar de IN; COMP limitado a 0…Vcmax |
+
+Depois das portas do estágio vem `comp` quando a compensação é externa (senão Rc + Cc internos) e, com `aux = ic`, os
+pinos `en ovp vref vcc vreg gate cs zcd`: habilitação suave por EN > Ven, parada por FB > OVP, VREF = Vrefo por 10 Ω,
+VREG = mín(Vvreg, VCC − 0,3 V), grampo de VCC em Vshunt, GATE em nível baixo por 10 Ω, CS e ZCD só com 1 MΩ. Amplificador
+de erro: gm·(Vref − v(fb)) com Rea. Cantos de mín/máx suavizados (√) para o Newton. Padrões: Vref 1,25 V, gm 100 µS, Rea
+10 MΩ, Rc 50 kΩ, Cc 1 nF, Gcs 4 A/V, Voff 0,7 V, Ilim 3 A, Rs 50 mΩ, Vlim 102 mV, Ivmax 360 µA, Kmul 0,3 V, Vc0 0,5 V,
+Vcspan 2 V, Vcmax 3 V, Ven 1,25 V, Vrefo 2 V, Vvreg 10 V, Vshunt 42 V.
+
+Não modelados: frequência e ondulação de chaveamento, condução descontínua, compensação de rampa e instabilidade
+subarmônica, partida suave, histerese de habilitação, correntes quiescente e de acionamento, limites térmicos. O ganho
+finito gm·Rea deixa um erro de regulação de ~0,1 %. Os nós internos (`<X>_eevl_*`) ficam ocultos nas listas de resultados
+(`internal-nodes.js`).
+
+Testes: `tests/power-controller-block.test.mjs` (portas por tipo, pinos do símbolo na grade de 10 px, verificação dos
+parâmetros; netlist e ida e volta texto ↔ diagrama nas três configurações; buck 12 V → 3,3 V com balanço de potência
+< 1 %; boost 12 V → 24 V com I(L) = Pout/12 V a 1 %; PFC boost em 120 Vef/600 Hz: fator de potência > 0,99, saída a 1 %
+de 394,7 V, rendimento > 97 % com a ponte de diodos).
 
 ### Figuras das análises: `analysis-figures.js` e `experiments/circuit-editor/simulation.js`
 

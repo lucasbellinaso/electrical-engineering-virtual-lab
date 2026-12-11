@@ -22,6 +22,7 @@ import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponen
 import {BEHAVIORAL_SOURCE_TYPE, behavioralSignature, blockLayoutLine, blockLocalBox, genericFromExpression, matchBehavioralCard, matchBlockExpression, matchLaplaceBlock, matchLaplaceBlockCard, inferLaplaceBlock, isDynamicBlockType, parseBlockLayout, blockExtraLines} from './analog-blocks.js?v=1.1.183';
 import {parseLaplaceCard} from '../../circuits/laplace-source.js';
 import {isSequentialType, sequentialLocalBox, matchSequentialInstance} from './analog-sequential.js?v=1.1.183';
+import {isPowerControllerType, powerControllerLocalBox, matchPowerControllerInstance} from './analog-power-controller.js?v=1.1.183';
 import {parseBehavioralExpression} from '../../circuits/behavioral-expression.js';
 import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.183';
 import {routeOrthogonal} from '../view/wire-route.js?v=1.1.183';
@@ -561,14 +562,14 @@ function takeSequentialBlocks(cards, L) {
   }
   for (const card of cards) {
     const w = splitTokens(card.text), head = w[0] ?? '', meta = /^x/i.test(head) ? L.blocks.get(lc(head)) : null;
-    if (!meta || !isSequentialType(meta.type)) { keep.push(card); continue; }
+    if (!meta || !(isSequentialType(meta.type) || isPowerControllerType(meta.type))) { keep.push(card); continue; }
     meta.used = true;
     let reason = null, m = null;
     if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(head) || head.includes('__')) reason = `invalid element name "${head}"`;
     else if (w.slice(1).some((t) => t.includes('='))) reason = 'the instance passes parameters; the generated subcircuit has none';
     else if (!validateParams(meta.type, meta.params).ok) reason = 'the @block parameters are invalid';
     else if (w.slice(1, -1).some((n) => !NODE_RE.test(n))) reason = 'invalid node name';
-    else { m = matchSequentialInstance(meta.type, meta.params, w, (name) => defs.get(lc(name)) ?? null); if (m.reason) reason = m.reason; }
+    else { const defOf = (name) => defs.get(lc(name)) ?? null; m = isPowerControllerType(meta.type) ? matchPowerControllerInstance(meta.params, w, defOf) : matchSequentialInstance(meta.type, meta.params, w, defOf); if (m.reason) reason = m.reason; }
     if (reason) { diagnostics.push([meta.line, 'warning', 'block-mismatch', `${head}: the instance is not the ${meta.type} block described by @block (${reason}); it is expanded and imported as the cards of its subcircuit.`]); keep.push(card); continue; }
     if (m.q0Adopted) diagnostics.push([meta.line, 'warning', 'block-mismatch', `${head}: @block gives q0=${meta.params.q0 ?? 'low'} but the .nodeset of the subcircuit sets q0=${m.q0Adopted}; the text wins.`]);
     recs.push({id: head, type: meta.type, kind: 'card', line: card.line, params: m.params, nodes: m.nodes.map((n) => (n === '0' ? '0' : lc(n))), spelling: m.nodes});
@@ -583,6 +584,7 @@ const rectOverlap = (a, b, m) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a
 function localBox(reg, type, params) {
   const d = getDescriptor(type);
   if (d?.netlist?.kind === 'label') return {x: 0, y: -10, w: 60, h: 20};
+  if (isPowerControllerType(type)) return powerControllerLocalBox(params ?? {});   // controller: grows with its pins
   if (isSequentialType(type)) return sequentialLocalBox(type, params ?? {});   // Latch / Flip-flop: grows with the rows and PRE / CLR
   if (d?.netlist?.block) return blockLocalBox(type, params ?? {});
   // the shared drawings' boxes (meter-symbols.js, controlled-source-symbols.js) hold upright texts and are rounded to 0.1 px; the layout routes wires
