@@ -65,6 +65,9 @@ export function portSpecs(type, params = {}) {
     case 'demux': return [I('u'), ...seq('y', structural(params, 'n', 2)).map(O)];
     case 'script': return [...seq('u', structural(params, 'nin', 1)).map(I), ...seq('y', structural(params, 'nout', 1)).map(O)];
     case 'port': { const k = params.portKind ?? 'e'; return k === 'in' ? [O('y')] : k === 'out' ? [I('u')] : [{ id: 'p', dir: k }]; }
+    case 'igbt': return [{ id: 'c', dir: 'e' }, { id: 'e', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];   // j is optional (thermal = pin | label; none: ignored)
+    case 'mosfet': return [{ id: 'd', dir: 'e' }, { id: 's', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];
+    case 'opamp': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, { id: 'o', dir: 'e' }];
     case 'voltmeter': return meterGrounded(params) ? [{ id: 'p', dir: 'e' }, O('v')] : [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, O('v')];
     default: {
       const d = DESC[type];
@@ -86,7 +89,7 @@ const normComp = (c) => {
 export function toNetlist(model, lib) {
   if (isObj(model.netlist)) {
     if (!Array.isArray(model.netlist.components)) throw new Error('fastsim: netlist.components deve ser array');
-    return { components: attachNamedMeters(model.netlist.components.map(normComp).map((c) => writtenSignal(c))) };
+    return { components: attachNamedMeters(model.netlist.components.map(normComp).map((c) => writtenSignal(c)).map((c) => writtenThermal(c))) };
   }
   if (!isObj(model.diagram)) throw new Error('fastsim: modelo sem diagram nem netlist');
   const reg = lib && typeof lib.getType === 'function' ? lib : lib && Object.keys(lib).length ? createFastsimRegistry(lib) : registry;
@@ -145,6 +148,11 @@ export function toNetlist(model, lib) {
     const n = nets.find((x) => x.labels.some((l) => l.name === c.params.signal));
     c.ports[CONTROL_PIN[c.type]] = n ? find(n.id) : String(c.params.signal ?? '');
   }
+  for (const c of out) if (THERMAL_TYPES.has(c.type) && c.params?.thermal === 'label' && c.ports.j === undefined && String(c.params.thermalNet ?? '').trim() !== '') {
+    const name = String(c.params.thermalNet).trim(), n = nets.find((x) => x.labels.some((l) => l.name === name));
+    c.ports.j = n ? find(n.id) : name;
+  }
+  for (const c of out) if (THERMAL_TYPES.has(c.type) && c.params?.thermal === 'none') delete c.ports.j;
   if (rename.size) {
     const used = new Set(out.flatMap((c) => Object.values(c.ports)));
     for (const [, to] of rename) if (used.has(to) && ![...rename.keys()].includes(to)) throw new Error(`fastsim: o sinal '${to}' de um medidor coincide com o nome de outra rede`);
@@ -155,6 +163,12 @@ export function toNetlist(model, lib) {
 
 /** Sources of a control signal that can have it written inside (`name` style, no pin) -> their control pin: the controlled sources (`u`) and the switch (`g`). */
 const CONTROL_PIN = { vcontrolled: 'u', icontrolled: 'u', switch: 'g' };
+/**
+ * Model level of the diode, IGBT and MOSFET (`level`: `basic` = the written parameters, `ideal` = level 1): no voltage, no conduction resistance and
+ * no switching energy, with a negligible on-resistance and a huge off-resistance for the solver. Returns the component with those parameters.
+ */
+const IDEAL = { Ron_2: 1e-6, Vce0_2: 0, rce_2: 0, Vf_2: 0, rf_2: 0, Eon_2: 0, Eoff_2: 0, Err_2: 0, Ron: 1e-6, Roff: 1e9, Vf: 0, Vce0: 0, rce: 0, rf: 0, Eon: 0, Eoff: 0, Err: 0, alphaR: 0, kVce0: 0, kVf: 0, alphaE: 0 };
+export const atLevel = (c) => (c.params?.level === 'ideal' ? { ...c, params: { ...c.params, ...IDEAL } } : c);
 const CONTROLLED = new Set(Object.keys(CONTROL_PIN));
 /**
  * Controlled source of a netlist / text model with the signal written inside (`symbolStyle=name signal=<s>`) and no `u`: `u` is the net named <s>.
@@ -167,6 +181,17 @@ function writtenSignal(c) {
   const pin = CONTROL_PIN[c.type];
   if (c.ports[pin] === undefined) c.ports[pin] = String(c.params.signal);
   else if (c.ports[pin] !== c.params.signal) throw new Error(`fastsim: ${c.id}: o sinal escrito '${c.params.signal}' difere da rede de ${pin} ('${c.ports[pin]}')`);
+  return c;
+}
+/**
+ * Thermal connection of the IGBT / MOSFET written as a name (`thermal = label`, no pin on the symbol): the pin `j` is the thermal net named `thermalNet`
+ * (the net of the labels with that name in the editor, or the name itself in a text model). `thermal = none`: no thermal dynamics (pin `j` ignored).
+ */
+const THERMAL_TYPES = new Set(['igbt', 'mosfet']);
+function writtenThermal(c) {
+  if (!THERMAL_TYPES.has(c.type)) return c;
+  if (c.params?.thermal === 'none' && c.ports.j !== undefined) { const { j, ...rest } = c.ports; return { ...c, ports: rest }; }
+  if (c.params?.thermal === 'label' && c.ports.j === undefined && String(c.params.thermalNet ?? '').trim() !== '') return { ...c, ports: { ...c.ports, j: String(c.params.thermalNet).trim() } };
   return c;
 }
 /** Signal port of the canonical meters: the reading of a voltmeter is `v`, of an ammeter `i` (FAST-SIM.md section 4). */
@@ -754,10 +779,12 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const zero = (dom, key) => (zeroIn[key] ??= addIn(dom, { kind: 'dc', value: 0 }));
   const motors = [];
   const igbtList = [];
+  const opt1 = (c, k) => (c.params[k] === undefined ? 1 : num(c, k));
   const num = (c, k) => { const x = c.params[k]; if (typeof x !== 'number') throw new Error(`fastsim: ${c.id}.${k} deve ser escalar`); return x; };
   const optNum = (c, k) => (c.params[k] === undefined ? 0 : num(c, k));   // parâmetro opcional (ausente = 0 = "sem efeito")
 
-  for (const c of comps.values()) {
+  for (const c0 of comps.values()) {
+    let c = c0;   // `let`: the semiconductors take their model level (atLevel)
     const t = c.type, id = c.id;
     switch (t) {
       case 'resistor': E.elements.push({ id, kind: 'R', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'R') }); break;
@@ -791,17 +818,41 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       case 'switch':
         E.elements.push({ id, kind: 'SW', a: node(c, 'p'), b: node(c, 'n'), ron: num(c, 'Ron'), roff: num(c, 'Roff') });
         E.gates = E.gates || {}; E.gates[id] = needSig(c, 'g'); break;
-      case 'diode': E.elements.push({ id, kind: 'D', a: node(c, 'a'), b: node(c, 'k'), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf') }); break;
+      case 'opamp': {   // level 1: E (Aol 1e6) straight to the output; level 2: E -> R-C pole at GBW/Aol -> unit buffer -> Rout
+        const o = node(c, 'o'), cp = node(c, 'p'), cn = node(c, 'n');
+        if (c.params.level === 'ideal') { E.elements.push({ id, kind: 'E', a: o, b: '0', cp, cn, gain: 1e6 }); break; }
+        const aol = num(c, 'gain'), gbw = num(c, 'gbw'), rout = num(c, 'rout');
+        if (!(aol > 0 && gbw > 0 && rout >= 0)) throw new Error(`fastsim: ${id}: gain e gbw devem ser > 0 e rout ≥ 0`);
+        E.elements.push({ id, kind: 'E', a: `${id}.m`, b: '0', cp, cn, gain: aol });
+        E.elements.push({ id: `${id}_Rp`, kind: 'R', a: `${id}.m`, b: `${id}.q`, value: 1 });
+        E.elements.push({ id: `${id}_Cp`, kind: 'C', a: `${id}.q`, b: '0', value: aol / (2 * Math.PI * gbw), v0: 0 });
+        if (rout > 0) { E.elements.push({ id: `${id}_B`, kind: 'E', a: `${id}.b`, b: '0', cp: `${id}.q`, cn: '0', gain: 1 }); E.elements.push({ id: `${id}_Ro`, kind: 'R', a: `${id}.b`, b: o, value: rout }); }
+        else E.elements.push({ id: `${id}_B`, kind: 'E', a: o, b: '0', cp: `${id}.q`, cn: '0', gain: 1 });
+        break;
+      }
+      case 'diode': c = atLevel(c); E.elements.push({ id, kind: 'D', a: node(c, 'a'), b: node(c, 'k'), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf') }); break;
       case 'igbt': case 'mosfet': {
+        c = atLevel(c);
         const mos = t === 'mosfet', pc = mos ? 'd' : 'c', pe = mos ? 's' : 'e';
         // dependência da temperatura de junção (opcional; coeficientes 0 = sem efeito; só com a porta j ligada): ver docs/FAST-SIM.md seção 8
         const opt = (k) => (c.params[k] === undefined ? 0 : num(c, k));
         const th = { alphaR: opt('alphaR'), kVce0: opt('kVce0'), kVf: opt('kVf'), alphaE: opt('alphaE'), Tref: c.params.Tref === undefined ? 25 : num(c, 'Tref') };
-        const thActive = c.ports.j !== undefined && (th.alphaR !== 0 || th.kVce0 !== 0 || th.kVf !== 0 || th.alphaE !== 0);
+        // level 2: values at two temperatures (T1 = the plain parameters, T2 = `<name>_2`; T2 empty = no variation) -> linear coefficients about T1
+        const t2txt = String(c.params.T2 ?? '').trim();
+        if (t2txt !== '') {
+          const T1 = c.params.T1 === undefined ? 25 : num(c, 'T1'), T2 = Number(t2txt);
+          if (!Number.isFinite(T2) || T2 === T1) throw new Error(`fastsim: ${id}: T2 deve ser um número diferente de T1`);
+          const d2 = (k) => (c.params[`${k}_2`] === undefined ? undefined : num(c, `${k}_2`)), slope = (k) => { const x2 = d2(k); return x2 === undefined ? 0 : (x2 - num(c, k)) / (T2 - T1); };
+          const rel = (k) => { const x1 = num(c, k); return x1 > 0 ? slope(k) / x1 : 0; };
+          th.Tref = T1; th.kVf += slope('Vf'); th.alphaRf = rel('rf');
+          if (mos) th.alphaR += rel('Ron'); else { th.kVce0 += slope('Vce0'); th.alphaR += rel('rce'); }
+          th.alphaEon = rel('Eon'); th.alphaEoff = rel('Eoff'); th.alphaErr = rel('Err');
+        }
+        const thActive = c.ports.j !== undefined && (th.alphaR !== 0 || th.kVce0 !== 0 || th.kVf !== 0 || th.alphaE !== 0 || !!th.alphaRf || !!th.alphaEon || !!th.alphaEoff || !!th.alphaErr);
         E.elements.push({ id, kind: 'IGBTD', a: node(c, pc), b: node(c, pe), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf'), tvar: thActive && (th.alphaR !== 0 || th.kVf !== 0) });
         E.gates = E.gates || {}; E.gates[id] = needSig(c, 'g');
         // MOSFET: mesma rede (canal Ron nos dois sentidos + diodo do corpo Vf/Ron); perda de condução i²·Ron (Vce0 = 0, rce = Ron)
-        const q = { id, c, p: { Vce0: mos ? 0 : num(c, 'Vce0'), rce: mos ? num(c, 'Ron') : num(c, 'rce'), Vf: num(c, 'Vf'), rf: num(c, 'rf'), Eon: num(c, 'Eon'), Eoff: num(c, 'Eoff'), Err: num(c, 'Err'), Vref: num(c, 'Vref'), Iref: num(c, 'Iref'), ...(mos ? { mos: true } : {}) } };
+        const q = { id, c, p: { Vce0: mos ? 0 : num(c, 'Vce0'), rce: mos ? num(c, 'Ron') : num(c, 'rce'), Vf: num(c, 'Vf'), rf: num(c, 'rf'), Eon: num(c, 'Eon'), Eoff: num(c, 'Eoff'), Err: num(c, 'Err'), Vref: num(c, 'Vref'), Iref: num(c, 'Iref'), bOn: opt1(c, 'bOn'), bOff: opt1(c, 'bOff'), bRr: opt1(c, 'bRr'), ...(mos ? { mos: true } : {}) } };
         if (thActive) q.th = th;
         q.plossSig = newSig(`${id}.Ploss`, 1); scalarSigs.push(q.plossSig); record([`${id}.Ploss`], q.plossSig);
         if (c.ports.j !== undefined) {

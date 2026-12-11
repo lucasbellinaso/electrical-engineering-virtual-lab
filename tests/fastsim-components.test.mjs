@@ -22,7 +22,7 @@ const peak = (a) => a.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
 
 test('cobertura: todo tipo simulável do SPICE tem equivalente simplificado no simulador rápido', () => {
   const equiv = {
-    vsource: 'vdc', isource: 'idc', opamp_no_power: 'vcontrolled', n_channel_e_mosfet_transistor: 'mosfet', p_channel_e_mosfet_transistor: 'mosfet',
+    vsource: 'vdc', isource: 'idc', opamp_no_power: 'opamp', n_channel_e_mosfet_transistor: 'mosfet', p_channel_e_mosfet_transistor: 'mosfet',
     npn_bipolar_transistor: 'igbt', netlabel: 'label', pnp_bipolar_transistor: 'igbt', switch: 'switch',
     // Math functions / Logic blocks (docs/SHARED-COMPONENTS.md 3.2-3.3): signal blocks of the Fast Sim with the same concept
     math_gain: 'gain', math_sum: 'sum', math_product: 'product', math_min: 'minmax', math_max: 'minmax', math_function: 'mathfn', math_limiter: 'saturation', math_divide: 'divide', math_table: 'lut',
@@ -235,4 +235,33 @@ test('rser do indutor (DCR) e do capacitor (ESR): queda no regime permanente e p
   const rc = await run(cap);
   assert.ok(Math.abs(rc.signals.P[0] - 10 * 2 / 3) < 0.2, `v(0+)=${rc.signals.P[0]}`);   // the ESR makes the pin voltage jump to the divider value at the first step
   assert.ok(last(rc.signals.P) > 9.9);
+});
+
+/* ---------------- nível do modelo (1 = ideal, 2 = básico) dos semicondutores ---------------- */
+test('diodo nível 1 (ideal): sem queda nem resistência; nível 2 (padrão) mantém Vf e Ron', async () => {
+  const circ = (params) => model([C('V', 'vdc', { p: 'a', n: '0' }, { V: 10 }), C('D1', 'diode', { a: 'a', k: 'b' }, params), C('R', 'resistor', { p: 'b', n: '0' }, { R: 10 }),
+    C('P', 'voltmeter', { p: 'b', n: '0', v: 'vb' })], { tStop: 1e-4, dt: 1e-6 });
+  const basic = await run(circ({})), ideal = await run(circ({ level: 'ideal' })), explicit = await run(circ({ level: 'basic' }));
+  assert.ok(Math.abs(last(basic.signals.P) - (10 - 0.7) * 10 / (10 + 0.01)) < 2e-2, `basic=${last(basic.signals.P)}`);
+  assert.ok(Math.abs(last(ideal.signals.P) - 10) < 1e-3, `ideal=${last(ideal.signals.P)}`);
+  assert.equal(last(explicit.signals.P), last(basic.signals.P));
+});
+test('mosfet nível 1 (ideal) conduz sem queda e sem perdas', async () => {
+  const circ = (level) => model([C('V', 'vdc', { p: 'a', n: '0' }, { V: 10 }), C('G', 'constant', { y: 'g' }, { value: 1 }), C('Q', 'mosfet', { d: 'a', s: 'b', g: 'g' }, { level }),
+    C('R', 'resistor', { p: 'b', n: '0' }, { R: 10 }), C('P', 'voltmeter', { p: 'b', n: '0', v: 'vb' })], { tStop: 1e-4, dt: 1e-6 });
+  const ideal = await run(circ('ideal'));
+  assert.ok(Math.abs(last(ideal.signals.P) - 10) < 1e-3, `ideal=${last(ideal.signals.P)}`);
+  assert.ok(peak(ideal.signals['Q.Ploss'] ?? [0]) < 1e-6);
+});
+
+test('amp-op (níveis 1 e 2): amplificador inversor de ganho −10; o nível 2 tem polo em GBW/Aol e resistência de saída', async () => {
+  const circ = (params, rl) => model([C('V', 'vdc', { p: 'i', n: '0' }, { V: 0.2 }), C('R1', 'resistor', { p: 'i', n: 'x' }, { R: 1e3 }), C('R2', 'resistor', { p: 'x', n: 'o' }, { R: 1e4 }),
+    C('A', 'opamp', { p: '0', n: 'x', o: 'o' }, params), ...(rl ? [C('RL', 'resistor', { p: 'o', n: '0' }, { R: rl })] : []), C('P', 'voltmeter', { p: 'o', n: '0', v: 'vo' })], { tStop: 2e-4, dt: 1e-7 });
+  const ideal = await run(circ({})), basic = await run(circ({ level: 'basic', gain: 1e5, gbw: 1e6, rout: 50 }));
+  assert.ok(Math.abs(last(ideal.signals.P) + 2) < 1e-3, `ideal=${last(ideal.signals.P)}`);
+  assert.ok(Math.abs(last(basic.signals.P) + 2) < 5e-3, `basic=${last(basic.signals.P)}`);
+  // closed-loop bandwidth ≈ GBW/11 ≈ 91 kHz (tau ≈ 1.75 µs): at 1 µs the output is still well short of the final value, at 2e-4 s it has settled
+  assert.ok(Math.abs(basic.signals.P[10]) < 1.5, `v(1µs)=${basic.signals.P[10]}`);
+  const loaded = await run(circ({ level: 'basic', gain: 1e5, gbw: 1e6, rout: 50 }, 100));   // Rout inside the loop: the feedback still sets the gain
+  assert.ok(Math.abs(last(loaded.signals.P) + 2) < 1e-2, `loaded=${last(loaded.signals.P)}`);
 });

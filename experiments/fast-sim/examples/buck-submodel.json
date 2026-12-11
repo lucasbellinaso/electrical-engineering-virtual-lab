@@ -845,6 +845,7 @@
             "rotation": 270,
             "mirror": false,
             "params": {
+              "level": "basic",
               "Ron": "10e-3",
               "Roff": "1e7",
               "Vf": "0.7",

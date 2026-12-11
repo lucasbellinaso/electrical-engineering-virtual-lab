@@ -88,7 +88,7 @@ function iconRow(choices, groupLabel, current, pick, rows = iconRowsOf(choices.m
   return {row, update};
 }
 
-export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, getFolderDiodeModels, validateFolderDiode, showOpampBode, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}, onSelect = null}) {
+export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, getFolderDiodeModels, validateFolderDiode, showOpampBode, extraPanel, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}, onSelect = null}) {
   const t = (k, p) => i18n.t(k, p);
   const root = h('section', {class: 'eev-inspector', 'aria-label': t('inspector.title'), hidden: true});
   container.append(root);
@@ -250,7 +250,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           input.addEventListener('eev-linked', () => { r.update(); updateSub(); });
           updateSub();
           wrap.append(r.row, subRow); line.append(wrap);
-        } else if (name === 'symbolStyle') {
+        } else if (name === 'symbolStyle' || (name === 'thermal' && s.options?.length)) {   // `thermal` (Fast Sim IGBT / MOSFET): pin / label / none, as miniatures
           input.hidden = true;
           const wrap = h('div', {class: 'eev-kind'});
           // voltmeter / ammeter: "with signal output" is a symbol of its own in the grid (the stored `output` flag follows it; no separate field)
@@ -281,6 +281,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
               , 'opamp-unmarked': 'M0 5H16M0 15H16M16 1V19L45 10Z M45 10H60'
               , 'transistor-circle': 'M0 10H21M21 3V17M21 7L38 2M21 13L38 18M38 2V0M38 18V20M30 0A10 10 0 1 0 30 20A10 10 0 1 0 30 0'
               , 'transistor-no-circle': 'M0 10H21M21 3V17M21 7L38 2M21 13L38 18M38 2V0M38 18V20'
+              , pin: 'M12 3H40V17H12ZM40 10H60', label: 'M12 3H40V17H12ZM44 5H60V15H44Z', none: 'M12 3H40V17H12ZM8 19L44 1'   // thermal connection: junction with a lead, with a name tag, without
               , triangle: 'M0 10H18M18 1V19L42 10ZM42 10H60'                              // Gain (block-symbols.js styles)
               , square: 'M0 10H18M18 1H42V19H18ZM42 10H60'
               , box: 'M0 6H18M0 14H18M18 1H42V19H18ZM42 10H60M35 5H26L31 10L26 15H35'     // Sum: box with Σ
@@ -408,11 +409,17 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     for (const name of groupNames) addField(grp.vd, grp.vparams, name, true);
     if (grp) form.append(buildPlacement(comp, grp));
     for (const name of ownNames) addField(d, comp.params, name, false);
+    if (extraPanel) {   // panel of the host for the type (e.g. the equations and the energy graphs of the Fast Sim's transistors), redrawn as the fields change
+      const get = (n) => { const f = fields.get(n); return f ? rawOf(f) : undefined; };
+      const subscribe = (cb) => { for (const f of fields.values()) { f.input.addEventListener('input', cb); f.input.addEventListener('change', cb); } };
+      const panel = extraPanel(comp, {h, t, get, subscribe});
+      if (panel) form.append(panel);
+    }
     if (comp.type === 'opamp_no_power' && showOpampBode) {
       const button = h('button', {type:'button', class:'eev-btn', text:t('inspector.opampBode')});
       const hint = h('p', {class:'eev-field-hint', text:t('inspector.opampGbwHint')});
       const model = fields.get('modelLevel').input;
-      const update = () => { button.hidden = hint.hidden = model.value !== 'gbw-opamp'; };
+      const update = () => { button.hidden = hint.hidden = !['gbw-opamp', 'basic-opamp'].includes(model.value); };
       model.addEventListener('change', update); update();
       button.addEventListener('click', () => {
         const gain=validateOne('gain'),gbw=validateOne('gbw');
@@ -561,7 +568,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       f.row.hidden = !f.active;
       if ((name === 'output' && (draft.type === 'voltmeter' || draft.type === 'ammeter')) || (name === 'style' && registry.getType(draft.type).modeGroups?.some((g) => g.tee))) f.row.hidden = true;   // chosen by the symbol / waveform icon
       if (draft.type === 'diode' && ['is','n','cjo','vj','m','tt','bv','ibv'].includes(name)) {
-        if (draft.params.modelLevel === 'simple-diode') f.row.hidden = true;
+        if (['simple-diode', 'ideal-diode'].includes(draft.params.modelLevel)) f.row.hidden = true;
         f.input.disabled = draft.params.modelLevel === 'folder-diode';
       }
       if (!f.active) { f.err.textContent = ''; f.input.setAttribute('aria-invalid', 'false'); }
