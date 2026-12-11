@@ -1,10 +1,23 @@
-// Import the bounded LTspice schematic subset exported by the EEVL analog labs.
+// Import LTspice ASCII schematics (.asc, Version 4) drawn with the generic LTspice symbols: the EEVL analog lab exports,
+// textbook examples and any schematic whose parts are R, C, L, D, V, I, E, G, F, H, S, B, Q, M, J or the ideal opamp.
+// Parts that use Analog Devices' bundled library models (LTxxxx regulators, op amps, ...) are refused with a clear message:
+// those models ship with LTspice under ADI's license and are not available in EEVL.
 // This is a text adapter only: it does not execute LTspice directives or ASC code.
 import {parseSpiceNumber} from './analog.js?v=1.1.183';
 const MAX_ASC_BYTES = 512 * 1024;
 
 export class LtspiceAscError extends Error {
   constructor(message, line = 0) { super(message); this.name = 'LtspiceAscError'; this.line = line; }
+}
+
+/**
+ * Text of an .asc file from its bytes. LTspice XVII and LTspice 24 save UTF-16LE (with or without BOM); older versions
+ * save single-byte Windows-1252 text, where the micro sign is byte 0xB5. UTF-8 files are read as UTF-8.
+ */
+export function decodeAscBytes(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  if ((b[0] === 0xFF && b[1] === 0xFE) || (b.length > 1 && b[0] !== 0 && b[1] === 0)) return new TextDecoder('utf-16le').decode(b);
+  try { return new TextDecoder('utf-8', {fatal: true}).decode(b); } catch { return new TextDecoder('windows-1252').decode(b); }
 }
 
 const pointKey = (x, y) => `${x},${y}`;
@@ -14,26 +27,54 @@ const finiteCoord = (v, line) => {
   return n;
 };
 
-function pinOffsets(symbol, line) {
-  const name = symbol.toLowerCase();
-  if (name === 'res') return [[16, 16], [16, 96]];
-  if (name === 'cap') return [[16, 0], [16, 64]];
-  if (name === 'voltage') return [[0, 16], [0, 96]];
-  if (name === 'npn' || name === 'pnp') return [[64, 0], [0, 48], [64, 96]]; // C, B, E
-  if (name === 'nmos' || name === 'pmos') return [[48, 0], [0, 80], [48, 96]]; // D, G, S
-  if (name === 'njf' || name === 'pjf') return [[48, 0], [0, 64], [48, 96]]; // D, G, S
-  throw new LtspiceAscError(`ASC symbol "${symbol}" is outside the EEVL lab export subset.`, line);
+// Pin offsets of the built-in generic LTspice symbols, in the order of the SPICE card nodes, as the PIN records of the
+// symbols shipped with LTspice (lib/sym/*.asy) place them. Only these coordinates are used; no LTspice file is copied.
+const TWO_RES = [[16, 16], [16, 96]], TWO_CAP = [[16, 0], [16, 64]], TWO_SRC = [[0, 16], [0, 96]], TWO_CUR = [[0, 0], [0, 80]];
+const SYMBOLS = Object.freeze({
+  res: {kind: 'R', pins: TWO_RES}, res2: {kind: 'R', pins: TWO_CAP},
+  cap: {kind: 'C', pins: TWO_CAP}, polcap: {kind: 'C', pins: TWO_CAP},
+  ind: {kind: 'L', pins: TWO_RES}, ind2: {kind: 'L', pins: TWO_RES},
+  diode: {kind: 'D', pins: TWO_CAP}, zener: {kind: 'D', pins: TWO_CAP}, schottky: {kind: 'D', pins: TWO_CAP},
+  led: {kind: 'D', pins: TWO_CAP}, varactor: {kind: 'D', pins: TWO_CAP},
+  voltage: {kind: 'V', pins: TWO_SRC}, current: {kind: 'I', pins: TWO_CUR},
+  e: {kind: 'E', pins: [[0, 16], [0, 96], [-48, 32], [-48, 80]]}, e2: {kind: 'E', pins: [[0, 16], [0, 96], [-48, 80], [-48, 32]]},
+  g: {kind: 'G', pins: [[0, 96], [0, 16], [-48, 32], [-48, 80]]}, g2: {kind: 'G', pins: [[0, 96], [0, 16], [-48, 80], [-48, 32]]},
+  f: {kind: 'F', pins: TWO_CUR}, h: {kind: 'H', pins: TWO_SRC},
+  sw: {kind: 'S', pins: [[0, 16], [0, 96], [-48, 80], [-48, 32]]},
+  load: {kind: 'I', pins: TWO_CAP}, load2: {kind: 'I', pins: TWO_CUR},
+  bv: {kind: 'BV', pins: TWO_SRC}, bi: {kind: 'BI', pins: TWO_CUR}, bi2: {kind: 'BI', pins: [[0, 80], [0, 0]]},
+  npn: {kind: 'Q', pins: [[64, 0], [0, 48], [64, 96]]}, pnp: {kind: 'Q', pins: [[64, 0], [0, 48], [64, 96]]}, // C, B, E
+  npn2: {kind: 'Q', pins: [[64, 0], [0, 48], [64, 96]]}, npn3: {kind: 'Q', pins: [[64, 0], [0, 48], [64, 96]]}, pnp2: {kind: 'Q', pins: [[64, 0], [0, 48], [64, 96]]},
+  nmos: {kind: 'M', pins: [[48, 0], [0, 80], [48, 96]]}, pmos: {kind: 'M', pins: [[48, 0], [0, 80], [48, 96]]}, // D, G, S
+  nmos4: {kind: 'M4', pins: [[48, 0], [0, 80], [48, 96], [48, 48]]}, pmos4: {kind: 'M4', pins: [[48, 0], [0, 80], [48, 96], [48, 48]]}, // D, G, S, B
+  njf: {kind: 'J', pins: [[48, 0], [0, 64], [48, 96]]}, pjf: {kind: 'J', pins: [[48, 0], [0, 64], [48, 96]]}, // D, G, S
+  'opamps/opamp': {kind: 'OPAMP', pins: [[-32, 48], [-32, 80], [32, 64]]}, // in-, in+, out
+});
+
+/** Lower-case symbol path with `/` separators (`Opamps\\opamp` -> `opamps/opamp`). */
+const symbolKey = (symbol) => symbol.replace(/\\+/g, '/').replace(/^\/+/, '').toLowerCase();
+
+function symbolInfo(symbol, line) {
+  const key = symbolKey(symbol), info = SYMBOLS[key];
+  if (info) return info;
+  const dir = key.includes('/') ? key.slice(0, key.lastIndexOf('/')) : '';
+  if (/^(?:powerproducts|opamps|comparators|references|switches|filterproducts|adc|dac|digital|special functions|optos|misc)$/.test(dir) || /^(?:lt|ltc|ltm|ad|ada|adp|max|hmc|ssm)\d/i.test(key.split('/').pop()))
+    throw new LtspiceAscError(`ASC symbol "${symbol}" is an LTspice library part; its model ships with LTspice under Analog Devices' license and is not available in EEVL.`, line);
+  throw new LtspiceAscError(`ASC symbol "${symbol}" is not one of the generic LTspice symbols EEVL imports (R, C, L, D, V, I, E, G, F, H, S, B, Q, M, J, opamp).`, line);
 }
 
 function transformedPin(origin, offset, orientation, line) {
   let [x, y] = offset;
-  switch (orientation) {
-    case 'R0': break;
-    case 'R90': [x, y] = [-y, x]; break;
-    case 'R180': [x, y] = [-x, -y]; break;
-    case 'R270': [x, y] = [y, -x]; break;
-    default: throw new LtspiceAscError(`Unsupported ASC symbol orientation "${orientation}".`, line);
+  const m = /^([RM])(0|90|180|270)$/.exec(orientation);
+  if (!m) throw new LtspiceAscError(`Unsupported ASC symbol orientation "${orientation}".`, line);
+  // LTspice rotates clockwise on its y-down sheet, then mirrors about the symbol's vertical axis (as ltspice2svg renders it).
+  switch (m[2]) {
+    case '0': break;
+    case '90': [x, y] = [-y, x]; break;
+    case '180': [x, y] = [-x, -y]; break;
+    case '270': [x, y] = [y, -x]; break;
   }
+  if (m[1] === 'M') x = -x;
   return [origin[0] + x, origin[1] + y];
 }
 
@@ -49,10 +90,11 @@ class DisjointSet {
   union(a, b) { const x = this.find(a), y = this.find(b); if (x !== y) this.parent.set(y, x); }
 }
 
+/** Exact (integer) test of a point on a wire segment of any direction, ends included. */
 function isOnSegment(p, w) {
   const [x, y] = p;
-  return w.x1 === w.x2 ? x === w.x1 && y >= Math.min(w.y1, w.y2) && y <= Math.max(w.y1, w.y2)
-    : y === w.y1 && x >= Math.min(w.x1, w.x2) && x <= Math.max(w.x1, w.x2);
+  if ((w.x2 - w.x1) * (y - w.y1) !== (w.y2 - w.y1) * (x - w.x1)) return false;
+  return x >= Math.min(w.x1, w.x2) && x <= Math.max(w.x1, w.x2) && y >= Math.min(w.y1, w.y2) && y <= Math.max(w.y1, w.y2);
 }
 
 function spiceName(value, line, what) {
@@ -60,81 +102,128 @@ function spiceName(value, line, what) {
   return value;
 }
 const modelNumber = (value) => String(+Number(value).toPrecision(12));
+/** LTspice writes the micro sign (U+00B5) or Greek mu in values; the netlist parser reads `u`. */
+const plainMicro = (text) => text.replace(/[\u00B5\u03BC]/g, 'u');
+
+/** Split `key=value` pairs (spaces around `=` allowed) out of an attribute; returns {params: Map(lowercase key -> value), rest}. */
+function splitAssignments(text) {
+  const params = new Map(), rest = [];
+  const tokens = text.replace(/\s*=\s*/g, '=').trim().split(/\s+/).filter(Boolean);
+  for (const t of tokens) {
+    const m = /^([A-Za-z][A-Za-z0-9_]*)=(.+)$/.exec(t);
+    if (m) params.set(m[1].toLowerCase(), m[2]); else rest.push(t);
+  }
+  return {params, rest: rest.join(' ')};
+}
+const isZero = (v) => { try { return parseSpiceNumber(v) === 0; } catch { return false; } };
+
+/** Ratings LTspice keeps on parts for its BOM/derating, and temperature coefficients (no effect at the fixed 27 °C). */
+const RATING_KEYS = new Set(['tc1', 'tc2', 'v', 'irms', 'ipk', 'mfg', 'type', 'pwr', 'tol', 'ppm', 'rpeak', 'ppkg', 'idc', 'vdc', 'part']);
+/** Netlist directives the EEVL Spice editor reads directly (passed through unchanged). */
+const PASS_DIRECTIVES = new Set(['.model', '.param', '.params', '.ic', '.nodeset', '.step', '.meas', '.measure', '.global', '.subckt', '.ends', '.include', '.inc', '.lib', '.op', '.ac', '.dc']);
+/** Directives that only affect LTspice's output, waveform viewer or environment: dropped with a warning. */
+const IGNORED_DIRECTIVES = new Set(['.temp', '.options', '.option', '.opt', '.save', '.backanno', '.probe', '.plot', '.print', '.wave', '.savebias', '.loadbias', '.width', '.nodealias', '.text']);
 
 /**
- * Convert EEVL's generated LTspice `.asc` schematics to the editor's SPICE subset.
- * Returns `{netlist, warnings, stats}`. Unknown drawing commands, symbols, and
- * simulator directives are rejected so a partial conversion cannot appear valid.
+ * Convert an LTspice ASCII schematic (Version 4) built from the generic LTspice symbols to the EEVL Spice netlist.
+ * Returns `{netlist, warnings, stats}`. Library parts (Analog Devices ICs), hierarchical symbols, unknown records and
+ * directives are rejected with `LtspiceAscError`, so a partial conversion cannot appear valid.
  */
 export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice schematic'} = {}) {
   if (typeof text !== 'string' || new Blob([text]).size > MAX_ASC_BYTES) throw new LtspiceAscError('ASC file is empty or exceeds 512 KB.');
+  // UTF-16LE read as if it were 8-bit text leaves a NUL after every ASCII character: drop them.
+  if (/^\uFEFF?V\u0000e\u0000/.test(text)) text = text.replace(/\u0000/g, '');
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
-  if (!lines.some((x) => /^Version\s+4\s*$/i.test(x.trim()))) throw new LtspiceAscError('Expected LTspice ASCII schematic Version 4.');
+  if (!lines.some((x) => /^Version\s+4(?:\.\d+)?\s*$/i.test(x.trim()))) throw new LtspiceAscError('Expected LTspice ASCII schematic Version 4.');
   const wires = [], flags = [], symbols = [], directives = [], warnings = [];
   let current = null;
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i].trim();
-    if (!raw || /^Version\s+4$/i.test(raw) || /^SHEET\s+/i.test(raw) || /^WINDOW\s+/i.test(raw)) continue;
+    if (!raw || /^Version\s+4/i.test(raw) || /^(?:SHEET|WINDOW|IOPIN|DATAFLAG|BUSTAP|LINE|RECTANGLE|CIRCLE|ARC)\s+/i.test(raw)) continue;
     let m;
     if ((m = /^WIRE\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)$/i.exec(raw))) {
       const [x1, y1, x2, y2] = m.slice(1).map((v) => finiteCoord(v, i + 1));
-      if (x1 !== x2 && y1 !== y2) throw new LtspiceAscError('Only orthogonal ASC wires are supported.', i + 1);
       wires.push({x1, y1, x2, y2, line: i + 1}); continue;
     }
     if ((m = /^FLAG\s+(\S+)\s+(\S+)\s+(.+)$/i.exec(raw))) {
       const x = finiteCoord(m[1], i + 1), y = finiteCoord(m[2], i + 1), name = m[3].trim();
-      if (!/^[A-Za-z0-9_.$:-]{1,64}$/.test(name)) throw new LtspiceAscError(`Unsupported ASC flag name "${name}".`, i + 1);
+      if (!/^\S{1,64}$/.test(name)) throw new LtspiceAscError(`Unsupported ASC flag name "${name}".`, i + 1);
       flags.push({x, y, name, line: i + 1}); continue;
     }
     if ((m = /^SYMBOL\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)$/i.exec(raw))) {
-      current = {symbol: m[1], x: finiteCoord(m[2], i + 1), y: finiteCoord(m[3], i + 1), orientation: m[4].toUpperCase(), line: i + 1, attrs: {}};
-      current.pins = pinOffsets(current.symbol, current.line).map((p) => transformedPin([current.x, current.y], p, current.orientation, current.line));
+      const info = symbolInfo(m[1], i + 1);
+      current = {symbol: m[1], key: symbolKey(m[1]), kind: info.kind, x: finiteCoord(m[2], i + 1), y: finiteCoord(m[3], i + 1), orientation: m[4].toUpperCase(), line: i + 1, attrs: {}};
+      current.pins = info.pins.map((p) => transformedPin([current.x, current.y], p, current.orientation, current.line));
       symbols.push(current); continue;
     }
-    if ((m = /^SYMATTR\s+(InstName|Value)\s+(.+)$/i.exec(raw))) {
+    if ((m = /^SYMATTR\s+(\S+)(?:\s+(.*))?$/i.exec(raw))) {
       if (!current) throw new LtspiceAscError('SYMATTR without a preceding SYMBOL.', i + 1);
       const key = m[1].toLowerCase();
-      if (current.attrs[key]) throw new LtspiceAscError(`Duplicate ${m[1]} attribute.`, i + 1);
-      current.attrs[key] = m[2].trim(); continue;
+      if (current.attrs[key] !== undefined) throw new LtspiceAscError(`Duplicate ${m[1]} attribute.`, i + 1);
+      current.attrs[key] = (m[2] ?? '').trim(); continue;
     }
     if ((m = /^TEXT\s+\S+\s+\S+\s+\S+\s+\S+\s+([!;])(.*)$/i.exec(raw))) {
       if (m[1] === ';') continue; // drawing annotation, not simulator input
-      const body = m[2].trim();
       // LTspice ASC stores newline as the two characters backslash+n inside TEXT.
-      for (const part of body.split(/\\n/)) { const d = part.trim().replace(/^!/, ''); if (d) directives.push({text: d, line: i + 1}); }
+      for (const part of m[2].trim().split(/\\n/)) {
+        const d = plainMicro(part.trim().replace(/^!/, ''));
+        // A `+` line continues the card above it (`.model D1 D(Is=1n\\n+ Rs=1)`).
+        if (/^\+/.test(d) && directives.at(-1)?.line === i + 1) directives.at(-1).text += ` ${d.slice(1).trim()}`;
+        else if (d) directives.push({text: d, line: i + 1});
+      }
       continue;
     }
     if (/^(?:FLAG|WIRE|SYMBOL|SYMATTR|TEXT)\b/i.test(raw)) throw new LtspiceAscError(`Malformed ASC record: ${raw.slice(0, 80)}.`, i + 1);
-    throw new LtspiceAscError(`ASC record is outside the EEVL lab export subset: "${raw.slice(0, 80)}".`, i + 1);
+    throw new LtspiceAscError(`ASC record is not part of an LTspice schematic: "${raw.slice(0, 80)}".`, i + 1);
   }
   if (!symbols.length) throw new LtspiceAscError('The ASC schematic contains no components.');
 
+  // Connectivity as LTspice draws it: wire ends, pins and flags join a wire when they lie on it; two wires that merely
+  // cross do not connect (LTspice only joins wires at a junction, where one of them ends).
   const dsu = new DisjointSet(), points = new Map();
   const remember = (p) => { const k = pointKey(...p); dsu.add(k); points.set(k, p); return k; };
   for (const w of wires) { remember([w.x1, w.y1]); remember([w.x2, w.y2]); }
   for (const s of symbols) for (const p of s.pins) remember(p);
   for (const f of flags) remember([f.x, f.y]);
-  for (let i = 0; i < wires.length; i++) for (let j = i + 1; j < wires.length; j++) {
-    const a = wires[i], b = wires[j];
-    if (a.x1 === a.x2 && b.y1 === b.y2 && Math.min(b.x1, b.x2) <= a.x1 && a.x1 <= Math.max(b.x1, b.x2) && Math.min(a.y1, a.y2) <= b.y1 && b.y1 <= Math.max(a.y1, a.y2)) remember([a.x1, b.y1]);
-    else if (a.y1 === a.y2 && b.x1 === b.x2 && Math.min(a.x1, a.x2) <= b.x1 && b.x1 <= Math.max(a.x1, a.x2) && Math.min(b.y1, b.y2) <= a.y1 && a.y1 <= Math.max(b.y1, b.y2)) remember([b.x1, a.y1]);
-  }
   for (const w of wires) {
     const keys = [...points].filter(([, p]) => isOnSegment(p, w)).map(([k]) => k);
     for (let i = 1; i < keys.length; i++) dsu.union(keys[0], keys[i]);
   }
+  // LTspice labels may start with + or - and hold punctuation (`+Vs`, `V.out`); SPICE node names here are identifiers.
+  const nodeNames = new Map(), takenNames = new Set(flags.map((f) => f.name.toLowerCase()));
+  const netName = (label, line) => {
+    if (label === '0') return '0';
+    const key = label.toLowerCase();
+    if (nodeNames.has(key)) return nodeNames.get(key);
+    let name = label;
+    if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(label) || label.includes('__')) {
+      name = label.replace(/^\+/, 'p').replace(/^-/, 'n').replace(/[^A-Za-z0-9_]/g, '_').replace(/_{2,}/g, '_');
+      if (!/^[A-Za-z]/.test(name)) name = `n${name}`;
+      let k = 1; const base = name;
+      while (takenNames.has(name.toLowerCase())) name = `${base}_${++k}`;
+      takenNames.add(name.toLowerCase());
+      warnings.push(`Label "${label}" renamed ${name}: EEVL node names are identifiers.`);
+    }
+    spiceName(name, line, 'node name');
+    nodeNames.set(key, name); return name;
+  };
   const namedByRoot = new Map(), rootByName = new Map();
   for (const f of flags) {
-    const root = dsu.find(pointKey(f.x, f.y)), name = f.name === '0' ? '0' : spiceName(f.name, f.line, 'node name');
+    const root = dsu.find(pointKey(f.x, f.y)), name = netName(f.name, f.line);
     const prior = rootByName.get(name.toLowerCase());
     if (prior && prior !== root) dsu.union(root, prior);
     else rootByName.set(name.toLowerCase(), root);
   }
-  // Normalize after label unions, rejecting two different labels on one net.
+  // Two labels on one wire name one net in LTspice. Ground wins; otherwise the first label is kept.
   for (const f of flags) {
-    const root = dsu.find(pointKey(f.x, f.y)), name = f.name === '0' ? '0' : f.name;
+    const root = dsu.find(pointKey(f.x, f.y)), name = netName(f.name, f.line);
     const previous = namedByRoot.get(root);
-    if (previous && previous.toLowerCase() !== name.toLowerCase()) throw new LtspiceAscError(`Conflicting ASC labels "${previous}" and "${name}" share one net.`, f.line);
+    if (previous && previous.toLowerCase() !== name.toLowerCase()) {
+      const keep = name === '0' ? '0' : previous;
+      warnings.push(`Labels "${previous}" and "${name}" are on the same wire, so they name one net (${keep === '0' ? 'ground' : keep}), as in LTspice.`);
+      namedByRoot.set(root, keep);
+      continue;
+    }
     namedByRoot.set(root, name);
   }
   const rootNodes = new Map(); let nodeIndex = 1;
@@ -145,29 +234,116 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
     return rootNodes.get(root);
   };
 
+  const hasAnalysis = (re) => directives.some((d) => re.test(d.text));
+  const acOnly = hasAnalysis(/^\.ac\b/i) && !hasAnalysis(/^\.tran\b/i);
+  const definedModels = () => new Set([...directives.map((d) => /^\.model\s+(\S+)/i.exec(d.text)?.[1]), ...generatedModelCards.map((d) => /^\.model\s+(\S+)/i.exec(d)?.[1])].filter(Boolean).map((x) => x.toLowerCase()));
   const ids = new Set(), cards = [], generatedCards = [], generatedModelCards = [], jfetModels = new Map();
+  let usesOpamp = false, internal = 0;
+  const claim = (name, line) => {
+    spiceName(name, line, 'instance name');
+    if (ids.has(name.toLowerCase())) throw new LtspiceAscError(`Duplicate ASC instance name "${name}".`, line);
+    ids.add(name.toLowerCase()); return name;
+  };
+  const innerNode = (id) => `${id}_n${++internal}`;
+  /** Parasitics LTspice lets a capacitor, inductor or voltage source carry, made explicit so the solver sees them. */
+  const parasitics = (id, kind, a, b, params, line) => {
+    let from = a; const extra = [];
+    const series = (letter, value) => {
+      const mid = innerNode(id), name = claim(`${letter}${id}_ser`, line);
+      extra.push(`${name} ${from} ${mid} ${value}`); from = mid;
+    };
+    for (const [key, value] of params) {
+      if (key === 'rser' || key === 'lser') { if (!isZero(value)) series(key === 'rser' ? 'R' : 'L', value); }
+      else if (key === 'rpar' || key === 'cpar') { if (!isZero(value)) extra.push(`${claim(`${key === 'rpar' ? 'R' : 'C'}${id}_par`, line)} ${a} ${b} ${value}`); }
+      else if (key === 'ic' && (kind === 'C' || kind === 'L')) continue;
+      else if (RATING_KEYS.has(key)) warnings.push(`${id}: LTspice rating ${key}=${value} is documentation only and was ignored.`);
+      else throw new LtspiceAscError(`${id}: LTspice parameter "${key}" is not supported by the EEVL import.`, line);
+    }
+    return {from, extra};
+  };
+
   for (const s of symbols) {
-    const {instname: originalId, value = ''} = s.attrs;
+    const originalId = s.attrs.instname;
     if (!originalId) throw new LtspiceAscError(`Symbol "${s.symbol}" has no InstName.`, s.line);
     spiceName(originalId, s.line, 'instance name');
-    const sym = s.symbol.toLowerCase(), id = sym === 'njf' || sym === 'pjf' ? `M${originalId.slice(1)}` : originalId;
-    if (ids.has(id.toLowerCase())) throw new LtspiceAscError(`Duplicate ASC instance name "${id}".`, s.line);
-    ids.add(id.toLowerCase());
+    // `SYMATTR Value ""` is LTspice's empty value; the model name may then come from SpiceModel (e.g. a sw symbol).
+    const attr = (k) => (s.attrs[k] ?? '').replace(/^""$/, '').trim();
+    const value = plainMicro([attr('value') || attr('spicemodel'), attr('value2')].filter(Boolean).join(' ').trim());
+    const spiceLine = plainMicro([s.attrs.spiceline, s.attrs.spiceline2].filter(Boolean).join(' ').trim());
     const n = s.pins.map(nodeAt);
-    if (sym === 'res' || sym === 'cap') {
-      if (!value) throw new LtspiceAscError(`${id} has no Value attribute.`, s.line);
-      cards.push(`${id} ${n[0]} ${n[1]} ${value}`);
-    } else if (sym === 'voltage') {
-      if (!value) throw new LtspiceAscError(`${id} has no Value attribute.`, s.line);
-      const waveform = value.replace(/^SINE\s*\(/i, 'SIN(');
-      cards.push(`${id} ${n[0]} ${n[1]} ${waveform}`);
-    } else if (sym === 'npn' || sym === 'pnp') {
-      if (!value) throw new LtspiceAscError(`${id} has no model name.`, s.line);
-      cards.push(`${id} ${n[0]} ${n[1]} ${n[2]} ${value}`);
+    const letter = {R: 'R', C: 'C', L: 'L', D: 'D', V: 'V', I: 'I', E: 'E', G: 'G', F: 'F', H: 'H', S: 'S', BV: 'E', BI: 'G', Q: 'Q', M: 'M', M4: 'M', J: 'M', OPAMP: 'E'}[s.kind];
+    // LTspice prefixes the symbol's letter when the instance name does not start with it (`U1` of an opamp is `XU1`).
+    const id = s.kind === 'J' ? `M${originalId.slice(1)}` : originalId[0].toUpperCase() === letter ? originalId : `${letter}${originalId}`;
+    if (id !== originalId && s.kind !== 'J') warnings.push(`${originalId} renamed ${id}: the EEVL card for this element starts with ${letter}.`);
+    if (s.kind === 'J') {
+      if (ids.has(id.toLowerCase())) throw new LtspiceAscError(`Duplicate ASC instance name "${id}".`, s.line);
+      ids.add(id.toLowerCase());
+    } else claim(id, s.line);
+    const needValue = () => { if (!value) throw new LtspiceAscError(`${id} has no Value attribute.`, s.line); };
+
+    if ((s.kind === 'R' || s.kind === 'C' || s.kind === 'L') && n[0] === n[1]) {
+      // Both ends on one net: LTspice simulates it, but it carries no current; the EEVL parser refuses such an element.
+      warnings.push(`${id} has both terminals on net ${n[0]} (short-circuited by the drawing) and was left out.`);
+      continue;
+    }
+    if (s.kind === 'R' || s.kind === 'C' || s.kind === 'L') {
+      needValue();
+      const {params, rest} = splitAssignments(`${value} ${spiceLine}`);
+      if (!rest) throw new LtspiceAscError(`${id} has no value.`, s.line);
+      const {from, extra} = parasitics(id, s.kind, n[0], n[1], params, s.line);
+      const ic = params.get('ic');
+      cards.push(`${id} ${from} ${n[1]} ${rest}${ic !== undefined ? ` IC=${ic}` : ''}`, ...extra);
+    } else if (s.kind === 'D') {
+      const model = value || 'D';
+      if (!value && !definedModels().has('d')) { generatedModelCards.push('.model D D'); warnings.push(`${id} has no model; the SPICE default diode (.model D D) was used, as LTspice does.`); }
+      cards.push(`${id} ${n[0]} ${n[1]} ${model}${spiceLine ? ` ${spiceLine}` : ''}`);
+    } else if (s.kind === 'V' || s.kind === 'I') {
+      needValue();
+      const {params, rest} = splitAssignments(spiceLine);
+      if (rest) throw new LtspiceAscError(`${id}: unsupported source option "${rest}".`, s.line);
+      let wave = value.replace(/\bSINE\s*\(/i, 'SIN(').replace(/^DC\s+/i, '');
+      const ac = /\bAC\s+\S+(?:\s+\S+)?\s*$/i.exec(wave), transient = /\b(?:PULSE|SIN|EXP|PWL|SFFM)\s*\(/i.test(wave);
+      if (ac && transient) {
+        // The editor's source has one mode: keep the part the schematic's analysis uses.
+        if (acOnly) { wave = ac[0].trim(); warnings.push(`${id}: transient waveform dropped; the .ac analysis uses its AC part.`); }
+        else { wave = wave.slice(0, ac.index).trim(); warnings.push(`${id}: AC part dropped; EEVL sources hold one mode and the schematic runs a transient.`); }
+      }
+      if (s.kind === 'I' && params.size) throw new LtspiceAscError(`${id}: current-source options (${[...params.keys()].join(', ')}) are not supported.`, s.line);
+      // Series parasitics (Rser) go between n+ and an inner node; the source then sits between the inner node and n-.
+      const {from, extra} = s.kind === 'V' ? parasitics(id, 'V', n[0], n[1], params, s.line) : {from: n[0], extra: []};
+      cards.push(`${id} ${from} ${n[1]} ${wave}`, ...extra);
+    } else if (s.kind === 'E' || s.kind === 'G') {
+      needValue();
+      const lap = /^laplace\s*=\s*(.+)$/i.exec(value);
+      if (lap) {
+        if (s.kind === 'G') throw new LtspiceAscError(`${id}: a Laplace transconductance (G ... Laplace=) is not supported; use an E source.`, s.line);
+        const control = n[3] === '0' ? `v(${n[2]})` : `v(${n[2]},${n[3]})`;
+        cards.push(`${id} ${n[0]} ${n[1]} LAPLACE {${control}} = {${lap[1].trim()}}`);
+      } else cards.push(`${id} ${n[0]} ${n[1]} ${n[2]} ${n[3]} ${value}`);
+    } else if (s.kind === 'F' || s.kind === 'H') {
+      needValue(); cards.push(`${id} ${n[0]} ${n[1]} ${value}`);
+    } else if (s.kind === 'S') {
+      needValue(); cards.push(`${id} ${n[0]} ${n[1]} ${n[2]} ${n[3]} ${value}`);
+    } else if (s.kind === 'BV' || s.kind === 'BI') {
+      const m = /^([VI])\s*=\s*(.+)$/i.exec(value);
+      if (!m || m[1].toUpperCase() !== (s.kind === 'BV' ? 'V' : 'I')) throw new LtspiceAscError(`${id}: expected ${s.kind === 'BV' ? 'V' : 'I'}=<expression> on the behavioral source.`, s.line);
+      cards.push(`${id} ${n[0]} ${n[1]} VALUE={${m[2].trim()}}`);
+    } else if (s.kind === 'Q') {
+      needValue(); cards.push(`${id} ${n[0]} ${n[1]} ${n[2]} ${value}${spiceLine ? ` ${spiceLine}` : ''}`);
+    } else if (s.kind === 'M' || s.kind === 'M4') {
+      needValue();
+      const bulk = s.kind === 'M4' ? n[3] : n[2];
+      cards.push(`${id} ${n[0]} ${n[1]} ${n[2]} ${bulk} ${value}${spiceLine ? ` ${spiceLine}` : ''}`);
+    } else if (s.kind === 'OPAMP') {
+      // LTspice's ideal `opamp` symbol: one-pole amplifier with open-loop gain Aol and gain-bandwidth GBW (its defaults
+      // Aol=100K, GBW=10Meg). EEVL's op amp card `E out 0 in+ in- Aol GBW=..` has the same single pole, without rails.
+      const {params} = splitAssignments(`${spiceLine} ${value.replace(/^opamp\b/i, '')}`);
+      const aol = params.get('aol') ?? '100K', gbw = params.get('gbw') ?? '10Meg';
+      for (const key of params.keys()) if (key !== 'aol' && key !== 'gbw') throw new LtspiceAscError(`${id}: opamp parameter "${key}" is not supported.`, s.line);
+      cards.push(`${id} ${n[2]} 0 ${n[1]} ${n[0]} ${aol} GBW=${gbw}`);
+      usesOpamp = true;
     } else {
       if (!value) throw new LtspiceAscError(`${id} has no model name.`, s.line);
-      if (sym === 'nmos' || sym === 'pmos') cards.push(`${id} ${n[0]} ${n[1]} ${n[2]} ${n[2]} ${value}`);
-      else {
         const model = spiceName(value, s.line, 'JFET model name');
         let config = jfetModels.get(model.toLowerCase());
         if (!config) {
@@ -225,41 +401,82 @@ export function convertLtspiceAscToNetlist(text, {title = 'Imported LTspice sche
           const channel = terminal === 'GS' ? n[2] : n[0];
           generatedCards.push(`${diodeId} ${reverse ? channel : n[1]} ${reverse ? n[1] : channel} ${modelId}`);
         }
-      }
     }
   }
 
-  const modelLines = [], analysis = [];
+  const modelLines = [], analysis = [], passed = [];
   for (const d of directives) {
     const line = d.text.trim();
-    if (/^\.model\s+/i.test(line)) { modelLines.push(line); continue; }
-    if (/^\.tran\s+/i.test(line)) {
-      const args = line.replace(/^\.tran\s+/i, '').trim().split(/\s+/);
-      if (args.length < 2 || args.length > 4) throw new LtspiceAscError('ASC .tran must use the lab four-argument form.', d.line);
-      const [step, stop, start = '0', maxstep] = args;
-      if (step === '0') {
-        const hasMaxStep = maxstep && maxstep !== '0';
+    const head = line.split(/\s+/)[0].toLowerCase();
+    if (head === '.model') {
+      // LTspice reads a negative Vh in a SW model as a smooth (log-interpolated) transition over Vt ± |Vh|, without
+      // hysteresis. The EEVL switch is memoryless and already reads VH as that half-width, so |Vh| is passed on.
+      const sw = /^\.model\s+(\S+)\s+sw\b/i.exec(line);
+      if (sw && /\bvh\s*=\s*-/i.test(line)) {
+        modelLines.push(line.replace(/\b(vh\s*=\s*)-/i, '$1'));
+        warnings.push(`Switch model ${sw[1]}: negative Vh (smooth transition) became VH=|Vh|; EEVL uses a tanh transition of that half-width, not LTspice's exact curve.`);
+        continue;
+      }
+      modelLines.push(line); continue;
+    }
+    if (head === '.tran') {
+      const args = line.replace(/^\.tran\s*/i, '').trim().split(/\s+/).filter(Boolean);
+      const flagsUsed = args.filter((a) => /^[a-z]+$/i.test(a)).map((a) => a.toLowerCase()), nums = args.filter((a) => !/^[a-z]+$/i.test(a));
+      for (const f of flagsUsed) if (!['uic', 'startup', 'steady', 'nodiscard'].includes(f)) throw new LtspiceAscError(`Unsupported .tran option "${f}".`, d.line);
+      const dropped = flagsUsed.filter((f) => f !== 'uic');
+      if (dropped.length) warnings.push(`LTspice .tran option(s) ${dropped.join(', ')} ignored.`);
+      const uic = flagsUsed.includes('uic') ? ' uic' : '';
+      if (nums.length < 1 || nums.length > 4) throw new LtspiceAscError('Expected .tran [Tstep] Tstop [Tstart [Tmaxstep]].', d.line);
+      if (nums.length === 1) nums.unshift('0');
+      const [step, stop, start = '0', maxstep] = nums;
+      if (isZero(step)) {
+        const hasMaxStep = maxstep && !isZero(maxstep);
         let defaultStep;
         try { defaultStep = parseSpiceNumber(stop) / 1000; }
         catch { throw new LtspiceAscError('Invalid stop time in LTspice .tran card.', d.line); }
-        const tstep = hasMaxStep ? maxstep : String(defaultStep);
-        analysis.push(`.tran ${tstep} ${stop} ${start}`);
+        const tstep = hasMaxStep ? maxstep : modelNumber(defaultStep);
+        analysis.push(`.tran ${tstep} ${stop} ${start}${uic}`);
         if (!hasMaxStep) warnings.push('LTspice .tran used automatic maximum step; EEVL uses stop/1000 as the output step.');
-      } else analysis.push(`.tran ${step} ${stop} ${start}${maxstep ? ` ${maxstep}` : ''}`);
+      } else analysis.push(`.tran ${step} ${stop} ${start}${maxstep ? ` ${maxstep}` : ''}${uic}`);
       continue;
     }
-    if (/^\.(?:temp|options)\b/i.test(line)) { warnings.push(`Ignored LTspice environment directive: ${line.split(/\s+/)[0]}.`); continue; }
-    throw new LtspiceAscError(`Unsupported LTspice directive "${line.split(/\s+/)[0]}".`, d.line);
+    if ((head === '.lib' || head === '.inc' || head === '.include')) {
+      const file = line.split(/\s+/)[1]?.replace(/^["']|["']$/g, '') ?? '', base = file.replace(/\\/g, '/').split('/').pop().toLowerCase();
+      if (base === 'opamp.sub' && usesOpamp) continue; // the ideal opamp is built in (above)
+      if (/^(?:ltc|lt|adi|standard|ltm)[\w-]*\.(?:lib|sub|mod)$/.test(base) || /^standard\./.test(base))
+        throw new LtspiceAscError(`${head} ${file}: this LTspice library ships with LTspice under Analog Devices' license and is not available in EEVL.`, d.line);
+      warnings.push(`${head} ${file}: the file must be in the EEVL Spice folder for the import to find it.`);
+      passed.push(line); continue;
+    }
+    if (head === '.end') continue;
+    if ((head === '.param' || head === '.params') && !line.includes('=')) {
+      const w = line.split(/\s+/);
+      if (w.length !== 3) throw new LtspiceAscError(`Expected .param name=value: "${line}".`, d.line);
+      passed.push(`.param ${w[1]}=${w[2]}`); continue; // LTspice also reads `.param name value`
+    }
+    if (PASS_DIRECTIVES.has(head)) { (/^\.(?:op|ac|dc)$/.test(head) ? analysis : passed).push(line); continue; }
+    if (IGNORED_DIRECTIVES.has(head)) { warnings.push(`Ignored LTspice directive ${head}: it does not change the EEVL simulation.`); continue; }
+    if (head.startsWith('.')) throw new LtspiceAscError(`Unsupported LTspice directive "${line.split(/\s+/)[0]}".`, d.line);
+    if (head.startsWith('*')) continue;
+    passed.push(line); // a SPICE card typed on the sheet, e.g. `K1 L1 L2 1` coupling two inductors
   }
+  if (usesOpamp) warnings.push('LTspice opamp symbols became EEVL one-pole op amps (Aol, GBW); the output has no supply rails or slew-rate limit.');
   modelLines.push(...generatedModelCards);
   cards.push(...generatedCards);
-  if (!analysis.some((line) => /^\.tran\b/i.test(line))) throw new LtspiceAscError('No supported .tran analysis directive was found.');
+  if (!analysis.length) warnings.push('The schematic has no .tran, .ac, .dc or .op directive; choose the analysis in the EEVL Spice panel.');
+  const known = definedModels();
+  const needsLibrary = passed.some((l) => /^\.(?:lib|inc|include)\b/i.test(l));
+  if (!needsLibrary) for (const s of symbols) {
+    const model = ((s.attrs.value ?? '').replace(/^""$/, '').trim() || (s.attrs.spicemodel ?? '').trim()).split(/\s+/)[0];
+    if (['D', 'Q', 'M', 'M4', 'S'].includes(s.kind) && model && !known.has(model.toLowerCase()))
+      throw new LtspiceAscError(`Model "${model}" of ${s.attrs.instname} is not defined in the schematic. LTspice takes it from its bundled libraries (standard.dio/bjt/mos), which EEVL does not ship; add the .model line to the schematic.`, s.line);
+  }
   const uniqueModels = new Set();
   for (const line of modelLines) {
     const name = /^\.model\s+(\S+)/i.exec(line)?.[1]?.toLowerCase();
     if (name && uniqueModels.has(name)) throw new LtspiceAscError(`Duplicate model "${name}" in ASC.`);
     if (name) uniqueModels.add(name);
   }
-  const netlist = [String(title).replace(/[\r\n]+/g, ' ').trim() || 'Imported LTspice schematic', ...cards, ...modelLines, ...analysis, '.end', ''].join('\n');
+  const netlist = [String(title).replace(/[\r\n]+/g, ' ').trim() || 'Imported LTspice schematic', ...cards, ...passed, ...modelLines, ...analysis, '.end', ''].join('\n');
   return {netlist, warnings: [...new Set(warnings)], stats: {components: cards.length, wires: wires.length, labels: flags.length}};
 }

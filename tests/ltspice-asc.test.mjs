@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {convertLtspiceAscToNetlist, LtspiceAscError} from '../assets/js/editor/domains/ltspice-asc.js';
+import {convertLtspiceAscToNetlist, decodeAscBytes, LtspiceAscError} from '../assets/js/editor/domains/ltspice-asc.js';
 import {parseNetlistText} from '../assets/js/editor/domains/analog-sync.js';
 import {runCircuitAnalysis} from '../assets/js/circuits/analysis-core.js';
 import {DIODE_DEFAULTS} from '../assets/js/circuits/diode-model.js';
@@ -175,7 +175,7 @@ test('rejects JFET channel and impact-ionization parameters outside the implemen
   assert.throws(() => convertLtspiceAscToNetlist(base.replace('%PARAM%', 'Beta=1m Unexpected')), /Invalid LTspice JFET model parameter/);
 });
 
-test('rejects unsupported symbols, directives, and labels that would short distinct named nets', () => {
+test('rejects unsupported symbols and directives; two labels on one wire name one net, as in LTspice', () => {
   assert.throws(() => convertLtspiceAscToNetlist('Version 4\nSHEET 1 10 10\nSYMBOL diode 0 0 R0'), LtspiceAscError);
   assert.throws(() => convertLtspiceAscToNetlist('Version 4\nSHEET 1 10 10\nSYMBOL res 0 0 R0\nSYMATTR InstName R1\nSYMATTR Value 1k\nTEXT 0 0 Left 2 !.control\n'), /Unsupported LTspice directive/);
   const short = `Version 4
@@ -188,7 +188,8 @@ SYMATTR InstName V1
 SYMATTR Value 1
 TEXT 0 200 Left 2 !.tran 1u 1m
 `;
-  assert.throws(() => convertLtspiceAscToNetlist(short), /Conflicting ASC labels/);
+  const merged = convertLtspiceAscToNetlist(short);
+  assert.ok(merged.warnings.some((w) => /Labels "in" and "out" are on the same wire/.test(w)));
 });
 
 test('applies LTspice R90 pin coordinates before assigning node labels', () => {
@@ -204,4 +205,257 @@ TEXT 0 180 Left 2 !.tran 0 1m 0 10u
   const converted = convertLtspiceAscToNetlist(rotated);
   assert.match(converted.netlist, /^Rrot input 0 2k$/m);
   assert.ok(parseNetlistText(converted.netlist).ok);
+});
+
+// ---------- generic LTspice symbols (textbook schematics, not only the lab exports) ----------
+const op = (netlist) => {
+  const run = runCircuitAnalysis({kind: 'op', netlist: netlist.replace(/^\.(?:tran|ac|dc)\b[^\n]*\n/gim, '').replace('.end', '.op\n.end')});
+  assert.ok(run.result, run.error?.message ?? 'operating point did not return a result');
+  return run.result.nodeVoltages;
+};
+
+test('LTspice opamp symbol (Windows path, opamp.sub) becomes the one-pole EEVL op amp of an inverting amplifier', () => {
+  // Opamp at (200,100): in- (168,148), in+ (168,180), out (232,164). Nets named by labels on the pins.
+  const asc = `Version 4
+SHEET 1 880 680
+FLAG 168 148 inv
+FLAG 168 180 0
+FLAG 232 164 out
+FLAG 0 16 vin
+FLAG 0 96 0
+FLAG 316 16 vin
+FLAG 316 96 inv
+FLAG 416 16 inv
+FLAG 416 96 out
+SYMBOL Opamps\\\\opamp 200 100 R0
+SYMATTR InstName U1
+SYMATTR SpiceLine Aol=1Meg
+SYMBOL voltage 0 0 R0
+SYMATTR InstName V1
+SYMATTR Value 0.1
+SYMBOL res 300 0 R0
+SYMATTR InstName Rin
+SYMATTR Value 1k
+SYMBOL res 400 0 R0
+SYMATTR InstName Rf
+SYMATTR Value 10k
+TEXT 0 300 Left 2 !.lib opamp.sub
+TEXT 0 330 Left 2 !.op
+`;
+  const converted = convertLtspiceAscToNetlist(asc);
+  assert.match(converted.netlist, /^EU1 out 0 0 inv 1Meg GBW=10Meg$/m);
+  assert.doesNotMatch(converted.netlist, /opamp\.sub/i);
+  assert.ok(converted.warnings.some((w) => /one-pole op amps/.test(w)));
+  const parsed = parseNetlistText(converted.netlist);
+  assert.ok(parsed.ok, JSON.stringify(parsed.diagnostics));
+  const v = op(converted.netlist), A = 1e6, ideal = -10 * 0.1;
+  const expected = ideal / (1 + 11 / A); // closed-loop gain -Rf/Rin with finite Aol
+  assert.ok(Math.abs(v.out - expected) < 1e-9, `v(out) = ${v.out}, expected ${expected}`);
+});
+
+test('maps generic two-terminal parts, parasitics, diagonal wires and ignored LTspice records', () => {
+  // V1 (M0) at (0,0): + (0,16), - (0,96); a diagonal wire takes + to label a. L1 at (288,-16): (304,0)-(304,80). C1 at (400,0).
+  const asc = `Version 4
+SHEET 1 880 680
+WIRE 0 16 96 112
+FLAG 96 112 a
+FLAG 0 96 0
+FLAG 304 0 a
+FLAG 304 80 b
+FLAG 416 0 b
+FLAG 416 64 0
+IOPIN 416 0 Out
+SYMBOL voltage 0 0 M0
+SYMATTR InstName V1
+SYMATTR Value PULSE(0 1 0 1n 1n 5u 10u)
+SYMATTR Value2 AC 1
+SYMATTR SpiceLine Rser=50
+SYMBOL ind 288 -16 R0
+SYMATTR InstName L1
+SYMATTR Value 10µ
+SYMATTR SpiceLine Ipk=1 Rser=0.1
+SYMBOL cap 400 0 R0
+SYMATTR InstName C1
+SYMATTR Value 1n
+LINE Normal 0 0 10 10
+TEXT 0 300 Left 2 !.tran 20u startup
+TEXT 0 330 Left 2 ;a note
+TEXT 0 360 Left 2 !.param Rl=1k\\n.save V(b)
+`;
+  const converted = convertLtspiceAscToNetlist(asc);
+  assert.match(converted.netlist, /^RV1_ser a V1_n\d+ 50$/m);
+  assert.match(converted.netlist, /^V1 V1_n\d+ 0 PULSE\(0 1 0 1n 1n 5u 10u\)$/m);
+  assert.match(converted.netlist, /^RL1_ser a L1_n\d+ 0\.1$/m);
+  assert.match(converted.netlist, /^L1 L1_n\d+ b 10u$/m);
+  assert.match(converted.netlist, /^C1 b 0 1n$/m);
+  assert.match(converted.netlist, /^\.tran 2e-8 20u 0$/m);
+  assert.match(converted.netlist, /^\.param Rl=1k$/m);
+  for (const re of [/AC part dropped/, /startup/, /\.save/, /ipk=1/]) assert.ok(converted.warnings.some((w) => re.test(w)), String(re));
+  const parsed = parseNetlistText(converted.netlist);
+  assert.ok(parsed.ok, JSON.stringify(parsed.diagnostics));
+});
+
+test('mirrored symbols swap x after the rotation (M90 of a resistor runs left to right)', () => {
+  // res pins (16,16),(16,96); R90 -> (-16,16),(-96,16); M90 -> (16,16),(96,16). current pins (0,0),(0,80).
+  const asc = `Version 4
+SHEET 1 200 200
+FLAG 116 116 x
+FLAG 196 116 0
+FLAG 116 36 0
+SYMBOL res 100 100 M90
+SYMATTR InstName R1
+SYMATTR Value 1k
+SYMBOL current 116 36 R0
+SYMATTR InstName I1
+SYMATTR Value 1m
+TEXT 0 300 Left 2 !.op
+`;
+  const converted = convertLtspiceAscToNetlist(asc);
+  assert.match(converted.netlist, /^R1 x 0 1k$/m);
+  assert.match(converted.netlist, /^I1 0 x 1m$/m);
+  assert.ok(Math.abs(op(converted.netlist).x - 1) < 1e-9, 'SPICE current source pushes 1 mA into x through 1 kΩ');
+});
+
+test('crossing wires do not connect, a wire end on another wire does', () => {
+  const asc = `Version 4
+SHEET 1 400 400
+WIRE -100 0 100 0
+WIRE 0 -100 0 100
+WIRE 0 100 0 200
+FLAG -100 0 h
+FLAG 100 0 h
+FLAG 0 -100 v
+FLAG 0 200 v
+SYMBOL res -116 -16 R0
+SYMATTR InstName R1
+SYMATTR Value 1k
+SYMBOL res 84 -96 R0
+SYMATTR InstName R2
+SYMATTR Value 1k
+TEXT 0 300 Left 2 !.op
+`;
+  // The vertical wire crosses the horizontal one at (0,0) without a junction, so h and v stay apart.
+  const converted = convertLtspiceAscToNetlist(asc);
+  assert.match(converted.netlist, /^R1 h N\d+ 1k$/m);
+  // (0,100) is the end of one vertical wire and the start of the next: they are one net.
+  const joined = convertLtspiceAscToNetlist(asc.replace('FLAG 0 200 v', 'FLAG 0 200 w'));
+  assert.ok(joined.warnings.some((w) => /Labels "v" and "w" are on the same wire/.test(w)));
+  assert.ok(!joined.warnings.some((w) => /"h"/.test(w)), 'the crossing must not join h with v');
+});
+
+test('controlled sources, Laplace, switch, behavioral source, diode default model and 4-terminal MOSFET', () => {
+  const asc = `Version 4
+SHEET 1 880 680
+FLAG 0 16 o1
+FLAG 0 96 0
+FLAG -48 32 in
+FLAG -48 80 0
+FLAG 200 16 o2
+FLAG 200 96 0
+FLAG 152 32 in
+FLAG 152 80 0
+FLAG 400 16 o3
+FLAG 400 96 0
+FLAG 352 80 in
+FLAG 352 32 0
+FLAG 600 16 in
+FLAG 600 96 0
+FLAG 816 0 o3
+FLAG 816 64 0
+FLAG 1048 0 o4
+FLAG 1000 80 in
+FLAG 1048 96 0
+FLAG 1048 48 0
+SYMBOL e 0 0 R0
+SYMATTR InstName E1
+SYMATTR Value Laplace=1/(1+s/1000)
+SYMBOL e 200 0 R0
+SYMATTR InstName E2
+SYMATTR Value 2
+SYMBOL sw 400 0 R0
+SYMATTR InstName S1
+SYMATTR Value MYSW
+SYMBOL bv 600 0 R0
+SYMATTR InstName B1
+SYMATTR Value V=1.5
+SYMBOL diode 800 0 R0
+SYMATTR InstName D1
+SYMBOL nmos4 1000 0 R0
+SYMATTR InstName M1
+SYMATTR Value NM
+TEXT 0 300 Left 2 !.model MYSW SW(Ron=1 Roff=1Meg Vt=0.5)
+TEXT 0 330 Left 2 !.model NM NMOS(Vto=1 Kp=1m)
+TEXT 0 360 Left 2 !Rload o2 0 1k\\nRs o3 o1 1k\\nRd o4 o2 1k
+TEXT 0 390 Left 2 !.op
+`;
+  const converted = convertLtspiceAscToNetlist(asc);
+  assert.match(converted.netlist, /^E1 o1 0 LAPLACE \{v\(in\)\} = \{1\/\(1\+s\/1000\)\}$/m);
+  assert.match(converted.netlist, /^E2 o2 0 in 0 2$/m);
+  assert.match(converted.netlist, /^S1 o3 0 in 0 MYSW$/m);
+  assert.match(converted.netlist, /^EB1 in 0 VALUE=\{1\.5\}$/m);
+  assert.match(converted.netlist, /^D1 o3 0 D$/m);
+  assert.match(converted.netlist, /^\.model D D$/m);
+  assert.match(converted.netlist, /^M1 o4 in 0 0 NM$/m);
+  assert.match(converted.netlist, /^Rload o2 0 1k$/m);
+  const parsed = parseNetlistText(converted.netlist);
+  assert.ok(parsed.ok, JSON.stringify(parsed.diagnostics));
+  const v = op(converted.netlist);
+  assert.ok(Math.abs(v.in - 1.5) < 1e-9);
+  assert.ok(Math.abs(v.o2 - 3) < 1e-6, `E2 doubles the input: ${v.o2}`);
+  assert.ok(Math.abs(v.o1 - 1.5) < 1e-6, `Laplace DC gain 1: ${v.o1}`);
+});
+
+test('refuses Analog Devices library parts and bundled library models with an explicit reason', () => {
+  const part = 'Version 4\nSHEET 1 10 10\nSYMBOL PowerProducts\\\\LT3800 0 0 R0\nSYMATTR InstName U1\n';
+  assert.throws(() => convertLtspiceAscToNetlist(part), /LTspice library part.*Analog Devices/);
+  assert.throws(() => convertLtspiceAscToNetlist('Version 4\nSHEET 1 10 10\nSYMBOL LTC6268 0 0 R0\n'), /LTspice library part/);
+  const lib = 'Version 4\nSHEET 1 10 10\nSYMBOL res 0 0 R0\nSYMATTR InstName R1\nSYMATTR Value 1k\nTEXT 0 0 Left 2 !.lib LTC.lib\n';
+  assert.throws(() => convertLtspiceAscToNetlist(lib), /ships with LTspice/);
+  const bundled = 'Version 4\nSHEET 1 10 10\nSYMBOL diode 0 0 R0\nSYMATTR InstName D1\nSYMATTR Value 1N4148\nTEXT 0 0 Left 2 !.tran 1m\n';
+  assert.throws(() => convertLtspiceAscToNetlist(bundled), /1N4148.*bundled libraries/);
+  assert.throws(() => convertLtspiceAscToNetlist('Version 4\nSHEET 1 10 10\nSYMBOL mypart 0 0 R0\n'), /not one of the generic LTspice symbols/);
+});
+
+test('reads LTspice UTF-16LE and Windows-1252 files, labels with punctuation and .param without "="', () => {
+  const asc = 'Version 4\nSHEET 1 100 100\nFLAG 0 16 +Vs\nFLAG 0 96 0\nFLAG 16 16 +Vs\nFLAG 16 96 0\nSYMBOL voltage 0 0 R0\nSYMATTR InstName V1\nSYMATTR Value {Vcc}\nSYMBOL res 0 0 R0\nSYMATTR InstName R1\nSYMATTR Value 4.7µ\nSYMATTR SpiceLine tc1=0.001\nTEXT 0 200 Left 2 !.param Vcc 5\nTEXT 0 230 Left 2 !.op\n';
+  const utf16 = Buffer.concat([Buffer.from([0xFF, 0xFE]), Buffer.from(asc, 'utf16le')]);
+  const cp1252 = Buffer.from(asc, 'latin1');
+  for (const bytes of [utf16, Buffer.from(asc, 'utf16le'), cp1252, Buffer.from(asc, 'utf8')]) assert.equal(decodeAscBytes(bytes), asc);
+  // A UTF-16 file read as 8-bit text (for example by a folder reader) still converts.
+  const converted = convertLtspiceAscToNetlist(Buffer.from(asc, 'utf16le').toString('latin1'));
+  assert.match(converted.netlist, /^V1 pVs 0 \{Vcc\}$/m);
+  assert.match(converted.netlist, /^R1 pVs 0 4\.7u$/m);
+  assert.match(converted.netlist, /^\.param Vcc=5$/m);
+  assert.ok(converted.warnings.some((w) => /"\+Vs" renamed pVs/.test(w)));
+  assert.ok(converted.warnings.some((w) => /tc1/.test(w)));
+  assert.ok(Math.abs(op(converted.netlist).pvs - 5) < 1e-12);
+});
+
+test('opens a user LTspice 4.1 file in Windows-1252: CWG 1.2/50 us surge generator with CDN', async () => {
+  const {readFile} = await import('node:fs/promises');
+  const bytes = await readFile(new URL('./fixtures/ltspice/GeradotImpulso.asc', import.meta.url));
+  assert.equal(bytes.includes(0xB5), true, 'the fixture keeps LTspice\'s single-byte micro sign');
+  const converted = convertLtspiceAscToNetlist(decodeAscBytes(bytes));
+  // sw at M90 with SYMATTR Value "" and SpiceModel SWITCH; the control is V2 (PWL step at Ts).
+  assert.match(converted.netlist, /^S1 N001 N003 0 N005 SWITCH$/m);
+  assert.match(converted.netlist, /^C1 N001 0 6\.038u$/m);
+  assert.match(converted.netlist, /^RL1_ser N004 L1_n\d+ 1m$/m);
+  assert.match(converted.netlist, /^\.model SWITCH SW\(Ron=1m Roff=1Meg Vt=2\.5 Vh=0\.5\)$/m);
+  assert.doesNotMatch(converted.netlist, /^(?:C4|L3) /m, 'C4 and L3 are shorted by the drawing');
+  for (const re of [/negative Vh/, /C4 has both terminals/, /L3 has both terminals/, /"0" and "Out_M"/]) assert.ok(converted.warnings.some((w) => re.test(w)), String(re));
+  const parsed = parseNetlistText(converted.netlist, {keepNodeNames: true});
+  assert.ok(parsed.ok, JSON.stringify(parsed.diagnostics));
+  // Fire the surge at 10 us instead of 37.5 ms so the check stays short; the impulse network does not depend on the mains.
+  const netlist = converted.netlist.replace(/^\.param Ts = 37\.5ms$/m, '.param Ts=10u').replace(/^\.tran.*$/m, '.tran 0.05u 110u');
+  const run = runCircuitAnalysis({kind: 'tran', netlist});
+  assert.ok(run.result, run.error?.message);
+  const t = [...run.result.time], v = [...run.result.nodeVoltages.out_p];
+  const k = v.indexOf(Math.max(...v)), peak = v[k];
+  assert.ok(peak > 950 && peak < 1010, `peak ${peak} V for Vsurge = 1000 V`);
+  const at = (f) => t[v.findIndex((x) => x >= f * peak)];
+  const front = 1.67 * (at(0.9) - at(0.3)), origin = at(0.3) - 0.5 * (at(0.9) - at(0.3));
+  let h = k; while (v[h] > 0.5 * peak) h++;
+  // IEC 61000-4-5 open-circuit voltage: front 1.2 us ± 30 %, time to half value 50 us ± 20 %.
+  assert.ok(front > 0.84e-6 && front < 1.56e-6, `front time ${front}`);
+  assert.ok(t[h] - origin > 40e-6 && t[h] - origin < 60e-6, `time to half value ${t[h] - origin}`);
 });

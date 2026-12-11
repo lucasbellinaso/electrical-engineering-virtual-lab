@@ -405,13 +405,68 @@ convertida em elementos lineares. Equações, condições iniciais e limites em
 - `analysis-execution.js::createCircuitAnalysisExecution({timeoutMs, maxQueue})` usa a faixa limitada de `assets/js/workers/task-manager.js` (`submit(request, {signal})`, cancelamento por `AbortSignal`). O editor experimental já executa o ponto de operação por ela; `.ac` e `.tran` usam o mesmo canal, mas o editor ainda não gera esses cartões nem exibe os resultados.
 - Teste: `tests/circuit-analysis-core.test.mjs` (divisor resistivo, RC passa-baixa em fc: 1/√2 e −45°, carga RC contra 1−e^(−t/RC), clonagem estruturada). O `linear-worker.js` original (só `solveLinearDC`) permanece para os consumidores atuais.
 
-### Importação dos esquemas LTspice dos laboratórios
+### Importação de esquemas LTspice (`.asc`)
 
-`assets/js/editor/domains/ltspice-asc.js::convertLtspiceAscToNetlist(text,{title})` converte o ASC ASCII Version 4 gerado pelas páginas `simulators/analog-electronics/bjt-amp/` e `fet-amp/` para a netlist do editor. Retorna `{netlist,warnings,stats:{components,wires,labels}}`; entradas acima de 512 KiB, registros, orientações, símbolos, diretivas ou topologias fora do subconjunto são rejeitados com `LtspiceAscError` (inclui a linha quando disponível). O adaptador reconstrói a conectividade ortogonal dos fios, cruzamentos, pinos e `FLAG`s, preserva nomes dos componentes/nós, normaliza `SINE` para `SIN` e traduz `.tran 0 ... tmax` usando `tmax` como passo. `.temp` e `.options` são ignorados com avisos porque o motor EEVL não implementa o ambiente térmico do LTspice. Os modelos MOSFET nível 1 e BJT NPN/PNP usam o parser e o solver nativos.
+`assets/js/editor/domains/ltspice-asc.js::convertLtspiceAscToNetlist(text,{title})` converte um esquema LTspice ASCII
+(Version 4 ou 4.1) desenhado com os **símbolos genéricos** do LTspice para a netlist do editor: tanto os arquivos gerados
+pelas páginas `simulators/analog-electronics/bjt-amp/` e `fet-amp/` quanto exemplos didáticos e esquemas de terceiros.
+Retorna `{netlist,warnings,stats:{components,wires,labels}}`; entradas acima de 512 KiB, símbolos, diretivas e parâmetros
+fora do mapeamento abaixo são rejeitados com `LtspiceAscError` (inclui a linha quando disponível), para que uma conversão
+parcial nunca pareça válida. `decodeAscBytes(bytes)` lê os bytes do arquivo: UTF-16LE (com ou sem BOM, formato do
+LTspice XVII e 24), UTF-8, ou Windows-1252 (versões antigas, em que µ é o byte 0xB5).
+
+| Símbolo LTspice | Cartão EEVL | Observações |
+|---|---|---|
+| `res`, `res2`, `cap`, `polcap`, `ind`, `ind2` | `R`, `C`, `L` | `Rser`/`Lser` viram elementos em série com nó interno `<id>_n<k>`; `Rpar`/`Cpar`, em paralelo; `ic=` é mantido; classificações (`V`, `Irms`, `Ipk`, `tol`, `pwr`, `mfg`, `type`…) e `tc1`/`tc2` são ignoradas com aviso |
+| `diode`, `zener`, `schottky`, `LED`, `varactor` | `D` | sem `Value`, usa `.model D D`, como o LTspice |
+| `voltage`, `current`, `load`, `load2` | `V`, `I` | `SINE(` → `SIN(`; `Rser` da fonte de tensão vira resistor em série; com forma transitória e `AC` juntas, fica só a parte da análise do esquema (`.ac` sem `.tran`: AC), com aviso |
+| `e`, `e2`, `g`, `g2`, `f`, `h` | `E`, `G`, `F`, `H` | `E … Laplace=H(s)` → `E … LAPLACE {v(a[,b])} = {H(s)}` ([fonte LAPLACE](#fonte-dinâmica-laplace-assetsjscircuitslaplace-sourcejs)) |
+| `sw` | `S` | modelo de `Value` ou, se vazio (`""`), de `SpiceModel`; em `.model … SW(…)` um `Vh` negativo (transição suave do LTspice) vira `VH=|Vh|`, a meia largura da transição tanh do EEVL, com aviso (curva não idêntica) |
+| `bv`, `bi`, `bi2` | `E … VALUE={…}`, `G … VALUE={…}` | nome com prefixo `E`/`G` (`B1` → `EB1`), com aviso |
+| `npn`, `npn2`, `npn3`, `pnp`, `pnp2` | `Q` | |
+| `nmos`, `pmos`, `nmos4`, `pmos4` | `M` | 3 terminais: corpo = fonte |
+| `njf`, `pjf` | `M` + dois `D` | ver abaixo |
+| `Opamps/opamp` | `E out 0 in+ in- Aol GBW=…` | amp-op de um polo do EEVL ([opamp-gbw](#amp-op-de-um-polo-assetsjscircuitsopamp-gbwjs)); `Aol`/`GBW` da `SpiceLine` (padrões 100K e 10Meg); `.lib opamp.sub` é descartado; sem trilhos de alimentação nem slew rate |
+
+Conectividade: pontas de fio, pinos e rótulos que estão sobre um fio (de qualquer direção, inclusive diagonal) se
+ligam a ele; dois fios que apenas se cruzam **não** se ligam, como no LTspice. Rotações `R0…R270` giram no sentido
+horário da folha (y para baixo) e `M0…M270` espelham x depois da rotação. Dois rótulos no mesmo fio nomeiam uma só
+rede (o terra prevalece; senão o primeiro), com aviso. Rótulos que não são identificadores (`+Vs`, `V.out`) são
+renomeados (`pVs`, `V_out`), com aviso. Um nome de instância que não começa pela letra do cartão recebe a letra
+(`U1` do amp-op → `EU1`). `WINDOW`, `IOPIN`, `LINE`, `RECTANGLE`, `CIRCLE`, `ARC`, `DATAFLAG`, `BUSTAP` e textos `;` são desenho. R, C ou L com os dois terminais na mesma rede (curto-circuitados pelo desenho) ficam fora da netlist, com aviso, porque o parser do EEVL recusa esse elemento. Numa diretiva de várias linhas, a linha que começa com `+` continua o cartão anterior.
+
+Diretivas: `.model`, `.param` (também `.param nome valor`), `.ic`, `.nodeset`, `.step`, `.meas`, `.global`, `.subckt`/`.ends`,
+`.include`/`.lib`, `.op`, `.ac`, `.dc` e cartões SPICE digitados na folha (por exemplo `K1 L1 L2 1`) passam para a netlist,
+onde o parser do editor aplica os próprios limites. `.tran` aceita `Tstop`, `Tstep Tstop [Tstart [Tmax]]` e `uic`;
+`startup`, `steady` e `nodiscard` são ignorados com aviso; com `Tstep = 0` o passo é `Tmax` ou `Tstop/1000`.
+`.temp`, `.options`, `.save`, `.backanno`, `.probe`, `.plot`, `.wave` e afins são ignorados com aviso. Outras diretivas
+(`.noise`, `.four`, `.tf`, `.func`, `.machine`…) são recusadas. Sem diretiva de análise, só há aviso.
+
+**Partes de biblioteca da Analog Devices.** Símbolos de CIs (`PowerProducts/LT3800`, `Opamps/UniversalOpamp2`,
+`Digital/and`, nomes `LT…`, `LTC…`, `ADA…` etc.) e as bibliotecas `.lib LTC.lib`/`standard.*` são recusados com a
+explicação de que esses modelos acompanham o LTspice sob a licença da ADI e não estão no EEVL. Um diodo, transistor ou
+chave cujo `.model` não está no esquema (por exemplo `1N4148`, que o LTspice tira de `standard.dio`) também é recusado
+com essa explicação, a menos que o esquema inclua uma biblioteca (`.lib`/`.include`) da pasta do EEVL Spice. Por isso a
+maioria das demos de produtos do site da ADI não abre: elas dependem do macromodelo do CI.
+
+Conferência com saídas do próprio LTspice (11/12/2026): os esquemas de exemplo `AC.asc`, `DC op point.asc`,
+`DC sweep.asc`, `TRAN.asc` e `DC op point - STEP.asc` do projeto [spicelib](https://github.com/nunobrum/spicelib)
+(`examples/testfiles`) vêm com a netlist `.net` e os resultados `.raw` gerados pelo LTspice. A topologia convertida
+coincide com a netlist do LTspice nos cinco. Comparando os `.raw` com o EEVL: ponto de operação idêntico
+(V(out) = 0,5 V); AC do RC 100 Ω/10 µF, 51 frequências, diferença complexa máxima 9,0e-16 V; transitório do RC
+1 kΩ/1 µF com degrau PWL, diferença máxima 1,95e-5 V nos 23 pontos que o LTspice gravou (em float32, interpolando o
+EEVL). Os arquivos de terceiros não foram copiados para o repositório; o LTspice não foi executado nesta etapa.
+
+Esquema de usuário no repositório: `tests/fixtures/ltspice/GeradotImpulso.asc` (LTspice 4.1, Windows-1252), gerador de
+surto CWG 1,2/50 µs – 8/20 µs com rede de acoplamento/desacoplamento, cedido pelo autor do projeto. O teste dispara o
+surto em 10 µs (em vez de 37,5 ms) e confere, na tensão em aberto `Out_P` com Vsurge = 1000 V: pico entre 950 e 1010 V,
+frente 1,67·(t90 − t30) dentro de 1,2 µs ± 30 % e tempo até meia amplitude dentro de 50 µs ± 20 % (IEC 61000-4-5).
+Valores medidos no EEVL com o `.tran` original (janela 37–38 ms, passo 0,1 µs): pico 991,9 V, frente 1,50 µs, meia
+amplitude em 41,7 µs. Não foram comparados com o LTspice.
 
 Para JFET nível 1 `NJF`/`PJF` com `B=1`, o importador mapeia a lei de canal quadrática do caso suportado para MOS1 (`KP=2·BETA`, `VTO`, `LAMBDA`, `RD` e `RS`) e cria duas junções explícitas de porta (`DGS` e `DGD`). Elas reutilizam o modelo nativo de diodo do EEVL: corrente direta/reversa com `IS`, `N`, `ISR` e `NR`, mais carga de depleção transitória `CJO`, `VJ`, `M` e `FC`, usando `CGS`/`CGD` e `PB` do modelo JFET. Em `PJF`, a orientação dos diodos é invertida. Assim, a física de canal, fuga de porta e capacitância de junção nos casos representáveis atua em CC, CA linearizada e transitório sem duplicar equações do solver. A representação ocupa três elementos de netlist e não preserva um único símbolo J; o identificador original `J` é convertido em `M` e o aviso explicita a expansão. A tradução segue a forma de corrente de canal do nível 1 com `B=1` descrita no [manual ngspice](https://ngspice.sourceforge.io/docs/ngspice-45-manual.pdf) e os parâmetros/capacitâncias listados na [referência LTspice para JFET](https://ltspicehelpmanual.azurewebsites.net/jjfet.htm); os testes verificam a corrente Shockley da porta e uma resposta RC transitória.
 
-O subconjunto ainda não é compatibilidade geral LTspice: `B≠1`, impacto de ionização (`ALPHA`/`VK`), coeficientes ou condições térmicas não padrão, multiplicador de área da instância e ruído não são representados. Parâmetros físicos desconhecidos ou malformados são rejeitados; parâmetros de ruído não padrão são avisados. O multiplicador de área de instância não é lido pelo conversor e não deve ser usado nesses arquivos. O modelo JFET de nível 1 contém efeitos e defaults além do canal quadrático; resultados só se aplicam ao subconjunto explicitamente mapeado e não declaram equivalência geral ao LTspice.
+Para os JFET, o subconjunto ainda não é compatibilidade geral LTspice: `B≠1`, impacto de ionização (`ALPHA`/`VK`), coeficientes ou condições térmicas não padrão, multiplicador de área da instância e ruído não são representados. Parâmetros físicos desconhecidos ou malformados são rejeitados; parâmetros de ruído não padrão são avisados. O multiplicador de área de instância não é lido pelo conversor e não deve ser usado nesses arquivos. O modelo JFET de nível 1 contém efeitos e defaults além do canal quadrático; resultados só se aplicam ao subconjunto explicitamente mapeado e não declaram equivalência geral ao LTspice.
 
 A abertura de arquivos `.asc` está habilitada no editor experimental. A conversão ocorre localmente antes de `applyNetlistText`; erros deixam o circuito atual intacto. Testes do conversor e execução transitória: `tests/ltspice-asc.test.mjs`.
 
