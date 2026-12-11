@@ -252,7 +252,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
             ? {freq: tr('anFreq'), mag: tr(k === 'volt' ? 'anMagDb' : 'anMagDbI'), phase: tr('anPhase')}
             : {time: sweepAxis, volt: tr(k === 'volt' ? 'anVolt' : 'anCurrent')};
           const label = tag ? (n) => `${n} [${tag}]` : (n) => n;
-          list.push(kind === 'ac' ? acBodeSpec(acSignals(rr, ms, k), {label, labels}) : tranWaveformSpec(tranSignals(rres, ms, k), {label, labels}));
+          list.push(kind === 'ac' ? acBodeSpec(acSignals(rr, ms, k), {label, labels}) : tranWaveformSpec(tranSignals(rres, ms, k), {label, labels, xunit: kind === 'dc' ? null : 's'}));
         }
         return list;
       };

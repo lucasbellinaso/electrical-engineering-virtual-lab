@@ -113,7 +113,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
   const lang = currentLang;
   const tr = makeTr(() => locales);
   const theme = () => readTheme(DEFAULT_THEME);
-  const num = (v) => new Intl.NumberFormat(lang(), { maximumSignificantDigits: 6 }).format(v);
+  const num = (v) => new Intl.NumberFormat('en', { maximumSignificantDigits: 6, useGrouping: false }).format(v);
   const announce = (t) => { live.textContent = ''; live.textContent = t; };
   let toastTimer = 0;
   const toast = (t) => { toasts.textContent = t; toasts.classList.remove('is-gone'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toasts.classList.add('is-gone'), 6000); };
@@ -506,5 +506,5 @@ export async function renderExportRequest(request,{lang='en'}={}) {
   const locales=await loadLocales();
   const P=await loadPlotly();registerPlotlyLocales(P,locales);
   const tr=(key,p={})=>String(locales[lang]?.[key]??locales.en?.[key]??key).replace(/\{(\w+)\}/g,(m,k)=>p[k]??m);
-  return renderFigureSnapshot(request,{tr,lang:()=>lang,num:v=>new Intl.NumberFormat(lang,{maximumSignificantDigits:6}).format(v),announce:()=>{},getPlotly:()=>Promise.resolve(P),tipMode:()=>false,defaults:DEFAULT_THEME});
+  return renderFigureSnapshot(request,{tr,lang:()=>lang,num:v=>new Intl.NumberFormat('en',{maximumSignificantDigits:6,useGrouping:false}).format(v),announce:()=>{},getPlotly:()=>Promise.resolve(P),tipMode:()=>false,defaults:DEFAULT_THEME});
 }

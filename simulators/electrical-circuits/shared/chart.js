@@ -1,3 +1,4 @@
+import {engineeringAxis} from '../../../assets/js/graphics/engineering-axis.js';
 const colors={vc:'#258bc5',vR:'#c4872b',vL:'#8c6bd0',il:'#258bc5',iR:'#c4872b',iC:'#249c81',source:'#889ca9'};
 // These frozen reference ranges were computed from complete default runs,
 // including every trace in each experiment, with a 10% envelope margin.
@@ -23,12 +24,13 @@ export function dataRange(result,quantity,visible){
 export function chart(svg,result,quantity,visible,showAnalytical,t,fmt,range=referenceRange(result.parameters.topology,quantity)){
  const all=traces(result.parameters.topology,quantity),keys=all.filter(key=>visible.has(key)),scale=quantity==='current'?1000:1,unit=quantity==='current'?'mA':'V',samples=result.samples;
  const [low,high]=range;
+ const timeUnit=engineeringAxis('s',[0,samples.at(-1).time]);
  const stride=Math.max(1,Math.ceil((samples.length-1)/1800)),preview=samples.filter((_,j)=>j%stride===0||j===samples.length-1);
  const x=time=>64+time/samples.at(-1).time*746,y=value=>244-(value-low)/(high-low)*212;
  const path=get=>preview.map((s,j)=>`${j?'L':'M'}${x(s.time).toFixed(2)},${y(get(s)*scale).toFixed(2)}`).join(' ');
  const id=`clip-${quantity}`;let html=`<title>${t(quantity==='current'?'circuit_currentPlot':'circuit_voltagePlot')}</title><desc>${t('circuit_chartDescription')}</desc><defs><clipPath id="${id}"><rect x="64" y="32" width="746" height="212"/></clipPath></defs>`;
- for(let j=0;j<=5;j++){const value=low+(high-low)*j/5,time=samples.at(-1).time*j/5;html+=`<path d="M64 ${y(value)}H810" stroke="#8fa8b8" stroke-width=".4"/><text x="57" y="${y(value)+3}" text-anchor="end">${fmt(value,3)}</text><text x="${x(time)}" y="264" text-anchor="middle">${fmt(time*1000,3)}</text>`;}
- html+=`<path d="M64 32V244H810" fill="none" stroke="currentColor" stroke-width=".8"/><text transform="translate(15 138) rotate(-90)" text-anchor="middle">${unit}</text><text x="437" y="290" text-anchor="middle">${t('timeAxis')}</text>`;
+ for(let j=0;j<=5;j++){const value=low+(high-low)*j/5,time=samples.at(-1).time*j/5;html+=`<path d="M64 ${y(value)}H810" stroke="#8fa8b8" stroke-width=".4"/><text x="57" y="${y(value)+3}" text-anchor="end">${fmt(value,3)}</text><text x="${x(time)}" y="264" text-anchor="middle">${timeUnit ? timeUnit.format(time) : fmt(time,3)}</text>`;}
+ html+=`<path d="M64 32V244H810" fill="none" stroke="currentColor" stroke-width=".8"/><text transform="translate(15 138) rotate(-90)" text-anchor="middle">${unit}</text><text x="437" y="290" text-anchor="middle">${t('timeAxis').replace('(ms)', `(${timeUnit?.label ?? 's'})`)}</text>`;
  html+='<g clip-path="url(#'+id+')">';
  for(const key of keys)html+=`<path d="${path(s=>s[key])}" stroke="${colors[key]}" stroke-width="2" fill="none" ${key==='source'?'stroke-dasharray="7 5"':''}/>`;
  const top=result.parameters.topology,primary=quantity==='voltage'?(top==='rl'?'vL':'vc'):(top==='rc'?'iC':'il');

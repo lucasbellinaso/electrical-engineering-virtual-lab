@@ -41,17 +41,17 @@ const pickSignals = (all, wanted) => {
  */
 export function acBodeSpec(ac, {id = 1, signals, label = (n) => n, labels = {freq: 'f (Hz)', mag: '|V| (dB)', phase: '∠V (°)'}} = {}) {
   const {list, hidden} = pickSignals(ac.nodes.filter((n) => n !== '0'), signals);
-  const mag = axes({m: 2, n: 1, r0: 0, c0: 0, r1: 0, c1: 0}, {xscale: 'log', xlabel: '', ylabel: labels.mag, title: labels.title ?? '', grid: {x: true, y: true, minor: true}});
-  const ph = axes({m: 2, n: 1, r0: 1, c0: 0, r1: 1, c1: 0}, {xscale: 'log', xlabel: labels.freq, ylabel: labels.phase, grid: {x: true, y: true, minor: true}});
+  const mag = axes({m: 2, n: 1, r0: 0, c0: 0, r1: 0, c1: 0}, {xunit: 'Hz', xscale: 'log', xlabel: '', ylabel: labels.mag, title: labels.title ?? '', grid: {x: true, y: true, minor: true}});
+  const ph = axes({m: 2, n: 1, r0: 1, c0: 0, r1: 1, c1: 0}, {xunit: 'Hz', xscale: 'log', xlabel: labels.freq, ylabel: labels.phase, grid: {x: true, y: true, minor: true}});
   for (const n of list) { addLine(mag, label(n), ac.frequencies, ac.magnitudeDb[n]); addLine(ph, label(n), ac.frequencies, ac.phaseDeg[n]); }
   if (list.length > 1) { mag.legend.show = true; ph.legend.show = false; }
   return {spec: {id, sgtitle: '', current: 1, axes: [mag, ph]}, shown: list, hidden};
 }
 
 /** Waveform figure (node voltages over time, s) of a solveLinearTransient result. */
-export function tranWaveformSpec(tran, {id = 1, signals, label = (n) => n, labels = {time: 't (s)', volt: 'V (V)', title: ''}} = {}) {
+export function tranWaveformSpec(tran, {id = 1, signals, label = (n) => n, xunit = 's', labels = {time: 't (s)', volt: 'V (V)', title: ''}} = {}) {
   const {list, hidden} = pickSignals(tran.nodes.filter((n) => n !== '0'), signals);
-  const ax = axes({m: 1, n: 1, r0: 0, c0: 0, r1: 0, c1: 0}, {xlabel: labels.time, ylabel: labels.volt, title: labels.title ?? '', tight: false});
+  const ax = axes({m: 1, n: 1, r0: 0, c0: 0, r1: 0, c1: 0}, {xunit, xlabel: labels.time, ylabel: labels.volt, title: labels.title ?? '', tight: false});
   for (const n of list) addLine(ax, label(n), tran.time, tran.nodeVoltages[n]);
   if (list.length > 1) ax.legend.show = true;
   return {spec: {id, sgtitle: '', current: 0, axes: [ax]}, shown: list, hidden};

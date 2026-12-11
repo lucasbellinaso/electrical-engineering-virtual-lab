@@ -6,7 +6,7 @@ import { hoverPlotlyAt } from '../../presenter/plotly-hover.js?v=1.1.90';
 // EEVL Scripts · figura individual e barra de ferramentas, compartilhadas pelo painel Figuras (figures.js), pela sobreposição
 // "expandir" e pela janela da figura (figure-window.html). Desenha com figures-plot.js; sem estilos nem scripts inline (CSP).
 // Regras (docs/SCRIPT-EXECUTION.md, "Figuras"): a grade do botão e o modo datatip são só visualização e não mudam o runtime.
-import { buildPlot, gridState, legendState, legendAvailable } from './figures-plot.js';
+import { buildPlot, engineeringAxis, gridState, legendState, legendAvailable } from './figures-plot.js';
 import { nearestPoint } from './figure-nearest.js';
 import { ensureFigureSprite, figureIcon } from './figure-icons.js?v=1.1.57';
 import { hasAxes3d, cellFractions, composeFigureSvg } from './figure-3d-core.js';
@@ -57,11 +57,13 @@ export function registerPlotlyLocales(P, locales) {
  */
 export function createFigureView(ctx, id, spec, div) {
   const v = { id, spec, rev: 0, div, pins: [], dirty: true, bound: false, rendered: false, gridOverride: null, legendOverride: null, disposed: false, wanted: () => true,
-    mode: '2d', cells: [], root3: null, sig3: '', cams: new Map(), active3: -1, usedPlotly: false, keyBound: false };
+    mode: '2d', cells: [], root3: null, sig3: '', cams: new Map(), active3: -1, usedPlotly: false, keyBound: false, unitScales: {}, unitSignature: null };
+  let plotOperations = 0;
   const FULL = { m: 1, n: 1, r0: 0, c0: 0, r1: 0, c1: 0 };
 
   v.setSpec = (next) => {
     v.spec = next; v.rev += 1; v.dirty = true;
+    v.unitScales = {};
     v.cams.clear(); // a câmera do usuário (giro e zoom 3-D) vale até a próxima especificação, como o zoom do Plotly
     v.pins = v.pins.filter((p) => next.axes[p.axes]);
     v.gridOverride = null; // regra: uma nova especificação do script vale de novo (docs/SCRIPT-EXECUTION.md)
@@ -81,21 +83,72 @@ export function createFigureView(ctx, id, spec, div) {
     let P;
     try { P = await ctx.getPlotly(); } catch (e) { ctx.onError(e, 'load'); return; }
     if (v.disposed || !v.wanted()) return;
-    const { data, layout } = buildPlot(v.spec, { theme: ctx.theme(), tr: { x: ctx.tr('tipX'), y: ctx.tr('tipY') }, pins: v.pins, rev: String(v.rev), fmt: ctx.num, gridOverride: v.gridOverride, legendOverride: v.legendOverride });
+    const { data, layout } = buildPlot(v.spec, { theme: ctx.theme(), tr: { x: ctx.tr('tipX'), y: ctx.tr('tipY') }, pins: v.pins, rev: String(v.rev), fmt: ctx.num, unitScales: v.unitScales, gridOverride: v.gridOverride, legendOverride: v.legendOverride });
     try {
+      // Ignore Plotly relayout events while react() and the matching presentation update run.
+      // A queued autorange event here can start a second restyle/relayout against the same plot.
+      plotOperations += 1;
       await P.react(v.div, data, layout, plotConfig(P));
+      v.unitSignature = null;
       await renderMathLabels(v.div);
       v.usedPlotly = true;
       v.dirty = false; v.rendered = true;
       bind();
+      await updateUnits(P);
       ctx.onDrawn && ctx.onDrawn(v);
     } catch (e) { ctx.onError(e, 'render'); }
+    finally { plotOperations -= 1; }
   };
 
   const plotConfig = (P) => ({
     displaylogo: false, responsive: true, doubleClick: 'reset+autosize', locale: ctx.lang(), scrollZoom: true, modeBarButtonsToRemove: ['select2d', 'lasso2d', 'sendDataToCloud', 'toImage'],
     modeBarButtonsToAdd: [{ name: 'figurePng', title: ctx.tr('mbPng'), icon: P.Icons.camera, click: () => { v.exportPng().catch((e) => ctx.onError(e, 'export')); } }],
   });
+
+  // Presentation-only tick labels: Plotly keeps original coordinates in seconds/Hz.
+  let unitsUpdating = false, unitsPending = false;
+  async function updateUnits(P) {
+    if (unitsUpdating) { unitsPending = true; return; }
+    unitsUpdating = true;
+    try {
+      do {
+        unitsPending = false;
+        const signature = JSON.stringify(v.spec.axes.map((ax, i) => ax.xunit ? [ax.xunit, v.div._fullLayout?.[`xaxis${i ? i + 1 : ''}`]?.range] : null));
+        if (signature === v.unitSignature) break;
+        v.unitSignature = signature;
+        const updates = {}, scales = {};
+        for (const [i, ax] of v.spec.axes.entries()) {
+          if (!ax.xunit) continue;
+          const key = `xaxis${i ? i + 1 : ''}`;
+          const range = v.div._fullLayout?.[key]?.range;
+          const unit = engineeringAxis(ax.xunit, range, ax.xscale === 'log');
+          if (!unit || !unit.values.length) continue;
+          scales[i] = unit;
+          // Explicit log subdivisions avoid Plotly auto minor-tick calculation with array ticks.
+          if (ax.xscale === 'log' && ax.grid.minor) updates[`${key}.minor.dtick`] = 'D1';
+          updates[`${key}.tickmode`] = 'array'; updates[`${key}.tickvals`] = unit.values; updates[`${key}.ticktext`] = unit.text;
+          if (ax.xlabel) updates[`${key}.title.text`] = figureText(ax.xlabel.replace(`(${ax.xunit})`, `(${unit.label})`), ax.xlabelMode);
+          for (const [j, trace] of (v.div.data || []).entries()) {
+            if (trace.meta?.axes !== i || !Array.isArray(trace.x) || !trace.hovertemplate) continue;
+            const hovertemplate = trace.hovertemplate.replace(/%\{x(?::[^}]*)?\}|%\{text\}/, '%{text}');
+            await P.restyle(v.div, {text: [trace.x.map(x => Number.isFinite(x) ? `${unit.format(x)} ${unit.label}` : '')], hovertemplate}, [j]);
+          }
+        }
+        v.unitScales = scales;
+        if (v.pins.length && Object.keys(scales).length) {
+          const refreshed = buildPlot(v.spec, {theme: ctx.theme(), tr: {x: ctx.tr('tipX'), y: ctx.tr('tipY')}, pins: v.pins, fmt: ctx.num, unitScales: scales, gridOverride: v.gridOverride, legendOverride: v.legendOverride});
+          for (const [j, annotation] of (v.div.layout.annotations || []).entries()) {
+            if (!annotation.name?.startsWith('pin:')) continue;
+            const next = refreshed.layout.annotations.find(a => a.name === annotation.name);
+            if (next) updates[`annotations[${j}].text`] = next.text;
+          }
+        }
+        if (Object.keys(updates).length) {
+          await P.relayout(v.div, updates);
+        }
+      } while (unitsPending && !v.disposed);
+    } finally { unitsUpdating = false; }
+  }
 
   // ---- eixos 3-D (renderizador próprio em SVG, figure-3d.js): figura com eixos 3-D = uma <div> com uma célula por eixos; os eixos 2-D de uma
   // figura mista continuam no Plotly, um por célula (sem datatip fixo por clique nem menu "Inserir datatip aqui": limitação documentada).
@@ -183,8 +236,16 @@ export function createFigureView(ctx, id, spec, div) {
   }
   /** Ajusta o tamanho depois de a <div> mudar (Plotly com `P`; os eixos 3-D se observam sozinhos). */
   v.resize = (P) => {
-    if (v.mode === '3d') { for (const c of v.cells) { if (c.view) c.view.resize(); else if (P && c.plotDiv && c.plotDiv.data) P.Plots.resize(c.plotDiv); } return; }
-    if (P && v.rendered) P.Plots.resize(v.div);
+    const visible = div => div?.isConnected && div.getClientRects().length > 0;
+    const resizePlot = div => {
+      if (!P || !visible(div)) return;
+      if (plotOperations) return;
+      plotOperations += 1;
+      // The panel can be hidden between the animation frame and Plotly's resize.
+      Promise.resolve(P.Plots.resize(div)).catch(error => { if (visible(div)) ctx.onError(error, 'render'); }).finally(() => { plotOperations -= 1; });
+    };
+    if (v.mode === '3d') { for (const c of v.cells) { if (c.view) c.view.resize(); else if (c.plotDiv?.data) resizePlot(c.plotDiv); } return; }
+    if (v.rendered) resizePlot(v.div);
   };
   /** Datatip fixo em vértice de eixos 3-D (alterna); `three` distingue dos datatips 2-D. */
   v.togglePin3 = (axes, x, y, z, trace) => {
@@ -200,6 +261,14 @@ export function createFigureView(ctx, id, spec, div) {
     v.bound = true;
     v.div.on('plotly_afterplot',()=>{renderMathLabels(v.div).catch(e=>ctx.onError(e,'render'));});
     v.div.on('plotly_hover',()=>{requestAnimationFrame(()=>{if(!v.disposed)renderMathLabels(v.div).catch(()=>{});});});
+    v.div.on('plotly_relayout', (ev) => {
+      // Plotly may emit an autorange event while restyling these same traces.
+      // Re-entering updateUnits for that event causes a self-sustaining redraw.
+      if (plotOperations || unitsUpdating) return;
+      if (Object.keys(ev || {}).some(k => /^xaxis\d*\.(range(?:\[\d\])?|autorange)$/.test(k))) {
+        ctx.getPlotly().then(updateUnits).catch(e => ctx.onError(e, 'render'));
+      }
+    });
     v.div.on('plotly_click', (ev) => {
       if (!ctx.tipMode()) return; // modo datatip desligado: clicar num ponto não fixa nada
       const p = ev && ev.points && ev.points[0];

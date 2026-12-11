@@ -26,13 +26,13 @@ const tr = (key, values = {}) =>
   );
 
 const formatNum = (x, digits = 4) =>
-  new Intl.NumberFormat(language, {
+  new Intl.NumberFormat('en', {useGrouping: false,
     maximumSignificantDigits: digits,
     notation: x !== 0 && (Math.abs(x) < 1e-3 || Math.abs(x) >= 1e5) ? 'scientific' : 'standard'
   }).format(Object.is(x, -0) ? 0 : x);
 
 const formatFixed = (x, decimals = 2) =>
-  new Intl.NumberFormat(language, {
+  new Intl.NumberFormat('en', {useGrouping: false,
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals
   }).format(Object.is(x, -0) ? 0 : x);
@@ -40,7 +40,7 @@ const formatFixed = (x, decimals = 2) =>
 const formatProb = p => {
   if (p === 0) return formatNum(0, 2);
   if (p >= 0.01) return formatFixed(p, 4);
-  return new Intl.NumberFormat(language, {
+  return new Intl.NumberFormat('en', {useGrouping: false,
     notation: 'scientific',
     maximumSignificantDigits: 3
   }).format(p);
@@ -50,7 +50,7 @@ const math = (node, latex, displayMode = true) =>
   katex.render(latex, node, { displayMode, throwOnError: false, trust: false, output: 'htmlAndMathml' });
 
 function mathNumber(value, decimals = 4) {
-  const formatted = new Intl.NumberFormat(language, {
+  const formatted = new Intl.NumberFormat('en', {useGrouping: false,
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals
   }).formatToParts(Object.is(value, -0) ? 0 : value)

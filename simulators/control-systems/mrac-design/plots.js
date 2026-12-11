@@ -1,3 +1,4 @@
+import {engineeringAxis} from '../../../assets/js/graphics/engineering-axis.js';
 const chartSpecs = [
   ['controllerGains', ['\\theta_1', '\\theta_2', '\\theta_y', '\\theta_r']],
   ['outputs', ['y', 'y_m']],
@@ -77,6 +78,8 @@ function draw(chart, time, series, view, format, theme) {
   ctx.fillStyle = theme.getPropertyValue('--ink');
 
   const [lo, hi] = view, [min, max] = limits;
+  const timeUnit = engineeringAxis('s', view);
+  chart.timeUnit.textContent = timeUnit?.label ?? 's';
   const unit = Math.max(Math.abs(min), Math.abs(max)) || 1;
   const low = min / unit, high = max / unit;
   const right = width - 10, top = 11, bottom = height - 25;
@@ -103,7 +106,8 @@ function draw(chart, time, series, view, format, theme) {
     ctx.lineTo(px, bottom);
     ctx.stroke();
     ctx.textAlign = i === subdivisions ? 'right' : 'center';
-    ctx.fillText(format(lo * (1 - fraction) + hi * fraction), px, bottom + 17);
+    const value = lo * (1 - fraction) + hi * fraction;
+    ctx.fillText(timeUnit ? timeUnit.format(value) : format(value), px, bottom + 17);
   }
 
   const from = Math.max(0, lowerBound(time, lo) - 1);
@@ -134,7 +138,8 @@ export function createPlots(container, tr, math, language) {
 
     const axis = node('span', 'plot-axis');
     const timeLabel = node('span');
-    axis.append(timeLabel, ' (', math('\\mathrm{s}'), ')');
+    const timeUnit = node('span');
+    axis.append(timeLabel, ' (', timeUnit, ')');
     axis.id = `plot-axis-${index}`;
     const legend = node('ul', 'plot-legend');
     legend.id = `plot-legend-${index}`;
@@ -158,7 +163,7 @@ export function createPlots(container, tr, math, language) {
     }
     panel.append(heading, canvas, axis, legend, actions, outside);
     container.append(panel);
-    const chart = {titleKey, heading, canvas, timeLabel, adjust, outside, descriptions};
+    const chart = {titleKey, heading, canvas, timeLabel, timeUnit, adjust, outside, descriptions};
     adjust.addEventListener('click', () => {
       chart.limits = fitScale(chart.extent);
       indicateRange(chart);
@@ -177,7 +182,7 @@ export function createPlots(container, tr, math, language) {
     frame = requestAnimationFrame(() => {
       frame = 0;
       const theme = getComputedStyle(document.documentElement);
-      const formatter = new Intl.NumberFormat(language(), {maximumSignificantDigits: 4, notation: 'engineering'});
+      const formatter = new Intl.NumberFormat('en', {useGrouping: false, maximumSignificantDigits: 4, notation: 'engineering'});
       charts.forEach((chart, i) => draw(chart, result.time, result.series[i], view, formatter.format, theme));
     });
   }

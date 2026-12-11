@@ -36,6 +36,17 @@ test('parameter excursions flag clipped chart data without changing fixed limits
   assert.ok(adjusted[0]<0&&adjusted[1]>100);
 });
 
+test('time axis changes its SI prefix while retaining the original sample coordinates',()=>{
+  for(const [duration,unit] of [[2,'s'],[.002,'ms'],[.000002,'µs']]){
+    const result={parameters:{topology:'rc',resistance:1000},samples:[{time:0,vc:0,source:0,exactVC:0},{time:duration,vc:1,source:1,exactVC:1}]};
+    const svg={innerHTML:'',dataset:{}};
+    const geometry=chart(svg,result,'voltage',new Set(['vc']),false,()=> 'Time (ms)',fmt);
+    assert.match(svg.innerHTML,new RegExp(`Time \\(${unit}\\)`));
+    assert.equal(result.samples[1].time,duration);
+    assert.equal(geometry.x(duration),810);
+  }
+});
+
 test('complete nominal responses fit the fixed reference envelopes',()=>{
   for(const p of Object.values(presets)){
     const result=simulate(p);
@@ -48,8 +59,8 @@ test('complete nominal responses fit the fixed reference envelopes',()=>{
 
 test('number LaTeX preserves localized decimals and scientific exponents',()=>{
   assert.equal(numberLatex(1.25,'en'),'1.25');
-  assert.equal(numberLatex(1.25,'pt-BR'),'1{,}25');
-  assert.equal(numberLatex(1.25,'es'),'1{,}25');
+  assert.equal(numberLatex(1.25,'pt-BR'),'1.25');
+  assert.equal(numberLatex(1.25,'es'),'1.25');
   assert.equal(numberLatex(1e-10,'pt-BR'),'1\\times10^{-10}');
   assert.equal(numberLatex(-0,'en'),'0');
   for(const locale of ['en','pt-BR','es'])for(const value of [-12345.67,0,1e-15,1e12])assert.match(katex.renderToString(numberLatex(value,locale),{throwOnError:true}),/katex/);

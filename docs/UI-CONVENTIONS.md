@@ -228,6 +228,17 @@ Trocar a representação não pode alterar o modelo matemático, os valores, a c
 ou os resultados. Quando uma variante realmente mudar portas ou topologia, ela deve ser
 tratada explicitamente como configuração semântica e não apenas como estilo.
 
+## Unidades dos eixos e números
+
+Os números apresentados usam ponto decimal em todos os idiomas. Nos gráficos de
+simuladores, eixos com grandeza conhecida devem declarar sua unidade: os eixos
+de tempo em segundos e de frequência em hertz podem apresentar prefixos SI
+conforme a faixa visível, inclusive depois do zoom. As coordenadas e os dados
+exportados mantêm a unidade original. Gráficos do Scripts não recebem unidade
+automaticamente; o texto e os dados informados pelo usuário são preservados.
+No componente de figuras compartilhado, `xunit: 's'` ou `xunit: 'Hz'` habilita
+essa apresentação; ausência ou `null` mantém o eixo sem conversão automática.
+
 ## Escala Y estável nos gráficos atualizados continuamente
 
 Gráficos de tempo real e gráficos recalculados continuamente por animação ou por

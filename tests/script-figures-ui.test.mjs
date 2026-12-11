@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { buildPlot, gridState, PALETTES, traceColor, DEFAULT_THEME } from '../assets/js/ui/figures/figures-plot.js';
+import { buildPlot, engineeringAxis, gridState, PALETTES, traceColor, DEFAULT_THEME } from '../assets/js/ui/figures/figures-plot.js';
 import { createFigureView } from '../assets/js/ui/figures/figure-view.js';
 import { ICONS } from '../assets/js/ui/figures/figure-icons.js';
 import { PALETTE_SIZE } from '../assets/js/script/runtime/figures.js';
@@ -13,6 +13,19 @@ import * as support from '../assets/js/script/translate/support.js';
 const dir = new URL('../assets/js/ui/figures/', import.meta.url);
 const read = (n) => readFile(new URL(n, dir), 'utf8');
 const rt = Object.freeze({ ...runtime, ...support });
+
+test('engineering axes retain coordinates and distinguish close ticks after zoom', () => {
+  const ms = engineeringAxis('s', [0.037495, 0.037535]);
+  assert.equal(ms.label, 'ms');
+  assert.equal(ms.format(.0375), '37.5');
+  assert.equal(new Set(ms.text).size, ms.text.length);
+  assert(ms.values.every(v => v >= .037495 && v <= .037535));
+  assert.equal(engineeringAxis('s', [0, 0.000005]).label, 'µs');
+  assert.equal(engineeringAxis('Hz', [3, 6], true).label, 'MHz');
+  assert(engineeringAxis('Hz', [3.01, 3.02], true).values.length > 0);
+  assert.equal(engineeringAxis('V', [0, 1]), null);
+  assert.equal(engineeringAxis('s', [1, 1]), null);
+});
 
 async function specOf(src) {
   runtime.resetFigures();
@@ -34,6 +47,7 @@ test('paletas: sete cores por tema, como o runtime espera', () => {
 test('buildPlot: subplots, escalas log, grade, legenda, limites, datatips fixos e só traços SVG', async () => {
   const spec = await specOf("subplot(2, 1, 1); semilogx([1 10 100], [1 2 3], 'o-'); grid('on'); title('A'); xlabel('f'); legend('s'); xlim([1 100]);\nsubplot(2, 1, 2); stem([1 2 3]); bar([1 2 3]); hold('on'); stairs([3 2 1]); grid('off');");
   const { data, layout } = buildPlot(spec, { pins: [{ axes: 0, x: 10, y: 2 }], rev: '3' });
+  assert.equal(layout.separators, '.,', 'ponto decimal independente do idioma');
   assert.ok(data.every((t) => t.type === 'scatter' || t.type === 'bar'), 'só scatter e bar (SVG)');
   assert.equal(layout.xaxis.type, 'log'); assert.deepEqual(layout.xaxis.range, [0, 2]);
   assert.equal(layout.xaxis.showgrid, true); assert.equal(layout.xaxis2.showgrid, false);

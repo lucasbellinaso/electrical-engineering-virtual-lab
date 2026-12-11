@@ -1,5 +1,6 @@
 import { initialize } from '../../../assets/js/common.js';
 import { language } from '../../../assets/js/i18n.js';
+import {engineeringAxis} from '../../../assets/js/graphics/engineering-axis.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
 import { defaults, presets, simulate } from './model.js';
 import { steps } from './equations.js';
@@ -32,7 +33,7 @@ const escapeHtml = s =>
 
 const formatNum = (x, digits = 4) => {
   if (!Number.isFinite(x)) return '∞';
-  return new Intl.NumberFormat(language, {
+  return new Intl.NumberFormat('en', {useGrouping: false,
     maximumSignificantDigits: digits,
     notation: x !== 0 && (Math.abs(x) < 1e-3 || Math.abs(x) >= 1e5) ? 'scientific' : 'standard'
   }).format(Object.is(x, -0) ? 0 : x);
@@ -40,7 +41,7 @@ const formatNum = (x, digits = 4) => {
 
 const formatFixed = (x, decimals = 2) => {
   if (!Number.isFinite(x)) return '∞';
-  return new Intl.NumberFormat(language, {
+  return new Intl.NumberFormat('en', {useGrouping: false,
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals
   }).format(Object.is(x, -0) ? 0 : x);
@@ -246,6 +247,7 @@ function renderTimePlot(res) {
   const ph = H - pad.t - pad.b;
 
   const tMax = res.params.durationMs;
+  const timeUnit = engineeringAxis('s', [0, tMax / 1000]);
   const [yMin, yMax] = timeYRange;
   const sx = t => pad.l + (t / tMax) * pw;
   const sy = y => pad.t + ((yMax - y) / (yMax - yMin)) * ph;
@@ -271,7 +273,7 @@ function renderTimePlot(res) {
   for (const x of buildTicks(0, tMax, 5)) {
     const px = sx(x);
     grid += `<line class="grid" x1="${px}" y1="${pad.t}" x2="${px}" y2="${H - pad.b}"/>`;
-    grid += `<text class="tick-label" x="${px}" y="${H - 12}" text-anchor="middle">${escapeHtml(formatFixed(x, 1))}</text>`;
+    grid += `<text class="tick-label" x="${px}" y="${H - 12}" text-anchor="middle">${escapeHtml(timeUnit ? timeUnit.format(x / 1000) : formatFixed(x, 1))}</text>`;
   }
 
   // Optional quantization grid levels when bits <= 4
@@ -323,7 +325,7 @@ function renderTimePlot(res) {
         <path class="curve-quant" d="${reconPath}"/>
         ${dots}
       </g>
-      <text class="tick-label" x="${W - pad.r}" y="${H - 2}" text-anchor="end">t (ms)</text>
+      <text class="tick-label" x="${W - pad.r}" y="${H - 2}" text-anchor="end">t (${timeUnit?.label ?? 'ms'})</text>
       <text class="tick-label" x="14" y="${pad.t + 10}">V</text>
     </svg>`;
 }
@@ -337,6 +339,7 @@ function renderSecondaryPlot(res) {
 
   if (secTab === 'error') {
     const tMax = res.params.durationMs;
+    const timeUnit = engineeringAxis('s', [0, tMax / 1000]);
     const maxAbsErr = Math.max(res.metrics.delta, ...res.samples.map(s => Math.abs(s.error)));
     const yLim = maxAbsErr * 1.15;
     const sx = t => pad.l + (t / tMax) * pw;
@@ -365,7 +368,7 @@ function renderSecondaryPlot(res) {
         <line class="axis" x1="${pad.l}" y1="${sy(0)}" x2="${W - pad.r}" y2="${sy(0)}"/>
         ${bounds}
         <path class="curve-err" d="${errPath}"/>
-        <text class="tick-label" x="${W - pad.r}" y="${H - 6}" text-anchor="end">t (ms)</text>
+        <text class="tick-label" x="${W - pad.r}" y="${H - 6}" text-anchor="end">t (${timeUnit?.label ?? 'ms'})</text>
       </svg>`;
     return;
   }
@@ -423,6 +426,7 @@ function renderSpectrumPlot(res) {
     res.metrics.nyquistFreq,
     cont.length ? cont[cont.length - 1].freqHz : res.metrics.nyquistFreq
   );
+  const freqUnit = engineeringAxis('Hz', [0, fMax]);
   const [yMin, yMax] = DEFAULT_SPEC_Y_RANGE;
   const sx = f => pad.l + (f / fMax) * pw;
   const sy = db => pad.t + ((yMax - Math.max(yMin, Math.min(yMax, db))) / (yMax - yMin)) * ph;
@@ -436,7 +440,7 @@ function renderSpectrumPlot(res) {
   for (const f of buildTicks(0, fMax, 4)) {
     const px = sx(f);
     grid += `<line class="grid" x1="${px}" y1="${pad.t}" x2="${px}" y2="${H - pad.b}"/>`;
-    grid += `<text class="tick-label" x="${px}" y="${H - 10}" text-anchor="middle">${escapeHtml(formatNum(f, 3))}</text>`;
+    grid += `<text class="tick-label" x="${px}" y="${H - 10}" text-anchor="middle">${escapeHtml(freqUnit ? freqUnit.format(f) : formatNum(f, 3))}</text>`;
   }
 
   const contPath = cont
@@ -458,7 +462,7 @@ function renderSpectrumPlot(res) {
         <path class="curve-spec-quant" d="${quantPath}"/>
         <line class="nyq-line" x1="${nyqX}" y1="${pad.t}" x2="${nyqX}" y2="${H - pad.b}"/>
       </g>
-      <text class="tick-label" x="${W - pad.r}" y="${H - 2}" text-anchor="end">f (Hz)</text>
+      <text class="tick-label" x="${W - pad.r}" y="${H - 2}" text-anchor="end">f (${freqUnit?.label ?? 'Hz'})</text>
       <text class="tick-label" x="10" y="${pad.t + 10}">dBFS</text>
     </svg>`;
 }

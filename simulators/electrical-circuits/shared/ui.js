@@ -14,7 +14,7 @@ const allowed=family==='first'?['rc','rl']:['series','parallel'];
 const execution=createCircuitExecution();
 let topology=allowed[0],result=null,sequence=0,busy=false,dirty=false,initialized=false;
 let visible={voltage:new Set(),current:new Set()},geometry={},sampleIndex=0,lastError='',scales={};
-const fmt=(n,digits=5)=>new Intl.NumberFormat(language,{maximumSignificantDigits:digits}).format(n);
+const fmt=(n,digits=5)=>new Intl.NumberFormat('en',{useGrouping:false,maximumSignificantDigits:digits}).format(n);
 const num=(n,digits=5)=>numberLatex(n,language,digits);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function read(){return {...Object.fromEntries(Object.keys(presets.rc).filter(k=>!['topology','excitation'].includes(k)).map(k=>[k,form.elements[k].value.trim()===''?NaN:Number(form.elements[k].value)])),topology,excitation:form.elements.excitation.value};}

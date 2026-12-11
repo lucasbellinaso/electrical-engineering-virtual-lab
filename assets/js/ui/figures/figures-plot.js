@@ -2,6 +2,7 @@
 // Só traços SVG (scatter e bar): nada de WebGL. Contrato da especificação: docs/SCRIPT-EXECUTION.md ("Figuras").
 
 import {figureText,coordinateMath} from '../../graphics/figure-text.js';
+export {engineeringAxis} from '../../graphics/engineering-axis.js';
 import {plotlyStyle,ptToPx} from '../../graphics/figure-styles.js';
 import {scientificStyle,figureTheme,styledAxes} from './figure-style-adapter.js';
 import { dataTipText } from './figure-datatips.js';
@@ -183,12 +184,12 @@ function axisLegend(ax, legendOverride) {
  * Dados e layout do Plotly para a especificação `spec`. `pins` são datatips fixos [{axes, x, y}] (valores dos dados); `gridOverride` e `legendOverride` ('on'|'off'|null) ligam/desligam a grade e a legenda só na visualização;
  * `tr` traz os textos {x, y}; `rev` mantém o zoom do usuário entre redesenhos (uirevision).
  */
-export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }, pins = [], rev = '', fmt = (v) => String(Number(v.toPrecision(6))), gridOverride = null, legendOverride = null } = {}) {
+export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }, pins = [], rev = '', fmt = (v) => String(Number(v.toPrecision(6))), unitScales = {}, gridOverride = null, legendOverride = null } = {}) {
   const stylePreset=scientificStyle(spec);theme=figureTheme(theme,spec);
   const data = []; const layout = {
     paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: theme.paper, font: { color: theme.ink, size: 12 },
     margin: { l: 56, r: 18, t: spec.sgtitle ? 56 : 30, b: 44 }, hovermode: 'closest', dragmode: 'zoom', uirevision: `${spec.id}:${rev}`,
-    showlegend: false, annotations: [], barmode: 'group',
+    showlegend: false, annotations: [], barmode: 'group', separators: '.,',
   };
   const axes = spec.axes.map(a=>styledAxes(a,stylePreset));
   const anyLegend = axes.find((a) => axisLegend(a, legendOverride));
@@ -237,7 +238,7 @@ export function buildPlot(spec, { theme = DEFAULT_THEME, tr = { x: 'x', y: 'y' }
     const extra = source?.x[p.index] === p.x && source?.y[p.index] === p.y ? dataTipText(source, p.index) : '';
     layout.annotations.push({
       name: `pin:${k}`, x: ax.xscale === 'log' ? Math.log10(p.x) : p.x, y: (p.side === 'right' && ax.yright ? ax.yright.yscale : ax.yscale) === 'log' ? Math.log10(p.y) : p.y, xref: `x${n}`, yref: p.side === 'right' && ax.yright ? `y${17 + p.axes}` : `y${n}`,
-      text: `${coordinateMath(source,'x',tr.x,fmt(p.x),' = ')}<br>${coordinateMath(source,'y',tr.y,fmt(p.y),' = ')}${extra ? `<br>${extra}` : ''}`, showarrow: true, arrowhead: 2, arrowcolor: theme.blue, ax: 36, ay: -36,
+      text: `${coordinateMath(source,'x',tr.x,unitScales[p.axes] ? unitScales[p.axes].format(p.x) : fmt(p.x),' = ')}${unitScales[p.axes] ? ` ${unitScales[p.axes].label}` : ''}<br>${coordinateMath(source,'y',tr.y,fmt(p.y),' = ')}${extra ? `<br>${extra}` : ''}`, showarrow: true, arrowhead: 2, arrowcolor: theme.blue, ax: 36, ay: -36,
       bgcolor: theme.paper, bordercolor: theme.blue, borderwidth: 1, borderpad: 3, font: { color: theme.ink, size: 11 }, captureevents: true, align: 'left',
     });
   });

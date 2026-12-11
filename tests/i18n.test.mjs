@@ -49,7 +49,7 @@ test('Per-key English fallback handles absent, empty and non-text translations',
 });
 test('Formatting respects the locale without changing canonical numeric input or mathematics',async t=>{
  const e=await environment(t),m=e.module;
- for(const code of ['en','pt-BR','es']){await m.setLanguage(code);assert.equal(m.formatNumber(12345.5),new Intl.NumberFormat(code).format(12345.5));assert.equal(e.numeric.value,'12.5');assert.equal(Number(e.numeric.value)*2,25);}
+ for(const code of ['en','pt-BR','es']){await m.setLanguage(code);assert.equal(m.formatNumber(12345.5),'12345.5');assert.equal(e.numeric.value,'12.5');assert.equal(Number(e.numeric.value)*2,25);}
  assert.equal(m.languageLabel('es'),'ES');assert.match(m.languageAvailability(['en','pt-BR']),/EN \/ PT-BR/);assert.doesNotMatch(m.languageAvailability(['en','pt-BR']),/solo en portugués/);
 });
 test('Latest requested language wins over an earlier slow dictionary response',async t=>{

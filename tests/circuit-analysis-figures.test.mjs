@@ -13,6 +13,7 @@ test('Bode spec: two linked axes (dB and degrees) with the -3 dB / -45 deg point
   const {spec,shown}=acBodeSpec(ac,{signals:['out']});
   assert.deepEqual(shown,['out']);
   assert.equal(spec.axes.length,2);assert.equal(spec.axes[0].xscale,'log');
+  assert.deepEqual(spec.axes.map(a => a.xunit), ['Hz','Hz']);
   const k=ac.frequencies.findIndex(f=>Math.abs(f-1000)<1e-6);
   assert.ok(Math.abs(spec.axes[0].traces[0].y[k]+10*Math.log10(2))<1e-6);
   assert.ok(Math.abs(spec.axes[1].traces[0].y[k]+45)<1e-6);
@@ -22,6 +23,8 @@ test('Bode spec: two linked axes (dB and degrees) with the -3 dB / -45 deg point
 test('waveform spec: V(out) follows 1-exp(-t/RC) and renders to headless SVG with the shared renderer',async()=>{
   const tr=runCircuitAnalysis({kind:'tran',netlist:RC_TRAN}).result;
   const {spec}=tranWaveformSpec(tr,{signals:['out','in'],label:n=>n.toUpperCase()});
+  assert.equal(spec.axes[0].xunit, 's');
+  assert.equal(tranWaveformSpec(tr,{xunit:null}).spec.axes[0].xunit, null);
   const out=spec.axes[0].traces[0];assert.equal(out.name,'OUT');
   const i=out.x.findIndex(t=>t>=1e-3);assert.ok(Math.abs(out.y[i]-(1-Math.exp(-out.x[i]/1e-3)))<5e-3);
   const blob=renderHeadlessFigure({format:'svg',spec});

@@ -21,7 +21,7 @@ root.dataset.theme = savedTheme === 'dark' || (savedTheme !== 'light' && matchMe
 
 let locales = null; let plotly = null; let tipMode = true; let view = null; let gotState = false;
 const tr = makeTr(() => locales);
-const num = (v) => new Intl.NumberFormat(currentLang(), { maximumSignificantDigits: 6 }).format(v);
+const num = (v) => new Intl.NumberFormat('en', { maximumSignificantDigits: 6, useGrouping: false }).format(v);
 
 const head = el('header', 's-figwin-head');
 const h1 = el('h1');

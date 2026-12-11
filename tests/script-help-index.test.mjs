@@ -20,12 +20,12 @@ const fields = (e) => ({
 
 test('registry-index.js em disco é igual ao gerado agora (rode node scripts/build-help-index.mjs)', () => {
   const { source } = buildHelpIndex();
-  const disk = readFileSync(INDEX_PATH, 'utf8');
+  const disk = readFileSync(INDEX_PATH, 'utf8').replace(/\r\n/g, '\n');
   assert.equal(disk, source, 'registry-index.js desatualizado: rode node scripts/build-help-index.mjs');
 });
 
 test('registry-index.js é módulo sem imports, com o cabeçalho de geração', () => {
-  const text = readFileSync(INDEX_PATH, 'utf8');
+  const text = readFileSync(INDEX_PATH, 'utf8').replace(/\r\n/g, '\n');
   assert.ok(text.startsWith('// GERADO por scripts/build-help-index.mjs'));
   assert.doesNotMatch(text, /^\s*import\b/m);
   assert.doesNotMatch(text, /\brequire\(/);

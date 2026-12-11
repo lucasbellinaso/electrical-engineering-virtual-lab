@@ -2,7 +2,7 @@ import {initialize} from '../../assets/js/common.js';
 import {t,language} from '../../assets/js/i18n.js';
 import {simulate,defaults,validate} from './model.js';
 const $=s=>document.querySelector(s), form=$('#parameters'); let result,plotScale;
-const number = (value,digits=4) => new Intl.NumberFormat(language,{maximumSignificantDigits:digits}).format(value);
+const number = (value,digits=4) => new Intl.NumberFormat('en',{useGrouping:false,maximumSignificantDigits:digits}).format(value);
 function read() { return Object.fromEntries(Object.keys(defaults).map(key=>[key,Number(form.elements[key].value)])); }
 function fill(p) { Object.entries(p).forEach(([key,value])=> {form.elements[key].value=value;}); }
 function showError(key) { $('#error').hidden=!key; $('#error').textContent=key?t(key):''; }

@@ -73,7 +73,7 @@ function main() {
   const { source, names: nameCount, aliases } = buildHelpIndex();
   if (process.argv.includes('--check')) {
     let disk = null;
-    try { disk = readFileSync(INDEX_PATH, 'utf8'); } catch { disk = null; }
+    try { disk = readFileSync(INDEX_PATH, 'utf8').replace(/\r\n/g, '\n'); } catch { disk = null; }
     if (disk !== source) {
       console.error('registry-index.js está desatualizado (ou ausente). Rode: node scripts/build-help-index.mjs');
       process.exitCode = 1;

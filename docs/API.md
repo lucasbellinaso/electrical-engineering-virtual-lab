@@ -16,7 +16,7 @@ imports do consumidor devem ajustar a profundidade. Modelos numéricos não depe
 | setLanguage(code) | Promise; carrega inglês e idioma, traduz DOM, persiste, atualiza lang e emite languagechange; última solicitação vence |
 | t(key,values={}) | string com substituição de `{nome}`; fallback inglês, depois chave |
 | localized(value) | string ou metadado por idioma com fallback `.en` |
-| formatNumber(value,options={}) | Intl.NumberFormat no idioma atual; somente apresentação |
+| formatNumber(value,options={}) | formata com ponto decimal, independente do idioma; somente apresentação |
 | languageLabel(code) | PT-BR/EN/ES; preserva código desconhecido |
 | languageAvailability(languages) | aviso localizado de idiomas reais do aplicativo |
 | configureLanguagePicker(picker?) | preenche seletor compartilhado; usa #language por padrão |
