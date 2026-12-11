@@ -5,7 +5,7 @@ import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.183';
 import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.183';
 import {EXAMPLES} from './examples.js?v=1.1.183';
 import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.183';
-import {convertLtspiceAscToNetlist, LtspiceAscError} from '../../assets/js/editor/domains/ltspice-asc.js?v=1.1.183';
+import {convertLtspiceAscToNetlist, decodeAscBytes, LtspiceAscError} from '../../assets/js/editor/domains/ltspice-asc.js?v=1.1.183';
 import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.183';
 import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/view/toolbar.js?v=1.1.183';
 import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.183';
@@ -471,7 +471,8 @@ async function boot() {
     const f = e.target.files?.[0]; e.target.value = '';
     if (!f) return;
     if (f.size > FILE_MAX_BYTES) { saying(tr('fileOpenError', {name: f.name, message: tr('fileOpenTooBig', {kb: FILE_MAX_BYTES / 1024})})); return; }
-    openNetlistText(await f.text(), f.name);
+    // LTspice saves .asc as UTF-16LE or Windows-1252, not UTF-8: decode the bytes before reading them as text.
+    openNetlistText(/\.asc$/i.test(f.name) ? decodeAscBytes(await f.arrayBuffer()) : await f.text(), f.name);
   });
 
   if (new URLSearchParams(location.search).get('test') === '1') {
