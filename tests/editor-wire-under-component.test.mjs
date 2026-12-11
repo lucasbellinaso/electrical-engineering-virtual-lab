@@ -102,3 +102,48 @@ test('Fast Sim: a resistor dropped on a wire takes the place of the piece under 
   assert.equal(doc.registry.getType('voltmeter').across, true);
   assert.equal(doc.registry.getType('resistor').across, undefined);
 });
+
+/** Fast Sim: two `type` components joined by a horizontal wire from left.`out` to right.`in`; returns the line y. */
+function fastLine(leftType, outPin, rightType, inPin) {
+  const registry = createRegistry([fastsimDomain]);
+  const doc = createDocument({domain: 'fastsim', registry}), cs = createCommandStack(doc);
+  const a = cs.addComponent({type: leftType, position: {x: 0, y: 100}});
+  const pa = doc.ports(a).find((p) => p.id === outPin).position;
+  const b0 = cs.addComponent({type: rightType, position: {x: 0, y: 0}}), pb = doc.ports(b0).find((p) => p.id === inPin).position; cs.undo();
+  const b = cs.addComponent({type: rightType, position: {x: 500 - pb.x, y: pa.y - pb.y}});
+  cs.addWire({from: P(a, outPin), to: P(b, inPin)});
+  return {doc, cs, a, b, y: pa.y};
+}
+
+for (const [label, line, type, ids] of [
+  ['gain on a signal wire', ['constant', 'y', 'probe', 'u'], 'gain', ['u', 'y']],
+  ['transfer function on a signal wire', ['step', 'y', 'probe', 'u'], 'tf', ['u', 'y']],
+  ['torque sensor on a shaft', ['friction', 'n', 'friction', 'p'], 'torque_sensor', ['p', 'n']],
+  ['thermal resistor on a thermal wire', ['thermal_resistor', 'n', 'thermal_resistor', 'p'], 'thermal_resistor', ['p', 'n']]
+]) {
+  test(`Fast Sim: ${label} takes the place of the piece of wire under it (one undo entry)`, () => {
+    const {doc, cs, a, b, y} = fastLine(...line);
+    const before = doc.state;
+    const id = insert(cs, {type, ...placementOnLine(doc, cs, type, ids, 200, y)});
+    assert.equal(doc.state.wires.length, 2); assert.equal(doc.state.junctions.length, 0);
+    assert.ok(sameNet(doc, [a, line[1]], [id, ids[0]]) && sameNet(doc, [id, ids[1]], [b, line[3]]), 'the line goes in one pin and out the other');
+    assert.ok(!sameNet(doc, [a, line[1]], [b, line[3]]), 'nothing bypasses the component');
+    cs.undo();
+    assert.equal(doc.state, before);
+  });
+}
+
+test('Fast Sim: a sensor whose shaft pin and signal output both fall on a wire keeps the wire (pins of different kinds)', () => {
+  const {doc, cs, a, b, y} = fastLine('friction', 'n', 'friction', 'p');
+  insert(cs, {type: 'speed_sensor', ...placementOnLine(doc, cs, 'speed_sensor', ['p', 'w'], 200, y)});
+  assert.ok(sameNet(doc, [a, 'n'], [b, 'p']), 'the shaft line is not cut');
+});
+
+test('a pin on an existing junction of the wire (a T): the piece under the component up to that junction is removed too', () => {
+  const {doc, cs, r1, r2, y} = setup();
+  const j = cs.splitWire(doc.state.wires[0].id, {x: 260, y});
+  const g = cs.addComponent({type: 'ground', position: {x: 0, y: 300}}); cs.addWire({from: {junctionId: j}, to: P(g, 'gnd')});
+  const id = insert(cs, {type: 'resistor', position: {x: 200, y: y - 10}});   // pin a at x = 200 (interior), pin b at x = 260 (the junction)
+  assert.ok(!sameNet(doc, [id, 'a'], [id, 'b']), 'not short-circuited');
+  assert.ok(sameNet(doc, [r1, 'b'], [id, 'a']) && sameNet(doc, [id, 'b'], [r2, 'a']) && sameNet(doc, [id, 'b'], [g, 'gnd']));
+});

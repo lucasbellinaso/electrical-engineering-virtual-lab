@@ -126,10 +126,18 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
   /**
    * Remove the piece of wire under a component dropped on a wire (joinPortsToWires). `made` maps the junctions just created at pins to
    * their {componentId, portId}. A wire is removed when one of its ends is such a junction, its other end is a junction or free end on ANOTHER
-   * pin of the same component, and its path is a straight segment between the two pins (so it runs under the component and short-circuits
-   * it). The pin junction is then dropped and the remaining piece of wire ends on the pin itself. Components whose type is `across`
+   * pin of the same component of the same domain and net class (throughPair), and its path is a straight segment between the two pins (so it
+   * runs under the component and short-circuits it, or carries a signal past a block). The pin junction is then dropped and the remaining piece of wire ends on the pin itself. Components whose type is `across`
    * (voltmeter: no current between its pins) keep the wire. A removal the domain refuses (validateState) is skipped, leaving the old result.
    */
+  // Two pins can pass a wire through the component only when they are of the same domain and net class (electrical, signal in/out, bundle):
+  // a gain's input and output do, a speed sensor's shaft pin and its signal output do not.
+  const netClass = (k) => (k === 'electrical' ? 'e' : k === 'bundle' ? 'b' : 's');
+  const throughPair = (s, cid, pa, pb) => {
+    const c = s.components.find((x) => x.id === cid), ports = componentPorts(registry, c);
+    const a = ports.find((q) => q.id === pa), b = ports.find((q) => q.id === pb);
+    return a && b && a.domain === b.domain && (a.kind === 'any' || b.kind === 'any' || netClass(a.kind) === netClass(b.kind));
+  };
   function removeWiresUnder(s, made) {
     const pinAt = (st, e, cid) => {
       if (e.junctionId !== undefined && made.has(e.junctionId)) { const m = made.get(e.junctionId); return m.componentId === cid ? m.portId : null; }
@@ -143,7 +151,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
       for (const w of s.wires.filter((x) => x.from.junctionId === jid || x.to.junctionId === jid)) {
         if (!s.wires.includes(w)) continue;
         const pa = pinAt(s, w.from, cid), pb = pinAt(s, w.to, cid);
-        if (!pa || !pb || pa === pb || simplifyPath(fullPts(s, w)).length !== 2) continue;
+        if (!pa || !pb || pa === pb || !throughPair(s, cid, pa, pb) || simplifyPath(fullPts(s, w)).length !== 2) continue;
         let next = {...s, wires: s.wires.filter((x) => x !== w)};
         for (const e of [w.from, w.to]) {
           const j = e.junctionId;
