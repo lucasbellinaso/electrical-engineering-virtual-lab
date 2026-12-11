@@ -209,7 +209,7 @@ TEXT 0 180 Left 2 !.tran 0 1m 0 10u
 
 // ---------- generic LTspice symbols (textbook schematics, not only the lab exports) ----------
 const op = (netlist) => {
-  const run = runCircuitAnalysis({kind: 'op', netlist: netlist.replace(/^\.(?:tran|ac|dc)\b[^\n]*\n/gim, '').replace('.end', '.op\n.end')});
+  const run = runCircuitAnalysis({kind: 'op', netlist: netlist.replace(/^\.(?:tran|ac|dc|op)\b[^\n]*\n/gim, '').replace(/^\.end$/m, '.op\n.end')});
   assert.ok(run.result, run.error?.message ?? 'operating point did not return a result');
   return run.result.nodeVoltages;
 };
@@ -411,8 +411,8 @@ test('refuses Analog Devices library parts and bundled library models with an ex
   assert.throws(() => convertLtspiceAscToNetlist('Version 4\nSHEET 1 10 10\nSYMBOL LTC6268 0 0 R0\n'), /LTspice library part/);
   const lib = 'Version 4\nSHEET 1 10 10\nSYMBOL res 0 0 R0\nSYMATTR InstName R1\nSYMATTR Value 1k\nTEXT 0 0 Left 2 !.lib LTC.lib\n';
   assert.throws(() => convertLtspiceAscToNetlist(lib), /ships with LTspice/);
-  const bundled = 'Version 4\nSHEET 1 10 10\nSYMBOL diode 0 0 R0\nSYMATTR InstName D1\nSYMATTR Value 1N4148\nTEXT 0 0 Left 2 !.tran 1m\n';
-  assert.throws(() => convertLtspiceAscToNetlist(bundled), /1N4148.*bundled libraries/);
+  const sw = 'Version 4\nSHEET 1 10 10\nFLAG 0 16 a\nFLAG 0 96 0\nFLAG -48 80 c\nFLAG -48 32 0\nSYMBOL sw 0 0 R0\nSYMATTR InstName S1\nSYMATTR Value MYSW\nTEXT 0 0 Left 2 !.tran 1m\n';
+  assert.throws(() => convertLtspiceAscToNetlist(sw), /MYSW.*not defined in the schematic/);
   assert.throws(() => convertLtspiceAscToNetlist('Version 4\nSHEET 1 10 10\nSYMBOL mypart 0 0 R0\n'), /not one of the generic LTspice symbols/);
 });
 
@@ -458,4 +458,106 @@ test('opens a user LTspice 4.1 file in Windows-1252: CWG 1.2/50 us surge generat
   // IEC 61000-4-5 open-circuit voltage: front 1.2 us ± 30 %, time to half value 50 us ± 20 %.
   assert.ok(front > 0.84e-6 && front < 1.56e-6, `front time ${front}`);
   assert.ok(t[h] - origin > 40e-6 && t[h] - origin < 60e-6, `time to half value ${t[h] - origin}`);
+});
+
+// ---------- Analog Devices parts through EEVL's own simplified models (generic-ic-models.js) ----------
+// The .asy texts below are written for these tests (pin names from the datasheets, positions invented); the importer
+// reads the real ones from the user's LTspice installation.
+const asyOf = (pins) => ['Version 4', 'SymbolType BLOCK', ...pins.flatMap(([x, y, name], k) => [`PIN ${x} ${y} LEFT 8`, `PINATTR PinName ${name}`, `PINATTR SpiceOrder ${k + 1}`])].join('\n');
+const LT8610_PINS = ['SYNC', 'TR/SS', 'RT', 'EN/UV', 'VIN', 'PGND', 'SW', 'BST', 'INTVCC', 'BIAS', 'PG', 'FB', 'GND'].map((name, k) => [0, 16 * k, name]);
+
+test('LT8610 demo-style buck: the user .asy gives the pins and EEVL_BUCK_IC regulates FB to 0.970 V', () => {
+  const flags = ['NSYNC', 'ss', 'rt', 'vin', 'vin', '0', 'sw', 'bst', 'intvcc', 'out', 'pg', 'fb', '0'];
+  const asc = ['Version 4', 'SHEET 1 880 680', 'SYMBOL PowerProducts\\\\LT8610 0 0 R0', 'SYMATTR InstName U1', 'SYMATTR Value LT8610',
+    ...flags.map((f, k) => `FLAG 0 ${16 * k} ${f}`),
+    'FLAG 200 0 vin', 'FLAG 200 80 0', 'SYMBOL voltage 200 -16 R0', 'SYMATTR InstName V1', 'SYMATTR Value 12',
+    'TEXT 0 400 Left 2 !L1 sw out 4.7u\\nC1 out 0 47u\\nRload out 0 2\\nR1 out fb 1Meg\\nR2 fb 0 412k\\nCss ss 0 10n\\nRrt rt 0 18.2k\\nCb bst sw 0.1u\\nCi intvcc 0 1u',
+    'TEXT 0 500 Left 2 !.lib LT8610.sub', 'TEXT 0 530 Left 2 !.tran 1m startup', ''].join('\n');
+  assert.throws(() => convertLtspiceAscToNetlist(asc), /simplified model for LT8610.*LT8610\.asy/);
+  const converted = convertLtspiceAscToNetlist(asc, {symbols: {'lt8610.asy': asyOf(LT8610_PINS)}});
+  assert.match(converted.netlist, /^XU1 vin sw fb 0 EEVL_BUCK_IC Vref=0\.97 Ilim=4\.8$/m);
+  assert.match(converted.netlist, /^\.subckt EEVL_BUCK_IC vin sw fb gnd params:/m);
+  assert.match(converted.netlist, /^RXU1_BST bst 0 1G$/m);
+  assert.doesNotMatch(converted.netlist, /LT8610\.sub/);
+  assert.ok(converted.warnings.some((w) => /not the manufacturer's model/.test(w)));
+  const parsed = parseNetlistText(converted.netlist, {keepNodeNames: true});
+  assert.ok(parsed.ok, JSON.stringify(parsed.diagnostics));
+  const v = op(converted.netlist), target = 0.97 * (1 + 1e6 / 412e3);
+  assert.ok(Math.abs(v.out - target) / target < 2e-3, `v(out) = ${v.out}, divider target ${target}`);
+  assert.ok(Math.abs(v.fb - 0.97) < 2e-3);
+});
+
+test('an op amp library symbol uses EEVL_OPAMP: LT1001 from the datasheet table, others with defaults', () => {
+  const pins = [[-32, 80, 'In+'], [-32, 48, 'In-'], [0, 32, 'V+'], [0, 96, 'V-'], [32, 64, 'OUT']];
+  const make = (sym) => ['Version 4', 'SHEET 1 880 680', `SYMBOL Opamps\\\\${sym} 0 0 R0`, 'SYMATTR InstName U1',
+    'FLAG -32 80 0', 'FLAG -32 48 inv', 'FLAG 0 32 vcc', 'FLAG 0 96 vee', 'FLAG 32 64 out',
+    'TEXT 0 300 Left 2 !Vcc vcc 0 15\\nVee vee 0 -15\\nVin in 0 2\\nRin in inv 1k\\nRf inv out 10k', 'TEXT 0 330 Left 2 !.op', ''].join('\n');
+  const lt1001 = convertLtspiceAscToNetlist(make('LT1001'), {symbols: {LT1001: asyOf(pins)}});
+  assert.match(lt1001.netlist, /^XU1 0 inv vcc vee out EEVL_OPAMP Aol=800000 GBW=800000 SR=250000 Vsat=1 Vos=0$/m);
+  { const o = op(lt1001.netlist).out; assert.ok(Math.abs(o + 14) < 5e-3, `gain -10 saturates (1 Ω output resistance and 1.5 mA load) at the -14 V swing of the datasheet: ${o}`); }
+  const other = convertLtspiceAscToNetlist(make('LT1234'), {symbols: {LT1234: asyOf(pins)}});
+  assert.match(other.netlist, /^XU1 0 inv vcc vee out EEVL_OPAMP$/m);
+  assert.ok(other.warnings.some((w) => /generic op amp model with default parameters/.test(w)));
+  assert.throws(() => convertLtspiceAscToNetlist(make('LT1234').replace('FLAG 32 64 out', 'FLAG 32 64 out'), {symbols: {LT1234: asyOf([...pins, [0, 0, 'SHDN']])}}), /no EEVL model for LT1234/);
+});
+
+test('models LTspice takes from its bundled libraries: EEVL datasheet approximations for known parts, generic ones otherwise', () => {
+  const asc = (diode, fet) => ['Version 4', 'SHEET 1 880 680', 'FLAG 16 0 a', 'FLAG 16 64 0', 'SYMBOL diode 0 0 R0', 'SYMATTR InstName D1', `SYMATTR Value ${diode}`,
+    'FLAG 248 0 a', 'FLAG 200 80 g', 'FLAG 248 96 0', 'SYMBOL nmos 200 0 R0', 'SYMATTR InstName M1', `SYMATTR Value ${fet}`,
+    'TEXT 0 300 Left 2 !V1 a 0 1\\nVg g 0 10', 'TEXT 0 330 Left 2 !.op', ''].join('\n');
+  const known = convertLtspiceAscToNetlist(asc('1N4148', 'IPB65R420CFD'));
+  assert.match(known.netlist, /^\.model 1N4148 D\(IS=4n N=1\.9 RS=0\.6 CJO=4p TT=6n BV=100 IBV=5u\)$/m);
+  assert.match(known.netlist, /^\.model IPB65R420CFD NMOS\(VTO=4 KP=0\.4\)$/m);
+  assert.ok(known.warnings.some((w) => /1N4148.*own approximate D model from the datasheet/.test(w)));
+  const v = op(known.netlist);
+  assert.ok(Number.isFinite(v.a));
+  const unknown = convertLtspiceAscToNetlist(asc('BAS16X', 'XYZ123'));
+  assert.match(unknown.netlist, /^\.model BAS16X D$/m);
+  assert.match(unknown.netlist, /^\.model XYZ123 NMOS\(VTO=2 KP=1\)$/m);
+  assert.ok(unknown.warnings.some((w) => /XYZ123.*generic NMOS model \(VTO=2 KP=1\)/.test(w)));
+});
+
+// A boost PFC stage drawn around a controller with the LT8312 pin names. The symbol (pin positions) is made up here; the
+// circuit values are this test's own, sized like a 80 W universal-input stage.
+const PFC_PINS = ['EN/UVLO', 'VIN_SENSE', 'VREF', 'OVP', 'VC', 'FB', 'DCM', 'VIN', 'INTVCC', 'GATE', 'SENSE', 'GND'].map((name, k) => [0, 16 * k, name]);
+const pfcAsc = (extra = '') => {
+  const nets = ['en', 'vs', 'vref', 'ovp', 'vc', 'fb', 'dcm', 'vin', 'intvcc', 'gate', 'sense', '0'];
+  return ['Version 4', 'SHEET 1 880 680', 'SYMBOL LT8312 0 0 R0', 'SYMATTR InstName U1', ...nets.map((f, k) => `FLAG 0 ${16 * k} ${f}`),
+    'FLAG 448 0 sw', 'FLAG 400 80 g', 'FLAG 448 96 src', 'SYMBOL nmos 400 0 R0', 'SYMATTR InstName Q1', 'SYMATTR Value IPB65R420CFD',
+    'FLAG 616 0 dcm', 'FLAG 616 64 0', 'SYMBOL diode 600 0 R0', 'SYMATTR InstName D9', 'SYMATTR Value 1N4148',
+    'TEXT 0 400 Left 2 !V1 pin nin SIN(0 167 600)\\nD5 pin lin DB\\nD6 0 nin DB\\nD7 0 pin DB\\nD8 nin lin DB\\nC6 lin 0 0.1u\\nR3 lin vs 1Meg\\nL1 lin sw 450u\\nL2 0 aux 4.5u\\nK1 L1 L2 1\\nRaux aux dcm 2k\\nR13 g gate 10\\nR1 src 0 .015\\nR14 src sense 100\\nD2 sw out DF\\nC5 out 0 10u\\nRload out 0 2k\\nR6 out fb 3Meg\\nR5 fb 0 9.53k\\nR2 vc vcz 4.7k\\nC2 vcz 0 470n\\nC7 vc 0 68n\\nR7 vref ovp 11.8k\\nR10 ovp 0 24.9k\\nVaux vin 0 20\\nR11 vin en 2.4Meg\\nR9 en 0 301k\\nC1 intvcc 0 4.7u',
+    'TEXT 0 600 Left 2 !.model DB D(Is=90p Rs=40m Cjo=30p N=1.4 TT=5u)', 'TEXT 0 630 Left 2 !.model DF D(Is=10n Rs=50m N=1.5 Cjo=30p TT=25n)',
+    'TEXT 0 660 Left 2 !.lib LT8312.sub', 'TEXT 0 690 Left 2 !.tran 0 120m 80m', extra, ''].join('\n');
+};
+
+test('LT8312 PFC boost: averaged critical-conduction model on the stage found from GATE, unity power factor at 394.7 V', () => {
+  assert.throws(() => convertLtspiceAscToNetlist(pfcAsc()), /simplified model for LT8312.*LT8312\.asy/);
+  const converted = convertLtspiceAscToNetlist(pfcAsc(), {symbols: {'LT8312.asy': asyOf(PFC_PINS)}});
+  const {netlist, warnings} = converted;
+  assert.match(netlist, /^XU1 en vs vref ovp vc fb dcm vin intvcc gate sense 0 lin sw out EEVL_PFC_CRM .*Vlim=0\.102 .*Rs=0\.015$/m);
+  assert.doesNotMatch(netlist, /^K1 /m);
+  assert.match(netlist, /^RV1_gnd nin 0 100Meg$/m);
+  assert.match(netlist, /^\.model IPB65R420CFD NMOS/m);
+  assert.match(netlist, /^\.tran 0\.0000333333333333 120m 80m$/m);
+  for (const re of [/averaged critical-conduction PFC model/, /K1 \(coupling of L1\) dropped/, /V1 feeds only diodes/, /1\/50 of the period/])
+    assert.ok(warnings.some((w) => re.test(w)), String(re));
+  const parsed = parseNetlistText(netlist, {keepNodeNames: true});
+  assert.ok(parsed.ok, JSON.stringify(parsed.diagnostics));
+  const run = runCircuitAnalysis({kind: 'tran', netlist});
+  assert.ok(run.result?.converged, run.error?.message ?? run.result?.reason);
+  const R = run.result, t = [...R.time], out = R.nodeVoltages.out, line = t.map((_, i) => R.nodeVoltages.pin[i] - R.nodeVoltages.nin[i]);
+  const iline = R.branchCurrents.V1, i0 = t.findIndex((x) => x >= t.at(-1) - 10 / 600);
+  let p = 0, v2 = 0, i2 = 0, vo = 0;
+  for (let i = i0 + 1; i < t.length; i++) { const dt = t[i] - t[i - 1]; p -= line[i] * iline[i] * dt; v2 += line[i] ** 2 * dt; i2 += iline[i] ** 2 * dt; vo += out[i] * dt; }
+  const span = t.at(-1) - t[i0], pf = p / Math.sqrt(v2 * i2), vout = vo / span, pout = vout ** 2 / 2000;
+  assert.ok(Math.abs(vout / (1.25 * (1 + 3e6 / 9.53e3)) - 1) < 0.01, `average output ${vout} V`);
+  assert.ok(pf > 0.99, `power factor ${pf}`);
+  assert.ok(p / span > pout && pout / (p / span) > 0.97, `input ${p / span} W, output ${pout} W`);
+});
+
+test('LT8312: an averaged model needs the MOSFET on GATE, the boost diode and the sense resistor', () => {
+  const symbols = {'LT8312.asy': asyOf(PFC_PINS)};
+  assert.throws(() => convertLtspiceAscToNetlist(pfcAsc().replace('R13 g gate 10', 'R13 g 0 10'), {symbols}), /exactly one MOSFET whose gate is driven by GATE/);
+  assert.throws(() => convertLtspiceAscToNetlist(pfcAsc().replace('D2 sw out DF', 'D2 out sw DF'), {symbols}), /one boost diode/);
+  assert.throws(() => convertLtspiceAscToNetlist(pfcAsc().replace('R1 src 0 .015', 'R1 src 0 {Rs}'), {symbols}), /current-sense resistor/);
 });

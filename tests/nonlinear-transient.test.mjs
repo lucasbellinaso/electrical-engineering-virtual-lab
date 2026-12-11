@@ -50,9 +50,23 @@ test('diode RS transient equals an explicit resistor for both integration method
   for(const method of ['trap','be']){
     const internal=solveNonlinearTransient(model(17,false),{method,hmax:5e-9}),external=solveNonlinearTransient(model(0,true),{method,hmax:5e-9});
     assert.ok(internal.converged&&external.converged,`${method}: ${internal.reason}/${external.reason}`);
-    for(const t of [0.2e-6,0.5e-6,1e-6,1.8e-6])assert.ok(Math.abs(sample(internal,'out',t)-sample(external,'out',t))<1e-6,`${method} at ${t}`);
+    // The intrinsic junction node is outside the truncation-error test and the explicit one is not, so the two runs take
+    // slightly different steps: the first-order BE results differ by its truncation error (8 µV on 0.44 V here).
+    const tol=method==='trap'?1e-6:2e-5;
+    for(const t of [0.2e-6,0.5e-6,1e-6,1.8e-6])assert.ok(Math.abs(sample(internal,'out',t)-sample(external,'out',t))<tol,`${method} at ${t}`);
   }
 });
+test('diode RS of tens of mΩ: the step control ignores the ps junction node, and the result matches an explicit resistor',()=>{
+  // Bridge rectifier on a floating 600 Hz source (rectifier diodes: RS 40 mΩ, CJO 30 pF, so RS·CJ = 1.2 ps). The intrinsic
+  // junction node is left out of the truncation-error test; an explicit series resistor makes it an ordinary node that is.
+  const deck=explicit=>{const d=(n,a,k)=>explicit?`R${n} ${a} j${n} 0.04\nD${n} j${n} ${k} db`:`D${n} ${a} ${k} db`;
+    return `bridge\nV1 p n SIN(0 167 600)\nRcm n 0 100Meg\n${d(5,'p','r')}\n${d(6,'0','n')}\n${d(7,'0','p')}\n${d(8,'n','r')}\nC1 r 0 10u\nRl r 0 2k\n.model db D(IS=90p N=1.4 CJO=30p TT=5u RS=${explicit?0:0.04})\n.tran 20u 20m\n.end`;};
+  const internal=solveNonlinearTransient(deck(false)),explicit=solveNonlinearTransient(deck(true));
+  assert.ok(internal.converged&&explicit.converged,`${internal.reason}/${explicit.reason}`);
+  assert.ok(internal.stats.accepted*10<explicit.stats.accepted,`${internal.stats.accepted} steps vs ${explicit.stats.accepted}`);
+  for(const t of [0.4e-3,2e-3,5.1e-3,12.3e-3,19.9e-3])assert.ok(Math.abs(sample(internal,'r',t)-sample(explicit,'r',t))<0.05,`at ${t}: ${sample(internal,'r',t)} vs ${sample(explicit,'r',t)}`);
+});
+
 test('MOSFET gate: the gate only sees CGS, so a step through RS charges it as Vf (1 - exp(-t/(RS CGS)))',()=>{
   const rs=10e3,cgs=10e-12,tau=rs*cgs;
   const r=solveNonlinearTransient(`g\nV1 vdd 0 DC 5\nVin in 0 PULSE(0 2 0 1p 1p 1 2)\nRS in g ${rs}\nRD vdd d 4k\nM1 d g 0 0 mn W=20u L=2u\n.model mn NMOS(VTO=1 KP=100u CGS=${cgs})\n.tran 1n 1u uic\n.end`,{reltol:1e-5,hmax:2e-9});

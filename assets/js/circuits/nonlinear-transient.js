@@ -337,7 +337,7 @@ export function solveNonlinearTransient(input,options={}){
 
   // LTE columns: node voltages and inductor currents
   const lte=[],lteTol=[];
-  for(let i=0;i<N;i++){lte.push(i);lteTol.push(opt.vntol);}
+  for(let i=0;i<N;i++){if(/^__eevl_.+_junction$/.test(sys.nodes[i]))continue;lte.push(i);lteTol.push(opt.vntol);}
   for(const c of sys.components)if(c.type==='L'){lte.push(brIdx.get(c.name));lteTol.push(opt.abstol);}
   const errNorm=(est,xNew,xOld)=>{let m=0;for(let k=0;k<lte.length;k++){const j=lte[k],e=Math.abs(est(j))/(opt.trtol*(opt.reltol*Math.max(Math.abs(xNew[j]),Math.abs(xOld[j]))+lteTol[k]));if(!(e<=m))m=Number.isNaN(e)?Infinity:e;}return m;};
 

@@ -223,7 +223,12 @@ Carga de depleção estilo SPICE (continuação linear acima de `FC·VJ`, padrã
 - **AC de fontes comportamentais**: ver a seção [AC de fontes comportamentais](#ac-de-fontes-comportamentais).
 - **Transiente** (`nonlinear-transient.js`): forma orientada a carga `f(x,t) + dQ/dt = 0` (Euler implícito ou trapezoidal), Newton por passo com
   limitação de junção, controle de passo por diferenças divididas (compartilhado com o transiente linear), ponto inicial pelo solver DC
-  (ou `UIC`). Falha de Newton reduz o passo em 4×. Circuitos lineares seguem `solveLinearTransient`.
+  (ou `UIC`). Falha de Newton reduz o passo em 4×. Circuitos lineares seguem `solveLinearTransient`. O erro de truncamento
+  não é medido no nó intrínseco de um diodo com `RS` (`__eevl_<D>_junction`): com `RS` de dezenas de mΩ e `CJO` de dezenas de pF a
+  constante `RS·CJ` é de picossegundos, e o controle de passo sobre esse nó levava o passo a ~10 ns numa ponte retificadora de 600 Hz
+  (o anodo externo, a corrente e as cargas continuam controlados). No `LT8312_boost.asc` da ADI (teste local, arquivo não incluído no
+  repositório) os 500 ms caíram de ~90 s para ~13 s; em 30 ms a diferença máxima para o controle antigo foi 11 mV em 422 V na saída e
+  51 mA (0,8 % do pico de 6,3 A) na corrente da rede.
 - Validação: `tests/nonlinear-ac.test.mjs` (ganho de pequenos sinais, polos CGS/CJE/TT, realimentação de amp-op) e
   `tests/nonlinear-transient.test.mjs` (retificador, RC de porta, inversor CMOS, amplitude do estado estacionário do transiente contra o AC, dentro de 3 %).
   Sem comparação com ngspice.

@@ -7,9 +7,12 @@ import {listVisibleDirectory, listDirectory, writeDirectoryFile, validLeaf} from
 import {createFolderStore} from '../../assets/js/project-directory-store.js?v=1.1.183';
 import {isDirHandle, restoreAction, shouldRefresh} from '../scripts/folder-core.js?v=1.1.183';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
-import {FOLDER_LIMITS, isCircuitFile, isLibraryFile, isNetlistFile, planLibraryReads, scanSubcircuits, scanModels, scanModelDefinitions, eligibleFolderModels, buildFilesMap} from './folder-core.js?v=1.1.183';
+import {decodeAscBytes} from '../../assets/js/editor/domains/ltspice-asc.js?v=1.1.183';
+import {FOLDER_LIMITS, isLtspiceFile, isCircuitFile, isLibraryFile, isNetlistFile, planLibraryReads, scanSubcircuits, scanModels, scanModelDefinitions, eligibleFolderModels, buildFilesMap} from './folder-core.js?v=1.1.183';
 
 export const TAB_KEY = 'eevl-circuit-editor-left-tab';
+/** Text of a folder file; LTspice .asc/.asy are decoded from their bytes (UTF-16LE or Windows-1252). */
+const readFileText = async (handle, name) => { const f = await handle.getFile(); return isLtspiceFile(name) ? decodeAscBytes(await f.arrayBuffer()) : f.text(); };
 
 export function initFolderPanel({tr, store, getLang = () => 'en', onOpenCircuit, onInsert, getSaveText = () => null, onFilesChange = () => {}, picker = globalThis.showDirectoryPicker?.bind(globalThis), indexedDB = globalThis.indexedDB}) {
   const $ = (id) => document.getElementById(id);
@@ -132,7 +135,7 @@ export function initFolderPanel({tr, store, getLang = () => 'en', onOpenCircuit,
       if (rev !== revision || root !== dirHandle) return;
       const plan = planLibraryReads(all), texts = [];
       for (const path of plan.read) {
-        try { texts.push([path, (await all.find((x) => x.path === path).handle.getFile()).text()]); } catch { /* skipped: unreadable */ }
+        try { texts.push([path, readFileText(all.find((x) => x.path === path).handle, path)]); } catch { /* skipped: unreadable */ }
       }
       const resolved = await Promise.all(texts.map(async ([p, t]) => [p, await t]));
       if (rev !== revision || root !== dirHandle) return;
@@ -147,7 +150,7 @@ export function initFolderPanel({tr, store, getLang = () => 'en', onOpenCircuit,
   /* ---- actions ---- */
   async function openCircuit(e) {
     let text = libs.get(e.path);
-    try { if (text === undefined) text = await (await e.handle.getFile()).text(); } catch { setNotice(tr('folder.readErr', {name: e.name})); return; }
+    try { if (text === undefined) text = await readFileText(e.handle, e.name); } catch { setNotice(tr('folder.readErr', {name: e.name})); return; }
     const r = onOpenCircuit(text, e.name, e.path);
     if (r?.ok) { current = e.path; notice = tr('folder.opened', {name: e.name}); } else notice = tr('folder.openFailed', {name: e.name, message: r?.message ?? ''});
     render();
