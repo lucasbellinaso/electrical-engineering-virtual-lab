@@ -226,8 +226,14 @@ export function createFigureView(ctx, id, spec, div) {
   }
   /** Ajusta o tamanho depois de a <div> mudar (Plotly com `P`; os eixos 3-D se observam sozinhos). */
   v.resize = (P) => {
-    if (v.mode === '3d') { for (const c of v.cells) { if (c.view) c.view.resize(); else if (P && c.plotDiv && c.plotDiv.data) P.Plots.resize(c.plotDiv); } return; }
-    if (P && v.rendered) P.Plots.resize(v.div);
+    const visible = div => div?.isConnected && div.getClientRects().length > 0;
+    const resizePlot = div => {
+      if (!P || !visible(div)) return;
+      // The panel can be hidden between the animation frame and Plotly's resize.
+      Promise.resolve(P.Plots.resize(div)).catch(error => { if (visible(div)) ctx.onError(error, 'render'); });
+    };
+    if (v.mode === '3d') { for (const c of v.cells) { if (c.view) c.view.resize(); else if (c.plotDiv?.data) resizePlot(c.plotDiv); } return; }
+    if (v.rendered) resizePlot(v.div);
   };
   /** Datatip fixo em vértice de eixos 3-D (alterna); `three` distingue dos datatips 2-D. */
   v.togglePin3 = (axes, x, y, z, trace) => {

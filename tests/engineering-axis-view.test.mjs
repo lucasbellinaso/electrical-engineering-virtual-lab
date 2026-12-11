@@ -4,8 +4,8 @@ import {createFigureView} from '../assets/js/ui/figures/figure-view.js';
 import {tranWaveformSpec} from '../assets/js/circuits/analysis-figures.js';
 
 test('simulation figure formats its visible time range and leaves coordinates unchanged', async () => {
-  const events = {}, changes = []; let restyles = 0;
-  const div = {ownerDocument: {defaultView: {}}, querySelectorAll: () => [], on: (name, callback) => {events[name] = callback;}};
+  const events = {}, changes = []; let restyles = 0, visible = true, resizes = 0;
+  const div = {isConnected:true, getClientRects: () => visible ? [{}] : [], ownerDocument: {defaultView: {}}, querySelectorAll: () => [], on: (name, callback) => {events[name] = callback;}};
   const P = {
     async react(target, data, layout) {target.data = data; target.layout = layout; target._fullLayout = {xaxis: {range: [0, .002]}};},
     async restyle(target, update, indices) {
@@ -14,7 +14,7 @@ test('simulation figure formats its visible time range and leaves coordinates un
       events.plotly_relayout?.({'xaxis.autorange': true});
     },
     async relayout(target, update) {changes.push(update);},
-    Icons: {camera: {}}
+    Icons: {camera: {}}, Plots: {resize: () => {resizes++; return Promise.reject(Error('hidden during resize'));}}
   };
   const errors = [];
   const ctx = {theme: () => ({dark:false,ink:'#000000',paper:'#ffffff',line:'#cccccc',muted:'#777777',blue:'#0000ff'}), lang: () => 'en', tr: key => key, num: String, announce: () => {}, getPlotly: async () => P, tipMode: () => true, onError: error => errors.push(error)};
@@ -35,5 +35,9 @@ test('simulation figure formats its visible time range and leaves coordinates un
   events.plotly_relayout({'xaxis.autorange': true});
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(restyles, 2, 'a delayed event with the same range must not redraw again');
+  visible = false; view.resize(P); assert.equal(resizes, 0, 'a hidden plot must not be resized');
+  visible = true; view.resize(P); visible = false;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(resizes, 1, 'a plot hidden during resize does not produce an unhandled rejection');
   assert.equal(errors.length, 0);
 });
