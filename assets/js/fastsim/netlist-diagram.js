@@ -14,6 +14,8 @@ const REFERENCE_NAMES = Object.freeze(['0', 'gnd', 'GND']);
 const SEED = { sources: 2, electrical: 1 };
 export const isGroundType = (t) => Object.values(GROUND_TYPES).includes(t);
 
+/** Control pin of the components whose control signal can be written inside (`name` style): controlled sources and the switch (same table as model.js). */
+const CONTROL_PIN = { vcontrolled: 'u', icontrolled: 'u', switch: 'g' };
 /**
  * Canonical netlist component (`port` + portKind) -> editor component description.
  * The engine's voltage sensor (canonical voltmeter, grounded=1 or not) is the editor type `voltmeter` (canonicalMeterParams): the circle has its output when `v` is connected
@@ -44,11 +46,12 @@ const toEditorComponent = (c) => {
     meter.output = (meter.symbolStyle === 'circle' || meter.symbolStyle === 'differential') && (ports.v !== undefined || meter.output);
     return { id: c.id, type: 'voltmeter', params: meter, ports };
   }
-  if ((c.type === 'vcontrolled' || c.type === 'icontrolled') && c.params?.symbolStyle === 'name') {
+  if (CONTROL_PIN[c.type] && c.params?.symbolStyle === 'name') {
     // the signal written inside: no pin; its net (= the signal) is reached through labels with that name (buildDiagram: namedNets). A `u` on another
     // net keeps the pin.
     const ports = { ...(c.ports ?? {}) }, params = { ...c.params };
-    if (ports.u === undefined || ports.u === params.signal) delete ports.u; else params.symbolStyle = 'pin';
+    const pin = CONTROL_PIN[c.type];
+    if (ports[pin] === undefined || ports[pin] === params.signal) delete ports[pin]; else params.symbolStyle = 'pin';
     return { id: c.id, type: c.type, params, ports };
   }
   return { id: c.id, type: c.type, params: c.params ?? {}, ports: c.ports ?? {} };
@@ -101,7 +104,7 @@ export function buildDiagram({ model, previous = null, subs = {}, router = 'grid
   const namedNets = new Set(comps.filter((c) => (c.type === 'voltmeter' && ['name', 'signs'].includes(c.params.symbolStyle) && c.ports.v === undefined)
     || (c.type === 'ammeter' && c.params.symbolStyle === 'arrow' && c.ports.i === undefined)).map((c) => c.params.name));
   // ... and so do the nets of the signals written inside controlled sources (no pin): the producer and the other consumers get a label with that name
-  for (const c of comps) if ((c.type === 'vcontrolled' || c.type === 'icontrolled') && c.params.symbolStyle === 'name' && c.ports.u === undefined) namedNets.add(c.params.signal);
+  for (const c of comps) if (CONTROL_PIN[c.type] && c.params.symbolStyle === 'name' && c.ports[CONTROL_PIN[c.type]] === undefined) namedNets.add(c.params.signal);
   const run = (kind) => autoLayout({
     registry, netlist: { components: comps }, previous: fromWiring ?? previous, positions: model.layout ?? {},
     options: { sizeOf, groundTypes: GROUND_TYPES, referenceNames: REFERENCE_NAMES, seedPriority, router: kind, domain: 'fastsim', namedNets },

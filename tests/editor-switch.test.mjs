@@ -51,5 +51,5 @@ test('editor: descriptor, netlist lines and text round trip', () => {
   assert.ok(r.ok, JSON.stringify(r.diagnostics));
   const sw = r.state.components.find((c) => c.type === 'switch');
   assert.ok(sw);
-  assert.deepEqual(sw.params, {vt: 2, vh: 0.1, ron: 0.5, roff: 1e6});
+  assert.deepEqual(sw.params, {control: 'two', signal: '', vt: 2, vh: 0.1, ron: 0.5, roff: 1e6});
 });

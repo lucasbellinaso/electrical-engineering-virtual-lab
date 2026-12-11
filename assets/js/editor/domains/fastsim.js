@@ -9,7 +9,7 @@
 // survive only as package aliases (FASTSIM_ALIASES) that fromJSON migrates to the base type with the matching params, so old files still open.
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
 import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1.183';
-import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourceSymbol, validateControlledParams} from '../controlled-source-symbols.js?v=1.1.183';
+import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourceSymbol, validateControlledParams, controlledStyle} from '../controlled-source-symbols.js?v=1.1.183';
 import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams, AMMETER_STYLES, AMMETER_PARAM_STYLES, ammeterSymbol, ammeterTraits, validateAmmeterParams} from '../meter-symbols.js?v=1.1.183';
 export const FASTSIM_DOMAIN_ID = 'fastsim';
 export const SIGNAL_DOMAIN = 'signal';
@@ -168,7 +168,14 @@ def('vsine3', {prefix: 'VT', cat: 'sources', W: 60, H: 60, ports: [port('e', 'a'
   params: {Vll: num('380', 'V'), f: num('60', 'Hz'), phase: num('0', '°')}, val: ['Vll', 'V']});
 def('idc', {prefix: 'IS', cat: 'sources', ports: E2(), params: {I: num('1', 'A')}, val: ['I', 'A']});
 // ---- power semiconductors ----
-def('switch', {prefix: 'SW', cat: 'power', ports: [...E2(), port('in', 'g', 30, 0)], params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω')}});
+// Switch: one control input only (a signal). `pin` (default): the signal enters the pin g on top; `name`: no pin, the signal is written beside the
+// drawing (as the controlled sources: a named meter or net label, which model.js connects to g). Same Ron / Roff as before.
+def('switch', {prefix: 'SW', cat: 'power', W: 60, H: 40,
+  layout: (p0) => ({W: 60, H: 40, ports: controlledStyle(p0) === 'name' ? E2() : [...E2(), port('in', 'g', 30, 0)]}),
+  ports: [...E2(), port('in', 'g', 30, 0)],
+  params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), symbolStyle: {type: 'enum', options: CONTROLLED_STYLES, default: CONTROLLED_STYLES[0], since: true},
+    signal: {type: 'string', default: '', since: true, when: {symbolStyle: CONTROLLED_PARAM_STYLES.signal}, suggest: fastsimSignalChoices}},
+  check: (p) => validateControlledParams(p, {measures: false})});
 def('diode', {prefix: 'D', cat: 'power', ports: E2('a', 'k'), params: {Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.7', 'V')}});
 /** Temperature feedback (docs/FAST-SIM.md section 8): all optional, 0 = no dependence; `since`: files saved before take the default. */
 const THERMAL_FB = Object.fromEntries([['alphaR', '0', '1/K'], ['kVce0', '0', 'V/K'], ['kVf', '0', 'V/K'], ['alphaE', '0', '1/K'], ['Tref', '25', '°C']].map(([k, d, u]) => [k, {...num(d, u), since: true}]));

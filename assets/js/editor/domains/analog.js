@@ -175,6 +175,23 @@ const PROBE_RLC={measureV:bool(),measureI:bool(),showPolarity:bool()};
 const PROBE_VI={measureV:bool(),measureI:bool()};
 const WAVE_MODES=['dc','ac','sin','square','triangle','sawtooth','pulse','steps','noise','pwl'];
 export const PERIODIC_MODES=Object.freeze(['square','triangle','sawtooth']);
+/**
+ * Icones do seletor de forma de onda das fontes (grade 2 x 4). Varios modos guardados dividem um icone (Quadrada/Pulso, Triangular/Dente de serra,
+ * Pontos = degraus/linear por partes): `modes` sao os modos guardados, `sub` o rotulo de cada um nos botoes pequenos abaixo do icone. O modo guardado
+ * (e o netlist) nao muda. `glyph` e o desenho no quadro 40x40 dos simbolos (dentro de uma bolinha); `style` (so vgnd) escolhe o T em vez da bolinha.
+ */
+const GLYPH_SIN='M10.9,20 C15.4,13.9 24.6,26.1 29.1,20';
+export const SOURCE_MODE_GROUPS=Object.freeze([
+  {id:'dc',modes:['dc'],glyph:'M11,20 H29',style:'circle'},
+  {id:'ac',modes:['ac'],glyph:GLYPH_SIN},
+  {id:'points',modes:['steps','pwl'],glyph:'M10,25 L15,16 L19,22 L24,14 L30,20',sub:{steps:'step',pwl:'linear'}},
+  {id:'noise',modes:['noise'],glyph:'M10,20 L12.5,14 L15,25 L17.5,17 L20,27 L22.5,15 L25,24 L27.5,16 L30,20'},
+  {id:'sin',modes:['sin'],glyph:GLYPH_SIN},
+  {id:'square',modes:['square','pulse'],glyph:'M10,25 H14 V15 H22 V25 H26',sub:{square:'byFreq',pulse:'byLevels'}},
+  {id:'triangle',modes:['triangle','sawtooth'],glyph:'M10,20 L15,14 L25,26 L30,20',sub:{triangle:'triangle',sawtooth:'sawtooth'}}
+].map(Object.freeze));
+/** A fonte aterrada tem, por ultimo (mesmas posicoes das outras fontes), o DC desenhado como T. */
+export const VGND_MODE_GROUPS=Object.freeze([...SOURCE_MODE_GROUPS,Object.freeze({id:'dc-tee',modes:['dc'],glyph:'M12,14 H28 M20,14 V28',style:'tee',tee:true})]);
 const [EBERS_MOLL,GUMMEL_POON]=BJT_MODELS;
 const bjtCharge=(spec)=>num({...spec,excludeBjtModel:'laboratory'});
 const bjtGp=(unit)=>num({unit,min:0,max:Number.MAX_VALUE,default:0,bjtModel:GUMMEL_POON,since:true});
@@ -239,6 +256,15 @@ function analogMeterPorts(params){
 function analogAmmeterPorts(params){
   return ammeterSymbol(params??{}).pins.map(q=>({id:q.id,kind:'electrical',domain:ANALOG_DOMAIN_ID,label:q.id==='p'?'+':q.id==='n'?'-':'out',side:q.side??'l',offset:{x:q.x,y:q.y}}));
 }
+/** Control forms of the switch (see the descriptor): two inputs c+ / c-, one signal pin, or the signal written beside the symbol. */
+export const SWITCH_CONTROLS=Object.freeze(['two','pin','name']);
+/** Ports of the switch: n+ / n- (top, bottom) and its control input(s) on the left. */
+function switchPorts(params){
+  const c=params?.control??'two',out=[port('p','n+','t',30,0),port('n','n-','b',30,60)];
+  if(c==='two')out.push(port('cp','c+','l',0,20),port('cn','c-','l',0,40));
+  else if(c==='pin')out.push(port('cp','in','l',0,30));
+  return out;
+}
 /** Ports of a controlled source (shared geometry of controlled-source-symbols.js): p, n and, in the `pin` style, the control node `u`. */
 function analogControlledPorts(type,params){
   return controlledSourcePorts(type,params??{}).map(q=>({id:q.id,kind:'electrical',domain:ANALOG_DOMAIN_ID,label:q.id==='p'?'+':q.id==='n'?'-':'in',side:q.side??'l',offset:{x:q.x,y:q.y}}));
@@ -296,14 +322,14 @@ const SIMULATABLE=[
     // SPICE: V n+ n-. O simbolo spice-ts assume o terminal positivo no pino 0 (topo).
     ports:[port('plus','+','t',20,0),port('minus','-','b',20,60)],
     symbol:{renderer:'spice-ts',type:'V',horizontal:false,width:40,height:60,displayValueByMode:{ac:'AC',sin:'SIN'},shift:{x:0,y:10},extend:[[20,0,20,10],[20,50,20,60]],body:{x1:5,y1:15,x2:35,y2:45}},
-    parameterSchema:{...sourceSchema('V',12),...PROBE_VI},solver:sim(['dc','ac','tran'])}),
+    parameterSchema:{...sourceSchema('V',12),...PROBE_VI},modeGroups:SOURCE_MODE_GROUPS,solver:sim(['dc','ac','tran'])}),
   descriptor({id:'isource',nameKey:'editor.analog.isource',name:'Current source',netlist:{kind:'card',prefix:'I',letter:'I'},
     // SPICE: I n+ n-; a corrente flui de n+ para n- DENTRO da fonte (stampDCCurrent). A seta do simbolo spice-ts aponta
     // para cima (pino 0), logo n+ fica embaixo (pino 1) e n- no topo, para a seta coincidir com a convencao.
     ports:[port('plus','+','b',20,60),port('minus','-','t',20,0)],
     symbol:{renderer:'spice-ts',type:'I',horizontal:false,width:40,height:60,asset:'current_source',shift:{x:0,y:10},extend:[[20,0,20,10],[20,50,20,60]],body:{x1:5,y1:15,x2:35,y2:45},
       note:'arrow-points-to-pin0'},
-    parameterSchema:{...sourceSchema('A',1e-3),...PROBE_VI},solver:sim(['dc','ac','tran'])}),
+    parameterSchema:{...sourceSchema('A',1e-3),...PROBE_VI},modeGroups:SOURCE_MODE_GROUPS,solver:sim(['dc','ac','tran'])}),
   descriptor({id:'diode',nameKey:'editor.analog.diode',name:'Diode',netlist:{kind:'card',prefix:'D',letter:'D',model:'D'},
     ports:[port('anode','A','l',0,10),port('cathode','K','r',30,10)],
     symbol:{renderer:'spice-ts',type:'D',horizontal:true,width:30,height:20,asset:'diode',shift:{x:0,y:0},extend:[],body:{x1:9,y1:3,x2:21,y2:17}},
@@ -350,7 +376,7 @@ const SIMULATABLE=[
   descriptor({id:'vgnd',nameKey:'editor.analog.vgnd',name:'Grounded voltage source',netlist:{kind:'card',prefix:'V',letter:'V',groundMinus:true,tag:true},
     ports:[port('p','+','b',10,30)],center:{x:10,y:20},
     symbol:{renderer:'vgnd',width:20,height:30},
-    parameterSchema:{...sourceSchema('V',12),style:{type:'enum',values:VGND_STYLES,default:'circle'}},fixedLabel:true,solver:sim(['dc','ac','tran'])}),
+    parameterSchema:{...sourceSchema('V',12),style:{type:'enum',values:VGND_STYLES,default:'circle'}},modeGroups:VGND_MODE_GROUPS,fixedLabel:true,solver:sim(['dc','ac','tran'])}),
   // Medidores (estilo PSIM). Saem como cartoes SPICE comuns: o amperimetro e uma fonte de 0 V em serie (`V.. a b DC 0`, corrente de + para -);
   // o voltimetro e uma resistencia ideal de 1 TOhm (`R.. a b 1t`; aterrado: `R.. a 0 1t`). `* @kind` guarda o tipo e o estilo no layout.
   // Voltimetro unico (docs/SHARED-COMPONENTS.md, 3.4): o estilo do simbolo (`symbolStyle`: circle | amplifier | name | signs) e a geometria
@@ -417,10 +443,15 @@ const SIMULATABLE=[
   }),
   // Chave controlada por tensao: `S<nome> n+ n- c+ c- <nome>_m` e `.model <nome>_m SW(VT= VH= RON= ROFF=)`. A resistencia vai de ROFF a RON (interpolacao
   // logaritmica suave) quando V(c+,c-) passa de VT; VH e a meia-largura da transicao (modelo sem memoria). Pinos: n+/n- (tracos), c+/c- (controle, a esquerda).
-  descriptor({id:'switch',nameKey:'editor.analog.switch',name:'Voltage-controlled switch',netlist:{kind:'card',prefix:'S',letter:'S',model:'SW'},
-    ports:[port('p','n+','t',30,0),port('n','n-','b',30,60),port('cp','c+','l',0,20),port('cn','c-','l',0,40)],center:{x:30,y:30},
-    symbol:{renderer:'switch',width:60,height:60},
-    parameterSchema:{vt:num({unit:'V',min:-1e6,max:1e6,default:0}),vh:num({unit:'V',min:0,max:1e6,default:0}),ron:num({unit:'Ω',min:1e-9,max:1e12,default:1}),roff:num({unit:'Ω',min:1e-9,max:1e15,default:1e6})},solver:sim(['dc','ac','tran'])}),
+  // Controle com duas entradas (`two`, padrao: c+ e c-, como nas netlists S), uma entrada de sinal no pino `cp` (`pin`: tensao do no referida ao terra) ou o
+  // sinal escrito ao lado do simbolo, sem pino (`name`: nome de medidor ou de rotulo, resolvido como nas fontes controladas). Uma entrada = `S n+ n- <sinal> 0 modelo`.
+  descriptor({id:'switch',nameKey:'editor.analog.switch',name:'Switch',netlist:{kind:'card',prefix:'S',letter:'S',model:'SW'},
+    ports:switchPorts({}),portsFor:switchPorts,center:{x:30,y:30},
+    symbol:{renderer:'switch',width:60,height:60},layoutParams:['control','signal'],
+    parameterSchema:{control:{type:'enum',values:SWITCH_CONTROLS,default:'two',since:true},
+      signal:{type:'string',default:'',optional:true,since:true,validate:(s)=>s===''||isSignalName(s),when:{control:['name']},suggest:(st)=>controlSignalChoices(st).filter(isSignalName)},
+      vt:num({unit:'V',min:-1e6,max:1e6,default:0}),vh:num({unit:'V',min:0,max:1e6,default:0}),ron:num({unit:'Ω',min:1e-9,max:1e12,default:1}),roff:num({unit:'Ω',min:1e-9,max:1e15,default:1e6})},
+    check:(params)=>params.control==='name'&&!isSignalName(params.signal??'')?{key:'inspector.err.controlSignalInvalid',message:'The control signal must be a signal name'}:null,solver:sim(['dc','ac','tran'])}),
   // Rotulo de rede: uma porta, sem cartao SPICE. Rotulos de mesmo nome (sem distinguir maiusculas, como os nos do solver)
   // formam uma unica rede, mesmo sem fio entre eles. Nome '0' = terra. Pino em (0,0); terminal de 10 px (uma grade) ate a bandeira, que fica a direita (corpo a partir de x=10).
   descriptor({id:'netlabel',nameKey:'editor.analog.netlabel',name:'Net label',netlist:{kind:'label',prefix:null,letter:null},
@@ -769,7 +800,9 @@ export function netlistLines(typeId,name,nodes,params={},{analysis,control}={}){
     case 'M':{const model=`${name}_m`;if(v.modelLevel==='fet-laboratory')return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[2]} ${model} W=${f(v.w)} L=${f(v.l)}`,
       `.model ${model} ${d.netlist.model}(EEVLLAB=1 LABVT=${f(v.labvt)} LABK=${f(v.labk)})`];return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[2]} ${model} W=${f(v.w)} L=${f(v.l)}`,
       `.model ${model} ${d.netlist.model}(VTO=${f(v.vto)} KP=${f(v.kp)} LAMBDA=${f(v.lambda)}${extras(v,MOS_EXTRA)})`];}
-    case 'S':{const model=`${name}_m`;return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[3]} ${model}`,`.model ${model} SW(VT=${f(v.vt)} VH=${f(v.vh)} RON=${f(v.ron)} ROFF=${f(v.roff)})`];}
+    case 'S':{
+      const model=`${name}_m`,one=v.control==='pin'?[nodes[2],'0']:v.control==='name'?(control?.nodes??[v.signal,'0']):[nodes[2],nodes[3]];
+      return [`${name} ${nodes[0]} ${nodes[1]} ${one[0]} ${one[1]} ${model}`,`.model ${model} SW(VT=${f(v.vt)} VH=${f(v.vh)} RON=${f(v.ron)} ROFF=${f(v.roff)})`];}
     case 'Q':{
       const model=`${name}_m`, gp=v.bjtModel===GUMMEL_POON;
       if(v.bjtModel==='laboratory')return [`${head} ${model}`,`.model ${model} ${d.netlist.model}(EEVLLAB=1 LABTEMP=${f(v.labtemp)} LABVA=${f(v.labva)} LABICBO=${f(v.labicbo)} IS=${f(v.is)} BF=${f(v.bf)} BR=${f(v.br)})`];
@@ -1046,7 +1079,7 @@ function buildDocumentNetlist(doc,title,opts={}){
       }
       measured.set(c.id.toLowerCase(),m);
     }
-    if(d.netlist.controlled){
+    if(d.netlist.controlled||(c.type==='switch'&&c.params?.control==='name')){   // the switch with its signal written inside is resolved like a controlled source
       try{validateParamsOrThrow(c.type,c.params);}catch(e){throw new NetlistError('invalid-component',`Componente ${c.id} (${c.type}): ${e.message}`,c.id);}
       deferred.push({c,d,nodes,at:lines.length});lines.push(null);continue;
     }
@@ -1083,6 +1116,18 @@ function resolveControlledSources(deferred,{lines,extra,measured,ids,known,opts}
   for(const {c,d,nodes,at} of deferred){
     const E=(code,msg)=>new NetlistError(code,`Componente ${c.id}: ${msg}`,c.id);
     let control;
+    if(c.type==='switch'){   // control signal written beside the switch: a signal name (a named meter or a net label), referred to ground
+      const sig=String(c.params.signal??'');
+      if(!sig)throw E('missing-control','escreva o sinal de controle da chave (nome de um medidor ou de um rotulo de rede).');
+      if(!known.has(sig.toLowerCase()))throw E('unknown-signal',`o sinal "${sig}" nao existe no circuito: use o nome de um medidor ou de um rotulo de rede.`);
+      let card;
+      try{card=netlistLines(c.type,c.id,nodes,c.params,{analysis:opts.analysis,control:{nodes:[sig,'0']}});}
+      catch(e){throw E('invalid-component',e.message);}
+      const head=card[0].split(/\s+/)[0].toLowerCase();
+      if(cards.has(head)||(head!==c.id.toLowerCase()&&ids.has(head)))throw E('duplicate-card',`o cartao ${card[0].split(/\s+/)[0]} coincide com o nome de outro componente; renomeie ${c.id}.`);
+      cards.add(head);lines[at]=card[0];extra.push(...card.slice(1));
+      continue;
+    }
     if(controlledStyle(c.params)==='pin'){
       if(nodes[2].startsWith('nc_'))throw E('missing-control','o pino de controle (u) nao esta ligado; ligue-o a um sinal (medidor, rotulo) ou escreva o sinal dentro da fonte.');
       control={nodes:[nodes[2],'0']};
@@ -1175,6 +1220,7 @@ function contractType(d){
   if(d.category)out.category=d.category;               // palette group (Math functions, Logic)
   if(d.link)out.link=d.link;
   if(d.annotation)out.annotation=true;
+  if(d.modeGroups)out.modeGroups=d.modeGroups;         // waveform icons of the sources (inspector grid + sub-buttons)
   if(d.netlist?.meter==='volt')out.across=true;        // voltmeter: a wire under it stays between its pins (joinPortsToWires)
   return out;
 }

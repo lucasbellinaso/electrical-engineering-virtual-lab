@@ -3,6 +3,7 @@
 import {createRegistry, createDocument, fromJSON} from '../../assets/js/editor/document.js?v=1.1.183';
 import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.183';
 import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.183';
+import {METER_PALETTE_PREVIEW} from '../../assets/js/editor/meter-symbols.js?v=1.1.183';
 import {EXAMPLES} from './examples.js?v=1.1.183';
 import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.183';
 import {convertLtspiceAscToNetlist, decodeAscBytes, LtspiceAscError} from '../../assets/js/editor/domains/ltspice-asc.js?v=1.1.183';
@@ -110,10 +111,10 @@ function buildPalette() {
     const d = registry.getType(name);
     if (d.annotation) continue;   // text notes come from the Text tool, not from the palette
     if (PALETTE_GROUPS.includes(d.category) && d.category !== group) { group = d.category; box.append(el('h3', {class: 'ce-pal-group', 'data-group': group}, tr('cat.' + group))); }
-    const params = Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default]));
+    const pv = METER_PALETTE_PREVIEW[name] ?? null, params = {...Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default])), ...pv?.params};
     const b = el('button', {type: 'button', class: 'ce-pal', 'data-type': name, 'aria-pressed': String(activeType === name), ...(d.category ? {'data-group': d.category} : {})});
     try {
-      const out = analogViewAdapter.symbolRenderer({id: 'P', type: name, domainId: d.domainId, position: {x: 0, y: 0}, rotation: 0, mirror: false, params});
+      const out = analogViewAdapter.symbolRenderer({id: 'P', type: name, domainId: d.domainId, position: {x: 0, y: 0}, rotation: pv?.rotation ?? 0, mirror: false, params});
       const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
       const m = 6; svg.setAttribute('viewBox', `${out.bbox.x - m} ${out.bbox.y - m} ${out.bbox.w + 2 * m} ${out.bbox.h + 2 * m}`);
       svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');

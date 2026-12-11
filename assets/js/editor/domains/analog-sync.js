@@ -37,7 +37,7 @@ export const PLACE_RADIUS = 300;
 
 // coupled form of the transformer shows the mutual inductance of windings 1 and 2 (m = k sqrt(L1 L2)); it is not part of the netlist, so it is rebuilt from the cards
 const mutual = (k, l1, l2) => Math.min(1e3, Math.max(1e-15, +(k * Math.sqrt(l1 * l2)).toPrecision(12)));
-const KIND_TYPES = ['vgnd', 'voltmeter', 'ammeter', 'vcontrolled', 'icontrolled', 'cinductor'];
+const KIND_TYPES = ['vgnd', 'voltmeter', 'ammeter', 'vcontrolled', 'icontrolled', 'cinductor', 'switch'];
 const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', G: 'icontrolled', F: 'icontrolled', H: 'vcontrolled', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor', K: 'transformer', S: 'switch'};
 const MOS_TYPE = {NMOS: 'n_channel_e_mosfet_transistor', PMOS: 'p_channel_e_mosfet_transistor'};
 const BJT_TYPE = {NPN: 'npn_bipolar_transistor', PNP: 'pnp_bipolar_transistor'};
@@ -106,6 +106,15 @@ function voltmeterKindParams(kv) {
 /** Options of a controlled source in its `* @kind <id> vcontrolled|icontrolled` line: ` style=name signal=<s>` (the `pin` style writes nothing). */
 function controlledKindText(p) {
   return controlledStyle(p) === 'name' ? ` style=name signal=${p.signal}` : '';
+}
+/** Switch with ONE control input (`* @kind <id> switch control=pin|name [signal=<s>]`: the card is `S n+ n- <control> 0 model`); two inputs write nothing. */
+function switchKindText(p) {
+  return p.control === 'pin' ? ' control=pin' : p.control === 'name' ? ` control=name signal=${p.signal}` : '';
+}
+function switchKindParams(kv) {
+  if (kv.control === 'pin') return {params: {control: 'pin'}};
+  if (kv.control === 'name' && isSignalName(kv.signal ?? '') && kv.signal) return {params: {control: 'name', signal: kv.signal}};
+  return {error: 'control=pin or control=name signal=<name> is required'};
 }
 /** Controlled-source options of a `* @kind` line ({style?, signal?}) -> parameters ({symbolStyle, signal?}), or {error}. */
 function controlledKindParams(kv) {
@@ -179,6 +188,7 @@ export function layoutLines(doc) {
   }
   for (const c of st.components) {
     const d = getDescriptor(c.type);
+    if (c.type === 'switch' && (c.params.control === 'pin' || c.params.control === 'name')) out.push(`* @kind ${c.id} switch${switchKindText(c.params)}`);
     if (d?.netlist?.tag) out.push(`* @kind ${c.id} ${c.type}${c.type === 'vgnd' && c.params.style !== VGND_STYLES[0] ? ' style=' + c.params.style : ''}${c.type === 'voltmeter' ? voltmeterKindText(c.params) : ''}${c.type === 'ammeter' ? ammeterKindText(c.params) : ''}${d.netlist.controlled ? controlledKindText(c.params) : ''}`);
   }
   for (const c of st.components) {   // `* @block <id> <type> key=value ...`: which Math functions / Logic block an `E VALUE` card is (analog-blocks.js)
@@ -457,11 +467,11 @@ function parseDirectives(dirs, D, reg) {
       case 'kind': {   // `* @kind <id> <type> [style=circle]`: a V / R card that is really a grounded source or a meter
         L.present = true;
         const kv = Object.fromEntries(args.slice(2).map((a) => a.split('=')));
-        const meter = args[1] === 'voltmeter', amm = args[1] === 'ammeter', ctl = CONTROLLED_SOURCE_TYPES.includes(args[1]);
-        const vm = meter ? voltmeterKindParams(kv) : amm ? ammeterKindParams(kv) : ctl ? controlledKindParams(kv) : null;
+        const meter = args[1] === 'voltmeter', amm = args[1] === 'ammeter', ctl = CONTROLLED_SOURCE_TYPES.includes(args[1]), sw = args[1] === 'switch';
+        const vm = meter ? voltmeterKindParams(kv) : amm ? ammeterKindParams(kv) : ctl ? controlledKindParams(kv) : sw ? switchKindParams(kv) : null;
         if (vm?.error) D(line, 'warning', 'bad-layout', `@kind ${args[0]} ${args[1]}: ${vm.error}.`);
         else if (args.length < 2 || !KIND_TYPES.includes(args[1]) || (!vm && kv.style !== undefined && !VGND_STYLES.includes(kv.style))) D(line, 'warning', 'bad-layout', `@kind: expected <id> ${KIND_TYPES.join('|')} [style=${VGND_STYLES.join('|')}].`);
-        else L.kinds.set(lc(args[0]), meter ? {type: 'voltmeter', meter: vm.params, line} : amm ? {type: 'ammeter', amm: vm.params, line} : ctl ? {type: args[1], id: args[0], ctl: vm.params, line} : {type: args[1], style: kv.style, line});
+        else L.kinds.set(lc(args[0]), meter ? {type: 'voltmeter', meter: vm.params, line} : amm ? {type: 'ammeter', amm: vm.params, line} : ctl ? {type: args[1], id: args[0], ctl: vm.params, line} : sw ? {type: 'switch', sw: vm.params, line} : {type: args[1], style: kv.style, line});
         break;
       }
       case 'block': {   // `* @block <id> <type> key=value ...`: the E VALUE card <id> is that Math functions / Logic block (checked against the card later)
@@ -963,6 +973,12 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       rec.model = lc(tokens[5]); rec.params = {};
       rec.nodes = tokens.slice(1, 5).map((n) => (n === '0' ? '0' : lc(n)));
       rec.spelling = tokens.slice(1, 5);
+      const swKind = L.kinds.get(lc(head));
+      if (swKind?.type === 'switch') {   // one control input: `S n+ n- <control> 0 model`; the control is the pin or the written signal
+        if (rec.nodes[3] !== '0' || rec.nodes[2] === '0') D(swKind.line, 'warning', 'bad-layout', `@kind ${head}: a switch with one control input needs c- = 0 and c+ not 0; it stays with two inputs.`);
+        else if (swKind.sw.control === 'name' && lc(swKind.sw.signal) !== rec.nodes[2]) D(swKind.line, 'warning', 'bad-layout', `@kind ${head}: the written signal must be the node c+ (${tokens[3]}); it stays with two inputs.`);
+        else rec.swControl = swKind.sw;
+      }
       if (!claim(head, card.line)) continue;
       byId.set(lc(head), rec); recs.push(rec);
       continue;
@@ -1268,6 +1284,11 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     const m = models.get(rec.model);
     if (!m || m.kind !== 'SW') { D(rec.line, 'error', m ? 'wrong-model-kind' : 'unknown-model', m ? `Model "${rec.model}" is not a switch (SW) model.` : `Unknown switch model "${rec.model}".`); byId.delete(lc(rec.id)); rec.dead = true; continue; }
     m.used = true; rec.params = {...m.params};
+    if (rec.swControl) {   // one control input: the node c+ is the pin `cp` or the signal written beside the symbol (no pin); c- (0) is dropped
+      rec.params.control = rec.swControl.control; if (rec.swControl.signal) rec.params.signal = rec.swControl.signal;
+      const keep = rec.swControl.control === 'pin' ? 3 : 2;
+      rec.nodes = rec.nodes.slice(0, keep); rec.spelling = rec.spelling.slice(0, keep);
+    }
   }
   // BJTs: polarity, model selection and parameters come from the .model
   for (const rec of recs.filter((r) => r.model && r.id[0].toUpperCase() === 'Q')) {

@@ -873,7 +873,21 @@
   "opt.ammeter.hall": "Sensor Hall",
   "param.ammeter.output": "Saída de sinal",
   "param.ammeter.name": "Nome do sinal",
-  "inspector.ammeterSymbolHint": "Na seta e no Hall, o nome identifica a corrente medida nos gráficos; a saída de sinal vale 1 V por A."
+  "inspector.ammeterSymbolHint": "Na seta e no Hall, o nome identifica a corrente medida nos gráficos; a saída de sinal vale 1 V por A.",
+  "opt.mode.dcTee": "CC (T)",
+  "opt.mode.group.points": "Pontos",
+  "opt.mode.group.square": "Quadrada / Pulso",
+  "opt.mode.group.triangle": "Triangular / Dente de serra",
+  "opt.mode.sub.step": "Degrau",
+  "opt.mode.sub.linear": "Linear",
+  "opt.mode.sub.byFreq": "Por frequência",
+  "opt.mode.sub.byLevels": "Por níveis e tempos",
+  "opt.mode.sub.triangle": "Triangular",
+  "opt.mode.sub.sawtooth": "Dente de serra",
+  "param.control": "Controle",
+  "opt.switch.two": "Duas entradas (c+ e c−)",
+  "opt.switch.pin": "Uma entrada (sinal no pino)",
+  "opt.switch.name": "Uma entrada (sinal escrito ao lado)"
  },
  "en": {
   "pageTitle": "EEVL Spice (experimental)",
@@ -1749,7 +1763,21 @@
   "opt.ammeter.hall": "Hall sensor",
   "param.ammeter.output": "Signal output",
   "param.ammeter.name": "Signal name",
-  "inspector.ammeterSymbolHint": "With the arrow and the Hall sensor, the name identifies the measured current in the plots; the signal output is 1 V per A."
+  "inspector.ammeterSymbolHint": "With the arrow and the Hall sensor, the name identifies the measured current in the plots; the signal output is 1 V per A.",
+  "opt.mode.dcTee": "DC (T)",
+  "opt.mode.group.points": "Points",
+  "opt.mode.group.square": "Square / Pulse",
+  "opt.mode.group.triangle": "Triangle / Sawtooth",
+  "opt.mode.sub.step": "Step",
+  "opt.mode.sub.linear": "Linear",
+  "opt.mode.sub.byFreq": "By frequency",
+  "opt.mode.sub.byLevels": "By levels and times",
+  "opt.mode.sub.triangle": "Triangle",
+  "opt.mode.sub.sawtooth": "Sawtooth",
+  "param.control": "Control",
+  "opt.switch.two": "Two inputs (c+ and c−)",
+  "opt.switch.pin": "One input (signal on the pin)",
+  "opt.switch.name": "One input (signal written beside it)"
  },
  "es": {
   "pageTitle": "EEVL Spice (experimental)",
@@ -2625,6 +2653,20 @@
   "opt.ammeter.hall": "Sensor Hall",
   "param.ammeter.output": "Salida de señal",
   "param.ammeter.name": "Nombre de la señal",
-  "inspector.ammeterSymbolHint": "En la flecha y el sensor Hall, el nombre identifica la corriente medida en los gráficos; la salida de señal vale 1 V por A."
+  "inspector.ammeterSymbolHint": "En la flecha y el sensor Hall, el nombre identifica la corriente medida en los gráficos; la salida de señal vale 1 V por A.",
+  "opt.mode.dcTee": "CC (T)",
+  "opt.mode.group.points": "Puntos",
+  "opt.mode.group.square": "Cuadrada / Pulso",
+  "opt.mode.group.triangle": "Triangular / Diente de sierra",
+  "opt.mode.sub.step": "Escalón",
+  "opt.mode.sub.linear": "Lineal",
+  "opt.mode.sub.byFreq": "Por frecuencia",
+  "opt.mode.sub.byLevels": "Por niveles y tiempos",
+  "opt.mode.sub.triangle": "Triangular",
+  "opt.mode.sub.sawtooth": "Diente de sierra",
+  "param.control": "Control",
+  "opt.switch.two": "Dos entradas (c+ y c−)",
+  "opt.switch.pin": "Una entrada (señal en el pin)",
+  "opt.switch.name": "Una entrada (señal escrita al lado)"
  }
 }

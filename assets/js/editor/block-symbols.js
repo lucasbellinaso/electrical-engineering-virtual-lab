@@ -6,6 +6,7 @@
 // at (60, 0); the body between x = 10 and x = 50, at least 40 px high (BLOCK_WIDTH x blockHeight(N)). Every pin is on
 // the 10 px grid for any N, and the output and the centre (30, 0) do not move when N changes, so rotation stays on the grid.
 
+import {openArrow, hasInputArrows} from './arrow-symbols.js?v=1.1.183';
 export const BLOCK_WIDTH = 60;
 export const BLOCK_PITCH = 20;
 /** Shapes drawn by blockSymbol. */
@@ -52,15 +53,13 @@ export function blockInputPins(shape, n, style = null) {
 const path = (d, extra = {}) => ({tag: 'path', attrs: {d, fill: 'none', ...extra}});
 const text = (t, x, y, size, extra = {}) => ({tag: 'text', text: t, x, y, size, ...extra});
 const r = (v) => Math.round(v * 100) / 100;
-/** Filled arrowhead pointing right (+x) with its tip at (x, y): 6 px long, 7 px wide, fill currentColor (theme colour). */
-const arrowRight = (x, y) => path(`M${x} ${y}L${x - 6} ${y - 3.5}L${x - 6} ${y + 3.5}Z`, {fill: 'currentColor'});
+/** Open arrowhead pointing right (+x) with its tip at (x, y): 6 px long, 7 px wide, two strokes (arrow-symbols.js, shared with Fast Sim). */
+const arrowRight = (x, y) => path(openArrow(x, y));
 /**
- * Shapes whose body is not directional (rectangle, square): their signal direction is shown by an arrowhead at the end of every
- * input lead (tip on the body, x = 10) and one on the output (base on the body, tip at x = 56, clear of the pin at x = 60).
- * Triangles (gain, comparator, NOT) and the IEEE logic gates are already directional and get no arrows.
+ * Signal direction: an OPEN arrowhead at the end of every input lead (tip on the body, x = 10) and none on the output (arrow-symbols.js, the same
+ * rule as Fast Sim). The gain triangle and the comparator get the input arrowheads too; NOT and the IEEE logic gates get none.
  */
-const DIRECTIONAL = new Set(['comparator', 'not', 'and', 'nand', 'or', 'nor', 'xor', 'xnor']);
-export const blockHasArrows = (shape, style = null, n = 1) => BLOCK_SHAPES.includes(shape) && !DIRECTIONAL.has(shape) && !(shape === 'gain' && effectiveBlockStyle('gain', style, n) === 'triangle');
+export const blockHasArrows = (shape) => BLOCK_SHAPES.includes(shape) && hasInputArrows(shape);
 /** x of the quadratic back curve of an OR body (from (x0,-h) through control (x0+14, 0) to (x0, h)) at height y; x0 outside |y| <= h. */
 const backCurveX = (x0, y, h = 20) => { if (Math.abs(y) >= h) return x0; const t = (y + h) / (2 * h); return r(x0 + 28 * t * (1 - t)); };
 
@@ -127,7 +126,7 @@ export function blockSymbol(shape, {inputs = 1, signs = '', labels = null, glyph
   // leads: inputs from x = 0 to the body, output from the body (or the inversion bubble) to x = 60
   const gainLike = shape === 'gain' || shape === 'comparator' || shape === 'not';
   el.push(path(ys.map((y) => `M0 ${y}H${gainLike ? 10 : leadEnd(y)}`).join('') + `M${inverted ? 50 : 50} 0H60`));
-  if (blockHasArrows(shape, st, n)) { ys.forEach((y) => el.push(arrowRight(10, y))); el.push(arrowRight(56, 0)); }
+  if (blockHasArrows(shape)) ys.forEach((y) => el.push(arrowRight(10, y)));
   if (shape === 'comparator') { el.push(text('+', 15.5, -10, 11)); el.push(text('−', 15.5, 10, 11)); }
   if (shape === 'sum') ys.forEach((y, i) => el.push(text(signs[i] === '-' ? '−' : '+', 16, y, 10)));
   if (Array.isArray(labels)) ys.forEach((y, i) => { if (labels[i]) el.push(text(labels[i], 16, y, 9)); });
@@ -136,22 +135,21 @@ export function blockSymbol(shape, {inputs = 1, signs = '', labels = null, glyph
 }
 /**
  * Circular summing junction (sum, style circle): circle of radius 12 centred on (30, 0), output lead to (60, 0); each input is
- * a lead with a filled arrowhead touching the circle (in1 from the left pin (0, 0), in2 from below (30, 30), in3 from above
- * (30, -30)) and its sign (+ or −) beside the arrowhead. No Σ inside. Arrowheads use fill currentColor (the theme colour).
+ * a lead with an open arrowhead touching the circle (in1 from the left pin (0, 0), in2 from below (30, 30), in3 from above
+ * (30, -30)) and its sign (+ or −) beside the arrowhead. No Σ inside; no arrowhead on the output.
  */
 function sumCircle(n, signs) {
   if (n > SUM_CIRCLE_MAX_INPUTS) throw new RangeError(`The circular sum takes at most ${SUM_CIRCLE_MAX_INPUTS} inputs`);
   const R = CIRCLE_R, el = [{tag: 'circle', attrs: {cx: 30, cy: 0, r: R, fill: 'none'}}];
-  const head = (d) => path(d, {fill: 'currentColor'});
+  const head = (d) => path(d);
   // lead + arrowhead (6 px long, 7 px wide) ending on the circle, and the sign position beside the arrowhead
   const inputs = [
-    {lead: `M0 0H${30 - R - 5}`, head: `M${30 - R} 0L${30 - R - 6} -3.5L${30 - R - 6} 3.5Z`, sign: [10, -8]},
-    {lead: `M30 30V${R + 5}`, head: `M30 ${R}L26.5 ${R + 6}L33.5 ${R + 6}Z`, sign: [21, 22]},
-    {lead: `M30 -30V${-R - 5}`, head: `M30 ${-R}L26.5 ${-R - 6}L33.5 ${-R - 6}Z`, sign: [21, -22]},
+    {lead: `M0 0H${30 - R - 5}`, head: openArrow(30 - R, 0), sign: [10, -8]},
+    {lead: `M30 30V${R + 5}`, head: openArrow(30, R, 0, -1), sign: [21, 22]},
+    {lead: `M30 -30V${-R - 5}`, head: openArrow(30, -R, 0, 1), sign: [21, -22]},
   ].slice(0, n);
   el.push(path(inputs.map((i) => i.lead).join('') + `M${30 + R} 0H60`));
   inputs.forEach((i) => el.push(head(i.head)));
-  el.push(arrowRight(30 + R + 6, 0));   // output: arrowhead leaving the circle
   inputs.forEach((i, k) => el.push(text(signs[k] === '-' ? '−' : '+', i.sign[0], i.sign[1], 12)));
   const top = n >= 3 ? -30 : -20, bottom = n >= 2 ? 30 : 20;
   return {elements: el, bbox: {x: 0, y: top, w: BLOCK_WIDTH, h: bottom - top}};
@@ -207,7 +205,7 @@ export function sequentialSymbol({left, right, top = null, bottom = null}) {
   });
   right.forEach((s, i) => {
     const {y} = g.pins.right[i];
-    leads.push(`M${X1} ${y}H${SEQ_WIDTH}`); el.push(arrowRight(SEQ_WIDTH - 4, y));
+    leads.push(`M${X1} ${y}H${SEQ_WIDTH}`);   // outputs: no arrowhead
     el.push(text(s.label, r(X1 - 4 - labelWidth(s.label, size) / 2), y, size));
   });
   for (const [s, p, dir] of [[top, g.pins.top, 1], [bottom, g.pins.bottom, -1]]) {

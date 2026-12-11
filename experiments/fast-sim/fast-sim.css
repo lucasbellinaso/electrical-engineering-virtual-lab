@@ -3,7 +3,7 @@
 [data-theme=dark]{--fs-m:#6fcf73;--fs-th:#ff8a57;--fs-sig:#9db0bc;--fs-code-string:#7fd49a;--fs-code-number:#f0a96a;--fs-code-fn:#c4a0f0}
 /* symbol decorations drawn by assets/js/editor/domains/fastsim-view.js */
 .fs-port{stroke:none}.fs-dom-electrical{fill:var(--fs-e)}.fs-dom-mechanical{fill:var(--fs-m)}.fs-dom-thermal{fill:var(--fs-th)}.fs-dom-signal{fill:var(--fs-sig)}.fs-dom-any{fill:#8a8f98}
-.fs-arrow{fill:var(--fs-sig);stroke:none}.fs-fill{fill:currentColor;stroke:none}.fs-bar{fill:currentColor;fill-opacity:.12}.fs-thin{stroke-width:1}
+.fs-arrow{fill:none;stroke:var(--fs-sig);stroke-width:1.3}.fs-fill{fill:currentColor;stroke:none}.fs-bar{fill:currentColor;fill-opacity:.12}.fs-thin{stroke-width:1}
 .fs-text{font-family:"Segoe UI",Arial,sans-serif}
 .fs-tex path,.fs-tex rect,.fs-tex line{fill:currentColor;stroke:none}
 .ce-pal svg{width:64px;height:40px}

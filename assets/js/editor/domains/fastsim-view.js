@@ -3,6 +3,7 @@
 // Pins follow the descriptors of fastsim.js (getSpec); a coloured dot marks each pin by domain (classes fs-dom-*, painted by the app CSS:
 // electrical blue, mechanical green, thermal orange, signal gray) and signal inputs get an arrow. No innerHTML; every node is created
 // with createElementNS and text goes through textContent.
+import {openArrow, hasInputArrows} from '../arrow-symbols.js?v=1.1.183';
 import {addLabel, rm, nameTex, exprTex, polyTex} from './fastsim-tex.js?v=1.1.183';
 import {uprightTransform} from '../upright-text.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
@@ -53,7 +54,13 @@ const DRAW = {
   vdc: ({path, add, text}) => { path('M0 20H16M44 20H60'); add('circle', {...dot([30, 20], 14)}); text('+', 22, 20, 11); text('−', 38, 20, 11); },
   vsine: ({path, add, text}) => { path('M0 20H16M44 20H60M22 20c2-8 6-8 8 0s6 8 8 0'); add('circle', {...dot([30, 20], 14)}); text('+', 9, 12, 9); },
   idc: ({path, add}) => { path('M0 20H16M44 20H60M23 20H37M32 15L37 20L32 25'); add('circle', {...dot([30, 20], 14)}); },
-  switch: ({path, add}) => { path('M0 20H16M44 20H60M16 20L42 8M30 0V12'); add('circle', {...dot([16, 20], 2), 'class': 'fs-fill'}); add('circle', {...dot([44, 20], 2), 'class': 'fs-fill'}); },
+  // control signal on the pin g (top), or (symbolStyle name) written above the blade, no pin
+  switch: ({path, add, text, p}) => {
+    const named = p.symbolStyle === 'name';
+    path(named ? 'M0 20H16M44 20H60M16 20L42 8' : 'M0 20H16M44 20H60M16 20L42 8M30 0V12');
+    add('circle', {...dot([16, 20], 2), 'class': 'fs-fill'}); add('circle', {...dot([44, 20], 2), 'class': 'fs-fill'});
+    if (named && p.signal) text(String(p.signal).length > 10 ? String(p.signal).slice(0, 9) + '…' : String(p.signal), 30, 3, 10);
+  },
   diode: ({path}) => path('M0 20H22M38 20H60M22 10L38 20L22 30ZM38 10V30'),
   igbt: ({path}) => {
     path('M0 30H12M12 20V40M18 14V46M18 22H30V0M18 38H30V60M25 35L21 38L25 41');   // gate, plate, channel, collector, emitter
@@ -199,15 +206,16 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
   pinDots(add, spec, W);
   return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component)};
 }
-/** Pins: coloured dot by domain, arrow on signal inputs pointing into the symbol. */
+/** Blocks that draw their own input arrowheads on the body (sum / product / divide). */
+const OWN_ARROWS = new Set(['sum', 'product', 'divide']);
+/** Pins: coloured dot by domain, open arrow on signal inputs pointing into the symbol (none on NOT and logic gates). */
 function pinDots(add, spec, W) {
   for (const q of spec.ports) {
     const {x, y} = q.offset;
     add('circle', {cx: x, cy: y, r: 2.6, class: `fs-port fs-dom-${q.kind === 'bundle' ? 'any' : q.domain}`, 'data-pin': q.id});
-    if (q.kind === 'signal-in') {
-      const d = x <= 0 ? [1, 0] : x >= W ? [-1, 0] : y <= 0 ? [0, 1] : [0, -1], n = [-d[1], d[0]];
-      const pt = (a, b) => `${x + d[0] * a + n[0] * b},${y + d[1] * a + n[1] * b}`;
-      add('polygon', {points: `${pt(3, -3)} ${pt(9, 0)} ${pt(3, 3)}`, class: 'fs-arrow'});
+    if (q.kind === 'signal-in' && hasInputArrows(spec.sym) && !OWN_ARROWS.has(spec.sym)) {   // open head, inputs only (arrow-symbols.js, shared with EEVL Spice)
+      const d = x <= 0 ? [1, 0] : x >= W ? [-1, 0] : y <= 0 ? [0, 1] : [0, -1];
+      add('path', {d: openArrow(x + d[0] * 9, y + d[1] * 9, d[0], d[1]), class: 'fs-arrow', fill: 'none'});
     }
   }
 }
@@ -230,7 +238,7 @@ function blockBody(ctx, spec, component) {
     const boxed = H > 100, r = boxed ? 0 : H / 2 - 10, cx = W / 2, cy = H / 2, edge = (y) => boxed ? 10 : +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
     if (boxed) add('rect', {x: 10, y: 5, width: W - 20, height: H - 10, rx: 8, fill: 'none'}); else add('circle', {cx, cy, r, fill: 'none'});
     for (const [i, q] of ins.entries()) {
-      const e = edge(q.offset.y); path(`M0 ${q.offset.y}H${e}M${e - 5} ${q.offset.y - 3.5}L${e} ${q.offset.y}L${e - 5} ${q.offset.y + 3.5}`);   // arrow into the body
+      const e = edge(q.offset.y); path(`M0 ${q.offset.y}H${e}${openArrow(e, q.offset.y)}`);   // open arrow into the body (same head as the other blocks)
       if (sym === 'sum') text(ctx.p.signs?.[i] === '-' ? '−' : '+', Math.max(8, e - 13), q.offset.y - 8, 11, {tex: ctx.p.signs?.[i] === '-' ? '-' : '+'});
       if (sym === 'divide') text(i === 0 ? 'N' : 'D', Math.max(8, e - 13), q.offset.y - 8, 9, {tex: i === 0 ? 'N' : 'D'});   // numerator and denominator pins are labelled on the drawing
     }

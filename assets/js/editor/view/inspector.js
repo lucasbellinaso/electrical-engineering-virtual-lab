@@ -209,13 +209,62 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           input.classList.add('eev-step-input');
           line.replaceChildren(h('div', {class: 'eev-stepper'}, minus, input, plus));
         }
-        if (name === 'symbolStyle') {
+        if (name === 'mode' && Array.isArray(d.modeGroups)) {
+          // waveform of a source: icon grid (several stored modes may share an icon: small buttons below choose among them); the stored mode is unchanged
+          input.hidden = true;
+          const wrap = h('div', {class: 'eev-kind'}), subRow = h('div', {class: 'eev-sub-row', role: 'radiogroup', 'aria-label': label.textContent});
+          const styleInput = () => form.querySelector('[data-param="style"]');
+          const groupNow = () => {
+            const st = styleInput()?.value;
+            return d.modeGroups.find((g) => g.modes.includes(input.value) && (g.tee ? st === 'tee' : !(st === 'tee' && input.value === 'dc'))) ?? d.modeGroups.find((g) => g.modes.includes(input.value));
+          };
+          const gLabel = (g) => (g.tee ? t('opt.mode.dcTee') : g.modes.length > 1 ? t('opt.mode.group.' + g.id) : optText(g.modes[0]));
+          const art = (g) => {
+            const ns = 'http://www.w3.org/2000/svg', span = h('span', {class: 'eev-kind-art'}), svg = document.createElementNS(ns, 'svg');
+            svg.setAttribute('viewBox', '6 6 28 28'); svg.setAttribute('aria-hidden', 'true');
+            if (!g.tee) { const c = document.createElementNS(ns, 'circle'); for (const [k, v] of Object.entries({cx: 20, cy: 20, r: 13.5, fill: 'none', stroke: 'currentColor'})) c.setAttribute(k, String(v)); svg.append(c); }
+            const path = document.createElementNS(ns, 'path'); path.setAttribute('d', g.glyph); path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor'); svg.append(path);
+            span.append(svg); return span;
+          };
+          const setMode = (g, m) => {
+            input.value = m;
+            const st = styleInput(); if (st) st.value = g.tee ? 'tee' : 'circle';
+            input.dispatchEvent(new Event('change', {bubbles: true}));
+          };
+          let subs = [];
+          const updateSub = () => {
+            const g = groupNow(); subRow.replaceChildren(); subs = [];
+            subRow.hidden = !g || g.modes.length < 2;
+            if (subRow.hidden) return;
+            for (const m of g.modes) {
+              const b = h('button', {type: 'button', class: 'eev-sub-opt', role: 'radio', 'data-mode': m, 'aria-checked': String(m === input.value), text: t('opt.mode.sub.' + g.sub[m])});
+              b.addEventListener('click', () => { if (input.value !== m) setMode(g, m); updateSub(); });
+              subRow.append(b); subs.push(b);
+            }
+          };
+          const ids = d.modeGroups.map((g) => g.id), byId = new Map(d.modeGroups.map((g) => [g.id, g]));
+          const r = iconRow(d.modeGroups.map((g) => ({id: g.id, label: gLabel(g), art: () => art(g)})), label.textContent, () => groupNow()?.id ?? '', (id) => {
+            const g = byId.get(id), keep = g.modes.includes(input.value) && !g.tee ? input.value : g.modes[0];
+            setMode(g, keep); updateSub();
+          }, iconRowsOf(ids) ?? [ids]);
+          input.addEventListener('eev-linked', () => { r.update(); updateSub(); });
+          updateSub();
+          wrap.append(r.row, subRow); line.append(wrap);
+        } else if (name === 'symbolStyle') {
           input.hidden = true;
           const wrap = h('div', {class: 'eev-kind'});
-          const art = (style) => {
+          // voltmeter / ammeter: "with signal output" is a symbol of its own in the grid (the stored `output` flag follows it; no separate field)
+          const METER_ICONS = {
+            voltmeter: {ids: ['circle', 'circle-out', 'name', 'differential', 'differential-out', 'amplifier', 'signs'], rows: [['circle', 'circle-out', 'name'], ['differential', 'differential-out', 'amplifier', 'signs']]},
+            ammeter: {ids: ['circle', 'circle-out', 'arrow', 'hall'], rows: [['circle', 'circle-out'], ['arrow', 'hall']]}
+          };
+          const meterIcons = METER_ICONS[comp.type] ?? null;
+          const baseOf = (id) => id.replace(/-out$/, '');
+          const art = (styleId) => {
+            const style = meterIcons ? baseOf(styleId) : styleId, withOut = meterIcons && styleId.endsWith('-out');
             const span = h('span', {class: 'eev-kind-art'}), ns = 'http://www.w3.org/2000/svg';
             const svg = document.createElementNS(ns, 'svg'), path = document.createElementNS(ns, 'path');
-            svg.setAttribute('viewBox', '0 0 60 20'); svg.setAttribute('aria-hidden', 'true');
+            svg.setAttribute('viewBox', meterIcons ? '0 0 60 30' : '0 0 60 20'); svg.setAttribute('aria-hidden', 'true');
             const paths = {
               rectangle: 'M0 10H15V3H45V17H15V10M45 10H60',
               zigzag: 'M0 10H10L14 1L19 19L24 1L29 19L34 1L39 19L45 10H60',
@@ -263,13 +312,24 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
               for (const [k, v] of Object.entries({x: style === 'name' ? 28 : 22, y: style === 'name' ? 10 : 13, 'font-size': 10, 'font-style': 'italic', fill: 'currentColor', stroke: 'none'})) tx.setAttribute(k, String(v));
               tx.textContent = 'v'; svg.append(tx);
             }
+            if (withOut) {   // the signal pin: a stem with a filled square, to the right of the voltmeter circle, under the others
+              const stub = document.createElementNS(ns, 'path'), sq = document.createElementNS(ns, 'path');
+              const where = comp.type === 'voltmeter' && style === 'circle' ? ['M17 10H26', 'M26 8H30V12H26Z'] : comp.type === 'voltmeter' ? ['M30 19V25', 'M28 25H32V29H28Z'] : ['M30 20V26', 'M28 26H32V30H28Z'];
+              stub.setAttribute('d', where[0]); sq.setAttribute('d', where[1]);
+              for (const el of [stub, sq]) { el.setAttribute('fill', el === sq ? 'currentColor' : 'none'); el.setAttribute('stroke', 'currentColor'); svg.append(el); }
+            }
             if (!d && svg.childNodes.length === 0) { span.append(h('span', {class: 'eev-kind-txt', text: optText(style)})); return span; }   // no miniature: its name
             path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor'); svg.append(path); span.append(svg); return span;
           };
-          const iconRows = iconRowsOf(s.options, ICON_ROW_GROUPS[comp.type]);
+          const outInput = () => form.querySelector('[data-param="output"]');
+          const idNow = () => (meterIcons && outInput()?.checked && ['circle', 'differential'].includes(input.value) ? input.value + '-out' : input.value);
+          const iconRows = meterIcons ? meterIcons.rows : iconRowsOf(s.options, ICON_ROW_GROUPS[comp.type]);
           if (iconRows) {   // few symbols (grid up to 2 x 4): every miniature visible, no list to open
-            const pick = (o) => { input.value = o; input.dispatchEvent(new Event('change', {bubbles: true})); };
-            const r = iconRow(s.options.map((o) => ({id: o, label: optText(o), art: () => art(o)})), label.textContent, () => input.value, pick, iconRows);
+            const pick = (o) => {
+              if (meterIcons) { const ob = outInput(); if (ob) { ob.checked = o.endsWith('-out'); ob.dispatchEvent(new Event('change', {bubbles: true})); } }
+              input.value = meterIcons ? baseOf(o) : o; input.dispatchEvent(new Event('change', {bubbles: true}));
+            };
+            const r = iconRow((meterIcons ? meterIcons.ids : s.options).map((o) => ({id: o, label: meterIcons && o.endsWith('-out') ? optText(baseOf(o)) + ' + ' + t('param.' + comp.type + '.output') : optText(o), art: () => art(o)})), label.textContent, meterIcons ? idNow : () => input.value, pick, iconRows);
             input.addEventListener('eev-linked', () => r.update());   // a linked field set this style (linkFields)
             wrap.append(r.row); line.append(wrap);
           } else {
@@ -297,6 +357,8 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
         }
         row = h('div', {class: 'eev-field'}, label, line, err);
       }
+      if (name === 'style' && d.modeGroups?.some((g) => g.tee)) row.hidden = true;
+      if (name === 'output' && (comp.type === 'voltmeter' || comp.type === 'ammeter')) row.hidden = true;   // the signal output is chosen by the symbol icon   // the T / circle of the grounded source is chosen by its own waveform icon
       form.append(row);
       if (name === 'symbolStyle' && comp.type === 'diode') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.diodeSymbolHint')}));
       if (name === 'symbolStyle' && (comp.type === 'capacitor' || comp.type === 'inductor')) row.append(h('p', {class: 'eev-field-hint', text: t('inspector.idealSymbolHint')}));
@@ -497,6 +559,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     for (const [name, f] of fields) {
       f.active = activeOf(f.group ? gdraft : draft, name);
       f.row.hidden = !f.active;
+      if ((name === 'output' && (draft.type === 'voltmeter' || draft.type === 'ammeter')) || (name === 'style' && registry.getType(draft.type).modeGroups?.some((g) => g.tee))) f.row.hidden = true;   // chosen by the symbol / waveform icon
       if (draft.type === 'diode' && ['is','n','cjo','vj','m','tt','bv','ibv'].includes(name)) {
         if (draft.params.modelLevel === 'simple-diode') f.row.hidden = true;
         f.input.disabled = draft.params.modelLevel === 'folder-diode';
