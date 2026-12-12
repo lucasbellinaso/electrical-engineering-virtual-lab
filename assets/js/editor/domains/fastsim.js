@@ -8,6 +8,7 @@
 // sign), product and mux/demux (`n`), script (`nin`, `nout`). The old editor types of each count (sum3, sum4, mux3..6, demux3..6, script1/3/4/6)
 // survive only as package aliases (FASTSIM_ALIASES) that fromJSON migrates to the base type with the matching params, so old files still open.
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
+import {evalConstant} from '../../fastsim/sample-rate.js';
 import {circleStyleFor} from '../block-symbols.js?v=1.1.183';
 import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1.183';
 import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourceSymbol, validateControlledParams, controlledStyle} from '../controlled-source-symbols.js?v=1.1.183';
@@ -336,7 +337,15 @@ def('sampler', {prefix: 'AMS', cat: 'discrete', W: 60, H: 40, ports: [port('in',
 block('delay', ['u'], ['y'], {prefix: 'DLY', cat: 'discrete', params: {Ts: num('1e-4', 's'), x0: txt('0'), offset: OFFSET}, val: ['Ts', 's']});
 // delayn: atraso de N amostras (z^-N), campos Ts, N (inteiro ≥ 1) e x0; o símbolo mostra z^-N e a taxa (fs, ωs) fica abaixo, como no atraso unitário.
 block('delayn', ['u'], ['y'], {prefix: 'DLN', cat: 'discrete', params: {Ts: num('1e-4', 's'), N: txt('2'), x0: txt('0'), offset: OFFSET}, val: ['N', '']});
-block('quantizer', ['u'], ['y'], {prefix: 'QZ', cat: 'discrete', params: {q: txt('0.1')}, val: ['q', '']});
+// Quantizer: Ts (0 = no sampling of its own: follows the rate of its input; > 0 = samples, quantizes and holds), Number of bits <-> Number of levels (redundant: levels = 2^bits,
+// the bits may be fractional; `quantizerDerive` fills one from the other), input range and output range. `q` is the fixed step of models saved before this layout: while q > 0 it
+// is used as before (the inspector shows it as "legacy"), 0 (the default of new blocks) selects the bits / levels / range form. docs/FAST-SIM.md, `quantizer`.
+const since = (spec) => ({...spec, since: true});
+block('quantizer', ['u'], ['y'], {prefix: 'QZ', cat: 'discrete', val: ['bits', ' bits'], params: {
+  Ts: since(num('0', 's')), bits: since(txt('8')), levels: since(txt('256')), inMin: since(txt('-1')), inMax: since(txt('1')), outMin: since(txt('-1')), outMax: since(txt('1')), q: since(txt('0')),
+}});
+// Engine-only: the quantizer with Ts > 0 (see quantizerToEngine).
+block('quantizer_s', ['u'], ['y'], {prefix: 'QZ', cat: '_engine', params: {Ts: num('1e-4', 's'), bits: txt('8'), levels: txt('256'), inMin: txt('-1'), inMax: txt('1'), outMin: txt('-1'), outMax: txt('1'), q: txt('0'), offset: OFFSET}});
 block('compare', ['a', 'b'], ['y'], {prefix: 'CMP', cat: 'logic', params: {op: {type: 'enum', options: OPS, default: '>'}}});
 block('not', ['u'], ['y'], {prefix: 'NOT', cat: 'logic'});
 block('pwm', ['m', 'c'], ['g', 'gn'], {prefix: 'PWM', cat: 'logic', params: {deadTime: num('0', 's')}});
@@ -453,7 +462,17 @@ function ammeterToCanonical(c) {
 /** Canonical (FAST-SIM.md section 4) form of one component: aliased types become the base type + params (counts already are params). Returns a new object. */
 export function normalizeComponent(c) {
   const alias = FASTSIM_ALIASES[c.type];
-  return boxToEngine(alias ? {...c, type: alias.type, params: {...c.params, ...(alias.params ?? {})}} : meterToCanonical(c));
+  return quantizerToEngine(boxToEngine(alias ? {...c, type: alias.type, params: {...c.params, ...(alias.params ?? {})}} : meterToCanonical(c)));
+}
+/** quantizer with a sampling period (Ts other than 0 / empty) -> the engine's `quantizer_s` (sample, quantize and hold); without Ts it stays the pure `quantizer`. */
+function quantizerToEngine(c) {
+  if (c.type !== 'quantizer') return c;
+  let params = {...c.params};
+  // bits and levels are one setting (levels = 2^bits, the engine reads levels): a netlist that gives only bits must not get the default levels
+  if (params.bits !== undefined && params.levels === undefined) { const b = evalConstant(params.bits); params.levels = b !== null ? fmtNum(2 ** b) : `2^(${params.bits})`; }
+  const Ts = params.Ts;
+  if (Ts === undefined || Ts === '' || Number(Ts) === 0) { delete params.Ts; return {...c, params}; }
+  return {...c, type: 'quantizer_s', params};
 }
 /**
  * Canonical voltmeter / ammeter (netlist, text model) -> editor params: the layout parameters it carries (a plain circle by default). Other types: null.
@@ -515,7 +534,14 @@ const sumDerive = (params, changed) => {
     return {};
   } catch (e) { return {error: e.message}; }
 };
-const derive = (type) => type === 'sum' ? sumDerive : undefined;
+/** Quantizer: bits and levels are the same setting (levels = 2^bits): changing one rewrites the other when the typed value is a constant (an expression with variables leaves the other alone). */
+const fmtNum = (v) => String(Number(v.toPrecision(12)));
+const quantizerDerive = (params, changed) => {
+  if (changed === 'bits') { const b = evalConstant(params.bits); return b !== null && b >= 0 && b <= 64 ? {set: {levels: fmtNum(2 ** b)}} : {}; }
+  if (changed === 'levels') { const l = evalConstant(params.levels); return l !== null && l > 1 ? {set: {bits: fmtNum(Math.log2(l))}} : {}; }
+  return {};
+};
+const derive = (type) => type === 'sum' ? sumDerive : type === 'quantizer' ? quantizerDerive : undefined;
 
 function descriptor(type, s) {
   return {prefix: s.prefix, label: type, ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
@@ -567,4 +593,4 @@ export const fastsimDomain = Object.freeze({
 // Engine descriptors of the boxes: tf / ss are continuous only (the discrete forms are dtf / dss, see boxToEngine).
 const ENGINE_BOXES = Object.fromEntries([['tf', TF_C], ['ss', SS_C], ['dtf'], ['dss']].map(([t, base]) => [t,
   descriptor(t, base ? {...SPECS[t], params: {...base, cols: SPECS[t].params.cols, rows: SPECS[t].params.rows}} : SPECS[t])]));
-export const FASTSIM_MODEL_TYPES = Object.freeze({...fastsimDomain.types, ...CANONICAL_METERS, ...ENGINE_BOXES});
+export const FASTSIM_MODEL_TYPES = Object.freeze({...fastsimDomain.types, ...CANONICAL_METERS, ...ENGINE_BOXES, quantizer_s: descriptor('quantizer_s', SPECS.quantizer_s)});

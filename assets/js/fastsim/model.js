@@ -84,7 +84,7 @@ const defaultParams = (type) => Object.fromEntries(Object.entries(DESC[type]?.pa
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const normComp = (c) => {
   const alias = FASTSIM_ALIASES[c.type];
-  const n = alias || isUnifiedBox(c.type) ? normalizeComponent(c) : { ...c };
+  const n = alias || isUnifiedBox(c.type) || c.type === 'quantizer' ? normalizeComponent(c) : { ...c };
   return { id: String(n.id), type: n.type, params: { ...(n.params ?? {}) }, ports: n.ports ? { ...n.ports } : {} };
 };
 /** model -> {components:[{id,type,params,ports:{porta:rede}}]} (diagrama do editor ou netlist). `lib` (submodelos) permite instâncias `sub.<chave>` no diagrama. */

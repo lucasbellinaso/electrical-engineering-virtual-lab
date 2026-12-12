@@ -217,7 +217,7 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `deadzone` | in: `u`; out: `y` | `start`, `end` — `y = 0` em [start, end], `u − end` acima, `u − start` abaixo (`start <= end`) |
 | `relay` | in: `u`; out: `y` | `on`, `off`, `yon`, `yoff`, `y0` — histerese: liga em `u >= on`, desliga em `u <= off`, mantém entre os limiares (`off <= on`; `y0` escolhe o estado inicial) |
 | `backlash` | in: `u`; out: `y` | `width`, `y0` — folga: `y = u − w/2` se `u > y + w/2`, `y = u + w/2` se `u < y − w/2`, senão mantém |
-| `quantizer` | in: `u`; out: `y` | `q`; `dtype: 'int'` (só netlist) emite o nível inteiro `round(u/q)` em vez de `q·round(u/q)` |
+| `quantizer` | in: `u`; out: `y` | `Ts`, `bits`, `levels`, `inMin`, `inMax`, `outMin`, `outMax` (e `q` legado); `dtype: 'int'` (só netlist) emite o índice do nível em vez do valor. Ver "Quantizador" abaixo |
 | `zoh` | in: `u`; out: `y` | `Ts`, `offset` — amostra a entrada e segura: a saída é um sinal contínuo em escada (o D/A explícito) |
 | `delay` | in: `u`; out: `y` | `Ts`, `x0`, `offset` (atraso unitário discreto) |
 | `delayn` | in: `u`; out: `y` | `Ts`, `N` (inteiro ≥ 1), `x0`, `offset` — atraso de N amostras, z⁻ᴺ: `y[n] = u[n−N]`, as N primeiras saídas valem `x0` (fila circular de N posições); com N = 1 coincide com `delay`; o símbolo mostra z⁻ᴺ |
@@ -242,6 +242,17 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `probe` | in: `u` | `name` (registra o sinal para o `post` e gráficos) |
 | `label` (rótulo único; `net_label`, `netlabel`, `th_label`, `goto` e `from` antigos abrem como `label`, com a porta `u`/`y` virando `p`) | `any` (curinga) | `name` — rótulo de rede do editor (`netLabel`): mesmo nome = mesma rede, sem fio, para qualquer tipo de porta (elétrica, mecânica, térmica, sinal). O pino `any` assume o tipo da rede e não conta nas regras de tipo, domínio e driver. O editor recusa o fio ou o nome que ligaria tipos diferentes ou dois drivers de sinal (X vermelho com o motivo ao arrastar o fio). Só nomeiam redes: são removidos do netlist de simulação. |
 | `port` | e/m/th/in/out conforme `portKind` | `name`, `portKind` (porta externa de submodelo) |
+
+**Quantizador (`quantizer`).** Campos do editor: `Ts`, número de bits (`bits`), número de níveis (`levels`), entrada mínima/máxima (`inMin`, `inMax`) e saída mínima/máxima (`outMin`, `outMax`).
+`bits` e `levels` são o mesmo ajuste, com `levels = 2^bits`: no editor, preencher um preenche o outro (10 bits ↔ 1024 níveis) quando o valor digitado é uma constante (com variáveis o outro campo não muda);
+`bits` pode ser fracionário (1,5 bit = 2^1,5 ≈ 2,83 níveis). O motor lê `levels` (num netlist só com `bits`, `levels = 2^bits`). Com M = levels − 1, o nível é
+`i = limite(round((u − inMin)/(inMax − inMin)·M), 0, ⌊M⌋)` e a saída `y = outMin + i·(outMax − outMin)/M`; entradas fora de [inMin, inMax] saturam no primeiro ou no último nível
+(com `levels` fracionário o último nível fica abaixo de `outMax`). `levels` ≤ 1 ou `inMax ≤ inMin` dão erro. Padrões de um bloco novo: 8 bits, entrada e saída em [−1, 1].
+`Ts = 0` (padrão): bloco puro, sem taxa própria (herda a do sinal de entrada, como antes). `Ts > 0`: o bloco amostra a cada `Ts`, quantiza e segura (conversor A/D; tipo `quantizer_s` no motor, que o editor escolhe sozinho);
+a saída é discreta, sob as regras de período de sempre (múltiplo inteiro de `dt`, e do `Ts` de uma entrada discreta).
+*Compatibilidade:* modelos salvos com o passo `q` (`q` > 0) seguem como antes (`y = q·round(u/q)`; o editor mostra `q` como campo legado); `q = 0`, o padrão dos blocos novos, escolhe a forma por bits, níveis e faixa
+(um bloco antigo com `q = 0`, que deixava o sinal passar, passa a quantizar com os padrões acima).
+Testes: `tests/fastsim-quantizer.test.mjs`, `tests/fastsim-dtypes.test.mjs`.
 
 **Bloco de script:** chama a função `fn` do `scripts.functions` como
 `[y1, ..., ym] = fn(u1, ..., un, t, args...)`. Cada instância de bloco tem seu **próprio contexto de execução** do EEVL Scripts: variáveis

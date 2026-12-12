@@ -405,17 +405,43 @@ BLOCKS.backlash = {
   },
   update: (s) => { s.prev.set(s.cur); },
 };
-/** quantizer: y = q·round(u/q); com `dtype: 'int'` a saída é o nível inteiro round(u/q) (dtype int). */
+/**
+ * quantizer. Dois modos de configuração (docs/FAST-SIM.md):
+ *  - legado: `q` > 0, passo fixo, y = q·round(u/q) (modelos salvos antes da reformulação; `q` ≤ 0 deixa o sinal passar);
+ *  - faixa (`q` ausente ou 0): L níveis igualmente espaçados em [inMin, inMax] (L = `levels`, ou 2^`bits` quando `levels` não vem; `bits` pode ser fracionário) e
+ *    saída em [outMin, outMax]. Com M = L − 1: índice = limite(round((u − inMin)/(inMax − inMin)·M), 0, ⌊M⌋), y = outMin + índice·(outMax − outMin)/M.
+ *    Entradas fora da faixa saturam no primeiro ou no último nível. Com `dtype: 'int'` a saída é o índice (0 … ⌊M⌋).
+ * Sem `Ts` (ou Ts = 0) o bloco é puro (herda a taxa da entrada); com Ts > 0 é `quantizer_s`: amostra a entrada a cada Ts, quantiza e segura (A/D).
+ */
+export const BITS_DEFAULT = 8;
+function quantFn(p, id) {
+  const q = p.q === undefined ? 0 : scalar(p.q, 'q', id);
+  const int = p.dtype === 'int';
+  if (q > 0) return { int, f: int ? (u) => Math.round(u / q) : (u) => q * Math.round(u / q) };
+  if (q < 0 && !int) return { int, f: (u) => u };
+  const num = (v, d, name) => { if (v === undefined || v === '') return d; const x = scalar(v, name, id); if (!Number.isFinite(x)) throw new Error(`fastsim: ${id}: '${name}' deve ser finito`); return x; };
+  const lv = p.levels === undefined || p.levels === '' ? 2 ** num(p.bits, BITS_DEFAULT, 'bits') : num(p.levels, 2 ** BITS_DEFAULT, 'levels');
+  if (!(lv > 1) || !Number.isFinite(lv)) throw new Error(`fastsim: ${id}: número de níveis deve ser > 1 (recebido ${lv})`);
+  const inMin = num(p.inMin, -1, 'inMin'), inMax = num(p.inMax, 1, 'inMax'), outMin = num(p.outMin, -1, 'outMin'), outMax = num(p.outMax, 1, 'outMax');
+  if (!(inMax > inMin)) throw new Error(`fastsim: ${id}: inMax deve ser maior que inMin (recebido ${inMin} e ${inMax})`);
+  const M = lv - 1, top = Math.floor(M), k = M / (inMax - inMin), g = (outMax - outMin) / M;
+  const idx = (u) => { const i = Math.round((u - inMin) * k); return i < 0 ? 0 : i > top ? top : i; };
+  return { int, f: int ? idx : (u) => outMin + idx(u) * g };
+}
+const quantTypes = (p) => [p.dtype === 'int' ? 'int' : 'real'];
+const quantWidths = (p, inW) => (inW[0] === undefined ? null : [inW[0]]);
 BLOCKS.quantizer = {
   feedthrough: () => true, sampleTime: () => 0, pure: true,
-  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
-  types: (p) => [p.dtype === 'int' ? 'int' : 'real'],
-  init: (p, c) => ({ q: scalar(p.q, 'q', c.id), lv: p.dtype === 'int' }),
-  output: (s, ins, outs) => {
-    const u = ins[0], y = outs[0];
-    if (s.lv) { for (let i = 0; i < y.length; i++) y[i] = s.q > 0 ? Math.round(u[i] / s.q) : Math.round(u[i]); return; }
-    for (let i = 0; i < y.length; i++) y[i] = s.q > 0 ? s.q * Math.round(u[i] / s.q) : u[i];
-  },
+  widths: quantWidths, types: quantTypes,
+  init: (p, c) => ({ f: quantFn(p, c.id).f }),
+  output: (s, ins, outs) => { const u = ins[0], y = outs[0]; for (let i = 0; i < y.length; i++) y[i] = s.f(u[i]); },
+};
+/** quantizer_s: o `quantizer` com Ts > 0 (engine-only; o editor o escolhe sozinho, normalizeComponent): a cada Ts amostra, quantiza e segura. */
+BLOCKS.quantizer_s = {
+  feedthrough: () => true, sampleTime: (p) => Number(p.Ts),
+  widths: quantWidths, types: quantTypes,
+  init: (p, c) => ({ f: quantFn(p, c.id).f, hold: new Float64Array(c.inW[0] ?? 1), ...schedule(p, c.dt, c.id) }),
+  output: (s, ins, outs, c) => { if (hit(s, c.k)) { const u = ins[0]; for (let i = 0; i < s.hold.length; i++) s.hold[i] = s.f(u[i]); } outs[0].set(s.hold); },
 };
 
 /* ------------------------------ dinâmicos ------------------------------ */
