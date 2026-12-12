@@ -221,7 +221,7 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `zoh` | in: `u`; out: `y` | `Ts`, `offset` — amostra a entrada e segura: a saída é um sinal contínuo em escada (o D/A explícito) |
 | `delay` | in: `u`; out: `y` | `Ts`, `x0`, `offset` (atraso unitário discreto) |
 | `delayn` | in: `u`; out: `y` | `Ts`, `N` (inteiro ≥ 1), `x0`, `offset` — atraso de N amostras, z⁻ᴺ: `y[n] = u[n−N]`, as N primeiras saídas valem `x0` (fila circular de N posições); com N = 1 coincide com `delay`; o símbolo mostra z⁻ᴺ |
-| `sampler` (amostrador) | in: `u`; out: `y` | `Ts` (s; número ou expressão, como `1/fs` ou `Ts0/10`), `offset`: transforma o sinal em discreto (amostras em `offset + n·Ts`); `fs = 1/Ts` e `ωs = 2π/Ts` não são parâmetros: o desenho os mostra, pequenos, abaixo do bloco (seção 9, "Tempo discreto e múltiplas taxas") |
+| `sampler` (amostrador) | in: `u`; out: `y` | `Ts` (s; número ou expressão, como `1/fs` ou `Ts0/10`), `offset`: transforma o sinal em discreto (amostras em `offset + n·Ts`); `fs = 1/Ts` e `ωs = 2π/Ts` não são parâmetros: o inspetor os mostra, pequenos, logo abaixo do campo Ts (não no canvas) (seção 9, "Tempo discreto e múltiplas taxas") |
 | `compare` | in: `a`,`b`; out: `y` (bool) | `op` (`>`,`<`,`>=`,`<=`) |
 | `not` | in: `u`; out: `y` | — |
 | `pwm` | in: `m`, `c`; out: `g`, `gn` | `deadTime` (s) — `g = m > c`, `gn` complementar com tempo morto |
@@ -659,7 +659,7 @@ Implementação: `sampleRate`, `schedule` e `hit` em `assets/js/fastsim/blocks.j
 - **Amostrador (`sampler`).** Elemento de desenho da interface contínuo→discreto ou entre taxas (símbolo de chave com seta e `Tₛ` acima): a saída é
   discreta (pontos), ao contrário do `zoh`. O único campo de taxa, em todos os blocos discretos (`sampler`, `zoh`, `delay`, `delayn`, `tf`/`ss` com
   `domain = discrete`, `script` com `Ts > 0`), é o período `Ts`, número ou expressão com as variáveis do `init` (`1/fs`, `Ts0/10`). `fs = 1/Ts` (Hz) e
-  `ωs = 2π/Ts` (rad/s) aparecem pequenos abaixo do bloco, só como resultado: o desenho os calcula quando `Ts` é uma expressão constante (variáveis do
+  `ωs = 2π/Ts` (rad/s) aparecem pequenos no inspetor, logo abaixo do campo `Ts` (não no canvas), só como resultado: o inspetor os calcula quando `Ts` é uma expressão constante (variáveis do
   modelo só são conhecidas ao simular; então nada é mostrado). Modelos antigos do amostrador com `fs`, `ws` e `show` abrem normalmente: esses campos
   são ignorados e a simulação usa `Ts`. A regra de razão inteira abaixo vale para ele.
 - **D/A implícito (aviso).** Um sinal discreto que entra na parte contínua sem `zoh` continua segurado entre amostras (ZOH implícito), mas a

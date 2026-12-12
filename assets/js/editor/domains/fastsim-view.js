@@ -8,10 +8,9 @@ import {addLabel, rm, nameTex, exprTex, polyTex} from './fastsim-tex.js?v=1.1.18
 import {uprightTransform} from '../upright-text.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
 import {transformVector} from '../document.js?v=1.1.183';
-import {getSpec, sumLayout} from './fastsim.js?v=1.1.183';
+import {getSpec, sumLayout, rateReadoutLines} from './fastsim.js?v=1.1.183';
 import {scriptPinLabels, scriptPinInfo} from './fastsim-script-pins.js?v=1.1.183';
 import {getSubSpec} from '../../fastsim/submodel.js';
-import {rateReadout} from '../../fastsim/sample-rate.js';
 import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.183';
 import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
 
@@ -51,15 +50,7 @@ function thermalMark(path, text, p) {
   path('M60 30H52', {'stroke-dasharray': '2 2'});
 }
 
-/** Discrete blocks with a sampling period Ts: the only editable rate; fs and ωs are drawn small under the block as results of Ts. */
-const hasPeriod = (c) => c.type === 'sampler' || c.type === 'zoh' || c.type === 'delay' || c.type === 'delayn' || c.type === 'quantizer' || c.type === 'script' || ((c.type === 'tf' || c.type === 'ss') && c.params?.domain === 'discrete');
-const READOUT_H = 20;
-/** Two small lines "fₛ = … Hz" and "ωₛ = … rad/s" for a constant Ts (an expression with model variables gives none: it is known only when the simulation runs). */
-export function rateReadoutLines(component) {
-  if (!hasPeriod(component)) return [];
-  const r = rateReadout(component.params?.Ts);
-  return r ? [`fₛ = ${r.fs}`, `ωₛ = ${r.ws}`] : [];
-}
+export {rateReadoutLines};   // fs and ωs are shown by the inspector under the Ts field (fastsim.js fieldHint), not on the canvas
 const DRAW = {
   // sampler: open switch with a curved arrow across the blade (pins at y = 30) and Tₛ above it
   sampler: ({path, text, p}) => {
@@ -253,9 +244,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
   if (drawn) drawn(ctx);
   else blockBody(ctx, spec, component);
   pinDots(add, spec, W);
-  const rate = rateReadoutLines(component);   // fs and ωs under the body, small; the bbox grows so the labels go below them
-  rate.forEach((line, i) => text(line, 'mid', H + 8 + 9 * i, 8));
-  return {node: g, bbox: {x: 0, y: 0, w: W, h: H + (rate.length ? READOUT_H : 0)}, valueText: valueText(component)};
+  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component)};
 }
 /** Blocks that draw their own input arrowheads on the body (sum / product / divide). */
 const OWN_ARROWS = new Set(['sum', 'product', 'divide']);

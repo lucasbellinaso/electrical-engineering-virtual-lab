@@ -385,6 +385,11 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       if (name === 'style' && d.modeGroups?.some((g) => g.tee)) row.hidden = true;
       if (name === 'output' && (comp.type === 'voltmeter' || comp.type === 'ammeter')) row.hidden = true;   // the signal output is chosen by the symbol icon   // the T / circle of the grounded source is chosen by its own waveform icon
       form.append(row);
+      if (!isGroup && typeof d.fieldHint === 'function') {   // small computed text under the field (e.g. fs and ωs under Ts), redrawn as the field is typed
+        const hint = h('p', {class: 'eev-field-hint eev-field-computed', 'aria-live': 'polite'});
+        const update = () => { const text = d.fieldHint(name, input.value, comp.params); hint.textContent = text ?? ''; hint.hidden = !text; };
+        input.addEventListener('input', update); input.addEventListener('change', update); update(); row.append(hint);
+      }
       if (name === 'symbolStyle' && comp.type === 'diode') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.diodeSymbolHint')}));
       if (name === 'symbolStyle' && (comp.type === 'capacitor' || comp.type === 'inductor')) row.append(h('p', {class: 'eev-field-hint', text: t('inspector.idealSymbolHint')}));
       if (name === 'symbolStyle' && comp.type === 'voltmeter') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.voltmeterSymbolHint')}));

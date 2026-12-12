@@ -233,7 +233,7 @@ test('amostrador entre taxas: Ts múltiplo inteiro da entrada discreta; senão e
   assert.ok(close(ex.rates.b.Ts, 4 * dt), JSON.stringify(ex.rates));
 });
 
-test('amostrador no editor: só Ts (expressão) e offset; fs/ωs são leitura calculada abaixo do bloco', () => {
+test('amostrador no editor: só Ts (expressão) e offset; fs/ωs são leitura calculada abaixo de Ts no inspetor, não no canvas', () => {
   const d = createRegistry([fastsimDomain]).getType('sampler');
   assert.deepEqual(Object.keys(d.params), ['Ts', 'offset']);
   assert.equal(d.derive, undefined);
@@ -246,6 +246,16 @@ test('amostrador no editor: só Ts (expressão) e offset; fs/ωs são leitura ca
   assert.deepEqual(rateReadoutLines(c('0', 'script')), []);
   assert.deepEqual(rateReadoutLines(c('1e-4', 'gain')), []);
   assert.deepEqual(rateReadoutLines(c('1e-4', 'tf', { domain: 'continuous' })), []);
+  // fs e ωs: só no inspetor (fieldHint abaixo de Ts), nunca no desenho do canvas
+  const reg = createRegistry([fastsimDomain]);
+  for (const t of ['sampler', 'zoh', 'delay', 'delayn', 'quantizer', 'script', 'tf', 'ss']) {
+    const h = reg.getType(t).fieldHint;
+    assert.equal(typeof h, 'function', t);
+    assert.equal(h('Ts', '1e-4', {}), 'fₛ = 10000 Hz   ·   ωₛ = 62832 rad/s', t);
+    assert.equal(h('Ts', '1/fs', {}), null, t);
+    assert.equal(h('offset', '1e-4', {}), null, t);
+  }
+  assert.equal(reg.getType('gain').fieldHint, undefined);
   assert.equal(evalConstant('2*pi/(3+1)^2'), 2 * Math.PI / 16);
   assert.equal(evalConstant('Ts/10'), null);
   assert.equal(evalConstant('1/'), null);

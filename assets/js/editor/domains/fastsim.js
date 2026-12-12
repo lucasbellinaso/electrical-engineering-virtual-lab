@@ -13,6 +13,7 @@ import {circleStyleFor} from '../block-symbols.js?v=1.1.183';
 import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1.183';
 import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourceSymbol, validateControlledParams, controlledStyle} from '../controlled-source-symbols.js?v=1.1.183';
 import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams, AMMETER_STYLES, AMMETER_PARAM_STYLES, ammeterSymbol, ammeterTraits, validateAmmeterParams} from '../meter-symbols.js?v=1.1.183';
+import {rateReadout} from '../../fastsim/sample-rate.js';
 export const FASTSIM_DOMAIN_ID = 'fastsim';
 export const SIGNAL_DOMAIN = 'signal';
 export const DOMAINS = Object.freeze({e: 'electrical', m: 'mechanical', th: 'thermal', in: SIGNAL_DOMAIN, out: SIGNAL_DOMAIN, any: 'any'});
@@ -331,11 +332,11 @@ resizableBlock('dtf', ['u'], ['y'], {prefix: 'DTF', cat: '_engine', params: {num
 resizableBlock('dss', ['u'], ['y'], {prefix: 'DSS', cat: '_engine', params: {A: txt('[0.9]'), B: txt('[1]'), C: txt('[1]'), D: txt('0'), x0: txt('0'), Ts: num('1e-4', 's'), offset: OFFSET}});
 block('zoh', ['u'], ['y'], {prefix: 'ZOH', cat: 'discrete', params: {Ts: num('1e-4', 's'), offset: OFFSET}, val: ['Ts', 's']});
 // Sampler (amostrador): switch with an arrow and Tₛ above it. Ts (s) is the only editable rate (a number or an expression such as 1/fs or Ts/10); fs (Hz) and ωs (rad/s)
-// are drawn under the block as results of Ts. Old files may still carry fs, ws and show: they are ignored. Pins at y = 30 so the label fits above the switch.
+// are shown small under Ts in the inspector (fieldHint), not on the canvas. Old files may still carry fs, ws and show: they are ignored. Pins at y = 30 so the label fits above the switch.
 def('sampler', {prefix: 'AMS', cat: 'discrete', W: 60, H: 40, ports: [port('in', 'u', 0, 30), port('out', 'y', 60, 30)],
   params: {Ts: num('1e-4', 's'), offset: OFFSET}, obsoleteParams: ['fs', 'ws', 'show']});
 block('delay', ['u'], ['y'], {prefix: 'DLY', cat: 'discrete', params: {Ts: num('1e-4', 's'), x0: txt('0'), offset: OFFSET}, val: ['Ts', 's']});
-// delayn: atraso de N amostras (z^-N), campos Ts, N (inteiro ≥ 1) e x0; o símbolo mostra z^-N e a taxa (fs, ωs) fica abaixo, como no atraso unitário.
+// delayn: atraso de N amostras (z^-N), campos Ts, N (inteiro ≥ 1) e x0; o símbolo mostra z^-N; fs e ωs aparecem só no inspetor, abaixo de Ts.
 block('delayn', ['u'], ['y'], {prefix: 'DLN', cat: 'discrete', params: {Ts: num('1e-4', 's'), N: txt('2'), x0: txt('0'), offset: OFFSET}, val: ['N', '']});
 // Quantizer: Ts (0 = no sampling of its own: follows the rate of its input; > 0 = samples, quantizes and holds), Number of bits <-> Number of levels (redundant: levels = 2^bits,
 // the bits may be fractional; `quantizerDerive` fills one from the other), input range and output range. `q` is the fixed step of models saved before this layout: while q > 0 it
@@ -543,8 +544,23 @@ const quantizerDerive = (params, changed) => {
 };
 const derive = (type) => type === 'sum' ? sumDerive : type === 'quantizer' ? quantizerDerive : undefined;
 
+/** Blocks with a sampling period Ts (tf / ss only when `domain` is discrete). Ts is their only rate field: fs and ωs are results, shown under it in the inspector (fieldHint). */
+export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'quantizer', 'script'].includes(c.type) || ((c.type === 'tf' || c.type === 'ss') && c.params?.domain === 'discrete');
+/** Two small lines "fₛ = … Hz" and "ωₛ = … rad/s" for a constant Ts (an expression with model variables gives none: it is known only when the simulation runs). */
+export function rateReadoutLines(component) {
+  if (!hasPeriod(component)) return [];
+  const r = rateReadout(component.params?.Ts);
+  return r ? [`fₛ = ${r.fs}`, `ωₛ = ${r.ws}`] : [];
+}
+const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'quantizer', 'script', 'tf', 'ss']);
+const periodHint = (name, raw, params) => {
+  if (name !== 'Ts') return null;
+  const r = rateReadout(raw);
+  return r ? `fₛ = ${r.fs}   ·   ωₛ = ${r.ws}` : null;
+};
+
 function descriptor(type, s) {
-  return {prefix: s.prefix, label: type, ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
+  return {prefix: s.prefix, label: type, ...(PERIOD_TYPES.has(type) ? {fieldHint: periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
     ...(s.check ? {check: s.check} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
 }
 /**

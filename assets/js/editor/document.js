@@ -297,6 +297,8 @@ export function validateTypeDescriptor(type, domainId, d) {
     ...(d.across === true ? {across: true} : {}),
     ports, ...(portsFor ? {dynamicPorts: true, portsFor} : {}), params: Object.freeze(params), pivot, ...(netLabel ? {netLabel} : {}), ...(variants ? {variants} : {}), ...(d.annotation === true ? {annotation: true} : {}), ...(d.fixedLabel === true ? {fixedLabel: true} : {}), ...(Array.isArray(d.modeGroups) ? {modeGroups: d.modeGroups} : {}),
     // linked parameters: derive(paramsAfterChange, changedName) -> {set:{name:value}} | {error:message} | {} (pure; applied by setParam)
+    // computed read-only text under a field: fieldHint(paramName, rawText, params) -> string | null (pure; drawn by the inspector, redrawn as the field changes)
+    ...(typeof d.fieldHint === 'function' ? {fieldHint: d.fieldHint} : {}),
     ...(typeof d.derive === 'function' ? {derive: d.derive} : {}),
     // cross-field rules: check(params) -> null | {param, key, args?, message} (pure; run by the inspector before Apply, with key translated)
     ...(typeof d.check === 'function' ? {check: d.check} : {}),
