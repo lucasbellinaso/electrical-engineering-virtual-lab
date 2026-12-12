@@ -57,7 +57,7 @@ test('port transform: mirror then clockwise rotation', () => {
   assert.deepEqual(transformPoint(o, 180, false, p), {x: 8, y: 9});
   assert.deepEqual(transformPoint(o, 270, false, p), {x: 11, y: 8});
   assert.deepEqual(transformPoint(o, 0, true, p), {x: 8, y: 11});
-  assert.equal(code(() => transformPoint(o, 45, false, p)), 'invalid-rotation');
+  assert.equal(code(() => transformPoint(o, 30, false, p)), 'invalid-rotation');
   assert.ok(Object.is(transformPoint({x: 0, y: 0}, 180, false, {x: 0, y: 0}).x, 0));
 });
 

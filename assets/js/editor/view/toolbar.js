@@ -8,13 +8,13 @@ import {mountDrawingProperties} from './drawing-properties.js?v=1.1.183';
 
 const GROUPS = [
   ['undo', 'redo'],
-  ['rotate', 'mirror', 'flip-vertical', 'delete'],
+  ['rotate', 'rotate-45', 'mirror', 'flip-vertical', 'delete'],
   ['zoom-out', 'zoom-in', 'fit'],
 ];
-const LABELS = {'flip-vertical': 'flipV', 'zoom-out': 'zoomOut', 'zoom-in': 'zoomIn'};
+const LABELS = {'flip-vertical': 'flipV', 'rotate-45': 'rotate45', 'zoom-out': 'zoomOut', 'zoom-in': 'zoomIn'};
 const METHODS = {
   undo: (view) => view.undo(), redo: (view) => view.redo(),
-  rotate: (view) => view.rotate(), mirror: (view) => view.mirror(),
+  rotate: (view) => view.rotate(), 'rotate-45': (view) => view.rotate45(), mirror: (view) => view.mirror(),
   'flip-vertical': (view) => view.flipVertical(), delete: (view) => view.remove(),
   'zoom-out': (view) => view.zoomBy(1 / 1.25), 'zoom-in': (view) => view.zoomBy(1.25), fit: (view) => view.fit(),
 };
@@ -33,7 +33,7 @@ export function mountCanvasToolbar(placeholder, {view}) {
       const meta = CANVAS_EDIT_ACTIONS[action], label = LABELS[action] ?? action;
       const button = document.createElement('button');
       button.type = 'button'; button.className = 'ce-btn ce-icon-btn';
-      button.id = action === 'flip-vertical' ? 'act-flip-v' : `act-${action}`;
+      button.id = action === 'flip-vertical' ? 'act-flip-v' : action === 'rotate-45' ? 'act-rot45' : `act-${action}`;
       button.dataset.m = label; button.dataset.mTip = `${label}Tip`; button.dataset.icon = meta.icon;
       if (meta.shortcut) button.setAttribute('aria-keyshortcuts', meta.shortcut === '+' ? 'Shift+=' : meta.shortcut.replace('Ctrl+', 'Control+'));
       button.prepend(strokeIcon(meta.icon, {className: 'ce-icon'}));
@@ -51,9 +51,9 @@ export function mountCanvasToolbar(placeholder, {view}) {
   const selbar = document.createElement('div');
   selbar.className = 'ce-selbar'; selbar.id = 'selbar'; selbar.setAttribute('role', 'group'); selbar.hidden = true;
   const selButtons = new Map();
-  for (const action of ['rotate', 'mirror', 'flip-vertical']) {
+  for (const action of ['rotate', 'rotate-45', 'mirror', 'flip-vertical']) {
     const meta = CANVAS_EDIT_ACTIONS[action], label = LABELS[action] ?? action, button = document.createElement('button');
-    button.type = 'button'; button.className = 'ce-btn ce-icon-btn'; button.id = `sel-${action === 'flip-vertical' ? 'flip-v' : action}`;
+    button.type = 'button'; button.className = 'ce-btn ce-icon-btn'; button.id = `sel-${action === 'flip-vertical' ? 'flip-v' : action === 'rotate-45' ? 'rot45' : action}`;
     button.dataset.m = label; button.dataset.mTip = `${label}Tip`; button.dataset.icon = meta.icon;
     button.prepend(strokeIcon(meta.icon, {className: 'ce-icon'}));
     button.addEventListener('click', () => METHODS[action](view));
@@ -62,7 +62,7 @@ export function mountCanvasToolbar(placeholder, {view}) {
   (view.svg.closest('section') ?? view.svg.parentElement).append(selbar);
   const syncSel = () => {
     selbar.hidden = !(view.hasSelection?.() && !view.isConfirming?.());
-    for (const [action, button] of selButtons) button.disabled = !view.canEdit(action);
+    for (const [action, button] of selButtons) { button.disabled = !view.canEdit(action); if (action === 'rotate-45') button.hidden = button.disabled; }
   };
   const unsubscribeSel = view.subscribeEditing(syncSel);
   syncSel();

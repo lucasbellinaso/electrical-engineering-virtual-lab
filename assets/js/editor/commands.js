@@ -2,7 +2,7 @@
 // Every mutation goes through a command: a pure reducer (state) -> {state, result}. History keeps
 // immutable before/after snapshots (structurally shared), so undo restores the exact previous state.
 import {EditorError, ROTATIONS, checkComponentId, checkConnection, checkParamValue, checkPoint, nextId,
-  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup, descriptorPorts, componentPorts, computeNets, checkNetPorts, adaptConnection} from './document.js?v=1.1.183';
+  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, TILTABLE, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup, descriptorPorts, componentPorts, computeNets, checkNetPorts, adaptConnection} from './document.js?v=1.1.183';
 import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js?v=1.1.183';
 
 export const DEFAULT_LIMIT = 500;
@@ -287,7 +287,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
 
     // ----- commands -----
     /** addComponent({type, position, rotation?, mirror?, params?, id?}) -> id. Missing params get schema defaults. */
-    addComponent({type, position = {x: 0, y: 0}, rotation = 0, mirror = false, params = {}, id} = {}) {
+    addComponent({type, position = {x: 0, y: 0}, rotation = 0, mirror = false, tilt = false, params = {}, id} = {}) {
       return run(`adicionar ${type}`, (s) => {
         const d = registry.getType(type);
         if (s.domain !== null && d.domainId !== s.domain && !d.interface) fail('domain-mismatch', `Tipo ${type} é do domínio "${d.domainId}"; o documento é "${s.domain}".`);
@@ -305,7 +305,8 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
           cid = n.id;
           counters = {...s.counters, component: {...s.counters.component, [d.prefix]: n.n}};
         }
-        const comp = {id: cid, type, domainId: d.domainId, position: pos, rotation, mirror, params: p};
+        if (tilt && !TILTABLE.has(d.type)) fail('invalid-component', `tilt (45°) só vale para ${[...TILTABLE].join(', ')}.`);
+        const comp = {id: cid, type, domainId: d.domainId, position: pos, rotation, mirror, ...(tilt ? {tilt: true} : {}), params: p};
         return {state: {...s, counters, components: [...s.components, comp]}, result: cid};
       });
     },
@@ -351,6 +352,17 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         const set = idList(s, ids);
         if (((degrees % 360) + 360) % 360 === 0) return {state: s, result: false};
         return {state: followWires(s, mapComponents(s, set, (c) => ({...c, ...placementAfter(registry.getType(c.type), c, {rotate: degrees})})), {components: set}), result: true};
+      });
+    },
+    /**
+     * rotate45(ids): one 45° step clockwise for the two-terminal R, L, C in the set (`tilt`): 0° -> 45° -> 90° ... (the other types are left as they are;
+     * false when none qualifies). The pivot keeps its world position; the pins snap to the grid and wires follow.
+     */
+    rotate45(ids) {
+      return run('girar 45°', (s) => {
+        const set = new Set([...idList(s, ids)].filter((id) => { const c = s.components.find((x) => x.id === id); return c && TILTABLE.has(registry.getType(c.type).type); }));
+        if (!set.size) return {state: s, result: false};
+        return {state: followWires(s, mapComponents(s, set, (c) => ({...c, ...placementAfter(registry.getType(c.type), c, 'rotate45')})), {components: set}), result: true};
       });
     },
     /** mirror(ids): flips left-right ON SCREEN about the pivot (stored as mirror toggle + rotation -> -rotation). One history entry. */
