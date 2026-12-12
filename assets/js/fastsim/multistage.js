@@ -10,7 +10,7 @@
 import { BLOCKS } from './blocks.js';
 
 /** Types whose `output` has side effects (latches, events, internal state): never re-run inside a step. */
-const STAGE_UNSAFE = new Set(['pwm', 'compare', 'relay', 'backlash', 'rate_limiter', 'dynamic_saturation', 'zoh', 'delay', 'dtf', 'dss', 'probe']);
+const STAGE_UNSAFE = new Set(['pwm', 'compare', 'relay', 'gatedelay', 'backlash', 'rate_limiter', 'dynamic_saturation', 'zoh', 'delay', 'dtf', 'dss', 'probe']);
 const GAMMA = 1 + 1 / Math.SQRT2;   // ROS2 (Verwer): L-stable, order 2
 
 /** Solves A x = b (dense, partial pivoting); A is n*n row-major and is overwritten. */

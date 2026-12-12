@@ -739,3 +739,7 @@ Na barra, o **ícone do tipo** escolhido abre a janela de configuração. Quatro
 - **AC Sweep (varredura em frequência)** (`runAcSweep`): em cada frequência (escala logarítmica) soma-se uma senoide de amplitude `amp` ao sinal de uma saída de bloco (`Componente.porta`, `injectSine` em `model.js`) e mede-se o fasor das saídas (transformada de Fourier em períodos inteiros, depois de *períodos de assentamento*); sai o diagrama de Bode (ganho em dB e fase desenrolada). É a resposta do sistema simulado, com os blocos não lineares e amostrados incluídos; pontos com menos de 8 amostras por período ou mais de 3·10⁶ passos são pulados com aviso.
 
 As configurações de DC e AC e o tipo ficam no navegador (`eevl-fast-sim-analysis`), não no modelo. O Worker atende `{type:'sweep', kind, spec, model}` e responde `{type:'sweepResult'}`. Teste: `tests/fastsim-labels-siginfo.test.mjs` (lag de 1ª ordem: −3 dB e −45° em 1/(2π) Hz).
+
+### Switch: atraso de ligar e de desligar
+
+O Switch tem os parâmetros `tdOn` e `tdOff` (s, padrão 0 = sem atraso). O comando é `g >= 0,5`; uma mudança dele chega à chave depois de `tdOn` (0 → 1) ou `tdOff` (1 → 0), contados em passos (`ceil(td/dt)`); uma mudança desfeita antes do fim do atraso é ignorada. O compilador coloca um bloco interno `gatedelay` entre o comando e a chave, só quando algum atraso é maior que zero (arquivos antigos e o padrão compilam como antes). O primeiro passo não tem atraso.

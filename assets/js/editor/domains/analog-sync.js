@@ -37,7 +37,7 @@ export const PLACE_RADIUS = 300;
 
 // coupled form of the transformer shows the mutual inductance of windings 1 and 2 (m = k sqrt(L1 L2)); it is not part of the netlist, so it is rebuilt from the cards
 const mutual = (k, l1, l2) => Math.min(1e3, Math.max(1e-15, +(k * Math.sqrt(l1 * l2)).toPrecision(12)));
-const KIND_TYPES = ['vgnd', 'voltmeter', 'ammeter', 'vcontrolled', 'icontrolled', 'cinductor', 'switch', 'opamp_no_power'];
+const KIND_TYPES = ['vgnd', 'voltmeter', 'ammeter', 'vcontrolled', 'icontrolled', 'cinductor', 'switch', 'opamp_no_power', 'igbt'];
 const CARD_TYPES = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'vsource', I: 'isource', D: 'diode', E: 'opamp_no_power', G: 'icontrolled', F: 'icontrolled', H: 'vcontrolled', M: 'n_channel_e_mosfet_transistor', Q: 'npn_bipolar_transistor', K: 'transformer', S: 'switch'};
 const MOS_TYPE = {NMOS: 'n_channel_e_mosfet_transistor', PMOS: 'p_channel_e_mosfet_transistor'};
 const BJT_TYPE = {NPN: 'npn_bipolar_transistor', PNP: 'pnp_bipolar_transistor'};
@@ -197,6 +197,7 @@ export function layoutLines(doc) {
   for (const c of st.components) {
     const d = getDescriptor(c.type);
     if (c.type === 'opamp_no_power' && opampKindText(c.params)) out.push(`* @kind ${c.id} opamp_no_power${opampKindText(c.params)}`);
+    if (c.type === 'igbt') out.push(`* @kind ${c.id} igbt`);
     if (c.type === 'switch' && (c.params.control === 'pin' || c.params.control === 'name')) out.push(`* @kind ${c.id} switch${switchKindText(c.params)}`);
     if (d?.netlist?.tag) out.push(`* @kind ${c.id} ${c.type}${c.type === 'vgnd' && c.params.style !== VGND_STYLES[0] ? ' style=' + c.params.style : ''}${c.type === 'voltmeter' ? voltmeterKindText(c.params) : ''}${c.type === 'ammeter' ? ammeterKindText(c.params) : ''}${d.netlist.controlled ? controlledKindText(c.params) : ''}`);
   }
@@ -476,11 +477,11 @@ function parseDirectives(dirs, D, reg) {
       case 'kind': {   // `* @kind <id> <type> [style=circle]`: a V / R card that is really a grounded source or a meter
         L.present = true;
         const kv = Object.fromEntries(args.slice(2).map((a) => a.split('=')));
-        const meter = args[1] === 'voltmeter', amm = args[1] === 'ammeter', ctl = CONTROLLED_SOURCE_TYPES.includes(args[1]), sw = args[1] === 'switch', op = args[1] === 'opamp_no_power';
+        const meter = args[1] === 'voltmeter', amm = args[1] === 'ammeter', ctl = CONTROLLED_SOURCE_TYPES.includes(args[1]), sw = args[1] === 'switch', op = args[1] === 'opamp_no_power', ig = args[1] === 'igbt';
         const vm = meter ? voltmeterKindParams(kv) : amm ? ammeterKindParams(kv) : ctl ? controlledKindParams(kv) : sw ? switchKindParams(kv) : op ? opampKindParams(kv) : null;
         if (vm?.error) D(line, 'warning', 'bad-layout', `@kind ${args[0]} ${args[1]}: ${vm.error}.`);
         else if (args.length < 2 || !KIND_TYPES.includes(args[1]) || (!vm && kv.style !== undefined && !VGND_STYLES.includes(kv.style))) D(line, 'warning', 'bad-layout', `@kind: expected <id> ${KIND_TYPES.join('|')} [style=${VGND_STYLES.join('|')}].`);
-        else L.kinds.set(lc(args[0]), meter ? {type: 'voltmeter', meter: vm.params, line} : amm ? {type: 'ammeter', amm: vm.params, line} : ctl ? {type: args[1], id: args[0], ctl: vm.params, line} : sw ? {type: 'switch', sw: vm.params, line} : op ? {type: 'opamp_no_power', id: args[0], op: vm.params, line} : {type: args[1], style: kv.style, line});
+        else L.kinds.set(lc(args[0]), meter ? {type: 'voltmeter', meter: vm.params, line} : amm ? {type: 'ammeter', amm: vm.params, line} : ctl ? {type: args[1], id: args[0], ctl: vm.params, line} : sw ? {type: 'switch', sw: vm.params, line} : op ? {type: 'opamp_no_power', id: args[0], op: vm.params, line} : ig ? {type: 'igbt', id: args[0], line} : {type: args[1], style: kv.style, line});
         break;
       }
       case 'block': {   // `* @block <id> <type> key=value ...`: the E VALUE card <id> is that Math functions / Logic block (checked against the card later)
@@ -629,6 +630,30 @@ function takeOpamps(cards, L) {
     recs.push({id: kd.id, type: 'opamp_no_power', kind: 'card', line: card.line, params, nodes: nodes.map((n) => (n === '0' ? '0' : lc(n))), spelling: nodes});
   }
   return {cards: cards.filter((c) => !taken.has(c)), recs, diagnostics};
+}
+
+/**
+ * IGBTs BEFORE the subcircuits are expanded: an `X<id> c g e EEVL_IGBT Vth= Kp= Bf=` card described by `* @kind <id> igbt` becomes that component
+ * (kept whole, not flattened). Anything else stays an ordinary instance. Returns {cards, recs}.
+ */
+function takeIgbts(cards, L) {
+  const kinds = [...L.kinds.values()].filter((k) => k.type === 'igbt');
+  if (!kinds.length) return {cards, recs: []};
+  const recs = [], taken = new Set();
+  for (const card of cards) {
+    const w = splitTokens(card.text), head = w[0] ?? '';
+    if (!/^x/i.test(head) || lc(w[4] ?? '') !== 'eevl_igbt') continue;
+    const kd = kinds.find((k) => lc(opampCardName(k.id)) === lc(head));
+    if (!kd || w.slice(1, 4).some((n) => !NODE_RE.test(n))) continue;
+    const pv = Object.fromEntries(w.slice(5).map((t) => t.split('=')).map(([k, v]) => [lc(k), tryNum(v)])), params = {};
+    if (pv.vth !== undefined) params.vth = pv.vth;
+    if (pv.kp !== undefined) params.kp = pv.kp;
+    if (pv.bf !== undefined) params.bf = pv.bf;
+    const nodes = w.slice(1, 4);
+    taken.add(card);
+    recs.push({id: kd.id, type: 'igbt', kind: 'card', line: card.line, params, nodes: nodes.map((n) => (n === '0' ? '0' : lc(n))), spelling: nodes});
+  }
+  return {cards: cards.filter((c) => !taken.has(c)), recs};
 }
 
 /* ---------------- geometry helpers ---------------- */
@@ -861,6 +886,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   const lexed = lex(text, D), {title, dirs} = lexed, dirDiagnostics = [];
   const L = parseDirectives(dirs, (...a) => dirDiagnostics.push(a), reg), seq = takeSequentialBlocks(lexed.cards, L);
   const ops = takeOpamps(seq.cards, L);
+  const igs = takeIgbts(ops.cards, L); ops.cards = igs.cards; ops.recs = [...ops.recs, ...igs.recs];
   seq.cards = ops.cards; seq.recs = [...seq.recs, ...ops.recs].sort((a, b) => a.line - b.line); seq.diagnostics = [...seq.diagnostics, ...ops.diagnostics];
   const cards = expandSubcircuits(seq.cards, D, {files});
   const inputIncludes = new Set(lexed.cards.map((card) => splitTokens(card.text)).filter((tokens) => ['.include','.inc'].includes((tokens[0] ?? '').toLowerCase()) && tokens[1]).map((tokens) => lc(tokens[1].replace(/^["']|["']$/g, '').split(/[\\/]/).pop())));

@@ -796,6 +796,8 @@
             "params": {
               "Ron": "1e-3",
               "Roff": "1e7",
+              "tdOn": "0",
+              "tdOff": "0",
               "symbolStyle": "pin",
               "signal": ""
             }

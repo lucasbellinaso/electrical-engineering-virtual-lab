@@ -360,7 +360,7 @@ const SIMULATABLE=[
   descriptor({id:'opamp_no_power',nameKey:'editor.analog.opamp',name:'Op-amp',netlist:{kind:'card',prefix:'E',letter:'E'},
     ports:opampPorts({}),portsFor:opampPorts,center:{x:0,y:0},
     symbol:{renderer:'vector',vector:'opamp_no_power',bbox:{x:-40,y:-20,w:80,h:40}},
-    layoutParams:['symbolStyle','modelLevel','supply'],parameterSchema:{symbolStyle:{type:'enum',values:['opamp-marked','opamp-unmarked'],default:'opamp-marked',since:true},
+    layoutParams:['symbolStyle','modelLevel','supply'],parameterSchema:{symbolStyle:{type:'enum',values:['opamp-marked','opamp-unmarked'],default:'opamp-marked',hidden:true,since:true},
       supply:{type:'enum',values:OPAMP_SUPPLY,default:'none',since:true,when:{modelLevel:OPAMP_RAIL_LEVELS}},
       modelLevel:{type:'enum',values:['gain-opamp','gbw-opamp','ideal-opamp','basic-opamp','detailed-opamp'],default:'gain-opamp',since:true},
       gain:num({unit:'',min:1,max:1e12,default:1e6,when:{modelLevel:['gain-opamp','gbw-opamp','basic-opamp','detailed-opamp']}}),
@@ -383,6 +383,13 @@ const SIMULATABLE=[
         vto:num({unit:'V',min:-100,max:100,default:vto,excludeModelLevel:'fet-laboratory'}),kp:num({unit:'A/V^2',min:1e-9,max:100,default:kp,excludeModelLevel:'fet-laboratory'}),lambda:num({unit:'1/V',min:0,max:10,default:0,excludeModelLevel:'fet-laboratory'}),
         cgs:num({unit:'F',min:0,max:1,default:0,excludeModelLevel:'fet-laboratory'}),cgd:num({unit:'F',min:0,max:1,default:0,excludeModelLevel:'fet-laboratory'})},
       solver:sim(['dc','ac','tran'])})),
+  // IGBT (EEVL Spice, nivel 2): um NMOS comanda um PNP (modelo de Hu) dentro do subcircuito EEVL_IGBT de generic-ic-models.js; instancia `X<nome> c g e EEVL_IGBT Vth= Kp= Bf=`
+  // e `* @kind <nome> igbt` para voltar como o mesmo componente. Pinos: c (topo), g (esquerda), e (embaixo). So ponto de operacao e transiente, como o MOSFET.
+  descriptor({id:'igbt',nameKey:'editor.analog.igbt',name:'IGBT',netlist:{kind:'card',prefix:'Z',letter:'Z'},
+    ports:[port('c','C','t',0,-30),port('g','G','l',-30,0),port('e','E','b',0,20)],center:{x:-10,y:0},
+    symbol:{renderer:'igbt',bbox:{x:-30,y:-30,w:40,h:50}},
+    parameterSchema:{vth:num({unit:'V',min:-100,max:100,default:5,since:true}),kp:num({unit:'A/V^2',min:1e-9,max:1e4,default:1,since:true}),bf:num({unit:'',min:0.1,max:1e6,default:20,since:true})},
+    solver:sim(['dc','ac','tran'])}),
   // BJT de três terminais: Ebers–Moll ou Gummel–Poon para OP/DC/transiente.
   // Pinos do símbolo tscircuit: top1 = coletor, left1 = base, bottom1 = emissor.
   ...[['npn_bipolar_transistor','NPN','NPN BJT'],['pnp_bipolar_transistor','PNP','PNP BJT']].map(([id,model,name])=>
@@ -790,6 +797,7 @@ export function netlistLines(typeId,name,nodes,params={},{analysis,control}={}){
   if(d.id==='ammeter')return ammeterLines(name,nodes,v);
   if(d.netlist.controlled)return controlledLines(d,name,nodes,v,control);
   if(d.id==='opamp_no_power'&&OPAMP_RAIL_LEVELS.includes(v.modelLevel))return opampLines(name,nodes,v);
+  if(d.id==='igbt')return [`${opampCardName(name)} ${nodes.join(' ')} EEVL_IGBT Vth=${f(v.vth)} Kp=${f(v.kp)} Bf=${f(v.bf)}`,genericIcSubckt('EEVL_IGBT')];
   const head=d.netlist.groundMinus?`${name} ${nodes[0]} 0`:`${name} ${nodes.join(' ')}`;
   switch(d.netlist.letter){
     case 'R':if(d.netlist.meter)return [`${head} ${f(METER_RESISTANCE)}`];return [`${head} ${f(v.value)}`];

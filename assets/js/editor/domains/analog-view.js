@@ -90,12 +90,15 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
   if (d.symbol.renderer === 'transformer') return transformerSymbol(g, component, doc);
   if (d.symbol.renderer === 'block') return blockSymbolNode(g, component, d, doc);
   if (d.symbol.renderer === 'cinductor') return cinductorSymbol(g, component, doc);
+  if (d.symbol.renderer === 'igbt') {   // gate lead and plate, collector bar with its lead, emitter lead with the arrow
+    for (const dd of ['M-30 0H-12', 'M-12 -10V10', 'M-7 -14V14', 'M-7 -9H0V-30', 'M-7 9H0V20', 'M-4 5.5L0 9L-5 10.5']) g.appendChild(mkSvg(doc, 'path', {d: dd}));
+    return {node: g, bbox: {...d.symbol.bbox}, valueText: ''};
+  }
   if (d.symbol.renderer === 'vector') {
     // Simulatable op-amp/MOSFET: the tscircuit geometry drawn as numeric path/circle elements (analog-vector.js); leads reach the grid pins.
     const grid = Object.fromEntries(d.ports.map((q) => [q.id, q.offset]));
     let elements = vectorElements(d.symbol.vector, TSCIRCUIT_PINS[d.symbol.vector], grid);
-    // The first six paths form the outline and leads; the following three are the + and - marks.
-    if (component.type === 'opamp_no_power' && component.params.symbolStyle === 'opamp-unmarked') elements = [...elements.slice(0, 6), ...elements.slice(9)];
+    // The + and - marks of the signal inputs are always drawn; the symbol only chooses whether the supply pins are visible (`supply`).
     if (component.params.symbolStyle === 'transistor-no-circle') elements = elements.filter((e) => e.tag !== 'circle');
     appendSymbolElements(g, elements, doc);
     // op-amp with the supply pins: a lead from the middle of the top / bottom edge of the triangle to the pins vcc (0,-20) and vee (0,20)

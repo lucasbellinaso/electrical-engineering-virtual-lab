@@ -230,6 +230,24 @@ test('thermal = label: o pino j é a rede térmica com o nome de thermalNet; the
   assert.ok(last(none.signals.v) > 0.9 && last(none.signals.v) < 1.1);   // the electrical part is the same
 });
 
+/* ---------------------------------------------------------------- Switch com atraso de ligar / desligar */
+
+test('Switch: tdOn / tdOff atrasam o comando; padrão 0 s não muda nada', async () => {
+  // V = 10 V sobre R = 1 Ω em série com a chave (Ron 1 mΩ): v(b) ≈ 10 com a chave fechada. Comando: degrau em 1 ms (sobe ou desce).
+  const mk = (before, after, extra) => model([
+    C('V1', 'vdc', { p: 'a', n: '0' }, { V: 10 }), C('S', 'switch', { p: 'a', n: 'b', g: 'g' }, { Ron: 1e-3, Roff: 1e7, ...extra }),
+    C('R', 'resistor', { p: 'b', n: '0' }, { R: 1 }), C('G', 'step', { y: 'g' }, { t0: 1e-3, before, after }),
+    C('VM', 'voltmeter', { p: 'b', n: '0', v: 'v' }), C('P', 'probe', { u: 'v' }, { name: 'v' }), C('G0', 'ground', { p: '0' })],
+  { tStop: 3e-3, dt: 1e-5, decimation: 1 });
+  const edge = (r, rising) => { const v = r.signals.v, t = r.t; for (let i = 1; i < v.length; i++) if (rising ? v[i] > 5 && v[i - 1] <= 5 : v[i] < 5 && v[i - 1] >= 5) return t[i]; return NaN; };
+  const base = edge(await run(mk('0', '1', {})), true), baseOff = edge(await run(mk('1', '0', {})), false);
+  const on = edge(await run(mk('0', '1', { tdOn: 0.5e-3, tdOff: 0.3e-3 })), true);
+  const off = edge(await run(mk('1', '0', { tdOn: 0.5e-3, tdOff: 0.3e-3 })), false);
+  assert.ok(Math.abs(on - base - 0.5e-3) < 3e-5, `liga: ${base} → ${on}`);
+  assert.ok(Math.abs(off - baseOff - 0.3e-3) < 3e-5, `desliga: ${baseOff} → ${off}`);
+  assert.equal(edge(await run(mk('0', '1', { tdOn: 0, tdOff: 0 })), true), base);
+});
+
 /* ---------------- diodo com térmica (pino j): perdas de condução, Err e duas temperaturas ---------------- */
 test('diodo com pino térmico: Tj = Ta + Rth·(Vf·i + Ron·i²); sem j nada muda; Vf em duas temperaturas muda a queda e Tj', async () => {
   const circ = (dp, ports = { j: 'tj' }) => model([
