@@ -2885,6 +2885,38 @@ try {
     await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined && !/Rzz/.test(document.querySelector('#op-result').textContent)"), 'plain run again');
   });
 
+  await step('final script: ▶ stays disabled until a simulation, then runs over the signals (t and one vector per measured signal), lists what it defined as Workspace rows and draws its plot as a new figure; an edit disables it again', async () => {
+    await resetExample();
+    await ev("document.querySelector('#palette-script-post').click();true");
+    await wait(() => ev("!!document.querySelector('.eev-note-editor')"), 'final editor open');
+    await ev("(()=>{const e=document.querySelector('.eev-note-editor');e.value='n = length(t);';e.dispatchEvent(new Event('input'));return true})()");
+    await key('Enter', 'Enter', 13, CTRL);
+    await wait(() => ev("!document.querySelector('.eev-note-editor')"), 'saved');
+    await wait(() => ev("!document.querySelector('#scriptbar').hidden && document.querySelector('#scriptbar-run').disabled"), '▶ disabled before a simulation');
+    await ev(`${H}.stack.setParam('${RA}','measureV',true);true`);
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='tran';e.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'{}').kind==='tran'"), 'transient drawn', 30000);
+    const shown = await ev("JSON.parse(document.querySelector('#an-status').dataset.result).signals");
+    assert.ok(shown.length >= 1, 'the example has a measured signal');
+    const id = shown[0].replace(/[^A-Za-z0-9_]/g, '_');
+    await ev(`${H}.stack.setParam(${H}.doc.state.components.find((c)=>c.params?.role==='post').id,'text','n = length(t);\\npk = max(${id});\\nplot(t, ${id});');true`);
+    // setParam is an edit: it clears the results, so simulate again and select the block without editing
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'{}').kind==='tran'"), 'transient again', 30000);
+    const tabs = await ev("document.querySelectorAll('#fig-host .s-fig-tab').length");
+    await ev("document.querySelector('#palette-script-post').click();true");
+    await wait(() => ev("!document.querySelector('#scriptbar').hidden && !document.querySelector('#scriptbar-run').disabled"), '▶ enabled after the simulation');
+    await ev("document.querySelector('#scriptbar-run').click();true");
+    await wait(() => ev("document.querySelector('#scriptbar-out').dataset.state==='ok'"), 'final ran (or error: ' + 'see out)', 20000);
+    assert.match(await ev("document.querySelector('#scriptbar-out').textContent"), /n = \d+[\s\S]*pk = /);
+    assert.deepEqual(await ev("[...document.querySelectorAll('#ws-body tr[data-group=final] th')].map((t)=>t.textContent)"), ['n', 'pk']);
+    await wait(() => ev(`document.querySelectorAll('#fig-host .s-fig-tab').length===${tabs + 1}`), 'the plot became a new figure tab');
+    // an edit: results and the final variables go, ▶ is disabled again
+    await ev(`${H}.stack.setParam('${RA}','value',3300);true`);
+    await wait(() => ev("document.querySelectorAll('#ws-body tr[data-group=final]').length===0"), 'final rows cleared');
+  });
+
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 
   // ---- screenshots ----

@@ -1,6 +1,6 @@
 // Workspace panel of the circuit editor (upper right, as in EEVL Scripts and Fast Sim): the variables the initial script defined and the
 // results of the last simulation (node voltages, diode operating points) as rows of a name / value / size / class table.
-// Only text nodes are written to the DOM. API: setScript(rows), setResults(rows, {valueHeads}), clearResults(), clear(), refreshLabels().
+// Only text nodes are written to the DOM. API: setScript(rows), setResults(rows, {valueHeads}), setFinal(rows), clearResults(), clear(), refreshLabels().
 // A row is {name, values: [string], size: '1×1', cls: 'double'}; `values` has one entry per value column (one per .step value).
 const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 
@@ -15,9 +15,9 @@ export function variableRow({name, text}) {
 }
 
 export function createWorkspaceView({head, body, table, empty, tr}) {
-  let script = [], results = [], valueHeads = null;
+  let script = [], results = [], finals = [], valueHeads = null;
   function render() {
-    const rows = [...script.map((r) => ({...r, group: 'script'})), ...results.map((r) => ({...r, group: 'result'}))];
+    const rows = [...script.map((r) => ({...r, group: 'script'})), ...results.map((r) => ({...r, group: 'result'})), ...finals.map((r) => ({...r, group: 'final'}))];
     head.replaceChildren(); body.replaceChildren();
     const cols = Math.max(1, ...rows.map((r) => r.values.length));
     const heads = valueHeads ?? Array.from({length: cols}, () => tr('ws.value'));
@@ -45,9 +45,11 @@ export function createWorkspaceView({head, body, table, empty, tr}) {
   return {
     setScript(rows) { script = rows; render(); },
     setResults(rows, opts = {}) { results = rows; valueHeads = opts.valueHeads ?? null; render(); },
-    clearResults() { results = []; valueHeads = null; render(); },
-    clear() { script = []; results = []; valueHeads = null; render(); },
+    /** What the final script defined (it belongs to one simulation: it goes away with the results). */
+    setFinal(rows) { finals = rows; render(); },
+    clearResults() { results = []; finals = []; valueHeads = null; render(); },
+    clear() { script = []; results = []; finals = []; valueHeads = null; render(); },
     refreshLabels: render,
-    rows: () => [...script, ...results],
+    rows: () => [...script, ...results, ...finals],
   };
 }

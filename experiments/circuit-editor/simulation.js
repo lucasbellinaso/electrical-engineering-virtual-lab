@@ -12,6 +12,7 @@ import {validateTran} from '../../assets/js/circuits/linear-transient.js';
 import {acFrequencyGrid} from '../../assets/js/circuits/linear-ac.js';
 import {dcSweepValues} from '../../assets/js/circuits/dc-sweep.js';
 import {tranSignals, acSignals} from '../../assets/js/circuits/meter-signals.js';
+import {signalIdentifier} from '../../assets/js/circuits/circuit-workspace.js';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
 import {mountSimulationTypes, mountSimulationSummary} from '../../assets/js/ui/simulation-types.js?v=1.1.183';
 
@@ -197,6 +198,13 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
     wrap.append(table); status.append(wrap);
   }
 
+  /** The figures of the final script: their ids are renumbered into this panel's tabs so they never replace a simulation figure. */
+  function showScriptFigures(figureOps) {
+    const ids = new Map(), map = (id) => { if (!ids.has(id)) ids.set(id, nextFig++); return ids.get(id); };
+    const ops = figureOps.map((o) => ('id' in o ? {...o, id: map(o.id), ...(o.spec ? {spec: {...o.spec, id: ids.get(o.id)}} : {})} : o));
+    if (ops.length) figures.apply({type: 'fig', ops, current: ops.findLast((o) => o.op === 'set')?.id ?? 0});
+  }
+
   /** A new tab in the EEVL Scripts' Figures panel (the oldest closes beyond FIG_KEEP). */
   function showFigure(spec) {
     const id = nextFig++, ops = [];
@@ -243,7 +251,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
       const res = kind === 'dc' ? {time: r.sweep, nodes: r.nodes, nodeVoltages: r.nodeVoltages, branchCurrents: r.branchCurrents} : r;
       const sweepAxis = kind === 'dc' ? tr(value.source[0].toUpperCase() === 'V' ? 'anSweepAxisV' : 'anSweepAxisA', {source: value.source}) : tr('anTime');
       // The figures show what was chosen to be measured: meters in the circuit and the V / I / node-voltage boxes of the properties.
-      const ms = meters(), outs = [];
+      const ms = meters(), outs = [], sig = {};   // sig: the signals as variables of the final script (t / x / f and one vector per measured signal)
       // one builder result per kind of meter (volt / amp) for a run; with a `.step` every value is a run, labelled "<signal> [<name>=<value>]"
       const build = (rr, tag) => {
         const rres = kind === 'dc' ? {time: rr.sweep, nodes: rr.nodes, nodeVoltages: rr.nodeVoltages, branchCurrents: rr.branchCurrents} : rr, list = [];
@@ -253,6 +261,10 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
             ? {freq: tr('anFreq'), mag: tr(k === 'volt' ? 'anMagDb' : 'anMagDbI'), phase: tr('anPhase')}
             : {time: sweepAxis, volt: tr(k === 'volt' ? 'anVolt' : 'anCurrent')};
           const label = tag ? (n) => `${n} [${tag}]` : (n) => n;
+          if (!steps) {
+            if (kind === 'ac') { const s = acSignals(rr, ms, k); sig.f = Float64Array.from(s.frequencies); for (const n of s.nodes) { sig[`${signalIdentifier(n)}_mag`] = Float64Array.from(s.magnitudeDb[n]); sig[`${signalIdentifier(n)}_phase`] = Float64Array.from(s.phaseDeg[n]); } }
+            else { const s = tranSignals(rres, ms, k); sig[kind === 'dc' ? 'x' : 't'] = Float64Array.from(s.time); for (const n of s.nodes) sig[signalIdentifier(n)] = Float64Array.from(s.nodeVoltages[n]); }
+          }
           list.push(kind === 'ac' ? acBodeSpec(acSignals(rr, ms, k), {label, labels}) : tranWaveformSpec(tranSignals(rres, ms, k), {label, labels, xunit: kind === 'dc' ? null : 's'}));
         }
         return list;
@@ -262,7 +274,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
         for (let i = 0; i < per[0].length; i++) outs.push(mergeStepSpecs(per.map((l) => l[i])));
       } else outs.push(...build(r, ''));
       const out = {shown: outs.flatMap((o) => o.shown), hidden: outs.reduce((n, o) => n + o.hidden, 0)};
-      last = {kind, ...(outs[0] ?? {}), shown: out.shown};
+      last = {kind, ...(outs[0] ?? {}), shown: out.shown, signals: steps || !outs.length ? null : sig};
       if (mine.signal.aborted) return;
       for (const o of outs) showFigure(o.spec);
       if (outs.length) onResults();
@@ -310,7 +322,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
   syncUi();
   return {
     /** The document changed: the results no longer belong to it. */
-    refresh: syncFromDoc, clear, showFigure,
+    refresh: syncFromDoc, clear, showFigure, showScriptFigures,
     /** A language or theme change redraws the current figure; the figure itself is not recomputed. */
     redraw: () => { for (const k of KINDS) { const r = parseSettings(k, readForm(k)); if (!r.ok) showErrors(k, r.errors); } config.dataset.shown = ''; syncUi(); },
     play: playNow, stop: stopNow, setType: (t) => { if (SIM_TYPES.includes(t)) { typeSel.value = t; typeSel.dispatchEvent(new Event('change')); } },

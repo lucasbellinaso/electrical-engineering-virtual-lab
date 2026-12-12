@@ -490,7 +490,9 @@ async function boot() {
   const scriptButtons = [...document.querySelectorAll('[data-script]')];
   const markScripts = () => { for (const b of scriptButtons) b.dataset.exists = view.scriptOf(b.dataset.script) ? 'true' : 'false'; };
   for (const b of scriptButtons) b.addEventListener('click', () => { view.openScript(b.dataset.script); markScripts(); });
-  mountScriptBar({view, doc, container: view.svg.closest('section') ?? view.svg.parentElement, t: (k) => tr(k), onVariables: (vars) => wsView.setScript(vars.map(variableRow))});
+  mountScriptBar({view, doc, container: view.svg.closest('section') ?? view.svg.parentElement, t: (k) => tr(k), onVariables: (vars) => wsView.setScript(vars.map(variableRow)),
+    hasResults: () => !!results?.last?.signals, finalInput: () => results?.last?.signals, initText: () => doc.getComponent(view.scriptOf('init'))?.params.text ?? '',
+    onFinal: (r) => { wsView.setFinal(r.variables.map(variableRow)); if (r.figureOps?.length) { results.showScriptFigures(r.figureOps); if (mobile.isPhone()) mobile.showPanel('op'); } }});
   folder = initFolderPanel({tr, store, getLang: () => lang, onFilesChange: () => view.inspector.refresh(true), onOpenCircuit: (text, name) => openNetlistText(text, name), onInsert: insertSubcircuit, getSaveText: () => { try { return doc.state.components.length ? {text: buildNetlist(doc, {layout: true}).text, stem: fileStem()} : null; } catch (e) { if (e instanceof NetlistError) return null; throw e; } }});
   // The left column holds Components | Folder | Netlist; on phones the bottom tabs "Componentes" and "Netlist" both show it, on the matching tab.
   let leftBefore = folder.tab() === 'folder' ? 'folder' : 'parts';

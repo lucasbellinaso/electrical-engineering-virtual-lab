@@ -36,6 +36,36 @@ export async function evaluateWorkspace(init = '', expressions = {}, {loader} = 
   }
 }
 
+const isSignalValue = (v) => typeof v === 'number' || Array.isArray(v) || v instanceof Float64Array;
+
+/** Identifier of a signal name (`V(out)` -> `V_out_`, `I(R1)` -> `I_R1_`); a leading digit gets an underscore. */
+export const signalIdentifier = (name) => { const id = String(name).replace(/[^A-Za-z0-9_]/g, '_'); return /^[A-Za-z_]/.test(id) ? id : `_${id}`; };
+
+/**
+ * Runs the FINAL script over the result of a simulation: the workspace of the initial script (numbers and vectors) plus the measured signals
+ * (`signals`: {identifier: Float64Array | number}, the axis included: `t`, `f`, ...) are its variables. Returns what it defined and the figure operations
+ * (plot...) for the Figures panel, like the post script of the Fast Sim.
+ * @returns {Promise<{ok:true, vars:object, fresh:object, output:Array, figureOps:Array}|{ok:false, message:string}>}
+ */
+export async function evaluateFinal(init = '', finalText = '', signals = {}, {loader} = {}) {
+  try {
+    const base = await evaluateWorkspace(init, {}, {loader});
+    if (!base.ok) return base;
+    const pin = {};
+    for (const [k, v] of Object.entries(base.vars)) if (!k.startsWith('ewf_') && !k.startsWith('__') && isSignalValue(v)) pin[k] = v;
+    for (const [k, v] of Object.entries(signals)) pin[k] = v;
+    const c = compileScript(finalText, {knownVariables: Object.keys(pin), name: 'final'});
+    if (!c.ok) return {ok: false, message: fmtErrors('final', c.errors)};
+    const r = await runMain(await loadModule(c.code, {loader}), createScriptContext(), {inputs: pin});
+    if (!r.ok) return {ok: false, message: fmtErrors('final', [r.error])};
+    const fresh = {};
+    for (const [k, v] of Object.entries(r.vars)) if (!(k in pin)) fresh[k] = v;
+    return {ok: true, vars: r.vars, fresh, output: r.output ?? [], figureOps: r.figureOps ?? []};
+  } catch (e) {
+    return {ok: false, message: String(e?.message ?? e)};
+  }
+}
+
 /** One line per workspace variable for the script block: `Rl = 2000`, `v = [1 2 3]`, `A = matrix 3x3`, `s = "text"`. Pure; safe to post from a Worker. */
 export function summarizeVars(vars = {}, {maxElements = 8, format = (x) => String(Number(x.toPrecision(10)))} = {}) {
   const out = [];
