@@ -165,12 +165,22 @@ try {
     await key('z', 'KeyZ', 90, CTRL);
     const s = await state(); assert.equal(s.components.length, 3); assert.equal(s.wires.length, 3);
   });
+  await step('45° tilt (Shift+R): resistor draws tilted with stretched leads, undo restores', async () => {
+    await ev(`${H}.view.setSelection ? ${H}.view.setSelection(['c:R1']) : 0;true`);
+    await ev(`${H}.view.rotate45();true`);
+    assert.equal(await ev(`${H}.doc.getComponent('R1').tilt`), true);
+    assert.ok(await ev("!!document.querySelector('.eev-tilt-leads')"), 'leads group');
+    assert.ok(await ev(`${H}.doc.ports('R1').every((p) => p.position.x % 10 === 0 && p.position.y % 10 === 0)`), 'grid');
+    await ev(`${H}.view.svg.focus();true`);
+    await key('z', 'KeyZ', 90, CTRL);
+    assert.equal(await ev(`${H}.doc.getComponent('R1').tilt ?? false`), false);
+  });
   await step('context menu (right-click) -> Edit parameters, change R to 4.7k in one undo step', async () => {
     const r = await ev(`${H}.doc.getComponent('R1').position`);
     await click(await client(r.x + 20, r.y + 10), {button: 'right', buttons: 2});
     await wait(() => ev("!!document.querySelector('.eev-menu')"), 'menu');
     const items = await ev("[...document.querySelectorAll('.eev-menu-item')].filter(b=>!b.closest('.eev-submenu')).map(b=>b.dataset.action)");
-    assert.deepEqual(items, ['rotate', 'mirror', 'flip-vertical', 'copy', 'duplicate', 'delete', 'params', 'selection-export']);
+    assert.deepEqual(items, ['rotate', 'rotate-45', 'mirror', 'flip-vertical', 'copy', 'duplicate', 'delete', 'params', 'selection-export']);
     await ev("document.querySelector('.eev-menu-item[data-action=params]').click();true");
     await wait(() => ev("!!document.querySelector('.eev-inspector:not([hidden]) input[data-param=value]')"), 'inspector');
     const depth = await ev(`${H}.stack.undoDepth`);

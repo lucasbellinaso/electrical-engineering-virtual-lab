@@ -83,6 +83,25 @@ export function placementMatrix(rotation, mirror, position) {
   return [px.x - o.x, px.y - o.y, py.x - o.x, py.y - o.y, o.x, o.y].map(norm);
 }
 
+/**
+ * SVG matrix of a TILTED placement (document `tilt`): the normal placement followed by +45° (clockwise) about the world pivot `pivotWorld`.
+ * Returns {m: [a b c d e f], inverse(point) -> local point}.
+ */
+export function tiltedMatrix(P, pivotWorld) {
+  const k = Math.SQRT1_2, [a, b, c, d, e, f] = P, px = pivotWorld.x, py = pivotWorld.y;
+  // R = [[k, -k], [k, k]] acting on column vectors (x' = k(x - y), y' = k(x + y)); matrix(a b c d e f): x' = a x + c y + e, y' = b x + d y + f
+  const m = [k * a - k * b, k * a + k * b, k * c - k * d, k * c + k * d, k * (e - px) - k * (f - py) + px, k * (e - px) + k * (f - py) + py].map(norm);
+  const det = m[0] * m[3] - m[1] * m[2];
+  const inverse = ({x, y}) => { const dx = x - m[4], dy = y - m[5]; return {x: norm((m[3] * dx - m[2] * dy) / det), y: norm((-m[1] * dx + m[0] * dy) / det)}; };
+  return {m, inverse};
+}
+/** Axis-aligned world box of a local box under an SVG matrix. */
+export function matrixBBox(box, m) {
+  const pts = [[box.x, box.y], [box.x + box.w, box.y], [box.x, box.y + box.h], [box.x + box.w, box.y + box.h]].map(([x, y]) => ({x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5]}));
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+  return {x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys)};
+}
+
 // ---------- hit-testing ----------
 /**
  * scene = {ports:[{componentId, portId, x, y}], components:[{id, bbox}] (paint order, last = top), wires:[{id, points}]}.

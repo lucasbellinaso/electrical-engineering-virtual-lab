@@ -707,3 +707,7 @@ O símbolo do Op-amp (EEVL Spice e FastSim) sempre mostra `+` e `−` nas entrad
 ### Op-amp Spice, nível 3 · Detalhado
 
 `modelLevel` = `detailed-opamp`: além de `gain`, `gbw` e `rout`, tem `vos` (offset), `ib` (polarização, por entrada), `rin` (resistência diferencial), `sr` (slew rate) e `cmrr` (dB). Escreve `X<id> … EEVL_OPAMP3 …` com o subcircuito de `generic-ic-models.js` e `* @kind <id> opamp_no_power level=detailed supply=none|pins`; a importação devolve o mesmo componente. O nível não existe no FastSim (decisão do autor: só níveis 1 e 2).
+
+## Giro de 45° (R, L, C e diodo)
+
+Só resistor, capacitor, indutor e diodo (2 terminais; no FastSim o pino térmico do diodo gira junto) aceitam o campo `tilt: true`: a rotação continua em 0/90/180/270 e `tilt` soma +45° (horário) em torno do pivô. Os pinos reais são arredondados para a grade de 10 px, simétricos em relação ao pivô, e a vista estica ou encurta os terminais do símbolo até eles. Ação "Girar 45°" (Shift+R, menu de contexto, botão da barra e da barra inferior esquerda no celular); com `tilt` ativo, cada nova ação gira +90° e desliga o `tilt`. Espelhar e inverter na vertical mantêm o `tilt`. No Spice o layout fica em `* @pos <id> x y r<rot> [m] [t]`. Implementação: `TILTABLE`, `tiltedPoint`, `placementAfter(..., 'rotate45')` em `document.js`, comando `rotate45` em `commands.js`, `tiltedMatrix` em `view/geometry.js`.

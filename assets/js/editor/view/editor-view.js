@@ -3,10 +3,10 @@
 // createElementNS / createElement. Rendering is FULL and synchronous on every stack event (simple and always consistent;
 // cost is linear in components+wires, fine for hundreds). Stored wires are authoritative (the model keeps them
 // orthogonal with rubber-band edits); the view never re-routes at render time. See docs/API.md.
-import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js?v=1.1.183';
+import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf, TILTABLE} from '../document.js?v=1.1.183';
 import {DRAWING_KINDS, DRAWING_TYPE, MAX_DRAWING_POINTS} from '../drawing.js?v=1.1.183';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, unionBox,
-  rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect, pointInRect} from './geometry.js?v=1.1.183';
+  rectFromPoints, transformBBox, placementMatrix, tiltedMatrix, matrixBBox, nearestPort, marqueeSelect, pointInRect} from './geometry.js?v=1.1.183';
 import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize, layoutLabelLines, layoutLabelSlots} from './interaction.js?v=1.1.183';
 import {simplifyPath, locateOnPath, hopPathData} from '../wire-geometry.js?v=1.1.183';
 import {keyToAction, NUDGE} from './keymap.js?v=1.1.183';
@@ -147,9 +147,15 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const comps = [], ports = [], portPos = new Map();
     for (const c of state.components) {
       const out = symbolRenderer(c);
-      const bbox = transformBBox(out.bbox, c.rotation, c.mirror, c.position);
       const d = registry.getType(c.type);
-      comps.push({c, d, out, bbox});
+      let bbox = transformBBox(out.bbox, c.rotation, c.mirror, c.position), tilt = null;
+      if (c.tilt === true && TILTABLE.has(d.type)) {   // 45°: the body is drawn tilted about the pivot; the pins are on the grid, leads are stretched to them
+        const pv = transformPoint(pivotOf(d), c.rotation, c.mirror, c.position);
+        tilt = tiltedMatrix(placementMatrix(c.rotation, c.mirror, c.position), pv);
+        bbox = matrixBBox(out.bbox, tilt.m);
+        for (const p of doc.ports(c.id)) { const x0 = Math.min(bbox.x, p.position.x), y0 = Math.min(bbox.y, p.position.y), x1 = Math.max(bbox.x + bbox.w, p.position.x), y1 = Math.max(bbox.y + bbox.h, p.position.y); bbox = {x: x0, y: y0, w: x1 - x0, h: y1 - y0}; }
+      }
+      comps.push({c, d, out, bbox, tilt});
       for (const p of doc.ports(c.id)) { ports.push({componentId: c.id, portId: p.id, x: p.position.x, y: p.position.y, dir: p.dir}); portPos.set(c.id + '.' + p.id, p.position); }
     }
     const wires = [];
@@ -165,12 +171,20 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       segments: wires.flatMap((w) => w.points.slice(1).map((p, i) => [w.points[i], p])),
       points: ports.map((p) => ({x: p.x, y: p.y, r: 5})), rects: []
     };
-    for (const {c, d, out, bbox} of comps) {
+    for (const {c, d, out, bbox, tilt} of comps) {
       const sel = selection.has(keyC(c.id));
       const g = S('g', {class: 'eev-comp' + (sel ? ' eev-selected' : '') + (hoverComp === c.id ? ' eev-hovered' : ''), 'data-id': c.id, 'data-type': c.type, role: 'img',
         'aria-label': t('aria.component', {id: c.id, type: d.label, value: out.valueText ?? ''}),
-        transform: `matrix(${placementMatrix(c.rotation, c.mirror, c.position).join(' ')})`});
+        transform: `matrix(${(tilt ? tilt.m : placementMatrix(c.rotation, c.mirror, c.position)).join(' ')})`});
       g.append(out.node);
+      if (tilt) {   // leads from the end of each (tilted) pin to its real position on the grid
+        const leads = S('g', {class: 'eev-tilt-leads'});
+        for (const p of doc.ports(c.id)) {
+          const local = p.offset, to = tilt.inverse(p.position);
+          if (local && Math.hypot(local.x - to.x, local.y - to.y) > 0.05) leads.append(S('path', {d: `M${local.x} ${local.y}L${to.x} ${to.y}`}));
+        }
+        g.append(leads);
+      }
       const artwork = isArtwork(d), behind = artwork && c.params.behind;
       const outline = sel ? S('rect', {class: 'eev-sel-box', rx: 3}) : null;
       if (artwork) drawings.push({c, d, out, bbox, behind, outline});
@@ -585,6 +599,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       case 'redo': return stack.canRedo;
       case 'rotate': case 'mirror': case 'flip-vertical':
         return tool === 'insert' || selectedComponents().length > 0;
+      case 'rotate-45': return tool === 'insert' ? false : tiltableIds().length > 0;
       case 'delete': return selection.size > 0;
       case 'fit': case 'zoom-in': case 'zoom-out': return true;
       default: return false;
@@ -609,6 +624,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   }
   function doRotate() { const ids = selectedComponents(); if (ids.length) attempt(() => stack.rotate(ids, 90)); }
   function doMirror() { const ids = selectedComponents(); if (ids.length) attempt(() => stack.mirror(ids)); }
+  const tiltableIds = () => selectedComponents().filter((id) => TILTABLE.has(doc.getComponent(id)?.type));
+  function doRotate45() { const ids = tiltableIds(); if (ids.length) attempt(() => stack.rotate45(ids)); }
   function doFlipVertical() { const ids = selectedComponents(); if (ids.length) attempt(() => stack.flipVertical(ids)); }
   // ---------- copy / cut / paste / duplicate ----------
   // In-memory clipboard of the view: the selected components (type, placement, parameters) and the wires that join two of them.
@@ -624,7 +641,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const ids = selectedComponents(); if (!ids.length) return false;
     const set = new Set(ids);
     clip = {
-      comps: doc.state.components.filter((c) => set.has(c.id)).map((c) => ({id: c.id, type: c.type, position: {...c.position}, rotation: c.rotation, mirror: c.mirror, params: structuredClone(c.params)})),
+      comps: doc.state.components.filter((c) => set.has(c.id)).map((c) => ({id: c.id, type: c.type, position: {...c.position}, rotation: c.rotation, mirror: c.mirror, tilt: c.tilt === true, params: structuredClone(c.params)})),
       wires: doc.state.wires.filter((w) => set.has(w.from.componentId) && set.has(w.to.componentId) && w.from.portId && w.to.portId)
         .map((w) => ({from: {...w.from}, to: {...w.to}, vertices: (w.vertices ?? []).map((v) => ({...v}))})),
     };
@@ -641,7 +658,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       for (const c of clip.comps) {
         const params = structuredClone(c.params);
         if (params.groupId) { if (!groups.has(params.groupId)) groups.set(params.groupId, newGroupId()); params.groupId = groups.get(params.groupId); }
-        map.set(c.id, s.addComponent({type: c.type, position: {x: c.position.x + d, y: c.position.y + d}, rotation: c.rotation, mirror: c.mirror, params}));
+        map.set(c.id, s.addComponent({type: c.type, position: {x: c.position.x + d, y: c.position.y + d}, rotation: c.rotation, mirror: c.mirror, tilt: c.tilt === true, params}));
       }
       for (const w of clip.wires) s.addWire({from: {componentId: map.get(w.from.componentId), portId: w.from.portId}, to: {componentId: map.get(w.to.componentId), portId: w.to.portId}, vertices: w.vertices.map((v) => ({x: v.x + d, y: v.y + d}))});
       made.push(...map.values());
@@ -755,6 +772,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     closeMenu();
     switch (idv) {
       case 'rotate': doRotate(); break;
+      case 'rotate-45': doRotate45(); break;
       case 'mirror': doMirror(); break;
       case 'flip-vertical': doFlipVertical(); break;
       case 'delete': case 'delete-wire': doDelete(); break;
@@ -792,7 +810,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const cs = selectedComponents(), ws = selectedWires();
     const kind = cs.length ? 'component' : ws.length ? 'wire' : 'canvas';
     const hasParams = cs.length === 1 && Object.keys(registry.getType(doc.getComponent(cs[0]).type).params).length > 0;
-    const items = buildContextMenu({kind, components: cs.length, wires: ws.length, hasParams, hasSegment: !!menuSeg && ws.length === 1 && ws[0] === menuSeg.wireId}, {canUndo: stack.canUndo, canRedo: stack.canRedo, canPaste: !!clip?.comps.length, showZoom: !globalThis.matchMedia?.('(max-width: 900px)').matches});
+    const items = buildContextMenu({kind, components: cs.length, wires: ws.length, hasParams, tiltable: tiltableIds().length > 0, hasSegment: !!menuSeg && ws.length === 1 && ws[0] === menuSeg.wireId}, {canUndo: stack.canUndo, canRedo: stack.canRedo, canPaste: !!clip?.comps.length, showZoom: !globalThis.matchMedia?.('(max-width: 900px)').matches});
     if (cs.length === 1 && isNote(cs[0])) items.push({id: 'artwork-font', labelKey: 'menu.font', enabled: true});
     const artwork = cs.filter((id) => isArtwork(registry.getType(doc.getComponent(id).type)));
     if (artwork.length > 1 && artwork.length === cs.length && !ws.length) items.push({id:'artwork-group',labelKey:'menu.artworkGroup',enabled:true,separatorBefore:true});
@@ -1357,6 +1375,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       case 'select-all': setSelectionKeys([...doc.state.components.map((c) => keyC(c.id)), ...doc.state.wires.map((w) => keyW(w.id))]); break;
       case 'delete': if (wiring) wiringBackspace(); else doDelete(); break;
       case 'rotate': if (tool === 'insert') rotateGhost(); else doRotate(); break;
+      case 'rotate-45': if (tool !== 'insert') doRotate45(); break;
       case 'mirror': if (tool === 'insert') mirrorGhost(); else doMirror(); break;
       case 'flip-vertical': if (tool === 'insert') flipGhost(); else doFlipVertical(); break;
       case 'wire-finish': if (wiring) finishWiring(wiring.target ?? freeSpec(wiring.cursor)); break;
@@ -1478,7 +1497,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     confirmInsert() { if (tool === 'insert' && insertConfirm) place(lastWorld ?? {x: vb.x + vb.w / 2, y: vb.y + vb.h * 0.3}); },
     cancelInsert() { if (tool === 'insert') { setTool('select'); say(t('status.cancelled')); } },
     rotate: () => (tool === 'insert' ? rotateGhost() : doRotate()), mirror: () => (tool === 'insert' ? mirrorGhost() : doMirror()),
-    flipVertical: () => (tool === 'insert' ? flipGhost() : doFlipVertical()), remove: doDelete,
+    rotate45: () => doRotate45(), flipVertical: () => (tool === 'insert' ? flipGhost() : doFlipVertical()), remove: doDelete,
     /** Diagnostics: placement ghost state and whether a wire is being drawn. */
     getGhost: () => {
       if (!insertType) return {type: null, rotation: ghostRot, mirror: ghostMirror};
