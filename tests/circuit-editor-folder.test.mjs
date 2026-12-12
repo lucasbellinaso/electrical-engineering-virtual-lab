@@ -60,11 +60,11 @@ test('insertSubcircuitText: instance name, .include once, pins named after the i
   assert.equal(nextInstanceName('t\nR1 a 0 1\nX1 a b s\nX3 a b s\n.end\n'), 'X2');
   const a = insertSubcircuitText('t\nV1 a 0 1\n.end\n', sub, 'lib/parts.lib');
   assert.equal(a.instance, 'X1');
-  assert.equal(a.text, 't\nV1 a 0 1\n.include "parts.lib"\nX1 X1_in X1_out X1_gnd divider\n.end\n');
+  assert.equal(a.text, 't\nV1 a 0 1\n.include "parts.lib"\nX1 N001 N002 N003 divider\n.end\n');
   const b = insertSubcircuitText(a.text, sub, 'lib/parts.lib');
   assert.equal(b.instance, 'X2'); assert.equal(b.text.match(/\.include/g).length, 1);
-  assert.ok(b.text.endsWith('X2 X2_in X2_out X2_gnd divider\n.end\n'));
-  assert.equal(insertSubcircuitText('t\nR1 a 0 1', sub, 'p.lib').text, 't\nR1 a 0 1\n.include "p.lib"\nX1 X1_in X1_out X1_gnd divider');
+  assert.ok(b.text.endsWith('X2 N004 N005 N006 divider\n.end\n'), 'the new pins take free automatic names, not labels');
+  assert.equal(insertSubcircuitText('t\nR1 a 0 1', sub, 'p.lib').text, 't\nR1 a 0 1\n.include "p.lib"\nX1 N001 N002 N003 divider');
 });
 
 test('an inserted subcircuit parses into the diagram with the folder files (and fails clearly without them)', () => {
