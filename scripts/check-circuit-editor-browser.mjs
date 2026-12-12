@@ -2390,6 +2390,10 @@ try {
     assert.equal(await ev("getComputedStyle(document.querySelector('#selbar')).display"), 'none', 'the floating bar is for phones only: hidden on the desktop');
     await cdp('Emulation.setDeviceMetricsOverride', {width: 480, height: 800, deviceScaleFactor: 1, mobile: true}); await sleep(120);
     assert.equal(await ev("getComputedStyle(document.querySelector('#selbar')).display"), 'flex', 'bar visible on a phone');
+    const bottomAt = async (w) => { await cdp('Emulation.setDeviceMetricsOverride', {width: w, height: 800, deviceScaleFactor: 1, mobile: true}); await sleep(120); return ev("parseFloat(getComputedStyle(document.querySelector('#selbar')).bottom)"); };
+    assert.ok(await bottomAt(460) < 100, 'a wide phone: the bar sits low, beside the nudge pad');
+    assert.ok(await bottomAt(380) >= 100, 'a narrow phone: the bar rides above the nudge pad');
+    await cdp('Emulation.setDeviceMetricsOverride', {width: 480, height: 800, deviceScaleFactor: 1, mobile: true}); await sleep(120);
     await cdp('Emulation.setDeviceMetricsOverride', {width: 1366, height: 900, deviceScaleFactor: 1, mobile: false}); await sleep(120);
     await ev("document.querySelector('#sel-duplicate').click();true"); await sleep(80);
     assert.equal((await state()).components.length, 2, 'duplicated');
