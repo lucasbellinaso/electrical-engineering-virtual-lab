@@ -317,11 +317,19 @@ block('relay', ['u'], ['y'], {prefix: 'RLY', cat: 'math', params: {on: txt('0.5'
 block('backlash', ['u'], ['y'], {prefix: 'BKL', cat: 'math', params: {width: txt('0.2'), y0: txt('0')}});
 block('abc2dq', ['abc', 'theta'], ['dq'], {prefix: 'PK', cat: 'math'});
 block('dq2abc', ['dq', 'theta'], ['abc'], {prefix: 'IPK', cat: 'math'});
-resizableBlock('tf', ['u'], ['y'], {prefix: 'TF', cat: 'continuous', params: {num: txt('[1]'), den: txt('[1e-3 1]')}});
-resizableBlock('ss', ['u'], ['y'], {prefix: 'SS', cat: 'continuous', params: {A: txt('[0 1; -100 -2]'), B: txt('[0; 1]'), C: txt('[1 0]'), D: txt('0'), x0: txt('0')}});
+// Transfer function and state space: ONE editor block each; `domain` = continuous | discrete. The discrete form (Ts, offset) is the engine's `dtf` / `dss`
+// (normalizeComponent maps it; the old editor types dtf / dss are package aliases that fromJSON migrates to `tf` / `ss` with domain=discrete).
+const DOMAIN = {type: 'enum', options: ['continuous', 'discrete'], default: 'continuous', since: true};
+const DISCRETE = {when: {domain: ['discrete']}};
+const TF_C = {num: txt('[1]'), den: txt('[1e-3 1]')};
+const SS_C = {A: txt('[0 1; -100 -2]'), B: txt('[0; 1]'), C: txt('[1 0]'), D: txt('0'), x0: txt('0')};
+const TS_D = {Ts: {...num('1e-4', 's'), since: true, ...DISCRETE}, offset: {...OFFSET, ...DISCRETE}};
+resizableBlock('tf', ['u'], ['y'], {prefix: 'TF', cat: 'continuous', params: {domain: DOMAIN, ...TF_C, ...TS_D}});
+resizableBlock('ss', ['u'], ['y'], {prefix: 'SS', cat: 'continuous', params: {domain: DOMAIN, ...SS_C, ...TS_D}});
 block('integrator', ['u'], ['y'], {prefix: 'INT', cat: 'continuous', params: {x0: txt('0'), lower: txt('-inf'), upper: txt('inf')}});
-resizableBlock('dtf', ['u'], ['y'], {prefix: 'DTF', cat: 'discrete', params: {num: txt('[1]'), den: txt('[1 -0.5]'), Ts: num('1e-4', 's'), offset: OFFSET}});
-resizableBlock('dss', ['u'], ['y'], {prefix: 'DSS', cat: 'discrete', params: {A: txt('[0.9]'), B: txt('[1]'), C: txt('[1]'), D: txt('0'), x0: txt('0'), Ts: num('1e-4', 's'), offset: OFFSET}});
+// Engine-only types (cat '_engine': not in the palette nor in the editor types): the discrete forms of tf / ss, as the engine and the text models know them.
+resizableBlock('dtf', ['u'], ['y'], {prefix: 'DTF', cat: '_engine', params: {num: txt('[1]'), den: txt('[1 -0.5]'), Ts: num('1e-4', 's'), offset: OFFSET}});
+resizableBlock('dss', ['u'], ['y'], {prefix: 'DSS', cat: '_engine', params: {A: txt('[0.9]'), B: txt('[1]'), C: txt('[1]'), D: txt('0'), x0: txt('0'), Ts: num('1e-4', 's'), offset: OFFSET}});
 block('zoh', ['u'], ['y'], {prefix: 'ZOH', cat: 'discrete', params: {Ts: num('1e-4', 's'), offset: OFFSET}, val: ['Ts', 's']});
 // Sampler (amostrador): switch with an arrow and the sampling rate above it. Ts (s), fs (Hz) and ws (rad/s) are the same rate, kept linked by samplerDerive;
 // `show` picks which one the drawing writes. Pins at y = 30 so the label fits above the switch.
@@ -401,9 +409,19 @@ const COUNT_ALIASES = {
   script1: {type: 'script', params: {nin: 1, nout: 1}}, script3: {type: 'script', params: {nin: 3, nout: 3}},
   script4: {type: 'script', params: {nin: 4, nout: 4}}, script6: {type: 'script', params: {nin: 6, nout: 6}},
 };
+const BOX_ALIASES = {dtf: {type: 'tf', params: {domain: 'discrete'}}, dss: {type: 'ss', params: {domain: 'discrete'}}};
 export const FASTSIM_ALIASES = Object.freeze({
-  ...COUNT_ALIASES, ...PORT_ALIASES,
+  ...COUNT_ALIASES, ...PORT_ALIASES, ...BOX_ALIASES,
 });
+/** Editor tf / ss -> engine type: `domain=discrete` is `dtf` / `dss` (keeps Ts, offset); continuous drops the discrete-only params. `domain` never reaches the engine. */
+const DISCRETE_OF = {tf: 'dtf', ss: 'dss'};
+export const isUnifiedBox = (type) => type in DISCRETE_OF;
+function boxToEngine(c) {
+  if (!isUnifiedBox(c.type)) return c;
+  const {domain, Ts, offset, ...rest} = c.params ?? {};
+  if (domain === 'discrete') return {...c, type: DISCRETE_OF[c.type], params: {...rest, Ts: Ts ?? '1e-4', ...(offset !== undefined ? {offset} : {})}};
+  return {...c, params: rest};
+}
 /**
  * Engine form of an editor voltmeter: the canonical `voltmeter`, with `grounded=1` (ports p, v) when referred to ground (`circle`, `name`) and
  * without it (ports p, n, v) when differential. The drawing parameters stay in `params` as presentation data (ignored by the engine, STRING_PARAMS).
@@ -435,7 +453,7 @@ function ammeterToCanonical(c) {
 /** Canonical (FAST-SIM.md section 4) form of one component: aliased types become the base type + params (counts already are params). Returns a new object. */
 export function normalizeComponent(c) {
   const alias = FASTSIM_ALIASES[c.type];
-  return alias ? {...c, type: alias.type, params: {...c.params, ...(alias.params ?? {})}} : meterToCanonical(c);
+  return boxToEngine(alias ? {...c, type: alias.type, params: {...c.params, ...(alias.params ?? {})}} : meterToCanonical(c));
 }
 /**
  * Canonical voltmeter / ammeter (netlist, text model) -> editor params: the layout parameters it carries (a plain circle by default). Other types: null.
@@ -556,9 +574,12 @@ const CANONICAL_METERS = Object.freeze({
 });
 export const fastsimDomain = Object.freeze({
   id: FASTSIM_DOMAIN_ID, adaptToConnection,
-  types: Object.freeze({...Object.fromEntries(Object.entries(SPECS).map(([t, s]) => [t, descriptor(t, s)])),
+  types: Object.freeze({...Object.fromEntries(Object.entries(SPECS).filter(([, s]) => s.cat !== '_engine').map(([t, s]) => [t, descriptor(t, s)])),
     drawing: canvasDrawingDescriptor, note: canvasNoteDescriptor}),
-  aliases: Object.freeze(Object.fromEntries(Object.entries({...COUNT_ALIASES, ...LABEL_ALIASES, ...PORT_ALIASES}).map(([t, a]) => [t, Object.freeze({type: a.type, params: Object.freeze({...(a.params ?? {})}), ...(a.portMap ? {portMap: a.portMap} : {})})]))),
+  aliases: Object.freeze(Object.fromEntries(Object.entries({...COUNT_ALIASES, ...LABEL_ALIASES, ...PORT_ALIASES, ...BOX_ALIASES}).map(([t, a]) => [t, Object.freeze({type: a.type, params: Object.freeze({...(a.params ?? {})}), ...(a.portMap ? {portMap: a.portMap} : {})})]))),
 });
 /** Types of the engine and of the text models: the editor types, with the canonical voltage and current sensors in place of the editor meters (see CANONICAL_METERS). */
-export const FASTSIM_MODEL_TYPES = Object.freeze({...fastsimDomain.types, ...CANONICAL_METERS});
+// Engine descriptors of the boxes: tf / ss are continuous only (the discrete forms are dtf / dss, see boxToEngine).
+const ENGINE_BOXES = Object.fromEntries([['tf', TF_C], ['ss', SS_C], ['dtf'], ['dss']].map(([t, base]) => [t,
+  descriptor(t, base ? {...SPECS[t], params: {...base, cols: SPECS[t].params.cols, rows: SPECS[t].params.rows}} : SPECS[t])]));
+export const FASTSIM_MODEL_TYPES = Object.freeze({...fastsimDomain.types, ...CANONICAL_METERS, ...ENGINE_BOXES});

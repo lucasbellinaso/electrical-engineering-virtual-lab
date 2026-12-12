@@ -9,7 +9,7 @@ import { isDrawingType } from '../editor/drawing.js?v=1.1.168';
 import { controlledStyle, validateControlledParams } from '../editor/controlled-source-symbols.js';
 import { createFastsimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
-import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, normalizeComponent, LABEL_TYPES, isBundleBlock } from '../editor/domains/fastsim.js';
+import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, LABEL_TYPES, isBundleBlock } from '../editor/domains/fastsim.js';
 import { BLOCKS, toVec, INTEGRATION_METHODS, sampleRate } from './blocks.js';
 import { createNetwork } from './network.js';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
@@ -84,7 +84,7 @@ const defaultParams = (type) => Object.fromEntries(Object.entries(DESC[type]?.pa
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const normComp = (c) => {
   const alias = FASTSIM_ALIASES[c.type];
-  const n = alias ? normalizeComponent(c) : { ...c };
+  const n = alias || isUnifiedBox(c.type) ? normalizeComponent(c) : { ...c };
   return { id: String(n.id), type: n.type, params: { ...(n.params ?? {}) }, ports: n.ports ? { ...n.ports } : {} };
 };
 /** model -> {components:[{id,type,params,ports:{porta:rede}}]} (diagrama do editor ou netlist). `lib` (submodelos) permite instâncias `sub.<chave>` no diagrama. */

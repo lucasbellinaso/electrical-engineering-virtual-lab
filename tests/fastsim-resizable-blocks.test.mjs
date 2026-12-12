@@ -1,10 +1,10 @@
-// Item 5: the boxes of TF / SS (continuous and discrete) can be enlarged with `cols` x `rows` cells of 20 px; the default stays 80 x 40.
+// Item 5: the boxes of TF / SS (one block each, continuous or discrete) can be enlarged with `cols` x `rows` cells of 20 px; the default stays 80 x 40.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fastsimDomain, boxSize, getSpec} from '../assets/js/editor/domains/fastsim.js';
 
 const T = fastsimDomain.types;
-const RESIZABLE = ['tf', 'ss', 'dtf', 'dss'];
+const RESIZABLE = ['tf', 'ss'];   // dtf / dss are engine-only now (tf / ss with domain=discrete)
 
 test('default box is the usual 80 x 40 with the pins where they always were', () => {
   for (const id of RESIZABLE) {

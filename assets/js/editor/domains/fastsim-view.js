@@ -199,8 +199,9 @@ function stateSpace(disc) {
     text(disc ? 'x[k+1]=Ax+Bu' : "x'=Ax+Bu", cx, H / 2 - 8, 9, {tex: disc ? 'x[k{+}1]=Ax[k]+Bu[k]' : '\\dot{x}=Ax+Bu'}); text('y=Cx+Du', cx, H / 2 + 9, 9, {tex: 'y=Cx+Du'});
   };
 }
-BLOCK.ss = stateSpace(false); BLOCK.dss = stateSpace(true);
-BLOCK.tf = fraction(false); BLOCK.dtf = fraction(true);
+BLOCK.dss = stateSpace(true); BLOCK.dtf = fraction(true);
+BLOCK.ss = (a) => stateSpace(a.p.domain === 'discrete')(a);   // one editor block, two domains
+BLOCK.tf = (a) => fraction(a.p.domain === 'discrete')(a);
 
 /** Submodel instance (type `sub.<key>`): rectangle with the external layout's title and the port names beside each pin (docs/FAST-SIM.md section 3). */
 function subSymbol(component, spec, doc) {

@@ -269,9 +269,13 @@ corresponde a `tf` com o `num`/`den` de `blockTransfer` (`tests/editor-delay-blo
 contra a solução fechada, porque o ZOH é exato para degraus). **Não** corresponde ao `delay` do Fast Sim, que é um atraso
 discreto de uma amostra `Ts`.
 
-### Caixas redimensionáveis (`tf`, `ss`, `dtf`, `dss`)
+### Um bloco para os dois domínios (`tf`, `ss`)
 
-Função de transferência e espaço de estados (contínuos e discretos) têm os parâmetros inteiros `cols` e `rows` (padrão 4 e 2; `cols` 4–20 e `rows` 2–12): a caixa mede `20·cols` × `20·rows` px, então o padrão continua 80 × 40 e arquivos antigos não mudam (`since`). Os pinos `u` e `y` ficam no meio dos lados (sobre a grade de 10 px). Em `tf`/`dtf` o texto do numerador e do denominador mostra mais caracteres quando a caixa é mais larga (12 em 80 px). Os parâmetros são só de desenho: o motor não os vê. Valor fora do intervalo ou texto não inteiro volta ao padrão. Código: `resizableBlock` e `boxSize` em `assets/js/editor/domains/fastsim.js`; `model.js` lista os pinos desses tipos explicitamente.
+No editor há **um** bloco de função de transferência e **um** de espaço de estados; o parâmetro `domain` (`continuous` padrão | `discrete`) escolhe a forma. Com `domain=discrete` aparecem `Ts` e `offset` (os mesmos de `dtf`/`dss`) e o desenho passa a usar `z`. No motor, no modelo de texto e na netlist os tipos continuam `tf`, `ss` (contínuos) e `dtf`, `dss` (discretos): `normalizeComponent` (`assets/js/editor/domains/fastsim.js`) converte `tf`/`ss` com `domain=discrete` em `dtf`/`dss` e tira `domain`; um `tf`/`ss` sem `domain` (arquivos antigos, texto) é contínuo. Ao abrir, `dtf`/`dss` são aliases do pacote: `fromJSON` os migra para `tf`/`ss` com `domain=discrete`, mantendo `num`/`den`/`A`…/`Ts`/`offset`; um modelo de texto com `dtf`/`dss` abre no editor do mesmo jeito (`toEditorComponent`). Trocar o domínio de um bloco já posto **não** converte os coeficientes (os padrões dos dois domínios são diferentes): reescreva `den`, `A`… para o novo domínio.
+
+### Caixas redimensionáveis (`tf`, `ss`)
+
+Função de transferência e espaço de estados (um bloco cada, contínuo ou discreto) têm os parâmetros inteiros `cols` e `rows` (padrão 4 e 2; `cols` 4–20 e `rows` 2–12): a caixa mede `20·cols` × `20·rows` px, então o padrão continua 80 × 40 e arquivos antigos não mudam (`since`). Os pinos `u` e `y` ficam no meio dos lados (sobre a grade de 10 px). Em `tf` o texto do numerador e do denominador mostra mais caracteres quando a caixa é mais larga (12 em 80 px). Os parâmetros são só de desenho: o motor não os vê. Valor fora do intervalo ou texto não inteiro volta ao padrão. Código: `resizableBlock` e `boxSize` em `assets/js/editor/domains/fastsim.js`; `model.js` lista os pinos desses tipos explicitamente.
 
 ### Latch e Flip-flop (proposta)
 

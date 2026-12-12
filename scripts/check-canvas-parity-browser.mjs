@@ -706,7 +706,11 @@ try {
       assert.ok(tf, 'a tf with cols 6 rows 3 exists');
       const body = await ev(`(()=>{const r=[...${H}.view.svg.querySelectorAll('[data-sym="tf"] rect')].map((e)=>+e.getAttribute('width')).sort((a,b)=>b-a);return r[0]})()`);
       assert.equal(body, 100, 'the body of a 120 px wide box is 100 px (10 px leads on each side)');
-      await ev(`${H}.stack.undo();true`);
+      // one block for both domains: domain=discrete is the engine's dtf, and the drawing says z (not s)
+      await ev(`${H}.stack.setParam(${JSON.stringify(tf.id)},'domain','discrete');true`);
+      assert.equal(await ev(`${H}.doc.state.components.find((c)=>c.id===${JSON.stringify(tf.id)}).params.domain`), 'discrete', 'domain is stored');
+      assert.equal(await ev(`${H}.doc.state.components.some((c)=>c.type==='dtf'||c.type==='dss')`), false, 'no dtf / dss editor types');
+      await ev(`${H}.stack.undo();${H}.stack.undo();true`);
       assert.equal(await ev(`${H}.doc.state.components.length`), n0, 'undo removes it');
     }
     assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent`),'t \u2264 0.1 s',`${app}: time unit is not repeated`);
