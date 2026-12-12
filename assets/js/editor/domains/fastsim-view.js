@@ -244,11 +244,11 @@ function blockBody(ctx, spec, component) {
     return;
   }
   if (sym === 'gain') {
-    path(`M0 20H14M66 20H80M14 4V${H - 4}L66 ${H / 2}Z`); text(short(ctx.p.K, 6), 32, 'mid', 12, {tex: exprTex(short(ctx.p.K, 10))}); return;
+    path(ctx.p.symbolStyle === 'square' ? `M0 20H14M66 20H80M14 4H66V${H - 4}H14Z` : `M0 20H14M66 20H80M14 4V${H - 4}L66 ${H / 2}Z`); text(short(ctx.p.K, 6), 32, 'mid', 12, {tex: exprTex(short(ctx.p.K, 10))}); return;
   }
   if (sym === 'sum' || sym === 'product' || sym === 'divide') {
     // circle up to 4 inputs; taller blocks (5..16 inputs) use a rounded rectangle, so the body stays inside the block's width
-    const boxed = H > 100, r = boxed ? 0 : H / 2 - 10, cx = W / 2, cy = H / 2, edge = (y) => boxed ? 10 : +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
+    const boxed = H > 100 || (sym === 'sum' && ctx.p.symbolStyle === 'box'), r = boxed ? 0 : H / 2 - 10, cx = W / 2, cy = H / 2, edge = (y) => boxed ? 10 : +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
     if (boxed) add('rect', {x: 10, y: 5, width: W - 20, height: H - 10, rx: 8, fill: 'none'}); else add('circle', {cx, cy, r, fill: 'none'});
     for (const [i, q] of ins.entries()) {
       const e = edge(q.offset.y); path(`M0 ${q.offset.y}H${e}${openArrow(e, q.offset.y)}`);   // open arrow into the body (same head as the other blocks)
