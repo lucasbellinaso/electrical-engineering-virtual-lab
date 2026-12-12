@@ -16,6 +16,8 @@
  *   portados de simulators/control-systems/siso/app.html (expm, charpoly, msolve, mmul).
  */
 
+import { activeKernels } from './wasm-kernels.js';
+
 /* ------------------------- validação interna ------------------------- */
 
 /** @param {unknown} v @param {string} name */
@@ -95,7 +97,15 @@ function limiteSingular(A, opts) {
   return Math.max(absTol, relTol * escala);
 }
 
+/**
+ * Ordem mínima de A para resolver em WebAssembly (core/wasm-kernels.js; resultado idêntico). Abaixo, a cópia para a
+ * memória do módulo custa mais que a conta. Ver docs/WASM-KERNELS.md.
+ */
+export const MSOLVE_WASM_MIN = 3;
+
 function kmsolve(A, B, tol = 0) {
+  const kern = A.length >= MSOLVE_WASM_MIN ? activeKernels() : null;
+  if (kern) { const X = kern.gaussJordan(A, B, tol); if (X === null) throw erroSingular(); return X; }
   // Gauss–Jordan com pivotamento parcial. Mesma sequência de operações de ponto flutuante da versão com arrays de
   // linhas (resultados idênticos bit a bit), mas em um Float64Array plano: as linhas trocam só de deslocamento (off).
   const n = A.length, m = B[0].length, w = n + m;

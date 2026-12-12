@@ -19,6 +19,7 @@ import { prepareRun, resolveBreakpoints } from './debug.js';
 import { localizeError } from '../messages/index.js';
 
 import { virtualSourceFiles } from './virtual-file-adapter.js';
+import { initKernels } from '../../core/wasm-kernels.js';
 function externalSources(m){return m.virtual===true?virtualSourceFiles(m.virtualFiles):m.files;}
 
 const rt = Object.freeze({ ...runtime, ...support });
@@ -363,4 +364,7 @@ self.onmessage = (ev) => {
   }
 };
 
+// Kernels WebAssembly opcionais (A\B e inv por core/matrix.js; docs/WASM-KERNELS.md). Carregam em segundo plano: até lá,
+// e se falharem, roda o JavaScript, com o mesmo resultado bit a bit.
+initKernels().catch(() => {});
 send({ type: 'ready', neutralized });

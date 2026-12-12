@@ -42,3 +42,40 @@ pub unsafe extern "C" fn ss_matvec(nx: usize, nu: usize, ad: *const f64, bd: *co
         xn[i] = s;
     }
 }
+
+/// Gauss–Jordan com pivotamento parcial de `core/matrix.js` (`kmsolve`), na mesma ordem de operações: resultado idêntico
+/// bit a bit. `m` (n×(n+mb), por linhas: [A | B]) é destruída; `off` (n inteiros) é trabalho. Escreve X (n×mb, por
+/// linhas) em `x`. Retorna 0, ou 1 se algum pivô tem módulo ≤ `tol` (matriz singular).
+#[no_mangle]
+pub unsafe extern "C" fn gj_solve(n: usize, mb: usize, m: *mut f64, off: *mut u32, x: *mut f64, tol: f64) -> u32 {
+    let w = n + mb;
+    let m = from_raw_parts_mut(m, n * w);
+    let off = from_raw_parts_mut(off, n);
+    let x = from_raw_parts_mut(x, n * mb);
+    for i in 0..n { off[i] = (i * w) as u32; }
+    for col in 0..n {
+        let mut piv = col;
+        let mut mx = m[off[col] as usize + col].abs();
+        for r in col + 1..n {
+            let v = m[off[r] as usize + col].abs();
+            if v > mx { mx = v; piv = r; }
+        }
+        if mx <= tol { return 1; }
+        off.swap(col, piv);
+        let pc = off[col] as usize;
+        let d = m[pc + col];
+        for r in 0..n {
+            if r == col { continue; }
+            let pr = off[r] as usize;
+            let f = m[pr + col] / d;
+            if f == 0.0 { continue; }
+            for j in col..w { m[pr + j] -= f * m[pc + j]; }
+        }
+    }
+    for i in 0..n {
+        let o = off[i] as usize;
+        let d = m[o + i];
+        for j in 0..mb { x[i * mb + j] = m[o + n + j] / d; }
+    }
+    0
+}

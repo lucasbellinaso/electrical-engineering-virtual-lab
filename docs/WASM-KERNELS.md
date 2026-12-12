@@ -53,11 +53,40 @@ Medição (`st.step`, escada RLC com chave, 200 mil passos, Node 22, mesma máqu
 Os exemplos atuais do Fast Sim (`inverter-motor`, `buck-submodel`) têm poucos estados e ficam no JavaScript: nesses
 não há ganho. O ganho aparece em redes maiores (conversores multinível, várias fases, linhas discretizadas).
 
+### `gj_solve` — `msolve` denso (núcleo, Scripts, controle)
+
+Gauss–Jordan com pivotamento parcial de `kmsolve` (`core/matrix.js`), com as mesmas trocas de linha, o mesmo teste
+de pivô (`máx|pivô| ≤ tol` ⇒ singular) e o mesmo salto de fator nulo. Atende `msolve`, `inv`, `expm`, `logm` e tudo o
+que os usa (por exemplo `A\B` e `inv` do EEVL Scripts, `sys.js`, `fn-control.js`) quando o módulo está ativo e
+`n ≥ MSOLVE_WASM_MIN` (3). A validação, a tolerância e a conversão de arrays continuam no JavaScript; o erro de matriz
+singular é o mesmo (`code = 'SINGULAR_MATRIX'`).
+
+Medição de `msolve(A, B)`, A aleatória, mediana por chamada (máquina de desenvolvimento; Node 22 e Chromium headless
+da mesma máquina; resultado idêntico):
+
+| n × m | Node JS | Node WASM | Chromium JS | Chromium WASM |
+|---|---:|---:|---:|---:|
+| 2 × 1 | 0,17 µs | 0,12 µs | 0,11 µs | 0,10 µs |
+| 3 × 1 | 0,83 µs | 0,17 µs | 1,2 µs | 0,17 µs |
+| 8 × 1 | 2,4 µs | 0,74 µs | 2,6 µs | 1,1 µs |
+| 16 × 1 | 9,9 µs | 5,1 µs | 8,5 µs | 3,3 µs |
+| 32 × 1 | 62 µs | 27 µs | 27 µs | 15 µs |
+| 64 × 64 | 976 µs | 300 µs | 945 µs | 590 µs |
+| 128 × 1 | 1,8 ms | 0,73 ms | 1,3 ms | 0,77 ms |
+
+Em n = 1 e 2 o JavaScript empata ou ganha (daí o limiar 3). O salto do JavaScript a partir de n = 3 vem da matriz de
+trabalho `Float64Array` com mais de 8 elementos, que o V8 aloca fora do heap. No EEVL Scripts (modo rápido, laço com
+`x = A\b`, Node 22): n = 4, 151 mil resoluções: 339 → 122 ms; n = 10: 111 → 81 ms; n = 30: 62 → 40 ms; n = 100:
+40 → 22 ms; mesma saída impressa com 17 dígitos.
+
 ## Onde é carregado
 
 - `fastsim/sim-worker.js` chama `initKernels` uma vez por modo pedido (`msg.engine`: `'auto'` padrão, `'js'`,
   `'wasm'`) e escreve o motor em uso no log. Num Worker de módulo carregado de arquivo, a compilação é permitida mesmo
   com `script-src 'self'`.
+- `script/exec/runtime-worker.js` (EEVL Scripts) chama `initKernels()` em segundo plano ao iniciar; enquanto carrega,
+  ou se falhar, roda o JavaScript.
+- Fora de Workers (thread principal) nada chama `initKernels`: `msolve` continua em JavaScript.
 - `experiments/fast-sim/` aceita `?engine=js` ou `?engine=wasm` na URL, para comparar e diagnosticar.
 
-O plano das próximas etapas (LU densa e esparsa, SPICE, Scripts) está fora deste documento até ser implementado.
+O plano das próximas etapas (LU esparsa, laço de Newton do SPICE) está fora deste documento até ser implementado.

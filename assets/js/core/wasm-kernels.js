@@ -47,7 +47,7 @@ export async function initKernels({ mode = 'auto', bytes = null } = {}) {
 export function useJavaScriptKernels() { active = null; status = Object.freeze({ engine: 'js', reason: 'forced' }); }
 
 function wrap(ex) {
-  for (const name of ['memory', 'kernels_abi', 'kernels_alloc', 'kernels_free', 'ss_matvec']) {
+  for (const name of ['memory', 'kernels_abi', 'kernels_alloc', 'kernels_free', 'ss_matvec', 'gj_solve']) {
     if (!(name in ex)) throw new Error(`WebAssembly kernels: export '${name}' ausente`);
   }
   const abi = ex.kernels_abi();
@@ -70,7 +70,42 @@ function wrap(ex) {
     }
     return p;
   };
+  // Área de trabalho reutilizada pelos solvers (cresce quando preciso; em f64).
+  let work = 0, workLen = 0;
+  const workArea = (len) => {
+    if (len > workLen) {
+      if (workLen) ex.kernels_free(work, workLen);
+      workLen = Math.max(len, workLen * 2);
+      work = ex.kernels_alloc(workLen);
+    }
+    return work;
+  };
   return Object.freeze({
+    /**
+     * Resolve A X = B por Gauss–Jordan com pivotamento parcial, igual a `kmsolve` de core/matrix.js (resultado
+     * idêntico bit a bit). A n×n e B n×m como arrays de linhas, já validados. Devolve X (arrays de linhas) ou null se
+     * algum pivô tem módulo ≤ tol (o chamador lança o erro de matriz singular).
+     */
+    gaussJordan(A, B, tol) {
+      const n = A.length, m = B[0].length, w = n + m;
+      const nm = n * w, offLen = (n + 1) >> 1;   // `off` (u32) ocupa n/2 f64
+      const pM = workArea(nm + offLen + n * m), pOff = pM + nm * 8, pX = pOff + offLen * 8;
+      let h = mem();
+      for (let i = 0, o = pM / 8; i < n; i++, o += w) {
+        const a = A[i], b = B[i];
+        for (let j = 0; j < n; j++) h[o + j] = a[j];
+        for (let j = 0; j < m; j++) h[o + n + j] = b[j];
+      }
+      if (ex.gj_solve(n, m, pM, pOff, pX, tol) !== 0) return null;
+      h = mem();
+      const X = new Array(n);
+      for (let i = 0, o = pX / 8; i < n; i++, o += m) {
+        const row = new Array(m);
+        for (let j = 0; j < m; j++) row[j] = h[o + j];
+        X[i] = row;
+      }
+      return X;
+    },
     /**
      * Passo do espaço de estados para um sistema nx×nu (mesma conta de fastsim/network.js). Devolve
      * `(Ad, Bd, x, u, xn) => void`, com Ad nx×nx e Bd nx×(nu+1) por linhas, constantes (Float64Array).

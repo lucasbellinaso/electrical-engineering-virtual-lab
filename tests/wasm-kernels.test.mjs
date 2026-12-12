@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { initKernels, kernelsStatus, activeKernels, useJavaScriptKernels, KERNELS_ABI } from '../assets/js/core/wasm-kernels.js';
 import { createNetwork } from '../assets/js/fastsim/network.js';
 import { runModel } from '../assets/js/fastsim/runner.js';
+import { msolve, inv, expm, MSOLVE_WASM_MIN } from '../assets/js/core/matrix.js';
 
 const root = new URL('../', import.meta.url);
 const bytes = readFileSync(new URL('assets/wasm/eevl-kernels.wasm', root));
@@ -19,11 +20,11 @@ function fakeModule(abi) {
   const sec = (id, body) => [id, body.length, ...body];
   const vec = (items) => [items.length, ...items.flat()];
   const i32 = 0x7f;
-  const types = vec([[0x60, 0, 1, i32], [0x60, 1, i32, 1, i32], [0x60, 2, i32, i32, 0], [0x60, 7, ...Array(7).fill(i32), 0]]);
-  const exps = vec([[...str('memory'), 2, 0], [...str('kernels_abi'), 0, 0], [...str('kernels_alloc'), 0, 1], [...str('kernels_free'), 0, 2], [...str('ss_matvec'), 0, 3]]);
+  const types = vec([[0x60, 0, 1, i32], [0x60, 1, i32, 1, i32], [0x60, 2, i32, i32, 0], [0x60, 7, ...Array(7).fill(i32), 0], [0x60, 6, ...Array(5).fill(i32), 0x7c, 1, i32]]);
+  const exps = vec([[...str('memory'), 2, 0], [...str('kernels_abi'), 0, 0], [...str('kernels_alloc'), 0, 1], [...str('kernels_free'), 0, 2], [...str('ss_matvec'), 0, 3], [...str('gj_solve'), 0, 4]]);
   const body = (code) => [code.length + 2, 0, ...code, 0x0b];
-  const code = vec([body([0x41, abi]), body([0x41, 0]), body([]), body([])]);
-  return new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, ...sec(1, types), ...sec(3, vec([[0], [1], [2], [3]])), ...sec(5, [1, 0, 1]), ...sec(7, exps), ...sec(10, code)]);
+  const code = vec([body([0x41, abi]), body([0x41, 0]), body([]), body([]), body([0x41, 0])]);
+  return new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, ...sec(1, types), ...sec(3, vec([[0], [1], [2], [3], [4]])), ...sec(5, [1, 0, 1]), ...sec(7, exps), ...sec(10, code)]);
 }
 
 test('carregador: o módulo versionado ativa o WebAssembly com a interface esperada', async () => {
@@ -116,4 +117,60 @@ test('paridade: exemplos do Fast Sim dão o mesmo resultado com e sem WebAssembl
     assert.ok(sameBits(js, wasm), `${name}: JS e WASM diferem`);
   }
   useJavaScriptKernels();
+});
+
+/** Gerador congruente com semente (casos reproduzíveis). */
+const lcg = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
+const flatRows = (X) => Float64Array.from(X.flat());
+/** Resultado ou erro de fn(), para comparar os dois motores. */
+const outcome = (fn) => { try { return { x: flatRows(fn()) }; } catch (e) { return { err: `${e.code ?? ''}:${e.message}` }; } };
+async function bothEngines(fn) {
+  useJavaScriptKernels();
+  const js = outcome(fn);
+  await initKernels({ mode: 'wasm', bytes });
+  const wasm = outcome(fn);
+  useJavaScriptKernels();
+  return { js, wasm };
+}
+function assertSameOutcome({ js, wasm }, label) {
+  assert.equal(wasm.err, js.err, `${label}: erro diferente`);
+  if (!js.err) assert.ok(sameBits(js.x, wasm.x), `${label}: JS e WASM diferem`);
+}
+
+test('paridade: msolve, inv e expm idênticos bit a bit entre JavaScript e WebAssembly', async () => {
+  assert.ok(MSOLVE_WASM_MIN >= 1);
+  const rnd = lcg(12345);
+  const mat = (r, c) => Array.from({ length: r }, () => Array.from({ length: c }, rnd));
+  for (const n of [2, 3, 4, 7, 8, 13, 31, 64]) for (const m of [1, 3, n]) {
+    const A = mat(n, n), B = mat(n, m);
+    assertSameOutcome(await bothEngines(() => msolve(A, B)), `msolve n=${n} m=${m}`);
+  }
+  for (const n of [8, 12]) {   // Hilbert (mal condicionada)
+    const H = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => 1 / (i + j + 1)));
+    assertSameOutcome(await bothEngines(() => inv(H)), `inv Hilbert n=${n}`);
+  }
+  const E = mat(10, 10);
+  assertSameOutcome(await bothEngines(() => expm(E)), 'expm n=10');
+  const sparse = mat(20, 20).map((r, i) => r.map((v, j) => (i === j ? v + 20 : Math.abs(v) < 0.4 ? 0 : v)));
+  const Bs = mat(20, 2);
+  assertSameOutcome(await bothEngines(() => msolve(sparse, Bs)), 'msolve com zeros');
+  const huge = mat(9, 9).map((r, i) => r.map((v) => v * 10 ** (i * 37 - 150)));
+  const Bh = mat(9, 1);
+  assertSameOutcome(await bothEngines(() => msolve(huge, Bh)), 'msolve escalas extremas');
+});
+
+test('paridade: msolve singular lança o mesmo erro nos dois motores (com e sem tolerância)', async () => {
+  const rnd = lcg(777);
+  const A = Array.from({ length: 10 }, () => Array.from({ length: 10 }, rnd));
+  A[7] = A[2].slice();
+  const r = await bothEngines(() => msolve(A, [[1], [2], [3], [4], [5], [6], [7], [8], [9], [10]]));
+  assert.match(r.js.err, /^SINGULAR_MATRIX:/);
+  assertSameOutcome(r, 'linhas iguais');
+  const Z = Array.from({ length: 9 }, () => Array.from({ length: 9 }, rnd));
+  for (const row of Z) row[4] = 0;
+  assertSameOutcome(await bothEngines(() => inv(Z)), 'coluna nula');
+  const near = Array.from({ length: 8 }, () => Array.from({ length: 8 }, rnd));
+  near[5] = near[1].map((v) => v + 1e-9);
+  const B = near.map(() => [1]);
+  for (const opts of [undefined, { relTol: 1e-3 }, { absTol: 1e-12 }]) assertSameOutcome(await bothEngines(() => msolve(near, B, opts)), `quase singular ${JSON.stringify(opts)}`);
 });
