@@ -745,6 +745,35 @@ BLOCKS.delayn = {
 };
 
 /**
+ * circbuf (buffer circular): entrada escalar, saída vetorial de `size` (B ≥ 1) elementos com as B últimas amostras, NA ORDEM MAIS RECENTE PRIMEIRO:
+ * y[0] = u[n] (a amostra atual), y[1] = u[n−1], …, y[B−1] = u[n−B+1]. Em cada instante de amostragem (Ts, offset, como `delay`) a amostra atual entra na fila circular
+ * de B posições e a saída é atualizada; entre amostras a saída fica segura. Antes de haver B amostras as posições vazias valem `x0` (0). Tem passagem direta (a saída
+ * inclui a amostra do mesmo instante), como `zoh` e `sampler`. Sinal real escalar.
+ */
+const bufferSize = (p, id) => {
+  const B = scalar(p.size ?? 8, 'size', id);
+  if (!Number.isInteger(B) || B < 1) throw new Error(`fastsim: ${id}: size (tamanho do buffer) deve ser inteiro ≥ 1 (recebido ${B})`);
+  return B;
+};
+BLOCKS.circbuf = {
+  feedthrough: () => true, sampleTime: (p) => Number(p.Ts),
+  widths: (p, inW, w) => [bufferSize(p, w?.id ?? 'circbuf')], defaultWidth: 1,
+  types: () => ['real'],
+  init: (p, c) => {
+    const B = bufferSize(p, c.id), x0 = scalar(p.x0 ?? 0, 'x0', c.id);
+    return { B, head: 0, ring: new Float64Array(B).fill(x0), hold: new Float64Array(B).fill(x0), ...schedule(p, c.dt, c.id) };
+  },
+  output: (s, ins, outs, c) => {
+    if (hit(s, c.k)) {
+      s.hold[0] = ins[0][0];
+      for (let j = 1; j < s.B; j++) s.hold[j] = s.ring[(s.head - j + s.B) % s.B];   // ring[head - 1] = u[n-1]
+    }
+    outs[0].set(s.hold);
+  },
+  update: (s, ins, c) => { if (hit(s, c.k)) { s.ring[s.head] = ins[0][0]; s.head = (s.head + 1) % s.B; } },
+};
+
+/**
  * gatedelay: turn-on / turn-off delay of a switch command (internal block of the `switch` with tdOn / tdOff > 0; docs/FAST-SIM.md). The command is
  * `u >= 0.5`; a change of it reaches the output after tdOn (0 -> 1) or tdOff (1 -> 0) seconds, counted in steps; a change that is withdrawn before the
  * delay ends is ignored. With both delays 0 it is a plain threshold. The first step has no delay.

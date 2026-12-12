@@ -217,6 +217,7 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `deadzone` | in: `u`; out: `y` | `start`, `end` — `y = 0` em [start, end], `u − end` acima, `u − start` abaixo (`start <= end`) |
 | `relay` | in: `u`; out: `y` | `on`, `off`, `yon`, `yoff`, `y0` — histerese: liga em `u >= on`, desliga em `u <= off`, mantém entre os limiares (`off <= on`; `y0` escolhe o estado inicial) |
 | `backlash` | in: `u`; out: `y` | `width`, `y0` — folga: `y = u − w/2` se `u > y + w/2`, `y = u + w/2` se `u < y − w/2`, senão mantém |
+| `circbuf` (buffer circular) | in: `u` (escalar); out: `y` (vetor de `size` elementos) | `Ts`, `size` (inteiro ≥ 1), `x0` (enchimento inicial, 0), `offset` — a cada `Ts` a amostra atual entra numa fila circular de `size` posições e a saída é o vetor **mais recente primeiro**: `y[0] = u[n]`, `y[1] = u[n−1]`, …, `y[size−1] = u[n−size+1]` (os elementos ainda sem amostra valem `x0`); tem passagem direta (a saída inclui a amostra do mesmo instante) e segura o vetor entre amostras. Mesmas regras de período dos demais blocos discretos (Ts múltiplo inteiro de `dt` e do Ts de uma entrada discreta; saída discreta, aviso de D/A ausente se entrar na parte contínua sem `zoh`). O período e a frequência base (fs, ωs) aparecem só no inspetor, abaixo de `Ts`. Sinal real escalar na entrada |
 | `quantizer` | in: `u`; out: `y` | `Ts`, `bits`, `levels`, `inMin`, `inMax`, `outMin`, `outMax` (e `q` legado); `dtype: 'int'` (só netlist) emite o índice do nível em vez do valor. Ver "Quantizador" abaixo |
 | `zoh` | in: `u`; out: `y` | `Ts`, `offset` — amostra a entrada e segura: a saída é um sinal contínuo em escada (o D/A explícito) |
 | `delay` | in: `u`; out: `y` | `Ts`, `x0`, `offset` (atraso unitário discreto) |
@@ -657,7 +658,7 @@ Implementação: `sampleRate`, `schedule` e `hit` em `assets/js/fastsim/blocks.j
   fontes controladas, `pwm`, eventos de comutação); só o registro e os gráficos mudam. Uma escada ZOH só aparece onde há um bloco `zoh` ou onde um sinal
   contínuo é derivado de um discreto.
 - **Amostrador (`sampler`).** Elemento de desenho da interface contínuo→discreto ou entre taxas (símbolo de chave com seta e `Tₛ` acima): a saída é
-  discreta (pontos), ao contrário do `zoh`. O único campo de taxa, em todos os blocos discretos (`sampler`, `zoh`, `delay`, `delayn`, `tf`/`ss` com
+  discreta (pontos), ao contrário do `zoh`. O único campo de taxa, em todos os blocos discretos (`sampler`, `zoh`, `delay`, `delayn`, `circbuf`, `tf`/`ss` com
   `domain = discrete`, `script` com `Ts > 0`), é o período `Ts`, número ou expressão com as variáveis do `init` (`1/fs`, `Ts0/10`). `fs = 1/Ts` (Hz) e
   `ωs = 2π/Ts` (rad/s) aparecem pequenos no inspetor, logo abaixo do campo `Ts` (não no canvas), só como resultado: o inspetor os calcula quando `Ts` é uma expressão constante (variáveis do
   modelo só são conhecidas ao simular; então nada é mostrado). Modelos antigos do amostrador com `fs`, `ws` e `show` abrem normalmente: esses campos

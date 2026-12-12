@@ -159,6 +159,13 @@ const BLOCK = {
   integrator: ({text}) => text('1/s', 'mid', 'mid', 14, {tex: '\\frac{1}{s}'}),
   zoh: ({text}) => text('ZOH', 'mid', 'mid', 12, {tex: rm('ZOH')}),
   delay: ({text}) => text('z⁻¹', 'mid', 'mid', 14, {tex: 'z^{-1}'}),
+  // circular buffer: ring of 6 cells (arcs), write pointer (arrow onto the ring) and N (the size) at the centre
+  circbuf: ({path, text, H}) => {
+    const cx = 40, cy = H / 2, r = 9, pt = (a, rr = r) => `${(cx + rr * Math.cos(a * Math.PI / 180)).toFixed(2)} ${(cy + rr * Math.sin(a * Math.PI / 180)).toFixed(2)}`;
+    for (let k = 0; k < 6; k++) path(`M${pt(k * 60 + 9)}A${r} ${r} 0 0 1 ${pt(k * 60 + 51)}`, {'stroke-width': 3});
+    path(`M${cx} ${cy - r - 9}V${cy - r - 3}M${cx - 2.5} ${cy - r - 5.5}L${cx} ${cy - r - 2.5}L${cx + 2.5} ${cy - r - 5.5}`, {class: 'fs-arrow'});
+    text('N', 'mid', 'mid', 8, {tex: 'N'});
+  },
   delayn: ({text}) => text('z⁻ᴺ', 'mid', 'mid', 14, {tex: 'z^{-N}'}),
   compare: ({text, p}) => text(p.op, 'mid', 'mid', 15),
   not: ({text}) => text('NOT', 'mid', 'mid', 12, {tex: rm('NOT')}),

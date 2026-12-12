@@ -342,6 +342,8 @@ block('delayn', ['u'], ['y'], {prefix: 'DLN', cat: 'discrete', params: {Ts: num(
 // the bits may be fractional; `quantizerDerive` fills one from the other), input range and output range. `q` is the fixed step of models saved before this layout: while q > 0 it
 // is used as before (the inspector shows it as "legacy"), 0 (the default of new blocks) selects the bits / levels / range form. docs/FAST-SIM.md, `quantizer`.
 const since = (spec) => ({...spec, since: true});
+// circbuf (buffer circular): scalar in, vector out of `size` elements (most recent first). Fields: Ts, size. Ts / fs / ωs are not drawn on the canvas (fs and ωs: inspector hint under Ts).
+block('circbuf', ['u'], ['y'], {prefix: 'BUF', cat: 'discrete', params: {Ts: num('1e-4', 's'), size: intTxt('8', 1), x0: txt('0'), offset: OFFSET}, val: ['size', '']});
 block('quantizer', ['u'], ['y'], {prefix: 'QZ', cat: 'discrete', val: ['bits', ' bits'], params: {
   Ts: since(num('0', 's')), bits: since(txt('8')), levels: since(txt('256')), inMin: since(txt('-1')), inMax: since(txt('1')), outMin: since(txt('-1')), outMax: since(txt('1')), q: since(txt('0')),
 }});
@@ -545,14 +547,14 @@ const quantizerDerive = (params, changed) => {
 const derive = (type) => type === 'sum' ? sumDerive : type === 'quantizer' ? quantizerDerive : undefined;
 
 /** Blocks with a sampling period Ts (tf / ss only when `domain` is discrete). Ts is their only rate field: fs and ωs are results, shown under it in the inspector (fieldHint). */
-export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'quantizer', 'script'].includes(c.type) || ((c.type === 'tf' || c.type === 'ss') && c.params?.domain === 'discrete');
+export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script'].includes(c.type) || ((c.type === 'tf' || c.type === 'ss') && c.params?.domain === 'discrete');
 /** Two small lines "fₛ = … Hz" and "ωₛ = … rad/s" for a constant Ts (an expression with model variables gives none: it is known only when the simulation runs). */
 export function rateReadoutLines(component) {
   if (!hasPeriod(component)) return [];
   const r = rateReadout(component.params?.Ts);
   return r ? [`fₛ = ${r.fs}`, `ωₛ = ${r.ws}`] : [];
 }
-const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'quantizer', 'script', 'tf', 'ss']);
+const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'tf', 'ss']);
 const periodHint = (name, raw, params) => {
   if (name !== 'Ts') return null;
   const r = rateReadout(raw);
