@@ -265,6 +265,7 @@ export function validateTypeDescriptor(type, domainId, d) {
   const portsFor = portsFn ? dynamicPortsFor(portsFn, where) : null;
   if (d.label !== undefined && typeof d.label !== 'string') fail('invalid-descriptor', `${where}: label deve ser texto.`);
   if (d.interface !== undefined && typeof d.interface !== 'boolean') fail('invalid-descriptor', `${where}: interface deve ser booleano.`);
+  if (d.obsoleteParams !== undefined && (!Array.isArray(d.obsoleteParams) || d.obsoleteParams.some((k) => typeof k !== 'string' || own(params, k)))) fail('invalid-descriptor', `${where}: obsoleteParams deve ser lista de nomes que não são parâmetros atuais.`);
   if (d.status !== undefined && (typeof d.status !== 'string' || !d.status)) fail('invalid-descriptor', `${where}: status deve ser texto não vazio.`);
   if (d.hiddenByDefault !== undefined && typeof d.hiddenByDefault !== 'boolean') fail('invalid-descriptor', `${where}: hiddenByDefault deve ser booleano.`);
   let variants;
@@ -288,6 +289,7 @@ export function validateTypeDescriptor(type, domainId, d) {
   }
   return Object.freeze({
     type, domainId, prefix: d.prefix, label: d.label ?? type, interface: d.interface === true,
+    ...(d.obsoleteParams?.length ? {obsoleteParams: Object.freeze([...d.obsoleteParams])} : {}),   // params of older files that no longer exist: dropped on load (fillMissingParams)
     status: d.status ?? 'ready', hiddenByDefault: d.hiddenByDefault === true,
     ...(d.drawing === true ? {drawing: true} : {}),
     // across: the component reads the voltage across its pins (a voltmeter) and carries no current between them, so a wire it is dropped on is
@@ -966,12 +968,14 @@ function fillMissingParams(data, registry) {
     if (!isObj(c) || !isObj(c.params) || typeof c.type !== 'string') return c;
     let d; try { d = registry.getType(c.type); } catch { return c; }
     if (!d) return c;
+    const obsolete = (d.obsoleteParams ?? []).filter((k) => own(c.params, k));
+    if (obsolete.length) c = {...c, params: Object.fromEntries(Object.entries(c.params).filter(([k]) => !obsolete.includes(k)))};
     const missing = Object.entries(d.params ?? {}).filter(([k, spec]) => !own(c.params, k) && spec.since === true && spec.default !== undefined);
     // integer parameters saved by older versions as text ('32') or as a real (a seed of 2.7, used floored): the integer they meant
     const ints = Object.entries(d.params ?? {}).filter(([k, spec]) => spec.type === 'integer' && own(c.params, k)).map(([k]) => [k, c.params[k]])
       .filter(([, v]) => (typeof v === 'string' && /^\s*[+-]?\d+\s*$/.test(v)) || (typeof v === 'number' && Number.isFinite(v) && !Number.isInteger(v)))
       .map(([k, v]) => [k, typeof v === 'string' ? Number(v) : Math.floor(v)]);
-    return missing.length || ints.length ? {...c, params: {...c.params, ...Object.fromEntries(missing.map(([k, spec]) => [k, spec.default])), ...Object.fromEntries(ints)}} : c;
+    return missing.length || ints.length || obsolete.length ? {...c, params: {...c.params, ...Object.fromEntries(missing.map(([k, spec]) => [k, spec.default])), ...Object.fromEntries(ints)}} : c;
   });
   return {...data, components};
 }

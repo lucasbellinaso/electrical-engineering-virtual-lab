@@ -27,8 +27,6 @@ function blockPorts(ins, outs, W, centre) {
 const num = (def, unit) => ({type: 'string', default: def, ...(unit ? {unit} : {})});
 /** Sampling offset of a sampled block (first sample at t = offset, then every Ts; docs/FAST-SIM.md, "Tempo discreto e múltiplas taxas"). */
 const OFFSET = {...num('0', 's'), since: true};
-/** Which of the sampler's three equivalent values the drawing writes: period Ts (s), frequency fs (Hz) or angular frequency ws (rad/s). */
-export const SAMPLER_SHOW = Object.freeze(['Ts', 'fs', 'ws']);
 const txt = (def) => ({type: 'string', default: def});
 const OPS = ['>', '<', '>=', '<='];
 
@@ -331,10 +329,10 @@ block('integrator', ['u'], ['y'], {prefix: 'INT', cat: 'continuous', params: {x0
 resizableBlock('dtf', ['u'], ['y'], {prefix: 'DTF', cat: '_engine', params: {num: txt('[1]'), den: txt('[1 -0.5]'), Ts: num('1e-4', 's'), offset: OFFSET}});
 resizableBlock('dss', ['u'], ['y'], {prefix: 'DSS', cat: '_engine', params: {A: txt('[0.9]'), B: txt('[1]'), C: txt('[1]'), D: txt('0'), x0: txt('0'), Ts: num('1e-4', 's'), offset: OFFSET}});
 block('zoh', ['u'], ['y'], {prefix: 'ZOH', cat: 'discrete', params: {Ts: num('1e-4', 's'), offset: OFFSET}, val: ['Ts', 's']});
-// Sampler (amostrador): switch with an arrow and the sampling rate above it. Ts (s), fs (Hz) and ws (rad/s) are the same rate, kept linked by samplerDerive;
-// `show` picks which one the drawing writes. Pins at y = 30 so the label fits above the switch.
+// Sampler (amostrador): switch with an arrow and Tₛ above it. Ts (s) is the only editable rate (a number or an expression such as 1/fs or Ts/10); fs (Hz) and ωs (rad/s)
+// are drawn under the block as results of Ts. Old files may still carry fs, ws and show: they are ignored. Pins at y = 30 so the label fits above the switch.
 def('sampler', {prefix: 'AMS', cat: 'discrete', W: 60, H: 40, ports: [port('in', 'u', 0, 30), port('out', 'y', 60, 30)],
-  params: {Ts: num('1e-4', 's'), fs: num('10000', 'Hz'), ws: num('62831.8530718', 'rad/s'), show: {type: 'enum', options: SAMPLER_SHOW, default: 'Ts'}, offset: OFFSET}});
+  params: {Ts: num('1e-4', 's'), offset: OFFSET}, obsoleteParams: ['fs', 'ws', 'show']});
 block('delay', ['u'], ['y'], {prefix: 'DLY', cat: 'discrete', params: {Ts: num('1e-4', 's'), x0: txt('0'), offset: OFFSET}, val: ['Ts', 's']});
 block('quantizer', ['u'], ['y'], {prefix: 'QZ', cat: 'discrete', params: {q: txt('0.1')}, val: ['q', '']});
 block('compare', ['a', 'b'], ['y'], {prefix: 'CMP', cat: 'logic', params: {op: {type: 'enum', options: OPS, default: '>'}}});
@@ -515,25 +513,10 @@ const sumDerive = (params, changed) => {
     return {};
   } catch (e) { return {error: e.message}; }
 };
-/** Sampler: Ts, fs and ws describe the same rate; editing one rewrites the other two (numbers when it is a number, else expressions of it). */
-const samplerDerive = (params, changed) => {
-  const raw = String(params[changed] ?? '').trim();
-  if (!['Ts', 'fs', 'ws'].includes(changed) || !raw) return {};
-  const x = /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(raw) ? Number(raw) : NaN;
-  if (Number.isFinite(x) && !(x > 0)) return {error: `${changed} > 0`};
-  const fmt = (v) => String(Number(v.toPrecision(12)));
-  const e = `(${raw})`;
-  const set = {
-    Ts: Number.isFinite(x) ? {fs: fmt(1 / x), ws: fmt(2 * Math.PI / x)} : {fs: `1/${e}`, ws: `2*pi/${e}`},
-    fs: Number.isFinite(x) ? {Ts: fmt(1 / x), ws: fmt(2 * Math.PI * x)} : {Ts: `1/${e}`, ws: `2*pi*${e}`},
-    ws: Number.isFinite(x) ? {Ts: fmt(2 * Math.PI / x), fs: fmt(x / (2 * Math.PI))} : {Ts: `2*pi/${e}`, fs: `${e}/(2*pi)`},
-  }[changed];
-  return {set};
-};
-const derive = (type) => type === 'sum' ? sumDerive : type === 'sampler' ? samplerDerive : undefined;
+const derive = (type) => type === 'sum' ? sumDerive : undefined;
 
 function descriptor(type, s) {
-  return {prefix: s.prefix, label: type, ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
+  return {prefix: s.prefix, label: type, ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
     ...(s.check ? {check: s.check} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
 }
 /**

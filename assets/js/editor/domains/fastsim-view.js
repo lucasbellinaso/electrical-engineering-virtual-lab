@@ -11,6 +11,7 @@ import {transformVector} from '../document.js?v=1.1.183';
 import {getSpec, sumLayout} from './fastsim.js?v=1.1.183';
 import {scriptPinLabels, scriptPinInfo} from './fastsim-script-pins.js?v=1.1.183';
 import {getSubSpec} from '../../fastsim/submodel.js';
+import {rateReadout} from '../../fastsim/sample-rate.js';
 import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.183';
 import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
 
@@ -21,10 +22,7 @@ const short = (s, n = 11) => { s = String(s ?? ''); return s.length > n ? s.slic
 
 /** Text shown under the id: the main parameter with its unit. */
 export function valueText(component) {
-  if (component.type === 'sampler') {   // the chosen one of Ts (s), fs (Hz), ws (rad/s)
-    const k = SAMPLER_UNIT[component.params?.show] ? component.params.show : 'Ts', v = component.params?.[k];
-    return v === undefined || v === '' ? '' : short(v + (/^[-+0-9.eE]+$/.test(String(v)) ? ' ' + SAMPLER_UNIT[k] : ''), 24);
-  }
+  if (component.type === 'sampler') { const v = component.params?.Ts; return v === undefined || v === '' ? '' : short(v + (/^[-+0-9.eE]+$/.test(String(v)) ? ' s' : ''), 24); }   // Ts only; fs and ωs are drawn under the block (rateReadoutLines)
   const spec = getSpec(component.type);
   if (!spec?.val) return '';
   const [name, unit] = spec.val;
@@ -51,16 +49,22 @@ function thermalMark(path, text, p) {
   path('M60 30H52', {'stroke-dasharray': '2 2'});
 }
 
-const SAMPLER_UNIT = {Ts: 's', fs: 'Hz', ws: 'rad/s'};
-const SAMPLER_TEX = {Ts: ['Tₛ', 'T_s'], fs: ['fₛ', 'f_s'], ws: ['ωₛ', '\\omega_s']};
+/** Discrete blocks with a sampling period Ts: the only editable rate; fs and ωs are drawn small under the block as results of Ts. */
+const hasPeriod = (c) => c.type === 'sampler' || c.type === 'zoh' || c.type === 'delay' || c.type === 'script' || ((c.type === 'tf' || c.type === 'ss') && c.params?.domain === 'discrete');
+const READOUT_H = 20;
+/** Two small lines "fₛ = … Hz" and "ωₛ = … rad/s" for a constant Ts (an expression with model variables gives none: it is known only when the simulation runs). */
+export function rateReadoutLines(component) {
+  if (!hasPeriod(component)) return [];
+  const r = rateReadout(component.params?.Ts);
+  return r ? [`fₛ = ${r.fs}`, `ωₛ = ${r.ws}`] : [];
+}
 const DRAW = {
-  // sampler: open switch with a curved arrow across the blade (pins at y = 30) and the quantity chosen in `show` above it
+  // sampler: open switch with a curved arrow across the blade (pins at y = 30) and Tₛ above it
   sampler: ({path, text, p}) => {
     path('M0 30H22L37 19M40 30H60');
     path('M20 21Q29 14 38 26', {class: 'fs-arrow'});
     path('M34.5 22.5L38.5 26.5L39 21', {class: 'fs-arrow'});
-    const [plain, tex] = SAMPLER_TEX[p.show] ?? SAMPLER_TEX.Ts;
-    text(plain, 30, 8, 12, {tex});
+    text('Tₛ', 30, 8, 12, {tex: 'T_s'});
   },
   ground: ({path}) => path('M20 0V12M8 12H32M13 18H27M18 24H22'),
   mech_ground: ({path}) => path('M20 0V12M8 12H32M10 12L6 20M18 12L14 20M26 12L22 20M34 12L30 20'),
@@ -246,7 +250,9 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
   if (drawn) drawn(ctx);
   else blockBody(ctx, spec, component);
   pinDots(add, spec, W);
-  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component)};
+  const rate = rateReadoutLines(component);   // fs and ωs under the body, small; the bbox grows so the labels go below them
+  rate.forEach((line, i) => text(line, 'mid', H + 8 + 9 * i, 8));
+  return {node: g, bbox: {x: 0, y: 0, w: W, h: H + (rate.length ? READOUT_H : 0)}, valueText: valueText(component)};
 }
 /** Blocks that draw their own input arrowheads on the body (sum / product / divide). */
 const OWN_ARROWS = new Set(['sum', 'product', 'divide']);

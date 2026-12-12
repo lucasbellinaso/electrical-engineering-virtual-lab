@@ -220,7 +220,7 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `quantizer` | in: `u`; out: `y` | `q`; `dtype: 'int'` (só netlist) emite o nível inteiro `round(u/q)` em vez de `q·round(u/q)` |
 | `zoh` | in: `u`; out: `y` | `Ts`, `offset` — amostra a entrada e segura: a saída é um sinal contínuo em escada (o D/A explícito) |
 | `delay` | in: `u`; out: `y` | `Ts`, `x0`, `offset` (atraso unitário discreto) |
-| `sampler` (amostrador) | in: `u`; out: `y` | `Ts` (s), `fs` (Hz), `ws` (rad/s), `show` (`Ts`\|`fs`\|`ws`, qual o desenho escreve), `offset`: transforma o sinal em discreto (amostras em `offset + n·Ts`); a simulação usa `Ts`, e o editor mantém `fs = 1/Ts` e `ws = 2π/Ts` ligados (seção 9, "Tempo discreto e múltiplas taxas") |
+| `sampler` (amostrador) | in: `u`; out: `y` | `Ts` (s; número ou expressão, como `1/fs` ou `Ts0/10`), `offset`: transforma o sinal em discreto (amostras em `offset + n·Ts`); `fs = 1/Ts` e `ωs = 2π/Ts` não são parâmetros: o desenho os mostra, pequenos, abaixo do bloco (seção 9, "Tempo discreto e múltiplas taxas") |
 | `compare` | in: `a`,`b`; out: `y` (bool) | `op` (`>`,`<`,`>=`,`<=`) |
 | `not` | in: `u`; out: `y` | — |
 | `pwm` | in: `m`, `c`; out: `g`, `gn` | `deadTime` (s) — `g = m > c`, `gn` complementar com tempo morto |
@@ -644,10 +644,12 @@ Implementação: `sampleRate`, `schedule` e `hit` em `assets/js/fastsim/blocks.j
 - **Valor entre amostras.** Por dentro, cada bloco amostrado segura a saída entre amostras. Isso é o D/A implícito que a parte contínua vê (`tf`, redes,
   fontes controladas, `pwm`, eventos de comutação); só o registro e os gráficos mudam. Uma escada ZOH só aparece onde há um bloco `zoh` ou onde um sinal
   contínuo é derivado de um discreto.
-- **Amostrador (`sampler`).** Elemento de desenho da interface contínuo→discreto ou entre taxas (símbolo de chave com seta e `Tₛ`, `fₛ` ou `ωₛ`
-  acima, conforme `show`): a saída é discreta (pontos), ao contrário do `zoh`. Os três campos são a mesma taxa: editar um reescreve os outros
-  dois (números, ou expressões do campo editado, como `1/(Ts)`); a simulação usa `Ts` e avisa se `fs`/`ws` não correspondem. A regra de razão
-  inteira abaixo vale para ele.
+- **Amostrador (`sampler`).** Elemento de desenho da interface contínuo→discreto ou entre taxas (símbolo de chave com seta e `Tₛ` acima): a saída é
+  discreta (pontos), ao contrário do `zoh`. O único campo de taxa, em todos os blocos discretos (`sampler`, `zoh`, `delay`, `tf`/`ss` com
+  `domain = discrete`, `script` com `Ts > 0`), é o período `Ts`, número ou expressão com as variáveis do `init` (`1/fs`, `Ts0/10`). `fs = 1/Ts` (Hz) e
+  `ωs = 2π/Ts` (rad/s) aparecem pequenos abaixo do bloco, só como resultado: o desenho os calcula quando `Ts` é uma expressão constante (variáveis do
+  modelo só são conhecidas ao simular; então nada é mostrado). Modelos antigos do amostrador com `fs`, `ws` e `show` abrem normalmente: esses campos
+  são ignorados e a simulação usa `Ts`. A regra de razão inteira abaixo vale para ele.
 - **D/A implícito (aviso).** Um sinal discreto que entra na parte contínua sem `zoh` continua segurado entre amostras (ZOH implícito), mas a
   compilação avisa, com o bloco e o sinal: em blocos contínuos com estado (`tf`, `ss`, `integrator`, `script` com `Ts = 0`…), em blocos puros que o
   misturam com um sinal contínuo e nas entradas físicas (fontes controladas, chaves, torque, calor). O `pwm` não avisa: o periférico PWM é o D/A

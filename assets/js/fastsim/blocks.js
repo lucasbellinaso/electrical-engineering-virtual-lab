@@ -671,19 +671,14 @@ BLOCKS.zoh = {
 /**
  * sampler (amostrador): transforma o sinal de entrada em sinal discreto de período Ts (amostras em offset + n·Ts). É sobretudo um elemento de
  * desenho da interface contínuo→discreto ou entre taxas (Ts múltiplo inteiro do Ts da entrada discreta, model.js assignRates): diferente do `zoh`,
- * a saída é discreta (gravada e desenhada como pontos). `fs` (Hz) e `ws` (rad/s) são a mesma taxa escrita de outro modo (o editor os mantém
- * ligados); a simulação usa `Ts`.
+ * a saída é discreta (gravada e desenhada como pontos). Só `Ts` é parâmetro; modelos antigos com `fs`, `ws` ou `show` são aceitos e esses
+ * campos são ignorados (fs = 1/Ts e ωs = 2π/Ts são apenas leitura no desenho).
  */
 BLOCKS.sampler = {
   feedthrough: () => true, sampleTime: (p) => Number(p.Ts),
   widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
   types: (p, inT) => [inT[0]], complex: true,
   init: (p, c) => {
-    const Ts = Number(p.Ts);
-    for (const [k, v] of [['fs', 1 / Ts], ['ws', 2 * Math.PI / Ts]]) {
-      const x = Number(p[k]);
-      if (p[k] !== undefined && p[k] !== '' && Number.isFinite(x) && Math.abs(x - v) > 1e-6 * Math.abs(v)) c.warn?.(`${c.id}: ${k}=${x} não corresponde a Ts=${Ts} (esperado ${Number(v.toPrecision(8))}); a simulação usa Ts`);
-    }
     return { hold: new Float64Array(sigLength(c.inW[0], c.inT?.[0])), ...schedule(p, c.dt, c.id) };
   },
   output: (s, ins, outs, c) => { if (hit(s, c.k)) s.hold.set(ins[0]); outs[0].set(s.hold); },

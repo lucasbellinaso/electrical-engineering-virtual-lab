@@ -201,7 +201,8 @@ test('buffer ao vivo: discretos ficam com os seus instantes (pontos), recortados
 /* ------------------------------ amostrador e D/A implícito ------------------------------ */
 import { createRegistry } from '../assets/js/editor/document.js';
 import { fastsimDomain } from '../assets/js/editor/domains/fastsim.js';
-import { valueText } from '../assets/js/editor/domains/fastsim-view.js';
+import { valueText, rateReadoutLines } from '../assets/js/editor/domains/fastsim-view.js';
+import { evalConstant } from '../assets/js/fastsim/sample-rate.js';
 
 test('amostrador: transforma o sinal contínuo em discreto (pontos em offset + n·Ts); diferente do zoh, a saída é discreta', async () => {
   const dt = 1e-5, Ts = 4 * dt, w = 2 * Math.PI * 300;
@@ -214,7 +215,7 @@ test('amostrador: transforma o sinal contínuo em discreto (pontos em offset + n
   assert.equal(r.signals.us.length, Math.floor((200 - 1) / 4) + 1);
 });
 
-test('amostrador entre taxas: Ts múltiplo inteiro da entrada discreta; senão erro; fs/ws incoerentes só avisam', async () => {
+test('amostrador entre taxas: Ts múltiplo inteiro da entrada discreta; senão erro; fs/ws/show de modelos antigos são ignorados', async () => {
   const dt = 1e-5;
   const chain = (T1, T2, extra = {}) => run(model([C('R', 'ramp', { y: 'u' }, { slope: 1 }), C('D', 'delay', { u: 'u', y: 'a' }, { Ts: T1 }),
     C('A', 'sampler', { u: 'a', y: 'b' }, { Ts: T2, ...extra }), P('b')], { dt }));
@@ -223,24 +224,31 @@ test('amostrador entre taxas: Ts múltiplo inteiro da entrada discreta; senão e
   await assert.rejects(chain(4 * dt, 6 * dt), /A: Ts=.*não é múltiplo inteiro.*de D.*razão 1\.5/);
   await assert.rejects(chain(6 * dt, 2 * dt), /razão 0\.333/);
   const logs = [];
-  await runModel(model([C('R', 'ramp', { y: 'u' }, { slope: 1 }), C('A', 'sampler', { u: 'u', y: 'b' }, { Ts: 4 * dt, fs: 1000 }), P('b')], { dt }), {}, { loader, onLog: (s) => logs.push(s) });
-  assert.ok(logs.some((l) => /A: fs=1000 não corresponde a Ts/.test(l)), logs.join('\n'));
+  const old = await runModel(model([C('R', 'ramp', { y: 'u' }, { slope: 1 }), C('A', 'sampler', { u: 'u', y: 'b' }, { Ts: 4 * dt, fs: 1000, ws: 5, show: 'ws' }), P('b')], { dt }), {}, { loader, onLog: (s) => logs.push(s) });
+  assert.deepEqual(old.rates.b, { Ts: 4 * dt, offset: 0 });
+  assert.ok(!logs.some((l) => /fs=|ws=/.test(l)), logs.join('\n'));
+  // Ts como expressão com variáveis do init
+  const ex = await run(model([C('R', 'ramp', { y: 'u' }, { slope: 1 }), C('A', 'sampler', { u: 'u', y: 'b' }, { Ts: '1/fs' }), P('b')], { dt },
+    { scripts: { init: `fs = ${Math.round(1 / (4 * dt))};`, functions: '', post: '' } }));
+  assert.ok(close(ex.rates.b.Ts, 4 * dt), JSON.stringify(ex.rates));
 });
 
-test('amostrador no editor: Ts, fs e ws ligados (números ou expressões); o desenho escreve o escolhido em show', () => {
+test('amostrador no editor: só Ts (expressão) e offset; fs/ωs são leitura calculada abaixo do bloco', () => {
   const d = createRegistry([fastsimDomain]).getType('sampler');
-  assert.deepEqual(Object.keys(d.params), ['Ts', 'fs', 'ws', 'show', 'offset']);
-  assert.deepEqual(d.derive({ Ts: '1e-4' }, 'Ts'), { set: { fs: '10000', ws: '62831.8530718' } });
-  assert.deepEqual(d.derive({ fs: '50' }, 'fs'), { set: { Ts: '0.02', ws: '314.159265359' } });
-  assert.deepEqual(d.derive({ ws: '2000' }, 'ws'), { set: { Ts: '0.00314159265359', fs: '318.309886184' } });
-  assert.deepEqual(d.derive({ Ts: '1/fsw' }, 'Ts'), { set: { fs: '1/(1/fsw)', ws: '2*pi/(1/fsw)' } });
-  assert.deepEqual(d.derive({ fs: 'fsw' }, 'fs'), { set: { Ts: '1/(fsw)', ws: '2*pi*(fsw)' } });
-  assert.ok(d.derive({ Ts: '-1' }, 'Ts').error);
-  assert.deepEqual(d.derive({ Ts: '1', show: 'fs' }, 'show'), {});
-  const c = (show) => ({ id: 'A1', type: 'sampler', params: { Ts: '0.0001', fs: '10000', ws: '62831.8530718', show, offset: '0' } });
-  assert.equal(valueText(c('Ts')), '0.0001 s');
-  assert.equal(valueText(c('fs')), '10000 Hz');
-  assert.equal(valueText(c('ws')), '62831.8530718 rad/s');
+  assert.deepEqual(Object.keys(d.params), ['Ts', 'offset']);
+  assert.equal(d.derive, undefined);
+  const c = (Ts, type = 'sampler', extra = {}) => ({ id: 'A1', type, params: { Ts, offset: '0', ...extra } });
+  assert.equal(valueText(c('0.0001')), '0.0001 s');
+  assert.equal(valueText(c('1/fs')), '1/fs');
+  assert.deepEqual(rateReadoutLines(c('1e-4')), ['fₛ = 10000 Hz', 'ωₛ = 62832 rad/s']);
+  assert.deepEqual(rateReadoutLines(c('1/(2*50)', 'zoh')), ['fₛ = 100 Hz', 'ωₛ = 628.32 rad/s']);
+  assert.deepEqual(rateReadoutLines(c('1/fs')), []);        // variáveis do modelo: só se sabe ao simular
+  assert.deepEqual(rateReadoutLines(c('0', 'script')), []);
+  assert.deepEqual(rateReadoutLines(c('1e-4', 'gain')), []);
+  assert.deepEqual(rateReadoutLines(c('1e-4', 'tf', { domain: 'continuous' })), []);
+  assert.equal(evalConstant('2*pi/(3+1)^2'), 2 * Math.PI / 16);
+  assert.equal(evalConstant('Ts/10'), null);
+  assert.equal(evalConstant('1/'), null);
 });
 
 test('D/A implícito: aviso quando um sinal discreto entra na parte contínua sem zoh; pwm, zoh, amostrador e probe não avisam', async () => {
@@ -259,4 +267,15 @@ test('D/A implícito: aviso quando um sinal discreto entra na parte contínua se
   assert.match((await warnings([C('S', 'sum', { u1: 'y', u2: 'u', y: 's' }, { signs: '+-' })]))[0], /S: recebe o sinal discreto/);   // mistura com contínuo
   const phys = await warnings([C('Vs', 'vcontrolled', { p: 'a', n: '0', u: 'y' }, { gain: 1 }), C('R1', 'resistor', { p: 'a', n: '0' }, { R: 1 })]);
   assert.equal(phys.length, 1); assert.match(phys[0], /Vs: recebe o sinal discreto 'F\.y'/);
+});
+
+test('documento do editor antigo com fs, ws e show no amostrador abre sem erro (campos ignorados, Ts mantido)', async () => {
+  const { createRegistry: cr, fromJSON, FORMAT } = await import('../assets/js/editor/document.js');
+  const reg = cr([fastsimDomain]);
+  const json = { format: FORMAT, version: 1, components: [{ id: 'A1', domainId: 'fastsim', type: 'sampler', position: { x: 0, y: 0 }, rotation: 0, mirror: false,
+    params: { Ts: '1e-4', fs: '10000', ws: '62831.8530718', show: 'fs', offset: '0' } }], wires: [] };
+  let doc;
+  assert.doesNotThrow(() => { doc = fromJSON(JSON.stringify(json), reg); });
+  const c = doc.toJSON().components.find((x) => x.id === 'A1');
+  assert.equal(c.params.Ts, '1e-4');
 });
