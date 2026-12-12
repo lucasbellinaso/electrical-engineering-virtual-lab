@@ -43,6 +43,7 @@ export const ICON_PATHS = {
   'rotate-arrows': 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM10.5 1.5 13.5 4l-3 2.5M13.5 17.5 10.5 20l3 2.5',
   // Same axis-and-triangles drawing as `mirror`, turned 90 degrees (flip top-bottom).
   'rotate-45': 'M4 20 15 9M11 4h9v9M3 12a9 9 0 0 1 3-6.7',
+  trash: 'M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6',
   'flip-vertical': 'M3 12h3M10 12h4M18 12h3M17 9 7 4v5ZM17 15 7 20v-5Z',
   'zoom-out': 'M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15ZM16 16l5 5M7.5 10.5h6',
   more: 'M5 12h.01M12 12h.01M19 12h.01',

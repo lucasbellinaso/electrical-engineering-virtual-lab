@@ -74,7 +74,16 @@ test('45°: a pin never lands INSIDE the symbol\'s own lead (the lead would stic
     const mid = {x: (ps[0].position.x + ps[1].position.x) / 2, y: (ps[0].position.y + ps[1].position.y) / 2};
     for (const p of ps) {
       const exact = Math.hypot(p.offset.x - pv.x, p.offset.y - pv.y), real = Math.hypot(p.position.x - mid.x, p.position.y - mid.y);
-      assert.ok(real >= exact - 0.02, `${type} r${rotation} m${mirror}: ${real} vs ${exact}`);
+      if (type === 'resistor' || type === 'inductor') {   // 60 px long: one grid step closer (rounded down), the lead is cut at the pin (editor-view tiltedParts)
+        assert.ok(real <= exact + 0.02 && real >= exact - 10 * Math.SQRT2, `${type} r${rotation} m${mirror}: ${real} vs ${exact}`);
+        assert.ok(Math.abs(Math.round(Math.abs(p.position.x - mid.x) / 10) * 10 - Math.abs(p.position.x - mid.x)) < 1e-6, `${type}: pin on the grid`);
+      } else assert.ok(real >= exact - 0.02, `${type} r${rotation} m${mirror}: ${real} vs ${exact}`);
     }
   }
+});
+test('45°: resistor and inductor pins round DOWN (20 px from the pivot on each axis), capacitor and diode outward', () => {
+  const dist = (type) => { const {doc, stack} = setup(); const id = stack.addComponent({type, position: {x: 100, y: 100}}); stack.rotate45([id]); const [a, b] = doc.ports(id); return {dx: Math.abs(a.position.x - b.position.x) / 2, dy: Math.abs(a.position.y - b.position.y) / 2}; };
+  assert.deepEqual(dist('resistor'), {dx: 20, dy: 20});   // exact 21.2: down to 20 (was 30)
+  assert.deepEqual(dist('inductor'), {dx: 20, dy: 20});
+  assert.ok(dist('capacitor').dx >= 14.14 && dist('diode').dx >= 10.6);
 });

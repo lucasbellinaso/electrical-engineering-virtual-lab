@@ -747,3 +747,12 @@ O ganho do FastSim aceita `symbolStyle` = `triangle` (padrão) | `square` e a so
 - MOSFET (`modelLevel: mos-level3`) e IGBT (`modelLevel: detailed`) viram **uma instância `X`** dos subcircuitos `EEVL_NMOS3`/`EEVL_PMOS3`/`EEVL_IGBT3` (`assets/js/circuits/generic-ic-models.js`), marcada por `* @kind <id> <tipo>` para o ida e volta texto ↔ grafo.
 - Entram as capacitâncias (Cgs/Cgd/Cds; Cge/Cgc/Cce) e o diodo de corpo com tempo de trânsito `Tt` (recuperação reversa). Capacitâncias nunca são 0 neste nível (são elementos do subcircuito); por isso os parâmetros são `cgs3/cgd3/cds3`, separados de `cgs/cgd` do nível 1.
 - Sem indutâncias de terminais e sem Rg (decisão do usuário). Testes: `tests/editor-spice-level3.test.mjs`.
+
+### 45°: arredondamento e fantasma (resistor/indutor um passo para dentro)
+
+- Resistor e indutor (60 px) arredondam o pino **para baixo** (um passo de grade a menos nos dois lados: 20/20 do pivô em vez de 30/30); a vista corta o símbolo com `clipPath` exatamente no pino, sem terminal. Capacitor e diodo mantêm o arredondamento para fora (terminal esticado). `ROUND_DOWN` e `snapSym(v, down)` em `document.js`.
+- O **fantasma** de posicionamento usa o mesmo `tiltedParts` do componente colocado, então os terminais finais já aparecem durante o giro (Shift+R / botão 45°).
+
+### Barra de seleção: copiar e lixeira
+
+A barra `#selbar` (`toolbar.js`) ganhou, depois de "inverter na vertical", **Duplicar** (ícone de copiar; `view.duplicate()`, igual a Ctrl+D) e **Excluir** (ícone `trash`, vermelho). Aparece no celular e no computador (canto inferior esquerdo da tela); no celular com o teclado de setas visível a barra sobe acima dele. Chaves i18n `duplicate`/`duplicateTip` nos dois `locales.json`.

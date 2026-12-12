@@ -169,7 +169,7 @@ try {
     await ev(`${H}.view.setSelection ? ${H}.view.setSelection(['c:R1']) : 0;true`);
     await ev(`${H}.view.rotate45();true`);
     assert.equal(await ev(`${H}.doc.getComponent('R1').tilt`), true);
-    assert.ok(await ev("!!document.querySelector('.eev-tilt-leads')"), 'leads group');
+    assert.ok(await ev("!!document.querySelector('.eev-tilt-leads, [clip-path]')"), 'leads group or clipped symbol');
     assert.ok(await ev(`${H}.doc.ports('R1').every((p) => p.position.x % 10 === 0 && p.position.y % 10 === 0)`), 'grid');
     await ev(`${H}.view.svg.focus();true`);
     await key('z', 'KeyZ', 90, CTRL);
@@ -2340,12 +2340,32 @@ try {
     await key('c', 'KeyC', 67, CTRL); await key('v', 'KeyV', 86, CTRL); await sleep(50);
     assert.equal(await ev(`${H}.doc.state.components.length`), 4, 'Ctrl+C / Ctrl+V with the focus on the page');
   });
+  await step('selection bar: copy (duplicates next to it) and trash (deletes) sit after the flip button', async () => {
+    await resetFresh();
+    await ev(`${H}.stack.addComponent({type:'resistor',position:{x:200,y:200},rotation:0,params:{}});${H}.view.setSelection(['c:R1']);true`); await sleep(80);
+    assert.deepEqual(await ev("[...document.querySelectorAll('#selbar button')].filter((b) => !b.hidden).map((b) => b.id)"), ['sel-rotate', 'sel-rot45', 'sel-mirror', 'sel-flip-v', 'sel-duplicate', 'sel-delete']);
+    assert.equal(await ev("getComputedStyle(document.querySelector('#selbar')).display"), 'flex', 'bar visible');
+    await ev("document.querySelector('#sel-duplicate').click();true"); await sleep(80);
+    assert.equal((await state()).components.length, 2, 'duplicated');
+    await ev("document.querySelector('#sel-delete').click();true"); await sleep(80);
+    assert.equal((await state()).components.length, 1, 'trash deletes the (duplicated) selection');
+    await ev(`${H}.view.setSelection(['c:R1']);true`); await sleep(40);
+    await ev("document.querySelector('#sel-delete').click();true"); await sleep(60);
+    assert.equal((await state()).components.length, 0);
+  });
   await step('45° while placing: Shift+R tilts the ghost of R / L / C / diode (not other types), the next Shift+R straightens it, the component is placed tilted; the phone placement bar has its 45° button', async () => {
     await resetFresh();
     await ev(`${H}.view.setTool('insert',{type:'resistor',keep:false});${H}.view.svg.focus();true`); await sleep(60);
     await key('R', 'KeyR', 82, SHIFT); await sleep(40);
     assert.equal(await ev(`${H}.view.getGhost().tilt`), true, 'ghost tilted by Shift+R');
     assert.equal(await ev("!!document.querySelector('.eev-ghost[data-tilt=true]')"), true, 'tilted ghost drawn');
+    // the tilted ghost already shows the FINAL pins: the resistor's lead is cut at the pin (clip), the capacitor's lead stretched to it
+    assert.equal(await ev("!!document.querySelector('.eev-ghost[data-tilt=true] clipPath')"), true, 'resistor ghost: lead cut at the grid pin');
+    await ev(`${H}.view.setTool('select');${H}.view.setTool('insert',{type:'capacitor',keep:false});${H}.view.svg.focus();true`); await sleep(60);
+    await key('R', 'KeyR', 82, SHIFT); await sleep(40);
+    assert.equal(await ev("!!document.querySelector('.eev-ghost[data-tilt=true] .eev-tilt-leads path')"), true, 'capacitor ghost: lead stretched to the grid pin');
+    await ev(`${H}.view.setTool('select');${H}.view.setTool('insert',{type:'resistor',keep:false});${H}.view.svg.focus();true`); await sleep(60);
+    await key('R', 'KeyR', 82, SHIFT); await sleep(40);
     await key('R', 'KeyR', 82, SHIFT); await sleep(40);
     assert.equal(await ev(`${H}.view.getGhost().tilt`), false); assert.equal(await ev(`${H}.view.getGhost().rotation`), 90, '0 -> 45 -> 90');
     await key('R', 'KeyR', 82, SHIFT); await sleep(40);
