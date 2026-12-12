@@ -147,6 +147,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const state = doc.state;
     const comps = [], ports = [], portPos = new Map();
     for (const c of state.components) {
+      if (isScript(c)) continue;   // initial / final script blocks live in the Scripts tab, not on the canvas
       const out = symbolRenderer(c);
       const d = registry.getType(c.type);
       let bbox = transformBBox(out.bbox, c.rotation, c.mirror, c.position), tilt = null;
@@ -930,24 +931,15 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   // ---------- script blocks (EEVL Spice): a note whose `role` is 'init' | 'post'; at most one per role ----------
   const isScript = (c) => !!c && !!registry.getType(c.type).annotation && !!c.params?.role && c.params.role !== 'none';
   const scriptOf = (role) => doc.state.components.find((c) => isScript(c) && c.params.role === role) ?? null;
-  const SCRIPT_START = {init: '% Initial script: define the variables of the circuit\n', post: '% Final script: plots and analyses after the simulation\n'};
-  /** The block of that role: goes to it (selects and centers) when it exists, else creates it at the center of the view and opens it for writing. */
-  function openScript(role) {
-    if (!['init', 'post'].includes(role)) throw new RangeError('openScript: role must be init or post');
+  /** Text of the script block of that role ('' when there is none yet). */
+  const scriptText = (role) => String(scriptOf(role)?.params.text ?? '');
+  /** Writes the text of the block of that role (EEVL Spice "Scripts" tab). The block is a hidden note: created on the first non-empty text, edited afterwards; one undoable change. */
+  function setScriptText(role, text) {
+    if (!['init', 'post'].includes(role)) throw new RangeError('setScriptText: role must be init or post');
     const existing = scriptOf(role);
-    if (existing) {
-      setSelectionKeys([keyC(existing.id)], {silent: true}); render();
-      const box = scene.components.find((c) => c.id === existing.id)?.bbox;
-      if (box) { vb = {...vb, x: box.x + box.w / 2 - vb.w / 2, y: box.y + box.h / 2 - vb.h / 2}; applyViewBox(); }
-      say(t('status.scriptExists'));
-      return existing.id;
-    }
-    const type = noteType(); if (!type || !registry.getType(type).params.role) return null;
-    const pos = snapPoint({x: vb.x + vb.w * 0.2, y: vb.y + vb.h * 0.2}, grid);
-    const id = attempt(() => stack.addComponent({type, position: pos, params: {text: SCRIPT_START[role].trimEnd(), size: 14, width: Math.round(Math.min(360, vb.w * 0.6)), fontFamily: 'Courier New', role}}));
-    if (!id) return null;
-    setSelectionKeys([keyC(id)]); render(); openNoteEditor({id});
-    return id;
+    if (existing) { if (scriptText(role) !== text) attempt(() => stack.setParam(existing.id, 'text', text)); return existing.id; }
+    const type = noteType(); if (!text || !type || !registry.getType(type).params.role) return null;
+    return attempt(() => stack.addComponent({type, position: {x: 0, y: 0}, params: {text, size: 14, width: 360, fontFamily: 'Courier New', role}}));
   }
   function closeNoteEditor() { if (!noteEdit) return; const {el} = noteEdit; noteEdit = null; el.remove(); }
   /** Tap with the text tool: on a note it edits that note, anywhere else it starts a new one at the snapped point. */
@@ -1558,7 +1550,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     },
     addContextMenuProvider(provider) { contextProviders.add(provider); return () => contextProviders.delete(provider); },
     setSelection: (keys) => setSelectionKeys(keys),
-    openScript, scriptOf: (role) => scriptOf(role)?.id ?? null,
+    scriptText, setScriptText, scriptOf: (role) => scriptOf(role)?.id ?? null,
     selectComponents: (ids) => setSelectionKeys(ids.map(keyC)),
     getViewBox: () => ({...vb}), getGridSize: () => grid, setViewBox(v) { vb = {...v}; applyViewBox(); },
     fit, zoomBy: (f) => zoomCentered(f), zoomAt: (f, x, y) => zoomView(f, {x, y}),

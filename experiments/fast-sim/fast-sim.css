@@ -9,14 +9,6 @@
 .ce-pal svg{width:64px;height:40px}
 /* palette: collapsible categories */
 .fs-palette{display:flex;flex-direction:column;gap:4px}
-.fs-cat h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0}
-.fs-cat-btn{display:flex;align-items:center;gap:6px;width:100%;min-height:32px;padding:2px 4px;border:0;border-radius:5px;background:transparent;color:inherit;font:inherit;text-transform:inherit;letter-spacing:inherit;text-align:left;cursor:pointer}
-.fs-cat-btn:hover{background:var(--blue-soft)}.fs-cat-btn:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
-.fs-cat-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fs-cat-count{font-size:11px;padding:0 6px;border-radius:9px;background:var(--line);color:var(--muted)}
-.fs-cat-ico{display:flex}.fs-cat-ico .ce-ficon{width:14px;height:14px}
-.fs-cat .ce-palette-list{margin:2px 0 8px}
-.fs-cat-all{margin-left:auto}
-.fs-cat[hidden]{display:none}
 .fs-tabs{padding-top:4px}
 .fs-pane{padding:8px 10px}
 .fs-pane [role=tabpanel][hidden]{display:none}
@@ -108,15 +100,11 @@
 .fs-dock-left{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--paper);border:1px solid var(--line);border-radius:8px;flex:0 0 var(--ce-w-left,320px)}
 .fs-dock-head{border-bottom:1px solid var(--line);padding:2px 6px 2px 12px}.fs-dock-head h2{font-size:13px}.fs-dock-head .ce-collapse{min-width:30px;min-height:30px}
 .fs-dock-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:6px}
-.fs-sect{flex:0 0 auto;min-height:0}
-#panel-folder{flex:0 0 var(--ce-h-folder,120px)}#panel-components{flex:0 0 var(--ce-h-comp,220px)}
-#panel-model{flex:1 1 260px;min-height:150px}
-.fs-sect.is-collapsed{flex:0 0 auto!important;min-height:0!important}
-.model-collapsed #panel-components:not(.is-collapsed){flex:1 1 var(--ce-h-comp,220px)}
-.folder-collapsed #split-folder,.components-collapsed #split-comp,.model-collapsed #split-comp,.console-collapsed #split-console{display:none}
-.fs-sect .ce-panel-head{padding:2px 6px 2px 10px}.fs-sect .ce-panel-head h2{font-size:13px;flex:1 1 auto}
-.fs-sect .ce-collapse{min-width:30px;min-height:30px}
-.fs-sect .ce-panel-body{padding:6px 8px}
+.fs-dock-body>.ce-ltabs{flex:none;padding:0 0 0;margin:-6px -6px 6px;padding:4px 8px 0}
+.fs-pane{flex:1 1 auto;min-height:0;padding:6px 8px}
+.fs-pal-bar{display:flex;align-items:center;gap:6px}.fs-pal-bar .ce-search{flex:1 1 auto;min-width:0}
+.fs-sub-h{margin:10px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.console-collapsed #split-console{display:none}
 .fs-col-center{flex:1 1 0;display:flex;flex-direction:column;min-width:0;min-height:0}
 .fs-console-panel{flex:0 0 var(--ce-h-console,180px)}.fs-console-panel.is-collapsed{flex:0 0 auto}
 .fs-console-panel .ce-panel-head{padding:2px 6px 2px 12px}.fs-console-panel .ce-panel-head h2{flex:1 1 auto;font-size:13px}
@@ -141,15 +129,9 @@
   .fs-col-center{display:contents}
   .fs-dock-head,.ce-dock-head{display:none}
   .fs-dock-body,.ce-dock-body{padding:0;overflow:auto}
-  .ce-main .fs-sect{display:none}
   .ce-main[data-panel=parts] .fs-dock-left,.ce-main[data-panel=model] .fs-dock-left{display:flex;flex:1 1 0;min-height:0;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
   /* Desktop dock collapse is a desktop preference; phone tabs must still expose their content. */
   .ce-main[data-panel=parts] .fs-dock-left .fs-dock-body,.ce-main[data-panel=model] .fs-dock-left .fs-dock-body{display:flex}
-  .ce-main[data-panel=parts] #panel-folder,.ce-main[data-panel=parts] #panel-components{display:flex;flex:0 0 auto;border-radius:0;border-width:0 0 1px}
-  .ce-main[data-panel=parts] #panel-folder{max-height:40%}
-  .ce-main[data-panel=parts] #panel-components{flex:1 0 auto}
-  .ce-main[data-panel=parts] #panel-components.is-collapsed{flex:1 0 auto!important}
-  .ce-main[data-panel=model] #panel-model{display:flex;flex:1 0 auto;border-width:0}
   .ce-main[data-panel=ws] .ce-dock-right{display:flex;flex:1 1 0;min-height:0;margin:0;min-width:0}
   .ce-main[data-panel=ws] .ce-dock-body{display:flex;overflow:hidden;padding:0}
   .ce-main[data-panel=ws] #panel-workspace{display:flex;flex:0 0 38%;border-width:0 0 1px;border-radius:0}

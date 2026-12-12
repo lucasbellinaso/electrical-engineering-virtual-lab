@@ -32,22 +32,20 @@
   <section class="ce-panel ce-dock-left" id="panel-components" aria-labelledby="palette-title">
     <header class="ce-panel-head">
       <h2 id="palette-title" data-m="palette">Componentes</h2>
+      <button type="button" class="ce-btn ce-fs-mini ce-cat-all" id="cats-toggle" data-m="cats.toggle" data-m-title="cats.toggleTip">Categorias</button>
       <button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-left" data-collapse="left" aria-controls="palette-body"></button>
     </header>
-    <div class="ce-ltabs" role="tablist" data-m-aria="leftTabs">
-      <button type="button" class="ce-ltab" role="tab" id="ltab-parts" aria-selected="true" aria-controls="palette-body" data-m="palette">Componentes</button>
-      <button type="button" class="ce-ltab" role="tab" id="ltab-folder" aria-selected="false" aria-controls="folder-body" tabindex="-1" data-m="folder.tab">Pasta</button>
-      <button type="button" class="ce-ltab" role="tab" id="ltab-netlist" aria-selected="false" aria-controls="netlist-body" tabindex="-1" data-m="netlist">Netlist</button>
+    <div class="ce-ltabs ce-ltabs-ico" role="tablist" data-m-aria="leftTabs">
+      <button type="button" class="ce-ltab" role="tab" id="ltab-folder" aria-selected="false" aria-controls="folder-body" tabindex="-1" data-icon="folder" data-m="folder.tab" data-m-tip="folder.tab"></button>
+      <button type="button" class="ce-ltab" role="tab" id="ltab-parts" aria-selected="true" aria-controls="palette-body" data-icon="parts" data-m="palette" data-m-tip="palette"></button>
+      <button type="button" class="ce-ltab" role="tab" id="ltab-netlist" aria-selected="false" aria-controls="netlist-body" tabindex="-1" data-icon="netlist" data-m="netlist" data-m-tip="netlist"></button>
+      <button type="button" class="ce-ltab" role="tab" id="ltab-scripts" aria-selected="false" aria-controls="scripts-body" tabindex="-1" data-icon="code" data-m="script.tab" data-m-tip="script.tab"></button>
     </div>
     <div class="ce-panel-body" id="palette-body" role="tabpanel" aria-labelledby="ltab-parts">
       <p class="ce-hint" data-m="paletteHint">Escolha um componente e clique no esquema. Esc cancela.</p>
       <label class="ce-search"><span class="ce-sr" data-m="paletteSearch">Filtrar componentes</span><input type="search" id="palette-search" autocomplete="off" data-m-ph="paletteSearch" placeholder="Filtrar componentes"></label>
       <button type="button" class="ce-btn" id="palette-folder-search" data-m="folderSearch.button">Buscar na pasta…</button>
-      <div class="ce-script-btns" role="group" data-m-aria="script.group">
-        <button type="button" class="ce-btn" id="palette-script-init" data-script="init" data-m="script.init">Script inicial</button>
-        <button type="button" class="ce-btn" id="palette-script-post" data-script="post" data-m="script.post">Script final</button>
-      </div>
-      <div id="palette" class="ce-palette-list" role="group" data-m-aria="palette"></div>
+      <div id="palette" class="ce-palette-cats" role="group" data-m-aria="palette"></div>
       <p id="palette-none" class="ce-hint" hidden data-m="paletteNone">Nenhum componente corresponde ao filtro.</p>
       <label class="ce-check"><input type="checkbox" id="show-visual"> <span data-m="showVisual">Mostrar tipos somente visuais (sem modelo no solver)</span></label>
     </div>
@@ -63,6 +61,7 @@
       <p class="ce-hint ce-folder-status" id="folder-status" role="status" aria-live="polite"></p>
       <div class="ce-ftree" id="folder-tree" role="tree" hidden></div>
     </div>
+      <div class="ce-panel-body ce-scripts-body" id="scripts-body" role="tabpanel" aria-labelledby="ltab-scripts" hidden></div>
       <div class="ce-panel-body ce-netlist-body" id="netlist-body" role="tabpanel" aria-labelledby="ltab-netlist" hidden>
         <label class="ce-head-check" data-m-title="netlistLayoutTip"><input type="checkbox" id="netlist-layout" checked> <span data-m="netlistLayout">Mostrar comentários de layout</span></label>
         <div id="netlist-banner" class="ce-banner" role="alert" hidden>

@@ -1,14 +1,21 @@
-// Workspace panel of Fast Sim, in the look of the EEVL Scripts' Workspace (name / size / values table, roving keyboard focus, one row selected).
+// Workspace panel of Fast Sim, in the look of the EEVL Scripts' Workspace (name / value / size / class table, roving keyboard focus, one row selected).
 // Rows come from assets/js/fastsim/workspace-summary.js: variables left by the init script and the recorded simulation signals.
 // A click on a signal selects it and asks the page to plot it (replacing the workspace figure); Ctrl/Cmd/Shift+click adds or removes it from
-// the selection (overlay). No innerHTML. API: setRows(rows), clear(), refreshLabels(), selected().
+// the selection (overlay). No innerHTML. A right click (menu key, long press) opens menu(row). API: setRows(rows), clear(), refreshLabels(), selected().
+import {bindRowMenu} from '../../assets/js/ui/context-menu.js?v=1.1.183';
 const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 
-export function createWorkspacePanel({body, table, empty, newFig, tr, getLang = () => 'en', onPlot}) {
+export function createWorkspacePanel({body, table, empty, newFig, tr, getLang = () => 'en', onPlot, menu = () => []}) {
   let rows = [];
   const selection = new Set();
   const fmt = () => new Intl.NumberFormat('en', {useGrouping: false, maximumSignificantDigits: 5});
   const plottable = (r) => r.kind === 'signal';
+  /** Value column as in EEVL Scripts: a scalar as is, up to 6 elements as [a b; c d], anything bigger as `min … max`. */
+  const valueText = (r, num) => {
+    if (r.rows === 1 && r.cols === 1 && Number.isFinite(r.last)) return num(r.last);
+    if (r.data) return `[${r.data.map((row) => row.map(num).join(' ')).join('; ')}]`;
+    return Number.isFinite(r.min) && Number.isFinite(r.max) ? `${num(r.min)} … ${num(r.max)}` : '…';
+  };
   function render() {
     const nf = fmt(), num = (v) => (Number.isFinite(v) ? nf.format(v) : '–');
     body.replaceChildren();
@@ -17,7 +24,7 @@ export function createWorkspacePanel({body, table, empty, newFig, tr, getLang = 
       if (plottable(r)) tr0.setAttribute('aria-selected', String(selection.has(r.name)));
       tr0.title = plottable(r) ? tr('ws.plotTip', {name: r.name}) : '';
       const name = mk('th', 'ce-ws-name'); name.scope = 'row'; name.append(mk('span', `fs-ws-kind fs-ws-${r.kind}`, r.kind === 'signal' ? '~' : 'x'), mk('span', '', r.name));
-      tr0.append(name, mk('td', '', `${r.rows}×${r.cols}`), mk('td', 'ce-ws-num', num(r.min)), mk('td', 'ce-ws-num', num(r.max)), mk('td', 'ce-ws-num', num(r.last)));
+      tr0.append(name, mk('td', 'ce-ws-num', valueText(r, num)), mk('td', '', `${r.rows}×${r.cols}`), mk('td', '', 'double'));
       body.append(tr0);
     }
     const first = body.querySelector('tr'); if (first) first.tabIndex = 0;
@@ -38,6 +45,7 @@ export function createWorkspacePanel({body, table, empty, newFig, tr, getLang = 
     const to = e.key === 'ArrowDown' ? list[Math.min(i + 1, list.length - 1)] : e.key === 'ArrowUp' ? list[Math.max(i - 1, 0)] : e.key === 'Home' ? list[0] : e.key === 'End' ? list.at(-1) : null;
     if (to) { e.preventDefault(); for (const x of list) x.tabIndex = x === to ? 0 : -1; to.focus(); }
   });
+  bindRowMenu(body, {getItems: (row) => { const r = rows.find((x) => x.name === row.dataset.name); return r ? menu(r) : []; }, label: tr('ws.menuLabel')});
   newFig.addEventListener('click', () => { if (selection.size) onPlot([...selection], {fresh: true}); });
   render();
   return {

@@ -21,14 +21,15 @@ import {createCircuitAnalysisExecution} from '../../assets/js/circuits/analysis-
 import {initDockShell, SPEC, STORAGE_KEY} from '../../assets/js/ui/editor-shell.js?v=1.1.183';
 import {createWorkspaceView, variableRow} from './workspace-view.js?v=1.1.183';
 import {resolveExpressions} from './expressions.js?v=1.1.183';
-import {runInitScript} from '../../assets/js/circuits/workspace-client.js?v=1.1.183';
+import {runInitScript, runFinalScript} from '../../assets/js/circuits/workspace-client.js?v=1.1.183';
 import {signalIdentifier} from '../../assets/js/circuits/circuit-workspace.js?v=1.1.183';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
 import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.183';
 import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.183';
 import {canvasSvg, exportCanvas} from '../../assets/js/editor/view/canvas-export.js?v=1.1.183';
 import {initSimulation} from './simulation.js?v=1.1.183';
-import {mountScriptBar} from './script-bar.js?v=1.1.183';
+import {appendScriptLines} from '../../assets/js/ui/context-menu.js?v=1.1.183';
+import {mountScriptsPanel} from './scripts-panel.js?v=1.1.183';
 import {initNetlistPanel} from './netlist-panel.js?v=1.1.183';
 import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.183';
 import {initFolderPanel} from './folder-panel.js?v=1.1.183';
@@ -93,7 +94,7 @@ function applyTheme(v) { document.documentElement.dataset.theme = v === 'auto' ?
 const registry = createRegistry([analogDomain]);
 const doc = createDocument({domain: ANALOG_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
-let scriptBar, view, shell, mobile, results, figures, wsView, folder = null, showVisual = false, activeType = null;
+let scriptsPanel, view, shell, mobile, results, figures, wsView, folder = null, showVisual = false, activeType = null;
 // `.step` / `.meas` / `.ic` / `.nodeset` cards of the document (kept as written in meta.analysis.directives), added to every analysis netlist.
 const directives = () => doc.state.meta?.analysis?.directives ?? [];
 // Library files of the open folder ({path: text}) for `.include` / `.lib`; null while no folder is open.
@@ -110,17 +111,32 @@ function trackVgndStyle() {
 }
 // Palette groups after the plain list of circuit components (docs/SHARED-COMPONENTS.md, sections 3.2 and 3.3).
 const PALETTE_GROUPS = ['math', 'logic', 'power'];
+const CAT_KEY = 'eevl-circuit-editor-categories';
+/** Collapsed categories {id: true}; remembered per viewer. Without a saved state only the first category (basic) is open. */
+let catState = (() => { try { const o = JSON.parse(store.get(CAT_KEY)); if (o && typeof o === 'object') return o; } catch { /* default */ } return null; })();
+const saveCats = () => store.set(CAT_KEY, JSON.stringify(catState));
+function addCategory(box, id) {
+  const sec = el('section', {class: 'fs-cat', 'data-cat': id}), grid = el('div', {class: 'ce-palette-list', id: 'ce-grid-' + id});
+  const h = el('h3'), b = el('button', {type: 'button', class: 'fs-cat-btn', 'aria-controls': grid.id, 'aria-expanded': 'true', id: 'ce-cat-' + id});
+  const count = el('span', {class: 'fs-cat-count'}, '0');
+  b.append(el('span', {class: 'fs-cat-ico'}), el('span', {class: 'fs-cat-name'}, tr('cat.' + id)), count);
+  b.addEventListener('click', () => { catState[id] = !catState[id]; saveCats(); applyCats(); });
+  h.append(b); sec.append(h, grid); box.append(sec);
+  return {grid, count};
+}
 function buildPalette() {
   const box = $('#palette'); box.replaceChildren();
   const names = registry.typeNames({includeHidden: showVisual}), cat = (n) => registry.getType(n).category ?? '';
+  const CATS = ['basic', ...PALETTE_GROUPS];
+  if (!catState) catState = Object.fromEntries(CATS.slice(1).map((c) => [c, true]));
+  const cats = Object.fromEntries(CATS.map((id) => [id, addCategory(box, id)]));
   const ordered = [...names.filter((n) => !PALETTE_GROUPS.includes(cat(n))), ...PALETTE_GROUPS.flatMap((g) => names.filter((n) => cat(n) === g))];
-  let group = '';
   for (const name of ordered) {
     const d = registry.getType(name);
     if (d.annotation) continue;   // text notes come from the Text tool, not from the palette
-    if (PALETTE_GROUPS.includes(d.category) && d.category !== group) { group = d.category; box.append(el('h3', {class: 'ce-pal-group', 'data-group': group}, tr('cat.' + group))); }
+    const id = PALETTE_GROUPS.includes(d.category) ? d.category : 'basic', {grid, count} = cats[id];
     const pv = METER_PALETTE_PREVIEW[name] ?? null, params = {...Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default])), ...pv?.params};
-    const b = el('button', {type: 'button', class: 'ce-pal', 'data-type': name, 'aria-pressed': String(activeType === name), ...(d.category ? {'data-group': d.category} : {})});
+    const b = el('button', {type: 'button', class: 'ce-pal', 'data-type': name, 'aria-pressed': String(activeType === name), 'data-group': id});
     try {
       const out = analogViewAdapter.symbolRenderer({id: 'P', type: name, domainId: d.domainId, position: {x: 0, y: 0}, rotation: pv?.rotation ?? 0, mirror: false, params});
       const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
@@ -131,7 +147,7 @@ function buildPalette() {
     } catch { /* no preview */ }
     b.append(el('span', {}, typeLabel(name)));
     b.addEventListener('click', (e) => { activeType = name; view.setTool('insert', {type: name, keep: !mobile?.isPhone(), confirm: !!mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
-    box.append(b);
+    grid.append(b); count.textContent = String(+count.textContent + 1);
   }
   filterPalette();
 }
@@ -140,12 +156,29 @@ const fold = (x) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 function filterPalette() {
   const q = fold($('#palette-search').value.trim());
   let shown = 0;
-  for (const b of document.querySelectorAll('.ce-pal')) {
-    const hit = !q || fold(b.textContent).includes(q) || fold(b.dataset.type).includes(q) || aliasMatches(b.dataset.type, q, fold);
-    b.hidden = !hit; if (hit) shown++;
+  for (const sec of document.querySelectorAll('.fs-cat')) {
+    let any = 0;
+    for (const b of sec.querySelectorAll('.ce-pal')) { const hit = !q || fold(b.textContent).includes(q) || fold(b.dataset.type).includes(q) || aliasMatches(b.dataset.type, q, fold) || fold(tr('cat.' + sec.dataset.cat)).includes(q); b.hidden = !hit; if (hit) any++; }
+    sec.hidden = !any; shown += any;
   }
-  for (const h of document.querySelectorAll('.ce-pal-group')) h.hidden = ![...document.querySelectorAll(`.ce-pal[data-group="${h.dataset.group}"]`)].some((b) => !b.hidden);
   $('#palette-none').hidden = shown > 0;
+  applyCats();
+}
+/** Closed categories hide their list; while searching every category with matches is open (the saved state is untouched). */
+function applyCats() {
+  const searching = $('#palette-search').value.trim() !== '';
+  for (const sec of document.querySelectorAll('.fs-cat')) {
+    const closed = !searching && !!catState[sec.dataset.cat], b = sec.querySelector('.fs-cat-btn');
+    sec.querySelector('.ce-palette-list').hidden = closed; b.setAttribute('aria-expanded', String(!closed)); sec.classList.toggle('is-closed', closed);
+    b.firstElementChild.replaceChildren(strokeIcon(closed ? 'chevron-right' : 'chevron-down', {className: 'ce-ficon'}));
+  }
+  const anyOpen = [...document.querySelectorAll('.fs-cat')].some((s) => !catState[s.dataset.cat]);
+  $('#cats-toggle').dataset.state = anyOpen ? 'open' : 'closed';
+}
+function toggleAllCats() {
+  const anyOpen = [...document.querySelectorAll('.fs-cat')].some((s) => !catState[s.dataset.cat]);
+  for (const s of document.querySelectorAll('.fs-cat')) catState[s.dataset.cat] = anyOpen;
+  saveCats(); applyCats();
 }
 function markPalette() { for (const b of document.querySelectorAll('.ce-pal')) b.setAttribute('aria-pressed', String(b.dataset.type === activeType)); }
 let selectedKeys = [];
@@ -252,7 +285,7 @@ async function runOperatingPoint() {
       for (const node of visibleNodes(Object.keys(r.nodeVoltages))) put(`V(${displayNodeName(names, node)})`, (run) => run.result.nodeVoltages[node]);
       for (const d of r.diodes) { const of = (run) => run.result.diodes.find((x) => x.name === d.name); put(`Vd(${d.name})`, (run) => of(run)?.v ?? NaN); put(`Id(${d.name})`, (run) => of(run)?.i ?? NaN); }
       if (steps) sig[signalIdentifier(steps.name)] = Float64Array.from(steps.values);
-      opSignals = sig; scriptBar?.sync();   // a selected final script enables its ▶ now
+      opSignals = sig; scriptsPanel?.sync();   // the final script's ▶ is enabled now
     }
     wsView.setResults(rows, {valueHeads: steps ? steps.values.map((v) => `${steps.name}=${formatSpiceNumber(v)}`) : null});
     out.dataset.result = JSON.stringify(r.nodeVoltages);
@@ -456,7 +489,23 @@ async function boot() {
   for (const [d, v] of [['up', [0, -1]], ['down', [0, 1]], ['left', [-1, 0]], ['right', [1, 0]]]) $('#nudge-' + d).addEventListener('click', () => view.nudge(...v));
   view.svg.addEventListener('eev-tool', syncToolButtons);
   // Shell: collapsible/resizable panels.
-  wsView = createWorkspaceView({head: $('#ws-head'), body: $('#ws-body'), table: $('#ws-table'), empty: $('#ws-empty'), tr});
+  /** Plot lines for a Workspace variable: results use the axis of the last analysis (t, x or f with _mag); script variables plot against their index. */
+  const plotLines = (row) => {
+    const id = row.group === 'result' ? signalIdentifier(row.name) : row.name, kind = results?.last?.kind;
+    if (row.group !== 'result') return ['figure;', `plot(${id});`, `title('${row.name}'); grid on;`];
+    const ax = {tran: ['t', id], dc: ['x', id], ac: ['f', id + '_mag']}[kind];
+    return ax ? ['figure;', `plot(${ax[0]}, ${ax[1]});`, `title('${row.name}'); grid on;`] : null;
+  };
+  wsView = createWorkspaceView({head: $('#ws-head'), body: $('#ws-body'), table: $('#ws-table'), empty: $('#ws-empty'), tr, menu: (row) => {
+    const lines = plotLines(row), ready = row.group !== 'result' ? true : !!(results?.last?.signals ?? opSignals);
+    return [
+      {id: 'plot', label: tr('ws.menuPlot'), disabled: !lines || !ready, run: async () => {
+        const r = await runFinalScript(doc.getComponent(view.scriptOf('init'))?.params.text ?? '', lines.join(' '), results?.last?.signals ?? opSignals ?? {});
+        if (r.ok && r.figureOps?.length) { results.showScriptFigures(r.figureOps); if (mobile.isPhone()) mobile.showPanel('op'); }
+      }},
+      {id: 'write', label: tr('ws.menuWrite'), disabled: !lines, run: () => { view.setScriptText('post', appendScriptLines(view.scriptText('post'), lines)); scriptsPanel?.sync(); saying(tr('ws.menuWritten')); $('#ltab-scripts')?.click(); }},
+    ];
+  }});
   shell = initCircuitShell();
   mobile = initMobile({layout: $('#ce-layout'), view});
   // The parameter inspector is a floating window (a non-modal <dialog>) that opens on the selected component; its title bar drags it.
@@ -496,12 +545,10 @@ async function boot() {
   netlistPanel = await initNetlistPanel({doc, stack, tr, store, getFiles: libraryFiles});
   folderSearch = initFolderSearch({tr, getItems: () => { const f = folder?.getFiles(); return f ? folderCatalog(f) : null; }, kinds: ['', 'SUBCKT', 'D', 'NPN', 'PNP', 'NMOS', 'PMOS'], onInsert: insertFromCatalog});
   $('#palette-folder-search').addEventListener('click', () => folderSearch.open());
-  // Initial / final script: one of each per circuit; the button goes to the block when it exists (marked with a dot), else creates it
-  const scriptButtons = [...document.querySelectorAll('[data-script]')];
-  const markScripts = () => { for (const b of scriptButtons) b.dataset.exists = view.scriptOf(b.dataset.script) ? 'true' : 'false'; };
-  for (const b of scriptButtons) b.addEventListener('click', () => { view.openScript(b.dataset.script); markScripts(); });
-  scriptBar = mountScriptBar({view, doc, container: view.svg.closest('section') ?? view.svg.parentElement, t: (k) => tr(k), onVariables: (vars) => wsView.setScript(vars.map(variableRow)),
-    hasResults: () => !!(results?.last?.signals ?? opSignals), finalInput: () => results?.last?.signals ?? opSignals, initText: () => doc.getComponent(view.scriptOf('init'))?.params.text ?? '',
+  $('#cats-toggle').addEventListener('click', toggleAllCats);
+  // Initial / final script: one of each per circuit, edited in the Scripts tab (formatted editor, ▶ of each); stored in a hidden note
+  scriptsPanel = await mountScriptsPanel({view, stack, host: $('#scripts-body'), t: (k) => tr(k), onVariables: (vars) => wsView.setScript(vars.map(variableRow)),
+    hasResults: () => !!(results?.last?.signals ?? opSignals), finalInput: () => results?.last?.signals ?? opSignals,
     onFinal: (r) => { wsView.setFinal(r.variables.map(variableRow)); if (r.figureOps?.length) { results.showScriptFigures(r.figureOps); if (mobile.isPhone()) mobile.showPanel('op'); } }});
   folder = initFolderPanel({tr, store, getLang: () => lang, onFilesChange: () => view.inspector.refresh(true), onOpenCircuit: (text, name) => openNetlistText(text, name), onInsert: insertSubcircuit, getSaveText: () => { try { return doc.state.components.length ? {text: buildNetlist(doc, {layout: true}).text, stem: fileStem()} : null; } catch (e) { if (e instanceof NetlistError) return null; throw e; } }});
   // The left column holds Components | Folder | Netlist; on phones the bottom tabs "Componentes" and "Netlist" both show it, on the matching tab.
@@ -515,14 +562,14 @@ async function boot() {
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-circuit-editor-figures'});
   results = initSimulation({doc, stack, tr, analysis, directives, root: document, runOperatingPoint, clearOperatingPoint, figures,
     onWorkspace: (rows) => wsView.setResults(rows),
-    onResults: () => { scriptBar?.sync(); if (mobile.isPhone()) mobile.showPanel('op'); },
+    onResults: () => { scriptsPanel?.sync(); if (mobile.isPhone()) mobile.showPanel('op'); },
     meters: () => { try { const n = buildNetlist(doc, {probes: true}); return [...metersOf(doc.state.components, n.text), ...n.probes]; } catch (e) { if (e instanceof NetlistError) return []; throw e; } },
     looseNodes, showLooseNodes,
     sources: () => doc.state.components.filter((c) => ['vsource', 'isource', 'vgnd'].includes(c.type)).map((c) => c.id),
     buildCircuit: async (kind) => { const values = await simulationValues(); try { return buildNetlist(doc, kind === 'dc' ? {analysis: 'op', probes: true, values} : {probes: true, values}).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
     nodeLabel: (node) => displayNodeName(netlistNodeNames(lastNetlist ?? ''), node)});
   $('#palette-search').addEventListener('input', filterPalette);
-  stack.subscribe(() => { markScripts(); projectTabs.markDirty(); trackVgndStyle(); updateNetlist(); clearOperatingPoint(); results.clear(); results.refresh(); });
+  stack.subscribe(() => { projectTabs.markDirty(); trackVgndStyle(); updateNetlist(); clearOperatingPoint(); results.clear(); results.refresh(); });
 
   $('#language').addEventListener('change', (e) => {
     lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); wsView.refreshLabels(); folderSearch?.refreshLabels(); buildPalette(); view.refresh(); updateNetlist(); netlistPanel.refreshLabels(); folder.refreshLabels(); results.redraw();

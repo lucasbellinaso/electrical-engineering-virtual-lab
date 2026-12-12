@@ -1,12 +1,12 @@
-// Small code editor of the Scripts tab: CodeMirror 6 (vendored, same copy as the EEVL Scripts) with the Octave/MATLAB highlighting mode,
+// Small code editor shared by the Scripts tabs of Fast Sim and EEVL Spice: CodeMirror 6 (vendored, same copy as the EEVL Scripts) with the Octave/MATLAB highlighting mode,
 // mounted in a ShadowRoot (the page CSP `style-src 'self'` blocks <style> injected into the document; a ShadowRoot uses adoptedStyleSheets).
 // Falls back to a monospace <textarea> with the same API when CodeMirror cannot load.
 // API: {kind, getText, setText(text), focus, reveal(from, to), setLabel(text), destroy}  (reveal: select the range and scroll it into view). Colours follow the theme tokens (--ink, --paper, --blue...).
-const CM_URL = '../../assets/vendor/codemirror/index.js';
+const CM_URL = '../../vendor/codemirror/index.js';
 
 export async function createCodeEditor({host, label, text = '', onChange = () => {}}) {
   try { return createCodeMirror({host, label, text, onChange}, await import(CM_URL)); }
-  catch (e) { console.warn('Fast Sim: CodeMirror unavailable, using a textarea.', e); return createTextarea({host, label, text, onChange}); }
+  catch (e) { console.warn('CodeMirror unavailable, using a textarea.', e); return createTextarea({host, label, text, onChange}); }
 }
 
 function createCodeMirror({host, label, text, onChange}, cm) {

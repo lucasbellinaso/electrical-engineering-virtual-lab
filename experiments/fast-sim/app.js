@@ -26,7 +26,8 @@ import {summarizeSignals, signalSeries} from '../../assets/js/fastsim/workspace-
 import {createWorkspacePanel} from './workspace-panel.js?v=1.1.183';
 import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.183';
 import {createModelPanel} from './model-panel.js?v=1.1.183';
-import {createCodeEditor} from './code-editor.js?v=1.1.183';
+import {appendScriptLines} from '../../assets/js/ui/context-menu.js?v=1.1.183';
+import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
 import {createFastsimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {flattenModel} from '../../assets/js/fastsim/model.js';
@@ -536,7 +537,7 @@ function openModelTextHere(text, name) {
     if (isText) {
       const parsed = parseModelText(text, {lang});
       textEditor?.setText(text); textDirty = true; showProblems(parsed.errors, parsed.warnings);
-      if (!parsed.ok) { selectTab('edit', 'text'); throw new Error(tr('text.item', parsed.errors[0])); }
+      if (!parsed.ok) { selectTab('edit', 'model'); throw new Error(tr('text.item', parsed.errors[0])); }
       const merged = mergeTextIntoModel(null, parsed);   // text-only models get a diagram from the shared auto-layout
       for (const w of merged.warnings) log(w, 'warn');
       const r = checkModel(merged.model);
@@ -929,7 +930,7 @@ function scriptFnAt(key) {
 }
 /** Opens Model > Scripts > functions, scrolled to `function ... fn(` with the name selected. */
 function openScriptFunction(fn) {
-  shell.expand('left'); shell.expand('model'); mobile?.showPanel('model');
+  shell.expand('left'); mobile?.showPanel('model');
   selectTab('edit', 'scripts');
   const list = tabLists.scripts; list.select(list.tabs.find((t) => t.dataset.script === 'functions'));
   const text = codeEditor.getText(), esc = fn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -952,26 +953,22 @@ function saveText4Folder(name) {
 
 // ---------- layout: folder / components / model on the left, canvas + console in the middle, workspace / figures on the right ----------
 const LAYOUT_SPEC = Object.freeze({
-  sizes: {left: {def: 320, min: 220, max: 760}, right: {def: 360, min: 240, max: 820}, console: {def: 180, min: 70, max: 620}, ws: {def: 210, min: 90, max: 640}, folder: {def: 120, min: 70, max: 520}, comp: {def: 220, min: 90, max: 720}},
-  panels: ['left', 'right', 'console', 'folder', 'components', 'model'],
+  sizes: {left: {def: 320, min: 220, max: 760}, right: {def: 360, min: 240, max: 820}, console: {def: 180, min: 70, max: 620}, ws: {def: 210, min: 90, max: 640}},
+  panels: ['left', 'right', 'console'],
 });
 function initFastSimShell() {
   const MIN_CENTER = 320, RAIL = 44, SPLIT = 8, layout = $('#ce-layout');
   const side = (name) => (st) => (st.collapsed[name] ? RAIL : st.sizes[name]);
-  const col = () => $('#dock-left-body').clientHeight;
   return initDockShell({layout, store, tr, storageKey: 'eevl-fast-sim-layout-v2', spec: LAYOUT_SPEC,
     splits: {
       left: {axis: 'x', sign: 1, cssVar: '--ce-w-left', el: $('#split-left'), total: () => layout.clientWidth, reserved: (st) => side('right')(st) + MIN_CENTER + 2 * SPLIT, disabled: (st) => st.collapsed.left},
       right: {axis: 'x', sign: -1, cssVar: '--ce-w-right', el: $('#split-right'), total: () => layout.clientWidth, reserved: (st) => side('left')(st) + MIN_CENTER + 2 * SPLIT, disabled: (st) => st.collapsed.right},
       console: {axis: 'y', sign: -1, cssVar: '--ce-h-console', el: $('#split-console'), total: () => $('#col-center').clientHeight, reserved: () => 300 + SPLIT, disabled: (st) => st.collapsed.console},
       ws: {axis: 'y', sign: 1, cssVar: '--ce-h-ws', el: $('#split-ws'), total: () => $('#dock-right-body').clientHeight, reserved: () => 150 + SPLIT},
-      folder: {axis: 'y', sign: 1, cssVar: '--ce-h-folder', el: $('#split-folder'), total: col, reserved: () => 160 + 2 * SPLIT, disabled: (st) => st.collapsed.folder},
-      comp: {axis: 'y', sign: 1, cssVar: '--ce-h-comp', el: $('#split-comp'), total: col, reserved: () => 160 + 2 * SPLIT, disabled: (st) => st.collapsed.components || st.collapsed.model},
     },
     panels: Object.fromEntries([
       ['left', 'dock-left', 'leftDock', ['chevron-left', 'chevron-right']], ['right', 'dock-right', 'rightDock', ['chevron-right', 'chevron-left']],
-      ['console', 'panel-console', 'console.title', ['down', 'chevron-right']], ['folder', 'panel-folder', 'folder.title', ['down', 'chevron-right']],
-      ['components', 'panel-components', 'palette', ['down', 'chevron-right']], ['model', 'panel-model', 'netlist', ['down', 'chevron-right']],
+      ['console', 'panel-console', 'console.title', ['down', 'chevron-right']],
     ].map(([n, id, titleKey, icons]) => [n, {button: $('#collapse-' + n), el: $('#' + id), titleKey, icons, layoutClass: n + '-collapsed'}])),
     onResize: () => codeEditor?.refresh(),
   });
@@ -1020,14 +1017,29 @@ async function boot() {
     const type=field('#sim-type');
     return {type,end:type==='ac'?field('#sim-ac-fstop'):field('#sim-tStop'),source:field('#sim-dc-param'),start:type==='ac'?field('#sim-ac-fstart'):field('#sim-dc-start'),stop:field('#sim-dc-stop'),points:field('#sim-dc-points'),continuous:$('#sim-continuous')?.checked};
   }});
-  initTabs('edit', $('[data-tabs=edit]'), (t) => { if (t.id === 'tab-scripts') codeEditor?.refresh(); if (t.id === 'tab-text') { if (!textDirty && !path.length) { try { textEditor.setText(printModelText(buildModel(), printOpts())); } catch (e) { say(String(e?.message ?? e)); } } textEditor.refresh?.(); } });
+  initTabs('edit', $('[data-tabs=edit]'), (t) => { if (t.id === 'tab-scripts') codeEditor?.refresh(); if (t.id === 'tab-model') { if (!textDirty && !path.length && textEditor) { try { textEditor.setText(printModelText(buildModel(), printOpts())); } catch (e) { say(String(e?.message ?? e)); } } textEditor?.refresh?.(); } });
+  $('#tab-parts')?.addEventListener('click', () => selectTab('edit', 'components'));   // phone navigation: Components / Model open that tab of the left column
+  $('#tab-netlist')?.addEventListener('click', () => selectTab('edit', 'model'));
   initTabs('scripts', $('[data-tabs=scripts]'), (t) => selectScript(t.dataset.script));
   codeEditor = await createCodeEditor({host: $('#script-host'), label: tr('script.init'), text: model.scripts.init, onChange: () => { ctxModel().scripts[script] = codeEditor.getText(); if (script === 'functions') { clearTimeout(fnRefresh); fnRefresh = setTimeout(() => { try { view.refresh(); } catch {} }, 400); } projectTabs.markDirty(); }});
   showScript();
   textEditor = await createCodeEditor({host: $('#text-host'), label: tr('text.label'), text: '', onChange: () => { textDirty = true; textConfirm = null; projectTabs.markDirty(); }});
   refreshTextState();
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-fast-sim-figures'});
-  wsPanel = createWorkspacePanel({body: $('#ws-body'), table: $('#ws-table'), empty: $('#ws-empty'), newFig: $('#ws-newfig'), tr, getLang: () => lang, onPlot: plotSignals});
+  wsPanel = createWorkspacePanel({body: $('#ws-body'), table: $('#ws-table'), empty: $('#ws-empty'), newFig: $('#ws-newfig'), tr, getLang: () => lang, onPlot: plotSignals, menu: (row) => {
+    const sig = row.kind === 'signal', id = row.name.replace(/[^A-Za-z0-9_]/g, '_');
+    const lines = sig ? ['figure;', `plot(t, ${id});`, `title('${row.name}'); grid on;`] : ['figure;', `plot(${row.name});`, `title('${row.name}'); grid on;`];
+    return [
+      ...(sig ? [{id: 'plot', label: tr('ws.menuPlot'), run: () => plotSignals([row.name])}, {id: 'plot-new', label: tr('ws.menuPlotNew'), run: () => plotSignals([row.name], {fresh: true})}] : []),
+      {id: 'write', label: tr('ws.menuWrite'), run: () => {
+        if (codeEditor) ctxModel().scripts[script] = codeEditor.getText();
+        const sc = ctxModel().scripts; sc.post = appendScriptLines(sc.post, lines);
+        shell.expand('left'); mobile?.showPanel('model'); selectTab('edit', 'scripts');
+        const list = tabLists.scripts; list.select(list.tabs.find((t) => t.dataset.script === 'post'));
+        projectTabs.markDirty(); say(tr('ws.menuWritten'));
+      }},
+    ];
+  }});
   folder = createFolderPanel({host: $('#folder-body'), tr, extensions: ['.json', '.evlm'], getLang: () => lang, dbName: 'eevl-fast-sim', onOpen: (text, name) => openModelText(text, name), getSave: saveText4Folder});
 
   $('#palette-folder-search').addEventListener('click', () => openModelSearch());
