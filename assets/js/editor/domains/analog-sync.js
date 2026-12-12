@@ -199,7 +199,7 @@ export function layoutLines(doc) {
     const kind = getDescriptor(c.type)?.netlist?.kind;
     if (kind === 'ground') out.push(`* @ground ${c.id} ${placeText(c)}`);
     else if (kind === 'label') out.push(`* @label ${c.id} ${c.params.name} ${placeText(c)}`);
-    else if (kind === 'note') out.push(`* @note ${c.id} ${nz(c.position.x)} ${nz(c.position.y)} r${c.rotation} ${c.params.size} ${encodeNoteText(c.params.text)}${c.params.width || c.params.fontFamily !== 'system-ui' || c.params.color !== 'currentColor' || c.params.bold || c.params.italic || c.params.underline || c.params.align !== 'left' || c.params.groupId || c.params.behind || c.mirror ? ' ' + encodeURIComponent(JSON.stringify({width:c.params.width,fontFamily:c.params.fontFamily,color:c.params.color,bold:c.params.bold,italic:c.params.italic,underline:c.params.underline,align:c.params.align,groupId:c.params.groupId,behind:c.params.behind,mirror:c.mirror})) : ''}`);
+    else if (kind === 'note') out.push(`* @note ${c.id} ${nz(c.position.x)} ${nz(c.position.y)} r${c.rotation} ${c.params.size} ${encodeNoteText(c.params.text)}${c.params.width || c.params.fontFamily !== 'system-ui' || c.params.color !== 'currentColor' || c.params.bold || c.params.italic || c.params.underline || c.params.align !== 'left' || c.params.groupId || c.params.behind || (c.params.role && c.params.role !== 'none') || c.mirror ? ' ' + encodeURIComponent(JSON.stringify({width:c.params.width,fontFamily:c.params.fontFamily,color:c.params.color,bold:c.params.bold,italic:c.params.italic,underline:c.params.underline,align:c.params.align,groupId:c.params.groupId,behind:c.params.behind,...(c.params.role && c.params.role !== 'none' ? {role:c.params.role} : {}),mirror:c.mirror})) : ''}`);
     else if (kind === 'drawing') out.push(`* @drawing ${c.id} ${placeText(c)} ${encodeURIComponent(JSON.stringify(c.params))}`);
     else out.push(`* @pos ${c.id} ${placeText(c)}`);
   }
@@ -454,16 +454,17 @@ function parseDirectives(dirs, D, reg) {
           break;
         }
         if (!pl) break;
-        let style = {width: 0, fontFamily: 'system-ui', color: 'currentColor', bold: false, italic: false, underline: false, align: 'left', groupId: '', behind: false, mirror: false};
+        let style = {width: 0, fontFamily: 'system-ui', color: 'currentColor', bold: false, italic: false, underline: false, align: 'left', groupId: '', behind: false, mirror: false, role: 'none'};
         try {
           if (args.length === 7) {
             const extra = JSON.parse(decodeURIComponent(args[6]));
-            if (!extra || typeof extra !== 'object' || Array.isArray(extra) || Object.keys(extra).some((k) => !['width', 'fontFamily', 'color', 'bold', 'italic', 'underline', 'align', 'groupId', 'behind', 'mirror'].includes(k)) || (extra.mirror !== undefined && typeof extra.mirror !== 'boolean')) throw Error('Invalid note style');
+            if (!extra || typeof extra !== 'object' || Array.isArray(extra) || Object.keys(extra).some((k) => !['width', 'fontFamily', 'color', 'bold', 'italic', 'underline', 'align', 'groupId', 'behind', 'mirror', 'role'].includes(k)) || (extra.mirror !== undefined && typeof extra.mirror !== 'boolean')) throw Error('Invalid note style');
             style = {...style, ...extra};
           }
-          resolveParams(reg.getType('note'), {text: text ?? '', size, width: style.width, fontFamily: style.fontFamily, color: style.color, bold:style.bold, italic:style.italic, underline:style.underline, align:style.align, groupId:style.groupId, behind:style.behind});
+          resolveParams(reg.getType('note'), {text: text ?? '', size, width: style.width, fontFamily: style.fontFamily, color: style.color, bold:style.bold, italic:style.italic, underline:style.underline, align:style.align, groupId:style.groupId, behind:style.behind, role:style.role});
         } catch { D(line, 'error', 'bad-layout', syntax); break; }
         if (L.notes.some((n) => lc(n.id) === lc(args[0]))) D(line, 'error', 'duplicate-id', `Duplicate layout line for "${args[0]}".`);
+        else if (style.role !== 'none' && L.notes.some((n) => n.role === style.role)) D(line, 'warning', 'duplicate-script', `Only one ${style.role === 'init' ? 'initial' : 'final'} script is allowed per circuit: the first one is kept and "${args[0]}" is ignored.`);
         else L.notes.push({id: args[0], x: pl.x, y: pl.y, rot: pl.rot, size, text, ...style, line});
         break;
       }
@@ -1537,7 +1538,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     for (const n of notes) {
       if (taken.has(lc(n.id))) { D(n.line, 'error', 'duplicate-id', `Duplicate component id "${n.id}".`); continue; }
       taken.add(lc(n.id));
-      comps.push({id: n.id, type: 'note', domainId: nd.domainId, position: {x: n.x, y: n.y}, rotation: n.rot, mirror: n.mirror ?? false, params: resolveParams(nd, {text: n.text, size: n.size, width: n.width ?? 0, fontFamily: n.fontFamily ?? 'system-ui', color: n.color ?? 'currentColor', bold:n.bold ?? false, italic:n.italic ?? false, underline:n.underline ?? false, align:n.align ?? 'left', groupId:n.groupId ?? '', behind:n.behind ?? false})});
+      comps.push({id: n.id, type: 'note', domainId: nd.domainId, position: {x: n.x, y: n.y}, rotation: n.rot, mirror: n.mirror ?? false, params: resolveParams(nd, {text: n.text, size: n.size, width: n.width ?? 0, fontFamily: n.fontFamily ?? 'system-ui', color: n.color ?? 'currentColor', bold:n.bold ?? false, italic:n.italic ?? false, underline:n.underline ?? false, align:n.align ?? 'left', groupId:n.groupId ?? '', behind:n.behind ?? false, role:n.role ?? 'none'})});
       W.rec.set(n.id, {id: n.id, kind: 'note'});
     }
     const drawings = L.present ? L.drawings : prevComps.filter((c) => c.type === 'drawing').map((component) => ({component, line: 0}));

@@ -9,7 +9,7 @@ import {noteBox} from '../assets/js/editor/domains/analog-view.js';
 const registry = createRegistry([analogDomain]);
 const setup = () => { const doc = createDocument({domain: 'analog', registry}); return {doc, cs: createCommandStack(doc)}; };
 const P = (componentId, portId) => ({componentId, portId});
-const noteDefaults = {color:'currentColor', fontFamily:'system-ui', width:0, bold:false, italic:false, underline:false, align:'left', groupId:'', behind:false};
+const noteDefaults = {color:'currentColor', fontFamily:'system-ui', width:0, bold:false, italic:false, underline:false, align:'left', groupId:'', behind:false, role:'none'};
 function circuit() {
   const {doc, cs} = setup();
   const v = cs.addComponent({type: 'vsource', position: {x: 60, y: 60}, params: {dc: 5}}), r = cs.addComponent({type: 'resistor', position: {x: 140, y: 60}}), g = cs.addComponent({type: 'ground', position: {x: 60, y: 160}});

@@ -532,3 +532,8 @@ Nos níveis 1 e 2 o diodo também aceita **VZ** (tensão Zener, 0 = sem ruptura)
 O modelo de um polo representa o ganho de tensão em malha aberta por `A(s) = A0 / (1 + s A0/(2π GBW))`, com `A0 >= 1` adimensional, `GBW > 0` em hertz e polo em `GBW/A0` hertz. O produto ganho-banda é assintótico; para ganho finito, o cruzamento exato de ganho unitário não é igual a GBW. Os terminais de alimentação, saturação, slew rate, ruído, correntes de polarização e polos adicionais não são modelados. O botão de Bode usa os valores exibidos no formulário e abre o painel compartilhado de figuras.
 
 Na netlist, `Ename out 0 in+ in- A0 GBW=frequência` é uma extensão EEVL, não um cartão SPICE padrão. O simulador a expande internamente como uma fonte controlada de corrente, resistor e capacitor de um polo, seguidos por um buffer ideal. A inicialização transitória com UIC não é suportada para esse modelo; use o ponto de operação inicial. O cartão original e os comentários de layout preservam a escolha e o símbolo ao reabrir o circuito.
+
+## Script inicial e final do circuito (EEVL Spice, em construção)
+O script é o mesmo EEVL Scripts da infraestrutura (`assets/js/script/exec`). Fatia atual (sem interface ainda):
+- `assets/js/circuits/circuit-workspace.js`: `evaluateWorkspace(init, {chave: 'expr'})` roda o script inicial e resolve expressões de campos em números (variável indefinida = erro só ao simular).
+- Uma **nota** do canvas pode ter `role` = `init` | `post` (padrão `none`): é o script inicial/final. Salvo como `* @note … {"role":"init"}`; no máximo **um por papel** (o segundo no texto é ignorado com aviso `duplicate-script`).

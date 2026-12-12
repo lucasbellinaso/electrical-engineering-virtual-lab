@@ -583,7 +583,7 @@ const VISUAL_ONLY=Object.freeze(Object.keys(VISUAL_LABEL).map(key=>{
 const NOTE=Object.freeze({
   id:'note',domain:ANALOG_DOMAIN_ID,nameKey:'editor.analog.note',name:'Text',status:'annotation',simulatable:false,annotation:true,hiddenByDefault:true,
   netlist:Object.freeze({kind:'note',prefix:null,letter:null}),ports:Object.freeze([]),pivot:Object.freeze({x:0,y:0}),center:Object.freeze({x:0,y:0}),
-  symbol:Object.freeze({renderer:'note',width:0,height:0}),parameterSchema:canvasNoteDescriptor.params,solver:null
+  symbol:Object.freeze({renderer:'note',width:0,height:0}),parameterSchema:Object.freeze({...canvasNoteDescriptor.params,role:{type:'enum',options:['none','init','post'],default:'none',hidden:true,since:true}}),solver:null
 });
 export const NOTE_TYPE='note';
 const DRAWING = Object.freeze({
@@ -1292,7 +1292,7 @@ function contractParamBase(spec){
 }
 const contractPort=p=>({id:p.id,kind:p.kind,domain:p.domain,offset:{...p.offset},...(p.side?{side:p.side}:{}),...(p.label?{label:p.label}:{})});
 function contractType(d){
-  if(d.annotation)return {...canvasNoteDescriptor,pivot:{x:0,y:0}};
+  if(d.annotation)return {...canvasNoteDescriptor,params:{...canvasNoteDescriptor.params,...(d.parameterSchema.role?{role:d.parameterSchema.role}:{})},pivot:{x:0,y:0}};   // Spice: `role` marks the initial / final script
   if(d.drawing)return canvasDrawingDescriptor;
   const out={
     prefix:d.simulatable?(d.netlist.prefix??ID_PREFIX[d.id]??d.id.toUpperCase()):d.annotation?ID_PREFIX[d.id]:VISUAL_PREFIX,
