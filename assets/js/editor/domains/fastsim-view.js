@@ -21,6 +21,10 @@ const short = (s, n = 11) => { s = String(s ?? ''); return s.length > n ? s.slic
 
 /** Text shown under the id: the main parameter with its unit. */
 export function valueText(component) {
+  if (component.type === 'sampler') {   // the chosen one of Ts (s), fs (Hz), ws (rad/s)
+    const k = SAMPLER_UNIT[component.params?.show] ? component.params.show : 'Ts', v = component.params?.[k];
+    return v === undefined || v === '' ? '' : short(v + (/^[-+0-9.eE]+$/.test(String(v)) ? ' ' + SAMPLER_UNIT[k] : ''), 24);
+  }
   const spec = getSpec(component.type);
   if (!spec?.val) return '';
   const [name, unit] = spec.val;
@@ -47,7 +51,17 @@ function thermalMark(path, text, p) {
   path('M60 30H52', {'stroke-dasharray': '2 2'});
 }
 
+const SAMPLER_UNIT = {Ts: 's', fs: 'Hz', ws: 'rad/s'};
+const SAMPLER_TEX = {Ts: ['Tₛ', 'T_s'], fs: ['fₛ', 'f_s'], ws: ['ωₛ', '\\omega_s']};
 const DRAW = {
+  // sampler: open switch with a curved arrow across the blade (pins at y = 30) and the quantity chosen in `show` above it
+  sampler: ({path, text, p}) => {
+    path('M0 30H22L37 19M40 30H60');
+    path('M20 21Q29 14 38 26');
+    path('M34.5 22.5L38.5 26.5L39 21', {class: 'fs-arrow'});
+    const [plain, tex] = SAMPLER_TEX[p.show] ?? SAMPLER_TEX.Ts;
+    text(plain, 30, 8, 12, {tex});
+  },
   ground: ({path}) => path('M20 0V12M8 12H32M13 18H27M18 24H22'),
   mech_ground: ({path}) => path('M20 0V12M8 12H32M10 12L6 20M18 12L14 20M26 12L22 20M34 12L30 20'),
   thermal_ground: ({path}) => path('M20 0V12M8 12H32M13 18H27M18 24H22'),
@@ -230,7 +244,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
   return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component)};
 }
 /** Blocks that draw their own input arrowheads on the body (sum / product / divide). */
-const OWN_ARROWS = new Set(['sum', 'product', 'divide']);
+const OWN_ARROWS = new Set(['sum', 'product', 'divide', 'sampler']);   // sampler: a switch, the line just goes on (no arrowhead)
 /** Pins: coloured dot by domain, open arrow on signal inputs pointing into the symbol (none on NOT and logic gates). */
 function pinDots(add, spec, W) {
   for (const q of spec.ports) {

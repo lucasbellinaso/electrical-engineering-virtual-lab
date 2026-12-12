@@ -220,6 +220,7 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `quantizer` | in: `u`; out: `y` | `q`; `dtype: 'int'` (só netlist) emite o nível inteiro `round(u/q)` em vez de `q·round(u/q)` |
 | `zoh` | in: `u`; out: `y` | `Ts`, `offset` — amostra a entrada e segura: a saída é um sinal contínuo em escada (o D/A explícito) |
 | `delay` | in: `u`; out: `y` | `Ts`, `x0`, `offset` (atraso unitário discreto) |
+| `sampler` (amostrador) | in: `u`; out: `y` | `Ts` (s), `fs` (Hz), `ws` (rad/s), `show` (`Ts`\|`fs`\|`ws`, qual o desenho escreve), `offset`: transforma o sinal em discreto (amostras em `offset + n·Ts`); a simulação usa `Ts`, e o editor mantém `fs = 1/Ts` e `ws = 2π/Ts` ligados (seção 9, "Tempo discreto e múltiplas taxas") |
 | `compare` | in: `a`,`b`; out: `y` (bool) | `op` (`>`,`<`,`>=`,`<=`) |
 | `not` | in: `u`; out: `y` | — |
 | `pwm` | in: `m`, `c`; out: `g`, `gn` | `deadTime` (s) — `g = m > c`, `gn` complementar com tempo morto |
@@ -635,6 +636,14 @@ Implementação: `sampleRate`, `schedule` e `hit` em `assets/js/fastsim/blocks.j
 - **Valor entre amostras.** Por dentro, cada bloco amostrado segura a saída entre amostras. Isso é o D/A implícito que a parte contínua vê (`tf`, redes,
   fontes controladas, `pwm`, eventos de comutação); só o registro e os gráficos mudam. Uma escada ZOH só aparece onde há um bloco `zoh` ou onde um sinal
   contínuo é derivado de um discreto.
+- **Amostrador (`sampler`).** Elemento de desenho da interface contínuo→discreto ou entre taxas (símbolo de chave com seta e `Tₛ`, `fₛ` ou `ωₛ`
+  acima, conforme `show`): a saída é discreta (pontos), ao contrário do `zoh`. Os três campos são a mesma taxa: editar um reescreve os outros
+  dois (números, ou expressões do campo editado, como `1/(Ts)`); a simulação usa `Ts` e avisa se `fs`/`ws` não correspondem. A regra de razão
+  inteira abaixo vale para ele.
+- **D/A implícito (aviso).** Um sinal discreto que entra na parte contínua sem `zoh` continua segurado entre amostras (ZOH implícito), mas a
+  compilação avisa, com o bloco e o sinal: em blocos contínuos com estado (`tf`, `ss`, `integrator`, `script` com `Ts = 0`…), em blocos puros que o
+  misturam com um sinal contínuo e nas entradas físicas (fontes controladas, chaves, torque, calor). O `pwm` não avisa: o periférico PWM é o D/A
+  do controle digital. Blocos amostrados e `probe` também não.
 - **Agenda.** O bloco age no passo `k` se `k ≥ k0` e `(k − k0) mod n = 0`, com `n = round(Ts/dt)` e `k0 = round(offset/dt)`. `Ts` e `offset` precisam ser
   múltiplos inteiros de `dt` (o erro sugere `dt` = mdc dos períodos), e `0 ≤ offset < Ts`. Antes da primeira amostra a saída é o valor inicial
   (0, ou `x0` no `delay`/`dss`).

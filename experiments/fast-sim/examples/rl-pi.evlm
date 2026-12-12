@@ -29,12 +29,13 @@ model rl_pi
     end
   end
   netlist
-    Vs  = vcontrolled(p=a, n=0, u=vcmd, gain=1)
+    Vs  = vcontrolled(p=a, n=0, u=vda, gain=1)
     R1  = resistor(p=a, n=b, R=R)
     AM1 = ammeter(p=b, n=c, i=iload)
     L1  = inductor(p=c, n=0, L=L)
     STP = step(y=iref, t0=0.002, before=0, after=Iref)
     CTL = script(u1=iload, u2=iref, y1=vcmd, nin=2, nout=1, fn='picur', Ts=Ts, args='Kpi')
+    ZH  = zoh(u=vcmd, y=vda, Ts=Ts)   % D/A: the discrete command held between samples drives the source
     P1  = probe(u=iload, name='i')
     P2  = probe(u=iref, name='iref')
     P3  = probe(u=vcmd, name='v')

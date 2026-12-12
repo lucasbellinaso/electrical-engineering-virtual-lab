@@ -197,3 +197,66 @@ test('buffer ao vivo: discretos ficam com os seus instantes (pontos), recortados
   const { spec } = tranWaveformSpec({ nodes: ['u', 'y'], time: s.time, nodeVoltages: s.series, nodeTimes: s.times });
   assert.deepEqual(spec.axes[0].traces.map((t) => t.kind), ['line', 'stem']);
 });
+
+/* ------------------------------ amostrador e D/A implícito ------------------------------ */
+import { createRegistry } from '../assets/js/editor/document.js';
+import { fastsimDomain } from '../assets/js/editor/domains/fastsim.js';
+import { valueText } from '../assets/js/editor/domains/fastsim-view.js';
+
+test('amostrador: transforma o sinal contínuo em discreto (pontos em offset + n·Ts); diferente do zoh, a saída é discreta', async () => {
+  const dt = 1e-5, Ts = 4 * dt, w = 2 * Math.PI * 300;
+  const r = await run(model([C('Sn', 'sine', { y: 'u' }, { amp: 1, f: 300 }),
+    C('A', 'sampler', { u: 'u', y: 'us' }, { Ts, fs: 1 / Ts, ws: 2 * Math.PI / Ts, show: 'fs', offset: dt }),
+    C('Z', 'zoh', { u: 'u', y: 'uz' }, { Ts }), P('us'), P('uz')], { tStop: 2e-3, dt, decimation: 3 }));
+  assert.deepEqual(r.rates.us, { Ts, offset: dt });
+  assert.equal(r.times.uz, undefined);
+  r.times.us.forEach((t, m) => { assert.ok(close(t, dt + m * Ts), `t[${m}]`); assert.ok(close(r.signals.us[m], Math.sin(w * t), 1e-12), `us[${m}]`); });
+  assert.equal(r.signals.us.length, Math.floor((200 - 1) / 4) + 1);
+});
+
+test('amostrador entre taxas: Ts múltiplo inteiro da entrada discreta; senão erro; fs/ws incoerentes só avisam', async () => {
+  const dt = 1e-5;
+  const chain = (T1, T2, extra = {}) => run(model([C('R', 'ramp', { y: 'u' }, { slope: 1 }), C('D', 'delay', { u: 'u', y: 'a' }, { Ts: T1 }),
+    C('A', 'sampler', { u: 'a', y: 'b' }, { Ts: T2, ...extra }), P('b')], { dt }));
+  const ok = await chain(2 * dt, 6 * dt);
+  assert.deepEqual(ok.rates.b, { Ts: 6 * dt, offset: 0 });
+  await assert.rejects(chain(4 * dt, 6 * dt), /A: Ts=.*não é múltiplo inteiro.*de D.*razão 1\.5/);
+  await assert.rejects(chain(6 * dt, 2 * dt), /razão 0\.333/);
+  const logs = [];
+  await runModel(model([C('R', 'ramp', { y: 'u' }, { slope: 1 }), C('A', 'sampler', { u: 'u', y: 'b' }, { Ts: 4 * dt, fs: 1000 }), P('b')], { dt }), {}, { loader, onLog: (s) => logs.push(s) });
+  assert.ok(logs.some((l) => /A: fs=1000 não corresponde a Ts/.test(l)), logs.join('\n'));
+});
+
+test('amostrador no editor: Ts, fs e ws ligados (números ou expressões); o desenho escreve o escolhido em show', () => {
+  const d = createRegistry([fastsimDomain]).getType('sampler');
+  assert.deepEqual(Object.keys(d.params), ['Ts', 'fs', 'ws', 'show', 'offset']);
+  assert.deepEqual(d.derive({ Ts: '1e-4' }, 'Ts'), { set: { fs: '10000', ws: '62831.8530718' } });
+  assert.deepEqual(d.derive({ fs: '50' }, 'fs'), { set: { Ts: '0.02', ws: '314.159265359' } });
+  assert.deepEqual(d.derive({ ws: '2000' }, 'ws'), { set: { Ts: '0.00314159265359', fs: '318.309886184' } });
+  assert.deepEqual(d.derive({ Ts: '1/fsw' }, 'Ts'), { set: { fs: '1/(1/fsw)', ws: '2*pi/(1/fsw)' } });
+  assert.deepEqual(d.derive({ fs: 'fsw' }, 'fs'), { set: { Ts: '1/(fsw)', ws: '2*pi*(fsw)' } });
+  assert.ok(d.derive({ Ts: '-1' }, 'Ts').error);
+  assert.deepEqual(d.derive({ Ts: '1', show: 'fs' }, 'show'), {});
+  const c = (show) => ({ id: 'A1', type: 'sampler', params: { Ts: '0.0001', fs: '10000', ws: '62831.8530718', show, offset: '0' } });
+  assert.equal(valueText(c('Ts')), '0.0001 s');
+  assert.equal(valueText(c('fs')), '10000 Hz');
+  assert.equal(valueText(c('ws')), '62831.8530718 rad/s');
+});
+
+test('D/A implícito: aviso quando um sinal discreto entra na parte contínua sem zoh; pwm, zoh, amostrador e probe não avisam', async () => {
+  const dt = 1e-5, Ts = 4 * dt;
+  const warnings = async (extra) => {
+    const logs = [];
+    await runModel(model([C('Sn', 'sine', { y: 'u' }, { amp: 0.5, f: 300, offset: 0.5 }), C('F', 'dtf', { u: 'u', y: 'y' }, { num: '[1]', den: '[1 0]', Ts }), P('y'), ...extra], { dt }),
+      {}, { loader, onLog: (s) => logs.push(s) });
+    return logs.filter((l) => /sem ZOH ou outro conversor D\/A/.test(l));
+  };
+  assert.deepEqual(await warnings([]), []);
+  assert.deepEqual(await warnings([C('G', 'gain', { u: 'y', y: 'g' }, { K: 2 }), C('Z', 'zoh', { u: 'g', y: 'z' }, { Ts }), C('T', 'tf', { u: 'z', y: 'o' }, { num: '[1]', den: '[1e-3 1]' }),
+    C('A', 'sampler', { u: 'y', y: 's' }, { Ts: 2 * Ts }), C('CR', 'carrier', { y: 'c' }, { f: 1000, min: 0, max: 1 }), C('PW', 'pwm', { m: 'y', c: 'c', g: 'g1', gn: 'g2' }, { deadTime: 0 })]), []);
+  const tfw = await warnings([C('T', 'tf', { u: 'y', y: 'o' }, { num: '[1]', den: '[1e-3 1]' })]);
+  assert.equal(tfw.length, 1); assert.match(tfw[0], /T: recebe o sinal discreto 'F\.y'/);
+  assert.match((await warnings([C('S', 'sum', { u1: 'y', u2: 'u', y: 's' }, { signs: '+-' })]))[0], /S: recebe o sinal discreto/);   // mistura com contínuo
+  const phys = await warnings([C('Vs', 'vcontrolled', { p: 'a', n: '0', u: 'y' }, { gain: 1 }), C('R1', 'resistor', { p: 'a', n: '0' }, { R: 1 })]);
+  assert.equal(phys.length, 1); assert.match(phys[0], /Vs: recebe o sinal discreto 'F\.y'/);
+});

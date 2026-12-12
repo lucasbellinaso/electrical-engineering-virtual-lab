@@ -1032,6 +1032,10 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   for (const s of signals) { if (s.width === undefined) s.width = 1; if (s.dtype === undefined) s.dtype = 'real'; }
   for (const r of records) { r.width = signals[r.sig].width; r.dtype = signals[r.sig].dtype; r.rate = signals[r.sig].rate && signals[r.sig].rate !== 'const' ? signals[r.sig].rate : null; }
   for (const s of signals) { const rt = s.rate; if (rt && rt !== 'const' && plan.sigInfo[s.name]) Object.assign(plan.sigInfo[s.name], { Ts: rt.Ts, offset: rt.offset }); }
+  const physIns = [];   // entradas físicas comandadas por sinais: {who: elemento, sig}
+  for (const dom of [E, M, T]) for (const e of dom.elements) { const i = dom.inputs[e.input]; if (i?.kind === 'sig') physIns.push({ who: e.id, sig: i.sig }); }
+  for (const [id, sg] of Object.entries(E.gates ?? {})) physIns.push({ who: id, sig: sg });
+  implicitHoldWarnings(sorted, signals, physIns, warnings);
   // sinais complexos não podem comandar as redes físicas (fontes, chaves, torque, potência)
   const physIn = [...(plan.elec?.inputs ?? []), ...(plan.mech?.inputs ?? []), ...(plan.therm?.inputs ?? [])].filter((i) => i.kind === 'sig').map((i) => i.sig);
   for (const sg of [...physIn, ...(plan.elec?.swSig ?? [])]) {
@@ -1053,7 +1057,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
  */
 const sameRate = (a, b) => Math.abs(a.Ts - b.Ts) <= 1e-9 * Math.max(a.Ts, b.Ts) && Math.abs(a.offset - b.offset) <= 1e-9 * Math.max(a.Ts, b.Ts);
 function assignRates(sorted, signals) {
-  const own = (b) => (b.type === 'zoh' ? null : sampleRate(b.type, b.params));
+  const own = (b) => (b.type === 'zoh' ? null : sampleRate(b.type, b.params));   // sampler: taxa própria (saída discreta); zoh: D/A (saída contínua)
   for (const b of sorted) {
     const r = own(b);
     if (r) for (const sg of b.outSig) signals[sg].rate = r;
@@ -1089,6 +1093,29 @@ function assignRates(sorted, signals) {
     for (const sg of b.outSig) signals[sg].rate = r;
   }
   for (const b of sorted) checkRatio(b);   // depois de todas as taxas: entradas vindas de laços (delay) também já têm taxa
+}
+/**
+ * Avisos de D/A ausente (docs/FAST-SIM.md, "Tempo discreto e múltiplas taxas"): um sinal discreto que entra na parte contínua sem `zoh` é segurado
+ * entre amostras (ZOH implícito), mas o diagrama deveria dizer como. Avisa quando um sinal discreto alimenta um bloco contínuo com estado
+ * (tf, ss, integrator, script com Ts = 0…), um bloco puro que o mistura com um sinal contínuo, ou uma entrada física (fonte controlada, chave,
+ * torque, calor). Não avisa no `pwm` (o periférico PWM é o D/A do controle digital), nos blocos amostrados (`zoh`, `sampler`, dtf…) nem no `probe`.
+ */
+function implicitHoldWarnings(sorted, signals, physIns, warnings) {
+  const disc = (sg) => { const r = signals[sg]?.rate; return r && r !== 'const'; };
+  const seen = new Set();
+  const warn = (who, sg) => {
+    const key = `${who}|${sg}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    warnings.push(`${who}: recebe o sinal discreto '${signals[sg].name}' sem ZOH ou outro conversor D/A; o valor é segurado entre as amostras (ZOH implícito). Ponha um bloco zoh para deixar a conversão explícita`);
+  };
+  for (const b of sorted) {
+    if (b.type === 'pwm' || b.type === 'probe' || b.type === 'zoh' || sampleRate(b.type, b.params)) continue;
+    const B = BLOCKS[b.type];
+    if (B.pure && b.outSig.every((sg) => signals[sg].rate)) continue;   // puro que herdou a taxa (ou constante): continua discreto
+    for (const sg of b.inSig) if (disc(sg)) warn(b.id, sg);
+  }
+  for (const { who, sig } of physIns) if (sig !== undefined && disc(sig)) warn(who, sig);
 }
 /** `args` of a script block keep their matrix shape (`number[][]` with more than one row or column reaches the function as a matrix); other values flatten as in toVecOrNum. */
 function toArgValue(v) { return Array.isArray(v) && Array.isArray(v[0]) && (v.length > 1 || v[0].length > 1) ? v.map((r) => r.slice()) : toVecOrNum(v); }
