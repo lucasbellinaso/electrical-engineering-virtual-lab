@@ -2638,7 +2638,11 @@ try {
     await wait(() => ev("document.querySelector('.ce-fsearch')?.open === true"), 'dialog from the diode');
     assert.equal(await ev("document.querySelector('#fsearch-kind').disabled"), true, 'kind fixed to diodes');
     assert.deepEqual(JSON.parse(await items()), ['D:dfast']);
+    // the diode style icons: the automatic and the standard style draw the same symbol, so one of them is shown (never two alike)
+    assert.deepEqual(await ev("[...document.querySelectorAll('.eev-inspector [data-choice]')].map((b)=>b.dataset.choice).filter((c)=>/diode|schottky|zener|tvs/.test(c))"), ['automatic-diode', 'schottky', 'zener', 'tvs'], 'diode style icons without a duplicate');
     await ev("document.querySelector('#fsearch-list .ce-fsearch-item[data-name=dfast]').click();true");
+    // the pick goes into the component at once (no Apply needed)
+    await wait(() => ev(`${H}.doc.getComponent(${JSON.stringify(did)}).params.libraryModel === 'dfast' && ${H}.doc.getComponent(${JSON.stringify(did)}).params.modelLevel === 'folder-diode'`), 'diode: pick applied at once');
     assert.equal(await ev("document.querySelector('.eev-inspector [data-param=modelLevel]').value"), 'folder-diode');
     assert.equal(await ev("document.querySelector('.eev-inspector [data-field=folder-diode-selection]').selectedOptions[0].textContent.startsWith('dfast')"), true);
     await ev(`${H}.view.setSelection([]);true`);
@@ -2653,10 +2657,9 @@ try {
       await wait(() => ev("document.querySelector('.ce-fsearch')?.open === true"), `dialog from ${type}`);
       assert.deepEqual(JSON.parse(await items()), [`${kind}:${name}`], `${type}: only models of its type`);
       await ev(`document.querySelector('#fsearch-list .ce-fsearch-item[data-name=${name}]').click();true`);
+      await wait(() => ev(`${H}.doc.getComponent(${JSON.stringify(tid)}).params.libraryModel === ${JSON.stringify(name)}`), `${type}: library model applied at once by the pick`);
       assert.equal(await ev(`document.querySelector('.eev-inspector [data-param=${field}]').value`), level);
       assert.equal(await ev("document.querySelector('.eev-inspector [data-field=folder-diode-selection]').selectedOptions[0].textContent.startsWith('" + name + "')"), true);
-      await ev("document.querySelector('.eev-inspector button.eev-primary').click();true");
-      await wait(() => ev(`${H}.doc.getComponent(${JSON.stringify(tid)}).params.libraryModel === ${JSON.stringify(name)}`), `${type}: library model applied`);
       await ev(`${H}.view.setSelection([]);true`);
       await ev(`${H}.stack.removeComponent(${JSON.stringify(tid)});true`);
     }

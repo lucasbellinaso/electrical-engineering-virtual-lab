@@ -95,7 +95,7 @@ test('folder dialog: insertSubcircuitBlockText writes the include, the X card an
   const {text, instance} = insertSubcircuitBlockText('t\nV1 a 0 DC 1\n.end\n', sub, 'lib/parts.lib');
   assert.equal(instance, 'X1');
   assert.match(text, /^\.include "parts\.lib"$/m);
-  assert.match(text, /^X1 X1_in X1_out X1_gnd divider$/m);
+  assert.match(text, /^X1 N001 N002 N003 divider$/m);
   assert.match(text, /^\* @block X1 spice_subckt subckt=divider pins=in:l,out:r,gnd:b libraryFile=parts\.lib$/m);
   const r = parseNetlistText(text, {registry: reg, files: {'parts.lib': LIB}, keepNodeNames: true});
   assert.ok(r.ok, JSON.stringify(r.diagnostics));

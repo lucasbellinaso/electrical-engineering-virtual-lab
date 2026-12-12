@@ -31,16 +31,16 @@ test('pin roles are suggested by name', () => {
 test('a model is inserted as a D / Q / M card with the include of its file; names do not clash', () => {
   const base = 'title\nR1 a b 1k\n.end\n';
   const d = insertModelText(base, {kind: 'D', name: 'D1N4148'}, 'lib/diodes.lib');
-  assert.match(d.text, /\.include "diodes\.lib"\nD1 D1_a D1_k D1N4148\n\* @params D1 libraryFile=diodes\.lib libraryModel=D1N4148 modelLevel=folder-diode\n\.end/);
+  assert.match(d.text, /\.include "diodes\.lib"\nD1 N001 N002 D1N4148\n\* @params D1 libraryFile=diodes\.lib libraryModel=D1N4148 modelLevel=folder-diode\n\.end/);
   const q = insertModelText(d.text, {kind: 'NPN', name: 'Q2N2222'}, 'q/bjt.lib');
-  assert.match(q.text, /Q1 Q1_c Q1_b Q1_e Q2N2222/);
+  assert.match(q.text, /Q1 N003 N004 N005 Q2N2222/);
   const m = insertModelText(q.text, {kind: 'NMOS', name: 'IRF'}, 'q/bjt.lib');
-  assert.match(m.text, /M1 M1_d M1_g M1_s M1_s IRF/); assert.equal((m.text.match(/\.include "bjt\.lib"/g) ?? []).length, 1);
+  assert.match(m.text, /M1 N006 N007 N008 N008 IRF/); assert.equal((m.text.match(/\.include "bjt\.lib"/g) ?? []).length, 1);
   assert.throws(() => insertModelText(base, {kind: 'SUBCKT', name: 'X'}, 'a.lib'), RangeError);
 });
 test('the subcircuit insertion still works (same flow)', () => {
   const r = insertSubcircuitText('t\n.end\n', {name: 'OPA2', ports: ['IN+', 'OUT']}, 'lib/amps.sub');
-  assert.match(r.text, /X1 X1_IN\+ X1_OUT OPA2/);
+  assert.match(r.text, /X1 N001 N002 OPA2/);
 });
 
 test('with a model of the folder the fields of the local model are hidden; at the other levels they stay', async () => {

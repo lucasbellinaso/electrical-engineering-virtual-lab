@@ -129,6 +129,12 @@ export function buildFilesMap(texts) {
   return {files, duplicates: [...duplicates].sort()};
 }
 
+/** `count` node names in the automatic pattern (N001...) above every one the text uses: the pins of an inserted part stay unconnected without becoming net labels. */
+function freeNodes(text, count) {
+  let max = 0;
+  for (const m of String(text).matchAll(/\bN(\d+)\b/gi)) max = Math.max(max, Number(m[1]));
+  return Array.from({length: count}, (_, i) => 'N' + String(max + 1 + i).padStart(3, '0'));
+}
 const nameTaken = (text, name) => cardsOf(text).some((c) => (splitTokens(c.text)[0] ?? '').toLowerCase() === name.toLowerCase());
 /** The first of X1, X2, ... that no card of the text uses. */
 export function nextInstanceName(text) {
@@ -224,7 +230,7 @@ export function insertSubcircuitBlockText(text, sub, file) {
   const names = sub.ports.map((p, i) => { let n = String(p).replace(/[^A-Za-z0-9_.$+\-#]/g, '_').slice(0, 24) || 'p' + (i + 1); while (seen.has(n.toLowerCase())) n += '_'; seen.add(n.toLowerCase()); return n; });
   const add = [];
   if (!hasInclude(text, base)) add.push(`.include "${base}"`);
-  add.push([instance, ...names.map((n) => `${instance}_${n.replace(/[^A-Za-z0-9_]/g, '_')}`), sub.name].join(' '));
+  add.push([instance, ...freeNodes(text, names.length), sub.name].join(' '));
   add.push(`* @block ${instance} spice_subckt subckt=${sub.name} pins=${pinsText(defaultPins(names))} libraryFile=${encodeURIComponent(base)}`);
   lines.splice(end, 0, ...add);
   return {text: lines.join('\n'), instance};
@@ -243,7 +249,7 @@ export function insertSubcircuitText(text, sub, file) {
   const instance = nextInstanceName(text), base = file.split('/').pop();
   const add = [];
   if (!hasInclude(text, base)) add.push(`.include "${base}"`);
-  add.push([instance, ...sub.ports.map((p) => `${instance}_${p}`), sub.name].join(' '));
+  add.push([instance, ...freeNodes(text, sub.ports.length), sub.name].join(' '));
   lines.splice(end, 0, ...add);
   return {text: lines.join('\n'), instance};
 }
@@ -300,8 +306,8 @@ export function insertModelText(text, model, file) {
   for (let i = lines.length - 1; i >= 0; i--) if (/^\s*\.end\s*$/i.test(lines[i])) { end = i; break; }
   if (end < 0) end = lines.length && lines[lines.length - 1] === '' ? lines.length - 1 : lines.length;
   let n = 1; while (nameTaken(text, letter + n)) n++;
-  const instance = letter + n, base = file.split('/').pop(), nodes = pins.map((p) => `${instance}_${p}`);
-  if (model.kind === 'NMOS' || model.kind === 'PMOS') nodes.push(`${instance}_s`);   // bulk on the source
+  const instance = letter + n, base = file.split('/').pop(), nodes = freeNodes(text, pins.length);
+  if (model.kind === 'NMOS' || model.kind === 'PMOS') nodes.push(nodes[2]);   // bulk on the source
   const add = [];
   if (!hasInclude(text, base)) add.push(`.include "${base}"`);
   add.push([instance, ...nodes, model.name].join(' '));

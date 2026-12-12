@@ -159,6 +159,8 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       // option text: `opt.<type>.<value>` (a type naming the options of its own symbol, e.g. the voltmeter's circle / amplifier / name / signs),
       // then `opt.<param>.<value>` (a value that needs a label of its own for that parameter, e.g. fn = sin), then `opt.<value>`
       const optText = (o) => [`opt.${comp.type}.${o}`, `opt.${name}.${o}`, 'opt.' + o].map((k) => [k, t(k)]).find(([k, v]) => v !== k)?.[1] ?? o;
+      // options that draw the same symbol (`sameSymbol: [[a, b]]`, e.g. the diode's automatic and standard styles): one icon per group, the stored one when it belongs to it
+      const shownOptions = s.type === 'enum' ? s.options.filter((o) => { const g = (s.sameSymbol ?? []).find((x) => x.includes(o)); return !g || (g.includes(value) ? o === value : g[0] === o); }) : null;
       if (s.type === 'enum') {
         input = h('select', {id});
         for (const o of s.options) input.append(h('option', {value: o, text: optText(o), selected: o === value}));
@@ -343,13 +345,13 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           };
           const outInput = () => form.querySelector('[data-param="output"]');
           const idNow = () => (meterIcons && outInput()?.checked && ['circle', 'differential'].includes(input.value) ? input.value + '-out' : input.value);
-          const iconRows = meterIcons ? meterIcons.rows : iconRowsOf(s.options, ICON_ROW_GROUPS[comp.type]);
+          const iconRows = meterIcons ? meterIcons.rows : iconRowsOf(shownOptions, ICON_ROW_GROUPS[comp.type]);
           if (iconRows) {   // few symbols (grid up to 2 x 4): every miniature visible, no list to open
             const pick = (o) => {
               if (meterIcons) { const ob = outInput(); if (ob) { ob.checked = o.endsWith('-out'); ob.dispatchEvent(new Event('change', {bubbles: true})); } }
               input.value = meterIcons ? baseOf(o) : o; input.dispatchEvent(new Event('change', {bubbles: true}));
             };
-            const r = iconRow((meterIcons ? meterIcons.ids : s.options).map((o) => ({id: o, label: meterIcons && o.endsWith('-out') ? optText(baseOf(o)) + ' + ' + t('param.' + comp.type + '.output') : optText(o), art: () => art(o)})), label.textContent, meterIcons ? idNow : () => input.value, pick, iconRows);
+            const r = iconRow((meterIcons ? meterIcons.ids : shownOptions).map((o) => ({id: o, label: meterIcons && o.endsWith('-out') ? optText(baseOf(o)) + ' + ' + t('param.' + comp.type + '.output') : optText(o), art: () => art(o)})), label.textContent, meterIcons ? idNow : () => input.value, pick, iconRows);
             input.addEventListener('eev-linked', () => r.update());   // a linked field set this style (linkFields)
             wrap.append(r.row); line.append(wrap);
           } else {
@@ -357,7 +359,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           const list = h('ul', {class: 'eev-kind-list', role: 'listbox', 'aria-label': label.textContent, hidden: true});
           input.addEventListener('eev-linked', () => update());   // a linked field set this style (linkFields)
           function update() { btn.replaceChildren(art(input.value), h('span', {class: 'eev-kind-name', text: optText(input.value)})); for (const el of list.children) el.setAttribute('aria-selected', String(el.dataset.choice === input.value)); }
-          for (const o of s.options) {
+          for (const o of shownOptions) {
             const item = h('li', {class: 'eev-kind-item', role: 'option', tabindex: '-1', 'data-choice': o, 'aria-selected': String(o === input.value)}, art(o), h('span', {class: 'eev-kind-name', text: optText(o)}));
             item.addEventListener('click', () => { input.value = o; input.dispatchEvent(new Event('change', {bubbles: true})); update(); list.hidden = true; btn.setAttribute('aria-expanded', 'false'); btn.focus(); });
             item.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); item.click(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); list.hidden = true; btn.setAttribute('aria-expanded', 'false'); btn.focus(); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); (e.key === 'ArrowDown' ? item.nextElementSibling : item.previousElementSibling)?.focus(); } });
@@ -464,7 +466,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           folderSelect.value = String(at + 1);
           const level = fields.get(fmOf.key)?.input; if (level) { level.value = fmOf.level; level.dispatchEvent(new Event('change', {bubbles: true})); }
           folderSelect.dispatchEvent(new Event('change', {bubbles: true}));
-          return {ok: true};
+          return applyAll() ? {ok: true} : {ok: false, message: t('inspector.folderDiodeRequired')};   // the pick goes into the component at once (no need for Apply)
         }}));
         folderRow.insertBefore(find, folderRow.querySelector('p'));
       }
