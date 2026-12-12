@@ -59,3 +59,22 @@ test('diodo nível 1 (ideal): sem queda nem resistência; ida e volta pelo texto
   const v = Object.values(runCircuitAnalysis({kind: 'op', netlist: buildNetlist(fromJSON({format: FORMAT, ...ideal.state}, registry)).text}).result.nodeVoltages);
   assert.ok(v.some((x) => Math.abs(x - 5) < 1e-4) && v.filter((x) => Math.abs(x - 5) < 1e-4).length >= 2, `a e b em 5 V: ${v}`);
 });
+
+// nível 3 (detalhado): offset, corrente de polarização, Rin, slew e CMRR; volta pelo texto SPICE como o mesmo componente
+const T3 = (extra) => `t\nV1 i 0 DC 0\nR1 i n1 1k\nR2 n1 o 10k\nXE1 0 n1 vcc_E1 vee_E1 o EEVL_OPAMP3 Aol=1e6 GBW=1e9 SR=1e12 Vsat=0 Rout=1m Vos=${extra.vos ?? 0} Ib=${extra.ib ?? 0} Rin=1e12 CMRR=${extra.cmrr ?? 100}\nVE1_vp vcc_E1 0 DC 5\nVE1_vn vee_E1 0 DC -5\n* @kind E1 opamp_no_power level=detailed supply=none\n.end\n`;
+test('op-amp nível 3: offset sai amplificado pelo ganho de ruído e o texto volta ao mesmo componente', () => {
+  const registry = createRegistry([analogDomain]);
+  const r = parseNetlistText(T3({vos: 1e-3}));
+  assert.ok(r.ok, JSON.stringify(r.diagnostics));
+  const op = r.state.components.find((c) => c.type === 'opamp_no_power');
+  assert.equal(op.params.modelLevel, 'detailed-opamp'); assert.equal(op.params.vos, 1e-3); assert.equal(op.params.cmrr, 100);
+  assert.ok(validateParams('opamp_no_power', {modelLevel: 'detailed-opamp', vos: 1e-3, ib: 1e-9, rin: 1e9, sr: 1e6, cmrr: 90}).ok);
+  const doc = fromJSON({format: FORMAT, ...r.state}, registry), out = buildNetlist(doc, {layout: true}).text;
+  assert.match(out, /EEVL_OPAMP3 .*Vos=1m/); assert.match(out, /level=detailed/);
+  const again = parseNetlistText(out);
+  assert.ok(again.ok, JSON.stringify(again.diagnostics));
+  assert.equal(buildNetlist(fromJSON({format: FORMAT, ...again.state}, registry), {layout: true}).text, out, 'ponto fixo');
+  // inversor de ganho −10 com entrada 0 e Vos = 1 mV: saída = Vos·(1 + R2/R1) = 11 mV (a entrada + está no terra)
+  const o = Object.entries(runCircuitAnalysis({kind: 'op', netlist: buildNetlist(doc).text}).result.nodeVoltages);
+  assert.ok(o.some(([, x]) => Math.abs(x - 0.011) < 5e-4), JSON.stringify(o));
+});

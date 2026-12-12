@@ -695,3 +695,7 @@ Cada PR deve distinguir claramente o que já funciona do que permanece proposto.
 - **Proposto, não implementado:** itens 2, 6 e 7 para os demais workspaces; suavização equivalente no Fast Sim (as portas de lá continuam booleanas).
 
 Próximas etapas dos medidores e das fontes controladas: [METERS-CONTROLLED-SOURCES-HANDOFF.md](METERS-CONTROLLED-SOURCES-HANDOFF.md).
+
+### Op-amp Spice, nível 3 · Detalhado
+
+`modelLevel` = `detailed-opamp`: além de `gain`, `gbw` e `rout`, tem `vos` (offset), `ib` (polarização, por entrada), `rin` (resistência diferencial), `sr` (slew rate) e `cmrr` (dB). Escreve `X<id> … EEVL_OPAMP3 …` com o subcircuito de `generic-ic-models.js` e `* @kind <id> opamp_no_power level=detailed supply=none|pins`; a importação devolve o mesmo componente. O nível não existe no FastSim (decisão do autor: só níveis 1 e 2).

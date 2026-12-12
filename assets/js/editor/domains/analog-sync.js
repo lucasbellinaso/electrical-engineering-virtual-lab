@@ -118,10 +118,10 @@ function switchKindParams(kv) {
 }
 /** Op-amp of level 1 / 2 in its `* @kind <id> opamp_no_power level=ideal|basic supply=none|pins` line. */
 function opampKindText(p) {
-  return OPAMP_RAIL_LEVELS.includes(p.modelLevel) ? ` level=${p.modelLevel === 'ideal-opamp' ? 'ideal' : 'basic'} supply=${p.supply === 'pins' ? 'pins' : 'none'}` : null;
+  return OPAMP_RAIL_LEVELS.includes(p.modelLevel) ? ` level=${p.modelLevel === 'ideal-opamp' ? 'ideal' : p.modelLevel === 'detailed-opamp' ? 'detailed' : 'basic'} supply=${p.supply === 'pins' ? 'pins' : 'none'}` : null;
 }
 function opampKindParams(kv) {
-  if (!['ideal', 'basic'].includes(kv.level) || !['none', 'pins'].includes(kv.supply)) return {error: 'level=ideal|basic and supply=none|pins are required'};
+  if (!['ideal', 'basic', 'detailed'].includes(kv.level) || !['none', 'pins'].includes(kv.supply)) return {error: 'level=ideal|basic|detailed and supply=none|pins are required'};
   return {params: {modelLevel: kv.level + '-opamp', supply: kv.supply}};
 }
 /** Controlled-source options of a `* @kind` line ({style?, signal?}) -> parameters ({symbolStyle, signal?}), or {error}. */
@@ -609,13 +609,14 @@ function takeOpamps(cards, L) {
   const recs = [], taken = new Set(), diagnostics = [];
   for (const card of cards) {
     const w = splitTokens(card.text), head = w[0] ?? '';
-    if (!/^x/i.test(head) || lc(w[6] ?? '') !== 'eevl_opamp') continue;
+    if (!/^x/i.test(head) || !['eevl_opamp', 'eevl_opamp3'].includes(lc(w[6] ?? ''))) continue;
     const kd = kinds.find((k) => lc(opampCardName(k.id)) === lc(head));
     if (!kd || w.slice(1, 6).some((n) => !NODE_RE.test(n))) continue;
     const params = {...kd.op}, pv = Object.fromEntries(w.slice(7).map((t) => t.split('=')).map(([k, v]) => [lc(k), tryNum(v)]));
     if (pv.aol !== undefined) params.gain = pv.aol;
     if (pv.gbw !== undefined) params.gbw = pv.gbw;
     if (pv.rout !== undefined) params.rout = pv.rout;
+    if (params.modelLevel === 'detailed-opamp') { for (const [k, key] of [['sr', 'sr'], ['vos', 'vos'], ['ib', 'ib'], ['rin', 'rin'], ['cmrr', 'cmrr']]) if (pv[k] !== undefined) params[key] = pv[k]; }
     let [inp, inn, vcc, vee, out] = w.slice(1, 6);
     if (params.supply === 'none') {   // the rails are driven by V<id>_vp / V<id>_vn: absorbed as vplus / vminus
       const find = (suffix, node) => cards.find((c) => { const t = splitTokens(c.text); return lc(t[0] ?? '') === lc(`V${kd.id}_${suffix}`) && t[1] === node && t[2] === '0' && lc(t[3] ?? '') === 'dc' && tryNum(t[4]) !== undefined; });

@@ -5,7 +5,7 @@ import {powerControllerLines} from '../assets/js/editor/domains/analog-power-con
 import {parseNetlistText} from '../assets/js/editor/domains/analog-sync.js';
 import {runCircuitAnalysis} from '../assets/js/circuits/analysis-core.js';
 
-const deck = (body) => ['generic IC test', ...[...new Set([...body.matchAll(/EEVL_[A-Z_]+/g)].map((m) => m[0]))].filter((m) => GENERIC_IC_MODELS.includes(m)).map(genericIcSubckt), body, '.end'].join('\n');
+const deck = (body) => ['generic IC test', ...[...new Set([...body.matchAll(/EEVL_[A-Z0-9_]+/g)].map((m) => m[0]))].filter((m) => GENERIC_IC_MODELS.includes(m)).map(genericIcSubckt), body, '.end'].join('\n');
 const run = (kind, body, extra = []) => {
   const r = runCircuitAnalysis({kind, netlist: deck(body).replace(/\n\.end$/, ['', ...extra, '.end'].join('\n'))});
   assert.ok(r.result, r.error?.message);

@@ -261,7 +261,7 @@ function analogAmmeterPorts(params){
 /** Conduction resistance of the ideal diode (level 1); the importer recognises the card by VF = 0 and this RON. */
 export const IDEAL_DIODE_RON=1e-6;
 export const OPAMP_SUPPLY=Object.freeze(['none','pins']);
-export const OPAMP_RAIL_LEVELS=Object.freeze(['ideal-opamp','basic-opamp']);
+export const OPAMP_RAIL_LEVELS=Object.freeze(['ideal-opamp','basic-opamp','detailed-opamp']);
 /** Ports of the op-amp: out, + and - always; vcc (top) and vee (bottom) when the form has the supply pins (only for the levels with rails). */
 function opampPorts(params){
   const out=[port('right1','out','r',40,0),port('left1','+','l',-40,-10),port('left2','-','l',-40,10)];
@@ -362,10 +362,13 @@ const SIMULATABLE=[
     symbol:{renderer:'vector',vector:'opamp_no_power',bbox:{x:-40,y:-20,w:80,h:40}},
     layoutParams:['symbolStyle','modelLevel','supply'],parameterSchema:{symbolStyle:{type:'enum',values:['opamp-marked','opamp-unmarked'],default:'opamp-marked',since:true},
       supply:{type:'enum',values:OPAMP_SUPPLY,default:'none',since:true,when:{modelLevel:OPAMP_RAIL_LEVELS}},
-      modelLevel:{type:'enum',values:['gain-opamp','gbw-opamp','ideal-opamp','basic-opamp'],default:'gain-opamp',since:true},
-      gain:num({unit:'',min:1,max:1e12,default:1e6,when:{modelLevel:['gain-opamp','gbw-opamp','basic-opamp']}}),
-      gbw:num({unit:'Hz',min:1e-6,max:1e15,default:1e6,when:{modelLevel:['gbw-opamp','basic-opamp']},since:true}),
-      rout:num({unit:'Ω',min:0,max:1e9,default:1,when:{modelLevel:['basic-opamp']},since:true}),
+      modelLevel:{type:'enum',values:['gain-opamp','gbw-opamp','ideal-opamp','basic-opamp','detailed-opamp'],default:'gain-opamp',since:true},
+      gain:num({unit:'',min:1,max:1e12,default:1e6,when:{modelLevel:['gain-opamp','gbw-opamp','basic-opamp','detailed-opamp']}}),
+      gbw:num({unit:'Hz',min:1e-6,max:1e15,default:1e6,when:{modelLevel:['gbw-opamp','basic-opamp','detailed-opamp']},since:true}),
+      rout:num({unit:'Ω',min:0,max:1e9,default:1,when:{modelLevel:['basic-opamp','detailed-opamp']},since:true}),
+      vos:num({unit:'V',min:-1,max:1,default:0,when:{modelLevel:['detailed-opamp']},since:true}),ib:num({unit:'A',min:-1,max:1,default:0,when:{modelLevel:['detailed-opamp']},since:true}),
+      rin:num({unit:'Ω',min:1,max:1e18,default:1e12,when:{modelLevel:['detailed-opamp']},since:true}),sr:num({unit:'V/s',min:1,max:1e15,default:1e6,when:{modelLevel:['detailed-opamp']},since:true}),
+      cmrr:num({unit:'dB',min:0,max:300,default:100,when:{modelLevel:['detailed-opamp']},since:true}),
       vplus:num({unit:'V',min:-1e6,max:1e6,default:15,when:{modelLevel:OPAMP_RAIL_LEVELS,supply:['none']},since:true}),
       vminus:num({unit:'V',min:-1e6,max:1e6,default:-15,when:{modelLevel:OPAMP_RAIL_LEVELS,supply:['none']},since:true})},solver:sim(['dc','ac','tran'])}),
   // MOSFET nivel 1 (Shichman-Hodges), 3 terminais: o substrato fica ligado a fonte (cartao `M d g s s modelo W= L=`). Pinos do
@@ -892,7 +895,10 @@ function opampLines(name,nodes,v){
   const pins=v.supply==='pins',ideal=v.modelLevel==='ideal-opamp',[out,inp,inn]=nodes;
   const vcc=pins?nodes[3]:`vcc_${name}`.replace(/[^A-Za-z0-9_.$:-]/g,'_'),vee=pins?nodes[4]:`vee_${name}`.replace(/[^A-Za-z0-9_.$:-]/g,'_');
   const aol=ideal?OPAMP_IDEAL.gain:v.gain,gbw=ideal?OPAMP_IDEAL.gbw:v.gbw,rout=ideal?OPAMP_IDEAL.rout:v.rout;
-  const lines=[`${opampCardName(name)} ${inp} ${inn} ${vcc} ${vee} ${out} EEVL_OPAMP Aol=${f(aol)} GBW=${f(gbw)} SR=1e12 Vsat=0 Rout=${f(rout)}`,genericIcSubckt('EEVL_OPAMP')];
+  const det=v.modelLevel==='detailed-opamp';
+  const lines=det
+    ?[`${opampCardName(name)} ${inp} ${inn} ${vcc} ${vee} ${out} EEVL_OPAMP3 Aol=${f(aol)} GBW=${f(gbw)} SR=${f(v.sr)} Vsat=0 Rout=${f(rout)} Vos=${f(v.vos)} Ib=${f(v.ib)} Rin=${f(v.rin)} CMRR=${f(v.cmrr)}`,genericIcSubckt('EEVL_OPAMP3')]
+    :[`${opampCardName(name)} ${inp} ${inn} ${vcc} ${vee} ${out} EEVL_OPAMP Aol=${f(aol)} GBW=${f(gbw)} SR=1e12 Vsat=0 Rout=${f(rout)}`,genericIcSubckt('EEVL_OPAMP')];
   if(!pins)lines.push(`V${name}_vp ${vcc} 0 DC ${f(v.vplus)}`,`V${name}_vn ${vee} 0 DC ${f(v.vminus)}`);
   return lines;
 }
