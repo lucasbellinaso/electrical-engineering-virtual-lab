@@ -251,9 +251,10 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
       const res = kind === 'dc' ? {time: r.sweep, nodes: r.nodes, nodeVoltages: r.nodeVoltages, branchCurrents: r.branchCurrents} : r;
       const sweepAxis = kind === 'dc' ? tr(value.source[0].toUpperCase() === 'V' ? 'anSweepAxisV' : 'anSweepAxisA', {source: value.source}) : tr('anTime');
       // The figures show what was chosen to be measured: meters in the circuit and the V / I / node-voltage boxes of the properties.
+      let stepSignalsMismatch = false;
       const ms = meters(), outs = [], sig = {};   // sig: the signals as variables of the final script (t / x / f and one vector per measured signal)
       // one builder result per kind of meter (volt / amp) for a run; with a `.step` every value is a run, labelled "<signal> [<name>=<value>]"
-      const build = (rr, tag) => {
+      const build = (rr, tag, into) => {
         const rres = kind === 'dc' ? {time: rr.sweep, nodes: rr.nodes, nodeVoltages: rr.nodeVoltages, branchCurrents: rr.branchCurrents} : rr, list = [];
         for (const k of ['volt', 'amp']) {
           if (!ms.some((m) => m.kind === k)) continue;
@@ -261,7 +262,8 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
             ? {freq: tr('anFreq'), mag: tr(k === 'volt' ? 'anMagDb' : 'anMagDbI'), phase: tr('anPhase')}
             : {time: sweepAxis, volt: tr(k === 'volt' ? 'anVolt' : 'anCurrent')};
           const label = tag ? (n) => `${n} [${tag}]` : (n) => n;
-          if (!steps) {
+          {
+            const sig = into;
             if (kind === 'ac') { const s = acSignals(rr, ms, k); sig.f = Float64Array.from(s.frequencies); for (const n of s.nodes) { sig[`${signalIdentifier(n)}_mag`] = Float64Array.from(s.magnitudeDb[n]); sig[`${signalIdentifier(n)}_phase`] = Float64Array.from(s.phaseDeg[n]); } }
             else { const s = tranSignals(rres, ms, k); sig[kind === 'dc' ? 'x' : 't'] = Float64Array.from(s.time); for (const n of s.nodes) sig[signalIdentifier(n)] = Float64Array.from(s.nodeVoltages[n]); }
           }
@@ -270,11 +272,18 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
         return list;
       };
       if (steps) {
-        const per = steps.runs.map((run) => build(run.result, `${steps.name}=${formatEngineeringNumber(run.value)}`));
+        const runSigs = steps.runs.map(() => ({}));
+        const per = steps.runs.map((run, i) => build(run.result, `${steps.name}=${formatEngineeringNumber(run.value)}`, runSigs[i]));
+        // the final script gets, per signal, a matrix (one column per step) when every run has the same number of points; otherwise nothing
+        const keys = Object.keys(runSigs[0]);
+        if (keys.every((k) => runSigs.every((s) => s[k]?.length === runSigs[0][k].length))) {
+          for (const k of keys) sig[k] = k === 'f' || k === 't' || k === 'x' ? runSigs[0][k] : {columns: runSigs.map((s) => s[k])};
+          sig[signalIdentifier(steps.name)] = Float64Array.from(steps.values);
+        } else stepSignalsMismatch = true;
         for (let i = 0; i < per[0].length; i++) outs.push(mergeStepSpecs(per.map((l) => l[i])));
-      } else outs.push(...build(r, ''));
+      } else outs.push(...build(r, '', sig));
       const out = {shown: outs.flatMap((o) => o.shown), hidden: outs.reduce((n, o) => n + o.hidden, 0)};
-      last = {kind, ...(outs[0] ?? {}), shown: out.shown, signals: steps || !outs.length ? null : sig};
+      last = {kind, ...(outs[0] ?? {}), shown: out.shown, signals: stepSignalsMismatch || !outs.length ? null : sig};
       if (mine.signal.aborted) return;
       for (const o of outs) showFigure(o.spec);
       if (outs.length) onResults();

@@ -40,3 +40,10 @@ test('errors: an undefined variable in the final script names the script, a bad 
   const b = await evaluateFinal('x = ;', 'y = 1;', {t}, {loader});
   assert.equal(b.ok, false); assert.match(b.message, /^init: /);
 });
+
+test('.step: {columns} becomes a matrix (rows x steps) the script can index', async () => {
+  const cols = [Float64Array.from([1, 2, 3]), Float64Array.from([10, 20, 30])];
+  const r = await evaluateFinal('', 'sz = size(vo, 2);\nlast = vo(3, 2);\nm = max(vo(:, 1));', {t: Float64Array.from([0, 1, 2]), vo: {columns: cols}}, {loader});
+  assert.ok(r.ok, r.message);
+  assert.deepEqual([r.fresh.sz, r.fresh.last, r.fresh.m], [2, 30, 3]);
+});

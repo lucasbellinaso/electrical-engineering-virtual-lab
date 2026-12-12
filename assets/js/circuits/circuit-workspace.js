@@ -5,6 +5,7 @@
  * The FINAL script (plots and analyses over the signals and measures) is the next slice; this module only returns the workspace it will extend.
  */
 import {compileScript, loadModule, createScriptContext, runMain} from '../script/exec/function-module.js';
+import {makeMatrix} from '../script/runtime/value.js';
 
 const fmtErrors = (what, errors) => `${what}: ${errors.map((e) => `${e.line ? `line ${e.line}: ` : ''}${e.message ?? e.code}`).join('; ')}`;
 
@@ -36,6 +37,13 @@ export async function evaluateWorkspace(init = '', expressions = {}, {loader} = 
   }
 }
 
+/** `{columns: [Float64Array, ...]}` (one column per `.step` value) becomes a matrix rows x steps. */
+const asSignal = (v) => {
+  if (!v || !Array.isArray(v.columns)) return v;
+  const n = v.columns[0]?.length ?? 0, d = new Float64Array(n * v.columns.length);
+  v.columns.forEach((c, j) => d.set(c, j * n));
+  return makeMatrix(n, v.columns.length, d);
+};
 const isSignalValue = (v) => typeof v === 'number' || Array.isArray(v) || v instanceof Float64Array;
 
 /** Identifier of a signal name (`V(out)` -> `V_out_`, `I(R1)` -> `I_R1_`); a leading digit gets an underscore. */
@@ -53,7 +61,7 @@ export async function evaluateFinal(init = '', finalText = '', signals = {}, {lo
     if (!base.ok) return base;
     const pin = {};
     for (const [k, v] of Object.entries(base.vars)) if (!k.startsWith('ewf_') && !k.startsWith('__') && isSignalValue(v)) pin[k] = v;
-    for (const [k, v] of Object.entries(signals)) pin[k] = v;
+    for (const [k, v] of Object.entries(signals)) pin[k] = asSignal(v);
     const c = compileScript(finalText, {knownVariables: Object.keys(pin), name: 'final'});
     if (!c.ok) return {ok: false, message: fmtErrors('final', c.errors)};
     const r = await runMain(await loadModule(c.code, {loader}), createScriptContext(), {inputs: pin});

@@ -2730,6 +2730,8 @@ try {
     assert.ok(Math.abs(t63[0] - 1) < 0.05 && Math.abs(t63[1] - 2) < 0.1 && Math.abs(t63[2] - 3) < 0.15, JSON.stringify(rows[0]));
     assert.equal(await ev(`${H}.results.last.spec.axes[0].traces.length`), 3);   // one signal x three steps
     assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.results.last.spec.axes[0].traces.map((t)=>t.name))`)).map((n) => n.replace(/^.*\[|\]$/g, '')), ['C1=1μ', 'C1=2μ', 'C1=3μ']);
+    // the final script gets the same runs as one matrix per signal (a column per step) and the vector of the stepped values
+    assert.deepEqual(await ev(`(()=>{const s=${H}.results.last.signals;return {t:s.t instanceof Float64Array,cols:Object.values(s).filter((v)=>v&&v.columns).map((v)=>v.columns.length),step:Array.from(s.C1)}})()`), {t: true, cols: [3], step: [1e-6, 2e-6, 3e-6]});
     // the operating point with a .step: one column per value
     await ev("(()=>{const s=document.querySelector('#sim-type');s.value='op';s.dispatchEvent(new Event('change'));true})()");
     await ev("document.querySelector('#run-op').click();true");
