@@ -196,7 +196,7 @@ try {
     assert.equal(await ev(`${H}.doc.getComponent('R1').params.value`), 4700);
     assert.equal(await ev(`${H}.stack.undoDepth`), depth + 1);
     assert.match(await netlist(), /^R1 N001 0 4\.7k$/m);
-    await ev("(()=>{const i=document.querySelector('input[data-param=value]');i.value='abc';i.dispatchEvent(new Event('input',{bubbles:true}));})()");
+    await ev("(()=>{const i=document.querySelector('input[data-param=value]');i.value='4.7#k';i.dispatchEvent(new Event('input',{bubbles:true}));})()");
     assert.match(await ev("document.querySelector('input[data-param=value]').closest('.eev-field').querySelector('.eev-field-error').textContent"), /Invalid number/);
     await ev("document.querySelector('.eev-inspector button[data-action=apply]').click();true");
     assert.equal(await ev(`${H}.doc.getComponent('R1').params.value`), 4700, 'invalid input not applied');
@@ -2861,6 +2861,28 @@ try {
     assert.deepEqual(await ev("[...document.querySelectorAll('#ws-head th')].map((t)=>t.textContent)"), ['Name', 'Value', 'Size', 'Class']);
     await ev(`${H}.stack.setParam('R1','value',4700);true`);
     await wait(() => ev("document.querySelectorAll('#ws-body tr[data-group=result]').length===0"), 'an edit clears the results');
+  });
+
+  await step('expressions in value fields: R1 = Rl/2 over the initial script, the solver gets the evaluated number, the row R1.value shows it, a plain number drops the expression, an undefined variable is an error', async () => {
+    await resetExample();
+    await ev("document.querySelector('#palette-script-init').click();true");
+    await wait(() => ev("!!document.querySelector('.eev-note-editor')"), 'editor open');
+    await ev("(()=>{const e=document.querySelector('.eev-note-editor');e.value='Rl = 2000;';e.dispatchEvent(new Event('input'));return true})()");
+    await key('Enter', 'Enter', 13, CTRL);
+    await wait(() => ev("!document.querySelector('.eev-note-editor')"), 'saved');
+    await ev(`${H}.stack.setParam('${RA}','exprs',JSON.stringify({value:'Rl/2'}));true`);
+    assert.match(await ev(`${H}.netlist.getFullText()`), new RegExp(`@params ${RA} [^\\n]*exprs=`), 'the expression is kept in the text');
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev(`[...document.querySelectorAll('#ws-body tr')].some((r)=>r.children[0].textContent==='${RA}.value')`), 'expression row');
+    assert.equal(await ev(`[...document.querySelectorAll('#ws-body tr')].find((r)=>r.children[0].textContent==='${RA}.value').children[1].textContent`), '1k');
+    // an undefined variable stops the simulation with its name
+    await ev(`${H}.stack.setParam('${RA}','exprs',JSON.stringify({value:'Rzz/2'}));true`);
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("/Rzz/.test(document.querySelector('#op-result').textContent)"), 'error names the variable');
+    // clearing the expression goes back to the stored number
+    await ev(`${H}.stack.setParam('${RA}','exprs','');true`);
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined && !/Rzz/.test(document.querySelector('#op-result').textContent)"), 'plain run again');
   });
 
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });

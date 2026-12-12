@@ -221,7 +221,8 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
   async function run(kind) {
     const value = commit(kind);
     if (!value) { message(tr('simFixFields'), 'ce-err'); return; }
-    const circuit = buildCircuit(kind), card = analysisLines({[kind]: value})[0] ?? null;
+    let circuit; try { circuit = await buildCircuit(kind); } catch (e) { clear(); message(String(e?.message ?? e), 'ce-err'); return; }   // the initial script or a field expression failed
+    const card = analysisLines({[kind]: value})[0] ?? null;
     clear();
     const extra = directives(), hasMeas = extra.some((x) => new RegExp(`^\\.meas(ure)?\\s+${kind}\\s`, 'i').test(x));
     if (circuit && !meters().length && !hasMeas) { message(tr('anNothingMeasured'), 'ce-warn'); return; }   // nothing chosen to be measured: explain how instead of plotting everything

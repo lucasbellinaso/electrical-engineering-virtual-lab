@@ -249,7 +249,7 @@ export function layoutLines(doc) {
       if (k === 'mode' || (!localDiode && isParameterActive(spec, c.params) && !d.layoutParams?.includes(k)) || (k === 'points' && (c.params.mode === 'steps' || c.params.mode === 'noise')) || (PULSE_KEYS.includes(k) && PERIODIC_MODES.includes(c.params.mode))) continue;
       const v = c.params[k];
       if (spec.type === 'pairs') { if (typeof v === 'string' && /^[^\s,]+( [^\s,]+)*$/.test(v) && v !== defaultText(spec)) items.push(`${k}=${v.replace(/ /g, ',')}`); continue; }
-      if (v !== undefined && (localDiode || v !== spec.default)) items.push(`${k}=${k === 'libraryFile' ? encodeURIComponent(v) : typeof v === 'number' ? fmtNum(v) : v}`);
+      if (v !== undefined && (localDiode || v !== spec.default)) items.push(`${k}=${k === 'libraryFile' || k === 'exprs' ? encodeURIComponent(v) : typeof v === 'number' ? fmtNum(v) : v}`);
     }
     if (items.length) out.push(`* @params ${c.id} ${items.join(' ')}`);
   }
@@ -1476,7 +1476,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
         const savedLocalDiode = r.type === 'diode' && ['folder-diode','simple-diode','ideal-diode'].includes(extra.kv.modelLevel) && ['is','n','cjo','vj','m','tt','bv','ibv'].includes(k);
         if (!spec || (k in r.params && !savedLocalDiode && !savedFolder)) { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: "${k}" ignored.`); continue; }
         let val;
-        try { val = k === 'libraryFile' ? decodeURIComponent(raw) : spec.type === 'number' ? tryNum(raw) : spec.type === 'boolean' ? (raw === 'true' ? true : raw === 'false' ? false : undefined) : raw.replace(/,/g, ' '); }
+        try { val = k === 'libraryFile' || k === 'exprs' ? decodeURIComponent(raw) : spec.type === 'number' ? tryNum(raw) : spec.type === 'boolean' ? (raw === 'true' ? true : raw === 'false' ? false : undefined) : raw.replace(/,/g, ' '); }
         catch { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: invalid encoding for "${k}".`); continue; }
         try { if (val === undefined) throw 0; resolveParams({...d, params: {[k]: spec}}, {[k]: val}); params[k] = val; } catch { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: invalid value for "${k}".`); }
       }

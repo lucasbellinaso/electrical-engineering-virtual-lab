@@ -6,7 +6,7 @@ import {getSymbol, groundSymbol} from '../../../vendor/spice-ts/schematic/symbol
 import {SYMBOL_TAGS, SYMBOL_ATTRS} from '../../schematic/render.js?v=1.1.183';
 import {transformVector} from '../document.js?v=1.1.183';
 import {uprightTransform, uprightMatrix} from '../upright-text.js?v=1.1.183';
-import {getDescriptor, defaultParams, isParameterActive, symbolImagePath, parseEngineeringNumber, formatEngineeringNumber, wavePairs, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.183';
+import {readExprs, writeExprs, looksLikeExpression, EXPRS_PARAM, getDescriptor, defaultParams, isParameterActive, symbolImagePath, parseEngineeringNumber, formatEngineeringNumber, wavePairs, TSCIRCUIT_UNIT_PX, TSCIRCUIT_PINS, waveShape, transformerLayout} from './analog.js?v=1.1.183';
 import {formatEngineeringQuantity, parseEngineeringQuantity} from '../../engineering-notation.js?v=1.1.183';
 import {vectorElements} from './analog-vector.js?v=1.1.183';
 import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.183';
@@ -370,7 +370,7 @@ export function analogParamActive(component, name) {
 }
 export const analogViewAdapter = Object.freeze({
   symbolRenderer: analogSymbolRenderer,
-  numbers: Object.freeze({parse: (text, unit) => { try { return parseEngineeringQuantity(text, unit); } catch (error) { if (!/\s/.test(text) && (!unit || /^[+-]?\d+[a-zA-Z??]\d+$/.test(text))) return parseEngineeringNumber(text); throw error; } }, format: formatEngineeringNumber, hintKey:'spice.unitsHint'}),
+  numbers: Object.freeze({parse: (text, unit) => { try { return parseEngineeringQuantity(text, unit); } catch (error) { if (!/\s/.test(text) && (!unit || /^[+-]?\d+[a-zA-Z??]\d+$/.test(text))) return parseEngineeringNumber(text); throw error; } }, format: formatEngineeringNumber, hintKey:'spice.unitsHint', expressions: Object.freeze({param: EXPRS_PARAM, looksLike: looksLikeExpression, read: readExprs, write: writeExprs})}),
   paramActive: analogParamActive,
   unitPx: TSCIRCUIT_UNIT_PX
 });

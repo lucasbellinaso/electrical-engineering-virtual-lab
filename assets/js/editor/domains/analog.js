@@ -591,7 +591,19 @@ const DRAWING = Object.freeze({
   netlist:Object.freeze({kind:'drawing',prefix:null,letter:null}),ports:[],center:{x:0,y:0},
   symbol:{renderer:'drawing'},parameterSchema:canvasDrawingDescriptor.params,solver:null
 });
-export const ANALOG_DESCRIPTORS=Object.freeze([...SIMULATABLE,...VISUAL_ONLY,NOTE,DRAWING]);
+/** Types whose numeric fields may hold an EXPRESSION over the workspace variables (circuit-workspace.js). The diagram keeps the plain number (the
+ *  last one the person typed); the expression is stored in the hidden string parameter `exprs` (JSON {param: 'text'}) and is evaluated when simulating. */
+export const EXPR_TYPES=Object.freeze(['resistor','capacitor','inductor','vsource','isource']);
+export const EXPRS_PARAM='exprs';
+/** `exprs` text -> {param: 'expression'} (anything unreadable is ignored) and back ('' when empty; keys sorted so the saved text is stable). */
+export function readExprs(raw){
+  try{const o=JSON.parse(typeof raw==='string'&&raw?raw:'{}');return o&&typeof o==='object'&&!Array.isArray(o)?Object.fromEntries(Object.entries(o).filter(([,v])=>typeof v==='string'&&v.trim()!=='')):{};}catch{return {};}
+}
+export function writeExprs(o){const k=Object.keys(o??{}).sort();return k.length?JSON.stringify(Object.fromEntries(k.map(x=>[x,o[x]]))):'';}
+/** Text that is not a number but could be an expression over workspace variables (`Rl/2`, `2*pi*f0*L`): an identifier, then only operators and calls. Whether it evaluates is decided when simulating. */
+export const looksLikeExpression=text=>typeof text==='string'&&text.length<=200&&/(^|[^0-9A-Za-z_.])[A-Za-z_]\w*/.test(text)&&/^[A-Za-z0-9_+\-*/^().,\s]+$/.test(text);
+const withExprs=d=>EXPR_TYPES.includes(d.id)?Object.freeze({...d,parameterSchema:Object.freeze({...d.parameterSchema,[EXPRS_PARAM]:Object.freeze({type:'string',default:'',optional:true,hidden:true,hiddenInspector:true,since:true})}),layoutParams:Object.freeze([...(d.layoutParams??[]),EXPRS_PARAM])}):d;
+export const ANALOG_DESCRIPTORS=Object.freeze([...SIMULATABLE.map(withExprs),...VISUAL_ONLY,NOTE,DRAWING]);
 const BY_ID=new Map(ANALOG_DESCRIPTORS.map(d=>[d.id,d]));
 // With a model taken from the folder, the fields of the local model (FOLDER_MODEL[type].params: IS, N, BF, VTO, KP ...) are not shown or validated: the file holds them.
 // W and L of the MOSFET, the probes and the symbol style stay. The values are kept in the component, so going back to a local level finds them.
@@ -1263,7 +1275,15 @@ function resolveControlledSources(deferred,{lines,extra,measured,ids,known,opts}
  * Titulo: opts.title, senao meta.title, senao 'EEVL analog netlist'.
  */
 export const DEFAULT_TITLE='EEVL analog netlist';
-export function buildNetlist(doc,{title,analysis,layout=false,probes=false}={}){
+/** The same document with plain numbers in place of some fields: `values` = {'R1.value': 2000}. Connectivity is unchanged, so the document's own methods still apply. */
+function withValues(doc,values){
+  const by=new Map();
+  for(const [key,v] of Object.entries(values)){const i=key.lastIndexOf('.'),id=key.slice(0,i);if(!by.has(id))by.set(id,{});by.get(id)[key.slice(i+1)]=v;}
+  const components=doc.state.components.map(c=>by.has(c.id)?{...c,params:{...c.params,...by.get(c.id)}}:c);
+  return Object.create(doc,{state:{value:{...doc.state,components},enumerable:true}});
+}
+export function buildNetlist(doc,{title,analysis,layout=false,probes=false,values}={}){
+  if(values&&isDocument(doc)&&Object.keys(values).length)doc=withValues(doc,values);
   const opts={analysis,layout:layout===true,probes:probes===true};
   title??=(isDocument(doc)?doc.state.meta?.title:undefined)??DEFAULT_TITLE;
   return isDocument(doc)?buildDocumentNetlist(doc,title,opts):buildLegacyNetlist(doc,title,opts);
@@ -1277,7 +1297,7 @@ const ID_PREFIX={ground:'GND',netlabel:'LBL',note:'TXT'};
 const VISUAL_PREFIX='X';
 const fmtPairs=pts=>pts.flatMap(p=>p.map(f)).join(' ');
 function contractParam(spec){
-  const extra={...(spec.unique?{unique:true}:{}),...(typeof spec.suggest==='function'?{suggest:spec.suggest}:{}),...(spec.step!==undefined?{step:spec.step}:{}),...(spec.when?{when:spec.when}:{}),...(spec.sameSymbol?{sameSymbol:spec.sameSymbol}:{})};
+  const extra={...(spec.unique?{unique:true}:{}),...(typeof spec.suggest==='function'?{suggest:spec.suggest}:{}),...(spec.step!==undefined?{step:spec.step}:{}),...(spec.when?{when:spec.when}:{}),...(spec.sameSymbol?{sameSymbol:spec.sameSymbol}:{}),...(spec.hiddenInspector?{hidden:true}:{})};
   return {...contractParamBase(spec),...extra};
 }
 function contractParamBase(spec){

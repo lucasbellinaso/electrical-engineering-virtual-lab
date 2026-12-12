@@ -21,8 +21,10 @@ export function parseField(schema, raw, numbers) {
       const text = String(raw).trim();
       if (text === '') return {ok: false, key: 'inspector.required'};
       let v;
-      try { v = numbers?.parse ? numbers.parse(text, schema.unit) : Number(text); } catch { return {ok: false, key: 'inspector.invalidNumber'}; }
-      if (typeof v !== 'number' || !Number.isFinite(v)) return {ok: false, key: 'inspector.invalidNumber'};
+      // text that is not a number but reads as an expression over workspace variables (numbers.expressions.looksLike): kept as an expression, evaluated when simulating
+      const asExpression = () => (numbers?.expressions?.looksLike?.(text) ? {ok: true, expression: text} : {ok: false, key: 'inspector.invalidNumber'});
+      try { v = numbers?.parse ? numbers.parse(text, schema.unit) : Number(text); } catch { return asExpression(); }
+      if (typeof v !== 'number' || !Number.isFinite(v)) return asExpression();
       if (schema.type === 'integer' && !Number.isInteger(v)) return {ok: false, key: 'inspector.notInteger'};
       if (schema.min !== undefined && v < schema.min) return {ok: false, key: 'inspector.belowMin', params: {min: fmt(numbers, schema.min, schema.unit)}};
       if (schema.max !== undefined && v > schema.max) return {ok: false, key: 'inspector.aboveMax', params: {max: fmt(numbers, schema.max, schema.unit)}};
@@ -138,6 +140,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       input.addEventListener('input', () => { err.textContent = ''; input.setAttribute('aria-invalid', 'false'); });
     }
     const grp = groupOf(comp);
+    const exprCfg = numbers?.expressions, savedExprs = exprCfg ? exprCfg.read(comp.params[exprCfg.param]) : {};   // fields that hold an expression show its text
     const menu = buildMenu(comp, d, grp);
     if (menu) form.append(menu);
     // Every field is built; visibility follows the CURRENT (unapplied) selector values, so
@@ -168,7 +171,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
         input = h('input', {id, type: 'checkbox', checked: value === true});
       } else {
         input = h('input', {id, type: 'text', autocomplete: 'off', spellcheck: 'false', inputmode: s.type === 'string' ? 'text' : 'text',
-          value: s.type === 'string' ? value : (() => { try { return numbers?.format ? numbers.format(value) : String(value); } catch { return String(value); } })()});
+          value: s.type === 'string' ? value : (savedExprs[name] ?? (() => { try { return numbers?.format ? numbers.format(value) : String(value); } catch { return String(value); } })())});
       }
       input.dataset.param = name;
       input.setAttribute('aria-describedby', errId);
@@ -199,7 +202,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
             if (s.type === 'string') {   // text: steps only from a written whole number; an expression (e.g. np) is left as it is
               if (!/^\s*[+-]?\d+\s*$/.test(input.value)) { input.focus(); return; }
               base = Number(input.value);
-            } else { const now = parseField(s, input.value, numbers); base = now.ok ? now.value : Number(value); }
+            } else { const now = parseField(s, input.value, numbers); base = now.ok && now.value !== undefined ? now.value : Number(value); }
             let next = (Number.isInteger(base) ? base : Math.round(Number(base) || 0)) + dir * (Number.isInteger(s.step) && s.step > 0 ? s.step : 1);
             if (s.min !== undefined) next = Math.max(s.min, next);
             if (s.max !== undefined) next = Math.min(s.max, next);
@@ -631,7 +634,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       if (f.s.type === 'enum' || f.s.type === 'boolean') { draft[name] = rawOf(f); continue; }
       if (f.s.type === 'string') { draft[name] = rawOf(f); continue; }
       const r = parseField(f.s, rawOf(f), numbers);
-      if (r.ok) draft[name] = r.value;
+      if (r.ok && r.value !== undefined) draft[name] = r.value;
     }
     const out = src.derive(draft, changed) ?? {};
     if (out.error) { if (own) fieldError(own, out.key && t(out.key, out.args) !== out.key ? t(out.key, out.args) : out.error); return; }
@@ -663,6 +666,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     if (!comp) return false;
     const d = registry.getType(comp.type), grp = groupOf(comp);
     const changes = [], gvals = {};
+    const exprCfg = numbers?.expressions, nextExprs = exprCfg ? exprCfg.read(comp.params[exprCfg.param]) : {};
     let bad = null;
     if (folderSelect && folderFm && fields.get(folderFm.key)?.input.value === folderFm.level) {
       const selected = folderModels[Number(folderSelect.value) - 1];
@@ -680,9 +684,15 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
         try { checkLabelName(d, r.value); } catch (e) { if (!(e instanceof EditorError)) throw e; fieldError(f, refusal(e, comp, d, r.value)); bad ??= f; continue; }
       }
       if (!r.ok) { bad ??= f; continue; }
+      if (r.expression !== undefined) {   // an expression over workspace variables: the number stays, the expression is kept in the hidden parameter
+        if (f.group || !exprCfg) { fieldError(f, t('inspector.invalidNumber')); bad ??= f; continue; }
+        nextExprs[name] = r.expression; continue;
+      }
+      if (name in nextExprs && !f.group) delete nextExprs[name];   // a plain number replaces the expression
       if (f.group) { if (rawOf(f) !== f.shown) gvals[name] = r.value; continue; }   // only what was typed (or linked) counts: the others keep their exact stored value
       if (r.value !== comp.params[name]) changes.push([name, r.value]);
     }
+    if (exprCfg && !bad) { const w = exprCfg.write(nextExprs); if (w !== (comp.params[exprCfg.param] ?? '')) changes.push([exprCfg.param, w]); }
     // coupled group: the fields of the equivalent transformer become the L and k of each inductor
     const gsets = [];
     if (grp && Object.keys(gvals).length) {

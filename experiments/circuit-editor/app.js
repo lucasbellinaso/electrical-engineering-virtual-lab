@@ -20,6 +20,8 @@ import {visibleNodes} from '../../assets/js/circuits/internal-nodes.js';
 import {createCircuitAnalysisExecution} from '../../assets/js/circuits/analysis-execution.js';
 import {initDockShell, SPEC, STORAGE_KEY} from '../../assets/js/ui/editor-shell.js?v=1.1.183';
 import {createWorkspaceView, variableRow} from './workspace-view.js?v=1.1.183';
+import {resolveExpressions} from './expressions.js?v=1.1.183';
+import {runInitScript} from '../../assets/js/circuits/workspace-client.js?v=1.1.183';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
 import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.183';
 import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.183';
@@ -205,6 +207,14 @@ function clearOperatingPoint() {
   const out = $('#op-result'); out.replaceChildren(); delete out.dataset.result;
   wsView?.clearResults();
 }
+/** Runs the initial script and the field expressions (see expressions.js); the Workspace shows the variables and what each expression gave.
+ *  Returns {'R1.value': number} for the netlist (or undefined when nothing is defined); throws ExpressionError with a message ready to show. */
+async function simulationValues() {
+  const r = await resolveExpressions({components: doc.state.components, run: runInitScript});
+  if (!r) return undefined;
+  wsView.setScript([...r.variables.map(variableRow), ...r.expressions.map((e) => variableRow({name: e.key, text: formatSpiceNumber(e.value)}))]);
+  return r.values;
+}
 // The solve runs in the shared analysis Worker (op today; ac/tran use the same lane); a newer run or any edit cancels the old one.
 // The status line (#op-result) says how the solve went; the node voltages and diode points become rows of the Workspace table.
 const analysis = createCircuitAnalysisExecution();
@@ -218,7 +228,9 @@ async function runOperatingPoint() {
   opAbort?.abort(); const abort = opAbort = new AbortController();
   try {
     // DC netlist: waveform sources contribute their t=0 value, as in SPICE.
-    const dirs = directives(), base = buildNetlist(doc, {analysis: 'op'}).text;
+    const values = await simulationValues();
+    if (abort.signal.aborted) return;
+    const dirs = directives(), base = buildNetlist(doc, {analysis: 'op', values}).text;
     const netlist = dirs.length ? base.replace(/\n\.end\s*$/i, `\n${dirs.join('\n')}\n.end\n`) : base;   // .nodeset seeds the solve, .step repeats it
     const {result: r, steps} = await analysis.submit({kind: 'op', netlist}, {signal: abort.signal});
     if (abort.signal.aborted) return;
@@ -494,7 +506,7 @@ async function boot() {
     meters: () => { try { const n = buildNetlist(doc, {probes: true}); return [...metersOf(doc.state.components, n.text), ...n.probes]; } catch (e) { if (e instanceof NetlistError) return []; throw e; } },
     looseNodes, showLooseNodes,
     sources: () => doc.state.components.filter((c) => ['vsource', 'isource', 'vgnd'].includes(c.type)).map((c) => c.id),
-    buildCircuit: (kind) => { try { return buildNetlist(doc, kind === 'dc' ? {analysis: 'op', probes: true} : {probes: true}).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
+    buildCircuit: async (kind) => { const values = await simulationValues(); try { return buildNetlist(doc, kind === 'dc' ? {analysis: 'op', probes: true, values} : {probes: true, values}).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
     nodeLabel: (node) => displayNodeName(netlistNodeNames(lastNetlist ?? ''), node)});
   $('#palette-search').addEventListener('input', filterPalette);
   stack.subscribe(() => { markScripts(); projectTabs.markDirty(); trackVgndStyle(); updateNetlist(); clearOperatingPoint(); results.clear(); results.refresh(); });
