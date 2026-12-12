@@ -108,11 +108,11 @@ menos de 64 incógnitas e continuam inteiramente no JavaScript. Estas rotinas s�
 ## Newton do Spice em Rust (fase 5a)
 
 `solveNonlinearTransient` (`circuits/nonlinear-transient.js`) roda o laço de Newton inteiro em Rust (`native/kernels/src/newton.rs`,
-`nt_run`) para circuitos **lineares com diodos e chaves** (fases 5a e 5s): montagem de G e do vetor, avaliação dos diodos, refatoração LU com os
+`nt_run`) para circuitos **lineares com diodos, chaves e MOSFETs** (fases 5a, 5s e 5b): montagem de G e do vetor, avaliação dos diodos, refatoração LU com os
 pivôs já escolhidos, solução, limitação de junção e teste de convergência, sem cópias entre iterações.
 
-- **Escolha por circuito.** Se houver MOSFET, BJT, fonte comportamental, BJT gp ou diodo do modelo simples com `CJO`/`TT` ≠ 0,
-  o circuito inteiro roda no JavaScript, como antes. Entram no Rust as chaves (`SW` e `VSWITCH`, `switch-model.js`) e a
+- **Escolha por circuito.** Se houver BJT, MOSFET do modelo de laboratório, fonte comportamental, BJT gp ou diodo do modelo simples com `CJO`/`TT` ≠ 0,
+  o circuito inteiro roda no JavaScript, como antes. Entram no Rust os MOSFETs de nível 1 (com as capacitâncias constantes de porta CGS/CGD, inclusive as de CGSO/CGDO), as chaves (`SW` e `VSWITCH`, `switch-model.js`) e a
   capacitância de junção e de difusão dos diodos (`diodeCharge`). Fica no JavaScript também se o WebAssembly não carregou.
 - **Pivôs.** Na primeira iteração (ou quando os pivôs deixam de servir) o Rust devolve `NEED_SYNC`; o JavaScript faz a
   fatoração do spice-ts (`createSparseKernelSession().sync`), recarrega o espelho e o Rust continua.
@@ -124,6 +124,10 @@ pivôs já escolhidos, solução, limitação de junção e teste de convergênc
   O `Math.pow` do V8 usa a `pow` da libc da plataforma, que nenhuma porta reproduz (a `powf` do Rust difere em ~4% dos
   casos); por isso o módulo **importa** `env.pow` (= `Math.pow`) para a capacitância de depleção do diodo. O carregador
   fornece o import; quem instanciar o `.wasm` por conta própria precisa passar `{env:{pow:Math.pow}}`.
+- **Verificação 5b** (MOSFET, Node 22): 8 netlists (chave NMOS, inversor CMOS, amplificador do editor, VDS reverso, PMOS de lado alto,
+  meia ponte, MOSFET com chave) e 600 circuitos aleatórios com MOSFET, chave e diodos, sem nenhuma diferença; os exemplos do editor
+  idênticos. As contas do MOSFET só usam +, −, ×, ÷ (sem funções transcendentes), então a paridade é exata. Tempo (JS → WASM):
+  amplificador do editor 16 → 9 ms, inversor 24 → 12 ms, meia ponte 183 → 89 ms, PMOS de lado alto 92 → 43 ms (1,8–2,1×).
 - **Verificação 5s** (Node 22): 8 netlists de buck (SW, VSWITCH, retificador síncrono, passo fixo, diodo com CJO/TT) e 600
   circuitos aleatórios com chaves e diodos com capacitância, sem nenhuma diferença; buck do editor 286 → 172 ms (1,7×),
   mesmo buck sem CJO 29 → 16 ms. Com chaves os pivôs mudam com mais frequência (a condutância varia 1e6×), então há mais

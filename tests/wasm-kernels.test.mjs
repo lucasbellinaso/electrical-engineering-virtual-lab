@@ -32,7 +32,7 @@ function fakeModule(abi) {
     ['gj_solve', [...Array(5).fill(i32), f64], i32, [0x41, 0]],
     ['sp_refactor', [...Array(16).fill(i32), f64], i32, [0x41, 0]],
     ['sp_solve', Array(11).fill(i32), i32, [0x41, 0]],
-    ['nt_hdr_words', [], i32, [0x41, 43]],
+    ['nt_hdr_words', [], i32, [0x41, 51]],
     ['nt_run', [i32], i32, [0x41, 0]],
     ['nt_exp', [f64], f64, [0x20, 0]],
     ['nt_log', [f64], f64, [0x20, 0]],
@@ -247,6 +247,10 @@ const netlistsNewton = {
   'buck-vswitch': [`b\nV1 N001 0 DC 12\nV2 N002 0 PULSE(0 5 0 100n 100n 9.9u 20u)\nS1 N001 N003 N002 0 S1_m\n.model S1_m VSWITCH(RON=50m ROFF=1meg VON=3 VOFF=2)\nD1 0 N003 D1_m\n.model D1_m D(IS=1e-14 N=1 CJO=50p TT=2n)\nL1 N003 N004 100u\nC1 N004 0 100u\nR1 N004 0 5\n.tran 100n 300u\n.end`, { method: 'be' }],
   'buck-sincrono': [`b\nV1 N001 0 DC 12\nV2 N002 0 PULSE(0 5 0 100n 100n 9.9u 20u)\nS1 N001 N003 N002 0 S1_m\nV3 N005 0 PULSE(5 0 10.5u 100n 100n 8.9u 20u)\nS2 N003 0 N005 0 S1_m\n.model S1_m SW(VT=2.5 VH=0.1 RON=50m ROFF=1meg)\nL1 N003 N004 100u\nC1 N004 0 100u\nR1 N004 0 5\n.tran 100n 300u\n.end`, {}],
   'diodo-capacitancia': ['d\nV1 a 0 SIN(0 8 1k)\nR1 a b 100\nD1 b c DX\n.model DX D(IS=1e-14 N=1 CJO=1n VJ=0.7 M=0.5 FC=0.5 TT=10n)\nR2 c 0 1k\nC1 c 0 10n\n.tran 1u 1m\n.end', {}],
+  'nmos-chave': ['n\nV1 d 0 DC 12\nV2 g 0 PULSE(0 5 0 100n 100n 9.9u 20u)\nR1 d x 10\nM1 x g 0 0 NB W=1m L=2u\nL1 d y 10u\nR2 y 0 100\n.model NB NMOS(VTO=2 KP=200u LAMBDA=0.01 CGS=200p CGD=50p)\n.tran 100n 200u\n.end', {}],
+  inversor: ['cmos\nV1 vdd 0 DC 5\nV2 in 0 PULSE(0 5 1u 10n 10n 10u 20u)\nM1 out in 0 0 NN W=20u L=1u\nM2 out in vdd vdd PP W=40u L=1u\nC1 out 0 1p\n.model NN NMOS(VTO=0.8 KP=100u LAMBDA=0.02 CGS=10f CGD=5f)\n.model PP PMOS(VTO=-0.9 KP=40u LAMBDA=0.03 CGS=20f CGD=10f)\n.tran 10n 40u\n.end', {}],
+  'vds-reverso': ['rev\nV1 a 0 SIN(0 5 1k)\nR1 a d 100\nM1 d g 0 0 NA W=100u L=2u\nV2 g 0 DC 3\n.model NA NMOS(VTO=1 KP=2m LAMBDA=0.02 RS=5 RD=5)\n.tran 2u 2m\n.end', {}],
+  'mos-e-chave': ['mix\nV1 vin 0 DC 12\nV2 g 0 PULSE(0 6 0 100n 100n 9.9u 20u)\nM1 vin g a a NN W=1m L=2u\nS1 a o g 0 SA\nR1 o 0 5\nC1 o 0 10u\n.model NN NMOS(VTO=2 KP=200u CGS=100p)\n.model SA SW(VT=2.5 VH=0.1 RON=50m ROFF=1meg)\n.tran 100n 200u\n.end', {}],
   transbordo: ['h\nV1 a 0 PULSE(0 1e308 1u 1n 1n 50u 100u)\nR1 a b 1e-300\nR2 b 0 1e-300\nD1 b 0 DM\n.model DM D(IS=1e-14 N=1)\n.tran 10n 100u\n.end', {}],
 };
 (() => { let s = 'escada\nV1 n0 0 SIN(0 5 1k)\n'; for (let i = 0; i < 30; i++) s += `R${i} n${i} n${i + 1} 10\nC${i} n${i + 1} 0 1n\nD${i} n${i + 1} m${i} DX\nRM${i} m${i} 0 1k\n`; netlistsNewton.escada = [s + '.model DX D(IS=1e-14 N=1.5)\n.tran 5u 1m\n.end', {}]; })();
@@ -277,11 +281,11 @@ test('paridade: Newton do Spice em Rust (diodos) dá o mesmo resultado que o Jav
   } finally { useJavaScriptKernels(); }
 });
 
-test('Newton em Rust: circuito com MOSFET continua inteiro no JavaScript', async () => {
+test('Newton em Rust: circuito com BJT continua inteiro no JavaScript', async () => {
   try {
     await initKernels({ mode: 'wasm', bytes });
     const antes = kernelsUsage();
-    const texto = 'm\nV1 d 0 DC 5\nV2 g 0 PULSE(0 5 0 1u 1u 50u 100u)\nR1 d x 100\nM1 x g 0 0 MLAB\n.model MLAB NMOS(Level=1 VTO=3 KP=600u Lambda=0.02)\n.tran 1u 100u\n.end';
+    const texto = 'q\nV1 c 0 DC 5\nV2 b 0 PULSE(0 2 0 1u 1u 50u 100u)\nR1 c x 100\nRB b y 1k\nQ1 x y 0 QN\n.model QN NPN(IS=1e-14 BF=100)\n.tran 1u 100u\n.end';
     solveNonlinearTransient(texto, {});
     assert.equal(kernelsUsage().newtonSteps, antes.newtonSteps);
   } finally { useJavaScriptKernels(); }

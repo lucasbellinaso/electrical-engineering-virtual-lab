@@ -21,7 +21,7 @@ import {parseBehavioralExpression} from './behavioral-expression.js';
 import {solveNonlinearDC} from './nonlinear-dc.js';
 import {solveLinearTransient,forceNodeVoltages,parseTransientNetlist,normalizeTransientOptions,evalWaveform,waveformBreakpoints} from './linear-transient.js';
 import {diodeEval,junctionVcrit,limitJunction,limitDiodeVoltage,validateDiodeParams,DIODE_DEFAULTS} from './diode-model.js';
-import {mosfetEval,limitFetVoltage,assertFetAnalysis} from './mosfet-model.js';
+import {mosfetEval,limitFetVoltage,assertFetAnalysis,validateMosfetParams,MOSFET_DEFAULTS} from './mosfet-model.js';
 import {bjtEval,bjtVcrit,bjtBaseResistance,BJT_DEFAULTS,assertBjtAnalysis,hasGummelPoon,bjtBiasInDomain} from './bjt-model.js';
 import {diodeCharge,bjtCharges,bjtSubstrateCharge,FORWARD_BIAS_KNEE} from './device-charge.js';
 import {createSparseFactorization,createSparseKernelSession} from '../core/sparse.js';
@@ -88,6 +88,15 @@ function kernelSwitchRow(w){
   }
   if(!f.every(Number.isFinite))return null;
   return {i:[w.p,w.n,w.cp,w.cn,w.pp,w.pn,w.np,w.nn,w.pcp,w.pcn,w.ncp,w.ncn],f};
+}
+
+/** MOSFET row for the WebAssembly Newton loop (FET_I32/FET_F64 in newton.rs); null: laboratory model or invalid parameters (JavaScript path). */
+function kernelFetRow(m){
+  if(m.par.fetModel==='laboratory')return null;
+  try{validateMosfetParams({...MOSFET_DEFAULTS,...m.par});}catch{return null;}
+  const par={...MOSFET_DEFAULTS,...m.par},p=par.type==='p'?-1:1,f=Float64Array.of(p,p*par.vto,par.kp*par.w/par.l,par.lambda,par.gmin);
+  if(!f.every(Number.isFinite))return null;
+  return {i:[m.d,m.g,m.s,m.dd,m.dg,m.ds,m.sd,m.sg,m.ss],f};
 }
 
 /**
@@ -182,8 +191,8 @@ export function solveNonlinearTransient(input,options={}){
   const gpBjts=[];
   diodes.forEach((d,k)=>caps.push({a:d.p,b:d.n,eval:v=>diodeCharge(v,d.cap),src:{kind:'d',k}}));
   fets.forEach((f,k)=>{
-    if(f.cgs>0)caps.push({a:f.g,b:f.s,eval:v=>({q:f.cgs*v,c:f.cgs}),src:{kind:'x'}});
-    if(f.cgd>0)caps.push({a:f.g,b:f.d,eval:v=>({q:f.cgd*v,c:f.cgd}),src:{kind:'x'}});
+    if(f.cgs>0)caps.push({a:f.g,b:f.s,eval:v=>({q:f.cgs*v,c:f.cgs}),cval:f.cgs,src:{kind:'x'}});
+    if(f.cgd>0)caps.push({a:f.g,b:f.d,eval:v=>({q:f.cgd*v,c:f.cgd}),cval:f.cgd,src:{kind:'x'}});
   });
   bjts.forEach((q,k)=>{
     if(q.par.bjtModel==='laboratory')return; // laboratory model has no charge storage
@@ -294,15 +303,23 @@ export function solveNonlinearTransient(input,options={}){
      full factorizations run in JavaScript; results are identical to the JavaScript loop. ---- */
   let kernel;   // undefined: not decided yet; null: this circuit runs in JavaScript
   const openKernel=()=>{
-    if(!activeKernels()||fets.length||bjts.length||behavioralDevices.length||gpBjts.length)return null;
+    if(!activeKernels()||bjts.length||behavioralDevices.length||gpBjts.length)return null;
     const rows=[];
     for(const d of diodes){const r=kernelDiodeRow(d);if(r===null)return null;rows.push(r);}
+    const fetRows=[],fetCaps=[];
+    for(const m of fets){
+      const r=kernelFetRow(m);if(r===null)return null;fetRows.push(r);
+    }
+    for(const cp of caps)if(cp.src.kind==='x'){   // without BJTs these are the gate capacitances (constant q = c v)
+      if(!(typeof cp.cval==='number'&&Number.isFinite(cp.cval)))return null;
+      fetCaps.push({i:[cp.a,cp.b,cp.aa,cp.bb,cp.ab,cp.ba],c:cp.cval});
+    }
     const sws=[];
     for(const w of switches){const r=kernelSwitchRow(w);if(r===null)return null;sws.push(r);}
     const session=createSparseKernelSession({...G,values:base});
     if(session===null)return null;
     try{
-      const newton=activeKernels().spiceNewton({n:size,nodes:N,nnz:base.length,maxNewton,base,cv:C.values,diodes:rows,switches:sws,vntol:opt.vntol,abstol:opt.abstol,reltol:opt.reltol,mirror:session.mirror,sync:v=>session.sync(v)});
+      const newton=activeKernels().spiceNewton({n:size,nodes:N,nnz:base.length,maxNewton,base,cv:C.values,diodes:rows,switches:sws,fets:fetRows,fetCaps,vntol:opt.vntol,abstol:opt.abstol,reltol:opt.reltol,mirror:session.mirror,sync:v=>session.sync(v)});
       return {step:newton.step,dispose(){newton.dispose();session.dispose();}};
     }catch{session.dispose();return null;}
   };
