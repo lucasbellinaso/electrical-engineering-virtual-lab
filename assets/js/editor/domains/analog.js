@@ -377,18 +377,22 @@ const SIMULATABLE=[
     descriptor({id,nameKey:'editor.analog.'+(model==='NMOS'?'nmos':'pmos'),name,netlist:{kind:'card',prefix:'M',letter:'M',model},
       ports:[port('top1','D','t',0,-30),port('left1','G','l',-30,0),port('bottom1','S','b',0,20)],center:{x:-10,y:0},
       symbol:{renderer:'vector',vector:id,bbox:{x:-30,y:-30,w:40,h:50}},
-      layoutParams:['symbolStyle'],parameterSchema:{symbolStyle:{type:'enum',values:['transistor-circle','transistor-no-circle'],default:'transistor-circle',since:true},modelLevel:{type:'enum',values:['mos-level1','fet-laboratory'],default:'mos-level1',since:true},
+      layoutParams:['symbolStyle'],parameterSchema:{symbolStyle:{type:'enum',values:['transistor-circle','transistor-no-circle'],default:'transistor-circle',since:true},modelLevel:{type:'enum',values:['mos-level1','mos-level3','fet-laboratory'],default:'mos-level1',since:true},
         labvt:num({unit:'V',min:-100,max:100,default:2,modelLevel:'fet-laboratory',since:true}),labk:num({unit:'A/V^2',min:1e-12,max:100,default:10/36000,modelLevel:'fet-laboratory',since:true}),
         w:num({unit:'m',min:1e-9,max:1,default:20e-6}),l:num({unit:'m',min:1e-9,max:1,default:2e-6}),
         vto:num({unit:'V',min:-100,max:100,default:vto,excludeModelLevel:'fet-laboratory'}),kp:num({unit:'A/V^2',min:1e-9,max:100,default:kp,excludeModelLevel:'fet-laboratory'}),lambda:num({unit:'1/V',min:0,max:10,default:0,excludeModelLevel:'fet-laboratory'}),
-        cgs:num({unit:'F',min:0,max:1,default:0,excludeModelLevel:'fet-laboratory'}),cgd:num({unit:'F',min:0,max:1,default:0,excludeModelLevel:'fet-laboratory'})},
+        cgs:num({unit:'F',min:0,max:1,default:0,excludeModelLevel:['fet-laboratory','mos-level3']}),cgd:num({unit:'F',min:0,max:1,default:0,excludeModelLevel:['fet-laboratory','mos-level3']}),
+        // level 3 (detailed): capacitances (never zero: they are capacitor elements of the subcircuit) and the transit time of the body diode (its reverse recovery)
+        cgs3:num({unit:'F',min:1e-15,max:1,default:1e-10,modelLevel:'mos-level3',since:true}),cgd3:num({unit:'F',min:1e-15,max:1,default:1e-11,modelLevel:'mos-level3',since:true}),cds3:num({unit:'F',min:1e-15,max:1,default:1e-11,modelLevel:'mos-level3',since:true}),tt:num({unit:'s',min:1e-12,max:1e-3,default:1e-8,modelLevel:'mos-level3',since:true})},
       solver:sim(['dc','ac','tran'])})),
   // IGBT (EEVL Spice, nivel 2): um NMOS comanda um PNP (modelo de Hu) dentro do subcircuito EEVL_IGBT de generic-ic-models.js; instancia `X<nome> c g e EEVL_IGBT Vth= Kp= Bf=`
   // e `* @kind <nome> igbt` para voltar como o mesmo componente. Pinos: c (topo), g (esquerda), e (embaixo). So ponto de operacao e transiente, como o MOSFET.
   descriptor({id:'igbt',nameKey:'editor.analog.igbt',name:'IGBT',netlist:{kind:'card',prefix:'Z',letter:'Z'},
     ports:[port('c','C','t',0,-30),port('g','G','l',-30,0),port('e','E','b',0,20)],center:{x:-10,y:0},
     symbol:{renderer:'igbt',bbox:{x:-30,y:-30,w:40,h:50}},
-    parameterSchema:{vth:num({unit:'V',min:-100,max:100,default:5,since:true}),kp:num({unit:'A/V^2',min:1e-9,max:1e4,default:1,since:true}),bf:num({unit:'',min:0.1,max:1e6,default:20,since:true})},
+    parameterSchema:{modelLevel:{type:'enum',values:['basic','detailed'],default:'basic',since:true},vth:num({unit:'V',min:-100,max:100,default:5,since:true}),kp:num({unit:'A/V^2',min:1e-9,max:1e4,default:1,since:true}),bf:num({unit:'',min:0.1,max:1e6,default:20,since:true}),
+      // level 3 (detailed): the parasitic capacitances and the transit time of the body diode (its reverse recovery)
+      cge:num({unit:'F',min:1e-15,max:1e-3,default:1e-9,modelLevel:'detailed',since:true}),cgc:num({unit:'F',min:1e-15,max:1e-3,default:1e-10,modelLevel:'detailed',since:true}),cce:num({unit:'F',min:1e-15,max:1e-3,default:1e-10,modelLevel:'detailed',since:true}),tt:num({unit:'s',min:1e-12,max:1e-3,default:1e-7,modelLevel:'detailed',since:true})},
     solver:sim(['dc','ac','tran'])}),
   // BJT de três terminais: Ebers–Moll ou Gummel–Poon para OP/DC/transiente.
   // Pinos do símbolo tscircuit: top1 = coletor, left1 = base, bottom1 = emissor.
@@ -586,7 +590,7 @@ export function isParameterActive(spec,values){
     &&(!spec?.bjtModel||spec.bjtModel===(values.bjtModel??EBERS_MOLL))
     &&(!spec?.excludeBjtModel||spec.excludeBjtModel!==(values.bjtModel??EBERS_MOLL))
     &&(!spec?.modelLevel||spec.modelLevel===values.modelLevel)
-    &&(!spec?.excludeModelLevel||spec.excludeModelLevel!==values.modelLevel)
+    &&(!spec?.excludeModelLevel||![].concat(spec.excludeModelLevel).includes(values.modelLevel))
     &&(!spec?.when||Object.entries(spec.when).every(([k,vs])=>vs.includes(values[k])));
 }
 /** Parametros padrao (somente os que tem default). */
@@ -797,7 +801,12 @@ export function netlistLines(typeId,name,nodes,params={},{analysis,control}={}){
   if(d.id==='ammeter')return ammeterLines(name,nodes,v);
   if(d.netlist.controlled)return controlledLines(d,name,nodes,v,control);
   if(d.id==='opamp_no_power'&&OPAMP_RAIL_LEVELS.includes(v.modelLevel))return opampLines(name,nodes,v);
+  if(d.id==='igbt'&&v.modelLevel==='detailed')return [`${opampCardName(name)} ${nodes.join(' ')} EEVL_IGBT3 Vth=${f(v.vth)} Kp=${f(v.kp)} Bf=${f(v.bf)} Cge=${f(v.cge)} Cgc=${f(v.cgc)} Cce=${f(v.cce)} Tt=${f(v.tt)}`,genericIcSubckt('EEVL_IGBT3')];
   if(d.id==='igbt')return [`${opampCardName(name)} ${nodes.join(' ')} EEVL_IGBT Vth=${f(v.vth)} Kp=${f(v.kp)} Bf=${f(v.bf)}`,genericIcSubckt('EEVL_IGBT')];
+  if(d.netlist.letter==='M'&&v.modelLevel==='mos-level3'){   // level 3: one X instance of the detailed MOSFET subcircuit (parasitic capacitances, body diode with reverse recovery)
+    const sub=d.netlist.model==='NMOS'?'EEVL_NMOS3':'EEVL_PMOS3';
+    return [`${opampCardName(name)} ${nodes.join(' ')} ${sub} W=${f(v.w)} L=${f(v.l)} Vto=${f(v.vto)} Kp=${f(v.kp)} Lambda=${f(v.lambda)} Cgs=${f(v.cgs3)} Cgd=${f(v.cgd3)} Cds=${f(v.cds3)} Tt=${f(v.tt)}`,genericIcSubckt(sub)];
+  }
   const head=d.netlist.groundMinus?`${name} ${nodes[0]} 0`:`${name} ${nodes.join(' ')}`;
   switch(d.netlist.letter){
     case 'R':if(d.netlist.meter)return [`${head} ${f(METER_RESISTANCE)}`];return [`${head} ${f(v.value)}`];
