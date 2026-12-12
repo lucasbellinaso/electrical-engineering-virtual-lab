@@ -3,7 +3,7 @@
 // createElementNS / createElement. Rendering is FULL and synchronous on every stack event (simple and always consistent;
 // cost is linear in components+wires, fine for hundreds). Stored wires are authoritative (the model keeps them
 // orthogonal with rubber-band edits); the view never re-routes at render time. See docs/API.md.
-import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf, TILTABLE} from '../document.js?v=1.1.183';
+import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf, TILTABLE, tiltedPoint, componentPorts} from '../document.js?v=1.1.183';
 import {renderCanvasNote} from './canvas-note.js?v=1.1.183';
 import {DRAWING_KINDS, DRAWING_TYPE, MAX_DRAWING_POINTS} from '../drawing.js?v=1.1.183';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, unionBox,
@@ -177,15 +177,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       const g = S('g', {class: 'eev-comp' + (sel ? ' eev-selected' : '') + (hoverComp === c.id ? ' eev-hovered' : ''), 'data-id': c.id, 'data-type': c.type, role: 'img',
         'aria-label': t('aria.component', {id: c.id, type: d.label, value: out.valueText ?? ''}),
         transform: `matrix(${(tilt ? tilt.m : placementMatrix(c.rotation, c.mirror, c.position)).join(' ')})`});
-      g.append(out.node);
-      if (tilt) {   // leads from the end of each (tilted) pin to its real position on the grid
-        const leads = S('g', {class: 'eev-tilt-leads'});
-        for (const p of doc.ports(c.id)) {
-          const local = p.offset, to = tilt.inverse(p.position);
-          if (local && Math.hypot(local.x - to.x, local.y - to.y) > 0.05) leads.append(S('path', {d: `M${local.x} ${local.y}L${to.x} ${to.y}`}));
-        }
-        g.append(leads);
-      }
+      if (tilt) g.append(...tiltedParts(d, c, out.node, tilt, c.id)); else g.append(out.node);
       const artwork = isArtwork(d), behind = artwork && c.params.behind;
       const outline = sel ? S('rect', {class: 'eev-sel-box', rx: 3}) : null;
       if (artwork) drawings.push({c, d, out, bbox, behind, outline});
@@ -464,11 +456,35 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       try {
         const out = symbolRenderer(ghostComponent({x: 0, y: 0}));
         const pos = ghostPos(w);
-        const kids = [out.node];
+        const gd = registry.getType(insertType), gcomp = ghostComponent(pos);
+        const gtilt = ghostTilt ? tiltedMatrix(placementMatrix(ghostRot, ghostMirror, pos), transformPoint(pivotOf(gd), ghostRot, ghostMirror, pos)) : null;
+        const kids = gtilt ? tiltedParts(gd, gcomp, out.node, gtilt, '__ghost') : [out.node];   // tilted ghost: the leads already end on the grid pins
         if (insertConfirm) kids.unshift(S('rect', {class: 'eev-ghost-box', x: out.bbox.x - 6, y: out.bbox.y - 6, width: out.bbox.w + 12, height: out.bbox.h + 12, rx: 6}));
         gOverlay.append(S('g', {class: 'eev-ghost' + (insertConfirm ? ' eev-ghost-hot' : ''), 'data-rotation': ghostRot, 'data-mirror': ghostMirror, ...(ghostTilt ? {'data-tilt': 'true'} : {}), transform: `matrix(${(ghostTilt ? tiltedMatrix(placementMatrix(ghostRot, ghostMirror, pos), transformPoint(pivotOf(registry.getType(insertType)), ghostRot, ghostMirror, pos)).m : placementMatrix(ghostRot, ghostMirror, pos)).join(' ')})`}, ...kids));
       } catch { /* renderer refused the ghost: no preview */ }
     }
+  }
+  /**
+   * The drawn parts of a TILTED two-terminal symbol: the symbol itself (its lead cut at a pin that lands inside it) and the leads stretched from its
+   * terminals to the pins on the grid. Shared by the placed component and the ghost, so the ghost already shows the final length of every lead.
+   */
+  function tiltedParts(d, c, node, tilt, key) {
+    const pv = pivotOf(d), paths = [];
+    let lo = -Infinity, hi = Infinity;
+    for (const p of componentPorts(registry, c)) {
+      const local = p.offset, to = tilt.inverse(tiltedPoint(d, c, p.offset)), left = local.x < pv.x;
+      if (left ? to.x > local.x + 0.05 : to.x < local.x - 0.05) { if (left) lo = Math.max(lo, to.x); else hi = Math.min(hi, to.x); continue; }   // pin inside the symbol's lead: the lead is cut there
+      if (Math.hypot(local.x - to.x, local.y - to.y) > 0.05) paths.push(S('path', {d: `M${local.x} ${local.y}L${to.x} ${to.y}`}));
+    }
+    const parts = [];
+    if (lo > -Infinity || hi < Infinity) {
+      const id = `eev-tc-${String(key).replace(/[^\w-]/g, '_')}`;
+      const clip = S('clipPath', {id}); clip.append(S('rect', {x: lo > -Infinity ? lo : -1e4, y: -1e4, width: (hi < Infinity ? hi : 1e4) - (lo > -Infinity ? lo : -1e4), height: 2e4}));
+      const wrapped = S('g', {'clip-path': `url(#${id})`}); wrapped.append(node);
+      parts.push(clip, wrapped);
+    } else parts.push(node);
+    if (paths.length) { const leads = S('g', {class: 'eev-tilt-leads'}); leads.append(...paths); parts.push(leads); }
+    return parts;
   }
   function ghostComponent(pos) {
     const d = registry.getType(insertType), params = {};
@@ -615,6 +631,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         return tool === 'insert' || selectedComponents().length > 0;
       case 'rotate-45': return tool === 'insert' ? !!insertType && TILTABLE.has(insertType) : tiltableIds().length > 0;
       case 'delete': return selection.size > 0;
+      case 'duplicate': return tool !== 'insert' && selectedComponents().length > 0;
       case 'fit': case 'zoom-in': case 'zoom-out': return true;
       default: return false;
     }
@@ -1519,7 +1536,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     confirmInsert() { if (tool === 'insert' && insertConfirm) place(lastWorld ?? {x: vb.x + vb.w / 2, y: vb.y + vb.h * 0.3}); },
     cancelInsert() { if (tool === 'insert') { setTool('select'); say(t('status.cancelled')); } },
     rotate: () => (tool === 'insert' ? rotateGhost() : doRotate()), mirror: () => (tool === 'insert' ? mirrorGhost() : doMirror()),
-    rotate45: () => (tool === 'insert' ? rotateGhost45() : doRotate45()), flipVertical: () => (tool === 'insert' ? flipGhost() : doFlipVertical()), remove: doDelete,
+    rotate45: () => (tool === 'insert' ? rotateGhost45() : doRotate45()), flipVertical: () => (tool === 'insert' ? flipGhost() : doFlipVertical()), remove: doDelete, duplicate: doDuplicate,
     /** Diagnostics: placement ghost state and whether a wire is being drawn. */
     getGhost: () => {
       if (!insertType) return {type: null, rotation: ghostRot, mirror: ghostMirror};
