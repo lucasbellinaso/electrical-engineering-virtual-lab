@@ -2285,6 +2285,25 @@ try {
     await ev(`${H}.projectTabs.switchTo(${sketch});true`);
     assert.deepEqual((await state()).components, sketchState.components, 'the sketch stays in its own tab');
   });
+  await step('Ctrl+V pastes the component just copied, not an older image of the system clipboard; an image copied AFTER wins', async () => {
+    await resetFresh();
+    await ev(`${H}.stack.addComponent({type:'resistor',position:{x:100,y:100},params:{}});window.__imgs=0;${H}.view.setClipboardImageHandler(()=>{window.__imgs++});${H}.view.setSelection(['c:R1']);${H}.view.fit();${H}.view.svg.focus();true`); await sleep(80);
+    const fakePaste = () => ev("(()=>{const dt=new DataTransfer();dt.items.add(new File([new Uint8Array([1,2,3])],'old.png',{type:'image/png'}));window.__editorTestHook.view.svg.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));return true})()");
+    const count = () => ev(`${H}.doc.state.components.length`);
+    // the marker could not be written (no permission): the editor's own copy wins over the old image
+    await ev("navigator.clipboard.writeText = () => Promise.reject(new Error('denied'));true");
+    await key('c', 'KeyC', 67, CTRL); await sleep(60);
+    await fakePaste(); await sleep(80);
+    assert.equal(await count(), 2, 'component pasted');
+    assert.equal(await ev('window.__imgs'), 0, 'the old image was not pasted');
+    // the marker was written: an image on the clipboard is a newer copy and is pasted as an image
+    await ev("navigator.clipboard.writeText = () => Promise.resolve();true");
+    await ev(`${H}.view.setSelection(['c:R1']);${H}.view.svg.focus();true`);
+    await key('c', 'KeyC', 67, CTRL); await sleep(60);
+    await fakePaste(); await sleep(80);
+    assert.equal(await ev('window.__imgs'), 1, 'newer image pasted');
+    assert.equal(await count(), 2);
+  });
   await step('Copy / paste / duplicate / cut: Ctrl+C, Ctrl+V, Ctrl+D, Ctrl+X copy components with their joining wires under fresh names, one undo entry each', async () => {
     await resetFresh();
     const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}},params:{}});true`);

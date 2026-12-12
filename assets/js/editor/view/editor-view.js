@@ -662,6 +662,10 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   // In-memory clipboard of the view: the selected components (type, placement, parameters) and the wires that join two of them.
   // Pasting adds everything as ONE undoable entry, shifted by two grid steps more at each paste, with fresh names, and selects the copies.
   let clip = null, pasteCount = 0;
+  // The system clipboard is replaced by a short marker text when components are copied, so an IMAGE copied earlier (outside the editor) is not pasted instead of them.
+  // `clipMarked`: the marker was written, so an image found at paste time is a newer copy; without it (no permission) the editor's own copy wins over an image.
+  let clipMarked = false;
+  const markSystemClipboard = () => { clipMarked = false; try { navigator.clipboard?.writeText?.('EEVL').then(() => { clipMarked = true; }, () => {}); } catch { /* no clipboard permission: the editor's copy wins at paste time */ } };
   let clipboardImageHandler = null;
   function newGroupId() {
     const used = new Set(doc.state.components.map((c) => c.params.groupId).filter(Boolean));
@@ -677,6 +681,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         .map((w) => ({from: {...w.from}, to: {...w.to}, vertices: (w.vertices ?? []).map((v) => ({...v}))})),
     };
     pasteCount = 0;
+    markSystemClipboard();
     if (!quiet) say(t('status.copied', {count: clip.comps.length}));
     return true;
   }
@@ -1442,7 +1447,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (e.target?.closest?.('input,textarea,[contenteditable]:not([contenteditable="false"])')) return;
     const items=Array.from(e.clipboardData?.items ?? []);
     const item=items.find(entry=>entry.kind==='file' && /^image\//i.test(entry.type));
-    if(item && clipboardImageHandler) {
+    if(item && clipboardImageHandler && (!clip?.comps.length || clipMarked)) {   // an image only wins over the editor's copy when it was copied after it
       e.preventDefault();
       const file=item.getAsFile(); if(file) clipboardImageHandler(file);
       return;
