@@ -2,7 +2,7 @@
 // number/integer fields parse through `numbers.parse` (domain formatter, e.g. SPICE suffixes) when provided;
 // enum -> <select>; boolean -> checkbox; string -> text. Apply commits all changed fields in ONE undoable transaction.
 import {VOLTMETER_STYLE_ROWS} from '../meter-symbols.js?v=1.1.183';
-import {EditorError, checkParamValue, checkLabelName, displayOf, LABEL_POSITIONS, linkedGroup, paramActiveByWhen} from '../document.js?v=1.1.183';
+import {EditorError, DISPLAY_TEXT_MAX, checkParamValue, checkLabelName, displayOf, LABEL_POSITIONS, linkedGroup, paramActiveByWhen} from '../document.js?v=1.1.183';
 
 const h = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -92,7 +92,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
   const t = (k, p) => i18n.t(k, p);
   const root = h('section', {class: 'eev-inspector', 'aria-label': t('inspector.title'), hidden: true});
   container.append(root);
-  let current = null, fields = new Map(), nameField = null, showName = null, showValue = null, posField = null, applying = false, rendered = null, placeRows = [], folderSelect = null, folderRow = null, folderModels = [];
+  let current = null, fields = new Map(), nameField = null, showName = null, showValue = null, textField = null, posField = null, applying = false, rendered = null, placeRows = [], folderSelect = null, folderRow = null, folderModels = [];
 
   const signature = (c) => { const g = groupOf(c); return JSON.stringify([c.id, c.type, c.params, displayOf(c), g ? g.members.map((m) => [m.id, m.params, m.rotation, m.mirror]) : null]); };
   /** The coupled components tied to `comp` (descriptor.link.group), seen as the equivalent transformer: {ids, members, vd, vparams, g} or null. */
@@ -450,6 +450,12 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       posField = sel;
       form.append(h('div', {class: 'eev-field'}, h('label', {for: pid, text: t('inspector.labelPos')}), sel));
     }
+    if (!d.netLabel && !d.annotation && !d.fixedLabel && !d.drawing) {   // text drawn beside the symbol in place of the automatic value text; `$...$` is LaTeX
+      const tid = `eev-text-${comp.id}`, tin = h('input', {id: tid, type: 'text', autocomplete: 'off', spellcheck: 'false', maxlength: String(DISPLAY_TEXT_MAX), value: displayOf(comp).text, placeholder: t('inspector.textAuto'), title: t('inspector.textHint')});
+      tin.dataset.field = 'display-text';
+      textField = tin;
+      form.append(h('div', {class: 'eev-field'}, h('label', {for: tid, text: t('inspector.text')}), h('div', {class: 'eev-input-line'}, tin)));
+    }
     // OK (and Enter, the form's first submit button) applies and closes when everything was accepted; Apply applies and keeps the form open.
     // With an error both keep the form open on the field to fix.
     const ok = h('button', {type: 'submit', class: 'eev-btn eev-primary', text: t('inspector.ok')});
@@ -655,6 +661,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     if (showName && showName.checked !== disp.name) flags.name = showName.checked;
     if (showValue && showValue.checked !== disp.value) flags.value = showValue.checked;
     if (posField && posField.value !== disp.pos) flags.pos = posField.value;
+    if (textField && textField.value.trim() !== disp.text) flags.text = textField.value.trim();
     const shownParams = {};
     for (const [name, f] of fields) if (f.showParam && f.showParam.checked !== (disp.params[name] === true)) shownParams[name] = f.showParam.checked;
     if (Object.keys(shownParams).length) flags.params = shownParams;
