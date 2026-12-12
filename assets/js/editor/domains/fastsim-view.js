@@ -50,9 +50,10 @@ const DRAW = {
   ground: ({path}) => path('M20 0V12M8 12H32M13 18H27M18 24H22'),
   mech_ground: ({path}) => path('M20 0V12M8 12H32M10 12L6 20M18 12L14 20M26 12L22 20M34 12L30 20'),
   thermal_ground: ({path}) => path('M20 0V12M8 12H32M13 18H27M18 24H22'),
-  resistor: ({path}) => path('M0 20H15L19 12L26 28L33 12L40 28L45 20H60'),
-  inductor: ({path}) => path('M0 20H12a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0H60'),
-  capacitor: ({path}) => path('M0 20H26M26 8V32M34 8V32M34 20H60'),
+  // styles shared with the EEVL Spice R, L, C (symbolStyle): rectangle resistor, polarized capacitor (curved plate and +), inductor with core line
+  resistor: ({path, p}) => path(p.symbolStyle === 'rectangle' ? 'M0 20H15M15 12H45V28H15ZM45 20H60' : 'M0 20H15L19 12L26 28L33 12L40 28L45 20H60'),
+  inductor: ({path, p}) => path('M0 20H12a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0H60' + (p.symbolStyle === 'iron-core' ? 'M12 10H48' : '')),
+  capacitor: ({path, p}) => path(p.symbolStyle === 'polarized' ? 'M0 20H26M26 8V32M34 8Q29 20 34 32M34 20H60M16 12V18M13 15H19' : 'M0 20H26M26 8V32M34 8V32M34 20H60'),
   // nonlinear elements: linear symbol crossed by a diagonal arrow (resistor, capacitor), diode with a curve mark, inductor with a core line saturating at the ends
   nl_resistor: ({path}) => path('M0 20H15L19 12L26 28L33 12L40 28L45 20H60M14 36L46 4M40 4H46V10'),
   nl_capacitor: ({path}) => path('M0 20H26M26 8V32M34 8V32M34 20H60M18 36L42 4M36 4H42V10'),
