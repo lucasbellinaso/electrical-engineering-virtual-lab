@@ -20,11 +20,12 @@ import {parseNetlist} from './nonlinear-netlist.js';
 import {parseBehavioralExpression} from './behavioral-expression.js';
 import {solveNonlinearDC} from './nonlinear-dc.js';
 import {solveLinearTransient,forceNodeVoltages,parseTransientNetlist,normalizeTransientOptions,evalWaveform,waveformBreakpoints} from './linear-transient.js';
-import {diodeEval,junctionVcrit,limitJunction,limitDiodeVoltage,DIODE_DEFAULTS} from './diode-model.js';
+import {diodeEval,junctionVcrit,limitJunction,limitDiodeVoltage,validateDiodeParams,DIODE_DEFAULTS} from './diode-model.js';
 import {mosfetEval,limitFetVoltage,assertFetAnalysis} from './mosfet-model.js';
 import {bjtEval,bjtVcrit,bjtBaseResistance,BJT_DEFAULTS,assertBjtAnalysis,hasGummelPoon,bjtBiasInDomain} from './bjt-model.js';
 import {diodeCharge,bjtCharges,bjtSubstrateCharge} from './device-charge.js';
-import {createSparseFactorization} from '../core/sparse.js';
+import {createSparseFactorization,createSparseKernelSession} from '../core/sparse.js';
+import {activeKernels,DIODE_FIELDS} from '../core/wasm-kernels.js';
 
 export const NONLINEAR_TRANSIENT_DEFAULTS=Object.freeze({maxNewton:30});
 const find=(G,col,row)=>{for(let p=G.colPtr[col];p<G.colPtr[col+1];p++)if(G.rowIndex[p]===row)return p;return -1;};
@@ -32,6 +33,28 @@ function matvecAdd(A,x,y){const {colPtr,rowIndex,values}=A;for(let j=0;j<x.lengt
 
 /** Column i of the stored solution vectors (plain loop: Float64Array.from with a callback per sample was a visible cost). */
 function storedColumn(xs,i){const c=new Float64Array(xs.length);for(let k=0;k<xs.length;k++)c[k]=xs[k][i];return c;}
+
+/**
+ * Row of the WebAssembly Newton kernel (core/wasm-kernels.js `spiceNewton`) for a diode: node/stamp indices and the parameters
+ * as diodeEval and limitDiodeVoltage read them. null when the diode is not a plain textbook/piecewise one with valid
+ * parameters (the JavaScript path then runs the circuit, and raises its exact errors).
+ */
+function kernelDiodeRow(d){
+  const q=d.par,simple=q.diodeModel==='simple',f=new Float64Array(DIODE_FIELDS.length),set=(name,v)=>{f[DIODE_FIELDS.indexOf(name)]=v;};
+  const fin=v=>typeof v==='number'&&Number.isFinite(v);
+  if(simple){
+    const vz=q.vz===undefined?0:q.vz;
+    if(!(fin(q.vf)&&q.vf>=0&&fin(q.ron)&&q.ron>0&&fin(q.gmin)&&q.gmin>=0&&typeof vz==='number'))return null;
+    set('vf',q.vf);set('ron',q.ron);set('gmin',q.gmin);set('vz',vz);
+  }else{
+    try{validateDiodeParams({Is:q.Is,n:q.n,isr:q.isr,nr:q.nr,Vt:q.Vt,gmin:q.gmin,bv:q.bv,ibv:q.ibv,nbv:q.nbv});}catch{return null;}
+    if(!(fin(d.nVt)&&d.nVt>0&&fin(d.vcrit)))return null;
+    if(q.bv>0&&!(fin(d.nBVt)&&d.nBVt>0&&fin(d.vcritRev)))return null;
+    for(const k of ['Is','n','isr','nr','Vt','gmin','bv','ibv','nbv'])set(k,q[k]);
+    set('vcrit',d.vcrit);set('vcritRev',q.bv>0?d.vcritRev:0);set('nVtLimit',d.nVt);set('nBVtLimit',d.nBVt);
+  }
+  return {p:d.p,n:d.n,pp:d.pp,nn:d.nn,pn:d.pn,np:d.np,simple,f};
+}
 
 /**
  * Transient of any supported netlist: circuits without diodes/MOSFETs/BJTs go to solveLinearTransient unchanged.
@@ -232,8 +255,38 @@ export function solveNonlinearTransient(input,options={}){
   const prodC=x=>{const y=new Float64Array(size);matvecAdd(C,x,y);return y;};
   const prodG=x=>{const y=new Float64Array(size);matvecAdd({...G,values:base},x,y);return y;};
 
-  /** One implicit step from state `st` to time tNew with step h; returns {ok,x,reason}. */
+  /* ---- WebAssembly Newton loop (docs/WASM-KERNELS.md, phase 5a): circuits with only linear elements and diodes without device
+     capacitances. Everything else, a bail-out of the kernel (non-finite values, which JavaScript reports as errors) and the
+     full factorizations run in JavaScript; results are identical to the JavaScript loop. ---- */
+  let kernel;   // undefined: not decided yet; null: this circuit runs in JavaScript
+  const openKernel=()=>{
+    if(!activeKernels()||fets.length||bjts.length||switches.length||behavioralDevices.length||gpBjts.length)return null;
+    if(!diodes.every(d=>(d.cap.cjo??0)===0&&(d.cap.tt??0)===0))return null;
+    const rows=[];
+    for(const d of diodes){const r=kernelDiodeRow(d);if(r===null)return null;rows.push(r);}
+    const session=createSparseKernelSession({...G,values:base});
+    if(session===null)return null;
+    try{
+      const newton=activeKernels().spiceNewton({n:size,nodes:N,nnz:base.length,maxNewton,base,cv:C.values,diodes:rows,vntol:opt.vntol,abstol:opt.abstol,reltol:opt.reltol,mirror:session.mirror,sync:v=>session.sync(v)});
+      return {step:newton.step,dispose(){newton.dispose();session.dispose();}};
+    }catch{session.dispose();return null;}
+  };
   function newtonStep(st,tNew,h,kind,bNew){
+    if(kernel===undefined)kernel=openKernel();
+    if(kernel!==null){
+      const r=kernel.step({x:st.x,Cx:st.Cx,b:st.b,bNew,Gx:st.Gx,fnl:st.fnl,alpha:kind==='be'?1/h:2/h,trap:kind==='trap'});
+      if(r.status!=='bailout'){
+        stats.newtonIterations+=r.iterations;stats.factorizations+=r.factorizations;
+        if(r.status==='converged')return {ok:true,x:r.x};
+        if(r.status==='newton')return {ok:false,reason:'newton'};
+        return {ok:false,reason:/nonfinite|non-finite/i.test(r.error.message)?'non-finite':'singular'};
+      }
+    }
+    return newtonStepJs(st,tNew,h,kind,bNew);
+  }
+
+  /** One implicit step from state `st` to time tNew with step h; returns {ok,x,reason}. */
+  function newtonStepJs(st,tNew,h,kind,bNew){
     const alpha=kind==='be'?1/h:2/h;
     let x=Float64Array.from(st.x);
     const lim=junctions(x),vs=lim.vs,fs=lim.fs,bs=lim.bs;
@@ -422,6 +475,6 @@ export function solveNonlinearTransient(input,options={}){
   }catch(error){
     if(error&&/singular|nonfinite|non-finite|pivot/i.test(error.message))return finish(false,/nonfinite|non-finite/i.test(error.message)?'non-finite':'singular',x);
     throw error;
-  }
+  }finally{if(kernel)kernel.dispose();}
   return finish(true,'converged',x);
 }

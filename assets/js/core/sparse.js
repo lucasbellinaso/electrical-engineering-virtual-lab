@@ -102,6 +102,30 @@ export function createSparseFactorization(A){
   });
 }
 
+/**
+ * Sessão para o laço de Newton em WebAssembly (core/wasm-kernels.js `spiceNewton`, docs/WASM-KERNELS.md): o vendor fatora
+ * em JavaScript só quando preciso (primeira vez, ou pivôs que deixaram de valer) e carrega os fatores no espelho; o
+ * restante (refatoração com os mesmos pivôs e soluções) roda no módulo. null sem os kernels. `sync(values)` lança como o
+ * vendor (SingularMatrixError); depois de uma falha a próxima sincronização recomeça da análise do padrão.
+ */
+export function createSparseKernelSession(A){
+  const kern=activeKernels();
+  if(!kern)return null;
+  const csc=matrix(A),mirror=kern.sparseLU();
+  let solver=null;
+  return {
+    mirror,size:csc.size,nnz:csc.values.length,colPtr:csc.colPtr,
+    sync(values){
+      vector(values,csc.values.length,'values');
+      csc.values.set(values);
+      if(solver===null){solver=createSparseSolver();solver.analyzePattern(csc);}
+      try{solver.factorize(csc);}catch(error){solver=null;throw error;}
+      mirror.load(solver,csc.colPtr);
+    },
+    dispose(){mirror.dispose();}
+  };
+}
+
 /** Solve A*x=b with fresh structural analysis and numeric factorization. */
 export function sparseSolve(A,b){
   vector(b,A?.rows,'b');

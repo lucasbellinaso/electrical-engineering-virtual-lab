@@ -1,4 +1,7 @@
+import {initKernels} from '../core/wasm-kernels.js';
 import {runCircuitAnalysis} from './analysis-core.js';
+/* WASM em segundo plano; até carregar (ou se falhar) roda o JS. */
+initKernels().catch(()=>{});
 self.addEventListener('message',event=>{
   const {id,payload}=event.data??{};
   try{self.postMessage({id,result:runCircuitAnalysis(payload)});}

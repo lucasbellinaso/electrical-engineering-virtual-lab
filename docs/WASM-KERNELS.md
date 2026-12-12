@@ -105,6 +105,28 @@ avaliação de dispositivos e montagem), então o ganho total fica dentro do ru�
 menos de 64 incógnitas e continuam inteiramente no JavaScript. Estas rotinas são a base do laço de Newton em Rust
 (próxima fase), onde a montagem e a LU ficam no módulo sem cópias a cada iteração.
 
+## Newton do Spice em Rust (fase 5a)
+
+`solveNonlinearTransient` (`circuits/nonlinear-transient.js`) roda o laço de Newton inteiro em Rust (`native/kernels/src/newton.rs`,
+`nt_run`) para circuitos **lineares com diodos**: montagem de G e do vetor, avaliação dos diodos, refatoração LU com os
+pivôs já escolhidos, solução, limitação de junção e teste de convergência, sem cópias entre iterações.
+
+- **Escolha por circuito.** Se houver MOSFET, BJT, chave, fonte comportamental, BJT gp ou diodo com `CJO`/`TT` ≠ 0, o
+  circuito inteiro roda no JavaScript, como antes. Fica no JavaScript também se o WebAssembly não carregou.
+- **Pivôs.** Na primeira iteração (ou quando os pivôs deixam de servir) o Rust devolve `NEED_SYNC`; o JavaScript faz a
+  fatoração do spice-ts (`createSparseKernelSession().sync`), recarrega o espelho e o Rust continua.
+- **Overflow/NaN.** O Rust devolve `BAILOUT` e o passo é refeito inteiro no JavaScript, que reproduz o erro exato.
+- **exp e log.** Para dar o mesmo resultado, `exp` e `log` do Rust replicam os do V8 (`exp(1) = Math.E`; `log` é o fdlibm
+  portado). Conferido em ~25 milhões de amostras sem diferença. Em outros navegadores o `Math.exp/log` pode diferir em
+  ulps; nesse caso o resultado difere nesse nível. O teste verifica isso com `probeExpLog`.
+- **Verificação** (Node 22): 15 netlists nomeadas e 1150 circuitos aleatórios sem nenhuma diferença entre JavaScript e
+  WebAssembly (resultado completo, inclusive estatísticas e falhas); 11 netlists extremas, 4 delas com bailout.
+- **Medição** (escada RC com diodos, mesma máquina): 20 seções 27 → 10–17 ms; 100 seções 76–117 → 42–47 ms; 300 seções
+  308–325 → 126–141 ms (1,7–2,5× mais rápido). Circuitos pequenos (retificador) ganham pouco.
+
+O Worker `circuits/analysis-worker.js` chama `initKernels()` em segundo plano. `kernelsUsage()` conta sessões, passos,
+sincronizações e bailouts do Rust (para testes e diagnóstico).
+
 ## Onde é carregado
 
 - `fastsim/sim-worker.js` chama `initKernels` uma vez por modo pedido (`msg.engine`: `'auto'` padrão, `'js'`,
@@ -112,7 +134,8 @@ menos de 64 incógnitas e continuam inteiramente no JavaScript. Estas rotinas s�
   com `script-src 'self'`.
 - `script/exec/runtime-worker.js` (EEVL Scripts) chama `initKernels()` em segundo plano ao iniciar; enquanto carrega,
   ou se falhar, roda o JavaScript.
+- `circuits/analysis-worker.js` (Spice) chama `initKernels()` em segundo plano ao iniciar.
 - Fora de Workers (thread principal) nada chama `initKernels`: `msolve` continua em JavaScript.
 - `experiments/fast-sim/` aceita `?engine=js` ou `?engine=wasm` na URL, para comparar e diagnosticar.
 
-O plano das próximas etapas (LU esparsa, laço de Newton do SPICE) está fora deste documento até ser implementado.
+Próximas etapas (MOSFET, BJT, capacitâncias, chaves no Newton em Rust) estão fora deste documento até serem implementadas.

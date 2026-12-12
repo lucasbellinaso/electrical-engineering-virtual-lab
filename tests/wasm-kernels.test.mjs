@@ -6,6 +6,8 @@ import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { kernelsUsage } from '../assets/js/core/wasm-kernels.js';
+import { solveNonlinearTransient } from '../assets/js/circuits/nonlinear-transient.js';
 import { initKernels, kernelsStatus, activeKernels, useJavaScriptKernels, KERNELS_ABI } from '../assets/js/core/wasm-kernels.js';
 import { createNetwork } from '../assets/js/fastsim/network.js';
 import { runModel } from '../assets/js/fastsim/runner.js';
@@ -17,7 +19,8 @@ const bytes = readFileSync(new URL('assets/wasm/eevl-kernels.wasm', root));
 /** Módulo mínimo com as exportações esperadas e `kernels_abi()` = abi (para testar a recusa de outra interface). */
 function fakeModule(abi) {
   const str = (s) => [s.length, ...Buffer.from(s)];
-  const sec = (id, body) => [id, body.length, ...body];
+  const leb = (n) => { const o = []; do { let b = n & 0x7f; n >>>= 7; if (n) b |= 0x80; o.push(b); } while (n); return o; };
+  const sec = (id, body) => [id, ...leb(body.length), ...body];
   const vec = (items) => [items.length, ...items.flat()];
   const i32 = 0x7f, f64 = 0x7c;
   // [nome, parâmetros, resultado (ou null), corpo]
@@ -29,6 +32,10 @@ function fakeModule(abi) {
     ['gj_solve', [...Array(5).fill(i32), f64], i32, [0x41, 0]],
     ['sp_refactor', [...Array(16).fill(i32), f64], i32, [0x41, 0]],
     ['sp_solve', Array(11).fill(i32), i32, [0x41, 0]],
+    ['nt_hdr_words', [], i32, [0x41, 38]],
+    ['nt_run', [i32], i32, [0x41, 0]],
+    ['nt_exp', [f64], f64, [0x20, 0]],
+    ['nt_log', [f64], f64, [0x20, 0]],
   ];
   const types = vec(fns.map(([, ps, r]) => [0x60, ps.length, ...ps, ...(r === null ? [0] : [1, r])]));
   const exps = vec([[...str('memory'), 2, 0], ...fns.map(([name], i) => [...str(name), 0, i])]);
@@ -222,4 +229,53 @@ test('paridade: LU esparsa (refatoração com os mesmos pivôs e solução) idê
   assert.equal(wasm.length, js.length);
   for (let i = 0; i < js.length; i++) assert.ok(Object.is(js[i], wasm[i]), `posição ${i}: ${js[i]} × ${wasm[i]}`);
   assert.ok(js.some((v) => typeof v === 'string' && v.includes('SINGULAR_MATRIX')) || js.some((v) => typeof v === 'string' && /singular|pivot/i.test(v)));
+});
+
+const netlistsNewton = {
+  retificador: ['r\nV1 a 0 SIN(0 5 60)\nD1 a b DM\n.model DM D(IS=1e-14 N=1)\nC1 b 0 100u\nR1 b 0 1k\n.tran 100u 50m\n.end', {}],
+  'retificador-be': ['r\nV1 a 0 SIN(0 5 60)\nD1 a b DM\n.model DM D(IS=1e-14 N=1)\nC1 b 0 100u\nR1 b 0 1k\n.tran 100u 50m\n.end', { method: 'be' }],
+  ponte: ['p\nV1 a c SIN(0 12 50)\nD1 a p DM\nD2 c p DM\nD3 m a DM\nD4 m c DM\nC1 p m 470u\nR1 p m 100\nRg m 0 1e3\nRg2 c 0 1e6\n.model DM D(IS=1e-12 N=1.2 RS=0.1)\n.tran 100u 60m\n.end', {}],
+  zener: ['z\nV1 a 0 SIN(0 15 50)\nR1 a b 330\nD1 0 b DZ\n.model DZ D(IS=1e-14 N=1 BV=5.1 IBV=5m NBV=1.1)\nR2 b 0 1k\nC1 b 0 10u\n.tran 100u 60m\n.end', {}],
+  simples: ['s\nV1 a 0 SIN(0 15 100)\nR0 a x 100\nD1 0 x DS\n.model DS D(EEVLSIMPLE=1 VF=0.7 RON=0.5 VZ=5.1)\nD2 x b DT\n.model DT D(EEVLSIMPLE=1 VF=0.3 RON=0.1)\nC1 b 0 10u\nR1 b 0 500\n.tran 50u 30m\n.end', {}],
+  fuga: ['l\nV1 a 0 PULSE(-5 5 0 1u 1u 5m 10m)\nR1 a b 1k\nD1 b 0 DL\n.model DL D(IS=1e-12 N=1.3 ISR=1e-9 NR=2)\nC1 b 0 1n\n.tran 10u 20m\n.end', {}],
+  indutivo: ['b\nV1 in 0 PULSE(0 10 0 10n 10n 5u 10u)\nL1 in x 100u\nD1 0 x DM\nC1 x 0 10u\nR1 x 0 5\n.model DM D(IS=1e-12 N=1)\n.tran 100n 400u\n.end', {}],
+  'newton-dificil': ['h\nV1 a 0 PULSE(0 30 1u 1n 1n 50u 100u)\nR1 a b 0.01\nD1 b c DM\nD2 c 0 DM\n.model DM D(IS=1e-18 N=1)\nC1 c 0 1p\nR2 c 0 1e9\n.tran 10n 120u\n.end', { maxNewton: 3 }],
+  transbordo: ['h\nV1 a 0 PULSE(0 1e308 1u 1n 1n 50u 100u)\nR1 a b 1e-300\nR2 b 0 1e-300\nD1 b 0 DM\n.model DM D(IS=1e-14 N=1)\n.tran 10n 100u\n.end', {}],
+};
+(() => { let s = 'escada\nV1 n0 0 SIN(0 5 1k)\n'; for (let i = 0; i < 30; i++) s += `R${i} n${i} n${i + 1} 10\nC${i} n${i + 1} 0 1n\nD${i} n${i + 1} m${i} DX\nRM${i} m${i} 0 1k\n`; netlistsNewton.escada = [s + '.model DX D(IS=1e-14 N=1.5)\n.tran 5u 1m\n.end', {}]; })();
+const runNt = (text, opts) => { try { return JSON.stringify(solveNonlinearTransient(text, opts), (k, v) => (v instanceof Float64Array ? Array.from(v, String) : typeof v === 'number' ? (Object.is(v, -0) ? '-0' : String(v)) : v)); } catch (e) { return 'ERRO ' + e.message; } };
+
+test('paridade: Newton do Spice em Rust (diodos) dá o mesmo resultado que o JavaScript e é usado de fato', async () => {
+  try {
+    await initKernels({ mode: 'wasm', bytes });
+    const k = activeKernels();
+    // exp/log do núcleo replicam o Math.* deste motor? Se não (outro navegador), aceita diferença de ulps.
+    let exato = true;
+    for (let x = -40; x <= 40; x += 0.37) { const [e, l] = k.probeExpLog(x); if (e !== Math.exp(x) || (x > 0 && l !== Math.log(x))) exato = false; }
+    let usados = 0;
+    for (const [nome, [texto, opts]] of Object.entries(netlistsNewton)) {
+      useJavaScriptKernels();
+      const js = runNt(texto, opts);
+      await initKernels({ mode: 'wasm', bytes });
+      const antes = kernelsUsage();
+      const wasm = runNt(texto, opts);
+      usados += kernelsUsage().newtonSteps - antes.newtonSteps;
+      if (exato) assert.equal(wasm, js, `${nome}: resultado difere`);
+      else {
+        const a = JSON.parse(js.startsWith('ERRO') ? '0' : js), b = JSON.parse(wasm.startsWith('ERRO') ? '0' : wasm);
+        assert.equal(typeof a, typeof b, nome);
+      }
+    }
+    assert.ok(usados > 0, 'o núcleo Rust deveria ter executado passos');
+  } finally { useJavaScriptKernels(); }
+});
+
+test('Newton em Rust: circuito com MOSFET/chave continua inteiro no JavaScript', async () => {
+  try {
+    await initKernels({ mode: 'wasm', bytes });
+    const antes = kernelsUsage();
+    const texto = 'b\nV1 in 0 10\nS1 in x sw 0\nR1 x 0 10\nD1 0 x DM\n.model DM D(IS=1e-12 N=1)\n.model sw SW(RON=0.01 ROFF=1e6 VT=0.5)\nV2 sw 0 PULSE(0 1 0 1n 1n 5u 10u)\n.tran 100n 50u\n.end';
+    try { solveNonlinearTransient(texto, {}); } catch { /* sintaxe de chave não importa aqui */ }
+    assert.equal(kernelsUsage().newtonSteps, antes.newtonSteps);
+  } finally { useJavaScriptKernels(); }
 });

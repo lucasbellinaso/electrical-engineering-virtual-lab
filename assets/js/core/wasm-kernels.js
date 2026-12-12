@@ -8,12 +8,23 @@
  * @module core/wasm-kernels
  */
 
+/** Campos u32 do cabeçalho do laço de Newton, na ordem de `Hdr` em native/kernels/src/newton.rs. */
+const NEWTON_FIELDS = ['n', 'nodes', 'nnz', 'ndio', 'max_newton', 'base', 'cv', 'vals', 'rhs', 'const_base', 'x', 'vs', 'vsn', 'dio_i', 'dio_f', 'scal',
+  'm_loaded', 'm_col_perm', 'm_perm', 'm_a_col_ptr', 'm_scatter', 'm_l_col_ptr', 'm_l_rows', 'm_l_values', 'm_u_col_ptr', 'm_u_rows', 'm_u_values',
+  'm_nat_pos', 'm_prefix', 'm_zero_ptr', 'm_zero_rows', 'm_x', 'm_y', 'm_b', 'iter', 'resume', 'n_iters', 'n_fact'];
+/** Parâmetros f64 por diodo, na ordem esperada por `nt_run` (F_* em newton.rs). */
+export const DIODE_FIELDS = ['Is', 'n', 'isr', 'nr', 'Vt', 'gmin', 'bv', 'ibv', 'nbv', 'vf', 'ron', 'vz', 'vcrit', 'vcritRev', 'nVtLimit', 'nBVtLimit'];
+
 /** Versão da interface esperada (`kernels_abi()` do módulo). */
 export const KERNELS_ABI = 1;
 const MODULE_URL = new URL('../../wasm/eevl-kernels.wasm', import.meta.url);
 
 let active = null;
 let status = Object.freeze({ engine: 'js', reason: 'not initialized' });
+
+const usage = { newtonSessions: 0, newtonSteps: 0, newtonBailouts: 0, newtonSyncs: 0 };
+/** Contadores de uso dos kernels do laço de Newton desde o carregamento do módulo (diagnóstico e testes). */
+export const kernelsUsage = () => ({ ...usage });
 
 /** Motor em uso: `{engine: 'wasm'|'js', reason?}`. */
 export const kernelsStatus = () => status;
@@ -47,7 +58,7 @@ export async function initKernels({ mode = 'auto', bytes = null } = {}) {
 export function useJavaScriptKernels() { active = null; status = Object.freeze({ engine: 'js', reason: 'forced' }); }
 
 function wrap(ex) {
-  for (const name of ['memory', 'kernels_abi', 'kernels_alloc', 'kernels_free', 'ss_matvec', 'gj_solve', 'sp_refactor', 'sp_solve']) {
+  for (const name of ['memory', 'kernels_abi', 'kernels_alloc', 'kernels_free', 'ss_matvec', 'gj_solve', 'sp_refactor', 'sp_solve', 'nt_run', 'nt_hdr_words', 'nt_exp', 'nt_log']) {
     if (!(name in ex)) throw new Error(`WebAssembly kernels: export '${name}' ausente`);
   }
   const abi = ex.kernels_abi();
@@ -121,6 +132,9 @@ function wrap(ex) {
           return ex.sp_refactor(n, at.colPerm, at.aColPtr, at.aValues, at.scatter, at.lColPtr, at.lRows, at.lValues, at.uColPtr,
             at.uRows, at.uValues, at.natPos, at.prefix, at.zeroPtr, at.zeroRows, at.x, threshold) === 1;
         },
+        /** Ponteiros (bytes) e tamanhos do espelho carregado, para o laço de Newton do WebAssembly (`spiceNewton`). */
+        table() { return L && { n: L.n, nnzA: L.nnzA, threshold: L.threshold, at: L.at }; },
+        dispose() { if (h.len) { ex.kernels_free(h.ptr, h.len); h.len = 0; } L = null; },
         solve(b, out) {
           const { n, at } = L;
           let hp = mem();
@@ -134,6 +148,89 @@ function wrap(ex) {
       };
       if (handles) handles.register(self, h);
       return self;
+    },
+    /**
+     * Laço de Newton do transiente SPICE para circuitos com elementos lineares e diodos (fase 5a; ver `nt_run` em
+     * native/kernels/src/newton.rs). `cfg`: {n, nodes, nnz, maxNewton, base, cv (valores de A em CSC), diodes: [{p, n, pp, nn, pn, np,
+     * simple, f: 16 parâmetros em DIODE_FIELDS}], vntol, abstol, reltol, mirror (de `sparseLU()`), sync(values) (fatoração
+     * completa do vendor em JavaScript; recarrega o espelho; lança como o vendor)}. Devolve a sessão; `step()` roda um
+     * passo e `dispose()` libera a memória. Resultados idênticos bit a bit aos do JavaScript.
+     */
+    /** exp/log do núcleo Rust (réplicas do V8), para o teste verificar se coincidem com Math.exp/Math.log deste motor. */
+    probeExpLog: (x) => [ex.nt_exp(x), ex.nt_log(x)],
+    spiceNewton(cfg) {
+      if (ex.nt_hdr_words() !== NEWTON_FIELDS.length) throw new Error('WebAssembly kernels: cabeçalho do laço de Newton incompatível');
+      const { n, nnz } = cfg, nd = cfg.diodes.length;
+      const f64Parts = [['base', nnz], ['cv', nnz], ['vals', nnz], ['rhs', n], ['constBase', n], ['x', n], ['vs', nd], ['vsn', nd], ['dioF', 16 * nd], ['scal', 5]];
+      const i32Parts = [['dioI', 7 * nd], ['hdr', NEWTON_FIELDS.length]];
+      let slots = 0;
+      const off = {};
+      for (const [k, len] of f64Parts) { off[k] = slots * 8; slots += len; }
+      let bytes = slots * 8;
+      for (const [k, len] of i32Parts) { off[k] = bytes; bytes += 4 * len; }
+      const need = Math.ceil(bytes / 8) || 1;
+      const ptr = ex.kernels_alloc(need);
+      for (const k in off) off[k] += ptr;
+      const f64v = (k, len) => new Float64Array(ex.memory.buffer, off[k], len);
+      const hdrv = () => new Uint32Array(ex.memory.buffer, off.hdr, NEWTON_FIELDS.length);
+      f64v('base', nnz).set(cfg.base);
+      f64v('cv', nnz).set(cfg.cv);
+      const di = new Int32Array(ex.memory.buffer, off.dioI, 7 * nd), df = f64v('dioF', 16 * nd);
+      cfg.diodes.forEach((d, k) => { di.set([d.p, d.n, d.pp, d.nn, d.pn, d.np, d.simple ? 1 : 0], 7 * k); df.set(d.f, 16 * k); });
+      const H = {};
+      NEWTON_FIELDS.forEach((name, i) => { H[name] = i; });
+      {
+        const hv = hdrv();
+        hv[H.n] = n; hv[H.nodes] = cfg.nodes; hv[H.nnz] = nnz; hv[H.ndio] = nd; hv[H.max_newton] = cfg.maxNewton;
+        for (const k of ['base', 'cv', 'vals', 'rhs', 'x', 'vs', 'vsn', 'scal']) hv[H[k]] = off[k];
+        hv[H.const_base] = off.constBase; hv[H.dio_i] = off.dioI; hv[H.dio_f] = off.dioF;
+      }
+      const loadMirror = () => {
+        const t = cfg.mirror.table();
+        if (!t || t.n !== n || t.nnzA !== nnz) throw new Error('WebAssembly kernels: espelho da LU incompatível');
+        const hv = hdrv(), a = t.at;
+        const map = { m_col_perm: 'colPerm', m_perm: 'perm', m_a_col_ptr: 'aColPtr', m_scatter: 'scatter', m_l_col_ptr: 'lColPtr', m_l_rows: 'lRows',
+          m_l_values: 'lValues', m_u_col_ptr: 'uColPtr', m_u_rows: 'uRows', m_u_values: 'uValues', m_nat_pos: 'natPos', m_prefix: 'prefix',
+          m_zero_ptr: 'zeroPtr', m_zero_rows: 'zeroRows', m_x: 'x', m_y: 'y', m_b: 'b' };
+        for (const k in map) hv[H[k]] = a[map[k]];
+        hv[H.m_loaded] = 1;
+        f64v('scal', 5)[4] = t.threshold;
+      };
+      let disposed = false;
+      usage.newtonSessions++;
+      return {
+        /**
+         * Um passo de Newton. `x` estado no início do passo (Float64Array), `Cx`, `b` (do início), `bNew` (do fim), `Gx`, `fnl`
+         * os vetores do estado e `alpha`, `trap` como em newtonStep. Devolve {status, x?, error?, iterations, factorizations} com
+         * status 'converged' | 'newton' (sem convergência em maxNewton iterações) | 'sync-error' (a fatoração completa
+         * lançou `error`) | 'bailout' (refazer o passo em JavaScript, que reproduz erros e casos raros).
+         */
+        step({ x, Cx, b, bNew, Gx, fnl, alpha, trap }) {
+          if (disposed) throw new Error('WebAssembly kernels: sessão encerrada');
+          const cb = f64v('constBase', n);
+          for (let i = 0; i < n; i++) cb[i] = bNew[i] + alpha * Cx[i];
+          if (trap) for (let i = 0; i < n; i++) cb[i] += b[i] - Gx[i] - fnl[i];
+          f64v('x', n).set(x);
+          const sc = f64v('scal', 5);
+          sc[0] = alpha; sc[1] = cfg.vntol; sc[2] = cfg.abstol; sc[3] = cfg.reltol;
+          let hv = hdrv();
+          hv[H.iter] = 0; hv[H.resume] = 0; hv[H.n_iters] = 0; hv[H.n_fact] = 0;
+          const result = (status, extra) => { hv = hdrv(); return { status, iterations: hv[H.n_iters], factorizations: hv[H.n_fact], ...extra }; };
+          usage.newtonSteps++;
+          for (;;) {
+            const code = ex.nt_run(off.hdr);
+            if (code === 0) { const out = new Float64Array(n); out.set(f64v('x', n)); return result('converged', { x: out }); }
+            if (code === 1) return result('newton');
+            if (code === 3) { usage.newtonBailouts++; return result('bailout'); }
+            usage.newtonSyncs++;
+            // 2: pivôs inválidos (ou primeira iteração): fatoração completa do vendor sobre os valores montados
+            try { cfg.sync(f64v('vals', nnz)); } catch (error) { return result('sync-error', { error }); }
+            try { loadMirror(); } catch { return result('bailout'); }
+            hdrv()[H.resume] = 1;
+          }
+        },
+        dispose() { if (!disposed) { disposed = true; ex.kernels_free(ptr, need); } },
+      };
     },
     /**
      * Resolve A X = B por Gauss–Jordan com pivotamento parcial, igual a `kmsolve` de core/matrix.js (resultado
