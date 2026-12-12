@@ -24,6 +24,7 @@
  * @module fastsim/network
  */
 import { msolve, inv } from '../core/matrix.js';
+import { activeKernels } from '../core/wasm-kernels.js';
 import { c2d } from '../core/control.js';
 import { eigvals } from '../core/eigen.js';
 
@@ -87,6 +88,12 @@ function singularError(message, cause) {
  * @property {string} key @property {Float64Array} Ad @property {Float64Array} Bd
  * @property {Float64Array} C @property {Float64Array} D
  */
+
+/**
+ * Trabalho mínimo nx·(nx + nu + 1) para usar o kernel WebAssembly no passo: abaixo dele a cópia de x e u custa mais que
+ * a conta (medido em Node 22: empate perto de nx = 6; nx = 20 é 2× mais rápido). Ver docs/WASM-KERNELS.md.
+ */
+export const WASM_MIN_WORK = 100;
 
 /**
  * Cria a rede.
@@ -440,7 +447,7 @@ export function createNetwork(spec) {
   /**
    * Cria um integrador discreto exato (ZOH) de passo fixo `dt`.
    * @param {number} dt
-   * @param {{cacheLimit?:number, maxSwitchIter?:number}} [opts]
+   * @param {{cacheLimit?:number, maxSwitchIter?:number, wasmMinWork?:number}} [opts] `wasmMinWork` substitui WASM_MIN_WORK (testes)
    */
   function stepper(dt, opts = {}) {
     if (!(dt > 0) || !Number.isFinite(dt)) throw new Error('fastsim: dt deve ser > 0');
@@ -449,6 +456,9 @@ export function createNetwork(spec) {
     const maxSwitchIter = Math.max(1, opts.maxSwitchIter ?? 8);
     const tolI = opts.diodeTolI ?? 1e-12, tolV = opts.diodeTolV ?? 1e-9;
     const ny = outputs.length, nb = nu + 1;
+    // Produto Ad·x + Bd·[u;1] em WebAssembly quando initKernels() ativou o módulo (core/wasm-kernels.js); resultado idêntico
+    // bit a bit. Em redes muito pequenas a cópia de x e u custa mais que a conta: fica o JavaScript.
+    const kern = activeKernels(), wasmMv = kern && nx > 0 && nx * (nx + nb) >= (opts.wasmMinWork ?? WASM_MIN_WORK) ? kern.stateSpace(nx, nu) : null;
     /** @type {Map<string, Topology>} */
     const cache = new Map();
     const diodeStates = new Uint8Array(ndio);
@@ -606,7 +616,8 @@ export function createNetwork(spec) {
             }
             ad = tt.Ad; bd = tt.Bd;
           }
-          for (let i = 0; i < nx; i++) {
+          if (wasmMv) wasmMv(ad, bd, xs, u, xn);
+          else for (let i = 0; i < nx; i++) {
             let s = bd[i * nb + nu];
             for (let j = 0; j < nx; j++) s += ad[i * nx + j] * xs[j];
             for (let j = 0; j < nu; j++) s += bd[i * nb + j] * u[j];
@@ -717,7 +728,8 @@ export function createNetwork(spec) {
             if (flipDiodes(y0, it < maxSwitchIter, false) && it < maxSwitchIter) continue;
           }
           const { Ad, Bd } = t;
-          for (let i = 0; i < nx; i++) {
+          if (wasmMv) wasmMv(Ad, Bd, xs, u, xn);
+          else for (let i = 0; i < nx; i++) {
             let s = Bd[i * nb + nu];
             for (let j = 0; j < nx; j++) s += Ad[i * nx + j] * xs[j];
             for (let j = 0; j < nu; j++) s += Bd[i * nb + j] * u[j];

@@ -1,0 +1,119 @@
+// Kernels WebAssembly opcionais (docs/WASM-KERNELS.md): carregador com fallback para o JavaScript e paridade bit a bit
+// do passo do Fast Sim entre os dois motores.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { initKernels, kernelsStatus, activeKernels, useJavaScriptKernels, KERNELS_ABI } from '../assets/js/core/wasm-kernels.js';
+import { createNetwork } from '../assets/js/fastsim/network.js';
+import { runModel } from '../assets/js/fastsim/runner.js';
+
+const root = new URL('../', import.meta.url);
+const bytes = readFileSync(new URL('assets/wasm/eevl-kernels.wasm', root));
+
+/** Módulo mínimo com as exportações esperadas e `kernels_abi()` = abi (para testar a recusa de outra interface). */
+function fakeModule(abi) {
+  const str = (s) => [s.length, ...Buffer.from(s)];
+  const sec = (id, body) => [id, body.length, ...body];
+  const vec = (items) => [items.length, ...items.flat()];
+  const i32 = 0x7f;
+  const types = vec([[0x60, 0, 1, i32], [0x60, 1, i32, 1, i32], [0x60, 2, i32, i32, 0], [0x60, 7, ...Array(7).fill(i32), 0]]);
+  const exps = vec([[...str('memory'), 2, 0], [...str('kernels_abi'), 0, 0], [...str('kernels_alloc'), 0, 1], [...str('kernels_free'), 0, 2], [...str('ss_matvec'), 0, 3]]);
+  const body = (code) => [code.length + 2, 0, ...code, 0x0b];
+  const code = vec([body([0x41, abi]), body([0x41, 0]), body([]), body([])]);
+  return new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, ...sec(1, types), ...sec(3, vec([[0], [1], [2], [3]])), ...sec(5, [1, 0, 1]), ...sec(7, exps), ...sec(10, code)]);
+}
+
+test('carregador: o módulo versionado ativa o WebAssembly com a interface esperada', async () => {
+  const s = await initKernels({ mode: 'wasm', bytes });
+  assert.equal(s.engine, 'wasm');
+  assert.ok(activeKernels());
+  assert.equal(new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports.kernels_abi(), KERNELS_ABI);
+  useJavaScriptKernels();
+  assert.equal(activeKernels(), null);
+  assert.equal(kernelsStatus().engine, 'js');
+});
+
+test('carregador: modo js não carrega nada; bytes inválidos caem no JavaScript em auto e lançam em wasm', async () => {
+  assert.deepEqual({ ...(await initKernels({ mode: 'js', bytes })) }, { engine: 'js', reason: 'forced' });
+  assert.equal(activeKernels(), null);
+  const bad = new Uint8Array([1, 2, 3, 4]);
+  const s = await initKernels({ mode: 'auto', bytes: bad });
+  assert.equal(s.engine, 'js');
+  assert.ok(s.reason);
+  assert.equal(activeKernels(), null);
+  await assert.rejects(initKernels({ mode: 'wasm', bytes: bad }));
+  assert.equal(activeKernels(), null);
+  await assert.rejects(initKernels({ mode: 'turbo' }), RangeError);
+});
+
+test('carregador: módulo sem as exportações ou de outra interface é recusado (fallback para o JavaScript)', async () => {
+  const empty = new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]);
+  const s1 = await initKernels({ mode: 'auto', bytes: empty });
+  assert.equal(s1.engine, 'js');
+  assert.match(s1.reason, /memory/);
+  const s2 = await initKernels({ mode: 'auto', bytes: fakeModule(KERNELS_ABI + 1) });
+  assert.equal(s2.engine, 'js');
+  assert.match(s2.reason, /interface 2/);
+  assert.equal((await initKernels({ mode: 'auto', bytes: fakeModule(KERNELS_ABI) })).engine, 'wasm');   // a mesma interface passa
+  useJavaScriptKernels();
+});
+
+/** Escada RLC de N seções (nx = 2N) com chave na entrada e, opcionalmente, um diodo em série. */
+function ladder(N, diode) {
+  const el = [{ id: 'V1', kind: 'V', a: 'n0', b: '0', input: 0 }, { id: 'S1', kind: 'SW', a: 'n0', b: diode ? 'd0' : 'm0', ron: 0.01 }];
+  if (diode) el.push({ id: 'D1', kind: 'D', a: 'd0', b: 'm0', ron: 1e-3, roff: 1e7, vf: 0.7 });
+  for (let i = 0; i < N; i++) {
+    el.push({ id: `L${i}`, kind: 'L', a: i ? `n${i}` : 'm0', b: `m${i + 1}`, value: 1e-4 },
+      { id: `R${i}`, kind: 'R', a: `m${i + 1}`, b: `n${i + 1}`, value: 0.1 },
+      { id: `C${i}`, kind: 'C', a: `n${i + 1}`, b: '0', value: 1e-6 });
+  }
+  el.push({ id: 'RL', kind: 'R', a: `n${N}`, b: '0', value: 10 });
+  return createNetwork({ elements: el });
+}
+function runLadder(N, diode, opts) {
+  const net = ladder(N, diode), st = net.stepper(1e-6, { wasmMinWork: 0, ...opts }), x = net.x0(), sw = new Uint8Array(1);
+  const out = new Float64Array(net.ny), trace = [];
+  for (let k = 0; k < 3000; k++) {
+    sw[0] = (k / 50 | 0) % 2;
+    st.step(x, [12 * Math.sin(k * 2e-3)], sw, out);
+    if (k % 7 === 0) trace.push(...x, ...out);
+  }
+  return Float64Array.from(trace);
+}
+const sameBits = (a, b) => a.length === b.length && Buffer.compare(Buffer.from(a.buffer), Buffer.from(b.buffer)) === 0;
+
+test('paridade: passo do Fast Sim idêntico bit a bit entre JavaScript e WebAssembly', async () => {
+  for (const [N, diode, opts] of [[1, false], [3, false], [10, false], [2, true], [6, true], [4, true, { locateDiodes: true }]]) {
+    useJavaScriptKernels();
+    const js = runLadder(N, diode, opts);
+    await initKernels({ mode: 'wasm', bytes });
+    const wasm = runLadder(N, diode, opts);
+    assert.ok(js.every(Number.isFinite), `N=${N}: trajetória finita`);
+    assert.ok(sameBits(js, wasm), `N=${N} diodo=${diode} ${JSON.stringify(opts ?? {})}: JS e WASM diferem`);
+  }
+  useJavaScriptKernels();
+});
+
+test('paridade: exemplos do Fast Sim dão o mesmo resultado com e sem WebAssembly', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wasm-fs-'));
+  let seq = 0;
+  const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+  const flat = (r) => Float64Array.from([...r.t, ...Object.values(r.signals).flatMap((v) => (Array.isArray(v) ? v.flatMap((a) => [...a]) : [...v]))]);
+  for (const name of ['inverter-motor', 'buck-submodel']) {
+    const model = () => {
+      const m = JSON.parse(readFileSync(new URL(`experiments/fast-sim/examples/${name}.json`, root), 'utf8'));
+      m.simulation.tStop = Math.min(m.simulation.tStop, 0.02);
+      return m;
+    };
+    useJavaScriptKernels();
+    const js = flat(await runModel(model(), {}, { loader }));
+    await initKernels({ mode: 'wasm', bytes });
+    const wasm = flat(await runModel(model(), {}, { loader }));
+    assert.ok(js.length > 0);
+    assert.ok(sameBits(js, wasm), `${name}: JS e WASM diferem`);
+  }
+  useJavaScriptKernels();
+});

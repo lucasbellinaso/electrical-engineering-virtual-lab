@@ -10,7 +10,8 @@
     "check": "node scripts/check.mjs",
     "start": "python -m http.server 8000",
     "offline:manifest": "node scripts/build-offline-manifest.mjs",
-    "sw:version": "node scripts/update-sw-version.mjs"
+    "sw:version": "node scripts/update-sw-version.mjs",
+    "wasm:kernels": "node scripts/build-wasm-kernels.mjs"
   },
   "engines": {
     "node": ">=22"

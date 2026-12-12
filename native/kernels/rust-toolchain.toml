@@ -1,0 +1,5 @@
+# Versão fixa: o binário versionado em assets/wasm/ deve ser reproduzível (a CI recompila e compara os bytes).
+[toolchain]
+channel = "1.97.0"
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"

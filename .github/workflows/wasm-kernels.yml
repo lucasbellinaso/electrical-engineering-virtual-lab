@@ -1,0 +1,32 @@
+name: WebAssembly kernels
+# Recompila native/kernels (Rust -> WebAssembly) e confere se assets/wasm/eevl-kernels.wasm corresponde ao código
+# (build reproduzível; docs/WASM-KERNELS.md). Os testes de paridade JS × WASM rodam no npm test, nos outros workflows.
+on:
+  pull_request:
+    paths: ['native/**', 'assets/wasm/**', 'scripts/build-wasm-kernels.mjs', '.github/workflows/wasm-kernels.yml']
+  push:
+    branches: [main]
+    paths: ['native/**', 'assets/wasm/**', 'scripts/build-wasm-kernels.mjs', '.github/workflows/wasm-kernels.yml']
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  reproducible:
+    name: Rebuild and compare binary
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned Rust toolchain (native/kernels/rust-toolchain.toml)
+        working-directory: native/kernels
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Rebuild and compare
+        run: node scripts/build-wasm-kernels.mjs --check
+      - name: Loader and parity tests
+        run: node --test tests/wasm-kernels.test.mjs

@@ -3,16 +3,26 @@
 // nomes válidos, probes e depois os primeiros sinais escalares gravados) e {type:'live', names} antes. Respostas: {type:'progress', fraction} | {type:'log', text} | {type:'result', t, signals, figures, stats, output, workspace} | {type:'error', message}.
 import { runModel } from './runner.js';
 import { summarizeVars } from './workspace-summary.js';
+import { initKernels } from '../core/wasm-kernels.js';
 
 let lastProgress = 0;
 let paused = false;   // {type:'pause'} / {type:'resume'} reach the Worker between slices of the run (the engine yields, see simulateSteps)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Kernels WebAssembly opcionais (docs/WASM-KERNELS.md): carregados uma vez por motor pedido; `msg.engine` = 'auto' (padrão) | 'js' | 'wasm'.
+// Em 'auto' qualquer falha cai no JavaScript; o motor em uso vai para o log.
+let kernelsReady = null, kernelsMode = null, loggedStatus = null;
+const ensureKernels = (mode = 'auto') => {
+  if (mode !== kernelsMode) { kernelsMode = mode; kernelsReady = initKernels({ mode }); }
+  return kernelsReady;
+};
+const engineLog = (s) => `kernels: ${s.engine}${s.reason && s.reason !== 'forced' ? ` (${s.reason})` : ''}`;
 self.onmessage = async (ev) => {
   const msg = ev.data ?? {};
   if (msg.type === 'pause') { paused = true; self.postMessage({ type: 'paused' }); return; }
   if (msg.type === 'resume') { paused = false; self.postMessage({ type: 'resumed' }); return; }
   if (msg.type === 'sweep') {   // DC / AC analyses: many runs of the same model (assets/js/fastsim/analysis.js)
     try {
+      await ensureKernels(msg.engine);
       const { runDcSweep, runAcSweep } = await import('./analysis.js');
       const run = (m, p, extra) => runModel(m, { ...(msg.params ?? {}), ...p }, { ...extra });
       const hooks = { run, onProgress: (f) => self.postMessage({ type: 'progress', fraction: f }), onLog: (text) => self.postMessage({ type: 'log', text }) };
@@ -24,6 +34,8 @@ self.onmessage = async (ev) => {
   if (msg.type !== 'run') return;
   paused = false;
   try {
+    const ks = await ensureKernels(msg.engine);
+    if (ks !== loggedStatus) { loggedStatus = ks; self.postMessage({ type: 'log', text: engineLog(ks) }); }
     const live = msg.live ? msg.live : null;
     let wall0 = Date.now();
     const pickNames = (rec) => {

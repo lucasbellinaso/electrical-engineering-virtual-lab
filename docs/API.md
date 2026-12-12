@@ -853,6 +853,13 @@ como `[re, im]`, frequências em rad/s, fase em graus. Entradas inválidas lanç
 TypeError/RangeError; os kernels portados não validam resultados intermediários
 (podem produzir Infinity/NaN como o original).
 
+### Kernels WebAssembly opcionais: assets/js/core/wasm-kernels.js
+
+`initKernels({mode:'auto'|'js'|'wasm', bytes?})` carrega `assets/wasm/eevl-kernels.wasm` (compilado de `native/kernels/`);
+`activeKernels()` devolve os kernels ou `null` (use o JavaScript); `kernelsStatus()` diz o motor em uso e o motivo do
+fallback; `useJavaScriptKernels()` volta ao JavaScript. Em `'auto'` nunca lança. Resultado idêntico bit a bit ao
+JavaScript. Hoje: `stateSpace(nx, nu)`, o passo do Fast Sim. Ver [WASM-KERNELS.md](WASM-KERNELS.md).
+
 ### Função de transferência racional: assets/js/core/rational-tf.js
 
 Modelo estruturado `H(s) = N(s)/D(s)` independente de sintaxe (consumidor inicial: a fonte `LAPLACE` do EEVL Spice).

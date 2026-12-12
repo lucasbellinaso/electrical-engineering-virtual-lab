@@ -647,6 +647,8 @@ function startLive(selected) {
 const running = () => worker !== null;
 const DISPLAY_CUT = /^(série|superfície|series|surface|serie|superficie)\b.*(reduzid|reduced|reducid)/i;   // EEVL Scripts' per-series "reduced for display" warnings (emitted by the figure runtime)
 const REC_LINE = /^(mechanical|thermal|electrical): τmin=/;
+/** Numeric kernels for the Worker: `?engine=js|wasm` in the URL (comparison and diagnosis); default 'auto' (docs/WASM-KERNELS.md). */
+function kernelEngine() { const e = new URLSearchParams(location.search).get('engine'); return e === 'js' || e === 'wasm' ? e : 'auto'; }
 /** Fills the results panel with the engine's recommendation lines and final statistics. */
 function showStats(stats, recs) {
   const box = $('#run-stats'), body = $('#run-stats-body'); body.replaceChildren();
@@ -758,6 +760,7 @@ async function runSimulation() {
   liveRun = tranRun && (liveOn || contOn) ? startLive(prevSel) : null;   // the scope (continuous) always plots live
   if (liveRun) out.live = {names: liveRun.names, chunkMs: 100};
   if (tranRun && contOn) { out.continuous = true; out.realtime = realtimeOn; }
+  out.engine = kernelEngine();
   w.postMessage(out);
 }
 /** Operating point: the simulation runs to the stop time and the values it settles to (last sample of every scalar signal) are listed. */
@@ -810,7 +813,7 @@ async function runSweep(m) {
     }
   };
   const out0 = runMessage(m, m.diagram);
-  w.postMessage({type: 'sweep', kind, spec, model: out0.model, params: out0.params});
+  w.postMessage({type: 'sweep', kind, spec, model: out0.model, params: out0.params, engine: kernelEngine()});
 }
 function stopSimulation() { if (!running()) return; runId++; endRun(); say(tr('run.cancelled')); log(tr('run.cancelled'), 'warn'); }
 

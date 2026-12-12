@@ -1,0 +1,19 @@
+[package]
+name = "eevl_kernels"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Kernels numéricos do EEVL em WebAssembly (opcional; o JavaScript é a referência e o fallback)"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
+strip = true
