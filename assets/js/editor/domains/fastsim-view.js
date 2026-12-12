@@ -23,6 +23,7 @@ const short = (s, n = 11) => { s = String(s ?? ''); return s.length > n ? s.slic
 /** Text shown under the id: the main parameter with its unit. */
 export function valueText(component) {
   if (component.type === 'sampler') { const v = component.params?.Ts; return v === undefined || v === '' ? '' : short(v + (/^[-+0-9.eE]+$/.test(String(v)) ? ' s' : ''), 24); }   // Ts only; fs and ωs are drawn under the block (rateReadoutLines)
+  if (component.type === 'delayn') { const n = component.params?.N, t = component.params?.Ts; return short(`N = ${n ?? ''}${t === undefined || t === '' ? '' : `, Ts = ${t}${/^[-+0-9.eE]+$/.test(String(t)) ? ' s' : ''}`}`, 28); }
   const spec = getSpec(component.type);
   if (!spec?.val) return '';
   const [name, unit] = spec.val;
@@ -50,7 +51,7 @@ function thermalMark(path, text, p) {
 }
 
 /** Discrete blocks with a sampling period Ts: the only editable rate; fs and ωs are drawn small under the block as results of Ts. */
-const hasPeriod = (c) => c.type === 'sampler' || c.type === 'zoh' || c.type === 'delay' || c.type === 'script' || ((c.type === 'tf' || c.type === 'ss') && c.params?.domain === 'discrete');
+const hasPeriod = (c) => c.type === 'sampler' || c.type === 'zoh' || c.type === 'delay' || c.type === 'delayn' || c.type === 'script' || ((c.type === 'tf' || c.type === 'ss') && c.params?.domain === 'discrete');
 const READOUT_H = 20;
 /** Two small lines "fₛ = … Hz" and "ωₛ = … rad/s" for a constant Ts (an expression with model variables gives none: it is known only when the simulation runs). */
 export function rateReadoutLines(component) {
@@ -166,6 +167,7 @@ const BLOCK = {
   integrator: ({text}) => text('1/s', 'mid', 'mid', 14, {tex: '\\frac{1}{s}'}),
   zoh: ({text}) => text('ZOH', 'mid', 'mid', 12, {tex: rm('ZOH')}),
   delay: ({text}) => text('z⁻¹', 'mid', 'mid', 14, {tex: 'z^{-1}'}),
+  delayn: ({text}) => text('z⁻ᴺ', 'mid', 'mid', 14, {tex: 'z^{-N}'}),
   compare: ({text, p}) => text(p.op, 'mid', 'mid', 15),
   not: ({text}) => text('NOT', 'mid', 'mid', 12, {tex: rm('NOT')}),
   pwm: ({text}) => text('PWM', 'mid', 'mid', 12, {tex: rm('PWM')}),

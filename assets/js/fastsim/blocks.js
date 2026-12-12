@@ -699,6 +699,26 @@ BLOCKS.delay = {
 };
 
 /**
+ * delayn: atraso de N amostras, z^-N (N inteiro ≥ 1, campo `N`; `N = 1` é o `delay`). Mesma agenda de `delay` (Ts, offset). Em cada instante de amostragem a saída é a
+ * entrada de N amostras antes (as N primeiras saídas são `x0`) e a entrada atual entra na fila circular de N posições. Vetores e complexos como no `delay`.
+ */
+BLOCKS.delayn = {
+  feedthrough: () => false, sampleTime: (p) => Number(p.Ts),
+  widths: BLOCKS.delay.widths, defaultWidth: 1,
+  types: (p, inT) => [inT[0]], complex: true,
+  init: (p, c) => {
+    const N = scalar(p.N ?? 1, 'N', c.id);
+    if (!Number.isInteger(N) || N < 1) throw new Error(`fastsim: ${c.id}: N deve ser inteiro ≥ 1 (recebido ${N})`);
+    const w = c.outW[0], x0 = toVec(p.x0 ?? 0), cx = isCx(c.outT?.[0]), n = sigLength(w, c.outT?.[0]);
+    const s = { N, n, head: 0, ring: new Float64Array(N * n), cur: new Float64Array(n), ...schedule(p, c.dt, c.id) };
+    for (let i = 0; i < w; i++) { const v = x0[x0.length === 1 ? 0 : i]; for (let j = 0; j < N; j++) s.ring[j * n + (cx ? 2 * i : i)] = v; s.cur[cx ? 2 * i : i] = v; }
+    return s;
+  },
+  output: (s, ins, outs, c) => { if (hit(s, c.k)) s.cur.set(s.ring.subarray(s.head * s.n, (s.head + 1) * s.n)); outs[0].set(s.cur); },
+  update: (s, ins, c) => { if (hit(s, c.k)) { s.ring.set(ins[0], s.head * s.n); s.head = (s.head + 1) % s.N; } },
+};
+
+/**
  * gatedelay: turn-on / turn-off delay of a switch command (internal block of the `switch` with tdOn / tdOff > 0; docs/FAST-SIM.md). The command is
  * `u >= 0.5`; a change of it reaches the output after tdOn (0 -> 1) or tdOff (1 -> 0) seconds, counted in steps; a change that is withdrawn before the
  * delay ends is ignored. With both delays 0 it is a plain threshold. The first step has no delay.

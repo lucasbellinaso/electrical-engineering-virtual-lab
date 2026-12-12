@@ -220,6 +220,7 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `quantizer` | in: `u`; out: `y` | `q`; `dtype: 'int'` (só netlist) emite o nível inteiro `round(u/q)` em vez de `q·round(u/q)` |
 | `zoh` | in: `u`; out: `y` | `Ts`, `offset` — amostra a entrada e segura: a saída é um sinal contínuo em escada (o D/A explícito) |
 | `delay` | in: `u`; out: `y` | `Ts`, `x0`, `offset` (atraso unitário discreto) |
+| `delayn` | in: `u`; out: `y` | `Ts`, `N` (inteiro ≥ 1), `x0`, `offset` — atraso de N amostras, z⁻ᴺ: `y[n] = u[n−N]`, as N primeiras saídas valem `x0` (fila circular de N posições); com N = 1 coincide com `delay`; o símbolo mostra z⁻ᴺ |
 | `sampler` (amostrador) | in: `u`; out: `y` | `Ts` (s; número ou expressão, como `1/fs` ou `Ts0/10`), `offset`: transforma o sinal em discreto (amostras em `offset + n·Ts`); `fs = 1/Ts` e `ωs = 2π/Ts` não são parâmetros: o desenho os mostra, pequenos, abaixo do bloco (seção 9, "Tempo discreto e múltiplas taxas") |
 | `compare` | in: `a`,`b`; out: `y` (bool) | `op` (`>`,`<`,`>=`,`<=`) |
 | `not` | in: `u`; out: `y` | — |
@@ -637,7 +638,7 @@ Implementação: `sampleRate`, `schedule` e `hit` em `assets/js/fastsim/blocks.j
   `stem` até `MAX_STEM_SAMPLES` (400) amostras, só marcadores acima disso, nunca unidos por linhas (`tranWaveformSpec` com `nodeTimes`). O resultado de
   `simulate`/`runModel` traz `times[nome]` (instantes) e `rates[nome] = {Ts, offset}`. No `post`, `x` tem só as amostras e `x_t` os instantes
   (ex.: `stem(x_t, x)`; para recortar uma janela, `find(x_t >= ...)`). Na análise AC um sinal discreto usa os seus instantes.
-- **Taxa de cada sinal (compilação).** Blocos com `Ts > 0` (`dtf`, `dss`, `delay`, `script`) definem a taxa `{Ts, offset}` da saída. Blocos puros com
+- **Taxa de cada sinal (compilação).** Blocos com `Ts > 0` (`dtf`, `dss`, `delay`, `delayn`, `script`) definem a taxa `{Ts, offset}` da saída. Blocos puros com
   entradas (ganho, soma, produto, comparação, mux, lógica…) herdam a taxa comum das entradas não constantes; com taxas diferentes ou alguma entrada
   contínua a saída é contínua; com só constantes, constante. Fontes no tempo, `tf`, `ss`, `integrator`, `pwm`, scripts com `Ts = 0` e sensores são
   contínuos. **`zoh` é a exceção:** amostra e segura, e sua saída é o sinal contínuo em escada, o D/A explícito.
@@ -645,7 +646,7 @@ Implementação: `sampleRate`, `schedule` e `hit` em `assets/js/fastsim/blocks.j
   fontes controladas, `pwm`, eventos de comutação); só o registro e os gráficos mudam. Uma escada ZOH só aparece onde há um bloco `zoh` ou onde um sinal
   contínuo é derivado de um discreto.
 - **Amostrador (`sampler`).** Elemento de desenho da interface contínuo→discreto ou entre taxas (símbolo de chave com seta e `Tₛ` acima): a saída é
-  discreta (pontos), ao contrário do `zoh`. O único campo de taxa, em todos os blocos discretos (`sampler`, `zoh`, `delay`, `tf`/`ss` com
+  discreta (pontos), ao contrário do `zoh`. O único campo de taxa, em todos os blocos discretos (`sampler`, `zoh`, `delay`, `delayn`, `tf`/`ss` com
   `domain = discrete`, `script` com `Ts > 0`), é o período `Ts`, número ou expressão com as variáveis do `init` (`1/fs`, `Ts0/10`). `fs = 1/Ts` (Hz) e
   `ωs = 2π/Ts` (rad/s) aparecem pequenos abaixo do bloco, só como resultado: o desenho os calcula quando `Ts` é uma expressão constante (variáveis do
   modelo só são conhecidas ao simular; então nada é mostrado). Modelos antigos do amostrador com `fs`, `ws` e `show` abrem normalmente: esses campos

@@ -334,6 +334,8 @@ block('zoh', ['u'], ['y'], {prefix: 'ZOH', cat: 'discrete', params: {Ts: num('1e
 def('sampler', {prefix: 'AMS', cat: 'discrete', W: 60, H: 40, ports: [port('in', 'u', 0, 30), port('out', 'y', 60, 30)],
   params: {Ts: num('1e-4', 's'), offset: OFFSET}, obsoleteParams: ['fs', 'ws', 'show']});
 block('delay', ['u'], ['y'], {prefix: 'DLY', cat: 'discrete', params: {Ts: num('1e-4', 's'), x0: txt('0'), offset: OFFSET}, val: ['Ts', 's']});
+// delayn: atraso de N amostras (z^-N), campos Ts, N (inteiro ≥ 1) e x0; o símbolo mostra z^-N e a taxa (fs, ωs) fica abaixo, como no atraso unitário.
+block('delayn', ['u'], ['y'], {prefix: 'DLN', cat: 'discrete', params: {Ts: num('1e-4', 's'), N: txt('2'), x0: txt('0'), offset: OFFSET}, val: ['N', '']});
 block('quantizer', ['u'], ['y'], {prefix: 'QZ', cat: 'discrete', params: {q: txt('0.1')}, val: ['q', '']});
 block('compare', ['a', 'b'], ['y'], {prefix: 'CMP', cat: 'logic', params: {op: {type: 'enum', options: OPS, default: '>'}}});
 block('not', ['u'], ['y'], {prefix: 'NOT', cat: 'logic'});
