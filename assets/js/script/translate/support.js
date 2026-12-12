@@ -563,6 +563,77 @@ export function hoistReal(A, own, token) {
   }
   return A;
 }
+
+// ---- soma fundida (fase 6: etapas 2 e 3 do plano de laços com matrizes) --------------------------------------------
+// `x = x + y`, `b = b - lr*db`, `h = tanh(A*x + B*h + b)`: uma cadeia de + e - (opcionalmente com termos escalar*matriz e
+// um tanh por fora) vira UM laço, sem as matrizes intermediárias. Cada termo chega pronto (já calculado, na ordem do
+// código), como par (valor, escala). A ordem das operações em cada elemento é a das operações separadas
+// ((t0 ± t1) ± t2 ..., termo = escala*valor), portanto o resultado é idêntico bit a bit. Devolve null, sem efeito
+// algum, quando qualquer termo não é número real ou matriz real não lógica 2-D, quando as matrizes não têm o mesmo
+// tamanho, ou quando o resultado seria escalar/vazio: o gerador então cai na expressão genérica (mesmos erros).
+// Posse: se um termo é matriz possuída pela variável `token` (a que recebe o resultado), o resultado é escrito nela
+// mesma (lê-se o índice k de todos os termos antes de escrever o k); senão o resultado é uma matriz nova, que passa a
+// ser possuída por `token`.
+export function fuseSum(fname, token, signs, ...a) {
+  const L = signs.length;
+  let rows = -1, cols = -1, owned = null;
+  for (let l = 0; l < L; l++) {
+    const v = a[2 * l];
+    if (typeof v === 'number') continue;
+    if (v === null || typeof v !== 'object' || v.type !== 'matrix' || v.im !== null || v.logical || v.dims !== null) return null;
+    if (rows < 0) { rows = v.rows; cols = v.cols; } else if (v.rows !== rows || v.cols !== cols) return null;
+    if (owned === null && v.owner === token) owned = v;
+  }
+  const n = rows * cols;
+  if (rows < 0 || n <= 1) return null;
+  let out;
+  if (owned !== null) {
+    out = owned;
+    const oa = out.re;
+    for (let l = 0; l < L; l++) {
+      const v = a[2 * l];
+      if (typeof v === 'number' || v.re === oa) continue;
+      if (v.re.buffer === oa.buffer && v.re.byteOffset < oa.byteOffset + oa.byteLength && oa.byteOffset < v.re.byteOffset + v.re.byteLength) return null;
+    }
+  } else {
+    out = makeMatrix(rows, cols, null);
+    out.owner = token;
+  }
+  const ore = out.re;
+  const arr = new Array(L), cst = new Array(L), sc = new Array(L);
+  for (let l = 0; l < L; l++) {
+    const v = a[2 * l], s = a[2 * l + 1];
+    if (typeof v === 'number') { arr[l] = null; cst[l] = s * v; sc[l] = 1; } else { arr[l] = v.re; cst[l] = 0; sc[l] = s; }
+  }
+  const tanh = fname === 'tanh';
+  // Caminhos especializados (mesma conta, mesma ordem, sem o laço interno sobre os termos).
+  if (L === 2 && arr[0] !== null && arr[1] !== null && !tanh) {
+    const x = arr[0], y = arr[1], s0 = sc[0], s1 = sc[1];
+    if (signs.charCodeAt(1) === 45) {
+      if (s0 === 1 && s1 === 1) for (let k = 0; k < n; k++) ore[k] = x[k] - y[k];
+      else for (let k = 0; k < n; k++) ore[k] = x[k] * s0 - y[k] * s1;
+    } else if (s0 === 1 && s1 === 1) for (let k = 0; k < n; k++) ore[k] = x[k] + y[k];
+    else for (let k = 0; k < n; k++) ore[k] = x[k] * s0 + y[k] * s1;
+    return out;
+  }
+  if (L === 3 && arr[0] !== null && arr[1] !== null && arr[2] !== null && signs === '+++' && sc[0] === 1 && sc[1] === 1 && sc[2] === 1) {
+    const x = arr[0], y = arr[1], z = arr[2];
+    if (tanh) for (let k = 0; k < n; k++) ore[k] = Math.tanh((x[k] + y[k]) + z[k]);
+    else for (let k = 0; k < n; k++) ore[k] = (x[k] + y[k]) + z[k];
+    return out;
+  }
+  const minus = new Array(L);
+  for (let l = 0; l < L; l++) minus[l] = signs.charCodeAt(l) === 45;
+  for (let k = 0; k < n; k++) {
+    let acc = arr[0] === null ? cst[0] : arr[0][k] * sc[0];
+    for (let l = 1; l < L; l++) {
+      const x = arr[l] === null ? cst[l] : arr[l][k] * sc[l];
+      acc = minus[l] ? acc - x : acc + x;
+    }
+    ore[k] = tanh ? Math.tanh(acc) : acc;
+  }
+  return out;
+}
 export const matRe = (A) => A.re;
 export const matRows = (A) => A.rows;
 export const matCols = (A) => A.cols;

@@ -35,7 +35,7 @@ export const EMITTED_RT_FAST = Object.freeze(new Set([
   ...[...EMITTED_RT].filter((n) => !['indexOrCall', 'makeAnon', 'userHandle', 'registryHandle', 'displayLocal', 'enterFrame', 'leaveFrame'].includes(n)),
   'indexOrCallSync', 'makeAnonSync', 'userHandleSync', 'registryHandleSync',
   'callNum1', 'callNum2',
-  'hoistReal', 'matRe', 'matRows', 'matCols', 'isInt',
+  'hoistReal', 'matRe', 'matRows', 'matCols', 'isInt', 'fuseSum',
 ]));
 
 // Funções do registro que olham ou alteram o workspace (via sessão): precisam de `env` sincronizado.
@@ -231,7 +231,85 @@ class FastGen extends Gen {
     return `(${sets.join(', ')}, (${f.cond}) ? ${h.a}[${f.at}] : ${generic})`;
   }
 
+  // ---- soma fundida (fase 6) ----------------------------------------------------------------------------
+  // `x = a ± b ± ...` (termos escalar*matriz permitidos; opcionalmente dentro de tanh) com x variável simples sem
+  // declaração: um único laço em rt.fuseSum, no lugar de x quando x já é dela (atualização no lugar). Se em
+  // tempo de execução algo não for matriz real do mesmo tamanho, rt.fuseSum devolve null e vale a expressão genérica.
+  fusePlan(n) {
+    const strip = (x) => { while (x.type === 'Paren') x = x.expression; return x; };
+    let node = strip(n);
+    let fn = '';
+    if (node.type === 'CallOrIndex' && node.callee.type === 'Ident' && node.callee.name === 'tanh' && node.args.length === 1
+      && this.info.call.get(node) === 'builtin') {
+      fn = 'tanh';
+      node = strip(node.args[0]);
+    }
+    const terms = [];
+    while (node.type === 'Binary' && (node.operator === '+' || node.operator === '-')) {
+      terms.push({ node: node.right, sign: node.operator });
+      node = strip(node.left);
+    }
+    if (terms.length === 0) return null;
+    terms.push({ node, sign: '+' });
+    terms.reverse();
+    return { fn, terms };
+  }
+
   assign(s) {
+    const tgt = s.targets.length === 1 ? s.targets[0] : null;
+    if (tgt && tgt.type === 'Ident' && !this.info.checked.has(tgt) && this.frame.kind !== 'anon'
+      && this.typeOf(s.value) !== 'num' && this.typeOf(s.value) !== 'bool') {
+      const plan = this.fusePlan(s.value);
+      if (plan && plan.terms.some((x) => this.typeOf(x.node) !== 'num' && this.typeOf(x.node) !== 'bool')) {
+        this.fuse = { value: s.value, name: tgt.name, plan };
+        try { super.assign(s); } finally { this.fuse = null; }
+        return;
+      }
+    }
+    this.assignIndexed(s);
+  }
+
+  fusedJs(f) {
+    const { fn, terms } = f.plan;
+    const num = (x) => this.typeOf(x) === 'num';
+    const sets = []; const args = []; const generic = [];
+    for (const { node, sign } of terms) {
+      const strip = (x) => { while (x.type === 'Paren') x = x.expression; return x; };
+      const nd = strip(node);
+      let value; let scale = '1'; let g;
+      const leaf = (x) => {
+        const t = this.temp();
+        const isVar = x.type === 'Ident' && this.info.ident.get(x) === 'var';
+        sets.push(`${t} = ${isVar ? this.varReadBase(x.name) : this.expr(x)}`);
+        return { t, shared: isVar && !num(x) && this.typeOf(x) !== 'bool' };
+      };
+      const sh = (l) => (l.shared ? `rt.share(${l.t})` : l.t);
+      if (nd.type === 'Binary' && (nd.operator === '*' || nd.operator === '.*') && num(nd.left) !== num(nd.right)
+        && this.typeOf(nd.left) !== 'bool' && this.typeOf(nd.right) !== 'bool') {
+        const leftIsScale = num(nd.left);
+        const L1 = leaf(nd.left);
+        const R1 = leaf(nd.right);
+        const sc = leftIsScale ? L1 : R1; const m = leftIsScale ? R1 : L1;
+        value = m.t; scale = sc.t;
+        g = leftIsScale ? `rt.${nd.operator === '*' ? 'mtimes' : 'times'}(${sh(sc)}, ${sh(m)})` : `rt.${nd.operator === '*' ? 'mtimes' : 'times'}(${sh(m)}, ${sh(sc)})`;
+      } else {
+        const l = leaf(nd);
+        value = l.t;
+        g = sh(l);
+      }
+      args.push(sign, value, scale);
+      generic.push({ sign, g });
+    }
+    let gen = generic[0].g;
+    for (let i = 1; i < generic.length; i++) gen = `rt.${generic[i].sign === '+' ? 'plus' : 'minus'}(${gen}, ${generic[i].g})`;
+    if (fn) gen = `rt.one(${this.regCall(fn, `[${gen}]`, '1')}, ${str(fn)})`;
+    const r = this.temp();
+    const signs = args.filter((_, i) => i % 3 === 0).join('');
+    const rest = args.filter((_, i) => i % 3 !== 0).join(', ');
+    return `(${sets.join(', ')}, (${r} = rt.fuseSum(${str(fn)}, ${str(f.name)}, ${str(signs)}, ${rest})) !== null ? ${r} : ${gen})`;
+  }
+
+  assignIndexed(s) {
     const t = s.targets.length === 1 ? s.targets[0] : null;
     const h = t && t.type === 'CallOrIndex' && t.callee.type === 'Ident' ? this.hoists.get(t.callee.name) : null;
     if (!h || !this.fastWriteOk(t, s.value) || (t.args.length !== 1 && t.args.length !== 2) || this.info.endOwners.has(t)) {
@@ -284,6 +362,7 @@ class FastGen extends Gen {
   }
 
   expr(n) {
+    if (this.fuse && n === this.fuse.value) { const f = this.fuse; this.fuse = null; return this.fusedJs(f); }
     if (n.type === 'Binary' && NATIVE_BINARY[n.operator]
       && this.typeOf(n.left) === 'num' && this.typeOf(n.right) === 'num') {
       return `(${this.expr(n.left)} ${NATIVE_BINARY[n.operator]} ${this.expr(n.right)})`;

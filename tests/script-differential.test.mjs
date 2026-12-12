@@ -135,8 +135,9 @@ function diffValue(a, b, path, depth = 0) {
     return null;
   }
   if (Array.isArray(a) !== Array.isArray(b)) return `${path}: array de um lado só`;
-  const ka = Object.keys(a).sort();
-  const kb = Object.keys(b).sort();
+  // `owner` (posse exclusiva, detalhe interno da escrita sem cópia) não é observável pelo usuário: fora da comparação.
+  const ka = Object.keys(a).filter((k) => k !== 'owner').sort();
+  const kb = Object.keys(b).filter((k) => k !== 'owner').sort();
   if (ka.join('\u0000') !== kb.join('\u0000')) return `${path}: chaves [${ka}] vs [${kb}]`;
   for (const k of ka) {
     const d = diffValue(a[k], b[k], `${path}.${k}`, depth + 1);
