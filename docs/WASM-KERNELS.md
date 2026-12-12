@@ -108,17 +108,26 @@ menos de 64 incógnitas e continuam inteiramente no JavaScript. Estas rotinas s�
 ## Newton do Spice em Rust (fase 5a)
 
 `solveNonlinearTransient` (`circuits/nonlinear-transient.js`) roda o laço de Newton inteiro em Rust (`native/kernels/src/newton.rs`,
-`nt_run`) para circuitos **lineares com diodos**: montagem de G e do vetor, avaliação dos diodos, refatoração LU com os
+`nt_run`) para circuitos **lineares com diodos e chaves** (fases 5a e 5s): montagem de G e do vetor, avaliação dos diodos, refatoração LU com os
 pivôs já escolhidos, solução, limitação de junção e teste de convergência, sem cópias entre iterações.
 
-- **Escolha por circuito.** Se houver MOSFET, BJT, chave, fonte comportamental, BJT gp ou diodo com `CJO`/`TT` ≠ 0, o
-  circuito inteiro roda no JavaScript, como antes. Fica no JavaScript também se o WebAssembly não carregou.
+- **Escolha por circuito.** Se houver MOSFET, BJT, fonte comportamental, BJT gp ou diodo do modelo simples com `CJO`/`TT` ≠ 0,
+  o circuito inteiro roda no JavaScript, como antes. Entram no Rust as chaves (`SW` e `VSWITCH`, `switch-model.js`) e a
+  capacitância de junção e de difusão dos diodos (`diodeCharge`). Fica no JavaScript também se o WebAssembly não carregou.
 - **Pivôs.** Na primeira iteração (ou quando os pivôs deixam de servir) o Rust devolve `NEED_SYNC`; o JavaScript faz a
   fatoração do spice-ts (`createSparseKernelSession().sync`), recarrega o espelho e o Rust continua.
 - **Overflow/NaN.** O Rust devolve `BAILOUT` e o passo é refeito inteiro no JavaScript, que reproduz o erro exato.
 - **exp e log.** Para dar o mesmo resultado, `exp` e `log` do Rust replicam os do V8 (`exp(1) = Math.E`; `log` é o fdlibm
   portado). Conferido em ~25 milhões de amostras sem diferença. Em outros navegadores o `Math.exp/log` pode diferir em
   ulps; nesse caso o resultado difere nesse nível. O teste verifica isso com `probeExpLog`.
+- **Funções do motor.** `tanh` e `expm1` (chaves) são portas do fdlibm, conferidas em 12 milhões de amostras sem diferença.
+  O `Math.pow` do V8 usa a `pow` da libc da plataforma, que nenhuma porta reproduz (a `powf` do Rust difere em ~4% dos
+  casos); por isso o módulo **importa** `env.pow` (= `Math.pow`) para a capacitância de depleção do diodo. O carregador
+  fornece o import; quem instanciar o `.wasm` por conta própria precisa passar `{env:{pow:Math.pow}}`.
+- **Verificação 5s** (Node 22): 8 netlists de buck (SW, VSWITCH, retificador síncrono, passo fixo, diodo com CJO/TT) e 600
+  circuitos aleatórios com chaves e diodos com capacitância, sem nenhuma diferença; buck do editor 286 → 172 ms (1,7×),
+  mesmo buck sem CJO 29 → 16 ms. Com chaves os pivôs mudam com mais frequência (a condutância varia 1e6×), então há mais
+  sincronizações com o JavaScript do que nos circuitos só com diodos.
 - **Verificação** (Node 22): 15 netlists nomeadas e 1150 circuitos aleatórios sem nenhuma diferença entre JavaScript e
   WebAssembly (resultado completo, inclusive estatísticas e falhas); 11 netlists extremas, 4 delas com bailout.
 - **Medição** (escada RC com diodos, mesma máquina): 20 seções 27 → 10–17 ms; 100 seções 76–117 → 42–47 ms; 300 seções

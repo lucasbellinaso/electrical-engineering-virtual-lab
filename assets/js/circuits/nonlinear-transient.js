@@ -14,7 +14,7 @@
  * Newton convergence: |dx_i| <= tol_i + reltol |x_i| (tol = vntol on nodes, abstol on branches) with no junction limiting active.
  * Gummel-Poon charge and series-resistance equations are native; Xyce reference material was consulted for behavior, with no source code copied.
  */
-import {switchEval} from './switch-model.js';
+import {switchEval,SWITCH_MIN_WIDTH} from './switch-model.js';
 import {parseLinearNetlist,assembleParsedLinearNetlist} from './linear-netlist.js';
 import {parseNetlist} from './nonlinear-netlist.js';
 import {parseBehavioralExpression} from './behavioral-expression.js';
@@ -23,7 +23,7 @@ import {solveLinearTransient,forceNodeVoltages,parseTransientNetlist,normalizeTr
 import {diodeEval,junctionVcrit,limitJunction,limitDiodeVoltage,validateDiodeParams,DIODE_DEFAULTS} from './diode-model.js';
 import {mosfetEval,limitFetVoltage,assertFetAnalysis} from './mosfet-model.js';
 import {bjtEval,bjtVcrit,bjtBaseResistance,BJT_DEFAULTS,assertBjtAnalysis,hasGummelPoon,bjtBiasInDomain} from './bjt-model.js';
-import {diodeCharge,bjtCharges,bjtSubstrateCharge} from './device-charge.js';
+import {diodeCharge,bjtCharges,bjtSubstrateCharge,FORWARD_BIAS_KNEE} from './device-charge.js';
 import {createSparseFactorization,createSparseKernelSession} from '../core/sparse.js';
 import {activeKernels,DIODE_FIELDS} from '../core/wasm-kernels.js';
 
@@ -53,7 +53,41 @@ function kernelDiodeRow(d){
     for(const k of ['Is','n','isr','nr','Vt','gmin','bv','ibv','nbv'])set(k,q[k]);
     set('vcrit',d.vcrit);set('vcritRev',q.bv>0?d.vcritRev:0);set('nVtLimit',d.nVt);set('nBVtLimit',d.nBVt);
   }
-  return {p:d.p,n:d.n,pp:d.pp,nn:d.nn,pn:d.pn,np:d.np,simple,f};
+  // junction/diffusion capacitance (diodeCharge): row of 10 values (see CAP_F64 in newton.rs); inactive (all zero) without CJO and TT
+  let cap=null;
+  const c=d.cap,cjo=c.cjo??0,tt=c.tt??0;
+  if(cjo!==0||tt!==0){
+    if(simple)return null;
+    const vj=c.vj??1,m=c.m??0.5,fc=c.fc??FORWARD_BIAS_KNEE;
+    if(!(fin(cjo)&&cjo>=0&&fin(vj)&&vj>0&&fin(m)&&m>0&&m<1&&fin(fc)&&fc>0&&fc<1&&fin(tt)))return null;
+    cap=new Float64Array(10);
+    cap[0]=1;cap[1]=cjo;cap[2]=vj;cap[3]=m;cap[4]=1-m;cap[5]=fc*vj;
+    cap[6]=vj/(1-m)*(1-Math.pow(1-fc,1-m));cap[7]=Math.pow(1-fc,1+m);cap[8]=1-fc*(1+m);cap[9]=tt;
+    if(!cap.every(Number.isFinite))return null;
+  }
+  return {p:d.p,n:d.n,pp:d.pp,nn:d.nn,pn:d.pn,np:d.np,simple,f,cap};
+}
+
+/**
+ * Parameter row of one switch for the WebAssembly Newton loop (same layout as SW_F64 in native/kernels/src/newton.rs); everything
+ * that depends only on the parameters is computed here with the expressions of switchEval(). null: unusual parameters (the
+ * JavaScript path then runs the circuit).
+ */
+function kernelSwitchRow(w){
+  const q=w.par,fin=v=>typeof v==='number'&&Number.isFinite(v),f=new Float64Array(12);
+  if(!(fin(q.ron)&&q.ron>0&&fin(q.roff)&&q.roff>0))return null;
+  f[4]=1/q.roff;
+  if(q.vSwitch){
+    const {von,voff}=q.vSwitch,d=von-voff;
+    if(!(fin(von)&&fin(voff)&&fin(d)&&d!==0))return null;
+    const lr=Math.log(q.ron/q.roff);
+    f[0]=1;f[5]=voff;f[6]=d;f[7]=1/q.ron;f[8]=0.5*(Math.log(q.ron)+Math.log(q.roff));f[9]=0.75*lr;f[10]=0.25*lr;f[11]=lr;
+  }else{
+    if(!(fin(q.vt)&&fin(q.vh)))return null;
+    f[1]=q.vt;f[2]=Math.max(q.vh,SWITCH_MIN_WIDTH);f[3]=Math.log(q.roff/q.ron);
+  }
+  if(!f.every(Number.isFinite))return null;
+  return {i:[w.p,w.n,w.cp,w.cn,w.pp,w.pn,w.np,w.nn,w.pcp,w.pcn,w.ncp,w.ncn],f};
 }
 
 /**
@@ -260,21 +294,22 @@ export function solveNonlinearTransient(input,options={}){
      full factorizations run in JavaScript; results are identical to the JavaScript loop. ---- */
   let kernel;   // undefined: not decided yet; null: this circuit runs in JavaScript
   const openKernel=()=>{
-    if(!activeKernels()||fets.length||bjts.length||switches.length||behavioralDevices.length||gpBjts.length)return null;
-    if(!diodes.every(d=>(d.cap.cjo??0)===0&&(d.cap.tt??0)===0))return null;
+    if(!activeKernels()||fets.length||bjts.length||behavioralDevices.length||gpBjts.length)return null;
     const rows=[];
     for(const d of diodes){const r=kernelDiodeRow(d);if(r===null)return null;rows.push(r);}
+    const sws=[];
+    for(const w of switches){const r=kernelSwitchRow(w);if(r===null)return null;sws.push(r);}
     const session=createSparseKernelSession({...G,values:base});
     if(session===null)return null;
     try{
-      const newton=activeKernels().spiceNewton({n:size,nodes:N,nnz:base.length,maxNewton,base,cv:C.values,diodes:rows,vntol:opt.vntol,abstol:opt.abstol,reltol:opt.reltol,mirror:session.mirror,sync:v=>session.sync(v)});
+      const newton=activeKernels().spiceNewton({n:size,nodes:N,nnz:base.length,maxNewton,base,cv:C.values,diodes:rows,switches:sws,vntol:opt.vntol,abstol:opt.abstol,reltol:opt.reltol,mirror:session.mirror,sync:v=>session.sync(v)});
       return {step:newton.step,dispose(){newton.dispose();session.dispose();}};
     }catch{session.dispose();return null;}
   };
   function newtonStep(st,tNew,h,kind,bNew){
     if(kernel===undefined)kernel=openKernel();
     if(kernel!==null){
-      const r=kernel.step({x:st.x,Cx:st.Cx,b:st.b,bNew,Gx:st.Gx,fnl:st.fnl,alpha:kind==='be'?1/h:2/h,trap:kind==='trap'});
+      const r=kernel.step({x:st.x,Cx:st.Cx,b:st.b,bNew,Gx:st.Gx,fnl:st.fnl,alpha:kind==='be'?1/h:2/h,trap:kind==='trap',q:st.q});
       if(r.status!=='bailout'){
         stats.newtonIterations+=r.iterations;stats.factorizations+=r.factorizations;
         if(r.status==='converged')return {ok:true,x:r.x};

@@ -32,10 +32,13 @@ function fakeModule(abi) {
     ['gj_solve', [...Array(5).fill(i32), f64], i32, [0x41, 0]],
     ['sp_refactor', [...Array(16).fill(i32), f64], i32, [0x41, 0]],
     ['sp_solve', Array(11).fill(i32), i32, [0x41, 0]],
-    ['nt_hdr_words', [], i32, [0x41, 38]],
+    ['nt_hdr_words', [], i32, [0x41, 43]],
     ['nt_run', [i32], i32, [0x41, 0]],
     ['nt_exp', [f64], f64, [0x20, 0]],
     ['nt_log', [f64], f64, [0x20, 0]],
+    ['nt_tanh', [f64], f64, [0x20, 0]],
+    ['nt_expm1', [f64], f64, [0x20, 0]],
+    ['nt_pow', [f64, f64], f64, [0x20, 0]],
   ];
   const types = vec(fns.map(([, ps, r]) => [0x60, ps.length, ...ps, ...(r === null ? [0] : [1, r])]));
   const exps = vec([[...str('memory'), 2, 0], ...fns.map(([name], i) => [...str(name), 0, i])]);
@@ -48,7 +51,7 @@ test('carregador: o módulo versionado ativa o WebAssembly com a interface esper
   const s = await initKernels({ mode: 'wasm', bytes });
   assert.equal(s.engine, 'wasm');
   assert.ok(activeKernels());
-  assert.equal(new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports.kernels_abi(), KERNELS_ABI);
+  assert.equal(new WebAssembly.Instance(new WebAssembly.Module(bytes), { env: { pow: Math.pow } }).exports.kernels_abi(), KERNELS_ABI);
   useJavaScriptKernels();
   assert.equal(activeKernels(), null);
   assert.equal(kernelsStatus().engine, 'js');
@@ -240,6 +243,10 @@ const netlistsNewton = {
   fuga: ['l\nV1 a 0 PULSE(-5 5 0 1u 1u 5m 10m)\nR1 a b 1k\nD1 b 0 DL\n.model DL D(IS=1e-12 N=1.3 ISR=1e-9 NR=2)\nC1 b 0 1n\n.tran 10u 20m\n.end', {}],
   indutivo: ['b\nV1 in 0 PULSE(0 10 0 10n 10n 5u 10u)\nL1 in x 100u\nD1 0 x DM\nC1 x 0 10u\nR1 x 0 5\n.model DM D(IS=1e-12 N=1)\n.tran 100n 400u\n.end', {}],
   'newton-dificil': ['h\nV1 a 0 PULSE(0 30 1u 1n 1n 50u 100u)\nR1 a b 0.01\nD1 b c DM\nD2 c 0 DM\n.model DM D(IS=1e-18 N=1)\nC1 c 0 1p\nR2 c 0 1e9\n.tran 10n 120u\n.end', { maxNewton: 3 }],
+  buck: [`b\nV1 N001 0 DC 12\nV2 N002 0 PULSE(0 5 0 100n 100n 9.9u 20u)\nS1 N001 N003 N002 0 S1_m\n.model S1_m SW(VT=2.5 VH=0.1 RON=50m ROFF=1meg)\nD1 0 N003 D1_m\n.model D1_m D(IS=1e-14 N=1 CJO=50p)\nL1 N003 N004 100u\nC1 N004 0 100u\nR1 N004 0 5\n.tran 100n 400u\n.end`, {}],
+  'buck-vswitch': [`b\nV1 N001 0 DC 12\nV2 N002 0 PULSE(0 5 0 100n 100n 9.9u 20u)\nS1 N001 N003 N002 0 S1_m\n.model S1_m VSWITCH(RON=50m ROFF=1meg VON=3 VOFF=2)\nD1 0 N003 D1_m\n.model D1_m D(IS=1e-14 N=1 CJO=50p TT=2n)\nL1 N003 N004 100u\nC1 N004 0 100u\nR1 N004 0 5\n.tran 100n 300u\n.end`, { method: 'be' }],
+  'buck-sincrono': [`b\nV1 N001 0 DC 12\nV2 N002 0 PULSE(0 5 0 100n 100n 9.9u 20u)\nS1 N001 N003 N002 0 S1_m\nV3 N005 0 PULSE(5 0 10.5u 100n 100n 8.9u 20u)\nS2 N003 0 N005 0 S1_m\n.model S1_m SW(VT=2.5 VH=0.1 RON=50m ROFF=1meg)\nL1 N003 N004 100u\nC1 N004 0 100u\nR1 N004 0 5\n.tran 100n 300u\n.end`, {}],
+  'diodo-capacitancia': ['d\nV1 a 0 SIN(0 8 1k)\nR1 a b 100\nD1 b c DX\n.model DX D(IS=1e-14 N=1 CJO=1n VJ=0.7 M=0.5 FC=0.5 TT=10n)\nR2 c 0 1k\nC1 c 0 10n\n.tran 1u 1m\n.end', {}],
   transbordo: ['h\nV1 a 0 PULSE(0 1e308 1u 1n 1n 50u 100u)\nR1 a b 1e-300\nR2 b 0 1e-300\nD1 b 0 DM\n.model DM D(IS=1e-14 N=1)\n.tran 10n 100u\n.end', {}],
 };
 (() => { let s = 'escada\nV1 n0 0 SIN(0 5 1k)\n'; for (let i = 0; i < 30; i++) s += `R${i} n${i} n${i + 1} 10\nC${i} n${i + 1} 0 1n\nD${i} n${i + 1} m${i} DX\nRM${i} m${i} 0 1k\n`; netlistsNewton.escada = [s + '.model DX D(IS=1e-14 N=1.5)\n.tran 5u 1m\n.end', {}]; })();
@@ -251,7 +258,7 @@ test('paridade: Newton do Spice em Rust (diodos) dá o mesmo resultado que o Jav
     const k = activeKernels();
     // exp/log do núcleo replicam o Math.* deste motor? Se não (outro navegador), aceita diferença de ulps.
     let exato = true;
-    for (let x = -40; x <= 40; x += 0.37) { const [e, l] = k.probeExpLog(x); if (e !== Math.exp(x) || (x > 0 && l !== Math.log(x))) exato = false; }
+    for (let x = -40; x <= 40; x += 0.37) { const [e, l, t, m] = k.probeExpLog(x); if (e !== Math.exp(x) || (x > 0 && l !== Math.log(x)) || t !== Math.tanh(x) || m !== Math.expm1(x)) exato = false; }
     let usados = 0;
     for (const [nome, [texto, opts]] of Object.entries(netlistsNewton)) {
       useJavaScriptKernels();
@@ -270,12 +277,12 @@ test('paridade: Newton do Spice em Rust (diodos) dá o mesmo resultado que o Jav
   } finally { useJavaScriptKernels(); }
 });
 
-test('Newton em Rust: circuito com MOSFET/chave continua inteiro no JavaScript', async () => {
+test('Newton em Rust: circuito com MOSFET continua inteiro no JavaScript', async () => {
   try {
     await initKernels({ mode: 'wasm', bytes });
     const antes = kernelsUsage();
-    const texto = 'b\nV1 in 0 10\nS1 in x sw 0\nR1 x 0 10\nD1 0 x DM\n.model DM D(IS=1e-12 N=1)\n.model sw SW(RON=0.01 ROFF=1e6 VT=0.5)\nV2 sw 0 PULSE(0 1 0 1n 1n 5u 10u)\n.tran 100n 50u\n.end';
-    try { solveNonlinearTransient(texto, {}); } catch { /* sintaxe de chave não importa aqui */ }
+    const texto = 'm\nV1 d 0 DC 5\nV2 g 0 PULSE(0 5 0 1u 1u 50u 100u)\nR1 d x 100\nM1 x g 0 0 MLAB\n.model MLAB NMOS(Level=1 VTO=3 KP=600u Lambda=0.02)\n.tran 1u 100u\n.end';
+    solveNonlinearTransient(texto, {});
     assert.equal(kernelsUsage().newtonSteps, antes.newtonSteps);
   } finally { useJavaScriptKernels(); }
 });

@@ -11,7 +11,7 @@
 /** Campos u32 do cabeçalho do laço de Newton, na ordem de `Hdr` em native/kernels/src/newton.rs. */
 const NEWTON_FIELDS = ['n', 'nodes', 'nnz', 'ndio', 'max_newton', 'base', 'cv', 'vals', 'rhs', 'const_base', 'x', 'vs', 'vsn', 'dio_i', 'dio_f', 'scal',
   'm_loaded', 'm_col_perm', 'm_perm', 'm_a_col_ptr', 'm_scatter', 'm_l_col_ptr', 'm_l_rows', 'm_l_values', 'm_u_col_ptr', 'm_u_rows', 'm_u_values',
-  'm_nat_pos', 'm_prefix', 'm_zero_ptr', 'm_zero_rows', 'm_x', 'm_y', 'm_b', 'iter', 'resume', 'n_iters', 'n_fact'];
+  'm_nat_pos', 'm_prefix', 'm_zero_ptr', 'm_zero_rows', 'm_x', 'm_y', 'm_b', 'nsw', 'sw_i', 'sw_f', 'cap_f', 'dq', 'iter', 'resume', 'n_iters', 'n_fact'];
 /** Parâmetros f64 por diodo, na ordem esperada por `nt_run` (F_* em newton.rs). */
 export const DIODE_FIELDS = ['Is', 'n', 'isr', 'nr', 'Vt', 'gmin', 'bv', 'ibv', 'nbv', 'vf', 'ron', 'vz', 'vcrit', 'vcritRev', 'nVtLimit', 'nBVtLimit'];
 
@@ -43,7 +43,7 @@ export async function initKernels({ mode = 'auto', bytes = null } = {}) {
   try {
     if (typeof WebAssembly !== 'object' || typeof WebAssembly.instantiate !== 'function') throw new Error('WebAssembly unavailable');
     const src = bytes ?? await (await fetch(MODULE_URL)).arrayBuffer();
-    const { instance } = await WebAssembly.instantiate(src, {});
+    const { instance } = await WebAssembly.instantiate(src, { env: { pow: Math.pow } });
     active = wrap(instance.exports);
     status = Object.freeze({ engine: 'wasm' });
   } catch (e) {
@@ -58,7 +58,7 @@ export async function initKernels({ mode = 'auto', bytes = null } = {}) {
 export function useJavaScriptKernels() { active = null; status = Object.freeze({ engine: 'js', reason: 'forced' }); }
 
 function wrap(ex) {
-  for (const name of ['memory', 'kernels_abi', 'kernels_alloc', 'kernels_free', 'ss_matvec', 'gj_solve', 'sp_refactor', 'sp_solve', 'nt_run', 'nt_hdr_words', 'nt_exp', 'nt_log']) {
+  for (const name of ['memory', 'kernels_abi', 'kernels_alloc', 'kernels_free', 'ss_matvec', 'gj_solve', 'sp_refactor', 'sp_solve', 'nt_run', 'nt_hdr_words', 'nt_exp', 'nt_log', 'nt_tanh', 'nt_expm1', 'nt_pow']) {
     if (!(name in ex)) throw new Error(`WebAssembly kernels: export '${name}' ausente`);
   }
   const abi = ex.kernels_abi();
@@ -157,12 +157,13 @@ function wrap(ex) {
      * passo e `dispose()` libera a memória. Resultados idênticos bit a bit aos do JavaScript.
      */
     /** exp/log do núcleo Rust (réplicas do V8), para o teste verificar se coincidem com Math.exp/Math.log deste motor. */
-    probeExpLog: (x) => [ex.nt_exp(x), ex.nt_log(x)],
+    probeExpLog: (x) => [ex.nt_exp(x), ex.nt_log(x), ex.nt_tanh(x), ex.nt_expm1(x)],
     spiceNewton(cfg) {
       if (ex.nt_hdr_words() !== NEWTON_FIELDS.length) throw new Error('WebAssembly kernels: cabeçalho do laço de Newton incompatível');
       const { n, nnz } = cfg, nd = cfg.diodes.length;
-      const f64Parts = [['base', nnz], ['cv', nnz], ['vals', nnz], ['rhs', n], ['constBase', n], ['x', n], ['vs', nd], ['vsn', nd], ['dioF', 16 * nd], ['scal', 5]];
-      const i32Parts = [['dioI', 7 * nd], ['hdr', NEWTON_FIELDS.length]];
+      const ns = (cfg.switches ?? []).length;
+      const f64Parts = [['swF', 12 * ns], ['capF', 10 * nd], ['dq', nd], ['base', nnz], ['cv', nnz], ['vals', nnz], ['rhs', n], ['constBase', n], ['x', n], ['vs', nd], ['vsn', nd], ['dioF', 16 * nd], ['scal', 5]];
+      const i32Parts = [['swI', 12 * ns], ['dioI', 7 * nd], ['hdr', NEWTON_FIELDS.length]];
       let slots = 0;
       const off = {};
       for (const [k, len] of f64Parts) { off[k] = slots * 8; slots += len; }
@@ -177,13 +178,17 @@ function wrap(ex) {
       f64v('cv', nnz).set(cfg.cv);
       const di = new Int32Array(ex.memory.buffer, off.dioI, 7 * nd), df = f64v('dioF', 16 * nd);
       cfg.diodes.forEach((d, k) => { di.set([d.p, d.n, d.pp, d.nn, d.pn, d.np, d.simple ? 1 : 0], 7 * k); df.set(d.f, 16 * k); });
+      const swI = new Int32Array(ex.memory.buffer, off.swI, 12 * ns), swF = f64v('swF', 12 * ns);
+      (cfg.switches ?? []).forEach((w, k) => { swI.set(w.i, 12 * k); swF.set(w.f, 12 * k); });
+      const capF = f64v('capF', 10 * nd);
+      cfg.diodes.forEach((d, k) => { if (d.cap) capF.set(d.cap, 10 * k); });
       const H = {};
       NEWTON_FIELDS.forEach((name, i) => { H[name] = i; });
       {
         const hv = hdrv();
         hv[H.n] = n; hv[H.nodes] = cfg.nodes; hv[H.nnz] = nnz; hv[H.ndio] = nd; hv[H.max_newton] = cfg.maxNewton;
         for (const k of ['base', 'cv', 'vals', 'rhs', 'x', 'vs', 'vsn', 'scal']) hv[H[k]] = off[k];
-        hv[H.const_base] = off.constBase; hv[H.dio_i] = off.dioI; hv[H.dio_f] = off.dioF;
+        hv[H.cap_f] = off.capF; hv[H.dq] = off.dq; hv[H.nsw] = ns; hv[H.sw_i] = off.swI; hv[H.sw_f] = off.swF; hv[H.const_base] = off.constBase; hv[H.dio_i] = off.dioI; hv[H.dio_f] = off.dioF;
       }
       const loadMirror = () => {
         const t = cfg.mirror.table();
@@ -205,12 +210,13 @@ function wrap(ex) {
          * status 'converged' | 'newton' (sem convergência em maxNewton iterações) | 'sync-error' (a fatoração completa
          * lançou `error`) | 'bailout' (refazer o passo em JavaScript, que reproduz erros e casos raros).
          */
-        step({ x, Cx, b, bNew, Gx, fnl, alpha, trap }) {
+        step({ x, Cx, b, bNew, Gx, fnl, alpha, trap, q }) {
           if (disposed) throw new Error('WebAssembly kernels: sessão encerrada');
           const cb = f64v('constBase', n);
           for (let i = 0; i < n; i++) cb[i] = bNew[i] + alpha * Cx[i];
           if (trap) for (let i = 0; i < n; i++) cb[i] += b[i] - Gx[i] - fnl[i];
           f64v('x', n).set(x);
+          if (nd > 0) { const dq = f64v('dq', nd); for (let k = 0; k < nd; k++) dq[k] = q ? q[k] : 0; }
           const sc = f64v('scal', 5);
           sc[0] = alpha; sc[1] = cfg.vntol; sc[2] = cfg.abstol; sc[3] = cfg.reltol;
           let hv = hdrv();

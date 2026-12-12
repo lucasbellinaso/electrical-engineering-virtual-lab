@@ -17,6 +17,7 @@ pub struct Hdr {
     m_loaded: u32, m_col_perm: u32, m_perm: u32, m_a_col_ptr: u32, m_scatter: u32, m_l_col_ptr: u32, m_l_rows: u32,
     m_l_values: u32, m_u_col_ptr: u32, m_u_rows: u32, m_u_values: u32, m_nat_pos: u32, m_prefix: u32, m_zero_ptr: u32,
     m_zero_rows: u32, m_x: u32, m_y: u32, m_b: u32,
+    nsw: u32, sw_i: u32, sw_f: u32, cap_f: u32, dq: u32,
     iter: u32, resume: u32, n_iters: u32, n_fact: u32,
 }
 
@@ -37,6 +38,38 @@ const F_NVT_LIM: usize = 14; const F_NBVT_LIM: usize = 15;
 const DIODE_F64: usize = 16;
 const DIODE_I32: usize = 7;   // p, n, pp, nn, pn, np, simple
 
+// Chaves (switch-model.js). i32 por chave: p, n, cp, cn, pp, pn, np, nn, pcp, pcn, ncp, ncn.
+// f64 por chave (o JavaScript pré-calcula o que depende só dos parâmetros, com as mesmas expressões):
+// modo (0 = tanh, 1 = vSwitch), vt, w, lnr, 1/roff, voff, d, 1/ron, c0 = 0.5*(log ron + log roff), 0.75*lr, 0.25*lr, lr.
+const SW_I32: usize = 12;
+const SW_F64: usize = 12;
+
+// Capacitância dos diodos (device-charge.js, `diodeCharge`), f64 por diodo (CAP_F64): ativo (0/1), cjo, vj, m, 1-m, joelho
+// (fc*vj), F1, F2, F3, tt. O JavaScript calcula F1..F3 e o joelho com as mesmas expressões de `depletion`.
+const CAP_F64: usize = 10;
+
+#[link(wasm_import_module = "env")]
+extern "C" { #[link_name = "pow"] fn host_pow(x: f64, y: f64) -> f64; }
+/// `Math.pow` do motor JavaScript (importado: o V8 usa a `pow` da libc da plataforma, que nenhuma porta reproduz).
+#[inline] fn js_pow(x: f64, y: f64) -> f64 { unsafe { host_pow(x, y) } }
+
+/// Carga e capacitância do diodo: depleção + difusão (`diodeCharge`). `p` são os parâmetros do diodo (gmin entra como 0).
+fn diode_charge(v: f64, c: &[f64], p: &[f64]) -> (f64, f64) {
+    let (cj0, vj, m, om, knee, f1, f2, f3, tt) = (c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9]);
+    let (dq, dc) = if cj0 == 0.0 { (0.0, 0.0) }
+        else if v < knee {
+            let r = 1.0 - v / vj;
+            (cj0 * vj / om * (1.0 - js_pow(r, om)), cj0 / js_pow(r, m))
+        } else {
+            (cj0 * f1 + cj0 / f2 * (f3 * (v - knee) + m / (2.0 * vj) * (v * v - knee * knee)), cj0 / f2 * (f3 + m * v / vj))
+        };
+    let mut q = [0.0f64; DIODE_F64];
+    q.copy_from_slice(&p[..DIODE_F64]);
+    q[F_GMIN] = 0.0;
+    let (i, g) = diode_eval(v, &q, false);
+    (dq + tt * i, dc + tt * g)
+}
+
 const MAX_EXPONENT: f64 = 80.0;
 
 /// `Math.exp` do V8 (fdlibm `__ieee754_exp`, com `exp(1) = Math.E` como caso especial) e a `exp` desta toolchain coincidem
@@ -46,6 +79,126 @@ const MAX_EXPONENT: f64 = 80.0;
 pub extern "C" fn nt_exp(x: f64) -> f64 { js_exp(x) }
 #[no_mangle]
 pub extern "C" fn nt_log(x: f64) -> f64 { js_log(x) }
+
+/// `Math.expm1` do V8: porta do `expm1` do fdlibm.
+pub fn js_expm1(mut x: f64) -> f64 {
+    const O_THRESHOLD: f64 = 7.09782712893383973096e+02;
+    const LN2_HI: f64 = 6.93147180369123816490e-01;
+    const LN2_LO: f64 = 1.90821492927058770002e-10;
+    const INVLN2: f64 = 1.44269504088896338700e+00;
+    const Q1: f64 = -3.33333333333331316428e-02;
+    const Q2: f64 = 1.58730158725481460165e-03;
+    const Q3: f64 = -7.93650757867487942473e-05;
+    const Q4: f64 = 4.00821782732936239552e-06;
+    const Q5: f64 = -2.01099218183624371326e-07;
+    let bits = x.to_bits();
+    let hx_full = (bits >> 32) as u32;
+    let xsb = hx_full & 0x8000_0000;
+    let hx = hx_full & 0x7fff_ffff;
+    if hx >= 0x4043687A {   // |x| >= 56*ln2
+        if hx >= 0x40862E42 {   // |x| >= 709.78
+            if hx >= 0x7ff0_0000 {
+                if (hx & 0xfffff) | (bits as u32) != 0 { return x + x; }
+                return if xsb == 0 { x } else { -1.0 };
+            }
+            if x > O_THRESHOLD { return f64::INFINITY; }
+        }
+        if xsb != 0 { return 1.0e-300 - 1.0; }   // x < -56 ln2: -1 (com inexato)
+    }
+    let k: i32;
+    let c: f64;
+    if hx > 0x3fd62e42 {   // |x| > 0.5 ln2
+        let (hi, lo);
+        if hx < 0x3FF0A2B2 {   // |x| < 1.5 ln2
+            if xsb == 0 { hi = x - LN2_HI; lo = LN2_LO; k = 1; } else { hi = x + LN2_HI; lo = -LN2_LO; k = -1; }
+        } else {
+            k = (INVLN2 * x + if xsb == 0 { 0.5 } else { -0.5 }) as i32;
+            let t = k as f64;
+            hi = x - t * LN2_HI;
+            lo = t * LN2_LO;
+        }
+        x = hi - lo;
+        c = (hi - x) - lo;
+    } else if hx < 0x3c900000 {   // |x| < 2^-54
+        return x;
+    } else { k = 0; c = 0.0; }
+    let hfx = 0.5 * x;
+    let hxs = x * hfx;
+    let r1 = 1.0 + hxs * (Q1 + hxs * (Q2 + hxs * (Q3 + hxs * (Q4 + hxs * Q5))));
+    let t = 3.0 - r1 * hfx;
+    let mut e = hxs * ((r1 - t) / (6.0 - x * t));
+    if k == 0 { return x - (x * e - hxs); }
+    let twopk = f64::from_bits(((0x3ff + k as i64) as u64 & 0x7ff) << 52);   // 2^k (k em [-1022, 1023])
+    e = x * (e - c) - c;
+    e -= hxs;
+    if k == -1 { return 0.5 * (x - e) - 0.5; }
+    if k == 1 {
+        if x < -0.25 { return -2.0 * (e - (x + 0.5)); }
+        return 1.0 + 2.0 * (x - e);
+    }
+    if k <= -2 || k > 56 {   // e^x + 1 - 1 perde bits: soma 1 depois
+        let mut y = 1.0 - (e - x);
+        if k == 1024 { y = y * 2.0 * f64::from_bits(0x7fe0_0000_0000_0000); } else { y *= twopk; }
+        return y - 1.0;
+    }
+    if k < 20 {
+        let t = f64::from_bits(((0x3ff00000u32 - (0x200000u32 >> k)) as u64) << 32);   // 1 - 2^-k
+        let y = t - (e - x);
+        y * twopk
+    } else {
+        let t = f64::from_bits(((0x3ffi32 - k) as u64) << 52);   // 2^-k
+        let mut y = x - (e + t);
+        y += 1.0;
+        y * twopk
+    }
+}
+
+/// `Math.tanh` do V8 (fdlibm `tanh` sobre `expm1`).
+pub fn js_tanh(x: f64) -> f64 {
+    let bits = x.to_bits();
+    let jx = (bits >> 32) as u32;
+    let ix = jx & 0x7fff_ffff;
+    if ix >= 0x7ff0_0000 { return if jx & 0x8000_0000 == 0 { 1.0 / x + 1.0 } else { 1.0 / x - 1.0 }; }
+    let z;
+    if ix < 0x40360000 {   // |x| < 22
+        if ix < 0x3e300000 { return x; }   // |x| < 2^-28
+        if ix >= 0x3ff00000 {
+            let t = js_expm1(2.0 * x.abs());
+            z = 1.0 - 2.0 / (t + 2.0);
+        } else {
+            let t = js_expm1(-2.0 * x.abs());
+            z = -t / (t + 2.0);
+        }
+    } else { z = 1.0 - 1.0e-300; }
+    if jx & 0x8000_0000 == 0 { z } else { -z }
+}
+
+/// Chave: (g, dg) em `switchEval`.
+fn switch_eval(vc: f64, f: &[f64]) -> (f64, f64) {
+    if f[0] != 0.0 {
+        let (voff, d, inv_ron, c0, a75, a25, lr) = (f[5], f[6], f[7], f[8], f[9], f[10], f[11]);
+        let s = (vc - voff) / d;
+        if s > 1.0 { return (inv_ron, 0.0); }
+        if s <= 0.0 { return (f[4], 0.0); }
+        let u = 2.0 * s - 1.0;
+        let r = js_exp(c0 + a75 * u - a25 * u * u * u);
+        let g = 1.0 / r;
+        return (g, -g * 1.5 * lr * (1.0 - u * u) / d);
+    }
+    let (vt, w, lnr, inv_roff) = (f[1], f[2], f[3], f[4]);
+    let th = js_tanh((vc - vt) / w);
+    let sv = 0.5 * (1.0 + th);
+    let g = inv_roff * js_exp(lnr * sv);
+    (g, g * lnr * 0.5 * (1.0 - th * th) / w)
+}
+
+/// Sondas de teste: tanh e expm1 do núcleo contra `Math.tanh`/`Math.expm1`.
+#[no_mangle]
+pub extern "C" fn nt_pow(x: f64, y: f64) -> f64 { js_pow(x, y) }
+#[no_mangle]
+pub extern "C" fn nt_tanh(x: f64) -> f64 { js_tanh(x) }
+#[no_mangle]
+pub extern "C" fn nt_expm1(x: f64) -> f64 { js_expm1(x) }
 
 pub fn js_exp(x: f64) -> f64 { if x == 1.0 { std::f64::consts::E } else { x.exp() } }
 
@@ -192,6 +345,11 @@ pub unsafe extern "C" fn nt_run(hp: *mut Hdr) -> u32 {
     let vsn = from_raw_parts_mut(h.vsn as *mut f64, nd);
     let di = from_raw_parts(h.dio_i as *const i32, DIODE_I32 * nd);
     let df = from_raw_parts(h.dio_f as *const f64, DIODE_F64 * nd);
+    let cf = if nd > 0 { from_raw_parts(h.cap_f as *const f64, CAP_F64 * nd) } else { &[][..] };
+    let dq = if nd > 0 { from_raw_parts(h.dq as *const f64, nd) } else { &[][..] };
+    let nsw = h.nsw as usize;
+    let si = if nsw > 0 { from_raw_parts(h.sw_i as *const i32, SW_I32 * nsw) } else { &[][..] };
+    let sf = if nsw > 0 { from_raw_parts(h.sw_f as *const f64, SW_F64 * nsw) } else { &[][..] };
     let mirror = Mirror {
         n, col_perm: h.m_col_perm as *const i32, perm: h.m_perm as *const i32, a_col_ptr: h.m_a_col_ptr as *const i32,
         scatter_pos: h.m_scatter as *const i32, l_col_ptr: h.m_l_col_ptr as *const i32, l_rows: h.m_l_rows as *const i32,
@@ -227,6 +385,40 @@ pub unsafe extern "C" fn nt_run(hp: *mut Hdr) -> u32 {
                 if inp >= 0 { vals[inp as usize] -= eg; }
                 if p >= 0 { rhs[p as usize] -= ieq; }
                 if nn >= 0 { rhs[nn as usize] += ieq; }
+            }
+            for k in 0..nsw {   // chaves: i = g(vc) v linearizada no iterado anterior
+                let q = &si[SW_I32 * k..SW_I32 * (k + 1)];
+                let volt = |i: i32| if i >= 0 { x[i as usize] } else { 0.0 };
+                let v0 = volt(q[0]) - volt(q[1]);
+                let vc0 = volt(q[2]) - volt(q[3]);
+                let (g, dg) = switch_eval(vc0, &sf[SW_F64 * k..SW_F64 * (k + 1)]);
+                let gc = dg * v0;
+                let ieq = -gc * vc0;
+                if q[4] >= 0 { vals[q[4] as usize] += g; }
+                if q[5] >= 0 { vals[q[5] as usize] -= g; }
+                if q[6] >= 0 { vals[q[6] as usize] -= g; }
+                if q[7] >= 0 { vals[q[7] as usize] += g; }
+                if q[8] >= 0 { vals[q[8] as usize] += gc; }
+                if q[9] >= 0 { vals[q[9] as usize] -= gc; }
+                if q[10] >= 0 { vals[q[10] as usize] -= gc; }
+                if q[11] >= 0 { vals[q[11] as usize] += gc; }
+                if q[0] >= 0 { rhs[q[0] as usize] -= ieq; }
+                if q[1] >= 0 { rhs[q[1] as usize] += ieq; }
+            }
+            for k in 0..nd {   // capacitâncias dos diodos, linearizadas na tensão limitada da iteração
+                let c = &cf[CAP_F64 * k..CAP_F64 * (k + 1)];
+                if c[0] == 0.0 { continue; }
+                let v0 = vs[k];
+                let (cq, cc) = diode_charge(v0, c, &df[DIODE_F64 * k..DIODE_F64 * (k + 1)]);
+                let g = alpha * cc;
+                let k0 = alpha * (cq - cc * v0 - dq[k]);
+                let (p, nn, ipp, inn, ipn, inp) = (di[DIODE_I32 * k], di[DIODE_I32 * k + 1], di[DIODE_I32 * k + 2], di[DIODE_I32 * k + 3], di[DIODE_I32 * k + 4], di[DIODE_I32 * k + 5]);
+                if ipp >= 0 { vals[ipp as usize] += g; }
+                if inn >= 0 { vals[inn as usize] += g; }
+                if ipn >= 0 { vals[ipn as usize] -= g; }
+                if inp >= 0 { vals[inp as usize] -= g; }
+                if p >= 0 { rhs[p as usize] -= k0; }
+                if nn >= 0 { rhs[nn as usize] += k0; }
             }
             if vals.iter().any(|v| !v.is_finite()) { return BAILOUT; }
             if h.m_loaded == 0 || !mirror.refactor(vals.as_ptr(), threshold) { return NEED_SYNC; }
