@@ -169,11 +169,12 @@ def('vsine3', {prefix: 'VT', cat: 'sources', W: 60, H: 60, ports: [port('e', 'a'
 def('idc', {prefix: 'IS', cat: 'sources', ports: E2(), params: {I: num('1', 'A')}, val: ['I', 'A']});
 // ---- power semiconductors ----
 // Switch: one control input only (a signal). `pin` (default): the signal enters the pin g on top; `name`: no pin, the signal is written beside the
-// drawing (as the controlled sources: a named meter or net label, which model.js connects to g). Same Ron / Roff as before.
+// drawing (as the controlled sources: a named meter or net label, which model.js connects to g). Same Ron / Roff as before. tdOn / tdOff: turn-on / turn-off
+// delay of the command (default 0 s = none).
 def('switch', {prefix: 'SW', cat: 'power', W: 60, H: 40,
   layout: (p0) => ({W: 60, H: 40, ports: controlledStyle(p0) === 'name' ? E2() : [...E2(), port('in', 'g', 30, 0)]}),
   ports: [...E2(), port('in', 'g', 30, 0)],
-  params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), symbolStyle: {type: 'enum', options: CONTROLLED_STYLES, default: CONTROLLED_STYLES[0], since: true},
+  params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), tdOn: {...num('0', 's'), since: true}, tdOff: {...num('0', 's'), since: true}, symbolStyle: {type: 'enum', options: CONTROLLED_STYLES, default: CONTROLLED_STYLES[0], since: true},
     signal: {type: 'string', default: '', since: true, when: {symbolStyle: CONTROLLED_PARAM_STYLES.signal}, suggest: fastsimSignalChoices}},
   check: (p) => validateControlledParams(p, {measures: false})});
 /** Model level of the semiconductors (docs/FAST-SIM.md section 8): 1 = Ideal (no voltage, no resistance, no losses; the parameters of level 2 are hidden), 2 = Basic (the parameters below). */

@@ -653,6 +653,11 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const scalarSigs = [];
   const sensorSig = new Map();
   for (const c of comps.values()) {
+    if (c.type === 'switch' && (Number(c.params.tdOn) > 0 || Number(c.params.tdOff) > 0) && c.ports.g !== undefined) {   // turn-on / turn-off delay: a gatedelay block between the command and the switch
+      const gd = { id: `${c.id}_gd`, type: 'gatedelay', params: { tdOn: c.params.tdOn, tdOff: c.params.tdOff }, ports: { u: c.ports.g, y: `${c.id}.gd` }, specs: [{ id: 'u', dir: 'in' }, { id: 'y', dir: 'out' }] };
+      c._gateSig = outSigOf(gd, 'y');
+      blocks.push({ id: gd.id, type: 'gatedelay', comp: gd, outSig: [c._gateSig], inSig: [] });
+    }
     if (BLOCKS[c.type]) {
       const outs = c.specs.filter((s) => s.dir === 'out').map((s) => outSigOf(c, s.id));
       blocks.push({ id: c.id, type: c.type, comp: c, outSig: outs, inSig: [] });
@@ -828,7 +833,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       case 'icontrolled': E.elements.push({ id, kind: 'I', a: node(c, 'p'), b: node(c, 'n'), gain: num(c, 'gain'), input: addIn(E, { kind: 'sig', sig: needSig(c, 'u') }) }); break;
       case 'switch':
         E.elements.push({ id, kind: 'SW', a: node(c, 'p'), b: node(c, 'n'), ron: num(c, 'Ron'), roff: num(c, 'Roff') });
-        E.gates = E.gates || {}; E.gates[id] = needSig(c, 'g'); break;
+        E.gates = E.gates || {}; E.gates[id] = c._gateSig ?? needSig(c, 'g'); break;
       case 'opamp': {   // level 1: E (Aol 1e6) straight to the output; level 2: E -> R-C pole at GBW/Aol -> unit buffer -> Rout
         const o = node(c, 'o'), cp = node(c, 'p'), cn = node(c, 'n');
         if (c.params.level === 'ideal') { E.elements.push({ id, kind: 'E', a: o, b: '0', cp, cn, gain: 1e6 }); break; }
