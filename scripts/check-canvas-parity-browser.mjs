@@ -97,6 +97,33 @@ try {
     const H = app === 'spice' ? 'window.__editorTestHook' : 'window.__fastSimTest';
     await wait(() => ev(`!!${H} && document.documentElement.dataset.ready==='1'`), `${app} ready`);
     assert.equal(await ev("document.querySelector('#tool-drawing').offsetParent !== null"), true, `${app}: drawing entry stays visible`);
+    {   // the left column of both simulators: icon-only tabs, one panel at a time, collapsible component categories, the Workspace context menu
+      const tabIds = app === 'spice' ? ['ltab-folder', 'ltab-parts', 'ltab-netlist', 'ltab-scripts'] : ['tab-folder', 'tab-components', 'tab-scripts', 'tab-model'];
+      const info = await ev(`[...document.querySelectorAll('.ce-ltabs-ico [role=tab]')].map((b)=>({id:b.id,text:b.textContent.trim(),svg:!!b.querySelector('svg'),label:b.getAttribute('aria-label')||''}))`);
+      assert.deepEqual(info.map((x) => x.id), tabIds, `${app}: left tabs in order`);
+      assert.ok(info.every((x) => x.text === '' && x.svg && x.label), `${app}: icon-only tabs with an accessible name`);
+      for (const id of tabIds) {
+        await ev(`document.getElementById('${id}').click();true`);
+        const shown = await ev(`[...document.querySelectorAll('.ce-ltabs-ico [role=tab]')].map((b)=>{const p=document.getElementById(b.getAttribute('aria-controls'));return b.getAttribute('aria-selected')==='true'&&p&&!p.hidden&&p.getClientRects().length>0})`);
+        assert.equal(shown.filter(Boolean).length, 1, `${app}: exactly one left panel visible for ${id}`);
+      }
+      await ev(`document.getElementById('${tabIds[1]}').click();true`);
+      assert.ok((await ev("document.querySelectorAll('#palette .fs-cat').length")) >= 2, `${app}: palette has categories`);
+      assert.equal(await ev("document.querySelector('#palette .fs-cat-btn').getAttribute('aria-expanded')"), 'true', `${app}: first category open`);
+      if (app === 'fastsim') {
+        await ev("document.querySelector('#tab-model').click();true");
+        assert.equal(await ev("!!document.querySelector('#pane-text') && document.querySelector('#pane-model-text').contains(document.querySelector('#pane-text'))"), true, 'fastsim: text editor lives in Model and text');
+        assert.equal(await ev("document.querySelectorAll('#ws-table thead th').length"), 4);
+        // the Workspace context menu: Plot / new figure / write the plot in the post script
+        await ev(`(()=>{window.__fastSimTest.wsPanel.setRows([{name:'vo',kind:'signal',rows:3,cols:1,last:1,min:0,max:1}]);return true})()`);
+        await ev(`(()=>{const r=document.querySelector('#ws-body tr');const b=r.getBoundingClientRect();r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:b.left+10,clientY:b.top+5}));return true})()`);
+        assert.deepEqual(await ev("[...document.querySelectorAll('.ce-ctx .ce-ctx-item')].map((b)=>b.dataset.id)"), ['plot', 'plot-new', 'write']);
+        await ev("document.querySelector('.ce-ctx [data-id=write]').click();true");
+        assert.equal(await ev("document.querySelector('#stab-post').getAttribute('aria-selected')"), 'true', 'fastsim: post script opened');
+        assert.match(await ev("window.__fastSimTest.buildModel().scripts.post"), /plot\(t, vo\)/);
+        await ev("document.querySelector('#tab-components').click();true");
+      }
+    }
     if (app === 'fastsim') {   // "Buscar na pasta": component models (JSON) of the folder fill a diode / IGBT / MOSFET block (level 2)
       await ev(`(()=>{
         class FFile{constructor(n,t){this.kind='file';this.name=n;this.text=t}async getFile(){return new File([this.text],this.name)}}

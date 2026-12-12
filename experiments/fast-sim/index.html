@@ -33,35 +33,23 @@
   <aside class="ce-dock-left fs-dock-left" id="dock-left" aria-label="Pasta, componentes e modelo" data-m-aria="leftRegion">
     <header class="ce-panel-head fs-dock-head"><h2 data-m="leftDock">Pasta e modelo</h2><button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-left" data-collapse="left" aria-controls="dock-left-body"></button></header>
     <div class="fs-dock-body" id="dock-left-body">
-    <section class="ce-panel fs-sect" id="panel-folder" aria-labelledby="folder-title">
-      <header class="ce-panel-head"><h2 id="folder-title" data-m="folder.title">Pasta</h2><button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-folder" data-collapse="folder" aria-controls="folder-body"></button></header>
-      <div class="ce-panel-body" id="folder-body"></div>
-    </section>
-    <div class="ce-split ce-split-h" id="split-folder" aria-controls="panel-folder" data-m-aria="splitFolder" data-m-title="splitTip"></div>
-    <section class="ce-panel fs-sect" id="panel-components" aria-labelledby="palette-title">
-      <header class="ce-panel-head">
-        <h2 id="palette-title" data-m="palette">Componentes</h2>
-        <button type="button" class="ce-btn fs-mini fs-cat-all" id="cats-toggle" data-m="cats.toggle" data-m-title="cats.toggleTip">Categorias</button>
-        <button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-components" data-collapse="components" aria-controls="palette-body"></button>
-      </header>
-      <div class="ce-panel-body" id="palette-body">
+    <div class="ce-ltabs ce-ltabs-ico fs-tabs" role="tablist" data-m-aria="tabsEdit" data-tabs="edit">
+      <button type="button" class="ce-btn ce-ltab" role="tab" id="tab-folder" aria-selected="false" aria-controls="folder-body" tabindex="-1" data-icon="folder" data-m="folder.title" data-m-tip="folder.title"></button>
+      <button type="button" class="ce-btn ce-ltab" role="tab" id="tab-components" aria-selected="true" aria-controls="palette-body" data-icon="parts" data-m="palette" data-m-tip="palette"></button>
+      <button type="button" class="ce-btn ce-ltab" role="tab" id="tab-scripts" aria-selected="false" aria-controls="pane-scripts" tabindex="-1" data-icon="code" data-m="tab.scripts" data-m-tip="tab.scripts"></button>
+      <button type="button" class="ce-btn ce-ltab" role="tab" id="tab-model" aria-selected="false" aria-controls="pane-model-text" tabindex="-1" data-icon="model" data-m="tab.modelText" data-m-tip="tab.modelText"></button>
+    </div>
+    <div class="ce-panel-body fs-pane" id="folder-body" role="tabpanel" aria-labelledby="tab-folder" hidden></div>
+    <div class="ce-panel-body fs-pane" id="palette-body" role="tabpanel" aria-labelledby="tab-components">
+      <div class="fs-pal-bar">
         <label class="ce-search"><span class="ce-sr" data-m="paletteSearch">Filtrar componentes</span><input type="search" id="palette-search" autocomplete="off" data-m-ph="paletteSearch" placeholder="Filtrar componentes"></label>
-        <button type="button" class="ce-btn" id="palette-folder-search" data-m="folderSearch.button">Buscar na pasta…</button>
-        <div id="palette" class="fs-palette" role="group" data-m-aria="palette"></div>
-        <p id="palette-none" class="ce-hint" hidden data-m="paletteNone">Nenhum componente corresponde ao filtro.</p>
+        <button type="button" class="ce-btn fs-mini fs-cat-all" id="cats-toggle" data-m="cats.toggle" data-m-title="cats.toggleTip">Categorias</button>
       </div>
-    </section>
-    <div class="ce-split ce-split-h" id="split-comp" aria-controls="panel-components" data-m-aria="splitComp" data-m-title="splitTip"></div>
-    <section class="ce-panel fs-sect" id="panel-model" aria-labelledby="edit-title">
-      <header class="ce-panel-head"><h2 id="edit-title" data-m="netlist">Modelo e scripts</h2><button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-model" data-collapse="model" aria-controls="edit-body"></button></header>
-      <div class="ce-ltabs fs-tabs" role="tablist" data-m-aria="tabsEdit" data-tabs="edit">
-        <button type="button" class="ce-ltab" role="tab" id="tab-model" aria-selected="true" aria-controls="pane-model" data-m="tab.model">Modelo</button>
-        <button type="button" class="ce-ltab" role="tab" id="tab-scripts" aria-selected="false" aria-controls="pane-scripts" tabindex="-1" data-m="tab.scripts">Scripts</button>
-        <button type="button" class="ce-ltab" role="tab" id="tab-text" aria-selected="false" aria-controls="pane-text" tabindex="-1" data-m="tab.text">Texto</button>
-      </div>
-      <div class="ce-panel-body fs-pane" id="edit-body">
-        <div id="pane-model" role="tabpanel" aria-labelledby="tab-model"></div>
-        <div id="pane-scripts" role="tabpanel" aria-labelledby="tab-scripts" class="fs-scripts" hidden>
+      <button type="button" class="ce-btn" id="palette-folder-search" data-m="folderSearch.button">Buscar na pasta…</button>
+      <div id="palette" class="fs-palette" role="group" data-m-aria="palette"></div>
+      <p id="palette-none" class="ce-hint" hidden data-m="paletteNone">Nenhum componente corresponde ao filtro.</p>
+    </div>
+    <div class="ce-panel-body fs-pane fs-scripts" id="pane-scripts" role="tabpanel" aria-labelledby="tab-scripts" hidden>
           <div class="fs-subtabs" role="tablist" data-m-aria="script.tabs" data-tabs="scripts">
             <button type="button" class="fs-subtab" role="tab" id="stab-init" aria-selected="true" aria-controls="script-host" data-script="init" data-m="script.init">init</button>
             <button type="button" class="fs-subtab" role="tab" id="stab-functions" aria-selected="false" aria-controls="script-host" tabindex="-1" data-script="functions" data-m="script.functions">functions</button>
@@ -69,8 +57,11 @@
           </div>
           <p class="ce-hint" id="script-hint"></p>
           <div id="script-host" class="fs-code" role="tabpanel"></div>
-        </div>
-        <div id="pane-text" role="tabpanel" aria-labelledby="tab-text" class="fs-scripts fs-textpane" hidden>
+    </div>
+    <div class="ce-panel-body fs-pane" id="pane-model-text" role="tabpanel" aria-labelledby="tab-model" hidden>
+      <div id="pane-model"></div>
+        <div id="pane-text" role="group" aria-labelledby="pane-text-h" class="fs-scripts fs-textpane">
+          <h3 class="fs-sub-h" id="pane-text-h" data-m="tab.text">Texto</h3>
           <p class="ce-hint" data-m="text.hint"></p>
           <div class="fs-text-bar">
             <button type="button" class="ce-btn" id="text-generate" data-m="text.generate">Gerar do diagrama</button>
@@ -82,8 +73,7 @@
           <div id="text-host" class="fs-code" role="group"></div>
           <div id="text-problems" class="fs-text-problems" role="alert" hidden></div>
         </div>
-      </div>
-    </section>
+    </div>
     </div>
   </aside>
   <div class="ce-split ce-split-v" id="split-left" data-split="left" aria-controls="dock-left" data-m-aria="splitLeft" data-m-title="splitTip"></div>
@@ -138,7 +128,7 @@
         <span class="fs-head-actions"><button type="button" class="ce-btn fs-mini" id="ws-newfig" disabled data-m="ws.newFig" data-m-title="ws.newFigTip">Nova figura</button></span></header>
       <div class="ce-ws-scroll" tabindex="0" role="region" data-m-aria="ws.region">
         <table class="ce-ws fs-ws" id="ws-table" hidden>
-          <thead><tr><th scope="col" data-m="ws.name">Nome</th><th scope="col" data-m="ws.size">Tamanho</th><th scope="col" data-m="ws.min">Mín</th><th scope="col" data-m="ws.max">Máx</th><th scope="col" data-m="ws.last">Último</th></tr></thead>
+          <thead><tr><th scope="col" data-m="ws.name">Nome</th><th scope="col" data-m="ws.value">Valor</th><th scope="col" data-m="ws.size">Tamanho</th><th scope="col" data-m="ws.class">Classe</th></tr></thead>
           <tbody id="ws-body"></tbody>
         </table>
         <p class="ce-ws-empty" id="ws-empty" data-m="ws.empty">Execute a simulação para ver as variáveis do init e os sinais registrados.</p>
@@ -160,8 +150,8 @@
 </dialog>
 <nav class="ce-nav ui-tabbar" role="tablist" data-m-aria="navLabel" aria-label="Painéis do editor">
   <button type="button" role="tab" id="tab-canvas" class="ce-tab ui-tab" data-target="canvas" aria-selected="true" aria-controls="canvas"><span data-m="navCanvas">Diagrama</span></button>
-  <button type="button" role="tab" id="tab-parts" class="ce-tab ui-tab" data-target="parts" aria-selected="false" aria-controls="panel-components" tabindex="-1"><span data-m="navParts">Componentes</span></button>
-  <button type="button" role="tab" id="tab-netlist" class="ce-tab ui-tab" data-target="model" aria-selected="false" aria-controls="panel-model" tabindex="-1"><span data-m="navNetlist">Modelo</span></button>
+  <button type="button" role="tab" id="tab-parts" class="ce-tab ui-tab" data-target="parts" aria-selected="false" aria-controls="dock-left" tabindex="-1"><span data-m="navParts">Componentes</span></button>
+  <button type="button" role="tab" id="tab-netlist" class="ce-tab ui-tab" data-target="model" aria-selected="false" aria-controls="dock-left" tabindex="-1"><span data-m="navNetlist">Modelo</span></button>
   <button type="button" role="tab" id="tab-ws" class="ce-tab ui-tab" data-target="ws" aria-selected="false" aria-controls="dock-right" tabindex="-1"><span data-m="navWs">Workspace</span></button>
   <button type="button" role="tab" id="tab-console" class="ce-tab ui-tab" data-target="console" aria-selected="false" aria-controls="panel-console" tabindex="-1"><span data-m="navConsole">Console</span></button>
 </nav>

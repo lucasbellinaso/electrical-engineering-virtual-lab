@@ -2,6 +2,7 @@
 // results of the last simulation (node voltages, diode operating points) as rows of a name / value / size / class table.
 // Only text nodes are written to the DOM. API: setScript(rows), setResults(rows, {valueHeads}), setFinal(rows), clearResults(), clear(), refreshLabels().
 // A row is {name, values: [string], size: '1×1', cls: 'double'}; `values` has one entry per value column (one per .step value).
+import {bindRowMenu} from '../../assets/js/ui/context-menu.js?v=1.1.183';
 const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 
 /** Row of the table for a variable of the initial script, as summarizeVars() describes it ({name, text}): size and class come from the text. */
@@ -14,7 +15,8 @@ export function variableRow({name, text}) {
   return {name, values: [text], size: '1×1', cls: /^-?[\d.]/.test(text) ? 'double' : text};
 }
 
-export function createWorkspaceView({head, body, table, empty, tr}) {
+/** `menu(row)` (row = {name, group, ...}) lists the right-click / long-press actions of a variable. */
+export function createWorkspaceView({head, body, table, empty, tr, menu = () => []}) {
   let script = [], results = [], finals = [], valueHeads = null;
   function render() {
     const rows = [...script.map((r) => ({...r, group: 'script'})), ...results.map((r) => ({...r, group: 'result'})), ...finals.map((r) => ({...r, group: 'final'}))];
@@ -41,6 +43,7 @@ export function createWorkspaceView({head, body, table, empty, tr}) {
     const to = e.key === 'ArrowDown' ? list[Math.min(i + 1, list.length - 1)] : e.key === 'ArrowUp' ? list[Math.max(i - 1, 0)] : e.key === 'Home' ? list[0] : e.key === 'End' ? list.at(-1) : null;
     if (to) { e.preventDefault(); for (const x of list) x.tabIndex = x === to ? 0 : -1; to.focus(); }
   });
+  bindRowMenu(body, {getItems: (tr0) => { const r = [...script.map((x) => ({...x, group: 'script'})), ...results.map((x) => ({...x, group: 'result'})), ...finals.map((x) => ({...x, group: 'final'}))].find((x) => x.name === tr0.dataset.name && x.group === tr0.dataset.group); return r ? menu(r) : []; }, label: tr('ws.menuLabel')});
   render();
   return {
     setScript(rows) { script = rows; render(); },

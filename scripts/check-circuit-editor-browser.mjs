@@ -361,7 +361,7 @@ try {
   const attr = (sel, a) => ev(`document.querySelector(${JSON.stringify(sel)}).getAttribute(${JSON.stringify(a)})`);
   const stored = () => ev("JSON.parse(localStorage.getItem('eevl-circuit-editor-layout-v2')||'null')");
   const focusEl = (sel) => ev(`document.querySelector(${JSON.stringify(sel)}).focus();true`);
-  const cols = () => ev("getComputedStyle(document.querySelector('#palette')).gridTemplateColumns.split(' ').length");
+  const cols = () => ev("getComputedStyle(document.querySelector('#palette .ce-palette-list')).gridTemplateColumns.split(' ').length");
   await step('shell: regions, separators with ARIA, collapse buttons with icon + aria-expanded + translated name', async () => {
     for (const id of ['panel-components', 'dock-right', 'panel-workspace', 'fig-host']) assert.ok(await rect('#' + id), id);
     for (const id of ['split-left', 'split-right', 'split-ws']) {
@@ -1171,7 +1171,7 @@ try {
 
   await step('netlist panel: the Netlist tab of the left column, CodeMirror editor labelled for assistive tech, layout toggle on top', async () => {
     await ev("document.querySelector('#ltab-netlist').click();true");
-    assert.equal(await ev("document.querySelector('#ltab-netlist').textContent"), 'Netlist');
+    assert.equal(await ev("document.querySelector('#ltab-netlist').getAttribute('aria-label')"), 'Netlist');
     assert.equal(await ev("document.querySelector('#palette-title').textContent"), 'Netlist');
     assert.equal(await ev("document.querySelector('#netlist-body').hidden"), false);
     assert.equal(await ev(`${NL}.editor.kind`), 'codemirror');
@@ -2808,62 +2808,50 @@ try {
     assert.equal(await ev(`${H}.doc.state.components.find((c)=>c.id==='R1').params.value`), 2200);
   });
 
-  await step('initial / final script blocks: the palette button creates the block (a note with a role, opened for writing), a second click goes to the same one, Enter is a new line, copy skips it, the text round-trips', async () => {
+  await step('left tabs are icons only in the order Folder, Components, Netlist, Scripts; the Scripts tab holds the initial and final script (hidden notes with a role, not drawn on the canvas), the text round-trips, copy skips them', async () => {
     await resetFresh();
+    assert.deepEqual(await ev("[...document.querySelectorAll('.ce-ltabs .ce-ltab')].map((b)=>b.id)"), ['ltab-folder', 'ltab-parts', 'ltab-netlist', 'ltab-scripts']);
+    assert.deepEqual(await ev("[...document.querySelectorAll('.ce-ltabs .ce-ltab')].map((b)=>[b.textContent.trim(), !!b.querySelector('svg'), !!b.title, !!b.getAttribute('aria-label')])"), [['', true, true, true], ['', true, true, true], ['', true, true, true], ['', true, true, true]]);
+    assert.equal(await ev("document.querySelector('#palette-script-init')"), null, 'no script buttons in the palette any more');
     const roleCount = (role) => ev(`${H}.doc.state.components.filter((c)=>c.params?.role==='${role}').length`);
-    assert.equal(await ev("document.querySelector('#palette-script-init').dataset.exists"), 'false');
-    await ev("document.querySelector('#palette-script-init').click();true");
-    await wait(() => roleCount('init').then((n) => n === 1), 'initial script created');
-    assert.equal(await ev("!!document.querySelector('.eev-note-editor')"), true, 'opened for writing');
-    // Enter inside the code box is a new line (it does not save)
-    await ev("(()=>{const e=document.querySelector('.eev-note-editor');e.value='Rl = 2000;';e.dispatchEvent(new Event('input'));e.focus();e.setSelectionRange(e.value.length,e.value.length);return true})()");
-    await key('Enter', 'Enter', 13);
-    assert.equal(await ev("!!document.querySelector('.eev-note-editor')"), true, 'Enter keeps the editor open');
-    await ev("(()=>{const e=document.querySelector('.eev-note-editor');e.value='Rl = 2000;\\nf0 = 1e3;';e.dispatchEvent(new Event('input'));return true})()");
-    await key('Enter', 'Enter', 13, CTRL);
-    await wait(() => ev("!document.querySelector('.eev-note-editor')"), 'Ctrl+Enter saves');
-    assert.equal(await ev(`${H}.doc.state.components.find((c)=>c.params?.role==='init').params.text`), 'Rl = 2000;\nf0 = 1e3;');
-    assert.equal(await ev("document.querySelector('#palette-script-init').dataset.exists"), 'true');
-    // the second click goes to the existing block, it does not create another
-    await ev("document.querySelector('#palette-script-init').click();true");
+    await ev("document.querySelector('#ltab-scripts').click();true");
+    assert.equal(await ev("document.querySelector('#scripts-body').hidden"), false);
+    assert.equal(await roleCount('init'), 0);
+    await ev(`${H}.view.setScriptText('init','Rl = 2000;\\nf0 = 1e3;');true`);
     assert.equal(await roleCount('init'), 1);
-    assert.equal(await ev(`${H}.view.getSelection().length`), 1);
-    // copy / duplicate skip it
+    assert.equal(await ev(`${H}.view.scriptText('init')`), 'Rl = 2000;\nf0 = 1e3;');
+    assert.equal(await ev("document.querySelectorAll('#canvas .eev-comp[data-type=note]').length"), 0, 'the script note is not drawn on the canvas');
+    await ev(`${H}.view.setScriptText('init','Rl = 2200;');true`);
+    assert.equal(await roleCount('init'), 1, 'a second write edits the same block');
+    await ev(`${H}.view.setScriptText('post','plot(t, t);');true`);
+    assert.equal(await roleCount('post'), 1);
+    await ev(`${H}.view.selectComponents(${H}.doc.state.components.map((c)=>c.id));true`);
     await key('d', 'KeyD', 68, CTRL);
     assert.equal(await roleCount('init'), 1, 'Ctrl+D does not duplicate a script');
-    // the final script is independent; the text keeps both
-    await ev("document.querySelector('#palette-script-post').click();true");
-    await wait(() => roleCount('post').then((n) => n === 1), 'final script created');
-    await key('Escape', 'Escape', 27);
     const text = await ev(`${H}.netlist.getFullText()`);
-    assert.match(text, /@note \S+ [-\d.]+ [-\d.]+ r0 14 Rl_%3D_2000%3B\S*/);
+    assert.match(text, /@note \S+ [-\d.]+ [-\d.]+ r0 14 Rl_%3D_2200%3B\S*/);
     assert.equal((text.match(/"role"|%22role%22/g) ?? []).length >= 2, true, 'both roles in the text');
+    // undo goes back to the previous text and the tab follows
+    await key('z', 'KeyZ', 90, CTRL);
   });
 
-  await step('initial script ▶: runs in a Worker and lists the variables, shows the error with its line, the final script ▶ is disabled before a simulation', async () => {
+  await step('Scripts tab ▶: the initial script runs in a Worker and lists the variables, shows the error with its line, the final script ▶ is disabled before a simulation', async () => {
     await resetFresh();
-    await ev("document.querySelector('#palette-script-init').click();true");
-    await wait(() => ev("!!document.querySelector('.eev-note-editor')"), 'editor open');
-    await ev("(()=>{const e=document.querySelector('.eev-note-editor');e.value='Rl = 2000;\\nf0 = 1e3;\\nk = Rl/2;';e.dispatchEvent(new Event('input'));return true})()");
-    await key('Enter', 'Enter', 13, CTRL);
-    await wait(() => ev("!document.querySelector('.eev-note-editor')"), 'saved');
-    await wait(() => ev("!document.querySelector('#scriptbar').hidden"), 'bar shown with the block selected');
-    await ev("document.querySelector('#scriptbar-run').click();true");
-    await wait(() => ev("document.querySelector('#scriptbar-out').textContent.includes('k = 1000')"), 'variables listed');
-    assert.match(await ev("document.querySelector('#scriptbar-out').textContent"), /Rl = 2000[\s\S]*f0 = 1000/);
+    await ev("document.querySelector('#ltab-scripts').click();true");
+    await ev(`${H}.view.setScriptText('init','Rl = 2000;\\nf0 = 1e3;\\nk = Rl/2;');true`);
+    await ev("document.querySelector('#script-run-init').click();true");
+    await wait(() => ev("document.querySelector('#script-out-init').textContent.includes('k = 1000')"), 'variables listed');
+    assert.match(await ev("document.querySelector('#script-out-init').textContent"), /Rl = 2000[\s\S]*f0 = 1000/);
     // the same variables are rows of the Workspace table (upper right), with size and class
     assert.deepEqual(await ev("[...document.querySelectorAll('#ws-body tr[data-group=script]')].map((r)=>[...r.children].map((c)=>c.textContent).join('|'))"), ['Rl|2000|1×1|double', 'f0|1000|1×1|double', 'k|1000|1×1|double']);
     assert.equal(await ev("document.querySelector('#ws-table').hidden"), false);
     // an undefined variable: error with the line
-    await ev(`${H}.stack.setParam(${H}.doc.state.components.find((c)=>c.params?.role==='init').id,'text','a = 1;\\nb = zzz + 1;');true`);
-    await ev("document.querySelector('#scriptbar-run').click();true");
-    await wait(() => ev("document.querySelector('#scriptbar-out').dataset.state==='error'"), 'error shown');
-    assert.match(await ev("document.querySelector('#scriptbar-out').textContent"), /zzz|line 2|linha 2/i);
+    await ev(`${H}.view.setScriptText('init','a = 1;\\nb = zzz + 1;');true`);
+    await ev("document.querySelector('#script-run-init').click();true");
+    await wait(() => ev("document.querySelector('#script-out-init').dataset.state==='error'"), 'error shown');
+    assert.match(await ev("document.querySelector('#script-out-init').textContent"), /zzz|line 2|linha 2/i);
     // the final script: ▶ disabled until there is a simulation result
-    await ev("document.querySelector('#palette-script-post').click();true");
-    await wait(() => ev("!!document.querySelector('.eev-note-editor')"), 'post editor');
-    await key('Escape', 'Escape', 27);
-    await wait(() => ev("!document.querySelector('#scriptbar').hidden && document.querySelector('#scriptbar-run').disabled"), 'final ▶ disabled');
+    assert.equal(await ev("document.querySelector('#script-run-post').disabled"), true);
   });
 
   await step('workspace panel: the operating point lists V(node) rows (right column, over the figures); an edit clears them, the script variables stay', async () => {
@@ -2882,11 +2870,7 @@ try {
 
   await step('expressions in value fields: R1 = Rl/2 over the initial script, the solver gets the evaluated number, the row R1.value shows it, a plain number drops the expression, an undefined variable is an error', async () => {
     await resetExample();
-    await ev("document.querySelector('#palette-script-init').click();true");
-    await wait(() => ev("!!document.querySelector('.eev-note-editor')"), 'editor open');
-    await ev("(()=>{const e=document.querySelector('.eev-note-editor');e.value='Rl = 2000;';e.dispatchEvent(new Event('input'));return true})()");
-    await key('Enter', 'Enter', 13, CTRL);
-    await wait(() => ev("!document.querySelector('.eev-note-editor')"), 'saved');
+    await ev(`${H}.view.setScriptText('init','Rl = 2000;');true`);
     await ev(`${H}.stack.setParam('${RA}','exprs',JSON.stringify({value:'Rl/2'}));true`);
     assert.match(await ev(`${H}.netlist.getFullText()`), new RegExp(`@params ${RA} [^\\n]*exprs=`), 'the expression is kept in the text');
     await ev("document.querySelector('#run-op').click();true");
@@ -2904,12 +2888,9 @@ try {
 
   await step('final script: ▶ stays disabled until a simulation, then runs over the signals (t and one vector per measured signal), lists what it defined as Workspace rows and draws its plot as a new figure; an edit disables it again', async () => {
     await resetExample();
-    await ev("document.querySelector('#palette-script-post').click();true");
-    await wait(() => ev("!!document.querySelector('.eev-note-editor')"), 'final editor open');
-    await ev("(()=>{const e=document.querySelector('.eev-note-editor');e.value='n = length(t);';e.dispatchEvent(new Event('input'));return true})()");
-    await key('Enter', 'Enter', 13, CTRL);
-    await wait(() => ev("!document.querySelector('.eev-note-editor')"), 'saved');
-    await wait(() => ev("!document.querySelector('#scriptbar').hidden && document.querySelector('#scriptbar-run').disabled"), '▶ disabled before a simulation');
+    await ev(`${H}.view.setScriptText('post','n = length(t);');true`);
+    await ev("document.querySelector('#ltab-scripts').click();true");
+    assert.equal(await ev("document.querySelector('#script-run-post').disabled"), true, '▶ disabled before a simulation');
     await ev(`${H}.stack.setParam('${RA}','measureV',true);true`);
     await ev("(()=>{const e=document.querySelector('#sim-type');e.value='tran';e.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
     await ev("document.querySelector('#run-op').click();true");
@@ -2917,16 +2898,15 @@ try {
     const shown = await ev("JSON.parse(document.querySelector('#an-status').dataset.result).signals");
     assert.ok(shown.length >= 1, 'the example has a measured signal');
     const id = shown[0].replace(/[^A-Za-z0-9_]/g, '_');
-    await ev(`${H}.stack.setParam(${H}.doc.state.components.find((c)=>c.params?.role==='post').id,'text','n = length(t);\\npk = max(${id});\\nplot(t, ${id});');true`);
+    await ev(`${H}.view.setScriptText('post','n = length(t);\\npk = max(${id});\\nplot(t, ${id});');true`);
     // setParam is an edit: it clears the results, so simulate again and select the block without editing
     await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'{}').kind==='tran'"), 'transient again', 30000);
     const tabs = await ev("document.querySelectorAll('#fig-host .s-fig-tab').length");
-    await ev("document.querySelector('#palette-script-post').click();true");
-    await wait(() => ev("!document.querySelector('#scriptbar').hidden && !document.querySelector('#scriptbar-run').disabled"), '▶ enabled after the simulation');
-    await ev("document.querySelector('#scriptbar-run').click();true");
-    await wait(() => ev("document.querySelector('#scriptbar-out').dataset.state==='ok'"), 'final ran (or error: ' + 'see out)', 20000);
-    assert.match(await ev("document.querySelector('#scriptbar-out').textContent"), /n = \d+[\s\S]*pk = /);
+    await wait(() => ev("!document.querySelector('#script-run-post').disabled"), '▶ enabled after the simulation');
+    await ev("document.querySelector('#script-run-post').click();true");
+    await wait(() => ev("document.querySelector('#script-out-post').dataset.state==='ok'"), 'final ran (or error: ' + 'see out)', 20000);
+    assert.match(await ev("document.querySelector('#script-out-post').textContent"), /n = \d+[\s\S]*pk = /);
     assert.deepEqual(await ev("[...document.querySelectorAll('#ws-body tr[data-group=final] th')].map((t)=>t.textContent)"), ['n', 'pk']);
     await wait(() => ev(`document.querySelectorAll('#fig-host .s-fig-tab').length===${tabs + 1}`), 'the plot became a new figure tab');
     // an edit: results and the final variables go, ▶ is disabled again
@@ -2936,25 +2916,57 @@ try {
 
   await step('final script over the operating point: ▶ enables after the OP, the script sees one scalar per node voltage', async () => {
     await resetExample();
-    await ev("document.querySelector('#palette-script-post').click();true");
-    await wait(() => ev("!!document.querySelector('.eev-note-editor')"), 'final editor open');
-    await ev("(()=>{const e=document.querySelector('.eev-note-editor');e.value='s = 0;';e.dispatchEvent(new Event('input'));return true})()");
-    await key('Enter', 'Enter', 13, CTRL);
-    await wait(() => ev("!document.querySelector('.eev-note-editor')"), 'saved');
-    await wait(() => ev("!document.querySelector('#scriptbar').hidden && document.querySelector('#scriptbar-run').disabled"), '▶ disabled before the OP');
+    await ev(`${H}.view.setScriptText('post','s = 0;');true`);
+    await ev("document.querySelector('#ltab-scripts').click();true");
+    assert.equal(await ev("document.querySelector('#script-run-post').disabled"), true, '▶ disabled before the OP');
     await ev("(()=>{const e=document.querySelector('#sim-type');e.value='op';e.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
     await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined"), 'operating point', 30000);
     const nodeRow = await ev("[...document.querySelectorAll('#ws-body tr[data-group=result] th')].map((t)=>t.textContent).find((n)=>/^V\\(/.test(n))");
     const id = nodeRow.replace(/[^A-Za-z0-9_]/g, '_');
-    await ev(`${H}.stack.setParam(${H}.doc.state.components.find((c)=>c.params?.role==='post').id,'text','s = ${id} * 2;');true`);
+    await ev(`${H}.view.setScriptText('post','s = ${id} * 2;');true`);
     await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined"), 'operating point again', 30000);
-    await ev("document.querySelector('#palette-script-post').click();true");
-    await wait(() => ev("!document.querySelector('#scriptbar').hidden && !document.querySelector('#scriptbar-run').disabled"), '▶ enabled after the OP');
-    await ev("document.querySelector('#scriptbar-run').click();true");
+    await wait(() => ev("!document.querySelector('#script-run-post').disabled"), '▶ enabled after the OP');
+    await ev("document.querySelector('#script-run-post').click();true");
     await wait(() => ev("document.querySelectorAll('#ws-body tr[data-group=final]').length===1"), 'final ran: its variable is a row', 20000);
     assert.deepEqual(await ev("[...document.querySelectorAll('#ws-body tr[data-group=final] th')].map((t)=>t.textContent)"), ['s']);
+  });
+
+  await step('palette categories are collapsible (Basic open, the others closed), the search opens the ones with matches, the state is remembered', async () => {
+    await resetFresh();
+    await ev("document.querySelector('#ltab-parts').click();true");
+    const cats = await ev("[...document.querySelectorAll('#palette .fs-cat')].map((s)=>[s.dataset.cat, s.querySelector('.fs-cat-btn').getAttribute('aria-expanded')])");
+    assert.equal(cats[0][0], 'basic'); assert.equal(cats[0][1], 'true');
+    assert.ok(cats.slice(1).every(([, open]) => open === 'false'), JSON.stringify(cats));
+    await ev("document.querySelector('#cats-toggle').click();true");
+    assert.ok(await ev("[...document.querySelectorAll('#palette .fs-cat')].every((s)=>s.querySelector('.fs-cat-btn').getAttribute('aria-expanded')==='false')"), 'with one open the toggle closes all');
+    await ev("document.querySelector('#cats-toggle').click();true");
+    assert.ok(await ev("[...document.querySelectorAll('#palette .fs-cat')].every((s)=>s.querySelector('.fs-cat-btn').getAttribute('aria-expanded')==='true')"), 'with all closed the toggle opens all');
+    await ev("document.querySelector('#palette .fs-cat-btn').click();true");
+    assert.equal(await ev("document.querySelector('#palette .fs-cat-btn').getAttribute('aria-expanded')"), 'false');
+    assert.equal(await ev("document.querySelector('#palette .fs-cat .ce-palette-list').hidden"), true);
+    await ev("document.querySelector('#palette .fs-cat-btn').click();true");
+  });
+
+  await step('Workspace right-click menu: Plot draws a figure, "write the plot in the final script" appends the lines to the final script and opens the Scripts tab', async () => {
+    await resetExample();
+    await ev(`${H}.stack.setParam('${RA}','measureV',true);true`);
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='tran';e.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'{}').kind==='tran'"), 'transient drawn', 30000);
+    await wait(() => ev("document.querySelectorAll('#ws-body tr[data-group=result]').length>0"), 'result rows');
+    const row = "[...document.querySelectorAll('#ws-body tr[data-group=result]')].find((r)=>/^V[(]/.test(r.dataset.name))";
+    const tabs = await ev("document.querySelectorAll('#fig-host .s-fig-tab').length");
+    await ev(`(()=>{const r=${row};const b=r.getBoundingClientRect();r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:b.left+10,clientY:b.top+5}));return true})()`);
+    assert.deepEqual(await ev("[...document.querySelectorAll('.ce-ctx .ce-ctx-item')].map((b)=>b.dataset.id)"), ['plot', 'write']);
+    await ev("document.querySelector('.ce-ctx [data-id=plot]').click();true");
+    await wait(() => ev(`document.querySelectorAll('#fig-host .s-fig-tab').length===${tabs + 1}`), 'the plot became a figure tab', 20000);
+    assert.equal(await ev("!!document.querySelector('.ce-ctx')"), false, 'menu closed');
+    await ev(`(()=>{const r=${row};const b=r.getBoundingClientRect();r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:b.left+10,clientY:b.top+5}));return true})()`);
+    await ev("document.querySelector('.ce-ctx [data-id=write]').click();true");
+    assert.match(await ev(`${H}.view.scriptText('post')`), /figure;\nplot\(t, V_\w+\);\ntitle\('V\(/);
+    assert.equal(await ev("document.querySelector('#scripts-body').hidden"), false, 'Scripts tab opened');
   });
 
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });

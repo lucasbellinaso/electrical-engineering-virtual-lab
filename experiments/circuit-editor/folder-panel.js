@@ -16,7 +16,7 @@ const readFileText = async (handle, name) => { const f = await handle.getFile();
 
 export function initFolderPanel({tr, store, getLang = () => 'en', onOpenCircuit, onInsert, getSaveText = () => null, onFilesChange = () => {}, picker = globalThis.showDirectoryPicker?.bind(globalThis), indexedDB = globalThis.indexedDB}) {
   const $ = (id) => document.getElementById(id);
-  const els = {tabParts: $('ltab-parts'), tabFolder: $('ltab-folder'), tabNetlist: $('ltab-netlist'), netlistBody: $('netlist-body'), parts: $('palette-body'), folder: $('folder-body'), title: $('palette-title'),
+  const els = {tabParts: $('ltab-parts'), tabFolder: $('ltab-folder'), tabNetlist: $('ltab-netlist'), tabScripts: $('ltab-scripts'), scriptsBody: $('scripts-body'), cats: $('cats-toggle'), netlistBody: $('netlist-body'), parts: $('palette-body'), folder: $('folder-body'), title: $('palette-title'),
     save: $('folder-save'), saveAs: $('folder-saveas'), pick: $('folder-pick'), other: $('folder-other'), refresh: $('folder-refresh'), status: $('folder-status'), tree: $('folder-tree'), empty: $('folder-empty')};
   const canPick = typeof picker === 'function';
   let dirHandle = null, savedDir = null, errKey = '', errName = '', listing = false, last = 0, revision = 0, current = '';
@@ -25,11 +25,11 @@ export function initFolderPanel({tr, store, getLang = () => 'en', onOpenCircuit,
   let db = null;
   const folderDb = () => { if (db === null) { try { db = createFolderStore(indexedDB, `eevl-circuit-folder:${new URL('../../', import.meta.url).pathname}`); } catch { db = false; } } return db || null; };
 
-  /* ---- tabs: Components | Folder | Netlist (the left column holds everything the person writes or picks; results are on the right) ---- */
-  const TABS = ['parts', 'folder', 'netlist'];
-  const tabEl = {parts: els.tabParts, folder: els.tabFolder, netlist: els.tabNetlist}, bodyEl = {parts: els.parts, folder: els.folder, netlist: els.netlistBody};
-  const TITLE = {parts: 'palette', folder: 'folder.title', netlist: 'netlist'};
-  let tab = store.get(TAB_KEY) === 'folder' ? 'folder' : 'parts';   // Netlist is a view of the moment, not a remembered start tab
+  /* ---- tabs (icons): Folder | Components | Netlist | Scripts (the left column holds everything the person writes or picks; results are on the right) ---- */
+  const TABS = ['folder', 'parts', 'netlist', 'scripts'];
+  const tabEl = {parts: els.tabParts, folder: els.tabFolder, netlist: els.tabNetlist, scripts: els.tabScripts}, bodyEl = {parts: els.parts, folder: els.folder, netlist: els.netlistBody, scripts: els.scriptsBody};
+  const TITLE = {parts: 'palette', folder: 'folder.title', netlist: 'netlist', scripts: 'script.tab'};
+  let tab = store.get(TAB_KEY) === 'folder' ? 'folder' : 'parts';   // Netlist and Scripts are views of the moment, not remembered start tabs
   const listeners = [];
   function setTab(next, user = true) {
     if (!TABS.includes(next)) return;
@@ -42,7 +42,9 @@ export function initFolderPanel({tr, store, getLang = () => 'en', onOpenCircuit,
     els.title.dataset.m = TITLE[tab]; els.title.textContent = tr(els.title.dataset.m);
     els.parts.closest('.ce-panel')?.classList.toggle('is-folder', tab === 'folder');
     els.parts.closest('.ce-panel')?.classList.toggle('is-netlist', tab === 'netlist');
-    if (user && tab !== 'netlist') store.set(TAB_KEY, tab);
+    els.parts.closest('.ce-panel')?.classList.toggle('is-scripts', tab === 'scripts');
+    if (els.cats) els.cats.hidden = tab !== 'parts';
+    if (user && (tab === 'parts' || tab === 'folder')) store.set(TAB_KEY, tab);
     if (tab === 'folder' && dirHandle && shouldRefresh({hasDir: true, busy: listing, now: Date.now(), last})) refreshList();
     for (const fn of listeners) fn(tab);
   }

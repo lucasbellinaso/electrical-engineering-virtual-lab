@@ -1,5 +1,5 @@
 // Workspace rows of a Fast Sim run (no DOM; used by the Worker and by the page): the variables left by the init script and the recorded
-// simulation signals, each summarised as {name, kind, rows, cols, min, max, last}. `value` is set for scalars. Internal names (fsp_/fss_/fsq_) are skipped.
+// simulation signals, each summarised as {name, kind, rows, cols, min, max, last}. `value` is set for scalars, `data` (the rows) for variables of up to 6 elements. Internal names (fsp_/fss_/fsq_) are skipped.
 const INTERNAL = /^fs[psq]_\d+$/;
 
 function stats(chunks) {
@@ -17,7 +17,7 @@ export function summarizeVars(vars = {}) {
     if (!Array.isArray(v) || !v.length) continue;
     const grid = Array.isArray(v[0]) ? v : [v];
     if (!grid.every((r) => Array.isArray(r) && r.length === grid[0].length && r.every((x) => typeof x === 'number'))) continue;
-    out.push({name, kind: 'var', rows: grid.length, cols: grid[0].length, ...stats(grid)});
+    out.push({name, kind: 'var', rows: grid.length, cols: grid[0].length, ...stats(grid), ...(grid.length * grid[0].length <= 6 ? {data: grid} : {})});   // up to 6 elements are shown as in EEVL Scripts
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
