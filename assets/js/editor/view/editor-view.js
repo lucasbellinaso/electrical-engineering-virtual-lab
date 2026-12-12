@@ -79,8 +79,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   }
   // miniature of a type (default parameters) for pickers in the inspector: an <svg> in the symbol's own box
   // count > 1: that many copies side by side with the dashed coupling line between their core bars (a group of separate coupled components)
-  const thumbnail = (type, count = 1, preset = null) => {
-    const d = registry.getType(type), params = Object.fromEntries(Object.entries(d.params).map(([k, sc]) => [k, sc.default]));
+  const thumbnail = (type, count = 1, preset = null, overrides = null) => {
+    const d = registry.getType(type), params = {...Object.fromEntries(Object.entries(d.params).map(([k, sc]) => [k, sc.default])), ...(overrides ?? {})};   // overrides: the parameters of the component being edited (the miniature is its real symbol)
     const make = () => symbolRenderer({id: '?', type, params, position: {x: 0, y: 0}, rotation: 0, mirror: false});
     if (preset === 'choke') {   // common-mode choke: two windings lying horizontally, bars facing each other, the Z between them
       const svgEl = S('svg', {viewBox: '-26 14 72 72', class: 'eev-thumb', 'aria-hidden': 'true', focusable: 'false'});
@@ -676,6 +676,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       }
       for (const w of clip.wires) s.addWire({from: {componentId: map.get(w.from.componentId), portId: w.from.portId}, to: {componentId: map.get(w.to.componentId), portId: w.to.portId}, vertices: w.vertices.map((v) => ({x: v.x + d, y: v.y + d}))});
       made.push(...map.values());
+      s.joinPortsToWires(made);   // pasted onto a wire: joins it and replaces the piece of wire under it, like an insertion
       return true;
     }));
     if (ok === undefined) return false;
@@ -1414,7 +1415,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       default:
         if (action.startsWith('nudge-')) {
           const [dx, dy] = NUDGE[action.slice(6)], ids = selectedComponents();
-          if (ids.length) attempt(() => stack.moveComponents(ids, dx * grid, dy * grid));
+          if (ids.length) attempt(() => { stack.moveComponents(ids, dx * grid, dy * grid); stack.joinPortsToWires(ids); });   // onto a wire: joins it, like a drag
         } else if (action.startsWith('pan-')) {
           const [dx, dy] = NUDGE[action.slice(4)]; vb = panBy(vb, -dx * vb.w / 10, -dy * vb.h / 10); applyViewBox();
         }
@@ -1511,7 +1512,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     /** Move the selected components by whole grid cells (touch nudge pad). */
     nudge(dx, dy) {
       if (tool === 'insert' && insertConfirm) { lastWorld = snapPoint({x: (lastWorld?.x ?? 0) + dx * grid, y: (lastWorld?.y ?? 0) + dy * grid}, grid); renderOverlay(); return; }
-      const ids = selectedComponents(); if (ids.length) attempt(() => stack.moveComponents(ids, dx * grid, dy * grid));
+      const ids = selectedComponents(); if (ids.length) attempt(() => { stack.moveComponents(ids, dx * grid, dy * grid); stack.joinPortsToWires(ids); });
     },
     /** Confirmed (touch) insertion: place the waiting ghost / drop it. */
     isConfirming: () => tool === 'insert' && insertConfirm,

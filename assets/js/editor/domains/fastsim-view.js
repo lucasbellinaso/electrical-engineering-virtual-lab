@@ -263,7 +263,7 @@ function blockBody(ctx, spec, component) {
     add('circle', {cx, cy, r, fill: 'none'});
     const side = {circle: ['l', 'b'], 'circle-tb': ['t', 'b'], circle3: ['l', 'b', 't'], 'circle-sigma': ['l']}[lay];
     side.forEach((s, i) => {
-      const lead = {l: [`M0 ${cy}H${cx - r - 6}`, openArrow(cx - r, cy), [8, cy - 8]], b: [`M${cx} ${H}V${cy + r + 6}`, openArrow(cx, cy + r, 0, -1), [cx + 9, H - 6]], t: [`M${cx} 0V${cy - r - 6}`, openArrow(cx, cy - r, 0, 1), [cx + 9, 6]]}[s];
+      const lead = {l: [`M0 ${cy}H${cx - r}`, openArrow(cx - r, cy), [8, cy - 8]], b: [`M${cx} ${H}V${cy + r}`, openArrow(cx, cy + r, 0, -1), [cx + 9, H - 6]], t: [`M${cx} 0V${cy - r}`, openArrow(cx, cy - r, 0, 1), [cx + 9, 6]]}[s];
       path(lead[0] + lead[1]);
       if (lay !== 'circle-sigma' || ctx.p.signs?.[i] === '-') text(sg(i), lead[2][0], lead[2][1], 11, {tex: sg(i) === '−' ? '-' : '+'});
     });

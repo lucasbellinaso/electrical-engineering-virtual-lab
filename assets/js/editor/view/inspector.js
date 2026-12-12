@@ -260,7 +260,24 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           };
           const meterIcons = METER_ICONS[comp.type] ?? null;
           const baseOf = (id) => id.replace(/-out$/, '');
+          // the miniature IS the symbol the canvas draws: the type's own renderer with this style (and what the layout implies, descriptor.derive:
+          // e.g. the sum layout sets its number of inputs and signs); the hand-written paths below are only the fallback when no renderer answers
+          const realArt = (styleId) => {
+            if (typeof thumbnail !== 'function') return null;
+            try {
+              const style = meterIcons ? baseOf(styleId) : styleId;
+              let draft = {...comp.params, symbolStyle: style};
+              if (meterIcons) draft.output = styleId.endsWith('-out');
+              const tdesc = registry.getType(comp.type);
+              const dv = typeof tdesc?.derive === 'function' ? tdesc.derive(draft, 'symbolStyle') : null;
+              if (dv?.set) draft = {...draft, ...dv.set};
+              const svg = thumbnail(comp.type, 1, null, draft);
+              if (!svg) return null;
+              const span = h('span', {class: 'eev-kind-art'}); span.append(svg); return span;
+            } catch { return null; }
+          };
           const art = (styleId) => {
+            const real = realArt(styleId); if (real) return real;
             const style = meterIcons ? baseOf(styleId) : styleId, withOut = meterIcons && styleId.endsWith('-out');
             const span = h('span', {class: 'eev-kind-art'}), ns = 'http://www.w3.org/2000/svg';
             const svg = document.createElementNS(ns, 'svg'), path = document.createElementNS(ns, 'path');
@@ -278,7 +295,6 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
               zener: 'M0 10H20M20 2V18L37 10Z M34 0L37 2V18L40 20 M37 10H60',
               tvs: 'M0 10H20M20 2V18L37 10Z M34 0L37 2V18L40 20 M37 10H60 M20 2L17 0M20 18L23 20'
               , 'opamp-marked': 'M0 5H16M0 15H16M16 1V19L45 10Z M45 10H60M19 5H25M22 2V8M19 15H25'
-              , 'opamp-unmarked': 'M0 5H16M0 15H16M16 1V19L45 10Z M45 10H60'
               , 'transistor-circle': 'M0 10H21M21 3V17M21 7L38 2M21 13L38 18M38 2V0M38 18V20M30 0A10 10 0 1 0 30 20A10 10 0 1 0 30 0'
               , 'transistor-no-circle': 'M0 10H21M21 3V17M21 7L38 2M21 13L38 18M38 2V0M38 18V20'
               , pin: 'M12 3H40V17H12ZM40 10H60', label: 'M12 3H40V17H12ZM44 5H60V15H44Z', none: 'M12 3H40V17H12ZM8 19L44 1'   // thermal connection: junction with a lead, with a name tag, without
@@ -371,7 +387,6 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       if (name === 'symbolStyle' && (comp.type === 'vcontrolled' || comp.type === 'icontrolled')) row.append(h('p', {class: 'eev-field-hint', text: t('inspector.controlledSymbolHint')}));
       if (choices) row.append(choices);
       if (name === 'signHeight' && comp.type === 'voltmeter') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.signHeightHint')}));
-      if (name === 'symbolStyle' && comp.type === 'opamp_no_power') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.opampSymbolHint')}));
       if (name === 'symbolStyle' && d.category) row.append(h('p', {class: 'eev-field-hint', text: t(comp.type === 'math_sum' ? 'inspector.sumSymbolHint' : 'inspector.blockSymbolHint')}));
       if (name === 'modelLevel' && comp.type === 'diode') {
         const hint = h('p', {class:'eev-field-hint', text:t('inspector.simpleDiodeHint')});

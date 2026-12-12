@@ -360,7 +360,7 @@ const SIMULATABLE=[
   descriptor({id:'opamp_no_power',nameKey:'editor.analog.opamp',name:'Op-amp',netlist:{kind:'card',prefix:'E',letter:'E'},
     ports:opampPorts({}),portsFor:opampPorts,center:{x:0,y:0},
     symbol:{renderer:'vector',vector:'opamp_no_power',bbox:{x:-40,y:-20,w:80,h:40}},
-    layoutParams:['symbolStyle','modelLevel','supply'],parameterSchema:{symbolStyle:{type:'enum',values:['opamp-marked','opamp-unmarked'],default:'opamp-marked',hidden:true,since:true},
+    layoutParams:['symbolStyle','modelLevel','supply'],parameterSchema:{symbolStyle:{type:'enum',values:['opamp-marked'],default:'opamp-marked',hidden:true,since:true},
       supply:{type:'enum',values:OPAMP_SUPPLY,default:'none',since:true,when:{modelLevel:OPAMP_RAIL_LEVELS}},
       modelLevel:{type:'enum',values:['gain-opamp','gbw-opamp','ideal-opamp','basic-opamp','detailed-opamp'],default:'gain-opamp',since:true},
       gain:num({unit:'',min:1,max:1e12,default:1e6,when:{modelLevel:['gain-opamp','gbw-opamp','basic-opamp','detailed-opamp']}}),
