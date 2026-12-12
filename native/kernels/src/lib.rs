@@ -82,3 +82,21 @@ pub unsafe extern "C" fn gj_solve(n: usize, mb: usize, m: *mut f64, off: *mut u3
 
 mod sparse;
 mod newton;
+
+/// Produto real `out = A·B` (A m×p, B p×n, column-major; `out` é zerada aqui): mesma ordem de laços e de somas de
+/// `mtimes` (runtime/ops.js): out[i, j] += A[i, l]·B[l, j] com l crescente.
+#[no_mangle]
+pub unsafe extern "C" fn mm_real(m: usize, p: usize, n: usize, a: *const f64, b: *const f64, out: *mut f64) {
+    let a = from_raw_parts(a, m * p);
+    let b = from_raw_parts(b, p * n);
+    let out = from_raw_parts_mut(out, m * n);
+    out.fill(0.0);
+    for j in 0..n {
+        let dst = &mut out[j * m..j * m + m];
+        for l in 0..p {
+            let br = b[j * p + l];
+            let col = &a[l * m..l * m + m];
+            for i in 0..m { dst[i] += col[i] * br; }
+        }
+    }
+}

@@ -29,6 +29,7 @@ function fakeModule(abi) {
     ['kernels_alloc', [i32], i32, [0x41, 0]],
     ['kernels_free', [i32, i32], null, []],
     ['ss_matvec', Array(7).fill(i32), null, []],
+    ['mm_real', Array(6).fill(i32), null, []],
     ['gj_solve', [...Array(5).fill(i32), f64], i32, [0x41, 0]],
     ['sp_refactor', [...Array(16).fill(i32), f64], i32, [0x41, 0]],
     ['sp_solve', Array(11).fill(i32), i32, [0x41, 0]],
@@ -296,5 +297,30 @@ test('Newton em Rust: circuito com BJT de laboratório (ou Gummel-Poon com carga
     const gpCarga = netlistsNewton['bjt-gp-com-carga'];
     solveNonlinearTransient(gpCarga[0], gpCarga[1]);
     assert.equal(kernelsUsage().newtonSteps, antes.newtonSteps);
+  } finally { useJavaScriptKernels(); }
+});
+
+test('produto de matrizes reais em WebAssembly: idêntico bit a bit ao mtimes em JavaScript (NaN, Inf, -0, formas variadas)', async () => {
+  const { mtimes } = await import('../assets/js/script/runtime/ops.js');
+  const { makeMatrix } = await import('../assets/js/script/runtime/value.js');
+  let seed = 12345;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const special = [NaN, Infinity, -Infinity, -0, 0, 1e308, -1e-308];
+  const mat = (r, c) => { const m = makeMatrix(r, c); for (let i = 0; i < r * c; i++) m.re[i] = rnd() < 0.05 ? special[Math.floor(rnd() * special.length)] : (rnd() - 0.5) * 10; return m; };
+  const shapes = [[12, 12, 1], [12, 1, 12], [1, 12, 12], [3, 5, 7], [20, 20, 20], [64, 2, 3], [9, 9, 9], [100, 3, 1]];
+  await initKernels({ mode: 'wasm', bytes });
+  try {
+    for (const [m, p, n] of shapes) {
+      for (let rep = 0; rep < 20; rep++) {
+        const A = mat(m, p), B = mat(p, n);
+        useJavaScriptKernels();
+        const js = mtimes(A, B);
+        await initKernels({ mode: 'wasm', bytes });
+        const wa = mtimes(A, B);
+        const a = js.re ?? [js], b = wa.re ?? [wa];
+        assert.equal(a.length, b.length);
+        for (let i = 0; i < a.length; i++) assert.ok(Object.is(a[i], b[i]), `${m}x${p}*${p}x${n} [${i}]: ${a[i]} vs ${b[i]}`);
+      }
+    }
   } finally { useJavaScriptKernels(); }
 });

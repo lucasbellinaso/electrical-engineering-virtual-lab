@@ -16,6 +16,7 @@ import {
   newReal,
 } from './value.js';
 import { msolve, lstsq } from '../../core/matrix.js';
+import { activeKernels } from '../../core/wasm-kernels.js';
 import { isSys, sysOp } from './sys.js';
 
 const SYMBOL = {
@@ -355,6 +356,9 @@ export const ctranspose = (a) => transposeImpl(a, true);
 
 const isScalarLike = (v) => typeof v === 'number' || typeof v === 'boolean' || (isMatrix(v) && v.rows * v.cols === 1) || (typeof v === 'string' && v.length === 1);
 
+// Produtos reais com pelo menos este número de multiplicações vão para o WebAssembly quando ele está ativo (mesmo resultado).
+const MM_WASM_MIN = 64;
+
 export function mtimes(a, b) {
   if (typeof a === 'number' && typeof b === 'number') return a * b;
   if (isSys(a) || isSys(b)) return sysOp('mtimes', a, b);
@@ -369,6 +373,8 @@ export function mtimes(a, b) {
   // Operando real não vira x + 0i (ver timesKernel).
   if (!ca && !cb) {   // real × real: mesma ordem de laços e de somas do caso geral, sem os testes por elemento
     const are = A.re, bre = B.re, ore = out.re;
+    const wk = activeKernels();
+    if (wk !== null && m * p * n >= MM_WASM_MIN) { wk.matmulReal(are, bre, m, p, n, ore); return canon(out); }
     for (let j = 0; j < n; j++) {
       const dst = j * m;
       for (let l = 0; l < p; l++) {

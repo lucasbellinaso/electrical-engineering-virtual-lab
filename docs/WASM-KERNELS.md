@@ -53,6 +53,15 @@ Medição (`st.step`, escada RLC com chave, 200 mil passos, Node 22, mesma máqu
 Os exemplos atuais do Fast Sim (`inverter-motor`, `buck-submodel`) têm poucos estados e ficam no JavaScript: nesses
 não há ganho. O ganho aparece em redes maiores (conversores multinível, várias fases, linhas discretizadas).
 
+### `mm_real` — produto de matrizes reais (Scripts)
+
+`A*B` real × real (nenhum escalar, nenhum complexo) com pelo menos 64 multiplicações (`MM_WASM_MIN` em `script/runtime/ops.js`)
+roda em WebAssembly quando os kernels estão ativos (`activeKernels().matmulReal`). Mesma ordem de laços e de somas do
+`mtimes` em JavaScript (`out[i,j] += A[i,l]·B[l,j]`, l crescente, a partir de zero): idêntico bit a bit, inclusive NaN,
+Inf e -0 (`tests/wasm-kernels.test.mjs`). Os operandos são copiados para uma área reutilizada da memória linear e o
+resultado volta; no exemplo da RNN (matrizes 12×12) isso já compensa. Medição de uma chamada (Node 22): 12×12·12×1
+0,35 → 0,25 µs; 64×64·64×1 7,2 → 3,2 µs; 64×64·64×64 429 → 125 µs; 200×200·200×200 12,5 → 3,7 ms.
+
 ### `gj_solve` — `msolve` denso (núcleo, Scripts, controle)
 
 Gauss–Jordan com pivotamento parcial de `kmsolve` (`core/matrix.js`), com as mesmas trocas de linha, o mesmo teste

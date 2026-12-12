@@ -58,7 +58,7 @@ export async function initKernels({ mode = 'auto', bytes = null } = {}) {
 export function useJavaScriptKernels() { active = null; status = Object.freeze({ engine: 'js', reason: 'forced' }); }
 
 function wrap(ex) {
-  for (const name of ['memory', 'kernels_abi', 'kernels_alloc', 'kernels_free', 'ss_matvec', 'gj_solve', 'sp_refactor', 'sp_solve', 'nt_run', 'nt_hdr_words', 'nt_exp', 'nt_log', 'nt_tanh', 'nt_expm1', 'nt_pow']) {
+  for (const name of ['memory', 'kernels_abi', 'kernels_alloc', 'kernels_free', 'ss_matvec', 'mm_real', 'gj_solve', 'sp_refactor', 'sp_solve', 'nt_run', 'nt_hdr_words', 'nt_exp', 'nt_log', 'nt_tanh', 'nt_expm1', 'nt_pow']) {
     if (!(name in ex)) throw new Error(`WebAssembly kernels: export '${name}' ausente`);
   }
   const abi = ex.kernels_abi();
@@ -92,7 +92,26 @@ function wrap(ex) {
     return work;
   };
   const handles = registry && new FinalizationRegistry((h) => { if (h.len) ex.kernels_free(h.ptr, h.len); });
+  // Área própria do produto de matrizes (cresce quando preciso).
+  let mmPtr = 0, mmLen = 0;
   return Object.freeze({
+    /**
+     * Produto real out = A·B (A m×p, B p×n, column-major, Float64Array de pelo menos m·p, p·n e m·n elementos) em
+     * WebAssembly, na mesma ordem de laços e de somas de `mtimes` (script/runtime/ops.js): idêntico bit a bit.
+     */
+    matmulReal(A, B, m, p, n, out) {
+      const na = m * p, nb = p * n, no = m * n, need = na + nb + no;
+      if (need > mmLen) {
+        if (mmLen) ex.kernels_free(mmPtr, mmLen);
+        mmLen = Math.max(need, mmLen * 2);
+        mmPtr = ex.kernels_alloc(mmLen);
+      }
+      const heap = mem(), base = mmPtr / 8;
+      heap.set(na === A.length ? A : A.subarray(0, na), base);
+      heap.set(nb === B.length ? B : B.subarray(0, nb), base + na);
+      ex.mm_real(m, p, n, mmPtr, mmPtr + na * 8, mmPtr + (na + nb) * 8);
+      out.set(heap.subarray(base + na + nb, base + need));
+    },
     /**
      * Espelho de uma LU esparsa Gilbert–Peierls (spice-ts) para refatorar com os mesmos pivôs e resolver em WebAssembly
      * (core/sparse.js). `load(s, colPtr)` copia a estrutura e os fatores de um GilbertPeierlsSolver recém-fatorado;
