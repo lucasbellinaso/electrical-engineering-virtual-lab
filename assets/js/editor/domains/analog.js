@@ -363,7 +363,7 @@ const SIMULATABLE=[
     ports:[port('anode','A','l',0,10),port('cathode','K','r',30,10)],
     symbol:{renderer:'spice-ts',type:'D',horizontal:true,width:30,height:20,asset:'diode',shift:{x:0,y:0},extend:[],body:{x1:9,y1:3,x2:21,y2:17}},
     layoutParams:['symbolStyle','modelLevel','libraryFile','libraryModel'],
-    parameterSchema:{symbolStyle:{type:'enum',values:['automatic-diode','standard-diode','schottky','zener','tvs'],default:'automatic-diode',since:true},modelLevel:{type:'enum',values:['ideal-diode','simple-diode','spice-diode','folder-diode'],default:'spice-diode',since:true},vf:num({unit:'V',min:0,max:1000,default:0.7,modelLevel:'simple-diode',since:true}),ron:num({unit:'ohm',min:1e-6,max:1e12,default:1,modelLevel:'simple-diode',since:true}),vz:num({unit:'V',min:0,max:1000,default:0,when:{modelLevel:['ideal-diode','simple-diode']},since:true}),libraryFile:{type:'string',default:'',optional:true,hidden:true,since:true},libraryModel:{type:'string',default:'',optional:true,hidden:true,since:true},is:num({unit:'A',min:1e-30,max:1e-3,default:DIODE_DEFAULTS.Is,excludeModelLevel:SIMPLE_DIODE_LEVELS}),n:num({unit:'',min:0.1,max:10,default:DIODE_DEFAULTS.n,excludeModelLevel:SIMPLE_DIODE_LEVELS}),
+    parameterSchema:{symbolStyle:{type:'enum',values:['automatic-diode','standard-diode','schottky','zener','tvs'],default:'automatic-diode',since:true,sameSymbol:[['automatic-diode','standard-diode']]},modelLevel:{type:'enum',values:['ideal-diode','simple-diode','spice-diode','folder-diode'],default:'spice-diode',since:true},vf:num({unit:'V',min:0,max:1000,default:0.7,modelLevel:'simple-diode',since:true}),ron:num({unit:'ohm',min:1e-6,max:1e12,default:1,modelLevel:'simple-diode',since:true}),vz:num({unit:'V',min:0,max:1000,default:0,when:{modelLevel:['ideal-diode','simple-diode']},since:true}),libraryFile:{type:'string',default:'',optional:true,hidden:true,since:true},libraryModel:{type:'string',default:'',optional:true,hidden:true,since:true},is:num({unit:'A',min:1e-30,max:1e-3,default:DIODE_DEFAULTS.Is,excludeModelLevel:SIMPLE_DIODE_LEVELS}),n:num({unit:'',min:0.1,max:10,default:DIODE_DEFAULTS.n,excludeModelLevel:SIMPLE_DIODE_LEVELS}),
       cjo:num({unit:'F',min:0,max:1,default:0,excludeModelLevel:SIMPLE_DIODE_LEVELS}),vj:num({unit:'V',min:0.01,max:10,default:1,excludeModelLevel:SIMPLE_DIODE_LEVELS}),m:num({unit:'',min:0.01,max:0.99,default:0.5,excludeModelLevel:SIMPLE_DIODE_LEVELS}),tt:num({unit:'s',min:0,max:1,default:0,excludeModelLevel:SIMPLE_DIODE_LEVELS}),
       bv:num({unit:'V',min:0,max:1000,default:0,excludeModelLevel:SIMPLE_DIODE_LEVELS}),ibv:num({unit:'A',min:1e-15,max:100,default:1e-3,excludeModelLevel:SIMPLE_DIODE_LEVELS}),...PROBE_VI},
     solver:sim(['dc','ac','tran'])}),
@@ -1277,7 +1277,7 @@ const ID_PREFIX={ground:'GND',netlabel:'LBL',note:'TXT'};
 const VISUAL_PREFIX='X';
 const fmtPairs=pts=>pts.flatMap(p=>p.map(f)).join(' ');
 function contractParam(spec){
-  const extra={...(spec.unique?{unique:true}:{}),...(typeof spec.suggest==='function'?{suggest:spec.suggest}:{}),...(spec.step!==undefined?{step:spec.step}:{}),...(spec.when?{when:spec.when}:{})};
+  const extra={...(spec.unique?{unique:true}:{}),...(typeof spec.suggest==='function'?{suggest:spec.suggest}:{}),...(spec.step!==undefined?{step:spec.step}:{}),...(spec.when?{when:spec.when}:{}),...(spec.sameSymbol?{sameSymbol:spec.sameSymbol}:{})};
   return {...contractParamBase(spec),...extra};
 }
 function contractParamBase(spec){
