@@ -1279,6 +1279,21 @@ try {
     await setType('op'); await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result table')"), 'operating point computed', 30000);
   });
+  await step('transient of a bridge rectifier fed by a floating source finishes (no "timestep too small") and the measured voltage reaches the figures and the Workspace', async () => {
+    const text = 'bridge\nV1 N001 N002 SIN(0 311 60 0 0 0)\nC1 N003 0 1m\nR1 N003 0 1k\nD6 N001 N003 D6_m\nD7 0 N002 D7_m\nD8 0 N001 D8_m\nD9 N002 N003 D9_m\n'
+      + '.model D6_m D(EEVLSIMPLE=1 VF=700m RON=1)\n.model D7_m D(EEVLSIMPLE=1 VF=700m RON=1)\n.model D8_m D(EEVLSIMPLE=1 VF=700m RON=1)\n.model D9_m D(EEVLSIMPLE=1 VF=700m RON=1)\n.tran 1u 10m\n.end\n';
+    assert.equal((await ev(`${H}.openNetlistText(${JSON.stringify(text)},'bridge.cir')`)).ok, true);
+    await wait(() => ev(`${H}.doc.state.components.some(c=>c.id==='R1')`), 'the bridge is drawn');
+    await ev(`${H}.stack.setParam('R1','measureV',true);true`);
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='tran';e.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev(`JSON.parse(document.querySelector('#an-status').dataset.result||'{}').kind==='tran'||!!document.querySelector('#an-status .ce-err')`), 'transient finished', 60000);
+    assert.equal(await ev("!!document.querySelector('#an-status .ce-err')"), false, await ev("document.querySelector('#an-status')?.textContent"));
+    assert.equal(JSON.parse(await ev("document.querySelector('#an-status').dataset.result")).kind, 'tran');
+    await wait(() => ev("document.querySelectorAll('#ws-body tr[data-group=result]').length>0"), 'the measured voltage is a Workspace row');
+    const rows = await ev("[...document.querySelectorAll('#ws-body tr[data-group=result]')].map((r)=>[...r.children].map((c)=>c.textContent).join('|'))");
+    assert.ok(rows.some((r) => /^t\|/.test(r)) && rows.some((r) => /^V\(.*\)\|matrix \d+x1\|\d+×1\|double$/.test(r)), JSON.stringify(rows));
+  });
   await step('AC of a behavioral block: Bode from the operating-point gain; exactly on a Limiter bound the panel explains the non-differentiable point', async () => {
     const text = 'beh ac\nV1 a 0 DC 0.2 AC 1\nR1 a 0 1k\nE1 o 0 VALUE={limit(v(a),(-0.5),0.5)}\n* @block E1 math_limiter lo=-0.5 hi=0.5\nRL o 0 1k\n.ac dec 5 10 1k\n.end\n';
     const r = await ev(`${H}.openNetlistText(${JSON.stringify(text)},'beh.cir')`); assert.equal(r.ok, true);

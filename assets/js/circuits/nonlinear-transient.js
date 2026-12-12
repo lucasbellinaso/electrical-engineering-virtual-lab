@@ -325,6 +325,31 @@ export function solveNonlinearTransient(input,options={}){
   const capCharges=x=>caps.map(cp=>cp.eval(volt(x,cp.a)-volt(x,cp.b)).q);
   const gpChargeStates=x=>gpBjts.map(q=>gpTerminalCharge(q,volt(x,q.b)-volt(x,q.e),volt(x,q.b)-volt(x,q.c)));
 
+  /* ---- floating groups: nodes with no conducting path (R, L, V, ... but not diodes, transistors or capacitors) to ground. Behind devices that are off
+     (a bridge rectifier fed by a floating source) their common-mode voltage is fixed only by GMIN across the junctions (1e-12 S): Newton then
+     scatters between solutions and cannot converge. A shunt to ground on those nodes only (options.gshunt, 1 GOhm by default) fixes it
+     without touching the circuits that have a ground path. ---- */
+  const floatingNodes=new Uint8Array(N);
+  {
+    const gshunt=options.gshunt??1e-9;
+    if(gshunt>0){
+      const {colPtr,rowIndex}=G,parent=Int32Array.from({length:size},(_,i)=>i),sum=new Float64Array(size),big=new Float64Array(size);
+      const root=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;};
+      for(let j=0;j<size;j++)for(let q=colPtr[j];q<colPtr[j+1];q++){
+        const i=rowIndex[q],v=base[q];if(v===0)continue;
+        if(i!==j)parent[root(i)]=root(j);
+        if(j<N)sum[i]+=v;
+        big[i]=Math.max(big[i],Math.abs(v));
+      }
+      const grounded=new Uint8Array(size);
+      for(let i=0;i<size;i++)if(Math.abs(sum[i])>1e-6*big[i])grounded[root(i)]=1;   // a row that does not sum to zero is tied to ground
+      for(let i=0;i<N;i++){
+        if(grounded[root(i)]||big[i]===0)continue;
+        const k=at(i,i);if(k>=0){base[k]+=gshunt;floatingNodes[i]=1;}
+      }
+    }
+  }
+
   const vals=new Float64Array(base.length),Cv=C.values;
   let fact=null;   // initialize after the full behavioral Jacobian has been stamped
   const prodC=x=>{const y=new Float64Array(size);matvecAdd(C,x,y);return y;};
@@ -487,7 +512,16 @@ export function solveNonlinearTransient(input,options={}){
 
   // LTE columns: node voltages and inductor currents
   const lte=[],lteTol=[];
-  for(let i=0;i<N;i++){if(/^__eevl_.+_junction$/.test(sys.nodes[i]))continue;lte.push(i);lteTol.push(opt.vntol);}
+  // A node of a floating group (shunted above) without a storage element is not controlled: when it is poorly determined (the common mode of a
+  // floating source behind diodes that are off) its tiny Newton scatter is not a time-integration error and would shrink the step to nothing.
+  // Every other node is controlled as before.
+  const dynamic=new Uint8Array(N);
+  {const {colPtr,rowIndex,values}=C;for(let j=0;j<colPtr.length-1;j++)for(let p=colPtr[j];p<colPtr[j+1];p++)if(values[p]!==0&&rowIndex[p]<N)dynamic[rowIndex[p]]=1;}
+  for(const cp of caps){
+    if(cp.src.kind==='d'){const q=diodes[cp.src.k].cap;if(!(q.cjo>0||q.tt>0))continue;}   // a diode without junction capacitance or transit time stores nothing
+    if(cp.a>=0&&cp.a<N)dynamic[cp.a]=1;if(cp.b>=0&&cp.b<N)dynamic[cp.b]=1;
+  }
+  for(let i=0;i<N;i++){if(/^__eevl_.+_junction$/.test(sys.nodes[i])||(floatingNodes[i]&&!dynamic[i]))continue;lte.push(i);lteTol.push(opt.vntol);}
   for(const c of sys.components)if(c.type==='L'){lte.push(brIdx.get(c.name));lteTol.push(opt.abstol);}
   const errNorm=(est,xNew,xOld)=>{let m=0;for(let k=0;k<lte.length;k++){const j=lte[k],e=Math.abs(est(j))/(opt.trtol*(opt.reltol*Math.max(Math.abs(xNew[j]),Math.abs(xOld[j]))+lteTol[k]));if(!(e<=m))m=Number.isNaN(e)?Infinity:e;}return m;};
 

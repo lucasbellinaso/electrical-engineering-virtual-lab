@@ -229,6 +229,7 @@ Carga de depleção estilo SPICE (continuação linear acima de `FC·VJ`, padrã
   (o anodo externo, a corrente e as cargas continuam controlados). No `LT8312_boost.asc` da ADI (teste local, arquivo não incluído no
   repositório) os 500 ms caíram de ~90 s para ~13 s; em 30 ms a diferença máxima para o controle antigo foi 11 mV em 422 V na saída e
   51 mA (0,8 % do pico de 6,3 A) na corrente da rede.
+- **Fonte flutuante atrás de diodos** (ponte retificadora com `V1` entre dois nós sem caminho ao terra): com os diodos desligados a tensão de modo comum só era fixada pelo `gmin` das junções (1e-12 S), o Newton oscilava entre soluções e o controle de passo reduzia o passo a nada (`timestep-too-small`). `solveNonlinearTransient` acha os nós sem caminho condutivo ao terra (R, L, V…, não diodos/transistores/capacitores) e põe um shunt de 1 GΩ (`options.gshunt`, 0 desliga) só neles; esses nós, se não guardam carga, também saem do controle de erro do passo (os demais circuitos não mudam). Testes: `tests/nonlinear-transient-floating-source.test.mjs`.
 - Validação: `tests/nonlinear-ac.test.mjs` (ganho de pequenos sinais, polos CGS/CJE/TT, realimentação de amp-op) e
   `tests/nonlinear-transient.test.mjs` (retificador, RC de porta, inversor CMOS, amplitude do estado estacionário do transiente contra o AC, dentro de 3 %).
   Sem comparação com ngspice.

@@ -12,6 +12,7 @@ import {validateTran} from '../../assets/js/circuits/linear-transient.js';
 import {acFrequencyGrid} from '../../assets/js/circuits/linear-ac.js';
 import {dcSweepValues} from '../../assets/js/circuits/dc-sweep.js';
 import {tranSignals, acSignals} from '../../assets/js/circuits/meter-signals.js';
+import {variableRow} from './workspace-view.js?v=1.1.183';
 import {signalIdentifier} from '../../assets/js/circuits/circuit-workspace.js';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
 import {mountSimulationTypes, mountSimulationSummary} from '../../assets/js/ui/simulation-types.js?v=1.1.183';
@@ -81,9 +82,9 @@ export function settingsToForm(kind, value) {
 /**
  * @param {{doc:object, stack:object, tr:(k:string,p?:object)=>string, analysis:{submit:Function}, buildCircuit:()=>string|null,
  *   nodeLabel:(node:string)=>string, runOperatingPoint:()=>Promise<void>, clearOperatingPoint:()=>void, figures:{apply:Function},
- *   onResults?:()=>void, root:ParentNode}} o
+ *   onResults?:()=>void, onWorkspace?:(rows:{name:string,values:string[],size:string,cls:string}[])=>void, root:ParentNode}} o
  */
-export function initSimulation({doc, stack, tr, analysis, directives = () => [], buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, meters = () => [], looseNodes = () => null, showLooseNodes = () => {}, sources = () => [], onResults = () => {}, root = document}) {
+export function initSimulation({doc, stack, tr, analysis, directives = () => [], buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, meters = () => [], looseNodes = () => null, showLooseNodes = () => {}, sources = () => [], onResults = () => {}, onWorkspace = () => {}, root = document}) {
   const $ = (id) => root.querySelector(id);
   const typeSel = $('#sim-type'), play = $('#run-op'), stop = $('#stop-sim'), status = $('#an-status'), config = $('#sim-config'), dialog = $('#sim-dialog');
   const typeButtons = mountSimulationTypes(typeSel, {label:()=>tr('simType')});
@@ -252,6 +253,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
       const sweepAxis = kind === 'dc' ? tr(value.source[0].toUpperCase() === 'V' ? 'anSweepAxisV' : 'anSweepAxisA', {source: value.source}) : tr('anTime');
       // The figures show what was chosen to be measured: meters in the circuit and the V / I / node-voltage boxes of the properties.
       let stepSignalsMismatch = false;
+      const shownAs = {t: 't', x: 'x', f: 'f'};   // variable of the final script -> name in the Workspace table (the signal as written in the figures)
       const ms = meters(), outs = [], sig = {};   // sig: the signals as variables of the final script (t / x / f and one vector per measured signal)
       // one builder result per kind of meter (volt / amp) for a run; with a `.step` every value is a run, labelled "<signal> [<name>=<value>]"
       const build = (rr, tag, into) => {
@@ -264,8 +266,8 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
           const label = tag ? (n) => `${n} [${tag}]` : (n) => n;
           {
             const sig = into;
-            if (kind === 'ac') { const s = acSignals(rr, ms, k); sig.f = Float64Array.from(s.frequencies); for (const n of s.nodes) { sig[`${signalIdentifier(n)}_mag`] = Float64Array.from(s.magnitudeDb[n]); sig[`${signalIdentifier(n)}_phase`] = Float64Array.from(s.phaseDeg[n]); } }
-            else { const s = tranSignals(rres, ms, k); sig[kind === 'dc' ? 'x' : 't'] = Float64Array.from(s.time); for (const n of s.nodes) sig[signalIdentifier(n)] = Float64Array.from(s.nodeVoltages[n]); }
+            if (kind === 'ac') { const s = acSignals(rr, ms, k); sig.f = Float64Array.from(s.frequencies); for (const n of s.nodes) { sig[`${signalIdentifier(n)}_mag`] = Float64Array.from(s.magnitudeDb[n]); sig[`${signalIdentifier(n)}_phase`] = Float64Array.from(s.phaseDeg[n]); shownAs[`${signalIdentifier(n)}_mag`] = `${n}_mag`; shownAs[`${signalIdentifier(n)}_phase`] = `${n}_phase`; } }
+            else { const s = tranSignals(rres, ms, k); sig[kind === 'dc' ? 'x' : 't'] = Float64Array.from(s.time); for (const n of s.nodes) { sig[signalIdentifier(n)] = Float64Array.from(s.nodeVoltages[n]); shownAs[signalIdentifier(n)] = n; } }
           }
           list.push(kind === 'ac' ? acBodeSpec(acSignals(rr, ms, k), {label, labels}) : tranWaveformSpec(tranSignals(rres, ms, k), {label, labels, xunit: kind === 'dc' ? null : 's'}));
         }
@@ -286,7 +288,11 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
       last = {kind, ...(outs[0] ?? {}), shown: out.shown, signals: stepSignalsMismatch || !outs.length ? null : sig};
       if (mine.signal.aborted) return;
       for (const o of outs) showFigure(o.spec);
-      if (outs.length) onResults();
+      if (outs.length) {
+        // the measured signals are variables of the Workspace table (name, size, class), as in MATLAB; their values are in the figures
+        onWorkspace(stepSignalsMismatch ? [] : Object.entries(sig).map(([k, v]) => { const cols = v?.columns ? v.columns.length : 1, n = v?.columns ? v.columns[0].length : v.length; return variableRow({name: shownAs[k] ?? k, text: `matrix ${n}x${cols}`}); }));
+        onResults();
+      }
       message(out.hidden ? tr('anSignalsHidden', {shown: out.shown.length, total: out.shown.length + out.hidden}) : tr('anDone', {n: out.shown.length}));
       if (kind === 'dc' && r.failed.length) message(tr('anSweepFailed', {n: r.failed.length}), 'ce-err');
       if (!outs.length) message(tr('anMeasuresOnly'));
