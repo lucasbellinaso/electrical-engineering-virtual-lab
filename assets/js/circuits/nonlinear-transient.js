@@ -22,8 +22,8 @@ import {solveNonlinearDC} from './nonlinear-dc.js';
 import {solveLinearTransient,forceNodeVoltages,parseTransientNetlist,normalizeTransientOptions,evalWaveform,waveformBreakpoints} from './linear-transient.js';
 import {diodeEval,junctionVcrit,limitJunction,limitDiodeVoltage,validateDiodeParams,DIODE_DEFAULTS} from './diode-model.js';
 import {mosfetEval,limitFetVoltage,assertFetAnalysis,validateMosfetParams,MOSFET_DEFAULTS} from './mosfet-model.js';
-import {bjtEval,bjtVcrit,bjtBaseResistance,BJT_DEFAULTS,assertBjtAnalysis,hasGummelPoon,bjtBiasInDomain} from './bjt-model.js';
-import {diodeCharge,bjtCharges,bjtSubstrateCharge,FORWARD_BIAS_KNEE} from './device-charge.js';
+import {bjtGpEffectsOn,validateBjtParams,bjtEval,bjtVcrit,bjtBaseResistance,BJT_DEFAULTS,assertBjtAnalysis,hasGummelPoon,bjtBiasInDomain} from './bjt-model.js';
+import {diodeCharge,bjtCharges,bjtSubstrateCharge,validateJunctionCap,FORWARD_BIAS_KNEE} from './device-charge.js';
 import {createSparseFactorization,createSparseKernelSession} from '../core/sparse.js';
 import {activeKernels,DIODE_FIELDS} from '../core/wasm-kernels.js';
 
@@ -58,12 +58,8 @@ function kernelDiodeRow(d){
   const c=d.cap,cjo=c.cjo??0,tt=c.tt??0;
   if(cjo!==0||tt!==0){
     if(simple)return null;
-    const vj=c.vj??1,m=c.m??0.5,fc=c.fc??FORWARD_BIAS_KNEE;
-    if(!(fin(cjo)&&cjo>=0&&fin(vj)&&vj>0&&fin(m)&&m>0&&m<1&&fin(fc)&&fc>0&&fc<1&&fin(tt)))return null;
-    cap=new Float64Array(10);
-    cap[0]=1;cap[1]=cjo;cap[2]=vj;cap[3]=m;cap[4]=1-m;cap[5]=fc*vj;
-    cap[6]=vj/(1-m)*(1-Math.pow(1-fc,1-m));cap[7]=Math.pow(1-fc,1+m);cap[8]=1-fc*(1+m);cap[9]=tt;
-    if(!cap.every(Number.isFinite))return null;
+    cap=kernelCapRow(cjo,c.vj??1,c.m??0.5,c.fc??FORWARD_BIAS_KNEE,tt);
+    if(cap===null)return null;
   }
   return {p:d.p,n:d.n,pp:d.pp,nn:d.nn,pn:d.pn,np:d.np,simple,f,cap};
 }
@@ -97,6 +93,42 @@ function kernelFetRow(m){
   const par={...MOSFET_DEFAULTS,...m.par},p=par.type==='p'?-1:1,f=Float64Array.of(p,p*par.vto,par.kp*par.w/par.l,par.lambda,par.gmin);
   if(!f.every(Number.isFinite))return null;
   return {i:[m.d,m.g,m.s,m.dd,m.dg,m.ds,m.sd,m.sg,m.ss],f};
+}
+
+/** Capacitance row (CAP_F64 in newton.rs) of a junction: depletion (cj0, vj, m, fc) plus transit time tt; null for invalid values. */
+function kernelCapRow(cj0,vj,m,fc,tt){
+  const fin=v=>typeof v==='number'&&Number.isFinite(v);
+  if(!(fin(cj0)&&cj0>=0&&fin(vj)&&vj>0&&fin(m)&&m>0&&m<1&&fin(fc)&&fc>0&&fc<1&&fin(tt)))return null;
+  const cap=new Float64Array(10);
+  cap[0]=1;cap[1]=cj0;cap[2]=vj;cap[3]=m;cap[4]=1-m;cap[5]=fc*vj;
+  cap[6]=vj/(1-m)*(1-Math.pow(1-fc,1-m));cap[7]=Math.pow(1-fc,1+m);cap[8]=1-fc*(1+m);cap[9]=tt;
+  return cap.every(Number.isFinite)?cap:null;
+}
+
+/**
+ * BJT row for the WebAssembly Newton loop (BJT_I32 / BJT_F64 in newton.rs); null: laboratory model, charge storage that the kernel
+ * does not model (Gummel-Poon with charges, substrate capacitance), finite IRB or invalid parameters (JavaScript path).
+ */
+function kernelBjtRow(q,k,caps){
+  if(q.par.bjtModel==='laboratory')return null;
+  const par={...BJT_DEFAULTS,...q.par},gp=hasGummelPoon(q.par),gpOn=bjtGpEffectsOn(par);
+  try{validateBjtParams(par);}catch{return null;}
+  if(q.rbPos&&par.irb!==0)return null;
+  const cc=q.cap,cje=cc.cje??0,cjc=cc.cjc??0,tf=cc.tf??0,tr=cc.tr??0,cjs=cc.cjs??0;
+  if(cjs>0)return null;
+  let be=new Float64Array(10),bc=new Float64Array(10),qidx=-1;
+  if(gp){if(cje!==0||cjc!==0||tf!==0||tr!==0)return null;}
+  else{
+    try{validateJunctionCap({cj0:cje,vj:cc.vje??0.75,m:cc.mje??0.33});validateJunctionCap({cj0:cjc,vj:cc.vjc??0.75,m:cc.mjc??0.33});}catch{return null;}
+    if(cje!==0||tf!==0){be=kernelCapRow(cje,cc.vje??0.75,cc.mje??0.33,FORWARD_BIAS_KNEE,tf);if(be===null)return null;}
+    if(cjc!==0||tr!==0){bc=kernelCapRow(cjc,cc.vjc??0.75,cc.mjc??0.33,FORWARD_BIAS_KNEE,tr);if(bc===null)return null;}
+    if(be[0]||bc[0]){qidx=caps.findIndex(cp=>cp.src.kind==='be'&&cp.src.k===k);if(qidx<0)return null;}
+  }
+  const rbm=par.rbm??par.rb;
+  const f=Float64Array.of(q.sign,par.is,par.bf,par.br,par.vt,par.gmin,par.nf,par.nr,par.ne,par.nc,par.ise,par.isc,par.vaf,par.var,par.ikf,par.ikr,par.rb,rbm,q.vcrit,...be,...bc);
+  if(!f.every(Number.isFinite)||q.sign!==(par.type==='pnp'?-1:1)||par.vt!==0.025852)return null;
+  const i=[q.c,q.b,q.e,q.bx,...q.pos.flat(),...(q.rbPos?q.rbPos.flat():Array(8).fill(-1)),gp?1:0,gpOn?1:0,q.rbPos?1:0,par.rb===rbm?1:0,qidx];
+  return {i,f};
 }
 
 /**
@@ -303,7 +335,7 @@ export function solveNonlinearTransient(input,options={}){
      full factorizations run in JavaScript; results are identical to the JavaScript loop. ---- */
   let kernel;   // undefined: not decided yet; null: this circuit runs in JavaScript
   const openKernel=()=>{
-    if(!activeKernels()||bjts.length||behavioralDevices.length||gpBjts.length)return null;
+    if(!activeKernels()||behavioralDevices.length)return null;
     const rows=[];
     for(const d of diodes){const r=kernelDiodeRow(d);if(r===null)return null;rows.push(r);}
     const fetRows=[],fetCaps=[];
@@ -314,12 +346,14 @@ export function solveNonlinearTransient(input,options={}){
       if(!(typeof cp.cval==='number'&&Number.isFinite(cp.cval)))return null;
       fetCaps.push({i:[cp.a,cp.b,cp.aa,cp.bb,cp.ab,cp.ba],c:cp.cval});
     }
+    const bjtRows=[];
+    for(let k=0;k<bjts.length;k++){const r=kernelBjtRow(bjts[k],k,caps);if(r===null)return null;bjtRows.push(r);}
     const sws=[];
     for(const w of switches){const r=kernelSwitchRow(w);if(r===null)return null;sws.push(r);}
     const session=createSparseKernelSession({...G,values:base});
     if(session===null)return null;
     try{
-      const newton=activeKernels().spiceNewton({n:size,nodes:N,nnz:base.length,maxNewton,base,cv:C.values,diodes:rows,switches:sws,fets:fetRows,fetCaps,vntol:opt.vntol,abstol:opt.abstol,reltol:opt.reltol,mirror:session.mirror,sync:v=>session.sync(v)});
+      const newton=activeKernels().spiceNewton({n:size,nodes:N,nnz:base.length,maxNewton,base,cv:C.values,diodes:rows,switches:sws,fets:fetRows,fetCaps,bjts:bjtRows,nq:caps.length,vntol:opt.vntol,abstol:opt.abstol,reltol:opt.reltol,mirror:session.mirror,sync:v=>session.sync(v)});
       return {step:newton.step,dispose(){newton.dispose();session.dispose();}};
     }catch{session.dispose();return null;}
   };

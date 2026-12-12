@@ -11,7 +11,7 @@
 /** Campos u32 do cabeçalho do laço de Newton, na ordem de `Hdr` em native/kernels/src/newton.rs. */
 const NEWTON_FIELDS = ['n', 'nodes', 'nnz', 'ndio', 'max_newton', 'base', 'cv', 'vals', 'rhs', 'const_base', 'x', 'vs', 'vsn', 'dio_i', 'dio_f', 'scal',
   'm_loaded', 'm_col_perm', 'm_perm', 'm_a_col_ptr', 'm_scatter', 'm_l_col_ptr', 'm_l_rows', 'm_l_values', 'm_u_col_ptr', 'm_u_rows', 'm_u_values',
-  'm_nat_pos', 'm_prefix', 'm_zero_ptr', 'm_zero_rows', 'm_x', 'm_y', 'm_b', 'nsw', 'sw_i', 'sw_f', 'cap_f', 'dq', 'nfet', 'fet_i', 'fet_f', 'fs', 'fsn', 'nfc', 'fc_i', 'fc_f', 'iter', 'resume', 'n_iters', 'n_fact'];
+  'm_nat_pos', 'm_prefix', 'm_zero_ptr', 'm_zero_rows', 'm_x', 'm_y', 'm_b', 'nsw', 'sw_i', 'sw_f', 'cap_f', 'dq', 'nfet', 'fet_i', 'fet_f', 'fs', 'fsn', 'nfc', 'fc_i', 'fc_f', 'nbjt', 'bjt_i', 'bjt_f', 'bs', 'bsn', 'nq', 'iter', 'resume', 'n_iters', 'n_fact'];
 /** Parâmetros f64 por diodo, na ordem esperada por `nt_run` (F_* em newton.rs). */
 export const DIODE_FIELDS = ['Is', 'n', 'isr', 'nr', 'Vt', 'gmin', 'bv', 'ibv', 'nbv', 'vf', 'ron', 'vz', 'vcrit', 'vcritRev', 'nVtLimit', 'nBVtLimit'];
 
@@ -162,9 +162,9 @@ function wrap(ex) {
       if (ex.nt_hdr_words() !== NEWTON_FIELDS.length) throw new Error('WebAssembly kernels: cabeçalho do laço de Newton incompatível');
       const { n, nnz } = cfg, nd = cfg.diodes.length;
       const ns = (cfg.switches ?? []).length;
-      const nf = (cfg.fets ?? []).length, nfc = (cfg.fetCaps ?? []).length;
-      const f64Parts = [['swF', 12 * ns], ['capF', 10 * nd], ['dq', nd + nfc], ['fetF', 5 * nf], ['fs', 2 * nf], ['fsn', 2 * nf], ['fcF', nfc], ['base', nnz], ['cv', nnz], ['vals', nnz], ['rhs', n], ['constBase', n], ['x', n], ['vs', nd], ['vsn', nd], ['dioF', 16 * nd], ['scal', 5]];
-      const i32Parts = [['fetI', 9 * nf], ['fcI', 6 * nfc], ['swI', 12 * ns], ['dioI', 7 * nd], ['hdr', NEWTON_FIELDS.length]];
+      const nf = (cfg.fets ?? []).length, nfc = (cfg.fetCaps ?? []).length, nb = (cfg.bjts ?? []).length, nq = cfg.nq ?? nd + nfc;
+      const f64Parts = [['swF', 12 * ns], ['capF', 10 * nd], ['dq', nq], ['bjtF', 39 * nb], ['bs', 2 * nb], ['bsn', 2 * nb], ['fetF', 5 * nf], ['fs', 2 * nf], ['fsn', 2 * nf], ['fcF', nfc], ['base', nnz], ['cv', nnz], ['vals', nnz], ['rhs', n], ['constBase', n], ['x', n], ['vs', nd], ['vsn', nd], ['dioF', 16 * nd], ['scal', 5]];
+      const i32Parts = [['bjtI', 26 * nb], ['fetI', 9 * nf], ['fcI', 6 * nfc], ['swI', 12 * ns], ['dioI', 7 * nd], ['hdr', NEWTON_FIELDS.length]];
       let slots = 0;
       const off = {};
       for (const [k, len] of f64Parts) { off[k] = slots * 8; slots += len; }
@@ -187,13 +187,15 @@ function wrap(ex) {
       (cfg.fets ?? []).forEach((m, k) => { fetI.set(m.i, 9 * k); fetF.set(m.f, 5 * k); });
       const fcI = new Int32Array(ex.memory.buffer, off.fcI, 6 * nfc), fcF = f64v('fcF', nfc);
       (cfg.fetCaps ?? []).forEach((c, k) => { fcI.set(c.i, 6 * k); fcF[k] = c.c; });
+      const bjtI = new Int32Array(ex.memory.buffer, off.bjtI, 26 * nb), bjtF = f64v('bjtF', 39 * nb);
+      (cfg.bjts ?? []).forEach((q, k) => { bjtI.set(q.i, 26 * k); bjtF.set(q.f, 39 * k); });
       const H = {};
       NEWTON_FIELDS.forEach((name, i) => { H[name] = i; });
       {
         const hv = hdrv();
         hv[H.n] = n; hv[H.nodes] = cfg.nodes; hv[H.nnz] = nnz; hv[H.ndio] = nd; hv[H.max_newton] = cfg.maxNewton;
         for (const k of ['base', 'cv', 'vals', 'rhs', 'x', 'vs', 'vsn', 'scal']) hv[H[k]] = off[k];
-        hv[H.nfet] = nf; hv[H.fet_i] = off.fetI; hv[H.fet_f] = off.fetF; hv[H.fs] = off.fs; hv[H.fsn] = off.fsn; hv[H.nfc] = nfc; hv[H.fc_i] = off.fcI; hv[H.fc_f] = off.fcF; hv[H.cap_f] = off.capF; hv[H.dq] = off.dq; hv[H.nsw] = ns; hv[H.sw_i] = off.swI; hv[H.sw_f] = off.swF; hv[H.const_base] = off.constBase; hv[H.dio_i] = off.dioI; hv[H.dio_f] = off.dioF;
+        hv[H.nbjt] = nb; hv[H.bjt_i] = off.bjtI; hv[H.bjt_f] = off.bjtF; hv[H.bs] = off.bs; hv[H.bsn] = off.bsn; hv[H.nq] = nq; hv[H.nfet] = nf; hv[H.fet_i] = off.fetI; hv[H.fet_f] = off.fetF; hv[H.fs] = off.fs; hv[H.fsn] = off.fsn; hv[H.nfc] = nfc; hv[H.fc_i] = off.fcI; hv[H.fc_f] = off.fcF; hv[H.cap_f] = off.capF; hv[H.dq] = off.dq; hv[H.nsw] = ns; hv[H.sw_i] = off.swI; hv[H.sw_f] = off.swF; hv[H.const_base] = off.constBase; hv[H.dio_i] = off.dioI; hv[H.dio_f] = off.dioF;
       }
       const loadMirror = () => {
         const t = cfg.mirror.table();
@@ -221,7 +223,7 @@ function wrap(ex) {
           for (let i = 0; i < n; i++) cb[i] = bNew[i] + alpha * Cx[i];
           if (trap) for (let i = 0; i < n; i++) cb[i] += b[i] - Gx[i] - fnl[i];
           f64v('x', n).set(x);
-          if (nd + nfc > 0) { const dq = f64v('dq', nd + nfc); for (let k = 0; k < nd + nfc; k++) dq[k] = q ? q[k] : 0; }
+          if (nq > 0) { const dq = f64v('dq', nq); for (let k = 0; k < nq; k++) dq[k] = q ? q[k] : 0; }
           const sc = f64v('scal', 5);
           sc[0] = alpha; sc[1] = cfg.vntol; sc[2] = cfg.abstol; sc[3] = cfg.reltol;
           let hv = hdrv();

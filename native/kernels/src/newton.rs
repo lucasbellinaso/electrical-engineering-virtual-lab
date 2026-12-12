@@ -19,6 +19,7 @@ pub struct Hdr {
     m_zero_rows: u32, m_x: u32, m_y: u32, m_b: u32,
     nsw: u32, sw_i: u32, sw_f: u32, cap_f: u32, dq: u32,
     nfet: u32, fet_i: u32, fet_f: u32, fs: u32, fsn: u32, nfc: u32, fc_i: u32, fc_f: u32,
+    nbjt: u32, bjt_i: u32, bjt_f: u32, bs: u32, bsn: u32, nq: u32,
     iter: u32, resume: u32, n_iters: u32, n_fact: u32,
 }
 
@@ -55,20 +56,162 @@ extern "C" { #[link_name = "pow"] fn host_pow(x: f64, y: f64) -> f64; }
 #[inline] fn js_pow(x: f64, y: f64) -> f64 { unsafe { host_pow(x, y) } }
 
 /// Carga e capacitância do diodo: depleção + difusão (`diodeCharge`). `p` são os parâmetros do diodo (gmin entra como 0).
+/// `depletion` (device-charge.js): (q, c) da carga de depleção; `c` = [ativo, cj0, vj, m, 1-m, joelho, F1, F2, F3, tempo de trânsito].
+fn depletion(v: f64, c: &[f64]) -> (f64, f64) {
+    let (cj0, vj, m, om, knee, f1, f2, f3) = (c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8]);
+    if cj0 == 0.0 { return (0.0, 0.0); }
+    if v < knee {
+        let r = 1.0 - v / vj;
+        return (cj0 * vj / om * (1.0 - js_pow(r, om)), cj0 / js_pow(r, m));
+    }
+    (cj0 * f1 + cj0 / f2 * (f3 * (v - knee) + m / (2.0 * vj) * (v * v - knee * knee)), cj0 / f2 * (f3 + m * v / vj))
+}
+
+/// Carga e capacitância do diodo: depleção + difusão (`diodeCharge`). `p` são os parâmetros do diodo (gmin entra como 0).
 fn diode_charge(v: f64, c: &[f64], p: &[f64]) -> (f64, f64) {
-    let (cj0, vj, m, om, knee, f1, f2, f3, tt) = (c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9]);
-    let (dq, dc) = if cj0 == 0.0 { (0.0, 0.0) }
-        else if v < knee {
-            let r = 1.0 - v / vj;
-            (cj0 * vj / om * (1.0 - js_pow(r, om)), cj0 / js_pow(r, m))
-        } else {
-            (cj0 * f1 + cj0 / f2 * (f3 * (v - knee) + m / (2.0 * vj) * (v * v - knee * knee)), cj0 / f2 * (f3 + m * v / vj))
-        };
+    let (dq, dc) = depletion(v, c);
+    let tt = c[9];
     let mut q = [0.0f64; DIODE_F64];
     q.copy_from_slice(&p[..DIODE_F64]);
     q[F_GMIN] = 0.0;
     let (i, g) = diode_eval(v, &q, false);
     (dq + tt * i, dc + tt * g)
+}
+
+// BJT (bjt-model.js, device-charge.js). i32 por transistor (BJT_I32): c, b, e, bx, pos[3][3] (linhas c,b,e × colunas c,b,e),
+// rbPos[2][4] (linhas bx,b × colunas bx,b,c,e), gp (hasGummelPoon), gpOn (efeitos GP ativos), temRb, rbIgual (rb == rbm), qidx
+// (índice em `dq` do encargo da junção B-E; B-C é qidx+1; -1 sem capacitância).
+// f64 por transistor (BJT_F64): sinal, is, bf, br, vt, gmin, nf, nr, ne, nc, ise, isc, vaf, var, ikf, ikr, rb, rbm, vcrit,
+// seguido das linhas de capacitância B-E e B-C (CAP_F64 cada; o último valor é tf / tr) e de is-nf (vt*nf) e vt*nr.
+const BJT_I32: usize = 26;
+const BJT_LIMIT_VT: f64 = 0.025852;   // BJT_DEFAULTS.vt (diode-model.js DIODE_DEFAULTS.Vt)
+const BJT_F64: usize = 19 + 20;
+
+fn expc(x: f64) -> (f64, f64) {
+    if x <= MAX_EXPONENT { let e = js_exp(x); return (e, e - 1.0); }
+    let e0 = js_exp(MAX_EXPONENT);
+    (e0, e0 * (1.0 + x - MAX_EXPONENT) - 1.0)
+}
+
+struct GpBase { qb: f64, i_f: f64, i_r: f64, gf: f64, gr: f64, dq_be: f64, dq_bc: f64 }
+
+/// `gpBaseCharge`; None quando o JavaScript lançaria (domínio, valores não finitos).
+fn gp_base(vbe: f64, vbc: f64, f: &[f64]) -> Option<GpBase> {
+    if !(vbe.is_finite() && vbc.is_finite()) { return None; }
+    let (sign, is, vt, gmin, nf, nr) = (f[0], f[1], f[4], f[5], f[6], f[7]);
+    let (vaf, var, ikf, ikr) = (f[12], f[13], f[14], f[15]);
+    let (ve, vc) = (sign * vbe, sign * vbc);
+    let (vtf, vtr) = (vt * nf, vt * nr);
+    let (fe, fem1) = expc(ve / vtf);
+    let (re, rem1) = expc(vc / vtr);
+    let i_f = is * fem1 + gmin * ve;
+    let i_r = is * rem1 + gmin * vc;
+    let gf = is * fe / vtf + gmin;
+    let gr = is * re / vtr + gmin;
+    let af = if vaf > 0.0 { 1.0 / vaf } else { 0.0 };
+    let ar = if var > 0.0 { 1.0 / var } else { 0.0 };
+    let kf = if ikf > 0.0 { 1.0 / ikf } else { 0.0 };
+    let kr = if ikr > 0.0 { 1.0 / ikr } else { 0.0 };
+    let den = 1.0 - vc * af - ve * ar;
+    let arg = 1.0 + 4.0 * (i_f * kf + i_r * kr);
+    if !(den > 0.0) || !den.is_finite() || !arg.is_finite() { return None; }
+    let root = if arg >= 1.0 { arg.sqrt() } else { 1.0 };
+    let h = if arg >= 1.0 { 0.5 * (1.0 + root) } else { 1.0 };
+    let qb = h / den;
+    let dh_be = if arg >= 1.0 { gf * kf / root } else { 0.0 };
+    let dh_bc = if arg >= 1.0 { gr * kr / root } else { 0.0 };
+    let dq_be = (dh_be * den + h * ar) / (den * den);
+    let dq_bc = (dh_bc * den + h * af) / (den * den);
+    Some(GpBase { qb, i_f, i_r, gf, gr, dq_be, dq_bc })
+}
+
+/// `bjtBiasInDomain` (tensões de junção reais): o ponto está no domínio da carga de base?
+fn bjt_in_domain(vbe: f64, vbc: f64, f: &[f64], gp_on: bool) -> bool {
+    if !(vbe.is_finite() && vbc.is_finite()) { return false; }
+    if !gp_on { return true; }
+    let (p, is, vt, gmin, nf, nr) = (f[0], f[1], f[4], f[5], f[6], f[7]);
+    let (vaf, var, ikf, ikr) = (f[12], f[13], f[14], f[15]);
+    let (ve, vc) = (p * vbe, p * vbc);
+    let forward = is * expc(ve / (vt * nf)).1 + gmin * ve;
+    let reverse = is * expc(vc / (vt * nr)).1 + gmin * vc;
+    let af = if vaf > 0.0 { 1.0 / vaf } else { 0.0 };
+    let ar = if var > 0.0 { 1.0 / var } else { 0.0 };
+    let kf = if ikf > 0.0 { 1.0 / ikf } else { 0.0 };
+    let kr = if ikr > 0.0 { 1.0 / ikr } else { 0.0 };
+    let den = 1.0 - vc * af - ve * ar;
+    let arg = 1.0 + 4.0 * (forward * kf + reverse * kr);
+    den > 0.0 && den.is_finite() && arg.is_finite()
+}
+
+struct BjtOut { ic: f64, ib: f64, ie: f64, dic_be: f64, dic_bc: f64, dib_be: f64, dib_bc: f64 }
+
+/// `bjtEval` (modelos Ebers-Moll e Gummel-Poon); None quando o JavaScript lançaria.
+fn bjt_eval(vbe: f64, vbc: f64, f: &[f64], gp_on: bool) -> Option<BjtOut> {
+    if !(vbe.is_finite() && vbc.is_finite()) { return None; }
+    let (p, is, bf, br, vt, gmin, nf, nr, ne, nc, ise, isc) = (f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11]);
+    let (ve, vc) = (p * vbe, p * vbc);
+    let (vtf, vtr) = (vt * nf, vt * nr);
+    let (fe, fem1) = expc(ve / vtf);
+    let (re, rem1) = expc(vc / vtr);
+    let i_f = is * fem1;
+    let i_r = is * rem1;
+    let gf = is * fe / vtf;
+    let gr = is * re / vtr;
+    let (efe, efem1) = expc(ve / (vt * ne));
+    let (ere, erem1) = expc(vc / (vt * nc));
+    let i_se = ise * efem1;
+    let i_sc = isc * erem1;
+    let gse = ise * efe / (vt * ne);
+    let gsc = isc * ere / (vt * nc);
+    if gp_on {
+        let b = gp_base(vbe, vbc, f)?;
+        let inverse_q = 1.0 / b.qb;
+        let d_inv_be = -b.dq_be / (b.qb * b.qb);
+        let d_inv_bc = -b.dq_bc / (b.qb * b.qb);
+        let transport = b.i_f - b.i_r;
+        let collector = transport * inverse_q - b.i_r / br;
+        let base_current = b.i_f / bf + b.i_r / br + i_se + i_sc;
+        let dc_be = b.gf * inverse_q + transport * d_inv_be;
+        let dc_bc = -b.gr * inverse_q + transport * d_inv_bc - b.gr / br;
+        let db_be = b.gf / bf + gse;
+        let db_bc = b.gr / br + gsc;
+        for v in [collector, dc_be, dc_bc, base_current, db_be, db_bc] { if !v.is_finite() { return None; } }
+        return Some(BjtOut { ic: p * collector, ib: p * base_current, ie: -p * (collector + base_current) + 0.0, dic_be: dc_be, dic_bc: dc_bc, dib_be: db_be, dib_bc: db_bc });
+    }
+    let ic = i_f - i_r * (1.0 + 1.0 / br) - gmin * vc;
+    let ib = i_f / bf + i_r / br + i_se + i_sc + gmin * ve + gmin * vc;
+    Some(BjtOut { ic: p * ic, ib: p * ib, ie: -p * (ic + ib) + 0.0, dic_be: gf, dic_bc: -gr * (1.0 + 1.0 / br) - gmin, dib_be: gf / bf + gse + gmin, dib_bc: gr / br + gsc + gmin })
+}
+
+/// `bjtBaseResistance` com IRB = 0: (r, dR/dvbe, dR/dvbc); None quando o JavaScript lançaria.
+fn bjt_base_resistance(vbe: f64, vbc: f64, f: &[f64], rb_equal: bool) -> Option<(f64, f64, f64)> {
+    let (rb, rbm) = (f[16], f[17]);
+    if rb_equal { return Some((rb, 0.0, 0.0)); }
+    let b = gp_base(vbe, vbc, f)?;
+    let delta = rb - rbm;
+    let sign = f[0];
+    let r = rbm + delta / b.qb;
+    let d_be = -sign * delta * b.dq_be / (b.qb * b.qb);
+    let d_bc = -sign * delta * b.dq_bc / (b.qb * b.qb);
+    if !(r > 0.0) || !r.is_finite() || !d_be.is_finite() || !d_bc.is_finite() { return None; }
+    Some((r, d_be, d_bc))
+}
+
+/// Carga e capacitância de uma junção do BJT sem Gummel-Poon (`bjtCharges`): v é a tensão real da junção; `is_be` escolhe
+/// B-E (tf, corrente direta) ou B-C (tr, corrente reversa).
+fn bjt_junction_charge(v: f64, f: &[f64], is_be: bool) -> (f64, f64) {
+    let (sign, is, vt, nf, nr) = (f[0], f[1], f[4], f[6], f[7]);
+    let c = if is_be { &f[19..29] } else { &f[29..39] };
+    let sv = sign * v;
+    let (dq, dc) = depletion(sv, c);
+    let tt = c[9];
+    if is_be {
+        let (e, em1) = expc(sv / (vt * nf));
+        (sign * (dq + tt * (is * em1)), dc + tt * (is * e / (vt * nf)))
+    } else {
+        let (e, em1) = expc(sv / (vt * nr));
+        (sign * (dq + tt * (is * em1)), dc + tt * (is * e / (vt * nr)))
+    }
 }
 
 // MOSFET nível 1 (mosfet-model.js). i32 por transistor: d, g, s, dd, dg, ds, sd, sg, ss. f64: sinal p (+1 n, -1 p), vth = p*vto,
@@ -395,7 +538,13 @@ pub unsafe extern "C" fn nt_run(hp: *mut Hdr) -> u32 {
     let fsn = if nfet > 0 { from_raw_parts_mut(h.fsn as *mut f64, 2 * nfet) } else { &mut [][..] };
     let fci = if nfc > 0 { from_raw_parts(h.fc_i as *const i32, FC_I32 * nfc) } else { &[][..] };
     let fcf = if nfc > 0 { from_raw_parts(h.fc_f as *const f64, nfc) } else { &[][..] };
-    let dqall = if nd + nfc > 0 { from_raw_parts(h.dq as *const f64, nd + nfc) } else { &[][..] };
+    let nbjt = h.nbjt as usize;
+    let nq = h.nq as usize;
+    let bi = if nbjt > 0 { from_raw_parts(h.bjt_i as *const i32, BJT_I32 * nbjt) } else { &[][..] };
+    let bf = if nbjt > 0 { from_raw_parts(h.bjt_f as *const f64, BJT_F64 * nbjt) } else { &[][..] };
+    let bs = if nbjt > 0 { from_raw_parts_mut(h.bs as *mut f64, 2 * nbjt) } else { &mut [][..] };
+    let bsn = if nbjt > 0 { from_raw_parts_mut(h.bsn as *mut f64, 2 * nbjt) } else { &mut [][..] };
+    let dqall = if nq > 0 { from_raw_parts(h.dq as *const f64, nq) } else { &[][..] };
     let nsw = h.nsw as usize;
     let si = if nsw > 0 { from_raw_parts(h.sw_i as *const i32, SW_I32 * nsw) } else { &[][..] };
     let sf = if nsw > 0 { from_raw_parts(h.sw_f as *const f64, SW_F64 * nsw) } else { &[][..] };
@@ -420,6 +569,14 @@ pub unsafe extern "C" fn nt_run(hp: *mut Hdr) -> u32 {
             let q = &fi[FET_I32 * k..FET_I32 * (k + 1)];
             fs[2 * k] = volt(q[1]) - volt(q[2]);
             fs[2 * k + 1] = volt(q[0]) - volt(q[2]);
+        }
+    }
+    if h.iter == 0 && !resuming {   // tensões B-E e B-C dos BJTs no iterado inicial
+        let volt = |i: i32| if i >= 0 { x[i as usize] } else { 0.0 };
+        for k in 0..nbjt {
+            let q = &bi[BJT_I32 * k..BJT_I32 * (k + 1)];
+            bs[2 * k] = volt(q[1]) - volt(q[2]);
+            bs[2 * k + 1] = volt(q[1]) - volt(q[0]);
         }
     }
     loop {
@@ -478,6 +635,44 @@ pub unsafe extern "C" fn nt_run(hp: *mut Hdr) -> u32 {
                 if q[0] >= 0 { rhs[q[0] as usize] -= ieq; }
                 if q[1] >= 0 { rhs[q[1] as usize] += ieq; }
             }
+            for k in 0..nbjt {
+                let q = &bi[BJT_I32 * k..BJT_I32 * (k + 1)];
+                let f = &bf[BJT_F64 * k..BJT_F64 * (k + 1)];
+                let (vbe, vbc) = (bs[2 * k], bs[2 * k + 1]);
+                let e = match bjt_eval(vbe, vbc, f, q[22] != 0) { Some(e) => e, None => return BAILOUT };
+                let cur = [e.ic, e.ib, e.ie];
+                let d_be = [e.dic_be, e.dib_be, -(e.dic_be + e.dib_be)];
+                let d_bc = [e.dic_bc, e.dib_bc, -(e.dic_bc + e.dib_bc)];
+                let nodes = [q[0], q[1], q[2]];
+                for r in 0..3 {
+                    let ieq = cur[r] - d_be[r] * vbe - d_bc[r] * vbc;
+                    let row = &q[4 + 3 * r..7 + 3 * r];
+                    if row[0] >= 0 { vals[row[0] as usize] += -d_bc[r]; }
+                    if row[1] >= 0 { vals[row[1] as usize] += d_be[r] + d_bc[r]; }
+                    if row[2] >= 0 { vals[row[2] as usize] += -d_be[r]; }
+                    if nodes[r] >= 0 { rhs[nodes[r] as usize] -= ieq; }
+                }
+                if q[23] != 0 {   // resistência de base
+                    let volt = |i: i32| if i >= 0 { x[i as usize] } else { 0.0 };
+                    let u = volt(q[3]) - volt(q[1]);
+                    let (r, dr_be, dr_bc) = match bjt_base_resistance(vbe, vbc, f, q[24] != 0) { Some(v) => v, None => return BAILOUT };
+                    let i = u / r;
+                    let g = 1.0 / r;
+                    let a = -u * dr_be / (r * r);
+                    let b2 = -u * dr_bc / (r * r);
+                    let deriv = [g, -g + a + b2, -b2, -a];
+                    let ieq = i - g * u - a * vbe - b2 * vbc;
+                    for row in 0..2 {
+                        let sgn = if row == 0 { 1.0 } else { -1.0 };
+                        for col in 0..4 {
+                            let pos = q[13 + 4 * row + col];
+                            if pos >= 0 { vals[pos as usize] += sgn * deriv[col]; }
+                        }
+                        let node = if row == 0 { q[3] } else { q[1] };
+                        if node >= 0 { rhs[node as usize] -= sgn * ieq; }
+                    }
+                }
+            }
             for k in 0..nd {   // capacitâncias dos diodos, linearizadas na tensão limitada da iteração
                 let c = &cf[CAP_F64 * k..CAP_F64 * (k + 1)];
                 if c[0] == 0.0 { continue; }
@@ -506,6 +701,27 @@ pub unsafe extern "C" fn nt_run(hp: *mut Hdr) -> u32 {
                 if q[5] >= 0 { vals[q[5] as usize] -= g; }
                 if q[0] >= 0 { rhs[q[0] as usize] -= k0; }
                 if q[1] >= 0 { rhs[q[1] as usize] += k0; }
+            }
+            for k in 0..nbjt {   // capacitâncias de junção e difusão (modelo sem Gummel-Poon)
+                let q = &bi[BJT_I32 * k..BJT_I32 * (k + 1)];
+                if q[25] < 0 { continue; }
+                let f = &bf[BJT_F64 * k..BJT_F64 * (k + 1)];
+                for (jn, is_be) in [(0usize, true), (1usize, false)] {
+                    let act = if is_be { f[19] } else { f[29] };
+                    if act == 0.0 { continue; }
+                    let v0 = if is_be { bs[2 * k] } else { bs[2 * k + 1] };
+                    let (cq, cc) = bjt_junction_charge(v0, f, is_be);
+                    let g = alpha * cc;
+                    let k0 = alpha * (cq - cc * v0 - dqall[q[25] as usize + jn]);
+                    let (na, nb) = if is_be { (q[1], q[2]) } else { (q[1], q[0]) };
+                    let (aa, bb, ab, ba) = if is_be { (q[4 + 3 * 1 + 1], q[4 + 3 * 2 + 2], q[4 + 3 * 1 + 2], q[4 + 3 * 2 + 1]) } else { (q[4 + 3 * 1 + 1], q[4 + 3 * 0 + 0], q[4 + 3 * 1 + 0], q[4 + 3 * 0 + 1]) };
+                    if aa >= 0 { vals[aa as usize] += g; }
+                    if bb >= 0 { vals[bb as usize] += g; }
+                    if ab >= 0 { vals[ab as usize] -= g; }
+                    if ba >= 0 { vals[ba as usize] -= g; }
+                    if na >= 0 { rhs[na as usize] -= k0; }
+                    if nb >= 0 { rhs[nb as usize] += k0; }
+                }
             }
             if vals.iter().any(|v| !v.is_finite()) { return BAILOUT; }
             if h.m_loaded == 0 || !mirror.refactor(vals.as_ptr(), threshold) { return NEED_SYNC; }
@@ -536,6 +752,31 @@ pub unsafe extern "C" fn nt_run(hp: *mut Hdr) -> u32 {
             fsn[2 * k] = a; fsn[2 * k + 1] = b;
             if la || lb { limited = true; }
         }
+        for k in 0..nbjt {
+            let q = &bi[BJT_I32 * k..BJT_I32 * (k + 1)];
+            let f = &bf[BJT_F64 * k..BJT_F64 * (k + 1)];
+            let volt = |i: i32| if i >= 0 { xn[i as usize] } else { 0.0 };
+            let p = f[0];
+            let (vlim, vcrit) = (BJT_LIMIT_VT, f[18]);
+            let ra = match limit_junction(p * (volt(q[1]) - volt(q[2])), p * bs[2 * k], vlim, vcrit) { Some(r) => r, None => return BAILOUT };
+            let rb = match limit_junction(p * (volt(q[1]) - volt(q[0])), p * bs[2 * k + 1], vlim, vcrit) { Some(r) => r, None => return BAILOUT };
+            let (mut be, mut bc) = (ra.0, rb.0);
+            if q[21] != 0 && !bjt_in_domain(p * be, p * bc, f, q[22] != 0) {
+                let mut factor = 1.0;
+                let mut j = 0;
+                while j < 60 && !bjt_in_domain(p * be, p * bc, f, q[22] != 0) {
+                    factor *= 0.5;
+                    be = bs[2 * k] + factor * (ra.0 - bs[2 * k]);
+                    bc = bs[2 * k + 1] + factor * (rb.0 - bs[2 * k + 1]);
+                    j += 1;
+                }
+                if !bjt_in_domain(p * be, p * bc, f, q[22] != 0) { return BAILOUT; }
+                limited = true;
+            }
+            bsn[2 * k] = p * be;
+            bsn[2 * k + 1] = p * bc;
+            if ra.1 || rb.1 { limited = true; }
+        }
         let mut ok = h.iter > 1;
         let mut finite = true;
         for i in 0..n {
@@ -547,6 +788,7 @@ pub unsafe extern "C" fn nt_run(hp: *mut Hdr) -> u32 {
         x.copy_from_slice(xn);
         vs.copy_from_slice(vsn);
         fs.copy_from_slice(fsn);
+        bs.copy_from_slice(bsn);
         if !finite { return BAILOUT; }
         if ok && !limited { return CONVERGED; }
     }

@@ -860,7 +860,7 @@ TypeError/RangeError; os kernels portados não validam resultados intermediário
 fallback; `useJavaScriptKernels()` volta ao JavaScript. Em `'auto'` nunca lança. Resultado idêntico bit a bit ao
 JavaScript. Hoje: `stateSpace(nx, nu)`, o passo do Fast Sim, e `gaussJordan(A, B, tol)`, usado por `msolve` (e por
 `inv`, `expm`, `logm`) quando n ≥ `MSOLVE_WASM_MIN` (3), e `sparseLU()`, usado por `createSparseFactorization`
-(`core/sparse.js`) a partir de `SPARSE_WASM_MIN` (64) incógnitas, e `spiceNewton(cfg)` (laço de Newton de circuitos lineares com diodos e chaves em `solveNonlinearTransient`; sessão LU por `createSparseKernelSession(A)`; `kernelsUsage()` e `DIODE_FIELDS` exportados por `wasm-kernels.js`). Ver [WASM-KERNELS.md](WASM-KERNELS.md).
+(`core/sparse.js`) a partir de `SPARSE_WASM_MIN` (64) incógnitas, e `spiceNewton(cfg)` (laço de Newton de circuitos lineares com diodos, chaves, MOSFETs e BJTs em `solveNonlinearTransient`; sessão LU por `createSparseKernelSession(A)`; `kernelsUsage()` e `DIODE_FIELDS` exportados por `wasm-kernels.js`). Ver [WASM-KERNELS.md](WASM-KERNELS.md).
 
 ### Função de transferência racional: assets/js/core/rational-tf.js
 

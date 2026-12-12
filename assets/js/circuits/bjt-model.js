@@ -21,6 +21,8 @@ import {bjtLabEval} from './transistor-lab-model.js';
 
 export const BJT_DEFAULTS=Object.freeze({is:1e-16,bf:100,br:1,vt:DIODE_DEFAULTS.Vt,gmin:1e-12,vaf:0,var:0,ikf:0,ikr:0,nf:1,nr:1,ise:0,ne:1,isc:0,nc:1,rb:0,rc:0,re:0,irb:0});
 export const BJT_MODELS=Object.freeze(['ebers-moll','gummel-poon']);
+/** True when any Gummel-Poon / extra-junction / resistance parameter is active (exported for the WebAssembly Newton loop). */
+export const bjtGpEffectsOn=params=>gpEffectsOn(params);
 export const BJT_GP_PARAMETERS=Object.freeze(['vaf','var','ikf','ikr']);
 // Same tests as BJT_GP_PARAMETERS / NF..NC / ISE..RE in sequence, written without arrays: evaluated on every device call.
 const gpEffectsOn=params=>(params.vaf??0)>0||(params.var??0)>0||(params.ikf??0)>0||(params.ikr??0)>0
