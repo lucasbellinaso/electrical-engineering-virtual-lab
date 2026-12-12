@@ -22,6 +22,7 @@ import {initDockShell, SPEC, STORAGE_KEY} from '../../assets/js/ui/editor-shell.
 import {createWorkspaceView, variableRow} from './workspace-view.js?v=1.1.183';
 import {resolveExpressions} from './expressions.js?v=1.1.183';
 import {runInitScript} from '../../assets/js/circuits/workspace-client.js?v=1.1.183';
+import {signalIdentifier} from '../../assets/js/circuits/circuit-workspace.js?v=1.1.183';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
 import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.183';
 import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.183';
@@ -92,7 +93,7 @@ function applyTheme(v) { document.documentElement.dataset.theme = v === 'auto' ?
 const registry = createRegistry([analogDomain]);
 const doc = createDocument({domain: ANALOG_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
-let view, shell, mobile, results, figures, wsView, folder = null, showVisual = false, activeType = null;
+let scriptBar, view, shell, mobile, results, figures, wsView, folder = null, showVisual = false, activeType = null;
 // `.step` / `.meas` / `.ic` / `.nodeset` cards of the document (kept as written in meta.analysis.directives), added to every analysis netlist.
 const directives = () => doc.state.meta?.analysis?.directives ?? [];
 // Library files of the open folder ({path: text}) for `.include` / `.lib`; null while no folder is open.
@@ -201,8 +202,10 @@ function showLooseNodes(d) { if (d?.wires?.length) view.setSelection(d.wires.map
 /** The `no-dc-path` diagnostic of the current drawing, or null. A simulation of such a node gives arbitrary numbers (only GMIN fixes it). */
 function looseNodes() { try { return buildNetlist(doc).diagnostics.find((d) => d.code === 'no-dc-path') ?? null; } catch (e) { if (e instanceof NetlistError) return null; throw e; } }
 // Results belong to the netlist they were computed from: any edit invalidates them.
+// The operating point as variables of the final script: one scalar per node voltage (a vector over the `.step` values when there is one).
+let opSignals = null;
 function clearOperatingPoint() {
-  opAbort?.abort();
+  opAbort?.abort(); opSignals = null;
   if (meterReadings().size) { setMeterReadings(null); view?.refresh(); }
   const out = $('#op-result'); out.replaceChildren(); delete out.dataset.result;
   wsView?.clearResults();
@@ -243,6 +246,13 @@ async function runOperatingPoint() {
     }
     for (const d of r.diodes) {
       rows.push({name: `Vd(${d.name})`, values: [formatSpiceNumber(d.v)], size: '1×1', cls: 'double'}, {name: `Id(${d.name})`, values: [formatSpiceNumber(d.i)], size: '1×1', cls: 'double'});
+    }
+    if (r.converged) {
+      const sig = {}, put = (name, pick) => { const v = runs.map(pick); sig[signalIdentifier(name)] = steps ? Float64Array.from(v) : v[0]; };
+      for (const node of visibleNodes(Object.keys(r.nodeVoltages))) put(`V(${displayNodeName(names, node)})`, (run) => run.result.nodeVoltages[node]);
+      for (const d of r.diodes) { const of = (run) => run.result.diodes.find((x) => x.name === d.name); put(`Vd(${d.name})`, (run) => of(run)?.v ?? NaN); put(`Id(${d.name})`, (run) => of(run)?.i ?? NaN); }
+      if (steps) sig[signalIdentifier(steps.name)] = Float64Array.from(steps.values);
+      opSignals = sig; scriptBar?.sync();   // a selected final script enables its ▶ now
     }
     wsView.setResults(rows, {valueHeads: steps ? steps.values.map((v) => `${steps.name}=${formatSpiceNumber(v)}`) : null});
     out.dataset.result = JSON.stringify(r.nodeVoltages);
@@ -490,8 +500,8 @@ async function boot() {
   const scriptButtons = [...document.querySelectorAll('[data-script]')];
   const markScripts = () => { for (const b of scriptButtons) b.dataset.exists = view.scriptOf(b.dataset.script) ? 'true' : 'false'; };
   for (const b of scriptButtons) b.addEventListener('click', () => { view.openScript(b.dataset.script); markScripts(); });
-  mountScriptBar({view, doc, container: view.svg.closest('section') ?? view.svg.parentElement, t: (k) => tr(k), onVariables: (vars) => wsView.setScript(vars.map(variableRow)),
-    hasResults: () => !!results?.last?.signals, finalInput: () => results?.last?.signals, initText: () => doc.getComponent(view.scriptOf('init'))?.params.text ?? '',
+  scriptBar = mountScriptBar({view, doc, container: view.svg.closest('section') ?? view.svg.parentElement, t: (k) => tr(k), onVariables: (vars) => wsView.setScript(vars.map(variableRow)),
+    hasResults: () => !!(results?.last?.signals ?? opSignals), finalInput: () => results?.last?.signals ?? opSignals, initText: () => doc.getComponent(view.scriptOf('init'))?.params.text ?? '',
     onFinal: (r) => { wsView.setFinal(r.variables.map(variableRow)); if (r.figureOps?.length) { results.showScriptFigures(r.figureOps); if (mobile.isPhone()) mobile.showPanel('op'); } }});
   folder = initFolderPanel({tr, store, getLang: () => lang, onFilesChange: () => view.inspector.refresh(true), onOpenCircuit: (text, name) => openNetlistText(text, name), onInsert: insertSubcircuit, getSaveText: () => { try { return doc.state.components.length ? {text: buildNetlist(doc, {layout: true}).text, stem: fileStem()} : null; } catch (e) { if (e instanceof NetlistError) return null; throw e; } }});
   // The left column holds Components | Folder | Netlist; on phones the bottom tabs "Componentes" and "Netlist" both show it, on the matching tab.
@@ -504,7 +514,7 @@ async function boot() {
   // Figures: the EEVL Scripts' own panel (tabs, grid, datatips, PNG/SVG, expand, separate window, context menu).
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-circuit-editor-figures'});
   results = initSimulation({doc, stack, tr, analysis, directives, root: document, runOperatingPoint, clearOperatingPoint, figures,
-    onResults: () => { if (mobile.isPhone()) mobile.showPanel('op'); },
+    onResults: () => { scriptBar?.sync(); if (mobile.isPhone()) mobile.showPanel('op'); },
     meters: () => { try { const n = buildNetlist(doc, {probes: true}); return [...metersOf(doc.state.components, n.text), ...n.probes]; } catch (e) { if (e instanceof NetlistError) return []; throw e; } },
     looseNodes, showLooseNodes,
     sources: () => doc.state.components.filter((c) => ['vsource', 'isource', 'vgnd'].includes(c.type)).map((c) => c.id),

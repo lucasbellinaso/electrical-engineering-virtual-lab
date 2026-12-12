@@ -2917,6 +2917,29 @@ try {
     await wait(() => ev("document.querySelectorAll('#ws-body tr[data-group=final]').length===0"), 'final rows cleared');
   });
 
+  await step('final script over the operating point: ▶ enables after the OP, the script sees one scalar per node voltage', async () => {
+    await resetExample();
+    await ev("document.querySelector('#palette-script-post').click();true");
+    await wait(() => ev("!!document.querySelector('.eev-note-editor')"), 'final editor open');
+    await ev("(()=>{const e=document.querySelector('.eev-note-editor');e.value='s = 0;';e.dispatchEvent(new Event('input'));return true})()");
+    await key('Enter', 'Enter', 13, CTRL);
+    await wait(() => ev("!document.querySelector('.eev-note-editor')"), 'saved');
+    await wait(() => ev("!document.querySelector('#scriptbar').hidden && document.querySelector('#scriptbar-run').disabled"), '▶ disabled before the OP');
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='op';e.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined"), 'operating point', 30000);
+    const nodeRow = await ev("[...document.querySelectorAll('#ws-body tr[data-group=result] th')].map((t)=>t.textContent).find((n)=>/^V\\(/.test(n))");
+    const id = nodeRow.replace(/[^A-Za-z0-9_]/g, '_');
+    await ev(`${H}.stack.setParam(${H}.doc.state.components.find((c)=>c.params?.role==='post').id,'text','s = ${id} * 2;');true`);
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined"), 'operating point again', 30000);
+    await ev("document.querySelector('#palette-script-post').click();true");
+    await wait(() => ev("!document.querySelector('#scriptbar').hidden && !document.querySelector('#scriptbar-run').disabled"), '▶ enabled after the OP');
+    await ev("document.querySelector('#scriptbar-run').click();true");
+    await wait(() => ev("document.querySelectorAll('#ws-body tr[data-group=final]').length===1"), 'final ran: its variable is a row', 20000);
+    assert.deepEqual(await ev("[...document.querySelectorAll('#ws-body tr[data-group=final] th')].map((t)=>t.textContent)"), ['s']);
+  });
+
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 
   // ---- screenshots ----
