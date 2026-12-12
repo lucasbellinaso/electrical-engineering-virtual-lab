@@ -44,7 +44,8 @@ function assertMatrix(A, name) {
     const row = A[i];
     if (!Array.isArray(row)) throw new TypeError(`${name}[${i}] deve ser um array`);
     if (row.length !== c) throw new RangeError(`${name} não é retangular (linha ${i} tem ${row.length} colunas, esperado ${c})`);
-    for (let j = 0; j < c; j++) checkFinite(row[j], `${name}[${i}][${j}]`);
+    // Mensagem montada só na falha: montar a string por elemento dominava o custo de msolve em matrizes pequenas.
+    for (let j = 0; j < c; j++) { const v = row[j]; if (typeof v !== 'number' || !Number.isFinite(v)) checkFinite(v, `${name}[${i}][${j}]`); }
   }
   return { r, c };
 }
@@ -95,21 +96,36 @@ function limiteSingular(A, opts) {
 }
 
 function kmsolve(A, B, tol = 0) {
-  const n = A.length, m = B[0].length;
-  const M = A.map((row, i) => row.concat(B[i]));
+  // Gauss–Jordan com pivotamento parcial. Mesma sequência de operações de ponto flutuante da versão com arrays de
+  // linhas (resultados idênticos bit a bit), mas em um Float64Array plano: as linhas trocam só de deslocamento (off).
+  const n = A.length, m = B[0].length, w = n + m;
+  const M = new Float64Array(n * w), off = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    const o = i * w, a = A[i], b = B[i];
+    off[i] = o;
+    for (let j = 0; j < n; j++) M[o + j] = a[j];
+    for (let j = 0; j < m; j++) M[o + n + j] = b[j];
+  }
   for (let col = 0; col < n; col++) {
-    let piv = col, mx = Math.abs(M[col][col]);
-    for (let r = col + 1; r < n; r++) if (Math.abs(M[r][col]) > mx) { mx = Math.abs(M[r][col]); piv = r; }
+    let piv = col, mx = Math.abs(M[off[col] + col]);
+    for (let r = col + 1; r < n; r++) { const v = Math.abs(M[off[r] + col]); if (v > mx) { mx = v; piv = r; } }
     if (mx <= tol) throw erroSingular();   // tol = 0: equivale a mx === 0 (mx ≥ 0)
-    [M[col], M[piv]] = [M[piv], M[col]];
+    const t = off[col]; off[col] = off[piv]; off[piv] = t;
+    const pc = off[col], d = M[pc + col];
     for (let r = 0; r < n; r++) {
       if (r === col) continue;
-      const f = M[r][col] / M[col][col];
+      const pr = off[r], f = M[pr + col] / d;
       if (f === 0) continue;
-      for (let j = col; j < n + m; j++) M[r][j] -= f * M[col][j];
+      for (let j = col; j < w; j++) M[pr + j] -= f * M[pc + j];
     }
   }
-  return M.map((row, i) => row.slice(n).map(v => v / M[i][i]));
+  const X = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const o = off[i], d = M[o + i], row = new Array(m);
+    for (let j = 0; j < m; j++) row[j] = M[o + n + j] / d;
+    X[i] = row;
+  }
+  return X;
 }
 
 /* ------------------------- construtores ------------------------- */

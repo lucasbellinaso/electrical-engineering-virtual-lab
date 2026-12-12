@@ -30,6 +30,9 @@ export const NONLINEAR_TRANSIENT_DEFAULTS=Object.freeze({maxNewton:30});
 const find=(G,col,row)=>{for(let p=G.colPtr[col];p<G.colPtr[col+1];p++)if(G.rowIndex[p]===row)return p;return -1;};
 function matvecAdd(A,x,y){const {colPtr,rowIndex,values}=A;for(let j=0;j<x.length;j++){const xj=x[j];if(xj===0)continue;for(let p=colPtr[j];p<colPtr[j+1];p++)y[rowIndex[p]]+=values[p]*xj;}}
 
+/** Column i of the stored solution vectors (plain loop: Float64Array.from with a callback per sample was a visible cost). */
+function storedColumn(xs,i){const c=new Float64Array(xs.length);for(let k=0;k<xs.length;k++)c[k]=xs[k][i];return c;}
+
 /**
  * Transient of any supported netlist: circuits without diodes/MOSFETs/BJTs go to solveLinearTransient unchanged.
  * @param {string|object} input netlist text (with a .tran card or options.tran)
@@ -194,8 +197,8 @@ export function solveNonlinearTransient(input,options={}){
   const baseResult={converged:false,reason:'',method:opt.method,tran,initial,breakpoints:hard.slice(),stats,devices:{diodes:diodes.length,mosfets:fets.length,bjts:bjts.length,switches:switches.length}};
   const finish=(converged,reason,x)=>{
     const nodeVoltages={'0':new Float64Array(time.length)},branchCurrents={};
-    sys.nodes.forEach((n,i)=>{nodeVoltages[n]=Float64Array.from(xs,v=>v[i]);});
-    sys.branches.forEach((n,i)=>{branchCurrents[n]=Float64Array.from(xs,v=>v[N+i]);});
+    sys.nodes.forEach((n,i)=>{nodeVoltages[n]=storedColumn(xs,i);});
+    sys.branches.forEach((n,i)=>{branchCurrents[n]=storedColumn(xs,N+i);});
     return {...baseResult,converged,reason,time,nodes:sys.nodes.slice(),nodeVoltages,branchCurrents,x};
   };
   if(bpOverflow)return finish(false,'max-steps',x0);

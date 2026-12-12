@@ -32,6 +32,11 @@ export function validateDiodeParams({Is,n,isr=0,nr=2,Vt,gmin=0,bv=0,ibv=1e-3,nbv
   pos(ibv,'IBV');pos(nbv,'NBV');
 }
 
+/** Fast check equivalent to validateDiodeParams (undefined optional fields take its defaults); true when it would not throw. */
+function diodeParamsValid(Is,n,isr,nr,Vt,gmin,bv,ibv,nbv){
+  const p=v=>typeof v==='number'&&v>0&&v<Infinity,z=v=>typeof v==='number'&&v>=0&&v<Infinity;
+  return p(Is)&&p(n)&&p(Vt)&&(isr===undefined||z(isr))&&(nr===undefined||p(nr))&&(gmin===undefined||z(gmin))&&(bv===undefined||z(bv))&&(ibv===undefined||p(ibv))&&(nbv===undefined||p(nbv));
+}
 /** Current i(v) and small-signal conductance g(v)=di/dv. Throws RangeError for invalid parameters or non-finite v. */
 export function diodeEval(v,params={}){
   if(params.diodeModel==='simple'){
@@ -40,8 +45,12 @@ export function diodeEval(v,params={}){
     const on=v>vf;
     return {i:(on?(v-vf)/ron:0)+gmin*v,g:(on?1/ron:0)+gmin};
   }
-  const {Is,n,isr,nr,Vt,gmin,bv,ibv,nbv}={...DIODE_DEFAULTS,...params};
-  validateDiodeParams({Is,n,isr,nr,Vt,gmin,bv,ibv,nbv});
+  // Same values as {...DIODE_DEFAULTS,...params} (own properties override the defaults), read without building an object;
+  // the parameters are checked inline and validateDiodeParams runs only to throw its exact error (it was most of the cost).
+  const D=DIODE_DEFAULTS,own=(k)=>Object.prototype.hasOwnProperty.call(params,k);
+  const Is=own('Is')?params.Is:D.Is,n=own('n')?params.n:D.n,isr=own('isr')?params.isr:D.isr,nr=own('nr')?params.nr:D.nr,
+    Vt=own('Vt')?params.Vt:D.Vt,gmin=own('gmin')?params.gmin:D.gmin,bv=own('bv')?params.bv:D.bv,ibv=own('ibv')?params.ibv:D.ibv,nbv=own('nbv')?params.nbv:D.nbv;
+  if(!diodeParamsValid(Is,n,isr,nr,Vt,gmin,bv,ibv,nbv))validateDiodeParams({Is,n,isr,nr,Vt,gmin,bv,ibv,nbv});
   if(typeof v!=='number'||!Number.isFinite(v))throw new RangeError(`Diode voltage must be finite (received ${v})`);
   const nVt=n*Vt,x=v/nVt;let e,expm1;
   if(x<=DIODE_MAX_EXPONENT){e=Math.exp(x);expm1=e-1;}

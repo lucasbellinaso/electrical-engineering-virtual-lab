@@ -52,7 +52,7 @@ export function createSparseFactorization(A){
       const result=Float64Array.from(vector(b,csc.size,'b'));
       // Vendor solve writes into RHS. Only this private copy is passed to it.
       solver.solve(result);
-      if(result.some(v=>!Number.isFinite(v)))throw new RangeError('Nonfinite sparse solution');
+      for(let i=0;i<result.length;i++)if(!Number.isFinite(result[i]))throw new RangeError('Nonfinite sparse solution');
       return result;
     },
     get statistics(){return Object.freeze({numericFactorizations:solver.numericFactorizations,pivotReuseFactorizations:solver.pivotReuseFactorizations});}

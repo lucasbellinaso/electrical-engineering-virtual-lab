@@ -25,6 +25,9 @@ function num(tok,what,line){
 }
 
 /* ---------------- .tran ---------------- */
+/** Column i of the stored solution vectors (plain loop: Float64Array.from with a callback per sample was a visible cost). */
+function storedColumn(xs,i){const c=new Float64Array(xs.length);for(let k=0;k<xs.length;k++)c[k]=xs[k][i];return c;}
+
 export function validateTran(t,line){
   if(!t||typeof t!=='object')throw new TypeError('tran must be an object');
   const r={tstep:t.tstep,tstop:t.tstop,tstart:t.tstart??0,tmax:t.tmax??0,uic:Boolean(t.uic)};
@@ -272,8 +275,8 @@ export function solveLinearTransient(input,options={}){
   const base={converged:false,reason:'',method:opt.method,tran,initial,breakpoints:hard.slice(),stats};
   const finish=(converged,reason,x)=>{
     const nodeVoltages={'0':new Float64Array(time.length)},branchCurrents={};
-    sys.nodes.forEach((n,i)=>{nodeVoltages[n]=Float64Array.from(xs,v=>v[i]);});
-    sys.branches.forEach((n,i)=>{branchCurrents[n]=Float64Array.from(xs,v=>v[N+i]);});
+    sys.nodes.forEach((n,i)=>{nodeVoltages[n]=storedColumn(xs,i);});
+    sys.branches.forEach((n,i)=>{branchCurrents[n]=storedColumn(xs,N+i);});
     return {...base,converged,reason,time,nodes:sys.nodes.slice(),nodeVoltages,branchCurrents,x};
   };
   if(bpOverflow)return finish(false,'max-steps',x0);
