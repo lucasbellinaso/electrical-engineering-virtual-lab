@@ -247,3 +247,22 @@ test('Switch: tdOn / tdOff atrasam o comando; padrão 0 s não muda nada', async
   assert.ok(Math.abs(off - baseOff - 0.3e-3) < 3e-5, `desliga: ${baseOff} → ${off}`);
   assert.equal(edge(await run(mk('0', '1', { tdOn: 0, tdOff: 0 })), true), base);
 });
+
+/* ---------------- diodo com térmica (pino j): perdas de condução, Err e duas temperaturas ---------------- */
+test('diodo com pino térmico: Tj = Ta + Rth·(Vf·i + Ron·i²); sem j nada muda; Vf em duas temperaturas muda a queda e Tj', async () => {
+  const circ = (dp, ports = { j: 'tj' }) => model([
+    C('V', 'vdc', { p: 'a', n: '0' }, { V: 10 }), C('D', 'diode', { a: 'a', k: 'b', ...ports }, { Ron: 0.01, Roff: 1e7, Vf: 0.7, Err: 0, Vref: 100, Iref: 10, Rth_jc: 10, Cth_j: 0.002, Tj0: 25, ...dp }),
+    C('R', 'resistor', { p: 'b', n: '0' }, { R: 10 }), C('Amb', 'ambient', { p: 'tj' }, { T: 25 }), C('VM', 'voltmeter', { p: 'b', n: '0', v: 'v' }), C('P', 'probe', { u: 'v' }, { name: 'v' }), C('G0', 'ground', { p: '0' })],
+  { tStop: 0.5, dt: 1e-4, decimation: 10, thermalDecimation: 10 });
+  const hot = await run(circ({}));
+  const vb = last(hot.signals.v), i = vb / 10, P = 0.7 * i + 0.01 * i * i;
+  assert.ok(Math.abs(vb - (10 - 0.7) * 10 / 10.01) < 0.02, `v(b)=${vb}`);
+  assert.ok(Math.abs(last(hot.signals['D.Ploss']) - P) / P < 0.02, `Ploss ${last(hot.signals['D.Ploss'])} vs ${P}`);
+  assert.ok(Math.abs(last(hot.signals['D.Tj']) - (25 + 10 * P)) < 0.3, `Tj ${last(hot.signals['D.Tj'])} vs ${25 + 10 * P}`);
+  const cold = await run(circ({}, {}));   // no pin j: no thermal network, the same electrical result
+  assert.ok(Math.abs(last(cold.signals.v) - vb) < 1e-6);
+  // Vf 0.7 V at 25 °C and 0.5 V at 125 °C: hotter junction, lower drop
+  const two = await run(circ({ T1: 25, T2: '125', Vf_2: 0.5, Ron_2: 0.01, Err_2: 0 }));
+  assert.ok(last(two.signals.v) > vb + 0.005, `a queda diminui com a temperatura: ${last(two.signals.v)} vs ${vb}`);
+  assert.ok(last(two.signals['D.Tj']) > 30);
+});

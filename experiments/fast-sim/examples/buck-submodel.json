@@ -848,9 +848,23 @@
             "mirror": false,
             "params": {
               "level": "basic",
+              "thermal": "none",
+              "thermalNet": "",
               "Ron": "10e-3",
               "Roff": "1e7",
               "Vf": "0.7",
+              "Err": "1e-4",
+              "Vref": "400",
+              "Iref": "20",
+              "Rth_jc": "1",
+              "Cth_j": "0",
+              "Tj0": "25",
+              "T1": "25",
+              "T2": "",
+              "Vf_2": "0.6",
+              "Ron_2": "15e-3",
+              "Err_2": "1.5e-4",
+              "bRr": "1",
               "measure": ""
             }
           },

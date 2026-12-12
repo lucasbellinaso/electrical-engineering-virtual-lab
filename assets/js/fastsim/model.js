@@ -65,6 +65,7 @@ export function portSpecs(type, params = {}) {
     case 'demux': return [I('u'), ...seq('y', structural(params, 'n', 2)).map(O)];
     case 'script': return [...seq('u', structural(params, 'nin', 1)).map(I), ...seq('y', structural(params, 'nout', 1)).map(O)];
     case 'port': { const k = params.portKind ?? 'e'; return k === 'in' ? [O('y')] : k === 'out' ? [I('u')] : [{ id: 'p', dir: k }]; }
+    case 'diode': return [{ id: 'a', dir: 'e' }, { id: 'k', dir: 'e' }, { id: 'j', dir: 'th' }];   // j is optional (thermal = pin | label)
     case 'igbt': return [{ id: 'c', dir: 'e' }, { id: 'e', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];   // j is optional (thermal = pin | label; none: ignored)
     case 'mosfet': return [{ id: 'd', dir: 'e' }, { id: 's', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];
     case 'opamp': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, { id: 'o', dir: 'e' }];
@@ -187,7 +188,7 @@ function writtenSignal(c) {
  * Thermal connection of the IGBT / MOSFET written as a name (`thermal = label`, no pin on the symbol): the pin `j` is the thermal net named `thermalNet`
  * (the net of the labels with that name in the editor, or the name itself in a text model). `thermal = none`: no thermal dynamics (pin `j` ignored).
  */
-const THERMAL_TYPES = new Set(['igbt', 'mosfet']);
+const THERMAL_TYPES = new Set(['igbt', 'mosfet', 'diode']);
 function writtenThermal(c) {
   if (!THERMAL_TYPES.has(c.type)) return c;
   if (c.params?.thermal === 'none' && c.ports.j !== undefined) { const { j, ...rest } = c.ports; return { ...c, ports: rest }; }
@@ -384,7 +385,7 @@ export function validateFlat(flat) {
     ids.add(c.id);
     let specs;
     try { specs = portSpecs(c.type, { ...defaultParams(c.type), ...c.params }); } catch (e) { errors.push(`${c.id}: ${e.message}`); continue; }
-    const optional = c.type === 'igbt' || c.type === 'mosfet' ? new Set(['j']) : new Set();
+    const optional = c.type === 'igbt' || c.type === 'mosfet' || c.type === 'diode' ? new Set(['j']) : new Set();
     for (const p of specs) {
       const net = c.ports[p.id];
       if (net === undefined) {
@@ -790,7 +791,17 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
 
   for (const c0 of comps.values()) {
     let c = c0;   // `let`: the semiconductors take their model level (atLevel)
-    const t = c.type, id = c.id;
+    let t = c.type;
+    const id = c.id;
+    // diode with a thermal connection (pin j, level 2): the IGBT machinery with the gate always off. Its antiparallel diode is this diode, from `a` (the IGBT's
+    // emitter) to `k` (the collector): conduction Vf·i + Ron·i², reverse-recovery energy Err and the junction heating come out of the same code.
+    if (t === 'diode' && c.ports.j !== undefined && c.params.level !== 'ideal') {
+      const p = c.params, g0 = newSig(`${id}.off`, 1), two = (k) => (p[`${k}_2`] === undefined ? {} : { [`${k}_2`]: p[`${k}_2`] });
+      c = { ...c, type: 'igbt', _gate: g0, ports: { c: c.ports.k, e: c.ports.a, j: c.ports.j },
+        params: { level: 'basic', Ron: p.Ron, Roff: p.Roff, Vf: p.Vf, Vce0: 0, rce: p.Ron, rf: p.Ron, Eon: 0, Eoff: 0, Err: p.Err, Vref: p.Vref, Iref: p.Iref, bRr: p.bRr,
+          Rth_jc: p.Rth_jc, Cth_j: p.Cth_j, Tj0: p.Tj0, T1: p.T1, T2: p.T2, ...two('Vf'), Ron_2: p.Ron_2, rf_2: p.Ron_2, Err_2: p.Err_2, Vce0_2: 0, rce_2: p.Ron_2, Eon_2: 0, Eoff_2: 0 } };
+      t = 'igbt';
+    }
     switch (t) {
       case 'resistor': E.elements.push({ id, kind: 'R', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'R') }); break;
       case 'inductor': {   // `rser` = series resistance (DCR, a single value, no temperature dependence): a resistor between p and the coil's first terminal
@@ -855,7 +866,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         }
         const thActive = c.ports.j !== undefined && (th.alphaR !== 0 || th.kVce0 !== 0 || th.kVf !== 0 || th.alphaE !== 0 || !!th.alphaRf || !!th.alphaEon || !!th.alphaEoff || !!th.alphaErr);
         E.elements.push({ id, kind: 'IGBTD', a: node(c, pc), b: node(c, pe), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf'), tvar: thActive && (th.alphaR !== 0 || th.kVf !== 0) });
-        E.gates = E.gates || {}; E.gates[id] = needSig(c, 'g');
+        E.gates = E.gates || {}; E.gates[id] = c._gate ?? needSig(c, 'g');
         // MOSFET: mesma rede (canal Ron nos dois sentidos + diodo do corpo Vf/Ron); perda de condução i²·Ron (Vce0 = 0, rce = Ron)
         const q = { id, c, p: { Vce0: mos ? 0 : num(c, 'Vce0'), rce: mos ? num(c, 'Ron') : num(c, 'rce'), Vf: num(c, 'Vf'), rf: num(c, 'rf'), Eon: num(c, 'Eon'), Eoff: num(c, 'Eoff'), Err: num(c, 'Err'), Vref: num(c, 'Vref'), Iref: num(c, 'Iref'), bOn: opt1(c, 'bOn'), bOff: opt1(c, 'bOff'), bRr: opt1(c, 'bRr'), ...(mos ? { mos: true } : {}) } };
         if (thActive) q.th = th;
