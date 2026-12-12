@@ -144,13 +144,20 @@ export function layoutLabelSlots(slots, matrix, {fontPx = 11} = {}) {
  * axis-aligned), points:[{x,y,r?}] (pins), rects:[{x,y,w,h}] (other bodies and labels already placed)}. Candidates in
  * `sides` order (default bottom, top, right, left); ties keep the earlier one. Returns {side, box, score}.
  */
-export function chooseLabelPlacement(bbox, size, obstacles = {}, {gap = 4, sides = ['bottom', 'top', 'right', 'left']} = {}) {
+export function chooseLabelPlacement(bbox, size, obstacles = {}, {gap = 4, sides = ['bottom', 'top', 'right', 'left'], center = null, diag = 9} = {}) {
   const cx = bbox.x + bbox.w / 2, cy = bbox.y + bbox.h / 2;
+  // 45° symbols: the diagonal sides ul / ur / ll / lr put the block beside the body's middle (a corner of the block `diag` off the centre `center` on both axes),
+  // not at the corner of the tilted box
+  const px = center?.x ?? cx, py = center?.y ?? cy;
   const boxes = {
     bottom: {x: cx - size.w / 2, y: bbox.y + bbox.h + gap, w: size.w, h: size.h},
     top: {x: cx - size.w / 2, y: bbox.y - gap - size.h, w: size.w, h: size.h},
     right: {x: bbox.x + bbox.w + gap, y: cy - size.h / 2, w: size.w, h: size.h},
-    left: {x: bbox.x - gap - size.w, y: cy - size.h / 2, w: size.w, h: size.h}
+    left: {x: bbox.x - gap - size.w, y: cy - size.h / 2, w: size.w, h: size.h},
+    ul: {x: px - diag - size.w, y: py - diag - size.h, w: size.w, h: size.h},
+    ur: {x: px + diag, y: py - diag - size.h, w: size.w, h: size.h},
+    ll: {x: px - diag - size.w, y: py + diag, w: size.w, h: size.h},
+    lr: {x: px + diag, y: py + diag, w: size.w, h: size.h}
   };
   let best = null;
   for (const side of sides) {

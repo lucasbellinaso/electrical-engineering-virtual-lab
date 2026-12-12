@@ -24,7 +24,10 @@ export const ROTATIONS = Object.freeze([0, 90, 180, 270]);
  */
 export const TILTABLE = Object.freeze(new Set(['resistor', 'capacitor', 'inductor', 'diode']));
 const TILT_GRID = 10;
-const snapSym = (v) => Math.sign(v) * Math.round(Math.abs(v) / TILT_GRID + 1e-9) * TILT_GRID;   // nearest multiple of 10, symmetric about the pivot (halves go outward)
+// nearest multiple of 10, symmetric about the pivot, but never more than TILT_SLACK short of the exact tilted pin: a pin that lands INSIDE the symbol's own lead would
+// leave the lead sticking out past the connection node (it looks unconnected), so those pins go one grid step outward and the lead is stretched instead
+const TILT_SLACK = 1.5;
+const snapSym = (v) => { const a = Math.abs(v); let r = Math.round(a / TILT_GRID + 1e-9) * TILT_GRID; if (r < a - TILT_SLACK) r += TILT_GRID; return Math.sign(v) * r; };
 /** World position of a local offset of a TILTED component (mirror, rotation, then +45° about the pivot, snapped to the grid, symmetric about the pivot). */
 export function tiltedPoint(descriptor, component, offset) {
   const pv = pivotOf(descriptor), rel = {x: offset.x - pv.x, y: offset.y - pv.y};

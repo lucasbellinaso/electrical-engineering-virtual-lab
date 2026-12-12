@@ -111,7 +111,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   let gesture = null, menu = null, spaceHeld = false, hoverPort = null, hoverComp = null, hoverTarget = null, lastWorld = null, destroyed = false;
   let noteEdit = null, lastNoteSize = 16;
   let insertConfirm = false;   // touch (phone) insertion: the ghost waits, highlighted, until it is confirmed (rotate / nudge meanwhile)
-  let ghostRot = 0, ghostMirror = false, wiring = null, lastFinish = null, menuSeg = null, menuClient = {x: 0, y: 0}, lastClientPos = {x: 0, y: 0};
+  let ghostRot = 0, ghostMirror = false, ghostTilt = false, wiring = null, lastFinish = null, menuSeg = null, menuClient = {x: 0, y: 0}, lastClientPos = {x: 0, y: 0};
   let lastPointerType = 'mouse', renameFollow = null;   // renameFollow: the inspector is renaming {from,to}: the selection follows
   const artworkDefaults = new Map();
   const pointers = new Map();
@@ -251,11 +251,13 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       const {lines, size, lineHeight} = layoutLabelLines(items, bbox, {grid});
       if (!lines.length) continue;
       const others = modelComponents.filter((o) => o.id !== c.id).map(({bbox}) => bbox);
-      const sides = disp.pos !== 'auto' ? [disp.pos] : bbox.h > bbox.w ? ['right', 'left', 'bottom', 'top'] : ['bottom', 'top', 'right', 'left'];
-      const pick = chooseLabelPlacement(bbox, size, {...obstacles, rects: [...others, ...obstacles.rects]}, {sides});
+      // a 45° component: its text goes on the two diagonal sides of the body (upper-right / lower-left for a "\" body, upper-left / lower-right for a "/" body)
+      const slanted = c.tilt === true && TILTABLE.has(d.type), pp = slanted ? doc.ports(c.id).map((q) => q.position) : [], backslash = pp.length >= 2 && (pp[1].x - pp[0].x) * (pp[1].y - pp[0].y) > 0;   // the pins tell the slope
+      const sides = disp.pos !== 'auto' ? [disp.pos] : slanted ? (backslash ? ['ur', 'll', 'lr', 'ul'] : ['ul', 'lr', 'ur', 'll']) : bbox.h > bbox.w ? ['right', 'left', 'bottom', 'top'] : ['bottom', 'top', 'right', 'left'];
+      const pick = chooseLabelPlacement(bbox, size, {...obstacles, rects: [...others, ...obstacles.rects]}, {sides, ...(slanted ? {center: transformPoint(pivotOf(d), c.rotation, c.mirror, c.position)} : {})});
       obstacles.rects.push({...pick.box, label: true});
       // right: left-aligned block, left: right-aligned block, top/bottom: centred lines
-      const anchor = pick.side === 'right' ? 'start' : pick.side === 'left' ? 'end' : 'middle';
+      const anchor = pick.side === 'right' || pick.side === 'ur' || pick.side === 'lr' ? 'start' : pick.side === 'left' || pick.side === 'ul' || pick.side === 'll' ? 'end' : 'middle';
       const x = anchor === 'start' ? pick.box.x : anchor === 'end' ? pick.box.x + pick.box.w : pick.box.x + pick.box.w / 2;
       lines.forEach((line, i) => {
         if (disp.text && line.includes('$')) {   // free text with LaTeX between dollar signs: drawn like the canvas notes (vector formulas), re-rendered when they finish loading
@@ -464,7 +466,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         const pos = ghostPos(w);
         const kids = [out.node];
         if (insertConfirm) kids.unshift(S('rect', {class: 'eev-ghost-box', x: out.bbox.x - 6, y: out.bbox.y - 6, width: out.bbox.w + 12, height: out.bbox.h + 12, rx: 6}));
-        gOverlay.append(S('g', {class: 'eev-ghost' + (insertConfirm ? ' eev-ghost-hot' : ''), 'data-rotation': ghostRot, 'data-mirror': ghostMirror, transform: `matrix(${placementMatrix(ghostRot, ghostMirror, pos).join(' ')})`}, ...kids));
+        gOverlay.append(S('g', {class: 'eev-ghost' + (insertConfirm ? ' eev-ghost-hot' : ''), 'data-rotation': ghostRot, 'data-mirror': ghostMirror, ...(ghostTilt ? {'data-tilt': 'true'} : {}), transform: `matrix(${(ghostTilt ? tiltedMatrix(placementMatrix(ghostRot, ghostMirror, pos), transformPoint(pivotOf(registry.getType(insertType)), ghostRot, ghostMirror, pos)).m : placementMatrix(ghostRot, ghostMirror, pos)).join(' ')})`}, ...kids));
       } catch { /* renderer refused the ghost: no preview */ }
     }
   }
@@ -472,7 +474,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const d = registry.getType(insertType), params = {};
     for (const [n, s] of Object.entries(d.params)) params[n] = s.default;
     Object.assign(params, insertParams?.(insertType) ?? {});
-    return {id: '__ghost', type: insertType, domainId: d.domainId, position: pos, rotation: ghostRot, mirror: ghostMirror, params};
+    return {id: '__ghost', type: insertType, domainId: d.domainId, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(ghostTilt ? {tilt: true} : {}), params};
   }
 
   // Drawings use the same component commands as the other editable Canvas objects.
@@ -579,9 +581,10 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   // rotating / flipping it never makes it jump: position = positionForPivot(pivot at the cursor, rotation, mirror).
   function ghostPos(w) { return positionForPivot(registry.getType(insertType), snapPoint(w, grid), ghostRot, ghostMirror); }
   function ghostOp(op) {
-    const r = placementAfter(registry.getType(insertType), {position: {x: 0, y: 0}, rotation: ghostRot, mirror: ghostMirror}, op);
-    ghostRot = r.rotation; ghostMirror = r.mirror; renderOverlay();
+    const r = placementAfter(registry.getType(insertType), {position: {x: 0, y: 0}, rotation: ghostRot, mirror: ghostMirror, tilt: ghostTilt}, op);
+    ghostRot = r.rotation; ghostMirror = r.mirror; ghostTilt = r.tilt === true; renderOverlay();
   }
+  function rotateGhost45() { if (!insertType || !TILTABLE.has(insertType)) return; ghostOp('rotate45'); say(t('status.ghostRotated', {deg: (ghostRot + (ghostTilt ? 45 : 0)) % 360})); }
   function rotateGhost() { ghostOp({rotate: 90}); say(t('status.ghostRotated', {deg: ghostRot})); }
   function mirrorGhost() { ghostOp('mirror'); }
   function flipGhost() { ghostOp('flipV'); }
@@ -610,7 +613,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       case 'redo': return stack.canRedo;
       case 'rotate': case 'mirror': case 'flip-vertical':
         return tool === 'insert' || selectedComponents().length > 0;
-      case 'rotate-45': return tool === 'insert' ? false : tiltableIds().length > 0;
+      case 'rotate-45': return tool === 'insert' ? !!insertType && TILTABLE.has(insertType) : tiltableIds().length > 0;
       case 'delete': return selection.size > 0;
       case 'fit': case 'zoom-in': case 'zoom-out': return true;
       default: return false;
@@ -745,7 +748,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const params = label ? {[d.netLabel.param]: nextLabelName(d)} : insertParams?.(insertType);
     // A pin dropped on a wire joins it (the wire is split at the pin): one undo entry for the insertion and the join.
     const cid = attempt(() => stack.transaction(t('undo.insert'), (s) => {
-      const id = s.addComponent({type: insertType, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(params ? {params} : {})});
+      const id = s.addComponent({type: insertType, position: pos, rotation: ghostRot, mirror: ghostMirror, ...(ghostTilt ? {tilt: true} : {}), ...(params ? {params} : {})});
       s.joinPortsToWires([id]);
       return id;
     }));
@@ -753,7 +756,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     say(t('status.inserted', {id: cid}));
     if (label) lastLabelName = params[d.netLabel.param];
     const sticky = insertKeep || keepNow;
-    if (!sticky) { tool = 'select'; insertType = null; ghostRot = 0; ghostMirror = false; svg.dispatchEvent(new CustomEvent('eev-tool', {detail: tool})); }
+    if (!sticky) { tool = 'select'; insertType = null; ghostRot = 0; ghostMirror = false; ghostTilt = false; svg.dispatchEvent(new CustomEvent('eev-tool', {detail: tool})); }
     setSelectionKeys([keyC(cid)], {silent: true}); render();
     // Sticky insertion never steals focus: the placed label is selected in the inspector so its name can be edited later.
     // A one-shot label opens the inspector with the Name field focused (a label is useless until named).
@@ -783,7 +786,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     closeMenu();
     switch (idv) {
       case 'rotate': doRotate(); break;
-      case 'rotate-45': doRotate45(); break;
+      case 'rotate-45': if (tool === 'insert') rotateGhost45(); else doRotate45(); break;
       case 'mirror': doMirror(); break;
       case 'flip-vertical': doFlipVertical(); break;
       case 'delete': case 'delete-wire': doDelete(); break;
@@ -971,7 +974,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     hoverPort = null; hoverComp = null; svg.dataset.hover = ''; svg.classList.remove('eev-over-port');
     tool = next; insertType = next === 'insert' ? type : null; insertKeep = keep;
     insertConfirm = next === 'insert' && confirm;
-    ghostRot = 0; ghostMirror = false;
+    ghostRot = 0; ghostMirror = false; ghostTilt = false;
     // Confirmed insertion starts with the ghost high and centred in the view, where the finger does not hide it.
     if (insertConfirm) lastWorld = snapPoint({x: vb.x + vb.w / 2, y: vb.y + vb.h * 0.3}, grid);
     if (next === 'insert') say(t('status.insertHint', {type: registry.getType(type).label}));
@@ -1386,7 +1389,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       case 'select-all': setSelectionKeys([...doc.state.components.map((c) => keyC(c.id)), ...doc.state.wires.map((w) => keyW(w.id))]); break;
       case 'delete': if (wiring) wiringBackspace(); else doDelete(); break;
       case 'rotate': if (tool === 'insert') rotateGhost(); else doRotate(); break;
-      case 'rotate-45': if (tool !== 'insert') doRotate45(); break;
+      case 'rotate-45': if (tool === 'insert') rotateGhost45(); else doRotate45(); break;
       case 'mirror': if (tool === 'insert') mirrorGhost(); else doMirror(); break;
       case 'flip-vertical': if (tool === 'insert') flipGhost(); else doFlipVertical(); break;
       case 'wire-finish': if (wiring) finishWiring(wiring.target ?? freeSpec(wiring.cursor)); break;
@@ -1439,6 +1442,13 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   on(svg, 'pointerdown', onPointerDown); on(svg, 'pointermove', onPointerMove); on(svg, 'pointerup', onPointerUp);
   on(svg, 'pointercancel', onPointerCancel); on(svg, 'wheel', onWheel, {passive: false}); on(svg, 'contextmenu', onContextMenu);
   on(svg, 'dblclick', onDblClick); on(svg, 'keydown', onKeyDown); on(svg, 'keyup', onKeyUp); on(svg, 'paste', onPaste);
+  // The copy / cut / paste / duplicate / undo / select-all shortcuts also work when the focus is on the page itself or on a button (after an inspector or a note editor
+  // closes, the canvas may not hold the focus): never inside a text field or the canvas (which has its own handler above)
+  const pageFocus = (e) => { const t = e.target; return !e.defaultPrevented && t instanceof Element && !svg.contains(t) && !t.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])') && (t === document.body || t === document.documentElement || !!t.closest('button')); };
+  on(document, 'keydown', (e) => { if (!(e.ctrlKey || e.metaKey) || !pageFocus(e)) return; const a = keyToAction(e, {tool});
+    if (a === 'paste') { if (clip?.comps.length) { e.preventDefault(); doPaste(); } return; }   // nothing of ours to paste: the page's paste event may carry an image
+    if (['copy', 'cut', 'duplicate', 'undo', 'redo', 'select-all'].includes(a)) onKeyDown(e); });
+  on(document, 'paste', (e) => { if (pageFocus(e)) onPaste(e); });
   on(svg, 'pointerleave', () => { if (!gesture && (hoverPort || hoverComp || hoverTarget)) { hoverPort = null; hoverComp = null; hoverTarget = null; render(); } });
   on(svg, 'blur', () => { spaceHeld = false; svg.classList.remove('eev-space'); });
   on(svg, 'eev-tool', notifyEditing);
@@ -1508,12 +1518,12 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     confirmInsert() { if (tool === 'insert' && insertConfirm) place(lastWorld ?? {x: vb.x + vb.w / 2, y: vb.y + vb.h * 0.3}); },
     cancelInsert() { if (tool === 'insert') { setTool('select'); say(t('status.cancelled')); } },
     rotate: () => (tool === 'insert' ? rotateGhost() : doRotate()), mirror: () => (tool === 'insert' ? mirrorGhost() : doMirror()),
-    rotate45: () => doRotate45(), flipVertical: () => (tool === 'insert' ? flipGhost() : doFlipVertical()), remove: doDelete,
+    rotate45: () => (tool === 'insert' ? rotateGhost45() : doRotate45()), flipVertical: () => (tool === 'insert' ? flipGhost() : doFlipVertical()), remove: doDelete,
     /** Diagnostics: placement ghost state and whether a wire is being drawn. */
     getGhost: () => {
       if (!insertType) return {type: null, rotation: ghostRot, mirror: ghostMirror};
       const d = registry.getType(insertType), position = ghostPos(lastWorld ?? {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2});
-      return {type: insertType, rotation: ghostRot, mirror: ghostMirror, position, pivot: transformPoint(pivotOf(d), ghostRot, ghostMirror, position)};
+      return {type: insertType, rotation: ghostRot, mirror: ghostMirror, tilt: ghostTilt, position, pivot: transformPoint(pivotOf(d), ghostRot, ghostMirror, position)};
     }, isWiring: () => !!wiring, undo: doUndo, redo: doRedo,
     /** Wire two ports like the wire tool does (route + validate + addWire). Returns true on success. */
     connect, refresh: render,

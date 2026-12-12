@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRegistry, createDocument, TILTABLE, fromJSON, FORMAT} from '../assets/js/editor/document.js';
+import {createRegistry, createDocument, TILTABLE, fromJSON, FORMAT, pivotOf} from '../assets/js/editor/document.js';
 import {createCommandStack} from '../assets/js/editor/commands.js';
 import {analogDomain, buildNetlist} from '../assets/js/editor/domains/analog.js';
 import {parseNetlistText} from '../assets/js/editor/domains/analog-sync.js';
@@ -59,4 +59,22 @@ test('45°: JSON and Spice layout comment round trip (R, L, C and diode)', () =>
   assert.ok(parsed.ok, JSON.stringify(parsed.diagnostics));
   assert.equal(parsed.state.components.filter((c) => c.tilt === true).length, 4);
   assert.equal(buildNetlist(fromJSON({format: FORMAT, ...parsed.state}, registry), {layout: true}).text.match(/ t$/gm)?.length, 4);
+});
+
+test('45°: a pin never lands INSIDE the symbol\'s own lead (the lead would stick out past the connection node): the grid pin is at least as far from the pivot as the exact tilted pin, within 2 px', () => {
+  for (const type of ['resistor', 'capacitor', 'inductor', 'diode']) for (const rotation of [0, 90, 180, 270]) for (const mirror of [false, true]) {
+    const {doc, registry, stack} = setup();
+    const id = stack.addComponent({type, position: {x: 100, y: 100}, rotation, mirror});
+    stack.rotate45([id]);
+    const c = doc.getComponent(id), d = registry.getType(type);
+    assert.equal(c.tilt, true, `${type} ${rotation}`);
+    const ps = doc.ports(id), pv = pivotOf(d), piv = {x: c.position.x, y: c.position.y};
+    const world = (o) => { const r = doc.ports(id).find((q) => q.offset === o); return r; };
+    // pivot in the world: the middle of the two grid pins (symmetric about it)
+    const mid = {x: (ps[0].position.x + ps[1].position.x) / 2, y: (ps[0].position.y + ps[1].position.y) / 2};
+    for (const p of ps) {
+      const exact = Math.hypot(p.offset.x - pv.x, p.offset.y - pv.y), real = Math.hypot(p.position.x - mid.x, p.position.y - mid.y);
+      assert.ok(real >= exact - 2.2, `${type} r${rotation} m${mirror}: ${real} vs ${exact}`);
+    }
+  }
 });

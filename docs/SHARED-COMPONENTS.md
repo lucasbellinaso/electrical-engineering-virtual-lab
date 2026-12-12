@@ -727,3 +727,11 @@ O ganho do FastSim aceita `symbolStyle` = `triangle` (padrão) | `square` e a so
 ### Somador: 4 layouts em ícones (+ 1 só do FastSim)
 
 `symbolStyle` do somador: `circle` (2 entradas: atrás e embaixo), `circle-tb` (2: em cima e embaixo), `circle3` (3: atrás, embaixo e em cima), `box` (4 ou mais, com Σ) e, **somente no FastSim**, `circle-sigma` (1 entrada vetorial, círculo com Σ; equivale a `over=elements`). O layout define o número de entradas: escolher o layout ajusta os sinais e mudar a quantidade/sinais escolhe o layout que cabe. Geometria compartilhada em `block-symbols.js` (`circleStyleFor`). Arquivos antigos: `circle` com 3 entradas vira `circle3`; 4 ou mais, `box`. No FastSim as portas do somador de 2/3 entradas mudaram de lugar: fios de arquivos antigos podem precisar de reroteamento.
+
+### 45°: correções (perninha, posicionamento, textos, atalhos)
+
+- O pino na grade nunca cai **dentro** do terminal do símbolo (folga de 1,5 px): quando cairia, vai um passo de 10 px para fora e o terminal é esticado; assim a perninha não passa do nó de conexão.
+- **Posicionando** R/L/C/diodo: Shift+R (computador) ou o botão 45° da barra de posicionamento (celular; barra principal no FastSim) inclinam o fantasma; o componente é inserido inclinado (`tilt`).
+- **Textos** (nome/valor) de um componente a 45° ficam nas duas diagonais do corpo (`ur`/`ll` para corpo "\\", `ul`/`lr` para corpo "/"), perto do meio do corpo.
+- Copiar/colar/recortar/duplicar/desfazer/selecionar tudo também funcionam com o foco na página (não só no canvas). Um item de desenho/texto que está num grupo seleciona o grupo todo (por projeto).
+- **F5** simula nos dois simuladores e no Scripts; **Ctrl+R** não recarrega a página (só o botão do navegador ou Shift+F5).
