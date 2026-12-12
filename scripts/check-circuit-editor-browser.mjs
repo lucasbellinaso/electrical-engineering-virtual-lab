@@ -1390,6 +1390,7 @@ try {
     await resetExample();
     const pos0 = (await nlText()).match(new RegExp('^\\* @pos ' + RA + ' .*$', 'm'))[0];
     const line = await nlLine(rx(RB));
+    await wait(() => ev(`(()=>{const d=${NL}.editor.view.scrollDOM; return d.scrollHeight - d.clientHeight > 40})()`), 'the text editor has measured its content (it can scroll)');   // CodeMirror measures after layout: on a slow runner scrollTop would still clamp to 0
     await ev(`(()=>{const e=${NL}.editor; e.view.scrollDOM.scrollTop=30; e.select(${line},3)})()`);
     const sc0 = await ev(`${NL}.editor.view.scrollDOM.scrollTop`);
     assert.ok(sc0 > 0, 'editor is scrollable');
