@@ -859,7 +859,8 @@ TypeError/RangeError; os kernels portados não validam resultados intermediário
 `activeKernels()` devolve os kernels ou `null` (use o JavaScript); `kernelsStatus()` diz o motor em uso e o motivo do
 fallback; `useJavaScriptKernels()` volta ao JavaScript. Em `'auto'` nunca lança. Resultado idêntico bit a bit ao
 JavaScript. Hoje: `stateSpace(nx, nu)`, o passo do Fast Sim, e `gaussJordan(A, B, tol)`, usado por `msolve` (e por
-`inv`, `expm`, `logm`) quando n ≥ `MSOLVE_WASM_MIN` (3). Ver [WASM-KERNELS.md](WASM-KERNELS.md).
+`inv`, `expm`, `logm`) quando n ≥ `MSOLVE_WASM_MIN` (3), e `sparseLU()`, usado por `createSparseFactorization`
+(`core/sparse.js`) a partir de `SPARSE_WASM_MIN` (64) incógnitas. Ver [WASM-KERNELS.md](WASM-KERNELS.md).
 
 ### Função de transferência racional: assets/js/core/rational-tf.js
 

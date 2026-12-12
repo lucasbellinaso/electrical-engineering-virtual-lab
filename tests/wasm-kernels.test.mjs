@@ -19,12 +19,22 @@ function fakeModule(abi) {
   const str = (s) => [s.length, ...Buffer.from(s)];
   const sec = (id, body) => [id, body.length, ...body];
   const vec = (items) => [items.length, ...items.flat()];
-  const i32 = 0x7f;
-  const types = vec([[0x60, 0, 1, i32], [0x60, 1, i32, 1, i32], [0x60, 2, i32, i32, 0], [0x60, 7, ...Array(7).fill(i32), 0], [0x60, 6, ...Array(5).fill(i32), 0x7c, 1, i32]]);
-  const exps = vec([[...str('memory'), 2, 0], [...str('kernels_abi'), 0, 0], [...str('kernels_alloc'), 0, 1], [...str('kernels_free'), 0, 2], [...str('ss_matvec'), 0, 3], [...str('gj_solve'), 0, 4]]);
+  const i32 = 0x7f, f64 = 0x7c;
+  // [nome, parâmetros, resultado (ou null), corpo]
+  const fns = [
+    ['kernels_abi', [], i32, [0x41, abi]],
+    ['kernels_alloc', [i32], i32, [0x41, 0]],
+    ['kernels_free', [i32, i32], null, []],
+    ['ss_matvec', Array(7).fill(i32), null, []],
+    ['gj_solve', [...Array(5).fill(i32), f64], i32, [0x41, 0]],
+    ['sp_refactor', [...Array(16).fill(i32), f64], i32, [0x41, 0]],
+    ['sp_solve', Array(11).fill(i32), i32, [0x41, 0]],
+  ];
+  const types = vec(fns.map(([, ps, r]) => [0x60, ps.length, ...ps, ...(r === null ? [0] : [1, r])]));
+  const exps = vec([[...str('memory'), 2, 0], ...fns.map(([name], i) => [...str(name), 0, i])]);
   const body = (code) => [code.length + 2, 0, ...code, 0x0b];
-  const code = vec([body([0x41, abi]), body([0x41, 0]), body([]), body([]), body([0x41, 0])]);
-  return new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, ...sec(1, types), ...sec(3, vec([[0], [1], [2], [3], [4]])), ...sec(5, [1, 0, 1]), ...sec(7, exps), ...sec(10, code)]);
+  const code = vec(fns.map(([, , , c]) => body(c)));
+  return new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, ...sec(1, types), ...sec(3, vec(fns.map((_, i) => [i]))), ...sec(5, [1, 0, 1]), ...sec(7, exps), ...sec(10, code)]);
 }
 
 test('carregador: o módulo versionado ativa o WebAssembly com a interface esperada', async () => {
@@ -173,4 +183,43 @@ test('paridade: msolve singular lança o mesmo erro nos dois motores (com e sem 
   near[5] = near[1].map((v) => v + 1e-9);
   const B = near.map(() => [1]);
   for (const opts of [undefined, { relTol: 1e-3 }, { absTol: 1e-12 }]) assertSameOutcome(await bothEngines(() => msolve(near, B, opts)), `quase singular ${JSON.stringify(opts)}`);
+});
+
+test('paridade: LU esparsa (refatoração com os mesmos pivôs e solução) idêntica entre JavaScript e WebAssembly', async () => {
+  const { createSparseFactorization, SPARSE_WASM_MIN } = await import('../assets/js/core/sparse.js');
+  const rnd = lcg(4242);
+  const m = 9, n = m * m;   // malha 9×9: n = 81 ≥ SPARSE_WASM_MIN, usa o espelho WebAssembly
+  assert.ok(n >= SPARSE_WASM_MIN);
+  const cols = Array.from({ length: n }, () => []);
+  for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) {
+    const k = i * m + j;
+    cols[k].push(k);
+    if (i > 0) cols[k].push(k - m); if (i < m - 1) cols[k].push(k + m); if (j > 0) cols[k].push(k - 1); if (j < m - 1) cols[k].push(k + 1);
+    if ((k * 7) % 13 === 0 && k + 17 < n) cols[k].push(k + 17);   // assimetria
+  }
+  const colPtr = [0], rowIndex = [];
+  for (const c of cols) { c.sort((a, b) => a - b); rowIndex.push(...c); colPtr.push(rowIndex.length); }
+  const nnz = rowIndex.length;
+  const valuesFor = (scale, diag) => { const v = new Float64Array(nnz); for (let j = 0; j < n; j++) for (let p = colPtr[j]; p < colPtr[j + 1]; p++) v[p] = rowIndex[p] === j ? diag + rnd() : scale * rnd(); return v; };
+  // Sequência: diagonal dominante (reuso de pivôs), repetição exata, diagonal fraca (troca de pivôs), zero estrutural, singular.
+  const seqs = [valuesFor(1, 8), valuesFor(1, 8), null, valuesFor(1, 8), valuesFor(3, 0.01), valuesFor(1, 8)];
+  seqs[2] = seqs[1].slice();
+  const sing = valuesFor(1, 8); for (let p = colPtr[5]; p < colPtr[6]; p++) sing[p] = 0;
+  const b = Float64Array.from({ length: n }, rnd);
+  const run = () => {
+    const out = [], f = createSparseFactorization({ format: 'csc', rows: n, cols: n, colPtr, rowIndex, values: seqs[0] });
+    for (const v of [...seqs, sing, seqs[0]]) {
+      try { f.refactor(v); out.push(...f.solve(b)); } catch (e) { out.push(`${e.name}:${e.code ?? ''}:${e.message}`); }
+      out.push(JSON.stringify(f.statistics));
+    }
+    return out;
+  };
+  useJavaScriptKernels();
+  const js = run();
+  await initKernels({ mode: 'wasm', bytes });
+  const wasm = run();
+  useJavaScriptKernels();
+  assert.equal(wasm.length, js.length);
+  for (let i = 0; i < js.length; i++) assert.ok(Object.is(js[i], wasm[i]), `posição ${i}: ${js[i]} × ${wasm[i]}`);
+  assert.ok(js.some((v) => typeof v === 'string' && v.includes('SINGULAR_MATRIX')) || js.some((v) => typeof v === 'string' && /singular|pivot/i.test(v)));
 });
