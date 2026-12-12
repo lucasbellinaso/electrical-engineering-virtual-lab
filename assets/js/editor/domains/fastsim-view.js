@@ -8,7 +8,7 @@ import {addLabel, rm, nameTex, exprTex, polyTex} from './fastsim-tex.js?v=1.1.18
 import {uprightTransform} from '../upright-text.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
 import {transformVector} from '../document.js?v=1.1.183';
-import {getSpec} from './fastsim.js?v=1.1.183';
+import {getSpec, sumLayout} from './fastsim.js?v=1.1.183';
 import {getSubSpec} from '../../fastsim/submodel.js';
 import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.183';
 import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
@@ -246,9 +246,24 @@ function blockBody(ctx, spec, component) {
   if (sym === 'gain') {
     path(ctx.p.symbolStyle === 'square' ? `M0 20H14M66 20H80M14 4H66V${H - 4}H14Z` : `M0 20H14M66 20H80M14 4V${H - 4}L66 ${H / 2}Z`); text(short(ctx.p.K, 6), 32, 'mid', 12, {tex: exprTex(short(ctx.p.K, 10))}); return;
   }
+  if (sym === 'sum' && sumLayout(ctx.p) !== 'box') {
+    // circle layouts (80 x 60): inputs from the left (0, 30), from below (40, 60) and from above (40, 0), open arrow into the circle, the sign outside it beside the pin;
+    // circle-sigma (Fast Sim only, one vector input) has the Σ inside and writes the sign only when it is −
+    const lay = sumLayout(ctx.p), cx = W / 2, cy = H / 2, r = 20, sg = (i) => (ctx.p.signs?.[i] === '-' ? '−' : '+');
+    add('circle', {cx, cy, r, fill: 'none'});
+    const side = {circle: ['l', 'b'], 'circle-tb': ['t', 'b'], circle3: ['l', 'b', 't'], 'circle-sigma': ['l']}[lay];
+    side.forEach((s, i) => {
+      const lead = {l: [`M0 ${cy}H${cx - r - 6}`, openArrow(cx - r, cy), [8, cy - 8]], b: [`M${cx} ${H}V${cy + r + 6}`, openArrow(cx, cy + r, 0, -1), [cx + 9, H - 6]], t: [`M${cx} 0V${cy - r - 6}`, openArrow(cx, cy - r, 0, 1), [cx + 9, 6]]}[s];
+      path(lead[0] + lead[1]);
+      if (lay !== 'circle-sigma' || ctx.p.signs?.[i] === '-') text(sg(i), lead[2][0], lead[2][1], 11, {tex: sg(i) === '−' ? '-' : '+'});
+    });
+    path(`M${cx + r} ${cy}H${W}`);
+    if (lay === 'circle-sigma') text('Σ', cx, cy, 15, {tex: '\\Sigma'});
+    return;
+  }
   if (sym === 'sum' || sym === 'product' || sym === 'divide') {
     // circle up to 4 inputs; taller blocks (5..16 inputs) use a rounded rectangle, so the body stays inside the block's width
-    const boxed = H > 100 || (sym === 'sum' && ctx.p.symbolStyle === 'box'), r = boxed ? 0 : H / 2 - 10, cx = W / 2, cy = H / 2, edge = (y) => boxed ? 10 : +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
+    const boxed = H > 100 || (sym === 'sum' && sumLayout(ctx.p) === 'box'), r = boxed ? 0 : H / 2 - 10, cx = W / 2, cy = H / 2, edge = (y) => boxed ? 10 : +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
     if (boxed) add('rect', {x: 10, y: 5, width: W - 20, height: H - 10, rx: 8, fill: 'none'}); else add('circle', {cx, cy, r, fill: 'none'});
     for (const [i, q] of ins.entries()) {
       const e = edge(q.offset.y); path(`M0 ${q.offset.y}H${e}${openArrow(e, q.offset.y)}`);   // open arrow into the body (same head as the other blocks)

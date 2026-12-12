@@ -8,6 +8,7 @@
 // sign), product and mux/demux (`n`), script (`nin`, `nout`). The old editor types of each count (sum3, sum4, mux3..6, demux3..6, script1/3/4/6)
 // survive only as package aliases (FASTSIM_ALIASES) that fromJSON migrates to the base type with the matching params, so old files still open.
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
+import {circleStyleFor} from '../block-symbols.js?v=1.1.183';
 import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1.183';
 import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourceSymbol, validateControlledParams, controlledStyle} from '../controlled-source-symbols.js?v=1.1.183';
 import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams, AMMETER_STYLES, AMMETER_PARAM_STYLES, ammeterSymbol, ammeterTraits, validateAmmeterParams} from '../meter-symbols.js?v=1.1.183';
@@ -265,7 +266,28 @@ block('carrier', [], ['y'], {prefix: 'CAR', cat: 'sources', params: {f: num('10e
 // Same graphic variants as the EEVL Spice blocks (block-symbols.js BLOCK_SYMBOL_STYLES): gain triangle | square, sum circle | box. Last in `params` (the first one is the positional value of the text model).
 const blockStyle = (opts) => ({symbolStyle: {type: 'enum', options: opts, default: opts[0], since: true}});
 block('gain', ['u'], ['y'], {prefix: 'G', cat: 'math', params: {K: txt('1'), ...blockStyle(['triangle', 'square'])}, val: ['K', '']});
-dynBlock('sum', (p) => ({ins: seqIds('u', signsCount(p)), outs: ['y']}), {prefix: 'SUM', cat: 'math', centre: true, params: {signs: txt('+-'), over: {type: 'enum', options: ['ports', 'elements'], default: 'ports', since: true}, ...blockStyle(['circle', 'box'])}, val: ['signs', '']});
+// Sum: five layouts (icons, `symbolStyle`): circle (2 inputs: left + below), circle-tb (2: above + below), circle3 (3: left, below, above), box (box with Σ,
+// 4 or more inputs) and circle-sigma (Fast Sim only: ONE input with a vector, circle with Σ inside, y = the sum of its elements; same as over = elements).
+// The layout defines the number of signs (inputs); choosing one or changing the signs keeps them linked (derive).
+export const SUM_STYLES = Object.freeze(['circle', 'circle-tb', 'circle3', 'box', 'circle-sigma']);
+/** Layout actually drawn / wired for a sum's parameters: over = elements is always the Σ circle; the others follow the number of signs. */
+export function sumLayout(p) {
+  if (p.over === 'elements') return 'circle-sigma';
+  const n = signsCount(p);
+  if (p.symbolStyle === 'box' || n > 3) return 'box';
+  return circleStyleFor(p.symbolStyle, n);
+}
+function sumPorts(p) {
+  const n = signsCount(p), lay = sumLayout(p), ins = seqIds('u', n);
+  if (lay === 'box') return blockPorts(ins, ['y'], 80, true);
+  const at = {circle: [[0, 30], [40, 60]], 'circle-tb': [[40, 0], [40, 60]], circle3: [[0, 30], [40, 60], [40, 0]], 'circle-sigma': [[0, 30]]}[lay];
+  return {W: 80, H: 60, ports: [...ins.map((id, i) => port('in', id, ...at[i])), port('out', 'y', 80, 30)]};
+}
+const SUM_PARAMS = {signs: txt('+-'), over: {type: 'enum', options: ['ports', 'elements'], default: 'ports', since: true}, ...blockStyle(SUM_STYLES)};
+{
+  const first = sumPorts(Object.fromEntries(Object.entries(SUM_PARAMS).map(([k, s]) => [k, s.default])));
+  def('sum', {prefix: 'SUM', cat: 'math', centre: true, layout: sumPorts, W: first.W, H: first.H, ports: first.ports, params: SUM_PARAMS, val: ['signs', '']});
+}
 dynBlock('product', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'PR', cat: 'math', centre: true, params: {n: count(2, 2, MAXN)}});
 block('saturation', ['u'], ['y'], {prefix: 'SAT', cat: 'math', params: {lower: txt('-1'), upper: txt('1')}});
 block('dynamic_saturation', ['u', 'up', 'lo'], ['y'], {prefix: 'DSAT', cat: 'math'});
@@ -430,7 +452,28 @@ export function getSpec(type, params) {
 }
 
 // A sum's `signs` must be one + or - per input (1..16): the number of inputs is its length.
-const derive = (type) => type === 'sum' ? (params) => { try { const n = signsCount(params); if (params.over === 'elements' && n !== 1) throw new Error('over=elements: a single sign'); return {}; } catch (e) { return {error: e.message}; } } : undefined;
+// The layout (symbolStyle) defines the number of signs: choosing a layout sets them, changing the signs or `over` picks the layout that fits.
+const padSigns = (s, n) => (String(s ?? '').replace(/[^+-]/g, '') + '+'.repeat(n)).slice(0, n);
+const sumDerive = (params, changed) => {
+  try {
+    if (changed === 'symbolStyle') {
+      const st = params.symbolStyle, n = st === 'circle-sigma' ? 1 : st === 'circle' || st === 'circle-tb' ? 2 : st === 'circle3' ? 3 : Math.max(String(params.signs ?? '').length, 4);
+      return {set: {signs: padSigns(params.signs, n), over: st === 'circle-sigma' ? 'elements' : 'ports'}};
+    }
+    if (changed === 'over') {
+      return params.over === 'elements' ? {set: {signs: padSigns(params.signs, 1), symbolStyle: 'circle-sigma'}}
+        : {set: {...(params.symbolStyle === 'circle-sigma' ? {symbolStyle: 'circle', signs: padSigns(params.signs, 2)} : {})}};
+    }
+    if (changed === 'signs' && params.over !== 'elements') {
+      const n = signsCount(params);
+      return {set: {symbolStyle: params.symbolStyle === 'box' ? 'box' : circleStyleFor(params.symbolStyle === 'circle-sigma' ? 'circle' : params.symbolStyle, n)}};
+    }
+    const n = signsCount(params);
+    if (params.over === 'elements' && n !== 1) throw new Error('over=elements: a single sign');
+    return {};
+  } catch (e) { return {error: e.message}; }
+};
+const derive = (type) => type === 'sum' ? sumDerive : undefined;
 
 function descriptor(type, s) {
   return {prefix: s.prefix, label: type, ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),

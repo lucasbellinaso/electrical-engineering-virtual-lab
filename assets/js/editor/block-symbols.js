@@ -30,23 +30,39 @@ export const blockReferencePin = (n) => ({x: BLOCK_WIDTH / 2, y: blockHeight(n) 
  * same ports (ids), same expression. gain: triangle | square (body 10..50 x -20..20, pins unchanged). sum: box (Σ) | circle
  * (summing junction without Σ: in1 from the left, in2 from below, in3 from above, at most SUM_CIRCLE_MAX_INPUTS inputs).
  */
-export const BLOCK_SYMBOL_STYLES = Object.freeze({gain: Object.freeze(['triangle', 'square']), sum: Object.freeze(['box', 'circle'])});
+export const BLOCK_SYMBOL_STYLES = Object.freeze({gain: Object.freeze(['triangle', 'square']), sum: Object.freeze(['box', 'circle', 'circle-tb', 'circle3'])});
 export const SUM_CIRCLE_MAX_INPUTS = 3;
 const CIRCLE_R = 12;
-const CIRCLE_PINS = [{x: 0, y: 0, side: 'l'}, {x: 30, y: 30, side: 'b'}, {x: 30, y: -30, side: 't'}];
 /**
- * Style actually drawn for `shape` with `n` inputs: an unknown or missing style is the default one; a circular sum with more
- * than SUM_CIRCLE_MAX_INPUTS inputs (refused by the editor, possible only in a hand-edited file) is drawn as the box.
+ * Four layouts of the summing block (icons of the Inspector): `circle` (2 inputs: left and below), `circle-tb` (2 inputs: above and
+ * below), `circle3` (3 inputs: left, below, above) and `box` (box with Σ, 4 or more inputs; also any count in older files). The layout
+ * defines the count, so a style and a count that do not match are normalized (circleStyleFor).
+ */
+const CIRCLE_PINS = {
+  circle: [{x: 0, y: 0, side: 'l'}, {x: 30, y: 30, side: 'b'}],
+  'circle-tb': [{x: 30, y: -30, side: 't'}, {x: 30, y: 30, side: 'b'}],
+  circle3: [{x: 0, y: 0, side: 'l'}, {x: 30, y: 30, side: 'b'}, {x: 30, y: -30, side: 't'}],
+};
+/** Circle layout that fits `n` inputs: 3 always circle3, 4 or more the box, 2 keeps circle / circle-tb (circle3 becomes circle), 1 is circle. */
+export function circleStyleFor(style, n) {
+  if (n > SUM_CIRCLE_MAX_INPUTS) return 'box';
+  if (n === 3) return 'circle3';
+  return style === 'circle-tb' && n === 2 ? 'circle-tb' : 'circle';
+}
+/**
+ * Style actually drawn for `shape` with `n` inputs: an unknown or missing style is the default one; a circular sum whose count does not
+ * match its layout (older files: `circle` with 3 inputs; hand-edited files) is drawn with the layout of that count, 4 or more as the box.
  */
 export function effectiveBlockStyle(shape, style, n) {
   const list = BLOCK_SYMBOL_STYLES[shape];
   if (!list) return null;
   const st = list.includes(style) ? style : list[0];
-  return st === 'circle' && n > SUM_CIRCLE_MAX_INPUTS ? 'box' : st;
+  return st === 'box' || shape !== 'sum' ? st : circleStyleFor(st, n);
 }
 /** Input pins {x, y, side} (side l | b | t) of a block with `n` inputs drawn with `style`; every pin on the 10 px grid. */
 export function blockInputPins(shape, n, style = null) {
-  if (effectiveBlockStyle(shape, style, n) === 'circle') return CIRCLE_PINS.slice(0, n).map((p) => ({...p}));
+  const st = effectiveBlockStyle(shape, style, n);
+  if (st in CIRCLE_PINS) return CIRCLE_PINS[st].slice(0, n).map((p) => ({...p}));
   return blockInputOffsets(n).map((y) => ({x: 0, y, side: 'l'}));
 }
 
@@ -77,7 +93,7 @@ export function blockSymbol(shape, {inputs = 1, signs = '', labels = null, glyph
   if (!BLOCK_SHAPES.includes(shape)) throw new RangeError(`Unknown block shape "${shape}"`);
   const n = inputs, ys = blockInputOffsets(n), H = blockHeight(n), top = -H / 2, bottom = H / 2;
   const el = [], st = effectiveBlockStyle(shape, style, n);
-  if (st === 'circle') return sumCircle(n, signs);
+  if (st in CIRCLE_PINS) return sumCircle(n, signs, st);
   const inverted = INVERTED.has(shape), tip = inverted ? 42 : 50;
   let leadEnd = () => 10;
   const rect = () => el.push(path(`M10 ${top}H50V${bottom}H10Z`));
@@ -138,20 +154,20 @@ export function blockSymbol(shape, {inputs = 1, signs = '', labels = null, glyph
  * a lead with an open arrowhead touching the circle (in1 from the left pin (0, 0), in2 from below (30, 30), in3 from above
  * (30, -30)) and its sign (+ or −) beside the arrowhead. No Σ inside; no arrowhead on the output.
  */
-function sumCircle(n, signs) {
+function sumCircle(n, signs, style = 'circle') {
   if (n > SUM_CIRCLE_MAX_INPUTS) throw new RangeError(`The circular sum takes at most ${SUM_CIRCLE_MAX_INPUTS} inputs`);
   const R = CIRCLE_R, el = [{tag: 'circle', attrs: {cx: 30, cy: 0, r: R, fill: 'none'}}];
-  const head = (d) => path(d);
-  // lead + arrowhead (6 px long, 7 px wide) ending on the circle, and the sign position beside the arrowhead
-  const inputs = [
-    {lead: `M0 0H${30 - R - 5}`, head: openArrow(30 - R, 0), sign: [10, -8]},
-    {lead: `M30 30V${R + 5}`, head: openArrow(30, R, 0, -1), sign: [21, 22]},
-    {lead: `M30 -30V${-R - 5}`, head: openArrow(30, -R, 0, 1), sign: [21, -22]},
-  ].slice(0, n);
+  // lead + arrowhead (6 px long, 7 px wide) ending on the circle, and the sign position beside the arrowhead (outside the circle)
+  const by = {
+    l: {lead: `M0 0H${30 - R - 5}`, head: openArrow(30 - R, 0), sign: [10, -8]},
+    b: {lead: `M30 30V${R + 5}`, head: openArrow(30, R, 0, -1), sign: [21, 22]},
+    t: {lead: `M30 -30V${-R - 5}`, head: openArrow(30, -R, 0, 1), sign: [21, -22]},
+  };
+  const inputs = CIRCLE_PINS[style].slice(0, n).map((p) => by[p.side]);
   el.push(path(inputs.map((i) => i.lead).join('') + `M${30 + R} 0H60`));
-  inputs.forEach((i) => el.push(head(i.head)));
+  inputs.forEach((i) => el.push(path(i.head)));
   inputs.forEach((i, k) => el.push(text(signs[k] === '-' ? '−' : '+', i.sign[0], i.sign[1], 12)));
-  const top = n >= 3 ? -30 : -20, bottom = n >= 2 ? 30 : 20;
+  const top = inputs.includes(by.t) ? -30 : -20, bottom = inputs.includes(by.b) ? 30 : 20;
   return {elements: el, bbox: {x: 0, y: top, w: BLOCK_WIDTH, h: bottom - top}};
 }
 
