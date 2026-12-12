@@ -262,8 +262,10 @@ block('step', [], ['y'], {prefix: 'ST', cat: 'sources', params: {t0: num('0', 's
 block('sine', [], ['y'], {prefix: 'SIN', cat: 'sources', params: {amp: txt('1'), f: num('50', 'Hz'), phase: num('0', '°'), offset: txt('0')}});
 block('ramp', [], ['y'], {prefix: 'RMP', cat: 'sources', params: {slope: txt('1'), t0: num('0', 's')}});
 block('carrier', [], ['y'], {prefix: 'CAR', cat: 'sources', params: {f: num('10e3', 'Hz'), min: txt('-1'), max: txt('1'), phase: num('0', '°')}, val: ['f', 'Hz']});
-block('gain', ['u'], ['y'], {prefix: 'G', cat: 'math', params: {K: txt('1')}, val: ['K', '']});
-dynBlock('sum', (p) => ({ins: seqIds('u', signsCount(p)), outs: ['y']}), {prefix: 'SUM', cat: 'math', centre: true, params: {signs: txt('+-'), over: {type: 'enum', options: ['ports', 'elements'], default: 'ports', since: true}}, val: ['signs', '']});
+// Same graphic variants as the EEVL Spice blocks (block-symbols.js BLOCK_SYMBOL_STYLES): gain triangle | square, sum circle | box. Last in `params` (the first one is the positional value of the text model).
+const blockStyle = (opts) => ({symbolStyle: {type: 'enum', options: opts, default: opts[0], since: true}});
+block('gain', ['u'], ['y'], {prefix: 'G', cat: 'math', params: {K: txt('1'), ...blockStyle(['triangle', 'square'])}, val: ['K', '']});
+dynBlock('sum', (p) => ({ins: seqIds('u', signsCount(p)), outs: ['y']}), {prefix: 'SUM', cat: 'math', centre: true, params: {signs: txt('+-'), over: {type: 'enum', options: ['ports', 'elements'], default: 'ports', since: true}, ...blockStyle(['circle', 'box'])}, val: ['signs', '']});
 dynBlock('product', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'PR', cat: 'math', centre: true, params: {n: count(2, 2, MAXN)}});
 block('saturation', ['u'], ['y'], {prefix: 'SAT', cat: 'math', params: {lower: txt('-1'), upper: txt('1')}});
 block('dynamic_saturation', ['u', 'up', 'lo'], ['y'], {prefix: 'DSAT', cat: 'math'});

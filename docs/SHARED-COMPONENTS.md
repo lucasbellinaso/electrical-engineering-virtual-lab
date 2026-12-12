@@ -719,3 +719,7 @@ Todo componente com rótulos (menos notas, desenhos e rótulos de rede) tem, no 
 ## R, L, C: mesmos estilos e rótulos nos dois simuladores
 
 Resistor, capacitor e indutor do FastSim ganharam `symbolStyle` com os mesmos estilos do EEVL Spice (resistor: zigue-zague/retangular; capacitor: placas paralelas/polarizado; indutor: núcleo de ar/magnético), desenhados em `fastsim-view.js` e escolhidos pelos mesmos ícones do inspetor. O parâmetro fica por último em `params` (o primeiro continua sendo o valor posicional do modelo em texto). Os rótulos do painel são os mesmos: "Valor", "Condição inicial" (unidade V ou A no rótulo) etc.; os nomes internos `ic` (Spice) e `v0`/`i0` (FastSim) não mudam, então nenhum arquivo é convertido.
+
+## Ganho e soma: mesmos estilos nos dois simuladores
+
+O ganho do FastSim aceita `symbolStyle` = `triangle` (padrão) | `square` e a soma = `circle` (padrão) | `box` (bloco com Σ), as mesmas variantes de `BLOCK_SYMBOL_STYLES` (`block-symbols.js`, usado pelo EEVL Spice), com os mesmos ícones e nomes no painel. O parâmetro fica por último em `params`. Os identificadores internos (`gain` × `math_gain`, `sum` × `math_sum`) não mudam e nenhum arquivo é convertido; só os rótulos do painel e da paleta são unificados.
