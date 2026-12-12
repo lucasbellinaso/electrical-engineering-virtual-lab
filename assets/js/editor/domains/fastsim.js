@@ -186,7 +186,6 @@ const atBasic = (params) => Object.fromEntries(Object.entries(params).map(([k, s
 def('opamp', {prefix: 'OA', cat: 'power', W: 60, H: 40, ports: [port('e', 'p', 0, 10), port('e', 'n', 0, 30), port('e', 'o', 60, 20)],
   params: {level: {type: 'enum', options: LEVELS, default: 'ideal', since: true},
     ...atBasic({gain: num('1e5', 'V/V'), gbw: num('1e6', 'Hz'), rout: num('50', 'Ω')})}});
-def('diode', {prefix: 'D', cat: 'power', ports: E2('a', 'k'), params: {level: levelParam(), ...atBasic({Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.7', 'V')})}});
 /** Temperature feedback (docs/FAST-SIM.md section 8): all optional, 0 = no dependence; `since`: files saved before take the default. */
 // Replaced at level 2 by the values at two temperatures (T1, T2; below): the old coefficients stay valid in saved files (the engine still reads them) but are never shown
 // (`when` never matches).
@@ -196,9 +195,9 @@ const THERMAL_FB = Object.fromEntries([['alphaR', '0', '1/K'], ['kVce0', '0', 'V
  * values `<name>_2` are those at T2, interpolated (and extrapolated) linearly with the junction temperature. `bOn`, `bOff`, `bRr`: current exponent of each energy.
  * `second`: the values at T2, [name, default, unit].
  */
-const atTwoTemperatures = (second) => atBasic({T1: {...num('25', '°C'), when: ONLY_THERMAL}, T2: {type: 'string', default: '', since: true, when: ONLY_THERMAL},
+const atTwoTemperatures = (second, exponents = ['bOn', 'bOff', 'bRr']) => atBasic({T1: {...num('25', '°C'), when: ONLY_THERMAL}, T2: {type: 'string', default: '', since: true, when: ONLY_THERMAL},
   ...Object.fromEntries(second.map(([k, d, u]) => [k + '_2', {...num(d, u), since: true, when: ONLY_THERMAL}])),
-  bOn: {...num('1', ''), since: true}, bOff: {...num('1', ''), since: true}, bRr: {...num('1', ''), since: true}});
+  ...Object.fromEntries(exponents.map((k) => [k, {...num('1', ''), since: true}]))});
 /**
  * How the junction is connected to the thermal network (docs/FAST-SIM.md section 8), independent of the model level: `pin` (default, as before: the pin j on the
  * symbol), `label` (no pin; the thermal net is written as `thermalNet`, like a label) or `none` (no thermal dynamics).
@@ -207,6 +206,15 @@ const THERMAL = ['pin', 'label', 'none'];
 const thermalLayout = (base) => (p0) => ({W: 60, H: 60, ports: p0?.thermal === 'pin' || p0?.thermal === undefined ? [...base, port('th', 'j', 60, 30)] : base});
 const thermalParams = () => ({thermal: {type: 'enum', options: THERMAL, default: 'pin', since: true}, thermalNet: {type: 'string', default: '', since: true, when: {thermal: ['label']}}});
 const ONLY_THERMAL = {thermal: ['pin', 'label']};
+// Diode: its own thermal connection (default `none`: no pin, no losses, as before). With `pin` / `label` the junction heats with the conduction (Vf·i + Ron·i²)
+// and the reverse-recovery energy Err; the values at two temperatures work as in the transistors (docs/FAST-SIM.md section 8).
+const diodeThermalLayout = (p0) => ({W: 60, H: 40, ports: p0?.thermal === 'pin' ? [...E2('a', 'k'), port('th', 'j', 30, 40)] : E2('a', 'k')});
+def('diode', {prefix: 'D', cat: 'power', W: 60, H: 40, layout: diodeThermalLayout, ports: E2('a', 'k'),
+  params: {level: levelParam(), thermal: {type: 'enum', options: THERMAL, default: 'none', since: true}, thermalNet: {type: 'string', default: '', since: true, when: {thermal: ['label']}},
+    ...atBasic({Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.7', 'V'),
+      Err: {...num('1e-4', 'J'), since: true, when: ONLY_THERMAL}, Vref: {...num('400', 'V'), since: true, when: ONLY_THERMAL}, Iref: {...num('20', 'A'), since: true, when: ONLY_THERMAL},
+      Rth_jc: {...num('1', 'K/W'), since: true, when: ONLY_THERMAL}, Cth_j: {...num('0', 'J/K'), since: true, when: ONLY_THERMAL}, Tj0: {...num('25', '°C'), since: true, when: ONLY_THERMAL}}),
+    ...atTwoTemperatures([['Vf', '0.6', 'V'], ['Ron', '15e-3', 'Ω'], ['Err', '1.5e-4', 'J']], ['bRr'])}});
 def('igbt', {prefix: 'Q', cat: 'power', W: 60, H: 60, layout: thermalLayout([port('e', 'c', 30, 0), port('e', 'e', 30, 60), port('in', 'g', 0, 30)]),
   ports: [port('e', 'c', 30, 0), port('e', 'e', 30, 60), port('in', 'g', 0, 30), port('th', 'j', 60, 30)],
   params: {level: levelParam(), ...thermalParams(), ...atBasic({Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vce0: num('1', 'V'), rce: num('8e-3', 'Ω'), Vf: num('1', 'V'), rf: num('5e-3', 'Ω'),

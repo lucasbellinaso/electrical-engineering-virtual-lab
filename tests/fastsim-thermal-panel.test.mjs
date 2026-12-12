@@ -35,3 +35,12 @@ test('curvas de energia: 3 temperaturas × 3 tensões, E proporcional a v e (i/I
   assert.equal(energyCurves('Eon', get({ ...P, Vref: 'Vbus' })), null);
   assert.equal(energyCurves('Eon', get({ ...P, T2: '25' })), null);
 });
+
+test('diodo: equações só com Vf, Ron e Err; o gráfico é só de Err; sem térmica o painel não mostra equações de comutação extras', () => {
+  const D = { T1: '25', T2: '125', Vf: '0.7', Vf_2: '0.6', Ron: '10m', Ron_2: '15m', Err: '1e-4', Err_2: '1.5e-4', Vref: '400', Iref: '20', bRr: '0.8', level: 'basic', thermal: 'pin' };
+  const eq = levelTwoEquations('diode', get(D)).map((l) => l.text).join('\n');
+  assert.match(eq, /Vf\(T\) = 0\.7 \+ \(0\.6 − 0\.7\)/); assert.match(eq, /Ron\(T\) = 0\.01 \+ \(0\.015 − 0\.01\)/); assert.match(eq, /Err\(T\) = 0\.0001/);
+  assert.doesNotMatch(eq, /Eon|Eoff|Vce0|rf\(T\)/); assert.match(eq, /b = 0\.8 \(Err\)/);
+  const d = energyCurves('Err', get(D));
+  assert.equal(d.b, 0.8); assert.ok(Math.abs(d.curves.find((c) => c.T === 25 && c.vFrac === 1).points[20][1] - 0.1 * 1) < 1e-9);   // 0.1 mJ at Iref (point 20 of 41 = Iref)
+});
