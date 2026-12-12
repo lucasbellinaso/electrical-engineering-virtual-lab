@@ -57,7 +57,7 @@ const DRAW = {
   // sampler: open switch with a curved arrow across the blade (pins at y = 30) and the quantity chosen in `show` above it
   sampler: ({path, text, p}) => {
     path('M0 30H22L37 19M40 30H60');
-    path('M20 21Q29 14 38 26');
+    path('M20 21Q29 14 38 26', {class: 'fs-arrow'});
     path('M34.5 22.5L38.5 26.5L39 21', {class: 'fs-arrow'});
     const [plain, tex] = SAMPLER_TEX[p.show] ?? SAMPLER_TEX.Ts;
     text(plain, 30, 8, 12, {tex});
@@ -247,7 +247,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
   return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component)};
 }
 /** Blocks that draw their own input arrowheads on the body (sum / product / divide). */
-const OWN_ARROWS = new Set(['sum', 'product', 'divide', 'sampler']);   // sampler: a switch, the line just goes on (no arrowhead)
+const OWN_ARROWS = new Set(['sum', 'product', 'divide']);
 /** Pins: coloured dot by domain, open arrow on signal inputs pointing into the symbol (none on NOT and logic gates). */
 function pinDots(add, spec, W) {
   for (const q of spec.ports) {
