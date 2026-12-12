@@ -42,3 +42,14 @@ test('the subcircuit insertion still works (same flow)', () => {
   const r = insertSubcircuitText('t\n.end\n', {name: 'OPA2', ports: ['IN+', 'OUT']}, 'lib/amps.sub');
   assert.match(r.text, /X1 X1_IN\+ X1_OUT OPA2/);
 });
+
+test('with a model of the folder the fields of the local model are hidden; at the other levels they stay', async () => {
+  const A = await import('../assets/js/editor/domains/analog.js');
+  const active = (id, over) => { const d = A.getDescriptor(id), p = {...A.defaultParams(id), ...over}; return Object.entries(d.parameterSchema).filter(([, s]) => A.isParameterActive(s, p)).map(([k]) => k); };
+  assert.deepEqual(active('diode', {modelLevel: 'folder-diode'}), ['symbolStyle', 'modelLevel', 'libraryFile', 'libraryModel', 'measureV', 'measureI']);
+  for (const id of ['n_channel_e_mosfet_transistor', 'p_channel_e_mosfet_transistor']) assert.deepEqual(active(id, {modelLevel: 'folder-mos'}), ['symbolStyle', 'modelLevel', 'libraryFile', 'libraryModel', 'w', 'l']);
+  for (const id of ['npn_bipolar_transistor', 'pnp_bipolar_transistor']) assert.deepEqual(active(id, {bjtModel: 'folder-bjt'}), ['symbolStyle', 'bjtModel', 'libraryFile', 'libraryModel']);
+  for (const k of ['is', 'n', 'cjo', 'bv']) assert.ok(active('diode', {modelLevel: 'spice-diode'}).includes(k), k);
+  for (const k of ['vto', 'kp', 'lambda']) assert.ok(active('n_channel_e_mosfet_transistor', {modelLevel: 'mos-level1'}).includes(k) || active('n_channel_e_mosfet_transistor', {}).includes(k), k);
+  for (const k of ['is', 'bf', 'br']) assert.ok(active('npn_bipolar_transistor', {}).includes(k), k);
+});

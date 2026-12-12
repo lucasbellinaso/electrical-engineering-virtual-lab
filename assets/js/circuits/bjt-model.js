@@ -22,28 +22,35 @@ import {bjtLabEval} from './transistor-lab-model.js';
 export const BJT_DEFAULTS=Object.freeze({is:1e-16,bf:100,br:1,vt:DIODE_DEFAULTS.Vt,gmin:1e-12,vaf:0,var:0,ikf:0,ikr:0,nf:1,nr:1,ise:0,ne:1,isc:0,nc:1,rb:0,rc:0,re:0,irb:0});
 export const BJT_MODELS=Object.freeze(['ebers-moll','gummel-poon']);
 export const BJT_GP_PARAMETERS=Object.freeze(['vaf','var','ikf','ikr']);
-const gpEffectsOn=params=>BJT_GP_PARAMETERS.some(k=>(params[k]??0)>0)
-  ||['nf','nr','ne','nc'].some(k=>(params[k]??1)!==1)
-  ||['ise','isc','rb','rc','re'].some(k=>(params[k]??0)>0)
+// Same tests as BJT_GP_PARAMETERS / NF..NC / ISE..RE in sequence, written without arrays: evaluated on every device call.
+const gpEffectsOn=params=>(params.vaf??0)>0||(params.var??0)>0||(params.ikf??0)>0||(params.ikr??0)>0
+  ||(params.nf??1)!==1||(params.nr??1)!==1||(params.ne??1)!==1||(params.nc??1)!==1
+  ||(params.ise??0)>0||(params.isc??0)>0||(params.rb??0)>0||(params.rc??0)>0||(params.re??0)>0
   ||(params.rbm!==undefined&&params.rbm!==(params.rb??0));
 /** Junction bias (volts, NPN-equivalent) above which a junction is reported as "on" in the region label only (informational). */
 export const BJT_REGION_THRESHOLD=0.5;
 
 /** Validates polarity, gains, thermal voltage and optional nonnegative DC base-charge parameters. */
-export function validateBjtParams({type,is,bf,br,vt=BJT_DEFAULTS.vt,gmin=0,vaf=0,var:reverseEarly=0,ikf=0,ikr=0,nf=1,nr=1,ise=0,ne=1,isc=0,nc=1,rb=0,rbm=rb,rc=0,re=0,irb=0,bjtModel}){
+export function validateBjtParams(params){
+  // Checks and messages in the original order; plain reads instead of destructuring and arrays because Newton calls this per device evaluation.
+  const v=params.vt,g=params.gmin,ve=params.vaf,vr=params.var,kf=params.ikf,kr=params.ikr,nf=params.nf,nr=params.nr,ne=params.ne,nc=params.nc;
+  const ise=params.ise,isc=params.isc,rb=params.rb===undefined?0:params.rb,rbm=params.rbm===undefined?rb:params.rbm,rc=params.rc,re=params.re,irb=params.irb;
+  const type=params.type,bjtModel=params.bjtModel;
   if(type!=='npn'&&type!=='pnp')throw new RangeError("BJT type must be 'npn' or 'pnp'");
-  const pos=(v,name)=>{if(typeof v!=='number'||!Number.isFinite(v)||!(v>0))throw new RangeError(`BJT parameter ${name} must be a finite number > 0 (received ${v})`);};
-  pos(is,'is');pos(bf,'bf');pos(br,'br');pos(vt,'vt');
-  for(const [name,value] of [['VAF',vaf],['VAR',reverseEarly],['IKF',ikf],['IKR',ikr]])
-    if(typeof value!=='number'||!Number.isFinite(value)||value<0)throw new RangeError(`BJT parameter ${name} must be finite and >= 0 (zero disables it)`);
-  for(const [name,value] of [['NF',nf],['NR',nr],['NE',ne],['NC',nc]])pos(value,name);
-  for(const [name,value] of [['ISE',ise],['ISC',isc]])if(typeof value!=='number'||!Number.isFinite(value)||value<0)throw new RangeError(`BJT parameter ${name} must be finite and >= 0`);
-  for(const [name,value] of [['RB',rb],['RBM',rbm],['RC',rc],['RE',re],['IRB',irb]])if(typeof value!=='number'||!Number.isFinite(value)||value<0)throw new RangeError(`BJT parameter ${name} must be finite and >= 0`);
+  positive(params.is,'is');positive(params.bf,'bf');positive(params.br,'br');positive(v===undefined?BJT_DEFAULTS.vt:v,'vt');
+  early(ve===undefined?0:ve,'VAF');early(vr===undefined?0:vr,'VAR');early(kf===undefined?0:kf,'IKF');early(kr===undefined?0:kr,'IKR');
+  positive(nf===undefined?1:nf,'NF');positive(nr===undefined?1:nr,'NR');positive(ne===undefined?1:ne,'NE');positive(nc===undefined?1:nc,'NC');
+  nonNegative(ise===undefined?0:ise,'ISE');nonNegative(isc===undefined?0:isc,'ISC');
+  nonNegative(rb,'RB');nonNegative(rbm,'RBM');nonNegative(rc===undefined?0:rc,'RC');nonNegative(re===undefined?0:re,'RE');nonNegative(irb===undefined?0:irb,'IRB');
   if(rbm>rb)throw new RangeError('BJT parameter RBM must not exceed RB');
-  if(bjtModel!==undefined&&bjtModel!=='laboratory'&&!BJT_MODELS.includes(bjtModel))throw new RangeError('Unknown BJT model');
-  if(bjtModel==='ebers-moll'&&gpEffectsOn({vaf,var:reverseEarly,ikf,ikr,nf,nr,ne,nc,ise,isc,rb,rbm,rc,re}))throw new RangeError('Ebers-Moll does not accept active Gummel-Poon parameters');
-  if(typeof gmin!=='number'||!Number.isFinite(gmin)||gmin<0)throw new RangeError(`BJT parameter gmin must be a finite number >= 0 (received ${gmin})`);
+  if(bjtModel!==undefined&&bjtModel!=='laboratory'&&bjtModel!=='ebers-moll'&&bjtModel!=='gummel-poon')throw new RangeError('Unknown BJT model');
+  if(bjtModel==='ebers-moll'&&gpEffectsOn({vaf:ve===undefined?0:ve,var:vr===undefined?0:vr,ikf:kf===undefined?0:kf,ikr:kr===undefined?0:kr,nf:nf===undefined?1:nf,nr:nr===undefined?1:nr,ne:ne===undefined?1:ne,nc:nc===undefined?1:nc,ise:ise===undefined?0:ise,isc:isc===undefined?0:isc,rb,rbm,rc:rc===undefined?0:rc,re:re===undefined?0:re}))throw new RangeError('Ebers-Moll does not accept active Gummel-Poon parameters');
+  const gm=g===undefined?0:g;
+  if(typeof gm!=='number'||!Number.isFinite(gm)||gm<0)throw new RangeError(`BJT parameter gmin must be a finite number >= 0 (received ${gm})`);
 }
+function positive(v,name){if(typeof v!=='number'||!Number.isFinite(v)||!(v>0))throw new RangeError(`BJT parameter ${name} must be a finite number > 0 (received ${v})`);}
+function early(value,name){if(typeof value!=='number'||!Number.isFinite(value)||value<0)throw new RangeError(`BJT parameter ${name} must be finite and >= 0 (zero disables it)`);}
+function nonNegative(value,name){if(typeof value!=='number'||!Number.isFinite(value)||value<0)throw new RangeError(`BJT parameter ${name} must be finite and >= 0`);}
 /** Optional DC base-charge effects; zero means the Ebers-Moll limit. */
 export function hasGummelPoon(params){return params.bjtModel==='gummel-poon'||(params.bjtModel===undefined&&gpEffectsOn(params));}
 /** Gummel–Poon has a transient charge model, but small-signal AC is not implemented. */
@@ -62,6 +69,10 @@ function chargeDomain(ve,vc,forward,reverse,par){
 /** Normalized Gummel–Poon base charge and its voltage derivatives (NPN-equivalent volts). */
 export function bjtGpBaseCharge(vbe,vbc,params){
   const par={...BJT_DEFAULTS,...params};validateBjtParams(par);
+  return gpBaseCharge(vbe,vbc,par);
+}
+/** bjtGpBaseCharge for parameters already merged with BJT_DEFAULTS and validated. */
+function gpBaseCharge(vbe,vbc,par){
   if(!Number.isFinite(vbe)||!Number.isFinite(vbc))throw new RangeError('BJT junction voltages must be finite');
   const sign=par.type==='pnp'?-1:1,ve=sign*vbe,vc=sign*vbc,{is,vt}=par;
   const vtf=vt*par.nf,vtr=vt*par.nr,f=expc(ve/vtf),r=expc(vc/vtr),If=is*f.em1+par.gmin*ve,Ir=is*r.em1+par.gmin*vc,gf=is*f.e/vtf+par.gmin,gr=is*r.e/vtr+par.gmin;
@@ -82,7 +93,7 @@ export function bjtBaseResistance(vbe,vbc,params){
   if(par.irb!==0)throw Object.assign(new RangeError('Finite IRB base-resistance law is not implemented'),{code:'BJT_IRB_UNSUPPORTED'});
   const rbm=par.rbm??par.rb;
   if(par.rb===rbm)return {r:par.rb,dRdVbe:0,dRdVbc:0};
-  const {qb,dqBe,dqBc}=bjtGpBaseCharge(vbe,vbc,par),delta=par.rb-rbm;
+  const {qb,dqBe,dqBc}=gpBaseCharge(vbe,vbc,par),delta=par.rb-rbm;
   const sign=par.type==='pnp'?-1:1,r=rbm+delta/qb,dRdVbe=-sign*delta*dqBe/(qb*qb),dRdVbc=-sign*delta*dqBc/(qb*qb);
   if(!(r>0)||![r,dRdVbe,dRdVbc].every(Number.isFinite))throw Object.assign(new RangeError('BJT base resistance is outside its finite positive domain'),{code:'BJT_GP_DOMAIN'});
   return {r,dRdVbe,dRdVbc};
@@ -103,7 +114,8 @@ export function bjtBiasInDomain(vbe,vbc,params){
  */
 export function bjtEval(vbe,vbc,params){
   const par={...BJT_DEFAULTS,...params};validateBjtParams(par);
-  for(const [name,v] of [['vbe',vbe],['vbc',vbc]])if(typeof v!=='number'||!Number.isFinite(v))throw new RangeError(`BJT ${name} must be finite (received ${v})`);
+  if(typeof vbe!=='number'||!Number.isFinite(vbe))throw new RangeError(`BJT vbe must be finite (received ${vbe})`);
+  if(typeof vbc!=='number'||!Number.isFinite(vbc))throw new RangeError(`BJT vbc must be finite (received ${vbc})`);
   if(par.bjtModel==='laboratory'){
     const r=bjtLabEval(vbe,vbc,{type:par.type,is0:par.is,beta:par.bf,br:par.br,temperature:par.labTemperature??25,va:par.labVa??80,icbo0:par.labIcbo??5e-9});
     const g=par.gmin, ic=r.ic-g*vbc, ib=r.ib+g*(vbe+vbc), s=par.type==='pnp'?-1:1, ve=s*vbe,vc=s*vbc,on=BJT_REGION_THRESHOLD;
@@ -118,7 +130,7 @@ export function bjtEval(vbe,vbc,params){
   if(gpEffectsOn(par)){
     // GP uses the complete junction currents (including solver gmin) in qb,
     // transport, reverse gain, and base-current terms, as in SPICE level 1.
-    const base=bjtGpBaseCharge(vbe,vbc,par),inverseQ=1/base.qb;
+    const base=gpBaseCharge(vbe,vbc,par),inverseQ=1/base.qb;
     const dInverseBe=-base.dqBe/(base.qb*base.qb),dInverseBc=-base.dqBc/(base.qb*base.qb);
     const transport=base.If-base.Ir,collector=transport*inverseQ-base.Ir/br,baseCurrent=base.If/bf+base.Ir/br+Ise+Isc;
     const dCollectorBe=base.gf*inverseQ+transport*dInverseBe,dCollectorBc=-base.gr*inverseQ+transport*dInverseBc-base.gr/br;

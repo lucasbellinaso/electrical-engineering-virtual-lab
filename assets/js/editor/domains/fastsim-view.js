@@ -73,6 +73,9 @@ const DRAW = {
   opamp: ({path, text}) => { path('M0 10H12M0 30H12M48 20H60M12 2L48 20L12 38Z'); text('+', 18, 11, 9); text('−', 18, 29, 9); },
   diode: ({path, text, p}) => {
     path('M0 20H22M38 20H60M22 10L38 20L22 30ZM38 10V30');
+    if (p.symbolStyle === 'schottky') path('M34 10H38M38 30H42');                                   // bent ends of the bar, as the EEVL Spice styles
+    if (p.symbolStyle === 'zener' || p.symbolStyle === 'tvs') path('M35 8L38 10M38 30L41 32');
+    if (p.symbolStyle === 'tvs') path('M22 10L19 8M22 30L25 32');
     if (p.thermal === 'pin') path('M30 25V40', {'stroke-dasharray': '2 2'});
     else if (p.thermal === 'label' && p.thermalNet) text(String(p.thermalNet).length > 8 ? String(p.thermalNet).slice(0, 7) + '…' : String(p.thermalNet), 30, 36, 9);
   },

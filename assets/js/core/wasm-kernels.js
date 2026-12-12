@@ -47,7 +47,7 @@ export async function initKernels({ mode = 'auto', bytes = null } = {}) {
 export function useJavaScriptKernels() { active = null; status = Object.freeze({ engine: 'js', reason: 'forced' }); }
 
 function wrap(ex) {
-  for (const name of ['memory', 'kernels_abi', 'kernels_alloc', 'kernels_free', 'ss_matvec', 'gj_solve']) {
+  for (const name of ['memory', 'kernels_abi', 'kernels_alloc', 'kernels_free', 'ss_matvec', 'gj_solve', 'sp_refactor', 'sp_solve']) {
     if (!(name in ex)) throw new Error(`WebAssembly kernels: export '${name}' ausente`);
   }
   const abi = ex.kernels_abi();
@@ -80,7 +80,61 @@ function wrap(ex) {
     }
     return work;
   };
+  const handles = registry && new FinalizationRegistry((h) => { if (h.len) ex.kernels_free(h.ptr, h.len); });
   return Object.freeze({
+    /**
+     * Espelho de uma LU esparsa Gilbert–Peierls (spice-ts) para refatorar com os mesmos pivôs e resolver em WebAssembly
+     * (core/sparse.js). `load(s, colPtr)` copia a estrutura e os fatores de um GilbertPeierlsSolver recém-fatorado;
+     * `refactor(values)` devolve false quando os pivôs não valem mais (o chamador refaz a fatoração completa em
+     * JavaScript e chama `load` de novo); `solve(b, out)` escreve a solução em `out` e devolve -1, ou a coluna original
+     * do pivô em que ela estourou. Resultados idênticos bit a bit aos do JavaScript.
+     */
+    sparseLU() {
+      const h = { ptr: 0, len: 0 };   // um bloco da memória linear com todos os arrays
+      let L = null;                   // deslocamentos (em bytes) e tamanhos da última carga
+      const self = {
+        load(s, aColPtr) {
+          const n = s.n, nnzA = aColPtr[n], nnzL = s.lColPtr[n], nnzU = s.uColPtr[n], nz = s.zeroPtr[n];
+          const ints = [['colPerm', n], ['perm', n], ['aColPtr', n + 1], ['scatter', nnzA], ['lColPtr', n + 1], ['lRows', nnzL],
+            ['uColPtr', n + 1], ['uRows', nnzU], ['natPos', n], ['prefix', n], ['zeroPtr', n + 1], ['zeroRows', nz]];
+          const dbls = [['aValues', nnzA], ['lValues', nnzL], ['uValues', nnzU], ['x', n], ['y', n], ['b', n]];
+          let slots = 0;
+          const at = {};
+          for (const [k, len] of dbls) { at[k] = slots * 8; slots += len; }
+          let bytes = slots * 8;
+          for (const [k, len] of ints) { at[k] = bytes; bytes += 4 * len; }
+          const need = Math.ceil(bytes / 8) || 1;
+          if (need > h.len) { if (h.len) ex.kernels_free(h.ptr, h.len); h.len = 0; h.ptr = ex.kernels_alloc(need); h.len = need; }
+          for (const k in at) at[k] += h.ptr;
+          const buf = ex.memory.buffer;
+          const put32 = (k, src, len) => new Int32Array(buf, at[k], len).set(src.subarray(0, len));
+          put32('colPerm', s.colPerm, n); put32('perm', s.perm, n); put32('aColPtr', aColPtr, n + 1); put32('scatter', s.scatterPos, nnzA);
+          put32('lColPtr', s.lColPtr, n + 1); put32('lRows', s.lRows, nnzL); put32('uColPtr', s.uColPtr, n + 1); put32('uRows', s.uRows, nnzU);
+          put32('natPos', s.natPos, n); put32('prefix', s.pivotPrefix, n); put32('zeroPtr', s.zeroPtr, n + 1); put32('zeroRows', s.zeroRows, nz);
+          new Float64Array(buf, at.lValues, nnzL).set(s.lValues.subarray(0, nnzL));
+          new Float64Array(buf, at.uValues, nnzU).set(s.uValues.subarray(0, nnzU));
+          L = { n, nnzA, at, threshold: s.pivotThreshold };
+        },
+        refactor(values) {
+          const { n, nnzA, at, threshold } = L;
+          mem().set(values.subarray ? values.subarray(0, nnzA) : values, at.aValues / 8);
+          return ex.sp_refactor(n, at.colPerm, at.aColPtr, at.aValues, at.scatter, at.lColPtr, at.lRows, at.lValues, at.uColPtr,
+            at.uRows, at.uValues, at.natPos, at.prefix, at.zeroPtr, at.zeroRows, at.x, threshold) === 1;
+        },
+        solve(b, out) {
+          const { n, at } = L;
+          let hp = mem();
+          const ob = at.b / 8;
+          for (let i = 0; i < n; i++) hp[ob + i] = b[i];
+          const col = ex.sp_solve(n, at.perm, at.colPerm, at.lColPtr, at.lRows, at.lValues, at.uColPtr, at.uRows, at.uValues, at.y, at.b);
+          hp = mem();
+          for (let i = 0; i < n; i++) out[i] = hp[ob + i];
+          return col;
+        },
+      };
+      if (handles) handles.register(self, h);
+      return self;
+    },
     /**
      * Resolve A X = B por Gauss–Jordan com pivotamento parcial, igual a `kmsolve` de core/matrix.js (resultado
      * idêntico bit a bit). A n×n e B n×m como arrays de linhas, já validados. Devolve X (arrays de linhas) ou null se
