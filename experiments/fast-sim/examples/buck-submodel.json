@@ -833,6 +833,7 @@
               "i0": "0",
               "rser": "0",
               "rpar": "0",
+              "symbolStyle": "air-core",
               "measure": ""
             }
           },
@@ -882,6 +883,7 @@
               "C": "Cbuck",
               "v0": "0",
               "rser": "0",
+              "symbolStyle": "parallel-plates",
               "measure": ""
             }
           },
@@ -897,6 +899,7 @@
             "mirror": false,
             "params": {
               "R": "Rload",
+              "symbolStyle": "zigzag",
               "measure": ""
             }
           },

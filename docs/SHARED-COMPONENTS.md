@@ -715,3 +715,7 @@ Só resistor, capacitor, indutor e diodo (2 terminais; no FastSim o pino térmic
 ## Texto exibido no símbolo (`display.text`)
 
 Todo componente com rótulos (menos notas, desenhos e rótulos de rede) tem, no fim do painel de propriedades, o campo "Texto no símbolo". Vazio = escrita automática (valor do componente). Preenchido, o texto substitui o texto do valor ao lado do símbolo (nome e parâmetros mostrados continuam). Texto com `$...$` é desenhado como fórmula LaTeX vetorial (mesmo motor das notas do desenho, `renderCanvasNote`; o desenho é refeito quando a fórmula termina de carregar). Guardado em `display.text` (até `DISPLAY_TEXT_MAX` = 200 caracteres; campo ausente quando vazio, então arquivos antigos não mudam) e, no EEVL Spice, em `* @display <id> … text=<texto codificado>`. Comando: `setDisplay(id, {text})`, com `''` para limpar.
+
+## R, L, C: mesmos estilos e rótulos nos dois simuladores
+
+Resistor, capacitor e indutor do FastSim ganharam `symbolStyle` com os mesmos estilos do EEVL Spice (resistor: zigue-zague/retangular; capacitor: placas paralelas/polarizado; indutor: núcleo de ar/magnético), desenhados em `fastsim-view.js` e escolhidos pelos mesmos ícones do inspetor. O parâmetro fica por último em `params` (o primeiro continua sendo o valor posicional do modelo em texto). Os rótulos do painel são os mesmos: "Valor", "Condição inicial" (unidade V ou A no rótulo) etc.; os nomes internos `ic` (Spice) e `v0`/`i0` (FastSim) não mudam, então nenhum arquivo é convertido.

@@ -335,6 +335,7 @@
           "i0": "0",
           "rser": "0",
           "rpar": "1e6",
+          "symbolStyle": "air-core",
           "measure": ""
         }
       },
@@ -350,6 +351,7 @@
         "mirror": false,
         "params": {
           "R": "Rf",
+          "symbolStyle": "zigzag",
           "measure": ""
         }
       },
@@ -504,6 +506,7 @@
           "i0": "0",
           "rser": "0",
           "rpar": "1e6",
+          "symbolStyle": "air-core",
           "measure": ""
         }
       },
@@ -519,6 +522,7 @@
         "mirror": false,
         "params": {
           "R": "Rf",
+          "symbolStyle": "zigzag",
           "measure": ""
         }
       },
@@ -673,6 +677,7 @@
           "i0": "0",
           "rser": "0",
           "rpar": "1e6",
+          "symbolStyle": "air-core",
           "measure": ""
         }
       },
@@ -688,6 +693,7 @@
         "mirror": false,
         "params": {
           "R": "Rf",
+          "symbolStyle": "zigzag",
           "measure": ""
         }
       },
