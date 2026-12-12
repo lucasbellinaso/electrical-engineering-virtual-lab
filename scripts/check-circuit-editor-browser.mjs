@@ -2387,7 +2387,10 @@ try {
     await resetFresh();
     await ev(`${H}.stack.addComponent({type:'resistor',position:{x:200,y:200},rotation:0,params:{}});${H}.view.setSelection(['c:R1']);true`); await sleep(80);
     assert.deepEqual(await ev("[...document.querySelectorAll('#selbar button')].filter((b) => !b.hidden).map((b) => b.id)"), ['sel-rotate', 'sel-rot45', 'sel-mirror', 'sel-flip-v', 'sel-duplicate', 'sel-delete']);
-    assert.equal(await ev("getComputedStyle(document.querySelector('#selbar')).display"), 'flex', 'bar visible');
+    assert.equal(await ev("getComputedStyle(document.querySelector('#selbar')).display"), 'none', 'the floating bar is for phones only: hidden on the desktop');
+    await cdp('Emulation.setDeviceMetricsOverride', {width: 480, height: 800, deviceScaleFactor: 1, mobile: true}); await sleep(120);
+    assert.equal(await ev("getComputedStyle(document.querySelector('#selbar')).display"), 'flex', 'bar visible on a phone');
+    await cdp('Emulation.setDeviceMetricsOverride', {width: 1366, height: 900, deviceScaleFactor: 1, mobile: false}); await sleep(120);
     await ev("document.querySelector('#sel-duplicate').click();true"); await sleep(80);
     assert.equal((await state()).components.length, 2, 'duplicated');
     await ev("document.querySelector('#sel-delete').click();true"); await sleep(80);
