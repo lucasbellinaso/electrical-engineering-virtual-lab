@@ -14,9 +14,25 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-collapse{min-width:34px;min-height:34px;padding:4px}
 .pl-icon{display:block;width:20px;height:20px;flex:none;pointer-events:none}
 .ce-dock-left{flex:0 0 var(--ce-w-left,248px)}
-.ce-dock-right{flex:0 0 var(--ce-w-right,320px);display:flex;flex-direction:column;min-width:0;min-height:0;overflow:auto}
-.ce-dock-right>#panel-netlist{flex:0 0 var(--ce-h-netlist,300px)}
-.ce-dock-right>#panel-netlist.is-collapsed,.ce-dock-right>#panel-op{flex:0 0 auto}
+.ce-dock-right{flex:0 0 var(--ce-w-right,340px);display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--paper);border:1px solid var(--line);border-radius:8px}
+.ce-dock-head{justify-content:flex-start;border-bottom:1px solid var(--line);padding:2px 6px 2px 12px}.ce-dock-head h2{font-size:14px;flex:1 1 auto}
+.ce-dock-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;padding:6px}
+/* Workspace (upper right, as in EEVL Scripts / Fast Sim) over the figures */
+#panel-workspace{flex:0 0 var(--ce-h-ws,200px);min-height:0}
+.ce-ws-panel .ce-panel-head{padding:2px 6px 2px 10px}.ce-ws-panel .ce-panel-head h2{font-size:13px}
+.ce-ws-status{margin:2px 10px 4px;font-size:12.5px}.ce-ws-status:empty{display:none}.ce-ws-status p{margin:0}
+.ce-ws-status .ce-err{color:#ba3535}[data-theme=dark] .ce-ws-status .ce-err{color:#ff9a9a}
+.ce-ws-scroll{flex:1 1 auto;min-height:0;overflow:auto}
+.ce-ws{width:100%;border-collapse:collapse;font-size:12.5px}
+.ce-ws thead th{position:sticky;top:0;background:var(--soft);text-align:left;font-weight:600;font-size:11.5px;color:var(--muted);padding:4px 8px;border-bottom:1px solid var(--line)}
+.ce-ws td,.ce-ws tbody th{padding:3px 8px;border-bottom:1px solid var(--line);text-align:left;font-weight:400;white-space:nowrap}
+.ce-ws .ce-ws-num{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;text-align:right}
+.ce-ws-name{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-weight:600!important}
+.ce-ws tbody tr:hover{background:var(--blue-soft)}.ce-ws tbody tr:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.ce-ws-empty{margin:0;padding:14px 12px;color:var(--muted);font-size:12px}
+.right-collapsed .ce-dock-right{flex:0 0 44px;min-width:44px;margin-left:8px}
+.right-collapsed .ce-dock-right .ce-dock-body,.right-collapsed .ce-dock-right .ce-dock-head h2{display:none}
+.right-collapsed .ce-dock-right .ce-dock-head{padding:6px;justify-content:center;border-bottom:0}.right-collapsed #split-right{display:none}
 .ce-split{flex:none;position:relative;z-index:2;touch-action:none;background:transparent}
 .ce-split-v{width:8px;cursor:col-resize}.ce-split-h{height:8px;cursor:row-resize}
 .ce-split::after{content:"";position:absolute;border-radius:2px;background:var(--line);transition:background .12s}
@@ -24,12 +40,11 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-split:hover::after,.ce-split.is-drag::after,.ce-split:focus-visible::after{background:var(--blue)}
 .ce-split:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 .ce-main.is-dragging{user-select:none;-webkit-user-select:none}
-.netlist-collapsed #split-netlist{display:none}
 .ce-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* Left dock tabs (Components | Folder) and the folder column */
 .ce-ltabs{display:flex;gap:2px;padding:4px 8px 0;border-bottom:1px solid var(--line);flex:none}
 .ce-panel.is-collapsed>.ce-ltabs{display:none}
-.ce-ltab{flex:1 1 0;min-width:0;padding:6px 8px;border:1px solid transparent;border-bottom:0;border-radius:6px 6px 0 0;background:transparent;color:var(--muted);font:inherit;font-size:13px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ce-ltab{flex:1 1 0;min-width:0;padding:6px 4px;border:1px solid transparent;border-bottom:0;border-radius:6px 6px 0 0;background:transparent;color:var(--muted);font:inherit;font-size:13px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ce-ltab[aria-selected=true]{background:var(--bg);border-color:var(--line);color:var(--ink);font-weight:700;margin-bottom:-1px}
 .ce-ltab:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 .ce-panel-body[hidden]{display:none!important}
@@ -85,9 +100,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-pre{margin:0;padding:10px;background:var(--soft);border-radius:6px;font:12px/1.5 Consolas,monospace;overflow:auto;max-height:none;white-space:pre;color:var(--ink)}
 .ce-diag{margin:6px 0 0;padding-left:18px;font-size:12px;color:var(--muted)}
 /* editable netlist panel */
-.ce-netlist-head{flex-wrap:wrap}
-.ce-netlist-head h2{flex:0 1 auto}
-.ce-head-check{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);flex:1 1 auto;min-width:0;cursor:pointer}
+.ce-head-check{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);flex:none;min-width:0;cursor:pointer}
 .ce-head-check input{width:16px;height:16px;margin:0;flex:none}
 .ce-panel.is-collapsed .ce-head-check{display:none}
 .ce-netlist-body{display:flex;flex-direction:column;gap:6px;overflow:auto}
@@ -107,8 +120,6 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-banner-actions{display:flex;gap:6px;flex-wrap:wrap}
 .ce-banner .ce-btn{min-height:32px;padding:4px 10px;font-size:12px}
 
-#op-result{margin-top:8px;font-size:13px}#op-result table{font-size:12px}#op-result .ce-err{color:#ba3535}
-[data-theme=dark] #op-result .ce-err{color:#ff9a9a}
 #an-status .ce-warn{color:#8a5a00}[data-theme=dark] #an-status .ce-warn{color:#ffd27a}
 #an-status{margin-top:8px;font-size:13px}#an-status .ce-err{color:#ba3535}[data-theme=dark] #an-status .ce-err{color:#ff9a9a}
 .ce-an{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}.ce-an-btns{display:flex;flex-wrap:wrap;gap:8px}.ce-an-fig{margin-top:8px}.ce-an-plot{width:100%;height:400px;min-height:260px}
@@ -168,8 +179,13 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
   .ce-main{position:relative;flex-direction:column;gap:0;padding:0;overflow:hidden;min-height:0}
   .ce-split,.ce-collapse,.ce-foot,.ce-help{display:none!important}
   .ce-panel,.ce-dock-left{display:none}
-  .ce-dock-right{display:contents}
-  .ce-main[data-panel=parts] #panel-components,.ce-main[data-panel=netlist] #panel-netlist,.ce-main[data-panel=op] #panel-op{display:flex;flex:1 1 0;min-height:0;border:0;border-radius:0;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+  .ce-dock-right,.ce-dock-head{display:none}
+  .ce-main[data-panel=parts] #panel-components,.ce-main[data-panel=netlist] #panel-components{display:flex;flex:1 1 0;min-height:0;border:0;border-radius:0;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+  .ce-main[data-panel=op] .ce-dock-right{display:flex;flex:1 1 0;min-height:0;margin:0;min-width:0;border:0;border-radius:0;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+  .ce-main[data-panel=op] .ce-dock-right .ce-dock-body{display:flex;padding:0}
+  .ce-main[data-panel=op] #panel-workspace{display:flex;flex:0 0 38%;border-width:0 0 1px;border-radius:0}
+  .ce-main[data-panel=op] .ce-figs{flex:1 1 0}
+  .left-collapsed .ce-dock-left{margin:0;min-width:0}
   .ce-panel.is-collapsed>.ce-panel-body{display:block}.ce-panel.is-collapsed>.ce-netlist-body{display:flex}
   .ce-panel.is-collapsed .ce-head-check{display:flex}
   .ce-panel-head{padding:6px 12px;min-height:44px;border-bottom-color:var(--line)}
@@ -303,9 +319,8 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 @media(forced-colors:active){.ce-win{border:2px solid CanvasText}}
 
 /* ---- results region: the EEVL Scripts' Figures panel (experiments/scripts/figures.js) inside the editor ---- */
-#panel-op{flex:1 1 auto;min-height:0}
-.ce-figs{display:flex;flex-direction:column;min-height:280px;margin-top:8px}
-.ce-figs>.s-figs-panel{flex:1;min-height:280px}
+.ce-figs{display:flex;flex-direction:column;flex:1 1 0;min-height:140px;margin-top:0}
+.ce-figs>.s-figs-panel{flex:1;min-height:0}
 .ce-figs:not(:has(.has-figs)) .s-fig-tabbar{display:none}
 .s-panel{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--paper);border:1px solid var(--line);border-radius:7px;overflow:hidden}
 .s-panel-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--soft)}

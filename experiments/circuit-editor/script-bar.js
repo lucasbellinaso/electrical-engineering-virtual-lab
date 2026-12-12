@@ -5,7 +5,7 @@ import {runInitScript} from '../../assets/js/circuits/workspace-client.js';
 
 const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (k === 'text') e.textContent = v; else e.setAttribute(k, v); } e.append(...kids); return e; };
 
-export function mountScriptBar({view, doc, container, t, hasResults = () => false, run = runInitScript}) {
+export function mountScriptBar({view, doc, container, t, hasResults = () => false, run = runInitScript, onVariables = () => {}}) {
   const title = h('strong', {class: 'ce-scriptbar-title'});
   const play = h('button', {type: 'button', class: 'ce-btn ce-scriptbar-play', id: 'scriptbar-run'}, '▶');
   const status = h('span', {class: 'ce-scriptbar-status', 'aria-live': 'polite'});
@@ -38,7 +38,7 @@ export function mountScriptBar({view, doc, container, t, hasResults = () => fals
     if (mine !== token) return;
     play.disabled = false;
     if (!r.ok) { status.textContent = t('script.failed'); out.textContent = r.message; out.dataset.state = 'error'; return; }
-    out.dataset.state = 'ok'; status.textContent = t('script.done');
+    out.dataset.state = 'ok'; status.textContent = t('script.done'); onVariables(r.variables ?? []);
     out.textContent = [...(r.output ?? []), ...(r.variables ?? []).map((v) => `${v.name} = ${v.text}`)].join('\n') || t('script.noVariables');
   });
   const unsub = view.subscribeEditing(sync);

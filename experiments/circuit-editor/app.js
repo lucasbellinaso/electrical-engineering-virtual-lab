@@ -18,7 +18,8 @@ import {opampBode} from '../../assets/js/circuits/opamp-gbw.js';
 import {acBodeSpec} from '../../assets/js/circuits/analysis-figures.js';
 import {visibleNodes} from '../../assets/js/circuits/internal-nodes.js';
 import {createCircuitAnalysisExecution} from '../../assets/js/circuits/analysis-execution.js';
-import {initShell} from '../../assets/js/ui/editor-shell.js?v=1.1.183';
+import {initDockShell, SPEC, STORAGE_KEY} from '../../assets/js/ui/editor-shell.js?v=1.1.183';
+import {createWorkspaceView, variableRow} from './workspace-view.js?v=1.1.183';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
 import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.183';
 import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.183';
@@ -89,7 +90,7 @@ function applyTheme(v) { document.documentElement.dataset.theme = v === 'auto' ?
 const registry = createRegistry([analogDomain]);
 const doc = createDocument({domain: ANALOG_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
-let view, shell, mobile, results, figures, folder = null, showVisual = false, activeType = null;
+let view, shell, mobile, results, figures, wsView, folder = null, showVisual = false, activeType = null;
 // `.step` / `.meas` / `.ic` / `.nodeset` cards of the document (kept as written in meta.analysis.directives), added to every analysis netlist.
 const directives = () => doc.state.meta?.analysis?.directives ?? [];
 // Library files of the open folder ({path: text}) for `.include` / `.lib`; null while no folder is open.
@@ -202,12 +203,14 @@ function clearOperatingPoint() {
   opAbort?.abort();
   if (meterReadings().size) { setMeterReadings(null); view?.refresh(); }
   const out = $('#op-result'); out.replaceChildren(); delete out.dataset.result;
+  wsView?.clearResults();
 }
 // The solve runs in the shared analysis Worker (op today; ac/tran use the same lane); a newer run or any edit cancels the old one.
+// The status line (#op-result) says how the solve went; the node voltages and diode points become rows of the Workspace table.
 const analysis = createCircuitAnalysisExecution();
 let opAbort = null;
 async function runOperatingPoint() {
-  const out = $('#op-result'); out.replaceChildren();
+  const out = $('#op-result'); out.replaceChildren(); wsView.clearResults();
   if (!lastNetlist) { out.append(el('p', {class: 'ce-err'}, tr('opNoNetlist'))); return; }
   const loose = looseNodes();
   if (loose) { out.append(el('p', {class: 'ce-err'}, tr('anNoDcPath', {nodes: loose.nodes.join(', ')}))); showLooseNodes(loose); return; }
@@ -221,19 +224,15 @@ async function runOperatingPoint() {
     if (abort.signal.aborted) return;
     out.replaceChildren();
     out.append(el('p', {}, r.converged ? tr('opConverged', {iterations: r.iterations}) : tr('opNotConverged', {reason: r.reason})));
-    const table = el('table'), head = el('tr');
-    head.append(el('th', {}, tr('opNode')));
-    if (steps) for (const v of steps.values) head.append(el('th', {}, `${steps.name}=${formatSpiceNumber(v)}`));   // one column per .step value
-    else head.append(el('th', {}, tr('opVoltage')));
-    table.append(head);
-    const names = netlistNodeNames(lastNetlist);
+    const names = netlistNodeNames(lastNetlist), runs = steps ? steps.runs : [{result: r}];
+    const rows = [];
     for (const node of visibleNodes(Object.keys(r.nodeVoltages))) {   // internal LAPLACE nodes are solver detail (internal-nodes.js)
-      const row = el('tr'); row.append(el('td', {}, displayNodeName(names, node)));
-      for (const run of steps ? steps.runs : [{result: r}]) row.append(el('td', {}, formatSpiceNumber(run.result.nodeVoltages[node])));
-      table.append(row);
+      rows.push({name: `V(${displayNodeName(names, node)})`, values: runs.map((run) => formatSpiceNumber(run.result.nodeVoltages[node])), size: '1×1', cls: 'double'});
     }
-    out.append(table);
-    for (const d of r.diodes) out.append(el('p', {}, tr('opDiode', {name: d.name, v: formatSpiceNumber(d.v), i: formatSpiceNumber(d.i)})));
+    for (const d of r.diodes) {
+      rows.push({name: `Vd(${d.name})`, values: [formatSpiceNumber(d.v)], size: '1×1', cls: 'double'}, {name: `Id(${d.name})`, values: [formatSpiceNumber(d.i)], size: '1×1', cls: 'double'});
+    }
+    wsView.setResults(rows, {valueHeads: steps ? steps.values.map((v) => `${steps.name}=${formatSpiceNumber(v)}`) : null});
     out.dataset.result = JSON.stringify(r.nodeVoltages);
     // The meters show what they read, beside their symbol.
     const ms = metersOf(doc.state.components, netlist);
@@ -242,6 +241,24 @@ async function runOperatingPoint() {
     if (e?.name === 'AbortError') return;
     out.replaceChildren(el('p', {class: 'ce-err'}, tr('opError', {message: String(e?.message ?? e)})));
   }
+}
+
+// ---------- layout: inputs on the left (components / folder / netlist), schematic in the middle, results on the right (workspace over figures) ----------
+// The same arrangement as Fast Sim and the EEVL Scripts; both side columns fold to a rail so the schematic can take almost the whole window.
+function initCircuitShell() {
+  const MIN_CENTER = 320, RAIL = 44, SPLIT = 8, layout = $('#ce-layout');
+  const side = (name) => (st) => (st.collapsed[name] ? RAIL : st.sizes[name]);
+  return initDockShell({layout, store, tr, storageKey: STORAGE_KEY, spec: SPEC,
+    splits: {
+      left: {axis: 'x', sign: 1, cssVar: '--ce-w-left', el: $('#split-left'), total: () => layout.clientWidth, reserved: (st) => side('right')(st) + MIN_CENTER + 2 * SPLIT, disabled: (st) => st.collapsed.left},
+      right: {axis: 'x', sign: -1, cssVar: '--ce-w-right', el: $('#split-right'), total: () => layout.clientWidth, reserved: (st) => side('left')(st) + MIN_CENTER + 2 * SPLIT, disabled: (st) => st.collapsed.right},
+      ws: {axis: 'y', sign: 1, cssVar: '--ce-h-ws', el: $('#split-ws'), total: () => $('#dock-right-body').clientHeight, reserved: () => 140 + SPLIT, disabled: (st) => st.collapsed.right},
+    },
+    panels: {
+      left: {button: $('#collapse-left'), el: $('#panel-components'), titleKey: 'palette', icons: ['chevron-left', 'chevron-right'], layoutClass: 'left-collapsed'},
+      right: {button: $('#collapse-right'), el: $('#dock-right'), titleKey: 'rightDock', icons: ['chevron-right', 'chevron-left'], layoutClass: 'right-collapsed'},
+    },
+  });
 }
 
 // ---------- files: open / save the netlist, export the schematic as SVG ----------
@@ -417,7 +434,8 @@ async function boot() {
   for (const [d, v] of [['up', [0, -1]], ['down', [0, 1]], ['left', [-1, 0]], ['right', [1, 0]]]) $('#nudge-' + d).addEventListener('click', () => view.nudge(...v));
   view.svg.addEventListener('eev-tool', syncToolButtons);
   // Shell: collapsible/resizable panels.
-  shell = initShell({layout: $('#ce-layout'), store, tr});
+  wsView = createWorkspaceView({head: $('#ws-head'), body: $('#ws-body'), table: $('#ws-table'), empty: $('#ws-empty'), tr});
+  shell = initCircuitShell();
   mobile = initMobile({layout: $('#ce-layout'), view});
   // The parameter inspector is a floating window (a non-modal <dialog>) that opens on the selected component; its title bar drags it.
   const insp = view.inspector, inspRoot = insp.element, win = document.createElement('dialog');
@@ -460,8 +478,15 @@ async function boot() {
   const scriptButtons = [...document.querySelectorAll('[data-script]')];
   const markScripts = () => { for (const b of scriptButtons) b.dataset.exists = view.scriptOf(b.dataset.script) ? 'true' : 'false'; };
   for (const b of scriptButtons) b.addEventListener('click', () => { view.openScript(b.dataset.script); markScripts(); });
-  mountScriptBar({view, doc, container: view.svg.closest('section') ?? view.svg.parentElement, t: (k) => tr(k)});
+  mountScriptBar({view, doc, container: view.svg.closest('section') ?? view.svg.parentElement, t: (k) => tr(k), onVariables: (vars) => wsView.setScript(vars.map(variableRow))});
   folder = initFolderPanel({tr, store, getLang: () => lang, onFilesChange: () => view.inspector.refresh(true), onOpenCircuit: (text, name) => openNetlistText(text, name), onInsert: insertSubcircuit, getSaveText: () => { try { return doc.state.components.length ? {text: buildNetlist(doc, {layout: true}).text, stem: fileStem()} : null; } catch (e) { if (e instanceof NetlistError) return null; throw e; } }});
+  // The left column holds Components | Folder | Netlist; on phones the bottom tabs "Componentes" and "Netlist" both show it, on the matching tab.
+  let leftBefore = folder.tab() === 'folder' ? 'folder' : 'parts';
+  folder.onTab((t) => { if (t !== 'netlist') leftBefore = t; });
+  for (const t of document.querySelectorAll('.ce-tab')) t.addEventListener('click', () => {
+    if (t.dataset.target === 'netlist') folder.setTab('netlist', false);
+    else if (t.dataset.target === 'parts' && folder.tab() === 'netlist') folder.setTab(leftBefore, false);
+  });
   // Figures: the EEVL Scripts' own panel (tabs, grid, datatips, PNG/SVG, expand, separate window, context menu).
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-circuit-editor-figures'});
   results = initSimulation({doc, stack, tr, analysis, directives, root: document, runOperatingPoint, clearOperatingPoint, figures,
@@ -475,7 +500,7 @@ async function boot() {
   stack.subscribe(() => { markScripts(); projectTabs.markDirty(); trackVgndStyle(); updateNetlist(); clearOperatingPoint(); results.clear(); results.refresh(); });
 
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); folderSearch?.refreshLabels(); buildPalette(); view.refresh(); updateNetlist(); netlistPanel.refreshLabels(); folder.refreshLabels(); results.redraw();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); wsView.refreshLabels(); folderSearch?.refreshLabels(); buildPalette(); view.refresh(); updateNetlist(); netlistPanel.refreshLabels(); folder.refreshLabels(); results.redraw();
   });
   $('#show-visual').addEventListener('change', (e) => { showVisual = e.target.checked; buildPalette(); });
   $('#tool-select').addEventListener('click', () => view.setTool('select'));

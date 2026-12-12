@@ -37,6 +37,7 @@
     <div class="ce-ltabs" role="tablist" data-m-aria="leftTabs">
       <button type="button" class="ce-ltab" role="tab" id="ltab-parts" aria-selected="true" aria-controls="palette-body" data-m="palette">Componentes</button>
       <button type="button" class="ce-ltab" role="tab" id="ltab-folder" aria-selected="false" aria-controls="folder-body" tabindex="-1" data-m="folder.tab">Pasta</button>
+      <button type="button" class="ce-ltab" role="tab" id="ltab-netlist" aria-selected="false" aria-controls="netlist-body" tabindex="-1" data-m="netlist">Netlist</button>
     </div>
     <div class="ce-panel-body" id="palette-body" role="tabpanel" aria-labelledby="ltab-parts">
       <p class="ce-hint" data-m="paletteHint">Escolha um componente e clique no esquema. Esc cancela.</p>
@@ -62,6 +63,17 @@
       <p class="ce-hint ce-folder-status" id="folder-status" role="status" aria-live="polite"></p>
       <div class="ce-ftree" id="folder-tree" role="tree" hidden></div>
     </div>
+      <div class="ce-panel-body ce-netlist-body" id="netlist-body" role="tabpanel" aria-labelledby="ltab-netlist" hidden>
+        <label class="ce-head-check" data-m-title="netlistLayoutTip"><input type="checkbox" id="netlist-layout" checked> <span data-m="netlistLayout">Mostrar comentários de layout</span></label>
+        <div id="netlist-banner" class="ce-banner" role="alert" hidden>
+          <span data-m="netlistBanner">O diagrama mudou, mas o texto tem edições não aplicadas.</span>
+          <span class="ce-banner-actions"><button type="button" class="ce-btn" id="netlist-reload" data-m="netlistReload">Recarregar texto</button> <button type="button" class="ce-btn" id="netlist-keep" data-m="netlistKeep">Continuar editando</button></span>
+        </div>
+        <div id="netlist-editor" class="ce-netlist-editor"></div>
+        <p id="netlist-status" class="ce-hint ce-netlist-status" role="status" aria-live="polite"></p>
+        <ul id="netlist-errors" class="ce-errors" role="list" data-m-aria="netlistErrorsList" hidden></ul>
+        <ul id="netlist-diag" class="ce-diag"></ul>
+      </div>
   </section>
   <div class="ce-split ce-split-v" id="split-left" data-split="left" aria-controls="panel-components" data-m-aria="splitLeft" data-m-title="splitTip"></div>
   <section class="ce-center" aria-label="Editor" data-m-aria="editorRegion">
@@ -108,38 +120,22 @@
     <details class="ce-help"><summary data-m="helpPowerTitle">Controlador de conversor de potência</summary><div id="help-power"></div></details>
   </section>
   <div class="ce-split ce-split-v" id="split-right" data-split="right" aria-controls="dock-right" data-m-aria="splitRight" data-m-title="splitTip"></div>
-  <div class="ce-dock-right" id="dock-right">
-    <section class="ce-panel" id="panel-netlist" aria-labelledby="netlist-title">
-      <header class="ce-panel-head ce-netlist-head">
-        <h2 id="netlist-title" data-m="netlist">Netlist</h2>
-        <label class="ce-head-check" data-m-title="netlistLayoutTip"><input type="checkbox" id="netlist-layout" checked> <span data-m="netlistLayout">Mostrar comentários de layout</span></label>
-        <button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-netlist" data-collapse="netlist" aria-controls="netlist-body"></button>
-      </header>
-      <div class="ce-panel-body ce-netlist-body" id="netlist-body">
-        <div id="netlist-banner" class="ce-banner" role="alert" hidden>
-          <span data-m="netlistBanner">O diagrama mudou, mas o texto tem edições não aplicadas.</span>
-          <span class="ce-banner-actions"><button type="button" class="ce-btn" id="netlist-reload" data-m="netlistReload">Recarregar texto</button> <button type="button" class="ce-btn" id="netlist-keep" data-m="netlistKeep">Continuar editando</button></span>
+  <aside class="ce-dock-right ce-dock" id="dock-right" aria-label="Workspace e figuras" data-m-aria="rightRegion">
+    <header class="ce-panel-head ce-dock-head"><button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-right" data-collapse="right" aria-controls="dock-right-body"></button><h2 data-m="rightDock">Workspace e figuras</h2></header>
+    <div class="ce-dock-body" id="dock-right-body">
+      <section class="ce-panel ce-ws-panel" id="panel-workspace" aria-labelledby="ws-title">
+        <header class="ce-panel-head"><h2 id="ws-title" data-m="ws.title">Workspace</h2></header>
+        <div id="op-result" class="ce-ws-status" role="status" aria-live="polite"></div>
+        <div class="ce-ws-scroll" tabindex="0" role="region" data-m-aria="ws.region">
+          <table class="ce-ws" id="ws-table" hidden><thead id="ws-head"></thead><tbody id="ws-body"></tbody></table>
+          <p class="ce-ws-empty" id="ws-empty" data-m="ws.empty">Rode o script inicial ou simule para ver as variáveis e os resultados.</p>
         </div>
-        <div id="netlist-editor" class="ce-netlist-editor"></div>
-        <p id="netlist-status" class="ce-hint ce-netlist-status" role="status" aria-live="polite"></p>
-        <ul id="netlist-errors" class="ce-errors" role="list" data-m-aria="netlistErrorsList" hidden></ul>
-        <ul id="netlist-diag" class="ce-diag"></ul>
-      </div>
-    </section>
-    <div class="ce-split ce-split-h" id="split-netlist" data-split="netlist" aria-controls="panel-netlist" data-m-aria="splitNetlist" data-m-title="splitTip"></div>
-    <section class="ce-panel" id="panel-op" aria-labelledby="op-title">
-      <header class="ce-panel-head">
-        <h2 id="op-title" data-m="resultsPanel">Resultados</h2>
-        <button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-op" data-collapse="op" aria-controls="op-body"></button>
-      </header>
-      <div class="ce-panel-body" id="op-body">
-        <p class="ce-hint" id="op-note" data-m="opNote"></p>
-        <div id="op-result" role="status" aria-live="polite"></div>
-        <div id="an-status" role="status" aria-live="polite"></div>
-        <div id="fig-host" class="ce-figs"></div>
-      </div>
-    </section>
-  </div>
+      </section>
+      <div class="ce-split ce-split-h" id="split-ws" aria-controls="panel-workspace" data-m-aria="splitWs" data-m-title="splitTip"></div>
+      <div id="an-status" role="status" aria-live="polite"></div>
+      <div id="fig-host" class="ce-figs"></div>
+    </div>
+  </aside>
 </main>
 <dialog class="ce-win ce-sim-win" id="sim-dialog" aria-labelledby="sim-win-title">
   <div class="ce-win-head"><h2 id="sim-win-title" data-m="simConfigTitle">Configurar simulação</h2>
@@ -173,8 +169,8 @@
 <nav class="ce-nav ui-tabbar" role="tablist" data-m-aria="navLabel" aria-label="Painéis do editor">
   <button type="button" role="tab" id="tab-canvas" class="ce-tab ui-tab" data-target="canvas" aria-selected="true" aria-controls="canvas"><span data-m="navCanvas">Esquema</span></button>
   <button type="button" role="tab" id="tab-parts" class="ce-tab ui-tab" data-target="parts" aria-selected="false" aria-controls="panel-components" tabindex="-1" data-m-title="palette"><span data-m="navParts">Componentes</span></button>
-  <button type="button" role="tab" id="tab-netlist" class="ce-tab ui-tab" data-target="netlist" aria-selected="false" aria-controls="panel-netlist" tabindex="-1" data-m-title="netlist"><span data-m="navNetlist">Netlist</span></button>
-  <button type="button" role="tab" id="tab-op" class="ce-tab ui-tab" data-target="op" aria-selected="false" aria-controls="panel-op" tabindex="-1" data-m-title="operatingPoint"><span data-m="navOp">Ponto op.</span></button>
+  <button type="button" role="tab" id="tab-netlist" class="ce-tab ui-tab" data-target="netlist" aria-selected="false" aria-controls="panel-components" tabindex="-1" data-m-title="netlist"><span data-m="navNetlist">Netlist</span></button>
+  <button type="button" role="tab" id="tab-op" class="ce-tab ui-tab" data-target="op" aria-selected="false" aria-controls="dock-right" tabindex="-1" data-m-title="operatingPoint"><span data-m="navOp">Ponto op.</span></button>
 </nav>
 <footer class="ce-foot"><span data-m="footer">Infraestrutura experimental do editor visual genérico. Sem validação externa; ver docs/VISUAL-EDITOR.md.</span></footer>
 <script type="module" src="app.js?v=1.1.183"></script>
