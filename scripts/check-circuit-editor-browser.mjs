@@ -2801,6 +2801,29 @@ try {
     assert.equal((text.match(/"role"|%22role%22/g) ?? []).length >= 2, true, 'both roles in the text');
   });
 
+  await step('initial script ▶: runs in a Worker and lists the variables, shows the error with its line, the final script ▶ is disabled before a simulation', async () => {
+    await resetFresh();
+    await ev("document.querySelector('#palette-script-init').click();true");
+    await wait(() => ev("!!document.querySelector('.eev-note-editor')"), 'editor open');
+    await ev("(()=>{const e=document.querySelector('.eev-note-editor');e.value='Rl = 2000;\\nf0 = 1e3;\\nk = Rl/2;';e.dispatchEvent(new Event('input'));return true})()");
+    await key('Enter', 'Enter', 13, CTRL);
+    await wait(() => ev("!document.querySelector('.eev-note-editor')"), 'saved');
+    await wait(() => ev("!document.querySelector('#scriptbar').hidden"), 'bar shown with the block selected');
+    await ev("document.querySelector('#scriptbar-run').click();true");
+    await wait(() => ev("document.querySelector('#scriptbar-out').textContent.includes('k = 1000')"), 'variables listed');
+    assert.match(await ev("document.querySelector('#scriptbar-out').textContent"), /Rl = 2000[\s\S]*f0 = 1000/);
+    // an undefined variable: error with the line
+    await ev(`${H}.stack.setParam(${H}.doc.state.components.find((c)=>c.params?.role==='init').id,'text','a = 1;\\nb = zzz + 1;');true`);
+    await ev("document.querySelector('#scriptbar-run').click();true");
+    await wait(() => ev("document.querySelector('#scriptbar-out').dataset.state==='error'"), 'error shown');
+    assert.match(await ev("document.querySelector('#scriptbar-out').textContent"), /zzz|line 2|linha 2/i);
+    // the final script: ▶ disabled until there is a simulation result
+    await ev("document.querySelector('#palette-script-post').click();true");
+    await wait(() => ev("!!document.querySelector('.eev-note-editor')"), 'post editor');
+    await key('Escape', 'Escape', 27);
+    await wait(() => ev("!document.querySelector('#scriptbar').hidden && document.querySelector('#scriptbar-run').disabled"), 'final ▶ disabled');
+  });
+
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 
   // ---- screenshots ----

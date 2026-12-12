@@ -35,3 +35,25 @@ export async function evaluateWorkspace(init = '', expressions = {}, {loader} = 
     return {ok: false, message: String(e?.message ?? e)};
   }
 }
+
+/** One line per workspace variable for the script block: `Rl = 2000`, `v = [1 2 3]`, `A = matrix 3x3`, `s = "text"`. Pure; safe to post from a Worker. */
+export function summarizeVars(vars = {}, {maxElements = 8, format = (x) => String(Number(x.toPrecision(10)))} = {}) {
+  const out = [];
+  for (const [name, v] of Object.entries(vars)) {
+    if (name.startsWith('ewf_') || name.startsWith('__')) continue;
+    let text;
+    if (typeof v === 'number') text = format(v);
+    else if (typeof v === 'boolean') text = String(v);
+    else if (typeof v === 'string') text = JSON.stringify(v.length > 40 ? v.slice(0, 39) + '…' : v);
+    else if (v && v.type === 'matrix' && v.re) {
+      const n = v.rows * v.cols;
+      if (n <= maxElements && !v.im) {
+        const rows = [];
+        for (let i = 0; i < v.rows; i++) rows.push(Array.from({length: v.cols}, (_, j) => format(v.re[j * v.rows + i])).join(' '));
+        text = v.rows === 1 && v.cols === 1 ? rows[0] : `[${rows.join('; ')}]`;
+      } else text = `matrix ${v.rows}x${v.cols}`;
+    } else text = typeof v;
+    out.push({name, text});
+  }
+  return out;
+}

@@ -24,6 +24,7 @@ import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.183';
 import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.183';
 import {canvasSvg, exportCanvas} from '../../assets/js/editor/view/canvas-export.js?v=1.1.183';
 import {initSimulation} from './simulation.js?v=1.1.183';
+import {mountScriptBar} from './script-bar.js?v=1.1.183';
 import {initNetlistPanel} from './netlist-panel.js?v=1.1.183';
 import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.183';
 import {initFolderPanel} from './folder-panel.js?v=1.1.183';
@@ -459,6 +460,7 @@ async function boot() {
   const scriptButtons = [...document.querySelectorAll('[data-script]')];
   const markScripts = () => { for (const b of scriptButtons) b.dataset.exists = view.scriptOf(b.dataset.script) ? 'true' : 'false'; };
   for (const b of scriptButtons) b.addEventListener('click', () => { view.openScript(b.dataset.script); markScripts(); });
+  mountScriptBar({view, doc, container: view.svg.closest('section') ?? view.svg.parentElement, t: (k) => tr(k)});
   folder = initFolderPanel({tr, store, getLang: () => lang, onFilesChange: () => view.inspector.refresh(true), onOpenCircuit: (text, name) => openNetlistText(text, name), onInsert: insertSubcircuit, getSaveText: () => { try { return doc.state.components.length ? {text: buildNetlist(doc, {layout: true}).text, stem: fileStem()} : null; } catch (e) { if (e instanceof NetlistError) return null; throw e; } }});
   // Figures: the EEVL Scripts' own panel (tabs, grid, datatips, PNG/SVG, expand, separate window, context menu).
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-circuit-editor-figures'});
