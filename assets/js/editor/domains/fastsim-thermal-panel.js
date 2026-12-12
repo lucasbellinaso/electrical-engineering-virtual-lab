@@ -17,9 +17,11 @@ const fmt = (x) => (typeof x === 'number' ? Number(x.toPrecision(4)).toString() 
 const tick = (x) => Number(x.toPrecision(3)).toString();
 /** Names of the parameters of each type: [value at T1, label] and which ones are voltages / resistances / energies. */
 const SPEC = {
-  igbt: { v0: ['Vce0', 'Vce0'], r: ['rce', 'rce'] },
-  mosfet: { v0: null, r: ['Ron', 'Ron'] },
+  igbt: { base: ['Vce0', 'rce', 'Vf', 'rf'], energies: ['Eon', 'Eoff', 'Err'], conduction: 'Vce = Vce0(T) + rce(T)·i      Vd = Vf(T) + rf(T)·i' },
+  mosfet: { base: ['Ron', 'Vf', 'rf'], energies: ['Eon', 'Eoff', 'Err'], conduction: 'Vds = Ron(T)·i      Vd = Vf(T) + rf(T)·i' },
+  diode: { base: ['Vf', 'Ron'], energies: ['Err'], conduction: 'Vd = Vf(T) + Ron(T)·i', diode: true },
 };
+const EXPONENT = { Eon: 'bOn', Eoff: 'bOff', Err: 'bRr' };
 
 /**
  * Lines of the equations of level 2. `get(name)` is the text of the field. Returns [{kind, text}], kind: 'title' | 'eq'.
@@ -34,13 +36,12 @@ export function levelTwoEquations(type, get, t = (k) => k) {
     ? { kind: 'eq', text: `${label}(T) = ${val(name)} + (${val(name + '_2')} − ${val(name)})·(T − ${val('T1')})/(${T2} − ${val('T1')})` }
     : { kind: 'eq', text: `${label} = ${val(name)}` };
   const out = [{ kind: 'title', text: two ? t('thermal.interp', { T1: val('T1'), T2 }) : t('thermal.noT2') }];
-  const base = [spec.v0, spec.r, ['Vf', 'Vf'], ['rf', 'rf']].filter(Boolean);
-  for (const [n, l] of base) out.push(interp(n, l));
+  for (const n of spec.base) out.push(interp(n, n));
   out.push({ kind: 'title', text: t('thermal.conduction') });
-  out.push({ kind: 'eq', text: type === 'igbt' ? 'Vce = Vce0(T) + rce(T)·i      Vd = Vf(T) + rf(T)·i' : 'Vds = Ron(T)·i      Vd = Vf(T) + rf(T)·i' });
+  out.push({ kind: 'eq', text: spec.conduction });
   out.push({ kind: 'title', text: t('thermal.switching') });
-  for (const [n, l] of [['Eon', 'Eon'], ['Eoff', 'Eoff'], ['Err', 'Err']]) out.push(interp(n, l));
-  out.push({ kind: 'eq', text: `E = E(T)·(|v|/${val('Vref')})·(|i|/${val('Iref')})^b      b = ${val('bOn')} (Eon), ${val('bOff')} (Eoff), ${val('bRr')} (Err)` });
+  for (const n of spec.energies) out.push(interp(n, n));
+  out.push({ kind: 'eq', text: `E = E(T)·(|v|/${val('Vref')})·(|i|/${val('Iref')})^b      b = ${spec.energies.map((n) => `${val(EXPONENT[n])} (${n})`).join(', ')}` });
   return out;
 }
 
@@ -51,7 +52,7 @@ export function levelTwoEquations(type, get, t = (k) => k) {
  */
 export function energyCurves(which, get, points = 41) {
   const n = (k) => plainNumber(get(k));
-  const E1 = n(which), Vref = n('Vref'), Iref = n('Iref'), T1 = n('T1') ?? 25, T2raw = String(get('T2') ?? '').trim(), b = n({ Eon: 'bOn', Eoff: 'bOff', Err: 'bRr' }[which]) ?? 1;
+  const E1 = n(which), Vref = n('Vref'), Iref = n('Iref'), T1 = n('T1') ?? 25, T2raw = String(get('T2') ?? '').trim(), b = n(EXPONENT[which]) ?? 1;
   if (E1 === undefined || !(Vref > 0) || !(Iref > 0)) return null;
   const two = T2raw !== '', T2 = two ? Number(T2raw) : undefined, E2 = two ? n(which + '_2') : undefined;
   if (two && (!Number.isFinite(T2) || T2 === T1 || E2 === undefined)) return null;
@@ -110,13 +111,13 @@ export function buildThermalPanel(comp, { h, t, get, subscribe }) {
   const root = h('section', { class: 'fs-thermal', 'aria-label': t('thermal.title') });
   const eqBox = h('div', { class: 'fs-thermal-eq' });
   const graphBtn = h('button', { type: 'button', class: 'eev-btn', text: t('thermal.graph') });
-  const which = h('select', { 'aria-label': t('thermal.which') }, ...['Eon', 'Eoff', 'Err'].map((k) => h('option', { value: k, text: k })));
+  const which = h('select', { 'aria-label': t('thermal.which') }, ...SPEC[comp.type].energies.map((k) => h('option', { value: k, text: k })));
   const chartBox = h('div', { class: 'fs-thermal-chart', hidden: true });
   const row = h('div', { class: 'eev-field' }, graphBtn, which);
   root.append(h('h4', { class: 'fs-thermal-title', text: t('thermal.title') }), eqBox, row, chartBox);
   let open = false;
   const render = () => {
-    const visible = get('level') !== 'ideal';
+    const visible = get('level') !== 'ideal' && !(SPEC[comp.type].diode && (get('thermal') ?? 'none') === 'none');
     root.hidden = !visible;
     if (!visible) return;
     eqBox.replaceChildren(...levelTwoEquations(comp.type, get, t).map((l) => h(l.kind === 'title' ? 'p' : 'code', { class: l.kind === 'title' ? 'eev-field-hint' : 'fs-thermal-line', text: l.text })));
