@@ -260,6 +260,17 @@ try {
     assert.equal(await vis('act-rotate'), false, 'deselected: hidden again');
     await ev(`${H}.stack.undo();true`); await ev(`${H}.stack.undo();true`);
   });
+  await step('style miniatures are the REAL symbol of the canvas (sum layouts)', async () => {
+    const id = await ev(`${H}.stack.addComponent({type:'math_sum',position:{x:600,y:400}})`);
+    await ev(`${H}.view.editParams(${JSON.stringify(id)});true`);
+    const opts = await ev("[...document.querySelectorAll('.eev-inspector .eev-kind-opt')].map((b)=>b.dataset.choice)");
+    assert.deepEqual(opts.sort(), ['box', 'circle', 'circle-tb', 'circle3'].sort(), 'sum: four layouts');
+    for (const o of opts) {
+      const real = await ev(`document.querySelector('.eev-inspector .eev-kind-opt[data-choice="${o}"] svg g.eev-comp') !== null`);
+      assert.equal(real, true, `layout ${o}: its miniature is the symbol drawn by the canvas renderer`);
+    }
+    await ev(`${H}.stack.undo();true`);
+  });
   await step('source waveform icons: 7 (8 with T on the grounded source), sub-buttons choose among the stored modes, T sets the style', async () => {
     await ev(`${H}.view.editParams('V1');true`);
     const modeNow = () => ev("document.querySelector('.eev-inspector select[data-param=\"mode\"]').value");

@@ -736,6 +736,12 @@ O ganho do FastSim aceita `symbolStyle` = `triangle` (padrão) | `square` e a so
 - Copiar/colar/recortar/duplicar/desfazer/selecionar tudo também funcionam com o foco na página (não só no canvas). Um item de desenho/texto que está num grupo seleciona o grupo todo (por projeto).
 - **F5** simula nos dois simuladores e no Scripts; **Ctrl+R** não recarrega a página (só o botão do navegador ou Shift+F5).
 
+## Miniaturas de estilo = símbolo real; setas; Op-amp; componente sobre fio
+
+- As miniaturas do seletor de estilo (inspetor) são o **próprio símbolo desenhado pelo canvas** (`thumbnail(type, 1, null, params)` do `editor-view.js`, com `descriptor.derive` aplicando o que o layout implica, p. ex. nº de entradas do somador). Os caminhos escritos à mão em `inspector.js` ficam só como reserva.
+- Somador em círculo: o terminal de entrada vai até o círculo (sem trecho vazado) e a seta é a mesma `openArrow` de ganho, transferência etc. (Spice e FastSim).
+- Op-amp: só existe o símbolo com `+` e `−` (`symbolStyle: opamp-marked`); a opção sem sinais foi removida. O ícone só varia a alimentação.
+- Componente solto sobre um fio (`joinPortsToWires`): agora também após setas/nudge e ao colar/duplicar, além de inserir e arrastar.
 ## Spice nível 3 dos transistores (MOSFET e IGBT)
 
 - MOSFET (`modelLevel: mos-level3`) e IGBT (`modelLevel: detailed`) viram **uma instância `X`** dos subcircuitos `EEVL_NMOS3`/`EEVL_PMOS3`/`EEVL_IGBT3` (`assets/js/circuits/generic-ic-models.js`), marcada por `* @kind <id> <tipo>` para o ida e volta texto ↔ grafo.

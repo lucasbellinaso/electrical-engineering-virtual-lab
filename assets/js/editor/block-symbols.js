@@ -159,9 +159,9 @@ function sumCircle(n, signs, style = 'circle') {
   const R = CIRCLE_R, el = [{tag: 'circle', attrs: {cx: 30, cy: 0, r: R, fill: 'none'}}];
   // lead + arrowhead (6 px long, 7 px wide) ending on the circle, and the sign position beside the arrowhead (outside the circle)
   const by = {
-    l: {lead: `M0 0H${30 - R - 5}`, head: openArrow(30 - R, 0), sign: [10, -8]},
-    b: {lead: `M30 30V${R + 5}`, head: openArrow(30, R, 0, -1), sign: [21, 22]},
-    t: {lead: `M30 -30V${-R - 5}`, head: openArrow(30, -R, 0, 1), sign: [21, -22]},
+    l: {lead: `M0 0H${30 - R}`, head: openArrow(30 - R, 0), sign: [10, -8]},
+    b: {lead: `M30 30V${R}`, head: openArrow(30, R, 0, -1), sign: [21, 22]},
+    t: {lead: `M30 -30V${-R}`, head: openArrow(30, -R, 0, 1), sign: [21, -22]},
   };
   const inputs = CIRCLE_PINS[style].slice(0, n).map((p) => by[p.side]);
   el.push(path(inputs.map((i) => i.lead).join('') + `M${30 + R} 0H60`));

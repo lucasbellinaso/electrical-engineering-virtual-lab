@@ -35,7 +35,7 @@ test('internal amplifier nodes and components avoid user name collisions', () =>
 
 test('op amp GBW and topology survive netlist conversion', () => {
   const registry=createRegistry([analogDomain]),doc=createDocument({domain:'analog',registry}),stack=createCommandStack(doc);
-  stack.addComponent({type:'opamp_no_power',position:{x:0,y:0},params:{symbolStyle:'opamp-unmarked',modelLevel:'gbw-opamp',gain:100,gbw:1e5}});
+  stack.addComponent({type:'opamp_no_power',position:{x:0,y:0},params:{modelLevel:'gbw-opamp',gain:100,gbw:1e5}});
   const text=buildNetlist(doc,{layout:true}).text;
   assert.match(text,/100 GBW=100k/);
   const graph=parseNetlistText(text);
@@ -43,7 +43,7 @@ test('op amp GBW and topology survive netlist conversion', () => {
   assert.ok(!graph.diagnostics.some(d=>d.code==='bad-layout'),JSON.stringify(graph.diagnostics));
   const op=fromJSON({format:FORMAT,...graph.state},registry).getComponent('E1');
   assert.equal(op.params.modelLevel,'gbw-opamp');assert.equal(op.params.gbw,1e5);assert.equal(op.params.gain,100);
-  assert.equal(op.params.symbolStyle,'opamp-unmarked');
+  assert.equal(op.params.symbolStyle,'opamp-marked');
   const edited=parseNetlistText(text.replace(/ GBW=100k/,''));
   assert.equal(edited.ok,true,JSON.stringify(edited.diagnostics));
   assert.equal(edited.state.components.find(c=>c.id==='E1').params.modelLevel,'gain-opamp');

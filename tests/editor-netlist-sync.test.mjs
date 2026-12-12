@@ -78,16 +78,14 @@ test('RLC and diode symbols do not alter cards, model parameters or connections'
   }
 });
 
-test('op-amp symbol marks preserve inputs, gain and layout netlist', () => {
+test('op-amp always shows + and −: no symbol without the marks; gain and layout netlist round trip', () => {
   const {doc,cs}=setup();
+  assert.deepEqual(registry.getType('opamp_no_power').params.symbolStyle.options,['opamp-marked']);
   cs.addComponent({type:'opamp_no_power',position:{x:0,y:0},params:{gain:200}});
-  const before=buildNetlist(doc).text;
-  cs.setParam('E1','symbolStyle','opamp-unmarked');
-  assert.equal(buildNetlist(doc).text,before);
   const parsed=analogDomain.parse(withLayout(doc));
   assert.deepEqual(errors(parsed),[]);
   const reopened=fromJSON({format:FORMAT,...parsed.state},registry).getComponent('E1');
-  assert.equal(reopened.params.symbolStyle,'opamp-unmarked');
+  assert.equal(reopened.params.symbolStyle,'opamp-marked');
   assert.equal(reopened.params.gain,200);
 });
 
