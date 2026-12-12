@@ -102,7 +102,7 @@ export function analogSymbolRenderer(component, {document: doc = document} = {})
     if (component.params.symbolStyle === 'transistor-no-circle') elements = elements.filter((e) => e.tag !== 'circle');
     appendSymbolElements(g, elements, doc);
     // op-amp with the supply pins: a lead from the middle of the top / bottom edge of the triangle to the pins vcc (0,-20) and vee (0,20)
-    if (component.type === 'opamp_no_power' && component.params.supply === 'pins' && ['ideal-opamp', 'basic-opamp'].includes(component.params.modelLevel)) {
+    if (component.type === 'opamp_no_power' && component.params.supply === 'pins' && ['ideal-opamp', 'basic-opamp', 'detailed-opamp'].includes(component.params.modelLevel)) {
       g.appendChild(mkSvg(doc, 'path', {d: 'M0 -8.8V-20M0 8.8V20'}));
     }
     return {node: g, bbox: {...d.symbol.bbox}, valueText: valueText(component)};

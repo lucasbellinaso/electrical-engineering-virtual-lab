@@ -419,7 +419,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       const button = h('button', {type:'button', class:'eev-btn', text:t('inspector.opampBode')});
       const hint = h('p', {class:'eev-field-hint', text:t('inspector.opampGbwHint')});
       const model = fields.get('modelLevel').input;
-      const update = () => { button.hidden = hint.hidden = !['gbw-opamp', 'basic-opamp'].includes(model.value); };
+      const update = () => { button.hidden = hint.hidden = !['gbw-opamp', 'basic-opamp', 'detailed-opamp'].includes(model.value); };
       model.addEventListener('change', update); update();
       button.addEventListener('click', () => {
         const gain=validateOne('gain'),gbw=validateOne('gbw');

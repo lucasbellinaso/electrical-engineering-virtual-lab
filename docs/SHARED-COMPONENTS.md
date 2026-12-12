@@ -703,3 +703,7 @@ O símbolo do Op-amp (EEVL Spice e FastSim) sempre mostra `+` e `−` nas entrad
 ### IGBT (EEVL Spice)
 
 `igbt` (pinos `c`, `g`, `e`; parâmetros `vth`, `kp`, `bf`): instância `XZ1 c g e EEVL_IGBT Vth= Kp= Bf=` do subcircuito de `generic-ic-models.js` (NMOS comandando um PNP, modelo de Hu, mais diodo de corpo), com `* @kind Z1 igbt` para voltar como o mesmo componente na importação.
+
+### Op-amp Spice, nível 3 · Detalhado
+
+`modelLevel` = `detailed-opamp`: além de `gain`, `gbw` e `rout`, tem `vos` (offset), `ib` (polarização, por entrada), `rin` (resistência diferencial), `sr` (slew rate) e `cmrr` (dB). Escreve `X<id> … EEVL_OPAMP3 …` com o subcircuito de `generic-ic-models.js` e `* @kind <id> opamp_no_power level=detailed supply=none|pins`; a importação devolve o mesmo componente. O nível não existe no FastSim (decisão do autor: só níveis 1 e 2).

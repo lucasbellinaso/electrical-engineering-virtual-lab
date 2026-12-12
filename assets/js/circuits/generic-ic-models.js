@@ -19,24 +19,28 @@ const isrc = (name, from, to, expr) => [`Ei${name} i${name}_t ${to} VALUE={v(${f
 
 export const GENERIC_IC_DEFAULTS = Object.freeze({
   EEVL_OPAMP: Object.freeze({Aol: 1e5, GBW: 1e6, SR: 1e6, Vsat: 0.01, Rout: 1, Vos: 0}),
+  EEVL_OPAMP3: Object.freeze({Aol: 1e5, GBW: 1e6, SR: 1e6, Vsat: 0.01, Rout: 1, Vos: 0, Ib: 0, Rin: 1e12, CMRR: 100}),
   EEVL_LDO: Object.freeze({Vout: 3.3, Vdo: 0.3}),
   EEVL_IGBT: Object.freeze({Vth: 5, Kp: 1, Bf: 20}),
   EEVL_LDO_ADJ: Object.freeze({Vref: 1.22, Vdo: 0.3, Aol: 1e4, GBW: 1e5}),
 });
 export const GENERIC_IC_PORTS = Object.freeze({
-  EEVL_OPAMP: ['inp', 'inn', 'vcc', 'vee', 'out'], EEVL_LDO: ['in', 'out', 'gnd'], EEVL_IGBT: ['c', 'g', 'e'], EEVL_LDO_ADJ: ['in', 'out', 'adj', 'gnd'],
+  EEVL_OPAMP: ['inp', 'inn', 'vcc', 'vee', 'out'], EEVL_OPAMP3: ['inp', 'inn', 'vcc', 'vee', 'out'], EEVL_LDO: ['in', 'out', 'gnd'], EEVL_IGBT: ['c', 'g', 'e'], EEVL_LDO_ADJ: ['in', 'out', 'adj', 'gnd'],
 });
 
 const params = (name) => Object.entries(GENERIC_IC_DEFAULTS[name]).map(([k, v]) => `${k}=${v}`).join(' ');
 const head = (name) => `.subckt ${name} ${GENERIC_IC_PORTS[name].join(' ')} params: ${params(name)}`;
 
-function opamp() {
+function opamp(detailed = false) {
   // Integrator node x: a current gm·vd (gm = 2π·GBW·Cx) charges Cx = 1 nF in parallel with Rx = Aol/gm, so the DC gain
   // is Aol and the pole GBW/Aol. That current is limited to ±SR·Cx, so |dv(x)/dt| <= SR. Beyond the rails minus Vsat a
   // 1 S conductance pulls x back (no wind-up), and the output follows x through Rout.
   const gm = `(${PI2}*GBW*1e-9)`, hi = 'v(vcc)-max(Vsat,1e-3)', lo = 'v(vee)+max(Vsat,1e-3)';
-  return [head('EEVL_OPAMP'),
-    ...isrc('gm', '0', 'x', `limit(${gm}*(v(inp,inn)+Vos),-SR*1e-9,SR*1e-9)`),
+  // detailed (level 3): input resistance Rin between the inputs, bias current Ib drawn by each input, finite common-mode rejection CMRR (dB)
+  const vd = detailed ? 'v(inp,inn)+Vos+(v(inp)+v(inn))/(2*10^(CMRR/20))' : 'v(inp,inn)+Vos';
+  return [head(detailed ? 'EEVL_OPAMP3' : 'EEVL_OPAMP'),
+    ...(detailed ? ['Rid inp inn {Rin}', 'Rgb gb 0 1u', 'Ibp inp gb DC {Ib}', 'Ibn inn gb DC {Ib}'] : []),
+    ...isrc('gm', '0', 'x', `limit(${gm}*(${vd}),-SR*1e-9,SR*1e-9)`),
     `Rx x 0 {Aol/${gm}}`, 'Cx x 0 1n',
     ...isrc('aw', 'x', '0', `max(v(x)-(${hi}),0)+min(v(x)-(${lo}),0)`),
     'Eo o 0 VALUE={v(x)}', 'Ro o out {Rout}',
@@ -60,7 +64,7 @@ function ldoAdj() {
     'Ep out in VALUE={v(x)+v(gnd)-v(in)}',
     '.ends'];
 }
-const BUILDERS = {EEVL_OPAMP: opamp, EEVL_IGBT: igbt, EEVL_LDO: ldo, EEVL_LDO_ADJ: ldoAdj};
+const BUILDERS = {EEVL_OPAMP: opamp, EEVL_OPAMP3: () => opamp(true), EEVL_IGBT: igbt, EEVL_LDO: ldo, EEVL_LDO_ADJ: ldoAdj};
 export const GENERIC_IC_MODELS = Object.freeze(Object.keys(BUILDERS));
 
 /** `.subckt` text of one model (with its default parameters). */
@@ -118,6 +122,7 @@ export const DEVICE_PARTS = Object.freeze({
 /** Pin-name aliases (upper case, spaces removed) of each model port. */
 const PIN_ALIASES = Object.freeze({
   EEVL_OPAMP: {inp: ['IN+', '+IN', 'INP', '+', 'NONINV', 'NI'], inn: ['IN-', '-IN', 'INN', '-', 'INV'], vcc: ['V+', 'VCC', 'VDD', 'VS+', '+V', 'V+S'], vee: ['V-', 'VEE', 'VSS', 'VS-', '-V', 'V-S'], out: ['OUT', 'VOUT', 'OUTPUT']},
+  EEVL_OPAMP3: {inp: ['IN+', '+IN', 'INP', '+', 'NONINV', 'NI'], inn: ['IN-', '-IN', 'INN', '-', 'INV'], vcc: ['V+', 'VCC', 'VDD', 'VS+', '+V', 'V+S'], vee: ['V-', 'VEE', 'VSS', 'VS-', '-V', 'V-S'], out: ['OUT', 'VOUT', 'OUTPUT']},
   EEVL_IGBT: {c: ['C', 'COLLECTOR'], g: ['G', 'GATE'], e: ['E', 'EMITTER']},
   EEVL_LDO: {in: ['IN', 'VIN'], out: ['OUT', 'VOUT'], gnd: ['GND', 'PGND', 'AGND', 'SGND']},
   EEVL_LDO_ADJ: {in: ['IN', 'VIN'], out: ['OUT', 'VOUT'], adj: ['ADJ', 'FB', 'SET'], gnd: ['GND', 'PGND', 'AGND', 'SGND']},
