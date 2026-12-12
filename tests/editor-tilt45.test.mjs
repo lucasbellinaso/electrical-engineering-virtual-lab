@@ -61,7 +61,7 @@ test('45°: JSON and Spice layout comment round trip (R, L, C and diode)', () =>
   assert.equal(buildNetlist(fromJSON({format: FORMAT, ...parsed.state}, registry), {layout: true}).text.match(/ t$/gm)?.length, 4);
 });
 
-test('45°: a pin never lands INSIDE the symbol\'s own lead (the lead would stick out past the connection node): the grid pin is at least as far from the pivot as the exact tilted pin, within 2 px', () => {
+test('45°: a pin never lands INSIDE the symbol\'s own lead (the lead would stick out past the connection node): the grid pin is at least as far from the pivot as the exact tilted pin, exactly', () => {
   for (const type of ['resistor', 'capacitor', 'inductor', 'diode']) for (const rotation of [0, 90, 180, 270]) for (const mirror of [false, true]) {
     const {doc, registry, stack} = setup();
     const id = stack.addComponent({type, position: {x: 100, y: 100}, rotation, mirror});
@@ -74,7 +74,7 @@ test('45°: a pin never lands INSIDE the symbol\'s own lead (the lead would stic
     const mid = {x: (ps[0].position.x + ps[1].position.x) / 2, y: (ps[0].position.y + ps[1].position.y) / 2};
     for (const p of ps) {
       const exact = Math.hypot(p.offset.x - pv.x, p.offset.y - pv.y), real = Math.hypot(p.position.x - mid.x, p.position.y - mid.y);
-      assert.ok(real >= exact - 2.2, `${type} r${rotation} m${mirror}: ${real} vs ${exact}`);
+      assert.ok(real >= exact - 0.02, `${type} r${rotation} m${mirror}: ${real} vs ${exact}`);
     }
   }
 });

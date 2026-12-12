@@ -26,7 +26,7 @@ export const TILTABLE = Object.freeze(new Set(['resistor', 'capacitor', 'inducto
 const TILT_GRID = 10;
 // nearest multiple of 10, symmetric about the pivot, but never more than TILT_SLACK short of the exact tilted pin: a pin that lands INSIDE the symbol's own lead would
 // leave the lead sticking out past the connection node (it looks unconnected), so those pins go one grid step outward and the lead is stretched instead
-const TILT_SLACK = 1.5;
+const TILT_SLACK = 0.01;   // the lead must end EXACTLY on the grid pin: never any overshoot
 const snapSym = (v) => { const a = Math.abs(v); let r = Math.round(a / TILT_GRID + 1e-9) * TILT_GRID; if (r < a - TILT_SLACK) r += TILT_GRID; return Math.sign(v) * r; };
 /** World position of a local offset of a TILTED component (mirror, rotation, then +45° about the pivot, snapped to the grid, symmetric about the pivot). */
 export function tiltedPoint(descriptor, component, offset) {
