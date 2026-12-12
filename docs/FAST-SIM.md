@@ -645,8 +645,10 @@ Implementação: `sampleRate`, `schedule` e `hit` em `assets/js/fastsim/blocks.j
   a frequência de amostragem só pode ser dividida por um inteiro. Caso contrário a compilação falha com os blocos, os dois períodos e a razão. O
   bloco lento toma a amostra do instante coincidente. Offsets não entram na regra, nem entradas contínuas ou constantes (amostradas em qualquer
   `Ts`). Blocos puros que misturam taxas diferentes produzem um sinal contínuo, que pode ser amostrado em qualquer `Ts`.
-- **Limitações.** O modo contínuo (scope) e o modo ao vivo ainda desenham os sinais discretos como valor segurado na grade comum. Instantes fora da grade
-  de `dt` não são suportados (o passo fixo não é dividido nos instantes de amostragem).
+- **Modo ao vivo e scope.** Os pedaços (`onChunk`, mensagem `chunk` do Worker) trazem de cada sinal discreto só as amostras novas, com os instantes
+  em `times[nome]`; no scope os buffers de `bufferRows` linhas voltam ao início a cada envio, também os dos discretos. O buffer ao vivo
+  (`live-buffer.js`) guarda os discretos à parte, com os seus instantes, recortados pela janela do scope, e o gráfico os desenha como pontos.
+- **Limitação.** Instantes fora da grade de `dt` não são suportados (o passo fixo não é dividido nos instantes de amostragem).
 
 ## 10. Desempenho e precisão
 

@@ -19,8 +19,8 @@ const now = () => (typeof performance !== 'undefined' ? performance.now() : Date
 /**
  * @param {object} plan  saída de compileModel
  * @param {{scriptHost?:{call:Function}, onProgress?:(f:number)=>void, signal?:{aborted:boolean}, onLog?:(s:string)=>void,
- *   onChunk?:(c:{t:Float64Array, signals:Record<string, Float64Array|Float64Array[]>, final:boolean})=>void, chunkSignals?:string[], chunkMs?:number}} [opts]
- *   `onChunk` (modo ao vivo): a cada ~`chunkMs` ms de relógio recebe as amostras gravadas novas dos sinais reais `chunkSignals` (verificação a cada 256 passos); a última chamada tem `final: true`.
+ *   onChunk?:(c:{t:Float64Array, signals:Record<string, Float64Array|Float64Array[]>, times:Record<string, Float64Array>, final:boolean})=>void, chunkSignals?:string[], chunkMs?:number}} [opts]
+ *   `onChunk` (modo ao vivo): a cada ~`chunkMs` ms de relógio recebe as amostras gravadas novas dos sinais reais `chunkSignals` (verificação a cada 256 passos); a última chamada tem `final: true`. Um sinal discreto vem só com as amostras novas e os seus instantes em `times[nome]`.
  * @returns {{t:Float64Array, signals:Record<string, Float64Array|Float64Array[]>, times:Record<string, Float64Array>, rates:Record<string, {Ts:number, offset:number}>, stats:object}}
  *   `signals` de sinais discretos (taxa {Ts, offset} em `rates`) guardam só as amostras, nos instantes `times[nome]`; os demais seguem `t`.
  */
@@ -232,22 +232,23 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   if (E && onLog) { try { const tc = E.net.timeConstants(sw); log(`electrical: τmin=${fmtT(tc.tauMin)}, τmax=${fmtT(tc.tauMax)} (initial topology), dt/τmin=${Number((dt / tc.tauMin).toPrecision(3))}`); } catch { /* informativo */ } }
 
   /* registro: sinais contínuos na grade comum (a cada `decimation` passos); sinais discretos (r.rate, ver model.js assignRates) só nos seus
-     instantes de amostragem, com vetor de tempo próprio, independente de `decimation`. No modo contínuo (scope) tudo vai à grade comum. */
+     instantes de amostragem, com vetor de tempo próprio, independente de `decimation`. No modo contínuo (scope) só os sinais pedidos ao vivo são
+     gravados, em buffers de `bufferRows` linhas esvaziados a cada envio (os discretos também só nas amostras). */
   const arrsOf = (r, n) => Array.from({ length: r.dtype === 'complex' ? 2 * r.width : r.width }, () => new Float64Array(n));
-  const discRec = (r) => !continuous && r.rate;
-  const groups = new Map();   // "n,k0" -> {n, k0, len, t, recs, i}
+  const liveWant = new Set(onChunk ? chunkSignals ?? [] : []);
+  const discRec = (r) => r.rate && (!continuous || r.names.some((n) => liveWant.has(n)));
+  const groups = new Map();   // "n,k0" -> {n, k0, len, t, recs, i, sent}
   const drecs = [];
   for (const r of plan.records) {
     if (!discRec(r)) continue;
     const n = Math.max(1, Math.round(r.rate.Ts / dt)), k0 = Math.round((r.rate.offset || 0) / dt), key = `${n},${k0}`;
     let g = groups.get(key);
-    if (!g) { const len = N >= k0 ? Math.floor((N - k0) / n) + 1 : 0; g = { n, k0, len, t: new Float64Array(len), recs: [], i: 0 }; groups.set(key, g); }
+    if (!g) { const len = continuous ? bufferRows : N >= k0 ? Math.floor((N - k0) / n) + 1 : 0; g = { n, k0, len, t: new Float64Array(len), recs: [], i: 0, sent: 0 }; groups.set(key, g); }
     const d = { r, arrs: arrsOf(r, g.len), g };
     g.recs.push(d); drecs.push(d);
   }
   const dgroups = [...groups.values()];
-  const liveWant = new Set(onChunk ? chunkSignals ?? [] : []);
-  const gridRecords = plan.records.filter((r) => !discRec(r) || r.names.some((n) => liveWant.has(n)));   // discretos pedidos ao vivo: também na grade (só para os pedaços)
+  const gridRecords = plan.records.filter((r) => !discRec(r) && !(continuous && r.rate));
   const nrec = continuous ? bufferRows : Math.floor(N / dec) + 1;
   const recWidth = gridRecords.reduce((a, r) => a + (r.dtype === 'complex' ? 2 * r.width : r.width), 1);
   const dWidth = drecs.reduce((a, d) => a + d.arrs.length * d.g.len, 0) + dgroups.reduce((a, g) => a + g.len, 0);
@@ -265,18 +266,27 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       const names = r.names.filter((n) => want.has(n));
       if (names.length) live.push({ names, arrs, scalar: r.width === 1 });
     }
+    for (const { r, arrs, g } of drecs) {   // discretos: as amostras novas e os seus instantes (`times` do pedaço)
+      if (r.dtype === 'complex') continue;
+      const names = r.names.filter((n) => want.has(n));
+      if (names.length) live.push({ names, arrs, scalar: r.width === 1, g });
+    }
   }
   const flushChunk = (final) => {
-    if (nr === sent && !final) return;
-    const sg = {};
-    for (const { names, arrs, scalar } of live) {
-      const val = scalar ? arrs[0].slice(sent, nr) : arrs.map((a) => a.slice(sent, nr));
-      for (const n of names) sg[n] = val;
+    if (nr === sent && !final && dgroups.every((g) => g.i === g.sent)) return;
+    const sg = {}, times = {};
+    for (const { names, arrs, scalar, g } of live) {
+      const a0 = g ? g.sent : sent, a1 = g ? g.i : nr;
+      const val = scalar ? arrs[0].slice(a0, a1) : arrs.map((a) => a.slice(a0, a1));
+      for (const n of names) { sg[n] = val; if (g) times[n] = g.t.slice(a0, a1); }
     }
     const tt = tOut.slice(sent, nr);
     sent = nr; lastChunk = now();
-    onChunk({ t: tt, signals: sg, final });
+    for (const g of dgroups) g.sent = g.i;
+    onChunk({ t: tt, signals: sg, times, final });
   };
+  /** Modo contínuo: um buffer cheio é enviado e todos recomeçam do início (nada se acumula). */
+  const wrap = () => { if (onChunk) flushChunk(false); nr = 0; sent = 0; for (const g of dgroups) { g.i = 0; g.sent = 0; } };
 
   const abortErr = () => Object.assign(new Error('simulação interrompida'), { code: 'FASTSIM_ABORTED' });
   const every = Number.isFinite(N) ? Math.max(1, Math.floor(N / 200)) : Infinity;
@@ -293,7 +303,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       tOut[nr] = c.t;
       for (let i = 0; i < recs.length; i++) { const { r, arrs } = recs[i], s = sigs[r.sig]; for (let j = 0; j < arrs.length; j++) arrs[j][nr] = s[j]; }
       nr++;
-      if (continuous && nr === nrec) { if (onChunk) flushChunk(false); nr = 0; sent = 0; }   // scope mode: nothing accumulates
+      if (continuous && nr === nrec) wrap();   // scope mode: nothing accumulates
     }
     for (let q = 0; q < dgroups.length; q++) {   // amostras discretas: depois das saídas do passo, como a grade comum
       const g = dgroups[q];
@@ -301,6 +311,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       const i = g.i++;
       g.t[i] = c.t;
       for (const { r, arrs } of g.recs) { const sv = sigs[r.sig]; for (let j = 0; j < arrs.length; j++) arrs[j][i] = sv[j]; }
+      if (continuous && g.i === g.len) wrap();
     }
     if (k === N) break;
     if (ms) ms.step();   // before the other updates: it evaluates the loop at the stage states and restores the base-step signals

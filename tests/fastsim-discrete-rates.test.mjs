@@ -153,3 +153,47 @@ test('workspace e gráfico: linhas da amostra discreta e pontos (stem) nos insta
   assert.equal(dense.lineStyle, 'none');   // muitas amostras: só marcadores, nunca unidas por linhas
   assert.equal(dense.marker, '.');
 });
+
+test('modo ao vivo: pedaços trazem só as amostras novas dos discretos, com os instantes em times; a soma dos pedaços é o resultado', async () => {
+  const dt = 1e-5, Ts = 3 * dt;
+  const chunks = [];
+  const r = await runModel(model([C('R', 'ramp', { y: 'u' }, { slope: 1 }), C('D', 'delay', { u: 'u', y: 'y' }, { Ts }), P('y'), P('u')], { tStop: 0.05, dt, decimation: 4 }),
+    {}, { loader, onChunk: (c) => chunks.push(c), chunkSignals: ['y', 'u'], chunkMs: 0 });
+  assert.ok(chunks.length > 1);
+  const cat = (k, f) => chunks.flatMap((c) => Array.from(f(c)[k] ?? []));
+  assert.deepEqual(cat('y', (c) => c.times), Array.from(r.times.y));
+  assert.deepEqual(cat('y', (c) => c.signals), Array.from(r.signals.y));
+  assert.deepEqual(chunks.flatMap((c) => Array.from(c.t)), Array.from(r.t));
+  assert.ok(chunks.every((c) => c.times.u === undefined));
+});
+
+test('modo contínuo (scope): discretos chegam como amostras, nos instantes certos, através da volta dos buffers', async () => {
+  const dt = 1e-5, Ts = 2 * dt;
+  const chunks = [];
+  const ctrl = { aborted: false };
+  await assert.rejects(runModel(model([C('R', 'ramp', { y: 'u' }, { slope: 1 / dt }), C('D', 'delay', { u: 'u', y: 'y' }, { Ts }), P('y'), P('u')], { tStop: 1, dt, decimation: 1 }),
+    {}, { loader, continuous: true, chunkMs: 0, chunkSignals: ['y', 'u'], signal: ctrl, onChunk: (c) => { chunks.push(c); if (chunks.length > 40) ctrl.aborted = true; } }), /interrompida/);
+  const ty = chunks.flatMap((c) => Array.from(c.times.y ?? [])), y = chunks.flatMap((c) => Array.from(c.signals.y ?? []));
+  assert.ok(ty.length > 2048, `${ty.length} amostras`);   // passou da volta do buffer (bufferRows = 2048)
+  for (let m = 0; m < ty.length; m++) {
+    assert.equal(Math.round(ty[m] / dt), 2 * m, `t[${m}]`);
+    assert.equal(Math.round(y[m]), m ? 2 * (m - 1) : 0, `y[${m}]`);   // atraso de uma amostra da rampa u = k
+  }
+  const tu = chunks.flatMap((c) => Array.from(c.t));
+  tu.forEach((x, i) => assert.equal(Math.round(x / dt), i));
+});
+
+test('buffer ao vivo: discretos ficam com os seus instantes (pontos), recortados pela janela do scope', async () => {
+  const { createLiveBuffer } = await import('../assets/js/fastsim/live-buffer.js');
+  const b = createLiveBuffer({ maxPoints: 100, windowSec: 1 });
+  b.append(Float64Array.of(0, 0.5, 1), { u: Float64Array.of(0, 1, 2), y: Float64Array.of(10) }, { y: Float64Array.of(0) });
+  b.append(Float64Array.of(1.5, 2), { u: Float64Array.of(3, 4), y: Float64Array.of(11, 12) }, { y: Float64Array.of(1, 2) });
+  const s = b.snapshot();
+  assert.deepEqual(s.time, [1, 1.5, 2]);
+  assert.deepEqual(s.series.u, [2, 3, 4]);
+  assert.deepEqual(s.times.y, [1, 2]);
+  assert.deepEqual(s.series.y, [11, 12]);
+  assert.deepEqual(b.labels().sort(), ['u', 'y']);
+  const { spec } = tranWaveformSpec({ nodes: ['u', 'y'], time: s.time, nodeVoltages: s.series, nodeTimes: s.times });
+  assert.deepEqual(spec.axes[0].traces.map((t) => t.kind), ['line', 'stem']);
+});

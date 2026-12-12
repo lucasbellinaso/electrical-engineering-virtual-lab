@@ -1,5 +1,5 @@
 // Worker de módulo do simulador rápido (docs/FAST-SIM.md). Recebe {type:'run', model, params}; responde
-// Com `msg.live = {names, chunkMs?}` (modo ao vivo) envia também {type:'chunk', t, signals, final} a cada ~100 ms (só os sinais escolhidos; sem
+// Com `msg.live = {names, chunkMs?}` (modo ao vivo) envia também {type:'chunk', t, signals, times, final} (times: instantes das amostras novas de cada sinal discreto) a cada ~100 ms (só os sinais escolhidos; sem
 // nomes válidos, probes e depois os primeiros sinais escalares gravados) e {type:'live', names} antes. Respostas: {type:'progress', fraction} | {type:'log', text} | {type:'result', t, signals, times, rates, figures, stats, output, workspace} (times/rates: sinais discretos, só as amostras) | {type:'error', message}.
 import { runModel } from './runner.js';
 import { summarizeVars } from './workspace-summary.js';
@@ -49,7 +49,8 @@ self.onmessage = async (ev) => {
       const add = (a) => { if (a.buffer.byteLength && !seen.has(a.buffer)) { seen.add(a.buffer); tr.push(a.buffer); } };
       add(c.t);
       for (const v of Object.values(c.signals)) { if (Array.isArray(v)) v.forEach(add); else add(v); }
-      self.postMessage({ type: 'chunk', t: c.t, signals: c.signals, final: c.final }, tr);
+      for (const v of Object.values(c.times ?? {})) add(v);
+      self.postMessage({ type: 'chunk', t: c.t, signals: c.signals, times: c.times ?? {}, final: c.final }, tr);
     };
     const r = await runModel(msg.model, msg.params ?? {}, {
       ...(live ? { onChunk: sendChunk, chunkSignals: pickNames, chunkMs: live.chunkMs ?? 100 } : {}),

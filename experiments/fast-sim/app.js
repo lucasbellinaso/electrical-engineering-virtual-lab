@@ -637,10 +637,10 @@ function startLive(selected) {
     L.raf = 0;
     const snap = L.buf.snapshot(), nodes = Object.keys(snap.series);
     if (!nodes.length) return;
-    const {spec} = tranWaveformSpec({nodes, time: snap.time, nodeVoltages: snap.series}, {id: fig, labels: {time: tr('run.timeAxis'), volt: '', title: tr('run.liveTitle', {names: L.names.join(', ')})}});
+    const {spec} = tranWaveformSpec({nodes, time: snap.time, nodeVoltages: snap.series, nodeTimes: snap.times}, {id: fig, labels: {time: tr('run.timeAxis'), volt: '', title: tr('run.liveTitle', {names: L.names.join(', ')})}});
     figures.apply({type: 'fig', ops: [{op: 'set', id: fig, spec: {...spec, id: fig}}], current: fig});
   };
-  L.push = (msg) => { L.buf.append(msg.t, msg.signals); if (!L.raf) L.raf = requestAnimationFrame(L.draw); };
+  L.push = (msg) => { L.buf.append(msg.t, msg.signals, msg.times); if (!L.raf) L.raf = requestAnimationFrame(L.draw); };
   L.stop = () => { if (L.raf) { cancelAnimationFrame(L.raf); L.raf = 0; } };
   return L;
 }

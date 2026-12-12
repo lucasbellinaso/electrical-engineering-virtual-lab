@@ -23,6 +23,15 @@ export function minMaxDecimate(t, y, maxPoints) {
 export function createLiveBuffer({maxPoints = 2000, hardLimit = 400000, windowSec = 0} = {}) {   // windowSec > 0: scope window, points older than the last time minus windowSec are dropped
   let t = [];
   const series = new Map();   // label -> number[] (same length as t)
+  // discrete-time signals (chunk `times`): label -> {t: number[], y: number[]}, their own sampling instants, kept apart from the common grid
+  const samples = new Map();
+  let tLast = -Infinity;
+  const trimSamples = () => {
+    for (const d of samples.values()) {
+      if (windowSec > 0) { const cut = tLast - windowSec; let i = 0; while (i < d.t.length && d.t[i] < cut) i++; if (i) { d.t.splice(0, i); d.y.splice(0, i); } }
+      if (d.t.length > hardLimit) { const drop = d.t.length - Math.floor(hardLimit / 2); d.t.splice(0, drop); d.y.splice(0, drop); }   // keep the most recent half
+    }
+  };
   const compact = () => {
     const keep = Math.floor(hardLimit / 2);
     // one common time base: decimate by the first series' extremes and apply the same indices to all (cheap, keeps shapes)
@@ -33,10 +42,21 @@ export function createLiveBuffer({maxPoints = 2000, hardLimit = 400000, windowSe
     for (const [k, y] of series) series.set(k, idx.map((i) => y[i]));
   };
   return {
-    append(chunkT, signals) {
+    append(chunkT, signals, times = {}) {
       const m = chunkT.length;
+      for (const [name, tt] of Object.entries(times ?? {})) {
+        for (const {label, y} of signalSeries(name, signals[name])) {
+          let d = samples.get(label);
+          if (!d) { d = {t: [], y: []}; samples.set(label, d); }
+          for (let i = 0; i < tt.length; i++) { d.t.push(tt[i]); d.y.push(y[i]); }
+        }
+        if (tt.length && tt[tt.length - 1] > tLast) tLast = tt[tt.length - 1];
+      }
+      if (m && chunkT[m - 1] > tLast) tLast = chunkT[m - 1];
+      trimSamples();
       if (!m) return;
       for (const [name, val] of Object.entries(signals)) {
+        if (times?.[name]) continue;
         for (const {label, y} of signalSeries(name, val)) {
           let a = series.get(label);
           if (!a) { a = new Array(t.length).fill(NaN); series.set(label, a); }
@@ -54,11 +74,16 @@ export function createLiveBuffer({maxPoints = 2000, hardLimit = 400000, windowSe
       if (t.length > hardLimit) compact();
     },
     get length() { return t.length; },
-    labels: () => [...series.keys()],
-    /** {time, series:{label: y[]}}: one common time base made of the min/max indices of every series (<= maxPoints points per series). */
+    labels: () => [...series.keys(), ...samples.keys()],
+    /**
+     * {time, series:{label: y[]}, times:{label: t[]}}: one common time base made of the min/max indices of every continuous series (<= maxPoints
+     * points per series); a discrete-time series keeps its own instants in `times` (min/max decimated to <= maxPoints samples, never interpolated).
+     */
     snapshot() {
+      const times = {}, dser = {};
+      for (const [k, d] of samples) { const r = minMaxDecimate(d.t, d.y, maxPoints); times[k] = Array.from(r.t); dser[k] = Array.from(r.y); }
       const n = t.length;
-      if (n <= maxPoints) return {time: t.slice(), series: Object.fromEntries([...series].map(([k, y]) => [k, y.slice()]))};
+      if (n <= maxPoints) return {time: t.slice(), series: {...Object.fromEntries([...series].map(([k, y]) => [k, y.slice()])), ...dser}, times};
       const idx = new Set(), buckets = Math.floor(maxPoints / 2), size = n / buckets;
       for (const y of series.values()) {
         for (let b = 0; b < buckets; b++) {
@@ -70,8 +95,8 @@ export function createLiveBuffer({maxPoints = 2000, hardLimit = 400000, windowSe
         }
       }
       const order = [...idx].sort((p, q) => p - q);
-      return {time: order.map((i) => t[i]), series: Object.fromEntries([...series].map(([k, y]) => [k, order.map((i) => y[i])]))};
+      return {time: order.map((i) => t[i]), series: {...Object.fromEntries([...series].map(([k, y]) => [k, order.map((i) => y[i])])), ...dser}, times};
     },
-    clear() { t = []; series.clear(); },
+    clear() { t = []; series.clear(); samples.clear(); tLast = -Infinity; },
   };
 }
