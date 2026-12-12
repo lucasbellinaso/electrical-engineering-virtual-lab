@@ -329,6 +329,12 @@ function transposeImpl(a, conjugate) {
   }
   assertOperand(a, conjugate ? "'" : ".'");
   const A = a;
+  if (A.im === null && A.dims === null && (A.rows === 1 || A.cols === 1)) {
+    // Vetor real: a transposta tem os mesmos elementos na mesma ordem (só troca linhas por colunas).
+    const re = newReal(A.re.length);
+    re.set(A.re);
+    return canon(makeMatrix(A.cols, A.rows, re, null, A.logical));
+  }
   const out = makeMatrix(A.cols, A.rows, null, A.im ? true : null, A.logical);
   for (let j = 0; j < A.cols; j++) {
     for (let i = 0; i < A.rows; i++) {

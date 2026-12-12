@@ -323,9 +323,54 @@ function pairwiseExtremum(A, B, fname, isMax) {
   });
 }
 
+// max/min de dois argumentos reais: matriz×matriz de mesmo tamanho, ou matriz×número (qualquer ordem). Mesma regra de
+// escolha de pairwiseExtremum (NaN perde; empate fica com A), sem criar a matriz 1×1 do número nem chamar o kernel por
+// elemento. Devolve null nos demais casos (o caminho genérico trata).
+function realPairExtremum(a, b, isMax) {
+  const am = a !== null && typeof a === 'object' && a.type === 'matrix';
+  const bm = b !== null && typeof b === 'object' && b.type === 'matrix';
+  if (!am && !bm) return null;
+  if (!am && typeof a !== 'number') return null;
+  if (!bm && typeof b !== 'number') return null;
+  if ((am && (a.im !== null || a.dims !== null)) || (bm && (b.im !== null || b.dims !== null))) return null;
+  if (am && bm && (a.rows !== b.rows || a.cols !== b.cols)) return null;
+  const M = am ? a : b;
+  const n = M.rows * M.cols;
+  if (n <= 1) return null;
+  const out = makeMatrix(M.rows, M.cols, null);
+  const ore = out.re;
+  if (am && bm) {
+    const x = a.re, y = b.re;
+    for (let k = 0; k < n; k++) {
+      const ar = x[k], br = y[k];
+      const useB = ar !== ar ? br === br : br !== br ? false : (isMax ? br > ar : br < ar);
+      ore[k] = useB ? br : ar;
+    }
+  } else if (am) {
+    const x = a.re;
+    for (let k = 0; k < n; k++) {
+      const ar = x[k];
+      const useB = ar !== ar ? b === b : b !== b ? false : (isMax ? b > ar : b < ar);
+      ore[k] = useB ? b : ar;
+    }
+  } else {
+    const y = b.re;
+    for (let k = 0; k < n; k++) {
+      const br = y[k];
+      const useB = a !== a ? br === br : br !== br ? false : (isMax ? br > a : br < a);
+      ore[k] = useB ? br : a;
+    }
+  }
+  return out;
+}
+
 function minmax(isMax) {
   const fname = isMax ? 'max' : 'min';
   return (args, nargout) => {
+    if (args.length === 2 && nargout <= 1) {
+      const r = realPairExtremum(args[0], args[1], isMax);
+      if (r !== null) return [r];
+    }
     const A = numeric(args[0], fname);
     if (args.length === 2) {
       if (nargout > 1) fail('tooManyOutputs', { name: fname, max: 1 });
