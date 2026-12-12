@@ -125,7 +125,7 @@ const DRAW = {
     path('M30 12H44V24M44 36V48H30M38 36H50L44 24ZM38 24H50');                                                       // body diode
     thermalMark(path, text, p);
   },
-  thyristor: ({path}) => path('M0 20H22M38 20H60M22 10L38 20L22 30ZM38 10V30M38 26L48 40'),
+  thyristor: ({path}) => path('M0 20H22M38 20H60M22 10L38 20L22 30ZM38 10V30M38 26L50 40'),
   dc_machine: ({path, add, text}) => {
     const r = 22, cx = 30, cy = 30, edge = (y) => +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
     path(`M0 10H${edge(10)}M0 50H${edge(50)}M52 30H60`); add('circle', {...dot([cx, cy], r)});

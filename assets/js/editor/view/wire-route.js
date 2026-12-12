@@ -201,7 +201,12 @@ function routeCore(start, end, {obstacles = [], preferFirst = 'h', existingWires
   const [x0, x1] = lo(S.x, E.x), [y0, y1] = lo(S.y, E.y);
   for (let x = Math.ceil(x0 / grid) * grid; x <= x1; x += grid) xs.add(x);
   for (let y = Math.ceil(y0 / grid) * grid; y <= y1; y += grid) ys.add(y);
-  for (const r of rects) { for (const dx of [-clearance, clearance]) { xs.add(r.x + dx); xs.add(r.x + r.width + dx); } for (const dy of [-clearance, clearance]) { ys.add(r.y + dy); ys.add(r.y + r.height + dy); } }
+  // Lanes around an obstacle sit on the grid (a symbol edge is often between grid lines): rounded outward, so the clearance is never smaller.
+  const down = (v) => Math.floor(v / grid) * grid, up = (v) => Math.ceil(v / grid) * grid;
+  for (const r of rects) {
+    xs.add(down(r.x - clearance)); xs.add(up(r.x + r.width + clearance)); xs.add(down(r.x + clearance)); xs.add(up(r.x + r.width - clearance));
+    ys.add(down(r.y - clearance)); ys.add(up(r.y + r.height + clearance)); ys.add(down(r.y + clearance)); ys.add(up(r.y + r.height - clearance));
+  }
   if (first) { for (const d of [-first.min, first.min]) { xs.add(S.x + d); xs.add(E.x + d); ys.add(S.y + d); ys.add(E.y + d); } }
   if (xs.size * ys.size > maxNodes * 2) { xs.clear(); xs.add(S.x); xs.add(E.x); ys.clear(); ys.add(S.y); ys.add(E.y); }
   const cands = S.x === E.x || S.y === E.y ? [[S, E]] : [];

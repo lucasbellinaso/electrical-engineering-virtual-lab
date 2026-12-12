@@ -2969,6 +2969,37 @@ try {
     assert.equal(await ev("document.querySelector('#scripts-body').hidden"), false, 'Scripts tab opened');
   });
 
+  await step('wires stay on the grid: pulling wires between the pins of a diode bridge (pin to pin, to a free point) and dragging their segments never leaves a vertex off the grid', async () => {
+    await resetFresh();
+    const place = (type, x, y, rotation = 0) => ev(`${H}.stack.addComponent({type:'${type}',position:{x:${x},y:${y}},rotation:${rotation}})`);
+    const D = [];
+    for (const [x, y, r] of [[200, 100, 45], [300, 100, 0], [200, 200, 0], [300, 200, 90]]) D.push(await place('diode', x, y, r % 90 ? 0 : r));
+    const V = await place('vsource', 100, 150), R = await place('resistor', 400, 150, 90), G = await place('ground', 400, 260);
+    const off = () => ev(`(()=>{const bad=[];for(const w of ${H}.doc.state.wires){for(const p of ${H}.doc.wirePoints(w.id)){if(p.x%10||p.y%10)bad.push([w.id,p.x,p.y]);}}return bad})()`);
+    const ports = () => ev(`(()=>{const o=[];for(const c of ${H}.doc.state.components)for(const p of ${H}.doc.ports(c.id))o.push({c:c.id,p:p.id,x:p.position.x,y:p.position.y});return o})()`);
+    const all = await ports();
+    const pick = (i) => all[i % all.length];
+    for (let i = 0; i < 14; i++) {
+      const a = pick(i * 3), b = pick(i * 5 + 2);
+      const ca = await client(a.x, a.y), cb = i % 3 === 0 ? await client(a.x + 53 + i, a.y + 37 + 3 * i) : await client(b.x, b.y);
+      await drag(ca, cb);
+      const bad = await off();
+      assert.deepEqual(bad, [], `off grid after pull ${i}`);
+    }
+    // drag segments / vertices of every wire
+    for (const w of await ev(`${H}.doc.state.wires.map((w)=>w.id)`)) {
+      const pts = await ev(`${H}.doc.wirePoints('${w}')`);
+      for (let k = 0; k + 1 < pts.length; k++) {
+        const m = {x: (pts[k].x + pts[k + 1].x) / 2, y: (pts[k].y + pts[k + 1].y) / 2};
+        const c0 = await client(m.x, m.y), c1 = await client(m.x + 27, m.y + 33);
+        await drag(c0, c1);
+        const bad = await off();
+        assert.deepEqual(bad, [], `off grid after dragging a segment of ${w}`);
+      }
+    }
+    assert.deepEqual(await off(), []);
+  });
+
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 
   // ---- screenshots ----
