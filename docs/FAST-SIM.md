@@ -641,8 +641,10 @@ Implementação: `sampleRate`, `schedule` e `hit` em `assets/js/fastsim/blocks.j
 - **Ordem em instantes coincidentes.** Em cada passo: (1) saídas de todos os blocos em ordem topológica, de modo que um bloco discreto com feedthrough
   vê as amostras do mesmo instante de quem o alimenta, qualquer que seja a taxa; (2) registro; (3) atualização dos estados (`update`) dos blocos que
   amostram nesse passo; (4) redes físicas. A ordem é determinística (mesmo modelo, mesmos resultados).
-- **Transições de taxa.** Um bloco lento que lê um rápido toma a amostra mais recente (a do instante coincidente, se houver); um rápido que lê um lento
-  vê o valor segurado da última amostra lenta. Não há bloco de transição de taxa: a semântica acima é a do bloco que lê.
+- **Transições de taxa.** Um bloco amostrado (inclusive `zoh`) que lê um sinal discreto precisa ter `Ts` = N·`Ts` da entrada, com N inteiro ≥ 1:
+  a frequência de amostragem só pode ser dividida por um inteiro. Caso contrário a compilação falha com os blocos, os dois períodos e a razão. O
+  bloco lento toma a amostra do instante coincidente. Offsets não entram na regra, nem entradas contínuas ou constantes (amostradas em qualquer
+  `Ts`). Blocos puros que misturam taxas diferentes produzem um sinal contínuo, que pode ser amostrado em qualquer `Ts`.
 - **Limitações.** O modo contínuo (scope) e o modo ao vivo ainda desenham os sinais discretos como valor segurado na grade comum. Instantes fora da grade
   de `dt` não são suportados (o passo fixo não é dividido nos instantes de amostragem).
 

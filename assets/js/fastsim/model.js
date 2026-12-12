@@ -1047,6 +1047,8 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
  *  - bloco `pure` com entradas (ganho, soma, comparação, mux…) herda a taxa comum das entradas não constantes; taxas diferentes ou uma
  *    entrada contínua → contínuo; só constantes → 'const';
  *  - demais blocos (fontes no tempo, tf, integrador, pwm, script com Ts = 0, sensores das redes) → contínuo.
+ * Erro: bloco amostrado (zoh incluso) cujo Ts não é múltiplo inteiro ≥ 1 do Ts de uma entrada discreta (a taxa só pode ser dividida por um
+ * inteiro; offsets e entradas contínuas ou constantes não entram na regra).
  * `sorted` está em ordem topológica: entradas de blocos `pure` (com feedthrough) já têm taxa quando o bloco é visitado.
  */
 const sameRate = (a, b) => Math.abs(a.Ts - b.Ts) <= 1e-9 * Math.max(a.Ts, b.Ts) && Math.abs(a.offset - b.offset) <= 1e-9 * Math.max(a.Ts, b.Ts);
@@ -1056,10 +1058,24 @@ function assignRates(sorted, signals) {
     const r = own(b);
     if (r) for (const sg of b.outSig) signals[sg].rate = r;
   }
+  const driver = new Map();
+  for (const b of sorted) for (const sg of b.outSig) driver.set(sg, b);
+  const checkRatio = (b) => {   // bloco amostrado (zoh incluso) lendo um sinal discreto: Ts do bloco = N·Ts da entrada, N inteiro ≥ 1
+    const rb = sampleRate(b.type, b.params);
+    if (!rb) return;
+    b.inSig.forEach((sg, k) => {
+      const q = signals[sg].rate;
+      if (!q || q === 'const') return;
+      const ratio = rb.Ts / q.Ts, n = Math.round(ratio);
+      if (n >= 1 && Math.abs(ratio - n) <= 1e-9 * Math.max(1, n)) return;
+      const from = driver.get(sg);
+      throw new Error(`fastsim: ${b.id}: Ts=${rb.Ts} não é múltiplo inteiro (≥ 1) do Ts=${q.Ts} do sinal discreto de entrada ${k + 1}${from ? ` (de ${from.id})` : ''}: razão ${Number(ratio.toPrecision(6))}; a frequência de amostragem do bloco deve ser a da entrada dividida por um inteiro ≥ 1`);
+    });
+  };
   for (const b of sorted) {
     if (own(b)) continue;
     const B = BLOCKS[b.type];
-    let r = null;
+        let r = null;
     if (b.type === 'constant') r = 'const';
     else if (B.pure && b.inSig.length) {
       r = 'const';
@@ -1072,6 +1088,7 @@ function assignRates(sorted, signals) {
     }
     for (const sg of b.outSig) signals[sg].rate = r;
   }
+  for (const b of sorted) checkRatio(b);   // depois de todas as taxas: entradas vindas de laços (delay) também já têm taxa
 }
 /** `args` of a script block keep their matrix shape (`number[][]` with more than one row or column reaches the function as a matrix); other values flatten as in toVecOrNum. */
 function toArgValue(v) { return Array.isArray(v) && Array.isArray(v[0]) && (v.length > 1 || v[0].length > 1) ? v.map((r) => r.slice()) : toVecOrNum(v); }

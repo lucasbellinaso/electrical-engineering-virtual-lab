@@ -65,14 +65,15 @@ test('registro discreto independe da decimação: todas as amostras, nos instant
 
 test('múltiplas taxas com offset: agenda, valores e ordem nos instantes coincidentes', async () => {
   const dt = 1e-5, T1 = 2 * dt, T2 = 6 * dt, off = 3 * dt;
-  // u = k (rampa em passos); A: atraso a T1; B: atraso a T2 com offset lendo A (taxa mais lenta lê a amostra mais recente da rápida);
-  // H: amostra B segurada a cada passo (taxa rápida lê a lenta segurada)
-  const r = await run(model([
+  // u = k (rampa em passos); A: atraso a T1; B: atraso a T2 = 3·T1 com offset lendo A (taxa mais lenta lê a amostra mais recente da rápida);
+  // F: ganho 1 com feedthrough a T2 lendo B (mesma taxa, lê a amostra do instante coincidente); a parte contínua (u) entra em qualquer taxa
+  const comps = [
     C('R', 'ramp', { y: 'u' }, { slope: 1 / dt }),
     C('A', 'delay', { u: 'u', y: 'a' }, { Ts: T1 }),
     C('B', 'delay', { u: 'a', y: 'b' }, { Ts: T2, offset: off }),
-    C('F', 'dtf', { u: 'b', y: 'c' }, { num: '[1 0]', den: '[1 0]', Ts: T1 }),   // c[n] = b(t_n): ganho 1 com feedthrough
-    P('a'), P('b'), P('c')], { tStop: 60 * dt, dt }));
+    C('F', 'dtf', { u: 'b', y: 'c' }, { num: '[1 0]', den: '[1 0]', Ts: T2, offset: off }),   // c[n] = b(t_n)
+    P('a'), P('b'), P('c')];
+  const r = await run(model(comps, { tStop: 60 * dt, dt }));
   const N = 60;
   assert.deepEqual(r.rates.b, { Ts: T2, offset: off });
   assert.deepEqual(Array.from(r.times.b, (x) => Math.round(x / dt)), Array.from({ length: Math.floor((N - 3) / 6) + 1 }, (_, i) => 3 + 6 * i));
@@ -83,8 +84,8 @@ test('múltiplas taxas com offset: agenda, valores e ordem nos instantes coincid
     const u = k;
     if (k % 2 === 0) curA = memA;
     if (k >= 3 && (k - 3) % 6 === 0) curB = memB;
-    if (k % 2 === 0) { A.push(curA); Cc.push(curB); }
-    if (k >= 3 && (k - 3) % 6 === 0) B.push(curB);
+    if (k % 2 === 0) A.push(curA);
+    if (k >= 3 && (k - 3) % 6 === 0) { B.push(curB); Cc.push(curB); }
     if (k % 2 === 0) memA = u;
     if (k >= 3 && (k - 3) % 6 === 0) memB = curA;
   }
@@ -92,10 +93,27 @@ test('múltiplas taxas com offset: agenda, valores e ordem nos instantes coincid
   assert.deepEqual(Array.from(r.signals.b, Math.round), B);
   assert.deepEqual(Array.from(r.signals.c, Math.round), Cc);
   // determinismo: duas execuções idênticas
-  const r2 = await run(model([
-    C('R', 'ramp', { y: 'u' }, { slope: 1 / dt }), C('A', 'delay', { u: 'u', y: 'a' }, { Ts: T1 }), C('B', 'delay', { u: 'a', y: 'b' }, { Ts: T2, offset: off }),
-    C('F', 'dtf', { u: 'b', y: 'c' }, { num: '[1 0]', den: '[1 0]', Ts: T1 }), P('a'), P('b'), P('c')], { tStop: 60 * dt, dt }));
+  const r2 = await run(model(comps, { tStop: 60 * dt, dt }));
   for (const n of ['a', 'b', 'c']) assert.deepEqual(Array.from(r2.signals[n]), Array.from(r.signals[n]));
+});
+
+test('bloco discreto lendo sinal discreto: Ts do bloco tem de ser múltiplo inteiro ≥ 1 do Ts da entrada', async () => {
+  const dt = 1e-5;
+  const chain = (T1, T2, extra = {}, via = false) => run(model([
+    C('R', 'ramp', { y: 'u' }, { slope: 1 }),
+    C('A', 'delay', { u: 'u', y: 'a' }, { Ts: T1 }),
+    ...(via ? [C('G', 'gain', { u: 'a', y: 'g' }, { K: 2 })] : []),     // taxa herdada pelo ganho também conta
+    C('B', extra.type ?? 'dtf', { u: via ? 'g' : 'a', y: 'b' }, { ...(extra.type === 'zoh' ? {} : { num: '[1]', den: '[1 0]' }), Ts: T2, ...extra.p }), P('b')], { dt }));
+  await chain(2 * dt, 6 * dt);                              // N = 3
+  await chain(4 * dt, 4 * dt);                              // N = 1
+  await chain(2 * dt, 6 * dt, { p: { offset: dt } });       // offsets não entram na regra
+  await assert.rejects(chain(6 * dt, 2 * dt), /B: Ts=.*não é múltiplo inteiro.*de A.*razão 0\.333/);   // mais rápido que a entrada
+  await assert.rejects(chain(4 * dt, 6 * dt), /razão 1\.5/);
+  await assert.rejects(chain(4 * dt, 6 * dt, {}, true), /entrada 1 \(de G\)/);
+  await assert.rejects(chain(4 * dt, 6 * dt, { type: 'zoh' }), /B: Ts=.*razão 1\.5/);
+  // entradas contínuas e constantes: qualquer Ts
+  await run(model([C('Sn', 'sine', { y: 'u' }, { amp: 1, f: 50 }), C('K', 'constant', { y: 'k' }, { value: 1 }),
+    C('B', 'dtf', { u: 'u', y: 'b' }, { num: '[1]', den: '[1 0]', Ts: 7 * dt }), C('B2', 'delay', { u: 'k', y: 'b2' }, { Ts: 3 * dt }), P('b'), P('b2')], { dt }));
 });
 
 test('offset inválido e Ts fora da grade: erros com a causa', async () => {
