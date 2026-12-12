@@ -589,6 +589,9 @@ const DRAWING = Object.freeze({
 });
 export const ANALOG_DESCRIPTORS=Object.freeze([...SIMULATABLE,...VISUAL_ONLY,NOTE,DRAWING]);
 const BY_ID=new Map(ANALOG_DESCRIPTORS.map(d=>[d.id,d]));
+// With a model taken from the folder, the fields of the local model (FOLDER_MODEL[type].params: IS, N, BF, VTO, KP ...) are not shown or validated: the file holds them.
+// W and L of the MOSFET, the probes and the symbol style stay. The values are kept in the component, so going back to a local level finds them.
+for(const fm of Object.values(FOLDER_MODEL))for(const [id,m] of Object.entries(FOLDER_MODEL))if(m===fm)for(const k of fm.params){const spec=BY_ID.get(id)?.parameterSchema?.[k];if(spec)spec.hideWhen={key:fm.key,level:fm.level};}
 export function getDescriptor(id){return BY_ID.get(id);}
 export const simulatableTypes=()=>ANALOG_DESCRIPTORS.filter(d=>d.simulatable);
 export const visualOnlyTypes=()=>ANALOG_DESCRIPTORS.filter(d=>!d.simulatable&&!d.annotation&&!d.drawing);
@@ -604,6 +607,7 @@ export function isParameterActive(spec,values){
   return (!spec?.modes||spec.modes.includes(values.mode))
     &&(!spec?.bjtModel||spec.bjtModel===(values.bjtModel??EBERS_MOLL))
     &&(!spec?.excludeBjtModel||spec.excludeBjtModel!==(values.bjtModel??EBERS_MOLL))
+    &&!(spec?.hideWhen&&values[spec.hideWhen.key]===spec.hideWhen.level)
     &&(!spec?.modelLevel||spec.modelLevel===values.modelLevel)
     &&(!spec?.excludeModelLevel||![].concat(spec.excludeModelLevel).includes(values.modelLevel))
     &&(!spec?.when||Object.entries(spec.when).every(([k,vs])=>vs.includes(values[k])));
