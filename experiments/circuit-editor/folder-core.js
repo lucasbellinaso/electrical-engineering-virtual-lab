@@ -138,34 +138,45 @@ const hasInclude = (text, base) => cardsOf(text).some((c) => {
   return (h === '.include' || h === '.inc' || h === '.lib') && w[1] && w[1].replace(/^["']|["']$/g, '').split(/[\\/]/).pop().toLowerCase() === base.toLowerCase();
 });
 
-/** Replace a simple diode card's model and add its library include; preserve nodes and layout comments. */
-export function assignDiodeModelText(text, diodeId, selection, files) {
-  if (!/^[Dd][A-Za-z0-9_]*$/.test(diodeId)) throw new TypeError('Invalid diode name');
-  const eligible = eligibleFolderModels(files, 'D');
+// Where the model name sits in a card, and what the editor writes in `* @params` to select it (the same names as FOLDER_MODEL in analog.js).
+const FOLDER_CARDS = {
+  D: {name: /^[Dd][A-Za-z0-9_]*$/, at: 3, exact: 4, key: 'modelLevel', level: 'folder-diode', kinds: ['D'], what: 'diode'},
+  Q: {name: /^[Qq][A-Za-z0-9_]*$/, at: 4, exact: 5, key: 'bjtModel', level: 'folder-bjt', kinds: ['NPN', 'PNP'], what: 'BJT'},
+  M: {name: /^[Mm][A-Za-z0-9_]*$/, at: 5, exact: 0, key: 'modelLevel', level: 'folder-mos', kinds: ['NMOS', 'PMOS'], what: 'MOSFET'},
+};
+/** `* @params` reference that makes a card a model "from the folder" (level + file + model). */
+export const folderReference = (letter, base, name) => { const f = FOLDER_CARDS[String(letter).toUpperCase()]; return `libraryFile=${encodeURIComponent(base)} libraryModel=${name} ${f.key}=${f.level}`; };
+
+/** Replace a simple D / Q / M card's model and add its library include; preserve nodes, values and layout comments. `kind` (optional) is the model type the part needs. */
+export function assignModelText(text, id, selection, files, kind = null) {
+  const letter = String(id)[0]?.toUpperCase(), f = FOLDER_CARDS[letter];
+  if (!f || !f.name.test(id)) throw new TypeError('Invalid part name');
+  const eligible = f.kinds.flatMap((k) => eligibleFolderModels(files, k));
   const match = eligible.find((m) => m.path === selection?.path && m.name.toLowerCase() === String(selection?.name ?? '').toLowerCase());
-  if (!match || !/^[A-Za-z][A-Za-z0-9_]*$/.test(match.name)) throw new RangeError('Model is not an unambiguous global diode model');
+  if (!match || !/^[A-Za-z][A-Za-z0-9_]*$/.test(match.name)) throw new RangeError(`Model is not an unambiguous global ${f.what} model`);
+  if (kind && match.kind !== kind) throw new RangeError(`The model is ${match.kind}, the part needs ${kind}`);
   if (scanModelDefinitions(text).some((m) => !m.nested && m.name.toLowerCase() === match.name.toLowerCase())) throw new RangeError('A model with this name is already defined in the circuit');
   const base = match.path.split('/').pop();
   if (!/^[^"\\/;$\x00-\x1f]+$/.test(base)) throw new RangeError('Unsupported library filename');
   const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
   const indices = [];
   for (let i = 1; i < lines.length; i++) {
-    const m = /^\s*([^\s]+)\s+([^\s]+)\s+([^\s]+)\s+([^\s]+)\s*$/.exec(lines[i]);
-    if (m && m[1].toLowerCase() === diodeId.toLowerCase()) indices.push({i, match:m});
+    const tokens = lines[i].trim().split(/\s+/);
+    if (tokens[0]?.toLowerCase() === id.toLowerCase() && (f.exact ? tokens.length === f.exact : tokens.length > f.at)) indices.push({i, tokens});
   }
-  if (indices.length !== 1) throw new RangeError('Expected exactly one simple diode card');
-  const {i, match:m} = indices[0];
-  lines[i] = `${m[1]} ${m[2]} ${m[3]} ${match.name}`;
-  const paramLine = new RegExp(`^\\s*\\*\\s*@params\\s+${diodeId}\\s+`, 'i');
+  if (indices.length !== 1) throw new RangeError(`Expected exactly one simple ${f.what} card`);
+  const {i, tokens} = indices[0];
+  tokens[f.at] = match.name; lines[i] = tokens.join(' ');
+  const paramLine = new RegExp(`^\\s*\\*\\s*@params\\s+${id}\\s+`, 'i');
   const parameterLines = lines.map((line, index) => paramLine.test(line) ? index : -1).filter((index) => index >= 0);
-  if (parameterLines.length > 1) throw new RangeError('Duplicate diode layout parameter comments');
-  const reference = `libraryFile=${encodeURIComponent(base)} libraryModel=${match.name} modelLevel=folder-diode`;
+  if (parameterLines.length > 1) throw new RangeError('Duplicate layout parameter comments');
+  const reference = folderReference(letter, base, match.name);
   if (parameterLines.length) {
     const index = parameterLines[0];
-    lines[index] = lines[index].replace(/\s+(?:library(?:File|Model)|modelLevel)=\S+/gi, '') + ' ' + reference;
+    lines[index] = lines[index].replace(/\s+(?:library(?:File|Model)|modelLevel|bjtModel)=\S+/gi, '') + ' ' + reference;
   } else {
     const end = lines.findIndex((line, index) => index > 0 && /^\s*\.end\s*$/i.test(line));
-    lines.splice(end < 0 ? lines.length : end, 0, `* @params ${diodeId} ${reference}`);
+    lines.splice(end < 0 ? lines.length : end, 0, `* @params ${id} ${reference}`);
   }
   if (!hasInclude(text, base)) {
     const end = lines.findIndex((line, index) => index > 0 && /^\s*\.end\s*$/i.test(line));
@@ -173,26 +184,29 @@ export function assignDiodeModelText(text, diodeId, selection, files) {
   }
   return lines.join('\n');
 }
+export const assignDiodeModelText = (text, diodeId, selection, files) => assignModelText(text, diodeId, selection, files, 'D');
 
-/** Check the complete expanded circuit before offering a folder model as simulatable. */
-export function validateDiodeModelSelection(text, diodeId, selection, files) {
+/** Check the complete expanded circuit before offering a folder model as simulatable (diode, BJT or MOSFET; `kind` = the model type the part needs). */
+export function validateModelSelection(text, id, selection, files, kind = null) {
   try {
-    const candidate = assignDiodeModelText(text, diodeId, selection, files);
+    const candidate = assignModelText(text, id, selection, files, kind);
     const expanded = expandNetlistText(candidate, {files});
     const errors = expanded.diagnostics.filter((d) => d.severity === 'error');
     if (errors.length) return {ok:false, diagnostics:errors};
-    const parsed = parseNetlist(expanded.text);
-    const diode = parsed.diodes.find((d) => d.name.toLowerCase() === diodeId.toLowerCase());
-    if (!diode || diode.model.toLowerCase() !== selection.name.toLowerCase()) return {ok:false, diagnostics:[{code:'model-mismatch',message:'The diode model could not be resolved.'}]};
+    const parsed = parseNetlist(expanded.text), letter = id[0].toUpperCase(), f = FOLDER_CARDS[letter];
+    const list = letter === 'D' ? parsed.diodes : letter === 'Q' ? parsed.bjts : parsed.mosfets;
+    const part = list?.find((d) => d.name.toLowerCase() === id.toLowerCase());
+    if (!part || part.model.toLowerCase() !== selection.name.toLowerCase()) return {ok:false, diagnostics:[{code:'model-mismatch',message:`The ${f.what} model could not be resolved.`}]};
     const graph = parseNetlistText(candidate, {files});
     if (!graph.ok) return {ok:false, diagnostics:graph.diagnostics.filter((d) => d.severity === 'error')};
-    const component = graph.state.components.find((c) => c.id.toLowerCase() === diodeId.toLowerCase());
-    if (component?.params.modelLevel !== 'folder-diode' || component?.params.libraryFile !== selection.path.split('/').pop() || String(component?.params.libraryModel ?? '').toLowerCase() !== selection.name.toLowerCase()) return {ok:false, diagnostics:[{code:'reference-not-preserved',message:'The diagram could not preserve the library model reference.'}]};
-    return {ok:true, text:candidate, model:{name:diode.model, is:diode.Is, n:diode.n, rs:diode.rs}};
+    const component = graph.state.components.find((c) => c.id.toLowerCase() === id.toLowerCase());
+    if (component?.params[f.key] !== f.level || component?.params.libraryFile !== selection.path.split('/').pop() || String(component?.params.libraryModel ?? '').toLowerCase() !== selection.name.toLowerCase()) return {ok:false, diagnostics:[{code:'model-mismatch',message:`The editor did not keep the ${f.what} library reference.`}]};
+    return {ok:true, text:candidate, model:{name:part.model, is:part.Is ?? part.is, n:part.n, rs:part.rs}};
   } catch (error) {
     return {ok:false, diagnostics:[{code:error.code ?? 'invalid-selection', message:error.message, ...(error.lineNumber ? {line:error.lineNumber} : {})}]};
   }
 }
+export const validateDiodeModelSelection = (text, diodeId, selection, files) => validateModelSelection(text, diodeId, selection, files, 'D');
 
 /**
  * Netlist text with an instance of `sub` (from scanSubcircuits) added before `.end`, plus the `.include "<file>"` that defines it when
@@ -269,6 +283,7 @@ export function insertModelText(text, model, file) {
   const add = [];
   if (!hasInclude(text, base)) add.push(`.include "${base}"`);
   add.push([instance, ...nodes, model.name].join(' '));
+  add.push(`* @params ${instance} ${folderReference(letter, base, model.name)}`);   // the part comes back as "model from the folder", not as a copy of its values
   lines.splice(end, 0, ...add);
   return {text: lines.join('\n'), instance};
 }

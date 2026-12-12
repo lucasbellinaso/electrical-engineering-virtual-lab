@@ -88,11 +88,11 @@ function iconRow(choices, groupLabel, current, pick, rows = iconRowsOf(choices.m
   return {row, update};
 }
 
-export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, getFolderDiodeModels, validateFolderDiode, searchFolder, searchModel, showOpampBode, extraPanel, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}, onSelect = null}) {
+export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, getFolderDiodeModels, validateFolderDiode, folderModelOf, searchFolder, searchModel, showOpampBode, extraPanel, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}, onSelect = null}) {
   const t = (k, p) => i18n.t(k, p);
   const root = h('section', {class: 'eev-inspector', 'aria-label': t('inspector.title'), hidden: true});
   container.append(root);
-  let current = null, fields = new Map(), nameField = null, showName = null, showValue = null, textField = null, posField = null, applying = false, rendered = null, placeRows = [], folderSelect = null, folderRow = null, folderModels = [];
+  let folderFm = null, current = null, fields = new Map(), nameField = null, showName = null, showValue = null, textField = null, posField = null, applying = false, rendered = null, placeRows = [], folderSelect = null, folderRow = null, folderModels = [];
 
   const signature = (c) => { const g = groupOf(c); return JSON.stringify([c.id, c.type, c.params, displayOf(c), g ? g.members.map((m) => [m.id, m.params, m.rotation, m.mirror]) : null]); };
   /** The coupled components tied to `comp` (descriptor.link.group), seen as the equivalent transformer: {ids, members, vd, vparams, g} or null. */
@@ -108,7 +108,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
   }
   function render() {
     root.replaceChildren();
-    fields = new Map(); nameField = null; showName = null; showValue = null; posField = null; placeRows = []; folderSelect = null; folderRow = null; folderModels = [];
+    fields = new Map(); nameField = null; showName = null; showValue = null; posField = null; placeRows = []; folderFm = null; folderSelect = null; folderRow = null; folderModels = [];
     const comp = current && doc.getComponent(current);
     if (!comp) { root.hidden = true; current = null; rendered = null; return; }
     rendered = {id: comp.id, sig: signature(comp), disp: displayOf(comp)};
@@ -445,8 +445,10 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       });
       form.append(button,hint);
     }
-    if (comp.type === 'diode' && getFolderDiodeModels && validateFolderDiode) {
-      folderModels = (getFolderDiodeModels() ?? []).filter((model) => validateFolderDiode(comp.id, model).ok);
+    const fmOf = folderModelOf?.(comp.type) ?? null;   // diode / BJT / MOSFET: a model taken from a file of the folder
+    if (fmOf && getFolderDiodeModels && validateFolderDiode) {
+      folderFm = fmOf;
+      folderModels = (getFolderDiodeModels(fmOf.kind) ?? []).filter((model) => validateFolderDiode(comp.id, model).ok);
       const id = `eev-library-${comp.id}`;
       folderSelect = h('select', {id, 'aria-label': t('inspector.folderDiode')});
       folderSelect.dataset.field = 'folder-diode-selection';
@@ -455,11 +457,11 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       folderRow = h('div', {class:'eev-field'}, h('label', {for:id, text:t('inspector.folderDiode')}), folderSelect, h('p', {class:'eev-field-hint', text:t('inspector.folderDiodeHint')}));
       if (typeof searchFolder === 'function') {   // "Buscar na pasta…": the folder dialog filtered to diodes; the pick becomes this diode's folder model
         const find = h('button', {type: 'button', class: 'eev-btn', text: t('inspector.folderSearch')});
-        find.addEventListener('click', () => searchFolder({kind: 'D', pick: (item) => {
+        find.addEventListener('click', () => searchFolder({kind: fmOf.kind, pick: (item) => {
           const at = folderModels.findIndex((m) => m.name.toLowerCase() === item.name.toLowerCase() && m.path === item.path);
           if (at < 0) return {ok: false, message: t('inspector.folderDiodeRequired')};
           folderSelect.value = String(at + 1);
-          const level = fields.get('modelLevel')?.input; if (level) { level.value = 'folder-diode'; level.dispatchEvent(new Event('change', {bubbles: true})); }
+          const level = fields.get(fmOf.key)?.input; if (level) { level.value = fmOf.level; level.dispatchEvent(new Event('change', {bubbles: true})); }
           folderSelect.dispatchEvent(new Event('change', {bubbles: true}));
           return {ok: true};
         }}));
@@ -603,7 +605,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
   function updateVisibility() {
     if (!current) return;
     const draft = draftComponent(false), gdraft = fields.size && [...fields.values()].some((f) => f.group) ? draftComponent(true) : null;
-    if (folderRow) folderRow.hidden = draft.params.modelLevel !== 'folder-diode';
+    if (folderRow) folderRow.hidden = !folderFm || draft.params[folderFm.key] !== folderFm.level;
     for (const [name, f] of fields) {
       f.active = activeOf(f.group ? gdraft : draft, name);
       f.row.hidden = !f.active;
@@ -611,7 +613,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       if (draft.type === 'diode' && ['is','n','cjo','vj','m','tt','bv','ibv'].includes(name)) {
         if (['simple-diode', 'ideal-diode'].includes(draft.params.modelLevel)) f.row.hidden = true;
         f.input.disabled = draft.params.modelLevel === 'folder-diode';
-      }
+      } else if (folderFm?.params.includes(name)) f.input.disabled = draft.params[folderFm.key] === folderFm.level;   // BJT / MOSFET: these values belong to the model of the file
       if (!f.active) { f.err.textContent = ''; f.input.setAttribute('aria-invalid', 'false'); }
     }
   }
@@ -659,7 +661,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     const d = registry.getType(comp.type), grp = groupOf(comp);
     const changes = [], gvals = {};
     let bad = null;
-    if (folderSelect && fields.get('modelLevel')?.input.value === 'folder-diode') {
+    if (folderSelect && folderFm && fields.get(folderFm.key)?.input.value === folderFm.level) {
       const selected = folderModels[Number(folderSelect.value) - 1];
       if (!selected) { onMessage(t('inspector.folderDiodeRequired'), 'error'); folderSelect.focus(); return false; }
       const validation = validateFolderDiode(comp.id, selected);

@@ -18,6 +18,21 @@ import {currentMeterOf} from '../../circuits/meter-signals.js';
 import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, isSignalName, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams, AMMETER_STYLES, AMMETER_PARAM_STYLES, ammeterSymbol, ammeterTraits, validateAmmeterParams} from '../meter-symbols.js?v=1.1.183';
 
 export const ANALOG_DOMAIN_ID='analog';
+/**
+ * "Model from the project folder": a diode, BJT or MOSFET whose model is a `.model` of a file of the folder (the card names it and `.include`s the file).
+ * `key`/`level`: the parameter and value that select it; `kind`: the `.model` type it accepts; `params`: the values that come from the file (shown disabled).
+ * Keyed by descriptor id. The level lives in the editor only: the netlist has the card, the include and `* @params <id> <key>=<level> libraryFile=… libraryModel=…`.
+ */
+const BJT_FILE_PARAMS=Object.freeze(['is','bf','br','vaf','var','ikf','ikr','cje','vje','mje','cjc','vjc','mjc','cjs','vjs','mjs','tf','tr']);
+export const FOLDER_MODEL=Object.freeze({
+  diode:{key:'modelLevel',level:'folder-diode',kind:'D',params:['is','n','cjo','vj','m','tt','bv','ibv'],letter:'D'},
+  n_channel_e_mosfet_transistor:{key:'modelLevel',level:'folder-mos',kind:'NMOS',params:['vto','kp','lambda','cgs','cgd'],letter:'M'},
+  p_channel_e_mosfet_transistor:{key:'modelLevel',level:'folder-mos',kind:'PMOS',params:['vto','kp','lambda','cgs','cgd'],letter:'M'},
+  npn_bipolar_transistor:{key:'bjtModel',level:'folder-bjt',kind:'NPN',params:BJT_FILE_PARAMS,letter:'Q'},
+  pnp_bipolar_transistor:{key:'bjtModel',level:'folder-bjt',kind:'PNP',params:BJT_FILE_PARAMS,letter:'Q'},
+});
+/** True when the component's parameters select its folder model. */
+export const usesFolderModel=(type,params)=>{const f=FOLDER_MODEL[type];return !!f&&params?.[f.key]===f.level;};
 /** Grade de simbolos do spice-ts (px). Todos os pinos dos simbolos caem em multiplos de SNAP_GRID. */
 export const SYMBOL_GRID=20;
 /** Grade de encaixe do editor: pinos de todos os tipos analogicos ficam em multiplos dela, em qualquer rotacao/espelho. */
@@ -377,7 +392,7 @@ const SIMULATABLE=[
     descriptor({id,nameKey:'editor.analog.'+(model==='NMOS'?'nmos':'pmos'),name,netlist:{kind:'card',prefix:'M',letter:'M',model},
       ports:[port('top1','D','t',0,-30),port('left1','G','l',-30,0),port('bottom1','S','b',0,20)],center:{x:-10,y:0},
       symbol:{renderer:'vector',vector:id,bbox:{x:-30,y:-30,w:40,h:50}},
-      layoutParams:['symbolStyle'],parameterSchema:{symbolStyle:{type:'enum',values:['transistor-circle','transistor-no-circle'],default:'transistor-circle',since:true},modelLevel:{type:'enum',values:['mos-level1','mos-level3','fet-laboratory'],default:'mos-level1',since:true},
+      layoutParams:['symbolStyle','libraryFile','libraryModel'],parameterSchema:{symbolStyle:{type:'enum',values:['transistor-circle','transistor-no-circle'],default:'transistor-circle',since:true},modelLevel:{type:'enum',values:['mos-level1','mos-level3','fet-laboratory','folder-mos'],default:'mos-level1',since:true},libraryFile:{type:'string',default:'',optional:true,hidden:true,since:true},libraryModel:{type:'string',default:'',optional:true,hidden:true,since:true},
         labvt:num({unit:'V',min:-100,max:100,default:2,modelLevel:'fet-laboratory',since:true}),labk:num({unit:'A/V^2',min:1e-12,max:100,default:10/36000,modelLevel:'fet-laboratory',since:true}),
         w:num({unit:'m',min:1e-9,max:1,default:20e-6}),l:num({unit:'m',min:1e-9,max:1,default:2e-6}),
         vto:num({unit:'V',min:-100,max:100,default:vto,excludeModelLevel:'fet-laboratory'}),kp:num({unit:'A/V^2',min:1e-9,max:100,default:kp,excludeModelLevel:'fet-laboratory'}),lambda:num({unit:'1/V',min:0,max:10,default:0,excludeModelLevel:'fet-laboratory'}),
@@ -400,7 +415,7 @@ const SIMULATABLE=[
     descriptor({id,nameKey:'editor.analog.'+model.toLowerCase(),name,netlist:{kind:'card',prefix:'Q',letter:'Q',model},
       ports:[port('top1','C','t',0,-20),port('left1','B','l',-30,0),port('bottom1','E','b',0,20)],center:{x:-10,y:0},
       symbol:{renderer:'vector',vector:id,bbox:{x:-30,y:-20,w:40,h:40}},
-      layoutParams:['symbolStyle'],parameterSchema:{symbolStyle:{type:'enum',values:['transistor-circle','transistor-no-circle'],default:'transistor-circle',since:true},bjtModel:{type:'enum',values:[...BJT_MODELS,'laboratory'],default:EBERS_MOLL,since:true},
+      layoutParams:['symbolStyle','libraryFile','libraryModel'],parameterSchema:{symbolStyle:{type:'enum',values:['transistor-circle','transistor-no-circle'],default:'transistor-circle',since:true},bjtModel:{type:'enum',values:[...BJT_MODELS,'laboratory','folder-bjt'],default:EBERS_MOLL,since:true},libraryFile:{type:'string',default:'',optional:true,hidden:true,since:true},libraryModel:{type:'string',default:'',optional:true,hidden:true,since:true},
         labtemp:num({unit:'°C',min:-100,max:200,default:25,bjtModel:'laboratory',since:true}),labva:num({unit:'V',min:0.01,max:1e9,default:80,bjtModel:'laboratory',since:true}),labicbo:num({unit:'A',min:0,max:1,default:5e-9,bjtModel:'laboratory',since:true}),
         is:num({unit:'A',min:1e-30,max:1,default:1e-14}),bf:num({unit:'',min:0.1,max:1e6,default:100}),br:num({unit:'',min:0.01,max:1e6,default:1}),
         vaf:bjtGp('V'),var:bjtGp('V'),ikf:bjtGp('A'),ikr:bjtGp('A'),
@@ -825,10 +840,7 @@ export function netlistLines(typeId,name,nodes,params={},{analysis,control}={}){
     case 'D':{
       if(v.modelLevel==='ideal-diode')return [`${head} ${name}_m`,`.model ${name}_m D(EEVLSIMPLE=1 VF=0 RON=${f(IDEAL_DIODE_RON)})`];   // level 1: no forward voltage, no resistance (negligible RON)
       if(v.modelLevel==='simple-diode')return [`${head} ${name}_m`,`.model ${name}_m D(EEVLSIMPLE=1 VF=${f(v.vf)} RON=${f(v.ron)})`];
-      if(v.modelLevel==='folder-diode'){
-        if(!/^[^"\\/;$\x00-\x1f]+$/.test(v.libraryFile??'')||!/^[A-Za-z][A-Za-z0-9_]*$/.test(v.libraryModel??''))throw new RangeError('Invalid diode library reference');
-        return [`${head} ${v.libraryModel}`,`.include "${v.libraryFile}"`];
-      }
+      if(v.modelLevel==='folder-diode')return folderCard(head,v,'','diode');
       const model=`${name}_m`;return [`${head} ${model}`,`.model ${model} D(IS=${f(v.is)} N=${f(v.n)}${extras(v,DIODE_EXTRA)})`];}
     case 'E':return [`${name} ${nodes[0]} 0 ${nodes[1]} ${nodes[2]} ${f(v.gain)}${v.modelLevel==='gbw-opamp'?` GBW=${f(v.gbw)}`:''}`];
     case 'K':{
@@ -842,7 +854,7 @@ export function netlistLines(typeId,name,nodes,params={},{analysis,control}={}){
       });
       return out;
     }
-    case 'M':{const model=`${name}_m`;if(v.modelLevel==='fet-laboratory')return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[2]} ${model} W=${f(v.w)} L=${f(v.l)}`,
+    case 'M':{const model=`${name}_m`;if(v.modelLevel==='folder-mos')return folderCard(`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[2]}`,v,` W=${f(v.w)} L=${f(v.l)}`,'MOSFET');if(v.modelLevel==='fet-laboratory')return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[2]} ${model} W=${f(v.w)} L=${f(v.l)}`,
       `.model ${model} ${d.netlist.model}(EEVLLAB=1 LABVT=${f(v.labvt)} LABK=${f(v.labk)})`];return [`${name} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[2]} ${model} W=${f(v.w)} L=${f(v.l)}`,
       `.model ${model} ${d.netlist.model}(VTO=${f(v.vto)} KP=${f(v.kp)} LAMBDA=${f(v.lambda)}${extras(v,MOS_EXTRA)})`];}
     case 'S':{
@@ -850,6 +862,7 @@ export function netlistLines(typeId,name,nodes,params={},{analysis,control}={}){
       return [`${name} ${nodes[0]} ${nodes[1]} ${one[0]} ${one[1]} ${model}`,`.model ${model} SW(VT=${f(v.vt)} VH=${f(v.vh)} RON=${f(v.ron)} ROFF=${f(v.roff)})`];}
     case 'Q':{
       const model=`${name}_m`, gp=v.bjtModel===GUMMEL_POON;
+      if(v.bjtModel==='folder-bjt')return folderCard(head,v,'','BJT');
       if(v.bjtModel==='laboratory')return [`${head} ${model}`,`.model ${model} ${d.netlist.model}(EEVLLAB=1 LABTEMP=${f(v.labtemp)} LABVA=${f(v.labva)} LABICBO=${f(v.labicbo)} IS=${f(v.is)} BF=${f(v.bf)} BR=${f(v.br)})`];
       const level=gp?'LEVEL=1 ':'';
       const fields=extras(v,gp?BJT_GP_EXTRA:BJT_CHARGE_EXTRA);
@@ -890,6 +903,11 @@ function defaultControl(nodes,v){
  * current through a 0 V source (an ammeter `VAM..` or the series source `VIP_<X>` of a component whose current is measured). `control`:
  * {nodes:[c+, c-]} or {source}. Units: vcontrolled V/V (H: ohm, the meter gives 1 V per A), icontrolled A/V (F: A/A).
  */
+/** Card + `.include` of a model taken from the project folder; the reference is validated (it goes into a netlist line). */
+function folderCard(head,v,tail,what){
+  if(!/^[^"\\/;$\x00-\x1f]+$/.test(v.libraryFile??'')||!/^[A-Za-z][A-Za-z0-9_]*$/.test(v.libraryModel??''))throw new RangeError(`Invalid ${what} library reference`);
+  return [`${head} ${v.libraryModel}${tail}`,`.include "${v.libraryFile}"`];
+}
 function controlledLines(d,name,nodes,v,control){
   const ctl=control??defaultControl(nodes,v);
   if(ctl.source){

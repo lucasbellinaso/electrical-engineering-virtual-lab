@@ -51,7 +51,7 @@ test('NPN and PNP share an inspector selector with a legacy Ebers–Moll default
     const id = `Q${index + 1}`;
     const schema = registry.getType(type).params.bjtModel;
     assert.equal(schema.type, sourceType);
-    assert.deepEqual(schema.options, ['ebers-moll', 'gummel-poon', 'laboratory']);
+    assert.deepEqual(schema.options, ['ebers-moll', 'gummel-poon', 'laboratory', 'folder-bjt']);
     stack.addComponent({type, position: {x: 100 * index, y: 0}});
     const component = doc.getComponent(id);
     assert.equal(component.params.bjtModel, 'ebers-moll');

@@ -2520,7 +2520,7 @@ try {
     await ev(`(()=>{
       class FFile{constructor(n,t){this.kind='file';this.name=n;this.text=t}async getFile(){return new File([this.text],this.name)}}
       class FDir{constructor(n,ch){this.kind='directory';this.name=n;this.c=new Map(ch.map((h)=>[h.name,h]))}async*entries(){for(const e of this.c)yield e}async queryPermission(){return 'granted'}async requestPermission(){return 'granted'}}
-      const lib='.model dfast D(IS=1e-12)\\n.subckt divider in out gnd params: rtop=1k\\nR1 in out {rtop}\\nR2 out gnd {rtop}\\n.ends\\n.subckt buffer a b\\nR1 a b 10\\n.ends\\n';
+      const lib='.model dfast D(IS=1e-12)\\n.subckt divider in out gnd params: rtop=1k\\nR1 in out {rtop}\\nR2 out gnd {rtop}\\n.ends\\n.subckt buffer a b\\nR1 a b 10\\n.ends\\n.model qfast NPN(IS=2e-14 BF=250)\\n.model mfast NMOS(VTO=1.5 KP=3e-5)\\n';
       const circuit='bench\\nV1 vin 0 DC 10\\n.include "parts.lib"\\nX1 vin mid 0 divider rtop=2k\\nR9 mid 0 1meg\\n.end\\n';
       window.__root=new FDir('proj',[new FFile('parts.lib',lib),new FFile('bench.cir',circuit),new FFile('notes.md','# hi'),new FDir('sub',[new FFile('more.lib','.subckt more p q\\nR1 p q 1\\n.ends\\n')])]);
       return true})()`);
@@ -2554,7 +2554,7 @@ try {
     await ev("document.querySelector('#palette-folder-search').click();true");
     await wait(() => ev("document.querySelector('.ce-fsearch')?.open === true"), 'folder search dialog open');
     const items = () => ev("JSON.stringify([...document.querySelectorAll('#fsearch-list .ce-fsearch-item')].map((b)=>b.dataset.kind+':'+b.dataset.name).sort())");
-    assert.deepEqual(JSON.parse(await items()), ['D:dfast', 'SUBCKT:buffer', 'SUBCKT:divider', 'SUBCKT:more']);
+    assert.deepEqual(JSON.parse(await items()), ['D:dfast', 'NMOS:mfast', 'NPN:qfast', 'SUBCKT:buffer', 'SUBCKT:divider', 'SUBCKT:more']);
     await ev("(()=>{const q=document.querySelector('#fsearch-query');q.value='div';q.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
     assert.deepEqual(JSON.parse(await items()), ['SUBCKT:divider']);
     await ev("(()=>{const q=document.querySelector('#fsearch-query');q.value='';q.dispatchEvent(new Event('input',{bubbles:true}));const k=document.querySelector('#fsearch-kind');k.value='D';k.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
@@ -2581,6 +2581,29 @@ try {
     assert.equal(await ev("document.querySelector('.eev-inspector [data-field=folder-diode-selection]').selectedOptions[0].textContent.startsWith('dfast')"), true);
     await ev(`${H}.view.setSelection([]);true`);
     await ev(`${H}.stack.removeComponent(${JSON.stringify(did)});true`);
+    // BJT and MOSFET have the same "model from the folder" level: the inspector lists only models of their type; Apply keeps the file reference
+    for (const [type, kind, name, level, field] of [['npn_bipolar_transistor', 'NPN', 'qfast', 'folder-bjt', 'bjtModel'], ['n_channel_e_mosfet_transistor', 'NMOS', 'mfast', 'folder-mos', 'modelLevel']]) {
+      await ev(`${H}.stack.addComponent({type:${JSON.stringify(type)},position:{x:300,y:300}});true`);
+      const tid = await ev(`${H}.doc.state.components.find((c)=>c.type===${JSON.stringify(type)}).id`);
+      await ev(`${H}.view.editParams(${JSON.stringify(tid)});true`);
+      assert.equal(await ev(`!!(${findBtn})`), true, `${type}: Search the folder button`);
+      await ev(`(${findBtn}).click();true`);
+      await wait(() => ev("document.querySelector('.ce-fsearch')?.open === true"), `dialog from ${type}`);
+      assert.deepEqual(JSON.parse(await items()), [`${kind}:${name}`], `${type}: only models of its type`);
+      await ev(`document.querySelector('#fsearch-list .ce-fsearch-item[data-name=${name}]').click();true`);
+      assert.equal(await ev(`document.querySelector('.eev-inspector [data-param=${field}]').value`), level);
+      assert.equal(await ev("document.querySelector('.eev-inspector [data-field=folder-diode-selection]').selectedOptions[0].textContent.startsWith('" + name + "')"), true);
+      await ev("document.querySelector('.eev-inspector button.eev-primary').click();true");
+      await wait(() => ev(`${H}.doc.getComponent(${JSON.stringify(tid)}).params.libraryModel === ${JSON.stringify(name)}`), `${type}: library model applied`);
+      await ev(`${H}.view.setSelection([]);true`);
+      await ev(`${H}.stack.removeComponent(${JSON.stringify(tid)});true`);
+    }
+    // inserting a BJT model from the palette dialog gives a part that already uses it
+    await ev("document.querySelector('#palette-folder-search').click();true");
+    await wait(() => ev("document.querySelector('.ce-fsearch')?.open === true"), 'dialog for the BJT');
+    await ev("document.querySelector('#fsearch-list .ce-fsearch-item[data-name=qfast]').click();true");
+    await wait(() => ev(`${H}.doc.state.components.some((c)=>c.type==='npn_bipolar_transistor' && c.params.bjtModel==='folder-bjt' && c.params.libraryModel==='qfast')`), 'inserted BJT uses the folder model');
+    await ev(`${H}.stack.undo();true`);
     // a circuit file that .includes the library opens through the folder's files
     await ev("document.querySelector('#folder-tree .ce-ffile[data-path=\"bench.cir\"]').click();true");
     await wait(async () => (await ev(`${H}.doc.state.components.some((c)=>c.id==='R1_X1')`)), 'bench opened');

@@ -15,7 +15,7 @@ import {expandSubcircuits} from './analog-subckt.js?v=1.1.183';
 import {extractDirectives} from '../../circuits/netlist-directives.js';
 import {splitTokens} from '../../circuits/netlist-expand.js';
 import {BJT_DEFAULTS, BJT_MODELS, hasGummelPoon} from '../../circuits/bjt-model.js';
-import {ANALOG_DOMAIN_ID, OPAMP_RAIL_LEVELS, IDEAL_DIODE_RON, opampCardName, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE, voltmeterSignalCard, ammeterSignalCard, defaultParams} from './analog.js?v=1.1.183';
+import {ANALOG_DOMAIN_ID, FOLDER_MODEL, usesFolderModel, OPAMP_RAIL_LEVELS, IDEAL_DIODE_RON, opampCardName, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE, voltmeterSignalCard, ammeterSignalCard, defaultParams} from './analog.js?v=1.1.183';
 import {CONTROLLED_SOURCE_TYPES, CONTROLLED_STYLES, controlledStyle, controlledSourceSymbol, isControlSignal, parseControlSignal} from '../controlled-source-symbols.js?v=1.1.183';
 import {VOLTMETER_STYLES, SIGN_HEIGHT, SIGN_GAP, isSignalName, voltmeterTraits, voltmeterSymbol, AMMETER_STYLES, ammeterTraits, ammeterSymbol} from '../meter-symbols.js?v=1.1.183';
 import {DISPLAY_TEXT_MAX, FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, componentPorts, createRegistry, descriptorPorts, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState, TILTABLE} from '../document.js?v=1.1.183';
@@ -240,7 +240,10 @@ export function layoutLines(doc) {
     const d = getDescriptor(c.type);
     if (d?.netlist?.kind !== 'card' || c.type === 'voltmeter' || c.type === 'ammeter' || d.netlist.controlled) continue;   // the meters' and controlled sources' options travel in their `* @kind` line
     const items = [];
+    const folderModel = usesFolderModel(c.type, c.params) && c.type !== 'diode' ? FOLDER_MODEL[c.type] : null;   // BJT / MOSFET with a model of the folder: the values come from the file
+    if (folderModel) items.push(`${folderModel.key}=${folderModel.level}`);
     for (const [k, spec] of Object.entries(d.parameterSchema)) {
+      if (folderModel && !d.layoutParams?.includes(k)) continue;
       const localDiode = c.type === 'diode' && ['folder-diode','simple-diode','ideal-diode'].includes(c.params.modelLevel) && ['is','n','cjo','vj','m','tt','bv','ibv'].includes(k);
       if (k === 'mode' || (!localDiode && isParameterActive(spec, c.params) && !d.layoutParams?.includes(k)) || (k === 'points' && (c.params.mode === 'steps' || c.params.mode === 'noise')) || (PULSE_KEYS.includes(k) && PERIODIC_MODES.includes(c.params.mode))) continue;
       const v = c.params[k];
@@ -1466,8 +1469,9 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       for (const [k, raw] of Object.entries(extra.kv)) {
         const spec = d.params[k];
         if (k === 'modelLevel' && raw === r.params[k]) continue;
+        const fm = FOLDER_MODEL[r.type], savedFolder = !!fm && r.type !== 'diode' && k === fm.key && raw === fm.level && extra.kv[fm.key] === fm.level;   // the level that selects a model of the folder replaces the one read from the file
         const savedLocalDiode = r.type === 'diode' && ['folder-diode','simple-diode','ideal-diode'].includes(extra.kv.modelLevel) && ['is','n','cjo','vj','m','tt','bv','ibv'].includes(k);
-        if (!spec || (k in r.params && !savedLocalDiode)) { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: "${k}" ignored.`); continue; }
+        if (!spec || (k in r.params && !savedLocalDiode && !savedFolder)) { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: "${k}" ignored.`); continue; }
         let val;
         try { val = k === 'libraryFile' ? decodeURIComponent(raw) : spec.type === 'number' ? tryNum(raw) : spec.type === 'boolean' ? (raw === 'true' ? true : raw === 'false' ? false : undefined) : raw.replace(/,/g, ' '); }
         catch { D(extra.line, 'warning', 'bad-layout', `@params ${r.id}: invalid encoding for "${k}".`); continue; }
@@ -1484,6 +1488,12 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       params.libraryFile = ''; params.libraryModel = ''; params.modelLevel = 'spice-diode';
       for (const key of ['is','n','cjo','vj','m','tt','bv','ibv']) if (key in r.params) params[key] = r.params[key];
       D(extra?.line ?? r.line, 'warning', 'stale-library-reference', `${r.id}: library layout reference does not match the diode card and was cleared.`);
+    }
+    if (r.type !== 'diode' && usesFolderModel(r.type, params) &&   // BJT / MOSFET: the same check as the diode's
+        (!params.libraryFile || !params.libraryModel || lc(params.libraryModel) !== lc(r.model ?? '') || !inputIncludes.has(lc(params.libraryFile)))) {
+      const fm = FOLDER_MODEL[r.type];
+      params.libraryFile = ''; params.libraryModel = ''; params[fm.key] = r.params[fm.key] ?? d.params[fm.key].default;
+      D(extra?.line ?? r.line, 'warning', 'stale-library-reference', `${r.id}: library layout reference does not match the card and was cleared.`);
     }
     const wave = L.waves.get(lc(r.id));
     if (wave && r.kind === 'card') {   // only when the card still has exactly the shape of that mode (hand edits fall back to the plain PWL / PULSE)

@@ -453,7 +453,7 @@ test('op-amp (E) and MOSFET (M + .model NMOS/PMOS) cards: text -> graph -> text 
   assert.equal(errors(r).length, 0, JSON.stringify(r.diagnostics));
   const types = Object.fromEntries(doc.state.components.map((c) => [c.id, c.type]));
   assert.equal(types.M1, 'n_channel_e_mosfet_transistor'); assert.equal(types.M2, 'p_channel_e_mosfet_transistor'); assert.equal(types.E1, 'opamp_no_power');
-  assert.deepEqual(doc.getComponent('M1').params, {symbolStyle:'transistor-circle', modelLevel: 'mos-level1', labvt: 2, labk: 10/36000, w: 20e-6, l: 2e-6, vto: 1, kp: 100e-6, lambda: 0.01, cgs: 0, cgd: 0, cgs3: 1e-10, cgd3: 1e-11, cds3: 1e-11, tt: 1e-8});
+  assert.deepEqual(doc.getComponent('M1').params, {symbolStyle:'transistor-circle', modelLevel: 'mos-level1', labvt: 2, labk: 10/36000, w: 20e-6, l: 2e-6, vto: 1, kp: 100e-6, lambda: 0.01, cgs: 0, cgd: 0, cgs3: 1e-10, cgd3: 1e-11, cds3: 1e-11, tt: 1e-8, libraryFile: '', libraryModel: ''});
   assert.equal(doc.getComponent('E1').params.gain, 10);
   // graph -> text -> graph again keeps the parameters and the types
   const again = setup();
@@ -484,7 +484,7 @@ test('BJT (Q + .model NPN/PNP) cards: text -> graph -> text round trip, solved, 
   const r = applyNetlistText(cs, text);
   assert.equal(errors(r).length, 0, JSON.stringify(r.diagnostics));
   assert.equal(doc.getComponent('Q1').type, 'npn_bipolar_transistor'); assert.equal(doc.getComponent('Q2').type, 'pnp_bipolar_transistor');
-  const defaults = {symbolStyle:'transistor-circle', bjtModel: 'ebers-moll', labtemp:25, labva:80, labicbo:5e-9, vaf: 0, var: 0, ikf: 0, ikr: 0, cje: 0, vje: 0.75, mje: 0.33, cjc: 0, vjc: 0.75, mjc: 0.33, cjs: 0, vjs: 0.75, mjs: 0.33, tf: 0, tr: 0};
+  const defaults = {symbolStyle:'transistor-circle', bjtModel: 'ebers-moll', labtemp:25, labva:80, labicbo:5e-9, vaf: 0, var: 0, ikf: 0, ikr: 0, cje: 0, vje: 0.75, mje: 0.33, cjc: 0, vjc: 0.75, mjc: 0.33, cjs: 0, vjs: 0.75, mjs: 0.33, tf: 0, tr: 0, libraryFile: '', libraryModel: ''};
   assert.deepEqual(doc.getComponent('Q1').params, {...defaults, is: 1e-14, bf: 120, br: 2});
   assert.deepEqual(doc.getComponent('Q2').params, {...defaults, is: parseSpiceNumber('20f'), bf: 100, br: 1}); // SPICE defaults for omitted parameters
   const again = setup();

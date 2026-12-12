@@ -31,7 +31,7 @@ test('pin roles are suggested by name', () => {
 test('a model is inserted as a D / Q / M card with the include of its file; names do not clash', () => {
   const base = 'title\nR1 a b 1k\n.end\n';
   const d = insertModelText(base, {kind: 'D', name: 'D1N4148'}, 'lib/diodes.lib');
-  assert.match(d.text, /\.include "diodes\.lib"\nD1 D1_a D1_k D1N4148\n\.end/);
+  assert.match(d.text, /\.include "diodes\.lib"\nD1 D1_a D1_k D1N4148\n\* @params D1 libraryFile=diodes\.lib libraryModel=D1N4148 modelLevel=folder-diode\n\.end/);
   const q = insertModelText(d.text, {kind: 'NPN', name: 'Q2N2222'}, 'q/bjt.lib');
   assert.match(q.text, /Q1 Q1_c Q1_b Q1_e Q2N2222/);
   const m = insertModelText(q.text, {kind: 'NMOS', name: 'IRF'}, 'q/bjt.lib');

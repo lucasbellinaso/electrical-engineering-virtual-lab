@@ -2,7 +2,7 @@
 // Wires the generic editor (assets/js/editor/) to the analog domain package. No eval, no innerHTML.
 import {createRegistry, createDocument, fromJSON} from '../../assets/js/editor/document.js?v=1.1.183';
 import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.183';
-import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.183';
+import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, FOLDER_MODEL, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.183';
 import {METER_PALETTE_PREVIEW} from '../../assets/js/editor/meter-symbols.js?v=1.1.183';
 import {aliasMatches} from '../../assets/js/editor/palette-aliases.js?v=1.1.183';
 import {EXAMPLES} from './examples.js?v=1.1.183';
@@ -27,7 +27,7 @@ import {initSimulation} from './simulation.js?v=1.1.183';
 import {initNetlistPanel} from './netlist-panel.js?v=1.1.183';
 import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.183';
 import {initFolderPanel} from './folder-panel.js?v=1.1.183';
-import {insertSubcircuitText, insertModelText, validateDiodeModelSelection, folderCatalog} from './folder-core.js?v=1.1.183';
+import {insertSubcircuitText, insertModelText, validateModelSelection, folderCatalog} from './folder-core.js?v=1.1.183';
 import {initFolderSearch} from '../../assets/js/ui/folder-search.js?v=1.1.183';
 
 const LANGS = ['pt-BR', 'en', 'es'];
@@ -391,7 +391,8 @@ async function boot() {
 
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: analogViewAdapter.symbolRenderer, i18n,
     numbers: analogViewAdapter.numbers, paramActive: analogViewAdapter.paramActive, grid: 10,
-    getFolderDiodeModels: () => folder?.eligibleModels('D') ?? [],
+    getFolderDiodeModels: (kind = 'D') => folder?.eligibleModels(kind) ?? [],
+    folderModelOf: (type) => FOLDER_MODEL[type] ?? null,
     searchFolder: (opts) => folderSearch?.open(opts),
     showOpampBode: ({gain,gbw,name}) => {
       const ac=opampBode(gain,gbw);
@@ -399,7 +400,7 @@ async function boot() {
       const id=results.showFigure(spec); figures.openOverlay(id);
     },
     validateFolderDiode: (id, model) => {
-      try { return validateDiodeModelSelection(buildNetlist(doc,{layout:true}).text, id, model, libraryFiles()); }
+      try { return validateModelSelection(buildNetlist(doc,{layout:true}).text, id, model, libraryFiles(), FOLDER_MODEL[doc.getComponent(id)?.type]?.kind ?? 'D'); }
       catch (error) { return {ok:false, diagnostics:[{message:error.message}]}; }
     },
     insertParams: (type) => (type === 'vgnd' && lastVgndStyle ? {style: lastVgndStyle} : undefined),
