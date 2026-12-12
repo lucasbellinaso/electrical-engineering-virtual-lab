@@ -1,1 +1,5 @@
 @import "../../assets/css/editor-shell.css";
+
+.ce-script-btns{display:flex;gap:6px;margin:6px 0}
+.ce-script-btns .ce-btn{flex:1}
+.ce-script-btns .ce-btn[data-exists=true]::before{content:'\25CF\00a0';color:var(--ce-accent,#2563eb)}

@@ -2769,6 +2769,38 @@ try {
     assert.equal(await ev(`${H}.doc.state.components.find((c)=>c.id==='R1').params.value`), 2200);
   });
 
+  await step('initial / final script blocks: the palette button creates the block (a note with a role, opened for writing), a second click goes to the same one, Enter is a new line, copy skips it, the text round-trips', async () => {
+    await resetFresh();
+    const roleCount = (role) => ev(`${H}.doc.state.components.filter((c)=>c.params.role==='${role}').length`);
+    assert.equal(await ev("document.querySelector('#palette-script-init').dataset.exists"), 'false');
+    await ev("document.querySelector('#palette-script-init').click();true");
+    await wait(() => roleCount('init').then((n) => n === 1), 'initial script created');
+    assert.equal(await ev("!!document.querySelector('.eev-note-editor')"), true, 'opened for writing');
+    // Enter inside the code box is a new line (it does not save)
+    await ev("(()=>{const e=document.querySelector('.eev-note-editor');e.value='Rl = 2000;';e.dispatchEvent(new Event('input'));e.focus();e.setSelectionRange(e.value.length,e.value.length);return true})()");
+    await key('Enter', 'Enter', 13);
+    assert.equal(await ev("!!document.querySelector('.eev-note-editor')"), true, 'Enter keeps the editor open');
+    await ev("(()=>{const e=document.querySelector('.eev-note-editor');e.value='Rl = 2000;\\nf0 = 1e3;';e.dispatchEvent(new Event('input'));return true})()");
+    await key('Enter', 'Enter', 13, CTRL);
+    await wait(() => ev("!document.querySelector('.eev-note-editor')"), 'Ctrl+Enter saves');
+    assert.equal(await ev(`${H}.doc.state.components.find((c)=>c.params.role==='init').params.text`), 'Rl = 2000;\nf0 = 1e3;');
+    assert.equal(await ev("document.querySelector('#palette-script-init').dataset.exists"), 'true');
+    // the second click goes to the existing block, it does not create another
+    await ev("document.querySelector('#palette-script-init').click();true");
+    assert.equal(await roleCount('init'), 1);
+    assert.equal(await ev(`${H}.view.getSelection().length`), 1);
+    // copy / duplicate skip it
+    await key('d', 'KeyD', 68, CTRL);
+    assert.equal(await roleCount('init'), 1, 'Ctrl+D does not duplicate a script');
+    // the final script is independent; the text keeps both
+    await ev("document.querySelector('#palette-script-post').click();true");
+    await wait(() => roleCount('post').then((n) => n === 1), 'final script created');
+    await key('Escape', 'Escape', 27);
+    const text = await ev(`${H}.netlist.getFullText()`);
+    assert.match(text, /@note \S+ [-\d.]+ [-\d.]+ r0 14 Rl_%3D_2000%3B\S*/);
+    assert.equal((text.match(/"role"|%22role%22/g) ?? []).length >= 2, true, 'both roles in the text');
+  });
+
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 
   // ---- screenshots ----

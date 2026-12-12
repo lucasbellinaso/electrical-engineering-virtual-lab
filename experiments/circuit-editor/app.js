@@ -455,6 +455,10 @@ async function boot() {
   netlistPanel = await initNetlistPanel({doc, stack, tr, store, getFiles: libraryFiles});
   folderSearch = initFolderSearch({tr, getItems: () => { const f = folder?.getFiles(); return f ? folderCatalog(f) : null; }, kinds: ['', 'SUBCKT', 'D', 'NPN', 'PNP', 'NMOS', 'PMOS'], onInsert: insertFromCatalog});
   $('#palette-folder-search').addEventListener('click', () => folderSearch.open());
+  // Initial / final script: one of each per circuit; the button goes to the block when it exists (marked with a dot), else creates it
+  const scriptButtons = [...document.querySelectorAll('[data-script]')];
+  const markScripts = () => { for (const b of scriptButtons) b.dataset.exists = view.scriptOf(b.dataset.script) ? 'true' : 'false'; };
+  for (const b of scriptButtons) b.addEventListener('click', () => { view.openScript(b.dataset.script); markScripts(); });
   folder = initFolderPanel({tr, store, getLang: () => lang, onFilesChange: () => view.inspector.refresh(true), onOpenCircuit: (text, name) => openNetlistText(text, name), onInsert: insertSubcircuit, getSaveText: () => { try { return doc.state.components.length ? {text: buildNetlist(doc, {layout: true}).text, stem: fileStem()} : null; } catch (e) { if (e instanceof NetlistError) return null; throw e; } }});
   // Figures: the EEVL Scripts' own panel (tabs, grid, datatips, PNG/SVG, expand, separate window, context menu).
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-circuit-editor-figures'});
@@ -466,7 +470,7 @@ async function boot() {
     buildCircuit: (kind) => { try { return buildNetlist(doc, kind === 'dc' ? {analysis: 'op', probes: true} : {probes: true}).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
     nodeLabel: (node) => displayNodeName(netlistNodeNames(lastNetlist ?? ''), node)});
   $('#palette-search').addEventListener('input', filterPalette);
-  stack.subscribe(() => { projectTabs.markDirty(); trackVgndStyle(); updateNetlist(); clearOperatingPoint(); results.clear(); results.refresh(); });
+  stack.subscribe(() => { markScripts(); projectTabs.markDirty(); trackVgndStyle(); updateNetlist(); clearOperatingPoint(); results.clear(); results.refresh(); });
 
   $('#language').addEventListener('change', (e) => {
     lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); folderSearch?.refreshLabels(); buildPalette(); view.refresh(); updateNetlist(); netlistPanel.refreshLabels(); folder.refreshLabels(); results.redraw();

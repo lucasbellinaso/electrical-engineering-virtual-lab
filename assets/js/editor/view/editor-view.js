@@ -676,7 +676,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   // becomes a free point where it was, so the pasted wire keeps its shape; junctions used by copied wires come along. Copying with nothing selected empties the editor's
   // clipboard: paste always follows the LAST copy, never an older one.
   function doCopy({quiet = false} = {}) {
-    const ids = selectedComponents(), wsel = new Set(selectedWires());
+    const ids = selectedComponents().filter((id) => !isScript(doc.getComponent(id))), wsel = new Set(selectedWires());   // an initial / final script is unique: never copied or duplicated
     if (!ids.length && !wsel.size) { clip = null; return false; }
     const set = new Set(ids), st = doc.state;
     const inSet = (e) => e.componentId !== undefined ? set.has(e.componentId) : false;
@@ -927,6 +927,28 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   // ---------- text notes (annotation components): written in place, edited like any component ----------
   const isNote = (cid) => { const c = doc.getComponent(cid); return !!c && !!registry.getType(c.type).annotation; };
   const noteType = () => registry.typeNames({includeHidden: true}).find((n) => registry.getType(n).annotation);
+  // ---------- script blocks (EEVL Spice): a note whose `role` is 'init' | 'post'; at most one per role ----------
+  const isScript = (c) => !!c && !!registry.getType(c.type).annotation && !!c.params.role && c.params.role !== 'none';
+  const scriptOf = (role) => doc.state.components.find((c) => isScript(c) && c.params.role === role) ?? null;
+  const SCRIPT_START = {init: '% Initial script: define the variables of the circuit\n', post: '% Final script: plots and analyses after the simulation\n'};
+  /** The block of that role: goes to it (selects and centers) when it exists, else creates it at the center of the view and opens it for writing. */
+  function openScript(role) {
+    if (!['init', 'post'].includes(role)) throw new RangeError('openScript: role must be init or post');
+    const existing = scriptOf(role);
+    if (existing) {
+      setSelectionKeys([keyC(existing.id)], {silent: true}); render();
+      const box = scene.components.find((c) => c.id === existing.id)?.bbox;
+      if (box) { vb = {...vb, x: box.x + box.w / 2 - vb.w / 2, y: box.y + box.h / 2 - vb.h / 2}; applyViewBox(); }
+      say(t('status.scriptExists'));
+      return existing.id;
+    }
+    const type = noteType(); if (!type || !registry.getType(type).parameterSchema.role) return null;
+    const pos = snapPoint({x: vb.x + vb.w * 0.2, y: vb.y + vb.h * 0.2}, grid);
+    const id = attempt(() => stack.addComponent({type, position: pos, params: {text: SCRIPT_START[role].trimEnd(), size: 14, width: Math.round(Math.min(360, vb.w * 0.6)), fontFamily: 'Courier New', role}}));
+    if (!id) return null;
+    setSelectionKeys([keyC(id)]); render(); openNoteEditor({id});
+    return id;
+  }
   function closeNoteEditor() { if (!noteEdit) return; const {el} = noteEdit; noteEdit = null; el.remove(); }
   /** Tap with the text tool: on a note it edits that note, anywhere else it starts a new one at the snapped point. */
   function textAt(world, touch, snapToGrid = false) {
@@ -978,9 +1000,10 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       svg.focus({preventScroll: true});
     };
     el.addEventListener('input', fit);
+    const code = isScript(comp);   // a script is code: Enter is a new line, Ctrl+Enter (or leaving the box) saves
     el.addEventListener('keydown', (e) => {
       e.stopPropagation();
-      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); finish(true); }
+      if (e.key === 'Enter' && !e.isComposing && (code ? (e.ctrlKey || e.metaKey) : !e.shiftKey)) { e.preventDefault(); finish(true); }
       else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
     });
     el.addEventListener('blur', () => finish(true));
@@ -1535,6 +1558,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     },
     addContextMenuProvider(provider) { contextProviders.add(provider); return () => contextProviders.delete(provider); },
     setSelection: (keys) => setSelectionKeys(keys),
+    openScript, scriptOf: (role) => scriptOf(role)?.id ?? null,
     selectComponents: (ids) => setSelectionKeys(ids.map(keyC)),
     getViewBox: () => ({...vb}), getGridSize: () => grid, setViewBox(v) { vb = {...v}; applyViewBox(); },
     fit, zoomBy: (f) => zoomCentered(f), zoomAt: (f, x, y) => zoomView(f, {x, y}),

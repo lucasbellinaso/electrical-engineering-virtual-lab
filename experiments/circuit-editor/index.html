@@ -42,6 +42,10 @@
       <p class="ce-hint" data-m="paletteHint">Escolha um componente e clique no esquema. Esc cancela.</p>
       <label class="ce-search"><span class="ce-sr" data-m="paletteSearch">Filtrar componentes</span><input type="search" id="palette-search" autocomplete="off" data-m-ph="paletteSearch" placeholder="Filtrar componentes"></label>
       <button type="button" class="ce-btn" id="palette-folder-search" data-m="folderSearch.button">Buscar na pasta…</button>
+      <div class="ce-script-btns" role="group" data-m-aria="script.group">
+        <button type="button" class="ce-btn" id="palette-script-init" data-script="init" data-m="script.init">Script inicial</button>
+        <button type="button" class="ce-btn" id="palette-script-post" data-script="post" data-m="script.post">Script final</button>
+      </div>
       <div id="palette" class="ce-palette-list" role="group" data-m-aria="palette"></div>
       <p id="palette-none" class="ce-hint" hidden data-m="paletteNone">Nenhum componente corresponde ao filtro.</p>
       <label class="ce-check"><input type="checkbox" id="show-visual"> <span data-m="showVisual">Mostrar tipos somente visuais (sem modelo no solver)</span></label>
