@@ -2771,7 +2771,7 @@ try {
 
   await step('initial / final script blocks: the palette button creates the block (a note with a role, opened for writing), a second click goes to the same one, Enter is a new line, copy skips it, the text round-trips', async () => {
     await resetFresh();
-    const roleCount = (role) => ev(`${H}.doc.state.components.filter((c)=>c.params.role==='${role}').length`);
+    const roleCount = (role) => ev(`${H}.doc.state.components.filter((c)=>c.params?.role==='${role}').length`);
     assert.equal(await ev("document.querySelector('#palette-script-init').dataset.exists"), 'false');
     await ev("document.querySelector('#palette-script-init').click();true");
     await wait(() => roleCount('init').then((n) => n === 1), 'initial script created');
@@ -2783,7 +2783,7 @@ try {
     await ev("(()=>{const e=document.querySelector('.eev-note-editor');e.value='Rl = 2000;\\nf0 = 1e3;';e.dispatchEvent(new Event('input'));return true})()");
     await key('Enter', 'Enter', 13, CTRL);
     await wait(() => ev("!document.querySelector('.eev-note-editor')"), 'Ctrl+Enter saves');
-    assert.equal(await ev(`${H}.doc.state.components.find((c)=>c.params.role==='init').params.text`), 'Rl = 2000;\nf0 = 1e3;');
+    assert.equal(await ev(`${H}.doc.state.components.find((c)=>c.params?.role==='init').params.text`), 'Rl = 2000;\nf0 = 1e3;');
     assert.equal(await ev("document.querySelector('#palette-script-init').dataset.exists"), 'true');
     // the second click goes to the existing block, it does not create another
     await ev("document.querySelector('#palette-script-init').click();true");

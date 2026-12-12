@@ -928,7 +928,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   const isNote = (cid) => { const c = doc.getComponent(cid); return !!c && !!registry.getType(c.type).annotation; };
   const noteType = () => registry.typeNames({includeHidden: true}).find((n) => registry.getType(n).annotation);
   // ---------- script blocks (EEVL Spice): a note whose `role` is 'init' | 'post'; at most one per role ----------
-  const isScript = (c) => !!c && !!registry.getType(c.type).annotation && !!c.params.role && c.params.role !== 'none';
+  const isScript = (c) => !!c && !!registry.getType(c.type).annotation && !!c.params?.role && c.params.role !== 'none';
   const scriptOf = (role) => doc.state.components.find((c) => isScript(c) && c.params.role === role) ?? null;
   const SCRIPT_START = {init: '% Initial script: define the variables of the circuit\n', post: '% Final script: plots and analyses after the simulation\n'};
   /** The block of that role: goes to it (selects and centers) when it exists, else creates it at the center of the view and opens it for writing. */
@@ -942,7 +942,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       say(t('status.scriptExists'));
       return existing.id;
     }
-    const type = noteType(); if (!type || !registry.getType(type).parameterSchema.role) return null;
+    const type = noteType(); if (!type || !registry.getType(type).params.role) return null;
     const pos = snapPoint({x: vb.x + vb.w * 0.2, y: vb.y + vb.h * 0.2}, grid);
     const id = attempt(() => stack.addComponent({type, position: pos, params: {text: SCRIPT_START[role].trimEnd(), size: 14, width: Math.round(Math.min(360, vb.w * 0.6)), fontFamily: 'Courier New', role}}));
     if (!id) return null;
