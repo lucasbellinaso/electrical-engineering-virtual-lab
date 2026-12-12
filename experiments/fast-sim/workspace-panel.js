@@ -16,8 +16,8 @@ export function createWorkspacePanel({body, table, empty, newFig, tr, getLang = 
       const tr0 = mk('tr', `fs-ws-row${plottable(r) ? ' is-signal' : ''}`); tr0.dataset.name = r.name; tr0.dataset.kind = r.kind; tr0.tabIndex = -1;
       if (plottable(r)) tr0.setAttribute('aria-selected', String(selection.has(r.name)));
       tr0.title = plottable(r) ? tr('ws.plotTip', {name: r.name}) : '';
-      const name = mk('th', 'fs-ws-name'); name.scope = 'row'; name.append(mk('span', `fs-ws-kind fs-ws-${r.kind}`, r.kind === 'signal' ? '~' : 'x'), mk('span', '', r.name));
-      tr0.append(name, mk('td', '', `${r.rows}×${r.cols}`), mk('td', 'fs-num', num(r.min)), mk('td', 'fs-num', num(r.max)), mk('td', 'fs-num', num(r.last)));
+      const name = mk('th', 'ce-ws-name'); name.scope = 'row'; name.append(mk('span', `fs-ws-kind fs-ws-${r.kind}`, r.kind === 'signal' ? '~' : 'x'), mk('span', '', r.name));
+      tr0.append(name, mk('td', '', `${r.rows}×${r.cols}`), mk('td', 'ce-ws-num', num(r.min)), mk('td', 'ce-ws-num', num(r.max)), mk('td', 'ce-ws-num', num(r.last)));
       body.append(tr0);
     }
     const first = body.querySelector('tr'); if (first) first.tabIndex = 0;

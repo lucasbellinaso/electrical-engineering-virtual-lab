@@ -130,22 +130,22 @@
   </section>
   </div>
   <div class="ce-split ce-split-v" id="split-right" data-split="right" aria-controls="dock-right" data-m-aria="splitRight" data-m-title="splitTip"></div>
-  <aside class="ce-dock-right fs-dock-right" id="dock-right" aria-label="Workspace e figuras" data-m-aria="rightRegion">
-    <header class="ce-panel-head fs-dock-head"><button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-right" data-collapse="right" aria-controls="dock-right-body"></button><h2 data-m="rightDock">Workspace e figuras</h2></header>
-    <div class="fs-dock-body" id="dock-right-body">
-    <section class="ce-panel fs-ws-panel" id="panel-workspace" aria-labelledby="ws-title">
+  <aside class="ce-dock-right ce-dock" id="dock-right" aria-label="Workspace e figuras" data-m-aria="rightRegion">
+    <header class="ce-panel-head ce-dock-head"><button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-right" data-collapse="right" aria-controls="dock-right-body"></button><h2 data-m="rightDock">Workspace e figuras</h2></header>
+    <div class="ce-dock-body" id="dock-right-body">
+    <section class="ce-panel ce-ws-panel" id="panel-workspace" aria-labelledby="ws-title">
       <header class="ce-panel-head"><h2 id="ws-title" data-m="ws.title">Workspace</h2>
         <span class="fs-head-actions"><button type="button" class="ce-btn fs-mini" id="ws-newfig" disabled data-m="ws.newFig" data-m-title="ws.newFigTip">Nova figura</button></span></header>
-      <div class="fs-ws-scroll" tabindex="0" role="region" data-m-aria="ws.region">
-        <table class="fs-ws" id="ws-table" hidden>
+      <div class="ce-ws-scroll" tabindex="0" role="region" data-m-aria="ws.region">
+        <table class="ce-ws fs-ws" id="ws-table" hidden>
           <thead><tr><th scope="col" data-m="ws.name">Nome</th><th scope="col" data-m="ws.size">Tamanho</th><th scope="col" data-m="ws.min">Mín</th><th scope="col" data-m="ws.max">Máx</th><th scope="col" data-m="ws.last">Último</th></tr></thead>
           <tbody id="ws-body"></tbody>
         </table>
-        <p class="s-empty" id="ws-empty" data-m="ws.empty">Execute a simulação para ver as variáveis do init e os sinais registrados.</p>
+        <p class="ce-ws-empty" id="ws-empty" data-m="ws.empty">Execute a simulação para ver as variáveis do init e os sinais registrados.</p>
       </div>
     </section>
     <div class="ce-split ce-split-h" id="split-ws" aria-controls="panel-workspace" data-m-aria="splitWs" data-m-title="splitTip"></div>
-    <div id="fig-host" class="fs-figs"></div>
+    <div id="fig-host" class="ce-figs"></div>
     </div>
   </aside>
 </main>
