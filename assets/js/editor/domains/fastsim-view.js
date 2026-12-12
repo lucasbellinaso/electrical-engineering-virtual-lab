@@ -9,6 +9,7 @@ import {uprightTransform} from '../upright-text.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
 import {transformVector} from '../document.js?v=1.1.183';
 import {getSpec, sumLayout} from './fastsim.js?v=1.1.183';
+import {scriptPinLabels, scriptPinInfo} from './fastsim-script-pins.js?v=1.1.183';
 import {getSubSpec} from '../../fastsim/submodel.js';
 import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.183';
 import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
@@ -158,7 +159,16 @@ const BLOCK = {
   minmax: ({text, p}) => text(p.op === 'max' ? 'max' : 'min', 'mid', 'mid', 13, {tex: p.op === 'max' ? '\\max' : '\\min'}),
   mathfn: ({text, p}) => text(short(p.fn, 9) + '(u)', 'mid', 'mid', 12, {tex: '\\operatorname{' + String(short(p.fn, 9)).replace(/[^A-Za-z0-9]/g, '') + '}(u)'}),
   sigswitch: ({text, p}) => text(p.criterion === '~=0' ? '≠0' : p.criterion === '>' ? '> t' : '≥ t', 'mid', 'mid', 12),
-  script: ({text, p}) => { text('f(u)', 'mid', 'mid', 13, {tex: 'f(u)'}); void p; },
+  script: ({text, p, W, spec, component}) => {
+    // names of the inputs / outputs from the function signature, beside the pins (bold = vector signal); without a readable signature: f(u)
+    const info = component && scriptPinInfo(component), lab = info ? scriptPinLabels(p, info.functions, info.widths) : {ins: [], outs: []};
+    if (!lab.ins.length && !lab.outs.length) { text('f(u)', 'mid', 'mid', 13, {tex: 'f(u)'}); return; }
+    const put = (l, x, anchor) => { const q = spec.ports.find((r) => r.id === l.id); if (!q) return;
+      const nm = short(l.name, 7), tex = l.vector ? '\\mathbf{' + nm.replace(/[^A-Za-z0-9]/g, '') + '}' : nameTex(nm);
+      text(nm, x, q.offset.y, 9.5, {tex, anchor, weight: l.vector ? 800 : 400}); };
+    lab.ins.forEach((l) => put(l, 16, 'start'));
+    lab.outs.forEach((l) => put(l, W - 16, 'end'));
+  },
   probe: ({path, add}) => { add('rect', {x: 16, y: 11, width: 28, height: 18, rx: 3}); path('M19 24L25 16L31 22L37 14L41 18'); },
 };
 const fraction = (disc) => ({text, add, p, W, H}) => {
@@ -203,7 +213,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
   const path = (d, attrs = {}) => add('path', {d: d.replace(/\{H-(\d+)\}/g, (_, n) => H - Number(n)), fill: 'none', ...attrs});
   const text = (str, x, y, size, extra = {}) => {
     const cx = x === 'mid' ? W / 2 : x, cy = y === 'mid' ? H / 2 : y;
-    addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform: uprightTransform(component, cx, cy), anchor: extra.anchor});
+    addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform: uprightTransform(component, cx, cy), anchor: extra.anchor, weight: extra.weight});
   };
   const ctx = {g, doc, p, W, H, add, path, text, spec};
   // the voltmeter, the ammeter and the controlled sources are shared drawings of EEVL Spice and Fast Sim (editor/meter-symbols.js, controlled-source-symbols.js,
@@ -281,7 +291,7 @@ function blockBody(ctx, spec, component) {
   if (leads) path(leads);
   add('rect', {x: bx[0], y: 5, width: bx[1] - bx[0], height: H - 10, rx: sym.includes('mux') ? 2 : 5, fill: 'none', 'class': sym.includes('mux') ? 'fs-bar' : ''});
   const inner = BLOCK[sym];
-  if (typeof inner === 'function') inner({...ctx, text: (s, x, y, size, extra) => text(s, x === 'mid' ? (bx[0] + bx[1]) / 2 : x, y, size, extra)});
+  if (typeof inner === 'function') inner({...ctx, component, text: (s, x, y, size, extra) => text(s, x === 'mid' ? (bx[0] + bx[1]) / 2 : x, y, size, extra)});
   else if (sym.includes('mux')) { /* bar only */ }
   void component;
 }

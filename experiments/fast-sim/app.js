@@ -8,6 +8,7 @@ import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES} from '../../assets/j
 import {METER_PALETTE_PREVIEW} from '../../assets/js/editor/meter-symbols.js?v=1.1.183';
 import {buildThermalPanel} from '../../assets/js/editor/domains/fastsim-thermal-panel.js?v=1.1.183';
 import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
+import {setScriptPinInfo} from '../../assets/js/editor/domains/fastsim-script-pins.js?v=1.1.183';
 import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/view/toolbar.js?v=1.1.183';
 import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.183';
 import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.90';
@@ -841,6 +842,25 @@ function plotSignals(names, {fresh = false} = {}) {
 }
 /** Wire colour classes: physical domain (electrical/mechanical/thermal) or, for signals, the dtype of the last run (bool/int/real/complex); vectors are thicker. */
 let netMemo = {state: null, byWire: new Map()}, sigInfo = {};
+// Script block: names of its inputs / outputs (from the signature of its function) and which signals are vectors (widths of the last run)
+let fnRefresh = 0, pinMemo = {state: null, driver: new Map()};
+setScriptPinInfo((component) => {
+  if (component.type !== 'script') return null;
+  if (pinMemo.state !== doc.state) {
+    const driver = new Map();
+    for (const n of doc.nets()) {
+      const drv = n.ports.find((p) => doc.ports(p.componentId).find((q) => q.id === p.portId)?.kind === 'signal-out');
+      if (drv) for (const p of n.ports) driver.set(p.componentId + '.' + p.portId, drv.componentId + '.' + drv.portId);
+    }
+    pinMemo = {state: doc.state, driver};
+  }
+  const widths = {};
+  if (!path.length) for (const id of [...Array(16).keys()].flatMap((i) => ['u' + (i + 1), 'y' + (i + 1)])) {
+    const key = component.id + '.' + id, w = sigInfo[id[0] === 'y' ? key : pinMemo.driver.get(key)]?.width;
+    if (w) widths[id] = w;
+  }
+  return {functions: ctxModel().scripts?.functions ?? '', widths};
+});
 function wireInfo(wireId) {
   if (netMemo.state !== doc.state) {
     const byWire = new Map();
@@ -964,7 +984,7 @@ async function boot() {
   }});
   initTabs('edit', $('[data-tabs=edit]'), (t) => { if (t.id === 'tab-scripts') codeEditor?.refresh(); if (t.id === 'tab-text') { if (!textDirty && !path.length) { try { textEditor.setText(printModelText(buildModel(), printOpts())); } catch (e) { say(String(e?.message ?? e)); } } textEditor.refresh?.(); } });
   initTabs('scripts', $('[data-tabs=scripts]'), (t) => selectScript(t.dataset.script));
-  codeEditor = await createCodeEditor({host: $('#script-host'), label: tr('script.init'), text: model.scripts.init, onChange: () => { ctxModel().scripts[script] = codeEditor.getText(); projectTabs.markDirty(); }});
+  codeEditor = await createCodeEditor({host: $('#script-host'), label: tr('script.init'), text: model.scripts.init, onChange: () => { ctxModel().scripts[script] = codeEditor.getText(); if (script === 'functions') { clearTimeout(fnRefresh); fnRefresh = setTimeout(() => { try { view.refresh(); } catch {} }, 400); } projectTabs.markDirty(); }});
   showScript();
   textEditor = await createCodeEditor({host: $('#text-host'), label: tr('text.label'), text: '', onChange: () => { textDirty = true; textConfirm = null; projectTabs.markDirty(); }});
   refreshTextState();
