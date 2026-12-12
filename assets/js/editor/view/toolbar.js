@@ -47,9 +47,28 @@ export function mountCanvasToolbar(placeholder, {view}) {
     const bar = buttons.get('rotate')?.parentElement;   // rotate / mirror / flip show while placing and while components are selected (the same place on the phone)
     if (bar) bar.dataset.selected = String(!!view.hasSelection?.());
   };
-  const unsubscribe = view.subscribeEditing(sync);
+  // Phone: with a selection, rotate / mirror / flip also sit in a small bar at the bottom left (the place of the placement tools); the top bar hides its own copies.
+  const selbar = document.createElement('div');
+  selbar.className = 'ce-selbar'; selbar.id = 'selbar'; selbar.setAttribute('role', 'group'); selbar.hidden = true;
+  const selButtons = new Map();
+  for (const action of ['rotate', 'mirror', 'flip-vertical']) {
+    const meta = CANVAS_EDIT_ACTIONS[action], label = LABELS[action] ?? action, button = document.createElement('button');
+    button.type = 'button'; button.className = 'ce-btn ce-icon-btn'; button.id = `sel-${action === 'flip-vertical' ? 'flip-v' : action}`;
+    button.dataset.m = label; button.dataset.mTip = `${label}Tip`; button.dataset.icon = meta.icon;
+    button.prepend(strokeIcon(meta.icon, {className: 'ce-icon'}));
+    button.addEventListener('click', () => METHODS[action](view));
+    selbar.append(button); selButtons.set(action, button);
+  }
+  (view.svg.closest('section') ?? view.svg.parentElement).append(selbar);
+  const syncSel = () => {
+    selbar.hidden = !(view.hasSelection?.() && !view.isConfirming?.());
+    for (const [action, button] of selButtons) button.disabled = !view.canEdit(action);
+  };
+  const unsubscribeSel = view.subscribeEditing(syncSel);
+  syncSel();
+  const unsub1 = view.subscribeEditing(sync);
   sync();
-  return {sync, destroy: unsubscribe};
+  return {sync, destroy: () => { unsub1(); unsubscribeSel(); selbar.remove(); }};
 }
 
 /** Bind Text and the shared drawing palette, using the canvas tool state. */

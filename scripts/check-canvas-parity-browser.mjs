@@ -716,12 +716,14 @@ try {
     assert.equal(await ev(`getComputedStyle(document.querySelector('.ce-sim-summary')).display`),'none',`${app}: summary is hidden on phone`);
     const fitButton=await ev(`(()=>{const b=document.querySelector('#act-fit'),r=b.getBoundingClientRect(),toolbar=document.querySelector('.ce-toolbar');return {display:getComputedStyle(b).display,left:r.left,right:r.right,width:r.width,viewport:innerWidth,scroll:toolbar.scrollLeft,children:[...toolbar.children].filter(e=>e.getClientRects().length).map(e=>[e.id,e.getBoundingClientRect().left,e.getBoundingClientRect().right])}})()`);
     assert.ok(fitButton.display!=='none'&&fitButton.width>=40&&fitButton.left>=0&&fitButton.right<=fitButton.viewport,`${app}: fit button is visible on phone: ${JSON.stringify(fitButton)}`);
-    {   // with a component selected the phone row carries rotate / mirror / flip and keeps Run on screen
+    {   // with a component selected the phone offers rotate / mirror / flip at the bottom left (not in the top row), and the row keeps Run and fit
       const id=await ev(`${H}.doc.state.components[0]?.id??null`);
       if(id){await ev(`${H}.view.setSelection(['c:${id}']);true`);await sleep(150);
-        const sel=await ev(`(()=>{const r=document.querySelector('.ce-toolbar .ce-run').getBoundingClientRect(),m=document.querySelector('#act-mirror').getBoundingClientRect();return {runRight:r.right,runW:r.width,mirrorW:m.width,vw:innerWidth}})()`);
-        assert.ok(sel.runW>=40&&sel.runRight<=sel.vw&&sel.mirrorW>=40,`${app}: with a selection Run stays on screen and mirror is offered: ${JSON.stringify(sel)}`);
-        await ev(`${H}.view.setSelection([]);true`);}
+        const sel=await ev(`(()=>{const r=document.querySelector('.ce-toolbar .ce-run').getBoundingClientRect(),f=document.querySelector('#act-fit').getBoundingClientRect(),m=document.querySelector('#sel-mirror').getBoundingClientRect(),bar=document.querySelector('#selbar').getBoundingClientRect();return {runRight:r.right,runW:r.width,fitW:f.width,topMirror:getComputedStyle(document.querySelector('#act-mirror')).display,mirrorW:m.width,left:bar.left,bottom:bar.bottom,vw:innerWidth,vh:innerHeight}})()`);
+        assert.ok(sel.runW>=40&&sel.fitW>=40&&sel.topMirror==='none'&&sel.mirrorW>=40&&sel.left<=sel.vw/2&&sel.bottom<=sel.vh,`${app}: with a selection the tools are at the bottom left and the top row keeps its buttons: ${JSON.stringify(sel)}`);
+        await ev(`document.querySelector('#sel-rotate').click();true`);
+        await ev(`${H}.view.setSelection([]);true`);await sleep(100);
+        assert.equal(await ev(`document.querySelector('#selbar').hidden`),true,`${app}: selection bar hides without a selection`);}
     }
     await ev(`window.__fitView=${H}.view.getViewBox();${H}.view.setViewBox({x:0,y:0,w:10000,h:10000});document.querySelector('#act-fit').click();true`);
     assert.ok(await ev(`${H}.view.getViewBox().w<10000`),`${app}: phone fit button adjusts the viewport`);

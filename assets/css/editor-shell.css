@@ -130,7 +130,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
    one compact top bar, 40 x 44 px buttons under 400 px). The canvas is full-bleed; Components, Netlist and Operating point are
    views chosen by the tab bar (4 tabs, as in EEVL Scripts) (layout[data-panel], set by mobile.js); the parameter window becomes a bottom sheet. */
 .ce-menu,.ce-nav{display:none}
-.ce-nudge,.ce-placebar,.ce-propbar{display:none}
+.ce-nudge,.ce-placebar,.ce-propbar,.ce-selbar{display:none}
 .ce-menu-pop{display:none}
 @media(max-width:900px){
   body.ce{height:100vh;height:100dvh;overflow:hidden;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
@@ -153,6 +153,9 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
   #act-delete{display:none}
   .ce-placebar:not([hidden]){display:flex;gap:4px;position:absolute;left:max(8px,env(safe-area-inset-left));bottom:8px;z-index:6;padding:3px;border:1px solid var(--blue);border-radius:10px;background:color-mix(in srgb,var(--paper) 92%,transparent);box-shadow:0 4px 16px #0004}
   .ce-propbar:not([hidden]){display:flex;position:absolute;left:max(8px,env(safe-area-inset-left));bottom:8px;z-index:6;padding:3px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--paper) 92%,transparent);box-shadow:0 2px 8px #0003}
+  .ce-selbar:not([hidden]){display:flex;gap:4px;position:absolute;left:max(8px,env(safe-area-inset-left));bottom:8px;z-index:6;padding:3px;border:1px solid var(--blue);border-radius:10px;background:color-mix(in srgb,var(--paper) 92%,transparent);box-shadow:0 4px 16px #0004}
+  .ce-propbar:not([hidden])~.ce-selbar:not([hidden]){bottom:64px}
+  .ce-selbar .ce-icon-btn{min-width:44px;min-height:44px;padding:4px}
   .ce-propbar .ce-btn{min-height:44px;padding:4px 14px;font-size:15px;gap:8px}
   #ce-layout[data-sheet="open"] .ce-propbar{display:none}
   .ce-placebar .ce-icon-btn{min-width:44px;min-height:44px;padding:4px}
