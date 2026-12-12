@@ -256,7 +256,7 @@ subplot(3,1,2);
 plot(t, AM1, t, AM2, t, AM3); xlim([0.57 0.65]);
 ylabel('A'); title('Correntes de fase (zoom no degrau de carga)'); grid on;
 subplot(3,1,3);
-plot(t, dq(:,1), t, dq(:,2), t, ref(:,1), t, ref(:,2));
+plot(dq_t, dq(:,1), '.', dq_t, dq(:,2), '.', ref_t, ref(:,1), '.', ref_t, ref(:,2), '.');   % saídas do controle (tempo discreto): pontos nos instantes de amostragem
 legend('i_d', 'i_q', 'i_d^*', 'i_q^*'); xlabel('t (s)'); ylabel('A'); title('Correntes no referencial do fluxo'); grid on;
 figure(3);
 subplot(2,2,1);
@@ -269,7 +269,7 @@ subplot(2,2,3);
 plot(t, Pl);
 xlabel('t (s)'); ylabel('W'); title('Perdas totais nos IGBTs (média de 1 ms)'); grid on;
 subplot(2,2,4);
-plot(t, fl(:,1), t, ref(:,1)*Lm); xlabel('t (s)'); ylabel('Wb'); title('Fluxo rotórico estimado'); grid on;
+plot(fl_t, fl(:,1), '.', ref_t, ref(:,1)*Lm, '.'); xlabel('t (s)'); ylabel('Wb'); title('Fluxo rotórico estimado'); grid on;
 % balanço de potência no regime com carga (0.8 s a 1.0 s)
 idx = find(t >= 0.8);
 Pin = Vdc*mean(AM4(idx));
@@ -435,9 +435,9 @@ legend('v_o', 'v_{ref}'); ylabel('V'); title('Tensão de saída'); grid on;
 subplot(3,1,2);
 plot(t, iL); ylabel('A'); title('Corrente no indutor'); grid on;
 subplot(3,1,3);
-plot(t, duty); xlabel('t (s)'); ylabel('d'); title('Razão cíclica (saída do PI)'); grid on;
-idx = find(t >= 0.8*t(end));
-fprintf('Regime: vo = %.3f V (ref %.1f), iL = %.3f A, d = %.3f, ondulação de vo = %.0f mV\\n', mean(vo(idx)), Vref, mean(iL(idx)), mean(duty(idx)), 1e3*(max(vo(idx)) - min(vo(idx))));
+stem(duty_t, duty, '.'); xlabel('t (s)'); ylabel('d'); title('Razão cíclica (saída do PI, tempo discreto)'); grid on;
+idx = find(t >= 0.8*t(end)); idd = find(duty_t >= 0.8*t(end));
+fprintf('Regime: vo = %.3f V (ref %.1f), iL = %.3f A, d = %.3f, ondulação de vo = %.0f mV\\n', mean(vo(idx)), Vref, mean(iL(idx)), mean(duty(idd)), 1e3*(max(vo(idx)) - min(vo(idx))));
 `;
 
 function buildBuck() {

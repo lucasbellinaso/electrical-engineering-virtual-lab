@@ -25,6 +25,8 @@ function blockPorts(ins, outs, W, centre) {
   return {W, H, ports: [...ins.map((id, i) => port('in', id, 0, y(i, ins.length))), ...outs.map((id, i) => port('out', id, W, y(i, outs.length)))]};
 }
 const num = (def, unit) => ({type: 'string', default: def, ...(unit ? {unit} : {})});
+/** Sampling offset of a sampled block (first sample at t = offset, then every Ts; docs/FAST-SIM.md, "Tempo discreto e múltiplas taxas"). */
+const OFFSET = {...num('0', 's'), since: true};
 const txt = (def) => ({type: 'string', default: def});
 const OPS = ['>', '<', '>=', '<='];
 
@@ -300,10 +302,10 @@ block('dq2abc', ['dq', 'theta'], ['abc'], {prefix: 'IPK', cat: 'math'});
 block('tf', ['u'], ['y'], {prefix: 'TF', cat: 'continuous', params: {num: txt('[1]'), den: txt('[1e-3 1]')}});
 block('ss', ['u'], ['y'], {prefix: 'SS', cat: 'continuous', params: {A: txt('[0 1; -100 -2]'), B: txt('[0; 1]'), C: txt('[1 0]'), D: txt('0'), x0: txt('0')}});
 block('integrator', ['u'], ['y'], {prefix: 'INT', cat: 'continuous', params: {x0: txt('0'), lower: txt('-inf'), upper: txt('inf')}});
-block('dtf', ['u'], ['y'], {prefix: 'DTF', cat: 'discrete', params: {num: txt('[1]'), den: txt('[1 -0.5]'), Ts: num('1e-4', 's')}});
-block('dss', ['u'], ['y'], {prefix: 'DSS', cat: 'discrete', params: {A: txt('[0.9]'), B: txt('[1]'), C: txt('[1]'), D: txt('0'), x0: txt('0'), Ts: num('1e-4', 's')}});
-block('zoh', ['u'], ['y'], {prefix: 'ZOH', cat: 'discrete', params: {Ts: num('1e-4', 's')}, val: ['Ts', 's']});
-block('delay', ['u'], ['y'], {prefix: 'DLY', cat: 'discrete', params: {Ts: num('1e-4', 's'), x0: txt('0')}, val: ['Ts', 's']});
+block('dtf', ['u'], ['y'], {prefix: 'DTF', cat: 'discrete', params: {num: txt('[1]'), den: txt('[1 -0.5]'), Ts: num('1e-4', 's'), offset: OFFSET}});
+block('dss', ['u'], ['y'], {prefix: 'DSS', cat: 'discrete', params: {A: txt('[0.9]'), B: txt('[1]'), C: txt('[1]'), D: txt('0'), x0: txt('0'), Ts: num('1e-4', 's'), offset: OFFSET}});
+block('zoh', ['u'], ['y'], {prefix: 'ZOH', cat: 'discrete', params: {Ts: num('1e-4', 's'), offset: OFFSET}, val: ['Ts', 's']});
+block('delay', ['u'], ['y'], {prefix: 'DLY', cat: 'discrete', params: {Ts: num('1e-4', 's'), x0: txt('0'), offset: OFFSET}, val: ['Ts', 's']});
 block('quantizer', ['u'], ['y'], {prefix: 'QZ', cat: 'discrete', params: {q: txt('0.1')}, val: ['q', '']});
 block('compare', ['a', 'b'], ['y'], {prefix: 'CMP', cat: 'logic', params: {op: {type: 'enum', options: OPS, default: '>'}}});
 block('not', ['u'], ['y'], {prefix: 'NOT', cat: 'logic'});
@@ -358,7 +360,7 @@ const PORT_KINDS_FS = ['e', 'm', 'th', 'in', 'out'];
 }
 // scripts: fn(u1..unin, t, S) -> [y1..ynout, S]
 dynBlock('script', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y', countOf(p, 'nout'))}),
-  {prefix: 'SCR', cat: 'scripts', W: 100, params: {fn: txt('myfn'), Ts: num('0', 's'), state: txt(''), args: {...txt(''), since: true}, withTime: {...txt('1'), since: true}, nin: count(2, 1, MAXN), nout: count(2, 1, MAXN)}, val: ['fn', '']});
+  {prefix: 'SCR', cat: 'scripts', W: 100, params: {fn: txt('myfn'), Ts: num('0', 's'), offset: OFFSET, state: txt(''), args: {...txt(''), since: true}, withTime: {...txt('1'), since: true}, nin: count(2, 1, MAXN), nout: count(2, 1, MAXN)}, val: ['fn', '']});
 block('probe', ['u'], [], {prefix: 'PRB', cat: 'sinks', W: 60, params: {name: txt('sig1')}, val: ['name', '']});
 // ---- data types (appended): complex <-> real, magnitude/angle, explicit conversion to bool/int/real/complex ----
 block('real2complex', ['re', 'im'], ['z'], {prefix: 'R2C', cat: 'math', W: 90});

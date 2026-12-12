@@ -46,11 +46,13 @@ test('dtf = equação de diferenças em Ts', async () => {
   const r = await run(model([
     C('S', 'sine', { y: 'u' }, { amp: 1, f: 500, phase: 0, offset: 0 }), C('F', 'dtf', { u: 'u', y: 'y' }, { num: '[1]', den: '[1 -0.5]', Ts: n * dt }), C('P', 'probe', { u: 'y' }, { name: 'y' }),
     C('Pu', 'probe', { u: 'u' }, { name: 'u' })], { tStop: 2e-3, dt }));
-  let yv = 0, uPrev = 0;
-  for (let k = 0; k < r.t.length; k++) {
-    if (k % n === 0) { yv = uPrev + 0.5 * yv; uPrev = r.signals.u[k]; }   // y[n] = u[n-1] + 0.5 y[n-1]
-    assert.ok(Math.abs(r.signals.y[k] - yv) < 1e-12, `k=${k}`);
+  let yv = 0, uPrev = 0, m = 0;
+  for (let k = 0; k < r.t.length; k += n, m++) {   // y é discreto: só as amostras, em k·dt com k múltiplo de n
+    yv = uPrev + 0.5 * yv; uPrev = r.signals.u[k];   // y[n] = u[n-1] + 0.5 y[n-1]
+    assert.ok(Math.abs(r.signals.y[m] - yv) < 1e-12 && Math.abs(r.times.y[m] - r.t[k]) < 1e-15, `m=${m}`);
   }
+  assert.equal(r.signals.y.length, m);
+  assert.deepEqual(r.rates.y, { Ts: n * dt, offset: 0 });
 });
 
 test('pwm: razão cíclica -> média do conversor buck', async () => {

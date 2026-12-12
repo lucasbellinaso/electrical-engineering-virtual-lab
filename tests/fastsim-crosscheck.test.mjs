@@ -123,9 +123,11 @@ test('4. bloco dtf: runModel x equação de diferenças manual (exato)', async (
       const b0 = c.b[0] * U[m];
       Y.push(b0 + c.b[1] * u1 + c.b[2] * u2 - c.a[1] * y1 - c.a[2] * y2);
     }
-    for (let k = 0; k < r.t.length; k++) {
-      const ym = Y[Math.floor(k / n)];
-      e = Math.max(e, Math.abs(r.signals.y[k] - ym)); peak = Math.max(peak, Math.abs(ym));
+    // sinal discreto: só as amostras, nos instantes m·Ts (r.times.y)
+    assert.equal(r.signals.y.length, M);
+    for (let m = 0; m < M; m++) {
+      assert.ok(Math.abs(r.times.y[m] - m * Ts) < 1e-15, `t[${m}]`);
+      e = Math.max(e, Math.abs(r.signals.y[m] - Y[m])); peak = Math.max(peak, Math.abs(Y[m]));
     }
     const rel = record(c.name, e, peak, 1e-12);
     assert.ok(e < 1e-12, `${c.name}: maxAbs=${e}`);

@@ -698,7 +698,7 @@ function showResults(result) {
     const nodes = Object.keys(result.signals).filter((k) => result.signals[k] && typeof result.signals[k][0] === 'number');
     if (nodes.length) {
       const id = nextFig++;
-      const {spec} = tranWaveformSpec({nodes, time: result.t, nodeVoltages: result.signals}, {id, labels: {time: tr('run.timeAxis'), volt: '', title: tr('run.signalsFig')}});
+      const {spec} = tranWaveformSpec({nodes, time: result.t, nodeVoltages: result.signals, nodeTimes: result.times}, {id, labels: {time: tr('run.timeAxis'), volt: '', title: tr('run.signalsFig')}});
       figures.apply({type: 'fig', ops: [{op: 'set', id, spec: {...spec, id}}], current: id}); shownFigs.push(id); any = true;
       log(tr('run.noFigures'));
     }
@@ -867,13 +867,13 @@ function mountInspector() {
 /** Plots the named signals of the last run in the Figures panel: replaces the workspace figure (or opens a new one). */
 function plotSignals(names, {fresh = false} = {}) {
   const r = lastResult; if (!r?.signals) return;
-  const nodes = [], volts = {};
-  for (const n of names) for (const {label, y} of signalSeries(n, r.signals[n])) { nodes.push(label); volts[label] = y; }
+  const nodes = [], volts = {}, times = {};
+  for (const n of names) for (const {label, y} of signalSeries(n, r.signals[n])) { nodes.push(label); volts[label] = y; if (r.times?.[n]) times[label] = r.times[n]; }   // discrete signals: points at their own instants
   if (!nodes.length) return;
   const open = shownFigs.length ? Math.max(...shownFigs) : 0;
   if (fresh || !wsFig) { wsFig = Math.max(open, nextFig - 1) + 1; nextFig = wsFig + 1; shownFigs.push(wsFig); }
   const id = wsFig;
-  const {spec} = tranWaveformSpec({nodes, time: r.t, nodeVoltages: volts}, {id, labels: {time: tr('run.timeAxis'), volt: '', title: names.join(', ')}});
+  const {spec} = tranWaveformSpec({nodes, time: r.t, nodeVoltages: volts, nodeTimes: times}, {id, labels: {time: tr('run.timeAxis'), volt: '', title: names.join(', ')}});
   figures.apply({type: 'fig', ops: [{op: 'set', id, spec: {...spec, id}}], current: id});
   if (mobile?.isPhone()) mobile.showPanel('ws');
 }
@@ -915,7 +915,7 @@ function wireInfo(wireId) {
 }
 function showWorkspace(msg) {
   lastResult = msg; wsFig = 0;
-  wsPanel.setRows([...(msg.workspace ?? []), ...summarizeSignals(msg.t, msg.signals)]);
+  wsPanel.setRows([...(msg.workspace ?? []), ...summarizeSignals(msg.t, msg.signals, msg.rates)]);
 }
 
 // ---------- script block -> its function definition ----------

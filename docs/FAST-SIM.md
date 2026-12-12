@@ -207,9 +207,9 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `divide` | in: `n`, `d`; out: `y` | `zero` (`error`\|`clamp`\|`zero`, padrão `error`), `eps` (padrão `1e-9`; só usado com `clamp`): `y = n/d` por elemento, broadcast escalar, complexo como complexo; política de denominador nulo na subseção "Divisão e tabela 1-D" |
 | `lut` | in: `u`; out: `y` | `xtab` (abscissas, estritamente crescentes, ≥ 2), `ytab` (valores, mesmo comprimento), `method` (`linear`\|`nearest`\|`previous`, padrão `linear`), `extrapolation` (`clamp`\|`linear`\|`error`, padrão `clamp`): tabela 1-D `y = f(u)` por elemento |
 | `tf` | in: `u`; out: `y` | `num`, `den` |
-| `dtf` | in: `u`; out: `y` | `num`, `den`, `Ts` |
+| `dtf` | in: `u`; out: `y` | `num`, `den`, `Ts`, `offset` (padrão 0; ver "Tempo discreto e múltiplas taxas") |
 | `ss` | in: `u` (largura m); out: `y` (largura p) | `A` (n×n), `B` (n×m), `C` (p×n), `D` (p×m), `x0` (n) — expressões do EEVL Scripts, ex. `[0 1; -100 -2]`. Contínuo `x' = Ax+Bu`, `y = Cx+Du`, ZOH exato com o `dt` da simulação (`c2d`); feedthrough se `D ≠ 0`; saída extrapolada para `pwm`/`compare` como `tf`. Complexo: matrizes reais ⇒ `re` e `im` independentes. |
-| `dss` | in: `u`; out: `y` | mesmos de `ss` + `Ts`: `x[k+1] = Ax[k]+Bu[k]`, `y[k] = Cx[k]+Du[k]` nos passos múltiplos de `Ts` (saída mantida entre amostras). |
+| `dss` | in: `u`; out: `y` | mesmos de `ss` + `Ts`: `x[k+1] = Ax[k]+Bu[k]`, `y[k] = Cx[k]+Du[k]` nos instantes `offset + n·Ts` (`offset` opcional, padrão 0); sinal discreto (seção 9, "Tempo discreto e múltiplas taxas"). |
 | `integrator` | in: `u`; out: `y` | `x0`, `lower`, `upper` (complexo: `lower`/`upper` limitam o módulo), `method`: `tustin` (padrão), `predictive` ou `euler` |
 | `saturation` | in: `u`; out: `y` | `lower`, `upper` (escalares ou vetores da largura do sinal; exige `lower < upper`, erro ao iniciar a simulação; entrada complexa: limita o módulo e preserva o ângulo) |
 | `dynamic_saturation` | in: `u`, `up`, `lo`; out: `y` | — (`y = min(max(u, lo), up)`; larguras por broadcast; se `lo > up` vale `up`) |
@@ -218,8 +218,8 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `relay` | in: `u`; out: `y` | `on`, `off`, `yon`, `yoff`, `y0` — histerese: liga em `u >= on`, desliga em `u <= off`, mantém entre os limiares (`off <= on`; `y0` escolhe o estado inicial) |
 | `backlash` | in: `u`; out: `y` | `width`, `y0` — folga: `y = u − w/2` se `u > y + w/2`, `y = u + w/2` se `u < y − w/2`, senão mantém |
 | `quantizer` | in: `u`; out: `y` | `q`; `dtype: 'int'` (só netlist) emite o nível inteiro `round(u/q)` em vez de `q·round(u/q)` |
-| `zoh` | in: `u`; out: `y` | `Ts` |
-| `delay` | in: `u`; out: `y` | `Ts`, `x0` (atraso unitário discreto) |
+| `zoh` | in: `u`; out: `y` | `Ts`, `offset` — amostra a entrada e segura: a saída é um sinal contínuo em escada (o D/A explícito) |
+| `delay` | in: `u`; out: `y` | `Ts`, `x0`, `offset` (atraso unitário discreto) |
 | `compare` | in: `a`,`b`; out: `y` (bool) | `op` (`>`,`<`,`>=`,`<=`) |
 | `not` | in: `u`; out: `y` | — |
 | `pwm` | in: `m`, `c`; out: `g`, `gn` | `deadTime` (s) — `g = m > c`, `gn` complementar com tempo morto |
@@ -236,7 +236,7 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `sigswitch` | in: `u1`, `ctrl`, `u3`; out: `y` | `criterion` (`>=` \| `>` \| `~=0`), `threshold` — `y = u1` se `criterion(ctrl)` senão `u3`; larguras por broadcast escalar; dtype = tipo comum de `u1` e `u3` (complexo aceito nelas, não em `ctrl`) |
 | `abc2dq` | in: `abc`, `theta`; out: `dq` | — (transformação de Park invariante em amplitude) |
 | `dq2abc` | in: `dq`, `theta`; out: `abc` | — |
-| `script` | in: `u1..un`; out: `y1..ym` | `fn` (nome), `nin`, `nout` (1 a 16; padrão 2 e 2 no editor), `Ts` (0 = cada passo), `state` (nome em `states`; opcional), `args` (expressões separadas por vírgula; opcional), `withTime` (padrão 1) |
+| `script` | in: `u1..un`; out: `y1..ym` | `fn` (nome), `nin`, `nout` (1 a 16; padrão 2 e 2 no editor), `Ts` (0 = cada passo), `offset` (com `Ts > 0`), `state` (nome em `states`; opcional), `args` (expressões separadas por vírgula; opcional), `withTime` (padrão 1) |
 | `probe` | in: `u` | `name` (registra o sinal para o `post` e gráficos) |
 | `label` (rótulo único; `net_label`, `netlabel`, `th_label`, `goto` e `from` antigos abrem como `label`, com a porta `u`/`y` virando `p`) | `any` (curinga) | `name` — rótulo de rede do editor (`netLabel`): mesmo nome = mesma rede, sem fio, para qualquer tipo de porta (elétrica, mecânica, térmica, sinal). O pino `any` assume o tipo da rede e não conta nas regras de tipo, domínio e driver. O editor recusa o fio ou o nome que ligaria tipos diferentes ou dois drivers de sinal (X vermelho com o motivo ao arrastar o fio). Só nomeiam redes: são removidos do netlist de simulação. |
 | `port` | e/m/th/in/out conforme `portKind` | `name`, `portKind` (porta externa de submodelo) |
@@ -605,7 +605,7 @@ por baixo (o limite real `lower < upper` continua exigido). `x0` complexo e coef
 
 **Sinais e nomes.** Sensores (`voltmeter`, `ammeter`, `speed_sensor`, `torque_sensor`, `temp_sensor`) são registrados como `<id>` e `<id>.<porta>` (`VM1`, `VM1.v`);
 motor/`dc_machine`/`pmsm`: `<id>.w` e `<id>.Te` (`pmsm`: também `<id>.theta`); voltímetro com nome (tipos `name`, `signs`) e amperímetro com nome (`arrow`, `hall` com nome): também o `name`; IGBT/MOSFET: `<id>.Ploss` (sempre) e `<id>.Tj` (se `j` ligada); blocos `probe`: o `name`. No `post`, pontos e símbolos viram `_`
-(`Q1.Tj` -> `Q1_Tj`), vetores de largura w viram matriz n×w, e `t` é o vetor de tempos. `runModel` devolve `figures` como mensagens `{type:'fig', ops, current}` da página.
+(`Q1.Tj` -> `Q1_Tj`), vetores de largura w viram matriz n×w, e `t` é o vetor de tempos. Um sinal discreto `x` chega só com as amostras e `x_t` traz os seus instantes (ver "Tempo discreto e múltiplas taxas"). `runModel` devolve `figures` como mensagens `{type:'fig', ops, current}` da página.
 Convenções: `ammeter` p->n é fonte de tensão nula (corrente positiva de p a n); `torque_source`/`idc` injetam no nó `n`; fontes de tempo são avaliadas em `t+dt/2`.
 
 **IGBT e térmico.** Condução (`igbtConductionLoss`) com a corrente do fim do passo; comutação: `Eon` quando a porta liga e `i>0` (tensão = bloqueada antes), `Eoff` quando desliga com `i>0`
@@ -614,9 +614,37 @@ sobre `thermalDecimation·dt` (fonte de corrente no nó de junção). A porta `j
 sem `j`, as perdas são calculadas mas não há `Tj`. Cada domínio precisa de referência (nó `0`); sem ela, `compileModel` falha.
 
 **APIs.** `flattenModel(model, library?)`, `validateModel(model)` -> `{ok, errors, warnings, flat}`, `compileModel(flat, {params:{id:{param:valor}}, states:{nome:valor}}, {scriptHost})` -> plano,
-`simulate(plano, {scriptHost, onProgress, signal, onLog})` -> `{t, signals, stats:{mechDecimation, thermalDecimation, steps, wallMs, topologies, cacheHits, cacheMisses, scriptCalls}}`,
+`simulate(plano, {scriptHost, onProgress, signal, onLog})` -> `{t, signals, times, rates, stats:{mechDecimation, thermalDecimation, steps, wallMs, topologies, cacheHits, cacheMisses, scriptCalls}}`,
 `runModel(model, params, {loader, onProgress, onLog, signal})` (async; init -> funções -> simulação -> post). Limitações: complexo só nos blocos listados na seção 3 (sensores e redes físicas não têm complexo); `functions` não enxerga o workspace do `init`
 (passe ganhos pelo vetor de estado `states`); acoplamento entre domínios com atraso de um passo.
+
+### Tempo discreto e múltiplas taxas
+
+Implementação: `sampleRate`, `schedule` e `hit` em `assets/js/fastsim/blocks.js`, `assignRates` em `model.js`, registro em `engine.js`; testes em
+`tests/fastsim-discrete-rates.test.mjs`.
+
+- **Sinal discreto = sequência de amostras.** Uma sequência não existe fora dos instantes de amostragem. Por isso um sinal discreto é gravado só nos
+  instantes `offset + n·Ts`, com vetor de tempo próprio, independente de `simulation.decimation`, e os gráficos do workspace o desenham como pontos:
+  `stem` até `MAX_STEM_SAMPLES` (400) amostras, só marcadores acima disso, nunca unidos por linhas (`tranWaveformSpec` com `nodeTimes`). O resultado de
+  `simulate`/`runModel` traz `times[nome]` (instantes) e `rates[nome] = {Ts, offset}`. No `post`, `x` tem só as amostras e `x_t` os instantes
+  (ex.: `stem(x_t, x)`; para recortar uma janela, `find(x_t >= ...)`). Na análise AC um sinal discreto usa os seus instantes.
+- **Taxa de cada sinal (compilação).** Blocos com `Ts > 0` (`dtf`, `dss`, `delay`, `script`) definem a taxa `{Ts, offset}` da saída. Blocos puros com
+  entradas (ganho, soma, produto, comparação, mux, lógica…) herdam a taxa comum das entradas não constantes; com taxas diferentes ou alguma entrada
+  contínua a saída é contínua; com só constantes, constante. Fontes no tempo, `tf`, `ss`, `integrator`, `pwm`, scripts com `Ts = 0` e sensores são
+  contínuos. **`zoh` é a exceção:** amostra e segura, e sua saída é o sinal contínuo em escada, o D/A explícito.
+- **Valor entre amostras.** Por dentro, cada bloco amostrado segura a saída entre amostras. Isso é o D/A implícito que a parte contínua vê (`tf`, redes,
+  fontes controladas, `pwm`, eventos de comutação); só o registro e os gráficos mudam. Uma escada ZOH só aparece onde há um bloco `zoh` ou onde um sinal
+  contínuo é derivado de um discreto.
+- **Agenda.** O bloco age no passo `k` se `k ≥ k0` e `(k − k0) mod n = 0`, com `n = round(Ts/dt)` e `k0 = round(offset/dt)`. `Ts` e `offset` precisam ser
+  múltiplos inteiros de `dt` (o erro sugere `dt` = mdc dos períodos), e `0 ≤ offset < Ts`. Antes da primeira amostra a saída é o valor inicial
+  (0, ou `x0` no `delay`/`dss`).
+- **Ordem em instantes coincidentes.** Em cada passo: (1) saídas de todos os blocos em ordem topológica, de modo que um bloco discreto com feedthrough
+  vê as amostras do mesmo instante de quem o alimenta, qualquer que seja a taxa; (2) registro; (3) atualização dos estados (`update`) dos blocos que
+  amostram nesse passo; (4) redes físicas. A ordem é determinística (mesmo modelo, mesmos resultados).
+- **Transições de taxa.** Um bloco lento que lê um rápido toma a amostra mais recente (a do instante coincidente, se houver); um rápido que lê um lento
+  vê o valor segurado da última amostra lenta. Não há bloco de transição de taxa: a semântica acima é a do bloco que lê.
+- **Limitações.** O modo contínuo (scope) e o modo ao vivo ainda desenham os sinais discretos como valor segurado na grade comum. Instantes fora da grade
+  de `dt` não são suportados (o passo fixo não é dividido nos instantes de amostragem).
 
 ## 10. Desempenho e precisão
 

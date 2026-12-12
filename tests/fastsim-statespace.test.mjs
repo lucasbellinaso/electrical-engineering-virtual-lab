@@ -61,12 +61,13 @@ test('dss vs recursão manual com Ts = 5 dt; saída mantida', async () => {
   const Ts = 5 * DT, A = [[0.9, 0.1], [0, 0.8]], B = [[1], [0.5]], Cm = [1, 2], d = 0.3;
   const r = await run(model([C('S', 'sine', { y: 'u' }, { amp: 1, f: 7, phase: 0, offset: 0 }),
     C('Q', 'dss', { u: 'u', y: 'y' }, { A: '[0.9 0.1; 0 0.8]', B: '[1; 0.5]', C: '[1 2]', D: String(d), x0: '[1; -1]', Ts }), C('P', 'probe', { u: 'y' }, { name: 'y' })]));
-  let x = [1, -1], hold = 0;
-  for (let k = 0; k <= N; k++) {
+  let x = [1, -1], m = 0;
+  for (let k = 0; k <= N; k += 5, m++) {   // y é discreto: só as amostras em k múltiplo de 5
     const u = r.signals.u?.[k] ?? Math.sin(2 * Math.PI * 7 * k * DT);
-    if (k % 5 === 0) { hold = Cm[0] * x[0] + Cm[1] * x[1] + d * u; x = [A[0][0] * x[0] + A[0][1] * x[1] + B[0][0] * u, A[1][0] * x[0] + A[1][1] * x[1] + B[1][0] * u]; }
-    assert.ok(Math.abs(r.signals.y[k] - hold) < 1e-12, `k=${k}`);
+    const y = Cm[0] * x[0] + Cm[1] * x[1] + d * u; x = [A[0][0] * x[0] + A[0][1] * x[1] + B[0][0] * u, A[1][0] * x[0] + A[1][1] * x[1] + B[1][0] * u];
+    assert.ok(Math.abs(r.signals.y[m] - y) < 1e-12, `m=${m}`);
   }
+  assert.equal(r.signals.y.length, m);
 });
 
 test('x0 não nulo: resposta livre vs initial()', async () => {

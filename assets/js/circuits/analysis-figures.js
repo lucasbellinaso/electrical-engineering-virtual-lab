@@ -27,6 +27,18 @@ function addLine(ax, name, x, y, {shape = null} = {}) {
   });
   ax.nextColor = ax.traces.length;
 }
+/** Samples at most this many are drawn as stems (line from 0 to the sample, plus marker); more samples are drawn as markers only. */
+export const MAX_STEM_SAMPLES = 400;
+/**
+ * A discrete-time signal: the samples y[n] at the instants x[n] as points (a stem plot, or markers alone past MAX_STEM_SAMPLES), never
+ * joined by lines, because a sequence has no value between its sampling instants.
+ */
+function addSamples(ax, name, x, y) {
+  addLine(ax, name, x, y);
+  const t = ax.traces[ax.traces.length - 1];
+  if (t.x.length <= MAX_STEM_SAMPLES) Object.assign(t, {kind: 'stem', marker: 'o', markerSize: 5, filled: true, lineWidth: 1});
+  else Object.assign(t, {lineStyle: 'none', marker: '.', markerSize: 6});
+}
 // Default selection: the first MAX_DEFAULT_SIGNALS visible nodes (internal LAPLACE nodes are left out, internal-nodes.js); a node
 // named in `signals` is drawn even when internal.
 const pickSignals = (all, wanted) => {
@@ -48,11 +60,17 @@ export function acBodeSpec(ac, {id = 1, signals, label = (n) => n, labels = {fre
   return {spec: {id, sgtitle: '', current: 1, axes: [mag, ph]}, shown: list, hidden};
 }
 
-/** Waveform figure (node voltages over time, s) of a solveLinearTransient result. */
+/**
+ * Waveform figure (node voltages over time, s) of a solveLinearTransient result. `tran.nodeTimes` (optional) gives a node its own
+ * sampling instants: that node is a discrete-time signal and is drawn as points (addSamples), the others as lines over `tran.time`.
+ */
 export function tranWaveformSpec(tran, {id = 1, signals, label = (n) => n, xunit = 's', labels = {time: 't (s)', volt: 'V (V)', title: ''}} = {}) {
   const {list, hidden} = pickSignals(tran.nodes.filter((n) => n !== '0'), signals);
   const ax = axes({m: 1, n: 1, r0: 0, c0: 0, r1: 0, c1: 0}, {xunit, xlabel: labels.time, ylabel: labels.volt, title: labels.title ?? '', tight: false});
-  for (const n of list) addLine(ax, label(n), tran.time, tran.nodeVoltages[n]);
+  for (const n of list) {
+    const ts = tran.nodeTimes?.[n];
+    if (ts) addSamples(ax, label(n), ts, tran.nodeVoltages[n]); else addLine(ax, label(n), tran.time, tran.nodeVoltages[n]);
+  }
   if (list.length > 1) ax.legend.show = true;
   return {spec: {id, sgtitle: '', current: 0, axes: [ax]}, shown: list, hidden};
 }

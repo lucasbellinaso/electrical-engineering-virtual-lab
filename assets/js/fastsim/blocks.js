@@ -21,7 +21,9 @@
  *  - `pure: true`  saída sem estado (função só de t e das entradas), avaliável antecipadamente em t+τ; `breaks(state, t, dt) -> tau[]`
  *    (opcional) instantes de quebra da linearidade por trecho (portadora triangular).
  * Sinais complexos são `Float64Array` intercalados [re,im] com largura = número de elementos complexos (comprimento 2·width).
- * Blocos amostrados (dtf, zoh, delay, script com Ts>0) agem nos passos k múltiplos de round(Ts/dt) e seguram a saída entre amostras.
+ * Blocos amostrados (dtf, dss, zoh, delay, script com Ts>0) agem nos passos k = k0 + n·round(Ts/dt), k0 = round(offset/dt) (parâmetro opcional
+ * `offset`, padrão 0), e seguram a saída entre amostras: o valor segurado é o D/A visto pela parte contínua; o registro de um sinal
+ * discreto guarda só as amostras (engine.js).
  * @module fastsim/blocks
  */
 import { tf2ss, c2d } from '../core/control.js';
@@ -49,9 +51,34 @@ const posFinite = (v, name, id) => { if (!(v > 0) || !Number.isFinite(v)) throw 
 const samples = (Ts, dt, id) => {
   if (!(Ts > 0)) return 1;
   const n = Math.round(Ts / dt);
-  if (n < 1 || Math.abs(n * dt - Ts) > 1e-6 * Ts + 1e-12) throw new Error(`fastsim: ${id}: Ts=${Ts} deve ser múltiplo inteiro de dt=${dt}`);
+  if (n < 1 || Math.abs(n * dt - Ts) > 1e-6 * Ts + 1e-12) throw new Error(`fastsim: ${id}: Ts=${Ts} deve ser múltiplo inteiro de dt=${dt} (use dt igual ao mdc dos períodos de amostragem, ou um divisor dele)`);
   return n;
 };
+/**
+ * Agenda de um bloco amostrado: `step` = round(Ts/dt) passos entre amostras e `k0` = round(offset/dt) passos até a primeira (offset em [0, Ts)).
+ * Ver `sampleRate` e docs/FAST-SIM.md, "Tempo discreto e múltiplas taxas".
+ */
+const schedule = (p, dt, id) => {
+  const Ts = Number(p.Ts ?? 0), step = samples(Ts, dt, id);
+  const off = Number(p.offset ?? 0);
+  if (!(Ts > 0) || !off) return { step, k0: 0 };
+  if (!Number.isFinite(off) || off < 0 || off >= Ts) throw new Error(`fastsim: ${id}: offset=${off} deve estar em [0, Ts) com Ts=${Ts}`);
+  const k0 = Math.round(off / dt);
+  if (Math.abs(k0 * dt - off) > 1e-6 * Ts + 1e-12) throw new Error(`fastsim: ${id}: offset=${off} deve ser múltiplo inteiro de dt=${dt}`);
+  return { step, k0 };
+};
+/** O passo k é um instante de amostragem do bloco (estado com `step` e `k0` de `schedule`). */
+const hit = (s, k) => k >= s.k0 && (k - s.k0) % s.step === 0;
+/**
+ * Taxa de amostragem declarada por um bloco: `{Ts, offset}` (s) para blocos amostrados (Ts > 0), `null` para os de tempo contínuo
+ * (avaliados a cada passo dt). Usada pela compilação para marcar os sinais discretos (model.js, `rate` dos sinais).
+ */
+export function sampleRate(type, p) {
+  const B = BLOCKS[type];
+  const Ts = B?.sampleTime ? Number(B.sampleTime(p ?? {})) : 0;
+  if (!(Ts > 0) || !Number.isFinite(Ts)) return null;
+  return { Ts, offset: Number(p?.offset ?? 0) || 0 };
+}
 const bcast = (a, b, id) => {
   if (a === b) return a;
   if (a === 1) return b;
@@ -512,19 +539,19 @@ BLOCKS.dtf = {
     for (let i = 0; i <= n; i++) aa[i] = a[i] / a0;
     for (let i = 0; i < b.length; i++) bb[n + 1 - b.length + i] = b[i] / a0;
     const w = sigLength(c.inW[0], c.inT?.[0]);
-    return { n, w, b: bb, a: aa, z: new Float64Array(n * w), hold: new Float64Array(w), step: samples(Number(p.Ts), c.dt, c.id) };
+    return { n, w, b: bb, a: aa, z: new Float64Array(n * w), hold: new Float64Array(w), ...schedule(p, c.dt, c.id) };
   },
   // forma transposta II: y = b0 u + z0; z_i = b_{i+1} u + z_{i+1} - a_{i+1} y
   output: (s, ins, outs, c) => {
     const y = outs[0];
-    if (c.k % s.step === 0) {
+    if (hit(s, c.k)) {
       const u = ins[0];
       for (let e = 0; e < s.w; e++) s.hold[e] = s.b[0] * u[e] + (s.n ? s.z[e * s.n] : 0);
     }
     y.set(s.hold);
   },
   update: (s, ins, c) => {
-    if (c.k % s.step !== 0 || !s.n) return;
+    if (!hit(s, c.k) || !s.n) return;
     const u = ins[0], n = s.n;
     for (let e = 0; e < s.w; e++) {
       const y = s.hold[e], z = e * n;
@@ -628,18 +655,18 @@ BLOCKS.dss = {
     const P = ssParams(p, c.id, c.inW[0]);
     const s = ssState(p, c, Float64Array.from(P.A.a), Float64Array.from(P.B.a));
     for (let e = 0; e < s.ch; e++) s.x.set(P.x0, e * P.n);
-    s.hold = new Float64Array(s.ch * s.q); s.step = samples(Number(p.Ts), c.dt, c.id);
+    s.hold = new Float64Array(s.ch * s.q); Object.assign(s, schedule(p, c.dt, c.id));
     return s;
   },
-  output: (s, ins, outs, c) => { if (c.k % s.step === 0) ssOut(s, ins[0], s.hold); outs[0].set(s.hold); },
-  update: (s, ins, c) => { if (c.k % s.step === 0) ssNext(s, ins[0]); },
+  output: (s, ins, outs, c) => { if (hit(s, c.k)) ssOut(s, ins[0], s.hold); outs[0].set(s.hold); },
+  update: (s, ins, c) => { if (hit(s, c.k)) ssNext(s, ins[0]); },
 };
 BLOCKS.zoh = {
   feedthrough: () => true, sampleTime: (p) => Number(p.Ts),
   widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
   types: (p, inT) => [inT[0]], complex: true,
-  init: (p, c) => ({ hold: new Float64Array(sigLength(c.inW[0], c.inT?.[0])), step: samples(Number(p.Ts), c.dt, c.id) }),
-  output: (s, ins, outs, c) => { if (c.k % s.step === 0) s.hold.set(ins[0]); outs[0].set(s.hold); },
+  init: (p, c) => ({ hold: new Float64Array(sigLength(c.inW[0], c.inT?.[0])), ...schedule(p, c.dt, c.id) }),
+  output: (s, ins, outs, c) => { if (hit(s, c.k)) s.hold.set(ins[0]); outs[0].set(s.hold); },
 };
 BLOCKS.delay = {
   feedthrough: () => false, sampleTime: (p) => Number(p.Ts),
@@ -648,12 +675,12 @@ BLOCKS.delay = {
   types: (p, inT) => [inT[0]], complex: true,
   init: (p, c) => {
     const w = c.outW[0], x0 = toVec(p.x0 ?? 0), cx = isCx(c.outT?.[0]), n = sigLength(w, c.outT?.[0]);
-    const s = { mem: new Float64Array(n), cur: new Float64Array(n), step: samples(Number(p.Ts), c.dt, c.id) };
+    const s = { mem: new Float64Array(n), cur: new Float64Array(n), ...schedule(p, c.dt, c.id) };
     for (let i = 0; i < w; i++) s.mem[cx ? 2 * i : i] = s.cur[cx ? 2 * i : i] = x0[x0.length === 1 ? 0 : i];
     return s;
   },
-  output: (s, ins, outs, c) => { if (c.k % s.step === 0) s.cur.set(s.mem); outs[0].set(s.cur); },
-  update: (s, ins, c) => { if (c.k % s.step === 0) s.mem.set(ins[0]); },
+  output: (s, ins, outs, c) => { if (hit(s, c.k)) s.cur.set(s.mem); outs[0].set(s.cur); },
+  update: (s, ins, c) => { if (hit(s, c.k)) s.mem.set(ins[0]); },
 };
 
 /**
@@ -1180,11 +1207,11 @@ BLOCKS.script = {
       host, caller: host.bind?.(), fn: String(p.fn), nin, nout, hasS: sg.hasS, withT: sg.withT, S: sg.hasS ? cloneS(c.S0) : 0, extra,
       args: new Array(nin + (sg.withT ? 1 : 0) + (sg.hasS ? 1 : 0) + extra.length),
       cxIn: Array.from({ length: nin }, (_, k) => isCx(c.inT?.[k])), cxOut: c.outW.map((_, j) => isCx(c.outT?.[j])),
-      held: c.outW.map((w, j) => new Float64Array(sigLength(w, c.outT?.[j]))), step: samples(Number(p.Ts ?? 0), c.dt, c.id), calls: 0,
+      held: c.outW.map((w, j) => new Float64Array(sigLength(w, c.outT?.[j]))), ...schedule(p, c.dt, c.id), calls: 0,
     };
   },
   output: (s, ins, outs, c) => {
-    if (!c.dry && c.k % s.step === 0) {
+    if (!c.dry && hit(s, c.k)) {
       const a = s.args;
       for (let i = 0; i < s.nin; i++) a[i] = s.cxIn[i] ? splitCx(ins[i]) : ins[i].length === 1 ? ins[i][0] : ins[i];
       let q = s.nin;

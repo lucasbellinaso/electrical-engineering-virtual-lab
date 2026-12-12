@@ -55,10 +55,10 @@ export async function runAcSweep(model, spec, { run, onProgress, onLog } = {}) {
     if (T / dtOut < 8) { onLog?.(`AC: ${f[i]} Hz pulado (menos de 8 amostras por período; reduza a decimação ou o passo)`); continue; }
     if (tStop / dt > MAX_STEPS) { onLog?.(`AC: ${f[i]} Hz pulado (${Math.round(tStop / dt)} passos; aumente a frequência inicial ou reduza os períodos)`); continue; }
     const r = await run({ ...model, simulation: { ...sim, tStop } }, {}, { inject: { ref: spec.input, amp: spec.amp, f: f[i] } });
-    const t = r.t, w = 2 * Math.PI * f[i], t0 = tStop - meas * T - 1e-12;
+    const w = 2 * Math.PI * f[i], t0 = tStop - meas * T - 1e-12;
     freqs.push(f[i]);
     for (const n of spec.out) {
-      const y = seriesOf(r, n);
+      const y = seriesOf(r, n), t = r.times?.[n] ?? r.t;   // a discrete-time output has its own sampling instants
       let re = 0, im = 0, cnt = 0;
       for (let k = 0; k < t.length; k++) { if (t[k] < t0 || t[k] >= tStop - 1e-12) continue; re += y[k] * Math.cos(w * t[k]); im -= y[k] * Math.sin(w * t[k]); cnt++; }
       re *= 2 / cnt; im *= 2 / cnt;                       // c = 2/N sum y e^{-jwt}; for y = A sin(wt+phi) the phasor A e^{j phi} is j*c

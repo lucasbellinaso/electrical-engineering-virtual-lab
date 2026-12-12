@@ -1,0 +1,137 @@
+// Tempo discreto e múltiplas taxas no Fast Sim (docs/FAST-SIM.md, "Tempo discreto e múltiplas taxas"): taxa de cada sinal na compilação
+// (herança pelos blocos puros), agenda com offset, registro só das amostras (tempo próprio, independente da decimação), `x`/`x_t` no post,
+// ordem determinística em instantes coincidentes e o gráfico em pontos.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runModel } from '../assets/js/fastsim/runner.js';
+import { summarizeSignals } from '../assets/js/fastsim/workspace-summary.js';
+import { tranWaveformSpec, MAX_STEM_SAMPLES } from '../assets/js/circuits/analysis-figures.js';
+
+const dir = mkdtempSync(join(tmpdir(), 'eevl-fsd-'));
+let seq = 0;
+const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+test.after(() => rmSync(dir, { recursive: true, force: true }));
+
+const C = (id, type, ports, params = {}) => ({ id, type, ports, params });
+const P = (sig, name = sig) => C(`P_${name}`, 'probe', { u: sig }, { name });
+const model = (components, simulation, extra = {}) => ({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components }, simulation: { tStop: 1e-3, dt: 1e-5, decimation: 1, ...simulation }, ...extra });
+const run = (m) => runModel(m, {}, { loader });
+const close = (a, b, tol = 1e-12) => Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
+
+test('taxa por sinal: dtf define; ganho e soma herdam; entrada contínua, zoh e constantes ficam na grade comum', async () => {
+  const dt = 1e-5, Ts = 4 * dt;
+  const r = await run(model([
+    C('R', 'ramp', { y: 'u' }, { slope: 1000 }),
+    C('K', 'constant', { y: 'k' }, { value: 2 }),
+    C('F', 'dtf', { u: 'u', y: 'y' }, { num: '[1]', den: '[1 0]', Ts }),          // y[n] = u[n-1]
+    C('G', 'gain', { u: 'y', y: 'g' }, { K: 3 }),                                  // discreto herdado
+    C('S', 'sum', { u1: 'y', u2: 'k', y: 's' }, { signs: '++' }),                    // discreto + constante: discreto
+    C('S2', 'sum', { u1: 'y', u2: 'u', y: 's2' }, { signs: '++' }),                  // discreto + contínuo: contínuo
+    C('Z', 'zoh', { u: 'u', y: 'z' }, { Ts }),                                     // D/A: escada contínua
+    C('G2', 'gain', { u: 'k', y: 'kk' }, { K: 1 }),                                // só constantes
+    P('y'), P('g'), P('s'), P('s2'), P('z'), P('kk'), P('u')], { tStop: 1e-3, dt }));
+  const N = r.t.length, M = Math.floor((N - 1) / 4) + 1;
+  for (const n of ['y', 'g', 's']) {
+    assert.equal(r.signals[n].length, M, n);
+    assert.deepEqual(r.rates[n], { Ts, offset: 0 }, n);
+    for (let m = 0; m < M; m++) assert.ok(close(r.times[n][m], m * Ts), `${n} t[${m}]`);
+  }
+  for (const n of ['s2', 'z', 'kk', 'u']) { assert.equal(r.signals[n].length, N, n); assert.equal(r.times[n], undefined, n); }
+  for (let m = 1; m < M; m++) {
+    const um1 = 1000 * (m - 1) * Ts;
+    assert.ok(close(r.signals.y[m], um1, 1e-9), `y[${m}]`);
+    assert.ok(close(r.signals.g[m], 3 * um1, 1e-9));
+    assert.ok(close(r.signals.s[m], um1 + 2, 1e-9));
+  }
+  // o valor segurado continua sendo o que a parte contínua vê (s2 = y segurado + u)
+  for (let k = 0; k < N; k++) assert.ok(close(r.signals.s2[k], r.signals.y[Math.floor(k / 4)] + r.signals.u[k], 1e-9), `s2[${k}]`);
+  // zoh: escada contínua, como antes
+  for (let k = 0; k < N; k++) assert.ok(close(r.signals.z[k], r.signals.u[k - (k % 4)], 1e-12), `z[${k}]`);
+});
+
+test('registro discreto independe da decimação: todas as amostras, nos instantes exatos', async () => {
+  const dt = 1e-5, Ts = 3 * dt;
+  const r = await run(model([C('Sn', 'sine', { y: 'u' }, { amp: 1, f: 300 }), C('D', 'delay', { u: 'u', y: 'y' }, { Ts, x0: 0.5 }), P('y'), P('u')], { tStop: 2e-3, dt, decimation: 7 }));
+  const N = Math.round(2e-3 / dt), M = Math.floor(N / 3) + 1;
+  assert.equal(r.t.length, Math.floor(N / 7) + 1);
+  assert.equal(r.signals.y.length, M);
+  assert.equal(r.signals.y[0], 0.5);
+  for (let m = 1; m < M; m++) assert.ok(close(r.signals.y[m], Math.sin(2 * Math.PI * 300 * (m - 1) * Ts), 1e-12), `y[${m}]`);
+});
+
+test('múltiplas taxas com offset: agenda, valores e ordem nos instantes coincidentes', async () => {
+  const dt = 1e-5, T1 = 2 * dt, T2 = 6 * dt, off = 3 * dt;
+  // u = k (rampa em passos); A: atraso a T1; B: atraso a T2 com offset lendo A (taxa mais lenta lê a amostra mais recente da rápida);
+  // H: amostra B segurada a cada passo (taxa rápida lê a lenta segurada)
+  const r = await run(model([
+    C('R', 'ramp', { y: 'u' }, { slope: 1 / dt }),
+    C('A', 'delay', { u: 'u', y: 'a' }, { Ts: T1 }),
+    C('B', 'delay', { u: 'a', y: 'b' }, { Ts: T2, offset: off }),
+    C('F', 'dtf', { u: 'b', y: 'c' }, { num: '[1 0]', den: '[1 0]', Ts: T1 }),   // c[n] = b(t_n): ganho 1 com feedthrough
+    P('a'), P('b'), P('c')], { tStop: 60 * dt, dt }));
+  const N = 60;
+  assert.deepEqual(r.rates.b, { Ts: T2, offset: off });
+  assert.deepEqual(Array.from(r.times.b, (x) => Math.round(x / dt)), Array.from({ length: Math.floor((N - 3) / 6) + 1 }, (_, i) => 3 + 6 * i));
+  // referência passo a passo da mesma semântica (saídas na ordem topológica, depois os updates)
+  let memA = 0, curA = 0, memB = 0, curB = 0;
+  const A = [], B = [], Cc = [];
+  for (let k = 0; k <= N; k++) {
+    const u = k;
+    if (k % 2 === 0) curA = memA;
+    if (k >= 3 && (k - 3) % 6 === 0) curB = memB;
+    if (k % 2 === 0) { A.push(curA); Cc.push(curB); }
+    if (k >= 3 && (k - 3) % 6 === 0) B.push(curB);
+    if (k % 2 === 0) memA = u;
+    if (k >= 3 && (k - 3) % 6 === 0) memB = curA;
+  }
+  assert.deepEqual(Array.from(r.signals.a, Math.round), A);
+  assert.deepEqual(Array.from(r.signals.b, Math.round), B);
+  assert.deepEqual(Array.from(r.signals.c, Math.round), Cc);
+  // determinismo: duas execuções idênticas
+  const r2 = await run(model([
+    C('R', 'ramp', { y: 'u' }, { slope: 1 / dt }), C('A', 'delay', { u: 'u', y: 'a' }, { Ts: T1 }), C('B', 'delay', { u: 'a', y: 'b' }, { Ts: T2, offset: off }),
+    C('F', 'dtf', { u: 'b', y: 'c' }, { num: '[1 0]', den: '[1 0]', Ts: T1 }), P('a'), P('b'), P('c')], { tStop: 60 * dt, dt }));
+  for (const n of ['a', 'b', 'c']) assert.deepEqual(Array.from(r2.signals[n]), Array.from(r.signals[n]));
+});
+
+test('offset inválido e Ts fora da grade: erros com a causa', async () => {
+  const dt = 1e-5;
+  const bad = (params) => run(model([C('R', 'ramp', { y: 'u' }, { slope: 1 }), C('D', 'delay', { u: 'u', y: 'y' }, params), P('y')], { dt }));
+  await assert.rejects(bad({ Ts: 4 * dt, offset: 4 * dt }), /offset=.*\[0, Ts\)/);
+  await assert.rejects(bad({ Ts: 4 * dt, offset: 1.5 * dt }), /offset=.*múltiplo inteiro de dt/);
+  await assert.rejects(bad({ Ts: 2.5 * dt }), /múltiplo inteiro de dt.*mdc/);
+});
+
+test('post recebe só as amostras em x e os instantes em x_t; o resultado traz times e rates', async () => {
+  const dt = 1e-5, Ts = 5 * dt;
+  const r = await run(model([C('R', 'ramp', { y: 'u' }, { slope: 1 }), C('D', 'dtf', { u: 'u', y: 'y' }, { num: '[1]', den: '[1 0]', Ts }), P('y'), P('u')],
+    { tStop: 1e-3, dt, decimation: 2 },
+    { scripts: { init: '', functions: '', post: 'ny = numel(y); nt = numel(y_t); dtk = y_t(2) - y_t(1); nu = numel(u);' } }));
+  const M = Math.round(1e-3 / Ts) + 1;
+  assert.equal(r.vars.ny, M);
+  assert.equal(r.vars.nt, M);
+  assert.ok(close(r.vars.dtk, Ts));
+  assert.equal(r.vars.nu, r.t.length);
+  assert.deepEqual(Object.keys(r.times), ['y']);
+  assert.deepEqual(r.rates.y, { Ts, offset: 0 });
+});
+
+test('workspace e gráfico: linhas da amostra discreta e pontos (stem) nos instantes de amostragem', () => {
+  const t = Float64Array.from({ length: 11 }, (_, i) => i * 0.1);
+  const td = Float64Array.of(0, 0.5, 1), yd = Float64Array.of(1, 2, 3);
+  const rows = summarizeSignals(t, { u: t, y: yd }, { y: { Ts: 0.5, offset: 0 } });
+  assert.deepEqual(rows.map((r) => [r.name, r.rows, r.Ts]), [['u', 11, undefined], ['y', 3, 0.5]]);
+  const { spec } = tranWaveformSpec({ nodes: ['u', 'y'], time: t, nodeVoltages: { u: t, y: yd }, nodeTimes: { y: td } });
+  const [lu, ly] = spec.axes[0].traces;
+  assert.equal(lu.kind, 'line');
+  assert.equal(ly.kind, 'stem');
+  assert.deepEqual(ly.x, [0, 0.5, 1]);
+  const many = Float64Array.from({ length: MAX_STEM_SAMPLES + 1 }, (_, i) => i);
+  const dense = tranWaveformSpec({ nodes: ['y'], time: t, nodeVoltages: { y: many }, nodeTimes: { y: many } }).spec.axes[0].traces[0];
+  assert.equal(dense.lineStyle, 'none');   // muitas amostras: só marcadores, nunca unidas por linhas
+  assert.equal(dense.marker, '.');
+});

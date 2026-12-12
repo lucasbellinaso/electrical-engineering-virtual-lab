@@ -159,10 +159,10 @@ test('tf e dtf complexos: H(a + jb) = H(a) + jH(b) (coeficientes reais), igual a
     C('Tc', 'tf', { u: 'z', y: 'yc' }, { num: [1], den: [1e-3, 1] }), C('Ta', 'tf', { u: 'xa', y: 'ya' }, { num: [1], den: [1e-3, 1] }), C('Tb', 'tf', { u: 'xb', y: 'yb' }, { num: [1], den: [1e-3, 1] }),
     C('Dc', 'dtf', { u: 'z', y: 'dc' }, { num: [0.2, 0.1], den: [1, -0.7], Ts: 1e-4 }), C('Da', 'dtf', { u: 'xa', y: 'da' }, { num: [0.2, 0.1], den: [1, -0.7], Ts: 1e-4 }), C('Db', 'dtf', { u: 'xb', y: 'db' }, { num: [0.2, 0.1], den: [1, -0.7], Ts: 1e-4 }),
     ...['yc', 'ya', 'yb', 'dc', 'da', 'db'].map((n) => C(`P${n}`, 'probe', { u: n }, { name: n }))], { tStop: 0.03, dt: 1e-5 }));
-  for (let k = 0; k < r.t.length; k++) {
-    assert.ok(Math.abs(r.signals['yc.re'][k] - r.signals.ya[k]) < 1e-12 && Math.abs(r.signals['yc.im'][k] - r.signals.yb[k]) < 1e-12);
-    assert.ok(Math.abs(r.signals['dc.re'][k] - r.signals.da[k]) < 1e-12 && Math.abs(r.signals['dc.im'][k] - r.signals.db[k]) < 1e-12);
-  }
+  for (let k = 0; k < r.t.length; k++) assert.ok(Math.abs(r.signals['yc.re'][k] - r.signals.ya[k]) < 1e-12 && Math.abs(r.signals['yc.im'][k] - r.signals.yb[k]) < 1e-12);
+  assert.equal(r.signals['dc.re'].length, r.signals.da.length);   // dtf: sinais discretos, só as amostras (mesmos instantes)
+  assert.deepEqual(Array.from(r.times['dc.re']), Array.from(r.times.da));
+  for (let m = 0; m < r.signals.da.length; m++) assert.ok(Math.abs(r.signals['dc.re'][m] - r.signals.da[m]) < 1e-12 && Math.abs(r.signals['dc.im'][m] - r.signals.db[m]) < 1e-12);
   // regime: |y| = |H(jω)| = 1/√(1+(ωτ)²) para entrada de módulo 1 (xa = sen, xb = sen(+90°) ⇒ |z| = 1)
   const w = 2 * Math.PI * 100, mag = 1 / Math.hypot(1, w * 1e-3), k = r.t.length - 1;
   const ratio = Math.hypot(r.signals['yc.re'][k], r.signals['yc.im'][k]) / mag;

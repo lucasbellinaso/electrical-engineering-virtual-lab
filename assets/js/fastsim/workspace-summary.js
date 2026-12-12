@@ -22,13 +22,17 @@ export function summarizeVars(vars = {}) {
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Recorded signals ({name: Float64Array | Float64Array[]}) with `t` -> rows (a vector signal is one row with `cols` columns, in the order of the engine). */
-export function summarizeSignals(t, signals = {}) {
+/**
+ * Recorded signals ({name: Float64Array | Float64Array[]}) with `t` -> rows (a vector signal is one row with `cols` columns, in the order of the engine).
+ * `rates` ({name: {Ts, offset}}, optional): discrete-time signals, recorded at their own sampling instants (rows = number of samples, `Ts` in the row).
+ */
+export function summarizeSignals(t, signals = {}, rates = {}) {
   const n = t?.length ?? 0, out = [];
   for (const [name, v] of Object.entries(signals)) {
     const cols = Array.isArray(v) ? v : [v];
     if (!cols.length || !cols.every((c) => c && typeof c.length === 'number' && typeof c[0] === 'number')) continue;
-    out.push({name, kind: 'signal', rows: n, cols: cols.length, ...stats(cols)});
+    const rate = rates?.[name];
+    out.push({name, kind: 'signal', rows: rate ? cols[0].length : n, cols: cols.length, ...(rate ? {Ts: rate.Ts} : {}), ...stats(cols)});
   }
   return out;
 }

@@ -82,9 +82,9 @@ model pendulum_observer
   end
   post
     figure(1);
-    subplot(3,1,1); plot(t, y, t, yo, t, r); ylabel('m'); title('Cart position (true, estimated, reference)'); grid on;
-    subplot(3,1,2); plot(t, th*180/pi, t, tho*180/pi); ylabel('deg'); title('Pendulum angle (true, estimated)'); grid on;
-    subplot(3,1,3); plot(t, u); xlabel('t (s)'); ylabel('N'); title('Control force'); grid on;
+    subplot(3,1,1); plot(t, y, yo_t, yo, '.', t, r); ylabel('m'); title('Cart position (true, estimated, reference)'); grid on;
+    subplot(3,1,2); plot(t, th*180/pi, tho_t, tho*180/pi, '.'); ylabel('deg'); title('Pendulum angle (true, estimated)'); grid on;
+    subplot(3,1,3); stem(u_t, u, '.'); xlabel('t (s)'); ylabel('N'); title('Control force'); grid on;
     fprintf('final position = %.3f m (reference %.2f), final angle = %.2f deg\n', y(end), rstep, th(end)*180/pi);
   end
   simulation tStop=6 dt=1e-3 decimation=10 integration=predictive

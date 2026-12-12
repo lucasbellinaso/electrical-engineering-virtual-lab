@@ -10,7 +10,7 @@ import { controlledStyle, validateControlledParams } from '../editor/controlled-
 import { createFastsimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
 import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, normalizeComponent, LABEL_TYPES, isBundleBlock } from '../editor/domains/fastsim.js';
-import { BLOCKS, toVec, INTEGRATION_METHODS } from './blocks.js';
+import { BLOCKS, toVec, INTEGRATION_METHODS, sampleRate } from './blocks.js';
 import { createNetwork } from './network.js';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
 
@@ -770,6 +770,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   }
   for (const s of signals) { if (s.width === undefined) s.width = 1; if (s.dtype === undefined) s.dtype = 'real'; }
   for (const r of records) { r.width = signals[r.sig].width; r.dtype = signals[r.sig].dtype; }
+  assignRates(sorted, signals);
 
   /* 4) redes físicas */
   const E = { elements: [], probes: [], inputs: [], swSig: [], sensors: [], motors: [], igbts: [] };
@@ -1029,13 +1030,48 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   else if (motors.length) throw new Error('fastsim: motor sem rede mecânica');
   if (tNet) plan.therm = { net: tNet, inputs: T.inputs, sensors: T.sensors.map((s) => ({ sig: s.sig, out: out(tNet, s.probe) })) };
   for (const s of signals) { if (s.width === undefined) s.width = 1; if (s.dtype === undefined) s.dtype = 'real'; }
-  for (const r of records) { r.width = signals[r.sig].width; r.dtype = signals[r.sig].dtype; }
+  for (const r of records) { r.width = signals[r.sig].width; r.dtype = signals[r.sig].dtype; r.rate = signals[r.sig].rate && signals[r.sig].rate !== 'const' ? signals[r.sig].rate : null; }
+  for (const s of signals) { const rt = s.rate; if (rt && rt !== 'const' && plan.sigInfo[s.name]) Object.assign(plan.sigInfo[s.name], { Ts: rt.Ts, offset: rt.offset }); }
   // sinais complexos não podem comandar as redes físicas (fontes, chaves, torque, potência)
   const physIn = [...(plan.elec?.inputs ?? []), ...(plan.mech?.inputs ?? []), ...(plan.therm?.inputs ?? [])].filter((i) => i.kind === 'sig').map((i) => i.sig);
   for (const sg of [...physIn, ...(plan.elec?.swSig ?? [])]) {
     if (sg !== undefined && signals[sg].dtype === 'complex') throw new Error(`fastsim: o sinal complexo '${signals[sg].name}' não pode comandar uma fonte/chave/entrada física (use complex2real ou abs_angle)`);
   }
   return plan;
+}
+/**
+ * Taxa de cada sinal de bloco (docs/FAST-SIM.md, "Tempo discreto e múltiplas taxas"): `{Ts, offset}` se o sinal só muda nos instantes
+ * t = offset + n·Ts, `'const'` se nunca muda, `null` se é de tempo contínuo (muda a cada dt). Regras:
+ *  - bloco amostrado (Ts > 0: dtf, dss, delay, script) → a sua taxa; `zoh` é a exceção: a saída é o sinal contínuo em escada (D/A);
+ *  - `constant` → 'const';
+ *  - bloco `pure` com entradas (ganho, soma, comparação, mux…) herda a taxa comum das entradas não constantes; taxas diferentes ou uma
+ *    entrada contínua → contínuo; só constantes → 'const';
+ *  - demais blocos (fontes no tempo, tf, integrador, pwm, script com Ts = 0, sensores das redes) → contínuo.
+ * `sorted` está em ordem topológica: entradas de blocos `pure` (com feedthrough) já têm taxa quando o bloco é visitado.
+ */
+const sameRate = (a, b) => Math.abs(a.Ts - b.Ts) <= 1e-9 * Math.max(a.Ts, b.Ts) && Math.abs(a.offset - b.offset) <= 1e-9 * Math.max(a.Ts, b.Ts);
+function assignRates(sorted, signals) {
+  const own = (b) => (b.type === 'zoh' ? null : sampleRate(b.type, b.params));
+  for (const b of sorted) {
+    const r = own(b);
+    if (r) for (const sg of b.outSig) signals[sg].rate = r;
+  }
+  for (const b of sorted) {
+    if (own(b)) continue;
+    const B = BLOCKS[b.type];
+    let r = null;
+    if (b.type === 'constant') r = 'const';
+    else if (B.pure && b.inSig.length) {
+      r = 'const';
+      for (const sg of b.inSig) {
+        const q = signals[sg].rate ?? null;
+        if (q === 'const') continue;
+        if (q === null || (r !== 'const' && !sameRate(q, r))) { r = null; break; }
+        r = q;
+      }
+    }
+    for (const sg of b.outSig) signals[sg].rate = r;
+  }
 }
 /** `args` of a script block keep their matrix shape (`number[][]` with more than one row or column reaches the function as a matrix); other values flatten as in toVecOrNum. */
 function toArgValue(v) { return Array.isArray(v) && Array.isArray(v[0]) && (v.length > 1 || v[0].length > 1) ? v.map((r) => r.slice()) : toVecOrNum(v); }

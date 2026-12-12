@@ -9,6 +9,15 @@ import { injectSine, flattenModel, validateModel, compileModel, pendingExpressio
 import { simulate, simulateSteps } from './engine.js';
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/**
+ * Um sinal gravado no workspace do `post`: escalar = vetor coluna, vetor de largura w = matriz n×w. Um sinal discreto (`tt`, instantes
+ * de amostragem) chega só com as amostras e ganha `<id>_t` com os instantes (docs/FAST-SIM.md, "Tempo discreto e múltiplas taxas").
+ */
+function putSignal(pin, id, val, tt) {
+  if (val instanceof Float64Array) pin[id] = val;
+  else { const n = val[0]?.length ?? 0, d = new Float64Array(n * val.length); val.forEach((col, j) => d.set(col, j * n)); pin[id] = makeMatrix(n, val.length, d); }
+  if (tt && !(`${id}_t` in pin)) pin[`${id}_t`] = tt;
+}
 const fmtErrors = (what, errors) => `${what}: ${errors.map((e) => `${e.line ? `linha ${e.line}: ` : ''}${e.message ?? e.code}`).join('; ')}`;
 
 /** Valor do workspace (number | number[][] | {re,im}) -> number | number[][]; erro se complexo. */
@@ -165,13 +174,11 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   if (!continuous && flat.scripts.post && flat.scripts.post.trim()) {
     const pin = {};
     for (const [k, v] of Object.entries(vars)) if (!/^fs[psq]_\d+$/.test(k) && (typeof v === 'number' || Array.isArray(v))) pin[k] = v;
-    const n = sim.t.length;
     pin.t = sim.t;
     for (const [name, val] of Object.entries(sim.signals)) {
       const id = name.replace(/[^A-Za-z0-9_]/g, '_');
       if (!IDENT.test(id)) continue;
-      if (val instanceof Float64Array) pin[id] = val;
-      else { const d = new Float64Array(n * val.length); val.forEach((col, j) => d.set(col, j * n)); pin[id] = makeMatrix(n, val.length, d); }
+      putSignal(pin, id, val, sim.times?.[name]);
     }
     const cp = compileScript(flat.scripts.post, { knownVariables: Object.keys(pin), name: 'post' });
     if (!cp.ok) throw new Error(fmtErrors('post', cp.errors));
@@ -189,13 +196,11 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
     if (!sc.post || !sc.post.trim()) continue;
     const pin = { t: sim.t };
     for (const [k, v] of Object.entries(scopeVars.get(sc.tag) ?? {})) if (!/^fs[psq]_\d+$/.test(k) && (typeof v === 'number' || Array.isArray(v))) pin[k] = v;
-    const n = sim.t.length;
     for (const [name, val] of Object.entries(sim.signals)) {
       if (!name.startsWith(sc.tag)) continue;
       const id = name.slice(sc.tag.length).replace(/[^A-Za-z0-9_]/g, '_');
       if (!IDENT.test(id)) continue;
-      if (val instanceof Float64Array) pin[id] = val;
-      else { const d = new Float64Array(n * val.length); val.forEach((col, j) => d.set(col, j * n)); pin[id] = makeMatrix(n, val.length, d); }
+      putSignal(pin, id, val, sim.times?.[name]);
     }
     const label = `post (${sc.tag.replace(/\/$/, '')})`;
     const cp = compileScript(sc.post, { knownVariables: Object.keys(pin), name: label });
@@ -206,6 +211,7 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
     if (rp.figureOps.length) { figureOps = [...figureOps, ...rp.figureOps]; figures = [{ type: 'fig', ops: figureOps, current: figureOps.findLast((o) => o.op === 'set')?.id ?? 0 }]; }
   }
   for (const k of Object.keys(sim.signals)) if (k.startsWith('__m')) delete sim.signals[k];   // internal meters of the `measure` option: only V_<id>, I_<id>, W_<id>, T_<id> are shown
-  return { t: sim.t, signals: sim.signals, figures, figureOps, output, stats: sim.stats, vars, initVars, sigInfo: plan.sigInfo };
+  for (const k of Object.keys(sim.times ?? {})) if (!(k in sim.signals)) { delete sim.times[k]; delete sim.rates[k]; }
+  return { t: sim.t, signals: sim.signals, times: sim.times ?? {}, rates: sim.rates ?? {}, figures, figureOps, output, stats: sim.stats, vars, initVars, sigInfo: plan.sigInfo };
 }
 export { flattenModel };
