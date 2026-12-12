@@ -22,10 +22,15 @@ export const GENERIC_IC_DEFAULTS = Object.freeze({
   EEVL_OPAMP3: Object.freeze({Aol: 1e5, GBW: 1e6, SR: 1e6, Vsat: 0.01, Rout: 1, Vos: 0, Ib: 0, Rin: 1e12, CMRR: 100}),
   EEVL_LDO: Object.freeze({Vout: 3.3, Vdo: 0.3}),
   EEVL_IGBT: Object.freeze({Vth: 5, Kp: 1, Bf: 20}),
+  // detailed (level 3): gate-emitter / gate-collector / collector-emitter capacitances and the body diode's transit time Tt (its reverse recovery)
+  EEVL_IGBT3: Object.freeze({Vth: 5, Kp: 1, Bf: 20, Cge: 1e-9, Cgc: 1e-10, Cce: 1e-10, Tt: 1e-7}),
+  // detailed MOSFET (level 3): the level 1 transistor plus Cgs / Cgd / Cds and a body diode with transit time Tt
+  EEVL_NMOS3: Object.freeze({W: 20e-6, L: 2e-6, Vto: 1, Kp: 100e-6, Lambda: 0, Cgs: 1e-10, Cgd: 1e-11, Cds: 1e-11, Tt: 1e-8}),
+  EEVL_PMOS3: Object.freeze({W: 20e-6, L: 2e-6, Vto: -1, Kp: 50e-6, Lambda: 0, Cgs: 1e-10, Cgd: 1e-11, Cds: 1e-11, Tt: 1e-8}),
   EEVL_LDO_ADJ: Object.freeze({Vref: 1.22, Vdo: 0.3, Aol: 1e4, GBW: 1e5}),
 });
 export const GENERIC_IC_PORTS = Object.freeze({
-  EEVL_OPAMP: ['inp', 'inn', 'vcc', 'vee', 'out'], EEVL_OPAMP3: ['inp', 'inn', 'vcc', 'vee', 'out'], EEVL_LDO: ['in', 'out', 'gnd'], EEVL_IGBT: ['c', 'g', 'e'], EEVL_LDO_ADJ: ['in', 'out', 'adj', 'gnd'],
+  EEVL_OPAMP: ['inp', 'inn', 'vcc', 'vee', 'out'], EEVL_OPAMP3: ['inp', 'inn', 'vcc', 'vee', 'out'], EEVL_LDO: ['in', 'out', 'gnd'], EEVL_IGBT: ['c', 'g', 'e'], EEVL_IGBT3: ['c', 'g', 'e'], EEVL_NMOS3: ['d', 'g', 's'], EEVL_PMOS3: ['d', 'g', 's'], EEVL_LDO_ADJ: ['in', 'out', 'adj', 'gnd'],
 });
 
 const params = (name) => Object.entries(GENERIC_IC_DEFAULTS[name]).map(([k, v]) => `${k}=${v}`).join(' ');
@@ -54,6 +59,17 @@ const igbt = () => [head('EEVL_IGBT'),
   'M1 n1 g e e EEVL_IGBT_N W=1 L=1', 'Q1 e n1 c EEVL_IGBT_P', 'Rb c n1 1Meg', 'Dd e c EEVL_IGBT_D',
   '.model EEVL_IGBT_N NMOS(VTO={Vth} KP={Kp})', '.model EEVL_IGBT_P PNP(IS=1e-14 BF={Bf})', '.model EEVL_IGBT_D D(IS=1e-12)',
   '.ends'];
+const igbt3 = () => [head('EEVL_IGBT3'),
+  'M1 n1 g e e EEVL_IGBT_N W=1 L=1', 'Q1 e n1 c EEVL_IGBT_P', 'Rb c n1 1Meg', 'Dd e c EEVL_IGBT_D',
+  'Cge g e {Cge}', 'Cgc g c {Cgc}', 'Cce c e {Cce}',
+  '.model EEVL_IGBT_N NMOS(VTO={Vth} KP={Kp})', '.model EEVL_IGBT_P PNP(IS=1e-14 BF={Bf})', '.model EEVL_IGBT_D D(IS=1e-12 TT={Tt})',
+  '.ends'];
+// MOSFET with the parasitic elements of a datasheet: the transistor (W, L, Vto, Kp, Lambda), Cgs, Cgd, Cds and the body diode (source to drain for the N channel,
+// drain to source for the P channel) whose transit time Tt gives its reverse recovery charge (about Tt x the forward current just before it turns off)
+const mos3 = (name, type, anode, cathode) => [head(name),
+  `M1 d g s s EEVL_MOS_${type} W={W} L={L}`, 'Cgs g s {Cgs}', 'Cgd g d {Cgd}', 'Cds d s {Cds}', `Dd ${anode} ${cathode} EEVL_MOS_D`,
+  `.model EEVL_MOS_${type} ${type === 'N' ? 'NMOS' : 'PMOS'}(VTO={Vto} KP={Kp} LAMBDA={Lambda})`, '.model EEVL_MOS_D D(IS=1e-12 TT={Tt})',
+  '.ends'];
 const ldo = () => [head('EEVL_LDO'),
   'Ep out in VALUE={max(min(Vout-v(in,gnd),-Vdo),-v(in,gnd))}',
   '.ends'];
@@ -64,7 +80,7 @@ function ldoAdj() {
     'Ep out in VALUE={v(x)+v(gnd)-v(in)}',
     '.ends'];
 }
-const BUILDERS = {EEVL_OPAMP: opamp, EEVL_OPAMP3: () => opamp(true), EEVL_IGBT: igbt, EEVL_LDO: ldo, EEVL_LDO_ADJ: ldoAdj};
+const BUILDERS = {EEVL_OPAMP: opamp, EEVL_OPAMP3: () => opamp(true), EEVL_IGBT: igbt, EEVL_IGBT3: igbt3, EEVL_NMOS3: () => mos3('EEVL_NMOS3', 'N', 's', 'd'), EEVL_PMOS3: () => mos3('EEVL_PMOS3', 'P', 'd', 's'), EEVL_LDO: ldo, EEVL_LDO_ADJ: ldoAdj};
 export const GENERIC_IC_MODELS = Object.freeze(Object.keys(BUILDERS));
 
 /** `.subckt` text of one model (with its default parameters). */

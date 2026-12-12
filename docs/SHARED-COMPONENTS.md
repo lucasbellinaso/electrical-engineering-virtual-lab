@@ -742,3 +742,8 @@ O ganho do FastSim aceita `symbolStyle` = `triangle` (padrão) | `square` e a so
 - Somador em círculo: o terminal de entrada vai até o círculo (sem trecho vazado) e a seta é a mesma `openArrow` de ganho, transferência etc. (Spice e FastSim).
 - Op-amp: só existe o símbolo com `+` e `−` (`symbolStyle: opamp-marked`); a opção sem sinais foi removida. O ícone só varia a alimentação.
 - Componente solto sobre um fio (`joinPortsToWires`): agora também após setas/nudge e ao colar/duplicar, além de inserir e arrastar.
+## Spice nível 3 dos transistores (MOSFET e IGBT)
+
+- MOSFET (`modelLevel: mos-level3`) e IGBT (`modelLevel: detailed`) viram **uma instância `X`** dos subcircuitos `EEVL_NMOS3`/`EEVL_PMOS3`/`EEVL_IGBT3` (`assets/js/circuits/generic-ic-models.js`), marcada por `* @kind <id> <tipo>` para o ida e volta texto ↔ grafo.
+- Entram as capacitâncias (Cgs/Cgd/Cds; Cge/Cgc/Cce) e o diodo de corpo com tempo de trânsito `Tt` (recuperação reversa). Capacitâncias nunca são 0 neste nível (são elementos do subcircuito); por isso os parâmetros são `cgs3/cgd3/cds3`, separados de `cgs/cgd` do nível 1.
+- Sem indutâncias de terminais e sem Rg (decisão do usuário). Testes: `tests/editor-spice-level3.test.mjs`.

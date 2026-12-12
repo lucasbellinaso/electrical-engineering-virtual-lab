@@ -453,7 +453,7 @@ test('op-amp (E) and MOSFET (M + .model NMOS/PMOS) cards: text -> graph -> text 
   assert.equal(errors(r).length, 0, JSON.stringify(r.diagnostics));
   const types = Object.fromEntries(doc.state.components.map((c) => [c.id, c.type]));
   assert.equal(types.M1, 'n_channel_e_mosfet_transistor'); assert.equal(types.M2, 'p_channel_e_mosfet_transistor'); assert.equal(types.E1, 'opamp_no_power');
-  assert.deepEqual(doc.getComponent('M1').params, {symbolStyle:'transistor-circle', modelLevel: 'mos-level1', labvt: 2, labk: 10/36000, w: 20e-6, l: 2e-6, vto: 1, kp: 100e-6, lambda: 0.01, cgs: 0, cgd: 0});
+  assert.deepEqual(doc.getComponent('M1').params, {symbolStyle:'transistor-circle', modelLevel: 'mos-level1', labvt: 2, labk: 10/36000, w: 20e-6, l: 2e-6, vto: 1, kp: 100e-6, lambda: 0.01, cgs: 0, cgd: 0, cgs3: 1e-10, cgd3: 1e-11, cds3: 1e-11, tt: 1e-8});
   assert.equal(doc.getComponent('E1').params.gain, 10);
   // graph -> text -> graph again keeps the parameters and the types
   const again = setup();
