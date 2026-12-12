@@ -6,7 +6,7 @@
 //   folder.open folder.reopen folder.other folder.refresh folder.save folder.saveAs folder.saveSession folder.hint folder.unsupported folder.pickErr folder.denied folder.gone
 //   folder.readErr folder.opened folder.openFailed folder.saved folder.savedSession folder.saveFailed folder.saveNothing folder.invalidName folder.overwrite folder.saveAsPrompt
 //   folder.sessionTitle folder.sessionEmpty folder.diskTitle folder.summary folder.treeLabel folder.deleteSession folder.openTitle
-import {listVisibleDirectory, writeDirectoryFile, validLeaf, isDirHandle, restoreAction, shouldRefresh} from '../project-directory.js?v=1.1.136';
+import {listVisibleDirectory, listDirectory, writeDirectoryFile, validLeaf, isDirHandle, restoreAction, shouldRefresh} from '../project-directory.js?v=1.1.136';
 import {createFolderStore} from '../project-directory-store.js?v=1.1.136';
 import {createSessionStore} from '../project-sessions.js?v=1.1.136';
 import {strokeIcon} from './icons.js?v=1.1.136';
@@ -176,6 +176,22 @@ export function createFolderPanel({host, tr, extensions, onOpen, getSave, getLan
     ready, refreshLabels: render, refresh: refreshList, reloadSession: loadSession,
     /** Test and tooling hook: adopt a directory handle without the picker. */
     adopt: (h) => adopt(h, 'opened'),
+    /** Text of the files of the open folder (all subfolders, depth <= 6, at most 400 files of 256 KB) whose name passes `match(name)`: [{path, text}]; [] without a folder. */
+    async readFiles(match = accepted) {
+      const root = dirHandle, out = [];
+      if (!root) return out;
+      async function go(dir, prefix, depth) {
+        for (const e of await listDirectory(dir, prefix, getLang())) {
+          if (out.length >= 400) return;
+          if (e.kind === 'directory') { if (depth < 6) { try { await go(e.handle, e.path, depth + 1); } catch { /* unreadable subfolder */ } } continue; }
+          if (!match(e.name)) continue;
+          try { const f = await e.handle.getFile(); if (f.size <= 256 * 1024) out.push({path: e.path, text: await f.text()}); } catch { /* unreadable file */ }
+        }
+      }
+      await go(root, '', 0);
+      return out;
+    },
+    hasFolder: () => !!dirHandle,
     current: () => current, sessionNames: () => [...sessionFiles], saveSession, save,
   };
 }

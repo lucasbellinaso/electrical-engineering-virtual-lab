@@ -88,7 +88,7 @@ function iconRow(choices, groupLabel, current, pick, rows = iconRowsOf(choices.m
   return {row, update};
 }
 
-export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, getFolderDiodeModels, validateFolderDiode, searchFolder, showOpampBode, extraPanel, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}, onSelect = null}) {
+export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, getFolderDiodeModels, validateFolderDiode, searchFolder, searchModel, showOpampBode, extraPanel, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}, onSelect = null}) {
   const t = (k, p) => i18n.t(k, p);
   const root = h('section', {class: 'eev-inspector', 'aria-label': t('inspector.title'), hidden: true});
   container.append(root);
@@ -466,6 +466,11 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
         folderRow.insertBefore(find, folderRow.querySelector('p'));
       }
       form.append(folderRow);
+    }
+    if (typeof searchModel === 'function' && ['diode', 'igbt', 'mosfet'].includes(comp.type)) {   // Fast Sim (the only app that passes searchModel): a model file of the folder fills this block's parameters
+      const find = h('button', {type: 'button', class: 'eev-btn', text: t('inspector.folderSearch')});
+      find.addEventListener('click', () => searchModel(comp.id, comp.type));
+      form.append(find, h('p', {class: 'eev-field-hint', text: t('inspector.folderModelHint')}));
     }
     if (['npn_bipolar_transistor', 'pnp_bipolar_transistor', 'n_channel_e_mosfet_transistor', 'p_channel_e_mosfet_transistor'].includes(comp.type)) {
       const lab = comp.type.includes('bipolar') ? 'bjt-lab' : 'fet-lab';

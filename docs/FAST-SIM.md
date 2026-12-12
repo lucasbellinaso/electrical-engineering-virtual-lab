@@ -745,3 +745,14 @@ As configurações de DC e AC e o tipo ficam no navegador (`eevl-fast-sim-analys
 O Switch tem os parâmetros `tdOn` e `tdOff` (s, padrão 0 = sem atraso). O comando é `g >= 0,5`; uma mudança dele chega à chave depois de `tdOn` (0 → 1) ou `tdOff` (1 → 0), contados em passos (`ceil(td/dt)`); uma mudança desfeita antes do fim do atraso é ignorada. O compilador coloca um bloco interno `gatedelay` entre o comando e a chave, só quando algum atraso é maior que zero (arquivos antigos e o padrão compilam como antes). O primeiro passo não tem atraso.
 
 - **Nomes dos pinos do bloco `script`:** o bloco escreve, dentro do retângulo e ao lado de cada pino, os nomes dos parâmetros/saídas da assinatura da função (`function [y1, y2] = fn(u1, u2, t, ...)`): as primeiras `nin` entradas e as primeiras `nout` saídas; `varargin`/`varargout` interrompem a lista; sem assinatura legível, o bloco mostra `f(u)`. Sinais vetoriais (largura > 1 na última simulação, `sigInfo`) aparecem em **negrito**. Código: `assets/js/editor/domains/fastsim-script-pins.js` (`parseSignature`, `scriptPinLabels`); o app informa o texto das funções e as larguras com `setScriptPinInfo`. A atualização ocorre ao editar `functions` e ao terminar uma simulação.
+
+## Modelos de componente na pasta do projeto (Buscar na pasta)
+
+O FastSim **não** roda modelos Spice. Um arquivo `.json` com `"format": "eevl-fastsim-component"` (versão 1) dá a um diodo, IGBT ou MOSFET os valores do modelo de nível 2 ("basic"), com as duas temperaturas e **sem** consulta de tensão de porta:
+
+```json
+{"format": "eevl-fastsim-component", "version": 1, "kind": "igbt", "name": "FF300R12", "description": "opcional",
+ "params": {"Vce0": 0.9, "rce": "4e-3", "Vf": 0.9, "rf": "3e-3", "Eon": 3.5e-3, "Eoff": 2.2e-3, "Err": 1.6e-3, "T2": 125, "Vce0_2": 1.0}}
+```
+
+`level`, `thermal` e `thermalNet` são reservados (identidade/ligação do bloco) e chaves desconhecidas são ignoradas. O botão "Buscar na pasta" (paleta e inspetor do bloco) lista os modelos do tipo certo; aplicar é uma única entrada de desfazer (nível `basic` + parâmetros). Código: `assets/js/fastsim/component-models.js`. Não confundir com `eevl-fastsim-model` (diagrama completo).

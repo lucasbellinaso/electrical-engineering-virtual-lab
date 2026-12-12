@@ -97,6 +97,45 @@ try {
     const H = app === 'spice' ? 'window.__editorTestHook' : 'window.__fastSimTest';
     await wait(() => ev(`!!${H} && document.documentElement.dataset.ready==='1'`), `${app} ready`);
     assert.equal(await ev("document.querySelector('#tool-drawing').offsetParent !== null"), true, `${app}: drawing entry stays visible`);
+    if (app === 'fastsim') {   // "Buscar na pasta": component models (JSON) of the folder fill a diode / IGBT / MOSFET block (level 2)
+      await ev(`(()=>{
+        class FFile{constructor(n,t){this.kind='file';this.name=n;this.text=t}async getFile(){return new File([this.text],this.name)}}
+        class FDir{constructor(n,ch){this.kind='directory';this.name=n;this.c=new Map(ch.map((h)=>[h.name,h]))}async*entries(){for(const e of this.c)yield e}async queryPermission(){return 'granted'}async requestPermission(){return 'granted'}}
+        const m=(o)=>JSON.stringify({format:'eevl-fastsim-component',version:1,...o});
+        window.__root=new FDir('proj',[new FFile('notes.json','{"blocks":[]}'),new FDir('models',[
+          new FFile('igbt.json',m({kind:'igbt',name:'FF300',description:'1200 V module',params:{Vce0:0.9,rce:'4e-3',Eon:3.5e-3,level:'ideal',bogus:1}})),
+          new FFile('diode.json',m({kind:'diode',name:'DFAST',params:{Vf:0.65,Ron:0.01}})),
+          new FFile('broken.json',m({kind:'igbt',name:'X',params:{}}))])]);
+        return true})()`);
+      await ev(`${H}.folder.adopt(window.__root)`);
+      await ev("document.querySelector('#palette-folder-search').click();true");
+      await wait(() => ev("document.querySelector('.ce-fsearch')?.open === true && document.querySelectorAll('#fsearch-list .ce-fsearch-item').length > 0"), 'fastsim folder search lists models');
+      const names = () => ev("JSON.stringify([...document.querySelectorAll('#fsearch-list .ce-fsearch-item')].map((b)=>b.dataset.kind+':'+b.dataset.name).sort())");
+      assert.deepEqual(JSON.parse(await names()), ['diode:DFAST', 'igbt:FF300'], 'only valid component models; whole models and broken files are not offered');
+      // from the palette with nothing selected: insertion starts, and the placed block carries level 2 and the file values
+      await ev("document.querySelector('#fsearch-list .ce-fsearch-item[data-name=FF300]').click();true");
+      assert.equal(await ev(`${H}.view.getTool()`), 'insert');
+      await ev(`${H}.view.placeAt ? ${H}.view.placeAt({x:200,y:200}) : true`);
+      await ev(`(()=>{${H}.stack.addComponent({type:'igbt',position:{x:200,y:200},params:{level:'basic'}});return true})()`);
+      await ev(`${H}.view.setTool('select');true`);
+      // from the block's inspector: only models of the same kind are listed and the pick fills the block as ONE undo entry
+      const id = await ev(`${H}.doc.state.components.find((c)=>c.type==='igbt').id`);
+      await ev(`${H}.view.editParams(${JSON.stringify(id)});true`);
+      const find = "[...document.querySelectorAll('.eev-inspector button')].find((b)=>/Search the folder/.test(b.textContent))";
+      assert.equal(await ev(`!!(${find})`), true, 'inspector button');
+      const depth = await ev(`${H}.stack.undoDepth`);
+      await ev(`(${find}).click();true`);
+      await wait(() => ev("document.querySelector('.ce-fsearch')?.open === true"), 'dialog from the block');
+      assert.deepEqual(JSON.parse(await names()), ['igbt:FF300'], 'from an IGBT block only IGBT models are listed');
+      await ev("document.querySelector('#fsearch-list .ce-fsearch-item[data-name=FF300]').click();true");
+      const p = await ev(`JSON.stringify(${H}.doc.getComponent(${JSON.stringify(id)}).params)`);
+      const params = JSON.parse(p);
+      assert.deepEqual([params.level, params.Vce0, params.rce, params.Eon], ['basic', '0.9', '4e-3', '0.0035']);
+      assert.equal(await ev(`${H}.stack.undoDepth`), depth + 1, 'one undo entry');
+      // back to the state the toolbar checks below expect
+      await cdp('Page.navigate', {url: `http://127.0.0.1:${port}${path}`});   // fresh page: no history, nothing selected
+      await wait(() => ev(`!!${H} && document.documentElement.dataset.ready==='1'`), `${app} ready again`);
+    }
     assert.equal(await ev("(()=>{const e=document.querySelector('#ce-menu-btn');return !!e&&e.getClientRects().length>0&&getComputedStyle(e).display!=='none'&&getComputedStyle(e.parentElement).display!=='none'})()"), true, `${app}: overflow menu is visibly rendered`);
     const primary=await ev(`(()=>{const toolbar=document.querySelector('.ce-toolbar'),buttons=[...toolbar.children].flatMap(e=>e.id==='ce-menu'?[e.querySelector('#ce-menu-btn')]:e.tagName==='BUTTON'?[e]:[]);return buttons.filter(b=>b&&b.getClientRects().length>0).map(b=>({id:b.id==='run-op'||b.id==='run-sim'?'run':b.id,icon:b.querySelector('svg path')?.getAttribute('d')||''}))})()`);
     if(primarySignature) assert.deepEqual(primary,primarySignature,`${app}: top canvas toolbar matches Spice`); else primarySignature=primary;

@@ -27,8 +27,8 @@ import {initSimulation} from './simulation.js?v=1.1.183';
 import {initNetlistPanel} from './netlist-panel.js?v=1.1.183';
 import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.183';
 import {initFolderPanel} from './folder-panel.js?v=1.1.183';
-import {insertSubcircuitText, insertModelText, validateDiodeModelSelection} from './folder-core.js?v=1.1.183';
-import {initFolderSearch} from './folder-search.js?v=1.1.183';
+import {insertSubcircuitText, insertModelText, validateDiodeModelSelection, folderCatalog} from './folder-core.js?v=1.1.183';
+import {initFolderSearch} from '../../assets/js/ui/folder-search.js?v=1.1.183';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const $ = (sel) => document.querySelector(sel);
@@ -450,7 +450,7 @@ async function boot() {
   addEventListener('resize', () => { if (win.open) placeWin(); });
   buildPalette(); updateNetlist();
   netlistPanel = await initNetlistPanel({doc, stack, tr, store, getFiles: libraryFiles});
-  folderSearch = initFolderSearch({tr, getFiles: () => folder?.getFiles() ?? null, onInsert: insertFromCatalog});
+  folderSearch = initFolderSearch({tr, getItems: () => { const f = folder?.getFiles(); return f ? folderCatalog(f) : null; }, kinds: ['', 'SUBCKT', 'D', 'NPN', 'PNP', 'NMOS', 'PMOS'], onInsert: insertFromCatalog});
   $('#palette-folder-search').addEventListener('click', () => folderSearch.open());
   folder = initFolderPanel({tr, store, getLang: () => lang, onFilesChange: () => view.inspector.refresh(true), onOpenCircuit: (text, name) => openNetlistText(text, name), onInsert: insertSubcircuit, getSaveText: () => { try { return doc.state.components.length ? {text: buildNetlist(doc, {layout: true}).text, stem: fileStem()} : null; } catch (e) { if (e instanceof NetlistError) return null; throw e; } }});
   // Figures: the EEVL Scripts' own panel (tabs, grid, datatips, PNG/SVG, expand, separate window, context menu).

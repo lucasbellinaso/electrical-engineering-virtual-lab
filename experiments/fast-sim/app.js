@@ -34,6 +34,8 @@ import {createProbeLayer, netRef, netOfRef, freeName} from './probe-layer.js?v=1
 import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
 import {EXAMPLES, fetchExample} from './examples.js?v=1.1.183';
 import {parseModelText, printModelText, mergeTextIntoModel} from '../../assets/js/fastsim/text-model.js?v=1.1.183';
+import {componentModelCatalog, looksLikeComponentModel} from '../../assets/js/fastsim/component-models.js?v=1.1.183';
+import {initFolderSearch} from '../../assets/js/ui/folder-search.js?v=1.1.183';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const WORKER_URL = new URL('../../assets/js/fastsim/sim-worker.js', import.meta.url);
@@ -168,7 +170,7 @@ function markPalette() { for (const b of document.querySelectorAll('.ce-pal')) b
 function syncToolButtons() {
   const tool = view.getTool();
   for (const [id, t] of [['select', 'select'], ['wire', 'wire'], ['erase', 'erase']]) $('#tool-' + id).setAttribute('aria-pressed', String(tool === t));
-  if (tool !== 'insert') activeType = null;
+  if (tool !== 'insert') { activeType = null; pendingModel = null; }
   markPalette();
 }
 // ---------- wire probes (docs/FAST-SIM.md section 13) ----------
@@ -492,7 +494,39 @@ async function saveModelFile(asNew = false) {
   return ok;
 }
 /** Opens model text (JSON or .evlm) in a new project tab (an untouched empty tab is reused). Returns {ok, message?}. */
+// ---------- "Buscar na pasta": component models (JSON) of the folder fill the level-2 parameters of a diode / IGBT / MOSFET block ----------
+let folderSearch = null, pendingModel = null, modelCatalog = {items: [], problems: []};
+const allowedParams = (kind) => Object.keys(registry.getType(kind)?.params ?? {});
+async function loadModelCatalog() {
+  const files = await folder.readFiles((n) => /\.json$/i.test(n));
+  modelCatalog = componentModelCatalog(files, allowedParams);
+  return modelCatalog;
+}
+/** Fills block `id` with the model: level 2 (basic) and the file's values, as ONE undoable change. */
+function applyModelTo(id, item) {
+  try {
+    stack.transaction(tr('model.applyUndo', {name: item.name}), (s) => {
+      s.setParam(id, 'level', 'basic');
+      for (const [k, v] of Object.entries(item.params)) s.setParam(id, k, v);
+    });
+    view.inspector.refresh?.(true); say(tr('model.applied', {name: item.name, id}));
+    return {ok: true};
+  } catch (e) { return {ok: false, message: e.message}; }
+}
+/** open: from the palette (no `id`): picks fill the selected block of that kind, or start inserting a new one with the values; from a block's inspector: that block. */
+async function openModelSearch({id = null, kind = ''} = {}) {
+  if (!folderSearch) folderSearch = initFolderSearch({tr, getItems: () => (modelCatalogReady ? modelCatalog.items : null), kinds: ['', 'diode', 'igbt', 'mosfet'], onInsert: (item) => {
+    const sel = selectedKeys.filter((k) => k.startsWith('c:')).map((k) => k.slice(2)).find((cid) => doc.getComponent(cid)?.type === item.kind);
+    if (sel) return applyModelTo(sel, item);
+    pendingModel = {type: item.kind, params: {level: 'basic', ...item.params}}; activeType = item.kind; view.setTool('insert', {type: item.kind, keep: false}); markPalette(); mobile?.toCanvas();
+    say(tr('model.placeHint', {name: item.name})); return {ok: true};
+  }});
+  modelCatalogReady = !!(await folder.hasFolder?.()); if (modelCatalogReady) await loadModelCatalog();
+  folderSearch.open(id ? {kind, pick: (item) => (item.kind === kind ? applyModelTo(id, item) : {ok: false, message: tr('model.wrongKind', {kind})})} : {});
+}
+let modelCatalogReady = false;
 function openModelText(text, name, tabName) {
+  if (looksLikeComponentModel(text)) { say(tr('model.isComponentModel', {name})); return {ok: false, message: tr('model.isComponentModel', {name})}; }
   return projectTabs.open({name: tabName ?? name.replace(/\.(json|evlm|eevl)$/i, ''), load: () => openModelTextHere(text, name)});
 }
 function openModelTextHere(text, name) {
@@ -952,6 +986,7 @@ async function boot() {
   translateStatic(); fillExamples(); syncSimIcon();
 
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; }, extraPanel: buildThermalPanel,
+    insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {
       const net = seg && !path.length ? doc.nets().find((n) => n.wires.includes(seg.wireId)) : null;
@@ -992,6 +1027,7 @@ async function boot() {
   wsPanel = createWorkspacePanel({body: $('#ws-body'), table: $('#ws-table'), empty: $('#ws-empty'), newFig: $('#ws-newfig'), tr, getLang: () => lang, onPlot: plotSignals});
   folder = createFolderPanel({host: $('#folder-body'), tr, extensions: ['.json', '.evlm'], getLang: () => lang, dbName: 'eevl-fast-sim', onOpen: (text, name) => openModelText(text, name), getSave: saveText4Folder});
 
+  $('#palette-folder-search').addEventListener('click', () => openModelSearch());
   $('#palette-search').addEventListener('input', filterPalette); $('#cats-toggle').addEventListener('click', toggleAllCats);
   stack.subscribe(() => probeLayer.redraw()); stack.subscribe(() => projectTabs.markDirty());
   stack.subscribe(() => subPanel.renderExternal());
@@ -1001,7 +1037,7 @@ async function boot() {
     if (k) openSub(k); else if (fn) openScriptFunction(fn);
   });
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); syncSimIcon(); shell.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); syncLive(); modelPanel.refreshLabels(); showSimFields(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); syncSimIcon(); shell.refreshLabels(); folderSearch?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); syncLive(); modelPanel.refreshLabels(); showSimFields(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => view.setTool('select'));

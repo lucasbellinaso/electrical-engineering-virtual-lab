@@ -1,10 +1,15 @@
-// "Buscar na pasta": one dialog that lists everything the open project folder offers (SPICE models and subcircuits), with a search field and a
-// kind filter. Opened from the component palette (insert the chosen item as a device or subcircuit instance) and from the diode inspector
-// (`kind: 'D'`: the pick becomes the diode's folder model). Reads the catalog from folder-core.js; nothing leaves the browser.
-import {folderCatalog, filterCatalog} from './folder-core.js?v=1.1.183';
-
-const KINDS = ['', 'SUBCKT', 'D', 'NPN', 'PNP', 'NMOS', 'PMOS'];
-export function initFolderSearch({tr, getFiles, onInsert}) {
+// "Buscar na pasta": one dialog, shared by EEVL Spice and FastSim, that lists everything the open project folder offers (Spice: models and
+// subcircuits; FastSim: component model files), with a search field and a kind filter. `getItems()` returns the catalog items
+// ({type, kind, name, path, ports, params, description?, ambiguous?}) or null when no folder is open; `kinds` are the filter choices ('' = all).
+// Opened from the component palette (`onInsert(item)`) or from an inspector (`open({kind, pick})`: the pick replaces the insertion).
+// Nothing leaves the browser.
+const words = (it) => `${it.name} ${it.path} ${(it.ports ?? []).join(' ')} ${it.kind} ${it.description ?? ''}`.toLowerCase();
+/** Items whose name, file, pins, kind or description contain every word of `query` (case-insensitive), optionally of one kind. */
+export function filterItems(items, query = '', kind = '') {
+  const ws = String(query).toLowerCase().split(/\s+/).filter(Boolean);
+  return (items ?? []).filter((it) => (!kind || it.kind === kind) && ws.every((w) => words(it).includes(w)));
+}
+export function initFolderSearch({tr, getItems, kinds = [''], onInsert}) {
   let dlg = null, state = {kind: '', fixed: false, pick: null};
   const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
   function build() {
@@ -30,20 +35,20 @@ export function initFolderSearch({tr, getFiles, onInsert}) {
     dlg.querySelector('#fsearch-query').placeholder = tr('folderSearch.placeholder');
     dlg.querySelector('#fsearch-query').setAttribute('aria-label', tr('folderSearch.placeholder'));
     const kind = dlg.querySelector('#fsearch-kind'); kind.setAttribute('aria-label', tr('folderSearch.kind'));
-    kind.replaceChildren(...KINDS.map((k) => { const o = mk('option', '', tr('folderSearch.kind.' + (k || 'all'))); o.value = k; return o; }));
+    kind.replaceChildren(...kinds.map((k) => { const o = mk('option', '', tr('folderSearch.kind.' + (k || 'all'))); o.value = k; return o; }));
     kind.value = state.kind; kind.disabled = state.fixed;
   }
   function render() {
-    const files = getFiles(), status = dlg.querySelector('#fsearch-status'), list = dlg.querySelector('#fsearch-list');
+    const all = getItems(), status = dlg.querySelector('#fsearch-status'), list = dlg.querySelector('#fsearch-list');
     list.replaceChildren();
-    if (!files) { status.textContent = tr('folderSearch.noFolder'); return; }
-    const all = folderCatalog(files), shown = filterCatalog(all, dlg.querySelector('#fsearch-query').value, state.kind);
+    if (!all) { status.textContent = tr('folderSearch.noFolder'); return; }
+    const shown = filterItems(all, dlg.querySelector('#fsearch-query').value, state.kind);
     status.textContent = all.length ? tr('folderSearch.count', {shown: shown.length, total: all.length}) : tr('folderSearch.empty');
     for (const it of shown.slice(0, 300)) {
       const li = mk('li'), b = mk('button', 'ce-fsearch-item'); b.type = 'button';
       b.dataset.name = it.name; b.dataset.path = it.path; b.dataset.kind = it.kind;
       b.append(mk('span', 'ce-fsearch-name', it.name), mk('span', 'ce-fsearch-kind', tr('folderSearch.kind.' + it.kind)),
-        mk('span', 'ce-fsearch-meta', `${it.path}${it.type === 'subckt' ? ' · ' + tr('folder.subPins', {pins: it.ports.join(' ') || '–'}) : ''}${it.ambiguous ? ' · ' + tr('folderSearch.ambiguous') : ''}`));
+        mk('span', 'ce-fsearch-meta', `${it.path}${it.type === 'subckt' ? ' · ' + tr('folder.subPins', {pins: it.ports.join(' ') || '–'}) : ''}${it.description ? ' · ' + it.description : ''}${it.ambiguous ? ' · ' + tr('folderSearch.ambiguous') : ''}`));
       b.addEventListener('click', () => {
         const pick = state.pick, r = pick ? pick(it) : onInsert(it);
         if (r?.ok === false) { status.textContent = r.message || tr('folderSearch.failed', {name: it.name}); return; }
