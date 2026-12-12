@@ -1,0 +1,30 @@
+<!DOCTYPE html><meta charset="utf-8"><title>EEVL WASM bench</title><!-- Ferramenta de desenvolvimento: abra com run-browser.mjs (servidor local com COOP/COEP). --><pre id="o"></pre>
+<script type="module">
+import { runAll, loadWasm } from './bench.mjs';
+import { benchmark, markdownReport } from '../runner.mjs';
+const o = document.getElementById('o'), log = (s) => { o.textContent += s + '\n'; };
+const quick = location.search.includes('quick');
+const get = async (u) => new Uint8Array(await (await fetch(u)).arrayBuffer());
+const wasm = await loadWasm(await get('./dist/eevl_kernels.wasm'));
+const wasmSimd = await loadWasm(await get('./dist/eevl_kernels_simd.wasm'));
+// carga via streaming (como seria no app)
+const t0 = performance.now(); await WebAssembly.instantiateStreaming(fetch('./dist/eevl_kernels.wasm'), {}); const streamMs = performance.now() - t0;
+const environment = { runtime: navigator.userAgent, crossOriginIsolated, cores: navigator.hardwareConcurrency };
+const reports = await runAll({ benchmark, markdownReport, wasm, wasmSimd, environment, quick, log });
+// custo de mensagens Worker: cópia (structuredClone) vs transferência vs SharedArrayBuffer
+const wsrc = URL.createObjectURL(new Blob([`onmessage=(e)=>{if(e.data.buf)postMessage({buf:e.data.buf},[e.data.buf]);else postMessage({ok:1});}`], { type: 'text/javascript' }));
+const wk = new Worker(wsrc); const rt = (msg, tr) => new Promise((r) => { wk.onmessage = (e) => r(e.data); wk.postMessage(msg, tr || []); });
+const msg = {};
+for (const mb of [1, 40]) {
+  const n = mb * 131072; const res = { copia: [], transferencia: [] };
+  for (let i = 0; i < 7; i++) {
+    let a = new Float64Array(n).fill(1); let t = performance.now(); await rt({ buf: a.buffer.slice(0) }); res.copia.push(performance.now() - t);
+    a = new Float64Array(n).fill(1); t = performance.now(); await rt({ buf: a.buffer }, [a.buffer]); res.transferencia.push(performance.now() - t);
+  }
+  const med = (v) => v.sort((x, y) => x - y)[3];
+  msg[mb + 'MB'] = { copiaMs: med(res.copia), transferenciaMs: med(res.transferencia) };
+}
+msg.sharedArrayBuffer = typeof SharedArrayBuffer !== 'undefined' && crossOriginIsolated;
+log(JSON.stringify({ load: { bytes: wasm.bytes, compileMs: wasm.compileMs, instantiateMs: wasm.instantiateMs, streamMs }, msg }));
+await fetch('../../../__done', { method: 'POST', body: JSON.stringify({ load: { bytes: wasm.bytes, compileMs: wasm.compileMs, instantiateMs: wasm.instantiateMs, streamMs }, msg, environment, reports, text: o.textContent }) });
+</script>
