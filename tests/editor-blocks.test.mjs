@@ -242,7 +242,7 @@ test('a block runs in the transient analysis through the same E VALUE card', () 
 
 /* ---------------- graphic variants (symbolStyle) of Gain and Sum ---------------- */
 test('symbol variants: Gain triangle | square, Sum box | circle (no Σ, arrows, signs, at most 3 inputs), bbox and pins', () => {
-  assert.deepEqual(BLOCK_SYMBOL_STYLES, {gain: ['triangle', 'square'], sum: ['box', 'circle']});
+  assert.deepEqual(BLOCK_SYMBOL_STYLES, {gain: ['triangle', 'square'], sum: ['box', 'circle', 'circle-tb', 'circle3']});
   const texts = (sym) => sym.elements.filter((e) => e.tag === 'text').map((e) => e.text);
   // Gain: the square keeps the frame, the K and the pins of the triangle
   const tri = blockSymbol('gain'), sq = blockSymbol('gain', {style: 'square'});
@@ -270,6 +270,15 @@ test('symbol variants: Gain triangle | square, Sum box | circle (no Σ, arrows, 
     // every element inside the bbox (arrowheads touch the circle of radius 12 centred on (30, 0))
     for (const e of c.elements.filter((x) => x.tag === 'text')) assert.ok(e.y >= bbox.y && e.y <= bbox.y + bbox.h && e.x >= 0 && e.x <= 60);
   }
+  // the four layouts: circle (2: left + below), circle-tb (2: above + below), circle3 (3: left, below, above), box (4 or more)
+  assert.deepEqual(blockInputPins('sum', 2, 'circle-tb').map((p) => [p.x, p.y, p.side]), [[30, -30, 't'], [30, 30, 'b']]);
+  assert.deepEqual(blockSymbol('sum', {inputs: 2, signs: '+-', style: 'circle-tb'}).bbox, {x: 0, y: -30, w: 60, h: 60});
+  assert.deepEqual(blockInputPins('sum', 3, 'circle3').map((p) => [p.x, p.y, p.side]), [[0, 0, 'l'], [30, 30, 'b'], [30, -30, 't']]);
+  assert.deepEqual(blockInputPins('sum', 3, 'circle'), blockInputPins('sum', 3, 'circle3'), 'older files: circle with 3 inputs is the 3-input layout');
+  assert.equal(effectiveBlockStyle('sum', 'circle3', 2), 'circle');
+  assert.equal(effectiveBlockStyle('sum', 'circle-tb', 3), 'circle3');
+  assert.equal(effectiveBlockStyle('sum', 'circle-tb', 2), 'circle-tb');
+  assert.equal(effectiveBlockStyle('sum', 'box', 2), 'box', 'the box keeps any count');
   // 4+ inputs: never a circle (the editor refuses it; a hand-edited file is drawn as the box)
   assert.equal(effectiveBlockStyle('sum', 'circle', SUM_CIRCLE_MAX_INPUTS + 1), 'box');
   assert.deepEqual(blockSymbol('sum', {inputs: 4, signs: '++++', style: 'circle'}), blockSymbol('sum', {inputs: 4, signs: '++++'}));
@@ -279,25 +288,35 @@ test('symbol variants: Gain triangle | square, Sum box | circle (no Σ, arrows, 
 
 test('symbol variants: cross-field rule (circle <= 3 inputs), linked fields, translated keys', () => {
   assert.equal(checkBlockParams('math_sum', {inputs: 3, signs: '+-+', symbolStyle: 'circle'}), null);
+  assert.equal(checkBlockParams('math_sum', {inputs: 3, signs: '+-+', symbolStyle: 'circle3'}), null);
+  assert.equal(checkBlockParams('math_sum', {inputs: 2, signs: '+-', symbolStyle: 'circle-tb'}), null);
+  assert.equal(checkBlockParams('math_sum', {inputs: 3, signs: '+-+', symbolStyle: 'circle-tb'}).key, 'block.err.circleInputs');
+  assert.equal(checkBlockParams('math_sum', {inputs: 2, signs: '+-', symbolStyle: 'circle3'}).key, 'block.err.circleInputs');
   const e = checkBlockParams('math_sum', {inputs: 4, signs: '+-++', symbolStyle: 'circle'});
   assert.deepEqual([e.param, e.key, e.args], ['symbolStyle', 'block.err.circleInputs', {max: 3, n: 4}]);
   assert.equal(validateParams('math_sum', {inputs: 4, signs: '++++', symbolStyle: 'circle'}).ok, false);
   assert.equal(validateParams('math_gain', {gainK: 2, symbolStyle: 'square'}).ok, true);
   assert.equal(validateParams('math_gain', {gainK: 2, symbolStyle: 'circle'}).ok, false);
-  // choosing the circle with 4 inputs is refused; raising the count above 3 switches back to the box in the same step
-  assert.equal(deriveBlockParams('math_sum', {inputs: 4, signs: '++++', symbolStyle: 'circle'}, 'symbolStyle').key, 'block.err.circleInputs');
+  // the layout defines the count: choosing a layout sets the inputs (the box takes at least 4); changing the count picks the layout of that count
+  assert.deepEqual(deriveBlockParams('math_sum', {inputs: 4, signs: '++-+', symbolStyle: 'circle'}, 'symbolStyle'), {set: {inputs: 2, signs: '++'}});
+  assert.deepEqual(deriveBlockParams('math_sum', {inputs: 2, signs: '+-', symbolStyle: 'circle3'}, 'symbolStyle'), {set: {inputs: 3, signs: '+-+'}});
+  assert.deepEqual(deriveBlockParams('math_sum', {inputs: 3, signs: '+-+', symbolStyle: 'box'}, 'symbolStyle'), {set: {inputs: 4, signs: '+-++'}});
   assert.deepEqual(deriveBlockParams('math_sum', {inputs: 4, signs: '+-', symbolStyle: 'circle'}, 'inputs'), {set: {signs: '+-++', symbolStyle: 'box'}});
   assert.deepEqual(deriveBlockParams('math_sum', {inputs: 2, signs: '+-+-', symbolStyle: 'circle'}, 'signs'), {set: {inputs: 4, symbolStyle: 'box'}});
-  assert.deepEqual(deriveBlockParams('math_sum', {inputs: 3, signs: '+-', symbolStyle: 'circle'}, 'inputs'), {set: {signs: '+-+'}});
+  assert.deepEqual(deriveBlockParams('math_sum', {inputs: 3, signs: '+-', symbolStyle: 'circle'}, 'inputs'), {set: {signs: '+-+', symbolStyle: 'circle3'}});
+  assert.deepEqual(deriveBlockParams('math_sum', {inputs: 2, signs: '+-+', symbolStyle: 'circle3'}, 'inputs'), {set: {signs: '+-', symbolStyle: 'circle'}});
+  assert.deepEqual(deriveBlockParams('math_sum', {inputs: 2, signs: '+-', symbolStyle: 'circle-tb'}, 'inputs'), {set: {signs: '+-', symbolStyle: 'circle-tb'}});
   const doc = createDocument({domain: 'analog', registry: reg}), cs = createCommandStack(doc);
   const s = cs.addComponent({type: 'math_sum', position: {x: 100, y: 100}, params: {inputs: 4, signs: '++-+'}});
-  assert.throws(() => cs.setParam(s, 'symbolStyle', 'circle'), /at most 3 inputs/);
-  assert.equal(doc.getComponent(s).params.symbolStyle, 'box');
-  cs.setParam(s, 'inputs', 3); cs.setParam(s, 'symbolStyle', 'circle');
+  // choosing a layout sets the count (4 inputs -> circle: 2 inputs) and the count picks the layout (-> 3 inputs: circle3, -> 5: box)
+  cs.setParam(s, 'symbolStyle', 'circle');
+  assert.deepEqual(doc.getComponent(s).params, {inputs: 2, signs: '++', symbolStyle: 'circle'});
+  cs.setParam(s, 'inputs', 3);
+  assert.deepEqual(doc.getComponent(s).params, {inputs: 3, signs: '+++', symbolStyle: 'circle3'});
   cs.setParam(s, 'inputs', 5);
-  assert.deepEqual(doc.getComponent(s).params, {inputs: 5, signs: '++-++', symbolStyle: 'box'});
+  assert.deepEqual(doc.getComponent(s).params, {inputs: 5, signs: '+++++', symbolStyle: 'box'});
   cs.undo();
-  assert.deepEqual(doc.getComponent(s).params, {inputs: 3, signs: '++-', symbolStyle: 'circle'}, 'one undo step');
+  assert.deepEqual(doc.getComponent(s).params, {inputs: 3, signs: '+++', symbolStyle: 'circle3'}, 'one undo step');
 });
 
 test('symbol variants: wires stay on the same ports (ids) when the style changes, one undo step; netlist unchanged', () => {
@@ -315,7 +334,7 @@ test('symbol variants: wires stay on the same ports (ids) when the style changes
   const before = JSON.stringify(doc.toJSON());
   const ends = () => doc.state.wires.map((w) => [w.from.componentId, w.from.portId, w.to.componentId, w.to.portId].join('.')).sort();
   const endsBefore = ends();
-  cs.transaction('style', (t) => { t.setParam(sum, 'symbolStyle', 'circle'); t.setParam(gain, 'symbolStyle', 'square'); });
+  cs.transaction('style', (t) => { t.setParam(sum, 'symbolStyle', 'circle3'); t.setParam(gain, 'symbolStyle', 'square'); });
   assert.deepEqual(ends(), endsBefore, 'same wires on the same port ids');
   // every wire is re-routed to its (moved) port: orthogonal segments from port to port through its vertices
   const at = (end) => doc.ports(end.componentId).find((x) => x.id === end.portId).position;
@@ -368,13 +387,13 @@ test('signal direction: OPEN arrowheads on every input only (no output arrow); n
   const heads = (sym) => sym.elements.filter((e) => e.tag === 'path' && /^M-?[\d.]+ -?[\d.]+L-?[\d.]+ -?[\d.]+L-?[\d.]+ -?[\d.]+$/.test(e.attrs.d)).map((e) => e.attrs.d);
   const directional = ['not', 'and', 'nand', 'or', 'nor', 'xor', 'xnor'];
   for (const shape of BLOCK_SHAPES) for (const n of [1, 2, 3, 5]) for (const style of BLOCK_SYMBOL_STYLES[shape] ?? [null]) {
-    if (style === 'circle' && n > 3) continue;
+    if (String(style).startsWith('circle') && n > 3) continue;
     const sym = blockSymbol(shape, {inputs: n, signs: '+-+-+', style, labels: shape === 'divide' ? ['N', 'D'] : null});
     const want = directional.includes(shape) ? 0 : n;   // the gain triangle and the comparator have input arrowheads too
     assert.equal(heads(sym).length, want, `${shape} ${style} ${n}`);
     assert.equal(blockHasArrows(shape, style, n), want > 0, `${shape} ${style}`);
     assert.ok(sym.elements.every((e) => e.attrs?.fill !== 'currentColor'), `${shape}: no filled arrowhead`);
-    if (!want || style === 'circle') continue;
+    if (!want || String(style).startsWith('circle')) continue;
     // input heads: tip on the body (x = 10) at each pin height; nothing at the output
     const ys = blockInputOffsets(n);
     assert.deepEqual(heads(sym), ys.map((y) => `M4 ${y - 3.5}L10 ${y}L4 ${y + 3.5}`));

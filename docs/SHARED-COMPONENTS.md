@@ -723,3 +723,7 @@ Resistor, capacitor e indutor do FastSim ganharam `symbolStyle` com os mesmos es
 ## Ganho e soma: mesmos estilos nos dois simuladores
 
 O ganho do FastSim aceita `symbolStyle` = `triangle` (padrão) | `square` e a soma = `circle` (padrão) | `box` (bloco com Σ), as mesmas variantes de `BLOCK_SYMBOL_STYLES` (`block-symbols.js`, usado pelo EEVL Spice), com os mesmos ícones e nomes no painel. O parâmetro fica por último em `params`. Os identificadores internos (`gain` × `math_gain`, `sum` × `math_sum`) não mudam e nenhum arquivo é convertido; só os rótulos do painel e da paleta são unificados.
+
+### Somador: 4 layouts em ícones (+ 1 só do FastSim)
+
+`symbolStyle` do somador: `circle` (2 entradas: atrás e embaixo), `circle-tb` (2: em cima e embaixo), `circle3` (3: atrás, embaixo e em cima), `box` (4 ou mais, com Σ) e, **somente no FastSim**, `circle-sigma` (1 entrada vetorial, círculo com Σ; equivale a `over=elements`). O layout define o número de entradas: escolher o layout ajusta os sinais e mudar a quantidade/sinais escolhe o layout que cabe. Geometria compartilhada em `block-symbols.js` (`circleStyleFor`). Arquivos antigos: `circle` com 3 entradas vira `circle3`; 4 ou mais, `box`. No FastSim as portas do somador de 2/3 entradas mudaram de lugar: fios de arquivos antigos podem precisar de reroteamento.

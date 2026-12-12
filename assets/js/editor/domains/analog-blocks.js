@@ -36,7 +36,7 @@ import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer
 import {compileBlock, MATH_FUNCTIONS, VS_MIN, VS_MAX} from '../../circuits/block-expressions.js';
 import {parseBehavioralExpression, renameVoltageNodes, voltageReferences} from '../../circuits/behavioral-expression.js';
 import {parseLaplaceTransform, parseLaplaceRational, parseLaplaceCard, splitLaplaceCard, firstOrderInitialState} from '../../circuits/laplace-source.js';
-import {blockInputPins, blockReferencePin, blockSymbol, BLOCK_OUTPUT, BLOCK_SYMBOL_STYLES, BLOCK_WIDTH, SUM_CIRCLE_MAX_INPUTS} from '../block-symbols.js?v=1.1.183';
+import {blockInputPins, blockReferencePin, blockSymbol, BLOCK_OUTPUT, BLOCK_SYMBOL_STYLES, BLOCK_WIDTH, SUM_CIRCLE_MAX_INPUTS, circleStyleFor} from '../block-symbols.js?v=1.1.183';
 
 export const BLOCK_CATEGORIES = Object.freeze(['math', 'logic']);
 export const BEHAVIORAL_SOURCE_TYPE = 'behavioral_source';
@@ -326,7 +326,7 @@ export function checkBlockParams(typeId, p) {
   if (!t) return null;
   let n;
   try { n = blockInputCount(typeId, p); } catch (e) { return fail(t.kind === 'mathFunction' ? 'fn' : 'inputs', 'block.err.compile', {message: e.message}, e.message); }
-  if (t.kind === 'sum' && p.symbolStyle === 'circle' && n > SUM_CIRCLE_MAX_INPUTS) return fail('symbolStyle', 'block.err.circleInputs', {max: SUM_CIRCLE_MAX_INPUTS, n}, `The circular summing junction takes at most ${SUM_CIRCLE_MAX_INPUTS} inputs (${n}); use the box symbol for more inputs.`);
+  if (t.kind === 'sum' && ((p.symbolStyle === 'circle' && n > SUM_CIRCLE_MAX_INPUTS) || (p.symbolStyle === 'circle-tb' && n !== 2) || (p.symbolStyle === 'circle3' && n !== 3))) return fail('symbolStyle', 'block.err.circleInputs', {max: SUM_CIRCLE_MAX_INPUTS, n}, `The circular summing junction takes at most ${SUM_CIRCLE_MAX_INPUTS} inputs (${n}); use the box symbol for more inputs.`);
   if (t.kind === 'sum' && (typeof p.signs !== 'string' || p.signs.length !== n || !/^[+-]+$/.test(p.signs))) return fail('signs', 'block.err.signs', {n}, `Signs need one + or - per input (${n}).`);
   if (t.kind === 'limiter') { const lo = spiceNumber(p.lo), hi = spiceNumber(p.hi); if (lo !== undefined && hi !== undefined && !(lo < hi)) return fail('hi', 'block.err.limits', {}, 'The lower limit must be less than the upper limit.'); }
   if (t.kind === 'table' && parseTableText(p.xy) === null) return fail('xy', 'block.err.table', {}, 'Table: 2 to 64 pairs "x y" with x strictly increasing.');
@@ -359,17 +359,20 @@ export function checkBlockParams(typeId, p) {
 /** Linked Inspector fields: Sum keeps one sign per input; the generic source takes its input count from the expression. */
 export function deriveBlockParams(typeId, values, changed) {
   if (typeId === 'math_sum') {
-    // circular junction (at most 3 inputs): choosing it with more inputs is refused; raising the count above 3 (inputs or
-    // signs) switches the symbol back to the box in the same step, so no circle with 4+ inputs is ever stored
-    const circle = values.symbolStyle === 'circle', box = (n, set) => (circle && n > SUM_CIRCLE_MAX_INPUTS ? {set: {...set, symbolStyle: 'box'}} : {set});
-    if (changed === 'symbolStyle' && circle && Number(values.inputs) > SUM_CIRCLE_MAX_INPUTS) {
-      return {error: `the circular summing junction takes at most ${SUM_CIRCLE_MAX_INPUTS} inputs`, key: 'block.err.circleInputs', args: {max: SUM_CIRCLE_MAX_INPUTS, n: Number(values.inputs)}};
+    // four layouts (icons): circle / circle-tb 2 inputs, circle3 3 inputs, box 4 or more. The layout defines the count: choosing a layout sets the
+    // inputs (the box keeps the count, at least 4 when coming from a circle); changing the count (inputs or signs) picks the layout of that count
+    const signsFor = (s0, n) => (String(s0 ?? '').replace(/[^+-]/g, '') + '+'.repeat(n)).slice(0, n);
+    if (changed === 'symbolStyle') {
+      const st = values.symbolStyle, cur = Number(values.inputs);
+      const n = st === 'circle' || st === 'circle-tb' ? 2 : st === 'circle3' ? 3 : Math.max(cur, 4);
+      if (Number.isInteger(n) && n !== cur) return {set: {inputs: n, signs: signsFor(values.signs, n)}};
+      return {set: {}};
     }
+    const style = (n) => (values.symbolStyle === 'box' ? 'box' : circleStyleFor(values.symbolStyle, n));
     if (changed === 'inputs' && Number.isInteger(values.inputs) && values.inputs >= 2 && values.inputs <= MAX_INPUTS) {
-      const s = typeof values.signs === 'string' && /^[+-]*$/.test(values.signs) ? values.signs : '';
-      return box(values.inputs, {signs: (s + '+'.repeat(values.inputs)).slice(0, values.inputs)});
+      return {set: {signs: signsFor(values.signs, values.inputs), symbolStyle: style(values.inputs)}};
     }
-    if (changed === 'signs' && typeof values.signs === 'string' && /^[+-]{2,16}$/.test(values.signs)) return box(values.signs.length, {inputs: values.signs.length});
+    if (changed === 'signs' && typeof values.signs === 'string' && /^[+-]{2,16}$/.test(values.signs)) return {set: {inputs: values.signs.length, symbolStyle: style(values.signs.length)}};
   }
   // typed "G_1(s)": the program keeps "G_1" (the "(s)" is drawn by the symbol); an invalid name is reported by checkBlockParams
   if (typeId === 'math_transfer_function' && changed === 'name') {

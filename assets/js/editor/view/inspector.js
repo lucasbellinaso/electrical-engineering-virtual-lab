@@ -285,7 +285,10 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
               , triangle: 'M0 10H18M18 1V19L42 10ZM42 10H60'                              // Gain (block-symbols.js styles)
               , square: 'M0 10H18M18 1H42V19H18ZM42 10H60'
               , box: 'M0 6H18M0 14H18M18 1H42V19H18ZM42 10H60M35 5H26L31 10L26 15H35'     // Sum: box with Σ
-              , circle: 'M0 10H19M21 10A9 9 0 1 1 39 10A9 9 0 1 1 21 10M39 10H60M21 10L16 7.5V12.5Z'   // Sum: summing junction
+              , circle: 'M0 10H19M21 10A9 9 0 1 1 39 10A9 9 0 1 1 21 10M39 10H60M21 10L16 7.5V12.5Z'   // Sum: summing junction (2 inputs: left and below)
+              , 'circle-tb': 'M30 0V3M30 17V20M25 10A5 5 0 1 1 35 10A5 5 0 1 1 25 10M35 10H60M0 10H0'        // Sum: 2 inputs, above and below
+              , circle3: 'M0 10H19M30 0V1M30 19V20M21 10A9 9 0 1 1 39 10A9 9 0 1 1 21 10M39 10H60'           // Sum: 3 inputs
+              , 'circle-sigma': 'M0 10H19M21 10A9 9 0 1 1 39 10A9 9 0 1 1 21 10M39 10H60M34 6H27L31 10L27 14H34' // Sum (Fast Sim): one vector input, Σ inside
             };
             const fet = 'M0 10H19M19 3V17M23 3V17M23 5H37V0M23 15H37V20';
             const circle = 'M30 0A10 10 0 1 0 30 20A10 10 0 1 0 30 0';

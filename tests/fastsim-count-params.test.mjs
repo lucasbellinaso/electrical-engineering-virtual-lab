@@ -61,7 +61,7 @@ test('old files: sum3 / mux4 / demux3 / script3 / script1 open as the base type 
   const comp = (id, type, params, y) => ({ id, type, domainId: 'fastsim', position: { x: 0, y }, rotation: 0, mirror: false, params });
   const old = { format: 'eevl-editor-document', version: 4, domain: 'fastsim', meta: {}, counters: { component: {}, wire: 1, junction: 0 }, junctions: [],
     components: [comp('S1', 'sum3', { signs: '+-+' }, 0), comp('X1', 'mux4', {}, 200), comp('D1', 'demux3', {}, 400), comp('C1', 'script3', { fn: 'f', Ts: '0', state: '' }, 600), comp('C2', 'script1', { fn: 'g', Ts: '0', state: '' }, 800), comp('P1', 'script', { fn: 'h', Ts: '0', state: '' }, 1000),
-      { ...comp('K1', 'constant', { value: '1' }, 40), position: { x: -80, y: 40 } }],
+      { ...comp('K1', 'constant', { value: '1' }, 40), position: { x: -80, y: -20 } }],
     wires: [{ id: 'W1', from: ep('K1', 'y'), to: ep('S1', 'u3'), vertices: [] }] };
   const doc = fromJSON(old, registry);
   const by = (id) => doc.getComponent(id);
