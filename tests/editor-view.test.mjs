@@ -74,7 +74,7 @@ test('keymap', () => {
   assert.equal(k('z', {ctrlKey: true}), 'undo'); assert.equal(k('Z', {ctrlKey: true, shiftKey: true}), 'redo');
   assert.equal(k('y', {metaKey: true}), 'redo'); assert.equal(k('r'), 'rotate'); assert.equal(k('M'), 'mirror');
   assert.equal(k('m'), 'mirror'); assert.equal(k('M', {shiftKey: true}), 'flip-vertical'); assert.equal(k('m', {shiftKey: true}), 'flip-vertical');
-  assert.equal(k('M', {ctrlKey: true, shiftKey: true}), null); assert.equal(k('R', {shiftKey: true}), null);
+  assert.equal(k('M', {ctrlKey: true, shiftKey: true}), null); assert.equal(k('R', {shiftKey: true}), 'rotate-45');
   assert.equal(k('Delete'), 'delete'); assert.equal(k('Backspace'), 'delete'); assert.equal(k('+'), 'zoom-in'); assert.equal(k('-'), 'zoom-out');
   assert.equal(k('F10', {shiftKey: true}), 'context-menu'); assert.equal(k('ContextMenu'), 'context-menu'); assert.equal(k('F10'), null);
   assert.equal(k('ArrowLeft'), 'nudge-left'); assert.equal(k('ArrowLeft', {shiftKey: true}), 'pan-left');

@@ -17,6 +17,21 @@ export const PORT_KINDS = Object.freeze(['electrical', 'signal-in', 'signal-out'
 /** Net class of a port kind: `bundle` ports (a bundle of N lines of one kind, domain "<domain>-<N>") only join bundles of the same domain. */
 const portClass = (k) => (k === 'electrical' ? 'electrical' : k === 'bundle' ? 'bundle' : 'signal');
 export const ROTATIONS = Object.freeze([0, 90, 180, 270]);
+/**
+ * Types that accept a 45° tilt (component field `tilt: true`: the body is drawn 45° further clockwise about the pivot): the two-terminal
+ * R, L and C of both simulators. The pins stay on the 10 px grid: each pin is the pivot plus its tilted offset with every coordinate rounded
+ * to the nearest multiple of 10 (symmetric about the pivot), and the symbol's leads are stretched or shortened to reach it.
+ */
+export const TILTABLE = Object.freeze(new Set(['resistor', 'capacitor', 'inductor', 'diode']));
+const TILT_GRID = 10;
+const snapSym = (v) => Math.sign(v) * Math.round(Math.abs(v) / TILT_GRID + 1e-9) * TILT_GRID;   // nearest multiple of 10, symmetric about the pivot (halves go outward)
+/** World position of a local offset of a TILTED component (mirror, rotation, then +45° about the pivot, snapped to the grid, symmetric about the pivot). */
+export function tiltedPoint(descriptor, component, offset) {
+  const pv = pivotOf(descriptor), rel = {x: offset.x - pv.x, y: offset.y - pv.y};
+  const c = transformPoint(pv, component.rotation, component.mirror, component.position);
+  const q = transformPoint(rel, (component.rotation + 45), component.mirror, {x: 0, y: 0});
+  return {x: c.x + snapSym(q.x) + 0, y: c.y + snapSym(q.y) + 0};
+}
 export const PARAM_TYPES = Object.freeze(['number', 'integer', 'string', 'boolean', 'enum']);
 
 /** Explicit error with a stable machine-readable `code`. */
@@ -370,6 +385,11 @@ export function transformPoint(offset, rotation, mirror, position) {
     case 90: rx = -y; ry = x; break;
     case 180: rx = -x; ry = -y; break;
     case 270: rx = y; ry = -x; break;
+    case 45: case 135: case 225: case 315: {   // only used by tiltedPoint (clockwise, y down): the exact rotation by 45° steps
+      const k = Math.SQRT1_2; const t = rotation - 45;
+      const [ux, uy] = t === 0 ? [x, y] : t === 90 ? [-y, x] : t === 180 ? [-x, -y] : [y, -x];
+      rx = (ux - uy) * k; ry = (ux + uy) * k; break;
+    }
     default: fail('invalid-rotation', `Rotação ${rotation} inválida (0, 90, 180, 270).`);
   }
   return {x: position.x + rx + 0, y: position.y + ry + 0}; // +0 normalizes -0
@@ -459,7 +479,7 @@ export const transformVector = (v, rotation, mirror) => transformPoint(v, rotati
 export function portsOf(registry, component) {
   const d = registry.getType(component.type);
   return descriptorPorts(d, component.params).map((p) => ({...p, componentId: component.id,
-    position: transformPoint(p.offset, component.rotation, component.mirror, component.position),
+    position: component.tilt === true && TILTABLE.has(d.type) ? tiltedPoint(d, component, p.offset) : transformPoint(p.offset, component.rotation, component.mirror, component.position),
     dir: transformVector(localPortDir(d, p), component.rotation, component.mirror)}));
 }
 
@@ -487,15 +507,23 @@ export function positionForPivot(descriptor, center, rotation = 0, mirror = fals
  * (no extra format field). Returns {position, rotation, mirror}.
  */
 export function placementAfter(descriptor, placement, op) {
-  const {position, rotation, mirror} = placement;
-  let r, m = mirror;
-  if (op === 'mirror') { r = (360 - rotation) % 360; m = !mirror; }
-  else if (op === 'flipV') { r = ((180 - rotation) % 360 + 360) % 360; m = !mirror; }
+  const {position, rotation, mirror} = placement, tilted = placement.tilt === true;
+  let r, m = mirror, tilt = tilted;
+  // `tilt` (45° more, clockwise, applied after the placement about the pivot) only exists on TILTABLE types. Mirror and flipV act on the total angle
+  // rotation + 45: mirror -> -(rotation + 45) = (270 - rotation) + 45; flipV -> 180 - (rotation + 45) = (90 - rotation) + 45.
+  if (op === 'mirror') { r = ((tilted ? 270 : 360) - rotation) % 360; m = !mirror; }
+  else if (op === 'flipV') { r = (((tilted ? 90 : 180) - rotation) % 360 + 360) % 360; m = !mirror; }
+  else if (op === 'rotate45') {
+    if (!TILTABLE.has(descriptor.type)) return fail('invalid-rotation', `Girar 45° só vale para ${[...TILTABLE].join(', ')} (${descriptor.type}).`);
+    r = tilted ? (rotation + 90) % 360 : rotation; tilt = !tilted;
+  }
   else if (op && Number.isSafeInteger(op.rotate) && op.rotate % 90 === 0) r = (((rotation + op.rotate) % 360) + 360) % 360;
-  else return fail('invalid-rotation', 'Operação inválida (rotate múltiplo de 90, "mirror" ou "flipV").');
+  else return fail('invalid-rotation', 'Operação inválida (rotate múltiplo de 90, "rotate45", "mirror" ou "flipV").');
   const c = pivotOf(descriptor);
   const a = transformPoint(c, rotation, mirror, position), b = transformPoint(c, r, m, {x: 0, y: 0});
-  return {position: {x: a.x - b.x + 0, y: a.y - b.y + 0}, rotation: r, mirror: m};
+  const out = {position: {x: a.x - b.x + 0, y: a.y - b.y + 0}, rotation: r, mirror: m};
+  if (tilt) out.tilt = true; else if (tilted) out.tilt = false;
+  return out;
 }
 
 /** Normalize and validate a wire endpoint against a state. */
@@ -520,7 +548,9 @@ export function endpointPosition(state, registry, e) {
     const c = state.components.find((x) => x.id === e.componentId);
     let p = null;
     try { p = c && registry.hasType(c.type) ? componentPorts(registry, c).find((q) => q.id === e.portId) : null; } catch { p = null; }
-    return p ? transformPoint(p.offset, c.rotation, c.mirror, c.position) : null;
+    if (!p) return null;
+    const d = c.tilt === true ? registry.getType(c.type) : null;
+    return d && TILTABLE.has(d.type) ? tiltedPoint(d, c, p.offset) : transformPoint(p.offset, c.rotation, c.mirror, c.position);
   }
   if (e.junctionId !== undefined) { const j = state.junctions.find((x) => x.id === e.junctionId); return j ? {x: j.position.x, y: j.position.y} : null; }
   return e.point ? {x: e.point.x, y: e.point.y} : null;
@@ -648,6 +678,7 @@ export function validateState(state, registry) {
     checkPoint(c.position, `${c.id}.position`);
     if (!ROTATIONS.includes(c.rotation)) fail('invalid-rotation', `${c.id}: rotação inválida.`);
     if (typeof c.mirror !== 'boolean') fail('invalid-component', `${c.id}: mirror deve ser booleano.`);
+    if (own(c, 'tilt') && (typeof c.tilt !== 'boolean' || (c.tilt && !TILTABLE.has(d.type)))) fail('invalid-component', `${c.id}: tilt (45°) só vale para ${[...TILTABLE].join(', ')}.`);
     if (!isObj(c.params)) fail('invalid-param', `${c.id}: params deve ser objeto.`);
     if (own(c, 'display')) checkDisplay(c.display, c.id);
     const full = resolveParams(d, c.params);

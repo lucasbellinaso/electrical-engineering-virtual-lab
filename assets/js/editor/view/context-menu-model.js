@@ -3,6 +3,7 @@ export const CANVAS_EDIT_ACTIONS = Object.freeze({
   undo: {labelKey: 'menu.undo', shortcut: 'Ctrl+Z', icon: 'undo'},
   redo: {labelKey: 'menu.redo', shortcut: 'Ctrl+Y', icon: 'redo'},
   rotate: {labelKey: 'menu.rotate', shortcut: 'R', icon: 'rotate-arrows'},
+  'rotate-45': {labelKey: 'menu.rotate45', shortcut: 'Shift+R', icon: 'rotate-45'},
   mirror: {labelKey: 'menu.mirror', shortcut: 'M', icon: 'mirror'},
   'flip-vertical': {labelKey: 'menu.flipVertical', shortcut: 'Shift+M', icon: 'flip-vertical'},
   delete: {labelKey: 'menu.delete', shortcut: 'Delete', icon: 'clear'},
@@ -30,6 +31,7 @@ export function buildContextMenu(target, state = {}) {
     items.push({id: 'node-probe', labelKey: 'menu.nodeProbe', enabled: !!target.hasSegment && comps === 0 && (target.wires ?? 0) === 1, separatorBefore: true});
   } else if (n > 0) {
     items.push(editItem('rotate', comps > 0));
+    if (target.tiltable) items.push(editItem('rotate-45', true));
     items.push(editItem('mirror', comps > 0));
     items.push(editItem('flip-vertical', comps > 0));
     items.push({id: 'copy', labelKey: 'menu.copy', shortcut: 'Ctrl+C', enabled: comps > 0});

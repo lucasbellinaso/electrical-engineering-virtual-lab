@@ -18,7 +18,7 @@ import {BJT_DEFAULTS, BJT_MODELS, hasGummelPoon} from '../../circuits/bjt-model.
 import {ANALOG_DOMAIN_ID, OPAMP_RAIL_LEVELS, IDEAL_DIODE_RON, opampCardName, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE, voltmeterSignalCard, ammeterSignalCard, defaultParams} from './analog.js?v=1.1.183';
 import {CONTROLLED_SOURCE_TYPES, CONTROLLED_STYLES, controlledStyle, controlledSourceSymbol, isControlSignal, parseControlSignal} from '../controlled-source-symbols.js?v=1.1.183';
 import {VOLTMETER_STYLES, SIGN_HEIGHT, SIGN_GAP, isSignalName, voltmeterTraits, voltmeterSymbol, AMMETER_STYLES, ammeterTraits, ammeterSymbol} from '../meter-symbols.js?v=1.1.183';
-import {DISPLAY_TEXT_MAX, FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, componentPorts, createRegistry, descriptorPorts, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.183';
+import {DISPLAY_TEXT_MAX, FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, componentPorts, createRegistry, descriptorPorts, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState, TILTABLE} from '../document.js?v=1.1.183';
 import {BEHAVIORAL_SOURCE_TYPE, behavioralSignature, blockLayoutLine, blockLocalBox, genericFromExpression, matchBehavioralCard, matchBlockExpression, matchLaplaceBlock, matchLaplaceBlockCard, inferLaplaceBlock, isDynamicBlockType, parseBlockLayout, blockExtraLines} from './analog-blocks.js?v=1.1.183';
 import {parseLaplaceCard} from '../../circuits/laplace-source.js';
 import {isSequentialType, sequentialLocalBox, matchSequentialInstance} from './analog-sequential.js?v=1.1.183';
@@ -60,7 +60,7 @@ const close = (a, b) => a === b || Math.abs(a - b) <= SPICE_FORMAT_RELTOL * Math
 const NOISE_KEYS = ['vo', 'sigma', 'ts', 'dur', 'seed'];
 const xfmrKeys = (N) => [...Array.from({length: N}, (_, j) => `r${j + 1}`), ...Array.from({length: N}, (_, j) => `ll${j + 1}`), 'lm', ...Array.from({length: N}, (_, j) => `n${j + 1}`)];
 const fmtNum = (v) => { try { return formatSpiceNumber(v); } catch { return String(v); } };
-const placeText = (c) => `${nz(c.position.x)} ${nz(c.position.y)} r${c.rotation}${c.mirror ? ' m' : ''}`;
+const placeText = (c) => `${nz(c.position.x)} ${nz(c.position.y)} r${c.rotation}${c.mirror ? ' m' : ''}${c.tilt === true ? ' t' : ''}`;   // t: the 45° tilt of R, L, C
 const endText = (e) => e.componentId !== undefined ? `${e.componentId}.${e.portId}` : e.junctionId !== undefined ? e.junctionId : '-';
 const PULSE_KEYS = ['v1', 'v2', 'tr', 'tf', 'pw', 'per'];
 /** `* @probe <id> v i p`: measure V (graph V(id)), measure I (graph I(id)), show the polarity dot. */
@@ -413,11 +413,11 @@ function parseAnalysis(tokens) {
 function parseDirectives(dirs, D, reg) {
   const L = {placements: new Map(), order: [], display: new Map(), xfmr: new Map(), params: new Map(), kinds: new Map(), blocks: new Map(), waves: new Map(), probes: new Map(), junctions: [], wires: [], notes: [], drawings: [], present: false};
   const place = (a, line, what) => {
-    const [xs, ys, rs, ms] = a;
-    if (a.length < 3 || a.length > 4 || !INT_RE.test(xs) || !INT_RE.test(ys) || !ROT_RE.test(rs) || (ms !== undefined && ms !== 'm') || !Number.isSafeInteger(+xs) || !Number.isSafeInteger(+ys)) {
-      D(line, 'warning', 'bad-layout', `${what}: expected <x> <y> r<0|90|180|270> [m].`); return null;
+    const [xs, ys, rs] = a, flags = a.slice(3), mirror = flags[0] === 'm', tilt = flags.at(-1) === 't';
+    if (a.length < 3 || a.length > 5 || !INT_RE.test(xs) || !INT_RE.test(ys) || !ROT_RE.test(rs) || flags.length !== (mirror ? 1 : 0) + (tilt ? 1 : 0) || !Number.isSafeInteger(+xs) || !Number.isSafeInteger(+ys)) {
+      D(line, 'warning', 'bad-layout', `${what}: expected <x> <y> r<0|90|180|270> [m] [t].`); return null;
     }
-    return {x: nz(+xs), y: nz(+ys), rot: Number(rs.slice(1)), mirror: ms === 'm'};
+    return {x: nz(+xs), y: nz(+ys), rot: Number(rs.slice(1)), mirror, tilt};
   };
   const addPlacement = (kind, id, p, line, extra = {}) => {
     if (!p) return;
@@ -467,7 +467,7 @@ function parseDirectives(dirs, D, reg) {
           const descriptor = reg.getType('drawing');
           const params = resolveParams(descriptor, JSON.parse(decodeURIComponent(args.at(-1))));
           const component = {id, type: 'drawing', domainId: descriptor.domainId,
-            position: {x: p.x, y: p.y}, rotation: p.rot, mirror: p.mirror, params};
+            position: {x: p.x, y: p.y}, rotation: p.rot, mirror: p.mirror, ...(p.tilt ? {tilt: true} : {}), params};
           L.drawings.push({component, line});
         } catch {
           D(line, 'error', 'bad-layout', syntax);
@@ -1504,7 +1504,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     const pl = L.placements.get(lc(r.id));
     const comp = {id: r.id, type: r.type, domainId: d.domainId, position: {x: 0, y: 0}, rotation: 0, mirror: false, params};
     let placed = false;
-    if (pl) { comp.position = {x: pl.x, y: pl.y}; comp.rotation = pl.rot; comp.mirror = pl.mirror; placed = true; const disp = L.display.get(lc(r.id)); if (disp) comp.display = disp; else if (p?.display && !pl) comp.display = p.display; }
+    if (pl) { comp.position = {x: pl.x, y: pl.y}; comp.rotation = pl.rot; comp.mirror = pl.mirror; if (pl.tilt && TILTABLE.has(comp.type)) comp.tilt = true; placed = true; const disp = L.display.get(lc(r.id)); if (disp) comp.display = disp; else if (p?.display && !pl) comp.display = p.display; }
     else if (p) { comp.position = {...p.position}; comp.rotation = p.rotation; comp.mirror = p.mirror; if (p.display) comp.display = {...p.display}; placed = true; }
     if (p && !pl && L.display.has(lc(r.id))) comp.display = L.display.get(lc(r.id));
     if (!placed) pending.push(comp);
