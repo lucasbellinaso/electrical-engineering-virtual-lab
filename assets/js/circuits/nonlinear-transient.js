@@ -204,10 +204,15 @@ export function solveNonlinearTransient(input,options={}){
   if(bpOverflow)return finish(false,'max-steps',x0);
 
   /* ---- device state evaluation at a solution vector ---- */
-  const junctions=x=>({
-    vs:Float64Array.from(diodes,d=>volt(x,d.p)-volt(x,d.n)),
-    fs:Float64Array.from(fets.flatMap(f=>[volt(x,f.g)-volt(x,f.s),volt(x,f.d)-volt(x,f.s)])),
-    bs:Float64Array.from(bjts.flatMap(q=>[volt(x,q.b)-volt(x,q.e),volt(x,q.b)-volt(x,q.c)]))});
+  const junctions=x=>{
+    const vs=new Float64Array(diodes.length),fs=new Float64Array(2*fets.length),bs=new Float64Array(2*bjts.length);
+    for(let k=0;k<diodes.length;k++){const d=diodes[k];vs[k]=volt(x,d.p)-volt(x,d.n);}
+    for(let k=0;k<fets.length;k++){const f=fets[k];fs[2*k]=volt(x,f.g)-volt(x,f.s);fs[2*k+1]=volt(x,f.d)-volt(x,f.s);}
+    for(let k=0;k<bjts.length;k++){const q=bjts[k];bs[2*k]=volt(x,q.b)-volt(x,q.e);bs[2*k+1]=volt(x,q.b)-volt(x,q.c);}
+    return {vs,fs,bs};
+  };
+  // limited junction voltages of the next Newton iterate (reused by every iteration of every step)
+  const vsn=new Float64Array(diodes.length),fsn=new Float64Array(2*fets.length),bsn=new Float64Array(2*bjts.length);
   /** static nonlinear node currents at x (KCL contributions of the devices) */
   const staticCurrents=x=>{
     const f=new Float64Array(size);
@@ -308,8 +313,11 @@ export function solveNonlinearTransient(input,options={}){
       try{if(fact)fact.refactor(vals);else fact=createSparseFactorization({...G,values:vals});stats.factorizations++;xn=fact.solve(rhs);}
       catch(err){return {ok:false,reason:/nonfinite|non-finite/i.test(err.message)?'non-finite':'singular'};}
       let limited=false,ok=iter>1,maxDx=0;
-      const vsn=new Float64Array(vs.length),fsn=new Float64Array(fs.length),bsn=new Float64Array(bs.length);
-      diodes.forEach((d,k)=>{const v=volt(xn,d.p)-volt(xn,d.n),r=d.par.diodeModel==='simple'?{v,limited:false}:limitDiodeVoltage(v,vs[k],d);vsn[k]=r.v;if(r.limited)limited=true;});
+      for(let k=0;k<diodes.length;k++){
+        const d=diodes[k],v=volt(xn,d.p)-volt(xn,d.n);
+        if(d.par.diodeModel==='simple'){vsn[k]=v;continue;}
+        const r=limitDiodeVoltage(v,vs[k],d);vsn[k]=r.v;if(r.limited)limited=true;
+      }
       fets.forEach((f,k)=>{
         const a=limitFetVoltage(volt(xn,f.g)-volt(xn,f.s),fs[2*k]),b2=limitFetVoltage(volt(xn,f.d)-volt(xn,f.s),fs[2*k+1]);
         fsn[2*k]=a.v;fsn[2*k+1]=b2.v;if(a.limited||b2.limited)limited=true;
