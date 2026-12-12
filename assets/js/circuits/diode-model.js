@@ -40,10 +40,10 @@ function diodeParamsValid(Is,n,isr,nr,Vt,gmin,bv,ibv,nbv){
 /** Current i(v) and small-signal conductance g(v)=di/dv. Throws RangeError for invalid parameters or non-finite v. */
 export function diodeEval(v,params={}){
   if(params.diodeModel==='simple'){
-    const {vf,ron,gmin=0}=params;
+    const {vf,ron,gmin=0,vz=0}=params;
     if(!Number.isFinite(v)||!Number.isFinite(vf)||vf<0||!Number.isFinite(ron)||ron<=0||!Number.isFinite(gmin)||gmin<0)throw new RangeError('Invalid piecewise diode parameters');
-    const on=v>vf;
-    return {i:(on?(v-vf)/ron:0)+gmin*v,g:(on?1/ron:0)+gmin};
+    const on=v>vf,zen=vz>0&&v<-vz;   // reverse breakdown (Zener): the same slope 1/RON beyond -VZ
+    return {i:(on?(v-vf)/ron:zen?(v+vz)/ron:0)+gmin*v,g:(on||zen?1/ron:0)+gmin};
   }
   // Same values as {...DIODE_DEFAULTS,...params} (own properties override the defaults), read without building an object;
   // the parameters are checked inline and validateDiodeParams runs only to throw its exact error (it was most of the cost).

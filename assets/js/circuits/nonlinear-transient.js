@@ -74,7 +74,7 @@ export function solveNonlinearTransient(input,options={}){
   const stampRes=(a,b)=>{subtract(a,a,1);subtract(b,b,1);subtract(a,b,-1);subtract(b,a,-1);};
   const diodes=nl.diodes.map(d=>{
     const p=idx(d.anode),n=idx(d.cathode);stampRes(p,n);
-    return {name:d.name,p,n,par:{diodeModel:d.diodeModel,vf:d.vf,ron:d.ron,Is:d.Is,n:d.n,isr:d.isr??0,nr:d.nr??DIODE_DEFAULTS.nr,Vt:DIODE_DEFAULTS.Vt,gmin,bv:d.bv??0,ibv:d.ibv??DIODE_DEFAULTS.ibv,nbv:d.nbv??DIODE_DEFAULTS.nbv},cap:{Is:d.Is,n:d.n,isr:d.isr??0,nr:d.nr??DIODE_DEFAULTS.nr,cjo:d.cjo,vj:d.vj,m:d.m,fc:d.fc,tt:d.tt},nVt:d.n*DIODE_DEFAULTS.Vt,nBVt:(d.nbv??DIODE_DEFAULTS.nbv)*DIODE_DEFAULTS.Vt,vcrit:junctionVcrit(d.Is,d.n,DIODE_DEFAULTS.Vt),bv:d.bv??0,vcritRev:(d.bv??0)>0?junctionVcrit(d.ibv??DIODE_DEFAULTS.ibv,d.nbv??DIODE_DEFAULTS.nbv,DIODE_DEFAULTS.Vt):undefined,
+    return {name:d.name,p,n,par:{diodeModel:d.diodeModel,vf:d.vf,ron:d.ron,vz:d.vz,Is:d.Is,n:d.n,isr:d.isr??0,nr:d.nr??DIODE_DEFAULTS.nr,Vt:DIODE_DEFAULTS.Vt,gmin,bv:d.bv??0,ibv:d.ibv??DIODE_DEFAULTS.ibv,nbv:d.nbv??DIODE_DEFAULTS.nbv},cap:{Is:d.Is,n:d.n,isr:d.isr??0,nr:d.nr??DIODE_DEFAULTS.nr,cjo:d.cjo,vj:d.vj,m:d.m,fc:d.fc,tt:d.tt},nVt:d.n*DIODE_DEFAULTS.Vt,nBVt:(d.nbv??DIODE_DEFAULTS.nbv)*DIODE_DEFAULTS.Vt,vcrit:junctionVcrit(d.Is,d.n,DIODE_DEFAULTS.Vt),bv:d.bv??0,vcritRev:(d.bv??0)>0?junctionVcrit(d.ibv??DIODE_DEFAULTS.ibv,d.nbv??DIODE_DEFAULTS.nbv,DIODE_DEFAULTS.Vt):undefined,
       pp:at(p,p),nn:at(n,n),pn:at(p,n),np:at(n,p)};
   });
   const fets=nl.mosfets.map(m=>{

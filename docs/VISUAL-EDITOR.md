@@ -525,7 +525,7 @@ editor e o laboratório ainda não existe.
 
 O nível **diodo ideal com queda e resistência** usa a tensão anodo–catodo `v` em volts, `VF` em volts e `RON` em ohms. A corrente em amperes é `i = max(0, (v - VF)/RON) + gmin*v`, com `VF >= 0`, `RON > 0` e a condutância numérica `gmin` em siemens. No ponto de mudança a derivada é tomada pelo ramo desligado; a análise AC lineariza no ponto de operação. Não há capacitância de junção, recuperação reversa ou ruptura. A topologia escolhida altera apenas o desenho: `VF` e `RON` são definidos pelo usuário.
 
-A netlist registra `.model nome D(EEVLSIMPLE=1 VF=... RON=...)`, uma extensão do EEVL que não é um modelo SPICE padrão e pode não ser aceita por outros simuladores. Os parâmetros do modelo SPICE parametrizado anterior ficam nos comentários de layout para permitir a troca de volta. Para `AREA` diferente de 1, `RON` é dividido por `AREA`.
+Nos níveis 1 e 2 o diodo também aceita **VZ** (tensão Zener, 0 = sem ruptura): para v < −VZ conduz com a mesma inclinação 1/RON (`.model nome D(EEVLSIMPLE=1 VF=0 RON=... VZ=5.1)`); os campos de junção (IS, N, CJO, VJ, M, TT, BV, IBV) ficam ocultos nesses níveis. A netlist registra `.model nome D(EEVLSIMPLE=1 VF=... RON=...)`, uma extensão do EEVL que não é um modelo SPICE padrão e pode não ser aceita por outros simuladores. Os parâmetros do modelo SPICE parametrizado anterior ficam nos comentários de layout para permitir a troca de volta. Para `AREA` diferente de 1, `RON` é dividido por `AREA`.
 
 ## Amp-op com ganho e banda
 

@@ -350,7 +350,7 @@ function parseModel(tokens) {
   const kind = t[2].toUpperCase();
   if (!['D', 'NMOS', 'PMOS', 'NPN', 'PNP', 'SW'].includes(kind)) throw {code: 'unsupported-model', message: `Unsupported .model type "${t[2]}" (supported: D, NMOS, PMOS, NPN, PNP, SW).`, token: t[2]};
   const bjt = kind === 'NPN' || kind === 'PNP';
-  const allowed = kind === 'SW' ? ['VT', 'VH', 'RON', 'ROFF'] : kind === 'D' ? ['EEVLSIMPLE', 'VF', 'RON', 'IS', 'N', 'CJO', 'VJ', 'M', 'TT', 'BV', 'IBV']
+  const allowed = kind === 'SW' ? ['VT', 'VH', 'RON', 'ROFF'] : kind === 'D' ? ['EEVLSIMPLE', 'VF', 'RON', 'VZ', 'IS', 'N', 'CJO', 'VJ', 'M', 'TT', 'BV', 'IBV']
     : bjt ? ['LEVEL', 'EEVLLAB', ...Object.keys(getDescriptor(BJT_TYPE[kind]).parameterSchema).filter((k) => k !== 'bjtModel').map((k) => k.toUpperCase())]
     : ['EEVLLAB', 'LABVT', 'LABK', 'VTO', 'KP', 'LAMBDA', 'CGS', 'CGD'];
   const par = kind === 'SW' ? {vt: 0, vh: 0, ron: 1, roff: 1e6} : kind === 'D' ? {is: DIODE_DEFAULTS.Is, n: DIODE_DEFAULTS.n, cjo: 0, vj: 1, m: 0.5, tt: 0, bv: 0, ibv: 1e-3}
@@ -375,10 +375,10 @@ function parseModel(tokens) {
     par[key.toLowerCase()] = v;
   }
   if (kind === 'D' && par.eevlsimple !== undefined) {
-    if (par.eevlsimple !== 1 || !Number.isFinite(par.vf) || par.vf < 0 || !(par.ron > 0) || seen.size !== 3) throw {code:'unsupported-model-param',message:'EEVLSIMPLE=1 requires VF and RON only.'};
+    if (par.eevlsimple !== 1 || !Number.isFinite(par.vf) || par.vf < 0 || !(par.ron > 0) || seen.size !== (seen.has('VZ') ? 4 : 3) || (par.vz !== undefined && !(par.vz > 0))) throw {code:'unsupported-model-param',message:'EEVLSIMPLE=1 requires VF and RON (and optionally VZ > 0) only.'};
     for (const key of ['is','n','cjo','vj','m','tt','bv','ibv','eevlsimple']) delete par[key];
     if (par.vf === 0 && par.ron === IDEAL_DIODE_RON) { delete par.vf; delete par.ron; par.modelLevel = 'ideal-diode'; } else par.modelLevel = 'simple-diode';
-  } else if (kind === 'D' && (seen.has('VF') || seen.has('RON'))) throw {code:'unsupported-model-param',message:'VF and RON require EEVLSIMPLE=1.'};
+  } else if (kind === 'D' && (seen.has('VF') || seen.has('RON') || seen.has('VZ'))) throw {code:'unsupported-model-param',message:'VF, RON and VZ require EEVLSIMPLE=1.'};
   if (bjt) {
     if(par.eevllab!==undefined && (par.eevllab!==1 || par.level!==undefined || hasGummelPoon(par))) throw {code:'unsupported-model-param',message:'EEVLLAB=1 cannot be combined with LEVEL or Gummel-Poon parameters.'};
     if(par.eevllab===undefined && ['labtemp','labva','labicbo'].some(k=>k in par)) throw {code:'unsupported-model-param',message:'Laboratory parameters require EEVLLAB=1.'};
