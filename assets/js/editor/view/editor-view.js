@@ -3,7 +3,7 @@
 // createElementNS / createElement. Rendering is FULL and synchronous on every stack event (simple and always consistent;
 // cost is linear in components+wires, fine for hundreds). Stored wires are authoritative (the model keeps them
 // orthogonal with rubber-band edits); the view never re-routes at render time. See docs/API.md.
-import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf, TILTABLE, tiltedPoint, componentPorts} from '../document.js?v=1.1.183';
+import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf, TILTABLE, tiltedPoint, componentPorts, endpointPosition} from '../document.js?v=1.1.183';
 import {renderCanvasNote} from './canvas-note.js?v=1.1.183';
 import {DRAWING_KINDS, DRAWING_TYPE, MAX_DRAWING_POINTS} from '../drawing.js?v=1.1.183';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, unionBox,
@@ -672,41 +672,57 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     let i = 1; while (used.has('G' + i)) i++;
     return 'G' + i;
   }
+  // Copy = exactly the selection: its components, the selected wires, and the wires between two copied parts. A wire end that is not copied (a component or junction left out)
+  // becomes a free point where it was, so the pasted wire keeps its shape; junctions used by copied wires come along. Copying with nothing selected empties the editor's
+  // clipboard: paste always follows the LAST copy, never an older one.
   function doCopy({quiet = false} = {}) {
-    const ids = selectedComponents(); if (!ids.length) return false;
-    const set = new Set(ids);
+    const ids = selectedComponents(), wsel = new Set(selectedWires());
+    if (!ids.length && !wsel.size) { clip = null; return false; }
+    const set = new Set(ids), st = doc.state;
+    const inSet = (e) => e.componentId !== undefined ? set.has(e.componentId) : false;
+    const wires = st.wires.filter((w) => wsel.has(w.id) || (inSet(w.from) && inSet(w.to) && w.from.portId && w.to.portId));
+    const juncIds = new Set(); for (const w of wires) for (const e of [w.from, w.to]) if (e.junctionId !== undefined) juncIds.add(e.junctionId);
+    const ep = (e) => {
+      if (e.componentId !== undefined) { if (set.has(e.componentId)) return {componentId: e.componentId, portId: e.portId}; const p = endpointPosition(st, registry, e); return p ? {point: p} : null; }
+      if (e.junctionId !== undefined) return {junctionId: e.junctionId};
+      return e.point ? {point: {...e.point}} : null;
+    };
+    const cw = []; for (const w of wires) { const from = ep(w.from), to = ep(w.to); if (from && to) cw.push({from, to, vertices: (w.vertices ?? []).map((v) => ({...v}))}); }
     clip = {
-      comps: doc.state.components.filter((c) => set.has(c.id)).map((c) => ({id: c.id, type: c.type, position: {...c.position}, rotation: c.rotation, mirror: c.mirror, tilt: c.tilt === true, params: structuredClone(c.params)})),
-      wires: doc.state.wires.filter((w) => set.has(w.from.componentId) && set.has(w.to.componentId) && w.from.portId && w.to.portId)
-        .map((w) => ({from: {...w.from}, to: {...w.to}, vertices: (w.vertices ?? []).map((v) => ({...v}))})),
+      comps: st.components.filter((c) => set.has(c.id)).map((c) => ({id: c.id, type: c.type, position: {...c.position}, rotation: c.rotation, mirror: c.mirror, tilt: c.tilt === true, params: structuredClone(c.params)})),
+      junctions: st.junctions.filter((j) => juncIds.has(j.id)).map((j) => ({id: j.id, position: {...j.position}})),
+      wires: cw,
     };
     pasteCount = 0;
     markSystemClipboard();
-    if (!quiet) say(t('status.copied', {count: clip.comps.length}));
+    if (!quiet) say(t('status.copied', {count: clip.comps.length || clip.wires.length}));
     return true;
   }
+  const clipHas = () => !!clip && (clip.comps.length > 0 || clip.wires.length > 0);
   function doPaste() {
-    if (!clip?.comps.length) return false;
-    const d = grid * 2 * ++pasteCount, made = [];
+    if (!clipHas()) return false;
+    const d = grid * 2 * ++pasteCount, made = [], madeWires = [];
     const ok = attempt(() => stack.transaction(t('undo.paste'), (s) => {
-      const map = new Map();
+      const map = new Map(), jmap = new Map();
       const groups = new Map();
       for (const c of clip.comps) {
         const params = structuredClone(c.params);
         if (params.groupId) { if (!groups.has(params.groupId)) groups.set(params.groupId, newGroupId()); params.groupId = groups.get(params.groupId); }
         map.set(c.id, s.addComponent({type: c.type, position: {x: c.position.x + d, y: c.position.y + d}, rotation: c.rotation, mirror: c.mirror, tilt: c.tilt === true, params}));
       }
-      for (const w of clip.wires) s.addWire({from: {componentId: map.get(w.from.componentId), portId: w.from.portId}, to: {componentId: map.get(w.to.componentId), portId: w.to.portId}, vertices: w.vertices.map((v) => ({x: v.x + d, y: v.y + d}))});
+      for (const j of clip.junctions ?? []) jmap.set(j.id, s.addJunction({position: {x: j.position.x + d, y: j.position.y + d}}));
+      const ep = (e) => e.componentId !== undefined ? {componentId: map.get(e.componentId), portId: e.portId} : e.junctionId !== undefined ? {junctionId: jmap.get(e.junctionId)} : {point: {x: e.point.x + d, y: e.point.y + d}};
+      for (const w of clip.wires) madeWires.push(s.addWire({from: ep(w.from), to: ep(w.to), vertices: w.vertices.map((v) => ({x: v.x + d, y: v.y + d}))}));
       made.push(...map.values());
-      s.joinPortsToWires(made);   // pasted onto a wire: joins it and replaces the piece of wire under it, like an insertion
+      if (made.length) s.joinPortsToWires(made);   // pasted onto a wire: joins it and replaces the piece of wire under it, like an insertion
       return true;
     }));
     if (ok === undefined) return false;
-    setSelectionKeys(made.map((id) => keyC(id)));
-    say(t('status.pasted', {count: made.length}));
+    setSelectionKeys([...made.map((id) => keyC(id)), ...madeWires.filter((id) => doc.state.wires.some((w) => w.id === id)).map((id) => keyW(id))]);
+    say(t('status.pasted', {count: made.length || madeWires.length}));
     return true;
   }
-  function doCut() { if (doCopy({quiet: true})) { doDelete(); say(t('status.cut', {count: clip.comps.length})); } }
+  function doCut() { if (doCopy({quiet: true})) { doDelete(); say(t('status.cut', {count: clip.comps.length || clip.wires.length})); } }
   function doDuplicate() { if (doCopy({quiet: true})) doPaste(); }
   function doDelete() {
     const cs = selectedComponents(), ws = selectedWires();
@@ -847,7 +863,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const cs = selectedComponents(), ws = selectedWires();
     const kind = cs.length ? 'component' : ws.length ? 'wire' : 'canvas';
     const hasParams = cs.length === 1 && Object.keys(registry.getType(doc.getComponent(cs[0]).type).params).length > 0;
-    const items = buildContextMenu({kind, components: cs.length, wires: ws.length, hasParams, tiltable: tiltableIds().length > 0, hasSegment: !!menuSeg && ws.length === 1 && ws[0] === menuSeg.wireId}, {canUndo: stack.canUndo, canRedo: stack.canRedo, canPaste: !!clip?.comps.length, showZoom: !globalThis.matchMedia?.('(max-width: 900px)').matches});
+    const items = buildContextMenu({kind, components: cs.length, wires: ws.length, hasParams, tiltable: tiltableIds().length > 0, hasSegment: !!menuSeg && ws.length === 1 && ws[0] === menuSeg.wireId}, {canUndo: stack.canUndo, canRedo: stack.canRedo, canPaste: clipHas(), showZoom: !globalThis.matchMedia?.('(max-width: 900px)').matches});
     if (cs.length === 1 && isNote(cs[0])) items.push({id: 'artwork-font', labelKey: 'menu.font', enabled: true});
     const artwork = cs.filter((id) => isArtwork(registry.getType(doc.getComponent(id).type)));
     if (artwork.length > 1 && artwork.length === cs.length && !ws.length) items.push({id:'artwork-group',labelKey:'menu.artworkGroup',enabled:true,separatorBefore:true});
@@ -1447,12 +1463,12 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     if (e.target?.closest?.('input,textarea,[contenteditable]:not([contenteditable="false"])')) return;
     const items=Array.from(e.clipboardData?.items ?? []);
     const item=items.find(entry=>entry.kind==='file' && /^image\//i.test(entry.type));
-    if(item && clipboardImageHandler && (!clip?.comps.length || clipMarked)) {   // an image only wins over the editor's copy when it was copied after it
+    if(item && clipboardImageHandler && (!clipHas() || clipMarked)) {   // an image only wins over the editor's copy when it was copied after it
       e.preventDefault();
       const file=item.getAsFile(); if(file) clipboardImageHandler(file);
       return;
     }
-    if(clip?.comps.length) { e.preventDefault(); doPaste(); }
+    if(clipHas()) { e.preventDefault(); doPaste(); }
   }
   function onKeyUp(e) {
     if (e.key === ' ') { spaceHeld = false; svg.classList.remove('eev-space'); }
@@ -1469,7 +1485,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   // closes, the canvas may not hold the focus): never inside a text field or the canvas (which has its own handler above)
   const pageFocus = (e) => { const t = e.target; return !e.defaultPrevented && t instanceof Element && !svg.contains(t) && !t.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])') && (t === document.body || t === document.documentElement || !!t.closest('button')); };
   on(document, 'keydown', (e) => { if (!(e.ctrlKey || e.metaKey) || !pageFocus(e)) return; const a = keyToAction(e, {tool});
-    if (a === 'paste') { if (clip?.comps.length) { e.preventDefault(); doPaste(); } return; }   // nothing of ours to paste: the page's paste event may carry an image
+    if (a === 'paste') { if (clipHas()) { e.preventDefault(); doPaste(); } return; }   // nothing of ours to paste: the page's paste event may carry an image
     if (['copy', 'cut', 'duplicate', 'undo', 'redo', 'select-all'].includes(a)) onKeyDown(e); });
   on(document, 'paste', (e) => { if (pageFocus(e)) onPaste(e); });
   on(svg, 'pointerleave', () => { if (!gesture && (hoverPort || hoverComp || hoverTarget)) { hoverPort = null; hoverComp = null; hoverTarget = null; render(); } });

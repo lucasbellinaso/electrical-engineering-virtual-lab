@@ -2304,6 +2304,29 @@ try {
     assert.equal(await ev('window.__imgs'), 1, 'newer image pasted');
     assert.equal(await count(), 2);
   });
+  await step('Ctrl+V replicates exactly the LAST Ctrl+C: the whole selection (wires with junctions and free ends too); copying nothing empties the clipboard', async () => {
+    await resetFresh();
+    const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}},params:{}});true`);
+    await A('resistor', 100, 100); await A('capacitor', 200, 100);
+    await ev(`${H}.stack.addJunction({position:{x:300,y:200}});${H}.stack.addWire({from:{junctionId:'J1'},to:{point:{x:400,y:200}}});true`);
+    await ev(`${H}.view.fit();${H}.view.svg.focus();true`); await sleep(100);
+    const st2 = async () => { const st = await state(); return [st.components.map((c) => c.type).join(','), st.wires.length, st.junctions.length]; };
+    // an older copy (R1) is replaced by the newer one (C1)
+    await ev(`${H}.view.setSelection(['c:R1']);${H}.view.svg.focus();true`); await key('c', 'KeyC', 67, CTRL); await sleep(40);
+    await ev(`${H}.view.setSelection(['c:C1']);${H}.view.svg.focus();true`); await key('c', 'KeyC', 67, CTRL); await sleep(40);
+    await key('v', 'KeyV', 86, CTRL); await sleep(80);
+    assert.equal((await st2())[0], 'resistor,capacitor,capacitor', 'pastes the last copy (capacitor), not the older resistor');
+    // a selected wire that ends on a junction and a free point is copied whole, with its junction
+    const w0 = await st2();
+    await ev(`${H}.view.setSelection(['w:W1']);${H}.view.svg.focus();true`); await key('c', 'KeyC', 67, CTRL); await sleep(40);
+    await key('v', 'KeyV', 86, CTRL); await sleep(80);
+    const w1 = await st2();
+    assert.equal(w1[1], w0[1] + 1, 'wire pasted'); assert.equal(w1[2], w0[2] + 1, 'its junction pasted'); assert.equal(w1[0], w0[0], 'no component pasted');
+    // Ctrl+C with nothing selected: the old copy must not come back
+    await ev(`${H}.view.setSelection([]);${H}.view.svg.focus();true`); await key('c', 'KeyC', 67, CTRL); await sleep(40);
+    await key('v', 'KeyV', 86, CTRL); await sleep(80);
+    assert.deepEqual(await st2(), w1, 'nothing pasted after copying nothing');
+  });
   await step('Copy / paste / duplicate / cut: Ctrl+C, Ctrl+V, Ctrl+D, Ctrl+X copy components with their joining wires under fresh names, one undo entry each', async () => {
     await resetFresh();
     const A = (t, x, y) => ev(`${H}.stack.addComponent({type:${JSON.stringify(t)},position:{x:${x},y:${y}},params:{}});true`);
@@ -2351,11 +2374,11 @@ try {
     // a note grouped with a drawing: the group is the selection unit, so both are copied together; a note that is NOT in the group is copied alone
     await resetFresh();
     await ev(`${H}.stack.addComponent({type:'note',position:{x:100,y:100},params:{}});${H}.stack.addComponent({type:'note',position:{x:300,y:100},params:{}});true`);
-    await ev(`${H}.view.fit();${H}.view.svg.focus();${H}.view.selectComponents(['N2']);true`); await sleep(30);
+    await ev(`${H}.view.fit();${H}.view.svg.focus();${H}.view.selectComponents(['TXT2']);true`); await sleep(30);
     await key('c', 'KeyC', 67, CTRL); await key('v', 'KeyV', 86, CTRL); await sleep(50);
     assert.equal(await ev(`${H}.doc.state.components.length`), 3, 'one note copied alone');
     // focus on the page (not the canvas): the shortcuts still work
-    await ev(`document.activeElement?.blur();${H}.view.selectComponents(['N2']);true`); await sleep(30);
+    await ev(`document.activeElement?.blur();${H}.view.selectComponents(['TXT2']);true`); await sleep(30);
     assert.equal(await ev('document.activeElement===document.body'), true, 'focus on the page');
     await key('c', 'KeyC', 67, CTRL); await key('v', 'KeyV', 86, CTRL); await sleep(50);
     assert.equal(await ev(`${H}.doc.state.components.length`), 4, 'Ctrl+C / Ctrl+V with the focus on the page');
