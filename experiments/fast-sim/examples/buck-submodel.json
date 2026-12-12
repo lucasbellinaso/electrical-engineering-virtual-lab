@@ -866,6 +866,7 @@
               "Ron_2": "15e-3",
               "Err_2": "1.5e-4",
               "bRr": "1",
+              "symbolStyle": "standard-diode",
               "measure": ""
             }
           },

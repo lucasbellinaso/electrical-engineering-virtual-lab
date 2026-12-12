@@ -73,6 +73,7 @@ const LABEL_ALIASES = {net_label: {type: 'label'}, netlabel: {type: 'label'}, th
 def('ground', {prefix: 'GND', cat: 'electrical', W: 40, H: 30, ports: [port('e', 'p', 20, 0)]});
 // Same symbol styles as the EEVL Spice R, L, C (icons chosen in the inspector); the drawing is in fastsim-view.js.
 const RLC_STYLES = {resistor: ['zigzag', 'rectangle'], capacitor: ['parallel-plates', 'polarized'], inductor: ['air-core', 'iron-core']};
+const DIODE_STYLES = ['standard-diode', 'schottky', 'zener', 'tvs'];
 const rlcStyle = (type) => ({symbolStyle: {type: 'enum', options: RLC_STYLES[type], default: RLC_STYLES[type][0], since: true}});
 def('resistor', {prefix: 'R', cat: 'electrical', ports: E2(), params: {R: num('1', 'Ω'), ...rlcStyle('resistor')}, val: ['R', 'Ω']});
 def('inductor', {prefix: 'L', cat: 'electrical', ports: E2(), params: {L: num('1e-3', 'H'), i0: num('0', 'A'), rser: num('0', 'Ω'), rpar: num('0', 'Ω'), ...rlcStyle('inductor')}, val: ['L', 'H']});
@@ -219,7 +220,9 @@ def('diode', {prefix: 'D', cat: 'power', W: 60, H: 40, layout: diodeThermalLayou
     ...atBasic({Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.7', 'V'),
       Err: {...num('1e-4', 'J'), since: true, when: ONLY_THERMAL}, Vref: {...num('400', 'V'), since: true, when: ONLY_THERMAL}, Iref: {...num('20', 'A'), since: true, when: ONLY_THERMAL},
       Rth_jc: {...num('1', 'K/W'), since: true, when: ONLY_THERMAL}, Cth_j: {...num('0', 'J/K'), since: true, when: ONLY_THERMAL}, Tj0: {...num('25', '°C'), since: true, when: ONLY_THERMAL}}),
-    ...atTwoTemperatures([['Vf', '0.6', 'V'], ['Ron', '15e-3', 'Ω'], ['Err', '1.5e-4', 'J']], ['bRr'])}});
+    ...atTwoTemperatures([['Vf', '0.6', 'V'], ['Ron', '15e-3', 'Ω'], ['Err', '1.5e-4', 'J']], ['bRr']),
+    // Same symbol styles as the EEVL Spice diode (icons in the inspector); only the drawing changes, never the model. The Spice 'automatic' style (zener when BV > 0) has no meaning here.
+    symbolStyle: {type: 'enum', options: DIODE_STYLES, default: DIODE_STYLES[0], since: true}}});
 def('igbt', {prefix: 'Q', cat: 'power', W: 60, H: 60, layout: thermalLayout([port('e', 'c', 30, 0), port('e', 'e', 30, 60), port('in', 'g', 0, 30)]),
   ports: [port('e', 'c', 30, 0), port('e', 'e', 30, 60), port('in', 'g', 0, 30), port('th', 'j', 60, 30)],
   params: {level: levelParam(), ...thermalParams(), ...atBasic({Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vce0: num('1', 'V'), rce: num('8e-3', 'Ω'), Vf: num('1', 'V'), rf: num('5e-3', 'Ω'),

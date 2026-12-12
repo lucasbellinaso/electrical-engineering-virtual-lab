@@ -13,3 +13,13 @@ test('Fast Sim R, L, C: same symbol styles as EEVL Spice, default first, workspa
     assert.notEqual(Object.keys(d.params)[0], 'symbolStyle', 'the positional value of the text model stays first');
   }
 });
+
+test('Fast Sim diode: the symbol styles of the EEVL Spice diode (without the BV-based automatic one), default first', async () => {
+  const registry = createRegistry([fastsimDomain]), d = registry.getType('diode');
+  assert.deepEqual(d.params.symbolStyle.options, ['standard-diode', 'schottky', 'zener', 'tvs']);
+  assert.equal(d.params.symbolStyle.default, 'standard-diode');
+  assert.notEqual(Object.keys(d.params)[0], 'symbolStyle');
+  const {analogDomain} = await import('../assets/js/editor/domains/analog.js');
+  const spice = analogDomain.parameterSchema.diode.symbolStyle.values;
+  for (const s of d.params.symbolStyle.options) assert.ok(spice.includes(s), s + ' exists in the Spice diode');
+});
