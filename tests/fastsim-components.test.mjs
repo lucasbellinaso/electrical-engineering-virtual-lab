@@ -32,8 +32,9 @@ test('cobertura: todo tipo simulável do SPICE tem equivalente simplificado no s
   };
   // Without a Fast Sim block yet (shared-component work still pending): the generic behavioral expression source.
   // Latch / Flip-flop: discrete-state blocks updated at clock edges are the natural Fast Sim form; not implemented yet (proposal in docs/FAST-SIM.md).
+  // SPICE subcircuit: a black box of a library `.subckt`; the Fast Sim has no SPICE netlists (its own component models are the counterpart).
   // Power converter controller: an averaged controller; the Fast Sim draws the switched converter itself (switches, PWM), so a cycle-averaged block is not added yet.
-  const PENDING = ['behavioral_source', 'logic_latch', 'logic_flipflop', 'power_controller'];
+  const PENDING = ['behavioral_source', 'logic_latch', 'logic_flipflop', 'power_controller', 'spice_subckt'];
   const missing = simulatableTypes().map((d) => d.id).filter((id) => !PENDING.includes(id) && !fastsimDomain.types[id] && !fastsimDomain.types[equiv[id]]);
   assert.deepEqual(missing, []);
 });

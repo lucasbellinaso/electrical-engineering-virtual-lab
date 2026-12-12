@@ -430,7 +430,8 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     if (extraPanel) {   // panel of the host for the type (e.g. the equations and the energy graphs of the Fast Sim's transistors), redrawn as the fields change
       const get = (n) => { const f = fields.get(n); return f ? rawOf(f) : undefined; };
       const subscribe = (cb) => { for (const f of fields.values()) { f.input.addEventListener('input', cb); f.input.addEventListener('change', cb); } };
-      const panel = extraPanel(comp, {h, t, get, subscribe});
+      const set = (n, v) => { const f = fields.get(n); if (f) { f.input.value = String(v); f.input.dispatchEvent(new Event('change', {bubbles: true})); } };   // writes a field as if typed (the inspector applies it)
+      const panel = extraPanel(comp, {h, t, get, set, apply: () => applyAll(), subscribe});
       if (panel) form.append(panel);
     }
     if (comp.type === 'opamp_no_power' && showOpampBode) {

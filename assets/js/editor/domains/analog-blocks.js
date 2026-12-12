@@ -68,7 +68,8 @@ export const isBlockType = (id) => BY_ID.has(id);
 /** Sequential blocks (Latch, Flip-flop; analog-sequential.js): an `X` instance of a generated `.subckt`, described by the same `* @block` line. */
 export const SEQUENTIAL_BLOCK_TYPES = Object.freeze(['logic_latch', 'logic_flipflop']);
 /** Power converter controller (analog-power-controller.js): also an `X` instance of a generated `.subckt` with a `* @block` line. */
-export const SUBCKT_BLOCK_TYPES = Object.freeze([...SEQUENTIAL_BLOCK_TYPES, 'power_controller']);
+export const SUBCKT_BLOCK_TYPES = Object.freeze([...SEQUENTIAL_BLOCK_TYPES, 'power_controller', 'spice_subckt']);   // spice_subckt: analog-subckt-block.js
+const ENCODED_KEYS = Object.freeze(['expr', 'libraryFile', 'sparams']);   // values written URI-encoded in `* @block` (they hold spaces, `=` or `/`)
 const hasLayoutLine = (id) => BY_ID.has(id) || id === BEHAVIORAL_SOURCE_TYPE || SUBCKT_BLOCK_TYPES.includes(id);
 export const blockTypeOf = (id) => BY_ID.get(id) ?? null;
 
@@ -422,7 +423,7 @@ export function blockLayoutLine(c, schema) {
     const v = c.params[k];
     if (v === undefined || v === '') continue;
     if (spec.omitDefault && v === spec.default) continue;   // the default name is not written (netlists without it stay byte for byte)
-    if (k === 'expr') items.push(`${k}=${encodeURIComponent(v)}`);
+    if (ENCODED_KEYS.includes(k)) items.push(`${k}=${encodeURIComponent(v)}`);
     else if (k === 'xy' || k === 'num' || k === 'den') items.push(`${k}=${String(v).trim().split(/[\s,;]+/).join(',')}`);
     else items.push(`${k}=${typeof v === 'number' ? String(v) : v}`);
   }
@@ -440,7 +441,7 @@ export function parseBlockLayout(args, schemaOf) {
     if (!m || !(m[1] in schema) || m[1] in params) return {error: `@block ${id}: unexpected "${a}".`};
     const [, k, raw] = m, spec = schema[k];
     let v;
-    if (k === 'expr') { try { v = decodeURIComponent(raw); } catch { return {error: `@block ${id}: invalid encoding for "expr".`}; } }
+    if (ENCODED_KEYS.includes(k)) { try { v = decodeURIComponent(raw); } catch { return {error: `@block ${id}: invalid encoding for "${k}".`}; } }
     else if (k === 'xy' || k === 'num' || k === 'den') v = raw.split(',').join(' ');
     else if (spec.type === 'boolean') { if (!/^(true|false|1|0)$/.test(raw)) return {error: `@block ${id}: invalid value for "${k}" (true or false).`}; v = raw === 'true' || raw === '1'; }
     else if (spec.type === 'number' && !spec.optional) { v = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(raw) ? Number(raw) : spiceNumber(raw); if (v === undefined) return {error: `@block ${id}: invalid number for "${k}".`}; }

@@ -2608,6 +2608,26 @@ try {
     assert.equal(await ev("document.querySelector('.ce-fsearch')?.open === true"), false, 'dialog closed after the pick');
     await ev(`${H}.stack.undo();true`);
     assert.equal(await ev(`${H}.doc.state.components.some((c)=>c.type==='diode')`), false);
+    // a subcircuit picked in the dialog is placed as the "Subcircuito SPICE" black box (one undo entry), with a pin-side table in its inspector
+    await ev("document.querySelector('#palette-folder-search').click();true");
+    await wait(() => ev("document.querySelector('.ce-fsearch')?.open === true"), 'folder search dialog open again');
+    await ev("(()=>{const k=document.querySelector('#fsearch-kind');k.value='';k.dispatchEvent(new Event('change',{bubbles:true}));const q=document.querySelector('#fsearch-query');q.value='div';q.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
+    const depthB = await ev(`${H}.stack.undoDepth`);
+    await ev("document.querySelector('#fsearch-list .ce-fsearch-item[data-name=divider]').click();true");
+    await wait(() => ev(`${H}.doc.state.components.some((c)=>c.type==='spice_subckt')`), 'subcircuit block inserted');
+    assert.equal(await ev(`${H}.stack.undoDepth`), depthB + 1, 'one undo entry');
+    assert.equal(await ev(`${H}.doc.state.components.some((c)=>c.id==='R1_X1')`), false, 'not flattened');
+    const blk = () => ev(`(()=>{const c=${H}.doc.state.components.find((x)=>x.type==='spice_subckt');return JSON.stringify({id:c.id,pins:c.params.pins,sub:c.params.subckt,file:c.params.libraryFile})})()`).then(JSON.parse);
+    const b0 = await blk();
+    assert.deepEqual([b0.pins, b0.sub, b0.file], ['in:l,out:r,gnd:b', 'divider', 'parts.lib']);
+    await ev(`${H}.view.inspector.show(${JSON.stringify(b0.id)});true`);
+    await wait(() => ev("!!document.querySelector('[data-pin-side=out]')"), 'pin table in the inspector');
+    await ev("(()=>{const s=document.querySelector('[data-pin-side=out]');s.value='l';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+    await wait(async () => (await blk()).pins === 'in:l,out:l,gnd:b', 'pin side changed from the table');
+    assert.equal(await ev(`${H}.doc.state.components.find((x)=>x.type==='spice_subckt').params.pins`), 'in:l,out:l,gnd:b');
+    assert.match(await ev(`${H}.netlist.getFullText()`), /spice_subckt subckt=divider pins=in:l,out:l,gnd:b/);
+    await ev(`${H}.stack.undo();${H}.stack.undo();true`);
+    assert.equal(await ev(`${H}.doc.state.components.some((c)=>c.type==='spice_subckt')`), false);
     // the diode inspector has the same search, filtered to diodes: the pick sets the folder model level and the model
     await ev(`${H}.stack.addComponent({type:'diode',position:{x:300,y:300}});true`);
     const did = await ev(`${H}.doc.state.components.find((c)=>c.type==='diode').id`);

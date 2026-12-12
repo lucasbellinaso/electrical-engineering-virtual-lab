@@ -4,6 +4,7 @@
 import {splitTokens, expandNetlistText} from '../../assets/js/circuits/netlist-expand.js';
 import {parseNetlist} from '../../assets/js/circuits/nonlinear-netlist.js';
 import {parseNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.183';
+import {defaultPins, pinsText} from '../../assets/js/editor/domains/analog-subckt-block.js?v=1.1.183';
 
 /** Files that are circuits: a click opens them in the editor. */
 export const CIRCUIT_EXTENSIONS = Object.freeze(['cir', 'sp', 'spice', 'net', 'ckt', 'txt', 'asc']);
@@ -207,6 +208,27 @@ export function validateModelSelection(text, id, selection, files, kind = null) 
   }
 }
 export const validateDiodeModelSelection = (text, diodeId, selection, files) => validateModelSelection(text, diodeId, selection, files, 'D');
+
+/**
+ * Netlist text with `sub` placed as the "Subcircuito SPICE" block (black box with its pins at the sides; analog-subckt-block.js): the
+ * `.include` of its file, the X card (nodes `<instance>_<pin>`, unconnected until wired) and `* @block <X> spice_subckt subckt= pins=
+ * libraryFile=`. Pin names that the layout line cannot carry are written with `_`; the sides come from defaultPins (editable in the Inspector).
+ * Returns {text, instance}.
+ */
+export function insertSubcircuitBlockText(text, sub, file) {
+  const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
+  let end = -1;
+  for (let i = lines.length - 1; i >= 0; i--) if (/^\s*\.end\s*$/i.test(lines[i])) { end = i; break; }
+  if (end < 0) end = lines.length && lines[lines.length - 1] === '' ? lines.length - 1 : lines.length;
+  const instance = nextInstanceName(text), base = file.split('/').pop(), seen = new Set();
+  const names = sub.ports.map((p, i) => { let n = String(p).replace(/[^A-Za-z0-9_.$+\-#]/g, '_').slice(0, 24) || 'p' + (i + 1); while (seen.has(n.toLowerCase())) n += '_'; seen.add(n.toLowerCase()); return n; });
+  const add = [];
+  if (!hasInclude(text, base)) add.push(`.include "${base}"`);
+  add.push([instance, ...names.map((n) => `${instance}_${n.replace(/[^A-Za-z0-9_]/g, '_')}`), sub.name].join(' '));
+  add.push(`* @block ${instance} spice_subckt subckt=${sub.name} pins=${pinsText(defaultPins(names))} libraryFile=${encodeURIComponent(base)}`);
+  lines.splice(end, 0, ...add);
+  return {text: lines.join('\n'), instance};
+}
 
 /**
  * Netlist text with an instance of `sub` (from scanSubcircuits) added before `.end`, plus the `.include "<file>"` that defines it when

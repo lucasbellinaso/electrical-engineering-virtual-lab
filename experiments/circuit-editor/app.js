@@ -27,7 +27,8 @@ import {initSimulation} from './simulation.js?v=1.1.183';
 import {initNetlistPanel} from './netlist-panel.js?v=1.1.183';
 import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.183';
 import {initFolderPanel} from './folder-panel.js?v=1.1.183';
-import {insertSubcircuitText, insertModelText, validateModelSelection, folderCatalog} from './folder-core.js?v=1.1.183';
+import {subcktPinsPanel} from './subckt-pins-panel.js?v=1.1.183';
+import {insertSubcircuitText, insertSubcircuitBlockText, insertModelText, validateModelSelection, folderCatalog} from './folder-core.js?v=1.1.183';
 import {initFolderSearch} from '../../assets/js/ui/folder-search.js?v=1.1.183';
 
 const LANGS = ['pt-BR', 'en', 'es'];
@@ -277,7 +278,7 @@ function openNetlistTextHere(text, name) {
 let folderSearch = null;
 /** Places what the "Buscar na pasta" dialog picked: a subcircuit instance or one device with a folder model (D / Q / M card + .include), as ONE undoable change. */
 function insertFromCatalog(item) {
-  if (item.type === 'subckt') return insertSubcircuit(item, item.path);
+  if (item.type === 'subckt') return insertSubcircuit(item, item.path, true);   // the dialog places the black-box block; the folder column's list keeps the flat instance
   try {
     const {text, instance} = insertModelText(netlistPanel.getFullText(), item, item.path);
     const r = applyNetlistText(stack, text, {keepNodeNames: true, files: libraryFiles(), label: tr('folder.insertUndo')});
@@ -286,8 +287,8 @@ function insertFromCatalog(item) {
   } catch (e) { return {ok: false, message: e.message}; }
 }
 /** Places an instance of a subcircuit of the folder (`.include` + X card, pins named <instance>_<port>) as ONE undoable change. */
-function insertSubcircuit(sub, file) {
-  const {text, instance} = insertSubcircuitText(netlistPanel.getFullText(), sub, file);
+function insertSubcircuit(sub, file, asBlock = false) {
+  const {text, instance} = (asBlock ? insertSubcircuitBlockText : insertSubcircuitText)(netlistPanel.getFullText(), sub, file);
   const r = applyNetlistText(stack, text, {keepNodeNames: true, files: libraryFiles(), label: tr('folder.insertUndo')});
   if (!r.ok) { const first = r.diagnostics.find((d) => d.severity === 'error') ?? r.diagnostics[0]; return {ok: false, message: first ? first.message : ''}; }
   netlistPanel.refreshFromDoc(); view.fit(); return {ok: true, instance};
@@ -394,6 +395,7 @@ async function boot() {
     getFolderDiodeModels: (kind = 'D') => folder?.eligibleModels(kind) ?? [],
     folderModelOf: (type) => FOLDER_MODEL[type] ?? null,
     searchFolder: (opts) => folderSearch?.open(opts),
+    extraPanel: subcktPinsPanel,
     showOpampBode: ({gain,gbw,name}) => {
       const ac=opampBode(gain,gbw);
       const {spec}=acBodeSpec(ac,{signals:['gain'],labels:{freq:tr('opampBodeFreq'),mag:tr('opampBodeMag'),phase:tr('opampBodePhase'),title:tr('opampBodeTitle',{name})}});

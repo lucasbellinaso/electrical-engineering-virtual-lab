@@ -16,6 +16,7 @@ import {blockSymbol, effectiveBlockStyle} from '../block-symbols.js?v=1.1.183';
 import {blockGlyph, blockInputCount, blockTypeOf, blockValueText} from './analog-blocks.js?v=1.1.183';
 import {isSequentialType, sequentialBlockSymbol, sequentialValueText} from './analog-sequential.js?v=1.1.183';
 import {isPowerControllerType, powerControllerSymbol, powerControllerValueText} from './analog-power-controller.js?v=1.1.183';
+import {isSubcktBlockType, subcktBlockSymbol, subcktBlockValueText} from './analog-subckt-block.js?v=1.1.183';
 import {voltmeterSymbol, ammeterSymbol} from '../meter-symbols.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
 import {controlledSourceSymbol} from '../controlled-source-symbols.js?v=1.1.183';
@@ -60,7 +61,7 @@ export function valueText(component) {
     case 'isource': return p.mode === 'dc' ? q(p.dc,'A') : '';
     case 'n_channel_e_mosfet_transistor':
     case 'p_channel_e_mosfet_transistor': return `${f(p.w)}/${f(p.l)}`;
-    default: return isPowerControllerType(component.type) ? powerControllerValueText(component, f) : isSequentialType(component.type) ? sequentialValueText(component, f) : getDescriptor(component.type)?.netlist?.block ? blockValueText(component, f) : '';
+    default: return isSubcktBlockType(component.type) ? subcktBlockValueText(component) : isPowerControllerType(component.type) ? powerControllerValueText(component, f) : isSequentialType(component.type) ? sequentialValueText(component, f) : getDescriptor(component.type)?.netlist?.block ? blockValueText(component, f) : '';
   }
 }
 /** symbolRenderer(component) -> {node, bbox:{x,y,w,h} (local), valueText}. `node` is fresh and in local coordinates. */
@@ -224,7 +225,8 @@ export function meterReadings() { return METER_READINGS; }
  */
 function blockSymbolNode(g, component, d, doc) {
   let n = 1, elements, bbox;
-  if (isPowerControllerType(component.type)) ({elements, bbox} = powerControllerSymbol(component.params));   // controller chip
+  if (isSubcktBlockType(component.type)) ({elements, bbox} = subcktBlockSymbol(component.params));   // SPICE subcircuit black box
+  else if (isPowerControllerType(component.type)) ({elements, bbox} = powerControllerSymbol(component.params));   // controller chip
   else if (isSequentialType(component.type)) ({elements, bbox} = sequentialBlockSymbol(component.type, component.params));   // Latch / Flip-flop (IEEE rectangle)
   else {
     try { n = blockInputCount(component.type, component.params); } catch { n = 1; }
