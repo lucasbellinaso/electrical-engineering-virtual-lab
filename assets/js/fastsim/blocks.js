@@ -656,6 +656,31 @@ BLOCKS.delay = {
   update: (s, ins, c) => { if (c.k % s.step === 0) s.mem.set(ins[0]); },
 };
 
+/**
+ * gatedelay: turn-on / turn-off delay of a switch command (internal block of the `switch` with tdOn / tdOff > 0; docs/FAST-SIM.md). The command is
+ * `u >= 0.5`; a change of it reaches the output after tdOn (0 -> 1) or tdOff (1 -> 0) seconds, counted in steps; a change that is withdrawn before the
+ * delay ends is ignored. With both delays 0 it is a plain threshold. The first step has no delay.
+ */
+BLOCKS.gatedelay = {
+  feedthrough: () => true, sampleTime: () => 0,
+  widths: (p, inW) => (inW[0] === undefined ? null : [1]),
+  defaultWidth: 1,
+  init: (p) => ({ y: 0, t: 0, ny: 0, nt: 0, first: true, tOn: Number(p.tdOn) || 0, tOff: Number(p.tdOff) || 0 }),
+  output: (s, ins, outs, c) => {
+    const d = ins[0][0] >= 0.5 ? 1 : 0;
+    let y = s.y, t = 0;
+    if (s.first) y = d;
+    else if (d !== y) { t = s.t; if (t + 1e-12 * c.dt >= (d ? s.tOn : s.tOff)) { y = d; t = 0; } }
+    s.ny = y; s.nt = t;
+    outs[0][0] = y;
+  },
+  update: (s, ins, c) => {
+    const d = ins[0][0] >= 0.5 ? 1 : 0;
+    s.first = false;
+    s.y = s.ny; s.t = d !== s.ny ? s.nt + c.dt : 0;
+  },
+};
+
 /* ------------------------------ lógica ------------------------------ */
 const CMP = { '>': (a, b) => a > b, '<': (a, b) => a < b, '>=': (a, b) => a >= b, '<=': (a, b) => a <= b };
 BLOCKS.compare = {
