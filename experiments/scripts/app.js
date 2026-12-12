@@ -1003,7 +1003,7 @@ stopBtn.addEventListener('click', () => {
   finishRun({ key: 'stateStopped', params: {} });
 });
 // F5 executa; com a execução parada, continua (como no MATLAB). Os demais atalhos da depuração: ver debugKey.
-document.addEventListener('keydown', (e) => { if (!e.defaultPrevented && debugKey(e)) e.preventDefault(); });
+document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'r') { e.preventDefault(); return; } if (!e.defaultPrevented && debugKey(e)) e.preventDefault(); });   // Ctrl+R never reloads the page
 
 // ---- Depuração: Run Section/Selection, passos, pilha e breakpoints ----------------------
 // Atalhos (MATLAB, com a exceção de Ctrl+Enter, que sempre foi Run): F5 Run (parado: Continue), Shift+F5 Stop, F10 Step

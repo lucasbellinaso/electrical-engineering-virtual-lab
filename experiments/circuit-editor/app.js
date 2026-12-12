@@ -147,6 +147,7 @@ function syncNudge() {
   // The nudge pad moves the selected components, or the waiting ghost while a (phone) insertion is being positioned.
   $('#nudge').hidden = !((view?.getTool() === 'select' && selectedKeys.some((k) => k[0] === 'c')) || view?.isConfirming());
   $('#placebar').hidden = !view?.isConfirming();
+  $('#place-rot45').hidden = !view?.canEdit('rotate-45');   // 45° only for R, L, C and the diode
   // phone: one selected component (or net label) offers its properties right below, without a long press and the menu
   const comps = selectedKeys.filter((k) => k[0] === 'c');
   $('#propbar').hidden = !(view?.getTool() === 'select' && comps.length === 1 && selectedKeys.length === 1);
@@ -457,13 +458,18 @@ async function boot() {
   $('#tool-wire').addEventListener('click', () => view.setTool('wire'));
   $('#tool-erase').addEventListener('click', () => view.setTool('erase'));
   $('#place-rotate').addEventListener('click', () => view.rotate());
+  $('#place-rot45').addEventListener('click', () => view.rotate45());
   $('#place-mirror').addEventListener('click', () => view.mirror());
   $('#place-ok').addEventListener('click', () => view.confirmInsert());
   $('#place-cancel').addEventListener('click', () => view.cancelInsert());
   $('#act-example').addEventListener('click', openDividerExample);
   $('#example-select').addEventListener('change', (e) => { const id = e.target.value; e.target.value = ''; if (id) openExample(id); });
   // Ctrl+S saves the netlist, Ctrl+O opens a file, Ctrl+Shift+E exports the SVG (the browser's own save/open dialogs are not wanted here)
+  // F5 always simulates (as in EEVL Scripts) and Ctrl+R never reloads: nobody loses the drawing by pressing the usual "run" key.
+  // The page reloads only with the browser's own button or Shift+F5.
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'F5' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) { e.preventDefault(); const b = $('#run-op'); if (b && !b.disabled) b.click(); return; }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'r') { e.preventDefault(); return; }
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
     if (k === 's') { e.preventDefault(); saveNetlistFile(e.shiftKey); }

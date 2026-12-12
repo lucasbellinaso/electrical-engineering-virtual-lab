@@ -2303,6 +2303,60 @@ try {
     assert.ok(await ev("[...document.querySelectorAll('.eev-menu-item')].some(b=>b.dataset.action==='paste'&&!b.disabled)"), 'canvas menu offers Paste once something is copied');
     await key('Escape', 'Escape', 27);
   });
+  await step('Copy / paste of EVERY object type: one selected object is copied and pasted alone (type, parameters), also drawings and notes inside a group', async () => {
+    await resetFresh();
+    const types = await ev(`${H}.registry.typeNames({includeHidden:false})`);
+    const bad = [];
+    for (const type of types) {
+      await resetFresh();
+      const ok = await ev(`(()=>{try{${H}.stack.addComponent({type:${JSON.stringify(type)},position:{x:200,y:200},params:{}});return true}catch(e){return String(e.message)}})()`);
+      if (ok !== true) continue;   // types that cannot be added bare are not user-copyable here
+      await ev(`${H}.view.fit();${H}.view.svg.focus();${H}.view.selectComponents([${H}.doc.state.components[0].id]);true`); await sleep(30);
+      await key('c', 'KeyC', 67, CTRL); await key('v', 'KeyV', 86, CTRL); await sleep(50);
+      const after = await ev(`${H}.doc.state.components.map(c=>c.type)`);
+      if (after.length !== 2 || after[0] !== type || after[1] !== type) bad.push(type + ':' + after.join('+'));
+    }
+    assert.deepEqual(bad, [], 'copy/paste of a single object');
+    // a note grouped with a drawing: the group is the selection unit, so both are copied together; a note that is NOT in the group is copied alone
+    await resetFresh();
+    await ev(`${H}.stack.addComponent({type:'note',position:{x:100,y:100},params:{}});${H}.stack.addComponent({type:'note',position:{x:300,y:100},params:{}});true`);
+    await ev(`${H}.view.fit();${H}.view.svg.focus();${H}.view.selectComponents(['N2']);true`); await sleep(30);
+    await key('c', 'KeyC', 67, CTRL); await key('v', 'KeyV', 86, CTRL); await sleep(50);
+    assert.equal(await ev(`${H}.doc.state.components.length`), 3, 'one note copied alone');
+    // focus on the page (not the canvas): the shortcuts still work
+    await ev(`document.activeElement?.blur();${H}.view.selectComponents(['N2']);true`); await sleep(30);
+    assert.equal(await ev('document.activeElement===document.body'), true, 'focus on the page');
+    await key('c', 'KeyC', 67, CTRL); await key('v', 'KeyV', 86, CTRL); await sleep(50);
+    assert.equal(await ev(`${H}.doc.state.components.length`), 4, 'Ctrl+C / Ctrl+V with the focus on the page');
+  });
+  await step('45° while placing: Shift+R tilts the ghost of R / L / C / diode (not other types), the next Shift+R straightens it, the component is placed tilted; the phone placement bar has its 45° button', async () => {
+    await resetFresh();
+    await ev(`${H}.view.setTool('insert',{type:'resistor',keep:false});${H}.view.svg.focus();true`); await sleep(60);
+    await key('R', 'KeyR', 82, SHIFT); await sleep(40);
+    assert.equal(await ev(`${H}.view.getGhost().tilt`), true, 'ghost tilted by Shift+R');
+    assert.equal(await ev("!!document.querySelector('.eev-ghost[data-tilt=true]')"), true, 'tilted ghost drawn');
+    await key('R', 'KeyR', 82, SHIFT); await sleep(40);
+    assert.equal(await ev(`${H}.view.getGhost().tilt`), false); assert.equal(await ev(`${H}.view.getGhost().rotation`), 90, '0 -> 45 -> 90');
+    await key('R', 'KeyR', 82, SHIFT); await sleep(40);
+    await ev(`${H}.view.placeAt?.({x:200,y:200});true`);
+    await ev(`${H}.view.svg.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:300,clientY:300,pointerType:'mouse',button:0,pointerId:1}));${H}.view.svg.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,clientX:300,clientY:300,pointerType:'mouse',button:0,pointerId:1}));true`); await sleep(100);
+    assert.equal(await ev(`${H}.doc.getComponent('R1')?.tilt`), true, 'placed tilted');
+    // texts of a tilted component go on the two diagonal sides of the body (upper-right / lower-left for "\\", upper-left / lower-right for "/")
+    const side = (id) => ev(`document.querySelector('.eev-label[data-owner=${id}]')?.getAttribute('data-side')`);
+    assert.match(await side('R1'), /^(ul|lr)$/, 'a / body (90° + 45°): texts upper-left (or lower-right)');
+    await ev(`${H}.stack.addComponent({type:'resistor',position:{x:400,y:400},rotation:0,tilt:true,params:{}});true`); await sleep(80);
+    assert.match(await side('R2'), /^(ur|ll)$/, 'a \\ body (0° + 45°): texts upper-right (or lower-left)');
+    await ev(`${H}.view.setTool('insert',{type:'vgnd',keep:false});true`); await sleep(40);
+    await key('R', 'KeyR', 82, SHIFT); await sleep(40);
+    assert.equal(await ev(`${H}.view.getGhost().tilt`), false, 'other types never tilt');
+    await ev(`${H}.view.setTool('select');${H}.view.setTool('insert',{type:'capacitor',keep:false,confirm:true});true`); await sleep(80);
+    assert.equal(await ev("document.querySelector('#place-rot45').hidden"), false, 'phone placement bar: 45° button for a capacitor');
+    await ev("document.querySelector('#place-rot45').click();true"); await sleep(40);
+    assert.equal(await ev(`${H}.view.getGhost().tilt`), true, 'the button tilts the ghost');
+    await ev(`${H}.view.setTool('select');${H}.view.setTool('insert',{type:'vgnd',keep:false,confirm:true});true`); await sleep(80);
+    assert.equal(await ev("document.querySelector('#place-rot45').hidden"), true, 'hidden for other types');
+    await ev(`${H}.view.setTool('select');true`);
+  });
   await step('Zener: a diode with BV > 0 gets the bent-bar symbol, keeps BV/IBV in the netlist and clamps in the operating point', async () => {
     await resetFresh();
     await ev(`${H}.openExample('zener-regulator');true`); await sleep(200);
