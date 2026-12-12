@@ -2528,6 +2528,38 @@ try {
     assert.match(await ev("document.querySelector('#folder-status').textContent"), /X1 \(divider\)/);
     await ev(`${H}.stack.undo();true`);
     assert.equal(await ev(`${H}.doc.state.components.some((c)=>c.id==='R1_X1')`), false);
+    // "Buscar na pasta": the dialog lists the models and subcircuits of the whole folder, filters them, and a pick inserts it as ONE undo entry
+    await ev("document.querySelector('#ltab-parts').click();true");
+    await ev("document.querySelector('#palette-folder-search').click();true");
+    await wait(() => ev("document.querySelector('.ce-fsearch')?.open === true"), 'folder search dialog open');
+    const items = () => ev("JSON.stringify([...document.querySelectorAll('#fsearch-list .ce-fsearch-item')].map((b)=>b.dataset.kind+':'+b.dataset.name).sort())");
+    assert.deepEqual(JSON.parse(await items()), ['D:dfast', 'SUBCKT:buffer', 'SUBCKT:divider', 'SUBCKT:more']);
+    await ev("(()=>{const q=document.querySelector('#fsearch-query');q.value='div';q.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
+    assert.deepEqual(JSON.parse(await items()), ['SUBCKT:divider']);
+    await ev("(()=>{const q=document.querySelector('#fsearch-query');q.value='';q.dispatchEvent(new Event('input',{bubbles:true}));const k=document.querySelector('#fsearch-kind');k.value='D';k.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+    assert.deepEqual(JSON.parse(await items()), ['D:dfast']);
+    const depth1 = await ev(`${H}.stack.undoDepth`);
+    await ev("document.querySelector('#fsearch-list .ce-fsearch-item[data-name=dfast]').click();true");
+    await wait(() => ev(`${H}.doc.state.components.some((c)=>c.type==='diode')`), 'diode with the folder model inserted');
+    assert.equal(await ev(`${H}.stack.undoDepth`), depth1 + 1, 'one undo entry');
+    assert.equal(await ev("document.querySelector('.ce-fsearch')?.open === true"), false, 'dialog closed after the pick');
+    await ev(`${H}.stack.undo();true`);
+    assert.equal(await ev(`${H}.doc.state.components.some((c)=>c.type==='diode')`), false);
+    // the diode inspector has the same search, filtered to diodes: the pick sets the folder model level and the model
+    await ev(`${H}.stack.addComponent({type:'diode',position:{x:300,y:300}});true`);
+    const did = await ev(`${H}.doc.state.components.find((c)=>c.type==='diode').id`);
+    await ev(`${H}.view.editParams(${JSON.stringify(did)});true`);
+    const findBtn = "[...document.querySelectorAll('.eev-inspector button')].find((b)=>/(Buscar na pasta|Search the folder|Buscar en la carpeta)/.test(b.textContent))";
+    assert.equal(await ev(`!!(${findBtn})`), true, 'diode: Search the folder button');
+    await ev(`(${findBtn}).click();true`);
+    await wait(() => ev("document.querySelector('.ce-fsearch')?.open === true"), 'dialog from the diode');
+    assert.equal(await ev("document.querySelector('#fsearch-kind').disabled"), true, 'kind fixed to diodes');
+    assert.deepEqual(JSON.parse(await items()), ['D:dfast']);
+    await ev("document.querySelector('#fsearch-list .ce-fsearch-item[data-name=dfast]').click();true");
+    assert.equal(await ev("document.querySelector('.eev-inspector [data-param=modelLevel]').value"), 'folder-diode');
+    assert.equal(await ev("document.querySelector('.eev-inspector [data-field=folder-diode-selection]').selectedOptions[0].textContent.startsWith('dfast')"), true);
+    await ev(`${H}.view.setSelection([]);true`);
+    await ev(`${H}.stack.removeComponent(${JSON.stringify(did)});true`);
     // a circuit file that .includes the library opens through the folder's files
     await ev("document.querySelector('#folder-tree .ce-ffile[data-path=\"bench.cir\"]').click();true");
     await wait(async () => (await ev(`${H}.doc.state.components.some((c)=>c.id==='R1_X1')`)), 'bench opened');

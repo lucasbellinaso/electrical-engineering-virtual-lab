@@ -747,3 +747,9 @@ O ganho do FastSim aceita `symbolStyle` = `triangle` (padrão) | `square` e a so
 - MOSFET (`modelLevel: mos-level3`) e IGBT (`modelLevel: detailed`) viram **uma instância `X`** dos subcircuitos `EEVL_NMOS3`/`EEVL_PMOS3`/`EEVL_IGBT3` (`assets/js/circuits/generic-ic-models.js`), marcada por `* @kind <id> <tipo>` para o ida e volta texto ↔ grafo.
 - Entram as capacitâncias (Cgs/Cgd/Cds; Cge/Cgc/Cce) e o diodo de corpo com tempo de trânsito `Tt` (recuperação reversa). Capacitâncias nunca são 0 neste nível (são elementos do subcircuito); por isso os parâmetros são `cgs3/cgd3/cds3`, separados de `cgs/cgd` do nível 1.
 - Sem indutâncias de terminais e sem Rg (decisão do usuário). Testes: `tests/editor-spice-level3.test.mjs`.
+
+## "Buscar na pasta" (Spice, fatia 1)
+
+- Botão **Buscar na pasta…** no topo da paleta e no inspetor do diodo abre um diálogo (`experiments/circuit-editor/folder-search.js`) com o catálogo da pasta aberta (`folderCatalog` em `folder-core.js`): `.model` globais (D, NPN, PNP, NMOS, PMOS) e subcircuitos de nível superior, com busca por nome/arquivo/pino e filtro por tipo.
+- Da paleta: subcircuito vira instância (`.include` + `X`, como na aba Pasta); modelo vira um dispositivo `D`/`Q`/`M` com `.include`, tudo em UMA entrada de desfazer. Do inspetor do diodo (tipo fixo em diodo): o item escolhido vira o modelo da pasta (`folder-diode`).
+- `suggestPinRoles(ports)` sugere papéis dos pinos por nome (`IN+`, `OUT`, `VCC`…) para a tabela editável da próxima fatia. **Ainda não feito**: nível "da pasta" para BJT/MOSFET (mantendo a referência ao arquivo), tabela de pinos editável e o lado FastSim (modelos JSON).

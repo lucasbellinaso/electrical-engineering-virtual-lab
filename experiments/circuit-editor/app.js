@@ -27,7 +27,8 @@ import {initSimulation} from './simulation.js?v=1.1.183';
 import {initNetlistPanel} from './netlist-panel.js?v=1.1.183';
 import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.183';
 import {initFolderPanel} from './folder-panel.js?v=1.1.183';
-import {insertSubcircuitText, validateDiodeModelSelection} from './folder-core.js?v=1.1.183';
+import {insertSubcircuitText, insertModelText, validateDiodeModelSelection} from './folder-core.js?v=1.1.183';
+import {initFolderSearch} from './folder-search.js?v=1.1.183';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const $ = (sel) => document.querySelector(sel);
@@ -273,6 +274,17 @@ function openNetlistTextHere(text, name) {
   }
   view.fit(); saying(tr('fileOpened', {name}) + (conversionWarnings.length ? ` ${tr('ascImportWarnings', {warnings: conversionWarnings.join(' ')})}` : '')); return {ok: true, warnings: conversionWarnings};
 }
+let folderSearch = null;
+/** Places what the "Buscar na pasta" dialog picked: a subcircuit instance or one device with a folder model (D / Q / M card + .include), as ONE undoable change. */
+function insertFromCatalog(item) {
+  if (item.type === 'subckt') return insertSubcircuit(item, item.path);
+  try {
+    const {text, instance} = insertModelText(netlistPanel.getFullText(), item, item.path);
+    const r = applyNetlistText(stack, text, {keepNodeNames: true, files: libraryFiles(), label: tr('folder.insertUndo')});
+    if (!r.ok) { const first = r.diagnostics.find((d) => d.severity === 'error') ?? r.diagnostics[0]; return {ok: false, message: first ? first.message : ''}; }
+    netlistPanel.refreshFromDoc(); view.fit(); return {ok: true, instance};
+  } catch (e) { return {ok: false, message: e.message}; }
+}
 /** Places an instance of a subcircuit of the folder (`.include` + X card, pins named <instance>_<port>) as ONE undoable change. */
 function insertSubcircuit(sub, file) {
   const {text, instance} = insertSubcircuitText(netlistPanel.getFullText(), sub, file);
@@ -380,6 +392,7 @@ async function boot() {
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: analogViewAdapter.symbolRenderer, i18n,
     numbers: analogViewAdapter.numbers, paramActive: analogViewAdapter.paramActive, grid: 10,
     getFolderDiodeModels: () => folder?.eligibleModels('D') ?? [],
+    searchFolder: (opts) => folderSearch?.open(opts),
     showOpampBode: ({gain,gbw,name}) => {
       const ac=opampBode(gain,gbw);
       const {spec}=acBodeSpec(ac,{signals:['gain'],labels:{freq:tr('opampBodeFreq'),mag:tr('opampBodeMag'),phase:tr('opampBodePhase'),title:tr('opampBodeTitle',{name})}});
@@ -437,6 +450,8 @@ async function boot() {
   addEventListener('resize', () => { if (win.open) placeWin(); });
   buildPalette(); updateNetlist();
   netlistPanel = await initNetlistPanel({doc, stack, tr, store, getFiles: libraryFiles});
+  folderSearch = initFolderSearch({tr, getFiles: () => folder?.getFiles() ?? null, onInsert: insertFromCatalog});
+  $('#palette-folder-search').addEventListener('click', () => folderSearch.open());
   folder = initFolderPanel({tr, store, getLang: () => lang, onFilesChange: () => view.inspector.refresh(true), onOpenCircuit: (text, name) => openNetlistText(text, name), onInsert: insertSubcircuit, getSaveText: () => { try { return doc.state.components.length ? {text: buildNetlist(doc, {layout: true}).text, stem: fileStem()} : null; } catch (e) { if (e instanceof NetlistError) return null; throw e; } }});
   // Figures: the EEVL Scripts' own panel (tabs, grid, datatips, PNG/SVG, expand, separate window, context menu).
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-circuit-editor-figures'});
@@ -451,7 +466,7 @@ async function boot() {
   stack.subscribe(() => { projectTabs.markDirty(); trackVgndStyle(); updateNetlist(); clearOperatingPoint(); results.clear(); results.refresh(); });
 
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); buildPalette(); view.refresh(); updateNetlist(); netlistPanel.refreshLabels(); folder.refreshLabels(); results.redraw();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); folderSearch?.refreshLabels(); buildPalette(); view.refresh(); updateNetlist(); netlistPanel.refreshLabels(); folder.refreshLabels(); results.redraw();
   });
   $('#show-visual').addEventListener('change', (e) => { showVisual = e.target.checked; buildPalette(); });
   $('#tool-select').addEventListener('click', () => view.setTool('select'));

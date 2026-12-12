@@ -402,3 +402,15 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .eev-step{flex:none;min-width:32px;min-height:32px;border:1px solid var(--line);border-radius:5px;background:var(--paper);color:var(--ink);font-size:16px;line-height:1;cursor:pointer}
 .eev-step:hover{background:var(--blue-soft)}.eev-step:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
 /* Action menu of the selected component(s) (rotate, mirror, done, delete), placed by the editor view next to the selection (editor-view.js). */
+
+/* "Buscar na pasta" dialog */
+#palette-folder-search{width:100%;margin:0 0 8px}
+.ce-fsearch{width:min(560px,94vw);max-height:80vh;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel,#fff);color:inherit}
+.ce-fsearch::backdrop{background:rgba(0,0,0,.4)}
+.ce-fsearch-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.ce-fsearch-head h2{margin:0;font-size:1.05rem}
+.ce-fsearch-row{display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:6px}
+.ce-fsearch-row input,.ce-fsearch-row select{width:100%;box-sizing:border-box;min-height:38px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;font-size:16px}
+.ce-fsearch-list{list-style:none;margin:0;padding:0;overflow:auto;max-height:52vh}
+.ce-fsearch-item{display:grid;grid-template-columns:1fr auto;gap:2px 8px;width:100%;text-align:left;padding:8px;min-height:44px;border:0;border-bottom:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
+.ce-fsearch-item:hover,.ce-fsearch-item:focus-visible{background:rgba(0,120,255,.1);outline:none}
+.ce-fsearch-name{font-weight:600}.ce-fsearch-kind{font-size:.8rem;opacity:.8}.ce-fsearch-meta{grid-column:1/-1;font-size:.78rem;opacity:.75;overflow-wrap:anywhere}

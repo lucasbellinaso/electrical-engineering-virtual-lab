@@ -211,3 +211,64 @@ export function insertSubcircuitText(text, sub, file) {
   lines.splice(end, 0, ...add);
   return {text: lines.join('\n'), instance};
 }
+
+/* ---------------- "Buscar na pasta": catalog of everything the folder offers (models and subcircuits) ---------------- */
+/** Model kinds of the catalog and the card each one inserts: D (diode), NPN/PNP (BJT), NMOS/PMOS (MOSFET). */
+export const CATALOG_KINDS = Object.freeze(['D', 'NPN', 'PNP', 'NMOS', 'PMOS']);
+const MODEL_PINS = Object.freeze({D: ['a', 'k'], NPN: ['c', 'b', 'e'], PNP: ['c', 'b', 'e'], NMOS: ['d', 'g', 's'], PMOS: ['d', 'g', 's']});
+const MODEL_LETTER = Object.freeze({D: 'D', NPN: 'Q', PNP: 'Q', NMOS: 'M', PMOS: 'M'});
+/**
+ * Everything usable from the folder files ({path: text}): the globally visible `.model` cards of the kinds above and the top-level
+ * subcircuits. Items: {type: 'model'|'subckt', kind ('D' | 'NPN' | ... | 'SUBCKT'), name, path, ports, params}. Sorted by path, then name.
+ * Names are not required to be unique here (the user sees the file); `ambiguous` marks a name defined in more than one file.
+ */
+export function folderCatalog(files) {
+  const items = [];
+  for (const [path, text] of Object.entries(files ?? {})) {
+    for (const m of scanModelDefinitions(text)) if (!m.nested && CATALOG_KINDS.includes(m.kind)) items.push({type: 'model', kind: m.kind, name: m.name, path, ports: MODEL_PINS[m.kind], params: []});
+    for (const sub of scanSubcircuits(text)) if (!sub.nested) items.push({type: 'subckt', kind: 'SUBCKT', name: sub.name, path, ports: sub.ports, params: sub.params});
+  }
+  const count = new Map();
+  for (const it of items) { const k = `${it.type}:${it.name.toLowerCase()}`; count.set(k, (count.get(k) ?? 0) + 1); }
+  for (const it of items) it.ambiguous = count.get(`${it.type}:${it.name.toLowerCase()}`) > 1;
+  return items.sort((a, b) => a.path.localeCompare(b.path) || a.name.localeCompare(b.name));
+}
+/** Catalog items whose name, file or pins contain every word of `query` (case-insensitive), optionally of one kind (D, NPN, ..., SUBCKT). */
+export function filterCatalog(items, query = '', kind = '') {
+  const words = String(query).toLowerCase().split(/\s+/).filter(Boolean);
+  return (items ?? []).filter((it) => (!kind || it.kind === kind)
+    && words.every((w) => `${it.name} ${it.path} ${it.ports.join(' ')} ${it.kind}`.toLowerCase().includes(w)));
+}
+/** Pin names of a subcircuit mapped to the roles a simple 2/3-terminal part has, by name (IN+ / OUT / VCC ...): a suggestion the user can edit. */
+export function suggestPinRoles(ports) {
+  const role = (p) => {
+    const n = String(p).toLowerCase().replace(/[^a-z0-9+\-]/g, '');
+    if (/^(in\+|inp|ip|noninv|vp|plus|\+)$/.test(n)) return 'in+';
+    if (/^(in-|inn|im|inv|vm|minus|-)$/.test(n)) return 'in-';
+    if (/^(out|output|o|vout|y)$/.test(n)) return 'out';
+    if (/^(vcc|vdd|vs\+|v\+|vpos|vp\+|supply)$/.test(n)) return 'vcc';
+    if (/^(vee|vss|vs-|v-|vneg|gnd|ground|0)$/.test(n)) return 'vee';
+    return '';
+  };
+  return ports.map((p) => ({pin: p, role: role(p)}));
+}
+/**
+ * Netlist text with one device of the catalog model added before `.end` (D / Q / M card, pins named <instance>_<pin>, unconnected until
+ * wired) plus the `.include` of its file. Returns {text, instance}.
+ */
+export function insertModelText(text, model, file) {
+  const letter = MODEL_LETTER[model.kind], pins = MODEL_PINS[model.kind];
+  if (!letter) throw new RangeError('This model kind cannot be inserted');
+  const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
+  let end = -1;
+  for (let i = lines.length - 1; i >= 0; i--) if (/^\s*\.end\s*$/i.test(lines[i])) { end = i; break; }
+  if (end < 0) end = lines.length && lines[lines.length - 1] === '' ? lines.length - 1 : lines.length;
+  let n = 1; while (nameTaken(text, letter + n)) n++;
+  const instance = letter + n, base = file.split('/').pop(), nodes = pins.map((p) => `${instance}_${p}`);
+  if (model.kind === 'NMOS' || model.kind === 'PMOS') nodes.push(`${instance}_s`);   // bulk on the source
+  const add = [];
+  if (!hasInclude(text, base)) add.push(`.include "${base}"`);
+  add.push([instance, ...nodes, model.name].join(' '));
+  lines.splice(end, 0, ...add);
+  return {text: lines.join('\n'), instance};
+}
