@@ -241,7 +241,7 @@ def('diode', {prefix: 'D', cat: 'power', W: 60, H: 40, layout: diodeThermalLayou
     symbolStyle: {type: 'enum', options: DIODE_STYLES, default: DIODE_STYLES[0], since: true}}});
 def('igbt', {prefix: 'Q', cat: 'power', W: 60, H: 60, layout: thermalLayout([port('e', 'c', 30, 0), port('e', 'e', 30, 60), port('in', 'g', 0, 30)]),
   ports: [port('e', 'c', 30, 0), port('e', 'e', 30, 60), port('in', 'g', 0, 30), port('th', 'j', 60, 30)],
-  params: {level: levelParam(), ...thermalParams(), ...atBasic({Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vce0: num('1', 'V'), rce: num('8e-3', 'Ω'), Vf: num('1', 'V'), rf: num('5e-3', 'Ω'),
+  params: {level: levelParam(), ...thermalParams(), bodyDiode: {type: 'enum', options: ['yes', 'no'], default: 'yes', since: true}, ...atBasic({Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vce0: num('1', 'V'), rce: num('8e-3', 'Ω'), Vf: num('1', 'V'), rf: num('5e-3', 'Ω'),
     Eon: num('2.5e-3', 'J'), Eoff: num('1.5e-3', 'J'), Err: num('1e-3', 'J'), Vref: num('600', 'V'), Iref: num('50', 'A'), Rth_jc: {...num('0.3', 'K/W'), when: ONLY_THERMAL},
     Cth_j: {...num('0', 'J/K'), when: ONLY_THERMAL}, Tj0: {...num('25', '°C'), when: ONLY_THERMAL}}),
     ...atTwoTemperatures([['Vce0', '0.9', 'V'], ['rce', '12e-3', 'Ω'], ['Vf', '0.9', 'V'], ['rf', '8e-3', 'Ω'], ['Eon', '3.5e-3', 'J'], ['Eoff', '2.2e-3', 'J'], ['Err', '1.6e-3', 'J']]), ...THERMAL_FB}});

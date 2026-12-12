@@ -266,3 +266,22 @@ test('amp-op (níveis 1 e 2): amplificador inversor de ganho −10; o nível 2 t
   const loaded = await run(circ({ level: 'basic', gain: 1e5, gbw: 1e6, rout: 50 }, 100));   // Rout inside the loop: the feedback still sets the gain
   assert.ok(Math.abs(last(loaded.signals.P) + 2) < 1e-2, `loaded=${last(loaded.signals.P)}`);
 });
+
+/* ---------------- IGBT sem diodo de corpo ---------------- */
+const reverseIgbt = (params) => model([
+  C('V1', 'vdc', { p: '0', n: 'n1' }, { V: 5 }), C('K', 'constant', { y: 'g' }, { value: 1 }),   // collector 5 V below the emitter side
+  C('Q1', 'igbt', { c: 'n1', e: 'n2', g: 'g' }, { Ron: 1e-3, Vf: 1, Vce0: 0, rce: 1e-3, rf: 1e-3, ...params }),
+  C('AM', 'ammeter', { p: 'n2', n: 'n3', i: 'cur' }), C('R1', 'resistor', { p: 'n3', n: '0' }, { R: 1 })], { tStop: 1e-3, dt: 1e-6, decimation: 10 });
+test('igbt: com diodo de corpo a corrente reversa passa; bodyDiode = no bloqueia o sentido emissor -> coletor', async () => {
+  const withDiode = await run(reverseIgbt({})), without = await run(reverseIgbt({ bodyDiode: 'no' }));
+  assert.ok(Math.abs(last(withDiode.signals.AM)) > 1, `com diodo: ${last(withDiode.signals.AM)}`);
+  assert.ok(Math.abs(last(without.signals.AM)) < 1e-3, `sem diodo: ${last(without.signals.AM)}`);
+});
+test('igbt sem diodo de corpo conduz normalmente do coletor ao emissor', async () => {
+  const fwd = model([
+    C('V1', 'vdc', { p: 'n1', n: '0' }, { V: 5 }), C('K', 'constant', { y: 'g' }, { value: 1 }),
+    C('Q1', 'igbt', { c: 'n1', e: 'n2', g: 'g' }, { Ron: 1e-3, Vf: 1, Vce0: 0, rce: 1e-3, rf: 1e-3, bodyDiode: 'no' }),
+    C('AM', 'ammeter', { p: 'n2', n: 'n3', i: 'cur' }), C('R1', 'resistor', { p: 'n3', n: '0' }, { R: 1 })], { tStop: 1e-3, dt: 1e-6, decimation: 10 });
+  const r = await run(fwd);
+  assert.ok(Math.abs(last(r.signals.AM) - 5) < 0.05, `${last(r.signals.AM)}`);
+});
