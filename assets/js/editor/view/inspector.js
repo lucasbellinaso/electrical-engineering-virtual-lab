@@ -88,7 +88,7 @@ function iconRow(choices, groupLabel, current, pick, rows = iconRowsOf(choices.m
   return {row, update};
 }
 
-export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, getFolderDiodeModels, validateFolderDiode, showOpampBode, extraPanel, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}, onSelect = null}) {
+export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, getFolderDiodeModels, validateFolderDiode, searchFolder, showOpampBode, extraPanel, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}, onSelect = null}) {
   const t = (k, p) => i18n.t(k, p);
   const root = h('section', {class: 'eev-inspector', 'aria-label': t('inspector.title'), hidden: true});
   container.append(root);
@@ -453,6 +453,18 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       folderSelect.append(h('option', {value: '', text: t('inspector.folderDiodeChoose')}));
       folderModels.forEach((model, index) => folderSelect.append(h('option', {value: String(index + 1), text: `${model.name} — ${model.path}`, selected: model.name.toLowerCase() === String(comp.params.libraryModel).toLowerCase() && model.path.split('/').pop().toLowerCase() === String(comp.params.libraryFile).toLowerCase()})));
       folderRow = h('div', {class:'eev-field'}, h('label', {for:id, text:t('inspector.folderDiode')}), folderSelect, h('p', {class:'eev-field-hint', text:t('inspector.folderDiodeHint')}));
+      if (typeof searchFolder === 'function') {   // "Buscar na pasta…": the folder dialog filtered to diodes; the pick becomes this diode's folder model
+        const find = h('button', {type: 'button', class: 'eev-btn', text: t('inspector.folderSearch')});
+        find.addEventListener('click', () => searchFolder({kind: 'D', pick: (item) => {
+          const at = folderModels.findIndex((m) => m.name.toLowerCase() === item.name.toLowerCase() && m.path === item.path);
+          if (at < 0) return {ok: false, message: t('inspector.folderDiodeRequired')};
+          folderSelect.value = String(at + 1);
+          const level = fields.get('modelLevel')?.input; if (level) { level.value = 'folder-diode'; level.dispatchEvent(new Event('change', {bubbles: true})); }
+          folderSelect.dispatchEvent(new Event('change', {bubbles: true}));
+          return {ok: true};
+        }}));
+        folderRow.insertBefore(find, folderRow.querySelector('p'));
+      }
       form.append(folderRow);
     }
     if (['npn_bipolar_transistor', 'pnp_bipolar_transistor', 'n_channel_e_mosfet_transistor', 'p_channel_e_mosfet_transistor'].includes(comp.type)) {

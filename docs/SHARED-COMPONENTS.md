@@ -756,3 +756,9 @@ O ganho do FastSim aceita `symbolStyle` = `triangle` (padrão) | `square` e a so
 ### Barra de seleção: copiar e lixeira
 
 A barra `#selbar` (`toolbar.js`) ganhou, depois de "inverter na vertical", **Duplicar** (ícone de copiar; `view.duplicate()`, igual a Ctrl+D) e **Excluir** (ícone `trash`, vermelho). Aparece no celular e no computador (canto inferior esquerdo da tela); no celular com o teclado de setas visível a barra sobe acima dele. Chaves i18n `duplicate`/`duplicateTip` nos dois `locales.json`.
+
+## "Buscar na pasta" (Spice, fatia 1)
+
+- Botão **Buscar na pasta…** no topo da paleta e no inspetor do diodo abre um diálogo (`experiments/circuit-editor/folder-search.js`) com o catálogo da pasta aberta (`folderCatalog` em `folder-core.js`): `.model` globais (D, NPN, PNP, NMOS, PMOS) e subcircuitos de nível superior, com busca por nome/arquivo/pino e filtro por tipo.
+- Da paleta: subcircuito vira instância (`.include` + `X`, como na aba Pasta); modelo vira um dispositivo `D`/`Q`/`M` com `.include`, tudo em UMA entrada de desfazer. Do inspetor do diodo (tipo fixo em diodo): o item escolhido vira o modelo da pasta (`folder-diode`).
+- `suggestPinRoles(ports)` sugere papéis dos pinos por nome (`IN+`, `OUT`, `VCC`…) para a tabela editável da próxima fatia. **Ainda não feito**: nível "da pasta" para BJT/MOSFET (mantendo a referência ao arquivo), tabela de pinos editável e o lado FastSim (modelos JSON).
