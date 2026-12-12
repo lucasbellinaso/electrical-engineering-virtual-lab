@@ -18,7 +18,7 @@ import {BJT_DEFAULTS, BJT_MODELS, hasGummelPoon} from '../../circuits/bjt-model.
 import {ANALOG_DOMAIN_ID, OPAMP_RAIL_LEVELS, IDEAL_DIODE_RON, opampCardName, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE, voltmeterSignalCard, ammeterSignalCard, defaultParams} from './analog.js?v=1.1.183';
 import {CONTROLLED_SOURCE_TYPES, CONTROLLED_STYLES, controlledStyle, controlledSourceSymbol, isControlSignal, parseControlSignal} from '../controlled-source-symbols.js?v=1.1.183';
 import {VOLTMETER_STYLES, SIGN_HEIGHT, SIGN_GAP, isSignalName, voltmeterTraits, voltmeterSymbol, AMMETER_STYLES, ammeterTraits, ammeterSymbol} from '../meter-symbols.js?v=1.1.183';
-import {FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, componentPorts, createRegistry, descriptorPorts, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.183';
+import {DISPLAY_TEXT_MAX, FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, componentPorts, createRegistry, descriptorPorts, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState} from '../document.js?v=1.1.183';
 import {BEHAVIORAL_SOURCE_TYPE, behavioralSignature, blockLayoutLine, blockLocalBox, genericFromExpression, matchBehavioralCard, matchBlockExpression, matchLaplaceBlock, matchLaplaceBlockCard, inferLaplaceBlock, isDynamicBlockType, parseBlockLayout, blockExtraLines} from './analog-blocks.js?v=1.1.183';
 import {parseLaplaceCard} from '../../circuits/laplace-source.js';
 import {isSequentialType, sequentialLocalBox, matchSequentialInstance} from './analog-sequential.js?v=1.1.183';
@@ -226,7 +226,7 @@ export function layoutLines(doc) {
   for (const c of st.components) {
     if (!c.display) continue;
     const keys = ['name', 'value'].filter((k) => c.display[k] !== undefined), shown = Object.keys(c.display.params ?? {}).filter((k) => c.display.params[k]);
-    out.push(`* @display ${c.id} ${[...keys.map((k) => `${k}=${c.display[k] ? 1 : 0}`), ...(shown.length ? [`show=${shown.join(',')}`] : []), ...(c.display.pos ? [`pos=${c.display.pos}`] : [])].join(' ')}`.trimEnd());
+    out.push(`* @display ${c.id} ${[...keys.map((k) => `${k}=${c.display[k] ? 1 : 0}`), ...(shown.length ? [`show=${shown.join(',')}`] : []), ...(c.display.pos ? [`pos=${c.display.pos}`] : []), ...(c.display.text ? [`text=${encodeNoteText(c.display.text)}`] : [])].join(' ')}`.trimEnd());
   }
   for (const c of st.components) {
     const d = getDescriptor(c.type);
@@ -507,10 +507,10 @@ function parseDirectives(dirs, D, reg) {
         const disp = {};
         let ok = args.length >= 2;
         for (const a of args.slice(1)) {
-          const m = /^(name|value)=([01])$/.exec(a), ps = /^pos=(right|left|top|bottom)$/.exec(a), sh = /^show=([A-Za-z][A-Za-z0-9_]*(?:,[A-Za-z][A-Za-z0-9_]*)*)$/.exec(a);
-          if (m) disp[m[1]] = m[2] === '1'; else if (ps) disp.pos = ps[1]; else if (sh) disp.params = Object.fromEntries(sh[1].split(',').map((k) => [k, true])); else ok = false;
+          const m = /^(name|value)=([01])$/.exec(a), ps = /^pos=(right|left|top|bottom)$/.exec(a), sh = /^show=([A-Za-z][A-Za-z0-9_]*(?:,[A-Za-z][A-Za-z0-9_]*)*)$/.exec(a), tx = /^text=(\S+)$/.exec(a);
+          if (tx) { const v = decodeNoteText(tx[1]); if (v && v.length <= DISPLAY_TEXT_MAX) disp.text = v; else ok = false; } else if (m) disp[m[1]] = m[2] === '1'; else if (ps) disp.pos = ps[1]; else if (sh) disp.params = Object.fromEntries(sh[1].split(',').map((k) => [k, true])); else ok = false;
         }
-        if (!ok) D(line, 'warning', 'bad-layout', '@display: expected <id> name=0|1 value=0|1 show=<param>,<param> pos=right|left|top|bottom.'); else L.display.set(lc(args[0]), disp);
+        if (!ok) D(line, 'warning', 'bad-layout', '@display: expected <id> name=0|1 value=0|1 show=<param>,<param> pos=right|left|top|bottom text=<texto>.'); else L.display.set(lc(args[0]), disp);
         break;
       }
       case 'wave': {   // `* @wave <id> steps trans=<t>` (PWL card) or `<id> square|triangle|sawtooth [duty=<d>]` (PULSE card): the source was made in that mode

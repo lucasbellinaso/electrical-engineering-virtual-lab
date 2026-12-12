@@ -165,6 +165,14 @@ try {
     await key('z', 'KeyZ', 90, CTRL);
     const s = await state(); assert.equal(s.components.length, 3); assert.equal(s.wires.length, 3);
   });
+  await step('display.text: free text replaces the value text; $...$ draws a vector formula', async () => {
+    await ev(`${H}.stack.setDisplay('R1', {text: 'carga'});true`);
+    assert.ok(await ev("[...document.querySelectorAll('text.eev-label')].some((n) => n.textContent.includes('carga'))"), 'plain text');
+    await ev(`${H}.stack.setDisplay('R1', {text: '$R_{L}$'});true`);
+    await wait(() => ev("!!document.querySelector('.eev-label-math .eev-note-math, .eev-label-math [data-eevl-note-math-error]')"), 'formula');
+    await ev(`${H}.stack.setDisplay('R1', {text: ''});true`);
+    assert.ok(await ev("!document.querySelector('.eev-label-math')"), 'cleared');
+  });
   await step('context menu (right-click) -> Edit parameters, change R to 4.7k in one undo step', async () => {
     const r = await ev(`${H}.doc.getComponent('R1').position`);
     await click(await client(r.x + 20, r.y + 10), {button: 'right', buttons: 2});

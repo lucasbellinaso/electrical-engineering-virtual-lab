@@ -455,19 +455,19 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
     setDisplay(ids, flags) {
       return run('exibir/ocultar rótulos', (s) => {
         const set = idList(s, ids);
-        checkDisplay(flags.pos === 'auto' ? {...flags, pos: 'right'} : flags, 'setDisplay');
+        checkDisplay({...(flags.pos === 'auto' ? {...flags, pos: 'right'} : flags), ...('text' in flags ? {text: flags.text === '' ? 'x' : flags.text} : {})}, 'setDisplay');   // text '' clears the override
         if (!Object.keys(flags).length) return {state: s, result: false};
         let changed = false;
         const next = mapComponents(s, set, (c) => {
-          const cur = {name: c.display?.name !== false, value: c.display?.value !== false, params: c.display?.params ?? {}, pos: c.display?.pos ?? 'auto'};
+          const cur = {name: c.display?.name !== false, value: c.display?.value !== false, params: c.display?.params ?? {}, pos: c.display?.pos ?? 'auto', text: c.display?.text ?? ''};
           const params = {...cur.params, ...(flags.params ?? {})};
           for (const k of Object.keys(params)) if (!params[k]) delete params[k];
-          const merged = {name: flags.name ?? cur.name, value: flags.value ?? cur.value, params, pos: flags.pos ?? cur.pos};
-          const same = merged.name === cur.name && merged.value === cur.value && merged.pos === cur.pos && JSON.stringify(Object.keys(params).sort()) === JSON.stringify(Object.keys(cur.params).sort());
+          const merged = {name: flags.name ?? cur.name, value: flags.value ?? cur.value, params, pos: flags.pos ?? cur.pos, text: flags.text ?? cur.text};
+          const same = merged.name === cur.name && merged.value === cur.value && merged.pos === cur.pos && merged.text === cur.text && JSON.stringify(Object.keys(params).sort()) === JSON.stringify(Object.keys(cur.params).sort());
           if (same) return c;
           changed = true;
           const {display, ...rest} = c;
-          const disp = {...(merged.name && merged.value ? {} : {name: merged.name, value: merged.value}), ...(Object.keys(params).length ? {params} : {}), ...(merged.pos !== 'auto' ? {pos: merged.pos} : {})};
+          const disp = {...(merged.name && merged.value ? {} : {name: merged.name, value: merged.value}), ...(Object.keys(params).length ? {params} : {}), ...(merged.pos !== 'auto' ? {pos: merged.pos} : {}), ...(merged.text ? {text: merged.text} : {})};
           return Object.keys(disp).length ? {...rest, display: disp} : rest;
         });
         return {state: changed ? next : s, result: changed};

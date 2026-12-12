@@ -4,6 +4,7 @@
 // cost is linear in components+wires, fine for hundreds). Stored wires are authoritative (the model keeps them
 // orthogonal with rubber-band edits); the view never re-routes at render time. See docs/API.md.
 import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf} from '../document.js?v=1.1.183';
+import {renderCanvasNote} from './canvas-note.js?v=1.1.183';
 import {DRAWING_KINDS, DRAWING_TYPE, MAX_DRAWING_POINTS} from '../drawing.js?v=1.1.183';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, unionBox,
   rectFromPoints, transformBBox, placementMatrix, nearestPort, marqueeSelect, pointInRect} from './geometry.js?v=1.1.183';
@@ -232,7 +233,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         continue;
       }
       const shownParams = Object.keys(disp.params).filter((k) => disp.params[k] && k in c.params).map((k) => `${k}=${paramText(c.params[k])}`);
-      const items = out.labelText !== undefined ? [out.labelText] : out.hideLabel ? [] : [disp.name ? c.id : '', disp.value ? out.valueText : '', ...shownParams];
+      const items = out.labelText !== undefined ? [disp.text || out.labelText] : out.hideLabel ? [] : [disp.name ? c.id : '', disp.value ? (disp.text || out.valueText) : '', ...shownParams];
       const {lines, size, lineHeight} = layoutLabelLines(items, bbox, {grid});
       if (!lines.length) continue;
       const others = modelComponents.filter((o) => o.id !== c.id).map(({bbox}) => bbox);
@@ -243,6 +244,15 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       const anchor = pick.side === 'right' ? 'start' : pick.side === 'left' ? 'end' : 'middle';
       const x = anchor === 'start' ? pick.box.x : anchor === 'end' ? pick.box.x + pick.box.w : pick.box.x + pick.box.w / 2;
       lines.forEach((line, i) => {
+        if (disp.text && line.includes('$')) {   // free text with LaTeX between dollar signs: drawn like the canvas notes (vector formulas), re-rendered when they finish loading
+          const g = S('g', {class: 'eev-label eev-label-math', 'data-side': pick.side, 'data-owner': c.id, 'data-label-math': ''});
+          const note = renderCanvasNote(g, {params: {text: line, size: 11}, mirror: false});
+          const left = anchor === 'start' ? x : anchor === 'end' ? x - note.bbox.w : x - note.bbox.w / 2;
+          g.setAttribute('transform', `translate(${left} ${pick.box.y + i * lineHeight})`);
+          g.style.color = 'var(--ink)';
+          gLabels.append(g);
+          return;
+        }
         const lab = S('text', {class: 'eev-label', x, y: pick.box.y + (i + 1) * lineHeight - 3, 'text-anchor': anchor, 'data-side': pick.side, 'data-owner': c.id});
         lab.textContent = line;
         gLabels.append(lab);
@@ -274,6 +284,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     for (const [name, value] of Object.entries({x: x - 4, y: y - 4, width: w + 8, height: h + 8})) outline.setAttribute(name, value);
   }
   function updateNoteBounds(event) {
+    if (event.target.closest?.('[data-label-math]')) { render(); return; }   // a label formula finished loading: its size changed
     const id = event.target.closest('[data-id]')?.getAttribute('data-id');
     const note = drawings.find(({c, d}) => c.id === id && d.annotation);
     if (!note) return;
