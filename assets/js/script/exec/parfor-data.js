@@ -19,7 +19,7 @@ export function readPlan(text) {
 export function numericBytes(value) {
   if (typeof value === 'number' || typeof value === 'boolean') return 8;
   if (value?.type === 'matrix' && value.im === null && value.re instanceof Float64Array && Number.isSafeInteger(value.rows) &&
-      Number.isSafeInteger(value.cols) && value.rows >= 0 && value.cols >= 0 && value.rows * value.cols === value.re.length) return value.re.buffer.byteLength;
+      Number.isSafeInteger(value.cols) && value.rows >= 0 && value.cols >= 0 && value.rows * value.cols === value.re.length) return value.re.byteLength;   // não .buffer: vetores pequenos do runtime são vistas de um bloco (value.js newReal)
   throw parforError('real numerical data required');
 }
 export function sliceLayout(plan, outputs, bounds) {

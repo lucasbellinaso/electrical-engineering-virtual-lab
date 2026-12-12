@@ -2,7 +2,7 @@
 // Módulo ESM puro. Ver o comentário inicial de registry.js para o formato das entradas.
 
 import { fail, ScriptError } from './errors.js';
-import { makeMatrix, canon, isMatrix, toMatrix, toRealScalar, classOf, describe } from './value.js';
+import { makeMatrix, newReal, canon, isMatrix, toMatrix, toRealScalar, classOf, describe } from './value.js';
 import { exp as coreExp, sqrt as coreSqrt } from '../../core/complex.js';
 
 // ---- utilidades --------------------------------------------------------------------------------
@@ -143,20 +143,20 @@ export function unary(fname, v, spec) {
   const M = numeric(v, fname);
   const n = M.rows * M.cols;
   if (M.im && spec.cplxReal) {
-    const re = new Float64Array(n);
+    const re = newReal(n);
     for (let k = 0; k < n; k++) re[k] = spec.cplxReal(M.re[k], M.im[k]);
     return build(M.rows, M.cols, re);
   }
   if (M.im || spec.forceComplex) {
-    const re = new Float64Array(n);
-    const im = new Float64Array(n);
+    const re = newReal(n);
+    const im = newReal(n);
     for (let k = 0; k < n; k++) {
       spec.cplx(M.re[k], M.im ? M.im[k] : 0, o);
       re[k] = o.re; im[k] = o.im;
     }
     return build(M.rows, M.cols, re, im);
   }
-  const re = new Float64Array(n);
+  const re = newReal(n);
   const idxOf = n === 1 ? () => 0 : (k) => k + 1;
   for (let k = 0; k < n; k++) re[k] = spec.real(M.re[k], idxOf(k));
   return build(M.rows, M.cols, re);

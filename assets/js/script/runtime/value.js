@@ -32,6 +32,26 @@ function checkSize(rows, cols) {
   return n;
 }
 
+/*
+ * Alocação de vetores reais pequenos. No V8, um Float64Array com mais de 64 bytes (9 ou mais elementos) guarda os dados
+ * fora do heap e custa ~1 µs para criar, contra ~0,04 µs até 8 elementos; em laços com matrizes pequenas (por exemplo
+ * 12×1) isso dominava o tempo. Vetores de 9 a SMALL_MAX elementos são vistas de um bloco compartilhado de SLAB_LEN
+ * elementos, sempre novos e zerados (o bloco só avança; nada é reaproveitado), com o mesmo comportamento de um
+ * Float64Array próprio para leitura, escrita, slice, set e postMessage. Diferença: `.buffer` é o bloco inteiro;
+ * use `.byteLength`, nunca `.buffer.byteLength`, e não transfira (`postMessage(..., [buffer])`) estes vetores.
+ * Um vetor vivo mantém o bloco (16 KB) na memória.
+ */
+const SMALL_MAX = 256, SLAB_LEN = 2048;
+let slab = null, slabUsed = SLAB_LEN;
+/** Float64Array zerado de n elementos (n inteiro ≥ 0, já verificado pelo chamador). */
+export function newReal(n) {
+  if (n <= 8 || n > SMALL_MAX) return new Float64Array(n);
+  if (slabUsed + n > SLAB_LEN) { slab = new ArrayBuffer(SLAB_LEN * 8); slabUsed = 0; }
+  const a = new Float64Array(slab, slabUsed * 8, n);
+  slabUsed += n;
+  return a;
+}
+
 /** Cria uma matriz (sem normalizar). `re`/`im` podem ser omitidos (zeros). */
 export function makeMatrix(rows, cols, re, im = null, logical = false) {
   const n = checkSize(rows, cols);
@@ -40,8 +60,8 @@ export function makeMatrix(rows, cols, re, im = null, logical = false) {
     rows,
     cols,
     dims: null,
-    re: re || new Float64Array(n),
-    im: im === true ? new Float64Array(n) : im || null, // true: aloca zerada depois de checar o limite
+    re: re || newReal(n),
+    im: im === true ? newReal(n) : im || null, // true: aloca zerada depois de checar o limite
     logical: !!logical,
     owner: null, // posse exclusiva (escrita sem cópia, rt.subsasgnOwned); null = pode estar compartilhada
   };
@@ -108,7 +128,7 @@ export function toMatrix(v) {
   if (typeof v === 'number') return makeMatrix(1, 1, Float64Array.of(v));
   if (typeof v === 'boolean') return makeMatrix(1, 1, Float64Array.of(v ? 1 : 0), null, true);
   if (typeof v === 'string') {
-    const re = new Float64Array(v.length);
+    const re = newReal(v.length);
     for (let i = 0; i < v.length; i++) re[i] = v.charCodeAt(i);
     return makeMatrix(v.length === 0 ? 0 : 1, v.length, re);
   }

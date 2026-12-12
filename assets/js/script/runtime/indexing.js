@@ -29,6 +29,7 @@
 import { fail } from './errors.js';
 import {
   makeMatrix, canon, isMatrix, toMatrix, COLON, sizeOf, limits, describe,
+  newReal,
 } from './value.js';
 
 // ---- utilidades internas ---------------------------------------------------------------------
@@ -51,7 +52,7 @@ const emptyView = () => ({ rows: 0, cols: 0, re: new Float64Array(0), im: null, 
 /** Aloca (checando maxElements antes) uma matriz zerada rows×cols, com parte imaginária opcional. */
 function alloc(rows, cols, complex) {
   const m = makeMatrix(rows, cols);
-  if (complex) m.im = new Float64Array(rows * cols);
+  if (complex) m.im = newReal(rows * cols);
   return m;
 }
 
@@ -92,7 +93,7 @@ const fmtBad = (v) => (typeof v === 'number' ? v : String(v));
  */
 function resolveIndex(ix, extent, dim, grow) {
   if (ix === COLON) {
-    const list = new Float64Array(extent);
+    const list = newReal(extent);
     for (let i = 0; i < extent; i++) list[i] = i;
     return { list, k: extent, rows: extent, cols: 1, colon: true, max: extent - 1 };
   }
@@ -108,14 +109,14 @@ function resolveIndex(ix, extent, dim, grow) {
   if (m.logical) {
     let k = 0;
     for (let i = 0; i < n; i++) if (m.re[i] !== 0) k++;
-    list = new Float64Array(k);
+    list = newReal(k);
     k = 0;
     for (let i = 0; i < n; i++) if (m.re[i] !== 0) list[k++] = i;
     if (k) max = list[k - 1];
     if (n === 1) { rows = k; cols = k; } else if (m.rows === 1) { rows = 1; cols = k; } else { rows = k; cols = 1; }
     if (!grow && max >= extent) fail('indexOutOfBounds', { index: max + 1, dim, size: extent });
   } else {
-    list = new Float64Array(n);
+    list = newReal(n);
     for (let i = 0; i < n; i++) {
       const v = m.re[i];
       if (!(Number.isInteger(v) && v >= 1)) fail('badIndex', { value: fmtBad(v) });
@@ -154,7 +155,7 @@ export function subsref(A, subs) {
     const k = idx.k;
     for (let t = 0; t < k; t++) out.re[t] = a.re[idx.list[t]];
     if (complex) {
-      out.im = new Float64Array(k);
+      out.im = newReal(k);
       for (let t = 0; t < k; t++) out.im[t] = a.im[idx.list[t]];
     }
     return build(or, oc, out.re, out.im, a.cls);
@@ -192,7 +193,7 @@ function resultClass(a, v) {
 function valuesFor(v, cls) {
   if (cls !== 'logical' || v.cls === 'logical') return v.re;
   const n = v.rows * v.cols;
-  const out = new Float64Array(n);
+  const out = newReal(n);
   for (let i = 0; i < n; i++) {
     if (Number.isNaN(v.re[i])) fail('logicalNaN');
     out[i] = v.re[i] !== 0 ? 1 : 0;
@@ -264,7 +265,7 @@ export function subsasgn(A, subs, V) {
       outR = Math.max(rows, (I ? I.max : L1 - 1) + 1);
       outC = Math.max(cols, (J ? J.max : L2 - 1) + 1);
     }
-    dstList = new Float64Array(L1 * L2);
+    dstList = newReal(L1 * L2);
     for (let j = 0; j < L2; j++) for (let i = 0; i < L1; i++) dstList[j * L1 + i] = jList[j] * outR + iList[i];
     srcOf = (t) => t;
     writes = L1 * L2;
@@ -311,8 +312,8 @@ function deleteElements(A, a, subs) {
     const n = kept.length;
     const column = cols === 1 && rows !== 1;
     const [or, oc] = column ? [n, 1] : [1, n];
-    const re = new Float64Array(n);
-    const im = a.im ? new Float64Array(n) : null;
+    const re = newReal(n);
+    const im = a.im ? newReal(n) : null;
     for (let t = 0; t < n; t++) { re[t] = a.re[kept[t]]; if (im) im[t] = a.im[kept[t]]; }
     return build(or, oc, re, im, a.cls);
   }

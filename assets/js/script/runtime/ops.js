@@ -13,6 +13,7 @@
 import { fail } from './errors.js';
 import {
   makeMatrix, canon, isMatrix, toMatrix, isComplex, describe, classOf,
+  newReal,
 } from './value.js';
 import { msolve, lstsq } from '../../core/matrix.js';
 import { isSys, sysOp } from './sys.js';
@@ -56,6 +57,12 @@ function elementwise(a, b, op, kernel, opts) {
   const ore = out.re, oim = out.im;
   const sameA = A.rows === rows && A.cols === cols;
   const sameB = B.rows === rows && B.cols === cols;
+  // + - .* ./ reais: mesmo laço e mesma conta do kernel, sem chamar uma função por elemento (a chamada do kernel é
+  // polimórfica, compartilhada por todos os operadores, e o V8 não a embute). Resultado idêntico bit a bit.
+  if (opts.realOp !== undefined && !aim && !bim && !oim) {
+    realKernel(opts.realOp, are, bre, ore, rows, cols, sameA, sameB, A, B);
+    return canon(out);
+  }
   if (sameA && sameB) {
     for (let k = 0; k < n; k++) kernel(are[k], aim ? aim[k] : 0, bre[k], bim ? bim[k] : 0, ore, oim, k);
   } else {
@@ -75,6 +82,47 @@ function elementwise(a, b, op, kernel, opts) {
 }
 
 const anyComplex = (a, b) => isComplex(a) || isComplex(b);
+
+const R_PLUS = 0, R_MINUS = 1, R_TIMES = 2, R_RDIV = 3;
+/** Laços reais de elementwise (mesma ordem de índices e mesmas operações dos kernels reais). */
+function realKernel(op, are, bre, ore, rows, cols, sameA, sameB, A, B) {
+  const n = rows * cols;
+  if (sameA && sameB) {
+    switch (op) {
+      case R_PLUS: for (let k = 0; k < n; k++) ore[k] = are[k] + bre[k]; return;
+      case R_MINUS: for (let k = 0; k < n; k++) ore[k] = are[k] - bre[k]; return;
+      case R_TIMES: for (let k = 0; k < n; k++) ore[k] = are[k] * bre[k]; return;
+      default: for (let k = 0; k < n; k++) ore[k] = are[k] / bre[k]; return;
+    }
+  }
+  if (B.rows * B.cols === 1 && sameA) {   // matriz op escalar
+    const b = bre[0];
+    switch (op) {
+      case R_PLUS: for (let k = 0; k < n; k++) ore[k] = are[k] + b; return;
+      case R_MINUS: for (let k = 0; k < n; k++) ore[k] = are[k] - b; return;
+      case R_TIMES: for (let k = 0; k < n; k++) ore[k] = are[k] * b; return;
+      default: for (let k = 0; k < n; k++) ore[k] = are[k] / b; return;
+    }
+  }
+  if (A.rows * A.cols === 1 && sameB) {   // escalar op matriz
+    const a = are[0];
+    switch (op) {
+      case R_PLUS: for (let k = 0; k < n; k++) ore[k] = a + bre[k]; return;
+      case R_MINUS: for (let k = 0; k < n; k++) ore[k] = a - bre[k]; return;
+      case R_TIMES: for (let k = 0; k < n; k++) ore[k] = a * bre[k]; return;
+      default: for (let k = 0; k < n; k++) ore[k] = a / bre[k]; return;
+    }
+  }
+  const ar1 = A.rows === 1, ac1 = A.cols === 1, br1 = B.rows === 1, bc1 = B.cols === 1;
+  let k = 0;
+  for (let j = 0; j < cols; j++) {
+    const ja = ac1 ? 0 : j * A.rows, jb = bc1 ? 0 : j * B.rows;
+    for (let i = 0; i < rows; i++, k++) {
+      const x = are[ja + (ar1 ? 0 : i)], y = bre[jb + (br1 ? 0 : i)];
+      ore[k] = op === R_PLUS ? x + y : op === R_MINUS ? x - y : op === R_TIMES ? x * y : x / y;
+    }
+  }
+}
 
 // ---- aritmética complexa escalar --------------------------------------------------------------
 
@@ -123,7 +171,7 @@ export function plus(a, b) {
   const c = anyComplex(a, b);
   return elementwise(a, b, 'plus', c
     ? (ar, ai, br, bi, ore, oim, k) => { ore[k] = ar + br; oim[k] = ai + bi; }
-    : (ar, ai, br, bi, ore, oim, k) => { ore[k] = ar + br; }, { complexOut: c });
+    : (ar, ai, br, bi, ore, oim, k) => { ore[k] = ar + br; }, { complexOut: c, realOp: R_PLUS });
 }
 
 export function minus(a, b) {
@@ -133,7 +181,7 @@ export function minus(a, b) {
   const c = anyComplex(a, b);
   return elementwise(a, b, 'minus', c
     ? (ar, ai, br, bi, ore, oim, k) => { ore[k] = ar - br; oim[k] = ai - bi; }
-    : (ar, ai, br, bi, ore, oim, k) => { ore[k] = ar - br; }, { complexOut: c });
+    : (ar, ai, br, bi, ore, oim, k) => { ore[k] = ar - br; }, { complexOut: c, realOp: R_MINUS });
 }
 
 // Produto complexo conforme quais operandos são complexos. Um operando real NÃO é tratado como x + 0i:
@@ -150,7 +198,7 @@ export function times(a, b) {
   if (typeof a === 'number' && typeof b === 'number') return a * b;
   if (isSys(a) || isSys(b)) return sysOp('times', a, b);
   assertOperand(a, 'times'); assertOperand(b, 'times');
-  return elementwise(a, b, 'times', timesKernel(isComplex(a), isComplex(b)), { complexOut: anyComplex(a, b) });
+  return elementwise(a, b, 'times', timesKernel(isComplex(a), isComplex(b)), { complexOut: anyComplex(a, b), realOp: R_TIMES });
 }
 
 export function rdivide(a, b) {
@@ -159,7 +207,7 @@ export function rdivide(a, b) {
   assertOperand(a, 'rdivide'); assertOperand(b, 'rdivide');
   const c = anyComplex(a, b);
   return elementwise(a, b, 'rdivide', c ? cdiv
-    : (ar, ai, br, bi, ore, oim, k) => { ore[k] = ar / br; }, { complexOut: c });
+    : (ar, ai, br, bi, ore, oim, k) => { ore[k] = ar / br; }, { complexOut: c, realOp: R_RDIV });
 }
 
 export function ldivide(a, b) {
@@ -313,6 +361,17 @@ export function mtimes(a, b) {
   const out = makeMatrix(m, n, null, ca || cb ? true : null);
   // Sem pular termos nulos: Inf·0 e NaN·0 precisam propagar NaN (IEEE), como no MATLAB/Octave.
   // Operando real não vira x + 0i (ver timesKernel).
+  if (!ca && !cb) {   // real × real: mesma ordem de laços e de somas do caso geral, sem os testes por elemento
+    const are = A.re, bre = B.re, ore = out.re;
+    for (let j = 0; j < n; j++) {
+      const dst = j * m;
+      for (let l = 0; l < p; l++) {
+        const br = bre[j * p + l], col = l * m;
+        for (let i = 0; i < m; i++) ore[dst + i] += are[col + i] * br;
+      }
+    }
+    return canon(out);
+  }
   for (let j = 0; j < n; j++) {
     for (let l = 0; l < p; l++) {
       const br = B.re[j * p + l], bi = cb ? B.im[j * p + l] : 0;
@@ -412,7 +471,7 @@ export function mldivide(a, b) {
   }
   const X = solve(embedComplex(A), embedRhs(B));
   const n = A.cols, q = B.cols;
-  const out = makeMatrix(n, q, null, new Float64Array(n * q));
+  const out = makeMatrix(n, q, null, newReal(n * q));
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < q; j++) { out.re[j * n + i] = X[i][j]; out.im[j * n + i] = X[i + n][j]; }
   }
