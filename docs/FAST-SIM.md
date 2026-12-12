@@ -269,6 +269,10 @@ corresponde a `tf` com o `num`/`den` de `blockTransfer` (`tests/editor-delay-blo
 contra a solução fechada, porque o ZOH é exato para degraus). **Não** corresponde ao `delay` do Fast Sim, que é um atraso
 discreto de uma amostra `Ts`.
 
+### Caixas redimensionáveis (`tf`, `ss`, `dtf`, `dss`)
+
+Função de transferência e espaço de estados (contínuos e discretos) têm os parâmetros inteiros `cols` e `rows` (padrão 4 e 2; `cols` 4–20 e `rows` 2–12): a caixa mede `20·cols` × `20·rows` px, então o padrão continua 80 × 40 e arquivos antigos não mudam (`since`). Os pinos `u` e `y` ficam no meio dos lados (sobre a grade de 10 px). Em `tf`/`dtf` o texto do numerador e do denominador mostra mais caracteres quando a caixa é mais larga (12 em 80 px). Os parâmetros são só de desenho: o motor não os vê. Valor fora do intervalo ou texto não inteiro volta ao padrão. Código: `resizableBlock` e `boxSize` em `assets/js/editor/domains/fastsim.js`; `model.js` lista os pinos desses tipos explicitamente.
+
 ### Latch e Flip-flop (proposta)
 
 **Pendente.** Os blocos **Latch** (`logic_latch`: SR, D) e **Flip-flop** (`logic_flipflop`: D, JK, T; borda de subida ou

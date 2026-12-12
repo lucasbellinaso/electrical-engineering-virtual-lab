@@ -54,6 +54,19 @@ function dynBlock(type, layout, o = {}) {
   const first = lay(Object.fromEntries(Object.entries(o.params ?? {}).map(([k, s]) => [k, s.default])));
   def(type, {...o, layout: lay, W: first.W, H: first.H, ports: first.ports});
 }
+/**
+ * Blocks whose box the person can enlarge (long coefficients or matrices that do not fit): `cols` x `rows` cells of 20 px, the default (4 x 2) being the usual 80 x 40.
+ * The pins stay in the middle of their sides (on the 10 px grid, as `rows` >= 2 makes H a multiple of 40/2). Added after documents existed (`since`): older files take the default.
+ */
+const BOX_COLS = {min: 4, max: 20}, BOX_ROWS = {min: 2, max: 12};
+const boxCells = (p, k, d, {min, max}) => { const n = Number(p[k] ?? d); return Number.isInteger(n) && n >= min && n <= max ? n : d; };
+export const boxSize = (p) => ({W: 20 * boxCells(p, 'cols', 4, BOX_COLS), H: 20 * boxCells(p, 'rows', 2, BOX_ROWS)});
+function resizableBlock(type, ins, outs, o = {}) {
+  const lay = (p) => { const {W, H} = boxSize(p); return {W, H, ports: [...ins.map((id) => port('in', id, 0, H / 2)), ...outs.map((id) => port('out', id, W, H / 2))]}; };
+  const first = lay({});
+  def(type, {...o, layout: lay, W: first.W, H: first.H, ports: first.ports,
+    params: {...(o.params ?? {}), cols: count(4, BOX_COLS.min, BOX_COLS.max), rows: count(2, BOX_ROWS.min, BOX_ROWS.max)}});
+}
 const seqIds = (pre, n) => Array.from({length: n}, (_, i) => pre + (i + 1));
 const MAXN = 16;
 /** Number of inputs of a sum: one per sign in `signs` ('+-+'); throws on text that is not 1..16 signs + / - (setParam / validateState report it). */
@@ -304,11 +317,11 @@ block('relay', ['u'], ['y'], {prefix: 'RLY', cat: 'math', params: {on: txt('0.5'
 block('backlash', ['u'], ['y'], {prefix: 'BKL', cat: 'math', params: {width: txt('0.2'), y0: txt('0')}});
 block('abc2dq', ['abc', 'theta'], ['dq'], {prefix: 'PK', cat: 'math'});
 block('dq2abc', ['dq', 'theta'], ['abc'], {prefix: 'IPK', cat: 'math'});
-block('tf', ['u'], ['y'], {prefix: 'TF', cat: 'continuous', params: {num: txt('[1]'), den: txt('[1e-3 1]')}});
-block('ss', ['u'], ['y'], {prefix: 'SS', cat: 'continuous', params: {A: txt('[0 1; -100 -2]'), B: txt('[0; 1]'), C: txt('[1 0]'), D: txt('0'), x0: txt('0')}});
+resizableBlock('tf', ['u'], ['y'], {prefix: 'TF', cat: 'continuous', params: {num: txt('[1]'), den: txt('[1e-3 1]')}});
+resizableBlock('ss', ['u'], ['y'], {prefix: 'SS', cat: 'continuous', params: {A: txt('[0 1; -100 -2]'), B: txt('[0; 1]'), C: txt('[1 0]'), D: txt('0'), x0: txt('0')}});
 block('integrator', ['u'], ['y'], {prefix: 'INT', cat: 'continuous', params: {x0: txt('0'), lower: txt('-inf'), upper: txt('inf')}});
-block('dtf', ['u'], ['y'], {prefix: 'DTF', cat: 'discrete', params: {num: txt('[1]'), den: txt('[1 -0.5]'), Ts: num('1e-4', 's'), offset: OFFSET}});
-block('dss', ['u'], ['y'], {prefix: 'DSS', cat: 'discrete', params: {A: txt('[0.9]'), B: txt('[1]'), C: txt('[1]'), D: txt('0'), x0: txt('0'), Ts: num('1e-4', 's'), offset: OFFSET}});
+resizableBlock('dtf', ['u'], ['y'], {prefix: 'DTF', cat: 'discrete', params: {num: txt('[1]'), den: txt('[1 -0.5]'), Ts: num('1e-4', 's'), offset: OFFSET}});
+resizableBlock('dss', ['u'], ['y'], {prefix: 'DSS', cat: 'discrete', params: {A: txt('[0.9]'), B: txt('[1]'), C: txt('[1]'), D: txt('0'), x0: txt('0'), Ts: num('1e-4', 's'), offset: OFFSET}});
 block('zoh', ['u'], ['y'], {prefix: 'ZOH', cat: 'discrete', params: {Ts: num('1e-4', 's'), offset: OFFSET}, val: ['Ts', 's']});
 // Sampler (amostrador): switch with an arrow and the sampling rate above it. Ts (s), fs (Hz) and ws (rad/s) are the same rate, kept linked by samplerDerive;
 // `show` picks which one the drawing writes. Pins at y = 30 so the label fits above the switch.

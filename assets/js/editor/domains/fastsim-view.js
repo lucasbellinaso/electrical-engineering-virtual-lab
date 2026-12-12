@@ -190,7 +190,8 @@ const BLOCK = {
 };
 const fraction = (disc) => ({text, add, p, W, H}) => {
   const cx = W / 2, y = H / 2, v = disc ? 'z' : 's';
-  text(short(p.num, 12), cx, y - 8, 10, {tex: polyTex(p.num, v)}); add('line', {x1: 18, y1: y, x2: W - 18, y2: y}); text(short(p.den, 12), cx, y + 9, 10, {tex: polyTex(p.den, v)});
+  const n = Math.max(12, Math.floor((W - 8) / 6));   // characters that fit (12 in the usual 80 px box)
+  text(short(p.num, n), cx, y - 8, 10, {tex: polyTex(p.num, v)}); add('line', {x1: 18, y1: y, x2: W - 18, y2: y}); text(short(p.den, n), cx, y + 9, 10, {tex: polyTex(p.den, v)});
 };
 function stateSpace(disc) {
   return ({text, W, H}) => {

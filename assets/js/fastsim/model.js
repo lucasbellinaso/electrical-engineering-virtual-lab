@@ -61,6 +61,7 @@ export function portSpecs(type, params = {}) {
     case 'mux': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
     case 'selector': return [I('u'), ...(params.mode === 'port' ? [I('idx')] : []), O('y')];
     case 'logic': case 'minmax': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
+    case 'tf': case 'ss': case 'dtf': case 'dss': return [I('u'), O('y')];   // resizable boxes (cols x rows): the pins do not change
     case 'mathfn': return [I('u'), ...(params.fn === 'atan2' || params.fn === 'mod' ? [I('v')] : []), O('y')];
     case 'demux': return [I('u'), ...seq('y', structural(params, 'n', 2)).map(O)];
     case 'script': return [...seq('u', structural(params, 'nin', 1)).map(I), ...seq('y', structural(params, 'nout', 1)).map(O)];

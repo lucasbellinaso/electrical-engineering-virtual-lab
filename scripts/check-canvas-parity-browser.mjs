@@ -699,6 +699,16 @@ try {
     await ev(`(()=>{const input=document.querySelector(${JSON.stringify(tranInput)});input.value='0.1 s';input.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
     assert.notEqual(await ev(`document.querySelector(${JSON.stringify(tranInput)}).getAttribute('aria-invalid')`),'true',`${app}: time with unit is valid`);
     if(app==='fastsim') assert.equal(await ev(`${H}.model.simulation.tStop`),0.1,'FastSim stores seconds as a number');
+    if(app==='fastsim') {   // resizable boxes: a TF with cols x rows draws a bigger body and keeps its pins in the middle of the sides
+      const n0 = await ev(`${H}.doc.state.components.length`);
+      await ev(`${H}.stack.addComponent({type:'tf',position:{x:400,y:300},params:{cols:6,rows:3}});true`);
+      const tf = await ev(`${H}.doc.state.components.find((c)=>c.type==='tf'&&c.params.cols===6)`);
+      assert.ok(tf, 'a tf with cols 6 rows 3 exists');
+      const body = await ev(`(()=>{const r=[...${H}.view.svg.querySelectorAll('[data-sym="tf"] rect')].map((e)=>+e.getAttribute('width')).sort((a,b)=>b-a);return r[0]})()`);
+      assert.equal(body, 100, 'the body of a 120 px wide box is 100 px (10 px leads on each side)');
+      await ev(`${H}.stack.undo();true`);
+      assert.equal(await ev(`${H}.doc.state.components.length`), n0, 'undo removes it');
+    }
     assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent`),'t \u2264 0.1 s',`${app}: time unit is not repeated`);
     await ev(`(()=>{const input=document.querySelector(${JSON.stringify(tranInput)});input.value='0.02';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
     const savedTran=await ev(`document.querySelector(${JSON.stringify(tranInput)}).value`);
