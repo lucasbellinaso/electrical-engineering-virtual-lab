@@ -49,7 +49,8 @@ function forward(vgs,vds,vth,beta,lambda){
  */
 export function mosfetEval(vgs,vds,params){
   const par={...MOSFET_DEFAULTS,...params};validateMosfetParams(par);
-  for(const [name,v] of [['vgs',vgs],['vds',vds]])if(typeof v!=='number'||!Number.isFinite(v))throw new RangeError(`MOSFET ${name} must be finite (received ${v})`);
+  if(typeof vgs!=='number'||!Number.isFinite(vgs))throw new RangeError(`MOSFET vgs must be finite (received ${vgs})`);
+  if(typeof vds!=='number'||!Number.isFinite(vds))throw new RangeError(`MOSFET vds must be finite (received ${vds})`);
   if(par.fetModel==='laboratory'){
     const r=fetLabEval(vgs,vds,{type:par.type,threshold:par.labThreshold,k:par.labK});
     return {...r,id:r.id+par.gmin*vds,gds:r.gds+par.gmin,reversed:false};

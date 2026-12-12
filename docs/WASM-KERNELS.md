@@ -79,6 +79,32 @@ trabalho `Float64Array` com mais de 8 elementos, que o V8 aloca fora do heap. No
 `x = A\b`, Node 22): n = 4, 151 mil resoluções: 339 → 122 ms; n = 10: 111 → 81 ms; n = 30: 62 → 40 ms; n = 100:
 40 → 22 ms; mesma saída impressa com 17 dígitos.
 
+### `sp_refactor` e `sp_solve` — LU esparsa (`core/sparse.js`)
+
+Porta das duas rotinas quentes da LU esparsa Gilbert–Peierls do spice-ts (MIT; o código vendor em
+`assets/vendor/spice-ts/` continua intacto e é o fallback): `refactorWithPivots` (refatoração com a sequência de pivôs
+da última fatoração completa) e `solve` (substituições com L e U). A análise do padrão, a fatoração completa com
+pivotamento e as decisões de troca de pivôs continuam no JavaScript do vendor: depois de cada fatoração completa o
+adaptador `createSparseFactorization` copia a estrutura e os fatores para a memória do módulo, e as refatorações
+seguintes rodam lá enquanto os pivôs valerem. Fatores, soluções, erros (`SingularMatrixError` na mesma coluna) e
+`statistics` são os mesmos de uma execução sem WebAssembly. Usado só a partir de `SPARSE_WASM_MIN` (64) incógnitas; a
+LU complexa (análise AC) continua no JavaScript.
+
+Medição (refatoração + solução, malha 2D, Node 22, mesma máquina; resultado idêntico):
+
+| n | nnz | JavaScript | WebAssembly |
+|---:|---:|---:|---:|
+| 25 | 105 | 3,6 µs | 2,8 µs |
+| 64 | 288 | 9,8 µs | 6,3 µs |
+| 225 | 1065 | 60 µs | 30 µs |
+| 900 | 4380 | 469 µs | 222 µs |
+| 3600 | 17760 | 3,8 ms | 1,7 ms |
+
+No transiente do Spice a LU é uma parte pequena do tempo (cerca de 8% numa escada de 300 seções com diodos; o resto é
+avaliação de dispositivos e montagem), então o ganho total fica dentro do ruído da medição. Os exemplos atuais têm
+menos de 64 incógnitas e continuam inteiramente no JavaScript. Estas rotinas são a base do laço de Newton em Rust
+(próxima fase), onde a montagem e a LU ficam no módulo sem cópias a cada iteração.
+
 ## Onde é carregado
 
 - `fastsim/sim-worker.js` chama `initKernels` uma vez por modo pedido (`msg.engine`: `'auto'` padrão, `'js'`,

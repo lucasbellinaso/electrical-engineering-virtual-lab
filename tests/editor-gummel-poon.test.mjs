@@ -58,9 +58,10 @@ test('NPN and PNP share an inspector selector with a legacy Ebers–Moll default
     assert.equal(netlistLines(type, id, ['c', 'b', '0'])[1], `.model ${id}_m ${kind}(IS=10f BF=100 BR=1)`);
     for (const model of schema.options) {
       const draft = {...component, params: {...component.params, bjtModel: model}};
-      for (const field of ['is', 'bf', 'br']) assert.ok(analogParamActive(draft, field), field);
+      const local = model !== 'folder-bjt';   // a model of the folder: the file holds the values, the local fields are hidden
+      for (const field of ['is', 'bf', 'br']) assert.equal(analogParamActive(draft, field), local, field);
       for (const field of gpFields) assert.equal(analogParamActive(draft, field), model === 'gummel-poon', field);
-      for (const field of chargeFields) assert.equal(analogParamActive(draft, field), model !== 'laboratory', field);
+      for (const field of chargeFields) assert.equal(analogParamActive(draft, field), local && model !== 'laboratory', field);
     }
   }
   const oldJson = doc.toJSON();

@@ -1,6 +1,8 @@
 /** Real square canonical CSC algebra. Algorithms: pinned MIT spice-ts; see API.md. */
 import {createSparseSolver} from '../../vendor/spice-ts/solver/dist/solver/sparse-solver.js';
 import {ComplexSparseSolver} from '../../vendor/spice-ts/solver/dist/solver/complex-sparse-solver.js';
+import {SingularMatrixError} from '../../vendor/spice-ts/solver/dist/errors.js';
+import {activeKernels} from './wasm-kernels.js';
 
 function vector(value,length,name,integer=false){
   if(!Array.isArray(value)&&!(value instanceof Float64Array)&&!(value instanceof Int32Array))
@@ -28,21 +30,55 @@ function matrix(input){
   return {size:n,colPtr:Int32Array.from(colPtr),rowIdx:Int32Array.from(rowIdx),values:Float64Array.from(values)};
 }
 
-/** Analyze once, factor immediately; own the pattern and values, never user buffers. */
+/**
+ * Analyze once, factor immediately; own the pattern and values, never user buffers.
+ * With the WebAssembly kernels active (core/wasm-kernels.js, docs/WASM-KERNELS.md), refactorization with the previous
+ * pivots and the triangular solves run there on a mirror of the vendor factors; any refactorization the pivots no
+ * longer allow, and every full factorization, stays in the vendor JavaScript. Factors, solutions, errors and
+ * statistics are the same as without the kernels.
+ */
+/** Smallest order that uses the WebAssembly mirror: below it the copies cost more than the kernel saves. */
+export const SPARSE_WASM_MIN=64;
 export function createSparseFactorization(A){
   const csc=matrix(A);let solver=createSparseSolver();
   solver.analyzePattern(csc);
   let ready=false;
+  const kern=csc.size>=SPARSE_WASM_MIN?activeKernels():null,mirror=kern?kern.sparseLU():null;
+  // Mirror state: `mirrored` = WebAssembly holds the factors of the last successful factorization. The counters
+  // reproduce the vendor's (numeric factorizations, those that reused the pivots), which never sees WebAssembly work.
+  let mirrored=false,last=null,numeric=0,reuse=0;
+  const sameAsLast=values=>{
+    if(last===null)return false;
+    for(let p=0;p<values.length;p++){const v=values[p];if(v!==last[p]||(v===0&&1/v!==1/last[p]))return false;}
+    return true;
+  };
   function refactor(values){
     // Invalid input does not affect the last factors; a numeric failure does.
     vector(values,csc.values.length,'values');
     ready=false;csc.values.set(values);
-    try{solver.factorize(csc);ready=true;}
-    catch(error){
-      // A failed vendor factorization can retain an earlier input cache.
-      // Reset the solver so recovery cannot skip restoring valid factors.
-      solver=createSparseSolver();solver.analyzePattern(csc);throw error;
+    if(mirror===null){
+      try{solver.factorize(csc);ready=true;}
+      catch(error){
+        // A failed vendor factorization can retain an earlier input cache.
+        // Reset the solver so recovery cannot skip restoring valid factors.
+        solver=createSparseSolver();solver.analyzePattern(csc);throw error;
+      }
+      return;
     }
+    if(mirrored&&sameAsLast(csc.values)){ready=true;return;}   // the vendor keeps bit-identical inputs' factors too
+    if(mirrored&&mirror.refactor(csc.values)){numeric++;reuse++;last.set(csc.values);ready=true;return;}
+    // Here the vendor's state is that of a run without WebAssembly unless the mirror just failed to reuse the pivots;
+    // then the vendor's own reuse attempt fails the same way and a run without WebAssembly factorizes in full.
+    const mirrorFailed=mirrored,n0=solver.numericFactorizations,r0=solver.pivotReuseFactorizations;
+    mirrored=false;
+    try{solver.factorize(csc);}
+    catch(error){solver=createSparseSolver();solver.analyzePattern(csc);last=null;numeric=0;reuse=0;throw error;}
+    if(mirrorFailed)numeric++;
+    else{numeric+=solver.numericFactorizations-n0;reuse+=solver.pivotReuseFactorizations-r0;}
+    // Pivot reuse is available only after the vendor recorded its pivots on these structure arrays.
+    if(solver.pivotsColPtr===csc.colPtr){mirror.load(solver,csc.colPtr);mirrored=true;}
+    if(last===null)last=new Float64Array(csc.values.length);
+    last.set(csc.values);ready=true;
   }
   refactor(csc.values);
   return Object.freeze({
@@ -50,12 +86,19 @@ export function createSparseFactorization(A){
     solve(b){
       if(!ready)throw new Error('No valid numeric factorization; refactor before solving');
       const result=Float64Array.from(vector(b,csc.size,'b'));
+      if(mirrored){
+        const col=mirror.solve(result,result);
+        if(col>=0)throw SingularMatrixError.atPivot(col);
+      }
       // Vendor solve writes into RHS. Only this private copy is passed to it.
-      solver.solve(result);
+      else solver.solve(result);
       for(let i=0;i<result.length;i++)if(!Number.isFinite(result[i]))throw new RangeError('Nonfinite sparse solution');
       return result;
     },
-    get statistics(){return Object.freeze({numericFactorizations:solver.numericFactorizations,pivotReuseFactorizations:solver.pivotReuseFactorizations});}
+    get statistics(){
+      if(mirror!==null)return Object.freeze({numericFactorizations:numeric,pivotReuseFactorizations:reuse});
+      return Object.freeze({numericFactorizations:solver.numericFactorizations,pivotReuseFactorizations:solver.pivotReuseFactorizations});
+    }
   });
 }
 
