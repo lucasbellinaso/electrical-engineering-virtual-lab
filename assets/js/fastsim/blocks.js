@@ -28,6 +28,7 @@
  */
 import { tf2ss, c2d } from '../core/control.js';
 import { interp1 } from '../core/numeric.js';
+import { signalTable } from './signal-file.js';
 import { c2dModel } from '../core/discretization.js';
 import { tf as makeTF, ss as makeSS } from '../core/models.js';
 import { zpkToSS, parallelToSS } from '../core/tf-sections.js';
@@ -949,8 +950,37 @@ BLOCKS.circbuf = {
 };
 
 /**
+ * tdelay: transport delay e^{-s tau}, y(t) = u(t - tau), on a circular buffer sampled at the simulation step. A tau that is not a multiple of the step is
+ * linearly interpolated between the two neighbouring samples; a tau below one step is taken as one step (warning), so the block never has direct
+ * feedthrough and closes feedback loops. Before t = tau the output is `x0`. Vectors and complex signals as in `delay`.
+ */
+const MAX_DELAY_VALUES = 1e7;
+BLOCKS.tdelay = {
+  feedthrough: () => false, sampleTime: () => 0,
+  widths: (p, inW) => BLOCKS.delay.widths(p, inW), defaultWidth: 1,
+  types: (p, inT) => [inT[0]], complex: true,
+  init: (p, c) => {
+    const tau = scalar(p.tau, 'tau', c.id);
+    if (!(tau >= 0)) throw new Error(`fastsim: ${c.id}: o atraso tau deve ser ≥ 0 (recebido ${tau})`);
+    let d = tau / c.dt;
+    if (d < 1 - 1e-9) { c.warn?.(`${c.id}: atraso menor que o passo da simulação; usando um passo (${c.dt} s)`); d = 1; }
+    if (Math.abs(d - Math.round(d)) < 1e-6) d = Math.round(d);
+    const K = Math.floor(d), M = K + 1, w = c.outW[0], x0 = toVec(p.x0 ?? 0), cx = isCx(c.outT?.[0]), n = sigLength(w, c.outT?.[0]);
+    if (!(M * n <= MAX_DELAY_VALUES)) throw new Error(`fastsim: ${c.id}: atraso longo demais para o passo da simulação (${M} amostras); aumente o passo ou reduza tau`);
+    const s = { K, M, fr: d - K, n, head: 0, ring: new Float64Array(M * n) };
+    for (let i = 0; i < w; i++) { const v = x0[x0.length === 1 ? 0 : i]; for (let j = 0; j < M; j++) s.ring[j * n + (cx ? 2 * i : i)] = v; }
+    return s;
+  },
+  output: (s, ins, outs) => {   // ring[head - j] = u[k - j]; ring[head] still holds u[k - K - 1]
+    const a = ((s.head - s.K + s.M) % s.M) * s.n, b = s.head * s.n, y = outs[0];
+    for (let i = 0; i < s.n; i++) y[i] = (1 - s.fr) * s.ring[a + i] + s.fr * s.ring[b + i];
+  },
+  update: (s, ins) => { s.ring.set(ins[0], s.head * s.n); s.head = (s.head + 1) % s.M; },
+};
+
+/**
  * acgen: internal block of the AC sources with external control. Inputs: amplitude, frequency (Hz), phase (degrees); outputs: one (single phase) or
- * three signals 120 degrees apart. The angle integrates the frequency, so a change of frequency keeps the wave continuous.
+ * two or three signals `step` radians apart (two-phase shift, or 120 degrees). The angle integrates the frequency, so a change of frequency keeps the wave continuous.
  */
 BLOCKS.acgen = {
   feedthrough: () => true, feedIns: () => [0, 2], sampleTime: () => 0,
@@ -959,10 +989,10 @@ BLOCKS.acgen = {
     return Array(p.n).fill(1);
   },
   defaultWidth: 1,
-  init: (p) => ({ th: 0, off: Number(p.offset) || 0 }),
+  init: (p) => ({ th: 0, off: Number(p.offset) || 0, step: p.step ?? 2 * Math.PI / 3 }),
   output: (s, ins, outs) => {
     const a = ins[0][0], ph = ins[2][0] * Math.PI / 180;
-    for (let k = 0; k < outs.length; k++) outs[k][0] = s.off + a * Math.sin(s.th + ph - k * 2 * Math.PI / 3);
+    for (let k = 0; k < outs.length; k++) outs[k][0] = s.off + a * Math.sin(s.th + ph - k * s.step);
   },
   update: (s, ins, c) => { s.th = (s.th + 2 * Math.PI * ins[1][0] * c.dt) % (2 * Math.PI); },
 };
@@ -1582,12 +1612,35 @@ BLOCKS.datatype = {
 };
 
 /** probe: sem saídas (o motor registra o sinal de entrada sob `name`). */
+/**
+ * from_file: signals read from a table (signal-file.js). `interp` 'steps' holds each sample until the next one; 'pwl' joins them with straight lines. Before the
+ * first instant the output is the first sample and after the last one the last sample is held.
+ */
+BLOCKS.from_file = {
+  feedthrough: () => false, sampleTime: () => 0,
+  widths: (p) => [fileTable(p).width], defaultWidth: 1,
+  init: (p, c) => ({ ...fileTable(p, c.id), k: 0, pwl: p.interp !== 'steps', eps: 1e-6 * c.dt }),
+  output: (s, ins, outs, c) => {
+    const t = c.t + (c.left ? -s.eps : s.eps), y = outs[0];
+    if (s.k >= s.t.length || s.t[s.k] > t) s.k = 0;
+    while (s.k + 1 < s.t.length && s.t[s.k + 1] <= t) s.k++;
+    const a = s.rows[s.k], b = s.rows[s.k + 1];
+    const f = s.pwl && b && t > s.t[s.k] ? (c.t - s.t[s.k]) / (s.t[s.k + 1] - s.t[s.k]) : 0;
+    for (let i = 0; i < y.length; i++) y[i] = f > 0 ? a[i] + f * (b[i] - a[i]) : a[i];
+  },
+};
+function fileTable(p, id = 'from_file') {
+  try { return signalTable(p.fileData, { timeColumn: p.timeColumn, Ts: Number(p.Ts) }); } catch (e) { throw new Error(`fastsim: ${id}: ${e.message}`); }
+}
 BLOCKS.probe = {
   feedthrough: () => false, sampleTime: () => 0, complex: true,
   widths: () => [],
   init: () => ({}),
   output: () => {},
 };
+
+/** to_file: records its input like a probe; the app writes the CSV file after the run. */
+BLOCKS.to_file = BLOCKS.probe;
 
 export { BLOCKS };
 export const BLOCK_TYPES = new Set(Object.keys(BLOCKS));

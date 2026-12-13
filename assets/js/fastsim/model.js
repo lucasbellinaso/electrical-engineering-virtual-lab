@@ -167,7 +167,9 @@ export function toNetlist(model, lib) {
 
 /** Sources of a control signal that can have it written inside (`name` style, no pin) -> their control pin: the controlled sources (`u`) and the switch (`g`). */
 /** Phases of the AC sources with external control (block `acgen`). */
-const CONTROLLED_AC = { vsinec: 1, isinec: 1, vsine3pc: 3, isine3pc: 3 };
+const CONTROLLED_AC = { vsinec: 1, isinec: 1, vsine2pc: 2, isine2pc: 2, vsine3pc: 3, isine3pc: 3 };
+/** Lag of each following phase (radians): the `shift` of a two-phase source, 120 degrees otherwise. */
+const phaseStep = (params, phases) => (phases === 2 ? Number(params.shift ?? 90) * Math.PI / 180 : 2 * Math.PI / 3);
 /**
  * Three-phase transformer = bank of three two-winding transformers (no zero-sequence coupling between the legs). `conn1` / `conn2`: 'Y' (winding k from the
  * phase to the neutral N / n; an unconnected neutral is a floating node) or 'D' (winding k from phase k to phase k+1). n1 : n2 is the ratio of one winding.
@@ -368,6 +370,7 @@ export function flattenModel(model, library) {
       if (typeof params.state === 'string' && stateSet?.has(params.state)) params.state = stag + params.state;
       if (fnMap?.size && typeof params.fn === 'string' && fnMap.has(params.fn)) params.fn = fnMap.get(params.fn);
       if (scopeTag && c.type === 'probe') params.name = prefix + String(params.name || c.id);
+      if (scopeTag && c.type === 'to_file') params.file = prefix.replace(/[\\/]/g, '_') + String(params.file || c.id);
       if (scopeTag && METER_SIGNAL_PORT[c.type] && params.name) params.name = prefix + String(params.name);   // signal name of a named meter
       const ports = {};
       for (const [p, n] of Object.entries(c.ports)) ports[p] = netKey(prefix, n);
@@ -684,7 +687,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         blocks.push({ id: k.id, type: 'constant', comp: k, outSig: [outSigOf(k, 'y')], inSig: [] });
         ports[pin] = `${c.id}.${pin}`;
       }
-      const gen = { id: `${c.id}_gen`, type: 'acgen', params: { n, offset: c.params.offset }, ports, specs: [{ id: 'amp', dir: 'in' }, { id: 'f', dir: 'in' }, { id: 'ph', dir: 'in' }] };
+      const gen = { id: `${c.id}_gen`, type: 'acgen', params: { n, offset: c.params.offset, step: phaseStep(c.params, n) }, ports, specs: [{ id: 'amp', dir: 'in' }, { id: 'f', dir: 'in' }, { id: 'ph', dir: 'in' }] };
       for (let i = 0; i < n; i++) gen.ports['y' + i] = `${c.id}.y${i}`;
       c._acSig = Array.from({ length: n }, (_, i) => outSigOf(gen, 'y' + i));
       blocks.push({ id: gen.id, type: 'acgen', comp: gen, outSig: c._acSig, inSig: [] });
@@ -723,6 +726,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   }
   for (const b of blocks) {
     if (b.type === 'probe') record([String(b.comp.params.name || b.id)], b.inSig[0]);
+    if (b.type === 'to_file') record([String(b.comp.params.file || b.id).replace(/\.csv$/i, '')], b.inSig[0]);
     b.params = b.comp.params;
     if (b.type === 'integrator') b.params = { ...b.params, method: sim.integration };   // the method is a simulation setting (simulation.integration), not a block parameter
     b.S0 = undefined;
@@ -852,8 +856,14 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       case 'capacitor': E.elements.push({ id, kind: 'C', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'C'), v0: num(c, 'v0'), ...(c.params.rser ? { rser: num(c, 'rser') } : {}) }); break;
       case 'vdc': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'dc', value: num(c, 'V') }) }); break;
       case 'vsine': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'sine', ...sineTiming(c.params, id), amp: num(c, 'Vpk'), w: 2 * Math.PI * num(c, 'f'), ph: num(c, 'phase') * Math.PI / 180, off: num(c, 'offset') }) }); break;
+      case 'vsine2p': case 'isine2p': {   // two sources, the second `shift` degrees behind
+        const volt = c.type === 'vsine2p', timing = sineTiming(c.params, id), amp = num(c, volt ? 'Vpk' : 'Ipk'), w = 2 * Math.PI * num(c, 'f'), ph = num(c, 'phase') * Math.PI / 180, off = num(c, 'offset');
+        ['a', 'b'].forEach((p, k) => E.elements.push({ id: `${id}_${p}`, kind: volt ? 'V' : 'I', a: node(c, p), b: node(c, p + 'n'), input: addIn(E, { kind: 'sine', ...timing, amp, w, ph: ph - k * phaseStep(c.params, 2), off }) }));
+        break;
+      }
+      case 'vsine2pc': case 'isine2pc':
       case 'vsinec': case 'isinec': case 'vsine3pc': case 'isine3pc': {
-        const volt = c.type.startsWith('v'), phases = c._acSig.length === 3 ? ['a', 'b', 'c'] : null;
+        const volt = c.type.startsWith('v'), phases = c._acSig.length > 1 ? ['a', 'b', 'c'] : null;
         c._acSig.forEach((sig, k) => E.elements.push({ id: phases ? `${id}_${phases[k]}` : id, kind: volt ? 'V' : 'I', a: node(c, phases ? phases[k] : 'p'), b: node(c, phases ? phases[k] + 'n' : 'n'), gain: 1, input: addIn(E, { kind: 'sig', sig }) }));
         break;
       }
@@ -1161,7 +1171,7 @@ function implicitHoldWarnings(sorted, signals, physIns, warnings) {
     warnings.push(`${who}: recebe o sinal discreto '${signals[sg].name}' sem ZOH ou outro conversor D/A; o valor é segurado entre as amostras (ZOH implícito). Ponha um bloco zoh para deixar a conversão explícita`);
   };
   for (const b of sorted) {
-    if (b.type === 'pwm' || b.type === 'probe' || b.type === 'zoh' || sampleRate(b.type, b.params)) continue;
+    if (b.type === 'pwm' || b.type === 'probe' || b.type === 'to_file' || b.type === 'zoh' || sampleRate(b.type, b.params)) continue;
     const B = BLOCKS[b.type];
     if (B.pure && b.outSig.every((sg) => signals[sg].rate)) continue;   // puro que herdou a taxa (ou constante): continua discreto
     for (const sg of b.inSig) if (disc(sg)) warn(b.id, sg);

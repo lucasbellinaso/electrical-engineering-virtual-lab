@@ -58,7 +58,8 @@ dispositivos; aqui os modelos são simplificados para velocidade, conforme o ite
 bateria), tensão CA (`vsine`, ou `vsine3p`: três fontes independentes, com pinos `a an b bn c cn`), corrente CC (`idc`) e corrente CA
 (`isine`, `Ipk`, ou `isine3p`). O transformador de 2 a 6 enrolamentos e os indutores acoplados são um item só; a fonte de sinal
 (constante, degrau, seno, rampa, portadora) também, na categoria "Entradas e saídas de sinais", junto do scope (`probe`). O tipo se
-escolhe nas propriedades. As fontes CA têm ainda a variante de controle externo (`vsinec`,
+escolhe nas propriedades. As fontes CA têm também a variante bifásica (`vsine2p`, `isine2p`, `vsine2pc`, `isine2pc`: pinos `a an b bn`; a segunda fase
+atrasa `shift` graus: 90 (alfa-beta), 120 ou 180). As fontes CA têm ainda a variante de controle externo (`vsinec`,
 `isinec`, `vsine3pc`, `isine3pc`): entradas de sinal para amplitude, frequência (Hz) e fase (graus; comum às três fases). O ângulo
 integra a frequência, então a onda fica contínua quando ela muda; pino solto usa o valor da propriedade. Como toda fonte
 controlada por sinal, a saída responde um passo depois. `vgnd` e `vsine3` saíram da paleta e continuam abrindo e simulando em arquivos salvos.
@@ -256,6 +257,7 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `zoh` | in: `u`; out: `y` | `Ts`, `offset` — amostra a entrada e segura: a saída é um sinal contínuo em escada (o D/A explícito) |
 | `delay` | in: `u`; out: `y` | `Ts`, `x0`, `offset` (atraso unitário discreto) |
 | `delayn` | in: `u`; out: `y` | `Ts`, `N` (inteiro ≥ 1), `x0`, `offset` — atraso de N amostras, z⁻ᴺ: `y[n] = u[n−N]`, as N primeiras saídas valem `x0` (fila circular de N posições); com N = 1 coincide com `delay`; o símbolo mostra z⁻ᴺ |
+| `tdelay` (atraso e^(−sτd), em Matemático) | in: `u`; out: `y` | `tau` (s), `x0` — y(t) = u(t − τd), em um buffer circular amostrado no passo da simulação; τd fora dos múltiplos do passo é interpolado linearmente; τd menor que um passo vale um passo (com aviso); sem passagem direta (fecha malhas); antes de t = τd a saída é `x0`; vetores e complexos como no `delay` |
 | `sampler` (amostrador) | in: `u`; out: `y` | `Ts` (s; número ou expressão, como `1/fs` ou `Ts0/10`), `offset`: transforma o sinal em discreto (amostras em `offset + n·Ts`); `fs = 1/Ts` e `ωs = 2π/Ts` não são parâmetros: o inspetor os mostra, pequenos, logo abaixo do campo Ts (não no canvas) (seção 9, "Tempo discreto e múltiplas taxas") |
 | `compare` | in: `a`,`b`; out: `y` (bool) | `op` (`>`,`<`,`>=`,`<=`) |
 | `not` | in: `u`; out: `y` | — |
@@ -908,6 +910,11 @@ ganha um realce azul (`experiments/fast-sim/wire-style.js`).
 **Transformador trifásico** (`transformer3ph`, nas propriedades do item "Transformador / indutores acoplados"): banco de três transformadores de dois
 enrolamentos (sem acoplamento de sequência zero entre as pernas). Pinos `A B C N` e `a b c n`; `conn1` / `conn2`: `Y` (enrolamento da fase ao neutro;
 neutro solto = nó flutuante) ou `D` (enrolamento da fase k à fase k+1). `n1:n2` é a relação de um enrolamento; `r`, `ll`, `lm` e `ideal` como no monofásico.
+**Arquivos de sinais** (categoria "Entradas e saídas de sinais"; `assets/js/fastsim/signal-file.js`).
+- `from_file` (leitura): o botão nas propriedades lê um CSV, TSV ou texto em colunas (cabeçalho é ignorado; com `;` ou tabulação, a vírgula é decimal) e guarda a tabela no modelo (`fileData`, até cerca de 2 MB). `timeColumn` `yes`: a primeira coluna é o tempo, crescente; `no`: todas as colunas são sinais amostrados a cada `Ts`. `interp` `pwl` (linear) ou `steps` (degraus). Antes do primeiro instante vale a primeira amostra; depois do último, a última. A saída `y` é vetorial quando há mais de um sinal.
+- `to_file` (gravação): a entrada `u` (vetorial com mais de um sinal) é registrada como um sinal; o CSV (`t` e uma coluna por sinal) é baixado ao terminar cada simulação (`save` = `on-run`) ou pelo botão (`button`). Só os blocos do diagrama principal baixam sozinhos.
+**Desenhos RL e RC.** Indutor e capacitor têm o estilo de símbolo `series-rl` / `series-rc`: o elemento com um pequeno zigue-zague, que
+representa a resistência série (parâmetro `rser`; o desenho não muda o circuito).
 
 ## 14. Integração dos blocos `integrator` (ajuste `simulation.integration`)
 
