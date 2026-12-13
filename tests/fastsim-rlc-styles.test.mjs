@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {createRegistry} from '../assets/js/editor/document.js';
 import {fastsimDomain} from '../assets/js/editor/domains/fastsim.js';
 
-test('Fast Sim R, L, C: same symbol styles as EEVL Spice, default first, workspace value stays the first parameter', () => {
+test('Fast Sim R, L, C: the symbol styles of EEVL Spice plus the series RL / RC drawings, default first, workspace value stays the first parameter', () => {
   const registry = createRegistry([fastsimDomain]);
-  const styles = {resistor: ['zigzag', 'rectangle'], capacitor: ['parallel-plates', 'polarized'], inductor: ['air-core', 'iron-core']};
+  const styles = {resistor: ['zigzag', 'rectangle'], capacitor: ['parallel-plates', 'polarized', 'series-rc'], inductor: ['air-core', 'iron-core', 'series-rl']};
   for (const [type, options] of Object.entries(styles)) {
     const d = registry.getType(type), s = d.params.symbolStyle;
     assert.deepEqual(s.options, options, type);

@@ -18,7 +18,7 @@ const listed = FASTSIM_CATEGORIES.flatMap((c) => c.types);
 test('palette: sources in Electrical, one transformer, one signal source, scope', () => {
   for (const t of ['vdc', 'vsine', 'idc', 'isine', 'transformer']) assert.ok(cat('electrical').includes(t), t);
   assert.deepEqual([...cat('io')].sort(), ['constant', 'from_file', 'probe', 'to_file']);
-  for (const t of ['vgnd', 'vsine3', 'vsine3p', 'isine3p', 'vsinec', 'vsine3pc', 'isinec', 'isine3pc', 'cinductor', 'transformer3', 'step', 'sine', 'ramp', 'carrier']) {
+  for (const t of ['vgnd', 'vsine3', 'vsine3p', 'isine3p', 'vsine2p', 'isine2p', 'vsine2pc', 'isine2pc', 'vsinec', 'vsine3pc', 'isinec', 'isine3pc', 'cinductor', 'transformer3', 'step', 'sine', 'ramp', 'carrier']) {
     assert.ok(!listed.includes(t), t + ' is not in the palette');
     assert.ok(fastsimDomain.types[t], t + ' still opens');
   }
@@ -72,4 +72,26 @@ test('AC sources with external control: amplitude, frequency and common phase fr
   near(at('ub'), 10 * Math.sin(th + ph - 2 * Math.PI / 3));
   near(at('uc'), 10 * Math.sin(th + ph + 2 * Math.PI / 3));
   near(Math.abs(at('ux')), Math.abs(6 * Math.sin(2 * Math.PI * 50 * t)));
+});
+
+test('two-phase sources: the second phase lags by 90, 120 or 180 degrees, fixed and externally controlled', async () => {
+  const C = (id, type, ports, params = {}) => ({id, type, ports, params});
+  for (const shift of ['90', '120', '180']) {
+    const res = await runModel({
+      format: 'eevl-fastsim-model', version: 1,
+      netlist: {components: [
+        C('V', 'vsine2p', {a: 'a', an: '0', b: 'b', bn: '0'}, {Vpk: '10', f: '50', shift}),
+        C('A', 'constant', {y: 'amp'}, {value: '10'}),
+        C('W', 'vsine2pc', {a: 'c', an: '0', b: 'd', bn: '0', amp: 'amp'}, {f: '50', shift}),
+        ...['a', 'b', 'c', 'd'].map((n) => C('R' + n, 'resistor', {p: n, n: '0'}, {R: '1'})),
+        ...['a', 'b', 'c', 'd'].map((n) => C('VM' + n, 'voltmeter', {p: n, v: 's' + n}, {grounded: '1'})),
+        ...['a', 'b', 'c', 'd'].map((n) => C('P' + n, 'probe', {u: 's' + n}, {name: 'u' + n})),
+      ]},
+      simulation: {tStop: 0.0035, dt: 1e-5, decimation: 1},
+    }, {}, {loader});
+    const at = (name) => res.signals[name].at(-1), near = (a, b) => assert.ok(Math.abs(a - b) < 1e-3, `${shift}: ${a} != ${b}`);
+    const lag = Number(shift) * Math.PI / 180, w = 2 * Math.PI * 50 * 0.0035, wc = 2 * Math.PI * 50 * (0.0035 - 1e-5);
+    near(at('ua'), 10 * Math.sin(w)); near(at('ub'), 10 * Math.sin(w - lag));
+    near(at('uc'), 10 * Math.sin(wc)); near(at('ud'), 10 * Math.sin(wc - lag));
+  }
 });
