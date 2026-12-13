@@ -12,6 +12,7 @@ import {transformVector} from '../document.js?v=1.1.183';
 import {getSpec, sumLayout, rateReadoutLines} from './fastsim.js?v=1.1.183';
 import {scriptPinLabels, scriptPinInfo} from './fastsim-script-pins.js?v=1.1.183';
 import {getSubSpec} from '../../fastsim/submodel.js';
+import {parseVector} from '../../fastsim/tf-layouts.js';
 import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.183';
 import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
 
@@ -222,7 +223,36 @@ BLOCK.dss = stateSpace(true); BLOCK.dtf = fraction(true);
 // one editor block, three domains: discretized shows the CONTINUOUS model (s) with the method written small in the corner
 const methodTag = ({text, p, W, H}) => { if (p.domain === 'discretized') text(short(p.dmethod || 'tustin', 8), W - 14, H - 6, 7.5, {tex: rm(short(p.dmethod || 'tustin', 8)), anchor: 'end'}); };
 BLOCK.ss = (a) => { stateSpace(a.p.domain === 'discrete')(a); methodTag(a); };
-BLOCK.tf = (a) => { fraction(a.p.domain === 'discrete')(a); methodTag(a); };
+// transfer function layouts: polynomial = fraction of polynomials; zpk = k∏(s−zᵢ) over ∏(s−pᵢ) (roots as typed); parallel = Σ rᵢ/(s−pᵢ) + d
+const rootList = (v) => { const a = parseVector(v); return a ?? null; };
+const factor = (x, v) => (x === 0 ? v : `(${v}${x > 0 ? '−' : '+'}${Math.abs(Number(x.toPrecision(3)))})`);
+const factors = (real, nPairs, v) => [...real.map((x) => factor(x, v)), ...(nPairs ? [`(${v}²+…)`.repeat(nPairs)] : [])].join('') || '1';
+function zpkSymbol(disc) {
+  return ({text, add, p, W, H}) => {
+    const v = disc ? 'z' : 's', cx = W / 2, y = H / 2, n = Math.max(12, Math.floor((W - 8) / 6));
+    const z = rootList(p.z) ?? [], pl = rootList(p.p) ?? [], nzc = (rootList(p.zc) ?? []).length / 2, npc = (rootList(p.pc) ?? []).length / 2;
+    const top = `${short(p.k, 6)}${factors(z, nzc, v)}`, bot = factors(pl, npc, v);
+    text(short(top, n), cx, y - 8, 10, {tex: `${short(p.k, 6)}\,${[...z.map((x) => `(${v}${x > 0 ? '-' : '+'}${Math.abs(Number(x.toPrecision(3)))})`)].join('') || ''}`});
+    add('line', {x1: 18, y1: y, x2: W - 18, y2: y});
+    text(short(bot, n), cx, y + 9, 10, {tex: pl.map((x) => `(${v}${x > 0 ? '-' : '+'}${Math.abs(Number(x.toPrecision(3)))})`).join('') || '1'});
+  };
+}
+function parallelSymbol(disc) {
+  return ({text, p, W, H}) => {
+    const v = disc ? 'z' : 's', n = Math.max(12, Math.floor((W - 8) / 6)), r = rootList(p.r) ?? [], pl = rootList(p.p) ?? [];
+    const term = (rr, pp) => (disc ? `${rr}/(1${pp > 0 ? '−' : '+'}${Math.abs(pp)}z⁻¹)` : `${rr}/(s${pp > 0 ? '−' : '+'}${Math.abs(pp)})`);
+    const terms = r.map((rr, i) => term(Number(rr.toPrecision(3)), Number((pl[i] ?? 0).toPrecision(3))));
+    const nc = (rootList(p.pc) ?? []).length / 2;
+    if (nc) terms.push(`Σ(${v}²…)`.repeat(1));
+    if (Number(p.d) !== 0 && String(p.d).trim() !== '') terms.push(short(p.d, 5));
+    text(short(terms.join(' + ') || '0', n), 'mid', 'mid', 10, {tex: `\sum_i \frac{r_i}{${disc ? '1-p_i z^{-1}' : `${v}-p_i`}}${Number(p.d) !== 0 ? '+d' : ''}`});
+  };
+}
+BLOCK.tf = (a) => {
+  const disc = a.p.domain === 'discrete', form = a.p.form;
+  if (form === 'zpk') zpkSymbol(disc)(a); else if (form === 'parallel') parallelSymbol(disc)(a); else fraction(disc)(a);
+  methodTag(a);
+};
 
 /** Submodel instance (type `sub.<key>`): rectangle with the external layout's title and the port names beside each pin (docs/FAST-SIM.md section 3). */
 function subSymbol(component, spec, doc) {

@@ -30,6 +30,7 @@ import { tf2ss, c2d } from '../core/control.js';
 import { interp1 } from '../core/numeric.js';
 import { c2dModel } from '../core/discretization.js';
 import { tf as makeTF, ss as makeSS } from '../core/models.js';
+import { zpkToSS, parallelToSS } from '../core/tf-sections.js';
 
 /** number | number[][] | Float64Array -> Float64Array (achatado por linhas). */
 export function toVec(v) {
@@ -781,6 +782,37 @@ BLOCKS.dss = {
   output: (s, ins, outs, c) => { if (hit(s, c.k)) ssOut(s, ins[0], s.hold); outs[0].set(s.hold); },
   update: (s, ins, c) => { if (hit(s, c.k)) ssNext(s, ins[0]); },
 };
+/**
+ * zpk e rpk: função de transferência em série (zeros, polos, ganho) ou em paralelo (resíduos, polos, termo direto), simulada **sem expandir polinômios**:
+ * seções de 1ª e 2ª ordem (core/tf-sections.js) combinadas num único espaço de estados (cascata ou soma) que reaproveita `ss` / `dss`.
+ *  - sem `Ts` (ou Ts = 0): contínuo, ZOH exato com o dt da simulação (como `ss`);
+ *  - `Ts` > 0 com `dmethod`: o modelo contínuo discretizado por Ts (tustin, zoh, euler ou prewarp; `matched` não, pois exigiria polinômios);
+ *  - `Ts` > 0 sem `dmethod`: o modelo já em z (rpk usa a forma de `residuez`: r/(1 − p z⁻¹)).
+ * Pares complexos: linhas [re im] de `zc`, `pc` (e `rc`); sem sinais complexos na entrada.
+ */
+const sectionsSS = (kind) => (p, id) => {
+  const spec = { z: row(p.z ?? []), zc: row(p.zc ?? []), p: row(p.p ?? []), pc: row(p.pc ?? []), k: scalar(p.k ?? 1, 'k', id), r: row(p.r ?? []), rc: row(p.rc ?? []), d: scalar(p.d ?? 0, 'd', id) };
+  const Ts = Number(p.Ts ?? 0);
+  if (String(p.dmethod ?? '').toLowerCase() === 'matched') throw new Error(`fastsim: ${id}: o método matched não vale em ${kind} (exigiria polinômios); use tustin, zoh, euler ou prewarp`);
+  const sys = kind === 'zpk' ? zpkToSS(spec) : parallelToSS(spec, Ts > 0 && !p.dmethod ? 'z' : 's');
+  return { A: sys.A, B: sys.B, C: sys.C, D: sys.D, x0: 0, Ts: p.Ts, offset: p.offset, dmethod: p.dmethod, wc: p.wc };
+};
+function sectionBlock(kind) {
+  const conv = sectionsSS(kind), sampled = (p) => Number(p.Ts ?? 0) > 0, base = (p) => (sampled(p) ? BLOCKS.dss : BLOCKS.ss);
+  const wrap = (fn) => (p, ...rest) => { try { return fn(p, ...rest); } catch (e) { throw e instanceof RangeError ? new Error(`fastsim: ${kind}: ${e.message}`) : e; } };
+  return {
+    feedthrough: wrap((p) => base(p).feedthrough(conv(p, kind))),
+    sampleTime: (p) => (sampled(p) ? Number(p.Ts) : 0), extrap: true,
+    widths: wrap((p, inW, c) => base(p).widths(conv(p, c.id), inW, c)),
+    defaultWidth: 1,
+    types: () => ['real'],
+    init: wrap((p, c) => { const s = base(p).init(conv(p, c.id), c); s.sampled = sampled(p); return s; }),
+    output: (s, ins, outs, c) => (s.sampled ? BLOCKS.dss : BLOCKS.ss).output(s, ins, outs, c),
+    update: (s, ins, c) => (s.sampled ? BLOCKS.dss : BLOCKS.ss).update(s, ins, c),
+  };
+}
+BLOCKS.zpk = sectionBlock('zpk');
+BLOCKS.rpk = sectionBlock('rpk');
 BLOCKS.zoh = {
   feedthrough: () => true, sampleTime: (p) => Number(p.Ts),
   widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),

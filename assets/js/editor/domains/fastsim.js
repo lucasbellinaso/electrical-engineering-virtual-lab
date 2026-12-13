@@ -14,6 +14,7 @@ import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1
 import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourceSymbol, validateControlledParams, controlledStyle} from '../controlled-source-symbols.js?v=1.1.183';
 import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams, AMMETER_STYLES, AMMETER_PARAM_STYLES, ammeterSymbol, ammeterTraits, validateAmmeterParams} from '../meter-symbols.js?v=1.1.183';
 import {rateReadout} from '../../fastsim/sample-rate.js';
+import {TF_FORMS, TF_FIELD_DEFAULTS, convertTfLayout} from '../../fastsim/tf-layouts.js';
 export const FASTSIM_DOMAIN_ID = 'fastsim';
 export const SIGNAL_DOMAIN = 'signal';
 export const DOMAINS = Object.freeze({e: 'electrical', m: 'mechanical', th: 'thermal', in: SIGNAL_DOMAIN, out: SIGNAL_DOMAIN, any: 'any'});
@@ -339,7 +340,20 @@ const SS_C = {A: txt('[0 1; -100 -2]'), B: txt('[0; 1]'), C: txt('[1 0]'), D: tx
 const DMETHOD = {type: 'enum', options: [...DISCRETIZATION_METHODS], default: 'tustin', since: true, ...DISCRETIZED};
 const WC = {...num('1', 'rad/s'), since: true, when: {domain: ['discretized'], dmethod: ['prewarp']}};
 const TS_D = {Ts: {...num('1e-4', 's'), since: true, ...SAMPLED}, offset: {...OFFSET, ...SAMPLED}, dmethod: DMETHOD, wc: WC};
-resizableBlock('tf', ['u'], ['y'], {prefix: 'TF', cat: 'linear', params: {domain: DOMAIN, ...TF_C, ...TS_D}});
+// Transfer function layouts (`form`): polynomial (num, den), series (zpk: zeros, poles, gain) and parallel (residues, poles, direct term). zpk and parallel are
+// simulated by first and second order sections (core/tf-sections.js), NEVER expanded to polynomials. Complex conjugate pairs: rows [re im] of zc, pc, rc (re ± j·im).
+const FORM = {type: 'enum', options: [...TF_FORMS], default: 'polynomial', since: true};
+const onForm = (...forms) => ({when: {form: forms}});
+const TF_FORM_PARAMS = {
+  form: FORM,
+  num: {...TF_C.num, ...onForm('polynomial')}, den: {...TF_C.den, ...onForm('polynomial')},
+  z: {...txt(TF_FIELD_DEFAULTS.z), since: true, ...onForm('zpk')}, zc: {...txt(TF_FIELD_DEFAULTS.zc), since: true, ...onForm('zpk')},
+  p: {...txt(TF_FIELD_DEFAULTS.p), since: true, ...onForm('zpk', 'parallel')}, pc: {...txt(TF_FIELD_DEFAULTS.pc), since: true, ...onForm('zpk', 'parallel')},
+  k: {...txt(TF_FIELD_DEFAULTS.k), since: true, ...onForm('zpk')},
+  r: {...txt(TF_FIELD_DEFAULTS.r), since: true, ...onForm('parallel')}, rc: {...txt(TF_FIELD_DEFAULTS.rc), since: true, ...onForm('parallel')}, d: {...txt(TF_FIELD_DEFAULTS.d), since: true, ...onForm('parallel')},
+  formSeen: {type: 'string', default: 'polynomial', since: true, when: {form: ['__hidden__']}},   // layout that the fields were last in (never shown): the source of the conversion
+};
+resizableBlock('tf', ['u'], ['y'], {prefix: 'TF', cat: 'linear', params: {domain: DOMAIN, ...TF_FORM_PARAMS, ...TS_D}});
 resizableBlock('ss', ['u'], ['y'], {prefix: 'SS', cat: 'linear', params: {domain: DOMAIN, ...SS_C, ...TS_D}});
 /**
  * Integrator layouts (`layout`): normal (u), reset (u + command below) and reset-pause (u + reset below + pause above). Commands are LEVELS (active = non zero):
@@ -363,6 +377,8 @@ const INT_PARAMS = {x0: txt('0'), lower: txt('-inf'), upper: txt('inf'), layout:
 // Engine-only types (cat '_engine': not in the palette nor in the editor types): the discrete forms of tf / ss, as the engine and the text models know them.
 // `dmethod` (empty = the coefficients are already in z) makes num / den (A, B, C, D) the CONTINUOUS model, discretized by Ts with that method (`wc`: prewarp).
 const ENGINE_DISC = {dmethod: {type: 'string', default: '', since: true}, wc: {...num('1', 'rad/s'), since: true}};
+resizableBlock('zpk', ['u'], ['y'], {prefix: 'ZPK', cat: '_engine', params: {z: txt('[]'), zc: txt('[]'), p: txt('[-1000]'), pc: txt('[]'), k: txt('1000'), Ts: num('0', 's'), offset: OFFSET, dmethod: {type: 'string', default: '', since: true}, wc: {...num('1', 'rad/s'), since: true}}});
+resizableBlock('rpk', ['u'], ['y'], {prefix: 'RPK', cat: '_engine', params: {r: txt('[1000]'), rc: txt('[]'), p: txt('[-1000]'), pc: txt('[]'), d: txt('0'), Ts: num('0', 's'), offset: OFFSET, dmethod: {type: 'string', default: '', since: true}, wc: {...num('1', 'rad/s'), since: true}}});
 resizableBlock('dtf', ['u'], ['y'], {prefix: 'DTF', cat: '_engine', params: {num: txt('[1]'), den: txt('[1 -0.5]'), Ts: num('1e-4', 's'), offset: OFFSET, ...ENGINE_DISC}});
 resizableBlock('dss', ['u'], ['y'], {prefix: 'DSS', cat: '_engine', params: {A: txt('[0.9]'), B: txt('[1]'), C: txt('[1]'), D: txt('0'), x0: txt('0'), Ts: num('1e-4', 's'), offset: OFFSET, ...ENGINE_DISC}});
 block('zoh', ['u'], ['y'], {prefix: 'ZOH', cat: 'discrete', params: {Ts: num('1e-4', 's'), offset: OFFSET}, val: ['Ts', 's']});
@@ -463,17 +479,26 @@ export const FASTSIM_ALIASES = Object.freeze({
 /** Editor tf / ss / integrator -> engine type: `domain=discrete` is `dtf` / `dss` / `dintegrator` (keeps Ts, offset); `discretized` is the same with `dmethod` (and `wc` for prewarp); continuous drops the sampled-only params. `domain` never reaches the engine. */
 const DISCRETE_OF = {tf: 'dtf', ss: 'dss', integrator: 'dintegrator'};
 export const isUnifiedBox = (type) => type in DISCRETE_OF;
+const FORM_ENGINE = {zpk: 'zpk', parallel: 'rpk'};
+const FORM_FIELDS_ALL = ['num', 'den', 'z', 'zc', 'p', 'pc', 'k', 'r', 'rc', 'd', 'form', 'formSeen'];
 function boxToEngine(c) {
   if (!isUnifiedBox(c.type)) return c;
   const {domain, Ts, offset, dmethod, imethod, wc, ...rest} = c.params ?? {};
-  const integ = c.type === 'integrator';
-  if (domain === 'discretized' || domain === 'discrete') {
-    const out = {...rest, Ts: Ts ?? '1e-4', ...(offset !== undefined ? {offset} : {})};
+  const integ = c.type === 'integrator', form = c.type === 'tf' ? (c.params?.form ?? 'polynomial') : 'polynomial';
+  let type = DISCRETE_OF[c.type], keep = rest;
+  if (c.type === 'tf') {   // layout: polynomial keeps num / den; zpk and parallel are their own engine types (sections, no polynomials)
+    const fields = {polynomial: ['num', 'den'], zpk: ['z', 'zc', 'p', 'pc', 'k'], parallel: ['r', 'rc', 'p', 'pc', 'd']}[form] ?? ['num', 'den'];
+    keep = Object.fromEntries(Object.entries(rest).filter(([k]) => !FORM_FIELDS_ALL.includes(k) || fields.includes(k)));
+    if (FORM_ENGINE[form]) type = null;
+  }
+  const sampled = domain === 'discretized' || domain === 'discrete';
+  if (sampled) {
+    const out = {...keep, Ts: Ts ?? '1e-4', ...(offset !== undefined ? {offset} : {})};
     if (domain === 'discretized') { out.dmethod = dmethod || 'tustin'; if (out.dmethod === 'prewarp' && wc !== undefined) out.wc = wc; }
     else if (integ) out.imethod = imethod || 'forward';
-    return {...c, type: DISCRETE_OF[c.type], params: out};
+    return {...c, type: FORM_ENGINE[form] ?? type, params: out};
   }
-  return {...c, params: rest};
+  return {...c, type: FORM_ENGINE[form] ?? c.type, params: keep};
 }
 /**
  * Engine form of an editor voltmeter: the canonical `voltmeter`, with `grounded=1` (ports p, v) when referred to ground (`circle`, `name`) and
@@ -589,7 +614,19 @@ const quantizerDerive = (params, changed) => {
   if (changed === 'levels') { const l = evalConstant(params.levels); return l !== null && l > 1 ? {set: {bits: fmtNum(Math.log2(l))}} : {}; }
   return {};
 };
-const derive = (type) => type === 'sum' ? sumDerive : type === 'quantizer' ? quantizerDerive : undefined;
+/**
+ * tf layout switch: converts the typed data to the new layout ONLY when that is numerically safe (polynomial -> zpk by roots; zpk -> parallel with distinct,
+ * separated poles). Otherwise the new layout keeps its own fields; nothing of the old layout is erased, so going back restores it. `formSeen` is the layout
+ * the fields were last in (hidden).
+ */
+const tfDerive = (params, changed) => {
+  if (changed !== 'form') return {};
+  const from = params.formSeen ?? 'polynomial', to = params.form;
+  if (from === to) return {};
+  const r = convertTfLayout(params, from, to, params.domain);
+  return {set: {...(r?.set ?? {}), formSeen: to}};
+};
+const derive = (type) => type === 'sum' ? sumDerive : type === 'quantizer' ? quantizerDerive : type === 'tf' ? tfDerive : undefined;
 
 /** Blocks with a sampling period Ts (tf / ss only when `domain` is discrete). Ts is their only rate field: fs and ωs are results, shown under it in the inspector (fieldHint). */
 export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script'].includes(c.type) || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));
@@ -656,5 +693,6 @@ export const fastsimDomain = Object.freeze({
 // Engine descriptors of the boxes: tf / ss are continuous only (the discrete forms are dtf / dss, see boxToEngine).
 const ENGINE_BOXES = {...Object.fromEntries([['tf', TF_C], ['ss', SS_C], ['dtf'], ['dss']].map(([t, base]) => [t,
   descriptor(t, base ? {...SPECS[t], params: {...base, cols: SPECS[t].params.cols, rows: SPECS[t].params.rows}} : SPECS[t])])),
-  integrator: descriptor('integrator', {...SPECS.integrator, params: INT_PARAMS}), dintegrator: descriptor('dintegrator', SPECS.dintegrator)};
+  integrator: descriptor('integrator', {...SPECS.integrator, params: INT_PARAMS}), dintegrator: descriptor('dintegrator', SPECS.dintegrator),
+  zpk: descriptor('zpk', SPECS.zpk), rpk: descriptor('rpk', SPECS.rpk)};
 export const FASTSIM_MODEL_TYPES = Object.freeze({...fastsimDomain.types, ...CANONICAL_METERS, ...ENGINE_BOXES, quantizer_s: descriptor('quantizer_s', SPECS.quantizer_s)});
