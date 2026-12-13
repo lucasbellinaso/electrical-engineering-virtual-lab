@@ -11,6 +11,7 @@
  * .tran becomes a comment (line numbers preserved), then parseLinearNetlist/assembleLinearNetlist do the rest.
  */
 import {parseNumber} from '../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
+import {recordingStride} from '../core/recording.js';
 import {endOfLineCommentStart} from '../../vendor/spice-ts/solver/dist/parser/end-of-line-comment.js';
 import {translateMicroSign} from '../../vendor/spice-ts/solver/dist/parser/micro-sign.js';
 import {parseLinearNetlist,assembleLinearNetlist,solveLinearDC,LINEAR_NETLIST_LIMITS} from './linear-netlist.js';
@@ -226,12 +227,29 @@ export function forceNodeVoltages(text,nodes,{firstLineIsTitle=true}={}){
   lines.splice(end,0,...cards);return lines.join('\n');
 }
 export const LINEAR_TRANSIENT_DEFAULTS=Object.freeze({method:'trap',reltol:1e-3,abstol:1e-12,vntol:1e-6,trtol:7,maxSteps:1e6,fixedStep:false});
+/**
+ * Store filter of the transient result: with options.tsave > 0 only the first point and then one in every
+ * recordingStride(tsave, tstep) points of the tstep grid (which the solver always lands on) are recorded.
+ * The integration itself does not change. tsave = 0 records every accepted point.
+ */
+export function transientRecorder(tsave,tstep,tolT){
+  if(!(tsave>0))return ()=>true;
+  const stride=recordingStride(tsave,tstep);let first=true,origin;
+  return t=>{
+    const n=Math.round(t/tstep),onGrid=Math.abs(t-n*tstep)<=tolT;
+    if(first){first=false;if(onGrid)origin=n;return true;}
+    if(!onGrid)return false;
+    origin??=n;
+    return (n-origin)%stride===0;
+  };
+}
 export function normalizeTransientOptions(o){
   if(o===null||typeof o!=='object')throw new TypeError('options must be an object');
   const r={...LINEAR_TRANSIENT_DEFAULTS,...o};
   if(r.method!=='trap'&&r.method!=='be')throw new RangeError("options.method must be 'trap' or 'be'");
   for(const k of ['reltol','abstol','vntol','trtol'])if(typeof r[k]!=='number'||!(r[k]>0)||!Number.isFinite(r[k]))throw new RangeError(`options.${k} must be a finite number > 0`);
   if(!Number.isInteger(r.maxSteps)&&!(Number.isFinite(r.maxSteps)&&r.maxSteps>=1))throw new RangeError('options.maxSteps must be an integer >= 1');
+  if(r.tsave!==undefined&&!(typeof r.tsave==='number'&&r.tsave>=0&&Number.isFinite(r.tsave)))throw new RangeError('options.tsave must be a finite number >= 0');
   for(const k of ['hmin','hmax'])if(r[k]!==undefined&&(typeof r[k]!=='number'||!(r[k]>0)||!Number.isFinite(r[k])))throw new RangeError(`options.${k} must be a finite number > 0`);
   r.fixedStep=Boolean(r.fixedStep);return r;
 }
@@ -348,7 +366,8 @@ export function solveLinearTransient(input,options={}){
   };
 
   let t=0,x=x0,hctrl=hStart,hi=0,hist=[{t,x}],m=1,Gx,bn;
-  const store=()=>{if(t>=tstart-tolT){time.push(t);xs.push(Float64Array.from(x));}};
+  const recorded=transientRecorder(opt.tsave,tstep,tolT);
+  const store=()=>{if(t>=tstart-tolT&&recorded(t)){time.push(t);xs.push(Float64Array.from(x));}};
   store();
   let attempts=0;
   try{

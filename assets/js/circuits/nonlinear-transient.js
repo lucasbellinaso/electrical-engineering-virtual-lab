@@ -19,7 +19,7 @@ import {parseLinearNetlist,assembleParsedLinearNetlist} from './linear-netlist.j
 import {parseNetlist} from './nonlinear-netlist.js';
 import {parseBehavioralExpression} from './behavioral-expression.js';
 import {solveNonlinearDC} from './nonlinear-dc.js';
-import {solveLinearTransient,forceNodeVoltages,parseTransientNetlist,normalizeTransientOptions,evalWaveform,transientBreakpoints} from './linear-transient.js';
+import {solveLinearTransient,forceNodeVoltages,parseTransientNetlist,normalizeTransientOptions,evalWaveform,transientBreakpoints,transientRecorder} from './linear-transient.js';
 import {diodeEval,junctionVcrit,limitJunction,limitDiodeVoltage,validateDiodeParams,DIODE_DEFAULTS} from './diode-model.js';
 import {mosfetEval,limitFetVoltage,assertFetAnalysis,validateMosfetParams,MOSFET_DEFAULTS} from './mosfet-model.js';
 import {bjtGpEffectsOn,validateBjtParams,bjtEval,bjtVcrit,bjtBaseResistance,BJT_DEFAULTS,assertBjtAnalysis,hasGummelPoon,bjtBiasInDomain} from './bjt-model.js';
@@ -526,7 +526,8 @@ export function solveNonlinearTransient(input,options={}){
   const hStart=Math.min(hmax,tstep)/10;
   let t=0,x=x0,hctrl=hStart,hi=0,hist=[{t,x}],m=1;
   let st={x,Cx:prodC(x),Gx:prodG(x),b:bAt(0),fnl:staticCurrents(x),q:capCharges(x),qgp:gpChargeStates(x)};
-  const store=()=>{if(t>=tstart-tolT){time.push(t);xs.push(Float64Array.from(x));}};
+  const recorded=transientRecorder(opt.tsave,tstep,tolT);
+  const store=()=>{if(t>=tstart-tolT&&recorded(t)){time.push(t);xs.push(Float64Array.from(x));}};
   store();
   let attempts=0;
   try{

@@ -1257,6 +1257,12 @@ try {
     await setType('tran');
     await setField('#sim-tran-tstop', '1m'); await setField('#sim-tran-tstep', '10u');
     await wait(async () => /^\.tran 10u 1m$/m.test(await nlText()), 'the transient fields became the .tran card');
+    // save step: a bare number is in µs; it becomes .options tsave and an empty field removes the card
+    await setField('#sim-tran-tsave', '100');
+    await wait(async () => /^\.options tsave=100u$/m.test(await nlText()), 'the save step became the .options card');
+    assert.equal(await ev("document.querySelector('#sim-tran-tsave').value"), '100', 'the field stays in µs');
+    await setField('#sim-tran-tsave', '');
+    await wait(async () => !/tsave/.test(await nlText()), 'an empty save step removes the card');
     await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev(`JSON.parse(document.querySelector('#an-status').dataset.result||'{}').kind==='tran'&&${PLOT}.layout.xaxis.type==='linear'`), 'waveforms drawn', 30000);
     assert.equal(await ev(`${PLOT}.layout.xaxis.type`), 'linear');

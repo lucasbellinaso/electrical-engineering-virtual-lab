@@ -19,7 +19,7 @@ import {mountSimulationTypes, mountSimulationSummary} from '../../assets/js/ui/s
 
 export const SIM_TYPES = Object.freeze(['op', 'dc', 'ac', 'tran']);
 const KINDS = ['dc', 'ac', 'tran'];   // the analyses with settings (the operating point has none)
-export const SIM_DEFAULTS = Object.freeze({tran: {tstop: '10m', tstep: '', tstart: '0', tmax: '0', uic: false}, ac: {sweep: 'dec', points: '20', fstart: '10', fstop: '1M'}, dc: {source: '', start: '0', stop: '10', step: '0.1'}});
+export const SIM_DEFAULTS = Object.freeze({tran: {tstop: '10m', tstep: '', tsave: '', tstart: '0', tmax: '0', uic: false}, ac: {sweep: 'dec', points: '20', fstart: '10', fstop: '1M'}, dc: {source: '', start: '0', stop: '10', step: '0.1'}});
 const AUTO_STEPS = 500; // an empty "output step" means total time / 500
 
 /** True only when every sample on the shared independent axis agrees within strict floating point rounding. */
@@ -40,6 +40,15 @@ export function sameStepAxes(runs, tolerance = 1e-12) {
   return true;
 }
 
+/** The "save step" field, in seconds: a bare number is in µs (as in the FastSim), a unit or SPICE suffix is read as time. '' = 0 (all points). */
+export function parseSaveStep(text) {
+  const raw = String(text ?? '').trim();
+  if (raw === '') return 0;
+  if (/^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?$/i.test(raw)) return Number(raw.replace(',', '.')) * 1e-6;
+  try { return parseEngineeringQuantity(raw, 's'); } catch { return NaN; }
+}
+const saveStepText = (seconds) => (seconds > 0 ? String(Number((seconds * 1e6).toPrecision(12))) : '');
+
 /** Parse a settings form ({field: text}) of `kind`; returns {ok, value?, errors:{field:code}} (codes: number, positive, integer, order, start, sweep). */
 export function parseSettings(kind, form) {
   const errors = {};
@@ -51,6 +60,8 @@ export function parseSettings(kind, form) {
   };
   if (kind === 'tran') {
     const tstop = num('tstop'), tstepIn = num('tstep', {allowEmpty: true}), tstart = num('tstart', {allowEmpty: true}) ?? 0, tmax = num('tmax', {allowEmpty: true}) ?? 0;
+    const tsave = parseSaveStep(form.tsave);
+    if (!Number.isFinite(tsave) || tsave < 0) errors.tsave = 'number';
     if (tstop !== undefined && !(tstop > 0)) errors.tstop = 'positive';
     if (tstepIn !== undefined && !(tstepIn > 0)) errors.tstep = 'positive';
     if (tstart < 0) errors.tstart = 'positive';
@@ -59,7 +70,7 @@ export function parseSettings(kind, form) {
     if (Object.keys(errors).length) return {ok: false, errors};
     const value = {tstep: tstepIn ?? tstop / AUTO_STEPS, tstop, ...(tstart ? {tstart} : {}), ...(tmax ? {tmax} : {}), ...(form.uic ? {uic: true} : {})};
     try { validateTran(value); } catch { return {ok: false, errors: {tstop: 'positive'}}; }
-    return {ok: true, value};
+    return {ok: true, value: tsave > 0 ? {...value, tsave} : value};
   }
   if (kind === 'dc') {
     const source = String(form.source ?? '').trim(), start = num('start'), stop = num('stop'), step = num('step');
@@ -91,7 +102,7 @@ export function sameSettings(a, b) {
 }
 /** Form texts of a stored card (the inverse of parseSettings, with SPICE-suffix numbers). */
 export function settingsToForm(kind, value) {
-  if (kind === 'tran') return {tstop: formatEngineeringNumber(value.tstop), tstep: formatEngineeringNumber(value.tstep), tstart: formatEngineeringNumber(value.tstart ?? 0), tmax: formatEngineeringNumber(value.tmax ?? 0), uic: Boolean(value.uic)};
+  if (kind === 'tran') return {tstop: formatEngineeringNumber(value.tstop), tstep: formatEngineeringNumber(value.tstep), tsave: saveStepText(value.tsave), tstart: formatEngineeringNumber(value.tstart ?? 0), tmax: formatEngineeringNumber(value.tmax ?? 0), uic: Boolean(value.uic)};
   if (kind === 'dc') return {source: value.source, start: formatEngineeringNumber(value.start), stop: formatEngineeringNumber(value.stop), step: formatEngineeringNumber(value.step)};
   if (kind === 'ac') return {sweep: value.sweep, points: String(value.points), fstart: formatEngineeringNumber(value.fstart), fstop: formatEngineeringNumber(value.fstop)};
   return {};
@@ -121,7 +132,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
     const unit=component?.type==='isource'?'A':['vsource','vgnd'].includes(component?.type)?'V':'';
     return {type:kind,end:kind==='ac'?field('ac','fstop'):field('tran','tstop'),source,start:kind==='ac'?field('ac','fstart'):field('dc','start'),stop:field('dc','stop'),step:field('dc','step'),unit};
   }});
-  const FIELDS = {dc: ['source', 'start', 'stop', 'step'], tran: ['tstop', 'tstep', 'tstart', 'tmax', 'uic'], ac: ['sweep', 'points', 'fstart', 'fstop']};
+  const FIELDS = {dc: ['source', 'start', 'stop', 'step'], tran: ['tstop', 'tstep', 'tsave', 'tstart', 'tmax', 'uic'], ac: ['sweep', 'points', 'fstart', 'fstop']};
   const readForm = (kind) => Object.fromEntries(FIELDS[kind].map((k) => [k, k === 'uic' ? input(kind, k).checked : input(kind, k).value]));
   function writeForm(kind, f) { for (const k of FIELDS[kind]) { const e = input(kind, k); if (k === 'uic') e.checked = Boolean(f[k]); else e.value = f[k] ?? ''; } }
   const stored = (kind) => doc.state.meta?.analysis?.[kind];
@@ -261,7 +272,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
     const value = commit(kind);
     if (!value) { message(tr('simFixFields'), 'ce-err'); return; }
     let circuit; try { circuit = await buildCircuit(kind); } catch (e) { clear(); message(String(e?.message ?? e), 'ce-err'); return; }   // the initial script or a field expression failed
-    const card = analysisLines({[kind]: value})[0] ?? null;
+    const card = analysisLines({[kind]: value}).join('\n') || null;
     clear();
     const extra = directives(), hasMeas = extra.some((x) => new RegExp(`^\\.meas(ure)?\\s+${kind}\\s`, 'i').test(x));
     if (circuit && !meters().length && !hasMeas) { message(tr('anNothingMeasured'), 'ce-warn'); return; }   // nothing chosen to be measured: explain how instead of plotting everything
@@ -361,7 +372,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
   });
   for (const kind of KINDS) for (const k of FIELDS[kind]) {
     const e = input(kind, k);
-    e.addEventListener('change', () => { if (!running) { clear(); commit(kind); if (e.tagName==='INPUT' && e.type==='text' && e.value.trim()) { try { e.value=formatEngineeringNumber(parseEngineeringQuantity(e.value, kind === 'tran' ? 's' : kind === 'ac' && e.id !== 'sim-ac-points' ? 'Hz' : kind === 'dc' ? (/^i/i.test(input('dc','source').value) ? 'A' : 'V') : '')); } catch { /* keep invalid input editable */ } } } });
+    e.addEventListener('change', () => { if (!running) { clear(); commit(kind); if (k === 'tsave') { const s = parseSaveStep(e.value); if (s > 0) e.value = saveStepText(s); } else if (e.tagName==='INPUT' && e.type==='text' && e.value.trim()) { try { e.value=formatEngineeringNumber(parseEngineeringQuantity(e.value, kind === 'tran' ? 's' : kind === 'ac' && e.id !== 'sim-ac-points' ? 'Hz' : kind === 'dc' ? (/^i/i.test(input('dc','source').value) ? 'A' : 'V') : '')); } catch { /* keep invalid input editable */ } } } });
     e.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && e.tagName === 'INPUT' && e.type !== 'checkbox') { ev.preventDefault(); e.dispatchEvent(new Event('change', {bubbles: true})); dialog.close(); playNow(); } });
   }
   play.addEventListener('click', playNow);

@@ -12,7 +12,7 @@ import {dcSweepValues} from '../../circuits/dc-sweep.js';
 import {LINEAR_NETLIST_LIMITS} from '../../circuits/linear-netlist.js';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {expandSubcircuits} from './analog-subckt.js?v=1.1.183';
-import {extractDirectives} from '../../circuits/netlist-directives.js';
+import {extractDirectives, parseTsave} from '../../circuits/netlist-directives.js';
 import {splitTokens} from '../../circuits/netlist-expand.js';
 import {BJT_DEFAULTS, BJT_MODELS, hasGummelPoon} from '../../circuits/bjt-model.js';
 import {ANALOG_DOMAIN_ID, FOLDER_MODEL, usesFolderModel, OPAMP_RAIL_LEVELS, IDEAL_DIODE_RON, opampCardName, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE, voltmeterSignalCard, ammeterSignalCard, defaultParams} from './analog.js?v=1.1.183';
@@ -168,7 +168,7 @@ function ammeterKindParams(kv) {
   return {params};
 }
 
-/** `.op`, `.dc`, `.ac`, `.tran` lines of meta.analysis ({op?:true, dc?:{source,start,stop,step}, ac?:{sweep,points,fstart,fstop}, tran?:{tstep,tstop,tstart?,tmax?,uic?}}). */
+/** `.op`, `.dc`, `.ac`, `.tran` lines of meta.analysis ({op?:true, dc?:{source,start,stop,step}, ac?:{sweep,points,fstart,fstop}, tran?:{tstep,tstop,tstart?,tmax?,uic?,tsave?}}). */
 export function analysisLines(a) {
   if (!a || typeof a !== 'object') return [];
   const out = [];
@@ -181,6 +181,7 @@ export function analysisLines(a) {
     if ((t.tmax ?? 0) !== 0) parts.push(fmtNum(t.tmax));
     if (t.uic) parts.push('UIC');
     out.push(parts.join(' '));
+    if (t.tsave > 0) out.push(`.options tsave=${fmtNum(t.tsave)}`);
   }
   if (Array.isArray(a.directives)) out.push(...a.directives);   // .step / .meas / .ic / .nodeset exactly as written
   return out;
@@ -908,6 +909,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
 
   /* ---- cards ---- */
   const recs = [], byId = new Map(), models = new Map(), analysis = {};
+  let tsaveCard = null;
   const claim = (id, line) => { if (byId.has(lc(id))) { D(line, 'error', 'duplicate-id', `Duplicate component id "${id}".`); return false; } return true; };
   const pendingSeq = [...seq.recs];   // Latch / Flip-flop blocks, in their place in the card order
   const addSeq = (rec) => { if (claim(rec.id, rec.line)) { byId.set(lc(rec.id), rec); recs.push(rec); } };
@@ -928,6 +930,10 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
           }
         }
         else if (name === '.op') { if (tokens.length !== 1) err('syntax', '.op takes no arguments.'); else analysis.op = true; }
+        else if ((name === '.options' || name === '.option') && /^\S+\s+tsave\s*=\s*\S+$/i.test(card.text.trim())) {
+          if (tsaveCard) err('duplicate-tsave', 'Only one .options tsave is supported.');
+          else tsaveCard = {line: card.line, value: parseTsave(card.text.trim())};
+        }
         else if (name === '.ac' || name === '.tran' || name === '.dc') {
           const {key, value} = parseAnalysis(tokens);
           if (analysis[key]) err('duplicate-analysis', `Duplicate ${name} card.`); else analysis[key] = value;
@@ -1439,6 +1445,10 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   const nodeNames = new Set(live.flatMap((r) => r.nodes));
   const meta = prev ? JSON.parse(JSON.stringify(prev.meta)) : {};
   if (title && title !== DEFAULT_TITLE) meta.title = title; else delete meta.title;
+  if (tsaveCard) {   // the order of `.tran` and `.options tsave` is free
+    if (!analysis.tran) D(tsaveCard.line, 'warning', 'tsave-without-tran', '.options tsave only applies to a .tran analysis; it is ignored and will not be written back.');
+    else if (tsaveCard.value > 0) analysis.tran = {...analysis.tran, tsave: tsaveCard.value};
+  }
   if (Object.keys(analysis).length) meta.analysis = analysis; else if (L.present || !prev) delete meta.analysis;
   const W = {reg, comps: [], junctions: [], wires: [], meta, counters: prev ? JSON.parse(JSON.stringify(prev.counters)) : {component: {}, wire: 0, junction: 0}, rec: new Map(), nodeNames};
   const order = [];

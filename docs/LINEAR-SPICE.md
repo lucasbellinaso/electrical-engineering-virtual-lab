@@ -453,6 +453,13 @@ que incluem a grade, os pontos de quebra e os pontos intermediários do controle
 devolve `max-steps` antes de integrar. Os dois motores transitórios compartilham um limite de
 `min(maxSteps, 1000000)` pontos somados entre as fontes antes de eliminar duplicatas.
 
+**Passo de salvamento.** `.options tsave=<s>` (campo "Passo de salvamento (µs)" do editor; `options.tsave` no solver, em segundos)
+reduz só o que é gravado: a integração, o controle de passo e os passos aceitos não mudam. Em branco ou 0, todos os pontos aceitos
+com t >= tstart são gravados. Com valor positivo, gravam-se o primeiro ponto e, na grade `k·tstep`, um a cada
+`max(1, ceil(tsave/tstep))` pontos, contados do primeiro ponto da grade a partir de tstart (mesma regra do FastSim,
+`assets/js/core/recording.js`). Figuras, `.meas`, Workspace e script final usam os pontos gravados, portanto picos entre eles podem
+ser omitidos. Como as amostras ficam na grade, os passos de um `.step` passam a ter o mesmo eixo de tempo. O ngspice ignora a opção.
+
 Em varreduras `.step`, a exportação para o script final rejeita colisões entre identificadores normalizados,
 eixos e o parâmetro de varredura. O Workspace do ponto de operação exibe Vd e Id por diodo em cada coluna.
 

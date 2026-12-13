@@ -84,6 +84,7 @@ export function runCircuitAnalysis(request) {
     if (kind !== 'ac' && Object.keys(dir.nodeset).length) o.nodeset = dir.nodeset;
     // AC: the .nodeset seeds the operating point the circuit is linearised at (as in SPICE; a bistable latch needs it to converge)
     if (kind === 'ac' && Object.keys(dir.nodeset).length) o.op = {...(o.op ?? {}), nodeset: dir.nodeset};
+    if (kind === 'tran' && dir.tsave > 0) o.tsave = dir.tsave;
     let result;
     try {
       result = kind === 'op' ? solveNonlinearDC(text, o)

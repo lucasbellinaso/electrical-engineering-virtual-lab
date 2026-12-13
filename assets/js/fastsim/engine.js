@@ -9,7 +9,7 @@
  * @module fastsim/engine
  */
 import { BLOCKS, sigLength, sineFactor, sampleRate } from './blocks.js';
-import { recordingStride } from './sample-rate.js';
+import { recordingStride } from '../core/recording.js';
 import { createMultiStage } from './multistage.js';
 import { igbtConductionLoss, switchingEnergy, thermalParams, THERMAL_BIN } from './devices.js';
 

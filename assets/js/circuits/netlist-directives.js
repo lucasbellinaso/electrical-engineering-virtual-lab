@@ -4,6 +4,7 @@
 //   .step [param] <name> list <v1> <v2> ...                            explicit values
 //   .meas ...                                                          see measure.js
 //   .ic v(node)=<volts> ...                                            node voltages forced in the t = 0 operating point (transient)
+//   .options tsave=<s>                                interval between the recorded points of a transient (0 = all); ngspice ignores it
 //   .nodeset v(node)=<volts> ...                                       starting guess of the DC Newton iteration (a hint, never a constraint)
 // extractDirectives(text) blanks those cards (line numbers stay) and returns them parsed, with `diagnostics` for what is wrong.
 import {parseNumber} from '../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
@@ -13,7 +14,7 @@ import {splitTokens} from './netlist-expand.js';
 import {parseMeasure} from './measure.js';
 
 export const STEP_LIMITS = Object.freeze({maxValues: 200});
-const NAMES = new Set(['.step', '.meas', '.measure', '.ic', '.nodeset', '.print']);
+const NAMES = new Set(['.step', '.meas', '.measure', '.ic', '.nodeset', '.print', '.options', '.option']);
 const num = (s) => { const v = parseNumber(String(s)); if (!Number.isFinite(v)) throw new Error('not finite'); return v; };
 
 /** Values of a `.step` sweep: lin (start..stop by inc), dec / oct (points per decade / octave), or an explicit list. */
@@ -69,6 +70,14 @@ function parseNodeValues(tokens, what) {
   return out;
 }
 
+/** Value in seconds of a `.options tsave=<s>` card. Throws {code, message}. */
+export function parseTsave(card) {
+  const raw = card.slice(card.indexOf('=') + 1).trim();
+  const v = parseNumber(raw);
+  if (!Number.isFinite(v) || v < 0) throw {code: 'tsave-number', message: `.options tsave: invalid interval "${raw}".`};
+  return v;
+}
+
 /**
  * extractDirectives(text) -> {text, step, measures, ic, nodeset, diagnostics}. `text` has the directive cards replaced by `*` lines
  * (same line numbers). `step`: {kind:'param'|'element', name, values, sweep} | null; `measures`: parsed `.meas` cards; `ic` / `nodeset`:
@@ -76,7 +85,7 @@ function parseNodeValues(tokens, what) {
  */
 export function extractDirectives(text) {
   const diagnostics = [], measures = [], prints = [];
-  let step = null, ic = {}, nodeset = {};
+  let step = null, ic = {}, nodeset = {}, tsave;
   const lines = translateMicroSign(String(text).replace(/\r\n?/g, '\n'), true).split('\n');
   const clean = (i) => { const l = lines[i], c = endOfLineCommentStart(l); return (c >= 0 ? l.slice(0, c) : l).trim(); };
   for (let i = 1; i < lines.length; i++) {
@@ -87,10 +96,15 @@ export function extractDirectives(text) {
     let card = first; const cont = [];
     while (i + 1 < lines.length && clean(i + 1).startsWith('+')) { i++; cont.push(i); card += ' ' + clean(i).slice(1); }
     const start = i - cont.length, line = start + 1;
+    const option = head === '.options' || head === '.option';
+    if (option && !/^\.options?\s+tsave\s*=\s*\S+$/i.test(card)) continue;   // other options stay for the parser to report
     lines[start] = '*'; for (const k of cont) lines[k] = '*';
     const tokens = splitTokens(card);
     try {
-      if (head === '.step') {
+      if (option) {
+        if (tsave !== undefined) throw {code: 'duplicate-tsave', message: 'Only one .options tsave is supported.'};
+        tsave = parseTsave(card);
+      } else if (head === '.step') {
         if (step) throw {code: 'duplicate-step', message: 'Only one .step card is supported.'};
         step = parseStep(tokens);
       } else if (head === '.meas' || head === '.measure') {
@@ -108,7 +122,7 @@ export function extractDirectives(text) {
       diagnostics.push({line, severity: 'error', code: e.code, message: e.message});
     }
   }
-  return {text: lines.join('\n'), step, measures, prints, ic, nodeset, diagnostics};
+  return {text: lines.join('\n'), step, measures, prints, ic, nodeset, tsave, diagnostics};
 }
 
 /**

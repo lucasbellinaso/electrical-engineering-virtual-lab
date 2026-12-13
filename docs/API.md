@@ -756,7 +756,7 @@ selecionam o subconjunto GP; `LEVEL` só aceita 1. Sem `LEVEL` e sem parâmetros
 Política em [VISUAL-EDITOR.md §4](VISUAL-EDITOR.md#4-sincronização-netlistdiagrama). Sem DOM, sem `eval`; números e tokens vêm do tokenizador do solver (`tokenizeLine`, `parseNumber`) e `.tran` é validado por `validateTran`.
 
 - **Grafo → texto:** `buildNetlist(doc,{layout:true})` acrescenta antes de `.end` (SPICE continua válido; ignorado se `analysis` for dado), em ordem canônica:
-  `.op/.ac/.tran` (de `doc.state.meta.analysis = {op?, ac?:{sweep,points,fstart,fstop}, tran?:{tstep,tstop,tstart,tmax,uic}}`; o título é `meta.title`),
+  `.op/.ac/.tran` (de `doc.state.meta.analysis = {op?, ac?:{sweep,points,fstart,fstop}, tran?:{tstep,tstop,tstart,tmax,uic,tsave?}}`; o título é `meta.title`),
   `* @pos <id> <x> <y> r<rot> [m]`, `* @label <id> <nome> <x> <y> r<rot> [m]`, `* @ground <id> <x> <y> r<rot> [m]` (um por componente, na ordem do documento),
   `* @display <id> name=0|1 value=0|1` (só componentes com `display`), `* @params <id> k=v ...` (parâmetros **inativos** de fontes diferentes do padrão, p.ex. `dc` de uma PULSE),
   `* @junction <id> <x> <y>` e `* @wire <id> <de> <para> <x1> <y1> ... <xn> <yn>` (`de/para`: `comp.porta`, id de junção ou `-` para ponta livre; os pontos são a polilinha completa).
