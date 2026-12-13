@@ -227,3 +227,139 @@ echo "Resultados em $work"
 ```
 
 </details>
+
+## F0 · Sensibilidade ao passo elétrico com PWM de 10 kHz
+
+Ensaio exploratório de convergência interna na mesma revisão. Foram 16 configurações de 1 s em malha fechada, incluindo a referência. Variou-se o passo elétrico e a opção `switchingEvents`. O controle e a portadora mantiveram período de 100 µs, o tempo morto permaneceu em 1 µs, a mecânica em 20 µs e a térmica em 1 ms. Seguiu-se o relógio mecânico do benchmark. O exemplo original usa 10 µs. Cada execução recalcula o controle. A diferença incorpora a resposta da malha a erros anteriores.
+
+![Erro das correntes, da tensão média por ciclo e da tensão amostrada](fastsim-pwm.svg)
+
+### Como ler os resultados
+
+- Referência interna com eventos, dt = 0.125 µs, 800 passos por ciclo. O refinamento de 0.25 para 0.125 µs mostra sensibilidade residual, sobretudo nas bordas. O limite contínuo e a exatidão física permanecem em aberto.
+- Janela com carga de 0.8 a 1 s, 2000 períodos completos. Erro de forma de onda em % = 100 vezes a norma euclidiana da diferença dividida pela norma da referência nos mesmos instantes. Para I, empilhar AM1, AM2 e AM3. Para V, usar VM1, tensão de linha ab na saída do inversor. Usar os fins dos passos, sem interpolação nem ajuste de fase. A grade comum a cada par muda com dt.
+- V média compara 2000 médias individuais. Em cada ciclo, somar a tensão no fim de cada subintervalo multiplicada por sua duração e dividir por 100 µs. A quadratura à direita inclui os subpassos do motor de eventos. V amostrada compara diretamente as leituras de VM1. Uma borda deslocada pode produzir uma diferença de cerca de 600 V em uma amostra. A métrica normalizada pode superar 100%.
+- As três últimas colunas são diferenças relativas **assinadas de valores eficazes**. I usa todas as amostras nativas das três fases. V ponderada usa a raiz da média de V² ponderada pela duração dos subintervalos. V registrada usa apenas a grade de saída sem decimação. Cada RMS é comparado com a mesma definição na referência fina. Valores de referência de 5.53863 A, 383.509 V e 383.546 V, respectivamente.
+
+| dt (µs) | Eventos | I (%) | V média (%) | V amostrada (%) | Δ RMS I (%) | Δ RMS V ponderada (%) | Δ RMS V registrada (%) |
+|---:|:---:|---:|---:|---:|---:|---:|---:|
+| 0.25 | Sim | 0.0102 | 0.0142 | 1.1963 | -0.0007 | 0.0001 | 0.0077 |
+| 0.5 | Não | 0.3682 | 1.1960 | 22.0562 | 0.0023 | -0.0184 | -0.0281 |
+| 0.5 | Sim | 0.0297 | 0.0351 | 2.3297 | -0.0020 | 0.0003 | 0.0005 |
+| 1 | Não | 0.9804 | 2.2101 | 31.0505 | -0.0048 | -0.0567 | -0.0663 |
+| 1 | Sim | 0.0689 | 0.0772 | 2.8069 | -0.0047 | 0.0007 | 0.1042 |
+| 2 | Não | 2.1187 | 5.6198 | 49.7272 | 0.0271 | -0.1319 | -0.1416 |
+| 2 | Sim | 0.1470 | 0.1626 | 4.3985 | -0.0102 | 0.0011 | 0.1224 |
+| 4 | Não | 4.5421 | 7.4444 | 71.4994 | 0.0960 | -0.4926 | -0.5022 |
+| 4 | Sim | 0.3024 | 0.3205 | 4.6050 | -0.0210 | 0.0012 | 0.0339 |
+| 5 | Não | 7.0939 | 11.6457 | 77.4680 | 0.2483 | -0.5216 | -0.5312 |
+| 5 | Sim | 0.3794 | 0.3859 | 8.7555 | -0.0270 | 0.0026 | 1.5942 |
+| 10 | Não | 14.2978 | 17.2854 | 103.6555 | 0.7808 | -1.2933 | -1.3028 |
+| 10 | Sim | 0.7852 | 0.7896 | 15.3387 | -0.0533 | 0.0015 | 4.0222 |
+| 20 | Não | 32.2437 | 43.4387 | 109.5750 | 3.0838 | -1.7197 | -1.7292 |
+| 20 | Sim | 1.5453 | 1.5538 | 21.8011 | -0.1072 | 0.0020 | 3.6802 |
+
+### Interpretação e limites
+
+- Com eventos e dt de 5 µs, o erro RMS de corrente foi 0.0210 A e o das médias de tensão foi 1.051 V. Na janela de 0.6 a 0.8 s após o degrau, os erros normalizados foram 0.3023% e 0.3334%. Esses valores são agregados e podem ocultar picos.
+- Para metas exploratórias de 0.5% e 1% nas duas métricas em regime, os maiores passos ensaiados que atendem a ambas com eventos foram 5 e 10 µs. Para estudar comutações, definir tolerâncias próprias de instante de borda, largura de pulso e tempo morto. Avaliar a tensão amostrada separadamente.
+- Com 10 µs e eventos, o desvio do RMS da tensão registrada foi +4.0222%, enquanto a estimativa ponderada apresentou +0.0015%. Exportar os instantes de comutação e as integrais por ciclo permitiria estudar essa diferença no Workspace. A saída amostrada sozinha não permite recuperar pulsos inteiramente internos ao passo.
+- Todos os passos dividem o período da portadora. Não extrapolar os resultados a outra razão de frequências, outra fase de amostragem, outro acionamento ou uma validação externa.
+
+### Reprodução
+
+Executar em cópia de trabalho descartável na raiz do projeto com Node 24 e Python com NumPy. O observador cria um módulo temporário ao lado do runner, limita a gravação a quatro sinais e preserva o cálculo de perdas. Conferiu-se igualdade byte a byte dos 64 vetores gravados de 0.5 a 1 s, com e sem o observador, usando o mesmo filtro de gravação. O CSV inclui também as janelas de 0.5 a 0.6 s e de 0.6 a 0.8 s. O sufixo 1 indica eventos habilitados.
+
+<details>
+<summary>Comandos para reproduzir as curvas e gerar data.csv</summary>
+
+```bash
+set -eu
+OUT=$(mktemp -d)
+export OUT
+cat > "$OUT/sub.mjs" <<'NODE'
+import {readFileSync,writeFileSync,rmSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+const loader=code=>import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+const path=resolve('assets/js/fastsim/runner.js'),src=readFileSync(path,'utf8');
+const marker='const plan = compileModel(flat, resolved, { scriptHost });';
+if(!src.includes(marker))throw Error('runner changed');
+const signals=['AM1','AM2','AM3','VM1'];
+const temp=path.replace('runner.js','pwm-audit-'+process.pid+'.js');
+writeFileSync(temp,src.replace(marker,marker+'\n  globalThis.observe(plan);plan.records=plan.records.filter(r=>r.names.some(n=>'+JSON.stringify(signals)+'.includes(n)));'));
+const {runModel}=await import(pathToFileURL(temp));rmSync(temp);
+for(const tag of process.argv.slice(2)){
+const [h,e]=tag.split('_').map(Number),m=JSON.parse(readFileSync('experiments/fast-sim/examples/inverter-motor.json','utf8'));
+m.scripts.post='';
+Object.assign(m.simulation,{dt:h*1e-6,decimation:1,mechDecimation:20/h,thermalDecimation:1000/h,switchingEvents:!!e});
+const acc=new Float64Array(10000),sq=new Float64Array(10000);let end=0;
+globalThis.observe = plan=>{
+ const net=plan.elec.net, j=net.outputIndex('VM1.v'), original=net.stepper.bind(net);
+ if(!(j>=0))throw Error('VM1');
+ net.stepper=(...args)=>{
+   const st=original(...args), set=st.setSubStepHook.bind(st);
+   let ticks=0,period=Math.round(100/h)*64;
+   st.setSubStepHook=fn=>set((d,y0,y1,sw)=>{
+     if(fn)fn(d,y0,y1,sw);
+     const k=Math.floor(ticks/period), n=Math.round(d*1e6*64/h);
+     if(ticks+n>(k+1)*period)throw Error('period');
+     acc[k]+=n*y1[j]/period; sq[k]+=n*y1[j]**2/period;
+     ticks+=n; end=ticks/period;
+   });
+   st.setSubStepHook(null);
+   return st;
+ };
+};
+
+const {signals:s,t}=await runModel(m,{}, {loader});
+if(t.length!==1e6/h+1 || Math.abs(t.at(-1)-1)>1e-11)throw Error('grid');
+if(end!==10000||!acc.every(Number.isFinite))throw Error(end);
+writeFileSync((process.env.OUT+'/')+tag+'mean',Buffer.from(acc.buffer));
+writeFileSync((process.env.OUT+'/')+tag+'sq',Buffer.from(sq.buffer));
+for(const n of signals){
+let a=s[n].subarray(500000/h);
+if(a.length!==500000/h+1||!a.every(Number.isFinite))throw Error(n);
+writeFileSync((process.env.OUT+'/')+tag+n,Buffer.from(a.buffer,a.byteOffset,a.byteLength))}
+console.log(tag,t.length)
+}
+
+NODE
+node "$OUT/sub.mjs" 0.125_1 0.25_1 0.5_0 0.5_1 1_0 1_1 2_0 2_1 4_0 4_1 5_0 5_1 10_0 10_1 20_0 20_1
+cd "$OUT"
+python3 - <<'PY'
+import numpy as np,os,csv
+def rms(x):return np.sqrt(np.mean(x*x))
+def read(tag,n):return np.fromfile(tag+n,dtype=np.float64)
+def data(tag):
+ h=float(tag.split('_')[0])
+ return np.stack([read(tag,n) for n in ['AM1','AM2','AM3','VM1']])
+ref='0.125_1'
+base=data(ref)
+tags=[f'{h}_{ev}' for h in [0.25,0.5,1,2,4,5,10,20] for ev in [0,1] if os.path.isfile(f'{h}_{ev}VM1')]
+rows=[]
+for tag in tags:
+ h=float(tag.split('_')[0])
+ d=data(tag)
+ for start,stop in [(0.8,1),(0.6,0.8),(0.5,0.6)]:
+  a=round((start-.5)*1e6/h)+1;b=round((stop-.5)*1e6/h)+1
+  ratio=round(h/.125)
+  y=d[:,a:b];r=base[:,a*ratio:b*ratio:ratio]
+  rf=base[:,(a-1)*ratio+1:(b-1)*ratio+1]
+  i=y[:3];v=y[3];ir=r[:3];vr=r[3]
+  out=[tag,start,100*rms(i-ir)/rms(ir),100*rms(v-vr)/rms(vr),100*(rms(i)/rms(rf[:3])-1),100*(rms(v)/rms(rf[3])-1),rms(i-ir),rms(v-vr),rms(rf[:3]),rms(rf[3])]
+  if os.path.isfile(ref+'mean') and os.path.isfile(tag+'mean'):
+   sel=slice(round(start*10000),round(stop*10000))
+   u,u0=[read(k,'mean')[sel] for k in (tag,ref)]
+   v2,v20=[np.sqrt(np.mean(read(k,'sq')[sel])) for k in (tag,ref)]
+   out+=[100*rms(u-u0)/rms(u0),100*(v2/v20-1),rms(u-u0),rms(u0),v20,100*rms(u-v.reshape(-1,round(100/h)).mean(axis=1))/rms(u0)]
+  rows.append(out)
+  if start==.8: print(tag,*['%.4f'%x for x in out[2:6]+out[10:12]])
+with open('data.csv','w') as f:
+ w=csv.writer(f);w.writerow('tag start Iwave Vwave Irms VrmsSample IerrA VerrV IrefA VrefV VavgWave Vrms VavgErrV VavgRefV VtrueRefV Vdisplay'.split());w.writerows(rows)
+
+PY
+echo "$OUT/data.csv"
+```
+
+</details>
