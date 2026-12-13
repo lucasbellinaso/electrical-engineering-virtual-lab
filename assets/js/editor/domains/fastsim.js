@@ -99,7 +99,7 @@ const LABEL_ALIASES = {net_label: {type: 'label'}, netlabel: {type: 'label'}, th
 // ---- electrical ----
 def('ground', {prefix: 'GND', cat: 'electrical', W: 40, H: 30, ports: [port('e', 'p', 20, 0)]});
 // Same symbol styles as the EEVL Spice R, L, C (icons chosen in the inspector); the drawing is in fastsim-view.js.
-const RLC_STYLES = {resistor: ['zigzag', 'rectangle'], capacitor: ['parallel-plates', 'polarized'], inductor: ['air-core', 'iron-core']};
+const RLC_STYLES = {resistor: ['zigzag', 'rectangle'], capacitor: ['parallel-plates', 'polarized', 'series-rc'], inductor: ['air-core', 'iron-core', 'series-rl']};
 /** IGBT drawing: with the antiparallel diode, or without it (the model then blocks emitter -> collector current). The MOSFET always keeps its body diode. */
 const TRANSISTOR_STYLES = ['with-diode', 'no-diode'];
 /** The parameters of the antiparallel diode (Vf, rf, Err and their values at the second temperature, the recovery exponent bRr, the Vf coefficient) only exist while the IGBT has it. */
@@ -348,6 +348,8 @@ const SUM_PARAMS = {signs: txt('+-'), over: {type: 'enum', options: ['ports', 'e
 }
 dynBlock('product', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'PR', cat: 'math', centre: true, params: {n: count(2, 2, MAXN)}});
 block('saturation', ['u'], ['y'], {prefix: 'SAT', cat: 'math', params: {lower: txt('-1'), upper: txt('1')}});
+// Transport delay e^{-s tau}: circular buffer at the simulation step (blocks.js, tdelay).
+block('tdelay', ['u'], ['y'], {prefix: 'TD', cat: 'math', params: {tau: txt('1e-3'), x0: txt('0')}, val: ['tau', 's']});
 block('dynamic_saturation', ['u', 'up', 'lo'], ['y'], {prefix: 'DSAT', cat: 'math'});
 block('rate_limiter', ['u'], ['y'], {prefix: 'RL', cat: 'math', params: {rising: txt('1e3'), falling: txt('-1e3'), y0: txt('0')}});
 block('deadzone', ['u'], ['y'], {prefix: 'DZ', cat: 'math', params: {start: txt('-0.5'), end: txt('0.5')}});
