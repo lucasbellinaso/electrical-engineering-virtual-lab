@@ -900,6 +900,11 @@ Disposição como a do EEVL Scripts (`experiments/fast-sim/`), sobre a infraestr
 
 **Regra do integrador contínuo (`integrator`).** O padrão é **Tustin** (trapezoidal): `y_k = y_{k-1} + dt/2 (u_{k-1} + u_k)`, com `y_0 = x0`; exato para entradas lineares no tempo (uma rampa `2t` integra a `t²` sem defasagem) e com alimentação direta de `dt/2`. Dentro de um **laço de realimentação** a alimentação direta cria um laço algébrico; nesse caso o compilador usa o **Tustin preditivo** (`method=predictive`): a entrada atual é estimada pela sua variação, `u_k ≈ 2u_{k-1} − u_{k-2}` (no 1º passo, `u_k ≈ u_{k-1}`), de modo que `y_k = y_{k-1} + dt/2 (u_{k-1} + 2u_{k-1} − u_{k-2})` não tem alimentação direta e continua de 2ª ordem. Um aviso é registrado; defina `simulation.integration` como `predictive` (ou `euler`) para silenciar. `integration=euler` é o Euler explícito (`x_{k+1} = x_k + dt u_k`, 1ª ordem). Sinais complexos sempre usam Euler. Os limites `lower`/`upper` atuam na saída `y`. Cuidado de estabilidade: o preditivo é explícito (limite `|λ dt| < 1` no eixo real; Euler: 2), então em laços rápidos escolha `dt` menor ou `method=euler`. Teste: `tests/fastsim-integrator-method.test.mjs`.
 
+**Cores dos fios.** Preto: elétrico; vermelho: térmico; azul: sinal (real, inteiro ou complexo); verde: comando (liga a porta `g` de
+chave, IGBT, MOSFET ou tiristor, sai de um PWM, é o nome lido por uma chave no estilo `name`, ou é booleano na última execução);
+cinza: mecânico. Vetores e feixes são mais grossos. No tema escuro o preto vira a cor clara do texto. O fio selecionado mantém a cor e
+ganha um realce azul (`experiments/fast-sim/wire-style.js`).
+
 ## 14. Integração dos blocos `integrator` (ajuste `simulation.integration`)
 
 Escolha em Simulação › Integração (texto: `simulation ... integration=rk4`); vale para todos os integradores (o método é configuração da simulação, não parâmetro do bloco): `tustin`, `euler`, `predictive`, `heun`, `rk4`, `rosenbrock`. Critérios (λ = autovalor mais rápido do laço de sinais, `dt` = passo):

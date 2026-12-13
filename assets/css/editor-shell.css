@@ -402,13 +402,13 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .eev-tab:focus-visible,.eev-tab-x:focus-visible{outline-offset:-3px}
 .eev-tab-name{max-width:24ch;overflow:hidden;text-overflow:ellipsis}
 
-/* Fast Sim wire colours: physical domain, or signal dtype after a run; vectors (width > 1) are thicker */
-.eev-wire[data-dom=electrical]{color:#c0392b}.eev-wire[data-dom=mechanical]{color:#2e8b57}.eev-wire[data-dom=thermal]{color:#d2691e}
-.eev-wire[data-sig=real]{color:#1d5fd1}.eev-wire[data-sig=bool]{color:#8e44ad}.eev-wire[data-sig=int]{color:#a0680a}.eev-wire[data-sig=complex]{color:#00897b}
-[data-theme=dark] .eev-wire[data-dom=electrical]{color:#ff8a7a}[data-theme=dark] .eev-wire[data-dom=mechanical]{color:#6fd49a}[data-theme=dark] .eev-wire[data-dom=thermal]{color:#ffab70}
-[data-theme=dark] .eev-wire[data-sig=real]{color:#7fb0ff}[data-theme=dark] .eev-wire[data-sig=bool]{color:#cf9bef}[data-theme=dark] .eev-wire[data-sig=int]{color:#f0c060}[data-theme=dark] .eev-wire[data-sig=complex]{color:#5fd6c8}
+/* Fast Sim wire colours: electrical black, thermal red, signal (real, int, complex) blue, gate command and boolean green, mechanical gray; vectors (width > 1) are thicker */
+.eev-wire[data-dom=electrical]{color:var(--ink)}.eev-wire[data-dom=mechanical]{color:#6b7280}.eev-wire[data-dom=thermal]{color:#c0392b}
+.eev-wire[data-dom=signal]{color:#1d5fd1}.eev-wire[data-dom=signal][data-cmd],.eev-wire[data-dom=signal][data-sig=bool]{color:#1e8449}
+[data-theme=dark] .eev-wire[data-dom=mechanical]{color:#a5adb9}[data-theme=dark] .eev-wire[data-dom=thermal]{color:#ff8a7a}
+[data-theme=dark] .eev-wire[data-dom=signal]{color:#7fb0ff}[data-theme=dark] .eev-wire[data-dom=signal][data-cmd],[data-theme=dark] .eev-wire[data-dom=signal][data-sig=bool]{color:#6fd49a}
 .eev-wire[data-vec]{stroke-width:3.2}
-.eev-wire.eev-selected[data-dom],.eev-wire.eev-selected[data-sig]{color:var(--blue)}.eev-wire.eev-selected[data-vec]{stroke-width:4}
+.eev-wire.eev-selected[data-dom]{filter:drop-shadow(0 0 3px var(--blue))}.eev-wire.eev-selected[data-vec]{stroke-width:4}
 
 .eev-refused-bg{fill:#fff;stroke:#ba3535;stroke-width:1.5}.eev-refused-x{stroke:#ba3535;stroke-width:2.4;stroke-linecap:round;fill:none}.eev-refused{pointer-events:all}
 .eev-wire[data-bundle]{stroke-width:5}.eev-wire[data-dom=bundle]{color:#6b5b95}[data-theme=dark] .eev-wire[data-dom=bundle]{color:#b9a9f0}
