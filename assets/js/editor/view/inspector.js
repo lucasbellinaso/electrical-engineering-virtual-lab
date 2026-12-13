@@ -262,7 +262,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           input.addEventListener('eev-linked', () => { r.update(); updateSub(); });
           updateSub();
           wrap.append(r.row, subRow); line.append(wrap);
-        } else if (name === 'symbolStyle' || (name === 'thermal' && s.options?.length) || (name === 'angle' && comp.type === 'gearbox')) {   // `thermal` (Fast Sim IGBT / MOSFET): pin / label / none, as miniatures
+        } else if (name === 'symbolStyle' || (name === 'angle' && comp.type === 'gearbox')) {   // `thermal` stays a list: its options draw the same miniature
           input.hidden = true;
           const wrap = h('div', {class: 'eev-kind'});
           // voltmeter / ammeter: "with signal output" is a symbol of its own in the grid (the stored `output` flag follows it; no separate field)
@@ -311,7 +311,6 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
               , 'opamp-marked': 'M0 5H16M0 15H16M16 1V19L45 10Z M45 10H60M19 5H25M22 2V8M19 15H25'
               , 'transistor-circle': 'M0 10H21M21 3V17M21 7L38 2M21 13L38 18M38 2V0M38 18V20M30 0A10 10 0 1 0 30 20A10 10 0 1 0 30 0'
               , 'transistor-no-circle': 'M0 10H21M21 3V17M21 7L38 2M21 13L38 18M38 2V0M38 18V20'
-              , pin: 'M12 3H40V17H12ZM40 10H60', label: 'M12 3H40V17H12ZM44 5H60V15H44Z', none: 'M12 3H40V17H12ZM8 19L44 1'   // thermal connection: junction with a lead, with a name tag, without
               , triangle: 'M0 10H18M18 1V19L42 10ZM42 10H60'                              // Gain (block-symbols.js styles)
               , square: 'M0 10H18M18 1H42V19H18ZM42 10H60'
               , box: 'M0 6H18M0 14H18M18 1H42V19H18ZM42 10H60M35 5H26L31 10L26 15H35'     // Sum: box with Σ
