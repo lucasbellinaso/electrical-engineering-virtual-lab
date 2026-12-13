@@ -116,12 +116,18 @@ BLOCKS.constant = {
   init: (p) => ({ v: toVec(p.value) }),
   output: (s, ins, outs) => { outs[0].set(s.v); },
 };
+// At a known boundary, integrate up to the left limit and record the right limit.
+function beforeEdge(t, start, left) {
+  const eps = 4 * Number.EPSILON * Math.abs(start);
+  return left ? t <= start + eps : t < start - eps;
+}
 BLOCKS.step = {
+  start: s => s.t0,
   feedthrough: () => false, sampleTime: () => 0, pure: true,
   widths: (p) => [Math.max(toVec(p.before).length, toVec(p.after).length)],
   init: (p, c) => ({ t0: scalar(p.t0, 't0', c.id), b: toVec(p.before), a: toVec(p.after) }),
   output: (s, ins, outs, c) => {
-    const src = c.t >= s.t0 ? s.a : s.b, o = outs[0];
+    const src = beforeEdge(c.t, s.t0, c.left) ? s.b : s.a, o = outs[0];
     for (let i = 0; i < o.length; i++) o[i] = src[src.length === 1 ? 0 : i];
   },
 };
@@ -132,22 +138,24 @@ export function sineTiming(p, id) {
   if (beforeStart !== 'initial' && beforeStart !== 'offset') throw new Error(`fastsim: ${id}.beforeStart deve ser initial ou offset`);
   return { startTime, beforeStart };
 }
-export function sineFactor(s, t) {
+export function sineFactor(s, t, left = false) {
   const start = s.startTime;
   // Roundoff in k*dt or t+dt must not postpone an aligned jump by a whole step.
-  if (t < start && start - t > 4 * Number.EPSILON * start && s.beforeStart === 'offset') return 0;
+  if (s.beforeStart === 'offset' && beforeEdge(t, start, left)) return 0;
   return Math.sin(s.w * Math.max(0, t - start) + s.ph);
 }
 BLOCKS.sine = {
+  start: s => s.startTime,
   feedthrough: () => false, sampleTime: () => 0, pure: true,
   widths: (p) => [Math.max(toVec(p.amp).length, toVec(p.offset ?? 0).length)],
   init: (p, c) => ({ ...sineTiming(p, c.id), amp: toVec(p.amp), off: toVec(p.offset ?? 0), w: 2 * Math.PI * scalar(p.f, 'f', c.id), ph: scalar(p.phase ?? 0, 'phase', c.id) * Math.PI / 180 }),
   output: (s, ins, outs, c) => {
-    const sn = sineFactor(s, c.t), o = outs[0];
+    const sn = sineFactor(s, c.t, c.left), o = outs[0];
     for (let i = 0; i < o.length; i++) o[i] = s.amp[s.amp.length === 1 ? 0 : i] * sn + s.off[s.off.length === 1 ? 0 : i];
   },
 };
 BLOCKS.ramp = {
+  start: s => s.t0,
   feedthrough: () => false, sampleTime: () => 0, pure: true,
   widths: (p) => [toVec(p.slope).length],
   init: (p, c) => ({ sl: toVec(p.slope), t0: scalar(p.t0 ?? 0, 't0', c.id) }),

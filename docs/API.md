@@ -845,6 +845,14 @@ Símbolos tscircuit só entram como recurso `<image href>`, nunca inline. Págin
 - Operating point da página: `solveNonlinearDC` na thread principal. **TODO:** o Worker de circuitos (`linear-worker.js`) só executa `solveLinearDC`; mover o não linear para um Worker.
 - Testes: `tests/editor-view.test.mjs` e `tests/editor-interaction.test.mjs` (Node); navegador real: `node scripts/check-circuit-editor-browser.mjs` (Chrome headless via CDP com entrada real de mouse/teclado; `EEVL_CHROME_NO_SANDBOX=1` como root; `--screenshot=caminho.png`).
 
+## Eventos do FastSim
+
+Em `assets/js/fastsim/network.js`, `stepper.stepEvents(x, u, switchStates, events, out?, sample?)` aceita
+cortes de fonte `{tau, source:true}` em segundos e comandos `{tau, switchIndex, newState}`.
+O callback `sample(tau, left)` atualiza o vetor de entradas sem avançar estados. `resolveInputs(x, u, out, offset)`
+reavalia a topologia no limite direito de um salto. O resultado do motor informa os cortes em `stats.sourceEvents`.
+O [contrato do FastSim](FAST-SIM.md) detalha a integração, as grades e as limitações.
+
 ## Núcleo matemático: assets/js/core/
 
 Módulos ESM puros (sem DOM, sem dependências, importáveis em Node e no navegador),

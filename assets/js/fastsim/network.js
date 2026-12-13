@@ -519,7 +519,7 @@ export function createNetwork(spec) {
       return flips;
     }
     const res = { iterations: 0, topologyKey: '' };
-    // Eventos dentro do passo: sub-intervalos de duração m·dt/nq (m inteiro), com (Ad,Bd) em um LRU próprio (C,D são os da topologia).
+    // Eventos dentro do passo: sub-intervalos de duração m·dt/nq (m fracionário nas bordas conhecidas das fontes), com (Ad,Bd) em um LRU próprio (C,D são os da topologia).
     const nq = Math.max(1, Math.round(1 / (opts.tauQuant ?? 1e-6)));
     const tauLimit = Math.max(1, opts.eventCacheLimit ?? 8192);
     /** @type {Map<string, {Ad:Float64Array, Bd:Float64Array}>} */
@@ -593,12 +593,12 @@ export function createNetwork(spec) {
 
     // A real crossing changes topology at the boundary. Resolve the algebraic
     // state there with x fixed, never replay the interval in the new topology.
-    function settleBoundary(u, y, offset) {
+    function settleBoundary(u, y, offset, state = xn) {
       if (!ndio) return 0;
       for (let it = 1; ; it++) {
         if (!flipDiodes(y, it < maxSwitchIter, true)) return it - 1;
         if (it >= maxSwitchIter) throw convergenceError('fim do trecho', offset);
-        evalOut(lookup(), xn, u, y);
+        evalOut(lookup(), state, u, y);
       }
     }
 
@@ -610,7 +610,7 @@ export function createNetwork(spec) {
     let consumed = 0;
     /** Avança até `m/nq·dt` com os estados de chaves atuais (swNorm); y de fim em y1. Com NL/NC o avanço pode parar no cruzamento de um
      *  segmento (`consumed` = m efetivamente avançado, a rotina externa continua). @returns {number} iterações */
-    function subCore(x, u, m, detect, start) {
+    function subCore(x, u, m, detect, start, sample) {
       xs.set(x);
       if (nss) selectStateSegs(xs);
       if (locate) for (let k = 0; k < ndio; k++) if (dForce[k] >= 0) { diodeStates[k] = dForce[k]; dForce[k] = -1; }   // diodo que cruzou zero no trecho anterior
@@ -618,6 +618,9 @@ export function createNetwork(spec) {
       for (;;) {
         let it = 0;
         const h = dt * mm / nq;
+        // The state uses midpoint ZOH. Device tests and losses use the two
+        // one-sided limits, including after a retry shortens this interval.
+        if (sample) sample(dt * start / nq, false);
         for (;;) {
           it++;
           t = lookup();
@@ -628,6 +631,7 @@ export function createNetwork(spec) {
               continue;
             }
           }
+          if (sample) sample(dt * (start + mm / 2) / nq, false);
           if (mm === nq) { ad = t.Ad; bd = t.Bd; } else {
             const k = `${t.key}@${mm}`;
             let tt = tauCache.get(k);
@@ -650,10 +654,11 @@ export function createNetwork(spec) {
             for (let j = 0; j < nu; j++) s += bd[i * nb + j] * u[j];
             xn[i] = s;
           }
+          if (sample) sample(dt * (start + mm) / nq, true);
           evalOut(t, xn, u, y1);
           if (nchk === 0) break;
           if (detD && flipDiodes(y1, false, true)) {
-            const m1 = diodeSplit(mm);   // diodo cruza zero dentro do passo: encurta o trecho até o instante interpolado
+            const m1 = diodeSplit(mm, sample);   // diodo cruza zero dentro do passo: encurta o trecho até o instante interpolado
             if (m1 > 0) { mm = m1; detD = false; again = true; segSt.diodeSplits++; break; }
           }
           // The diode state was consistent at the beginning. Any subsequent
@@ -709,7 +714,7 @@ export function createNetwork(spec) {
      * entre as saídas do início (y0) e do fim provisório (y1) com a topologia atual: corrente direta cruzando `ih` (desliga) ou tensão direta cruzando `vf` (liga).
      * Marca em `dForce` os diodos que cruzam nesse instante (ficam forçados ao novo estado no início do próximo trecho). Devolve -1 se não há cruzamento antes do fim.
      */
-    function diodeSplit(mm) {
+    function diodeSplit(mm, sample) {
       let best = mm;
       for (let k = 0; k < ndio; k++) {
         const d = dioOut[k];
@@ -724,7 +729,9 @@ export function createNetwork(spec) {
           if (v0 <= dvf[k] + tolV) f = (dvf[k] - v0) / (v1 - v0);
         }
         if (!(f >= 0)) continue;
-        const q = Math.max(splitQ, Math.round(f * mm / splitQ) * splitQ);
+        // Rounding a source-driven turn-on backwards can immediately undo it
+        // when the next interval checks its actual starting voltage.
+        const q = sample ? Math.max(1, Math.ceil(f * mm)) : Math.max(splitQ, Math.round(f * mm / splitQ) * splitQ);
         fq[k] = q;
         if (q < best) best = q;
       }
@@ -733,19 +740,19 @@ export function createNetwork(spec) {
       return best;
     }
     /** Avança `m/nq·dt` (dividindo nos cruzamentos de segmentos de NL/NC e de diodos, se houver). @returns {number} iterações */
-    function subStep(x, u, m, start = 0) {
-      if (!recover && !nss && !locate) return subCore(x, u, m, false, start);
+    function subStep(x, u, m, start = 0, sample) {
+      if (!recover && !nss && !locate) return subCore(x, u, m, false, start, sample);
       let rem = m, total = 0, guard = 0, cuts = 0, limit = m;
       while (rem > 0) {
         const offset = start + m - rem, size = Math.min(rem, limit);
         const detect = guard < 4 * (nss + ndio) + 16;
-        if (!recover) total += subCore(x, u, size, detect, offset);
+        if (!recover) total += subCore(x, u, size, detect, offset, sample);
         else {
           if (ndio) { savedDiodes.set(diodeStates); savedDForce.set(dForce); }
           if (nseg) { savedSegments.set(segState); savedForced.set(forced); }
           const switches = segSt.switches, splits = segSt.splits, crossings = segSt.diodeSplits;
           try {
-            total += subCore(x, u, size, detect, offset);
+            total += subCore(x, u, size, detect, offset, sample);
           } catch (error) {
             if (error.code !== 'FASTSIM_CONVERGENCE') throw error;
             diodeStates.set(savedDiodes); dForce.set(savedDForce);
@@ -827,26 +834,40 @@ export function createNetwork(spec) {
        * Passo dt com comutações em instantes exatos. `events = [{tau, switchIndex, newState}]` (tau em segundos dentro de [0, dt],
        * qualquer ordem); `switchStates` são os estados no início do passo. O passo é dividido nos instantes (quantizados em
        * dt·tauQuant); cada trecho usa (Ad(h), Bd(h)) por `c2d` em cache LRU (chave topologia + h quantizado). Diodos como em `step`
-       * (verificados no início e no fim de cada trecho). Sem eventos ⇒ idêntico a `step`.
+       * (verificados no início e no fim de cada trecho). Eventos {tau, source:true} preservam o tempo exato.
+       * sample(tau, left) atualiza u in place para cada avaliação, pelo lado esquerdo quando left=true.
        * @param {Float64Array} x @param {ArrayLike<number>} u @param {Uint8Array|number[]} switchStates
-       * @param {{tau:number, switchIndex:number, newState:number|boolean}[]} events @param {Float64Array} [out]
+       * @param {Array<{tau:number, switchIndex?:number, newState?:number|boolean, source?:boolean}>} events @param {Float64Array} [out] @param {(tau:number, left:boolean)=>void} [sample]
        */
-      stepEvents(x, u, switchStates, events, out) {
-        if (!events || events.length === 0) return api.step(x, u, switchStates, out);
+      stepEvents(x, u, switchStates, events, out, sample) {
+        if (!events || events.length === 0) {
+          if (!sample) return api.step(x, u, switchStates, out);
+          loadSwitches(switchStates);
+          res.iterations = subStep(x, u, nq, 0, sample);
+          if (out) out.set(y1);
+          res.topologyKey = topo.key;
+          return res;
+        }
         loadSwitches(switchStates);
-        const evs = events.map((e, i) => ({ n: Math.min(nq, Math.max(0, Math.round(e.tau / dt * nq))), k: e.switchIndex, v: e.newState ? 1 : 0, i }))
+        const evs = events.map((e, i) => ({ n: Math.min(nq, Math.max(0, e.source ? e.tau / dt * nq : Math.round(e.tau / dt * nq))), k: e.source ? -1 : e.switchIndex, v: e.newState ? 1 : 0, i }))
           .sort((a, b) => a.n - b.n || a.i - b.i);
         { // descarta eventos que não mudam o estado corrente (evita dividir o passo à toa)
           const cur = Uint8Array.from(swNorm.map((v, k) => (isThy[k] ? gateThy[k] : v))); let w = 0;
-          for (const ev of evs) if (cur[ev.k] !== ev.v) { cur[ev.k] = ev.v; evs[w++] = ev; }
+          for (const ev of evs) {
+            if (ev.k !== -1) {
+              if (cur[ev.k] === ev.v) continue;
+              cur[ev.k] = ev.v;
+            }
+            evs[w++] = ev;
+          }
           evs.length = w;
         }
         let nPrev = 0, total = 0, e = 0;
         while (true) {
           const nNext = e < evs.length ? evs[e].n : nq;
-          if (nNext > nPrev) { total += subStep(x, u, nNext - nPrev, nPrev); nPrev = nNext; }
+          if (nNext > nPrev) { total += subStep(x, u, nNext - nPrev, nPrev, sample); nPrev = nNext; }
           if (e >= evs.length) break;
-          while (e < evs.length && evs[e].n === nNext) { setSw(evs[e].k, evs[e].v); e++; }
+          while (e < evs.length && evs[e].n === nNext) { if (evs[e].k !== -1) setSw(evs[e].k, evs[e].v); e++; }
         }
         if (out) for (let i = 0; i < ny; i++) out[i] = y1[i];
         res.iterations = total; res.topologyKey = topo ? topo.key : '';
@@ -867,6 +888,11 @@ export function createNetwork(spec) {
         d.ron = d.ron0 * (1 + binW * rb); d.vf = d.vf0 * (1 + binW * vb);
         dvf[dioIndexOf.get(id)] = d.vf;
         return true;
+      },
+      /** Resolve the right limit after an input jump without advancing time or accumulating losses. */
+      resolveInputs(x, u, out, offset) {
+        evalOut(lookup(), x, u, out);
+        settleBoundary(u, out, offset, x);
       },
       /** Apenas observação ao fim do passo, sem alterar segmentos nem chaves. */
       project(x, u, out) { evalOut(lookup(), x, u, out); return out; },

@@ -425,11 +425,20 @@ function dragWindow(win, handleSel, onMove) {
   });
 }
 let simWinPos = null;
+function placeSimDialog() {
+  const d = $('#sim-dialog');
+  if (!d.open) return;
+  // Drop desktop coordinates on narrow screens and remeasure after a resize.
+  const pos = mobile?.isPhone() ? null : simWinPos;
+  d.style.maxHeight = '';
+  const {width, height} = d.getBoundingClientRect();
+  const x = Math.max(4, Math.min(innerWidth - width - 4, pos?.x ?? (innerWidth - width) / 2));
+  const y = Math.max(4, Math.min(innerHeight - height - 8, pos?.y ?? (innerHeight - height) / 2));
+  Object.assign(d.style, {left: `${x}px`, top: `${y}px`, transform: 'none', maxHeight: `${innerHeight - y - 8}px`});
+}
 function openSimDialog() {
   const d = $('#sim-dialog'); if (running() || d.open) return;
-  fillAnLists(); d.showModal();
-  const r = d.getBoundingClientRect(), x = simWinPos?.x ?? r.left, y = simWinPos?.y ?? r.top;   // centred the first time; afterwards where it was left (moving/resizing needs plain left/top)
-  Object.assign(d.style, {left: `${Math.max(4, Math.min(innerWidth - 80, x))}px`, top: `${Math.max(4, Math.min(innerHeight - 48, y))}px`, transform: 'none', maxHeight: `${innerHeight - Math.max(4, Math.min(innerHeight - 48, y)) - 8}px`});
+  fillAnLists(); d.showModal(); placeSimDialog();
 }
 const simValid = () => !document.querySelector('#sim-fields [aria-invalid="true"]');
 function showScript() {
@@ -1136,6 +1145,7 @@ async function boot() {
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => view.setTool('select'));
+  addEventListener('resize', placeSimDialog);
   dragWindow($('#sim-dialog'), '.ce-win-head', (p) => { simWinPos = p; });
   on('#pause-sim', togglePause); on('#sim-config', openSimDialog); on('#sim-close', () => $('#sim-dialog').close()); on('#sim-done', () => $('#sim-dialog').close());
   $('#sim-config').addEventListener('contextmenu', (e) => { e.preventDefault(); openSimDialog(); });

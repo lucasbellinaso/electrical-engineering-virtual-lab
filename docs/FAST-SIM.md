@@ -159,8 +159,7 @@ O padrão de 0 s inicia a senoide na primeira amostra. Os diagramas salvos devem
 **Valor antes do início** (`beforeStart`) escolhe entre **Valor inicial da senoide** (`initial`, padrão),
 que mantém `offset + A·sin(φ)`, e **Offset** (`offset`), que mantém apenas a componente constante e pode causar um salto.
 Em `vsine3`, o offset é zero, a amplitude é `Vll·√(2/3)` e as fases são `φ`, `φ − 120°` e `φ − 240°`.
-A rede elétrica ainda avança com a fonte no ponto médio do passo. Para representar um salto sem atravessá-lo
-dentro do passo, escolha `startTime` múltiplo de `dt`.
+Com eventos ativos, a rede avança com o valor no ponto médio de cada trecho. Sem eventos, alinhe `startTime` à grade de `dt` para evitar que um salto fique dentro do passo.
 
 | Tipo | Portas | Parâmetros |
 |---|---|---|
@@ -384,12 +383,16 @@ compartilhados; `high`/`low`/`vth`/`vs`/`tpd` não se aplicam (saídas booleanas
   `{topologies, cacheHits, cacheMisses, buildMs, subSteps, tauCacheSize, tauHits, tauMisses, diodeSplits, ...}`. Opções extras do `stepper`: `locateDiodes` (localiza o cruzamento por zero de
   diodos/tiristores e divide o passo, seção 9) e `binWidth` (largura relativa do bin de `Ron`/`Vf`, padrão 0,01). `stepper.setDeviceBins(id, rBin, vBin)` fixa os bins de um elemento `D`/`IGBTD`/`THY` com `tvar: true`
   (`ron = ron0·(1 + w·rBin)`, `vf = vf0·(1 + w·vBin)`); os bins entram na chave de topologia (seção 8, "Dependência da temperatura").
-- `stepper.stepEvents(x, u, switchStates, events, out?)` — `events = [{tau, switchIndex, newState}]` (tau em s dentro de [0, dt], qualquer
-  ordem; `switchStates` = estados no início do passo). Sem eventos ≡ `step`. O passo é dividido nos instantes (arredondados a múltiplos de
+- `stepper.stepEvents(x, u, switchStates, events, out?, sample?)` — `events = [{tau, switchIndex, newState}]` (tau em s dentro de [0, dt], qualquer
+  ordem; `switchStates` = estados no início do passo). Sem eventos nem `sample`, equivale a `step`. As bordas das chaves são tratadas nos instantes (arredondados a múltiplos de
   `dt·tauQuant`, padrão 1e-6; o motor usa `eventQuant` = 1/64); cada trecho de duração `h` usa `Ad(h), Bd(h)` por `c2d` em um LRU próprio
-  (chave = topologia + múltiplo inteiro de `dt·tauQuant`, limite `eventCacheLimit`; `C, D` são os da topologia); eventos que não mudam o
+  (chave = topologia + duração em unidades de `dt·tauQuant`, limite `eventCacheLimit`; `C, D` são os da topologia); eventos que não mudam o
   estado são descartados; diodos verificados no início e no fim de cada trecho. `stepper.setSubStepHook((h, yInício, yFim, chaves) => ...)`
-  é chamado após cada trecho aceito (também em `step`, com `h = dt`) e serve às perdas por sub-intervalo.
+  é chamado após cada trecho aceito e serve às perdas por subintervalo.
+  Eventos `{tau, source:true}` separam trechos no instante informado, sem arredondamento à grade PWM.
+  O callback opcional `sample(tau, left)` escreve em `u` os valores no instante relativo `tau` em segundos.
+  Usa o limite esquerdo se `left` e o direito nos demais casos. Pode ser chamado várias vezes em uma tentativa.
+  `resolveInputs(x, u, out, offset)` resolve a topologia no limite direito com estado fixo e tempo relativo `offset`, sem contabilizar perdas ou avançar o estado.
 
 `assets/js/fastsim/devices.js` — modelos auxiliares sem rede: perdas do IGBT
 (`igbtConductionLoss`, `switchingEnergy`), `inductionMotor(params)` → `{electricalElements,
@@ -477,9 +480,9 @@ A opção `simulation.physicalCoupling` é independente de `integration`, que co
 
 Na indução, o dispositivo prevê ψ₁ = ψ₀ + h·dψ₀/dt e fornece a média das forças contraeletromotrizes inicial e prevista. A solução exponencial do fluxo usa (i₀ + i₁)/2. A máquina síncrona mantém o ângulo no ponto médio para a força contraeletromotriz e avança o rotor uma vez por passo.
 
-Nos dois modos, as fontes senoidais nativas usam o ponto médio na integração e o instante registrado para observar tensão e corrente. A observação conserva a topologia do trecho. A previsão das fontes controladas continua exclusiva do modo preditivo.
+Nos dois modos, as fontes senoidais nativas usam o ponto médio na integração e o instante registrado para observar tensão e corrente. A observação conserva a topologia do trecho. Com eventos ativos, as fontes controladas por caminhos temporais reconhecidos também são avaliadas em cada trecho nos dois modos (seção 9).
 
-A rede mantém a discretização ZOH por topologia. O método aproxima as entradas contínuas uma vez por passo elétrico, sem iteração implícita entre redes ou transformação bilinear da matriz inteira. Sensores de outras redes mantêm a última leitura disponível. Pulsos ausentes na grade elétrica podem escapar da média. Verificar convergência ao reduzir o passo e as decimações em sistemas fortemente acoplados.
+A rede mantém a discretização ZOH por topologia. O método aproxima as entradas contínuas uma vez por trecho, sem iteração implícita entre redes ou transformação bilinear da matriz inteira. Sensores de outras redes mantêm a última leitura disponível. Pulsos ausentes na grade elétrica podem escapar da média se a transição não for rastreável. Verificar convergência ao reduzir o passo e as decimações em sistemas fortemente acoplados.
 
 Com `switchingEvents=true`, escolher dt/64, dt/128, dt/256 ou uma fração personalizada `eventQuant` em (0, 1]. O motor arredonda o inverso para obter um número inteiro de divisões. O modo automático (`autoEventQuant=true`, padrão false) escolhe no início da execução a menor das três divisões predefinidas que comporte 16 intervalos no menor tempo morto positivo dos blocos PWM. Sem tempo morto positivo usa 64. Se nem 256 bastarem, usa 256. É uma heurística de resolução temporal, sem garantia de erro. A tabela de estatísticas informa a divisão utilizada. A resolução de saída continua dependendo da decimação.
 
@@ -633,7 +636,18 @@ resultados são idênticos aos anteriores. Hipótese: `Rc` constante (sem depend
 
 ## 9. Motor, plano, engine e runner (implementados)
 
-**Eventos de comutação (`simulation.switchingEvents`, padrão `false`).** Blocos com `events(state, samples, c, emit)` (`pwm`, `compare`)
+**Eventos de fontes e PWM (`simulation.switchingEvents`, padrão `false`).** A opção no relógio funciona mesmo sem chave.
+`vsine` e `vsine3` informam `startTime`. Para entradas controladas, o motor rastreia `step`, `sine` e `ramp`
+por `gain`, `sum`, `product`, `saturation`, `mux` e `demux`. As outras entradas desses caminhos mantêm o valor da grade.
+Em cada trecho elétrico de duração h, o estado avança com a entrada no ponto médio e a topologia e as perdas usam
+o limite direito do início e o esquerdo do fim. O sensor registra o limite direito. Os cortes de fonte coincidentes
+contam uma vez em `stats.sourceEvents`. `stats.events` inclui esses cortes e os eventos de comando.
+No acoplamento preditivo, entradas mecânicas e térmicas rastreáveis recebem a soma dos valores nos pontos médios
+ponderada por h/dt, acumulada até o relógio de cada rede. As amostras de controle, scripts e registros mantêm seus instantes.
+Uma borda de degrau ligada à chave usa a grade de comutação. Comparadores e PWM recebem ambos os lados de um salto
+para evitar interpolá-lo como uma rampa.
+
+**Comutação.** Blocos com `events(state, samples, c, emit)` (`pwm`, `compare`)
 calculam, em cada passo, os instantes de cruzamento por interpolação linear de `m − c` entre amostras: a do início do passo (valores reais) e
 as de **avaliação antecipada** em `t+τ` dos blocos marcados `pure` (sem estado: `constant, step, sine, ramp, carrier, gain, sum, product,
 saturation, quantizer, mux, demux, not, compare, datatype...`) que alimentam esses blocos; entradas vindas de blocos com estado e dinâmica contínua (`integrator`, `tf`) são **extrapoladas linearmente** no passo (ver abaixo); as de blocos amostrados
@@ -658,7 +672,7 @@ manutenção `Ih`; `Ih = 0` no diodo; também o desligamento do `THY`); diodo bl
 e os demais são reavaliados no trecho seguinte. Sem cruzamento localizável (instante no último `dt·eventQuant` do trecho, ou saída já inconsistente no início por salto de entrada) a troca é resolvida no contorno correspondente. O custo
 só existe nos passos com troca (a verificação extra roda apenas quando algum diodo é inconsistente). Equações, para corrente que cai de `i0 > 0` a `i1 < 0`: `t* = t0 + h·i0/(i0 − i1)`; o erro do instante é `O(h² i'')` (interpolação linear) mais
 `dt·eventQuant/2` (quantização). Resultado (retificador de meia onda com carga RL, 50 Hz, R = 10 Ω, L = 30 mH, `dt` = 130–230 µs; `tests/fastsim-phase1.test.mjs`): erro do instante de extinção ≈ 0,5 µs contra ≈ 40 µs sem a localização (a extinção sem ela cai no contorno anterior do passo).
-O **acendimento** por tensão de fonte permanece quantizado no passo: as fontes são constantes no passo (valor do ponto médio), então `v_ak` não cruza `Vf` dentro dele, e o instante de ignição de uma fonte senoidal continua com erro `O(dt)`.
+Quando há reavaliação de fontes, os cruzamentos interpolados de diodos e tiristores usam o próximo múltiplo de `dt/nq` a partir do início do trecho, limitado pelo fim do trecho. Isso evita antecipar o acendimento. A quantização acrescenta menos de um intervalo da grade ao instante interpolado. Cruzamentos múltiplos sem mudança de sinal entre as extremidades podem escapar. Verifique a convergência ao reduzir `dt`.
 
 **Sugestão e escolha automática de decimação multitaxa (`simulation.autoDecimation`, padrão `false`).** Ao iniciar a simulação o motor calcula, para cada rede
 (`network.timeConstants(sw)`, que usa `eigvals` de `assets/js/core/eigen.js` sobre `A` da topologia inicial; mecânica e térmica têm topologia única; a elétrica usa os
@@ -814,11 +828,10 @@ fases; T = torque eletromagnético médio; P = soma da perda média dos 6 IGBTs)
 - A localização do cruzamento dos diodos, a extrapolação da modulante e a realimentação térmica (padrão desligada) não alteraram estes números além do ruído (erros iguais a ±0,05 ponto percentual; tempos dentro da variação de ±15 % da VM): a verificação extra roda só em passos com troca de diodo.
 - Corte de erro de temporização do conversor (caso de teste do buck, `dt` = 40 µs, período 100 µs): média de saída com eventos concorda com
   `D·Vin` (corrigido pelas Ron) em < 0,2 %; sem eventos, o erro passa de 2 %.
-- Limitações do modo de eventos: (i) a extinção de diodos/tiristores é localizada por interpolação linear (seção 9), mas o **acendimento** por fonte continua no contorno do passo
-  (fontes constantes no passo) e a energia de recuperação reversa `Err` usa o instante localizado só no nível do passo; (ii) entradas do `pwm`/`compare` vindas de `integrator`/`tf` são
-  extrapoladas linearmente (seção 9); as de blocos amostrados (controlador em script, `dtf`, `zoh`) e de sensores continuam constantes no passo (ZOH); (iii) o instante é quantizado em `dt·eventQuant` (1/64 ⇒ ≤ 78 ns em `dt` = 10 µs; `eventQuant` menor
-  aumenta as falhas do cache e o tempo: 1/2048 deixou o caso de 10 µs ≈ 2x mais lento); (iv) sub-passos usam as mesmas entradas `u` (fontes no
-  ponto médio do passo inteiro); (v) o motor de indução, o fluxo e as redes mecânica/térmica continuam no passo `dt`.
+- Limitações do modo de eventos. O instante de recuperação reversa depende da resolução do cruzamento.
+  A interpolação dos sinais de controle tem as restrições da seção 9. Passos menores podem ser necessários para entradas
+  de alta frequência. Uma grade PWM mais fina aumenta o custo do cache. O motor e o fluxo continuam no passo elétrico,
+  e as redes mecânica e térmica mantêm suas decimações. O tratamento das fontes não cria uma solução implícita conjunta.
 
 ## 11. Exemplo hierárquico: buck com estágio de potência em submodelo
 

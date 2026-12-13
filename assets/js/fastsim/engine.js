@@ -12,9 +12,76 @@ import { BLOCKS, sigLength, sineFactor } from './blocks.js';
 import { createMultiStage } from './multistage.js';
 import { igbtConductionLoss, switchingEnergy, thermalParams, THERMAL_BIN } from './devices.js';
 
+/** Evaluate time sources through stateless paths only. Everything else, including
+ * sampled controls, stays at the value already computed on the main clock. */
+function sourceSchedule(plan, inst, sigs, c, predictive) {
+  const {elec, mech, therm} = plan, dt = c.dt;
+  const slow = predictive ? [...(mech?.inputs ?? []), ...(therm?.inputs ?? [])] : [];
+  const inputs = elec?.inputs ?? [];
+  const needed = new Set([...inputs, ...slow].filter(s => s.kind === 'sig').map(s => s.sig));
+  const path = [], timed = new Set(), cuts = new Map(), boundaries = new Set();
+  const pass = new Set(['gain', 'sum', 'product', 'saturation', 'mux', 'demux']);
+  for (let j = inst.length - 1; j >= 0; j--) {
+    const b = inst[j], {inSig, outSig} = b.pb;
+    if (!b.B.pure || !outSig.some(i => needed.has(i)) || outSig.some(i => plan.signals[i].rate)) continue;
+    if (!b.B.start && !pass.has(b.type)) continue;
+    path.push(b);
+    for (const i of inSig) needed.add(i);
+  }
+  function add(time) {
+    if (!(time > 0)) return;
+    const k = Math.floor(time / dt), tau = time - k * dt;
+    const eps = 8 * Number.EPSILON * Math.max(time, dt);
+    if (tau <= eps || dt - tau <= eps) { boundaries.add(Math.round(time / dt)); return; }
+    if (!cuts.has(k)) cuts.set(k, new Set());
+    cuts.get(k).add(tau);
+  }
+  const shadow = sigs.slice(), stages = [];
+  for (const b of path.reverse()) {
+    if (b.B.start) add(b.B.start(b.state));
+    else if (!b.pb.inSig.some(i => timed.has(i))) continue;
+    for (const i of b.pb.outSig) { timed.add(i); shadow[i] = new Float64Array(sigs[i].length); }
+    stages.push({ b, ins: b.pb.inSig.map(i => shadow[i]), outs: b.pb.outSig.map(i => shadow[i]) });
+  }
+  const drives = [];
+  inputs.forEach((s, i) => {
+    if (s.kind === 'sine') add(s.startTime);
+    if (s.kind === 'sine' || (s.kind === 'sig' && timed.has(s.sig))) drives.push({s, i});
+  });
+  const averages = new Map();
+  for (const s of slow) if (s.kind === 'sig' && timed.has(s.sig)) averages.set(s.sig, 0);
+  if (!drives.length && !averages.size) return null;
+  for (const [k, times] of cuts) cuts.set(k, [...times].sort((a, b) => a - b));
+  const at = { dry: true, dt };
+  function evaluate(tau, left) {
+    at.t = c.t + tau; at.k = c.k; at.left = left;
+    for (const {b, ins, outs} of stages) b.B.output(b.state, ins, outs, at);
+  }
+  return {
+    cuts, boundaries, averages, electrical: drives.length > 0,
+    sample(u, tau, left) {
+      evaluate(tau, left);
+      for (const {s, i} of drives) u[i] = s.kind === 'sine'
+        ? s.off + s.amp * sineFactor(s, at.t, left) : shadow[s.sig][0];
+    },
+    prepareSlow() {
+      if (!averages.size) return;
+      for (const i of averages.keys()) averages.set(i, 0);
+      const times = cuts.get(c.k);
+      let a = 0;
+      for (let j = 0; j <= (times?.length ?? 0); j++) {
+        const b = times?.[j] ?? dt;
+        evaluate((a + b) / 2, false);
+        for (const i of averages.keys()) averages.set(i, averages.get(i) + shadow[i][0] * ((b - a) / dt));
+        a = b;
+      }
+    },
+  };
+}
+
 /** Predict only the signal paths feeding physical sources. Sampled and discontinuous
  * outputs alias the current value. Never run scripts or advance a block twice. */
-function physicalInputs(plan, inst, sigs, c) {
+function physicalInputs(plan, inst, sigs, c, sources) {
   const {elec, mech, therm} = plan;
   const inputs = net => (net?.inputs ?? []).filter(s => s.kind === 'sig');
   const needed = new Set([...inputs(elec), ...inputs(mech), ...inputs(therm)].map(s => s.sig));
@@ -50,7 +117,8 @@ function physicalInputs(plan, inst, sigs, c) {
         }
       }
       for (const {b, ins, outs} of stages) b.B.output(b.state, ins, outs, end);
-      for (const a of slow) a.sum += mean(a.s.sig);
+      sources?.prepareSlow();
+      for (const a of slow) a.sum += sources?.averages.get(a.s.sig) ?? mean(a.s.sig);
     },
     take(s, count) {
       const a = averages.get(s), value = a.sum / count;
@@ -160,8 +228,10 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   if (T) { st.t = T.net.stepper(dtt, { cacheLimit: sim.cacheLimit, maxSwitchIter: sim.maxSwitchIter }); xt = T.net.x0(); ut = new Float64Array(T.net.nu); yt = new Float64Array(T.net.ny); }
   const motors = E ? E.motors.map((m) => ({ m, st: m.motor.initialState(), i: new Array(m.motor.nph ?? 3).fill(0), te: 0 })) : [];
   const predictive = sim.physicalCoupling === 'predictive';
-  const physical = predictive ? physicalInputs(plan, inst, sigs, c) : null;
-  const endpoint = E?.inputs.some(s => s.kind === 'sine' || (predictive && s.kind === 'sig' && physical.next[s.sig] !== sigs[s.sig]))
+  const sources = sim.switchingEvents ? sourceSchedule(plan, inst, sigs, c, predictive) : null;
+  const sample = sources?.electrical ? (tau, left) => sources.sample(ue, tau, left) : null;
+  const physical = predictive ? physicalInputs(plan, inst, sigs, c, sources) : null;
+  const endpoint = sample || E?.inputs.some(s => s.kind === 'sine' || (predictive && s.kind === 'sig' && physical.next[s.sig] !== sigs[s.sig]))
     ? new Float64Array(ye.length) : null;
   if (predictive) for (const mo of motors) mo.future = mo.m.motor.initialState();
   const igbts = E ? E.igbts.map((q) => ({ q, e: 0, gPrev: 0, p: q.p, P: 0, iEnd: 0, vEnd: 0 })) : [];
@@ -219,7 +289,8 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   const readSensors = (list, y) => { for (let i = 0; i < list.length; i++) sigs[list[i].sig][0] = y[list[i].out]; };
 
   /* eventos de comutação dentro do passo (simulation.switchingEvents): instantes exatos de pwm/compare propagados às chaves */
-  const evMode = !!sim.switchingEvents && !!E && sw.length > 0;
+  const evMode = !!sim.switchingEvents && !!E && (sw.length > 0 || !!sample || E.net.diodeIds.length > 0);
+  let sourceEvents = 0;
   const evq = [];
   let evBlocks = [], fanBlocks = [], breakers = [], exts = [], nEvents = 0;
   const evSets = [], sampObj = [];
@@ -229,7 +300,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     for (const e of exts) sg[e.i] = new Float64Array(sigs[e.i].length);
     return { ext: exts.map((e) => sg[e.i]), fan: fanBlocks.map((b) => ({ b, ins: b.pb.inSig.map((i) => sg[i]), outs: b.pb.outSig.map((i) => sg[i]) })), ev: evBlocks.map((b) => b.pb.inSig.map((i) => sg[i])) };
   };
-  const emitters = [];
+  const emitters = [], transitions = [], directSteps = [];
   if (evMode) {
     const drv = new Map();
     inst.forEach((b) => b.pb.outSig.forEach((sg, port) => drv.set(sg, { b, port })));
@@ -239,6 +310,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       if (!d || depth > 32) return null;
       const { b, port } = d, pb = b.pb;
       switch (b.type) {
+        case 'step': return { b, port, e, inv };
         case 'pwm': case 'compare': return b.B.events ? { b, port, e, inv } : null;
         case 'not': return trace(pb.inSig[0], e, !inv, depth + 1);
         case 'datatype': return pb.params.to === 'complex' ? null : trace(pb.inSig[0], e, inv, depth + 1);
@@ -250,6 +322,12 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     for (let k = 0; k < sw.length; k++) {
       const t = trace(E.swSig[k], 0, false);
       if (!t) continue;
+      if (t.b.type === 'step') {
+        const {t0, a, b} = t.b.state;
+        const after = a[a.length === 1 ? 0 : t.e] > 0.5;
+        if (after !== (b[b.length === 1 ? 0 : t.e] > 0.5)) directSteps.push({ t0, k, value: after !== t.inv });
+        continue;
+      }
       const m = (t.b.tg ??= new Map()), key = t.port * 1048576 + t.e;
       if (!m.has(key)) m.set(key, []);
       m.get(key).push({ k, inv: t.inv });
@@ -261,6 +339,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       for (const sg of b.pb.inSig) { const d = drv.get(sg); if (d && d.b.B.pure && !need.has(d.b)) { need.add(d.b); stack.push(d.b); } }
     }
     fanBlocks = inst.filter((b) => need.has(b));
+    for (const b of fanBlocks) if (b.B.start && b.B.start(b.state) > 0) transitions.push(b.B.start(b.state));
     breakers = fanBlocks.filter((b) => b.B.breaks);
     // sinais de blocos com estado e dinâmica contínua (integrator, tf) que alimentam a cadeia: extrapolação linear (anterior, atual) em vez de ZOH
     const extSet = new Set();
@@ -279,13 +358,27 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   /** Avalia antecipadamente os blocos puros em t+τ e chama `events` dos blocos de comutação; preenche `evq`. */
   const collectEvents = (t) => {
     evq.length = 0;
+    if (directSteps.length) for (const {t0, k, value} of directSteps) if (t0 > t && t0 <= t + dt) {
+      evq.push({tau: t0 - t, switchIndex: k, newState: value});
+      nEvents++;
+    }
     if (!evBlocks.length) return;
     let times = null;
     for (const b of breakers) { const br = b.B.breaks(b.state, t, dt); if (br.length) times = times ? times.concat(br) : br.slice(); }
-    if (times) times.sort((a, b) => a - b); else times = [];
+    // Two samples at one instant bracket a jump. A comparator must not
+    // interpolate a fictitious crossing between the jump and the previous tick.
+    times ??= [];
     times.push(dt);
+    if (transitions.length) for (const start of transitions) {
+      const tau = start - t, eps = 4 * Number.EPSILON * Math.abs(start);
+      if (tau > eps && tau <= dt + eps) {
+        if (tau < dt - eps) times.push(tau, tau);
+        else times.push(dt);
+      }
+    }
+    if (times.length > 1) times.sort((a, b) => a - b);
     for (let j = 1; j <= times.length; j++) {
-      const set = (evSets[j] ??= makeSet()), c2 = { t: t + times[j - 1], k: c.k + 1, dt, dry: false };
+      const set = (evSets[j] ??= makeSet()), c2 = { t: t + times[j - 1], k: c.k + 1, dt, dry: false, left: times[j] === times[j - 1] };
       for (let q = 0; q < exts.length; q++) {   // x(t+τ) ≈ x_k + (x_k − x_{k−1})·τ/dt
         const e = exts[q], v = set.ext[q], cur = sigs[e.i], r = e.has ? times[j - 1] / dt : 0;
         for (let n = 0; n < v.length; n++) v[n] = cur[n] + (cur[n] - e.prev[n]) * r;
@@ -326,7 +419,10 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   applyThermal();
   if (E) {
     fillElec(0);
-    try { st.e.output(xe, ue, ye, sw); } catch (error) { throw electricalError(error); }
+    try {
+      st.e.output(xe, ue, ye, sw);
+      if (sample && E.net.diodeIds.length) st.e.resolveInputs(xe, ue, ye, 0);
+    } catch (error) { throw electricalError(error); }
     readSensors(E.sensors, ye);
     yePrev.set(ye);
     for (const q of igbts) { q.gPrev = sw[q.q.gate]; q.iEnd = ye[q.q.iOut]; q.vEnd = ye[q.q.vOut]; }
@@ -407,6 +503,8 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       if (continuous && g.i === g.len) wrap();
     }
     if (k === N) break;
+    const cuts = sources?.cuts.get(k);
+    if (cuts) sourceEvents += cuts.length;
     if (physical) physical.prepare();
     if (ms) ms.step();   // before the other updates: it evaluates the loop at the stage states and restores the base-step signals
     for (let i = 0; i < updaters.length; i++) { const b = updaters[i]; b.B.update(b.state, b.ins, c); }
@@ -423,17 +521,24 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       }
       yePrev.set(ye);
       try {
-        if (evMode) { collectEvents(c.t); st.e.stepEvents(xe, ue, sw, evq, ye); }
+        if (evMode) {
+          collectEvents(c.t);
+          if (cuts && sample) for (const tau of cuts) evq.push({tau, source: true});
+          st.e.stepEvents(xe, ue, sw, evq, ye, sample);
+        }
         else st.e.step(xe, ue, sw, ye);
       } catch (error) { throw electricalError(error); }
       // Direct feedthrough at the recording instant uses endpoint inputs, not interval averages.
       if (endpoint) {
         for (let i = 0; i < E.inputs.length; i++) {
           const s = E.inputs[i];
-          if (s.kind === 'sine') ue[i] = s.amp * sineFactor(s, c.t + dt) + s.off;
+          if (!sample && s.kind === 'sine') ue[i] = s.amp * sineFactor(s, c.t + dt) + s.off;
           if (predictive && s.kind === 'sig') ue[i] = physical.next[s.sig][0];
         }
-        st.e.project(xe, ue, endpoint);
+        if (sample) sample(dt, false);
+        if (sample && sources.boundaries.has(k + 1)) {
+          try { st.e.resolveInputs(xe, ue, endpoint, dt); } catch (error) { throw electricalError(error); }
+        } else st.e.project(xe, ue, endpoint);
       }
       readSensors(E.sensors, endpoint ?? ye);
       // motores: torque e fluxo
@@ -499,6 +604,6 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   let topologies = 0, hits = 0, misses = 0;
   for (const s of Object.values(st)) { const a = s.stats(); topologies += a.topologies; hits += a.cacheHits; misses += a.cacheMisses; }
   const scriptCalls = inst.reduce((a, b) => a + (b.type === 'script' ? b.state.calls : 0), 0);
-  return { t, signals: signalsOut, times, rates, stats: { mechDecimation: mechDec, thermalDecimation: thDec, steps: N, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode,
-    eventDivisions: evMode ? Math.max(1, Math.round(1 / eventQuant)) : 0, events: nEvents, recoverySplits: st.e?.stats().recoverySplits ?? 0, diodeSplits: st.e ? st.e.stats().diodeSplits : 0 } };
+  return { t, signals: signalsOut, times, rates, stats: { mechDecimation: mechDec, thermalDecimation: thDec, steps: N, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode || !!sources,
+    eventDivisions: evMode ? Math.max(1, Math.round(1 / eventQuant)) : 0, events: nEvents + sourceEvents, sourceEvents, recoverySplits: st.e?.stats().recoverySplits ?? 0, diodeSplits: st.e ? st.e.stats().diodeSplits : 0 } };
 }
