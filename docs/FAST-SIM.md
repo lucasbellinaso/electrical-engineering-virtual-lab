@@ -54,6 +54,12 @@ dispositivos; aqui os modelos são simplificados para velocidade, conforme o ite
   instante exato do cruzamento dentro do passo e a rede divide o passo nesses instantes (seção 9, "Eventos de comutação"); o passo pode
   então ser bem maior (ver desempenho e precisão na seção 10). Com `switchingEvents` os diodos e tiristores também têm o cruzamento por zero localizado e o passo dividido nele (seção 9).
 
+**Paleta do editor (fontes, transformador e sinais).** As fontes elétricas ficam em "Elétrico": tensão CC (`vdc`, desenho de fonte ou
+bateria), tensão CA (`vsine`, ou `vsine3p`: três fontes independentes, com pinos `a an b bn c cn`), corrente CC (`idc`) e corrente CA
+(`isine`, `Ipk`, ou `isine3p`). O transformador de 2 a 6 enrolamentos e os indutores acoplados são um item só; a fonte de sinal
+(constante, degrau, seno, rampa, portadora) também, na categoria "Entradas e saídas de sinais", junto do scope (`probe`). O tipo se
+escolhe nas propriedades. `vgnd` e `vsine3` saíram da paleta e continuam abrindo e simulando em arquivos salvos.
+
 ## 2. Unidades e analogias
 
 | Domínio | "Tensão" (esforço) | "Corrente" (fluxo) | R | C | L |

@@ -134,6 +134,7 @@ function buildPalette() {
   for (const name of ordered) {
     const d = registry.getType(name);
     if (d.annotation) continue;   // text notes come from the Text tool, not from the palette
+    if (name === 'cinductor') continue;   // coupled inductors are chosen in the properties of the transformer
     const id = PALETTE_GROUPS.includes(d.category) ? d.category : 'basic', {grid, count} = cats[id];
     const pv = METER_PALETTE_PREVIEW[name] ?? null, params = {...Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default])), ...pv?.params};
     const b = el('button', {type: 'button', class: 'ce-pal', 'data-type': name, 'aria-pressed': String(activeType === name), 'data-group': id});

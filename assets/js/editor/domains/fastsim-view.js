@@ -76,9 +76,16 @@ const DRAW = {
   nl_capacitor: ({path}) => path('M0 20H26M26 8V32M34 8V32M34 20H60M18 36L42 4M36 4H42V10'),
   diode_curve: ({path}) => path('M0 20H22M38 20H60M22 10L38 20L22 30ZM38 10V30M18 36L42 4M36 4H42V10'),
   sat_inductor: ({path}) => path('M0 20H12a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0H60M10 8H50M10 12H50M14 34H24L28 28L32 28L36 34H46'),
-  vdc: ({path, add, text}) => { path('M0 20H16M44 20H60'); add('circle', {...dot([30, 20], 14)}); text('+', 22, 20, 11); text('−', 38, 20, 11); },
+  vdc: ({path, add, text, p}) => {
+    if (p.symbolStyle === 'battery') { path('M0 20H22M22 8V32M28 14V26M32 8V32M38 14V26M38 20H60'); text('+', 14, 11, 11); return; }
+    path('M0 20H16M44 20H60'); add('circle', {...dot([30, 20], 14)}); text('+', 22, 20, 11); text('−', 38, 20, 11);
+  },
   vsine: ({path, add, text}) => { path('M0 20H16M44 20H60M22 20c2-8 6-8 8 0s6 8 8 0'); add('circle', {...dot([30, 20], 14)}); text('+', 9, 12, 9); },
+  vsine3p: ({path, add, text}) => { for (const y of [20, 60, 100]) { const c = y - 10; path(`M0 ${c}H16M44 ${c}H60M22 ${c}c2-8 6-8 8 0s6 8 8 0`); add('circle', {...dot([30, c], 14)}); text('+', 9, c - 8, 9); } },
   idc: ({path, add}) => { path('M0 20H16M44 20H60M23 20H37M32 15L37 20L32 25'); add('circle', {...dot([30, 20], 14)}); },
+  // AC current source: a sine inside the circle and the reference arrow below it
+  isine: ({path, add}) => { path('M0 20H16M44 20H60M22 17c2-7 6-7 8 0s6 7 8 0M23 27H37M33 24L37 27L33 30'); add('circle', {...dot([30, 20], 14)}); },
+  isine3p: ({path, add}) => { for (const c of [10, 50, 90]) { path(`M0 ${c}H16M44 ${c}H60M22 ${c-3}c2-7 6-7 8 0s6 7 8 0M23 ${c+7}H37M33 ${c+4}L37 ${c+7}L33 ${c+10}`); add('circle', {...dot([30, c], 14)}); } },
   // control signal on the pin g (top), or (symbolStyle name) written above the blade, no pin
   switch: ({path, add, text, p}) => {
     const named = p.symbolStyle === 'name';

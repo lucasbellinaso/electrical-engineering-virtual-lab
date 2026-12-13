@@ -533,7 +533,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     const g = d.link?.group, owner = d.variants ? d : g ? registry.getType(g.typeFor(2)) : null, v = owner?.variants;
     if (!v || (g && !grp)) return null;
     const entries = [];
-    for (const o of v.options) entries.push({id: 't:' + o.type, kind: 'transformer', label: t('inspector.menu.windings', {n: o.value}), thumb: () => thumbnail(o.type)});
+    for (const o of v.options) entries.push({id: 't:' + o.type, kind: 'transformer', label: o.labelKey ? t(o.labelKey) : t('inspector.menu.windings', {n: o.value}), thumb: () => thumbnail(o.type)});
     if (v.split) {
       for (const n of v.split.counts) entries.push({id: 's:' + n, kind: 'coupled', label: t('inspector.menu.coupled', {n}), thumb: () => thumbnail(v.split.type, n)});
       if (v.split.type === 'cinductor' && owner.ports.length === 4) entries.push({id: 'choke', kind: 'emi', label: t('inspector.menu.choke'), thumb: () => thumbnail(v.split.type, 2, 'choke')});

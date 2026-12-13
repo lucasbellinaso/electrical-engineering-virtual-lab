@@ -72,6 +72,7 @@
         "mirror": false,
         "params": {
           "V": "Vdc",
+          "symbolStyle": "dc-circle",
           "measure": ""
         }
       },
@@ -698,9 +699,7 @@
         "X": 1,
         "VM": 1,
         "PRB": 4,
-        "CAR": 1,
         "PWM": 1,
-        "K": 1,
         "SCR": 1,
         "NL": 8
       },

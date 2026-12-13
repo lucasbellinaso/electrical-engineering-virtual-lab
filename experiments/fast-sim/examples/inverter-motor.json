@@ -167,6 +167,7 @@
         "mirror": false,
         "params": {
           "V": "Vdc",
+          "symbolStyle": "dc-circle",
           "measure": ""
         }
       },
@@ -2831,12 +2832,8 @@
         "PRB": 6,
         "SPS": 1,
         "TQS": 1,
-        "ST": 1,
         "MG": 1,
-        "CAR": 1,
         "SCR": 1,
-        "K": 1,
-        "RMP": 1,
         "SAT": 1,
         "NL": 30
       },

@@ -830,6 +830,12 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         break;
       }
       case 'idc': E.elements.push({ id, kind: 'I', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'dc', value: num(c, 'I') }) }); break;
+      case 'isine': E.elements.push({ id, kind: 'I', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'sine', ...sineTiming(c.params, id), amp: num(c, 'Ipk'), w: 2 * Math.PI * num(c, 'f'), ph: num(c, 'phase') * Math.PI / 180, off: num(c, 'offset') }) }); break;
+      case 'vsine3p': case 'isine3p': {   // three independent sources, 120 degrees apart
+        const volt = c.type === 'vsine3p', timing = sineTiming(c.params, id), amp = num(c, volt ? 'Vpk' : 'Ipk'), w = 2 * Math.PI * num(c, 'f'), ph = num(c, 'phase') * Math.PI / 180, off = num(c, 'offset');
+        ['a', 'b', 'c'].forEach((p, k) => E.elements.push({ id: `${id}_${p}`, kind: volt ? 'V' : 'I', a: node(c, p), b: node(c, p + 'n'), input: addIn(E, { kind: 'sine', ...timing, amp, w, ph: ph - k * 2 * Math.PI / 3, off }) }));
+        break;
+      }
       case 'nl_resistor': { const tb = tableOf(c, 'v', 'i', opts.scriptHost); E.elements.push({ id, kind: 'NR', a: node(c, 'p'), b: node(c, 'n'), x: tb.x, y: tb.y, gmin: num(c, 'gmin') }); break; }
       case 'diode_curve': {   // Shockley i = Is (e^{v/(n Vt)} − 1) amostrado em PWL (n segmentos uniformes em range)
         const Is = num(c, 'Is'), nn = num(c, 'n'), Vt = num(c, 'Vt');

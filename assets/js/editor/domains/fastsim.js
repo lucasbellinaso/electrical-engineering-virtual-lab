@@ -77,6 +77,14 @@ const signsCount = (p) => { const t = p.signs; if (typeof t !== 'string' || !/^[
 const countOf = (p, k) => { const n = Number(p[k]); if (!Number.isInteger(n) || n < 1 || n > MAXN) throw new Error(`${k}: inteiro 1–${MAXN}`); return n; };
 const E2 = (n1 = 'p', n2 = 'n', k = 'e') => [port(k, n1, 0, 20), port(k, n2, 60, 20)];
 
+/** Families: one item in the palette; the other kinds (category `variant`, not listed) are chosen in the properties. Same designator prefix, so the
+ *  inspector converts between them keeping the wires (port by index). */
+const family = (param, entries) => ({param, options: entries.map(([value, type, labelKey]) => ({value, type, ...(labelKey ? {labelKey} : {})}))});
+const AC_V = family('phases', [['1', 'vsine', 'variant.ac1'], ['3', 'vsine3p', 'variant.ac3']]);
+const AC_I = family('phases', [['1', 'isine', 'variant.ac1'], ['3', 'isine3p', 'variant.ac3']]);
+const SIGNAL = family('signal', ['constant', 'step', 'sine', 'ramp', 'carrier'].map((t) => [t, t, 'variant.signal.' + t]));
+const WINDINGS = family('windings', [...[2, 3, 4, 5, 6].map((n) => [String(n), n === 2 ? 'transformer' : 'transformer' + n]), ['coupled', 'cinductor', 'variant.coupled']]);
+
 // ---- net label (same name = same net, no wire needed; editor netLabel contract, names are case-sensitive) ----
 // ONE label for every kind of net (electrical, mechanical, thermal, signal): its pin is a wildcard (`any`) that takes the kind of the net it touches.
 // Labels with the same name join their nets; the editor refuses a wire or a name that would join different kinds/domains or two signal drivers, and
@@ -173,7 +181,7 @@ const AMMETER_PARAMS = {
   def('ammeter', {prefix: 'AM', cat: 'electrical', layout: ammeterLayout, W: first.W, H: first.H, ports: first.ports, params: AMMETER_PARAMS, check: validateAmmeterParams});
 }
 // ---- same names and port ids as the SPICE editor (analog.js): coupled inductor / transformers, probes (simplified models, FAST-SIM.md section 4) ----
-def('cinductor', {prefix: 'LK', cat: 'electrical', W: 60, H: 60, ports: [port('e', 'a1', 0, 10), port('e', 'b1', 60, 10), port('e', 'a2', 0, 50), port('e', 'b2', 60, 50)],
+def('cinductor', {prefix: 'TR', variants: WINDINGS, cat: 'variant', W: 60, H: 60, ports: [port('e', 'a1', 0, 10), port('e', 'b1', 60, 10), port('e', 'a2', 0, 50), port('e', 'b2', 60, 50)],
   params: {L1: num('1e-3', 'H'), L2: num('1e-3', 'H'), k: num('0.9'), i1: num('0', 'A'), i2: num('0', 'A'), rpar: num('0', 'Ω')}});
 /** N-winding transformer: winding k = pins (a, b); odd windings on the left, even on the right. Params: n_k (turns), r_k (Ω), ll_k (leakage, H), lm (magnetizing, referred to winding 1), rpar. */
 function transformer(type, nw) {
@@ -185,17 +193,25 @@ function transformer(type, nw) {
   }
   const params = {lm: num('0.1', 'H'), rpar: num('0', 'Ω'), ideal: {...txt('auto'), since: true}};
   for (let k = 1; k <= nw; k++) Object.assign(params, {['n' + k]: num('1'), ['r' + k]: num('0', 'Ω'), ['ll' + k]: num('0', 'H')});
-  def(type, {prefix: 'TR', cat: 'electrical', sym: 'transformer', W: 60, H: Math.max(60, 40 * left), ports, params});
+  def(type, {prefix: 'TR', variants: WINDINGS, cat: nw === 2 ? 'electrical' : 'variant', sym: 'transformer', W: 60, H: Math.max(60, 40 * left), ports, params});
 }
 transformer('transformer', 2);
 for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
 // ---- electrical sources ----
-def('vdc', {prefix: 'V', cat: 'sources', ports: E2(), params: {V: num('12', 'V')}, val: ['V', 'V']});
-def('vgnd', {prefix: 'VG', cat: 'sources', W: 40, H: 50, ports: [port('e', 'p', 20, 0)], params: {V: num('12', 'V')}, val: ['V', 'V']});   // source between the pin and ground
-def('vsine', {prefix: 'VS', cat: 'sources', ports: E2(), params: {Vpk: num('311', 'V'), f: num('60', 'Hz'), phase: num('0', '°'), offset: num('0', 'V'), ...sineStartParams()}, val: ['Vpk', 'V']});
-def('vsine3', {prefix: 'VT', cat: 'sources', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('e', 'n', 60, 30)],
+const dcStyle = {symbolStyle: {type: 'enum', options: ['dc-circle', 'battery'], default: 'dc-circle', since: true}};
+const sineParams = (amp, value, unit) => ({[amp]: num(value, unit), f: num('60', 'Hz'), phase: num('0', '°'), offset: num('0', unit), ...sineStartParams()});
+def('vdc', {prefix: 'V', cat: 'electrical', ports: E2(), params: {V: num('12', 'V'), ...dcStyle}, val: ['V', 'V']});
+def('vsine', {prefix: 'VS', variants: AC_V, cat: 'electrical', ports: E2(), params: sineParams('Vpk', '311', 'V'), val: ['Vpk', 'V']});
+def('idc', {prefix: 'IS', cat: 'electrical', ports: E2(), params: {I: num('1', 'A')}, val: ['I', 'A']});
+def('isine', {prefix: 'ISA', variants: AC_I, cat: 'electrical', ports: E2(), params: sineParams('Ipk', '1', 'A'), val: ['Ipk', 'A']});
+/** Three independent sources drawn side by side (phases 0, -120 and +120 degrees), not connected to each other: each has its two pins. */
+const THREE = () => ['a', 'b', 'c'].flatMap((p, k) => [port('e', p, 0, 10 + 40 * k), port('e', p + 'n', 60, 10 + 40 * k)]);
+def('vsine3p', {prefix: 'VS', variants: AC_V, cat: 'variant', W: 60, H: 100, ports: THREE(), params: sineParams('Vpk', '311', 'V'), val: ['Vpk', 'V']});
+def('isine3p', {prefix: 'ISA', variants: AC_I, cat: 'variant', W: 60, H: 100, ports: THREE(), params: sineParams('Ipk', '1', 'A'), val: ['Ipk', 'A']});
+// Former sources, no longer in the palette (category `legacy`): kept so that saved files, netlists and text models still open and run.
+def('vgnd', {prefix: 'VG', cat: 'legacy', W: 40, H: 50, ports: [port('e', 'p', 20, 0)], params: {V: num('12', 'V')}, val: ['V', 'V']});   // source between the pin and ground
+def('vsine3', {prefix: 'VT', cat: 'legacy', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('e', 'n', 60, 30)],
   params: {Vll: num('380', 'V'), f: num('60', 'Hz'), phase: num('0', '°'), ...sineStartParams()}, val: ['Vll', 'V']});
-def('idc', {prefix: 'IS', cat: 'sources', ports: E2(), params: {I: num('1', 'A')}, val: ['I', 'A']});
 // ---- power semiconductors ----
 // Switch: one control input only (a signal). `pin` (default): the signal enters the pin g on top; `name`: no pin, the signal is written beside the
 // drawing (as the controlled sources: a named meter or net label, which model.js connects to g). Same Ron / Roff as before. tdOn / tdOff: turn-on / turn-off
@@ -285,11 +301,11 @@ def('heatsink', {prefix: 'HS', cat: 'thermal', W: 60, H: 50, ports: [port('th', 
 def('temp_sensor', {prefix: 'TSN', cat: 'thermal', ports: [port('th', 'p', 0, 20), port('out', 'T', 60, 20)]});
 // ---- signal blocks ----
 const block = (type, ins, outs, o = {}) => { const b = blockPorts(ins, outs, o.W ?? 80, o.centre); def(type, {...o, W: b.W, H: b.H, ports: b.ports}); };
-block('constant', [], ['y'], {prefix: 'K', cat: 'sources', params: {value: txt('1')}, val: ['value', '']});
-block('step', [], ['y'], {prefix: 'ST', cat: 'sources', params: {t0: num('0', 's'), before: txt('0'), after: txt('1')}});
-block('sine', [], ['y'], {prefix: 'SIN', cat: 'sources', params: {amp: txt('1'), f: num('50', 'Hz'), phase: num('0', '°'), offset: txt('0'), ...sineStartParams()}});
-block('ramp', [], ['y'], {prefix: 'RMP', cat: 'sources', params: {slope: txt('1'), t0: num('0', 's')}});
-block('carrier', [], ['y'], {prefix: 'CAR', cat: 'sources', params: {f: num('10e3', 'Hz'), min: txt('-1'), max: txt('1'), phase: num('0', '°')}, val: ['f', 'Hz']});
+block('constant', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'io', params: {value: txt('1')}, val: ['value', '']});
+block('step', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {t0: num('0', 's'), before: txt('0'), after: txt('1')}});
+block('sine', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {amp: txt('1'), f: num('50', 'Hz'), phase: num('0', '°'), offset: txt('0'), ...sineStartParams()}});
+block('ramp', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {slope: txt('1'), t0: num('0', 's')}});
+block('carrier', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {f: num('10e3', 'Hz'), min: txt('-1'), max: txt('1'), phase: num('0', '°')}, val: ['f', 'Hz']});
 // Same graphic variants as the EEVL Spice blocks (block-symbols.js BLOCK_SYMBOL_STYLES): gain triangle | square, sum circle | box. Last in `params` (the first one is the positional value of the text model).
 const blockStyle = (opts) => ({symbolStyle: {type: 'enum', options: opts, default: opts[0], since: true}});
 block('gain', ['u'], ['y'], {prefix: 'G', cat: 'linear', params: {K: txt('1'), ...blockStyle(['triangle', 'square'])}, val: ['K', '']});
@@ -459,7 +475,7 @@ const PORT_KINDS_FS = ['e', 'm', 'th', 'in', 'out'];
 // scripts: fn(u1..unin, t, S) -> [y1..ynout, S]
 dynBlock('script', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y', countOf(p, 'nout'))}),
   {prefix: 'SCR', cat: 'scripts', W: 100, params: {fn: txt('myfn'), Ts: num('0', 's'), offset: OFFSET, state: txt(''), args: {...txt(''), since: true}, withTime: {...txt('1'), since: true}, nin: count(2, 1, MAXN), nout: count(2, 1, MAXN)}, val: ['fn', '']});
-block('probe', ['u'], [], {prefix: 'PRB', cat: 'sinks', W: 60, params: {name: txt('sig1')}, val: ['name', '']});
+block('probe', ['u'], [], {prefix: 'PRB', cat: 'io', W: 60, params: {name: txt('sig1')}, val: ['name', '']});
 // ---- data types (appended): complex <-> real, magnitude/angle, explicit conversion to bool/int/real/complex ----
 block('real2complex', ['re', 'im'], ['z'], {prefix: 'R2C', cat: 'math', W: 90});
 block('complex2real', ['z'], ['re', 'im'], {prefix: 'C2R', cat: 'math', W: 90});
@@ -573,7 +589,7 @@ export function normalizeDiagram(diagram) {
 }
 
 export const FASTSIM_CATEGORIES = Object.freeze([
-  'electrical', 'nonlinear', 'power', 'machines', 'mechanical', 'thermal', 'sources', 'math', 'linear', 'discrete', 'logic', 'routing', 'scripts', 'sinks',
+  'electrical', 'nonlinear', 'power', 'machines', 'mechanical', 'thermal', 'io', 'math', 'linear', 'discrete', 'logic', 'routing', 'scripts',
 ].map((id) => Object.freeze({id, types: Object.freeze(Object.entries(SPECS).filter(([, s]) => s.cat === id).map(([t]) => t))})));
 
 /**
@@ -650,7 +666,7 @@ const periodHint = (name, raw, params) => {
 
 function descriptor(type, s) {
   return {prefix: s.prefix, label: type, ...(PERIOD_TYPES.has(type) ? {fieldHint: periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
-    ...(s.check ? {check: s.check} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
+    ...(s.check ? {check: s.check} : {}), ...(s.variants ? {variants: s.variants} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
 }
 /**
  * Join/split (mux/demux) detect their lines from the wiring, line by line. A member pin without a wire takes the kind of the port it is connected to (physical port -> that line
