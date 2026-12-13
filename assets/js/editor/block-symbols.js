@@ -70,7 +70,7 @@ const path = (d, extra = {}) => ({tag: 'path', attrs: {d, fill: 'none', ...extra
 const text = (t, x, y, size, extra = {}) => ({tag: 'text', text: t, x, y, size, ...extra});
 const r = (v) => Math.round(v * 100) / 100;
 /** Open arrowhead pointing right (+x) with its tip at (x, y): 6 px long, 7 px wide, two strokes (arrow-symbols.js, shared with Fast Sim). */
-const arrowRight = (x, y) => path(openArrow(x, y));
+const arrowRight = (x, y) => ({...path(openArrow(x, y)), arrow: true});   // `arrow`: marks the head, so Fast Sim can class it (fs-arrow) when it reuses the drawing
 /**
  * Signal direction: an OPEN arrowhead at the end of every input lead (tip on the body, x = 10) and none on the output (arrow-symbols.js, the same
  * rule as Fast Sim). The gain triangle and the comparator get the input arrowheads too; NOT and the IEEE logic gates get none.
@@ -165,7 +165,7 @@ function sumCircle(n, signs, style = 'circle') {
   };
   const inputs = CIRCLE_PINS[style].slice(0, n).map((p) => by[p.side]);
   el.push(path(inputs.map((i) => i.lead).join('') + `M${30 + R} 0H60`));
-  inputs.forEach((i) => el.push(path(i.head)));
+  inputs.forEach((i) => el.push({...path(i.head), arrow: true}));
   inputs.forEach((i, k) => el.push(text(signs[k] === '-' ? '−' : '+', i.sign[0], i.sign[1], 12)));
   const top = inputs.includes(by.t) ? -30 : -20, bottom = inputs.includes(by.b) ? 30 : 20;
   return {elements: el, bbox: {x: 0, y: top, w: BLOCK_WIDTH, h: bottom - top}};

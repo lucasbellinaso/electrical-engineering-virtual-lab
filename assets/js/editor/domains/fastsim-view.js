@@ -4,6 +4,7 @@
 // electrical blue, mechanical green, thermal orange, signal gray) and signal inputs get an arrow. No innerHTML; every node is created
 // with createElementNS and text goes through textContent.
 import {openArrow, hasInputArrows} from '../arrow-symbols.js?v=1.1.183';
+import {blockSymbol} from '../block-symbols.js?v=1.1.183';
 import {addLabel, rm, nameTex, exprTex, polyTex} from './fastsim-tex.js?v=1.1.183';
 import {uprightTransform} from '../upright-text.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
@@ -254,7 +255,9 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
   return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component)};
 }
 /** Blocks that draw their own input arrowheads on the body (sum / product / divide). */
-const OWN_ARROWS = new Set(['sum', 'product', 'divide']);
+const OWN_ARROWS = new Set(['gain', 'sum', 'product', 'divide']);
+/** Distance (px) from a signal input pin to the body edge where its arrowhead tip goes, when it is not the usual 10: bar of join / split, switch blade, and so on. */
+const ARROW_TIP = {mux: 35, demux: 35, sampler: 22, torque_source: 6, heat_source: 6, switch: 12, igbt: 12, mosfet: 12};
 /** Pins: coloured dot by domain, open arrow on signal inputs pointing into the symbol (none on NOT and logic gates). */
 function pinDots(add, spec, W) {
   for (const q of spec.ports) {
@@ -262,8 +265,27 @@ function pinDots(add, spec, W) {
     add('circle', {cx: x, cy: y, r: 2.6, class: `fs-port fs-dom-${q.kind === 'bundle' ? 'any' : q.domain}`, 'data-pin': q.id});
     if (q.kind === 'signal-in' && hasInputArrows(spec.sym) && !OWN_ARROWS.has(spec.sym)) {   // open head, inputs only (arrow-symbols.js, shared with EEVL Spice)
       const d = x <= 0 ? [1, 0] : x >= W ? [-1, 0] : y <= 0 ? [0, 1] : [0, -1];
-      add('path', {d: openArrow(x + d[0] * 9, y + d[1] * 9, d[0], d[1]), class: 'fs-arrow', fill: 'none'});
+      const tip = d[0] !== 0 ? (spec.sym === 'mux' || spec.sym === 'demux' ? W / 2 - 5 : ARROW_TIP[spec.sym] ?? 10) : ARROW_TIP[spec.sym] ?? 10;   // tip ON the body edge (a bar, a rectangle at 10, ...), never short of it
+      add('path', {d: openArrow(x + d[0] * tip, y + d[1] * tip, d[0], d[1]), class: 'fs-arrow', fill: 'none'});
     }
+  }
+}
+
+/**
+ * Draws an EEVL Spice block symbol (block-symbols.js: elements around its own origin) in the Fast Sim box, moved by (dx, dy), so both simulators show the same figure.
+ * `extra` = path data of the leads that join the Fast Sim pins to the Spice drawing (its pins are narrower); `glyph` replaces the text of the drawing.
+ */
+function spiceBlock({g, doc, text, add}, {elements}, dx, dy, extra = '', glyph = null) {
+  const grp = mk(doc, 'g', {transform: `translate(${dx} ${dy})`});
+  for (const e of elements) {
+    if (e.tag === 'text') continue;
+    grp.appendChild(mk(doc, e.tag, {...e.attrs, ...(e.arrow ? {class: 'fs-arrow'} : {})}));
+  }
+  g.appendChild(grp);
+  if (extra) add('path', {d: extra, fill: 'none'});
+  for (const e of elements) {
+    if (e.tag !== 'text') continue;
+    if (glyph && e.italic) text(e.text, e.x + dx, e.y + dy, glyph.size, {tex: glyph.tex}); else text(e.text, e.x + dx, e.y + dy, e.size, {tex: e.text === '−' ? '-' : e.text === '+' ? '+' : undefined});
   }
 }
 
@@ -278,24 +300,26 @@ function blockBody(ctx, spec, component) {
     return;
   }
   if (sym === 'gain') {
-    path(ctx.p.symbolStyle === 'square' ? `M0 20H14M66 20H80M14 4H66V${H - 4}H14Z` : `M0 20H14M66 20H80M14 4V${H - 4}L66 ${H / 2}Z`); text(short(ctx.p.K, 6), 32, 'mid', 12, {tex: exprTex(short(ctx.p.K, 10))}); return;
-  }
-  if (sym === 'sum' && sumLayout(ctx.p) !== 'box') {
-    // circle layouts (80 x 60): inputs from the left (0, 30), from below (40, 60) and from above (40, 0), open arrow into the circle, the sign outside it beside the pin;
-    // circle-sigma (Fast Sim only, one vector input) has the Σ inside and writes the sign only when it is −
-    const lay = sumLayout(ctx.p), cx = W / 2, cy = H / 2, r = 20, sg = (i) => (ctx.p.signs?.[i] === '-' ? '−' : '+');
-    add('circle', {cx, cy, r, fill: 'none'});
-    const side = {circle: ['l', 'b'], 'circle-tb': ['t', 'b'], circle3: ['l', 'b', 't'], 'circle-sigma': ['l']}[lay];
-    side.forEach((s, i) => {
-      const lead = {l: [`M0 ${cy}H${cx - r}`, openArrow(cx - r, cy), [8, cy - 8]], b: [`M${cx} ${H}V${cy + r}`, openArrow(cx, cy + r, 0, -1), [cx + 9, H - 6]], t: [`M${cx} 0V${cy - r}`, openArrow(cx, cy - r, 0, 1), [cx + 9, 6]]}[s];
-      path(lead[0] + lead[1]);
-      if (lay !== 'circle-sigma' || ctx.p.signs?.[i] === '-') text(sg(i), lead[2][0], lead[2][1], 11, {tex: sg(i) === '−' ? '-' : '+'});
-    });
-    path(`M${cx + r} ${cy}H${W}`);
-    if (lay === 'circle-sigma') text('Σ', cx, cy, 15, {tex: '\\Sigma'});
+    // the EEVL Spice symbol (block-symbols.js blockSymbol), body 10..50 x -20..20 moved to the 80 x 40 box; the gain value replaces the K glyph
+    const k = short(ctx.p.K, 6), tex = exprTex(short(ctx.p.K, 10));
+    spiceBlock(ctx, blockSymbol('gain', {inputs: 1, style: ctx.p.symbolStyle, glyph: k}), 10, 20, 'M0 20H10M70 20H80', {tex, size: k.length > 3 ? 10 : 13});
     return;
   }
-  if (sym === 'sum' || sym === 'product' || sym === 'divide') {
+  if (sym === 'sum' && sumLayout(ctx.p) !== 'box') {
+    // circle layouts (80 x 60): the EEVL Spice summing junction (block-symbols.js), inputs from the left (0, 30), from below (40, 60) and from above (40, 0), signs beside
+    // the arrowheads; circle-sigma (Fast Sim only, one vector input) is the same circle with the Σ inside and writes the sign only when it is −
+    const lay = sumLayout(ctx.p), sigma = lay === 'circle-sigma', signs = String(ctx.p.signs ?? '+');
+    const sym1 = blockSymbol('sum', {inputs: sigma ? 1 : signs.length, signs, style: sigma ? 'circle' : lay});
+    const lead = (sigma || lay === 'circle' || lay === 'circle3' ? 'M0 30H10' : '') + 'M70 30H80';
+    spiceBlock(ctx, sigma && signs[0] !== '-' ? {...sym1, elements: sym1.elements.filter((e) => e.tag !== 'text')} : sym1, 10, 30, lead);
+    if (sigma) text('Σ', W / 2, H / 2, 12, {tex: '\\Sigma'});
+    return;
+  }
+  if (sym === 'sum') {   // box layout (4 or more inputs): the EEVL Spice box with Σ and a sign beside each input
+    spiceBlock(ctx, blockSymbol('sum', {inputs: ins.length, signs: String(ctx.p.signs ?? ''), style: 'box'}), 10, H / 2, ins.map((q) => `M0 ${q.offset.y}H10`).join('') + `M70 ${H / 2}H80`);
+    return;
+  }
+  if (sym === 'product' || sym === 'divide') {
     // circle up to 4 inputs; taller blocks (5..16 inputs) use a rounded rectangle, so the body stays inside the block's width
     const boxed = H > 100 || (sym === 'sum' && sumLayout(ctx.p) === 'box'), r = boxed ? 0 : H / 2 - 10, cx = W / 2, cy = H / 2, edge = (y) => boxed ? 10 : +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
     if (boxed) add('rect', {x: 10, y: 5, width: W - 20, height: H - 10, rx: 8, fill: 'none'}); else add('circle', {cx, cy, r, fill: 'none'});

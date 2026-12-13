@@ -528,6 +528,10 @@ const sumDerive = (params, changed) => {
       return params.over === 'elements' ? {set: {signs: padSigns(params.signs, 1), symbolStyle: 'circle-sigma'}}
         : {set: {...(params.symbolStyle === 'circle-sigma' ? {symbolStyle: 'circle', signs: padSigns(params.signs, 2)} : {})}};
     }
+    // typing several signs on a vector sum (over = elements) leaves the vector form: back to scalar inputs, whatever the order the inspector applies the fields in
+    if (changed === 'signs' && params.over === 'elements' && signsCount(params) !== 1) {
+      return {set: {over: 'ports', symbolStyle: circleStyleFor(params.symbolStyle === 'circle-sigma' ? 'circle' : params.symbolStyle, signsCount(params))}};
+    }
     if (changed === 'signs' && params.over !== 'elements') {
       const n = signsCount(params);
       return {set: {symbolStyle: params.symbolStyle === 'box' ? 'box' : circleStyleFor(params.symbolStyle === 'circle-sigma' ? 'circle' : params.symbolStyle, n)}};

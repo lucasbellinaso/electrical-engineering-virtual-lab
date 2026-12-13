@@ -33,3 +33,46 @@ test('Fast Sim sum: choosing a layout sets the signs and `over`; changing them p
   assert.deepEqual(d.derive({signs: '+-', over: 'ports', symbolStyle: 'circle-sigma'}, 'symbolStyle'), {set: {signs: '+', over: 'elements'}});
   assert.deepEqual(d.derive({signs: '+', over: 'elements', symbolStyle: 'circle'}, 'over').set?.symbolStyle, 'circle-sigma');
 });
+
+test('Fast Sim sum: from the vector form (over = elements) the inspector can go back to scalar inputs, whatever the order its fields are applied in', async () => {
+  const {createDocument} = await import('../assets/js/editor/document.js');
+  const {createCommandStack} = await import('../assets/js/editor/commands.js');
+  const orders = [['signs', 'over', 'symbolStyle'], ['over', 'symbolStyle', 'signs'], ['symbolStyle', 'signs', 'over']];
+  const target = {signs: '+-', over: 'ports', symbolStyle: 'circle'};
+  for (const order of orders) {
+    const registry = createRegistry([fastsimDomain]), st = createCommandStack(createDocument({domain: 'fastsim', registry}));
+    const id = st.addComponent({type: 'sum', position: {x: 0, y: 0}, params: {signs: '+', over: 'elements', symbolStyle: 'circle-sigma'}});
+    for (const name of order) st.setParam(id, name, target[name]);
+    const c = st.doc.getComponent(id);
+    assert.deepEqual({signs: c.params.signs, over: c.params.over, symbolStyle: c.params.symbolStyle}, target, order.join(','));
+    assert.equal(getSpec('sum', c.params).ports.filter((q) => q.id.startsWith('u')).length, 2);
+  }
+});
+
+test('Fast Sim gain and sum: same drawing as EEVL Spice, arrowheads touch the body (mux / demux included)', async () => {
+  const {blockSymbol} = await import('../assets/js/editor/block-symbols.js');
+  const view = await import('../assets/js/editor/domains/fastsim-view.js');
+  const registry = createRegistry([fastsimDomain]);
+  const fake = {createElementNS: (ns, tag) => ({tag, attrs: {}, children: [], style: {}, setAttribute(k, v) { this.attrs[k] = v; }, append(...c) { this.children.push(...c); }, appendChild(c) { this.children.push(c); return c; }, set textContent(v) { this.text = v; }})};
+  const draw = (type, over = {}) => {
+    const d = registry.getType(type), params = {...Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default])), ...over};
+    const out = view.fastsimSymbolRenderer({id: 'P', type, domainId: d.domainId, position: {x: 0, y: 0}, rotation: 0, mirror: false, params}, {document: fake});
+    const all = []; const walk = (n) => { all.push(n); for (const c of n.children ?? []) walk(c); }; walk(out.node);
+    return {all, params};
+  };
+  const body = (nodes) => nodes.filter((n) => n.tag === 'path' || n.tag === 'circle').map((n) => n.attrs.d ?? `circle${n.attrs.r}`);
+  // gain: the Spice triangle / square, bit for bit
+  for (const style of ['triangle', 'square']) {
+    const spice = blockSymbol('gain', {inputs: 1, style}).elements.filter((e) => e.tag === 'path' && !e.arrow).map((e) => e.attrs.d);
+    const {all} = draw('gain', {symbolStyle: style});
+    assert.ok(spice.some((d) => body(all).includes(d)), `gain ${style} body = Spice body`);
+  }
+  // sum circle: same circle radius as Spice
+  const r = blockSymbol('sum', {inputs: 2, signs: '+-', style: 'circle'}).elements.find((e) => e.tag === 'circle').attrs.r;
+  assert.ok(draw('sum', {signs: '+-', symbolStyle: 'circle'}).all.some((n) => n.tag === 'circle' && String(n.attrs.r) === String(r) && !String(n.attrs.class ?? '').includes('fs-port')), 'sum circle radius = Spice');
+  // arrowhead tips (the point of "M.. L<tip> .. L..") sit on the body: mux / demux bar at W/2 - 5, gain at 20 (Spice body at 10, moved by 10)
+  const tipX = (n) => Number(/L([-\d.]+) /.exec(n.attrs.d)[1]);
+  const arrows = (type, over) => draw(type, over).all.filter((n) => String(n.attrs?.class ?? '').includes('fs-arrow') && n.tag === 'path');
+  for (const t of ['mux', 'demux']) { const spec = getSpec(t, registry.getType(t).params ? Object.fromEntries(Object.entries(registry.getType(t).params).map(([k, s]) => [k, s.default])) : {}); assert.ok(arrows(t).every((n) => tipX(n) === spec.W / 2 - 5), `${t} arrow on the bar`); }
+  assert.ok(arrows('gain').every((n) => tipX(n) === 10), 'gain arrow on the triangle (tip x = 10 in the Spice drawing, which Fast Sim moves by 10)');
+});
