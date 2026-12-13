@@ -15,7 +15,7 @@ const SEED = { sources: 2, electrical: 1 };
 export const isGroundType = (t) => Object.values(GROUND_TYPES).includes(t);
 
 /** Control pin of the components whose control signal can be written inside (`name` style): controlled sources and the switch (same table as model.js). */
-const CONTROL_PIN = { vcontrolled: 'u', icontrolled: 'u', switch: 'g' };
+const CONTROL_PIN = { vcontrolled: 'u', icontrolled: 'u', switch: 'g', switch_nc: 'g', switch_spdt: 'g' };
 /**
  * Canonical netlist component (`port` + portKind) -> editor component description.
  * The engine's voltage sensor (canonical voltmeter, grounded=1 or not) is the editor type `voltmeter` (canonicalMeterParams): the circle has its output when `v` is connected

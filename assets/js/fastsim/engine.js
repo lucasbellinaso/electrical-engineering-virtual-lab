@@ -327,7 +327,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       const mo = motors[k], e = mo.m.motor.emf(mo.st, wmOf(k), c.prevDt);
       for (let j = 0; j < e.length; j++) ue[mo.m.base + j] = e[j];
     }
-    for (let k = 0; k < sw.length; k++) sw[k] = sigs[E.swSig[k]][0] > 0.5 ? 1 : 0;
+    for (let k = 0; k < sw.length; k++) sw[k] = (sigs[E.swSig[k]][0] > 0.5) !== !!E.swInv?.[k] ? 1 : 0;
   };
   const wmOf = (k) => (M ? ym[M.motors[k].wOut] : 0);
   const fillMech = (advance = false) => {
@@ -377,7 +377,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       }
     };
     for (let k = 0; k < sw.length; k++) {
-      const t = trace(E.swSig[k], 0, false);
+      const t = trace(E.swSig[k], 0, !!E.swInv?.[k]);
       if (!t) continue;
       if (t.b.type === 'step') {
         const {t0, a, b} = t.b.state;

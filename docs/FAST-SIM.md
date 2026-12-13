@@ -184,6 +184,8 @@ Com eventos ativos, a rede avança com o valor no ponto médio de cada trecho. S
 | `vcontrolled` | e: `p`,`n`; in: `u` | `gain`; `symbolStyle` (`pin` \| `name`), `signal` — com `name` não há pino `u`: o sinal é o rótulo ou medidor nomeado escrito acima do losango, depois do ganho quando não é 1 (desenho compartilhado com o EEVL Spice) |
 | `icontrolled` | e: `p`,`n`; in: `u` | `gain` (corrente `gain·u` de `p` para `n` por dentro); `symbolStyle`, `signal` como em `vcontrolled` |
 | `switch` | e: `p`,`n`; in: `g` | `Ron`, `Roff` |
+| `switch_nc` | e: `p`,`n`; in: `g` (fechada com o comando em 0) | `Ron`, `Roff` |
+| `switch_spdt` | e: `p` (comum), `n` (NA), `q` (NF); in: `g` | `Ron`, `Roff` |
 | `diode` | e: `a`,`k` | `level` (`basic` = nível 2, padrão; `ideal` = nível 1: sem queda, sem resistência de condução e sem perdas; esconde os demais), `Ron`, `Roff`, `Vf`, `symbolStyle` (só o desenho, ícones como no diodo do EEVL Spice: `standard-diode` padrão, `schottky`, `zener`, `tvs`; não muda o modelo) |
 | `opamp` | e: `p` (+), `n` (−), `o` (saída) | `level` (`ideal` = nível 1, padrão: ganho 1e6 sem polo nem Rout; `basic` = nível 2: `gain` (Aol), `gbw`, `rout`; polo único em GBW/Aol). Sem saturação nas alimentações |
 | `igbt` | e: `c`,`e`; in: `g`; th: `j` (opcional) | `level` (`basic`, padrão, ou `ideal`: sem `Vce0`, `Vf`, `rce`, `rf` nem energias de comutação; como o `diode`), `Ron`, `Roff`, `Vce0`, `rce`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j` (0 = sem capacitância de junção), `Tj0`; opcionais (padrão 0 = sem efeito): `alphaR` (1/K), `kVce0`, `kVf` (V/K), `alphaE` (1/K), `Tref` (°C, 25) — dependência da temperatura de junção, seção 8 |
@@ -968,6 +970,8 @@ Na barra, o **ícone do tipo** escolhido abre a janela de configuração. Quatro
 As configurações de DC e AC e o tipo ficam no navegador (`eevl-fast-sim-analysis`), não no modelo. O Worker atende `{type:'sweep', kind, spec, model}` e responde `{type:'sweepResult'}`. Teste: `tests/fastsim-labels-siginfo.test.mjs` (lag de 1ª ordem: −3 dB e −45° em 1/(2π) Hz).
 
 ### Switch: atraso de ligar e de desligar
+
+**Topologias da chave** (escolhidas por ícone nas propriedades): NA (`switch`), NF (`switch_nc`) e comutadora (`switch_spdt`), todas bidirecionais e com um único comando; uma saída da comutadora pode ficar solta. `tdOn` é o atraso para **fechar** um contato e `tdOff` para **abrir**, valendo por contato: na comutadora, `tdOn > tdOff` cria tempo morto (as duas abertas) nas duas transições; o contrário sobrepõe os contatos.
 
 O Switch tem os parâmetros `tdOn` e `tdOff` (s, padrão 0 = sem atraso). O comando é `g >= 0,5`; uma mudança dele chega à chave depois de `tdOn` (0 → 1) ou `tdOff` (1 → 0), contados em passos (`ceil(td/dt)`); uma mudança desfeita antes do fim do atraso é ignorada. O compilador coloca um bloco interno `gatedelay` entre o comando e a chave, só quando algum atraso é maior que zero (arquivos antigos e o padrão compilam como antes). O primeiro passo não tem atraso.
 

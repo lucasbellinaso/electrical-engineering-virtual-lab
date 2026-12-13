@@ -67,6 +67,13 @@ function thermalMark(path, text, p, canBeBare = false) {
 }
 
 export {rateReadoutLines};   // fs and ωs are shown by the inspector under the Ts field (fastsim.js fieldHint), not on the canvas
+/** Switch symbols: leads, blade, command down to the blade (`tip`) or written above, and the contact dots. */
+function contactDrawing({path, add, text, p}, blade, tip, dots, leads) {
+  const named = p.symbolStyle === 'name';
+  path(leads + blade + (named ? '' : `M30 0V${tip}`));
+  for (const d of dots) add('circle', {...dot(d, 2), 'class': 'fs-fill'});
+  if (named && p.signal) text(String(p.signal).length > 10 ? String(p.signal).slice(0, 9) + '…' : String(p.signal), 30, 3, 10);
+}
 const DRAW = {
   // sampler: open switch with a curved arrow across the blade (pins at y = 30) and Tₛ above it
   sampler: ({path, text, p}) => {
@@ -107,12 +114,11 @@ const DRAW = {
   isine: ({path, add}) => { path('M0 20H16M44 20H60M22 17c2-7 6-7 8 0s6 7 8 0M23 27H37M33 24L37 27L33 30'); add('circle', {...dot([30, 20], 14)}); },
   isine3p: ({path, add}) => { for (const c of [10, 50, 90]) { path(`M0 ${c}H16M44 ${c}H60M22 ${c-3}c2-7 6-7 8 0s6 7 8 0M23 ${c+7}H37M33 ${c+4}L37 ${c+7}L33 ${c+10}`); add('circle', {...dot([30, c], 14)}); } },
   // control signal on the pin g (top), or (symbolStyle name) written above the blade, no pin
-  switch: ({path, add, text, p}) => {
-    const named = p.symbolStyle === 'name';
-    path(named ? 'M0 20H16M44 20H60M16 20L42 8' : 'M0 20H16M44 20H60M16 20L42 8M30 0V12');
-    add('circle', {...dot([16, 20], 2), 'class': 'fs-fill'}); add('circle', {...dot([44, 20], 2), 'class': 'fs-fill'});
-    if (named && p.signal) text(String(p.signal).length > 10 ? String(p.signal).slice(0, 9) + '…' : String(p.signal), 30, 3, 10);
-  },
+  switch: (g) => contactDrawing(g, 'M16 20L42 8', 12, [[16, 20], [44, 20]], 'M0 20H16M44 20H60'),
+  // normally closed: the blade rests on the contact (its small stop above)
+  switch_nc: (g) => contactDrawing(g, 'M16 20L47 15M44 20V11', 16, [[16, 20], [44, 20]], 'M0 20H16M44 20H60'),
+  // changeover: common on the left, the normally closed output above (touched by the blade) and the normally open one below
+  switch_spdt: (g) => contactDrawing(g, 'M16 30L47 11', 20, [[16, 30], [44, 10], [44, 50]], 'M0 30H16M44 10H60M44 50H60'),
   opamp: ({path, text}) => { path('M0 10H12M0 30H12M48 20H60M12 2L48 20L12 38Z'); text('+', 18, 11, 9); text('−', 18, 29, 9); },
   diode: ({path, text, p}) => {
     path('M0 20H22M38 20H60M22 10L38 20L22 30ZM38 10V30');
@@ -378,7 +384,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
 /** Blocks that draw their own input arrowheads on the body (sum / product / divide). */
 const OWN_ARROWS = new Set(['gain', 'sum', 'product', 'divide']);
 /** Distance (px) from a signal input pin to the body edge where its arrowhead tip goes, when it is not the usual 10: bar of join / split, switch blade, and so on. */
-const ARROW_TIP = {mux: 35, demux: 35, sampler: 22, torque_source: 6, heat_source: 6, switch: 12, igbt: 12, mosfet: 12};
+const ARROW_TIP = {mux: 35, demux: 35, sampler: 22, torque_source: 6, heat_source: 6, switch: 12, switch_nc: 10, switch_spdt: 16, igbt: 12, mosfet: 12};
 /** Pins: coloured dot by domain, open arrow on signal inputs pointing into the symbol (none on NOT and logic gates). */
 function pinDots(add, spec, W) {
   for (const q of spec.ports) {

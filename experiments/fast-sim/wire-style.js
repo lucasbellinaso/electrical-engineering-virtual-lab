@@ -1,10 +1,10 @@
 // Classification of the Fast Sim wires (pure, no DOM). Colours (assets/css/editor-shell.css): electrical = black, thermal = red,
 // signal (real or complex) = blue, command = green, mechanical = gray; vectors are thicker.
-const GATED = new Set(['switch', 'igbt', 'mosfet', 'thyristor']);
+const GATED = new Set(['switch', 'switch_nc', 'switch_spdt', 'igbt', 'mosfet', 'thyristor']);
 
 /** Names that switches in the `name` style read as their gate command (the signal is written beside the drawing, without a pin). */
 export function commandNames(components) {
-  return new Set(components.filter((c) => c.type === 'switch' && c.params.symbolStyle === 'name' && c.params.signal).map((c) => String(c.params.signal)));
+  return new Set(components.filter((c) => c.type.startsWith('switch') && c.params.symbolStyle === 'name' && c.params.signal).map((c) => String(c.params.signal)));
 }
 
 /**
