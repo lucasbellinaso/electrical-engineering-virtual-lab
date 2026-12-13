@@ -194,7 +194,7 @@ function periodicBreaks(phases, x0, f, dt) {
   }
   return out;
 }
-// Pulse, with the parameters of the SPICE source PULSE(v1 v2 td tr tf pw per).
+// Pulse, as the SPICE source: by frequency and duty cycle (ideal edges, a PWM signal) or PULSE(v1 v2 td tr tf pw per).
 BLOCKS.pulse = {
   start: (s) => s.td,
   feedthrough: () => false, sampleTime: () => 0, pure: true,
@@ -202,7 +202,13 @@ BLOCKS.pulse = {
   breaks: (s, t, dt) => (t + dt <= s.td ? [] : periodicBreaks([0, s.tr, s.tr + s.pw, s.tr + s.pw + s.tf].filter((v) => v < s.per).map((v) => v / s.per), (t - s.td) / s.per, 1 / s.per, dt)),
   init: (p, c) => {
     const n = (name) => { const v = scalar(p[name], name, c.id); if (!(v >= 0) || !Number.isFinite(v)) throw new Error(`fastsim: ${c.id}.${name} deve ser finito e >= 0`); return v; };
-    return { v1: toVec(p.v1), v2: toVec(p.v2), td: n('td'), tr: n('tr'), tf: n('tf'), pw: n('pw'), per: posFinite(scalar(p.per, 'per', c.id), 'per', c.id), eps: 1e-6 * c.dt };
+    const base = { v1: toVec(p.v1), v2: toVec(p.v2), td: n('td'), eps: 1e-6 * c.dt };
+    if (p.timing === 'freq') {
+      const per = 1 / posFinite(scalar(p.f, 'f', c.id), 'f', c.id), duty = n('duty');
+      if (duty > 1) throw new Error(`fastsim: ${c.id}.duty deve estar entre 0 e 1`);
+      return { ...base, tr: 0, tf: 0, pw: duty * per, per };
+    }
+    return { ...base, tr: n('tr'), tf: n('tf'), pw: n('pw'), per: posFinite(scalar(p.per, 'per', c.id), 'per', c.id) };
   },
   output: (s, ins, outs, c) => {
     const o = outs[0], t = c.t + (c.left ? -s.eps : s.eps);

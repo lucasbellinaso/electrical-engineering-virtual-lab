@@ -27,10 +27,18 @@ test('carrier duty: symmetric by default, sawtooth at 1 and 0, breaks at the cor
 });
 
 test('pulse follows PULSE(v1 v2 td tr tf pw per)', () => {
-  const p = signal('pulse', {v1: 1, v2: 5, td: 1e-3, tr: 1e-4, tf: 2e-4, pw: 3e-4, per: 1e-3});
+  const p = signal('pulse', {timing: 'times', v1: 1, v2: 5, td: 1e-3, tr: 1e-4, tf: 2e-4, pw: 3e-4, per: 1e-3});
   near(p.at(0), 1, 'before'); near(p.at(1.05e-3), 3, 'rising'); near(p.at(1.2e-3), 5, 'high'); near(p.at(1.5e-3), 3, 'falling'); near(p.at(1.8e-3), 1, 'low'); near(p.at(2.2e-3), 5, 'next period');
-  const ideal = signal('pulse', {v1: 0, v2: 1, td: 0, tr: 0, tf: 0, pw: 5e-4, per: 1e-3});
+  const ideal = signal('pulse', {timing: 'times', v1: 0, v2: 1, td: 0, tr: 0, tf: 0, pw: 5e-4, per: 1e-3});
   near(ideal.at(0), 1, 'edge'); near(ideal.at(5e-4), 0, 'fall edge'); near(ideal.at(5e-4, true), 1, 'left of the fall edge');
+});
+
+test('pulse by frequency and duty cycle (PWM)', () => {
+  const p = signal('pulse', {timing: 'freq', v1: 0, v2: 1, td: 0, f: 1000, duty: 0.3});
+  near(p.at(0.1e-3), 1, 'on'); near(p.at(0.31e-3), 0, 'off'); near(p.at(1.1e-3), 1, 'next period');
+  near(signal('pulse', {timing: 'freq', v1: 0, v2: 1, td: 0, f: 1000, duty: 1}).at(0.999e-3), 1, 'always on');
+  near(signal('pulse', {timing: 'freq', v1: 0, v2: 1, td: 0, f: 1000, duty: 0}).at(0), 0, 'always off');
+  assert.throws(() => signal('pulse', {timing: 'freq', v1: 0, v2: 1, td: 0, f: 1000, duty: 1.5}), /duty/);
 });
 
 test('points: linear or steps, first and last value hold', () => {

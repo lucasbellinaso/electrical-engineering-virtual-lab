@@ -353,7 +353,10 @@ block('step', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', param
 block('sine', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {amp: txt('1'), f: num('50', 'Hz'), phase: num('0', '°'), offset: txt('0'), ...sineStartParams()}});
 block('ramp', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {slope: txt('1'), t0: num('0', 's')}});
 block('carrier', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {f: num('10e3', 'Hz'), min: txt('-1'), max: txt('1'), phase: num('0', '°'), duty: {...num('0.5', ''), since: true}}, val: ['f', 'Hz']});
-block('pulse', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {v1: txt('0'), v2: txt('1'), td: num('0', 's'), tr: num('0', 's'), tf: num('0', 's'), pw: num('5e-4', 's'), per: num('1e-3', 's')}});
+// As the SPICE pulse source: by frequency and duty cycle (a PWM signal) or by levels and times (PULSE).
+const byTimes = (spec) => ({...spec, when: {timing: ['times']}}), byFreq = (spec) => ({...spec, when: {timing: ['freq']}});
+block('pulse', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {timing: {type: 'enum', options: ['freq', 'times'], default: 'freq'}, v1: txt('0'), v2: txt('1'), td: num('0', 's'),
+  f: byFreq(num('10e3', 'Hz')), duty: byFreq(num('0.5', '')), tr: byTimes(num('0', 's')), tf: byTimes(num('0', 's')), pw: byTimes(num('5e-4', 's')), per: byTimes(num('1e-3', 's'))}});
 block('points', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {t: txt('[0 1e-3 2e-3]'), y: txt('[0 1 0]'), interp: {type: 'enum', options: ['linear', 'steps'], default: 'linear'}}});
 block('random', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {dist: {type: 'enum', options: ['gaussian', 'uniform'], default: 'gaussian'}, mean: {...num('0', ''), when: {dist: ['gaussian']}},
   sigma: {...num('1', ''), when: {dist: ['gaussian']}}, min: {...num('-1', ''), when: {dist: ['uniform']}}, max: {...num('1', ''), when: {dist: ['uniform']}}, period: num('1e-3', 's'), seed: num('1', '')}});
