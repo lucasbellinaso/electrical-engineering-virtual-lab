@@ -484,6 +484,11 @@ const PORT_KINDS_FS = ['e', 'm', 'th', 'in', 'out'];
 dynBlock('script', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y', countOf(p, 'nout'))}),
   {prefix: 'SCR', cat: 'scripts', W: 100, params: {fn: txt('myfn'), Ts: num('0', 's'), offset: OFFSET, state: txt(''), args: {...txt(''), since: true}, withTime: {...txt('1'), since: true}, nin: count(2, 1, MAXN), nout: count(2, 1, MAXN)}, val: ['fn', '']});
 block('probe', ['u'], [], {prefix: 'PRB', cat: 'io', W: 60, params: {name: txt('sig1')}, val: ['name', '']});
+// Signal files (assets/js/fastsim/signal-file.js): the table read is kept in the model (`fileData`, hidden; chosen with the button of the properties).
+const choice = (options) => ({type: 'enum', options, default: options[0]});
+block('from_file', [], ['y'], {prefix: 'FF', cat: 'io', W: 60, val: ['file', ''], params: {
+  file: txt(''), fileData: {...txt(''), when: {timeColumn: ['never']}}, timeColumn: choice(['yes', 'no']), Ts: {...num('1e-4', 's'), when: {timeColumn: ['no']}}, interp: choice(['pwl', 'steps'])}});
+block('to_file', ['u'], [], {prefix: 'TF', cat: 'io', W: 60, params: {file: txt('signals.csv'), save: choice(['on-run', 'button'])}, val: ['file', '']});
 // ---- data types (appended): complex <-> real, magnitude/angle, explicit conversion to bool/int/real/complex ----
 block('real2complex', ['re', 'im'], ['z'], {prefix: 'R2C', cat: 'math', W: 90});
 block('complex2real', ['z'], ['re', 'im'], {prefix: 'C2R', cat: 'math', W: 90});

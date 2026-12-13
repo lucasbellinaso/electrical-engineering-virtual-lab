@@ -17,7 +17,7 @@ const listed = FASTSIM_CATEGORIES.flatMap((c) => c.types);
 
 test('palette: sources in Electrical, one transformer, one signal source, scope', () => {
   for (const t of ['vdc', 'vsine', 'idc', 'isine', 'transformer']) assert.ok(cat('electrical').includes(t), t);
-  assert.deepEqual([...cat('io')].sort(), ['constant', 'probe']);
+  assert.deepEqual([...cat('io')].sort(), ['constant', 'from_file', 'probe', 'to_file']);
   for (const t of ['vgnd', 'vsine3', 'vsine3p', 'isine3p', 'vsinec', 'vsine3pc', 'isinec', 'isine3pc', 'cinductor', 'transformer3', 'step', 'sine', 'ramp', 'carrier']) {
     assert.ok(!listed.includes(t), t + ' is not in the palette');
     assert.ok(fastsimDomain.types[t], t + ' still opens');

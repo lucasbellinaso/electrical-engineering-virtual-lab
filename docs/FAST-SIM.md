@@ -905,6 +905,10 @@ chave, IGBT, MOSFET ou tiristor, sai de um PWM, é o nome lido por uma chave no 
 cinza: mecânico. Vetores e feixes são mais grossos. No tema escuro o preto vira a cor clara do texto. O fio selecionado mantém a cor e
 ganha um realce azul (`experiments/fast-sim/wire-style.js`).
 
+**Arquivos de sinais** (categoria "Entradas e saídas de sinais"; `assets/js/fastsim/signal-file.js`).
+- `from_file` (leitura): o botão nas propriedades lê um CSV, TSV ou texto em colunas (cabeçalho é ignorado; com `;` ou tabulação, a vírgula é decimal) e guarda a tabela no modelo (`fileData`, até cerca de 2 MB). `timeColumn` `yes`: a primeira coluna é o tempo, crescente; `no`: todas as colunas são sinais amostrados a cada `Ts`. `interp` `pwl` (linear) ou `steps` (degraus). Antes do primeiro instante vale a primeira amostra; depois do último, a última. A saída `y` é vetorial quando há mais de um sinal.
+- `to_file` (gravação): a entrada `u` (vetorial com mais de um sinal) é registrada como um sinal; o CSV (`t` e uma coluna por sinal) é baixado ao terminar cada simulação (`save` = `on-run`) ou pelo botão (`button`). Só os blocos do diagrama principal baixam sozinhos.
+
 ## 14. Integração dos blocos `integrator` (ajuste `simulation.integration`)
 
 Escolha em Simulação › Integração (texto: `simulation ... integration=rk4`); vale para todos os integradores (o método é configuração da simulação, não parâmetro do bloco): `tustin`, `euler`, `predictive`, `heun`, `rk4`, `rosenbrock`. Critérios (λ = autovalor mais rápido do laço de sinais, `dt` = passo):

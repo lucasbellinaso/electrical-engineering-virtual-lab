@@ -220,6 +220,9 @@ const BLOCK = {
     lab.ins.forEach((l) => put(l, 16, 'start'));
     lab.outs.forEach((l) => put(l, W - 16, 'end'));
   },
+  // a sheet with the arrow coming out (read) or going in (write)
+  from_file: ({path}) => path('M17 8H28L33 13V32H17ZM28 8V13H33M25 22H44M39 18L44 22L39 26'),
+  to_file: ({path}) => path('M27 8H38L43 13V32H27ZM38 8V13H43M16 22H35M30 18L35 22L30 26'),
   probe: ({path, add}) => { add('rect', {x: 16, y: 11, width: 28, height: 18, rx: BLOCK_RX}); path('M19 24L25 16L31 22L37 14L41 18'); },
 };
 const fraction = (disc) => ({text, add, p, W, H}) => {

@@ -28,6 +28,7 @@
  */
 import { tf2ss, c2d } from '../core/control.js';
 import { interp1 } from '../core/numeric.js';
+import { signalTable } from './signal-file.js';
 import { c2dModel } from '../core/discretization.js';
 import { tf as makeTF, ss as makeSS } from '../core/models.js';
 import { zpkToSS, parallelToSS } from '../core/tf-sections.js';
@@ -1582,12 +1583,35 @@ BLOCKS.datatype = {
 };
 
 /** probe: sem saídas (o motor registra o sinal de entrada sob `name`). */
+/**
+ * from_file: signals read from a table (signal-file.js). `interp` 'steps' holds each sample until the next one; 'pwl' joins them with straight lines. Before the
+ * first instant the output is the first sample and after the last one the last sample is held.
+ */
+BLOCKS.from_file = {
+  feedthrough: () => false, sampleTime: () => 0,
+  widths: (p) => [fileTable(p).width], defaultWidth: 1,
+  init: (p, c) => ({ ...fileTable(p, c.id), k: 0, pwl: p.interp !== 'steps', eps: 1e-6 * c.dt }),
+  output: (s, ins, outs, c) => {
+    const t = c.t + (c.left ? -s.eps : s.eps), y = outs[0];
+    if (s.k >= s.t.length || s.t[s.k] > t) s.k = 0;
+    while (s.k + 1 < s.t.length && s.t[s.k + 1] <= t) s.k++;
+    const a = s.rows[s.k], b = s.rows[s.k + 1];
+    const f = s.pwl && b && t > s.t[s.k] ? (c.t - s.t[s.k]) / (s.t[s.k + 1] - s.t[s.k]) : 0;
+    for (let i = 0; i < y.length; i++) y[i] = f > 0 ? a[i] + f * (b[i] - a[i]) : a[i];
+  },
+};
+function fileTable(p, id = 'from_file') {
+  try { return signalTable(p.fileData, { timeColumn: p.timeColumn, Ts: Number(p.Ts) }); } catch (e) { throw new Error(`fastsim: ${id}: ${e.message}`); }
+}
 BLOCKS.probe = {
   feedthrough: () => false, sampleTime: () => 0, complex: true,
   widths: () => [],
   init: () => ({}),
   output: () => {},
 };
+
+/** to_file: records its input like a probe; the app writes the CSV file after the run. */
+BLOCKS.to_file = BLOCKS.probe;
 
 export { BLOCKS };
 export const BLOCK_TYPES = new Set(Object.keys(BLOCKS));

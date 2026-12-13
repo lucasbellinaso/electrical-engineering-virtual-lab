@@ -260,7 +260,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     const B = BLOCKS[b.type];
     const state = B.init(b.params, { id: b.id, dt, clock: scheduler?.owners.get(b), variable: !!scheduler, inW: b.inW, outW: b.outW, inT: b.inT, outT: b.outT, scriptHost, S0: b.S0, A: b.A, warn: (m) => log(`aviso: ${m}`) });
     return { B, state, ins: b.inSig.map((i) => sigs[i]), outs: b.outSig.map((i) => sigs[i]), type: b.type, pb: b };
-  }).filter((b) => b.type !== 'probe');
+  }).filter((b) => b.type !== 'probe' && b.type !== 'to_file');
   const updaters = inst.filter((b) => b.B.update);
   const ms = createMultiStage(plan, inst, c, log);   // heun / rk4 / rosenbrock over the signal loop (null when no integrator asks for them)
 

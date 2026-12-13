@@ -356,6 +356,7 @@ export function flattenModel(model, library) {
       if (typeof params.state === 'string' && stateSet?.has(params.state)) params.state = stag + params.state;
       if (fnMap?.size && typeof params.fn === 'string' && fnMap.has(params.fn)) params.fn = fnMap.get(params.fn);
       if (scopeTag && c.type === 'probe') params.name = prefix + String(params.name || c.id);
+      if (scopeTag && c.type === 'to_file') params.file = prefix.replace(/[\\/]/g, '_') + String(params.file || c.id);
       if (scopeTag && METER_SIGNAL_PORT[c.type] && params.name) params.name = prefix + String(params.name);   // signal name of a named meter
       const ports = {};
       for (const [p, n] of Object.entries(c.ports)) ports[p] = netKey(prefix, n);
@@ -711,6 +712,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   }
   for (const b of blocks) {
     if (b.type === 'probe') record([String(b.comp.params.name || b.id)], b.inSig[0]);
+    if (b.type === 'to_file') record([String(b.comp.params.file || b.id).replace(/\.csv$/i, '')], b.inSig[0]);
     b.params = b.comp.params;
     if (b.type === 'integrator') b.params = { ...b.params, method: sim.integration };   // the method is a simulation setting (simulation.integration), not a block parameter
     b.S0 = undefined;
@@ -1149,7 +1151,7 @@ function implicitHoldWarnings(sorted, signals, physIns, warnings) {
     warnings.push(`${who}: recebe o sinal discreto '${signals[sg].name}' sem ZOH ou outro conversor D/A; o valor é segurado entre as amostras (ZOH implícito). Ponha um bloco zoh para deixar a conversão explícita`);
   };
   for (const b of sorted) {
-    if (b.type === 'pwm' || b.type === 'probe' || b.type === 'zoh' || sampleRate(b.type, b.params)) continue;
+    if (b.type === 'pwm' || b.type === 'probe' || b.type === 'to_file' || b.type === 'zoh' || sampleRate(b.type, b.params)) continue;
     const B = BLOCKS[b.type];
     if (B.pure && b.outSig.every((sg) => signals[sg].rate)) continue;   // puro que herdou a taxa (ou constante): continua discreto
     for (const sg of b.inSig) if (disc(sg)) warn(b.id, sg);

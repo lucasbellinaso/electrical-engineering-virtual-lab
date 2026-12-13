@@ -21,6 +21,7 @@ import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.183';
 import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.183';
 import {enhanceIntegerField} from '../../assets/js/ui/int-stepper.js?v=1.1.183';
 import {commandNames, isCommandNet} from './wire-style.js?v=1.1.183';
+import {parseSignalText, signalCsv} from '../../assets/js/fastsim/signal-file.js?v=1.1.183';
 import {aliasMatches} from '../../assets/js/editor/palette-aliases.js?v=1.1.183';
 import {createFolderPanel} from '../../assets/js/ui/folder-panel.js?v=1.1.183';
 import {summarizeSignals, signalSeries} from '../../assets/js/fastsim/workspace-summary.js';
@@ -596,6 +597,44 @@ function deleteSub(key) {
   buildPalette(); subPanel.refresh(); subPanel.error(''); say(tr('sub.deleted', {name: key}));
 }
 
+// ---------- signal files (blocks "from file" and "to file") ----------
+/** Properties of the file blocks: the button that loads a table, or the one that writes the CSV of the last run. */
+function buildFilePanel(comp, {h, t}) {
+  if (comp.type === 'from_file') {
+    const input = h('input', {type: 'file', accept: '.csv,.txt,.tsv,.dat,text/csv,text/plain', hidden: true});
+    const rows = String(comp.params.fileData ?? '').split(';').filter(Boolean);
+    const info = h('p', {class: 'eev-field-hint', text: rows.length ? t('file.table', {rows: rows.length, columns: rows[0].trim().split(/\s+/).length}) : t('file.none')});
+    const button = h('button', {type: 'button', class: 'eev-btn', text: t('file.choose')});
+    button.addEventListener('click', () => input.click());
+    input.addEventListener('change', async () => {
+      const f = input.files?.[0]; if (!f) return;
+      try {
+        const {data} = parseSignalText(await f.text());
+        stack.setParam(comp.id, 'fileData', data); stack.setParam(comp.id, 'file', f.name);
+      } catch (e) { info.textContent = t('file.error', {name: f.name, message: e.message}); info.setAttribute('role', 'alert'); }
+    });
+    return h('div', {class: 'eev-actions'}, button, input, info);
+  }
+  if (comp.type === 'to_file') {
+    const button = h('button', {type: 'button', class: 'eev-btn', text: t('file.download')});
+    button.addEventListener('click', () => { if (!saveSignalFile(comp.params.file || comp.id)) say(tr('file.noData')); });
+    return h('div', {class: 'eev-actions'}, button);
+  }
+  return null;
+}
+/** Downloads the CSV of what the "to file" block `file` recorded in the last run; false when there is nothing. */
+function saveSignalFile(file, r = lastResult) {
+  const name = String(file).replace(/\.csv$/i, '');
+  if (!r?.signals?.[name]) return false;
+  const columns = signalSeries(name, r.signals[name]).map(({label, y}) => ({label, y, t: r.times?.[name]}));
+  download(name.replace(/[^\p{L}\p{N} ._-]+/gu, '_') + '.csv', 'text/csv', signalCsv(r.t, columns));
+  return true;
+}
+/** After a run: the files of the "to file" blocks set to be written on each run (root diagram). */
+function saveRunFiles(msg) {
+  for (const c of doc.state.components) if (c.type === 'to_file' && c.params.save !== 'button') saveSignalFile(c.params.file || c.id, msg);
+}
+
 // ---------- files ----------
 function download(name, mime, text) {
   const url = URL.createObjectURL(new Blob([text], {type: mime + ';charset=utf-8'}));
@@ -870,6 +909,7 @@ async function runSimulation() {
       say(tr('run.done', {ms, points})); log(tr('run.done', {ms, points}));
       if (msg.stats) log(tr('run.stats', {stats: JSON.stringify(msg.stats)}));
       if (!L || msg.figures?.length) showWorkspace(msg); if (mobile?.isPhone()) mobile.showPanel('ws');
+      if (!path.length) saveRunFiles(msg);
       window.__fastSimLastResult = msg;
     }
   };
@@ -1104,7 +1144,7 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   translateStatic(); fillExamples(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; }, extraPanel: buildThermalPanel,
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; }, extraPanel: (comp, api) => buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {
