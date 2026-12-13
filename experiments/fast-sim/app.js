@@ -88,6 +88,23 @@ const doc = createDocument({domain: FASTSIM_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
 let view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, textDirty = false, textConfirm = null, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
 
+/** Results belong to the model state that produced them. Editing invalidates those outputs, while leaving the model/workspace inputs intact. */
+function invalidateSimulationResults() {
+  runId++;
+  const hadResults = $('#run-sim').disabled || lastResult || shownFigs.length || !$('#run-stats').hidden;
+  if (worker || $('#run-sim').disabled) endRun();
+  liveRun = null;
+  lastResult = null;
+  window.__fastSimLastResult = null;
+  sigInfo = {};
+  netMemo.state = null;
+  $('#run-stats').hidden = true;
+  wsPanel?.clear();
+  if (figures && shownFigs.length) figures.apply({type: 'fig', ops: shownFigs.map((id) => ({op: 'close', id})), current: 0});
+  shownFigs = []; wsFig = 0;
+  if (hadResults) say(tr('run.stale'));
+}
+
 // Project tabs (assets/js/ui/doc-tabs.js): each open project keeps a snapshot of its model; the bar shows with two or more.
 const projectTabs = createDocTabs({host: document.getElementById('doc-tabs'), tr,
   alwaysShow:true, onNew:newModelAction,
@@ -236,7 +253,7 @@ function analysisFields(host) {
       const input = type === 'pick' ? el('select', {id}) : el('input', {id, type: 'text', inputmode: type === 'names' ? 'text' : 'decimal', autocomplete: 'off', spellcheck: 'false'});
       if (type !== 'pick') input.value = String(an[kind][key]);
       const read = () => { an[kind][key] = type === 'num' || type === 'int' ? input.value.trim().replace(',', '.') : input.value.trim(); if (type === 'num' || type === 'int') { try { parseEngineeringQuantity(input.value, kind === 'ac' && ['fstart','fstop'].includes(key) ? 'Hz' : ''); input.removeAttribute('aria-invalid'); } catch { input.setAttribute('aria-invalid', 'true'); } } saveAn(); };
-      input.addEventListener(type === 'pick' ? 'change' : 'input', read);
+      input.addEventListener(type === 'pick' ? 'change' : 'input', () => { read(); invalidateSimulationResults(); });
       field.append(el('label', {for: id}, tr(`${kind}.${key}`)), input, el('p', {class: 'ce-hint'}, tr(`${kind}.${key}Hint`))); grp.append(field);
       if (type === 'int') { input.min = '1'; enhanceIntegerField(input, {minusLabel: tr('inspector.stepDown'), plusLabel: tr('inspector.stepUp')}); }
     }
@@ -287,6 +304,7 @@ function showSimFields() {
       input.toggleAttribute('aria-invalid', !ok); if (!ok) input.setAttribute('aria-invalid', 'true');
       err.hidden = ok; err.textContent = ok ? '' : tr('sim.invalid', {name: tr('sim.' + f.key)});
       if (ok) { model.simulation = {...model.simulation, [f.key]: v}; projectTabs.markDirty(); }
+      invalidateSimulationResults();
     });
     const field = el('div', {class: 'ce-sim-field'});
     field.append(el('label', {for: id}, tr('sim.' + f.key)), input, err);
@@ -309,7 +327,7 @@ function showSimFields() {
         model.simulation.autoEventQuant = resolution.value === 'auto';
         if (divisions.includes(n)) model.simulation.eventQuant = 1 / n;
         sync();
-        projectTabs.markDirty();
+        projectTabs.markDirty(); invalidateSimulationResults();
       });
       events.addEventListener('change', sync);
       resolutionField.after(field);
@@ -318,7 +336,7 @@ function showSimFields() {
     if (f.key === 'dt') for (const k of SIM_FLAGS) {
       const cid = 'sim-' + k, box = el('input', {id: cid, type: 'checkbox', 'data-key': k, 'aria-describedby': cid + '-hint'});
       box.checked = !!model.simulation[k];
-      box.addEventListener('change', () => { model.simulation = {...model.simulation, [k]: box.checked}; projectTabs.markDirty(); });
+      box.addEventListener('change', () => { model.simulation = {...model.simulation, [k]: box.checked}; projectTabs.markDirty(); invalidateSimulationResults(); });
       const row = el('div', {class: 'ce-sim-field fs-check'});
       row.append(box, el('label', {for: cid}, tr('sim.' + k)), el('p', {class: 'ce-hint', id: cid + '-hint'}, tr('sim.' + k + 'Hint')));
       host.append(row);
@@ -331,6 +349,7 @@ function showSimFields() {
   coupling.addEventListener('change', () => {
     model.simulation.physicalCoupling = coupling.value;
     projectTabs.markDirty();
+    invalidateSimulationResults();
   });
   const physicalField = el('div', {class: 'ce-sim-field'});
   physicalField.append(el('label', {for: coupling.id}, tr('sim.physicalCoupling')), coupling,
@@ -341,7 +360,7 @@ function showSimFields() {
   for (const m of INTEGRATION_CHOICES) sel.append(el('option', {value: m}, tr('integ.' + m + '.name')));
   const showNote = () => { note.textContent = tr('integ.' + sel.value + '.info'); };
   sel.value = INTEGRATION_CHOICES.includes(model.simulation.integration) ? model.simulation.integration : 'tustin'; showNote();
-  sel.addEventListener('change', () => { model.simulation = {...model.simulation, integration: sel.value}; projectTabs.markDirty(); showNote(); });
+  sel.addEventListener('change', () => { model.simulation = {...model.simulation, integration: sel.value}; projectTabs.markDirty(); invalidateSimulationResults(); showNote(); });
   const field = el('div', {class: 'ce-sim-field'}); field.append(el('label', {for: 'sim-integration'}, tr('sim.integration')), sel, note, el('p', {class: 'ce-hint'}, tr('sim.integrationHint')));
   physicalField.after(field);
   // execution: live plot, continuous (scope) simulation with its window, real-time pacing
@@ -375,7 +394,7 @@ function syncExec() {
   simulationSummary?.refresh();
 }
 function setAnalysisType(type) {
-  an.type = type; saveAn(); syncSimIcon();
+  an.type = type; saveAn(); invalidateSimulationResults(); syncSimIcon();
   const sel = $('#sim-type'); if (sel) sel.value = type;
   syncExec();
 }
@@ -413,6 +432,7 @@ function selectScript(key) {
 }
 /** Put a validated model in every part of the page (tables, scripts, settings, diagram) as one undoable diagram change. */
 function loadModel(m, undoLabel) {
+  invalidateSimulationResults();
   sigInfo = {};
   let loaded = null;
   const previous = registry.submodels;
@@ -445,6 +465,7 @@ function renderCrumb() {
 }
 /** Puts the context model (root or submodel) in every part of the page. */
 function showContext(label) {
+  invalidateSimulationResults();
   const c = ctxModel(); if (path.length) normalizeSub(c);
   const loaded = c.diagram ? fromJSON(c.diagram, registry) : null;
   stack.applyState(loaded ? loaded.state : emptyState(FASTSIM_DOMAIN_ID), label);
@@ -760,16 +781,17 @@ async function runSimulation() {
   const m = buildModel(), check = checkModel(m);
   if (!check.ok) { const text = tr('run.invalid', {message: check.message}); say(text); log(text, 'error'); return; }
   if (an.type === 'dc' || an.type === 'ac') return runSweep(m);
-  const id = ++runId, t0 = performance.now(), recs = [], cut = {count: 0, max: 0};
   const prevSel = wsPanel.selected();
-  $('#run-stats').hidden = true; wsPanel.clear(); lastResult = null;
+  invalidateSimulationResults();
+  const id = ++runId, t0 = performance.now(), recs = [], cut = {count: 0, max: 0};
+
   setRunning(true); say(tr('run.starting')); log(tr('run.starting'));
   try { const head = await fetch(WORKER_URL, {method: 'HEAD', cache: 'no-cache'}); if (!head.ok) throw new Error(`HTTP ${head.status}`); }
-  catch (e) { const text = tr('run.noWorker', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); setRunning(false); return; }
+  catch (e) { if (id !== runId) return; const text = tr('run.noWorker', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); setRunning(false); return; }
   if (id !== runId) return;
   let w;
   try { w = new Worker(WORKER_URL, {type: 'module'}); }
-  catch (e) { const text = tr('run.noWorker', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); setRunning(false); return; }
+  catch (e) { if (id !== runId) return; const text = tr('run.noWorker', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); setRunning(false); return; }
   worker = w;
   const fail = (text) => { if (worker !== w) return; endRun(); say(text); log(text, 'error'); };
   w.onerror = (e) => { e.preventDefault?.(); fail(tr('run.noWorker', {message: e.message || e.filename || '?'})); };
@@ -834,8 +856,8 @@ async function runSweep(m) {
   if (!bad.length && (kind === 'dc' ? !(Number.isInteger(spec.points) && spec.points >= 1 && spec.points <= 2000 && Number.isFinite(spec.start) && Number.isFinite(spec.stop))
     : !(spec.amp > 0 && spec.fstart > 0 && spec.fstop >= spec.fstart && Number.isInteger(spec.points) && spec.points >= 1 && spec.points <= 500))) bad.push(tr('an.badRange'));
   if (bad.length) { const text = tr('run.invalid', {message: bad.join('; ')}); say(text); log(text, 'error'); return; }
+  invalidateSimulationResults();
   const id = ++runId, t0 = performance.now();
-  $('#run-stats').hidden = true; wsPanel.clear(); lastResult = null;
   runContinuous = false; liveRun = null; setRunning(true); $('#pause-sim').hidden = true; say(tr('run.starting')); log(tr('run.starting'));
   let w;
   try { w = new Worker(WORKER_URL, {type: 'module'}); } catch (e) { const text = tr('run.noWorker', {message: String(e?.message ?? e)}); say(text); log(text, 'error'); setRunning(false); return; }
@@ -1053,7 +1075,7 @@ async function boot() {
   shell = initFastSimShell();
   buildPalette();
 
-  modelPanel = createModelPanel({host: $('#pane-model'), tr, onChange: () => projectTabs.markDirty()});
+  modelPanel = createModelPanel({host: $('#pane-model'), tr, onChange: () => { projectTabs.markDirty(); invalidateSimulationResults(); }});
   subPanel = createSubmodelPanel({host: $('#pane-model'), tr, getSubs: () => model.submodels, getPath: () => path, getContext: ctxModel, getDiagram: () => doc.toJSON(),
     actions: {create: createSubmodel, fromSelection: submodelFromSelection, open: openSub, openSelected, rename: renameSub, remove: deleteSub, users: (k) => submodelUsers(model, k)}});
   renderCrumb();
@@ -1067,9 +1089,9 @@ async function boot() {
   $('#tab-parts')?.addEventListener('click', () => selectTab('edit', 'components'));   // phone navigation: Components / Model open that tab of the left column
   $('#tab-netlist')?.addEventListener('click', () => selectTab('edit', 'model'));
   initTabs('scripts', $('[data-tabs=scripts]'), (t) => selectScript(t.dataset.script));
-  codeEditor = await createCodeEditor({host: $('#script-host'), label: tr('script.init'), text: model.scripts.init, onChange: () => { ctxModel().scripts[script] = codeEditor.getText(); if (script === 'functions') { clearTimeout(fnRefresh); fnRefresh = setTimeout(() => { try { view.refresh(); } catch {} }, 400); } projectTabs.markDirty(); }});
+  codeEditor = await createCodeEditor({host: $('#script-host'), label: tr('script.init'), text: model.scripts.init, onChange: () => { ctxModel().scripts[script] = codeEditor.getText(); if (script === 'functions') { clearTimeout(fnRefresh); fnRefresh = setTimeout(() => { try { view.refresh(); } catch {} }, 400); } projectTabs.markDirty(); if (script !== 'post') invalidateSimulationResults(); }});
   showScript();
-  textEditor = await createCodeEditor({host: $('#text-host'), label: tr('text.label'), text: '', onChange: () => { textDirty = true; textConfirm = null; projectTabs.markDirty(); }});
+  textEditor = await createCodeEditor({host: $('#text-host'), label: tr('text.label'), text: '', onChange: () => { textDirty = true; textConfirm = null; projectTabs.markDirty(); invalidateSimulationResults(); }});
   refreshTextState();
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-fast-sim-figures'});
   wsPanel = createWorkspacePanel({body: $('#ws-body'), table: $('#ws-table'), empty: $('#ws-empty'), newFig: $('#ws-newfig'), tr, getLang: () => lang, onPlot: plotSignals, menu: (row) => {
@@ -1090,7 +1112,7 @@ async function boot() {
 
   $('#palette-folder-search').addEventListener('click', () => openModelSearch());
   $('#palette-search').addEventListener('input', filterPalette); $('#cats-toggle').addEventListener('click', toggleAllCats);
-  stack.subscribe(() => probeLayer.redraw()); stack.subscribe(() => projectTabs.markDirty());
+  stack.subscribe(() => probeLayer.redraw()); stack.subscribe(() => projectTabs.markDirty()); stack.subscribe(invalidateSimulationResults);
   stack.subscribe(() => subPanel.renderExternal());
   view.svg.addEventListener('dblclick', () => {
     if (selectedKeys.length !== 1) return;

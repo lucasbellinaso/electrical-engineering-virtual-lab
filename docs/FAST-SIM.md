@@ -25,7 +25,13 @@ dispositivos; aqui os modelos são simplificados para velocidade, conforme o ite
 - **Diodos/comutação natural.** Após escolher a topologia pelos comandos, verifica-se a
   consistência dos diodos **no início e no fim de cada passo** (corrente direta negativa em diodo conduzindo ou tensão direta positiva
   acima de `Vf` em diodo bloqueado). Inconsistência → troca de estado e repetição do passo
-  (máx. `maxSwitchIter` = 8 iterações).
+  quando a própria condição inicial do trecho exige outra topologia. Se a troca surge no fim,
+  resolve-se a nova topologia mantendo fixo o estado já integrado. Com eventos habilitados,
+  a localização do cruzamento pode subdividir o trecho antes dessa verificação.
+  Cada verificação aceita a última iteração consistente (limite padrão de 8). Ao esgotar
+  `maxSwitchIter` com inconsistência, a execução falha com `FASTSIM_CONVERGENCE`, dispositivo,
+  motivo e deslocamento em segundos. O motor acrescenta o tempo absoluto e o índice do passo
+  à mensagem recebida pelo Worker. Descartar amostras parciais de uma execução interrompida.
 - **Separação de dinâmicas (multitaxa).** Cada domínio físico forma uma rede separada (domínios
   não se conectam diretamente no editor). Rede elétrica a cada `dt`; rede mecânica a cada
   `mechDecimation·dt`; rede térmica a cada `thermalDecimation·dt`, com potência injetada média no
@@ -448,6 +454,8 @@ A opção `simulation.physicalCoupling` é independente de `integration`, que co
 
 Na indução, o dispositivo prevê ψ₁ = ψ₀ + h·dψ₀/dt e fornece a média das forças contraeletromotrizes inicial e prevista. A solução exponencial do fluxo usa (i₀ + i₁)/2. A máquina síncrona mantém o ângulo no ponto médio para a força contraeletromotriz e avança o rotor uma vez por passo.
 
+Nos dois modos, as fontes senoidais nativas usam o ponto médio na integração e o instante registrado para observar tensão e corrente. A observação conserva a topologia do trecho. A previsão das fontes controladas continua exclusiva do modo preditivo.
+
 A rede mantém a discretização ZOH por topologia. O método aproxima as entradas contínuas uma vez por passo elétrico, sem iteração implícita entre redes ou transformação bilinear da matriz inteira. Sensores de outras redes mantêm a última leitura disponível. Pulsos ausentes na grade elétrica podem escapar da média. Verificar convergência ao reduzir o passo e as decimações em sistemas fortemente acoplados.
 
 Com `switchingEvents=true`, escolher dt/64, dt/128, dt/256 ou uma fração personalizada `eventQuant` em (0, 1]. O motor arredonda o inverso para obter um número inteiro de divisões. O modo automático (`autoEventQuant=true`, padrão false) escolhe no início da execução a menor das três divisões predefinidas que comporte 16 intervalos no menor tempo morto positivo dos blocos PWM. Sem tempo morto positivo usa 64. Se nem 256 bastarem, usa 256. É uma heurística de resolução temporal, sem garantia de erro. A tabela de estatísticas informa a divisão utilizada. A resolução de saída continua dependendo da decimação.
@@ -469,8 +477,8 @@ Implementação em `assets/js/fastsim/devices.js` e `assets/js/fastsim/network.j
 `vf/ron`). Entradas `V`/`I` usam `input` (+ `gain`). `IGBTD` (a = coletor, b = emissor): porta ligada → `Ron`
 bidirecional; porta desligada → diodo antiparalelo (e→c) com `ron/roff/vf`. Saídas internas por chave/diodo:
 `<id>.i` (a→b; IGBTD: c→e, negativa = diodo) e `<id>.v` (va−vb), seguidas das sondas. Opções de regularização:
-`rpar` (L) e `rser` (C). Rede singular → `Error.code = 'FASTSIM_SINGULAR'`. Diodos: após o passo, diodo conduzindo com
-`i < 0` desliga; bloqueado com `v > vf` liga; repete até `maxSwitchIter` e mantém o último. Os mesmos elementos servem
+`rpar` (L) e `rser` (C). Rede singular → `Error.code = 'FASTSIM_SINGULAR'`. Diodos: na verificação de topologia, diodo conduzindo com
+`i < 0` desliga; bloqueado com `v > vf` liga; a inconsistência persistente até `maxSwitchIter` interrompe a simulação. Os mesmos elementos servem
 aos domínios mecânico e térmico (seção 2).
 
 **Perdas do IGBT.** Condução: `i ≥ 0`: `p = i(Vce0 + rce·i)`; `i < 0`: `p = |i|(Vf + rf|i|)` (diodo).
@@ -530,8 +538,7 @@ deslocamento `c_k = y_k − s_k x_k`; os segmentos extremos se estendem linearme
   operação 2,5e-1, 2,7e-2, 3,1e-4 com 8, 32, 128 segmentos em [−1; 0,9] V); concentre pontos onde a curvatura é grande. (ii) `NR` é avaliado pela tensão do fim do passo
   e mantém um só segmento no passo: erro `O(dt)` quando `v` cruza fronteiras (use `dt` pequeno ou mais segmentos); `NL`/`NC` dividem o passo e só têm o erro da
   quantização do instante. (iii) **Vibração (chattering)** em fronteiras de segmento: (a) histerese — o segmento corrente só é abandonado se a variável sai dele por
-  mais de `10⁻⁹·(x_N − x_0)`; (b) o laço de verificação é limitado a `maxSwitchIter`, mantendo o último segmento (ponto de operação possivelmente inconsistente por
-  uma fronteira, com erro de ordem da diferença de inclinações × passo); (c) tabela contínua: a corrente/fluxo não saltam na troca, só a inclinação. Para `NR`
+  mais de `10⁻⁹·(x_N − x_0)`; (b) a inconsistência de segmento NR ao esgotar `maxSwitchIter` gera erro; (c) tabela contínua: a corrente/fluxo não saltam na troca, só a inclinação. Para `NR`
   não monótonas ou com `s_k < 0` o método não é garantido (recusadas). (iv) Só no domínio elétrico (mecânico/térmico não têm versões não lineares); sem histerese
   magnética (λ é função unívoca de i) e sem dependência da temperatura.
 
@@ -625,7 +632,7 @@ não extrapola; saturações/limites do integrador dentro do passo não são pre
 se o fim provisório (mesma topologia) tornaria um diodo ou tiristor inconsistente, interpola-se linearmente o instante entre as saídas do início `y0` e do fim `y1`: diodo conduzindo, `f = (i0 − Ih)/(i0 − i1)` (corrente direta cruza a de
 manutenção `Ih`; `Ih = 0` no diodo; também o desligamento do `THY`); diodo bloqueado, `f = (Vf − v0)/(v1 − v0)` (tensão direta cruza `Vf`, e gate do `THY` ativo). O instante é arredondado a múltiplos de `dt·eventQuant`, o trecho
 é encurtado até ele (mesma topologia), o diodo é **forçado ao novo estado** no início do trecho seguinte (e ignorado na verificação do fim do trecho encurtado) e o restante do passo usa a nova topologia; vários diodos usam o primeiro instante,
-e os demais são reavaliados no trecho seguinte. Sem cruzamento localizável (instante no último `dt·eventQuant` do trecho, ou saída já inconsistente no início por salto de entrada) o comportamento é o anterior (troca no contorno). O custo
+e os demais são reavaliados no trecho seguinte. Sem cruzamento localizável (instante no último `dt·eventQuant` do trecho, ou saída já inconsistente no início por salto de entrada) a troca é resolvida no contorno correspondente. O custo
 só existe nos passos com troca (a verificação extra roda apenas quando algum diodo é inconsistente). Equações, para corrente que cai de `i0 > 0` a `i1 < 0`: `t* = t0 + h·i0/(i0 − i1)`; o erro do instante é `O(h² i'')` (interpolação linear) mais
 `dt·eventQuant/2` (quantização). Resultado (retificador de meia onda com carga RL, 50 Hz, R = 10 Ω, L = 30 mH, `dt` = 130–230 µs; `tests/fastsim-phase1.test.mjs`): erro do instante de extinção ≈ 0,5 µs contra ≈ 40 µs sem a localização (a extinção sem ela cai no contorno anterior do passo).
 O **acendimento** por tensão de fonte permanece quantizado no passo: as fontes são constantes no passo (valor do ponto médio), então `v_ak` não cruza `Vf` dentro dele, e o instante de ignição de uma fonte senoidal continua com erro `O(dt)`.

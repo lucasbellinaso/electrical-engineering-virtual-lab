@@ -190,3 +190,60 @@ test('induction motor locked rotor: positive torque', () => {
   const r = runMotor({ wm: 0, tEnd: 0.5 });
   assert.ok(r.Te > 20, `Te=${r.Te}`);
 });
+
+test('switch iteration limit rejects inconsistent diodes, including event substeps', () => {
+  const net = createNetwork({ elements: [
+    { id: 'V1', kind: 'V', a: '1', b: '0', input: 0 },
+    { id: 'D1', kind: 'D', a: '1', b: '2', vf: 0.7, ron: 0.001, roff: 1e7 },
+    { id: 'R1', kind: 'R', a: '2', b: '0', value: 100 },
+    { id: 'S1', kind: 'SW', a: '3', b: '0', ron: 1, roff: 1e7 }] });
+  net.addProbe({ id: 'vo', type: 'v', a: '2', b: '0' });
+  for (const events of [null, [{ tau: 0.5e-5, switchIndex: 0, newState: 1 }]]) {
+    for (const limit of [1, 2, 8]) {
+      const st = net.stepper(1e-5, { maxSwitchIter: limit }), x = net.x0(), y = new Float64Array(net.ny);
+      const run = () => events ? st.stepEvents(x, [10], [0], events, y) : st.step(x, [10], [0], y);
+      if (limit === 1) assert.throws(run, (e) => e.code === 'FASTSIM_CONVERGENCE' && /D1.*tensão/.test(e.message) && (!events || /subpasso t=0/.test(e.message)));
+      else { run(); assert.ok(Math.abs(y[net.outputIndex('vo')] - 9.3 * 100 / 100.001) < 1e-8); }
+    }
+  }
+});
+
+test('switch iteration limit rejects inconsistent NR segments', () => {
+  const net = createNetwork({ elements: [
+    { id: 'V1', kind: 'V', a: '1', b: '0', input: 0 },
+    { id: 'NR1', kind: 'NR', a: '1', b: '0', x: [0, 1, 2], y: [0, 1, 3] }] });
+  const st = net.stepper(1e-3, { maxSwitchIter: 1 });
+  assert.throws(() => st.step(net.x0(), [2], []), (e) => e.code === 'FASTSIM_CONVERGENCE' && /NR1.*segmento/.test(e.message));
+  const st2 = net.stepper(1e-3, { maxSwitchIter: 2 });
+  assert.equal(st2.step(net.x0(), [2], []).iterations, 2);
+});
+
+test('event reports the position of a later nonconvergent substep', () => {
+  const net = createNetwork({ elements: [
+    { id: 'V1', kind: 'V', a: '1', b: '0', input: 0 },
+    { id: 'S1', kind: 'SW', a: '1', b: '2', ron: 0.001, roff: 1e7 },
+    { id: 'D1', kind: 'D', a: '2', b: '3', vf: 0.7, ron: 0.001, roff: 1e7 },
+    { id: 'R2', kind: 'R', a: '2', b: '0', value: 100 },
+    { id: 'R1', kind: 'R', a: '3', b: '0', value: 100 }] });
+  const st = net.stepper(1e-5, { maxSwitchIter: 1 });
+  assert.throws(() => st.stepEvents(net.x0(), [10], [0], [{ tau: 0.5e-5, switchIndex: 0, newState: 1 }]),
+    (e) => e.code === 'FASTSIM_CONVERGENCE' && /D1/.test(e.message) && /subpasso t=0\.000005 s/.test(e.message));
+});
+
+test('diode crossing at a sampled boundary resolves the new topology without advancing twice', () => {
+  const net = createNetwork({ elements: [
+    { id: 'V', kind: 'V', a: 'in', b: '0', input: 0 },
+    { id: 'R', kind: 'R', a: 'in', b: 'x', value: 100 },
+    { id: 'C', kind: 'C', a: 'x', b: '0', value: 1e-5, v0: 0 },
+    { id: 'D', kind: 'D', a: 'x', b: '0', vf: 0.7, ron: 1, roff: 1e7 }] });
+  const dt = 0.001, x = net.x0(), y = new Float64Array(net.ny);
+  const limited = net.stepper(dt, {maxSwitchIter: 1});
+  assert.throws(() => limited.step(x, [2], [], y), e => e.code === 'FASTSIM_CONVERGENCE' && e.offset === dt);
+  assert.equal(x[0], 0);
+  const st = net.stepper(dt, {maxSwitchIter: 2});
+  st.step(x, [2], [], y);
+  const expected = 2 / 1.00001 * (1 - Math.exp(-1.00001));
+  assert.ok(Math.abs(x[0] - expected) < 1e-10);
+  assert.equal(st.diodeStates[0], 1);
+  assert.ok(Math.abs(y[net.outputIndex('D.i')] - (expected - 0.7)) < 1e-10);
+});

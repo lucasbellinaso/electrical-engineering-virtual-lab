@@ -22,6 +22,24 @@ const KINDS = ['dc', 'ac', 'tran'];   // the analyses with settings (the operati
 export const SIM_DEFAULTS = Object.freeze({tran: {tstop: '10m', tstep: '', tstart: '0', tmax: '0', uic: false}, ac: {sweep: 'dec', points: '20', fstart: '10', fstop: '1M'}, dc: {source: '', start: '0', stop: '10', step: '0.1'}});
 const AUTO_STEPS = 500; // an empty "output step" means total time / 500
 
+/** True only when every sample on the shared independent axis agrees within strict floating point rounding. */
+export function sameStepAxes(runs, tolerance = 1e-12) {
+  if (!Array.isArray(runs) || !runs.length) return false;
+  for (const axis of ['t', 'f', 'x']) {
+    const first = runs[0]?.[axis];
+    if (first == null) { if (runs.some((run) => run?.[axis] != null)) return false; continue; }
+    for (const run of runs) {
+      const values = run?.[axis];
+      if (!values || values.length !== first.length) return false;
+      for (let i = 0; i < first.length; i++) {
+        const a = Number(first[i]), b = Number(values[i]);
+        if (!Number.isFinite(a) || !Number.isFinite(b) || Math.abs(a - b) > tolerance * Math.max(Math.abs(a), Math.abs(b), Number.MIN_VALUE)) return false;
+      }
+    }
+  }
+  return true;
+}
+
 /** Parse a settings form ({field: text}) of `kind`; returns {ok, value?, errors:{field:code}} (codes: number, positive, integer, order, start, sweep). */
 export function parseSettings(kind, form) {
   const errors = {};
@@ -91,6 +109,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
   { const pts = $('#sim-ac-points'); if (pts) enhanceIntegerField(pts, {minusLabel: tr('inspector.stepDown'), plusLabel: tr('inspector.stepUp')}); }   // AC points: whole number with − / +
   const groups = {dc: $('#sim-dc'), ac: $('#sim-ac'), tran: $('#sim-tran')};
   let abort = null, last = null, running = false, nextFig = 1;
+  const simulationFigureIds = new Set();
   const FIG_KEEP = 8;   // figure tabs kept, like the EEVL Scripts: the oldest one closes beyond this
 
   const type = () => typeSel.value;
@@ -146,8 +165,10 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
     }
     summary.refresh();
   }
-  function clear() {
+  function clear(discardFigures = false) {
     abort?.abort(); last = null;
+    if (discardFigures && simulationFigureIds.size) figures.apply({type: 'fig', ops: [...simulationFigureIds].map((id) => ({op: 'close', id})), current: 0});
+    if (discardFigures) simulationFigureIds.clear();
     status.replaceChildren(); delete status.dataset.result;
   }
   /** Localized text of AC_BEHAVIORAL_NONDIFFERENTIABLE from its structured details (worker or direct call); the solver's
@@ -212,6 +233,8 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
     if (id - FIG_KEEP >= 1) ops.push({op: 'close', id: id - FIG_KEEP});
     ops.push({op: 'set', id, spec: {...spec, id}});
     figures.apply({type: 'fig', ops, current: id});
+    simulationFigureIds.add(id);
+    if (id - FIG_KEEP >= 1) simulationFigureIds.delete(id - FIG_KEEP);
     return id;
   }
 
@@ -276,9 +299,9 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
       if (steps) {
         const runSigs = steps.runs.map(() => ({}));
         const per = steps.runs.map((run, i) => build(run.result, `${steps.name}=${formatEngineeringNumber(run.value)}`, runSigs[i]));
-        // the final script gets, per signal, a matrix (one column per step) when every run has the same number of points; otherwise nothing
+        // The final script gets a matrix only when every run has the same points and identical independent axes.
         const keys = Object.keys(runSigs[0]);
-        if (keys.every((k) => runSigs.every((s) => s[k]?.length === runSigs[0][k].length))) {
+        if (keys.every((k) => runSigs.every((s) => s[k]?.length === runSigs[0][k].length)) && sameStepAxes(runSigs)) {
           for (const k of keys) sig[k] = k === 'f' || k === 't' || k === 'x' ? runSigs[0][k] : {columns: runSigs.map((s) => s[k])};
           sig[signalIdentifier(steps.name)] = Float64Array.from(steps.values);
         } else stepSignalsMismatch = true;
@@ -294,6 +317,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
         onResults();
       }
       message(out.hidden ? tr('anSignalsHidden', {shown: out.shown.length, total: out.shown.length + out.hidden}) : tr('anDone', {n: out.shown.length}));
+      if (stepSignalsMismatch) message(tr('anStepAxesMismatch'), 'ce-warn');
       if (kind === 'dc' && r.failed.length) message(tr('anSweepFailed', {n: r.failed.length}), 'ce-err');
       if (!outs.length) message(tr('anMeasuresOnly'));
       if (steps) showStepMeasures(steps); else showMeasures(measures);
@@ -337,7 +361,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
   syncUi();
   return {
     /** The document changed: the results no longer belong to it. */
-    refresh: syncFromDoc, clear, showFigure, showScriptFigures,
+    refresh: syncFromDoc, clear: () => clear(true), showFigure, showScriptFigures,
     /** A language or theme change redraws the current figure; the figure itself is not recomputed. */
     redraw: () => { for (const k of KINDS) { const r = parseSettings(k, readForm(k)); if (!r.ok) showErrors(k, r.errors); } config.dataset.shown = ''; syncUi(); },
     play: playNow, stop: stopNow, setType: (t) => { if (SIM_TYPES.includes(t)) { typeSel.value = t; typeSel.dispatchEvent(new Event('change')); } },

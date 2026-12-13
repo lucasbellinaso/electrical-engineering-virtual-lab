@@ -134,7 +134,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   const motors = E ? E.motors.map((m) => ({ m, st: m.motor.initialState(), i: new Array(m.motor.nph ?? 3).fill(0), te: 0 })) : [];
   const predictive = sim.physicalCoupling === 'predictive';
   const physical = predictive ? physicalInputs(plan, inst, sigs, c) : null;
-  const endpoint = predictive && E?.inputs.some(s => s.kind === 'sine' || (s.kind === 'sig' && physical.next[s.sig] !== sigs[s.sig]))
+  const endpoint = E?.inputs.some(s => s.kind === 'sine' || (predictive && s.kind === 'sig' && physical.next[s.sig] !== sigs[s.sig]))
     ? new Float64Array(ye.length) : null;
   if (predictive) for (const mo of motors) mo.future = mo.m.motor.initialState();
   const igbts = E ? E.igbts.map((q) => ({ q, e: 0, gPrev: 0, p: q.p, P: 0, iEnd: 0, vEnd: 0 })) : [];
@@ -149,9 +149,17 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   };
   let teAcc = 0, teCount = 0;
 
+  // Keep the timestamp in the message too. The Worker relays errors as text.
+  function electricalError(error) {
+    if (error?.code === 'FASTSIM_CONVERGENCE') {
+      error.time = c.t + (error.offset ?? 0);
+      error.message += ' (t=' + Number(error.time.toPrecision(12)) + ' s, k=' + c.k + ')';
+    }
+    return error;
+  }
   const evalSignals = () => { for (let i = 0; i < inst.length; i++) { const b = inst[i]; b.B.output(b.state, b.ins, b.outs, c); } };
   const fillElec = (t, advance = false) => {
-    const inp = E.inputs, tm = predictive && !advance ? t : t + 0.5 * dt;
+    const inp = E.inputs, tm = advance ? t + 0.5 * dt : t;
     for (let i = 0; i < inp.length; i++) {
       const s = inp[i];
       switch (s.kind) {
@@ -289,7 +297,13 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   if (T) { fillTherm(); st.t.output(xt, ut, yt); readSensors(T.sensors, yt); }
   if (E) { for (const mo of motors) if (mo.m.thetaSig !== undefined) sigs[mo.m.thetaSig][0] = mo.m.motor.angle(mo.st); }
   applyThermal();
-  if (E) { fillElec(0); st.e.output(xe, ue, ye, sw); readSensors(E.sensors, ye); yePrev.set(ye); for (let g = 0; g < igbts.length; g++) { const q = igbts[g]; q.gPrev = sw[q.q.gate]; q.iEnd = ye[q.q.iOut]; q.vEnd = ye[q.q.vOut]; } }
+  if (E) {
+    fillElec(0);
+    try { st.e.output(xe, ue, ye, sw); } catch (error) { throw electricalError(error); }
+    readSensors(E.sensors, ye);
+    yePrev.set(ye);
+    for (const q of igbts) { q.gPrev = sw[q.q.gate]; q.iEnd = ye[q.q.iOut]; q.vEnd = ye[q.q.vOut]; }
+  }
   if (E && onLog) { try { const tc = E.net.timeConstants(sw); log(`electrical: τmin=${fmtT(tc.tauMin)}, τmax=${fmtT(tc.tauMax)} (initial topology), dt/τmin=${Number((dt / tc.tauMin).toPrecision(3))}`); } catch { /* informativo */ } }
 
   /* registro: sinais contínuos na grade comum (a cada `decimation` passos); sinais discretos (r.rate, ver model.js assignRates) só nos seus
@@ -390,13 +404,16 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
         }
       }
       yePrev.set(ye);
-      if (evMode) { collectEvents(c.t); st.e.stepEvents(xe, ue, sw, evq, ye); } else st.e.step(xe, ue, sw, ye);
+      try {
+        if (evMode) { collectEvents(c.t); st.e.stepEvents(xe, ue, sw, evq, ye); }
+        else st.e.step(xe, ue, sw, ye);
+      } catch (error) { throw electricalError(error); }
       // Direct feedthrough at the recording instant uses endpoint inputs, not interval averages.
       if (endpoint) {
         for (let i = 0; i < E.inputs.length; i++) {
           const s = E.inputs[i];
           if (s.kind === 'sine') ue[i] = s.amp * Math.sin(s.w * (c.t + dt) + s.ph) + s.off;
-          if (s.kind === 'sig') ue[i] = physical.next[s.sig][0];
+          if (predictive && s.kind === 'sig') ue[i] = physical.next[s.sig][0];
         }
         st.e.project(xe, ue, endpoint);
       }

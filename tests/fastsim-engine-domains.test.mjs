@@ -100,3 +100,30 @@ test('máquina CC transfere torque médio ao eixo no primeiro passo', async () =
   ], { physicalCoupling: 'predictive', dt, tStop: dt, mechDecimation: 1 }), {}, { loader });
   assert.ok(Math.abs(r.signals['M.w'][1] - dt * (1 - Math.exp(-dt)) / 2) < 1e-10);
 });
+
+test('medições senoidais de tensão e corrente no instante registrado, inclusive t=0', async () => {
+  for (const dt of [1e-4, 5e-5]) {
+    const r = await runModel(model([
+      C('V', 'vsine', { p: 'a', n: '0' }, { Vpk: 1, f: 1000, phase: 0, offset: 0 }),
+      C('AM', 'ammeter', { p: 'a', n: 'b', i: 'i' }),
+      C('R', 'resistor', { p: 'b', n: '0' }, { R: 1000 }),
+      C('VM', 'voltmeter', { p: 'b', n: '0', v: 'v' }),
+    ], { dt, tStop: 0.001 }), {}, { loader });
+    r.t.forEach((t, i) => {
+      const expected = Math.sin(2000 * Math.PI * t);
+      assert.ok(Math.abs(r.signals.VM[i] - expected) < 1e-10);
+      assert.ok(Math.abs(1000 * r.signals.AM[i] - expected) < 1e-10);
+    });
+  }
+});
+
+test('runModel rejeita falha de convergência com instante e dispositivo', async () => {
+  const m = model([
+    C('U', 'step', { y: 'u' }, { before: 0, after: 10, t0: 0.002 }),
+    C('V', 'vcontrolled', { p: 'a', n: '0', u: 'u' }, { gain: 1 }),
+    C('D1', 'diode', { a: 'a', k: 'b' }, { Ron: 0.001, Roff: 1e7, Vf: 0.7 }),
+    C('R', 'resistor', { p: 'b', n: '0' }, { R: 100 }),
+  ], { dt: 0.001, tStop: 0.005, maxSwitchIter: 1 });
+  await assert.rejects(runModel(m, {}, { loader }), e =>
+    e.code === 'FASTSIM_CONVERGENCE' && e.time === 0.002 && /D1/.test(e.message) && /t=0.002 s/.test(e.message));
+});
