@@ -90,7 +90,7 @@ const LABEL_ALIASES = {net_label: {type: 'label'}, netlabel: {type: 'label'}, th
 def('ground', {prefix: 'GND', cat: 'electrical', W: 40, H: 30, ports: [port('e', 'p', 20, 0)]});
 // Same symbol styles as the EEVL Spice R, L, C (icons chosen in the inspector); the drawing is in fastsim-view.js.
 const RLC_STYLES = {resistor: ['zigzag', 'rectangle'], capacitor: ['parallel-plates', 'polarized'], inductor: ['air-core', 'iron-core']};
-/** IGBT / MOSFET drawing: with the antiparallel (body) diode, or without it (the model then blocks emitter -> collector current). */
+/** IGBT drawing: with the antiparallel diode, or without it (the model then blocks emitter -> collector current). The MOSFET always keeps its body diode. */
 const TRANSISTOR_STYLES = ['with-diode', 'no-diode'];
 const DIODE_STYLES = ['standard-diode', 'schottky', 'zener', 'tvs'];
 const rlcStyle = (type) => ({symbolStyle: {type: 'enum', options: RLC_STYLES[type], default: RLC_STYLES[type][0], since: true}});
@@ -253,7 +253,7 @@ def('mosfet', {prefix: 'MQ', cat: 'power', W: 60, H: 60, layout: thermalLayout([
   params: {level: levelParam(), ...thermalParams(), ...atBasic({Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.8', 'V'), rf: num('5e-3', 'Ω'),
     Eon: num('100e-6', 'J'), Eoff: num('60e-6', 'J'), Err: num('20e-6', 'J'), Vref: num('400', 'V'), Iref: num('20', 'A'), Rth_jc: {...num('0.5', 'K/W'), when: ONLY_THERMAL},
     Cth_j: {...num('0', 'J/K'), when: ONLY_THERMAL}, Tj0: {...num('25', '°C'), when: ONLY_THERMAL}}),
-    ...atTwoTemperatures([['Ron', '18e-3', 'Ω'], ['Vf', '0.7', 'V'], ['rf', '8e-3', 'Ω'], ['Eon', '150e-6', 'J'], ['Eoff', '90e-6', 'J'], ['Err', '30e-6', 'J']]), ...THERMAL_FB, symbolStyle: {type: 'enum', options: TRANSISTOR_STYLES, default: TRANSISTOR_STYLES[0], since: true}}});
+    ...atTwoTemperatures([['Ron', '18e-3', 'Ω'], ['Vf', '0.7', 'V'], ['rf', '8e-3', 'Ω'], ['Eon', '150e-6', 'J'], ['Eoff', '90e-6', 'J'], ['Err', '30e-6', 'J']]), ...THERMAL_FB}});
 def('thyristor', {prefix: 'TH', cat: 'power', ports: [...E2('a', 'k'), port('in', 'g', 50, 40)], params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('1', 'V'), Ih: num('0.01', 'A')}});
 // ---- machines ----
 def('induction_motor', {prefix: 'M', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30)],

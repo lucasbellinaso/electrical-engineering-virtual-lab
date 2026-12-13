@@ -47,9 +47,9 @@ const bundleDraw = ({path, add, spec, W, H}) => {
   add('rect', {x: bar[0], y: 5, width: bar[1] - bar[0], height: H - 10, rx: 2, fill: 'none', class: 'fs-bar'});
 };
 /** Thermal connection of the IGBT / MOSFET: the dashed pin j (`pin`, default), the net name written beside the symbol (`label`), or nothing (`none`). */
-function thermalMark(path, text, p) {
+function thermalMark(path, text, p, canBeBare = false) {
   if (p.thermal === 'none') return;
-  const bare = p.symbolStyle === 'no-diode';   // without the diode the body ends at x = 30: the dashed lead (or the name) comes in close to it
+  const bare = canBeBare && p.symbolStyle === 'no-diode';   // without the diode the body ends at x = 30: the dashed lead (or the name) comes in close to it
   if (p.thermal === 'label') { if (p.thermalNet) text(String(p.thermalNet).length > 8 ? String(p.thermalNet).slice(0, 7) + '…' : String(p.thermalNet), bare ? 46 : 52, 22, 9); return; }
   path(bare ? 'M60 30H34' : 'M60 30H52', {'stroke-dasharray': '2 2'});
 }
@@ -97,7 +97,7 @@ const DRAW = {
   igbt: ({path, text, p}) => {
     path('M0 30H12M12 20V40M18 14V46M18 24L30 14V0M18 36L30 46V60M27.4 40.6L30 46L24.2 44.5');   // gate lead and plate, collector/emitter plate, slanted collector and emitter (arrow on the emitter)
     if (p.symbolStyle !== 'no-diode') path('M30 12H44V24M44 36V48H30M38 36H50L44 24ZM38 24H50');   // antiparallel diode (cathode up); `no-diode` leaves it out
-    thermalMark(path, text, p);
+    thermalMark(path, text, p, true);
   },
   induction_motor: ({path, add, text, H}) => {
     const r = 22, cx = 30, cy = 30, edge = (y) => +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
@@ -118,7 +118,7 @@ const DRAW = {
   },
   mosfet: ({path, text, p}) => {
     path('M0 30H12M12 18V42M18 14V22M18 28V32M18 38V46M18 18H30V0M18 42H30V60M18 30H30V42M24 30L28 27M24 30L28 33');   // gate, plate, channel (enhancement), drain, source
-    if (p.symbolStyle !== 'no-diode') path('M30 12H44V24M44 36V48H30M38 36H50L44 24ZM38 24H50');                  // body diode
+    path('M30 12H44V24M44 36V48H30M38 36H50L44 24ZM38 24H50');                                                       // body diode (always present)
     thermalMark(path, text, p);
   },
   thyristor: ({path}) => path('M0 20H22M38 20H60M22 10L38 20L22 30ZM38 10V30M38 26L50 40'),

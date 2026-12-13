@@ -867,9 +867,9 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
           th.alphaEon = rel('Eon'); th.alphaEoff = rel('Eoff'); th.alphaErr = rel('Err');
         }
         const thActive = c.ports.j !== undefined && (th.alphaR !== 0 || th.kVce0 !== 0 || th.kVf !== 0 || th.alphaE !== 0 || !!th.alphaRf || !!th.alphaEon || !!th.alphaEoff || !!th.alphaErr);
-        // IGBT / MOSFET without the antiparallel diode (`symbolStyle: no-diode`): a reverse-blocking diode (ideal: Vf 0, 1 µΩ) in series with the collector, so no current flows emitter -> collector
+        // IGBT without the antiparallel diode (`symbolStyle: no-diode`): a reverse-blocking diode (ideal: Vf 0, 1 µΩ) in series with the collector, so no current flows emitter -> collector
         let collector = node(c, pc);
-        if (c.params.symbolStyle === 'no-diode') { E.elements.push({ id: `${id}_Dblk`, kind: 'D', a: collector, b: `${id}.cx`, ron: 1e-6, roff: num(c, 'Roff'), vf: 0 }); collector = `${id}.cx`; }
+        if (!mos && c.params.symbolStyle === 'no-diode') { E.elements.push({ id: `${id}_Dblk`, kind: 'D', a: collector, b: `${id}.cx`, ron: 1e-6, roff: num(c, 'Roff'), vf: 0 }); collector = `${id}.cx`; }
         E.elements.push({ id, kind: 'IGBTD', a: collector, b: node(c, pe), ron: num(c, 'Ron'), roff: num(c, 'Roff'), vf: num(c, 'Vf'), tvar: thActive && (th.alphaR !== 0 || th.kVf !== 0) });
         E.gates = E.gates || {}; E.gates[id] = c._gate ?? needSig(c, 'g');
         // MOSFET: mesma rede (canal Ron nos dois sentidos + diodo do corpo Vf/Ron); perda de condução i²·Ron (Vce0 = 0, rce = Ron)

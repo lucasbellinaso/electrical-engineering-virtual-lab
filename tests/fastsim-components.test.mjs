@@ -286,11 +286,11 @@ test('igbt sem diodo de corpo conduz normalmente do coletor ao emissor', async (
   assert.ok(Math.abs(last(r.signals.AM) - 5) < 0.05, `${last(r.signals.AM)}`);
 });
 
-test('mosfet sem diodo do corpo (symbolStyle = no-diode) também bloqueia o sentido fonte -> dreno', async () => {
+test('mosfet tem sempre o diodo do corpo: symbolStyle = no-diode é ignorado e a corrente reversa passa', async () => {
   const rev = (params) => model([
     C('V1', 'vdc', { p: '0', n: 'n1' }, { V: 5 }), C('K', 'constant', { y: 'g' }, { value: 1 }),
     C('Q1', 'mosfet', { d: 'n1', s: 'n2', g: 'g' }, { Ron: 1e-3, Vf: 1, rf: 1e-3, ...params }),
     C('AM', 'ammeter', { p: 'n2', n: 'n3', i: 'cur' }), C('R1', 'resistor', { p: 'n3', n: '0' }, { R: 1 })], { tStop: 1e-3, dt: 1e-6, decimation: 10 });
   assert.ok(Math.abs(last((await run(rev({}))).signals.AM)) > 1);
-  assert.ok(Math.abs(last((await run(rev({ symbolStyle: 'no-diode' }))).signals.AM)) < 1e-3);
+  assert.ok(Math.abs(last((await run(rev({ symbolStyle: 'no-diode' }))).signals.AM)) > 1);
 });

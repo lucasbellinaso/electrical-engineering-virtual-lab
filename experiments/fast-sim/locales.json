@@ -836,9 +836,7 @@
   "opt.thermal.none": "Sem dinâmica térmica",
   "param.thermalNet": "Rede térmica (nome)",
   "opt.igbt.with-diode": "Com diodo",
-  "opt.igbt.no-diode": "Sem diodo",
-  "opt.mosfet.with-diode": "Com diodo",
-  "opt.mosfet.no-diode": "Sem diodo"
+  "opt.igbt.no-diode": "Sem diodo"
  },
  "en": {
   "skip": "Skip to the editor",
@@ -1677,9 +1675,7 @@
   "opt.thermal.none": "No thermal dynamics",
   "param.thermalNet": "Thermal net (name)",
   "opt.igbt.with-diode": "With diode",
-  "opt.igbt.no-diode": "No diode",
-  "opt.mosfet.with-diode": "With diode",
-  "opt.mosfet.no-diode": "No diode"
+  "opt.igbt.no-diode": "No diode"
  },
  "es": {
   "skip": "Ir al editor",
@@ -2518,8 +2514,6 @@
   "opt.thermal.none": "Sin dinámica térmica",
   "param.thermalNet": "Red térmica (nombre)",
   "opt.igbt.with-diode": "Con diodo",
-  "opt.igbt.no-diode": "Sin diodo",
-  "opt.mosfet.with-diode": "Con diodo",
-  "opt.mosfet.no-diode": "Sin diodo"
+  "opt.igbt.no-diode": "Sin diodo"
  }
 }
