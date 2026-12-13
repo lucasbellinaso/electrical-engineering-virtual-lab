@@ -28,7 +28,7 @@ function blockPorts(ins, outs, W, centre) {
   return {W, H, ports: [...ins.map((id, i) => port('in', id, 0, y(i, ins.length))), ...outs.map((id, i) => port('out', id, W, y(i, outs.length)))]};
 }
 const num = (def, unit) => ({type: 'string', default: def, ...(unit ? {unit} : {})});
-const sineStartParams = () => ({startTime: {...num('0', 's'), since: true}, beforeStart: {type: 'enum', options: ['initial', 'offset'], default: 'initial', since: true}});
+const sineStartParams = () => ({startTime: num('0', 's'), beforeStart: {type: 'enum', options: ['initial', 'offset'], default: 'initial'}});
 /** Sampling offset of a sampled block (first sample at t = offset, then every Ts; docs/FAST-SIM.md, "Tempo discreto e múltiplas taxas"). */
 const OFFSET = {...num('0', 's'), since: true};
 const txt = (def) => ({type: 'string', default: def});

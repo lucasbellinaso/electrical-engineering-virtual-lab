@@ -6,6 +6,9 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runModel } from '../assets/js/fastsim/runner.js';
 import { simulate } from '../assets/js/fastsim/engine.js';
+import { createDocument, fromJSON } from '../assets/js/editor/document.js';
+import { createCommandStack } from '../assets/js/editor/commands.js';
+import { createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
 import { BLOCKS } from '../assets/js/fastsim/blocks.js';
 import { DEFAULT_SIM } from '../assets/js/fastsim/model.js';
 import { createNetwork } from '../assets/js/fastsim/network.js';
@@ -165,7 +168,7 @@ test('fonte trifásica mantém cada fase ou zero até o início', async () => {
 });
 
 test('seno vetorial mantém o offset de cada canal e rejeita configurações inválidas', () => {
-  const init = params => BLOCKS.sine.init({ amp: [2, 3], offset: [1, -2], f: 10, phase: 90, ...params }, { id: 'S' });
+  const init = params => BLOCKS.sine.init({ amp: [2, 3], offset: [1, -2], f: 10, phase: 90, startTime: 0, beforeStart: 'initial', ...params }, { id: 'S' });
   const s = init({ startTime: 0.1, beforeStart: 'offset' }), y = new Float64Array(2);
   BLOCKS.sine.output(s, [], [y], { t: 0 });
   assert.deepEqual([...y], [1, -2]);
@@ -173,4 +176,21 @@ test('seno vetorial mantém o offset de cada canal e rejeita configurações inv
   assert.deepEqual([...y], [3, 1]);
   assert.throws(() => init({ startTime: -1 }), /startTime/);
   assert.throws(() => init({ beforeStart: 'other' }), /beforeStart/);
+});
+
+test('o editor grava a configuração completa das três fontes senoidais', () => {
+  const registry = createFastsimRegistry();
+  const doc = createDocument({ registry, domain: 'fastsim' });
+  const stack = createCommandStack(doc);
+  for (const type of ['sine', 'vsine', 'vsine3']) stack.addComponent({ type });
+  const saved = doc.toJSON();
+  for (const c of fromJSON(saved, registry).state.components) {
+    assert.equal(c.params.startTime, '0');
+    assert.equal(c.params.beforeStart, 'initial');
+  }
+  for (const [i] of saved.components.entries()) for (const key of ['startTime', 'beforeStart']) {
+    const incomplete = structuredClone(saved);
+    delete incomplete.components[i].params[key];
+    assert.throws(() => fromJSON(incomplete, registry), new RegExp(key));
+  }
 });

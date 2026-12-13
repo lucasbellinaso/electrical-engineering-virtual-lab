@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {evalWaveform, solveLinearTransient} from '../assets/js/circuits/linear-transient.js';
+import {netlistLines} from '../assets/js/editor/domains/analog.js';
+import {evalWaveform, parseTransientNetlist, solveLinearTransient} from '../assets/js/circuits/linear-transient.js';
 import {solveNonlinearTransient} from '../assets/js/circuits/nonlinear-transient.js';
 
 const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-11,`${actual} != ${expected}`);
@@ -65,5 +66,19 @@ test('SIN inicializa o ponto de operação não linear com diodo, inclusive em U
     assert.equal(result.converged,true,result.reason);
     near(result.nodeVoltages.n[0],1+2*Math.sin(phase*Math.PI/180));
     result.time.forEach((t,i)=>near(result.nodeVoltages.n[i],evalWaveform(wave(phase,0.1),t)));
+  }
+});
+
+test('editor Spice: ponto de operação e início do transitório usam a mesma fase de V e I', () => {
+  for (const [type, name] of [['vsource', 'V1'], ['isource', 'I1']]) {
+    for (const [phase, expected] of [[-90, -1], [0, 1], [90, 3]]) {
+      const params = {mode: 'sin', vo: 1, va: 2, freq: 10, td: 0.1, theta: 2, phase};
+      const card = analysis => netlistLines(type, name, ['n', '0'], params, {analysis})[0];
+      assert.equal(card('op'), `${name} n 0 DC ${expected}`);
+      const net = `SIN\n${card('tran')}\nR1 n 0 1k\n.tran 1m 120m\n.end`;
+      const {wave} = parseTransientNetlist(net).sources[0];
+      near(evalWaveform(wave, 0), expected);
+      near(evalWaveform(wave, wave.td), expected);
+    }
   }
 });

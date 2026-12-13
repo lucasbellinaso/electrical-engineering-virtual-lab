@@ -154,7 +154,7 @@ e os fios nas portas removidas são apagados no mesmo passo de desfazer. Os tipo
 era o que `mux`, `demux` e `script` desenhavam). A conexão de submodelo é um só tipo do editor, `port` ("Conexão de submodelo"), com o parâmetro `portKind` (`e` elétrica, `m` mecânica rotacional, `th` térmica, `in` sinal de entrada, `out` sinal de saída), que define o pino (`p`, `y` para `in`, `u` para `out`). Os tipos antigos `port_e`, `port_m`, `port_th`, `port_in` e `port_out` abrem como `port` + `portKind` (aliases do pacote). Na paleta, `label` aparece como "Ligação remota".
 
 **Início das senoides.** Em `sine`, `vsine` e `vsine3`, **Instante de início** (`startTime`) é um tempo finito e não negativo em segundos.
-O padrão de 0 s preserva os modelos anteriores. A partir desse instante, inclusive, a saída é
+O padrão de 0 s inicia a senoide na primeira amostra. Os diagramas salvos devem conter os dois campos de inicialização. A partir desse instante, inclusive, a saída é
 `offset + A·sin(2πf·(t − startTime) + φ)`, com `f` em Hz e `φ` convertido de graus para radianos.
 **Valor antes do início** (`beforeStart`) escolhe entre **Valor inicial da senoide** (`initial`, padrão),
 que mantém `offset + A·sin(φ)`, e **Offset** (`offset`), que mantém apenas a componente constante e pode causar um salto.

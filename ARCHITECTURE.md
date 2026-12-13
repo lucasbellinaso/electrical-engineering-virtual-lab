@@ -233,6 +233,13 @@ agrupamento e edição de conexões. Diferenças entre os workspaces devem ficar
 componentes, tipos de porta, regras de conexão, modelos e adaptadores de domínio, não
 em duas implementações paralelas do editor.
 
+Durante o desenvolvimento experimental de EEVL Spice e Fast Sim, os formatos
+internos e os parâmetros podem evoluir sem garantia de retrocompatibilidade.
+Ao alterar um contrato, atualizar os exemplos distribuídos, os testes e a
+documentação na mesma PR. Evitar migrações e caminhos de execução dedicados
+apenas a versões experimentais anteriores. Manter os formatos externos
+suportados e validar a fidelidade numérica com referências independentes.
+
 Componentes do Fast Sim devem favorecer **identidade única com modos e parâmetros
 configuráveis**, evitando variantes duplicadas na paleta. Parâmetros elegíveis podem
 ser marcados no Inspector como **Controle externo**; nesse caso, o componente passa a
