@@ -1,0 +1,6 @@
+setCommandLineOptions("--target=gcc");
+setCompiler("gcc"); setCXXCompiler("g++");
+getVersion();
+loadFile("Replay.mo");
+buildModel(Replay,stopTime=1,numberOfIntervals=500000,tolerance=1e-9,outputFormat="csv");
+getErrorString();

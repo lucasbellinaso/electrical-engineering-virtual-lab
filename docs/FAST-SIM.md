@@ -28,7 +28,15 @@ dispositivos; aqui os modelos são simplificados para velocidade, conforme o ite
   quando a própria condição inicial do trecho exige outra topologia. Se a troca surge no fim,
   resolve-se a nova topologia mantendo fixo o estado já integrado. Com eventos habilitados,
   a localização do cruzamento pode subdividir o trecho antes dessa verificação.
-  Cada verificação aceita a última iteração consistente (limite padrão de 8). Ao esgotar
+  Cada verificação aceita a última iteração consistente (limite padrão de 8).
+  **Recuperação local.** Em uma rede com estado dinâmico e pelo menos duas iterações permitidas,
+  a falha de convergência ao final do trecho restaura a topologia inicial e reduz pela metade o
+  número de divisões de tempo tentadas. Após o sucesso, a próxima tentativa pode dobrar de tamanho,
+  limitada ao próximo evento. O motor permite até oito cortes por intervalo entre eventos,
+  até o limite de uma divisão de tempo. A entrada permanece retida. O controle digital mantém
+  seu relógio e somente trechos aceitos contribuem para perdas. A estatística `recoverySplits`
+  informa quantos cortes foram necessários. Uma inconsistência já presente no início do trecho
+  ou uma rede sem dinâmica não se beneficia desse recurso. Sem recuperação, ao esgotar
   `maxSwitchIter` com inconsistência, a execução falha com `FASTSIM_CONVERGENCE`, dispositivo,
   motivo e deslocamento em segundos. O motor acrescenta o tempo absoluto e o índice do passo
   à mensagem recebida pelo Worker. Descartar amostras parciais de uma execução interrompida.
@@ -437,6 +445,12 @@ Limitações: `igbt` sem saturação de corrente nem cauda; sem atraso de cálcu
 saturada; motor linear e, neste exemplo, sem perdas no ferro (`Rc` omitido; rendimento do conjunto ≈ 88 % a 1,6 kW é só cobre + atrito + inversor).
 
 ### Configuração pelo relógio · acoplamento entre sistemas físicos e eventos
+
+Em uma execução finita, o relógio mostra o tempo efetivo `round(tStop/dt) · dt` e o último instante da grade de gravação comum. Uma duração menor que meio passo resulta apenas na amostra inicial. Sinais discretos usam seus próprios relógios. O orçamento de gravação é conferido antes da alocação e inclui os eixos compartilhados e as duas partes de cada valor complexo. Quando os sinais discretos já excedem o orçamento, reduzir a duração ou o conjunto de sinais gravados.
+
+Os exemplos RL com PI e Buck com submodelo apresentam milissegundos nos gráficos. Os dados de tempo no Workspace permanecem em segundos. Temporários da avaliação de parâmetros, argumentos e estados são removidos pela origem. Nomes definidos no script inicial, como `fsa_0_0`, continuam disponíveis.
+
+Ensaios reproduzíveis de [PWM com Xcos](../scripts/validation/fastsim-xcos/README.md) e da [planta de indução com OpenModelica](../scripts/validation/fastsim-omc/README.md) incluem as hipóteses e diferenças observadas.
 
 A opção `simulation.physicalCoupling` é independente de `integration`, que continua restrita aos blocos integradores. O formato JSON e a linha `simulation` do EVLM aceitam os mesmos nomes.
 

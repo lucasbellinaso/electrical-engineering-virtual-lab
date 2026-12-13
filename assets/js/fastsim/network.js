@@ -526,6 +526,12 @@ export function createNetwork(spec) {
     const tauCache = new Map();
     const stE = { subSteps: 0, tauHits: 0, tauMisses: 0 };
     const y1 = new Float64Array(ny);
+    const recover = nx > 0 && nchk > 0 && maxSwitchIter > 1 && nq > 1;
+    // One reusable checkpoint per stepper. x is written only after convergence.
+    const savedDiodes = diodeStates.slice(), savedSegments = segState.slice();
+    const savedForced = forced.slice(), savedDForce = dForce.slice();
+    let recoverySplits = 0;
+    const beforeBoundary = new Float64Array(ny), beforeDiodes = diodeStates.slice(), afterDiodes = diodeStates.slice();
     let hook = null;
 
     function lookup() {
@@ -684,9 +690,16 @@ export function createNetwork(spec) {
         }
         break;
       }
-      stE.subSteps++;
-      if (hook) hook(dt * mm / nq, y0, y1, swNorm);
+      // Loss integration belongs to the accepted interval, before its right-hand
+      // transition. Never send a rejected trial to the hook.
+      if (hook && ndio) { beforeBoundary.set(y1); beforeDiodes.set(diodeStates); }
       itTot += settleBoundary(u, y1, dt * (start + mm) / nq);
+      if (hook) {
+        if (ndio) { afterDiodes.set(diodeStates); diodeStates.set(beforeDiodes); }
+        hook(dt * mm / nq, y0, ndio ? beforeBoundary : y1, swNorm);
+        if (ndio) diodeStates.set(afterDiodes);
+      }
+      stE.subSteps++;
       x.set(xn);
       consumed = mm;
       return itTot;
@@ -721,9 +734,36 @@ export function createNetwork(spec) {
     }
     /** Avança `m/nq·dt` (dividindo nos cruzamentos de segmentos de NL/NC e de diodos, se houver). @returns {number} iterações */
     function subStep(x, u, m, start = 0) {
-      if (!nss && !locate) return subCore(x, u, m, false, start);
-      let rem = m, total = 0, guard = 0;
-      while (rem > 0) { total += subCore(x, u, rem, ++guard <= 4 * (nss + ndio) + 16, start + m - rem); rem -= consumed; }
+      if (!recover && !nss && !locate) return subCore(x, u, m, false, start);
+      let rem = m, total = 0, guard = 0, cuts = 0, limit = m;
+      while (rem > 0) {
+        const offset = start + m - rem, size = Math.min(rem, limit);
+        const detect = guard < 4 * (nss + ndio) + 16;
+        if (!recover) total += subCore(x, u, size, detect, offset);
+        else {
+          if (ndio) { savedDiodes.set(diodeStates); savedDForce.set(dForce); }
+          if (nseg) { savedSegments.set(segState); savedForced.set(forced); }
+          const switches = segSt.switches, splits = segSt.splits, crossings = segSt.diodeSplits;
+          try {
+            total += subCore(x, u, size, detect, offset);
+          } catch (error) {
+            if (error.code !== 'FASTSIM_CONVERGENCE') throw error;
+            diodeStates.set(savedDiodes); dForce.set(savedDForce);
+            segState.set(savedSegments); forced.set(savedForced);
+            segSt.switches = switches; segSt.splits = splits; segSt.diodeSplits = crossings;
+            // Shortening the interval cannot fix a contradiction at its start.
+            if (error.offset <= dt * offset / nq || size < 2 || cuts >= 8) throw error;
+            limit = Math.floor(size / 2);
+            cuts++;
+            recoverySplits++;
+            continue;
+          }
+        }
+        rem -= consumed;
+        // Grow only after a successful step. Never cross the next PWM event.
+        limit = Math.min(m, 2 * size);
+        guard++;
+      }
       return total;
     }
 
@@ -736,7 +776,7 @@ export function createNetwork(spec) {
        */
       step(x, u, switchStates, out) {
         loadSwitches(switchStates);
-        if (nss || locate) {   // NL/NC e cruzamentos de diodos: o passo pode ser dividido (mesmo caminho dos eventos)
+        if (nss || locate || recover) {   // NL/NC e cruzamentos de diodos: o passo pode ser dividido (mesmo caminho dos eventos)
           const it = subStep(x, u, nq);
           if (out) for (let i = 0; i < ny; i++) out[i] = y1[i];
           res.iterations = it; res.topologyKey = topo.key;
@@ -846,7 +886,7 @@ export function createNetwork(spec) {
         evalOut(lookup(), x, u, out);
         return out;
       },
-      stats() { return { topologies: cache.size, cacheHits: st.cacheHits, cacheMisses: st.cacheMisses, buildMs: st.buildMs, subSteps: stE.subSteps, tauCacheSize: tauCache.size, tauHits: stE.tauHits, tauMisses: stE.tauMisses, segmentSwitches: segSt.switches, segmentSplits: segSt.splits, diodeSplits: segSt.diodeSplits, segments: Array.from(segState) }; },
+      stats() { return { topologies: cache.size, cacheHits: st.cacheHits, cacheMisses: st.cacheMisses, buildMs: st.buildMs, subSteps: stE.subSteps, recoverySplits, tauCacheSize: tauCache.size, tauHits: stE.tauHits, tauMisses: stE.tauMisses, segmentSwitches: segSt.switches, segmentSplits: segSt.splits, diodeSplits: segSt.diodeSplits, segments: Array.from(segState) }; },
     };
     return api;
   }

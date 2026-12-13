@@ -42,8 +42,8 @@ model rl_pi
   end
   post
     figure(1);
-    subplot(2,1,1); plot(t, i, t, iref); ylabel('A'); title('Load current'); grid on;
-    subplot(2,1,2); stem(v_t, v, '.'); xlabel('t (s)'); ylabel('V'); title('Source voltage'); grid on;
+    subplot(2,1,1); plot(1000*t, i, 1000*t, iref); ylabel('i (A)'); grid on;
+    subplot(2,1,2); stem(1000*v_t, v, '.'); xlabel('t (ms)'); ylabel('v (V)'); grid on;
     fprintf('final current = %.3f A (reference %.1f A)\n', i(end), Iref);
   end
   simulation tStop=0.02 dt=1e-5 decimation=5

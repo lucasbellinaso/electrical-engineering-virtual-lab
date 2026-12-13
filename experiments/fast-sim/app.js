@@ -24,7 +24,7 @@ import {aliasMatches} from '../../assets/js/editor/palette-aliases.js?v=1.1.183'
 import {createFolderPanel} from '../../assets/js/ui/folder-panel.js?v=1.1.183';
 import {summarizeSignals, signalSeries} from '../../assets/js/fastsim/workspace-summary.js';
 import {createWorkspacePanel} from './workspace-panel.js?v=1.1.183';
-import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.183';
+import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, simulationTimes, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.183';
 import {createModelPanel} from './model-panel.js?v=1.1.183';
 import {appendScriptLines} from '../../assets/js/ui/context-menu.js?v=1.1.183';
 import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
@@ -284,6 +284,13 @@ function showSimFields() {
   const host = $('#sim-fields'); host.replaceChildren();
   analysisFields(host);
   const advanced = el('details', {class: 'fs-adv'}, ''); advanced.append(el('summary', {}, tr('sim.advanced')));
+  const timing = el('p', {class: 'ce-hint', id: 'sim-times', 'aria-live': 'polite'});
+  const refreshTimes = () => {
+    const {steps, stop, last} = simulationTimes(model.simulation);
+    const seconds = t => Number(t.toPrecision(12));
+    timing.textContent = tr('sim.times', {steps, stop: seconds(stop), last: seconds(last)});
+    timing.hidden = an.type !== 'tran' || contOn || !!host.querySelector('#sim-tStop[aria-invalid=true], #sim-dt[aria-invalid=true], #sim-decimation[aria-invalid=true]');
+  };
   const resolution = el('select', {id: 'sim-resolution', 'aria-describedby': 'sim-resolution-hint'});
   const divisions = [64, 128, 256];
   const preset = divisions.find(n => 1 / n === model.simulation.eventQuant);
@@ -304,6 +311,7 @@ function showSimFields() {
       input.toggleAttribute('aria-invalid', !ok); if (!ok) input.setAttribute('aria-invalid', 'true');
       err.hidden = ok; err.textContent = ok ? '' : tr('sim.invalid', {name: tr('sim.' + f.key)});
       if (ok) { model.simulation = {...model.simulation, [f.key]: v}; projectTabs.markDirty(); }
+      refreshTimes();
       invalidateSimulationResults();
     });
     const field = el('div', {class: 'ce-sim-field'});
@@ -333,6 +341,7 @@ function showSimFields() {
       resolutionField.after(field);
       sync();
     } else if (f.advanced) { field.append(el('p', {class: 'ce-hint'}, tr('sim.' + f.key + 'Hint'))); advanced.append(field); } else host.append(field);
+    if (f.key === 'dt') field.append(timing);
     if (f.key === 'dt') for (const k of SIM_FLAGS) {
       const cid = 'sim-' + k, box = el('input', {id: cid, type: 'checkbox', 'data-key': k, 'aria-describedby': cid + '-hint'});
       box.checked = !!model.simulation[k];
@@ -377,6 +386,8 @@ function showSimFields() {
   const wrow = el('div', {class: 'ce-sim-field'}); wrow.append(el('label', {for: 'sim-window'}, tr('sim.window')), win, el('p', {class: 'ce-hint', id: 'sim-window-hint'}, tr('sim.windowHint'))); grp.append(wrow);
   check('sim-realtime', RT_KEY, 'sim.realtime', 'sim.realtimeHint', () => realtimeOn, (v) => { realtimeOn = v; });
   host.append(grp);
+  refreshTimes();
+  host.onchange = refreshTimes;
   syncExec();
   if (advanced.childElementCount > 1) host.append(advanced);
 }
@@ -729,6 +740,7 @@ function showStats(stats, recs) {
   if (Number.isFinite(s.scriptCalls)) rows.push(['stats.scripts', nf.format(s.scriptCalls)]);
   if (Number.isFinite(s.mechDecimation)) rows.push(['stats.decimations', tr('stats.decimationsValue', {m: s.mechDecimation, t: s.thermalDecimation, d: model.simulation.decimation})]);
   if (s.eventDivisions) rows.push(['sim.resolution', 'dt / ' + s.eventDivisions]);
+  if (s.recoverySplits) rows.push(['stats.recoverySplits', nf.format(s.recoverySplits)]);
   if ('switchingEvents' in s) rows.push(['stats.events', s.switchingEvents ? tr('stats.eventsValue', {n: nf.format(s.events ?? 0)}) : tr('stats.off')]);
   for (const [k, v] of rows) { const tr0 = el('tr'); tr0.append(el('th', {scope: 'row'}, tr(k)), el('td', {}, v)); body.append(tr0); }
   const list = $('#run-recs-list'); list.replaceChildren(...recs.map((t) => el('li', {}, t)));

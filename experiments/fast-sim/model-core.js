@@ -5,6 +5,12 @@ export const MODEL_VERSION = 1;
 export const MAX_FILE_BYTES = 24 * 1024 * 1024;
 export const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export const DEFAULT_SIM = Object.freeze({tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, autoEventQuant: false, physicalCoupling: 'explicit', autoDecimation: false, eventQuant: 1 / 64, integration: 'tustin'});
+/** Same nearest-step rule as simulateSteps. Discrete signals have separate clocks. */
+export function simulationTimes({dt, tStop, decimation}) {
+  const steps = Math.round(tStop / dt);
+  return {steps, stop: steps * dt, last: Math.floor(steps / decimation) * decimation * dt};
+}
+
 /** Simulation settings, their validation limits and whether they must be integers. */
 export const SIM_FIELDS = Object.freeze([
   {key: 'tStop', min: 0, int: false}, {key: 'dt', min: 0, int: false},

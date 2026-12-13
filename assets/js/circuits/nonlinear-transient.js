@@ -19,7 +19,7 @@ import {parseLinearNetlist,assembleParsedLinearNetlist} from './linear-netlist.j
 import {parseNetlist} from './nonlinear-netlist.js';
 import {parseBehavioralExpression} from './behavioral-expression.js';
 import {solveNonlinearDC} from './nonlinear-dc.js';
-import {solveLinearTransient,forceNodeVoltages,parseTransientNetlist,normalizeTransientOptions,evalWaveform,waveformBreakpoints} from './linear-transient.js';
+import {solveLinearTransient,forceNodeVoltages,parseTransientNetlist,normalizeTransientOptions,evalWaveform,transientBreakpoints} from './linear-transient.js';
 import {diodeEval,junctionVcrit,limitJunction,limitDiodeVoltage,validateDiodeParams,DIODE_DEFAULTS} from './diode-model.js';
 import {mosfetEval,limitFetVoltage,assertFetAnalysis,validateMosfetParams,MOSFET_DEFAULTS} from './mosfet-model.js';
 import {bjtGpEffectsOn,validateBjtParams,bjtEval,bjtVcrit,bjtBaseResistance,BJT_DEFAULTS,assertBjtAnalysis,hasGummelPoon,bjtBiasInDomain} from './bjt-model.js';
@@ -284,10 +284,8 @@ export function solveNonlinearTransient(input,options={}){
     return {wave:s.wave,e,w0:evalWaveform(s.wave,0)};
   });
   const bAt=t=>{const b=Float64Array.from(sys.b);for(const s of srcs){const d=evalWaveform(s.wave,t)-s.w0;if(d!==0)for(const [i,c] of s.e)b[i]+=c*d;}return b;};
-  let hard=[];const maxBp=Math.min(opt.maxSteps,1e6);let bpOverflow=false;
-  for(const s of srcs){const b=waveformBreakpoints(s.wave,tstop,maxBp);if(b===null){bpOverflow=true;break;}hard.push(...b);if(hard.length>maxBp){bpOverflow=true;break;}}
   const tolT=Math.max(hmin,1e-9*tstep);
-  hard.sort((a,b)=>a-b);hard=hard.filter((t,i)=>i===0||t-hard[i-1]>tolT);
+  const {hard,bpOverflow}=transientBreakpoints(srcs,tstop,opt.maxSteps,tolT);
   let hSin=Infinity;for(const s of srcs)if(s.wave.kind==='SIN')hSin=Math.min(hSin,1/(20*s.wave.freq));
 
   const stats={accepted:0,rejected:0,factorizations:0,restarts:0,newtonIterations:0,newtonFailures:0};

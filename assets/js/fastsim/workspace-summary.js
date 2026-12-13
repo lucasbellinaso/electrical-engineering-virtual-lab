@@ -1,6 +1,5 @@
-// Workspace rows of a Fast Sim run (no DOM; used by the Worker and by the page): the variables left by the init script and the recorded
-// simulation signals, each summarised as {name, kind, rows, cols, min, max, last}. `value` is set for scalars, `data` (the rows) for variables of up to 6 elements. Internal names (fsp_/fss_/fsq_) are skipped.
-const INTERNAL = /^fs[psq]_\d+$/;
+// Workspace rows of a Fast Sim run (no DOM; used by the Worker and by the page): variables left by init and recorded
+// simulation signals. The runner removes generated temporaries by origin before passing the workspace here.
 
 function stats(chunks) {
   let min = Infinity, max = -Infinity, last = NaN, n = 0;
@@ -12,7 +11,6 @@ function stats(chunks) {
 export function summarizeVars(vars = {}) {
   const out = [];
   for (const [name, v] of Object.entries(vars)) {
-    if (INTERNAL.test(name)) continue;
     if (typeof v === 'number') { out.push({name, kind: 'var', rows: 1, cols: 1, value: v, min: v, max: v, last: v}); continue; }
     if (!Array.isArray(v) || !v.length) continue;
     const grid = Array.isArray(v[0]) ? v : [v];

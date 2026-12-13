@@ -49,6 +49,35 @@ const isSignalValue = (v) => typeof v === 'number' || Array.isArray(v) || v inst
 /** Identifier of a signal name (`V(out)` -> `V_out_`, `I(R1)` -> `I_R1_`); a leading digit gets an underscore. */
 export const signalIdentifier = (name) => { const id = String(name).replace(/[^A-Za-z0-9_]/g, '_'); return /^[A-Za-z_]/.test(id) ? id : `_${id}`; };
 
+/** Finds distinct signal names that collapse to the same script identifier, including reserved axes/parameters. */
+export function signalIdentifierCollisions(names = [], reserved = []) {
+  const owners = new Map();
+  const collisions = [];
+  for (const name of reserved) {
+    const id = signalIdentifier(name);
+    if (owners.has(id)) collisions.push({identifier: id, names: [owners.get(id), name]});
+    owners.set(id, name);
+  }
+  for (const name of new Set(names.map(String))) {
+    const id = signalIdentifier(name), prior = owners.get(id);
+    if (prior !== undefined) collisions.push({identifier: id, names: [prior, name]});
+    else owners.set(id, name);
+  }
+  return collisions;
+}
+
+/** Workspace rows for diode operating-point measures across all `.step` runs. */
+export function diodeStepRows(runs, diodes, format) {
+  const rows = [];
+  for (const d of diodes) for (const [prefix, field] of [['Vd', 'v'], ['Id', 'i']]) {
+    rows.push({name: `${prefix}(${d.name})`, values: runs.map((run) => {
+      const item = run.result.diodes.find((x) => x.name === d.name);
+      return item ? format(item[field]) : '—';
+    }), size: '1×1', cls: 'double'});
+  }
+  return rows;
+}
+
 /**
  * Runs the FINAL script over the result of a simulation: the workspace of the initial script (numbers and vectors) plus the measured signals
  * (`signals`: {identifier: Float64Array | number}, the axis included: `t`, `f`, ...) are its variables. Returns what it defined and the figure operations

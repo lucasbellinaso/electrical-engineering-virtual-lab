@@ -22,7 +22,7 @@ import {initDockShell, stackChromePx, SPEC, STORAGE_KEY} from '../../assets/js/u
 import {createWorkspaceView, variableRow} from './workspace-view.js?v=1.1.183';
 import {resolveExpressions} from './expressions.js?v=1.1.183';
 import {runInitScript, runFinalScript} from '../../assets/js/circuits/workspace-client.js?v=1.1.183';
-import {signalIdentifier} from '../../assets/js/circuits/circuit-workspace.js?v=1.1.183';
+import {signalIdentifier, signalIdentifierCollisions, diodeStepRows} from '../../assets/js/circuits/circuit-workspace.js?v=1.1.183';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
 import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.183';
 import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.183';
@@ -270,16 +270,17 @@ async function runOperatingPoint() {
     const netlist = dirs.length ? base.replace(/\n\.end\s*$/i, `\n${dirs.join('\n')}\n.end\n`) : base;   // .nodeset seeds the solve, .step repeats it
     const {result: r, steps} = await analysis.submit({kind: 'op', netlist}, {signal: abort.signal});
     if (abort.signal.aborted) return;
+    const names = netlistNodeNames(lastNetlist), signalNames = [...visibleNodes(Object.keys(r.nodeVoltages)).map((node) => `V(${displayNodeName(names, node)})`), ...r.diodes.flatMap((d) => [`Vd(${d.name})`, `Id(${d.name})`])];
+    const collisions = signalIdentifierCollisions(signalNames, steps ? [steps.name] : []);
+    if (collisions.length) throw Object.assign(new Error(tr('anSignalNameCollision', {names: collisions.map((c) => c.names.join(' / ')).join(', ')})), {code: 'SIGNAL_NAME_COLLISION'});
     out.replaceChildren();
     out.append(el('p', {}, r.converged ? tr('opConverged', {iterations: r.iterations}) : tr('opNotConverged', {reason: r.reason})));
-    const names = netlistNodeNames(lastNetlist), runs = steps ? steps.runs : [{result: r}];
+    const runs = steps ? steps.runs : [{result: r}];
     const rows = [];
     for (const node of visibleNodes(Object.keys(r.nodeVoltages))) {   // internal LAPLACE nodes are solver detail (internal-nodes.js)
       rows.push({name: `V(${displayNodeName(names, node)})`, values: runs.map((run) => formatSpiceNumber(run.result.nodeVoltages[node])), size: '1×1', cls: 'double'});
     }
-    for (const d of r.diodes) {
-      rows.push({name: `Vd(${d.name})`, values: [formatSpiceNumber(d.v)], size: '1×1', cls: 'double'}, {name: `Id(${d.name})`, values: [formatSpiceNumber(d.i)], size: '1×1', cls: 'double'});
-    }
+    rows.push(...diodeStepRows(runs, r.diodes, formatSpiceNumber));
     if (r.converged) {
       const sig = {}, put = (name, pick) => { const v = runs.map(pick); sig[signalIdentifier(name)] = steps ? Float64Array.from(v) : v[0]; };
       for (const node of visibleNodes(Object.keys(r.nodeVoltages))) put(`V(${displayNodeName(names, node)})`, (run) => run.result.nodeVoltages[node]);
@@ -294,7 +295,7 @@ async function runOperatingPoint() {
     if (ms.length && r.converged) { setMeterReadings([...meterValues(r, ms)].map(([id, v]) => [id, readingText(v, ms.find((m) => m.id === id).kind, formatSpiceNumber)])); view.refresh(); }
   } catch (e) {
     if (e?.name === 'AbortError') return;
-    out.replaceChildren(el('p', {class: 'ce-err'}, tr('opError', {message: String(e?.message ?? e)})));
+    out.replaceChildren(el('p', {class: 'ce-err'}, e?.code === 'SIGNAL_NAME_COLLISION' ? e.message : tr('opError', {message: String(e?.message ?? e)})));
   }
 }
 

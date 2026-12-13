@@ -104,11 +104,18 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   const scopes = [rootScope, ...(flat.scopes ?? [])];
   const scopeVars = new Map();           // tag -> workspace do init
   const fromParent = new Map();          // tag -> {param: valor} avaliado no escopo do pai
-  let nExpr = 0;
-  const log0 = [];
-  void log0;
+  // Scan once for user-authored names in all scopes and argument expressions.
+  const reserved = new Set(JSON.stringify([scopes, flat.scripts, flat.states, flat.components]).match(/__fs_internal_\d+/g) ?? []);
   for (const sc of scopes) {
     const inputs = {}, lines = [];
+    const internalVars = new Set(), expressionTemps = new Map();
+    let tempId = 0;
+    const temp = () => {
+      let name;
+      do { name = `__fs_internal_${tempId++}`; } while (reserved.has(name));
+      internalVars.add(name);
+      return name;
+    };
     for (const [k, v] of Object.entries(sc.constants ?? {})) inputs[k] = typeof v === 'object' && !Array.isArray(v) ? v.value : v;
     for (const [k, p] of Object.entries(sc.params)) {
       if (p.from === 'parent' && fromParent.get(sc.tag)?.has(k)) { inputs[k] = fromParent.get(sc.tag).get(k); continue; }
@@ -122,22 +129,22 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
         if (p.from !== 'parent') continue;
         const lit = asInput(p.raw);
         if (lit !== undefined) { if (!fromParent.has(ch.tag)) fromParent.set(ch.tag, new Map()); fromParent.get(ch.tag).set(k, lit); }
-        else { const v = `fsq_${nExpr++}`; lines.push(`${v} = ${p.raw};`); childReq.push({ ch, k, v }); }
+        else { const v = temp(); lines.push(`${v} = ${p.raw};`); childReq.push({ ch, k, v }); }
       }
     }
     const mine = pend.map((p, i) => ({ p, i })).filter(({ p }) => (p.scope ?? '') === sc.tag);
-    for (const { p, i } of mine) lines.push(`fsp_${i} = ${p.expr};`);
+    for (const { p, i } of mine) { const v = temp(); expressionTemps.set(i, v); lines.push(`${v} = ${p.expr};`); }
     const argVars = [];                  // `args` dos blocos script deste escopo: uma expressão por argumento
     for (const c of flat.components) {
       if (c.type !== 'script' || (c.scope ?? '') !== sc.tag || !String(c.params.args ?? '').trim()) continue;
       const exprs = splitArgs(c.params.args);
-      argVars.push({ id: c.id, names: exprs.map((e, j) => { const v = `fsa_${argVars.length}_${j}`; lines.push(`${v} = ${e};`); return v; }) });
+      argVars.push({ id: c.id, names: exprs.map((e) => { const v = temp(); lines.push(`${v} = ${e};`); return v; }) });
     }
     const stateVars = [];
     for (const [sName, e] of Object.entries(flat.states)) {
       if ((flat.stateScope?.[sName] ?? '') !== sc.tag) continue;
       if (typeof e !== 'string' || isLiteral(e)) { resolved.states[sName] = typeof e === 'string' ? parseLiteral(e) : e; continue; }
-      stateVars.push(sName); lines.push(`fss_${stateVars.length - 1} = ${e};`);
+      stateVars.push({ name: sName, temp: temp() }); lines.push(`${stateVars.at(-1).temp} = ${e};`);
     }
     const label = sc.tag ? `init (${sc.tag.replace(/\/$/, '')})` : 'init';
     // the root init also sees the `functions` script (appended, so error lines of the init stay put): linearization/design can call the plant functions
@@ -149,18 +156,19 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
     for (const line of ri.output) log(typeof line === 'string' ? line : line.warning ?? '');
     const typeOf = new Map(flat.components.map((c) => [c.id, c.type]));
     mine.forEach(({ p, i }) => {
-      const name = `${p.id}.${p.param}`, v = ri.vars[`fsp_${i}`];
+      const name = `${p.id}.${p.param}`, v = ri.vars[expressionTemps.get(i)];
       // raízes e resíduos de zpk / rpk podem ser complexos (como saem de roots, residue, tf2zpk): pares conjugados são validados no bloco
       const cx = (typeOf.get(p.id) === 'zpk' || typeOf.get(p.id) === 'rpk') && COMPLEX_VECTOR_PARAMS.has(p.param) && v && typeof v === 'object' && !Array.isArray(v);
       (resolved.params[p.id] ??= {})[p.param] = cx ? complexVector(name, v) : realValue(name, v);
     });
     for (const { id, names } of argVars) (resolved.params[id] ??= {}).args = names.map((v, j) => realValue(`${id}.args(${j + 1})`, ri.vars[v]));
-    stateVars.forEach((s, i) => { resolved.states[s] = realValue(`states.${s}`, ri.vars[`fss_${i}`]); });
+    stateVars.forEach(({ name, temp: v }) => { resolved.states[name] = realValue(`states.${name}`, ri.vars[v]); });
     for (const { ch, k, v } of childReq) { if (!fromParent.has(ch.tag)) fromParent.set(ch.tag, new Map()); fromParent.get(ch.tag).set(k, realValue(`${ch.tag}${k}`, ri.vars[v])); }
+    for (const name of internalVars) delete ri.vars[name];
     scopeVars.set(sc.tag, ri.vars);
   }
   const ri = { vars: scopeVars.get('') };
-  const initVars = { ...ri.vars };   // o workspace ao fim do init (o post acrescenta sinais a `vars`)
+  const initVars = { ...ri.vars };
 
   /* 2) funções dos blocos de script */
   const SAMPLED = new Set(['nl_resistor', 'sat_inductor', 'nl_capacitor']);   // `mode: 'fn'` amostra uma função de scripts.functions na compilação
@@ -188,7 +196,7 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   let output = [], figureOps = [], figures = [];
   if (!continuous && flat.scripts.post && flat.scripts.post.trim()) {
     const pin = {};
-    for (const [k, v] of Object.entries(vars)) if (!/^fs[psq]_\d+$/.test(k) && (typeof v === 'number' || Array.isArray(v))) pin[k] = v;
+    for (const [k, v] of Object.entries(vars)) if (typeof v === 'number' || Array.isArray(v)) pin[k] = v;
     pin.t = sim.t;
     for (const [name, val] of Object.entries(sim.signals)) {
       const id = name.replace(/[^A-Za-z0-9_]/g, '_');
@@ -210,7 +218,7 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   for (const sc of continuous ? [] : scopes.slice(1)) {
     if (!sc.post || !sc.post.trim()) continue;
     const pin = { t: sim.t };
-    for (const [k, v] of Object.entries(scopeVars.get(sc.tag) ?? {})) if (!/^fs[psq]_\d+$/.test(k) && (typeof v === 'number' || Array.isArray(v))) pin[k] = v;
+    for (const [k, v] of Object.entries(scopeVars.get(sc.tag) ?? {})) if (typeof v === 'number' || Array.isArray(v)) pin[k] = v;
     for (const [name, val] of Object.entries(sim.signals)) {
       if (!name.startsWith(sc.tag)) continue;
       const id = name.slice(sc.tag.length).replace(/[^A-Za-z0-9_]/g, '_');

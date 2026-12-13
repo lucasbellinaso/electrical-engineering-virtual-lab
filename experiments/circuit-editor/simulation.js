@@ -13,7 +13,7 @@ import {acFrequencyGrid} from '../../assets/js/circuits/linear-ac.js';
 import {dcSweepValues} from '../../assets/js/circuits/dc-sweep.js';
 import {tranSignals, acSignals} from '../../assets/js/circuits/meter-signals.js';
 import {variableRow} from './workspace-view.js?v=1.1.183';
-import {signalIdentifier} from '../../assets/js/circuits/circuit-workspace.js';
+import {signalIdentifier, signalIdentifierCollisions} from '../../assets/js/circuits/circuit-workspace.js';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
 import {mountSimulationTypes, mountSimulationSummary} from '../../assets/js/ui/simulation-types.js?v=1.1.183';
 
@@ -285,6 +285,11 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
       let stepSignalsMismatch = false;
       const shownAs = {t: 't', x: 'x', f: 'f'};   // variable of the final script -> name in the Workspace table (the signal as written in the figures)
       const ms = meters(), outs = [], sig = {};   // sig: the signals as variables of the final script (t / x / f and one vector per measured signal)
+      const rawSignals = kind === 'ac'
+        ? [...new Set(ms.filter((m) => m.kind === 'volt' || m.kind === 'amp').flatMap((m) => [`${m.signal ?? m.id}_mag`, `${m.signal ?? m.id}_phase`]))]
+        : [...new Set(ms.filter((m) => m.kind === 'volt' || m.kind === 'amp').map((m) => m.signal ?? m.id))];
+      const collisions = signalIdentifierCollisions(rawSignals, [kind === 'ac' ? 'f' : kind === 'dc' ? 'x' : 't', ...(steps ? [steps.name] : [])]);
+      if (collisions.length) { const e = new Error(tr('anSignalNameCollision', {names: collisions.map((c) => c.names.join(' / ')).join(', ')})); e.code = 'SIGNAL_NAME_COLLISION'; throw e; }
       // one builder result per kind of meter (volt / amp) for a run; with a `.step` every value is a run, labelled "<signal> [<name>=<value>]"
       const build = (rr, tag, into) => {
         const rres = kind === 'dc' ? {time: rr.sweep, nodes: rr.nodes, nodeVoltages: rr.nodeVoltages, branchCurrents: rr.branchCurrents} : rr, list = [];
@@ -332,6 +337,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
     } catch (e) {
       if (e?.name === 'AbortError') return;
       const code = e?.code;
+      if (code === 'SIGNAL_NAME_COLLISION') { message(e.message, 'ce-err'); return; }
       if (code === 'BJT_GP_ANALYSIS_UNSUPPORTED') { message(tr('anBjtGpUnsupported'), 'ce-err'); return; }
       if (code === 'AC_BEHAVIORAL_NONDIFFERENTIABLE') { message(acNondifferentiableMessage(e), 'ce-err'); return; }
       message(code === 'DC_SWEEP_SOURCE' ? tr('simErr_dcsource') : code === 'DC_SWEEP_STEP' || code === 'DC_SWEEP_POINTS' ? tr('simErr_dcstep') : code === 'AC_NO_SOURCE' ? tr('anNoAcSource') : code === 'AC_OP_NOT_CONVERGED' || code === 'TRAN_OP_NOT_CONVERGED' ? tr('anBiasFailed', {message: String(e.message)}) : tr('opError', {message: String(e?.message ?? e)}), 'ce-err');

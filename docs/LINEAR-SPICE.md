@@ -444,7 +444,11 @@ Quinas de PULSE (td+k per + {0, tr, tr+pw, tr+pw+tf}), pontos de PWL e td de SIN
 é atribuído, não acumulado) e disparam reinício em BE; ficam em `result.breakpoints`. Além disso, a saída é
 a grade `k·tstep` e `tstart` com pouso exato, sem interpolação: `time[]` contém todos os pontos aceitos com t >= tstart,
 que incluem a grade, os pontos de quebra e os pontos intermediários do controle de passo. Excesso de pontos de quebra
-(maior que `maxSteps`) devolve `max-steps` antes de integrar.
+devolve `max-steps` antes de integrar. Os dois motores transitórios compartilham um limite de
+`min(maxSteps, 1000000)` pontos somados entre as fontes antes de eliminar duplicatas.
+
+Em varreduras `.step`, a exportação para o script final rejeita colisões entre identificadores normalizados,
+eixos e o parâmetro de varredura. O Workspace do ponto de operação exibe Vd e Id por diodo em cada coluna.
 
 ### Validação e limitações
 

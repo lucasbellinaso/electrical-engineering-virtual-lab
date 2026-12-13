@@ -62,6 +62,33 @@ function physicalInputs(plan, inst, sigs, c) {
 
 /** Limite de números gravados (amostras × larguras) por simulação, ~400 MB em Float64. */
 export const MAX_RECORDED = 5e7;
+/** Compute recording sizes without allocating the typed arrays. Discrete sample counts are
+ * fixed by their own clocks, so decimation can only reduce the common-grid portion. */
+export function recordingLayout(records, { N, dt, decimation, continuous = false, bufferRows = 2048, liveWant = new Set(), maxRecorded = MAX_RECORDED } = {}) {
+  const discRec = (r) => r.rate && (!continuous || r.names.some((n) => liveWant.has(n)));
+  const groups = new Map(), drecs = [];
+  for (const r of records) {
+    if (!discRec(r)) continue;
+    const n = Math.max(1, Math.round(r.rate.Ts / dt)), k0 = Math.round((r.rate.offset || 0) / dt), key = `${n},${k0}`;
+    let g = groups.get(key);
+    if (!g) { const len = continuous ? bufferRows : N >= k0 ? Math.floor((N - k0) / n) + 1 : 0; g = { n, k0, len, recs: [] }; groups.set(key, g); }
+    drecs.push({ r, g });
+  }
+  const gridRecords = records.filter((r) => !discRec(r) && !(continuous && r.rate));
+  const nrec = continuous ? bufferRows : Math.floor(N / decimation) + 1;
+  const width = (r) => r.dtype === 'complex' ? 2 * r.width : r.width;
+  const recWidth = gridRecords.reduce((a, r) => a + width(r), 1);
+  const discreteCount = drecs.reduce((a, d) => a + width(d.r) * d.g.len, 0) + [...groups.values()].reduce((a, g) => a + g.len, 0);
+  const total = nrec * recWidth + discreteCount;
+  if (!continuous && total > maxRecorded) {
+    const gridBudget = maxRecorded - discreteCount;
+    const hint = discreteCount >= maxRecorded
+      ? 'reduza a duração ou a quantidade/largura dos sinais discretos gravados; decimation não reduz as amostras discretas'
+      : `aumente simulation.decimation (sugestão ≥ ${Math.max(decimation, Math.ceil(N / Math.max(1, Math.floor(gridBudget / recWidth) - 1)))}) ou reduza os sinais gravados`;
+    throw new Error(`fastsim: gravação de ${nrec} amostras × ${recWidth} valores${discreteCount ? ` + ${discreteCount} valores discretos` : ''} = ${total.toExponential(2)} excede o limite de ${maxRecorded.toExponential(0)} números; ${hint}`);
+  }
+  return { groups: [...groups.values()], drecs, gridRecords, nrec, recWidth, discreteCount, total };
+}
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 /**
@@ -309,25 +336,16 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   /* registro: sinais contínuos na grade comum (a cada `decimation` passos); sinais discretos (r.rate, ver model.js assignRates) só nos seus
      instantes de amostragem, com vetor de tempo próprio, independente de `decimation`. No modo contínuo (scope) só os sinais pedidos ao vivo são
      gravados, em buffers de `bufferRows` linhas esvaziados a cada envio (os discretos também só nas amostras). */
-  const arrsOf = (r, n) => Array.from({ length: r.dtype === 'complex' ? 2 * r.width : r.width }, () => new Float64Array(n));
   const liveWant = new Set(onChunk ? chunkSignals ?? [] : []);
-  const discRec = (r) => r.rate && (!continuous || r.names.some((n) => liveWant.has(n)));
-  const groups = new Map();   // "n,k0" -> {n, k0, len, t, recs, i, sent}
-  const drecs = [];
-  for (const r of plan.records) {
-    if (!discRec(r)) continue;
-    const n = Math.max(1, Math.round(r.rate.Ts / dt)), k0 = Math.round((r.rate.offset || 0) / dt), key = `${n},${k0}`;
-    let g = groups.get(key);
-    if (!g) { const len = continuous ? bufferRows : N >= k0 ? Math.floor((N - k0) / n) + 1 : 0; g = { n, k0, len, t: new Float64Array(len), recs: [], i: 0, sent: 0 }; groups.set(key, g); }
-    const d = { r, arrs: arrsOf(r, g.len), g };
-    g.recs.push(d); drecs.push(d);
+  const layout = recordingLayout(plan.records, { N, dt, decimation: dec, continuous, bufferRows, liveWant });
+  const {groups: dgroups, drecs, gridRecords, nrec} = layout;
+  const arrsOf = (r, n) => Array.from({ length: r.dtype === 'complex' ? 2 * r.width : r.width }, () => new Float64Array(n));
+  for (const g of dgroups) { g.t = new Float64Array(g.len); g.i = 0; g.sent = 0; }
+  for (const d of drecs) {
+    d.arrs = arrsOf(d.r, d.g.len);
+    d.g.recs.push(d);
   }
-  const dgroups = [...groups.values()];
-  const gridRecords = plan.records.filter((r) => !discRec(r) && !(continuous && r.rate));
-  const nrec = continuous ? bufferRows : Math.floor(N / dec) + 1;
-  const recWidth = gridRecords.reduce((a, r) => a + (r.dtype === 'complex' ? 2 * r.width : r.width), 1);
-  const dWidth = drecs.reduce((a, d) => a + d.arrs.length * d.g.len, 0) + dgroups.reduce((a, g) => a + g.len, 0);
-  if (!continuous && nrec * recWidth + dWidth > MAX_RECORDED) throw new Error(`fastsim: gravação de ${nrec} amostras × ${recWidth} valores${dWidth ? ` + ${dWidth} amostras discretas` : ''} = ${(nrec * recWidth + dWidth).toExponential(2)} excede o limite de ${MAX_RECORDED.toExponential(0)} números; aumente simulation.decimation (sugestão ≥ ${Math.ceil(dec * nrec * recWidth / MAX_RECORDED)}) ou reduza os sinais gravados`);
+  const discRec = (r) => r.rate && (!continuous || r.names.some((n) => liveWant.has(n)));
   const tOut = new Float64Array(nrec);
   const recs = gridRecords.map((r) => ({ r, arrs: arrsOf(r, nrec) }));
   let nr = 0;
@@ -482,5 +500,5 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   for (const s of Object.values(st)) { const a = s.stats(); topologies += a.topologies; hits += a.cacheHits; misses += a.cacheMisses; }
   const scriptCalls = inst.reduce((a, b) => a + (b.type === 'script' ? b.state.calls : 0), 0);
   return { t, signals: signalsOut, times, rates, stats: { mechDecimation: mechDec, thermalDecimation: thDec, steps: N, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode,
-    eventDivisions: evMode ? Math.max(1, Math.round(1 / eventQuant)) : 0, events: nEvents, diodeSplits: st.e ? st.e.stats().diodeSplits : 0 } };
+    eventDivisions: evMode ? Math.max(1, Math.round(1 / eventQuant)) : 0, events: nEvents, recoverySplits: st.e?.stats().recoverySplits ?? 0, diodeSplits: st.e ? st.e.stats().diodeSplits : 0 } };
 }

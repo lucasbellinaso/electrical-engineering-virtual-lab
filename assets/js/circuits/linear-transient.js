@@ -107,9 +107,23 @@ export function waveformBreakpoints(w,tstop,limit=1e6){
       for(const o of [0,w.tr,w.tr+w.pw,w.tr+w.pw+w.tf])if(!add(b+o))return null;
       if(!(w.per<Infinity))break;
     }
-  }else if(w.kind==='SIN')add(w.td);
+  }else if(w.kind==='SIN'){if(!add(w.td))return null;}
   else for(const t of w.t)if(!add(t))return null;
   return out;
+}
+
+/** Bound the total list before sorting. Spreading long arrays into push exceeds
+ * the argument limit on otherwise valid high-frequency waveforms. */
+export function transientBreakpoints(sources,tstop,maxSteps,tolT){
+  const points=[],limit=Math.min(maxSteps,1e6);
+  let bpOverflow=false;
+  for(const s of sources){
+    const b=waveformBreakpoints(s.wave,tstop,limit-points.length);
+    if(b===null){bpOverflow=true;break;}
+    for(const t of b)points.push(t);
+  }
+  points.sort((a,b)=>a-b);
+  return {hard:points.filter((t,i)=>i===0||t-points[i-1]>tolT),bpOverflow};
 }
 
 /* ---------------- netlist rewrite ---------------- */
@@ -264,10 +278,8 @@ export function solveLinearTransient(input,options={}){
   const bAt=t=>{const b=Float64Array.from(sys.b);for(const s of srcs){const d=evalWaveform(s.wave,t)-s.w0;if(d!==0)for(const [i,c] of s.e)b[i]+=c*d;}return b;};
 
   // breakpoints
-  let hard=[];const maxBp=Math.min(opt.maxSteps,1e6);let bpOverflow=false;
-  for(const s of srcs){const b=waveformBreakpoints(s.wave,tstop,maxBp);if(b===null){bpOverflow=true;break;}hard.push(...b);if(hard.length>maxBp){bpOverflow=true;break;}}
   const tolT=Math.max(hmin,1e-9*tstep);
-  hard.sort((a,b)=>a-b);hard=hard.filter((t,i)=>i===0||t-hard[i-1]>tolT);
+  const {hard,bpOverflow}=transientBreakpoints(srcs,tstop,opt.maxSteps,tolT);
   let hSin=Infinity;for(const s of srcs)if(s.wave.kind==='SIN')hSin=Math.min(hSin,1/(20*s.wave.freq));
 
   const stats={accepted:0,rejected:0,factorizations:0,restarts:0};
