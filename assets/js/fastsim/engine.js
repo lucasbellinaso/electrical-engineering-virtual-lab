@@ -66,10 +66,17 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
 
   /* redes */
   const E = plan.elec, M = plan.mech, T = plan.therm;
+  // Aim for 16 ticks across the shortest positive PWM dead time, bounded by the three presets.
+  let eventQuant = sim.eventQuant;
+  if (sim.switchingEvents && sim.autoEventQuant) {
+    let td = Infinity;
+    for (const b of inst) if (b.type === 'pwm' && b.state.td > 0) td = Math.min(td, b.state.td);
+    eventQuant = 1 / ([64, 128, 256].find(n => 16 * dt <= n * td * (1 + 1e-12)) ?? 256);
+  }
   const st = {};
   let xe, ue, ye, yePrev, sw, xm, um, ym, xt, ut, yt;
   if (E) {
-    st.e = E.net.stepper(dt, { cacheLimit: sim.cacheLimit, maxSwitchIter: sim.maxSwitchIter, tauQuant: sim.eventQuant, eventCacheLimit: sim.eventCacheLimit, locateDiodes: !!sim.switchingEvents, binWidth: THERMAL_BIN });
+    st.e = E.net.stepper(dt, { cacheLimit: sim.cacheLimit, maxSwitchIter: sim.maxSwitchIter, tauQuant: eventQuant, eventCacheLimit: sim.eventCacheLimit, locateDiodes: !!sim.switchingEvents, binWidth: THERMAL_BIN });
     xe = E.net.x0(); ue = new Float64Array(E.net.nu); ye = new Float64Array(E.net.ny); yePrev = new Float64Array(E.net.ny);
     sw = new Uint8Array(E.net.switchIds.length);
   }
@@ -77,6 +84,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   if (M) { st.m = M.net.stepper(dtm, { cacheLimit: sim.cacheLimit, maxSwitchIter: sim.maxSwitchIter }); xm = M.net.x0(); um = new Float64Array(M.net.nu); ym = new Float64Array(M.net.ny); }
   if (T) { st.t = T.net.stepper(dtt, { cacheLimit: sim.cacheLimit, maxSwitchIter: sim.maxSwitchIter }); xt = T.net.x0(); ut = new Float64Array(T.net.nu); yt = new Float64Array(T.net.ny); }
   const motors = E ? E.motors.map((m) => ({ m, st: m.motor.initialState(), i: new Array(m.motor.nph ?? 3).fill(0), te: 0 })) : [];
+  const predictiveMotors = motors.flatMap((mo, index) => mo.m.predictive ? [{mo, index, future: mo.m.motor.initialState()}] : []);
   const igbts = E ? E.igbts.map((q) => ({ q, e: 0, gPrev: 0, p: q.p, P: 0, iEnd: 0, vEnd: 0 })) : [];
   /* realimentação térmica→elétrica (docs/FAST-SIM.md seção 8): parâmetros em função de Tj, atualizados só nos passos térmicos */
   const thermIg = igbts.filter((g) => g.q.th && g.q.tjSig !== undefined);
@@ -318,19 +326,34 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     for (let i = 0; i < updaters.length; i++) { const b = updaters[i]; b.B.update(b.state, b.ins, c); }
     if (E) {
       fillElec(c.t);
+      // Predict the induction machine EMF once per electrical step, keeping the network ZOH cache.
+      for (const {mo, index, future} of predictiveMotors) {
+        const {motor, iOut, base} = mo.m, wm = wmOf(index);
+        for (let j = 0; j < 3; j++) mo.i[j] = ye[iOut[j]];
+        mo.startTorque = motor.torque(mo.st, mo.i);
+        const [da, db] = motor.derivatives(mo.st, mo.i, wm);
+        future.psia = mo.st.psia + dt * da;
+        future.psib = mo.st.psib + dt * db;
+        const next = motor.emf(future, wm);
+        for (let j = 0; j < 3; j++) ue[base + j] = (ue[base + j] + next[j]) / 2;
+      }
       yePrev.set(ye);
       if (evMode) { collectEvents(c.t); st.e.stepEvents(xe, ue, sw, evq, ye); } else st.e.step(xe, ue, sw, ye);
       readSensors(E.sensors, ye);
       // motores: torque e fluxo
       for (let m = 0; m < motors.length; m++) {
         const mo = motors[m], io = mo.m.iOut;
+        if (mo.m.predictive) {
+          for (let j = 0; j < io.length; j++) mo.i[j] = (mo.i[j] + ye[io[j]]) / 2;
+          mo.m.motor.stepFlux(mo.st, mo.i, wmOf(m), dt);
+        }
         for (let j = 0; j < io.length; j++) mo.i[j] = ye[io[j]];
         const late = mo.m.motor.lateTorque;   // PMSM: torque com o ângulo do fim do passo, consistente com as correntes do fim do passo
         if (late) mo.m.motor.stepFlux(mo.st, mo.i, wmOf(m), dt);
         const te = mo.m.motor.torque(mo.st, mo.i);
-        mo.teSum += te; sigs[mo.m.teSig][0] = te;
+        mo.teSum += mo.m.predictive ? (mo.startTorque + te) / 2 : te; sigs[mo.m.teSig][0] = te;
         if (mo.m.pfeOut) { let pf = 0; for (const o of mo.m.pfeOut) pf += ye[o] * ye[o]; sigs[mo.m.pfeSig][0] = pf / mo.m.iron.Rc; }   // perdas no ferro: Σ v_G²/Rc
-        if (!late) mo.m.motor.stepFlux(mo.st, mo.i, wmOf(m), dt);
+        if (!late && !mo.m.predictive) mo.m.motor.stepFlux(mo.st, mo.i, wmOf(m), dt);
         if (mo.m.thetaSig !== undefined) sigs[mo.m.thetaSig][0] = mo.m.motor.angle(mo.st);
       }
       teCount++;
@@ -380,5 +403,6 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   let topologies = 0, hits = 0, misses = 0;
   for (const s of Object.values(st)) { const a = s.stats(); topologies += a.topologies; hits += a.cacheHits; misses += a.cacheMisses; }
   const scriptCalls = inst.reduce((a, b) => a + (b.type === 'script' ? b.state.calls : 0), 0);
-  return { t, signals: signalsOut, times, rates, stats: { mechDecimation: mechDec, thermalDecimation: thDec, steps: N, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode, events: nEvents, diodeSplits: st.e ? st.e.stats().diodeSplits : 0 } };
+  return { t, signals: signalsOut, times, rates, stats: { mechDecimation: mechDec, thermalDecimation: thDec, steps: N, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode,
+    eventDivisions: evMode ? Math.max(1, Math.round(1 / eventQuant)) : 0, events: nEvents, diodeSplits: st.e ? st.e.stats().diodeSplits : 0 } };
 }

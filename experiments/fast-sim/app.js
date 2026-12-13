@@ -267,6 +267,16 @@ function showSimFields() {
   const host = $('#sim-fields'); host.replaceChildren();
   analysisFields(host);
   const advanced = el('details', {class: 'fs-adv'}, ''); advanced.append(el('summary', {}, tr('sim.advanced')));
+  const resolution = el('select', {id: 'sim-resolution', 'aria-describedby': 'sim-resolution-hint'});
+  const divisions = [64, 128, 256];
+  const preset = divisions.find(n => 1 / n === model.simulation.eventQuant);
+  resolution.append(el('option', {value: 'auto'}, tr('sim.resolutionAuto')),
+    ...divisions.map(n => el('option', {value: String(n)}, 'dt / ' + n)),
+    el('option', {value: 'custom'}, tr('sim.resolutionCustom')));
+  resolution.value = model.simulation.autoEventQuant ? 'auto' : String(preset ?? 'custom');
+  const resolutionField = el('div', {class: 'ce-sim-field'});
+  resolutionField.append(el('label', {for: resolution.id}, tr('sim.resolution')), resolution,
+    el('p', {class: 'ce-hint', id: 'sim-resolution-hint'}, tr('sim.resolutionHint')));
   for (const f of SIM_FIELDS) {
     const id = 'sim-' + f.key, err = el('p', {class: 'ce-sim-err', id: id + '-err', hidden: true});
     const input = el('input', {id, type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': err.id, 'data-key': f.key});
@@ -276,29 +286,64 @@ function showSimFields() {
       const ok = input.value.trim() !== '' && Number.isFinite(v) && v >= f.min && (f.min > 0 || v > 0) && (!f.int || Number.isInteger(v)) && (f.max === undefined || v <= f.max);
       input.toggleAttribute('aria-invalid', !ok); if (!ok) input.setAttribute('aria-invalid', 'true');
       err.hidden = ok; err.textContent = ok ? '' : tr('sim.invalid', {name: tr('sim.' + f.key)});
-      if (ok) model.simulation = {...model.simulation, [f.key]: v};
+      if (ok) { model.simulation = {...model.simulation, [f.key]: v}; projectTabs.markDirty(); }
     });
     const field = el('div', {class: 'ce-sim-field'});
     field.append(el('label', {for: id}, tr('sim.' + f.key)), input, err);
     if (f.int) { input.min = String(f.min); enhanceIntegerField(input, {minusLabel: tr('inspector.stepDown'), plusLabel: tr('inspector.stepUp')}); }
-    if (f.advanced) { field.append(el('p', {class: 'ce-hint'}, tr('sim.' + f.key + 'Hint'))); advanced.append(field); } else host.append(field);
+    if (f.key === 'eventQuant') {
+      const events = host.querySelector('#sim-switchingEvents');
+      field.append(el('p', {class: 'ce-hint'}, tr('sim.eventQuantHint')));
+      const sync = () => {
+        resolution.disabled = !events.checked;
+        const custom = events.checked && resolution.value === 'custom';
+        field.hidden = !custom;
+        if (!custom) {
+          input.value = String(model.simulation.eventQuant);
+          input.removeAttribute('aria-invalid');
+          err.hidden = true;
+        }
+      };
+      resolution.addEventListener('change', () => {
+        const n = Number(resolution.value);
+        model.simulation.autoEventQuant = resolution.value === 'auto';
+        if (divisions.includes(n)) model.simulation.eventQuant = 1 / n;
+        sync();
+        projectTabs.markDirty();
+      });
+      events.addEventListener('change', sync);
+      resolutionField.after(field);
+      sync();
+    } else if (f.advanced) { field.append(el('p', {class: 'ce-hint'}, tr('sim.' + f.key + 'Hint'))); advanced.append(field); } else host.append(field);
     if (f.key === 'dt') for (const k of SIM_FLAGS) {
       const cid = 'sim-' + k, box = el('input', {id: cid, type: 'checkbox', 'data-key': k, 'aria-describedby': cid + '-hint'});
       box.checked = !!model.simulation[k];
-      box.addEventListener('change', () => { model.simulation = {...model.simulation, [k]: box.checked}; });
+      box.addEventListener('change', () => { model.simulation = {...model.simulation, [k]: box.checked}; projectTabs.markDirty(); });
       const row = el('div', {class: 'ce-sim-field fs-check'});
       row.append(box, el('label', {for: cid}, tr('sim.' + k)), el('p', {class: 'ce-hint', id: cid + '-hint'}, tr('sim.' + k + 'Hint')));
       host.append(row);
+      if (k === 'switchingEvents') host.append(resolutionField);
     }
   }
+  const coupling = el('select', {id: 'sim-motorCoupling', 'aria-describedby': 'sim-motorCoupling-hint'});
+  for (const value of ['explicit', 'predictive']) coupling.append(el('option', {value}, tr('sim.motor.' + value)));
+  coupling.value = model.simulation.motorCoupling ?? 'explicit';
+  coupling.addEventListener('change', () => {
+    model.simulation.motorCoupling = coupling.value;
+    projectTabs.markDirty();
+  });
+  const motorField = el('div', {class: 'ce-sim-field'});
+  motorField.append(el('label', {for: coupling.id}, tr('sim.motorCoupling')), coupling,
+    el('p', {class: 'ce-hint', id: 'sim-motorCoupling-hint'}, tr('sim.motorHint')));
+  host.querySelector('#sim-autoDecimation').parentElement.before(motorField);
   // integration rule of the integrator blocks: the choice states its cost (time) and benefit (stability)
   const sel = el('select', {id: 'sim-integration', 'aria-describedby': 'sim-integration-hint'}), note = el('p', {class: 'ce-hint', id: 'sim-integration-hint'});
   for (const m of INTEGRATION_CHOICES) sel.append(el('option', {value: m}, tr('integ.' + m + '.name')));
   const showNote = () => { note.textContent = tr('integ.' + sel.value + '.info'); };
   sel.value = INTEGRATION_CHOICES.includes(model.simulation.integration) ? model.simulation.integration : 'tustin'; showNote();
-  sel.addEventListener('change', () => { model.simulation = {...model.simulation, integration: sel.value}; showNote(); });
+  sel.addEventListener('change', () => { model.simulation = {...model.simulation, integration: sel.value}; projectTabs.markDirty(); showNote(); });
   const field = el('div', {class: 'ce-sim-field'}); field.append(el('label', {for: 'sim-integration'}, tr('sim.integration')), sel, note, el('p', {class: 'ce-hint'}, tr('sim.integrationHint')));
-  host.append(field);
+  motorField.after(field);
   // execution: live plot, continuous (scope) simulation with its window, real-time pacing
   const grp = el('fieldset', {class: 'ce-sim-group', id: 'sim-exec'}); grp.append(el('legend', {}, tr('sim.run')));
   const check = (id, key, label, hint, get, set) => {
@@ -314,7 +359,7 @@ function showSimFields() {
   check('sim-realtime', RT_KEY, 'sim.realtime', 'sim.realtimeHint', () => realtimeOn, (v) => { realtimeOn = v; });
   host.append(grp);
   syncExec();
-  host.append(advanced);
+  if (advanced.childElementCount > 1) host.append(advanced);
 }
 /** Continuous mode ignores the stop time and needs the scope window; real time only matters then. */
 function syncExec() {
@@ -662,6 +707,7 @@ function showStats(stats, recs) {
   if (Number.isFinite(s.cacheHits)) rows.push(['stats.cacheHits', nf.format(s.cacheHits) + (Number.isFinite(s.cacheMisses) ? ` / ${nf.format(s.cacheMisses)}` : '')]);
   if (Number.isFinite(s.scriptCalls)) rows.push(['stats.scripts', nf.format(s.scriptCalls)]);
   if (Number.isFinite(s.mechDecimation)) rows.push(['stats.decimations', tr('stats.decimationsValue', {m: s.mechDecimation, t: s.thermalDecimation, d: model.simulation.decimation})]);
+  if (s.eventDivisions) rows.push(['sim.resolution', 'dt / ' + s.eventDivisions]);
   if ('switchingEvents' in s) rows.push(['stats.events', s.switchingEvents ? tr('stats.eventsValue', {n: nf.format(s.events ?? 0)}) : tr('stats.off')]);
   for (const [k, v] of rows) { const tr0 = el('tr'); tr0.append(el('th', {scope: 'row'}, tr(k)), el('td', {}, v)); body.append(tr0); }
   const list = $('#run-recs-list'); list.replaceChildren(...recs.map((t) => el('li', {}, t)));

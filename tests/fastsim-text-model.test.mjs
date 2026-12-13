@@ -240,3 +240,22 @@ test('pendulum-observer.evlm: nonlinear continuous plant function + external int
   assert.ok(Math.abs(s.tho[n] - s.th[n]) < 0.01 && Math.abs(s.yo[n] - s.y[n]) < 0.01, 'observer converged');
   assert.ok(s.u.every(Number.isFinite) && Math.max(...s.u.map(Math.abs)) < 20);
 });
+
+test('motor coupling and PWM settings survive EVLM and JSON independently of signal integration', async () => {
+  const {checkModel} = await import('../experiments/fast-sim/model-core.js');
+  const m = ex('inverter-motor');
+  assert.equal(checkModel(m).model.simulation.motorCoupling, 'explicit');
+  const settings = { motorCoupling: 'predictive', integration: 'rk4', autoEventQuant: true, eventQuant: 1 / 128, switchingEvents: true };
+  Object.assign(m.simulation, settings);
+  const parsed = parseModelText(printModelText(m));
+  assert.deepEqual(parsed.errors, []);
+  for (const [key, value] of Object.entries(settings)) {
+    assert.equal(parsed.model.simulation[key], value);
+    assert.equal(checkModel(JSON.parse(JSON.stringify(m))).model.simulation[key], value);
+  }
+  for (const [key, value] of [['motorCoupling', 'bogus'], ['autoEventQuant', 'false']]) {
+    const bad = {...m, simulation: {...m.simulation, [key]: value}};
+    assert.equal(checkModel(bad).ok, false);
+    assert.equal(validateModel(bad).ok, false);
+  }
+});

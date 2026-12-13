@@ -47,3 +47,38 @@ test('exemplo inverter-motor: JSON em dia com o gerador (scripts/build-fastsim-e
   const { EXAMPLES } = await import('../scripts/build-fastsim-examples.mjs');
   assert.deepEqual(EXAMPLES['inverter-motor']().model, load());
 });
+
+test('induction motor: predictive coupling improves phase currents against a finer step', async () => {
+  const run = async (us, coupling) => {
+    const m = load();
+    m.scripts.post = '';
+    Object.assign(m.simulation, { tStop: 0.1, dt: us * 1e-6, switchingEvents: true, decimation: 10 / us,
+      mechDecimation: 20 / us, thermalDecimation: 1000 / us });
+    if (coupling) m.simulation.motorCoupling = coupling;
+    return runModel(m, {}, { loader });
+  };
+  const fine = await run(1), legacy = await run(10), explicit = await run(10, 'explicit'), predictive = await run(10, 'predictive');
+  let error = 0, original = 0;
+  for (const id of ['AM1', 'AM2', 'AM3']) {
+    assert.deepEqual(legacy.signals[id], explicit.signals[id]);
+    assert.equal(predictive.t.length, fine.t.length);
+    for (let i = 0; i < fine.t.length; i++) {
+      assert.ok(Math.abs(fine.t[i] - predictive.t[i]) < 1e-12);
+      error += (predictive.signals[id][i] - fine.signals[id][i]) ** 2;
+      original += (explicit.signals[id][i] - fine.signals[id][i]) ** 2;
+    }
+  }
+  assert.ok(error < original, JSON.stringify({ error, original }));
+  assert.equal(predictive.stats.scriptCalls, legacy.stats.scriptCalls);
+});
+
+test('PWM event grid: automatic presets follow dead time, manual settings survive', async () => {
+  for (const [us, auto, events, expected] of [[1,true,true,64], [5,true,true,128], [10,true,true,256],
+    [20,true,true,256], [10,false,true,100], [10,true,false,0]]) {
+    const m = load();
+    m.scripts.post = '';
+    Object.assign(m.simulation, { tStop: 0.002, dt: us * 1e-6, autoEventQuant: auto, switchingEvents: events, eventQuant: 0.01 });
+    const r = await runModel(m, {}, { loader });
+    assert.equal(r.stats.eventDivisions, expected);
+  }
+});

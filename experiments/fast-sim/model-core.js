@@ -4,7 +4,7 @@ export const MODEL_FORMAT = 'eevl-fastsim-model';
 export const MODEL_VERSION = 1;
 export const MAX_FILE_BYTES = 24 * 1024 * 1024;
 export const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
-export const DEFAULT_SIM = Object.freeze({tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, autoDecimation: false, eventQuant: 1 / 64, integration: 'tustin'});
+export const DEFAULT_SIM = Object.freeze({tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, autoEventQuant: false, motorCoupling: 'explicit', autoDecimation: false, eventQuant: 1 / 64, integration: 'tustin'});
 /** Simulation settings, their validation limits and whether they must be integers. */
 export const SIM_FIELDS = Object.freeze([
   {key: 'tStop', min: 0, int: false}, {key: 'dt', min: 0, int: false},
@@ -60,6 +60,8 @@ export function checkModel(data) {
     const v = m.simulation[f.key];
     if (typeof v !== 'number' || !Number.isFinite(v) || v <= (f.min === 0 ? 0 : f.min - 1) || (f.int && !Number.isInteger(v)) || (f.key === 'tStop' && v <= 0) || (f.max !== undefined && v > f.max)) return fail(`simulation.${f.key}`);
   }
+  if (!['explicit', 'predictive'].includes(m.simulation.motorCoupling)) return fail('simulation.motorCoupling');
+  if (typeof m.simulation.autoEventQuant !== 'boolean') return fail('simulation.autoEventQuant');
   for (const k of SIM_FLAGS) if (typeof m.simulation[k] !== 'boolean') return fail(`simulation.${k}`);
   for (const [k, sub] of Object.entries(m.submodels)) if (!NAME_RE.test(k) || !isObj(sub)) return fail(`submodel "${k}"`);
   if (data.probes !== undefined && !Array.isArray(data.probes)) return fail('probes');

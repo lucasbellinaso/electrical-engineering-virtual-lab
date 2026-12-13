@@ -68,6 +68,7 @@ ambiente entra por fonte de "tensão" `Tamb`.
   simulation: { tStop: 0.5, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000,
                 decimation: 10, maxSwitchIter: 8, cacheLimit: 4096,
                 switchingEvents: false, eventQuant: 1/64, eventCacheLimit: 8192,   // eventos: ver seção 9
+                motorCoupling: 'explicit', autoEventQuant: false,
                 autoDecimation: false },                                            // multitaxa automática: ver seção 9
   diagram: <documento eevl-editor-document v4 do editor> ,   // layout interno + componentes + fios (mesmos tipos da seção 4; contagens de portas são parâmetros)
   netlist: { components: [ {id, type, params, ports:{porta: 'nome-da-rede'}} ] },  // alternativa a `diagram` (ver abaixo)
@@ -428,6 +429,23 @@ polo-zero (`Kp = Leq ωci`, `Ki = Req ωci`); banda de velocidade `ωcw = ωci/1
 O `post` plota velocidade, torque, correntes (e zoom), dq, tensão de linha, temperaturas, perdas e fluxo, e imprime rendimentos.
 Limitações: `igbt` sem saturação de corrente nem cauda; sem atraso de cálculo (ZOH ideal); a referência de velocidade é uma rampa
 saturada; motor linear e, neste exemplo, sem perdas no ferro (`Rc` omitido; rendimento do conjunto ≈ 88 % a 1,6 kW é só cobre + atrito + inversor).
+
+### Configuração pelo relógio · motor de indução e eventos
+
+A opção `simulation.motorCoupling` é independente de `integration`, que continua restrita aos blocos integradores. O formato JSON e a linha `simulation` do EVLM aceitam os mesmos nomes.
+
+- **Explícito** (`explicit`, padrão inclusive ao abrir um arquivo antigo) mantém a ordem original de cálculo.
+- **Trapezoidal preditivo** (`predictive`, experimental) afeta somente motores de indução. No início do passo elétrico h, prever ψ₁ = ψ₀ + h·dψ₀/dt com corrente do ramo e velocidade iniciais. Usar a média das forças contraeletromotrizes inicial e prevista como entrada da rede. O inversor continua usando ZOH em cada trecho e o cache de topologias permanece o mesmo. Com a corrente final disponível, avançar o fluxo pela solução exponencial com (i₀ + i₁)/2. Registrar o torque com fluxo e corrente finais e fornecer a média dos torques dos extremos ao acumulador mecânico. A velocidade permanece constante no passo. A previsão ocorre uma vez por passo elétrico, sem nova resolução da rede. A aproximação não equivale à transformação bilinear da rede inteira.
+
+Com `switchingEvents=true`, escolher dt/64, dt/128, dt/256 ou uma fração personalizada `eventQuant` em (0, 1]. O motor arredonda o inverso para obter um número inteiro de divisões. O modo automático (`autoEventQuant=true`, padrão false) escolhe no início da execução a menor das três divisões predefinidas que comporte 16 intervalos no menor tempo morto positivo dos blocos PWM. Sem tempo morto positivo usa 64. Se nem 256 bastarem, usa 256. É uma heurística de resolução temporal, sem garantia de erro. A tabela de estatísticas informa a divisão utilizada. A resolução de saída continua dependendo da decimação.
+
+Exemplo de ajuste para o acionamento da seção 7 em um modelo textual:
+
+```text
+simulation dt=1e-5 tStop=1 motorCoupling=predictive switchingEvents=true autoEventQuant=true
+```
+
+O teste de regressão compara as correntes das três fases durante a partida com uma execução de passo menor. A validação externa da malha fechada permanece pendente.
 
 ## 8. Modelos de dispositivos (implementados)
 
