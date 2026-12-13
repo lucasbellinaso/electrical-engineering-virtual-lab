@@ -92,6 +92,27 @@ Por inspeção de [app.js](../../experiments/circuit-editor/app.js), as linhas d
 
 **Aceite proposto.** Montar a tabela e os dados do script a partir das mesmas execuções. Variar a polarização em três pontos e comparar cada coluna com uma execução isolada. Indicar resultados ausentes e não convergentes.
 
+## Estratégia de validação externa
+
+O EEVL Spice segue o [roteiro de comparação com ngspice e Xyce](spice-cross-check-plan.md). As comparações do FastSim abaixo estão planejadas. A escolha das ferramentas não implica que os ensaios já tenham sido executados.
+
+| Aplicativo | Referência externa | Escopo |
+|---|---|---|
+| EEVL Spice | ngspice e Xyce | Circuitos e modelos compatíveis com cada simulador, conforme o roteiro existente |
+| FastSim | OpenModelica | Redes elétricas, conversores chaveados, máquinas e acoplamentos mecânicos e térmicos |
+| FastSim | Scilab/Xcos | Processamento de sinais, controle contínuo e discreto, diagramas de blocos e sistemas multitaxa |
+| FastSim | OpenModelica e Scilab/Xcos | Conversores controlados e sistemas em malha fechada com hipóteses equivalentes |
+
+Usar soluções analíticas sempre que disponíveis. Para circuitos comuns, comparar também FastSim e EEVL Spice como teste interno de consistência. Registrar separadamente a evidência obtida com cada referência externa.
+
+### Primeiro ensaio conjunto proposto
+
+Usar um Buck com controle PI digital. Primeiro comparar a etapa de potência com pulsos prescritos e o controlador com uma sequência conhecida de amostras. Em seguida, fechar a malha nos três ambientes. Implementar os modelos de referência independentemente a partir da mesma especificação de componentes, condições iniciais, período de amostragem, saturação, PWM e ordem de atualização.
+
+Comparar tensão de saída, corrente no indutor, razão cíclica e instantes de comutação. Preservar os tempos originais e comparar separadamente os dois lados de cada descontinuidade. Definir tolerâncias por grandeza antes da execução e verificar a convergência ao refinar o passo ou as tolerâncias do integrador.
+
+Para permitir a reprodução com ferramentas abertas, publicar modelos, scripts de execução, versões, parâmetros, resultados de referência e métricas. Nas PRs, comparar com referências versionadas. Em execuções periódicas, regenerar as referências e revisar divergências antes de substituir os valores aceitos.
+
 ## Plano de regressão científica
 
 Na revisão inicial passaram 74 testes de sete arquivos em `tests/` (fastsim-crosscheck, fastsim-discrete-rates, fastsim-events, fastsim-network, fastsim-review, linear-transient e linear-transient-lte, com sufixo `.test.mjs`). Os ensaios adicionais acima são manuais. A suíte selecionada não equivale à validação integral dos aplicativos.
