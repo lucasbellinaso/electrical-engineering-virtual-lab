@@ -218,6 +218,7 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `induction_motor` | e: `a`,`b`,`c`; m: `shaft` | `Rs`, `Rr`, `Ls` (dispersão), `Lr` (dispersão), `Lm`, `p` (pares de polos), `J`, `B`; opcional `Rc` (Ω, perdas no ferro, 0 = nenhuma; sinal `<id>.Pfe`; aceito pelo simulador e pelo netlist/texto, ainda fora do inspetor do editor) |
 | `mech_ground` | m: `p` | — |
 | `inertia` | m: `p` | `J`, `w0` |
+| `bearing` | m: `p`,`n` (mesmo eixo) | `B` |
 | `friction` | m: `p`,`n` | `B` |
 | `torque_source` | m: `p`,`n`; in: `u` | `gain` |
 | `speed_sensor` | m: `p`; out: `w` | — |
@@ -923,7 +924,7 @@ representa a resistência série (parâmetro `rser`; o desenho não muda o circu
 que entorta ao mover um componente fica vermelho tracejado, sem mudar a simulação); para virar, usa-se o `gearbox`. Componentes: `shaft_torque` (torque
 externo com a carcaça aterrada embaixo, a 90° do eixo; o eixo atravessa (`p` e `p2`, um deles pode ficar solto); `u` positivo acelera o eixo), `inertia` (roda no eixo; `p2` é o outro lado do mesmo eixo e pode ficar solto), `speed_meter` (no eixo,
 aterrado do outro lado; `p2` como na inércia; saída `w` para cima), `torque_meter` (flange no meio do eixo, saída `T` para cima; mesmo sinal do `torque_sensor`), `gearbox` (ideal; a topologia é `angle`: `180`/`90` com ω(p) = N·ω(n); `split`, divisor de 3 eixos, também ω(p) = N₂·ω(q); `planetary`, planetário/diferencial com `p` = solar, `n` = braço, `q` = anelar e ω(p) + ρ·ω(q) = (1+ρ)·ω(n). Nos pares:
-T(n) = N·T(p); entre `180` e `90` muda só o desenho; `invert` troca o sentido; `B` = atrito viscoso das engrenagens, referido ao eixo `p`, 0 = sem atrito), `friction` (`n` solto = aterrado). `torque_source`, `speed_sensor` e `torque_sensor` saíram da
+T(n) = N·T(p); entre `180` e `90` muda só o desenho; `invert` troca o sentido; `B` = atrito viscoso das engrenagens, referido ao eixo `p`, 0 = sem atrito), atrito viscoso em duas topologias: `bearing` (mancal, o padrão: o eixo atravessa `p`–`n`, carcaça aterrada; um dos lados pode ficar solto) e `friction` (amortecedor entre dois eixos, `n` solto = aterrado; arquivos antigos continuam iguais). Ao trocar o nível de modelagem de R, L ou C o valor é levado para o modelo não linear (curva reta de mesmo R ou C; `Lunsat` = `Lsat` = L) e de volta enquanto a curva não for editada. `torque_source`, `speed_sensor` e `torque_sensor` saíram da
 paleta e continuam abrindo em modelos salvos.
 
 ## 14. Integração dos blocos `integrator` (ajuste `simulation.integration`)

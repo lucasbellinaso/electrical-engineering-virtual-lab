@@ -99,10 +99,24 @@ const LABEL_ALIASES = {net_label: {type: 'label'}, netlabel: {type: 'label'}, th
 // ---- electrical ----
 // Model levels of R, L, C and D (the inspector's "model level" list): the nonlinear element is a level of the linear one, so choosing converts the type and keeps
 // the wires. `set` = parameters written with the level (the diode's ideal and basic levels are one type).
-const level = (id, type, set) => ({id, type, labelKey: 'opt.level.' + id, ...(set ? {set} : {})});
-const NL_RESISTOR_LEVELS = [level('linear', 'resistor'), level('nonlinear', 'nl_resistor')];
-const SAT_INDUCTOR_LEVELS = [level('linear', 'inductor'), level('saturable', 'sat_inductor')];
-const NL_CAPACITOR_LEVELS = [level('linear', 'capacitor'), level('nonlinear', 'nl_capacitor')];
+// `carry(fromType, params)` = the parameters that keep the value of the previous level, so the converted element starts equivalent to it.
+const level = (id, type, set, carry) => ({id, type, labelKey: 'opt.level.' + id, ...(set ? {set} : {}), ...(carry ? {carry} : {})});
+const written = (v) => String(v ?? '').trim();
+const positive = (s) => /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(s) && Number(s) > 0;
+const term = (s) => (positive(s) ? s : `(${s})`);
+const bare = (s) => (s.startsWith('(') && s.endsWith(')') ? s.slice(1, -1) : s);
+/** Linear value back from a table still as `carry` wrote it (null once edited). */
+const carried = (text, re, make) => { const m = re.exec(written(text)); return m && written(text) === make(m[1]) ? bare(m[1]) : null; };
+const ivLine = (x) => `[-1/${x} 0 1/${x}]`, qvLine = (x) => `[-10*${x} -5*${x} 5*${x} 10*${x}]`;
+const toNlResistor = (from, p) => (from === 'resistor' && written(p.R) ? {mode: 'table', v: '[-1 0 1]', i: ivLine(term(written(p.R)))} : {});
+const toResistor = (from, p) => { const R = from === 'nl_resistor' && p.mode === 'table' && written(p.v) === '[-1 0 1]' ? carried(p.i, /^\[-1\/(.+?) 0 1\//, ivLine) : null; return R ? {R} : {}; };
+const toSatInductor = (from, p) => (from === 'inductor' && written(p.L) ? {mode: 'simple', Lunsat: written(p.L), Lsat: written(p.L)} : {});
+const toInductor = (from, p) => (from === 'sat_inductor' && p.mode === 'simple' && written(p.Lunsat) ? {L: written(p.Lunsat)} : {});
+const toNlCapacitor = (from, p) => (from === 'capacitor' && written(p.C) ? {mode: 'table', v: '[-10 -5 5 10]', q: qvLine(term(written(p.C)))} : {});
+const toCapacitor = (from, p) => { const C = from === 'nl_capacitor' && p.mode === 'table' && written(p.v) === '[-10 -5 5 10]' ? carried(p.q, /^\[-10\*(.+?) -5\*/, qvLine) : null; return C ? {C} : {}; };
+const NL_RESISTOR_LEVELS = [level('linear', 'resistor', null, toResistor), level('nonlinear', 'nl_resistor', null, toNlResistor)];
+const SAT_INDUCTOR_LEVELS = [level('linear', 'inductor', null, toInductor), level('saturable', 'sat_inductor', null, toSatInductor)];
+const NL_CAPACITOR_LEVELS = [level('linear', 'capacitor', null, toCapacitor), level('nonlinear', 'nl_capacitor', null, toNlCapacitor)];
 const DIODE_CURVE_LEVELS = [level('ideal', 'diode', {level: 'ideal'}), level('basic', 'diode', {level: 'basic'}), level('curve', 'diode_curve')];
 def('ground', {prefix: 'GND', cat: 'electrical', W: 40, H: 30, ports: [port('e', 'p', 20, 0)]});
 // Same symbol styles as the EEVL Spice R, L, C (icons chosen in the inspector); the drawing is in fastsim-view.js.
@@ -318,7 +332,11 @@ def('pmsm', {prefix: 'MP', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a',
 // ---- mechanical (rotational) ----
 def('mech_ground', {prefix: 'MG', cat: 'mechanical', W: 40, H: 30, ports: [port('m', 'p', 20, 0)]});
 def('inertia', {prefix: 'JM', cat: 'mechanical', W: 60, H: 40, ports: [port('m', 'p', 0, 20), port('m', 'p2', 60, 20)], params: {J: num('0.01', 'kg·m²'), w0: num('0', 'rad/s')}, val: ['J', 'kg·m²']});
-def('friction', {prefix: 'FR', cat: 'mechanical', ports: E2('p', 'n', 'm'), params: {B: num('1e-3', 'N·m·s/rad')}, val: ['B', '']});
+// Viscous friction: a bearing on the shaft (casing grounded; `p` and `n` are the same shaft, one may be left open) or, as the other topology, a damper
+// between two shafts (`friction`, the only one of older files; `n` open = grounded).
+const FRICTION = family('mount', [['bearing', 'bearing', 'variant.friction.bearing'], ['between', 'friction', 'variant.friction.between']]);
+def('bearing', {prefix: 'FR', variants: FRICTION, cat: 'mechanical', ports: E2('p', 'n', 'm'), params: {B: num('1e-3', 'N·m·s/rad')}, val: ['B', '']});
+def('friction', {prefix: 'FR', variants: FRICTION, cat: 'variant', ports: E2('p', 'n', 'm'), params: {B: num('1e-3', 'N·m·s/rad')}, val: ['B', '']});
 // External torque applied to a shaft (casing grounded; `p` and `p2` are the same shaft, either may be left open): positive `u` accelerates the shaft.
 def('shaft_torque', {prefix: 'TQE', cat: 'mechanical', W: 60, H: 40, ports: [port('m', 'p', 60, 20), port('m', 'p2', 0, 20), port('in', 'u', 30, 0)], params: {gain: num('1', 'N·m')}, val: ['gain', '']});
 def('torque_meter', {prefix: 'TQF', cat: 'mechanical', W: 60, H: 40, ports: [port('m', 'p', 0, 20), port('m', 'n', 60, 20), port('out', 'T', 30, 0)]});

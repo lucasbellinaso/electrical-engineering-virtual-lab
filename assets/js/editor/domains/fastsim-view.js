@@ -192,6 +192,8 @@ const DRAW = {
     }
   },
   friction: (g) => { shaft(g, 'M0 20H16M28 20H60'); g.path('M16 10V30M16 10H40M16 30H40M28 14V26'); },
+  // bearing: the shaft goes through, held by a grounded casing
+  bearing: (g) => { shaft(g, 'M0 20H60'); g.path('M22 9H38V16H22ZM22 9L38 16M38 9L22 16M22 24H38V31H22ZM22 24L38 31M38 24L22 31M30 31V34M20 34H40M22 34L19 39M29 34L26 39M36 34L33 39'); },
   torque_source: ({path, add}) => { path('M0 20H16M44 20H60M30 0V6'); add('circle', {...dot([30, 20], 14)}); path('M23 24A8 8 0 1 1 37 24M37 24L38 18M37 24L32 22'); },
   // meter on the shaft, grounded on the other side
   speed_meter: (g) => { shaft(g, 'M0 20H18M42 20H60'); g.add('circle', {...dot([30, 20], 12)}); g.text('ω', 30, 20, 13); g.path('M30 0V8M30 32V34M20 34H40M22 34L19 39M29 34L26 39M36 34L33 39'); },

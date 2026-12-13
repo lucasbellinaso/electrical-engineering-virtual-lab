@@ -183,8 +183,8 @@ function transformerBank(c) {
     return { ...c, id: `${c.id}_${'abc'[k]}`, type: 'transformer', ports: { p1, p2, s1, s2 } };
   });
 }
-/** Shaft pins that may be left open: the far side of an inertia; the second side of a friction or of an old torque source (then grounded). */
-const OPTIONAL_SHAFT = { inertia: ['p2'], speed_meter: ['p2'], shaft_torque: ['p', 'p2'], friction: ['n'], torque_source: ['n'] };
+/** Shaft pins that may be left open: the far side of an inertia; either side of a bearing; the second side of a damper (`friction`) or of an old torque source (then grounded). */
+const OPTIONAL_SHAFT = { inertia: ['p2'], speed_meter: ['p2'], shaft_torque: ['p', 'p2'], bearing: ['p', 'n'], friction: ['n'], torque_source: ['n'] };
 /**
  * A rigid shaft that carries two or more inertias through its own links (the far side of a wheel, a torque meter, a gear pair) or in parallel is singular for the network
  * solver (two states, one speed). Each of those inertias gets a torsional compliance whose time constant is one mechanical step: the speeds differ by less
@@ -440,6 +440,7 @@ export function validateFlat(flat) {
       else if (p.dir === 'in') info.sinks.push(`${c.id}.${p.id}`);
     }
     if (c.type === 'shaft_torque' && c.ports.p === undefined && c.ports.p2 === undefined) errors.push(`${c.id}.p: porta não conectada`);
+    if (c.type === 'bearing' && c.ports.p === undefined && c.ports.n === undefined) errors.push(`${c.id}.p: porta não conectada`);
     for (const pid of Object.keys(c.ports)) if (!specs.some((s) => s.id === pid)) errors.push(`${c.id}: porta desconhecida '${pid}'`);
   }
   for (const [id, info] of netInfo) {
@@ -1087,6 +1088,11 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         break;
       }
       case 'friction': M.elements.push({ id, kind: 'R', a: node(c, 'p'), b: c.ports.n === undefined ? '0' : node(c, 'n'), value: 1 / num(c, 'B') }); break;
+      case 'bearing': {   // the shaft goes through; the friction acts between it and the grounded casing
+        const side = c.ports.p === undefined ? 'n' : 'p';
+        if (side === 'p' && c.ports.n !== undefined && node(c, 'n') !== node(c, 'p')) M.elements.push({ id: `${id}_shaft`, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), gain: 0, input: zero(M, 'm0') });
+        M.elements.push({ id, kind: 'R', a: node(c, side), b: '0', value: 1 / num(c, 'B') }); break;
+      }
       case 'torque_source': M.elements.push({ id, kind: 'I', a: node(c, 'p'), b: c.ports.n === undefined ? '0' : node(c, 'n'), gain: num(c, 'gain'), input: addIn(M, { kind: 'sig', sig: needSig(c, 'u') }) }); break;
       case 'speed_meter':
         if (c.ports.p2 !== undefined && node(c, 'p2') !== node(c, 'p')) M.elements.push({ id: `${id}_shaft`, kind: 'V', a: node(c, 'p'), b: node(c, 'p2'), gain: 0, input: zero(M, 'm0') });

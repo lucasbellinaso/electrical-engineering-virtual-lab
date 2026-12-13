@@ -607,7 +607,11 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       applying = true;
       try {
         stack.transaction(t('inspector.menu.undo'), (s) => {
-          if (o.type !== comp.type) s.convertComponentType(comp.id, o.type);
+          if (o.type !== comp.type) {
+            const carry = o.carry?.(comp.type, comp.params) ?? {};
+            s.convertComponentType(comp.id, o.type);
+            for (const [k, v] of Object.entries(carry)) s.setParam(comp.id, k, v);
+          }
           for (const [k, v] of Object.entries(o.set ?? {})) s.setParam(comp.id, k, v);
         });
       } catch (e) { applying = false; onMessage(e.message, 'error'); render(); return; }
