@@ -905,6 +905,10 @@ chave, IGBT, MOSFET ou tiristor, sai de um PWM, é o nome lido por uma chave no 
 cinza: mecânico. Vetores e feixes são mais grossos. No tema escuro o preto vira a cor clara do texto. O fio selecionado mantém a cor e
 ganha um realce azul (`experiments/fast-sim/wire-style.js`).
 
+**Transformador trifásico** (`transformer3ph`, nas propriedades do item "Transformador / indutores acoplados"): banco de três transformadores de dois
+enrolamentos (sem acoplamento de sequência zero entre as pernas). Pinos `A B C N` e `a b c n`; `conn1` / `conn2`: `Y` (enrolamento da fase ao neutro;
+neutro solto = nó flutuante) ou `D` (enrolamento da fase k à fase k+1). `n1:n2` é a relação de um enrolamento; `r`, `ll`, `lm` e `ideal` como no monofásico.
+
 ## 14. Integração dos blocos `integrator` (ajuste `simulation.integration`)
 
 Escolha em Simulação › Integração (texto: `simulation ... integration=rk4`); vale para todos os integradores (o método é configuração da simulação, não parâmetro do bloco): `tustin`, `euler`, `predictive`, `heun`, `rk4`, `rosenbrock`. Critérios (λ = autovalor mais rápido do laço de sinais, `dt` = passo):

@@ -83,7 +83,7 @@ const family = (param, entries) => ({param, options: entries.map(([value, type, 
 const AC_V = family('phases', [['1', 'vsine', 'variant.ac1'], ['3', 'vsine3p', 'variant.ac3'], ['1c', 'vsinec', 'variant.ac1c'], ['3c', 'vsine3pc', 'variant.ac3c']]);
 const AC_I = family('phases', [['1', 'isine', 'variant.ac1'], ['3', 'isine3p', 'variant.ac3'], ['1c', 'isinec', 'variant.ac1c'], ['3c', 'isine3pc', 'variant.ac3c']]);
 const SIGNAL = family('signal', ['constant', 'step', 'sine', 'ramp', 'carrier'].map((t) => [t, t, 'variant.signal.' + t]));
-const WINDINGS = family('windings', [...[2, 3, 4, 5, 6].map((n) => [String(n), n === 2 ? 'transformer' : 'transformer' + n]), ['coupled', 'cinductor', 'variant.coupled']]);
+const WINDINGS = family('windings', [...[2, 3, 4, 5, 6].map((n) => [String(n), n === 2 ? 'transformer' : 'transformer' + n]), ['3ph', 'transformer3ph', 'variant.threephase'], ['coupled', 'cinductor', 'variant.coupled']]);
 
 // ---- net label (same name = same net, no wire needed; editor netLabel contract, names are case-sensitive) ----
 // ONE label for every kind of net (electrical, mechanical, thermal, signal): its pin is a wildcard (`any`) that takes the kind of the net it touches.
@@ -197,6 +197,15 @@ function transformer(type, nw) {
 }
 transformer('transformer', 2);
 for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
+/** Three-phase transformer (a bank of three; model.js transformerBank). The first four pins are A, N, a, n, so that converting from / to the two-winding
+ *  transformer (port by index: p1, p2, s1, s2) keeps the wires of one phase. */
+{
+  const conn = () => ({type: 'enum', options: ['Y', 'D'], default: 'Y'});
+  const winding = (k) => ({['n' + k]: num('1'), ['r' + k]: num('0', 'Ω'), ['ll' + k]: num('0', 'H')});
+  def('transformer3ph', {prefix: 'TR', variants: WINDINGS, cat: 'variant', W: 80, H: 160,
+    ports: [port('e', 'A', 0, 20), port('e', 'N', 0, 140), port('e', 'a', 80, 20), port('e', 'n', 80, 140), port('e', 'B', 0, 60), port('e', 'C', 0, 100), port('e', 'b', 80, 60), port('e', 'c', 80, 100)],
+    params: {conn1: conn(), conn2: conn(), lm: num('0.1', 'H'), rpar: num('0', 'Ω'), ideal: {...txt('auto'), since: true}, ...winding(1), ...winding(2)}});
+}
 // ---- electrical sources ----
 const dcStyle = {symbolStyle: {type: 'enum', options: ['dc-circle', 'battery'], default: 'dc-circle', since: true}};
 const sineParams = (amp, value, unit) => ({[amp]: num(value, unit), f: num('60', 'Hz'), phase: num('0', '°'), offset: num('0', unit), ...sineStartParams()});

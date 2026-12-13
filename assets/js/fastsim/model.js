@@ -168,6 +168,18 @@ export function toNetlist(model, lib) {
 /** Sources of a control signal that can have it written inside (`name` style, no pin) -> their control pin: the controlled sources (`u`) and the switch (`g`). */
 /** Phases of the AC sources with external control (block `acgen`). */
 const CONTROLLED_AC = { vsinec: 1, isinec: 1, vsine3pc: 3, isine3pc: 3 };
+/**
+ * Three-phase transformer = bank of three two-winding transformers (no zero-sequence coupling between the legs). `conn1` / `conn2`: 'Y' (winding k from the
+ * phase to the neutral N / n; an unconnected neutral is a floating node) or 'D' (winding k from phase k to phase k+1). n1 : n2 is the ratio of one winding.
+ */
+function transformerBank(c) {
+  if (c.type !== 'transformer3ph') return [c];
+  const side = (phases, neutral, conn, k) => (conn === 'D' ? [c.ports[phases[k]], c.ports[phases[(k + 1) % 3]]] : [c.ports[phases[k]], c.ports[neutral] ?? `${c.id}.${neutral}`]);
+  return [0, 1, 2].map((k) => {
+    const [p1, p2] = side(['A', 'B', 'C'], 'N', c.params.conn1, k), [s1, s2] = side(['a', 'b', 'c'], 'n', c.params.conn2, k);
+    return { ...c, id: `${c.id}_${'abc'[k]}`, type: 'transformer', ports: { p1, p2, s1, s2 } };
+  });
+}
 const CONTROL_PIN = { vcontrolled: 'u', icontrolled: 'u', switch: 'g' };
 /**
  * Model level of the diode, IGBT and MOSFET (`level`: `basic` = the written parameters, `ideal` = level 1): no voltage, no conduction resistance and
@@ -392,7 +404,7 @@ export function validateFlat(flat) {
     ids.add(c.id);
     let specs;
     try { specs = portSpecs(c.type, { ...defaultParams(c.type), ...c.params }); } catch (e) { errors.push(`${c.id}: ${e.message}`); continue; }
-    const optional = c.type === 'igbt' || c.type === 'mosfet' || c.type === 'diode' ? new Set(['j']) : CONTROLLED_AC[c.type] ? new Set(['amp', 'f', 'ph']) : new Set();
+    const optional = c.type === 'igbt' || c.type === 'mosfet' || c.type === 'diode' ? new Set(['j']) : CONTROLLED_AC[c.type] ? new Set(['amp', 'f', 'ph']) : c.type === 'transformer3ph' ? new Set(['N', 'n']) : new Set();
     for (const p of specs) {
       const net = c.ports[p.id];
       if (net === undefined) {
@@ -815,7 +827,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const num = (c, k) => { const x = c.params[k]; if (typeof x !== 'number') throw new Error(`fastsim: ${c.id}.${k} deve ser escalar`); return x; };
   const optNum = (c, k) => (c.params[k] === undefined ? 0 : num(c, k));   // parâmetro opcional (ausente = 0 = "sem efeito")
 
-  for (const c0 of comps.values()) {
+  for (const c0 of [...comps.values()].flatMap(transformerBank)) {
     let c = c0;   // `let`: the semiconductors take their model level (atLevel)
     let t = c.type;
     const id = c.id;

@@ -131,6 +131,13 @@ const DRAW = {
       path(`M${a.x} ${a.y}H${x}a5 5 0 0 ${left ? 0 : 1} 0 10a5 5 0 0 ${left ? 0 : 1} 0 10H${b.x}`);
     }
   },
+  // three legs: one coil per phase and side, joined below to the neutral bus; the connection (Y or Δ) of each side written at the bottom
+  transformer3ph: ({path, text, p}) => {
+    const coil = (x, y, sweep) => `M${x} ${y - 12}a4 4 0 0 ${sweep} 0 8a4 4 0 0 ${sweep} 0 8a4 4 0 0 ${sweep} 0 8`;
+    for (const y of [20, 60, 100]) path(`M0 ${y}H16V${y - 12}H26${coil(26, y, 1)}H10M80 ${y}H64V${y - 12}H54${coil(54, y, 0)}H70M38 ${y - 12}V${y + 12}M42 ${y - 12}V${y + 12}`);
+    path('M10 32V140H0M70 32V140H80');
+    text(p.conn1 === 'D' ? 'Δ' : 'Y', 27, 132, 13); text(p.conn2 === 'D' ? 'Δ' : 'Y', 53, 132, 13);
+  },
   mosfet: ({path, text, p}) => {
     path('M0 30H12M12 18V42M18 14V22M18 28V32M18 38V46M18 18H30V0M18 42H30V60M18 30H30V42M24 30L28 27M24 30L28 33');   // gate, plate, channel (enhancement), drain, source
     path('M30 12H44V24M44 36V48H30M38 36H50L44 24ZM38 24H50');                                                       // body diode (always present)
