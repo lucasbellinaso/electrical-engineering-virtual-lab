@@ -42,6 +42,13 @@ const LONG_PRESS_MS = 550;
 const DRAWING_TOOLS = new Set(DRAWING_KINDS);
 const freehandTool = (tool) => tool === 'pen' || tool === 'highlight';
 
+/** All the points of the path on one straight line. */
+function isStraight(points) {
+  if (points.length < 3) return true;
+  const a = points[0], b = points[points.length - 1];
+  return points.every((p) => Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) < 1e-6);
+}
+
 /**
  * createEditorView(container, {doc, stack, registry, symbolRenderer, i18n, grid=10, numbers, paramActive, onMessage, onSelection})
  * symbolRenderer(component) -> {node: SVGElement (fresh, local coords), bbox:{x,y,w,h}, valueText?}
@@ -271,8 +278,11 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     }
     scene.labels = obstacles.rects.filter((r) => r.label);
     for (const w of wires) {
-      gWires.append(S('path', {class: 'eev-wire' + (selection.has(keyW(w.id)) ? ' eev-selected' : ''), 'data-id': w.id, ...(wireInfo?.(w.id) ?? {}), d: hopPathData(w.points, wires.filter((o) => o !== w).map((o) => o.points)),
+      const info = wireInfo?.(w.id) ?? {}, isShaft = info['data-dom'] === 'mechanical';
+      const d = hopPathData(w.points, isShaft ? [] : wires.filter((o) => o !== w).map((o) => o.points));
+      gWires.append(S('path', {class: 'eev-wire' + (selection.has(keyW(w.id)) ? ' eev-selected' : ''), 'data-id': w.id, ...info, ...(isShaft && !isStraight(w.points) ? {'data-bent': '1'} : {}), d,
         fill: 'none', role: 'img', 'aria-label': t('aria.wire', {id: w.id})}));
+      if (isShaft) gWires.append(S('path', {class: 'eev-shaft-core', d, fill: 'none'}));   // a rotational wire is drawn as a shaft: a dark core inside a thick gray line
     }
     for (const d of doc.connectionDots()) gJunctions.append(S('circle', {class: 'eev-junction', cx: d.x, cy: d.y, r: 3.5, 'data-kind': d.kind, 'data-id': d.id}));
     // pins: only unconnected ones, plus every pin in wire mode and the pins under the pointer
@@ -386,6 +396,12 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       return wid;
     });
   }
+  /** True when a wire end is on a rotational mechanical pin or wire (a shaft: it cannot bend; a gearbox turns the direction). */
+  function isShaftEnd(spec) {
+    if (spec.kind === 'port') return doc.ports(spec.componentId).find((p) => p.id === spec.portId)?.domain === 'mechanical';
+    if (spec.wireId !== undefined) return wireInfo?.(spec.wireId)?.['data-dom'] === 'mechanical';
+    return false;
+  }
   function finishWiring(endSpec) {
     const w = wiring;
     const end = specPos(endSpec);
@@ -393,6 +409,9 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     const path = wiringPath(w, end);
     if (path.every((p) => p.x === path[0].x && p.y === path[0].y)) { wiring = null; render(); return; }
     const a = endpointOf(w.start), b = endpointOf(endSpec);
+    if (isShaftEnd(w.start) || isShaftEnd(endSpec)) {
+      if (!isStraight(path)) { say(t('status.shaftBend'), 'error'); if (w.fromSelect || w.tracing) wiring = null; render(); return; }
+    }
     if (endSpec.kind === 'port' && w.start.kind === 'port') {
       const r = doc.checkConnection(a, b);
       if (!r.ok) { say(refusal(r.code, r.reason), 'error'); if (w.fromSelect || w.tracing) wiring = null; render(); return; }

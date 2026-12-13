@@ -17,6 +17,9 @@ import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.183';
 import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
 
 /** Control pins of the AC sources (amplitude, frequency, phase) on the bottom edge `y`. */
+/** Rotational shaft inside a symbol: thick gray line with a dark core (as the mechanical wires). */
+const shaft = ({path}, d) => { path(d, {stroke: '#9aa0a6', 'stroke-width': 6, 'stroke-linecap': 'butt'}); path(d, {'stroke-width': 1.4, 'stroke-linecap': 'butt'}); };
+
 const controlPins = ({path, text}, y) => { path(`M10 ${y}v-8M30 ${y}v-8M50 ${y}v-8`); text('A', 10, y - 15, 9); text('f', 30, y - 15, 9); text('φ', 50, y - 15, 9); };
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -159,10 +162,24 @@ const DRAW = {
     path(`M0 10H${edge(10)}M0 30H${edge(30)}M0 50H${edge(50)}M52 30H60M30 52V60`); add('circle', {...dot([cx, cy], r)});
     text('PM', cx, cy - 6, 12); text('3~', cx, cy + 8, 10);
   },
-  inertia: ({path, add}) => { path('M0 20H22'); add('circle', {...dot([38, 20], 16)}); add('circle', {...dot([38, 20], 4)}); path('M38 4V16M38 24V36M22 20H34M42 20H54'); },
+  // a wheel (seen from the side) on the shaft
+  inertia: (g) => { shaft(g, 'M0 20H24M36 20H60'); g.add('rect', {x: 24, y: 2, width: 12, height: 36, rx: 3}); g.path('M30 2V38', {'stroke-width': 0.8}); },
+  // external torque: grounded on the left, turning arrow around the shaft that goes to the right
+  shaft_torque: (g) => { shaft(g, 'M22 20H60'); g.path('M10 8V32M10 10L4 16M10 18L4 24M10 26L4 32M10 20H22M30 0V8M24 31A13 13 0 1 1 40 31M40 31L41 24M40 31L33 31'); },
+  // flange that cuts the shaft, signal output upwards
+  torque_meter: (g) => { shaft(g, 'M0 20H24M36 20H60'); g.path('M24 8V32M36 8V32M30 0V12'); g.add('circle', {...dot([30, 20], 8)}); g.text('T', 30, 20, 11); },
+  // two gears on the shaft line (or bevel pair at 90 degrees)
+  gearbox: (g) => {
+    const bent = g.p.angle === '90';
+    shaft(g, bent ? 'M0 30H14M30 46V60' : 'M0 30H14M46 30H60');
+    g.add('rect', {x: 12, y: 12, width: 36, height: 36, rx: 4});
+    if (bent) g.path('M18 20L24 24V36L18 40ZM20 46L24 40H36L40 46Z');
+    else { g.add('circle', {...dot([23, 30], 7)}); g.add('circle', {...dot([39, 30], 9)}); }
+  },
   friction: ({path}) => path('M0 20H16M16 10V30M16 10H40M16 30H40M28 14V26M28 20H60'),
   torque_source: ({path, add}) => { path('M0 20H16M44 20H60M30 0V6'); add('circle', {...dot([30, 20], 14)}); path('M23 24A8 8 0 1 1 37 24M37 24L38 18M37 24L32 22'); },
-  speed_sensor: ({path, add, text}) => { path('M0 20H10M50 20H60'); add('rect', {x: 10, y: 6, width: 40, height: 28, rx: BLOCK_RX}); text('ω', 30, 20, 14); },
+  // meter on the shaft, grounded on the other side
+  speed_sensor: (g) => { shaft(g, 'M0 20H18'); g.add('circle', {...dot([30, 20], 12)}); g.text('ω', 30, 20, 13); g.path('M42 20H60M30 32V34M20 34H40M22 34L19 39M29 34L26 39M36 34L33 39'); },
   torque_sensor: ({path, add, text}) => { path('M0 20H15M45 20H60M30 35V40'); add('circle', {...dot([30, 20], 15)}); text('T', 30, 20, 14); },
   temp_sensor: ({path, add, text}) => { path('M0 20H10M50 20H60'); add('rect', {x: 10, y: 6, width: 40, height: 28, rx: BLOCK_RX}); text('T °C', 30, 20, 11); },
   ambient: ({path, add, text}) => { path('M20 0V16'); add('circle', {...dot([20, 26], 10)}); text('T', 20, 26, 10); },

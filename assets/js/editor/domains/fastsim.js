@@ -310,11 +310,19 @@ def('pmsm', {prefix: 'MP', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a',
     Ld: {...num('0', 'H'), since: true}, Lq: {...num('0', 'H'), since: true}, Rc: {...num('0', 'Ω'), since: true}}});   // Ld/Lq = 0: use Ls; Rc = 0: no iron loss
 // ---- mechanical (rotational) ----
 def('mech_ground', {prefix: 'MG', cat: 'mechanical', W: 40, H: 30, ports: [port('m', 'p', 20, 0)]});
-def('inertia', {prefix: 'JM', cat: 'mechanical', W: 60, H: 40, ports: [port('m', 'p', 0, 20)], params: {J: num('0.01', 'kg·m²'), w0: num('0', 'rad/s')}, val: ['J', 'kg·m²']});
+def('inertia', {prefix: 'JM', cat: 'mechanical', W: 60, H: 40, ports: [port('m', 'p', 0, 20), port('m', 'p2', 60, 20)], params: {J: num('0.01', 'kg·m²'), w0: num('0', 'rad/s')}, val: ['J', 'kg·m²']});
 def('friction', {prefix: 'FR', cat: 'mechanical', ports: E2('p', 'n', 'm'), params: {B: num('1e-3', 'N·m·s/rad')}, val: ['B', '']});
-def('torque_source', {prefix: 'TQS', cat: 'mechanical', ports: [...E2('p', 'n', 'm'), port('in', 'u', 30, 0)], params: {gain: num('1', 'N·m')}, val: ['gain', '']});
+// External torque applied to a shaft (grounded on the other side): positive `u` accelerates the shaft.
+def('shaft_torque', {prefix: 'TQE', cat: 'mechanical', W: 60, H: 40, ports: [port('m', 'p', 60, 20), port('in', 'u', 30, 0)], params: {gain: num('1', 'N·m')}, val: ['gain', '']});
+def('torque_meter', {prefix: 'TQF', cat: 'mechanical', W: 60, H: 40, ports: [port('m', 'p', 0, 20), port('m', 'n', 60, 20), port('out', 'T', 30, 0)]});
+// Ideal gearbox: speed(p) = ratio x speed(n), torque(n) = ratio x torque(p); `invert` = external gear pair (opposite direction). `angle`: output in line or at 90 degrees.
+{
+  const lay = (p) => ({W: 60, H: 60, ports: [port('m', 'p', 0, 30), p.angle === '90' ? port('m', 'n', 30, 60) : port('m', 'n', 60, 30)]});
+  def('gearbox', {prefix: 'GB', cat: 'mechanical', layout: lay, ...lay({angle: '180'}), params: {ratio: num('2', ''), angle: {type: 'enum', options: ['180', '90'], default: '180'}, invert: {type: 'enum', options: ['no', 'yes'], default: 'no'}}, val: ['ratio', ':1']});
+}
+def('torque_source', {prefix: 'TQS', cat: 'legacy', ports: [...E2('p', 'n', 'm'), port('in', 'u', 30, 0)], params: {gain: num('1', 'N·m')}, val: ['gain', '']});
 def('speed_sensor', {prefix: 'SPS', cat: 'mechanical', ports: [port('m', 'p', 0, 20), port('out', 'w', 60, 20)]});
-def('torque_sensor', {prefix: 'TQM', cat: 'mechanical', ports: [...E2('p', 'n', 'm'), port('out', 'T', 30, 40)]});
+def('torque_sensor', {prefix: 'TQM', cat: 'legacy', ports: [...E2('p', 'n', 'm'), port('out', 'T', 30, 40)]});
 // ---- thermal ----
 def('thermal_ground', {prefix: 'TG', cat: 'thermal', W: 40, H: 30, ports: [port('th', 'p', 20, 0)]});
 def('ambient', {prefix: 'AMB', cat: 'thermal', W: 40, H: 40, ports: [port('th', 'p', 20, 0)], params: {T: num('25', '°C')}, val: ['T', '°C']});

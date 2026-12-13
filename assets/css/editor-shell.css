@@ -410,6 +410,8 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .eev-wire[data-vec]{stroke-width:3.2}
 .eev-wire.eev-selected[data-dom]{filter:drop-shadow(0 0 3px var(--blue))}.eev-wire.eev-selected[data-vec]{stroke-width:4}
 
+.eev-wire[data-dom=mechanical]{stroke:#9aa0a6;stroke-width:6;stroke-linecap:butt}.eev-shaft-core{stroke:var(--ink);stroke-width:1.4;pointer-events:none}
+.eev-wire[data-dom=mechanical][data-bent]{stroke:#c0392b;stroke-dasharray:7 4}
 .eev-refused-bg{fill:#fff;stroke:#ba3535;stroke-width:1.5}.eev-refused-x{stroke:#ba3535;stroke-width:2.4;stroke-linecap:round;fill:none}.eev-refused{pointer-events:all}
 .eev-wire[data-bundle]{stroke-width:5}.eev-wire[data-dom=bundle]{color:#6b5b95}[data-theme=dark] .eev-wire[data-dom=bundle]{color:#b9a9f0}
 
