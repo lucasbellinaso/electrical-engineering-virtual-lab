@@ -210,7 +210,10 @@ const BLOCK = {
   step: ({path}) => path('M16 {H-12}H38V12H64'),
   sine: ({path}) => path('M16 20c6-14 12-14 24 0s18 14 24 0'),
   ramp: ({path}) => path('M16 {H-12}H30L62 12'),
-  carrier: ({path}) => path('M14 {H-12}L26 12L38 {H-12}L50 12L62 {H-12}'),
+  carrier: ({path, p}) => { const v = Number(p.duty), d = 24 * (Number.isFinite(v) && v >= 0 && v <= 1 ? v : 0.5); path(`M14 {H-12}L${14 + d} 12L38 {H-12}L${38 + d} 12L62 {H-12}`); },   // the drawing follows the duty cycle
+  pulse: ({path}) => path('M14 {H-12}H24V12H36V{H-12}H48V12H60V{H-12}H66'),
+  points: ({path}) => path('M14 {H-12}L26 18L40 24L52 12H64'),
+  random: ({path}) => path('M14 22L19 14L24 28L30 10L36 24L42 16L48 30L54 12L60 20L66 16'),
   gain: null, sum: null, product: null,
   saturation: ({path}) => path('M20 {H-12}H28L52 12H60'),
   dynamic_saturation: ({path, text}) => { path('M20 {H-14}H28L52 14H60'); text('lim', 'mid', 'mid', 8, {tex: rm('lim')}); },

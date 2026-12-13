@@ -166,23 +166,86 @@ BLOCKS.ramp = {
     for (let i = 0; i < o.length; i++) o[i] = s.sl[s.sl.length === 1 ? 0 : i] * d;
   },
 };
+// Triangular carrier with a duty cycle: rises from `min` to `max` in the fraction `duty` of the period and falls in the rest (0.5 = symmetric; 1 = rising sawtooth, 0 = falling).
 BLOCKS.carrier = {
   feedthrough: () => false, sampleTime: () => 0, pure: true,
   widths: () => [1],
-  /** instantes (dentro de (0,dt) após t) em que a triangular troca de inclinação: picos e vales em fase 0 e 1/2 */
-  breaks: (s, t, dt) => {
-    const out = [], x0 = s.f * t + s.ph;
-    for (let n = Math.floor(x0 * 2) + 1, guard = 0; guard < 1e6; n++, guard++) {
-      const tau = (n / 2 - x0) / s.f;
-      if (tau >= dt * (1 - 1e-9)) break;
-      if (tau > dt * 1e-9) out.push(tau);
-    }
-    return out;
+  /** instantes (dentro de (0,dt) após t) em que a triangular troca de inclinação: início do período e fase `duty` */
+  breaks: (s, t, dt) => periodicBreaks([0, s.d], s.f * t + s.ph, s.f, dt),
+  init: (p, c) => {
+    const d = scalar(p.duty ?? 0.5, 'duty', c.id);
+    if (!(d >= 0 && d <= 1)) throw new Error(`fastsim: ${c.id}.duty deve estar entre 0 e 1`);
+    return { f: posFinite(scalar(p.f, 'f', c.id), 'f', c.id), lo: scalar(p.min ?? -1, 'min', c.id), hi: scalar(p.max ?? 1, 'max', c.id), ph: scalar(p.phase ?? 0, 'phase', c.id) / 360, d };
   },
-  init: (p, c) => ({ f: posFinite(scalar(p.f, 'f', c.id), 'f', c.id), lo: scalar(p.min ?? -1, 'min', c.id), hi: scalar(p.max ?? 1, 'max', c.id), ph: scalar(p.phase ?? 0, 'phase', c.id) / 360 }),
   output: (s, ins, outs, c) => {
     let x = s.f * c.t + s.ph; x -= Math.floor(x);
-    outs[0][0] = s.lo + (s.hi - s.lo) * (x < 0.5 ? 2 * x : 2 - 2 * x);
+    if (x > 1 - 1e-9) x = 0;
+    if (c.left && x < 1e-9 && s.d === 1) x = 1;   // left limit of the sawtooth jump
+    if (c.left && x < 1e-9 && s.d === 0) { outs[0][0] = s.lo; return; }
+    const y = x < s.d ? x / s.d : s.d >= 1 ? 1 : 1 - (x - s.d) / (1 - s.d);
+    outs[0][0] = s.lo + (s.hi - s.lo) * y;
+  },
+};
+/** Offsets tau in (0, dt) at which the phase x0 + f*tau passes one of the `phases` (fractions of a period). */
+function periodicBreaks(phases, x0, f, dt) {
+  const out = [], marks = [...new Set(phases.map((v) => ((v % 1) + 1) % 1))].sort((a, b) => a - b);
+  for (let n = Math.floor(x0), guard = 0; guard < 1e6 && (n - x0) / f < dt; n++, guard++) {
+    for (const m of marks) { const tau = (n + m - x0) / f; if (tau > dt * 1e-9 && tau < dt * (1 - 1e-9)) out.push(tau); }
+  }
+  return out;
+}
+// Pulse, with the parameters of the SPICE source PULSE(v1 v2 td tr tf pw per).
+BLOCKS.pulse = {
+  start: (s) => s.td,
+  feedthrough: () => false, sampleTime: () => 0, pure: true,
+  widths: (p) => [Math.max(toVec(p.v1).length, toVec(p.v2).length)],
+  breaks: (s, t, dt) => (t + dt <= s.td ? [] : periodicBreaks([0, s.tr, s.tr + s.pw, s.tr + s.pw + s.tf].filter((v) => v < s.per).map((v) => v / s.per), (t - s.td) / s.per, 1 / s.per, dt)),
+  init: (p, c) => {
+    const n = (name) => { const v = scalar(p[name], name, c.id); if (!(v >= 0) || !Number.isFinite(v)) throw new Error(`fastsim: ${c.id}.${name} deve ser finito e >= 0`); return v; };
+    return { v1: toVec(p.v1), v2: toVec(p.v2), td: n('td'), tr: n('tr'), tf: n('tf'), pw: n('pw'), per: posFinite(scalar(p.per, 'per', c.id), 'per', c.id), eps: 1e-6 * c.dt };
+  },
+  output: (s, ins, outs, c) => {
+    const o = outs[0], t = c.t + (c.left ? -s.eps : s.eps);
+    let k = 0;   // fraction of the way from v1 to v2
+    if (t >= s.td) {
+      let x = t - s.td; x -= Math.floor(x / s.per) * s.per;
+      if (x < s.tr) k = x / s.tr; else if (x < s.tr + s.pw) k = 1; else if (x < s.tr + s.pw + s.tf) k = 1 - (x - s.tr - s.pw) / s.tf;
+    }
+    for (let i = 0; i < o.length; i++) { const a = s.v1[s.v1.length === 1 ? 0 : i], b = s.v2[s.v2.length === 1 ? 0 : i]; o[i] = a + k * (b - a); }
+  },
+};
+// Points (t, y): linear (PWL) or steps; the first value holds before the first point and the last one after the last.
+BLOCKS.points = {
+  feedthrough: () => false, sampleTime: () => 0,
+  widths: () => [1],
+  init: (p, c) => {
+    const t = [...toVec(p.t)], y = [...toVec(p.y)];
+    if (!t.length || t.length !== y.length) throw new Error(`fastsim: ${c.id}: t e y devem ter o mesmo número de pontos`);
+    if (t.some((v, i) => !Number.isFinite(v) || !Number.isFinite(y[i]) || (i && v <= t[i - 1]))) throw new Error(`fastsim: ${c.id}: pontos finitos e tempos estritamente crescentes`);
+    return { t, y, k: 0, pwl: p.interp !== 'steps', eps: 1e-6 * c.dt };
+  },
+  output: (s, ins, outs, c) => {
+    const t = c.t + (c.left ? -s.eps : s.eps);
+    if (s.t[s.k] > t) s.k = 0;
+    while (s.k + 1 < s.t.length && s.t[s.k + 1] <= t) s.k++;
+    const f = s.pwl && s.k + 1 < s.t.length && t > s.t[s.k] ? (c.t - s.t[s.k]) / (s.t[s.k + 1] - s.t[s.k]) : 0;
+    outs[0][0] = f > 0 ? s.y[s.k] + f * (s.y[s.k + 1] - s.y[s.k]) : s.y[s.k];
+  },
+};
+// Random signal held for `period`: sample k depends only on (seed, k), so the same seed repeats the same signal whatever the simulation step.
+function uniform01(seed, k, lane) {
+  let a = (Math.imul(seed | 0, 0x2C1B3C6D) ^ Math.imul(k | 0, 0x9E3779B1) ^ Math.imul(lane, 0x85EBCA6B)) >>> 0;
+  a = Math.imul(a ^ (a >>> 16), 0x7FEB352D); a = Math.imul(a ^ (a >>> 15), 0x846CA68B);
+  return ((a ^ (a >>> 16)) >>> 0) / 4294967296;
+}
+BLOCKS.random = {
+  feedthrough: () => false, sampleTime: () => 0, pure: true,
+  widths: () => [1],
+  init: (p, c) => ({ dist: p.dist, mean: scalar(p.mean, 'mean', c.id), sd: scalar(p.sigma, 'sigma', c.id), lo: scalar(p.min, 'min', c.id), hi: scalar(p.max, 'max', c.id),
+    per: posFinite(scalar(p.period, 'period', c.id), 'period', c.id), seed: Math.round(scalar(p.seed, 'seed', c.id)), eps: 1e-6 * c.dt }),
+  output: (s, ins, outs, c) => {
+    const k = Math.floor((c.t + (c.left ? -s.eps : s.eps)) / s.per), u = uniform01(s.seed, k, 1);
+    outs[0][0] = s.dist === 'uniform' ? s.lo + (s.hi - s.lo) * u : s.mean + s.sd * Math.sqrt(-2 * Math.log(1 - u)) * Math.cos(2 * Math.PI * uniform01(s.seed, k, 2));
   },
 };
 

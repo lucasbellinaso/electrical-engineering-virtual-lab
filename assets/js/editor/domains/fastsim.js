@@ -82,7 +82,7 @@ const E2 = (n1 = 'p', n2 = 'n', k = 'e') => [port(k, n1, 0, 20), port(k, n2, 60,
 const family = (param, entries) => ({param, options: entries.map(([value, type, labelKey]) => ({value, type, ...(labelKey ? {labelKey} : {})}))});
 const AC_V = family('phases', [['1', 'vsine', 'variant.ac1'], ['2', 'vsine2p', 'variant.ac2'], ['3', 'vsine3p', 'variant.ac3'], ['1c', 'vsinec', 'variant.ac1c'], ['2c', 'vsine2pc', 'variant.ac2c'], ['3c', 'vsine3pc', 'variant.ac3c']]);
 const AC_I = family('phases', [['1', 'isine', 'variant.ac1'], ['2', 'isine2p', 'variant.ac2'], ['3', 'isine3p', 'variant.ac3'], ['1c', 'isinec', 'variant.ac1c'], ['2c', 'isine2pc', 'variant.ac2c'], ['3c', 'isine3pc', 'variant.ac3c']]);
-const SIGNAL = family('signal', ['constant', 'step', 'sine', 'ramp', 'carrier'].map((t) => [t, t, 'variant.signal.' + t]));
+const SIGNAL = family('signal', ['constant', 'step', 'pulse', 'sine', 'ramp', 'carrier', 'points', 'random'].map((t) => [t, t, 'variant.signal.' + t]));
 const WINDINGS = family('windings', [...[2, 3, 4, 5, 6].map((n) => [String(n), n === 2 ? 'transformer' : 'transformer' + n]), ['3ph', 'transformer3ph', 'variant.threephase'], ['coupled', 'cinductor', 'variant.coupled']]);
 
 // ---- net label (same name = same net, no wire needed; editor netLabel contract, names are case-sensitive) ----
@@ -352,7 +352,11 @@ block('constant', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'io', params
 block('step', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {t0: num('0', 's'), before: txt('0'), after: txt('1')}});
 block('sine', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {amp: txt('1'), f: num('50', 'Hz'), phase: num('0', '°'), offset: txt('0'), ...sineStartParams()}});
 block('ramp', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {slope: txt('1'), t0: num('0', 's')}});
-block('carrier', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {f: num('10e3', 'Hz'), min: txt('-1'), max: txt('1'), phase: num('0', '°')}, val: ['f', 'Hz']});
+block('carrier', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {f: num('10e3', 'Hz'), min: txt('-1'), max: txt('1'), phase: num('0', '°'), duty: {...num('0.5', ''), since: true}}, val: ['f', 'Hz']});
+block('pulse', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {v1: txt('0'), v2: txt('1'), td: num('0', 's'), tr: num('0', 's'), tf: num('0', 's'), pw: num('5e-4', 's'), per: num('1e-3', 's')}});
+block('points', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {t: txt('[0 1e-3 2e-3]'), y: txt('[0 1 0]'), interp: {type: 'enum', options: ['linear', 'steps'], default: 'linear'}}});
+block('random', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {dist: {type: 'enum', options: ['gaussian', 'uniform'], default: 'gaussian'}, mean: {...num('0', ''), when: {dist: ['gaussian']}},
+  sigma: {...num('1', ''), when: {dist: ['gaussian']}}, min: {...num('-1', ''), when: {dist: ['uniform']}}, max: {...num('1', ''), when: {dist: ['uniform']}}, period: num('1e-3', 's'), seed: num('1', '')}});
 // Same graphic variants as the EEVL Spice blocks (block-symbols.js BLOCK_SYMBOL_STYLES): gain triangle | square, sum circle | box. Last in `params` (the first one is the positional value of the text model).
 const blockStyle = (opts) => ({symbolStyle: {type: 'enum', options: opts, default: opts[0], since: true}});
 block('gain', ['u'], ['y'], {prefix: 'G', cat: 'linear', params: {K: txt('1'), ...blockStyle(['triangle', 'square'])}, val: ['K', '']});

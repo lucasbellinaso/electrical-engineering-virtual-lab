@@ -233,7 +233,10 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `step` | out: `y` | `t0`, `before`, `after` |
 | `sine` | out: `y` | `amp`, `f`, `phase`, `offset`, `startTime`, `beforeStart` |
 | `ramp` | out: `y` | `slope`, `t0` |
-| `carrier` | out: `y` | `f`, `min`, `max`, `phase` (triangular) |
+| `carrier` | out: `y` | `f`, `min`, `max`, `phase` (triangular), `duty` (fração do período em subida: 0,5 simétrica, 1 dente de serra subindo, 0 descendo) |
+| `pulse` | out: `y` | `v1`, `v2`, `td`, `tr`, `tf`, `pw`, `per` (como o `PULSE` do SPICE; `tr`/`tf` 0 = borda ideal) |
+| `points` | out: `y` | `t`, `y` (pontos), `interp` (`linear` = PWL, `steps`); antes do primeiro e depois do último o valor se mantém |
+| `random` | out: `y` | `dist` (`gaussian`: `mean`, `sigma`; `uniform`: `min`, `max`), `period`, `seed` (mesma semente, mesmo sinal) |
 | `gain` | in: `u`; out: `y` | `K` (escalar ou matriz) |
 | `sum` | in: `u1..un`; out: `y` | `signs` (ex. `'+-'`; uma entrada por sinal, 1 a 16) |
 | `product` | in: `u1..un`; out: `y` | `n` (entradas, 2 a 16, padrão 2): `y = u1·u2·…·un`, por elemento, complexos multiplicam como complexos |
