@@ -263,14 +263,25 @@ def('vsine3', {prefix: 'VT', cat: 'legacy', W: 60, H: 60, ports: [port('e', 'a',
 // delay of the command (default 0 s = none).
 // Contacts: normally open (`switch`), normally closed (`switch_nc`: command 0 = closed) or changeover (`switch_spdt`: `p` common, `n` the normally open output,
 // `q` the normally closed one), chosen in the properties. Same Ron / Roff and command for all; tdOn / tdOff = delay to close / to open a contact.
-const CONTACTS = family('contacts', [['no', 'switch', 'variant.switch.no'], ['nc', 'switch_nc', 'variant.switch.nc'], ['spdt', 'switch_spdt', 'variant.switch.spdt']]);
+const CONTACTS = {...family('contacts', [['no', 'switch', 'variant.switch.no'], ['nc', 'switch_nc', 'variant.switch.nc'], ['spdt', 'switch_spdt', 'variant.switch.spdt']]), byId: true};
+// NO and NC have 1 to 4 poles (up to three phases and neutral) worked by the one command: pole 1 is p / n, the others p2 / n2 ... 40 px apart.
+export const SWITCH_POLES = Object.freeze(['1', '2', '3', '4']);
+const polePorts = (poles) => Array.from({length: Number(poles) - 1}, (_, k) => [port('e', `p${k + 2}`, 0, 60 + 40 * k), port('e', `n${k + 2}`, 60, 60 + 40 * k)]).flat();
+const poleSwitch = (type, cat) => {
+  const lay = (p) => {
+    const n = Number(p.poles ?? 1), command = controlledStyle(p) === 'name' ? [] : [port('in', 'g', 30, 0)];
+    return {W: 60, H: 40 * n, ports: [...E2(), ...command, ...polePorts(n)]};
+  };
+  def(type, {prefix: 'SW', variants: CONTACTS, cat, layout: lay, ...lay({poles: '1'}), params: {...switchParams(), poles: {type: 'enum', options: [...SWITCH_POLES], default: '1', since: true}},
+    check: (p) => validateControlledParams(p, {measures: false})});
+};
 const switchParams = () => ({Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), tdOn: {...num('0', 's'), since: true}, tdOff: {...num('0', 's'), since: true}, symbolStyle: {type: 'enum', options: CONTROLLED_STYLES, default: CONTROLLED_STYLES[0], since: true},
   signal: {type: 'string', default: '', since: true, when: {symbolStyle: CONTROLLED_PARAM_STYLES.signal}, suggest: fastsimSignalChoices}});
 const contactSwitch = (type, cat, W, H, pins, gate, extra = []) => def(type, {prefix: 'SW', variants: CONTACTS, cat, W, H,
   layout: (p0) => ({W, H, ports: controlledStyle(p0) === 'name' ? [...pins(), ...extra] : [...pins(), gate(), ...extra]}),
   ports: [...pins(), gate(), ...extra], params: switchParams(), check: (p) => validateControlledParams(p, {measures: false})});
-contactSwitch('switch', 'electrical', 60, 40, () => E2(), () => port('in', 'g', 30, 0));
-contactSwitch('switch_nc', 'variant', 60, 40, () => E2(), () => port('in', 'g', 30, 0));
+poleSwitch('switch', 'electrical');
+poleSwitch('switch_nc', 'variant');
 contactSwitch('switch_spdt', 'variant', 60, 60, () => [port('e', 'p', 0, 30), port('e', 'n', 60, 50)], () => port('in', 'g', 30, 0), [port('e', 'q', 60, 10)]);
 /** Model level of the semiconductors (docs/FAST-SIM.md section 8): 1 = Ideal (no voltage, no resistance, no losses; the parameters of level 2 are hidden), 2 = Basic (the parameters below). */
 const LEVELS = ['basic', 'ideal'];

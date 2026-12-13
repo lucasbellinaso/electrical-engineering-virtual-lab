@@ -55,3 +55,30 @@ test('command written beside the changeover (no pin)', async () => {
   const res = await run([...source, C('S', 'switch_spdt', {p: 'a', n: 'no', q: 'nc'}, {...R, symbolStyle: 'name', signal: 'g'}), ...load('no', 'no'), ...load('nc', 'nc')]);
   on(at(res, 'vno', 1.25e-3), 'NO'); off(at(res, 'vnc', 1.25e-3), 'NC'); on(at(res, 'vnc', 1.75e-3), 'NC closed');
 });
+
+test('poles: one command works all of them; a spare pole may stay open', async () => {
+  for (const [type, t1, t2] of [['switch', 'on', 'off'], ['switch_nc', 'off', 'on']]) {
+    const res = await run([...source, C('S', type, {p: 'a', n: 'x', p2: 'a', n2: 'y', p4: 'a', n4: 'z', g: 'g'}, {...R, poles: '4'}), ...load('x', 'x'), ...load('y', 'y'), ...load('z', 'z')]);
+    const check = {on, off};
+    for (const v of ['vx', 'vy', 'vz']) { check[t1](at(res, v, 1.25e-3), `${type} ${v} command 1`); check[t2](at(res, v, 1.75e-3), `${type} ${v} command 0`); }
+  }
+  await assert.rejects(async () => run([...source, C('S', 'switch', {g: 'g'}, {...R, poles: '3'})]), /porta não conectada/);
+});
+
+test('poles give the pins; changing the contacts keeps the wires by pin', async () => {
+  const {createCommandStack} = await import('../assets/js/editor/commands.js');
+  const {createDocument, createRegistry, descriptorPorts} = await import('../assets/js/editor/document.js');
+  const registry = createRegistry([fastsimDomain]);
+  const ids = (c) => descriptorPorts(registry.getType(c.type), c.params).map((p) => p.id);
+  const stack = createCommandStack(createDocument({registry}));
+  const sw = stack.addComponent({type: 'switch', position: {x: 0, y: 0}, params: {poles: '2'}});
+  const id = typeof sw === 'string' ? sw : stack.state.components[0].id;
+  assert.deepEqual(ids(stack.state.components[0]), ['p', 'n', 'g', 'p2', 'n2']);
+  const r = stack.addComponent({type: 'resistor', position: {x: 120, y: 40}});
+  const rid = typeof r === 'string' ? r : stack.state.components[1].id;
+  stack.addWire({from: {componentId: id, portId: 'n2'}, to: {componentId: rid, portId: 'p'}});
+  stack.convertComponentType(id, 'switch_nc');
+  assert.equal(stack.state.wires[0].from.portId, 'n2');
+  stack.convertComponentType(id, 'switch_spdt');   // one pole only: the wire of the second pole goes, it does not jump to the NC output
+  assert.equal(stack.state.wires.length, 0);
+});

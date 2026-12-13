@@ -800,7 +800,8 @@
               "tdOn": "0",
               "tdOff": "0",
               "symbolStyle": "pin",
-              "signal": ""
+              "signal": "",
+              "poles": "1"
             }
           },
           {

@@ -57,7 +57,8 @@ export function portSpecs(type, params = {}) {
   switch (type) {
     case 'sum': return [...seq('u', String(params.signs ?? '+-').length).map(I), O('y')];
     case 'vcontrolled': case 'icontrolled': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, I('u')];   // `name` style: u is the written signal (toNetlist)
-    case 'switch': case 'switch_nc': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, I('g')];   // `name` style: g is the written signal (toNetlist)
+    case 'switch': case 'switch_nc': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, I('g'),   // `name` style: g is the written signal (toNetlist)
+      ...seq('', poleCount(params) - 1).flatMap((_, k) => [{ id: `p${k + 2}`, dir: 'e' }, { id: `n${k + 2}`, dir: 'e' }])];
     case 'switch_spdt': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, I('g'), { id: 'q', dir: 'e' }];
     case 'product': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
     case 'mux': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
@@ -199,6 +200,14 @@ function stiffShafts(elements, step) {
   const groups = new Map();
   for (const e of elements) if (e.kind === 'C') { const g = find(e.a); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); }
   for (const inertias of groups.values()) if (inertias.length > 1) for (const e of inertias) if (!e.rser && e.value > 0) e.rser = step / e.value;
+}
+/** Poles of a normally open / closed switch (1 to 4); the changeover has one. */
+const poleCount = (params) => Math.min(4, Math.max(1, Math.trunc(Number(params?.poles)) || 1));
+/** Wired contacts of a switch component: {a, b, inv, id} (element id suffix). */
+function switchContacts(c) {
+  const list = c.type === 'switch_spdt' ? CONTACTS[c.type].map(([b, inv], k) => ({ a: 'p', b, inv, id: k ? '_nc' : '' }))
+    : Array.from({ length: poleCount(c.params) }, (_, k) => ({ a: k ? `p${k + 1}` : 'p', b: k ? `n${k + 1}` : 'n', inv: CONTACTS[c.type][0][1], id: k ? `_p${k + 1}` : '' }));
+  return list.filter((q) => c.ports[q.a] !== undefined && c.ports[q.b] !== undefined);
 }
 /** Contacts of each switch: [output pin, closed when the command is 0]; the other side of every contact is `p`. */
 const CONTACTS = { switch: [['n', false]], switch_nc: [['n', true]], switch_spdt: [['n', false], ['q', true]] };
@@ -427,7 +436,7 @@ export function validateFlat(flat) {
     ids.add(c.id);
     let specs;
     try { specs = portSpecs(c.type, { ...defaultParams(c.type), ...c.params }); } catch (e) { errors.push(`${c.id}: ${e.message}`); continue; }
-    const optional = c.type === 'igbt' || c.type === 'mosfet' || c.type === 'diode' ? new Set(['j']) : CONTROLLED_AC[c.type] ? new Set(['amp', 'f', 'ph']) : c.type === 'transformer3ph' ? new Set(['N', 'n']) : OPTIONAL_SHAFT[c.type] ? new Set(OPTIONAL_SHAFT[c.type]) : c.type === 'switch_spdt' ? new Set(['n', 'q']) : new Set();
+    const optional = c.type === 'igbt' || c.type === 'mosfet' || c.type === 'diode' ? new Set(['j']) : CONTROLLED_AC[c.type] ? new Set(['amp', 'f', 'ph']) : c.type === 'transformer3ph' ? new Set(['N', 'n']) : OPTIONAL_SHAFT[c.type] ? new Set(OPTIONAL_SHAFT[c.type]) : c.type === 'switch_spdt' ? new Set(['n', 'q']) : poleCount(c.params) > 1 && CONTACTS[c.type] ? new Set(specs.filter((p) => p.dir === 'e').map((p) => p.id)) : new Set();
     for (const p of specs) {
       const net = c.ports[p.id];
       if (net === undefined) {
@@ -443,6 +452,8 @@ export function validateFlat(flat) {
       else if (p.dir === 'in') info.sinks.push(`${c.id}.${p.id}`);
     }
     if (c.type === 'shaft_torque' && c.ports.p === undefined && c.ports.p2 === undefined) errors.push(`${c.id}.p: porta não conectada`);
+    // with several poles a spare one may stay open, but at least one must be wired
+    if (CONTACTS[c.type] && poleCount(c.params) > 1 && !switchContacts(c).length) errors.push(`${c.id}.p: porta não conectada`);
     if (c.type === 'switch_spdt' && c.ports.n === undefined && c.ports.q === undefined) errors.push(`${c.id}.n: porta não conectada`);
     if (c.type === 'bearing' && c.ports.p === undefined && c.ports.n === undefined) errors.push(`${c.id}.p: porta não conectada`);
     for (const pid of Object.keys(c.ports)) if (!specs.some((s) => s.id === pid)) errors.push(`${c.id}: porta desconhecida '${pid}'`);
@@ -921,13 +932,12 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       case 'switch': case 'switch_nc': case 'switch_spdt': {
         const ron = num(c, 'Ron'), roff = num(c, 'Roff');
         E.gates = E.gates || {}; E.inverted = E.inverted || new Set();
-        CONTACTS[c.type].forEach(([pin, inv], k) => {
-          if (c.ports[pin] === undefined) return;   // an output left open
-          const eid = k ? `${id}_nc` : id;
-          E.elements.push({ id: eid, kind: 'SW', a: node(c, 'p'), b: node(c, pin), ron, roff });
-          if (c._gateSig) E.gates[eid] = c._gateSig[k];   // already inverted by the delay block
-          else { E.gates[eid] = needSig(c, 'g'); if (inv) E.inverted.add(eid); }
-        });
+        for (const q of switchContacts(c)) {
+          const eid = id + q.id;
+          E.elements.push({ id: eid, kind: 'SW', a: node(c, q.a), b: node(c, q.b), ron, roff });
+          if (c._gateSig) E.gates[eid] = c._gateSig[q.id === '_nc' ? 1 : 0];   // already inverted by the delay block
+          else { E.gates[eid] = needSig(c, 'g'); if (q.inv) E.inverted.add(eid); }
+        }
         break;
       }
       case 'opamp': {   // level 1: E (Aol 1e6) straight to the output; level 2: E -> R-C pole at GBW/Aol -> unit buffer -> Rout

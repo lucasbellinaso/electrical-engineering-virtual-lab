@@ -971,7 +971,7 @@ As configurações de DC e AC e o tipo ficam no navegador (`eevl-fast-sim-analys
 
 ### Switch: atraso de ligar e de desligar
 
-**Topologias da chave** (escolhidas por ícone nas propriedades): NA (`switch`), NF (`switch_nc`) e comutadora (`switch_spdt`), todas bidirecionais e com um único comando; uma saída da comutadora pode ficar solta. `tdOn` é o atraso para **fechar** um contato e `tdOff` para **abrir**, valendo por contato: na comutadora, `tdOn > tdOff` cria tempo morto (as duas abertas) nas duas transições; o contrário sobrepõe os contatos.
+**Topologias da chave** (escolhidas por ícone nas propriedades): NA (`switch`), NF (`switch_nc`) e comutadora (`switch_spdt`), todas bidirecionais e com um único comando; uma saída da comutadora pode ficar solta. NA e NF têm de 1 a 4 **polos** (`poles`; até três fases e neutro): `p`/`n`, `p2`/`n2`, `p3`/`n3`, `p4`/`n4`, todos com o mesmo comando; um polo sem uso pode ficar solto. `tdOn` é o atraso para **fechar** um contato e `tdOff` para **abrir**, valendo por contato: na comutadora, `tdOn > tdOff` cria tempo morto (as duas abertas) nas duas transições; o contrário sobrepõe os contatos.
 
 O Switch tem os parâmetros `tdOn` e `tdOff` (s, padrão 0 = sem atraso). O comando é `g >= 0,5`; uma mudança dele chega à chave depois de `tdOn` (0 → 1) ou `tdOff` (1 → 0), contados em passos (`ceil(td/dt)`); uma mudança desfeita antes do fim do atraso é ignorada. O compilador coloca um bloco interno `gatedelay` entre o comando e a chave, só quando algum atraso é maior que zero (arquivos antigos e o padrão compilam como antes). O primeiro passo não tem atraso.
 

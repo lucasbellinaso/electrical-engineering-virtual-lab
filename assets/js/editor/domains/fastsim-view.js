@@ -67,11 +67,16 @@ function thermalMark(path, text, p, canBeBare = false) {
 }
 
 export {rateReadoutLines};   // fs and ωs are shown by the inspector under the Ts field (fastsim.js fieldHint), not on the canvas
-/** Switch symbols: leads, blade, command down to the blade (`tip`) or written above, and the contact dots. */
-function contactDrawing({path, add, text, p}, blade, tip, dots, leads) {
+/** Switch symbols: leads, blade, command down to the blade (`tip`) or written above, and the contact dots. With poles the same contact repeats every 40 px,
+ *  tied to the first one by the dashed mechanical link. */
+function contactDrawing({path, add, text, p}, blade, tip, dots, leads, poles = 1) {
   const named = p.symbolStyle === 'name';
-  path(leads + blade + (named ? '' : `M30 0V${tip}`));
-  for (const d of dots) add('circle', {...dot(d, 2), 'class': 'fs-fill'});
+  path(named ? leads + blade : `${leads}${blade}M30 0V${tip}`);
+  for (let k = 0; k < poles; k++) {
+    if (k) path(leads + blade, {transform: `translate(0 ${40 * k})`});
+    for (const [x, y] of dots) add('circle', {...dot([x, y + 40 * k], 2), 'class': 'fs-fill'});
+  }
+  if (poles > 1) path(`M30 ${tip}V${tip + 40 * (poles - 1)}`, {'stroke-dasharray': '3 3', 'stroke-width': 1});
   if (named && p.signal) text(String(p.signal).length > 10 ? String(p.signal).slice(0, 9) + '…' : String(p.signal), 30, 3, 10);
 }
 const DRAW = {
@@ -114,9 +119,9 @@ const DRAW = {
   isine: ({path, add}) => { path('M0 20H16M44 20H60M22 17c2-7 6-7 8 0s6 7 8 0M23 27H37M33 24L37 27L33 30'); add('circle', {...dot([30, 20], 14)}); },
   isine3p: ({path, add}) => { for (const c of [10, 50, 90]) { path(`M0 ${c}H16M44 ${c}H60M22 ${c-3}c2-7 6-7 8 0s6 7 8 0M23 ${c+7}H37M33 ${c+4}L37 ${c+7}L33 ${c+10}`); add('circle', {...dot([30, c], 14)}); } },
   // control signal on the pin g (top), or (symbolStyle name) written above the blade, no pin
-  switch: (g) => contactDrawing(g, 'M16 20L42 8', 12, [[16, 20], [44, 20]], 'M0 20H16M44 20H60'),
+  switch: (g) => contactDrawing(g, 'M16 20L42 8', 13.5, [[16, 20], [44, 20]], 'M0 20H16M44 20H60', g.spec.ports.filter((q) => q.id.startsWith('p')).length),
   // normally closed: the blade rests on the contact (its small stop above)
-  switch_nc: (g) => contactDrawing(g, 'M16 20L47 15M44 20V11', 16, [[16, 20], [44, 20]], 'M0 20H16M44 20H60'),
+  switch_nc: (g) => contactDrawing(g, 'M16 20L47 15M44 20V11', 17.7, [[16, 20], [44, 20]], 'M0 20H16M44 20H60', g.spec.ports.filter((q) => q.id.startsWith('p')).length),
   // changeover: common on the left, the normally closed output above (touched by the blade) and the normally open one below
   switch_spdt: (g) => contactDrawing(g, 'M16 30L47 11', 20, [[16, 30], [44, 10], [44, 50]], 'M0 30H16M44 10H60M44 50H60'),
   opamp: ({path, text}) => { path('M0 10H12M0 30H12M48 20H60M12 2L48 20L12 38Z'); text('+', 18, 11, 9); text('−', 18, 29, 9); },

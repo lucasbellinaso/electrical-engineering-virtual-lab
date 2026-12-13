@@ -385,7 +385,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
     /**
      * convertComponentType(id, newType): turn a component into a sibling type (e.g. a transformer with another number of windings). Same domain and
      * designator prefix; the id, position and rotation stay; parameters present in both types are kept and the rest take the new defaults; wire
-     * ends follow the port with the same index, and wires on ports the new type does not have are removed (junctions are tidied). One undo entry.
+     * ends follow the port with the same index (the same id in `variants.byId` families), and wires on ports the new type does not have are removed (junctions are tidied). One undo entry.
      */
     convertComponentType(id, newType) {
       return run('converter tipo', (s) => {
@@ -396,7 +396,9 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         if (c.type === newType) return {state: s, result: false};
         const carried = Object.fromEntries(Object.entries(c.params).filter(([k]) => k in d1.params));
         const params = resolveParams(d1, carried);
-        const map = new Map(d0.ports.map((p, i) => [p.id, d1.ports[i]?.id]));
+        // sibling families keep the port of the same index; `variants.byId` (switch contacts and poles): the port of the same id
+        const before = descriptorPorts(d0, c.params), after = descriptorPorts(d1, params);
+        const map = new Map(before.map((p, i) => [p.id, d0.variants?.byId ? after.find((q) => q.id === p.id)?.id : after[i]?.id]));
         const ep = (e) => (e.componentId === id ? {...e, portId: map.get(e.portId)} : e);
         const touches = (w) => w.from.componentId === id || w.to.componentId === id;
         const gone = s.wires.filter((w) => touches(w) && [w.from, w.to].some((e) => e.componentId === id && !map.get(e.portId)));
