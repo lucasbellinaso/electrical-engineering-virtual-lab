@@ -18,6 +18,8 @@ import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
 const NS = 'http://www.w3.org/2000/svg';
 const mk = (doc, tag, attrs = {}) => { const n = doc.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
 
+/** Corner radius (px) of every rectangular / square block body; the bars of join / split (10 px wide) keep their own 2. */
+const BLOCK_RX = 5;
 const short = (s, n = 11) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
 /** Text shown under the id: the main parameter with its unit. */
@@ -132,14 +134,14 @@ const DRAW = {
   inertia: ({path, add}) => { path('M0 20H22'); add('circle', {...dot([38, 20], 16)}); add('circle', {...dot([38, 20], 4)}); path('M38 4V16M38 24V36M22 20H34M42 20H54'); },
   friction: ({path}) => path('M0 20H16M16 10V30M16 10H40M16 30H40M28 14V26M28 20H60'),
   torque_source: ({path, add}) => { path('M0 20H16M44 20H60M30 0V6'); add('circle', {...dot([30, 20], 14)}); path('M23 24A8 8 0 1 1 37 24M37 24L38 18M37 24L32 22'); },
-  speed_sensor: ({path, add, text}) => { path('M0 20H10M50 20H60'); add('rect', {x: 10, y: 6, width: 40, height: 28}); text('ω', 30, 20, 14); },
+  speed_sensor: ({path, add, text}) => { path('M0 20H10M50 20H60'); add('rect', {x: 10, y: 6, width: 40, height: 28, rx: BLOCK_RX}); text('ω', 30, 20, 14); },
   torque_sensor: ({path, add, text}) => { path('M0 20H15M45 20H60M30 35V40'); add('circle', {...dot([30, 20], 15)}); text('T', 30, 20, 14); },
-  temp_sensor: ({path, add, text}) => { path('M0 20H10M50 20H60'); add('rect', {x: 10, y: 6, width: 40, height: 28}); text('T °C', 30, 20, 11); },
+  temp_sensor: ({path, add, text}) => { path('M0 20H10M50 20H60'); add('rect', {x: 10, y: 6, width: 40, height: 28, rx: BLOCK_RX}); text('T °C', 30, 20, 11); },
   ambient: ({path, add, text}) => { path('M20 0V16'); add('circle', {...dot([20, 26], 10)}); text('T', 20, 26, 10); },
-  thermal_resistor: ({path, add}) => { path('M0 20H14M46 20H60'); add('rect', {x: 14, y: 10, width: 32, height: 20}); path('M20 30L26 10M28 30L34 10M36 30L42 10M44 30L46 26M14 14L18 10'); },
+  thermal_resistor: ({path, add}) => { path('M0 20H14M46 20H60'); add('rect', {x: 14, y: 10, width: 32, height: 20, rx: BLOCK_RX}); path('M20 30L26 10M28 30L34 10M36 30L42 10M44 30L46 26M14 14L18 10'); },
   thermal_capacitor: ({path}) => path('M20 0V14M8 14H32M8 22H32M20 22V30M12 30H28M15 34H25'),
   heat_source: ({path, add, text}) => { path('M0 20H16M44 20H60M30 0V6'); add('circle', {...dot([30, 20], 14)}); text('P', 30, 20, 13); },
-  heatsink: ({path, add}) => { path('M30 0V10M12 20V46M21 20V46M30 20V46M39 20V46M48 20V46'); add('rect', {x: 6, y: 10, width: 48, height: 10}); path('M9 12L13 18M19 12L23 18M29 12L33 18M39 12L43 18M49 12L53 18'); },
+  heatsink: ({path, add}) => { path('M30 0V10M12 20V46M21 20V46M30 20V46M39 20V46M48 20V46'); add('rect', {x: 6, y: 10, width: 48, height: 10, rx: BLOCK_RX}); path('M9 12L13 18M19 12L23 18M29 12L33 18M39 12L43 18M49 12L53 18'); },
 };
 // ---- signal blocks: body rectangle x in [10, W-10], y in [5, H-5], leads from the pins ----
 const BLOCK = {
@@ -192,7 +194,7 @@ const BLOCK = {
     lab.ins.forEach((l) => put(l, 16, 'start'));
     lab.outs.forEach((l) => put(l, W - 16, 'end'));
   },
-  probe: ({path, add}) => { add('rect', {x: 16, y: 11, width: 28, height: 18, rx: 3}); path('M19 24L25 16L31 22L37 14L41 18'); },
+  probe: ({path, add}) => { add('rect', {x: 16, y: 11, width: 28, height: 18, rx: BLOCK_RX}); path('M19 24L25 16L31 22L37 14L41 18'); },
 };
 const fraction = (disc) => ({text, add, p, W, H}) => {
   const cx = W / 2, y = H / 2, v = disc ? 'z' : 's';
@@ -212,7 +214,7 @@ BLOCK.tf = (a) => fraction(a.p.domain === 'discrete')(a);
 /** Submodel instance (type `sub.<key>`): rectangle with the external layout's title and the port names beside each pin (docs/FAST-SIM.md section 3). */
 function subSymbol(component, spec, doc) {
   const {W, H} = spec, g = mk(doc, 'g', {'data-sym': 'submodel'});
-  g.appendChild(mk(doc, 'rect', {x: 8, y: 6, width: W - 16, height: H - 12, rx: 6, fill: 'none', 'class': 'fs-submodel'}));
+  g.appendChild(mk(doc, 'rect', {x: 8, y: 6, width: W - 16, height: H - 12, rx: BLOCK_RX, fill: 'none', 'class': 'fs-submodel'}));
   const txt = (str, x, y, size, anchor = 'middle', weight = 600) => addLabel(doc, g, {text: str, tex: rm(str), size, transform: uprightTransform(component, x, y), anchor, weight});
   txt(short(spec.title, Math.max(6, Math.floor((W - 24) / 7))), W / 2, H / 2, 12);
   for (const q of spec.ports) {
@@ -279,6 +281,9 @@ function spiceBlock({g, doc, text, add}, {elements}, dx, dy, extra = '', glyph =
   const grp = mk(doc, 'g', {transform: `translate(${dx} ${dy})`});
   for (const e of elements) {
     if (e.tag === 'text') continue;
+    const d = e.attrs?.d, closed = e.tag === 'path' && typeof d === 'string' && d.endsWith('Z') && !e.arrow;
+    const box = closed && /^M(-?[\d.]+) (-?[\d.]+)H(-?[\d.]+)V(-?[\d.]+)Z$/.exec(d.replace(/H-?[\d.]+Z$/, 'Z'));
+    if (box) { const [x0, y0, x1, y1] = box.slice(1).map(Number); grp.appendChild(mk(doc, 'rect', {x: Math.min(x0, x1), y: Math.min(y0, y1), width: Math.abs(x1 - x0), height: Math.abs(y1 - y0), rx: BLOCK_RX, fill: 'none'})); continue; }   // square gain, Σ box: rounded like the other blocks
     grp.appendChild(mk(doc, e.tag, {...e.attrs, ...(e.arrow ? {class: 'fs-arrow'} : {})}));
   }
   g.appendChild(grp);
@@ -322,7 +327,7 @@ function blockBody(ctx, spec, component) {
   if (sym === 'product' || sym === 'divide') {
     // circle up to 4 inputs; taller blocks (5..16 inputs) use a rounded rectangle, so the body stays inside the block's width
     const boxed = H > 100 || (sym === 'sum' && sumLayout(ctx.p) === 'box'), r = boxed ? 0 : H / 2 - 10, cx = W / 2, cy = H / 2, edge = (y) => boxed ? 10 : +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
-    if (boxed) add('rect', {x: 10, y: 5, width: W - 20, height: H - 10, rx: 8, fill: 'none'}); else add('circle', {cx, cy, r, fill: 'none'});
+    if (boxed) add('rect', {x: 10, y: 5, width: W - 20, height: H - 10, rx: BLOCK_RX, fill: 'none'}); else add('circle', {cx, cy, r, fill: 'none'});
     for (const [i, q] of ins.entries()) {
       const e = edge(q.offset.y); path(`M0 ${q.offset.y}H${e}${openArrow(e, q.offset.y)}`);   // open arrow into the body (same head as the other blocks)
       if (sym === 'sum') text(ctx.p.signs?.[i] === '-' ? '−' : '+', Math.max(8, e - 13), q.offset.y - 8, 11, {tex: ctx.p.signs?.[i] === '-' ? '-' : '+'});
@@ -337,7 +342,7 @@ function blockBody(ctx, spec, component) {
   const bx = sym === 'mux' || sym === 'demux' ? [W / 2 - 5, W / 2 + 5] : [10, W - 10];
   const leads = [...ins.map((q) => `M0 ${q.offset.y}H${bx[0]}`), ...outs.map((q) => `M${bx[1]} ${q.offset.y}H${W}`)].join('');
   if (leads) path(leads);
-  add('rect', {x: bx[0], y: 5, width: bx[1] - bx[0], height: H - 10, rx: sym.includes('mux') ? 2 : 5, fill: 'none', 'class': sym.includes('mux') ? 'fs-bar' : ''});
+  add('rect', {x: bx[0], y: 5, width: bx[1] - bx[0], height: H - 10, rx: sym.includes('mux') ? 2 : BLOCK_RX, fill: 'none', 'class': sym.includes('mux') ? 'fs-bar' : ''});
   const inner = BLOCK[sym];
   if (typeof inner === 'function') inner({...ctx, component, text: (s, x, y, size, extra) => text(s, x === 'mid' ? (bx[0] + bx[1]) / 2 : x, y, size, extra)});
   else if (sym.includes('mux')) { /* bar only */ }
