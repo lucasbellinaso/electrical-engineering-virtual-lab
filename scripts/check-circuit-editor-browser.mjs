@@ -3000,6 +3000,25 @@ try {
     assert.deepEqual(await off(), []);
   });
 
+  await step('a wire dragged over a component body goes around it and returns to its route', async () => {
+    await resetFresh();
+    const place = (type, x, y, rotation = 0) => ev(`${H}.stack.addComponent({type:'${type}',position:{x:${x},y:${y}},rotation:${rotation}})`);
+    const A = await place('resistor', 100, 100), B = await place('resistor', 400, 100), X = await place('vsource', 250, 200);
+    const pa = await ev(`${H}.doc.ports('${A}').map((p)=>({id:p.id,x:p.position.x,y:p.position.y}))`), pb = await ev(`${H}.doc.ports('${B}').map((p)=>({id:p.id,x:p.position.x,y:p.position.y}))`);
+    const a = pa.sort((u, v) => v.x - u.x)[0], b = pb.sort((u, v) => u.x - v.x)[0];
+    await drag(await client(a.x, a.y), await client(b.x, b.y));
+    const crossings = () => ev(`(()=>{const sc=${H}.view.getScene(),bad=[];for(const w of sc.wires)for(let i=1;i<w.points.length;i++){const p=w.points[i-1],q=w.points[i];for(const c of sc.components){const b=c.bbox,x0=b.x+3,x1=b.x+b.w-3,y0=b.y+3,y1=b.y+b.h-3;if(Math.max(Math.min(p.x,q.x),x0)<Math.min(Math.max(p.x,q.x),x1)&&Math.max(Math.min(p.y,q.y),y0)<Math.min(Math.max(p.y,q.y),y1)||(p.x===q.x&&p.x>x0&&p.x<x1&&Math.min(p.y,q.y)<y1&&Math.max(p.y,q.y)>y0)||(p.y===q.y&&p.y>y0&&p.y<y1&&Math.min(p.x,q.x)<x1&&Math.max(p.x,q.x)>x0))bad.push([w.id,c.id])}}return bad})()`);
+    const wid = await ev(`${H}.doc.state.wires[0].id`);
+    const pts = await ev(`${H}.doc.wirePoints('${wid}')`);
+    const k = pts.findIndex((p, i) => i > 0 && p.y === pts[i - 1].y && Math.abs(p.x - pts[i - 1].x) >= 60);
+    assert.ok(k > 0, 'a horizontal segment to drag');
+    const m = {x: (pts[k].x + pts[k - 1].x) / 2, y: pts[k].y};
+    await drag(await client(m.x, m.y), await client(m.x, m.y + 100));
+    assert.deepEqual(await crossings(), [], 'no wire runs through a component body');
+    const end = await ev(`${H}.doc.wirePoints('${wid}')`);
+    assert.deepEqual([end[0], end[end.length - 1]], [pts[0], pts[pts.length - 1]], 'ends stay attached');
+  });
+
   await step('no console errors, no CSP violations', async () => { assert.deepEqual(consoleErrors, []); });
 
   // ---- screenshots ----

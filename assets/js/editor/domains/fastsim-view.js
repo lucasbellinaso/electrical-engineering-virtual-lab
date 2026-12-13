@@ -95,7 +95,7 @@ const DRAW = {
   },
   igbt: ({path, text, p}) => {
     path('M0 30H12M12 20V40M18 14V46M18 22H30V0M18 38H30V60M25 35L21 38L25 41');   // gate, plate, channel, collector, emitter
-    path('M30 12H44V24M44 36V48H30M38 36H50L44 24ZM38 24H50');                       // antiparallel diode (cathode up)
+    if (p.bodyDiode !== 'no') path('M30 12H44V24M44 36V48H30M38 36H50L44 24ZM38 24H50');   // antiparallel diode (cathode up); `bodyDiode: no` leaves it out
     thermalMark(path, text, p);
   },
   induction_motor: ({path, add, text, H}) => {

@@ -252,3 +252,28 @@ export function pathBlocked(points, obstacles) {
   for (let i = 1; i < points.length; i++) if (rects.some((r) => blockedBy(points[i - 1], points[i], r))) return true;
   return false;
 }
+
+const strictlyInside = (p, r) => p.x > r.x && p.x < r.x + r.width && p.y > r.y && p.y < r.y + r.height;
+/**
+ * Detour of the parts of a wire that cross a component body: each blocked stretch is replaced by a routed path around the bodies
+ * between the last clear vertex before it and the first clear vertex after it, so the wire returns to its original route.
+ * Returns the new polyline, or null when it was never blocked / no clean detour exists (a vertex lies inside a body, the router fails).
+ */
+export function detourPath(points, obstacles, {grid = 10, clearance = 10} = {}) {
+  const rects = obstacles.map(asRect);
+  let pts = points.map((p) => ({x: p.x, y: p.y}));
+  let changed = false;
+  for (let guard = 0; guard < 16; guard++) {
+    const i = pts.findIndex((p, k) => k > 0 && rects.some((r) => blockedBy(pts[k - 1], p, r)));
+    if (i < 0) return changed ? simplify(pts) : null;
+    let lo = i - 1, hi = i;
+    while (lo > 0 && rects.some((r) => strictlyInside(pts[lo], r))) lo--;
+    while (hi < pts.length - 1 && rects.some((r) => strictlyInside(pts[hi], r))) hi++;
+    if (rects.some((r) => strictlyInside(pts[lo], r) || strictlyInside(pts[hi], r))) return null;
+    const route = routeOrthogonal(pts[lo], pts[hi], {obstacles, grid, clearance})?.points;
+    if (!route || pathBlocked(route, obstacles)) return null;
+    pts = [...pts.slice(0, lo), ...route, ...pts.slice(hi + 1)];
+    changed = true;
+  }
+  return null;
+}

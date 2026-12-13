@@ -834,7 +834,10 @@
   "opt.thermal.pin": "Com pino térmico",
   "opt.thermal.label": "Por rótulo (sem pino)",
   "opt.thermal.none": "Sem dinâmica térmica",
-  "param.thermalNet": "Rede térmica (nome)"
+  "param.thermalNet": "Rede térmica (nome)",
+  "param.bodyDiode": "Diodo de corpo",
+  "opt.bodyDiode.yes": "Com diodo",
+  "opt.bodyDiode.no": "Sem diodo (bloqueia o sentido emissor → coletor)"
  },
  "en": {
   "skip": "Skip to the editor",
@@ -1671,7 +1674,10 @@
   "opt.thermal.pin": "With thermal pin",
   "opt.thermal.label": "By label (no pin)",
   "opt.thermal.none": "No thermal dynamics",
-  "param.thermalNet": "Thermal net (name)"
+  "param.thermalNet": "Thermal net (name)",
+  "param.bodyDiode": "Body diode",
+  "opt.bodyDiode.yes": "With diode",
+  "opt.bodyDiode.no": "No diode (blocks emitter → collector)"
  },
  "es": {
   "skip": "Ir al editor",
@@ -2508,6 +2514,9 @@
   "opt.thermal.pin": "Con pin térmico",
   "opt.thermal.label": "Por etiqueta (sin pin)",
   "opt.thermal.none": "Sin dinámica térmica",
-  "param.thermalNet": "Red térmica (nombre)"
+  "param.thermalNet": "Red térmica (nombre)",
+  "param.bodyDiode": "Diodo de cuerpo",
+  "opt.bodyDiode.yes": "Con diodo",
+  "opt.bodyDiode.no": "Sin diodo (bloquea el sentido emisor → colector)"
  }
 }
