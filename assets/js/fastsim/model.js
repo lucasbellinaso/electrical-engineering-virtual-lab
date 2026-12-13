@@ -167,7 +167,9 @@ export function toNetlist(model, lib) {
 
 /** Sources of a control signal that can have it written inside (`name` style, no pin) -> their control pin: the controlled sources (`u`) and the switch (`g`). */
 /** Phases of the AC sources with external control (block `acgen`). */
-const CONTROLLED_AC = { vsinec: 1, isinec: 1, vsine3pc: 3, isine3pc: 3 };
+const CONTROLLED_AC = { vsinec: 1, isinec: 1, vsine2pc: 2, isine2pc: 2, vsine3pc: 3, isine3pc: 3 };
+/** Lag of each following phase (radians): the `shift` of a two-phase source, 120 degrees otherwise. */
+const phaseStep = (params, phases) => (phases === 2 ? Number(params.shift ?? 90) * Math.PI / 180 : 2 * Math.PI / 3);
 const CONTROL_PIN = { vcontrolled: 'u', icontrolled: 'u', switch: 'g' };
 /**
  * Model level of the diode, IGBT and MOSFET (`level`: `basic` = the written parameters, `ideal` = level 1): no voltage, no conduction resistance and
@@ -672,7 +674,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         blocks.push({ id: k.id, type: 'constant', comp: k, outSig: [outSigOf(k, 'y')], inSig: [] });
         ports[pin] = `${c.id}.${pin}`;
       }
-      const gen = { id: `${c.id}_gen`, type: 'acgen', params: { n, offset: c.params.offset }, ports, specs: [{ id: 'amp', dir: 'in' }, { id: 'f', dir: 'in' }, { id: 'ph', dir: 'in' }] };
+      const gen = { id: `${c.id}_gen`, type: 'acgen', params: { n, offset: c.params.offset, step: phaseStep(c.params, n) }, ports, specs: [{ id: 'amp', dir: 'in' }, { id: 'f', dir: 'in' }, { id: 'ph', dir: 'in' }] };
       for (let i = 0; i < n; i++) gen.ports['y' + i] = `${c.id}.y${i}`;
       c._acSig = Array.from({ length: n }, (_, i) => outSigOf(gen, 'y' + i));
       blocks.push({ id: gen.id, type: 'acgen', comp: gen, outSig: c._acSig, inSig: [] });
@@ -840,8 +842,14 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       case 'capacitor': E.elements.push({ id, kind: 'C', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'C'), v0: num(c, 'v0'), ...(c.params.rser ? { rser: num(c, 'rser') } : {}) }); break;
       case 'vdc': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'dc', value: num(c, 'V') }) }); break;
       case 'vsine': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'sine', ...sineTiming(c.params, id), amp: num(c, 'Vpk'), w: 2 * Math.PI * num(c, 'f'), ph: num(c, 'phase') * Math.PI / 180, off: num(c, 'offset') }) }); break;
+      case 'vsine2p': case 'isine2p': {   // two sources, the second `shift` degrees behind
+        const volt = c.type === 'vsine2p', timing = sineTiming(c.params, id), amp = num(c, volt ? 'Vpk' : 'Ipk'), w = 2 * Math.PI * num(c, 'f'), ph = num(c, 'phase') * Math.PI / 180, off = num(c, 'offset');
+        ['a', 'b'].forEach((p, k) => E.elements.push({ id: `${id}_${p}`, kind: volt ? 'V' : 'I', a: node(c, p), b: node(c, p + 'n'), input: addIn(E, { kind: 'sine', ...timing, amp, w, ph: ph - k * phaseStep(c.params, 2), off }) }));
+        break;
+      }
+      case 'vsine2pc': case 'isine2pc':
       case 'vsinec': case 'isinec': case 'vsine3pc': case 'isine3pc': {
-        const volt = c.type.startsWith('v'), phases = c._acSig.length === 3 ? ['a', 'b', 'c'] : null;
+        const volt = c.type.startsWith('v'), phases = c._acSig.length > 1 ? ['a', 'b', 'c'] : null;
         c._acSig.forEach((sig, k) => E.elements.push({ id: phases ? `${id}_${phases[k]}` : id, kind: volt ? 'V' : 'I', a: node(c, phases ? phases[k] : 'p'), b: node(c, phases ? phases[k] + 'n' : 'n'), gain: 1, input: addIn(E, { kind: 'sig', sig }) }));
         break;
       }

@@ -89,6 +89,10 @@ const DRAW = {
   isinec: (g) => { g.path('M0 20H16M44 20H60M22 17c2-7 6-7 8 0s6 7 8 0M23 27H37M33 24L37 27L33 30'); g.add('circle', {...dot([30, 20], 14)}); controlPins(g, 60); },
   vsine3pc: (g) => { for (const y of [20, 60, 100]) { const c = y - 10; g.path(`M0 ${c}H16M44 ${c}H60M22 ${c}c2-8 6-8 8 0s6 8 8 0`); g.add('circle', {...dot([30, c], 14)}); g.text('+', 9, c - 8, 9); } controlPins(g, 130); },
   isine3pc: (g) => { for (const c of [10, 50, 90]) { g.path(`M0 ${c}H16M44 ${c}H60M22 ${c-3}c2-7 6-7 8 0s6 7 8 0M23 ${c+7}H37M33 ${c+4}L37 ${c+7}L33 ${c+10}`); g.add('circle', {...dot([30, c], 14)}); } controlPins(g, 130); },
+  vsine2p: (g) => { for (const c of [10, 50]) { g.path(`M0 ${c}H16M44 ${c}H60M22 ${c}c2-8 6-8 8 0s6 8 8 0`); g.add('circle', {...dot([30, c], 14)}); g.text('+', 9, c - 8, 9); } },
+  isine2p: ({path, add}) => { for (const c of [10, 50]) { path(`M0 ${c}H16M44 ${c}H60M22 ${c-3}c2-7 6-7 8 0s6 7 8 0M23 ${c+7}H37M33 ${c+4}L37 ${c+7}L33 ${c+10}`); add('circle', {...dot([30, c], 14)}); } },
+  vsine2pc: (g) => { for (const c of [10, 50]) { g.path(`M0 ${c}H16M44 ${c}H60M22 ${c}c2-8 6-8 8 0s6 8 8 0`); g.add('circle', {...dot([30, c], 14)}); g.text('+', 9, c - 8, 9); } controlPins(g, 90); },
+  isine2pc: (g) => { for (const c of [10, 50]) { g.path(`M0 ${c}H16M44 ${c}H60M22 ${c-3}c2-7 6-7 8 0s6 7 8 0M23 ${c+7}H37M33 ${c+4}L37 ${c+7}L33 ${c+10}`); g.add('circle', {...dot([30, c], 14)}); } controlPins(g, 90); },
   idc: ({path, add}) => { path('M0 20H16M44 20H60M23 20H37M32 15L37 20L32 25'); add('circle', {...dot([30, 20], 14)}); },
   // AC current source: a sine inside the circle and the reference arrow below it
   isine: ({path, add}) => { path('M0 20H16M44 20H60M22 17c2-7 6-7 8 0s6 7 8 0M23 27H37M33 24L37 27L33 30'); add('circle', {...dot([30, 20], 14)}); },

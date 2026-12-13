@@ -950,7 +950,7 @@ BLOCKS.circbuf = {
 
 /**
  * acgen: internal block of the AC sources with external control. Inputs: amplitude, frequency (Hz), phase (degrees); outputs: one (single phase) or
- * three signals 120 degrees apart. The angle integrates the frequency, so a change of frequency keeps the wave continuous.
+ * two or three signals `step` radians apart (two-phase shift, or 120 degrees). The angle integrates the frequency, so a change of frequency keeps the wave continuous.
  */
 BLOCKS.acgen = {
   feedthrough: () => true, feedIns: () => [0, 2], sampleTime: () => 0,
@@ -959,10 +959,10 @@ BLOCKS.acgen = {
     return Array(p.n).fill(1);
   },
   defaultWidth: 1,
-  init: (p) => ({ th: 0, off: Number(p.offset) || 0 }),
+  init: (p) => ({ th: 0, off: Number(p.offset) || 0, step: p.step ?? 2 * Math.PI / 3 }),
   output: (s, ins, outs) => {
     const a = ins[0][0], ph = ins[2][0] * Math.PI / 180;
-    for (let k = 0; k < outs.length; k++) outs[k][0] = s.off + a * Math.sin(s.th + ph - k * 2 * Math.PI / 3);
+    for (let k = 0; k < outs.length; k++) outs[k][0] = s.off + a * Math.sin(s.th + ph - k * s.step);
   },
   update: (s, ins, c) => { s.th = (s.th + 2 * Math.PI * ins[1][0] * c.dt) % (2 * Math.PI); },
 };
