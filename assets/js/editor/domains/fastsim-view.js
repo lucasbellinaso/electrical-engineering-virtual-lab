@@ -162,7 +162,7 @@ const BLOCK = {
   lut: ({path}) => path('M16 {H-12}L30 {H-22}L40 {H-16}L52 12H62'),   // tabela 1-D: curva por trechos
   integrator: ({text, p, W, H}) => {
     const rule = p.domain === 'discrete' ? p.imethod : null;
-    if (rule === 'backward') text('Ts·z/(z−1)', 'mid', 'mid', 11, {tex: '\\frac{T_s\\,z}{z-1}'});
+    if (rule === 'backward') text('Ts/(1−z⁻¹)', 'mid', 'mid', 11, {tex: '\\frac{T_s}{1-z^{-1}}'});
     else if (rule === 'trapezoidal') text('Ts(z+1)/2(z−1)', 'mid', 'mid', 10, {tex: '\\frac{T_s(z+1)}{2(z-1)}'});
     else if (p.domain === 'discrete') text('Ts/(z−1)', 'mid', 'mid', 12, {tex: '\\frac{T_s}{z-1}'});
     else text('1/s', 'mid', 'mid', 14, {tex: '\\frac{1}{s}'});
