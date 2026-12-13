@@ -20,6 +20,7 @@ import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
 import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.183';
 import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.183';
 import {enhanceIntegerField} from '../../assets/js/ui/int-stepper.js?v=1.1.183';
+import {commandNames, isCommandNet} from './wire-style.js?v=1.1.183';
 import {aliasMatches} from '../../assets/js/editor/palette-aliases.js?v=1.1.183';
 import {createFolderPanel} from '../../assets/js/ui/folder-panel.js?v=1.1.183';
 import {summarizeSignals, signalSeries} from '../../assets/js/fastsim/workspace-summary.js';
@@ -995,7 +996,7 @@ function plotSignals(names, {fresh = false} = {}) {
   figures.apply({type: 'fig', ops: [{op: 'set', id, spec: {...spec, id}}], current: id});
   if (mobile?.isPhone()) mobile.showPanel('ws');
 }
-/** Wire colour classes: physical domain (electrical/mechanical/thermal) or, for signals, the dtype of the last run (bool/int/real/complex); vectors are thicker. */
+/** Wire colour classes: physical domain, signal or gate command (wire-style.js), with the dtype of the last run for signals; vectors are thicker. */
 let netMemo = {state: null, byWire: new Map()}, sigInfo = {};
 // Script block: names of its inputs / outputs (from the signature of its function) and which signals are vectors (widths of the last run)
 let fnRefresh = 0, pinMemo = {state: null, driver: new Map()};
@@ -1018,14 +1019,15 @@ setScriptPinInfo((component) => {
 });
 function wireInfo(wireId) {
   if (netMemo.state !== doc.state) {
-    const byWire = new Map();
+    const byWire = new Map(), names = commandNames(doc.state.components);
     for (const n of doc.nets()) {
       const pd = n.ports.map((p) => ({p, d: doc.ports(p.componentId).find((q) => q.id === p.portId), label: LABEL_TYPES.includes(doc.getComponent(p.componentId)?.type)}));
       const real = pd.filter((x) => x.d && x.d.kind !== 'any');
       const bundle = n.kind === 'bundle', domain = bundle ? 'bundle' : (n.domain ?? real[0]?.d?.domain ?? 'signal');
       const drv = domain === 'signal' ? pd.find((x) => x.d?.kind === 'signal-out' && !x.label)?.p : null;   // the real driver, not a `from` label
       const info = drv && !path.length ? sigInfo[drv.componentId + '.' + drv.portId] : null;
-      for (const w of n.wires) byWire.set(w, {'data-dom': domain, ...(bundle ? {'data-vec': '1', 'data-bundle': '1'} : {}), ...(info ? {'data-sig': info.dtype, ...(info.width > 1 ? {'data-vec': '1'} : {})} : {})});
+      const command = domain === 'signal' && isCommandNet(n.ports.map((p) => ({component: doc.getComponent(p.componentId), port: p.portId})), names);
+      for (const w of n.wires) byWire.set(w, {'data-dom': domain, ...(command ? {'data-cmd': '1'} : {}), ...(bundle ? {'data-vec': '1', 'data-bundle': '1'} : {}), ...(info ? {'data-sig': info.dtype, ...(info.width > 1 ? {'data-vec': '1'} : {})} : {})});
     }
     netMemo = {state: doc.state, byWire};
   }
