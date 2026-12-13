@@ -262,7 +262,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           input.addEventListener('eev-linked', () => { r.update(); updateSub(); });
           updateSub();
           wrap.append(r.row, subRow); line.append(wrap);
-        } else if (name === 'symbolStyle' || (name === 'thermal' && s.options?.length)) {   // `thermal` (Fast Sim IGBT / MOSFET): pin / label / none, as miniatures
+        } else if (name === 'symbolStyle' || (name === 'thermal' && s.options?.length) || (name === 'angle' && comp.type === 'gearbox')) {   // `thermal` (Fast Sim IGBT / MOSFET): pin / label / none, as miniatures
           input.hidden = true;
           const wrap = h('div', {class: 'eev-kind'});
           // voltmeter / ammeter: "with signal output" is a symbol of its own in the grid (the stored `output` flag follows it; no separate field)
@@ -278,7 +278,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
             if (typeof thumbnail !== 'function') return null;
             try {
               const style = meterIcons ? baseOf(styleId) : styleId;
-              let draft = {...comp.params, symbolStyle: style};
+              let draft = {...comp.params, [name === 'angle' ? 'angle' : 'symbolStyle']: style};
               if (meterIcons) draft.output = styleId.endsWith('-out');
               const tdesc = registry.getType(comp.type);
               const dv = typeof tdesc?.derive === 'function' ? tdesc.derive(draft, 'symbolStyle') : null;

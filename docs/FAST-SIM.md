@@ -919,8 +919,8 @@ representa a resistência série (parâmetro `rser`; o desenho não muda o circu
 **Mecânica rotacional.** O fio mecânico é desenhado como um eixo (cinza grosso com alma escura) e não faz curva: a ligação exige pinos alinhados (um eixo
 que entorta ao mover um componente fica vermelho tracejado, sem mudar a simulação); para virar, usa-se o `gearbox`. Componentes: `shaft_torque` (torque
 externo com a carcaça aterrada embaixo, a 90° do eixo; o eixo atravessa (`p` e `p2`, um deles pode ficar solto); `u` positivo acelera o eixo), `inertia` (roda no eixo; `p2` é o outro lado do mesmo eixo e pode ficar solto), `speed_meter` (no eixo,
-aterrado do outro lado; `p2` como na inércia; saída `w` para cima), `torque_meter` (flange no meio do eixo, saída `T` para cima; mesmo sinal do `torque_sensor`), `gearbox` (ideal: ω(p) = N·ω(n),
-T(n) = N·T(p); `angle` 180 ou 90 muda só o desenho; `invert` troca o sentido; `B` = atrito viscoso das engrenagens, referido ao eixo `p`, 0 = sem atrito), `friction` (`n` solto = aterrado). `torque_source`, `speed_sensor` e `torque_sensor` saíram da
+aterrado do outro lado; `p2` como na inércia; saída `w` para cima), `torque_meter` (flange no meio do eixo, saída `T` para cima; mesmo sinal do `torque_sensor`), `gearbox` (ideal; a topologia é `angle`: `180`/`90` com ω(p) = N·ω(n); `split`, divisor de 3 eixos, também ω(p) = N₂·ω(q); `planetary`, planetário/diferencial com `p` = solar, `n` = braço, `q` = anelar e ω(p) + ρ·ω(q) = (1+ρ)·ω(n). Nos pares:
+T(n) = N·T(p); entre `180` e `90` muda só o desenho; `invert` troca o sentido; `B` = atrito viscoso das engrenagens, referido ao eixo `p`, 0 = sem atrito), `friction` (`n` solto = aterrado). `torque_source`, `speed_sensor` e `torque_sensor` saíram da
 paleta e continuam abrindo em modelos salvos.
 
 ## 14. Integração dos blocos `integrator` (ajuste `simulation.integration`)

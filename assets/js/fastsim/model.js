@@ -71,7 +71,7 @@ export function portSpecs(type, params = {}) {
     case 'diode': return [{ id: 'a', dir: 'e' }, { id: 'k', dir: 'e' }, { id: 'j', dir: 'th' }];   // j is optional (thermal = pin | label)
     case 'igbt': return [{ id: 'c', dir: 'e' }, { id: 'e', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];   // j is optional (thermal = pin | label; none: ignored)
     case 'mosfet': return [{ id: 'd', dir: 'e' }, { id: 's', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];
-    case 'gearbox': return [{ id: 'p', dir: 'm' }, { id: 'n', dir: 'm' }];   // `angle` moves the pin n in the drawing only
+    case 'gearbox': return ['p', 'n', ...(params.angle === 'planetary' || params.angle === 'split' ? ['q'] : [])].map((id) => ({ id, dir: 'm' }));   // `angle` = topology
     case 'opamp': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, { id: 'o', dir: 'e' }];
     case 'voltmeter': return meterGrounded(params) ? [{ id: 'p', dir: 'e' }, O('v')] : [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, O('v')];
     default: {
@@ -194,7 +194,7 @@ function stiffShafts(elements, step) {
   const parent = new Map();
   const find = (n) => { while (parent.has(n)) n = parent.get(n); return n; };
   const link = (x, y) => { if (x === '0' || y === '0') return; const a = find(x), b = find(y); if (a !== b) parent.set(a, b); };
-  for (const e of elements) { if (e.kind === 'V' && e.gain === 0) link(e.a, e.b); if (e.kind === 'XF') link(e.a, e.sa); }   // shaft links and gear pairs
+  for (const e of elements) { if (e.kind === 'V' && e.gain === 0) link(e.a, e.b); if (e.kind === 'XF') { if (e.b === '0') link(e.a, e.sa); else { link(e.a, e.b); link(e.sa, e.b); } } }   // shaft links, gear pairs and planetary sets
   const groups = new Map();
   for (const e of elements) if (e.kind === 'C') { const g = find(e.a); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); }
   for (const inertias of groups.values()) if (inertias.length > 1) for (const e of inertias) if (!e.rser && e.value > 0) e.rser = step / e.value;
@@ -1073,9 +1073,14 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         M.elements.push({ id, kind: 'I', a: '0', b: node(c, side), gain: num(c, 'gain'), input: addIn(M, { kind: 'sig', sig: needSig(c, 'u') }) }); break;
       }
       case 'gearbox': {
-        const ratio = num(c, 'ratio');
-        if (!(ratio > 0)) throw new Error(`fastsim: ${id}: a relação do gearbox deve ser > 0`);
-        M.elements.push({ id, kind: 'XF', a: node(c, 'p'), b: '0', sa: node(c, 'n'), sb: '0', ratio: c.params.invert === 'yes' ? -ratio : ratio });
+        const positive = (name) => { const v = num(c, name); if (!(v > 0)) throw new Error(`fastsim: ${id}: a relação do gearbox deve ser > 0`); return v; };
+        const sign = c.params.invert === 'yes' ? -1 : 1;
+        if (c.params.angle === 'planetary') {   // p = sun, n = carrier, q = ring: (w_p - w_n) = -rho (w_q - w_n)
+          M.elements.push({ id, kind: 'XF', a: node(c, 'p'), b: node(c, 'n'), sa: node(c, 'q'), sb: node(c, 'n'), ratio: -positive('rho') });
+        } else {
+          M.elements.push({ id, kind: 'XF', a: node(c, 'p'), b: '0', sa: node(c, 'n'), sb: '0', ratio: sign * positive('ratio') });
+          if (c.params.angle === 'split') M.elements.push({ id: `${id}_q`, kind: 'XF', a: node(c, 'q'), b: '0', sa: node(c, 'p'), sb: '0', ratio: sign / positive('ratio2') });
+        }
         const B = num(c, 'B');   // viscous friction of the gear set, referred to the input shaft `p`
         if (!(B >= 0)) throw new Error(`fastsim: ${id}: o atrito do gearbox deve ser >= 0`);
         if (B > 0) M.elements.push({ id: `${id}_B`, kind: 'R', a: node(c, 'p'), b: '0', value: 1 / B });

@@ -78,3 +78,34 @@ test('gearbox viscous friction, referred to the input shaft', async () => {
   ]);
   near(last(res, 'w'), 2 * (1 - Math.exp(-2)), 'input speed');
 });
+
+test('planetary set: w_sun + rho w_ring = (1 + rho) w_carrier, ring held or free', async () => {
+  // ring held, rho = 3: carrier = sun / 4; J = 16 on the carrier reflects as 1 on the sun: w_sun = 2 rad/s at t = 1 s
+  const held = await run([
+    C('K', 'constant', {y: 'u'}, {value: '2'}), C('T', 'shaft_torque', {p: 'a', u: 'u'}), C('G0', 'mech_ground', {p: 'r'}),
+    C('G', 'gearbox', {p: 'a', n: 'b', q: 'r'}, {angle: 'planetary', rho: '3'}), C('J', 'inertia', {p: 'b'}, {J: '16'}),
+    C('S', 'speed_meter', {p: 'a', w: 'w'}), C('P', 'probe', {u: 'w'}, {name: 'w'}),
+  ]);
+  near(last(held, 'w'), 2, 'sun speed');
+  // differential (rho = 1) with an inertia on each of the three shafts: the constraint holds and the torques follow 1 : -2 : 1
+  const free = await run([
+    C('K', 'constant', {y: 'u'}, {value: '2'}), C('T', 'shaft_torque', {p: 'b', u: 'u'}),
+    C('G', 'gearbox', {p: 'a', n: 'b', q: 'c'}, {angle: 'planetary', rho: '1'}),
+    C('J1', 'inertia', {p: 'a'}, {J: '1'}), C('J2', 'inertia', {p: 'b'}, {J: '1'}), C('J3', 'inertia', {p: 'c'}, {J: '1'}),
+    ...['a', 'b', 'c'].flatMap((n) => [C(`S${n}`, 'speed_meter', {p: n, w: `w${n}`}), C(`P${n}`, 'probe', {u: `w${n}`}, {name: `w${n}`})]),
+  ]);
+  near(last(free, 'wa') + last(free, 'wc'), 2 * last(free, 'wb'), 'constraint');
+  near(last(free, 'wa'), last(free, 'wc'), 'equal side speeds');
+  near(last(free, 'wb'), 2 / 3, 'carrier speed at 1 s: all three equal, alpha = 2/3');
+});
+
+test('three-shaft splitter: both outputs geared to the input', async () => {
+  // w_n = w_p / 2, w_q = w_p / 4; J reflected = 4/4 + 16/16 = 2, T = 2: w_p = 1 rad/s at t = 1 s
+  const res = await run([
+    C('K', 'constant', {y: 'u'}, {value: '2'}), C('T', 'shaft_torque', {p: 'a', u: 'u'}),
+    C('G', 'gearbox', {p: 'a', n: 'b', q: 'c'}, {angle: 'split', ratio: '2', ratio2: '4'}),
+    C('J2', 'inertia', {p: 'b'}, {J: '4'}), C('J3', 'inertia', {p: 'c'}, {J: '16'}),
+    ...['a', 'b', 'c'].flatMap((n) => [C(`S${n}`, 'speed_meter', {p: n, w: `w${n}`}), C(`P${n}`, 'probe', {u: `w${n}`}, {name: `w${n}`})]),
+  ]);
+  near(last(res, 'wa'), 1, 'input'); near(last(res, 'wb'), 0.5, 'first output'); near(last(res, 'wc'), 0.25, 'second output');
+});
