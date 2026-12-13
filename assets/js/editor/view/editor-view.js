@@ -12,7 +12,7 @@ import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFo
 import {simplifyPath, locateOnPath, hopPathData} from '../wire-geometry.js?v=1.1.183';
 import {keyToAction, NUDGE} from './keymap.js?v=1.1.183';
 import {buildContextMenu, menuNavigate, placeMenu} from './context-menu-model.js?v=1.1.183';
-import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked} from './wire-route.js?v=1.1.183';
+import {routeOrthogonal, orthogonalizeTrace, orthogonalizeTraceWithLeads, pathBlocked, detourPath} from './wire-route.js?v=1.1.183';
 import {createInspector} from './inspector.js?v=1.1.183';
 import {artworkHandles, resizeArtworkParams} from './artwork-resize.js?v=1.1.183';
 import {snapAnnotationAngle} from '../../annotations/geometry.js?v=1.1.183';
@@ -322,6 +322,13 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     return rects;
   }
   const dirOf = (a, b) => (a.y === b.y ? 'h' : 'v');
+  /** A wire dragged over a component body goes around it and returns to its route (called when the drag ends). */
+  function detourWire(wireId) {
+    const w = scene.wires.find((x) => x.id === wireId);
+    if (!w) return;
+    const pts = detourPath(w.points, modelComponents.map(({bbox}) => obstacle(bbox)), {grid});
+    if (pts) attempt(() => stack.setWireVertices(wireId, pts.slice(1, -1)));
+  }
   // Every symbol already has a minimum-length pin stub, so wires are free to leave and enter a pin in any direction (no lead-axis constraint).
   const portDir = () => null;
   function routePath(w, end) {
@@ -1341,7 +1348,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         else if (g.collapseTo && !e.shiftKey) setSelectionKeys([g.collapseTo]);
         break;
       case 'wireedit': case 'junction':
-        if (g.started) { if (g.type === 'wireedit') attempt(() => stack.joinFreeEnds([g.wireId])); stack.breakCoalescing(); say(t('status.moved')); }
+        if (g.started) { if (g.type === 'wireedit') { attempt(() => stack.joinFreeEnds([g.wireId])); detourWire(g.wireId); } stack.breakCoalescing(); say(t('status.moved')); }
         break;
       case 'marquee': {
         if (g.started) {

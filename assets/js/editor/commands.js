@@ -722,6 +722,15 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         return {state: withWire(s, {...w, vertices: mapVerts(r.pts)}), result: r.index, key: r.index >= 0 ? `wireseg:${wireId}:${r.index}` : null};
       });
     },
+    /** setWireVertices(wireId, vertices) -> true. Replaces the interior vertices of a wire (integer points); the ends stay attached. */
+    setWireVertices(wireId, vertices) {
+      return run('desviar fio', (s) => {
+        const w = findWire(s, wireId);
+        if (!Array.isArray(vertices)) fail('invalid-vertices', 'vertices deve ser uma lista.', {wireId});
+        const vs = vertices.map((v) => ({x: intOr(v?.x, 'x'), y: intOr(v?.y, 'y')}));
+        return {state: withWire(s, {...w, vertices: vs}), result: true};
+      });
+    },
     /** moveWireVertex(wireId, vertexIndex, dx, dy) -> new vertex index (or -1 if it merged). Interior vertices only. */
     moveWireVertex(wireId, vertexIndex, dx, dy) {
       return run('mover vértice', (s) => {
