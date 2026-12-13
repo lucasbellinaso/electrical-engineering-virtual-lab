@@ -559,7 +559,7 @@ nó `a`, saindo por `b`): `E`: linha extra `v_a − v_b − g (v_cp − v_cn) = 
 topologia. Elemento de rede: `{kind:'E'|'G', a, b, cp, cn, gain}`, `{kind:'F'|'H', a, b, ctrl:<id de um V>, gain}`. Limitação: o controle de `F`/`H` deve
 ser um ramo `V` (ou `ammeter`); laços de fontes controladas sem resistência/dinâmica fornecem rede singular (`FASTSIM_SINGULAR`).
 
-**Elementos não lineares (tabelas PWL; `nl_resistor`, `diode_curve`, `sat_inductor`, `nl_capacitor`).** Elementos de rede `NR`, `NL`, `NC` com tabela de pontos
+**Elementos não lineares (tabelas PWL; `nl_resistor`, `diode_curve`, `sat_inductor`, `nl_capacitor`).** No editor são o **nível do modelo** de R, D, L e C (não têm item próprio na paleta; a lista "Nível do modelo" do inspetor converte o tipo e mantém as ligações). Elementos de rede `NR`, `NL`, `NC` com tabela de pontos
 `(x_j, y_j)`, `x` estritamente crescente, `j = 0..N-1`; o segmento `k` (`x_k ≤ x ≤ x_{k+1}`) tem inclinação `s_k = (y_{k+1} − y_k)/(x_{k+1} − x_k)` e
 deslocamento `c_k = y_k − s_k x_k`; os segmentos extremos se estendem linearmente ao infinito.
 - **`NR`** (`i = f(v)`, `i` de `a` para `b`): no segmento `k` é um Norton, `i = G_k v + I_k` com `G_k = s_k`, `I_k = c_k` (condutância na MNA, fonte de corrente na

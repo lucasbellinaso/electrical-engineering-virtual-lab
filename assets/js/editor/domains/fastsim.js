@@ -97,6 +97,13 @@ def('label', {prefix: 'NL', cat: 'routing', W: 70, H: 20, ports: [port('any', 'p
 const PORT_ALIASES = {port_e: {type: 'port', params: {portKind: 'e'}}, port_m: {type: 'port', params: {portKind: 'm'}}, port_th: {type: 'port', params: {portKind: 'th'}}, port_in: {type: 'port', params: {portKind: 'in'}}, port_out: {type: 'port', params: {portKind: 'out'}}};
 const LABEL_ALIASES = {net_label: {type: 'label'}, netlabel: {type: 'label'}, th_label: {type: 'label'}, goto: {type: 'label', portMap: {u: 'p'}}, from: {type: 'label', portMap: {y: 'p'}}};
 // ---- electrical ----
+// Model levels of R, L, C and D (the inspector's "model level" list): the nonlinear element is a level of the linear one, so choosing converts the type and keeps
+// the wires. `set` = parameters written with the level (the diode's ideal and basic levels are one type).
+const level = (id, type, set) => ({id, type, labelKey: 'opt.level.' + id, ...(set ? {set} : {})});
+const NL_RESISTOR_LEVELS = [level('linear', 'resistor'), level('nonlinear', 'nl_resistor')];
+const SAT_INDUCTOR_LEVELS = [level('linear', 'inductor'), level('saturable', 'sat_inductor')];
+const NL_CAPACITOR_LEVELS = [level('linear', 'capacitor'), level('nonlinear', 'nl_capacitor')];
+const DIODE_CURVE_LEVELS = [level('ideal', 'diode', {level: 'ideal'}), level('basic', 'diode', {level: 'basic'}), level('curve', 'diode_curve')];
 def('ground', {prefix: 'GND', cat: 'electrical', W: 40, H: 30, ports: [port('e', 'p', 20, 0)]});
 // Same symbol styles as the EEVL Spice R, L, C (icons chosen in the inspector); the drawing is in fastsim-view.js.
 const RLC_STYLES = {resistor: ['zigzag', 'rectangle'], capacitor: ['parallel-plates', 'polarized', 'series-rc'], inductor: ['air-core', 'iron-core', 'series-rl']};
@@ -107,9 +114,9 @@ const DIODE_PARAMS = ['Vf', 'rf', 'Err', 'Vf_2', 'rf_2', 'Err_2', 'bRr', 'kVf'];
 const withDiodeOnly = (params) => Object.fromEntries(Object.entries(params).map(([k, spec]) => [k, DIODE_PARAMS.includes(k) ? {...spec, when: {...spec.when, symbolStyle: ['with-diode']}} : spec]));
 const DIODE_STYLES = ['standard-diode', 'schottky', 'zener', 'tvs'];
 const rlcStyle = (type) => ({symbolStyle: {type: 'enum', options: RLC_STYLES[type], default: RLC_STYLES[type][0], since: true}});
-def('resistor', {prefix: 'R', cat: 'electrical', ports: E2(), params: {R: num('1', 'Ω'), ...rlcStyle('resistor')}, val: ['R', 'Ω']});
-def('inductor', {prefix: 'L', cat: 'electrical', ports: E2(), params: {L: num('1e-3', 'H'), i0: num('0', 'A'), rser: num('0', 'Ω'), rpar: num('0', 'Ω'), ...rlcStyle('inductor')}, val: ['L', 'H']});
-def('capacitor', {prefix: 'C', cat: 'electrical', ports: E2(), params: {C: num('1e-6', 'F'), v0: num('0', 'V'), rser: num('0', 'Ω'), ...rlcStyle('capacitor')}, val: ['C', 'F']});
+def('resistor', {prefix: 'R', levels: NL_RESISTOR_LEVELS, cat: 'electrical', ports: E2(), params: {R: num('1', 'Ω'), ...rlcStyle('resistor')}, val: ['R', 'Ω']});
+def('inductor', {prefix: 'L', levels: SAT_INDUCTOR_LEVELS, cat: 'electrical', ports: E2(), params: {L: num('1e-3', 'H'), i0: num('0', 'A'), rser: num('0', 'Ω'), rpar: num('0', 'Ω'), ...rlcStyle('inductor')}, val: ['L', 'H']});
+def('capacitor', {prefix: 'C', levels: NL_CAPACITOR_LEVELS, cat: 'electrical', ports: E2(), params: {C: num('1e-6', 'F'), v0: num('0', 'V'), rser: num('0', 'Ω'), ...rlcStyle('capacitor')}, val: ['C', 'F']});
 // ---- controlled sources: the shared drawing of EEVL Spice and Fast Sim (editor/controlled-source-symbols.js). `pin`: the control is the signal on the
 // pin `u` (top); `name`: no pin, the signal is written inside (`signal`: the name of a signal of the diagram: a named meter or a net label, which
 // model.js toNetlist connects to `u`). The engine always sees the canonical `vcontrolled` / `icontrolled` with `u`; style and signal are presentation.
@@ -135,11 +142,11 @@ for (const [type, prefix, unit] of [['vcontrolled', 'VC', 'V/V'], ['icontrolled'
 }
 // ---- nonlinear elements by piecewise-linear table (FAST-SIM.md section 8): `mode` = table | fn (sampled function of scripts.functions) | simple ----
 const MODE = (options, d) => ({type: 'enum', options, default: d});
-def('nl_resistor', {prefix: 'RN', cat: 'nonlinear', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-1 0 1]', 'V'), i: num('[-1 0 2]', 'A'), fn: txt('iv'), range: txt('[-1 1]'), n: intTxt('32', 1, 100000), gmin: num('0', 'S')}, val: ['mode', '']});
-def('diode_curve', {prefix: 'DN', cat: 'nonlinear', ports: E2('a', 'k'), params: {Is: num('1e-12', 'A'), n: txt('1'), Vt: num('25.85e-3', 'V'), range: txt('[-1 0.9]'), segments: intTxt('64', 1, 100000), gmin: num('1e-12', 'S')}, val: ['Is', 'A']});
-def('sat_inductor', {prefix: 'LS', cat: 'nonlinear', ports: E2(), params: {mode: MODE(['simple', 'table', 'fn'], 'simple'), Lunsat: num('10e-3', 'H'), Lsat: num('1e-3', 'H'), Isat: num('5', 'A'),
+def('nl_resistor', {prefix: 'R', levels: NL_RESISTOR_LEVELS, cat: 'variant', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-1 0 1]', 'V'), i: num('[-1 0 2]', 'A'), fn: txt('iv'), range: txt('[-1 1]'), n: intTxt('32', 1, 100000), gmin: num('0', 'S')}, val: ['mode', '']});
+def('diode_curve', {prefix: 'D', levels: DIODE_CURVE_LEVELS, cat: 'variant', ports: E2('a', 'k'), params: {Is: num('1e-12', 'A'), n: txt('1'), Vt: num('25.85e-3', 'V'), range: txt('[-1 0.9]'), segments: intTxt('64', 1, 100000), gmin: num('1e-12', 'S')}, val: ['Is', 'A']});
+def('sat_inductor', {prefix: 'L', levels: SAT_INDUCTOR_LEVELS, cat: 'variant', ports: E2(), params: {mode: MODE(['simple', 'table', 'fn'], 'simple'), Lunsat: num('10e-3', 'H'), Lsat: num('1e-3', 'H'), Isat: num('5', 'A'),
   i: num('[-10 -5 5 10]', 'A'), lambda: num('[-0.055 -0.05 0.05 0.055]', 'Wb'), fn: txt('lambda_i'), range: txt('[-10 10]'), n: intTxt('32', 1, 100000), i0: num('0', 'A'), rpar: num('0', 'Ω')}, val: ['Lunsat', 'H']});
-def('nl_capacitor', {prefix: 'CN', cat: 'nonlinear', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-10 -5 5 10]', 'V'), q: num('[-7.5e-6 -5e-6 5e-6 7.5e-6]', 'C'), fn: txt('q_v'), range: txt('[-10 10]'), n: intTxt('32', 1, 100000), v0: num('0', 'V'), rser: num('0', 'Ω')}, val: ['mode', '']});
+def('nl_capacitor', {prefix: 'C', levels: NL_CAPACITOR_LEVELS, cat: 'variant', ports: E2(), params: {mode: MODE(['table', 'fn'], 'table'), v: num('[-10 -5 5 10]', 'V'), q: num('[-7.5e-6 -5e-6 5e-6 7.5e-6]', 'C'), fn: txt('q_v'), range: txt('[-10 10]'), n: intTxt('32', 1, 100000), v0: num('0', 'V'), rser: num('0', 'Ω')}, val: ['mode', '']});
 // ---- voltmeter: the shared meter of EEVL Spice and Fast Sim (editor/meter-symbols.js). Fast Sim keeps its signal pin id `v` (the shared `out`): a real
 // SIGNAL (in EEVL Spice the output is a voltage node). The circle has it when `output` is on (default off); the amplifier always has it; `name` / `signs`
 // have no pin: the meter publishes its reading under `name`, and every net label with that name receives it (a remote connection, model.js
@@ -240,7 +247,7 @@ def('vsine3', {prefix: 'VT', cat: 'legacy', W: 60, H: 60, ports: [port('e', 'a',
 // Switch: one control input only (a signal). `pin` (default): the signal enters the pin g on top; `name`: no pin, the signal is written beside the
 // drawing (as the controlled sources: a named meter or net label, which model.js connects to g). Same Ron / Roff as before. tdOn / tdOff: turn-on / turn-off
 // delay of the command (default 0 s = none).
-def('switch', {prefix: 'SW', cat: 'power', W: 60, H: 40,
+def('switch', {prefix: 'SW', cat: 'electrical', W: 60, H: 40,
   layout: (p0) => ({W: 60, H: 40, ports: controlledStyle(p0) === 'name' ? E2() : [...E2(), port('in', 'g', 30, 0)]}),
   ports: [...E2(), port('in', 'g', 30, 0)],
   params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), tdOn: {...num('0', 's'), since: true}, tdOff: {...num('0', 's'), since: true}, symbolStyle: {type: 'enum', options: CONTROLLED_STYLES, default: CONTROLLED_STYLES[0], since: true},
@@ -253,7 +260,7 @@ const levelParam = () => ({type: 'enum', options: LEVELS, default: 'basic', sinc
 const atBasic = (params) => Object.fromEntries(Object.entries(params).map(([k, spec]) => [k, {...spec, when: {...spec.when, level: ['basic']}}]));
 // Op-amp (levels 1 and 2 only; no saturation at the rails): out = Aol (+ − −). Level 1 = ideal (Aol 1e6, no pole, no output resistance); level 2 = basic
 // (Aol, a single pole at GBW / Aol and Rout). Pins: + (p), − (n), o (output, referred to ground).
-def('opamp', {prefix: 'OA', cat: 'power', W: 60, H: 40, ports: [port('e', 'p', 0, 10), port('e', 'n', 0, 30), port('e', 'o', 60, 20)],
+def('opamp', {prefix: 'OA', cat: 'electrical', W: 60, H: 40, ports: [port('e', 'p', 0, 10), port('e', 'n', 0, 30), port('e', 'o', 60, 20)],
   params: {level: {type: 'enum', options: LEVELS, default: 'ideal', since: true},
     ...atBasic({gain: num('1e5', 'V/V'), gbw: num('1e6', 'Hz'), rout: num('50', 'Ω')})}});
 /** Temperature feedback (docs/FAST-SIM.md section 8): all optional, 0 = no dependence; `since`: files saved before take the default. */
@@ -279,7 +286,7 @@ const ONLY_THERMAL = {thermal: ['pin', 'label']};
 // Diode: its own thermal connection (default `none`: no pin, no losses, as before). With `pin` / `label` the junction heats with the conduction (Vf·i + Ron·i²)
 // and the reverse-recovery energy Err; the values at two temperatures work as in the transistors (docs/FAST-SIM.md section 8).
 const diodeThermalLayout = (p0) => ({W: 60, H: 40, ports: p0?.thermal === 'pin' ? [...E2('a', 'k'), port('th', 'j', 30, 40)] : E2('a', 'k')});
-def('diode', {prefix: 'D', cat: 'power', W: 60, H: 40, layout: diodeThermalLayout, ports: E2('a', 'k'),
+def('diode', {prefix: 'D', levels: DIODE_CURVE_LEVELS, cat: 'electrical', W: 60, H: 40, layout: diodeThermalLayout, ports: E2('a', 'k'),
   params: {level: levelParam(), thermal: {type: 'enum', options: THERMAL, default: 'none', since: true}, thermalNet: {type: 'string', default: '', since: true, when: {thermal: ['label']}},
     ...atBasic({Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.7', 'V'),
       Err: {...num('1e-4', 'J'), since: true, when: ONLY_THERMAL}, Vref: {...num('400', 'V'), since: true, when: ONLY_THERMAL}, Iref: {...num('20', 'A'), since: true, when: ONLY_THERMAL},
@@ -287,19 +294,19 @@ def('diode', {prefix: 'D', cat: 'power', W: 60, H: 40, layout: diodeThermalLayou
     ...atTwoTemperatures([['Vf', '0.6', 'V'], ['Ron', '15e-3', 'Ω'], ['Err', '1.5e-4', 'J']], ['bRr']),
     // Same symbol styles as the EEVL Spice diode (icons in the inspector); only the drawing changes, never the model. The Spice 'automatic' style (zener when BV > 0) has no meaning here.
     symbolStyle: {type: 'enum', options: DIODE_STYLES, default: DIODE_STYLES[0], since: true}}});
-def('igbt', {prefix: 'Q', cat: 'power', W: 60, H: 60, layout: thermalLayout([port('e', 'c', 30, 0), port('e', 'e', 30, 60), port('in', 'g', 0, 30)]),
+def('igbt', {prefix: 'Q', cat: 'electrical', W: 60, H: 60, layout: thermalLayout([port('e', 'c', 30, 0), port('e', 'e', 30, 60), port('in', 'g', 0, 30)]),
   ports: [port('e', 'c', 30, 0), port('e', 'e', 30, 60), port('in', 'g', 0, 30), port('th', 'j', 60, 30)],
   params: withDiodeOnly({level: levelParam(), ...thermalParams(), ...atBasic({Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vce0: num('1', 'V'), rce: num('8e-3', 'Ω'), Vf: num('1', 'V'), rf: num('5e-3', 'Ω'),
     Eon: num('2.5e-3', 'J'), Eoff: num('1.5e-3', 'J'), Err: num('1e-3', 'J'), Vref: num('600', 'V'), Iref: num('50', 'A'), Rth_jc: {...num('0.3', 'K/W'), when: ONLY_THERMAL},
     Cth_j: {...num('0', 'J/K'), when: ONLY_THERMAL}, Tj0: {...num('25', '°C'), when: ONLY_THERMAL}}),
     ...atTwoTemperatures([['Vce0', '0.9', 'V'], ['rce', '12e-3', 'Ω'], ['Vf', '0.9', 'V'], ['rf', '8e-3', 'Ω'], ['Eon', '3.5e-3', 'J'], ['Eoff', '2.2e-3', 'J'], ['Err', '1.6e-3', 'J']]), ...THERMAL_FB, symbolStyle: {type: 'enum', options: TRANSISTOR_STYLES, default: TRANSISTOR_STYLES[0], since: true}})});
-def('mosfet', {prefix: 'MQ', cat: 'power', W: 60, H: 60, layout: thermalLayout([port('e', 'd', 30, 0), port('e', 's', 30, 60), port('in', 'g', 0, 30)]),
+def('mosfet', {prefix: 'MQ', cat: 'electrical', W: 60, H: 60, layout: thermalLayout([port('e', 'd', 30, 0), port('e', 's', 30, 60), port('in', 'g', 0, 30)]),
   ports: [port('e', 'd', 30, 0), port('e', 's', 30, 60), port('in', 'g', 0, 30), port('th', 'j', 60, 30)],
   params: {level: levelParam(), ...thermalParams(), ...atBasic({Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.8', 'V'), rf: num('5e-3', 'Ω'),
     Eon: num('100e-6', 'J'), Eoff: num('60e-6', 'J'), Err: num('20e-6', 'J'), Vref: num('400', 'V'), Iref: num('20', 'A'), Rth_jc: {...num('0.5', 'K/W'), when: ONLY_THERMAL},
     Cth_j: {...num('0', 'J/K'), when: ONLY_THERMAL}, Tj0: {...num('25', '°C'), when: ONLY_THERMAL}}),
     ...atTwoTemperatures([['Ron', '18e-3', 'Ω'], ['Vf', '0.7', 'V'], ['rf', '8e-3', 'Ω'], ['Eon', '150e-6', 'J'], ['Eoff', '90e-6', 'J'], ['Err', '30e-6', 'J']]), ...THERMAL_FB}});
-def('thyristor', {prefix: 'TH', cat: 'power', ports: [...E2('a', 'k'), port('in', 'g', 50, 40)], params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('1', 'V'), Ih: num('0.01', 'A')}});
+def('thyristor', {prefix: 'TH', cat: 'electrical', ports: [...E2('a', 'k'), port('in', 'g', 50, 40)], params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('1', 'V'), Ih: num('0.01', 'A')}});
 // ---- machines ----
 def('induction_motor', {prefix: 'M', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('m', 'shaft', 60, 30)],
   params: {Rs: num('0.5', 'Ω'), Rr: num('0.4', 'Ω'), Ls: num('2e-3', 'H'), Lr: num('2e-3', 'H'), Lm: num('60e-3', 'H'), p: intTxt('2', 1), J: num('0.05', 'kg·m²'), B: num('0.005', 'N·m·s/rad'), Rc: {...num('0', 'Ω'), since: true}}});   // Rc = 0: no iron loss
@@ -636,7 +643,7 @@ export function normalizeDiagram(diagram) {
 }
 
 export const FASTSIM_CATEGORIES = Object.freeze([
-  'electrical', 'nonlinear', 'power', 'machines', 'mechanical', 'thermal', 'io', 'math', 'linear', 'discrete', 'logic', 'routing', 'scripts',
+  'electrical', 'machines', 'mechanical', 'thermal', 'io', 'math', 'linear', 'discrete', 'logic', 'routing', 'scripts',
 ].map((id) => Object.freeze({id, types: Object.freeze(Object.entries(SPECS).filter(([, s]) => s.cat === id).map(([t]) => t))})));
 
 /**
@@ -713,7 +720,7 @@ const periodHint = (name, raw, params) => {
 
 function descriptor(type, s) {
   return {prefix: s.prefix, label: type, ...(PERIOD_TYPES.has(type) ? {fieldHint: periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
-    ...(s.check ? {check: s.check} : {}), ...(s.variants ? {variants: s.variants} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
+    ...(s.check ? {check: s.check} : {}), ...(s.variants ? {variants: s.variants} : {}), ...(s.levels ? {levels: s.levels} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
 }
 /**
  * Join/split (mux/demux) detect their lines from the wiring, line by line. A member pin without a wire takes the kind of the port it is connected to (physical port -> that line

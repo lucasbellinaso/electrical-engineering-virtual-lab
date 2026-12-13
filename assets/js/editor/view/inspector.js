@@ -150,11 +150,12 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     const exprCfg = numbers?.expressions, savedExprs = exprCfg ? exprCfg.read(comp.params[exprCfg.param]) : {};   // fields that hold an expression show its text
     const menu = buildMenu(comp, d, grp);
     if (menu) form.append(menu);
+    if (d.levels) form.append(buildLevels(comp, d));
     // Every field is built; visibility follows the CURRENT (unapplied) selector values, so
     // switching e.g. a source mode immediately shows that mode's fields.
     const GROUP_HIDE = new Set(['invert', 'core', 'showDots']), OWN_HIDE = new Set(['value', 'partner', 'k', 'form']);   // a group of coupled inductors edits the fields of the equivalent transformer
     const groupNames = grp ? Object.keys(grp.vd.params).filter((n) => !GROUP_HIDE.has(n) && !/^r\d+$/.test(n)) : [];
-    const ownNames = inspectorParamOrder(comp.type, Object.keys(d.params).filter((n) => !d.params[n].hidden && !(comp.type === 'diode' && ['libraryFile', 'libraryModel'].includes(n)) && !(d.drawing && comp.params.kind !== 'arrow' && ['arrowStart','arrowEnd'].includes(n)) && !(d.drawing && comp.params.kind !== 'box' && n === 'cornerRadius') && (!grp || !OWN_HIDE.has(n))));
+    const ownNames = inspectorParamOrder(comp.type, Object.keys(d.params).filter((n) => !d.params[n].hidden && !(d.levels && n === 'level') && !(comp.type === 'diode' && ['libraryFile', 'libraryModel'].includes(n)) && !(d.drawing && comp.params.kind !== 'arrow' && ['arrowStart','arrowEnd'].includes(n)) && !(d.drawing && comp.params.kind !== 'box' && n === 'cornerRadius') && (!grp || !OWN_HIDE.has(n))));
     // the checkbox that shows the value sits beside the main parameter (the value of R/C/L, the DC level of a source, gm, gain...)
     const primary = d.netLabel || d.annotation || d.fixedLabel ? null : grp ? 'l1' : ['value', 'dc', 'gm', 'gain', 'r', 'l1', 'vt', 'w', 'is', 'bv'].find((n) => n in d.params && !['enum', 'boolean'].includes(d.params[n].type)) ?? ownNames.find((n) => !['enum', 'boolean'].includes(d.params[n].type));
     if (!groupNames.length && !ownNames.length) form.append(h('p', {class: 'eev-inspector-empty', text: t('inspector.noParams')}));
@@ -594,6 +595,26 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     applying = false;
     onMessage(key === 'choke' ? t('inspector.chokeDone') : key.startsWith('s:') ? t('inspector.splitDone', {n: key.slice(2)}) : t('inspector.menu.done'));
     if (onSelect) onSelect(ids); else { current = ids[0]; render(); }
+  }
+  /** Model level (descriptor.levels) as a list with explicit names: choosing converts the type and / or writes its parameters, in ONE undoable step. */
+  function buildLevels(comp, d) {
+    const id = `eev-level-${comp.id}`, match = (o) => o.type === comp.type && Object.entries(o.set ?? {}).every(([k, v]) => comp.params[k] === v);
+    const sel = h('select', {id});
+    for (const o of d.levels) sel.append(h('option', {value: o.id, text: t(o.labelKey), selected: match(o)}));
+    sel.dataset.field = 'model-level';
+    sel.addEventListener('change', () => {
+      const o = d.levels.find((x) => x.id === sel.value);
+      applying = true;
+      try {
+        stack.transaction(t('inspector.menu.undo'), (s) => {
+          if (o.type !== comp.type) s.convertComponentType(comp.id, o.type);
+          for (const [k, v] of Object.entries(o.set ?? {})) s.setParam(comp.id, k, v);
+        });
+      } catch (e) { applying = false; onMessage(e.message, 'error'); render(); return; }
+      applying = false;
+      if (onSelect) onSelect([comp.id]); else { current = comp.id; render(); }
+    });
+    return h('div', {class: 'eev-field'}, h('label', {for: id, text: t('param.level')}), sel);
   }
   /** Rotation and mirroring of each inductor of a coupled group: each one is placed on its own. */
   function buildPlacement(comp, grp) {
