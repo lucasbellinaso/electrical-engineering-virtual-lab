@@ -58,7 +58,10 @@ dispositivos; aqui os modelos são simplificados para velocidade, conforme o ite
 bateria), tensão CA (`vsine`, ou `vsine3p`: três fontes independentes, com pinos `a an b bn c cn`), corrente CC (`idc`) e corrente CA
 (`isine`, `Ipk`, ou `isine3p`). O transformador de 2 a 6 enrolamentos e os indutores acoplados são um item só; a fonte de sinal
 (constante, degrau, seno, rampa, portadora) também, na categoria "Entradas e saídas de sinais", junto do scope (`probe`). O tipo se
-escolhe nas propriedades. `vgnd` e `vsine3` saíram da paleta e continuam abrindo e simulando em arquivos salvos.
+escolhe nas propriedades. As fontes CA têm ainda a variante de controle externo (`vsinec`,
+`isinec`, `vsine3pc`, `isine3pc`): entradas de sinal para amplitude, frequência (Hz) e fase (graus; comum às três fases). O ângulo
+integra a frequência, então a onda fica contínua quando ela muda; pino solto usa o valor da propriedade. Como toda fonte
+controlada por sinal, a saída responde um passo depois. `vgnd` e `vsine3` saíram da paleta e continuam abrindo e simulando em arquivos salvos.
 
 ## 2. Unidades e analogias
 

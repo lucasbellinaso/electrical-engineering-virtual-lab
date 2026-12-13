@@ -949,6 +949,25 @@ BLOCKS.circbuf = {
 };
 
 /**
+ * acgen: internal block of the AC sources with external control. Inputs: amplitude, frequency (Hz), phase (degrees); outputs: one (single phase) or
+ * three signals 120 degrees apart. The angle integrates the frequency, so a change of frequency keeps the wave continuous.
+ */
+BLOCKS.acgen = {
+  feedthrough: () => true, feedIns: () => [0, 2], sampleTime: () => 0,
+  widths: (p, inW) => {
+    if (inW.some((w) => w > 1)) throw new Error('fastsim: a fonte CA controlada aceita somente sinais escalares');
+    return Array(p.n).fill(1);
+  },
+  defaultWidth: 1,
+  init: (p) => ({ th: 0, off: Number(p.offset) || 0 }),
+  output: (s, ins, outs) => {
+    const a = ins[0][0], ph = ins[2][0] * Math.PI / 180;
+    for (let k = 0; k < outs.length; k++) outs[k][0] = s.off + a * Math.sin(s.th + ph - k * 2 * Math.PI / 3);
+  },
+  update: (s, ins, c) => { s.th = (s.th + 2 * Math.PI * ins[1][0] * c.dt) % (2 * Math.PI); },
+};
+
+/**
  * gatedelay: turn-on / turn-off delay of a switch command (internal block of the `switch` with tdOn / tdOff > 0; docs/FAST-SIM.md). The command is
  * `u >= 0.5`; a change of it reaches the output after tdOn (0 -> 1) or tdOff (1 -> 0) seconds, counted in steps; a change that is withdrawn before the
  * delay ends is ignored. With both delays 0 it is a plain threshold. The first step has no delay.

@@ -166,6 +166,8 @@ export function toNetlist(model, lib) {
 }
 
 /** Sources of a control signal that can have it written inside (`name` style, no pin) -> their control pin: the controlled sources (`u`) and the switch (`g`). */
+/** Phases of the AC sources with external control (block `acgen`). */
+const CONTROLLED_AC = { vsinec: 1, isinec: 1, vsine3pc: 3, isine3pc: 3 };
 const CONTROL_PIN = { vcontrolled: 'u', icontrolled: 'u', switch: 'g' };
 /**
  * Model level of the diode, IGBT and MOSFET (`level`: `basic` = the written parameters, `ideal` = level 1): no voltage, no conduction resistance and
@@ -390,7 +392,7 @@ export function validateFlat(flat) {
     ids.add(c.id);
     let specs;
     try { specs = portSpecs(c.type, { ...defaultParams(c.type), ...c.params }); } catch (e) { errors.push(`${c.id}: ${e.message}`); continue; }
-    const optional = c.type === 'igbt' || c.type === 'mosfet' || c.type === 'diode' ? new Set(['j']) : new Set();
+    const optional = c.type === 'igbt' || c.type === 'mosfet' || c.type === 'diode' ? new Set(['j']) : CONTROLLED_AC[c.type] ? new Set(['amp', 'f', 'ph']) : new Set();
     for (const p of specs) {
       const net = c.ports[p.id];
       if (net === undefined) {
@@ -661,6 +663,20 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const scalarSigs = [];
   const sensorSig = new Map();
   for (const c of comps.values()) {
+    if (CONTROLLED_AC[c.type]) {   // AC source with external amplitude / frequency / phase: an `acgen` block writes the value of each phase
+      const n = CONTROLLED_AC[c.type], amp = c.type.startsWith('v') ? 'Vpk' : 'Ipk';
+      const ports = {};
+      for (const [pin, key] of [['amp', amp], ['f', 'f'], ['ph', 'phase']]) {
+        if (c.ports[pin] !== undefined && sigOfNet.has(c.ports[pin])) { ports[pin] = c.ports[pin]; continue; }
+        const k = { id: `${c.id}_${pin}`, type: 'constant', params: { value: c.params[key] }, ports: { y: `${c.id}.${pin}` }, specs: [{ id: 'y', dir: 'out' }] };   // open pin: the property
+        blocks.push({ id: k.id, type: 'constant', comp: k, outSig: [outSigOf(k, 'y')], inSig: [] });
+        ports[pin] = `${c.id}.${pin}`;
+      }
+      const gen = { id: `${c.id}_gen`, type: 'acgen', params: { n, offset: c.params.offset }, ports, specs: [{ id: 'amp', dir: 'in' }, { id: 'f', dir: 'in' }, { id: 'ph', dir: 'in' }] };
+      for (let i = 0; i < n; i++) gen.ports['y' + i] = `${c.id}.y${i}`;
+      c._acSig = Array.from({ length: n }, (_, i) => outSigOf(gen, 'y' + i));
+      blocks.push({ id: gen.id, type: 'acgen', comp: gen, outSig: c._acSig, inSig: [] });
+    }
     if (c.type === 'switch' && (Number(c.params.tdOn) > 0 || Number(c.params.tdOff) > 0) && c.ports.g !== undefined) {   // turn-on / turn-off delay: a gatedelay block between the command and the switch
       const gd = { id: `${c.id}_gd`, type: 'gatedelay', params: { tdOn: c.params.tdOn, tdOff: c.params.tdOff }, ports: { u: c.ports.g, y: `${c.id}.gd` }, specs: [{ id: 'u', dir: 'in' }, { id: 'y', dir: 'out' }] };
       c._gateSig = outSigOf(gd, 'y');
@@ -824,6 +840,11 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       case 'capacitor': E.elements.push({ id, kind: 'C', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'C'), v0: num(c, 'v0'), ...(c.params.rser ? { rser: num(c, 'rser') } : {}) }); break;
       case 'vdc': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'dc', value: num(c, 'V') }) }); break;
       case 'vsine': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'sine', ...sineTiming(c.params, id), amp: num(c, 'Vpk'), w: 2 * Math.PI * num(c, 'f'), ph: num(c, 'phase') * Math.PI / 180, off: num(c, 'offset') }) }); break;
+      case 'vsinec': case 'isinec': case 'vsine3pc': case 'isine3pc': {
+        const volt = c.type.startsWith('v'), phases = c._acSig.length === 3 ? ['a', 'b', 'c'] : null;
+        c._acSig.forEach((sig, k) => E.elements.push({ id: phases ? `${id}_${phases[k]}` : id, kind: volt ? 'V' : 'I', a: node(c, phases ? phases[k] : 'p'), b: node(c, phases ? phases[k] + 'n' : 'n'), gain: 1, input: addIn(E, { kind: 'sig', sig }) }));
+        break;
+      }
       case 'vsine3': {
         const timing = sineTiming(c.params, id), vp = num(c, 'Vll') * Math.sqrt(2 / 3), ph = num(c, 'phase') * Math.PI / 180;
         ['a', 'b', 'c'].forEach((p, k) => E.elements.push({ id: `${id}_${p}`, kind: 'V', a: node(c, p), b: node(c, 'n'), input: addIn(E, { kind: 'sine', ...timing, amp: vp, w: 2 * Math.PI * num(c, 'f'), ph: ph - k * 2 * Math.PI / 3, off: 0 }) }));

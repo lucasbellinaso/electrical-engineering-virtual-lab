@@ -80,8 +80,8 @@ const E2 = (n1 = 'p', n2 = 'n', k = 'e') => [port(k, n1, 0, 20), port(k, n2, 60,
 /** Families: one item in the palette; the other kinds (category `variant`, not listed) are chosen in the properties. Same designator prefix, so the
  *  inspector converts between them keeping the wires (port by index). */
 const family = (param, entries) => ({param, options: entries.map(([value, type, labelKey]) => ({value, type, ...(labelKey ? {labelKey} : {})}))});
-const AC_V = family('phases', [['1', 'vsine', 'variant.ac1'], ['3', 'vsine3p', 'variant.ac3']]);
-const AC_I = family('phases', [['1', 'isine', 'variant.ac1'], ['3', 'isine3p', 'variant.ac3']]);
+const AC_V = family('phases', [['1', 'vsine', 'variant.ac1'], ['3', 'vsine3p', 'variant.ac3'], ['1c', 'vsinec', 'variant.ac1c'], ['3c', 'vsine3pc', 'variant.ac3c']]);
+const AC_I = family('phases', [['1', 'isine', 'variant.ac1'], ['3', 'isine3p', 'variant.ac3'], ['1c', 'isinec', 'variant.ac1c'], ['3c', 'isine3pc', 'variant.ac3c']]);
 const SIGNAL = family('signal', ['constant', 'step', 'sine', 'ramp', 'carrier'].map((t) => [t, t, 'variant.signal.' + t]));
 const WINDINGS = family('windings', [...[2, 3, 4, 5, 6].map((n) => [String(n), n === 2 ? 'transformer' : 'transformer' + n]), ['coupled', 'cinductor', 'variant.coupled']]);
 
@@ -208,6 +208,14 @@ def('isine', {prefix: 'ISA', variants: AC_I, cat: 'electrical', ports: E2(), par
 const THREE = () => ['a', 'b', 'c'].flatMap((p, k) => [port('e', p, 0, 10 + 40 * k), port('e', p + 'n', 60, 10 + 40 * k)]);
 def('vsine3p', {prefix: 'VS', variants: AC_V, cat: 'variant', W: 60, H: 100, ports: THREE(), params: sineParams('Vpk', '311', 'V'), val: ['Vpk', 'V']});
 def('isine3p', {prefix: 'ISA', variants: AC_I, cat: 'variant', W: 60, H: 100, ports: THREE(), params: sineParams('Ipk', '1', 'A'), val: ['Ipk', 'A']});
+/** AC sources with external control: signal inputs for the amplitude, the frequency (Hz) and the phase (degrees; common to the three phases). A pin
+ *  left open takes the value of the property. */
+const control = (y) => [port('in', 'amp', 10, y), port('in', 'f', 30, y), port('in', 'ph', 50, y)];
+const ctrlParams = (amp, value, unit) => ({[amp]: num(value, unit), f: num('60', 'Hz'), phase: num('0', '°'), offset: num('0', unit)});
+def('vsinec', {prefix: 'VS', variants: AC_V, cat: 'variant', W: 60, H: 60, ports: [...E2(), ...control(60)], params: ctrlParams('Vpk', '311', 'V'), val: ['Vpk', 'V']});
+def('isinec', {prefix: 'ISA', variants: AC_I, cat: 'variant', W: 60, H: 60, ports: [...E2(), ...control(60)], params: ctrlParams('Ipk', '1', 'A'), val: ['Ipk', 'A']});
+def('vsine3pc', {prefix: 'VS', variants: AC_V, cat: 'variant', W: 60, H: 130, ports: [...THREE(), ...control(130)], params: ctrlParams('Vpk', '311', 'V'), val: ['Vpk', 'V']});
+def('isine3pc', {prefix: 'ISA', variants: AC_I, cat: 'variant', W: 60, H: 130, ports: [...THREE(), ...control(130)], params: ctrlParams('Ipk', '1', 'A'), val: ['Ipk', 'A']});
 // Former sources, no longer in the palette (category `legacy`): kept so that saved files, netlists and text models still open and run.
 def('vgnd', {prefix: 'VG', cat: 'legacy', W: 40, H: 50, ports: [port('e', 'p', 20, 0)], params: {V: num('12', 'V')}, val: ['V', 'V']});   // source between the pin and ground
 def('vsine3', {prefix: 'VT', cat: 'legacy', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('e', 'n', 60, 30)],

@@ -16,6 +16,9 @@ import {parseComplexVector} from '../../fastsim/tf-layouts.js';
 import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.183';
 import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
 
+/** Control pins of the AC sources (amplitude, frequency, phase) on the bottom edge `y`. */
+const controlPins = ({path, text}, y) => { path(`M10 ${y}v-8M30 ${y}v-8M50 ${y}v-8`); text('A', 10, y - 15, 9); text('f', 30, y - 15, 9); text('φ', 50, y - 15, 9); };
+
 const NS = 'http://www.w3.org/2000/svg';
 const mk = (doc, tag, attrs = {}) => { const n = doc.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
 
@@ -82,6 +85,10 @@ const DRAW = {
   },
   vsine: ({path, add, text}) => { path('M0 20H16M44 20H60M22 20c2-8 6-8 8 0s6 8 8 0'); add('circle', {...dot([30, 20], 14)}); text('+', 9, 12, 9); },
   vsine3p: ({path, add, text}) => { for (const y of [20, 60, 100]) { const c = y - 10; path(`M0 ${c}H16M44 ${c}H60M22 ${c}c2-8 6-8 8 0s6 8 8 0`); add('circle', {...dot([30, c], 14)}); text('+', 9, c - 8, 9); } },
+  vsinec: (g) => { g.path('M0 20H16M44 20H60M22 20c2-8 6-8 8 0s6 8 8 0'); g.add('circle', {...dot([30, 20], 14)}); g.text('+', 9, 12, 9); controlPins(g, 60); },
+  isinec: (g) => { g.path('M0 20H16M44 20H60M22 17c2-7 6-7 8 0s6 7 8 0M23 27H37M33 24L37 27L33 30'); g.add('circle', {...dot([30, 20], 14)}); controlPins(g, 60); },
+  vsine3pc: (g) => { for (const y of [20, 60, 100]) { const c = y - 10; g.path(`M0 ${c}H16M44 ${c}H60M22 ${c}c2-8 6-8 8 0s6 8 8 0`); g.add('circle', {...dot([30, c], 14)}); g.text('+', 9, c - 8, 9); } controlPins(g, 130); },
+  isine3pc: (g) => { for (const c of [10, 50, 90]) { g.path(`M0 ${c}H16M44 ${c}H60M22 ${c-3}c2-7 6-7 8 0s6 7 8 0M23 ${c+7}H37M33 ${c+4}L37 ${c+7}L33 ${c+10}`); g.add('circle', {...dot([30, c], 14)}); } controlPins(g, 130); },
   idc: ({path, add}) => { path('M0 20H16M44 20H60M23 20H37M32 15L37 20L32 25'); add('circle', {...dot([30, 20], 14)}); },
   // AC current source: a sine inside the circle and the reference arrow below it
   isine: ({path, add}) => { path('M0 20H16M44 20H60M22 17c2-7 6-7 8 0s6 7 8 0M23 27H37M33 24L37 27L33 30'); add('circle', {...dot([30, 20], 14)}); },
