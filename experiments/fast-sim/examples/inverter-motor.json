@@ -803,10 +803,10 @@
       },
       {
         "id": "SPS1",
-        "type": "speed_sensor",
+        "type": "speed_meter",
         "domainId": "fastsim",
         "position": {
-          "x": 1490,
+          "x": 1450,
           "y": 580
         },
         "rotation": 0,
@@ -815,16 +815,16 @@
       },
       {
         "id": "TQS1",
-        "type": "torque_source",
+        "type": "shaft_torque",
         "domainId": "fastsim",
         "position": {
-          "x": 1430,
-          "y": 700
+          "x": 1660,
+          "y": 580
         },
-        "rotation": 270,
+        "rotation": 0,
         "mirror": true,
         "params": {
-          "gain": "1"
+          "gain": "-1"
         }
       },
       {
@@ -832,7 +832,7 @@
         "type": "step",
         "domainId": "fastsim",
         "position": {
-          "x": 1310,
+          "x": 1500,
           "y": 720
         },
         "rotation": 0,
@@ -848,26 +848,14 @@
         "type": "probe",
         "domainId": "fastsim",
         "position": {
-          "x": 1310,
-          "y": 800
+          "x": 1620,
+          "y": 720
         },
         "rotation": 0,
         "mirror": false,
         "params": {
           "name": "Tload"
         }
-      },
-      {
-        "id": "MG1",
-        "type": "mech_ground",
-        "domainId": "fastsim",
-        "position": {
-          "x": 1410,
-          "y": 820
-        },
-        "rotation": 0,
-        "mirror": false,
-        "params": {}
       },
       {
         "id": "CAR1",
@@ -1446,8 +1434,8 @@
         "type": "label",
         "domainId": "fastsim",
         "position": {
-          "x": 1570,
-          "y": 590
+          "x": 1510,
+          "y": 540
         },
         "rotation": 0,
         "mirror": false,
@@ -1516,19 +1504,12 @@
       {
         "id": "J7",
         "position": {
-          "x": 1450,
-          "y": 600
-        }
-      },
-      {
-        "id": "J8",
-        "position": {
-          "x": 1410,
+          "x": 1590,
           "y": 740
         }
       },
       {
-        "id": "J9",
+        "id": "J8",
         "position": {
           "x": 260,
           "y": 800
@@ -2599,7 +2580,8 @@
           "portId": "shaft"
         },
         "to": {
-          "junctionId": "J7"
+          "componentId": "SPS1",
+          "portId": "p"
         },
         "vertices": []
       },
@@ -2607,18 +2589,19 @@
         "id": "W70",
         "from": {
           "componentId": "SPS1",
-          "portId": "p"
+          "portId": "p2"
         },
         "to": {
-          "junctionId": "J7"
+          "componentId": "TQS1",
+          "portId": "p"
         },
         "vertices": []
       },
       {
         "id": "W71",
         "from": {
-          "componentId": "TQS1",
-          "portId": "p"
+          "componentId": "ST1",
+          "portId": "y"
         },
         "to": {
           "junctionId": "J7"
@@ -2629,76 +2612,35 @@
         "id": "W72",
         "from": {
           "componentId": "TQS1",
-          "portId": "n"
+          "portId": "u"
         },
         "to": {
-          "componentId": "MG1",
-          "portId": "p"
+          "junctionId": "J7"
         },
         "vertices": [
           {
-            "x": 1450,
-            "y": 780
+            "x": 1630,
+            "y": 570
           },
           {
-            "x": 1430,
-            "y": 780
+            "x": 1590,
+            "y": 570
           }
         ]
       },
       {
         "id": "W73",
         "from": {
-          "componentId": "ST1",
-          "portId": "y"
+          "componentId": "PRB6",
+          "portId": "u"
         },
         "to": {
-          "junctionId": "J8"
+          "junctionId": "J7"
         },
         "vertices": []
       },
       {
         "id": "W74",
-        "from": {
-          "componentId": "TQS1",
-          "portId": "u"
-        },
-        "to": {
-          "junctionId": "J8"
-        },
-        "vertices": [
-          {
-            "x": 1410,
-            "y": 730
-          }
-        ]
-      },
-      {
-        "id": "W75",
-        "from": {
-          "componentId": "PRB6",
-          "portId": "u"
-        },
-        "to": {
-          "junctionId": "J8"
-        },
-        "vertices": [
-          {
-            "x": 1300,
-            "y": 820
-          },
-          {
-            "x": 1300,
-            "y": 780
-          },
-          {
-            "x": 1410,
-            "y": 780
-          }
-        ]
-      },
-      {
-        "id": "W76",
         "from": {
           "componentId": "SPS1",
           "portId": "w"
@@ -2707,10 +2649,15 @@
           "componentId": "NL29",
           "portId": "p"
         },
-        "vertices": []
+        "vertices": [
+          {
+            "x": 1480,
+            "y": 550
+          }
+        ]
       },
       {
-        "id": "W77",
+        "id": "W75",
         "from": {
           "componentId": "SCR1",
           "portId": "u4"
@@ -2731,24 +2678,24 @@
         ]
       },
       {
-        "id": "W78",
+        "id": "W76",
         "from": {
           "componentId": "SAT1",
           "portId": "y"
         },
         "to": {
-          "junctionId": "J9"
+          "junctionId": "J8"
         },
         "vertices": []
       },
       {
-        "id": "W79",
+        "id": "W77",
         "from": {
           "componentId": "SCR1",
           "portId": "u5"
         },
         "to": {
-          "junctionId": "J9"
+          "junctionId": "J8"
         },
         "vertices": [
           {
@@ -2766,13 +2713,13 @@
         ]
       },
       {
-        "id": "W80",
+        "id": "W78",
         "from": {
           "componentId": "PRB1",
           "portId": "u"
         },
         "to": {
-          "junctionId": "J9"
+          "junctionId": "J8"
         },
         "vertices": [
           {
@@ -2782,7 +2729,7 @@
         ]
       },
       {
-        "id": "W81",
+        "id": "W79",
         "from": {
           "componentId": "K1",
           "portId": "y"
@@ -2803,7 +2750,7 @@
         ]
       },
       {
-        "id": "W82",
+        "id": "W80",
         "from": {
           "componentId": "RMP1",
           "portId": "y"
@@ -2830,15 +2777,12 @@
         "HS": 1,
         "TSN": 1,
         "PRB": 6,
-        "SPS": 1,
-        "TQS": 1,
-        "MG": 1,
         "SCR": 1,
         "SAT": 1,
         "NL": 30
       },
-      "wire": 82,
-      "junction": 9
+      "wire": 80,
+      "junction": 8
     }
   }
 }

@@ -321,7 +321,9 @@ def('torque_meter', {prefix: 'TQF', cat: 'mechanical', W: 60, H: 40, ports: [por
   def('gearbox', {prefix: 'GB', cat: 'mechanical', layout: lay, ...lay({angle: '180'}), params: {ratio: num('2', ''), angle: {type: 'enum', options: ['180', '90'], default: '180'}, invert: {type: 'enum', options: ['no', 'yes'], default: 'no'}}, val: ['ratio', ':1']});
 }
 def('torque_source', {prefix: 'TQS', cat: 'legacy', ports: [...E2('p', 'n', 'm'), port('in', 'u', 30, 0)], params: {gain: num('1', 'N·m')}, val: ['gain', '']});
-def('speed_sensor', {prefix: 'SPS', cat: 'mechanical', ports: [port('m', 'p', 0, 20), port('out', 'w', 60, 20)]});
+// Speed meter on the shaft (the far pin `p2` is the same shaft and may be left open), grounded on the other side; signal upwards.
+def('speed_meter', {prefix: 'SPM', cat: 'mechanical', W: 60, H: 40, ports: [port('m', 'p', 0, 20), port('m', 'p2', 60, 20), port('out', 'w', 30, 0)]});
+def('speed_sensor', {prefix: 'SPS', cat: 'legacy', ports: [port('m', 'p', 0, 20), port('out', 'w', 60, 20)]});
 def('torque_sensor', {prefix: 'TQM', cat: 'legacy', ports: [...E2('p', 'n', 'm'), port('out', 'T', 30, 40)]});
 // ---- thermal ----
 def('thermal_ground', {prefix: 'TG', cat: 'thermal', W: 40, H: 30, ports: [port('th', 'p', 20, 0)]});

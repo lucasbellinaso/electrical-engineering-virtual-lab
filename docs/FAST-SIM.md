@@ -918,9 +918,9 @@ representa a resistência série (parâmetro `rser`; o desenho não muda o circu
 
 **Mecânica rotacional.** O fio mecânico é desenhado como um eixo (cinza grosso com alma escura) e não faz curva: a ligação exige pinos alinhados (um eixo
 que entorta ao mover um componente fica vermelho tracejado, sem mudar a simulação); para virar, usa-se o `gearbox`. Componentes: `shaft_torque` (torque
-externo aterrado; `u` positivo acelera o eixo), `inertia` (roda no eixo; `p2` é o outro lado do mesmo eixo e pode ficar solto), `speed_sensor` (no eixo,
-aterrado do outro lado), `torque_meter` (flange no meio do eixo, saída `T` para cima; mesmo sinal do `torque_sensor`), `gearbox` (ideal: ω(p) = N·ω(n),
-T(n) = N·T(p); `angle` 180 ou 90 muda só o desenho; `invert` troca o sentido), `friction` (`n` solto = aterrado). `torque_source` e `torque_sensor` saíram da
+externo aterrado; `u` positivo acelera o eixo), `inertia` (roda no eixo; `p2` é o outro lado do mesmo eixo e pode ficar solto), `speed_meter` (no eixo,
+aterrado do outro lado; `p2` como na inércia; saída `w` para cima), `torque_meter` (flange no meio do eixo, saída `T` para cima; mesmo sinal do `torque_sensor`), `gearbox` (ideal: ω(p) = N·ω(n),
+T(n) = N·T(p); `angle` 180 ou 90 muda só o desenho; `invert` troca o sentido), `friction` (`n` solto = aterrado). `torque_source`, `speed_sensor` e `torque_sensor` saíram da
 paleta e continuam abrindo em modelos salvos.
 
 ## 14. Integração dos blocos `integrator` (ajuste `simulation.integration`)

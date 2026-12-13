@@ -179,6 +179,7 @@ const DRAW = {
   friction: ({path}) => path('M0 20H16M16 10V30M16 10H40M16 30H40M28 14V26M28 20H60'),
   torque_source: ({path, add}) => { path('M0 20H16M44 20H60M30 0V6'); add('circle', {...dot([30, 20], 14)}); path('M23 24A8 8 0 1 1 37 24M37 24L38 18M37 24L32 22'); },
   // meter on the shaft, grounded on the other side
+  speed_meter: (g) => { shaft(g, 'M0 20H18M42 20H60'); g.add('circle', {...dot([30, 20], 12)}); g.text('ω', 30, 20, 13); g.path('M30 0V8M30 32V34M20 34H40M22 34L19 39M29 34L26 39M36 34L33 39'); },
   speed_sensor: (g) => { shaft(g, 'M0 20H18'); g.add('circle', {...dot([30, 20], 12)}); g.text('ω', 30, 20, 13); g.path('M42 20H60M30 32V34M20 34H40M22 34L19 39M29 34L26 39M36 34L33 39'); },
   torque_sensor: ({path, add, text}) => { path('M0 20H15M45 20H60M30 35V40'); add('circle', {...dot([30, 20], 15)}); text('T', 30, 20, 14); },
   temp_sensor: ({path, add, text}) => { path('M0 20H10M50 20H60'); add('rect', {x: 10, y: 6, width: 40, height: 28, rx: BLOCK_RX}); text('T °C', 30, 20, 11); },

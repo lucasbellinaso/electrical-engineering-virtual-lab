@@ -184,7 +184,7 @@ function transformerBank(c) {
   });
 }
 /** Shaft pins that may be left open: the far side of an inertia; the second side of a friction or of an old torque source (then grounded). */
-const OPTIONAL_SHAFT = { inertia: ['p2'], friction: ['n'], torque_source: ['n'] };
+const OPTIONAL_SHAFT = { inertia: ['p2'], speed_meter: ['p2'], friction: ['n'], torque_source: ['n'] };
 /**
  * A rigid shaft that carries two or more inertias through its own links (the far side of a wheel, a torque meter, a gear pair) or in parallel is singular for the network
  * solver (two states, one speed). Each of those inertias gets a torsional compliance whose time constant is one mechanical step: the speeds differ by less
@@ -488,8 +488,8 @@ export function pendingExpressions(flat) {
 }
 
 /* ----------------------------- compilação ----------------------------- */
-const SIGNAL_SOURCE_SENSORS = new Set(['voltmeter', 'ammeter', 'speed_sensor', 'torque_sensor', 'torque_meter', 'temp_sensor']);
-const SENSOR_PORT = { voltmeter: 'v', ammeter: 'i', speed_sensor: 'w', torque_sensor: 'T', torque_meter: 'T', temp_sensor: 'T' };
+const SIGNAL_SOURCE_SENSORS = new Set(['voltmeter', 'ammeter', 'speed_sensor', 'torque_sensor', 'torque_meter', 'speed_meter', 'temp_sensor']);
+const SENSOR_PORT = { voltmeter: 'v', ammeter: 'i', speed_sensor: 'w', torque_sensor: 'T', torque_meter: 'T', speed_meter: 'w', temp_sensor: 'T' };
 const GROUND_TYPE = { ground: 'e', mech_ground: 'm', thermal_ground: 'th' };
 
 /* ----------------------------- tabelas PWL (elementos não lineares) ----------------------------- */
@@ -1075,6 +1075,9 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       }
       case 'friction': M.elements.push({ id, kind: 'R', a: node(c, 'p'), b: c.ports.n === undefined ? '0' : node(c, 'n'), value: 1 / num(c, 'B') }); break;
       case 'torque_source': M.elements.push({ id, kind: 'I', a: node(c, 'p'), b: c.ports.n === undefined ? '0' : node(c, 'n'), gain: num(c, 'gain'), input: addIn(M, { kind: 'sig', sig: needSig(c, 'u') }) }); break;
+      case 'speed_meter':
+        if (c.ports.p2 !== undefined && node(c, 'p2') !== node(c, 'p')) M.elements.push({ id: `${id}_shaft`, kind: 'V', a: node(c, 'p'), b: node(c, 'p2'), gain: 0, input: zero(M, 'm0') });
+        M.probes.push({ id: `${id}.w`, type: 'v', a: node(c, 'p'), b: '0' }); M.sensors.push({ sig: sensorSig.get(id), probe: `${id}.w` }); break;
       case 'speed_sensor': M.probes.push({ id: `${id}.w`, type: 'v', a: node(c, 'p'), b: '0' }); M.sensors.push({ sig: sensorSig.get(id), probe: `${id}.w` }); break;
       case 'torque_sensor': case 'torque_meter':
         M.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), gain: 0, input: zero(M, 'm0') });

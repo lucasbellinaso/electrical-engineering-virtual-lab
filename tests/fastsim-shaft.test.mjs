@@ -18,8 +18,8 @@ const last = (res, name) => res.signals[name].at(-1);
 
 test('palette: shaft components; the old torque source and sensor only open', () => {
   const cat = FASTSIM_CATEGORIES.find((c) => c.id === 'mechanical').types;
-  for (const t of ['shaft_torque', 'torque_meter', 'gearbox', 'inertia', 'speed_sensor']) assert.ok(cat.includes(t), t);
-  for (const t of ['torque_source', 'torque_sensor']) { assert.ok(!cat.includes(t), t); assert.ok(fastsimDomain.types[t], t); }
+  for (const t of ['shaft_torque', 'torque_meter', 'gearbox', 'inertia', 'speed_meter']) assert.ok(cat.includes(t), t);
+  for (const t of ['torque_source', 'torque_sensor', 'speed_sensor']) { assert.ok(!cat.includes(t), t); assert.ok(fastsimDomain.types[t], t); }
 });
 
 test('external torque accelerates the shaft; the shaft goes through the wheel and the torque meter', async () => {
@@ -27,7 +27,7 @@ test('external torque accelerates the shaft; the shaft goes through the wheel an
   const res = await run([
     C('K', 'constant', {y: 'u'}, {value: '2'}), C('T', 'shaft_torque', {p: 'a', u: 'u'}),
     C('J1', 'inertia', {p: 'a', p2: 'b'}, {J: '0.5'}), C('M', 'torque_meter', {p: 'b', n: 'c', T: 'tq'}), C('J2', 'inertia', {p: 'c'}, {J: '1.5'}),
-    C('S', 'speed_sensor', {p: 'c', w: 'w'}),
+    C('S', 'speed_meter', {p: 'c', w: 'w'}),
     C('P1', 'probe', {u: 'w'}, {name: 'w'}), C('P2', 'probe', {u: 'tq'}, {name: 'tq'}),
   ]);
   near(last(res, 'w'), 1, 'speed'); near(last(res, 'tq'), 1.5, 'torque');

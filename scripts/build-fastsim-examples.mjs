@@ -314,11 +314,10 @@ function buildInverterMotor() {
   dg.place('PRB5', 'probe', 1020, 1220, { params: { name: 'Ths' } });
 
   /* mechanical (right) */
-  dg.place('SPS1', 'speed_sensor', 1490, 580);
-  dg.place('TQS1', 'torque_source', 1430, 700, { rot: 270, mirror: true, params: { gain: '1' } });
-  dg.place('ST1', 'step', 1310, 720, { params: { t0: 't_load', before: '0', after: 'T_load' } });
-  dg.place('PRB6', 'probe', 1310, 800, { params: { name: 'Tload' } });
-  dg.place('MG1', 'mech_ground', 1410, 820);
+  dg.place('SPS1', 'speed_meter', 1450, 580);   // on the shaft, which goes on to the load torque
+  dg.place('TQS1', 'shaft_torque', 1660, 580, { mirror: true, params: { gain: '-1' } });   // the load torque opposes the motion
+  dg.place('ST1', 'step', 1500, 720, { params: { t0: 't_load', before: '0', after: 'T_load' } });
+  dg.place('PRB6', 'probe', 1620, 720, { params: { name: 'Tload' } });
 
   /* control (left) */
   dg.place('CAR1', 'carrier', 40, 300, { params: { f: 'fsw', min: '-1', max: '1', phase: '180' } });
@@ -354,8 +353,8 @@ function buildInverterMotor() {
   L('CAR1.y', 'goto', 'car', 20, 0);
   const hs = dg.place('TL_hs', 'label', 880, 1130, { params: { name: 'Tcase' } });
   N('HS1.p', 'TSN1.p', `${hs.id}.p`); N('TSN1.T', 'PRB5.u');
-  N('M1.shaft', 'SPS1.p', 'TQS1.p'); N('TQS1.n', 'MG1.p'); N('ST1.y', 'TQS1.u', 'PRB6.u');
-  L('SPS1.w', 'goto', 'wm', 20, 0); L('SCR1.u4', 'from', 'wm', -70, -30);
+  N('M1.shaft', 'SPS1.p'); N('SPS1.p2', 'TQS1.p'); N('ST1.y', 'TQS1.u', 'PRB6.u');
+  L('SPS1.w', 'goto', 'wm', 30, -30); L('SCR1.u4', 'from', 'wm', -70, -30);
   N('SAT1.y', 'SCR1.u5', 'PRB1.u'); N('K1.y', 'SCR1.u6'); N('RMP1.y', 'SAT1.u');
   N('SCR1.y4', 'PRB2.u'); N('SCR1.y5', 'PRB3.u'); N('SCR1.y6', 'PRB4.u');
   return dg;
