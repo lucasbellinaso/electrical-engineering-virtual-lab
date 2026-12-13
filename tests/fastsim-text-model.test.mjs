@@ -241,11 +241,11 @@ test('pendulum-observer.evlm: nonlinear continuous plant function + external int
   assert.ok(s.u.every(Number.isFinite) && Math.max(...s.u.map(Math.abs)) < 20);
 });
 
-test('physical coupling and PWM settings survive EVLM and JSON independently of signal integration', async () => {
+test('coupling, PWM and recording settings survive EVLM and JSON independently of signal integration', async () => {
   const {checkModel} = await import('../experiments/fast-sim/model-core.js');
   const m = ex('inverter-motor');
   assert.equal(checkModel(m).model.simulation.physicalCoupling, 'explicit');
-  const settings = { physicalCoupling: 'predictive', integration: 'rk4', autoEventQuant: true, eventQuant: 1 / 128, switchingEvents: true };
+  const settings = { physicalCoupling: 'predictive', integration: 'rk4', autoEventQuant: true, eventQuant: 1 / 128, switchingEvents: true, recordInterval: 200e-6 };
   const legacy = {...m, simulation: {motorCoupling: 'predictive'}};
   assert.equal(checkModel(legacy).model.simulation.physicalCoupling, 'predictive');
   assert.equal(parseModelText(printModelText(legacy)).model.simulation.physicalCoupling, 'predictive');
@@ -256,7 +256,7 @@ test('physical coupling and PWM settings survive EVLM and JSON independently of 
     assert.equal(parsed.model.simulation[key], value);
     assert.equal(checkModel(JSON.parse(JSON.stringify(m))).model.simulation[key], value);
   }
-  for (const [key, value] of [['physicalCoupling', 'bogus'], ['autoEventQuant', 'false']]) {
+  for (const [key, value] of [['physicalCoupling', 'bogus'], ['autoEventQuant', 'false'], ['recordInterval', -1]]) {
     const bad = {...m, simulation: {...m.simulation, [key]: value}};
     assert.equal(checkModel(bad).ok, false);
     assert.equal(validateModel(bad).ok, false);

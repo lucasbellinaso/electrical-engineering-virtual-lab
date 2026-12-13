@@ -286,10 +286,24 @@ function showSimFields() {
   const advanced = el('details', {class: 'fs-adv'}, ''); advanced.append(el('summary', {}, tr('sim.advanced')));
   const timing = el('p', {class: 'ce-hint', id: 'sim-times', 'aria-live': 'polite'});
   const refreshTimes = () => {
-    const {steps, stop, last} = simulationTimes(model.simulation);
+    const {steps, stop, last, recordStep} = simulationTimes(model.simulation);
     const seconds = t => Number(t.toPrecision(12));
     timing.textContent = tr('sim.times', {steps, stop: seconds(stop), last: seconds(last)});
-    timing.hidden = an.type !== 'tran' || contOn || !!host.querySelector('#sim-tStop[aria-invalid=true], #sim-dt[aria-invalid=true], #sim-decimation[aria-invalid=true]');
+    const interval = host.querySelector('#sim-recordInterval');
+    const decimation = host.querySelector('#sim-decimation');
+    const manual = recordStep !== undefined && interval?.getAttribute('aria-invalid') !== 'true';
+    if (decimation) {
+      decimation.disabled = manual;
+      const row = decimation.closest('.ce-sim-field');
+      row.hidden = manual;
+      if (manual) {
+        decimation.value = String(model.simulation.decimation);
+        decimation.removeAttribute('aria-invalid');
+        row.querySelector('.ce-sim-err').hidden = true;
+      }
+    }
+    if (manual) timing.textContent += ' ' + tr('sim.recordStep', {step: seconds(recordStep * 1e6)});
+    timing.hidden = an.type !== 'tran' || contOn || !!host.querySelector('#sim-tStop[aria-invalid=true], #sim-dt[aria-invalid=true], #sim-decimation[aria-invalid=true], #sim-recordInterval[aria-invalid=true]');
   };
   const resolution = el('select', {id: 'sim-resolution', 'aria-describedby': 'sim-resolution-hint'});
   const divisions = [64, 128, 256];
@@ -304,10 +318,22 @@ function showSimFields() {
   for (const f of SIM_FIELDS) {
     const id = 'sim-' + f.key, err = el('p', {class: 'ce-sim-err', id: id + '-err', hidden: true});
     const input = el('input', {id, type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': err.id, 'data-key': f.key});
-    input.value = String(model.simulation[f.key]);
+    const isRecording = f.key === 'recordInterval';
+    input.value = isRecording ? (model.simulation.recordInterval ? String(Number((model.simulation.recordInterval * 1e6).toPrecision(15))) : '') : String(model.simulation[f.key]);
+    if (isRecording) {
+      input.placeholder = tr('sim.recordAuto');
+      input.setAttribute('aria-describedby', err.id + ' ' + id + '-hint');
+    }
     input.addEventListener('input', () => {
-      let v; try { v = parseEngineeringQuantity(input.value, ['tStop','dt'].includes(f.key) ? 's' : ''); } catch { v = NaN; }
-      const ok = input.value.trim() !== '' && Number.isFinite(v) && v >= f.min && (f.min > 0 || v > 0) && (!f.int || Number.isInteger(v)) && (f.max === undefined || v <= f.max);
+      const raw = input.value.trim();
+      let v;
+      try {
+        if (isRecording) {
+          const numeric = /^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?$/i.test(raw);
+          v = raw === '' ? 0 : numeric ? Number(raw.replace(',', '.')) * 1e-6 : parseEngineeringQuantity(raw, 's');
+        } else v = parseEngineeringQuantity(raw, ['tStop','dt'].includes(f.key) ? 's' : '');
+      } catch { v = NaN; }
+      const ok = (raw !== '' || isRecording) && Number.isFinite(v) && v >= f.min && (f.zero || v > 0) && (!f.int || Number.isInteger(v)) && (f.max === undefined || v <= f.max);
       input.toggleAttribute('aria-invalid', !ok); if (!ok) input.setAttribute('aria-invalid', 'true');
       err.hidden = ok; err.textContent = ok ? '' : tr('sim.invalid', {name: tr('sim.' + f.key)});
       if (ok) { model.simulation = {...model.simulation, [f.key]: v}; projectTabs.markDirty(); }
@@ -316,6 +342,7 @@ function showSimFields() {
     });
     const field = el('div', {class: 'ce-sim-field'});
     field.append(el('label', {for: id}, tr('sim.' + f.key)), input, err);
+    if (isRecording) field.append(el('p', {class: 'ce-hint', id: id + '-hint'}, tr('sim.recordIntervalHint')));
     if (f.int) { input.min = String(f.min); enhanceIntegerField(input, {minusLabel: tr('inspector.stepDown'), plusLabel: tr('inspector.stepUp')}); }
     if (f.key === 'eventQuant') {
       const events = host.querySelector('#sim-switchingEvents');
@@ -747,7 +774,7 @@ function showStats(stats, recs) {
   if (Number.isFinite(s.topologies)) rows.push(['stats.topologies', nf.format(s.topologies)]);
   if (Number.isFinite(s.cacheHits)) rows.push(['stats.cacheHits', nf.format(s.cacheHits) + (Number.isFinite(s.cacheMisses) ? ` / ${nf.format(s.cacheMisses)}` : '')]);
   if (Number.isFinite(s.scriptCalls)) rows.push(['stats.scripts', nf.format(s.scriptCalls)]);
-  if (Number.isFinite(s.mechDecimation)) rows.push(['stats.decimations', tr('stats.decimationsValue', {m: s.mechDecimation, t: s.thermalDecimation, d: model.simulation.decimation})]);
+  if (Number.isFinite(s.mechDecimation)) rows.push(['stats.decimations', tr('stats.decimationsValue', {m: s.mechDecimation, t: s.thermalDecimation, d: s.recordingDecimation ?? model.simulation.decimation})]);
   if (s.eventDivisions) rows.push(['sim.resolution', 'dt / ' + s.eventDivisions]);
   if (s.clockCuts) rows.push(['stats.clockCuts', nf.format(s.clockCuts)]);
   if (s.recoverySplits) rows.push(['stats.recoverySplits', nf.format(s.recoverySplits)]);

@@ -28,3 +28,11 @@ test('discrete-only overage explains that decimation cannot reduce discrete samp
     /reduza a duração ou a quantidade\/largura dos sinais discretos gravados; decimation não reduz as amostras discretas/,
   );
 });
+
+test('recording memory is allocated only for points selected on each grid', () => {
+  const layout = recordingLayout(records, { ...options, recordInterval: 0.4, maxRecorded: 36 });
+  assert.equal(layout.nrec, 3);
+  assert.equal(layout.groups[0].stride, 2);
+  assert.equal(layout.groups[0].len, 3);
+  assert.equal(layout.total, 36);
+});

@@ -11,3 +11,9 @@ test('effective stop and last recorded common-grid sample use distinct clocks', 
   }
   assert.deepEqual(simulationTimes({tStop: 4e-5, dt: 1e-4, decimation: 1}), {steps: 0, stop: 0, last: 0});
 });
+
+test('recording interval preview matches the common grid used by the solver', () => {
+  const times = simulationTimes({tStop: 1e-3, dt: 13e-6, decimation: 10, recordInterval: 200e-6});
+  assert.equal(times.recordStep, 208e-6);
+  assert.equal(times.last, 832e-6);
+});

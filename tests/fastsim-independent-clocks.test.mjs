@@ -139,3 +139,23 @@ test('controle vetorial com PWM de 10 kHz e passo de 13 µs', async () => {
   assert.equal(r.stats.clockCuts, 120);
   assert.ok(r.signals.AM1.every(Number.isFinite));
 });
+
+test('recordInterval subsamples each grid without changing continuous or digital state', async () => {
+  const m = model([
+    C('R', 'ramp', { y: 'u' }, { slope: 1 }),
+    C('D', 'delay', { u: 'u', y: 'd' }, { Ts: 50e-6, offset: 7e-6 }),
+    C('A', 'sampler', { u: 'd', y: 'a' }, { Ts: 1e-3 }),
+    P('u'), P('d'), P('a'),
+  ]);
+  const full = await run(m);
+  m.simulation.recordInterval = 200e-6;
+  const reduced = await run(m);
+  assertTimes(reduced.t, [0, 208e-6, 416e-6, 624e-6, 832e-6, 1040e-6], 'continuous');
+  assertTimes(reduced.times.d, [7e-6, 207e-6, 407e-6, 607e-6, 807e-6, 1007e-6], '50 µs with offset');
+  assertTimes(reduced.times.a, [0, 1e-3], '1 ms');
+  assert.deepEqual(reduced.signals.d, full.signals.d.filter((_, i) => i % 4 === 0));
+  assert.deepEqual(reduced.signals.a, full.signals.a);
+  assert.deepEqual(reduced.rates, full.rates);
+  assert.equal(reduced.stats.clockCuts, full.stats.clockCuts);
+  assert.equal(reduced.stats.recordingDecimation, 16);
+});

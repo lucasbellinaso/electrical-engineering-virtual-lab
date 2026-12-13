@@ -1,21 +1,27 @@
 // Pure model logic of the Fast Sim page (no DOM): the `eevl-fastsim-model` JSON of docs/FAST-SIM.md section 3, defaults, validation,
 // value parsing (numbers and number[][] matrices) and the payload posted to the simulation Worker.
+import { recordingStride } from '../../assets/js/fastsim/sample-rate.js';
+
 export const MODEL_FORMAT = 'eevl-fastsim-model';
 export const MODEL_VERSION = 1;
 export const MAX_FILE_BYTES = 24 * 1024 * 1024;
 export const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
-export const DEFAULT_SIM = Object.freeze({tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, autoEventQuant: false, physicalCoupling: 'explicit', autoDecimation: false, eventQuant: 1 / 64, integration: 'tustin'});
+export const DEFAULT_SIM = Object.freeze({tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, recordInterval: 0, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, autoEventQuant: false, physicalCoupling: 'explicit', autoDecimation: false, eventQuant: 1 / 64, integration: 'tustin'});
 /** Same nearest-step rule as simulateSteps. Discrete signals have separate clocks. */
-export function simulationTimes({dt, tStop, decimation}) {
+export function simulationTimes({dt, tStop, decimation, recordInterval = 0}) {
   const steps = Math.round(tStop / dt);
-  return {steps, stop: steps * dt, last: Math.floor(steps / decimation) * decimation * dt};
+  const stride = recordInterval > 0 ? recordingStride(recordInterval, dt) : decimation;
+  const intervals = Math.floor(steps / stride);
+  const times = {steps, stop: steps * dt, last: intervals ? intervals * stride * dt : 0};
+  if (recordInterval > 0) times.recordStep = stride * dt;
+  return times;
 }
 
 /** Simulation settings, their validation limits and whether they must be integers. */
 export const SIM_FIELDS = Object.freeze([
   {key: 'tStop', min: 0, int: false}, {key: 'dt', min: 0, int: false},
   {key: 'mechDecimation', min: 1, int: true}, {key: 'thermalDecimation', min: 1, int: true},
-  {key: 'decimation', min: 1, int: true}, {key: 'maxSwitchIter', min: 1, int: true}, {key: 'cacheLimit', min: 1, int: true},
+  {key: 'recordInterval', min: 0, zero: true}, {key: 'decimation', min: 1, int: true}, {key: 'maxSwitchIter', min: 1, int: true}, {key: 'cacheLimit', min: 1, int: true},
   {key: 'eventQuant', min: 0, max: 1, int: false, advanced: true},   // fraction of dt for the switching-event instants (docs/FAST-SIM.md section 9)
 ]);
 /** Integration rules of the integrator blocks (setting `integration`): value, evaluations of the signal loop per step. */
@@ -66,7 +72,7 @@ export function checkModel(data) {
   for (const [name, e] of Object.entries(m.states)) if (!NAME_RE.test(name) || typeof e !== 'string') return fail(`state "${name}"`);
   for (const f of SIM_FIELDS) {
     const v = m.simulation[f.key];
-    if (typeof v !== 'number' || !Number.isFinite(v) || v <= (f.min === 0 ? 0 : f.min - 1) || (f.int && !Number.isInteger(v)) || (f.key === 'tStop' && v <= 0) || (f.max !== undefined && v > f.max)) return fail(`simulation.${f.key}`);
+    if (typeof v !== 'number' || !Number.isFinite(v) || (v < f.min || (v === 0 && !f.zero)) || (f.int && !Number.isInteger(v)) || (f.key === 'tStop' && v <= 0) || (f.max !== undefined && v > f.max)) return fail(`simulation.${f.key}`);
   }
   if (!['explicit', 'predictive'].includes(m.simulation.physicalCoupling)) return fail('simulation.physicalCoupling');
   if (typeof m.simulation.autoEventQuant !== 'boolean') return fail('simulation.autoEventQuant');

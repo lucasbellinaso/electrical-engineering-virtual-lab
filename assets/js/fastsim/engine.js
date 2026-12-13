@@ -9,6 +9,7 @@
  * @module fastsim/engine
  */
 import { BLOCKS, sigLength, sineFactor, sampleRate } from './blocks.js';
+import { recordingStride } from './sample-rate.js';
 import { createMultiStage } from './multistage.js';
 import { igbtConductionLoss, switchingEnergy, thermalParams, THERMAL_BIN } from './devices.js';
 
@@ -175,8 +176,9 @@ function sampleCount(end, rate) {
 /** Limite de números gravados (amostras × larguras) por simulação, ~400 MB em Float64. */
 export const MAX_RECORDED = 5e7;
 /** Compute recording sizes without allocating the typed arrays. Discrete sample counts are
- * fixed by their own clocks, so decimation can only reduce the common-grid portion. */
-export function recordingLayout(records, { N, dt, decimation, continuous = false, bufferRows = 2048, liveWant = new Set(), maxRecorded = MAX_RECORDED, scheduler = null } = {}) {
+ * subsampled on their own clocks when recordInterval is positive. */
+export function recordingLayout(records, { N, dt, decimation, recordInterval = 0, continuous = false, bufferRows = 2048, liveWant = new Set(), maxRecorded = MAX_RECORDED, scheduler = null } = {}) {
+  if (recordInterval > 0) decimation = recordingStride(recordInterval, dt);
   const discRec = (r) => r.rate && (!continuous || r.names.some((n) => liveWant.has(n)));
   const groups = new Map(), drecs = [];
   for (const r of records) {
@@ -184,8 +186,11 @@ export function recordingLayout(records, { N, dt, decimation, continuous = false
     const n = Math.max(1, Math.round(r.rate.Ts / dt)), k0 = Math.round((r.rate.offset || 0) / dt), key = scheduler ? clockKey(r.rate) : `${n},${k0}`;
     let g = groups.get(key);
     if (!g) {
-      const len = continuous ? bufferRows : scheduler ? sampleCount(N * dt, r.rate) : N >= k0 ? Math.floor((N - k0) / n) + 1 : 0;
-      g = { n, k0, len, clock: scheduler?.clocks.get(key), recs: [] };
+      const period = scheduler ? r.rate.Ts : n * dt;
+      const stride = recordingStride(recordInterval, period);
+      const samples = continuous ? 0 : scheduler ? sampleCount(N * dt, r.rate) : N >= k0 ? Math.floor((N - k0) / n) + 1 : 0;
+      const len = continuous ? bufferRows : samples ? Math.floor((samples - 1) / stride) + 1 : 0;
+      g = { n, k0, len, stride, sampleIndex: 0, clock: scheduler?.clocks.get(key), recs: [] };
       groups.set(key, g);
     }
     drecs.push({ r, g });
@@ -198,12 +203,14 @@ export function recordingLayout(records, { N, dt, decimation, continuous = false
   const total = nrec * recWidth + discreteCount;
   if (!continuous && total > maxRecorded) {
     const gridBudget = maxRecorded - discreteCount;
-    const hint = discreteCount >= maxRecorded
-      ? 'reduza a duração ou a quantidade/largura dos sinais discretos gravados; decimation não reduz as amostras discretas'
+    const hint = recordInterval > 0
+      ? 'aumente simulation.recordInterval ou reduza os sinais gravados'
+      : discreteCount >= maxRecorded
+      ? 'reduza a duração ou a quantidade/largura dos sinais discretos gravados; decimation não reduz as amostras discretas (use simulation.recordInterval)'
       : `aumente simulation.decimation (sugestão ≥ ${Math.max(decimation, Math.ceil(N / Math.max(1, Math.floor(gridBudget / recWidth) - 1)))}) ou reduza os sinais gravados`;
     throw new Error(`fastsim: gravação de ${nrec} amostras × ${recWidth} valores${discreteCount ? ` + ${discreteCount} valores discretos` : ''} = ${total.toExponential(2)} excede o limite de ${maxRecorded.toExponential(0)} números; ${hint}`);
   }
-  return { groups: [...groups.values()], drecs, gridRecords, nrec, recWidth, discreteCount, total };
+  return { groups: [...groups.values()], drecs, gridRecords, nrec, recWidth, discreteCount, total, decimation };
 }
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
@@ -230,7 +237,8 @@ export function simulate(plan, opts = {}) {
 export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunkSignals, chunkMs = 100, yieldMs = 0, continuous = false, bufferRows = 2048 } = {}) {
   const t0 = now();
   const { sim } = plan;
-  const dt = sim.dt, N = continuous ? Infinity : Math.round(sim.tStop / dt), dec = Math.max(1, sim.decimation | 0);
+  const dt = sim.dt, N = continuous ? Infinity : Math.round(sim.tStop / dt);
+  const recordInterval = sim.recordInterval ?? 0;
   let mechDec = Math.max(1, sim.mechDecimation | 0), thDec = Math.max(1, sim.thermalDecimation | 0);
   const log = (s) => { if (onLog) onLog(s); };
   const fmtT = (x) => (Number.isFinite(x) ? `${Number(x.toPrecision(4))} s` : 'inf');
@@ -480,11 +488,11 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   if (E && onLog) { try { const tc = E.net.timeConstants(sw); log(`electrical: τmin=${fmtT(tc.tauMin)}, τmax=${fmtT(tc.tauMax)} (initial topology), dt/τmin=${Number((dt / tc.tauMin).toPrecision(3))}`); } catch { /* informativo */ } }
 
   /* registro: sinais contínuos na grade comum (a cada `decimation` passos); sinais discretos (r.rate, ver model.js assignRates) só nos seus
-     instantes de amostragem, com vetor de tempo próprio, independente de `decimation`. No modo contínuo (scope) só os sinais pedidos ao vivo são
+     instantes de amostragem, com vetor de tempo próprio. recordInterval seleciona um subconjunto em cada grade. No modo contínuo (scope) só os sinais pedidos ao vivo são
      gravados, em buffers de `bufferRows` linhas esvaziados a cada envio (os discretos também só nas amostras). */
   const liveWant = new Set(onChunk ? chunkSignals ?? [] : []);
-  const layout = recordingLayout(plan.records, { N, dt, scheduler, decimation: dec, continuous, bufferRows, liveWant });
-  const {groups: dgroups, drecs, gridRecords, nrec} = layout;
+  const layout = recordingLayout(plan.records, { N, dt, scheduler, decimation: sim.decimation, recordInterval, continuous, bufferRows, liveWant });
+  const {groups: dgroups, drecs, gridRecords, nrec, decimation: dec} = layout;
   const arrsOf = (r, n) => Array.from({ length: r.dtype === 'complex' ? 2 * r.width : r.width }, () => new Float64Array(n));
   for (const g of dgroups) { g.t = new Float64Array(g.len); g.i = 0; g.sent = 0; }
   for (const d of drecs) {
@@ -557,6 +565,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     for (let q = 0; q < dgroups.length; q++) {   // amostras discretas: depois das saídas do passo, como a grade comum
       const g = dgroups[q];
       if (g.clock ? !g.clock.due : k < g.k0 || (k - g.k0) % g.n !== 0) continue;
+      if (g.stride > 1 && g.sampleIndex++ % g.stride !== 0) continue;
       const i = g.i++;
       g.t[i] = c.t;
       for (const { r, arrs } of g.recs) { const sv = sigs[r.sig]; for (let j = 0; j < arrs.length; j++) arrs[j][i] = sv[j]; }
@@ -675,6 +684,6 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   let topologies = 0, hits = 0, misses = 0;
   for (const s of Object.values(st)) { const a = s.stats(); topologies += a.topologies; hits += a.cacheHits; misses += a.cacheMisses; }
   const scriptCalls = inst.reduce((a, b) => a + (b.type === 'script' ? b.state.calls : 0), 0);
-  return { t, signals: signalsOut, times, rates, stats: { mechDecimation: mechDec, thermalDecimation: thDec, steps: N, clockCuts, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode || !!sources || !!scheduler,
+  return { t, signals: signalsOut, times, rates, stats: { recordingDecimation: dec, mechDecimation: mechDec, thermalDecimation: thDec, steps: N, clockCuts, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode || !!sources || !!scheduler,
     eventDivisions: evMode ? Math.max(1, Math.round(1 / eventQuant)) : 0, events: nEvents + sourceEvents, sourceEvents, recoverySplits: st.e?.stats().recoverySplits ?? 0, diodeSplits: st.e ? st.e.stats().diodeSplits : 0 } };
 }

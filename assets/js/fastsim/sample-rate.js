@@ -33,3 +33,11 @@ export function rateReadout(TsExpr) {
   if (!(Ts > 0)) return null;
   return { fs: `${fmt(1 / Ts)} Hz`, ws: `${fmt(2 * Math.PI / Ts)} rad/s` };
 }
+
+/** Number of native intervals between recorded samples, allowing for rounding at exact multiples. */
+export function recordingStride(interval, period) {
+  const ratio = interval / period;
+  const nearest = Math.round(ratio);
+  if (Number.isFinite(ratio) && Math.abs(ratio - nearest) <= 4 * Number.EPSILON * ratio) return Math.max(1, nearest);
+  return Math.max(1, Math.ceil(ratio));
+}

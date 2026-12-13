@@ -80,7 +80,7 @@ ambiente entra por fonte de "tensão" `Tamb`.
     post: '...'         // roda após; vê workspace do init + sinais registrados (vetores coluna) + t
   },
   simulation: { tStop: 0.5, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000,
-                decimation: 10, maxSwitchIter: 8, cacheLimit: 4096,
+                decimation: 10, recordInterval: 0, maxSwitchIter: 8, cacheLimit: 4096,
                 switchingEvents: false, eventQuant: 1/64, eventCacheLimit: 8192,   // eventos: ver seção 9
                 physicalCoupling: 'explicit', autoEventQuant: false,
                 autoDecimation: false },                                            // multitaxa automática: ver seção 9
@@ -458,7 +458,16 @@ saturada; motor linear e, neste exemplo, sem perdas no ferro (`Rc` omitido; rend
 
 ### Configuração pelo relógio · acoplamento entre sistemas físicos e eventos
 
-Em uma execução finita, o relógio mostra o tempo efetivo `round(tStop/dt) · dt` e o último instante da grade de gravação comum. Uma duração menor que meio passo resulta apenas na amostra inicial. Sinais discretos usam seus próprios relógios. O orçamento de gravação é conferido antes da alocação e inclui os eixos compartilhados e as duas partes de cada valor complexo. Quando os sinais discretos já excedem o orçamento, reduzir a duração ou o conjunto de sinais gravados.
+Em uma execução finita, o relógio mostra o tempo efetivo `round(tStop/dt) · dt` e o último instante da grade de gravação comum. Uma duração menor que meio passo resulta apenas na amostra inicial. Sinais discretos usam seus próprios relógios. O orçamento de gravação é conferido antes da alocação e inclui os eixos compartilhados e as duas partes de cada valor complexo. Quando o orçamento é excedido, aumente o passo de salvamento ou reduza a duração ou o conjunto de sinais gravados.
+
+**Passo de salvamento (µs).** Em branco, mantém a decimação da saída para os sinais contínuos e registra todas as amostras discretas.
+No modelo JSON ou textual, `recordInterval` é dado em segundos e zero seleciona esse modo automático. Um valor positivo substitui
+a decimação da saída. Cada série grava a primeira amostra e, a partir dela, uma a cada
+`max(1, ceil(recordInterval / período))` amostras da sua grade. O período da grade comum é `dt` e o dos discretos é `Ts`.
+Com `dt = 13 µs`, `Ts = 50 µs` e passo de salvamento de 200 µs, os intervalos efetivos são 208 e 200 µs, respectivamente.
+A seleção é feita antes de gravar, também no scope ao vivo. Os gráficos, as exportações e os scripts de pós-processamento recebem os pontos registrados.
+Os blocos continuam executando nos seus relógios originais. O registro reduzido pode omitir picos entre pontos salvos.
+
 
 Os exemplos RL com PI e Buck com submodelo apresentam milissegundos nos gráficos. Os dados de tempo no Workspace permanecem em segundos. Temporários da avaliação de parâmetros, argumentos e estados são removidos pela origem. Nomes definidos no script inicial, como `fsa_0_0`, continuam disponíveis.
 
@@ -763,7 +772,7 @@ Implementação: `sampleRate`, `schedule` e `hit` em `assets/js/fastsim/blocks.j
 `tests/fastsim-discrete-rates.test.mjs`.
 
 - **Sinal discreto = sequência de amostras.** Uma sequência não existe fora dos instantes de amostragem. Por isso um sinal discreto é gravado só nos
-  instantes `offset + n·Ts`, com vetor de tempo próprio, independente de `simulation.decimation`, e os gráficos do workspace o desenham como pontos:
+  instantes `offset + n·Ts`, com vetor de tempo próprio, com retenção de todos os pontos quando `recordInterval = 0`, e os gráficos do workspace o desenham como pontos:
   `stem` até `MAX_STEM_SAMPLES` (400) amostras, só marcadores acima disso, nunca unidos por linhas (`tranWaveformSpec` com `nodeTimes`). O resultado de
   `simulate`/`runModel` traz `times[nome]` (instantes) e `rates[nome] = {Ts, offset}`. No `post`, `x` tem só as amostras e `x_t` os instantes
   (ex.: `stem(x_t, x)`; para recortar uma janela, `find(x_t >= ...)`). Na análise AC um sinal discreto usa os seus instantes.
