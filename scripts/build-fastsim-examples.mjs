@@ -430,12 +430,12 @@ end
 const BUCK_POST = `% Resultados: tensão de saída, corrente no indutor e razão cíclica.
 figure(1);
 subplot(3,1,1);
-plot(t, vo, t, Vref*ones(size(t)));
-legend('v_o', 'v_{ref}'); ylabel('V'); title('Tensão de saída'); grid on;
+plot(1000*t, vo, 1000*t, Vref*ones(size(t)));
+legend('v_o', 'v_{ref}'); ylabel('v_o (V)'); grid on;
 subplot(3,1,2);
-plot(t, iL); ylabel('A'); title('Corrente no indutor'); grid on;
+plot(1000*t, iL); ylabel('i_L (A)'); grid on;
 subplot(3,1,3);
-stem(duty_t, duty, '.'); xlabel('t (s)'); ylabel('d'); title('Razão cíclica (saída do PI, tempo discreto)'); grid on;
+stem(1000*duty_t, duty, '.'); xlabel('t (ms)'); ylabel('d'); grid on;
 idx = find(t >= 0.8*t(end)); idd = find(duty_t >= 0.8*t(end));
 fprintf('Regime: vo = %.3f V (ref %.1f), iL = %.3f A, d = %.3f, ondulação de vo = %.0f mV\\n', mean(vo(idx)), Vref, mean(iL(idx)), mean(duty(idd)), 1e3*(max(vo(idx)) - min(vo(idx))));
 `;

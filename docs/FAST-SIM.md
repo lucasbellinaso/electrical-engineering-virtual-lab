@@ -450,7 +450,7 @@ Em uma execução finita, o relógio mostra o tempo efetivo `round(tStop/dt) · 
 
 Os exemplos RL com PI e Buck com submodelo apresentam milissegundos nos gráficos. Os dados de tempo no Workspace permanecem em segundos. Temporários da avaliação de parâmetros, argumentos e estados são removidos pela origem. Nomes definidos no script inicial, como `fsa_0_0`, continuam disponíveis.
 
-Ensaios reproduzíveis de [PWM com Xcos](../scripts/validation/fastsim-xcos/README.md) e da [planta de indução com OpenModelica](../scripts/validation/fastsim-omc/README.md) incluem as hipóteses e diferenças observadas.
+Ensaios reproduzíveis de [PWM com Xcos](../scripts/validation/fastsim-xcos/README.md), da [planta de indução com OpenModelica](../scripts/validation/fastsim-omc/README.md) e do [controle vetorial em malha fechada com Scilab](../scripts/validation/fastsim-foc/README.md) incluem as hipóteses e diferenças observadas.
 
 A opção `simulation.physicalCoupling` é independente de `integration`, que continua restrita aos blocos integradores. O formato JSON e a linha `simulation` do EVLM aceitam os mesmos nomes.
 
