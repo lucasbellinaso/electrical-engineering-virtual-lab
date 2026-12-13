@@ -949,6 +949,35 @@ BLOCKS.circbuf = {
 };
 
 /**
+ * tdelay: transport delay e^{-s tau}, y(t) = u(t - tau), on a circular buffer sampled at the simulation step. A tau that is not a multiple of the step is
+ * linearly interpolated between the two neighbouring samples; a tau below one step is taken as one step (warning), so the block never has direct
+ * feedthrough and closes feedback loops. Before t = tau the output is `x0`. Vectors and complex signals as in `delay`.
+ */
+const MAX_DELAY_VALUES = 1e7;
+BLOCKS.tdelay = {
+  feedthrough: () => false, sampleTime: () => 0,
+  widths: (p, inW) => BLOCKS.delay.widths(p, inW), defaultWidth: 1,
+  types: (p, inT) => [inT[0]], complex: true,
+  init: (p, c) => {
+    const tau = scalar(p.tau, 'tau', c.id);
+    if (!(tau >= 0)) throw new Error(`fastsim: ${c.id}: o atraso tau deve ser ≥ 0 (recebido ${tau})`);
+    let d = tau / c.dt;
+    if (d < 1 - 1e-9) { c.warn?.(`${c.id}: atraso menor que o passo da simulação; usando um passo (${c.dt} s)`); d = 1; }
+    if (Math.abs(d - Math.round(d)) < 1e-6) d = Math.round(d);
+    const K = Math.floor(d), M = K + 1, w = c.outW[0], x0 = toVec(p.x0 ?? 0), cx = isCx(c.outT?.[0]), n = sigLength(w, c.outT?.[0]);
+    if (!(M * n <= MAX_DELAY_VALUES)) throw new Error(`fastsim: ${c.id}: atraso longo demais para o passo da simulação (${M} amostras); aumente o passo ou reduza tau`);
+    const s = { K, M, fr: d - K, n, head: 0, ring: new Float64Array(M * n) };
+    for (let i = 0; i < w; i++) { const v = x0[x0.length === 1 ? 0 : i]; for (let j = 0; j < M; j++) s.ring[j * n + (cx ? 2 * i : i)] = v; }
+    return s;
+  },
+  output: (s, ins, outs) => {   // ring[head - j] = u[k - j]; ring[head] still holds u[k - K - 1]
+    const a = ((s.head - s.K + s.M) % s.M) * s.n, b = s.head * s.n, y = outs[0];
+    for (let i = 0; i < s.n; i++) y[i] = (1 - s.fr) * s.ring[a + i] + s.fr * s.ring[b + i];
+  },
+  update: (s, ins) => { s.ring.set(ins[0], s.head * s.n); s.head = (s.head + 1) % s.M; },
+};
+
+/**
  * acgen: internal block of the AC sources with external control. Inputs: amplitude, frequency (Hz), phase (degrees); outputs: one (single phase) or
  * three signals 120 degrees apart. The angle integrates the frequency, so a change of frequency keeps the wave continuous.
  */
