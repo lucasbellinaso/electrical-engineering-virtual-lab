@@ -99,7 +99,7 @@ const LABEL_ALIASES = {net_label: {type: 'label'}, netlabel: {type: 'label'}, th
 // ---- electrical ----
 def('ground', {prefix: 'GND', cat: 'electrical', W: 40, H: 30, ports: [port('e', 'p', 20, 0)]});
 // Same symbol styles as the EEVL Spice R, L, C (icons chosen in the inspector); the drawing is in fastsim-view.js.
-const RLC_STYLES = {resistor: ['zigzag', 'rectangle'], capacitor: ['parallel-plates', 'polarized'], inductor: ['air-core', 'iron-core']};
+const RLC_STYLES = {resistor: ['zigzag', 'rectangle'], capacitor: ['parallel-plates', 'polarized', 'series-rc'], inductor: ['air-core', 'iron-core', 'series-rl']};
 /** IGBT drawing: with the antiparallel diode, or without it (the model then blocks emitter -> collector current). The MOSFET always keeps its body diode. */
 const TRANSISTOR_STYLES = ['with-diode', 'no-diode'];
 /** The parameters of the antiparallel diode (Vf, rf, Err and their values at the second temperature, the recovery exponent bRr, the Vf coefficient) only exist while the IGBT has it. */

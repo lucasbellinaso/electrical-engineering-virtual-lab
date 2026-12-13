@@ -905,6 +905,9 @@ chave, IGBT, MOSFET ou tiristor, sai de um PWM, é o nome lido por uma chave no 
 cinza: mecânico. Vetores e feixes são mais grossos. No tema escuro o preto vira a cor clara do texto. O fio selecionado mantém a cor e
 ganha um realce azul (`experiments/fast-sim/wire-style.js`).
 
+**Desenhos RL e RC.** Indutor e capacitor têm o estilo de símbolo `series-rl` / `series-rc`: o elemento com um pequeno zigue-zague, que
+representa a resistência série (parâmetro `rser`; o desenho não muda o circuito).
+
 ## 14. Integração dos blocos `integrator` (ajuste `simulation.integration`)
 
 Escolha em Simulação › Integração (texto: `simulation ... integration=rk4`); vale para todos os integradores (o método é configuração da simulação, não parâmetro do bloco): `tustin`, `euler`, `predictive`, `heun`, `rk4`, `rosenbrock`. Critérios (λ = autovalor mais rápido do laço de sinais, `dt` = passo):
