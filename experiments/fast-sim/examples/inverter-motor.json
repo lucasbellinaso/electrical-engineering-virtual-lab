@@ -212,7 +212,6 @@
           "level": "basic",
           "thermal": "pin",
           "thermalNet": "",
-          "bodyDiode": "yes",
           "Ron": "1e-3",
           "Roff": "1e7",
           "Vce0": "1.0",
@@ -243,7 +242,8 @@
           "kVce0": "0",
           "kVf": "0",
           "alphaE": "0",
-          "Tref": "25"
+          "Tref": "25",
+          "symbolStyle": "with-diode"
         }
       },
       {
@@ -260,7 +260,6 @@
           "level": "basic",
           "thermal": "pin",
           "thermalNet": "",
-          "bodyDiode": "yes",
           "Ron": "1e-3",
           "Roff": "1e7",
           "Vce0": "1.0",
@@ -291,7 +290,8 @@
           "kVce0": "0",
           "kVf": "0",
           "alphaE": "0",
-          "Tref": "25"
+          "Tref": "25",
+          "symbolStyle": "with-diode"
         }
       },
       {
@@ -385,7 +385,6 @@
           "level": "basic",
           "thermal": "pin",
           "thermalNet": "",
-          "bodyDiode": "yes",
           "Ron": "1e-3",
           "Roff": "1e7",
           "Vce0": "1.0",
@@ -416,7 +415,8 @@
           "kVce0": "0",
           "kVf": "0",
           "alphaE": "0",
-          "Tref": "25"
+          "Tref": "25",
+          "symbolStyle": "with-diode"
         }
       },
       {
@@ -433,7 +433,6 @@
           "level": "basic",
           "thermal": "pin",
           "thermalNet": "",
-          "bodyDiode": "yes",
           "Ron": "1e-3",
           "Roff": "1e7",
           "Vce0": "1.0",
@@ -464,7 +463,8 @@
           "kVce0": "0",
           "kVf": "0",
           "alphaE": "0",
-          "Tref": "25"
+          "Tref": "25",
+          "symbolStyle": "with-diode"
         }
       },
       {
@@ -558,7 +558,6 @@
           "level": "basic",
           "thermal": "pin",
           "thermalNet": "",
-          "bodyDiode": "yes",
           "Ron": "1e-3",
           "Roff": "1e7",
           "Vce0": "1.0",
@@ -589,7 +588,8 @@
           "kVce0": "0",
           "kVf": "0",
           "alphaE": "0",
-          "Tref": "25"
+          "Tref": "25",
+          "symbolStyle": "with-diode"
         }
       },
       {
@@ -606,7 +606,6 @@
           "level": "basic",
           "thermal": "pin",
           "thermalNet": "",
-          "bodyDiode": "yes",
           "Ron": "1e-3",
           "Roff": "1e7",
           "Vce0": "1.0",
@@ -637,7 +636,8 @@
           "kVce0": "0",
           "kVf": "0",
           "alphaE": "0",
-          "Tref": "25"
+          "Tref": "25",
+          "symbolStyle": "with-diode"
         }
       },
       {

@@ -61,12 +61,11 @@ test('Fast Sim gain and sum: same drawing as EEVL Spice, arrowheads touch the bo
     return {all, params};
   };
   const body = (nodes) => nodes.filter((n) => n.tag === 'path' || n.tag === 'circle').map((n) => n.attrs.d ?? `circle${n.attrs.r}`);
-  // gain: the Spice triangle / square, bit for bit
-  for (const style of ['triangle', 'square']) {
-    const spice = blockSymbol('gain', {inputs: 1, style}).elements.filter((e) => e.tag === 'path' && !e.arrow).map((e) => e.attrs.d);
-    const {all} = draw('gain', {symbolStyle: style});
-    assert.ok(spice.some((d) => body(all).includes(d)), `gain ${style} body = Spice body`);
-  }
+  // gain: the Spice figure (body 10..50 x -20..20) (rectangles and squares have rx 5 like the other blocks; the triangle stays sharp)
+  const sq = draw('gain', {symbolStyle: 'square'}).all.find((n) => n.tag === 'rect');
+  assert.deepEqual([sq.attrs.x, sq.attrs.y, sq.attrs.width, sq.attrs.height, sq.attrs.rx].map(Number), [10, -20, 40, 40, 5], 'square gain: Spice box, rounded');
+  assert.ok(draw('gain').all.some((n) => n.tag === 'path' && n.attrs.d === blockSymbol('gain', {inputs: 1}).elements.find((e) => !e.arrow && /Z$/.test(e.attrs.d ?? '')).attrs.d), 'triangle gain: exactly the Spice triangle (not rounded)');
+  assert.ok(draw('sum', {signs: '+-+-', symbolStyle: 'box'}).all.some((n) => n.tag === 'rect' && Number(n.attrs.rx) === 5), 'sum box rounded');
   // sum circle: same circle radius as Spice
   const r = blockSymbol('sum', {inputs: 2, signs: '+-', style: 'circle'}).elements.find((e) => e.tag === 'circle').attrs.r;
   assert.ok(draw('sum', {signs: '+-', symbolStyle: 'circle'}).all.some((n) => n.tag === 'circle' && String(n.attrs.r) === String(r) && !String(n.attrs.class ?? '').includes('fs-port')), 'sum circle radius = Spice');
