@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runModel } from '../assets/js/fastsim/runner.js';
 import { simulate } from '../assets/js/fastsim/engine.js';
+import { BLOCKS } from '../assets/js/fastsim/blocks.js';
 import { DEFAULT_SIM } from '../assets/js/fastsim/model.js';
 import { createNetwork } from '../assets/js/fastsim/network.js';
 
@@ -126,4 +127,50 @@ test('runModel rejeita falha de convergência com instante e dispositivo', async
   ], { dt: 0.001, tStop: 0.005, maxSwitchIter: 1 });
   await assert.rejects(runModel(m, {}, { loader }), e =>
     e.code === 'FASTSIM_CONVERGENCE' && e.time === 0.002 && /D1/.test(e.message) && /t=0.002 s/.test(e.message));
+});
+
+test('senoides de sinal e de tensão respeitam a mesma fase e o início, inclusive no passo da transição', async () => {
+  for (const beforeStart of ['initial', 'offset']) for (const phase of [-90, 0, 90]) {
+    const options = { f: 10, phase, offset: 1, startTime: 0.1, beforeStart };
+    const r = await runModel(model([
+      C('S', 'sine', { y: 'y' }, { amp: 2, ...options }),
+      C('P', 'probe', { u: 'y' }, { name: 's' }),
+      C('V', 'vsine', { p: 'a', n: '0' }, { Vpk: 2, ...options }),
+      C('R', 'resistor', { p: 'a', n: '0' }, { R: 1000 }),
+      C('VM', 'voltmeter', { p: 'a', n: '0', v: 'v' }),
+    ], { dt: 0.01, tStop: 0.13 }), {}, { loader });
+    r.t.forEach((t, k) => {
+      const expected = k < 10 && beforeStart === 'offset' ? 1 :
+        1 + 2 * Math.sin(20 * Math.PI * Math.max(0, t - 0.1) + phase * Math.PI / 180);
+      for (const name of ['s', 'VM']) assert.ok(Math.abs(r.signals[name][k] - expected) < 1e-10, name + ' @ ' + t);
+    });
+  }
+});
+
+test('fonte trifásica mantém cada fase ou zero até o início', async () => {
+  for (const beforeStart of ['initial', 'offset']) {
+    const phases = ['a', 'b', 'c'];
+    const r = await runModel(model([
+      C('V', 'vsine3', { a: 'a', b: 'b', c: 'c', n: '0' }, { Vll: Math.sqrt(1.5), f: 50, phase: 90, startTime: 0.002, beforeStart }),
+      ...phases.flatMap(p => [
+        C('R' + p, 'resistor', { p, n: '0' }, { R: 1 }),
+        C('VM' + p, 'voltmeter', { p, n: '0', v: 'v' + p }),
+      ]),
+    ], { dt: 0.001, tStop: 0.004, physicalCoupling: 'predictive' }), {}, { loader });
+    phases.forEach((p, j) => r.t.forEach((t, k) => {
+      const expected = k < 2 && beforeStart === 'offset' ? 0 : Math.cos(100 * Math.PI * Math.max(0, t - 0.002) - j * 2 * Math.PI / 3);
+      assert.ok(Math.abs(r.signals['VM' + p][k] - expected) < 1e-10);
+    }));
+  }
+});
+
+test('seno vetorial mantém o offset de cada canal e rejeita configurações inválidas', () => {
+  const init = params => BLOCKS.sine.init({ amp: [2, 3], offset: [1, -2], f: 10, phase: 90, ...params }, { id: 'S' });
+  const s = init({ startTime: 0.1, beforeStart: 'offset' }), y = new Float64Array(2);
+  BLOCKS.sine.output(s, [], [y], { t: 0 });
+  assert.deepEqual([...y], [1, -2]);
+  BLOCKS.sine.output(s, [], [y], { t: 0.1 });
+  assert.deepEqual([...y], [3, 1]);
+  assert.throws(() => init({ startTime: -1 }), /startTime/);
+  assert.throws(() => init({ beforeStart: 'other' }), /beforeStart/);
 });

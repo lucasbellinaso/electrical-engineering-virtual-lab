@@ -377,17 +377,17 @@ acoplamento, expressões ou `.param`.
 - Fontes V/I: `Vnome n+ n- [DC] x`, ou uma forma de onda (com `DC x` opcional, ignorado no transiente):
   - `PULSE(v1 v2 [td tr tf pw per])`: padrões td=0, tr=tf=tstep, pw=per=tstop (um único pulso); tr ou tf
     iguais a 0 viram tstep (regra SPICE). Com `per` explícito exige-se per >= tr+pw+tf.
-  - `SIN(vo va [freq td theta phase])`: v = vo para t <= td; depois
-    vo + va e^(-(t-td) theta) sin(2π freq (t-td) + phase·π/180); freq 0/ausente = 1/tstop; fase em graus; theta >= 0.
+  - `SIN(vo va [freq td theta phase])`: com u = max(0, t−td),
+    v = vo + va e^(−u theta) sin(2π freq u + phase·π/180); freq 0/ausente = 1/tstop; fase em graus; theta >= 0.
   - `PWL(t1 v1 t2 v2 ...)`: tempos estritamente crescentes e >= 0; valor constante antes de t1 e depois do último ponto.
 - `IC=valor` em C (tensão n+ para n-) e L (corrente n+ para n-). Cartões aceitam continuação com `+`.
 - Todo cartão inválido gera erro com `code` e `lineNumber` do cartão original.
 
 ### Fase inicial de SIN: comparação externa
 
-A convenção implementada usa `vo` também em `t=0` e exatamente em `t=td`, inclusive para fases não nulas. Logo, para `vo=1`, `va=2` e fases 0°, 90° e −90°, o valor até `td` é sempre 1 V; o limite pela direita de `td` é, respectivamente, 1 V, 3 V e −1 V. Com `td=0`, o primeiro valor é 1 V e o mesmo salto aparece imediatamente após zero. Isso vale com e sem UIC; no circuito RC, o capacitor começa em equilíbrio sem UIC e em seu `IC` com UIC.
+Para `t <= td`, a forma de onda vale `vo + va sin(phase·π/180)`, inclusive em `t=0` e exatamente em `td`. Para `vo=1`, `va=2` e fases 0°, 90° e −90°, os valores são 1 V, 3 V e −1 V. A mesma regra se aplica a fontes V e I e aos transientes lineares e não lineares. Sem UIC, a fonte nesse valor participa do ponto de operação inicial; com UIC, as condições iniciais dos elementos reativos são aplicadas conforme descrito abaixo.
 
-Essa convenção **diverge do ngspice 44.2** observado nos circuitos resistivos de [validação](../scripts/validation/spice-sin/README.md): para fases 90° e −90° o ngspice retornou 3 V e −1 V antes do atraso, respectivamente. Os pontos próximos a `td` não garantem uma amostra exatamente em `td`; com UIC o ngspice não produziu amostra em `t=0` nesses ensaios. LTspice não foi executado. Não se conclui equivalência geral entre simuladores nem se altera o comportamento existente nesta auditoria.
+Nos circuitos resistivos de [validação](../scripts/validation/spice-sin/README.md), esses valores coincidiram com as amostras observadas do ngspice 44.2 antes do atraso. Os ensaios não produziram uma amostra exatamente em `td` nem, com UIC, em `t=0`; LTspice não foi executado. A comparação não estabelece equivalência geral entre simuladores.
 
 ### Condição inicial
 

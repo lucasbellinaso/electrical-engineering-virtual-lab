@@ -10,7 +10,7 @@ import { controlledStyle, validateControlledParams } from '../editor/controlled-
 import { createFastsimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
 import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, LABEL_TYPES, isBundleBlock } from '../editor/domains/fastsim.js';
-import { BLOCKS, toVec, INTEGRATION_METHODS, sampleRate } from './blocks.js';
+import { BLOCKS, toVec, sineTiming, INTEGRATION_METHODS, sampleRate } from './blocks.js';
 import { createNetwork } from './network.js';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
 
@@ -822,10 +822,10 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       }
       case 'capacitor': E.elements.push({ id, kind: 'C', a: node(c, 'p'), b: node(c, 'n'), value: num(c, 'C'), v0: num(c, 'v0'), ...(c.params.rser ? { rser: num(c, 'rser') } : {}) }); break;
       case 'vdc': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'dc', value: num(c, 'V') }) }); break;
-      case 'vsine': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'sine', amp: num(c, 'Vpk'), w: 2 * Math.PI * num(c, 'f'), ph: num(c, 'phase') * Math.PI / 180, off: num(c, 'offset') }) }); break;
+      case 'vsine': E.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'sine', ...sineTiming(c.params, id), amp: num(c, 'Vpk'), w: 2 * Math.PI * num(c, 'f'), ph: num(c, 'phase') * Math.PI / 180, off: num(c, 'offset') }) }); break;
       case 'vsine3': {
-        const vp = num(c, 'Vll') * Math.sqrt(2 / 3), ph = num(c, 'phase') * Math.PI / 180;
-        ['a', 'b', 'c'].forEach((p, k) => E.elements.push({ id: `${id}_${p}`, kind: 'V', a: node(c, p), b: node(c, 'n'), input: addIn(E, { kind: 'sine', amp: vp, w: 2 * Math.PI * num(c, 'f'), ph: ph - k * 2 * Math.PI / 3, off: 0 }) }));
+        const timing = sineTiming(c.params, id), vp = num(c, 'Vll') * Math.sqrt(2 / 3), ph = num(c, 'phase') * Math.PI / 180;
+        ['a', 'b', 'c'].forEach((p, k) => E.elements.push({ id: `${id}_${p}`, kind: 'V', a: node(c, p), b: node(c, 'n'), input: addIn(E, { kind: 'sine', ...timing, amp: vp, w: 2 * Math.PI * num(c, 'f'), ph: ph - k * 2 * Math.PI / 3, off: 0 }) }));
         break;
       }
       case 'idc': E.elements.push({ id, kind: 'I', a: node(c, 'p'), b: node(c, 'n'), input: addIn(E, { kind: 'dc', value: num(c, 'I') }) }); break;

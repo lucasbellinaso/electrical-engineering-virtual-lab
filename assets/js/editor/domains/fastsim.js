@@ -28,6 +28,7 @@ function blockPorts(ins, outs, W, centre) {
   return {W, H, ports: [...ins.map((id, i) => port('in', id, 0, y(i, ins.length))), ...outs.map((id, i) => port('out', id, W, y(i, outs.length)))]};
 }
 const num = (def, unit) => ({type: 'string', default: def, ...(unit ? {unit} : {})});
+const sineStartParams = () => ({startTime: {...num('0', 's'), since: true}, beforeStart: {type: 'enum', options: ['initial', 'offset'], default: 'initial', since: true}});
 /** Sampling offset of a sampled block (first sample at t = offset, then every Ts; docs/FAST-SIM.md, "Tempo discreto e múltiplas taxas"). */
 const OFFSET = {...num('0', 's'), since: true};
 const txt = (def) => ({type: 'string', default: def});
@@ -191,9 +192,9 @@ for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
 // ---- electrical sources ----
 def('vdc', {prefix: 'V', cat: 'sources', ports: E2(), params: {V: num('12', 'V')}, val: ['V', 'V']});
 def('vgnd', {prefix: 'VG', cat: 'sources', W: 40, H: 50, ports: [port('e', 'p', 20, 0)], params: {V: num('12', 'V')}, val: ['V', 'V']});   // source between the pin and ground
-def('vsine', {prefix: 'VS', cat: 'sources', ports: E2(), params: {Vpk: num('311', 'V'), f: num('60', 'Hz'), phase: num('0', '°'), offset: num('0', 'V')}, val: ['Vpk', 'V']});
+def('vsine', {prefix: 'VS', cat: 'sources', ports: E2(), params: {Vpk: num('311', 'V'), f: num('60', 'Hz'), phase: num('0', '°'), offset: num('0', 'V'), ...sineStartParams()}, val: ['Vpk', 'V']});
 def('vsine3', {prefix: 'VT', cat: 'sources', W: 60, H: 60, ports: [port('e', 'a', 0, 10), port('e', 'b', 0, 30), port('e', 'c', 0, 50), port('e', 'n', 60, 30)],
-  params: {Vll: num('380', 'V'), f: num('60', 'Hz'), phase: num('0', '°')}, val: ['Vll', 'V']});
+  params: {Vll: num('380', 'V'), f: num('60', 'Hz'), phase: num('0', '°'), ...sineStartParams()}, val: ['Vll', 'V']});
 def('idc', {prefix: 'IS', cat: 'sources', ports: E2(), params: {I: num('1', 'A')}, val: ['I', 'A']});
 // ---- power semiconductors ----
 // Switch: one control input only (a signal). `pin` (default): the signal enters the pin g on top; `name`: no pin, the signal is written beside the
@@ -286,7 +287,7 @@ def('temp_sensor', {prefix: 'TSN', cat: 'thermal', ports: [port('th', 'p', 0, 20
 const block = (type, ins, outs, o = {}) => { const b = blockPorts(ins, outs, o.W ?? 80, o.centre); def(type, {...o, W: b.W, H: b.H, ports: b.ports}); };
 block('constant', [], ['y'], {prefix: 'K', cat: 'sources', params: {value: txt('1')}, val: ['value', '']});
 block('step', [], ['y'], {prefix: 'ST', cat: 'sources', params: {t0: num('0', 's'), before: txt('0'), after: txt('1')}});
-block('sine', [], ['y'], {prefix: 'SIN', cat: 'sources', params: {amp: txt('1'), f: num('50', 'Hz'), phase: num('0', '°'), offset: txt('0')}});
+block('sine', [], ['y'], {prefix: 'SIN', cat: 'sources', params: {amp: txt('1'), f: num('50', 'Hz'), phase: num('0', '°'), offset: txt('0'), ...sineStartParams()}});
 block('ramp', [], ['y'], {prefix: 'RMP', cat: 'sources', params: {slope: txt('1'), t0: num('0', 's')}});
 block('carrier', [], ['y'], {prefix: 'CAR', cat: 'sources', params: {f: num('10e3', 'Hz'), min: txt('-1'), max: txt('1'), phase: num('0', '°')}, val: ['f', 'Hz']});
 // Same graphic variants as the EEVL Spice blocks (block-symbols.js BLOCK_SYMBOL_STYLES): gain triangle | square, sum circle | box. Last in `params` (the first one is the positional value of the text model).

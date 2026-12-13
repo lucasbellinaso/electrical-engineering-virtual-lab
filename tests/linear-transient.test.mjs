@@ -99,7 +99,7 @@ test('PULSE default rules and waveform evaluation',()=>{
   const z=parseTransientNetlist('t\nV1 a 0 PULSE(0 5 0 0 0 1 2)\nR1 a 0 1\n.tran 1e-3 4\n').sources[0].wave;
   assert.equal(z.tr,1e-3);   // zero edge time -> tstep
   const s={kind:'SIN',vo:1,va:2,freq:10,td:0.1,theta:0,phase:90};
-  assert.equal(evalWaveform(s,0.05),1);assert.ok(Math.abs(evalWaveform(s,0.1+1e-12)-3)<1e-9);
+  assert.equal(evalWaveform(s,0.05),3);assert.ok(Math.abs(evalWaveform(s,0.1+1e-12)-3)<1e-9);
   const d=parseTransientNetlist('t\nV1 a 0 SIN(1 2)\nR1 a 0 1\n.tran 1e-3 0.5\n');
   assert.equal(d.sources[0].wave.freq,1/0.5);
   assert.equal(parseTransientNetlist('t\nI1 a 0 DC 2 SIN(0 1 5)\nR1 a 0 1\n.tran 1e-3 1\n').sources[0].dc,2);

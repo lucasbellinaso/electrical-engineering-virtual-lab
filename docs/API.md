@@ -354,6 +354,8 @@ Análise transiente de R, C, L, V e I (sem diodos); método, erro local e limite
   `tran` (objeto) substitui/dispensa o cartão `.tran` em uso programático.
 - `validateTran({tstep,tstop,tstart,tmax,uic})`, `evalWaveform(wave,t)` e
   `waveformBreakpoints(wave,tstop,limit)` (tempos das descontinuidades de derivada em (0,tstop]).
+  Para SIN, o tempo local é `max(0,t-td)`. Até o início, a fonte mantém `vo + va·sin(phase·π/180)`,
+  inclusive na inicialização do transitório. Essa correção pode mudar resultados antigos com fase não nula.
 - `solveLinearTransient(netlistOuParsed,options)` com padrões `LINEAR_TRANSIENT_DEFAULTS`:
   `method 'trap'|'be' ('trap'), reltol 1e-3, abstol 1e-12, vntol 1e-6, trtol 7, maxSteps 1e6, fixedStep false`
   e opcionais `hmin` (1e-12 tstop), `hmax` (min(tmax,(tstop-tstart)/50)), `tran`, `firstLineIsTitle`.

@@ -91,7 +91,7 @@ export function evalWaveform(w,t){
     return w.v1;
   }
   if(w.kind==='SIN'){
-    const u=t-w.td;if(u<=0)return w.vo;
+    const u=Math.max(0,t-w.td);
     return w.vo+w.va*Math.exp(-u*w.theta)*Math.sin(2*Math.PI*w.freq*u+w.phase*Math.PI/180);
   }
   const T=w.t,V=w.v;if(t<=T[0])return V[0];if(t>=T.at(-1))return V.at(-1);

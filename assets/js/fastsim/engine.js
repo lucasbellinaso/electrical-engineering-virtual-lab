@@ -8,7 +8,7 @@
  * da sua rede (atraso de um passo da rede para os blocos).
  * @module fastsim/engine
  */
-import { BLOCKS, sigLength } from './blocks.js';
+import { BLOCKS, sigLength, sineFactor } from './blocks.js';
 import { createMultiStage } from './multistage.js';
 import { igbtConductionLoss, switchingEnergy, thermalParams, THERMAL_BIN } from './devices.js';
 
@@ -191,7 +191,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       const s = inp[i];
       switch (s.kind) {
         case 'dc': ue[i] = s.value; break;
-        case 'sine': ue[i] = s.amp * Math.sin(s.w * tm + s.ph) + s.off; break;
+        case 'sine': ue[i] = s.amp * sineFactor(s, tm) + s.off; break;
         case 'sig': ue[i] = advance && predictive ? physical.mean(s.sig) : sigs[s.sig][0]; break;
         default: break;
       }
@@ -430,7 +430,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       if (endpoint) {
         for (let i = 0; i < E.inputs.length; i++) {
           const s = E.inputs[i];
-          if (s.kind === 'sine') ue[i] = s.amp * Math.sin(s.w * (c.t + dt) + s.ph) + s.off;
+          if (s.kind === 'sine') ue[i] = s.amp * sineFactor(s, c.t + dt) + s.off;
           if (predictive && s.kind === 'sig') ue[i] = physical.next[s.sig][0];
         }
         st.e.project(xe, ue, endpoint);

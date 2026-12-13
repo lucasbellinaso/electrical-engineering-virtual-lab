@@ -125,12 +125,25 @@ BLOCKS.step = {
     for (let i = 0; i < o.length; i++) o[i] = src[src.length === 1 ? 0 : i];
   },
 };
+// Shared by scalar/vector signals and single/three-phase electrical sources.
+export function sineTiming(p, id) {
+  const startTime = scalar(p.startTime ?? 0, 'startTime', id), beforeStart = p.beforeStart ?? 'initial';
+  if (!Number.isFinite(startTime) || startTime < 0) throw new Error(`fastsim: ${id}.startTime deve ser finito e >= 0`);
+  if (beforeStart !== 'initial' && beforeStart !== 'offset') throw new Error(`fastsim: ${id}.beforeStart deve ser initial ou offset`);
+  return { startTime, beforeStart };
+}
+export function sineFactor(s, t) {
+  const start = s.startTime ?? 0;
+  // Roundoff in k*dt or t+dt must not postpone an aligned jump by a whole step.
+  if (t < start && start - t > 4 * Number.EPSILON * start && s.beforeStart === 'offset') return 0;
+  return Math.sin(s.w * Math.max(0, t - start) + s.ph);
+}
 BLOCKS.sine = {
   feedthrough: () => false, sampleTime: () => 0, pure: true,
   widths: (p) => [Math.max(toVec(p.amp).length, toVec(p.offset ?? 0).length)],
-  init: (p, c) => ({ amp: toVec(p.amp), off: toVec(p.offset ?? 0), w: 2 * Math.PI * scalar(p.f, 'f', c.id), ph: scalar(p.phase ?? 0, 'phase', c.id) * Math.PI / 180 }),
+  init: (p, c) => ({ ...sineTiming(p, c.id), amp: toVec(p.amp), off: toVec(p.offset ?? 0), w: 2 * Math.PI * scalar(p.f, 'f', c.id), ph: scalar(p.phase ?? 0, 'phase', c.id) * Math.PI / 180 }),
   output: (s, ins, outs, c) => {
-    const sn = Math.sin(s.w * c.t + s.ph), o = outs[0];
+    const sn = sineFactor(s, c.t), o = outs[0];
     for (let i = 0; i < o.length; i++) o[i] = s.amp[s.amp.length === 1 ? 0 : i] * sn + s.off[s.off.length === 1 ? 0 : i];
   },
 };

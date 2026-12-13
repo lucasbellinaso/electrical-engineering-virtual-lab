@@ -153,6 +153,15 @@ e os fios nas portas removidas são apagados no mesmo passo de desfazer. Os tipo
 `n` / `nin` / `nout` (os ids de porta não mudam, então os fios valem). Arquivos salvos antes de existirem esses parâmetros recebem o padrão (`n = 2`, `nin = nout = 2`, que
 era o que `mux`, `demux` e `script` desenhavam). A conexão de submodelo é um só tipo do editor, `port` ("Conexão de submodelo"), com o parâmetro `portKind` (`e` elétrica, `m` mecânica rotacional, `th` térmica, `in` sinal de entrada, `out` sinal de saída), que define o pino (`p`, `y` para `in`, `u` para `out`). Os tipos antigos `port_e`, `port_m`, `port_th`, `port_in` e `port_out` abrem como `port` + `portKind` (aliases do pacote). Na paleta, `label` aparece como "Ligação remota".
 
+**Início das senoides.** Em `sine`, `vsine` e `vsine3`, **Instante de início** (`startTime`) é um tempo finito e não negativo em segundos.
+O padrão de 0 s preserva os modelos anteriores. A partir desse instante, inclusive, a saída é
+`offset + A·sin(2πf·(t − startTime) + φ)`, com `f` em Hz e `φ` convertido de graus para radianos.
+**Valor antes do início** (`beforeStart`) escolhe entre **Valor inicial da senoide** (`initial`, padrão),
+que mantém `offset + A·sin(φ)`, e **Offset** (`offset`), que mantém apenas a componente constante e pode causar um salto.
+Em `vsine3`, o offset é zero, a amplitude é `Vll·√(2/3)` e as fases são `φ`, `φ − 120°` e `φ − 240°`.
+A rede elétrica ainda avança com a fonte no ponto médio do passo. Para representar um salto sem atravessá-lo
+dentro do passo, escolha `startTime` múltiplo de `dt`.
+
 | Tipo | Portas | Parâmetros |
 |---|---|---|
 | `ground` | e: `p` | — |
@@ -160,8 +169,8 @@ era o que `mux`, `demux` e `script` desenhavam). A conexão de submodelo é um s
 | `inductor` | e: `p`,`n` | `L`, `i0`, `rser` (resistência série, DCR; valor único, sem variação com a temperatura; 0 = nenhuma), `rpar` (resistência em paralelo; 0 = nenhuma; necessária para indutores em série/corte de indutores) |
 | `capacitor` | e: `p`,`n` | `C`, `v0`, `rser` (resistência série, ESR; valor único, sem variação com a temperatura; 0 = nenhuma) |
 | `vdc` | e: `p`,`n` | `V` |
-| `vsine` | e: `p`,`n` | `Vpk`, `f`, `phase` (graus), `offset` |
-| `vsine3` | e: `a`,`b`,`c`,`n` | `Vll` (rms linha), `f`, `phase` |
+| `vsine` | e: `p`,`n` | `Vpk`, `f`, `phase` (graus), `offset`, `startTime`, `beforeStart` |
+| `vsine3` | e: `a`,`b`,`c`,`n` | `Vll` (rms linha), `f`, `phase`, `startTime`, `beforeStart` |
 | `idc` | e: `p`,`n` | `I` |
 | `vcontrolled` | e: `p`,`n`; in: `u` | `gain`; `symbolStyle` (`pin` \| `name`), `signal` — com `name` não há pino `u`: o sinal é o rótulo ou medidor nomeado escrito acima do losango, depois do ganho quando não é 1 (desenho compartilhado com o EEVL Spice) |
 | `icontrolled` | e: `p`,`n`; in: `u` | `gain` (corrente `gain·u` de `p` para `n` por dentro); `symbolStyle`, `signal` como em `vcontrolled` |
@@ -213,7 +222,7 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `temp_sensor` | th: `p`; out: `T` | — |
 | `constant` | out: `y` | `value` (escalar/vetor) |
 | `step` | out: `y` | `t0`, `before`, `after` |
-| `sine` | out: `y` | `amp`, `f`, `phase`, `offset` |
+| `sine` | out: `y` | `amp`, `f`, `phase`, `offset`, `startTime`, `beforeStart` |
 | `ramp` | out: `y` | `slope`, `t0` |
 | `carrier` | out: `y` | `f`, `min`, `max`, `phase` (triangular) |
 | `gain` | in: `u`; out: `y` | `K` (escalar ou matriz) |
