@@ -207,10 +207,11 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `divide` | in: `n`, `d`; out: `y` | `zero` (`error`\|`clamp`\|`zero`, padrão `error`), `eps` (padrão `1e-9`; só usado com `clamp`): `y = n/d` por elemento, broadcast escalar, complexo como complexo; política de denominador nulo na subseção "Divisão e tabela 1-D" |
 | `lut` | in: `u`; out: `y` | `xtab` (abscissas, estritamente crescentes, ≥ 2), `ytab` (valores, mesmo comprimento), `method` (`linear`\|`nearest`\|`previous`, padrão `linear`), `extrapolation` (`clamp`\|`linear`\|`error`, padrão `clamp`): tabela 1-D `y = f(u)` por elemento |
 | `tf` | in: `u`; out: `y` | `num`, `den` |
-| `dtf` | in: `u`; out: `y` | `num`, `den`, `Ts`, `offset` (padrão 0; ver "Tempo discreto e múltiplas taxas") |
+| `dtf` | in: `u`; out: `y` | `num`, `den`, `Ts`, `offset` (padrão 0; ver "Tempo discreto e múltiplas taxas"); `dmethod` opcional (+ `wc` no `prewarp`): `num`/`den` são então os da FT **contínua**, discretizados por `Ts` |
 | `ss` | in: `u` (largura m); out: `y` (largura p) | `A` (n×n), `B` (n×m), `C` (p×n), `D` (p×m), `x0` (n) — expressões do EEVL Scripts, ex. `[0 1; -100 -2]`. Contínuo `x' = Ax+Bu`, `y = Cx+Du`, ZOH exato com o `dt` da simulação (`c2d`); feedthrough se `D ≠ 0`; saída extrapolada para `pwm`/`compare` como `tf`. Complexo: matrizes reais ⇒ `re` e `im` independentes. |
-| `dss` | in: `u`; out: `y` | mesmos de `ss` + `Ts`: `x[k+1] = Ax[k]+Bu[k]`, `y[k] = Cx[k]+Du[k]` nos instantes `offset + n·Ts` (`offset` opcional, padrão 0); sinal discreto (seção 9, "Tempo discreto e múltiplas taxas"). |
-| `integrator` | in: `u`; out: `y` | `x0`, `lower`, `upper` (complexo: `lower`/`upper` limitam o módulo), `method`: `tustin` (padrão), `predictive` ou `euler` |
+| `dss` | in: `u`; out: `y` | mesmos de `ss` + `Ts` (e `dmethod`/`wc` opcionais, como em `dtf`): `x[k+1] = Ax[k]+Bu[k]`, `y[k] = Cx[k]+Du[k]` nos instantes `offset + n·Ts` (`offset` opcional, padrão 0); sinal discreto (seção 9, "Tempo discreto e múltiplas taxas"). |
+| `integrator` | in: `u` (+ `r` reset, `h` pausa conforme `layout`); out: `y` | `x0`, `lower`, `upper` (complexo: `lower`/`upper` limitam o módulo), `method`: `tustin` (padrão), `predictive` ou `euler`; `layout`: `normal` (padrão) \| `reset` (entradas `u`, `r`) \| `reset-pause` (entradas `u`, `r`, `h`); ver "Integrador: reset e pausa" |
+| `dintegrator` | in: `u` (+ `r`, `h`); out: `y` | integrador de tempo discreto (só real): `Ts`, `offset`, `x0`, `lower`, `upper`, `layout` e a regra: `dmethod` (método de discretização de `1/s`, domínio *discretizado*) ou `imethod` = `forward` \| `backward` \| `trapezoidal` (domínio *discreto*); ver "Domínio contínuo, discretizado e discreto" |
 | `saturation` | in: `u`; out: `y` | `lower`, `upper` (escalares ou vetores da largura do sinal; exige `lower < upper`, erro ao iniciar a simulação; entrada complexa: limita o módulo e preserva o ângulo) |
 | `dynamic_saturation` | in: `u`, `up`, `lo`; out: `y` | — (`y = min(max(u, lo), up)`; larguras por broadcast; se `lo > up` vale `up`) |
 | `rate_limiter` | in: `u`; out: `y` | `rising`, `falling` (unid./s; `falling` negativo como no Simulink, positivo vale como −\|falling\|), `y0` — `y_k = y_{k-1} + clamp(u_k − y_{k-1}, falling·dt, rising·dt)`, `y_0 = y0`; por elemento |
@@ -284,7 +285,7 @@ discreto de uma amostra `Ts`.
 
 ### Um bloco para os dois domínios (`tf`, `ss`)
 
-No editor há **um** bloco de função de transferência e **um** de espaço de estados; o parâmetro `domain` (`continuous` padrão | `discrete`) escolhe a forma. Com `domain=discrete` aparecem `Ts` e `offset` (os mesmos de `dtf`/`dss`) e o desenho passa a usar `z`. No motor, no modelo de texto e na netlist os tipos continuam `tf`, `ss` (contínuos) e `dtf`, `dss` (discretos): `normalizeComponent` (`assets/js/editor/domains/fastsim.js`) converte `tf`/`ss` com `domain=discrete` em `dtf`/`dss` e tira `domain`; um `tf`/`ss` sem `domain` (arquivos antigos, texto) é contínuo. Ao abrir, `dtf`/`dss` são aliases do pacote: `fromJSON` os migra para `tf`/`ss` com `domain=discrete`, mantendo `num`/`den`/`A`…/`Ts`/`offset`; um modelo de texto com `dtf`/`dss` abre no editor do mesmo jeito (`toEditorComponent`). Trocar o domínio de um bloco já posto **não** converte os coeficientes (os padrões dos dois domínios são diferentes): reescreva `den`, `A`… para o novo domínio.
+No editor há **um** bloco de função de transferência e **um** de espaço de estados; o parâmetro `domain` (`continuous` padrão | `discretized` | `discrete`; ver "Domínio contínuo, discretizado e discreto") escolhe a forma. Com `domain=discrete` aparecem `Ts` e `offset` (os mesmos de `dtf`/`dss`) e o desenho passa a usar `z`. No motor, no modelo de texto e na netlist os tipos continuam `tf`, `ss` (contínuos) e `dtf`, `dss` (discretos): `normalizeComponent` (`assets/js/editor/domains/fastsim.js`) converte `tf`/`ss` com `domain=discrete` em `dtf`/`dss` e tira `domain`; um `tf`/`ss` sem `domain` (arquivos antigos, texto) é contínuo. Ao abrir, `dtf`/`dss` são aliases do pacote: `fromJSON` os migra para `tf`/`ss` com `domain=discrete`, mantendo `num`/`den`/`A`…/`Ts`/`offset`; um modelo de texto com `dtf`/`dss` abre no editor do mesmo jeito (`toEditorComponent`). Trocar o domínio de um bloco já posto **não** converte os coeficientes (os padrões dos dois domínios são diferentes): reescreva `den`, `A`… para o novo domínio.
 
 ### Caixas redimensionáveis (`tf`, `ss`)
 
@@ -641,6 +642,31 @@ sem `j`, as perdas são calculadas mas não há `Tj`. Cada domínio precisa de r
 `simulate(plano, {scriptHost, onProgress, signal, onLog})` -> `{t, signals, times, rates, stats:{mechDecimation, thermalDecimation, steps, wallMs, topologies, cacheHits, cacheMisses, scriptCalls}}`,
 `runModel(model, params, {loader, onProgress, onLog, signal})` (async; init -> funções -> simulação -> post). Limitações: complexo só nos blocos listados na seção 3 (sensores e redes físicas não têm complexo); `functions` não enxerga o workspace do `init`
 (passe ganhos pelo vetor de estado `states`); acoplamento entre domínios com atraso de um passo.
+
+### Domínio contínuo, discretizado e discreto (`tf`, `ss`, `integrator`)
+
+No editor, `tf`, `ss` e `integrator` são **um bloco cada**, na categoria **Sistemas Lineares** (junto com `gain` e `sum`), e o parâmetro `domain` tem três valores: `continuous` (padrão), `discretized` (contínuo discretizado) e `discrete`. Arquivos antigos, que só conhecem `continuous` e `discrete`, abrem sem mudança.
+
+| `domain` | o que se digita | tipo no motor |
+|---|---|---|
+| `continuous` | o modelo em `s` | `tf`, `ss`, `integrator` (exatos com o `dt` da simulação) |
+| `discretized` | o modelo **contínuo** + `Ts` (+ `offset`) + método `dmethod` | `dtf`, `dss`, `dintegrator` com `dmethod` |
+| `discrete` | o modelo já em `z` + `Ts` (+ `offset`) | `dtf`, `dss`, `dintegrator` sem `dmethod` |
+
+`Ts` é número ou expressão (`1/fs`, `Ts0/10`), como nos demais blocos discretos; `fs` e `ωs` aparecem só no inspetor. **Métodos de discretização** (`dmethod`; padrão `tustin`): são exatamente os do EEVL Scripts, executados por `c2dModel` de `assets/js/core/discretization.js` (nenhum código novo de conversão): `tustin` (alias `bilinear`, não listado), `zoh` (exato com retentor de ordem zero), `euler` (progressivo, didático), `prewarp` (Tustin com compensação na frequência `wc`, rad/s, 0 < `wc` < π/`Ts`; campo `wc` só aparece com `prewarp`) e `matched` (zeros e polos casados; SISO e próprio). A conversão é feita ao compilar o modelo; erros do `c2dModel` (sistema impróprio, `I − A·Ts/2` singular, `wc` fora da faixa) viram erro de modelo. Em `ss` discretizado a realização discreta é a do `c2dModel`; `x0` é o estado **dessa** realização (igual ao contínuo em `zoh`/`euler`; em Tustin/prewarp o estado difere por uma transformação linear). Trocar o domínio de um bloco já posto **não** converte os campos.
+
+**Integrador discretizado/discreto (`dintegrator`).** Forma geral `H(z) = (b0·z + b1)/(z − 1)`, isto é `y[k] = w[k] + b0·u[k]`, `w[k+1] = y[k] + b1·u[k]`, nos instantes `offset + n·Ts`, com `w[0] = x0` (portanto `y[0] = x0 + b0·u[0]`; só com `b0 = 0` a saída inicial é `x0`). Discretizado: os coeficientes vêm de `c2dModel` aplicado a `1/s` (`zoh` e `euler`: `b0 = 0, b1 = Ts`; `tustin`: `b0 = b1 = Ts/2`; `prewarp`: igual ao Tustin com `Ts` trocado por `tan(wc·Ts/2)/(wc/2)`; `matched`: `b0 = 0, b1 = Ts`). Discreto (`imethod`): `forward` (Euler progressivo, `b0 = 0`, `b1 = Ts`, padrão), `backward` (Euler atrasado, `b0 = Ts`, `b1 = 0`) e `trapezoidal` (= Tustin). Os limites `lower`/`upper` saturam `y` e o estado parte da saída saturada (`w⁺ = y_sat + b1·u`), o anti-windup por saturação. Sem sinais complexos. Só tem passagem direta (`b0 ≠ 0`) pela entrada `u`.
+
+### Integrador: reset e pausa
+
+`layout` (`integrator` e `dintegrator`): `normal` (só `u`), `reset` (comando de reset `r`, embaixo) e `reset-pause` (reset `r` embaixo e pausa `h` em cima). Servem para anti-windup e para zerar o integrador por evento. Semântica exata:
+
+- **Comando por nível, não por borda**: ativo = valor escalar ≠ 0 (bool, int ou real; NaN conta como inativo). Para reagir só a uma borda, passe o comando por um detector de borda (pulso de um passo).
+- **Reset**: o estado volta ao valor inicial `x0` e **fica nele enquanto o comando estiver ativo** (a entrada `u` é ignorada); ao soltar, integra a partir de `x0`. **Pausa**: a saída fica **segurada** no valor atual (a entrada é tratada como zero); ao soltar, retoma de onde parou. **Reset vence a pausa.**
+- **Sem passagem direta**: os comandos agem pelo estado, então o valor lido no passo `k` vale a partir do passo `k+1` (um `dt` de atraso no contínuo; no discreto o comando é lido nos instantes de amostragem e vale a partir da amostra seguinte). Assim o comando pode vir da própria saída do integrador (saturação, comparador) sem laço algébrico. No Tustin do contínuo, o passo seguinte ao comando tem saída = estado (sem a parcela `dt/2·u`).
+- **Contínuo**: vale para `euler`, `tustin`, `predictive` e para `heun`/`rk4`/`rosenbrock` (a derivada é zerada durante reset e pausa e o reset recoloca `x0` ao fim do passo). Sinal complexo: reset e pausa valem para os dois canais; o comando é lido como o primeiro elemento (real).
+- Os comandos são escalares: o mesmo comando atua em todos os elementos de um integrador vetorial.
+- Exemplo: `experiments/fast-sim/examples/anti-windup.evlm` (integração condicional: a pausa liga enquanto o atuador satura). Testes: `tests/fastsim-linear-systems.test.mjs`.
 
 ### Tempo discreto e múltiplas taxas
 

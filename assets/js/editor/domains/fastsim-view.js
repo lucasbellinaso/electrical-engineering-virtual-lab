@@ -157,7 +157,17 @@ const BLOCK = {
   backlash: ({path}) => path('M18 {H-14}L34 {H-14}L50 12M18 {H-14}L30 {H-8}H46L60 12'),
   quantizer: ({path}) => path('M20 {H-12}H28V{H-18}H36V{H-24}H44V12H52'),
   lut: ({path}) => path('M16 {H-12}L30 {H-22}L40 {H-16}L52 12H62'),   // tabela 1-D: curva por trechos
-  integrator: ({text}) => text('1/s', 'mid', 'mid', 14, {tex: '\\frac{1}{s}'}),
+  integrator: ({text, p, W, H}) => {
+    const rule = p.domain === 'discrete' ? p.imethod : null;
+    if (rule === 'backward') text('Ts·z/(z−1)', 'mid', 'mid', 11, {tex: '\\frac{T_s\\,z}{z-1}'});
+    else if (rule === 'trapezoidal') text('Ts(z+1)/2(z−1)', 'mid', 'mid', 10, {tex: '\\frac{T_s(z+1)}{2(z-1)}'});
+    else if (p.domain === 'discrete') text('Ts/(z−1)', 'mid', 'mid', 12, {tex: '\\frac{T_s}{z-1}'});
+    else text('1/s', 'mid', 'mid', 14, {tex: '\\frac{1}{s}'});
+    if (p.domain === 'discretized') text(short(p.dmethod || 'tustin', 8), W - 14, H - 7, 7.5, {tex: rm(short(p.dmethod || 'tustin', 8)), anchor: 'end'});
+    // command pins: reset below, pause above (labels inside the box, next to the pin)
+    if (p.layout === 'reset' || p.layout === 'reset-pause') text('rst', 40, H - 7, 8, {tex: rm('rst')});
+    if (p.layout === 'reset-pause') text('hold', 40, 8, 8, {tex: rm('hold')});
+  },
   zoh: ({text}) => text('ZOH', 'mid', 'mid', 12, {tex: rm('ZOH')}),
   delay: ({text}) => text('z⁻¹', 'mid', 'mid', 14, {tex: 'z^{-1}'}),
   // circular buffer: ring of 6 cells (arcs), write pointer (arrow onto the ring) and N (the size) at the centre
@@ -206,8 +216,10 @@ function stateSpace(disc) {
   };
 }
 BLOCK.dss = stateSpace(true); BLOCK.dtf = fraction(true);
-BLOCK.ss = (a) => stateSpace(a.p.domain === 'discrete')(a);   // one editor block, two domains
-BLOCK.tf = (a) => fraction(a.p.domain === 'discrete')(a);
+// one editor block, three domains: discretized shows the CONTINUOUS model (s) with the method written small in the corner
+const methodTag = ({text, p, W, H}) => { if (p.domain === 'discretized') text(short(p.dmethod || 'tustin', 8), W - 14, H - 6, 7.5, {tex: rm(short(p.dmethod || 'tustin', 8)), anchor: 'end'}); };
+BLOCK.ss = (a) => { stateSpace(a.p.domain === 'discrete')(a); methodTag(a); };
+BLOCK.tf = (a) => { fraction(a.p.domain === 'discrete')(a); methodTag(a); };
 
 /** Submodel instance (type `sub.<key>`): rectangle with the external layout's title and the port names beside each pin (docs/FAST-SIM.md section 3). */
 function subSymbol(component, spec, doc) {

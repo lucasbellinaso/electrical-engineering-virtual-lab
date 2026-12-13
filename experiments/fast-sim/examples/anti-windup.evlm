@@ -1,0 +1,50 @@
+% EEVL Fast Sim text model (docs/FAST-SIM-TEXT.md): anti-windup by conditional integration, with the integrator's pause input.
+model anti_windup
+  title en 'Anti-windup with the integrator pause input'
+  title pt-BR 'Anti-windup com a entrada de pausa do integrador'
+  title es 'Anti-windup con la entrada de pausa del integrador'
+  description en 'First-order plant 1/(s+1) with a PI controller and an actuator limited to ±1. Loop A: plain integrator (winds up). Loop B: the integrator is paused while the actuator is saturated (conditional integration), so it does not wind up.'
+  parameters
+    Kp = 2         % proportional gain
+    Ki = 4         % integral gain [1/s]
+    Rhi = 3        % high reference: needs u > Umax (the actuator saturates)
+    Rlo = 0.8      % final reference: reachable (u = 0.8 in steady state)
+    Tdrop = 1.5    % [s] instant at which the reference drops
+    Umax = 1       % actuator limit
+  end
+  netlist
+    REF1 = step(y=r1, t0=0.2, before=0, after=Rhi)
+    REF2 = step(y=r2, t0=Tdrop, before=0, after=Rhi-Rlo)
+    REF  = sum(u1=r1, u2=r2, y=r, signs='+-')
+    % loop A: no anti-windup
+    EA  = sum(u1=r, u2=ya, y=ea, signs='+-')
+    PA  = gain(u=ea, y=pa, K=Kp)
+    IA  = integrator(u=ea, y=xa, x0=0, lower=-inf, upper=inf)
+    GIA = gain(u=xa, y=ia, K=Ki)
+    UA  = sum(u1=pa, u2=ia, y=ua, signs='++')
+    SA  = saturation(u=ua, y=sa, lower=-Umax, upper=Umax)
+    PLA = tf(u=sa, y=ya, num='[1]', den='[1 1]')
+    % loop B: integrator paused while the actuator is saturated (|u - sat(u)| > 0)
+    EB  = sum(u1=r, u2=yb, y=eb, signs='+-')
+    PB  = gain(u=eb, y=pb, K=Kp)
+    IB  = integrator(u=eb, r=norst, h=hold, y=xb, x0=0, lower=-inf, upper=inf, layout='reset-pause')
+    NO  = constant(y=norst, value=0)          % reset command not used here
+    GIB = gain(u=xb, y=ib, K=Ki)
+    UB  = sum(u1=pb, u2=ib, y=ub, signs='++')
+    SB  = saturation(u=ub, y=sb, lower=-Umax, upper=Umax)
+    DB  = sum(u1=ub, u2=sb, y=db, signs='+-')
+    AB  = mathfn(u=db, y=adb, fn='abs')
+    EPS = constant(y=eps, value=1e-9)
+    CB  = compare(a=adb, b=eps, y=hold, op='>')
+    PLB = tf(u=sb, y=yb, num='[1]', den='[1 1]')
+    P1  = probe(u=r, name='r')
+    P2  = probe(u=ya, name='yA')
+    P3  = probe(u=yb, name='yB')
+    P4  = probe(u=xb, name='integral_B')
+  end
+  post
+    figure(1);
+    plot(t, r, t, yA, t, yB); legend('r', 'A: plain', 'B: paused'); xlabel('t (s)'); title('Anti-windup by conditional integration'); grid on;
+  end
+  simulation tStop=6 dt=1e-3 decimation=10
+end

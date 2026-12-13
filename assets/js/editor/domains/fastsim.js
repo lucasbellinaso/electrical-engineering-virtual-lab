@@ -285,7 +285,7 @@ block('ramp', [], ['y'], {prefix: 'RMP', cat: 'sources', params: {slope: txt('1'
 block('carrier', [], ['y'], {prefix: 'CAR', cat: 'sources', params: {f: num('10e3', 'Hz'), min: txt('-1'), max: txt('1'), phase: num('0', '°')}, val: ['f', 'Hz']});
 // Same graphic variants as the EEVL Spice blocks (block-symbols.js BLOCK_SYMBOL_STYLES): gain triangle | square, sum circle | box. Last in `params` (the first one is the positional value of the text model).
 const blockStyle = (opts) => ({symbolStyle: {type: 'enum', options: opts, default: opts[0], since: true}});
-block('gain', ['u'], ['y'], {prefix: 'G', cat: 'math', params: {K: txt('1'), ...blockStyle(['triangle', 'square'])}, val: ['K', '']});
+block('gain', ['u'], ['y'], {prefix: 'G', cat: 'linear', params: {K: txt('1'), ...blockStyle(['triangle', 'square'])}, val: ['K', '']});
 // Sum: five layouts (icons, `symbolStyle`): circle (2 inputs: left + below), circle-tb (2: above + below), circle3 (3: left, below, above), box (box with Σ,
 // 4 or more inputs) and circle-sigma (Fast Sim only: ONE input with a vector, circle with Σ inside, y = the sum of its elements; same as over = elements).
 // The layout defines the number of signs (inputs); choosing one or changing the signs keeps them linked (derive).
@@ -306,7 +306,7 @@ function sumPorts(p) {
 const SUM_PARAMS = {signs: txt('+-'), over: {type: 'enum', options: ['ports', 'elements'], default: 'ports', since: true}, ...blockStyle(SUM_STYLES)};
 {
   const first = sumPorts(Object.fromEntries(Object.entries(SUM_PARAMS).map(([k, s]) => [k, s.default])));
-  def('sum', {prefix: 'SUM', cat: 'math', centre: true, layout: sumPorts, W: first.W, H: first.H, ports: first.ports, params: SUM_PARAMS, val: ['signs', '']});
+  def('sum', {prefix: 'SUM', cat: 'linear', centre: true, layout: sumPorts, W: first.W, H: first.H, ports: first.ports, params: SUM_PARAMS, val: ['signs', '']});
 }
 dynBlock('product', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'PR', cat: 'math', centre: true, params: {n: count(2, 2, MAXN)}});
 block('saturation', ['u'], ['y'], {prefix: 'SAT', cat: 'math', params: {lower: txt('-1'), upper: txt('1')}});
@@ -317,19 +317,52 @@ block('relay', ['u'], ['y'], {prefix: 'RLY', cat: 'math', params: {on: txt('0.5'
 block('backlash', ['u'], ['y'], {prefix: 'BKL', cat: 'math', params: {width: txt('0.2'), y0: txt('0')}});
 block('abc2dq', ['abc', 'theta'], ['dq'], {prefix: 'PK', cat: 'math'});
 block('dq2abc', ['dq', 'theta'], ['abc'], {prefix: 'IPK', cat: 'math'});
-// Transfer function and state space: ONE editor block each; `domain` = continuous | discrete. The discrete form (Ts, offset) is the engine's `dtf` / `dss`
-// (normalizeComponent maps it; the old editor types dtf / dss are package aliases that fromJSON migrates to `tf` / `ss` with domain=discrete).
-const DOMAIN = {type: 'enum', options: ['continuous', 'discrete'], default: 'continuous', since: true};
-const DISCRETE = {when: {domain: ['discrete']}};
+// Transfer function, state space and integrator: ONE editor block each; `domain` = continuous | discretized | discrete.
+//  - continuous: the model in s (the engine discretizes it exactly with the simulation step dt, or integrates it: `tf`, `ss`, `integrator`).
+//  - discretized ("contínuo discretizado"): the person writes the CONTINUOUS model and the block is discretized with period Ts by `dmethod` (default Tustin),
+//    with the methods of the EEVL Scripts (core/discretization.js, `c2d`); `wc` (rad/s) only for prewarp. The engine's `dtf` / `dss` / `dintegrator` with `dmethod`.
+//  - discrete: the model already in z (`dtf` / `dss` / `dintegrator`, with Ts and offset). The integrator then picks its rule by `imethod`.
+// (normalizeComponent maps it; the old editor types dtf / dss are package aliases that fromJSON migrates to `tf` / `ss` with domain=discrete.) Files saved with
+// only continuous | discrete keep working: the values are the same.
+export const BOX_DOMAINS = Object.freeze(['continuous', 'discretized', 'discrete']);
+/** Discretization methods of the discretized domain: the ones of the EEVL Scripts `c2d` (core/discretization.js); `bilinear` is an alias of tustin there and is not listed. */
+export const DISCRETIZATION_METHODS = Object.freeze(['tustin', 'zoh', 'euler', 'prewarp', 'matched']);
+/** Rules of the discrete integrator (domain = discrete): forward Euler y[k]=y[k-1]+Ts·u[k-1], backward Euler y[k]=y[k-1]+Ts·u[k], trapezoidal (= Tustin). */
+export const INTEGRATOR_RULES = Object.freeze(['forward', 'backward', 'trapezoidal']);
+const DOMAIN = {type: 'enum', options: [...BOX_DOMAINS], default: 'continuous', since: true};
+const SAMPLED = {when: {domain: ['discretized', 'discrete']}};
+const DISCRETIZED = {when: {domain: ['discretized']}};
 const TF_C = {num: txt('[1]'), den: txt('[1e-3 1]')};
 const SS_C = {A: txt('[0 1; -100 -2]'), B: txt('[0; 1]'), C: txt('[1 0]'), D: txt('0'), x0: txt('0')};
-const TS_D = {Ts: {...num('1e-4', 's'), since: true, ...DISCRETE}, offset: {...OFFSET, ...DISCRETE}};
-resizableBlock('tf', ['u'], ['y'], {prefix: 'TF', cat: 'continuous', params: {domain: DOMAIN, ...TF_C, ...TS_D}});
-resizableBlock('ss', ['u'], ['y'], {prefix: 'SS', cat: 'continuous', params: {domain: DOMAIN, ...SS_C, ...TS_D}});
-block('integrator', ['u'], ['y'], {prefix: 'INT', cat: 'continuous', params: {x0: txt('0'), lower: txt('-inf'), upper: txt('inf')}});
+const DMETHOD = {type: 'enum', options: [...DISCRETIZATION_METHODS], default: 'tustin', since: true, ...DISCRETIZED};
+const WC = {...num('1', 'rad/s'), since: true, when: {domain: ['discretized'], dmethod: ['prewarp']}};
+const TS_D = {Ts: {...num('1e-4', 's'), since: true, ...SAMPLED}, offset: {...OFFSET, ...SAMPLED}, dmethod: DMETHOD, wc: WC};
+resizableBlock('tf', ['u'], ['y'], {prefix: 'TF', cat: 'linear', params: {domain: DOMAIN, ...TF_C, ...TS_D}});
+resizableBlock('ss', ['u'], ['y'], {prefix: 'SS', cat: 'linear', params: {domain: DOMAIN, ...SS_C, ...TS_D}});
+/**
+ * Integrator layouts (`layout`): normal (u), reset (u + command below) and reset-pause (u + reset below + pause above). Commands are LEVELS (active = non zero):
+ * reset takes the state back to the initial value x0 and keeps it there; pause holds the output. Reset wins over pause. They act through the state, without feedthrough
+ * (one step later), so the integrator's own output may drive them (anti-windup). docs/FAST-SIM.md, `integrator`.
+ */
+export const INTEGRATOR_LAYOUTS = Object.freeze(['normal', 'reset', 'reset-pause']);
+const integratorPorts = (p) => {
+  const lay = p?.layout, rst = lay === 'reset' || lay === 'reset-pause';
+  return {W: 80, H: 40, ports: [port('in', 'u', 0, 20), ...(rst ? [port('in', 'r', 40, 40)] : []), ...(lay === 'reset-pause' ? [port('in', 'h', 40, 0)] : []), port('out', 'y', 80, 20)]};
+};
+const INT_PARAMS = {x0: txt('0'), lower: txt('-inf'), upper: txt('inf'), layout: {type: 'enum', options: [...INTEGRATOR_LAYOUTS], default: 'normal', since: true}};
+{
+  const first = integratorPorts({});
+  def('integrator', {prefix: 'INT', cat: 'linear', layout: integratorPorts, W: first.W, H: first.H, ports: first.ports,
+    params: {domain: DOMAIN, ...INT_PARAMS, imethod: {type: 'enum', options: [...INTEGRATOR_RULES], default: 'forward', since: true, when: {domain: ['discrete']}}, ...TS_D}});
+  // engine-only discrete form (see boxToEngine): same pins and parameters, with Ts / offset and `dmethod` (discretized) or `imethod` (discrete)
+  def('dintegrator', {prefix: 'DINT', cat: '_engine', layout: integratorPorts, W: first.W, H: first.H, ports: first.ports,
+    params: {...INT_PARAMS, Ts: num('1e-4', 's'), offset: OFFSET, dmethod: {type: 'string', default: '', since: true}, imethod: {type: 'string', default: '', since: true}, wc: {...num('1', 'rad/s'), since: true}}});
+}
 // Engine-only types (cat '_engine': not in the palette nor in the editor types): the discrete forms of tf / ss, as the engine and the text models know them.
-resizableBlock('dtf', ['u'], ['y'], {prefix: 'DTF', cat: '_engine', params: {num: txt('[1]'), den: txt('[1 -0.5]'), Ts: num('1e-4', 's'), offset: OFFSET}});
-resizableBlock('dss', ['u'], ['y'], {prefix: 'DSS', cat: '_engine', params: {A: txt('[0.9]'), B: txt('[1]'), C: txt('[1]'), D: txt('0'), x0: txt('0'), Ts: num('1e-4', 's'), offset: OFFSET}});
+// `dmethod` (empty = the coefficients are already in z) makes num / den (A, B, C, D) the CONTINUOUS model, discretized by Ts with that method (`wc`: prewarp).
+const ENGINE_DISC = {dmethod: {type: 'string', default: '', since: true}, wc: {...num('1', 'rad/s'), since: true}};
+resizableBlock('dtf', ['u'], ['y'], {prefix: 'DTF', cat: '_engine', params: {num: txt('[1]'), den: txt('[1 -0.5]'), Ts: num('1e-4', 's'), offset: OFFSET, ...ENGINE_DISC}});
+resizableBlock('dss', ['u'], ['y'], {prefix: 'DSS', cat: '_engine', params: {A: txt('[0.9]'), B: txt('[1]'), C: txt('[1]'), D: txt('0'), x0: txt('0'), Ts: num('1e-4', 's'), offset: OFFSET, ...ENGINE_DISC}});
 block('zoh', ['u'], ['y'], {prefix: 'ZOH', cat: 'discrete', params: {Ts: num('1e-4', 's'), offset: OFFSET}, val: ['Ts', 's']});
 // Sampler (amostrador): switch with an arrow and Tₛ above it. Ts (s) is the only editable rate (a number or an expression such as 1/fs or Ts/10); fs (Hz) and ωs (rad/s)
 // are shown small under Ts in the inspector (fieldHint), not on the canvas. Old files may still carry fs, ws and show: they are ignored. Pins at y = 30 so the label fits above the switch.
@@ -421,17 +454,23 @@ const COUNT_ALIASES = {
   script1: {type: 'script', params: {nin: 1, nout: 1}}, script3: {type: 'script', params: {nin: 3, nout: 3}},
   script4: {type: 'script', params: {nin: 4, nout: 4}}, script6: {type: 'script', params: {nin: 6, nout: 6}},
 };
-const BOX_ALIASES = {dtf: {type: 'tf', params: {domain: 'discrete'}}, dss: {type: 'ss', params: {domain: 'discrete'}}};
+const BOX_ALIASES = {dtf: {type: 'tf', params: {domain: 'discrete'}}, dss: {type: 'ss', params: {domain: 'discrete'}}, dintegrator: {type: 'integrator', params: {domain: 'discrete'}}};
 export const FASTSIM_ALIASES = Object.freeze({
   ...COUNT_ALIASES, ...PORT_ALIASES, ...BOX_ALIASES,
 });
-/** Editor tf / ss -> engine type: `domain=discrete` is `dtf` / `dss` (keeps Ts, offset); continuous drops the discrete-only params. `domain` never reaches the engine. */
-const DISCRETE_OF = {tf: 'dtf', ss: 'dss'};
+/** Editor tf / ss / integrator -> engine type: `domain=discrete` is `dtf` / `dss` / `dintegrator` (keeps Ts, offset); `discretized` is the same with `dmethod` (and `wc` for prewarp); continuous drops the sampled-only params. `domain` never reaches the engine. */
+const DISCRETE_OF = {tf: 'dtf', ss: 'dss', integrator: 'dintegrator'};
 export const isUnifiedBox = (type) => type in DISCRETE_OF;
 function boxToEngine(c) {
   if (!isUnifiedBox(c.type)) return c;
-  const {domain, Ts, offset, ...rest} = c.params ?? {};
-  if (domain === 'discrete') return {...c, type: DISCRETE_OF[c.type], params: {...rest, Ts: Ts ?? '1e-4', ...(offset !== undefined ? {offset} : {})}};
+  const {domain, Ts, offset, dmethod, imethod, wc, ...rest} = c.params ?? {};
+  const integ = c.type === 'integrator';
+  if (domain === 'discretized' || domain === 'discrete') {
+    const out = {...rest, Ts: Ts ?? '1e-4', ...(offset !== undefined ? {offset} : {})};
+    if (domain === 'discretized') { out.dmethod = dmethod || 'tustin'; if (out.dmethod === 'prewarp' && wc !== undefined) out.wc = wc; }
+    else if (integ) out.imethod = imethod || 'forward';
+    return {...c, type: DISCRETE_OF[c.type], params: out};
+  }
   return {...c, params: rest};
 }
 /**
@@ -502,7 +541,7 @@ export function normalizeDiagram(diagram) {
 }
 
 export const FASTSIM_CATEGORIES = Object.freeze([
-  'electrical', 'nonlinear', 'power', 'machines', 'mechanical', 'thermal', 'sources', 'math', 'continuous', 'discrete', 'logic', 'routing', 'scripts', 'sinks',
+  'electrical', 'nonlinear', 'power', 'machines', 'mechanical', 'thermal', 'sources', 'math', 'linear', 'discrete', 'logic', 'routing', 'scripts', 'sinks',
 ].map((id) => Object.freeze({id, types: Object.freeze(Object.entries(SPECS).filter(([, s]) => s.cat === id).map(([t]) => t))})));
 
 /**
@@ -551,14 +590,14 @@ const quantizerDerive = (params, changed) => {
 const derive = (type) => type === 'sum' ? sumDerive : type === 'quantizer' ? quantizerDerive : undefined;
 
 /** Blocks with a sampling period Ts (tf / ss only when `domain` is discrete). Ts is their only rate field: fs and ωs are results, shown under it in the inspector (fieldHint). */
-export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script'].includes(c.type) || ((c.type === 'tf' || c.type === 'ss') && c.params?.domain === 'discrete');
+export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script'].includes(c.type) || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));
 /** Two small lines "fₛ = … Hz" and "ωₛ = … rad/s" for a constant Ts (an expression with model variables gives none: it is known only when the simulation runs). */
 export function rateReadoutLines(component) {
   if (!hasPeriod(component)) return [];
   const r = rateReadout(component.params?.Ts);
   return r ? [`fₛ = ${r.fs}`, `ωₛ = ${r.ws}`] : [];
 }
-const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'tf', 'ss']);
+const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'tf', 'ss', 'integrator']);
 const periodHint = (name, raw, params) => {
   if (name !== 'Ts') return null;
   const r = rateReadout(raw);
@@ -613,6 +652,7 @@ export const fastsimDomain = Object.freeze({
 });
 /** Types of the engine and of the text models: the editor types, with the canonical voltage and current sensors in place of the editor meters (see CANONICAL_METERS). */
 // Engine descriptors of the boxes: tf / ss are continuous only (the discrete forms are dtf / dss, see boxToEngine).
-const ENGINE_BOXES = Object.fromEntries([['tf', TF_C], ['ss', SS_C], ['dtf'], ['dss']].map(([t, base]) => [t,
-  descriptor(t, base ? {...SPECS[t], params: {...base, cols: SPECS[t].params.cols, rows: SPECS[t].params.rows}} : SPECS[t])]));
+const ENGINE_BOXES = {...Object.fromEntries([['tf', TF_C], ['ss', SS_C], ['dtf'], ['dss']].map(([t, base]) => [t,
+  descriptor(t, base ? {...SPECS[t], params: {...base, cols: SPECS[t].params.cols, rows: SPECS[t].params.rows}} : SPECS[t])])),
+  integrator: descriptor('integrator', {...SPECS.integrator, params: INT_PARAMS}), dintegrator: descriptor('dintegrator', SPECS.dintegrator)};
 export const FASTSIM_MODEL_TYPES = Object.freeze({...fastsimDomain.types, ...CANONICAL_METERS, ...ENGINE_BOXES, quantizer_s: descriptor('quantizer_s', SPECS.quantizer_s)});

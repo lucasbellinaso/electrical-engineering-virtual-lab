@@ -61,6 +61,7 @@ export function portSpecs(type, params = {}) {
     case 'mux': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
     case 'selector': return [I('u'), ...(params.mode === 'port' ? [I('idx')] : []), O('y')];
     case 'logic': case 'minmax': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
+    case 'integrator': case 'dintegrator': return [I('u'), ...(['reset', 'reset-pause'].includes(params.layout) ? [I('r')] : []), ...(params.layout === 'reset-pause' ? [I('h')] : []), O('y')];   // r: reset, h: pausa (hold)
     case 'tf': case 'ss': case 'dtf': case 'dss': return [I('u'), O('y')];   // resizable boxes (cols x rows): the pins do not change
     case 'mathfn': return [I('u'), ...(params.fn === 'atan2' || params.fn === 'mod' ? [I('v')] : []), O('y')];
     case 'demux': return [I('u'), ...seq('y', structural(params, 'n', 2)).map(O)];
@@ -709,7 +710,8 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     const indeg = blocks.map(() => 0), succ = blocks.map(() => []);
     blocks.forEach((b, i) => {
       if (!BLOCKS[b.type].feedthrough(b.params)) return;
-      for (const s of b.inSig) { const j = driverBlock.get(s); if (j !== undefined && j !== i) { succ[j].push(i); indeg[i]++; } else if (j === i) { indeg[i]++; } }
+      const only = BLOCKS[b.type].feedIns?.(b.params);   // entradas com passagem direta (o resto, como reset e pausa do integrador, age pelo estado)
+      for (const s of only ? only.map((k) => b.inSig[k]).filter((x) => x !== undefined) : b.inSig) { const j = driverBlock.get(s); if (j !== undefined && j !== i) { succ[j].push(i); indeg[i]++; } else if (j === i) { indeg[i]++; } }
     });
     order = []; const q = [];
     indeg.forEach((d, i) => { if (d === 0) q.push(i); });

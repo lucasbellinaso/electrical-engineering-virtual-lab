@@ -40,7 +40,7 @@ const EXTRA_PARAMS = { quantizer: ['dtype'] };
 const STRUCTURAL = ['signs', 'n', 'nin', 'nout'];
 const COUNTS = ['n', 'nin', 'nout'];
 /** Non-count parameters that also decide the ports of one type (selector.mode adds `idx`; mathfn.fn adds `v`; voltmeter.grounded=1 drops `n`). */
-const PORT_PARAMS = { selector: ['mode'], mathfn: ['fn'], voltmeter: ['grounded'] };
+const PORT_PARAMS = { selector: ['mode'], mathfn: ['fn'], voltmeter: ['grounded'], integrator: ['layout'], dintegrator: ['layout'] };
 const structKeys = (type) => (PORT_PARAMS[type] ? [...STRUCTURAL, ...PORT_PARAMS[type]] : STRUCTURAL);
 
 /* ----------------------------- messages (en, pt-BR, es) ----------------------------- */
@@ -1105,7 +1105,8 @@ function topologySignature(nl) {
   for (const c of nl.components) {
     if (GR[c.type]) continue;   // ground symbols only mark reference nets (the diagram draws one per pin), they are not part of the signature
     const id = c.type === 'port' ? `port:${c.params?.name}` : c.id;
-    const sp = structKeys(c.type).filter((k) => c.params?.[k] !== undefined && c.type !== 'port').map((k) => `${k}=${k === 'signs' ? String(c.params[k]).length : String(c.params[k])}`).join(',');
+    const sv = (k) => c.params?.[k] ?? (k === 'layout' ? 'normal' : undefined);   // the integrator's layout decides its pins; absent = normal
+    const sp = structKeys(c.type).filter((k) => sv(k) !== undefined && c.type !== 'port').map((k) => `${k}=${k === 'signs' ? String(c.params[k]).length : String(sv(k))}`).join(',');
     comps.set(id, `${canonType(c.type)}${c.type === 'port' ? `/${c.params?.portKind ?? 'e'}` : ''}|${sp}`);
     for (const [p, net] of Object.entries(c.ports ?? {})) pin.set(`${id}.${c.type === 'port' ? 'p' : p}`, GROUND_ALIASES.has(String(net)) ? '@0' : (groundOf.get(String(net)) ?? String(net)));
   }
