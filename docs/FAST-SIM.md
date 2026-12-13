@@ -256,6 +256,7 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `zoh` | in: `u`; out: `y` | `Ts`, `offset` — amostra a entrada e segura: a saída é um sinal contínuo em escada (o D/A explícito) |
 | `delay` | in: `u`; out: `y` | `Ts`, `x0`, `offset` (atraso unitário discreto) |
 | `delayn` | in: `u`; out: `y` | `Ts`, `N` (inteiro ≥ 1), `x0`, `offset` — atraso de N amostras, z⁻ᴺ: `y[n] = u[n−N]`, as N primeiras saídas valem `x0` (fila circular de N posições); com N = 1 coincide com `delay`; o símbolo mostra z⁻ᴺ |
+| `tdelay` (atraso e^(−sτd), em Matemático) | in: `u`; out: `y` | `tau` (s), `x0` — y(t) = u(t − τd), em um buffer circular amostrado no passo da simulação; τd fora dos múltiplos do passo é interpolado linearmente; τd menor que um passo vale um passo (com aviso); sem passagem direta (fecha malhas); antes de t = τd a saída é `x0`; vetores e complexos como no `delay` |
 | `sampler` (amostrador) | in: `u`; out: `y` | `Ts` (s; número ou expressão, como `1/fs` ou `Ts0/10`), `offset`: transforma o sinal em discreto (amostras em `offset + n·Ts`); `fs = 1/Ts` e `ωs = 2π/Ts` não são parâmetros: o inspetor os mostra, pequenos, logo abaixo do campo Ts (não no canvas) (seção 9, "Tempo discreto e múltiplas taxas") |
 | `compare` | in: `a`,`b`; out: `y` (bool) | `op` (`>`,`<`,`>=`,`<=`) |
 | `not` | in: `u`; out: `y` | — |

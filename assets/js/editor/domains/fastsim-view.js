@@ -195,6 +195,7 @@ const BLOCK = {
     path(`M${cx} ${cy - r - 9}V${cy - r - 3}M${cx - 2.5} ${cy - r - 5.5}L${cx} ${cy - r - 2.5}L${cx + 2.5} ${cy - r - 5.5}`, {class: 'fs-arrow'});
     text('N', 'mid', 'mid', 8, {tex: 'N'});
   },
+  tdelay: ({text}) => text('e⁻ˢᵗ', 'mid', 'mid', 14, {tex: 'e^{-s\\tau_d}'}),
   delayn: ({text}) => text('z⁻ᴺ', 'mid', 'mid', 14, {tex: 'z^{-N}'}),
   compare: ({text, p}) => text(p.op, 'mid', 'mid', 15),
   not: ({text}) => text('NOT', 'mid', 'mid', 12, {tex: rm('NOT')}),
