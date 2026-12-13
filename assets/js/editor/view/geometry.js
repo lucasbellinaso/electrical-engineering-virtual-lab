@@ -43,6 +43,23 @@ export function fitBox(bbox, W, H, margin = 40, minWidth = 0) {
   w = Math.min(ZOOM_LIMITS.maxW, Math.max(ZOOM_LIMITS.minW, minWidth, w)); h = w / aspect;
   return {x: bbox.x + bbox.w / 2 - w / 2, y: bbox.y + bbox.h / 2 - h / 2, w, h};
 }
+/** Keep labels near their nominal size on narrow portrait canvases. */
+export function openingBox(bbox, W, H, components = []) {
+  const full = fitBox(bbox, W, H, 40, 360);
+  if (!bbox || W <= 1 || W > 600 || H <= W || full.w <= W / 0.9) return full;
+  const w = Math.max(ZOOM_LIMITS.minW, W / 0.9), h = w * H / W;
+  let cx = bbox.x + bbox.w / 2, cy = bbox.y + bbox.h / 2;
+  // Avoid opening on empty space between distant clusters.
+  let best = Infinity, anchor;
+  for (const c of components) {
+    if (!c) continue;
+    const x = c.x + c.w / 2, y = c.y + c.h / 2;
+    const distance = Math.hypot((x - cx) / w, (y - cy) / h);
+    if (distance < best) { best = distance; anchor = {x, y}; }
+  }
+  if (anchor && best > 0.35) { cx = anchor.x; cy = anchor.y; }
+  return {x: cx - w / 2, y: cy - h / 2, w, h};
+}
 export function unionBox(boxes) {
   const list = boxes.filter(Boolean);
   if (!list.length) return null;

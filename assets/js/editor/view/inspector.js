@@ -66,6 +66,13 @@ export function iconRowsOf(ids, groups = null) {
   for (let i = 0; i < ids.length; i += ICON_COLS) rows.push(ids.slice(i, i + ICON_COLS));
   return rows;
 }
+/** Keep the resistor's primary value, topology choices, and measurement controls together in that order. */
+export function inspectorParamOrder(type, names) {
+  if (type !== 'resistor') return names;
+  const priority = ['value', 'R', 'symbolStyle', 'modelLevel', 'measure', 'measureV', 'measureI', 'showPolarity'];
+  const rank = new Map(priority.map((name, index) => [name, index]));
+  return [...names].sort((a, b) => (rank.get(a) ?? priority.length) - (rank.get(b) ?? priority.length));
+}
 /**
  * Grid of miniatures, one radio button per choice (`choices`: [{id, label, art: () => Element}], laid out by `rows` of ids); the choice `current()` is
  * highlighted. `pick(id)` is called on a click, the arrows, Home or End (radio-group keys: moving is choosing). Returns {row, update}.
@@ -147,7 +154,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     // switching e.g. a source mode immediately shows that mode's fields.
     const GROUP_HIDE = new Set(['invert', 'core', 'showDots']), OWN_HIDE = new Set(['value', 'partner', 'k', 'form']);   // a group of coupled inductors edits the fields of the equivalent transformer
     const groupNames = grp ? Object.keys(grp.vd.params).filter((n) => !GROUP_HIDE.has(n) && !/^r\d+$/.test(n)) : [];
-    const ownNames = Object.keys(d.params).filter((n) => !d.params[n].hidden && !(comp.type === 'diode' && ['libraryFile', 'libraryModel'].includes(n)) && !(d.drawing && comp.params.kind !== 'arrow' && ['arrowStart','arrowEnd'].includes(n)) && !(d.drawing && comp.params.kind !== 'box' && n === 'cornerRadius') && (!grp || !OWN_HIDE.has(n)));
+    const ownNames = inspectorParamOrder(comp.type, Object.keys(d.params).filter((n) => !d.params[n].hidden && !(comp.type === 'diode' && ['libraryFile', 'libraryModel'].includes(n)) && !(d.drawing && comp.params.kind !== 'arrow' && ['arrowStart','arrowEnd'].includes(n)) && !(d.drawing && comp.params.kind !== 'box' && n === 'cornerRadius') && (!grp || !OWN_HIDE.has(n))));
     // the checkbox that shows the value sits beside the main parameter (the value of R/C/L, the DC level of a source, gm, gain...)
     const primary = d.netLabel || d.annotation || d.fixedLabel ? null : grp ? 'l1' : ['value', 'dc', 'gm', 'gain', 'r', 'l1', 'vt', 'w', 'is', 'bv'].find((n) => n in d.params && !['enum', 'boolean'].includes(d.params[n].type)) ?? ownNames.find((n) => !['enum', 'boolean'].includes(d.params[n].type));
     if (!groupNames.length && !ownNames.length) form.append(h('p', {class: 'eev-inspector-empty', text: t('inspector.noParams')}));
@@ -156,7 +163,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       const s = sd.params[name], id = `eev-p-${comp.id}-${name}`, errId = id + '-err';
       // label: `param.<type>.<name>` when a type names a shared parameter differently (Latch / Flip-flop `kind` = Type, a drawing's = Shape), else `param.<name>`
       const own = `param.${comp.type}.${name}`, label = h('label', {for: id, text: t(own) !== own ? t(own) : t('param.' + name) === 'param.' + name ? name : t('param.' + name)});
-      if (s.unit) label.append(h('span', {class: 'eev-unit', text: ` (${s.unit})`}));
+      if (s.unit) label.append(h('span', {class: 'eev-unit', text: ` (${s.unit === "ohm" ? "Ω" : s.unit})`}));
       let input;
       const value = params[name];
       // option text: `opt.<type>.<value>` (a type naming the options of its own symbol, e.g. the voltmeter's circle / amplifier / name / signs),

@@ -6,7 +6,7 @@
 import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter, pivotOf, TILTABLE, tiltedPoint, componentPorts, endpointPosition} from '../document.js?v=1.1.183';
 import {renderCanvasNote} from './canvas-note.js?v=1.1.183';
 import {DRAWING_KINDS, DRAWING_TYPE, MAX_DRAWING_POINTS} from '../drawing.js?v=1.1.183';
-import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, unionBox,
+import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, openingBox, unionBox,
   rectFromPoints, transformBBox, placementMatrix, tiltedMatrix, matrixBBox, nearestPort, marqueeSelect, pointInRect} from './geometry.js?v=1.1.183';
 import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize, layoutLabelLines, layoutLabelSlots} from './interaction.js?v=1.1.183';
 import {simplifyPath, locateOnPath, hopPathData} from '../wire-geometry.js?v=1.1.183';
@@ -128,7 +128,9 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     status.dataset.kind = kind;
     onMessage?.(text, kind);
   }
-  function applyViewBox() {
+  let automatic = false;
+  function applyViewBox(initial = false) {
+    automatic = initial;
     const r = rectOf();
     vb = fixAspect(vb, r.width, r.height);
     svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
@@ -1020,6 +1022,13 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   function contentBox() {
     return unionBox([...scene.components.map((c) => c.bbox), ...(scene.labels ?? []), ...scene.wires.map((w) => unionBox(w.points.map((p) => ({x: p.x, y: p.y, w: 0, h: 0}))))]);
   }
+  function fitInitial() {
+    const {width, height} = rectOf();
+    automatic = true;
+    if (width <= 1 || height <= 1) return;
+    vb = openingBox(contentBox(), width, height, scene.components.map((c) => c.bbox));
+    applyViewBox(true);
+  }
   function fit() { const r = rectOf(); vb = fitBox(contentBox(), r.width, r.height, 40, 360); applyViewBox(); }
   function zoomCentered(f) { zoomView(f, {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2}); }
   function zoomView(f, w) { vb = zoomAt(vb, f, w.x, w.y, ZOOM_LIMITS); applyViewBox(); if (tool === 'insert') renderOverlay(); }
@@ -1535,7 +1544,12 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     }
   });
   let ro = null;
-  if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => applyViewBox()); ro.observe(container); }
+  if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => {
+    const {width, height} = rectOf();
+    if (width <= 1 || height <= 1) return;
+    if (automatic) fitInitial();
+    else applyViewBox();
+  }); ro.observe(container); }
 
   restoreArtworkDefaults();
   applyViewBox(); render(); say(t('status.ready'));
@@ -1560,7 +1574,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     scriptText, setScriptText, scriptOf: (role) => scriptOf(role)?.id ?? null,
     selectComponents: (ids) => setSelectionKeys(ids.map(keyC)),
     getViewBox: () => ({...vb}), getGridSize: () => grid, setViewBox(v) { vb = {...v}; applyViewBox(); },
-    fit, zoomBy: (f) => zoomCentered(f), zoomAt: (f, x, y) => zoomView(f, {x, y}),
+    fit, fitInitial, zoomBy: (f) => zoomCentered(f), zoomAt: (f, x, y) => zoomView(f, {x, y}),
     editParams, openContextMenu, closeMenu,
     /** Net under a client point (wire segment, vertex or junction): {netId, wireId|null} (netId from doc.nets()) or null. */
     pickWire(clientX, clientY) {

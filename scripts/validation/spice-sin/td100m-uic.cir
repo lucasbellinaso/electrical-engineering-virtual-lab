@@ -1,0 +1,9 @@
+SIN phase reference td=0.1 UIC=True
+V0 n0 0 SIN(1 2 10 0.1 0 0)
+V90 n90 0 SIN(1 2 10 0.1 0 90)
+Vm90 nm90 0 SIN(1 2 10 0.1 0 -90)
+R0 n0 0 1k
+R90 n90 0 1k
+Rm90 nm90 0 1k
+.tran 0.0001 0.12 0 0.0001 UIC
+.end

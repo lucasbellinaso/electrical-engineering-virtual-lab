@@ -347,7 +347,7 @@ function openNetlistTextHere(text, name) {
     const first = r.diagnostics.find((d) => d.severity === 'error') ?? r.diagnostics[0], message = first ? `${first.line ? tr('netlistLine', {line: first.line}) + ': ' : ''}${first.message}` : '';
     saying(tr('fileOpenError', {name, message})); return {ok: false, message};
   }
-  view.fit(); saying(tr('fileOpened', {name}) + (conversionWarnings.length ? ` ${tr('ascImportWarnings', {warnings: conversionWarnings.join(' ')})}` : '')); return {ok: true, warnings: conversionWarnings};
+  view.fitInitial(); saying(tr('fileOpened', {name}) + (conversionWarnings.length ? ` ${tr('ascImportWarnings', {warnings: conversionWarnings.join(' ')})}` : '')); return {ok: true, warnings: conversionWarnings};
 }
 let folderSearch = null;
 /** Places what the "Buscar na pasta" dialog picked: a subcircuit instance or one device with a folder model (D / Q / M card + .include), as ONE undoable change. */
@@ -427,7 +427,7 @@ function openExample(id) {
 }
 function openExampleHere(ex) {
   const r = applyNetlistAsNewProject(ex.text, {keepNodeNames: true, label: tr('exampleOpenUndo')});
-  if (r.ok) { view.fit(); view.svg.focus({preventScroll: true}); const t = $('#sim-type'); if (t) { t.value = ex.analysis; t.dispatchEvent(new Event('change')); } }
+  if (r.ok) { view.fitInitial(); view.svg.focus({preventScroll: true}); const t = $('#sim-type'); if (t) { t.value = ex.analysis; t.dispatchEvent(new Event('change')); } }
   return {ok: r.ok};
 }
 
@@ -450,7 +450,7 @@ function loadExample() {
     const [v, r1, r2, g1, g2] = ids.slice(-5);
     for (const [a, b] of [[P(v, 'plus'), P(r1, 'a')], [P(r1, 'b'), P(r2, 'a')], [P(v, 'minus'), P(g1, 'gnd')], [P(r2, 'b'), P(g2, 'gnd')]]) view.connect(a, b);
   });
-  view.fit(); view.svg.focus({preventScroll: true});
+  view.fitInitial(); view.svg.focus({preventScroll: true});
 }
 
 // ---------- boot ----------

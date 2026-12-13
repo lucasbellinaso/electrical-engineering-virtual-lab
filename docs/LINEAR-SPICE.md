@@ -383,6 +383,12 @@ acoplamento, expressões ou `.param`.
 - `IC=valor` em C (tensão n+ para n-) e L (corrente n+ para n-). Cartões aceitam continuação com `+`.
 - Todo cartão inválido gera erro com `code` e `lineNumber` do cartão original.
 
+### Fase inicial de SIN: comparação externa
+
+A convenção implementada usa `vo` também em `t=0` e exatamente em `t=td`, inclusive para fases não nulas. Logo, para `vo=1`, `va=2` e fases 0°, 90° e −90°, o valor até `td` é sempre 1 V; o limite pela direita de `td` é, respectivamente, 1 V, 3 V e −1 V. Com `td=0`, o primeiro valor é 1 V e o mesmo salto aparece imediatamente após zero. Isso vale com e sem UIC; no circuito RC, o capacitor começa em equilíbrio sem UIC e em seu `IC` com UIC.
+
+Essa convenção **diverge do ngspice 44.2** observado nos circuitos resistivos de [validação](../scripts/validation/spice-sin/README.md): para fases 90° e −90° o ngspice retornou 3 V e −1 V antes do atraso, respectivamente. Os pontos próximos a `td` não garantem uma amostra exatamente em `td`; com UIC o ngspice não produziu amostra em `t=0` nesses ensaios. LTspice não foi executado. Não se conclui equivalência geral entre simuladores nem se altera o comportamento existente nesta auditoria.
+
 ### Condição inicial
 
 Sem UIC: ponto de operação DC com C aberto e L em curto (reutiliza `solveLinearDC`; as fontes valem w(0);

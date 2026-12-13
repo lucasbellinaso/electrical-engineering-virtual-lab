@@ -458,7 +458,7 @@ function loadModel(m, undoLabel) {
   modelPanel.setModel(model); showSimFields();
   codeEditor?.setText(model.scripts[script] ?? '');
   buildPalette(); renderCrumb(); subPanel?.refresh(); probeLayer?.redraw();
-  view.fit(); view.svg.focus({preventScroll: true});
+  view.fitInitial(); view.svg.focus({preventScroll: true});
   refreshTextState();
 }
 
@@ -483,7 +483,7 @@ function showContext(label) {
   stack.clearHistory();
   modelPanel.setModel(c);
   codeEditor?.setText(c.scripts?.[script] ?? '');
-  buildPalette(); renderCrumb(); subPanel.refresh(); view.fit(); view.svg.focus({preventScroll: true});
+  buildPalette(); renderCrumb(); subPanel.refresh(); view.fitInitial(); view.svg.focus({preventScroll: true});
   probeLayer?.redraw();
 }
 function openSub(key) {
