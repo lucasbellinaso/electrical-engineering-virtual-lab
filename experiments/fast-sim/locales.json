@@ -525,7 +525,7 @@
   "type.icontrolled": "Fonte de corrente controlada",
   "type.switch": "Chave",
   "type.diode": "Diodo",
-  "type.igbt": "IGBT com diodo",
+  "type.igbt": "IGBT",
   "type.voltmeter": "Voltímetro",
   "type.ammeter": "Amperímetro",
   "opt.vcontrolled.pin": "Pino de controle",
@@ -545,7 +545,7 @@
   "type.transformer5": "Transformador (5 enrolamentos)",
   "type.transformer6": "Transformador (6 enrolamentos)",
   "type.netlabel": "Rótulo de rede elétrica (netlabel)",
-  "type.mosfet": "MOSFET com diodo do corpo",
+  "type.mosfet": "MOSFET",
   "type.thyristor": "Tiristor (SCR)",
   "type.dc_machine": "Máquina CC",
   "type.pmsm": "Máquina síncrona de ímãs permanentes",
@@ -835,9 +835,10 @@
   "opt.thermal.label": "Por rótulo (sem pino)",
   "opt.thermal.none": "Sem dinâmica térmica",
   "param.thermalNet": "Rede térmica (nome)",
-  "param.bodyDiode": "Diodo de corpo",
-  "opt.bodyDiode.yes": "Com diodo",
-  "opt.bodyDiode.no": "Sem diodo (bloqueia o sentido emissor → coletor)"
+  "opt.igbt.with-diode": "Com diodo",
+  "opt.igbt.no-diode": "Sem diodo",
+  "opt.mosfet.with-diode": "Com diodo",
+  "opt.mosfet.no-diode": "Sem diodo"
  },
  "en": {
   "skip": "Skip to the editor",
@@ -1365,7 +1366,7 @@
   "type.icontrolled": "Controlled current source",
   "type.switch": "Switch",
   "type.diode": "Diode",
-  "type.igbt": "IGBT with diode",
+  "type.igbt": "IGBT",
   "type.voltmeter": "Voltmeter",
   "type.ammeter": "Ammeter",
   "opt.vcontrolled.pin": "Control pin",
@@ -1385,7 +1386,7 @@
   "type.transformer5": "Transformer (5 windings)",
   "type.transformer6": "Transformer (6 windings)",
   "type.netlabel": "Electrical net label (netlabel)",
-  "type.mosfet": "MOSFET with body diode",
+  "type.mosfet": "MOSFET",
   "type.thyristor": "Thyristor (SCR)",
   "type.dc_machine": "DC machine",
   "type.pmsm": "Permanent-magnet synchronous machine",
@@ -1675,9 +1676,10 @@
   "opt.thermal.label": "By label (no pin)",
   "opt.thermal.none": "No thermal dynamics",
   "param.thermalNet": "Thermal net (name)",
-  "param.bodyDiode": "Body diode",
-  "opt.bodyDiode.yes": "With diode",
-  "opt.bodyDiode.no": "No diode (blocks emitter → collector)"
+  "opt.igbt.with-diode": "With diode",
+  "opt.igbt.no-diode": "No diode",
+  "opt.mosfet.with-diode": "With diode",
+  "opt.mosfet.no-diode": "No diode"
  },
  "es": {
   "skip": "Ir al editor",
@@ -2205,7 +2207,7 @@
   "type.icontrolled": "Fuente de corriente controlada",
   "type.switch": "Interruptor",
   "type.diode": "Diodo",
-  "type.igbt": "IGBT con diodo",
+  "type.igbt": "IGBT",
   "type.voltmeter": "Voltímetro",
   "type.ammeter": "Amperímetro",
   "opt.vcontrolled.pin": "Pin de control",
@@ -2225,7 +2227,7 @@
   "type.transformer5": "Transformador (5 devanados)",
   "type.transformer6": "Transformador (6 devanados)",
   "type.netlabel": "Etiqueta de red eléctrica (netlabel)",
-  "type.mosfet": "MOSFET con diodo del cuerpo",
+  "type.mosfet": "MOSFET",
   "type.thyristor": "Tiristor (SCR)",
   "type.dc_machine": "Máquina CC",
   "type.pmsm": "Máquina síncrona de imanes permanentes",
@@ -2515,8 +2517,9 @@
   "opt.thermal.label": "Por etiqueta (sin pin)",
   "opt.thermal.none": "Sin dinámica térmica",
   "param.thermalNet": "Red térmica (nombre)",
-  "param.bodyDiode": "Diodo de cuerpo",
-  "opt.bodyDiode.yes": "Con diodo",
-  "opt.bodyDiode.no": "Sin diodo (bloquea el sentido emisor → colector)"
+  "opt.igbt.with-diode": "Con diodo",
+  "opt.igbt.no-diode": "Sin diodo",
+  "opt.mosfet.with-diode": "Con diodo",
+  "opt.mosfet.no-diode": "Sin diodo"
  }
 }

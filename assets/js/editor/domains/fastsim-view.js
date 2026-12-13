@@ -47,8 +47,9 @@ const bundleDraw = ({path, add, spec, W, H}) => {
 /** Thermal connection of the IGBT / MOSFET: the dashed pin j (`pin`, default), the net name written beside the symbol (`label`), or nothing (`none`). */
 function thermalMark(path, text, p) {
   if (p.thermal === 'none') return;
-  if (p.thermal === 'label') { if (p.thermalNet) text(String(p.thermalNet).length > 8 ? String(p.thermalNet).slice(0, 7) + '…' : String(p.thermalNet), 52, 22, 9); return; }
-  path('M60 30H52', {'stroke-dasharray': '2 2'});
+  const bare = p.symbolStyle === 'no-diode';   // without the diode the body ends at x = 30: the dashed lead (or the name) comes in close to it
+  if (p.thermal === 'label') { if (p.thermalNet) text(String(p.thermalNet).length > 8 ? String(p.thermalNet).slice(0, 7) + '…' : String(p.thermalNet), bare ? 46 : 52, 22, 9); return; }
+  path(bare ? 'M60 30H34' : 'M60 30H52', {'stroke-dasharray': '2 2'});
 }
 
 export {rateReadoutLines};   // fs and ωs are shown by the inspector under the Ts field (fastsim.js fieldHint), not on the canvas
@@ -92,8 +93,8 @@ const DRAW = {
     else if (p.thermal === 'label' && p.thermalNet) text(String(p.thermalNet).length > 8 ? String(p.thermalNet).slice(0, 7) + '…' : String(p.thermalNet), 30, 36, 9);
   },
   igbt: ({path, text, p}) => {
-    path('M0 30H12M12 20V40M18 14V46M18 22H30V0M18 38H30V60M25 35L21 38L25 41');   // gate, plate, channel, collector, emitter
-    if (p.bodyDiode !== 'no') path('M30 12H44V24M44 36V48H30M38 36H50L44 24ZM38 24H50');   // antiparallel diode (cathode up); `bodyDiode: no` leaves it out
+    path('M0 30H12M12 20V40M18 14V46M18 24L30 14V0M18 36L30 46V60M27.4 40.6L30 46L24.2 44.5');   // gate lead and plate, collector/emitter plate, slanted collector and emitter (arrow on the emitter)
+    if (p.symbolStyle !== 'no-diode') path('M30 12H44V24M44 36V48H30M38 36H50L44 24ZM38 24H50');   // antiparallel diode (cathode up); `no-diode` leaves it out
     thermalMark(path, text, p);
   },
   induction_motor: ({path, add, text, H}) => {
@@ -115,7 +116,7 @@ const DRAW = {
   },
   mosfet: ({path, text, p}) => {
     path('M0 30H12M12 18V42M18 14V22M18 28V32M18 38V46M18 18H30V0M18 42H30V60M18 30H30V42M24 30L28 27M24 30L28 33');   // gate, plate, channel (enhancement), drain, source
-    path('M30 12H44V24M44 36V48H30M38 36H50L44 24ZM38 24H50');                                                       // body diode
+    if (p.symbolStyle !== 'no-diode') path('M30 12H44V24M44 36V48H30M38 36H50L44 24ZM38 24H50');                  // body diode
     thermalMark(path, text, p);
   },
   thyristor: ({path}) => path('M0 20H22M38 20H60M22 10L38 20L22 30ZM38 10V30M38 26L50 40'),

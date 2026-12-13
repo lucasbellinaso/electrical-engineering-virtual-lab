@@ -272,16 +272,25 @@ const reverseIgbt = (params) => model([
   C('V1', 'vdc', { p: '0', n: 'n1' }, { V: 5 }), C('K', 'constant', { y: 'g' }, { value: 1 }),   // collector 5 V below the emitter side
   C('Q1', 'igbt', { c: 'n1', e: 'n2', g: 'g' }, { Ron: 1e-3, Vf: 1, Vce0: 0, rce: 1e-3, rf: 1e-3, ...params }),
   C('AM', 'ammeter', { p: 'n2', n: 'n3', i: 'cur' }), C('R1', 'resistor', { p: 'n3', n: '0' }, { R: 1 })], { tStop: 1e-3, dt: 1e-6, decimation: 10 });
-test('igbt: com diodo de corpo a corrente reversa passa; bodyDiode = no bloqueia o sentido emissor -> coletor', async () => {
-  const withDiode = await run(reverseIgbt({})), without = await run(reverseIgbt({ bodyDiode: 'no' }));
+test('igbt: com diodo de corpo a corrente reversa passa; symbolStyle = no-diode bloqueia o sentido emissor -> coletor', async () => {
+  const withDiode = await run(reverseIgbt({})), without = await run(reverseIgbt({ symbolStyle: 'no-diode' }));
   assert.ok(Math.abs(last(withDiode.signals.AM)) > 1, `com diodo: ${last(withDiode.signals.AM)}`);
   assert.ok(Math.abs(last(without.signals.AM)) < 1e-3, `sem diodo: ${last(without.signals.AM)}`);
 });
 test('igbt sem diodo de corpo conduz normalmente do coletor ao emissor', async () => {
   const fwd = model([
     C('V1', 'vdc', { p: 'n1', n: '0' }, { V: 5 }), C('K', 'constant', { y: 'g' }, { value: 1 }),
-    C('Q1', 'igbt', { c: 'n1', e: 'n2', g: 'g' }, { Ron: 1e-3, Vf: 1, Vce0: 0, rce: 1e-3, rf: 1e-3, bodyDiode: 'no' }),
+    C('Q1', 'igbt', { c: 'n1', e: 'n2', g: 'g' }, { Ron: 1e-3, Vf: 1, Vce0: 0, rce: 1e-3, rf: 1e-3, symbolStyle: 'no-diode' }),
     C('AM', 'ammeter', { p: 'n2', n: 'n3', i: 'cur' }), C('R1', 'resistor', { p: 'n3', n: '0' }, { R: 1 })], { tStop: 1e-3, dt: 1e-6, decimation: 10 });
   const r = await run(fwd);
   assert.ok(Math.abs(last(r.signals.AM) - 5) < 0.05, `${last(r.signals.AM)}`);
+});
+
+test('mosfet sem diodo do corpo (symbolStyle = no-diode) também bloqueia o sentido fonte -> dreno', async () => {
+  const rev = (params) => model([
+    C('V1', 'vdc', { p: '0', n: 'n1' }, { V: 5 }), C('K', 'constant', { y: 'g' }, { value: 1 }),
+    C('Q1', 'mosfet', { d: 'n1', s: 'n2', g: 'g' }, { Ron: 1e-3, Vf: 1, rf: 1e-3, ...params }),
+    C('AM', 'ammeter', { p: 'n2', n: 'n3', i: 'cur' }), C('R1', 'resistor', { p: 'n3', n: '0' }, { R: 1 })], { tStop: 1e-3, dt: 1e-6, decimation: 10 });
+  assert.ok(Math.abs(last((await run(rev({}))).signals.AM)) > 1);
+  assert.ok(Math.abs(last((await run(rev({ symbolStyle: 'no-diode' }))).signals.AM)) < 1e-3);
 });
