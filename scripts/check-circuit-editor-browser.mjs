@@ -2914,6 +2914,26 @@ try {
     await wait(() => ev("document.querySelectorAll('#ws-body tr[data-group=final]').length===0"), 'final rows cleared');
   });
 
+  await step('editing the final script after a simulation keeps the results and the Workspace variables, so ▶ final still runs (only the drawing, the netlist and the initial script invalidate them)', async () => {
+    await resetExample();
+    await ev(`${H}.view.setScriptText('init','k = 2;');true`);
+    await ev(`${H}.stack.setParam('${RA}','measureV',true);true`);
+    await ev("document.querySelector('#ltab-scripts').click();true");
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='tran';e.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+    await ev("document.querySelector('#run-op').click();true");
+    await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'{}').kind==='tran'"), 'transient drawn', 30000);
+    const rows = await ev("document.querySelectorAll('#ws-body tr').length");
+    assert.ok(rows > 0, 'the Workspace lists the simulation');
+    await ev(`${H}.view.setScriptText('post','m = k * 3;');true`);   // the person types
+    await wait(() => ev("!document.querySelector('#script-run-post').disabled"), '▶ final stays enabled after editing the final script');
+    assert.equal(await ev("document.querySelectorAll('#ws-body tr').length"), rows, 'the Workspace rows stay');
+    await ev("document.querySelector('#script-run-post').click();true");
+    await wait(() => ev("document.querySelectorAll('#ws-body tr[data-group=final]').length===1"), 'final ran: its variable is a row', 20000);
+    assert.deepEqual(await ev("[...document.querySelectorAll('#ws-body tr[data-group=final] th')].map((t)=>t.textContent)"), ['m']);
+    // the initial script is part of the simulation: editing it does invalidate
+    await ev(`${H}.view.setScriptText('init','k = 5;');true`);
+    await wait(() => ev("document.querySelector('#script-run-post').disabled"), '▶ final disabled after editing the initial script');
+  });
   await step('final script over the operating point: ▶ enables after the OP, the script sees one scalar per node voltage', async () => {
     await resetExample();
     await ev(`${H}.view.setScriptText('post','s = 0;');true`);

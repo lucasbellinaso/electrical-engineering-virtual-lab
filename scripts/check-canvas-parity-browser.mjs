@@ -97,6 +97,20 @@ try {
     const H = app === 'spice' ? 'window.__editorTestHook' : 'window.__fastSimTest';
     await wait(() => ev(`!!${H} && document.documentElement.dataset.ready==='1'`), `${app} ready`);
     assert.equal(await ev("document.querySelector('#tool-drawing').offsetParent !== null"), true, `${app}: drawing entry stays visible`);
+    {   // a Workspace height saved in a tall window must not push the figures out of a short one (the stored size is kept inside what the window allows now)
+      const key = app === 'spice' ? 'eevl-circuit-editor-layout-v2' : 'eevl-fast-sim-layout-v2';
+      await cdp('Emulation.setDeviceMetricsOverride', {width: 1366, height: 620, deviceScaleFactor: 1, mobile: false});
+      await ev(`localStorage.setItem(${JSON.stringify(key)}, JSON.stringify({sizes:{left:280,right:340,ws:600},collapsed:{}}));true`);
+      await cdp('Page.navigate', {url: `http://127.0.0.1:${port}${path}`});
+      await wait(() => ev(`!!${H} && document.documentElement.dataset.ready==='1'`), `${app} ready (short window)`);
+      const geo = await ev("(()=>{const d=document.querySelector('#dock-right-body').getBoundingClientRect(),f=document.querySelector('#fig-host').getBoundingClientRect(),w=document.querySelector('#panel-workspace').getBoundingClientRect();return {dockTop:d.top,dockBottom:d.bottom,wsTop:w.top,figTop:f.top,figBottom:f.bottom,figH:f.height,wsH:w.height}})()");
+      assert.ok(geo.figH >= 130 && geo.figBottom <= geo.dockBottom + 1, `${app}: figures stay inside the right dock of a short window: ${JSON.stringify(geo)}`);
+      await ev(`localStorage.removeItem(${JSON.stringify(key)});true`);
+      await cdp('Emulation.setDeviceMetricsOverride', {width: 1366, height: 900, deviceScaleFactor: 1, mobile: false});
+      await cdp('Page.navigate', {url: `http://127.0.0.1:${port}${path}`});
+      await wait(() => ev(`!!${H} && document.documentElement.dataset.ready==='1'`), `${app} ready again`);
+      console.log(`PASS  ${app}: figures stay visible when a saved Workspace height is too tall for the window`);
+    }
     {   // the left column of both simulators: icon-only tabs, one panel at a time, collapsible component categories, the Workspace context menu
       const tabIds = app === 'spice' ? ['ltab-folder', 'ltab-parts', 'ltab-netlist', 'ltab-scripts'] : ['tab-folder', 'tab-components', 'tab-scripts', 'tab-model'];
       const info = await ev(`[...document.querySelectorAll('.ce-ltabs-ico [role=tab]')].map((b)=>({id:b.id,text:b.textContent.trim(),svg:!!b.querySelector('svg'),label:b.getAttribute('aria-label')||''}))`);

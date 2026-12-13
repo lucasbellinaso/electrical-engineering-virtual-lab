@@ -18,7 +18,7 @@ import {opampBode} from '../../assets/js/circuits/opamp-gbw.js';
 import {acBodeSpec} from '../../assets/js/circuits/analysis-figures.js';
 import {visibleNodes} from '../../assets/js/circuits/internal-nodes.js';
 import {createCircuitAnalysisExecution} from '../../assets/js/circuits/analysis-execution.js';
-import {initDockShell, SPEC, STORAGE_KEY} from '../../assets/js/ui/editor-shell.js?v=1.1.183';
+import {initDockShell, stackChromePx, SPEC, STORAGE_KEY} from '../../assets/js/ui/editor-shell.js?v=1.1.183';
 import {createWorkspaceView, variableRow} from './workspace-view.js?v=1.1.183';
 import {resolveExpressions} from './expressions.js?v=1.1.183';
 import {runInitScript, runFinalScript} from '../../assets/js/circuits/workspace-client.js?v=1.1.183';
@@ -301,13 +301,13 @@ async function runOperatingPoint() {
 // ---------- layout: inputs on the left (components / folder / netlist), schematic in the middle, results on the right (workspace over figures) ----------
 // The same arrangement as Fast Sim and the EEVL Scripts; both side columns fold to a rail so the schematic can take almost the whole window.
 function initCircuitShell() {
-  const MIN_CENTER = 320, RAIL = 44, SPLIT = 8, layout = $('#ce-layout');
+  const MIN_CENTER = 320, RAIL = 44, SPLIT = 8, FIG_MIN = 140, layout = $('#ce-layout');
   const side = (name) => (st) => (st.collapsed[name] ? RAIL : st.sizes[name]);
   return initDockShell({layout, store, tr, storageKey: STORAGE_KEY, spec: SPEC,
     splits: {
       left: {axis: 'x', sign: 1, cssVar: '--ce-w-left', el: $('#split-left'), total: () => layout.clientWidth, reserved: (st) => side('right')(st) + MIN_CENTER + 2 * SPLIT, disabled: (st) => st.collapsed.left},
       right: {axis: 'x', sign: -1, cssVar: '--ce-w-right', el: $('#split-right'), total: () => layout.clientWidth, reserved: (st) => side('left')(st) + MIN_CENTER + 2 * SPLIT, disabled: (st) => st.collapsed.right},
-      ws: {axis: 'y', sign: 1, cssVar: '--ce-h-ws', el: $('#split-ws'), total: () => $('#dock-right-body').clientHeight, reserved: () => 140 + SPLIT, disabled: (st) => st.collapsed.right},
+      ws: {axis: 'y', sign: 1, cssVar: '--ce-h-ws', el: $('#split-ws'), total: () => $('#dock-right-body').clientHeight, reserved: () => stackChromePx($('#dock-right-body'), [$('#panel-workspace'), $('#fig-host')]) + FIG_MIN, disabled: (st) => st.collapsed.right},
     },
     panels: {
       left: {button: $('#collapse-left'), el: $('#panel-components'), titleKey: 'palette', icons: ['chevron-left', 'chevron-right'], layoutClass: 'left-collapsed'},
@@ -569,7 +569,16 @@ async function boot() {
     buildCircuit: async (kind) => { const values = await simulationValues(); try { return buildNetlist(doc, kind === 'dc' ? {analysis: 'op', probes: true, values} : {probes: true, values}).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
     nodeLabel: (node) => displayNodeName(netlistNodeNames(lastNetlist ?? ''), node)});
   $('#palette-search').addEventListener('input', filterPalette);
-  stack.subscribe(() => { projectTabs.markDirty(); trackVgndStyle(); updateNetlist(); clearOperatingPoint(); results.clear(); results.refresh(); });
+  // Results belong to what was simulated: any edit of the drawing, the netlist or the initial script invalidates them. The FINAL script only reads the results, so
+  // typing it in the Scripts tab keeps them (and the Workspace variables the script is about to use).
+  const simulatedKey = () => { const st = doc.state; return JSON.stringify({...st, counters: null, components: st.components.filter((c) => c.params?.role !== 'post')}); };
+  let lastSimulatedKey = simulatedKey();
+  stack.subscribe(() => {
+    projectTabs.markDirty(); trackVgndStyle(); updateNetlist();
+    const key = simulatedKey();
+    if (key !== lastSimulatedKey) { lastSimulatedKey = key; clearOperatingPoint(); results.clear(); }
+    results.refresh(); scriptsPanel?.sync();
+  });
 
   $('#language').addEventListener('change', (e) => {
     lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); shell.refreshLabels(); wsView.refreshLabels(); folderSearch?.refreshLabels(); buildPalette(); view.refresh(); updateNetlist(); netlistPanel.refreshLabels(); folder.refreshLabels(); results.redraw();

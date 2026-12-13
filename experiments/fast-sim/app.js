@@ -15,7 +15,7 @@ import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.90'
 import {tranWaveformSpec, acBodeSpec} from '../../assets/js/circuits/analysis-figures.js';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
 import {mountSimulationTypes, mountSimulationSummary} from '../../assets/js/ui/simulation-types.js?v=1.1.183';
-import {initDockShell} from '../../assets/js/ui/editor-shell.js?v=1.1.183';
+import {initDockShell, stackChromePx} from '../../assets/js/ui/editor-shell.js?v=1.1.183';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
 import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.183';
 import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.183';
@@ -957,14 +957,14 @@ const LAYOUT_SPEC = Object.freeze({
   panels: ['left', 'right', 'console'],
 });
 function initFastSimShell() {
-  const MIN_CENTER = 320, RAIL = 44, SPLIT = 8, layout = $('#ce-layout');
+  const MIN_CENTER = 320, RAIL = 44, SPLIT = 8, FIG_MIN = 140, layout = $('#ce-layout');
   const side = (name) => (st) => (st.collapsed[name] ? RAIL : st.sizes[name]);
   return initDockShell({layout, store, tr, storageKey: 'eevl-fast-sim-layout-v2', spec: LAYOUT_SPEC,
     splits: {
       left: {axis: 'x', sign: 1, cssVar: '--ce-w-left', el: $('#split-left'), total: () => layout.clientWidth, reserved: (st) => side('right')(st) + MIN_CENTER + 2 * SPLIT, disabled: (st) => st.collapsed.left},
       right: {axis: 'x', sign: -1, cssVar: '--ce-w-right', el: $('#split-right'), total: () => layout.clientWidth, reserved: (st) => side('left')(st) + MIN_CENTER + 2 * SPLIT, disabled: (st) => st.collapsed.right},
       console: {axis: 'y', sign: -1, cssVar: '--ce-h-console', el: $('#split-console'), total: () => $('#col-center').clientHeight, reserved: () => 300 + SPLIT, disabled: (st) => st.collapsed.console},
-      ws: {axis: 'y', sign: 1, cssVar: '--ce-h-ws', el: $('#split-ws'), total: () => $('#dock-right-body').clientHeight, reserved: () => 150 + SPLIT},
+      ws: {axis: 'y', sign: 1, cssVar: '--ce-h-ws', el: $('#split-ws'), total: () => $('#dock-right-body').clientHeight, reserved: () => stackChromePx($('#dock-right-body'), [$('#panel-workspace'), $('#fig-host')]) + FIG_MIN},
     },
     panels: Object.fromEntries([
       ['left', 'dock-left', 'leftDock', ['chevron-left', 'chevron-right']], ['right', 'dock-right', 'rightDock', ['chevron-right', 'chevron-left']],

@@ -14,6 +14,22 @@ export const SPEC = Object.freeze({
 });
 
 /**
+ * Pixels of a vertical stack (a flex column) that are NOT its two resizable panels: padding, the other children (splitters, a status line), their margins and the gap.
+ * The Workspace / Figures column reserves this plus the minimum height of the figures, so the figures never leave the dock.
+ */
+export function stackChromePx(body, panels) {
+  const cs = getComputedStyle(body), num = (v) => parseFloat(v) || 0;
+  let px = num(cs.paddingTop) + num(cs.paddingBottom), shown = 0;
+  for (const e of body.children) {
+    const c = getComputedStyle(e);
+    if (c.display === 'none') continue;
+    shown++;
+    px += num(c.marginTop) + num(c.marginBottom) + (panels.includes(e) ? 0 : e.offsetHeight);
+  }
+  return px + Math.max(0, shown - 1) * num(cs.rowGap);
+}
+
+/**
  * Data-driven shell: EEVL Spice has two docks (components / folder / netlist on the left, workspace / figures on the right); Fast Sim has more
  * (folder / components / model on the left, workspace / figures on the right, console at the bottom). Persistence is parsePanelState/serializePanelState.
  *  spec    {sizes: {name: {def, min, max}}, panels: [names]}   (px)
@@ -28,14 +44,17 @@ export function initDockShell({layout, store, tr, storageKey, spec, splits, pane
   let raf = 0;
   const notify = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; onResize(); }); };
   const bounds = (name) => { const s = spec.sizes[name], sp = splits[name], b = boundsPx(s.min, sp.total(), sp.reserved(state)); return {min: s.min, max: Math.min(s.max, b.max)}; };
-  const apply = (name) => layout.style.setProperty(splits[name].cssVar, `${Math.round(state.sizes[name])}px`);
+  // What is drawn: the stored size kept inside what the window allows NOW (a size saved in a tall window, e.g. a Workspace of 600 px, would push the
+  // figures below a short one). Not written back: the saved size returns when the window grows again. Unmeasured (0) containers leave it as stored.
+  const effective = (name) => { const sp = splits[name]; return sp.total() > 0 ? clampPx(state.sizes[name], bounds(name)) : state.sizes[name]; };
+  const apply = (name) => layout.style.setProperty(splits[name].cssVar, `${Math.round(effective(name))}px`);
   const bound = {};
-  const paintAll = () => { for (const b of Object.values(bound)) b.paint(); };
+  const paintAll = () => { for (const name of Object.keys(bound)) apply(name); for (const b of Object.values(bound)) b.paint(); };
   for (const [name, sp] of Object.entries(splits)) {
     apply(name);
     bound[name] = bindSplitter({
       el: sp.el, axis: sp.axis, sign: sp.sign, container: layout,
-      getSize: () => (sp.size?.() ?? state.sizes[name]), getBounds: () => bounds(name),
+      getSize: () => (sp.size?.() ?? effective(name)), getBounds: () => bounds(name),
       disabled: () => narrowMq.matches || !!sp.disabled?.(state),
       setSize(px, final) { state.sizes[name] = clampPx(px, bounds(name)); apply(name); paintAll(); notify(); if (final) persist(); },
       reset() { state.sizes[name] = spec.sizes[name].def; apply(name); paintAll(); persist(); notify(); },
