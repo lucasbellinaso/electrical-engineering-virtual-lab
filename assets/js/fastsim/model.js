@@ -184,7 +184,7 @@ function transformerBank(c) {
   });
 }
 /** Shaft pins that may be left open: the far side of an inertia; the second side of a friction or of an old torque source (then grounded). */
-const OPTIONAL_SHAFT = { inertia: ['p2'], speed_meter: ['p2'], friction: ['n'], torque_source: ['n'] };
+const OPTIONAL_SHAFT = { inertia: ['p2'], speed_meter: ['p2'], shaft_torque: ['p', 'p2'], friction: ['n'], torque_source: ['n'] };
 /**
  * A rigid shaft that carries two or more inertias through its own links (the far side of a wheel, a torque meter, a gear pair) or in parallel is singular for the network
  * solver (two states, one speed). Each of those inertias gets a torsional compliance whose time constant is one mechanical step: the speeds differ by less
@@ -439,6 +439,7 @@ export function validateFlat(flat) {
       if (p.dir === 'out') info.drivers.push(`${c.id}.${p.id}`);
       else if (p.dir === 'in') info.sinks.push(`${c.id}.${p.id}`);
     }
+    if (c.type === 'shaft_torque' && c.ports.p === undefined && c.ports.p2 === undefined) errors.push(`${c.id}.p: porta não conectada`);
     for (const pid of Object.keys(c.ports)) if (!specs.some((s) => s.id === pid)) errors.push(`${c.id}: porta desconhecida '${pid}'`);
   }
   for (const [id, info] of netInfo) {
@@ -1066,11 +1067,18 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         // the shaft goes through the wheel: the far side is the same shaft (no speed drop)
         if (c.ports.p2 !== undefined && node(c, 'p2') !== node(c, 'p')) M.elements.push({ id: `${id}_shaft`, kind: 'V', a: node(c, 'p'), b: node(c, 'p2'), gain: 0, input: zero(M, 'm0') });
         break;
-      case 'shaft_torque': M.elements.push({ id, kind: 'I', a: '0', b: node(c, 'p'), gain: num(c, 'gain'), input: addIn(M, { kind: 'sig', sig: needSig(c, 'u') }) }); break;
+      case 'shaft_torque': {
+        const side = c.ports.p === undefined ? 'p2' : 'p';
+        if (side === 'p' && c.ports.p2 !== undefined && node(c, 'p2') !== node(c, 'p')) M.elements.push({ id: `${id}_shaft`, kind: 'V', a: node(c, 'p'), b: node(c, 'p2'), gain: 0, input: zero(M, 'm0') });
+        M.elements.push({ id, kind: 'I', a: '0', b: node(c, side), gain: num(c, 'gain'), input: addIn(M, { kind: 'sig', sig: needSig(c, 'u') }) }); break;
+      }
       case 'gearbox': {
         const ratio = num(c, 'ratio');
         if (!(ratio > 0)) throw new Error(`fastsim: ${id}: a relação do gearbox deve ser > 0`);
         M.elements.push({ id, kind: 'XF', a: node(c, 'p'), b: '0', sa: node(c, 'n'), sb: '0', ratio: c.params.invert === 'yes' ? -ratio : ratio });
+        const B = num(c, 'B');   // viscous friction of the gear set, referred to the input shaft `p`
+        if (!(B >= 0)) throw new Error(`fastsim: ${id}: o atrito do gearbox deve ser >= 0`);
+        if (B > 0) M.elements.push({ id: `${id}_B`, kind: 'R', a: node(c, 'p'), b: '0', value: 1 / B });
         break;
       }
       case 'friction': M.elements.push({ id, kind: 'R', a: node(c, 'p'), b: c.ports.n === undefined ? '0' : node(c, 'n'), value: 1 / num(c, 'B') }); break;

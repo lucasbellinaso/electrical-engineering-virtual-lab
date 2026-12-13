@@ -312,13 +312,13 @@ def('pmsm', {prefix: 'MP', cat: 'machines', W: 60, H: 60, ports: [port('e', 'a',
 def('mech_ground', {prefix: 'MG', cat: 'mechanical', W: 40, H: 30, ports: [port('m', 'p', 20, 0)]});
 def('inertia', {prefix: 'JM', cat: 'mechanical', W: 60, H: 40, ports: [port('m', 'p', 0, 20), port('m', 'p2', 60, 20)], params: {J: num('0.01', 'kg·m²'), w0: num('0', 'rad/s')}, val: ['J', 'kg·m²']});
 def('friction', {prefix: 'FR', cat: 'mechanical', ports: E2('p', 'n', 'm'), params: {B: num('1e-3', 'N·m·s/rad')}, val: ['B', '']});
-// External torque applied to a shaft (grounded on the other side): positive `u` accelerates the shaft.
-def('shaft_torque', {prefix: 'TQE', cat: 'mechanical', W: 60, H: 40, ports: [port('m', 'p', 60, 20), port('in', 'u', 30, 0)], params: {gain: num('1', 'N·m')}, val: ['gain', '']});
+// External torque applied to a shaft (casing grounded; `p` and `p2` are the same shaft, either may be left open): positive `u` accelerates the shaft.
+def('shaft_torque', {prefix: 'TQE', cat: 'mechanical', W: 60, H: 40, ports: [port('m', 'p', 60, 20), port('m', 'p2', 0, 20), port('in', 'u', 30, 0)], params: {gain: num('1', 'N·m')}, val: ['gain', '']});
 def('torque_meter', {prefix: 'TQF', cat: 'mechanical', W: 60, H: 40, ports: [port('m', 'p', 0, 20), port('m', 'n', 60, 20), port('out', 'T', 30, 0)]});
 // Ideal gearbox: speed(p) = ratio x speed(n), torque(n) = ratio x torque(p); `invert` = external gear pair (opposite direction). `angle`: output in line or at 90 degrees.
 {
   const lay = (p) => ({W: 60, H: 60, ports: [port('m', 'p', 0, 30), p.angle === '90' ? port('m', 'n', 30, 60) : port('m', 'n', 60, 30)]});
-  def('gearbox', {prefix: 'GB', cat: 'mechanical', layout: lay, ...lay({angle: '180'}), params: {ratio: num('2', ''), angle: {type: 'enum', options: ['180', '90'], default: '180'}, invert: {type: 'enum', options: ['no', 'yes'], default: 'no'}}, val: ['ratio', ':1']});
+  def('gearbox', {prefix: 'GB', cat: 'mechanical', layout: lay, ...lay({angle: '180'}), params: {ratio: num('2', ''), B: {...num('0', 'N·m·s/rad'), since: true}, angle: {type: 'enum', options: ['180', '90'], default: '180'}, invert: {type: 'enum', options: ['no', 'yes'], default: 'no'}}, val: ['ratio', ':1']});
 }
 def('torque_source', {prefix: 'TQS', cat: 'legacy', ports: [...E2('p', 'n', 'm'), port('in', 'u', 30, 0)], params: {gain: num('1', 'N·m')}, val: ['gain', '']});
 // Speed meter on the shaft (the far pin `p2` is the same shaft and may be left open), grounded on the other side; signal upwards.

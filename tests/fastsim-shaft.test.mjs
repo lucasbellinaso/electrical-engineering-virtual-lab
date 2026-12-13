@@ -55,3 +55,26 @@ test('two inertias coupled by a gearbox and a torque meter: reflected inertia J1
   ]);
   near(last(res, 'w'), 0.5, 'speed'); near(last(res, 'tq'), 1, 'torque');
 });
+
+test('external torque: the shaft goes through it, and either side may be left open', async () => {
+  // J = 2 on each side of the torque block, T = 2: alpha = 2 / (J total)
+  for (const [ports, J] of [[{p: 'a'}, 2], [{p2: 'b'}, 2], [{p: 'a', p2: 'b'}, 4]]) {
+    const side = ports.p ?? ports.p2;
+    const res = await run([
+      C('K', 'constant', {y: 'u'}, {value: '2'}), C('T', 'shaft_torque', {...ports, u: 'u'}),
+      ...Object.values(ports).map((n, i) => C(`J${i}`, 'inertia', {p: n}, {J: '2'})),
+      C('S', 'speed_meter', {p: side, w: 'w'}), C('P', 'probe', {u: 'w'}, {name: 'w'}),
+    ]);
+    near(last(res, 'w'), 2 / J, `speed with ${Object.keys(ports)}`);
+  }
+});
+
+test('gearbox viscous friction, referred to the input shaft', async () => {
+  // J = 8 / 4^2 = 0.5, B = 1, T = 2: w1 = 2 (1 - e^-2) at t = 1 s
+  const res = await run([
+    C('K', 'constant', {y: 'u'}, {value: '2'}), C('T', 'shaft_torque', {p: 'a', u: 'u'}),
+    C('G', 'gearbox', {p: 'a', n: 'b'}, {ratio: '4', B: '1'}), C('J', 'inertia', {p: 'b'}, {J: '8'}),
+    C('S', 'speed_meter', {p: 'a', w: 'w'}), C('P', 'probe', {u: 'w'}, {name: 'w'}),
+  ]);
+  near(last(res, 'w'), 2 * (1 - Math.exp(-2)), 'input speed');
+});
