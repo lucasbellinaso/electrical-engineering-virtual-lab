@@ -73,7 +73,7 @@ test('retificador de meia onda com diode_curve vs Shockley instantâneo (fzero)'
       C('R1', 'resistor', { p: 'n2', n: '0' }, { R }), C('VM', 'voltmeter', { p: 'n2', n: '0', v: 'vo' }), C('P', 'probe', { u: 'vo' }, { name: 'vo' })], { tStop: 0.02, dt, maxSwitchIter: 64 }));
     let e = 0;
     for (let k = 100; k < r.t.length; k += 97) {
-      const vs = Vpk * Math.sin(2 * Math.PI * f * ((k - 1) * dt + dt / 2));   // o sensor devolve o fim do passo anterior (fonte avaliada em t + dt/2)
+      const vs = Vpk * Math.sin(2 * Math.PI * f * r.t[k]);   // saída instantânea no tempo registrado, inclusive para a rede não linear
       const vd = fzero((v) => (vs - v) / R * 1 - Is * Math.expm1(v / (nn * Vt)) - gmin * v, [-7, Math.max(vs, 1)]).x;   // corrente do ramo série: (Vs − v_d)/R com v_o = Vs − v_d
       const vo = vs - vd;
       e = Math.max(e, Math.abs(r.signals.vo[k] - vo) / Vpk);

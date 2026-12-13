@@ -165,10 +165,17 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
     }
     summary.refresh();
   }
-  function clear(discardFigures = false) {
+  function clear(markStale = false) {
     abort?.abort(); last = null;
-    if (discardFigures && simulationFigureIds.size) figures.apply({type: 'fig', ops: [...simulationFigureIds].map((id) => ({op: 'close', id})), current: 0});
-    if (discardFigures) simulationFigureIds.clear();
+    // Preserve comparison tabs. Label only plots from the model just invalidated.
+    if (markStale && simulationFigureIds.size) {
+      const {active, figures: open} = figures.snapshot();
+      const ops = open.filter(f => simulationFigureIds.has(f.id)).map(({id, spec}) => ({
+        op: 'set', id, spec: {...spec, sgtitle: [tr('anStaleFigure'), spec.sgtitle].filter(Boolean).join(' · ')},
+      }));
+      if (ops.length) figures.apply({type: 'fig', ops, current: active});
+      simulationFigureIds.clear();
+    }
     status.replaceChildren(); delete status.dataset.result;
   }
   /** Localized text of AC_BEHAVIORAL_NONDIFFERENTIABLE from its structured details (worker or direct call); the solver's
