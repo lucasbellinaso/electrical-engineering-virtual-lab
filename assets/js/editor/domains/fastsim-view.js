@@ -12,6 +12,7 @@ import {transformVector} from '../document.js?v=1.1.183';
 import {getSpec, sumLayout, rateReadoutLines} from './fastsim.js?v=1.1.183';
 import {scriptPinLabels, scriptPinInfo} from './fastsim-script-pins.js?v=1.1.183';
 import {getSubSpec} from '../../fastsim/submodel.js';
+import {parseComplexVector} from '../../fastsim/tf-layouts.js';
 import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.183';
 import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
 
@@ -160,7 +161,17 @@ const BLOCK = {
   backlash: ({path}) => path('M18 {H-14}L34 {H-14}L50 12M18 {H-14}L30 {H-8}H46L60 12'),
   quantizer: ({path}) => path('M20 {H-12}H28V{H-18}H36V{H-24}H44V12H52'),
   lut: ({path}) => path('M16 {H-12}L30 {H-22}L40 {H-16}L52 12H62'),   // tabela 1-D: curva por trechos
-  integrator: ({text}) => text('1/s', 'mid', 'mid', 14, {tex: '\\frac{1}{s}'}),
+  integrator: ({text, p, W, H}) => {
+    const rule = p.domain === 'discrete' ? p.imethod : null;
+    if (rule === 'backward') text('Ts/(1−z⁻¹)', 'mid', 'mid', 11, {tex: '\\frac{T_s}{1-z^{-1}}'});
+    else if (rule === 'trapezoidal') text('Ts(z+1)/2(z−1)', 'mid', 'mid', 10, {tex: '\\frac{T_s(z+1)}{2(z-1)}'});
+    else if (p.domain === 'discrete') text('Ts/(z−1)', 'mid', 'mid', 12, {tex: '\\frac{T_s}{z-1}'});
+    else text('1/s', 'mid', 'mid', 14, {tex: '\\frac{1}{s}'});
+    if (p.domain === 'discretized') text(short(p.dmethod || 'tustin', 8), W - 14, H - 7, 7.5, {tex: rm(short(p.dmethod || 'tustin', 8)), anchor: 'end'});
+    // command pins: reset below, pause above (labels inside the box, next to the pin)
+    if (p.layout === 'reset' || p.layout === 'reset-pause') text('rst', 40, H - 7, 8, {tex: rm('rst')});
+    if (p.layout === 'reset-pause') text('hold', 40, 8, 8, {tex: rm('hold')});
+  },
   zoh: ({text}) => text('ZOH', 'mid', 'mid', 12, {tex: rm('ZOH')}),
   delay: ({text}) => text('z⁻¹', 'mid', 'mid', 14, {tex: 'z^{-1}'}),
   // circular buffer: ring of 6 cells (arcs), write pointer (arrow onto the ring) and N (the size) at the centre
@@ -209,8 +220,47 @@ function stateSpace(disc) {
   };
 }
 BLOCK.dss = stateSpace(true); BLOCK.dtf = fraction(true);
-BLOCK.ss = (a) => stateSpace(a.p.domain === 'discrete')(a);   // one editor block, two domains
-BLOCK.tf = (a) => fraction(a.p.domain === 'discrete')(a);
+// one editor block, three domains: discretized shows the CONTINUOUS model (s) with the method written small in the corner
+const methodTag = ({text, p, W, H}) => { if (p.domain === 'discretized') text(short(p.dmethod || 'tustin', 8), W - 14, H - 6, 7.5, {tex: rm(short(p.dmethod || 'tustin', 8)), anchor: 'end'}); };
+BLOCK.ss = (a) => { stateSpace(a.p.domain === 'discrete')(a); methodTag(a); };
+// transfer function layouts: polynomial = fraction of polynomials; zpk = k∏(s−zᵢ) over ∏(s−pᵢ) (roots as typed); parallel = Σ rᵢ/(s−pᵢ) + d
+const rootList = (v) => parseComplexVector(v) ?? [];
+const num3 = (x) => Math.abs(Number(x.toPrecision(3)));
+const factor = (c, v) => (c[1] !== 0 ? `(${v}²…)` : c[0] === 0 ? v : `(${v}${c[0] > 0 ? '−' : '+'}${num3(c[0])})`);
+/** Factors of a root list: real roots one by one, each conjugate pair as one second order factor. */
+const factors = (list, v) => {
+  const real = list.filter((c) => c[1] === 0).map((c) => factor(c, v)), pairs = list.filter((c) => c[1] > 0).map((c) => factor(c, v));
+  return [...real, ...pairs].join('') || '1';
+};
+const factorTex = (list, v) => {
+  const real = list.filter((c) => c[1] === 0).map((c) => (c[0] === 0 ? v : `(${v}${c[0] > 0 ? '-' : '+'}${num3(c[0])})`));
+  const pairs = list.filter((c) => c[1] > 0).map((c) => `(${v}^2${c[0] > 0 ? '-' : '+'}${num3(2 * c[0])}${v}+${num3(c[0] * c[0] + c[1] * c[1])})`.replace('+-', '-'));
+  return [...real, ...pairs].join('') || '1';
+};
+function zpkSymbol(disc) {
+  return ({text, add, p, W, H}) => {
+    const v = disc ? 'z' : 's', cx = W / 2, y = H / 2, n = Math.max(12, Math.floor((W - 8) / 6));
+    const z = rootList(p.z), pl = rootList(p.p);
+    text(short(`${short(p.k, 6)}${factors(z, v)}`, n), cx, y - 8, 10, {tex: `${short(p.k, 6)}\\,${factorTex(z, v)}`});
+    add('line', {x1: 18, y1: y, x2: W - 18, y2: y});
+    text(short(factors(pl, v), n), cx, y + 9, 10, {tex: factorTex(pl, v)});
+  };
+}
+function parallelSymbol(disc) {
+  return ({text, p, W}) => {
+    const v = disc ? 'z' : 's', n = Math.max(12, Math.floor((W - 8) / 6)), r = rootList(p.r), pl = rootList(p.p);
+    const term = (rr, pp) => (disc ? `${num3(rr[0])}/(1${pp[0] > 0 ? '−' : '+'}${num3(pp[0])}z⁻¹)` : `${num3(rr[0])}/(s${pp[0] > 0 ? '−' : '+'}${num3(pp[0])})`);
+    const terms = r.map((rr, i) => (pl[i] && pl[i][1] === 0 && rr[1] === 0 ? term(rr, pl[i]) : null)).filter(Boolean);
+    if (pl.some((c) => c[1] > 0)) terms.push(`Σ(${v}²…)`);
+    if (Number(p.d) !== 0 && String(p.d).trim() !== '') terms.push(short(p.d, 5));
+    text(short(terms.join(' + ') || '0', n), 'mid', 'mid', 10, {tex: `\\sum_i \\frac{r_i}{${disc ? '1-p_i z^{-1}' : `${v}-p_i`}}${Number(p.d) !== 0 ? '+d' : ''}`});
+  };
+}
+BLOCK.tf = (a) => {
+  const disc = a.p.domain === 'discrete', form = a.p.form;
+  if (form === 'zpk') zpkSymbol(disc)(a); else if (form === 'parallel') parallelSymbol(disc)(a); else fraction(disc)(a);
+  methodTag(a);
+};
 
 /** Submodel instance (type `sub.<key>`): rectangle with the external layout's title and the port names beside each pin (docs/FAST-SIM.md section 3). */
 function subSymbol(component, spec, doc) {

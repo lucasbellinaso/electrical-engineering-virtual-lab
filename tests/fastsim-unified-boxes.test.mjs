@@ -9,10 +9,10 @@ const T = fastsimDomain.types;
 test('dtf and dss are no longer editor types: only tf and ss, with domain / Ts / offset', () => {
   assert.equal(T.dtf, undefined); assert.equal(T.dss, undefined);
   for (const id of ['tf', 'ss']) {
-    assert.deepEqual(T[id].params.domain.options, ['continuous', 'discrete'], id);
+    assert.deepEqual(T[id].params.domain.options, ['continuous', 'discretized', 'discrete'], id);
     assert.equal(T[id].params.domain.default, 'continuous', id);
-    assert.deepEqual(T[id].params.Ts.when, {domain: ['discrete']}, id);
-    assert.deepEqual(T[id].params.offset.when, {domain: ['discrete']}, id);
+    assert.deepEqual(T[id].params.Ts.when, {domain: ['discretized', 'discrete']}, id);
+    assert.deepEqual(T[id].params.offset.when, {domain: ['discretized', 'discrete']}, id);
   }
 });
 

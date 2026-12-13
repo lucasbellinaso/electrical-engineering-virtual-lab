@@ -54,7 +54,13 @@ const toEditorComponent = (c) => {
     if (ports[pin] === undefined || ports[pin] === params.signal) delete ports[pin]; else params.symbolStyle = 'pin';
     return { id: c.id, type: c.type, params, ports };
   }
-  if (c.type === 'dtf' || c.type === 'dss') return { id: c.id, type: c.type === 'dtf' ? 'tf' : 'ss', params: { ...c.params, domain: 'discrete' }, ports: c.ports ?? {} };   // the engine's discrete forms are tf / ss with domain=discrete in the editor
+  if (c.type === 'dtf' || c.type === 'dss' || c.type === 'dintegrator') return { id: c.id, type: { dtf: 'tf', dss: 'ss', dintegrator: 'integrator' }[c.type], params: { ...c.params, domain: c.params?.dmethod ? 'discretized' : 'discrete' }, ports: c.ports ?? {} };   // the engine's discrete forms are tf / ss with domain=discrete in the editor
+  if (c.type === 'zpk' || c.type === 'rpk') {   // series / parallel layouts of the editor's tf; Ts > 0 with dmethod = discretized, Ts > 0 alone = discrete
+    const { Ts, offset, dmethod, wc, ...rest } = c.params ?? {};
+    const sampled = Ts !== undefined && String(Ts).trim() !== '' && String(Ts).trim() !== '0';
+    const domain = !sampled ? 'continuous' : dmethod ? 'discretized' : 'discrete';
+    return { id: c.id, type: 'tf', params: { ...rest, form: c.type === 'zpk' ? 'zpk' : 'parallel', formSeen: c.type === 'zpk' ? 'zpk' : 'parallel', domain, ...(sampled ? { Ts, ...(offset !== undefined ? { offset } : {}), ...(dmethod ? { dmethod } : {}), ...(wc !== undefined && dmethod === 'prewarp' ? { wc } : {}) } : {}) }, ports: c.ports ?? {} };
+  }
   return { id: c.id, type: c.type, params: c.params ?? {}, ports: c.ports ?? {} };
 };
 

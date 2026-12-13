@@ -28,6 +28,9 @@
  */
 import { tf2ss, c2d } from '../core/control.js';
 import { interp1 } from '../core/numeric.js';
+import { c2dModel } from '../core/discretization.js';
+import { tf as makeTF, ss as makeSS } from '../core/models.js';
+import { zpkToSS, parallelToSS } from '../core/tf-sections.js';
 
 /** number | number[][] | Float64Array -> Float64Array (achatado por linhas). */
 export function toVec(v) {
@@ -456,9 +459,22 @@ BLOCKS.quantizer_s = {
 /** Integration rules of the `integrator` block / `simulation.integration` setting (docs/FAST-SIM.md section 14). */
 export const INTEGRATION_METHODS = Object.freeze(['tustin', 'euler', 'predictive', 'heun', 'rk4', 'rosenbrock']);
 export const MULTISTAGE = Object.freeze(['heun', 'rk4', 'rosenbrock']);
+/**
+ * Comandos do integrador (layouts `reset` e `reset-pause`; docs/FAST-SIM.md): entrada 2 = reset, entrada 3 = pausa (só no layout `reset-pause`).
+ * Nível, não borda: comando ativo = escalar ≠ 0. Reset tem prioridade sobre a pausa. Retorna 0 (livre), 1 (pausa) ou 2 (reset).
+ * Os comandos agem pelo estado, sem passagem direta: o valor lido no passo k vale a partir da saída do passo k+1 (um dt de atraso), o que evita
+ * laços algébricos em anti-windup (a saída do próprio integrador pode gerar o comando).
+ */
+export function integratorGate(ins) {
+  const on = (a) => !!a && a[0] !== 0 && !Number.isNaN(a[0]);
+  return on(ins[1]) ? 2 : on(ins[2]) ? 1 : 0;
+}
+/** Quantas entradas tem o integrador (u, reset, pausa) segundo o layout. */
+export const integratorLayout = (p) => { const l = String(p.layout ?? 'normal').toLowerCase(); return l === 'reset-pause' ? 3 : l === 'reset' ? 2 : 1; };
 BLOCKS.integrator = {
   method: (p) => { const m = String(p.method ?? 'tustin').toLowerCase(); return INTEGRATION_METHODS.includes(m) ? m : 'tustin'; },
-  feedthrough: (p) => BLOCKS.integrator.method(p) === 'tustin', sampleTime: () => 0, extrap: true,
+  feedthrough: (p) => BLOCKS.integrator.method(p) === 'tustin', feedIns: () => [0], sampleTime: () => 0, extrap: true,
+  gate: (s, ins) => integratorGate(ins),
   widths: (p, inW) => { const n = toVec(p.x0 ?? 0).length; return n > 1 ? [n] : inW[0] === undefined ? null : [inW[0]]; },
   defaultWidth: 1,
   types: (p, inT) => [isCx(inT[0]) ? 'complex' : 'real'],
@@ -467,8 +483,9 @@ BLOCKS.integrator = {
     const w = c.outW[0], cx = isCx(c.outT?.[0]), x0 = toVec(p.x0 ?? 0), lo = toVec(p.lower ?? -Infinity), hi = toVec(p.upper ?? Infinity);
     const m = BLOCKS.integrator.method(p), ms = !cx && MULTISTAGE.includes(m) ? m : null;   // multi-stage rules are advanced by the engine (engine.js, msStep)
     if (cx && MULTISTAGE.includes(m)) c.warn?.(`${c.id}: o método ${m} não vale para sinais complexos; usando Euler`);
-    const s = { ms, x: new Float64Array(sigLength(w, c.outT?.[0])), y: null, x0: null, lo, hi, dt: c.dt, cx, w, tustin: !cx && m === 'tustin', pred: !cx && m === 'predictive', u1: null, u2: null };
+    const s = { ms, x: new Float64Array(sigLength(w, c.outT?.[0])), y: null, x0: null, xi: null, hold: false, lo, hi, dt: c.dt, cx, w, tustin: !cx && m === 'tustin', pred: !cx && m === 'predictive', u1: null, u2: null };
     for (let i = 0; i < w; i++) s.x[cx ? 2 * i : i] = x0[x0.length === 1 ? 0 : i];
+    s.xi = Float64Array.from(s.x);   // valor de reset
     if (s.tustin || s.pred) { s.x0 = Float64Array.from(s.x); s.y = new Float64Array(s.x.length); s.u1 = new Float64Array(s.x.length); s.u2 = new Float64Array(s.x.length); }
     return s;
   },
@@ -476,7 +493,7 @@ BLOCKS.integrator = {
     if (!s.tustin && !s.pred) { outs[0].set(s.x); return; }   // euler and multi-stage: the output is the state
     const u = ins[0], y = s.y, h = s.dt / 2;
     for (let i = 0; i < y.length; i++) {
-      let v = c.k === 0 ? s.x0[i] : s.pred ? s.x[i] + h * (s.u1[i] + (c.k === 1 ? s.u1[i] : 2 * s.u1[i] - s.u2[i])) : s.x[i] + h * u[u.length === 1 ? 0 : i];
+      let v = c.k === 0 ? s.x0[i] : s.hold ? s.x[i] : s.pred ? s.x[i] + h * (s.u1[i] + (c.k === 1 ? s.u1[i] : 2 * s.u1[i] - s.u2[i])) : s.x[i] + h * u[u.length === 1 ? 0 : i];
       const lo = s.lo[s.lo.length === 1 ? 0 : i], hi = s.hi[s.hi.length === 1 ? 0 : i];
       if (v < lo) v = lo; else if (v > hi) v = hi;
       y[i] = v;
@@ -484,10 +501,21 @@ BLOCKS.integrator = {
     outs[0].set(y);
   },
   update: (s, ins, c) => {
-    const u = ins[0], x = s.x;
-    if (s.ms) return;   // advanced by the engine
-    if (s.pred) { if (!c?.dry) for (let i = 0; i < x.length; i++) { x[i] = s.y[i]; s.u2[i] = s.u1[i]; s.u1[i] = u[u.length === 1 ? 0 : i]; } return; }
+    const u = ins[0], x = s.x, g = integratorGate(ins);
+    if (s.ms) { if (g === 2 && !c?.dry) x.set(s.xi); return; }   // advanced by the engine (derivative 0 on pause, see multistage.js); reset overrides the new state
+    if (s.pred || s.tustin) {
+      if (c?.dry && s.pred) return;
+      if (g) {   // reset: estado = x0; pausa: estado = saída atual; no passo seguinte a saída é o estado, sem a parcela da entrada
+        if (g === 2) x.set(s.xi); else x.set(s.y);
+        s.hold = true; if (s.pred) { s.u1.fill(0); s.u2.fill(0); }
+        return;
+      }
+      s.hold = false;
+    }
+    if (s.pred) { for (let i = 0; i < x.length; i++) { x[i] = s.y[i]; s.u2[i] = s.u1[i]; s.u1[i] = u[u.length === 1 ? 0 : i]; } return; }
     if (s.tustin) { const h = s.dt / 2; for (let i = 0; i < x.length; i++) x[i] = s.y[i] + h * u[u.length === 1 ? 0 : i]; return; }
+    if (g === 2) { x.set(s.xi); return; }
+    if (g === 1) return;
     if (s.cx) {
       const sc = u.length === 2;
       for (let e = 0; e < s.w; e++) {
@@ -503,6 +531,53 @@ BLOCKS.integrator = {
       if (v < lo) v = lo; else if (v > hi) v = hi;
       x[i] = v;
     }
+  },
+};
+/**
+ * Coeficientes de um integrador discreto y = b0·u + w, w⁺ = y + b1·u, isto é, H(z) = (b0 z + b1)/(z − 1).
+ * `dmethod`: backward (Euler atrasado, só aqui) ou qualquer método de core/discretization.js aplicado a 1/s (zoh e euler = progressivo,
+ * tustin/bilinear = trapezoidal, prewarp com `wc`, matched).
+ */
+export function dintegratorCoefficients(p, id = 'integrator') {
+  const Ts = Number(p.Ts), m = String(p.dmethod || p.imethod || 'euler').toLowerCase();
+  posFinite(Ts, 'Ts', id);
+  if (m === 'backward') return { b0: Ts, b1: 0 };
+  const wc = p.wc === undefined || p.wc === '' ? undefined : Number(p.wc);
+  const r = c2dModel(makeTF([1], [1, 0], 0), Ts, m === 'forward' ? 'euler' : m === 'trapezoidal' ? 'tustin' : m, m === 'prewarp' ? wc : undefined);
+  return { b0: r.num.length === 2 ? r.num[0] : 0, b1: r.num[r.num.length - 1] };
+}
+/** dintegrator: integrador de tempo discreto (Ts, offset); o editor o usa para `domain` = discretized | discrete. Reset e pausa como no integrator (nível, valor x0), agindo nos instantes de amostragem. */
+BLOCKS.dintegrator = {
+  feedthrough: (p) => dintegratorCoefficients(p).b0 !== 0, feedIns: () => [0], sampleTime: (p) => Number(p.Ts),
+  widths: (p, inW) => { const n = toVec(p.x0 ?? 0).length; return n > 1 ? [n] : inW[0] === undefined ? null : [inW[0]]; },
+  defaultWidth: 1,
+  init: (p, c) => {
+    const w = c.outW[0], x0 = toVec(p.x0 ?? 0), lo = toVec(p.lower ?? -Infinity), hi = toVec(p.upper ?? Infinity), { b0, b1 } = dintegratorCoefficients(p, c.id);
+    const s = { w, b0, b1, lo, hi, x: new Float64Array(w), xi: new Float64Array(w), y: new Float64Array(w), hold: new Float64Array(w), flag: false, ...schedule(p, c.dt, c.id) };
+    for (let i = 0; i < w; i++) s.x[i] = x0[x0.length === 1 ? 0 : i];
+    s.xi.set(s.x); s.hold.set(s.x);
+    return s;
+  },
+  output: (s, ins, outs, c) => {
+    if (hit(s, c.k)) {
+      const u = ins[0];
+      for (let i = 0; i < s.w; i++) {
+        let v = s.flag ? s.x[i] : s.x[i] + s.b0 * u[u.length === 1 ? 0 : i];
+        const lo = s.lo[s.lo.length === 1 ? 0 : i], hi = s.hi[s.hi.length === 1 ? 0 : i];
+        if (v < lo) v = lo; else if (v > hi) v = hi;
+        s.y[i] = v;
+      }
+      s.hold.set(s.y);
+    }
+    outs[0].set(s.hold);
+  },
+  update: (s, ins, c) => {
+    if (!hit(s, c.k) || c?.dry) return;
+    const g = integratorGate(ins), u = ins[0];
+    if (g === 2) s.x.set(s.xi);
+    else if (g === 1) s.x.set(s.y);
+    else for (let i = 0; i < s.w; i++) s.x[i] = s.y[i] + s.b1 * u[u.length === 1 ? 0 : i];
+    s.flag = g !== 0;
   },
 };
 /** tf: FT contínua discretizada exatamente (ZOH). Complexo: coeficientes reais ⇒ H(a + jb) = H(a) + jH(b); re e im são canais reais independentes (largura 2w). */
@@ -544,9 +619,20 @@ BLOCKS.tf = {
     s.x.set(s.xn);
   },
 };
+/**
+ * Coeficientes (num, den) em z de um `dtf`. Com `dmethod` (editor: domain = discretized) `num`/`den` são os da função de transferência CONTÍNUA e são discretizados
+ * por Ts com core/discretization.js (os mesmos métodos do EEVL Scripts: zoh, tustin/bilinear, prewarp com `wc`, matched, euler); sem `dmethod` já estão em z.
+ */
+function dtfCoefficients(p) {
+  if (!p.dmethod) return { num: row(p.num), den: row(p.den) };
+  const Ts = posFinite(Number(p.Ts), 'Ts', 'dtf'), m = String(p.dmethod).toLowerCase();
+  const wc = p.wc === undefined || p.wc === '' ? undefined : Number(p.wc);
+  const r = c2dModel(makeTF(row(p.num), row(p.den), 0), Ts, m, m === 'prewarp' ? wc : undefined);
+  return { num: Array.from(r.num), den: Array.from(r.den) };
+}
 BLOCKS.dtf = {
   feedthrough: (p) => {
-    const b = row(p.num); let a = row(p.den);
+    const { num, den } = dtfCoefficients(p), b = num; let a = den;
     while (a.length > 1 && a[0] === 0) a = a.slice(1);
     return b.length >= a.length && b[b.length - a.length] !== 0 ? true : (b.length > a.length);
   },
@@ -556,7 +642,7 @@ BLOCKS.dtf = {
   types: (p, inT) => [isCx(inT[0]) ? 'complex' : 'real'],
   complex: true,   // coeficientes reais: re e im são canais reais independentes (largura 2w)
   init: (p, c) => {
-    let b = row(p.num), a = row(p.den);
+    const co = dtfCoefficients(p); let b = co.num, a = co.den;
     while (a.length > 1 && a[0] === 0) a = a.slice(1);
     if (!(a[0] !== 0)) throw new Error(`fastsim: ${c.id}: den inválido`);
     if (b.length > a.length) throw new Error(`fastsim: ${c.id}: função de transferência discreta imprópria`);
@@ -619,11 +705,20 @@ function ssParams(p, id, m0) {
   for (const [nm, M] of [['A', A], ['B', B], ['C', C], ['D', D], ['x0', { a: X0 }]]) if (M.a.some((x) => !Number.isFinite(x))) throw new Error(`fastsim: ${id}: ${nm} contém valor não finito`);
   return { n, m, p: q, A, B, C, D, x0: X0 };
 }
-const hasFeed = (p, id) => { try { return ssParams(p, id ?? 'ss').D.a.some((x) => x !== 0); } catch { return false; } };
+/** `ssParams` do `dss`; com `dmethod` (editor: domain = discretized) A, B, C, D são os do sistema CONTÍNUO e são discretizados por Ts (core/discretization.js; x0 vale para a realização discreta). */
+function dssParams(p, id, m0) {
+  const P = ssParams(p, id, m0);
+  if (!p.dmethod) return P;
+  const Ts = posFinite(Number(p.Ts), 'Ts', id), m = String(p.dmethod).toLowerCase();
+  const wc = p.wc === undefined || p.wc === '' ? undefined : Number(p.wc);
+  const d = c2dModel(makeSS(rowsOf(P.A), rowsOf(P.B), rowsOf(P.C), rowsOf(P.D), 0), Ts, m, m === 'prewarp' ? wc : undefined);
+  return { ...P, A: toMat(d.A, 'A', id), B: toMat(d.B, 'B', id), C: toMat(d.C, 'C', id), D: toMat(d.D, 'D', id) };
+}
+const hasFeed = (p, id) => { try { return (p.dmethod ? dssParams(p, id ?? 'dss') : ssParams(p, id ?? 'ss')).D.a.some((x) => x !== 0); } catch { return false; } };
 const rowsOf = (M) => Array.from({ length: M.r }, (_, i) => Array.from(M.a.subarray(i * M.c, (i + 1) * M.c)));
 /** Estado compartilhado de ss/dss. Sinais complexos: canais re (e=0) e im (e=1) independentes; estado x[e·n + i]. */
 function ssState(p, c, Ad, Bd) {
-  const P = ssParams(p, c.id, c.inW[0]);
+  const P = p.dmethod ? dssParams(p, c.id, c.inW[0]) : ssParams(p, c.id, c.inW[0]);
   const ch = isCx(c.inT?.[0]) ? 2 : 1, n = P.n;
   const s = { n, m: P.m, q: P.p, ch, Ad, Bd, C: P.C.a, D: P.D.a, x: new Float64Array(ch * n), xn: new Float64Array(ch * n), P };
   return s;
@@ -654,7 +749,7 @@ function ssNext(s, u) {
   x.set(xn);
 }
 const ssCommon = {
-  widths: (p, inW, c) => (inW[0] === undefined ? null : [ssParams(p, c.id, inW[0]).p]),
+  widths: (p, inW, c) => (inW[0] === undefined ? null : [dssParams(p, c.id, inW[0]).p]),
   defaultWidth: 1,
   types: (p, inT) => [isCx(inT[0]) ? 'complex' : 'real'],
   complex: true,
@@ -678,7 +773,7 @@ BLOCKS.ss = {
 BLOCKS.dss = {
   ...ssCommon, feedthrough: (p) => hasFeed(p), sampleTime: (p) => Number(p.Ts),
   init: (p, c) => {
-    const P = ssParams(p, c.id, c.inW[0]);
+    const P = dssParams(p, c.id, c.inW[0]);
     const s = ssState(p, c, Float64Array.from(P.A.a), Float64Array.from(P.B.a));
     for (let e = 0; e < s.ch; e++) s.x.set(P.x0, e * P.n);
     s.hold = new Float64Array(s.ch * s.q); Object.assign(s, schedule(p, c.dt, c.id));
@@ -687,6 +782,45 @@ BLOCKS.dss = {
   output: (s, ins, outs, c) => { if (hit(s, c.k)) ssOut(s, ins[0], s.hold); outs[0].set(s.hold); },
   update: (s, ins, c) => { if (hit(s, c.k)) ssNext(s, ins[0]); },
 };
+/**
+ * zpk e rpk: função de transferência em série (zeros, polos, ganho) ou em paralelo (resíduos, polos, termo direto), simulada **sem expandir polinômios**:
+ * seções de 1ª e 2ª ordem (core/tf-sections.js) combinadas num único espaço de estados (cascata ou soma) que reaproveita `ss` / `dss`.
+ *  - sem `Ts` (ou Ts = 0): contínuo, ZOH exato com o dt da simulação (como `ss`);
+ *  - `Ts` > 0 com `dmethod`: o modelo contínuo discretizado por Ts (tustin, zoh, euler ou prewarp; `matched` não, pois exigiria polinômios);
+ *  - `Ts` > 0 sem `dmethod`: o modelo já em z (rpk usa a forma de `residuez`: r/(1 − p z⁻¹)).
+ * Pares complexos: linhas [re im] de `zc`, `pc` (e `rc`); sem sinais complexos na entrada.
+ */
+/** Vetor de raízes / resíduos de um parâmetro: reais (number | matriz) ou complexos ({re, im} do Scripts) -> lista de números ou de [re, im]. */
+const clist = (v) => {
+  if (v && typeof v === 'object' && !Array.isArray(v) && !ArrayBuffer.isView(v) && v.re !== undefined) {
+    const re = Array.from(toVec(v.re)), im = Array.from(toVec(v.im ?? 0));
+    return re.map((x, i) => [x, im[im.length === 1 ? 0 : i] ?? 0]);
+  }
+  return row(v ?? []);
+};
+const sectionsSS = (kind) => (p, id, warn) => {
+  const spec = { z: clist(p.z), zc: row(p.zc ?? []), p: clist(p.p), pc: row(p.pc ?? []), k: scalar(p.k ?? 1, 'k', id), r: clist(p.r), rc: row(p.rc ?? []), d: scalar(p.d ?? 0, 'd', id) };
+  const Ts = Number(p.Ts ?? 0);
+  if (String(p.dmethod ?? '').toLowerCase() === 'matched') throw new Error(`fastsim: ${id}: o método matched não vale em ${kind} (exigiria polinômios); use tustin, zoh, euler ou prewarp`);
+  const sys = kind === 'zpk' ? zpkToSS(spec, warn) : parallelToSS(spec, Ts > 0 && !p.dmethod ? 'z' : 's', warn);
+  return { A: sys.A, B: sys.B, C: sys.C, D: sys.D, x0: 0, Ts: p.Ts, offset: p.offset, dmethod: p.dmethod, wc: p.wc };
+};
+function sectionBlock(kind) {
+  const conv = sectionsSS(kind), sampled = (p) => Number(p.Ts ?? 0) > 0, base = (p) => (sampled(p) ? BLOCKS.dss : BLOCKS.ss);
+  const wrap = (fn) => (p, ...rest) => { try { return fn(p, ...rest); } catch (e) { throw e instanceof RangeError ? new Error(`fastsim: ${kind}: ${e.message}`) : e; } };
+  return {
+    feedthrough: wrap((p) => base(p).feedthrough(conv(p, kind))),
+    sampleTime: (p) => (sampled(p) ? Number(p.Ts) : 0), extrap: true,
+    widths: wrap((p, inW, c) => base(p).widths(conv(p, c.id), inW, c)),
+    defaultWidth: 1,
+    types: () => ['real'],
+    init: wrap((p, c) => { const s = base(p).init(conv(p, c.id, (m) => c.warn?.(`${c.id}: ${m}`)), c); s.sampled = sampled(p); return s; }),
+    output: (s, ins, outs, c) => (s.sampled ? BLOCKS.dss : BLOCKS.ss).output(s, ins, outs, c),
+    update: (s, ins, c) => (s.sampled ? BLOCKS.dss : BLOCKS.ss).update(s, ins, c),
+  };
+}
+BLOCKS.zpk = sectionBlock('zpk');
+BLOCKS.rpk = sectionBlock('rpk');
 BLOCKS.zoh = {
   feedthrough: () => true, sampleTime: (p) => Number(p.Ts),
   widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),

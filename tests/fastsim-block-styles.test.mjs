@@ -75,3 +75,22 @@ test('Fast Sim gain and sum: same drawing as EEVL Spice, arrowheads touch the bo
   for (const t of ['mux', 'demux']) { const spec = getSpec(t, registry.getType(t).params ? Object.fromEntries(Object.entries(registry.getType(t).params).map(([k, s]) => [k, s.default])) : {}); assert.ok(arrows(t).every((n) => tipX(n) === spec.W / 2 - 5), `${t} arrow on the bar`); }
   assert.ok(arrows('gain').every((n) => tipX(n) === 10), 'gain arrow on the triangle (tip x = 10 in the Spice drawing, which Fast Sim moves by 10)');
 });
+
+test('Sistemas Lineares: os símbolos de integrator (layouts, domínios) e de tf / ss discretizados desenham sem erro e com os pinos certos', async () => {
+  const {createRegistry} = await import('../assets/js/editor/document.js');
+  const view = await import('../assets/js/editor/domains/fastsim-view.js');
+  const registry = createRegistry([fastsimDomain]);
+  const fake = {createElementNS: (ns, tag) => ({tag, attrs: {}, children: [], style: {}, setAttribute(k, v) { this.attrs[k] = v; }, append(...c) { this.children.push(...c); }, appendChild(c) { this.children.push(c); return c; }, set textContent(v) { this.text = v; }})};
+  const draw = (type, over = {}) => {
+    const d = registry.getType(type), params = {...Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default])), ...over};
+    const out = view.fastsimSymbolRenderer({id: 'P', type, domainId: d.domainId, position: {x: 0, y: 0}, rotation: 0, mirror: false, params}, {document: fake});
+    const all = []; const walk = (n) => { all.push(n); for (const c of n.children ?? []) walk(c); }; walk(out.node);
+    return all;
+  };
+  for (const layout of ['normal', 'reset', 'reset-pause']) for (const domain of ['continuous', 'discretized', 'discrete']) assert.ok(draw('integrator', {layout, domain, imethod: 'trapezoidal'}).length > 3, `${layout} ${domain}`);
+  for (const t of ['tf', 'ss']) for (const domain of ['continuous', 'discretized', 'discrete']) assert.ok(draw(t, {domain}).length > 3, `${t} ${domain}`);
+  const pins = (layout) => getSpec('integrator', {layout}).ports.map((q) => `${q.id}@${q.offset.x},${q.offset.y}`);
+  assert.deepEqual(pins('normal'), ['u@0,20', 'y@80,20']);
+  assert.deepEqual(pins('reset'), ['u@0,20', 'r@40,40', 'y@80,20']);
+  assert.deepEqual(pins('reset-pause'), ['u@0,20', 'r@40,40', 'h@40,0', 'y@80,20']);
+});
