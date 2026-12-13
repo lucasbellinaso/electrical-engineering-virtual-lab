@@ -21,6 +21,9 @@ const SPEC = {
   mosfet: { base: ['Ron', 'Vf', 'rf'], energies: ['Eon', 'Eoff', 'Err'], conduction: 'Vds = Ron(T)·i      Vd = Vf(T) + rf(T)·i' },
   diode: { base: ['Vf', 'Ron'], energies: ['Err'], conduction: 'Vd = Vf(T) + Ron(T)·i', diode: true },
 };
+/** An IGBT drawn without the antiparallel diode (`symbolStyle: no-diode`) has no diode curve, no recovery energy and no diode loss. */
+const IGBT_NO_DIODE = { base: ['Vce0', 'rce'], energies: ['Eon', 'Eoff'], conduction: 'Vce = Vce0(T) + rce(T)·i' };
+const specOf = (type, get) => (type === 'igbt' && get('symbolStyle') === 'no-diode' ? IGBT_NO_DIODE : SPEC[type]);
 const EXPONENT = { Eon: 'bOn', Eoff: 'bOff', Err: 'bRr' };
 
 /**
@@ -28,7 +31,7 @@ const EXPONENT = { Eon: 'bOn', Eoff: 'bOff', Err: 'bRr' };
  * Without T2 (empty): the quantities are constant and the lines say so.
  */
 export function levelTwoEquations(type, get, t = (k) => k) {
-  const spec = SPEC[type];
+  const spec = specOf(type, get);
   if (!spec) return [];
   const T1 = get('T1') ?? '25', T2 = String(get('T2') ?? '').trim(), two = T2 !== '';
   const val = (n) => { const raw = get(n); const x = plainNumber(raw); return x === undefined ? String(raw ?? '') : fmt(x); };
@@ -111,7 +114,13 @@ export function buildThermalPanel(comp, { h, t, get, subscribe }) {
   const root = h('section', { class: 'fs-thermal', 'aria-label': t('thermal.title') });
   const eqBox = h('div', { class: 'fs-thermal-eq' });
   const graphBtn = h('button', { type: 'button', class: 'eev-btn', text: t('thermal.graph') });
-  const which = h('select', { 'aria-label': t('thermal.which') }, ...SPEC[comp.type].energies.map((k) => h('option', { value: k, text: k })));
+  const which = h('select', { 'aria-label': t('thermal.which') });
+  const fillWhich = () => {   // the energies follow the diode choice: no recovery energy Err without the diode
+    const list = specOf(comp.type, get).energies, keep = which.value;
+    which.replaceChildren(...list.map((k) => h('option', { value: k, text: k })));
+    which.value = list.includes(keep) ? keep : list[0];
+  };
+  fillWhich();
   const chartBox = h('div', { class: 'fs-thermal-chart', hidden: true });
   const row = h('div', { class: 'eev-field' }, graphBtn, which);
   root.append(h('h4', { class: 'fs-thermal-title', text: t('thermal.title') }), eqBox, row, chartBox);
@@ -120,6 +129,7 @@ export function buildThermalPanel(comp, { h, t, get, subscribe }) {
     const visible = get('level') !== 'ideal' && !(SPEC[comp.type].diode && (get('thermal') ?? 'none') === 'none');
     root.hidden = !visible;
     if (!visible) return;
+    fillWhich();
     eqBox.replaceChildren(...levelTwoEquations(comp.type, get, t).map((l) => h(l.kind === 'title' ? 'p' : 'code', { class: l.kind === 'title' ? 'eev-field-hint' : 'fs-thermal-line', text: l.text })));
     chartBox.hidden = !open;
     graphBtn.textContent = t(open ? 'thermal.graphHide' : 'thermal.graph');

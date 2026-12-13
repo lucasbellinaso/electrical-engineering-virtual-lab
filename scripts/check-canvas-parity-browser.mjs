@@ -891,6 +891,22 @@ try {
       await ev(`document.querySelector('#crumb [data-depth="0"]').click();true`);
       assert.equal(await ev(`document.querySelector('#crumb').hidden && document.querySelector('#crumb').getBoundingClientRect().height===0`),true,'returning to root hides breadcrumb');
       console.log('PASS  fastsim breadcrumb shown only in submodels');
+      {   // IGBT without the antiparallel diode, level 2: the diode fields, the diode line and the recovery energy leave the inspector and the equations
+        await ev(`(()=>{${H}.stack.addComponent({type:'igbt',position:{x:400,y:300},params:{level:'basic',thermal:'pin'}});return true})()`);
+        const qid = await ev(`${H}.doc.state.components.filter((c)=>c.type==='igbt').pop().id`);
+        await ev(`${H}.view.editParams(${JSON.stringify(qid)});true`);
+        const shownParams = () => ev(`[...document.querySelectorAll('.eev-inspector [data-param]')].filter((i)=>i.closest('.eev-field')&&!i.closest('.eev-field').hidden&&i.closest('.eev-field').getClientRects().length>0).map((i)=>i.dataset.param)`);
+        const eqText = () => ev(`document.querySelector('.fs-thermal')?.textContent||''`);
+        assert.ok((await shownParams()).includes('Vf') && /Vd = /.test(await eqText()), 'with the diode: Vf and the diode line are there');
+        await ev(`${H}.stack.setParam(${JSON.stringify(qid)},'symbolStyle','no-diode');true`);
+        await ev(`${H}.view.editParams(${JSON.stringify(qid)});true`);
+        const after = await shownParams();
+        assert.ok(!after.some((n) => ['Vf', 'rf', 'Err', 'Vf_2', 'rf_2', 'Err_2', 'bRr', 'kVf'].includes(n)), `diode fields hidden: ${after}`);
+        assert.ok(after.includes('Vce0'), 'transistor fields stay');
+        const eq = await eqText();
+        assert.ok(!/Vd = |Err/.test(eq) && /Vce = /.test(eq), `equations without the diode: ${eq}`);
+        console.log('PASS  fastsim IGBT without diode hides the diode fields at level 2');
+      }
     }
   }
   if (runtimeErrors.length) throw Error(`Browser runtime errors:\n${runtimeErrors.join('\n')}`);

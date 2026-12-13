@@ -92,6 +92,9 @@ def('ground', {prefix: 'GND', cat: 'electrical', W: 40, H: 30, ports: [port('e',
 const RLC_STYLES = {resistor: ['zigzag', 'rectangle'], capacitor: ['parallel-plates', 'polarized'], inductor: ['air-core', 'iron-core']};
 /** IGBT drawing: with the antiparallel diode, or without it (the model then blocks emitter -> collector current). The MOSFET always keeps its body diode. */
 const TRANSISTOR_STYLES = ['with-diode', 'no-diode'];
+/** The parameters of the antiparallel diode (Vf, rf, Err and their values at the second temperature, the recovery exponent bRr, the Vf coefficient) only exist while the IGBT has it. */
+const DIODE_PARAMS = ['Vf', 'rf', 'Err', 'Vf_2', 'rf_2', 'Err_2', 'bRr', 'kVf'];
+const withDiodeOnly = (params) => Object.fromEntries(Object.entries(params).map(([k, spec]) => [k, DIODE_PARAMS.includes(k) ? {...spec, when: {...spec.when, symbolStyle: ['with-diode']}} : spec]));
 const DIODE_STYLES = ['standard-diode', 'schottky', 'zener', 'tvs'];
 const rlcStyle = (type) => ({symbolStyle: {type: 'enum', options: RLC_STYLES[type], default: RLC_STYLES[type][0], since: true}});
 def('resistor', {prefix: 'R', cat: 'electrical', ports: E2(), params: {R: num('1', 'Ω'), ...rlcStyle('resistor')}, val: ['R', 'Ω']});
@@ -244,10 +247,10 @@ def('diode', {prefix: 'D', cat: 'power', W: 60, H: 40, layout: diodeThermalLayou
     symbolStyle: {type: 'enum', options: DIODE_STYLES, default: DIODE_STYLES[0], since: true}}});
 def('igbt', {prefix: 'Q', cat: 'power', W: 60, H: 60, layout: thermalLayout([port('e', 'c', 30, 0), port('e', 'e', 30, 60), port('in', 'g', 0, 30)]),
   ports: [port('e', 'c', 30, 0), port('e', 'e', 30, 60), port('in', 'g', 0, 30), port('th', 'j', 60, 30)],
-  params: {level: levelParam(), ...thermalParams(), ...atBasic({Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vce0: num('1', 'V'), rce: num('8e-3', 'Ω'), Vf: num('1', 'V'), rf: num('5e-3', 'Ω'),
+  params: withDiodeOnly({level: levelParam(), ...thermalParams(), ...atBasic({Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vce0: num('1', 'V'), rce: num('8e-3', 'Ω'), Vf: num('1', 'V'), rf: num('5e-3', 'Ω'),
     Eon: num('2.5e-3', 'J'), Eoff: num('1.5e-3', 'J'), Err: num('1e-3', 'J'), Vref: num('600', 'V'), Iref: num('50', 'A'), Rth_jc: {...num('0.3', 'K/W'), when: ONLY_THERMAL},
     Cth_j: {...num('0', 'J/K'), when: ONLY_THERMAL}, Tj0: {...num('25', '°C'), when: ONLY_THERMAL}}),
-    ...atTwoTemperatures([['Vce0', '0.9', 'V'], ['rce', '12e-3', 'Ω'], ['Vf', '0.9', 'V'], ['rf', '8e-3', 'Ω'], ['Eon', '3.5e-3', 'J'], ['Eoff', '2.2e-3', 'J'], ['Err', '1.6e-3', 'J']]), ...THERMAL_FB, symbolStyle: {type: 'enum', options: TRANSISTOR_STYLES, default: TRANSISTOR_STYLES[0], since: true}}});
+    ...atTwoTemperatures([['Vce0', '0.9', 'V'], ['rce', '12e-3', 'Ω'], ['Vf', '0.9', 'V'], ['rf', '8e-3', 'Ω'], ['Eon', '3.5e-3', 'J'], ['Eoff', '2.2e-3', 'J'], ['Err', '1.6e-3', 'J']]), ...THERMAL_FB, symbolStyle: {type: 'enum', options: TRANSISTOR_STYLES, default: TRANSISTOR_STYLES[0], since: true}})});
 def('mosfet', {prefix: 'MQ', cat: 'power', W: 60, H: 60, layout: thermalLayout([port('e', 'd', 30, 0), port('e', 's', 30, 60), port('in', 'g', 0, 30)]),
   ports: [port('e', 'd', 30, 0), port('e', 's', 30, 60), port('in', 'g', 0, 30), port('th', 'j', 60, 30)],
   params: {level: levelParam(), ...thermalParams(), ...atBasic({Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.8', 'V'), rf: num('5e-3', 'Ω'),

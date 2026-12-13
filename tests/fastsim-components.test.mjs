@@ -294,3 +294,20 @@ test('mosfet tem sempre o diodo do corpo: symbolStyle = no-diode é ignorado e a
   assert.ok(Math.abs(last((await run(rev({}))).signals.AM)) > 1);
   assert.ok(Math.abs(last((await run(rev({ symbolStyle: 'no-diode' }))).signals.AM)) > 1);
 });
+
+test('igbt sem diodo: o painel de equações do nível 2 não tem Vf, rf nem Err; com diodo tem', async () => {
+  const { levelTwoEquations } = await import('../assets/js/editor/domains/fastsim-thermal-panel.js');
+  const lines = (style) => levelTwoEquations('igbt', (n) => ({ symbolStyle: style, T1: '25', T2: '' })[n]).map((l) => l.text).join('\n');
+  assert.match(lines('with-diode'), /Vf = |Err = |Vd = /);
+  const bare = lines('no-diode');
+  assert.doesNotMatch(bare, /Vf|rf|Err|Vd/);
+  assert.match(bare, /Vce0/);
+});
+test('igbt sem diodo: os campos do diodo (Vf, rf, Err, ...) só existem com o diodo; o MOSFET os mantém sempre', () => {
+  const igbt = fastsimDomain.types.igbt.params, mos = fastsimDomain.types.mosfet.params;
+  for (const k of ['Vf', 'rf', 'Err', 'Vf_2', 'rf_2', 'Err_2', 'bRr', 'kVf']) {
+    assert.deepEqual(igbt[k].when.symbolStyle, ['with-diode'], `igbt.${k}`);
+    assert.equal(mos[k].when?.symbolStyle, undefined, `mosfet.${k}`);
+  }
+  assert.equal(igbt.Vce0.when.symbolStyle, undefined);
+});
