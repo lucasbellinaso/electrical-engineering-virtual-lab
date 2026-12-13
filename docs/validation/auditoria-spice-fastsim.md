@@ -94,7 +94,7 @@ Por inspeção de [app.js](../../experiments/circuit-editor/app.js), as linhas d
 
 ## Estratégia de validação externa
 
-O EEVL Spice segue o [roteiro de comparação com ngspice e Xyce](spice-cross-check-plan.md). As comparações do FastSim abaixo estão planejadas. A escolha das ferramentas não implica que os ensaios já tenham sido executados.
+O EEVL Spice segue o [roteiro de comparação com ngspice e Xyce](spice-cross-check-plan.md). O [roteiro de validação do acionamento com controle vetorial](fastsim-foc.md) organiza as tarefas de Luna e Terra, registra os pilotos RC, RL e de torque da máquina isolada e separa a execução interna de 1 s da comparação externa da malha fechada, ainda pendente.
 
 | Aplicativo | Referência externa | Escopo |
 |---|---|---|
@@ -105,7 +105,7 @@ O EEVL Spice segue o [roteiro de comparação com ngspice e Xyce](spice-cross-ch
 
 Usar soluções analíticas sempre que disponíveis. Para circuitos comuns, comparar também FastSim e EEVL Spice como teste interno de consistência. Registrar separadamente a evidência obtida com cada referência externa.
 
-### Primeiro ensaio conjunto proposto
+### Ensaio complementar de conversor com PI
 
 Usar um Buck com controle PI digital. Primeiro comparar a etapa de potência com pulsos prescritos e o controlador com uma sequência conhecida de amostras. Em seguida, fechar a malha nos três ambientes. Implementar os modelos de referência independentemente a partir da mesma especificação de componentes, condições iniciais, período de amostragem, saturação, PWM e ordem de atualização.
 
