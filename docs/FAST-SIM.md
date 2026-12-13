@@ -275,7 +275,7 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 `i = limite(round((u − inMin)/(inMax − inMin)·M), 0, ⌊M⌋)` e a saída `y = outMin + i·(outMax − outMin)/M`; entradas fora de [inMin, inMax] saturam no primeiro ou no último nível
 (com `levels` fracionário o último nível fica abaixo de `outMax`). `levels` ≤ 1 ou `inMax ≤ inMin` dão erro. Padrões de um bloco novo: 8 bits, entrada e saída em [−1, 1].
 `Ts = 0` (padrão): bloco puro, sem taxa própria (herda a do sinal de entrada, como antes). `Ts > 0`: o bloco amostra a cada `Ts`, quantiza e segura (conversor A/D; tipo `quantizer_s` no motor, que o editor escolhe sozinho);
-a saída é discreta, sob as regras de período de sempre (múltiplo inteiro de `dt`, e do `Ts` de uma entrada discreta).
+a saída é discreta e segue as regras de transição de taxa descritas adiante.
 *Compatibilidade:* modelos salvos com o passo `q` (`q` > 0) seguem como antes (`y = q·round(u/q)`; o editor mostra `q` como campo legado); `q = 0`, o padrão dos blocos novos, escolhe a forma por bits, níveis e faixa
 (um bloco antigo com `q = 0`, que deixava o sinal passar, passa a quantizar com os padrões acima).
 Testes: `tests/fastsim-quantizer.test.mjs`, `tests/fastsim-dtypes.test.mjs`.
@@ -383,8 +383,8 @@ compartilhados; `high`/`low`/`vth`/`vs`/`tpd` não se aplicam (saídas booleanas
   `{topologies, cacheHits, cacheMisses, buildMs, subSteps, tauCacheSize, tauHits, tauMisses, diodeSplits, ...}`. Opções extras do `stepper`: `locateDiodes` (localiza o cruzamento por zero de
   diodos/tiristores e divide o passo, seção 9) e `binWidth` (largura relativa do bin de `Ron`/`Vf`, padrão 0,01). `stepper.setDeviceBins(id, rBin, vBin)` fixa os bins de um elemento `D`/`IGBTD`/`THY` com `tvar: true`
   (`ron = ron0·(1 + w·rBin)`, `vf = vf0·(1 + w·vBin)`); os bins entram na chave de topologia (seção 8, "Dependência da temperatura").
-- `stepper.stepEvents(x, u, switchStates, events, out?, sample?)` — `events = [{tau, switchIndex, newState}]` (tau em s dentro de [0, dt], qualquer
-  ordem; `switchStates` = estados no início do passo). Sem eventos nem `sample`, equivale a `step`. As bordas das chaves são tratadas nos instantes (arredondados a múltiplos de
+- `stepper.stepEvents(x, u, switchStates, events, out?, sample?, duration = dt)` — `events = [{tau, switchIndex, newState}]` (tau em s dentro de [0, duration], qualquer
+  ordem; `switchStates` = estados no início do passo). Com duração `dt`, sem eventos nem `sample`, equivale a `step`. As bordas das chaves são tratadas nos instantes (arredondados a múltiplos de
   `dt·tauQuant`, padrão 1e-6; o motor usa `eventQuant` = 1/64); cada trecho de duração `h` usa `Ad(h), Bd(h)` por `c2d` em um LRU próprio
   (chave = topologia + duração em unidades de `dt·tauQuant`, limite `eventCacheLimit`; `C, D` são os da topologia); eventos que não mudam o
   estado são descartados; diodos verificados no início e no fim de cada trecho. `stepper.setSubStepHook((h, yInício, yFim, chaves) => ...)`
@@ -636,7 +636,7 @@ resultados são idênticos aos anteriores. Hipótese: `Rc` constante (sem depend
 
 ## 9. Motor, plano, engine e runner (implementados)
 
-**Eventos de fontes e PWM (`simulation.switchingEvents`, padrão `false`).** A opção no relógio funciona mesmo sem chave.
+**Eventos de fontes, PWM e relógios (`simulation.switchingEvents`, padrão `false`).** A opção no relógio funciona mesmo sem chave.
 `vsine` e `vsine3` informam `startTime`. Para entradas controladas, o motor rastreia `step`, `sine` e `ramp`
 por `gain`, `sum`, `product`, `saturation`, `mux` e `demux`. As outras entradas desses caminhos mantêm o valor da grade.
 Em cada trecho elétrico de duração h, o estado avança com a entrada no ponto médio e a topologia e as perdas usam
@@ -693,7 +693,7 @@ Filhos viram `pai/filho`; cada instância tem escopo de init próprio e `states`
 
 **Blocos** (`blocks.js`): `BLOCKS[tipo] = {feedthrough(params), widths(params, inW, ctx), init(params, ctx), output(state, ins, outs, c), update(state, ins, c), sampleTime(params)}`
 com `c = {t, k, dt, dry}`. `output` roda uma vez por passo; `update` depois de todas as saídas e antes do passo das redes. Sensores devolvem o valor do
-fim do passo anterior da sua rede. Blocos amostrados (`dtf`, `zoh`, `delay`, `script` com `Ts>0`) agem nos passos múltiplos de `round(Ts/dt)` (erro se `Ts` não for múltiplo de `dt`) e seguram a saída. `dq` tem largura 2.
+fim do passo anterior da sua rede. Blocos amostrados (`dtf`, `zoh`, `delay`, `script` com `Ts>0`) agem em `offset + n·Ts` e seguram a saída. `dq` tem largura 2.
 `scriptHost.call(fn, args, nout, {caller})`: `args = [u1..un, (t), (S), ...extra]` (escalar como número, vetor como `Float64Array`), `nout` = saídas (+1 com `state`: o último é o novo `S`); `caller = scriptHost.bind()` é o contexto próprio do bloco (sem ele, um contexto compartilhado; `scriptHost.arity(fn)` = aridade declarada);
 a largura das saídas é descoberta por uma chamada inicial com entradas nulas.
 
@@ -779,25 +779,27 @@ Implementação: `sampleRate`, `schedule` e `hit` em `assets/js/fastsim/blocks.j
   `domain = discrete`, `script` com `Ts > 0`), é o período `Ts`, número ou expressão com as variáveis do `init` (`1/fs`, `Ts0/10`). `fs = 1/Ts` (Hz) e
   `ωs = 2π/Ts` (rad/s) aparecem pequenos no inspetor, logo abaixo do campo `Ts` (não no canvas), só como resultado: o inspetor os calcula quando `Ts` é uma expressão constante (variáveis do
   modelo só são conhecidas ao simular; então nada é mostrado). Modelos antigos do amostrador com `fs`, `ws` e `show` abrem normalmente: esses campos
-  são ignorados e a simulação usa `Ts`. A regra de razão inteira abaixo vale para ele.
+  são ignorados e a simulação usa `Ts`. A regra de razão inteira vale com eventos desligados.
 - **D/A implícito (aviso).** Um sinal discreto que entra na parte contínua sem `zoh` continua segurado entre amostras (ZOH implícito), mas a
   compilação avisa, com o bloco e o sinal: em blocos contínuos com estado (`tf`, `ss`, `integrator`, `script` com `Ts = 0`…), em blocos puros que o
   misturam com um sinal contínuo e nas entradas físicas (fontes controladas, chaves, torque, calor). O `pwm` não avisa: o periférico PWM é o D/A
   do controle digital. Blocos amostrados e `probe` também não.
-- **Agenda.** O bloco age no passo `k` se `k ≥ k0` e `(k − k0) mod n = 0`, com `n = round(Ts/dt)` e `k0 = round(offset/dt)`. `Ts` e `offset` precisam ser
-  múltiplos inteiros de `dt` (o erro sugere `dt` = mdc dos períodos), e `0 ≤ offset < Ts`. Antes da primeira amostra a saída é o valor inicial
-  (0, ou `x0` no `delay`/`dss`).
+- **Agenda.** Ative **Eventos de fontes, PWM e relógios** no relógio da simulação para permitir `Ts` e `offset` fora da grade.
+  O instante é `offset + n·Ts`, com `0 ≤ offset < Ts` e índice inteiro desde zero. Até lá vale a saída inicial.
+  Por exemplo, com `dt = 13 µs`, os relógios de 50 µs e 1 ms coincidem em 1 ms. O motor divide o intervalo de 988 a 1001 µs
+  uma única vez nesse instante. Períodos menores que `dt` também podem provocar vários cortes no mesmo passo.
+  `stats.clockCuts` conta os cortes digitais internos. A resolução do PWM não arredonda os relógios digitais.
+  O registro contínuo e as redes mecânica e térmica conservam suas grades. As médias físicas ponderam a duração dos trechos.
+  Scripts com `Ts = 0` acompanham a integração. Para executar um controlador em período fixo, defina `Ts > 0`.
+  Sem eventos, `Ts` e `offset` devem ser múltiplos inteiros de `dt`.
 - **Ordem em instantes coincidentes.** Em cada passo: (1) saídas de todos os blocos em ordem topológica, de modo que um bloco discreto com feedthrough
   vê as amostras do mesmo instante de quem o alimenta, qualquer que seja a taxa; (2) registro; (3) atualização dos estados (`update`) dos blocos que
   amostram nesse passo; (4) redes físicas. A ordem é determinística (mesmo modelo, mesmos resultados).
-- **Transições de taxa.** Um bloco amostrado (inclusive `zoh`) que lê um sinal discreto precisa ter `Ts` = N·`Ts` da entrada, com N inteiro ≥ 1:
-  a frequência de amostragem só pode ser dividida por um inteiro. Caso contrário a compilação falha com os blocos, os dois períodos e a razão. O
-  bloco lento toma a amostra do instante coincidente. Offsets não entram na regra, nem entradas contínuas ou constantes (amostradas em qualquer
-  `Ts`). Blocos puros que misturam taxas diferentes produzem um sinal contínuo, que pode ser amostrado em qualquer `Ts`.
+- **Transições de taxa.** Com eventos, o receptor lê o valor mais recente da entrada, inclusive quando tem período menor
+  ou a razão entre períodos é fracionária. Sem eventos, o período do receptor deve ser múltiplo inteiro do período da entrada discreta.
 - **Modo ao vivo e scope.** Os pedaços (`onChunk`, mensagem `chunk` do Worker) trazem de cada sinal discreto só as amostras novas, com os instantes
   em `times[nome]`; no scope os buffers de `bufferRows` linhas voltam ao início a cada envio, também os dos discretos. O buffer ao vivo
   (`live-buffer.js`) guarda os discretos à parte, com os seus instantes, recortados pela janela do scope, e o gráfico os desenha como pontos.
-- **Limitação.** Instantes fora da grade de `dt` não são suportados (o passo fixo não é dividido nos instantes de amostragem).
 
 ## 10. Desempenho e precisão
 

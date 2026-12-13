@@ -594,7 +594,7 @@ export function createNetwork(spec) {
     // A real crossing changes topology at the boundary. Resolve the algebraic
     // state there with x fixed, never replay the interval in the new topology.
     function settleBoundary(u, y, offset, state = xn) {
-      if (!ndio) return 0;
+      if (!nchk) return 0;
       for (let it = 1; ; it++) {
         if (!flipDiodes(y, it < maxSwitchIter, true)) return it - 1;
         if (it >= maxSwitchIter) throw convergenceError('fim do trecho', offset);
@@ -837,20 +837,26 @@ export function createNetwork(spec) {
        * (verificados no início e no fim de cada trecho). Eventos {tau, source:true} preservam o tempo exato.
        * sample(tau, left) atualiza u in place para cada avaliação, pelo lado esquerdo quando left=true.
        * @param {Float64Array} x @param {ArrayLike<number>} u @param {Uint8Array|number[]} switchStates
-       * @param {Array<{tau:number, switchIndex?:number, newState?:number|boolean, source?:boolean}>} events @param {Float64Array} [out] @param {(tau:number, left:boolean)=>void} [sample]
+       * @param {Array<{tau:number, switchIndex?:number, newState?:number|boolean, source?:boolean}>} events @param {Float64Array} [out] @param {(tau:number, left:boolean)=>void} [sample] @param {number} [duration] intervalo até o próximo relógio
        */
-      stepEvents(x, u, switchStates, events, out, sample) {
+      stepEvents(x, u, switchStates, events, out, sample, duration = dt) {
+        // Keep the topology, hysteresis, recovery and caches across clock cuts.
+        const end = duration === dt ? nq : duration / dt * nq;
+        if (!(end > 0 && end <= nq)) throw new RangeError('fastsim: duração fora de (0, dt]');
         if (!events || events.length === 0) {
-          if (!sample) return api.step(x, u, switchStates, out);
+          if (!sample && end === nq) return api.step(x, u, switchStates, out);
           loadSwitches(switchStates);
-          res.iterations = subStep(x, u, nq, 0, sample);
+          res.iterations = subStep(x, u, end, 0, sample);
           if (out) out.set(y1);
           res.topologyKey = topo.key;
           return res;
         }
         loadSwitches(switchStates);
-        const evs = events.map((e, i) => ({ n: Math.min(nq, Math.max(0, e.source ? e.tau / dt * nq : Math.round(e.tau / dt * nq))), k: e.source ? -1 : e.switchIndex, v: e.newState ? 1 : 0, i }))
-          .sort((a, b) => a.n - b.n || a.i - b.i);
+        const evs = events.map((e, i) => {
+          const ticks = e.tau / dt * nq;
+          const n = e.source || e.tau === duration ? ticks : Math.round(ticks);
+          return { n: Math.min(end, Math.max(0, n)), tau: e.tau, k: e.source ? -1 : e.switchIndex, v: e.newState ? 1 : 0, i };
+        }).sort((a, b) => a.n - b.n || a.tau - b.tau || a.i - b.i);
         { // descarta eventos que não mudam o estado corrente (evita dividir o passo à toa)
           const cur = Uint8Array.from(swNorm.map((v, k) => (isThy[k] ? gateThy[k] : v))); let w = 0;
           for (const ev of evs) {
@@ -864,10 +870,17 @@ export function createNetwork(spec) {
         }
         let nPrev = 0, total = 0, e = 0;
         while (true) {
-          const nNext = e < evs.length ? evs[e].n : nq;
+          const nNext = e < evs.length ? evs[e].n : end;
           if (nNext > nPrev) { total += subStep(x, u, nNext - nPrev, nPrev, sample); nPrev = nNext; }
           if (e >= evs.length) break;
           while (e < evs.length && evs[e].n === nNext) { if (evs[e].k !== -1) setSw(evs[e].k, evs[e].v); e++; }
+          // Apply the whole batch before observing the right limit, even if
+          // there is no following interval. No state advance or loss hook.
+          if (nNext === end) {
+            if (sample) sample(duration, false);
+            evalOut(lookup(), x, u, y1);
+            total += settleBoundary(u, y1, duration, x);
+          }
         }
         if (out) for (let i = 0; i < ny; i++) out[i] = y1[i];
         res.iterations = total; res.topologyKey = topo ? topo.key : '';

@@ -749,6 +749,7 @@ function showStats(stats, recs) {
   if (Number.isFinite(s.scriptCalls)) rows.push(['stats.scripts', nf.format(s.scriptCalls)]);
   if (Number.isFinite(s.mechDecimation)) rows.push(['stats.decimations', tr('stats.decimationsValue', {m: s.mechDecimation, t: s.thermalDecimation, d: model.simulation.decimation})]);
   if (s.eventDivisions) rows.push(['sim.resolution', 'dt / ' + s.eventDivisions]);
+  if (s.clockCuts) rows.push(['stats.clockCuts', nf.format(s.clockCuts)]);
   if (s.recoverySplits) rows.push(['stats.recoverySplits', nf.format(s.recoverySplits)]);
   if ('switchingEvents' in s) rows.push(['stats.events', s.switchingEvents ? tr('stats.eventsValue', {n: nf.format(s.events ?? 0)}) : tr('stats.off')]);
   for (const [k, v] of rows) { const tr0 = el('tr'); tr0.append(el('th', {scope: 'row'}, tr(k)), el('td', {}, v)); body.append(tr0); }

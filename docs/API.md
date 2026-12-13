@@ -847,8 +847,11 @@ Símbolos tscircuit só entram como recurso `<image href>`, nunca inline. Págin
 
 ## Eventos do FastSim
 
-Em `assets/js/fastsim/network.js`, `stepper.stepEvents(x, u, switchStates, events, out?, sample?)` aceita
+Em `assets/js/fastsim/network.js`, `stepper.stepEvents(x, u, switchStates, events, out?, sample?, duration = dt)` aceita
 cortes de fonte `{tau, source:true}` em segundos e comandos `{tau, switchIndex, newState}`.
+O intervalo `0 < duration ≤ dt` termina na próxima fronteira. Comandos simultâneos são aplicados juntos antes
+de resolver a saída no limite direito. Para a mesma chave prevalece o comando mais recente, em ordem de entrada nos empates.
+Com `simulation.switchingEvents`, relógios digitais usam `offset + n·Ts` e `stats.clockCuts` conta suas subdivisões internas.
 O callback `sample(tau, left)` atualiza o vetor de entradas sem avançar estados. `resolveInputs(x, u, out, offset)`
 reavalia a topologia no limite direito de um salto. O resultado do motor informa os cortes em `stats.sourceEvents`.
 O [contrato do FastSim](FAST-SIM.md) detalha a integração, as grades e as limitações.

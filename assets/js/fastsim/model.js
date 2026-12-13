@@ -778,7 +778,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   }
   for (const s of signals) { if (s.width === undefined) s.width = 1; if (s.dtype === undefined) s.dtype = 'real'; }
   for (const r of records) { r.width = signals[r.sig].width; r.dtype = signals[r.sig].dtype; }
-  assignRates(sorted, signals);
+  assignRates(sorted, signals, sim.switchingEvents);
 
   /* 4) redes físicas */
   const E = { elements: [], probes: [], inputs: [], swSig: [], sensors: [], motors: [], igbts: [] };
@@ -1062,12 +1062,12 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
  *  - bloco `pure` com entradas (ganho, soma, comparação, mux…) herda a taxa comum das entradas não constantes; taxas diferentes ou uma
  *    entrada contínua → contínuo; só constantes → 'const';
  *  - demais blocos (fontes no tempo, tf, integrador, pwm, script com Ts = 0, sensores das redes) → contínuo.
- * Erro: bloco amostrado (zoh incluso) cujo Ts não é múltiplo inteiro ≥ 1 do Ts de uma entrada discreta (a taxa só pode ser dividida por um
+ * Sem eventos, erro para bloco amostrado (zoh incluso) cujo Ts não é múltiplo inteiro ≥ 1 do Ts de uma entrada discreta (a taxa só pode ser dividida por um
  * inteiro; offsets e entradas contínuas ou constantes não entram na regra).
  * `sorted` está em ordem topológica: entradas de blocos `pure` (com feedthrough) já têm taxa quando o bloco é visitado.
  */
 const sameRate = (a, b) => Math.abs(a.Ts - b.Ts) <= 1e-9 * Math.max(a.Ts, b.Ts) && Math.abs(a.offset - b.offset) <= 1e-9 * Math.max(a.Ts, b.Ts);
-function assignRates(sorted, signals) {
+function assignRates(sorted, signals, independent) {
   const own = (b) => (b.type === 'zoh' ? null : sampleRate(b.type, b.params));   // sampler: taxa própria (saída discreta); zoh: D/A (saída contínua)
   for (const b of sorted) {
     const r = own(b);
@@ -1103,7 +1103,7 @@ function assignRates(sorted, signals) {
     }
     for (const sg of b.outSig) signals[sg].rate = r;
   }
-  for (const b of sorted) checkRatio(b);   // depois de todas as taxas: entradas vindas de laços (delay) também já têm taxa
+  if (!independent) for (const b of sorted) checkRatio(b);   // depois de todas as taxas: entradas vindas de laços (delay) também já têm taxa
 }
 /**
  * Avisos de D/A ausente (docs/FAST-SIM.md, "Tempo discreto e múltiplas taxas"): um sinal discreto que entra na parte contínua sem `zoh` é segurado

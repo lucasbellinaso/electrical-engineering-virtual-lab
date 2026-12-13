@@ -55,10 +55,10 @@ export function createMultiStage(plan, inst, c, log = () => {}) {
   const setX = (x) => { G.forEach((g, i) => { for (let j = 0; j < widths[i]; j++) g.state.x[j] = x[off[i] + j]; }); };
   const readF = (f) => { G.forEach((g, i) => { const u = g.ins[0], paused = integratorGate(g.ins) !== 0; for (let j = 0; j < widths[i]; j++) f[off[i] + j] = paused ? 0 : u[u.length === 1 ? 0 : j]; }); };   // pausa e reset: derivada nula (o reset recoloca x0 no update)
   const x0 = new Float64Array(n), xs = new Float64Array(n), f1 = new Float64Array(n), f2 = new Float64Array(n), f3 = new Float64Array(n), f4 = new Float64Array(n), xn = new Float64Array(n);
-  let evals = 0;
+  let evals = 0, stageStart = 0;
   /** F(t0 + tau, x) into f (the signals are left at the stage values; step() restores them). */
   const F = (x, tau, f) => {
-    setX(x); c.t = c.k * c.dt + tau; c.stage = true; evals++;
+    setX(x); c.t = stageStart + tau; c.stage = true; evals++;
     for (const g of G) g.B.output(g.state, g.ins, g.outs, c);
     for (const b of L) b.B.output(b.state, b.ins, b.outs, c);
     c.stage = false;
@@ -67,6 +67,7 @@ export function createMultiStage(plan, inst, c, log = () => {}) {
   const axpy = (out, a, y, k) => { for (let i = 0; i < n; i++) out[i] = a[i] + y * k[i]; };
   function step() {
     const h = c.dt, t0 = c.t;
+    stageStart = t0;
     touched.forEach((a, i) => saved[i].set(a));
     getX(x0); readF(f1);
     if (method === 'heun') {

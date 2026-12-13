@@ -8,7 +8,7 @@
  * da sua rede (atraso de um passo da rede para os blocos).
  * @module fastsim/engine
  */
-import { BLOCKS, sigLength, sineFactor } from './blocks.js';
+import { BLOCKS, sigLength, sineFactor, sampleRate } from './blocks.js';
 import { createMultiStage } from './multistage.js';
 import { igbtConductionLoss, switchingEnergy, thermalParams, THERMAL_BIN } from './devices.js';
 
@@ -67,12 +67,12 @@ function sourceSchedule(plan, inst, sigs, c, predictive) {
     prepareSlow() {
       if (!averages.size) return;
       for (const i of averages.keys()) averages.set(i, 0);
-      const times = cuts.get(c.k);
+      const times = c.cuts;
       let a = 0;
       for (let j = 0; j <= (times?.length ?? 0); j++) {
-        const b = times?.[j] ?? dt;
+        const b = times?.[j] ?? c.dt;
         evaluate((a + b) / 2, false);
-        for (const i of averages.keys()) averages.set(i, averages.get(i) + shadow[i][0] * ((b - a) / dt));
+        for (const i of averages.keys()) averages.set(i, averages.get(i) + shadow[i][0] * ((b - a) / c.dt));
         a = b;
       }
     },
@@ -99,7 +99,7 @@ function physicalInputs(plan, inst, sigs, c, sources) {
     for (const i of outSig) next[i] = new Float64Array(sigs[i].length);
   }
   const stages = chain.reverse().map(b => ({b, ins: b.pb.inSig.map(i => next[i]), outs: b.pb.outSig.map(i => next[i])}));
-  const end = {dt: c.dt, dry: true};
+  const baseDt = c.dt, end = {dt: c.dt, dry: true};
   const mean = i => (sigs[i][0] + next[i][0]) / 2;
   // Separate accumulators even when both clocks consume the same signal.
   const slow = [...inputs(mech), ...inputs(therm)].map(s => ({s, sum: 0}));
@@ -107,18 +107,18 @@ function physicalInputs(plan, inst, sigs, c, sources) {
   return {
     next, mean,
     prepare() {
-      end.t = c.t + c.dt;
+      end.dt = c.dt; end.t = c.t + c.dt;
       end.k = c.k + 1;
       for (const {i, prev} of history) {
         const cur = sigs[i];
         for (let j = 0; j < cur.length; j++) {
-          next[i][j] = c.k ? 2 * cur[j] - prev[j] : cur[j];
+          next[i][j] = c.k ? (c.variable ? cur[j] + (cur[j] - prev[j]) * (c.dt / c.prevDt) : 2 * cur[j] - prev[j]) : cur[j];
           prev[j] = cur[j];
         }
       }
       for (const {b, ins, outs} of stages) b.B.output(b.state, ins, outs, end);
       sources?.prepareSlow();
-      for (const a of slow) a.sum += sources?.averages.get(a.s.sig) ?? mean(a.s.sig);
+      for (const a of slow) a.sum += (sources?.averages.get(a.s.sig) ?? mean(a.s.sig)) * (c.dt / baseDt);
     },
     take(s, count) {
       const a = averages.get(s), value = a.sum / count;
@@ -128,18 +128,66 @@ function physicalInputs(plan, inst, sigs, c, sources) {
   };
 }
 
+// Deadlines come from the integer sample index, never from repeated addition.
+// Only times indistinguishable at this scale share a boundary.
+const timeSlack = (a, b) => 8 * Number.EPSILON * Math.max(Math.abs(a), Math.abs(b));
+const sameTime = (a, b) => Math.abs(a - b) <= timeSlack(a, b);
+const clockKey = ({Ts, offset}) => Ts + ',' + (offset || 0);
+function digitalClocks(blocks, dt) {
+  const clocks = new Map(), owners = new Map();
+  let variable = false;
+  const aligned = t => sameTime(t, Math.round(t / dt) * dt);
+  for (const b of blocks) {
+    const rate = sampleRate(b.type, b.params);
+    if (!rate) continue;
+    const {Ts, offset} = rate;
+    if (!aligned(Ts) || !aligned(offset)) variable = true;
+    const key = clockKey(rate);
+    if (!clocks.has(key)) clocks.set(key, {Ts, offset, index: 0, next: offset, due: offset === 0});
+    owners.set(b, clocks.get(key));
+  }
+  if (!variable) return null; // keep the integer-grid path for aligned models
+  const list = [...clocks.values()];
+  return {
+    clocks, owners,
+    advance(t, end) {
+      let next = end;
+      for (const clock of list) {
+        clock.due = sameTime(t, clock.next);
+        if (clock.due) {
+          clock.next = clock.offset + (++clock.index) * clock.Ts;
+          if (!(clock.next > t + timeSlack(t, clock.next))) throw new Error('fastsim: resolução numérica insuficiente para o período de amostragem');
+        }
+        if (clock.next < next && !sameTime(clock.next, next)) next = clock.next;
+      }
+      return next;
+    },
+  };
+}
+
+function sampleCount(end, rate) {
+  const {Ts, offset = 0} = rate;
+  const n = Math.max(0, Math.floor((end - offset) / Ts) + 1);
+  if (n && offset + (n - 1) * Ts > end + timeSlack(end, end)) return n - 1;
+  return n + Number(sameTime(offset + n * Ts, end));
+}
+
 /** Limite de números gravados (amostras × larguras) por simulação, ~400 MB em Float64. */
 export const MAX_RECORDED = 5e7;
 /** Compute recording sizes without allocating the typed arrays. Discrete sample counts are
  * fixed by their own clocks, so decimation can only reduce the common-grid portion. */
-export function recordingLayout(records, { N, dt, decimation, continuous = false, bufferRows = 2048, liveWant = new Set(), maxRecorded = MAX_RECORDED } = {}) {
+export function recordingLayout(records, { N, dt, decimation, continuous = false, bufferRows = 2048, liveWant = new Set(), maxRecorded = MAX_RECORDED, scheduler = null } = {}) {
   const discRec = (r) => r.rate && (!continuous || r.names.some((n) => liveWant.has(n)));
   const groups = new Map(), drecs = [];
   for (const r of records) {
     if (!discRec(r)) continue;
-    const n = Math.max(1, Math.round(r.rate.Ts / dt)), k0 = Math.round((r.rate.offset || 0) / dt), key = `${n},${k0}`;
+    const n = Math.max(1, Math.round(r.rate.Ts / dt)), k0 = Math.round((r.rate.offset || 0) / dt), key = scheduler ? clockKey(r.rate) : `${n},${k0}`;
     let g = groups.get(key);
-    if (!g) { const len = continuous ? bufferRows : N >= k0 ? Math.floor((N - k0) / n) + 1 : 0; g = { n, k0, len, recs: [] }; groups.set(key, g); }
+    if (!g) {
+      const len = continuous ? bufferRows : scheduler ? sampleCount(N * dt, r.rate) : N >= k0 ? Math.floor((N - k0) / n) + 1 : 0;
+      g = { n, k0, len, clock: scheduler?.clocks.get(key), recs: [] };
+      groups.set(key, g);
+    }
     drecs.push({ r, g });
   }
   const gridRecords = records.filter((r) => !discRec(r) && !(continuous && r.rate));
@@ -196,12 +244,13 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   if (plan.mech) mechDec = tuneDecimation(plan.mech.net, 'mechanical', mechDec);
   if (plan.therm) thDec = tuneDecimation(plan.therm.net, 'thermal', thDec);
   const sigs = plan.signals.map((s) => new Float64Array(sigLength(s.width, s.dtype)));
-  const c = { t: 0, k: 0, dt, dry: false };
+  const scheduler = sim.switchingEvents ? digitalClocks(plan.blocks, dt) : null;
+  const c = { t: 0, k: 0, dt, prevDt: dt, variable: !!scheduler, dry: false };
 
   /* blocos */
   const inst = plan.blocks.map((b) => {
     const B = BLOCKS[b.type];
-    const state = B.init(b.params, { id: b.id, dt, inW: b.inW, outW: b.outW, inT: b.inT, outT: b.outT, scriptHost, S0: b.S0, A: b.A, warn: (m) => log(`aviso: ${m}`) });
+    const state = B.init(b.params, { id: b.id, dt, clock: scheduler?.owners.get(b), variable: !!scheduler, inW: b.inW, outW: b.outW, inT: b.inT, outT: b.outT, scriptHost, S0: b.S0, A: b.A, warn: (m) => log(`aviso: ${m}`) });
     return { B, state, ins: b.inSig.map((i) => sigs[i]), outs: b.outSig.map((i) => sigs[i]), type: b.type, pb: b };
   }).filter((b) => b.type !== 'probe');
   const updaters = inst.filter((b) => b.B.update);
@@ -256,7 +305,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   }
   const evalSignals = () => { for (let i = 0; i < inst.length; i++) { const b = inst[i]; b.B.output(b.state, b.ins, b.outs, c); } };
   const fillElec = (t, advance = false) => {
-    const inp = E.inputs, tm = advance ? t + 0.5 * dt : t;
+    const inp = E.inputs, tm = advance ? t + 0.5 * c.dt : t;
     for (let i = 0; i < inp.length; i++) {
       const s = inp[i];
       switch (s.kind) {
@@ -267,7 +316,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       }
     }
     for (let k = 0; k < motors.length; k++) {
-      const mo = motors[k], e = mo.m.motor.emf(mo.st, wmOf(k), dt);
+      const mo = motors[k], e = mo.m.motor.emf(mo.st, wmOf(k), c.prevDt);
       for (let j = 0; j < e.length; j++) ue[mo.m.base + j] = e[j];
     }
     for (let k = 0; k < sw.length; k++) sw[k] = sigs[E.swSig[k]][0] > 0.5 ? 1 : 0;
@@ -289,7 +338,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   const readSensors = (list, y) => { for (let i = 0; i < list.length; i++) sigs[list[i].sig][0] = y[list[i].out]; };
 
   /* eventos de comutação dentro do passo (simulation.switchingEvents): instantes exatos de pwm/compare propagados às chaves */
-  const evMode = !!sim.switchingEvents && !!E && (sw.length > 0 || !!sample || E.net.diodeIds.length > 0);
+  const evMode = !!sim.switchingEvents && !!E && (!!scheduler || sw.length > 0 || !!sample || E.net.diodeIds.length > 0);
   let sourceEvents = 0;
   const evq = [];
   let evBlocks = [], fanBlocks = [], breakers = [], exts = [], nEvents = 0;
@@ -357,6 +406,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   }
   /** Avalia antecipadamente os blocos puros em t+τ e chama `events` dos blocos de comutação; preenche `evq`. */
   const collectEvents = (t) => {
+    const dt = c.dt;
     evq.length = 0;
     if (directSteps.length) for (const {t0, k, value} of directSteps) if (t0 > t && t0 <= t + dt) {
       evq.push({tau: t0 - t, switchIndex: k, newState: value});
@@ -380,7 +430,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     for (let j = 1; j <= times.length; j++) {
       const set = (evSets[j] ??= makeSet()), c2 = { t: t + times[j - 1], k: c.k + 1, dt, dry: false, left: times[j] === times[j - 1] };
       for (let q = 0; q < exts.length; q++) {   // x(t+τ) ≈ x_k + (x_k − x_{k−1})·τ/dt
-        const e = exts[q], v = set.ext[q], cur = sigs[e.i], r = e.has ? times[j - 1] / dt : 0;
+        const e = exts[q], v = set.ext[q], cur = sigs[e.i], r = e.has ? times[j - 1] / c.prevDt : 0;
         for (let n = 0; n < v.length; n++) v[n] = cur[n] + (cur[n] - e.prev[n]) * r;
       }
       for (const f of set.fan) f.b.B.output(f.b.state, f.ins, f.outs, c2);
@@ -433,7 +483,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
      instantes de amostragem, com vetor de tempo próprio, independente de `decimation`. No modo contínuo (scope) só os sinais pedidos ao vivo são
      gravados, em buffers de `bufferRows` linhas esvaziados a cada envio (os discretos também só nas amostras). */
   const liveWant = new Set(onChunk ? chunkSignals ?? [] : []);
-  const layout = recordingLayout(plan.records, { N, dt, decimation: dec, continuous, bufferRows, liveWant });
+  const layout = recordingLayout(plan.records, { N, dt, scheduler, decimation: dec, continuous, bufferRows, liveWant });
   const {groups: dgroups, drecs, gridRecords, nrec} = layout;
   const arrsOf = (r, n) => Array.from({ length: r.dtype === 'complex' ? 2 * r.width : r.width }, () => new Float64Array(n));
   for (const g of dgroups) { g.t = new Float64Array(g.len); g.i = 0; g.sent = 0; }
@@ -481,14 +531,24 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   const every = Number.isFinite(N) ? Math.max(1, Math.floor(N / 200)) : Infinity;
   let lastYield = now();
   let lastProg = -1;
-  for (let k = 0; k <= N; k++) {
-    c.k = k; c.t = k * dt;
-    if (k % 1024 === 0 && signal && signal.aborted) throw abortErr();
-    if (yieldMs > 0 && (k & 255) === 0 && now() - lastYield >= yieldMs) { yield { k, t: c.t }; lastYield = now(); }
+  const baseDt = dt;
+  let k = 0, grid = true, next = 0, clockCuts = 0;
+  for (let tick = 0; k <= N; tick++) {
+    c.k = tick;
+    c.t = grid ? k * baseDt : next;
+    const end = (k + 1) * baseDt;
+    c.prevDt = c.dt;
+    const deadline = scheduler?.advance(c.t, end) ?? end;
+    next = k === N ? end : deadline;
+    const closesGrid = next === end;
+    const dt = c.dt = grid && closesGrid ? baseDt : Math.min(baseDt, next - c.t);
+    if (!closesGrid) clockCuts++;
+    if (tick % 1024 === 0 && signal && signal.aborted) throw abortErr();
+    if (yieldMs > 0 && (tick & 255) === 0 && now() - lastYield >= yieldMs) { yield { k, t: c.t }; lastYield = now(); }
     if (onProgress && k % every === 0 && k !== lastProg) { lastProg = k; onProgress(Number.isFinite(N) ? k / N : 0); }
     evalSignals();
-    if (onChunk && (k & 255) === 0 && now() - lastChunk >= chunkMs) flushChunk(false);
-    if (k % dec === 0) {
+    if (onChunk && (tick & 255) === 0 && now() - lastChunk >= chunkMs) flushChunk(false);
+    if (grid && k % dec === 0) {
       tOut[nr] = c.t;
       for (let i = 0; i < recs.length; i++) { const { r, arrs } = recs[i], s = sigs[r.sig]; for (let j = 0; j < arrs.length; j++) arrs[j][nr] = s[j]; }
       nr++;
@@ -496,14 +556,22 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     }
     for (let q = 0; q < dgroups.length; q++) {   // amostras discretas: depois das saídas do passo, como a grade comum
       const g = dgroups[q];
-      if (k < g.k0 || (k - g.k0) % g.n !== 0) continue;
+      if (g.clock ? !g.clock.due : k < g.k0 || (k - g.k0) % g.n !== 0) continue;
       const i = g.i++;
       g.t[i] = c.t;
       for (const { r, arrs } of g.recs) { const sv = sigs[r.sig]; for (let j = 0; j < arrs.length; j++) arrs[j][i] = sv[j]; }
       if (continuous && g.i === g.len) wrap();
     }
     if (k === N) break;
-    const cuts = sources?.cuts.get(k);
+    let cuts = sources?.cuts.get(k);
+    let atJump = closesGrid && sources?.boundaries.has(k + 1);
+    if (cuts && scheduler) {
+      const origin = k * baseDt;
+      if (cuts.some(tau => sameTime(origin + tau, next))) { atJump = true; sourceEvents++; }
+      cuts = cuts.filter(tau => origin + tau > c.t + timeSlack(c.t, c.t) && origin + tau < next - timeSlack(next, next))
+        .map(tau => origin + tau - c.t);
+    }
+    c.cuts = cuts;
     if (cuts) sourceEvents += cuts.length;
     if (physical) physical.prepare();
     if (ms) ms.step();   // before the other updates: it evaluates the loop at the stage states and restores the base-step signals
@@ -524,7 +592,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
         if (evMode) {
           collectEvents(c.t);
           if (cuts && sample) for (const tau of cuts) evq.push({tau, source: true});
-          st.e.stepEvents(xe, ue, sw, evq, ye, sample);
+          st.e.stepEvents(xe, ue, sw, evq, ye, sample, dt);
         }
         else st.e.step(xe, ue, sw, ye);
       } catch (error) { throw electricalError(error); }
@@ -536,7 +604,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
           if (predictive && s.kind === 'sig') ue[i] = physical.next[s.sig][0];
         }
         if (sample) sample(dt, false);
-        if (sample && sources.boundaries.has(k + 1)) {
+        if (sample && atJump) {
           try { st.e.resolveInputs(xe, ue, endpoint, dt); } catch (error) { throw electricalError(error); }
         } else st.e.project(xe, ue, endpoint);
       }
@@ -552,12 +620,12 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
         const late = mo.m.motor.lateTorque;   // PMSM: torque com o ângulo do fim do passo, consistente com as correntes do fim do passo
         if (late) mo.m.motor.stepFlux(mo.st, mo.i, wmOf(m), dt);
         const te = mo.m.motor.torque(mo.st, mo.i);
-        mo.teSum += predictive ? (mo.startTorque + te) / 2 : te; sigs[mo.m.teSig][0] = te;
+        mo.teSum += (predictive ? (mo.startTorque + te) / 2 : te) * (dt / baseDt); sigs[mo.m.teSig][0] = te;
         if (mo.m.pfeOut) { let pf = 0; for (const o of mo.m.pfeOut) pf += ye[o] * ye[o]; sigs[mo.m.pfeSig][0] = pf / mo.m.iron.Rc; }   // perdas no ferro: Σ v_G²/Rc
         if (!late && !predictive) mo.m.motor.stepFlux(mo.st, mo.i, wmOf(m), dt);
         if (mo.m.thetaSig !== undefined) sigs[mo.m.thetaSig][0] = mo.m.motor.angle(mo.st);
       }
-      teCount++;
+      teCount += dt / baseDt;
       // perdas dos IGBTs (modo de eventos: acumuladas por sub-intervalo em lossHook)
       if (!integrateLoss) for (let g = 0; g < igbts.length; g++) {
         const q = igbts[g], i = ye[q.q.iOut], v = ye[q.q.vOut], ip = yePrev[q.q.iOut], vp = yePrev[q.q.vOut], gt = sw[q.q.gate];
@@ -569,14 +637,17 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
         q.gPrev = gt;
       }
     }
-    if (M && (k + 1) % mechDec === 0) {
+    grid = closesGrid;
+    if (!grid) continue;
+    k++;
+    if (M && k % mechDec === 0) {
       fillMech(true);
       st.m.step(xm, um, null, ym);
       readSensors(M.sensors, ym);
       for (let m = 0; m < motors.length; m++) { motors[m].teSum = 0; sigs[motors[m].m.wmSig][0] = ym[M.motors[m].wOut]; }
       teCount = 0;
-    } else if (!M && (k + 1) % mechDec === 0) { teCount = 0; }
-    if ((k + 1) % thDec === 0) {
+    } else if (!M && k % mechDec === 0) { teCount = 0; }
+    if (k % thDec === 0) {
       for (let g = 0; g < igbts.length; g++) { igbts[g].P = igbts[g].e / dtt; igbts[g].e = 0; sigs[igbts[g].q.plossSig][0] = igbts[g].P; }
       if (T) { fillTherm(true); st.t.step(xt, ut, null, yt); readSensors(T.sensors, yt); applyThermal(); }
     }
@@ -604,6 +675,6 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   let topologies = 0, hits = 0, misses = 0;
   for (const s of Object.values(st)) { const a = s.stats(); topologies += a.topologies; hits += a.cacheHits; misses += a.cacheMisses; }
   const scriptCalls = inst.reduce((a, b) => a + (b.type === 'script' ? b.state.calls : 0), 0);
-  return { t, signals: signalsOut, times, rates, stats: { mechDecimation: mechDec, thermalDecimation: thDec, steps: N, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode || !!sources,
+  return { t, signals: signalsOut, times, rates, stats: { mechDecimation: mechDec, thermalDecimation: thDec, steps: N, clockCuts, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode || !!sources || !!scheduler,
     eventDivisions: evMode ? Math.max(1, Math.round(1 / eventQuant)) : 0, events: nEvents + sourceEvents, sourceEvents, recoverySplits: st.e?.stats().recoverySplits ?? 0, diodeSplits: st.e ? st.e.stats().diodeSplits : 0 } };
 }
