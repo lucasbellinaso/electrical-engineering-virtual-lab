@@ -103,4 +103,59 @@ Na revisão inicial passaram 74 testes de sete arquivos em `tests/` (fastsim-cro
 
 ## Auditoria visual e interativa
 
-Etapa posterior. Registrar versão, navegador, dimensões, passos, resultado observado e critério de aceite por fluxo.
+Ensaios em Chromium 141.0.7390.0, pt-BR, na revisão indicada acima. Janelas de 1366 × 768 e 390 × 844 pixels CSS. A janela estreita simula o espaço disponível em um celular. Gestos em tela tátil e desempenho em aparelho físico ainda precisam de verificação. As soluções abaixo são propostas para discussão.
+
+### V1 · P0 · Figuras antigas após editar o circuito nos dois aplicativos
+
+No Spice, executar o filtro RC passa-baixas em AC, abrir R1 por duplo clique, trocar 1 kΩ por 10 kΩ e confirmar. O Workspace é limpo, mas a curva anterior permanece sem indicação de que pertence a outra configuração. No FastSim, executar a carga RL com PI e substituir a expressão R de R1 por 10. A figura também permanece. Executar novamente altera as curvas nos dois casos.
+
+**Aceite proposto.** Associar cada figura à revisão simulada. Preservar o histórico com aviso visível de “Resultados desatualizados” quando o modelo mudar. Ao executar novamente, identificar o novo resultado como atual e manter a identificação das figuras antigas. Verificar que mover um rótulo sem alterar o modelo elétrico não invalida a simulação.
+
+### V2 · P0 · Workspace e estado de execução do FastSim
+
+Repetir o ensaio RL de V1. Antes da nova execução, a tabela ainda mostra os dados anteriores e a mensagem de simulação concluída permanece visível.
+
+**Aceite proposto.** Sinalizar a desatualização também no Workspace e na mensagem de estado. Distinguir parâmetros editáveis de resultados da última execução. Testar edição seguida de cancelamento, falha e sucesso. Só o sucesso com o modelo vigente deve restabelecer o estado atual.
+
+### V3 · P1 · Títulos e escalas sobrepostos no FastSim
+
+Executar a carga RL com PI em 1366 × 768. O título “Source voltage” ocupa a faixa vertical de 505 a 524 px e os números do eixo superior ocupam de 510 a 527 px. No Buck com submodelo em 390 × 844, abrir Workspace e observar as colisões entre títulos e escalas dos três gráficos.
+
+**Aceite proposto.** Reservar espaço para títulos, marcas e unidades. Definir altura mínima por gráfico e permitir rolagem vertical quando necessário. Verificar ausência de interseção entre textos após redimensionar o painel e ampliar a figura.
+
+### V4 · P1 · Legibilidade dos esquemas em janela estreita
+
+Em 390 × 844, abrir o Buck com submodelo no FastSim e o divisor com medidores no Spice. O ajuste inicial reduz os rótulos, principalmente no Buck. O filtro RC do Spice também fica pequeno ao passar da janela larga para a estreita. A gravidade varia com a geometria do exemplo.
+
+**Aceite proposto.** Avaliar uma escala inicial que preserve a leitura com deslocamento pelo diagrama e manter um comando para enquadrar tudo. Comparar abertura direta, redimensionamento e retorno ao esquema. Validar em aparelho físico se é possível localizar, selecionar e editar componentes sem perder a referência do circuito.
+
+### V5 · P1 · Variável interna no Workspace do FastSim
+
+Executar a carga RL com PI. A tabela exibe `fsa_0_0` ao lado de `Kpi`. O nome é criado em [runner.js](../../assets/js/fastsim/runner.js) para avaliar argumentos do bloco de script.
+
+**Aceite proposto.** Identificar temporários pela origem e omiti-los da lista de variáveis do usuário. Testar um nome de usuário com o mesmo prefixo para evitar ocultação indevida ou sobrescrita.
+
+### V6 · P1 · Unidade de tempo nas figuras dos exemplos do FastSim
+
+Executar RL com PI e Buck com submodelo. Os gráficos mostram até 0.02 s, com marcas como 0.005 s. O script do exemplo RL define explicitamente `xlabel('t (s)')`. A observação diz respeito a essas figuras e não demonstra falha geral da escala automática.
+
+**Aceite proposto.** Avaliar a apresentação de 0 a 20 ms nos exemplos, com marcas de 5 ms. Manter coerência entre valores, rótulos e cursores, preservar os dados em segundos e respeitar as unidades explícitas de scripts do usuário. Usar ponto decimal.
+
+### V7 · P2 · Rótulo sem tradução no FastSim
+
+Com idioma pt-BR, abrir R1 por duplo clique no exemplo RL. O campo `measure` aparece entre rótulos traduzidos.
+
+**Aceite proposto.** Localizar o rótulo conforme a função do campo e conferir pt-BR, en e es sem alterar a chave gravada no modelo.
+
+### V8 · P2 · Organização das propriedades de R1
+
+Comparar o diálogo de R1 no FastSim (RL com PI) e no Spice (filtro RC). A ordem de valor e topologia varia. A medição aparece como seletor no FastSim e como opções separadas de tensão e corrente no Spice. Parte da diferença pode decorrer das capacidades de cada motor.
+
+**Aceite proposto.** Alinhar ordem, nomenclatura e disposição dos controles equivalentes. Preservar opções específicas de cada domínio e verificar navegação por teclado, Aplicar, OK e cancelamento.
+
+### Fluxos de controle
+
+- O filtro RC gerou 81 pontos em AC. O FastSim executou RL com PI e Buck com submodelo.
+- Nos dois editores, foi possível abrir propriedades, inserir um resistor e desfazer a inserção.
+- No divisor de 12 V do Spice, alterar R1 de 2 kΩ para 1 kΩ na netlist, mantendo R2 em 1 kΩ, atualizou o esquema. Após nova execução, as leituras passaram de 4 V e 8 V para 6 V e 6 V e de 4 mA para 6 mA.
+- A navegação entre painéis foi exercitada em janela estreita. Os 74 testes selecionados passaram novamente. A cópia parcial não continha `scripts/check.mjs`, portanto a suíte integral via `npm test` não foi executada.
