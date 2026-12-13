@@ -54,7 +54,7 @@ test('induction motor: predictive coupling improves phase currents against a fin
     m.scripts.post = '';
     Object.assign(m.simulation, { tStop: 0.1, dt: us * 1e-6, switchingEvents: true, decimation: 10 / us,
       mechDecimation: 20 / us, thermalDecimation: 1000 / us });
-    if (coupling) m.simulation.motorCoupling = coupling;
+    if (coupling) m.simulation.physicalCoupling = coupling;
     return runModel(m, {}, { loader });
   };
   const fine = await run(1), legacy = await run(10), explicit = await run(10, 'explicit'), predictive = await run(10, 'predictive');

@@ -266,3 +266,13 @@ test('diodo com pino térmico: Tj = Ta + Rth·(Vf·i + Ron·i²); sem j nada mud
   assert.ok(last(two.signals.v) > vb + 0.005, `a queda diminui com a temperatura: ${last(two.signals.v)} vs ${vb}`);
   assert.ok(last(two.signals['D.Tj']) > 30);
 });
+
+test('acoplamento eletrotérmico preditivo mantém o ponto fixo do MOSFET com e sem eventos', async () => {
+  for (const switchingEvents of [false, true]) {
+    const m = mosModel({ alphaR: 0.01, Tref: 25 });
+    Object.assign(m.simulation, {physicalCoupling: 'predictive', switchingEvents});
+    const r = await run(m);
+    assert.ok(Math.abs(last(r.signals['Q.Tj']) - 50) < 0.5);
+    assert.ok(Math.abs(last(r.signals['Q.Ploss']) - 25) < 0.5);
+  }
+});

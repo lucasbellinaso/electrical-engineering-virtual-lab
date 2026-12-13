@@ -32,8 +32,8 @@ const KIND_WORD = Object.fromEntries(Object.entries(PORT_KINDS).map(([w, k]) => 
 const PORT_ID = { e: 'p', m: 'p', th: 'p', in: 'y', out: 'u' };
 const SIDES = { left: 'l', right: 'r', top: 't', bottom: 'b' };
 const SIDE_WORD = Object.fromEntries(Object.entries(SIDES).map(([w, s]) => [s, w]));
-const SIM_KEYS = ['tStop', 'dt', 'decimation', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter', 'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'motorCoupling', 'autoEventQuant'];
-const SIM_STR = new Set(['integration', 'motorCoupling']);
+const SIM_KEYS = ['tStop', 'dt', 'decimation', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter', 'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'physicalCoupling', 'autoEventQuant'];
+const SIM_STR = new Set(['integration', 'physicalCoupling']);
 const SIM_BOOL = new Set(['switchingEvents', 'autoDecimation', 'autoEventQuant']);
 /** Extra (structural or engine-only) parameters of types whose descriptors do not list them. */
 const EXTRA_PARAMS = { quantizer: ['dtype'] };
@@ -628,7 +628,8 @@ class TextParser {
     const sim = {};
     const pair = () => {
       this.skipInline();
-      const a = this.i, key = this.readWord();
+      const a = this.i, rawKey = this.readWord();
+      const key = rawKey === 'motorCoupling' ? 'physicalCoupling' : rawKey;
       if (!key) return false;
       this.skipInline();
       if (this.s[this.i] !== '=') { this.err('expected', { what: `'=' after '${key}'` }, this.i, this.i + 1); this.skipToEol(); return false; }

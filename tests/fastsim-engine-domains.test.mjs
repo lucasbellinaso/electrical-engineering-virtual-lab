@@ -59,3 +59,44 @@ test('somente térmica (sem rede elétrica): RC com heat_source (constant) → P
   }
   assert.ok(checked >= 10);
 });
+
+for (const pulse of [false, true]) test('acoplamento físico sem máquina em três redes com ' + (pulse ? 'pulso curto' : 'rampa'), async () => {
+  const r = await runModel(model([
+    pulse ? C('U', 'step', { y: 'u' }, { before: 1, after: 0, t0: 0.02 }) : C('U', 'ramp', { y: 'u' }, { slope: 1 }),
+    C('G', 'gain', { u: 'u', y: 'cmd' }, { K: 2 }),
+    C('I', 'icontrolled', { p: '0', n: 'v', u: 'cmd' }, { gain: 1 }),
+    C('C1', 'capacitor', { p: 'v', n: '0' }, { C: 1, v0: 0 }),
+    C('VM', 'voltmeter', { p: 'v', n: '0', v: 'vv' }),
+    C('TQ', 'torque_source', { p: '0', n: 'w', u: 'cmd' }, { gain: 1 }),
+    C('J', 'inertia', { p: 'w' }, { J: 1 }),
+    C('SP', 'speed_sensor', { p: 'w', w: 'ww' }),
+    C('HS', 'heat_source', { p: 'a', n: '0', u: 'cmd' }, { gain: 1 }),
+    C('CT', 'thermal_capacitor', { p: 'a' }, { C: 1, T0: 0 }),
+    C('TS', 'temp_sensor', { p: 'a', T: 'tt' }),
+  ], { physicalCoupling: 'predictive', dt: 0.01, tStop: 1, mechDecimation: 10, thermalDecimation: 20 }), {}, { loader });
+  for (const [name, stride] of [['VM', 1], ['SP', 10], ['TS', 20]]) {
+    for (let k = 0; k < r.t.length; k++) {
+      const t = Math.floor(k / stride) * stride * 0.01;
+      const expected = pulse ? 2 * Math.min(t, 0.02) : t * t;
+      assert.ok(Math.abs(r.signals[name][k] - expected) < 1e-10, name + ' at ' + k);
+    }
+  }
+});
+
+test('rede senoidal registra a tensão no instante do sensor', async () => {
+  const r = await runModel(model([
+    C('V', 'vsine', { p: 'a', n: '0' }, { Vpk: 10, f: 50, phase: 0, offset: 0 }),
+    C('R', 'resistor', { p: 'a', n: '0' }, { R: 1 }),
+    C('VM', 'voltmeter', { p: 'a', n: '0', v: 'v' }),
+  ], { physicalCoupling: 'predictive', dt: 0.001, tStop: 0.02 }), {}, { loader });
+  r.t.forEach((t, i) => assert.ok(Math.abs(r.signals.VM[i] - 10 * Math.sin(100 * Math.PI * t)) < 1e-10));
+});
+
+test('máquina CC transfere torque médio ao eixo no primeiro passo', async () => {
+  const dt = 0.01;
+  const r = await runModel(model([
+    C('V', 'vdc', { p: 'a', n: '0' }, { V: 1 }),
+    C('M', 'dc_machine', { a: 'a', b: '0', shaft: 'sh' }, { Ra: 1, La: 1, k: 1, J: 1, B: 0 }),
+  ], { physicalCoupling: 'predictive', dt, tStop: dt, mechDecimation: 1 }), {}, { loader });
+  assert.ok(Math.abs(r.signals['M.w'][1] - dt * (1 - Math.exp(-dt)) / 2) < 1e-10);
+});

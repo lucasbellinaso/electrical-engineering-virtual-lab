@@ -12,6 +12,54 @@ import { BLOCKS, sigLength } from './blocks.js';
 import { createMultiStage } from './multistage.js';
 import { igbtConductionLoss, switchingEnergy, thermalParams, THERMAL_BIN } from './devices.js';
 
+/** Predict only the signal paths feeding physical sources. Sampled and discontinuous
+ * outputs alias the current value. Never run scripts or advance a block twice. */
+function physicalInputs(plan, inst, sigs, c) {
+  const {elec, mech, therm} = plan;
+  const inputs = net => (net?.inputs ?? []).filter(s => s.kind === 'sig');
+  const needed = new Set([...inputs(elec), ...inputs(mech), ...inputs(therm)].map(s => s.sig));
+  const smooth = new Set(['sine', 'ramp', 'gain', 'sum', 'product', 'saturation', 'mux', 'demux']);
+  const next = sigs.slice(), history = [], chain = [];
+  for (let k = inst.length - 1; k >= 0; k--) {
+    const b = inst[k], {inSig, outSig} = b.pb;
+    if (!outSig.some(i => needed.has(i)) || outSig.some(i => plan.signals[i].rate)) continue;
+    if (b.B.extrap) {
+      for (const i of outSig) history.push({i, prev: new Float64Array(sigs[i].length)});
+    } else if (b.B.pure && smooth.has(b.type)) {
+      chain.push(b);
+      for (const i of inSig) needed.add(i);
+    } else continue;
+    for (const i of outSig) next[i] = new Float64Array(sigs[i].length);
+  }
+  const stages = chain.reverse().map(b => ({b, ins: b.pb.inSig.map(i => next[i]), outs: b.pb.outSig.map(i => next[i])}));
+  const end = {dt: c.dt, dry: true};
+  const mean = i => (sigs[i][0] + next[i][0]) / 2;
+  // Separate accumulators even when both clocks consume the same signal.
+  const slow = [...inputs(mech), ...inputs(therm)].map(s => ({s, sum: 0}));
+  const averages = new Map(slow.map(a => [a.s, a]));
+  return {
+    next, mean,
+    prepare() {
+      end.t = c.t + c.dt;
+      end.k = c.k + 1;
+      for (const {i, prev} of history) {
+        const cur = sigs[i];
+        for (let j = 0; j < cur.length; j++) {
+          next[i][j] = c.k ? 2 * cur[j] - prev[j] : cur[j];
+          prev[j] = cur[j];
+        }
+      }
+      for (const {b, ins, outs} of stages) b.B.output(b.state, ins, outs, end);
+      for (const a of slow) a.sum += mean(a.s.sig);
+    },
+    take(s, count) {
+      const a = averages.get(s), value = a.sum / count;
+      a.sum = 0;
+      return value;
+    },
+  };
+}
+
 /** Limite de números gravados (amostras × larguras) por simulação, ~400 MB em Float64. */
 export const MAX_RECORDED = 5e7;
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -84,7 +132,11 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   if (M) { st.m = M.net.stepper(dtm, { cacheLimit: sim.cacheLimit, maxSwitchIter: sim.maxSwitchIter }); xm = M.net.x0(); um = new Float64Array(M.net.nu); ym = new Float64Array(M.net.ny); }
   if (T) { st.t = T.net.stepper(dtt, { cacheLimit: sim.cacheLimit, maxSwitchIter: sim.maxSwitchIter }); xt = T.net.x0(); ut = new Float64Array(T.net.nu); yt = new Float64Array(T.net.ny); }
   const motors = E ? E.motors.map((m) => ({ m, st: m.motor.initialState(), i: new Array(m.motor.nph ?? 3).fill(0), te: 0 })) : [];
-  const predictiveMotors = motors.flatMap((mo, index) => mo.m.predictive ? [{mo, index, future: mo.m.motor.initialState()}] : []);
+  const predictive = sim.physicalCoupling === 'predictive';
+  const physical = predictive ? physicalInputs(plan, inst, sigs, c) : null;
+  const endpoint = predictive && E?.inputs.some(s => s.kind === 'sine' || (s.kind === 'sig' && physical.next[s.sig] !== sigs[s.sig]))
+    ? new Float64Array(ye.length) : null;
+  if (predictive) for (const mo of motors) mo.future = mo.m.motor.initialState();
   const igbts = E ? E.igbts.map((q) => ({ q, e: 0, gPrev: 0, p: q.p, P: 0, iEnd: 0, vEnd: 0 })) : [];
   /* realimentação térmica→elétrica (docs/FAST-SIM.md seção 8): parâmetros em função de Tj, atualizados só nos passos térmicos */
   const thermIg = igbts.filter((g) => g.q.th && g.q.tjSig !== undefined);
@@ -98,14 +150,14 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   let teAcc = 0, teCount = 0;
 
   const evalSignals = () => { for (let i = 0; i < inst.length; i++) { const b = inst[i]; b.B.output(b.state, b.ins, b.outs, c); } };
-  const fillElec = (t) => {
-    const inp = E.inputs, tm = t + 0.5 * dt;
+  const fillElec = (t, advance = false) => {
+    const inp = E.inputs, tm = predictive && !advance ? t : t + 0.5 * dt;
     for (let i = 0; i < inp.length; i++) {
       const s = inp[i];
       switch (s.kind) {
         case 'dc': ue[i] = s.value; break;
         case 'sine': ue[i] = s.amp * Math.sin(s.w * tm + s.ph) + s.off; break;
-        case 'sig': ue[i] = sigs[s.sig][0]; break;
+        case 'sig': ue[i] = advance && predictive ? physical.mean(s.sig) : sigs[s.sig][0]; break;
         default: break;
       }
     }
@@ -116,17 +168,17 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     for (let k = 0; k < sw.length; k++) sw[k] = sigs[E.swSig[k]][0] > 0.5 ? 1 : 0;
   };
   const wmOf = (k) => (M ? ym[M.motors[k].wOut] : 0);
-  const fillMech = () => {
+  const fillMech = (advance = false) => {
     for (let i = 0; i < M.inputs.length; i++) {
       const s = M.inputs[i];
-      um[i] = s.kind === 'dc' ? s.value : s.kind === 'sig' ? sigs[s.sig][0] : s.kind === 'motorTe' ? (teCount ? motors[s.m].teSum / teCount : 0) : 0;
+      um[i] = s.kind === 'dc' ? s.value : s.kind === 'sig' ? (advance && predictive ? physical.take(s, mechDec) : sigs[s.sig][0]) : s.kind === 'motorTe' ? (teCount ? motors[s.m].teSum / teCount : 0) : 0;
     }
   };
   for (const mo of motors) mo.teSum = 0;
-  const fillTherm = () => {
+  const fillTherm = (advance = false) => {
     for (let i = 0; i < T.inputs.length; i++) {
       const s = T.inputs[i];
-      ut[i] = s.kind === 'dc' ? s.value : s.kind === 'sig' ? sigs[s.sig][0] : s.kind === 'ploss' ? igbts[s.q].P : 0;
+      ut[i] = s.kind === 'dc' ? s.value : s.kind === 'sig' ? (advance && predictive ? physical.take(s, thDec) : sigs[s.sig][0]) : s.kind === 'ploss' ? igbts[s.q].P : 0;
     }
   };
   const readSensors = (list, y) => { for (let i = 0; i < list.length; i++) sigs[list[i].sig][0] = y[list[i].out]; };
@@ -225,7 +277,8 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       q.gPrev = gt; q.iEnd = i1; q.vEnd = v1;
     }
   };
-  if (evMode) st.e.setSubStepHook(lossHook);
+  const integrateLoss = evMode || (predictive && igbts.length > 0);
+  if (integrateLoss) st.e.setSubStepHook(lossHook);
 
   /* inicialização: passada seca para entradas em t=0 e saídas iniciais das redes */
   c.dry = true; c.k = 0; c.t = 0;
@@ -322,28 +375,36 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       if (continuous && g.i === g.len) wrap();
     }
     if (k === N) break;
+    if (physical) physical.prepare();
     if (ms) ms.step();   // before the other updates: it evaluates the loop at the stage states and restores the base-step signals
     for (let i = 0; i < updaters.length; i++) { const b = updaters[i]; b.B.update(b.state, b.ins, c); }
     if (E) {
-      fillElec(c.t);
-      // Predict the induction machine EMF once per electrical step, keeping the network ZOH cache.
-      for (const {mo, index, future} of predictiveMotors) {
-        const {motor, iOut, base} = mo.m, wm = wmOf(index);
-        for (let j = 0; j < 3; j++) mo.i[j] = ye[iOut[j]];
+      fillElec(c.t, true);
+      if (predictive) for (let k = 0; k < motors.length; k++) {
+        const mo = motors[k], {motor, iOut, base} = mo.m;
+        for (let j = 0; j < iOut.length; j++) mo.i[j] = ye[iOut[j]];
         mo.startTorque = motor.torque(mo.st, mo.i);
-        const [da, db] = motor.derivatives(mo.st, mo.i, wm);
-        future.psia = mo.st.psia + dt * da;
-        future.psib = mo.st.psib + dt * db;
-        const next = motor.emf(future, wm);
-        for (let j = 0; j < 3; j++) ue[base + j] = (ue[base + j] + next[j]) / 2;
+        if (motor.predictEmf) {
+          const next = motor.predictEmf(mo.st, mo.i, wmOf(k), dt, mo.future);
+          for (let j = 0; j < next.length; j++) ue[base + j] = (ue[base + j] + next[j]) / 2;
+        }
       }
       yePrev.set(ye);
       if (evMode) { collectEvents(c.t); st.e.stepEvents(xe, ue, sw, evq, ye); } else st.e.step(xe, ue, sw, ye);
-      readSensors(E.sensors, ye);
+      // Direct feedthrough at the recording instant uses endpoint inputs, not interval averages.
+      if (endpoint) {
+        for (let i = 0; i < E.inputs.length; i++) {
+          const s = E.inputs[i];
+          if (s.kind === 'sine') ue[i] = s.amp * Math.sin(s.w * (c.t + dt) + s.ph) + s.off;
+          if (s.kind === 'sig') ue[i] = physical.next[s.sig][0];
+        }
+        st.e.project(xe, ue, endpoint);
+      }
+      readSensors(E.sensors, endpoint ?? ye);
       // motores: torque e fluxo
       for (let m = 0; m < motors.length; m++) {
         const mo = motors[m], io = mo.m.iOut;
-        if (mo.m.predictive) {
+        if (predictive && !mo.m.motor.lateTorque) {
           for (let j = 0; j < io.length; j++) mo.i[j] = (mo.i[j] + ye[io[j]]) / 2;
           mo.m.motor.stepFlux(mo.st, mo.i, wmOf(m), dt);
         }
@@ -351,14 +412,14 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
         const late = mo.m.motor.lateTorque;   // PMSM: torque com o ângulo do fim do passo, consistente com as correntes do fim do passo
         if (late) mo.m.motor.stepFlux(mo.st, mo.i, wmOf(m), dt);
         const te = mo.m.motor.torque(mo.st, mo.i);
-        mo.teSum += mo.m.predictive ? (mo.startTorque + te) / 2 : te; sigs[mo.m.teSig][0] = te;
+        mo.teSum += predictive ? (mo.startTorque + te) / 2 : te; sigs[mo.m.teSig][0] = te;
         if (mo.m.pfeOut) { let pf = 0; for (const o of mo.m.pfeOut) pf += ye[o] * ye[o]; sigs[mo.m.pfeSig][0] = pf / mo.m.iron.Rc; }   // perdas no ferro: Σ v_G²/Rc
-        if (!late && !mo.m.predictive) mo.m.motor.stepFlux(mo.st, mo.i, wmOf(m), dt);
+        if (!late && !predictive) mo.m.motor.stepFlux(mo.st, mo.i, wmOf(m), dt);
         if (mo.m.thetaSig !== undefined) sigs[mo.m.thetaSig][0] = mo.m.motor.angle(mo.st);
       }
       teCount++;
       // perdas dos IGBTs (modo de eventos: acumuladas por sub-intervalo em lossHook)
-      if (!evMode) for (let g = 0; g < igbts.length; g++) {
+      if (!integrateLoss) for (let g = 0; g < igbts.length; g++) {
         const q = igbts[g], i = ye[q.q.iOut], v = ye[q.q.vOut], ip = yePrev[q.q.iOut], vp = yePrev[q.q.vOut], gt = sw[q.q.gate];
         const cond = igbtConductionLoss(i, q.p, !!gt);
         q.e += (cond.igbt + cond.diode) * dt;
@@ -369,7 +430,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       }
     }
     if (M && (k + 1) % mechDec === 0) {
-      fillMech();
+      fillMech(true);
       st.m.step(xm, um, null, ym);
       readSensors(M.sensors, ym);
       for (let m = 0; m < motors.length; m++) { motors[m].teSum = 0; sigs[motors[m].m.wmSig][0] = ym[M.motors[m].wOut]; }
@@ -377,7 +438,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     } else if (!M && (k + 1) % mechDec === 0) { teCount = 0; }
     if ((k + 1) % thDec === 0) {
       for (let g = 0; g < igbts.length; g++) { igbts[g].P = igbts[g].e / dtt; igbts[g].e = 0; sigs[igbts[g].q.plossSig][0] = igbts[g].P; }
-      if (T) { fillTherm(); st.t.step(xt, ut, null, yt); readSensors(T.sensors, yt); applyThermal(); }
+      if (T) { fillTherm(true); st.t.step(xt, ut, null, yt); readSensors(T.sensors, yt); applyThermal(); }
     }
   }
   if (onProgress) onProgress(1);

@@ -27,13 +27,13 @@ const rel = (x, ref) => Math.abs(x - ref) / Math.abs(ref);
 
 const f0 = 50, we0 = 2 * Math.PI * f0, P = 4, LAM = 0.1;
 /** PMSM a velocidade mecânica constante (J enorme) alimentado por fonte trifásica; devolve as séries medidas e a solução dq em regime. */
-async function pmsmRun({ Rs = 0.5, Ld, Lq, Ls = 0.012, f = f0, Vll = 173.2, ph = 10, dt = 1e-5, tStop = 0.3, Rc = 0 }) {
+async function pmsmRun({ physicalCoupling = 'explicit', Rs = 0.5, Ld, Lq, Ls = 0.012, f = f0, Vll = 173.2, ph = 10, dt = 1e-5, tStop = 0.3, Rc = 0 }) {
   const we = 2 * Math.PI * f, wm = we / P, Vp = Vll * Math.sqrt(2 / 3);
   const r = await run(model([
     C('S', 'vsine3', { a: 'na', b: 'nb', c: 'nc', n: '0' }, { Vll, f, phase: 0 }),
     ...['a', 'b', 'c'].map((x) => C('A' + x, 'ammeter', { p: 'n' + x, n: 'm' + x, i: 'i' + x })),
     C('M', 'pmsm', { a: 'ma', b: 'mb', c: 'mc', shaft: 'sh', theta: 'th' }, { Rs, Ls, lambda: LAM, p: P, theta0: -ph, J: 1e6, B: 0, w0: wm, ...(Ld ? { Ld } : {}), ...(Lq ? { Lq } : {}), ...(Rc ? { Rc } : {}) }),
-    C('PT', 'probe', { u: 'th' }, { name: 'theta' })], { tStop, dt, decimation: 1 }));
+    C('PT', 'probe', { u: 'th' }, { name: 'theta' })], { tStop, dt, decimation: 1, physicalCoupling }));
   const n = r.t.length, k0 = Math.floor(n * 0.8);
   const m = { id: 0, iq: 0, Te: 0, Pfe: 0, ia: 0, c: 0 };
   for (let k = k0; k < n; k++) {
@@ -354,4 +354,12 @@ test('reconcileModel é recursivo: instâncias de submodelos da biblioteca aninh
   reconcileModel(root);
   assert.equal(root.submodels.outer.diagram.components.length, 1);   // `sub.leaf` existe na biblioteca de `outer`
   assert.ok(validateModel({ ...root, diagram: undefined, netlist: { components: [] } }).ok);
+});
+
+test('PMSM preditiva mantém correntes dq e torque da solução em regime', async () => {
+  const Ld = 0.008, Lq = 0.016;
+  const { m, we, vd, vq } = await pmsmRun({ Ld, Lq, physicalCoupling: 'predictive' });
+  const ref = dqSteady({ Rs: 0.5, Ld, Lq, we, vd, vq });
+  assert.ok(rel(m.id, ref.id) < 0.01 && rel(m.iq, ref.iq) < 0.01);
+  assert.ok(rel(m.Te, ref.Te) < 0.02);
 });

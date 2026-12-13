@@ -796,6 +796,8 @@ export function createNetwork(spec) {
         dvf[dioIndexOf.get(id)] = d.vf;
         return true;
       },
+      /** Apenas observação ao fim do passo, sem alterar segmentos nem chaves. */
+      project(x, u, out) { evalOut(lookup(), x, u, out); return out; },
       /** Saídas para (x,u) com a topologia atual (ou com `switchStates`, se dado). */
       output(x, u, out, switchStates) {
         if (switchStates) loadSwitches(switchStates);

@@ -150,6 +150,12 @@ export function createInductionMotor(params) {
       return [-a * state.psia - we * state.psib + b * ia, -a * state.psib + we * state.psia + b * ib];
     },
     /** Integra ψr por h (exato com i_s e we constantes; atualiza `state` in place). */
+    predictEmf(state, iabc, wm, h, future) {
+      const [da, db] = this.derivatives(state, iabc, wm);
+      future.psia = state.psia + h * da;
+      future.psib = state.psib + h * db;
+      return this.emf(future, wm);
+    },
     stepFlux(state, iabc, wm, h) {
       const [ia, ib] = clarke(iabc), we = p * wm;
       // ψ(h) = E ψ0 + b (E − 1)/λ i, λ = −a + j we, E = e^{λh}

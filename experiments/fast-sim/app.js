@@ -325,17 +325,17 @@ function showSimFields() {
       if (k === 'switchingEvents') host.append(resolutionField);
     }
   }
-  const coupling = el('select', {id: 'sim-motorCoupling', 'aria-describedby': 'sim-motorCoupling-hint'});
-  for (const value of ['explicit', 'predictive']) coupling.append(el('option', {value}, tr('sim.motor.' + value)));
-  coupling.value = model.simulation.motorCoupling ?? 'explicit';
+  const coupling = el('select', {id: 'sim-physicalCoupling', 'aria-describedby': 'sim-physicalCoupling-hint'});
+  for (const value of ['explicit', 'predictive']) coupling.append(el('option', {value}, tr('sim.physical.' + value)));
+  coupling.value = model.simulation.physicalCoupling ?? 'explicit';
   coupling.addEventListener('change', () => {
-    model.simulation.motorCoupling = coupling.value;
+    model.simulation.physicalCoupling = coupling.value;
     projectTabs.markDirty();
   });
-  const motorField = el('div', {class: 'ce-sim-field'});
-  motorField.append(el('label', {for: coupling.id}, tr('sim.motorCoupling')), coupling,
-    el('p', {class: 'ce-hint', id: 'sim-motorCoupling-hint'}, tr('sim.motorHint')));
-  host.querySelector('#sim-autoDecimation').parentElement.before(motorField);
+  const physicalField = el('div', {class: 'ce-sim-field'});
+  physicalField.append(el('label', {for: coupling.id}, tr('sim.physicalCoupling')), coupling,
+    el('p', {class: 'ce-hint', id: 'sim-physicalCoupling-hint'}, tr('sim.physicalHint')));
+  host.querySelector('#sim-autoDecimation').parentElement.before(physicalField);
   // integration rule of the integrator blocks: the choice states its cost (time) and benefit (stability)
   const sel = el('select', {id: 'sim-integration', 'aria-describedby': 'sim-integration-hint'}), note = el('p', {class: 'ce-hint', id: 'sim-integration-hint'});
   for (const m of INTEGRATION_CHOICES) sel.append(el('option', {value: m}, tr('integ.' + m + '.name')));
@@ -343,7 +343,7 @@ function showSimFields() {
   sel.value = INTEGRATION_CHOICES.includes(model.simulation.integration) ? model.simulation.integration : 'tustin'; showNote();
   sel.addEventListener('change', () => { model.simulation = {...model.simulation, integration: sel.value}; projectTabs.markDirty(); showNote(); });
   const field = el('div', {class: 'ce-sim-field'}); field.append(el('label', {for: 'sim-integration'}, tr('sim.integration')), sel, note, el('p', {class: 'ce-hint'}, tr('sim.integrationHint')));
-  motorField.after(field);
+  physicalField.after(field);
   // execution: live plot, continuous (scope) simulation with its window, real-time pacing
   const grp = el('fieldset', {class: 'ce-sim-group', id: 'sim-exec'}); grp.append(el('legend', {}, tr('sim.run')));
   const check = (id, key, label, hint, get, set) => {

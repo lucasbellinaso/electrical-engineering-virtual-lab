@@ -68,7 +68,7 @@ ambiente entra por fonte de "tensão" `Tamb`.
   simulation: { tStop: 0.5, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000,
                 decimation: 10, maxSwitchIter: 8, cacheLimit: 4096,
                 switchingEvents: false, eventQuant: 1/64, eventCacheLimit: 8192,   // eventos: ver seção 9
-                motorCoupling: 'explicit', autoEventQuant: false,
+                physicalCoupling: 'explicit', autoEventQuant: false,
                 autoDecimation: false },                                            // multitaxa automática: ver seção 9
   diagram: <documento eevl-editor-document v4 do editor> ,   // layout interno + componentes + fios (mesmos tipos da seção 4; contagens de portas são parâmetros)
   netlist: { components: [ {id, type, params, ports:{porta: 'nome-da-rede'}} ] },  // alternativa a `diagram` (ver abaixo)
@@ -430,19 +430,32 @@ O `post` plota velocidade, torque, correntes (e zoom), dq, tensão de linha, tem
 Limitações: `igbt` sem saturação de corrente nem cauda; sem atraso de cálculo (ZOH ideal); a referência de velocidade é uma rampa
 saturada; motor linear e, neste exemplo, sem perdas no ferro (`Rc` omitido; rendimento do conjunto ≈ 88 % a 1,6 kW é só cobre + atrito + inversor).
 
-### Configuração pelo relógio · motor de indução e eventos
+### Configuração pelo relógio · acoplamento entre sistemas físicos e eventos
 
-A opção `simulation.motorCoupling` é independente de `integration`, que continua restrita aos blocos integradores. O formato JSON e a linha `simulation` do EVLM aceitam os mesmos nomes.
+A opção `simulation.physicalCoupling` é independente de `integration`, que continua restrita aos blocos integradores. O formato JSON e a linha `simulation` do EVLM aceitam os mesmos nomes.
 
 - **Explícito** (`explicit`, padrão inclusive ao abrir um arquivo antigo) mantém a ordem original de cálculo.
-- **Trapezoidal preditivo** (`predictive`, experimental) afeta somente motores de indução. No início do passo elétrico h, prever ψ₁ = ψ₀ + h·dψ₀/dt com corrente do ramo e velocidade iniciais. Usar a média das forças contraeletromotrizes inicial e prevista como entrada da rede. O inversor continua usando ZOH em cada trecho e o cache de topologias permanece o mesmo. Com a corrente final disponível, avançar o fluxo pela solução exponencial com (i₀ + i₁)/2. Registrar o torque com fluxo e corrente finais e fornecer a média dos torques dos extremos ao acumulador mecânico. A velocidade permanece constante no passo. A previsão ocorre uma vez por passo elétrico, sem nova resolução da rede. A aproximação não equivale à transformação bilinear da rede inteira.
+- **Trapezoidal preditivo** (`predictive`, experimental) escolhe o tratamento conforme a entrada de cada rede física. O leitor aceita também o nome anterior do rascunho, `motorCoupling`.
+
+| Entrada ou troca | Tratamento preditivo |
+|---|---|
+| Fonte senoidal da rede | Valor no ponto médio para avançar a rede. Os sensores elétricos usam a senoide no instante de registro, inclusive em t = 0. |
+| Fontes controladas de corrente, tensão, torque e calor | Média dos valores inicial e previsto no fim do passo elétrico. Seno e rampa são avaliados no fim. Blocos contínuos com suporte a extrapolação usam duas amostras e mantêm a primeira na partida. Ganho, soma, produto, saturação, mux e demux propagam a previsão. |
+| Entradas constantes, amostradas, degraus, scripts e caminhos sem previsão | Retenção do valor atual. O controle digital conserva seus instantes de execução. Chaves usam os estados de porta em cada trecho delimitado por eventos. |
+| Fontes de torque e calor | Média de todos os passos elétricos desde a atualização anterior de cada rede, inclusive para entradas retidas. Um pulso amostrado mais curto que o intervalo térmico contribui pela sua duração. |
+| Máquinas CC, síncronas de ímãs permanentes e de indução | Torque médio dos extremos de cada passo para o eixo. O sinal Te registra o valor final. A velocidade permanece constante até o próximo passo mecânico. |
+| Semicondutores e rede térmica | Integral trapezoidal das perdas de condução por trecho, acrescida das energias de comutação. A potência média alimenta a rede térmica. Os parâmetros dependentes da temperatura são atualizados no relógio térmico. |
+
+Na indução, o dispositivo prevê ψ₁ = ψ₀ + h·dψ₀/dt e fornece a média das forças contraeletromotrizes inicial e prevista. A solução exponencial do fluxo usa (i₀ + i₁)/2. A máquina síncrona mantém o ângulo no ponto médio para a força contraeletromotriz e avança o rotor uma vez por passo.
+
+A rede mantém a discretização ZOH por topologia. O método aproxima as entradas contínuas uma vez por passo elétrico, sem iteração implícita entre redes ou transformação bilinear da matriz inteira. Sensores de outras redes mantêm a última leitura disponível. Pulsos ausentes na grade elétrica podem escapar da média. Verificar convergência ao reduzir o passo e as decimações em sistemas fortemente acoplados.
 
 Com `switchingEvents=true`, escolher dt/64, dt/128, dt/256 ou uma fração personalizada `eventQuant` em (0, 1]. O motor arredonda o inverso para obter um número inteiro de divisões. O modo automático (`autoEventQuant=true`, padrão false) escolhe no início da execução a menor das três divisões predefinidas que comporte 16 intervalos no menor tempo morto positivo dos blocos PWM. Sem tempo morto positivo usa 64. Se nem 256 bastarem, usa 256. É uma heurística de resolução temporal, sem garantia de erro. A tabela de estatísticas informa a divisão utilizada. A resolução de saída continua dependendo da decimação.
 
 Exemplo de ajuste para o acionamento da seção 7 em um modelo textual:
 
 ```text
-simulation dt=1e-5 tStop=1 motorCoupling=predictive switchingEvents=true autoEventQuant=true
+simulation dt=1e-5 tStop=1 physicalCoupling=predictive switchingEvents=true autoEventQuant=true
 ```
 
 O teste de regressão compara as correntes das três fases durante a partida com uma execução de passo menor. A validação externa da malha fechada permanece pendente.
