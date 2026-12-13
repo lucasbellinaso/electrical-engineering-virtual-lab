@@ -6,8 +6,9 @@
  * em espaço de estados: cascata (zpk) ou soma (paralela). A realização combinada serve a `s` (contínuo) e a `z` (discreto) igualmente,
  * pois só usa os coeficientes da seção.
  *
- * Convenção das raízes (sem números complexos nos campos): raízes reais num vetor (`z`, `p`); pares complexos conjugados em linhas
- * [re im] de uma matriz (`zc`, `pc`), cada linha valendo re ± j·im.
+ * Raízes e resíduos: `z`, `p` e `r` aceitam vetores reais ou complexos, como saem do Scripts (`roots`, `residue`, `tf2zpk`): cada elemento é um
+ * número ou um par [re, im]; as raízes complexas têm de vir em pares conjugados (validado por `groupConjugates`) e são agrupadas em seções de 2ª
+ * ordem. Forma alternativa e mais antiga: pares só na metade superior em linhas [re im] de `zc`, `pc`, `rc` (cada linha vale re ± j·im).
  * Forma paralela contínua: H(s) = Σ rᵢ/(s − pᵢ) + Σ (cⱼ + j dⱼ)/(s − aⱼ − j bⱼ) + conj + d (como `residue`);
  * discreta: H(z) = Σ rᵢ/(1 − pᵢ z⁻¹) + … + d (como `residuez`). Os resíduos complexos são as linhas [re im] de `rc`, alinhadas a `pc`.
  * @module core/tf-sections
@@ -26,6 +27,66 @@ export function pairRows(v, name) {
 }
 const finite = (xs, name) => { for (const x of xs.flat(Infinity)) if (!Number.isFinite(x)) throw new RangeError(`${name} contém valor não finito`); };
 const quad = (a, b) => [1, -2 * a, a * a + b * b];
+
+const TOL_EXACT = 1e-8, TOL_PASTED = 1e-3;
+const asC = (v) => (Array.isArray(v) ? [Number(v[0]), Number(v[1] ?? 0)] : [Number(v), 0]);
+const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+/**
+ * Agrupa uma lista de raízes (números ou [re, im]) em reais e pares conjugados: {real: x[], pairs: [[re, im>0, i, j]]}. Dentro de `TOL_EXACT` (relativo)
+ * o par é aceito em silêncio; até `TOL_PASTED` (dados colados com poucos dígitos) é aceito com aviso e a raiz é simetrizada; além disso o sistema
+ * não é real e dá RangeError. Uma parte imaginária desprezível (≤ TOL_EXACT) vira raiz real.
+ * @param {(number|number[])[]} vals @param {string} name @param {(m:string)=>void} [warn]
+ */
+export function groupConjugates(vals, name, warn) {
+  const R = arr(vals).map(asC);
+  finite([R], name);
+  const used = new Array(R.length).fill(false), real = [], pairs = [];
+  R.forEach((c, i) => {
+    if (used[i]) return;
+    const sc = 1 + Math.hypot(...c);
+    if (Math.abs(c[1]) <= TOL_EXACT * sc) { used[i] = true; real.push(c[0]); return; }
+    let j = -1, bd = Infinity;
+    R.forEach((q, l) => { if (l !== i && !used[l]) { const d = near(q, [c[0], -c[1]]); if (d < bd) { bd = d; j = l; } } });
+    if (j < 0 || bd > TOL_PASTED * sc) throw new RangeError(`${name}: a raiz ${c[0]}${c[1] < 0 ? '-' : '+'}${Math.abs(c[1])}j não tem a conjugada: o sistema não é real`);
+    if (bd > TOL_EXACT * sc) warn?.(`${name}: ${c[0]}${c[1] < 0 ? '-' : '+'}${Math.abs(c[1])}j e a sua conjugada diferem ${(bd / sc).toExponential(1)} (relativo): dados com poucos dígitos? Os pares foram simetrizados`);
+    used[i] = used[j] = true;
+    const a = (c[0] + R[j][0]) / 2, b = (Math.abs(c[1]) + Math.abs(R[j][1])) / 2;
+    pairs.push([a, b, c[1] > 0 ? i : j, c[1] > 0 ? j : i]);   // índices: [membro de im > 0, membro de im < 0]
+  });
+  return { real, pairs };
+}
+
+/** Normaliza `{z, zc, p, pc, k}` com z, p reais ou complexos para reais + pares [re, im>0] (somados aos de zc, pc). */
+export function normalizeZpk(spec, warn) {
+  const zg = groupConjugates(spec.z, 'z', warn), pg = groupConjugates(spec.p, 'p', warn);
+  return { z: zg.real, zc: [...zg.pairs.map(([a, b]) => [a, b]), ...pairRows(spec.zc, 'zc')], p: pg.real, pc: [...pg.pairs.map(([a, b]) => [a, b]), ...pairRows(spec.pc, 'pc')], k: spec.k };
+}
+
+/**
+ * Normaliza `{r, rc, p, pc, d}`: `r` alinhado a `p` (mesmo comprimento; cada resíduo é o do polo de mesma posição). Polo complexo: o resíduo do
+ * conjugado tem de ser o conjugado do resíduo (mesma tolerância e aviso de `groupConjugates`); polo real: resíduo real.
+ */
+export function normalizeParallel(spec, warn) {
+  const P = arr(spec.p).map(asC), Rr = arr(spec.r).map(asC);
+  if (P.length !== Rr.length) throw new RangeError(`paralela: r tem ${Rr.length} elementos e p tem ${P.length}`);
+  const pg = groupConjugates(P, 'p', warn);
+  const real = [], realR = [];
+  P.forEach((c, i) => { if (Math.abs(c[1]) <= TOL_EXACT * (1 + Math.hypot(...c))) { real.push(c[0]); realR.push(i); } });
+  const rReal = realR.map((i) => {
+    const r = Rr[i];
+    if (Math.abs(r[1]) > TOL_PASTED * (1 + Math.hypot(...r))) throw new RangeError(`paralela: o polo real ${P[i][0]} tem resíduo complexo (${r[0]}${r[1] < 0 ? '-' : '+'}${Math.abs(r[1])}j): o sistema não é real`);
+    if (Math.abs(r[1]) > TOL_EXACT * (1 + Math.hypot(...r))) warn?.(`paralela: resíduo do polo ${P[i][0]} com parte imaginária pequena (${r[1]}): ignorada`);
+    return r[0];
+  });
+  const pcOut = [], rcOut = [];
+  for (const [a, b, iu, il] of pg.pairs) {
+    const ru = Rr[iu], rl = Rr[il], d = near(ru, [rl[0], -rl[1]]), sc = 1 + Math.hypot(...ru);
+    if (d > TOL_PASTED * sc) throw new RangeError(`paralela: os resíduos dos polos ${a}±${b}j não são conjugados: o sistema não é real`);
+    if (d > TOL_EXACT * sc) warn?.(`paralela: resíduos dos polos ${a}±${b}j diferem ${(d / sc).toExponential(1)} (relativo) da conjugação: dados com poucos dígitos? Simetrizados`);
+    pcOut.push([a, b]); rcOut.push([(ru[0] + rl[0]) / 2, (ru[1] - rl[1]) / 2]);
+  }
+  return { r: rReal, rc: [...rcOut, ...pairRows(spec.rc, 'rc')], p: real, pc: [...pcOut, ...pairRows(spec.pc, 'pc')], d: spec.d };
+}
 
 /* Seção = {num: coeficientes (grau do den + 1, potências decrescentes), den: [1, ...]}. */
 const polyOf = (group) => {
@@ -138,15 +199,15 @@ function parallel(G1, G2) {
   for (let i = 0; i < n2; i++) for (let j = 0; j < n2; j++) A[n1 + i][n1 + j] = G2.A[i][j];
   return { A, B: [...G1.B, ...G2.B], C: [G1.C[0].concat(G2.C[0])], D: [[G1.D[0][0] + G2.D[0][0]]] };
 }
-/** Espaço de estados SISO da forma zpk (cascata de seções, ganho k na saída). Sem expandir polinômios. */
-export function zpkToSS(spec) {
-  const { sections, k } = zpkSections(spec);
+/** Espaço de estados SISO da forma zpk (cascata de seções, ganho k na saída). Sem expandir polinômios. `z`, `p` podem ser complexos (pares conjugados). */
+export function zpkToSS(spec, warn) {
+  const { sections, k } = zpkSections(normalizeZpk(spec, warn));
   const G = sections.map(sectionSS).reduce(cascade);
   return { A: G.A, B: G.B, C: [G.C[0].map((v) => v * k)], D: [[G.D[0][0] * k]] };
 }
 /** Espaço de estados SISO da forma paralela (soma das seções + termo direto d). */
-export function parallelToSS(spec, domain = 's') {
-  const { sections, d } = parallelSections(spec, domain);
+export function parallelToSS(spec, domain = 's', warn) {
+  const { sections, d } = parallelSections(normalizeParallel(spec, warn), domain);
   const G = sections.map(sectionSS).reduce(parallel);
   return { A: G.A, B: G.B, C: G.C, D: [[G.D[0][0] + d]] };
 }
@@ -197,7 +258,8 @@ export function polyToZpk(num, den, { maxDegree = 10, tol = 1e-8 } = {}, tf2zpk,
       for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - (g[i] ?? 0)) > tol * sc) return { ok: false, reason: 'as raízes não reproduzem os coeficientes (mal condicionado)' };
     }
   } catch (e) { return { ok: false, reason: e.message }; }
-  return { ok: true, z: sz.real, zc: sz.pairs, p: sp.real, pc: sp.pairs, k: r.k };
+  const list = (g) => [...g.real.map((x) => [x, 0]), ...g.pairs.flatMap(([a, b]) => [[a, b], [a, -b]])];
+  return { ok: true, z: list(sz), p: list(sp), k: r.k };   // z, p: [re, im] (reais e pares conjugados, nesta ordem)
 }
 
 /**
@@ -205,9 +267,8 @@ export function polyToZpk(num, den, { maxDegree = 10, tol = 1e-8 } = {}, tf2zpk,
  * rᵢ = k ∏(pᵢ − zⱼ)/∏ₗ≠ᵢ(pᵢ − pₗ) (contínuo); no discreto, resíduo de r/(1 − p z⁻¹): dividido por pᵢ, e d = k[m = n] − Σ rᵢ.
  */
 export function zpkToParallel({ z = [], zc = [], p = [], pc = [], k = 1 }, domain = 's', { sep = 1e-3, maxRes = 1e8 } = {}) {
-  const Z = [...arr(z).map((x) => [x, 0]), ...pairRows(zc, 'zc').flatMap(([a, b]) => [[a, b], [a, -b]])];
-  const pRows = pairRows(pc, 'pc');
-  const P = [...arr(p).map((x) => [x, 0]), ...pRows.flatMap(([a, b]) => [[a, b], [a, -b]])];
+  const Z = [...arr(z).map(asC), ...pairRows(zc, 'zc').flatMap(([a, b]) => [[a, b], [a, -b]])];
+  const P = [...arr(p).map(asC), ...pairRows(pc, 'pc').flatMap(([a, b]) => [[a, b], [a, -b]])];
   if (Z.length > P.length) return { ok: false, reason: 'função imprópria' };
   if (!P.length) return { ok: false, reason: 'sem polos' };
   const scale = Math.max(...P.map((q) => Math.hypot(...q)), 1e-300);
@@ -221,11 +282,6 @@ export function zpkToParallel({ z = [], zc = [], p = [], pc = [], k = 1 }, domai
     return cdiv(num, den);
   });
   if (res.some((q) => !q || !Number.isFinite(q[0]) || Math.hypot(...q) > maxRes)) return { ok: false, reason: 'resíduos fora da faixa (mal condicionado)' };
-  let d = disc ? (Z.length === P.length ? k : 0) - res.reduce((s, q) => s + q[0], 0) : (Z.length === P.length ? k : 0);
-  const nReal = arr(p).length;
-  const rOut = res.slice(0, nReal).map((q) => q[0]);
-  const rc = [];
-  let idx = nReal;
-  for (let i = 0; i < pRows.length; i++) { rc.push(res[idx]); idx += 2; }
-  return { ok: true, r: rOut, p: arr(p), rc, pc: pRows, d };
+  const d = disc ? (Z.length === P.length ? k : 0) - res.reduce((s0, q) => s0 + q[0], 0) : (Z.length === P.length ? k : 0);
+  return { ok: true, p: P, r: res, d };   // r alinhado a p (complexos [re, im]; os conjugados aparecem em polos conjugados)
 }

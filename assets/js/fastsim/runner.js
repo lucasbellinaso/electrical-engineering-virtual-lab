@@ -26,6 +26,15 @@ function realValue(name, v) {
   if (v && typeof v === 'object' && !Array.isArray(v)) throw new Error(`fastsim: '${name}' é complexo; esperado real`);
   return v;
 }
+/** Parâmetros vetoriais de zpk / rpk que aceitam valores complexos do Scripts ({re, im}). */
+const COMPLEX_VECTOR_PARAMS = new Set(['z', 'p', 'r']);
+/** {re, im} do Scripts (escalar ou matriz) -> {re: number[], im: number[]} achatados; sem parte imaginária vira vetor real. */
+function complexVector(name, v) {
+  const flat = (x) => (typeof x === 'number' ? [x] : Array.from(x).flat(Infinity).map(Number));
+  const re = flat(v.re), im = flat(v.im ?? 0);
+  if (re.length !== im.length && im.length !== 1) throw new Error(`fastsim: '${name}': partes real e imaginária de tamanhos diferentes`);
+  return im.every((x) => x === 0) ? [re] : { re, im: im.length === 1 ? re.map(() => im[0]) : im };
+}
 /** Divide `a, [1 2], f(x,y)` em expressões de nível superior (vírgulas fora de (), [], {} e aspas). */
 export function splitArgs(text) {
   const out = []; let d = 0, q = '', cur = '';
@@ -138,7 +147,13 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
     const ri = await runMain(await loadModule(ci.code, { loader }), createScriptContext(), { inputs });
     if (!ri.ok) throw new Error(fmtErrors(label, [ri.error]));
     for (const line of ri.output) log(typeof line === 'string' ? line : line.warning ?? '');
-    mine.forEach(({ p, i }) => { (resolved.params[p.id] ??= {})[p.param] = realValue(`${p.id}.${p.param}`, ri.vars[`fsp_${i}`]); });
+    const typeOf = new Map(flat.components.map((c) => [c.id, c.type]));
+    mine.forEach(({ p, i }) => {
+      const name = `${p.id}.${p.param}`, v = ri.vars[`fsp_${i}`];
+      // raízes e resíduos de zpk / rpk podem ser complexos (como saem de roots, residue, tf2zpk): pares conjugados são validados no bloco
+      const cx = (typeOf.get(p.id) === 'zpk' || typeOf.get(p.id) === 'rpk') && COMPLEX_VECTOR_PARAMS.has(p.param) && v && typeof v === 'object' && !Array.isArray(v);
+      (resolved.params[p.id] ??= {})[p.param] = cx ? complexVector(name, v) : realValue(name, v);
+    });
     for (const { id, names } of argVars) (resolved.params[id] ??= {}).args = names.map((v, j) => realValue(`${id}.args(${j + 1})`, ri.vars[v]));
     stateVars.forEach((s, i) => { resolved.states[s] = realValue(`states.${s}`, ri.vars[`fss_${i}`]); });
     for (const { ch, k, v } of childReq) { if (!fromParent.has(ch.tag)) fromParent.set(ch.tag, new Map()); fromParent.get(ch.tag).set(k, realValue(`${ch.tag}${k}`, ri.vars[v])); }

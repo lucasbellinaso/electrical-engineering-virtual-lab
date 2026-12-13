@@ -790,11 +790,19 @@ BLOCKS.dss = {
  *  - `Ts` > 0 sem `dmethod`: o modelo já em z (rpk usa a forma de `residuez`: r/(1 − p z⁻¹)).
  * Pares complexos: linhas [re im] de `zc`, `pc` (e `rc`); sem sinais complexos na entrada.
  */
-const sectionsSS = (kind) => (p, id) => {
-  const spec = { z: row(p.z ?? []), zc: row(p.zc ?? []), p: row(p.p ?? []), pc: row(p.pc ?? []), k: scalar(p.k ?? 1, 'k', id), r: row(p.r ?? []), rc: row(p.rc ?? []), d: scalar(p.d ?? 0, 'd', id) };
+/** Vetor de raízes / resíduos de um parâmetro: reais (number | matriz) ou complexos ({re, im} do Scripts) -> lista de números ou de [re, im]. */
+const clist = (v) => {
+  if (v && typeof v === 'object' && !Array.isArray(v) && !ArrayBuffer.isView(v) && v.re !== undefined) {
+    const re = Array.from(toVec(v.re)), im = Array.from(toVec(v.im ?? 0));
+    return re.map((x, i) => [x, im[im.length === 1 ? 0 : i] ?? 0]);
+  }
+  return row(v ?? []);
+};
+const sectionsSS = (kind) => (p, id, warn) => {
+  const spec = { z: clist(p.z), zc: row(p.zc ?? []), p: clist(p.p), pc: row(p.pc ?? []), k: scalar(p.k ?? 1, 'k', id), r: clist(p.r), rc: row(p.rc ?? []), d: scalar(p.d ?? 0, 'd', id) };
   const Ts = Number(p.Ts ?? 0);
   if (String(p.dmethod ?? '').toLowerCase() === 'matched') throw new Error(`fastsim: ${id}: o método matched não vale em ${kind} (exigiria polinômios); use tustin, zoh, euler ou prewarp`);
-  const sys = kind === 'zpk' ? zpkToSS(spec) : parallelToSS(spec, Ts > 0 && !p.dmethod ? 'z' : 's');
+  const sys = kind === 'zpk' ? zpkToSS(spec, warn) : parallelToSS(spec, Ts > 0 && !p.dmethod ? 'z' : 's', warn);
   return { A: sys.A, B: sys.B, C: sys.C, D: sys.D, x0: 0, Ts: p.Ts, offset: p.offset, dmethod: p.dmethod, wc: p.wc };
 };
 function sectionBlock(kind) {
@@ -806,7 +814,7 @@ function sectionBlock(kind) {
     widths: wrap((p, inW, c) => base(p).widths(conv(p, c.id), inW, c)),
     defaultWidth: 1,
     types: () => ['real'],
-    init: wrap((p, c) => { const s = base(p).init(conv(p, c.id), c); s.sampled = sampled(p); return s; }),
+    init: wrap((p, c) => { const s = base(p).init(conv(p, c.id, (m) => c.warn?.(`${c.id}: ${m}`)), c); s.sampled = sampled(p); return s; }),
     output: (s, ins, outs, c) => (s.sampled ? BLOCKS.dss : BLOCKS.ss).output(s, ins, outs, c),
     update: (s, ins, c) => (s.sampled ? BLOCKS.dss : BLOCKS.ss).update(s, ins, c),
   };

@@ -38,6 +38,7 @@ export function parseLiteral(v) {
   const s = String(v).trim();
   if (!s) throw new RangeError('vazio');
   if (s[0] !== '[') return scalarLiteral(s);
+  if (/^\[\s*\]$/.test(s)) return [];   // vetor vazio (zeros, polos e resíduos opcionais de zpk / rpk)
   if (s.at(-1) !== ']') throw new RangeError(s);
   const rows = s.slice(1, -1).split(/;|\n/).map((r) => r.trim()).filter(Boolean).map((r) => r.split(/[\s,]+/).filter(Boolean).map(scalarLiteral));
   if (!rows.length || rows.some((r) => r.length !== rows[0].length)) throw new RangeError(s);

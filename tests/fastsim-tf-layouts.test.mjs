@@ -31,7 +31,7 @@ const io = { u: 'u', y: 'y' };
 test('zpk contínuo = tf polinomial (zeros reais e complexos, polos reais e complexos)', async () => {
   const { num, den } = zpk2tf([[-4, 0], [-1, 3], [-1, -3]], [[-2, 0], [-7, 0], [-3, 5], [-3, -5], [-9, 0]], 3);
   // grau do numerador (3) < grau do denominador (5)
-  await same(C('G', 'tf', io, { form: 'zpk', z: '[-4]', zc: '[-1 3]', p: '[-2 -7 -9]', pc: '[-3 5]', k: '3' }), C('G', 'tf', io, { num: `[${num.join(' ')}]`, den: `[${den.join(' ')}]` }), 1e-8);
+  await same(C('G', 'tf', io, { form: 'zpk', z: '[-4 -1+3j -1-3j]', p: '[-2 -7 -9 -3+5j -3-5j]', k: '3' }), C('G', 'tf', io, { num: `[${num.join(' ')}]`, den: `[${den.join(' ')}]` }), 1e-8);
 });
 
 test('paralela contínua = tf polinomial: dois polos reais, um par complexo e termo direto', async () => {
@@ -41,27 +41,27 @@ test('paralela contínua = tf polinomial: dois polos reais, um par complexo e te
   const mul = (x, y) => { const o = new Array(x.length + y.length - 1).fill(0); x.forEach((p, i) => y.forEach((q, j) => { o[i + j] += p * q; })); return o; };
   const add = (...ps) => { const n = Math.max(...ps.map((p) => p.length)); return Array.from({ length: n }, (_, i) => ps.reduce((s, p) => s + (p[i - (n - p.length)] ?? 0), 0)); };
   const num = add(mul([1], mul([1, 3], b)), mul([2], mul([1, 1], b)), mul([2, 0], mul(a, [1])), mul([0.5], mul(a, b)));
-  await same(C('G', 'tf', io, { form: 'parallel', r: '[1 2]', p: '[-1 -3]', rc: '[1 0.5]', pc: '[-1 2]', d: '0.5' }), C('G', 'tf', io, { num: `[${num.join(' ')}]`, den: `[${den.join(' ')}]` }), 1e-8);
+  await same(C('G', 'tf', io, { form: 'parallel', r: '[1 2 1+0.5j 1-0.5j]', p: '[-1 -3 -1+2j -1-2j]', d: '0.5' }), C('G', 'tf', io, { num: `[${num.join(' ')}]`, den: `[${den.join(' ')}]` }), 1e-8);
 });
 
 test('discretizado: zpk e paralela com Tustin = tf polinomial discretizada; domínio discreto = dtf', async () => {
   const sim = { dt: 0.01, tStop: 3 };
-  const zp = { form: 'zpk', z: '[-2]', zc: '[]', p: '[-1 -5]', pc: '[-3 4]', k: '10', domain: 'discretized', Ts: '0.01', dmethod: 'tustin' };
+  const zp = { form: 'zpk', z: '[-2]', p: '[-1 -5 -3+4j -3-4j]', k: '10', domain: 'discretized', Ts: '0.01', dmethod: 'tustin' };
   const { num, den } = zpk2tf([[-2, 0]], [[-1, 0], [-5, 0], [-3, 4], [-3, -4]], 10);
   await same(C('G', 'tf', io, zp), C('G', 'tf', io, { num: `[${num.join(' ')}]`, den: `[${den.join(' ')}]`, domain: 'discretized', Ts: '0.01', dmethod: 'tustin' }), 1e-8, sim);
   for (const method of ['zoh', 'euler', 'prewarp']) {
     await same(C('G', 'tf', io, { ...zp, dmethod: method, wc: '5' }), C('G', 'tf', io, { num: `[${num.join(' ')}]`, den: `[${den.join(' ')}]`, domain: 'discretized', Ts: '0.01', dmethod: method, wc: '5' }), 1e-8, sim);
   }
   // discreto: H(z) = 2(z − 0.2)/((z − 0.5)(z − 0.8))
-  await same(C('G', 'tf', io, { form: 'zpk', z: '[0.2]', zc: '[]', p: '[0.5 0.8]', pc: '[]', k: '2', domain: 'discrete', Ts: '0.01' }), C('G', 'dtf', io, { num: '[2 -0.4]', den: '[1 -1.3 0.4]', Ts: 0.01 }), 1e-12, sim);
+  await same(C('G', 'tf', io, { form: 'zpk', z: '[0.2]', p: '[0.5 0.8]', k: '2', domain: 'discrete', Ts: '0.01' }), C('G', 'dtf', io, { num: '[2 -0.4]', den: '[1 -1.3 0.4]', Ts: 0.01 }), 1e-12, sim);
   // paralela discreta (residuez): 1/(1−0.5q) + 2/(1−0.8q) + 0.5, q = z⁻¹  =  (3.5 z² − 2.45 z + 0.2)/(z² − 1.3 z + 0.4)
-  await same(C('G', 'tf', io, { form: 'parallel', r: '[1 2]', rc: '[]', p: '[0.5 0.8]', pc: '[]', d: '0.5', domain: 'discrete', Ts: '0.01' }), C('G', 'dtf', io, { num: '[3.5 -2.45 0.2]', den: '[1 -1.3 0.4]', Ts: 0.01 }), 1e-12, sim);
+  await same(C('G', 'tf', io, { form: 'parallel', r: '[1 2]', p: '[0.5 0.8]', d: '0.5', domain: 'discrete', Ts: '0.01' }), C('G', 'dtf', io, { num: '[3.5 -2.45 0.2]', den: '[1 -1.3 0.4]', Ts: 0.01 }), 1e-12, sim);
 });
 
 test('matched não vale em zpk/paralela (exigiria polinômios); polos repetidos na paralela e zeros demais dão erro', async () => {
-  await assert.rejects(run(C('G', 'tf', io, { form: 'zpk', p: '[-1]', pc: '[]', z: '[]', zc: '[]', k: '1', domain: 'discretized', Ts: '0.01', dmethod: 'matched' })), /matched/);
-  await assert.rejects(run(C('G', 'tf', io, { form: 'parallel', r: '[1 1]', p: '[-1 -1]', rc: '[]', pc: '[]', d: '0' })), /repetidos/);
-  await assert.rejects(run(C('G', 'tf', io, { form: 'zpk', z: '[-1 -2]', zc: '[]', p: '[-1]', pc: '[]', k: '1' })), /imprópria/);
+  await assert.rejects(run(C('G', 'tf', io, { form: 'zpk', p: '[-1]', z: '[]', k: '1', domain: 'discretized', Ts: '0.01', dmethod: 'matched' })), /matched/);
+  await assert.rejects(run(C('G', 'tf', io, { form: 'parallel', r: '[1 1]', p: '[-1 -1]', d: '0' })), /repetidos/);
+  await assert.rejects(run(C('G', 'tf', io, { form: 'zpk', z: '[-1 -2]', p: '[-1]', k: '1' })), /imprópria/);
 });
 
 test('seis ressonadores próximos (ζ = 0,003): o zpk fica limitado e bate com o polinômio de precisão total; o polinômio digitado com 8 dígitos diverge', async () => {
@@ -71,7 +71,7 @@ test('seis ressonadores próximos (ζ = 0,003): o zpk fica limitado e bate com o
   const k = ws.reduce((m, w) => m * w * w, 1), { den } = zpk2tf([], all, 1);
   const rd = (digits) => (v) => Number(v.toPrecision(digits));
   const sim = { tStop: 6, dt: 1e-3, decimation: 5 };
-  const zpk = await run(C('G', 'tf', io, { form: 'zpk', z: '[]', zc: '[]', p: '[]', pc: `[${up.map((r) => r.join(' ')).join('; ')}]`, k: String(k) }), sim);
+  const zpk = await run(C('G', 'tf', io, { form: 'zpk', z: '[]', p: `[${up.flatMap(([a, b]) => [`${a}+${b}j`, `${a}-${b}j`]).join(' ')}]`, k: String(k) }), sim);
   const full = await run(C('G', 'tf', io, { num: `[${k}]`, den: `[${den.join(' ')}]` }), sim);
   const typed = await run(C('G', 'tf', io, { num: `[${rd(8)(k)}]`, den: `[${den.map(rd(8)).join(' ')}]` }), sim);
   const yz = Array.from(zpk.signals.y), yf = Array.from(full.signals.y), yt = Array.from(typed.signals.y);
@@ -84,8 +84,8 @@ test('seis ressonadores próximos (ζ = 0,003): o zpk fica limitado e bate com o
 
 test('editor: layouts viram zpk / rpk no motor; domínios mapeiam Ts e dmethod; volta ao editor preserva form e domain', () => {
   const n = (params) => normalizeComponent({ id: 'X', type: 'tf', params });
-  const a = n({ form: 'zpk', num: '[1]', den: '[1 1]', z: '[]', zc: '[]', p: '[-1]', pc: '[]', k: '2', r: '[1]', rc: '[]', d: '0', formSeen: 'zpk', domain: 'continuous', Ts: '1e-4', cols: 4, rows: 2 });
-  assert.equal(a.type, 'zpk'); assert.deepEqual(Object.keys(a.params).sort(), ['cols', 'k', 'p', 'pc', 'rows', 'z', 'zc']);
+  const a = n({ form: 'zpk', num: '[1]', den: '[1 1]', z: '[]', p: '[-1]', k: '2', r: '[1]', d: '0', formSeen: 'zpk', domain: 'continuous', Ts: '1e-4', cols: 4, rows: 2 });
+  assert.equal(a.type, 'zpk'); assert.deepEqual(Object.keys(a.params).sort(), ['cols', 'k', 'p', 'rows', 'z']);
   const b = n({ form: 'parallel', r: '[1]', rc: '[]', p: '[-1]', pc: '[]', d: '0', domain: 'discretized', Ts: '0.1', dmethod: 'tustin' });
   assert.equal(b.type, 'rpk'); assert.equal(b.params.dmethod, 'tustin'); assert.equal(b.params.Ts, '0.1'); assert.equal(b.params.num, undefined);
   const c = n({ form: 'zpk', p: '[0.5]', domain: 'discrete', Ts: '0.1', dmethod: 'zoh' });
@@ -107,8 +107,32 @@ test('editor: trocar o layout converte só quando seguro e não apaga o layout a
   const base = { form: 'zpk', formSeen: 'polynomial', num: '[5 10]', den: '[1 3 2]', domain: 'continuous' };
   const r = d.derive(base, 'form');
   assert.equal(r.set.formSeen, 'zpk'); assert.match(r.set.p, /-1/); assert.match(r.set.p, /-2/); assert.ok(r.set.z);
+  const cx = d.derive({ form: 'parallel', formSeen: 'zpk', z: '[-2]', p: '[-1 -1+2j -1-2j]', k: '5', domain: 'continuous' }, 'form');
+  assert.match(cx.set.r, /j/); assert.match(cx.set.p, /-1\+2j/);   // resíduos complexos na sintaxe do Scripts
   const back = d.derive({ ...base, ...r.set, form: 'polynomial', formSeen: 'zpk' }, 'form');
   assert.deepEqual(back, { set: { formSeen: 'polynomial' } });   // sem conversão para polinomial: os num/den antigos continuam
   assert.deepEqual(d.derive({ ...base, num: '[1]', den: '[1 1 1 1 1 1 1 1 1 1 1 1]' }, 'form'), { set: { formSeen: 'zpk' } });   // grau 11: recusado
   assert.deepEqual(d.derive(base, 'num'), {});
+});
+
+test('vetores complexos do Scripts nos campos: colar roots / residue / tf2zpk dá a mesma resposta que os pares [re im]', async () => {
+  const ref = await run(C('G', 'zpk', io, { z: '[-4]', p: '[-2 -7]', k: '3', zc: '[-1 3]', pc: '[-3 5]' }));   // formato [re im] (engine)
+  const sim = async (b) => Array.from((await run(b)).signals.y);
+  const same = (a, b, tol = 1e-12) => { assert.equal(a.length, b.length); a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) <= tol, `i=${i}`)); };
+  const y0 = Array.from(ref.signals.y);
+  same(await sim(C('G', 'tf', io, { form: 'zpk', z: '[-4 -1+3j -1-3j]', p: '[-2 -3+5j -7 -3-5j]', k: '3' })), y0);
+  same(await sim(C('G', 'tf', io, { form: 'zpk', z: '[-1-3j -4 -1+3j]', p: '[-3-5j -2 -7 -3+5j]', k: '3' })), y0);   // ordem qualquer
+  // expressões do Scripts: roots() e complex literais; residue() devolve complexo mesmo com parte imaginária nula
+  same(await sim(C('G', 'tf', io, { form: 'zpk', z: '[-4; roots([1 2 10])]', p: '[roots([1 2 3 4])]', k: '3' })), Array.from((await run(C('G', 'zpk', io, { z: '[-4]', zc: '[-1 3]', p: 'roots([1 2 3 4])', k: '3' }))).signals.y));
+  const par = await sim(C('G', 'tf', io, { form: 'parallel', r: '[1.25 -0.625-1.25j -0.625+1.25j]', p: '[-1 -1+2j -1-2j]', d: '0' }));
+  same(par, Array.from((await run(C('G', 'tf', io, { num: '[5 10]', den: '[1 3 7 5]' }))).signals.y), 1e-9);   // 5(s+2)/((s+1)(s²+2s+5))
+});
+
+test('sistema não real e dados colados com poucos dígitos: erro claro e aviso', async () => {
+  await assert.rejects(run(C('G', 'tf', io, { form: 'zpk', z: '[]', p: '[-1+2j -3]', k: '1' })), /conjugada.*não é real/);
+  await assert.rejects(run(C('G', 'tf', io, { form: 'parallel', r: '[1+1j 1-2j]', p: '[-1+2j -1-2j]', d: '0' })), /não são conjugados/);
+  const logs = [];
+  const r = await runModel({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components: [C('S', 'step', { y: 'u' }, { t0: 0, before: 0, after: 1 }), C('G', 'tf', io, { form: 'zpk', z: '[]', p: '[-1.234+2.5678j -1.2341-2.5679j]', k: '8' }), C('P', 'probe', { u: 'y' }, { name: 'y' })] }, simulation: { tStop: 0.1, dt: 1e-3, decimation: 1 } }, {}, { loader, onLog: (m) => logs.push(m) });
+  assert.ok(r.signals.y.length > 10);
+  assert.ok(logs.some((m) => /poucos dígitos/.test(m)), logs.join('|'));
 });

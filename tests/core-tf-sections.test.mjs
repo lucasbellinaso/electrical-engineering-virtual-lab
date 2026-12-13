@@ -1,8 +1,8 @@
 // Seções de 1ª e 2ª ordem (zpk e paralela) e conversões seguras entre layouts: core/tf-sections.js e fastsim/tf-layouts.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { zpkSections, zpkToSS, parallelToSS, parallelSections, polyToZpk, zpkToParallel, splitRoots } from '../assets/js/core/tf-sections.js';
-import { convertTfLayout, parseVector } from '../assets/js/fastsim/tf-layouts.js';
+import { zpkSections, zpkToSS, parallelToSS, parallelSections, polyToZpk, zpkToParallel, splitRoots, groupConjugates, normalizeParallel } from '../assets/js/core/tf-sections.js';
+import { convertTfLayout, parseVector, parseComplexVector, formatComplexVector } from '../assets/js/fastsim/tf-layouts.js';
 import { tf2zpk, zpk2tf } from '../assets/js/core/analysis.js';
 
 // H(x) = C (xI − A)^-1 B + D num ponto complexo x (eliminação de Gauss complexa, só para o teste)
@@ -68,7 +68,7 @@ test('paralela: erros claros (polos repetidos, tamanhos, polo em z=0 no discreto
 test('polinomial -> zpk só quando seguro; grau alto é recusado', () => {
   const { num, den } = zpk2tf([[-2, 0]], [[-1, 0], [-1, 2], [-1, -2]], 5);
   const r = polyToZpk(num, den, undefined, tf2zpk, zpk2tf);
-  assert.ok(r.ok); assert.equal(r.p.length, 1); assert.equal(r.pc.length, 1); near([r.k, 0], [5, 0], 1e-9, 'k');
+  assert.ok(r.ok); assert.equal(r.p.length, 3); assert.equal(r.p.filter((c) => c[1] > 0).length, 1); near([r.k, 0], [5, 0], 1e-9, 'k');
   const hi = zpk2tf([], Array.from({ length: 14 }, (_, i) => [-(i + 1), 0]), 1);
   const bad = polyToZpk([1], hi.den, undefined, tf2zpk, zpk2tf);
   assert.equal(bad.ok, false); assert.match(bad.reason, /grau/);
@@ -81,7 +81,7 @@ test('zpk -> paralela: resíduos corretos em s e em z; polos próximos recusados
     const r = zpkToParallel(zpk, dom);
     assert.ok(r.ok, r.reason);
     const x = dom === 's' ? [0.2, 3] : [0.4, 0.5];
-    const ss = parallelToSS(r, dom), ref = zpkToSS(zpk);
+    const ss = parallelToSS({ r: r.r, p: r.p, d: r.d }, dom), ref = zpkToSS(zpk);
     // z: zpk em z, paralela em residuez: a mesma função H(z)
     near(evalSS(ss, x), evalSS(ref, x), 1e-9, dom);
   }
@@ -100,9 +100,42 @@ test('convertTfLayout: polinomial -> zpk -> paralela; os demais caminhos não co
   const a = convertTfLayout(p, 'polynomial', 'zpk');
   assert.deepEqual(parseVector(a.set.z).map((v) => Math.round(v * 1e9) / 1e9), [-2]); assert.equal(Math.round(Number(a.set.k) * 1e9) / 1e9, 5);
   const b = convertTfLayout({ ...p, ...a.set }, 'zpk', 'parallel', 'continuous');
-  assert.ok(b.set.r && b.set.d === '0');
+  assert.ok(b.set.r && b.set.d === '0'); assert.deepEqual(parseComplexVector(b.set.p).map((c) => Math.round(c[0])), [-2, -1]);
   assert.equal(convertTfLayout(p, 'parallel', 'polynomial'), null);
   assert.equal(convertTfLayout(p, 'zpk', 'polynomial'), null);
   assert.equal(convertTfLayout({ num: '[a]', den: '[1 1]' }, 'polynomial', 'zpk'), null);   // não constante
   assert.match(convertTfLayout({ num: '[1]', den: '[1 1 1 1 1 1 1 1 1 1 1 1]' }, 'polynomial', 'zpk').note, /grau/);
+});
+
+test('vetores complexos do Scripts: pares conjugados agrupados em seções de 2ª ordem (zpk e paralela)', () => {
+  const a = zpkToSS({ z: [[-1, 3], [-1, -3]], p: [-2, [-3, 5], -7, [-3, -5]], k: 3 });
+  const b = zpkToSS({ zc: [[-1, 3]], p: [-2, -7], pc: [[-3, 5]], k: 3 });
+  for (const x of W) near(evalSS(a, x), evalSS(b, x), 1e-12, `s=${x}`);   // mesma função, mesma seção
+  const par = parallelToSS({ r: [1, [1, 0.5], 2, [1, -0.5]], p: [-1, [-1, 2], -3, [-1, -2]], d: 0.5 }, 's');
+  const ref = parallelToSS({ r: [1, 2], p: [-1, -3], rc: [[1, 0.5]], pc: [[-1, 2]], d: 0.5 }, 's');
+  for (const x of W) near(evalSS(par, x), evalSS(ref, x), 1e-12, `s=${x}`);
+  // zeros imaginários desprezíveis viram raiz real; ordem dos pares não importa
+  assert.deepEqual(groupConjugates([[-3, 1e-12], [-1, -2], [-5, 0], [-1, 2]], 'p').real, [-3, -5]);
+});
+
+test('conjugação: tolerância pequena sem aviso, tolerância maior (poucos dígitos) com aviso, e erro quando o sistema não é real', () => {
+  const warns = [];
+  groupConjugates([[-1, 2], [-1, -2 + 1e-12]], 'p', (m) => warns.push(m)); assert.equal(warns.length, 0);
+  const g = groupConjugates([[-1.234, 2.5678], [-1.2341, -2.5679]], 'p', (m) => warns.push(m));   // 5 dígitos colados
+  assert.equal(warns.length, 1); assert.match(warns[0], /poucos dígitos/); assert.equal(g.pairs.length, 1);
+  assert.throws(() => groupConjugates([[-1, 2]], 'p'), /não tem a conjugada.*não é real/);
+  assert.throws(() => groupConjugates([[-1, 2], [-1, -3]], 'z'), /conjugada/);
+  assert.throws(() => zpkToSS({ p: [[-1, 2], -3], k: 1 }), /conjugada/);
+  // resíduos: polo complexo com resíduos não conjugados, polo real com resíduo complexo
+  assert.throws(() => normalizeParallel({ r: [[1, 0.5], [1, 0.5]], p: [[-1, 2], [-1, -2]], d: 0 }), /não são conjugados/);
+  assert.throws(() => normalizeParallel({ r: [[1, 0.5]], p: [-1], d: 0 }), /resíduo complexo/);
+  const w = []; normalizeParallel({ r: [[1.2345, 0.5432], [1.2346, -0.5433]], p: [[-1.234, 2.5678], [-1.2341, -2.5679]], d: 0 }, (m) => w.push(m));
+  assert.ok(w.length >= 1);
+  assert.throws(() => normalizeParallel({ r: [1], p: [-1, -2], d: 0 }), /r tem 1/);
+});
+
+test('parseComplexVector / formatComplexVector: sintaxe do Scripts', () => {
+  assert.deepEqual(parseComplexVector('[-5 -1+2j -1-2i 3.5e-2-4j 2j -j]'), [[-5, 0], [-1, 2], [-1, -2], [0.035, -4], [0, 2], [0, -1]]);
+  assert.deepEqual(parseComplexVector('[]'), []); assert.equal(parseComplexVector('[a 1]'), null); assert.equal(parseComplexVector('roots([1 2 5])'), null);
+  assert.equal(formatComplexVector([[-5, 0], [-1, 2], [-1, -2]]), '[-5 -1+2j -1-2j]');
 });

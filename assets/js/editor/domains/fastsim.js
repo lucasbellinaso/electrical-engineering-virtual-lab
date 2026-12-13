@@ -341,16 +341,17 @@ const DMETHOD = {type: 'enum', options: [...DISCRETIZATION_METHODS], default: 't
 const WC = {...num('1', 'rad/s'), since: true, when: {domain: ['discretized'], dmethod: ['prewarp']}};
 const TS_D = {Ts: {...num('1e-4', 's'), since: true, ...SAMPLED}, offset: {...OFFSET, ...SAMPLED}, dmethod: DMETHOD, wc: WC};
 // Transfer function layouts (`form`): polynomial (num, den), series (zpk: zeros, poles, gain) and parallel (residues, poles, direct term). zpk and parallel are
-// simulated by first and second order sections (core/tf-sections.js), NEVER expanded to polynomials. Complex conjugate pairs: rows [re im] of zc, pc, rc (re ± j·im).
+// simulated by first and second order sections (core/tf-sections.js), NEVER expanded to polynomials. z, p and r take real or complex vectors in the Scripts syntax,
+// e.g. [-5 -1+2j -1-2j] (what roots, residue and tf2zpk print); complex roots must come in conjugate pairs. The engine also accepts the older rows [re im] (zc, pc, rc).
 const FORM = {type: 'enum', options: [...TF_FORMS], default: 'polynomial', since: true};
 const onForm = (...forms) => ({when: {form: forms}});
 const TF_FORM_PARAMS = {
   form: FORM,
   num: {...TF_C.num, ...onForm('polynomial')}, den: {...TF_C.den, ...onForm('polynomial')},
-  z: {...txt(TF_FIELD_DEFAULTS.z), since: true, ...onForm('zpk')}, zc: {...txt(TF_FIELD_DEFAULTS.zc), since: true, ...onForm('zpk')},
-  p: {...txt(TF_FIELD_DEFAULTS.p), since: true, ...onForm('zpk', 'parallel')}, pc: {...txt(TF_FIELD_DEFAULTS.pc), since: true, ...onForm('zpk', 'parallel')},
+  z: {...txt(TF_FIELD_DEFAULTS.z), since: true, ...onForm('zpk')},
+  p: {...txt(TF_FIELD_DEFAULTS.p), since: true, ...onForm('zpk', 'parallel')},
   k: {...txt(TF_FIELD_DEFAULTS.k), since: true, ...onForm('zpk')},
-  r: {...txt(TF_FIELD_DEFAULTS.r), since: true, ...onForm('parallel')}, rc: {...txt(TF_FIELD_DEFAULTS.rc), since: true, ...onForm('parallel')}, d: {...txt(TF_FIELD_DEFAULTS.d), since: true, ...onForm('parallel')},
+  r: {...txt(TF_FIELD_DEFAULTS.r), since: true, ...onForm('parallel')}, d: {...txt(TF_FIELD_DEFAULTS.d), since: true, ...onForm('parallel')},
   formSeen: {type: 'string', default: 'polynomial', since: true, when: {form: ['__hidden__']}},   // layout that the fields were last in (never shown): the source of the conversion
 };
 resizableBlock('tf', ['u'], ['y'], {prefix: 'TF', cat: 'linear', params: {domain: DOMAIN, ...TF_FORM_PARAMS, ...TS_D}});
@@ -480,14 +481,14 @@ export const FASTSIM_ALIASES = Object.freeze({
 const DISCRETE_OF = {tf: 'dtf', ss: 'dss', integrator: 'dintegrator'};
 export const isUnifiedBox = (type) => type in DISCRETE_OF;
 const FORM_ENGINE = {zpk: 'zpk', parallel: 'rpk'};
-const FORM_FIELDS_ALL = ['num', 'den', 'z', 'zc', 'p', 'pc', 'k', 'r', 'rc', 'd', 'form', 'formSeen'];
+const FORM_FIELDS_ALL = ['num', 'den', 'z', 'zc', 'p', 'pc', 'k', 'r', 'rc', 'd', 'form', 'formSeen'];   // zc, pc, rc: older [re im] rows, not editor fields any more
 function boxToEngine(c) {
   if (!isUnifiedBox(c.type)) return c;
   const {domain, Ts, offset, dmethod, imethod, wc, ...rest} = c.params ?? {};
   const integ = c.type === 'integrator', form = c.type === 'tf' ? (c.params?.form ?? 'polynomial') : 'polynomial';
   let type = DISCRETE_OF[c.type], keep = rest;
   if (c.type === 'tf') {   // layout: polynomial keeps num / den; zpk and parallel are their own engine types (sections, no polynomials)
-    const fields = {polynomial: ['num', 'den'], zpk: ['z', 'zc', 'p', 'pc', 'k'], parallel: ['r', 'rc', 'p', 'pc', 'd']}[form] ?? ['num', 'den'];
+    const fields = {polynomial: ['num', 'den'], zpk: ['z', 'p', 'k'], parallel: ['r', 'p', 'd']}[form] ?? ['num', 'den'];
     keep = Object.fromEntries(Object.entries(rest).filter(([k]) => !FORM_FIELDS_ALL.includes(k) || fields.includes(k)));
     if (FORM_ENGINE[form]) type = null;
   }

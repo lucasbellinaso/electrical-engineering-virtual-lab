@@ -12,7 +12,7 @@ import {transformVector} from '../document.js?v=1.1.183';
 import {getSpec, sumLayout, rateReadoutLines} from './fastsim.js?v=1.1.183';
 import {scriptPinLabels, scriptPinInfo} from './fastsim-script-pins.js?v=1.1.183';
 import {getSubSpec} from '../../fastsim/submodel.js';
-import {parseVector} from '../../fastsim/tf-layouts.js';
+import {parseComplexVector} from '../../fastsim/tf-layouts.js';
 import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.183';
 import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
 
@@ -224,28 +224,36 @@ BLOCK.dss = stateSpace(true); BLOCK.dtf = fraction(true);
 const methodTag = ({text, p, W, H}) => { if (p.domain === 'discretized') text(short(p.dmethod || 'tustin', 8), W - 14, H - 6, 7.5, {tex: rm(short(p.dmethod || 'tustin', 8)), anchor: 'end'}); };
 BLOCK.ss = (a) => { stateSpace(a.p.domain === 'discrete')(a); methodTag(a); };
 // transfer function layouts: polynomial = fraction of polynomials; zpk = k∏(s−zᵢ) over ∏(s−pᵢ) (roots as typed); parallel = Σ rᵢ/(s−pᵢ) + d
-const rootList = (v) => { const a = parseVector(v); return a ?? null; };
-const factor = (x, v) => (x === 0 ? v : `(${v}${x > 0 ? '−' : '+'}${Math.abs(Number(x.toPrecision(3)))})`);
-const factors = (real, nPairs, v) => [...real.map((x) => factor(x, v)), ...(nPairs ? [`(${v}²+…)`.repeat(nPairs)] : [])].join('') || '1';
+const rootList = (v) => parseComplexVector(v) ?? [];
+const num3 = (x) => Math.abs(Number(x.toPrecision(3)));
+const factor = (c, v) => (c[1] !== 0 ? `(${v}²…)` : c[0] === 0 ? v : `(${v}${c[0] > 0 ? '−' : '+'}${num3(c[0])})`);
+/** Factors of a root list: real roots one by one, each conjugate pair as one second order factor. */
+const factors = (list, v) => {
+  const real = list.filter((c) => c[1] === 0).map((c) => factor(c, v)), pairs = list.filter((c) => c[1] > 0).map((c) => factor(c, v));
+  return [...real, ...pairs].join('') || '1';
+};
+const factorTex = (list, v) => {
+  const real = list.filter((c) => c[1] === 0).map((c) => (c[0] === 0 ? v : `(${v}${c[0] > 0 ? '-' : '+'}${num3(c[0])})`));
+  const pairs = list.filter((c) => c[1] > 0).map((c) => `(${v}^2${c[0] > 0 ? '-' : '+'}${num3(2 * c[0])}${v}+${num3(c[0] * c[0] + c[1] * c[1])})`.replace('+-', '-'));
+  return [...real, ...pairs].join('') || '1';
+};
 function zpkSymbol(disc) {
   return ({text, add, p, W, H}) => {
     const v = disc ? 'z' : 's', cx = W / 2, y = H / 2, n = Math.max(12, Math.floor((W - 8) / 6));
-    const z = rootList(p.z) ?? [], pl = rootList(p.p) ?? [], nzc = (rootList(p.zc) ?? []).length / 2, npc = (rootList(p.pc) ?? []).length / 2;
-    const top = `${short(p.k, 6)}${factors(z, nzc, v)}`, bot = factors(pl, npc, v);
-    text(short(top, n), cx, y - 8, 10, {tex: `${short(p.k, 6)}\,${[...z.map((x) => `(${v}${x > 0 ? '-' : '+'}${Math.abs(Number(x.toPrecision(3)))})`)].join('') || ''}`});
+    const z = rootList(p.z), pl = rootList(p.p);
+    text(short(`${short(p.k, 6)}${factors(z, v)}`, n), cx, y - 8, 10, {tex: `${short(p.k, 6)}\\,${factorTex(z, v)}`});
     add('line', {x1: 18, y1: y, x2: W - 18, y2: y});
-    text(short(bot, n), cx, y + 9, 10, {tex: pl.map((x) => `(${v}${x > 0 ? '-' : '+'}${Math.abs(Number(x.toPrecision(3)))})`).join('') || '1'});
+    text(short(factors(pl, v), n), cx, y + 9, 10, {tex: factorTex(pl, v)});
   };
 }
 function parallelSymbol(disc) {
-  return ({text, p, W, H}) => {
-    const v = disc ? 'z' : 's', n = Math.max(12, Math.floor((W - 8) / 6)), r = rootList(p.r) ?? [], pl = rootList(p.p) ?? [];
-    const term = (rr, pp) => (disc ? `${rr}/(1${pp > 0 ? '−' : '+'}${Math.abs(pp)}z⁻¹)` : `${rr}/(s${pp > 0 ? '−' : '+'}${Math.abs(pp)})`);
-    const terms = r.map((rr, i) => term(Number(rr.toPrecision(3)), Number((pl[i] ?? 0).toPrecision(3))));
-    const nc = (rootList(p.pc) ?? []).length / 2;
-    if (nc) terms.push(`Σ(${v}²…)`.repeat(1));
+  return ({text, p, W}) => {
+    const v = disc ? 'z' : 's', n = Math.max(12, Math.floor((W - 8) / 6)), r = rootList(p.r), pl = rootList(p.p);
+    const term = (rr, pp) => (disc ? `${num3(rr[0])}/(1${pp[0] > 0 ? '−' : '+'}${num3(pp[0])}z⁻¹)` : `${num3(rr[0])}/(s${pp[0] > 0 ? '−' : '+'}${num3(pp[0])})`);
+    const terms = r.map((rr, i) => (pl[i] && pl[i][1] === 0 && rr[1] === 0 ? term(rr, pl[i]) : null)).filter(Boolean);
+    if (pl.some((c) => c[1] > 0)) terms.push(`Σ(${v}²…)`);
     if (Number(p.d) !== 0 && String(p.d).trim() !== '') terms.push(short(p.d, 5));
-    text(short(terms.join(' + ') || '0', n), 'mid', 'mid', 10, {tex: `\sum_i \frac{r_i}{${disc ? '1-p_i z^{-1}' : `${v}-p_i`}}${Number(p.d) !== 0 ? '+d' : ''}`});
+    text(short(terms.join(' + ') || '0', n), 'mid', 'mid', 10, {tex: `\\sum_i \\frac{r_i}{${disc ? '1-p_i z^{-1}' : `${v}-p_i`}}${Number(p.d) !== 0 ? '+d' : ''}`});
   };
 }
 BLOCK.tf = (a) => {
