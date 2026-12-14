@@ -820,7 +820,11 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
   }
   function show(id) { current = id; render(); }
   function hide() { current = null; render(); }
-  function focus() { const f = root.querySelector('input[type=text],select'); f?.focus(); f?.select?.(); }
+  // On touch screens focusing a text field pops up the on-screen keyboard: leave it to the user's own tap on the field.
+  function focus() {
+    if (globalThis.matchMedia?.('(pointer: coarse)').matches) return;
+    const f = root.querySelector('input[type=text],select'); f?.focus(); f?.select?.();
+  }
   return {show, hide, focus, apply: applyAll, destroy() { root.remove(); }, get componentId() { return current; }, get applying() { return applying; }, get element() { return root; },
     /**
      * Call on every document change (undo / redo included). When the inspected component changed (id, parameters or display
