@@ -23,13 +23,14 @@ test('one item in the palette; the four functions are its topologies', () => {
   assert.deepEqual(fastsimDomain.types.real2complex.variants.options.map((o) => o.type), KINDS);
 });
 
-test('absolute value of a real and of a complex signal', async () => {
-  const res = await runModel({format: 'eevl-fastsim-model', version: 1, netlist: {components: [
+test('absolute value takes a complex input only', async () => {
+  const model = (components) => ({format: 'eevl-fastsim-model', version: 1, netlist: {components}, simulation: {tStop: 1e-3, dt: 1e-4}});
+  const res = await runModel(model([
     C('a', 'constant', {y: 're'}, {value: '-3'}), C('b', 'constant', {y: 'im'}, {value: '4'}), C('z', 'real2complex', {re: 're', im: 'im', z: 'z'}),
-    C('r', 'absval', {u: 're', y: 'ya'}), C('c', 'absval', {u: 'z', y: 'yz'}), C('p', 'probe', {u: 'ya'}, {name: 'real'}), C('q', 'probe', {u: 'yz'}, {name: 'complex'}),
-  ]}, simulation: {tStop: 1e-3, dt: 1e-4}}, {}, {loader});
-  assert.equal(res.signals.real.at(-1), 3);
+    C('c', 'absval', {u: 'z', y: 'yz'}), C('q', 'probe', {u: 'yz'}, {name: 'complex'}),
+  ]), {}, {loader});
   assert.equal(res.signals.complex.at(-1), 5);
+  await assert.rejects(async () => runModel(model([C('a', 'constant', {y: 're'}, {value: '-3'}), C('r', 'absval', {u: 're', y: 'ya'}), C('p', 'probe', {u: 'ya'}, {name: 'real'})]), {}, {loader}), /entrada complexa/);
 });
 
 test('changing the function keeps the wires by position', () => {

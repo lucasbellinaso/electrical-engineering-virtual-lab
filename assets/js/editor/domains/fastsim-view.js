@@ -277,7 +277,7 @@ const BLOCK = {
   pwm: ({text}) => text('PWM', 'mid', 'mid', 12, {tex: rm('PWM')}),
   real2complex: ({text}) => text('re + j·im', 'mid', 'mid', 10.5, {tex: '\\mathrm{re}+j\\,\\mathrm{im}'}),
   complex2real: ({text}) => text('z → re, im', 'mid', 'mid', 10.5, {tex: 'z\\to\\mathrm{re},\\mathrm{im}'}),
-  absval: ({text}) => text('|u|', 'mid', 'mid', 14, {tex: '|u|'}),
+  absval: ({text}) => text('|z|', 'mid', 'mid', 14, {tex: '|z|'}),
   abs_angle: ({text}) => text('|z|  ∠z', 'mid', 'mid', 11.5, {tex: '|z|\\;\\angle z'}),
   datatype: ({text, p}) => text('→ ' + short(p.to, 7), 'mid', 'mid', 11, {tex: '\\to ' + rm(short(p.to, 7))}),
   selector: ({text, p}) => text(p.mode === 'port' ? 'u(idx)' : 'u(' + short(p.indices, 5) + ')', 'mid', 'mid', 11, {tex: p.mode === 'port' ? 'u(\\mathrm{idx})' : 'u(' + exprTex(short(p.indices, 8)) + ')'}),
