@@ -1692,6 +1692,14 @@ BLOCKS.abs_angle = {
   init: (p, c) => ({ cx: isCx(c.inT?.[0]) }),
   output: (s, ins, outs) => { const z = ins[0], a = outs[0], b = outs[1]; for (let i = 0; i < a.length; i++) { const [re, im] = zin(z, i, s.cx); a[i] = Math.hypot(re, im); b[i] = Math.atan2(im, re); } },
 };
+/** absval: |u| (real, int ou complexo); o mesmo cálculo de mathfn com fn = abs. */
+const absOnly = { fn: 'abs' };
+BLOCKS.absval = {
+  ...BLOCKS.mathfn,
+  widths: (p, inW, c) => BLOCKS.mathfn.widths(absOnly, inW, c),
+  types: (p, inT, c) => BLOCKS.mathfn.types(absOnly, inT, c),
+  init: (p, c) => BLOCKS.mathfn.init(absOnly, c),
+};
 /** datatype: converte para `to` ∈ bool (≠0), int (arredonda; `round`: round|floor|ceil|trunc), real (identidade) ou complex (im = 0). */
 const ROUND = { round: Math.round, floor: Math.floor, ceil: Math.ceil, trunc: Math.trunc };
 BLOCKS.datatype = {

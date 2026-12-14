@@ -589,9 +589,15 @@ block('from_file', [], ['y'], {prefix: 'FF', cat: 'io', W: 60, val: ['file', '']
   file: txt(''), fileData: {...txt(''), when: {timeColumn: ['never']}}, timeColumn: choice(['yes', 'no']), Ts: {...num('1e-4', 's'), when: {timeColumn: ['no']}}, interp: choice(['pwl', 'steps'])}});
 block('to_file', ['u'], [], {prefix: 'TF', cat: 'io', W: 60, params: {file: txt('signals.csv'), save: choice(['on-run', 'button'])}, val: ['file', '']});
 // ---- data types (appended): complex <-> real, magnitude/angle, explicit conversion to bool/int/real/complex ----
-block('real2complex', ['re', 'im'], ['z'], {prefix: 'R2C', cat: 'math', W: 90});
-block('complex2real', ['z'], ['re', 'im'], {prefix: 'C2R', cat: 'math', W: 90});
-block('abs_angle', ['z'], ['abs', 'ang'], {prefix: 'ABA', cat: 'math', W: 90});
+// Complex functions: one palette item, the four chosen by icon. Converting keeps the wires by position (1st input to 1st input, 1st output to 1st output).
+const CX_PINS = {real2complex: ['re', 'im', 'z'], complex2real: ['z', 're', 'im'], abs_angle: ['z', 'abs', 'ang'], absval: ['u', 'y']};
+const CX_INS = {real2complex: 2, complex2real: 1, abs_angle: 1, absval: 1};
+const COMPLEX = {...family('complex', Object.keys(CX_PINS).map((t) => [t, t, 'variant.complex.' + t])),
+  role: (id, type) => { const i = CX_PINS[type]?.indexOf(id), n = CX_INS[type]; return i < n ? 'in' + i : 'out' + (i - n); }};
+block('real2complex', ['re', 'im'], ['z'], {prefix: 'CX', variants: COMPLEX, cat: 'math', W: 90});
+block('complex2real', ['z'], ['re', 'im'], {prefix: 'CX', variants: COMPLEX, cat: 'variant', W: 90});
+block('abs_angle', ['z'], ['abs', 'ang'], {prefix: 'CX', variants: COMPLEX, cat: 'variant', W: 90});
+block('absval', ['u'], ['y'], {prefix: 'CX', variants: COMPLEX, cat: 'variant', W: 90});
 block('datatype', ['u'], ['y'], {prefix: 'DT', cat: 'math', params: {to: {type: 'enum', options: ['bool', 'int', 'real', 'complex'], default: 'real'}}, val: ['to', '']});
 
 /**

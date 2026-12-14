@@ -272,6 +272,7 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `real2complex` | in: `re`, `im`; out: `z` | — (`z = re + j·im`, broadcast de larguras) |
 | `complex2real` | in: `z`; out: `re`, `im` | — |
 | `abs_angle` | in: `z`; out: `abs`, `ang` | — (`|z|` e `atan2(im, re)` em rad) |
+| `absval` | in: `u`; out: `y` | — (`|u|`, real ou complexo; os quatro formam o item único "Funções complexas", escolhidos por ícone) |
 | `mux` | in: `u1..un`; out: `y` | `n` (1 a 16, padrão 2) |
 | `demux` | in: `u`; out: `y1..yn` | `n` (1 a 16, padrão 2) |
 | `selector` | in: `u` (e `idx` se `mode: 'port'`); out: `y` | `indices` (base 1 como no MATLAB; vetor ou expressão: `[1 3]`, `2:4`), `mode` (`fixed` \| `port`) — `y = u(indices)`, qualquer dtype (complexo incluso). `fixed`: índice não inteiro ou fora de 1..largura(u) = erro de compilação. `port`: `idx` dá os índices em tempo de execução (largura de `y` = largura de `idx`); arredonda, limita a [1, largura(u)] e emite um único aviso (`aviso:` no log) |
