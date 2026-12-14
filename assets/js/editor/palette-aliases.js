@@ -7,6 +7,7 @@ export const PALETTE_ALIASES = Object.freeze({
     'limitador', 'relé', 'relay', 'histerese', 'hysteresis', 'histéresis', 'zona morta', 'dead zone', 'zona muerta', 'folga', 'backlash', 'holgura', 'não linear', 'nonlinear', 'no lineal'],
   abc2dq: ['clarke', 'park', 'abc', 'dq', 'dq0', 'alfabeta', 'alphabeta', 'αβ', 'gama', 'transformada', 'transform', 'transformación'],
   real2complex: ['real para complexo', 'complexo para real', 'módulo e ângulo', 'valor absoluto', 'abs', 'fase', 'complex to real', 'real to complex', 'magnitude', 'angle', 'absolute value', 'ángulo'],
+  expression: ['equação', 'equation', 'ecuación', 'expressão', 'expression', 'expresión', 'fórmula', 'formula', 'fcn', 'f(x)'],
   tdelay: ['atraso', 'delay', 'retardo', 'e^-s'],
 });
 /** True when `q` (already folded) is part of an alias of `type`. */

@@ -68,6 +68,7 @@ export function portSpecs(type, params = {}) {
     case 'tf': case 'ss': case 'dtf': case 'dss': case 'zpk': case 'rpk': return [I('u'), O('y')];   // resizable boxes (cols x rows): the pins do not change
     case 'mathfn': return [I('u'), ...(params.fn === 'atan2' || params.fn === 'mod' ? [I('v')] : []), O('y')];
     case 'demux': return [I('u'), ...seq('y', structural(params, 'n', 2)).map(O)];
+    case 'expression': return [...seq('u', structural(params, 'nin', 1)).map(I), ...seq('y', structural(params, 'nout', 1)).map(O)];
     case 'script': case 'nlss': return [...seq('u', structural(params, 'nin', 1)).map(I), ...seq('y', structural(params, 'nout', 1)).map(O)];
     case 'port': { const k = params.portKind ?? 'e'; return k === 'in' ? [O('y')] : k === 'out' ? [I('u')] : [{ id: 'p', dir: k }]; }
     case 'diode': return [{ id: 'a', dir: 'e' }, { id: 'k', dir: 'e' }, { id: 'j', dir: 'th' }];   // j is optional (thermal = pin | label)

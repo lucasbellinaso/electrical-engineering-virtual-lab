@@ -155,7 +155,7 @@ Portas: `e` = elétrica (`kind:'electrical', domain:'electrical'`), `m` = mecân
 (`kind:'electrical', domain:'mechanical'`), `th` = térmica (`kind:'electrical', domain:'thermal'`),
 `in`/`out` = sinal (`signal-in`/`signal-out`, `domain:'signal'`).
 
-**Contagens de portas são parâmetros.** (Também `logic`/`minmax` com `n`, `selector` com `mode` e `mathfn` com `fn`: ver a tabela abaixo.) `sum` (`signs`: uma entrada por sinal), `product`, `mux` e `demux` (`n`) e `script` (`nin`, `nout`) têm uma única entrada
+**Contagens de portas são parâmetros.** (Também `logic`/`minmax` com `n`, `selector` com `mode` e `mathfn` com `fn`: ver a tabela abaixo.) `sum` (`signs`: uma entrada por sinal), `product`, `mux` e `demux` (`n`) `script` e `expression` (`nin`, `nout`) têm uma única entrada
 na paleta; o descritor do editor declara `ports` como função dos parâmetros (mecanismo genérico do editor, ver `docs/VISUAL-EDITOR.md`, "Portas dependentes de
 parâmetros"), de modo que mudar o parâmetro no inspetor acrescenta ou remove portas (ids `u1..un`, `y1..ym`; o bloco cresce com as portas, no máximo 16 de cada lado)
 e os fios nas portas removidas são apagados no mesmo passo de desfazer. Os tipos antigos de cada contagem (`sum3`, `sum4`, `mux3`, `mux4`, `mux6`, `demux3`, `demux4`,
@@ -279,6 +279,7 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `logic` | in: `u1..un`; out: `y` (bool) | `n` (1 a 16, padrão 2), `op` (`and` \| `or` \| `xor` (paridade ímpar) \| `nand` \| `nor`) — elemento a elemento, broadcast escalar; entrada ≠ 0 é verdadeira; complexo = erro |
 | `minmax` | in: `u1..un`; out: `y` | `n` (1 a 16, padrão 2), `op` (`min` \| `max`) — `n ≥ 2`: elemento a elemento com broadcast; `n = 1`: reduz os elementos do vetor a um escalar; só real/int/bool (complexo = erro de compilação); dtype = tipo comum |
 | `mathfn` | in: `u` (e `v` se `fn` = `atan2`/`mod`); out: `y` | `fn`: `abs sqrt exp log sin cos tan atan sign floor ceil round square reciprocal conj atan2 mod` (`round` = meio para longe de zero; `mod` com o sinal de `v`, `mod(u,0) = u`; `sqrt`/`log` de real negativo dão NaN). Complexo: `abs` → real; `conj exp log sqrt` (ramo principal) `square reciprocal` → complexo; as demais = erro de compilação. `floor ceil round sign abs square conj` de int/bool → int |
+| `expression` | in: `u1…uN` (nas equações: `x1…xN`); out: `y1…yM` | `nin`, `nout`; `expr` (= `y1`), `expr2`…`exprM`: uma expressão de uma linha por saída, na sintaxe dos scripts. Vale `t`, constantes do modelo, variáveis do `init`, parâmetros do submodelo e funções da biblioteca e de `scripts.functions`; com vetores, operação elemento a elemento usa `.*`, `./`, `.^`. Opcionais `Ts`/`offset`. Uma saída não usa outra. Compilada como um bloco `script` (sem `eval`) |
 | `sigswitch` | in: `u1`, `ctrl`, `u3`; out: `y` | `criterion` (`>=` \| `>` \| `~=0`), `threshold` — `y = u1` se `criterion(ctrl)` senão `u3`; larguras por broadcast escalar; dtype = tipo comum de `u1` e `u3` (complexo aceito nelas, não em `ctrl`) |
 | `abc2ab` / `ab2abc` | in: `abc` (ou `ab`); out: `ab` (ou `abc`) | `scaling` (`amplitude` padrão, `power`), `zeroseq` (`no`/`yes`: leva a componente γ) — Clarke |
 | `abc2dq` / `dq2abc` | in: `abc` (ou `dq`), `theta`; out: `dq` (ou `abc`) | `scaling`, `zeroseq`, `refaxis` (eixo na fase a com θ=0: `d` padrão, `q`), `qaxis` (`lead` padrão, `lag`) |

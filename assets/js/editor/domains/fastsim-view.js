@@ -301,6 +301,15 @@ const BLOCK = {
     text(d ? 'x[k+1]=f(x,u,k)' : 'x\u0307=f(x,u,t)', cx, H / 2 - 9, 10, {tex: d ? 'x[k{+}1]=f(x,u,k)' : '\\dot{x}=f(x,u,t)'});
     text('y=g(x,u,' + (d ? 'k' : 't') + ')', cx, H / 2 + 9, 10, {tex: 'y=g(x,u,' + (d ? 'k' : 't') + ')'});
   },
+  // the equation itself (one output) or f(x); with several inputs / outputs, their names x1.. / y1.. beside the pins
+  expression: ({text, p, W, H, spec}) => {
+    const ins = spec.ports.filter((q) => q.id.startsWith('u')), outs = spec.ports.filter((q) => q.id.startsWith('y'));
+    const many = ins.length > 1, several = outs.length > 1, e = String(p.expr ?? '').trim();
+    if (many) ins.forEach((q, i) => text('x' + (i + 1), 14, q.offset.y, 9, {anchor: 'start', tex: 'x_{' + (i + 1) + '}'}));
+    if (several) { outs.forEach((q, i) => text('y' + (i + 1), W - 14, q.offset.y, 9, {anchor: 'end', tex: 'y_{' + (i + 1) + '}'})); text('f(x)', W / 2, H / 2, 12, {tex: 'f(x)'}); return; }
+    const max = many ? 11 : 14;
+    text(e.length > max ? e.slice(0, max - 1) + '…' : e || 'f(x)', many ? (W + 18) / 2 : W / 2, H / 2, 10.5, {plain: true});
+  },
   // a sheet with the arrow coming out (read) or going in (write)
   from_file: ({path}) => path('M17 8H28L33 13V32H17ZM28 8V13H33M25 22H44M39 18L44 22L39 26'),
   to_file: ({path}) => path('M27 8H38L43 13V32H27ZM38 8V13H43M16 22H35M30 18L35 22L30 26'),
@@ -389,7 +398,12 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
   const path = (d, attrs = {}) => add('path', {d: d.replace(/\{H-(\d+)\}/g, (_, n) => H - Number(n)), fill: 'none', ...attrs});
   const text = (str, x, y, size, extra = {}) => {
     const cx = x === 'mid' ? W / 2 : x, cy = y === 'mid' ? H / 2 : y;
-    addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform: uprightTransform(component, cx, cy), anchor: extra.anchor, weight: extra.weight});
+    const transform = uprightTransform(component, cx, cy);
+    if (extra.plain) {   // written as typed (an equation), not typeset
+      add('text', {transform, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': size, fill: 'currentColor', stroke: 'none', class: 'fs-text'}).textContent = String(str);
+      return;
+    }
+    addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform, anchor: extra.anchor, weight: extra.weight});
   };
   const ctx = {g, doc, p, W, H, add, path, text, spec};
   // the voltmeter, the ammeter and the controlled sources are shared drawings of EEVL Spice and Fast Sim (editor/meter-symbols.js, controlled-source-symbols.js,

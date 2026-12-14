@@ -446,6 +446,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       input.addEventListener('input', () => { if (s.type !== 'enum' && s.type !== 'boolean') entry.edited = true; if (validateOne(name).ok) linkFields(name); });
       if (name === d.netLabel?.param) label.textContent = t('inspector.name');
       if (s.type === 'enum' || s.type === 'boolean') input.addEventListener('change', () => { updateVisibility(); linkFields(name); });
+      else if (controlsWhen(sd, s, name)) input.addEventListener('input', updateVisibility);
     }
     for (const name of groupNames) addField(grp.vd, grp.vparams, name, true);
     if (grp) form.append(buildPlacement(comp, grp));
@@ -644,10 +645,15 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
   }
   function closeInspector() { hide(); onMessage(null); container.dispatchEvent(new CustomEvent('eev-inspector-close', {bubbles: true})); }
   /** Component as it would be with the selectors' current values (not yet applied); `group`: the equivalent transformer of a coupled group. */
+  const controlsWhen = (d, s, name) => s.type === 'integer' && Object.values(d?.params ?? {}).some((q) => q.when && name in q.when);
   function draftComponent(group = false) {
     const comp = doc.getComponent(current), grp = group ? groupOf(comp) : null;
     const params = {...(grp ? grp.vparams : comp.params)};
     for (const [name, f] of fields) if (!!f.group === !!grp && (f.s.type === 'enum' || f.s.type === 'boolean')) params[name] = rawOf(f);
+    for (const [name, f] of fields) if (!!f.group === !!grp && controlsWhen(registry.getType(comp.type), f.s, name)) {   // a count that shows fields (e.g. outputs -> one equation each)
+      const n = Number(rawOf(f));
+      if (Number.isInteger(n) && n >= f.s.min && n <= f.s.max) params[name] = n;
+    }
     return grp ? {...comp, type: grp.vd.type, params} : {...comp, params};
   }
   // without an adapter rule (Fast Sim), a field follows the `when` of its schema (e.g. the voltmeter's fields of each symbol style)

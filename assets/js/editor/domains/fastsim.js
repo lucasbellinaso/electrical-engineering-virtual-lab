@@ -561,6 +561,11 @@ const MATH_FNS = ['abs', 'sqrt', 'exp', 'log', 'sin', 'cos', 'tan', 'atan', 'sig
 dynBlock('selector', (p) => ({ins: p.mode === 'port' ? ['u', 'idx'] : ['u'], outs: ['y']}), {prefix: 'SEL', cat: 'routing', params: {indices: txt('[1 2]'), mode: MODE(['fixed', 'port'], 'fixed')}});
 dynBlock('logic', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'LOG', cat: 'logic', centre: true, params: {n: count(2, 1, MAXN), op: MODE(LOGIC_OPS, 'and')}});
 dynBlock('minmax', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'MM', cat: 'math', centre: true, params: {n: count(2, 1, MAXN), op: MODE(['min', 'max'], 'min')}});
+// Equation: one line per output, yK = exprK(x1, ..., xN, t); the input pins are u1..uN, named x1..xN in the equations.
+const equationLines = Object.fromEntries(Array.from({length: MAXN - 1}, (_, i) => [`expr${i + 2}`,
+  {...txt(''), since: true, when: {nout: Array.from({length: MAXN - 1 - i}, (__, k) => i + 2 + k)}}]));
+dynBlock('expression', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y', countOf(p, 'nout'))}), {prefix: 'EQ', cat: 'math', W: 100,
+  params: {nin: count(1, 1, MAXN), nout: count(1, 1, MAXN), expr: txt('x1'), ...equationLines, Ts: {...num('0', 's'), since: true}, offset: {...OFFSET, since: true}}});
 dynBlock('mathfn', (p) => ({ins: p.fn === 'atan2' || p.fn === 'mod' ? ['u', 'v'] : ['u'], outs: ['y']}), {prefix: 'FN', cat: 'math', params: {fn: MODE(MATH_FNS, 'abs')}});
 // divide: always two inputs, N (numerator) and D (denominator) (SHARED-COMPONENTS.md, 3.2); the zero-denominator policy is a parameter, not hidden in the symbol
 block('divide', ['n', 'd'], ['y'], {prefix: 'DIV', cat: 'math', centre: true, params: {zero: MODE(['error', 'clamp', 'zero'], 'error'), eps: num('1e-9')}});

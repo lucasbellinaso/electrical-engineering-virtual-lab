@@ -4,6 +4,7 @@
  * @module fastsim/runner
  */
 import { compileScript, loadModule, createScriptContext, runMain, bindFunction } from '../script/exec/function-module.js';
+import { lowerEquations } from './equation.js';
 import { makeMatrix } from '../script/runtime/value.js';
 import { injectSine, flattenModel, validateModel, compileModel, pendingExpressions, parseLiteral, isLiteral } from './model.js';
 import { simulate, simulateSteps } from './engine.js';
@@ -91,7 +92,7 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   const log = (s) => { if (onLog) onLog(String(s)); };
   const chk = validateModel(model);
   if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
-  const flat = inject ? injectSine(chk.flat, inject) : chk.flat;   // `inject`: AC sweep input (see analysis.js)
+  const flat = lowerEquations(inject ? injectSine(chk.flat, inject) : chk.flat);   // `inject`: AC sweep input (see analysis.js)
 
   /* 1) init + expressões: um workspace por escopo (raiz e uma instância de submodelo cada), pai antes do filho */
   const pend = pendingExpressions(flat);
