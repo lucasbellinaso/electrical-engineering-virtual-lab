@@ -17,6 +17,7 @@
 import {FORMAT, FORMAT_VERSION, fromJSON, computeNets, componentPorts, transformPoint, endpointPosition, placementAfter} from './document.js?v=1.1.183';
 import {splitSharedRuns} from './wire-junctions.js?v=1.1.183';
 import {routeOrthogonal} from './view/wire-route.js?v=1.1.183';
+import {clearPinsFromWires} from './wire-clearance.js?v=1.1.183';
 
 const G_DEFAULT = 10;
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
@@ -717,7 +718,9 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     counters: {component: counters.component, wire: wn, junction: jn}
   };
   // wires drawn now that leave one pin together and part later: the branch point (dot) goes where they part, not on the pin
-  const documentJSON = splitSharedRuns(documentJSON0, registry, {only: drawnNow}).state;
+  const documentJSON1 = splitSharedRuns(documentJSON0, registry, {only: drawnNow}).state;
+  // a wire keeps one grid step from the pins it does not end at (see wire-clearance.js)
+  const documentJSON = clearPinsFromWires(documentJSON1, registry, {only: drawnNow, grid: G, bodyOf: (c) => { const b = boxOf(c, sizeOf(c)); return {x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0}; }}).state;
   for (const c of documentJSON.components) {   // component counters follow the ids in use
     const d = d_of(c.type), m = new RegExp(`^${d.prefix}(\\d+)$`).exec(c.id);
     if (m) documentJSON.counters.component[d.prefix] = Math.max(documentJSON.counters.component[d.prefix] ?? 0, Number(m[1]));

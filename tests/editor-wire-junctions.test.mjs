@@ -79,11 +79,11 @@ test('stored Fast Sim diagrams keep dots on real branch points', () => {
   }
 });
 
-test('auto-layout bends: regression ceiling over the Spice and Fast Sim examples (was 249 and 101)', () => {
+test('auto-layout bends: regression ceiling over the Spice and Fast Sim examples (was 249 and 101; the clearance pass of wire-clearance.js adds a few bends to take wires off pins)', () => {
   let spice = 0, fast = 0;
   for (const ex of EXAMPLES) spice += bends(parseNetlistText(ex.text).state, spiceReg);
   for (const c of fastCases()) fast += bends(c.state, c.reg);
   console.log('  [bends]', JSON.stringify({ spice, fast }));
   assert.ok(spice <= 125, `spice ${spice}`);
-  assert.ok(fast <= 105, `fast ${fast}`);
+  assert.ok(fast <= 110, `fast ${fast}`);
 });

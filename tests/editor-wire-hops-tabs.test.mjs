@@ -25,6 +25,17 @@ test('hopPathData: two crossings closer than a hop leave the second flat; elbows
   assert.ok(d.endsWith('L100,50L100,80'));
 });
 
+test('hopPathData: a wire of another net that only ENDS on this one (pin of the same component on the wire) also gets the hop', () => {
+  const h = [P(0, 50), P(100, 50)], pinWire = [P(50, 50), P(50, 100)];   // the pin sits on h; its wire leaves downward
+  assert.equal(hopPathData(h, [pinWire]), 'M0,50L100,50', 'without the net information the contact is not a crossing');
+  assert.match(hopPathData(h, [pinWire], 5, [pinWire]), /^M0,50L45,50A5,5 0 0 1 55,50L100,50$/);
+  // the wire of the pin ends on a vertical wire from the side: the vertical hops away from it
+  const v = [P(50, 0), P(50, 100)], landing = [P(50, 50), P(80, 50)];
+  assert.match(hopPathData(v, [], 5, [landing]), /^M50,0L50,45A5,5 0 0 0 50,55L50,100$/, 'the wire comes from the right, the arc bulges to the left');
+  assert.match(hopPathData(v, [], 5, [[P(50, 50), P(20, 50)]]), /A5,5 0 0 1 50,55/, 'from the left: bulges to the right');
+  assert.equal(hopPathData(v, [], 5, [[P(50, 3), P(80, 3)]]), 'M50,0L50,100', 'too close to the end of the segment: left alone');
+});
+
 test('uniqueTabName', () => {
   assert.equal(uniqueTabName('a', []), 'a');
   assert.equal(uniqueTabName('a', ['A']), 'a (2)');

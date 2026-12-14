@@ -29,6 +29,7 @@ import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath
 import {routeOrthogonal} from '../view/wire-route.js?v=1.1.183';
 import {splitSharedRuns} from '../wire-junctions.js?v=1.1.183';
 import {isDrawingType} from '../drawing.js?v=1.1.183';
+import {clearPinsFromWires} from '../wire-clearance.js?v=1.1.183';
 import {segmentInRect, crossPoint, analyzeWires, wireQualityScore} from '../wire-quality.js?v=1.1.183';
 
 /** Ports of one net closer than this (Manhattan, px) are joined by a new wire; farther clusters get net labels named after the node. */
@@ -955,7 +956,7 @@ export function parseNetlistText(text, opts = {}) {
   const base = parseNetlistTextOnce(text, {...opts, placement: opts.placement ?? PLACEMENTS[0]});
   if (opts.placement || !base.state) return base;
   const n = AUTO_PLACED.get(base) ?? 0;
-  if (n < 3 || n > 24) return base;   // incremental edits and big diagrams keep the first layout (each variant is a full layout)
+  if (n < 3 || n > 24) return opts.previousDoc ? base : clearPins(opts.registry ?? defaultRegistry(), base, text);   // incremental edits and big diagrams keep the first layout (each variant is a full layout)
   const reg = opts.registry ?? opts.previousDoc?.registry ?? defaultRegistry();
   const quality = (r) => wireQualityScore(analyzeWires(r.state, reg, {bodyOf: (c) => symbolBodyBox(reg, c)}));
   const tries = [{r: base, score: quality(base)}];
@@ -966,7 +967,15 @@ export function parseNetlistText(text, opts = {}) {
   }
   // the best score wins; near ties (a bend or two) go to the first variant
   const best = Math.min(...tries.map((t) => t.score));
-  return tries.find((t) => t.score <= best + PLACEMENT_TOLERANCE).r;
+  const pick = tries.find((t) => t.score <= best + PLACEMENT_TOLERANCE).r;
+  return opts.previousDoc ? pick : clearPins(reg, pick, text);
+}
+/** A wire keeps a grid step away from the pins it does not end at: the routes that pass over one are redone (wire-clearance.js). */
+function clearPins(reg, r, text) {
+  if (!r.state || /^\s*\*\s*@wire\b/m.test(text)) return r;   // wires stored in the text are the user's drawing: left as they are
+  const out = {...r, state: clearPinsFromWires(r.state, reg, {bodyOf: (c) => symbolBodyBox(reg, c)}).state};
+  AUTO_PLACED.set(out, AUTO_PLACED.get(r) ?? 0);
+  return out;
 }
 const PLACEMENT_TOLERANCE = 60;
 /** Placement variants tried in turn by `parseNetlistText` (see `wireQualityScore`), most natural first: pin alignment and ground-under-pin costs,

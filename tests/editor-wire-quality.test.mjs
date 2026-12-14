@@ -25,18 +25,19 @@ const BEFORE = { throughBody: 46, uTurns: 28, crossings: 18, crossingsNearPin: 1
 const SPICE_CEILING = {
   'lab-bjt-emitter': { uTurns: 1, crossings: 1, crossingsNearPin: 1 },
   'lab-bjt-pnp': { uTurns: 1 },
-  'lab-fet-mosfet': { uTurns: 1, crossings: 1, crossingsNearPin: 1, pinsOnWire: 1 },
+  'lab-fet-mosfet': { uTurns: 1, crossings: 1, crossingsNearPin: 1 },
   'logic-sr-latch': { uTurns: 2, crossings: 1 },   // hand-drawn layout (stored)
-  'logic-d-flipflop': { throughBody: 8, uTurns: 4, crossings: 2, crossingsNearPin: 1, pinsOnWire: 3, overlaps: 2 },
+  'logic-d-flipflop': { throughBody: 8, uTurns: 5, crossings: 3, crossingsNearPin: 2, pinsOnWire: 3, overlaps: 2 },   // three pins still rest on a wire in this crowded diagram (drawn with a hop)
   'logic-latch-block': { throughBody: 1 },
   'logic-flipflop-block': { throughBody: 1 },
 };
 // Fast Sim examples rebuilt from their netlists (GridRouter, unchanged by this work): ceilings at the values measured now.
 const FAST_CEILING = {
-  'anti-windup.evlm': { throughBody: 2, uTurns: 2, pinsOnWire: 2 }, 'buck-submodel.json': { throughBody: 1, uTurns: 2 },
-  'inverter-motor.json': { throughBody: 11, uTurns: 1, crossings: 2, crossingsNearPin: 1, pinsOnWire: 8, overlaps: 2 },
-  'pendulum-observer.evlm': { throughBody: 3, pinsOnWire: 1, overlaps: 1 }, 'rl-pi.evlm': { uTurns: 2 },
+  'anti-windup.evlm': { throughBody: 1, uTurns: 2, crossings: 1, crossingsNearPin: 1 }, 'buck-submodel.json': { throughBody: 1, uTurns: 2 },
+  'inverter-motor.json': { throughBody: 4, uTurns: 5, crossings: 7, crossingsNearPin: 4 },
+  'pendulum-observer.evlm': { throughBody: 3, uTurns: 1, crossings: 1, crossingsNearPin: 1, overlaps: 1 }, 'rl-pi.evlm': { uTurns: 2 },
 };
+// Pins that still rest on a wire of another net after the clearance pass (wire-clearance.js): before it: 11 in the Fast Sim examples and 4 in the Spice ones.
 
 test('metrics: U-turns, segments through a rect, proper crossings', () => {
   assert.ok(hasUTurn([{ x: 0, y: 0 }, { x: -10, y: 0 }, { x: -10, y: 50 }, { x: 0, y: 50 }]));

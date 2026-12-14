@@ -277,9 +277,12 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       });
     }
     scene.labels = obstacles.rects.filter((r) => r.label);
+    const netOfWire = new Map();
+    for (const n of doc.nets()) for (const id of n.wires) netOfWire.set(id, n.id);
     for (const w of wires) {
       const info = wireInfo?.(w.id) ?? {}, isShaft = info['data-dom'] === 'mechanical';
-      const d = hopPathData(w.points, isShaft ? [] : wires.filter((o) => o !== w).map((o) => o.points));
+      const others = isShaft ? [] : wires.filter((o) => o !== w), diff = (o) => netOfWire.get(o.id) !== netOfWire.get(w.id);
+      const d = hopPathData(w.points, others.map((o) => o.points), 5, others.filter(diff).map((o) => o.points));
       gWires.append(S('path', {class: 'eev-wire' + (selection.has(keyW(w.id)) ? ' eev-selected' : ''), 'data-id': w.id, ...info, ...(isShaft && !isStraight(w.points) ? {'data-bent': '1'} : {}), d,
         fill: 'none', role: 'img', 'aria-label': t('aria.wire', {id: w.id})}));
       if (isShaft) gWires.append(S('path', {class: 'eev-shaft-core', d, fill: 'none'}));   // a rotational wire is drawn as a shaft: a dark core inside a thick gray line
