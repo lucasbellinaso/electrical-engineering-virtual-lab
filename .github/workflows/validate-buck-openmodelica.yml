@@ -1,0 +1,35 @@
+name: Buck CCM-DCM OpenModelica comparison
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/validation/fastsim-buck-ccm-dcm/**'
+      - '.github/workflows/validate-buck-openmodelica.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: github.event.pull_request.head.ref == 'codex/fastsim-buck-ccm-dcm'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Set up OpenModelica
+        uses: OpenModelica/setup-openmodelica@v1.0
+        with:
+          version: '1.26.1'
+          packages: |
+            'omc'
+      - name: Install NumPy for comparison
+        run: python3 -m pip install --user --break-system-packages numpy
+      - name: Compare FastSim and OpenModelica
+        run: |
+          omc --version
+          node --version
+          python3 -c 'import numpy; print("NumPy", numpy.__version__)'
+          scripts/validation/fastsim-buck-ccm-dcm/run-openmodelica.sh
