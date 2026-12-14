@@ -3,8 +3,8 @@ export const PALETTE_ALIASES = Object.freeze({
   switch: ['contatora', 'contator', 'contactor', 'chave', 'interruptor'],
   math_min: ['mínimo', 'máximo', 'minimum', 'maximum', 'min-max'],
   saturation: ['saturador', 'saturação', 'saturation', 'saturator', 'saturación', 'saturação dinâmica', 'dynamic saturation', 'saturación dinámica',
-    'limitador de derivada', 'rate limiter', 'limitador de pendiente'],
-  relay: ['relé', 'relay', 'histerese', 'hysteresis', 'histéresis', 'zona morta', 'dead zone', 'zona muerta', 'folga', 'backlash', 'holgura', 'não linear', 'nonlinear', 'no lineal'],
+    'limitador de derivada', 'rate limiter', 'limitador de pendiente',
+    'limitador', 'relé', 'relay', 'histerese', 'hysteresis', 'histéresis', 'zona morta', 'dead zone', 'zona muerta', 'folga', 'backlash', 'holgura', 'não linear', 'nonlinear', 'no lineal'],
   tdelay: ['atraso', 'delay', 'retardo', 'e^-s'],
 });
 /** True when `q` (already folded) is part of an alias of `type`. */

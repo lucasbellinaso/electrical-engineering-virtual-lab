@@ -420,17 +420,16 @@ const SUM_PARAMS = {signs: txt('+-'), over: {type: 'enum', options: ['ports', 'e
   def('sum', {prefix: 'SUM', cat: 'linear', centre: true, layout: sumPorts, W: first.W, H: first.H, ports: first.ports, params: SUM_PARAMS, val: ['signs', '']});
 }
 dynBlock('product', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'PR', cat: 'math', centre: true, params: {n: count(2, 2, MAXN)}});
-// Limiter: one palette item; saturation, dynamic saturation and rate limiter are chosen by icon in the properties (wires kept by pin id).
-const LIMITER = {...family('limiter', ['saturation', 'dynamic_saturation', 'rate_limiter'].map((t) => [t, t, 'variant.limiter.' + t])), byId: true};
-block('saturation', ['u'], ['y'], {prefix: 'SAT', variants: LIMITER, cat: 'math', params: {lower: txt('-1'), upper: txt('1')}});
+// Nonlinearity: one palette item (drawn as the saturation); the six kinds are chosen by icon in the properties (wires kept by pin id).
+const NONLINEAR = {...family('nonlinear', [...['saturation', 'dynamic_saturation', 'rate_limiter'].map((t) => [t, t, 'variant.limiter.' + t]),
+  ...['deadzone', 'relay', 'backlash'].map((t) => [t, t, 'variant.nonlinear.' + t])]), byId: true};
+block('saturation', ['u'], ['y'], {prefix: 'NL', variants: NONLINEAR, cat: 'math', params: {lower: txt('-1'), upper: txt('1')}});
 // Transport delay e^{-s tau}: circular buffer at the simulation step (blocks.js, tdelay).
 block('tdelay', ['u'], ['y'], {prefix: 'TD', cat: 'math', params: {tau: txt('1e-3'), x0: txt('0')}, val: ['tau', 's']});
-block('dynamic_saturation', ['u', 'up', 'lo'], ['y'], {prefix: 'SAT', variants: LIMITER, cat: 'variant'});
-block('rate_limiter', ['u'], ['y'], {prefix: 'SAT', variants: LIMITER, cat: 'variant', params: {rising: txt('1e3'), falling: txt('-1e3'), y0: txt('0')}});
-// Relay, dead zone and backlash: one palette item (the relay), the others chosen by icon (wires kept by pin id).
-const NONLINEAR = {...family('nonlinear', ['relay', 'deadzone', 'backlash'].map((t) => [t, t, 'variant.nonlinear.' + t])), byId: true};
+block('dynamic_saturation', ['u', 'up', 'lo'], ['y'], {prefix: 'NL', variants: NONLINEAR, cat: 'variant'});
+block('rate_limiter', ['u'], ['y'], {prefix: 'NL', variants: NONLINEAR, cat: 'variant', params: {rising: txt('1e3'), falling: txt('-1e3'), y0: txt('0')}});
 block('deadzone', ['u'], ['y'], {prefix: 'NL', variants: NONLINEAR, cat: 'variant', params: {start: txt('-0.5'), end: txt('0.5')}});
-block('relay', ['u'], ['y'], {prefix: 'NL', variants: NONLINEAR, cat: 'math', params: {on: txt('0.5'), off: txt('-0.5'), yon: txt('1'), yoff: txt('0'), y0: txt('0')}});
+block('relay', ['u'], ['y'], {prefix: 'NL', variants: NONLINEAR, cat: 'variant', params: {on: txt('0.5'), off: txt('-0.5'), yon: txt('1'), yoff: txt('0'), y0: txt('0')}});
 block('backlash', ['u'], ['y'], {prefix: 'NL', variants: NONLINEAR, cat: 'variant', params: {width: txt('0.2'), y0: txt('0')}});
 block('abc2dq', ['abc', 'theta'], ['dq'], {prefix: 'PK', cat: 'math'});
 block('dq2abc', ['dq', 'theta'], ['abc'], {prefix: 'IPK', cat: 'math'});
