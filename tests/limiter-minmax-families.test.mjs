@@ -34,3 +34,10 @@ test('changing the limiter topology keeps the input and output wires', () => {
 test('Spice: Min and Max are the two topologies of one family', () => {
   for (const t of ['math_min', 'math_max']) assert.deepEqual(analogDomain.types[t].variants.options.map((o) => o.type), ['math_min', 'math_max']);
 });
+
+test('FastSim: relay, dead zone and backlash are one palette item', () => {
+  const types = FASTSIM_CATEGORIES.flatMap((c) => c.types);
+  assert.ok(types.includes('relay') && !types.includes('deadzone') && !types.includes('backlash'));
+  assert.deepEqual(fastsimDomain.types.relay.variants.options.map((o) => o.type), ['relay', 'deadzone', 'backlash']);
+  for (const q of ['zona morta', 'folga', 'histerese']) assert.ok(aliasMatches('relay', fold(q), fold), q);
+});
