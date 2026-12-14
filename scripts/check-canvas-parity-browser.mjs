@@ -408,6 +408,7 @@ try {
       await click(await canvasPoint(edge.x, edge.y));
       assert.deepEqual(await ev(`${H}.view.getSelection()`), [`c:${box.id}`], `${app}: box outline is selectable`);
       assert.equal(await ev(`!!document.querySelector('.eev-drawings-behind [data-id="${box.id}"]')`), true, `${app}: box rendered behind the model`);
+      await new Promise((r) => setTimeout(r, 250));   // the selected item's settings appear in the toolbar and may reflow it: measure the canvas after that
       await drag(await canvasPoint(edge.x, edge.y), await canvasPoint(edge.x, edge.y + 20));
       assert.equal(await ev(`${H}.doc.getComponent(${JSON.stringify(box.id)}).position.y`), box.position.y + 20, `${app}: outline drag moves box`);
       await ev(`${H}.view.setSelection(['c:${box.id}']); ${H}.view.openContextMenu(400,300); true`);
@@ -440,7 +441,7 @@ try {
         assert.equal(await ev(`!!document.querySelector('[data-param=cornerRadius]')`),kind==='box');
         await ev(`${H}.view.inspector.hide();true`);
         await ev("document.querySelector('#tool-drawing').click(); true");
-        assert.deepEqual(await ev(`[...document.querySelectorAll('.eev-drawing-properties > .eev-property-submenu:not([hidden])')].map(x=>x.dataset.property)`),kind==='box'?['style','width','color','cornerRadius','fill','opacity']:kind==='circle'?['style','width','color','fill','opacity']:['style','width','color','arrowStart','arrowEnd'],`${app}: ${kind} property order and visibility`);
+        assert.deepEqual(await ev(`[...document.querySelectorAll('.eev-drawing-properties:not(.is-inline) > .eev-property-submenu:not([hidden])')].map(x=>x.dataset.property)`),kind==='box'?['style','width','color','cornerRadius','fill','opacity']:kind==='circle'?['style','width','color','fill','opacity']:['style','width','color','arrowStart','arrowEnd'],`${app}: ${kind} property order and visibility`);
         assert.deepEqual(await ev(`[...document.querySelectorAll('[data-property=width] button')].map(x=>x.dataset.value)`),['1','2','4','6']);
         assert.equal(await ev("document.querySelectorAll('.eev-property-submenu[open]').length"), 0, 'Property options start collapsed');
         await ev("document.querySelector('[data-property=color] summary').click(); true");
@@ -818,6 +819,31 @@ try {
         await ev(`document.querySelector('#sel-rotate').click();true`);
         await ev(`${H}.view.setSelection([]);true`);await sleep(100);
         assert.equal(await ev(`document.querySelector('#selbar').hidden`),true,`${app}: selection bar hides without a selection`);}
+    }
+    {   // selecting a drawing item shows its own settings (the drawing menu's controls, icon only) in the selection bar; a component shows the properties button
+      await ev(`${H}.view.setSelection([]);true`);
+      const line=await ev(`${H}.stack.addComponent({type:'drawing',position:{x:200,y:200},rotation:0,mirror:false,params:{kind:'line',points:JSON.stringify([{x:0,y:0},{x:120,y:20}])}})`);
+      await ev(`${H}.view.setTool('select');${H}.view.setSelection(['c:${line}']);true`);await sleep(250);
+      const bar=await ev(`(()=>{const b=document.querySelector('#selbar .eev-drawing-properties.is-inline'),r=b.getBoundingClientRect(),s=document.querySelector('#selbar').getBoundingClientRect();return {shown:!b.hidden&&r.width>0,kinds:[...b.querySelectorAll(':scope>details:not([hidden])')].map(d=>d.dataset.inlineProperty),titles:[...b.querySelectorAll('details:not([hidden])>summary')].every(x=>x.title),noText:[...b.querySelectorAll('details>summary')].every(x=>getComputedStyle(x.firstElementChild).position==='absolute'),inside:s.left>=0&&s.right<=innerWidth,props:!document.querySelector('#propbar').hidden}})()`);
+      assert.deepEqual(bar.kinds,['style','width','color'],`${app}: line settings in the phone selection bar`);
+      assert.ok(bar.shown&&bar.titles&&bar.noText&&bar.inside&&!bar.props,`${app}: settings are icon only with a title, fit the screen and replace the properties button: ${JSON.stringify(bar)}`);
+      await ev(`document.querySelector('#selbar [data-inline-property=color] summary').click();true`);await sleep(150);
+      await ev(`document.querySelector('#selbar [data-inline-property=color] [data-value="#ef4444"]').click();true`);
+      assert.equal(await ev(`${H}.doc.getComponent('${line}').params.color`),'#ef4444',`${app}: a colour picked in the bar changes the selected line`);
+      await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
+      await wait(()=>ev("!matchMedia('(max-width: 900px)').matches"),`${app} desktop layout`);await sleep(200);
+      assert.equal(await ev(`(()=>{const b=document.querySelector('.ce-toolbar .eev-drawing-properties.is-inline'),f=document.querySelector('#act-flip-v');return !b.hidden&&getComputedStyle(b).display==='flex'&&b.getBoundingClientRect().width>0&&b.previousElementSibling===f&&getComputedStyle(document.querySelector('#selbar')).display==='none'})()`),true,`${app}: desktop shows the settings in the toolbar, right after the mirror/flip buttons`);
+      await ev(`${H}.view.setSelection([]);true`);await sleep(100);
+      assert.equal(await ev(`document.querySelector('.ce-toolbar .eev-drawing-properties.is-inline').hidden`),true,`${app}: settings hide without a drawing item selected`);
+      await ev(`${H}.stack.removeComponent&&${H}.stack.removeComponent('${line}');true`);
+      await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
+      await wait(()=>ev("matchMedia('(max-width: 900px)').matches"),`${app} phone layout again`);
+      const comp=await ev(`${H}.doc.state.components.find(c=>c.type!=='drawing')?.id??null`);
+      if(comp){await ev(`${H}.view.setSelection(['c:${comp}']);true`);await sleep(150);
+        assert.equal(await ev(`!document.querySelector('#propbar').hidden&&getComputedStyle(document.querySelector('#propbar')).display==='flex'`),true,`${app}: a selected component offers its settings button at the bottom`);
+        await ev(`document.querySelector('#prop-open').click();true`);
+        assert.equal(await ev(`!${H}.view.inspector.element.hidden`),true,`${app}: the settings button opens the component inspector`);
+        await ev(`${H}.view.inspector.hide();${H}.view.setSelection([]);true`);}
     }
     await ev(`window.__fitView=${H}.view.getViewBox();${H}.view.setViewBox({x:0,y:0,w:10000,h:10000});document.querySelector('#act-fit').click();true`);
     assert.ok(await ev(`${H}.view.getViewBox().w<10000`),`${app}: phone fit button adjusts the viewport`);

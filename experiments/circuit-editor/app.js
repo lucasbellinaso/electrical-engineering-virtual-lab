@@ -192,7 +192,7 @@ function syncNudge() {
   $('#place-rot45').hidden = !view?.canEdit('rotate-45');   // 45° only for R, L, C and the diode
   // phone: one selected component (or net label) offers its properties right below, without a long press and the menu
   const comps = selectedKeys.filter((k) => k[0] === 'c');
-  $('#propbar').hidden = !(view?.getTool() === 'select' && comps.length === 1 && selectedKeys.length === 1);
+  $('#propbar').hidden = !(view?.getTool() === 'select' && comps.length === 1 && selectedKeys.length === 1 && !view.getDrawingProperties?.().selected);   // drawing items show their basic settings in the selection bar instead
 }
 function syncToolButtons() {
   const tool = view.getTool();

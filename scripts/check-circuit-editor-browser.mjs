@@ -2421,7 +2421,7 @@ try {
   await step('selection bar: copy (duplicates next to it) and trash (deletes) sit after the flip button', async () => {
     await resetFresh();
     await ev(`${H}.stack.addComponent({type:'resistor',position:{x:200,y:200},rotation:0,params:{}});${H}.view.setSelection(['c:R1']);true`); await sleep(80);
-    assert.deepEqual(await ev("[...document.querySelectorAll('#selbar button')].filter((b) => !b.hidden).map((b) => b.id)"), ['sel-rotate', 'sel-rot45', 'sel-mirror', 'sel-flip-v', 'sel-duplicate', 'sel-delete']);
+    assert.deepEqual(await ev("[...document.querySelectorAll('#selbar > button')].filter((b) => !b.hidden).map((b) => b.id)"), ['sel-rotate', 'sel-rot45', 'sel-mirror', 'sel-flip-v', 'sel-duplicate', 'sel-delete']);
     assert.equal(await ev("getComputedStyle(document.querySelector('#selbar')).display"), 'none', 'the floating bar is for phones only: hidden on the desktop');
     await cdp('Emulation.setDeviceMetricsOverride', {width: 480, height: 800, deviceScaleFactor: 1, mobile: true}); await sleep(120);
     assert.equal(await ev("getComputedStyle(document.querySelector('#selbar')).display"), 'flex', 'bar visible on a phone');

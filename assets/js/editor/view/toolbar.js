@@ -19,10 +19,15 @@ const METHODS = {
   'zoom-out': (view) => view.zoomBy(1 / 1.25), 'zoom-in': (view) => view.zoomBy(1.25), fit: (view) => view.fit(),
 };
 
+// Inline drawing-property rows mounted by mountCanvasToolbar, per view: mountDrawingToolbar's refreshLabels relabels them with the page language.
+const INLINE_PROPERTIES = new WeakMap();
+
 /** Replace placeholder with shared buttons and subscribe to editor availability. */
 export function mountCanvasToolbar(placeholder, {view}) {
   const fragment = document.createDocumentFragment();
   const buttons = new Map();
+  const inlineProps = [];
+  INLINE_PROPERTIES.set(view, inlineProps);
   GROUPS.forEach((group, index) => {
     if (index) {
       const separator = document.createElement('span');
@@ -39,6 +44,11 @@ export function mountCanvasToolbar(placeholder, {view}) {
       button.prepend(strokeIcon(meta.icon, {className: 'ce-icon'}));
       button.addEventListener('click', () => METHODS[action](view));
       fragment.append(button); buttons.set(action, button);
+      if (action === 'flip-vertical') {   // desktop: the basic properties of the selected drawing item (stroke, thickness, colour; text font and size) right after the flip buttons
+        const slot = document.createElement('span'); slot.className = 'ce-props-slot';
+        fragment.append(slot); inlineProps.push(mountDrawingProperties(slot, view, {inline: true}));
+        slot.replaceWith(...slot.childNodes);
+      }
     }
   });
   placeholder.replaceWith(fragment);
@@ -46,6 +56,7 @@ export function mountCanvasToolbar(placeholder, {view}) {
     for (const [action, button] of buttons) button.disabled = !view.canEdit(action);
     const bar = buttons.get('rotate')?.parentElement;   // rotate / mirror / flip show while placing and while components are selected (the same place on the phone)
     if (bar) bar.dataset.selected = String(!!view.hasSelection?.());
+    for (const p of inlineProps) p.refit();   // the rotate / mirror buttons just appeared: re-check whether the settings row still fits
   };
   // Phone: with a selection, rotate / mirror / flip also sit in a small bar at the bottom left (the place of the placement tools); the top bar hides its own copies.
   const selbar = document.createElement('div');
@@ -61,6 +72,8 @@ export function mountCanvasToolbar(placeholder, {view}) {
     button.addEventListener('click', () => METHODS[action](view));
     selbar.append(button); selButtons.set(action, button);
   }
+  // phone: the same properties sit in the selection bar, after the trash button
+  inlineProps.push(mountDrawingProperties(selbar, view, {inline: true}));
   (view.svg.closest('section') ?? view.svg.parentElement).append(selbar);
   const syncSel = () => {
     selbar.hidden = !(view.hasSelection?.() && !view.isConfirming?.());
@@ -70,7 +83,7 @@ export function mountCanvasToolbar(placeholder, {view}) {
   syncSel();
   const unsub1 = view.subscribeEditing(sync);
   sync();
-  return {sync, destroy: () => { unsub1(); unsubscribeSel(); selbar.remove(); }};
+  return {sync, destroy: () => { unsub1(); unsubscribeSel(); for (const p of inlineProps) p.destroy(); INLINE_PROPERTIES.delete(view); selbar.remove(); }};
 }
 
 /** Bind Text and the shared drawing palette, using the canvas tool state. */
@@ -138,6 +151,7 @@ export function mountDrawingToolbar(toggle, textButton, view, {onImage} = {}) {
       panel.setAttribute('aria-label', toggle.getAttribute('aria-label'));
       for (const [tool, {label}] of buttons) label.textContent = tool === 'image' ? ({'pt-BR': 'Imagem', en: 'Image', es: 'Imagen'}[lang] ?? 'Image') : labels[tool];
       properties.refreshLabels(lang);
+      for (const inline of INLINE_PROPERTIES.get(view) ?? []) inline.refreshLabels(lang);
     },
   };
 }
