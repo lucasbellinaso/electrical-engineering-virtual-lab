@@ -74,3 +74,46 @@ test('transient and AC examples mark what to plot (the figures show only what is
     assert.ok(buildNetlist(doc, {probes: true}).probes.length >= 1, ex.id);
   }
 });
+
+// a branch leaving a pin that already carries a wire must not run along the first wire and step aside: the junction dot would sit off the visible corner
+const collinearOverlap = (a, b, c, d) => (a.x === b.x && c.x === d.x && a.x === c.x ? Math.min(Math.max(a.y, b.y), Math.max(c.y, d.y)) - Math.max(Math.min(a.y, b.y), Math.min(c.y, d.y))
+  : a.y === b.y && c.y === d.y && a.y === c.y ? Math.min(Math.max(a.x, b.x), Math.max(c.x, d.x)) - Math.max(Math.min(a.x, b.x), Math.min(c.x, d.x)) : 0);
+test('branches at a shared pin do not overlap each other (Zener example: R1.b to R2.a is a straight wire from the dot)', () => {
+  const registry = createRegistry([analogDomain]);
+  const open = (id) => { const doc = createDocument({domain: 'analog', registry}); applyNetlistText(createCommandStack(doc), EXAMPLES.find((e) => e.id === id).text, {keepNodeNames: true}); return doc; };
+  const overlaps = (doc) => {
+    const ws = doc.state.wires.map((w) => doc.wirePoints(w.id)); let n = 0;
+    for (let i = 0; i < ws.length; i++) for (let j = i + 1; j < ws.length; j++) for (let a = 1; a < ws[i].length; a++) for (let b = 1; b < ws[j].length; b++) if (collinearOverlap(ws[i][a - 1], ws[i][a], ws[j][b - 1], ws[j][b]) > 0) n++;
+    return n;
+  };
+  const z = open('zener-regulator'), r2 = z.state.wires.find((w) => w.from.componentId === 'R1' && w.to.componentId === 'R2');
+  const pts = z.wirePoints(r2.id);
+  assert.equal(pts.length, 2, JSON.stringify(pts));   // straight: no step
+  assert.equal(pts[0].y, pts[1].y);
+  assert.equal(overlaps(z), 0);
+  for (const id of ['divider-meters', 'rectifier', 'bjt-bias', 'opamp-inverting', 'switch', 'controlled-sources', 'lab-fet-mosfet']) assert.equal(overlaps(open(id)), 0, id);
+});
+
+test('all examples: wires are orthogonal, end exactly on every connection dot, and overlap little (regression ceiling)', () => {
+  const registry = createRegistry([analogDomain]);
+  let overlapping = 0;
+  for (const ex of EXAMPLES) {
+    const doc = createDocument({domain: 'analog', registry});
+    applyNetlistText(createCommandStack(doc), ex.text, {keepNodeNames: true});
+    const ws = doc.state.wires.map((w) => ({w, p: doc.wirePoints(w.id)}));
+    for (const {w, p} of ws) for (let i = 1; i < p.length; i++) assert.ok(p[i].x === p[i - 1].x || p[i].y === p[i - 1].y, `${ex.id} ${w.id} is orthogonal`);
+    for (const d of doc.connectionDots()) {   // every wire that reaches a dotted pin ends exactly on the dot
+      const at = (e) => (d.kind === 'port' ? `${e.componentId}.${e.portId}` === d.id : e.junctionId === d.id);
+      for (const {w, p} of ws) {
+        if (at(w.from)) assert.deepEqual([p[0].x, p[0].y], [d.x, d.y], `${ex.id} ${w.id} starts on the dot ${d.id}`);
+        if (at(w.to)) assert.deepEqual([p.at(-1).x, p.at(-1).y], [d.x, d.y], `${ex.id} ${w.id} ends on the dot ${d.id}`);
+      }
+    }
+    for (let i = 0; i < ws.length; i++) for (let j = i + 1; j < ws.length; j++) {
+      let hit = false;
+      for (let a = 1; a < ws[i].p.length; a++) for (let b = 1; b < ws[j].p.length; b++) if (collinearOverlap(ws[i].p[a - 1], ws[i].p[a], ws[j].p[b - 1], ws[j].p[b]) > 0) hit = true;
+      if (hit) overlapping++;
+    }
+  }
+  assert.ok(overlapping <= 18, `wire pairs running on top of each other: ${overlapping} (was 91 before the branch fix)`);
+});

@@ -189,6 +189,7 @@ function folds(pts) {
   }
   return false;
 }
+const overlapWith = (pts, wireSegs) => { let n = 0; for (let i = 1; i < pts.length; i++) for (const [p, q] of wireSegs) n += overlapLen(pts[i - 1], pts[i], p, q); return n; };
 function routeCore(start, end, {obstacles = [], preferFirst = 'h', existingWires = [], grid = 10, clearance = 10, maxNodes = 20000, wrap = null, first = null} = {}) {
   const S = {x: start.x, y: start.y}, E = {x: end.x, y: end.y};
   // With `wrap` the candidates are the middle of [S0, S, ..., E, E0]; the lead stubs take part in the obstacle/fold checks.
@@ -237,7 +238,13 @@ function routeCore(start, end, {obstacles = [], preferFirst = 'h', existingWires
     if (segs && segs.length) {
       const raw = [{x: segs[0].x1, y: segs[0].y1}, ...segs.map((q) => ({x: q.x2, y: q.y2}))];
       if (wrap && folds(full(raw))) return null;
-      const pts = simplifyPath(full(raw));
+      let pts = simplifyPath(full(raw));
+      // Boxes off the grid make the A* turn at 2-8 px offsets (a staircase of tiny jogs). The interior corners go back on the grid when the
+      // wire stays orthogonal and clear of the bodies; the ends (ports) are kept exactly.
+      const lastI = raw.length - 1, onGrid = raw.map((p, i) => (i === 0 || i === lastI ? p : {x: Math.round(p.x / grid) * grid, y: Math.round(p.y / grid) * grid}));
+      const snapped = simplifyPath(full(dedupe(onGrid)));
+      if (snapped.length < pts.length && snapped.every((p, i) => i === 0 || p.x === snapped[i - 1].x || p.y === snapped[i - 1].y) && !pathBlocked(snapped, obstacles) && !(wrap && folds(snapped))
+        && overlapWith(snapped, wireSegs) <= overlapWith(pts, wireSegs)) pts = snapped;
       if (pts.every((p) => Number.isSafeInteger(p.x) && Number.isSafeInteger(p.y))) return wrap ? pts : {points: pts, routed: true};
     }
   } catch { /* fall through */ }

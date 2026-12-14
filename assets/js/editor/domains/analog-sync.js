@@ -730,7 +730,10 @@ function addWire(W, from, to) {
   const a = endpointPosition(stateOf(W), W.reg, from), b = endpointPosition(stateOf(W), W.reg, to);
   const pa = from.componentId ? portsOf(W.reg, W.comps.find((c) => c.id === from.componentId)).find((p) => p.id === from.portId) : null;
   const pb = to.componentId ? portsOf(W.reg, W.comps.find((c) => c.id === to.componentId)).find((p) => p.id === to.portId) : null;
-  const {points} = routeOrthogonal(a, b, {obstacles: schematicComponents(W).map((c) => inset(boxOf(W.reg, c))), existingWires: W.wires.map((w) => wirePts(W, w)), startDir: pa?.dir, endDir: pb?.dir});
+  // A pin that already carries a wire is a node: the new branch may leave it along any axis. Forcing the pin axis made the branch
+  // run along the first wire and step sideways, so the junction dot sat off the visible corner (Zener example: R1.b -> R2.a).
+  const used = (e) => e.componentId !== undefined && W.wires.some((w) => [w.from, w.to].some((x) => x.componentId === e.componentId && x.portId === e.portId));
+  const {points} = routeOrthogonal(a, b, {obstacles: schematicComponents(W).map((c) => inset(boxOf(W.reg, c))), existingWires: W.wires.map((w) => wirePts(W, w)), startDir: used(from) ? null : pa?.dir, endDir: used(to) ? null : pb?.dir});
   const id = newId(W, 'wire', WIRE_PREFIX);
   W.wires.push({id, from, to, vertices: points.slice(1, -1).map((p) => ({x: p.x, y: p.y}))});
   return id;
