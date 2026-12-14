@@ -106,7 +106,7 @@ export class GridRouter {
     }
   }
   /** Cells index -> set of occupied flags are restored by `undo`; `routeNet` returns {ok, crossings, failed?}. */
-  routeNet(ni, refs) {
+  routeNet(ni, refs, weights = null) {
     const {W, H} = this, idx = (i, j) => this.idx(i, j), occ = this.occ, pinCell = this.pinCell;
     const pins = refs.map((ref) => ({ref, ...pinCell.get(idx(...this.toCell(this.pinPos(ref))))}));
     if (pins.some((p) => p.i === undefined)) throw new Error(`net ${ni}: pino não encontrado`);
@@ -125,7 +125,7 @@ export class GridRouter {
     mark(pins[0].i, pins[0].j, null, true);
     const todo = pins.slice(1).sort((a, b) => (Math.abs(a.i - pins[0].i) + Math.abs(a.j - pins[0].j)) - (Math.abs(b.i - pins[0].i) + Math.abs(b.j - pins[0].j)));
     for (const pin of todo) {
-      const path = this._search(pin, mine, tree, ni);
+      const path = this._search(pin, mine, tree, ni, weights);
       if (!path) return fail(pin);
       crossings += path.crossings;
       const cells = path.cells;
@@ -149,7 +149,8 @@ export class GridRouter {
     for (let k = n.journal.length - 1; k >= 0; k--) { const [c, old] = n.journal[k]; if (old) this.occ.set(c, old); else this.occ.delete(c); }
     this.nets.delete(ni);
   }
-  _search(pin, mine, tree, ni) {
+  _search(pin, mine, tree, ni, weights = null) {
+    const CROSS = weights?.cross ?? 40, BEND = weights?.bend ?? 20;
     const {W, H, blocked, near, pinCell, occ} = this, idx = (i, j) => this.idx(i, j);
     const heap = [], push = (e) => { heap.push(e); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= e[0]) break; heap[k] = heap[p]; k = p; } heap[k] = e; };
     const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { let k = 0; for (;;) { let c = 2 * k + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= last[0]) break; heap[k] = heap[c]; k = c; } heap[k] = last; } return top; };
@@ -186,10 +187,10 @@ export class GridRouter {
         if (o && o.net !== ni) {
           const axis = nd % 2 === 0 ? 'h' : 'v';
           if (o.node || (o.h && o.v) || (axis === 'h' ? o.h : o.v) || nd !== d) continue;   // cross straight, perpendicular, plain wire cells only
-          step += 40; ncr++;
+          step += CROSS; ncr++;
         }
         if (near[nidx]) step += 3;
-        if (nd !== d && !atStart) step += 20;
+        if (nd !== d && !atStart) step += BEND;
         const nk = nidx * 4 + nd, nc = cost + step;
         if (dist.has(nk) && dist.get(nk) <= nc) continue;
         if (occ.get(idx(i, j))?.net !== undefined && occ.get(idx(i, j)).net !== ni && nd !== d) continue;   // leaving a crossed cell: continue straight
@@ -284,6 +285,44 @@ export function layoutMetrics(state, registry) {
     if (V.x0 > H.x0 && V.x0 < H.x1 && H.y0 > V.y0 && H.y0 < V.y1) crossings++;
   }
   return {wires: state.wires.length, junctions: state.junctions.length, length, bends, crossings};
+}
+/** Routing class of a port: 'power' (electrical domain), 'mechanical', 'thermal' or 'signal'. Power wires are routed first and bend / cross least. */
+export function portClass(port) {
+  if (port.kind !== 'electrical') return 'signal';
+  return port.domain === 'thermal' ? 'thermal' : port.domain === 'mechanical' ? 'mechanical' : 'power';
+}
+const CLASS_RANK = {power: 0, mechanical: 1, thermal: 2, signal: 3};
+/** Per class of net {length, bends} and crossings by pair of classes ('power-signal'...), from the document state (metrics by priority class). */
+export function layoutMetricsByClass(state, registry) {
+  const nets = computeNets(state, registry), cls = new Map(), byId = new Map(state.components.map((c) => [c.id, c]));
+  for (const n of nets) {
+    const ranks = n.ports.map((r) => { const c = byId.get(r.componentId), pt = c && componentPorts(registry, c).find((q) => q.id === r.portId); return pt ? portClass(pt) : 'signal'; });
+    const best = ranks.sort((a, b) => CLASS_RANK[a] - CLASS_RANK[b])[0] ?? 'signal';
+    for (const w of n.wires) cls.set(w, best);
+  }
+  const out = {}, segs = [], bump = (k) => (out[k] ??= {length: 0, bends: 0});
+  const netOf = new Map(); for (const n of nets) for (const w of n.wires) netOf.set(w, n.id);
+  for (const w of state.wires) {
+    const k = cls.get(w.id) ?? 'signal', pts = [endpointPosition(state, registry, w.from), ...w.vertices, endpointPosition(state, registry, w.to)];
+    let prev = null;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      if (a.x === b.x && a.y === b.y) continue;
+      bump(k).length += Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+      const h = a.y === b.y;
+      if (prev !== null && prev !== h) bump(k).bends++;
+      prev = h;
+      segs.push({net: netOf.get(w.id) ?? w.id, k, x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y), h});
+    }
+  }
+  const crossings = {};
+  for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
+    const a = segs[i], b = segs[j];
+    if (a.net === b.net || a.h === b.h) continue;
+    const H = a.h ? a : b, V = a.h ? b : a;
+    if (V.x0 > H.x0 && V.x0 < H.x1 && H.y0 > V.y0 && H.y0 < V.y1) { const key = [a.k, b.k].sort((x, y) => CLASS_RANK[x] - CLASS_RANK[y]).join('-'); crossings[key] = (crossings[key] ?? 0) + 1; }
+  }
+  return {classes: out, crossings};
 }
 /** Pairs of components whose body boxes (inflated by `margin`) overlap. */
 export function bodyOverlaps(state, registry, sizeOf, margin = 0) {
@@ -614,7 +653,13 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   // signal / physical nets: shortest first; labels for long, backward or crossing nets
   const spanOf = (n) => { const ps = n.pins.map((p) => router.pinPos(p.ref)); return Math.max(...ps.map((p) => p.x)) - Math.min(...ps.map((p) => p.x)) + Math.max(...ps.map((p) => p.y)) - Math.min(...ps.map((p) => p.y)); };
   const isNamed = (n) => namedNets.has(n.name) && n.pins.length > 0;
-  const work = netList.filter((n) => !n.reference && (n.pins.length > 1 || isNamed(n)) && !keptNetNames.has(n.name)).map((n) => ({n, span: spanOf(n)})).sort((a, b) => a.span - b.span);
+  // priority classes (power > mechanical > thermal > signal): higher classes are routed first, in their order, and pay more for bends and crossings;
+  // lower classes yield (accept a detour or a crossing of a higher class instead of pushing it aside). `options.priority === false` restores one class.
+  const prioOn = options.priority !== false;
+  const netClass = (n) => (prioOn ? n.pins.map((p) => portClass(p.port)).sort((a, b) => CLASS_RANK[a] - CLASS_RANK[b])[0] ?? 'signal' : 'power');
+  const WEIGHTS = {power: {cross: 80, bend: 30}, mechanical: {cross: 50, bend: 24}, thermal: {cross: 30, bend: 16}, signal: {cross: 25, bend: 14}};
+  const weightsOf = (n) => (prioOn ? WEIGHTS[netClass(n)] : null);
+  const work = netList.filter((n) => !n.reference && (n.pins.length > 1 || isNamed(n)) && !keptNetNames.has(n.name)).map((n) => ({n, span: spanOf(n), rank: CLASS_RANK[netClass(n)]})).sort((a, b) => a.rank - b.rank || a.span - b.span);
   const labelCapable = (n) => {
     const kinds = new Set(n.pins.map((p) => (p.port.kind === 'electrical' ? 'e' : 's')));
     if (kinds.size !== 1) return false;
@@ -646,11 +691,11 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     if (cap && (span > labelThreshold || backward(n))) { if (labelNet(n)) continue; }
     const refs = n.pins.map((p) => p.ref);
     if (routerKind === 'grid') {
-      const tag = ++tagSeq, r = router.routeNet(tag, refs);
+      const tag = ++tagSeq, r = router.routeNet(tag, refs, weightsOf(n));
       if (r.ok && !(cap && r.crossings > maxCrossings)) { stubNets.push(tag); continue; }
       if (r.ok) router.undo(tag);
       if (cap && labelNet(n)) continue;
-      if (r.ok) { const again = router.routeNet(++tagSeq, refs); if (again.ok) { stubNets.push(tagSeq); continue; } }
+      if (r.ok) { const again = router.routeNet(++tagSeq, refs, weightsOf(n)); if (again.ok) { stubNets.push(tagSeq); continue; } }
       warnings.push(`rede ${n.name}: sem rota livre; fios ortogonais simples (podem cruzar símbolos)`);
     }
     pairWires(refs);

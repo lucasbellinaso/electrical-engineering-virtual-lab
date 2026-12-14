@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fromJSON, computeNets } from '../assets/js/editor/document.js';
-import { layoutMetrics, bodyOverlaps } from '../assets/js/editor/auto-layout.js';
+import { layoutMetrics, layoutMetricsByClass, portClass, bodyOverlaps } from '../assets/js/editor/auto-layout.js';
 import { getSpec } from '../assets/js/editor/domains/fastsim.js';
 import { createFastsimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
 import { toNetlist } from '../assets/js/fastsim/model.js';
@@ -132,7 +132,7 @@ test('wires section: default printing has none; printing with wires round-trips 
 
 test('net-label stubs may turn the label (90/270) so the wire leaves its pin straight, without a U detour', () => {
   const p = parseModelText(printModelText(ex('inverter-motor'))); delete p.model.layout;
-  const r = buildDiagram({ model: p.model, subs: p.model.submodels, router: 'grid' });
+  const r = buildDiagram({ model: p.model, subs: p.model.submodels, router: 'grid', priority: false });   // isolates the label rule from the class priorities
   const labels = new Set(r.diagram.components.filter((c) => /label|goto|from/.test(c.type)).map((c) => c.id));
   const stubs = r.diagram.wires.filter((w) => labels.has(w.from.componentId) || labels.has(w.to.componentId));
   const bent = stubs.filter((w) => (w.vertices ?? []).length).length;
@@ -158,4 +158,16 @@ test('auto-layout orients real components (rotation / mirror) only when it does 
     assert.deepEqual(bodyOverlaps(fromJSON(a.r.diagram, reg).state, reg, sizeOf, 0), []);
   }
   assert.ok(better >= 1, 'at least one example improves');
+});
+
+test('priority classes: power wires are routed first and never get worse than with a single class; power x signal crossings do not grow', () => {
+  const p = parseModelText(printModelText(ex('inverter-motor'))); delete p.model.layout;
+  const reg = createFastsimRegistry(p.model.submodels);
+  const run = (priority) => { const r = buildDiagram({ model: p.model, subs: p.model.submodels, router: 'grid', priority }); return layoutMetricsByClass(fromJSON(r.diagram, reg).state, reg); };
+  const a = run(true), b = run(false);
+  assert.ok(a.classes.power.length + 30 * a.classes.power.bends <= b.classes.power.length + 30 * b.classes.power.bends, `${JSON.stringify(a.classes.power)} vs ${JSON.stringify(b.classes.power)}`);
+  assert.ok((a.crossings['power-signal'] ?? 0) <= (b.crossings['power-signal'] ?? 0));
+  assert.equal(portClass({ kind: 'electrical', domain: 'electrical' }), 'power');
+  assert.equal(portClass({ kind: 'electrical', domain: 'thermal' }), 'thermal');
+  assert.equal(portClass({ kind: 'signal-in', domain: 'signal' }), 'signal');
 });
