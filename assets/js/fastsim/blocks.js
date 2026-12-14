@@ -51,6 +51,7 @@ const scalar = (v, name, id) => {
   if (a.length !== 1) throw new Error(`fastsim: ${id}: '${name}' deve ser escalar`);
   return a[0];
 };
+const integratorGain = (p, id) => { const k = scalar(p.ki ?? 1, 'ki', id); if (!Number.isFinite(k)) throw new Error(`fastsim: ${id}: ki deve ser finito`); return k; };
 const posFinite = (v, name, id) => { if (!(v > 0) || !Number.isFinite(v)) throw new Error(`fastsim: ${id}: ${name} deve ser finito e > 0 (recebido ${v})`); return v; };
 const samples = (Ts, dt, id) => {
   if (!(Ts > 0)) return 1;
@@ -576,7 +577,7 @@ BLOCKS.integrator = {
     const w = c.outW[0], cx = isCx(c.outT?.[0]), x0 = toVec(p.x0 ?? 0), lo = toVec(p.lower ?? -Infinity), hi = toVec(p.upper ?? Infinity);
     const m = BLOCKS.integrator.method(p), ms = !cx && MULTISTAGE.includes(m) ? m : null;   // multi-stage rules are advanced by the engine (engine.js, msStep)
     if (cx && MULTISTAGE.includes(m)) c.warn?.(`${c.id}: o método ${m} não vale para sinais complexos; usando Euler`);
-    const s = { ms, x: new Float64Array(sigLength(w, c.outT?.[0])), y: null, x0: null, xi: null, hold: false, lo, hi, dt: c.dt, cx, w, tustin: !cx && m === 'tustin', pred: !cx && m === 'predictive', u1: null, u2: null, lastDt: c.dt };
+    const s = { ms, gain: integratorGain(p, c.id), x: new Float64Array(sigLength(w, c.outT?.[0])), y: null, x0: null, xi: null, hold: false, lo, hi, dt: c.dt, cx, w, tustin: !cx && m === 'tustin', pred: !cx && m === 'predictive', u1: null, u2: null, lastDt: c.dt };
     for (let i = 0; i < w; i++) s.x[cx ? 2 * i : i] = x0[x0.length === 1 ? 0 : i];
     s.xi = Float64Array.from(s.x);   // valor de reset
     if (s.tustin || s.pred) { s.x0 = Float64Array.from(s.x); s.y = new Float64Array(s.x.length); s.u1 = new Float64Array(s.x.length); s.u2 = new Float64Array(s.x.length); }
@@ -586,7 +587,7 @@ BLOCKS.integrator = {
     if (!s.tustin && !s.pred) { outs[0].set(s.x); return; }   // euler and multi-stage: the output is the state
     const u = ins[0], y = s.y, h = (c.variable ? c.prevDt : s.dt) / 2;
     for (let i = 0; i < y.length; i++) {
-      let v = c.k === 0 ? s.x0[i] : s.hold ? s.x[i] : s.pred ? s.x[i] + h * (s.u1[i] + (c.k === 1 ? s.u1[i] : s.u1[i] + (c.variable ? c.prevDt / s.lastDt : 1) * (s.u1[i] - s.u2[i]))) : s.x[i] + h * u[u.length === 1 ? 0 : i];
+      let v = c.k === 0 ? s.x0[i] : s.hold ? s.x[i] : s.pred ? s.x[i] + h * (s.u1[i] + (c.k === 1 ? s.u1[i] : s.u1[i] + (c.variable ? c.prevDt / s.lastDt : 1) * (s.u1[i] - s.u2[i]))) : s.x[i] + h * s.gain * u[u.length === 1 ? 0 : i];
       const lo = s.lo[s.lo.length === 1 ? 0 : i], hi = s.hi[s.hi.length === 1 ? 0 : i];
       if (v < lo) v = lo; else if (v > hi) v = hi;
       y[i] = v;
@@ -605,8 +606,8 @@ BLOCKS.integrator = {
       }
       s.hold = false;
     }
-    if (s.pred) { for (let i = 0; i < x.length; i++) { x[i] = s.y[i]; s.u2[i] = s.u1[i]; s.u1[i] = u[u.length === 1 ? 0 : i]; } if (c?.variable) s.lastDt = c.prevDt; return; }
-    if (s.tustin) { const h = (c?.variable ? c.dt : s.dt) / 2; for (let i = 0; i < x.length; i++) x[i] = s.y[i] + h * u[u.length === 1 ? 0 : i]; return; }
+    if (s.pred) { for (let i = 0; i < x.length; i++) { x[i] = s.y[i]; s.u2[i] = s.u1[i]; s.u1[i] = s.gain * u[u.length === 1 ? 0 : i]; } if (c?.variable) s.lastDt = c.prevDt; return; }
+    if (s.tustin) { const h = (c?.variable ? c.dt : s.dt) / 2; for (let i = 0; i < x.length; i++) x[i] = s.y[i] + h * s.gain * u[u.length === 1 ? 0 : i]; return; }
     if (g === 2) { x.set(s.xi); return; }
     if (g === 1) return;
     if (s.cx) {
@@ -614,12 +615,12 @@ BLOCKS.integrator = {
       for (let e = 0; e < s.w; e++) {
         const j = sc ? 0 : 2 * e;
         const lo = s.lo[s.lo.length === 1 ? 0 : e], hi = s.hi[s.hi.length === 1 ? 0 : e];
-        limitMag(x[2 * e] + (c?.variable ? c.dt : s.dt) * u[j], x[2 * e + 1] + (c?.variable ? c.dt : s.dt) * u[j + 1], lo, hi, x, e);
+        limitMag(x[2 * e] + (c?.variable ? c.dt : s.dt) * s.gain * u[j], x[2 * e + 1] + (c?.variable ? c.dt : s.dt) * s.gain * u[j + 1], lo, hi, x, e);
       }
       return;
     }
     for (let i = 0; i < x.length; i++) {
-      let v = x[i] + (c?.variable ? c.dt : s.dt) * u[u.length === 1 ? 0 : i];
+      let v = x[i] + (c?.variable ? c.dt : s.dt) * s.gain * u[u.length === 1 ? 0 : i];
       const lo = s.lo[s.lo.length === 1 ? 0 : i], hi = s.hi[s.hi.length === 1 ? 0 : i];
       if (v < lo) v = lo; else if (v > hi) v = hi;
       x[i] = v;
@@ -634,15 +635,16 @@ BLOCKS.integrator = {
 export function dintegratorCoefficients(p, id = 'integrator') {
   const Ts = Number(p.Ts), m = String(p.dmethod || p.imethod || 'euler').toLowerCase();
   posFinite(Ts, 'Ts', id);
+  const gain = integratorGain(p, id);
   if (!p.dmethod) {
-    if (m === 'backward') return { b0: 1, b1: 0 };
-    if (m === 'trapezoidal') return { b0: 0.5, b1: 0.5 };
-    if (m === 'forward' || m === 'euler') return { b0: 0, b1: 1 };
+    if (m === 'backward') return { b0: gain, b1: 0 };
+    if (m === 'trapezoidal') return { b0: gain / 2, b1: gain / 2 };
+    if (m === 'forward' || m === 'euler') return { b0: 0, b1: gain };
     throw new RangeError(`fastsim: ${id}: regra de acumulação inválida: ${m}`);
   }
   const wc = p.wc === undefined || p.wc === '' ? undefined : Number(p.wc);
   const r = c2dModel(makeTF([1], [1, 0], 0), Ts, m === 'forward' ? 'euler' : m === 'trapezoidal' ? 'tustin' : m, m === 'prewarp' ? wc : undefined);
-  return { b0: r.num.length === 2 ? r.num[0] : 0, b1: r.num[r.num.length - 1] };
+  return { b0: gain * (r.num.length === 2 ? r.num[0] : 0), b1: gain * r.num[r.num.length - 1] };
 }
 /** dintegrator: integrador de tempo discreto (Ts, offset); o editor o usa para `domain` = discretized | discrete. Reset e pausa como no integrator (nível, valor x0), agindo nos instantes de amostragem. */
 BLOCKS.dintegrator = {

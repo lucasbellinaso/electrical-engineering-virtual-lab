@@ -1,3 +1,4 @@
+import {buildIntegratorPanel} from './integrator-panel.js';
 import {parseEngineeringQuantity} from '../../assets/js/engineering-notation.js?v=1.1.183';
 // EEVL Fast Sim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
 // switched-systems simulator (docs/FAST-SIM.md). The diagram is the generic editor (assets/js/editor/) with the `fastsim` domain; the model
@@ -1144,7 +1145,7 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   translateStatic(); fillExamples(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; }, extraPanel: (comp, api) => buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; }, extraPanel: (comp, api) => buildIntegratorPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {

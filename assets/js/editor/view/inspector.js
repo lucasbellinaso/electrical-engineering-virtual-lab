@@ -118,6 +118,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
   }
   function render() {
     root.replaceChildren();
+    const fieldHintUpdates = [];
     fields = new Map(); nameField = null; showName = null; showValue = null; posField = null; placeRows = []; folderFm = null; folderSelect = null; folderRow = null; folderModels = [];
     const comp = current && doc.getComponent(current);
     if (!comp) { root.hidden = true; current = null; rendered = null; return; }
@@ -398,7 +399,8 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       form.append(row);
       if (!isGroup && typeof d.fieldHint === 'function') {   // small computed text under the field (e.g. fs and ωs under Ts), redrawn as the field is typed
         const hint = h('p', {class: 'eev-field-hint eev-field-computed', 'aria-live': 'polite'});
-        const update = () => { const text = d.fieldHint(name, input.value, comp.params); hint.textContent = text ?? ''; hint.hidden = !text; };
+        const update = () => { const params = {...comp.params}; for (const [key, field] of fields) params[key] = field.input.value; const text = d.fieldHint(name, input.value, params); hint.textContent = text ?? ''; hint.hidden = !text; };
+        fieldHintUpdates.push(update);
         input.addEventListener('input', update); input.addEventListener('change', update); update(); row.append(hint);
       }
       if (name === 'symbolStyle' && comp.type === 'diode') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.diodeSymbolHint')}));
@@ -448,6 +450,8 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     for (const name of groupNames) addField(grp.vd, grp.vparams, name, true);
     if (grp) form.append(buildPlacement(comp, grp));
     for (const name of ownNames) addField(d, comp.params, name, false);
+    for (const field of fields.values()) field.input.addEventListener('change', () => fieldHintUpdates.forEach(update => update()));
+    fieldHintUpdates.forEach(update => update());
     if (extraPanel) {   // panel of the host for the type (e.g. the equations and the energy graphs of the Fast Sim's transistors), redrawn as the fields change
       const get = (n) => { const f = fields.get(n); return f ? rawOf(f) : undefined; };
       const subscribe = (cb) => { for (const f of fields.values()) { f.input.addEventListener('input', cb); f.input.addEventListener('change', cb); } };

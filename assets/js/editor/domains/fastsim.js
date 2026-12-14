@@ -478,7 +478,7 @@ const integratorPorts = (p) => {
   const lay = p?.layout, rst = lay === 'reset' || lay === 'reset-pause';
   return {W: 80, H: 40, ports: [port('in', 'u', 0, 20), ...(rst ? [port('in', 'r', 40, 40)] : []), ...(lay === 'reset-pause' ? [port('in', 'h', 40, 0)] : []), port('out', 'y', 80, 20)]};
 };
-const INT_PARAMS = {x0: txt('0'), lower: txt('-inf'), upper: txt('inf'), layout: {type: 'enum', options: [...INTEGRATOR_LAYOUTS], default: 'normal', since: true}};
+const INT_PARAMS = {ki: txt('1'), x0: txt('0'), lower: txt('-inf'), upper: txt('inf'), layout: {type: 'enum', options: [...INTEGRATOR_LAYOUTS], default: 'normal', since: true}};
 {
   const first = integratorPorts({});
   def('integrator', {prefix: 'INT', cat: 'linear', layout: integratorPorts, W: first.W, H: first.H, ports: first.ports,
@@ -761,8 +761,18 @@ const periodHint = (name, raw, params) => {
   return r ? `fₛ = ${r.fs}   ·   ωₛ = ${r.ws}` : null;
 };
 
+export function integratorHint(name, raw, params) {
+  if (name !== 'ki') return periodHint(name, raw, params);
+  if (params.domain === 'discrete') return null;
+  const text = String(raw ?? '').trim();
+  const value = text === '' ? NaN : Number(text);
+  if (!Number.isFinite(value)) return 'Tᵢ = 1 / Kᵢ';
+  if (value === 0) return 'Tᵢ = ∞';
+  return `Tᵢ = ${Number((1 / value).toPrecision(8))} s`;
+}
+
 function descriptor(type, s) {
-  return {prefix: s.prefix, label: type, ...(PERIOD_TYPES.has(type) ? {fieldHint: periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
+  return {prefix: s.prefix, label: type, ...(PERIOD_TYPES.has(type) ? {fieldHint: type === 'integrator' ? integratorHint : periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
     ...(s.check ? {check: s.check} : {}), ...(s.variants ? {variants: s.variants} : {}), ...(s.levels ? {levels: s.levels} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
 }
 /**

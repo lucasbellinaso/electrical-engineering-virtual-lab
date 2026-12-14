@@ -53,7 +53,7 @@ export function createMultiStage(plan, inst, c, log = () => {}) {
   const off = []; { let o = 0; for (const w of widths) { off.push(o); o += w; } }
   const getX = (x) => { G.forEach((g, i) => x.set(g.state.x, off[i])); };
   const setX = (x) => { G.forEach((g, i) => { for (let j = 0; j < widths[i]; j++) g.state.x[j] = x[off[i] + j]; }); };
-  const readF = (f) => { G.forEach((g, i) => { const u = g.ins[0], paused = integratorGate(g.ins) !== 0; for (let j = 0; j < widths[i]; j++) f[off[i] + j] = paused ? 0 : u[u.length === 1 ? 0 : j]; }); };   // pausa e reset: derivada nula (o reset recoloca x0 no update)
+  const readF = (f) => { G.forEach((g, i) => { const u = g.ins[0], paused = integratorGate(g.ins) !== 0; for (let j = 0; j < widths[i]; j++) f[off[i] + j] = paused ? 0 : g.state.gain * u[u.length === 1 ? 0 : j]; }); };   // pausa e reset: derivada nula (o reset recoloca x0 no update)
   const x0 = new Float64Array(n), xs = new Float64Array(n), f1 = new Float64Array(n), f2 = new Float64Array(n), f3 = new Float64Array(n), f4 = new Float64Array(n), xn = new Float64Array(n);
   let evals = 0, stageStart = 0;
   /** F(t0 + tau, x) into f (the signals are left at the stage values; step() restores them). */

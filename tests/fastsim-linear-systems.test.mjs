@@ -181,3 +181,36 @@ test('integrador discreto acumula sem Ts, com três regras e períodos distintos
     ref.forEach((v, k) => near(y[k], v, 1e-12, `${method}, Ts=${Ts}, k=${k}`));
   }
 });
+
+test('ganho integral em todos os domínios e métodos contínuos', async () => {
+  const make = (params) => [C('R', 'step', {y: 'u'}, {t0: 0, before: 0, after: 1}),
+    C('I', 'integrator', {u: 'u', y: 'y'}, {ki: '3', x0: '0', ...params}), probe('y')];
+  for (const integration of ['euler', 'tustin', 'predictive', 'heun', 'rk4', 'rosenbrock']) {
+    const d = await run(make({}), {dt: 0.01, tStop: 0.2, integration});
+    near(Y(d).at(-1), 0.6, 0.04, integration);
+  }
+  for (const method of ['impulse', 'tustin', 'zoh']) {
+    const y = Y(await run(make({domain: 'discretized', dmethod: method, Ts: 0.1}), {dt: 0.1, tStop: 0.2}));
+    const ref = {impulse: [0.3, 0.6, 0.9], tustin: [0.15, 0.45, 0.75], zoh: [0, 0.3, 0.6]}[method];
+    ref.forEach((v, k) => near(y[k], v, 1e-12, method));
+  }
+  for (const method of ['forward', 'backward', 'trapezoidal']) {
+    const y = Y(await run(make({domain: 'discrete', imethod: method, Ts: 0.1}), {dt: 0.1, tStop: 0.2}));
+    const ref = {forward: [0, 3, 6], backward: [3, 6, 9], trapezoidal: [1.5, 4.5, 7.5]}[method];
+    ref.forEach((v, k) => near(y[k], v, 1e-12, method));
+  }
+});
+
+test('constante de tempo e funções de transferência simbólicas do integrador', async () => {
+  const {integratorHint} = await import('../assets/js/editor/domains/fastsim.js');
+  const {integratorTransferLatex} = await import('../experiments/fast-sim/integrator-panel.js');
+  assert.equal(integratorHint('ki', '2', {domain: 'continuous'}), 'Tᵢ = 0.5 s');
+  assert.equal(integratorHint('ki', '0', {domain: 'discretized'}), 'Tᵢ = ∞');
+  assert.equal(integratorHint('ki', 'K', {domain: 'continuous'}), 'Tᵢ = 1 / Kᵢ');
+  assert.equal(integratorHint('ki', '2', {domain: 'discrete'}), null);
+  assert.match(integratorTransferLatex('continuous'), /K_i.*s/);
+  assert.match(integratorTransferLatex('discretized', 'impulse'), /K_iT_sz/);
+  assert.match(integratorTransferLatex('discretized', 'tustin'), /K_iT_s\(z\+1\)/);
+  assert.match(integratorTransferLatex('discrete', 'forward'), /K_i/);
+  assert.doesNotMatch(integratorTransferLatex('discrete', 'forward'), /T_s/);
+});
