@@ -100,7 +100,7 @@ export function documentFromWiring(netlistComps, layout, wiring, registry) {
  * @param {{model:object, previous?:object|null, subs?:object, router?:'grid'|'pair', overrides?:object}} a
  * @returns {{diagram:object, stats:object, warnings:string[]}}  throws if the connectivity cannot be reproduced
  */
-export function buildDiagram({ model, previous = null, subs = {}, router = 'grid' }) {
+export function buildDiagram({ model, previous = null, subs = {}, router = 'grid', orient = true }) {
   const registry = createFastsimRegistry(subs);
   const nl = toNetlist({ netlist: model.netlist }, registry);
   const comps = nl.components.map(toEditorComponent);
@@ -114,7 +114,7 @@ export function buildDiagram({ model, previous = null, subs = {}, router = 'grid
   for (const c of comps) if (CONTROL_PIN[c.type] && c.params.symbolStyle === 'name' && c.ports[CONTROL_PIN[c.type]] === undefined) namedNets.add(c.params.signal);
   const run = (kind) => autoLayout({
     registry, netlist: { components: comps }, previous: fromWiring ?? previous, positions: model.layout ?? {},
-    options: { sizeOf, groundTypes: GROUND_TYPES, referenceNames: REFERENCE_NAMES, seedPriority, router: kind, domain: 'fastsim', namedNets },
+    options: { sizeOf, groundTypes: GROUND_TYPES, referenceNames: REFERENCE_NAMES, seedPriority, orient, router: kind, domain: 'fastsim', namedNets },
   });
   let r, extra = [];
   try { r = run(router); } catch (e) {

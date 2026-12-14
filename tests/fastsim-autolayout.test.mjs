@@ -139,3 +139,23 @@ test('net-label stubs may turn the label (90/270) so the wire leaves its pin str
   assert.ok(r.diagram.components.some((c) => labels.has(c.id) && (c.rotation === 90 || c.rotation === 270)), 'some label is turned');
   assert.ok(bent <= 18, `label wires with bends: ${bent} (was 21 with the old rotation penalty)`);
 });
+
+test('auto-layout orients real components (rotation / mirror) only when it does not worsen the layout; orient:false disables it', () => {
+  let better = 0;
+  for (const name of ['inverter-motor', 'buck-submodel']) {
+    const p = parseModelText(printModelText(ex(name))); delete p.model.layout;
+    const reg = createFastsimRegistry(p.model.submodels);
+    const run = (orient) => {
+      const r = buildDiagram({ model: p.model, subs: p.model.submodels, router: 'grid', orient });
+      return { r, m: layoutMetrics(fromJSON(r.diagram, reg).state, reg) };
+    };
+    const a = run(true), b = run(false);
+    const score = (m) => m.length + 60 * m.bends + 300 * m.crossings;
+    assert.ok(score(a.m) <= score(b.m), `${name}: ${JSON.stringify(a.m)} vs ${JSON.stringify(b.m)}`);
+    if (score(a.m) < score(b.m)) better++;
+    const real = (r) => r.diagram.components.filter((c) => !/label|goto|from|ground/.test(c.type));
+    assert.ok(real(b.r).every((c) => !c.mirror), `${name}: orient:false keeps mirror=false`);
+    assert.deepEqual(bodyOverlaps(fromJSON(a.r.diagram, reg).state, reg, sizeOf, 0), []);
+  }
+  assert.ok(better >= 1, 'at least one example improves');
+});

@@ -426,6 +426,8 @@ mais longas que 420, ou que cruzariam mais de 2 fios; domínio sem rótulo (mec�
 posição (`positions`, a seção `layout` do texto, vence), redes cujos pinos, posições e ligações não mudaram mantêm fios/junções/rótulos, só as demais são
 removidas e re-roteadas; componentes novos vão para o anel livre mais próximo dos vizinhos.
 
+**Orientação (`options.orient`, padrão ligado; `false` desliga).** Componentes sem posição imposta nem herdada de `previous` podem receber rotação/espelhamento (8 orientações, em torno do pivô) depois do posicionamento: custo = comprimento até o pino vizinho + retorno em U + cotovelo, sem sobrepor outros corpos e com pinos na grade. O resultado orientado só é usado se `comprimento + 60·curvas + 300·cruzamentos` não piorar em relação ao layout sem orientação (o auto-layout roda duas vezes; ~1,6× o tempo). Labels de rede giram quando isso evita um cotovelo (`placeStub`, penalidade 3). A rotação manual não muda. Só o Fast Sim chama o auto-layout hoje.
+
 **Reuso (inventário e decisão).** `schematic/layout.js` (`layoutElectrical`, vendor `layoutSchematic`): só R/L/C/V/I/D de dois terminais, lança nos demais tipos;
 não serve a blocos de sinal nem multiportas. `schematic/routing.js` (`routePair`/`routeNets`): A* em grade de visibilidade, par a par, sem cruzar nenhum outro fio,
 `null` na falha, sem junções. `view/wire-route.js` (`routeOrthogonal`): candidatos reto/L/Z com A* de reserva, cruza outros fios, par a par. O roteador do gerador de
