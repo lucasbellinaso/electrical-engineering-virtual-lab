@@ -172,7 +172,15 @@ BLOCKS.carrier = {
   feedthrough: () => false, sampleTime: () => 0, pure: true,
   widths: () => [1],
   /** instantes (dentro de (0,dt) após t) em que a triangular troca de inclinação: início do período e fase `duty` */
-  breaks: (s, t, dt) => periodicBreaks([0, s.d], s.f * t + s.ph, s.f, dt),
+  breaks: (s, t, dt) => {
+    const x0 = s.f * t + s.ph, out = periodicBreaks([0, s.d], x0, s.f, dt);
+    if (s.d !== 0 && s.d !== 1) return out;
+    // dente de serra: o salto precisa dos dois lados (instante repetido = limite à esquerda e valor), senão o comparador interpola através dele
+    const jumps = out.concat(out);
+    const x1 = x0 + s.f * dt;
+    if (Math.abs(x1 - Math.round(x1)) < 1e-9 * Math.max(1, s.f * dt)) jumps.push(dt);   // salto no fim do passo (o motor já inclui `dt` uma vez)
+    return jumps;
+  },
   init: (p, c) => {
     const d = scalar(p.duty ?? 0.5, 'duty', c.id);
     if (!(d >= 0 && d <= 1)) throw new Error(`fastsim: ${c.id}.duty deve estar entre 0 e 1`);

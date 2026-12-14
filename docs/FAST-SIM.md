@@ -690,7 +690,7 @@ saturation, quantizer, mux, demux, not, compare, datatype...`) que alimentam ess
 (`breaks`), de modo que o cruzamento é exato também no passo que contém um pico/vale. O `pwm` com `deadTime` emite o desligamento do lado ativo
 no cruzamento e a ligação do complementar em `tcruzamento + td` (inclusive nos passos seguintes); `raw/tch` do bloco guardam o instante exato
 e o `output` do passo seguinte é coerente com eles. O motor segue o sinal de porta de cada chave até o `pwm`/`compare` que o produz
-(através de `not`, `mux`, `demux`, `datatype`); chaves sem origem rastreável comutam na grade. Em seguida chama `stepEvents`. **Perdas** (modo
+(através de `not`, `logic`, `mux`, `demux`, `datatype`); num `logic`, os eventos das entradas são aplicados em ordem e só as mudanças da saída comutam a chave, e uma entrada sem origem rastreável vale o que tinha no início do passo. O atraso `tdOn`/`tdOff` da chave continua contado em passos. No salto do dente de serra (`duty` 0 ou 1) a portadora é amostrada dos dois lados. Chaves sem origem rastreável comutam na grade. Em seguida chama `stepEvents`. **Perdas** (modo
 de eventos): a condução do IGBT/diodo é integrada por sub-intervalo (regra do trapézio entre início e fim do trecho, em vez do valor de fim
 de passo × dt do modo normal) e as energias `Eon/Eoff/Err` são contadas **uma vez** na transição de porta, com a tensão/corrente dos
 trechos vizinhos. Estatísticas extras: `stats.switchingEvents`, `stats.events`, `stats.diodeSplits`.

@@ -361,11 +361,11 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     for (const e of exts) sg[e.i] = new Float64Array(sigs[e.i].length);
     return { ext: exts.map((e) => sg[e.i]), fan: fanBlocks.map((b) => ({ b, ins: b.pb.inSig.map((i) => sg[i]), outs: b.pb.outSig.map((i) => sg[i]) })), ev: evBlocks.map((b) => b.pb.inSig.map((i) => sg[i])) };
   };
-  const emitters = [], transitions = [], directSteps = [];
+  const emitters = [], transitions = [], directSteps = [], gates = [];
   if (evMode) {
     const drv = new Map();
     inst.forEach((b) => b.pb.outSig.forEach((sg, port) => drv.set(sg, { b, port })));
-    /** Segue o sinal de porta de uma chave até o pwm/compare que o produz (através de not, mux, demux, datatype). */
+    /** Segue o sinal de porta de uma chave até o pwm/compare que o produz (através de not, logic, mux, demux, datatype). Um `logic` vira um nó que combina as origens das entradas. */
     const trace = (sg, e, inv, depth = 0) => {
       const d = drv.get(sg);
       if (!d || depth > 32) return null;
@@ -375,23 +375,52 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
         case 'pwm': case 'compare': return b.B.events ? { b, port, e, inv } : null;
         case 'not': return trace(pb.inSig[0], e, !inv, depth + 1);
         case 'datatype': return pb.params.to === 'complex' ? null : trace(pb.inSig[0], e, inv, depth + 1);
+        case 'logic': {
+          // entradas sem instante próprio ficam com o valor do início do passo (`held`)
+          const args = pb.inSig.map((i, n) => { const j = pb.inW[n] === 1 ? 0 : e; return trace(i, j, false, depth + 1) ?? { held: i, e: j, inv: false }; });
+          return args.some((a) => a.gate !== undefined || a.b) ? { gate: b.state.op, args, e, inv } : null;
+        }
         case 'demux': return trace(pb.inSig[0], port * pb.outW[0] + e, inv, depth + 1);
         case 'mux': { let off = 0; for (let k = 0; k < pb.inSig.length; k++) { const w = pb.inW[k]; if (e < off + w) return trace(pb.inSig[k], e - off, inv, depth + 1); off += w; } return null; }
         default: return null;
       }
     };
+    const subscribe = (t, target) => {
+      const m = (t.b.tg ??= new Map()), key = t.port * 1048576 + t.e;
+      if (!m.has(key)) m.set(key, []);
+      m.get(key).push(target);
+    };
+    /** Folhas de um `logic`: guardam os eventos do passo corrente em `queue`. */
+    const addLeaves = (node, leaves) => {
+      for (const a of node.args) {
+        if (a.gate !== undefined) { addLeaves(a, leaves); continue; }
+        a.queue = []; a.value = 0; leaves.push(a);
+        if (a.b && a.b.type !== 'step') { a.sig = a.b.pb.outSig[a.port]; subscribe(a, { leaf: a }); }
+        else a.sig = a.b ? a.b.pb.outSig[a.port] : a.held;
+      }
+    };
+    /** Valor de um nó com os valores atuais das folhas (mesma ordem de operações do bloco `logic`: and or xor nand nor). */
+    const gateValue = (node) => {
+      let v;
+      if (node.gate === undefined) v = node.value;
+      else {
+        let all = 1, any = 0, par = 0;
+        for (const a of node.args) { const x = gateValue(a); all &= x; any |= x; par ^= x; }
+        v = [all, any, par, 1 - all, 1 - any][node.gate];
+      }
+      return node.inv ? 1 - v : v;
+    };
     for (let k = 0; k < sw.length; k++) {
       const t = trace(E.swSig[k], 0, !!E.swInv?.[k]);
       if (!t) continue;
+      if (t.gate !== undefined) { const leaves = []; addLeaves(t, leaves); gates.push({ k, node: t, leaves, value: gateValue }); continue; }
       if (t.b.type === 'step') {
         const {t0, a, b} = t.b.state;
         const after = a[a.length === 1 ? 0 : t.e] > 0.5;
         if (after !== (b[b.length === 1 ? 0 : t.e] > 0.5)) directSteps.push({ t0, k, value: after !== t.inv });
         continue;
       }
-      const m = (t.b.tg ??= new Map()), key = t.port * 1048576 + t.e;
-      if (!m.has(key)) m.set(key, []);
-      m.get(key).push({ k, inv: t.inv });
+      subscribe(t, { k, inv: t.inv });
     }
     evBlocks = inst.filter((b) => b.tg);
     const need = new Set(), stack = [...evBlocks];
@@ -411,7 +440,10 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
         const list = b.tg.get(port * 1048576 + elem);
         if (!list) return;
         nEvents++;
-        for (const { k, inv } of list) evq.push({ tau, switchIndex: k, newState: inv ? 1 - v : v });
+        for (const { k, inv, leaf } of list) {
+          if (leaf) leaf.queue.push({ tau, value: v });
+          else evq.push({ tau, switchIndex: k, newState: inv ? 1 - v : v });
+        }
       });
       sampObj.push([{ tau: 0, ins: b.ins }]);
     });
@@ -424,7 +456,14 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       evq.push({tau: t0 - t, switchIndex: k, newState: value});
       nEvents++;
     }
-    if (!evBlocks.length) return;
+    // valores no início do passo, lidos antes dos eventos
+    for (const g of gates) for (const a of g.leaves) {
+      a.value = sigs[a.sig][a.e] > 0.5 ? 1 : 0;
+      a.queue.length = 0;
+      const st0 = a.b?.type === 'step' ? a.b.state : null;
+      if (st0 && st0.t0 > t && st0.t0 <= t + dt) a.queue.push({ tau: st0.t0 - t, value: st0.a[st0.a.length === 1 ? 0 : a.e] > 0.5 ? 1 : 0 });
+    }
+    if (!evBlocks.length) { combineGates(); return; }
     let times = null;
     for (const b of breakers) { const br = b.B.breaks(b.state, t, dt); if (br.length) times = times ? times.concat(br) : br.slice(); }
     // Two samples at one instant bracket a jump. A comparator must not
@@ -453,8 +492,25 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       for (let j = 1; j <= times.length; j++) { const o = (arr[j] ??= { tau: 0, ins: null }); o.tau = times[j - 1]; o.ins = evSets[j].ev[bi]; }
       evBlocks[bi].B.events(evBlocks[bi].state, arr, c, emitters[bi]);
     }
+    combineGates();
     for (const e of exts) { e.prev.set(sigs[e.i]); e.has = true; }
   };
+  /** Aplica em ordem os eventos das folhas de cada `logic`; só as mudanças da saída viram eventos da chave. */
+  function combineGates() {
+    for (const g of gates) {
+      const list = [];
+      for (const a of g.leaves) for (const ev of a.queue) list.push({ a, tau: ev.tau, value: ev.value });
+      if (!list.length) continue;
+      list.sort((x, y) => x.tau - y.tau);
+      let prev = g.value(g.node);
+      for (let j = 0; j < list.length; j++) {
+        list[j].a.value = list[j].value;
+        if (j + 1 < list.length && list[j + 1].tau === list[j].tau) continue;
+        const v = g.value(g.node);
+        if (v !== prev) { evq.push({ tau: list[j].tau, switchIndex: g.k, newState: v }); prev = v; }
+      }
+    }
+  }
   /** Perdas por sub-intervalo (modo de eventos): condução pela regra do trapézio; energias de comutação nas transições de porta. */
   const lossHook = (h, y0, y1, swn) => {
     for (let g = 0; g < igbts.length; g++) {
