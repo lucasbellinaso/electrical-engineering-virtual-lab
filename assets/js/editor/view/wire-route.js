@@ -35,6 +35,7 @@ export function routeVertices(a, b, rects = [], foreignPins = [], {clearance = 1
 import {simplifyPath, asRect, samePoint} from '../wire-geometry.js?v=1.1.183';
 import {crossesRect} from '../../schematic/geometry.js?v=1.1.183';
 import {snap} from './geometry.js?v=1.1.183';
+import {segmentInRect, crossPoint} from '../wire-quality.js?v=1.1.183';
 
 /**
  * orthogonalizeTrace(points, {grid=10, start, end, bendPenalty=2}) -> full polyline [start, ..., end].
@@ -145,6 +146,8 @@ const overlapLen = (a, b, c, d) => {                       // collinear overlap 
  * used (clearance = margin around bodies); `routed` is false when everything fails and the plain L is returned.
  * Obstacles are expected to exclude the pins of the two ends (inset the boxes like the view does).
  * Option avoidPoints (foreign pins): a route over one, or with a corner on the middle of an existing wire, costs more than any bend.
+ * Option bodies [{r:{x0,y0,x1,y1}, skipFirst?, skipLast?}]: drawn bodies (already grown by the touch distance); a segment through one costs BODY_COST (the lead
+ * segment of the component the wire starts / ends at is exempt: skipFirst / skipLast). Option crossCost (default 0): cost of each crossing of an existing wire.
  * Option leadSlack (default 0): lets a lead be dropped when keeping it costs that many more bends (see the body).
  */
 export function routeOrthogonal(start, end, opts = {}) {
@@ -166,13 +169,13 @@ export function routeOrthogonal(start, end, opts = {}) {
   }
   return pick;
 }
-function routeWithLeads(start, end, {obstacles = [], preferFirst = 'h', existingWires = [], grid = 10, clearance = 10, maxNodes = 20000, startDir = null, endDir = null, lead = grid, avoidPoints = []} = {}) {
+function routeWithLeads(start, end, {obstacles = [], preferFirst = 'h', existingWires = [], grid = 10, clearance = 10, maxNodes = 20000, startDir = null, endDir = null, lead = grid, avoidPoints = [], bodies = [], crossCost = 0} = {}) {
   const S0 = {x: start.x, y: start.y}, E0 = {x: end.x, y: end.y};
   // Lead-axis preference: leave S0 along startDir and arrive at E0 along endDir (unit axis vectors = port.dir), with at least
   // `lead` of straight wire before the first turn. When no lead-respecting route exists the unconstrained route is returned.
   const sd = axisDir(startDir), ed = axisDir(endDir);
   if (sd || ed) {
-    const common = {obstacles, preferFirst, existingWires, grid, clearance, maxNodes, avoidPoints};
+    const common = {obstacles, preferFirst, existingWires, grid, clearance, maxNodes, avoidPoints, bodies, crossCost};
     // Facing pins (ed = -sd, e.g. a source pin above a ground pin): the plain L already leaves along sd, and forcing the
     // arrival along ed would only add a Z jog, so for them just the departure is constrained (fewer bends first).
     const facing = !!(sd && ed && sd.x === -ed.x && sd.y === -ed.y);
@@ -191,7 +194,7 @@ function routeWithLeads(start, end, {obstacles = [], preferFirst = 'h', existing
       if (inner) return {points: inner, routed: true};
     }
   }
-  return routeCore(S0, E0, {obstacles, preferFirst, existingWires, grid, clearance, maxNodes, avoidPoints});
+  return routeCore(S0, E0, {obstacles, preferFirst, existingWires, grid, clearance, maxNodes, avoidPoints, bodies, crossCost});
 }
 /** Unit axis vector {x,y} or null (zero / diagonal / missing). */
 function axisDir(d) {
@@ -212,7 +215,7 @@ function folds(pts) {
 }
 const overlapWith = (pts, wireSegs) => { let n = 0; for (let i = 1; i < pts.length; i++) for (const [p, q] of wireSegs) n += overlapLen(pts[i - 1], pts[i], p, q); return n; };
 /** Cost of a route that runs over a foreign pin or turns / ends on the middle of another wire (it reads as joined to it). */
-const TOUCH_COST = 250, PIN_COST = 700;
+const TOUCH_COST = 250, PIN_COST = 700, BODY_COST = 450;
 const onSeg = (p, a, b) => (a.x === b.x ? p.x === a.x && p.y >= Math.min(a.y, b.y) && p.y <= Math.max(a.y, b.y) : a.y === b.y && p.y === a.y && p.x >= Math.min(a.x, b.x) && p.x <= Math.max(a.x, b.x));
 function touches(pts, avoidPoints, wireSegs) {
   let n = 0;
@@ -225,7 +228,7 @@ function touches(pts, avoidPoints, wireSegs) {
   }
   return n;
 }
-function routeCore(start, end, {obstacles = [], preferFirst = 'h', existingWires = [], grid = 10, clearance = 10, maxNodes = 20000, wrap = null, first = null, avoidPoints = []} = {}) {
+function routeCore(start, end, {obstacles = [], preferFirst = 'h', existingWires = [], grid = 10, clearance = 10, maxNodes = 20000, wrap = null, first = null, avoidPoints = [], bodies = [], crossCost = 0} = {}) {
   const S = {x: start.x, y: start.y}, E = {x: end.x, y: end.y};
   // With `wrap` the candidates are the middle of [S0, S, ..., E, E0]; the lead stubs take part in the obstacle/fold checks.
   const full = (c) => (wrap ? [wrap.S0, ...c, wrap.E0] : c);
@@ -254,16 +257,17 @@ function routeCore(start, end, {obstacles = [], preferFirst = 'h', existingWires
     if (wrap && folds(full(c))) continue;
     const pts = simplifyPath(full(c));
     if (first && !(pts.length > 1 && dirOfSeg(pts[0], pts[1]).x === first.dir.x && dirOfSeg(pts[0], pts[1]).y === first.dir.y && Math.abs(pts[1].x - pts[0].x) + Math.abs(pts[1].y - pts[0].y) >= first.min)) continue;
-    let ok = true, len = 0, ov = 0;
+    let ok = true, len = 0, ov = 0, extra = 0;
     for (let i = 1; i < pts.length && ok; i++) {
       const a = pts[i - 1], b = pts[i];
       if (rects.some((r) => blockedBy(a, b, r))) ok = false;
       len += Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-      for (const [p, q] of wireSegs) ov += overlapLen(a, b, p, q);
+      for (const [p, q] of wireSegs) { ov += overlapLen(a, b, p, q); if (crossCost && crossPoint(a, b, p, q)) extra += crossCost; }
+      for (const bd of bodies) if (!((bd.skipFirst && i === 1) || (bd.skipLast && i === pts.length - 1)) && segmentInRect(a, b, bd.r)) extra += BODY_COST;
     }
     if (!ok) continue;
     const firstH = pts.length > 1 && pts[0].y === pts[1].y && pts[0].x !== pts[1].x;
-    const score = (pts.length - 2) * 100 + len + 60 * ov + ((firstH ? 'h' : 'v') === preferFirst || pts.length < 3 ? 0 : 3) + touches(pts, avoidPoints, wireSegs);
+    const score = (pts.length - 2) * 100 + len + 60 * ov + ((firstH ? 'h' : 'v') === preferFirst || pts.length < 3 ? 0 : 3) + touches(pts, avoidPoints, wireSegs) + extra;
     if (score < bestScore) { bestScore = score; best = pts; }
   }
   if (best) return wrap ? best : {points: best, routed: true};

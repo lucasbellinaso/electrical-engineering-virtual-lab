@@ -411,6 +411,17 @@ Atalhos dos arquivos: **Ctrl+S** salva o netlist, **Ctrl+O** abre um arquivo e *
 
 **Padrões e celular.** A simulação padrão é no tempo (transitório); o ícone do ponto de operação é uma parábola com o ponto destacado. No celular, tocar num componente (ou rótulo de rede) mostra embaixo o botão *Propriedades*, que abre o inspetor sem pressão longa. O ponto de polaridade de R, C e L é pequeno e sólido.
 
+## Legibilidade dos fios no layout automático da importação Spice
+
+A importação de netlist (`parseNetlistText` em `domains/analog-sync.js`) posiciona os componentes sem layout e traça os fios. Regras e medidas (módulo compartilhado `assets/js/editor/wire-quality.js`, sem dependência de domínio):
+
+- **Corpo desenhado.** Um fio não passa pelo corpo desenhado de um componente nem a menos de 3 px dele (um fio rente à caixa de um capacitor parece ligado às placas). O trecho de saída do próprio pino é isento. `routeOrthogonal` recebe `bodies` (custo 450 por trecho) e `crossCost` (custo por cruzamento de fio existente, 130 na importação; uma curva custa 100).
+- **Colocação.** O custo de cada candidato conta, além da distância ao pino vizinho, as curvas estimadas da ligação (direção dos terminais incluída), o terra que sai reto para baixo do pino, o corpo que bloqueia a ligação provável de outro par de pinos e o pino sobre a linha da ligação de outra rede. Quatro variantes de custo são tentadas (só quando há 3 a 24 componentes novos, ou seja, na abertura de um circuito, não na edição incremental) e vale a de menor `wireQualityScore`; empates próximos ficam com a primeira. O layout gravado (`* @pos`) não muda.
+- **Rótulos e terras.** O rótulo escolhe o pino e o ponto cujo fio sai reto (curvas, comprimento, cruzamentos, pinos e corpos no caminho), e não o primeiro ponto livre; nem rótulo nem terra ficam sobre um fio já traçado.
+- **Métricas** (`analyzeWires`): fio pelo corpo, fios em U, cruzamentos de redes diferentes (e os que ficam a até 20 px de um pino ou junção), pino sobre fio de outra rede, fios de redes diferentes sobrepostos, corpos sobrepostos, curvas e comprimento. `tests/editor-wire-quality.test.mjs` percorre todos os exemplos Spice e Fast Sim com tetos por exemplo que só diminuem.
+
+Exemplos Spice, antes → depois: fio pelo corpo 46 → 10, fios em U 28 → 9, cruzamentos 18 → 5 (perto de pino 16 → 3), pino sobre fio 12 → 4, sobreposições 7 → 2, curvas 133 → 66, comprimento 12424 → 10520 px. Pendências: o flip-flop D (vinte fontes controladas) e os laboratórios TBJ/FET ainda têm um fio em U ou um cruzamento cada; o roteador do Fast Sim (`GridRouter`) não mudou.
+
 ## Auto-layout (`assets/js/editor/auto-layout.js`)
 
 Módulo compartilhado e independente de domínio: `autoLayout({registry, netlist, previous, positions, options}) -> {document, stats, warnings}` gera (ou atualiza
