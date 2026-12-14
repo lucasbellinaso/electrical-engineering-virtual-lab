@@ -272,8 +272,6 @@ const BLOCK = {
   },
   tdelay: ({text}) => text('e⁻ˢᵗ', 'mid', 'mid', 14, {tex: 'e^{-s\\tau_d}'}),
   delayn: ({text}) => text('z⁻ᴺ', 'mid', 'mid', 14, {tex: 'z^{-N}'}),
-  compare: ({text, p}) => text(p.op, 'mid', 'mid', 15),
-  not: ({text}) => text('NOT', 'mid', 'mid', 12, {tex: rm('NOT')}),
   pwm: ({text}) => text('PWM', 'mid', 'mid', 12, {tex: rm('PWM')}),
   real2complex: ({text}) => text('re + j·im', 'mid', 'mid', 10.5, {tex: '\\mathrm{re}+j\\,\\mathrm{im}'}),
   complex2real: ({text}) => text('z → re, im', 'mid', 'mid', 10.5, {tex: 'z\\to\\mathrm{re},\\mathrm{im}'}),
@@ -281,7 +279,6 @@ const BLOCK = {
   abs_angle: ({text}) => text('|z|  ∠z', 'mid', 'mid', 11.5, {tex: '|z|\\;\\angle z'}),
   datatype: ({text, p}) => text('→ ' + short(p.to, 7), 'mid', 'mid', 11, {tex: '\\to ' + rm(short(p.to, 7))}),
   selector: ({text, p}) => text(p.mode === 'port' ? 'u(idx)' : 'u(' + short(p.indices, 5) + ')', 'mid', 'mid', 11, {tex: p.mode === 'port' ? 'u(\\mathrm{idx})' : 'u(' + exprTex(short(p.indices, 8)) + ')'}),
-  logic: ({text, p}) => text(String(p.op ?? 'and').toUpperCase(), 'mid', 'mid', 12, {tex: rm(String(p.op ?? 'and').toUpperCase())}),
   minmax: ({text, p}) => text(p.op === 'max' ? 'max' : 'min', 'mid', 'mid', 13, {tex: p.op === 'max' ? '\\max' : '\\min'}),
   mathfn: ({text, p}) => text(short(p.fn, 9) + '(u)', 'mid', 'mid', 12, {tex: '\\operatorname{' + String(short(p.fn, 9)).replace(/[^A-Za-z0-9]/g, '') + '}(u)'}),
   sigswitch: ({text, p}) => text(p.criterion === '~=0' ? '≠0' : p.criterion === '>' ? '> t' : '≥ t', 'mid', 'mid', 12),
@@ -420,7 +417,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
   return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component)};
 }
 /** Blocks that draw their own input arrowheads on the body (sum / product / divide). */
-const OWN_ARROWS = new Set(['gain', 'sum', 'product', 'divide']);
+const OWN_ARROWS = new Set(['gain', 'sum', 'product', 'divide', 'compare']);
 /** Distance (px) from a signal input pin to the body edge where its arrowhead tip goes, when it is not the usual 10: bar of join / split, switch blade, and so on. */
 const ARROW_TIP = {mux: 35, demux: 35, sampler: 22, torque_source: 6, heat_source: 6, switch: 12, switch_nc: 10, switch_spdt: 16, igbt: 12, mosfet: 12};
 /** Pins: coloured dot by domain, open arrow on signal inputs pointing into the symbol (none on NOT and logic gates). */
@@ -471,6 +468,21 @@ function blockBody(ctx, spec, component) {
     // the EEVL Spice symbol (block-symbols.js blockSymbol), body 10..50 x -20..20 moved to the 80 x 40 box; the gain value replaces the K glyph
     const k = short(ctx.p.K, 6), tex = exprTex(short(ctx.p.K, 10));
     spiceBlock(ctx, blockSymbol('gain', {inputs: 1, style: ctx.p.symbolStyle, glyph: k}), 10, 20, 'M0 20H10M70 20H80', {tex, size: k.length > 3 ? 10 : 13});
+    return;
+  }
+  if (sym === 'logic' || sym === 'not') {
+    // the EEVL Spice gates (IEEE), body moved to the middle of the 80 px box; no arrowheads
+    const shape = sym === 'not' ? 'not' : String(ctx.p.op ?? 'and');
+    spiceBlock(ctx, blockSymbol(shape, {inputs: ins.length}), 10, H / 2, ins.map((q) => `M0 ${q.offset.y}H10`).join('') + `M70 ${H / 2}H80`);
+    return;
+  }
+  if (sym === 'compare') {
+    // the EEVL Spice comparator (triangle). + marks the larger input: a for > and >=, b for < and <=. The output pin stays at y = 20
+    // (saved wires end there), so the lead steps up from the apex at y = 30.
+    const less = String(ctx.p.op).startsWith('<');
+    const {elements} = blockSymbol('comparator', {inputs: 2});
+    const swap = (t) => (t === '+' ? '−' : t === '−' ? '+' : t);
+    spiceBlock(ctx, {elements: less ? elements.map((e) => (e.tag === 'text' ? {...e, text: swap(e.text)} : e)) : elements}, 10, 30, 'M0 20H10M0 40H10M70 30H74V20H80');
     return;
   }
   if (sym === 'sum' && sumLayout(ctx.p) !== 'box') {
