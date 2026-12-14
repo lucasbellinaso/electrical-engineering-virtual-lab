@@ -431,8 +431,20 @@ block('rate_limiter', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'v
 block('deadzone', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'variant', params: {start: txt('-0.5'), end: txt('0.5')}});
 block('relay', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'variant', params: {on: txt('0.5'), off: txt('-0.5'), yon: txt('1'), yoff: txt('0'), y0: txt('0')}});
 block('backlash', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'variant', params: {width: txt('0.2'), y0: txt('0')}});
-block('abc2dq', ['abc', 'theta'], ['dq'], {prefix: 'PK', cat: 'math'});
-block('dq2abc', ['dq', 'theta'], ['abc'], {prefix: 'IPK', cat: 'math'});
+// Clarke / Park: one palette item, six transforms chosen by icon. Vector in, vector out; the Park angle enters from below. Converting keeps the wires by role
+// (input, output, angle), whatever the pin is called.
+const CP_TYPES = {abc2ab: ['abc', 'ab'], ab2abc: ['ab', 'abc'], abc2dq: ['abc', 'dq'], dq2abc: ['dq', 'abc'], ab2dq: ['ab', 'dq'], dq2ab: ['dq', 'ab']};
+const CLARKE_PARK = {...family('transform', Object.keys(CP_TYPES).map((t) => [t, t, 'variant.clarkepark.' + t])), role: (id, type) => (id === 'theta' ? 'theta' : id === CP_TYPES[type]?.[0] ? 'in' : 'out')};
+const CP_ENUM = (options) => ({type: 'enum', options, default: options[0], since: true});
+for (const [type, [from, to]] of Object.entries(CP_TYPES)) {
+  const park = from === 'dq' || to === 'dq', H = park ? 60 : 40, y = park ? 30 : 20;
+  const ports = [port('in', from, 0, y), ...(park ? [port('in', 'theta', 40, H)] : []), port('out', to, 80, y)];
+  def(type, {prefix: 'CPK', variants: CLARKE_PARK, cat: type === 'abc2dq' ? 'math' : 'variant', W: 80, H, ports, vectorPins: [from, to],
+    params: {...(from === 'abc' || to === 'abc' ? {scaling: CP_ENUM(['amplitude', 'power'])} : {}), zeroseq: CP_ENUM(['no', 'yes']),
+      ...(park ? {refaxis: CP_ENUM(['d', 'q']), qaxis: CP_ENUM(['lead', 'lag'])} : {})}});
+}
+/** Pins of a block that always carry a vector (their wires are drawn thick even before a run). */
+export const vectorPinsOf = (type) => SPECS[type]?.vectorPins ?? [];
 // Transfer function, state space and integrator: ONE editor block each; `domain` = continuous | discretized | discrete.
 //  - continuous: the model in s (the engine discretizes it exactly with the simulation step dt, or integrates it: `tf`, `ss`, `integrator`).
 //  - discretized ("contínuo discretizado"): the person writes the CONTINUOUS model and the block is discretized with period Ts by `dmethod` (default Tustin),

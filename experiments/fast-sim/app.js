@@ -5,7 +5,7 @@ import {parseEngineeringQuantity} from '../../assets/js/engineering-notation.js?
 // is the `eevl-fastsim-model` JSON of section 3. The simulation runs in a module Worker (assets/js/fastsim/sim-worker.js). No eval, no innerHTML.
 import {createDocument, fromJSON, emptyState} from '../../assets/js/editor/document.js?v=1.1.183';
 import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.183';
-import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES} from '../../assets/js/editor/domains/fastsim.js?v=1.1.183';
+import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES, vectorPinsOf} from '../../assets/js/editor/domains/fastsim.js?v=1.1.183';
 import {METER_PALETTE_PREVIEW} from '../../assets/js/editor/meter-symbols.js?v=1.1.183';
 import {buildThermalPanel} from '../../assets/js/editor/domains/fastsim-thermal-panel.js?v=1.1.183';
 import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
@@ -154,7 +154,7 @@ function addCategory(box, id, title, items) {
 function buildPalette() {
   const box = $('#palette'); box.replaceChildren();
   if (!catState) catState = Object.fromEntries(FASTSIM_CATEGORIES.slice(1).map((c) => [c.id, true]));
-  for (const cat of FASTSIM_CATEGORIES) addCategory(box, cat.id, tr('cat.' + cat.id), cat.types.map((name) => ({name, label: name === 'saturation' ? tr('palette.nonlinear') : typeLabel(name)})));
+  for (const cat of FASTSIM_CATEGORIES) addCategory(box, cat.id, tr('cat.' + cat.id), cat.types.map((name) => ({name, label: name === 'saturation' ? tr('palette.nonlinear') : name === 'abc2dq' ? 'Clarke/Park' : typeLabel(name)})));
   const subKeys = Object.keys(model.submodels ?? {}).filter((k) => registry.hasType(subTypeName(k)));
   if (subKeys.length) addCategory(box, 'submodels', tr('cat.submodels'), subKeys.map((k) => ({name: subTypeName(k), label: k})));
   filterPalette();
@@ -1081,7 +1081,9 @@ function wireInfo(wireId) {
       const drv = domain === 'signal' ? pd.find((x) => x.d?.kind === 'signal-out' && !x.label)?.p : null;   // the real driver, not a `from` label
       const info = drv && !path.length ? sigInfo[drv.componentId + '.' + drv.portId] : null;
       const command = domain === 'signal' && isCommandNet(n.ports.map((p) => ({component: doc.getComponent(p.componentId), port: p.portId})), names);
-      for (const w of n.wires) byWire.set(w, {'data-dom': domain, ...(command ? {'data-cmd': '1'} : {}), ...(bundle ? {'data-vec': '1', 'data-bundle': '1'} : {}), ...(info ? {'data-sig': info.dtype, ...(info.width > 1 ? {'data-vec': '1'} : {})} : {})});
+      // pins that always carry a vector (Clarke / Park) are drawn thick before any run
+      const vectorPin = n.ports.some((p) => vectorPinsOf(doc.getComponent(p.componentId)?.type).includes(p.portId));
+      for (const w of n.wires) byWire.set(w, {...(vectorPin ? {'data-vec': '1'} : {}), 'data-dom': domain, ...(command ? {'data-cmd': '1'} : {}), ...(bundle ? {'data-vec': '1', 'data-bundle': '1'} : {}), ...(info ? {'data-sig': info.dtype, ...(info.width > 1 ? {'data-vec': '1'} : {})} : {})});
     }
     netMemo = {state: doc.state, byWire};
   }

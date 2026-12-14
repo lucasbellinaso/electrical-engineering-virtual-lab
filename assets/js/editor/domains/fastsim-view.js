@@ -79,7 +79,21 @@ function contactDrawing({path, add, text, p}, blade, tip, dots, leads, poles = 1
   if (poles > 1) path(`M30 ${tip}V${tip + 40 * (poles - 1)}`, {'stroke-dasharray': '3 3', 'stroke-width': 1});
   if (named && p.signal) text(String(p.signal).length > 10 ? String(p.signal).slice(0, 9) + '…' : String(p.signal), 30, 3, 10);
 }
+/** Clarke / Park: "from → to" with the axes of the signals (γ / 0 when the zero component is carried), thick leads on the vector pins, the angle from below. */
+function clarkePark(from, to) {
+  return ({add, path, text, W, H, p}) => {
+    const park = from === 'dq' || to === 'dq', zero = p.zeroseq === 'yes', y = park ? 30 : 20, top = park ? 10 : 4, bottom = park ? 50 : 36;
+    const name = (k) => (k === 'abc' ? 'abc' : k === 'dq' ? (zero ? 'dq0' : 'dq') : 'αβ' + (zero ? (park ? '0' : 'γ') : ''));
+    const tex = (k) => (k === 'ab' ? '\\alpha\\beta' + (zero ? (park ? '0' : '\\gamma') : '') : '\\mathrm{' + name(k) + '}');
+    add('rect', {x: 10, y: top, width: W - 20, height: bottom - top, rx: BLOCK_RX, fill: 'none'});
+    add('path', {d: `M0 ${y}H10M${W - 10} ${y}H${W}`, fill: 'none', class: 'fs-bundle-lead'});
+    if (park) { path(`M40 ${H}V${bottom}`); text('θ', 48, H - 5, 10, {tex: '\\theta'}); }
+    text(`${name(from)}→${name(to)}`, W / 2, y, zero ? 10 : 11.5, {tex: tex(from) + '\\to ' + tex(to)});
+  };
+}
+
 const DRAW = {
+  abc2ab: clarkePark('abc', 'ab'), ab2abc: clarkePark('ab', 'abc'), abc2dq: clarkePark('abc', 'dq'), dq2abc: clarkePark('dq', 'abc'), ab2dq: clarkePark('ab', 'dq'), dq2ab: clarkePark('dq', 'ab'),
   // sampler: open switch with a curved arrow across the blade (pins at y = 30) and Tₛ above it
   sampler: ({path, text, p}) => {
     path('M0 30H22L37 19M40 30H60');
@@ -261,8 +275,6 @@ const BLOCK = {
   compare: ({text, p}) => text(p.op, 'mid', 'mid', 15),
   not: ({text}) => text('NOT', 'mid', 'mid', 12, {tex: rm('NOT')}),
   pwm: ({text}) => text('PWM', 'mid', 'mid', 12, {tex: rm('PWM')}),
-  abc2dq: ({text}) => text('abc→dq', 'mid', 'mid', 11, {tex: '\\mathrm{abc}\\to\\mathrm{dq}'}),
-  dq2abc: ({text}) => text('dq→abc', 'mid', 'mid', 11, {tex: '\\mathrm{dq}\\to\\mathrm{abc}'}),
   real2complex: ({text}) => text('re + j·im', 'mid', 'mid', 10.5, {tex: '\\mathrm{re}+j\\,\\mathrm{im}'}),
   complex2real: ({text}) => text('z → re, im', 'mid', 'mid', 10.5, {tex: 'z\\to\\mathrm{re},\\mathrm{im}'}),
   abs_angle: ({text}) => text('|z|  ∠z', 'mid', 'mid', 11.5, {tex: '|z|\\;\\angle z'}),

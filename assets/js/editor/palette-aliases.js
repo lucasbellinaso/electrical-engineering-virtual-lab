@@ -5,6 +5,7 @@ export const PALETTE_ALIASES = Object.freeze({
   saturation: ['saturador', 'saturação', 'saturation', 'saturator', 'saturación', 'saturação dinâmica', 'dynamic saturation', 'saturación dinámica',
     'limitador de derivada', 'rate limiter', 'limitador de pendiente',
     'limitador', 'relé', 'relay', 'histerese', 'hysteresis', 'histéresis', 'zona morta', 'dead zone', 'zona muerta', 'folga', 'backlash', 'holgura', 'não linear', 'nonlinear', 'no lineal'],
+  abc2dq: ['clarke', 'park', 'abc', 'dq', 'dq0', 'alfabeta', 'alphabeta', 'αβ', 'gama', 'transformada', 'transform', 'transformación'],
   tdelay: ['atraso', 'delay', 'retardo', 'e^-s'],
 });
 /** True when `q` (already folded) is part of an alias of `type`. */

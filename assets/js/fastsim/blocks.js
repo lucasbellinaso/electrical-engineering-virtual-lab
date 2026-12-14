@@ -1515,30 +1515,53 @@ BLOCKS.sigswitch = {
   },
 };
 
-const TWO_PI_3 = 2 * Math.PI / 3;
-/** Park invariante em amplitude: d = 2/3 Σ x_k cos(θ−φ_k), q = −2/3 Σ x_k sin(θ−φ_k), φ = 0, 2π/3, −2π/3 (largura de dq = 2). */
-BLOCKS.abc2dq = {
-  feedthrough: () => true, sampleTime: () => 0,
-  widths: (p, inW, c) => { if (inW[0] !== undefined && inW[0] !== 3) throw new Error(`fastsim: ${c.id}: abc deve ter largura 3`); return [2]; },
-  init: () => ({}),
-  output: (s, ins, outs) => {
-    const x = ins[0], th = ins[1][0], y = outs[0];
-    const c0 = Math.cos(th), s0 = Math.sin(th), c1 = Math.cos(th - TWO_PI_3), s1 = Math.sin(th - TWO_PI_3), c2 = Math.cos(th + TWO_PI_3), s2 = Math.sin(th + TWO_PI_3);
-    y[0] = (2 / 3) * (x[0] * c0 + x[1] * c1 + x[2] * c2);
-    y[1] = -(2 / 3) * (x[0] * s0 + x[1] * s1 + x[2] * s2);
-  },
-};
-BLOCKS.dq2abc = {
-  feedthrough: () => true, sampleTime: () => 0,
-  widths: (p, inW, c) => { if (inW[0] !== undefined && inW[0] !== 2) throw new Error(`fastsim: ${c.id}: dq deve ter largura 2`); return [3]; },
-  init: () => ({}),
-  output: (s, ins, outs) => {
-    const x = ins[0], th = ins[1][0], y = outs[0];
-    y[0] = x[0] * Math.cos(th) - x[1] * Math.sin(th);
-    y[1] = x[0] * Math.cos(th - TWO_PI_3) - x[1] * Math.sin(th - TWO_PI_3);
-    y[2] = x[0] * Math.cos(th + TWO_PI_3) - x[1] * Math.sin(th + TWO_PI_3);
-  },
-};
+/**
+ * Clarke (abc <-> αβ0) and Park (αβ0 <-> dq0) transforms; abc <-> dq0 is their composition. `scaling`: amplitude invariant (default) or power invariant.
+ * `zeroseq` = 'yes' carries the zero-sequence component as the third element. `refaxis`: which axis lies on phase a (α) at theta = 0; `qaxis`: q leads or lags d by 90°.
+ */
+const SQRT3 = Math.sqrt(3);
+function clarke(x, out, power) {
+  const [a, b, c] = x, k = power ? Math.sqrt(2 / 3) : 2 / 3;
+  out[0] = k * (a - (b + c) / 2); out[1] = k * (SQRT3 / 2) * (b - c); out[2] = (a + b + c) * (power ? 1 / SQRT3 : 1 / 3);
+}
+function iclarke(al, be, z, y, power) {
+  const k = power ? Math.sqrt(2 / 3) : 1, z0 = power ? z / SQRT3 : z;
+  y[0] = k * al + z0; y[1] = k * (-al / 2 + (SQRT3 / 2) * be) + z0; y[2] = k * (-al / 2 - (SQRT3 / 2) * be) + z0;
+}
+/** Angles of the d and q axes measured from α. */
+function parkAxes(p, th) {
+  const lead = p.qaxis === 'lag' ? -Math.PI / 2 : Math.PI / 2, d = p.refaxis === 'q' ? th - lead : th;
+  return [d, d + lead];
+}
+function clarkePark(from, to) {
+  return {
+    feedthrough: () => true, sampleTime: () => 0,
+    widths: (p, inW, c) => {
+      const n = from === 'abc' ? 3 : p.zeroseq === 'yes' ? 3 : 2;
+      if (inW[0] !== undefined && inW[0] !== n) throw new Error(`fastsim: ${c.id}: a entrada ${from === 'ab' ? 'αβ' : from} deve ter largura ${n}`);
+      return [to === 'abc' ? 3 : p.zeroseq === 'yes' ? 3 : 2];
+    },
+    init: (p) => ({p: {scaling: p.scaling, zeroseq: p.zeroseq, refaxis: p.refaxis, qaxis: p.qaxis}, ab: new Float64Array(3)}),
+    output: (s, ins, outs) => {
+      const p = s.p, x = ins[0], y = outs[0], ab = s.ab, power = p.scaling === 'power';
+      // input -> αβ0
+      if (from === 'abc') clarke(x, ab, power);
+      else if (from === 'ab') { ab[0] = x[0]; ab[1] = x[1]; ab[2] = x.length > 2 ? x[2] : 0; }
+      else {
+        const [d, q] = parkAxes(p, ins[1][0]);
+        ab[0] = x[0] * Math.cos(d) + x[1] * Math.cos(q); ab[1] = x[0] * Math.sin(d) + x[1] * Math.sin(q); ab[2] = x.length > 2 ? x[2] : 0;
+      }
+      // αβ0 -> output
+      if (to === 'abc') { iclarke(ab[0], ab[1], ab[2], y, power); return; }
+      if (to === 'dq') {
+        const [d, q] = parkAxes(p, ins[1][0]), al = ab[0], be = ab[1];
+        y[0] = al * Math.cos(d) + be * Math.sin(d); y[1] = al * Math.cos(q) + be * Math.sin(q);
+      } else { y[0] = ab[0]; y[1] = ab[1]; }
+      if (y.length > 2) y[2] = ab[2];
+    },
+  };
+}
+for (const [type, from, to] of [['abc2ab', 'abc', 'ab'], ['ab2abc', 'ab', 'abc'], ['abc2dq', 'abc', 'dq'], ['dq2abc', 'dq', 'abc'], ['ab2dq', 'ab', 'dq'], ['dq2ab', 'dq', 'ab']]) BLOCKS[type] = clarkePark(from, to);
 
 /* ------------------------------ script ------------------------------ */
 const asNum = (v) => (v instanceof Float64Array || Array.isArray(v) ? (v.length === 1 ? v[0] : Float64Array.from(v)) : v);

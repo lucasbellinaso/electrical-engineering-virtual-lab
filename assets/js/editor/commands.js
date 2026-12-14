@@ -437,7 +437,9 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         const params = resolveParams(d1, carried);
         // sibling families keep the port of the same index; `variants.byId` (switch contacts and poles): the port of the same id
         const before = descriptorPorts(d0, c.params), after = descriptorPorts(d1, params);
-        const map = new Map(before.map((p, i) => [p.id, d0.variants?.byId ? after.find((q) => q.id === p.id)?.id : after[i]?.id]));
+        // `variants.role(portId, type)` (Clarke / Park): the port with the same role, whatever it is called
+        const role = d0.variants?.role;
+        const map = new Map(before.map((p, i) => [p.id, role ? after.find((q) => role(q.id, newType) === role(p.id, c.type))?.id : d0.variants?.byId ? after.find((q) => q.id === p.id)?.id : after[i]?.id]));
         const ep = (e) => (e.componentId === id ? {...e, portId: map.get(e.portId)} : e);
         const touches = (w) => w.from.componentId === id || w.to.componentId === id;
         const gone = s.wires.filter((w) => touches(w) && [w.from, w.to].some((e) => e.componentId === id && !map.get(e.portId)));
