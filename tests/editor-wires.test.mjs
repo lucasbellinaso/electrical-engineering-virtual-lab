@@ -382,3 +382,18 @@ test('moving the components on both sides of a T junction carries the junction a
   st.moveComponents(['R1'], 0, 10);
   assert.deepEqual(doc.state.junctions[0].position, {x: 14, y: -10});
 });
+
+test('moving both blocks of a T junction sideways: the vertical branch to the fixed component still meets the line at the junction', () => {
+  const {doc, st} = setup();
+  res(st, 2, 0); res(st, 30, 0); res(st, 16, 20);    // R1.b(4,0) R2.a(28,0); R3.a(14,20)
+  const w = st.addWire({from: ep('R1', 'b'), to: ep('R2', 'a')});
+  const w3 = st.addWire({from: ep('R3', 'a'), to: {wireId: w, point: {x: 14, y: 0}}});
+  for (const dx of [10, -6]) {
+    st.moveComponents(['R1', 'R2'], dx, 0);
+    const j = doc.state.junctions[0].position, p = pts(doc, w3);
+    assert.deepEqual(p.at(-1), j);
+    assert.ok(isOrthogonalPath(p));
+    assert.equal(p.at(-1).x, p.at(-2).x, 'the branch arrives vertically, not along the through line');
+    assert.equal(doc.nets().length, 1);
+  }
+});

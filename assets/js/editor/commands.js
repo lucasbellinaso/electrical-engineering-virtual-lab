@@ -47,6 +47,17 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
       if (!moved(w.from) && !moved(w.to)) return w;
       const oldPts = fullPts(prev, w), a = pos(next, w.from), b = pos(next, w.to);
       let pts = followEnds(oldPts, a, b);
+      // A straight branch whose end is a junction that travelled: keep it arriving along its own axis (a Z), instead of an L whose last leg runs
+      // along the through line and would meet it away from the dot.
+      if (oldPts.length === 2 && pts.length === 3 && (moved(w.from) !== moved(w.to)) && (w.from.junctionId !== undefined || w.to.junctionId !== undefined)) {
+        const [o0, o1] = oldPts, vert = o0.x === o1.x;
+        const flip = vert ? a.y !== b.y : a.x !== b.x;
+        if (flip && (vert ? a.x !== b.x : a.y !== b.y)) {
+          pts = vert ? [a, {x: a.x, y: Math.round((a.y + b.y) / 2)}, {x: b.x, y: Math.round((a.y + b.y) / 2)}, b]
+                     : [a, {x: Math.round((a.x + b.x) / 2), y: a.y}, {x: Math.round((a.x + b.x) / 2), y: b.y}, b];
+          pts = simplifyPath(pts);
+        }
+      }
       if (!pts.every((p, i) => i === 0 || p.x === pts[i - 1].x || p.y === pts[i - 1].y)) pts = orthogonalizePath(pts);
       const vertices = mapVerts(pts);
       if (sameVerts(vertices, w.vertices)) return w;
