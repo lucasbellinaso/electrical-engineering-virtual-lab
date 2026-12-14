@@ -488,6 +488,31 @@ BLOCKS.relay = {
   },
   update: (s) => { s.st.set(s.nx); },
 };
+/**
+ * latch SR: S liga Q, R desliga; S = R = 0 mantém; S = R = 1 segue `priority` (padrão: reset). Saídas q e qn = !q.
+ * Entradas >= 0,5 são verdadeiras. `q0` é o estado inicial. Com eventos de comutação, o motor aplica S e R nos instantes exatos.
+ */
+export const latchNext = (q, s, r, setWins) => (s && r ? (setWins ? 1 : 0) : s ? 1 : r ? 0 : q);
+BLOCKS.latch = {
+  feedthrough: () => true, sampleTime: () => 0,
+  widths: (p, inW, c) => { const w = bwidth(inW, 2, c.id); return w === null ? null : [w, w]; },
+  defaultWidth: 1,
+  types: () => ['bool', 'bool'],
+  init: (p, c) => {
+    const w = c.outW[0], priority = p.priority ?? 'reset', q0 = String(p.q0 ?? '0');
+    if (priority !== 'reset' && priority !== 'set') throw new Error(`fastsim: ${c.id}.priority deve ser reset ou set`);
+    if (q0 !== '0' && q0 !== '1') throw new Error(`fastsim: ${c.id}.q0 deve ser 0 ou 1`);
+    return { setWins: priority === 'set', st: new Uint8Array(w).fill(+q0), nx: new Uint8Array(w) };
+  },
+  output: (s, ins, outs) => {
+    const set = ins[0], res = ins[1], q = outs[0], qn = outs[1];
+    for (let i = 0; i < q.length; i++) {
+      const v = latchNext(s.st[i], set[set.length === 1 ? 0 : i] >= 0.5, res[res.length === 1 ? 0 : i] >= 0.5, s.setWins);
+      s.nx[i] = v; q[i] = v; qn[i] = 1 - v;
+    }
+  },
+  update: (s) => { s.st.set(s.nx); },
+};
 /** backlash (folga): largura `width` da banda morta; a saída só se move quando a entrada vence a folga: y = u − w/2 se u > y + w/2; y = u + w/2 se u < y − w/2; senão mantém. */
 BLOCKS.backlash = {
   feedthrough: () => true, sampleTime: () => 0,
