@@ -98,3 +98,25 @@ test('validação: métodos, frequência/Nyquist, domínios, singularidades e li
   for (const den of [[1, 0], [1, 1]]) assert.throws(() => d2cModel(tf([1], den, 0.1), 'matched'));
   assert.throws(() => c2dModel(tf([1], [1, -1e6]), 1, 'matched'));
 });
+
+test('impulse: resposta amostrada, MIMO e restrições', () => {
+  const T = 0.1;
+  const a = Math.exp(-T);
+  const d = c2dModel(tf([1], [1, 1]), T, 'impulse');
+  near(d.num, [T, 0], 1e-12); near(d.den, [1, -a], 1e-12);
+  const G = ss([[-1, 0], [0, -2]], [[1, 2], [3, 4]], [[1, 2], [3, 4]], [[0, 0], [0, 0]]);
+  const before = JSON.stringify(G);
+  const M = c2dModel(G, T, 'impulse');
+  let power = [[1, 0], [0, 1]];
+  near(M.D.flat(), mmul(G.C, G.B).flat().map(x => x * T));
+  for (let k = 1; k <= 5; k++) {
+    const expected = [[Math.exp(-k*T), 0], [0, Math.exp(-2*k*T)]];
+    near(mmul(M.C, mmul(power, M.B)).flat(), mmul(G.C, mmul(expected, G.B)).flat().map(x => x * T));
+    power = mmul(power, M.A);
+  }
+  assert.equal(JSON.stringify(G), before);
+  assert.throws(() => c2dModel(tf([1, 2], [1, 3]), T, 'impulse'), /estritamente/);
+  assert.throws(() => c2dModel(ss([[-1]], [[1]], [[1]], [[0.1]]), T, 'impulse'), /estritamente/);
+  assert.throws(() => d2cModel(d, 'impulse'), /contínua/);
+  assert.throws(() => d2dModel(d, T, 'impulse'), /contínua/);
+});

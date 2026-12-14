@@ -6,7 +6,7 @@
 export const DOCS = {
  "latexname": "Define la notación LaTeX de una variable.",
  "d2d": "d2d(sys, Ts[, método[, Wc]]): cambia el período de muestreo mediante d2c y c2d con el mismo método. Métodos 'zoh' (por defecto), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (Wc por debajo de Nyquist en ambos períodos), 'matched' (SISO) y 'euler' (didáctico).",
- "c2dm": "[numd, dend] = c2dm(num, den, Ts[, método[, Wc]]) o [Ad, Bd, Cd, Dd] = c2dm(A, B, C, D, Ts[, método[, Wc]]): mismo cálculo de c2d, con salida en coeficientes (filas) o matrices. Métodos 'zoh' (por defecto), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc en rad/s), 'matched' (SISO) y 'euler' (directo, didáctico). Ts positivo finito; sin sistemas impropios.",
+ "c2dm": "[numd, dend] = c2dm(num, den, Ts[, método[, Wc]]) o [Ad, Bd, Cd, Dd] = c2dm(A, B, C, D, Ts[, método[, Wc]]): mismo cálculo de c2d, con salida en coeficientes (filas) o matrices. Métodos 'zoh' (por defecto), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc en rad/s), 'matched' (SISO), 'euler' (directo, didáctico) e 'impulse' (sistemas estrictamente propios). Ts positivo finito; sin sistemas impropios.",
  "zeros": "Matriz de ceros: zeros(n), zeros(m,n) o zeros([m n]).",
  "ones": "Matriz de unos: ones(n), ones(m,n) o ones([m n]).",
  "eye": "Matriz identidad: eye(n), eye(m,n) o eye([m n]).",
@@ -248,7 +248,7 @@ export const DOCS = {
  "lsim": "[y, t, x] = lsim(sys, u, t[, x0]): simulación con entrada arbitraria (t uniforme; entrada mantenida entre muestras).",
  "initial": "[y, t, x] = initial(sys, x0[, t]): respuesta libre a la condición inicial x0 (sistema ss).",
  "stepinfo": "Métricas del escalón, fila [RiseTime SettlingTime SettlingMin SettlingMax Overshoot Undershoot Peak PeakTime]; stepinfo(sys) o stepinfo(y, t).",
- "c2d": "c2d(sys, Ts[, método[, Wc]]): discretiza conservando TF/SS/ZPK. Métodos 'zoh' (por defecto), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc en rad/s), 'matched' (SISO) y 'euler' (directo, didáctico).",
+ "c2d": "c2d(sys, Ts[, método[, Wc]]): discretiza conservando TF/SS/ZPK. Métodos 'zoh' (por defecto), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc en rad/s), 'matched' (SISO), 'euler' (directo, didáctico) e 'impulse' (sistemas estrictamente propios).",
  "d2c": "d2c(sys[, método[, Wc]]): convierte discreto a continuo. Métodos 'zoh' (por defecto), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc en rad/s), 'matched' (SISO, logaritmo principal) y 'euler' (inversa de Euler directo).",
  "ctrb": "Matriz de controlabilidad [B AB ... A^(n-1)B]: ctrb(A, B) o ctrb(sys).",
  "obsv": "Matriz de observabilidad [C; CA; ...; CA^(n-1)]: obsv(A, C) u obsv(sys).",
@@ -1328,6 +1328,7 @@ export const FORMS = {
   "matrices de espacio de estados, con cuatro salidas",
   "Tustin con predistorsión en la frecuencia Wc en rad/s",
   "predistorsión en espacio de estados; Wc por debajo de Nyquist",
+  "invariancia al impulso; requiere un sistema estrictamente propio",
   "mapeo de polos y ceros SISO, con ajuste de ganancia en DC",
   "Euler directo: sustituye s por (z-1)/Ts, para uso didáctico",
   "bilinear es un alias de tustin; una salida devuelve solo el numerador"
@@ -1337,6 +1338,7 @@ export const FORMS = {
   "discretiza por el método de Tustin",
   "alias de tustin, conservando la representación del sistema",
   "predistorsión en la frecuencia Wc en rad/s, por debajo de Nyquist",
+  "invariancia al impulso; requiere un sistema estrictamente propio",
   "mapeo de polos y ceros, solo SISO",
   "Euler directo: s = (z-1)/Ts; puede perder estabilidad con Ts grande"
  ],

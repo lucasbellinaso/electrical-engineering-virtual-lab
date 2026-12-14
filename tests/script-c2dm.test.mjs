@@ -71,7 +71,7 @@ test('c2dm: entradas inválidas e limites de saídas usam ScriptError com nome c
     [[...args, 'tustin', 1, 2, 3, 4], 1, 'tooManyInputs'],
     [args, 3, 'tooManyOutputs'],
     ...[0, -1, NaN, Infinity, -Infinity, R([[1, 2]]), complexScalar(1, 1)].map(T => [[10, args[1], T], 2, 'badArgument']),
-    ...['foh', 'impulse', 'prewarp', 'bad', 1].map(m => [[...args, m], 2, 'badArgument']),
+    ...['foh', 'prewarp', 'bad', 1].map(m => [[...args, m], 2, 'badArgument']),
     [[R([[1, 2], [3, 4]]), args[1], 0.01], 2, 'badArgument'],
     [[complexScalar(1, 1), args[1], 0.01], 2, 'badArgument'],
     [[R([[]]), args[1], 0.01], 2, 'badArgument'],
@@ -171,3 +171,22 @@ Gz2 = d2d(Gzd,0.08,'matched');
     }
   });
 }
+
+for (const mode of ['debug', 'fast']) test(`impulse em c2d e c2dm (${mode})`, async () => {
+  const r = await runScript(`
+G = tf(1, [1 1]); T = 0.1;
+Gd = c2d(G, T, 'impulse');
+[n, d] = c2dm(1, [1 1], T, 'impulse');
+[n2, d2] = tfdata(Gd, 'v');
+[A,B,C,D] = c2dm(-1, 1, 1, 0, T, 'impulse');
+`, { mode });
+  assert.equal(r.error, null, JSON.stringify(r.error));
+  near(r.env.n, [0.1, 0]); near(r.env.d, [1, -Math.exp(-0.1)]);
+  near(r.env.n2, values(r.env.n)); near(r.env.d2, values(r.env.d));
+  near(r.env.A, [Math.exp(-0.1)]); near(r.env.B, [0.1*Math.exp(-0.1)]);
+  near(r.env.C, [1]); near(r.env.D, [0.1]);
+  for (const source of ["c2d(tf([1 2],[1 3]),0.1,'impulse');", "d2c(c2d(tf(1,[1 1]),0.1),'impulse');", "d2d(c2d(tf(1,[1 1]),0.1),0.1,'impulse');"]) {
+    const bad = await runScript(source, { mode });
+    assert.equal(bad.error?.code, 'badArgument', JSON.stringify(bad.error));
+  }
+});

@@ -2518,7 +2518,7 @@ export const REGISTRY_INDEX = Object.freeze({
     "c2dm": {
       "name": "c2dm",
       "aliases": [],
-      "doc": "[numd, dend] = c2dm(num, den, Ts[, método[, Wc]]) ou [Ad, Bd, Cd, Dd] = c2dm(A, B, C, D, Ts[, método[, Wc]]): mesmo cálculo de c2d, com saída em coeficientes (linhas) ou matrizes. Métodos 'zoh' (padrão), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc em rad/s), 'matched' (SISO) e 'euler' (direto, didático). Ts positivo finito; sem sistemas impróprios.",
+      "doc": "[numd, dend] = c2dm(num, den, Ts[, método[, Wc]]) ou [Ad, Bd, Cd, Dd] = c2dm(A, B, C, D, Ts[, método[, Wc]]): mesmo cálculo de c2d, com saída em coeficientes (linhas) ou matrizes. Métodos 'zoh' (padrão), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc em rad/s), 'matched' (SISO), 'euler' (direto, didático) e 'impulse' (sistema estritamente próprio). Ts positivo finito; sem sistemas impróprios.",
       "example": "[num_z, den_z] = c2dm(10, [1 30], 0.01, 'tustin')",
       "minIn": 3,
       "maxIn": 7,
@@ -2527,7 +2527,7 @@ export const REGISTRY_INDEX = Object.freeze({
     "c2d": {
       "name": "c2d",
       "aliases": [],
-      "doc": "c2d(sys, Ts[, método[, Wc]]): discretiza preservando TF/SS/ZPK. Métodos 'zoh' (padrão), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc em rad/s), 'matched' (SISO) e 'euler' (direto, didático).",
+      "doc": "c2d(sys, Ts[, método[, Wc]]): discretiza preservando TF/SS/ZPK. Métodos 'zoh' (padrão), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc em rad/s), 'matched' (SISO), 'euler' (direto, didático) e 'impulse' (sistema estritamente próprio).",
       "example": "Gd = c2d(G, 0.1, 'tustin')",
       "minIn": 2,
       "maxIn": 4,

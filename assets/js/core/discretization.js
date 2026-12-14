@@ -9,7 +9,7 @@ import { tf2zpk, zpk2tf } from './analysis.js';
 import { eye, mmul, madd, mscale, msolve } from './matrix.js';
 import { mul, div } from './complex.js';
 
-const METHODS = ['zoh', 'tustin', 'bilinear', 'prewarp', 'matched', 'euler'];
+const METHODS = ['zoh', 'tustin', 'bilinear', 'prewarp', 'matched', 'euler', 'impulse'];
 const ORIGIN_TOL = 1e-10;
 
 /** Valida também argumentos opcionais: frequência só existe em prewarp, 0<w<pi/T. */
@@ -113,6 +113,12 @@ export function c2dModel(sys, T, method = 'zoh', w) {
   const c = asSS(s);
   const { A, B, C, D } = c;
   const n = A.length;
+  if (method === 'impulse') {
+    if (D.some(row => row.some(value => value !== 0))) throw new RangeError('Impulse exige sistema estritamente próprio (D = 0).');
+    if (n === 0) return result(c, isTF, T);
+    const { Ad } = c2d(A, B, T);
+    return result({ A: Ad, B: mscale(mmul(Ad, B), T), C, D: mscale(mmul(C, B), T) }, isTF, T);
+  }
   if (n === 0) return result(c, isTF, T);
   if (method === 'zoh') {
     const { Ad, Bd } = c2d(A, B, T);
@@ -136,6 +142,7 @@ export function d2cModel(sys, method = 'zoh', w) {
   const s = model(sys);
   const T = s.dt;
   method = conversionMethod(method, w, T);
+  if (method === 'impulse') throw new RangeError('Impulse só é suportado na conversão contínua para discreta.');
   const isTF = s.A === undefined;
   if (method === 'matched') return matchedResult(matched(s, T, true), isTF, 0);
   const c = asSS(s);
@@ -151,6 +158,7 @@ export function d2dModel(sys, T, method = 'zoh', w) {
   const s = model(sys);
   conversionMethod(method, w, s.dt);
   conversionMethod(method, w, T);
+  if (method === 'impulse') throw new RangeError('Impulse só é suportado na conversão contínua para discreta.');
   if (s.dt === T) return s;
   return c2dModel(d2cModel(s, method, w), T, method, w);
 }

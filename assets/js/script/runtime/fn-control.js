@@ -709,8 +709,8 @@ ENTRIES.push(
 
 function conversionArgs(method, frequency, T, name) {
   const m = method === undefined ? 'zoh' : method;
-  if (!['zoh', 'tustin', 'bilinear', 'prewarp', 'matched', 'euler'].includes(m)) {
-    bad(name, "método não suportado; use 'zoh', 'tustin', 'bilinear', 'prewarp', 'matched' ou 'euler'.");
+  if (!['zoh', 'tustin', 'bilinear', 'prewarp', 'matched', 'euler', 'impulse'].includes(m)) {
+    bad(name, "método não suportado; use 'zoh', 'tustin', 'bilinear', 'prewarp', 'matched', 'euler' ou 'impulse'.");
   }
   if (!Number.isFinite(T)) bad(name, 'Ts deve ser finito.');
   if (!(T > 0)) bad(name, 'Ts deve ser positivo.');
@@ -744,6 +744,10 @@ function c2dFn(a, name = 'c2d') {
   const T = realScalar(a[1], name, 'Ts');
   const [m, w] = conversionArgs(a[2], a[3], T, name);
   const c = modelCore(s, m, name);
+  if (m === 'impulse') {
+    const direct = s.kind === 'ss' ? c.D.some(row => row.some(v => v !== 0)) : c.num.length === c.den.length && c.num[0] !== 0;
+    if (direct) bad(name, 'Impulse exige sistema estritamente próprio (D = 0).');
+  }
   const r = S.guard(name, () => c2dModel(c, T, m, w));
   return [convertedModel(s, r, T, name)];
 }
@@ -767,6 +771,7 @@ function d2cFn(a) {
   const s = needSys(a[0], name);
   if (!(s.Ts > 0)) fail('sysNotDiscrete', { name });
   const [m, w] = conversionArgs(a[1], a[2], s.Ts, name);
+  if (m === 'impulse') bad(name, 'Impulse só é suportado na conversão contínua para discreta.');
   const c = modelCore(s, m, name);
   const r = S.guard(name, () => d2cModel(c, m, w));
   return [convertedModel(s, r, 0, name)];
@@ -779,6 +784,7 @@ function d2dFn(a) {
   const T = realScalar(a[1], name, 'Ts');
   const [m, w] = conversionArgs(a[2], a[3], T, name);
   conversionArgs(m, w, s.Ts, name);
+  if (m === 'impulse') bad(name, 'Impulse só é suportado na conversão contínua para discreta.');
   const c = modelCore(s, m, name);
   const r = S.guard(name, () => d2dModel(c, T, m, w));
   return [convertedModel(s, r, T, name)];
@@ -787,12 +793,12 @@ function d2dFn(a) {
 ENTRIES.push(
   entry({
     name: 'c2dm', fn: c2dmFn, minIn: 3, maxIn: 7, maxOut: 4, onComplex: 'n/a',
-    doc: "[numd, dend] = c2dm(num, den, Ts[, método[, Wc]]) ou [Ad, Bd, Cd, Dd] = c2dm(A, B, C, D, Ts[, método[, Wc]]): mesmo cálculo de c2d, com saída em coeficientes (linhas) ou matrizes. Métodos 'zoh' (padrão), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc em rad/s), 'matched' (SISO) e 'euler' (direto, didático). Ts positivo finito; sem sistemas impróprios.",
+    doc: "[numd, dend] = c2dm(num, den, Ts[, método[, Wc]]) ou [Ad, Bd, Cd, Dd] = c2dm(A, B, C, D, Ts[, método[, Wc]]): mesmo cálculo de c2d, com saída em coeficientes (linhas) ou matrizes. Métodos 'zoh' (padrão), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc em rad/s), 'matched' (SISO), 'euler' (direto, didático) e 'impulse' (sistema estritamente próprio). Ts positivo finito; sem sistemas impróprios.",
     example: "[num_z, den_z] = c2dm(10, [1 30], 0.01, 'tustin')",
   }),
   entry({
     name: 'c2d', fn: (a) => c2dFn(a), minIn: 2, maxIn: 4, retKind: 'sys', onComplex: 'n/a',
-    doc: "c2d(sys, Ts[, método[, Wc]]): discretiza preservando TF/SS/ZPK. Métodos 'zoh' (padrão), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc em rad/s), 'matched' (SISO) e 'euler' (direto, didático).", example: "Gd = c2d(G, 0.1, 'tustin')",
+    doc: "c2d(sys, Ts[, método[, Wc]]): discretiza preservando TF/SS/ZPK. Métodos 'zoh' (padrão), 'tustin', 'bilinear' (alias de Tustin), 'prewarp' (exige Wc em rad/s), 'matched' (SISO), 'euler' (direto, didático) e 'impulse' (sistema estritamente próprio).", example: "Gd = c2d(G, 0.1, 'tustin')",
   }),
   entry({
     name: 'd2c', fn: d2cFn, minIn: 1, maxIn: 3, retKind: 'sys', onComplex: 'n/a',

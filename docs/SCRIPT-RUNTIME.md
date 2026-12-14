@@ -223,6 +223,7 @@ A API antiga `core/control.js:c2d(A,B,T)` continua disponível sem mudança.
 | `'zoh'` (padrão) | Exponencial da matriz aumentada para c2d; logaritmo matricial principal para d2c. A inversa rejeita polos discretos reais ≤ 0. |
 | `'tustin'`, `'bilinear'` | Alias exatos: s = (2/T)(z−1)/(z+1). Rejeita I−AT/2 singular na ida e Ad+I singular na volta. |
 | `'prewarp'` | Tustin com α = Wc/tan(Wc·T/2), s = α(z−1)/(z+1). Exige argumento adicional Wc em rad/s, finito e 0 < Wc < π/T; a frequência não é aceita nos outros métodos. Preserva a resposta complexa em Wc. |
+| `'impulse'` | Invariância ao impulso somente em `c2d`/`c2dm`, para sistemas estritamente próprios (D = 0), SISO ou MIMO. Usa g_d[k] = T·g(kT): Ad = exp(AT), Bd = T·Ad·B, Cd = C, Dd = T·C·B. A amostragem pode causar aliasing; não preserva necessariamente o ganho em DC. |
 | `'matched'` | SISO: polos e zeros finitos por z = exp(sT); zeros no infinito em −1, exceto um, preservando um atraso de amostra em sistemas estritamente próprios. Ajusta ganho em DC, ou o coeficiente do limite de baixa frequência para polos/zeros na origem. A inversa remove zeros em −1 e usa log(z)/T principal; rejeita polos/zeros em zero ou no eixo real negativo (após remover zeros em −1). Pode mudar a realização SS. |
 | `'euler'` | Extensão didática, Euler direto: s = (z−1)/T; Ad = I+AT, Bd = TB, Cd = C, Dd = D. Inversa algébrica A = (Ad−I)/T, B = Bd/T. Pode tornar instável um sistema contínuo estável se T for grande; não é Euler implícito. |
 

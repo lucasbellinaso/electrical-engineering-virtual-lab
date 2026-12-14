@@ -820,6 +820,7 @@ def('control', 'c2dm', [
   ["[Ad, Bd, Cd, Dd] = c2dm(A, B, C, D, Ts, 'tustin')","matrizes de espaço de estados, com quatro saídas"],
   ["[num_z, den_z] = c2dm(10, [1 30], 0.01, 'prewarp', 20)","Tustin com pré-distorção na frequência Wc em rad/s"],
   ["[Ad, Bd, Cd, Dd] = c2dm(A, B, C, D, Ts, 'prewarp', 10)","pré-distorção em espaço de estados; Wc abaixo de Nyquist"],
+  ["[num_z, den_z] = c2dm(10, [1 30], 0.01, 'impulse')","invariância ao impulso; exige sistema estritamente próprio"],
   ["[num_z, den_z] = c2dm(10, [1 30], 0.01, 'matched')","mapeamento de polos e zeros SISO, com ganho em DC"],
   ["[num_z, den_z] = c2dm(10, [1 30], 0.01, 'euler')","Euler direto: substituição de s por (z-1)/Ts, para uso didático"],
   ["num_z = c2dm(10, [1 30], 0.01, 'bilinear')","bilinear é alias de tustin; uma saída devolve só o numerador"],
@@ -830,6 +831,7 @@ def('control', 'c2d', [
   ["Gd = c2d(G, Ts, 'tustin')","discretiza pelo método de Tustin"],
   ["Gd = c2d(G, Ts, 'bilinear')","alias de tustin, preservando a representação do sistema"],
   ["Gd = c2d(G, Ts, 'prewarp', 10)","pré-distorção na frequência Wc em rad/s, abaixo de Nyquist"],
+  ["Gd = c2d(G, Ts, 'impulse')","invariância ao impulso; exige sistema estritamente próprio"],
   ["Gd = c2d(G, Ts, 'matched')","mapeamento de polos e zeros, somente SISO"],
   ["Gd = c2d(G, Ts, 'euler')","Euler direto: s = (z-1)/Ts; pode perder estabilidade com Ts grande"],
 ]);

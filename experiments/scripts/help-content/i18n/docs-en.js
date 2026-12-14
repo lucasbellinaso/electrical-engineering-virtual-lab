@@ -5,7 +5,7 @@
 
 export const DOCS = {
  "d2d": "d2d(sys, Ts[, method[, Wc]]): changes the sample time through d2c and c2d with the same method. Methods 'zoh' (default), 'tustin', 'bilinear' (Tustin alias), 'prewarp' (Wc below Nyquist at both sample times), 'matched' (SISO) and 'euler' (for teaching).",
- "c2dm": "[numd, dend] = c2dm(num, den, Ts[, method[, Wc]]) or [Ad, Bd, Cd, Dd] = c2dm(A, B, C, D, Ts[, method[, Wc]]): same calculation as c2d, returning coefficients (rows) or matrices. Methods 'zoh' (default), 'tustin', 'bilinear' (Tustin alias), 'prewarp' (requires Wc in rad/s), 'matched' (SISO) and 'euler' (forward, for teaching). Finite positive Ts; no improper systems.",
+ "c2dm": "[numd, dend] = c2dm(num, den, Ts[, method[, Wc]]) or [Ad, Bd, Cd, Dd] = c2dm(A, B, C, D, Ts[, method[, Wc]]): same calculation as c2d, returning coefficients (rows) or matrices. Methods 'zoh' (default), 'tustin', 'bilinear' (Tustin alias), 'prewarp' (requires Wc in rad/s), 'matched' (SISO), 'euler' (forward, for teaching) and 'impulse' (strictly proper systems). Finite positive Ts; no improper systems.",
  "zeros": "Matrix of zeros: zeros(n), zeros(m,n) or zeros([m n]).",
  "ones": "Matrix of ones: ones(n), ones(m,n) or ones([m n]).",
  "eye": "Identity matrix: eye(n), eye(m,n) or eye([m n]).",
@@ -247,7 +247,7 @@ export const DOCS = {
  "lsim": "[y, t, x] = lsim(sys, u, t[, x0]): simulation with an arbitrary input (uniform t; input held between samples).",
  "initial": "[y, t, x] = initial(sys, x0[, t]): free response to the initial condition x0 (ss system).",
  "stepinfo": "Step metrics, row [RiseTime SettlingTime SettlingMin SettlingMax Overshoot Undershoot Peak PeakTime]; stepinfo(sys) or stepinfo(y, t).",
- "c2d": "c2d(sys, Ts[, method[, Wc]]): discretizes preserving TF/SS/ZPK. Methods 'zoh' (default), 'tustin', 'bilinear' (Tustin alias), 'prewarp' (requires Wc in rad/s), 'matched' (SISO) and 'euler' (forward, for teaching).",
+ "c2d": "c2d(sys, Ts[, method[, Wc]]): discretizes preserving TF/SS/ZPK. Methods 'zoh' (default), 'tustin', 'bilinear' (Tustin alias), 'prewarp' (requires Wc in rad/s), 'matched' (SISO), 'euler' (forward, for teaching) and 'impulse' (strictly proper systems).",
  "d2c": "d2c(sys[, method[, Wc]]): converts discrete to continuous. Methods 'zoh' (default), 'tustin', 'bilinear' (Tustin alias), 'prewarp' (requires Wc in rad/s), 'matched' (SISO, principal logarithm) and 'euler' (inverse of forward Euler).",
  "ctrb": "Controllability matrix [B AB ... A^(n-1)B]: ctrb(A, B) or ctrb(sys).",
  "obsv": "Observability matrix [C; CA; ...; CA^(n-1)]: obsv(A, C) or obsv(sys).",
@@ -1327,6 +1327,7 @@ export const FORMS = {
   "state-space matrices, with four outputs",
   "Tustin with frequency prewarping at Wc in rad/s",
   "frequency prewarping in state space; Wc below Nyquist",
+  "impulse invariance; requires a strictly proper system",
   "SISO pole-zero matching, with DC gain matching",
   "forward Euler: replace s with (z-1)/Ts, for teaching",
   "bilinear is an alias of tustin; one output returns only the numerator"
@@ -1336,6 +1337,7 @@ export const FORMS = {
   "discretizes with the Tustin method",
   "alias of tustin, preserving the system representation",
   "frequency prewarping at Wc in rad/s, below Nyquist",
+  "impulse invariance; requires a strictly proper system",
   "pole-zero matching, SISO only",
   "forward Euler: s = (z-1)/Ts; large Ts can lose stability"
  ],
