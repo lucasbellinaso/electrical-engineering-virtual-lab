@@ -796,6 +796,8 @@ O bloco `tf` tem o parâmetro `form`: `polynomial` (padrão; `num`, `den`), `zpk
 
 ### Tempo discreto e múltiplas taxas
 
+No editor, o campo `offset` ("Instante da 1ª amostra") aparece só no `zoh` e no `sampler`, que definem quando a amostragem acontece. Os outros blocos amostrados aceitam `offset` no arquivo do modelo (modelos salvos simulam igual), sem campo na tela.
+
 Implementação: `sampleRate`, `schedule` e `hit` em `assets/js/fastsim/blocks.js`, `assignRates` em `model.js`, registro em `engine.js`; testes em
 `tests/fastsim-discrete-rates.test.mjs`.
 

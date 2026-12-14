@@ -30,7 +30,10 @@ function blockPorts(ins, outs, W, centre) {
 const num = (def, unit) => ({type: 'string', default: def, ...(unit ? {unit} : {})});
 const sineStartParams = () => ({startTime: num('0', 's'), beforeStart: {type: 'enum', options: ['initial', 'offset'], default: 'initial'}});
 /** Sampling offset of a sampled block (first sample at t = offset, then every Ts; docs/FAST-SIM.md, "Tempo discreto e múltiplas taxas"). */
-const OFFSET = {...num('0', 's'), since: true};
+// Instant of the first sample (s). Only the zero-order hold and the sampler show it: they set when the sampling happens. The other sampled
+// blocks keep the parameter, hidden, so saved models simulate the same.
+const SAMPLE_OFFSET = {...num('0', 's'), since: true};
+const OFFSET = {...SAMPLE_OFFSET, hidden: true};
 const txt = (def) => ({type: 'string', default: def});
 const OPS = ['>', '<', '>=', '<='];
 
@@ -509,11 +512,11 @@ resizableBlock('zpk', ['u'], ['y'], {prefix: 'ZPK', cat: '_engine', params: {z: 
 resizableBlock('rpk', ['u'], ['y'], {prefix: 'RPK', cat: '_engine', params: {r: txt('[1000]'), rc: txt('[]'), p: txt('[-1000]'), pc: txt('[]'), d: txt('0'), Ts: num('0', 's'), offset: OFFSET, dmethod: {type: 'string', default: '', since: true}, wc: {...num('1', 'rad/s'), since: true}}});
 resizableBlock('dtf', ['u'], ['y'], {prefix: 'DTF', cat: '_engine', params: {num: txt('[1]'), den: txt('[1 -0.5]'), Ts: num('1e-4', 's'), offset: OFFSET, ...ENGINE_DISC}});
 resizableBlock('dss', ['u'], ['y'], {prefix: 'DSS', cat: '_engine', params: {A: txt('[0.9]'), B: txt('[1]'), C: txt('[1]'), D: txt('0'), x0: txt('0'), Ts: num('1e-4', 's'), offset: OFFSET, ...ENGINE_DISC}});
-block('zoh', ['u'], ['y'], {prefix: 'ZOH', cat: 'discrete', params: {Ts: num('1e-4', 's'), offset: OFFSET}, val: ['Ts', 's']});
+block('zoh', ['u'], ['y'], {prefix: 'ZOH', cat: 'discrete', params: {Ts: num('1e-4', 's'), offset: SAMPLE_OFFSET}, val: ['Ts', 's']});
 // Sampler (amostrador): switch with an arrow and Tₛ above it. Ts (s) is the only editable rate (a number or an expression such as 1/fs or Ts/10); fs (Hz) and ωs (rad/s)
 // are shown small under Ts in the inspector (fieldHint), not on the canvas. Old files may still carry fs, ws and show: they are ignored. Pins at y = 30 so the label fits above the switch.
 def('sampler', {prefix: 'AMS', cat: 'discrete', W: 60, H: 40, ports: [port('in', 'u', 0, 30), port('out', 'y', 60, 30)],
-  params: {Ts: num('1e-4', 's'), offset: OFFSET}, obsoleteParams: ['fs', 'ws', 'show']});
+  params: {Ts: num('1e-4', 's'), offset: SAMPLE_OFFSET}, obsoleteParams: ['fs', 'ws', 'show']});
 block('delay', ['u'], ['y'], {prefix: 'DLY', cat: 'discrete', params: {Ts: num('1e-4', 's'), x0: txt('0'), offset: OFFSET}, val: ['Ts', 's']});
 // delayn: atraso de N amostras (z^-N), campos Ts, N (inteiro ≥ 1) e x0; o símbolo mostra z^-N; fs e ωs aparecem só no inspetor, abaixo de Ts.
 block('delayn', ['u'], ['y'], {prefix: 'DLN', cat: 'discrete', params: {Ts: num('1e-4', 's'), N: txt('2'), x0: txt('0'), offset: OFFSET}, val: ['N', '']});
