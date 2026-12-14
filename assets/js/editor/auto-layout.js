@@ -858,7 +858,8 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     for (let sweep = 0; sweep < 2; sweep++) {
       for (const c of list) {
         const base = placement.get(c.id), desc = registry.getType(c.type);
-        if (desc.dynamicPorts || desc.netLabel || !pinsOf(c).length) continue;
+        // dynamic ports are turned only while they are the descriptor's default ones (placementAfter works on those)
+        if ((desc.dynamicPorts && JSON.stringify(desc.portsFor(c.params ?? {})) !== JSON.stringify(desc.ports)) || desc.netLabel || !pinsOf(c).length) continue;
         const others = [...placement.entries()].filter(([id]) => id !== c.id).map(([id, p]) => boxOf(placedOf(comps.get(id), p), sz(comps.get(id))));
         let best = {pl: base, cost: cost(c, base)};
         const start = best.cost;

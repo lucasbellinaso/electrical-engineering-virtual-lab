@@ -272,7 +272,13 @@ const BLOCK = {
   },
   tdelay: ({text}) => text('e⁻ˢᵗ', 'mid', 'mid', 14, {tex: 'e^{-s\\tau_d}'}),
   delayn: ({text}) => text('z⁻ᴺ', 'mid', 'mid', 14, {tex: 'z^{-N}'}),
-  pwm: ({text}) => text('PWM', 'mid', 'mid', 12, {tex: rm('PWM')}),
+  // PWM with the carrier drawn under the name (none when it comes from the pin `c`); with several inputs the pins are numbered
+  pwm: ({text, path, p, W, H}) => {
+    const cx = W / 2, n = p.n > 1 ? Number(p.n) : 1, internal = p.carrier === 'triangle' || p.carrier === 'sawtooth';
+    text('PWM', cx, internal ? H / 2 - 7 : H / 2, 12, {tex: rm('PWM')});
+    if (internal) path(p.carrier === 'sawtooth' ? `M${cx - 14} ${H / 2 + 12}L${cx} ${H / 2 + 3}V${H / 2 + 12}L${cx + 14} ${H / 2 + 3}V${H / 2 + 12}` : `M${cx - 14} ${H / 2 + 12}L${cx - 7} ${H / 2 + 3}L${cx} ${H / 2 + 12}L${cx + 7} ${H / 2 + 3}L${cx + 14} ${H / 2 + 12}`);
+    if (n > 1) for (let k = 0; k < n; k++) { text(String(k + 1), 16, 20 + 20 * k, 9.5); text(String(k + 1), W - 16, 20 + 40 * k, 9.5); text(`${k + 1}′`, W - 16, 40 + 40 * k, 9.5); }
+  },
   real2complex: ({text}) => text('re + j·im', 'mid', 'mid', 10.5, {tex: '\\mathrm{re}+j\\,\\mathrm{im}'}),
   complex2real: ({text}) => text('z → re, im', 'mid', 'mid', 10.5, {tex: 'z\\to\\mathrm{re},\\mathrm{im}'}),
   absval: ({text}) => text('|z|', 'mid', 'mid', 14, {tex: '|z|'}),

@@ -268,7 +268,7 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `compare` | in: `a`,`b`; out: `y` (bool) | `op` (`>`,`<`,`>=`,`<=`). Desenho: triângulo comparador do EEVL Spice; + marca a entrada que precisa ser a maior (`a` em `>`/`>=`, `b` em `<`/`<=`) |
 | `not` | in: `u`; out: `y` | — |
 | `latch` | in: `s`,`r`; out: `q`,`qn` (bool) | Latch SR: `priority` (`reset` padrão \| `set`, quando S = R = 1), `q0` (`0` \| `1`). `qn` = não `q`. Com `switchingEvents` comuta no instante exato de S e R |
-| `pwm` | in: `m`, `c`; out: `g`, `gn` | `deadTime` (s) — `g = m > c`, `gn` complementar com tempo morto |
+| `pwm` | in: `m` (`m2`, `m3`), `c` (só com portadora externa); out: `g`, `gn` (`g2`, `g2n`, `g3`, `g3n`) | `n` (1 a 3 entradas, um par de saídas por entrada, mesma portadora); `carrier` (`external` padrão \| `triangle` \| `sawtooth`); com portadora interna `f` (Hz), `min`, `max`, `phase` (graus); `deadTime` (s) — `g = m > c`, `gn` complementar com tempo morto |
 | `datatype` | in: `u`; out: `y` | `to` (`bool` ≠0, `int`, `real`, `complex`), `round` (`round`\|`floor`\|`ceil`\|`trunc`, para `int`) |
 | `real2complex` | in: `re`, `im`; out: `z` | — (`z = re + j·im`, broadcast de larguras) |
 | `complex2real` | in: `z`; out: `re`, `im` | — |

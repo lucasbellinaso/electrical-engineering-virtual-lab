@@ -54,7 +54,7 @@ function fmt(numbers, v, unit) {
 /** Icon grid of a picker: at most ICON_COLS columns and ICON_ROWS rows (2 x 4 = 8 choices); more choices open a list. */
 export const ICON_COLS = 4, ICON_ROWS = 2, ICON_ROW_MAX = ICON_COLS * ICON_ROWS;
 /** Choices of a picker that go on rows of their own (one family per row, even with fewer than ICON_COLS), by component type. */
-const ICON_ROW_GROUPS = {voltmeter: VOLTMETER_STYLE_ROWS, logic: [['and', 'or', 'xor'], ['nand', 'nor']]};
+const ICON_ROW_GROUPS = {voltmeter: VOLTMETER_STYLE_ROWS, logic: [['and', 'or', 'xor'], ['nand', 'nor']], pwm: [['external', 'triangle', 'sawtooth']]};
 /** Rows of a picker's choice ids: the type's families when they cover every choice and fit the grid, else ICON_COLS per row; null: too many, use a list. */
 export function iconRowsOf(ids, groups = null) {
   if (groups) {
@@ -265,7 +265,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           input.addEventListener('eev-linked', () => { r.update(); updateSub(); });
           updateSub();
           wrap.append(r.row, subRow); line.append(wrap);
-        } else if (name === 'symbolStyle' || name === 'poles' || (name === 'angle' && comp.type === 'gearbox') || (name === 'op' && comp.type === 'logic')) {   // `thermal` stays a list: its options draw the same miniature
+        } else if (name === 'symbolStyle' || name === 'poles' || (name === 'angle' && comp.type === 'gearbox') || (name === 'op' && comp.type === 'logic') || (name === 'carrier' && comp.type === 'pwm')) {   // `thermal` stays a list: its options draw the same miniature
           input.hidden = true;
           const wrap = h('div', {class: 'eev-kind'});
           // voltmeter / ammeter: "with signal output" is a symbol of its own in the grid (the stored `output` flag follows it; no separate field)
@@ -281,7 +281,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
             if (typeof thumbnail !== 'function') return null;
             try {
               const style = meterIcons ? baseOf(styleId) : styleId;
-              let draft = {...comp.params, [name === 'angle' || name === 'poles' || name === 'op' ? name : 'symbolStyle']: style};
+              let draft = {...comp.params, [name === 'angle' || name === 'poles' || name === 'op' || name === 'carrier' ? name : 'symbolStyle']: style};
               if (meterIcons) draft.output = styleId.endsWith('-out');
               if (name === 'symbolStyle' && 'poles' in draft) draft.poles = '1';   // one pole shows the command choice; four would shrink it away
               const tdesc = registry.getType(comp.type);

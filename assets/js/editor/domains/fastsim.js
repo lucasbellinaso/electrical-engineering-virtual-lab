@@ -534,7 +534,15 @@ block('quantizer_s', ['u'], ['y'], {prefix: 'QZ', cat: '_engine', params: {Ts: n
 block('compare', ['a', 'b'], ['y'], {prefix: 'CMP', cat: 'logic', params: {op: {type: 'enum', options: OPS, default: '>'}}});
 block('not', ['u'], ['y'], {prefix: 'NOT', cat: 'logic'});
 block('latch', ['s', 'r'], ['q', 'qn'], {prefix: 'LAT', cat: 'logic', params: {priority: {type: 'enum', options: ['reset', 'set'], default: 'reset'}, q0: {type: 'enum', options: ['0', '1'], default: '0'}}});
-block('pwm', ['m', 'c'], ['g', 'gn'], {prefix: 'PWM', cat: 'logic', params: {deadTime: num('0', 's')}});
+// pwm: 1 to 3 modulating inputs (m, m2, m3) sharing one carrier, a complementary pair of outputs per input (g/gn, g2/g2n, g3/g3n). The carrier is
+// external (pin `c`, the default, as saved models and texts have it) or internal (triangle / sawtooth).
+export const PWM_CARRIERS = Object.freeze(['external', 'triangle', 'sawtooth']);
+const PWM_INTERNAL = {when: {carrier: ['triangle', 'sawtooth']}};
+export const pwmChannels = (p) => Array.from({length: Math.min(3, Math.max(1, Number(p.n ?? 1) || 1))}, (_, k) => ({m: k ? `m${k + 1}` : 'm', g: k ? `g${k + 1}` : 'g', gn: k ? `g${k + 1}n` : 'gn'}));
+dynBlock('pwm', (p) => ({ins: [...pwmChannels(p).map((x) => x.m), ...(p.carrier === 'triangle' || p.carrier === 'sawtooth' ? [] : ['c'])], outs: pwmChannels(p).flatMap((x) => [x.g, x.gn])}),
+  {prefix: 'PWM', cat: 'logic', params: {n: count(1, 1, 3), carrier: {...MODE(PWM_CARRIERS, 'external'), since: true},
+    f: {...num('10e3', 'Hz'), since: true, ...PWM_INTERNAL}, min: {...txt('-1'), since: true, ...PWM_INTERNAL}, max: {...txt('1'), since: true, ...PWM_INTERNAL},
+    phase: {...num('0', '°'), since: true, ...PWM_INTERNAL}, deadTime: num('0', 's')}});
 // Agrupar (mux) / Separar (demux). Only signals of one kind (and `as` = vector, the default) -> they join scalar signals into one numeric vector / extract its elements.
 // Otherwise they carry a BUNDLE: N lines, each line its own kind (electrical / mechanical / thermal port or signal), in order, on one thick wire. A bundle is visual only: the simulator
 // never sees it, toNetlist (model.js) merges line i of every bundle block on a bundle net. The hidden param `lines` holds one code per line (e m t s; missing = s), detected from the

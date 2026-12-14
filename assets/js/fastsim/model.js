@@ -9,7 +9,7 @@ import { isDrawingType } from '../editor/drawing.js?v=1.1.168';
 import { controlledStyle, validateControlledParams } from '../editor/controlled-source-symbols.js';
 import { createFastsimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
-import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, LABEL_TYPES, isBundleBlock } from '../editor/domains/fastsim.js';
+import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, pwmChannels, LABEL_TYPES, isBundleBlock } from '../editor/domains/fastsim.js';
 import { BLOCKS, toVec, sineTiming, INTEGRATION_METHODS, sampleRate } from './blocks.js';
 import { createNetwork } from './network.js';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
@@ -63,6 +63,7 @@ export function portSpecs(type, params = {}) {
     case 'product': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
     case 'mux': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
     case 'selector': return [I('u'), ...(params.mode === 'port' ? [I('idx')] : []), O('y')];
+    case 'pwm': { const ch = pwmChannels(params); return [...ch.map((x) => I(x.m)), ...(params.carrier === 'triangle' || params.carrier === 'sawtooth' ? [] : [I('c')]), ...ch.flatMap((x) => [O(x.g), O(x.gn)])]; }
     case 'logic': case 'minmax': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
     case 'integrator': case 'dintegrator': return [I('u'), ...(['reset', 'reset-pause'].includes(params.layout) ? [I('r')] : []), ...(params.layout === 'reset-pause' ? [I('h')] : []), O('y')];   // r: reset, h: pausa (hold)
     case 'tf': case 'ss': case 'dtf': case 'dss': case 'zpk': case 'rpk': return [I('u'), O('y')];   // resizable boxes (cols x rows): the pins do not change
@@ -740,7 +741,21 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         return sig;
       });
     }
-    if (BLOCKS[c.type]) {
+    // PWM with an internal carrier or several inputs: one `carrier` block (if internal) and one two-input `pwm` per modulating signal
+    if (c.type === 'pwm' && ((c.params.carrier ?? 'external') !== 'external' || pwmChannels(c.params).length > 1)) {
+      let carrierNet = c.ports.c;
+      if ((c.params.carrier ?? 'external') !== 'external') {
+        const { f, min, max, phase } = c.params;
+        const car = { id: `${c.id}_car`, type: 'carrier', params: { f, min, max, phase, duty: c.params.carrier === 'sawtooth' ? 1 : 0.5 }, ports: { y: `${c.id}.car` }, specs: [{ id: 'y', dir: 'out' }] };
+        blocks.push({ id: car.id, type: 'carrier', comp: car, outSig: [outSigOf(car, 'y')], inSig: [] });
+        carrierNet = car.ports.y;
+      }
+      pwmChannels(c.params).forEach((ch, k) => {
+        const id = k ? `${c.id}_p${k + 1}` : c.id;
+        const one = { id, type: 'pwm', params: { deadTime: c.params.deadTime }, ports: { m: c.ports[ch.m], c: carrierNet }, specs: [{ id: 'm', dir: 'in' }, { id: 'c', dir: 'in' }] };
+        blocks.push({ id, type: 'pwm', comp: one, outSig: [outSigOf(c, ch.g), outSigOf(c, ch.gn)], inSig: [] });
+      });
+    } else if (BLOCKS[c.type]) {
       const outs = c.specs.filter((s) => s.dir === 'out').map((s) => outSigOf(c, s.id));
       blocks.push({ id: c.id, type: c.type, comp: c, outSig: outs, inSig: [] });
     } else if (c.type === 'port') {
