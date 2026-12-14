@@ -190,11 +190,14 @@ export function blockLocalBox(typeId, params = {}) {
  * symbol `block`, category, params and the cross-field check. Input/output pins of the default parameters are `ports`.
  */
 export function blockDescriptorSpecs() {
+  // Min / Max: one palette item, the function is chosen by icon in the properties
+  const minmax = {param: 'fn', options: ['min', 'max'].map((fn) => ({value: fn, type: 'math_' + fn, labelKey: 'variant.minmax.' + fn}))};
   const spec = (id, name, category, shape, parameterSchema, hidden = false) => ({
     id, nameKey: 'editor.analog.' + id, name, category, netlist: {kind: 'card', prefix: 'E', letter: 'E', block: true},
     ...(parameterSchema.symbolStyle ? {layoutParams: LAYOUT_PARAMS.filter((k) => k in parameterSchema)} : {}),
     ports: blockPorts(id, defaults(parameterSchema)), portsFor: (params) => blockPorts(id, params), center: {x: BLOCK_WIDTH / 2, y: 0},
     symbol: {renderer: 'block', shape, bbox: {x: 0, y: -20, w: BLOCK_WIDTH, h: id === BEHAVIORAL_SOURCE_TYPE ? 50 : 40}},
+    ...(id === 'math_min' || id === 'math_max' ? {variants: minmax} : {}),
     parameterSchema, check: (params) => checkBlockParams(id, params), derive: (values, changed) => deriveBlockParams(id, values, changed),
     solver: {analyses: Object.freeze(['dc', 'ac', 'tran'])}, ...(hidden ? {hiddenByDefault: true} : {})
   });

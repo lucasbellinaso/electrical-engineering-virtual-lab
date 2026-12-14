@@ -230,7 +230,7 @@ const BLOCK = {
   gain: null, sum: null, product: null,
   saturation: ({path}) => path('M20 {H-12}H28L52 12H60'),
   dynamic_saturation: ({path, text}) => { path('M20 {H-14}H28L52 14H60'); text('lim', 'mid', 'mid', 8, {tex: rm('lim')}); },
-  rate_limiter: ({path}) => path('M18 {H-12}H26L50 12H62M22 {H-18}L36 {H-30}'),
+  rate_limiter: ({path, text}) => { path('M18 {H-8}H30L52 {H-24}H62'); text('du/dt', 'mid', 14, 10, {tex: '\\frac{d}{dt}'}); },
   deadzone: ({path}) => path('M16 {H-12}L30 {H-22}H44L58 12'),
   relay: ({path}) => path('M16 {H-12}H44V12H62M16 {H-12}H30V12'),
   backlash: ({path}) => path('M18 {H-14}L34 {H-14}L50 12M18 {H-14}L30 {H-8}H46L60 12'),

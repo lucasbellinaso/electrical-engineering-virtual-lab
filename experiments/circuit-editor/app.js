@@ -135,6 +135,7 @@ function buildPalette() {
     const d = registry.getType(name);
     if (d.annotation) continue;   // text notes come from the Text tool, not from the palette
     if (name === 'cinductor') continue;   // coupled inductors are chosen in the properties of the transformer
+    if (name === 'math_max') continue;   // Min / Max: one item, the function is chosen in its properties
     const id = PALETTE_GROUPS.includes(d.category) ? d.category : 'basic', {grid, count} = cats[id];
     const pv = METER_PALETTE_PREVIEW[name] ?? null, params = {...Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default])), ...pv?.params};
     const b = el('button', {type: 'button', class: 'ce-pal', 'data-type': name, 'aria-pressed': String(activeType === name), 'data-group': id});
@@ -146,7 +147,7 @@ function buildPalette() {
       svg.append(out.node);
       b.append(svg);
     } catch { /* no preview */ }
-    b.append(el('span', {}, typeLabel(name)));
+    b.append(el('span', {}, name === 'math_min' ? tr('palette.minmax') : typeLabel(name)));
     b.addEventListener('click', (e) => { activeType = name; view.setTool('insert', {type: name, keep: !mobile?.isPhone(), confirm: !!mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
     grid.append(b); count.textContent = String(+count.textContent + 1);
   }
