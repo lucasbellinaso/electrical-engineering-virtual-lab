@@ -29,7 +29,7 @@ import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath
 import {routeOrthogonal} from '../view/wire-route.js?v=1.1.183';
 import {splitSharedRuns} from '../wire-junctions.js?v=1.1.183';
 import {isDrawingType} from '../drawing.js?v=1.1.183';
-import {clearPinsFromWires} from '../wire-clearance.js?v=1.1.183';
+import {clearPinsFromWires, reorientRepair} from '../wire-clearance.js?v=1.1.183';
 import {segmentInRect, crossPoint, analyzeWires, wireQualityScore} from '../wire-quality.js?v=1.1.183';
 
 /** Ports of one net closer than this (Manhattan, px) are joined by a new wire; farther clusters get net labels named after the node. */
@@ -954,26 +954,58 @@ function renameStaleLabels(W, live) {
  */
 export function parseNetlistText(text, opts = {}) {
   const base = parseNetlistTextOnce(text, {...opts, placement: opts.placement ?? PLACEMENTS[0]});
+  if (opts.placement && opts.clearPins && base.state) return clearPins(opts.registry ?? opts.previousDoc?.registry ?? defaultRegistry(), base, text, opts.clearPins === 'reorient');
   if (opts.placement || !base.state) return base;
-  const n = AUTO_PLACED.get(base) ?? 0;
-  if (n < 3 || n > 24) return opts.previousDoc ? base : clearPins(opts.registry ?? defaultRegistry(), base, text);   // incremental edits and big diagrams keep the first layout (each variant is a full layout)
   const reg = opts.registry ?? opts.previousDoc?.registry ?? defaultRegistry();
-  const quality = (r) => wireQualityScore(analyzeWires(r.state, reg, {bodyOf: (c) => symbolBodyBox(reg, c)}));
-  const tries = [{r: base, score: quality(base)}];
-  for (const v of PLACEMENTS.slice(1)) {
-    if (Math.min(...tries.map((t) => t.score)) === 0) break;
-    const r = parseNetlistTextOnce(text, {...opts, placement: v});
-    if (r.state && r.ok === base.ok) tries.push({r, score: quality(r)});
+  const report = (r) => analyzeWires(r.state, reg, {bodyOf: (c) => symbolBodyBox(reg, c)});
+  const quality = (r) => wireQualityScore(report(r));
+  const n = AUTO_PLACED.get(base) ?? 0;
+  let pick = base;
+  if (n >= 3 && n <= 24) {   // incremental edits and big diagrams keep the first layout (each variant is a full layout)
+    const tries = [{r: base, score: quality(base)}];
+    for (const v of PLACEMENTS.slice(1)) {
+      if (Math.min(...tries.map((t) => t.score)) === 0) break;
+      const r = parseNetlistTextOnce(text, {...opts, placement: v});
+      if (r.state && r.ok === base.ok) tries.push({r, score: quality(r)});
+    }
+    // the best score wins; near ties (a bend or two) go to the first variant
+    const best = Math.min(...tries.map((t) => t.score));
+    pick = tries.find((t) => t.score <= best + PLACEMENT_TOLERANCE).r;
   }
-  // the best score wins; near ties (a bend or two) go to the first variant
-  const best = Math.min(...tries.map((t) => t.score));
-  const pick = tries.find((t) => t.score <= best + PLACEMENT_TOLERANCE).r;
-  return opts.previousDoc ? pick : clearPins(reg, pick, text);
+  if (opts.previousDoc) return pick;
+  // The criteria are requirements, not penalties: when the layout still breaks one, the components are spaced further apart (the gap between
+  // bodies grows, which opens channels for the wires) and the diagram is laid out again, until none is broken or MARGIN_LADDER runs out; the
+  // best candidates then get the repair that turns components (wire-clearance.js `reorientRepair`).
+  const adaptive = n >= 3 && n <= MAX_ADAPTIVE && !/^\s*\*\s*@wire\b/m.test(text);
+  const t0 = Date.now(), cands = [];
+  const consider = (r) => {
+    let out = clearPins(reg, r, text, false), key = hardKey(report(out));
+    if (key[0] > 0 && key[0] <= 3 && adaptive) { const fixed = clearPins(reg, r, text, true), k2 = hardKey(report(fixed)); if (k2[0] < key[0] || (k2[0] === key[0] && k2[1] < key[1])) { out = fixed; key = k2; } }
+    cands.push({out, key});
+  };
+  consider(pick);
+  if (adaptive) {
+    search: for (const margin of MARGIN_LADDER) for (const variant of [PLACEMENTS[0], PLACEMENTS[2]]) {
+      if (Math.min(...cands.map((c) => c.key[0])) === 0 || Date.now() - t0 > ADAPTIVE_BUDGET_MS) break search;
+      const r = parseNetlistTextOnce(text, {...opts, placement: {...variant, margin}});
+      if (r.state && r.ok === base.ok) consider(r);
+    }
+  }
+  cands.sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1]);
+  return cands[0].out;
 }
+/** Wire criteria that must hold in a finished automatic layout: [number of violations, quality score as the tie-break]. */
+const hardKey = (a) => [a.throughBody.length + a.pinsOnWire.length + a.overlaps.length + a.bodyOverlaps.length + a.crossingsNearPin.length, wireQualityScore(a)];
+/** Gaps (px) between bodies tried in turn when the layout at the default gap breaks a criterion, and the largest diagram (components placed) that gets it. */
+const MARGIN_LADDER = [60, 90, 130, 170];
+/** Time (ms) after which the adaptive search stops growing the gap and keeps the best layout found. */
+const ADAPTIVE_BUDGET_MS = 15000;
+const MAX_ADAPTIVE = 60;
 /** A wire keeps a grid step away from the pins it does not end at: the routes that pass over one are redone (wire-clearance.js). */
-function clearPins(reg, r, text) {
+function clearPins(reg, r, text, reorient = false) {
   if (!r.state || /^\s*\*\s*@wire\b/m.test(text)) return r;   // wires stored in the text are the user's drawing: left as they are
-  const out = {...r, state: clearPinsFromWires(r.state, reg, {bodyOf: (c) => symbolBodyBox(reg, c)}).state};
+  const bodyOf = (c) => symbolBodyBox(reg, c), cleared = clearPinsFromWires(r.state, reg, {bodyOf, extended: true}).state;
+  const out = {...r, state: reorient ? reorientRepair(cleared, reg, {bodyOf}).state : cleared};
   AUTO_PLACED.set(out, AUTO_PLACED.get(r) ?? 0);
   return out;
 }
@@ -1744,7 +1776,7 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
       }
       return s;
     };
-    const spot = searchSpot(W, c.type, {center: target, cost, exclude: c.id, params: c.params}) ?? {position: freeTarget(W), rotation: 0};
+    const spot = searchSpot(W, c.type, {center: target, cost, exclude: c.id, params: c.params, margin: PL.margin ?? PLACE_MARGIN, radius: PLACE_RADIUS + 3 * ((PL.margin ?? PLACE_MARGIN) - PLACE_MARGIN)}) ?? {position: freeTarget(W), rotation: 0};
     const idx = W.comps.indexOf(c);
     W.comps[idx] = {...c, position: spot.position, rotation: spot.rotation};
     placedIds.add(c.id);

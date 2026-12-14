@@ -54,14 +54,12 @@ test('Fast Sim examples: every contact of wires of different nets is drawn with 
   for (const c of fastCases()) assert.deepEqual(bareContacts(c.state, c.reg), [], c.name);
 });
 
-test('logic-d-flipflop: the pin of the AND gate resting on the wire of another net makes the wire hop', () => {
+test('logic-d-flipflop: no pin rests on the wire of another net any more (so no wire needs a hop over a pin)', async () => {
+  const { analyzeWires } = await import('../assets/js/editor/wire-quality.js');
+  const { symbolBodyBox } = await import('../assets/js/editor/domains/analog-sync.js');
   const reg = createRegistry([analogDomain]), { state } = parseNetlistText(EXAMPLES.find((e) => e.id === 'logic-d-flipflop').text, { keepNodeNames: true });
-  const netOf = new Map();
-  for (const n of computeNets(state, reg)) for (const w of n.wires) netOf.set(w, n.id);
-  const pts = (id) => wirePoints(state, reg, state.wires.find((w) => w.id === id));
-  const others = state.wires.filter((w) => w.id !== 'W12');
-  const d = hopPathData(pts('W12'), others.map((w) => pts(w.id)), 5, others.filter((w) => netOf.get(w.id) !== netOf.get('W12')).map((w) => pts(w.id)));
-  assert.ok(hops(d) >= 1, d);
+  assert.deepEqual(analyzeWires(state, reg, { bodyOf: (c) => symbolBodyBox(reg, c) }).pinsOnWire, []);
+  assert.deepEqual(bareContacts(state, reg), []);
 });
 
 test('clearance rule: a wire keeps a grid step from the pins it does not end at (15 pins sat on a wire before the clearance pass)', async () => {
@@ -71,5 +69,5 @@ test('clearance rule: a wire keeps a grid step from the pins it does not end at 
   let total = 0;
   for (const ex of EXAMPLES) total += analyzeWires(parseNetlistText(ex.text, { keepNodeNames: true }).state, reg, { bodyOf: (c) => symbolBodyBox(reg, c) }).pinsOnWire.length;
   for (const c of fastCases()) total += analyzeWires(c.state, c.reg, {}).pinsOnWire.length;
-  assert.ok(total <= 3, `${total} pins on a wire (only the crowded D flip-flop keeps three, drawn with a hop)`);
+  assert.equal(total, 0, `${total} pins on a wire`);
 });

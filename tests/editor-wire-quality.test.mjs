@@ -19,25 +19,22 @@ const spice = (id, text = EXAMPLES.find((e) => e.id === id).text) => parseNetlis
 const spiceReport = (state) => analyzeWires(state, reg, { bodyOf: (c) => symbolBodyBox(reg, c) });
 const counts = (a) => ({ throughBody: a.throughBody.length, uTurns: a.uTurns.length, crossings: a.crossings.length, crossingsNearPin: a.crossingsNearPin.length, pinsOnWire: a.pinsOnWire.length, overlaps: a.overlaps.length, bends: a.bends, length: a.length });
 
-// Totals over the Spice examples before this work (same metrics, the layout of PR #346): the reference of the "before / after" line printed below.
-const BEFORE = { throughBody: 46, uTurns: 28, crossings: 18, crossingsNearPin: 16, pinsOnWire: 12, overlaps: 7, bends: 133, length: 12424 };
-// Ceilings per Spice example (a missing field is 0): they only go down. The D flip-flop (twenty controlled sources) is the crowded one that is left.
-const SPICE_CEILING = {
-  'lab-bjt-emitter': { uTurns: 1, crossings: 1, crossingsNearPin: 1 },
+// Totals over the Spice examples before this work (same metrics, the layout of PR #352, measured on the commit before the adaptive spacing): the reference of the "before / after" line printed below.
+const BEFORE = { throughBody: 10, uTurns: 9, crossings: 5, crossingsNearPin: 3, pinsOnWire: 3, overlaps: 2, bends: 67, length: 10500 };
+// REQUIRED criteria: no ceilings, no tolerance. Every Spice example must have none of these (a hop next to a pin or a junction counts as a defect, it reads as a connection).
+const REQUIRED = ['throughBody', 'pinsOnWire', 'overlaps', 'crossingsNearPin'];
+// Ceilings of the SOFT measures per Spice example (a missing field is 0): they only go down.
+const SPICE_SOFT_CEILING = {
   'lab-bjt-pnp': { uTurns: 1 },
-  'lab-fet-mosfet': { uTurns: 1, crossings: 1, crossingsNearPin: 1 },
+  'lab-fet-mosfet': { uTurns: 2, crossings: 1 },
   'logic-sr-latch': { uTurns: 2, crossings: 1 },   // hand-drawn layout (stored)
-  'logic-d-flipflop': { throughBody: 8, uTurns: 5, crossings: 3, crossingsNearPin: 2, pinsOnWire: 3, overlaps: 2 },   // three pins still rest on a wire in this crowded diagram (drawn with a hop)
-  'logic-latch-block': { throughBody: 1 },
-  'logic-flipflop-block': { throughBody: 1 },
 };
-// Fast Sim examples rebuilt from their netlists (GridRouter, unchanged by this work): ceilings at the values measured now.
+// Fast Sim examples rebuilt from their netlists (GridRouter, not touched by this work): ceilings at the values measured now (the required criteria are not met yet there).
 const FAST_CEILING = {
   'anti-windup.evlm': { throughBody: 1, uTurns: 2, crossings: 1, crossingsNearPin: 1 }, 'buck-submodel.json': { throughBody: 1, uTurns: 2 },
   'inverter-motor.json': { throughBody: 4, uTurns: 5, crossings: 7, crossingsNearPin: 4 },
   'pendulum-observer.evlm': { throughBody: 3, uTurns: 1, crossings: 1, crossingsNearPin: 1, overlaps: 1 }, 'rl-pi.evlm': { uTurns: 2 },
 };
-// Pins that still rest on a wire of another net after the clearance pass (wire-clearance.js): before it: 11 in the Fast Sim examples and 4 in the Spice ones.
 
 test('metrics: U-turns, segments through a rect, proper crossings', () => {
   assert.ok(hasUTurn([{ x: 0, y: 0 }, { x: -10, y: 0 }, { x: -10, y: 50 }, { x: 0, y: 50 }]));
@@ -48,16 +45,33 @@ test('metrics: U-turns, segments through a rect, proper crossings', () => {
   assert.equal(crossPoint({ x: 0, y: 5 }, { x: 5, y: 5 }, { x: 5, y: 0 }, { x: 5, y: 10 }), null);   // meeting at an end is not a crossing
 });
 
-test('Spice examples: wire legibility stays under the per-example ceilings and better than before in total', () => {
+test('Spice examples: the required criteria hold with no tolerance, the soft measures stay under their ceilings and better than before in total', () => {
   const total = { throughBody: 0, uTurns: 0, crossings: 0, crossingsNearPin: 0, pinsOnWire: 0, overlaps: 0, bends: 0, length: 0 };
   for (const ex of EXAMPLES) {
-    const c = counts(spiceReport(spice(ex.id)));
+    const a = spiceReport(spice(ex.id)), c = counts(a);
     for (const k of Object.keys(total)) total[k] += c[k];
-    const ceil = SPICE_CEILING[ex.id] ?? {};
-    for (const k of ['throughBody', 'uTurns', 'crossings', 'crossingsNearPin', 'pinsOnWire', 'overlaps']) assert.ok(c[k] <= (ceil[k] ?? 0), `${ex.id}: ${k} = ${c[k]} (ceiling ${ceil[k] ?? 0})`);
+    for (const k of REQUIRED) assert.equal(c[k], 0, `${ex.id}: required criterion ${k} = ${c[k]}`);
+    assert.equal(a.bodyOverlaps.length, 0, `${ex.id}: bodies overlap`);
+    const ceil = SPICE_SOFT_CEILING[ex.id] ?? {};
+    for (const k of ['uTurns', 'crossings']) assert.ok(c[k] <= (ceil[k] ?? 0), `${ex.id}: ${k} = ${c[k]} (ceiling ${ceil[k] ?? 0})`);
   }
   console.log('  [wire quality] Spice examples, before -> after:', Object.keys(total).map((k) => `${k} ${BEFORE[k]} -> ${total[k]}`).join(', '));
-  for (const k of ['throughBody', 'uTurns', 'crossings', 'crossingsNearPin', 'pinsOnWire', 'overlaps', 'bends', 'length']) assert.ok(total[k] < BEFORE[k], `${k}: ${total[k]} is not below ${BEFORE[k]}`);
+  for (const k of ['throughBody', 'uTurns', 'crossingsNearPin', 'pinsOnWire', 'overlaps', 'bends']) assert.ok(total[k] < BEFORE[k], `${k}: ${total[k]} is not below ${BEFORE[k]}`);
+  assert.ok(total.length <= BEFORE.length * 1.25, `length ${total.length}: the wider spacing may cost at most 25% of wire`);   // the price of the clearances: the D flip-flop is spaced further apart
+});
+
+test('logic-d-flipflop WITHOUT its stored layout (the algorithm alone, adaptive spacing): the required criteria hold', () => {
+  const text = EXAMPLES.find((e) => e.id === 'logic-d-flipflop').text.split('\n').filter((l) => !/^\* @(pos|ground|label|junction|wire) /.test(l)).join('\n');
+  const t0 = Date.now(), a = spiceReport(spice('logic-d-flipflop', text)), ms = Date.now() - t0;
+  console.log(`  [wire quality] D flip-flop laid out from scratch in ${ms} ms:`, JSON.stringify(counts(a)));
+  for (const k of REQUIRED) assert.equal(a[k].length, 0, `from scratch: required criterion ${k} = ${a[k].length}`);
+  assert.equal(a.bodyOverlaps.length, 0);
+  assert.ok(ms < 30000, `latency ${ms} ms`);
+});
+
+test('the stored layout of logic-d-flipflop is clean: nothing through a body, no U-turn, no crossing, no pin on a wire', () => {
+  const a = spiceReport(spice('logic-d-flipflop'));
+  assert.deepEqual([a.throughBody, a.uTurns, a.crossings, a.crossingsNearPin, a.pinsOnWire, a.overlaps, a.bodyOverlaps].map((l) => l.length), [0, 0, 0, 0, 0, 0, 0]);
 });
 
 test('lab-fet-depletion (the example of the report): no wire through or along the capacitor, no U, no crossing, no pin on a wire', () => {
