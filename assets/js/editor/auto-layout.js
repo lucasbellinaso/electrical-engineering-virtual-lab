@@ -15,6 +15,7 @@
 //  - Incremental mode: components that exist in `previous` keep their placement (unless `positions` says otherwise); nets whose pins,
 //    placements and wiring are unchanged keep their wires, junctions and labels; only the other nets are removed and re-routed.
 import {FORMAT, FORMAT_VERSION, fromJSON, computeNets, componentPorts, transformPoint, endpointPosition, placementAfter} from './document.js?v=1.1.183';
+import {splitSharedRuns} from './wire-junctions.js?v=1.1.183';
 import {routeOrthogonal} from './view/wire-route.js?v=1.1.183';
 
 const G_DEFAULT = 10;
@@ -708,12 +709,15 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const jmap = new Map();
   for (const j of built.junctions) { const id = `J${++jn}`; jmap.set(j.id, id); outJunctions.push({id, position: j.position}); }
   const fixEp = (e) => (e.junctionId !== undefined ? {junctionId: jmap.get(e.junctionId)} : e);
-  for (const w of [...built.wires, ...newWires]) outWires.push({id: `W${++wn}`, from: fixEp(w.from), to: fixEp(w.to), vertices: w.vertices});
-  const documentJSON = {
+  const drawnNow = new Set();
+  for (const w of [...built.wires, ...newWires]) { const id = `W${++wn}`; drawnNow.add(id); outWires.push({id, from: fixEp(w.from), to: fixEp(w.to), vertices: w.vertices}); }
+  const documentJSON0 = {
     format: FORMAT, version: FORMAT_VERSION, domain: options.domain ?? prev?.domain ?? outComps[0]?.domainId ?? null,
     components: allComps(), junctions: outJunctions, wires: outWires, meta: clone(options.meta ?? prev?.meta ?? {}),
     counters: {component: counters.component, wire: wn, junction: jn}
   };
+  // wires drawn now that leave one pin together and part later: the branch point (dot) goes where they part, not on the pin
+  const documentJSON = splitSharedRuns(documentJSON0, registry, {only: drawnNow}).state;
   for (const c of documentJSON.components) {   // component counters follow the ids in use
     const d = d_of(c.type), m = new RegExp(`^${d.prefix}(\\d+)$`).exec(c.id);
     if (m) documentJSON.counters.component[d.prefix] = Math.max(documentJSON.counters.component[d.prefix] ?? 0, Number(m[1]));

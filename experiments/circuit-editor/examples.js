@@ -215,18 +215,22 @@ E4 qb 0 LAPLACE {v(N002)} = {(1)/(0.0000014426950408889634*s+1)}
 * @label LBL2 qb 520 60 r0
 * @label LBL3 r 160 -110 r180
 * @label LBL4 s 160 70 r180
+* @junction J1 460 -100
+* @junction J2 480 60
 * @wire W1 VR.plus E1.in1 200 -110 300 -110
 * @wire W2 VR.minus GND1.gnd 200 -50 200 -30
 * @wire W3 VS.plus E3.in2 200 70 300 70
 * @wire W4 VS.minus GND2.gnd 200 130 200 150
 * @wire W5 E1.out E2.in1 360 -100 380 -100
 * @wire W6 E3.out E4.in1 360 60 380 60
-* @wire W7 E2.out LBL1.p 440 -100 520 -100
-* @wire W8 E4.out LBL2.p 440 60 520 60
-* @wire W9 E2.out E3.in1 440 -100 460 -100 460 -30 280 -30 280 50 300 50
-* @wire W10 E4.out E1.in2 440 60 480 60 480 -60 270 -60 270 -90 300 -90
+* @wire W7 J1 LBL1.p 460 -100 520 -100
+* @wire W8 J2 LBL2.p 480 60 520 60
+* @wire W9 J1 E3.in1 460 -100 460 -30 280 -30 280 50 300 50
+* @wire W10 J2 E1.in2 480 60 480 -60 270 -60 270 -90 300 -90
 * @wire W11 VR.plus LBL3.p 200 -110 160 -110
 * @wire W12 VS.plus LBL4.p 200 70 160 70
+* @wire W13 E2.out J1 440 -100 460 -100
+* @wire W14 E4.out J2 440 60 480 60
 * @probe VS v
 * @probe VR v
 * @probe LBL1 v
@@ -325,16 +329,20 @@ E4 qn 0 LAPLACE {v(eevl_qn_g)} = {(1)/(0.0000014426950408889634*s+1)}
 * @kind RVM2 voltmeter
 * @probe VS v
 * @probe VR v
+* @junction J1 400 -10
+* @junction J2 400 10
 * @wire W1 VS.plus X1.s 140 -70 260 -70 260 -10 300 -10
 * @wire W2 VS.plus LBL1.p 140 -70 100 -70
 * @wire W3 VS.minus GND1.gnd 140 -10 140 10
 * @wire W4 VR.plus X1.r 200 50 200 10 300 10
 * @wire W5 VR.plus LBL2.p 200 50 100 50
 * @wire W6 VR.minus GND2.gnd 200 110 200 130
-* @wire W7 X1.q RVM1.p 380 -10 400 -10 400 -50 440 -50
-* @wire W8 X1.q LBL3.p 380 -10 480 -10
-* @wire W9 X1.qn RVM2.p 380 10 400 10 400 50 440 50
-* @wire W10 X1.qn LBL4.p 380 10 480 10
+* @wire W7 J1 RVM1.p 400 -10 400 -50 440 -50
+* @wire W8 J1 LBL3.p 400 -10 480 -10
+* @wire W9 J2 RVM2.p 400 10 400 50 440 50
+* @wire W10 J2 LBL4.p 400 10 480 10
+* @wire W11 X1.q J1 380 -10 400 -10
+* @wire W12 X1.qn J2 380 10 400 10
 .tran 0.1u 100u
 .end
 `},
@@ -383,15 +391,17 @@ E22 qn 0 LAPLACE {v(eevl_qn_g)} = {(1)/(0.0000014426950408889634*s+1)}
 * @kind RVM1 voltmeter
 * @probe VCLK v
 * @probe VD v
+* @junction J1 400 -10
 * @wire W1 VD.plus X1.d 140 -70 260 -70 260 -10 300 -10
 * @wire W2 VD.plus LBL2.p 140 -70 100 -70
 * @wire W3 VD.minus GND2.gnd 140 -10 140 10
 * @wire W4 VCLK.plus X1.clk 200 50 200 10 300 10
 * @wire W5 VCLK.plus LBL1.p 200 50 100 50
 * @wire W6 VCLK.minus GND1.gnd 200 110 200 130
-* @wire W7 X1.q RVM1.p 380 -10 400 -10 400 -50 440 -50
-* @wire W8 X1.q LBL3.p 380 -10 480 -10
+* @wire W7 J1 RVM1.p 400 -10 400 -50 440 -50
+* @wire W8 J1 LBL3.p 400 -10 480 -10
 * @wire W9 X1.qn LBL4.p 380 10 480 10
+* @wire W10 X1.q J1 380 -10 400 -10
 .tran 0.1u 240u
 .end
 `}

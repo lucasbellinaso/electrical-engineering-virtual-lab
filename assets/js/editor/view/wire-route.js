@@ -144,14 +144,35 @@ const overlapLen = (a, b, c, d) => {                       // collinear overlap 
  * other wires are allowed (they do not connect). If no candidate is free, the bounded A* of schematic/routing.js is
  * used (clearance = margin around bodies); `routed` is false when everything fails and the plain L is returned.
  * Obstacles are expected to exclude the pins of the two ends (inset the boxes like the view does).
+ * Option avoidPoints (foreign pins): a route over one, or with a corner on the middle of an existing wire, costs more than any bend.
+ * Option leadSlack (default 0): lets a lead be dropped when keeping it costs that many more bends (see the body).
  */
-export function routeOrthogonal(start, end, {obstacles = [], preferFirst = 'h', existingWires = [], grid = 10, clearance = 10, maxNodes = 20000, startDir = null, endDir = null, lead = grid} = {}) {
+export function routeOrthogonal(start, end, opts = {}) {
+  const best = routeWithLeads(start, end, opts);
+  const sd = axisDir(opts.startDir), ed = axisDir(opts.endDir), slack = opts.leadSlack ?? 0;
+  if ((!sd && !ed) || !(slack > 0)) return best;
+  // leadSlack (default 0 = leads are kept): a lead is then a preference, not a rule. When honouring it costs `leadSlack` or more bends over
+  // the route that leaves / arrives sideways at that pin (the U and Z steps around a pin whose axis points away from the other end), the
+  // sideways route wins; a single bend is never worth the exception with leadSlack >= 2.
+  const bends = (r) => r.points.length - 2;
+  let pick = best;
+  const variants = [];
+  if (sd) variants.push([null, opts.endDir]);
+  if (ed) variants.push([opts.startDir, null]);
+  if (sd && ed) variants.push([null, null]);
+  for (const [s2, e2] of variants) {
+    const r = routeWithLeads(start, end, {...opts, startDir: s2, endDir: e2});
+    if (r.routed && bends(r) < bends(pick) && bends(best) - bends(r) >= slack) pick = r;
+  }
+  return pick;
+}
+function routeWithLeads(start, end, {obstacles = [], preferFirst = 'h', existingWires = [], grid = 10, clearance = 10, maxNodes = 20000, startDir = null, endDir = null, lead = grid, avoidPoints = []} = {}) {
   const S0 = {x: start.x, y: start.y}, E0 = {x: end.x, y: end.y};
   // Lead-axis preference: leave S0 along startDir and arrive at E0 along endDir (unit axis vectors = port.dir), with at least
   // `lead` of straight wire before the first turn. When no lead-respecting route exists the unconstrained route is returned.
   const sd = axisDir(startDir), ed = axisDir(endDir);
   if (sd || ed) {
-    const common = {obstacles, preferFirst, existingWires, grid, clearance, maxNodes};
+    const common = {obstacles, preferFirst, existingWires, grid, clearance, maxNodes, avoidPoints};
     // Facing pins (ed = -sd, e.g. a source pin above a ground pin): the plain L already leaves along sd, and forcing the
     // arrival along ed would only add a Z jog, so for them just the departure is constrained (fewer bends first).
     const facing = !!(sd && ed && sd.x === -ed.x && sd.y === -ed.y);
@@ -170,7 +191,7 @@ export function routeOrthogonal(start, end, {obstacles = [], preferFirst = 'h', 
       if (inner) return {points: inner, routed: true};
     }
   }
-  return routeCore(S0, E0, {obstacles, preferFirst, existingWires, grid, clearance, maxNodes});
+  return routeCore(S0, E0, {obstacles, preferFirst, existingWires, grid, clearance, maxNodes, avoidPoints});
 }
 /** Unit axis vector {x,y} or null (zero / diagonal / missing). */
 function axisDir(d) {
@@ -190,7 +211,21 @@ function folds(pts) {
   return false;
 }
 const overlapWith = (pts, wireSegs) => { let n = 0; for (let i = 1; i < pts.length; i++) for (const [p, q] of wireSegs) n += overlapLen(pts[i - 1], pts[i], p, q); return n; };
-function routeCore(start, end, {obstacles = [], preferFirst = 'h', existingWires = [], grid = 10, clearance = 10, maxNodes = 20000, wrap = null, first = null} = {}) {
+/** Cost of a route that runs over a foreign pin or turns / ends on the middle of another wire (it reads as joined to it). */
+const TOUCH_COST = 250, PIN_COST = 700;
+const onSeg = (p, a, b) => (a.x === b.x ? p.x === a.x && p.y >= Math.min(a.y, b.y) && p.y <= Math.max(a.y, b.y) : a.y === b.y && p.y === a.y && p.x >= Math.min(a.x, b.x) && p.x <= Math.max(a.x, b.x));
+function touches(pts, avoidPoints, wireSegs) {
+  let n = 0;
+  for (const q of avoidPoints) for (let i = 1; i < pts.length; i++) if (onSeg(q, pts[i - 1], pts[i])) { n += PIN_COST; break; }
+  for (let k = 1; k < pts.length - 1; k++) for (const [a, b] of wireSegs) if (onSeg(pts[k], a, b) && !(a.x === pts[k].x && a.y === pts[k].y) && !(b.x === pts[k].x && b.y === pts[k].y)) { n += TOUCH_COST; break; }
+  // ... and the corners / ends of the existing wires that this route runs over (it would pass through their dot-less corner)
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    for (const [p, q] of wireSegs) for (const v of [p, q]) if (onSeg(v, a, b) && !(v.x === a.x && v.y === a.y) && !(v.x === b.x && v.y === b.y)) { n += TOUCH_COST; }
+  }
+  return n;
+}
+function routeCore(start, end, {obstacles = [], preferFirst = 'h', existingWires = [], grid = 10, clearance = 10, maxNodes = 20000, wrap = null, first = null, avoidPoints = []} = {}) {
   const S = {x: start.x, y: start.y}, E = {x: end.x, y: end.y};
   // With `wrap` the candidates are the middle of [S0, S, ..., E, E0]; the lead stubs take part in the obstacle/fold checks.
   const full = (c) => (wrap ? [wrap.S0, ...c, wrap.E0] : c);
@@ -228,7 +263,7 @@ function routeCore(start, end, {obstacles = [], preferFirst = 'h', existingWires
     }
     if (!ok) continue;
     const firstH = pts.length > 1 && pts[0].y === pts[1].y && pts[0].x !== pts[1].x;
-    const score = (pts.length - 2) * 100 + len + 60 * ov + ((firstH ? 'h' : 'v') === preferFirst || pts.length < 3 ? 0 : 3);
+    const score = (pts.length - 2) * 100 + len + 60 * ov + ((firstH ? 'h' : 'v') === preferFirst || pts.length < 3 ? 0 : 3) + touches(pts, avoidPoints, wireSegs);
     if (score < bestScore) { bestScore = score; best = pts; }
   }
   if (best) return wrap ? best : {points: best, routed: true};
@@ -243,6 +278,7 @@ function routeCore(start, end, {obstacles = [], preferFirst = 'h', existingWires
       // wire stays orthogonal and clear of the bodies; the ends (ports) are kept exactly.
       const lastI = raw.length - 1, onGrid = raw.map((p, i) => (i === 0 || i === lastI ? p : {x: Math.round(p.x / grid) * grid, y: Math.round(p.y / grid) * grid}));
       const snapped = simplifyPath(full(dedupe(onGrid)));
+      if (!(snapped.length < pts.length)) { const lanes = snapLanes(full(dedupe(raw)), obstacles, grid, wrap, folds); if (lanes && overlapWith(lanes, wireSegs) <= overlapWith(pts, wireSegs)) pts = lanes; }
       if (snapped.length < pts.length && snapped.every((p, i) => i === 0 || p.x === snapped[i - 1].x || p.y === snapped[i - 1].y) && !pathBlocked(snapped, obstacles) && !(wrap && folds(snapped))
         && overlapWith(snapped, wireSegs) <= overlapWith(pts, wireSegs)) pts = snapped;
       if (pts.every((p) => Number.isSafeInteger(p.x) && Number.isSafeInteger(p.y))) return wrap ? pts : {points: pts, routed: true};
@@ -251,6 +287,37 @@ function routeCore(start, end, {obstacles = [], preferFirst = 'h', existingWires
   if (wrap) return null;
   const L = preferFirst === 'v' ? [S, {x: S.x, y: E.y}, E] : [S, {x: E.x, y: S.y}, E];
   return {points: simplifyPath(L), routed: false};
+}
+
+/**
+ * Puts the interior lanes of an A* path on the grid: each interior segment that is off the grid goes to the grid line below or above it (every
+ * combination is tried, up to 2^8), keeping the ends (ports) exactly. Returns the shortest clear orthogonal result with the fewest bends, or null
+ * when no combination is clear (or the path is already on the grid).
+ */
+function snapLanes(raw, obstacles, grid, wrap, foldsFn) {
+  const pts = simplifyPath(raw);
+  if (pts.length < 4) return null;
+  const n = pts.length - 1, horiz = (i) => pts[i].y === pts[i + 1].y;
+  const off = [];
+  for (let i = 1; i < n - 1; i++) { const c = horiz(i) ? pts[i].y : pts[i].x; if (c % grid) off.push(i); }
+  if (!off.length || off.length > 8) return null;
+  let best = null, bestKey = null;
+  for (let mask = 0; mask < 1 << off.length; mask++) {
+    const lane = new Map();
+    off.forEach((i, k) => { const c = horiz(i) ? pts[i].y : pts[i].x; lane.set(i, ((mask >> k) & 1 ? Math.ceil(c / grid) : Math.floor(c / grid)) * grid); });
+    const cand = [pts[0]];
+    for (let v = 1; v < n; v++) {   // vertex v joins segments v-1 and v: one horizontal, one vertical
+      const h = horiz(v - 1) ? v - 1 : v, w = horiz(v - 1) ? v : v - 1;
+      cand.push({x: lane.get(w) ?? pts[w].x, y: lane.get(h) ?? pts[h].y});
+    }
+    cand.push(pts[n]);
+    const q = simplifyPath(cand);
+    if (!q.every((p, i) => i === 0 || p.x === q[i - 1].x || p.y === q[i - 1].y) || pathBlocked(q, obstacles) || foldsFn(q)) continue;
+    const key = (q.length - 2) * 1000 + q.reduce((t, p, i) => t + (i ? Math.abs(p.x - q[i - 1].x) + Math.abs(p.y - q[i - 1].y) : 0), 0);
+    if (bestKey === null || key < bestKey) { bestKey = key; best = q; }
+  }
+  void wrap;
+  return best;
 }
 
 /** True when any segment of the polyline crosses an obstacle interior or runs along its edge (rects {x,y,width,height}). */

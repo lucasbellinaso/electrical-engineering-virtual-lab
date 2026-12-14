@@ -27,6 +27,7 @@ import {isSubcktBlockType, subcktBlockLocalBox, matchSubcktBlockInstance} from '
 import {parseBehavioralExpression} from '../../circuits/behavioral-expression.js';
 import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.183';
 import {routeOrthogonal} from '../view/wire-route.js?v=1.1.183';
+import {splitSharedRuns} from '../wire-junctions.js?v=1.1.183';
 import {isDrawingType} from '../drawing.js?v=1.1.183';
 
 /** Ports of one net closer than this (Manhattan, px) are joined by a new wire; farther clusters get net labels named after the node. */
@@ -35,6 +36,8 @@ export const WIRE_MAX_DISTANCE = 200;
 export const PLACE_MARGIN = 20;
 /** Search radius (px) of the automatic placement around its target. */
 export const PLACE_RADIUS = 300;
+/** Placement cost of a pin that is not on the row or column of the pin it connects to (the wire needs a bend, or a step when they are close). */
+const BEND_COST = 0;
 
 // coupled form of the transformer shows the mutual inductance of windings 1 and 2 (m = k sqrt(L1 L2)); it is not part of the netlist, so it is rebuilt from the cards
 const mutual = (k, l1, l2) => Math.min(1e3, Math.max(1e-15, +(k * Math.sqrt(l1 * l2)).toPrecision(12)));
@@ -726,6 +729,14 @@ function addComponent(W, type, position, rotation, params = {}) {
   W.comps.push(c); W.rec.set(id, {id, kind: getDescriptor(type).netlist.kind, auto: true});
   return c;
 }
+/** The route addWire would draw between two points (lead directions = pin axes, null for a pin that is already a node); extra: more obstacles. */
+function planRoute(W, a, b, startDir, endDir, extra = []) {
+  return routeOrthogonal(a, b, {obstacles: [...schematicComponents(W).map((c) => inset(boxOf(W.reg, c))), ...extra], existingWires: W.wires.map((w) => wirePts(W, w)), startDir, endDir, leadSlack: 2,
+    avoidPoints: W.comps.flatMap((c) => portsOf(W.reg, c).map((q) => q.position)).filter((q) => !samePoint(q, a) && !samePoint(q, b))});
+}
+/** True when `pt` lies on a wire (ends included): a new pin there would read as joined to it, and coincident wire ends join nets. */
+const onAnyWire = (W, pt) => W.wires.some((w) => { const p = wirePts(W, w); return p.some((q, i) => i > 0 && (p[i - 1].x === q.x ? pt.x === q.x && pt.y >= Math.min(p[i - 1].y, q.y) && pt.y <= Math.max(p[i - 1].y, q.y) : pt.y === q.y && pt.x >= Math.min(p[i - 1].x, q.x) && pt.x <= Math.max(p[i - 1].x, q.x))); });
+const bendsOf = (pts) => Math.max(0, pts.length - 2);
 function addWire(W, from, to) {
   const a = endpointPosition(stateOf(W), W.reg, from), b = endpointPosition(stateOf(W), W.reg, to);
   const pa = from.componentId ? portsOf(W.reg, W.comps.find((c) => c.id === from.componentId)).find((p) => p.id === from.portId) : null;
@@ -733,8 +744,9 @@ function addWire(W, from, to) {
   // A pin that already carries a wire is a node: the new branch may leave it along any axis. Forcing the pin axis made the branch
   // run along the first wire and step sideways, so the junction dot sat off the visible corner (Zener example: R1.b -> R2.a).
   const used = (e) => e.componentId !== undefined && W.wires.some((w) => [w.from, w.to].some((x) => x.componentId === e.componentId && x.portId === e.portId));
-  const {points} = routeOrthogonal(a, b, {obstacles: schematicComponents(W).map((c) => inset(boxOf(W.reg, c))), existingWires: W.wires.map((w) => wirePts(W, w)), startDir: used(from) ? null : pa?.dir, endDir: used(to) ? null : pb?.dir});
+  const {points} = planRoute(W, a, b, used(from) ? null : pa?.dir, used(to) ? null : pb?.dir);
   const id = newId(W, 'wire', WIRE_PREFIX);
+  (W.autoWires ??= new Set()).add(id);
   W.wires.push({id, from, to, vertices: points.slice(1, -1).map((p) => ({x: p.x, y: p.y}))});
   return id;
 }
@@ -1589,7 +1601,10 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     const cost = (pos, sh) => {
       if (!flat.length) return dist(pos, target);
       let s = 0;
-      sh.ports.forEach((sp, i) => { const q = {x: pos.x + sp.off.x, y: pos.y + sp.off.y}; if (anchors[i].length) s += Math.min(...anchors[i].map((a) => dist(q, a))); });
+      sh.ports.forEach((sp, i) => {
+        const q = {x: pos.x + sp.off.x, y: pos.y + sp.off.y};
+        if (anchors[i].length) s += Math.min(...anchors[i].map((a) => dist(q, a) + (q.x !== a.x && q.y !== a.y ? BEND_COST : 0)));
+      });
       return s + 0.001 * dist(pos, target);
     };
     const spot = searchSpot(W, c.type, {center: target, cost, exclude: c.id, params: c.params}) ?? {position: freeTarget(W), rotation: 0};
@@ -1722,14 +1737,24 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
         const wide = [];
         for (let dx = -120; dx <= 120; dx += 10) for (let dy = -90; dy <= 120; dy += 10) if (!nearOffsets.some((o) => o[0] === dx && o[1] === dy) && Math.hypot(dx, dy) >= 20) wide.push([dx, dy]);
         wide.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
-        for (const off of [...nearOffsets, ...wide]) {
+        // the spot is chosen by the wire it gives (bends first, then length), not by the first free one: a ground off the pin's column, or
+        // under a pin that leaves sideways, made the U / Z steps of the first versions; ties go to the nearest offset (list order)
+        const lead = pin.dir.x || pin.dir.y ? pin.dir : null;
+        const sideways = lead ? [[lead.x * 20, 30], [lead.x * 30, 30], [lead.x * 20, 40], [lead.x * 40, 30]].filter((o) => o[0] !== 0) : [];
+        let bestScore = Infinity, tried = 0;
+        for (const off of [...nearOffsets, ...sideways, ...wide]) {
+          if (spot && ++tried > 40) break;
           const c0 = {type: 'ground', rotation: 0, mirror: false, position: {x: pin.pos.x + off[0] - 10, y: pin.pos.y + off[1]}};
           const b = boxOf(reg, c0);
           if (schematicComponents(W).some((o) => rectOverlap(b, boxOf(reg, o), 4))) continue;
           // the ground's pin may not coincide with another port (coincident ports join nets: a short circuit)
-          const gp = portsOf(reg, {...c0, id: '_'}).map((q) => q.position);
-          if (W.comps.some((o) => portsOf(reg, o).some((q) => gp.some((r) => samePoint(q.position, r))))) continue;
-          spot = c0.position; break;
+          const gps = portsOf(reg, {...c0, id: '_'}), gp = gps.map((q) => q.position);
+          if (W.comps.some((o) => portsOf(reg, o).some((q) => gp.some((r) => samePoint(q.position, r)))) || gp.some((r) => onAnyWire(W, r))) continue;
+          const used = W.wires.some((w) => [w.from, w.to].some((x) => x.componentId === pin.c.id && x.portId === pin.portId));
+          const {points} = planRoute(W, pin.pos, gps[0].position, used ? null : pin.dir, gps[0].dir, [inset(b)]);
+          const sc = bendsOf(points) * 100 + points.slice(1).reduce((n, q, i) => n + dist(q, points[i]), 0);
+          if (sc < bestScore) { bestScore = sc; spot = c0.position; }
+          if (bendsOf(points) === 0 && !tried) break;
         }
         spot ??= {x: pin.pos.x - 10, y: pin.pos.y + 30};
         const gc = addComponent(W, 'ground', spot, 0);
@@ -1755,7 +1780,7 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
           if (schematicComponents(W).some((o) => rectOverlap(boxOf(reg, c0), boxOf(reg, o), 0))) continue;
           // the label's pin may never land on another port: coincident ports join nets (it would short the node to that port's net)
           const pp = portsOf(reg, {...c0, id: '_', params: {name: labelName}}).map((q) => q.position);
-          if (W.comps.some((o) => portsOf(reg, o).some((q) => pp.some((r) => samePoint(q.position, r))))) continue;
+          if (W.comps.some((o) => portsOf(reg, o).some((q) => pp.some((r) => samePoint(q.position, r)))) || pp.some((r) => onAnyWire(W, r))) continue;
           found = c0;
         }
         if (found) break;
@@ -1805,7 +1830,9 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     out.wires = out.wires.map((w) => { const p = prev.wires.find((x) => x.id === w.id); return p && jsonSame(p, w) ? p : w; });
     out.junctions = out.junctions.map((j) => { const p = prev.junctions.find((x) => x.id === j.id); return p && jsonSame(p, j) ? p : j; });
   }
-  const plain = JSON.parse(JSON.stringify(out));
+  const autoWires = W.autoWires ?? new Set();
+  // wires that leave one pin together and part later: the branch point gets a junction (dot) where they part, not on the pin
+  const plain = splitSharedRuns(JSON.parse(JSON.stringify(out)), reg, {only: autoWires}).state;
   try { validateState(plain, reg); }
   catch (e) { if (!(e instanceof EditorError)) throw e; D(0, 'error', 'invalid-document', e.message); return finish(null); }
   if (!prev) return finish(plain);
