@@ -1595,13 +1595,23 @@ BLOCKS.script = {
     const nin = Number(p.nin ?? inW.length), nout = Number(p.nout ?? 1);
     if (!known(inW.slice(0, nin))) return null;
     if (!c.scriptHost) return Array(nout).fill(1);
-    const args = inW.slice(0, nin).map((w, k) => (isCx(c.inT?.[k]) ? { re: w === 1 ? 0 : new Float64Array(w), im: w === 1 ? 0 : new Float64Array(w) } : w === 1 ? 0 : new Float64Array(w)));
     const sg = scriptSig(p, c, nin);
-    if (sg.withT) args.push(0);
-    if (sg.hasS) args.push(cloneS(c.S0));
-    for (const a of c.A ?? []) args.push(a);
+    const probe = (value) => {   // one trial call with every input element equal to `value`
+      const v = (w) => (w === 1 ? value : new Float64Array(w).fill(value));
+      const args = inW.slice(0, nin).map((w, k) => (isCx(c.inT?.[k]) ? { re: v(w), im: v(w) } : v(w)));
+      if (sg.withT) args.push(0);
+      if (sg.hasS) args.push(cloneS(c.S0));
+      for (const a of c.A ?? []) args.push(a);
+      return c.scriptHost.call(String(p.fn), args, nout + (sg.hasS ? 1 : 0), { probe: true });
+    };
     let r;
-    try { r = c.scriptHost.call(String(p.fn), args, nout + (sg.hasS ? 1 : 0), { probe: true }); } catch (e) {
+    try {
+      try { r = probe(0); } catch (e) {
+        if (!p.equation) throw e;
+        // an equation that has no value at zero (sqrt(x1 - 1)): NaN passes through the math functions and keeps the sizes; 1 as a last resort
+        try { r = probe(NaN); } catch { r = probe(1); }
+      }
+    } catch (e) {
       // a chamada de sondagem usa entradas zero e pode falhar legitimamente (divisão, índice...): cai para saídas escalares
       c.warn?.(`${c.id}: sondagem de larguras de '${p.fn}' falhou (${e?.message ?? e}); assumindo ${nout} saída(s) escalar(es)`);
       return Array(nout).fill(1);
@@ -1617,7 +1627,7 @@ BLOCKS.script = {
     if (!host) throw new Error(`fastsim: ${c.id}: bloco script exige scriptHost`);
     const sg = scriptSig(p, c, nin), extra = c.A ?? [];
     return {
-      host, caller: host.bind?.(), fn: String(p.fn), nin, nout, hasS: sg.hasS, withT: sg.withT, S: sg.hasS ? cloneS(c.S0) : 0, extra,
+      host, caller: host.bind?.(), fn: String(p.fn), label: p.equation ? c.id : String(p.fn), nin, nout, hasS: sg.hasS, withT: sg.withT, S: sg.hasS ? cloneS(c.S0) : 0, extra,
       args: new Array(nin + (sg.withT ? 1 : 0) + (sg.hasS ? 1 : 0) + extra.length),
       cxIn: Array.from({ length: nin }, (_, k) => isCx(c.inT?.[k])), cxOut: c.outW.map((_, j) => isCx(c.outT?.[j])),
       held: c.outW.map((w, j) => new Float64Array(sigLength(w, c.outT?.[j]))), ...schedule(p, c.dt, c.id, c.clock), calls: 0,
@@ -1638,14 +1648,14 @@ BLOCKS.script = {
         if (s.cxOut[j]) {
           if (isCxVal(v)) {
             const n = typeof v.re === 'number' ? 1 : v.re.length;
-            if (2 * n !== h.length) throw new Error(`fastsim: ${s.fn}: saída ${j + 1} mudou de largura (${h.length / 2} -> ${n})`);
+            if (2 * n !== h.length) throw new Error(`fastsim: ${s.label}: saída ${j + 1} mudou de largura (${h.length / 2} -> ${n})`);
             if (n === 1 && typeof v.re === 'number') { h[0] = v.re; h[1] = v.im; } else for (let i = 0; i < n; i++) { h[2 * i] = v.re[i]; h[2 * i + 1] = v.im[i]; }
           } else if (typeof v === 'number') { h[0] = v; h[1] = 0; } else for (let i = 0; i < v.length; i++) { h[2 * i] = v[i]; h[2 * i + 1] = 0; }
           continue;
         }
-        if (isCxVal(v)) throw new Error(`fastsim: ${s.fn}: saída ${j + 1} tornou-se complexa (era real na sondagem)`);
-        if (typeof v === 'number') { if (h.length !== 1) throw new Error(`fastsim: ${s.fn}: saída ${j + 1} mudou de largura`); h[0] = v; }
-        else { if (v.length !== h.length) throw new Error(`fastsim: ${s.fn}: saída ${j + 1} mudou de largura (${h.length} -> ${v.length})`); h.set(v); }
+        if (isCxVal(v)) throw new Error(`fastsim: ${s.label}: saída ${j + 1} tornou-se complexa (era real na sondagem)`);
+        if (typeof v === 'number') { if (h.length !== 1) throw new Error(`fastsim: ${s.label}: saída ${j + 1} mudou de largura`); h[0] = v; }
+        else { if (v.length !== h.length) throw new Error(`fastsim: ${s.label}: saída ${j + 1} mudou de largura (${h.length} -> ${v.length})`); h.set(v); }
       }
       if (s.hasS) s.S = r[s.nout];
     }

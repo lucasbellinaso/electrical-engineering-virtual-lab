@@ -19,8 +19,10 @@ export function analyzeEquation(id, source, nin, isVariable = () => false, outpu
   const tokens = tokenize(expr).tokens.filter((t) => t.type !== 'eof' && t.type !== 'newline');
   const names = [];
   let withTime = false;
+  let brackets = 0;   // inside [ ] a ';' separates the rows of a matrix
   tokens.forEach((t, k) => {
-    if (t.type === 'op' && (t.value === '=' || t.value === ';')) fail(`'${t.value}' não é permitido (escreva só o lado direito da equação)`);
+    if (t.type === 'op' && (t.value === '[' || t.value === ']')) brackets += t.value === '[' ? 1 : -1;
+    if (t.type === 'op' && (t.value === '=' || (t.value === ';' && brackets <= 0))) fail(`'${t.value}' não é permitido (escreva só o lado direito da equação)`);
     if (t.type !== 'ident' || tokens[k - 1]?.value === '.') return;
     const input = /^x(\d+)$/.exec(t.value);
     if (input) { const n = Number(input[1]); if (n < 1 || n > nin) fail(`${t.value} não existe: o bloco tem ${nin} entrada(s)`); return; }
@@ -56,7 +58,7 @@ export function lowerEquations(flat) {
     const check = compileScript(`${head}end\n`, { exportFunctions: [fn], name: 'equation' });
     if (!check.ok) throw new Error(`fastsim: ${c.id}: equação inválida: ${check.errors.map((e) => `${nout > 1 && e.loc?.line > 1 ? `y${e.loc.line - 1}: ` : ''}${e.message ?? e}`).join('; ')}`);
     generated.push(head);
-    return { ...c, type: 'script', params: { fn, nin, nout, Ts: c.params.Ts ?? 0, offset: c.params.offset ?? 0, state: '', args: names.join(', '), withTime: withTime ? '1' : '0' } };
+    return { ...c, type: 'script', params: { fn, nin, nout, Ts: c.params.Ts ?? 0, offset: c.params.offset ?? 0, state: '', args: names.join(', '), withTime: withTime ? '1' : '0', equation: true } };
   });
   // the init also reads `scripts.functions`, where every function closes with `end`
   const functions = `${flat.scripts.functions ?? ''}\n${generated.map((g) => `${g}end\n`).join('')}`;

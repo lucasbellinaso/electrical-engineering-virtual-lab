@@ -71,3 +71,13 @@ test('from a drawn diagram: pins follow nin / nout and the model simulates', asy
   assert.equal(r.signals.sum.at(-1), 7);
   assert.equal(r.signals.prod.at(-1), 10);
 });
+
+test('matrices written with ; inside brackets', async () => {
+  assert.deepEqual(await last(model('[1 2; 3 4]*x1', ['[1;1]'])), [3, 7]);
+  assert.throws(() => analyzeEquation('EQ1', 'x1; 2', 1), /lado direito/);
+});
+
+test('vector outputs of equations that have no value at zero', async () => {
+  assert.deepEqual(await last(model('sqrt(x1 - 1)', ['[5;10]'])), [2, 3]);
+  assert.deepEqual(await last(model('x2(x1)', ['[2;1]', '[7;8]'])), [8, 7]);   // an index cannot be zero nor NaN
+});
