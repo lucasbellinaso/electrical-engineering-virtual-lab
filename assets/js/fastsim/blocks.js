@@ -628,13 +628,18 @@ BLOCKS.integrator = {
 };
 /**
  * Coeficientes de um integrador discreto y = b0·u + w, w⁺ = y + b1·u, isto é, H(z) = (b0 z + b1)/(z − 1).
- * `dmethod`: backward (Euler atrasado, só aqui) ou qualquer método de core/discretization.js aplicado a 1/s (zoh e euler = progressivo,
- * tustin/bilinear = trapezoidal, prewarp com `wc`, matched).
+ * `dmethod` aplica core/discretization.js a 1/s: impulse usa u[k], tustin usa u[k] e u[k-1], zoh usa u[k-1].
+ * `imethod` no domínio discreto acumula sem Ts: forward, backward ou trapezoidal.
  */
 export function dintegratorCoefficients(p, id = 'integrator') {
   const Ts = Number(p.Ts), m = String(p.dmethod || p.imethod || 'euler').toLowerCase();
   posFinite(Ts, 'Ts', id);
-  if (m === 'backward') return { b0: Ts, b1: 0 };
+  if (!p.dmethod) {
+    if (m === 'backward') return { b0: 1, b1: 0 };
+    if (m === 'trapezoidal') return { b0: 0.5, b1: 0.5 };
+    if (m === 'forward' || m === 'euler') return { b0: 0, b1: 1 };
+    throw new RangeError(`fastsim: ${id}: regra de acumulação inválida: ${m}`);
+  }
   const wc = p.wc === undefined || p.wc === '' ? undefined : Number(p.wc);
   const r = c2dModel(makeTF([1], [1, 0], 0), Ts, m === 'forward' ? 'euler' : m === 'trapezoidal' ? 'tustin' : m, m === 'prewarp' ? wc : undefined);
   return { b0: r.num.length === 2 ? r.num[0] : 0, b1: r.num[r.num.length - 1] };

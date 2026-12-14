@@ -34,9 +34,10 @@ test('domínio: três opções, método padrão tustin, Ts só fora do contínuo
     assert.deepEqual(P.domain.options, ['continuous', 'discretized', 'discrete'], t);
     assert.equal(P.domain.default, 'continuous');
     assert.equal(P.dmethod.default, 'tustin');
-    assert.deepEqual(P.dmethod.options, ['tustin', 'zoh', 'euler', 'prewarp', 'matched']);
+    assert.deepEqual(P.dmethod.options, t === 'integrator' ? ['impulse', 'tustin', 'zoh'] : ['tustin', 'zoh', 'euler', 'prewarp', 'matched']);
     assert.deepEqual(P.Ts.when.domain, ['discretized', 'discrete']);
-    assert.deepEqual(P.wc.when, { domain: ['discretized'], dmethod: ['prewarp'] });
+    if (t === 'integrator') assert.equal(P.wc, undefined);
+    else assert.deepEqual(P.wc.when, { domain: ['discretized'], dmethod: ['prewarp'] });
   }
 });
 
@@ -89,13 +90,15 @@ test('integrator discretizado: tustin = regra trapezoidal; euler/zoh = progressi
   const sim = { dt: 0.1, tStop: 1 };
   const T = Y(await run(mk({ domain: 'discretized', dmethod: 'tustin' }), sim));
   const trap = Y(await run(mk({ domain: 'discrete', imethod: 'trapezoidal' }), sim));
-  assert.deepEqual(T, trap);
+  T.forEach((v, k) => near(v, 0.1 * trap[k], 1e-12));
   T.forEach((v, k) => near(v, (0.1 * k) ** 2, 1e-12, `trapézio exato em rampa k=${k}`));
   const E = Y(await run(mk({ domain: 'discretized', dmethod: 'euler' }), sim)), Z = Y(await run(mk({ domain: 'discretized', dmethod: 'zoh' }), sim)), F = Y(await run(mk({ domain: 'discrete', imethod: 'forward' }), sim));
-  assert.deepEqual(E, Z); assert.deepEqual(E, F);
+  assert.deepEqual(E, Z); E.forEach((v, k) => near(v, 0.1 * F[k], 1e-12));
   E.forEach((v, k) => near(v, (0.1 * k) ** 2 - 0.1 * 0.1 * k, 1e-12, `progressivo k=${k}`));   // atrasa Ts·t
   const Bk = Y(await run(mk({ domain: 'discrete', imethod: 'backward' }), sim));
-  Bk.forEach((v, k) => near(v, (0.1 * k) ** 2 + 0.1 * 0.1 * k, 1e-12, `atrasado k=${k}`));
+  const I = Y(await run(mk({ domain: 'discretized', dmethod: 'impulse' }), sim));
+  I.forEach((v, k) => near(v, 0.1 * Bk[k], 1e-12, `impulse k=${k}`));
+  Bk.forEach((v, k) => near(v, ((0.1 * k) ** 2 + 0.1 * 0.1 * k) / 0.1, 1e-12, `atrasado k=${k}`));
 });
 
 test('portas do integrador por layout: u | u, r | u, r, h', () => {
@@ -129,8 +132,9 @@ test('pausa: segura a saída; reset vence a pausa; dintegrator (discretizado) re
   for (const [type, extra] of [['integrator', {}], ['integrator', { domain: 'discretized', Ts: 0.01, dmethod: 'tustin' }], ['integrator', { domain: 'discrete', Ts: 0.01, imethod: 'forward' }]]) {
     const d = await run(mk(type, extra)), y = Y(d), t = Array.from(d.t);
     const at = (tt) => y[t.findIndex((x) => Math.abs(x - tt) < 1e-9)];
-    near(at(0.15), 0.15, 0.02, 'integra'); near(at(0.35), at(0.25), 1e-9, 'pausado'); near(at(0.35), 0.2, 0.02, 'valor segurado');
-    near(at(0.5), at(0.4) + 0.1, 0.03, 'retoma após a pausa');
+    const scale = extra.domain === 'discrete' ? 100 : 1;
+    near(at(0.15), 0.15 * scale, 0.02 * scale, 'integra'); near(at(0.35), at(0.25), 1e-9, 'pausado'); near(at(0.35), 0.2 * scale, 0.02 * scale, 'valor segurado');
+    near(at(0.5), at(0.4) + 0.1 * scale, 0.03 * scale, 'retoma após a pausa');
   }
   // reset e pausa ao mesmo tempo: reset vence
   const d = await run([C('K', 'constant', { y: 'u' }, { value: 1 }), C('R1', 'constant', { y: 'rst' }, { value: 1 }), C('H1', 'constant', { y: 'hold' }, { value: 1 }),
@@ -155,4 +159,25 @@ test('exemplo anti-windup.evlm: o integrador pausado não "enrola"; o simples fi
   const yA = Y(d, 'yA'), yB = Y(d, 'yB');
   near(yB.at(-1), 0.8, 0.01, 'B segue a referência final');
   assert.ok(yA[at(3)] > 0.9 && yB[at(3)] < 0.8, `A (enrolado) ${yA[at(3)]} vs B ${yB[at(3)]}`);
+});
+
+test('integrador discretizado: amostra atual e passada após degrau em k=0', async () => {
+  const expected = { impulse: [0.1, 0.2, 0.3], tustin: [0.05, 0.15, 0.25], zoh: [0, 0.1, 0.2] };
+  for (const [method, ref] of Object.entries(expected)) {
+    const blocks = [C('R', 'step', {y: 'u'}, {t0: 0, before: 0, after: 1}),
+      C('I', 'integrator', {u: 'u', y: 'y'}, {domain: 'discretized', dmethod: method, Ts: 0.1, x0: '0'}), probe('y')];
+    const y = Y(await run(blocks, {dt: 0.1, tStop: 0.2}));
+    ref.forEach((v, k) => near(y[k], v, 1e-12, `${method} k=${k}`));
+  }
+});
+
+
+test('integrador discreto acumula sem Ts, com três regras e períodos distintos', async () => {
+  const expected = {forward: [0, 1, 2], backward: [1, 2, 3], trapezoidal: [0.5, 1.5, 2.5]};
+  for (const Ts of [0.1, 0.25]) for (const [method, ref] of Object.entries(expected)) {
+    const blocks = [C('R', 'step', {y: 'u'}, {t0: 0, before: 0, after: 1}),
+      C('I', 'integrator', {u: 'u', y: 'y'}, {domain: 'discrete', imethod: method, Ts, x0: '0'}), probe('y')];
+    const y = Y(await run(blocks, {dt: Ts, tStop: 2 * Ts}));
+    ref.forEach((v, k) => near(y[k], v, 1e-12, `${method}, Ts=${Ts}, k=${k}`));
+  }
 });

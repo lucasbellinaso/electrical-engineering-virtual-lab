@@ -440,8 +440,10 @@ block('dq2abc', ['dq', 'theta'], ['abc'], {prefix: 'IPK', cat: 'math'});
 export const BOX_DOMAINS = Object.freeze(['continuous', 'discretized', 'discrete']);
 /** Discretization methods of the discretized domain: the ones of the EEVL Scripts `c2d` (core/discretization.js); `bilinear` is an alias of tustin there and is not listed. */
 export const DISCRETIZATION_METHODS = Object.freeze(['tustin', 'zoh', 'euler', 'prewarp', 'matched']);
-/** Rules of the discrete integrator (domain = discrete): forward Euler y[k]=y[k-1]+Ts·u[k-1], backward Euler y[k]=y[k-1]+Ts·u[k], trapezoidal (= Tustin). */
+/** Rules of the discrete integrator (domain = discrete): forward y[k]=y[k-1]+u[k-1], backward y[k]=y[k-1]+u[k], trapezoidal usa a média das amostras; sem fator Ts. */
 export const INTEGRATOR_RULES = Object.freeze(['forward', 'backward', 'trapezoidal']);
+/** Discretização de 1/s: impulse usa u[k], Tustin usa u[k] e u[k-1], ZOH usa u[k-1]. */
+export const INTEGRATOR_DISCRETIZATION_METHODS = Object.freeze(['impulse', 'tustin', 'zoh']);
 const DOMAIN = {type: 'enum', options: [...BOX_DOMAINS], default: 'continuous', since: true};
 const SAMPLED = {when: {domain: ['discretized', 'discrete']}};
 const DISCRETIZED = {when: {domain: ['discretized']}};
@@ -480,7 +482,7 @@ const INT_PARAMS = {x0: txt('0'), lower: txt('-inf'), upper: txt('inf'), layout:
 {
   const first = integratorPorts({});
   def('integrator', {prefix: 'INT', cat: 'linear', layout: integratorPorts, W: first.W, H: first.H, ports: first.ports,
-    params: {domain: DOMAIN, ...INT_PARAMS, imethod: {type: 'enum', options: [...INTEGRATOR_RULES], default: 'forward', since: true, when: {domain: ['discrete']}}, ...TS_D}});
+    params: {domain: DOMAIN, ...INT_PARAMS, imethod: {type: 'enum', options: [...INTEGRATOR_RULES], default: 'forward', since: true, when: {domain: ['discrete']}}, Ts: TS_D.Ts, offset: TS_D.offset, dmethod: {...DMETHOD, options: [...INTEGRATOR_DISCRETIZATION_METHODS]}}});
   // engine-only discrete form (see boxToEngine): same pins and parameters, with Ts / offset and `dmethod` (discretized) or `imethod` (discrete)
   def('dintegrator', {prefix: 'DINT', cat: '_engine', layout: integratorPorts, W: first.W, H: first.H, ports: first.ports,
     params: {...INT_PARAMS, Ts: num('1e-4', 's'), offset: OFFSET, dmethod: {type: 'string', default: '', since: true}, imethod: {type: 'string', default: '', since: true}, wc: {...num('1', 'rad/s'), since: true}}});
