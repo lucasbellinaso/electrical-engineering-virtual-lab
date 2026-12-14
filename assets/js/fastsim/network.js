@@ -532,7 +532,9 @@ export function createNetwork(spec) {
     const savedForced = forced.slice(), savedDForce = dForce.slice();
     let recoverySplits = 0;
     const beforeBoundary = new Float64Array(ny), beforeDiodes = diodeStates.slice(), afterDiodes = diodeStates.slice();
-    let hook = null;
+    let hook = null, hookAll = false, switchHook = null;
+    const switchSnapshot = new Uint8Array(nsw);
+    const notifySwitches = (offset) => { if (switchHook) { for (let k = 0; k < nsw; k++) switchSnapshot[k] = isThy[k] ? gateThy[k] : swNorm[k]; switchHook(offset, switchSnapshot); } };
 
     function lookup() {
       for (let k = 0; k < ndio; k++) {
@@ -625,7 +627,7 @@ export function createNetwork(spec) {
           it++;
           t = lookup();
           if (ndio || hook) {
-            evalRows(t, xs, u, y0);
+            if (hookAll) evalOut(t, xs, u, y0); else evalRows(t, xs, u, y0);
             if (ndio && flipDiodes(y0, it < maxSwitchIter, false)) {
               if (it >= maxSwitchIter) throw convergenceError(`início do subpasso t=${dt * start / nq} s`, dt * start / nq);
               continue;
@@ -701,7 +703,7 @@ export function createNetwork(spec) {
       itTot += settleBoundary(u, y1, dt * (start + mm) / nq);
       if (hook) {
         if (ndio) { afterDiodes.set(diodeStates); diodeStates.set(beforeDiodes); }
-        hook(dt * mm / nq, y0, ndio ? beforeBoundary : y1, swNorm);
+        hook(dt * mm / nq, y0, ndio ? beforeBoundary : y1, swNorm, dt * start / nq);
         if (ndio) diodeStates.set(afterDiodes);
       }
       stE.subSteps++;
@@ -783,6 +785,7 @@ export function createNetwork(spec) {
        */
       step(x, u, switchStates, out) {
         loadSwitches(switchStates);
+        notifySwitches(0);
         if (nss || locate || recover) {   // NL/NC e cruzamentos de diodos: o passo pode ser dividido (mesmo caminho dos eventos)
           const it = subStep(x, u, nq);
           if (out) for (let i = 0; i < ny; i++) out[i] = y1[i];
@@ -818,7 +821,7 @@ export function createNetwork(spec) {
           if (!nNR || !flipNR(ys, it < maxSwitchIter)) break;
           if (it >= maxSwitchIter) throw convergenceError('fim do passo', dt);
         }
-        if (hook) { if (!ndio) evalRows(t, xs, u, y0); hook(dt, y0, ys, swNorm); }
+        if (hook) { if (hookAll) evalOut(t, xs, u, y0); else if (!ndio) evalRows(t, xs, u, y0); hook(dt, y0, ys, swNorm, 0); }
         it += settleBoundary(u, ys, dt);
         x.set(xn);
         if (out) for (let i = 0; i < ny; i++) out[i] = ys[i];
@@ -829,7 +832,9 @@ export function createNetwork(spec) {
        * Define (ou remove, com null) o gancho `(h, yInicio, yFim, estadosDasChaves)` chamado após cada sub-intervalo aceito
        * (um por `step`; um por trecho em `stepEvents`). `yInicio` já usa a topologia do trecho (depois de comutar chaves/diodos).
        */
-      setSubStepHook(fn) { hook = fn || null; },
+      setSubStepHook(fn, options = {}) { hook = fn || null; hookAll = !!fn && !!options.allOutputs; },
+      /** Comandos aplicados, após agrupar comutações simultâneas; offset relativo ao passo. */
+      setSwitchHook(fn) { switchHook = fn || null; },
       /**
        * Passo dt com comutações em instantes exatos. `events = [{tau, switchIndex, newState}]` (tau em segundos dentro de [0, dt],
        * qualquer ordem); `switchStates` são os estados no início do passo. O passo é dividido nos instantes (quantizados em
@@ -846,12 +851,14 @@ export function createNetwork(spec) {
         if (!events || events.length === 0) {
           if (!sample && end === nq) return api.step(x, u, switchStates, out);
           loadSwitches(switchStates);
+          notifySwitches(0);
           res.iterations = subStep(x, u, end, 0, sample);
           if (out) out.set(y1);
           res.topologyKey = topo.key;
           return res;
         }
         loadSwitches(switchStates);
+        notifySwitches(0);
         const evs = events.map((e, i) => {
           const ticks = e.tau / dt * nq;
           const n = e.source || e.tau === duration ? ticks : Math.round(ticks);
@@ -874,6 +881,7 @@ export function createNetwork(spec) {
           if (nNext > nPrev) { total += subStep(x, u, nNext - nPrev, nPrev, sample); nPrev = nNext; }
           if (e >= evs.length) break;
           while (e < evs.length && evs[e].n === nNext) { if (evs[e].k !== -1) setSw(evs[e].k, evs[e].v); e++; }
+          notifySwitches(dt * nNext / nq);
           // Apply the whole batch before observing the right limit, even if
           // there is no following interval. No state advance or loss hook.
           if (nNext === end) {

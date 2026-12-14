@@ -78,3 +78,16 @@ test('AC sweep: first-order lag 1/(s+1) has -3 dB and -45° at 1/(2π) Hz; DC sw
   assert.deepEqual(dc.x, [1, 2, 3]);
   assert.deepEqual(dc.series.z, [0, 0, 0]);
 });
+
+test('análise por período usa os nomes públicos de medições automáticas', async () => {
+  const model = {format: 'eevl-fastsim-model', version: 1, name: 'x', simulation: {tStop: 1e-3, dt: 1e-4, switchingEvents: true, analysisPeriod: 5e-4},
+    netlist: {components: [
+      {id: 'V1', type: 'vdc', params: {V: '10'}, ports: {p: 'a', n: '0'}},
+      {id: 'R1', type: 'resistor', params: {R: '100', measure: 'vi'}, ports: {p: 'a', n: 'b'}},
+      {id: 'R2', type: 'resistor', params: {R: '100'}, ports: {p: 'b', n: '0'}}
+    ]}};
+  const r = await runModel(model, {}, {loader});
+  assert.ok(Math.abs(r.signals.analysis_V_R1_mean[0] - 5) < 1e-9);
+  assert.ok(Math.abs(r.signals.analysis_I_R1_mean[0] - 0.05) < 1e-9);
+  assert.ok(!Object.keys(r.signals).some(n => n.startsWith('analysis___m')));
+});

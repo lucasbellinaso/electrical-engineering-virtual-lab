@@ -321,8 +321,8 @@ function showSimFields() {
   for (const f of SIM_FIELDS) {
     const id = 'sim-' + f.key, err = el('p', {class: 'ce-sim-err', id: id + '-err', hidden: true});
     const input = el('input', {id, type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': err.id, 'data-key': f.key});
-    const isRecording = f.key === 'recordInterval';
-    input.value = isRecording ? (model.simulation.recordInterval ? String(Number((model.simulation.recordInterval * 1e6).toPrecision(15))) : '') : String(model.simulation[f.key]);
+    const isRecording = f.key === 'recordInterval' || f.key === 'analysisPeriod';
+    input.value = isRecording ? (model.simulation[f.key] ? String(Number((model.simulation[f.key] * 1e6).toPrecision(15))) : '') : String(model.simulation[f.key]);
     if (isRecording) {
       input.placeholder = tr('sim.recordAuto');
       input.setAttribute('aria-describedby', err.id + ' ' + id + '-hint');
@@ -337,15 +337,17 @@ function showSimFields() {
         } else v = parseEngineeringQuantity(raw, ['tStop','dt'].includes(f.key) ? 's' : '');
       } catch { v = NaN; }
       const ok = (raw !== '' || isRecording) && Number.isFinite(v) && v >= f.min && (f.zero || v > 0) && (!f.int || Number.isInteger(v)) && (f.max === undefined || v <= f.max);
+      input.dataset.numericInvalid = String(!ok);
       input.toggleAttribute('aria-invalid', !ok); if (!ok) input.setAttribute('aria-invalid', 'true');
       err.hidden = ok; err.textContent = ok ? '' : tr('sim.invalid', {name: tr('sim.' + f.key)});
       if (ok) { model.simulation = {...model.simulation, [f.key]: v}; projectTabs.markDirty(); }
       refreshTimes();
+      if (f.key === 'analysisPeriod') syncExec();
       invalidateSimulationResults();
     });
     const field = el('div', {class: 'ce-sim-field'});
     field.append(el('label', {for: id}, tr('sim.' + f.key)), input, err);
-    if (isRecording) field.append(el('p', {class: 'ce-hint', id: id + '-hint'}, tr('sim.recordIntervalHint')));
+    if (isRecording) field.append(el('p', {class: 'ce-hint', id: id + '-hint'}, tr(f.key === 'analysisPeriod' ? 'sim.analysisPeriodHint' : 'sim.recordIntervalHint')));
     if (f.int) { input.min = String(f.min); enhanceIntegerField(input, {minusLabel: tr('inspector.stepDown'), plusLabel: tr('inspector.stepUp')}); }
     if (f.key === 'eventQuant') {
       const events = host.querySelector('#sim-switchingEvents');
@@ -375,7 +377,7 @@ function showSimFields() {
     if (f.key === 'dt') for (const k of SIM_FLAGS) {
       const cid = 'sim-' + k, box = el('input', {id: cid, type: 'checkbox', 'data-key': k, 'aria-describedby': cid + '-hint'});
       box.checked = !!model.simulation[k];
-      box.addEventListener('change', () => { model.simulation = {...model.simulation, [k]: box.checked}; projectTabs.markDirty(); invalidateSimulationResults(); });
+      box.addEventListener('change', () => { model.simulation = {...model.simulation, [k]: box.checked}; projectTabs.markDirty(); invalidateSimulationResults(); syncExec(); });
       const row = el('div', {class: 'ce-sim-field fs-check'});
       row.append(box, el('label', {for: cid}, tr('sim.' + k)), el('p', {class: 'ce-hint', id: cid + '-hint'}, tr('sim.' + k + 'Hint')));
       host.append(row);
@@ -432,6 +434,16 @@ function syncExec() {
   const w = $('#sim-window'); if (w) w.disabled = !contOn;
   const rt = $('#sim-realtime'); if (rt) rt.disabled = !contOn;
   const ct = $('#sim-continuous'); if (ct) ct.disabled = false;
+  const ap = $('#sim-analysisPeriod');
+  if (ap) {
+    const crossInvalid = tt === 'tran' && model.simulation.analysisPeriod > 0 && (!model.simulation.switchingEvents || contOn);
+    const invalid = ap.dataset.numericInvalid === 'true' || crossInvalid;
+    ap.disabled = tt !== 'tran';
+    ap.toggleAttribute('aria-invalid', invalid);
+    if (invalid) ap.setAttribute('aria-invalid', 'true');
+    const err = $('#sim-analysisPeriod-err');
+    if (err) { err.hidden = !invalid; err.textContent = crossInvalid ? tr('sim.analysisPeriodInvalid') : invalid ? tr('sim.invalid', {name: tr('sim.analysisPeriod')}) : ''; }
+  }
   simulationSummary?.refresh();
 }
 function setAnalysisType(type) {
@@ -914,7 +926,8 @@ async function runSimulation() {
       window.__fastSimLastResult = msg;
     }
   };
-  const out = runMessage(m, m.diagram);
+  const runModelData = an.type === 'op' ? {...m, simulation: {...m.simulation, analysisPeriod: 0}} : m;
+  const out = runMessage(runModelData, runModelData.diagram);
   const tranRun = an.type === 'tran';
   runContinuous = tranRun && contOn;
   liveRun = tranRun && (liveOn || contOn) ? startLive(prevSel) : null;   // the scope (continuous) always plots live

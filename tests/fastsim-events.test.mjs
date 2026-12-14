@@ -104,3 +104,90 @@ test('mesmo modelo, eventos ligados mas sem chaves comandadas por pwm/compare: r
   const a = await runModel(m(false), {}, { loader }), b = await runModel(m(true), {}, { loader });
   assert.deepEqual(Array.from(a.signals.v), Array.from(b.signals.v));
 });
+
+test('análise por período registra comando aplicado e integra sensor sem depender da decimação', async () => {
+  const make = (analysisPeriod, decimation) => model([
+    C('Vs', 'vdc', {p: 'a', n: '0'}, {V: 10}),
+    C('Ramp', 'ramp', {y: 'r'}, {slope: 1, t0: 0}),
+    C('Threshold', 'constant', {y: 'threshold'}, {value: 0.25}),
+    C('Cmp', 'compare', {a: 'r', b: 'threshold', y: 'gate'}, {op: '>'}),
+    C('S1', 'switch', {p: 'a', n: 'b', g: 'gate'}, {Ron: 1e-3, Roff: 1e9}),
+    C('R1', 'resistor', {p: 'b', n: '0'}, {R: 10}),
+    C('VM1', 'voltmeter', {p: 'b', n: '0', v: 'v'}),
+    C('Probe', 'probe', {u: 'v'}, {name: 'v'})
+  ], {dt: 0.2, tStop: 0.6, switchingEvents: true, eventQuant: 1/64, analysisPeriod, decimation});
+  const postModel = make(0.3, 1);
+  postModel.scripts = {post: 'analysis_result = analysis_VM1_mean(1); analysis_time = analysis_VM1_mean_t(1);'};
+  const post = await runModel(postModel, {}, {loader});
+  assert.ok(Math.abs(post.vars.analysis_time - 0.3) < 1e-12);
+  assert.ok(post.vars.analysis_result > 1 && post.vars.analysis_result < 2);
+  const normal = await runModel(make(0, 1), {}, {loader});
+  const withAnalysis = await runModel(make(0.3, 1), {}, {loader});
+  const sparse = await runModel(make(0.3, 3), {}, {loader});
+  assert.deepEqual(Array.from(withAnalysis.signals.v), Array.from(normal.signals.v), 'não altera a simulação');
+  assert.deepEqual(Array.from(withAnalysis.signals.analysis_VM1_mean), Array.from(sparse.signals.analysis_VM1_mean));
+  assert.deepEqual(Array.from(withAnalysis.times.analysis_S1_switch), [0, 0.25]);
+  assert.deepEqual(Array.from(withAnalysis.signals.analysis_S1_switch), [0, 1]);
+  const hi = 10 * 10 / (10 + 0.001), lo = 10 * 10 / (10 + 1e9);
+  const firstMean = (0.25 * lo + 0.05 * hi) / 0.3;
+  const firstRms = Math.sqrt((0.25 * lo * lo + 0.05 * hi * hi) / 0.3);
+  assert.ok(Math.abs(withAnalysis.signals.analysis_VM1_mean[0] - firstMean) < 1e-9, `${withAnalysis.signals.analysis_VM1_mean[0]} vs ${firstMean}`);
+  assert.ok(Math.abs(withAnalysis.signals.analysis_VM1_rms[0] - firstRms) < 1e-9);
+  assert.ok(Math.abs(withAnalysis.signals.analysis_VM1_integral[0] - firstMean * 0.3) < 1e-9);
+  assert.ok(Math.abs(withAnalysis.signals.analysis_VM1_mean[1] - hi) < 1e-9);
+  assert.deepEqual(Array.from(withAnalysis.times.analysis_VM1_mean), [0.3, 0.6]);
+});
+
+test('análise por período valida configuração e limite antes de simular', async () => {
+  const components = [C('V', 'vdc', {p: 'a', n: '0'}, {V: 10}),
+    C('R', 'resistor', {p: 'a', n: '0'}, {R: 10}), C('VM', 'voltmeter', {p: 'a', n: '0', v: 'v'}),
+    C('P', 'probe', {u: 'v'}, {name: 'v'})];
+  await assert.rejects(() => runModel(model(components, {switchingEvents: false, analysisPeriod: 0.001}), {}, {loader}), /analysisPeriod/);
+  await assert.rejects(() => runModel(model(components, {switchingEvents: true, tStop: 1, dt: 0.001, analysisPeriod: 1e-6}), {}, {loader}), /10000/);
+});
+
+test('gancho da rede informa estados depois de bordas simultâneas e limites unilaterais de todos os medidores', () => {
+  const net = createNetwork({elements: [
+    {id: 'V', kind: 'V', a: 'a', b: '0', input: 0},
+    {id: 'S', kind: 'SW', a: 'a', b: 'b', ron: 1e-3, roff: 1e9},
+    {id: 'R', kind: 'R', a: 'b', b: '0', value: 10}
+  ]});
+  net.addProbe({id: 'out', type: 'v', a: 'b', b: '0'});
+  const st = net.stepper(1, {tauQuant: 1/10}), x = net.x0(), i = net.outputIndex('out'), segments = [], transitions = [];
+  st.setSubStepHook((h, y0, y1, sw, offset) => segments.push([offset, h, y0[i], y1[i]]), {allOutputs: true});
+  st.setSwitchHook((offset, sw) => transitions.push([offset, ...sw]));
+  st.stepEvents(x, [10], [0], [{tau: 0.25, switchIndex: 0, newState: 1}], undefined, undefined, 1);
+  assert.deepEqual(transitions, [[0, 0], [0.3, 1]]);
+  assert.equal(segments.length, 2);
+  assert.ok(segments[0][2] < 1e-6 && segments[0][3] < 1e-6);
+  assert.ok(segments[1][2] > 9.9 && segments[1][3] > 9.9);
+  assert.ok(Math.abs(segments[1][0] - 0.3) < 1e-14);
+});
+
+test('observação de eventos no Buck preserva estados e formas de onda', async () => {
+  const a = buck(40e-6, true); a.simulation.tStop = 0.003;
+  const b = structuredClone(a); b.simulation.analysisPeriod = 100e-6;
+  const without = await runModel(a, {}, {loader});
+  const observed = await runModel(b, {}, {loader});
+  assert.deepEqual(Array.from(observed.signals.vo), Array.from(without.signals.vo));
+  assert.equal(observed.stats.events, without.stats.events);
+  assert.equal(observed.signals.analysis_VM_mean.length, 30);
+  assert.ok(observed.times.analysis_S_switch.length > 20);
+  assert.ok(Array.from(observed.signals.analysis_VM_rms).every(Number.isFinite));
+});
+
+test('análise aceita 10000 períodos mais cauda parcial sem arredondar para cima', async () => {
+  const m = model([C('V', 'vdc', {p: 'a', n: '0'}, {V: 1}), C('R', 'resistor', {p: 'a', n: '0'}, {R: 1}), C('VM', 'voltmeter', {p: 'a', n: '0', v: 'v'})],
+    {dt: 1, tStop: 1, switchingEvents: true, analysisPeriod: 1 / (10001 - 5e-11)});
+  const r = await runModel(m, {}, {loader});
+  assert.equal(r.signals.analysis_VM_mean.length, 10000);
+});
+
+test('estado inicial da chave é registrado mesmo sem passos completos', async () => {
+  const m = model([C('V', 'vdc', {p: 'a', n: '0'}, {V: 1}), C('K', 'constant', {y: 'g'}, {value: 1}),
+    C('S', 'switch', {p: 'a', n: 'b', g: 'g'}, {Ron: 1e-3, Roff: 1e9}), C('R', 'resistor', {p: 'b', n: '0'}, {R: 1})],
+    {dt: 1, tStop: 0.1, switchingEvents: true, analysisPeriod: 1});
+  const r = await runModel(m, {}, {loader});
+  assert.deepEqual(Array.from(r.times.analysis_S_switch), [0]);
+  assert.deepEqual(Array.from(r.signals.analysis_S_switch), [1]);
+});
