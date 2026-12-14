@@ -15,7 +15,7 @@ def load_omc(path):
     if len(time) < 2 or not np.isfinite(time).all() or np.any(np.diff(time) <= 0) or not np.allclose(
         time[[0, -1]], [0, STOP], rtol=0, atol=1e-12
     ):
-        raise ValueError(f"Resultado OpenModelica incompleto ou fora de ordem: {path}")
+        raise ValueError(f"Resultado OpenModelica incompleto ou fora de ordem: {path}: n={len(time)}, start={time[0]}, end={time[-1]}, nonpositive={np.count_nonzero(np.diff(time) <= 0)}, min_diff={np.min(np.diff(time))}")
     result = {key: data[column] for key, column in [("i", "iL"), ("v", "vo"), ("d", "duty")]}
     if not all(np.isfinite(values).all() for values in result.values()):
         raise ValueError(f"Resultado OpenModelica com valores não finitos: {path}")
