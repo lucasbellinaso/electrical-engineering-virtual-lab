@@ -4,7 +4,7 @@
 // electrical blue, mechanical green, thermal orange, signal gray) and signal inputs get an arrow. No innerHTML; every node is created
 // with createElementNS and text goes through textContent.
 import {openArrow, hasInputArrows} from '../arrow-symbols.js?v=1.1.183';
-import {blockSymbol} from '../block-symbols.js?v=1.1.183';
+import {blockSymbol, sequentialSymbol, Q_BAR} from '../block-symbols.js?v=1.1.183';
 import {addLabel, rm, nameTex, exprTex, polyTex} from './fastsim-tex.js?v=1.1.183';
 import {uprightTransform} from '../upright-text.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
@@ -417,7 +417,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
   return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component)};
 }
 /** Blocks that draw their own input arrowheads on the body (sum / product / divide). */
-const OWN_ARROWS = new Set(['gain', 'sum', 'product', 'divide', 'compare']);
+const OWN_ARROWS = new Set(['gain', 'sum', 'product', 'divide', 'compare', 'latch']);
 /** Distance (px) from a signal input pin to the body edge where its arrowhead tip goes, when it is not the usual 10: bar of join / split, switch blade, and so on. */
 const ARROW_TIP = {mux: 35, demux: 35, sampler: 22, torque_source: 6, heat_source: 6, switch: 12, switch_nc: 10, switch_spdt: 16, igbt: 12, mosfet: 12};
 /** Pins: coloured dot by domain, open arrow on signal inputs pointing into the symbol (none on NOT and logic gates). */
@@ -450,7 +450,7 @@ function spiceBlock({g, doc, text, add}, {elements}, dx, dy, extra = '', glyph =
   if (extra) add('path', {d: extra, fill: 'none'});
   for (const e of elements) {
     if (e.tag !== 'text') continue;
-    if (glyph && e.italic) text(e.text, e.x + dx, e.y + dy, glyph.size, {tex: glyph.tex}); else text(e.text, e.x + dx, e.y + dy, e.size, {tex: e.text === '−' ? '-' : e.text === '+' ? '+' : undefined});
+    if (glyph && e.italic) text(e.text, e.x + dx, e.y + dy, glyph.size, {tex: glyph.tex}); else text(e.text, e.x + dx, e.y + dy, e.size, {tex: e.tex ?? (e.text === '−' ? '-' : e.text === '+' ? '+' : undefined)});
   }
 }
 
@@ -474,6 +474,12 @@ function blockBody(ctx, spec, component) {
     // the EEVL Spice gates (IEEE), body moved to the middle of the 80 px box; no arrowheads
     const shape = sym === 'not' ? 'not' : String(ctx.p.op ?? 'and');
     spiceBlock(ctx, blockSymbol(shape, {inputs: ins.length}), 10, H / 2, ins.map((q) => `M0 ${q.offset.y}H10`).join('') + `M70 ${H / 2}H80`);
+    return;
+  }
+  if (sym === 'latch') {
+    // the EEVL Spice SR latch (rectangle with S, R, Q and Q̄), same pin rows
+    const {elements} = sequentialSymbol({left: [{label: 'S'}, {label: 'R'}], right: [{label: 'Q'}, {label: Q_BAR}]});
+    spiceBlock(ctx, {elements: elements.map((e) => (e.text === Q_BAR ? {...e, tex: '\\bar{Q}'} : e))}, 0, H / 2);
     return;
   }
   if (sym === 'compare') {

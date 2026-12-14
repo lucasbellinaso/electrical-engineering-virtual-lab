@@ -533,6 +533,7 @@ block('quantizer', ['u'], ['y'], {prefix: 'QZ', cat: 'discrete', val: ['bits', '
 block('quantizer_s', ['u'], ['y'], {prefix: 'QZ', cat: '_engine', params: {Ts: num('1e-4', 's'), bits: txt('8'), levels: txt('256'), inMin: txt('-1'), inMax: txt('1'), outMin: txt('-1'), outMax: txt('1'), q: txt('0'), offset: OFFSET}});
 block('compare', ['a', 'b'], ['y'], {prefix: 'CMP', cat: 'logic', params: {op: {type: 'enum', options: OPS, default: '>'}}});
 block('not', ['u'], ['y'], {prefix: 'NOT', cat: 'logic'});
+block('latch', ['s', 'r'], ['q', 'qn'], {prefix: 'LAT', cat: 'logic', params: {priority: {type: 'enum', options: ['reset', 'set'], default: 'reset'}, q0: {type: 'enum', options: ['0', '1'], default: '0'}}});
 block('pwm', ['m', 'c'], ['g', 'gn'], {prefix: 'PWM', cat: 'logic', params: {deadTime: num('0', 's')}});
 // Agrupar (mux) / Separar (demux). Only signals of one kind (and `as` = vector, the default) -> they join scalar signals into one numeric vector / extract its elements.
 // Otherwise they carry a BUNDLE: N lines, each line its own kind (electrical / mechanical / thermal port or signal), in order, on one thick wire. A bundle is visual only: the simulator

@@ -8,7 +8,7 @@
  * da sua rede (atraso de um passo da rede para os blocos).
  * @module fastsim/engine
  */
-import { BLOCKS, sigLength, sineFactor, sampleRate } from './blocks.js';
+import { BLOCKS, sigLength, sineFactor, sampleRate, latchNext } from './blocks.js';
 import { recordingStride } from '../core/recording.js';
 import { createMultiStage } from './multistage.js';
 import { createPeriodAccumulator } from './period-analysis.js';
@@ -365,7 +365,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   if (evMode) {
     const drv = new Map();
     inst.forEach((b) => b.pb.outSig.forEach((sg, port) => drv.set(sg, { b, port })));
-    /** Segue o sinal de porta de uma chave até o pwm/compare que o produz (através de not, logic, mux, demux, datatype). Um `logic` vira um nó que combina as origens das entradas. */
+    /** Segue o sinal de porta de uma chave até o pwm/compare que o produz (através de not, logic, latch, mux, demux, datatype). `logic` e `latch` viram nós que combinam as origens das entradas. */
     const trace = (sg, e, inv, depth = 0) => {
       const d = drv.get(sg);
       if (!d || depth > 32) return null;
@@ -380,6 +380,10 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
           const args = pb.inSig.map((i, n) => { const j = pb.inW[n] === 1 ? 0 : e; return trace(i, j, false, depth + 1) ?? { held: i, e: j, inv: false }; });
           return args.some((a) => a.gate !== undefined || a.b) ? { gate: b.state.op, args, e, inv } : null;
         }
+        case 'latch': {
+          const args = pb.inSig.map((i, n) => { const j = pb.inW[n] === 1 ? 0 : e; return trace(i, j, false, depth + 1) ?? { held: i, e: j, inv: false }; });
+          return args.some((a) => a.gate !== undefined || a.b) ? { gate: 'latch', args, e, inv: inv !== (port === 1), state: b.state, q: 0, q0Sig: pb.outSig[0] } : null;
+        }
         case 'demux': return trace(pb.inSig[0], port * pb.outW[0] + e, inv, depth + 1);
         case 'mux': { let off = 0; for (let k = 0; k < pb.inSig.length; k++) { const w = pb.inW[k]; if (e < off + w) return trace(pb.inSig[k], e - off, inv, depth + 1); off += w; } return null; }
         default: return null;
@@ -391,9 +395,10 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       m.get(key).push(target);
     };
     /** Folhas de um `logic`: guardam os eventos do passo corrente em `queue`. */
-    const addLeaves = (node, leaves) => {
+    const addLeaves = (node, leaves, latches) => {
+      if (node.gate === 'latch') latches.push(node);
       for (const a of node.args) {
-        if (a.gate !== undefined) { addLeaves(a, leaves); continue; }
+        if (a.gate !== undefined) { addLeaves(a, leaves, latches); continue; }
         a.queue = []; a.value = 0; leaves.push(a);
         if (a.b && a.b.type !== 'step') { a.sig = a.b.pb.outSig[a.port]; subscribe(a, { leaf: a }); }
         else a.sig = a.b ? a.b.pb.outSig[a.port] : a.held;
@@ -403,6 +408,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     const gateValue = (node) => {
       let v;
       if (node.gate === undefined) v = node.value;
+      else if (node.gate === 'latch') v = node.q = latchNext(node.q, gateValue(node.args[0]), gateValue(node.args[1]), node.state.setWins);
       else {
         let all = 1, any = 0, par = 0;
         for (const a of node.args) { const x = gateValue(a); all &= x; any |= x; par ^= x; }
@@ -413,7 +419,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     for (let k = 0; k < sw.length; k++) {
       const t = trace(E.swSig[k], 0, !!E.swInv?.[k]);
       if (!t) continue;
-      if (t.gate !== undefined) { const leaves = []; addLeaves(t, leaves); gates.push({ k, node: t, leaves, value: gateValue }); continue; }
+      if (t.gate !== undefined) { const leaves = [], latches = []; addLeaves(t, leaves, latches); gates.push({ k, node: t, leaves, latches, value: gateValue }); continue; }
       if (t.b.type === 'step') {
         const {t0, a, b} = t.b.state;
         const after = a[a.length === 1 ? 0 : t.e] > 0.5;
@@ -457,6 +463,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       nEvents++;
     }
     // valores no início do passo, lidos antes dos eventos
+    for (const g of gates) for (const n of g.latches) n.q = sigs[n.q0Sig][n.e] > 0.5 ? 1 : 0;
     for (const g of gates) for (const a of g.leaves) {
       a.value = sigs[a.sig][a.e] > 0.5 ? 1 : 0;
       a.queue.length = 0;
@@ -509,6 +516,8 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
         const v = g.value(g.node);
         if (v !== prev) { evq.push({ tau: list[j].tau, switchIndex: g.k, newState: v }); prev = v; }
       }
+      // o estado do bloco segue os eventos: um pulso de S ou R menor que o passo não se perde
+      for (const n of g.latches) n.state.st[n.e] = n.q;
     }
   }
   /** Perdas por sub-intervalo (modo de eventos): condução pela regra do trapézio; energias de comutação nas transições de porta. */
