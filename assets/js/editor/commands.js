@@ -56,6 +56,31 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
     return changed ? {...next, wires} : next;
   }
 
+  /**
+   * Junctions that travel with a translated set of components: those where MORE than half of the attached wire ends lead to something that moves
+   * (a moved component's pin, or another junction that moves; iterated to a fixpoint). A junction left behind while the wires on both sides of it
+   * go with the blocks would end up off the line it belongs to, joined by a spurious stub; a branch to a component that stays just re-routes.
+   */
+  function junctionsMovingWith(s, components) {
+    const moving = new Set();
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const j of s.junctions) {
+        if (moving.has(j.id)) continue;
+        let total = 0, go = 0;
+        for (const w of s.wires) {
+          for (const [e, o] of [[w.from, w.to], [w.to, w.from]]) {
+            if (e.junctionId !== j.id) continue;
+            total++;
+            if ((o.componentId !== undefined && components.has(o.componentId)) || (o.junctionId !== undefined && o.junctionId !== j.id && moving.has(o.junctionId))) go++;
+          }
+        }
+        if (go * 2 > total) { moving.add(j.id); grew = true; }
+      }
+    }
+    return moving;
+  }
+
   const degreeOf = (s, jid) => s.wires.reduce((n, w) => n + (w.from.junctionId === jid) + (w.to.junctionId === jid), 0);
   /**
    * Tidy junctions touched by a removal: degree 0 -> removed; degree 1 -> the wire end becomes a free point;
@@ -338,7 +363,10 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
           }
         }
         if (mx === 0 && my === 0) return {state: s, result: false};
-        return {state: followWires(s, mapComponents(s, set, (c) => ({...c, position: {x: c.position.x + mx, y: c.position.y + my}})), {components: set}), result: true};
+        const js = junctionsMovingWith(s, set);
+        const moved = mapComponents(s, set, (c) => ({...c, position: {x: c.position.x + mx, y: c.position.y + my}}));
+        const next = js.size ? {...moved, junctions: moved.junctions.map((j) => js.has(j.id) ? {...j, position: {x: j.position.x + mx, y: j.position.y + my}} : j)} : moved;
+        return {state: followWires(s, next, {components: set, junctions: js}), result: true};
       }, (() => { try { return 'move:' + [...idList(doc.state, ids)].sort().join(','); } catch { return null; } })());
     },
     /**

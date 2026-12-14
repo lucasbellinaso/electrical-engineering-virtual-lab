@@ -365,3 +365,20 @@ test('orthogonalizeTraceWithLeads: first / last segment follow the pin axis, no 
   const half = orthogonalizeTraceWithLeads([L(100, 50), L(120, 50), L(140, 50), L(140, 80)], {grid: 10, start: S, end: L(140, 80), startDir: down});
   assert.deepEqual(dirAt(half, 0), down); assert.deepEqual(half.at(-1), L(140, 80));
 });
+
+test('moving the components on both sides of a T junction carries the junction along; a branch to a fixed component just re-routes', () => {
+  const {doc, st} = setup();
+  res(st, 2, 0); res(st, 30, 0); res(st, 16, 20);    // R1.b(4,0) R2.a(28,0); R3.a(14,20)
+  const w = st.addWire({from: ep('R1', 'b'), to: ep('R2', 'a')});
+  st.addWire({from: ep('R3', 'a'), to: {wireId: w, point: {x: 14, y: 0}}});
+  st.moveComponents(['R1', 'R2'], 0, -10);
+  assert.deepEqual(doc.state.junctions[0].position, {x: 14, y: -10});
+  for (const x of doc.state.wires) { assert.ok(isOrthogonalPath(pts(doc, x.id))); }
+  // the through line stays straight and the junction lies on it
+  const through = doc.state.wires.filter((x) => x.from.componentId === 'R1' || x.to.componentId === 'R2');
+  for (const x of through) assert.ok(pts(doc, x.id).every((p) => p.y === -10));
+  assert.equal(doc.nets().length, 1);
+  // moving only one of them leaves the junction in place (1 of 3 wire ends moves)
+  st.moveComponents(['R1'], 0, 10);
+  assert.deepEqual(doc.state.junctions[0].position, {x: 14, y: -10});
+});
