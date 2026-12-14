@@ -456,7 +456,8 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       const get = (n) => { const f = fields.get(n); return f ? rawOf(f) : undefined; };
       const subscribe = (cb) => { for (const f of fields.values()) { f.input.addEventListener('input', cb); f.input.addEventListener('change', cb); } };
       const set = (n, v) => { const f = fields.get(n); if (f) { f.input.value = String(v); f.input.dispatchEvent(new Event('change', {bubbles: true})); } };   // writes a field as if typed (the inspector applies it)
-      const panel = extraPanel(comp, {h, t, get, set, apply: () => applyAll(), subscribe});
+      const fieldLine = (n) => fields.get(n)?.row.querySelector('.eev-input-line');   // the input row of a field (the host may add a button beside it)
+      const panel = extraPanel(comp, {h, t, get, set, fieldLine, apply: () => applyAll(), subscribe});
       if (panel) form.append(panel);
     }
     if (comp.type === 'opamp_no_power' && showOpampBode) {

@@ -1,4 +1,5 @@
 import {buildIntegratorPanel} from './integrator-panel.js';
+import {findFunction, ensureFunction, nlssSkeleton} from './script-functions.js';
 import {parseEngineeringQuantity} from '../../assets/js/engineering-notation.js?v=1.1.183';
 // EEVL Fast Sim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
 // switched-systems simulator (docs/FAST-SIM.md). The diagram is the generic editor (assets/js/editor/) with the `fastsim` domain; the model
@@ -1110,17 +1111,37 @@ function scriptFnAt(key) {
   if (c.type === 'nlss') return String(c.params.fn || 'f');   // f(x,u,t); g (params.gn) is next to it in scripts.functions
   return null;
 }
-/** Opens Model > Scripts > functions, scrolled to `function ... fn(` with the name selected. */
-function openScriptFunction(fn) {
+/** Opens Model > Scripts > functions, scrolled to `function ... fn(` with the name selected and the editor focused.
+ *  `skeleton` (optional): text of a new function appended to the script when `fn` is not defined yet. */
+function openScriptFunction(fn, skeleton = null) {
   shell.expand('left'); mobile?.showPanel('model');
   selectTab('edit', 'scripts');
   const list = tabLists.scripts; list.select(list.tabs.find((t) => t.dataset.script === 'functions'));
-  const text = codeEditor.getText(), esc = fn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const m = new RegExp(`^[ \\t]*function\\b[^\\n]*?\\b(${esc})\\s*\\(`, 'm').exec(text);
-  if (!m) { say(tr('script.fnMissing', {name: fn})); return false; }
-  const from = m.index + m[0].lastIndexOf(m[1] + '(') , to = from + fn.length;
-  codeEditor.refresh(); codeEditor.reveal(from, to); say(tr('script.fnOpened', {name: fn}));
+  const cur = codeEditor.getText();
+  if (!skeleton && !findFunction(cur, fn)) { say(tr('script.fnMissing', {name: fn})); return false; }
+  const r = ensureFunction(cur, fn, skeleton ?? '');
+  if (r.created) { codeEditor.setText(r.text); ctxModel().scripts.functions = r.text; projectTabs.markDirty(); invalidateSimulationResults(); }
+  codeEditor.refresh(); codeEditor.reveal(r.from, r.to); codeEditor.focus?.();
+  say(tr(r.created ? 'script.fnCreated' : 'script.fnOpened', {name: fn}));
   return true;
+}
+/** Buttons "go to the function" beside the f and g fields of the Non-linear state space block (creates the skeleton if missing). */
+function buildNlssPanel(comp, {t, get, h, fieldLine, apply}) {
+  if (comp.type !== 'nlss') return null;
+  for (const [param, kind, fallback] of [['fn', 'f', 'f'], ['gn', 'g', 'g']]) {
+    const line = fieldLine(param); if (!line) continue;
+    const label = t(kind === 'f' ? 'nlss.openF' : 'nlss.openG');
+    const b = h('button', {type: 'button', class: 'eev-btn eev-icon-btn', title: label, 'aria-label': label, 'data-field': 'open-' + kind}, strokeIcon('code', {className: 'ce-icon'}));
+    b.addEventListener('click', () => {
+      const name = String(get(param) ?? '').trim() || fallback, disc = String(get('domain') ?? comp.params.domain) === 'discrete';
+      const args = get('args') ?? comp.params.args;
+      apply();   // commits the fields (as OK would) so the name just typed is the one the block calls
+      openScriptFunction(name, nlssSkeleton(kind, name, {discrete: disc, args}));
+      if (matchMedia('(max-width: 900px)').matches) view.inspector.hide();   // on a phone the properties window covers the editor
+    });
+    line.insertBefore(b, line.querySelector('.eev-show-param'));   // between the field and its "show on screen" checkbox (append when there is none)
+  }
+  return null;
 }
 function copyConsole() {
   const text = $('#console-out').textContent;
@@ -1167,7 +1188,7 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   translateStatic(); fillExamples(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, extraPanel: (comp, api) => buildIntegratorPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, extraPanel: (comp, api) => buildIntegratorPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {
