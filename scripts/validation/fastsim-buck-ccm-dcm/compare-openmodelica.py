@@ -12,10 +12,14 @@ WINDOWS = [(0, STOP), (0.02, 0.03), (0.03, 0.035), (0.07, STOP)]
 def load_omc(path):
     data = np.genfromtxt(path, delimiter=",", names=True, encoding="utf8", ndmin=1)
     time = data["time"]
-    if len(time) < 2 or not np.isfinite(time).all() or np.any(np.diff(time) <= 0) or not np.allclose(
-        time[[0, -1]], [0, STOP], rtol=0, atol=1e-12
-    ):
-        raise ValueError(f"Resultado OpenModelica incompleto ou fora de ordem: {path}: n={len(time)}, start={time[0]}, end={time[-1]}, nonpositive={np.count_nonzero(np.diff(time) <= 0)}, min_diff={np.min(np.diff(time))}")
+    if len(time) < 2 or not np.isfinite(time).all() or np.any(np.diff(time) < 0) or time[0] != 0 or time[-1] < STOP - 2e-6:
+        raise ValueError(f"Resultado OpenModelica incompleto ou fora de ordem: {path}")
+    # O exportador pode emitir tempos duplicados e omitir pontos coincidentes
+    # com eventos. Mantém o último valor em cada instante.
+    keep = np.r_[np.diff(time) > 0, True]
+    data, time = data[keep], time[keep]
+    if np.max(np.diff(time)) > 5e-6:
+        raise ValueError(f"Lacuna excessiva na saída OpenModelica: {path}")
     result = {key: data[column] for key, column in [("i", "iL"), ("v", "vo"), ("d", "duty")]}
     if not all(np.isfinite(values).all() for values in result.values()):
         raise ValueError(f"Resultado OpenModelica com valores não finitos: {path}")
@@ -38,16 +42,17 @@ def metrics(delta):
 def compare(title, observed, reference, duty_times):
     print(title)
     time = np.asarray(observed["t"])
-    idx = align(reference["t"], time)
+    valid = (time >= reference["t"][0]) & (time <= reference["t"][-1])
+    time = time[valid]
     for start, end in WINDOWS:
         in_window = (time >= start - 1e-12) & (time <= end + 1e-12)
         for key, label in [("i", "iL (A)"), ("v", "vo (V)")]:
-            delta = np.asarray(observed[key]) - reference[key][idx]
+            delta = np.asarray(observed[key])[valid] - np.interp(time, reference["t"], reference[key])
             print(f"  {start:g}–{end:g} s, {label}: {metrics(delta[in_window])}")
 
     # A borda de amostragem pode ser exportada antes ou depois da atualização.
     # No meio do período, a razão cíclica estável pertence à amostra do início.
-    duty_idx = align(reference["t"], duty_times)
+    duty_idx = np.searchsorted(reference["t"], duty_times, side="right") - 1
     print(f"  Razão cíclica: {metrics(observed['d'] - reference['d'][duty_idx])}")
 
 
@@ -74,7 +79,7 @@ def main():
     midpoints = control_times + PERIOD/2
 
     # Compare a sensibilidade do DASSL antes de tratá-lo como referência.
-    coarse_sampled = {**coarse, "d": coarse["d"][align(coarse["t"], midpoints)]}
+    coarse_sampled = {**coarse, "d": coarse["d"][np.searchsorted(coarse["t"], midpoints, side="right") - 1]}
     compare("DASSL passo máximo 2 µs × 1 µs", coarse_sampled, fine, midpoints)
     print("OpenModelica com passo máximo 1 µs")
     describe(fine)
