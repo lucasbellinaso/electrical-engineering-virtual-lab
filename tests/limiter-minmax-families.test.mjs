@@ -36,3 +36,9 @@ test('changing the nonlinearity topology keeps the input and output wires', () =
 test('Spice: Min and Max are the two topologies of one family', () => {
   for (const t of ['math_min', 'math_max']) assert.deepEqual(analogDomain.types[t].variants.options.map((o) => o.type), ['math_min', 'math_max']);
 });
+
+test('the nonlinearity has its own designator prefix (not the net labels\' one)', () => {
+  const pre = fastsimDomain.types.saturation.prefix;
+  const others = Object.entries(fastsimDomain.types).filter(([t]) => !KINDS.includes(t)).map(([, d]) => d.prefix);
+  assert.ok(!others.includes(pre), pre);
+});
