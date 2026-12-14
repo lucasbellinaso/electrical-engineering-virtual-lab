@@ -13,6 +13,9 @@ source = Path('BuckOpenModelica.mo').read_text()
 source = source.replace('model BuckOpenModelica', 'model BuckSharedPWM', 1).replace('end BuckOpenModelica;', 'end BuckSharedPWM;')
 source = source.replace('  discrete Real duty(start=0.5, fixed=true);', '')
 source = source.replace('protected\n', 'protected\n  parameter Real edges[%d] = {%s};\n  discrete Integer edgeIndex(start=1, fixed=true);\n' % (len(edges), ','.join(format(t, '.17g') for t in edges)), 1)
+start_decl = source.index('  discrete Real integral')
+end_decl = source.index('  Real loadCurrent', start_decl)
+source = source[:start_decl] + source[end_decl:]
 start = source.index('  when sample(0, Ts) then')
 end = source.index('  // A corrente de roda livre', start)
 source = source[:start] + '''  when time >= edges[edgeIndex] then
