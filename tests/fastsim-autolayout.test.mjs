@@ -129,3 +129,13 @@ test('wires section: default printing has none; printing with wires round-trips 
   const bad = parseModelText('model m\n  wires\n    W1 from a to\n  end\nend\n');
   assert.ok(!bad.ok && bad.errors[0].line === 3);
 });
+
+test('net-label stubs may turn the label (90/270) so the wire leaves its pin straight, without a U detour', () => {
+  const p = parseModelText(printModelText(ex('inverter-motor'))); delete p.model.layout;
+  const r = buildDiagram({ model: p.model, subs: p.model.submodels, router: 'grid' });
+  const labels = new Set(r.diagram.components.filter((c) => /label|goto|from/.test(c.type)).map((c) => c.id));
+  const stubs = r.diagram.wires.filter((w) => labels.has(w.from.componentId) || labels.has(w.to.componentId));
+  const bent = stubs.filter((w) => (w.vertices ?? []).length).length;
+  assert.ok(r.diagram.components.some((c) => labels.has(c.id) && (c.rotation === 90 || c.rotation === 270)), 'some label is turned');
+  assert.ok(bent <= 18, `label wires with bends: ${bent} (was 21 with the old rotation penalty)`);
+});

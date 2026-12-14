@@ -502,7 +502,7 @@ export function autoLayout({registry, netlist, previous = null, positions = {}, 
     for (const rotation of [0, 90, 180, 270]) for (const mirror of [false, true]) {
       const probe = {...h, position: {x: 0, y: 0}, rotation, mirror}, box0 = boxOf(probe, size);
       const q = portExit(registry, probe, hp, box0), face = {x: q.dir[0], y: q.dir[1]};
-      const penalty = (rotation ? 14 : 0) + (mirror ? 1 : 0);
+      const penalty = (rotation ? 3 : 0) + (mirror ? 1 : 0);   // a turned label (straight stub) beats a one-bend stub (cost >= 7): no U-shaped detour around the pin
       for (const L of [20, 30, 40, 60, 80, 100, 120]) {
         // straight stub: helper pin at pin + e*L, helper facing back
         if (face.x === -e.x && face.y === -e.y) cands.push({rotation, mirror, at: {x: exit.pos.x + e.x * L, y: exit.pos.y + e.y * L}, cost: penalty + L / 10});
