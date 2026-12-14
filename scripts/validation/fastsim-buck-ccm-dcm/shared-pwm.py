@@ -18,7 +18,7 @@ end_decl = source.index('  Real loadCurrent', start_decl)
 source = source[:start_decl] + source[end_decl:]
 start = source.index('  when sample(0, Ts) then')
 end = source.index('  // A corrente de roda livre', start)
-source = source[:start] + '''  when time >= edges[edgeIndex] then
+source = source[:start] + '''  when time >= edges[pre(edgeIndex)] then
     edgeIndex = pre(edgeIndex) + 1;
   end when;
   gate = mod(edgeIndex, 2) == 1;
