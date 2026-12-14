@@ -167,7 +167,7 @@ export function mountDrawingProperties(panel, view, {openPanel, inline = false} 
   }
   const sync = () => {
     const state = view.getDrawingProperties?.() ?? {};
-    if (inline) { const show = !!state.selected && state.kind !== 'image' && view.getTool?.() === 'select'; if (container.hidden === show) { container.hidden = !show; if (show) fit(); else closeInline(); } }
+    if (inline) { const show = !!state.selected && state.kind !== 'image'; if (container.hidden === show) { container.hidden = !show; if (show) fit(); else closeInline(); } }
     const text = state.kind === 'text', image = state.kind === 'image';
     const shape = state.kind === 'box' || state.kind === 'circle';
     noOutline.hidden = !shape;

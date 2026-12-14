@@ -617,8 +617,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   function completeDrawing(g, world, e) {
     collectDrawingPoint(g, world, true, e.shiftKey, e.ctrlKey);
     const distance = Math.hypot(e.clientX - g.startClient.x, e.clientY - g.startClient.y);
-    if (g.points.length < 2 || (!g.freehand && !g.started && !isDrag({distPx: distance, pointerType: e.pointerType}))) return;
-    if ((g.kind === 'box' || g.kind === 'circle') && (!g.points[1].x || !g.points[1].y)) return;
+    if (g.points.length < 2 || (!g.freehand && !g.started && !isDrag({distPx: distance, pointerType: e.pointerType}))) { clearSelection(); return; }   // a tap elsewhere clears the selection
+    if ((g.kind === 'box' || g.kind === 'circle') && (!g.points[1].x || !g.points[1].y)) { clearSelection(); return; }
     const {type, position, params} = drawingComponent(g);
     const id = attempt(() => stack.addComponent({type, position, params}));
     if (!id) return;
@@ -1586,7 +1586,11 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     getSelection: () => [...selection],
     canEdit,
     /** True while components are selected in the Select tool (the toolbar then offers rotate / mirror, as while placing). */
-    hasSelection() { return tool === 'select' && selectedComponents().length > 0; },
+    hasSelection() {
+      if (tool === 'select') return selectedComponents().length > 0;
+      // Drawing / text tools stay armed after a drawing is placed: the new item is selected, so its tools show right away.
+      return (tool === 'text' || DRAWING_TOOLS.has(tool)) && selectedArtwork().length > 0;
+    },
     subscribeEditing(listener) {
       editingListeners.add(listener);
       return () => editingListeners.delete(listener);
