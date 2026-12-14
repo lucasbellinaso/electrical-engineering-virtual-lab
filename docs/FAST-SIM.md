@@ -997,3 +997,26 @@ O FastSim **não** roda modelos Spice. Um arquivo `.json` com `"format": "eevl-f
 ```
 
 `level`, `thermal` e `thermalNet` são reservados (identidade/ligação do bloco) e chaves desconhecidas são ignoradas. O botão "Buscar na pasta" (paleta e inspetor do bloco) lista os modelos do tipo certo; aplicar é uma única entrada de desfazer (nível `basic` + parâmetros). Código: `assets/js/fastsim/component-models.js`. Não confundir com `eevl-fastsim-model` (diagrama completo).
+
+## 18. Espaço de estados não linear (`nlss`, estilo S-Function)
+
+Bloco **"Non-linear state space"** (PT "Espaço de estados não linear", ES "Espacio de estados no lineal"), categoria **Scripts** da paleta, ao lado do bloco `script`. Tipo no motor e no texto: `nlss`. No espírito da S-Function do Simulink e do `NonlinearIOSystem` do python-control: o **solver integra os estados**; o usuário escreve só as duas funções, em EEVL Scripts (mesma linguagem e mesmo caminho seguro do bloco `script`: AST validada, Worker, sem `eval`).
+
+| `domain` | equações | quando `f` e `g` rodam |
+|---|---|---|
+| `continuous` (padrão) | `ẋ = f(x, u, t, args…)`, `y = g(x, u, t, args…)` | `g` a cada passo `dt`; `f` a cada avaliação do solver (RK4: 4 por passo) |
+| `discrete` | `x[k+1] = f(x, u, k, args…)`, `y = g(x, u, k, args…)` | nos instantes `offset + k·Ts` (`k = 0, 1, …`); a saída é segurada entre amostras, como em `dss` |
+
+A face do bloco mostra só a equação padrão (`\dot{x}=f(x,u,t)`, `y=g(x,u,t)`; no discreto `x[k+1]=f(x,u,k)`, `y=g(x,u,k)`); `f` e `g` ficam no script `functions` do modelo (duplo clique no bloco abre `f`).
+
+**Parâmetros.** `domain`; `nin` e `nout` (1–16: nº de portas `u1…` e `y1…`); `x0` (estado inicial, expressão; **seu comprimento é o nº de estados** `n`; vazio/`[]` não vale: use `0` para um estado); `fn` (função de estado, padrão `f`); `gn` (função de saída, padrão `g`; **vazia ⇒ `y = x`**, exige `nout = n`); `args` (lista de expressões do `init`, como no `script`, passadas depois de `t`: parâmetros editáveis do sistema); `feedthrough` (`no`|`yes`); só contínuo: `method` (`rk4` padrão, `heun`, `rosenbrock`, `euler`); só discreto: `Ts`, `offset`.
+
+**Assinatura das funções.** `dx = f(x, u, t, a1, a2, …)` e `y = g(x, u, t, a1, a2, …)`: **as duas recebem os mesmos `args`** (declare-os em ambas, mesmo que `g` não os use). `x` e `u` chegam como número (largura 1) ou vetor coluna; `u` é a **concatenação das `nin` entradas** (cada porta pode ser escalar ou vetor); `f` devolve `n` elementos e `g` devolve `nout` elementos (cada saída é escalar). Valor não finito ou tamanho errado é erro com o nome da função e `t`. No discreto, o terceiro argumento é o **índice da amostra `k`** (não o tempo).
+
+**Feedthrough.** Por padrão (`no`) a saída só depende de `x`: `g` recebe `u = 0` e o bloco **não** entra na ordenação por passagem direta, de modo que `nlss` quebra laços algébricos como `integrator`/`tf`. Com `yes`, `g` vê `u` do passo e um laço fechado só por blocos com passagem direta é o erro habitual de laço algébrico. No contínuo com `yes`, dentro dos estágios do solver a saída `g` usa a entrada retida do passo (o bloco não é reavaliado no laço de estágios): prefira `no` quando a precisão da malha importa.
+
+**Integração (contínuo).** `multistage.js` integra o `nlss` **junto** com os `integrator` multi-estágio: o laço de sinais é reavaliado nos estados de cada estágio (`F(t, x)`: saídas de `g`, blocos do laço, depois `f`), ZOH nas demais entradas, nas redes e nos blocos amostrados. O método é o do primeiro integrador multi-estágio do modelo (`simulation.integration`); sem integradores, é o `method` do primeiro `nlss`. Com `euler`, `xn = x + dt·f` (1ª ordem). `rosenbrock` estima o Jacobiano por diferenças finitas (`n + 2` avaliações de `f` e uma solução `n × n`), indicado para sistemas rígidos. Descontinuidades (atrito de Coulomb ideal, relé) dentro de `f` só são resolvidas ao nível de `dt`; prefira regularizar (`tanh(w/wc)`) ou usar `dt` pequeno. Funções com `persistent` não devem ser usadas em `f` no contínuo (chamada várias vezes por passo).
+
+**Limites.** O bloco roda **só em JavaScript**: as funções são scripts do usuário, que não vão para os kernels Rust/WASM ([WASM-KERNELS.md](WASM-KERNELS.md) só cobre kernels numéricos fixos). Sinais de entrada complexos não são aceitos (as funções devolvem reais). Eventos de comutação (`switchingEvents`) tratam o `nlss` como bloco contínuo com extrapolação linear (como `tf`/`integrator`).
+
+**Exemplos** (`experiments/fast-sim/examples/`): `nlss-pendulum.evlm` (pêndulo com atrito e degrau de torque), `nlss-van-der-pol.evlm` (ciclo limite, `gn` vazio) e `nlss-dc-motor-coulomb.evlm` (motor CC com atrito de Coulomb regularizado, aderência abaixo de `Tc·R/Ke`). **Testes:** `tests/fastsim-nlss.test.mjs` compara cada um com RK4 independente de passo fino (erro < 1e-8 nos casos de `dt` = 1 ms), o decaimento exato `e^{-t}` com `rk4`/`heun`/`rosenbrock`, a recursão discreta, o laço sem passagem direta, erros de entrada, texto `model … end` e a equação desenhada na face.

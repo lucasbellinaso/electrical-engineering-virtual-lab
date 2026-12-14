@@ -106,6 +106,8 @@ end
 
 Completo e executável em `experiments/fast-sim/examples/rl-pi.evlm` (menu Exemplos da página; os exemplos de texto são lidos no navegador).
 
+O bloco **Non-linear state space** (`nlss`, [FAST-SIM.md](FAST-SIM.md) seção 18) se escreve como qualquer outro: `NL = nlss(u1=u, y1=th, y2=w, nin=1, nout=2, x0=x0, args='par')`, com `fn='f'` e `gn='g'` (padrões) nomeando funções de `functions`; `domain='discrete'` + `Ts=…` para o modo discreto. Exemplos: `nlss-*.evlm`.
+
 ## 4. Scripts embutidos
 
 `init`, `functions` e `post` são texto do EEVL Scripts **verbatim**. O fim da seção é o primeiro `end` fora de bloco: o analisador usa o **lexer do

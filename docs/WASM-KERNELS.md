@@ -165,3 +165,7 @@ sincronizações e bailouts do Rust (para testes e diagnóstico).
 - `experiments/fast-sim/` aceita `?engine=js` ou `?engine=wasm` na URL, para comparar e diagnosticar.
 
 Próximas etapas (MOSFET, BJT, capacitâncias, chaves no Newton em Rust) estão fora deste documento até serem implementadas.
+
+## Fora do escopo: bloco `nlss`
+
+O bloco Non-linear state space do Fast Sim ([FAST-SIM.md](FAST-SIM.md), seção 18) executa funções de usuário em EEVL Scripts; elas não são kernels fixos e **permanecem em JavaScript** (sem caminho Rust/WASM). Os kernels deste documento continuam valendo para as partes numéricas do motor ao redor.

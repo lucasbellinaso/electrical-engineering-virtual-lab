@@ -5,6 +5,9 @@ export const EXAMPLES = Object.freeze([
   {id: 'buck-submodel', path: 'examples/buck-submodel.json'},
   {id: 'pendulum-observer', path: 'examples/pendulum-observer.evlm', format: 'text'},   // nonlinear continuous plant script + discrete controller/observer script
   {id: 'anti-windup', path: 'examples/anti-windup.evlm', format: 'text'},   // integrator pause input: conditional integration
+  {id: 'nlss-pendulum', path: 'examples/nlss-pendulum.evlm', format: 'text'},   // Non-linear state space block (S-Function style): f(x,u,t), g(x,u,t) in the functions script
+  {id: 'nlss-van-der-pol', path: 'examples/nlss-van-der-pol.evlm', format: 'text'},
+  {id: 'nlss-dc-motor-coulomb', path: 'examples/nlss-dc-motor-coulomb.evlm', format: 'text'},
   {id: 'rl-pi', path: 'examples/rl-pi.evlm', format: 'text'},   // text model (docs/FAST-SIM-TEXT.md), parsed client-side
 ]);
 export const EXAMPLE_MAX_BYTES = 4 * 1024 * 1024;

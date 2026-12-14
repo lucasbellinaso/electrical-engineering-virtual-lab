@@ -1652,6 +1652,71 @@ BLOCKS.script = {
     for (let j = 0; j < s.nout; j++) outs[j].set(s.held[j]);
   },
 };
+/* ------------------------------ nlss: espaço de estados não linear ------------------------------ */
+/**
+ * nlss (Non-linear state space; no espírito da S-Function do Simulink e do NonlinearIOSystem do python-control), escrito em EEVL Scripts:
+ *   contínuo (`domain: 'continuous'`):  ẋ = f(x, u, t, args…),  y = g(x, u, t, args…)   (o solver integra x: `method` rk4 | heun | rosenbrock | euler, multistage.js)
+ *   discreto (`domain: 'discrete'`):    x[k+1] = f(x, u, k, args…),  y = g(x, u, k, args…)   (nos instantes offset + k·Ts; saída segurada entre amostras)
+ * `fn` (padrão `f`) e `gn` (padrão `g`) são funções de `scripts.functions`; `gn` vazio ⇒ y = x. As funções recebem x e u como número (largura 1)
+ * ou vetor coluna; u é a concatenação das `nin` entradas; devolvem um vetor com `n` (f) ou `nout` (g) elementos. `x0` define n. As `nout` saídas são escalares.
+ * Sem passagem direta (`feedthrough: 'no'`, padrão) g recebe u = 0 e a saída só depende de x: não há laço algébrico. Com `feedthrough: 'yes'` g vê u do passo.
+ * Contínuo com feedthrough: dentro dos estágios do solver a saída g usa a entrada do passo (retida), pois o bloco não entra no laço re-executado.
+ */
+const nlssDiscrete = (p) => String(p.domain ?? 'continuous').toLowerCase() === 'discrete';
+const nlssFeed = (p) => ['yes', 'true', '1', 'on'].includes(String(p.feedthrough ?? 'no').toLowerCase());
+export const NLSS_METHODS = Object.freeze(['rk4', 'heun', 'rosenbrock', 'euler']);
+function nlssCall(s, name, x, u, tm, want, what) {
+  const a = s.args; a[0] = x.length === 1 ? x[0] : Float64Array.from(x); a[1] = u.length === 1 ? u[0] : Float64Array.from(u); a[2] = tm;
+  const r = s.host.call(name, a, 1, { caller: s.caller })[0];
+  if (isCxVal(r)) throw new Error(`fastsim: ${s.id}: '${name}' (${what}) devolveu valor complexo; o bloco nlss é real`);
+  const v = typeof r === 'number' ? [r] : r;
+  if (!v || v.length !== want) throw new Error(`fastsim: ${s.id}: '${name}' (${what}) devolveu ${v ? v.length : 0} elemento(s); esperado ${want}`);
+  for (let i = 0; i < want; i++) if (!Number.isFinite(v[i])) throw new Error(`fastsim: ${s.id}: '${name}' (${what}) devolveu valor não finito no elemento ${i + 1} (t = ${tm})`);
+  return v;
+}
+function nlssGather(s, ins) { let q = 0; for (let i = 0; i < ins.length; i++) { const v = ins[i]; for (let j = 0; j < v.length; j++) s.u[q++] = v[j]; } return s.u; }
+function nlssOutputs(s, ins, tm, dst) {
+  const u = s.feed ? nlssGather(s, ins) : s.u0;
+  const y = s.gn ? nlssCall(s, s.gn, s.x, u, tm, s.nout, 'saída') : s.x;
+  for (let j = 0; j < s.nout; j++) dst[j][0] = y[j];
+}
+BLOCKS.nlss = {
+  feedthrough: (p) => nlssFeed(p), sampleTime: (p) => (nlssDiscrete(p) ? Number(p.Ts) : 0), extrap: true,
+  widths: (p) => Array(Math.max(1, Number(p.nout ?? 1))).fill(1),
+  init: (p, c) => {
+    const host = c.scriptHost;
+    if (!host) throw new Error(`fastsim: ${c.id}: bloco nlss exige scriptHost`);
+    const disc = nlssDiscrete(p), x0 = Array.from(toVec(p.x0 ?? 0)), n = x0.length;
+    const fn = String(p.fn ?? 'f').trim(), gn = String(p.gn ?? 'g').trim(), nout = c.outW.length, extra = c.A ?? [];
+    const nu = c.inW.reduce((a, b) => a + b, 0), method = String(p.method ?? 'rk4').toLowerCase();
+    if (!fn && n > 0) throw new Error(`fastsim: ${c.id}: nlss com estados exige a função de estado (fn)`);
+    if (!gn && nout !== n) throw new Error(`fastsim: ${c.id}: sem função de saída (gn vazio) y = x: nout (${nout}) deve ser igual ao nº de estados (${n})`);
+    if (!disc && !NLSS_METHODS.includes(method)) throw new Error(`fastsim: ${c.id}: method '${p.method}' inválido (${NLSS_METHODS.join(', ')})`);
+    for (const nm of [fn, gn]) {
+      const ar = nm && host.arity?.(nm);
+      if (ar && !ar.varargin && ar.nin !== 3 + extra.length) throw new Error(`fastsim: ${c.id}: '${nm}' declara ${ar.nin} entrada(s); o bloco nlss passa 3 (x, u, t) + ${extra.length} arg(s)`);
+    }
+    const s = { id: c.id, host, caller: host.bind?.(), fn, gn, n, nout, feed: nlssFeed(p), x: Float64Array.from(x0.length ? x0 : []), u: new Float64Array(nu), u0: new Float64Array(nu),
+      args: new Array(3 + extra.length), disc, ms: disc || n === 0 ? null : method, hold: Array.from({ length: nout }, () => new Float64Array(1)), idx: 0, calls: 0, ...(disc ? schedule(p, c.dt, c.id, c.clock) : {}) };
+    for (let i = 0; i < extra.length; i++) s.args[3 + i] = extra[i];
+    return s;
+  },
+  output: (s, ins, outs, c) => {
+    if (s.disc) {
+      if (!c.dry && hit(s, c.k)) { nlssOutputs(s, ins, s.idx, s.hold); s.calls++; }
+      for (let j = 0; j < s.nout; j++) outs[j][0] = s.hold[j][0];
+      return;
+    }
+    nlssOutputs(s, ins, c.t, outs); s.calls++;
+  },
+  update: (s, ins, c) => {
+    if (!s.disc || c.dry || !hit(s, c.k)) return;
+    if (s.n > 0) { const nx = nlssCall(s, s.fn, s.x, nlssGather(s, ins), s.idx, s.n, 'estado'); for (let i = 0; i < s.n; i++) s.x[i] = nx[i]; }
+    s.idx++;
+  },
+  /** Derivada ẋ = f(x, u, t) com as entradas atuais (usada pelo solver multiestágio, multistage.js). */
+  deriv: (s, ins, t, f, off) => { const d = nlssCall(s, s.fn, s.x, nlssGather(s, ins), t, s.n, 'estado'); for (let i = 0; i < s.n; i++) f[off + i] = d[i]; },
+};
 /** [re,im] intercalado -> {re, im} (número se largura 1; senão Float64Array) para o runtime do EEVL Scripts. */
 function splitCx(u) {
   if (u.length === 2) return { re: u[0], im: u[1] };

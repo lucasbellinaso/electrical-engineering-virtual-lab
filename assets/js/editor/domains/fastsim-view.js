@@ -295,6 +295,12 @@ const BLOCK = {
     lab.ins.forEach((l) => put(l, 16, 'start'));
     lab.outs.forEach((l) => put(l, W - 16, 'end'));
   },
+  // Non-linear state space: the standard equation on the face (two lines); f and g are defined in scripts.functions
+  nlss: ({text, p, W, H}) => {
+    const d = p.domain === 'discrete', cx = W / 2;
+    text(d ? 'x[k+1]=f(x,u,k)' : 'x\u0307=f(x,u,t)', cx, H / 2 - 9, 10, {tex: d ? 'x[k{+}1]=f(x,u,k)' : '\\dot{x}=f(x,u,t)'});
+    text('y=g(x,u,' + (d ? 'k' : 't') + ')', cx, H / 2 + 9, 10, {tex: 'y=g(x,u,' + (d ? 'k' : 't') + ')'});
+  },
   // a sheet with the arrow coming out (read) or going in (write)
   from_file: ({path}) => path('M17 8H28L33 13V32H17ZM28 8V13H33M25 22H44M39 18L44 22L39 26'),
   to_file: ({path}) => path('M27 8H38L43 13V32H27ZM38 8V13H43M16 22H35M30 18L35 22L30 26'),

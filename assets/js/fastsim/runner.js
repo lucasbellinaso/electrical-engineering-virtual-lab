@@ -136,7 +136,7 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
     for (const { p, i } of mine) { const v = temp(); expressionTemps.set(i, v); lines.push(`${v} = ${p.expr};`); }
     const argVars = [];                  // `args` dos blocos script deste escopo: uma expressão por argumento
     for (const c of flat.components) {
-      if (c.type !== 'script' || (c.scope ?? '') !== sc.tag || !String(c.params.args ?? '').trim()) continue;
+      if ((c.type !== 'script' && c.type !== 'nlss') || (c.scope ?? '') !== sc.tag || !String(c.params.args ?? '').trim()) continue;
       const exprs = splitArgs(c.params.args);
       argVars.push({ id: c.id, names: exprs.map((e) => { const v = temp(); lines.push(`${v} = ${e};`); return v; }) });
     }
@@ -172,7 +172,8 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
 
   /* 2) funções dos blocos de script */
   const SAMPLED = new Set(['nl_resistor', 'sat_inductor', 'nl_capacitor']);   // `mode: 'fn'` amostra uma função de scripts.functions na compilação
-  const fnNames = [...new Set(flat.components.filter((c) => c.type === 'script' || (SAMPLED.has(c.type) && c.params.mode === 'fn')).map((c) => String(c.params.fn ?? 'myfn')))];
+  const fnNames = [...new Set([...flat.components.filter((c) => c.type === 'script' || (SAMPLED.has(c.type) && c.params.mode === 'fn')).map((c) => String(c.params.fn ?? 'myfn')),
+    ...flat.components.filter((c) => c.type === 'nlss').flatMap((c) => [String(c.params.fn ?? 'f'), String(c.params.gn ?? 'g')].filter((n) => n.trim()))])];
   let scriptHost = null;
   if (fnNames.length) {
     const cf = compileScript(flat.scripts.functions, { exportFunctions: fnNames, name: 'functions' });

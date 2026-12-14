@@ -1107,6 +1107,7 @@ function scriptFnAt(key) {
   const c = key?.startsWith('c:') ? doc.getComponent(key.slice(2)) : null;
   if (!c) return null;
   if (c.type === 'script' || (SAMPLED_FN.has(c.type) && c.params.mode === 'fn')) return String(c.params.fn ?? 'myfn');
+  if (c.type === 'nlss') return String(c.params.fn || 'f');   // f(x,u,t); g (params.gn) is next to it in scripts.functions
   return null;
 }
 /** Opens Model > Scripts > functions, scrolled to `function ... fn(` with the name selected. */
