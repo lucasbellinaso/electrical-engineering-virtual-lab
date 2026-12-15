@@ -48,24 +48,9 @@ export function mountSimulationSummary(play, {root, read, config}) {
     const extra=toolbar.querySelector(`#${id}`); if(extra && extra.parentElement===toolbar)controls.append(extra);
   }
   const show = () => { const state = read(), text = formatSimulationSummary(state); element.textContent = text; element.title = state.title || text.replace('\n', ' · '); };
-  // A wider summary must never push Play onto a second toolbar row: when showing it would wrap the bar (and hiding it would not), it stays hidden.
-  const wraps = () => {
-    const first = [...toolbar.children].find((e) => e !== controls && e.getClientRects().length);
-    return !!first && controls.getClientRects().length > 0 && controls.getBoundingClientRect().top > first.getBoundingClientRect().bottom - 2;
-  };
-  const fit = () => {
-    element.hidden = false;
-    if (!wraps()) return;
-    element.hidden = true;
-    if (wraps()) element.hidden = false;   // the bar wraps for another reason: nothing to gain by hiding
-  };
-  const refresh = () => { show(); fit(); };
+  const refresh = show;
   root.addEventListener('input',refresh); root.addEventListener('change',refresh); refresh();
-  const watchers = [];
-  addEventListener('resize', fit);
-  if (typeof ResizeObserver === 'function') { const o = new ResizeObserver(fit); o.observe(toolbar); watchers.push(o); }
-  if (typeof MutationObserver === 'function') { const o = new MutationObserver(fit); o.observe(toolbar, {attributes: true, attributeFilter: ['data-placing', 'data-selected', 'hidden', 'class']}); watchers.push(o); }
-  return {refresh, destroy() { for (const o of watchers) o.disconnect(); removeEventListener('resize', fit); root.removeEventListener('input',refresh); root.removeEventListener('change',refresh); while(controls.firstChild) { if(controls.firstChild===element) element.remove(); else controls.before(controls.firstChild); } controls.remove(); }};
+  return {refresh, destroy() { root.removeEventListener('input',refresh); root.removeEventListener('change',refresh); while(controls.firstChild) { if(controls.firstChild===element) element.remove(); else controls.before(controls.firstChild); } controls.remove(); }};
 }
 
 /** `unavailable`: optional `{type: () => tooltip}`; those types stay visible but aria-disabled (not selectable) and show the tooltip. */

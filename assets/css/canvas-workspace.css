@@ -16,6 +16,9 @@
 .s-ctx-arrow{flex:1 1 0;justify-content:center}
 .ce-btn[hidden]{display:none}
 .ce-toolbar>.ce-sep{display:none}
+/* Narrow bars: while contextual edit buttons (placing/selection) fill the bar, the wider step summary yields so Play never drops to a second row. */
+@media(min-width:901px){.ce-toolbar{container-type:inline-size}}
+@container (max-width:860px){.ce-toolbar[data-placing="true"] .ce-sim-summary,.ce-toolbar[data-selected="true"] .ce-sim-summary{display:none}}
 @media(min-width:901px){.ce-sim-controls{display:flex;align-items:center;gap:6px;flex:0 1 auto;min-width:0;max-width:100%;margin-left:auto}}
 .ce-toolbar .ce-run{background:#1569a8;border-color:#1569a8;color:#fff}
 .ce-toolbar .ce-run:hover:not(:disabled),.ce-toolbar .ce-run:focus-visible{background:#0d5388;border-color:#0d5388;color:#fff}

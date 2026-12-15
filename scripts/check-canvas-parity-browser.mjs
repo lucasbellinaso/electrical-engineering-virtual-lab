@@ -807,6 +807,7 @@ try {
     assert.equal(await ev(`document.querySelector('[data-sim-type="ac"]').getAttribute('aria-pressed')`),'true');
     }
     await ev(`document.querySelector('#sim-done').click();true`);
+    await ev(`${H}.view.setTool('select');${H}.view.setSelection([]);true`);   // the step summary yields to the placement buttons on a narrow bar, so measure it without a placement in progress
     await cdp('Emulation.setDeviceMetricsOverride',{width:1024,height:900,deviceScaleFactor:1,mobile:false});
     await wait(()=>ev(`innerWidth===1024`),`${app} narrow desktop`);
     const summaryPlacement=await ev(`(()=>{const a=document.querySelector('.ce-toolbar .ce-run').getBoundingClientRect(),b=document.querySelector('.ce-sim-summary').getBoundingClientRect(),t=document.querySelector('.ce-toolbar');return {runY:a.top+a.height/2,summaryY:b.top+b.height/2,runRight:a.right,summaryLeft:b.left,width:b.width,bar:[t.getBoundingClientRect().left,t.getBoundingClientRect().right,t.scrollWidth,t.clientWidth],children:[...t.children].filter(e=>e.getClientRects().length).map(e=>[e.id,e.getBoundingClientRect().width])}})()`);
