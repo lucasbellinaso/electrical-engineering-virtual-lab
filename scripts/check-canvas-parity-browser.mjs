@@ -770,6 +770,14 @@ try {
       assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent`),'t = ∞','FastSim continuous simulation does not show a finite stop time');
       await ev(`(()=>{const e=document.querySelector('#sim-continuous');e.checked=false;e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
     }
+    if(app==='fastsim') {   // OP, Parameter Sweep and AC are future features there: visible, aria-disabled with a tip, and clicking does not select them
+      for(const t of ['op','dc','ac']) {
+        await ev(`document.querySelector('[data-sim-type="${t}"]').click();true`);
+        assert.equal(await ev(`document.querySelector('[data-sim-type="${t}"]').getAttribute('aria-disabled')`),'true',`fastsim: ${t} is disabled`);
+        assert.ok(await ev(`document.querySelector('[data-sim-type="${t}"]').title.length>20`),`fastsim: ${t} has a tip`);
+      }
+      assert.equal(await ev(`document.querySelector('[data-sim-type="tran"]').getAttribute('aria-pressed')`),'true','fastsim: still on the time simulation');
+    } else {
     await ev(`document.querySelector('[data-sim-type="ac"]').click();true`);
     await ev(`(()=>{const input=document.querySelector('#sim-ac-fstart');input.value='123';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
     const savedAc=await ev(`document.querySelector('#sim-ac-fstart').value`);
@@ -796,6 +804,7 @@ try {
     await ev(`document.querySelector('[data-sim-type="ac"]').click();true`);
     assert.equal(await ev(`document.querySelector('#sim-ac-fstart').value`),savedAc,`${app}: AC settings retained across type changes`);
     assert.equal(await ev(`document.querySelector('[data-sim-type="ac"]').getAttribute('aria-pressed')`),'true');
+    }
     await ev(`document.querySelector('#sim-done').click();true`);
     await cdp('Emulation.setDeviceMetricsOverride',{width:1024,height:900,deviceScaleFactor:1,mobile:false});
     await wait(()=>ev(`innerWidth===1024`),`${app} narrow desktop`);
