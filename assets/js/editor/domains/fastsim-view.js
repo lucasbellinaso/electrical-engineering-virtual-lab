@@ -281,6 +281,8 @@ const BLOCK = {
     const cx = W / 2, n = p.n > 1 ? Number(p.n) : 1, internal = p.carrier === 'triangle' || p.carrier === 'sawtooth';
     text('PWM', cx, internal ? H / 2 - 7 : H / 2, 12, {tex: rm('PWM')});
     if (internal) path(p.carrier === 'sawtooth' ? `M${cx - 14} ${H / 2 + 12}L${cx} ${H / 2 + 3}V${H / 2 + 12}L${cx + 14} ${H / 2 + 3}V${H / 2 + 12}` : `M${cx - 14} ${H / 2 + 12}L${cx - 7} ${H / 2 + 3}L${cx} ${H / 2 + 12}L${cx + 7} ${H / 2 + 3}L${cx + 14} ${H / 2 + 12}`);
+    // external carrier: a little triangle wave inside the body beside the carrier pin `c` (the last input), so it is told apart from the modulating ones
+    if (!internal) { const cy = 20 * (n + 1); path(`M14 ${cy + 4}L18 ${cy - 4}L22 ${cy + 4}L26 ${cy - 4}L30 ${cy + 4}`); }
     if (n > 1) for (let k = 0; k < n; k++) { text(String(k + 1), 16, 20 + 20 * k, 9.5); text(String(k + 1), W - 16, 20 + 40 * k, 9.5); text(`${k + 1}′`, W - 16, 40 + 40 * k, 9.5); }
   },
   real2complex: ({text}) => text('re + j·im', 'mid', 'mid', 10.5, {tex: '\\mathrm{re}+j\\,\\mathrm{im}'}),
