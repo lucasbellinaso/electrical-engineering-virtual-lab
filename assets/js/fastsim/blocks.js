@@ -466,6 +466,7 @@ BLOCKS.rate_limiter = {
 /**
  * unwrap: desenrola um ângulo (como `unwrap` do EEVL Scripts, mas amostra a amostra): y_k = y_{k-1} + (u_k − u_{k-1}) trazido para [−período/2, período/2).
  * A primeira amostra passa sem mudança. `period` (padrão 2π; 360 para graus). Para um PLL: a saída contínua de um atan2 ou de um ângulo que volta a 0.
+ * `mode` = `wrap` faz o contrário (enrolar): leva um ângulo contínuo a [−período/2, período/2), sem estado (−π a π).
  */
 BLOCKS.unwrap = {
   feedthrough: () => true, sampleTime: () => 0,
@@ -474,12 +475,13 @@ BLOCKS.unwrap = {
   init: (p, c) => {
     const w = c.outW[0], period = scalar(p.period ?? 2 * Math.PI, 'period', c.id);
     if (!(period > 0) || !Number.isFinite(period)) throw new Error(`fastsim: ${c.id}: period deve ser finito e > 0`);
-    return { period, off: new Float64Array(w), curOff: new Float64Array(w), prev: new Float64Array(w), cur: new Float64Array(w), first: true };
+    return { period, wrap: String(p.mode ?? 'unwrap').toLowerCase() === 'wrap', off: new Float64Array(w), curOff: new Float64Array(w), prev: new Float64Array(w), cur: new Float64Array(w), first: true };
   },
   output: (s, ins, outs) => {
     const u = ins[0], y = outs[0];
     for (let i = 0; i < y.length; i++) {
       const v = u[u.length === 1 ? 0 : i];
+      if (s.wrap) { y[i] = wrapInto(v, -s.period / 2, s.period / 2); continue; }
       s.curOff[i] = s.first ? 0 : s.off[i] - s.period * Math.round((v - s.prev[i]) / s.period);
       y[i] = v + s.curOff[i];
       s.cur[i] = v;

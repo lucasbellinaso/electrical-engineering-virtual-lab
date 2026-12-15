@@ -20,7 +20,7 @@ const run = (comps, sim = {}) => runModel({ format: 'eevl-fastsim-model', versio
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg ?? ''} ${a} vs ${b}`);
 const Y = (d, n = 'y') => Array.from(d.signals[n]);
 
-test('paleta: Desenrolar ângulo em Matemática, com uma entrada e uma saída', () => {
+test('paleta: Enrolar / desenrolar ângulo em Matemática, com uma entrada e uma saída', () => {
   assert.ok(FASTSIM_CATEGORIES.find((c) => c.id === 'math').types.includes('unwrap'));
   assert.deepEqual(fastsimDomain.types.unwrap.ports.map((p) => p.id), ['u', 'y']);
 });
@@ -75,4 +75,18 @@ test('dintegrator wrap-pause (discreto): ângulo acumulado por amostra também v
 
 test('integrador wrap-pause com sinal complexo: erro claro', () => {
   assert.throws(() => BLOCKS.integrator.init({ layout: 'wrap-pause' }, { id: 'I', outW: [1], outT: ['complex'], dt: 1e-3 }), /complexos/);
+});
+
+test('unwrap com mode wrap (enrolar): ângulo contínuo → −π..π; em graus −180..180; é o inverso do desenrolar', async () => {
+  const d = await run([C('R', 'ramp', { y: 'r' }, { slope: 2 }), C('W', 'unwrap', { u: 'r', y: 'y' }, { mode: 'wrap' }), C('U', 'unwrap', { u: 'y', y: 'z' }, {}), probe('y'), probe('z')], { tStop: 6, dt: 1e-3 });
+  const y = Y(d), z = Y(d, 'z'), t = Array.from(d.t);
+  assert.ok(Math.min(...y) >= -Math.PI - 1e-12 && Math.max(...y) < Math.PI + 1e-12, 'dentro de [−π, π)');
+  y.forEach((v, k) => near(v, wrapInto(2 * t[k], -Math.PI, Math.PI), 1e-9, `k=${k}`));
+  z.forEach((v, k) => near(v, 2 * t[k], 1e-6, `enrolar e desenrolar voltam à rampa k=${k}`));
+  const g = await run([C('R', 'ramp', { y: 'r' }, { slope: 500 }), C('W', 'unwrap', { u: 'r', y: 'y' }, { mode: 'wrap', period: '360' }), probe('y')], { tStop: 2 });
+  assert.ok(Math.min(...Y(g)) >= -180 && Math.max(...Y(g)) < 180);
+});
+test('mode do bloco unwrap: padrão desenrolar (arquivos da versão anterior); duas opções por ícone no inspetor', () => {
+  const spec = fastsimDomain.types.unwrap.params.mode;
+  assert.deepEqual([...spec.options], ['unwrap', 'wrap']); assert.equal(spec.default, 'unwrap');
 });

@@ -249,7 +249,8 @@ const BLOCK = {
   relay: ({path}) => path('M16 {H-10}H46V10H62M46 10H30V{H-10}M43 22L46 18L49 22M27 18L30 22L33 18'),
   backlash: ({path}) => path('M17 {H-9}L35 9H60L42 {H-9}ZM23 20.5L27.5 18L28 23M54 19.5L49.5 22L49 17'),
   quantizer: ({path}) => path('M20 {H-12}H28V{H-18}H36V{H-24}H44V12H52'),
-  unwrap: ({path}) => path('M17 {H-12}L23 12V{H-12}L29 12V{H-12}L35 12M39 20H47M44.5 17L47 20L44.5 23M51 {H-12}L65 12'),   // wrapped angle (sawtooth) -> continuous ramp
+  // wrap / unwrap angle: sawtooth -> ramp (unwrap) or ramp -> sawtooth (wrap)
+  unwrap: ({path, p}) => path(p.mode === 'wrap' ? 'M15 {H-10}L31 12M39 20H47M44.5 17L47 20L44.5 23M51 {H-12}L57 12V{H-12}L63 12V{H-12}L69 12' : 'M17 {H-12}L23 12V{H-12}L29 12V{H-12}L35 12M39 20H47M44.5 17L47 20L44.5 23M51 {H-12}L65 12'),
   lut: ({path}) => path('M16 {H-12}L30 {H-22}L40 {H-16}L52 12H62'),   // tabela 1-D: curva por trechos
   integrator: ({text, p, W, H}) => {
     const rule = p.domain === 'discrete' ? p.imethod : null;
