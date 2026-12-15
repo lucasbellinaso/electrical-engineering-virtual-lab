@@ -2,6 +2,7 @@ import { initialize } from '../../../assets/js/common.js';
 import { language } from '../../../assets/js/i18n.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
 import { LIMITS, PRESETS, defaults, solveNodalCircuit, symbolicTerms } from './model.js';
+import { svgEl, makeFmt, nextId as nextComponentId, fillNodeCountSelect, buildNodeSelect as buildNodeSelectFor, download, exportSvgFile, exportPngFile } from '../shared/nodal-ui.js';
 
 const TEXT = {
   en: {
@@ -273,7 +274,6 @@ const TEXT = {
 };
 
 const $ = selector => document.querySelector(selector);
-const SVG_NS = 'http://www.w3.org/2000/svg';
 
 let state = {
   presetId: PRESETS[0].id,
@@ -286,13 +286,7 @@ function tr() {
   return TEXT[language] || TEXT.en;
 }
 
-function fmt(num, digits = 4) {
-  if (!Number.isFinite(num)) return '—';
-  const abs = Math.abs(num);
-  if (abs === 0) return '0';
-  if (abs >= 1e4 || abs < 1e-3) return num.toExponential(3);
-  return Number(num.toFixed(digits)).toString();
-}
+const fmt = makeFmt(1e4);
 
 function fmtUnit(value, type) {
   const unit = type === 'R' ? 'Ω' : type === 'I' ? 'A' : 'V';
@@ -304,10 +298,7 @@ function fmtUnit(value, type) {
 }
 
 function nextId(type) {
-  const used = new Set(state.components.map(c => c.id));
-  let idx = 1;
-  while (used.has(`${type}${idx}`)) idx++;
-  return `${type}${idx}`;
+  return nextComponentId(state.components, type);
 }
 
 function renderPresets() {
@@ -335,30 +326,11 @@ function renderPresets() {
 }
 
 function renderNodeSelect() {
-  const dict = tr();
-  const select = $('#node-count');
-  select.replaceChildren();
-  for (const opt of dict.nodeOptions) {
-    const o = document.createElement('option');
-    o.value = String(opt.value);
-    o.textContent = opt.label;
-    select.appendChild(o);
-  }
-  select.value = String(state.nodeCount);
+  fillNodeCountSelect($('#node-count'), tr().nodeOptions, state.nodeCount);
 }
 
 function buildNodeSelect(selected, ariaLabel) {
-  const dict = tr();
-  const sel = document.createElement('select');
-  sel.setAttribute('aria-label', ariaLabel);
-  for (let n = 0; n <= state.nodeCount; n++) {
-    const opt = document.createElement('option');
-    opt.value = String(n);
-    opt.textContent = n === 0 ? dict.gndOption : dict.nodeOption.replace('{n}', n);
-    sel.appendChild(opt);
-  }
-  sel.value = String(Math.min(selected, state.nodeCount));
-  return sel;
+  return buildNodeSelectFor(tr(), state.nodeCount, selected, ariaLabel);
 }
 
 let solveTimer = 0;
@@ -527,14 +499,6 @@ function renderStaticTexts() {
     $('#doc-katex'),
     { displayMode: true, throwOnError: false }
   );
-}
-
-function svgEl(tag, attrs = {}) {
-  const el = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    el.setAttribute(k, String(v));
-  }
-  return el;
 }
 
 function drawComponentSymbol(g, comp, mx, my, angleDeg, branchInfo, inkColor, blueColor, bgColor, vertical = false) {
@@ -998,60 +962,15 @@ function exportCsv() {
     const pVal = b.type === 'R' ? b.powerDissipated : b.powerSupplied;
     lines.push(`Branch,${b.id},${b.type},${b.from},${b.to},${b.value},${b.voltageDrop},${iVal},${pVal}`);
   }
-  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'nodal-analysis.csv';
-  a.click();
-  URL.revokeObjectURL(a.href);
+  download(new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' }), 'nodal-analysis.csv');
 }
 
 function exportSvg() {
-  const svg = $('#schematic');
-  const serializer = new XMLSerializer();
-  const source = serializer.serializeToString(svg);
-  const blob = new Blob([source], { type: 'image/svg+xml;charset=utf-8' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'nodal-circuit.svg';
-  a.click();
-  URL.revokeObjectURL(a.href);
+  exportSvgFile($('#schematic'), 'nodal-circuit.svg');
 }
 
 function exportPng() {
-  const svg = $('#schematic');
-  const serializer = new XMLSerializer();
-  const source = serializer.serializeToString(svg);
-  const img = new Image();
-  const blob = new Blob([source], { type: 'image/svg+xml;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  img.onload = () => {
-    const canvas = document.createElement('canvas');
-    const box = svg.viewBox.baseVal;
-    canvas.width = 2 * box.width;
-    canvas.height = Math.round(2 * box.height);
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    URL.revokeObjectURL(url);
-    canvas.toBlob(pngBlob => {
-      if (!pngBlob) {
-        $('#status-msg').textContent = tr().exportError;
-        return;
-      }
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(pngBlob);
-      a.download = 'nodal-circuit.png';
-      a.click();
-      URL.revokeObjectURL(a.href);
-    }, 'image/png');
-  };
-  img.onerror = () => {
-    URL.revokeObjectURL(url);
-    $('#status-msg').textContent = tr().exportError;
-  };
-  img.src = url;
+  exportPngFile($('#schematic'), 'nodal-circuit.png', () => { $('#status-msg').textContent = tr().exportError; });
 }
 
 function bindEvents() {

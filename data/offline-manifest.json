@@ -570,7 +570,8 @@
         "simulators/electrical-circuits/nodal-analysis/index.html",
         "simulators/electrical-circuits/nodal-analysis/model.js",
         "simulators/electrical-circuits/nodal-analysis/nodal.css",
-        "simulators/electrical-circuits/nodal-analysis/ui.js"
+        "simulators/electrical-circuits/nodal-analysis/ui.js",
+        "simulators/electrical-circuits/shared/nodal-ui.js"
       ]
     },
     "rc-rl-first-order": {
@@ -857,7 +858,8 @@
         "simulators/electrical-circuits/nodal-analysis-ac/latex.js",
         "simulators/electrical-circuits/nodal-analysis-ac/model.js",
         "simulators/electrical-circuits/nodal-analysis-ac/ui.js",
-        "simulators/electrical-circuits/nodal-analysis/nodal.css"
+        "simulators/electrical-circuits/nodal-analysis/nodal.css",
+        "simulators/electrical-circuits/shared/nodal-ui.js"
       ]
     },
     "magnetostatics": {
