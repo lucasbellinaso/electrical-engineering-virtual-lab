@@ -1,8 +1,18 @@
 # FastSim · Validação por etapas do acionamento de indução
 
-O objetivo é comparar o [acionamento completo](../../experiments/fast-sim/examples/inverter-motor.json) com referências independentes. O piloto já compara a máquina isolada com OpenModelica e executa o acionamento completo no FastSim. A validação externa da malha fechada continua pendente.
+O objetivo é comparar o [acionamento completo](../../experiments/fast-sim/examples/inverter-motor.json) com referências independentes. O piloto original compara a máquina isolada com OpenModelica e executa o acionamento completo no FastSim. A PR #319 acrescentou comparação externa da malha fechada com Scilab; veja o acompanhamento abaixo e seus limites.
 
 Base `179607203e0e293e64542c1397fc8a5ac8b10097`, Linux x86-64, Node 24.24.0, OpenModelica v1.28.0-dev.beta.1.19+ge970447.cmake. Executar os blocos Bash na raiz do repositório, com Node, GCC, Make e `omc` no PATH conforme o caso. Para instalação local do OpenModelica, configurar OPENMODELICAHOME se necessário. Os arquivos gerados pelo OMC ficam em diretório temporário. O teste de disponibilidade do Scilab 2027.0.0 executou o exemplo batch_simulation.zcos com `scilab -nw`. A comparação com Xcos ainda exige um modelo próprio.
+
+## Acompanhamento posterior — 15/12/2026
+
+As tarefas e resultados abaixo preservam o plano e a revisão originais. As PRs posteriores trazem evidências adicionais, mas não demonstram automaticamente o cumprimento integral de cada critério F0–F8.
+
+- [PR #319](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/319): comparação de 1 s em malha fechada com controlador e inversor próprios em Scilab, incluindo partida e degrau de carga. Em 10001 instantes de controle, para passo FastSim de 10 µs, as diferenças RMS foram 0,02269 A nas três correntes e 0,00452 rad/s na velocidade. A referência Scilab usou RK4 de 0,5 µs. Há diferenças nos modelos de chave e quantização do PWM; a comparação não isola o erro do FastSim nem avalia a ondulação entre amostras. A mesma PR registra replay da planta no OpenModelica com tensões interpoladas, que não é a mesma coisa que aplicar portas comuns.
+- [PR #317](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/317) e [PR #321](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/321): melhorias no acoplamento e nos eventos, com comparações e regressões internas do FOC. Essas comparações não substituem referência externa.
+- [PR #353](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/353): validação separada de Buck com PI em transição CCM–DCM contra OpenModelica; não é validação do acionamento de indução.
+
+**Próximas verificações:** ampliar torque e corrente da máquina em diferentes escorregamentos; verificar separadamente controle, portas e tempo morto; comparar a planta com comandos equivalentes e sinais em ambos os lados das comutações; ampliar partida, degraus e limitações em malha fechada; avaliar energia, perdas e térmica. Definir limites por grandeza antes de executar e registrar revisão, hipóteses, eventos e refinamento. O plano F0–F8 permanece como roteiro, e o estado de cada critério precisa ser confirmado com as respectivas evidências.
 
 ## Distribuição do trabalho
 
