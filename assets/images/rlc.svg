@@ -9,7 +9,7 @@
   <path d="M280 55H385V88"/>
   <path d="M367 88H403 M367 104H403 M385 104V120"/>
 </g>
-<g font-family="Segoe UI,Arial,sans-serif" font-weight="700" text-anchor="middle">
+<g font-family="Segoe UI,Liberation Sans,DejaVu Sans,Arial,Helvetica,sans-serif" font-weight="700" text-anchor="middle">
   <text x="55" y="111" font-size="18" fill="#17364b">+</text><text x="55" y="133" font-size="18" fill="#17364b">−</text>
   <text x="145" y="30" font-size="17" fill="#1264a2">R</text><text x="235" y="30" font-size="17" fill="#1264a2">L</text><text x="420" y="100" font-size="17" fill="#1264a2">C</text>
   <text x="240" y="210" font-size="16" fill="#1264a2">RLC série</text>

@@ -428,7 +428,7 @@
 }
 
 .samples-table td.mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, "DejaVu Sans Mono","Liberation Mono",Consolas,monospace;
 }
 
 .samples-table tr.is-clipped {

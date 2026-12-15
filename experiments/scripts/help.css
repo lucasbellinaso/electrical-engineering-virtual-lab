@@ -43,7 +43,7 @@ body.help{font-size:14px;line-height:1.55;min-height:100vh}
 .h-anchor{color:inherit}
 .h-anchor:hover{color:var(--blue);text-decoration:underline}
 .h-cat-h{font-size:20px;margin:26px 0 10px;color:var(--blue)}
-.h-aliases{font-size:12px;font-weight:400;color:var(--muted);font-family:"Segoe UI",Arial,sans-serif}
+.h-aliases{font-size:12px;font-weight:400;color:var(--muted);font-family:"Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif}
 .h-doc{margin:0 0 10px}
 .h-forms{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .h-ftext{margin:4px 0 0;font-size:13px;color:var(--muted)}

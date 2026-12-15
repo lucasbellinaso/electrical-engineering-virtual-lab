@@ -26,8 +26,8 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-ws{width:100%;border-collapse:collapse;font-size:12.5px}
 .ce-ws thead th{position:sticky;top:0;background:var(--soft);text-align:left;font-weight:600;font-size:11.5px;color:var(--muted);padding:4px 8px;border-bottom:1px solid var(--line)}
 .ce-ws td,.ce-ws tbody th{padding:3px 8px;border-bottom:1px solid var(--line);text-align:left;font-weight:400;white-space:nowrap}
-.ce-ws .ce-ws-num{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;text-align:right}
-.ce-ws-name{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-weight:600!important}
+.ce-ws .ce-ws-num{font-family:ui-monospace,SFMono-Regular,"DejaVu Sans Mono","Liberation Mono",Consolas,monospace;text-align:right}
+.ce-ws-name{font-family:ui-monospace,SFMono-Regular,"DejaVu Sans Mono","Liberation Mono",Consolas,monospace;font-weight:600!important}
 .ce-ws tbody tr:hover{background:var(--blue-soft)}.ce-ws tbody tr:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 .ce-ws-empty{margin:0;padding:14px 12px;color:var(--muted);font-size:12px}
 .right-collapsed .ce-dock-right{flex:0 0 44px;min-width:44px;margin-left:8px}
@@ -59,7 +59,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-fitem[aria-current=true]{background:var(--blue-soft);border-left-color:var(--blue);font-weight:700}
 .ce-fname{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ce-fcount{flex:none;min-width:18px;padding:0 5px;border-radius:9px;background:var(--line);color:var(--muted);font-size:11px;text-align:center}
-.ce-fsub{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px}
+.ce-fsub{font-family:ui-monospace,SFMono-Regular,"DejaVu Sans Mono","Liberation Mono",Consolas,monospace;font-size:12px}
 .ce-ftoggle{flex:none;width:22px;height:28px;padding:0;border:0;background:transparent;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center}
 .ce-ftoggle-none{cursor:default}.ce-ficon{width:14px;height:14px;flex:none}
 @media(max-width:900px){.ce-fitem,.ce-ftoggle{min-height:44px}.ce-ltab{min-height:44px}}
@@ -97,7 +97,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-btn:focus-visible,.ce-pal:focus-visible,.eev-btn:focus-visible,.eev-menu-item:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .ce-canvas{position:relative;flex:1 1 0;min-height:240px;border:1px solid var(--line);border-radius:8px;background:var(--paper);overflow:hidden}
 .ce-help{font-size:12px;color:var(--muted)}.ce-help ul{margin:6px 0 0;padding-left:18px}.ce-help p{margin:6px 0 0}
-.ce-pre{margin:0;padding:10px;background:var(--soft);border-radius:6px;font:12px/1.5 Consolas,monospace;overflow:auto;max-height:none;white-space:pre;color:var(--ink)}
+.ce-pre{margin:0;padding:10px;background:var(--soft);border-radius:6px;font:12px/1.5 "DejaVu Sans Mono","Liberation Mono",Consolas,monospace;overflow:auto;max-height:none;white-space:pre;color:var(--ink)}
 .ce-diag{margin:6px 0 0;padding-left:18px;font-size:12px;color:var(--muted)}
 /* editable netlist panel */
 .ce-head-check{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);flex:none;min-width:0;cursor:pointer}
@@ -105,7 +105,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-panel.is-collapsed .ce-head-check{display:none}
 .ce-netlist-body{display:flex;flex-direction:column;gap:6px;overflow:auto}
 .ce-netlist-editor{display:flex;flex:1 1 140px;min-height:110px;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--paper)}
-.ce-nl-textarea{flex:1;min-width:0;border:0;resize:none;padding:8px;background:var(--paper);color:var(--ink);font:12px/1.5 Consolas,monospace;white-space:pre}
+.ce-nl-textarea{flex:1;min-width:0;border:0;resize:none;padding:8px;background:var(--paper);color:var(--ink);font:12px/1.5 "DejaVu Sans Mono","Liberation Mono",Consolas,monospace;white-space:pre}
 .ce-netlist-status{margin:0;flex:none}
 .ce-netlist-status[data-state=error]{color:#ba3535;font-weight:600}
 [data-theme=dark] .ce-netlist-status[data-state=error]{color:#ff9a9a}
@@ -236,7 +236,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .eev-wire.eev-selected,.eev-comp.eev-selected{color:var(--blue)}
 .eev-wire.eev-selected{stroke-width:2.6}
 .eev-sel-box{fill:none;stroke:var(--blue);stroke-width:1.2;stroke-dasharray:4 3}
-.eev-label{font:11px "Segoe UI",Arial,sans-serif;fill:var(--ink)}
+.eev-label{font:11px "Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif;fill:var(--ink)}
 .eev-port{fill:var(--paper);stroke:var(--blue);stroke-width:1.2}.eev-port.eev-wired{fill:var(--blue)}.eev-port.eev-armed{stroke-width:1.8}.eev-port.eev-hover{fill:var(--blue-soft);stroke-width:2}
 .eev-junction{fill:var(--ink)}
 .eev-marquee{fill:var(--blue);fill-opacity:.1;stroke:var(--blue);stroke-width:1;stroke-dasharray:4 3}
@@ -343,8 +343,8 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 
 /* ---- text notes ---- */
 .eev-svg[data-tool=text]{cursor:text}
-.eev-note-text{font-family:"Segoe UI",Arial,sans-serif;white-space:pre}
-.eev-note-editor{position:absolute;z-index:6;margin:0;padding:3px 4px;box-sizing:content-box;border:1.5px dashed var(--blue);border-radius:3px;background:color-mix(in srgb,var(--paper) 92%,transparent);color:var(--ink);font-family:"Segoe UI",Arial,sans-serif;line-height:1.25;resize:none;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;outline:none;min-width:3ch}
+.eev-note-text{font-family:"Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif;white-space:pre}
+.eev-note-editor{position:absolute;z-index:6;margin:0;padding:3px 4px;box-sizing:content-box;border:1.5px dashed var(--blue);border-radius:3px;background:color-mix(in srgb,var(--paper) 92%,transparent);color:var(--ink);font-family:"Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif;line-height:1.25;resize:none;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;outline:none;min-width:3ch}
 
 /* confirmed (phone) placement: the waiting ghost is bold and haloed */
 .eev-ghost-hot{opacity:1;filter:drop-shadow(0 0 5px var(--blue))}.eev-ghost-hot g,.eev-ghost-hot>g{stroke-width:2.2}

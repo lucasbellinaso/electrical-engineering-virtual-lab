@@ -589,7 +589,7 @@ function drawComponentSymbol(g, comp, mx, my, angleDeg, branchInfo, inkColor, bl
   const label = svgEl('text', {
     x: tx, y: vertical ? -4 : -47, 'text-anchor': anchor,
     fill: inkColor, 'font-size': '11', 'font-weight': '600',
-    'font-family': '"Segoe UI", Arial, sans-serif'
+    'font-family': '"Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif'
   });
   label.textContent = `${comp.id}: ${fmtUnit(comp.value, comp.type)}`;
   grp.appendChild(label);
@@ -600,7 +600,7 @@ function drawComponentSymbol(g, comp, mx, my, angleDeg, branchInfo, inkColor, bl
     const curLabel = svgEl('text', {
       x: tx, y: vertical ? 10 : -34, 'text-anchor': anchor,
       fill: blueColor, 'font-size': '10',
-      'font-family': 'Consolas, monospace'
+      'font-family': '"DejaVu Sans Mono","Liberation Mono",Consolas,monospace'
     });
     curLabel.textContent = `${fmt(Math.abs(flow), 3)} A`;
     grp.appendChild(curLabel);
@@ -707,7 +707,7 @@ function renderSchematic(solution) {
   }));
   const gndText = svgEl('text', {
     x: gx, y: gndY + 46, 'text-anchor': 'middle',
-    fill: muted, 'font-size': '11', 'font-weight': '600', 'font-family': '"Segoe UI", Arial, sans-serif'
+    fill: muted, 'font-size': '11', 'font-weight': '600', 'font-family': '"Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif'
   });
   gndText.textContent = 'GND (0 V)';
   content.appendChild(gndText);
@@ -769,12 +769,12 @@ function renderSchematic(solution) {
     }));
     const name = svgEl('text', {
       x: tx - 33, y: nodeY + 29, 'text-anchor': 'middle', fill: muted, 'font-size': '10', 'font-weight': '600',
-      'font-family': '"Segoe UI", Arial, sans-serif'
+      'font-family': '"Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif'
     });
     name.textContent = tr().nodeOption.replace('{n}', k);
     const volt = svgEl('text', {
       x: tx - 33, y: nodeY + 44, 'text-anchor': 'middle', fill: ink, 'font-size': '11', 'font-weight': '700',
-      'font-family': 'Consolas, monospace'
+      'font-family': '"DejaVu Sans Mono","Liberation Mono",Consolas,monospace'
     });
     volt.textContent = solution ? `${fmt(solution.nodeVoltages[k], 3)} V` : '—';
     nodeLayer.append(name, volt);

@@ -17,7 +17,7 @@
 <g fill="#1264a2">
   <circle cx="220" cy="55" r="6"/><circle cx="410" cy="55" r="6"/>
 </g>
-<g font-family="Segoe UI,Arial,sans-serif" fill="#1264a2" font-weight="700" text-anchor="middle">
+<g font-family="Segoe UI,Liberation Sans,DejaVu Sans,Arial,Helvetica,sans-serif" fill="#1264a2" font-weight="700" text-anchor="middle">
   <text x="220" y="30" font-size="18">V₁</text><text x="410" y="30" font-size="18">V₂</text>
 </g>
 </svg>
