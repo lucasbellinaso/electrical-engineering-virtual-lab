@@ -102,7 +102,8 @@ export async function initNetlistPanel({doc, stack, tr, store, debounceMs = DEBO
     syncedView = view; syncedFull = layoutShown ? view : mergeLayout(view, hidden).text;
     clearErrors(); showBanner(false);
     const s = r.summary;
-    const fn = r.changed ? () => tr('netlistApplied', {added: s.added.length + s.renamed.length, removed: s.removed.length, changed: s.changed.length}) : () => tr('netlistNoChange');
+    const approx = r.diagnostics.some((d) => d.code === 'behavioral-b-resistor-approximation');
+    const fn = () => (r.changed ? tr('netlistApplied', {added: s.added.length + s.renamed.length, removed: s.removed.length, changed: s.changed.length}) : tr('netlistNoChange')) + (approx ? ' ' + tr('irApproxWarning') : '');
     setStatus(fn, 'applied');
     // once the editor is not being used the text is regenerated (canonical order, the new @pos/@wire lines)
     if (!editor.hasFocus()) refreshFromDoc({fn, state: 'applied'});

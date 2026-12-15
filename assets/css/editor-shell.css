@@ -149,7 +149,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-banner-actions{display:flex;gap:6px;flex-wrap:wrap}
 .ce-banner .ce-btn{min-height:32px;padding:4px 10px;font-size:12px}
 
-#an-status .ce-warn{color:#8a5a00}[data-theme=dark] #an-status .ce-warn{color:#ffd27a}
+#an-status .ce-warn,#op-result .ce-warn{color:#8a5a00}[data-theme=dark] #an-status .ce-warn,[data-theme=dark] #op-result .ce-warn{color:#ffd27a}
 #an-status{margin-top:8px;font-size:13px}#an-status .ce-err{color:#ba3535}[data-theme=dark] #an-status .ce-err{color:#ff9a9a}
 .ce-an{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}.ce-an-btns{display:flex;flex-wrap:wrap;gap:8px}.ce-an-fig{margin-top:8px}.ce-an-plot{width:100%;height:400px;min-height:260px}
 .ce-an-fig[hidden]{display:none}

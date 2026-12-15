@@ -60,6 +60,56 @@ function simulate(netlist) {
 }
 const near=(actual,expected,tol)=>assert.ok(Math.abs(actual-expected)<=tol,`${actual} vs ${expected}, tolerance ${tol}`);
 
+test('LTspice reference: .func in LAPLACE with subcircuit parameter', {skip:!executable,timeout:90000},(t)=>{
+  // LTspice uses its native Laplace card; EEVL uses its documented LAPLACE
+  // form. The same function resolves w at the subcircuit instance.
+  const circuit=(dialect,source,analysis)=>`LAPLACE function\nV1 in 0 ${source}\n.func lp(x) {1/(1+x/w)}\nX1 in out cell w=1k\n.subckt cell p q params: w=2k\n${dialect==='lt'?'E1 q 0 p 0 Laplace=lp(s)':'E1 q 0 LAPLACE {V(p)} = {lp(s)}'}\n.ends\nR1 out 0 1k\n${analysis}\n.end\n`;
+  const opLt=simulate(circuit('lt','DC 1 AC 1','.op'))[0]['v(out)'];
+  const opE=runCircuitAnalysis({kind:'op',netlist:circuit('eevl','DC 1 AC 1','.op')}).result.nodeVoltages.out;
+  near(opLt,1,1e-6);near(opE,opLt,1e-6);
+  const acLt=simulate(circuit('lt','DC 1 AC 1','.ac lin 2 100 200'));
+  const acE=runCircuitAnalysis({kind:'ac',netlist:circuit('eevl','DC 1 AC 1','.ac lin 2 100 200')}).result;
+  for(let i=0;i<acLt.length;i++){
+    const w=2*Math.PI*(100+100*i)/1000, re=1/(1+w*w), im=-w/(1+w*w);
+    near(acLt[i]['v(out)'].re,re,1e-6);near(acLt[i]['v(out)'].im,im,1e-6);
+    near(acE.phasors.out.re[i],re,1e-6);near(acE.phasors.out.im[i],im,1e-6);
+  }
+  const source='PULSE(0 1 0 1n 1n 1 2)', analysis='.tran 10u 5m 0 10u';
+  const trLt=simulate(circuit('lt',source,analysis)).at(-1);
+  const trE=runCircuitAnalysis({kind:'tran',netlist:circuit('eevl',source,analysis)}).result;
+  const analytic=1-Math.exp(-trLt.time*1000);
+  near(trLt['v(out)'],analytic,2e-3);near(trE.nodeVoltages.out.at(-1),analytic,2e-3);
+  t.diagnostic(`OP LT=${opLt} EEVL=${opE}; AC 200Hz LT=${acLt[1]['v(out)'].re}+j${acLt[1]['v(out)'].im}; tran LT=${trLt['v(out)']} EEVL=${trE.nodeVoltages.out.at(-1)} analytic=${analytic}`);
+});
+
+test('LTspice reference: .func dynamic scope, nesting and voltage arguments', {skip:!executable,timeout:90000},(t)=>{
+  // Functions declared after their calls; global functions resolve k at the
+  // call site, including two independently parameterized subcircuits.
+  const common=`.param k=2
+Btop top 0 V=compose(V(in))
+X1 in out1 cell k=3
+X2 in out2 cell k=5
+.func globalf(x) {x*k}
+.func compose(x) {globalf(x)+x}
+.subckt cell p q params: k=1
+B1 q 0 V=loc(V(p))
+.func loc(x) {compose(x)+k}
+.ends
+`;
+  const op=`function scope OP\nV1 in 0 DC 2 AC 1\n${common}.op\n.end\n`;
+  const lo=simulate(op)[0],eo=runCircuitAnalysis({kind:'op',netlist:op}).result.nodeVoltages;
+  for(const [name,want] of [['top',6],['out1',11],['out2',17]]){near(lo[`v(${name})`],want,1e-6);near(eo[name],want,1e-6);}
+  const ac=op.replace('.op','.ac lin 2 1k 2k'),la=simulate(ac),ea=runCircuitAnalysis({kind:'ac',netlist:ac}).result;
+  for(let i=0;i<la.length;i++)for(const [name,want] of [['top',3],['out1',4],['out2',6]]){
+    near(la[i][`v(${name})`].re,want,1e-6);near(la[i][`v(${name})`].im,0,1e-6);
+    near(ea.phasors[name].re[i],want,1e-6);near(ea.phasors[name].im[i],0,1e-6);
+  }
+  const tran=`function scope transient\nV1 in 0 PULSE(0 2 0 10u 10u 1 2)\n${common}.tran 1u 100u 0 1u\n.end\n`;
+  const lt=simulate(tran).at(-1),et=runCircuitAnalysis({kind:'tran',netlist:tran}).result;
+  for(const [name,want] of [['top',6],['out1',11],['out2',17]]){near(lt[`v(${name})`],want,1e-5);near(et.nodeVoltages[name].at(-1),want,1e-5);}
+  t.diagnostic(`OP top/out1/out2=${lo['v(top)']}/${lo['v(out1)']}/${lo['v(out2)']}; AC gains=3/4/6; transient final=6/11/17 V`);
+});
+
 test('LTspice reference: B sources in OP, AC and transient', {skip:!executable,timeout:90000},(t)=>{
   const op=`B OP\nV1 in 0 2\nB1 out 0 V=2*V(in)\nR1 out 0 1k\n.op\n.end\n`;
   const ltOp=simulate(op)[0]['v(out)'];
@@ -155,8 +205,46 @@ test('LTspice reference: B current probe of independent voltage sources', {skip:
   // A resistor current probe is deliberately different: LTspice sets its AC component to zero.
   const resistor='B resistor AC\nV1 in 0 DC 1 AC 1\nR1 in 0 1k\nB1 out 0 V=1k*I(R1)\n.ac lin 2 1k 2k\n.end\n';
   const lr=simulate(resistor);near(lr[0]['v(out)'].re,0,1e-12);near(lr[0]['v(out)'].im,0,1e-12);
-  assert.throws(()=>runCircuitAnalysis({kind:'ac',netlist:resistor}));
+  const er=runCircuitAnalysis({kind:'ac',netlist:resistor}).result;
+  near(er.phasors.out.re[0],0,1e-12);near(er.phasors.out.im[0],0,1e-12);
   t.diagnostic(`OP LT=${lo['v(out)']},${lo['v(out2)']} EEVL=${eo.out},${eo.out2}; AC LT=${la[0]['v(out)'].re}, j${la[0]['v(out2)'].im}; I(R) AC LT=${lr[0]['v(out)'].re}; transient LT=${lt['v(out)']}`);
+});
+
+test('LTspice reference: B resistor-current probes, scope, AC and feedback', {skip:!executable,timeout:90000},(t)=>{
+  // Current is positive from the resistor's first node to its second; the
+  // reversed resistor and independent instances test signs and local scopes.
+  const cell='.subckt cell p q qrev rp=1k\nR1 p 0 {rp}\nR2 0 p {rp}\nB1 q 0 V=1k*I(R1)\nB2 qrev 0 V=1k*I(R2)\n.ends\n';
+  const nodes=`X1 in out rev cell rp=1k\nX2 in2 out2 rev2 cell rp=2k\n${cell}`;
+  const op=`B resistor scope OP\nV1 in 0 1\nV2 in2 0 -2\n${nodes}.op\n.end\n`;
+  const lo=simulate(op)[0],eo=runCircuitAnalysis({kind:'op',netlist:op}).result.nodeVoltages;
+  for(const [name,want] of [['out',1],['rev',-1],['out2',-1],['rev2',1]]){near(lo[`v(${name})`],want,1e-6);near(eo[name],lo[`v(${name})`],1e-6);}
+  const ac=`B resistor scope AC\nV1 in 0 DC 1 AC 1\nV2 in2 0 DC -2 AC 0.5 90\n${nodes}.ac lin 2 1k 2k\n.end\n`;
+  const la=simulate(ac),ea=runCircuitAnalysis({kind:'ac',netlist:ac}).result;
+  for(let i=0;i<la.length;i++)for(const name of ['out','rev','out2','rev2']){
+    near(la[i][`v(${name})`].re,0,1e-12);near(la[i][`v(${name})`].im,0,1e-12);
+    near(ea.phasors[name].re[i],0,1e-12);near(ea.phasors[name].im[i],0,1e-12);
+  }
+  // In v(in)*I(R1), only the AC derivative of I(R1) is zero. The explicit
+  // voltage factor still has a nonzero derivative equal to the DC current.
+  const mixed='B resistor mixed AC\nV1 in 0 DC 2 AC 1\nR1 in 0 1k\nB1 out 0 V=1k*V(in)*I(R1)\n.ac lin 2 1k 2k\n.end\n';
+  const lm=simulate(mixed),em=runCircuitAnalysis({kind:'ac',netlist:mixed}).result;
+  for(let i=0;i<lm.length;i++){near(lm[i]['v(out)'].re,2,1e-6);near(lm[i]['v(out)'].im,0,1e-6);near(em.phasors.out.re[i],2,1e-6);near(em.phasors.out.im[i],0,1e-6);}
+  const tran='B resistor transient\nV1 in 0 PULSE(0 1 0 100u 100u 1 2)\nR1 in 0 1k\nB1 out 0 V=1k*I(R1)\n.tran 1u 200u 0 1u\n.end\n';
+  const lt=simulate(tran),et=runCircuitAnalysis({kind:'tran',netlist:tran}).result;
+  for(const row of lt)near(row['v(out)'],row['v(in)'],2e-5);
+  for(let i=0;i<et.time.length;i++)near(et.nodeVoltages.out[i],et.nodeVoltages.in[i],2e-5);
+  near(et.nodeVoltages.out.at(-1),lt.at(-1)['v(out)'],2e-5);
+  // LTspice terminates its quasi-static iteration at a tolerance. The
+  // comparison below does not claim equivalence of the iteration method.
+  const feedback='B resistor feedback\nV1 in 0 1\nR1 in out 1k\nB1 out 0 V=500*I(R1)\n.op\n.end\n';
+  const lf=simulate(feedback)[0]['v(out)'],ef=runCircuitAnalysis({kind:'op',netlist:feedback}).result.nodeVoltages.out;
+  near(lf,1/3,3e-4);near(ef,1/3,3e-4);near(ef,lf,3e-4);
+  const ft='B resistor feedback tran\nV1 in 0 PULSE(0 1 0 100u 100u 1 2)\nR1 in out 1k\nB1 out 0 V=500*I(R1)\n.tran 1u 200u 0 1u\n.end\n';
+  const lft=simulate(ft),eft=runCircuitAnalysis({kind:'tran',netlist:ft}).result;
+  for(const row of lft)near(row['v(out)'],row['v(in)']/3,4e-4);
+  for(let i=0;i<eft.time.length;i++)near(eft.nodeVoltages.out[i],eft.nodeVoltages.in[i]/3,4e-4);
+  near(eft.nodeVoltages.out.at(-1),lft.at(-1)['v(out)'],4e-4);
+  t.diagnostic(`I(R) OP=${lo['v(out)']}, reverse=${lo['v(rev)']}, second=${lo['v(out2)']}; AC=0; mixed AC=${lm[0]['v(out)'].re}; transient LT=${lt.at(-1)['v(out)']} EEVL=${et.nodeVoltages.out.at(-1)}; feedback LT=${lf} EEVL=${ef}; feedback transient final LT=${lft.at(-1)['v(out)']} EEVL=${eft.nodeVoltages.out.at(-1)}`);
 });
 
 test('LTspice reference: exported G VALUE current polarity in OP, AC and transient', {skip:!executable,timeout:90000},(t)=>{

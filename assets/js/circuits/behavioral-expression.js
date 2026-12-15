@@ -20,7 +20,7 @@ const numberPattern=/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[a-z]*/i;
 const identPattern=/^[a-z_][a-z0-9_.$]*/i;
 const nodePattern=/^[a-z0-9_.$:+-]+$/i;
 const funcs={
-  if:3,limit:3,pwr:2,abs:1,sgn:1,
+  if:3,limit:3,pwr:2,abs:1,sgn:1,eevl_ir:1,
   sqrt:1,sin:1,cos:1,tan:1,asin:1,acos:1,atan:1,sinh:1,cosh:1,tanh:1,exp:1,ln:1,log10:1,
   atan2:2,min:2,max:2,
 };
@@ -196,6 +196,10 @@ export function parseBehavioralExpression(source,{temperatureC=27,parameters={}}
         return make(n.op==='-'?-a.value:a.value,combine(a,make(0),n.op==='-'?-1:1,0));
       }
       if(n.type==='call'){
+        // The inner voltage is an instantaneous resistor-current probe in DC
+        // and transient; LTspice treats that current as quasi-static in AC.
+        // Preserve its operating-point value but suppress only its AC derivative.
+        if(n.name==='eevl_ir'){const a=ev(n.args[0]);return ctx?make(a.value):a;}
         if(n.name==='if'){const a=ev(n.args[0]);return ev(n.args[truth(n,'if',a,'if')?1:2]);}
         if(n.name==='pwr'){
           const a=ev(n.args[0]),b=ev(n.args[1]);if(!ctx)return pow(a,b,true);

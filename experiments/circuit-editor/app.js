@@ -184,6 +184,7 @@ function updateNetlist() {
   try {
     const {text, diagnostics} = buildNetlist(doc);
     lastNetlist = text;
+    if (/\bEEVL_IR\s*\(/i.test(text)) diag.append(el('li', {'data-code': 'behavioral-b-resistor-approximation'}, tr('irApproxWarning')));
     for (const d of diagnostics) {
       if (d.code === 'floating-port') diag.append(el('li', {}, tr('diagFloating', {component: d.component, port: d.port})));
       else if (d.code === 'label-conflict') diag.append(el('li', {'data-code': d.code}, tr('diagLabelConflict', {labels: d.labels.join(', '), used: d.used})));
@@ -264,7 +265,7 @@ async function runOperatingPoint() {
     if (abort.signal.aborted) return;
     const dirs = directives(), base = buildNetlist(doc, {analysis: 'op', values}).text;
     const netlist = dirs.length ? base.replace(/\n\.end\s*$/i, `\n${dirs.join('\n')}\n.end\n`) : base;   // .nodeset seeds the solve, .step repeats it
-    const {result: r, steps} = await analysis.submit({kind: 'op', netlist}, {signal: abort.signal});
+    const {result: r, steps, diagnostics = []} = await analysis.submit({kind: 'op', netlist}, {signal: abort.signal});
     if (abort.signal.aborted) return;
     const names = netlistNodeNames(lastNetlist), signalNames = [...visibleNodes(Object.keys(r.nodeVoltages)).map((node) => `V(${displayNodeName(names, node)})`), ...r.diodes.flatMap((d) => [`Vd(${d.name})`, `Id(${d.name})`])];
     const collisions = signalIdentifierCollisions(signalNames, steps ? [steps.name] : []);
@@ -272,6 +273,7 @@ async function runOperatingPoint() {
     out.replaceChildren();
     const verdict = r.converged ? tr('opConverged', {iterations: r.iterations}) : tr('opNotConverged', {reason: r.reason});
     out.append(el('p', {}, verdict)); log(verdict, r.converged ? 'info' : 'warn');
+    if (diagnostics.some((d) => d.code === 'behavioral-b-resistor-approximation')) out.append(el('p', {class: 'ce-warn', 'data-code': 'behavioral-b-resistor-approximation'}, tr('irApproxWarning')));
     const runs = steps ? steps.runs : [{result: r}];
     const rows = [];
     for (const node of visibleNodes(Object.keys(r.nodeVoltages))) {   // internal LAPLACE nodes are solver detail (internal-nodes.js)
@@ -359,9 +361,11 @@ function openNetlistTextHere(text, name) {
     const first = r.diagnostics.find((d) => d.severity === 'error') ?? r.diagnostics[0], message = first ? `${first.line ? tr('netlistLine', {line: first.line}) + ': ' : ''}${first.message}` : '';
     saying(tr('fileOpenError', {name, message}), 'error'); return {ok: false, message};
   }
-  view.fitInitial(); saying(tr('fileOpened', {name}) + (conversionWarnings.length ? ` ${tr('ascImportWarnings', {warnings: conversionWarnings.join(' ')})}` : ''));
-  for (const w of conversionWarnings) log(`${name}: ${w}`, 'warn');   // one line each in the Warnings tab
-  return {ok: true, warnings: conversionWarnings};
+  const irWarning = r.diagnostics.some((d) => d.code === 'behavioral-b-resistor-approximation') ? [tr('irApproxWarning')] : [];
+  const warnings = [...conversionWarnings, ...irWarning];
+  view.fitInitial(); saying(tr('fileOpened', {name}) + (warnings.length ? ` ${tr('ascImportWarnings', {warnings: warnings.join(' ')})}` : ''));
+  for (const w of warnings) log(`${name}: ${w}`, 'warn');
+  return {ok: true, warnings};
 }
 let folderSearch = null;
 /** Places what the "Buscar na pasta" dialog picked: a subcircuit instance or one device with a folder model (D / Q / M card + .include), as ONE undoable change. */

@@ -1360,6 +1360,47 @@ try {
     await setType('op'); await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result table')"), 'operating point computed', 30000);
   });
+  await step('B resistor current: import, draw and simulate', async () => {
+    const text='B resistor current\nV1 in 0 DC 2 AC 1\nR1 in 0 1k\nB1 out 0 V=1k*V(in)*I(R1)\nR2 out 0 1k\n.ac lin 2 1k 2k\n.end\n';
+    const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'bresistor.cir')`);
+    assert.equal(opened.ok,true,JSON.stringify(opened.diagnostics));
+    assert.ok(opened.warnings?.length,JSON.stringify(opened));
+    await wait(()=>ev(`${H}.doc.state.components.some(c=>c.id==='H_eevl_bprobe_1')`),'the resistor current probe is drawn');
+    assert.equal(await ev(`${H}.doc.state.components.find(c=>c.id==='H_eevl_bprobe_1')?.params.signal`),'I(R1)');
+    await wait(()=>ev("!!document.querySelector('#netlist-diag [data-code=behavioral-b-resistor-approximation]')"),'resistor approximation is visible in netlist diagnostics');
+    const generated=await netlist();assert.match(generated,/EEVL_IR\s*\(/i);
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='op';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(()=>ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"),'resistor current operating point',30000);
+    assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"),false,await ev("document.querySelector('#op-result').textContent"));
+    assert.equal(await ev("!!document.querySelector('#op-result [data-code=behavioral-b-resistor-approximation]')"),true);
+    const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(result).some(v=>Math.abs(v-4)<1e-8),JSON.stringify(result));
+    await ev(`${H}.stack.setParam('R2','measureV',true);true`);
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='ac';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(()=>ev("JSON.parse(document.querySelector('#an-status').dataset.result||'{}').kind==='ac'||!!document.querySelector('#an-status .ce-err')"),'resistor current AC',30000);
+    assert.equal(await ev("!!document.querySelector('#an-status .ce-err')"),false,await ev("document.querySelector('#an-status').textContent"));
+    assert.equal(await ev("!!document.querySelector('#an-status [data-code=behavioral-b-resistor-approximation]')"),true);
+  });
+  await step('SPICE func in Laplace: import and simulate', async () => {
+    const text='func Laplace\n.func lowpass(x) {3/(1+x/10)}\nV1 in 0 DC 2\nE1 out 0 LAPLACE {V(in)} = {lowpass(s)}\nR1 out 0 1k\n.op\n.end\n';
+    const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'func-laplace.cir')`);
+    assert.equal(opened.ok,true,JSON.stringify(opened));
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='op';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(()=>ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"),'func Laplace operating point',30000);
+    assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"),false,await ev("document.querySelector('#op-result').textContent"));
+    const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(result).some(v=>Math.abs(v-6)<1e-8),JSON.stringify(result));
+  });
+  await step('SPICE func: import and simulate a parameterized behavioral source', async () => {
+    const text = 'func browser\n.param k=3\n.func gain(x) {x*k}\nV1 in 0 DC 2\nB1 out 0 V=gain(V(in))\nR1 out 0 1k\n.op\n.end\n';
+    const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'func.cir')`);
+    assert.equal(opened.ok,true,JSON.stringify(opened));
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='op';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(()=>ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"),'func operating point',30000);
+    assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"),false,await ev("document.querySelector('#op-result').textContent"));
+    const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(result).some(v=>Math.abs(v-6)<1e-8),JSON.stringify(result));
+  });
   await step('B current probe: import, draw and simulate a measured voltage-source current', async () => {
     const text = 'B probe\nV1 a 0 DC 1\nR1 a 0 1k\nB1 o 0 V=1k*I(V1)\nR2 o 0 1k\n.op\n.end\n';
     assert.equal((await ev(`${H}.openNetlistText(${JSON.stringify(text)},'bprobe.cir')`)).ok, true);

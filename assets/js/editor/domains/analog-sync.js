@@ -1363,6 +1363,24 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
   }
   // Measured currents (`measureI` of a two-terminal component X): the series source `VIP_<X> a ip_<X> DC 0` and the first node ip_<X> of X are the
   // measurement, not a component: X takes back its node a and the source leaves the diagram (the `* @probe X i` line restores the flag).
+  // The I(R) expander inserts a zero-volt probe before R. Fold that probe into
+  // the existing resistor current measurement, retaining the H dependency as
+  // I(R), so removing/renaming R cannot leave a plausible but stale result.
+  for (const v of recs.filter((r) => r.type === 'vsource' && !r.dead && /^v_eevl_rprobe_\d+$/i.test(r.id))) {
+    const serial=/^v_eevl_rprobe_(\d+)$/i.exec(v.id)[1], mid=lc(`__eevl_rnode_${serial}`), h=byId.get(lc(`H_eevl_bprobe_${serial}`));
+    if (!h || h.dead || h.ctlLetter !== 'H' || lc(h.control ?? '') !== lc(v.id)) continue;
+    const candidates=recs.filter((r) => !r.dead && r.type === 'resistor' && r.nodes?.length === 2 && r.nodes[0] === mid);
+    const x=candidates[0], zero=v.params?.mode === 'dc' && v.params?.dc === 0 && v.nodes?.length === 2 && v.nodes[1] === mid;
+    if (!zero || candidates.length !== 1 || recs.some((r) => r !== x && r !== v && !r.dead && (r.nodes?.includes(mid) || r.ctlNodes?.includes(mid))) || (analysis.directives ?? []).some((line) => line.toLowerCase().includes(mid))) {
+      D(v.line, 'error', 'resistor-probe-invalid', `The internal current probe ${v.id} must be in series with exactly one resistor.`, v.column); continue;
+    }
+    const reservedCard=lc(`VIP_${x.id}`), reservedNode=lc(`ip_${x.id}`.replace(/[^A-Za-z0-9_.$:-]/g, '_'));
+    if (byId.has(reservedCard) || recs.some((r) => !r.dead && (r.nodes?.includes(reservedNode) || r.ctlNodes?.includes(reservedNode))) || (analysis.directives ?? []).some((line) => line.toLowerCase().includes(reservedNode))) {
+      D(v.line, 'error', 'resistor-probe-collision', `The current measurement for ${x.id} would reuse an existing card or node; rename the conflicting item.`, v.column); continue;
+    }
+    x.nodes=[v.nodes[0],x.nodes[1]];x.spelling=[(v.spelling ?? v.nodes)[0],(x.spelling ?? x.nodes)[1]];x.measuredBy=v.id;
+    byId.delete(lc(v.id));v.dead=true;
+  }
   for (const v of recs.filter((r) => r.type === 'vsource' && !r.dead && /^vip_/i.test(r.id))) {
     const x = byId.get(lc(v.id.slice(4))), mid = lc(`ip_${v.id.slice(4)}`.replace(/[^A-Za-z0-9_.$:-]/g, '_'));
     const zero = v.params?.mode === 'dc' && v.params?.dc === 0 && v.nodes.length === 2 && v.nodes[1] === mid;

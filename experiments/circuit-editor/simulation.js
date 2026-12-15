@@ -291,7 +291,7 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
     try {
       // The card goes before .end; sources keep their waveform/AC specification.
       const netlist = circuit.replace(/\n\.end\s*$/i, `\n${[card, ...extra].join('\n')}\n.end\n`);
-      const {result: r, measures, steps} = await analysis.submit({kind, netlist}, {signal: mine.signal});
+      const {result: r, measures, steps, diagnostics = []} = await analysis.submit({kind, netlist}, {signal: mine.signal});
       if (mine.signal.aborted) return;
       if (kind === 'tran' && !r.converged) { message(tr('anNotConverged', {reason: r.reason}), 'ce-err'); return; }
       if (kind === 'dc' && r.failed.length === r.sweep.length) { message(tr('anNotConverged', {reason: 'DC'}), 'ce-err'); return; }
@@ -349,6 +349,10 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
       if (stepSignalsMismatch) message(tr('anStepAxesMismatch'), 'ce-warn');
       if (kind === 'dc' && r.failed.length) message(tr('anSweepFailed', {n: r.failed.length}), 'ce-err');
       if (!outs.length) message(tr('anMeasuresOnly'));
+      if (diagnostics.some((d) => d.code === 'behavioral-b-resistor-approximation')) {
+        const warning = document.createElement('p'); warning.className = 'ce-warn'; warning.dataset.code = 'behavioral-b-resistor-approximation';
+        warning.textContent = tr('irApproxWarning'); status.append(warning);
+      }
       if (steps) showStepMeasures(steps); else showMeasures(measures);
       status.dataset.result = JSON.stringify({kind, signals: out.shown, points: kind === 'ac' ? r.frequencies.length : res.time.length});
     } catch (e) {

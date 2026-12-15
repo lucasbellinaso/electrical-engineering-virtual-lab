@@ -55,11 +55,14 @@ suportados e testes realizados. A varredura anterior confirmou convergência de 
 1N4148 em um único ponto DC; BS170 nível 3 e 4N25 com parâmetro BJT `C2` foram
 rejeitados pelo motor. Nenhuma comparação com LTspice decorre desses três testes.
 Uma [comparação inicial com LTspice](validation/ltspice-behavioral.md) cobre
-fontes B, `Rpar`, `Cpar` e sondas de fontes independentes em dezesseis circuitos próprios de OP, AC e transiente, sem modelos comerciais.
-O suporte futuro a `I(elemento)` deve distinguir fontes de tensão independentes
+fontes B, `.func` inclusive em `LAPLACE`, `Rpar`, `Cpar` e sondas de fontes independentes e resistores em 32 circuitos próprios de OP, AC e transiente, sem modelos comerciais.
+O suporte a `I(elemento)` distingue fontes de tensão independentes
 das correntes quase estáticas de outros dispositivos: o LTspice documenta que
 estas últimas não contribuem com componente AC de pequeno sinal e não devem ser
 substituídas indiscriminadamente por expressões instantâneas de tensão.
+`I(R)` em resistores lineares simples está disponível com aviso: DC e transiente
+usam aproximação instantânea, e AC mantém a corrente no ponto de operação sem
+contribuição incremental. Casos e limites estão na comparação acima.
 
 ## Plano original de implementação e estado atual
 
