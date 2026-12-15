@@ -1,17 +1,12 @@
+import { createStudioHarness, sleep } from './studio-harness.mjs';
 // Verificação do menu de contexto compartilhado (context-menu.js) e da mensagem com Desfazer (undo-toast.js) em Chrome real,
 // usada por scripts/check-script-studio-browser.mjs (--only-ctxmenu). Os módulos são carregados por import() dinâmico na página
 // real do EEVL Scripts (ainda não há menus ligados às abas): teclado, Esc, foco de retorno, setas ←/→, clique fora, posição e Desfazer.
 // Ferramenta de desenvolvimento; não faz parte de `npm test`.
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function runContextMenuChecks({ cdp, events, base }) {
-  const results = [];
+  const { results, ev } = createStudioHarness({ cdp });
   const record = (name, ok, detail = '') => (process.env.CTXDEBUG && console.log(ok ? 'ok' : 'NOT ok', name, detail), results.push({ name, status: ok ? 'PASS' : 'FAIL', detail: ok ? '' : String(detail) }));
-  const ev = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
   const waitFor = async (expr, ms = 10000) => {
     const t0 = Date.now();
     for (;;) { let v; try { v = await ev(expr); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) return false; await sleep(80); }

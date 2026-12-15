@@ -1,8 +1,8 @@
+import { createStudioHarness, sleep } from './studio-harness.mjs';
 // Verificações do painel Figuras do EEVL Scripts em Chrome real (Chrome DevTools Protocol), usadas por
 // scripts/check-script-studio-browser.mjs. Abre experiments/scripts/index.html (CSP por <meta>), roda scripts pelos botões
 // Run e Fast Run e confere o SVG do Plotly, a CSP, a exportação PNG, o datatip por hover e por clique e o zoom.
 // Ferramenta de desenvolvimento; não faz parte de `npm test`.
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const SCRIPT = `t = 0:0.05:1;
 subplot(2, 1, 1);
@@ -16,14 +16,7 @@ stem(0:4, [1 3 2 5 4]); grid('off');
 `;
 
 export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang = process.env.STUDIO_LANG || 'en', theme = process.env.STUDIO_THEME || 'light' }) {
-  const results = [];
-  const record = (name, ok, detail = '') => results.push({ name, status: ok ? 'PASS' : 'FAIL', detail: ok ? '' : String(detail) });
-  const test = async (name, fn) => { try { const r = await fn(); record(name, r === undefined || r === true, r); } catch (e) { record(name, false, (e && e.message) || e); } };
-  const ev = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
+  const { results, record, test, ev, SH } = createStudioHarness({ cdp });
   const waitFor = async (expr, ms = 15000) => {
     const t0 = Date.now();
     for (;;) {
@@ -33,7 +26,6 @@ export async function runFigureChecks({ cdp, events, base, debugPort = 0, lang =
       await sleep(100);
     }
   };
-  const SH = "document.getElementById('cm-host').shadowRoot";
   const setDoc = (text) => ev(`(async () => { const { EditorView } = await import('/assets/vendor/codemirror/index.js');
     const view = EditorView.findFromDOM(${SH}.querySelector('.cm-editor'));
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: ${JSON.stringify(text)} } }); return true; })()`);

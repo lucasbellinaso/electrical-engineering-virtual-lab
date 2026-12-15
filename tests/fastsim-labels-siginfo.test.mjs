@@ -8,10 +8,10 @@ import { toNetlist } from '../assets/js/fastsim/model.js';
 import { createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
 import { fromJSON } from '../assets/js/editor/document.js';
 import { runModel } from '../assets/js/fastsim/runner.js';
+import { makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fssig-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 const reg = createFastsimRegistry();
 function diagram(comps) {

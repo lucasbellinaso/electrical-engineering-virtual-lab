@@ -8,10 +8,10 @@ import { runModel } from '../assets/js/fastsim/runner.js';
 import { validateModel } from '../assets/js/fastsim/model.js';
 import { createRegistry, fromJSON, computeNets } from '../assets/js/editor/document.js';
 import { fastsimDomain } from '../assets/js/editor/domains/fastsim.js';
+import { makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fsex-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 const load = () => JSON.parse(readFileSync(new URL('../experiments/fast-sim/examples/inverter-motor.json', import.meta.url), 'utf8'));
 const last = (a) => a[a.length - 1];

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {eig, eigvals} from '../assets/js/core/eigen.js';
 import {det, norm1} from '../assets/js/core/matrix.js';
+import { nearAbs as near } from './helpers/harness.mjs';
 
 // Fixture gerada por scripts/reference/gen_eig.py (scipy.linalg.eig / eigh, LAPACK).
 const FIX = JSON.parse(readFileSync(new URL('./fixtures/core-eig.json', import.meta.url), 'utf8'));
@@ -16,7 +17,6 @@ const TOL = {
   tracoDet: 1e-9,   // Σλ = tr(A) e Πλ = det(A), relativos
 };
 
-const near = (a, b, tol, msg = '') => assert.ok(Math.abs(a - b) <= tol, `${msg} ${a} vs ${b} (tol ${tol})`);
 const dist = (z, w) => Math.hypot(z[0] - w[0], z[1] - w[1]);
 
 // Associação gulosa de autovalores calculados com esperados (independe da ordem e de empates).

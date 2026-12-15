@@ -1,8 +1,8 @@
+import { createStudioHarness, sleep } from './studio-harness.mjs';
 // Verificações do editor CodeMirror do EEVL Scripts em Chrome real (Chrome DevTools Protocol), usadas por
 // scripts/check-script-studio-browser.mjs. Abre experiments/scripts/index.html (CSP por <meta>), dirige o editor
 // com eventos de teclado/mouse reais (Input.dispatchKeyEvent, Input.insertText) e confere o DOM do ShadowRoot.
 // Ferramenta de desenvolvimento; não faz parte de `npm test`.
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MOD = { alt: 1, ctrl: 2, meta: 4, shift: 8 };
 const KEYS = {
   Enter: { code: 'Enter', vk: 13, text: '\r' }, Tab: { code: 'Tab', vk: 9 }, Escape: { code: 'Escape', vk: 27 },
@@ -12,16 +12,8 @@ const KEYS = {
 const letter = (ch) => ({ code: `Key${ch.toUpperCase()}`, vk: ch.toUpperCase().charCodeAt(0) });
 
 export async function runEditorChecks({ cdp, events, base, lang = 'en', theme = 'light' }) {
-  const results = [];
-  const record = (name, ok, detail = '') => results.push({ name, status: ok ? 'PASS' : 'FAIL', detail: ok ? '' : String(detail) });
-  const test = async (name, fn) => { try { const r = await fn(); record(name, r === undefined || r === true, r); } catch (e) { record(name, false, e && e.message || e); } };
+  const { results, test, ev, withView, getDoc, consoleText, SH } = createStudioHarness({ cdp });
 
-  const ev = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
-  const SH = "document.getElementById('cm-host').shadowRoot";
   const key = async (name, mods = 0) => {
     const k = KEYS[name] || letter(name);
     const base_ = { key: KEYS[name] ? name : name, code: k.code, windowsVirtualKeyCode: k.vk, nativeVirtualKeyCode: k.vk, modifiers: mods };
@@ -32,11 +24,7 @@ export async function runEditorChecks({ cdp, events, base, lang = 'en', theme = 
   const type = async (text) => { await cdp('Input.insertText', { text }); await sleep(60); };
   const focus = () => ev(`${SH}.querySelector('.cm-content').focus(), true`);
   // Controle direto do EditorView (mesma instância de módulo do app: o import dinâmico usa a mesma URL).
-  const withView = (body) => ev(`(async () => { const { EditorView } = await import('/assets/vendor/codemirror/index.js');
-    const view = EditorView.findFromDOM(${SH}.querySelector('.cm-editor')); ${body} })()`);
   const setDoc = (text, anchor) => withView(`view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: ${JSON.stringify(text)} }, selection: { anchor: ${anchor === undefined ? `${JSON.stringify(text)}.length` : anchor} } }); view.focus(); return true;`);
-  const getDoc = () => withView('return view.state.doc.toString();');
-  const consoleText = () => ev("document.getElementById('console').textContent");
   const waitFor = async (expr, ms = 8000) => {
     const t0 = Date.now();
     for (;;) {

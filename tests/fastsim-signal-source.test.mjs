@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {runModel} from '../assets/js/fastsim/runner.js';
 import { BLOCKS } from '../assets/js/fastsim/blocks.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const signal = (type, params, dt = 1e-6) => {
   const B = BLOCKS[type], s = B.init(params, {id: 'X', dt});
@@ -63,9 +64,7 @@ test('random: held for the period, repeatable by seed, with the asked statistics
 
 test('the new kinds run inside a model (their string parameters are not read as variables)', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'eevl-fssig-'));
-  let seq = 0;
-  const loader = (code) => { const file = join(dir, `m${seq++}.mjs`); writeFileSync(file, code); return import(pathToFileURL(file).href); };
-  const C = (id, type, ports, params = {}) => ({id, type, ports, params});
+  const loader = makeLoader(dir);
   try {
     const res = await runModel({format: 'eevl-fastsim-model', version: 1, netlist: {components: [
       C('A', 'pulse', {y: 'a'}), C('B', 'points', {y: 'b'}, {t: '[0 0.5]', y: '[1 3]', interp: 'steps'}), C('R', 'random', {y: 'r'}, {dist: 'uniform', period: '0.1'}),

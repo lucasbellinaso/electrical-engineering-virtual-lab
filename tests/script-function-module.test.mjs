@@ -6,11 +6,11 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { compileScript, loadModule, createScriptContext, runMain, bindFunction, toRuntime, fromRuntime } from '../assets/js/script/exec/function-module.js';
 import { validateGenerated } from '../assets/js/script/translate/validate.js';
+import { makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fm-'));
-let seq = 0;
 // Em Node o caminho de Blob não existe: o módulo gerado vai a um arquivo temporário (só em teste).
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 
 test('init script: entradas injetadas e variáveis lidas', async () => {

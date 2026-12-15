@@ -12,6 +12,7 @@ import { initKernels, kernelsStatus, activeKernels, useJavaScriptKernels, KERNEL
 import { createNetwork } from '../assets/js/fastsim/network.js';
 import { runModel } from '../assets/js/fastsim/runner.js';
 import { msolve, inv, expm, MSOLVE_WASM_MIN } from '../assets/js/core/matrix.js';
+import { makeLoader } from './helpers/harness.mjs';
 
 const root = new URL('../', import.meta.url);
 const bytes = readFileSync(new URL('assets/wasm/eevl-kernels.wasm', root));
@@ -121,8 +122,7 @@ test('paridade: passo do Fast Sim idêntico bit a bit entre JavaScript e WebAsse
 
 test('paridade: exemplos do Fast Sim dão o mesmo resultado com e sem WebAssembly', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'wasm-fs-'));
-  let seq = 0;
-  const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+  const loader = makeLoader(dir);
   const flat = (r) => Float64Array.from([...r.t, ...Object.values(r.signals).flatMap((v) => (Array.isArray(v) ? v.flatMap((a) => [...a]) : [...v]))]);
   for (const name of ['inverter-motor', 'buck-submodel']) {
     const model = () => {

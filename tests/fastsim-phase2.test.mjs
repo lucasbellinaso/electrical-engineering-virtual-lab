@@ -11,12 +11,11 @@ import { createPmsm, createInductionMotor } from '../assets/js/fastsim/devices.j
 import { flattenModel, validateModel } from '../assets/js/fastsim/model.js';
 import { renameFunctions, functionNames, reconcileModel, createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
 import { fromJSON } from '../assets/js/editor/document.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fsp2-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
-const C = (id, type, ports, params = {}) => ({ id, type, ports, params });
 const model = (components, simulation, extra = {}) => ({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components }, simulation: { tStop: 1e-3, dt: 1e-4, decimation: 1, ...simulation }, ...extra });
 const run = (m) => runModel(m, {}, { loader });
 const last = (a) => a[a.length - 1];

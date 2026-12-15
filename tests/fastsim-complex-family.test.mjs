@@ -9,13 +9,12 @@ import {FASTSIM_CATEGORIES, fastsimDomain} from '../assets/js/editor/domains/fas
 import {createDocument, createRegistry} from '../assets/js/editor/document.js';
 import {createCommandStack} from '../assets/js/editor/commands.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const KINDS = ['real2complex', 'complex2real', 'abs_angle', 'absval'];
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fscx-'));
-let seq = 0;
-const loader = (code) => { const file = join(dir, `m${seq++}.mjs`); writeFileSync(file, code); return import(pathToFileURL(file).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, {recursive: true, force: true}));
-const C = (id, type, ports, params = {}) => ({id, type, ports, params});
 
 test('one item in the palette; the four functions are its topologies', () => {
   const types = FASTSIM_CATEGORIES.flatMap((c) => c.types);

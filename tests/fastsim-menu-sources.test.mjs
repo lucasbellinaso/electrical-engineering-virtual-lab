@@ -6,10 +6,10 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {FASTSIM_CATEGORIES, fastsimDomain} from '../assets/js/editor/domains/fastsim.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fsms-'));
-let seq = 0;
-const loader = (code) => { const file = join(dir, `m${seq++}.mjs`); writeFileSync(file, code); return import(pathToFileURL(file).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, {recursive: true, force: true}));
 
 const cat = (id) => FASTSIM_CATEGORIES.find((c) => c.id === id)?.types ?? [];
@@ -36,7 +36,6 @@ test('families share the prefix, so the properties convert between them', () => 
 });
 
 test('three-phase voltage and AC current sources', async () => {
-  const C = (id, type, ports, params = {}) => ({id, type, ports, params});
   const res = await runModel({
     format: 'eevl-fastsim-model', version: 1,
     netlist: {components: [

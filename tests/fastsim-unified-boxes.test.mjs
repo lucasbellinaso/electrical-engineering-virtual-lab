@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fastsimDomain, normalizeComponent, FASTSIM_MODEL_TYPES, getSpec} from '../assets/js/editor/domains/fastsim.js';
 import {createRegistry, migrateAliases} from '../assets/js/editor/document.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const T = fastsimDomain.types;
 
@@ -46,9 +47,8 @@ test('simulation: tf / ss with domain=discrete behave as dtf / dss; no domain = 
   const {writeFileSync, mkdtempSync, rmSync} = await import('node:fs');
   const {tmpdir} = await import('node:os'); const {join} = await import('node:path'); const {pathToFileURL} = await import('node:url');
   const dir = mkdtempSync(join(tmpdir(), 'eevl-ub-')); let seq = 0;
-  const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+  const loader = makeLoader(dir);
   try {
-    const C = (id, type, ports, params = {}) => ({id, type, ports, params});
     const run = (comps) => runModel({format: 'eevl-fastsim-model', version: 1, name: 't', netlist: {components: comps}, simulation: {tStop: 1e-3, dt: 1e-5, decimation: 1}}, {}, {loader});
     const src = [C('R', 'ramp', {y: 'u'}, {slope: 1000})];
     const P = (s) => C('P' + s, 'probe', {u: s}, {name: s});

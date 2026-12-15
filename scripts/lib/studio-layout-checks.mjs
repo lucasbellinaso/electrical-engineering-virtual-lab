@@ -1,6 +1,6 @@
+import { createStudioHarness, sleep } from './studio-harness.mjs';
 // Verificações do layout de computador do EEVL Scripts (pasta, divisórias, fonte, botões de breakpoint) em Chrome real, usadas
 // por scripts/check-script-studio-browser.mjs (--only-layout). Ferramenta de desenvolvimento; fora de `npm test`.
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const KEYS = { ArrowRight: [39], ArrowLeft: [37], ArrowUp: [38], ArrowDown: [40], Home: [36], End: [35], F12: [123], Escape: [27], Enter: [13] };
 
 // Capturas opcionais: EEVL_SHOTS=/pasta grava PNGs (Page.captureScreenshot) nos pontos de verificação; sem a variável, nada é gravado.
@@ -21,14 +21,7 @@ const FAKE_DIR = `window.showDirectoryPicker = async () => {
 };`;
 
 export async function runLayoutChecks({ cdp, events, base }) {
-  const results = [];
-  const record = (name, ok, detail = '') => results.push({ name, status: ok ? 'PASS' : 'FAIL', detail: ok ? '' : String(detail) });
-  const test = async (name, fn) => { try { const r = await fn(); record(name, r === undefined || r === true, r); } catch (e) { record(name, false, (e && e.message) || e); } };
-  const ev = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
+  const { results, record, test, ev, SH } = createStudioHarness({ cdp });
   const waitFor = async (expr, ms = 8000) => {
     const t0 = Date.now();
     for (;;) {
@@ -58,7 +51,6 @@ export async function runLayoutChecks({ cdp, events, base }) {
     }
     await ev("document.documentElement.dataset.theme = 'light', true");
   };
-  const SH = "document.getElementById('cm-host').shadowRoot";
   const fileCmd = (id) => ev(`(() => { document.getElementById('files-menu-btn').click(); document.querySelector('.s-ctx [data-id="${id}"]').click(); return true; })()`); // comando do menu ⋯ Arquivo
   const rect = (sel) => ev(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
   const num = (id) => ev(`Number(document.getElementById('${id}').getAttribute('aria-valuenow'))`);

@@ -1,8 +1,8 @@
+import { createStudioHarness, sleep } from './studio-harness.mjs';
 // Verificações da coluna da pasta do computador do EEVL Scripts (lista, menu de contexto, renomear/duplicar/excluir no disco, efeitos
 // nas abas, atualização automática, reabrir a última pasta guardada no IndexedDB) em Chrome real. O File System Access é SIMULADO na página (pasta em memória com
 // entries, getFileHandle, removeEntry, resolve, createWritable e, opcionalmente, move). Chamado por check-script-studio-browser.mjs
 // (--only-files). Ferramenta de desenvolvimento; não faz parte de `npm test`.
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const FAKE_FSA = `(() => {
   class H { constructor(dir, name, data) { this.kind = 'file'; this.name = name; this.dir = dir; this.data = data; }
@@ -28,15 +28,8 @@ const FAKE_FSA = `(() => {
 })();`;
 
 export async function runFolderChecks({ cdp, events, base, shot, projectOnly=false }) {
-  const results = [];
-  const record = (name, ok, detail = '') => results.push({ name, status: ok ? 'PASS' : 'FAIL', detail: ok ? '' : String(detail) });
-  const test = async (name, fn) => { try { const r = await fn(); record(name, r === undefined || r === true, r); } catch (e) { record(name, false, (e && e.message) || e); } };
+  const { results, record, test, ev, consoleText } = createStudioHarness({ cdp });
   const fileCmd = (id) => ev(`(() => { document.getElementById('files-menu-btn').click(); document.querySelector('.s-ctx [data-id="${id}"]').click(); return true; })()`); // comando do menu ⋯ Arquivo
-  const ev = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
   const waitFor = async (expr, ms = 6000) => {
     const t0 = Date.now();
     for (;;) { let v; try { v = await ev(expr); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) return false; await sleep(80); }
@@ -243,7 +236,6 @@ export async function runFolderChecks({ cdp, events, base, shot, projectOnly=fal
     await waitFor("!document.getElementById('cmd').disabled", 15000);
     await sleep(150);
   };
-  const consoleText = () => ev("document.getElementById('console').textContent");
   await dataTest('Script lê dados.csv da pasta aberta e grava saida.csv na pasta: aviso "gravado na pasta" e lista atualizada', async () => {
     await ev("window.__dir.put('dados.csv', '1,2,3\\n4,5,6\\n'), document.getElementById('folder-refresh').click(), true");
     await waitFor("[...document.querySelectorAll('#folder-disk li')].some((l) => l.textContent.includes('dados.csv'))");

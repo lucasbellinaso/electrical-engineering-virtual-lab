@@ -8,12 +8,11 @@ import { runModel } from '../assets/js/fastsim/runner.js';
 import { step, lsim, initial } from '../assets/js/core/timeresp.js';
 import { tf2ss } from '../assets/js/core/control.js';
 import { parseModelText, printModelText } from '../assets/js/fastsim/text-model.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fsss-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
-const C = (id, type, ports, params = {}) => ({ id, type, ports, params });
 const DT = 1e-3, N = 200;
 const model = (components, simulation = {}) => ({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components }, simulation: { tStop: N * DT, dt: DT, decimation: 1, ...simulation } });
 const run = (m) => runModel(m, {}, { loader });

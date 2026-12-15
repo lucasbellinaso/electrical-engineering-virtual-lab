@@ -8,14 +8,13 @@ import { runModel } from '../assets/js/fastsim/runner.js';
 import { flattenModel, compileModel, validateModel } from '../assets/js/fastsim/model.js';
 import { createRegistry, createDocument, fromJSON, descriptorPorts } from '../assets/js/editor/document.js';
 import { fastsimDomain } from '../assets/js/editor/domains/fastsim.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fs-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 
 /** Compact netlist: [id, type, {ports}, params] */
-const C = (id, type, ports, params = {}) => ({ id, type, ports, params });
 const model = (components, simulation, extra = {}) => ({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components }, simulation: { tStop: 0.01, dt: 1e-5, decimation: 1, ...simulation }, ...extra });
 const run = (m, p) => runModel(m, p, { loader });
 const last = (a) => a[a.length - 1];

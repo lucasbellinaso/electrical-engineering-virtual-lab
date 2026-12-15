@@ -10,10 +10,10 @@ import {BLOCK_TYPES, BEHAVIORAL_SOURCE_TYPE, blockPorts, blockLocalBox, checkBlo
 import {blockSymbol, blockHasArrows, blockInputOffsets, blockInputPins, effectiveBlockStyle, BLOCK_SHAPES, BLOCK_SYMBOL_STYLES, SUM_CIRCLE_MAX_INPUTS} from '../assets/js/editor/block-symbols.js';
 import {voltageReferences, renameVoltageNodes} from '../assets/js/circuits/behavioral-expression.js';
 import {runCircuitAnalysis} from '../assets/js/circuits/analysis-core.js';
+import { nearRel as near } from './helpers/harness.mjs';
 
 const reg = createRegistry([analogDomain]);
 const P = (componentId, portId) => ({componentId, portId});
-const near = (a, b, tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${a} != ${b}`);
 const docOf = (state) => fromJSON({format: FORMAT, ...state}, reg);
 function importText(text) {
   const r = parseNetlistText(text, {registry: reg});

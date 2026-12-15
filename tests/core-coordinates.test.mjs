@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {cart2pol,pol2cart,cart2sph,sph2cart,deg2rad,rad2deg} from '../assets/js/core/coordinates.js';
-const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-12, `${a} != ${b}`);
+import { nearFixed12 as near } from './helpers/harness.mjs';
 test('polar coordinates follow Octave angle and radius ordering',()=>{
  const [theta,r,z]=cart2pol(-3,4,7);near(theta,Math.atan2(4,-3));near(r,5);assert.equal(z,7);
  const [x,y,height]=pol2cart(theta,r,z);near(x,-3);near(y,4);assert.equal(height,7);

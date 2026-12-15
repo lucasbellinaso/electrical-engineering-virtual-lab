@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseBehavioralExpression as parse} from '../assets/js/circuits/behavioral-expression.js';
+import { nearRel12 as near } from './helpers/harness.mjs';
 
-const near=(a,b,tol=1e-12)=>assert.ok(Math.abs(a-b)<=tol*Math.max(1,Math.abs(b)),`${a} != ${b}`);
 const relNear=(a,b,tol=1e-6)=>assert.ok(Math.abs(a-b)<=tol*Math.abs(b),`${a} != ${b} (relative ${tol})`);
 const evaluate=(s,values={},options)=>parse(s,options).evaluate(name=>values[name]);
 // Central difference of the expression value with respect to one node voltage.
