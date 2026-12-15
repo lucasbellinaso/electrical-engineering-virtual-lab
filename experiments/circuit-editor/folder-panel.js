@@ -7,6 +7,8 @@ import {listVisibleDirectory, listDirectory, writeDirectoryFile, validLeaf} from
 import {createFolderStore} from '../../assets/js/project-directory-store.js?v=1.1.183';
 import {isDirHandle, restoreAction, shouldRefresh} from '../scripts/folder-core.js?v=1.1.183';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
+import {folderEntryActionIcons, folderEntryMenu} from '../../assets/js/ui/folder-actions.js?v=1.1.183';
+import {bindRowMenu} from '../../assets/js/ui/context-menu.js?v=1.1.183';
 import {decodeAscBytes} from '../../assets/js/editor/domains/ltspice-asc.js?v=1.1.183';
 import {FOLDER_LIMITS, isLtspiceFile, isCircuitFile, isLibraryFile, isNetlistFile, planLibraryReads, scanSubcircuits, scanModels, scanModelDefinitions, eligibleFolderModels, buildFilesMap} from './folder-core.js?v=1.1.183';
 
@@ -82,7 +84,7 @@ export function initFolderPanel({tr, store, getLang = () => 'en', onOpenCircuit,
         b.type = 'button'; b.dataset.path = e.path; b.setAttribute('aria-expanded', String(open));
         b.append(icon(open ? 'chevron-down' : 'chevron-right'), mk('span', 'ce-fname', e.name));
         b.addEventListener('click', () => toggleDir(e));
-        els.tree.append(row(e.depth, b));
+        els.tree.append(withActions(row(e.depth, b), e));
         continue;
       }
       if (!isNetlistFile(e.name)) continue;
@@ -104,7 +106,7 @@ export function initFolderPanel({tr, store, getLang = () => 'en', onOpenCircuit,
         if (lib) { if (list.length) { open ? openFiles.delete(e.path) : openFiles.add(e.path); render(); } else setNotice(tr('folder.noSubs', {name: e.name})); } else openCircuit(e);
       });
       kids.push(b);
-      els.tree.append(row(e.depth, ...kids));
+      els.tree.append(withActions(row(e.depth, ...kids), e));
       if (open) for (const s of list) {
         const sb = mk('button', 'ce-fitem ce-fsub'); sb.type = 'button'; sb.dataset.sub = s.name; sb.dataset.path = e.path;
         sb.title = tr('folder.insertTitle', {name: s.name}) + ' — ' + subTitle(s);
@@ -114,6 +116,12 @@ export function initFolderPanel({tr, store, getLang = () => 'en', onOpenCircuit,
       }
     }
   }
+  /** Same rename / duplicate / delete as EEVL Scripts and Fast Sim (assets/js/ui/folder-actions.js): icons on hover and the context menu. */
+  const under = (path, e) => path === e.path || path.startsWith(e.path + '/'), moved = (path, e, to) => e.path.slice(0, e.path.length - e.name.length) + to + path.slice(e.path.length);
+  const opsCtx = () => ({lang: getLang(), accepted: isNetlistFile, extension: '.cir', say: (text) => { notice = text; render(); }, refresh: () => refreshList(),
+    onRenamed: (e, to) => { for (const set of [expanded, openFiles]) for (const x of [...set]) if (under(x, e)) { set.delete(x); set.add(moved(x, e, to)); } if (current && under(current, e)) current = moved(current, e, to); },
+    onDeleted: (e) => { for (const set of [expanded, openFiles]) for (const x of [...set]) if (under(x, e)) set.delete(x); if (current && under(current, e)) current = ''; }});
+  const withActions = (r, e) => { r.dataset.entry = e.path; r.classList.add('eevl-directory-row'); r.append(folderEntryActionIcons(e, opsCtx())); return r; };
   function summary() {
     const n = Object.keys(files).length, m = [...subs.values()].reduce((a, l) => a + l.filter((s) => !s.nested).length, 0);
     const base = tr('folder.summary', {name: dirHandle.name, files: n, subs: m});
@@ -237,6 +245,7 @@ export function initFolderPanel({tr, store, getLang = () => 'en', onOpenCircuit,
     if (path in files && !globalThis.confirm?.(tr('folder.overwrite', {name: path}))) return;
     saveTo(path);
   }
+  bindRowMenu(els.tree, {rowSelector: '.ce-frow[data-entry]', getItems: (r) => { const e = entries.find((x) => x.path === r.dataset.entry); return e ? folderEntryMenu(e, opsCtx()) : []; }});
   els.save.addEventListener('click', () => save(false));
   els.saveAs.addEventListener('click', () => save(true));
   els.pick.addEventListener('click', () => (savedDir && !dirHandle ? reopenFolder() : pickFolder()));

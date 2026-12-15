@@ -773,3 +773,8 @@ O nível "Modelo SPICE da pasta" do diodo (`folder-diode`) vale agora para o **B
 - Escolher um modelo em "Buscar na pasta…" no inspetor (diodo, BJT, MOSFET) **aplica no componente na hora** (mesmo caminho do OK); se faltar algo, o diálogo informa o erro.
 - `sameSymbol` (param do esquema): grupos de opções que desenham o mesmo símbolo; a fileira de ícones mostra um só por grupo (diodo: `automatic-diode`/`standard-diode`). O `<select>` continua listando todas.
 - Inserir subcircuito/modelo da pasta usa nós livres (`freeNodes`, `N001…`), sem criar rótulos de pino automáticos.
+
+## Painel de pastas e ações de arquivo
+
+- `assets/js/ui/folder-panel.js` é o painel de Pasta (sessão no navegador + pasta do computador) do Fast Sim. `experiments/circuit-editor/folder-panel.js` (EEVL Spice) e `experiments/scripts/app.js` (EEVL Scripts) ainda têm implementações próprias da árvore, por causa de recursos específicos (bibliotecas `.include`/`.lib` no Spice; vínculo com as abas no Scripts). A unificação é gradual.
+- `assets/js/ui/folder-actions.js` é a parte já comum: **Renomear, Duplicar e Excluir** itens da árvore (ícones ao passar o mouse, menu de contexto com botão direito, tecla de menu ou pressão longa no toque). Textos em pt-BR, en e es no próprio módulo, para os aplicativos dizerem o mesmo. Usado no Fast Sim e no Spice; o Scripts migra na etapa seguinte (hoje tem a mesma funcionalidade com textos próprios). Testes: `tests/folder-actions.test.mjs`.

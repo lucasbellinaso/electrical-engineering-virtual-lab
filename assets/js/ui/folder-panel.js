@@ -10,6 +10,8 @@ import {listVisibleDirectory, listDirectory, writeDirectoryFile, validLeaf, isDi
 import {createFolderStore} from '../project-directory-store.js?v=1.1.136';
 import {createSessionStore} from '../project-sessions.js?v=1.1.136';
 import {strokeIcon} from './icons.js?v=1.1.136';
+import {folderEntryActionIcons, folderEntryMenu} from './folder-actions.js?v=1.1.136';
+import {bindRowMenu} from './context-menu.js?v=1.1.136';
 
 const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 const SESSION_PREFIX = 'file:';
@@ -43,6 +45,11 @@ export function createFolderPanel({host, tr, extensions, onOpen, getSave, getLan
 
   const tip = (b, key) => { const t = tr(key); b.title = t; b.setAttribute('aria-label', t); };
   const row = (depth, ...kids) => { const r = mk('div', 'ce-frow'); r.style.paddingLeft = `${6 + depth * 14}px`; r.setAttribute('role', 'treeitem'); r.append(...kids); return r; };
+  /** Same rename / duplicate / delete as EEVL Scripts (assets/js/ui/folder-actions.js): icons on hover and the context menu (right click, menu key, long press). */
+  const opsCtx = () => ({lang: getLang(), accepted, extension: extensions[0], say: (text, isError) => { if (isError) { errKey = ''; } notice = text; render(); },
+    refresh: () => refreshList(), onRenamed: (e, to) => { const next = e.path.slice(0, e.path.length - e.name.length) + to; for (const x of [...expanded]) if (x === e.path || x.startsWith(e.path + '/')) { expanded.delete(x); expanded.add(next + x.slice(e.path.length)); } if (current?.kind === 'disk' && (current.path === e.path || current.path.startsWith(e.path + '/'))) current = {kind: 'disk', path: next + current.path.slice(e.path.length)}; },
+    onDeleted: (e) => { for (const x of [...expanded]) if (x === e.path || x.startsWith(e.path + '/')) expanded.delete(x); if (current?.kind === 'disk' && (current.path === e.path || current.path.startsWith(e.path + '/'))) current = null; }});
+  const withActions = (r, e) => { r.dataset.path = e.path; r.append(folderEntryActionIcons(e, opsCtx())); r.classList.add('eevl-directory-row'); return r; };
   function render() {
     const has = !!dirHandle, reopen = !!savedDir && !has;
     bPick.hidden = has || !canPick; bRefresh.hidden = !has; other.hidden = !reopen;
@@ -73,13 +80,13 @@ export function createFolderPanel({host, tr, extensions, onOpen, getSave, getLan
         const open = expanded.has(e.path), b = mk('button', 'ce-fitem ce-fdir'); b.type = 'button'; b.dataset.path = e.path; b.setAttribute('aria-expanded', String(open));
         b.append(strokeIcon(open ? 'chevron-down' : 'chevron-right', {className: 'ce-ficon'}), mk('span', 'ce-fname', e.name));
         b.addEventListener('click', () => { open ? expanded.delete(e.path) : expanded.add(e.path); refreshList(); });
-        tree.append(row(e.depth, b)); continue;
+        tree.append(withActions(row(e.depth, b), e)); continue;
       }
       if (!accepted(e.name)) continue;
       const b = mk('button', 'ce-fitem ce-ffile'); b.type = 'button'; b.dataset.path = e.path; b.title = tr('folder.openTitle', {name: e.name});
       if (current?.kind === 'disk' && current.path === e.path) b.setAttribute('aria-current', 'true');
       b.append(mk('span', 'ce-fname', e.name)); b.addEventListener('click', () => openDisk(e));
-      tree.append(row(e.depth, b));
+      tree.append(withActions(row(e.depth, b), e));
     }
   }
   const setNotice = (t) => { notice = t; render(); };
@@ -170,6 +177,7 @@ export function createFolderPanel({host, tr, extensions, onOpen, getSave, getLan
   bPick.addEventListener('click', () => (savedDir && !dirHandle ? reopenFolder() : pickFolder()));
   other.addEventListener('click', pickFolder); bRefresh.addEventListener('click', () => { if (dirHandle) refreshList(); });
   window.addEventListener('focus', () => { if (dirHandle && shouldRefresh({hasDir: true, busy: listing, now: Date.now(), last})) refreshList(); });
+  bindRowMenu(tree, {rowSelector: '.ce-frow[data-path]', getItems: (r) => { const e = entries.find((x) => x.path === r.dataset.path); return e ? folderEntryMenu(e, opsCtx()) : []; }});
   render();
   const ready = Promise.all([loadSession(), restore()]);
   return {
