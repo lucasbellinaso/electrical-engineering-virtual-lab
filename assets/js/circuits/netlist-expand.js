@@ -17,6 +17,7 @@ import {endOfLineCommentStart} from '../../vendor/spice-ts/solver/dist/parser/en
 import {translateMicroSign} from '../../vendor/spice-ts/solver/dist/parser/micro-sign.js';
 import {parseBehavioralExpression,renameVoltageNodes} from './behavioral-expression.js';
 import {isLaplaceCard,splitLaplaceCard,parseLaplaceTransform} from './laplace-source.js';
+import {formatSig} from '../util.js';
 
 export const EXPAND_LIMITS = Object.freeze({maxIncludeDepth: 8, maxSubcktDepth: 16, maxCards: 4000, maxExpression: 512});
 const lc = (s) => s.toLowerCase();
@@ -133,7 +134,7 @@ export function evaluateExpression(source, scope) {
   return v;
 }
 const stripBraces = (t) => { const m = /^\{([\s\S]*)\}$/.exec(t) ?? /^'([\s\S]*)'$/.exec(t); return m ? m[1] : t; };
-const fmtNum = (v) => String(Number(v.toPrecision(15)));
+const fmtNum = (v) => formatSig(v, 15);
 
 /* ------------------------------------------------------------------ lexing */
 

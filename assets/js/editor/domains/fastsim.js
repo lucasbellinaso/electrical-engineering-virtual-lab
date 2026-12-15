@@ -9,6 +9,7 @@
 // survive only as package aliases (FASTSIM_ALIASES) that fromJSON migrates to the base type with the matching params, so old files still open.
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
 import {evalConstant} from '../../fastsim/sample-rate.js';
+import {formatSig} from '../../util.js';
 import {circleStyleFor} from '../block-symbols.js?v=1.1.183';
 import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1.183';
 import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourceSymbol, validateControlledParams, controlledStyle} from '../controlled-source-symbols.js?v=1.1.183';
@@ -774,7 +775,7 @@ const sumDerive = (params, changed) => {
   } catch (e) { return {error: e.message}; }
 };
 /** Quantizer: bits and levels are the same setting (levels = 2^bits): changing one rewrites the other when the typed value is a constant (an expression with variables leaves the other alone). */
-const fmtNum = (v) => String(Number(v.toPrecision(12)));
+const fmtNum = (v) => formatSig(v, 12);   // 12 significant digits for editable fields (netlist-expand uses 15)
 const quantizerDerive = (params, changed) => {
   if (changed === 'bits') { const b = evalConstant(params.bits); return b !== null && b >= 0 && b <= 64 ? {set: {levels: fmtNum(2 ** b)}} : {}; }
   if (changed === 'levels') { const l = evalConstant(params.levels); return l !== null && l > 1 ? {set: {bits: fmtNum(Math.log2(l))}} : {}; }

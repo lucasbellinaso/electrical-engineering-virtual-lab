@@ -41,6 +41,7 @@ import {EXAMPLES, fetchExample} from './examples.js?v=1.1.183';
 import {parseModelText, printModelText, mergeTextIntoModel} from '../../assets/js/fastsim/text-model.js?v=1.1.183';
 import {componentModelCatalog, looksLikeComponentModel} from '../../assets/js/fastsim/component-models.js?v=1.1.183';
 import {initFolderSearch} from '../../assets/js/ui/folder-search.js?v=1.1.183';
+import {downloadBlob} from '../../assets/js/util.js?v=1.1.183';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const WORKER_URL = new URL('../../assets/js/fastsim/sim-worker.js', import.meta.url);
@@ -651,9 +652,7 @@ function saveRunFiles(msg) {
 
 // ---------- files ----------
 function download(name, mime, text) {
-  const url = URL.createObjectURL(new Blob([text], {type: mime + ';charset=utf-8'}));
-  const a = el('a', {href: url, download: name}); document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  downloadBlob(new Blob([text], {type: mime + ';charset=utf-8'}), name, 2000);
 }
 async function saveModelFile(asNew = false) {
   const m = buildModel();

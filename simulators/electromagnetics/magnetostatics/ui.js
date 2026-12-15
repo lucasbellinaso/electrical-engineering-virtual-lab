@@ -1,4 +1,5 @@
 import {initialize} from '../../../assets/js/common.js';
+import {downloadBlob} from '../../../assets/js/util.js';
 import {language} from '../../../assets/js/i18n.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
 import {defaults,validate,createEvaluator,sources,coordinates} from './model.js';
@@ -94,7 +95,7 @@ function calculate(){
  }catch{busy=false;setError('worker');status();}
 }
 function fillView(){for(const key of ['heat','vectors','lines','log'])$('#'+key).checked=view[key];$('#coordinates').value=view.coordinates;$('#probe-x').value=probe.x;$('#probe-y').value=probe.y;}
-function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}
+const download=(blob,name)=>downloadBlob(blob,name,1500);
 form.onsubmit=e=>{e.preventDefault();calculate();};form.oninput=()=>{dirty=true;status();};form.onchange=e=>{
  if(e.target.name==='mode'){const mode=e.target.value;fill({...defaults,mode,wireRadius:mode==='wires'?.04:.02});probe={x:mode==='wires'?.3:0,y:.2};fillView();}
  visibility();calculate();
