@@ -190,11 +190,40 @@ function toggleProbeAt(netId) {
 // ---------- status, console ----------
 const say = (text) => { $('#run-status').textContent = text; };
 const CONSOLE_MAX = 2000;
+/** The bottom panel has two tabs: Warnings (kind 'warn' | 'error': diagnostics, errors, simulation warnings) and Output (everything else: script output, run log). */
+const warnCounts = {warn: 0, error: 0};
+function syncWarnBadge() {
+  const n = warnCounts.warn + warnCounts.error, b = $('#warn-count');
+  b.hidden = n === 0; b.textContent = String(n); b.dataset.level = warnCounts.error ? 'error' : 'warn';
+  $('#ctab-warn').title = n ? tr('console.warnCount', {warn: warnCounts.warn, error: warnCounts.error}) : '';
+}
 function log(text, kind = 'info') {
-  const out = $('#console-out'), line = el('span', {class: 'fs-line', 'data-kind': kind}, `[${new Date().toLocaleTimeString(lang)}] ${text}\n`);
+  const isWarn = kind === 'warn' || kind === 'error';
+  const out = $(isWarn ? '#console-warn' : '#console-out'), line = el('span', {class: 'fs-line', 'data-kind': kind}, `[${new Date().toLocaleTimeString(lang)}] ${text}\n`);
   out.append(line);
-  while (out.childElementCount > CONSOLE_MAX) out.firstElementChild.remove();
+  while (out.childElementCount > CONSOLE_MAX) { const old = out.firstElementChild; if (isWarn) warnCounts[old.dataset.kind === 'error' ? 'error' : 'warn']--; old.remove(); }
+  if (isWarn) { warnCounts[kind]++; syncWarnBadge(); }   // a new warning is signalled on the tab; the panel is never opened by itself (the status line under the diagram already shows the latest message)
   out.scrollTop = out.scrollHeight;
+}
+let consolePane = 'out';
+function showConsolePane(name, focus = false) {
+  consolePane = name;
+  for (const t of document.querySelectorAll('.fs-ctab')) { const on = t.dataset.pane === name; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; if (on && focus) t.focus(); }
+  $('#pane-out').hidden = name !== 'out'; $('#pane-warn').hidden = name !== 'warn';
+}
+function clearConsole() {
+  if (consolePane === 'warn') { $('#console-warn').replaceChildren(); warnCounts.warn = warnCounts.error = 0; syncWarnBadge(); } else $('#console-out').replaceChildren();
+}
+function initConsoleTabs() {
+  const tabs = [...document.querySelectorAll('.fs-ctab')];
+  for (const t of tabs) {
+    t.addEventListener('click', () => { showConsolePane(t.dataset.pane); if (shell?.isCollapsed('console')) shell.expand('console'); });
+    t.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault(); showConsolePane(tabs[(tabs.indexOf(t) + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length].dataset.pane, true);
+    });
+  }
+  showConsolePane('out'); syncWarnBadge();
 }
 
 // ---------- model <-> UI ----------
@@ -1159,7 +1188,7 @@ function buildNlssPanel(comp, {t, get, h, fieldLine, apply}) {
   return null;
 }
 function copyConsole() {
-  const text = $('#console-out').textContent;
+  const text = $(consolePane === 'warn' ? '#console-warn' : '#console-out').textContent;
   navigator.clipboard?.writeText(text).then(() => say(tr('console.copied')), () => say(tr('console.copyFailed')));
 }
 /** What the Folder panel saves: the model JSON, or the .evlm text when the open file is a text model. */
@@ -1173,11 +1202,12 @@ function saveText4Folder(name) {
 const LAYOUT_SPEC = Object.freeze({
   sizes: {left: {def: 320, min: 220, max: 760}, right: {def: 360, min: 240, max: 820}, console: {def: 180, min: 70, max: 620}, ws: {def: 210, min: 90, max: 640}},
   panels: ['left', 'right', 'console'],
+  collapsed: {console: true},   // the Warnings / Output panel starts minimized to its tab bar
 });
 function initFastSimShell() {
   const MIN_CENTER = 320, RAIL = 44, SPLIT = 8, FIG_MIN = 140, layout = $('#ce-layout');
   const side = (name) => (st) => (st.collapsed[name] ? RAIL : st.sizes[name]);
-  return initDockShell({layout, store, tr, storageKey: 'eevl-fast-sim-layout-v2', spec: LAYOUT_SPEC,
+  return initDockShell({layout, store, tr, storageKey: 'eevl-fast-sim-layout-v3', spec: LAYOUT_SPEC,
     splits: {
       left: {axis: 'x', sign: 1, cssVar: '--ce-w-left', el: $('#split-left'), total: () => layout.clientWidth, reserved: (st) => side('right')(st) + MIN_CENTER + 2 * SPLIT, disabled: (st) => st.collapsed.left},
       right: {axis: 'x', sign: -1, cssVar: '--ce-w-right', el: $('#split-right'), total: () => layout.clientWidth, reserved: (st) => side('left')(st) + MIN_CENTER + 2 * SPLIT, disabled: (st) => st.collapsed.right},
@@ -1186,7 +1216,7 @@ function initFastSimShell() {
     },
     panels: Object.fromEntries([
       ['left', 'dock-left', 'leftDock', ['chevron-left', 'chevron-right']], ['right', 'dock-right', 'rightDock', ['chevron-right', 'chevron-left']],
-      ['console', 'panel-console', 'console.title', ['down', 'chevron-right']],
+      ['console', 'panel-console', 'console.title', ['down', 'chevron-up']],
     ].map(([n, id, titleKey, icons]) => [n, {button: $('#collapse-' + n), el: $('#' + id), titleKey, icons, layoutClass: n + '-collapsed'}])),
     onResize: () => codeEditor?.refresh(),
   });
@@ -1222,7 +1252,7 @@ async function boot() {
   mobile = initMobile({layout: $('#ce-layout'), view, secondary: ['act-undo', 'act-redo'], runButton: 'run-sim',
     views: ['canvas', 'parts', 'model', 'ws', 'console'], runView: 'ws'});
   mountInspector();
-  shell = initFastSimShell();
+  shell = initFastSimShell(); initConsoleTabs();
   buildPalette();
 
   modelPanel = createModelPanel({host: $('#pane-model'), tr, onChange: () => { projectTabs.markDirty(); invalidateSimulationResults(); }});
@@ -1285,7 +1315,7 @@ async function boot() {
   on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));
   on('#act-new', newModelAction); on('#act-save-file', saveModelFile); on('#act-open-file', () => $('#file-input').click());
   on('#text-generate', generateText); on('#text-apply', applyText); on('#text-save', saveText);
-  on('#run-sim', runSimulation); on('#stop-sim', stopSimulation); on('#console-clear', () => $('#console-out').replaceChildren()); on('#console-copy', copyConsole);
+  on('#run-sim', runSimulation); on('#stop-sim', stopSimulation); on('#console-clear', clearConsole); on('#console-copy', copyConsole);
   $('#example-select').addEventListener('change', (e) => { const id = e.target.value; e.target.value = ''; if (id) openExample(id); });
   $('#file-input').addEventListener('change', async (e) => {
     const f = e.target.files?.[0]; e.target.value = '';

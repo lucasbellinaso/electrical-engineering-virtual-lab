@@ -95,7 +95,7 @@
 .fs-ext{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}.fs-ext h4{margin:0 0 2px;font-size:13px}
 .fs-exttable select,.fs-exttable input{width:100%;box-sizing:border-box;min-height:28px}
 
-/* ---- desktop layout (EEVL Scripts' arrangement): left = folder / components / model, centre = diagram + Command Window, right = workspace + figures ---- */
+/* ---- desktop layout (EEVL Scripts' arrangement): left = folder / components / model, centre = diagram + Warnings/Output panel (minimized by default), right = workspace + figures ---- */
 .fs-main{gap:0}
 .fs-dock-left{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--paper);border:1px solid var(--line);border-radius:8px;flex:0 0 var(--ce-w-left,320px)}
 .fs-dock-head{border-bottom:1px solid var(--line);padding:2px 6px 2px 12px}.fs-dock-head h2{font-size:13px}.fs-dock-head .ce-collapse{min-width:30px;min-height:30px}
@@ -111,6 +111,14 @@
 .fs-head-actions{display:flex;gap:6px}.fs-mini{min-height:28px;min-width:0;padding:2px 10px;font-size:12px}
 .fs-console-wrap{flex:1 1 auto;min-height:0;display:flex;gap:8px;padding:6px 8px}
 .ce-panel.is-collapsed>.fs-console-wrap{display:none}
+.fs-cpane[hidden]{display:none}
+.fs-cpane{flex:1 1 0;min-width:0;min-height:0;display:flex;gap:8px}
+.fs-ctabs{display:flex;gap:2px;flex:1 1 auto;min-width:0}
+.fs-ctab{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:2px 12px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--muted);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.fs-ctab[aria-selected=true]{background:var(--blue-soft);color:var(--ink);font-weight:700}
+.fs-ctab:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.fs-badge{min-width:18px;padding:0 6px;border-radius:9px;background:#8a5a00;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
+.fs-badge[data-level=error]{background:#ba3535}
 .fs-console-wrap .fs-console{flex:1 1 0;min-width:0;min-height:0;max-height:none;overflow:auto}
 .fs-console-wrap .fs-stats{flex:0 0 min(300px,40%);margin:0;overflow:auto}
 .fs-ws thead th:nth-child(n+3){text-align:right}
@@ -137,8 +145,9 @@
   .ce-main[data-panel=ws] #panel-workspace{display:flex;flex:0 0 38%;border-width:0 0 1px;border-radius:0}
   .ce-main[data-panel=ws] .ce-figs{flex:1 1 0}
   .ce-main[data-panel=console] #panel-console{display:flex;flex:1 1 0;min-height:0;border:0;border-radius:0}
-  .fs-console-wrap{flex-direction:column}.fs-console-wrap .fs-stats{flex:0 0 auto}
+  .fs-console-wrap{flex-direction:column}.fs-cpane{flex-direction:column}.fs-console-wrap .fs-stats{flex:0 0 auto}.fs-console-wrap .fs-console{flex:1 1 auto}.fs-ctab{min-height:40px}
   .ce-panel.is-collapsed>.fs-console-wrap{display:flex}.ce-panel.is-collapsed>.ce-ltabs{display:flex}
+  #collapse-console{display:none}
   .fs-head-actions .fs-mini{min-height:40px}
   .left-collapsed .fs-dock-left{margin:0;min-width:0}
 }

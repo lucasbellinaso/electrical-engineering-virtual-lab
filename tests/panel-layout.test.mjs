@@ -43,3 +43,10 @@ test('panel-layout.js: no eval, no innerHTML, no inline style strings', async ()
     assert.doesNotMatch(src, /\beval\s*\(|new Function|innerHTML|insertAdjacentHTML|\.cssText|setAttribute\('style'/, f);
   }
 });
+
+test('panel-layout-core: spec.collapsed sets a panel that starts minimized; a stored choice (true or false) wins', () => {
+  const spec = { ...SPEC, panels: ['left', 'right'], collapsed: { right: true } };
+  assert.deepEqual(parsePanelState(null, spec).collapsed, { left: false, right: true });
+  assert.deepEqual(parsePanelState('{"collapsed":{"right":false}}', spec).collapsed, { left: false, right: false });
+  assert.deepEqual(parsePanelState('{"collapsed":{"left":true}}', spec).collapsed, { left: true, right: true });
+});
