@@ -216,14 +216,14 @@ test('a hand-edited expression or a card without @block stays simulable as a gen
   near(v[e3[1].toLowerCase()] - v[e3[2].toLowerCase()], 4);
 });
 
-test('recognition aligns repeated and grounded inputs; behavioral current sources are reported, not dropped', () => {
+test('recognition aligns repeated and grounded inputs; behavioral current sources are imported', () => {
   assert.deepEqual(matchBlockExpression('math_sum', {inputs: 2, signs: '++'}, 'v(x) + v(X)').inputs, ['x', 'x']);
   assert.deepEqual(matchBlockExpression('math_min', {inputs: 3}, 'if((if((v(a))<(v(0)),(v(a)),(v(0))))<(v(c)),(if((v(a))<(v(0)),(v(a)),(v(0)))),(v(c)))').inputs, ['a', '0', 'c']);
   assert.ok(matchBlockExpression('math_min', {inputs: 2}, 'if((v(a))<(v(b)),(v(b)),(v(a)))').reason);
   assert.deepEqual(genericFromExpression('v(p,0)*V(q)').params, {inputs: 2, expr: 'v(in1,0)*V(in2)'});
   const r = parseNetlistText('g\nV1 a 0 DC 1\nR1 a 0 1k\nG1 0 a VALUE={v(a)}\n.end\n', {registry: reg});
-  assert.equal(r.ok, false);
-  assert.ok(r.diagnostics.some((d) => d.code === 'unsupported-behavioral-current'));
+  assert.equal(r.ok, true, JSON.stringify(r.diagnostics));
+  assert.equal(r.state.components.find(c => c.id === 'G1').type, 'behavioral_current_source');
 });
 
 test('a block runs in the transient analysis through the same E VALUE card', () => {

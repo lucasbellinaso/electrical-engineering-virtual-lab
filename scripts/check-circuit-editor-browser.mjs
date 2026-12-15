@@ -1358,6 +1358,28 @@ try {
     await setType('op'); await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result table')"), 'operating point computed', 30000);
   });
+  await step('B current probe: import, draw and simulate a measured voltage-source current', async () => {
+    const text = 'B probe\nV1 a 0 DC 1\nR1 a 0 1k\nB1 o 0 V=1k*I(V1)\nR2 o 0 1k\n.op\n.end\n';
+    assert.equal((await ev(`${H}.openNetlistText(${JSON.stringify(text)},'bprobe.cir')`)).ok, true);
+    await wait(() => ev(`${H}.doc.state.components.some(c=>c.id==='H_eevl_bprobe_1'&&c.params.signal==='I(V1)')`), 'the current probe is drawn');
+    assert.match(await netlist(), /^H_eevl_bprobe_1 \S+ 0 VIP_V1 1$/m);
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='op';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"), 'B probe operating point', 30000);
+    assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"), false, await ev("document.querySelector('#op-result').textContent"));
+    const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(result).some(v=>Math.abs(v+1)<1e-8),JSON.stringify(result));
+  });
+  await step('B behavioral current: import with Rpar and Cpar and simulate', async () => {
+    const text = 'B current\nV1 in 0 DC 1\nB1 0 out I=2m*V(in) Rpar=2k Cpar=1u\nR1 out 0 2k\n.op\n.end\n';
+    assert.equal((await ev(`${H}.openNetlistText(${JSON.stringify(text)},'bcurrent.cir')`)).ok, true);
+    await wait(() => ev(`${H}.doc.state.components.some(c=>c.id==='G_eevl_B1')`), 'behavioral current source is drawn');
+    assert.match(await netlist(), /^G_eevl_B1 \S+ \S+ VALUE=/im);
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='op';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"), 'B current operating point', 30000);
+    assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"), false, await ev("document.querySelector('#op-result').textContent"));
+    const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(result).some(v=>Math.abs(v-2)<1e-8),JSON.stringify(result));
+  });
   await step('transient of a bridge rectifier fed by a floating source finishes (no "timestep too small") and the measured voltage reaches the figures and the Workspace', async () => {
     const text = 'bridge\nV1 N001 N002 SIN(0 311 60 0 0 0)\nC1 N003 0 1m\nR1 N003 0 1k\nD6 N001 N003 D6_m\nD7 0 N002 D7_m\nD8 0 N001 D8_m\nD9 N002 N003 D9_m\n'
       + '.model D6_m D(EEVLSIMPLE=1 VF=700m RON=1)\n.model D7_m D(EEVLSIMPLE=1 VF=700m RON=1)\n.model D8_m D(EEVLSIMPLE=1 VF=700m RON=1)\n.model D9_m D(EEVLSIMPLE=1 VF=700m RON=1)\n.tran 1u 10m\n.end\n';

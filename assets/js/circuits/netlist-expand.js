@@ -10,7 +10,7 @@
 // parentheses, parameters, constants `pi`, and the functions abs sqrt exp ln log log10 sin cos tan asin acos atan atan2 sinh cosh tanh
 // min max pow floor ceil int sgn. `log` is base 10 (as in ngspice), `ln` natural. A small recursive-descent evaluator: nothing is eval'ed.
 //
-// What is NOT done (reported, never guessed): behavioural B sources, `.func`, `.if`, `.control`, ternary expressions, subcircuit parameters
+// What is NOT done (reported, never guessed): full LTspice B expressions, `.func`, `.if`, `.control`, ternary expressions, subcircuit parameters
 // without a default, `.lib` sections that are not found, includes that nest more than EXPAND_LIMITS.maxIncludeDepth levels.
 import {parseNumber} from '../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
 import {endOfLineCommentStart} from '../../vendor/spice-ts/solver/dist/parser/end-of-line-comment.js';
@@ -207,8 +207,44 @@ function resolveIncludes(cards, files, D, depth = 0, chain = []) {
 
 const needsWork = (c) => {
   const h = lc(splitTokens(c.text)[0] ?? '');
-  return /^(\.subckt|\.ends|\.include|\.inc|\.lib|\.endl|\.param|\.params|\.global)$/.test(h) || /^x/i.test(h) || /[{']/.test(c.text);
+  return /^(\.subckt|\.ends|\.include|\.inc|\.lib|\.endl|\.param|\.params|\.global)$/.test(h) || /^[xb]/i.test(h) || /[{']/.test(c.text);
 };
+
+// LTspice B voltage/current sources use the same sign convention as E/G VALUE.
+// Only the bounded, node-voltage expression subset already implemented by the
+// behavioral solver is accepted. Other B syntax is diagnosed by that parser.
+function normalizeBehavioralB(c,D){
+  if (!/^\s*b\S*\s/i.test(c.text)) return [c];
+  const m=/^\s*(b\S*)\s+(\S+)\s+(\S+)\s+([vi])\s*=\s*(.+?)\s*$/i.exec(c.text);
+  if(!m){D(c.line,'error','behavioral-b-syntax','Expected Bname n+ n- V=expression or I=expression.',c.column);return [c];}
+  // Extract the trailing parallel elements without evaluating their values yet:
+  // parameters belong to the enclosing subcircuit's scope, not this pass.
+  let body=m[5];const parallel=new Map();
+  for(;;){
+    const match=/\s+(rpar|cpar)\s*=\s*(\{[^{}]*\}|'[^']*'|\S+)\s*$/i.exec(body);
+    if(!match)break;
+    const key=lc(match[1]);
+    if(parallel.has(key)){D(c.line,'error',`behavioral-b-${key}`,`Duplicate ${match[1]} on B source.`,c.column);return [c];}
+    if(m[4].toUpperCase()!=='I'){D(c.line,'error',`behavioral-b-${key}`,`${match[1]} is supported only for B current sources.`,c.column);return [c];}
+    parallel.set(key,stripBraces(match[2]));body=body.slice(0,match.index).trim();
+  }
+  // LTspice uses ^ for boolean XOR and a >0.5 boolean threshold, unlike
+  // the E/G evaluator. Refuse these constructs until their semantics match.
+  if(/\^|[&|]|!(?!=)|\bif\s*\(/i.test(body)){
+    D(c.line,'error','behavioral-b-boolean','LTspice B XOR (^), IF and boolean operators are not supported; their semantics differ from E/G expressions.',c.column);
+    return [c];
+  }
+  const expression=body.replace(/\{([^{}]+)\}/g,'($1)');
+  const name=`${m[4].toUpperCase()==='V'?'E':'G'}_eevl_${m[1]}`;
+  const text=`${name} ${m[2]} ${m[3]} VALUE={${expression}}`;
+  const source={...c,text,raw:text,behavioralB:true};
+  const out=[source];
+  for(const [kind,value] of parallel){
+    const element=`${kind==='rpar'?'R':'C'}_eevl_${m[1]} ${m[2]} ${m[3]} {${value}}`;
+    out.push({...c,text:element,raw:element,behavioralB:true,behavioralBParallel:kind});
+  }
+  return out;
+}
 
 function normalizeTableSource(c,D){
   const match=/^\s*([eg]\S*)\s+(\S+)\s+(\S+)\s+table\s*\{([^{}]*)\}\s*=\s*(.*)$/i.exec(c.text);
@@ -229,8 +265,22 @@ function normalizeTableSource(c,D){
 export function expandCards(cards, {files = null, D, overrides = null, params = null}) {
   if (!cards.some((c) => needsWork(c) || /^\.(lib|include|inc)$/i.test(splitTokens(c.text)[0] ?? ''))) return cards;
   cards = resolveIncludes(cards, files, D);
-  cards = cards.map((c)=>normalizeTableSource(c,D));
+  cards = cards.flatMap((c)=>normalizeBehavioralB(normalizeTableSource(c,D),D));
   if (!cards.some(needsWork)) return cards;
+  // One floating control probe per referenced independent voltage source.
+  // The 1-ohm H source exposes its branch current as a voltage without
+  // disturbing the controlled source or changing the behavioral solver.
+  const currentProbes=new Map(), originalText=cards.map(c=>c.text).join('\n').toLowerCase();
+  let probeSerial=0;
+  const probeFor=(source,c,line)=>{
+    const key=lc(source);
+    if(currentProbes.has(key))return currentProbes.get(key).node;
+    if(currentProbes.size>=128){D(line,'error','behavioral-b-current-limit','Too many B current probes (maximum 128).',c.column);return null;}
+    let node,name;
+    do {const id=++probeSerial;node=`__eevl_bprobe_${id}`;name=`H_eevl_bprobe_${id}`;}
+    while(originalText.includes(lc(node))||originalText.includes(lc(name)));
+    currentProbes.set(key,{source,node,name,line,column:c.column});return node;
+  };
   const head = (c) => lc(splitTokens(c.text)[0] ?? '');
   const globals = new Set(['0']), globalParams = new Map(), top = [];
   const topDefs = new Map();
@@ -284,17 +334,25 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
   // Keep voltage expressions for the runtime solver, substituting only scoped
   // numeric parameters. Voltage probes require their own lexical pass: their
   // node names may contain + or -, which are operators everywhere else.
-  const bindBehavioral = (text, scope, mapNode, c, line) => {
+  const bindBehavioral = (text, scope, mapNode, c, line, mapSource = n=>n) => {
     const match=/^\s*([eg]\S*)\s+(\S+)\s+(\S+)\s+value\s*=\s*\{([^{}]*)\}\s*$/i.exec(text);
     if(!match){D(line,'error','behavioral-syntax','Expected E/G n+ n- VALUE={expression}.',c.column);return null;}
-    const expression=match[4];
+    let expression=match[4];
+    const generated=new Set();let invalid=false;
+    if(c.behavioralB) expression=expression.replace(/\bi\s*\(\s*([^(),\s]+)\s*\)/gi,(_,source)=>{
+      if(!/^v[^\s()]+$/i.test(source)){D(line,'error','behavioral-b-current','B current probes support only independent voltage sources.',c.column);invalid=true;return '0';}
+      const node=probeFor(mapSource(source),c,line);
+      if(!node){invalid=true;return '0';}
+      generated.add(lc(node));return `V(${node})`;
+    });
+    if(invalid)return null;
     try{parseBehavioralExpression(expression,{parameters:scope});}
     catch(e){D(line,'error','behavioral-expression',e.message,c.column);return null;}
     let i=0,out='';
     while(i<expression.length){
       const rest=expression.slice(i);
       const probe=/^v\s*\(\s*([^(),\s]+)\s*(?:,\s*([^(),\s]+)\s*)?\)/i.exec(rest);
-      if(probe){out+=`V(${mapNode(probe[1])}${probe[2]===undefined?'':','+mapNode(probe[2])})`;i+=probe[0].length;continue;}
+      if(probe){out+=`V(${generated.has(lc(probe[1]))?probe[1]:mapNode(probe[1])}${probe[2]===undefined?'':','+mapNode(probe[2])})`;i+=probe[0].length;continue;}
       const num=/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[a-z]*/i.exec(rest);
       if(num){out+=num[0];i+=num[0].length;continue;}
       const id=/^[a-z_][\w.$]*/i.exec(rest);
@@ -332,6 +390,12 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
       try { scope.set(key, evaluateExpression(stripBraces(t.slice(eq + 1)), scope)); } catch (e) { D(line, 'error', 'bad-expression', e.message, c.column); }
     }
   };
+  const validParallel = (c,text,line) => {
+    if(!c.behavioralBParallel)return true;
+    try { const value=parseNumber(splitTokens(text)[3]); if(Number.isFinite(value)&&value>0)return true; } catch { /* diagnostic below */ }
+    const kind=c.behavioralBParallel;
+    D(line,'error',`behavioral-b-${kind}`,`B current source ${kind} must be finite and strictly positive.`,c.column);return false;
+  };
   const rest = [];
   for (const c of top) { if (/^\.params?$/.test(head(c))) assign(c, globalParams, c.line, true); else rest.push(c); }
 
@@ -348,7 +412,7 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
       return {...c,text:t,raw:t};
     }
     if(isBehavioral(text)){
-      const b=bindBehavioral(text,scope,node,c,c.line);if(!b)return null;
+      const b=bindBehavioral(text,scope,node,c,c.line,name);if(!b)return null;
       const t=`${name(b.name)} ${b.p} ${b.n} VALUE={${b.expression}}`;
       return {...c,text:t,raw:t};
     }
@@ -421,6 +485,7 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
       const h = head(c);
       if (/^\.params?$/.test(h)) { assign(c, scope, line); continue; }
       let text = subst(c.text, scope, x, line);const hw = splitTokens(text)[0];
+      if(!validParallel(c,text,line))continue;
       if (hw[0] === '.') {
         if (lc(hw) === '.model') {   // local model definitions receive an instance-scoped name before hoisting
           text=renameLocalModel(text,modelScope);
@@ -464,6 +529,7 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
   const chain0 = [topDefs];
   for (const c of rest) {
     const text = subst(c.text, globalParams, c, c.line), w = splitTokens(text);
+    if(!validParallel(c,text,c.line))continue;
     if (/^x/i.test(w[0])) {
       const made = instantiate(c, text, w[0], chain0, [], c.line, globalParams,new Map());
       let kk = w.length;
@@ -478,7 +544,25 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
       if(b){const t=`${b.name} ${b.p} ${b.n} VALUE={${b.expression}}`;result.push({...c,text:t,raw:t});}
     } else result.push(text === c.text ? c : {...c, text, raw: text});
   }
-  return [...hoisted, ...result];
+  const all=[...hoisted, ...result], names=new Map();
+  for(const c of all){
+    const name=splitTokens(c.text)[0] ?? '';
+    if(!name || name[0]==='.')continue;
+    const key=lc(name), previous=names.get(key);
+    if(previous && (previous.behavioralB || c.behavioralB)) D(c.line,'error','behavioral-b-name-collision',`Generated B source name ${name} conflicts with another element.`,c.column);
+    else if(!previous)names.set(key,c);
+  }
+  const sourceNames=new Map();
+  for(const c of all.filter(c=>/^v\S*\s/i.test(c.text))){const key=lc(splitTokens(c.text)[0]);sourceNames.set(key,(sourceNames.get(key)??0)+1);}
+  const extra=[];
+  for(const p of currentProbes.values()){
+    if(sourceNames.get(lc(p.source))!==1){D(p.line,'error','behavioral-b-current',`B current probe requires one unambiguous independent voltage source: ${p.source}.`,p.column);continue;}
+    const text=`${p.name} ${p.node} 0 ${p.source} 1`;
+    extra.push({text,raw:text,line:p.line,column:p.column});
+  }
+  const end=all.findIndex(c=>/^\.end\s*$/i.test(c.text));
+  all.splice(end<0?all.length:end,0,...extra);
+  return all;
 }
 
 /* --------------------------------------------------------------- text form */

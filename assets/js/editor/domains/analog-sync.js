@@ -19,7 +19,7 @@ import {ANALOG_DOMAIN_ID, FOLDER_MODEL, usesFolderModel, OPAMP_RAIL_LEVELS, IDEA
 import {CONTROLLED_SOURCE_TYPES, CONTROLLED_STYLES, controlledStyle, controlledSourceSymbol, isControlSignal, parseControlSignal} from '../controlled-source-symbols.js?v=1.1.183';
 import {VOLTMETER_STYLES, SIGN_HEIGHT, SIGN_GAP, isSignalName, voltmeterTraits, voltmeterSymbol, AMMETER_STYLES, ammeterTraits, ammeterSymbol} from '../meter-symbols.js?v=1.1.183';
 import {DISPLAY_TEXT_MAX, FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, componentPorts, createRegistry, descriptorPorts, endpointPosition, nextId, portsOf, resolveParams, transformPoint, transformVector, localPortDir, validateState, TILTABLE} from '../document.js?v=1.1.183';
-import {BEHAVIORAL_SOURCE_TYPE, behavioralSignature, blockLayoutLine, blockLocalBox, genericFromExpression, matchBehavioralCard, matchBlockExpression, matchLaplaceBlock, matchLaplaceBlockCard, inferLaplaceBlock, isDynamicBlockType, parseBlockLayout, blockExtraLines} from './analog-blocks.js?v=1.1.183';
+import {BEHAVIORAL_SOURCE_TYPE, BEHAVIORAL_CURRENT_TYPE, isGenericBehavioralType, behavioralSignature, blockLayoutLine, blockLocalBox, genericFromExpression, matchBehavioralCard, matchBehavioralCurrentCard, matchBlockExpression, matchLaplaceBlock, matchLaplaceBlockCard, inferLaplaceBlock, isDynamicBlockType, parseBlockLayout, blockExtraLines} from './analog-blocks.js?v=1.1.183';
 import {parseLaplaceCard} from '../../circuits/laplace-source.js';
 import {isSequentialType, sequentialLocalBox, matchSequentialInstance} from './analog-sequential.js?v=1.1.183';
 import {isPowerControllerType, powerControllerLocalBox, matchPowerControllerInstance} from './analog-power-controller.js?v=1.1.183';
@@ -1085,7 +1085,6 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
     if (!type) { err('unsupported-card', `Unsupported card "${head}" (supported: R C L K V I D E G F H M Q S X).`); continue; }
     const rec = {id: head, type, kind: 'card', line: card.line, nodes: [], params: {}};
     if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(head) || head.includes('__') || !validDesignator(type, head)) { err('invalid-name', `Invalid element name "${head}" (letters, digits and _; no "__").`); continue; }
-    if (letter === 'G' && /\svalue\s*=/i.test(card.text)) { err('unsupported-behavioral-current', `${head}: behavioral current sources (G ... VALUE={...}) are simulated from text but cannot be drawn in the diagram yet.`); continue; }
     const lap = letter === 'E' && /\slaplace\b/i.test(card.text) ? matchLaplaceBlockCard(card.text) : null;
     if (letter === 'E' && /\slaplace\b/i.test(card.text)) {
       // dynamic source `E<name> n+ n- LAPLACE {V(a)} = {H(s)}` (laplace-source.js): the Integrator / Derivative / Transfer Function block
@@ -1120,11 +1119,11 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
       byId.set(lc(head), rec); recs.push(rec);
       continue;
     }
-    const beh = letter === 'E' ? matchBehavioralCard(card.text) : null;
-    if (beh || (letter === 'E' && /\svalue\s*=/i.test(card.text))) {
-      // behavioral voltage source `E<name> n+ n- VALUE={expr}`: a Math functions / Logic block when `* @block` describes exactly this card,
-      // otherwise a generic behavioral source with the expression as written (never dropped, never guessed)
-      if (!beh) { err('syntax', 'Expected Ename n+ n- VALUE={expression}.'); continue; }
+    const beh = letter === 'E' ? matchBehavioralCard(card.text) : letter === 'G' ? matchBehavioralCurrentCard(card.text) : null;
+    if (beh || ((letter === 'E' || letter === 'G') && /\svalue\s*=/i.test(card.text))) {
+      // Behavioral E/G source: only E can become a Math / Logic voltage block; G remains a current source.
+      // A nonmatching or absent @block keeps the expression as a generic source (never dropped, never guessed).
+      if (!beh) { err('syntax', `Expected ${letter}name n+ n- VALUE={expression}.`); continue; }
       const bad = [beh.plus, beh.minus].find((n) => !NODE_RE.test(n));
       if (bad) { err('invalid-node', `Invalid node name "${bad}".`, bad); continue; }
       try { parseBehavioralExpression(beh.expression); } catch (e) { err('behavioral-expression', `Invalid behavioral expression: ${e.message}`); continue; }
@@ -1133,16 +1132,18 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
       if (meta) {
         meta.used = true;
         let reason = null;
-        if (meta.type !== BEHAVIORAL_SOURCE_TYPE && beh.minus !== '0') reason = 'the output of a block is referred to ground (second node 0)';
+        if (letter === 'G' && meta.type !== BEHAVIORAL_CURRENT_TYPE) reason = 'a current source cannot be a voltage block';
+        else if (letter === 'E' && meta.type === BEHAVIORAL_CURRENT_TYPE) reason = 'a voltage source cannot be a current block';
+        else if (!isGenericBehavioralType(meta.type) && beh.minus !== '0') reason = 'the output of a block is referred to ground (second node 0)';
         else if (!validateParams(meta.type, meta.params).ok) reason = 'the @block parameters are invalid';
         else { const m = matchBlockExpression(meta.type, meta.params, beh.expression); if (m.reason) reason = m.reason; else found = {type: meta.type, params: meta.params, inputs: m.inputs, spelling: m.spelling}; }
         if (reason) D(meta.line, 'warning', 'block-mismatch', `${head}: the card is not the ${meta.type} block described by @block (${reason}); it is imported as a behavioral source with the expression as written.`);
       }
       if (!found) {
-        try { const g = genericFromExpression(beh.expression); found = {type: BEHAVIORAL_SOURCE_TYPE, params: g.params, inputs: g.inputs, spelling: g.spelling}; }
+        try { const g = genericFromExpression(beh.expression); found = {type: letter === 'G' ? BEHAVIORAL_CURRENT_TYPE : BEHAVIORAL_SOURCE_TYPE, params: g.params, inputs: g.inputs, spelling: g.spelling}; }
         catch (e) { err('behavioral-unsupported', `${head}: ${e.message}`); continue; }
       }
-      const outs = found.type === BEHAVIORAL_SOURCE_TYPE ? [beh.plus, beh.minus] : [beh.plus];
+      const outs = isGenericBehavioralType(found.type) ? [beh.plus, beh.minus] : [beh.plus];
       rec.type = found.type; rec.params = found.params; rec.sig = behavioralSignature(card.text);
       rec.nodes = [...outs, ...found.inputs].map((n) => (n === '0' ? '0' : lc(n)));
       rec.spelling = [...outs, ...found.spelling];
@@ -1385,6 +1386,18 @@ function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNo
     const measuredX = rec.control ? recs.find((r) => !r.dead && r.measuredBy && lc(r.measuredBy) === lc(rec.control)) ?? null : null;
     const amm = rec.control ? ammeterOf(rec.control) : null;
     if (rec.control && !measuredX && !(byId.get(lc(rec.control)) && !byId.get(lc(rec.control)).dead && /^v/i.test(rec.control))) { drop('unknown-control', `the controlling source "${rec.control}" is not a V source of this netlist.`); continue; }
+    // A B current probe expands to a 1-ohm H source. Keep it as a real
+    // named-control component in the graph, using the existing current
+    // measurement of its independent voltage source. This preserves the
+    // H output net and recreates its sensing branch on serialization.
+    const probe=/^h_eevl_bprobe_(\d+)$/i.exec(rec.id);
+    const target=rec.control && byId.get(lc(rec.control));
+    if(probe && rec.ctlLetter==='H' && rec.params?.gain===1 && rec.nodes[1]==='0'
+      && rec.nodes[0]===`__eevl_bprobe_${probe[1]}` && target && !target.dead && target.type==='vsource'){
+      rec.params={...rec.params,symbolStyle:'name',signal:`I(${target.id})`};
+      (L.probes.get(lc(target.id)) ?? L.probes.set(lc(target.id),new Set()).get(lc(target.id))).add('i');
+      continue;
+    }
     let params = null;
     if (kd?.ctl?.symbolStyle === 'name') {
       const s = parseControlSignal(kd.ctl.signal), x = s.component ? byId.get(lc(s.component)) : null;

@@ -10,6 +10,185 @@ const ev = (s, scope = {}) => evaluateExpression(s, new Map(Object.entries(scope
 const errs = (r) => r.diagnostics.filter((d) => d.severity === 'error').map((d) => d.code);
 const op = (netlist, files) => runCircuitAnalysis({kind: 'op', netlist, files}).result.nodeVoltages;
 
+test('LTspice B voltage and current sources bind scoped parameters and preserve their orientation',()=>{
+  const net=`B sources
+V1 in 0 2
+X1 in out1 cell gain=2
+X2 in out2 cell gain=3
+Btop out3 0 V=V(in)*2
+R3 out3 0 1k
+.subckt cell p q gain=1
+Bv local 0 V={gain}*V(p)
+Bi 0 q I=1m*V(local)
+R1 q 0 1k
+.ends
+.end
+`;
+  const expanded=expandNetlistText(net);
+  assert.deepEqual(errs(expanded),[],JSON.stringify(expanded.diagnostics));
+  assert.match(expanded.text,/E_eevl_Bv_X1 X1_local 0 VALUE=\{\(\(2\)\)\*V\(in\)\}/i);
+  const result=op(net);
+  near(result.out1,4);near(result.out2,6);near(result.out3,4);
+});
+
+test('B I(V) preserves current sign and private source scope across instances',()=>{
+  const net='probe\nX1 a cell gain=1\nX2 b cell gain=2\n.subckt cell out gain=1\nV1 in 0 1\nR1 in 0 1k\nB1 out 0 V=1000*gain*I(V1)\nR2 out 0 1k\n.ends\n.end\n';
+  const result=op(net);near(result.a,-1);near(result.b,-2);
+  for(const source of ['I(R1)','I(Vmissing)']){
+    const r=expandNetlistText('invalid\nB1 o 0 V='+source+'\n.end\n');
+    assert.ok(errs(r).includes('behavioral-b-current'),JSON.stringify(r.diagnostics));
+  }
+  const dup=expandNetlistText('bad\nV1 a 0 1\nv1 b 0 2\nB1 o 0 V=I(V1)\n.end\n');
+  assert.ok(errs(dup).includes('behavioral-b-current'));
+  const repeated=expandNetlistText('probe\nV1 a 0 1\nB1 o 0 V=I(V1)+I(V1)\n.end\n');
+  assert.equal((repeated.text.match(/^H_eevl_bprobe_/gim)??[]).length,1);
+});
+
+test('B I(V) avoids collisions and supports instantaneous linear feedback',()=>{
+  const net='probe feedback\nV1 in 0 1\nR1 in out 1k\nB1 out 0 V=-500*I(V1)\nR2 __eevl_bprobe_1 0 1k\nH_eevl_bprobe_2 free 0 V1 1\n.end\n';
+  const expanded=expandNetlistText(net);
+  assert.deepEqual(errs(expanded),[],JSON.stringify(expanded.diagnostics));
+  assert.match(expanded.text,/H_eevl_bprobe_3 __eevl_bprobe_3 0 V1 1/i);
+  near(op(net).out,1/3,1e-8);
+});
+
+test('B I(V) follows current in AC and transient',()=>{
+  const net='probe AC\nV1 in 0 DC 1 AC 1\nR1 in 0 1k\nB1 out 0 V=-1000*I(V1)\nR2 out 0 1k\n.ac lin 1 1k 1k\n.end\n';
+  const ac=runCircuitAnalysis({kind:'ac',netlist:net}).result;
+  near(ac.magnitude.out[0],1);near(ac.phaseDeg.out[0],0);
+  const tran=net.replace('V1 in 0 DC 1 AC 1','V1 in 0 PULSE(0 1 0 1u 1u 1m 2m)').replace('.ac lin 1 1k 1k','.tran 10u 0.5m');
+  const r=runCircuitAnalysis({kind:'tran',netlist:tran}).result;
+  assert.ok(r.converged);near(r.nodeVoltages.out.at(-1),1,1e-5);
+});
+
+test('B sources reject unsupported expressions and generated-name collisions',()=>{
+  for(const expr of ['time','V(in)+']){
+    const r=expandNetlistText(`bad\nB1 o 0 V=${expr}\n.end\n`);
+    assert.ok(errs(r).includes('behavioral-expression'),JSON.stringify(r.diagnostics));
+  }
+  const collision=expandNetlistText('bad\nB1 o 0 V=1\nE_eevl_B1 o2 0 VALUE={1}\n.end\n');
+  assert.ok(errs(collision).includes('behavioral-b-name-collision'));
+});
+
+test('B rejects LTspice boolean semantics but preserves exponentiation, comparison and E/G behavior',()=>{
+  for(const expression of ['1^2','IF(0.25,1,2)','1&0','1|0','!0.25']){
+    for(const source of [`B1 o 0 V=${expression}`, `.subckt cell o\nB1 o 0 V=${expression}\n.ends\nX1 o cell`]){
+      const expanded=expandNetlistText(`test\n${source}\n.end\n`);
+      assert.ok(errs(expanded).includes('behavioral-b-boolean'),JSON.stringify(expanded.diagnostics));
+    }
+  }
+  near(op('test\nB1 o 0 V=2**3\nR1 o 0 1k\n.end\n').o,8);
+  near(op('test\nB1 o 0 V=(1!=2)\nR1 o 0 1k\n.end\n').o,1);
+  near(op('test\nE1 o 0 VALUE={IF(0.25,2^3,0)}\nR1 o 0 1k\n.end\n').o,8);
+});
+
+test('B current source Rpar follows instance parameter scope and rejects invalid or colliding values',()=>{
+  const net=`B Rpar\nV1 in 0 1\nX1 in a cell rp=1k\nX2 in b cell rp=2k\n.subckt cell p q rp=3k\nB1 0 q I=1m*V(p) Rpar={rp}\n.ends\n.end\n`;
+  const expanded=expandNetlistText(net);
+  assert.deepEqual(errs(expanded),[],JSON.stringify(expanded.diagnostics));
+  const v=op(net);near(v.a,1);near(v.b,2);
+  for(const value of ['0','-1','1/0','unknown']){
+    const x=expandNetlistText(`bad\nB1 0 o I=1m Rpar={${value}}\n.end\n`);
+    assert.ok(errs(x).length,`${value}: ${JSON.stringify(x.diagnostics)}`);
+  }
+  for(const card of ['B1 0 o V=1 Rpar=1k','B1 0 o I=1m Rpar=1k Rpar=2k']){
+    assert.ok(errs(expandNetlistText(`bad\n${card}\n.end\n`)).length,card);
+  }
+  const collision=expandNetlistText('bad\nB1 0 o I=1m Rpar=1k\nR_eevl_B1 o 0 1k\n.end\n');
+  assert.ok(errs(collision).includes('behavioral-b-name-collision'));
+});
+
+test('B current source Cpar resolves instance scope, either attribute order, and rejects invalid values',()=>{
+  const source=`B Cpar
+V1 in 0 DC 1 AC 1
+X1 in out cell cp=1u
+.subckt cell p q cp=2u
+B1 0 q I=1m*V(p) Cpar={cp} Rpar=2k
+.ends
+R1 out 0 2k
+.ac lin 1 100 100
+.end
+`;
+  const expanded=expandNetlistText(source);
+  assert.deepEqual(errs(expanded),[],JSON.stringify(expanded.diagnostics));
+  assert.match(expanded.text,/C_eevl_B1_X1 0 out /i);
+  const swapped=source.replace('Cpar={cp} Rpar=2k','Rpar=2k Cpar={cp}');
+  assert.deepEqual(errs(expandNetlistText(swapped)),[]);
+  const a=runCircuitAnalysis({kind:'ac',netlist:source}).result;
+  near(a.operatingPoint.nodeVoltages.out,1);
+  near(a.magnitude.out[0],1/Math.hypot(1,2*Math.PI*100*1e-3),1e-8);
+  near(a.phaseDeg.out[0],-Math.atan(2*Math.PI*100*1e-3)*180/Math.PI,1e-8);
+  const tr=source.replace('DC 1 AC 1','PULSE(0 1 0 1p 1p 1 2)').replace('.ac lin 1 100 100','.tran 10u 5m');
+  const t=runCircuitAnalysis({kind:'tran',netlist:tr}).result;
+  assert.ok(t.converged);let worst=0;
+  t.time.forEach((time,i)=>{if(time>0)worst=Math.max(worst,Math.abs(t.nodeVoltages.out[i]-(1-Math.exp(-time/1e-3))));});
+  assert.ok(worst<5e-3,`worst error ${worst}`);
+  for(const value of ['0','-1','1/0','unknown']){
+    const x=expandNetlistText(`bad\nB1 0 o I=1m Cpar={${value}}\n.end\n`);
+    assert.ok(errs(x).length,`${value}: ${JSON.stringify(x.diagnostics)}`);
+  }
+  for(const card of ['B1 0 o V=1 Cpar=1u','B1 0 o I=1m Cpar=1u Cpar=2u'])
+    assert.ok(errs(expandNetlistText(`bad\n${card}\n.end\n`)).length,card);
+  const collision=expandNetlistText('bad\nB1 0 o I=1m Cpar=1u\nC_eevl_B1 o 0 1u\n.end\n');
+  assert.ok(errs(collision).includes('behavioral-b-name-collision'));
+});
+
+test('B current source Rpar participates in AC and transient analyses',()=>{
+  const ac='B Rpar AC\nV1 in 0 DC 1 AC 1\nB1 0 out I=1m*V(in) Rpar=2k\nR1 out 0 2k\n.ac lin 1 1k 1k\n.end\n';
+  const a=runCircuitAnalysis({kind:'ac',netlist:ac}).result;
+  near(a.operatingPoint.nodeVoltages.out,1);near(a.magnitude.out[0],1);near(a.phaseDeg.out[0],0);
+  const tr='B Rpar tran\nV1 in 0 PULSE(0 1 0 1p 1p 1 2)\nB1 0 out I=1m*V(in) Rpar=2k\nR1 out 0 2k\nC1 out 0 1u\n.tran 10u 5m\n.end\n';
+  const t=runCircuitAnalysis({kind:'tran',netlist:tr}).result;
+  assert.ok(t.converged);let worst=0;
+  t.time.forEach((time,i)=>{if(time>0)worst=Math.max(worst,Math.abs(t.nodeVoltages.out[i]-(1-Math.exp(-time/1e-3))));});
+  assert.ok(worst<5e-3,`worst error ${worst}`);
+});
+
+test('editor imports B voltage and current sources',()=>{
+  const voltage=parseNetlistText('B voltage\nB1 o 0 V=2\nR1 o 0 1k\n.end\n');
+  assert.equal(voltage.ok,true,JSON.stringify(voltage.diagnostics));
+  const current=parseNetlistText('B current\nB1 o 0 I=1m\nR1 o 0 1k\n.end\n');
+  assert.equal(current.ok,true,JSON.stringify(current.diagnostics));
+  assert.ok(current.state.components.some(c => c.type === 'behavioral_current_source'));
+  const probe=parseNetlistText('B probe\nV1 a 0 1\nR1 a 0 1k\nB1 o 0 V=I(V1)\n.end\n');
+  assert.equal(probe.ok,true,JSON.stringify(probe.diagnostics));
+});
+
+test('B sources inside a subcircuit give the analytic small-signal gain in AC',()=>{
+  const net=`B AC
+V1 in 0 DC 2 AC 1
+X1 in out cell
+.subckt cell p q
+Bv mid 0 V=V(p)*V(p)
+Bi 0 q I=1m*V(mid)
+R1 q 0 1k
+.ends
+.ac lin 1 1k 1k
+.end
+`;
+  const r=runCircuitAnalysis({kind:'ac',netlist:net}).result;
+  near(r.operatingPoint.nodeVoltages.out,4,1e-6);
+  near(r.magnitude.out[0],4,1e-9);
+  near(r.phaseDeg.out[0],0,1e-9);
+});
+
+test('B current source in transient charges an RC with the analytic time constant',()=>{
+  const net=`B transient
+V1 in 0 PULSE(0 1 0 1p 1p 1 2)
+B1 0 out I=1m*V(in)
+R1 out 0 1k
+C1 out 0 1u
+.tran 10u 5m
+.end
+`;
+  const r=runCircuitAnalysis({kind:'tran',netlist:net}).result;
+  assert.ok(r.converged);
+  let worst=0;
+  r.time.forEach((t,i)=>{if(t>0)worst=Math.max(worst,Math.abs(r.nodeVoltages.out[i]-(1-Math.exp(-t/1e-3))));});
+  assert.ok(worst<5e-3,`worst error ${worst}`);
+  near(r.time.at(-1),5e-3,1e-9);
+});
+
 test('behavioral E/G keep runtime expressions, map probe nodes and bind each instance scope',()=>{
   const source=`Behavioral scope
 .global rail
