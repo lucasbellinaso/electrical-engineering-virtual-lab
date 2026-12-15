@@ -770,7 +770,7 @@ export function normalizeDiagram(diagram) {
 }
 
 export const FASTSIM_CATEGORIES = Object.freeze([
-  'electrical', 'machines', 'mechanical', 'thermal', 'io', 'math', 'linear', 'discrete', 'logic', 'routing', 'scripts',
+  'electrical', 'io', 'math', 'linear', 'discrete', 'logic', 'routing', 'scripts', 'machines', 'mechanical', 'thermal',
 ].map((id) => Object.freeze({id, types: Object.freeze(Object.entries(SPECS).filter(([, s]) => s.cat === id).map(([t]) => t))})));
 
 /**
