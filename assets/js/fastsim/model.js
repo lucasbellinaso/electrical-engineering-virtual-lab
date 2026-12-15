@@ -61,6 +61,7 @@ export function portSpecs(type, params = {}) {
       ...seq('', poleCount(params) - 1).flatMap((_, k) => [{ id: `p${k + 2}`, dir: 'e' }, { id: `n${k + 2}`, dir: 'e' }])];
     case 'switch_spdt': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, I('g'), { id: 'q', dir: 'e' }];
     case 'product': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
+    case 'divide': return [I('n'), I('d'), O('y')];   // layout (symbolStyle) only moves the pins in the editor
     case 'mux': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
     case 'selector': return [I('u'), ...(params.mode === 'port' ? [I('idx')] : []), O('y')];
     case 'pwm': { const ch = pwmChannels(params); return [...ch.map((x) => I(x.m)), ...(params.carrier === 'triangle' || params.carrier === 'sawtooth' ? [] : [I('c')]), ...ch.flatMap((x) => [O(x.g), O(x.gn)])]; }

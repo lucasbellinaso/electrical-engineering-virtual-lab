@@ -9,7 +9,7 @@ import {addLabel, rm, nameTex, exprTex, polyTex} from './fastsim-tex.js?v=1.1.18
 import {uprightTransform} from '../upright-text.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
 import {transformVector} from '../document.js?v=1.1.183';
-import {getSpec, sumLayout, rateReadoutLines} from './fastsim.js?v=1.1.183';
+import {getSpec, sumLayout, productLayout, divideLayout, rateReadoutLines} from './fastsim.js?v=1.1.183';
 import {scriptPinLabels, scriptPinInfo} from './fastsim-script-pins.js?v=1.1.183';
 import {getSubSpec} from '../../fastsim/submodel.js';
 import {parseComplexVector} from '../../fastsim/tf-layouts.js';
@@ -481,7 +481,7 @@ function blockBody(ctx, spec, component) {
   if (sym === 'gain') {
     // the EEVL Spice symbol (block-symbols.js blockSymbol), body 10..50 x -20..20 moved to the 80 x 40 box; the gain value replaces the K glyph
     const k = short(ctx.p.K, 6), tex = exprTex(short(ctx.p.K, 10));
-    spiceBlock(ctx, blockSymbol('gain', {inputs: 1, style: ctx.p.symbolStyle, glyph: k}), 10, 20, 'M0 20H10M70 20H80', {tex, size: k.length > 3 ? 10 : 13});
+    spiceBlock(ctx, blockSymbol('gain', {inputs: 1, style: ctx.p.symbolStyle, glyph: k}), 0, 20, '', {tex, size: k.length > 3 ? 10 : 13});   // 60 x 40 frame: leads of one grid step
     return;
   }
   if (sym === 'logic') {
@@ -508,32 +508,40 @@ function blockBody(ctx, spec, component) {
     return;
   }
   if (sym === 'sum' && sumLayout(ctx.p) !== 'box') {
-    // circle layouts (80 x 60): the EEVL Spice summing junction (block-symbols.js), inputs from the left (0, 30), from below (40, 60) and from above (40, 0), signs beside
-    // the arrowheads; circle-sigma (Fast Sim only, one vector input) is the same circle with the Σ inside and writes the sign only when it is −
+    // circle layouts (60 x 60): circle of radius 20 centred on (30, 30), inputs from the left (0, 30), from below (30, 60) and from above (30, 0), leads of one grid step,
+    // signs beside the arrowheads; circle-sigma (Fast Sim only, one vector input) is the same circle with the Σ inside and writes the sign only when it is −
     const lay = sumLayout(ctx.p), sigma = lay === 'circle-sigma', signs = String(ctx.p.signs ?? '+');
-    const sym1 = blockSymbol('sum', {inputs: sigma ? 1 : signs.length, signs, style: sigma ? 'circle' : lay});
-    const lead = (sigma || lay === 'circle' || lay === 'circle3' ? 'M0 30H10' : '') + 'M70 30H80';
-    spiceBlock(ctx, sigma && signs[0] !== '-' ? {...sym1, elements: sym1.elements.filter((e) => e.tag !== 'text')} : sym1, 10, 30, lead);
-    if (sigma) text('Σ', W / 2, H / 2, 12, {tex: '\\Sigma'});
+    const sides = sigma || lay === 'circle' ? ['l', 'b'] : lay === 'circle-tb' ? ['t', 'b'] : ['l', 'b', 't'];
+    add('circle', {cx: 30, cy: 30, r: 20, fill: 'none'});
+    path('M50 30H60');
+    const put = {l: ['M0 30H10', openArrow(10, 30), [7, 21]], b: ['M30 60V50', openArrow(30, 50, 0, -1), [38, 55]], t: ['M30 0V10', openArrow(30, 10, 0, 1), [38, 5]]};
+    for (const [i, side] of sides.slice(0, sigma ? 1 : signs.length).entries()) {
+      const [lead, head, [sx, sy]] = put[side], minus = signs[i] === '-';
+      path(lead); add('path', {d: head, class: 'fs-arrow', fill: 'none'});
+      if (!sigma || minus) text(minus ? '−' : '+', sx, sy, 11, {tex: minus ? '-' : '+'});
+    }
+    if (sigma) text('Σ', W / 2, H / 2, 14, {tex: '\\Sigma'});
     return;
   }
-  if (sym === 'sum') {   // box layout (4 or more inputs): the EEVL Spice box with Σ and a sign beside each input
-    spiceBlock(ctx, blockSymbol('sum', {inputs: ins.length, signs: String(ctx.p.signs ?? ''), style: 'box'}), 10, H / 2, ins.map((q) => `M0 ${q.offset.y}H10`).join('') + `M70 ${H / 2}H80`);
+  if (sym === 'sum') {   // box layout (4 or more inputs): the EEVL Spice box with Σ and a sign beside each input, leads of one grid step
+    spiceBlock(ctx, blockSymbol('sum', {inputs: ins.length, signs: String(ctx.p.signs ?? ''), style: 'box'}), 0, H / 2);
     return;
   }
   if (sym === 'product' || sym === 'divide') {
-    // circle up to 4 inputs; taller blocks (5..16 inputs) use a rounded rectangle, so the body stays inside the block's width
-    const boxed = H > 100 || (sym === 'sum' && sumLayout(ctx.p) === 'box'), r = boxed ? 0 : H / 2 - 10, cx = W / 2, cy = H / 2, edge = (y) => boxed ? 10 : +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
-    if (boxed) add('rect', {x: 10, y: 5, width: W - 20, height: H - 10, rx: BLOCK_RX, fill: 'none'}); else add('circle', {cx, cy, r, fill: 'none'});
+    // rounded square (body 10..50 x 10..50 of a 60 x 60 frame) or rounded rectangle (rect: body 10..70 of an 80 wide frame); leads of one grid step.
+    // product: inputs left + below (+ above) or ALL on the right with the output on the left; divide: N left, D below, or both on the left.
+    const lay = sym === 'product' ? productLayout(ctx.p) : divideLayout(ctx.p), rect = lay === 'rect', right = sym === 'product' && rect;
+    const x0 = 10, x1 = W - 10, y0 = rect ? 5 : 10, y1 = rect ? H - 5 : H - 10;   // rectangle: 5 px above the first and below the last row, like the other boxes
+    add('rect', {x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: BLOCK_RX, fill: 'none'});
     for (const [i, q] of ins.entries()) {
-      const e = edge(q.offset.y); path(`M0 ${q.offset.y}H${e}${openArrow(e, q.offset.y)}`);   // open arrow into the body (same head as the other blocks)
-      if (sym === 'sum') text(ctx.p.signs?.[i] === '-' ? '−' : '+', Math.max(8, e - 13), q.offset.y - 8, 11, {tex: ctx.p.signs?.[i] === '-' ? '-' : '+'});
-      if (sym === 'divide') text(i === 0 ? 'N' : 'D', Math.max(8, e - 13), q.offset.y - 8, 9, {tex: i === 0 ? 'N' : 'D'});   // numerator and denominator pins are labelled on the drawing
+      const {x, y} = q.offset, dx = x <= 0 ? 1 : x >= W ? -1 : 0, dy = dx ? 0 : y <= 0 ? 1 : -1;   // direction the signal travels into the body
+      const tip = [x + dx * 10, y + dy * 10];
+      path(`M${x} ${y}L${tip[0]} ${tip[1]}`); add('path', {d: openArrow(tip[0], tip[1], dx, dy), class: 'fs-arrow', fill: 'none'});
+      if (sym === 'divide') text(i === 0 ? 'N' : 'D', x + dx * 18 + (dy ? 8 : 0), y + dy * 18 + (dx ? -8 : 0), 9, {tex: i === 0 ? 'N' : 'D'});   // numerator and denominator pins are labelled on the drawing
     }
-    path(`M${boxed ? W - 10 : cx + r} ${cy}H${W}`);
-    if (sym === 'product') text('×', cx, cy, 16, {tex: '\\times'});
-    else if (sym === 'divide') text('÷', cx, cy, 16, {tex: '\\div'});
-    else text('Σ', cx, cy, 15, {tex: '\\Sigma'});
+    const out = outs[0].offset;
+    path(right ? `M${out.x} ${out.y}H${x0}` : `M${x1} ${out.y}H${out.x}`);
+    text(sym === 'product' ? '×' : '÷', (x0 + x1) / 2, (y0 + y1) / 2, 16, {tex: sym === 'product' ? '\\times' : '\\div'});
     return;
   }
   const bx = sym === 'mux' || sym === 'demux' ? [W / 2 - 5, W / 2 + 5] : [10, W - 10];

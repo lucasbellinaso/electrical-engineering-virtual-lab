@@ -401,7 +401,7 @@ block('random', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', par
   sigma: {...num('1', ''), when: {dist: ['gaussian']}}, min: {...num('-1', ''), when: {dist: ['uniform']}}, max: {...num('1', ''), when: {dist: ['uniform']}}, period: num('1e-3', 's'), seed: num('1', '')}});
 // Same graphic variants as the EEVL Spice blocks (block-symbols.js BLOCK_SYMBOL_STYLES): gain triangle | square, sum circle | box. Last in `params` (the first one is the positional value of the text model).
 const blockStyle = (opts) => ({symbolStyle: {type: 'enum', options: opts, default: opts[0], since: true}});
-block('gain', ['u'], ['y'], {prefix: 'G', cat: 'linear', params: {K: txt('1'), ...blockStyle(['triangle', 'square'])}, val: ['K', '']});
+block('gain', ['u'], ['y'], {prefix: 'G', cat: 'linear', W: 60, params: {K: txt('1'), ...blockStyle(['triangle', 'square'])}, val: ['K', '']});
 // Sum: five layouts (icons, `symbolStyle`): circle (2 inputs: left + below), circle-tb (2: above + below), circle3 (3: left, below, above), box (box with Σ,
 // 4 or more inputs) and circle-sigma (Fast Sim only: ONE input with a vector, circle with Σ inside, y = the sum of its elements; same as over = elements).
 // The layout defines the number of signs (inputs); choosing one or changing the signs keeps them linked (derive).
@@ -415,16 +415,39 @@ export function sumLayout(p) {
 }
 function sumPorts(p) {
   const n = signsCount(p), lay = sumLayout(p), ins = seqIds('u', n);
-  if (lay === 'box') return blockPorts(ins, ['y'], 80, true);
-  const at = {circle: [[0, 30], [40, 60]], 'circle-tb': [[40, 0], [40, 60]], circle3: [[0, 30], [40, 60], [40, 0]], 'circle-sigma': [[0, 30]]}[lay];
-  return {W: 80, H: 60, ports: [...ins.map((id, i) => port('in', id, ...at[i])), port('out', 'y', 80, 30)]};
+  if (lay === 'box') return blockPorts(ins, ['y'], 60, true);
+  // 60 x 60 frame, circle of radius 20 centred on (30, 30): every lead is one grid step (10 px)
+  const at = {circle: [[0, 30], [30, 60]], 'circle-tb': [[30, 0], [30, 60]], circle3: [[0, 30], [30, 60], [30, 0]], 'circle-sigma': [[0, 30]]}[lay];
+  return {W: 60, H: 60, ports: [...ins.map((id, i) => port('in', id, ...at[i])), port('out', 'y', 60, 30)]};
 }
 const SUM_PARAMS = {signs: txt('+-'), over: {type: 'enum', options: ['ports', 'elements'], default: 'ports', since: true}, ...blockStyle(SUM_STYLES)};
 {
   const first = sumPorts(Object.fromEntries(Object.entries(SUM_PARAMS).map(([k, s]) => [k, s.default])));
   def('sum', {prefix: 'SUM', cat: 'linear', centre: true, layout: sumPorts, W: first.W, H: first.H, ports: first.ports, params: SUM_PARAMS, val: ['signs', '']});
 }
-dynBlock('product', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'PR', cat: 'math', centre: true, params: {n: count(2, 2, MAXN)}});
+// Product and divide: rounded square or rectangle (never a circle), every lead one grid step (10 px). Layouts (icons, `symbolStyle`):
+//  product: square (2 inputs: left + below), square3 (3: left, below, above), rect (rectangle, 2 or more inputs, ALL on the right side, the output on the left);
+//  divide: square (N left, D below), rect (N and D both on the left). The layout of the product defines the number of inputs (derive); older files take the default.
+export const PRODUCT_STYLES = Object.freeze(['square', 'square3', 'rect']);
+export const DIVIDE_STYLES = Object.freeze(['square', 'rect']);
+/** Layout actually drawn / wired for a product's parameters: 4 or more inputs are always the rectangle; 3 is square3 (or rect); 2 is square (or rect). */
+export function productLayout(p) {
+  const n = countOf(p, 'n');
+  return n > 3 || p.symbolStyle === 'rect' ? 'rect' : n === 3 ? 'square3' : 'square';
+}
+/** Layout of a divide: the rectangle or (default, older files) the square. */
+export const divideLayout = (p) => (p.symbolStyle === 'rect' ? 'rect' : 'square');
+function productPorts(p) {
+  const n = countOf(p, 'n'), lay = productLayout(p), ins = seqIds('u', n);
+  if (lay === 'rect') { const H = Math.max(60, 20 * n + 20); return {W: 80, H, ports: [...ins.map((id, i) => port('in', id, 80, 20 + 20 * i)), port('out', 'y', 0, H / 2)]}; }
+  const at = lay === 'square' ? [[0, 30], [30, 60]] : [[0, 30], [30, 60], [30, 0]];
+  return {W: 60, H: 60, ports: [...ins.map((id, i) => port('in', id, ...at[i])), port('out', 'y', 60, 30)]};
+}
+const PRODUCT_PARAMS = {n: count(2, 2, MAXN), ...blockStyle(PRODUCT_STYLES)};
+{
+  const first = productPorts(Object.fromEntries(Object.entries(PRODUCT_PARAMS).map(([k, s]) => [k, s.default])));
+  def('product', {prefix: 'PR', cat: 'math', centre: true, layout: productPorts, W: first.W, H: first.H, ports: first.ports, params: PRODUCT_PARAMS});
+}
 // Nonlinearity: one palette item (drawn as the saturation); the six kinds are chosen by icon in the properties (wires kept by pin id).
 const NONLINEAR = {...family('nonlinear', [...['saturation', 'dynamic_saturation', 'rate_limiter'].map((t) => [t, t, 'variant.limiter.' + t]),
   ...['deadzone', 'relay', 'backlash'].map((t) => [t, t, 'variant.nonlinear.' + t])]), byId: true};
@@ -584,7 +607,15 @@ dynBlock('expression', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqId
   params: {nin: count(1, 1, MAXN), nout: count(1, 1, MAXN), expr: txt('x1'), ...equationLines, Ts: {...num('0', 's'), since: true}, offset: {...OFFSET, since: true}}});
 dynBlock('mathfn', (p) => ({ins: p.fn === 'atan2' || p.fn === 'mod' ? ['u', 'v'] : ['u'], outs: ['y']}), {prefix: 'FN', cat: 'math', params: {fn: MODE(MATH_FNS, 'abs')}});
 // divide: always two inputs, N (numerator) and D (denominator) (SHARED-COMPONENTS.md, 3.2); the zero-denominator policy is a parameter, not hidden in the symbol
-block('divide', ['n', 'd'], ['y'], {prefix: 'DIV', cat: 'math', centre: true, params: {zero: MODE(['error', 'clamp', 'zero'], 'error'), eps: num('1e-9')}});
+function dividePorts(p) {
+  if (divideLayout(p) === 'rect') return {W: 80, H: 60, ports: [port('in', 'n', 0, 20), port('in', 'd', 0, 40), port('out', 'y', 80, 30)]};
+  return {W: 60, H: 60, ports: [port('in', 'n', 0, 30), port('in', 'd', 30, 60), port('out', 'y', 60, 30)]};
+}
+const DIVIDE_PARAMS = {zero: MODE(['error', 'clamp', 'zero'], 'error'), eps: num('1e-9'), ...blockStyle(DIVIDE_STYLES)};
+{
+  const first = dividePorts({});
+  def('divide', {prefix: 'DIV', cat: 'math', centre: true, layout: dividePorts, W: first.W, H: first.H, ports: first.ports, params: DIVIDE_PARAMS});
+}
 // lut: 1-D table, one input and one output; xtab/ytab are the table vectors (text, literal or expression). Not named x/y: the text form rejects a parameter and a port with the same name
 // Wrap / unwrap angle: `mode` unwrap (default) = continuous angle from a wrapped one (a PLL's phase detector); wrap = a continuous angle brought to [-period/2, period/2).
 // `period` 2π (360 for degrees). The type keeps the name `unwrap` (saved files).
@@ -804,7 +835,16 @@ const integratorDerive = (params, changed) => {
   if (params.layout === 'wrap-pause') return /^-?inf$/i.test(lo) && /^\+?inf$/i.test(hi) ? {set: {lower: '-pi', upper: 'pi'}} : {};
   return lo === '-pi' && hi === 'pi' ? {set: {lower: '-inf', upper: 'inf'}} : {};
 };
-const derive = (type) => type === 'sum' ? sumDerive : type === 'integrator' ? integratorDerive : type === 'quantizer' ? quantizerDerive : type === 'tf' ? tfDerive : undefined;
+// A product's layout defines its number of inputs (square 2, square3 3; the rectangle keeps the count); changing the count picks the layout that fits.
+const productDerive = (params, changed) => {
+  try {
+    const n = countOf(params, 'n');
+    if (changed === 'symbolStyle') return params.symbolStyle === 'square' ? {set: {n: 2}} : params.symbolStyle === 'square3' ? {set: {n: 3}} : {};
+    if (changed === 'n') return {set: {symbolStyle: productLayout(params)}};
+    return n > 3 && params.symbolStyle !== 'rect' ? {set: {symbolStyle: 'rect'}} : {};
+  } catch (e) { return {error: e.message}; }
+};
+const derive = (type) => type === 'sum' ? sumDerive : type === 'product' ? productDerive : type === 'integrator' ? integratorDerive : type === 'quantizer' ? quantizerDerive : type === 'tf' ? tfDerive : undefined;
 
 /** Blocks with a sampling period Ts (tf / ss only when `domain` is discrete). Ts is their only rate field: fs and ωs are results, shown under it in the inspector (fieldHint). */
 export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c'].includes(c.type) || (c.type === 'nlss' && c.params?.domain === 'discrete') || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));

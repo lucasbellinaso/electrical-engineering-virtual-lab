@@ -728,6 +728,12 @@ O ganho do FastSim aceita `symbolStyle` = `triangle` (padrão) | `square` e a so
 
 `symbolStyle` do somador: `circle` (2 entradas: atrás e embaixo), `circle-tb` (2: em cima e embaixo), `circle3` (3: atrás, embaixo e em cima), `box` (4 ou mais, com Σ) e, **somente no FastSim**, `circle-sigma` (1 entrada vetorial, círculo com Σ; equivale a `over=elements`). O layout define o número de entradas: escolher o layout ajusta os sinais e mudar a quantidade/sinais escolhe o layout que cabe. Geometria compartilhada em `block-symbols.js` (`circleStyleFor`). Arquivos antigos: `circle` com 3 entradas vira `circle3`; 4 ou mais, `box`. No FastSim as portas do somador de 2/3 entradas mudaram de lugar: fios de arquivos antigos podem precisar de reroteamento.
 
+### FastSim: pinos de 1 ponto da grade; multiplicador e divisor sem círculo
+
+No FastSim os blocos ganho, somador, multiplicador e divisor têm pinos (hastes) de 10 px, 1 ponto da grade. O ganho tem moldura 60 x 40; o somador circular, 60 x 60 com círculo de raio 20 centrado em (30, 30); o somador em caixa (`box`) usa a moldura de 60 px de largura. (O desenho do EEVL Spice não mudou.)
+
+`symbolStyle` do multiplicador (`product`): `square` (padrão; 2 entradas: esquerda e embaixo), `square3` (3: esquerda, embaixo e em cima) e `rect` (retângulo de cantos arredondados, 2 ou mais entradas, **todas no lado direito**, saída à esquerda, conforme pedido). O layout define o número de entradas `n` (como no somador); `n` >= 4 é sempre `rect`. `symbolStyle` do divisor (`divide`): `square` (padrão; N à esquerda, D embaixo) e `rect` (N e D à esquerda). Ambos sem círculo, com cantos arredondados; os arquivos antigos, sem `symbolStyle`, abrem com o padrão. Os ids dos pinos (`u1..un`, `y`, `n`, `d`) não mudam.
+
 ### 45°: correções (perninha, posicionamento, textos, atalhos)
 
 - O pino na grade nunca cai **dentro** do terminal do símbolo (folga de 1,5 px): quando cairia, vai um passo de 10 px para fora e o terminal é esticado; assim a perninha não passa do nó de conexão.

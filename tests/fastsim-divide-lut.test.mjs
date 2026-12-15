@@ -37,7 +37,7 @@ test('divide real: valores analíticos e broadcast escalar nos dois lados', asyn
 
 test('divide: portas n e d, saída y; ordem e dtype com entradas inteiras (saída real)', async () => {
   assert.deepEqual(portSpecs('divide', {}).map((p) => p.id), ['n', 'd', 'y']);
-  assert.deepEqual(fastsimDomain.types.divide.ports.map((p) => p.id), ['n', 'd', 'y']);
+  assert.deepEqual(fastsimDomain.types.divide.ports({}).map((p) => p.id), ['n', 'd', 'y']);
   const r = await run([K('A', 'a', 7), K('B', 'b', 2), C('T', 'datatype', { u: 'a', y: 'ai' }, { to: 'int' }), C('T2', 'datatype', { u: 'b', y: 'bi' }, { to: 'int' }),
     C('D', 'divide', { n: 'ai', d: 'bi', y: 'q' }), probe('q')]);
   near(at(r, 'q'), 3.5);   // 7/2 em divisão real, não inteira
