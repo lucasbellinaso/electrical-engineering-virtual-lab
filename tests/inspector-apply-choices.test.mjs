@@ -64,3 +64,34 @@ test('inspector source: choices (and only choices) are wired to apply at once', 
   assert.match(src, /applyChoices\(\[name\], true\)/, 'the − / + of an integer (soft refusal)');
   assert.doesNotMatch(src, /input\.addEventListener\('input', \(\) => \{[^}]*applyChoices/, 'typing never applies');
 });
+
+test('a required signal name that is still empty is `pending`: a style choice is stored with it empty, only OK refuses (voltmeter, ammeter, controlled sources, switch)', async () => {
+  for (const domain of [fastsimDomain, analogDomain]) {
+    const {registry, doc, stack} = setup(domain);
+    for (const [type, style] of [['voltmeter', 'name'], ['voltmeter', 'signs'], ['ammeter', 'arrow']]) {
+      stack.addComponent({type, position: {x: 100, y: 100}});
+      const c = doc.state.components.at(-1), d = registry.getType(type);
+      apply(stack, c.id, [['symbolStyle', style]]);   // the choice itself is never refused by the model
+      assert.equal(doc.getComponent(c.id).params.symbolStyle, style);
+      const e = d.check(doc.getComponent(c.id).params);
+      assert.equal(e?.pending, true, `${domain.id} ${type} ${style}: empty name is pending`);
+      assert.equal(e.param, 'name');
+      apply(stack, c.id, [['name', 'sig1']]);
+      assert.equal(d.check(doc.getComponent(c.id).params), null);
+    }
+    // an invalid (not empty) name is a real error, not pending
+    const d = registry.getType('voltmeter');
+    assert.equal(d.check({symbolStyle: 'name', name: 'N001'}).pending, undefined);
+  }
+  const {registry} = setup(analogDomain);
+  const sw = registry.getType('switch').check({control: 'name', signal: ''});
+  assert.equal(sw.pending, true); assert.equal(sw.param, 'signal');
+  assert.equal(registry.getType('switch').check({control: 'name', signal: '1x'}).pending, undefined);
+});
+
+test('inspector source: pending results block only OK (closing), never a choice or Apply', async () => {
+  const {readFile} = await import('node:fs/promises');
+  const src = await readFile(new URL('../assets/js/editor/view/inspector.js', import.meta.url), 'utf8');
+  assert.match(src, /e\.pending && !\(closing && !now\)/);
+  assert.match(src, /applyAll\(null, false, e\.submitter !== apply\)/);
+});

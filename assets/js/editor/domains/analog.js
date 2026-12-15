@@ -505,7 +505,7 @@ const SIMULATABLE=[
     parameterSchema:{control:{type:'enum',values:SWITCH_CONTROLS,default:'two',since:true},
       signal:{type:'string',default:'',optional:true,since:true,validate:(s)=>s===''||isSignalName(s),when:{control:['name']},suggest:(st)=>controlSignalChoices(st).filter(isSignalName)},
       vt:num({unit:'V',min:-1e6,max:1e6,default:0}),vh:num({unit:'V',min:0,max:1e6,default:0}),ron:num({unit:'Ω',min:1e-9,max:1e12,default:1}),roff:num({unit:'Ω',min:1e-9,max:1e15,default:1e6})},
-    check:(params)=>params.control==='name'&&!isSignalName(params.signal??'')?{key:'inspector.err.controlSignalInvalid',message:'The control signal must be a signal name'}:null,solver:sim(['dc','ac','tran'])}),
+    check:(params)=>params.control!=='name'||isSignalName(params.signal??'')?null:(params.signal??'')===''?{param:'signal',pending:true,key:'inspector.err.controlSignalRequired',message:'A control signal is required: a signal name, I(component) or V(component).'}:{param:'signal',key:'inspector.err.controlSignalInvalid',message:'The control signal must be a signal name'},solver:sim(['dc','ac','tran'])}),
   // Rotulo de rede: uma porta, sem cartao SPICE. Rotulos de mesmo nome (sem distinguir maiusculas, como os nos do solver)
   // formam uma unica rede, mesmo sem fio entre eles. Nome '0' = terra. Pino em (0,0); terminal de 10 px (uma grade) ate a bandeira, que fica a direita (corpo a partir de x=10).
   descriptor({id:'netlabel',nameKey:'editor.analog.netlabel',name:'Net label',netlist:{kind:'label',prefix:null,letter:null},

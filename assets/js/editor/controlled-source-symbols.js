@@ -40,7 +40,7 @@ export const controlledStyle = (params) => (CONTROLLED_STYLES.includes(params?.s
 export function validateControlledParams(params = {}, {measures = true} = {}) {
   if (controlledStyle(params) !== 'name') return null;
   const s = params.signal;
-  if (typeof s !== 'string' || s.trim() === '') return {param: 'signal', key: 'inspector.err.controlSignalRequired', message: 'A control signal is required: a signal name, I(component) or V(component).'};
+  if (typeof s !== 'string' || s.trim() === '') return {param: 'signal', pending: true, key: 'inspector.err.controlSignalRequired', message: 'A control signal is required: a signal name, I(component) or V(component).'};
   const c = parseControlSignal(s);
   if (!c || (!measures && c.kind !== 'signal')) return {param: 'signal', key: measures ? 'inspector.err.controlSignalInvalid' : 'inspector.err.controlSignalName', message: measures
     ? `Invalid control signal "${s}": a signal name (letter, then letters, digits or _), I(component) or V(component).`

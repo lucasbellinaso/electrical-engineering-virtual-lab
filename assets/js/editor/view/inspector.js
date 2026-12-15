@@ -555,7 +555,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     close.dataset.action = 'close';
     close.addEventListener('click', () => closeInspector());
     form.append(h('div', {class: 'eev-actions'}, ok, apply, close));
-    form.addEventListener('submit', (e) => { e.preventDefault(); if (applyAll() && e.submitter !== apply) closeInspector(); });
+    form.addEventListener('submit', (e) => { e.preventDefault(); if (applyAll(null, false, e.submitter !== apply) && e.submitter !== apply) closeInspector(); });
     root.append(form);
     updateVisibility();
   }
@@ -767,7 +767,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     return applyAll(only, soft);
   }
   /** `only`: a Set of parameter names = apply just those (plus the display flags and the placement) at once, the other fields untouched; null = everything (OK / Apply). */
-  function applyAll(only = null, soft = false) {
+  function applyAll(only = null, soft = false, closing = true) {   // closing: OK (leaves the window) also requires the pending fields (a required name left empty); a choice or Apply does not
     const comp = doc.getComponent(current);
     if (!comp) return false;
     const now = only !== null;   // a choice: only what it touched is validated and applied, the form is rebuilt keeping what was typed elsewhere
@@ -846,9 +846,12 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       bad.input.focus(); onMessage(t('inspector.fix'), 'error'); return false;
     }
     // cross-field rules of the type (descriptor.check, e.g. one sign per input of a Sum, lo < hi of a Limiter): checked on the final values, before anything is applied
-    if (typeof d.check === 'function' && changes.length) {
+    // `pending` results (a required text still empty, e.g. the signal name of a meter) never refuse a choice or Apply: they only block OK
+    let pendingText = '';
+    if (typeof d.check === 'function' && (changes.length || (!now && closing))) {
       const e = d.check({...comp.params, ...Object.fromEntries(changes)});
-      if (e) {
+      if (e && e.pending && !(closing && !now)) pendingText = e.key && t(e.key, e.args) !== e.key ? t(e.key, e.args) : (e.message ?? '');
+      else if (e) {
         const text = e.key && t(e.key, e.args) !== e.key ? t(e.key, e.args) : (e.message ?? t('inspector.fix'));
         const f = e.param ? fields.get(e.param) : null;
         if (now) return refuse(text, e.param);
@@ -888,7 +891,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     }
     onRename(null); applying = false;
     if (d.netLabel) { const nm = doc.getComponent(current)?.params[d.netLabel.param]; if (typeof nm === 'string' && nm) onLabelName(nm); }
-    if (now) { rebuild(true); return true; }   // the choice is on the canvas; what was typed elsewhere stays in its field, the focus stays on the control
+    if (now) { rebuild(true); if (pendingText) onMessage(pendingText); return true; }   // the choice is on the canvas; what was typed elsewhere stays in its field, the focus stays on the control
     render();
     root.querySelector('button[data-action=apply]')?.focus();
     onMessage(t('inspector.applied', {id: d.netLabel ? (doc.getComponent(current)?.params[d.netLabel.param] ?? current) : current}));

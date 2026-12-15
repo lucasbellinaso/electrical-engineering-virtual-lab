@@ -1124,6 +1124,24 @@ try {
     await ev(`${H}.view.undo();${H}.view.undo();true`);   // one step at a time
     assert.equal((await comp(P)).params.inputs, m0);
   });
+  await step('a style that needs a signal name (voltmeter name, ammeter arrow) is chosen with the name still empty; only OK asks for the name', async () => {
+    await resetFresh();
+    const VM = await addC({type: 'voltmeter', position: {x: 100, y: 100}}), AM = await addC({type: 'ammeter', position: {x: 200, y: 100}}), VM2 = await addC({type: 'voltmeter', position: {x: 300, y: 100}});
+    const okBtn = () => ev("document.querySelector('.eev-inspector button.eev-primary[type=submit]').click();true");
+    for (const [id, style] of [[VM, 'name'], [VM2, 'signs'], [AM, 'arrow']]) {
+      await ev(`${H}.view.selectComponents(['${id}']);${H}.view.editParams('${id}');true`);
+      const d0 = await depth();
+      await ev(`document.querySelector('.eev-inspector .eev-kind-opt[data-choice="${style}"]').click();true`);
+      assert.equal((await comp(id)).params.symbolStyle, style, `${style}: the icon is applied although the name is empty`); assert.equal(await depth(), d0 + 1);
+      assert.equal((await comp(id)).params.name, '');
+      await okBtn();
+      assert.ok(await ev("!!document.querySelector('.eev-inspector [data-param=name]')?.offsetParent"), `${style}: OK keeps the window open asking for the name`);
+      assert.equal(await ev("document.querySelector('.eev-inspector [data-param=name]').getAttribute('aria-invalid')"), 'true');
+      await setField('.eev-inspector input[data-param=name]', 'sig' + style[0]);
+      await okBtn();
+      assert.equal((await comp(id)).params.name, 'sig' + style[0], `${style}: with the name, OK applies`);
+    }
+  });
   await step('undo while focus is inside the inspector refreshes its checkbox and value, keeping the focused field', async () => {
     await resetFresh();
     const R = await addC({type: 'resistor', position: {x: 100, y: 100}});
