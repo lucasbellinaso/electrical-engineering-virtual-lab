@@ -98,7 +98,7 @@ try {
     await wait(() => ev(`!!${H} && document.documentElement.dataset.ready==='1'`), `${app} ready`);
     assert.equal(await ev("document.querySelector('#tool-drawing').offsetParent !== null"), true, `${app}: drawing entry stays visible`);
     {   // a Workspace height saved in a tall window must not push the figures out of a short one (the stored size is kept inside what the window allows now)
-      const key = app === 'spice' ? 'eevl-circuit-editor-layout-v2' : 'eevl-fast-sim-layout-v2';
+      const key = app === 'spice' ? 'eevl-circuit-editor-layout-v2' : 'eevl-fast-sim-layout-v3';
       await cdp('Emulation.setDeviceMetricsOverride', {width: 1366, height: 620, deviceScaleFactor: 1, mobile: false});
       await ev(`localStorage.setItem(${JSON.stringify(key)}, JSON.stringify({sizes:{left:280,right:340,ws:600},collapsed:{}}));true`);
       await cdp('Page.navigate', {url: `http://127.0.0.1:${port}${path}`});
@@ -886,13 +886,13 @@ try {
       await ev(`document.querySelector('#tab-parts').click(); true`);
       const visiblePalette=await ev(`(()=>{const b=document.querySelector('#palette .ce-pal:not([hidden])');return {count:document.querySelectorAll('#palette .ce-pal').length,visible:!!b&&b.getClientRects().length>0,body:getComputedStyle(document.querySelector('#dock-left-body')).display,layout:document.querySelector('#ce-layout').className}})()`);
       assert.ok(visiblePalette.count>0&&visiblePalette.visible,`${app}: components visible after fresh phone startup: ${JSON.stringify(visiblePalette)}`);
-      await ev(`localStorage.setItem('eevl-fast-sim-layout-v2',JSON.stringify({sizes:{},collapsed:{left:true,components:true}}));true`);
+      await ev(`localStorage.setItem('eevl-fast-sim-layout-v3',JSON.stringify({sizes:{},collapsed:{left:true,components:true}}));true`);
       await cdp('Page.navigate', {url:`http://127.0.0.1:${port}${path}`});
       await wait(()=>ev(`!!${H} && document.documentElement.dataset.ready==='1'`),`${app} phone startup with collapsed desktop docks`);
       await ev(`document.querySelector('#tab-parts').click(); true`);
       const savedPalette=await ev(`(()=>{const b=document.querySelector('#palette .ce-pal:not([hidden])');return {visible:!!b&&b.getClientRects().length>0,body:getComputedStyle(document.querySelector('#dock-left-body')).display,layout:document.querySelector('#ce-layout').className}})()`);
       assert.ok(savedPalette.visible,`${app}: phone components visible when desktop dock is collapsed: ${JSON.stringify(savedPalette)}`);
-      assert.equal(await ev(`JSON.parse(localStorage.getItem('eevl-fast-sim-layout-v2')).collapsed.left`),true,`${app}: mobile keeps saved desktop preference`);
+      assert.equal(await ev(`JSON.parse(localStorage.getItem('eevl-fast-sim-layout-v3')).collapsed.left`),true,`${app}: mobile keeps saved desktop preference`);
       await ev(`(()=>{const item=document.querySelector('#palette .ce-pal[data-type="resistor"]');const category=item.closest('.fs-cat');if(category.querySelector('.ce-palette-list').hidden)category.querySelector('.fs-cat-btn').click();item.click();return true})()`);
       assert.equal(await ev(`${H}.view.getTool()`),'insert',`${app}: phone component can be armed`);
       assert.equal(await ev(`document.querySelector('#ce-layout').dataset.panel`),'canvas',`${app}: choosing a component returns to canvas`);
