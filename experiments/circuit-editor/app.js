@@ -13,6 +13,8 @@ import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/vi
 import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.183';
 import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.183';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
+import {safeStore, resolveLanguage as resolveSavedLanguage, createThemeApplier} from '../../assets/js/ui/editor-prefs.js?v=1.1.183';
+import {createPaletteCategories} from '../../assets/js/ui/palette-categories.js?v=1.1.183';
 import {metersOf, meterValues, readingText} from '../../assets/js/circuits/meter-signals.js';
 import {opampBode} from '../../assets/js/circuits/opamp-gbw.js';
 import {acBodeSpec} from '../../assets/js/circuits/analysis-figures.js';
@@ -45,7 +47,7 @@ const el = (tag, props = {}, text) => {
   if (text !== undefined) e.textContent = text;
   return e;
 };
-const store = {get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* blocked */ } }};
+const store = safeStore;
 
 // ---------- i18n (repo format: {lang:{key:text}}, "{name}" placeholders, fallback en -> key) ----------
 let locales = {en: {}}, lang = 'en';
@@ -55,12 +57,7 @@ const tr = (key, params = {}) => {
   return raw.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
 };
 const i18n = {t: tr};
-function resolveLanguage() {
-  const saved = store.get('eevl-language');
-  if (LANGS.includes(saved)) return saved;
-  const b = (navigator.language || 'en').toLowerCase();
-  return b.startsWith('pt') ? 'pt-BR' : b.startsWith('es') ? 'es' : 'en';
-}
+const resolveLanguage = () => resolveSavedLanguage(store, LANGS);
 function addButtonIcons() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
 }
@@ -88,7 +85,7 @@ function translateStatic() {
 }
 // ---------- theme ----------
 const system = matchMedia('(prefers-color-scheme: dark)');
-function applyTheme(v) { document.documentElement.dataset.theme = v === 'auto' ? (system.matches ? 'dark' : 'light') : v; }
+const applyTheme = createThemeApplier(system);
 
 // ---------- editor ----------
 const registry = createRegistry([analogDomain]);
@@ -115,6 +112,7 @@ const CAT_KEY = 'eevl-circuit-editor-categories';
 /** Collapsed categories {id: true}; remembered per viewer. Without a saved state only the first category (basic) is open. */
 let catState = (() => { try { const o = JSON.parse(store.get(CAT_KEY)); if (o && typeof o === 'object') return o; } catch { /* default */ } return null; })();
 const saveCats = () => store.set(CAT_KEY, JSON.stringify(catState));
+const {applyCats, filterPalette, toggleAllCats} = createPaletteCategories({$, tr, getCatState: () => catState, saveCats, aliasMatches});
 function addCategory(box, id) {
   const sec = el('section', {class: 'fs-cat', 'data-cat': id}), grid = el('div', {class: 'ce-palette-list', id: 'ce-grid-' + id});
   const h = el('h3'), b = el('button', {type: 'button', class: 'fs-cat-btn', 'aria-controls': grid.id, 'aria-expanded': 'true', id: 'ce-cat-' + id});
@@ -152,35 +150,6 @@ function buildPalette() {
     grid.append(b); count.textContent = String(+count.textContent + 1);
   }
   filterPalette();
-}
-// Optional filter of the palette (accent- and case-insensitive, matches the shown name or the type id).
-const fold = (x) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-function filterPalette() {
-  const q = fold($('#palette-search').value.trim());
-  let shown = 0;
-  for (const sec of document.querySelectorAll('.fs-cat')) {
-    let any = 0;
-    for (const b of sec.querySelectorAll('.ce-pal')) { const hit = !q || fold(b.textContent).includes(q) || fold(b.dataset.type).includes(q) || aliasMatches(b.dataset.type, q, fold) || fold(tr('cat.' + sec.dataset.cat)).includes(q); b.hidden = !hit; if (hit) any++; }
-    sec.hidden = !any; shown += any;
-  }
-  $('#palette-none').hidden = shown > 0;
-  applyCats();
-}
-/** Closed categories hide their list; while searching every category with matches is open (the saved state is untouched). */
-function applyCats() {
-  const searching = $('#palette-search').value.trim() !== '';
-  for (const sec of document.querySelectorAll('.fs-cat')) {
-    const closed = !searching && !!catState[sec.dataset.cat], b = sec.querySelector('.fs-cat-btn');
-    sec.querySelector('.ce-palette-list').hidden = closed; b.setAttribute('aria-expanded', String(!closed)); sec.classList.toggle('is-closed', closed);
-    b.firstElementChild.replaceChildren(strokeIcon(closed ? 'chevron-right' : 'chevron-down', {className: 'ce-ficon'}));
-  }
-  const anyOpen = [...document.querySelectorAll('.fs-cat')].some((s) => !catState[s.dataset.cat]);
-  $('#cats-toggle').dataset.state = anyOpen ? 'open' : 'closed';
-}
-function toggleAllCats() {
-  const anyOpen = [...document.querySelectorAll('.fs-cat')].some((s) => !catState[s.dataset.cat]);
-  for (const s of document.querySelectorAll('.fs-cat')) catState[s.dataset.cat] = anyOpen;
-  saveCats(); applyCats();
 }
 function markPalette() { for (const b of document.querySelectorAll('.ce-pal')) b.setAttribute('aria-pressed', String(b.dataset.type === activeType)); }
 let selectedKeys = [];
