@@ -392,6 +392,20 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
   return {
     /** The document changed: the results no longer belong to it. */
     refresh: syncFromDoc, clear: () => clear(true), showFigure, showScriptFigures,
+    /** Results of the project tab: {data (structured-clonable), dom (status nodes)}; null while a run is in progress or when there are none. */
+    exportState() {
+      if (running || !(last || simulationFigureIds.size || status.childNodes.length)) return null;
+      return {data: {last, nextFig, ids: [...simulationFigureIds], result: status.dataset.result ?? null}, dom: {status: [...status.childNodes].map((n) => n.cloneNode(true))}};
+    },
+    /** Puts the results of a project tab back (null: none). A run in progress is cancelled. Figures are restored by the panel itself. */
+    importState(s) {
+      const old = abort; abort = null; old?.abort(); running = false;
+      last = s?.data.last ?? null; nextFig = s?.data.nextFig ?? 1;
+      simulationFigureIds.clear(); for (const id of s?.data.ids ?? []) simulationFigureIds.add(id);
+      status.replaceChildren(...(s?.dom.status ?? []).map((n) => n.cloneNode(true)));
+      if (s?.data.result) status.dataset.result = s.data.result; else delete status.dataset.result;
+      syncUi();
+    },
     /** A language or theme change redraws the current figure; the figure itself is not recomputed. */
     redraw: () => { for (const k of KINDS) { const r = parseSettings(k, readForm(k)); if (!r.ok) showErrors(k, r.errors); } config.dataset.shown = ''; syncUi(); },
     play: playNow, stop: stopNow, setType: (t) => { if (SIM_TYPES.includes(t)) { typeSel.value = t; typeSel.dispatchEvent(new Event('change')); } },

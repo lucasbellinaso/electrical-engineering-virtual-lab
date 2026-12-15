@@ -213,6 +213,31 @@ function clearOperatingPoint() {
   const out = $('#op-result'); out.replaceChildren(); delete out.dataset.result;
   wsView?.clearResults();
 }
+// ---------- simulation state of a project tab (doc-tabs registerState): results, Workspace rows, figures, operating point, meter readings ----------
+// {data: structured-clonable values, dom: nodes of the status lines}. A run in progress is not captured (switching tabs cancels it).
+function captureSim() {
+  if (!figures || !results || results.running) return null;
+  const r = results.exportState(), fig = figures.exportState(), op = $('#op-result');
+  const hasWs = wsView.rows().some((x) => x.group !== 'script') || wsView.exportState().script.length > 0;
+  if (!r && !fig.figures.length && !opSignals && !op.childNodes.length && !meterReadings().size && !hasWs) return null;
+  return {data: {results: r?.data ?? null, figures: fig, ws: wsView.exportState(), opSignals, opResult: op.dataset.result ?? null, meters: [...meterReadings()]},
+    dom: {results: r?.dom.status ?? [], op: [...op.childNodes].map((n) => n.cloneNode(true))}};
+}
+function restoreSim(s) {
+  clearOperatingPoint();
+  results.importState(s?.data.results ? {data: s.data.results, dom: {status: s.dom.results}} : null);
+  figures.importState(s?.data.figures ?? null);
+  wsView.importState(s?.data.ws ?? null);
+  if (s) {
+    opSignals = s.data.opSignals ?? null;
+    const op = $('#op-result'); op.replaceChildren(...s.dom.op.map((n) => n.cloneNode(true)));
+    if (s.data.opResult) op.dataset.result = s.data.opResult;
+    if (s.data.meters.length) setMeterReadings(s.data.meters);
+  }
+  view.refresh(); scriptsPanel?.sync();
+}
+/** duplicate(): the copy gets its own data and nodes. */
+function cloneSim(s) { return {data: structuredClone(s.data), dom: {results: s.dom.results.map((n) => n.cloneNode(true)), op: s.dom.op.map((n) => n.cloneNode(true))}}; }
 /** Runs the initial script and the field expressions (see expressions.js); the Workspace shows the variables and what each expression gave.
  *  Returns {'R1.value': number} for the netlist (or undefined when nothing is defined); throws ExpressionError with a message ready to show. */
 async function simulationValues() {
@@ -560,6 +585,7 @@ async function boot() {
     buildCircuit: async (kind) => { const values = await simulationValues(); try { return buildNetlist(doc, kind === 'dc' ? {analysis: 'op', probes: true, values} : {probes: true, values}).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
     nodeLabel: (node) => displayNodeName(netlistNodeNames(lastNetlist ?? ''), node)});
   $('#palette-search').addEventListener('input', filterPalette);
+  projectTabs.registerState('sim', {capture: captureSim, restore: restoreSim, clone: cloneSim});
   // Results belong to what was simulated: any edit of the drawing, the netlist or the initial script invalidates them. The FINAL script only reads the results, so
   // typing it in the Scripts tab keeps them (and the Workspace variables the script is about to use).
   const simulatedKey = () => { const st = doc.state; return JSON.stringify({...st, counters: null, components: st.components.filter((c) => c.params?.role !== 'post')}); };
@@ -608,7 +634,7 @@ async function boot() {
   });
 
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__editorTestHook = {folder, openExample, openNetlistText, schematicSvg, view, shell, figures, mobile, doc, stack, registry, netlist: netlistPanel, getNetlist: () => netlistPanel.getText(), loadExample, openDividerExample, projectTabs, runOperatingPoint, results};
+    window.__editorTestHook = {folder, openExample, openNetlistText, schematicSvg, view, shell, figures, mobile, doc, stack, registry, netlist: netlistPanel, getNetlist: () => netlistPanel.getText(), loadExample, openDividerExample, projectTabs, runOperatingPoint, get results() { return results; }};
   }
   document.documentElement.dataset.ready = '1';
 }
