@@ -7,7 +7,7 @@
  * (STAGE_UNSAFE); a `script` with Ts = 0 is called once per evaluation, so it must not keep `persistent` state if it sits in the loop.
  * @module fastsim/multistage
  */
-import { BLOCKS, integratorGate } from './blocks.js';
+import { BLOCKS, integratorGate, limitTo } from './blocks.js';
 
 /** Types whose `output` has side effects (latches, events, internal state): never re-run inside a step. */
 const STAGE_UNSAFE = new Set(['pwm', 'compare', 'relay', 'gatedelay', 'backlash', 'rate_limiter', 'dynamic_saturation', 'zoh', 'sampler', 'delay', 'delayn', 'quantizer_s', 'circbuf', 'dtf', 'dss', 'probe', 'to_file']);
@@ -53,7 +53,7 @@ export function createMultiStage(plan, inst, c, log = () => {}) {
   const off = []; { let o = 0; for (const w of widths) { off.push(o); o += w; } }
   const getX = (x) => { G.forEach((g, i) => x.set(g.state.x, off[i])); };
   const setX = (x) => { G.forEach((g, i) => { for (let j = 0; j < widths[i]; j++) g.state.x[j] = x[off[i] + j]; }); };
-  const readF = (f) => { G.forEach((g, i) => { if (g.type === 'nlss') { g.B.deriv(g.state, g.ins, c.t, f, off[i]); return; } const u = g.ins[0], paused = integratorGate(g.ins) !== 0; for (let j = 0; j < widths[i]; j++) f[off[i] + j] = paused ? 0 : g.state.gain * u[u.length === 1 ? 0 : j]; }); };   // pausa e reset: derivada nula (o reset recoloca x0 no update)
+  const readF = (f) => { G.forEach((g, i) => { if (g.type === 'nlss') { g.B.deriv(g.state, g.ins, c.t, f, off[i]); return; } const u = g.ins[0], paused = integratorGate(g.ins, g.state.wrap) !== 0; for (let j = 0; j < widths[i]; j++) f[off[i] + j] = paused ? 0 : g.state.gain * u[u.length === 1 ? 0 : j]; }); };   // pausa e reset: derivada nula (o reset recoloca x0 no update)
   const x0 = new Float64Array(n), xs = new Float64Array(n), f1 = new Float64Array(n), f2 = new Float64Array(n), f3 = new Float64Array(n), f4 = new Float64Array(n), xn = new Float64Array(n);
   let evals = 0, stageStart = 0;
   /** F(t0 + tau, x) into f (the signals are left at the stage values; step() restores them). */
@@ -98,10 +98,7 @@ export function createMultiStage(plan, inst, c, log = () => {}) {
       const st = g.state;
       if (g.type === 'nlss') { for (let j = 0; j < widths[i]; j++) st.x[j] = xn[off[i] + j]; return; }
       for (let j = 0; j < widths[i]; j++) {
-        let v = xn[off[i] + j];
-        const lo = st.lo[st.lo.length === 1 ? 0 : j], hi = st.hi[st.hi.length === 1 ? 0 : j];
-        if (v < lo) v = lo; else if (v > hi) v = hi;
-        st.x[j] = v;
+        st.x[j] = limitTo(xn[off[i] + j], st.lo[st.lo.length === 1 ? 0 : j], st.hi[st.hi.length === 1 ? 0 : j], st.wrap);
       }
     });
     touched.forEach((a, i) => a.set(saved[i]));

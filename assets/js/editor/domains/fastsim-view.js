@@ -249,6 +249,7 @@ const BLOCK = {
   relay: ({path}) => path('M16 {H-10}H46V10H62M46 10H30V{H-10}M43 22L46 18L49 22M27 18L30 22L33 18'),
   backlash: ({path}) => path('M17 {H-9}L35 9H60L42 {H-9}ZM23 20.5L27.5 18L28 23M54 19.5L49.5 22L49 17'),
   quantizer: ({path}) => path('M20 {H-12}H28V{H-18}H36V{H-24}H44V12H52'),
+  unwrap: ({path}) => path('M17 {H-12}L23 12V{H-12}L29 12V{H-12}L35 12M39 20H47M44.5 17L47 20L44.5 23M51 {H-12}L65 12'),   // wrapped angle (sawtooth) -> continuous ramp
   lut: ({path}) => path('M16 {H-12}L30 {H-22}L40 {H-16}L52 12H62'),   // tabela 1-D: curva por trechos
   integrator: ({text, p, W, H}) => {
     const rule = p.domain === 'discrete' ? p.imethod : null;
@@ -259,7 +260,8 @@ const BLOCK = {
     if (p.domain === 'discretized') text(short(p.dmethod || 'tustin', 8), W - 14, H - 7, 7.5, {tex: rm(short(p.dmethod || 'tustin', 8)), anchor: 'end'});
     // command pins: reset below, pause above (labels inside the box, next to the pin)
     if (p.layout === 'reset' || p.layout === 'reset-pause') text('rst', 40, H - 7, 8, {tex: rm('rst')});
-    if (p.layout === 'reset-pause') text('hold', 40, 8, 8, {tex: rm('hold')});
+    if (p.layout === 'reset-pause' || p.layout === 'wrap-pause') text('hold', 40, 8, 8, {tex: rm('hold')});
+    if (p.layout === 'wrap-pause') text('mod', 40, H - 7, 8, {tex: rm('mod')});
   },
   zoh: ({text}) => text('ZOH', 'mid', 'mid', 12, {tex: rm('ZOH')}),
   delay: ({text}) => text('z⁻¹', 'mid', 'mid', 14, {tex: 'z^{-1}'}),

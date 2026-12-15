@@ -463,6 +463,30 @@ BLOCKS.rate_limiter = {
   },
   update: (s) => { s.prev.set(s.cur); },
 };
+/**
+ * unwrap: desenrola um ângulo (como `unwrap` do EEVL Scripts, mas amostra a amostra): y_k = y_{k-1} + (u_k − u_{k-1}) trazido para [−período/2, período/2).
+ * A primeira amostra passa sem mudança. `period` (padrão 2π; 360 para graus). Para um PLL: a saída contínua de um atan2 ou de um ângulo que volta a 0.
+ */
+BLOCKS.unwrap = {
+  feedthrough: () => true, sampleTime: () => 0,
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  defaultWidth: 1,
+  init: (p, c) => {
+    const w = c.outW[0], period = scalar(p.period ?? 2 * Math.PI, 'period', c.id);
+    if (!(period > 0) || !Number.isFinite(period)) throw new Error(`fastsim: ${c.id}: period deve ser finito e > 0`);
+    return { period, off: new Float64Array(w), curOff: new Float64Array(w), prev: new Float64Array(w), cur: new Float64Array(w), first: true };
+  },
+  output: (s, ins, outs) => {
+    const u = ins[0], y = outs[0];
+    for (let i = 0; i < y.length; i++) {
+      const v = u[u.length === 1 ? 0 : i];
+      s.curOff[i] = s.first ? 0 : s.off[i] - s.period * Math.round((v - s.prev[i]) / s.period);
+      y[i] = v + s.curOff[i];
+      s.cur[i] = v;
+    }
+  },
+  update: (s) => { s.off.set(s.curOff); s.prev.set(s.cur); s.first = false; },
+};
 /** relay: histerese; liga (y = yon) quando u >= on, desliga (y = yoff) quando u <= off, mantém entre os limiares; exige off <= on. `y0` = saída inicial. */
 BLOCKS.relay = {
   feedthrough: () => true, sampleTime: () => 0,
@@ -592,25 +616,48 @@ export const MULTISTAGE = Object.freeze(['heun', 'rk4', 'rosenbrock']);
  * Os comandos agem pelo estado, sem passagem direta: o valor lido no passo k vale a partir da saída do passo k+1 (um dt de atraso), o que evita
  * laços algébricos em anti-windup (a saída do próprio integrador pode gerar o comando).
  */
-export function integratorGate(ins) {
+export function integratorGate(ins, pauseOnly = false) {
   const on = (a) => !!a && a[0] !== 0 && !Number.isNaN(a[0]);
+  if (pauseOnly) return on(ins[1]) ? 1 : 0;   // layout wrap-pause: the only command (input 2) is the pause
   return on(ins[1]) ? 2 : on(ins[2]) ? 1 : 0;
 }
+/**
+ * Layout `wrap-pause`: the state never leaves [lower, upper): crossing `upper` brings it back to `lower` (and the other way), keeping the excess, as a modulo.
+ * It integrates an angular speed into an angle that stays in one turn (a PLL: lower 0, upper 2π). Without finite limits the turn is [0, 2π).
+ */
+export function wrapInto(v, lo, hi) {
+  const span = hi - lo;
+  return lo + (((v - lo) % span) + span) % span;
+}
+const limitTo = (v, lo, hi, wrap) => (wrap ? wrapInto(v, lo, hi) : v < lo ? lo : v > hi ? hi : v);
+/** Limits of a wrapping integrator: where lower or upper is not finite, that element wraps in [0, 2π). */
+function wrapLimits(lo, hi) {
+  const n = Math.max(lo.length, hi.length), L = new Float64Array(n), H = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = lo[lo.length === 1 ? 0 : i], b = hi[hi.length === 1 ? 0 : i], ok = Number.isFinite(a) && Number.isFinite(b) && b > a;
+    L[i] = ok ? a : 0; H[i] = ok ? b : 2 * Math.PI;
+  }
+  return [L, H];
+}
+export { limitTo };
 /** Quantas entradas tem o integrador (u, reset, pausa) segundo o layout. */
-export const integratorLayout = (p) => { const l = String(p.layout ?? 'normal').toLowerCase(); return l === 'reset-pause' ? 3 : l === 'reset' ? 2 : 1; };
+export const integratorLayout = (p) => { const l = String(p.layout ?? 'normal').toLowerCase(); return l === 'reset-pause' ? 3 : l === 'reset' || l === 'wrap-pause' ? 2 : 1; };
 BLOCKS.integrator = {
   method: (p) => { const m = String(p.method ?? 'tustin').toLowerCase(); return INTEGRATION_METHODS.includes(m) ? m : 'tustin'; },
   feedthrough: (p) => BLOCKS.integrator.method(p) === 'tustin', feedIns: () => [0], sampleTime: () => 0, extrap: true,
-  gate: (s, ins) => integratorGate(ins),
+  gate: (s, ins) => integratorGate(ins, s.wrap),
   widths: (p, inW) => { const n = toVec(p.x0 ?? 0).length; return n > 1 ? [n] : inW[0] === undefined ? null : [inW[0]]; },
   defaultWidth: 1,
   types: (p, inT) => [isCx(inT[0]) ? 'complex' : 'real'],
   complex: true,
   init: (p, c) => {
-    const w = c.outW[0], cx = isCx(c.outT?.[0]), x0 = toVec(p.x0 ?? 0), lo = toVec(p.lower ?? -Infinity), hi = toVec(p.upper ?? Infinity);
+    const w = c.outW[0], cx = isCx(c.outT?.[0]), x0 = toVec(p.x0 ?? 0);
+    const wrap = String(p.layout ?? '').toLowerCase() === 'wrap-pause';
+    if (wrap && cx) throw new Error(`fastsim: ${c.id}: o layout wrap-pause não vale para sinais complexos`);
+    const [lo, hi] = wrap ? wrapLimits(toVec(p.lower ?? -Infinity), toVec(p.upper ?? Infinity)) : [toVec(p.lower ?? -Infinity), toVec(p.upper ?? Infinity)];
     const m = BLOCKS.integrator.method(p), ms = !cx && MULTISTAGE.includes(m) ? m : null;   // multi-stage rules are advanced by the engine (engine.js, msStep)
     if (cx && MULTISTAGE.includes(m)) c.warn?.(`${c.id}: o método ${m} não vale para sinais complexos; usando Euler`);
-    const s = { ms, gain: integratorGain(p, c.id), x: new Float64Array(sigLength(w, c.outT?.[0])), y: null, x0: null, xi: null, hold: false, lo, hi, dt: c.dt, cx, w, tustin: !cx && m === 'tustin', pred: !cx && m === 'predictive', u1: null, u2: null, lastDt: c.dt };
+    const s = { ms, gain: integratorGain(p, c.id), x: new Float64Array(sigLength(w, c.outT?.[0])), y: null, x0: null, xi: null, hold: false, wrap, lo, hi, dt: c.dt, cx, w, tustin: !cx && m === 'tustin', pred: !cx && m === 'predictive', u1: null, u2: null, lastDt: c.dt };
     for (let i = 0; i < w; i++) s.x[cx ? 2 * i : i] = x0[x0.length === 1 ? 0 : i];
     s.xi = Float64Array.from(s.x);   // valor de reset
     if (s.tustin || s.pred) { s.x0 = Float64Array.from(s.x); s.y = new Float64Array(s.x.length); s.u1 = new Float64Array(s.x.length); s.u2 = new Float64Array(s.x.length); }
@@ -621,14 +668,12 @@ BLOCKS.integrator = {
     const u = ins[0], y = s.y, h = (c.variable ? c.prevDt : s.dt) / 2;
     for (let i = 0; i < y.length; i++) {
       let v = c.k === 0 ? s.x0[i] : s.hold ? s.x[i] : s.pred ? s.x[i] + h * (s.u1[i] + (c.k === 1 ? s.u1[i] : s.u1[i] + (c.variable ? c.prevDt / s.lastDt : 1) * (s.u1[i] - s.u2[i]))) : s.x[i] + h * s.gain * u[u.length === 1 ? 0 : i];
-      const lo = s.lo[s.lo.length === 1 ? 0 : i], hi = s.hi[s.hi.length === 1 ? 0 : i];
-      if (v < lo) v = lo; else if (v > hi) v = hi;
-      y[i] = v;
+      y[i] = limitTo(v, s.lo[s.lo.length === 1 ? 0 : i], s.hi[s.hi.length === 1 ? 0 : i], s.wrap);
     }
     outs[0].set(y);
   },
   update: (s, ins, c) => {
-    const u = ins[0], x = s.x, g = integratorGate(ins);
+    const u = ins[0], x = s.x, g = integratorGate(ins, s.wrap);
     if (s.ms) { if (g === 2 && !c?.dry) x.set(s.xi); return; }   // advanced by the engine (derivative 0 on pause, see multistage.js); reset overrides the new state
     if (s.pred || s.tustin) {
       if (c?.dry && s.pred) return;
@@ -654,9 +699,7 @@ BLOCKS.integrator = {
     }
     for (let i = 0; i < x.length; i++) {
       let v = x[i] + (c?.variable ? c.dt : s.dt) * s.gain * u[u.length === 1 ? 0 : i];
-      const lo = s.lo[s.lo.length === 1 ? 0 : i], hi = s.hi[s.hi.length === 1 ? 0 : i];
-      if (v < lo) v = lo; else if (v > hi) v = hi;
-      x[i] = v;
+      x[i] = limitTo(v, s.lo[s.lo.length === 1 ? 0 : i], s.hi[s.hi.length === 1 ? 0 : i], s.wrap);
     }
   },
 };
@@ -685,8 +728,9 @@ BLOCKS.dintegrator = {
   widths: (p, inW) => { const n = toVec(p.x0 ?? 0).length; return n > 1 ? [n] : inW[0] === undefined ? null : [inW[0]]; },
   defaultWidth: 1,
   init: (p, c) => {
-    const w = c.outW[0], x0 = toVec(p.x0 ?? 0), lo = toVec(p.lower ?? -Infinity), hi = toVec(p.upper ?? Infinity), { b0, b1 } = dintegratorCoefficients(p, c.id);
-    const s = { w, b0, b1, lo, hi, x: new Float64Array(w), xi: new Float64Array(w), y: new Float64Array(w), hold: new Float64Array(w), flag: false, ...schedule(p, c.dt, c.id, c.clock) };
+    const w = c.outW[0], x0 = toVec(p.x0 ?? 0), { b0, b1 } = dintegratorCoefficients(p, c.id), wrap = String(p.layout ?? '').toLowerCase() === 'wrap-pause';
+    const [lo, hi] = wrap ? wrapLimits(toVec(p.lower ?? -Infinity), toVec(p.upper ?? Infinity)) : [toVec(p.lower ?? -Infinity), toVec(p.upper ?? Infinity)];
+    const s = { w, b0, b1, wrap, lo, hi, x: new Float64Array(w), xi: new Float64Array(w), y: new Float64Array(w), hold: new Float64Array(w), flag: false, ...schedule(p, c.dt, c.id, c.clock) };
     for (let i = 0; i < w; i++) s.x[i] = x0[x0.length === 1 ? 0 : i];
     s.xi.set(s.x); s.hold.set(s.x);
     return s;
@@ -696,9 +740,7 @@ BLOCKS.dintegrator = {
       const u = ins[0];
       for (let i = 0; i < s.w; i++) {
         let v = s.flag ? s.x[i] : s.x[i] + s.b0 * u[u.length === 1 ? 0 : i];
-        const lo = s.lo[s.lo.length === 1 ? 0 : i], hi = s.hi[s.hi.length === 1 ? 0 : i];
-        if (v < lo) v = lo; else if (v > hi) v = hi;
-        s.y[i] = v;
+        s.y[i] = limitTo(v, s.lo[s.lo.length === 1 ? 0 : i], s.hi[s.hi.length === 1 ? 0 : i], s.wrap);
       }
       s.hold.set(s.y);
     }
@@ -706,7 +748,7 @@ BLOCKS.dintegrator = {
   },
   update: (s, ins, c) => {
     if (!hit(s, c.k) || c?.dry) return;
-    const g = integratorGate(ins), u = ins[0];
+    const g = integratorGate(ins, s.wrap), u = ins[0];
     if (g === 2) s.x.set(s.xi);
     else if (g === 1) s.x.set(s.y);
     else for (let i = 0; i < s.w; i++) s.x[i] = s.y[i] + s.b1 * u[u.length === 1 ? 0 : i];

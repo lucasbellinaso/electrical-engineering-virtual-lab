@@ -489,13 +489,13 @@ resizableBlock('tf', ['u'], ['y'], {prefix: 'TF', cat: 'linear', params: {domain
 resizableBlock('ss', ['u'], ['y'], {prefix: 'SS', cat: 'linear', params: {domain: DOMAIN, ...SS_C, ...TS_D}});
 /**
  * Integrator layouts (`layout`): normal (u), reset (u + command below) and reset-pause (u + reset below + pause above). Commands are LEVELS (active = non zero):
- * reset takes the state back to the initial value x0 and keeps it there; pause holds the output. Reset wins over pause. They act through the state, without feedthrough
+ * reset takes the state back to the initial value x0 and keeps it there; pause holds the output. `wrap-pause`: u + pause only; the state wraps inside [lower, upper) (default [0, 2π)), to integrate a speed into an angle. Reset wins over pause. They act through the state, without feedthrough
  * (one step later), so the integrator's own output may drive them (anti-windup). docs/FAST-SIM.md, `integrator`.
  */
-export const INTEGRATOR_LAYOUTS = Object.freeze(['normal', 'reset', 'reset-pause']);
+export const INTEGRATOR_LAYOUTS = Object.freeze(['normal', 'reset', 'reset-pause', 'wrap-pause']);
 const integratorPorts = (p) => {
   const lay = p?.layout, rst = lay === 'reset' || lay === 'reset-pause';
-  return {W: 80, H: 40, ports: [port('in', 'u', 0, 20), ...(rst ? [port('in', 'r', 40, 40)] : []), ...(lay === 'reset-pause' ? [port('in', 'h', 40, 0)] : []), port('out', 'y', 80, 20)]};
+  return {W: 80, H: 40, ports: [port('in', 'u', 0, 20), ...(rst ? [port('in', 'r', 40, 40)] : []), ...(lay === 'reset-pause' || lay === 'wrap-pause' ? [port('in', 'h', 40, 0)] : []), port('out', 'y', 80, 20)]};
 };
 const INT_PARAMS = {ki: txt('1'), x0: txt('0'), lower: txt('-inf'), upper: txt('inf'), layout: {type: 'enum', options: [...INTEGRATOR_LAYOUTS], default: 'normal', since: true}};
 {
@@ -584,6 +584,8 @@ dynBlock('mathfn', (p) => ({ins: p.fn === 'atan2' || p.fn === 'mod' ? ['u', 'v']
 // divide: always two inputs, N (numerator) and D (denominator) (SHARED-COMPONENTS.md, 3.2); the zero-denominator policy is a parameter, not hidden in the symbol
 block('divide', ['n', 'd'], ['y'], {prefix: 'DIV', cat: 'math', centre: true, params: {zero: MODE(['error', 'clamp', 'zero'], 'error'), eps: num('1e-9')}});
 // lut: 1-D table, one input and one output; xtab/ytab are the table vectors (text, literal or expression). Not named x/y: the text form rejects a parameter and a port with the same name
+// unwrap: continuous angle from a wrapped one (a PLL's phase detector); `period` 2π (360 for degrees)
+block('unwrap', ['u'], ['y'], {prefix: 'UW', cat: 'math', params: {period: txt('2*pi')}});
 block('lut', ['u'], ['y'], {prefix: 'LUT', cat: 'math', params: {xtab: txt('[0 1]'), ytab: txt('[0 1]'), method: MODE(['linear', 'nearest', 'previous'], 'linear'), extrapolation: MODE(['clamp', 'linear', 'error'], 'clamp')}});
 block('sigswitch', ['u1', 'ctrl', 'u3'], ['y'], {prefix: 'SWS', cat: 'routing', params: {criterion: MODE(['>=', '>', '~=0'], '>='), threshold: num('0')}});
 // submodel connection ("Conexão de submodelo"): ONE editor type; `portKind` chooses what it is: e (electrical) | m (rotational mechanical) | th (thermal) | in (signal input of the
