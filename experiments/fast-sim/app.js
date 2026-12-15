@@ -222,7 +222,7 @@ function analysisFields(host) {
   for (const k of AN_TYPES) typeSel.append(el('option', {value: k}, tr('an.' + k)));
   typeSel.value = an.type;
   const trow = el('div', {class: 'ce-sim-field'}); trow.append(el('label', {for: 'sim-type'}, tr('sim.type')), typeSel, hint); host.append(trow);
-  analysisTypeButtons = mountSimulationTypes(typeSel, {label:()=>tr('sim.type')});
+  analysisTypeButtons = mountSimulationTypes(typeSel, {label:()=>tr('sim.type'), unavailable: Object.fromEntries([...FUTURE_ANALYSES].map((k) => [k, () => tr('an.futureTip')]))});
   for (const kind of ['dc', 'ac']) {
     const grp = el('fieldset', {class: 'ce-sim-group', id: 'sim-an-' + kind}); grp.append(el('legend', {}, tr('an.' + kind)));
     for (const [key, type] of AN_FIELDS[kind]) {
@@ -421,6 +421,7 @@ function syncExec() {
   simulationSummary?.refresh();
 }
 function setAnalysisType(type) {
+  if (FUTURE_ANALYSES.has(type)) { const sel0 = $('#sim-type'); if (sel0) sel0.value = an.type; return; }
   an.type = type; saveAn(); invalidateSimulationResults(); syncSimIcon();
   const sel = $('#sim-type'); if (sel) sel.value = type;
   syncExec();
@@ -762,6 +763,9 @@ const AN_DEFAULT = {type: 'tran', dc: {param: '', start: 0, stop: 1, points: 11,
 let an = (() => { try { const s = JSON.parse(store.get(AN_KEY) ?? 'null'); return {...AN_DEFAULT, ...s, dc: {...AN_DEFAULT.dc, ...s?.dc}, ac: {...AN_DEFAULT.ac, ...s?.ac}}; } catch { return structuredClone(AN_DEFAULT); } })();
 const saveAn = () => store.set(AN_KEY, JSON.stringify(an));
 const AN_TYPES = ['op', 'dc', 'ac', 'tran'];
+/** Analyses disabled for now: operating point, parameter sweep and AC (future work: with PWM switching they must work on average values). Empty the set to re-enable them; engine code and tests stay. */
+const FUTURE_ANALYSES = new Set(['op', 'dc', 'ac']);
+if (FUTURE_ANALYSES.has(an.type)) { an.type = 'tran'; saveAn(); }
 function syncSimIcon() {
   const b = $('#sim-config'), name = `${tr('tb.simConfigTip')}: ${tr('an.' + an.type)}`;
   b.replaceChildren(strokeIcon('sim-' + an.type, {className: 'ce-icon'})); b.title = name; b.setAttribute('aria-label', name);
@@ -849,6 +853,7 @@ function showResults(result) {
 }
 async function runSimulation() {
   if (running()) return;
+  if (FUTURE_ANALYSES.has(an.type)) { const m = tr('an.futureTip'); say(m); log(m, 'warn'); return; }
   if (modelPanel.hasErrors() || !simValid()) { const m = tr('run.invalid', {message: modelPanel.hasErrors() ? tr('tab.model') : tr('tab.sim')}); say(m); log(m, 'error'); return; }
   if (path.length) { const m = tr('sub.runInRoot'); say(m); log(m, 'warn'); return; }
   if (!doc.state.components.length && !model.netlist?.components?.length) { say(tr('run.empty')); log(tr('run.empty'), 'warn'); return; }
@@ -921,6 +926,7 @@ function showOp(msg) {
 const csv = (t) => String(t ?? '').split(/[,\s;]+/).filter(Boolean);
 /** DC and AC sweeps: the Worker runs the model many times (analysis.js) and answers with the curves. */
 async function runSweep(m) {
+  if (FUTURE_ANALYSES.has(an.type)) return;
   const kind = an.type, s = an[kind], out = csv(s.out).length ? csv(s.out) : probeList().map((p) => p.name);
   const numeric = (value, unit = '') => { try { return parseEngineeringQuantity(value, unit); } catch { return NaN; } };
   const spec = kind === 'dc' ? {param: s.param, start: numeric(s.start), stop: numeric(s.stop), points: numeric(s.points), out}

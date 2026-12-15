@@ -84,6 +84,7 @@
 }
 .ce-sim-types{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .ce-sim-types .ce-icon-btn{min-width:44px;min-height:44px;border:1px solid var(--line);background:var(--paper)}
+.ce-sim-types .ce-icon-btn.is-unavailable{opacity:.45;cursor:not-allowed;border-style:dashed}
 .ce-sim-types .ce-icon-btn[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
 
 #act-rot45:disabled,#sel-rot45[hidden]{display:none}

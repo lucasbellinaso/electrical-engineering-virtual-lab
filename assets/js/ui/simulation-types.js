@@ -30,20 +30,21 @@ export function mountSimulationSummary(play, {root, read, config}) {
   return {refresh, destroy() { root.removeEventListener('input',refresh); root.removeEventListener('change',refresh); while(controls.firstChild) { if(controls.firstChild===element) element.remove(); else controls.before(controls.firstChild); } controls.remove(); }};
 }
 
-export function mountSimulationTypes(select, {label = () => ''} = {}) {
+/** `unavailable`: optional `{type: () => tooltip}`; those types stay visible but aria-disabled (not selectable) and show the tooltip. */
+export function mountSimulationTypes(select, {label = () => '', unavailable = {}} = {}) {
   const group = document.createElement('div'); group.className = 'ce-sim-types'; group.setAttribute('role', 'group');
   const buttons = new Map();
   for (const type of ['op', 'dc', 'ac', 'tran']) {
     const option = [...select.options].find((entry) => entry.value === type); if (!option) continue;
     const button = document.createElement('button'); button.type = 'button'; button.className = 'ce-btn ce-icon-btn'; button.dataset.simType = type;
     button.append(strokeIcon('sim-' + type, {className:'ce-icon'}));
-    button.addEventListener('click', () => { if (select.disabled || select.value === type) return; select.value = type; select.dispatchEvent(new Event('change', {bubbles:true})); });
+    button.addEventListener('click', () => { if (select.disabled || unavailable[type] || select.value === type) return; select.value = type; select.dispatchEvent(new Event('change', {bubbles:true})); });
     group.append(button); buttons.set(type, {button, option});
   }
   select.hidden = true; select.after(group);
   function refresh() {
     group.setAttribute('aria-label', label());
-    for (const [type,{button,option}] of buttons) { const name=option.textContent; button.title=name; button.setAttribute('aria-label',name); button.setAttribute('aria-pressed',String(select.value===type)); button.disabled=select.disabled; }
+    for (const [type,{button,option}] of buttons) { const name=option.textContent; const tip=unavailable[type]?.(); const off=!!tip; button.title=off?`${name}: ${tip}`:name; button.setAttribute('aria-label',off?`${name}: ${tip}`:name); button.setAttribute('aria-pressed',String(select.value===type)); button.disabled=select.disabled; button.toggleAttribute('aria-disabled',off); if(off)button.setAttribute('aria-disabled','true'); button.classList.toggle('is-unavailable',off); }
   }
   select.addEventListener('change', refresh); refresh();
   return {refresh, destroy() { select.removeEventListener('change',refresh); group.remove(); select.hidden=false; }};
