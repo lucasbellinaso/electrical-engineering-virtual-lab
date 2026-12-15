@@ -755,10 +755,11 @@ try {
       await ev(`${H}.stack.undo();${H}.stack.undo();true`);
       assert.equal(await ev(`${H}.doc.state.components.length`), n0, 'undo removes it');
     }
-    assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent`),'t \u2264 0.1 s',`${app}: time unit is not repeated`);
+    assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent.split(String.fromCharCode(10))[0].split('→').pop().trim()`),'0.1 s',`${app}: time unit is not repeated`);
+    assert.ok((await ev(`document.querySelector('.ce-sim-summary').textContent`)).startsWith('t: '),`${app}: transient summary shows the step before the stop time`);
     await ev(`(()=>{const input=document.querySelector(${JSON.stringify(tranInput)});input.value='0.02';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
     const savedTran=await ev(`document.querySelector(${JSON.stringify(tranInput)}).value`);
-    assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent`),app==='spice'?'t ≤ 20 ms':'t ≤ 0.02 s',`${app}: transient summary displays stop time and unit`);
+    assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent.split(String.fromCharCode(10))[0].split('→').pop().trim()`),app==='spice'?'20 ms':'0.02 s',`${app}: transient summary displays stop time and unit`);
     if(app==='spice') {
       assert.ok(await ev(`document.querySelector('#sim-dialog [data-m="spice.unitsHint"]').textContent.includes('Meg')`),'Spice simulation dialog explains prefix conventions');
       await ev(`(()=>{const e=document.querySelector('#sim-tran-tstep');e.value='10u';e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
@@ -767,7 +768,7 @@ try {
     }
     if(app==='fastsim') {
       await ev(`(()=>{const e=document.querySelector('#sim-continuous');e.checked=true;e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
-      assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent`),'t = ∞','FastSim continuous simulation does not show a finite stop time');
+      assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent.split(String.fromCharCode(10))[0].split('→').pop().trim()`),'∞','FastSim continuous simulation does not show a finite stop time');
       await ev(`(()=>{const e=document.querySelector('#sim-continuous');e.checked=false;e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
     }
     if(app==='fastsim') {   // OP, Parameter Sweep and AC are future features there: visible, aria-disabled with a tip, and clicking does not select them
