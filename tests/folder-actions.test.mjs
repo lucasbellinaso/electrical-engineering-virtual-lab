@@ -58,7 +58,8 @@ test('excluir pede confirmação; recusar não apaga', async () => {
 
 test('menu: arquivo tem Duplicar, pasta não; textos nos três idiomas', async () => {
   const root = dir('r', {'a.json': file('a.json', ''), sub: dir('sub')});
-  assert.deepEqual(folderEntryMenu(await entryOf(root, 'a.json'), {}).map((i) => i.id), ['rename', 'duplicate', 'delete']);
+  assert.deepEqual(folderEntryMenu(await entryOf(root, 'a.json'), {}).map((i) => i.id), ['download', 'rename', 'duplicate', 'delete']);
+  assert.deepEqual(folderEntryMenu(await entryOf(root, 'a.json'), {open() {}}).map((i) => i.id), ['open', 'download', 'rename', 'duplicate', 'delete']);
   assert.deepEqual(folderEntryMenu(await entryOf(root, 'sub'), {}).map((i) => i.id), ['rename', 'delete']);
   for (const lang of ['pt-BR', 'en', 'es', 'fr']) assert.notEqual(folderActionText(lang, 'deleted', {name: 'x'}), 'deleted');
 });

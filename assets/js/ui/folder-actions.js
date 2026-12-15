@@ -2,22 +2,22 @@
 // Infraestrutura compartilhada: não conhece formatos nem aplicativos. O painel passa o item (de listVisibleDirectory), o idioma e os
 // ganchos; este módulo faz a pergunta (prompt/confirm), chama assets/js/project-directory.js e devolve a mensagem de resultado.
 // Os textos são deste módulo (pt-BR, en, es) para que os três aplicativos digam exatamente o mesmo.
-import {validLeaf, renameDirectoryEntry, duplicateDirectoryFile, removeDirectoryEntry, createDirectoryActionIcons} from '../project-directory.js?v=1.1.136';
+import {validLeaf, renameDirectoryEntry, duplicateDirectoryFile, removeDirectoryEntry, createDirectoryActionIcons, downloadFile} from '../project-directory.js?v=1.1.136';
 
 const TEXT = {
-  'pt-BR': {rename: 'Renomear', renameTip: 'Renomear', duplicate: 'Duplicar', duplicateTip: 'Duplicar', del: 'Excluir', delTip: 'Excluir do disco', renamePrompt: 'Novo nome no disco:', copyWord: 'cópia',
+  'pt-BR': {open: 'Abrir', download: 'Baixar', downloadErr: 'Não foi possível baixar {name}.', rename: 'Renomear', renameTip: 'Renomear', duplicate: 'Duplicar', duplicateTip: 'Duplicar', del: 'Excluir', delTip: 'Excluir do disco', renamePrompt: 'Novo nome no disco:', copyWord: 'cópia',
     renamed: '{name} renomeado para {to} no disco.', renameErr: 'Não foi possível renomear {name} no disco.', dirRenameErr: 'Não foi possível renomear {name}. O navegador pode não permitir renomear pastas não vazias.',
     invalid: 'Nome inválido: {to}.', ext: 'O arquivo precisa terminar em {ext}.',
     duplicated: '{name} criado no disco.', duplicateErr: 'Não foi possível duplicar {name} no disco.',
     deleteFile: 'Excluir permanentemente {name} do disco? Esta ação não pode ser desfeita.', deleteDir: 'Excluir permanentemente a pasta {name} e TODOS os seus arquivos e subpastas? Não é possível desfazer.',
     deleted: '{name} excluído do disco.', deleteErr: 'Não foi possível excluir {name} do disco.'},
-  en: {rename: 'Rename', renameTip: 'Rename', duplicate: 'Duplicate', duplicateTip: 'Duplicate', del: 'Delete', delTip: 'Delete from disk', renamePrompt: 'New name on disk:', copyWord: 'copy',
+  en: {open: 'Open', download: 'Download', downloadErr: 'Could not download {name}.', rename: 'Rename', renameTip: 'Rename', duplicate: 'Duplicate', duplicateTip: 'Duplicate', del: 'Delete', delTip: 'Delete from disk', renamePrompt: 'New name on disk:', copyWord: 'copy',
     renamed: '{name} renamed to {to} on disk.', renameErr: 'Could not rename {name} on disk.', dirRenameErr: 'Could not rename {name}. The browser may not support renaming nonempty folders.',
     invalid: 'Invalid name: {to}.', ext: 'The file name must end in {ext}.',
     duplicated: '{name} created on disk.', duplicateErr: 'Could not duplicate {name} on disk.',
     deleteFile: 'Permanently delete {name} from disk? This cannot be undone.', deleteDir: 'Permanently delete the folder {name} and ALL its files and subfolders? This cannot be undone.',
     deleted: '{name} deleted from disk.', deleteErr: 'Could not delete {name} from disk.'},
-  es: {rename: 'Renombrar', renameTip: 'Renombrar', duplicate: 'Duplicar', duplicateTip: 'Duplicar', del: 'Eliminar', delTip: 'Eliminar del disco', renamePrompt: 'Nuevo nombre en el disco:', copyWord: 'copia',
+  es: {open: 'Abrir', download: 'Descargar', downloadErr: 'No se pudo descargar {name}.', rename: 'Renombrar', renameTip: 'Renombrar', duplicate: 'Duplicar', duplicateTip: 'Duplicar', del: 'Eliminar', delTip: 'Eliminar del disco', renamePrompt: 'Nuevo nombre en el disco:', copyWord: 'copia',
     renamed: '{name} renombrado a {to} en el disco.', renameErr: 'No se pudo renombrar {name} en el disco.', dirRenameErr: 'No se pudo renombrar {name}. Puede que el navegador no permita renombrar carpetas no vacías.',
     invalid: 'Nombre no válido: {to}.', ext: 'El archivo debe terminar en {ext}.',
     duplicated: '{name} creado en el disco.', duplicateErr: 'No se pudo duplicar {name} en el disco.',
@@ -29,7 +29,7 @@ export const folderActionText = (lang, key, params = {}) => String((TEXT[lang] ?
 /**
  * @param {{kind:'file'|'directory',name:string,path:string,handle:object,parent:object}} entry item de listVisibleDirectory
  * @param {{lang?:string, accepted?:(name:string)=>boolean, extension?:string, say?:(text:string, isError:boolean)=>void,
- *   refresh?:()=>any, onRenamed?:(entry:object, newName:string)=>void, onDeleted?:(entry:object)=>void, onDuplicated?:(entry:object, name:string)=>void,
+ *   open?:(entry:object)=>void (item "Abrir" do menu), refresh?:()=>any, onRenamed?:(entry:object, newName:string)=>void, onDeleted?:(entry:object)=>void, onDuplicated?:(entry:object, name:string)=>void,
  *   prompt?:Function, confirm?:Function}} ctx
  *   accepted/extension: arquivos só podem ganhar nomes que o aplicativo abre (sem extensão digitada, mantém a atual).
  */
@@ -58,13 +58,18 @@ export function folderEntryOps(entry, ctx = {}) {
     try { await removeDirectoryEntry(entry, {recursive: isDir}); } catch { say(txt('deleteErr', {name: entry.name}), true); return false; }
     ctx.onDeleted?.(entry); await ctx.refresh?.(); say(txt('deleted', {name: entry.name}), false); return true;
   }
-  return {rename, duplicate, remove};
+  async function download() {
+    try { downloadFile(entry.name, await entry.handle.getFile()); return true; } catch { say(txt('downloadErr', {name: entry.name}), true); return false; }
+  }
+  return {rename, duplicate, remove, download};
 }
 
 /** Itens do menu de contexto (assets/js/ui/context-menu.js) para um item da árvore. */
 export function folderEntryMenu(entry, ctx = {}) {
   const txt = (key) => folderActionText(ctx.lang ?? 'en', key), ops = folderEntryOps(entry, ctx);
   return [
+    ...(entry.kind === 'file' && ctx.open ? [{id: 'open', label: txt('open'), run: () => ctx.open(entry)}] : []),
+    ...(entry.kind === 'file' ? [{id: 'download', label: txt('download'), run: ops.download}] : []),
     {id: 'rename', label: txt('rename'), run: ops.rename},
     ...(entry.kind === 'file' ? [{id: 'duplicate', label: txt('duplicate'), run: ops.duplicate}] : []),
     {id: 'delete', label: txt('del'), run: ops.remove},

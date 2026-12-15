@@ -46,7 +46,7 @@ export function createFolderPanel({host, tr, extensions, onOpen, getSave, getLan
   const tip = (b, key) => { const t = tr(key); b.title = t; b.setAttribute('aria-label', t); };
   const row = (depth, ...kids) => { const r = mk('div', 'ce-frow'); r.style.paddingLeft = `${6 + depth * 14}px`; r.setAttribute('role', 'treeitem'); r.append(...kids); return r; };
   /** Same rename / duplicate / delete as EEVL Scripts (assets/js/ui/folder-actions.js): icons on hover and the context menu (right click, menu key, long press). */
-  const opsCtx = () => ({lang: getLang(), accepted, extension: extensions[0], say: (text, isError) => { if (isError) { errKey = ''; } notice = text; render(); },
+  const opsCtx = () => ({lang: getLang(), accepted, extension: extensions[0], open: (e) => { if (accepted(e.name)) openDisk(e); }, say: (text, isError) => { if (isError) { errKey = ''; } notice = text; render(); },
     refresh: () => refreshList(), onRenamed: (e, to) => { const next = e.path.slice(0, e.path.length - e.name.length) + to; for (const x of [...expanded]) if (x === e.path || x.startsWith(e.path + '/')) { expanded.delete(x); expanded.add(next + x.slice(e.path.length)); } if (current?.kind === 'disk' && (current.path === e.path || current.path.startsWith(e.path + '/'))) current = {kind: 'disk', path: next + current.path.slice(e.path.length)}; },
     onDeleted: (e) => { for (const x of [...expanded]) if (x === e.path || x.startsWith(e.path + '/')) expanded.delete(x); if (current?.kind === 'disk' && (current.path === e.path || current.path.startsWith(e.path + '/'))) current = null; }});
   const withActions = (r, e) => { r.dataset.path = e.path; r.append(folderEntryActionIcons(e, opsCtx())); r.classList.add('eevl-directory-row'); return r; };
