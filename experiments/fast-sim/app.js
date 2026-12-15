@@ -24,6 +24,7 @@ import {mountSimulationTypes, mountSimulationSummary, formatEventResolution} fro
 import {initDockShell, stackChromePx} from '../../assets/js/ui/editor-shell.js?v=1.1.183';
 import {mountConsolePanel} from '../../assets/js/ui/console-panel.js?v=1.1.183';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
+import {estimateBytes} from '../../assets/js/ui/state-size.js?v=1.1.183';
 import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.183';
 import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.183';
 import {enhanceIntegerField} from '../../assets/js/ui/int-stepper.js?v=1.1.183';
@@ -225,6 +226,7 @@ function toggleProbeAt(netId) {
 }
 
 // ---------- status, console ----------
+const SIM_STATE_BUDGET = 100 * 1024 * 1024;   // bytes of results kept for the tabs that are not open (the least recently used lose theirs first)
 const say = (text) => { $('#run-status').textContent = text; };
 /** The bottom panel (assets/js/ui/console-panel.js, shared with Spice) has two tabs: Warnings (kind 'warn' | 'error': diagnostics, errors, simulation warnings; it also holds "Shortcuts and gestures") and Output (everything else: script output, run log, run statistics). */
 let consolePanel;
@@ -1283,7 +1285,7 @@ async function boot() {
   textEditor = await createCodeEditor({host: $('#text-host'), label: tr('text.label'), text: '', onChange: () => { textDirty = true; textConfirm = null; projectTabs.markDirty(); invalidateSimulationResults(); }});
   refreshTextState();
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-fast-sim-figures'});
-  projectTabs.registerState('sim', {capture: captureSim, restore: restoreSim});
+  projectTabs.registerState('sim', {capture: captureSim, restore: restoreSim, size: estimateBytes, budget: SIM_STATE_BUDGET, onEvict: (name) => say(tr('run.evicted', {name}))});
   wsPanel = createWorkspacePanel({body: $('#ws-body'), table: $('#ws-table'), empty: $('#ws-empty'), newFig: $('#ws-newfig'), tr, getLang: () => lang, onPlot: plotSignals, menu: (row) => {
     const sig = row.kind === 'signal', id = row.name.replace(/[^A-Za-z0-9_]/g, '_');
     const lines = sig ? ['figure;', `plot(t, ${id});`, `title('${row.name}'); grid on;`] : ['figure;', `plot(${row.name});`, `title('${row.name}'); grid on;`];

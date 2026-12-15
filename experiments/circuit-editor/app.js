@@ -27,6 +27,7 @@ import {runInitScript, runFinalScript} from '../../assets/js/circuits/workspace-
 import {signalIdentifier, signalIdentifierCollisions, diodeStepRows} from '../../assets/js/circuits/circuit-workspace.js?v=1.1.183';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
 import {mountConsolePanel} from '../../assets/js/ui/console-panel.js?v=1.1.183';
+import {estimateBytes} from '../../assets/js/ui/state-size.js?v=1.1.183';
 import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.183';
 import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.183';
 import {canvasSvg, exportCanvas} from '../../assets/js/editor/view/canvas-export.js?v=1.1.183';
@@ -389,6 +390,7 @@ async function exportSvgFile() {
 }
 
 // ---------- project tabs (assets/js/ui/doc-tabs.js): one snapshot of the schematic per open project ----------
+const SIM_STATE_BUDGET = 100 * 1024 * 1024;   // bytes of results kept for the tabs that are not open (the least recently used lose theirs first)
 let projectTabs;
 function makeProjectTabs() {
   return createDocTabs({host: $('#doc-tabs'), tr, alwaysShow: true, onNew: newCanvas,
@@ -585,7 +587,7 @@ async function boot() {
     buildCircuit: async (kind) => { const values = await simulationValues(); try { return buildNetlist(doc, kind === 'dc' ? {analysis: 'op', probes: true, values} : {probes: true, values}).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
     nodeLabel: (node) => displayNodeName(netlistNodeNames(lastNetlist ?? ''), node)});
   $('#palette-search').addEventListener('input', filterPalette);
-  projectTabs.registerState('sim', {capture: captureSim, restore: restoreSim, clone: cloneSim});
+  projectTabs.registerState('sim', {capture: captureSim, restore: restoreSim, clone: cloneSim, size: (s) => estimateBytes(s.data), budget: SIM_STATE_BUDGET, onEvict: (name) => saying(tr('simEvicted', {name}))});
   // Results belong to what was simulated: any edit of the drawing, the netlist or the initial script invalidates them. The FINAL script only reads the results, so
   // typing it in the Scripts tab keeps them (and the Workspace variables the script is about to use).
   const simulatedKey = () => { const st = doc.state; return JSON.stringify({...st, counters: null, components: st.components.filter((c) => c.params?.role !== 'post')}); };

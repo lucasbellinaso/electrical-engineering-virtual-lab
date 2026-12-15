@@ -96,16 +96,16 @@ try {
   const runAndWait = async () => {
     await ev(`${T}.runSimulation();true`);
     try { await wait(() => ev(`!document.querySelector('#run-sim').disabled && !!window.__fastSimLastResult`), 'run finished'); }
-    catch (e) { throw Error(e.message + '\n' + await ev(`document.querySelector('#console, .ce-console, #log')?.innerText?.slice(-600) || document.body.innerText.slice(-600)`)); }
+    catch (e) { throw Error(e.message + '\n' + await ev(`'status='+document.querySelector('#run-status').textContent+' warn='+[...document.querySelectorAll('.ce-console-body li, .ce-con-line, [data-kind]')].map(x=>x.textContent).join(' / ').slice(0,500)`)); }
   };
   await ev(`${T}.openExample('rl-pi');true`);
-  await wait(() => ev(`${T}.projectTabs.list().some(t=>/rl/i.test(t.name)||t.name!=='model')`), 'example A open');
+  await wait(() => ev(`${T}.doc.state.components.length>0`), 'example A open');   // the example loads asynchronously (fetch)
   await runAndWait();
   const a1 = await state();
   assert.ok(a1.figs.length >= 1 && a1.rows >= 1, `tab A has figures and workspace rows: ${JSON.stringify(a1)}`);
   // opening another example opens a new tab; tab A keeps its simulation
   await ev(`${T}.openExample('anti-windup');true`);
-  await wait(() => ev(`${T}.projectTabs.list().length===2`), 'example B open');
+  await wait(() => ev(`${T}.projectTabs.list().length===2 && ${T}.doc.state.components.length>0`), 'example B open');
   const b0 = await state();
   assert.deepEqual([b0.figs.length, b0.rows], [0, 0], `new tab starts without the previous results: ${JSON.stringify(b0)}`);
   await runAndWait();
