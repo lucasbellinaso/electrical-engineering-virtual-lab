@@ -529,8 +529,8 @@ function blockBody(ctx, spec, component) {
   }
   if (sym === 'product' || sym === 'divide') {
     // rounded square (body 10..50 x 10..50 of a 60 x 60 frame) or rounded rectangle (rect: body 10..70 of an 80 wide frame); leads of one grid step.
-    // product: inputs left + below (+ above) or ALL on the right with the output on the left; divide: N left, D below, or both on the left.
-    const lay = sym === 'product' ? productLayout(ctx.p) : divideLayout(ctx.p), rect = lay === 'rect', right = sym === 'product' && rect;
+    // product: inputs left + below (+ above) or all on the left (rectangle); divide: N left, D below, or both on the left.
+    const lay = sym === 'product' ? productLayout(ctx.p) : divideLayout(ctx.p), rect = lay === 'rect';
     const x0 = 10, x1 = W - 10, y0 = rect ? 5 : 10, y1 = rect ? H - 5 : H - 10;   // rectangle: 5 px above the first and below the last row, like the other boxes
     add('rect', {x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: BLOCK_RX, fill: 'none'});
     for (const [i, q] of ins.entries()) {
@@ -540,7 +540,7 @@ function blockBody(ctx, spec, component) {
       if (sym === 'divide') text(i === 0 ? 'N' : 'D', x + dx * 18 + (dy ? 8 : 0), y + dy * 18 + (dx ? -8 : 0), 9, {tex: i === 0 ? 'N' : 'D'});   // numerator and denominator pins are labelled on the drawing
     }
     const out = outs[0].offset;
-    path(right ? `M${out.x} ${out.y}H${x0}` : `M${x1} ${out.y}H${out.x}`);
+    path(`M${x1} ${out.y}H${out.x}`);
     text(sym === 'product' ? '×' : '÷', (x0 + x1) / 2, (y0 + y1) / 2, 16, {tex: sym === 'product' ? '\\times' : '\\div'});
     return;
   }

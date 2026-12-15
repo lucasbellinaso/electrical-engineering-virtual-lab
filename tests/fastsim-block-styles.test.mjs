@@ -100,8 +100,8 @@ test('Fast Sim product and divide: rounded square / rectangle layouts, the layou
   const pins = (type, p) => getSpec(type, p).ports.map((q) => [q.id, q.offset.x, q.offset.y]);
   assert.deepEqual(pins('product', {n: 2, symbolStyle: 'square'}), [['u1', 0, 30], ['u2', 30, 60], ['y', 60, 30]]);
   assert.deepEqual(pins('product', {n: 3, symbolStyle: 'square3'}), [['u1', 0, 30], ['u2', 30, 60], ['u3', 30, 0], ['y', 60, 30]]);
-  assert.deepEqual(pins('product', {n: 2, symbolStyle: 'rect'}), [['u1', 80, 20], ['u2', 80, 40], ['y', 0, 30]]);   // rectangle: every input on the right
-  assert.deepEqual(pins('product', {n: 4, symbolStyle: 'rect'}).map((q) => q[1]), [80, 80, 80, 80, 0]);
+  assert.deepEqual(pins('product', {n: 2, symbolStyle: 'rect'}), [['u1', 0, 20], ['u2', 0, 40], ['y', 80, 30]]);   // rectangle: every input on the left
+  assert.deepEqual(pins('product', {n: 4, symbolStyle: 'rect'}).map((q) => q[1]), [0, 0, 0, 0, 80]);
   assert.deepEqual(pins('divide', {symbolStyle: 'square'}), [['n', 0, 30], ['d', 30, 60], ['y', 60, 30]]);
   assert.deepEqual(pins('divide', {symbolStyle: 'rect'}), [['n', 0, 20], ['d', 0, 40], ['y', 80, 30]]);
   assert.deepEqual(pins('product', {n: 2}), pins('product', {n: 2, symbolStyle: 'square'}), 'older files (no style) take the square');

@@ -426,7 +426,7 @@ const SUM_PARAMS = {signs: txt('+-'), over: {type: 'enum', options: ['ports', 'e
   def('sum', {prefix: 'SUM', cat: 'linear', centre: true, layout: sumPorts, W: first.W, H: first.H, ports: first.ports, params: SUM_PARAMS, val: ['signs', '']});
 }
 // Product and divide: rounded square or rectangle (never a circle), every lead one grid step (10 px). Layouts (icons, `symbolStyle`):
-//  product: square (2 inputs: left + below), square3 (3: left, below, above), rect (rectangle, 2 or more inputs, ALL on the right side, the output on the left);
+//  product: square (2 inputs: left + below), square3 (3: left, below, above), rect (rectangle, 2 or more inputs, all on the left side, the output on the right);
 //  divide: square (N left, D below), rect (N and D both on the left). The layout of the product defines the number of inputs (derive); older files take the default.
 export const PRODUCT_STYLES = Object.freeze(['square', 'square3', 'rect']);
 export const DIVIDE_STYLES = Object.freeze(['square', 'rect']);
@@ -439,7 +439,7 @@ export function productLayout(p) {
 export const divideLayout = (p) => (p.symbolStyle === 'rect' ? 'rect' : 'square');
 function productPorts(p) {
   const n = countOf(p, 'n'), lay = productLayout(p), ins = seqIds('u', n);
-  if (lay === 'rect') { const H = Math.max(60, 20 * n + 20); return {W: 80, H, ports: [...ins.map((id, i) => port('in', id, 80, 20 + 20 * i)), port('out', 'y', 0, H / 2)]}; }
+  if (lay === 'rect') { const H = Math.max(60, 20 * n + 20); return {W: 80, H, ports: [...ins.map((id, i) => port('in', id, 0, 20 + 20 * i)), port('out', 'y', 80, H / 2)]}; }
   const at = lay === 'square' ? [[0, 30], [30, 60]] : [[0, 30], [30, 60], [30, 0]];
   return {W: 60, H: 60, ports: [...ins.map((id, i) => port('in', id, ...at[i])), port('out', 'y', 60, 30)]};
 }
