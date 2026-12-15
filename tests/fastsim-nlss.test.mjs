@@ -8,8 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { runModel } from '../assets/js/fastsim/runner.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-nlss-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 
 /** Modelo: constante `u` -> nlss -> probes y1..ynout. */
@@ -118,6 +117,7 @@ import { parseModelText, printModelText, mergeTextIntoModel } from '../assets/js
 import { createRegistry } from '../assets/js/editor/document.js';
 import { fastsimDomain, getSpec, FASTSIM_CATEGORIES } from '../assets/js/editor/domains/fastsim.js';
 import { EXAMPLES } from '../experiments/fast-sim/examples.js';
+import { makeLoader } from './helpers/harness.mjs';
 
 const example = (id) => { const p = parseModelText(readFileSync(new URL(`../experiments/fast-sim/examples/${id}.evlm`, import.meta.url), 'utf8')); assert.equal(p.ok, true, JSON.stringify(p.errors)); return mergeTextIntoModel(null, p).model; };
 

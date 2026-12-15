@@ -9,12 +9,11 @@ import { runModel } from '../assets/js/fastsim/runner.js';
 import { createNetwork } from '../assets/js/fastsim/network.js';
 import { BLOCKS } from '../assets/js/fastsim/blocks.js';
 import { thermalParams, THERMAL_BIN } from '../assets/js/fastsim/devices.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fsp1-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
-const C = (id, type, ports, params = {}) => ({ id, type, ports, params });
 const model = (components, simulation, extra = {}) => ({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components }, simulation: { tStop: 1e-3, dt: 1e-4, decimation: 1, ...simulation }, ...extra });
 const run = (m) => runModel(m, {}, { loader });
 const last = (a) => a[a.length - 1];

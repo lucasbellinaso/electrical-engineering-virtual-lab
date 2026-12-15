@@ -11,12 +11,11 @@ import { STRING_PARAMS as SUB_STRING_PARAMS } from '../assets/js/fastsim/submode
 import { BLOCKS } from '../assets/js/fastsim/blocks.js';
 import { igbtConductionLoss } from '../assets/js/fastsim/devices.js';
 import { simulate, MAX_RECORDED } from '../assets/js/fastsim/engine.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fsr-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
-const C = (id, type, ports, params = {}) => ({ id, type, ports, params });
 const model = (components, simulation, extra = {}) => ({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components }, simulation: { tStop: 0.01, dt: 1e-5, decimation: 1, ...simulation }, ...extra });
 const run = (m, p) => runModel(m, p, { loader });
 

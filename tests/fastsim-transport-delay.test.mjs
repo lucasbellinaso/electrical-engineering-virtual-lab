@@ -6,10 +6,10 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {FASTSIM_CATEGORIES} from '../assets/js/editor/domains/fastsim.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
+import { makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fstd-'));
-let seq = 0;
-const loader = (code) => { const file = join(dir, `m${seq++}.mjs`); writeFileSync(file, code); return import(pathToFileURL(file).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, {recursive: true, force: true}));
 
 const run = (tau) => runModel({

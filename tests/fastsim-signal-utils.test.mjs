@@ -9,12 +9,11 @@ import { runModel } from '../assets/js/fastsim/runner.js';
 import { portSpecs } from '../assets/js/fastsim/model.js';
 import { fastsimDomain, getSpec } from '../assets/js/editor/domains/fastsim.js';
 import { parseModelText, printModelText } from '../assets/js/fastsim/text-model.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fssu-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
-const C = (id, type, ports, params = {}) => ({ id, type, ports, params });
 const model = (components) => ({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components }, simulation: { tStop: 1e-3, dt: 1e-4, decimation: 1 } });
 const probe = (n) => C(`P_${n}`, 'probe', { u: n }, { name: n });
 const run = (comps, logs) => runModel(model(comps), {}, { loader, onLog: logs ? (s) => logs.push(s) : undefined });

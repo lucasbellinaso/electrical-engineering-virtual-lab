@@ -20,11 +20,11 @@ import {validateModel, flattenModel, compileModel, toNetlist, attachNamedMeters,
 import {buildDiagram} from '../assets/js/fastsim/netlist-diagram.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
 import {parseModelText, printModelText} from '../assets/js/fastsim/text-model.js';
+import { makeLoader } from './helpers/harness.mjs';
 
 // Fast Sim scripts run through a module loader (as tests/fastsim-components.test.mjs): files in a temporary folder
 const dir = mkdtempSync(join(tmpdir(), 'eevl-meter-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, {recursive: true, force: true}));
 const onGrid = (v) => Math.abs(v / 10 - Math.round(v / 10)) < 1e-9;
 const SPICE_PARAMS = [];   // every combination worth drawing: styles x output, and the signs sweep

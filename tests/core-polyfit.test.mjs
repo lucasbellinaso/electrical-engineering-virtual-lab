@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {polyfit,polyval} from '../assets/js/core/polynomial.js';
+import { nearRel12 as near } from './helpers/harness.mjs';
 
-const near=(a,b,tol=1e-12)=>assert.ok(Math.abs(a-b)<=tol*Math.max(1,Math.abs(b)),`${a} != ${b}`);
 const nearAll=(a,b,tol)=>{assert.equal(a.length,b.length);a.forEach((v,i)=>near(v,b[i],tol));};
 
 test('polyfit recupera os coeficientes de dados polinomiais exatos',()=>{

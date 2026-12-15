@@ -10,12 +10,11 @@ import { runModel } from '../assets/js/fastsim/runner.js';
 import { createRegistry, fromJSON } from '../assets/js/editor/document.js';
 import { fastsimDomain, normalizeComponent } from '../assets/js/editor/domains/fastsim.js';
 import { valueText, rateReadoutLines } from '../assets/js/editor/domains/fastsim-view.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fsq-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
-const C = (id, type, ports, params = {}) => ({ id, type, ports, params });
 const P = (sig) => C(`P_${sig}`, 'probe', { u: sig }, { name: sig });
 const model = (components, simulation = {}) => ({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components }, simulation: { tStop: 1e-3, dt: 1e-4, decimation: 1, ...simulation } });
 const run = (m) => runModel(m, {}, { loader });

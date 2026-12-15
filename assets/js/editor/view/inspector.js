@@ -281,7 +281,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           input.addEventListener('eev-linked', () => { r.update(); updateSub(); });
           updateSub();
           wrap.append(r.row, subRow); line.append(wrap);
-        } else if (name === 'symbolStyle' || name === 'poles' || (name === 'angle' && comp.type === 'gearbox') || (name === 'op' && comp.type === 'logic') || (name === 'carrier' && comp.type === 'pwm') || (name === 'layout' && comp.type === 'integrator')) {   // `thermal` stays a list: its options draw the same miniature
+        } else if (name === 'symbolStyle' || name === 'poles' || (name === 'angle' && comp.type === 'gearbox') || (name === 'op' && comp.type === 'logic') || (name === 'carrier' && comp.type === 'pwm') || (name === 'mode' && comp.type === 'unwrap') || (name === 'layout' && comp.type === 'integrator')) {   // `thermal` stays a list: its options draw the same miniature
           input.hidden = true;
           const wrap = h('div', {class: 'eev-kind'});
           // voltmeter / ammeter: "with signal output" is a symbol of its own in the grid (the stored `output` flag follows it; no separate field)
@@ -297,7 +297,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
             if (typeof thumbnail !== 'function') return null;
             try {
               const style = meterIcons ? baseOf(styleId) : styleId;
-              let draft = {...comp.params, [name === 'angle' || name === 'poles' || name === 'op' || name === 'carrier' || name === 'layout' ? name : 'symbolStyle']: style};
+              let draft = {...comp.params, [name === 'angle' || name === 'poles' || name === 'op' || name === 'carrier' || (name === 'mode' && comp.type === 'unwrap') || (name === 'layout' && comp.type === 'integrator') ? name : 'symbolStyle']: style};
               if (meterIcons) draft.output = styleId.endsWith('-out');
               if (name === 'symbolStyle' && 'poles' in draft) draft.poles = '1';   // one pole shows the command choice; four would shrink it away
               const tdesc = registry.getType(comp.type);

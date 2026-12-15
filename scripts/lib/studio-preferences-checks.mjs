@@ -1,9 +1,8 @@
 // Real page, service worker and Cache Storage; an isolated browser profile is supplied by the runner.
 import assert from 'node:assert/strict';
-const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+import { createStudioHarness, sleep } from './studio-harness.mjs';
 export async function runPreferencesChecks({cdp,base}){
- const results=[];
- const ev=async expression=>{const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
+ const { results, ev } = createStudioHarness({ cdp });
  const wait=async(expression,ms=20000)=>{const start=Date.now();while(Date.now()-start<ms){try{if(await ev(expression))return;}catch{}await sleep(100);}throw Error('timeout: '+expression);};
  const test=async(name,fn)=>{try{await fn();results.push({name,status:'PASS'});}catch(error){results.push({name,status:'FAIL',detail:error.message});}};
  const ready="document.body?.dataset.ready==='1' && !!document.querySelector('#cm-host')?.shadowRoot?.querySelector('.cm-content') && !!document.querySelector('.offline-button')";

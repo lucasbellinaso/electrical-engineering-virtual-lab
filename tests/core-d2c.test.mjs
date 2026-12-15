@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {d2c, c2d, ss2tf} from '../assets/js/core/control.js';
 import {logm, expm} from '../assets/js/core/matrix.js';
+import { nearAbs as near } from './helpers/harness.mjs';
 
 // Fixture gerada por scripts/reference/gen_d2c.py. Referência = d2c do autor (python-control não tem d2c),
 // validada no gerador por c2d(d2c(sys)) = sys (ZOH) e FT recuperada = FT do protótipo (Tustin).
@@ -33,7 +34,6 @@ const samePoly = (a, b, tol, msg) => {
   x.forEach((v, i) => assert.ok(Math.abs(v - y[i]) <= tol, `${msg}[${i}]: ${v} vs ${y[i]}`));
 };
 const norm = (t) => ({ num: trim(t.num).map((c) => c / trim(t.den)[0]), den: trim(t.den).map((c) => c / trim(t.den)[0]) });
-const near = (a, b, tol, msg = '') => assert.ok(Math.abs(a - b) <= tol, `${msg} ${a} vs ${b} (tol ${tol})`);
 
 /* ------------------------- logm ------------------------- */
 

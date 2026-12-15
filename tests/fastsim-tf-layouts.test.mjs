@@ -11,12 +11,11 @@ import { createRegistry } from '../assets/js/editor/document.js';
 import { fastsimDomain, normalizeComponent } from '../assets/js/editor/domains/fastsim.js';
 import { buildDiagram } from '../assets/js/fastsim/netlist-diagram.js';
 import { portSpecs } from '../assets/js/fastsim/model.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-tfl-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
-const C = (id, type, ports, params = {}) => ({ id, type, ports, params });
 const run = (block, sim = {}) => runModel({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components: [C('S', 'step', { y: 'u' }, { t0: 0.01, before: 0, after: 1 }), block, C('P', 'probe', { u: 'y' }, { name: 'y' })] }, simulation: { tStop: 1, dt: 1e-3, decimation: 1, ...sim } }, {}, { loader });
 const same = async (a, b, tol, sim) => {
   const [ra, rb] = [await run(a, sim), await run(b, sim)];

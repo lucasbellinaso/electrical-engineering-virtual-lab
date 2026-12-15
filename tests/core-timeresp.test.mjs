@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {tfToSS, lsim, step, impulse, initial, stepinfo, defaultTime} from '../assets/js/core/timeresp.js';
 import {c2d} from '../assets/js/core/control.js';
 import {linspace} from '../assets/js/core/numeric.js';
+import { nearAbs as near } from './helpers/harness.mjs';
 
 // Fixture gerada por scripts/reference/gen_timeresp.py (NumPy 2.5.3 / SciPy 1.18.1).
 const FIX = JSON.parse(readFileSync(new URL('./fixtures/core-timeresp.json', import.meta.url), 'utf8'));
@@ -22,7 +23,6 @@ const TOL = {
   stepinfo: 1e-12,  // mesma entrada y do fixture; só diferenças de aritmética de ponto flutuante
 };
 
-const near = (a, b, tol, msg = '') => assert.ok(Math.abs(a - b) <= tol, `${msg} ${a} vs ${b} (tol ${tol})`);
 const sameNum = (a, b, tol, msg = '') => {
   if (Number.isNaN(b)) return assert.ok(Number.isNaN(a), `${msg} esperado NaN, obtido ${a}`);
   return near(a, b, tol, msg);

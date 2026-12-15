@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runModel } from '../assets/js/fastsim/runner.js';
 import { createNetwork } from '../assets/js/fastsim/network.js';
+import { C } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fsic-'));
 let seq = 0;
@@ -16,7 +17,6 @@ const loader = (code) => {
 };
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 
-const C = (id, type, ports, params = {}) => ({ id, type, ports, params });
 const P = (sig, name = sig) => C(`P_${name}`, 'probe', { u: sig }, { name });
 const model = (components, simulation) => ({
   format: 'eevl-fastsim-model', version: 1, name: 'independent-clocks',

@@ -4,9 +4,9 @@ import {existsSync, readFileSync} from 'node:fs';
 import {expandNetlistText, evaluateExpression, splitTokens, EXPAND_LIMITS} from '../assets/js/circuits/netlist-expand.js';
 import {runCircuitAnalysis} from '../assets/js/circuits/analysis-core.js';
 import {parseNetlistText} from '../assets/js/editor/domains/analog-sync.js';
+import { nearRel as near } from './helpers/harness.mjs';
 
 const ev = (s, scope = {}) => evaluateExpression(s, new Map(Object.entries(scope)));
-const near = (a, b, tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${a} != ${b}`);
 const errs = (r) => r.diagnostics.filter((d) => d.severity === 'error').map((d) => d.code);
 const op = (netlist, files) => runCircuitAnalysis({kind: 'op', netlist, files}).result.nodeVoltages;
 

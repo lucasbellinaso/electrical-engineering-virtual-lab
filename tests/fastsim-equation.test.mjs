@@ -9,12 +9,11 @@ import {createDocument, createRegistry} from '../assets/js/editor/document.js';
 import {createCommandStack} from '../assets/js/editor/commands.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
 import {analyzeEquation} from '../assets/js/fastsim/equation.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fseq-'));
-let seq = 0;
-const loader = (code) => { const file = join(dir, `m${seq++}.mjs`); writeFileSync(file, code); return import(pathToFileURL(file).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, {recursive: true, force: true}));
-const C = (id, type, ports, params = {}) => ({id, type, ports, params});
 
 function model(expr, sources, {constants = {}, init = '', functions = ''} = {}) {
   const exprs = [].concat(expr), outs = exprs.map((_, k) => (k ? `y${k + 1}` : 'y'));

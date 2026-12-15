@@ -2,18 +2,11 @@
 // extensão oculta, rolagem, ⌄, arrasto, Ctrl+Shift+←/→, menu de contexto e Desfazer de fechar; celular 390 px.
 // TABSHOTS=/pasta grava capturas de tela (computador e celular, claro e escuro). Ferramenta de desenvolvimento.
 import { mkdir, writeFile } from 'node:fs/promises';
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+import { createStudioHarness, sleep } from './studio-harness.mjs';
 const MOD = { alt: 1, ctrl: 2, shift: 8 };
 
 export async function runTabsChecks({ cdp, events, base }) {
-  const results = [];
-  const record = (name, ok, detail = '') => results.push({ name, status: ok ? 'PASS' : 'FAIL', detail: ok ? '' : String(detail) });
-  const test = async (name, fn) => { try { const r = await fn(); record(name, r === undefined || r === true, r) } catch (e) { record(name, false, (e && e.message) || e); } };
-  const ev = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
+  const { results, record, test, ev } = createStudioHarness({ cdp });
   const waitFor = async (expr, ms = 6000) => {
     const t0 = Date.now();
     for (;;) { let v; try { v = await ev(expr); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) return false; await sleep(80); }

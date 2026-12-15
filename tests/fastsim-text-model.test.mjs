@@ -10,10 +10,10 @@ import { createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
 import { parseModelText, printModelText, mergeTextIntoModel, sameTopology } from '../assets/js/fastsim/text-model.js';
 import { createDocument } from '../assets/js/editor/document.js';
 import { createCommandStack } from '../assets/js/editor/commands.js';
+import { makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fstxt-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 const ex = (n) => JSON.parse(readFileSync(new URL(`../experiments/fast-sim/examples/${n}.json`, import.meta.url), 'utf8'));
 const dedent = (s) => String(s).replace(/\s+$/, '');

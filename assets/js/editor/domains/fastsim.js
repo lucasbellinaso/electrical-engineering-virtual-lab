@@ -585,8 +585,9 @@ dynBlock('mathfn', (p) => ({ins: p.fn === 'atan2' || p.fn === 'mod' ? ['u', 'v']
 // divide: always two inputs, N (numerator) and D (denominator) (SHARED-COMPONENTS.md, 3.2); the zero-denominator policy is a parameter, not hidden in the symbol
 block('divide', ['n', 'd'], ['y'], {prefix: 'DIV', cat: 'math', centre: true, params: {zero: MODE(['error', 'clamp', 'zero'], 'error'), eps: num('1e-9')}});
 // lut: 1-D table, one input and one output; xtab/ytab are the table vectors (text, literal or expression). Not named x/y: the text form rejects a parameter and a port with the same name
-// unwrap: continuous angle from a wrapped one (a PLL's phase detector); `period` 2π (360 for degrees)
-block('unwrap', ['u'], ['y'], {prefix: 'UW', cat: 'math', params: {period: txt('2*pi')}});
+// Wrap / unwrap angle: `mode` unwrap (default) = continuous angle from a wrapped one (a PLL's phase detector); wrap = a continuous angle brought to [-period/2, period/2).
+// `period` 2π (360 for degrees). The type keeps the name `unwrap` (saved files).
+block('unwrap', ['u'], ['y'], {prefix: 'UW', cat: 'math', params: {mode: {...MODE(['unwrap', 'wrap'], 'unwrap'), since: true}, period: txt('2*pi')}});
 block('lut', ['u'], ['y'], {prefix: 'LUT', cat: 'math', params: {xtab: txt('[0 1]'), ytab: txt('[0 1]'), method: MODE(['linear', 'nearest', 'previous'], 'linear'), extrapolation: MODE(['clamp', 'linear', 'error'], 'clamp')}});
 block('sigswitch', ['u1', 'ctrl', 'u3'], ['y'], {prefix: 'SWS', cat: 'routing', params: {criterion: MODE(['>=', '>', '~=0'], '>='), threshold: num('0')}});
 // submodel connection ("Conexão de submodelo"): ONE editor type; `portKind` chooses what it is: e (electrical) | m (rotational mechanical) | th (thermal) | in (signal input of the

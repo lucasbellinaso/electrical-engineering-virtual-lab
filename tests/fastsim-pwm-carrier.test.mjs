@@ -9,12 +9,11 @@ import { runModel } from '../assets/js/fastsim/runner.js';
 import { portSpecs } from '../assets/js/fastsim/model.js';
 import { fromJSON } from '../assets/js/editor/document.js';
 import { createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fspwm-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
-const C = (id, type, ports, params = {}) => ({ id, type, ports, params });
 const T = 1e-5;
 
 /** Razão cíclica da saída `pin` de um PWM de três entradas, medida numa chave com resistor. */

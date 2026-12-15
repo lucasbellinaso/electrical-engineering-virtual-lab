@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {compileBlock, BLOCK_KINDS, MATH_FUNCTIONS} from '../assets/js/circuits/block-expressions.js';
 import {parseBehavioralExpression as parse} from '../assets/js/circuits/behavioral-expression.js';
+import { nearRel as near } from './helpers/harness.mjs';
 
-const near = (a, b, tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${a} != ${b}`);
 const throwsAs = (fn, Ctor, pattern) => assert.throws(fn, err => err instanceof Ctor && pattern.test(err.message), `expected ${Ctor.name} ${pattern}`);
 
 /** Compile, parse with the real parser, check its node list, and evaluate at the given node voltages. */

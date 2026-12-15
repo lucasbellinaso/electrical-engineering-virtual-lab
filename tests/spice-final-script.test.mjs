@@ -6,10 +6,10 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {evaluateFinal, signalIdentifier} from '../assets/js/circuits/circuit-workspace.js';
+import { makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'final-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 const t = Float64Array.from([0, 1, 2, 3]), vout = Float64Array.from([0, 2, 4, 6]);
 
 test('signalIdentifier: names of signals become identifiers', () => {

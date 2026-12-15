@@ -6,12 +6,11 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {FASTSIM_CATEGORIES, fastsimDomain} from '../assets/js/editor/domains/fastsim.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fssh-'));
-let seq = 0;
-const loader = (code) => { const file = join(dir, `m${seq++}.mjs`); writeFileSync(file, code); return import(pathToFileURL(file).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, {recursive: true, force: true}));
-const C = (id, type, ports, params = {}) => ({id, type, ports, params});
 const run = (components) => runModel({format: 'eevl-fastsim-model', version: 1, netlist: {components}, simulation: {tStop: 1, dt: 1e-3, decimation: 1, mechDecimation: 1}}, {}, {loader});
 const near = (a, b, m) => assert.ok(Math.abs(a - b) < 5e-3 * Math.max(1, Math.abs(b)), `${m}: ${a} != ${b}`);
 const last = (res, name) => res.signals[name].at(-1);
