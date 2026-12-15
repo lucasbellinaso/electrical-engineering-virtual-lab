@@ -290,6 +290,10 @@ const BLOCK = {
   minmax: ({text, p}) => text(p.op === 'max' ? 'max' : 'min', 'mid', 'mid', 13, {tex: p.op === 'max' ? '\\max' : '\\min'}),
   mathfn: ({text, p}) => text(short(p.fn, 9) + '(u)', 'mid', 'mid', 12, {tex: '\\operatorname{' + String(short(p.fn, 9)).replace(/[^A-Za-z0-9]/g, '') + '}(u)'}),
   sigswitch: ({text, p}) => text(p.criterion === '~=0' ? '≠0' : p.criterion === '>' ? '> t' : '≥ t', 'mid', 'mid', 12),
+  simple_c: ({text, W, H, spec}) => {
+    for (const q of spec.ports) { const input=q.id.startsWith('u'); const n=q.id.slice(1); text((input?'x':'y')+n,input?12:W-12,q.offset.y,9,{anchor:input?'start':'end'}); }
+    text('C',W/2,H/2,13,{tex:'C'});
+  },
   script: ({text, p, W, spec, component}) => {
     // names of the inputs / outputs from the function signature, beside the pins (bold = vector signal); without a readable signature: f(u)
     const info = component && scriptPinInfo(component), lab = info ? scriptPinLabels(p, info.functions, info.widths) : {ins: [], outs: []};

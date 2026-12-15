@@ -1,3 +1,5 @@
+import {createCCompiler} from '../../assets/js/c-compiler/index.js';
+import {simpleCSource, simpleCSignature, simpleCExports, bytesToBase64, simpleCDiagnostics} from '../../assets/js/fastsim/simple-c.js';
 import {buildIntegratorPanel} from './integrator-panel.js';
 import {findFunction, ensureFunction, nlssSkeleton} from './script-functions.js';
 import {parseEngineeringQuantity} from '../../assets/js/engineering-notation.js?v=1.1.183';
@@ -1101,6 +1103,44 @@ function showWorkspace(msg) {
   wsPanel.setRows([...(msg.workspace ?? []), ...summarizeSignals(msg.t, msg.signals, msg.rates)]);
 }
 
+/** Compilation errors must remain readable even when the inspector is re-rendered. */
+function showSimpleCError(message) {
+  const dialog=el('dialog',{class:'ce-win fs-simple-c-errors','aria-labelledby':'simple-c-error-title'});
+  const head=el('div',{class:'ce-win-head'}), title=el('h2',{id:'simple-c-error-title'},tr('simpleC.errorTitle'));
+  const body=el('div',{class:'ce-win-body'}), details=el('pre',{},message);
+  const foot=el('div',{class:'ce-win-foot'}), close=el('button',{type:'button',class:'ce-btn'},tr('inspector.close'));
+  head.append(title);body.append(details);foot.append(close);dialog.append(head,body,foot);
+  close.addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  document.body.append(dialog);dialog.showModal();close.focus();
+}
+
+// Simple C Function: the editor supplies the function body, while the wrapper supplies the aliases.
+function buildSimpleCPanel(comp, {h,t,get,apply}) {
+  if (comp.type !== 'simple_c') return null;
+  const status=h('p',{class:'eev-field-hint',role:'status'});
+  const button=h('button',{type:'button',class:'eev-btn',text:t('simpleC.compile')});
+  button.addEventListener('click',async()=>{
+    const source=String(get('cSource') ?? '');
+    if (!apply()) return;
+    const current=doc.getComponent(comp.id); if(!current || current.type!=='simple_c') return;
+    const nin=Number(current.params.nin), nout=Number(current.params.nout);
+    const signature=simpleCSignature(source,nin,nout);
+    const compiler=createCCompiler(); button.disabled=true; status.textContent=t('simpleC.compiling');
+    try {
+      const result=await compiler.compile({files:{'controller.c':simpleCSource(source,nin,nout)},entryPoints:simpleCExports,noMain:true});
+      if(result.exitCode!==0 || !result.wasm) throw new Error(result.stderr || result.stdout || 'Compilation failed');
+      const latest=doc.getComponent(comp.id);
+      const live=view.inspector.componentId===comp.id ? view.inspector.element : null;
+      const edited=live && (live.querySelector('[data-param=cSource]')?.value !== source || Number(live.querySelector('[data-param=nin]')?.value) !== nin || Number(live.querySelector('[data-param=nout]')?.value) !== nout);
+      if(edited || !latest || latest.type!=='simple_c' || simpleCSignature(latest.params.cSource,latest.params.nin,latest.params.nout)!==signature) throw new Error(t('simpleC.changed'));
+      stack.transaction('Compile Simple C Function', tx => { tx.setParam(comp.id,'cWasm',bytesToBase64(result.wasm)); tx.setParam(comp.id,'cStamp',signature); });
+      status.textContent=t('simpleC.success'); say(t('simpleC.success'));
+    } catch(e) { const message=simpleCDiagnostics(String(e?.message ?? e),source,nin,nout); status.textContent=t('simpleC.error',{message}); say(status.textContent); log(status.textContent,'error'); showSimpleCError(message); }
+    finally {compiler.dispose();button.disabled=false;}
+  });
+  return h('div',{class:'fs-simple-c-panel'},button,status);
+}
+
 // ---------- script block -> its function definition ----------
 const SAMPLED_FN = new Set(['nl_resistor', 'sat_inductor', 'nl_capacitor']);
 /** Name of the user function a block calls (script blocks; sampled nonlinear blocks in `fn` mode), or null. */
@@ -1188,7 +1228,7 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   translateStatic(); fillExamples(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, extraPanel: (comp, api) => buildIntegratorPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, extraPanel: (comp, api) => buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {

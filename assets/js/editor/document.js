@@ -134,6 +134,7 @@ function normalizeParamSchema(name, s, where) {
   if (s.default === undefined) fail('invalid-descriptor', `${where}.${name}: default obrigatório.`);
   out.default = s.default;
   checkParamValue(out, name, s.default, 'invalid-descriptor');
+  if (s.multiline === true && s.type === 'string') out.multiline = true;
   if (s.since === true) out.since = true;   // added after documents existed: older files take the default (fillMissingParams)
   if (Array.isArray(s.sameSymbol) && s.type === 'enum') out.sameSymbol = s.sameSymbol.map((g) => [...g].filter((o) => out.options.includes(o)));   // enum options drawn alike: the inspector shows one icon per group
   if (s.unique === true) out.unique = true;   // text that must differ (case-insensitive) from the same parameter of the other components that use it (checked by the inspector)

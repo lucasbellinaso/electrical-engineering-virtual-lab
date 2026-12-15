@@ -26,6 +26,7 @@
  * discreto guarda só as amostras (engine.js).
  * @module fastsim/blocks
  */
+import { createSimpleCInstance } from './simple-c.js';
 import { tf2ss, c2d } from '../core/control.js';
 import { interp1 } from '../core/numeric.js';
 import { signalTable } from './signal-file.js';
@@ -1735,6 +1736,17 @@ BLOCKS.script = {
       if (s.hasS) s.S = r[s.nout];
     }
     for (let j = 0; j < s.nout; j++) outs[j].set(s.held[j]);
+  },
+};
+// The instance owns all C statics and its output is updated once per scheduler tick.
+BLOCKS.simple_c = {
+  feedthrough: () => true,
+  sampleTime: p => Number(p.Ts),
+  widths: (p,inW,c) => { if (!known(inW)) return null; if (inW.some(w => w !== 1)) throw new Error(`fastsim: ${c.id}: Simple C Function accepts scalar inputs only`); return Array(Number(p.nout)).fill(1); },
+  init: (p,c) => { posFinite(Number(p.Ts), 'Ts', c.id); return {controller:createSimpleCInstance(p), held:c.outW.map(()=>new Float64Array(1)), lastTick:-1, ...schedule(p,c.dt,c.id,c.clock)}; },
+  output: (s,ins,outs,c) => {
+    if (!c.dry && hit(s,c.k) && s.lastTick !== c.k) { s.controller.step(ins,s.held); s.lastTick=c.k; }
+    for(let i=0;i<outs.length;i++) outs[i].set(s.held[i]);
   },
 };
 /* ------------------------------ nlss: espaço de estados não linear ------------------------------ */

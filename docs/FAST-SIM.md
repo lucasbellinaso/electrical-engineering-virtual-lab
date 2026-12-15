@@ -302,6 +302,16 @@ a saída é discreta e segue as regras de transição de taxa descritas adiante.
 (um bloco antigo com `q = 0`, que deixava o sinal passar, passa a quantizar com os padrões acima).
 Testes: `tests/fastsim-quantizer.test.mjs`, `tests/fastsim-dtypes.test.mjs`.
 
+**Simple C Function:** bloco discreto programável em C. Nas propriedades, escolha `Ts > 0`, a quantidade de entradas e saídas escalares (1 a 16), escreva o corpo da função e selecione **Compilar**. No código, `x1`, `x2`, … são aliases de `in[0]`, `in[1]`, …; `y1`, `y2`, … são aliases de `out[0]`, `out[1]`, …. Os sinais são convertidos para `float` (32 bits) na entrada e os resultados retornam ao Fast Sim. Exemplo:
+
+```c
+static float acumulador = 0.0f;
+acumulador += x1;
+y1 = acumulador;
+```
+
+O corpo é chamado uma vez em cada amostragem e as saídas são retidas entre amostragens. Cada instância mantém sua própria memória `static`, reinicializada em cada simulação. Alterar o código ou o número de portas exige compilar novamente. Erros de compilação são mostrados em uma janela e no console, com linhas referentes ao código escrito no bloco. Com eventos habilitados, os instantes de amostragem podem não coincidir com a grade de integração; no modo de passo fixo, `Ts` deve ser múltiplo de `dt`. A biblioteca C do WCC é reduzida e não contém algumas funções matemáticas `float`; ver [C-COMPILER.md](C-COMPILER.md).
+
 **Bloco de script:** chama a função `fn` do `scripts.functions` como
 `[y1, ..., ym] = fn(u1, ..., un, t, args...)`. Cada instância de bloco tem seu **próprio contexto de execução** do EEVL Scripts: variáveis
 `persistent`/`static` (SCRIPT-STUDIO.md 6.1) guardam o estado **por bloco** (dois blocos com a mesma função não compartilham), e cada simulação começa do zero.

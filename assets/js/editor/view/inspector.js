@@ -180,6 +180,9 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
         for (const o of s.options) input.append(h('option', {value: o, text: optText(o), selected: o === value}));
       } else if (s.type === 'boolean') {
         input = h('input', {id, type: 'checkbox', checked: value === true});
+      } else if (s.type === 'string' && s.multiline) {
+        input = h('textarea', {id, rows: '10', spellcheck: 'false', class: 'eev-multiline'});
+        input.value = value;
       } else {
         input = h('input', {id, type: 'text', autocomplete: 'off', spellcheck: 'false', inputmode: s.type === 'string' ? 'text' : 'text',
           value: s.type === 'string' ? value : (savedExprs[name] ?? (() => { try { return numbers?.format ? numbers.format(value) : String(value); } catch { return String(value); } })())});

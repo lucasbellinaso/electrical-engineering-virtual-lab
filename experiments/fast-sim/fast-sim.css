@@ -156,3 +156,10 @@
 .fs-thermal-line { display: block; font: 11px/1.35 ui-monospace, "DejaVu Sans Mono","Liberation Mono",Consolas,monospace; overflow-wrap: anywhere; }
 .fs-thermal .eev-field { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
 .fs-energy-chart { max-width: 100%; color: inherit; }
+
+.fs-simple-c-panel { display:grid; gap:0.5rem; }
+.eev-multiline { width:100%; min-height:12rem; resize:vertical; font-family:monospace; }
+
+.fs-simple-c-errors { inset:0; margin:auto; width:min(42rem, calc(100vw - 2rem)); }
+.fs-simple-c-errors .ce-win-body { overflow:auto; max-height:60vh; }
+.fs-simple-c-errors pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
