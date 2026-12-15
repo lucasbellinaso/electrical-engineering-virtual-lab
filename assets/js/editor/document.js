@@ -588,7 +588,11 @@ function coincidences(state, registry, comps) {
   const groups = new Map();
   for (const {c, ports} of comps) for (const p of ports) { const k = posKey(p.position); if (!groups.has(k)) groups.set(k, []); groups.get(k).push({key: `p:${c.id}.${p.id}`, c, p}); }
   const ok = (a, b) => {
-    if (a.c.id === b.c.id || a.p.kind !== 'electrical' || b.p.kind !== 'electrical' || a.p.domain !== b.p.domain) return false;
+    if (a.c.id === b.c.id) return false;
+    // signal pins (Fast Sim): an output touching an input is connected, as with a wire (same pair rule; two inputs or two outputs are not)
+    const sig = (q) => q.kind === 'signal-in' || q.kind === 'signal-out';
+    if (sig(a.p) && sig(b.p)) return checkPortCompatibility(a.p, b.p).ok;
+    if (a.p.kind !== 'electrical' || b.p.kind !== 'electrical' || a.p.domain !== b.p.domain) return false;
     if (registry.hasPackage?.(a.p.domain)) { const rule = registry.getPackage(a.p.domain).connectionRules; if (rule) { const r = rule(a.p, b.p); if (!r || r.ok !== true) return false; } }
     return true;
   };
@@ -636,13 +640,17 @@ export function computeNets(state, registry) {
     for (const {c, ports} of comps) for (const p of ports) { if (p.kind !== 'any') kindOf.set(`p:${c.id}.${p.id}`, p.kind === 'electrical' ? 'e' : p.kind === 'bundle' ? 'b' : 's'); }
     const kinds = new Map();
     const kindsOf = (k) => { const r = find(k); if (!kinds.has(r)) { const set = new Set(); for (const [pk, kd] of kindOf) if (find(pk) === r) set.add(kd); kinds.set(r, set); } return kinds.get(r); };
-    const tryUnion = (a, b) => {
+    const drivers = new Set();   // signal outputs that drive their net (a relay output does not count): two of them must not end up in one net
+    for (const {c, ports} of comps) for (const p of ports) if (p.kind === 'signal-out' && !p.relay) drivers.add(`p:${c.id}.${p.id}`);
+    const driversIn = (...roots) => { let n = 0; for (const d of drivers) if (roots.includes(find(d))) n++; return n; };
+    const tryUnion = (a, b, single = false) => {
       if (find(a) === find(b)) return true;
       const merged = new Set([...kindsOf(a), ...kindsOf(b)]);
       if (merged.size > 1) return false;
+      if (single && merged.has('s') && driversIn(find(a), find(b)) > 1) return false;   // touching pins only (a wire end on a pin keeps its former behaviour)
       union(a, b); kinds.clear(); return true;
     };
-    for (const [a, b] of co.pairs) if (tryUnion(a, b)) { touched.add(a); touched.add(b); }
+    for (const [a, b] of co.pairs) if (tryUnion(a, b, true)) { touched.add(a); touched.add(b); }
     for (const [w, pk] of co.links) if (tryUnion(w, pk)) touched.add(pk);
   }
   const coRoots = new Set([...touched].map(find));

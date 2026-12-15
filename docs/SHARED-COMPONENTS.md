@@ -730,9 +730,11 @@ O ganho do FastSim aceita `symbolStyle` = `triangle` (padrão) | `square` e a so
 
 ### FastSim: pinos de 1 ponto da grade; multiplicador e divisor sem círculo
 
-No FastSim os blocos ganho, somador, multiplicador e divisor têm pinos (hastes) de 10 px, 1 ponto da grade. O ganho tem moldura 60 x 40; o somador circular, 60 x 60 com círculo de raio 20 centrado em (30, 30); o somador em caixa (`box`) usa a moldura de 60 px de largura. (O desenho do EEVL Spice não mudou.)
+No FastSim os blocos ganho, somador, multiplicador e divisor têm pinos (hastes) de 10 px, 1 ponto da grade. O ganho tem moldura 60 x 40; o somador circular, 60 x 60 com círculo de diâmetro 30 (3 pontos da grade, raio 15) centrado em (30, 30); o somador em caixa (`box`) usa a moldura de 60 px de largura. (O desenho do EEVL Spice não mudou.)
 
-`symbolStyle` do multiplicador (`product`): `square` (padrão; 2 entradas: esquerda e embaixo), `square3` (3: esquerda, embaixo e em cima) e `rect` (retângulo de cantos arredondados, 2 ou mais entradas, todas no lado esquerdo, saída à direita). O layout define o número de entradas `n` (como no somador); `n` >= 4 é sempre `rect`. `symbolStyle` do divisor (`divide`): `square` (padrão; N à esquerda, D embaixo) e `rect` (N e D à esquerda). Ambos sem círculo, com cantos arredondados; os arquivos antigos, sem `symbolStyle`, abrem com o padrão. Os ids dos pinos (`u1..un`, `y`, `n`, `d`) não mudam.
+`symbolStyle` do multiplicador (`product`): `square` (padrão; 2 entradas: esquerda e embaixo), `square3` (3: esquerda, embaixo e em cima) e `rect` (retângulo de cantos arredondados, 2 ou mais entradas, todas no lado esquerdo, saída à direita; 4 pontos da grade de largura, como o divisor `rect`). O layout define o número de entradas `n` (como no somador); `n` >= 4 é sempre `rect`. `symbolStyle` do divisor (`divide`): `square` (padrão; N à esquerda, D embaixo) e `rect` (N e D à esquerda). Ambos sem círculo, com cantos arredondados; os arquivos antigos, sem `symbolStyle`, abrem com o padrão. Os ids dos pinos (`u1..un`, `y`, `n`, `d`) não mudam.
+
+**Ligação direta de sinal:** uma saída de sinal cujo pino cai exatamente no mesmo ponto da grade que uma entrada de sinal de outro componente liga-se a ela sem fio, como nos pinos elétricos (`coincidences` em `assets/js/editor/document.js`; vale após mover, girar, espelhar e carregar). Entrada com entrada, saída com saída e dois drivers na mesma rede continuam recusados.
 
 ### 45°: correções (perninha, posicionamento, textos, atalhos)
 

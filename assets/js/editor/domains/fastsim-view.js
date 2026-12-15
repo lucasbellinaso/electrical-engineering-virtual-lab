@@ -510,13 +510,13 @@ function blockBody(ctx, spec, component) {
     return;
   }
   if (sym === 'sum' && sumLayout(ctx.p) !== 'box') {
-    // circle layouts (60 x 60): circle of radius 20 centred on (30, 30), inputs from the left (0, 30), from below (30, 60) and from above (30, 0), leads of one grid step,
+    // circle layouts (60 x 60): circle of diameter 30 (r = 15) centred on (30, 30), inputs from the left (0, 30), from below (30, 60) and from above (30, 0), leads of 15 px,
     // signs beside the arrowheads; circle-sigma (Fast Sim only, one vector input) is the same circle with the Σ inside and writes the sign only when it is −
     const lay = sumLayout(ctx.p), sigma = lay === 'circle-sigma', signs = String(ctx.p.signs ?? '+');
     const sides = sigma || lay === 'circle' ? ['l', 'b'] : lay === 'circle-tb' ? ['t', 'b'] : ['l', 'b', 't'];
-    add('circle', {cx: 30, cy: 30, r: 20, fill: 'none'});
-    path('M50 30H60');
-    const put = {l: ['M0 30H10', openArrow(10, 30), [7, 21]], b: ['M30 60V50', openArrow(30, 50, 0, -1), [38, 55]], t: ['M30 0V10', openArrow(30, 10, 0, 1), [38, 5]]};
+    add('circle', {cx: 30, cy: 30, r: 15, fill: 'none'});
+    path('M45 30H60');
+    const put = {l: ['M0 30H15', openArrow(15, 30), [9, 21]], b: ['M30 60V45', openArrow(30, 45, 0, -1), [38, 53]], t: ['M30 0V15', openArrow(30, 15, 0, 1), [38, 7]]};
     for (const [i, side] of sides.slice(0, sigma ? 1 : signs.length).entries()) {
       const [lead, head, [sx, sy]] = put[side], minus = signs[i] === '-';
       path(lead); add('path', {d: head, class: 'fs-arrow', fill: 'none'});
@@ -530,7 +530,7 @@ function blockBody(ctx, spec, component) {
     return;
   }
   if (sym === 'product' || sym === 'divide') {
-    // rounded square (body 10..50 x 10..50 of a 60 x 60 frame) or rounded rectangle (rect: body 10..70 of an 80 wide frame); leads of one grid step.
+    // rounded square (body 10..50 x 10..50 of a 60 x 60 frame) or rounded rectangle (rect: 4 grid steps wide, same 10..50 body of a 60 wide frame, 5 px above the first row and below the last); leads of one grid step.
     // product: inputs left + below (+ above) or all on the left (rectangle); divide: N left, D below, or both on the left.
     const lay = sym === 'product' ? productLayout(ctx.p) : divideLayout(ctx.p), rect = lay === 'rect';
     const x0 = 10, x1 = W - 10, y0 = rect ? 5 : 10, y1 = rect ? H - 5 : H - 10;   // rectangle: 5 px above the first and below the last row, like the other boxes

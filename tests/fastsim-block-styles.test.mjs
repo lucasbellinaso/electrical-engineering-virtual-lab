@@ -16,7 +16,7 @@ test('Fast Sim gain and sum have the same graphic variants as the EEVL Spice blo
 
 test('Fast Sim sum: five layouts, the layout defines the inputs, old files get the nearest layout', () => {
   const ids = (p) => getSpec('sum', p).ports.filter((q) => q.kind === 'in' || q.id.startsWith('u')).map((q) => [q.id, q.offset.x, q.offset.y]);
-  assert.deepEqual(ids({signs: '+-', symbolStyle: 'circle'}), [['u1', 0, 30], ['u2', 30, 60]]);   // 60 x 60 frame, circle of radius 20: every lead is one grid step
+  assert.deepEqual(ids({signs: '+-', symbolStyle: 'circle'}), [['u1', 0, 30], ['u2', 30, 60]]);   // 60 x 60 frame, circle of diameter 30 (3 grid steps)
   assert.deepEqual(ids({signs: '+-', symbolStyle: 'circle-tb'}), [['u1', 30, 0], ['u2', 30, 60]]);
   assert.deepEqual(ids({signs: '+-+', symbolStyle: 'circle3'}), [['u1', 0, 30], ['u2', 30, 60], ['u3', 30, 0]]);
   assert.deepEqual(ids({signs: '+', over: 'elements', symbolStyle: 'circle-sigma'}), [['u1', 0, 30]]);
@@ -66,8 +66,8 @@ test('Fast Sim gain and sum: same drawing as EEVL Spice, arrowheads touch the bo
   assert.deepEqual([sq.attrs.x, sq.attrs.y, sq.attrs.width, sq.attrs.height, sq.attrs.rx].map(Number), [10, -20, 40, 40, 5], 'square gain: Spice box, rounded');
   assert.ok(draw('gain').all.some((n) => n.tag === 'path' && n.attrs.d === blockSymbol('gain', {inputs: 1}).elements.find((e) => !e.arrow && /Z$/.test(e.attrs.d ?? '')).attrs.d), 'triangle gain: exactly the Spice triangle (not rounded)');
   assert.ok(draw('sum', {signs: '+-+-', symbolStyle: 'box'}).all.some((n) => n.tag === 'rect' && Number(n.attrs.rx) === 5), 'sum box rounded');
-  // sum circle: radius 20 in the 60 x 60 frame, so the 10 px leads of the pins reach it
-  assert.ok(draw('sum', {signs: '+-', symbolStyle: 'circle'}).all.some((n) => n.tag === 'circle' && String(n.attrs.r) === '20' && !String(n.attrs.class ?? '').includes('fs-port')), 'sum circle: radius 20');
+  // sum circle: diameter 3 grid steps (r = 15) in the 60 x 60 frame
+  assert.ok(draw('sum', {signs: '+-', symbolStyle: 'circle'}).all.some((n) => n.tag === 'circle' && String(n.attrs.r) === '15' && !String(n.attrs.class ?? '').includes('fs-port')), 'sum circle: diameter 30');
   // arrowhead tips (the point of "M.. L<tip> .. L..") sit on the body: mux / demux bar at W/2 - 5, gain at 10 (the Spice body, not moved)
   const tipX = (n) => Number(/L([-\d.]+) /.exec(n.attrs.d)[1]);
   const arrows = (type, over) => draw(type, over).all.filter((n) => String(n.attrs?.class ?? '').includes('fs-arrow') && n.tag === 'path');
@@ -100,10 +100,10 @@ test('Fast Sim product and divide: rounded square / rectangle layouts, the layou
   const pins = (type, p) => getSpec(type, p).ports.map((q) => [q.id, q.offset.x, q.offset.y]);
   assert.deepEqual(pins('product', {n: 2, symbolStyle: 'square'}), [['u1', 0, 30], ['u2', 30, 60], ['y', 60, 30]]);
   assert.deepEqual(pins('product', {n: 3, symbolStyle: 'square3'}), [['u1', 0, 30], ['u2', 30, 60], ['u3', 30, 0], ['y', 60, 30]]);
-  assert.deepEqual(pins('product', {n: 2, symbolStyle: 'rect'}), [['u1', 0, 20], ['u2', 0, 40], ['y', 80, 30]]);   // rectangle: every input on the left
-  assert.deepEqual(pins('product', {n: 4, symbolStyle: 'rect'}).map((q) => q[1]), [0, 0, 0, 0, 80]);
+  assert.deepEqual(pins('product', {n: 2, symbolStyle: 'rect'}), [['u1', 0, 20], ['u2', 0, 40], ['y', 60, 30]]);   // rectangle (4 grid steps wide): every input on the left
+  assert.deepEqual(pins('product', {n: 4, symbolStyle: 'rect'}).map((q) => q[1]), [0, 0, 0, 0, 60]);
   assert.deepEqual(pins('divide', {symbolStyle: 'square'}), [['n', 0, 30], ['d', 30, 60], ['y', 60, 30]]);
-  assert.deepEqual(pins('divide', {symbolStyle: 'rect'}), [['n', 0, 20], ['d', 0, 40], ['y', 80, 30]]);
+  assert.deepEqual(pins('divide', {symbolStyle: 'rect'}), [['n', 0, 20], ['d', 0, 40], ['y', 60, 30]]);
   assert.deepEqual(pins('product', {n: 2}), pins('product', {n: 2, symbolStyle: 'square'}), 'older files (no style) take the square');
   assert.equal(productLayout({n: 5, symbolStyle: 'square'}), 'rect');
   assert.equal(productLayout({n: 3, symbolStyle: 'square'}), 'square3');

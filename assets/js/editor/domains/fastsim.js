@@ -416,7 +416,7 @@ export function sumLayout(p) {
 function sumPorts(p) {
   const n = signsCount(p), lay = sumLayout(p), ins = seqIds('u', n);
   if (lay === 'box') return blockPorts(ins, ['y'], 60, true);
-  // 60 x 60 frame, circle of radius 20 centred on (30, 30): every lead is one grid step (10 px)
+  // 60 x 60 frame, circle of diameter 30 (3 grid steps) centred on (30, 30): the pins stay on the 60 x 60 frame (leads of 15 px)
   const at = {circle: [[0, 30], [30, 60]], 'circle-tb': [[30, 0], [30, 60]], circle3: [[0, 30], [30, 60], [30, 0]], 'circle-sigma': [[0, 30]]}[lay];
   return {W: 60, H: 60, ports: [...ins.map((id, i) => port('in', id, ...at[i])), port('out', 'y', 60, 30)]};
 }
@@ -439,7 +439,7 @@ export function productLayout(p) {
 export const divideLayout = (p) => (p.symbolStyle === 'rect' ? 'rect' : 'square');
 function productPorts(p) {
   const n = countOf(p, 'n'), lay = productLayout(p), ins = seqIds('u', n);
-  if (lay === 'rect') { const H = Math.max(60, 20 * n + 20); return {W: 80, H, ports: [...ins.map((id, i) => port('in', id, 0, 20 + 20 * i)), port('out', 'y', 80, H / 2)]}; }
+  if (lay === 'rect') { const H = Math.max(60, 20 * n + 20); return {W: 80, H, ports: [...ins.map((id, i) => port('in', id, 0, 20 + 20 * i)), port('out', 'y', 60, H / 2)]}; }
   const at = lay === 'square' ? [[0, 30], [30, 60]] : [[0, 30], [30, 60], [30, 0]];
   return {W: 60, H: 60, ports: [...ins.map((id, i) => port('in', id, ...at[i])), port('out', 'y', 60, 30)]};
 }
@@ -608,7 +608,7 @@ dynBlock('expression', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqId
 dynBlock('mathfn', (p) => ({ins: p.fn === 'atan2' || p.fn === 'mod' ? ['u', 'v'] : ['u'], outs: ['y']}), {prefix: 'FN', cat: 'math', params: {fn: MODE(MATH_FNS, 'abs')}});
 // divide: always two inputs, N (numerator) and D (denominator) (SHARED-COMPONENTS.md, 3.2); the zero-denominator policy is a parameter, not hidden in the symbol
 function dividePorts(p) {
-  if (divideLayout(p) === 'rect') return {W: 80, H: 60, ports: [port('in', 'n', 0, 20), port('in', 'd', 0, 40), port('out', 'y', 80, 30)]};
+  if (divideLayout(p) === 'rect') return {W: 60, H: 60, ports: [port('in', 'n', 0, 20), port('in', 'd', 0, 40), port('out', 'y', 60, 30)]};
   return {W: 60, H: 60, ports: [port('in', 'n', 0, 30), port('in', 'd', 30, 60), port('out', 'y', 60, 30)]};
 }
 const DIVIDE_PARAMS = {zero: MODE(['error', 'clamp', 'zero'], 'error'), eps: num('1e-9'), ...blockStyle(DIVIDE_STYLES)};
