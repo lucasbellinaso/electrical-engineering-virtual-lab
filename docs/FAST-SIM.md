@@ -236,7 +236,7 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `step` | out: `y` | `t0`, `before`, `after` |
 | `sine` | out: `y` | `amp`, `f`, `phase`, `offset`, `startTime`, `beforeStart` |
 | `ramp` | out: `y` | `slope`, `t0` |
-| `carrier` | out: `y` | `f`, `min`, `max`, `phase` (triangular), `duty` (fração do período em subida: 0,5 simétrica, 1 dente de serra subindo, 0 descendo) |
+| `carrier` | out: `y` | `f`, `min`, `max`, `phase` (triangular), `duty` (fração do período em subida: 0,5 simétrica, 1 dente de serra subindo, 0 descendo). Na paleta é o bloco "Sinal de portadora" de "Lógica e PWM" (também é um dos tipos do bloco de fonte); o inspetor escolhe triangular ou dente de serra por ícones |
 | `pulse` | out: `y` | `timing`: `freq` (`v1`, `v2`, `td`, `f`, `duty`: sinal PWM) ou `times` (`v1`, `v2`, `td`, `tr`, `tf`, `pw`, `per`, como o `PULSE` do SPICE; `tr`/`tf` 0 = borda ideal) |
 | `points` | out: `y` | `t`, `y` (pontos), `interp` (`linear` = PWL, `steps`); antes do primeiro e depois do último o valor se mantém |
 | `random` | out: `y` | `dist` (`gaussian`: `mean`, `sigma`; `uniform`: `min`, `max`), `period`, `seed` (mesma semente, mesmo sinal) |

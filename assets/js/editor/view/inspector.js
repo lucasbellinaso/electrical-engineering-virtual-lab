@@ -80,7 +80,8 @@ export function inspectorParamOrder(type, names) {
  */
 function iconRow(choices, groupLabel, current, pick, rows = iconRowsOf(choices.map((c) => c.id))) {
   const row = h('div', {class: 'eev-kind-row', role: 'radiogroup', 'aria-label': groupLabel}), opts = [];
-  const update = () => { const now = current(); for (const b of opts) { const on = b.dataset.choice === now; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; } };
+  const update = () => { const now = current(); for (const b of opts) { const on = b.dataset.choice === now; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
+    if (opts.length && !opts.some((b) => b.tabIndex === 0)) opts[0].tabIndex = 0; };   // no choice matches: the grid stays reachable by keyboard
   for (const c of choices) {
     const b = h('button', {type: 'button', class: 'eev-kind-opt', role: 'radio', title: c.label, 'aria-label': c.label, 'data-choice': c.id}, c.art());
     b.addEventListener('click', () => { if (current() !== c.id) pick(c.id); update(); b.focus(); });
@@ -223,6 +224,20 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           input.addEventListener('keydown', (e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); stepBy(e.key === 'ArrowUp' ? 1 : -1); } });
           input.classList.add('eev-step-input');
           line.replaceChildren(h('div', {class: 'eev-stepper'}, minus, input, plus));
+        }
+        if (name === 'duty' && comp.type === 'carrier') {
+          // triangle or sawtooth by icons, above the duty field (which still takes any fraction); each icon is the symbol the canvas draws
+          const DUTY = {triangle: '0.5', sawtooth: '1'};
+          const shape = () => (/^\s*(0?\.5)\s*$/.test(input.value) ? 'triangle' : /^\s*[01](\.0*)?\s*$/.test(input.value) ? 'sawtooth' : '');
+          const art = (id) => {
+            const svg = typeof thumbnail === 'function' ? thumbnail(comp.type, 1, null, {...comp.params, duty: DUTY[id]}) : null;
+            const span = h('span', {class: svg ? 'eev-kind-art' : 'eev-kind-txt', ...(svg ? {} : {text: t('opt.carrier.' + id)})}); if (svg) span.append(svg); return span;
+          };
+          const r = iconRow(Object.keys(DUTY).map((id) => ({id, label: t('opt.carrier.' + id), art: () => art(id)})), label.textContent, shape,
+            (id) => { input.value = DUTY[id]; input.dispatchEvent(new Event('change', {bubbles: true})); });
+          input.addEventListener('input', () => r.update()); input.addEventListener('change', () => r.update());
+          line.prepend(h('div', {class: 'eev-kind'}, r.row));
+          line.classList.add('eev-input-stack');
         }
         if (name === 'mode' && Array.isArray(d.modeGroups)) {
           // waveform of a source: icon grid (several stored modes may share an icon: small buttons below choose among them); the stored mode is unchanged

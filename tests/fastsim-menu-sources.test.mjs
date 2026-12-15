@@ -18,10 +18,15 @@ const listed = FASTSIM_CATEGORIES.flatMap((c) => c.types);
 test('palette: sources in Electrical, one transformer, one signal source, scope', () => {
   for (const t of ['vdc', 'vsine', 'idc', 'isine', 'transformer']) assert.ok(cat('electrical').includes(t), t);
   assert.deepEqual([...cat('io')].sort(), ['constant', 'from_file', 'probe', 'to_file']);
-  for (const t of ['vgnd', 'vsine3', 'vsine3p', 'isine3p', 'vsine2p', 'isine2p', 'vsine2pc', 'isine2pc', 'vsinec', 'vsine3pc', 'isinec', 'isine3pc', 'cinductor', 'transformer3', 'transformer3ph', 'step', 'sine', 'ramp', 'carrier']) {
+  for (const t of ['vgnd', 'vsine3', 'vsine3p', 'isine3p', 'vsine2p', 'isine2p', 'vsine2pc', 'isine2pc', 'vsinec', 'vsine3pc', 'isinec', 'isine3pc', 'cinductor', 'transformer3', 'transformer3ph', 'step', 'sine', 'ramp']) {
     assert.ok(!listed.includes(t), t + ' is not in the palette');
     assert.ok(fastsimDomain.types[t], t + ' still opens');
   }
+});
+
+test('palette: the carrier is also a block of its own in logic and PWM', () => {
+  assert.ok(cat('logic').includes('carrier'));
+  assert.ok(fastsimDomain.types.constant.variants.options.some((o) => o.type === 'carrier'));
 });
 
 test('families share the prefix, so the properties convert between them', () => {
