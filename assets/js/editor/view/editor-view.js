@@ -7,7 +7,7 @@ import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter
 import {renderCanvasNote} from './canvas-note.js?v=1.1.183';
 import {DRAWING_KINDS, DRAWING_TYPE, MAX_DRAWING_POINTS} from '../drawing.js?v=1.1.183';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, openingBox, unionBox,
-  rectFromPoints, transformBBox, placementMatrix, tiltedMatrix, matrixBBox, nearestPort, marqueeSelect, pointInRect} from './geometry.js?v=1.1.183';
+  rectFromPoints, transformBBox, placementMatrix, tiltedMatrix, relocatePinDots, matrixBBox, nearestPort, marqueeSelect, pointInRect} from './geometry.js?v=1.1.183';
 import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize, layoutLabelLines, layoutLabelSlots} from './interaction.js?v=1.1.183';
 import {simplifyPath, locateOnPath, hopPathData} from '../wire-geometry.js?v=1.1.183';
 import {keyToAction, NUDGE} from './keymap.js?v=1.1.183';
@@ -501,13 +501,15 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
    * terminals to the pins on the grid. Shared by the placed component and the ghost, so the ghost already shows the final length of every lead.
    */
   function tiltedParts(d, c, node, tilt, key) {
-    const pv = pivotOf(d), paths = [];
+    const pv = pivotOf(d), paths = [], pinTo = new Map();
     let lo = -Infinity, hi = Infinity;
     for (const p of componentPorts(registry, c)) {
       const local = p.offset, to = tilt.inverse(tiltedPoint(d, c, p.offset)), left = local.x < pv.x;
+      pinTo.set(p.id, to);
       if (left ? to.x > local.x + 0.05 : to.x < local.x - 0.05) { if (left) lo = Math.max(lo, to.x); else hi = Math.min(hi, to.x); continue; }   // pin inside the symbol's lead: the lead is cut there
       if (Math.hypot(local.x - to.x, local.y - to.y) > 0.05) paths.push(S('path', {d: `M${local.x} ${local.y}L${to.x} ${to.y}`}));
     }
+    const dots = relocatePinDots(node, pinTo);   // the symbol's coloured pin dots (Fast Sim) follow the grid pins the leads now end on
     const parts = [];
     if (lo > -Infinity || hi < Infinity) {
       const id = `eev-tc-${String(key).replace(/[^\w-]/g, '_')}`;
@@ -515,7 +517,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       const wrapped = S('g', {'clip-path': `url(#${id})`}); wrapped.append(node);
       parts.push(clip, wrapped);
     } else parts.push(node);
-    if (paths.length) { const leads = S('g', {class: 'eev-tilt-leads'}); leads.append(...paths); parts.push(leads); }
+    if (paths.length || dots.length) { const leads = S('g', {class: 'eev-tilt-leads'}); leads.append(...paths, ...dots); parts.push(leads); }
     return parts;
   }
   function ghostComponent(pos) {

@@ -87,3 +87,15 @@ test('45°: resistor and inductor pins round DOWN (20 px from the pivot on each 
   assert.deepEqual(dist('inductor'), {dx: 20, dy: 20});
   assert.ok(dist('capacitor').dx >= 14.14 && dist('diode').dx >= 10.6);
 });
+
+test('45°: the symbol pin dots (Fast Sim) move to the grid pins where the leads end', async () => {
+  const {relocatePinDots} = await import('../assets/js/editor/view/geometry.js');
+  const mk = (pin, cx, cy) => { const a = {'data-pin': pin, cx, cy}; return {a, removed: false, getAttribute: (k) => a[k], setAttribute(k, v) { a[k] = v; }, remove() { this.removed = true; }}; };
+  const p = mk('p', 0, 20), n = mk('n', 60, 20), other = mk('x', 5, 5);
+  const node = {querySelectorAll: () => [p, n, other]};
+  const moved = relocatePinDots(node, new Map([['p', {x: 0, y: 14.14}], ['n', {x: 60, y: 25.86}]]));
+  assert.deepEqual(moved, [p, n]);
+  assert.deepEqual([p.a.cx, p.a.cy, n.a.cx, n.a.cy], [0, 14.14, 60, 25.86]);
+  assert.ok(p.removed && n.removed && !other.removed);
+  assert.deepEqual(relocatePinDots({}, new Map()), []);
+});
