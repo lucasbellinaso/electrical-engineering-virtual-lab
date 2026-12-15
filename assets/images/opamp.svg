@@ -10,10 +10,10 @@
   <path d="M200 140H235 M200 140V175 M186 175H214 M191 183H209 M196 191H204"/>
   <path d="M340 115H430"/>
 </g>
-<g fill="#17364b" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="700">
+<g fill="#17364b" font-family="Segoe UI,Liberation Sans,DejaVu Sans,Arial,Helvetica,sans-serif" font-size="18" font-weight="700">
   <text x="246" y="96">−</text><text x="246" y="148">+</text>
 </g>
-<g fill="#1264a2" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="700">
+<g fill="#1264a2" font-family="Segoe UI,Liberation Sans,DejaVu Sans,Arial,Helvetica,sans-serif" font-size="15" font-weight="700">
   <text x="48" y="73">vᵢ</text><text x="108" y="70">Rᵢₙ</text><text x="282" y="24">Rᶠ</text><text x="402" y="100">vₒ</text>
 </g>
 </svg>

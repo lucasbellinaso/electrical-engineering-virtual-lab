@@ -14,7 +14,7 @@
   <rect x="420" y="82" width="36" height="66" rx="2"/>
   <path d="M50 35H88M78 27l10 8-10 8M392 35H430M420 27l10 8-10 8"/>
 </g>
-<g fill="#1264a2" font-family="Segoe UI,Arial,sans-serif" font-weight="700" text-anchor="middle">
+<g fill="#1264a2" font-family="Segoe UI,Liberation Sans,DejaVu Sans,Arial,Helvetica,sans-serif" font-weight="700" text-anchor="middle">
   <text x="95" y="29" font-size="16">Vₛ</text>
   <text x="385" y="29" font-size="16">Vᵣ</text>
   <text x="69" y="23" font-size="14">Iₛ</text>

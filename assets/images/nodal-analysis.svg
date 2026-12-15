@@ -11,7 +11,7 @@
   <path d="M410 55V78 M410 78v8 l-12 8 24 12-24 12 24 12-24 12 12 8 v25"/>
 </g>
 <g fill="#1264a2"><circle cx="220" cy="55" r="6"/><circle cx="410" cy="55" r="6"/></g>
-<g font-family="Segoe UI,Arial,sans-serif" font-weight="700" text-anchor="middle">
+<g font-family="Segoe UI,Liberation Sans,DejaVu Sans,Arial,Helvetica,sans-serif" font-weight="700" text-anchor="middle">
   <text x="70" y="111" font-size="18" fill="#17364b">+</text><text x="70" y="133" font-size="18" fill="#17364b">−</text>
   <text x="220" y="30" font-size="18" fill="#1264a2">V₁</text><text x="410" y="30" font-size="18" fill="#1264a2">V₂</text>
 </g>

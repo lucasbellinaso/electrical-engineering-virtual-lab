@@ -70,7 +70,7 @@ const themeSpec = {
   '.cm-tooltip-autocomplete > ul > li': { padding: '3px 8px', minHeight: '1.6em' },
   '.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: V('--blue', '#1264a2'), color: V('--paper', '#fff') },
   '.cm-completionDetail': { opacity: '.8', fontStyle: 'normal', marginLeft: '1em' },
-  '.cm-completionInfo': { padding: '6px 10px', maxWidth: '26em', whiteSpace: 'normal', fontFamily: 'Segoe UI, Arial, sans-serif' },
+  '.cm-completionInfo': { padding: '6px 10px', maxWidth: '26em', whiteSpace: 'normal', fontFamily: 'Segoe UI,Liberation Sans,DejaVu Sans,Arial,Helvetica,sans-serif' },
   '.cm-completionIcon': { opacity: '.75' },
   '.cm-completionIcon-function:after': { content: '"ƒ"' },
   '.cm-completionIcon-variable:after': { content: '"x"' },
@@ -96,7 +96,7 @@ const themeSpec = {
   '.cm-tooltip-lint': { maxWidth: '30em' },
   '.cm-diagnosticSource': { opacity: '.75' },
   // dica de ajuda (F1) e informação das sugestões
-  '.s-help': { padding: '8px 12px', maxWidth: '34em', fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '13px', lineHeight: '1.45', whiteSpace: 'normal' },
+  '.s-help': { padding: '8px 12px', maxWidth: '34em', fontFamily: 'Segoe UI,Liberation Sans,DejaVu Sans,Arial,Helvetica,sans-serif', fontSize: '13px', lineHeight: '1.45', whiteSpace: 'normal' },
   '.s-help-name': { fontFamily: V('--s-mono', 'monospace'), fontWeight: '700', fontSize: '14px' },
   '.s-help-doc': { margin: '4px 0' },
   '.s-help-forms': { margin: '4px 0', padding: '0', listStyle: 'none' },

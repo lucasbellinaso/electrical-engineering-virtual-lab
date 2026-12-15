@@ -9,7 +9,7 @@
 <g fill="none" stroke="#9bb7ca" stroke-width="2.5"><path d="M230 195H450 M230 195V30"/></g>
 <path d="M245 195C300 194 330 160 360 120S420 50 445 40" fill="none" stroke="#1264a2" stroke-width="4" stroke-linecap="round"/>
 <circle cx="360" cy="120" r="6" fill="#d9631e"/>
-<g fill="#1264a2" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="700">
+<g fill="#1264a2" font-family="Segoe UI,Liberation Sans,DejaVu Sans,Arial,Helvetica,sans-serif" font-size="15" font-weight="700">
   <text x="40" y="108">G</text><text x="158" y="45">D</text><text x="158" y="205">S</text>
   <text x="238" y="30">I_D</text><text x="420" y="215">V_GS</text>
 </g>
