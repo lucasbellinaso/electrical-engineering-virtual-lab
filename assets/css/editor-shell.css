@@ -98,7 +98,34 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-btn:disabled{opacity:.5;cursor:default}.ce-primary{background:#1569a8;color:#fff;border-color:#1569a8}.ce-primary:hover:not(:disabled){background:#0d5388;border-color:#0d5388}
 .ce-btn:focus-visible,.ce-pal:focus-visible,.eev-btn:focus-visible,.eev-menu-item:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .ce-canvas{position:relative;flex:1 1 0;min-height:240px;border:1px solid var(--line);border-radius:8px;background:var(--paper);overflow:hidden}
-.ce-help{font-size:12px;color:var(--muted)}.ce-help ul{margin:6px 0 0;padding-left:18px}.ce-help p{margin:6px 0 0}
+/* Warnings / Output panel under the schematic (assets/js/ui/console-panel.js; Spice and Fast Sim): minimized to its tab bar by default */
+.ce-col-center{flex:1 1 0;display:flex;flex-direction:column;min-width:0;min-height:0}
+.ce-col-center>.ce-center{overflow:hidden}
+.console-collapsed #split-console{display:none}
+.ce-console-panel{flex:0 0 var(--ce-h-console,180px)}.ce-console-panel.is-collapsed{flex:0 0 auto}
+.ce-console-panel .ce-panel-head{padding:2px 6px 2px 12px}
+.ce-con-actions{display:flex;gap:6px}.ce-con-mini{min-height:28px;min-width:0;padding:2px 10px;font-size:12px}
+.ce-con-wrap{flex:1 1 auto;min-height:0;display:flex;gap:8px;padding:6px 8px}
+.ce-panel.is-collapsed>.ce-con-wrap{display:none}
+.ce-con-pane[hidden]{display:none}
+.ce-con-pane{flex:1 1 0;min-width:0;min-height:0;display:flex;gap:8px}
+.ce-con-pane-warn{flex-direction:column;gap:6px}
+.ce-con-tabs{display:flex;gap:2px;flex:1 1 auto;min-width:0}
+.ce-con-tab{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:2px 12px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--muted);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.ce-con-tab[aria-selected=true]{background:var(--blue-soft);color:var(--ink);font-weight:700}
+.ce-con-tab:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.ce-con-badge{min-width:18px;padding:0 6px;border-radius:9px;background:#8a5a00;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
+.ce-con-badge[data-level=error]{background:#ba3535}
+.ce-con-log{margin:0;padding:6px 8px;flex:1 1 0;min-width:0;min-height:0;overflow:auto;background:var(--paper);border:1px solid var(--line);border-radius:6px;font:12px/1.45 ui-monospace,SFMono-Regular,"DejaVu Sans Mono","Liberation Mono",Consolas,monospace;white-space:pre-wrap}
+.ce-con-line[data-kind=error]{color:#ba3535}[data-theme=dark] .ce-con-line[data-kind=error]{color:#ff9a9a}
+.ce-con-line[data-kind=warn]{color:#8a5a00}[data-theme=dark] .ce-con-line[data-kind=warn]{color:#e8b95a}
+/* Shortcuts and gestures: below the warnings (they come first), folded to one line while there are messages, the pane's whole content while there are none */
+.ce-con-pane-warn>.ce-con-log[data-empty=true]{display:none}
+.ce-con-help{flex:0 1 auto;min-height:0;max-height:60%;overflow:auto;font-size:12px;color:var(--muted)}
+.ce-con-pane-warn>.ce-con-log[data-empty=true]+.ce-con-help{flex:1 1 auto;max-height:none}
+.ce-con-helpgroup>summary{cursor:pointer;padding:3px 0;font-weight:600}
+.ce-con-helpgroup>summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.ce-con-helpgroup ul{margin:2px 0 6px;padding-left:18px}.ce-con-helpgroup li{margin:0 0 3px}.ce-con-helpgroup p{margin:4px 0 0}
 .ce-pre{margin:0;padding:10px;background:var(--soft);border-radius:6px;font:12px/1.5 "DejaVu Sans Mono","Liberation Mono",Consolas,monospace;overflow:auto;max-height:none;white-space:pre;color:var(--ink)}
 .ce-diag{margin:6px 0 0;padding-left:18px;font-size:12px;color:var(--muted)}
 /* editable netlist panel */
@@ -181,7 +208,7 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
   .ce-nudge #nudge-up{grid-column:2;grid-row:1}.ce-nudge #nudge-left{grid-column:1;grid-row:2}.ce-nudge #nudge-down{grid-column:2;grid-row:2}.ce-nudge #nudge-right{grid-column:3;grid-row:2}
   .ce-nudge .ce-icon-btn{min-width:44px;min-height:44px;padding:4px}
   .ce-main{position:relative;flex-direction:column;gap:0;padding:0;overflow:hidden;min-height:0}
-  .ce-split,.ce-collapse,.ce-foot,.ce-help{display:none!important}
+  .ce-split,.ce-collapse,.ce-foot{display:none!important}
   .ce-panel,.ce-dock-left{display:none}
   .ce-dock-right,.ce-dock-head{display:none}
   .ce-main[data-panel=parts] #panel-components,.ce-main[data-panel=netlist] #panel-components{display:flex;flex:1 1 0;min-height:0;border:0;border-radius:0;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
@@ -189,6 +216,13 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
   .ce-main[data-panel=op] .ce-dock-right .ce-dock-body{display:flex;padding:0}
   .ce-main[data-panel=op] #panel-workspace{display:flex;flex:0 0 38%;border-width:0 0 1px;border-radius:0}
   .ce-main[data-panel=op] .ce-figs{flex:1 1 0}
+  .ce-col-center{display:contents}
+  .ce-main[data-panel=console] #panel-console{display:flex;flex:1 1 0;min-height:0;border:0;border-radius:0;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+  .ce-con-wrap{flex-direction:column}.ce-con-pane{flex-direction:column}.ce-con-pane-warn{gap:8px}.ce-con-wrap .fs-stats{flex:0 0 auto}.ce-con-log{flex:1 1 auto}.ce-con-tab{min-height:40px}
+  .ce-con-help{font-size:13px}.ce-con-helpgroup>summary{padding:10px 0}
+  .ce-panel.is-collapsed>.ce-con-wrap{display:flex}
+  #collapse-console{display:none}
+  .ce-con-actions .ce-con-mini{min-height:40px}
   .left-collapsed .ce-dock-left{margin:0;min-width:0}
   .ce-panel.is-collapsed>.ce-panel-body{display:block}.ce-panel.is-collapsed>.ce-netlist-body{display:flex}
   .ce-panel.is-collapsed .ce-head-check{display:flex}

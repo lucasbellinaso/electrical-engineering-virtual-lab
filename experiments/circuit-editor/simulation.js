@@ -113,7 +113,7 @@ export function settingsToForm(kind, value) {
  *   nodeLabel:(node:string)=>string, runOperatingPoint:()=>Promise<void>, clearOperatingPoint:()=>void, figures:{apply:Function},
  *   onResults?:()=>void, onWorkspace?:(rows:{name:string,values:string[],size:string,cls:string}[])=>void, root:ParentNode}} o
  */
-export function initSimulation({doc, stack, tr, analysis, directives = () => [], buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, meters = () => [], looseNodes = () => null, showLooseNodes = () => {}, sources = () => [], onResults = () => {}, onWorkspace = () => {}, root = document}) {
+export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, directives = () => [], buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, meters = () => [], looseNodes = () => null, showLooseNodes = () => {}, sources = () => [], onResults = () => {}, onWorkspace = () => {}, root = document}) {
   const $ = (id) => root.querySelector(id);
   const typeSel = $('#sim-type'), play = $('#run-op'), stop = $('#stop-sim'), status = $('#an-status'), config = $('#sim-config'), dialog = $('#sim-dialog');
   const typeButtons = mountSimulationTypes(typeSel, {label:()=>tr('simType')});
@@ -200,7 +200,8 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
     for (const [n, v] of Object.entries(d.voltages ?? {})) parts.push(`V(${label(n)}) = ${num(v)}`);
     return tr('anAcNondiff', {source: d.source, line: d.lineNumber, where: parts.join('; ')});
   };
-  const message = (text, cls) => { const p = document.createElement('p'); if (cls) p.className = cls; p.textContent = text; status.replaceChildren(p); };
+  /** The status line shows the latest message; `onMessage` (the Warnings / Output panel) keeps them all: errors and warnings in Warnings, the rest in Output. */
+  const message = (text, cls) => { const p = document.createElement('p'); if (cls) p.className = cls; p.textContent = text; status.replaceChildren(p); if (text !== tr('opRunning')) onMessage(text, cls === 'ce-err' ? 'error' : cls === 'ce-warn' ? 'warn' : 'info'); };
   const shortNum = (v) => formatEngineeringNumber(Number(Number(v).toPrecision(6)));   // 6 significant digits: a measure is not exact to more
   /** The `.meas` values of the run as a small table under the status line (a measure that failed shows why). */
   function showMeasures(measures) {
@@ -216,6 +217,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
       a.textContent = m.name; b.textContent = m.error ? m.message : shortNum(m.value);
       if (m.error) { b.className = 'ce-err'; row.dataset.error = m.error; }
       row.append(a, b); table.append(row);
+      onMessage(`${m.name} = ${m.error ? m.message : shortNum(m.value)}`, m.error ? 'warn' : 'info');
     }
     wrap.append(table); status.append(wrap);
   }
@@ -232,7 +234,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
     table.append(head);
     for (const n of names) {
       const row = document.createElement('tr'), a = document.createElement('td'); a.textContent = n; row.append(a);
-      for (const r of steps.runs) { const m = r.measures.find((x) => x.name === n), td = document.createElement('td'); td.textContent = !m ? '' : m.error ? '—' : shortNum(m.value); if (m?.error) td.title = m.message; row.append(td); }
+      for (const r of steps.runs) { const m = r.measures.find((x) => x.name === n), td = document.createElement('td'); td.textContent = !m ? '' : m.error ? '—' : shortNum(m.value); if (m?.error) td.title = m.message; if (m) onMessage(`${n} [${steps.name}=${formatEngineeringNumber(r.value)}] = ${m.error ? m.message : shortNum(m.value)}`, m.error ? 'warn' : 'info'); row.append(td); }
       table.append(row);
     }
     wrap.append(table); status.append(wrap);

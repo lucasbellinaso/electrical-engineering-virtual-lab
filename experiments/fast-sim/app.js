@@ -22,6 +22,7 @@ import {safeStore, resolveLanguage as resolveSavedLanguage, createThemeApplier} 
 import {createPaletteCategories} from '../../assets/js/ui/palette-categories.js?v=1.1.183';
 import {mountSimulationTypes, mountSimulationSummary} from '../../assets/js/ui/simulation-types.js?v=1.1.183';
 import {initDockShell, stackChromePx} from '../../assets/js/ui/editor-shell.js?v=1.1.183';
+import {mountConsolePanel} from '../../assets/js/ui/console-panel.js?v=1.1.183';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
 import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.183';
 import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.183';
@@ -80,8 +81,7 @@ function translateStatic() {
   for (const n of document.querySelectorAll('[data-m-aria]')) n.setAttribute('aria-label', tr(n.dataset.mAria));
   drawingToolbar?.refreshLabels(lang);
   workspaceToolbar?.refreshLabels();
-  const list = $('#help-list'); list.replaceChildren();
-  for (let i = 1; i <= 6; i++) list.append(el('li', {}, tr('help.' + i)));
+  consolePanel?.refreshLabels();
 }
 const system = matchMedia('(prefers-color-scheme: dark)');
 const applyTheme = createThemeApplier(system);
@@ -189,41 +189,13 @@ function toggleProbeAt(netId) {
 
 // ---------- status, console ----------
 const say = (text) => { $('#run-status').textContent = text; };
-const CONSOLE_MAX = 2000;
-/** The bottom panel has two tabs: Warnings (kind 'warn' | 'error': diagnostics, errors, simulation warnings) and Output (everything else: script output, run log). */
-const warnCounts = {warn: 0, error: 0};
-function syncWarnBadge() {
-  const n = warnCounts.warn + warnCounts.error, b = $('#warn-count');
-  b.hidden = n === 0; b.textContent = String(n); b.dataset.level = warnCounts.error ? 'error' : 'warn';
-  $('#ctab-warn').title = n ? tr('console.warnCount', {warn: warnCounts.warn, error: warnCounts.error}) : '';
-}
-function log(text, kind = 'info') {
-  const isWarn = kind === 'warn' || kind === 'error';
-  const out = $(isWarn ? '#console-warn' : '#console-out'), line = el('span', {class: 'fs-line', 'data-kind': kind}, `[${new Date().toLocaleTimeString(lang)}] ${text}\n`);
-  out.append(line);
-  while (out.childElementCount > CONSOLE_MAX) { const old = out.firstElementChild; if (isWarn) warnCounts[old.dataset.kind === 'error' ? 'error' : 'warn']--; old.remove(); }
-  if (isWarn) { warnCounts[kind]++; syncWarnBadge(); }   // a new warning is signalled on the tab; the panel is never opened by itself (the status line under the diagram already shows the latest message)
-  out.scrollTop = out.scrollHeight;
-}
-let consolePane = 'out';
-function showConsolePane(name, focus = false) {
-  consolePane = name;
-  for (const t of document.querySelectorAll('.fs-ctab')) { const on = t.dataset.pane === name; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; if (on && focus) t.focus(); }
-  $('#pane-out').hidden = name !== 'out'; $('#pane-warn').hidden = name !== 'warn';
-}
-function clearConsole() {
-  if (consolePane === 'warn') { $('#console-warn').replaceChildren(); warnCounts.warn = warnCounts.error = 0; syncWarnBadge(); } else $('#console-out').replaceChildren();
-}
-function initConsoleTabs() {
-  const tabs = [...document.querySelectorAll('.fs-ctab')];
-  for (const t of tabs) {
-    t.addEventListener('click', () => { showConsolePane(t.dataset.pane); if (shell?.isCollapsed('console')) shell.expand('console'); });
-    t.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      e.preventDefault(); showConsolePane(tabs[(tabs.indexOf(t) + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length].dataset.pane, true);
-    });
-  }
-  showConsolePane('out'); syncWarnBadge();
+/** The bottom panel (assets/js/ui/console-panel.js, shared with Spice) has two tabs: Warnings (kind 'warn' | 'error': diagnostics, errors, simulation warnings; it also holds "Shortcuts and gestures") and Output (everything else: script output, run log, run statistics). */
+let consolePanel;
+const log = (text, kind = 'info') => consolePanel.log(text, kind);
+const CONSOLE_HELP = [{titleKey: 'helpTitle', itemKeys: [1, 2, 3, 4, 5, 6, 7].map((i) => 'help.' + i)}];
+function mountConsole() {
+  consolePanel = mountConsolePanel({host: $('#panel-console'), tr, getLang: () => lang, getShell: () => shell, say, help: CONSOLE_HELP});
+  consolePanel.outPane.append($('#run-stats'));
 }
 
 // ---------- model <-> UI ----------
@@ -1187,10 +1159,6 @@ function buildNlssPanel(comp, {t, get, h, fieldLine, apply}) {
   }
   return null;
 }
-function copyConsole() {
-  const text = $(consolePane === 'warn' ? '#console-warn' : '#console-out').textContent;
-  navigator.clipboard?.writeText(text).then(() => say(tr('console.copied')), () => say(tr('console.copyFailed')));
-}
 /** What the Folder panel saves: the model JSON, or the .evlm text when the open file is a text model. */
 function saveText4Folder(name) {
   const m = buildModel();
@@ -1231,7 +1199,7 @@ async function boot() {
   system.addEventListener('change', () => { if (theme === 'auto') applyTheme(theme); });
   $('#theme').addEventListener('change', (e) => { theme = e.target.value; store.set('eevl-theme', theme); applyTheme(theme); });
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
-  translateStatic(); fillExamples(); syncSimIcon();
+  mountConsole(); translateStatic(); fillExamples(); syncSimIcon();
 
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, extraPanel: (comp, api) => buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
@@ -1252,7 +1220,7 @@ async function boot() {
   mobile = initMobile({layout: $('#ce-layout'), view, secondary: ['act-undo', 'act-redo'], runButton: 'run-sim',
     views: ['canvas', 'parts', 'model', 'ws', 'console'], runView: 'ws'});
   mountInspector();
-  shell = initFastSimShell(); initConsoleTabs();
+  shell = initFastSimShell();
   buildPalette();
 
   modelPanel = createModelPanel({host: $('#pane-model'), tr, onChange: () => { projectTabs.markDirty(); invalidateSimulationResults(); }});
@@ -1315,7 +1283,7 @@ async function boot() {
   on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));
   on('#act-new', newModelAction); on('#act-save-file', saveModelFile); on('#act-open-file', () => $('#file-input').click());
   on('#text-generate', generateText); on('#text-apply', applyText); on('#text-save', saveText);
-  on('#run-sim', runSimulation); on('#stop-sim', stopSimulation); on('#console-clear', clearConsole); on('#console-copy', copyConsole);
+  on('#run-sim', runSimulation); on('#stop-sim', stopSimulation);
   $('#example-select').addEventListener('change', (e) => { const id = e.target.value; e.target.value = ''; if (id) openExample(id); });
   $('#file-input').addEventListener('change', async (e) => {
     const f = e.target.files?.[0]; e.target.value = '';

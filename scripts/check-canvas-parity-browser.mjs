@@ -98,7 +98,7 @@ try {
     await wait(() => ev(`!!${H} && document.documentElement.dataset.ready==='1'`), `${app} ready`);
     assert.equal(await ev("document.querySelector('#tool-drawing').offsetParent !== null"), true, `${app}: drawing entry stays visible`);
     {   // a Workspace height saved in a tall window must not push the figures out of a short one (the stored size is kept inside what the window allows now)
-      const key = app === 'spice' ? 'eevl-circuit-editor-layout-v2' : 'eevl-fast-sim-layout-v3';
+      const key = app === 'spice' ? 'eevl-circuit-editor-layout-v3' : 'eevl-fast-sim-layout-v3';
       await cdp('Emulation.setDeviceMetricsOverride', {width: 1366, height: 620, deviceScaleFactor: 1, mobile: false});
       await ev(`localStorage.setItem(${JSON.stringify(key)}, JSON.stringify({sizes:{left:280,right:340,ws:600},collapsed:{}}));true`);
       await cdp('Page.navigate', {url: `http://127.0.0.1:${port}${path}`});

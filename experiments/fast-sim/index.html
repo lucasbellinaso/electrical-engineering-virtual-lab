@@ -77,7 +77,7 @@
     </div>
   </aside>
   <div class="ce-split ce-split-v" id="split-left" data-split="left" aria-controls="dock-left" data-m-aria="splitLeft" data-m-title="splitTip"></div>
-  <div class="fs-col-center" id="col-center">
+  <div class="ce-col-center" id="col-center">
   <section class="ce-center" aria-label="Editor" data-m-aria="editorRegion">
     <div class="ce-toolbar" role="toolbar" data-m-aria="toolbar">
       <button type="button" class="ce-btn ce-icon-btn" id="act-new" data-m="tb.new" data-m-tip="tb.newTip" data-icon="box"></button>
@@ -106,29 +106,12 @@
     <div class="ce-propbar" id="propbar" hidden>
       <button type="button" class="ce-btn" id="prop-open" data-m="propOpen" data-icon="properties"></button>
     </div>
-    <details class="ce-help"><summary data-m="helpTitle">Atalhos e gestos</summary><ul id="help-list"></ul></details>
     <p id="run-status" class="ce-hint fs-run-status" role="status" aria-live="polite"></p>
   </section>
   <div class="ce-split ce-split-h" id="split-console" aria-controls="panel-console" data-m-aria="splitConsole" data-m-title="splitTip"></div>
-  <section class="ce-panel fs-console-panel" id="panel-console" aria-labelledby="console-title">
-    <header class="ce-panel-head">
-      <h2 id="console-title" class="ce-sr" data-m="console.title">Avisos e saída</h2>
-      <div class="fs-ctabs" role="tablist" data-m-aria="console.title">
-        <button type="button" role="tab" class="fs-ctab" id="ctab-warn" data-pane="warn" aria-selected="false" aria-controls="pane-warn" tabindex="-1"><span data-m="console.tabWarn">Avisos</span> <span class="fs-badge" id="warn-count" hidden></span></button>
-        <button type="button" role="tab" class="fs-ctab" id="ctab-out" data-pane="out" aria-selected="true" aria-controls="pane-out"><span data-m="console.tabOut">Saída</span></button>
-      </div>
-      <span class="fs-head-actions"><button type="button" class="ce-btn fs-mini" id="console-copy" data-m="console.copy">Copiar</button><button type="button" class="ce-btn fs-mini" id="console-clear" data-m="console.clear">Limpar</button></span>
-      <button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-console" data-collapse="console" aria-controls="console-body"></button>
-    </header>
-    <div class="fs-console-wrap" id="console-body">
-      <div class="fs-cpane" id="pane-out" role="tabpanel" aria-labelledby="ctab-out">
-        <pre id="console-out" class="fs-console" role="log" aria-live="polite" tabindex="0" data-m-aria="console.label"></pre>
-        <section id="run-stats" class="fs-stats" aria-labelledby="run-stats-title" hidden><h3 id="run-stats-title" data-m="stats.title">Estatísticas da execução</h3><table class="fs-stats-table"><tbody id="run-stats-body"></tbody></table><div id="run-recs" hidden><h4 data-m="stats.recs">Recomendações multitaxa</h4><ul id="run-recs-list"></ul></div></section>
-      </div>
-      <div class="fs-cpane" id="pane-warn" role="tabpanel" aria-labelledby="ctab-warn" hidden>
-        <pre id="console-warn" class="fs-console" role="log" aria-live="polite" tabindex="0" data-m-aria="console.warnLabel"></pre>
-      </div>
-    </div>
+  <section class="ce-panel ce-console-panel" id="panel-console">
+    <!-- header and tabs are built by assets/js/ui/console-panel.js; app.js moves the run statistics into its Output tab -->
+    <section id="run-stats" class="fs-stats" aria-labelledby="run-stats-title" hidden><h3 id="run-stats-title" data-m="stats.title">Estatísticas da execução</h3><table class="fs-stats-table"><tbody id="run-stats-body"></tbody></table><div id="run-recs" hidden><h4 data-m="stats.recs">Recomendações multitaxa</h4><ul id="run-recs-list"></ul></div></section>
   </section>
   </div>
   <div class="ce-split ce-split-v" id="split-right" data-split="right" aria-controls="dock-right" data-m-aria="splitRight" data-m-title="splitTip"></div>

@@ -365,7 +365,7 @@ try {
   // ---- EEVL Scripts style shell: collapsible, resizable panels ----
   const rect = (sel) => ev(`(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,cx:r.x+r.width/2,cy:r.y+r.height/2}})()`);
   const attr = (sel, a) => ev(`document.querySelector(${JSON.stringify(sel)}).getAttribute(${JSON.stringify(a)})`);
-  const stored = () => ev("JSON.parse(localStorage.getItem('eevl-circuit-editor-layout-v2')||'null')");
+  const stored = () => ev("JSON.parse(localStorage.getItem('eevl-circuit-editor-layout-v3')||'null')");
   const focusEl = (sel) => ev(`document.querySelector(${JSON.stringify(sel)}).focus();true`);
   const cols = () => ev("getComputedStyle(document.querySelector('#palette .ce-palette-list')).gridTemplateColumns.split(' ').length");
   await step('shell: regions, separators with ARIA, collapse buttons with icon + aria-expanded + translated name', async () => {
@@ -379,9 +379,11 @@ try {
     }
     assert.equal(await attr('#split-left', 'aria-orientation'), 'vertical');
     assert.equal(await attr('#split-ws', 'aria-orientation'), 'horizontal');
-    const btns = await ev("[...document.querySelectorAll('.ce-collapse')].map(b=>({e:b.getAttribute('aria-expanded'),svg:!!b.querySelector('svg path[d]'),l:b.getAttribute('aria-label'),c:document.getElementById(b.getAttribute('aria-controls'))!==null}))");
-    assert.equal(btns.length, 2);   // the two side docks
-    for (const b of btns) assert.ok(b.e === 'true' && b.svg && /^Collapse /.test(b.l) && b.c, JSON.stringify(b));
+    const btns = await ev("[...document.querySelectorAll('.ce-collapse')].map(b=>({id:b.id,e:b.getAttribute('aria-expanded'),svg:!!b.querySelector('svg path[d]'),l:b.getAttribute('aria-label'),c:document.getElementById(b.getAttribute('aria-controls'))!==null}))");
+    assert.equal(btns.length, 3);   // the two side docks and the Warnings / Output panel
+    const side = btns.filter((b) => b.id !== 'collapse-console'), con = btns.find((b) => b.id === 'collapse-console');
+    for (const b of side) assert.ok(b.e === 'true' && b.svg && /^Collapse /.test(b.l) && b.c, JSON.stringify(b));
+    assert.ok(con.e === 'false' && con.svg && /^Expand /.test(con.l) && con.c, 'the Warnings / Output panel starts minimized: ' + JSON.stringify(con));
     assert.equal(await attr('#split-left', 'aria-label'), 'Components panel width');
   });
   await step('shell: components splitter resized by pointer drag; ARIA value and persistence follow', async () => {
@@ -501,7 +503,7 @@ try {
     assert.equal(Math.round((await rect('#panel-components')).w), 44, 'collapsed Components rail persists');
     await ev("document.querySelector('#collapse-left').click();true");
     // damaged storage falls back to defaults without errors
-    await ev("localStorage.setItem('eevl-circuit-editor-layout-v2','{broken');true");
+    await ev("localStorage.setItem('eevl-circuit-editor-layout-v3','{broken');true");
     await ev('window.__beforeReload=true'); await cdp('Page.reload');
     await wait(() => ev("window.__beforeReload!==true && document.documentElement.dataset.ready==='1'"), 'page ready after bad storage');
     assert.equal(Math.round((await rect('#panel-components')).w), 280);
@@ -1650,7 +1652,7 @@ try {
     assert.equal(await ev('getComputedStyle(document.body).overflow'), 'hidden');
     assert.equal(await ev("Math.round(document.body.getBoundingClientRect().height)"), 844, '100dvh');
     assert.equal(await panelOf(), 'canvas');
-    for (const sel of ['.ce-foot', '.ce-help', '#split-left', '#collapse-left', '#panel-components', '#dock-right', '#panel-workspace', '#ce-prefs']) assert.equal(await vis(sel), false, sel + ' hidden in the canvas view');
+    for (const sel of ['.ce-foot', '#split-console', '#split-left', '#collapse-left', '#panel-components', '#dock-right', '#panel-workspace', '#ce-prefs']) assert.equal(await vis(sel), false, sel + ' hidden in the canvas view');
     assert.equal(await ev('getComputedStyle(document.querySelector("#canvas .eev-svg")).touchAction'), 'none');
     assert.match(await ev('document.querySelector("meta[name=viewport]").content'), /viewport-fit=cover/);
   });
@@ -1665,10 +1667,10 @@ try {
     const m = await rect('#ce-menu-btn'); assert.ok(m.w >= 40 && m.h >= 44);
     assert.equal(await attr('#ce-menu-btn', 'aria-haspopup'), 'menu');
   });
-  await step('phone tabs: Components, Netlist, Operating point are views of the bottom tab bar (the shared EEVL Scripts tab bar, 4 tabs); one at a time, no overflow, canvas size kept', async () => {
+  await step('phone tabs: Components, Netlist, Operating point are views of the bottom tab bar (the shared EEVL Scripts tab bar, 5 tabs); one at a time, no overflow, canvas size kept', async () => {
     const c0 = await rect('#canvas');
-    const views = {parts: '#palette-body', netlist: '#netlist-body', op: '#dock-right'};   // Components and Netlist are tabs of the same left column
-    assert.equal(await ev('document.querySelectorAll(".ce-tab").length'), 4);
+    const views = {parts: '#palette-body', netlist: '#netlist-body', op: '#dock-right', console: '#panel-console'};   // Components and Netlist are tabs of the same left column
+    assert.equal(await ev('document.querySelectorAll(".ce-tab").length'), 5);
     assert.equal(await ev('[...document.querySelectorAll(".ce-tab")].every((t)=>t.classList.contains("ui-tab"))&&document.querySelector(".ce-nav").classList.contains("ui-tabbar")'), true, 'shared tab bar classes');
     assert.ok((await rect('.ce-tab')).h >= 48 && await ev("getComputedStyle(document.querySelector('.ce-nav')).paddingBottom") !== undefined);
     assert.equal(await attr('.ce-nav', 'role'), 'tablist');
@@ -1685,7 +1687,7 @@ try {
       if (arg('screenshot-phone')) { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(arg('screenshot-phone') + '-' + name + '.png', Buffer.from(r.data, 'base64')); }
     }
     // keyboard: ArrowRight/Left move between tabs
-    await tapSel('#tab-op'); await focusEl('#tab-op'); await key('ArrowRight', 'ArrowRight', 39);
+    await tapSel('#tab-console'); await focusEl('#tab-console'); await key('ArrowRight', 'ArrowRight', 39);
     assert.equal(await panelOf(), 'canvas');
     const c1 = await rect('#canvas');
     assert.deepEqual([c1.w, c1.h], [c0.w, c0.h]);
