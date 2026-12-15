@@ -493,9 +493,10 @@ resizableBlock('ss', ['u'], ['y'], {prefix: 'SS', cat: 'linear', params: {domain
  * (one step later), so the integrator's own output may drive them (anti-windup). docs/FAST-SIM.md, `integrator`.
  */
 export const INTEGRATOR_LAYOUTS = Object.freeze(['normal', 'reset', 'reset-pause', 'wrap-pause']);
+// Command inputs are all below the box (which grows 20 px to make room): reset `r` and pause `h` side by side, one alone in the middle. u and y keep y = 20.
 const integratorPorts = (p) => {
-  const lay = p?.layout, rst = lay === 'reset' || lay === 'reset-pause';
-  return {W: 80, H: 40, ports: [port('in', 'u', 0, 20), ...(rst ? [port('in', 'r', 40, 40)] : []), ...(lay === 'reset-pause' || lay === 'wrap-pause' ? [port('in', 'h', 40, 0)] : []), port('out', 'y', 80, 20)]};
+  const lay = p?.layout, rst = lay === 'reset' || lay === 'reset-pause', hold = lay === 'reset-pause' || lay === 'wrap-pause', H = rst || hold ? 60 : 40;
+  return {W: 80, H, ports: [port('in', 'u', 0, 20), ...(rst ? [port('in', 'r', hold ? 30 : 40, H)] : []), ...(hold ? [port('in', 'h', rst ? 50 : 40, H)] : []), port('out', 'y', 80, 20)]};
 };
 const INT_PARAMS = {ki: txt('1'), x0: txt('0'), lower: txt('-inf'), upper: txt('inf'), layout: {type: 'enum', options: [...INTEGRATOR_LAYOUTS], default: 'normal', since: true}};
 {

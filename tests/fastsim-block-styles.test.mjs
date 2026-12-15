@@ -91,6 +91,8 @@ test('Sistemas Lineares: os símbolos de integrator (layouts, domínios) e de tf
   for (const t of ['tf', 'ss']) for (const domain of ['continuous', 'discretized', 'discrete']) assert.ok(draw(t, {domain}).length > 3, `${t} ${domain}`);
   const pins = (layout) => getSpec('integrator', {layout}).ports.map((q) => `${q.id}@${q.offset.x},${q.offset.y}`);
   assert.deepEqual(pins('normal'), ['u@0,20', 'y@80,20']);
-  assert.deepEqual(pins('reset'), ['u@0,20', 'r@40,40', 'y@80,20']);
-  assert.deepEqual(pins('reset-pause'), ['u@0,20', 'r@40,40', 'h@40,0', 'y@80,20']);
+  assert.deepEqual(pins('reset'), ['u@0,20', 'r@40,60', 'y@80,20']);
+  assert.deepEqual(pins('reset-pause'), ['u@0,20', 'r@30,60', 'h@50,60', 'y@80,20']);
+  assert.deepEqual(pins('wrap-pause'), ['u@0,20', 'h@40,60', 'y@80,20']);   // all commands below the box, which is 60 px tall with them (40 without)
+  assert.equal(getSpec('integrator', {layout: 'reset'}).H, 60); assert.equal(getSpec('integrator', {layout: 'normal'}).H, 40);
 });

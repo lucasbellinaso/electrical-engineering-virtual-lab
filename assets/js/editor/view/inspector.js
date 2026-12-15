@@ -69,6 +69,7 @@ export function iconRowsOf(ids, groups = null) {
 /** Keep the resistor's primary value, topology choices, and measurement controls together in that order. */
 export function inspectorParamOrder(type, names) {
   if (type === 'switch' || type === 'switch_nc') return [...names.filter((n) => n === 'poles'), ...names.filter((n) => n !== 'poles')];   // beside the contact type
+  if (type === 'integrator') return ['layout', ...names.filter((n) => n !== 'layout')];   // the kind (icons) first
   if (type !== 'resistor') return names;
   const priority = ['value', 'R', 'symbolStyle', 'modelLevel', 'measure', 'measureV', 'measureI', 'showPolarity'];
   const rank = new Map(priority.map((name, index) => [name, index]));
@@ -280,7 +281,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           input.addEventListener('eev-linked', () => { r.update(); updateSub(); });
           updateSub();
           wrap.append(r.row, subRow); line.append(wrap);
-        } else if (name === 'symbolStyle' || name === 'poles' || (name === 'angle' && comp.type === 'gearbox') || (name === 'op' && comp.type === 'logic') || (name === 'carrier' && comp.type === 'pwm')) {   // `thermal` stays a list: its options draw the same miniature
+        } else if (name === 'symbolStyle' || name === 'poles' || (name === 'angle' && comp.type === 'gearbox') || (name === 'op' && comp.type === 'logic') || (name === 'carrier' && comp.type === 'pwm') || (name === 'layout' && comp.type === 'integrator')) {   // `thermal` stays a list: its options draw the same miniature
           input.hidden = true;
           const wrap = h('div', {class: 'eev-kind'});
           // voltmeter / ammeter: "with signal output" is a symbol of its own in the grid (the stored `output` flag follows it; no separate field)
@@ -296,7 +297,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
             if (typeof thumbnail !== 'function') return null;
             try {
               const style = meterIcons ? baseOf(styleId) : styleId;
-              let draft = {...comp.params, [name === 'angle' || name === 'poles' || name === 'op' || name === 'carrier' ? name : 'symbolStyle']: style};
+              let draft = {...comp.params, [name === 'angle' || name === 'poles' || name === 'op' || name === 'carrier' || name === 'layout' ? name : 'symbolStyle']: style};
               if (meterIcons) draft.output = styleId.endsWith('-out');
               if (name === 'symbolStyle' && 'poles' in draft) draft.poles = '1';   // one pole shows the command choice; four would shrink it away
               const tdesc = registry.getType(comp.type);

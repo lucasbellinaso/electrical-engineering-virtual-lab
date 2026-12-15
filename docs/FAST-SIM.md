@@ -787,7 +787,7 @@ O bloco `tf` tem o parâmetro `form`: `polynomial` (padrão; `num`, `den`), `zpk
 
 ### Integrador: reset e pausa
 
-`layout` (`integrator` e `dintegrator`): `normal` (só `u`), `reset` (comando de reset `r`, embaixo) e `reset-pause` (reset `r` embaixo e pausa `h` em cima). Servem para anti-windup e para zerar o integrador por evento. Semântica exata:
+`layout` (`integrator` e `dintegrator`): `normal` (só `u`), `reset` (comando de reset `r`) e `reset-pause` (reset `r` e pausa `h`). Todos os comandos entram **embaixo** da caixa, que fica 20 px mais alta quando há comando (`u` e `y` continuam em y = 20); o tipo é escolhido por **ícones**, no alto do inspetor. Servem para anti-windup e para zerar o integrador por evento. Semântica exata:
 
 - **Comando por nível, não por borda**: ativo = valor escalar ≠ 0 (bool, int ou real; NaN conta como inativo). Para reagir só a uma borda, passe o comando por um detector de borda (pulso de um passo).
 - **Reset**: o estado volta ao valor inicial `x0` e **fica nele enquanto o comando estiver ativo** (a entrada `u` é ignorada); ao soltar, integra a partir de `x0`. **Pausa**: a saída fica **segurada** no valor atual (a entrada é tratada como zero); ao soltar, retoma de onde parou. **Reset vence a pausa.**

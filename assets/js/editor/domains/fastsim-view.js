@@ -253,15 +253,16 @@ const BLOCK = {
   lut: ({path}) => path('M16 {H-12}L30 {H-22}L40 {H-16}L52 12H62'),   // tabela 1-D: curva por trechos
   integrator: ({text, p, W, H}) => {
     const rule = p.domain === 'discrete' ? p.imethod : null;
-    if (rule === 'backward') text('1/(1−z⁻¹)', 'mid', 'mid', 11, {tex: '\\frac{1}{1-z^{-1}}'});
-    else if (rule === 'trapezoidal') text('(z+1)/2(z−1)', 'mid', 'mid', 10, {tex: '\\frac{z+1}{2(z-1)}'});
-    else if (p.domain === 'discrete') text('1/(z−1)', 'mid', 'mid', 12, {tex: '\\frac{1}{z-1}'});
-    else text('1/s', 'mid', 'mid', 14, {tex: '\\frac{1}{s}'});
-    if (p.domain === 'discretized') text(short(p.dmethod || 'tustin', 8), W - 14, H - 7, 7.5, {tex: rm(short(p.dmethod || 'tustin', 8)), anchor: 'end'});
-    // command pins: reset below, pause above (labels inside the box, next to the pin)
-    if (p.layout === 'reset' || p.layout === 'reset-pause') text('rst', 40, H - 7, 8, {tex: rm('rst')});
-    if (p.layout === 'reset-pause' || p.layout === 'wrap-pause') text('hold', 40, 8, 8, {tex: rm('hold')});
-    if (p.layout === 'wrap-pause') text('mod', 40, H - 7, 8, {tex: rm('mod')});
+    // the function sits at y = 20 (the pins u and y); the command pins are below the box, their names inside it, above the pin
+    const rst = p.layout === 'reset' || p.layout === 'reset-pause', hold = p.layout === 'reset-pause' || p.layout === 'wrap-pause', bottom = rst || hold ? H - 10 : H - 5;
+    if (rule === 'backward') text('1/(1−z⁻¹)', 'mid', 20, 11, {tex: '\\frac{1}{1-z^{-1}}'});
+    else if (rule === 'trapezoidal') text('(z+1)/2(z−1)', 'mid', 20, 10, {tex: '\\frac{z+1}{2(z-1)}'});
+    else if (p.domain === 'discrete') text('1/(z−1)', 'mid', 20, 12, {tex: '\\frac{1}{z-1}'});
+    else text('1/s', 'mid', 20, 14, {tex: '\\frac{1}{s}'});
+    if (p.domain === 'discretized') text(short(p.dmethod || 'tustin', 8), W - 14, rst || hold ? 38 : bottom - 4, 7.5, {tex: rm(short(p.dmethod || 'tustin', 8)), anchor: 'end'});
+    if (rst) text('rst', hold ? 30 : 40, bottom - 7, 8, {tex: rm('rst')});
+    if (hold) text('hold', rst ? 50 : 40, bottom - 7, 8, {tex: rm('hold')});
+    if (p.layout === 'wrap-pause') text('mod', 56, 12, 8, {tex: rm('mod')});
   },
   zoh: ({text}) => text('ZOH', 'mid', 'mid', 12, {tex: rm('ZOH')}),
   delay: ({text}) => text('z⁻¹', 'mid', 'mid', 14, {tex: 'z^{-1}'}),
@@ -531,9 +532,11 @@ function blockBody(ctx, spec, component) {
     return;
   }
   const bx = sym === 'mux' || sym === 'demux' ? [W / 2 - 5, W / 2 + 5] : [10, W - 10];
-  const leads = [...ins.map((q) => `M0 ${q.offset.y}H${bx[0]}`), ...outs.map((q) => `M${bx[1]} ${q.offset.y}H${W}`)].join('');
+  // integrator: the command pins are on the bottom edge of the taller box, each with a vertical lead of 10 px to the body (not a lead from the left)
+  const cmd = sym === 'integrator' ? ins.filter((q) => q.id !== 'u') : [], side = sym === 'integrator' ? ins.filter((q) => q.id === 'u') : ins, bottom = cmd.length ? H - 10 : H - 5;
+  const leads = [...side.map((q) => `M0 ${q.offset.y}H${bx[0]}`), ...cmd.map((q) => `M${q.offset.x} ${q.offset.y}V${bottom}`), ...outs.map((q) => `M${bx[1]} ${q.offset.y}H${W}`)].join('');
   if (leads) path(leads);
-  add('rect', {x: bx[0], y: 5, width: bx[1] - bx[0], height: H - 10, rx: sym.includes('mux') ? 2 : BLOCK_RX, fill: 'none', 'class': sym.includes('mux') ? 'fs-bar' : ''});
+  add('rect', {x: bx[0], y: 5, width: bx[1] - bx[0], height: bottom - 5, rx: sym.includes('mux') ? 2 : BLOCK_RX, fill: 'none', 'class': sym.includes('mux') ? 'fs-bar' : ''});
   const inner = BLOCK[sym];
   if (typeof inner === 'function') inner({...ctx, component, text: (s, x, y, size, extra) => text(s, x === 'mid' ? (bx[0] + bx[1]) / 2 : x, y, size, extra)});
   else if (sym.includes('mux')) { /* bar only */ }
