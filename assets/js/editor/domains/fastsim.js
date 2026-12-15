@@ -532,8 +532,9 @@ block('quantizer', ['u'], ['y'], {prefix: 'QZ', cat: 'discrete', val: ['bits', '
 }});
 // Engine-only: the quantizer with Ts > 0 (see quantizerToEngine).
 block('quantizer_s', ['u'], ['y'], {prefix: 'QZ', cat: '_engine', params: {Ts: num('1e-4', 's'), bits: txt('8'), levels: txt('256'), inMin: txt('-1'), inMax: txt('1'), outMin: txt('-1'), outMax: txt('1'), q: txt('0'), offset: OFFSET}});
-block('compare', ['a', 'b'], ['y'], {prefix: 'CMP', cat: 'logic', params: {op: {type: 'enum', options: OPS, default: '>'}}});
-block('not', ['u'], ['y'], {prefix: 'NOT', cat: 'logic'});
+block('compare', ['a', 'b'], ['y'], {prefix: 'CMP', cat: 'logic', W: 60, params: {op: {type: 'enum', options: OPS, default: '>'}}});
+// NOT: half the size of the other blocks (20 x 40, one pin on each side, leads of one grid step)
+def('not', {prefix: 'NOT', cat: 'logic', W: 40, H: 20, ports: [port('in', 'u', 0, 10), port('out', 'y', 40, 10)]});
 block('latch', ['s', 'r'], ['q', 'qn'], {prefix: 'LAT', cat: 'logic', params: {priority: {type: 'enum', options: ['reset', 'set'], default: 'reset'}, q0: {type: 'enum', options: ['0', '1'], default: '0'}}});
 // pwm: 1 to 3 modulating inputs (m, m2, m3) sharing one carrier, a complementary pair of outputs per input (g/gn, g2/g2n, g3/g3n). The carrier is
 // external (pin `c`, the default, as saved models and texts have it) or internal (triangle / sawtooth).
@@ -572,7 +573,7 @@ aggBlock('demux', false, {prefix: 'SP', cat: 'routing', params: {n: count(2, 2, 
 const LOGIC_OPS = ['and', 'or', 'xor', 'nand', 'nor'];
 const MATH_FNS = ['abs', 'sqrt', 'exp', 'log', 'sin', 'cos', 'tan', 'atan', 'sign', 'floor', 'ceil', 'round', 'square', 'reciprocal', 'conj', 'atan2', 'mod'];
 dynBlock('selector', (p) => ({ins: p.mode === 'port' ? ['u', 'idx'] : ['u'], outs: ['y']}), {prefix: 'SEL', cat: 'routing', params: {indices: txt('[1 2]'), mode: MODE(['fixed', 'port'], 'fixed')}});
-dynBlock('logic', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'LOG', cat: 'logic', centre: true, params: {n: count(2, 1, MAXN), op: MODE(LOGIC_OPS, 'and')}});
+dynBlock('logic', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'LOG', cat: 'logic', centre: true, W: 60, params: {n: count(2, 1, MAXN), op: MODE(LOGIC_OPS, 'and')}});
 dynBlock('minmax', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'MM', cat: 'math', centre: true, params: {n: count(2, 1, MAXN), op: MODE(['min', 'max'], 'min')}});
 // Equation: one line per output, yK = exprK(x1, ..., xN, t); the input pins are u1..uN, named x1..xN in the equations.
 const equationLines = Object.fromEntries(Array.from({length: MAXN - 1}, (_, i) => [`expr${i + 2}`,

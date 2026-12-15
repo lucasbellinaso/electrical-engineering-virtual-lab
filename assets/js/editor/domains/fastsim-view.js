@@ -476,10 +476,13 @@ function blockBody(ctx, spec, component) {
     spiceBlock(ctx, blockSymbol('gain', {inputs: 1, style: ctx.p.symbolStyle, glyph: k}), 10, 20, 'M0 20H10M70 20H80', {tex, size: k.length > 3 ? 10 : 13});
     return;
   }
-  if (sym === 'logic' || sym === 'not') {
-    // the EEVL Spice gates (IEEE), body moved to the middle of the 80 px box; no arrowheads
-    const shape = sym === 'not' ? 'not' : String(ctx.p.op ?? 'and');
-    spiceBlock(ctx, blockSymbol(shape, {inputs: ins.length}), 10, H / 2, ins.map((q) => `M0 ${q.offset.y}H10`).join('') + `M70 ${H / 2}H80`);
+  if (sym === 'logic') {
+    // the EEVL Spice gates (IEEE) as they are: 60 px wide, leads of one grid step (10 px); no arrowheads
+    spiceBlock(ctx, blockSymbol(String(ctx.p.op ?? 'and'), {inputs: ins.length}), 0, H / 2);
+    return;
+  }
+  if (sym === 'not') {   // half-size NOT (triangle 16 x 20 and the inversion bubble), leads of 10 px
+    path('M0 10H10M10 0L26 10L10 20ZM30.5 10H40'); add('circle', {cx: 28, cy: 10, r: 2.5, fill: 'none'});
     return;
   }
   if (sym === 'latch') {
@@ -489,12 +492,11 @@ function blockBody(ctx, spec, component) {
     return;
   }
   if (sym === 'compare') {
-    // the EEVL Spice comparator (triangle). + marks the larger input: a for > and >=, b for < and <=. The output pin stays at y = 20
-    // (saved wires end there), so the lead steps up from the apex at y = 30.
+    // the EEVL Spice comparator (triangle), 60 px wide, leads of one grid step, no arrowheads. + marks the larger input: a for > and >=, b for < and <=.
     const less = String(ctx.p.op).startsWith('<');
-    const {elements} = blockSymbol('comparator', {inputs: 2});
+    const elements = blockSymbol('comparator', {inputs: 2}).elements.filter((e) => !e.arrow).map((e) => (e.attrs?.d?.endsWith('M50 0H60') ? {...e, attrs: {...e.attrs, d: e.attrs.d.replace(/M50 0H60$/, 'M50 0H54V-10H60')}} : e));
     const swap = (t) => (t === '+' ? '−' : t === '−' ? '+' : t);
-    spiceBlock(ctx, {elements: less ? elements.map((e) => (e.tag === 'text' ? {...e, text: swap(e.text)} : e)) : elements}, 10, 30, 'M0 20H10M0 40H10M70 30H74V20H80');
+    spiceBlock(ctx, {elements: less ? elements.map((e) => (e.tag === 'text' ? {...e, text: swap(e.text)} : e)) : elements}, 0, 30);   // the output pin stays at y = 20 (as before: wires and layouts keep their rows), so the lead steps up from the apex at y = 30
     return;
   }
   if (sym === 'sum' && sumLayout(ctx.p) !== 'box') {
