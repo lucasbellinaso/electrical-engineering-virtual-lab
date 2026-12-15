@@ -188,6 +188,8 @@ function transformerBank(c) {
   });
 }
 /** Shaft pins that may be left open: the far side of an inertia; either side of a bearing; the second side of a damper (`friction`) or of an old torque source (then grounded). */
+/** Command inputs that may stay unconnected: an open one reads 0 (compileModel feeds a constant 0), so the block simply does not receive that command. */
+const COMMAND_PINS = { integrator: ['r', 'h'], dintegrator: ['r', 'h'], latch: ['s', 'r'] };
 const OPTIONAL_SHAFT = { inertia: ['p2'], speed_meter: ['p2'], shaft_torque: ['p', 'p2'], bearing: ['p', 'n'], friction: ['n'], torque_source: ['n'] };
 /**
  * A rigid shaft that carries two or more inertias through its own links (the far side of a wheel, a torque meter, a gear pair) or in parallel is singular for the network
@@ -443,7 +445,7 @@ export function validateFlat(flat) {
     for (const p of specs) {
       const net = c.ports[p.id];
       if (net === undefined) {
-        if (optional.has(p.id)) continue;
+        if (optional.has(p.id) || COMMAND_PINS[c.type]?.includes(p.id)) continue;
         if (p.dir === 'out') continue;
         if (c.type === 'port') continue;
         errors.push(`${c.id}.${p.id}: porta não conectada`);
@@ -718,6 +720,13 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const scalarSigs = [];
   const sensorSig = new Map();
   for (const c of comps.values()) {
+    // command inputs left open read 0 (a constant block feeds the pin)
+    for (const pin of COMMAND_PINS[c.type] ?? []) {
+      if (c.ports[pin] !== undefined || !c.specs.some((s) => s.id === pin)) continue;
+      const net = `${c.id}.${pin}`, k = { id: `${c.id}_${pin}0`, type: 'constant', params: { value: 0 }, ports: { y: net }, specs: [{ id: 'y', dir: 'out' }] };
+      blocks.push({ id: k.id, type: 'constant', comp: k, outSig: [outSigOf(k, 'y')], inSig: [] });
+      c.ports = { ...c.ports, [pin]: net };
+    }
     if (CONTROLLED_AC[c.type]) {   // AC source with external amplitude / frequency / phase: an `acgen` block writes the value of each phase
       const n = CONTROLLED_AC[c.type], amp = c.type.startsWith('v') ? 'Vpk' : 'Ipk';
       const ports = {};
