@@ -12,6 +12,8 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 .ce-panel-body{flex:1 1 auto;min-height:0;overflow:auto;padding:10px 12px}
 .ce-panel.is-collapsed>.ce-panel-body{display:none}
 .ce-collapse{min-width:34px;min-height:34px;padding:4px}
+/* Small "choose folder" button of the left dock: shown only on the collapsed rail, below the expand arrow (the Folder tab has its own button). */
+.ce-rail-pick{display:none}
 .pl-icon{display:block;width:20px;height:20px;flex:none;pointer-events:none}
 .ce-dock-left{flex:0 0 var(--ce-w-left,248px)}
 .ce-dock-right{flex:0 0 var(--ce-w-right,340px);display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--paper);border:1px solid var(--line);border-radius:8px}
@@ -133,7 +135,9 @@ body.ce{display:flex;flex-direction:column;height:100vh;height:100dvh;background
 @media(min-width:901px){
   .left-collapsed .ce-dock-left{flex:0 0 44px;min-width:44px}
   .left-collapsed #split-left{display:none}
-  .left-collapsed .ce-dock-left .ce-panel-head{padding:6px;justify-content:center}
+  .left-collapsed .ce-dock-left .ce-panel-head{padding:6px;justify-content:flex-start;flex-direction:column;align-items:center;gap:6px}
+  .left-collapsed .ce-dock-left #collapse-left{order:-1}
+  .left-collapsed .ce-dock-left .ce-rail-pick{display:inline-flex}
   .left-collapsed .ce-dock-left .ce-panel-head h2{display:none}
   .left-collapsed .ce-dock-left{margin-right:8px}
 }

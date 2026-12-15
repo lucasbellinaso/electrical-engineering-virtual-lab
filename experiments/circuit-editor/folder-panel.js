@@ -70,8 +70,8 @@ export function initFolderPanel({tr, store, getLang = () => 'en', onOpenCircuit,
     els.refresh.hidden = els.save.hidden = els.saveAs.hidden = !hasDir;
     els.other.hidden = !(savedDir && !dirHandle);
     els.empty.hidden = hasDir || !canPick;
-    els.pick.hidden = hasDir;
-    const label = savedDir && !dirHandle ? tr('folder.reopen', {name: savedDir.name}) : tr('folder.open');
+    els.pick.hidden = !canPick;   // always available: with a folder open it picks another one
+    const label = savedDir && !dirHandle ? tr('folder.reopen', {name: savedDir.name}) : hasDir ? tr('folder.other') : tr('folder.open');
     els.pick.querySelector('.ce-fpick-text').textContent = label;
     const msg = !canPick ? tr('folder.unsupported') : errKey ? tr(errKey, {name: errName}) : hasDir ? summary() : tr('folder.hint');
     els.status.textContent = msg; els.status.dataset.state = errKey || !canPick ? 'error' : 'ok';
@@ -258,7 +258,7 @@ export function initFolderPanel({tr, store, getLang = () => 'en', onOpenCircuit,
   render();
   const ready = restore();
   return {
-    ready, getFiles, setTab, tab: () => tab, onTab: (fn) => { listeners.push(fn); }, refreshLabels() { els.title.textContent = tr(els.title.dataset.m); render(); },
+    ready, getFiles, setTab, pick: () => (savedDir && !dirHandle ? reopenFolder() : pickFolder()), tab: () => tab, onTab: (fn) => { listeners.push(fn); }, refreshLabels() { els.title.textContent = tr(els.title.dataset.m); render(); },
     /** Test and tooling hook: adopt a directory handle without the picker. */
     adopt: (h) => adopt(h, 'opened').then((ok) => { onFilesChange(getFiles()); return ok; }), refresh: refreshList,
     subcircuits: () => [...subs].flatMap(([path, list]) => list.map((s) => ({...s, path}))), models: () => [...libs].flatMap(([path, t]) => scanModels(t).map((name) => ({name, path}))),

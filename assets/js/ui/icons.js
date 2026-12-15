@@ -66,6 +66,7 @@ export const ICON_PATHS = {
   netlist: 'M6 3h9l4 4v14H6ZM15 3v4h4M9 12h7M9 16h7M9 8h3',
   code: 'm8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16',
   model: 'M4 5h16v6H4ZM4 13h7v6H4ZM14 13h6v6h-6Z',
+  'folder-plus': 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10.5v5M9.5 13h5',
   'file-open': 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
   'save': 'M5 3h11l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM7 3v5h8V3M7 21v-7h10v7',
   'image': 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 16l5-5 5 5 3-3 5 5M9 9.5h.01',

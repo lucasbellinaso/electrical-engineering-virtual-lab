@@ -517,6 +517,8 @@ async function boot() {
   netlistPanel = await initNetlistPanel({doc, stack, tr, store, getFiles: libraryFiles});
   folderSearch = initFolderSearch({tr, getItems: () => { const f = folder?.getFiles(); return f ? folderCatalog(f) : null; }, kinds: ['', 'SUBCKT', 'D', 'NPN', 'PNP', 'NMOS', 'PMOS'], onInsert: insertFromCatalog});
   $('#palette-folder-search').addEventListener('click', () => folderSearch.open());
+  // Collapsed rail: the small folder button picks (or reopens) a folder, then unfolds the dock on the Folder tab, as the rail of EEVL Scripts does.
+  $('#dock-folder-pick').addEventListener('click', async () => { await folder.pick(); if (folder.getFiles()) { shell.expand('left'); folder.setTab('folder'); } });
   $('#cats-toggle').addEventListener('click', toggleAllCats);
   // Initial / final script: one of each per circuit, edited in the Scripts tab (formatted editor, ▶ of each); stored in a hidden note
   scriptsPanel = await mountScriptsPanel({view, stack, host: $('#scripts-body'), t: (k) => tr(k), onVariables: (vars) => wsView.setScript(vars.map(variableRow)),
