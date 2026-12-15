@@ -130,7 +130,11 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
     const kind=type(), source=field('dc','source');
     const component=doc.state.components.find(c=>c.id===source);
     const unit=component?.type==='isource'?'A':['vsource','vgnd'].includes(component?.type)?'V':'';
-    return {type:kind,end:kind==='ac'?field('ac','fstop'):field('tran','tstop'),source,start:kind==='ac'?field('ac','fstart'):field('dc','start'),stop:field('dc','stop'),step:field('dc','step'),unit};
+    const tstop=field('tran','tstop');
+    let dt=''; if(kind==='tran'){   // output step; empty means total time / AUTO_STEPS (the engine's internal step is adaptive)
+      dt=field('tran','tstep'); if(!dt&&tstop){try{dt=String(parseEngineeringQuantity(tstop,'s')/AUTO_STEPS);}catch{}}
+    }
+    return {type:kind,end:kind==='ac'?field('ac','fstop'):tstop,source,start:kind==='ac'?field('ac','fstart'):field('dc','start'),stop:field('dc','stop'),step:field('dc','step'),unit,dt,title:kind==='tran'&&dt?tr('sim_summary_step'):undefined};
   }});
   const FIELDS = {dc: ['source', 'start', 'stop', 'step'], tran: ['tstop', 'tstep', 'tsave', 'tstart', 'tmax', 'uic'], ac: ['sweep', 'points', 'fstart', 'fstop']};
   const readForm = (kind) => Object.fromEntries(FIELDS[kind].map((k) => [k, k === 'uic' ? input(kind, k).checked : input(kind, k).value]));
