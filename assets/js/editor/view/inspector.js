@@ -133,7 +133,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     // Title bar (the host may turn the inspector into a window: the bar is its drag handle) with a close button.
     const x = h('button', {type: 'button', class: 'eev-inspector-x', 'aria-label': t('inspector.close'), title: t('inspector.close'), text: '×'});
     x.addEventListener('click', () => closeInspector());
-    form.append(h('div', {class: 'eev-inspector-head'}, h('h2', {class: 'eev-inspector-title', text: (d.netLabel || d.annotation) ? typeLabel : `${comp.id} · ${typeLabel}`}), x));
+    form.append(h('div', {class: 'eev-inspector-head'}, h('h2', {class: 'eev-inspector-title', text: titleOf(comp, d, typeLabel)}), x));
     if (numbers?.hintKey && !d.drawing && !d.annotation) form.append(h('p', {class:'ce-hint eev-number-hint', text:t(numbers.hintKey)}));
     if (!d.netLabel && !d.annotation) {
       const nid = `eev-name-${comp.id}`, errId = nid + '-err';
@@ -284,7 +284,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           input.addEventListener('eev-linked', () => { r.update(); updateSub(); });
           updateSub();
           wrap.append(r.row, subRow); line.append(wrap);
-        } else if (name === 'symbolStyle' || name === 'poles' || (name === 'angle' && comp.type === 'gearbox') || (name === 'op' && comp.type === 'logic') || (name === 'carrier' && comp.type === 'pwm') || (name === 'mode' && comp.type === 'unwrap') || (name === 'layout' && comp.type === 'integrator')) {   // `thermal` stays a list: its options draw the same miniature
+        } else if (isIconParam(name, comp)) {   // `thermal` stays a list: its options draw the same miniature
           input.hidden = true;
           const wrap = h('div', {class: 'eev-kind'});
           // voltmeter / ammeter: "with signal output" is a symbol of its own in the grid (the stored `output` flag follows it; no separate field)
@@ -722,6 +722,16 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     f.err.textContent = r.ok ? '' : t(r.key, r.params);
     f.input.setAttribute('aria-invalid', r.ok ? 'false' : 'true');
     return r;
+  }
+  /** Parameters chosen by a row of icons (the type's variant): their option name follows the type name in the title. */
+  const isIconParam = (name, comp) => (name === 'symbolStyle' || name === 'poles' || (name === 'angle' && comp.type === 'gearbox') || (name === 'op' && comp.type === 'logic') || (name === 'carrier' && comp.type === 'pwm') || (name === 'mode' && comp.type === 'unwrap') || (name === 'layout' && comp.type === 'integrator'));
+  /** Title text: `<id> · <type>`, plus ` — <option>` of the icon-chosen parameter when that option has a translated name. */
+  function titleOf(comp, d, typeLabel) {
+    if (d.netLabel || d.annotation) return typeLabel;
+    const name = Object.keys(d.params ?? {}).find((k) => isIconParam(k, comp) && k !== 'angle');
+    const raw = name === undefined ? undefined : comp.params?.[name] ?? d.params[name]?.default, v = raw === undefined ? undefined : String(raw);
+    const key = v === undefined ? null : [`opt.${comp.type}.${v}`, `opt.${name}.${v}`, 'opt.' + v].find((k) => t(k) !== k);
+    return `${comp.id} · ${typeLabel}${key ? ` — ${t(key)}` : ''}`;
   }
   function fieldError(f, text) { f.err.textContent = text; f.input.setAttribute('aria-invalid', text ? 'true' : 'false'); }
   /** Translated, explicit message for a refused rename / name; falls back to the model's own text. */

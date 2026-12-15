@@ -490,7 +490,7 @@ resizableBlock('tf', ['u'], ['y'], {prefix: 'TF', cat: 'linear', params: {domain
 resizableBlock('ss', ['u'], ['y'], {prefix: 'SS', cat: 'linear', params: {domain: DOMAIN, ...SS_C, ...TS_D}});
 /**
  * Integrator layouts (`layout`): normal (u), reset (u + command below) and reset-pause (u + reset below + pause above). Commands are LEVELS (active = non zero):
- * reset takes the state back to the initial value x0 and keeps it there; pause holds the output. `wrap-pause`: u + pause only; the state wraps inside [lower, upper) (default [0, 2π)), to integrate a speed into an angle. Reset wins over pause. They act through the state, without feedthrough
+ * reset takes the state back to the initial value x0 and keeps it there; pause holds the output. `wrap-pause`: u + pause only; the state wraps inside [lower, upper) (default [−π, π): choosing this layout sets lower/upper to -pi/pi while they are still -inf/inf), to integrate a speed into an angle. Reset wins over pause. They act through the state, without feedthrough
  * (one step later), so the integrator's own output may drive them (anti-windup). docs/FAST-SIM.md, `integrator`.
  */
 export const INTEGRATOR_LAYOUTS = Object.freeze(['normal', 'reset', 'reset-pause', 'wrap-pause']);
@@ -797,7 +797,14 @@ const tfDerive = (params, changed) => {
   const r = convertTfLayout(params, from, to, params.domain);
   return {set: {...(r?.set ?? {}), formSeen: to}};
 };
-const derive = (type) => type === 'sum' ? sumDerive : type === 'quantizer' ? quantizerDerive : type === 'tf' ? tfDerive : undefined;
+/** Choosing `wrap-pause` turns the unset limits (-inf / inf) into -pi / pi (the turn of an angle); leaving it undoes that, if they were not edited. */
+const integratorDerive = (params, changed) => {
+  if (changed !== 'layout') return {};
+  const lo = String(params.lower ?? '').trim(), hi = String(params.upper ?? '').trim();
+  if (params.layout === 'wrap-pause') return /^-?inf$/i.test(lo) && /^\+?inf$/i.test(hi) ? {set: {lower: '-pi', upper: 'pi'}} : {};
+  return lo === '-pi' && hi === 'pi' ? {set: {lower: '-inf', upper: 'inf'}} : {};
+};
+const derive = (type) => type === 'sum' ? sumDerive : type === 'integrator' ? integratorDerive : type === 'quantizer' ? quantizerDerive : type === 'tf' ? tfDerive : undefined;
 
 /** Blocks with a sampling period Ts (tf / ss only when `domain` is discrete). Ts is their only rate field: fs and ωs are results, shown under it in the inspector (fieldHint). */
 export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c'].includes(c.type) || (c.type === 'nlss' && c.params?.domain === 'discrete') || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));

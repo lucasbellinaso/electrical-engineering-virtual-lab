@@ -626,19 +626,19 @@ export function integratorGate(ins, pauseOnly = false) {
 }
 /**
  * Layout `wrap-pause`: the state never leaves [lower, upper): crossing `upper` brings it back to `lower` (and the other way), keeping the excess, as a modulo.
- * It integrates an angular speed into an angle that stays in one turn (a PLL: lower 0, upper 2π). Without finite limits the turn is [0, 2π).
+ * It integrates an angular speed into an angle that stays in one turn (a PLL: lower −π, upper π). Without finite limits the turn is [−π, π).
  */
 export function wrapInto(v, lo, hi) {
   const span = hi - lo;
   return lo + (((v - lo) % span) + span) % span;
 }
 const limitTo = (v, lo, hi, wrap) => (wrap ? wrapInto(v, lo, hi) : v < lo ? lo : v > hi ? hi : v);
-/** Limits of a wrapping integrator: where lower or upper is not finite, that element wraps in [0, 2π). */
+/** Limits of a wrapping integrator: where lower or upper is not finite, the turn is [−π, π). */
 function wrapLimits(lo, hi) {
   const n = Math.max(lo.length, hi.length), L = new Float64Array(n), H = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     const a = lo[lo.length === 1 ? 0 : i], b = hi[hi.length === 1 ? 0 : i], ok = Number.isFinite(a) && Number.isFinite(b) && b > a;
-    L[i] = ok ? a : 0; H[i] = ok ? b : 2 * Math.PI;
+    L[i] = ok ? a : -Math.PI; H[i] = ok ? b : Math.PI;
   }
   return [L, H];
 }

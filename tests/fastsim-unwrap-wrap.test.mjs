@@ -55,8 +55,8 @@ test('integrador wrap-pause: portas u e h; velocidade → ângulo que volta em 2
     const d = await run([C('W', 'constant', { y: 'w' }, { value: 2 * Math.PI * 3 }), C('H', 'step', { y: 'hold' }, { t0: 0.5, before: 0, after: 0 }),
       C('I', 'integrator', { u: 'w', h: 'hold', y: 'y' }, { layout: 'wrap-pause' }), probe('y')], { tStop: 1, dt: 1e-4, integration: method });
     const y = Y(d), t = Array.from(d.t);
-    assert.ok(Math.min(...y) >= 0 && Math.max(...y) < 2 * Math.PI, `${method}: dentro de [0, 2π)`);
-    y.forEach((v, k) => { const ref = wrapInto(2 * Math.PI * 3 * t[k], 0, 2 * Math.PI); if (Math.abs(v - ref) < Math.PI) near(v, ref, tol, `${method} t=${t[k]}`); });
+    assert.ok(Math.min(...y) >= -Math.PI && Math.max(...y) < Math.PI, `${method}: dentro de [−π, π)`);
+    y.forEach((v, k) => { const ref = wrapInto(2 * Math.PI * 3 * t[k], -Math.PI, Math.PI); if (Math.abs(v - ref) < Math.PI) near(v, ref, tol, `${method} t=${t[k]}`); });
   }
   // pausa: segura o valor (ângulo parado) enquanto o comando é ≠ 0
   const d = await run([C('W', 'constant', { y: 'w' }, { value: 1 }), C('H', 'step', { y: 'hold' }, { t0: 2, before: 0, after: 1 }),
@@ -66,10 +66,10 @@ test('integrador wrap-pause: portas u e h; velocidade → ângulo que volta em 2
   assert.ok(Math.min(...y) >= -Math.PI && Math.max(...y) < Math.PI);
 });
 
-test('dintegrator wrap-pause (discreto): ângulo acumulado por amostra também volta em 2π', async () => {
-  const d = await run([C('W', 'constant', { y: 'w' }, { value: 1 }), C('H', 'constant', { y: 'hold' }, { value: 0 }),
+test('dintegrator wrap-pause (discreto): ângulo acumulado por amostra também volta em [−π, π)', async () => {
+  const d = await run([C('W', 'constant', { y: 'w' }, { value: 10 }), C('H', 'constant', { y: 'hold' }, { value: 0 }),
     C('I', 'integrator', { u: 'w', h: 'hold', y: 'y' }, { domain: 'discrete', Ts: 0.01, imethod: 'forward', layout: 'wrap-pause' }), probe('y')], { tStop: 1, dt: 0.01 });
-  const y = Y(d); assert.ok(Math.min(...y) >= 0 && Math.max(...y) < 2 * Math.PI); assert.ok(y.some((v, k) => k && v < y[k - 1]), 'volta a 0 ao passar de 2π');
+  const y = Y(d); assert.ok(Math.min(...y) >= -Math.PI && Math.max(...y) < Math.PI); assert.ok(y.some((v, k) => k && v < y[k - 1]), 'volta a −π ao passar de π');
 });
 
 test('integrador wrap-pause com sinal complexo: erro claro', () => {
@@ -88,4 +88,11 @@ test('unwrap com mode wrap (enrolar): ângulo contínuo → −π..π; em graus 
 test('mode do bloco unwrap: padrão desenrolar (arquivos da versão anterior); duas opções por ícone no inspetor', () => {
   const spec = fastsimDomain.types.unwrap.params.mode;
   assert.deepEqual([...spec.options], ['unwrap', 'wrap']); assert.equal(spec.default, 'unwrap');
+});
+
+test('integrador: escolher wrap-pause põe lower/upper em -pi/pi (e desfaz se não foram editados)', async () => {
+  const d = fastsimDomain.types.integrator;
+  assert.deepEqual(d.derive({ layout: 'wrap-pause', lower: '-inf', upper: 'inf' }, 'layout').set, { lower: '-pi', upper: 'pi' });
+  assert.deepEqual(d.derive({ layout: 'wrap-pause', lower: '0', upper: '2*pi' }, 'layout'), {});
+  assert.deepEqual(d.derive({ layout: 'normal', lower: '-pi', upper: 'pi' }, 'layout').set, { lower: '-inf', upper: 'inf' });
 });
