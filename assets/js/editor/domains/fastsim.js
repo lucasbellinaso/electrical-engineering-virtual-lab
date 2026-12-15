@@ -871,8 +871,15 @@ export function integratorHint(name, raw, params) {
   return `Tᵢ = ${Number((1 / value).toPrecision(8))} s`;
 }
 
+/**
+ * Pivot (centre of rotation / flip) of an editor type: the centre of its symbol box, rounded half-up to the 10 px grid so that rotating or flipping about it keeps
+ * every pin on the grid (the Spice package does the same with `snapCenter`). Without it the document falls back to the local origin, the box's top-left corner,
+ * and a resistor placed on the canvas swung around a corner instead of its middle.
+ */
+const PIVOT_GRID = 10;
+export const pivotOfBox = (W, H) => ({x: Math.floor(W / 2 / PIVOT_GRID + 0.5) * PIVOT_GRID, y: Math.floor(H / 2 / PIVOT_GRID + 0.5) * PIVOT_GRID});
 function descriptor(type, s) {
-  return {prefix: s.prefix, label: type, ...(PERIOD_TYPES.has(type) ? {fieldHint: type === 'integrator' ? integratorHint : periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
+  return {prefix: s.prefix, label: type, pivot: pivotOfBox(s.W ?? 60, s.H ?? 40), ...(PERIOD_TYPES.has(type) ? {fieldHint: type === 'integrator' ? integratorHint : periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
     ...(s.check ? {check: s.check} : {}), ...(s.variants ? {variants: s.variants} : {}), ...(s.levels ? {levels: s.levels} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
 }
 /**
