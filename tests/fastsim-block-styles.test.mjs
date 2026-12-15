@@ -119,7 +119,7 @@ test('Fast Sim product and divide are drawn as rounded rectangles (no circle), l
   const view = await import('../assets/js/editor/domains/fastsim-view.js');
   const registry = createRegistry([fastsimDomain]);
   const fake = {createElementNS: (ns, tag) => ({tag, attrs: {}, children: [], style: {}, setAttribute(k, v) { this.attrs[k] = v; }, append(...c) { this.children.push(...c); }, appendChild(c) { this.children.push(c); return c; }, set textContent(v) { this.text = v; }})};
-  for (const [type, over] of [['product', {n: 2, symbolStyle: 'square'}], ['product', {n: 3, symbolStyle: 'square3'}], ['product', {n: 3, symbolStyle: 'rect'}], ['divide', {symbolStyle: 'square'}], ['divide', {symbolStyle: 'rect'}]]) {
+  for (const [type, over] of [['product', {n: 2, symbolStyle: 'square'}], ['product', {n: 3, symbolStyle: 'square3'}], ['product', {n: 3, symbolStyle: 'rect'}], ['product', {n: 2, symbolStyle: 'rect'}], ['product', {n: 5, symbolStyle: 'rect'}], ['divide', {symbolStyle: 'square'}], ['divide', {symbolStyle: 'rect'}]]) {
     const d = registry.getType(type), params = {...Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default])), ...over};
     const out = view.fastsimSymbolRenderer({id: 'P', type, domainId: d.domainId, position: {x: 0, y: 0}, rotation: 0, mirror: false, params}, {document: fake});
     const all = []; const walk = (n) => { all.push(n); for (const c of n.children ?? []) walk(c); }; walk(out.node);
@@ -127,8 +127,13 @@ test('Fast Sim product and divide are drawn as rounded rectangles (no circle), l
     assert.ok(body && Number(body.attrs.rx) === 5, `${type} ${over.symbolStyle}: rounded body`);
     assert.ok(!all.some((n) => n.tag === 'circle' && !String(n.attrs.class ?? '').includes('fs-port')), `${type}: no circle`);
     const spec = getSpec(type, params), x0 = Number(body.attrs.x), x1 = x0 + Number(body.attrs.width), y0 = Number(body.attrs.y), y1 = y0 + Number(body.attrs.height);
+    assert.equal(x1 - x0, 40, `${type} ${over.symbolStyle}: body 4 grid steps wide`);
+    assert.equal(spec.W, 60, `${type} ${over.symbolStyle}: frame = body + one lead on each side`);
+    assert.equal(x0, 10, `${type}: body starts one lead from the left edge`);
     for (const q of spec.ports) {
       assert.ok(q.offset.x % 10 === 0 && q.offset.y % 10 === 0, `${type}: pin ${q.id} on the grid`);
+      if (q.id === 'y') assert.equal(q.offset.x, x1 + 10, `${type} ${over.symbolStyle}: the output pin is at the tip of its lead, outside the right edge`);
+      if (q.offset.x === 0) assert.equal(x0 - q.offset.x, 10, `${type}: left pin ${q.id} one grid step outside the body`);
       const dist = Math.min(Math.abs(q.offset.x - x0), Math.abs(q.offset.x - x1), Math.abs(q.offset.y - y0), Math.abs(q.offset.y - y1));
       assert.equal(dist, 10, `${type} ${over.symbolStyle}: the lead of ${q.id} is one grid step`);
     }
