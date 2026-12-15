@@ -1,6 +1,8 @@
 // Parameter inspector generated from a type's parameter schema (domain-agnostic).
 // number/integer fields parse through `numbers.parse` (domain formatter, e.g. SPICE suffixes) when provided;
 // enum -> <select>; boolean -> checkbox; string -> text. Apply commits all changed fields in ONE undoable transaction.
+// Choices (icon grids, lists, checkboxes, "show" boxes, label position, the − / + of integers) apply AT ONCE, one undo step per click, validating only
+// the field that changed; typed fields (numbers, expressions, names, text) still wait for OK / Apply.
 import {VOLTMETER_STYLE_ROWS} from '../meter-symbols.js?v=1.1.183';
 import {EditorError, DISPLAY_TEXT_MAX, checkParamValue, checkLabelName, displayOf, LABEL_POSITIONS, linkedGroup, paramActiveByWhen} from '../document.js?v=1.1.183';
 
@@ -79,17 +81,17 @@ export function inspectorParamOrder(type, names) {
  * Grid of miniatures, one radio button per choice (`choices`: [{id, label, art: () => Element}], laid out by `rows` of ids); the choice `current()` is
  * highlighted. `pick(id)` is called on a click, the arrows, Home or End (radio-group keys: moving is choosing). Returns {row, update}.
  */
-function iconRow(choices, groupLabel, current, pick, rows = iconRowsOf(choices.map((c) => c.id))) {
+function iconRow(choices, groupLabel, current, pick, rows = iconRowsOf(choices.map((c) => c.id)), fieldKey = null) {
   const row = h('div', {class: 'eev-kind-row', role: 'radiogroup', 'aria-label': groupLabel}), opts = [];
   const update = () => { const now = current(); for (const b of opts) { const on = b.dataset.choice === now; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
     if (opts.length && !opts.some((b) => b.tabIndex === 0)) opts[0].tabIndex = 0; };   // no choice matches: the grid stays reachable by keyboard
   for (const c of choices) {
-    const b = h('button', {type: 'button', class: 'eev-kind-opt', role: 'radio', title: c.label, 'aria-label': c.label, 'data-choice': c.id}, c.art());
+    const b = h('button', {type: 'button', class: 'eev-kind-opt', role: 'radio', title: c.label, 'aria-label': c.label, 'data-choice': c.id, ...(fieldKey ? {'data-field': `${fieldKey}:${c.id}`} : {})}, c.art());   // data-field: the inspector gives focus back to it when a choice rebuilds the form
     b.addEventListener('click', () => { if (current() !== c.id) pick(c.id); update(); b.focus(); });
     b.addEventListener('keydown', (e) => {
       const i = opts.indexOf(b), n = opts.length;
       const j = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? (i + 1) % n : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? (i - 1 + n) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
-      if (j >= 0) { e.preventDefault(); opts[j].click(); }
+      if (j >= 0) { e.preventDefault(); opts[j].focus(); opts[j].click(); }
     });
     opts.push(b);
   }
@@ -210,8 +212,8 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
         const line = h('div', {class: 'eev-input-line'}, input);
         if (s.type === 'integer' || (s.type === 'string' && s.integer === true)) {
           // integer (or a whole number kept as text, which may be an expression): − and + on the sides (as the font size of the drawings), typing stays free; the steps stay inside [min, max]
-          const minus = h('button', {type: 'button', class: 'eev-step', text: '−', 'aria-label': t('inspector.stepDown') + ': ' + label.textContent, title: t('inspector.stepDown')});
-          const plus = h('button', {type: 'button', class: 'eev-step', text: '+', 'aria-label': t('inspector.stepUp') + ': ' + label.textContent, title: t('inspector.stepUp')});
+          const minus = h('button', {type: 'button', class: 'eev-step', 'data-field': `step-down:${name}`, text: '−', 'aria-label': t('inspector.stepDown') + ': ' + label.textContent, title: t('inspector.stepDown')});
+          const plus = h('button', {type: 'button', class: 'eev-step', 'data-field': `step-up:${name}`, text: '+', 'aria-label': t('inspector.stepUp') + ': ' + label.textContent, title: t('inspector.stepUp')});
           const stepBy = (dir) => {
             let base;
             if (s.type === 'string') {   // text: steps only from a written whole number; an expression (e.g. np) is left as it is
@@ -223,6 +225,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
             if (s.max !== undefined) next = Math.min(s.max, next);
             input.value = s.type === 'string' ? String(next) : (() => { try { return numbers?.format ? numbers.format(next) : String(next); } catch { return String(next); } })();
             input.dispatchEvent(new Event('input', {bubbles: true}));
+            if (!isGroup) applyChoices([name], true);   // a step is a choice: it applies at once (typing in the field still waits for OK / Apply)
           };
           minus.addEventListener('click', () => stepBy(-1)); plus.addEventListener('click', () => stepBy(1));
           input.addEventListener('keydown', (e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); stepBy(e.key === 'ArrowUp' ? 1 : -1); } });
@@ -238,7 +241,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
             const span = h('span', {class: svg ? 'eev-kind-art' : 'eev-kind-txt', ...(svg ? {} : {text: t('opt.carrier.' + id)})}); if (svg) span.append(svg); return span;
           };
           const r = iconRow(Object.keys(DUTY).map((id) => ({id, label: t('opt.carrier.' + id), art: () => art(id)})), label.textContent, shape,
-            (id) => { input.value = DUTY[id]; input.dispatchEvent(new Event('change', {bubbles: true})); });
+            (id) => { input.value = DUTY[id]; input.dispatchEvent(new Event('change', {bubbles: true})); if (!isGroup) applyChoices([name]); }, undefined, 'icon:duty');
           input.addEventListener('input', () => r.update()); input.addEventListener('change', () => r.update());
           line.prepend(h('div', {class: 'eev-kind'}, r.row));
           line.classList.add('eev-input-stack');
@@ -280,7 +283,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           const r = iconRow(d.modeGroups.map((g) => ({id: g.id, label: gLabel(g), art: () => art(g)})), label.textContent, () => groupNow()?.id ?? '', (id) => {
             const g = byId.get(id), keep = g.modes.includes(input.value) && !g.tee ? input.value : g.modes[0];
             setMode(g, keep); updateSub();
-          }, iconRowsOf(ids) ?? [ids]);
+          }, iconRowsOf(ids) ?? [ids], 'icon:mode');
           input.addEventListener('eev-linked', () => { r.update(); updateSub(); });
           updateSub();
           wrap.append(r.row, subRow); line.append(wrap);
@@ -382,10 +385,10 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
           const iconRows = meterIcons ? meterIcons.rows : iconRowsOf(shownOptions, ICON_ROW_GROUPS[comp.type]);
           if (iconRows) {   // few symbols (grid up to 2 x 4): every miniature visible, no list to open
             const pick = (o) => {
-              if (meterIcons) { const ob = outInput(); if (ob) { ob.checked = o.endsWith('-out'); ob.dispatchEvent(new Event('change', {bubbles: true})); } }
+              if (meterIcons) { const ob = outInput(); if (ob) ob.checked = o.endsWith('-out'); }   // no event of its own: the style's change applies both in ONE step
               input.value = meterIcons ? baseOf(o) : o; input.dispatchEvent(new Event('change', {bubbles: true}));
             };
-            const r = iconRow((meterIcons ? meterIcons.ids : shownOptions).map((o) => ({id: o, label: meterIcons && o.endsWith('-out') ? optText(baseOf(o)) + ' + ' + t('param.' + comp.type + '.output') : optText(o), art: () => art(o)})), label.textContent, meterIcons ? idNow : () => input.value, pick, iconRows);
+            const r = iconRow((meterIcons ? meterIcons.ids : shownOptions).map((o) => ({id: o, label: meterIcons && o.endsWith('-out') ? optText(baseOf(o)) + ' + ' + t('param.' + comp.type + '.output') : optText(o), art: () => art(o)})), label.textContent, meterIcons ? idNow : () => input.value, pick, iconRows, 'icon:' + name);
             input.addEventListener('eev-linked', () => r.update());   // a linked field set this style (linkFields)
             wrap.append(r.row); line.append(wrap);
           } else {
@@ -464,7 +467,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       fields.set(name, entry);
       input.addEventListener('input', () => { if (s.type !== 'enum' && s.type !== 'boolean') entry.edited = true; if (validateOne(name).ok) linkFields(name); });
       if (name === d.netLabel?.param) label.textContent = t('inspector.name');
-      if (s.type === 'enum' || s.type === 'boolean') input.addEventListener('change', () => { updateVisibility(); linkFields(name); });
+      if (s.type === 'enum' || s.type === 'boolean') input.addEventListener('change', () => { updateVisibility(); const linked = linkFields(name); if (!isGroup) applyChoices(linked); });   // a choice applies at once
       else if (controlsWhen(sd, s, name)) input.addEventListener('input', updateVisibility);
     }
     for (const name of groupNames) addField(grp.vd, grp.vparams, name, true);
@@ -534,6 +537,8 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       posField = sel;
       form.append(h('div', {class: 'eev-field'}, h('label', {for: pid, text: t('inspector.labelPos')}), sel));
     }
+    // "show name / value / parameter" boxes, the label position and the placement of coupled windings are choices too: they apply at once
+    for (const el of [showName, showValue, posField, ...[...fields.values()].map((f) => f.showParam), ...placeRows.flatMap((r) => [r.sel, r.mir])]) el?.addEventListener('change', () => applyChoices());
     if (!d.netLabel && !d.annotation && !d.fixedLabel && !d.drawing) {   // text drawn beside the symbol in place of the automatic value text; `$...$` is LaTeX
       const tid = `eev-text-${comp.id}`, tin = h('input', {id: tid, type: 'text', autocomplete: 'off', spellcheck: 'false', maxlength: String(DISPLAY_TEXT_MAX), value: displayOf(comp).text, placeholder: t('inspector.textAuto'), title: t('inspector.textHint')});
       tin.dataset.field = 'display-text';
@@ -696,8 +701,8 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
   /** Linked parameters of the type (descriptor.derive): the fields that follow the one just edited are filled in right away, before Apply. */
   function linkFields(changed) {
     const comp = current && doc.getComponent(current), grp = comp && groupOf(comp), d = comp && registry.getType(comp.type);
-    const own = fields.get(changed), inGroup = !!own?.group, src = inGroup ? grp?.vd : d;
-    if (!src?.derive) return;
+    const own = fields.get(changed), inGroup = !!own?.group, src = inGroup ? grp?.vd : d, touched = [];
+    if (!src?.derive) return touched;
     const draft = {...(inGroup ? grp.vparams : comp.params)};
     for (const [name, f] of fields) {
       if (!!f.group !== inGroup) continue;
@@ -707,14 +712,16 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       if (r.ok && r.value !== undefined) draft[name] = r.value;
     }
     const out = src.derive(draft, changed) ?? {};
-    if (out.error) { if (own) fieldError(own, out.key && t(out.key, out.args) !== out.key ? t(out.key, out.args) : out.error); return; }
+    if (out.error) { if (own) fieldError(own, out.key && t(out.key, out.args) !== out.key ? t(out.key, out.args) : out.error); return touched; }
     for (const [name, v] of Object.entries(out.set ?? {})) {
       const f = fields.get(name);
       if (!f || name === changed || !!f.group !== inGroup) continue;
       f.input.value = f.s.type === 'string' || f.s.type === 'enum' ? String(v) : (() => { try { return numbers?.format ? numbers.format(v) : String(v); } catch { return String(v); } })();
       if (f.s.type === 'enum') f.input.dispatchEvent(new Event('eev-linked'));
       fieldError(f, '');
+      touched.push(name);
     }
+    return touched;   // the fields that followed `changed`: a choice applies them with itself
   }
   const rawOf = (f) => f.s.type === 'boolean' ? f.input.checked : f.input.value;
   function validateOne(name) {
@@ -741,14 +748,41 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     const text = t(key, {name: e.details?.name ?? e.details?.id ?? name ?? '', type: typeLabel, existing: e.details?.existing ?? ''});
     return text === key ? e.message : text;
   }
-  function applyAll() {
+  /**
+   * Choices apply at once: the enum / boolean fields that differ from the stored value (the one just chosen, what it linked, e.g. the meter's output flag
+   * that goes with its symbol), the `names` given (a stepped integer, the fields `derive` filled in), the "show" boxes, the label position and the placement.
+   * Typed fields keep waiting for OK / Apply, whatever they hold. One undo step. `soft` (a stepped integer): a refusal leaves the stepped value in its field, with the
+   * reason, for the user to complete (e.g. the signs of a Sum with one more input) and Apply; otherwise a refused choice goes back to the stored value.
+   */
+  function applyChoices(names = [], soft = false) {
+    const comp = current && doc.getComponent(current);
+    if (!comp) return false;
+    const only = new Set(names.filter((n) => fields.get(n) && !fields.get(n).group));
+    for (const [name, f] of fields) {
+      if (f.group || !f.active || (f.s.type !== 'enum' && f.s.type !== 'boolean')) continue;
+      if (f.s.type === 'boolean' ? rawOf(f) !== (f.original === true) : rawOf(f) !== f.original) only.add(name);
+    }
+    // the model of a folder file needs the file's own pick (applyAll / OK): until then the level only waits
+    if (folderFm && only.has(folderFm.key) && rawOf(fields.get(folderFm.key)) === folderFm.level && comp.params[folderFm.key] !== folderFm.level) only.delete(folderFm.key);
+    return applyAll(only, soft);
+  }
+  /** `only`: a Set of parameter names = apply just those (plus the display flags and the placement) at once, the other fields untouched; null = everything (OK / Apply). */
+  function applyAll(only = null, soft = false) {
     const comp = doc.getComponent(current);
     if (!comp) return false;
+    const now = only !== null;   // a choice: only what it touched is validated and applied, the form is rebuilt keeping what was typed elsewhere
+    const refuse = (message, name) => {   // a refused choice goes back to the stored value (what the canvas shows), with the reason in the field and the status line
+      if (soft) { if (name && fields.get(name)) fieldError(fields.get(name), message); onMessage(message, 'error'); return false; }
+      rebuild(true, only);
+      if (name && fields.get(name)) fieldError(fields.get(name), message);
+      onMessage(message, 'error');
+      return false;
+    };
     const d = registry.getType(comp.type), grp = groupOf(comp);
     const changes = [], gvals = {};
     const exprCfg = numbers?.expressions, nextExprs = exprCfg ? exprCfg.read(comp.params[exprCfg.param]) : {};
     let bad = null;
-    if (folderSelect && folderFm && fields.get(folderFm.key)?.input.value === folderFm.level) {
+    if (!now && folderSelect && folderFm && fields.get(folderFm.key)?.input.value === folderFm.level) {
       const selected = folderModels[Number(folderSelect.value) - 1];
       if (!selected) { onMessage(t('inspector.folderDiodeRequired'), 'error'); folderSelect.focus(); return false; }
       const validation = validateFolderDiode(comp.id, selected);
@@ -758,7 +792,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       if (comp.params.libraryModel !== selected.name) changes.push(['libraryModel', selected.name]);
     }
     for (const [name, f] of fields) {
-      if (!f.active) continue;
+      if (!f.active || (now && !only.has(name))) continue;
       const r = validateOne(name);
       if (r.ok && d.netLabel?.param === name) {
         try { checkLabelName(d, r.value); } catch (e) { if (!(e instanceof EditorError)) throw e; fieldError(f, refusal(e, comp, d, r.value)); bad ??= f; continue; }
@@ -783,7 +817,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     }
     const place = placeRows.filter((r) => Number(r.sel.value) !== r.rot || r.mir.checked !== r.mirror);
     let newId = null;
-    if (nameField) {
+    if (nameField && !now) {
       const v = nameField.input.value.trim();
       if (!v) { fieldError(nameField, t('inspector.required')); bad ??= nameField; } else { fieldError(nameField, ''); if (v !== comp.id) newId = v; }
     }
@@ -791,14 +825,14 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     if (showName && showName.checked !== disp.name) flags.name = showName.checked;
     if (showValue && showValue.checked !== disp.value) flags.value = showValue.checked;
     if (posField && posField.value !== disp.pos) flags.pos = posField.value;
-    if (textField && textField.value.trim() !== disp.text) flags.text = textField.value.trim();
+    if (!now && textField && textField.value.trim() !== disp.text) flags.text = textField.value.trim();
     const shownParams = {};
     for (const [name, f] of fields) if (f.showParam && f.showParam.checked !== (disp.params[name] === true)) shownParams[name] = f.showParam.checked;
     if (Object.keys(shownParams).length) flags.params = shownParams;
     // a parameter marked `unique` (the signal name of a named voltmeter or ammeter) cannot repeat among the components that use it: the
     // components of any type whose descriptor marks the same parameter `unique` (voltmeters and ammeters share one space of signal names)
     for (const [name, f] of fields) {
-      if (bad || !f.active || f.group || !f.s.unique) continue;
+      if (bad || !f.active || f.group || !f.s.unique || (now && !only.has(name))) continue;
       const v = rawOf(f);
       if (v === '' || v === undefined) continue;
       const after = {...comp.params, ...Object.fromEntries(changes)};
@@ -807,19 +841,23 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       const other = doc.state.components.find((c) => c.id !== comp.id && uniqueIn(c) && String(c.params[name]).toLowerCase() === String(v).toLowerCase() && paramActiveByWhen(uniqueIn(c), c.params, name));   // case-insensitive, as SPICE node names
       if (other) { fieldError(f, t('inspector.err.duplicateSignal', {name: v, id: other.id})); bad = f; }
     }
-    if (bad) { bad.input.focus(); onMessage(t('inspector.fix'), 'error'); return false; }
+    if (bad) {
+      if (now) { const name = [...fields].find(([, f]) => f === bad)?.[0], text = bad.err.textContent || t('inspector.fix'); return refuse(text, name); }
+      bad.input.focus(); onMessage(t('inspector.fix'), 'error'); return false;
+    }
     // cross-field rules of the type (descriptor.check, e.g. one sign per input of a Sum, lo < hi of a Limiter): checked on the final values, before anything is applied
     if (typeof d.check === 'function' && changes.length) {
       const e = d.check({...comp.params, ...Object.fromEntries(changes)});
       if (e) {
         const text = e.key && t(e.key, e.args) !== e.key ? t(e.key, e.args) : (e.message ?? t('inspector.fix'));
         const f = e.param ? fields.get(e.param) : null;
+        if (now) return refuse(text, e.param);
         if (f) { fieldError(f, text); f.input.focus(); }
         onMessage(text, 'error');
         return false;
       }
     }
-    if (!changes.length && !gsets.length && !place.length && newId === null && !Object.keys(flags).length) { onMessage(t('inspector.nochange')); return true; }
+    if (!changes.length && !gsets.length && !place.length && newId === null && !Object.keys(flags).length) { if (!now) onMessage(t('inspector.nochange')); return true; }
     const was = comp.id;
     applying = true;
     try {
@@ -841,6 +879,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       if (e instanceof EditorError) {
         const f = e.code === 'invalid-label-name' ? fields.get(d.netLabel?.param) : ['invalid-designator', 'duplicate-id', 'invalid-id'].includes(e.code) ? nameField : null;
         const msg = refusal(e, comp, d, e.code === 'invalid-label-name' ? changes.find(([n]) => n === d.netLabel?.param)?.[1] : newId);
+        if (now) return refuse(msg, changes[0]?.[0]);
         if (f) { fieldError(f, msg); f.input.focus(); }
         onMessage(msg, 'error');
         return false;
@@ -849,6 +888,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     }
     onRename(null); applying = false;
     if (d.netLabel) { const nm = doc.getComponent(current)?.params[d.netLabel.param]; if (typeof nm === 'string' && nm) onLabelName(nm); }
+    if (now) { rebuild(true); return true; }   // the choice is on the canvas; what was typed elsewhere stays in its field, the focus stays on the control
     render();
     root.querySelector('button[data-action=apply]')?.focus();
     onMessage(t('inspector.applied', {id: d.netLabel ? (doc.getComponent(current)?.params[d.netLabel.param] ?? current) : current}));
@@ -861,7 +901,42 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     if (globalThis.matchMedia?.('(pointer: coarse)').matches) return;
     const f = root.querySelector('input[type=text],select'); f?.focus(); f?.select?.();
   }
-  return {show, hide, focus, apply: applyAll, destroy() { root.remove(); }, get componentId() { return current; }, get applying() { return applying; }, get element() { return root; },
+  /**
+   * Rebuild the form from the stored values, giving back the focus (and the caret) and what was typed but not applied in fields whose stored value did not change.
+   * `drop` (a Set of parameter names): a refused choice, which goes back to the stored value.
+   */
+  function rebuild(force = false, drop = null) {
+    const comp = current && doc.getComponent(current);
+    if (!comp) { hide(); return; }
+    const ae = document.activeElement, inside = root.contains(ae) ? ae : null;
+    const draftFolderModel = force && folderSelect ? folderModels[Number(folderSelect.value)-1] : null;
+    const focusKey = inside ? (inside.dataset.param ? 'param:' + inside.dataset.param : inside.dataset.field ? 'field:' + inside.dataset.field : null) : null;
+    const caret = inside && typeof inside.selectionStart === 'number' ? [inside.selectionStart, inside.selectionEnd] : null;
+    const kept = [];   // unapplied edits whose underlying value did not change
+    const prev = rendered ?? {id: comp.id, disp: displayOf(comp)};
+    for (const [name, f] of fields) {
+      const typed = rawOf(f);
+      if (!drop?.has(name) && f.active && typed !== f.shown && f.original === (f.group ? groupOf(comp)?.vparams[name] : comp.params[name])) kept.push(['param:' + name, typed]);
+    }
+    if (!drop && nameField && nameField.input.value !== prev.id && comp.id === prev.id) kept.push(['field:designator', nameField.input.value]);
+    const nd = displayOf(comp);
+    if (!drop && showName && showName.checked !== prev.disp.name && nd.name === prev.disp.name) kept.push(['field:show-name', showName.checked]);
+    if (!drop && showValue && showValue.checked !== prev.disp.value && nd.value === prev.disp.value) kept.push(['field:show-value', showValue.checked]);
+    if (!drop && posField && posField.value !== prev.disp.pos && nd.pos === prev.disp.pos) kept.push(['field:label-pos', posField.value]);
+    render();
+    if (draftFolderModel && folderSelect) {
+      const index = folderModels.findIndex((model) => model.path === draftFolderModel.path && model.name === draftFolderModel.name);
+      if (index >= 0) folderSelect.value = String(index+1);
+    }
+    const find = (key) => root.querySelector(key.startsWith('param:') ? `[data-param="${key.slice(6)}"]` : `[data-field="${key.slice(6)}"]`);
+    for (const [key, v] of kept) { const el = find(key); if (!el) continue; if (el.type === 'checkbox') el.checked = v === true; else el.value = v; }
+    updateVisibility();
+    if (focusKey) {
+      const el = find(focusKey);
+      if (el) { el.focus({preventScroll: true}); if (caret && typeof el.setSelectionRange === 'function' && el.type === 'text') { try { el.setSelectionRange(caret[0], caret[1]); } catch { /* not selectable */ } } }
+    }
+  }
+  return {show, hide, focus, apply: () => applyAll(), destroy() { root.remove(); }, get componentId() { return current; }, get applying() { return applying; }, get element() { return root; },
     /**
      * Call on every document change (undo / redo included). When the inspected component changed (id, parameters or display
      * flags) the form is rebuilt with fresh values even if focus is inside it; the focused field (and caret) is restored, and
@@ -873,33 +948,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       const comp = doc.getComponent(current);
       if (!comp) { hide(); return; }
       if (!force && rendered && signature(comp) === rendered.sig) return;
-      const ae = document.activeElement, inside = root.contains(ae) ? ae : null;
-      const draftFolderModel = force && folderSelect ? folderModels[Number(folderSelect.value)-1] : null;
-      const focusKey = inside ? (inside.dataset.param ? 'param:' + inside.dataset.param : inside.dataset.field ? 'field:' + inside.dataset.field : null) : null;
-      const caret = inside && typeof inside.selectionStart === 'number' ? [inside.selectionStart, inside.selectionEnd] : null;
-      const kept = [];   // unapplied edits whose underlying value did not change
-      const prev = rendered ?? {id: comp.id, disp: displayOf(comp)};
-      for (const [name, f] of fields) {
-        const typed = rawOf(f);
-        if (f.active && typed !== f.shown && f.original === (f.group ? groupOf(comp)?.vparams[name] : comp.params[name])) kept.push(['param:' + name, typed]);
-      }
-      if (nameField && nameField.input.value !== prev.id && comp.id === prev.id) kept.push(['field:designator', nameField.input.value]);
-      const nd = displayOf(comp);
-      if (showName && showName.checked !== prev.disp.name && nd.name === prev.disp.name) kept.push(['field:show-name', showName.checked]);
-      if (showValue && showValue.checked !== prev.disp.value && nd.value === prev.disp.value) kept.push(['field:show-value', showValue.checked]);
-      if (posField && posField.value !== prev.disp.pos && nd.pos === prev.disp.pos) kept.push(['field:label-pos', posField.value]);
-      render();
-      if (draftFolderModel && folderSelect) {
-        const index = folderModels.findIndex((model) => model.path === draftFolderModel.path && model.name === draftFolderModel.name);
-        if (index >= 0) folderSelect.value = String(index+1);
-      }
-      const find = (key) => root.querySelector(key.startsWith('param:') ? `[data-param="${key.slice(6)}"]` : `[data-field="${key.slice(6)}"]`);
-      for (const [key, v] of kept) { const el = find(key); if (!el) continue; if (el.type === 'checkbox') el.checked = v === true; else el.value = v; }
-      updateVisibility();
-      if (focusKey) {
-        const el = find(focusKey);
-        if (el) { el.focus({preventScroll: true}); if (caret && typeof el.setSelectionRange === 'function' && el.type === 'text') { try { el.setSelectionRange(caret[0], caret[1]); } catch { /* not selectable */ } } }
-      }
+      rebuild(force);
     }};
 }
 export {checkParamValue};

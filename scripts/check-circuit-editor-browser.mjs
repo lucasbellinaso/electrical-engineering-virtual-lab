@@ -227,13 +227,14 @@ try {
   });
   await step('inspector shows the selected mode fields immediately; operating point uses t=0 value of a PULSE source', async () => {
     await ev(`${H}.view.editParams('V1');true`);
+    const depth0 = await ev(`${H}.stack.undoDepth`);
     const vis = (p) => ev(`(()=>{const i=document.querySelector('.eev-inspector [data-param="${p}"]');return !!i&&!i.closest('.eev-field').hidden;})()`);
     const sel = "document.querySelector('.eev-inspector select[data-param=\"mode\"]')";
     const setMode = (m) => ev(`(()=>{const s=${sel};s.value='${m}';s.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`);
     await setMode('pulse');
     assert.equal(await vis('v1'), true, 'pulse fields shown'); assert.equal(await vis('vo'), false); assert.equal(await vis('dc'), false);
     await setMode('sin');
-    assert.equal(await vis('vo'), true, 'sin fields shown without applying'); assert.equal(await vis('v1'), false); assert.equal(await vis('per'), false);
+    assert.equal(await vis('vo'), true, 'sin fields shown (a waveform choice applies at once, one undo step each)'); assert.equal(await vis('v1'), false); assert.equal(await vis('per'), false);
     await setMode('pulse');
     await ev("(()=>{const i=document.querySelector('.eev-inspector [data-param=\"v1\"]');i.value='2';i.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.eev-inspector button[data-action=apply]').click();return true;})()");
     assert.match(await netlist(), /V1 \S+ 0 PULSE\(2 /);
@@ -241,6 +242,8 @@ try {
     const res = JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
     assert.ok(Object.values(res).some((v) => Math.abs(v - 2) < 1e-9), JSON.stringify(res));
     await ev(`${H}.stack.undo();true`);
+    assert.equal(await ev(`${H}.stack.undoDepth`), depth0 + 3, 'three choices and the typed v1 (Apply): one undo step each, the last undone here');
+    await ev(`(()=>{while(${H}.stack.undoDepth>${depth0})${H}.stack.undo();return true;})()`);
     assert.doesNotMatch(await netlist(), /PULSE/);
   });
   await step("selection tools: rotate / mirror / flip in the top toolbar (no floating menu); hidden with no selection", async () => {
@@ -273,6 +276,7 @@ try {
   });
   await step('source waveform icons: 7 (8 with T on the grounded source), sub-buttons choose among the stored modes, T sets the style', async () => {
     await ev(`${H}.view.editParams('V1');true`);
+    const depthStart = await ev(`${H}.stack.undoDepth`);
     const modeNow = () => ev("document.querySelector('.eev-inspector select[data-param=\"mode\"]').value");
     const icons = () => ev("document.querySelectorAll('.eev-inspector [data-param=\"mode\"] ~ .eev-kind .eev-kind-opt, .eev-inspector .eev-kind .eev-kind-opt').length");
     assert.equal(await icons(), 7, 'vsource: seven waveform icons');
@@ -299,11 +303,12 @@ try {
     assert.equal(await modeNow(), 'dc'); assert.equal(await ev("document.querySelector('.eev-inspector [data-param=\"style\"]').value"), 'tee');
     await click('.eev-inspector .eev-kind-opt[data-choice="sin"]');
     assert.equal(await ev("document.querySelector('.eev-inspector [data-param=\"style\"]').value"), 'circle');
-    await ev(`${H}.stack.undo();true`);
+    await ev(`(()=>{while(${H}.stack.undoDepth>${depthStart})${H}.stack.undo();return true;})()`);   // every icon applied at once: one undo step each
   });
   await step('meters: signal output is a symbol of the grid (no field), palette voltmeter is the circle with V with its connections top and bottom', async () => {
     const pal = await ev("(()=>{const s=document.querySelector('.ce-pal[data-type=\"voltmeter\"] svg');const b=s.firstElementChild.getBBox();return {w:b.width,h:b.height,v:[...s.querySelectorAll('text')].some((t)=>t.textContent==='V')};})()");
     assert.ok(pal.h > pal.w && pal.v, 'palette voltmeter: vertical circle with V ' + JSON.stringify(pal));
+    const depthBefore = await ev(`${H}.stack.undoDepth`);
     await ev(`${H}.stack.addComponent({type:'voltmeter',position:{x:400,y:120}});${H}.stack.addComponent({type:'ammeter',position:{x:480,y:120}});true`);
     const ids = await ev(`${H}.doc.state.components.filter((c)=>c.type==='voltmeter'||c.type==='ammeter').map((c)=>c.id)`);
     const click = (sel) => ev(`(()=>{const b=document.querySelector(${JSON.stringify(sel)});b.click();return !!b;})()`);
@@ -320,7 +325,8 @@ try {
     assert.equal(await ev("document.querySelectorAll('.eev-inspector .eev-kind-opt').length"), 4, 'ammeter: four symbols');
     await click('.eev-inspector .eev-kind-opt[data-choice="circle-out"]');
     assert.equal(await ev("document.querySelector('.eev-inspector [data-param=\"output\"]').checked"), true);
-    await ev(`${H}.stack.undo();${H}.stack.undo();true`);
+    assert.equal(await ev(`${H}.stack.undoDepth`), depthBefore + 5, 'two additions and three symbol choices (the symbol and its output flag in ONE step): one undo step each');
+    await ev(`(()=>{while(${H}.stack.undoDepth>${depthBefore})${H}.stack.undo();return true;})()`);
   });
   await step('operating point button solves the divider in the analysis Worker', async () => {
     await ev(`${H}.stack.setParam('V1','dc',5);true`);
@@ -898,8 +904,9 @@ try {
     // name + value + visibility in ONE undo entry
     await setField('.eev-inspector [data-field=designator]', 'R7'); await setField('.eev-inspector input[data-param=value]', '2.2k'); await setCheck('.eev-inspector [data-field=show-value]', false);
     await submit();
-    assert.equal(await depth(), d0 + 2); const c = await comp('R7'); assert.equal(c.params.value, 2200); assert.deepEqual(c.display, {name: true, value: false});
-    await focusSvg(); await key('z', 'KeyZ', 90, CTRL);
+    assert.equal(await depth(), d0 + 3, 'the show-value box applied at once (one step); name + value on Apply (one step)'); const c = await comp('R7'); assert.equal(c.params.value, 2200); assert.deepEqual(c.display, {name: true, value: false});
+    await focusSvg(); await key('z', 'KeyZ', 90, CTRL);   // name + value (Apply) ...
+    assert.equal(await comp('R7'), null); await key('z', 'KeyZ', 90, CTRL);   // ... then the show-value box
     const c0 = await comp('R10'); assert.equal(c0.params.value, 1000); assert.equal(c0.display, undefined); assert.equal(await comp('R7'), null);
     assert.equal(await ev(`${H}.view.inspector.componentId`), null, 'inspector closes when its component vanishes');
   });
@@ -1070,6 +1077,53 @@ try {
     assert.match(n, new RegExp(`^${R} \\S+ ${labels[0].params.name.toLowerCase()} 1k$`, 'im'), n);
     assert.equal(await ev(`${H}.doc.nets().filter(n=>n.ports.some(p=>p.componentId==='${R}'&&p.portId==='b')&&n.ports.some(p=>p.componentId==='${R2b}'&&p.portId==='a')).length`), 1, 'the two resistor pins share one net');
   });
+  await step('choices apply at once (icons, lists, checkboxes, steppers): one undo step each, validating only that field; typed fields wait for Apply and survive the rebuild', async () => {
+    await resetFresh();
+    const R = await addC({type: 'resistor', position: {x: 100, y: 100}});
+    await ev(`${H}.view.selectComponents(['${R}']);${H}.view.editParams('${R}');true`);
+    const d0 = await depth(), active = () => ev("document.activeElement?.dataset?.field ?? document.activeElement?.dataset?.param ?? null");
+    await setField('.eev-inspector input[data-param=value]', '3k');   // typed, not applied
+    await ev("document.querySelector('.eev-inspector .eev-kind-opt[data-choice=\"rectangle\"]').focus();document.querySelector('.eev-inspector .eev-kind-opt[data-choice=\"rectangle\"]').click();true");
+    assert.equal((await comp(R)).params.symbolStyle, 'rectangle', 'the symbol icon applies at once'); assert.equal(await depth(), d0 + 1);
+    assert.equal((await comp(R)).params.value, 1000, 'the typed value is not applied by a choice');
+    assert.equal(await ev("document.querySelector('.eev-inspector input[data-param=value]').value"), '3k', 'the typed text survives the rebuild');
+    assert.equal(await active(), 'icon:symbolStyle:rectangle', 'focus stays on the chosen icon');
+    // list: the label position
+    await ev("(()=>{const s=document.querySelector('.eev-inspector [data-field=label-pos]');s.value=s.options[1].value;s.dispatchEvent(new Event('change',{bubbles:true}));return true;})()");
+    assert.notEqual((await comp(R)).display?.pos ?? 'auto', 'auto', 'the label position applies at once'); assert.equal(await depth(), d0 + 2);
+    assert.equal(await ev("document.querySelector('.eev-inspector input[data-param=value]').value"), '3k');
+    // arrows on the icon row choose (and keep the focus on the new icon)
+    await ev("document.querySelector('.eev-inspector .eev-kind-opt[data-choice=\"rectangle\"]').focus();true");
+    await key('ArrowLeft', 'ArrowLeft', 37);
+    assert.equal((await comp(R)).params.symbolStyle, 'zigzag'); assert.equal(await depth(), d0 + 3); assert.equal(await active(), 'icon:symbolStyle:zigzag');
+    // Apply still applies what was typed, in one step
+    await submit();
+    assert.equal((await comp(R)).params.value, 3000); assert.equal(await depth(), d0 + 4);
+    // integer: − / + apply at once (one step per click); typing waits
+    const S = await addC({type: 'math_sum', position: {x: 300, y: 100}});
+    await ev(`${H}.view.selectComponents(['${S}']);${H}.view.editParams('${S}');true`);
+    const d1 = await depth(), n = async () => (await comp(S)).params.inputs;
+    const n0 = await n();
+    const plus = "document.querySelector('.eev-inspector [data-field=\"step-up:inputs\"]')";
+    await ev(`${plus}.focus();${plus}.click();true`);   // a Sum needs one sign per input: the step is refused with the reason, the stepped value stays in the field for Apply
+    assert.equal(await n(), n0, 'a refused step is not applied'); assert.equal(await depth(), d1);
+    assert.equal(await ev("document.querySelector('.eev-inspector input[data-param=inputs]').value"), String(n0 + 1), 'the stepped value waits in the field');
+    assert.match(await ev("document.querySelector('.eev-inspector [data-param=signs]').closest('.eev-field').querySelector('.eev-field-error').textContent"), /sign/i);
+    await setField('.eev-inspector input[data-param=signs]', '+++'); await submit();
+    assert.equal(await n(), n0 + 1); assert.equal(await depth(), d1 + 1, 'signs and inputs together on Apply');
+    // a step that is accepted applies at once: a Product (no signs) with one more input
+    const P = await addC({type: 'math_product', position: {x: 300, y: 200}});
+    await ev(`${H}.view.selectComponents(['${P}']);${H}.view.editParams('${P}');true`);
+    const d2 = await depth(), m0 = (await comp(P)).params.inputs;
+    const plusP = "document.querySelector('.eev-inspector [data-field=\"step-up:inputs\"]')";
+    await ev(`${plusP}.focus();${plusP}.click();true`);
+    assert.equal((await comp(P)).params.inputs, m0 + 1, '+ applies at once'); assert.equal(await depth(), d2 + 1); assert.equal(await active(), 'step-up:inputs', 'focus stays on the + button');
+    await setField('.eev-inspector input[data-param=inputs]', String(m0 + 3));
+    assert.equal((await comp(P)).params.inputs, m0 + 1, 'typing in the integer field waits for Apply'); await submit();
+    assert.equal((await comp(P)).params.inputs, m0 + 3);
+    await ev(`${H}.view.undo();${H}.view.undo();true`);   // one step at a time
+    assert.equal((await comp(P)).params.inputs, m0);
+  });
   await step('undo while focus is inside the inspector refreshes its checkbox and value, keeping the focused field', async () => {
     await resetFresh();
     const R = await addC({type: 'resistor', position: {x: 100, y: 100}});
@@ -1077,7 +1131,8 @@ try {
     await setField('.eev-inspector input[data-param=value]', '2k'); await setCheck('.eev-inspector [data-field=show-value]', false); await submit();
     assert.equal((await comp(R)).params.value, 2000);
     await ev("document.querySelector('.eev-inspector [data-field=show-value]').focus();true");
-    await ev(`${H}.view.undo();true`);
+    await ev(`${H}.view.undo();true`);   // the value (Apply)
+    await ev(`${H}.view.undo();true`);   // the show-value box applied at once
     assert.equal(await ev("document.querySelector('.eev-inspector [data-field=show-value]').checked"), true, 'checkbox follows the undo');
     assert.equal(await ev("document.querySelector('.eev-inspector input[data-param=value]').value"), '1k', 'value follows the undo');
     assert.equal(await ev("document.activeElement?.dataset?.field"), 'show-value', 'focus restored to the same field');
@@ -1929,7 +1984,7 @@ try {
     await key('ArrowDown', 'ArrowDown', 40);
     assert.equal(await ev(`${model}.value`), 'gummel-poon');
     await checkFields(['vaf', 'var', 'ikf', 'ikr', 'cje', 'tf']);
-    assert.equal((await params()).bjtModel, 'ebers-moll', 'the draft is committed only on Apply');
+    assert.equal((await params()).bjtModel, 'gummel-poon', 'the model level (a list) applies at once; typed fields still wait for Apply');
     await enter('vaf', '75');
     await ev(apply);
     assert.equal((await params()).bjtModel, 'gummel-poon');

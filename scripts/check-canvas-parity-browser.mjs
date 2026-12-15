@@ -956,6 +956,36 @@ try {
         assert.ok(!/Vd = |Err/.test(eq) && /Vce = /.test(eq), `equations without the diode: ${eq}`);
         console.log('PASS  fastsim IGBT without diode hides the diode fields at level 2');
       }
+      {   // choices apply at once in the Fast Sim inspector: the Integrator's layout icons (pins, wires, symbol), lists and checkboxes; typed fields wait for Apply
+        await ev(`(()=>{${H}.stack.addComponent({type:'integrator',position:{x:300,y:200}});${H}.stack.addComponent({type:'gain',position:{x:200,y:300}});return true})()`);
+        const iid = await ev(`${H}.doc.state.components.filter((c)=>c.type==='integrator').pop().id`), gid = await ev(`${H}.doc.state.components.filter((c)=>c.type==='gain').pop().id`);
+        await ev(`${H}.view.selectComponents([${JSON.stringify(iid)}]);${H}.view.editParams(${JSON.stringify(iid)});true`);
+        const par = () => ev(`${H}.doc.getComponent(${JSON.stringify(iid)}).params`), depth = () => ev(`${H}.stack.undoDepth`);
+        const pins = () => ev(`${H}.doc.getComponent(${JSON.stringify(iid)}) && ${H}.registry && ${H}.doc.state.wires.filter((w)=>[w.from,w.to].some((e)=>e.componentId===${JSON.stringify(iid)})).map((w)=>[w.from,w.to].find((e)=>e.componentId===${JSON.stringify(iid)}).portId)`);
+        const choice = (id) => ev(`(()=>{const b=document.querySelector('.eev-inspector .eev-kind-opt[data-choice="${id}"]');b.focus();b.click();return !!b})()`);
+        const d0 = await depth();
+        await ev(`(()=>{const i=document.querySelector('.eev-inspector [data-param=ki]');i.value='5';i.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);   // typed, not applied
+        await choice('reset');
+        assert.equal((await par()).layout, 'reset', 'the layout icon applies at once'); assert.equal(await depth(), d0 + 1);
+        assert.equal(String((await par()).ki), '1', 'a typed gain waits for Apply'); assert.equal(await ev(`document.querySelector('.eev-inspector [data-param=ki]').value`), '5', 'and survives the rebuild');
+        assert.equal(await ev(`document.activeElement?.dataset?.field`), 'icon:layout:reset', 'focus stays on the icon');
+        await ev(`${H}.stack.addWire({from:{componentId:${JSON.stringify(gid)},portId:'y'},to:{componentId:${JSON.stringify(iid)},portId:'r'}});true`);
+        assert.deepEqual(await pins(), ['r']);
+        await choice('normal');   // the reset pin goes away: its wire is removed at once (as the Nonlinearity kinds do), the undo brings it back
+        assert.equal((await par()).layout, 'normal'); assert.deepEqual(await pins(), [], 'the wire of the pin that went away is removed');
+        await ev(`${H}.view.undo();true`);
+        assert.equal((await par()).layout, 'reset'); assert.deepEqual(await pins(), ['r'], 'undo restores layout and wire in one step');
+        // lists and boxes apply at once too; the domain list shows the sampled fields
+        await ev(`(()=>{const s=document.querySelector('.eev-inspector [data-param=domain]');s.value='discrete';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+        assert.equal((await par()).domain, 'discrete');
+        assert.equal(await ev(`!document.querySelector('.eev-inspector [data-param=Ts]').closest('.eev-field').hidden`), true, 'the sampling field appears');
+        const d1 = await depth();
+        await ev(`(()=>{const c=document.querySelector('.eev-inspector [data-field=show-value]');c.checked=!c.checked;c.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+        assert.equal(await depth(), d1 + 1, 'the "show value" box applies at once'); assert.equal(String((await par()).ki), '1');
+        await ev(`document.querySelector('.eev-inspector button[data-action=apply]').click();true`);
+        assert.equal(String((await par()).ki), '5', 'Apply still applies what was typed');
+        console.log('PASS  fastsim choices apply at once (Integrator layout icons, lists, boxes); typed fields wait for Apply');
+      }
     }
   }
   if (runtimeErrors.length) throw Error(`Browser runtime errors:\n${runtimeErrors.join('\n')}`);
