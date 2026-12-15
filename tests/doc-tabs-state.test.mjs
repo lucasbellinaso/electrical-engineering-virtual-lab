@@ -87,3 +87,26 @@ test('figure panel exposes exportState/importState for per-tab figures', async (
   assert.match(src, /function importState\(state\)/);
   assert.match(src, /apply, exportState, importState,/);
 });
+
+import { estimateBytes } from '../assets/js/ui/state-size.js';
+
+test('estimateBytes counts typed arrays, long numeric arrays and strings', () => {
+  assert.equal(estimateBytes(new Float64Array(1000)), 8000);
+  assert.equal(estimateBytes({a: new Float64Array(10), b: 'xy'}) >= 84, true);
+  assert.equal(estimateBytes(Array.from({length: 1000}, (_, i) => i)), 8000);
+  assert.equal(estimateBytes(null), 0);
+});
+
+test('registerState budget: the least recently left tabs lose their state first; the tab just left keeps it', () => {
+  const {page, tabs} = setup();
+  const evicted = [];
+  tabs.registerState('sim', {capture: () => page.sim, restore: (v) => { page.sim = v; }, size: (v) => v.bytes, budget: 250, onEvict: (n) => evicted.push(n)});
+  page.sim = {bytes: 100}; open(tabs, page, 'B');
+  page.sim = {bytes: 100}; open(tabs, page, 'C');
+  page.sim = {bytes: 100}; open(tabs, page, 'D');   // leaving C: A, B, C hold 300 > 250 -> A (oldest) is dropped
+  assert.deepEqual(evicted, ['model']);
+  const [a, b, c] = tabs.list();
+  tabs.switchTo(a.id); assert.equal(page.sim, null, 'the evicted tab comes back without results');
+  tabs.switchTo(b.id); assert.deepEqual(page.sim, {bytes: 100});
+  tabs.switchTo(c.id); assert.deepEqual(page.sim, {bytes: 100});
+});
