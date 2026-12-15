@@ -4,6 +4,23 @@ Rascunho de 12/12/2026 sobre `179607203e0e293e64542c1397fc8a5ac8b10097`. Este re
 
 P0 indica risco de resultado silenciosamente incorreto, P1 indica falha de execução ou contrato a rever e P2 indica inconsistência de apresentação ou configuração. Os casos reproduzidos usam Node 24.24.0. As conclusões sobre a interface identificadas por inspeção precisam de verificação interativa.
 
+## Atualização de acompanhamento — 15/12/2026
+
+O diagnóstico abaixo registra a revisão original de 12/12/2026; as reproduções e propostas são históricas e não descrevem necessariamente o comportamento atual. As PRs indicadas foram integradas à main. O vínculo aponta o tratamento documentado, não uma nova execução independente de cada critério de aceite.
+
+| Achados | Tratamento posterior |
+|---|---|
+| S1, F1, F2 | [PR #318](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/318): validação dos eixos de varredura, instante dos sensores e diagnóstico de convergência. |
+| S2, S4, S5, F3, F4 | [PR #319](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/319): limite de eventos, colisões de nomes, diodos em varredura, orçamento de memória e duração efetiva. |
+| S3 | [PR #320](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/320): convenção SIN e comparação com ngspice. Comparação com LTspice ainda pendente no relato da PR. |
+| V1, V2 | [PR #318](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/318): resultados antigos identificados no Spice; no FastSim, resultados antigos são descartados ao editar. |
+| V3, V5, V6, V7 | [PR #319](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/319): gráficos dos exemplos, variáveis internas e tradução. A evidência de V3 e V6 é específica aos exemplos ensaiados. |
+| V4, V8 | [PR #320](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/320): escala inicial em tela estreita e organização das propriedades. A validação em aparelho físico ainda é necessária. |
+
+**Validação posterior.** A [PR #319](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/319) documenta uma comparação externa da malha fechada com Scilab, além do replay da planta no OpenModelica e de um ensaio RL no Xcos. A [PR #353](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/353) compara um Buck com PI na transição CCM–DCM com OpenModelica, inclusive com bordas de PWM comuns. Essas evidências têm escopos e limitações próprios: não constituem validação geral dos simuladores ou de todas as grandezas do acionamento. Ver [acompanhamento do FOC](fastsim-foc.md).
+
+Ainda cabe ampliar os casos e as grandezas validadas, definir critérios quantitativos antes dos ensaios, avaliar formas de onda entre amostras e testar em aparelho físico. Os números de testes e limitações registrados abaixo referem-se às revisões originais; consultar as PRs posteriores para suas evidências.
+
 ## P0 · Confiabilidade numérica
 
 ### S1 · Eixo de tempo das colunas de uma varredura
@@ -94,7 +111,7 @@ Por inspeção de [app.js](../../experiments/circuit-editor/app.js), as linhas d
 
 ## Estratégia de validação externa
 
-O EEVL Spice segue o [roteiro de comparação com ngspice e Xyce](spice-cross-check-plan.md). O [roteiro de validação do acionamento com controle vetorial](fastsim-foc.md) organiza as tarefas de Luna e Terra, registra os pilotos RC, RL e de torque da máquina isolada e separa a execução interna de 1 s da comparação externa da malha fechada, ainda pendente.
+O EEVL Spice segue o [roteiro de comparação com ngspice e Xyce](spice-cross-check-plan.md). O [roteiro de validação do acionamento com controle vetorial](fastsim-foc.md) registra os pilotos iniciais e o acompanhamento das comparações externas posteriores.
 
 | Aplicativo | Referência externa | Escopo |
 |---|---|---|
