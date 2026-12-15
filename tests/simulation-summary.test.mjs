@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {formatSimulationSummary} from '../assets/js/ui/simulation-types.js';
+import {formatSimulationSummary, formatCompactQuantity, formatEventResolution} from '../assets/js/ui/simulation-types.js';
 import {formatEngineeringQuantity, parseEngineeringQuantity} from '../assets/js/engineering-notation.js';
 
 test('engineering prefixes stay with the unit and keep M distinct from m',()=>{
@@ -23,6 +23,22 @@ test('simulation summaries describe each mode without inventing parameter units'
   assert.equal(formatSimulationSummary({type:'dc',source:'',start:'',stop:'1',step:''}),'—: — → 1 · Δ —');
 });
 
+test('transient summary shows the fixed step and, when events are on, their resolution', () => {
+  assert.equal(formatCompactQuantity('0.000001','s'),'1 μs');
+  assert.equal(formatCompactQuantity('1e-6','s'),'1 μs');
+  assert.equal(formatCompactQuantity('2.5u','s'),'2.5 μs');
+  assert.equal(formatCompactQuantity('50n','s'),'50 ns');
+  assert.equal(formatCompactQuantity('0.001','s'),'1 ms');
+  assert.equal(formatCompactQuantity('abc','s'),'abc s');
+  assert.equal(formatEventResolution({events:false,quant:1/64}),'');
+  assert.equal(formatEventResolution({events:true,quant:1/64}),'dt/64');
+  assert.equal(formatEventResolution({events:true,quant:0.05}),'dt/20');
+  assert.equal(formatEventResolution({events:true,auto:true}),'dt/64–256');
+  assert.equal(formatSimulationSummary({type:'tran',dt:'0.000001',end:'0.1'}),'t: 1 μs → 0.1 s');
+  assert.equal(formatSimulationSummary({type:'tran',dt:'0.000001',end:'0.1',resolution:'dt/64'}),'t: 1 μs → 0.1 s\ndt/64');
+  assert.equal(formatSimulationSummary({type:'tran',dt:'1u',continuous:true}),'t: 1 μs → ∞');
+  assert.equal(formatSimulationSummary({type:'tran',end:'0.1'}),'t ≤ 0.1 s');
+});
 
 test('quantities accept only the expected unit and preserve SI prefix case', () => {
   assert.equal(parseEngineeringQuantity('1 MHz', 'Hz'), 1e6);

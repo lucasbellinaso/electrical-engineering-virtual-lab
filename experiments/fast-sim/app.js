@@ -20,7 +20,7 @@ import {tranWaveformSpec, acBodeSpec} from '../../assets/js/circuits/analysis-fi
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
 import {safeStore, resolveLanguage as resolveSavedLanguage, createThemeApplier} from '../../assets/js/ui/editor-prefs.js?v=1.1.183';
 import {createPaletteCategories} from '../../assets/js/ui/palette-categories.js?v=1.1.183';
-import {mountSimulationTypes, mountSimulationSummary} from '../../assets/js/ui/simulation-types.js?v=1.1.183';
+import {mountSimulationTypes, mountSimulationSummary, formatEventResolution} from '../../assets/js/ui/simulation-types.js?v=1.1.183';
 import {initDockShell, stackChromePx} from '../../assets/js/ui/editor-shell.js?v=1.1.183';
 import {mountConsolePanel} from '../../assets/js/ui/console-panel.js?v=1.1.183';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
@@ -1231,7 +1231,10 @@ async function boot() {
   simulationSummary = mountSimulationSummary($('#run-sim'), {root:$('#sim-dialog'),config:$('#sim-config'),read:()=>{
     const field=id=>{const e=$(id);return e?.getAttribute('aria-invalid')==='true'?'':e?.value;};
     const type=field('#sim-type');
-    return {type,end:type==='ac'?field('#sim-ac-fstop'):field('#sim-tStop'),source:field('#sim-dc-param'),start:type==='ac'?field('#sim-ac-fstart'):field('#sim-dc-start'),stop:field('#sim-dc-stop'),points:field('#sim-dc-points'),continuous:$('#sim-continuous')?.checked};
+    const dt=field('#sim-dt'), events=!!$('#sim-switchingEvents')?.checked, mode=$('#sim-resolution')?.value;
+    const resolution=formatEventResolution({events,auto:mode==='auto',quant:mode==='custom'?field('#sim-eventQuant'):1/Number(mode)});
+    return {type,end:type==='ac'?field('#sim-ac-fstop'):field('#sim-tStop'),source:field('#sim-dc-param'),start:type==='ac'?field('#sim-ac-fstart'):field('#sim-dc-start'),stop:field('#sim-dc-stop'),points:field('#sim-dc-points'),continuous:$('#sim-continuous')?.checked,dt,resolution,
+      title:type==='tran'&&dt?[tr('sim.summaryStep'),resolution&&tr(mode==='auto'?'sim.summaryEventsAuto':'sim.summaryEvents')].filter(Boolean).join('\n'):undefined};
   }});
   initTabs('edit', $('[data-tabs=edit]'), (t) => { if (t.id === 'tab-scripts') codeEditor?.refresh(); if (t.id === 'tab-model') { if (!textDirty && !path.length && textEditor) { try { textEditor.setText(printModelText(buildModel(), printOpts())); } catch (e) { say(String(e?.message ?? e)); } } textEditor?.refresh?.(); } });
   $('#tab-parts')?.addEventListener('click', () => selectTab('edit', 'components'));   // phone navigation: Components / Model open that tab of the left column
@@ -1272,7 +1275,7 @@ async function boot() {
     if (k) openSub(k); else if (fn) openScriptFunction(fn);
   });
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); syncSimIcon(); shell.refreshLabels(); folderSearch?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); syncLive(); modelPanel.refreshLabels(); showSimFields(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); syncSimIcon(); shell.refreshLabels(); folderSearch?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); syncLive(); modelPanel.refreshLabels(); showSimFields(); simulationSummary?.refresh(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => view.setTool('select'));
