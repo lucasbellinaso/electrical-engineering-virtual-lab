@@ -92,8 +92,9 @@ const doc = createDocument({domain: FASTSIM_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
 let view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, textDirty = false, textConfirm = null, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
 
-/** Results belong to the model state that produced them. Editing invalidates those outputs, while leaving the model/workspace inputs intact. */
-function invalidateSimulationResults() {
+/** Everything a run left in the page: results, workspace rows, figures, stats. The model and its inputs are not touched. */
+let simStale = false;
+function clearSimulationResults({silent = false} = {}) {
   runId++;
   const hadResults = $('#run-sim').disabled || lastResult || shownFigs.length || !$('#run-stats').hidden;
   if (worker || $('#run-sim').disabled) endRun();
@@ -105,8 +106,44 @@ function invalidateSimulationResults() {
   $('#run-stats').hidden = true;
   wsPanel?.clear();
   if (figures && shownFigs.length) figures.apply({type: 'fig', ops: shownFigs.map((id) => ({op: 'close', id})), current: 0});
-  shownFigs = []; wsFig = 0;
-  if (hadResults) say(tr('run.stale'));
+  shownFigs = []; wsFig = 0; simStale = false;
+  if (hadResults && !silent) say(tr('run.stale'));
+}
+/** An edit of the model or settings. A run in progress is cancelled and its partial output dropped; finished results of THIS tab are kept
+ *  and marked as older than the edit (figure titles say so), until the next run replaces them. */
+function invalidateSimulationResults() {
+  if (worker || $('#run-sim').disabled) { clearSimulationResults(); return; }
+  runId++;
+  sigInfo = {}; netMemo.state = null;
+  if (simStale || !(lastResult || shownFigs.length)) return;
+  simStale = true;
+  if (figures && shownFigs.length) {
+    const {active, figures: open} = figures.exportState();
+    const ops = open.filter((f) => shownFigs.includes(f.id)).map(({id, spec}) => ({op: 'set', id, spec: staleSpec(spec)}));
+    if (ops.length) figures.apply({type: 'fig', ops, current: active});
+  }
+  say(tr('run.staleKept'));
+}
+const staleSpec = (spec) => ({...spec, sgtitle: [tr('run.staleFigure'), spec.sgtitle].filter(Boolean).join(' · ')});
+
+/** Simulation state of a project tab (doc-tabs registerState): last result, figures and what the Workspace/stats show. */
+let lastStatsArgs = null;
+function captureSim() {
+  if (!figures || running() || !(lastResult || shownFigs.length)) return null;
+  return {lastResult, figures: figures.exportState(), shownFigs: [...shownFigs], wsFig, nextFig, sigInfo, stale: simStale, stats: lastStatsArgs};
+}
+function restoreSim(state) {
+  if (!figures) return;
+  clearSimulationResults({silent: true});
+  figures.importState(state?.figures ?? null);
+  nextFig = state?.nextFig ?? 1;
+  if (!state) { lastStatsArgs = null; return; }
+  lastResult = state.lastResult; window.__fastSimLastResult = lastResult;
+  if (lastResult) showWorkspace(lastResult);
+  shownFigs = [...state.shownFigs]; wsFig = state.wsFig; sigInfo = state.sigInfo ?? {}; simStale = !!state.stale;
+  lastStatsArgs = state.stats ?? null;
+  if (lastStatsArgs) showStats(...lastStatsArgs);
+  netMemo.state = null; try { view.refresh(); } catch { /* the drawing refreshes with the next edit */ }
 }
 
 // Project tabs (assets/js/ui/doc-tabs.js): each open project keeps a snapshot of its model; the bar shows with two or more.
@@ -115,7 +152,7 @@ const projectTabs = createDocTabs({host: document.getElementById('doc-tabs'), tr
   requestClose:(name) => confirmCanvasClose(name, lang), save:saveModelFile,
   capture: () => ({model:structuredClone(buildModel()), path:[...path], history:stack.captureSession(), viewport:view.getViewBox(), selection:view.getSelection(), script, textDraft:textEditor?.getText(), textDirty}),
   restore: (snap) => {
-    loadModel(structuredClone(snap.model), tr('file.openUndo'));
+    loadModel(structuredClone(snap.model), tr('file.openUndo'), {silent: true});
     path = [...snap.path];
     if (path.length) showContext(tr('file.openUndo'));
     stack.restoreSession(snap.history);
@@ -469,8 +506,8 @@ function selectScript(key) {
   codeEditor?.setText(ctxModel().scripts[key] ?? ''); showScript();
 }
 /** Put a validated model in every part of the page (tables, scripts, settings, diagram) as one undoable diagram change. */
-function loadModel(m, undoLabel) {
-  invalidateSimulationResults();
+function loadModel(m, undoLabel, {silent = false} = {}) {
+  clearSimulationResults({silent});
   sigInfo = {};
   let loaded = null;
   const previous = registry.submodels;
@@ -503,7 +540,7 @@ function renderCrumb() {
 }
 /** Puts the context model (root or submodel) in every part of the page. */
 function showContext(label) {
-  invalidateSimulationResults();
+  clearSimulationResults();
   const c = ctxModel(); if (path.length) normalizeSub(c);
   const loaded = c.diagram ? fromJSON(c.diagram, registry) : null;
   stack.applyState(loaded ? loaded.state : emptyState(FASTSIM_DOMAIN_ID), label);
@@ -795,6 +832,7 @@ const REC_LINE = /^(mechanical|thermal|electrical): τmin=/;
 function kernelEngine() { const e = new URLSearchParams(location.search).get('engine'); return e === 'js' || e === 'wasm' ? e : 'auto'; }
 /** Fills the results panel with the engine's recommendation lines and final statistics. */
 function showStats(stats, recs) {
+  lastStatsArgs = [stats, recs];
   const box = $('#run-stats'), body = $('#run-stats-body'); body.replaceChildren();
   const nf = new Intl.NumberFormat('en', {useGrouping: false}), s = stats ?? {};
   const rows = [];
@@ -862,7 +900,7 @@ async function runSimulation() {
   if (!check.ok) { const text = tr('run.invalid', {message: check.message}); say(text); log(text, 'error'); return; }
   if (an.type === 'dc' || an.type === 'ac') return runSweep(m);
   const prevSel = wsPanel.selected();
-  invalidateSimulationResults();
+  clearSimulationResults({silent: true});
   const id = ++runId, t0 = performance.now(), recs = [], cut = {count: 0, max: 0};
 
   setRunning(true); say(tr('run.starting')); log(tr('run.starting'));
@@ -939,7 +977,7 @@ async function runSweep(m) {
   if (!bad.length && (kind === 'dc' ? !(Number.isInteger(spec.points) && spec.points >= 1 && spec.points <= 2000 && Number.isFinite(spec.start) && Number.isFinite(spec.stop))
     : !(spec.amp > 0 && spec.fstart > 0 && spec.fstop >= spec.fstart && Number.isInteger(spec.points) && spec.points >= 1 && spec.points <= 500))) bad.push(tr('an.badRange'));
   if (bad.length) { const text = tr('run.invalid', {message: bad.join('; ')}); say(text); log(text, 'error'); return; }
-  invalidateSimulationResults();
+  clearSimulationResults({silent: true});
   const id = ++runId, t0 = performance.now();
   runContinuous = false; liveRun = null; setRunning(true); $('#pause-sim').hidden = true; say(tr('run.starting')); log(tr('run.starting'));
   let w;
@@ -1032,7 +1070,7 @@ function plotSignals(names, {fresh = false} = {}) {
   if (fresh || !wsFig) { wsFig = Math.max(open, nextFig - 1) + 1; nextFig = wsFig + 1; shownFigs.push(wsFig); }
   const id = wsFig;
   const {spec} = tranWaveformSpec({nodes, time: r.t, nodeVoltages: volts, nodeTimes: times}, {id, labels: {time: tr('run.timeAxis'), volt: '', title: names.join(', ')}});
-  figures.apply({type: 'fig', ops: [{op: 'set', id, spec: {...spec, id}}], current: id});
+  figures.apply({type: 'fig', ops: [{op: 'set', id, spec: simStale ? staleSpec({...spec, id}) : {...spec, id}}], current: id});
   if (mobile?.isPhone()) mobile.showPanel('ws');
 }
 /** Wire colour classes: physical domain, signal or gate command (wire-style.js), with the dtype of the last run for signals; vectors are thicker. */
@@ -1245,6 +1283,7 @@ async function boot() {
   textEditor = await createCodeEditor({host: $('#text-host'), label: tr('text.label'), text: '', onChange: () => { textDirty = true; textConfirm = null; projectTabs.markDirty(); invalidateSimulationResults(); }});
   refreshTextState();
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-fast-sim-figures'});
+  projectTabs.registerState('sim', {capture: captureSim, restore: restoreSim});
   wsPanel = createWorkspacePanel({body: $('#ws-body'), table: $('#ws-table'), empty: $('#ws-empty'), newFig: $('#ws-newfig'), tr, getLang: () => lang, onPlot: plotSignals, menu: (row) => {
     const sig = row.kind === 'signal', id = row.name.replace(/[^A-Za-z0-9_]/g, '_');
     const lines = sig ? ['figure;', `plot(t, ${id});`, `title('${row.name}'); grid on;`] : ['figure;', `plot(${row.name});`, `title('${row.name}'); grid on;`];
@@ -1304,7 +1343,7 @@ async function boot() {
     else if (k === 'enter') { e.preventDefault(); runSimulation(); }
   });
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__fastSimTest = {folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, applyText, parseModelText, printModelText};
+    window.__fastSimTest = {projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, applyText, parseModelText, printModelText};
   }
   document.documentElement.dataset.ready = '1';
 }
