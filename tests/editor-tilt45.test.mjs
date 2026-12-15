@@ -99,3 +99,20 @@ test('45°: the symbol pin dots (Fast Sim) move to the grid pins where the leads
   assert.ok(p.removed && n.removed && !other.removed);
   assert.deepEqual(relocatePinDots({}, new Map()), []);
 });
+
+test('45° (Fast Sim): R, L, C and diode turn about the middle of their pins, so the leads stay on the axis of the symbol', async () => {
+  const {fastsimDomain} = await import('../assets/js/editor/domains/fastsim.js');
+  const {tiltedPoint, componentPorts} = await import('../assets/js/editor/document.js');
+  const registry = createRegistry([fastsimDomain]);
+  for (const type of TILTABLE) {
+    const d = registry.getType(type);
+    assert.deepEqual(pivotOf(d), {x: 30, y: 20}, type);   // the middle of the pins (0,20) and (60,20), not the box corner
+    for (const rotation of [0, 90, 180, 270]) for (const mirror of [false, true]) {
+      const comp = {id: 'X', type, rotation, mirror, tilt: true, position: {x: 100, y: 100}, params: {}};
+      const [a, b] = componentPorts(registry, comp).map((p) => tiltedPoint(d, comp, p.offset));
+      // symmetric about the pivot (the same distance from it on both sides) and on a 45° diagonal
+      assert.equal(Math.abs(a.x - b.x), Math.abs(a.y - b.y), `${type} ${rotation} ${mirror}`);
+      assert.equal(a.x % 10, 0); assert.equal(a.y % 10, 0);
+    }
+  }
+});

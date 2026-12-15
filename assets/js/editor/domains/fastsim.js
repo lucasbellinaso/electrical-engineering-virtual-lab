@@ -871,8 +871,12 @@ export function integratorHint(name, raw, params) {
   return `Tᵢ = ${Number((1 / value).toPrecision(8))} s`;
 }
 
+// Two-terminal R, L, C and diode (E2 pins (0,20), (60,20)) turn about the middle of their pins, like the EEVL Spice symbols; the default pivot (0,0) is the box corner,
+// which is 20 px off the axis of the pins: a 45° tilt about it jogs the leads sideways (document.js TILTABLE).
+const TILT_PIVOT = Object.freeze({x: 30, y: 20});
+const TILTABLE_TYPES = new Set(['resistor', 'capacitor', 'inductor', 'diode']);
 function descriptor(type, s) {
-  return {prefix: s.prefix, label: type, ...(PERIOD_TYPES.has(type) ? {fieldHint: type === 'integrator' ? integratorHint : periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
+  return {prefix: s.prefix, ...(TILTABLE_TYPES.has(type) ? {pivot: TILT_PIVOT} : {}), label: type, ...(PERIOD_TYPES.has(type) ? {fieldHint: type === 'integrator' ? integratorHint : periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
     ...(s.check ? {check: s.check} : {}), ...(s.variants ? {variants: s.variants} : {}), ...(s.levels ? {levels: s.levels} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
 }
 /**
