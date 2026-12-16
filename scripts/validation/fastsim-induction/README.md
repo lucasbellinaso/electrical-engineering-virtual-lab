@@ -71,3 +71,20 @@ Experimento separado usando o exemplo FOC com inversor a 10 kHz, partida 0–65 
 O replay interpola linearmente as tensões registradas na grade de saída. Com eventos internos ligados, as bordas reais podem cair entre registros e patamares curtos podem não ser capturados. Assim, o OpenModelica pode receber uma tensão diferente da usada internamente pelo FastSim. Cada linha usa o replay de sua própria execução, e não um PWM comum; a tabela **não demonstra que habilitar eventos reduz a precisão do FastSim**. As diferenças não estão atribuídas exclusivamente à interpolação. É necessário exportar bordas com os dois lados e fornecer ao OpenModelica a mesma sequência de patamares para uma comparação conclusiva.
 
 Para reproduzir a geração das amostras, executar `node scripts/validation/fastsim-induction/replay-events.mjs /tmp/saida 2 on` (criar antes o diretório), substituindo `on` por `off` ou o passo por `0.5`. O CSV contém tempo, tensões, correntes, torque e velocidade; a saída JSON informa as estatísticas de eventos. Para o replay, gerar um CSV com as três primeiras colunas e executar o modelo `Replay.mo` conforme `scripts/validation/fastsim-omc/README.md`, ajustando o tempo final e o número de intervalos à grade. Não se impôs limite de aceitação antes do ensaio.
+
+## Comparação pelo motor completo: acoplamento explícito e preditivo
+
+Na mesma máquina isolada e referência OpenModelica acima (3% de escorregamento, 0–65 ms), repetimos pelo `simulate` do FastSim, com `physicalCoupling=explicit` e `predictive`. A fonte trifásica nativa do motor completo é avaliada no ponto médio do passo, ao contrário do ensaio anterior com chamada direta ao stepper, em que a tensão foi avaliada no início. Portanto, **não se pode atribuir a diferença entre as duas tabelas apenas ao tipo de acoplamento**.
+
+Para manter velocidade exatamente imposta, o script compila o modelo da máquina e substitui a rede mecânica do plano compilado por uma fonte ideal de velocidade de 152,367243699 rad/s; é uma adaptação do ensaio, não uma configuração de modelo disponível na interface. Mede a corrente por amperímetros, incluindo as pequenas correntes pelas resistências paralelas internas dos indutores (1 MΩ). O ponto t=0 já registra corrente instantânea de fuga, enquanto a referência ideal começa em zero. Não há chaves ou eventos neste circuito.
+
+| Acoplamento | Passo | Erro RMS ia / ib / ic (A) | Erro máximo ia / ib / ic (A) |
+|---|---:|---|---|
+| Explícito | 10 µs | 0,00007352 / 0,00006228 / 0,00006960 | 0,00031027 / 0,00015513 / 0,00015869 |
+| Preditivo | 10 µs | 0,00007353 / 0,00006230 / 0,00006961 | 0,00031027 / 0,00015513 / 0,00015870 |
+| Explícito | 5 µs | 0,00007245 / 0,00006039 / 0,00006885 | 0,00031027 / 0,00015513 / 0,00015721 |
+| Preditivo | 5 µs | 0,00007245 / 0,00006039 / 0,00006886 | 0,00031027 / 0,00015513 / 0,00015721 |
+
+6501 instantes comuns, sem ajuste de fase. A diferença RMS direta entre explícito e preditivo a 10 µs foi 1,78e-8 / 1,75e-8 / 1,80e-8 A. Não se identificou vantagem mensurável do preditivo neste caso de velocidade imposta; a resistência de fuga e o instante inicial são diferenças do modelo que limitam a interpretação. Para avaliar o acoplamento eletromecânico, é preciso um ensaio com velocidade variável e parâmetros equivalentes nas duas ferramentas.
+
+Reprodução, a partir da raiz: `node scripts/validation/fastsim-induction/predictive-engine.mjs 10 predictive > pred10.csv`; repetir com `10 explicit`, `5 predictive` e `5 explicit`. A saída padrão é CSV; diagnóstico e velocidade final são escritos em stderr. A referência é o mesmo `InductionWave.mo` e a mesma grade de 10 µs; selecionar tempos coincidentes. Não foram fixados critérios de aceite previamente.
