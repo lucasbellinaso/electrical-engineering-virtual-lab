@@ -40,3 +40,23 @@ Foram registradas 120 transições por execução. Comparando os históricos de 
 ## Limites
 
 O ensaio compara a grade de saída; **não compara o limite esquerdo e direito nas 120 bordas**. Esses limites foram conferidos apenas no caso anterior de um braço. Não contempla rampa de velocidade, degrau de carga, modulantes variáveis, FOC em malha fechada, corrente cruzando zero no tempo morto, dinâmica térmica, perdas ou uma máquina física. A janela de 1 ms é curta: a pequena variação de velocidade não comprova o comportamento mecânico em transitórios longos.
+
+## Desempenho aquecido em memória
+
+Comparação exploratória do mesmo cenário de 1 ms, 120 transições, dt = 2 µs e 501 instantes de saída. FastSim em processo Node persistente, plano preparado uma vez, modo preditivo e eventos dt/256; OpenModelica compilado como FMU 2.0 de cossimulação em processo C persistente, CVODE adaptativo com tolerância 1e−10. O host da FMU reinicializa o modelo a cada execução, avança 500 intervalos de comunicação de 2 µs e lê em cada instante as mesmas oito grandezas: ia, ib, ic, va, vb, vc, torque e velocidade. Não há CSV dentro do intervalo cronometrado. A seleção das oito saídas reduz a gravação no FastSim às mesmas grandezas; o ensaio verifica igualdade numérica exata entre as curvas FastSim com e sem observação das transições.
+
+A FMU usa expressões periódicas para as portas, derivadas da sequência medida do FastSim. O script verifica a periodicidade de todas as 120 bordas, com desvio máximo permitido de 1e−12 s; não usa a tabela longa no laço cronometrado. Compares após a cronometragem confirmam as 501 amostras e os limites de erro do ensaio principal.
+
+Três rodadas alternadas; cada processo tem 20 simulações de aquecimento e 41 cronometradas. Medianas, Linux em ambiente compartilhado, Node 24.24.0, OpenModelica v1.28.0-dev.beta.1.23, GCC `-O2`:
+
+| Rodada | FastSim: simular e coletar | OpenModelica FMU: reinicializar, simular e coletar |
+|---|---:|---:|
+| 1 | 3.29 ms | 1.63 ms |
+| 2 | 3.36 ms | 1.63 ms |
+| 3 | 3.44 ms | 1.55 ms |
+
+A preparação do plano FastSim foi medida uma vez por processo (aproximadamente 6.8–7.1 ms), fora da tabela. A compilação da FMU também fica fora. O carregamento do Node e o carregamento da FMU estão fora dos tempos. A FMU inclui cerca de 0.03–0.04 ms de reset/inicialização em cada execução. A coleta em memória é incluída; a serialização CSV de conferência é feita depois e não é cronometrada. Médias e medianas de etapas diferentes não devem ser somadas como se fossem a mesma medição.
+
+O maior erro em relação à FMU foi 6.67e−5 A nas correntes, 6.68e−7 V nas tensões de polo, 7.31e−8 N·m no torque e 2.72e−9 rad/s na velocidade. Esses desvios incluem diferenças dos modelos, não apenas erro dos integradores; modelos e condições estão descritos acima. O tempo observado da FMU foi menor neste ensaio, mas **não é uma comparação de trabalho idêntico**: o FastSim executa o modelo genérico, avalia PWM e localiza seus eventos, além da lógica interna de chaves e perdas; a FMU nativa usa equações simplificadas e expressões periódicas com instantes conhecidos, sem reproduzir toda essa lógica e sem as fugas finitas. O host C faz 500 chamadas FMI de avanço e leitura, e o FastSim executa o laço internamente em JS. Não foi executado no navegador; não extrapolar esses números ao inversor FOC completo, outras topologias ou sistemas maiores.
+
+Reprodução: instalar `omc`, CMake, GCC/G++, Make, zip, Node e Python; definir `OPENMODELICAHOME` e as bibliotecas de execução, conforme a instalação; rodar `python3 scripts/validation/fastsim-threephase-om/benchmark.py`. O script executa a comparação de portas para gerar a referência, verifica sua periodicidade, constrói uma FMU com `--fmiFlags=s:cvode`, valida as referências FMI das variáveis, compila o host C, executa três rodadas alternadas, valida a grade e a precisão. Os artefatos temporários e os valores por rodada são impressos. A identificação FMI deve ser revista se uma mudança do OpenModelica alterar a numeração das variáveis; o script falha explicitamente em vez de medir sinais incorretos.
