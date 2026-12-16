@@ -1089,7 +1089,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
           if (leak[j - 1] > 0) {
             const b = `${id}.ll${j}`;
             // Explicit 1 TΩ regularization of inductor cutsets; no artificial leakage inductance.
-            E.elements.push({id: `${id}_Ll${j}`, kind: 'L', a, b, value: leak[j - 1], i0: 0, rpar: 1e12}); a = b;
+            E.elements.push({id: `${id}_Ll${j}`, kind: 'L', a, b, value: leak[j - 1], i0: 0, rpar: 1e9}); a = b;
           }
           win.push({a, b: node(c, pb)});
         }

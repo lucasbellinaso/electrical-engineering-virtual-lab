@@ -491,7 +491,7 @@ export function createNetwork(spec) {
     }
     let inconsistency = '';
     function convergenceError(where, offset = 0) {
-      const e = new Error(`fastsim: não convergiu em ${maxSwitchIter} iterações (${where}): ${inconsistency}`);
+      const e = new Error(`fastsim: não convergiu em ${maxSwitchIter} iterações (${where}): ${inconsistency}. Pontes de diodos ligadas a fontes ou transformadores sem indutância costumam oscilar na comutação: acrescente indutância de comutação (dispersão ll de transformador, ou um indutor em série).`);
       e.code = 'FASTSIM_CONVERGENCE';
       e.offset = offset;
       return e;

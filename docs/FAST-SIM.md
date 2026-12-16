@@ -626,7 +626,7 @@ deslocamento `c_k = y_k − s_k x_k`; os segmentos extremos se estendem linearme
 `n_k > 0`, `lm, ll_k, r_k, rpar ≥ 0`; `lm = 0` desativa a magnetização e `rpar = 0` desativa as perdas no núcleo.
 **`rpar` é uma resistência paralela, nunca a resistência do fio**. Padrão: **100 MΩ**, inclusive no banco trifásico.
 Valores positivos abaixo de 1 kΩ geram aviso; valores escritos nos arquivos são preservados, nunca corrigidos silenciosamente.
-Cada dispersão série positiva recebe uma resistência numérica paralela de **1 TΩ**, para regularizar cortes de indutores no motor de estados independentes.
+Cada dispersão série positiva recebe uma resistência numérica paralela de **1 GΩ** (era 1 TΩ, que o solver tratava como singular quando o neutro de um Y fica aberto e os diodos têm condutância baixa), para regularizar cortes de indutores no motor de estados independentes.
 Essa fuga é uma aproximação explícita; não se acrescenta dispersão artificial quando `ll_k = 0`.
 
 No nível 3, `L1,L2 > 0` e `0 ≤ k ≤ 1`. O Inspector recalcula `mut` ao editar `L1`, `L2` ou `k`, e recalcula `k` ao editar `mut`, quando os campos são constantes.
