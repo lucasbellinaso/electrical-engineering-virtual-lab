@@ -48,8 +48,12 @@ async function build(entry){
 }
 const simulators={};for(const entry of catalogue.filter(e=>e.status==='available'))simulators[entry.id]={path:entry.path,files:await build(entry)};
 // Integration resources are packaged independently of the simulator catalogue.
-const integration={id:'ai-connection',path:'experiments/ai-connection/index.html',offlineDependencies:['assets/js/script/','assets/js/core/']};
-const integrations={[integration.id]:{path:integration.path,files:await build(integration)}};
+const integrationEntries=[
+ {id:'ai-connection',path:'experiments/ai-connection/index.html',offlineDependencies:['assets/js/script/','assets/js/core/']},
+ // Fastsim: not in the catalogue (experimental); the page loads its Worker, compiler and locales at run time.
+ {id:'fast-sim',path:'experiments/fast-sim/index.html',offlineDependencies:['assets/js/fastsim/','assets/js/script/','assets/js/core/','assets/js/c-compiler/','assets/vendor/wcc/','assets/presenter/']},
+];
+const integrations={};for(const integration of integrationEntries)integrations[integration.id]={path:integration.path,files:await build(integration)};
 const output=JSON.stringify({version:1,simulators,integrations},null,2)+'\n',target=resolve(root,'data/offline-manifest.json');
 if(process.argv.includes('--check')){const old=await readFile(target,'utf8').catch(()=>null);if(old?.replace(/\r\n/g,'\n')!==output){console.error('Offline manifest is outdated. Run npm run offline:manifest.');process.exitCode=1;}}
 else{await writeFile(target,output,'utf8');console.log(`Offline manifest: ${Object.keys(simulators).length} simulators.`);}

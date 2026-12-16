@@ -3,7 +3,7 @@ import {simpleCSource, simpleCSignature, simpleCExports, bytesToBase64, simpleCD
 import {buildIntegratorPanel} from './integrator-panel.js';
 import {findFunction, ensureFunction, nlssSkeleton} from './script-functions.js';
 import {parseEngineeringQuantity} from '../../assets/js/engineering-notation.js?v=1.1.183';
-// EEVL Fast Sim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
+// EEVL Fastsim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
 // switched-systems simulator (docs/FAST-SIM.md). The diagram is the generic editor (assets/js/editor/) with the `fastsim` domain; the model
 // is the `eevl-fastsim-model` JSON of section 3. The simulation runs in a module Worker (assets/js/fastsim/sim-worker.js). No eval, no innerHTML.
 import {createDocument, fromJSON, emptyState} from '../../assets/js/editor/document.js?v=1.1.183';
@@ -48,6 +48,9 @@ import {parseModelText, printModelText, mergeTextIntoModel} from '../../assets/j
 import {componentModelCatalog, looksLikeComponentModel} from '../../assets/js/fastsim/component-models.js?v=1.1.183';
 import {initFolderSearch} from '../../assets/js/ui/folder-search.js?v=1.1.183';
 import {downloadBlob} from '../../assets/js/util.js?v=1.1.183';
+import {registerPWA} from '../../assets/js/common.js';
+import {setupOfflineButton} from '../../assets/js/offline.js';
+import {createMirrorPresenter} from '../../assets/js/presenter/mirror-presenter.js?v=1.1.107';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const WORKER_URL = new URL('../../assets/js/fastsim/sim-worker.js', import.meta.url);
@@ -83,6 +86,7 @@ function translateStatic() {
   drawingToolbar?.refreshLabels(lang);
   workspaceToolbar?.refreshLabels();
   consolePanel?.refreshLabels();
+  document.dispatchEvent(new CustomEvent('languagechange'));   // the shared offline button re-reads its labels
 }
 const system = matchMedia('(prefers-color-scheme: dark)');
 const applyTheme = createThemeApplier(system);
@@ -1274,6 +1278,11 @@ async function boot() {
   drawingToolbar = mountDrawingToolbar($('#tool-drawing'), $('#tool-text'), view, {onImage: () => pickCanvasImage(view, lang)});
   workspaceToolbar = mountCanvasWorkspace({view, getLang:() => lang, getName:() => projectTabs.activeName || fileStem(buildModel()), onNew:newModelAction, onClose:() => projectTabs.close(projectTabs.activeId), onSaveAs:()=>saveModelFile(true), projectTabs, onError:(error) => say(error.message)});
   projectTabs.setActiveName(tr('tabs.untitled'));
+  // Same toolbar slot as EEVL Scripts: presenter mode, offline, then Settings (shared assets/js/presenter and assets/js/offline.js).
+  const settingsSlot = document.querySelector('.canvas-settings');
+  settingsSlot.before($('#presenter-btn'));
+  registerPWA();
+  setupOfflineButton({before: settingsSlot, translate: tr});
   translateStatic();
   probeLayer = createProbeLayer({svg: view.svg, doc, getProbes: probeList, onRemove: removeProbe, title: (name) => tr('probe.aria', {name})});
   view.svg.addEventListener('eev-tool', syncToolButtons);
@@ -1367,6 +1376,7 @@ async function boot() {
   if (new URLSearchParams(location.search).get('test') === '1') {
     window.__fastSimTest = {projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, applyText, parseModelText, printModelText};
   }
+  window.__presenterHost = createMirrorPresenter({button: $('#presenter-btn'), announce: say});
   document.documentElement.dataset.ready = '1';
 }
 boot().catch((e) => { document.documentElement.dataset.error = String(e?.message ?? e); console.error(e); });

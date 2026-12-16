@@ -22,8 +22,9 @@ self.addEventListener('message',event=>{
    const manifestResponse=(await shell.match(manifestUrl))||(await cache.match(manifestUrl));
    if(!manifestResponse)throw Error('manifest unavailable');
    const manifest=await manifestResponse.json(),id=event.data.id;
-   if(typeof id!=='string'||!Object.hasOwn(manifest.simulators,id))throw Error('unknown simulator');
-   const paths=manifest.simulators[id].files;
+   const entry=typeof id==='string'?(Object.hasOwn(manifest.simulators,id)?manifest.simulators[id]:Object.hasOwn(manifest.integrations??{},id)?manifest.integrations[id]:null):null;
+   if(!entry)throw Error('unknown simulator');
+   const paths=entry.files;
    if(!Array.isArray(paths)||!paths.length)throw Error('empty manifest');
    const resources=paths.map(path=>{
     if(typeof path!=='string'||path.startsWith('/')||path.includes('..')||/^[a-z]+:/i.test(path))throw Error('invalid dependency');

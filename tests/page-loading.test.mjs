@@ -71,7 +71,7 @@ test('page loading: a page without the bar markup is left alone', () => {
   assert.equal(initPageLoading({doc: {getElementById: () => null}, win: {}}), null);
 });
 
-const APPS = {'experiments/fast-sim/index.html': 'Fast Sim', 'experiments/circuit-editor/index.html': 'Spice', 'experiments/scripts/index.html': 'Scripts'};
+const APPS = {'experiments/fast-sim/index.html': 'Fastsim', 'experiments/circuit-editor/index.html': 'Spice', 'experiments/scripts/index.html': 'Scripts'};
 for (const [file, app] of Object.entries(APPS)) {
   test(`${app} page uses the shared loading bar before its app module`, async () => {
     const html = await readFile(new URL('../' + file, import.meta.url), 'utf8');
