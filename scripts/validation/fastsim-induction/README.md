@@ -88,3 +88,50 @@ Para manter velocidade exatamente imposta, o script compila o modelo da máquina
 6501 instantes comuns, sem ajuste de fase. A diferença RMS direta entre explícito e preditivo a 10 µs foi 1,78e-8 / 1,75e-8 / 1,80e-8 A. Não se identificou vantagem mensurável do preditivo neste caso de velocidade imposta; a resistência de fuga e o instante inicial são diferenças do modelo que limitam a interpretação. Para avaliar o acoplamento eletromecânico, é preciso um ensaio com velocidade variável e parâmetros equivalentes nas duas ferramentas.
 
 Reprodução, a partir da raiz: `node scripts/validation/fastsim-induction/predictive-engine.mjs 10 predictive > pred10.csv`; repetir com `10 explicit`, `5 predictive` e `5 explicit`. A saída padrão é CSV; diagnóstico e velocidade final são escritos em stderr. A referência é o mesmo `InductionWave.mo` e a mesma grade de 10 µs; selecionar tempos coincidentes. Não foram fixados critérios de aceite previamente.
+
+## Métodos de integrador de sinais e tempos
+
+As opções globais `simulation.integration` controlam blocos integradores de **sinais**, não selecionam o solucionador da rede elétrica da máquina. A rede física neste ensaio usa discretização ZOH por topologia; o acoplamento físico pode ser explícito ou preditivo. Foram medidos dois exemplos de sinais contra modelos OpenModelica independentes (`Signal.mo`, `Decay.mo`), 1 s, dt=100 µs, 10001 pontos comuns, OpenModelica v1.28.0-dev.beta.1.23, tolerância 1e-10, Node 24.24.0, Linux. Medianas de 11 chamadas `simulate` após 3 aquecimentos, plano já compilado, incluindo gravação dos resultados, sem serialização CSV nem inicialização Node. Máquina compartilhada: tempos são indicativos e não estabelecem desempenho relativo geral.
+
+### Entrada senoidal externa
+
+Integrador com x(0)=0 e dx/dt=cos(2π50t). Erros em unidade de x, comparados nos mesmos instantes, sem ajuste de fase.
+
+| Opção | Erro RMS | Erro máximo | Mediana (ms) |
+|---|---:|---:|---:|
+| Tustin | 1,86e-7 | 2,94e-7 | 0,86 |
+| Euler | 6,12e-5 | 1,00e-4 | 0,84 |
+| Tustin preditivo | 9,26e-7 | 1,34e-6 | 0,85 |
+| Heun | 6,12e-5 | 1,00e-4 | 2,17 |
+| RK4 | 6,12e-5 | 1,00e-4 | 3,63 |
+| Rosenbrock | 6,12e-5 | 1,00e-4 | 5,84 |
+
+Neste modelo a fonte é externa ao laço de estágios e não é reavaliada nos instantes intermediários: a entrada fica constante durante o passo. Assim Heun, RK4 e Rosenbrock coincidem com Euler neste caso; não inferir a ordem do método em outras condições. A diferença é um comportamento específico a investigar, não uma conclusão geral de que os métodos sejam equivalentes.
+
+### Sistema realimentado
+
+Integrador com x(0)=1 e dx/dt=−100x. A malha é reavaliada durante os estágios. Tustin selecionado no laço é convertido pelo compilador em Tustin preditivo, com aviso; por isso as duas linhas têm saída igual.
+
+| Opção | Erro RMS | Erro máximo | Mediana (ms) |
+|---|---:|---:|---:|
+| Tustin → preditivo | 2,54e-6 | 4,98e-5 | 0,82 |
+| Euler | 2,51e-4 | 1,85e-3 | 0,72 |
+| Tustin preditivo | 2,54e-6 | 4,98e-5 | 0,73 |
+| Heun | 8,40e-7 | 6,18e-6 | 2,11 |
+| RK4 | 1,10e-10 | 9,12e-10 | 3,14 |
+| Rosenbrock | 6,66e-6 | 4,90e-5 | 6,06 |
+
+O tempo de simulação reportado pelo OpenModelica para estes casos foi aproximadamente 13 ms cada, mas envolve runtime, solver adaptativo e gravação CSV; não é diretamente comparável à medição da função `simulate` do FastSim. Não se incluem compilação do modelo, inicialização do processo, geração de código ou análise de erro na medição do FastSim. Nenhum limite foi definido previamente, e esse experimento não demonstra desempenho em sistemas grandes ou rígidos.
+
+Para reproduzir: `mkdir -p /tmp/eevl-methods`; `node scripts/validation/fastsim-induction/method-sine.mjs /tmp/eevl-methods` e `node scripts/validation/fastsim-induction/method-decay.mjs /tmp/eevl-methods`. Cada comando imprime medianas e grava CSV por opção. No OpenModelica, carregar respectivamente `Signal.mo` e `Decay.mo` e simular 1 s com `numberOfIntervals=10000, tolerance=1e-10, outputFormat="csv"`; comparar a coluna x em tempos comuns.
+
+### Tempo do modelo da máquina isolada
+
+Com o plano mecânico adaptado para velocidade imposta descrito acima e a mesma política de medição (três aquecimentos e mediana de 11 chamadas), para 65 ms simulados:
+
+| Acoplamento | dt 10 µs | dt 5 µs |
+|---|---:|---:|
+| Explícito | 3,88 ms | 7,69 ms |
+| Preditivo | 4,91 ms | 9,85 ms |
+
+Os tempos incluem gravação e omitem criação do plano e exportação CSV. São específicos desta máquina e ambiente; a referência OpenModelica para 65 ms reportou cerca de 20 ms de simulação com solver adaptativo e escrita CSV, medição não diretamente comparável. O script `predictive-engine.mjs` repete o aquecimento e imprime tempos para cada configuração.
