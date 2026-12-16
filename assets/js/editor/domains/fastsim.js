@@ -236,7 +236,7 @@ for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
   // windings (`windings` = 3: primary P, secondary S, tertiary T) there is only the circles drawing, three circles (130 x 130); the tertiary pins are t1 t2 t3 and tn.
   const legsPins = [port('e', 'A', 0, 20), port('e', 'N', 0, 140), port('e', 'a', 80, 20), port('e', 'n', 80, 140), port('e', 'B', 0, 60), port('e', 'C', 0, 100), port('e', 'b', 80, 60), port('e', 'c', 80, 100)];
   const circlePins = [port('e', 'A', 0, 20), port('e', 'N', 40, 100), port('e', 'a', 120, 20), port('e', 'n', 80, 100), port('e', 'B', 0, 50), port('e', 'C', 0, 80), port('e', 'b', 120, 50), port('e', 'c', 120, 80)];
-  const threePins = [port('e', 'A', 0, 40), port('e', 'N', 50, 130), port('e', 'a', 130, 20), port('e', 'n', 90, 10), port('e', 'B', 0, 70), port('e', 'C', 0, 100), port('e', 'b', 130, 40), port('e', 'c', 130, 60),
+  const threePins = [port('e', 'A', 0, 40), port('e', 'N', 50, 130), port('e', 'a', 130, 20), port('e', 'n', 90, 0), port('e', 'B', 0, 70), port('e', 'C', 0, 100), port('e', 'b', 130, 40), port('e', 'c', 130, 60),
     port('e', 't1', 130, 80), port('e', 't2', 130, 100), port('e', 't3', 130, 120), port('e', 'tn', 90, 130)];
   // a delta side has no neutral: its pin (N / n / tn) is not there (a wire on it is removed when the connection changes, as with the other pins that depend on parameters)
   const layout3 = (p) => {

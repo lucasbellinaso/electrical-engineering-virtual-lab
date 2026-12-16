@@ -3,6 +3,7 @@
 export const EXAMPLES = Object.freeze([
   {id: 'inverter-motor', path: 'examples/inverter-motor.json'},
   {id: 'buck-submodel', path: 'examples/buck-submodel.json'},
+  {id: 'rectifier-12-pulse', path: 'examples/rectifier-12-pulse.json'},   // three-winding three-phase transformer (delta / Y / delta) and two series bridges
   {id: 'pendulum-observer', path: 'examples/pendulum-observer.evlm', format: 'text'},   // nonlinear continuous plant script + discrete controller/observer script
   {id: 'anti-windup', path: 'examples/anti-windup.evlm', format: 'text'},   // integrator pause input: conditional integration
   {id: 'nlss-pendulum', path: 'examples/nlss-pendulum.evlm', format: 'text'},   // Non-linear state space block (S-Function style): f(x,u,t), g(x,u,t) in the functions script

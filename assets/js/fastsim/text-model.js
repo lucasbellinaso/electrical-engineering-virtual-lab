@@ -39,8 +39,8 @@ const SIM_BOOL = new Set(['switchingEvents', 'autoDecimation', 'autoEventQuant']
 const EXTRA_PARAMS = { quantizer: ['dtype'] };
 const STRUCTURAL = ['signs', 'n', 'nin', 'nout'];
 const COUNTS = ['n', 'nin', 'nout'];
-/** Non-count parameters that also decide the ports of one type (selector.mode adds `idx`; mathfn.fn adds `v`; voltmeter.grounded=1 drops `n`). */
-const PORT_PARAMS = { selector: ['mode'], mathfn: ['fn'], voltmeter: ['grounded'], integrator: ['layout'], dintegrator: ['layout'] };
+/** Non-count parameters that also decide the ports of one type (selector.mode adds `idx`; mathfn.fn adds `v`; voltmeter.grounded=1 drops `n`; transformer3ph.windings=3 adds t1 t2 t3 tn). */
+const PORT_PARAMS = { selector: ['mode'], mathfn: ['fn'], voltmeter: ['grounded'], integrator: ['layout'], dintegrator: ['layout'], transformer3ph: ['windings'] };
 const structKeys = (type) => (PORT_PARAMS[type] ? [...STRUCTURAL, ...PORT_PARAMS[type]] : STRUCTURAL);
 
 /* ----------------------------- messages (en, pt-BR, es) ----------------------------- */

@@ -907,7 +907,9 @@ fases; T = torque eletromagnético médio; P = soma da perda média dos 6 IGBTs)
 
 ## 11. Exemplo hierárquico: buck com estágio de potência em submodelo
 
-`experiments/fast-sim/examples/buck-submodel.json` (gerado por `scripts/build-fastsim-examples.mjs`, verificado por `tests/fastsim-submodel.test.mjs`): fonte de
+`experiments/fast-sim/examples/buck-submodel.json` (gerado por `scripts/build-fastsim-examples.mjs`, verificado por `tests/fastsim-submodel.test.mjs`): fonte de
+
+**Exemplo `rectifier-12-pulse.json` (retificador de 12 pulsos).** Transformador trifásico de três enrolamentos (primário em Δ, secundário em Y, terciário em Δ) alimentando duas pontes de diodos em série e um capacitor com carga resistiva. O Y usa `n2 = 1/√3` para igualar a tensão de linha do Δ (`n1 = n3 = 1`); as duas pontes ficam em quadratura de 30° e o ripple da saída é pequeno. Cada enrolamento tem dispersão `ll = 1e-4 H`, que dá a indutância de comutação das pontes, e a simulação usa `maxSwitchIter = 30`: com 12 diodos, 8 iterações não bastam. Esperado: tensão média ≈ 2 · 3 · V<sub>linha,pico</sub> / π menos as quedas dos diodos (≈ 1018 V com 311 V de pico de fase). Diagrama desenhado à mão (não é gerado por `build-fastsim-examples.mjs`); testado em `tests/fastsim-transformer3ph.test.mjs`.
 48 V, instância `X1` do submodelo `buck_stage` (chave, diodo de roda livre, L = 100 µH, C = 100 µF, carga 5 Ω; portas `vin`, `gnd`, `vout`, `g`, `iL`), portadora
 triangular de 20 kHz, `pwm` e um PI de tensão num bloco de script (`pictl`, amostrado em 1/fsw, saturação de 0,02 a 0,95 e anti-windup por integração condicional).
 Referência 12 V (D ≈ 0,25). O `init` do submodelo roda por instância e imprime a frequência de ressonância do filtro. Parâmetros ilustrativos (ganhos não otimizados).

@@ -1,0 +1,1259 @@
+{
+ "format": "eevl-fastsim-model",
+ "version": 1,
+ "name": "Retificador de 12 pulsos",
+ "constants": {},
+ "parameters": {},
+ "states": {},
+ "scripts": {
+  "init": "",
+  "functions": "",
+  "post": ""
+ },
+ "simulation": {
+  "tStop": 0.1,
+  "dt": 1e-06,
+  "mechDecimation": 10,
+  "thermalDecimation": 1000,
+  "decimation": 10,
+  "recordInterval": 0,
+  "analysisPeriod": 0,
+  "maxSwitchIter": 30,
+  "cacheLimit": 4096,
+  "switchingEvents": false,
+  "autoEventQuant": false,
+  "physicalCoupling": "explicit",
+  "autoDecimation": false,
+  "eventQuant": 0.015625,
+  "integration": "tustin"
+ },
+ "diagram": {
+  "format": "eevl-editor-document",
+  "version": 5,
+  "domain": "fastsim",
+  "components": [
+   {
+    "id": "TR2",
+    "type": "transformer3ph",
+    "domainId": "fastsim",
+    "position": {
+     "x": 240,
+     "y": 110
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "level": "equivalent",
+     "windings": "3",
+     "conn1": "D",
+     "conn2": "Y",
+     "conn3": "D",
+     "symbolStyle": "circles",
+     "connIcon": "drawn",
+     "lm": "1",
+     "lm0": "1",
+     "rpar": "100000000",
+     "ideal": "auto",
+     "n1": "1",
+     "r1": "0.001",
+     "ll1": "1e-4",
+     "n2": "0.5773502691896258",
+     "r2": "0.001",
+     "ll2": "1e-4",
+     "n3": "1",
+     "r3": "0.001",
+     "ll3": "1e-4"
+    }
+   },
+   {
+    "id": "VS1",
+    "type": "vsine3p",
+    "domainId": "fastsim",
+    "position": {
+     "x": 160,
+     "y": 220
+    },
+    "rotation": 90,
+    "mirror": false,
+    "params": {
+     "Vpk": "311",
+     "f": "60",
+     "phase": "0",
+     "offset": "0",
+     "startTime": "0",
+     "beforeStart": "initial"
+    }
+   },
+   {
+    "id": "GND1",
+    "type": "ground",
+    "domainId": "fastsim",
+    "position": {
+     "x": 90,
+     "y": 280
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {}
+   },
+   {
+    "id": "D1",
+    "type": "diode",
+    "domainId": "fastsim",
+    "position": {
+     "x": 450,
+     "y": 100
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "level": "basic",
+     "thermal": "none",
+     "thermalNet": "",
+     "Ron": "10e-3",
+     "Roff": "1e7",
+     "Vf": "0.7",
+     "Err": "1e-4",
+     "Vref": "400",
+     "Iref": "20",
+     "Rth_jc": "1",
+     "Cth_j": "0",
+     "Tj0": "25",
+     "T1": "25",
+     "T2": "",
+     "Vf_2": "0.6",
+     "Ron_2": "15e-3",
+     "Err_2": "1.5e-4",
+     "bRr": "1",
+     "symbolStyle": "standard-diode",
+     "measure": ""
+    }
+   },
+   {
+    "id": "D2",
+    "type": "diode",
+    "domainId": "fastsim",
+    "position": {
+     "x": 450,
+     "y": 190
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "level": "basic",
+     "thermal": "none",
+     "thermalNet": "",
+     "Ron": "10e-3",
+     "Roff": "1e7",
+     "Vf": "0.7",
+     "Err": "1e-4",
+     "Vref": "400",
+     "Iref": "20",
+     "Rth_jc": "1",
+     "Cth_j": "0",
+     "Tj0": "25",
+     "T1": "25",
+     "T2": "",
+     "Vf_2": "0.6",
+     "Ron_2": "15e-3",
+     "Err_2": "1.5e-4",
+     "bRr": "1",
+     "symbolStyle": "standard-diode",
+     "measure": ""
+    }
+   },
+   {
+    "id": "D3",
+    "type": "diode",
+    "domainId": "fastsim",
+    "position": {
+     "x": 510,
+     "y": 100
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "level": "basic",
+     "thermal": "none",
+     "thermalNet": "",
+     "Ron": "10e-3",
+     "Roff": "1e7",
+     "Vf": "0.7",
+     "Err": "1e-4",
+     "Vref": "400",
+     "Iref": "20",
+     "Rth_jc": "1",
+     "Cth_j": "0",
+     "Tj0": "25",
+     "T1": "25",
+     "T2": "",
+     "Vf_2": "0.6",
+     "Ron_2": "15e-3",
+     "Err_2": "1.5e-4",
+     "bRr": "1",
+     "symbolStyle": "standard-diode",
+     "measure": ""
+    }
+   },
+   {
+    "id": "D4",
+    "type": "diode",
+    "domainId": "fastsim",
+    "position": {
+     "x": 510,
+     "y": 190
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "level": "basic",
+     "thermal": "none",
+     "thermalNet": "",
+     "Ron": "10e-3",
+     "Roff": "1e7",
+     "Vf": "0.7",
+     "Err": "1e-4",
+     "Vref": "400",
+     "Iref": "20",
+     "Rth_jc": "1",
+     "Cth_j": "0",
+     "Tj0": "25",
+     "T1": "25",
+     "T2": "",
+     "Vf_2": "0.6",
+     "Ron_2": "15e-3",
+     "Err_2": "1.5e-4",
+     "bRr": "1",
+     "symbolStyle": "standard-diode",
+     "measure": ""
+    }
+   },
+   {
+    "id": "D5",
+    "type": "diode",
+    "domainId": "fastsim",
+    "position": {
+     "x": 570,
+     "y": 100
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "level": "basic",
+     "thermal": "none",
+     "thermalNet": "",
+     "Ron": "10e-3",
+     "Roff": "1e7",
+     "Vf": "0.7",
+     "Err": "1e-4",
+     "Vref": "400",
+     "Iref": "20",
+     "Rth_jc": "1",
+     "Cth_j": "0",
+     "Tj0": "25",
+     "T1": "25",
+     "T2": "",
+     "Vf_2": "0.6",
+     "Ron_2": "15e-3",
+     "Err_2": "1.5e-4",
+     "bRr": "1",
+     "symbolStyle": "standard-diode",
+     "measure": ""
+    }
+   },
+   {
+    "id": "D6",
+    "type": "diode",
+    "domainId": "fastsim",
+    "position": {
+     "x": 570,
+     "y": 190
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "level": "basic",
+     "thermal": "none",
+     "thermalNet": "",
+     "Ron": "10e-3",
+     "Roff": "1e7",
+     "Vf": "0.7",
+     "Err": "1e-4",
+     "Vref": "400",
+     "Iref": "20",
+     "Rth_jc": "1",
+     "Cth_j": "0",
+     "Tj0": "25",
+     "T1": "25",
+     "T2": "",
+     "Vf_2": "0.6",
+     "Ron_2": "15e-3",
+     "Err_2": "1.5e-4",
+     "bRr": "1",
+     "symbolStyle": "standard-diode",
+     "measure": ""
+    }
+   },
+   {
+    "id": "C1",
+    "type": "capacitor",
+    "domainId": "fastsim",
+    "position": {
+     "x": 710,
+     "y": 170
+    },
+    "rotation": 90,
+    "mirror": false,
+    "params": {
+     "C": "0.001",
+     "v0": "0",
+     "rser": "0",
+     "symbolStyle": "polarized",
+     "measure": ""
+    }
+   },
+   {
+    "id": "D7",
+    "type": "diode",
+    "domainId": "fastsim",
+    "position": {
+     "x": 450,
+     "y": 290
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "level": "basic",
+     "thermal": "none",
+     "thermalNet": "",
+     "Ron": "10e-3",
+     "Roff": "1e7",
+     "Vf": "0.7",
+     "Err": "1e-4",
+     "Vref": "400",
+     "Iref": "20",
+     "Rth_jc": "1",
+     "Cth_j": "0",
+     "Tj0": "25",
+     "T1": "25",
+     "T2": "",
+     "Vf_2": "0.6",
+     "Ron_2": "15e-3",
+     "Err_2": "1.5e-4",
+     "bRr": "1",
+     "symbolStyle": "standard-diode",
+     "measure": ""
+    }
+   },
+   {
+    "id": "D8",
+    "type": "diode",
+    "domainId": "fastsim",
+    "position": {
+     "x": 450,
+     "y": 380
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "level": "basic",
+     "thermal": "none",
+     "thermalNet": "",
+     "Ron": "10e-3",
+     "Roff": "1e7",
+     "Vf": "0.7",
+     "Err": "1e-4",
+     "Vref": "400",
+     "Iref": "20",
+     "Rth_jc": "1",
+     "Cth_j": "0",
+     "Tj0": "25",
+     "T1": "25",
+     "T2": "",
+     "Vf_2": "0.6",
+     "Ron_2": "15e-3",
+     "Err_2": "1.5e-4",
+     "bRr": "1",
+     "symbolStyle": "standard-diode",
+     "measure": ""
+    }
+   },
+   {
+    "id": "D9",
+    "type": "diode",
+    "domainId": "fastsim",
+    "position": {
+     "x": 510,
+     "y": 290
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "level": "basic",
+     "thermal": "none",
+     "thermalNet": "",
+     "Ron": "10e-3",
+     "Roff": "1e7",
+     "Vf": "0.7",
+     "Err": "1e-4",
+     "Vref": "400",
+     "Iref": "20",
+     "Rth_jc": "1",
+     "Cth_j": "0",
+     "Tj0": "25",
+     "T1": "25",
+     "T2": "",
+     "Vf_2": "0.6",
+     "Ron_2": "15e-3",
+     "Err_2": "1.5e-4",
+     "bRr": "1",
+     "symbolStyle": "standard-diode",
+     "measure": ""
+    }
+   },
+   {
+    "id": "D10",
+    "type": "diode",
+    "domainId": "fastsim",
+    "position": {
+     "x": 510,
+     "y": 380
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "level": "basic",
+     "thermal": "none",
+     "thermalNet": "",
+     "Ron": "10e-3",
+     "Roff": "1e7",
+     "Vf": "0.7",
+     "Err": "1e-4",
+     "Vref": "400",
+     "Iref": "20",
+     "Rth_jc": "1",
+     "Cth_j": "0",
+     "Tj0": "25",
+     "T1": "25",
+     "T2": "",
+     "Vf_2": "0.6",
+     "Ron_2": "15e-3",
+     "Err_2": "1.5e-4",
+     "bRr": "1",
+     "symbolStyle": "standard-diode",
+     "measure": ""
+    }
+   },
+   {
+    "id": "D11",
+    "type": "diode",
+    "domainId": "fastsim",
+    "position": {
+     "x": 570,
+     "y": 290
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "level": "basic",
+     "thermal": "none",
+     "thermalNet": "",
+     "Ron": "10e-3",
+     "Roff": "1e7",
+     "Vf": "0.7",
+     "Err": "1e-4",
+     "Vref": "400",
+     "Iref": "20",
+     "Rth_jc": "1",
+     "Cth_j": "0",
+     "Tj0": "25",
+     "T1": "25",
+     "T2": "",
+     "Vf_2": "0.6",
+     "Ron_2": "15e-3",
+     "Err_2": "1.5e-4",
+     "bRr": "1",
+     "symbolStyle": "standard-diode",
+     "measure": ""
+    }
+   },
+   {
+    "id": "D12",
+    "type": "diode",
+    "domainId": "fastsim",
+    "position": {
+     "x": 570,
+     "y": 380
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "level": "basic",
+     "thermal": "none",
+     "thermalNet": "",
+     "Ron": "10e-3",
+     "Roff": "1e7",
+     "Vf": "0.7",
+     "Err": "1e-4",
+     "Vref": "400",
+     "Iref": "20",
+     "Rth_jc": "1",
+     "Cth_j": "0",
+     "Tj0": "25",
+     "T1": "25",
+     "T2": "",
+     "Vf_2": "0.6",
+     "Ron_2": "15e-3",
+     "Err_2": "1.5e-4",
+     "bRr": "1",
+     "symbolStyle": "standard-diode",
+     "measure": ""
+    }
+   },
+   {
+    "id": "R1",
+    "type": "resistor",
+    "domainId": "fastsim",
+    "position": {
+     "x": 800,
+     "y": 170
+    },
+    "rotation": 90,
+    "mirror": false,
+    "params": {
+     "R": "10",
+     "symbolStyle": "zigzag",
+     "measure": ""
+    }
+   },
+   {
+    "id": "GND2",
+    "type": "ground",
+    "domainId": "fastsim",
+    "position": {
+     "x": 670,
+     "y": 380
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {}
+   },
+   {
+    "id": "VM1",
+    "type": "voltmeter",
+    "domainId": "fastsim",
+    "position": {
+     "x": 710,
+     "y": 30
+    },
+    "rotation": 180,
+    "mirror": false,
+    "params": {
+     "symbolStyle": "circle",
+     "output": true,
+     "name": "",
+     "signHeight": 30,
+     "signGap": 20
+    }
+   },
+   {
+    "id": "AM1",
+    "type": "ammeter",
+    "domainId": "fastsim",
+    "position": {
+     "x": 160,
+     "y": 140
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "symbolStyle": "circle",
+     "output": true,
+     "name": ""
+    }
+   },
+   {
+    "id": "AM2",
+    "type": "ammeter",
+    "domainId": "fastsim",
+    "position": {
+     "x": 160,
+     "y": 170
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "symbolStyle": "circle",
+     "output": true,
+     "name": ""
+    }
+   },
+   {
+    "id": "AM3",
+    "type": "ammeter",
+    "domainId": "fastsim",
+    "position": {
+     "x": 160,
+     "y": 200
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "symbolStyle": "circle",
+     "output": true,
+     "name": ""
+    }
+   }
+  ],
+  "junctions": [
+   {
+    "id": "J1",
+    "position": {
+     "x": 530,
+     "y": 110
+    }
+   },
+   {
+    "id": "J2",
+    "position": {
+     "x": 590,
+     "y": 120
+    }
+   },
+   {
+    "id": "J3",
+    "position": {
+     "x": 530,
+     "y": 30
+    }
+   },
+   {
+    "id": "J4",
+    "position": {
+     "x": 530,
+     "y": 300
+    }
+   },
+   {
+    "id": "J5",
+    "position": {
+     "x": 590,
+     "y": 310
+    }
+   },
+   {
+    "id": "J6",
+    "position": {
+     "x": 530,
+     "y": 220
+    }
+   },
+   {
+    "id": "J7",
+    "position": {
+     "x": 590,
+     "y": 30
+    }
+   },
+   {
+    "id": "J11",
+    "position": {
+     "x": 690,
+     "y": 30
+    }
+   },
+   {
+    "id": "J12",
+    "position": {
+     "x": 690,
+     "y": 380
+    }
+   }
+  ],
+  "wires": [
+   {
+    "id": "W1",
+    "from": {
+     "componentId": "VS1",
+     "portId": "a"
+    },
+    "to": {
+     "componentId": "AM3",
+     "portId": "p"
+    },
+    "vertices": [
+     {
+      "x": 150,
+      "y": 210
+     }
+    ]
+   },
+   {
+    "id": "W49",
+    "from": {
+     "componentId": "AM3",
+     "portId": "n"
+    },
+    "to": {
+     "componentId": "TR2",
+     "portId": "C"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W2",
+    "from": {
+     "componentId": "VS1",
+     "portId": "b"
+    },
+    "to": {
+     "componentId": "AM2",
+     "portId": "p"
+    },
+    "vertices": [
+     {
+      "x": 110,
+      "y": 180
+     }
+    ]
+   },
+   {
+    "id": "W47",
+    "from": {
+     "componentId": "AM2",
+     "portId": "n"
+    },
+    "to": {
+     "componentId": "TR2",
+     "portId": "B"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W3",
+    "from": {
+     "componentId": "VS1",
+     "portId": "c"
+    },
+    "to": {
+     "componentId": "AM1",
+     "portId": "p"
+    },
+    "vertices": [
+     {
+      "x": 70,
+      "y": 150
+     }
+    ]
+   },
+   {
+    "id": "W45",
+    "from": {
+     "componentId": "AM1",
+     "portId": "n"
+    },
+    "to": {
+     "componentId": "TR2",
+     "portId": "A"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W4",
+    "from": {
+     "componentId": "VS1",
+     "portId": "cn"
+    },
+    "to": {
+     "componentId": "VS1",
+     "portId": "bn"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W5",
+    "from": {
+     "componentId": "VS1",
+     "portId": "bn"
+    },
+    "to": {
+     "componentId": "VS1",
+     "portId": "an"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W6",
+    "from": {
+     "componentId": "TR2",
+     "portId": "a"
+    },
+    "to": {
+     "componentId": "D1",
+     "portId": "a"
+    },
+    "vertices": [
+     {
+      "x": 370,
+      "y": 100
+     }
+    ]
+   },
+   {
+    "id": "W7",
+    "from": {
+     "componentId": "D2",
+     "portId": "k"
+    },
+    "to": {
+     "componentId": "D1",
+     "portId": "a"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W8",
+    "from": {
+     "componentId": "TR2",
+     "portId": "b"
+    },
+    "to": {
+     "junctionId": "J1"
+    },
+    "vertices": [
+     {
+      "x": 390,
+      "y": 150
+     },
+     {
+      "x": 390,
+      "y": 110
+     }
+    ]
+   },
+   {
+    "id": "W9",
+    "from": {
+     "junctionId": "J1"
+    },
+    "to": {
+     "componentId": "D3",
+     "portId": "a"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W10",
+    "from": {
+     "componentId": "D4",
+     "portId": "k"
+    },
+    "to": {
+     "junctionId": "J1"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W11",
+    "from": {
+     "componentId": "TR2",
+     "portId": "c"
+    },
+    "to": {
+     "junctionId": "J2"
+    },
+    "vertices": [
+     {
+      "x": 410,
+      "y": 170
+     },
+     {
+      "x": 410,
+      "y": 120
+     }
+    ]
+   },
+   {
+    "id": "W12",
+    "from": {
+     "junctionId": "J2"
+    },
+    "to": {
+     "componentId": "D5",
+     "portId": "a"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W13",
+    "from": {
+     "componentId": "D6",
+     "portId": "k"
+    },
+    "to": {
+     "junctionId": "J2"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W14",
+    "from": {
+     "componentId": "D1",
+     "portId": "k"
+    },
+    "to": {
+     "junctionId": "J3"
+    },
+    "vertices": [
+     {
+      "x": 470,
+      "y": 30
+     }
+    ]
+   },
+   {
+    "id": "W15",
+    "from": {
+     "junctionId": "J3"
+    },
+    "to": {
+     "junctionId": "J7"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W32",
+    "from": {
+     "junctionId": "J7"
+    },
+    "to": {
+     "componentId": "D5",
+     "portId": "k"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W16",
+    "from": {
+     "componentId": "D3",
+     "portId": "k"
+    },
+    "to": {
+     "junctionId": "J3"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W17",
+    "from": {
+     "componentId": "D2",
+     "portId": "a"
+    },
+    "to": {
+     "componentId": "D4",
+     "portId": "a"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W18",
+    "from": {
+     "componentId": "D4",
+     "portId": "a"
+    },
+    "to": {
+     "componentId": "D6",
+     "portId": "a"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W19",
+    "from": {
+     "componentId": "D8",
+     "portId": "k"
+    },
+    "to": {
+     "componentId": "D7",
+     "portId": "a"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W20",
+    "from": {
+     "junctionId": "J4"
+    },
+    "to": {
+     "componentId": "D9",
+     "portId": "a"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W21",
+    "from": {
+     "componentId": "D10",
+     "portId": "k"
+    },
+    "to": {
+     "junctionId": "J4"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W22",
+    "from": {
+     "junctionId": "J5"
+    },
+    "to": {
+     "componentId": "D11",
+     "portId": "a"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W23",
+    "from": {
+     "componentId": "D12",
+     "portId": "k"
+    },
+    "to": {
+     "junctionId": "J5"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W24",
+    "from": {
+     "componentId": "D7",
+     "portId": "k"
+    },
+    "to": {
+     "junctionId": "J6"
+    },
+    "vertices": [
+     {
+      "x": 470,
+      "y": 220
+     }
+    ]
+   },
+   {
+    "id": "W25",
+    "from": {
+     "junctionId": "J6"
+    },
+    "to": {
+     "componentId": "D11",
+     "portId": "k"
+    },
+    "vertices": [
+     {
+      "x": 590,
+      "y": 220
+     }
+    ]
+   },
+   {
+    "id": "W26",
+    "from": {
+     "componentId": "D9",
+     "portId": "k"
+    },
+    "to": {
+     "junctionId": "J6"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W27",
+    "from": {
+     "componentId": "D8",
+     "portId": "a"
+    },
+    "to": {
+     "componentId": "D10",
+     "portId": "a"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W28",
+    "from": {
+     "componentId": "D10",
+     "portId": "a"
+    },
+    "to": {
+     "componentId": "D12",
+     "portId": "a"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W29",
+    "from": {
+     "componentId": "TR2",
+     "portId": "t1"
+    },
+    "to": {
+     "componentId": "D7",
+     "portId": "a"
+    },
+    "vertices": [
+     {
+      "x": 420,
+      "y": 190
+     },
+     {
+      "x": 420,
+      "y": 290
+     }
+    ]
+   },
+   {
+    "id": "W30",
+    "from": {
+     "componentId": "TR2",
+     "portId": "t2"
+    },
+    "to": {
+     "junctionId": "J4"
+    },
+    "vertices": [
+     {
+      "x": 400,
+      "y": 210
+     },
+     {
+      "x": 400,
+      "y": 300
+     }
+    ]
+   },
+   {
+    "id": "W31",
+    "from": {
+     "componentId": "TR2",
+     "portId": "t3"
+    },
+    "to": {
+     "junctionId": "J5"
+    },
+    "vertices": [
+     {
+      "x": 370,
+      "y": 310
+     }
+    ]
+   },
+   {
+    "id": "W33",
+    "from": {
+     "componentId": "C1",
+     "portId": "p"
+    },
+    "to": {
+     "junctionId": "J11"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W40",
+    "from": {
+     "junctionId": "J11"
+    },
+    "to": {
+     "junctionId": "J7"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W34",
+    "from": {
+     "componentId": "C1",
+     "portId": "n"
+    },
+    "to": {
+     "junctionId": "J12"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W42",
+    "from": {
+     "junctionId": "J12"
+    },
+    "to": {
+     "componentId": "D12",
+     "portId": "a"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W41",
+    "from": {
+     "componentId": "R1",
+     "portId": "p"
+    },
+    "to": {
+     "junctionId": "J11"
+    },
+    "vertices": [
+     {
+      "x": 780,
+      "y": 30
+     }
+    ]
+   },
+   {
+    "id": "W43",
+    "from": {
+     "componentId": "R1",
+     "portId": "n"
+    },
+    "to": {
+     "junctionId": "J12"
+    },
+    "vertices": [
+     {
+      "x": 780,
+      "y": 380
+     }
+    ]
+   },
+   {
+    "id": "W50",
+    "from": {
+     "componentId": "D4",
+     "portId": "a"
+    },
+    "to": {
+     "junctionId": "J6"
+    },
+    "vertices": []
+   }
+  ],
+  "meta": {},
+  "counters": {
+   "component": {
+    "TR": 2,
+    "VS": 1,
+    "GND": 2,
+    "D": 12,
+    "C": 1,
+    "R": 1,
+    "VM": 1,
+    "AM": 3
+   },
+   "wire": 50,
+   "junction": 18
+  }
+ },
+ "external": {
+  "ports": [],
+  "symbol": {}
+ },
+ "submodels": {},
+ "probes": []
+}

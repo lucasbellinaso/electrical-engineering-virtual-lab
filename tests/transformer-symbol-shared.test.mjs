@@ -109,7 +109,7 @@ test('three-phase transformer with three windings: circles drawing with the P, S
   const r = fastsimSymbolRenderer({id: 'T1', type: 'transformer3ph', params: params({symbolStyle: 'legs'}), rotation: 0, mirror: false}, {document: dom});
   assert.deepEqual([r.bbox.w, r.bbox.h], [130, 130]);   // three windings always draw the circles
   const d = r.node.children.filter((c) => c.tag === 'path').map((c) => c.a.d).join('|');
-  assert.ok(d.includes('M50 91.9V130') && d.includes('M90 28V10') && !d.includes('M90 112V130'));   // neutrals of P (down) and S (up); T is delta
+  assert.ok(d.includes('M50 91.9V130') && d.includes('M90 28V0') && !d.includes('M90 112V130'));   // neutrals of P (down) and S (up); T is delta
   const pins = Object.fromEntries(getSpec('transformer3ph', params({})).ports.map((q) => [q.id, q.offset]));
   assert.deepEqual([pins.A, pins.a, pins.t3], [{x: 0, y: 40}, {x: 130, y: 20}, {x: 130, y: 120}]);
 });
