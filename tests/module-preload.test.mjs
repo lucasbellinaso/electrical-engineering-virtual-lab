@@ -27,3 +27,10 @@ for (const page of PAGES) {
     assert.ok(urls.length > 100);
   });
 }
+
+test('KaTeX is loaded on the first equation, not with the page (it is ~600 KB and every caller is asynchronous)', async () => {
+  const src = await readFile(resolve(ROOT, 'assets/js/graphics/latex-svg.js'), 'utf8');
+  assert.deepEqual(importsOf(src).static.filter((s) => /katex/.test(s)), []);
+  assert.ok(importsOf(src).dynamic.some((s) => /vendor\/katex\/katex\.mjs$/.test(s)));
+  for (const page of PAGES) assert.ok(!(await preloadUrls(page)).urls.some((u) => /katex/.test(u)), page.html);
+});

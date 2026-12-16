@@ -1,6 +1,8 @@
 // KaTeX layout + outlines from the existing local TTFs. No HTML foreignObject or embedded fonts.
-import katex from '../../vendor/katex/katex.mjs';
 import {readTrueType} from './truetype-outline.js';
+// KaTeX (~600 KB) is loaded on the first equation, not with the page: the editors stay usable while it arrives (every caller is asynchronous).
+let katexReady=null;
+const loadKatex=()=>katexReady??=import('../../vendor/katex/katex.mjs').then(m=>m.default).catch(e=>{katexReady=null;throw e;});
 const NS='http://www.w3.org/2000/svg';
 const cssUrl=new URL('../../vendor/katex/katex.min.css',import.meta.url).href;
 const fontDir=new URL('../../vendor/katex/fonts/',import.meta.url);
@@ -28,7 +30,7 @@ function color(style){return style.color;}
 /** Asynchronous browser-only function. fontSize is actual math CSS pixels, not the surrounding prose size. */
 export async function renderLatexSvg(latex,{fontSize=16,displayMode=false,color:ink='#000000',document:doc=globalThis.document}={}){
  if(!doc?.body||typeof latex!=='string'||latex.length>10000||!Number.isFinite(fontSize)||fontSize<1||fontSize>256)throw Error('Invalid math SVG input');
- await stylesheet(doc);
+ const [katex]=await Promise.all([loadKatex(),stylesheet(doc)]);
  const view=doc.defaultView,host=doc.createElement('div');
  Object.assign(host.style,{position:'fixed',left:'-100000px',top:'0',width:'max-content',margin:'0',padding:'0',border:'0',whiteSpace:'nowrap',fontSize:fontSize+'px',color:ink,lineHeight:'normal',pointerEvents:'none'});
  doc.body.append(host);
