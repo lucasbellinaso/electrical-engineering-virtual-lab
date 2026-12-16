@@ -60,17 +60,20 @@ export const plainTex = (s) => DEFAULTS[String(s)] ?? rm(s);
 
 /* ---------------- drawing ---------------- */
 function canTypeset(doc) { return !!(doc && doc.body && doc.fonts && doc.defaultView && typeof doc.defaultView.getComputedStyle === 'function'); }
-function build(doc, entry, anchor) {
+function build(doc, entry, anchor, maxWidth) {
   const svg = entry.tpl.cloneNode(true);
-  const x = anchor === 'start' ? 0 : anchor === 'end' ? -entry.w : -entry.w / 2;
-  svg.setAttribute('x', String(x)); svg.setAttribute('y', String(-entry.h / 2));
+  const scale = maxWidth > 0 ? Math.min(1, maxWidth / entry.w) : 1;
+  const w = entry.w * scale, h = entry.h * scale;
+  const x = anchor === 'start' ? 0 : anchor === 'end' ? -w : -w / 2;
+  svg.setAttribute('width', String(w)); svg.setAttribute('height', String(h));
+  svg.setAttribute('x', String(x)); svg.setAttribute('y', String(-h / 2));
   return svg;
 }
 function fill(doc, g) {
   const entry = cache.get(g.getAttribute('data-tex-key'));
   if (!entry || entry.error) return;
   for (const c of [...g.childNodes]) c.remove();
-  g.appendChild(build(doc, entry, g.getAttribute('data-anchor') ?? 'middle'));
+  g.appendChild(build(doc, entry, g.getAttribute('data-anchor') ?? 'middle', Number(g.getAttribute('data-max-width'))));
   g.removeAttribute('data-tex-pending');
 }
 const flushers = new WeakSet();
@@ -98,12 +101,14 @@ function ensure(doc, tex, size) {
  * @param {Document} doc @param {Element} parent
  * @param {{text:string, tex?:string, size:number, transform:string, anchor?:'start'|'middle'|'end', weight?:number, cls?:string}} o
  */
-export function addLabel(doc, parent, {text, tex, size, transform, anchor = 'middle', weight = 600, cls = 'fs-text'}) {
+export function addLabel(doc, parent, {text, tex, size, transform, anchor = 'middle', weight = 600, cls = 'fs-text', maxWidth}) {
   const src = tex ?? plainTex(text);
   const g = doc.createElementNS(NS, 'g');
   g.setAttribute('transform', transform); g.setAttribute('data-anchor', anchor); g.setAttribute('data-tex-key', keyOf(src, size)); g.setAttribute('data-tex', src);
+  if (maxWidth > 0) g.setAttribute('data-max-width', String(maxWidth));
   const t = doc.createElementNS(NS, 'text');
   for (const [k, v] of Object.entries({x: 0, y: 0, 'text-anchor': anchor, 'dominant-baseline': 'central', 'font-size': size, 'font-weight': weight, fill: 'currentColor', stroke: 'none', class: cls})) t.setAttribute(k, String(v));
+  if (maxWidth > 0 && String(text).length * size * 0.6 > maxWidth) { t.setAttribute('textLength', String(maxWidth)); t.setAttribute('lengthAdjust', 'spacingAndGlyphs'); }
   t.textContent = String(text);
   g.appendChild(t); parent.appendChild(g);
   const hit = cache.get(keyOf(src, size));
