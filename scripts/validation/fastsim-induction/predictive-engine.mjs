@@ -12,5 +12,8 @@ const plan=compileModel(flattenModel(model));
 
 const net=createNetwork({domain:'mechanical',elements:[{id:'omega',kind:'V',a:'shaft',b:'0',input:0}],probes:[{id:'M.w',type:'v',a:'shaft',b:'0'}]});
 plan.mech={net,inputs:[{kind:'dc',value:2*Math.PI*50*.97/2}],sensors:[],motors:[{wOut:net.outputIndex('M.w')}]};
-const r=simulate(plan); console.error(JSON.stringify({keys:Object.keys(r.signals),stats:r.stats,omega:r.signals["M.w"].at(-1),torque:r.signals["M.Te"].at(-1)}));
+for (let i=0;i<3;i++) simulate(plan);
+const samples=[]; let r;
+for (let i=0;i<11;i++) { const start=performance.now(); r=simulate(plan); samples.push(performance.now()-start); }
+samples.sort((a,b)=>a-b); console.error(JSON.stringify({mode,dt,medianMs:samples[5],minMs:samples[0],maxMs:samples[10],runs:11,warmups:3})); console.error(JSON.stringify({keys:Object.keys(r.signals),stats:r.stats,omega:r.signals["M.w"].at(-1),torque:r.signals["M.Te"].at(-1)}));
 const names=['A0','A1','A2'];let rows=['time,ia,ib,ic'];for(let i=0;i<r.t.length;i++)rows.push([r.t[i],...names.map(n=>r.signals[n][i])].join(','));console.log(rows.join('\n'));
