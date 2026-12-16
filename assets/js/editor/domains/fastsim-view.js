@@ -463,7 +463,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
       add('text', {transform, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': size, fill: 'currentColor', stroke: 'none', class: 'fs-text'}).textContent = String(str);
       return;
     }
-    addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform, anchor: extra.anchor, weight: extra.weight});
+    addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform, anchor: extra.anchor, weight: extra.weight, maxWidth: extra.maxWidth});
   };
   const ctx = {g, doc, p, W, H, add, path, text, spec};
   // the voltmeter, the ammeter and the controlled sources are shared drawings of EEVL Spice and Fast Sim (editor/meter-symbols.js, controlled-source-symbols.js,
@@ -600,7 +600,11 @@ function blockBody(ctx, spec, component) {
   if (leads) path(leads);
   add('rect', {x: bx[0], y: 5, width: bx[1] - bx[0], height: bottom - 5, rx: sym.includes('mux') ? 2 : BLOCK_RX, fill: 'none', 'class': sym.includes('mux') ? 'fs-bar' : ''});
   const inner = BLOCK[sym];
-  if (typeof inner === 'function') inner({...ctx, component, text: (s, x, y, size, extra) => text(s, x === 'mid' ? (bx[0] + bx[1]) / 2 : x, y, size, extra)});
+  if (typeof inner === 'function') inner({...ctx, component, text: (s, x, y, size, extra = {}) => {
+    const px = x === 'mid' ? (bx[0] + bx[1]) / 2 : x;
+    const centered = (extra.anchor ?? 'middle') === 'middle' && px === (bx[0] + bx[1]) / 2;
+    text(s, px, y, size, centered ? {...extra, maxWidth: Math.max(1, bx[1] - bx[0] - 6)} : extra);
+  }});
   else if (sym.includes('mux')) { /* bar only */ }
   void component;
 }
