@@ -35,7 +35,7 @@ Os dois casos passaram. Na base `a3f7b8d358472719c0b776668ded3fe5c2724fe4` (o c�
 | 2 µs | 501 | 6.62e−5 / 3.80e−5 / 6.67e−5 | 6.63e−7 / 3.81e−7 / 6.68e−7 | 9.80e−8 | 4.33e−9 |
 | 1 µs | 1001 | 6.62e−5 / 3.81e−5 / 6.67e−5 | 6.63e−7 / 3.82e−7 / 6.68e−7 | 8.18e−8 | 4.12e−9 |
 
-Foram registradas 120 transições por execução. Comparando os históricos de 1 e 2 µs, os estados foram iguais e o maior desvio entre os instantes correspondentes foi 1.09e−19 s. Nenhuma amostra de tensão coincidiu com uma borda nos dois casos. O maior erro de ic ocorre em t = 0, quando a corrente de fuga presente no FastSim não é representada no modelo idealizado. A proximidade não demonstra ausência de erros em outros pontos ou topologias.
+Foram registradas 120 transições por execução. Comparando os históricos de 1 e 2 µs, os estados foram iguais e o maior desvio entre os instantes correspondentes foi 1.09e−19 s. Nenhuma amostra de tensão coincidiu com uma borda nos dois casos. O maior erro de ic ocorre em t = 0, diferença que pode refletir fugas do FastSim ausentes na referência idealizada. A proximidade não demonstra ausência de erros em outros pontos ou topologias.
 
 ## Limites
 
