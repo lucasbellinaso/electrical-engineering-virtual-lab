@@ -52,7 +52,7 @@ const MAX_OUTPUT_LENGTH = 32768;
  */
 const BASE_FN = Object.freeze({
   abs: 'abs', sgn: 'sgn', sqrt: 'sqrt', sin: 'sin', cos: 'cos', tan: 'tan', asin: 'asin', acos: 'acos', atan: 'atan',
-  sinh: 'sinh', cosh: 'cosh', tanh: 'tanh', exp: 'exp', ln: 'ln', log10: 'log10', min: 'min', max: 'max',
+  sinh: 'sinh', cosh: 'cosh', tanh: 'tanh', exp: 'exp', ln: 'ln', log: 'ln', log10: 'log10', min: 'min', max: 'max',
 });
 const upper = (o) => Object.freeze(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v && v.toUpperCase()])));
 
@@ -60,7 +60,7 @@ const SPECS = Object.freeze({
   /** Forma canônica totalmente parentizada do próprio EEVL (uso interno: avaliação de constantes). */
   'eevl-canonical': {
     card: 'E', and: '&', or: '|', not: '!', eq: '==', ne: '!=', cond: 'if', boolNumeric: 'native', truthy: 'nonzero',
-    fn: BASE_FN, power: 'native', pwr: 'native', limit: 'native', table: {name: 'TABLE', clamp: false}, atan2: 'atan2',
+    fn: {...BASE_FN,uplim:'uplim',dnlim:'dnlim'}, power: 'native', pwr: 'native', limit: 'native', table: {name: 'TABLE', clamp: false}, atan2: 'atan2',
     pi: PI_TEXT, literalDigits: null, notes: {},
   },
   ngspice: {
@@ -70,12 +70,12 @@ const SPECS = Object.freeze({
   },
   ltspice: {
     card: 'B', braces: false, and: '&', or: '|', not: '!', eq: null, ne: null, cond: 'if', boolNumeric: 'native',
-    truthy: 'normalize', fn: BASE_FN, power: 'abs', absPow: 'pwr', pwr: 'abs', limit: 'minmax',
+    truthy: 'normalize', fn: {...BASE_FN,uplim:'uplim',dnlim:'dnlim'}, power: 'abs', absPow: 'pwr', pwr: 'abs', limit: 'minmax',
     table: {name: 'table', clamp: true}, atan2: 'atan2', pi: PI_TEXT, temp: 'temp', literalDigits: null, notes: {},
   },
   pspice: {
     card: 'E', and: '&', or: '|', not: '~', eq: '==', ne: '!=', cond: 'IF', boolNumeric: 'if', truthy: 'normalize',
-    fn: upper({...BASE_FN, ln: 'log'}), power: 'abs', absPow: 'PWR', pwr: 'abs', limit: 'minmax',
+    fn: upper({...BASE_FN, ln: 'log', log: 'log'}), power: 'abs', absPow: 'PWR', pwr: 'abs', limit: 'minmax',
     table: {name: 'TABLE', clamp: true}, atan2: 'ATAN2', pi: PI_TEXT, temp: 'TEMP', literalDigits: null,
     notes: {
       asin: 'ASIN is not in the PSpice function list known to this exporter; check the target version.',
@@ -190,16 +190,19 @@ function emitter(spec, warn) {
     return `${mx}(${mn}(${X},${L}),${mn}(${mx}(${X},${L}),${H}))`;
   };
   const table = (args) => {
-    const pts = [];
-    for (let i = 1; i < args.length; i++) {
-      if (hasVoltage(args[i])) throw new DialectError('TABLE breakpoints and values must be constants');
-      pts.push(constant(args[i]));
+    const pts=[],list=[];
+    for (let i = 1; i < args.length; i+=2) {
+      if (hasVoltage(args[i])) throw new DialectError('TABLE x breakpoints must be constants');
+      const x=constant(args[i]);pts.push(x);list.push(num(x));
+      if(hasVoltage(args[i+1])){
+        if(spec!==SPECS.ltspice && spec!==SPECS['eevl-canonical'])throw new DialectError('TABLE voltage-dependent values have no verified translation to this dialect');
+        list.push(asNum(args[i+1]));
+      }else list.push(num(constant(args[i+1])));
     }
-    for (let i = 2; i < pts.length; i += 2) if (!(pts[i] > pts[i - 2])) throw new DialectError('TABLE x breakpoints must be strictly increasing');
-    const list = pts.map(num).join(',');
-    if (!spec.table.clamp) return `${spec.table.name}(${asNum(args[0])},${list})`;
-    const x = `${fn('min')}(${fn('max')}(${asNum(args[0])},${num(pts[0])}),${num(pts[pts.length - 2])})`;
-    return `${spec.table.name}(${x},${list})`;
+    for (let i = 1; i < pts.length; i++) if (!(pts[i] > pts[i - 1])) throw new DialectError('TABLE x breakpoints must be strictly increasing');
+    if (!spec.table.clamp) return `${spec.table.name}(${asNum(args[0])},${list.join(',')})`;
+    const x = `${fn('min')}(${fn('max')}(${asNum(args[0])},${num(pts[0])}),${num(pts.at(-1))})`;
+    return `${spec.table.name}(${x},${list.join(',')})`;
   };
   const eq = (l, r, negate) => {
     const L = asNum(l), R = asNum(r);

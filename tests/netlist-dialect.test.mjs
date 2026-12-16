@@ -288,3 +288,24 @@ function solveTry(text, node) {
     return r.converged ? r.nodeVoltages[node] : null;
   } catch { return null; }
 }
+
+test('soft limits export natively for LTspice and reject unsupported dialects',()=>{
+  const expression='uplim(dnlim(v(x),0,1),2,0.5)';
+  const lt=translateExpression(expression,'ltspice');
+  assert.equal(lt.ok,true,JSON.stringify(lt.diagnostics));assert.match(lt.expression,/uplim\(dnlim\(/i);
+  const values={x:0.3};assert.ok(Math.abs(evalAt(lt.expression,values)-evalAt(expression,values))<1e-12);
+  for(const dialect of ['pspice','xyce'])assert.equal(translateExpression(expression,dialect).ok,false,dialect);
+});
+
+test('dynamic TABLE ordinates export for LTspice with explicit rejection in unverified dialects',()=>{
+  const expression='table(v(x),0,v(y),1,2*v(y))';
+  const lt=translateExpression(expression,'ltspice');
+  assert.equal(lt.ok,true,JSON.stringify(lt.diagnostics));
+  assert.match(lt.expression,/table\(/i);assert.match(lt.expression,/v\(y\)/i);
+  for(const dialect of ['pspice','xyce'])assert.equal(translateExpression(expression,dialect).ok,false,dialect);
+});
+
+test('behavioral LOG exports as natural logarithm',()=>{
+  const r=translateExpression('log(v(x))','ltspice');assert.equal(r.ok,true,JSON.stringify(r.diagnostics));
+  assert.match(r.expression,/ln\(/i);assert.ok(Math.abs(evalAt(r.expression,{x:2})-Math.log(2))<1e-12);
+});

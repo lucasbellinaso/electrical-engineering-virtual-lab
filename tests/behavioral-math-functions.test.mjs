@@ -24,6 +24,7 @@ const unary=[
   ['TANH',Math.tanh,[0.4,-1.2]],
   ['EXP',Math.exp,[0.5,-2]],
   ['LN',Math.log,[0.5,7]],
+  ['LOG',Math.log,[0.5,7]],
   ['LOG10',Math.log10,[0.5,7]],
 ];
 
@@ -114,8 +115,41 @@ test('arity and unsupported names are syntax errors that name the function',()=>
     ['ATAN2(1)',/atan2 expects 2 arguments/],
     ['MIN(1,2,3)',/min expects 2 arguments/],
     ['MAX(1)',/max expects 2 arguments/],
-    ['LOG(10)',/unsupported function log/i],
     ['ASINH(1)',/unsupported function asinh/i],
     ['MIN',/unknown parameter min/i],
   ])assert.throws(()=>parse(text),{name:'SyntaxError',message},text);
+});
+
+test('soft limits match the LTspice exponential shoulder and derivatives',()=>{
+  for(const name of ['uplim','dnlim']){
+    const expression=`${name}(V(x),V(y),V(z))`;
+    for(const x of [-2,-1,-0.75,0,0.75,1,2]){
+      const values={x,y:0,z:1},actual=evaluate(expression,values);
+      const delta=name==='uplim'?-x:x;
+      const expected=delta>=1?x:(name==='uplim'?-1:1)*Math.exp(delta-1);
+      near(actual.value,expected);
+      for(const node of ['x','y','z'])near(actual.derivatives.get(node),numeric(expression,values,node),2e-6);
+    }
+    assert.throws(()=>evaluate(`${name}(0,0,-1)`),/width must be nonnegative/);
+    assert.throws(()=>evaluate(`${name}(V(x),0,V(z))`,{x:1,z:0}),/zero transition width must be independent/);
+    assert.throws(()=>evaluate(`${name}(V(x),0,V(z)*V(z))`,{x:1,z:0}),/zero transition width must be independent/);
+    for(const x of [-1,0,1]){
+      const hard=evaluate(`${name}(V(x),0,0)`,{x});
+      near(hard.value,name==='uplim'?Math.min(x,0):Math.max(x,0));
+      if(x!==0)near(hard.derivatives.get('x'),name==='uplim'?+(x<0):+(x>0));
+    }
+    const small=evaluate(`${name}(V(x),0,1e-300)`,{x:name==='uplim'?1:-1});
+    assert.ok(Number.isFinite(small.value));assert.ok(Number.isFinite(small.derivatives.get('x')));
+  }
+});
+
+test('TABLE dynamic ordinates interpolate their DC derivatives and freeze in AC',()=>{
+  const expression='table(V(x),0,V(y),1,2*V(y),2,3*V(y))',f=parse(expression);
+  for(const [x,want,slope] of [[-1,2,0],[0.25,2.5,2],[1.5,5,2],[3,6,0]]){
+    const at=n=>({x,y:2})[n],dc=f.evaluate(at),ac=f.evaluateSmallSignal(at);
+    near(dc.value,want);near(dc.derivatives.get('x'),slope);near(dc.derivatives.get('y'),want/2);
+    near(ac.value,want);near(ac.derivatives.get('x'),slope);near(ac.derivatives.get('y'),0);
+    for(const node of ['x','y'])near(dc.derivatives.get(node),numeric(expression,{x,y:2},node),2e-6);
+  }
+  assert.throws(()=>evaluate('table(0,V(x),1,1,2)',{x:0}),/breakpoints must be constants/);
 });

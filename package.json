@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Buildless multilingual electrical engineering laboratory",
   "scripts": {
-    "test": "node scripts/check.mjs && node --test tests/*.test.mjs",
+    "test": "node scripts/check.mjs && node --test --test-concurrency=2 tests/*.test.mjs",
     "test:ci": "node scripts/check.mjs && node scripts/run-ci-tests.mjs",
     "check": "node scripts/check.mjs",
     "start": "python -m http.server 8000",

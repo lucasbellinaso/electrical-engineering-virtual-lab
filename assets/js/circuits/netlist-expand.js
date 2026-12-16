@@ -15,11 +15,11 @@
 import {parseNumber} from '../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
 import {endOfLineCommentStart} from '../../vendor/spice-ts/solver/dist/parser/end-of-line-comment.js';
 import {translateMicroSign} from '../../vendor/spice-ts/solver/dist/parser/micro-sign.js';
-import {parseBehavioralExpression,renameVoltageNodes} from './behavioral-expression.js';
+import {parseBehavioralExpression,renameVoltageNodes,MAX_BEHAVIORAL_EXPRESSION_LENGTH} from './behavioral-expression.js';
 import {isLaplaceCard,splitLaplaceCard,parseLaplaceTransform} from './laplace-source.js';
 import {formatSig} from '../util.js';
 
-export const EXPAND_LIMITS = Object.freeze({maxIncludeDepth: 8, maxSubcktDepth: 16, maxCards: 4000, maxExpression: 512, maxFunctionDepth: 16, maxFunctionText: 4096});
+export const EXPAND_LIMITS = Object.freeze({maxIncludeDepth: 8, maxSubcktDepth: 16, maxCards: 4000, maxExpression: 512, maxFunctionDepth: 16, maxFunctionBody: 4096, maxFunctionText: MAX_BEHAVIORAL_EXPRESSION_LENGTH});
 const lc = (s) => s.toLowerCase();
 const NODE_COUNT = {R: 2, C: 2, L: 2, V: 2, I: 2, D: 2, E: 4, G: 4, F: 2, H: 2, M: 4, Q: 3, S: 4};
 
@@ -233,13 +233,52 @@ function inlineFunctions(text, functions, stack = []) {
     if(args.length!==fn.args.length||args.some(a=>!a))throw new Error(`Function "${id[0]}" expects ${fn.args.length} argument(s).`);
     const values=args.map(a=>inlineFunctions(a,functions,stack));
     const byName=new Map(fn.args.map((a,n)=>[a,values[n]]));
+    let bodySize=0,last=0;
     const body=fn.body.replace(/\b[A-Za-z_][\w.$]*\b/g,(word,offset,whole)=>{
-      const next=whole.slice(offset+word.length);return byName.has(lc(word))&&!/^\s*\(/.test(next)?`(${byName.get(lc(word))})`:word;
+      const next=whole.slice(offset+word.length),replacement=byName.has(lc(word))&&!/^\s*\(/.test(next)?`(${byName.get(lc(word))})`:word;
+      bodySize+=offset-last+replacement.length;last=offset+word.length;
+      if(bodySize>EXPAND_LIMITS.maxFunctionText)throw new Error('Expanded function expression is too long.');
+      return replacement;
     });
+    if(bodySize+fn.body.length-last>EXPAND_LIMITS.maxFunctionText)throw new Error('Expanded function expression is too long.');
     append(`(${inlineFunctions(body,functions,[...stack,key])})`);i=j+1;
   }
   return out;
 }
+
+// LTspice B IF treats values >= 0.5 as true; E/G IF uses nonzero. Rewrite
+// only B expressions, after .func expansion, so Newton and AC use the same
+// existing comparison and branch-boundary machinery as native E/G sources.
+function normalizeBehavioralIf(text, depth = 0) {
+  if(depth > EXPAND_LIMITS.maxFunctionDepth) throw new Error('IF nesting limit exceeded.');
+  const s=String(text); let out='',i=0;
+  const append=t=>{out+=t;if(out.length>EXPAND_LIMITS.maxFunctionText)throw new Error('Expanded IF expression is too long.');};
+  while(i<s.length){
+    const num=NUM.exec(s.slice(i));if(num){append(num[0]);i+=num[0].length;continue;}
+    const id=/^[A-Za-z_][\w.$]*/.exec(s.slice(i));
+    if(!id){append(s[i++]);continue;}
+    i+=id[0].length;let open=i;while(open<s.length&&/\s/.test(s[open]))open++;
+    if(lc(id[0])!=='if'||s[open]!=='('){append(id[0]);continue;}
+    let j=open+1,level=0,start=j,args=[];
+    for(;j<s.length;j++){
+      if(s[j]==='(')level++;
+      else if(s[j]===')'){if(level===0){args.push(s.slice(start,j));break;}level--;}
+      else if(s[j]===','&&level===0){args.push(s.slice(start,j));start=j+1;}
+    }
+    if(j===s.length||args.length!==3||args.some(a=>!a.trim())) throw new Error('IF expects three arguments.');
+    const [condition,yes,no]=args.map(a=>normalizeBehavioralIf(a,depth+1));
+    append(`if((${condition})>=0.5,(${yes}),(${no}))`);i=j+1;
+  }
+  return out;
+}
+
+// Dynamic TABLE ordinates are iterated quasi-statically by LTspice; our
+// Newton Jacobian is instantaneous while AC holds their operating value.
+const expressionChildren = node => [node.arg,node.left,node.right,...(node.args??[])].filter(Boolean);
+const expressionHasVoltage = node => node.type==='voltage'||expressionChildren(node).some(expressionHasVoltage);
+const hasDynamicTableValues = node =>
+  (node.type==='table' && node.args.some((arg,i)=>i>=2&&i%2===0&&expressionHasVoltage(arg))) ||
+  expressionChildren(node).some(hasDynamicTableValues);
 
 function readFunctions(cards, inherited, D) {
   const result=new Map(inherited), local=new Set();
@@ -248,11 +287,11 @@ function readFunctions(cards, inherited, D) {
     const m=/^\s*\.func\s+([a-z_][\w.$]*)\s*\(([^()]*)\)\s*=?\s*\{([^{}]+)\}\s*$/i.exec(c.text);
     if(!m){D(c.line,'error','func-syntax','Expected .func name(arg,...) {expression}.',c.column);continue;}
     const key=lc(m[1]),args=m[2].trim()?m[2].split(',').map(a=>lc(a.trim())):[];
-    if(!args.every(a=>/^[a-z_][\w.$]*$/i.test(a))||new Set(args).size!==args.length||local.has(key)||Object.hasOwn(FUNCS,key)||['v','i','temp','pi','eevl_ir','if','limit','table'].includes(key)){
+    if(!args.every(a=>/^[a-z_][\w.$]*$/i.test(a))||new Set(args).size!==args.length||local.has(key)||Object.hasOwn(FUNCS,key)||['v','i','temp','pi','eevl_ir','if','limit','table','uplim','dnlim'].includes(key)){
       D(c.line,'error','func-definition',`Invalid, repeated or reserved function definition "${m[1]}".`,c.column);continue;
     }
     if(/\b[vi]\s*\(/i.test(m[3])){D(c.line,'error','func-probe','Direct V()/I() probes in .func bodies are not supported; pass them as arguments.',c.column);continue;}
-    if(m[3].length>EXPAND_LIMITS.maxExpression){D(c.line,'error','func-size','Function body is too long.',c.column);continue;}
+    if(m[3].length>EXPAND_LIMITS.maxFunctionBody){D(c.line,'error','func-size','Function body is too long.',c.column);continue;}
     local.add(key);result.set(key,{args,body:m[3]});
   }
   return result;
@@ -261,25 +300,32 @@ function readFunctions(cards, inherited, D) {
 // LTspice B voltage/current sources use the same sign convention as E/G VALUE.
 // Only the bounded, node-voltage expression subset already implemented by the
 // behavioral solver is accepted. Other B syntax is diagnosed by that parser.
+function extractParallelAttributes(text,c,D,allowed){
+  let body=text;const parallel=new Map();
+  for(;;){
+    const match=/\s+(rpar|cpar)\s*=\s*(\{[^{}]*\}|'[^']*'|\S+)\s*$/i.exec(body);
+    if(!match)break;
+    const key=lc(match[1]);
+    if(parallel.has(key)){D(c.line,'error',`behavioral-b-${key}`,`Duplicate ${match[1]} on behavioral source.`,c.column);return null;}
+    if(!allowed){D(c.line,'error',`behavioral-b-${key}`,`${match[1]} is supported only for behavioral current sources.`,c.column);return null;}
+    parallel.set(key,stripBraces(match[2]));body=body.slice(0,match.index);
+  }
+  return {body,parallel};
+}
+
 function normalizeBehavioralB(c,D){
   if (!/^\s*b\S*\s/i.test(c.text)) return [c];
   const m=/^\s*(b\S*)\s+(\S+)\s+(\S+)\s+([vi])\s*=\s*(.+?)\s*$/i.exec(c.text);
   if(!m){D(c.line,'error','behavioral-b-syntax','Expected Bname n+ n- V=expression or I=expression.',c.column);return [c];}
   // Extract the trailing parallel elements without evaluating their values yet:
   // parameters belong to the enclosing subcircuit's scope, not this pass.
-  let body=m[5];const parallel=new Map();
-  for(;;){
-    const match=/\s+(rpar|cpar)\s*=\s*(\{[^{}]*\}|'[^']*'|\S+)\s*$/i.exec(body);
-    if(!match)break;
-    const key=lc(match[1]);
-    if(parallel.has(key)){D(c.line,'error',`behavioral-b-${key}`,`Duplicate ${match[1]} on B source.`,c.column);return [c];}
-    if(m[4].toUpperCase()!=='I'){D(c.line,'error',`behavioral-b-${key}`,`${match[1]} is supported only for B current sources.`,c.column);return [c];}
-    parallel.set(key,stripBraces(match[2]));body=body.slice(0,match.index).trim();
-  }
-  // LTspice uses ^ for boolean XOR and a >0.5 boolean threshold, unlike
-  // the E/G evaluator. Refuse these constructs until their semantics match.
-  if(/\^|[&|]|!(?!=)|\bif\s*\(/i.test(body)){
-    D(c.line,'error','behavioral-b-boolean','LTspice B XOR (^), IF and boolean operators are not supported; their semantics differ from E/G expressions.',c.column);
+  const extracted=extractParallelAttributes(m[5],c,D,m[4].toUpperCase()==='I');
+  if(!extracted)return [c];
+  const body=extracted.body.trim(),parallel=extracted.parallel;
+  // LTspice uses ^ for boolean XOR and a >=0.5 boolean threshold, unlike
+  // the E/G evaluator. Boolean operators remain unsupported; IF is normalized later.
+  if(/\^|[&|]|!(?!=)/i.test(body)){
+    D(c.line,'error','behavioral-b-boolean','LTspice B XOR (^) and boolean operators are not supported; their semantics differ from E/G expressions.',c.column);
     return [c];
   }
   const expression=body.replace(/\{([^{}]+)\}/g,'($1)');
@@ -292,6 +338,51 @@ function normalizeBehavioralB(c,D){
     out.push({...c,text:element,raw:element,behavioralB:true,behavioralBParallel:kind});
   }
   return out;
+}
+
+// G VALUE accepts the same optional parallel devices as a B current source.
+// Keep the original spelling until binding so EEVL and LTspice IF semantics
+// remain distinguishable; generated R/C cards share existing collision checks.
+function normalizeBehavioralGParallel(c,D){
+  const m=/^\s*(g\S*)\s+(\S+)\s+(\S+)\s+(value\s*=?\s*\{[^{}]*\})([\s\S]*)$/i.exec(c.text);
+  if(!m || !m[5].trim())return [c];
+  const extracted=extractParallelAttributes(m[5],c,D,true);if(!extracted)return [c];
+  if(extracted.body.trim() || !extracted.parallel.size)return [c];
+  const text=`${m[1]} ${m[2]} ${m[3]} ${m[4]}`,out=[{...c,text,raw:text}];
+  for(const [kind,value] of extracted.parallel){
+    const element=`${kind==='rpar'?'R':'C'}_eevl_${m[1]} ${m[2]} ${m[3]} {${value}}`;
+    out.push({...c,text:element,raw:element,behavioralB:true,behavioralBParallel:kind});
+  }
+  return out;
+}
+
+// A constant-coefficient voltage derivative in a current source can be
+// realized exactly with existing linear elements. When the control is across
+// the output, use a capacitor directly; otherwise buffer the control voltage,
+// sense a capacitor current and copy it with a CCCS without loading the input.
+function normalizeConstantDdt(c,allocate){
+  const m=/^\s*(g\S*)\s+(\S+)\s+(\S+)\s+value\s*=?\s*\{([^{}]+)\}\s*$/i.exec(c.text);
+  if(!m)return [c];
+  const token='([a-z0-9_.$+\\-]+|\\(\\s*[a-z0-9_.$+\\-]+\\s*\\))';
+  const derivative='ddt\\s*\\(\\s*v\\s*\\(\\s*([^(),\\s]+)\\s*(?:,\\s*([^(),\\s]+)\\s*)?\\)\\s*\\)';
+  const left=new RegExp(`^\\s*${token}\\s*\\*\\s*${derivative}\\s*$`,'i').exec(m[4]);
+  const right=left?null:new RegExp(`^\\s*${derivative}\\s*\\*\\s*${token}\\s*$`,'i').exec(m[4]);
+  const single=left||right?null:new RegExp(`^\\s*${derivative}\\s*$`,'i').exec(m[4]);
+  if(!left&&!right&&!single)return [c];
+  const coefficient=left?left[1]:right?right[3]:'1',a=left?left[2]:right?right[1]:single[1],b=(left?left[3]:right?right[2]:single[2])??'0';
+  if(lc(m[2])===lc(m[3])||lc(a)===lc(b))return [c];
+  const card=(text,extra={})=>({...c,text,raw:text,behavioralB:true,...extra});
+  if(lc(a)===lc(m[2])&&lc(b)===lc(m[3])){
+    const text=`C_eevl_ddt_${m[1]} ${m[2]} ${m[3]} {${coefficient}}`;
+    return [card(text,{behavioralDDT:true,ddtOriginalName:m[1]})];
+  }
+  const id=allocate(),n1=`__eevl_ddt_${id}_a`,n2=`__eevl_ddt_${id}_b`,sense=`V_eevl_ddt_${id}`;
+  return [
+    card(`E_eevl_ddt_${id} ${n1} 0 ${a} ${b} 1`),
+    card(`${sense} ${n1} ${n2} 0`),
+    card(`C_eevl_ddt_${id} ${n2} 0 {${coefficient}}`,{behavioralDDT:true,ddtControlled:true}),
+    card(`F_eevl_ddt_${id} ${m[2]} ${m[3]} ${sense} 1`,{ddtOriginalName:m[1]})
+  ];
 }
 
 function normalizeTableSource(c,D){
@@ -313,7 +404,10 @@ function normalizeTableSource(c,D){
 export function expandCards(cards, {files = null, D, overrides = null, params = null}) {
   if (!cards.some((c) => needsWork(c) || /^\.(lib|include|inc)$/i.test(splitTokens(c.text)[0] ?? ''))) return cards;
   cards = resolveIncludes(cards, files, D);
-  cards = cards.flatMap((c)=>normalizeBehavioralB(normalizeTableSource(c,D),D));
+  cards = cards.flatMap((c)=>normalizeBehavioralB(normalizeTableSource(c,D),D)).flatMap((c)=>normalizeBehavioralGParallel(c,D));
+  const reservedDdt=cards.map(c=>c.text).join('\n').toLowerCase();let ddtSerial=0;
+  const allocateDdt=()=>{let n;do{n=++ddtSerial;}while([`__eevl_ddt_${n}_`,`e_eevl_ddt_${n}`,`v_eevl_ddt_${n}`,`c_eevl_ddt_${n}`,`f_eevl_ddt_${n}`].some(x=>reservedDdt.includes(x)));return n;};
+  cards=cards.flatMap(c=>normalizeConstantDdt(c,allocateDdt));
   if (!cards.some(needsWork)) return cards;
   // One floating control probe per referenced independent voltage source.
   // The 1-ohm H source exposes its branch current as a voltage without
@@ -376,7 +470,7 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
   const globalFunctions=readFunctions(top,new Map(),D);
 
   /* ---- parameters ---- */
-  const isBehavioral = text => /^\s*[eg]\S*\s+\S+\s+\S+\s+value\s*=/i.test(text);
+  const isBehavioral = text => /^\s*[eg]\S*\s+\S+\s+\S+\s+value\s*(?:=|(?=\{))/i.test(text);
   const subst = (text, scope, c, line, functions) => isBehavioral(text)||isLaplaceCard(text)?text:text.replace(/\{([^{}]*)\}|'([^']*)'/g, (m, a, b) => {
     // Output expressions containing circuit probes are not parameter
     // expressions; retain them for the downstream directive handler.
@@ -387,26 +481,32 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
   // numeric parameters. Voltage probes require their own lexical pass: their
   // node names may contain + or -, which are operators everywhere else.
   const bindBehavioral = (text, scope, mapNode, c, line, mapSource = n=>n, functions = globalFunctions) => {
-    const match=/^\s*([eg]\S*)\s+(\S+)\s+(\S+)\s+value\s*=\s*\{([^{}]*)\}\s*$/i.exec(text);
+    if(/\bddt\s*\(/i.test(text)){D(line,'error','behavioral-ddt-unsupported','DDT in behavioral sources is not supported; dynamic derivatives require transient and AC models.',c.column);return null;}
+    const match=/^\s*([eg]\S*)\s+(\S+)\s+(\S+)\s+value\s*=?\s*\{([^{}]*)\}\s*$/i.exec(text);
     if(!match){D(line,'error','behavioral-syntax','Expected E/G n+ n- VALUE={expression}.',c.column);return null;}
     let expression;
     try{expression=inlineFunctions(match[4],functions);}catch(e){D(line,'error','func-expansion',e.message,c.column);return null;}
-    // A function can introduce LTspice boolean operators after the original B
-    // card has been normalized. They must not inherit E/G's different rules.
-    if(c.behavioralB && /\^|[&|]|!(?!=)|\bif\s*\(/i.test(expression)){
-      D(line,'error','behavioral-b-boolean','LTspice B XOR (^), IF and boolean operators are not supported; their semantics differ from E/G expressions.',c.column);return null;
+    if(/\bddt\s*\(/i.test(expression)){D(line,'error','behavioral-ddt-unsupported','DDT in behavioral sources is not supported; dynamic derivatives require transient and AC models.',c.column);return null;}
+    // LTspice's E/G VALUE {expr} spelling uses the same boolean semantics
+    // as B; canonical EEVL E/G VALUE={expr} keeps its existing semantics.
+    const ltBoolean=c.behavioralB||!/\bvalue\s*=/i.test(text);
+    if(ltBoolean && /\^|[&|]|!(?!=)/i.test(expression)){
+      D(line,'error','behavioral-b-boolean','LTspice XOR (^) and boolean operators are not supported; their semantics differ from E/G expressions.',c.column);return null;
     }
+    if(ltBoolean)try{expression=normalizeBehavioralIf(expression);}catch(e){D(line,'error','behavioral-b-if',e.message,c.column);return null;}
     const generated=new Set();let invalid=false;
     if(!c.behavioralB && /\beevl_ir\s*\(/i.test(expression)) D(line,'warning','behavioral-b-resistor-approximation','EEVL_IR preserves instantaneous resistor current in DC/transient and holds its AC contribution constant; LTspice uses a quasi-static approximation, so feedback and convergence can differ.',c.column);
-    if(c.behavioralB) expression=expression.replace(/\bi\s*\(\s*([^(),\s]+)\s*\)/gi,(_,source)=>{
-      if(!/^[vr][^\s()]+$/i.test(source)){D(line,'error','behavioral-b-current','B current probes support only independent voltage sources and simple linear resistors.',c.column);invalid=true;return '0';}
+    expression=expression.replace(/\bi\s*\(\s*([^(),\s]+)\s*\)/gi,(_,source)=>{
+      if(!/^[vr][^\s()]+$/i.test(source)){D(line,'error','behavioral-b-current','Behavioral current probes support only independent voltage sources and simple linear resistors.',c.column);invalid=true;return '0';}
       const node=probeFor(mapSource(source),c,line);
       if(!node){invalid=true;return '0';}
       generated.add(lc(node));return /^r/i.test(source)?`EEVL_IR(V(${node}))`:`V(${node})`;
     });
     if(invalid)return null;
-    try{parseBehavioralExpression(expression,{parameters:scope});}
-    catch(e){D(line,'error','behavioral-expression',e.message,c.column);return null;}
+    try{
+      const parsed=parseBehavioralExpression(expression,{parameters:scope});
+      if(hasDynamicTableValues(parsed.ast))D(line,'warning','behavioral-table-approximation','TABLE voltage-dependent values use instantaneous derivatives in DC/transient but are quasi-static in LTspice, so feedback and convergence can differ. Their AC contribution is held constant.',c.column);
+    }catch(e){D(line,'error','behavioral-expression',e.message,c.column);return null;}
     let i=0,out='';
     while(i<expression.length){
       const rest=expression.slice(i);
@@ -452,6 +552,7 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
     }
   };
   const validParallel = (c,text,line) => {
+    if(c.behavioralDDT){try{const value=parseNumber(splitTokens(text)[3]);if(Number.isFinite(value)&&value>0){D(line,'info','behavioral-ddt-capacitor',c.ddtControlled?'Constant DDT current is represented by a buffered capacitor and controlled source; the original source name is not retained.':'Same-terminal constant DDT current is represented by an equivalent capacitor; the original source name is not retained.',c.column);return true;}}catch{}D(line,'error','behavioral-ddt-coefficient','DDT equivalent capacitance must be finite and strictly positive.',c.column);return false;}
     if(!c.behavioralBParallel)return true;
     try { const value=parseNumber(splitTokens(text)[3]); if(Number.isFinite(value)&&value>0)return true; } catch { /* diagnostic below */ }
     const kind=c.behavioralBParallel;
@@ -495,7 +596,7 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
       else out.push(...w.slice(1 + n));
     }
     const t = out.join(' ');
-    return {...c, text: t, raw: t};
+    return {...c, text: t, raw: t, ...(c.ddtOriginalName?{ddtOriginalName:name(c.ddtOriginalName)}:{})};
   };
   const lookup = (chain, name) => { for (const m of chain) if (m.has(lc(name))) return m.get(lc(name)); return null; };
   const renameLocalModel = (text, models) => {
@@ -614,8 +715,14 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
     const name=splitTokens(c.text)[0] ?? '';
     if(!name || name[0]==='.')continue;
     const key=lc(name), previous=names.get(key);
-    if(previous && (previous.behavioralB || c.behavioralB)) D(c.line,'error','behavioral-b-name-collision',`Generated B source name ${name} conflicts with another element.`,c.column);
+    if(previous && (previous.behavioralB || c.behavioralB)) D(c.line,'error','behavioral-b-name-collision',`Generated behavioral element name ${name} conflicts with another element.`,c.column);
     else if(!previous)names.set(key,c);
+  }
+  // Preserve original source-name uniqueness when its card becomes a capacitor.
+  for(const c of all)if(c.ddtOriginalName){
+    const key=lc(c.ddtOriginalName),previous=names.get(key);
+    if(previous)D(c.line,'error','behavioral-ddt-name-collision',`DDT source name ${c.ddtOriginalName} conflicts with another element.`,c.column);
+    else names.set(key,c);
   }
   const sourceNames=new Map();
   for(const c of all.filter(c=>/^v\S*\s/i.test(c.text))){const key=lc(splitTokens(c.text)[0]);sourceNames.set(key,(sourceNames.get(key)??0)+1);}

@@ -44,3 +44,12 @@ test('resistor probes reject ambiguous, missing and modeled resistors and avoid 
  assert.deepEqual(errors(r),[]);assert.match(r.text,/V_eevl_rprobe_2/);
  const out=translateNetlist(r.text,'ltspice');assert.equal(out.ok,false);assert.ok(out.diagnostics.some(d=>d.severity==='error'));
 });
+
+test('E/G VALUE current probes preserve polarity and instance scope',()=>{
+  const net=`EG probes\nX1 a b cell gain=1\nX2 c d cell gain=2\n.subckt cell outv outi gain=1\nV1 p 0 1\nR1 p 0 1k\nE1 outv 0 VALUE {-1000*gain*I(V1)}\nG1 0 outi VALUE={gain*I(R1)}\nR2 outv 0 1k\nR3 outi 0 1k\n.ends\n.end\n`;
+  const r=runCircuitAnalysis({kind:'op',netlist:net});
+  for(const [node,value] of [['a',1],['b',1],['c',2],['d',2]])near(r.result.nodeVoltages[node],value);
+  assert.ok(r.diagnostics.some(d=>d.code==='behavioral-b-resistor-approximation'));
+  const unknown=expandNetlistText('invalid\nE1 out 0 VALUE={I(D1)}\n.end\n');
+  assert.ok(unknown.diagnostics.some(d=>d.code==='behavioral-b-current'&&d.severity==='error'));
+});

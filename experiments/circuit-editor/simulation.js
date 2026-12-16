@@ -354,6 +354,10 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
         const warning = document.createElement('p'); warning.className = 'ce-warn'; warning.dataset.code = 'behavioral-b-resistor-approximation';
         warning.textContent = tr('irApproxWarning'); status.append(warning);
       }
+      if (diagnostics.some((d) => d.code === 'behavioral-table-approximation')) {
+        const warning = document.createElement('p'); warning.className = 'ce-warn'; warning.dataset.code = 'behavioral-table-approximation';
+        warning.textContent = tr('tableApproxWarning'); status.append(warning);
+      }
       if (steps) showStepMeasures(steps); else showMeasures(measures);
       status.dataset.result = JSON.stringify({kind, signals: out.shown, points: kind === 'ac' ? r.frequencies.length : res.time.length});
     } catch (e) {
@@ -361,6 +365,7 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
       const code = e?.code;
       if (code === 'SIGNAL_NAME_COLLISION') { message(e.message, 'ce-err'); return; }
       if (code === 'BJT_GP_ANALYSIS_UNSUPPORTED') { message(tr('anBjtGpUnsupported'), 'ce-err'); return; }
+      if (code === 'DDT_CONTROLLED_UIC_UNSUPPORTED') { message(tr('ddtUicUnsupported'), 'ce-err'); return; }
       if (code === 'AC_BEHAVIORAL_NONDIFFERENTIABLE') { message(acNondifferentiableMessage(e), 'ce-err'); return; }
       message(code === 'DC_SWEEP_SOURCE' ? tr('simErr_dcsource') : code === 'DC_SWEEP_STEP' || code === 'DC_SWEEP_POINTS' ? tr('simErr_dcstep') : code === 'AC_NO_SOURCE' ? tr('anNoAcSource') : code === 'AC_OP_NOT_CONVERGED' || code === 'TRAN_OP_NOT_CONVERGED' ? tr('anBiasFailed', {message: String(e.message)}) : tr('opError', {message: String(e?.message ?? e)}), 'ce-err');
     } finally {

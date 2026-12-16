@@ -109,7 +109,7 @@ melhor esforço, vale para todos os aplicativos da origem) para que o navegador 
 apague os laboratórios salvos quando faltar espaço.
 Verifique esses contratos com `node --test tests/offline-button.test.mjs tests/offline-worker.test.mjs tests/offline-manifest.test.mjs tests/service-worker.test.mjs`.
 
-Execute `npm.cmd test` no Windows (ou `npm test`), com Node.js 22 ou superior; não é necessária instalação de pacotes. Verifique os fluxos afetados, idiomas, teclado, responsividade e paths em subdiretório. Relate testes não executados e limites conhecidos.
+Execute `npm.cmd test` no Windows (ou `npm test`), com Node.js 22 ou superior; não é necessária instalação de pacotes. O comando executa até dois arquivos de teste em paralelo para reduzir interferência entre os testes de desempenho e de layout; ele mantém a mesma cobertura e os mesmos limites. Verifique os fluxos afetados, idiomas, teclado, responsividade e paths em subdiretório. Relate testes não executados e limites conhecidos.
 
 No GitHub Actions, `npm run test:ci` sempre executa as verificações de integridade e escolhe os testes a partir
 do diff: documentação e CSS usam uma base curta; os módulos de interface do canvas explicitamente listados em

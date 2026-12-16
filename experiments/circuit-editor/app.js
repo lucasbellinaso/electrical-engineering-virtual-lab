@@ -275,6 +275,7 @@ async function runOperatingPoint() {
     const verdict = r.converged ? tr('opConverged', {iterations: r.iterations}) : tr('opNotConverged', {reason: r.reason});
     out.append(el('p', {}, verdict)); log(verdict, r.converged ? 'info' : 'warn');
     if (diagnostics.some((d) => d.code === 'behavioral-b-resistor-approximation')) out.append(el('p', {class: 'ce-warn', 'data-code': 'behavioral-b-resistor-approximation'}, tr('irApproxWarning')));
+    if (diagnostics.some((d) => d.code === 'behavioral-table-approximation')) out.append(el('p', {class: 'ce-warn', 'data-code': 'behavioral-table-approximation'}, tr('tableApproxWarning')));
     const runs = steps ? steps.runs : [{result: r}];
     const rows = [];
     for (const node of visibleNodes(Object.keys(r.nodeVoltages))) {   // internal LAPLACE nodes are solver detail (internal-nodes.js)
@@ -363,7 +364,8 @@ function openNetlistTextHere(text, name) {
     saying(tr('fileOpenError', {name, message}), 'error'); return {ok: false, message};
   }
   const irWarning = r.diagnostics.some((d) => d.code === 'behavioral-b-resistor-approximation') ? [tr('irApproxWarning')] : [];
-  const warnings = [...conversionWarnings, ...irWarning];
+  const tableWarning = r.diagnostics.some((d) => d.code === 'behavioral-table-approximation') ? [tr('tableApproxWarning')] : [];
+  const warnings = [...conversionWarnings, ...irWarning, ...tableWarning];
   view.fitInitial(); saying(tr('fileOpened', {name}) + (warnings.length ? ` ${tr('ascImportWarnings', {warnings: warnings.join(' ')})}` : ''));
   for (const w of warnings) log(`${name}: ${w}`, 'warn');
   return {ok: true, warnings};

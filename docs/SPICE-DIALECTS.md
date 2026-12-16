@@ -113,6 +113,8 @@ associatividade de `^` difere). `eevl` devolve o texto original.
 | `ln` | `ln` | `ln` | `LOG` | `LN` |
 | `TEMP` | `temper` | `temp` | `TEMP` | `TEMP` |
 
+Ordenadas de `TABLE` dependentes de tensão são exportadas apenas para LTspice; os demais dialetos geram diagnóstico de erro até haver equivalência verificada.
+
 O valor absoluto torna a potência independente do modo de compatibilidade do ngspice (medido: `pow`, `^` e `pwr`
 mudam de sinal conforme `ngbehavior`). O pinçamento `min(max(…))` antes de `pwl`/`table` reproduz a retenção dos
 extremos do EEVL (o `pwl` do ngspice extrapola) e não depende do comportamento não documentado dos demais.

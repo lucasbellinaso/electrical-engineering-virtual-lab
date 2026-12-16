@@ -10,7 +10,7 @@
  *   são numéricos e interpretados como volts pelo motor. Parâmetros são constantes de compilação.
  * - Apenas números finitos. Nomes de nó seguem o padrão do parser (sem vírgulas, parênteses ou espaços).
  * - Limites: 2 a 16 entradas em Sum, Product, Min, Max e portas lógicas; expressão com no máximo
- *   4096 caracteres (limite do parser). Expressões acima desse tamanho lançam RangeError.
+ *   4096 caracteres para blocos compilados. Expressões acima desse tamanho lançam RangeError.
  *
  * Divide (params.zeroPolicy)
  * - 'error' (padrão): saída = N/D. Se D = 0 em tempo de avaliação, o parser lança erro.
@@ -62,7 +62,7 @@
 
 const MIN_INPUTS = 2;
 const MAX_INPUTS = 16;
-const MAX_EXPRESSION_LENGTH = 4096; // mesmo limite de behavioral-expression.js
+const MAX_EXPRESSION_LENGTH = 4096; // limite dos blocos compilados, distinto de fontes genéricas
 const NODE_PATTERN = /^[a-z0-9_.$:+-]+$/i;
 
 /** Funções aceitas em Math Function: nome -> aridade. Todas devem existir em behavioral-expression.js. */

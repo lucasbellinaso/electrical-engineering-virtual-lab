@@ -15,12 +15,12 @@ copiado. Plano: [ANALOG-SPICE-PLAN.md](ANALOG-SPICE-PLAN.md). API: [API.md](API.
   comportamentais `E/G n+ n- VALUE={expr}` aceitam aritmética, `V(n[,n])`, comparações,
   lógica, `IF`, `LIMIT`, `ABS`, `SGN`, `TABLE`, `MIN`/`MAX` (aridade 2), `ATAN2` (aridade 2),
   as funções de uma variável `SQRT`, `SIN`, `COS`, `TAN`, `ASIN`, `ACOS`, `ATAN`, `SINH`, `COSH`,
-  `TANH`, `EXP`, `LN`, `LOG10` e parâmetros numéricos já expandidos. Argumentos fora do domínio
-  (`SQRT` de negativo, `LN`/`LOG10` de x≤0, `ASIN`/`ACOS` fora de [-1,1], `ATAN2(0,0)`), derivadas
+  `TANH`, `EXP`, `LN`, `LOG` (natural, como LTspice), `LOG10` e parâmetros numéricos já expandidos. No avaliador de parâmetros `LOG` continua em base 10. Argumentos fora do domínio
+  (`SQRT` de negativo, `LN`/`LOG`/`LOG10` de x≤0, `ASIN`/`ACOS` fora de [-1,1], `ATAN2(0,0)`), derivadas
   indefinidas e resultados não finitos geram erro `RangeError`, nunca NaN. `MIN`/`MAX` usam a derivada
   do ramo selecionado; no empate vale o primeiro argumento. `TABLE(x,x1,y1,...,xn,yn)` requer
-  pelo menos dois pares com abscissas constantes estritamente crescentes, interpola linearmente
-  entre pontos e mantém o valor das extremidades fora do intervalo. `LIMIT(x,y,z)` seleciona
+  de dois a 64 pares com abscissas constantes estritamente crescentes, interpola linearmente
+  entre pontos e mantém o valor das extremidades fora do intervalo. As ordenadas podem depender de tensões: entre `xi` e `xi+1`, `t=(x-xi)/(xi+1-xi)` e `y=(1-t)yi+t yi+1`. A Jacobiana DC/transiente inclui as derivadas das ordenadas, enquanto AC mantém seus valores no ponto de operação e zera suas derivadas, como observado no LTspice. A iteração instantânea do EEVL pode diferir da aproximação quase estática do LTspice em realimentação; o diagnóstico `behavioral-table-approximation` registra a limitação. `LIMIT(x,y,z)` seleciona
   o valor intermediário entre os três argumentos, inclusive quando os dois limites vêm
   em ordem decrescente. A AST calcula derivadas analíticas por nó; não executa JavaScript.
   `ABS` e `SGN` têm derivada zero na descontinuidade em zero. `TEMP` é constante a 27 °C.
@@ -250,6 +250,38 @@ nas tensões nodais do ponto de operação; a semente de partida e as homotopias
 cartão comportamental (`VALUE={...} AC 1` é erro de parser com mensagem explícita): o estímulo AC vem das fontes
 independentes `V`/`I`, como em todo pequeno sinal. Sem fonte AC, `AC_NO_SOURCE`; ponto de operação inalcançável, os erros
 do DC (`BEHAVIORAL_DOMAIN`, `AC_OP_NOT_CONVERGED`).
+
+**Derivada de tensão com coeficiente constante.** Uma fonte de corrente B
+ou G com `i(p,n)=C dV(a,b)/dt` e `C` constante, finito e positivo usa um
+capacitor entre `p` e `n` quando `(a,b)=(p,n)`. A corrente positiva entra em
+`p`. Para controle diferente, uma fonte de tensão controlada copia `V(a,b)`
+sem carregar a entrada; um capacitor `C` e uma fonte de 0 V medem a corrente,
+e uma fonte controlada por corrente de ganho 1 a injeta de `p` para `n`. Assim,
+`i=C d(Va-Vb)/dt`; em OP é zero e em AC é `jωC(Va-Vb)`. Em transiente são
+usados o histórico e o método do capacitor linear já existente.
+
+A forma deve ser escrita diretamente na fonte e o coeficiente pode ser um número
+ou um parâmetro, inclusive variado por `.step`; `DDT` dentro de `.func` ainda
+não é convertido. Na realização controlada,
+transiente com UIC é recusado com `DDT_CONTROLLED_UIC_UNSUPPORTED`: a
+inicialização atual do capacitor auxiliar forma um laço de fontes ideais.
+O caso entre os mesmos terminais aceita UIC. O nome e a corrente originais da
+fonte não são preservados. Coeficiente dependente de tensão e outras
+expressões envolvendo `DDT` continuam sem suporte. Os nós auxiliares ficam
+na API e são ocultos na apresentação; padrões reservados podem ocultar também
+um nó escolhido pelo usuário com o mesmo nome. Comparações em OP, AC e
+transiente: [ltspice-behavioral.md](validation/ltspice-behavioral.md).
+
+**Limites suaves LTspice.** Para `z > 0`, `UPLIM(x,y,z)` vale `x` se
+`y - x >= z`; caso contrário vale `y - z exp((y - x)/z - 1)`.
+`DNLIM(x,y,z)` vale `x` se `x - y >= z`; caso contrário vale
+`y + z exp((x - y)/z - 1)`. As três entradas podem depender de tensões. No trecho exponencial, com
+`q = (y - x)/z - 1` para UPLIM ou `q = (x - y)/z - 1` para DNLIM,
+as derivadas parciais em relação a `(x,y,z)` são, respectivamente,
+`(exp(q), 1-exp(q), exp(q) q)` e `(exp(q), 1-exp(q), -exp(q) q)`.
+No trecho linear são `(1,0,0)`; a Jacobiana é contínua na junção. Para `z = 0`, UPLIM equivale a `MIN(x,y)` e DNLIM a `MAX(x,y)`. No empate, o EEVL recusa AC quando as derivadas dos ramos divergem, enquanto o LTspice 26.2.1.3 forneceu ganho zero nos casos testados. Largura negativa é recusada; largura zero dependente de tensão também é recusada porque seu domínio não contém uma vizinhança aberta do ponto. As expressões foram confrontadas com LTspice 26.2.1.3,
+conforme [evidências](validation/ltspice-behavioral.md); a referência de
+funções consta no [manual do LTspice](https://ltspicehelpmanual.azurewebsites.net/barbitrarybehavioralvoltageorcur.htm).
 
 **Pontos não diferenciáveis (decisão do dono).** Comparações (`>`,`<`,`>=`,`<=`,`=`,`==`,`!=`), lógica (`&`,`|`,`!`), `IF` com
 condição dependente de tensão, e as fronteiras de `LIMIT`, `MIN`/`MAX`, `ABS`, `SGN`, `PWR(x,1)`, `TABLE` (breakpoints) e o

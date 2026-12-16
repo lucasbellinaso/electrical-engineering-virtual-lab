@@ -57,3 +57,14 @@ test('the engine keeps the internal nodes; the default figure signals leave them
   const ac = {frequencies: [1, 10], nodes: ['a', '__eevl_lap_e1_x1', 'o'], magnitudeDb: {a: [0, 0], o: [1, 2], __eevl_lap_e1_x1: [3, 4]}, phaseDeg: {a: [0, 0], o: [0, 0], __eevl_lap_e1_x1: [0, 0]}};
   assert.deepEqual(acBodeSpec(ac).shown, ['a', 'o']);
 });
+
+test('controlled DDT auxiliary nodes remain in results but are hidden in presentation',()=>{
+  for(const net of [
+    'controlled\nV1 in 0 1\nG1 out 0 VALUE {1u*ddt(V(in))}\nR1 out 0 1k\n.end\n',
+    'controlled subckt\nV1 in 0 1\nX1 in out cell\n.subckt cell p q\nG1 q 0 VALUE {1u*ddt(V(p))}\nR1 q 0 1k\n.ends\n.end\n'
+  ]){
+    const nodes=Object.keys(runCircuitAnalysis({kind:'op',netlist:net}).result.nodeVoltages);
+    const internal=nodes.filter(n=>/__eevl_ddt_\d+_[ab]$/i.test(n));assert.equal(internal.length,2,JSON.stringify(nodes));
+    for(const n of internal){assert.ok(isInternalNode(n));assert.ok(!visibleNodes(nodes).includes(n));}
+  }
+});

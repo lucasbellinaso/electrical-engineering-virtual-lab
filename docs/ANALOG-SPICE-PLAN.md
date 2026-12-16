@@ -55,7 +55,27 @@ suportados e testes realizados. A varredura anterior confirmou convergência de 
 1N4148 em um único ponto DC; BS170 nível 3 e 4N25 com parâmetro BJT `C2` foram
 rejeitados pelo motor. Nenhuma comparação com LTspice decorre desses três testes.
 Uma [comparação inicial com LTspice](validation/ltspice-behavioral.md) cobre
-fontes B, `.func` inclusive em `LAPLACE`, `Rpar`, `Cpar` e sondas de fontes independentes e resistores em 32 circuitos próprios de OP, AC e transiente, sem modelos comerciais.
+fontes B, `.func` inclusive em `LAPLACE`, `Rpar`, `Cpar` e sondas de fontes independentes e resistores em 84 circuitos próprios de OP, AC e transiente, sem modelos comerciais.
+Uma amostragem local em 16/12/2026 examinou arquivos de texto em `lib/sub`,
+ignorando arquivos identificados como binários e considerando apenas declarações
+`.func` com corpo entre chaves na mesma linha. Foram identificados 1.306 corpos,
+dos quais 612 excedem 512 caracteres; entre 1.179 chamadas `TABLE` simples,
+sem parênteses internos nos argumentos, o máximo foi de 61 pares. Essa contagem
+é heurística, não mede modelos executáveis nem cobre continuações, codificações
+não reconhecidas ou arquivos binários. Corpos de `.func` aceitam até 4.096 caracteres e expansões até 32.768 caracteres; tabelas continuam limitadas a 64 pares e a
+avaliação de expressões numéricas de parâmetros a 512 caracteres.
+Em 16/12/2026, uma expansão exploratória do subcircuito textual instalado
+C3M0016120D, com instância e nós sintéticos, passou de oito para quatro
+diagnósticos de erro após o suporte a sondas E/G, `LOG` e expressões maiores.
+Os quatro restantes correspondem a duas fontes que usam `DDT` com coeficientes
+dependentes de tensão, ainda não implementados (cada uma também gera um
+diagnóstico de cartão não suportado). A inspeção cobre apenas o pré-processador; não demonstra que o
+modelo completo seja simulável. O arquivo do fabricante não é incluído no
+repositório. O modelo também usa atributos `Rpar` em fontes G, agora expandidos em
+elementos paralelos. Pode encontrar outras limitações após `DDT`.
+O subconjunto de `DDT` de coeficiente constante foi normalizado para capacitor equivalente ou realização com buffer, conforme os terminais, e comparado em OP, AC e transiente. Para a realização controlada, UIC ainda é recusado; `DDT` com coeficiente dependente de tensão continua pendente.
+Limites `UPLIM`/`DNLIM` com largura positiva e zero constante foram comparados em OP, AC e transiente; no canto não diferenciável, a política AC do EEVL difere da saída do LTspice.
+A importação de fontes B também normaliza `IF`, cujo limiar LTspice é `x >= 0,5`; testes incluem chamadas em `.func`, OP, AC e transiente.
 O suporte a `I(elemento)` distingue fontes de tensão independentes
 das correntes quase estáticas de outros dispositivos: o LTspice documenta que
 estas últimas não contribuem com componente AC de pequeno sinal e não devem ser

@@ -103,7 +103,8 @@ export async function initNetlistPanel({doc, stack, tr, store, debounceMs = DEBO
     clearErrors(); showBanner(false);
     const s = r.summary;
     const approx = r.diagnostics.some((d) => d.code === 'behavioral-b-resistor-approximation');
-    const fn = () => (r.changed ? tr('netlistApplied', {added: s.added.length + s.renamed.length, removed: s.removed.length, changed: s.changed.length}) : tr('netlistNoChange')) + (approx ? ' ' + tr('irApproxWarning') : '');
+    const tableApprox = r.diagnostics.some((d) => d.code === 'behavioral-table-approximation');
+    const fn = () => (r.changed ? tr('netlistApplied', {added: s.added.length + s.renamed.length, removed: s.removed.length, changed: s.changed.length}) : tr('netlistNoChange')) + (approx ? ' ' + tr('irApproxWarning') : '') + (tableApprox ? ' ' + tr('tableApproxWarning') : '');
     setStatus(fn, 'applied');
     // once the editor is not being used the text is regenerated (canonical order, the new @pos/@wire lines)
     if (!editor.hasFocus()) refreshFromDoc({fn, state: 'applied'});

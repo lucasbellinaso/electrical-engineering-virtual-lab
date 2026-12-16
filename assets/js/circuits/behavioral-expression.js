@@ -10,7 +10,8 @@
  */
 import {parseNumber} from '../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
 
-const MAX_LENGTH=4096, MAX_DEPTH=128, MAX_NODES=128;
+export const MAX_BEHAVIORAL_EXPRESSION_LENGTH=32768;
+const MAX_LENGTH=MAX_BEHAVIORAL_EXPRESSION_LENGTH, MAX_DEPTH=128, MAX_AST_DEPTH=512, MAX_NODES=128;
 const finite=(x,what)=>{if(typeof x!=='number'||!Number.isFinite(x))throw new RangeError(`${what} must be finite`);return x;};
 const hasDerivative=m=>[...m.values()].some(v=>v!==0);
 const COMPARISONS=new Set(['>','<','>=','<=','=','==','!=']);
@@ -20,8 +21,8 @@ const numberPattern=/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[a-z]*/i;
 const identPattern=/^[a-z_][a-z0-9_.$]*/i;
 const nodePattern=/^[a-z0-9_.$:+-]+$/i;
 const funcs={
-  if:3,limit:3,pwr:2,abs:1,sgn:1,eevl_ir:1,
-  sqrt:1,sin:1,cos:1,tan:1,asin:1,acos:1,atan:1,sinh:1,cosh:1,tanh:1,exp:1,ln:1,log10:1,
+  if:3,limit:3,uplim:3,dnlim:3,pwr:2,abs:1,sgn:1,eevl_ir:1,
+  log:1,sqrt:1,sin:1,cos:1,tan:1,asin:1,acos:1,atan:1,sinh:1,cosh:1,tanh:1,exp:1,ln:1,log10:1,
   atan2:2,min:2,max:2,
 };
 /** One-argument math functions: `f(x)` is the value and `d(x,y)` the derivative of f at x, with y=f(x).
@@ -124,6 +125,13 @@ export function parseBehavioralExpression(source,{temperatureC=27,parameters={}}
   const and=()=>binary(compare,['&']);
   const expression=()=>binary(and,['|']);
   const root=expression();ws();if(pos!==s.length)fail('Unexpected token');
+  // Left-associated arithmetic can be deep without parentheses. Bound AST
+  // traversal independently of source length to avoid runtime stack overflow.
+  const pending=[[root,1]];
+  while(pending.length){
+    const [node,level]=pending.pop();if(level>MAX_AST_DEPTH)throw new RangeError('Expression AST depth limit exceeded');
+    for(const child of [node.arg,node.left,node.right,...(node.args??[])])if(child)pending.push([child,level+1]);
+  }
   const nodeList=Object.freeze([...nodes]);
   const make=(value,derivatives=new Map())=>({value:finite(value,'Expression result'),derivatives});
   const combine=(a,b,ka,kb)=>{
@@ -201,6 +209,26 @@ export function parseBehavioralExpression(source,{temperatureC=27,parameters={}}
         // Preserve its operating-point value but suppress only its AC derivative.
         if(n.name==='eevl_ir'){const a=ev(n.args[0]);return ctx?make(a.value):a;}
         if(n.name==='if'){const a=ev(n.args[0]);return ev(n.args[truth(n,'if',a,'if')?1:2]);}
+        if(n.name==='uplim'||n.name==='dnlim'){
+          const [x,y,z]=n.args.map(ev),up=n.name==='uplim';
+          if(z.value<0)throw new RangeError(`${n.name} transition width must be nonnegative`);
+          if(z.value===0){
+            // A voltage-dependent width at the boundary has no open domain of
+            // validity around the operating point, so its Jacobian is undefined.
+            if(z.derivatives.size)throw new RangeError(`${n.name} zero transition width must be independent of node voltages`);
+            const name=up?'min':'max';if(!ctx)return minMax(name,x,y);
+            const rule=up?x.value<=y.value:x.value>=y.value,d=x.value-y.value,scale=Math.max(Math.abs(x.value),Math.abs(y.value));
+            const takeX=pick(n,'hard-limit',rule,(dep(x)||dep(y))&&near(d,scale)?[rule,!rule]:null,{origin:n.name,value:x.value,threshold:y.value,distance:d,scale,nodes:sensed(x,y)});
+            return minMax(name,x,y,takeX);
+          }
+          const delta=up?y.value-x.value:x.value-y.value;
+          if(delta>=z.value)return x;
+          // The installed LTspice 26.2.1.3 uses an exponential shoulder.
+          // The derivatives include a voltage-dependent limit and width.
+          const t=delta/z.value-1,e=Math.exp(t),dz=e===0?0:(up?1:-1)*e*t;
+          const xy=make(0,combine(x,y,e,1-e));
+          return make(y.value+(up?-1:1)*z.value*e,combine(xy,z,1,dz));
+        }
         if(n.name==='pwr'){
           const a=ev(n.args[0]),b=ev(n.args[1]);if(!ctx)return pow(a,b,true);
           const side=pick(n,'pwr',0,dep(a)&&near(a.value,0)?[0,-1,1]:null,{origin:'pwr',value:a.value,threshold:0,distance:a.value,scale:0,nodes:sensed(a)});
@@ -217,6 +245,7 @@ export function parseBehavioralExpression(source,{temperatureC=27,parameters={}}
           if(n.name==='sgn')return make(s);
           return make(Math.abs(a.value),combine(a,make(0),s,0));
         }
+        if(n.name==='log')return applyUnary('ln',ev(n.args[0]));
         if(Object.hasOwn(UNARY,n.name))return applyUnary(n.name,ev(n.args[0]));
         if(n.name==='atan2'){
           const y=ev(n.args[0]),x=ev(n.args[1]);if(!ctx)return atan2(y,x);
@@ -242,28 +271,25 @@ export function parseBehavioralExpression(source,{temperatureC=27,parameters={}}
         const x=ev(n.args[0]),points=[];
         for(let i=1;i<n.args.length;i+=2){
           const px=ev(n.args[i]),py=ev(n.args[i+1]);
-          if(px.derivatives.size||py.derivatives.size)throw new SyntaxError('TABLE breakpoints and values must be constants');
+          if(px.derivatives.size)throw new SyntaxError('TABLE x breakpoints must be constants');
           if(points.length&&!(px.value>points.at(-1)[0]))throw new RangeError('TABLE x breakpoints must be strictly increasing');
-          points.push([px.value,py.value]);
+          points.push([px.value,py]);
         }
-        if(ctx){
-          // segment k: 0 = constant left of the first point, 1..m-1 = between points k-1 and k, m = constant right of the last
-          const m=points.length,segment=k=>{
-            if(k===0)return make(points[0][1]);if(k===m)return make(points.at(-1)[1]);
-            const [x0,y0]=points[k-1],[x1,y1]=points[k],slope=(y1-y0)/(x1-x0);
-            return make(y0+(x.value-x0)*slope,combine(x,make(0),slope,0));
-          };
-          let rule=0;if(x.value<=points[0][0])rule=0;else if(x.value>=points.at(-1)[0])rule=m;else{rule=1;while(rule<m&&x.value>points[rule][0])rule++;}
-          let j=0;for(let i=1;i<m;i++)if(Math.abs(x.value-points[i][0])<Math.abs(x.value-points[j][0]))j=i;   // nearest breakpoint
-          const d=x.value-points[j][0],scale=Math.max(Math.abs(x.value),Math.abs(points[j][0]));
-          const alternatives=dep(x)&&near(d,scale)?[...new Set([rule,j,j+1])]:null;   // the segments ending and starting at point j
-          return segment(pick(n,'table',rule,alternatives,{origin:'table',value:x.value,threshold:points[j][0],distance:d,scale,nodes:sensed(x)}));
-        }
-        if(x.value<=points[0][0])return make(points[0][1]);
-        if(x.value>=points.at(-1)[0])return make(points.at(-1)[1]);
-        let i=1;while(i<points.length&&x.value>points[i][0])i++;
-        const [x0,y0]=points[i-1],[x1,y1]=points[i],slope=(y1-y0)/(x1-x0);
-        return make(y0+(x.value-x0)*slope,combine(x,make(0),slope,0));
+        const m=points.length,segment=k=>{
+          // LTspice treats voltage-dependent ordinates as quasi-static in AC:
+          // preserve their OP values while suppressing their AC derivatives.
+          if(k===0)return ctx?make(points[0][1].value):points[0][1];
+          if(k===m)return ctx?make(points.at(-1)[1].value):points.at(-1)[1];
+          const [x0,y0]=points[k-1],[x1,y1]=points[k],t=(x.value-x0)/(x1-x0),slope=(y1.value-y0.value)/(x1-x0);
+          const partial=combine(x,ctx?make(0):y0,slope,ctx?0:1-t);
+          return make(y0.value+t*(y1.value-y0.value),combine(make(0,partial),ctx?make(0):y1,1,ctx?0:t));
+        };
+        let rule=0;if(x.value<=points[0][0])rule=0;else if(x.value>=points.at(-1)[0])rule=m;else{rule=1;while(rule<m&&x.value>points[rule][0])rule++;}
+        if(!ctx)return segment(rule);
+        let j=0;for(let i=1;i<m;i++)if(Math.abs(x.value-points[i][0])<Math.abs(x.value-points[j][0]))j=i;
+        const d=x.value-points[j][0],scale=Math.max(Math.abs(x.value),Math.abs(points[j][0]));
+        const alternatives=dep(x)&&near(d,scale)?[...new Set([rule,j,j+1])]:null;
+        return segment(pick(n,'table',rule,alternatives,{origin:'table',value:x.value,threshold:points[j][0],distance:d,scale,nodes:sensed(x)}));
       }
       const a=ev(n.left);
       if(n.op==='&'&&!truth(n,'left',a,'&'))return make(0);

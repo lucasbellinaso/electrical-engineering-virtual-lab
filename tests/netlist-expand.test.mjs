@@ -71,7 +71,7 @@ test('B sources reject unsupported expressions and generated-name collisions',()
 });
 
 test('B rejects LTspice boolean semantics but preserves exponentiation, comparison and E/G behavior',()=>{
-  for(const expression of ['1^2','IF(0.25,1,2)','1&0','1|0','!0.25']){
+  for(const expression of ['1^2','1&0','1|0','!0.25']){
     for(const source of [`B1 o 0 V=${expression}`, `.subckt cell o\nB1 o 0 V=${expression}\n.ends\nX1 o cell`]){
       const expanded=expandNetlistText(`test\n${source}\n.end\n`);
       assert.ok(errs(expanded).includes('behavioral-b-boolean'),JSON.stringify(expanded.diagnostics));
@@ -442,4 +442,110 @@ test('the editor reads the same expanded netlist (parameters and library files) 
   const ids = r.state.components.filter((c) => c.type !== 'ground').map((c) => c.id).sort();
   assert.deepEqual(ids, ['R1_X1', 'R2', 'V1']); assert.equal(r.state.components.find((c) => c.id === 'R2').params.value, 100);
   assert.ok(parseNetlistText(t).diagnostics.some((d) => d.code === 'include-unavailable'), 'without files the include is an error, never ignored');
+});
+
+test('B IF uses LTspice threshold, nested .func and keeps E/G semantics',()=>{
+  const net=`IF semantics
+.func choose(x) {if(x,if(x>1,7,6),5)}
+V1 in 0 DC 0.5 AC 1
+B1 a 0 V=choose(V(in))
+B2 b 0 V=if(0.4999,1,2)
+B3 c 0 V=if(0.5,3,4)
+E1 d 0 VALUE={if(0.25,8,9)}
+R1 a 0 1k
+R2 b 0 1k
+R3 c 0 1k
+R4 d 0 1k
+.end
+`;
+  const out=op(net);near(out.a,6);near(out.b,2);near(out.c,3);near(out.d,8);
+  const boundary=net.replace('.end','.ac lin 1 1k 1k\n.end');
+  assert.throws(()=>runCircuitAnalysis({kind:'ac',netlist:boundary}),e=>e.code==='AC_BEHAVIORAL_NONDIFFERENTIABLE');
+  for(const expression of ['if(1,2)','if(1,,3)','if(1,2,3,4)','if(1,2,3']){
+    const r=expandNetlistText(`bad\nB1 o 0 V=${expression}\n.end\n`);
+    assert.ok(errs(r).length,expression);
+  }
+});
+
+
+test('soft limiter width can be stepped through zero',()=>{
+  const net=`step soft width\n.param w=0\n.func lim(x) {dnlim(x,0,w)}\nV1 in 0 0\nB1 out 0 V=lim(V(in))\nR1 out 0 1k\n.step param w list 0 1\n.end\n`;
+  const r=runCircuitAnalysis({kind:'op',netlist:net});
+  near(r.steps.runs[0].result.nodeVoltages.out,0);
+  near(r.steps.runs[1].result.nodeVoltages.out,Math.exp(-1));
+});
+
+
+test('LTspice E/G VALUE accepts optional equals with scoped functions',()=>{
+  const net=`VALUE without equals\nV1 in 0 DC 1 AC 1\nX1 in a b cell gain=2\nR1 a 0 1k\nR2 b 0 1k\n.subckt cell p o1 o2 gain=1\n.func f(x) {gain*x}\nE1 o1 0 VALUE {f(V(p))}\nG1 0 o2 VALUE {1m*f(V(p))}\n.ends\n.ac lin 1 1k 1k\n.end\n`;
+  const expanded=expandNetlistText(net);assert.deepEqual(errs(expanded),[],JSON.stringify(expanded.diagnostics));
+  assert.match(expanded.text,/E1_X1 a 0 VALUE=\{/i);assert.match(expanded.text,/G1_X1 0 b VALUE=\{/i);
+  const dc=op(net);near(dc.a,2);near(dc.b,2);
+  const cond=op('conditions\nE1 a 0 VALUE {if(0.25,1,2)}\nG1 0 b VALUE {1m*if(0.5,3,4)}\nE2 c 0 VALUE={if(0.25,5,6)}\nR1 a 0 1k\nR2 b 0 1k\nR3 c 0 1k\n.end\n');near(cond.a,2);near(cond.b,3);near(cond.c,5);
+  assert.ok(errs(expandNetlistText('bad\nE1 out 0 VALUE {1^2}\n.end\n')).includes('behavioral-b-boolean'));
+  const ac=runCircuitAnalysis({kind:'ac',netlist:net}).result;near(ac.magnitude.a[0],2);near(ac.magnitude.b[0],2);
+  for(const bad of ['VALUE 2','VALUE {V(in)} extra','VALUE = V(in)']){
+    assert.throws(()=>runCircuitAnalysis({kind:'op',netlist:`bad\nE1 out 0 ${bad}\nR1 out 0 1k\n.end\n`}),undefined,bad);
+  }
+});
+
+
+test('behavioral DDT reports its unsupported dynamic model explicitly',()=>{
+  for(const source of ['G1 out 0 VALUE {V(in)*ddt(V(in))} Rpar=1Meg','.func f(x) {ddt(x)}\nG1 out 0 VALUE {f(V(in))}']){
+    const r=expandNetlistText(`ddt\n${source}\n.end\n`);
+    assert.ok(errs(r).includes('behavioral-ddt-unsupported'),JSON.stringify(r.diagnostics));
+  }
+});
+
+test('G VALUE supports Rpar and Cpar with scoped parameters and rejects invalid cases',()=>{
+  const net=`G parallel\nV1 in 0 DC 1 AC 1\nX1 in out cell rp=1k cp=1u\nR1 out 0 1k\n.subckt cell p o rp=2k cp=2u\nG1 0 o VALUE {1m*V(p)} Cpar={cp} Rpar={rp}\n.ends\n.ac lin 1 100 100\n.end\n`;
+  const exp=expandNetlistText(net);assert.deepEqual(errs(exp),[],JSON.stringify(exp.diagnostics));
+  assert.match(exp.text,/R_eevl_G1_X1 0 out/i);assert.match(exp.text,/C_eevl_G1_X1 0 out/i);
+  near(op(net).out,0.5);const ac=runCircuitAnalysis({kind:'ac',netlist:net}).result;
+  near(ac.magnitude.out[0],1/Math.hypot(2,2*Math.PI*100*0.001),1e-8);
+  for(const attrs of ['Rpar=-1','Rpar=0','Cpar=0','Rpar=1k Rpar=2k','Rpar=1k bad=2']){
+    const r=expandNetlistText(`bad\nG1 0 o VALUE {1m} ${attrs}\n.end\n`);
+    assert.ok(errs(r).length,attrs);
+  }
+  const collision=expandNetlistText('bad\nG1 0 o VALUE {1m} Rpar=1k\nR_eevl_G1 o 0 1k\n.end\n');
+  assert.ok(errs(collision).includes('behavioral-b-name-collision'));
+  near(op('if\nG1 0 o VALUE {1m*if(0.25,1,2)} Rpar=1k\nR1 o 0 1k\n.end\n').o,1);
+  near(op('if\nG1 0 o VALUE={1m*if(0.25,1,2)} Rpar=1k\nR1 o 0 1k\n.end\n').o,0.5);
+});
+
+test('same-terminal constant DDT is normalized as an exact capacitor',()=>{
+  const net=`DDT capacitor\n.param cp=1u\nV1 in 0 DC 1 AC 1\nR1 in out 1k\nG1 out 0 VALUE {cp*ddt(V(out))} Rpar=1Meg\n.ac lin 1 1k 1k\n.end\n`;
+  const expanded=expandNetlistText(net);assert.deepEqual(errs(expanded),[],JSON.stringify(expanded.diagnostics));
+  assert.ok(expanded.diagnostics.some(d=>d.code==='behavioral-ddt-capacitor'&&d.severity==='info'));
+  assert.match(expanded.text,/C_eevl_ddt_G1 out 0 0\.000001/i);assert.match(expanded.text,/R_eevl_G1 out 0 1000000/i);
+  const dc=op(net);near(dc.out,1000/1001,1e-8);
+  const stepped=runCircuitAnalysis({kind:'ac',netlist:net.replace('.end','.step param cp list 1u 2u\n.end')});
+  near(stepped.steps.runs[0].result.magnitude.out[0],1/Math.hypot(1.001,2*Math.PI),1e-8);
+  near(stepped.steps.runs[1].result.magnitude.out[0],1/Math.hypot(1.001,4*Math.PI),1e-8);
+  const ac=runCircuitAnalysis({kind:'ac',netlist:net}).result;near(ac.magnitude.out[0],1/Math.hypot(1.001,2*Math.PI),1e-8);
+  const braced=expandNetlistText('braced\nB1 o 0 I={1u}*ddt(V(o))\n.end\n');assert.deepEqual(errs(braced),[],JSON.stringify(braced.diagnostics));assert.match(braced.text,/C_eevl_ddt_G_eevl_B1/i);
+  const scoped=`DDT local\nV1 in 0 DC 1 AC 1\nX1 in a cell cap=1u\nX2 in b cell cap=2u\n.subckt cell p o cap=1n\nR1 p o 1k\nB1 o 0 I={cap}*ddt(V(o,0))\n.ends\n.ac lin 1 1k 1k\n.end\n`;
+  const r=expandNetlistText(scoped);assert.deepEqual(errs(r),[],JSON.stringify(r.diagnostics));
+  assert.match(r.text,/C_eevl_ddt_G_eevl_B1_X1/i);assert.match(r.text,/C_eevl_ddt_G_eevl_B1_X2/i);
+  const a=runCircuitAnalysis({kind:'ac',netlist:scoped}).result;near(a.magnitude.a[0],1/Math.hypot(1,2*Math.PI),1e-8);near(a.magnitude.b[0],1/Math.hypot(1,4*Math.PI),1e-8);
+  for(const body of ['-1u*ddt(V(o))','0*ddt(V(o))'])assert.ok(errs(expandNetlistText(`bad\nG1 o 0 VALUE {${body}}\n.end\n`)).includes('behavioral-ddt-coefficient'));
+  for(const body of ['V(o)*ddt(V(o))','ddt(V(o))+1'])assert.ok(errs(expandNetlistText(`bad\nG1 o 0 VALUE {${body}}\n.end\n`)).includes('behavioral-ddt-unsupported'));
+  const duplicate=expandNetlistText('bad\nG1 o 0 VALUE {1u*ddt(V(o))}\nG1 a 0 VALUE={1}\n.end\n');assert.ok(errs(duplicate).includes('behavioral-ddt-name-collision'));
+  const collision=expandNetlistText('bad\nG1 o 0 VALUE {1u*ddt(V(o))}\nC_eevl_ddt_G1 a 0 1u\n.end\n');assert.ok(errs(collision).includes('behavioral-b-name-collision'));
+});
+
+test('constant controlled DDT preserves input isolation, scope and name safety',()=>{
+  const net=`controlled DDT\nV1 drive 0 DC 0 AC 1\nRctrl drive in 1k\nX1 in a cell cap=1u\nX2 in b cell cap=2u\n.subckt cell control out cap=1n\nG1 out 0 VALUE {cap*ddt(V(control))}\nR1 out 0 1k\n.ends\n.ac lin 1 100 100\n.end\n`;
+  const expanded=expandNetlistText(net);assert.deepEqual(errs(expanded),[],JSON.stringify(expanded.diagnostics));
+  const ac=runCircuitAnalysis({kind:'ac',netlist:net}).result;near(ac.magnitude.a[0],2*Math.PI*100*0.001,1e-8);near(ac.magnitude.b[0],2*Math.PI*100*0.002,1e-8);
+  near(ac.phaseDeg.a[0],-90,1e-8);near(ac.phaseDeg.b[0],-90,1e-8);
+  const stepNet=net.replace('X1 in a cell cap=1u','X1 in a cell cap={cp}').replace(/\.end\s*$/i,'.param cp=1u\n.step param cp list 1u 2u\n.end');
+  const stepped=runCircuitAnalysis({kind:'ac',netlist:stepNet});near(stepped.steps.runs[0].result.magnitude.a[0],2*Math.PI*100*0.001,1e-8);near(stepped.steps.runs[1].result.magnitude.a[0],2*Math.PI*100*0.002,1e-8);
+  assert.equal(expanded.diagnostics.filter(d=>d.code==='behavioral-ddt-capacitor').length,2);
+  const reserved='collision\nV1 in 0 0\nR1 __eevl_ddt_1_a 0 1k\nV_eevl_ddt_2 x 0 0\nG1 out 0 VALUE {1u*ddt(V(in))}\nR2 out 0 1k\n.end\n';
+  const r=expandNetlistText(reserved);assert.deepEqual(errs(r),[],JSON.stringify(r.diagnostics));assert.match(r.text,/E_eevl_ddt_3/i);
+  const duplicate=expandNetlistText('bad\nG1 out 0 VALUE {1u*ddt(V(in))}\nG1 a 0 VALUE={1}\n.end\n');assert.ok(errs(duplicate).includes('behavioral-ddt-name-collision'));
+  const invalid=expandNetlistText('bad\nG1 out 0 VALUE {V(in)*ddt(V(in))}\n.end\n');assert.ok(errs(invalid).includes('behavioral-ddt-unsupported'));
+  const uicNet=net.replace('.ac lin 1 100 100','.tran 1u 10u');
+  assert.throws(()=>runCircuitAnalysis({kind:'tran',netlist:uicNet,options:{tran:{tstep:1e-6,tstop:1e-5,uic:true}}}),e=>e.code==='DDT_CONTROLLED_UIC_UNSUPPORTED');
 });

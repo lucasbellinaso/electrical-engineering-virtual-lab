@@ -275,3 +275,191 @@ test('LTspice reference: exported G VALUE current polarity in OP, AC and transie
   near(lt['v(out)'],expected,5e-3);near(et.nodeVoltages.out.at(-1),lt['v(out)'],5e-3);
   t.diagnostic(`OP LT=${lo['v(out)']} EEVL=${eo.out}; AC 100Hz LT=${la[0]['v(out)'].re}+j${la[0]['v(out)'].im}; tran LT=${lt['v(out)']} EEVL=${et.nodeVoltages.out.at(-1)} analytic=${expected}`);
 });
+
+test('LTspice reference: behavioral IF truth threshold', {skip:!executable,timeout:90000},(t)=>{
+  const values=[-1,0,0.25,0.5,0.5001,1];
+  const deck=`IF threshold\n${values.map((v,i)=>`B${i} y${i} 0 V=if(${v},1,2)\nR${i} y${i} 0 1k`).join('\n')}\n.op\n.end\n`;
+  const result=simulate(deck)[0];
+  const eevl=runCircuitAnalysis({kind:'op',netlist:deck}).result.nodeVoltages;
+  for(let i=0;i<values.length;i++){const expected=values[i]>=0.5?1:2;near(result[`v(y${i})`],expected,1e-9);near(eevl[`y${i}`],expected,1e-9);}
+  t.diagnostic(JSON.stringify(values.map((v,i)=>[v,result[`v(y${i})`]])));
+  for(const dc of [0.25,0.75]){
+    const ac=`IF AC\nV1 in 0 DC ${dc} AC 1\n.func gain(x) {if(x,2*x,3*x)}\nB1 out 0 V=gain(V(in))\nR1 out 0 1k\n.ac lin 2 1k 2k\n.end\n`;
+    const lt=simulate(ac)[0]['v(out)'],ev=runCircuitAnalysis({kind:'ac',netlist:ac}).result;
+    const want=dc>=0.5?2:3;near(lt.re,want,1e-8);near(lt.im,0,1e-8);near(ev.magnitude.out[0],want,1e-8);
+  }
+  const tran=`IF transient\nV1 in 0 PULSE(0 1 0 1u 1u 1 2)\n.func gain(x) {if(x,2*x,3*x)}\nB1 out 0 V=gain(V(in))\nR1 out 0 1k\n.tran 1u 100u 0 1u\n.end\n`;
+  const lt=simulate(tran).at(-1)['v(out)'],ev=runCircuitAnalysis({kind:'tran',netlist:tran}).result;
+  assert.ok(ev.converged);near(lt,2,1e-5);near(ev.nodeVoltages.out.at(-1),lt,1e-5);
+});
+
+test('LTspice reference: exponential soft limits in OP, AC and transient', {skip:!executable,timeout:90000},(t)=>{
+  const xs=[-2,-1,-0.75,-0.5,-0.25,0,0.25,0.5,0.75,1,2];
+  const deck=`soft limits\n${xs.map((x,i)=>`Bu${i} u${i} 0 V=uplim(${x},0,1)\nRu${i} u${i} 0 1k\nBd${i} d${i} 0 V=dnlim(${x},0,1)\nRd${i} d${i} 0 1k`).join('\n')}\n.op\n.end\n`;
+  const lt=simulate(deck)[0],ev=runCircuitAnalysis({kind:'op',netlist:deck}).result.nodeVoltages;
+  for(let i=0;i<xs.length;i++)for(const name of ['u','d'])near(ev[`${name}${i}`],lt[`v(${name}${i})`],1e-6);
+  for(const active of ['x','y','z']){
+    const ac=`soft AC\nVx x 0 DC 0.25 AC ${+(active==='x')}\nVy y 0 DC 0 AC ${+(active==='y')}\nVz z 0 DC 1 AC ${+(active==='z')}\n.func f(a,b,c) {uplim(dnlim(a,b,c),b+1,c)}\nB1 out 0 V=f(V(x),V(y),V(z))\nR1 out 0 1k\n.ac lin 2 1k 2k\n.end\n`;
+    const theirs=simulate(ac)[0]['v(out)'],ours=runCircuitAnalysis({kind:'ac',netlist:ac}).result;
+    near(ours.magnitude.out[0],Math.hypot(theirs.re,theirs.im),1e-7);
+    const phase=ours.phaseDeg.out[0]*Math.PI/180;near(ours.magnitude.out[0]*Math.cos(phase),theirs.re,1e-7);
+  }
+  const tran=`soft tran\nV1 in 0 PULSE(0 0.5 0 1u 1u 1 2)\nB1 out 0 V=dnlim(V(in),0,1)\nR1 out 0 1k\n.tran 1u 100u 0 1u\n.end\n`;
+  const theirs=simulate(tran).at(-1)['v(out)'],ours=runCircuitAnalysis({kind:'tran',netlist:tran}).result;
+  assert.ok(ours.converged);near(ours.nodeVoltages.out.at(-1),theirs,1e-6);
+  t.diagnostic(`OP sampled ${2*xs.length} soft limits; AC varied x, y and width; transient final LT=${theirs}`);
+});
+
+test('LTspice reference: zero-width hard limits in OP and AC', {skip:!executable,timeout:90000},(t)=>{
+  for(const dc of [-1,0,1]){
+    const deck=`hard limit\nVx x 0 DC ${dc} AC 1\nBu u 0 V=uplim(V(x),0,0)\nBd d 0 V=dnlim(V(x),0,0)\nRu u 0 1k\nRd d 0 1k\n.op\n.end\n`;
+    const lt=simulate(deck)[0],ev=runCircuitAnalysis({kind:'op',netlist:deck}).result.nodeVoltages;
+    for(const n of ['u','d'])near(ev[n],lt[`v(${n})`],1e-9);
+    const ac=deck.replace('.op','.ac lin 2 1k 2k'),la=simulate(ac)[0];
+    if(dc===0){
+      near(la['v(u)'].re,0,1e-9);near(la['v(d)'].re,0,1e-9);
+      assert.throws(()=>runCircuitAnalysis({kind:'ac',netlist:ac}),e=>e.code==='AC_BEHAVIORAL_NONDIFFERENTIABLE');
+    }else{
+      const ea=runCircuitAnalysis({kind:'ac',netlist:ac}).result;
+      for(const n of ['u','d'])near(ea.magnitude[n][0],la[`v(${n})`].re,1e-9);
+    }
+  }
+  const tran=`hard limit transient\nVx x 0 PULSE(-1 1 0 1u 1u 1 2)\nBu u 0 V=uplim(V(x),0,0)\nBd d 0 V=dnlim(V(x),0,0)\nRu u 0 1k\nRd d 0 1k\n.tran 1u 100u 0 1u\n.end\n`;
+  const lt=simulate(tran).at(-1),ev=runCircuitAnalysis({kind:'tran',netlist:tran}).result;
+  assert.ok(ev.converged);for(const n of ['u','d'])near(ev.nodeVoltages[n].at(-1),lt[`v(${n})`],1e-8);
+  t.diagnostic('At the hard-limit kink LTspice gives zero AC gain; EEVL reports non-differentiability.');
+});
+
+test('LTspice reference: TABLE with voltage-dependent ordinates', {skip:!executable,timeout:90000},(t)=>{
+  const deck=`dynamic table\nVx x 0 DC 0.25 AC 1\nVy y 0 DC 2 AC 0\n.func curve(a,b) {table(a,0,b,1,2*b,2,3*b)}\nB1 out 0 V=curve(V(x),V(y))\nR1 out 0 1k\n.op\n.end\n`;
+  const lt=simulate(deck)[0]['v(out)'],ev=runCircuitAnalysis({kind:'op',netlist:deck});
+  near(lt,2.5,1e-8);near(ev.result.nodeVoltages.out,lt,1e-8);
+  assert.ok(ev.diagnostics.some(d=>d.code==='behavioral-table-approximation'));
+  for(const active of ['x','y']){
+    const ac=deck.replace('DC 0.25 AC 1',`DC 0.25 AC ${+(active==='x')}`).replace('DC 2 AC 0',`DC 2 AC ${+(active==='y')}`).replace('.op','.ac lin 2 1k 2k');
+    const la=simulate(ac)[0]['v(out)'],ea=runCircuitAnalysis({kind:'ac',netlist:ac}).result;
+    near(ea.magnitude.out[0],Math.hypot(la.re,la.im),1e-8);near(la.re,active==='x'?2:0,1e-8);
+  }
+  const tran=deck.replace('Vy y 0 DC 2 AC 0','Vy y 0 PULSE(0 2 0 1u 1u 1 2)').replace('.op','.tran 1u 100u 0 1u');
+  const ltTran=simulate(tran).at(-1)['v(out)'],eeTran=runCircuitAnalysis({kind:'tran',netlist:tran}).result;
+  assert.ok(eeTran.converged);near(eeTran.nodeVoltages.out.at(-1),ltTran,1e-6);
+  const feedback=`dynamic table feedback\nVx x 0 0.25\nB1 out 0 V=1+0.1*table(V(x),0,V(out),1,2*V(out))\nR1 out 0 1k\n.op\n.end\n`;
+  const ltFb=simulate(feedback)[0]['v(out)'],eeFb=runCircuitAnalysis({kind:'op',netlist:feedback}).result.nodeVoltages.out;
+  near(eeFb,1/0.875,1e-9);near(eeFb,ltFb,5e-5);
+  const exportDeck=`TABLE export\nVx x 0 DC 0.25 AC 1\nVy y 0 DC 2 AC 0\nE1 out 0 VALUE={table(V(x),0,V(y),1,2*V(y),2,3*V(y))}\nR1 out 0 1k\n.op\n.end\n`;
+  const translated=translateNetlist(exportDeck,'ltspice');assert.ok(translated.ok,JSON.stringify(translated.diagnostics));
+  near(simulate(translated.text)[0]['v(out)'],2.5,1e-8);
+  for(const active of ['x','y']){
+    const ac=translated.text.replace('DC 0.25 AC 1',`DC 0.25 AC ${+(active==='x')}`).replace('DC 2 AC 0',`DC 2 AC ${+(active==='y')}`).replace('.op','.ac lin 2 1k 2k');
+    const out=simulate(ac)[0]['v(out)'];near(out.re,active==='x'?2:0,1e-8);near(out.im,0,1e-8);
+  }
+  t.diagnostic(`OP LT=${lt} EEVL=${ev.result.nodeVoltages.out}; AC gains x=2, y=0; tran=${ltTran}; feedback LT=${ltFb}, EEVL=${eeFb}`);
+});
+
+test('LTspice reference: long .func TABLE with 61 dynamic pairs', {skip:!executable,timeout:90000},(t)=>{
+  const pairs=Array.from({length:61},(_,i)=>`${i/2},${(i*1.23456789).toFixed(8)}*y`).join(',');
+  const common=`.func curve(x,y) {table(x,${pairs})}\nB1 out 0 V=curve(V(x),V(y))\nR1 out 0 1k\n`;
+  const op=`long table\nVx x 0 DC 12.25 AC 1\nVy y 0 DC 2 AC 0\n${common}.op\n.end\n`;
+  const lt=simulate(op)[0]['v(out)'],ev=runCircuitAnalysis({kind:'op',netlist:op});
+  near(lt,24.5*1.23456789*2,1e-5);near(ev.result.nodeVoltages.out,lt,1e-5);
+  for(const active of ['x','y']){
+    const ac=op.replace('DC 12.25 AC 1',`DC 12.25 AC ${+(active==='x')}`).replace('DC 2 AC 0',`DC 2 AC ${+(active==='y')}`).replace('.op','.ac lin 2 1k 2k');
+    const la=simulate(ac)[0]['v(out)'],ea=runCircuitAnalysis({kind:'ac',netlist:ac}).result;
+    near(ea.magnitude.out[0],Math.hypot(la.re,la.im),1e-7);near(la.re,active==='x'?2*1.23456789*2:0,1e-7);
+  }
+  const tran=op.replace('Vx x 0 DC 12.25 AC 1','Vx x 0 PULSE(0 12.25 0 1u 1u 1 2)').replace('.op','.tran 1u 100u 0 1u');
+  const ltTran=simulate(tran).at(-1)['v(out)'],eeTran=runCircuitAnalysis({kind:'tran',netlist:tran}).result;
+  assert.ok(eeTran.converged);near(eeTran.nodeVoltages.out.at(-1),ltTran,1e-5);
+  t.diagnostic(`61 pairs; OP LT=${lt} EEVL=${ev.result.nodeVoltages.out}; transient LT=${ltTran}`);
+});
+
+test('LTspice reference: E/G VALUE without equals', {skip:!executable,timeout:90000},(t)=>{
+  const deck=`VALUE syntax\nV1 in 0 DC 1 AC 1\nX1 in a b cell gain=2\nR1 a 0 1k\nR2 b 0 1k\n.subckt cell p o1 o2 gain=1\n.func f(x) {gain*x}\nE1 o1 0 VALUE {f(V(p))}\nG1 0 o2 VALUE {1m*f(V(p))}\n.ends\n.op\n.end\n`;
+  const lt=simulate(deck)[0],ev=runCircuitAnalysis({kind:'op',netlist:deck}).result.nodeVoltages;
+  for(const n of ['a','b']){near(lt[`v(${n})`],2,1e-8);near(ev[n],lt[`v(${n})`],1e-8);}
+  const ac=deck.replace('.op','.ac lin 2 1k 2k'),la=simulate(ac)[0],ea=runCircuitAnalysis({kind:'ac',netlist:ac}).result;
+  for(const n of ['a','b']){near(la[`v(${n})`].re,2,1e-8);near(ea.magnitude[n][0],2,1e-8);}
+  const tran=deck.replace('V1 in 0 DC 1 AC 1','V1 in 0 PULSE(0 1 0 1u 1u 1 2)').replace('.op','.tran 1u 100u 0 1u');
+  const ltr=simulate(tran).at(-1),etr=runCircuitAnalysis({kind:'tran',netlist:tran}).result;
+  assert.ok(etr.converged);for(const n of ['a','b'])near(etr.nodeVoltages[n].at(-1),ltr[`v(${n})`],1e-6);
+  const condition='VALUE if\nE1 out 0 VALUE {if(0.25,1,2)}\nG1 0 gout VALUE {1m*if(0.5,3,4)}\nR1 out 0 1k\nR2 gout 0 1k\n.op\n.end\n';
+  const lc=simulate(condition)[0],ec=runCircuitAnalysis({kind:'op',netlist:condition}).result.nodeVoltages;
+  near(lc['v(out)'],2,1e-8);near(ec.out,lc['v(out)'],1e-8);near(lc['v(gout)'],3,1e-8);near(ec.gout,lc['v(gout)'],1e-8);
+  t.diagnostic(`E/G OP=2, AC gain=2, transient=2; LTspice IF(0.25)=${lc['v(out)']}, IF(0.5)=${lc['v(gout)']}`);
+});
+
+test('LTspice reference: E/G VALUE current probes', {skip:!executable,timeout:90000},(t)=>{
+  const deck=`EG current probes\nV1 in 0 DC 2 AC 1\nR1 in 0 1k\nE1 a 0 VALUE {-1000*I(V1)}\nG1 0 b VALUE={-I(V1)}\nE2 c 0 VALUE {1000*I(R1)}\nG2 0 d VALUE={I(R1)}\nRa a 0 1k\nRb b 0 1k\nRc c 0 1k\nRd d 0 1k\n.op\n.end\n`;
+  const lt=simulate(deck)[0],ev=runCircuitAnalysis({kind:'op',netlist:deck});
+  for(const n of ['a','b','c','d']){near(lt[`v(${n})`],2,1e-6);near(ev.result.nodeVoltages[n],lt[`v(${n})`],1e-6);}
+  assert.ok(ev.diagnostics.some(d=>d.code==='behavioral-b-resistor-approximation'));
+  const ac=deck.replace('.op','.ac lin 2 1k 2k'),la=simulate(ac)[0],ea=runCircuitAnalysis({kind:'ac',netlist:ac}).result;
+  for(const n of ['a','b','c','d']){const want=['a','b'].includes(n)?1:0;near(la[`v(${n})`].re,want,1e-8);near(ea.magnitude[n][0],want,1e-8);}
+  const tran=deck.replace('V1 in 0 DC 2 AC 1','V1 in 0 PULSE(0 2 0 1u 1u 1 2)').replace('.op','.tran 1u 100u 0 1u');
+  const ltr=simulate(tran).at(-1),etr=runCircuitAnalysis({kind:'tran',netlist:tran}).result;assert.ok(etr.converged);
+  for(const n of ['a','b','c','d'])near(etr.nodeVoltages[n].at(-1),ltr[`v(${n})`],1e-6);
+  t.diagnostic('E/G I(V) and I(R): OP=2 V; AC gains 1 and 0; transient final=2 V.');
+});
+
+test('LTspice reference: behavioral LOG is natural', {skip:!executable,timeout:90000},(t)=>{
+ const deck='log behavior\nV1 in 0 DC 2 AC 1\nE1 out 0 VALUE {log(V(in))}\nR1 out 0 1k\n.op\n.end\n';
+ const lt=simulate(deck)[0]['v(out)'],ev=runCircuitAnalysis({kind:'op',netlist:deck}).result.nodeVoltages.out;
+ near(lt,Math.log(2),1e-7);near(ev,lt,1e-7);
+ const ac=deck.replace('.op','.ac lin 2 1k 2k'),la=simulate(ac)[0]['v(out)'],ea=runCircuitAnalysis({kind:'ac',netlist:ac}).result;
+ near(la.re,0.5,1e-9);near(ea.magnitude.out[0],0.5,1e-9);
+ const tran=deck.replace('V1 in 0 DC 2 AC 1','V1 in 0 PULSE(1 2 0 1u 1u 1 2)').replace('.op','.tran 1u 100u 0 1u');
+ const ltr=simulate(tran).at(-1)['v(out)'],etr=runCircuitAnalysis({kind:'tran',netlist:tran}).result;assert.ok(etr.converged);near(etr.nodeVoltages.out.at(-1),ltr,1e-7);
+ t.diagnostic(`LOG(2): OP LT=${lt} EEVL=${ev}; AC gain=0.5; transient LT=${ltr}`);
+});
+
+test('LTspice reference: nested functions expanded above 16k', {skip:!executable,timeout:90000},(t)=>{
+  const pairs=Array.from({length:61},(_,i)=>`${i/2},${(i*1.23456789).toFixed(8)}`).join(',');
+  const repeated=Array.from({length:30},()=> 'curve(x)').join('+');
+  const net=`large expression\n.func curve(x) {table(x,${pairs})}\n.func sum(x) {${repeated}}\nV1 in 0 DC 12.25 AC 1\nB1 out 0 V=sum(V(in))\nR1 out 0 1k\n.op\n.end\n`;
+  const lt=simulate(net)[0]['v(out)'],ev=runCircuitAnalysis({kind:'op',netlist:net}).result.nodeVoltages.out;
+  near(ev,30*24.5*1.23456789,1e-8);near(lt,ev,5e-4);
+  const ac=net.replace('.op','.ac lin 2 1k 2k'),la=simulate(ac)[0]['v(out)'],ea=runCircuitAnalysis({kind:'ac',netlist:ac}).result;
+  near(la.re,30*2*1.23456789,1e-6);near(ea.magnitude.out[0],la.re,1e-6);
+  const tran=net.replace('V1 in 0 DC 12.25 AC 1','V1 in 0 PULSE(0 12.25 0 1u 1u 1 2)').replace('.op','.tran 1u 100u 0 1u');
+  const ltr=simulate(tran).at(-1)['v(out)'],etr=runCircuitAnalysis({kind:'tran',netlist:tran}).result;assert.ok(etr.converged);near(etr.nodeVoltages.out.at(-1),ltr,5e-4);
+  t.diagnostic(`large expression OP LT=${lt} EEVL=${ev}; AC=${la.re}; transient LT=${ltr}`);
+});
+
+test('LTspice reference: G VALUE Rpar and Cpar', {skip:!executable,timeout:90000},(t)=>{
+ const deck=`G parallel\nV1 in 0 DC 1 AC 1\nX1 in out cell rp=1k cp=1u\nR1 out 0 1k\n.subckt cell p o rp=2k cp=2u\nG1 0 o VALUE {1m*V(p)} Cpar={cp} Rpar={rp}\n.ends\n.op\n.end\n`;
+ const lt=simulate(deck)[0]['v(out)'],ev=runCircuitAnalysis({kind:'op',netlist:deck}).result.nodeVoltages.out;
+ near(lt,0.5,1e-7);near(ev,lt,1e-7);
+ const ac=deck.replace('.op','.ac lin 2 100 200'),la=simulate(ac)[0]['v(out)'],ea=runCircuitAnalysis({kind:'ac',netlist:ac}).result;
+ near(ea.magnitude.out[0],Math.hypot(la.re,la.im),1e-7);near(la.re,2/(4+(2*Math.PI*100*0.001)**2),1e-7);
+ const tran=deck.replace('V1 in 0 DC 1 AC 1','V1 in 0 PULSE(0 1 0 1u 1u 1 2)').replace('.op','.tran 2u 5m 0 2u');
+ const ltr=simulate(tran).at(-1)['v(out)'],etr=runCircuitAnalysis({kind:'tran',netlist:tran}).result;assert.ok(etr.converged);near(etr.nodeVoltages.out.at(-1),ltr,5e-4);
+ t.diagnostic(`G Rpar/Cpar OP LT=${lt} EEVL=${ev}; AC=${la.re}+j${la.im}; transient LT=${ltr}`);
+});
+
+test('LTspice reference: constant same-terminal DDT', {skip:!executable,timeout:90000},(t)=>{
+ const deck='DDT capacitor\nV1 in 0 DC 1 AC 1\nR1 in out 1k\nG1 out 0 VALUE {1u*ddt(V(out))}\nR2 in outb 1k\nB1 outb 0 I=1u*ddt(V(outb))\n.op\n.end\n';
+ const opLt=simulate(deck)[0],opEe=runCircuitAnalysis({kind:'op',netlist:deck}).result.nodeVoltages;for(const n of ['out','outb']){near(opLt[`v(${n})`],1,1e-7);near(opEe[n],opLt[`v(${n})`],1e-7);}const op=opLt['v(out)'],eo=opEe.out;
+ const ac=deck.replace('.op','.ac lin 2 1000 2000'),acLt=simulate(ac)[0],ea=runCircuitAnalysis({kind:'ac',netlist:ac}).result,la=acLt['v(out)'];
+ for(const n of ['out','outb'])near(ea.magnitude[n][0],Math.hypot(acLt[`v(${n})`].re,acLt[`v(${n})`].im),1e-8);near(la.re,1/(1+(2*Math.PI)**2),1e-8);
+ const tran=deck.replace('V1 in 0 DC 1 AC 1','V1 in 0 PULSE(0 1 0 1n 1n 1 2)').replace('.op','.tran 10u 1m 0 10u');
+ const trLt=simulate(tran).at(-1),lt=trLt['v(out)'],ev=runCircuitAnalysis({kind:'tran',netlist:tran}).result;assert.ok(ev.converged);for(const n of ['out','outb'])near(ev.nodeVoltages[n].at(-1),trLt[`v(${n})`],0.003);near(lt,1-Math.exp(-1),0.003);
+ const uic=tran.replace('.tran 10u 1m 0 10u','.tran 10u 1m 0 10u uic');
+ const uicLt=simulate(uic).at(-1),uicEe=runCircuitAnalysis({kind:'tran',netlist:uic}).result;assert.ok(uicEe.converged);
+ for(const n of ['out','outb'])near(uicEe.nodeVoltages[n].at(-1),uicLt[`v(${n})`],0.003);
+ t.diagnostic(`OP LT=${op} EEVL=${eo}; AC LT=${la.re}+j${la.im}; transient LT=${lt} EEVL=${ev.nodeVoltages.out.at(-1)}`);
+});
+
+test('LTspice reference: controlled constant DDT', {skip:!executable,timeout:90000},(t)=>{
+ const deck='controlled DDT\nV1 drive 0 DC 0 AC 1\nRin drive in 1k\nG1 out 0 VALUE {1u*ddt(V(in))}\nR1 out 0 1k\nB1 outb 0 I=1u*ddt(V(in))\nRb outb 0 1k\n.op\n.end\n';
+ const opLt=simulate(deck)[0],opEe=runCircuitAnalysis({kind:'op',netlist:deck}).result.nodeVoltages,lt=opLt['v(out)'];for(const n of ['out','outb']){near(opLt[`v(${n})`],0,1e-8);near(opEe[n],opLt[`v(${n})`],1e-8);}
+ const ac=deck.replace('.op','.ac lin 2 100 200'),acLt=simulate(ac)[0],la=acLt['v(out)'],ea=runCircuitAnalysis({kind:'ac',netlist:ac}).result;
+ near(la.re,0,1e-9);near(la.im,-2*Math.PI*100*0.001,1e-8);for(const n of ['out','outb']){near(ea.magnitude[n][0],Math.hypot(acLt[`v(${n})`].re,acLt[`v(${n})`].im),1e-8);near(ea.phaseDeg[n][0],-90,1e-8);}
+ const tran=deck.replace('V1 drive 0 DC 0 AC 1','V1 drive 0 PWL(0 0 1m 1 2m 1)').replace('.op','.tran 5u 0.5m 0 5u');
+ const trLt=simulate(tran).at(-1),ltr=trLt['v(out)'],etr=runCircuitAnalysis({kind:'tran',netlist:tran}).result;assert.ok(etr.converged);near(ltr,-1,1e-5);for(const n of ['out','outb'])near(etr.nodeVoltages[n].at(-1),trLt[`v(${n})`],1e-5);
+ const uic=tran.replace('.tran 5u 0.5m 0 5u','.tran 5u 0.5m 0 5u uic');
+ const lu=simulate(uic).at(-1)['v(out)'];near(lu,-1,1e-5);assert.throws(()=>runCircuitAnalysis({kind:'tran',netlist:uic}),e=>e.code==='DDT_CONTROLLED_UIC_UNSUPPORTED');
+ const differential='differential DDT\nVa a 0 DC 0 AC 1\nVb b 0 DC 0 AC 0.25\nG1 out 0 VALUE {1u*ddt(V(a,b))}\nR1 out 0 1k\n.ac lin 2 100 200\n.end\n';
+ const ld=simulate(differential)[0]['v(out)'],ed=runCircuitAnalysis({kind:'ac',netlist:differential}).result;
+ near(ld.im,-0.75*2*Math.PI*100*0.001,1e-8);near(ed.magnitude.out[0],Math.hypot(ld.re,ld.im),1e-8);near(ed.phaseDeg.out[0],-90,1e-8);
+ t.diagnostic(`controlled DDT OP=${lt}, AC=${la.re}+j${la.im}, transient LT=${ltr} EEVL=${etr.nodeVoltages.out.at(-1)}`);
+});

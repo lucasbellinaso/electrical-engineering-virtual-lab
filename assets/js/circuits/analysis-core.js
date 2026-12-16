@@ -77,6 +77,16 @@ export function runCircuitAnalysis(request) {
   };
   const solve = (text, dir, laplace) => {
     const o = {...options};
+    const uic=kind==='tran' && (options.tran?.uic ?? /^\s*\.tran\b[^;\r\n$]*\suic(?:\s|;|\$|$)/im.test(text));
+    if(uic){
+      const cards=text.split(/\r?\n/).map(line=>line.trim().split(/\s+/)[0]?.toLowerCase()??'');
+      const names=new Set(cards);
+      for(const name of cards){
+        const match=/^c_eevl_ddt_(\d+(?:_[a-z0-9_]+)?)$/i.exec(name);
+        if(match && names.has(`e_eevl_ddt_${match[1]}`) && names.has(`f_eevl_ddt_${match[1]}`))
+          throw Object.assign(new Error('UIC is not supported for buffered constant-DDT sources; their initialization requires a consistent auxiliary capacitor voltage.'),{code:'DDT_CONTROLLED_UIC_UNSUPPORTED'});
+      }
+    }
     let ic = dir.ic;
     // .ic on a LAPLACE state node with UIC: IC= of its state capacitor (SPICE semantics; laplace-source.js applyLaplaceStateIC)
     if (kind === 'tran' && laplace?.length && Object.keys(ic).length && (options.tran?.uic ?? /^\s*\.tran\b[^\n]*\suic\s*$/im.test(text))) ({text, ic} = applyLaplaceStateIC(text, laplace, ic));

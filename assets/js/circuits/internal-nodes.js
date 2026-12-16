@@ -20,8 +20,11 @@ export const SUBCKT_INTERNAL_NODE = /^x[a-z0-9_.$:-]*?_eevl_[a-z0-9_]+$/i;
 /** Internal current-probe nodes for B sources. */
 export const B_CURRENT_INTERNAL_NODE = /^__eevl_(?:bprobe|rprobe|rnode)_\d+$/i;
 
+/** Auxiliary buffered-capacitor nodes of controlled constant-DDT sources. */
+export const DDT_INTERNAL_NODE = /^(?:__eevl_ddt_\d+_[ab]|ip_c_eevl_ddt_\d+(?:_[a-z0-9_]+)?)$/i;
+
 /** True when a result node is an internal node of the simulator (not shown in the editor's result lists). */
-export const isInternalNode = (node) => typeof node === 'string' && (LAPLACE_INTERNAL_NODE.test(node) || SUBCKT_INTERNAL_NODE.test(node) || B_CURRENT_INTERNAL_NODE.test(node));
+export const isInternalNode = (node) => typeof node === 'string' && (LAPLACE_INTERNAL_NODE.test(node) || SUBCKT_INTERNAL_NODE.test(node) || B_CURRENT_INTERNAL_NODE.test(node) || DDT_INTERNAL_NODE.test(node));
 
 /** Node names without the internal ones, order kept (a new array). */
 export const visibleNodes = (nodes) => Array.from(nodes ?? [], String).filter((n) => !isInternalNode(n));

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {expandNetlistText} from '../assets/js/circuits/netlist-expand.js';
+import {expandNetlistText,EXPAND_LIMITS} from '../assets/js/circuits/netlist-expand.js';
 import {runCircuitAnalysis} from '../assets/js/circuits/analysis-core.js';
 
 const errors = text => expandNetlistText(text).diagnostics.filter(d => d.severity === 'error');
@@ -48,7 +48,7 @@ test('.func rejects malformed, recursive, reserved and unsafe constructs',()=>{
 });
 
 test('.func cannot smuggle LTspice boolean operators into B expressions',()=>{
-  for(const expression of ['if(x,1,0)','x^2','x&1','!x']){
+  for(const expression of ['x^2','x&1','!x']){
     const r=errors(`bad\n.func f(x) {${expression}}\nB1 o 0 V=f(0.25)\n.end\n`);
     assert.ok(r.some(d=>d.code==='behavioral-b-boolean'),JSON.stringify(r));
   }
@@ -111,4 +111,34 @@ test('LAPLACE function is re-expanded for each stepped parameter',()=>{
   const result=runCircuitAnalysis({kind:'ac',netlist:net});
   near(result.steps.runs[0].result.magnitude.out[0],1/Math.SQRT2);
   near(result.steps.runs[1].result.magnitude.out[0],1/Math.sqrt(1.25));
+});
+
+
+test('long .func TABLE supports 61 pairs while keeping expansion limits',()=>{
+  const pairs=Array.from({length:61},(_,i)=>`${i/2},${(i*1.23456789).toFixed(8)}*y`).join(',');
+  const body=`table(x,${pairs})`;assert.ok(body.length>EXPAND_LIMITS.maxExpression);assert.ok(body.length<EXPAND_LIMITS.maxFunctionText);
+  const net=`long TABLE\n.func curve(x,y) {${body}}\nVx x 0 DC 12.25 AC 1\nVy y 0 DC 2 AC 0\nB1 out 0 V=curve(V(x),V(y))\nR1 out 0 1k\n.ac lin 1 1k 1k\n.end\n`;
+  const expanded=expandNetlistText(net);assert.deepEqual(errors(net),[],JSON.stringify(expanded.diagnostics));
+  assert.ok(expanded.diagnostics.some(d=>d.code==='behavioral-table-approximation'));
+  near(runCircuitAnalysis({kind:'op',netlist:net}).result.nodeVoltages.out,24.5*1.23456789*2);
+  near(runCircuitAnalysis({kind:'ac',netlist:net}).result.magnitude.out[0],2*1.23456789*2);
+  const tooLong='1+'.repeat(Math.ceil(EXPAND_LIMITS.maxFunctionBody/2))+'1';
+  assert.ok(errors(`bad\n.func f(x) {${tooLong}}\nB1 o 0 V=f(1)\n.end\n`).some(d=>d.code==='func-size'));
+  const duplicated=Array.from({length:15},()=> 'double(').join('')+'1'+')'.repeat(15);
+  assert.ok(errors(`bad\n.func double(x) {x+x}\nB1 o 0 V=${duplicated}\n.end\n`).some(d=>d.code==='func-expansion'));
+  const tooMany=Array.from({length:65},(_,i)=>`${i},${i}`).join(',');
+  assert.ok(errors(`bad\n.func f(x) {table(x,${tooMany})}\nB1 o 0 V=f(1)\n.end\n`).some(d=>d.code==='behavioral-expression'));
+});
+
+test('function expansion accepts a bounded expression above 16k without stack overflow',()=>{
+  const pairs=Array.from({length:61},(_,i)=>`${i/2},${(i*1.23456789).toFixed(8)}`).join(',');
+  const repeated=Array.from({length:30},()=> 'curve(x)').join('+');
+  const net=`large expression\n.func curve(x) {table(x,${pairs})}\n.func sum(x) {${repeated}}\nV1 in 0 DC 12.25 AC 1\nB1 out 0 V=sum(V(in))\nR1 out 0 1k\n.ac lin 1 1k 1k\n.end\n`;
+  const expanded=expandNetlistText(net);assert.deepEqual(errors(net),[],JSON.stringify(expanded.diagnostics));
+  assert.ok(expanded.text.length>16504);assert.ok(expanded.text.length<EXPAND_LIMITS.maxFunctionText);
+  const op=runCircuitAnalysis({kind:'op',netlist:net}).result.nodeVoltages.out;
+  near(op,30*24.5*1.23456789);
+  const ac=runCircuitAnalysis({kind:'ac',netlist:net}).result;near(ac.magnitude.out[0],30*2*1.23456789);
+  const deep=Array.from({length:600},()=> 'V(in)').join('+');
+  assert.ok(errors(`deep\nB1 out 0 V=${deep}\n.end\n`).some(d=>/AST depth limit/.test(d.message)));
 });

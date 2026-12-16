@@ -1360,6 +1360,130 @@ try {
     await setType('op'); await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result table')"), 'operating point computed', 30000);
   });
+  await step('controlled constant DDT: import and simulate', async () => {
+    const text='controlled DDT\nV1 drive 0 DC 0 AC 1\nRin drive in 1k\nG1 out 0 VALUE {1u*ddt(V(in))}\nR1 out 0 1k\n.ac lin 2 100 200\n.end\n';
+    const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'ddt-controlled.cir')`);
+    assert.equal(opened.ok,true,JSON.stringify(opened));
+    const generated=await netlist();assert.match(generated,/F_eevl_ddt_1/i);assert.match(generated,/C_eevl_ddt_1/i);
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='op';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(()=>ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"),'controlled DDT operating point',30000);
+    assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"),false,await ev("document.querySelector('#op-result').textContent"));
+    const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(result).every(v=>Math.abs(v)<1e-8),JSON.stringify(result));
+    await ev(`${H}.stack.setParam('R1','measureV',true);true`);
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='ac';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(()=>ev("JSON.parse(document.querySelector('#an-status').dataset.result||'{}').kind==='ac'||!!document.querySelector('#an-status .ce-err')"),'controlled DDT AC',30000);
+    assert.equal(await ev("!!document.querySelector('#an-status .ce-err')"),false,await ev("document.querySelector('#an-status').textContent"));
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='tran';e.dispatchEvent(new Event('change',{bubbles:true}));const u=document.querySelector('#sim-tran-uic');u.checked=true;u.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(()=>ev("!!document.querySelector('#an-status .ce-err')"),'controlled DDT UIC refusal',30000);
+    const uicError=await ev("document.querySelector('#an-status .ce-err').textContent");assert.match(uicError,/UIC/);assert.match(uicError,/DDT/);
+
+  });
+  await step('constant DDT: import and simulate', async () => {
+    const text='DDT capacitor\nV1 in 0 DC 1 AC 1\nR1 in out 1k\nG1 out 0 VALUE {1u*ddt(V(out))}\n.op\n.end\n';
+    const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'ddt-constant.cir')`);
+    assert.equal(opened.ok,true,JSON.stringify(opened.diagnostics));
+    await wait(()=>ev(`${H}.doc.state.components.some(c=>c.id==='C_eevl_ddt_G1')`),'equivalent capacitor is drawn');
+    const generated=await netlist();assert.match(generated,/C_eevl_ddt_G1/i);
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='op';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(()=>ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"),'DDT operating point',30000);
+    assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"),false,await ev("document.querySelector('#op-result').textContent"));
+    const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(result).some(v=>Math.abs(v-1)<1e-8),JSON.stringify(result));
+  });
+  await step('G VALUE parallel devices: import and simulate', async () => {
+    const text='G parallel\nV1 in 0 1\nG1 0 out VALUE {1m*V(in)} Rpar=1k Cpar=1u\nR1 out 0 1k\n.op\n.end\n';
+    const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'gparallel.cir')`);
+    assert.equal(opened.ok,true,JSON.stringify(opened.diagnostics));
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='op';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(()=>ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"),'G parallel operating point',30000);
+    assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"),false,await ev("document.querySelector('#op-result').textContent"));
+    const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(result).some(v=>Math.abs(v-0.5)<1e-8),JSON.stringify(result));
+  });
+  await step('E/G current probes: import and simulate', async () => {
+    const text='EG current probes\nV1 in 0 2\nR1 in 0 1k\nE1 a 0 VALUE {-1000*I(V1)}\nG1 0 b VALUE={I(R1)}\nRa a 0 1k\nRb b 0 1k\n.op\n.end\n';
+    const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'eg-probes.cir')`);
+    assert.equal(opened.ok,true,JSON.stringify(opened.diagnostics));assert.ok(opened.warnings?.length,JSON.stringify(opened));
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='op';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(()=>ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"),'EG probes operating point',30000);
+    assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"),false,await ev("document.querySelector('#op-result').textContent"));
+    assert.equal(await ev("!!document.querySelector('#op-result [data-code=behavioral-b-resistor-approximation]')"),true);
+    const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(result).filter(v=>Math.abs(v-2)<1e-8).length>=2,JSON.stringify(result));
+  });
+  await step('E/G VALUE without equals: import and simulate', async () => {
+    const text='VALUE syntax\nV1 in 0 1\nE1 a 0 VALUE {if(0.25,1,2)*V(in)}\nG1 0 b VALUE {1m*V(in)}\nR1 a 0 1k\nR2 b 0 1k\n.op\n.end\n';
+    const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'value-no-equals.cir')`);
+    assert.equal(opened.ok,true,JSON.stringify(opened.diagnostics));
+    const generated=await netlist();assert.match(generated,/VALUE=\{/i);
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='op';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(()=>ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"),'VALUE operating point',30000);
+    assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"),false,await ev("document.querySelector('#op-result').textContent"));
+    const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(result).some(v=>Math.abs(v-2)<1e-8),JSON.stringify(result));
+  });
+  await step('B expanded expression above 16k: import and simulate', async () => {
+    const pairs=Array.from({length:61},(_,i)=>`${i/2},${(i*1.23456789).toFixed(8)}`).join(',');
+    const repeated=Array.from({length:30},()=> 'curve(x)').join('+');
+    const text=`large expression\n.func curve(x) {table(x,${pairs})}\n.func sum(x) {${repeated}}\nV1 in 0 12.25\nB1 out 0 V=sum(V(in))\nR1 out 0 1k\n.op\n.end\n`;
+    const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'large-expression.cir')`);
+    assert.equal(opened.ok,true,JSON.stringify(opened.diagnostics));
+    const generated=await netlist();assert.ok(generated.length>16504);
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='op';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(()=>ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"),'large expression operating point',30000);
+    assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"),false,await ev("document.querySelector('#op-result').textContent"));
+    const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(result).some(v=>Math.abs(v-30*24.5*1.23456789)<1e-6),JSON.stringify(result));
+  });
+  await step('B long TABLE: import and simulate', async () => {
+    const pairs=Array.from({length:61},(_,i)=>`${i/2},${(i*1.23456789).toFixed(8)}*y`).join(',');
+    const text=`long table\n.func curve(x,y) {table(x,${pairs})}\nVx x 0 12.25\nVy y 0 2\nB1 out 0 V=curve(V(x),V(y))\nR1 out 0 1k\n.op\n.end\n`;
+    const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'longtable.cir')`);
+    assert.equal(opened.ok,true,JSON.stringify(opened.diagnostics));
+    assert.ok(opened.warnings?.length,JSON.stringify(opened));
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='op';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(()=>ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"),'long TABLE operating point',30000);
+    assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"),false,await ev("document.querySelector('#op-result').textContent"));
+    assert.equal(await ev("!!document.querySelector('#op-result [data-code=behavioral-table-approximation]')"),true);
+    const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(result).some(v=>Math.abs(v-24.5*1.23456789*2)<1e-6),JSON.stringify(result));
+  });
+  await step('B TABLE dynamic values: import and simulate', async () => {
+    const text='B TABLE values\nVx x 0 0.25\nVy y 0 2\n.func curve(a,b) {table(a,0,b,1,2*b,2,3*b)}\nB1 out 0 V=curve(V(x),V(y))\nR1 out 0 1k\n.op\n.end\n';
+    const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'btable.cir')`);
+    assert.equal(opened.ok,true,JSON.stringify(opened.diagnostics));
+    assert.ok(opened.warnings?.length,JSON.stringify(opened));
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='op';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(()=>ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"),'B TABLE operating point',30000);
+    assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"),false,await ev("document.querySelector('#op-result').textContent"));
+    assert.equal(await ev("!!document.querySelector('#op-result [data-code=behavioral-table-approximation]')"),true);
+    const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(result).some(v=>Math.abs(v-2.5)<1e-8),JSON.stringify(result));
+  });
+  await step('B soft limits: import and simulate', async () => {
+    const text='B soft limits\nV1 in 0 0.5\nB1 out 0 V=dnlim(V(in),0,1)\nR1 out 0 1k\nB2 out2 0 V=uplim(V(in),0.25,0)\nR2 out2 0 1k\n.op\n.end\n';
+    const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'bsoft.cir')`);
+    assert.equal(opened.ok,true,JSON.stringify(opened.diagnostics));
+    assert.match(await netlist(),/dnlim\s*\(/i);
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='op';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(()=>ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"),'B soft operating point',30000);
+    assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"),false,await ev("document.querySelector('#op-result').textContent"));
+    const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(result).some(v=>Math.abs(v-Math.exp(-0.5))<1e-8),JSON.stringify(result));
+    assert.ok(Object.values(result).some(v=>Math.abs(v-0.25)<1e-8),JSON.stringify(result));
+  });
+  await step('B IF: import and simulate LTspice threshold', async () => {
+    const text='B IF\n.func choose(x) {if(x,2,3)}\nV1 in 0 0.5\nB1 out 0 V=choose(V(in))\nR1 out 0 1k\n.op\n.end\n';
+    const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'bif.cir')`);
+    assert.equal(opened.ok,true,JSON.stringify(opened.diagnostics));
+    const generated=await netlist();assert.match(generated,/>=\s*0\.5/);
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='op';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(()=>ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"),'B IF operating point',30000);
+    assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"),false,await ev("document.querySelector('#op-result').textContent"));
+    const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(result).some(v=>Math.abs(v-2)<1e-8),JSON.stringify(result));
+  });
   await step('B resistor current: import, draw and simulate', async () => {
     const text='B resistor current\nV1 in 0 DC 2 AC 1\nR1 in 0 1k\nB1 out 0 V=1k*V(in)*I(R1)\nR2 out 0 1k\n.ac lin 2 1k 2k\n.end\n';
     const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'bresistor.cir')`);
