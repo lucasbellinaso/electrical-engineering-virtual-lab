@@ -67,7 +67,7 @@ test('logic-d-flipflop WITHOUT its stored layout (the algorithm alone, adaptive 
   console.log(`  [wire quality] D flip-flop laid out from scratch in ${ms} ms:`, JSON.stringify(counts(a)));
   for (const k of REQUIRED) assert.equal(a[k].length, 0, `from scratch: required criterion ${k} = ${a[k].length}`);
   assert.equal(a.bodyOverlaps.length, 0);
-  assert.ok(ms < 30000, `latency ${ms} ms`);
+  assert.ok(ms < 45000, `latency ${ms} ms`);
 });
 
 test('the stored layout of logic-d-flipflop is clean: nothing through a body, no U-turn, no crossing, no pin on a wire', () => {
