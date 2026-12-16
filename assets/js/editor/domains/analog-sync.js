@@ -999,7 +999,7 @@ const hardKey = (a) => [a.throughBody.length + a.pinsOnWire.length + a.overlaps.
 /** Gaps (px) between bodies tried in turn when the layout at the default gap breaks a criterion, and the largest diagram (components placed) that gets it. */
 const MARGIN_LADDER = [60, 90, 130, 170];
 /** Time (ms) after which the adaptive search stops growing the gap and keeps the best layout found. */
-const ADAPTIVE_BUDGET_MS = 15000;
+const ADAPTIVE_BUDGET_MS = 25000;
 const MAX_ADAPTIVE = 60;
 /** A wire keeps a grid step away from the pins it does not end at: the routes that pass over one are redone (wire-clearance.js). */
 function clearPins(reg, r, text, reorient = false) {
