@@ -249,7 +249,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         continue;
       }
       const shownParams = Object.keys(disp.params).filter((k) => disp.params[k] && k in c.params).map((k) => `${k}=${paramText(c.params[k])}`);
-      const items = out.labelText !== undefined ? [disp.text || out.labelText] : out.hideLabel ? [] : [disp.name ? c.id : '', disp.value ? (disp.text || out.valueText) : '', ...shownParams];
+      const displayText = out.internalDisplayText ? '' : disp.text;
+      const items = out.labelText !== undefined ? [displayText || out.labelText, ...shownParams] : out.hideLabel ? shownParams : [disp.name ? c.id : '', disp.value ? (displayText || (out.internalDisplayText ? '' : out.valueText)) : '', ...shownParams];
       const {lines, size, lineHeight} = layoutLabelLines(items, bbox, {grid});
       if (!lines.length) continue;
       const others = modelComponents.filter((o) => o.id !== c.id).map(({bbox}) => bbox);

@@ -152,6 +152,12 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       nameField = {input, err};
       input.addEventListener('input', () => { err.textContent = ''; input.setAttribute('aria-invalid', 'false'); });
     }
+    if (!d.netLabel && !d.annotation && !d.fixedLabel && !d.drawing) {   // text drawn beside the symbol in place of the automatic value text; `$...$` is LaTeX
+      const tid = `eev-text-${comp.id}`, tin = h('input', {id: tid, type: 'text', autocomplete: 'off', spellcheck: 'false', maxlength: String(DISPLAY_TEXT_MAX), value: displayOf(comp).text, placeholder: t('inspector.textAuto'), title: t('inspector.textHint')});
+      tin.dataset.field = 'display-text';
+      textField = tin;
+      form.append(h('div', {class: 'eev-field'}, h('label', {for: tid, text: t('inspector.text')}), h('div', {class: 'eev-input-line'}, tin)));
+    }
     const grp = groupOf(comp);
     const exprCfg = numbers?.expressions, savedExprs = exprCfg ? exprCfg.read(comp.params[exprCfg.param]) : {};   // fields that hold an expression show its text
     const menu = buildMenu(comp, d, grp);
@@ -163,7 +169,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     const groupNames = grp ? Object.keys(grp.vd.params).filter((n) => !GROUP_HIDE.has(n) && !/^r\d+$/.test(n)) : [];
     const ownNames = inspectorParamOrder(comp.type, Object.keys(d.params).filter((n) => !d.params[n].hidden && !(d.levels && n === 'level') && !(comp.type === 'diode' && ['libraryFile', 'libraryModel'].includes(n)) && !(d.drawing && comp.params.kind !== 'arrow' && ['arrowStart','arrowEnd'].includes(n)) && !(d.drawing && comp.params.kind !== 'box' && n === 'cornerRadius') && (!grp || !OWN_HIDE.has(n))));
     // the checkbox that shows the value sits beside the main parameter (the value of R/C/L, the DC level of a source, gm, gain...)
-    const primary = d.netLabel || d.annotation || d.fixedLabel ? null : grp ? 'l1' : ['value', 'dc', 'gm', 'gain', 'r', 'l1', 'vt', 'w', 'is', 'bv'].find((n) => n in d.params && !['enum', 'boolean'].includes(d.params[n].type)) ?? ownNames.find((n) => !['enum', 'boolean'].includes(d.params[n].type));
+    const primary = d.netLabel || d.annotation || d.fixedLabel ? null : grp ? 'l1' : Object.prototype.hasOwnProperty.call(d, 'primaryValueParam') ? d.primaryValueParam : ['value', 'dc', 'gm', 'gain', 'r', 'l1', 'vt', 'w', 'is', 'bv'].find((n) => n in d.params && !['enum', 'boolean'].includes(d.params[n].type)) ?? ownNames.find((n) => !['enum', 'boolean'].includes(d.params[n].type));
     if (!groupNames.length && !ownNames.length) form.append(h('p', {class: 'eev-inspector-empty', text: t('inspector.noParams')}));
     placeRows = [];
     function addField(sd, params, name, isGroup) {
@@ -539,12 +545,6 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     }
     // "show name / value / parameter" boxes, the label position and the placement of coupled windings are choices too: they apply at once
     for (const el of [showName, showValue, posField, ...[...fields.values()].map((f) => f.showParam), ...placeRows.flatMap((r) => [r.sel, r.mir])]) el?.addEventListener('change', () => applyChoices());
-    if (!d.netLabel && !d.annotation && !d.fixedLabel && !d.drawing) {   // text drawn beside the symbol in place of the automatic value text; `$...$` is LaTeX
-      const tid = `eev-text-${comp.id}`, tin = h('input', {id: tid, type: 'text', autocomplete: 'off', spellcheck: 'false', maxlength: String(DISPLAY_TEXT_MAX), value: displayOf(comp).text, placeholder: t('inspector.textAuto'), title: t('inspector.textHint')});
-      tin.dataset.field = 'display-text';
-      textField = tin;
-      form.append(h('div', {class: 'eev-field'}, h('label', {for: tid, text: t('inspector.text')}), h('div', {class: 'eev-input-line'}, tin)));
-    }
     // OK (and Enter, the form's first submit button) applies and closes when everything was accepted; Apply applies and keeps the form open.
     // With an error both keep the form open on the field to fix.
     const ok = h('button', {type: 'submit', class: 'eev-btn eev-primary', text: t('inspector.ok')});
@@ -923,6 +923,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     }
     if (!drop && nameField && nameField.input.value !== prev.id && comp.id === prev.id) kept.push(['field:designator', nameField.input.value]);
     const nd = displayOf(comp);
+    if (!drop && textField && textField.value !== prev.disp.text && nd.text === prev.disp.text) kept.push(['field:display-text', textField.value]);
     if (!drop && showName && showName.checked !== prev.disp.name && nd.name === prev.disp.name) kept.push(['field:show-name', showName.checked]);
     if (!drop && showValue && showValue.checked !== prev.disp.value && nd.value === prev.disp.value) kept.push(['field:show-value', showValue.checked]);
     if (!drop && posField && posField.value !== prev.disp.pos && nd.pos === prev.disp.pos) kept.push(['field:label-pos', posField.value]);

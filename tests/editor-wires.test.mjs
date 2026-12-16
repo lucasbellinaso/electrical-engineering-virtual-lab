@@ -219,18 +219,18 @@ test('JSON: v2 round trip and v1 migration makes diagonal wires orthogonal', () 
   res(st, 2, 0); res(st, 62, 40);
   st.addWire({from: ep('R1', 'b'), to: ep('R2', 'a'), vertices: [{x: 20, y: 0}]});
   const json = JSON.stringify(doc);
-  assert.equal(JSON.parse(json).version, 5);
+  assert.equal(JSON.parse(json).version, 6);
   assert.deepEqual(fromJSON(json, doc.registry).state, doc.state);
   const v1 = JSON.parse(json); v1.version = 1;
   v1.wires[0].vertices = [];                            // v1 allowed a diagonal hop (the view re-routed it)
   const m = fromJSON(v1, doc.registry);
-  assert.equal(m.state.version, 5);
+  assert.equal(m.state.version, 6);
   assert.ok(isOrthogonalPath(m.wirePoints('W1')));
   assert.deepEqual(m.wirePoints('W1'), [{x: 4, y: 0}, {x: 60, y: 0}, {x: 60, y: 40}]);
   // v2 files with diagonal wires are refused
   const bad = JSON.parse(json); bad.wires[0].vertices = [{x: 30, y: 5}];
   assert.equal(code(() => fromJSON(bad, doc.registry)), 'wire-not-orthogonal');
-  assert.equal(code(() => fromJSON({...JSON.parse(json), version: 6}, doc.registry)), 'unsupported-version');
+  assert.equal(code(() => fromJSON({...JSON.parse(json), version: 7}, doc.registry)), 'unsupported-version');
 });
 
 const bends = (p) => p.length - 2;

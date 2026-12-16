@@ -6,12 +6,12 @@ import {fastsimDomain, boxSize, getSpec} from '../assets/js/editor/domains/fasts
 const T = fastsimDomain.types;
 const RESIZABLE = ['tf', 'ss'];   // dtf / dss are engine-only now (tf / ss with domain=discrete)
 
-test('default box is the usual 80 x 40 with the pins where they always were', () => {
-  for (const id of RESIZABLE) {
+test('default sizes give state-space equations room while keeping pins on the grid', () => {
+  for (const [id, w, h, cols, rows] of [['tf', 80, 40, 4, 2], ['ss', 160, 60, 8, 3]]) {
     const lay = getSpec(id, {});
-    assert.deepEqual([lay.W, lay.H], [80, 40], id);
-    assert.deepEqual(lay.ports.map((p) => [p.id, p.offset.x, p.offset.y]), [['u', 0, 20], ['y', 80, 20]], id);
-    assert.equal(T[id].params.cols.default, 4); assert.equal(T[id].params.rows.default, 2);
+    assert.deepEqual([lay.W, lay.H], [w, h], id);
+    assert.deepEqual(lay.ports.map((p) => [p.id, p.offset.x, p.offset.y]), [['u', 0, h / 2], ['y', w, h / 2]], id);
+    assert.equal(T[id].params.cols.default, cols); assert.equal(T[id].params.rows.default, rows);
   }
 });
 

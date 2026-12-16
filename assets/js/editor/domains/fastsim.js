@@ -17,6 +17,7 @@ import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourceSymbol, vali
 import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams, AMMETER_STYLES, AMMETER_PARAM_STYLES, ammeterSymbol, ammeterTraits, validateAmmeterParams} from '../meter-symbols.js?v=1.1.183';
 import {rateReadout} from '../../fastsim/sample-rate.js';
 import {TF_FORMS, TF_FIELD_DEFAULTS, convertTfLayout} from '../../fastsim/tf-layouts.js';
+import {labelBoxParams} from './fastsim-label-size.js';
 export const FASTSIM_DOMAIN_ID = 'fastsim';
 export const SIGNAL_DOMAIN = 'signal';
 export const DOMAINS = Object.freeze({e: 'electrical', m: 'mechanical', th: 'thermal', in: SIGNAL_DOMAIN, out: SIGNAL_DOMAIN, any: 'any'});
@@ -69,10 +70,11 @@ const BOX_COLS = {min: 4, max: 20}, BOX_ROWS = {min: 2, max: 12};
 const boxCells = (p, k, d, {min, max}) => { const n = Number(p[k] ?? d); return Number.isInteger(n) && n >= min && n <= max ? n : d; };
 export const boxSize = (p) => ({W: 20 * boxCells(p, 'cols', 4, BOX_COLS), H: 20 * boxCells(p, 'rows', 2, BOX_ROWS)});
 function resizableBlock(type, ins, outs, o = {}) {
-  const lay = (p) => { const {W, H} = boxSize(p); return {W, H, ports: [...ins.map((id) => port('in', id, 0, H / 2)), ...outs.map((id) => port('out', id, W, H / 2))]}; };
-  const first = lay({});
-  def(type, {...o, layout: lay, W: first.W, H: first.H, ports: first.ports,
-    params: {...(o.params ?? {}), cols: count(4, BOX_COLS.min, BOX_COLS.max), rows: count(2, BOX_ROWS.min, BOX_ROWS.max)}});
+  const defaults = type === 'ss' || type === 'dss' ? {cols: 8, rows: 3} : {cols: 4, rows: 2};
+  const lay = (p) => { const {W, H} = boxSize({...defaults, ...p}); return {W, H, ports: [...ins.map((id) => port('in', id, 0, H / 2)), ...outs.map((id) => port('out', id, W, H / 2))]}; };
+  const first = lay(defaults);
+  def(type, {...o, ...(['tf', 'ss'].includes(type) ? {fitDisplay: (params, text) => labelBoxParams(type, params, text)} : {}), layout: lay, W: first.W, H: first.H, ports: first.ports,
+    params: {...(o.params ?? {}), cols: count(defaults.cols, BOX_COLS.min, BOX_COLS.max), rows: count(defaults.rows, BOX_ROWS.min, BOX_ROWS.max)}});
 }
 const seqIds = (pre, n) => Array.from({length: n}, (_, i) => pre + (i + 1));
 const MAXN = 16;
@@ -906,7 +908,11 @@ export function integratorHint(name, raw, params) {
 const PIVOT_GRID = 10;
 export const pivotOfBox = (W, H) => ({x: Math.floor(W / 2 / PIVOT_GRID + 0.5) * PIVOT_GRID, y: Math.floor(H / 2 / PIVOT_GRID + 0.5) * PIVOT_GRID});
 function descriptor(type, s) {
-  return {prefix: s.prefix, label: type, pivot: pivotOfBox(s.W ?? 60, s.H ?? 40), ...(PERIOD_TYPES.has(type) ? {fieldHint: type === 'integrator' ? integratorHint : periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
+  if (s.fitDisplay) return {...descriptorWithoutFit(type, s), fitDisplay: s.fitDisplay};
+  return descriptorWithoutFit(type, s);
+}
+function descriptorWithoutFit(type, s) {
+  return {prefix: s.prefix, label: type, primaryValueParam: s.val?.[0] ?? ({sampler: 'Ts', delayn: 'N', quantizer: 'bits'}[type] ?? null), pivot: pivotOfBox(s.W ?? 60, s.H ?? 40), ...(PERIOD_TYPES.has(type) ? {fieldHint: type === 'integrator' ? integratorHint : periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
     ...(s.check ? {check: s.check} : {}), ...(s.variants ? {variants: s.variants} : {}), ...(s.levels ? {levels: s.levels} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
 }
 /**

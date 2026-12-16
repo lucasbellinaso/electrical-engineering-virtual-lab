@@ -513,7 +513,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         checkDisplay({...(flags.pos === 'auto' ? {...flags, pos: 'right'} : flags), ...('text' in flags ? {text: flags.text === '' ? 'x' : flags.text} : {})}, 'setDisplay');   // text '' clears the override
         if (!Object.keys(flags).length) return {state: s, result: false};
         let changed = false;
-        const next = mapComponents(s, set, (c) => {
+        let next = mapComponents(s, set, (c) => {
           const cur = {name: c.display?.name !== false, value: c.display?.value !== false, params: c.display?.params ?? {}, pos: c.display?.pos ?? 'auto', text: c.display?.text ?? ''};
           const params = {...cur.params, ...(flags.params ?? {})};
           for (const k of Object.keys(params)) if (!params[k]) delete params[k];
@@ -523,8 +523,27 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
           changed = true;
           const {display, ...rest} = c;
           const disp = {...(merged.name && merged.value ? {} : {name: merged.name, value: merged.value}), ...(Object.keys(params).length ? {params} : {}), ...(merged.pos !== 'auto' ? {pos: merged.pos} : {}), ...(merged.text ? {text: merged.text} : {})};
-          return Object.keys(disp).length ? {...rest, display: disp} : rest;
+          const updated = Object.keys(disp).length ? {...rest, display: disp} : rest;
+          const fit = registry.getType(c.type).fitDisplay;
+          if (flags.text && fit) {
+            try { return {...updated, params: fit(c.params, flags.text)}; }
+            catch (e) { fail('display-too-large', e.message, {id: c.id}); }
+          }
+          return updated;
         });
+        if (changed && flags.text) {
+          const resized = new Set(next.components.filter(c => c.params !== s.components.find(x => x.id === c.id)?.params &&
+            JSON.stringify(c.params) !== JSON.stringify(s.components.find(x => x.id === c.id)?.params)).map(c => c.id));
+          if (!resized.size) return {state: next, result: true};
+          next = followWires(s, next, {components: resized});
+          // Touching pins can be connected without an explicit wire. Keep the
+          // original geometry if expansion would change any net connectivity.
+          const signature = state => JSON.stringify(computeNets(state, registry)
+            .map(n => n.ports.map(p => `${p.componentId}.${p.portId}`).sort().join(',')).sort());
+          if (signature(s) !== signature(next)) {
+            fail('display-resize-connectivity', 'O bloco não pode ser ampliado sem alterar conexões existentes. Separe os pinos coincidentes e tente novamente.');
+          }
+        }
         return {state: changed ? next : s, result: changed};
       });
     },

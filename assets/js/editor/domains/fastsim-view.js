@@ -6,7 +6,7 @@ import {transformerSymbolGeometry} from '../transformer-symbol.js?v=1.1.183';
 // with createElementNS and text goes through textContent.
 import {openArrow, hasInputArrows} from '../arrow-symbols.js?v=1.1.183';
 import {blockSymbol, sequentialSymbol, Q_BAR} from '../block-symbols.js?v=1.1.183';
-import {addLabel, rm, nameTex, exprTex, polyTex} from './fastsim-tex.js?v=1.1.183';
+import {addLabel, rm, nameTex, exprTex, polyTex, displayTex} from './fastsim-tex.js?v=1.1.183';
 import {uprightTransform} from '../upright-text.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
 import {transformVector} from '../document.js?v=1.1.183';
@@ -358,8 +358,8 @@ const BLOCK = {
   // Non-linear state space: the standard equation on the face (two lines); f and g are defined in scripts.functions
   nlss: ({text, p, W, H}) => {
     const d = p.domain === 'discrete', cx = W / 2;
-    text(d ? 'x[k+1]=f(x,u,k)' : 'x\u0307=f(x,u,t)', cx, H / 2 - 9, 10, {tex: d ? 'x[k{+}1]=f(x,u,k)' : '\\dot{x}=f(x,u,t)'});
-    text('y=g(x,u,' + (d ? 'k' : 't') + ')', cx, H / 2 + 9, 10, {tex: 'y=g(x,u,' + (d ? 'k' : 't') + ')'});
+    text(d ? 'x[k+1]=f(x,u,k)' : 'x\u0307=f(x,u,t)', cx, H / 2 - 9, 10, {tex: d ? 'x[k{+}1]=f(x,u,k)' : '\\dot{x}=f(x,u,t)', maxWidth: W - 36, maxHeight: 16});
+    text('y=g(x,u,' + (d ? 'k' : 't') + ')', cx, H / 2 + 9, 10, {tex: 'y=g(x,u,' + (d ? 'k' : 't') + ')', maxWidth: W - 36, maxHeight: 16});
   },
   // the equation itself (one output) or f(x); with several inputs / outputs, their names x1.. / y1.. beside the pins
   expression: ({text, p, W, H, spec}) => {
@@ -367,8 +367,8 @@ const BLOCK = {
     const many = ins.length > 1, several = outs.length > 1, e = String(p.expr ?? '').trim();
     if (many) ins.forEach((q, i) => text('x' + (i + 1), 14, q.offset.y, 9, {anchor: 'start', tex: 'x_{' + (i + 1) + '}'}));
     if (several) { outs.forEach((q, i) => text('y' + (i + 1), W - 14, q.offset.y, 9, {anchor: 'end', tex: 'y_{' + (i + 1) + '}'})); text('f(x)', W / 2, H / 2, 12, {tex: 'f(x)'}); return; }
-    const max = many ? 11 : 14;
-    text(e.length > max ? e.slice(0, max - 1) + '…' : e || 'f(x)', many ? (W + 18) / 2 : W / 2, H / 2, 10.5, {plain: true});
+    const cx = many ? (W + 18) / 2 : W / 2;
+    text(e || 'f(x)', cx, H / 2, 10, {tex: exprTex(e || 'f(x)'), maxWidth: many ? W - 48 : W - 32, maxHeight: 20});
   },
   // a sheet with the arrow coming out (read) or going in (write)
   from_file: ({path}) => path('M17 8H28L33 13V32H17ZM28 8V13H33M25 22H44M39 18L44 22L39 26'),
@@ -378,12 +378,17 @@ const BLOCK = {
 const fraction = (disc) => ({text, add, p, W, H}) => {
   const cx = W / 2, y = H / 2, v = disc ? 'z' : 's';
   const n = Math.max(12, Math.floor((W - 8) / 6));   // characters that fit (12 in the usual 80 px box)
-  text(short(p.num, n), cx, y - 8, 10, {tex: polyTex(p.num, v)}); add('line', {x1: 18, y1: y, x2: W - 18, y2: y}); text(short(p.den, n), cx, y + 9, 10, {tex: polyTex(p.den, v)});
+  text(short(p.num, n), cx, y - 8, 10, {tex: polyTex(p.num, v), maxWidth: W - 36, maxHeight: 15}); add('line', {x1: 18, y1: y, x2: W - 18, y2: y}); text(short(p.den, n), cx, y + 9, 10, {tex: polyTex(p.den, v), maxWidth: W - 36, maxHeight: 15});
 };
 function stateSpace(disc) {
   return ({text, W, H}) => {
     const cx = W / 2;
-    text(disc ? 'x[k+1]=Ax+Bu' : "x'=Ax+Bu", cx, H / 2 - 8, 9, {tex: disc ? 'x[k{+}1]=Ax[k]+Bu[k]' : '\\dot{x}=Ax+Bu'}); text('y=Cx+Du', cx, H / 2 + 9, 9, {tex: 'y=Cx+Du'});
+    const x = '\\mathbf{x}', y = '\\mathbf{y}', u = '\\mathbf{u}';
+    const A = '\\mathbf{A}', B = '\\mathbf{B}', C = '\\mathbf{C}', D = '\\mathbf{D}';
+    const first = disc ? `${x}[k{+}1]=${A}${x}[k]+${B}${u}[k]` : `\\dot{${x}}=${A}${x}+${B}${u}`;
+    const second = disc ? `${y}[k]=${C}${x}[k]+${D}${u}[k]` : `${y}=${C}${x}+${D}${u}`;
+    text(disc ? 'x[k+1]=Ax[k]+Bu[k]' : "x'=Ax+Bu", cx, H / 2 - 9, 10, {tex: first, maxWidth: W - 32, maxHeight: 16});
+    text(disc ? 'y[k]=Cx[k]+Du[k]' : 'y=Cx+Du', cx, H / 2 + 9, 10, {tex: second, maxWidth: W - 32, maxHeight: 16});
   };
 }
 BLOCK.dss = stateSpace(true); BLOCK.dtf = fraction(true);
@@ -459,11 +464,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
   const text = (str, x, y, size, extra = {}) => {
     const cx = x === 'mid' ? W / 2 : x, cy = y === 'mid' ? H / 2 : y;
     const transform = uprightTransform(component, cx, cy);
-    if (extra.plain) {   // written as typed (an equation), not typeset
-      add('text', {transform, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': size, fill: 'currentColor', stroke: 'none', class: 'fs-text'}).textContent = String(str);
-      return;
-    }
-    addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform, anchor: extra.anchor, weight: extra.weight, maxWidth: extra.maxWidth});
+    addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform, anchor: extra.anchor, weight: extra.weight, maxWidth: extra.maxWidth, maxHeight: extra.maxHeight});
   };
   const ctx = {g, doc, p, W, H, add, path, text, spec};
   // the voltmeter, the ammeter and the controlled sources are shared drawings of EEVL Spice and Fast Sim (editor/meter-symbols.js, controlled-source-symbols.js,
@@ -477,7 +478,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
   if (drawn) drawn(ctx);
   else blockBody(ctx, spec, component);
   pinDots(add, spec, W);
-  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component)};
+  return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component), internalDisplayText: ['tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'expression'].includes(component.type) && !!component.display?.text};
 }
 /** Blocks that draw their own input arrowheads on the body (sum / product / divide). */
 const OWN_ARROWS = new Set(['gain', 'sum', 'product', 'divide', 'compare', 'latch']);
@@ -600,11 +601,17 @@ function blockBody(ctx, spec, component) {
   if (leads) path(leads);
   add('rect', {x: bx[0], y: 5, width: bx[1] - bx[0], height: bottom - 5, rx: sym.includes('mux') ? 2 : BLOCK_RX, fill: 'none', 'class': sym.includes('mux') ? 'fs-bar' : ''});
   const inner = BLOCK[sym];
-  if (typeof inner === 'function') inner({...ctx, component, text: (s, x, y, size, extra = {}) => {
-    const px = x === 'mid' ? (bx[0] + bx[1]) / 2 : x;
-    const centered = (extra.anchor ?? 'middle') === 'middle' && px === (bx[0] + bx[1]) / 2;
-    text(s, px, y, size, centered ? {...extra, maxWidth: Math.max(1, bx[1] - bx[0] - 6)} : extra);
-  }});
+  const customTypes = new Set(['tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'expression']);
+  const custom = customTypes.has(component.type) ? String(component.display?.text ?? '').trim() : '';
+  if (custom) {
+    if (['script', 'simple_c', 'expression'].includes(component.type) && typeof inner === 'function') {
+      inner({...ctx, component, text: (s, x, y, size, extra = {}) => {
+        if (extra.anchor === 'start' || extra.anchor === 'end') text(s, x, y, size, extra);
+      }});
+    }
+    const hasPins = ['script', 'simple_c', 'expression'].includes(component.type);
+    text(custom, (bx[0] + bx[1]) / 2, H / 2, 10, {tex: displayTex(custom), maxWidth: hasPins ? (W - 20) * 0.42 : W - 32, maxHeight: H - 20});
+  } else if (typeof inner === 'function') inner({...ctx, component, text: (s, x, y, size, extra) => text(s, x === 'mid' ? (bx[0] + bx[1]) / 2 : x, y, size, extra)});
   else if (sym.includes('mux')) { /* bar only */ }
   void component;
 }

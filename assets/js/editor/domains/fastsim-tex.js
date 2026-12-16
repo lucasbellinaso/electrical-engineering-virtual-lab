@@ -3,6 +3,7 @@
 // holding a plain <text> fallback; once the math SVG exists (cached per source and size) it replaces the fallback, and the renderer
 // that runs next finds it in the cache and draws it at once. Outside a browser (tests) or when typesetting fails, the fallback stays.
 import {renderLatexSvg} from '../../graphics/latex-svg.js';
+import {mathTextLatex} from '../../graphics/math-text.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const MATH_SCALE = 1.08;            // KaTeX glyphs look a little smaller than the UI font at the same size
@@ -57,12 +58,21 @@ export function polyTex(s, v = 's') {
 const DEFAULTS = {'+': '+', '−': '-', '-': '-', '×': '\\times', 'Σ': '\\Sigma', '≠0': '\\neq 0', '> t': '>t', '≥ t': '\\geq t', '>': '>', '<': '<', '>=': '\\geq', '<=': '\\leq', '~=': '\\neq', '==': '=', '3~': '3\\sim', 'M': 'M'};
 /** LaTeX for a plain label the symbol already had: known symbols mapped, anything else upright text. */
 export const plainTex = (s) => DEFAULTS[String(s)] ?? rm(s);
+/** Free display text uses the same explicit $...$ math convention as canvas notes. */
+export function displayTex(s) {
+  s = String(s ?? '');
+  try { return mathTextLatex(s, 'mixed'); } catch { return rm(s); }
+}
 
 /* ---------------- drawing ---------------- */
 function canTypeset(doc) { return !!(doc && doc.body && doc.fonts && doc.defaultView && typeof doc.defaultView.getComputedStyle === 'function'); }
-function build(doc, entry, anchor, maxWidth) {
+export function labelScale(size, width, height, maxWidth = Infinity, maxHeight = Infinity) {
+  return Math.max(8 / (size * MATH_SCALE), Math.min(1, maxWidth / width, maxHeight / height));
+}
+function build(doc, entry, anchor, maxWidth = Infinity, maxHeight = Infinity) {
   const svg = entry.tpl.cloneNode(true);
-  const scale = maxWidth > 0 ? Math.min(1, maxWidth / entry.w) : 1;
+  // Keep the rendered em at least 8 px. Geometry must provide room for longer labels.
+  const scale = labelScale(entry.size, entry.w, entry.h, maxWidth, maxHeight);
   const w = entry.w * scale, h = entry.h * scale;
   const x = anchor === 'start' ? 0 : anchor === 'end' ? -w : -w / 2;
   svg.setAttribute('width', String(w)); svg.setAttribute('height', String(h));
@@ -73,7 +83,7 @@ function fill(doc, g) {
   const entry = cache.get(g.getAttribute('data-tex-key'));
   if (!entry || entry.error) return;
   for (const c of [...g.childNodes]) c.remove();
-  g.appendChild(build(doc, entry, g.getAttribute('data-anchor') ?? 'middle', Number(g.getAttribute('data-max-width'))));
+  g.appendChild(build(doc, entry, g.getAttribute('data-anchor') ?? 'middle', Number(g.getAttribute('data-max-width') || Infinity), Number(g.getAttribute('data-max-height') || Infinity)));
   g.removeAttribute('data-tex-pending');
 }
 const flushers = new WeakSet();
@@ -86,7 +96,7 @@ function ensure(doc, tex, size) {
       const svg = doc.importNode(new doc.defaultView.DOMParser().parseFromString(r.svg, 'image/svg+xml').documentElement, true);   // renderLatexSvg returns serialized SVG text
       for (const n of [svg, ...svg.querySelectorAll('*')]) for (const a of ['fill', 'stroke', 'color']) if (/^(#000000|#000|rgb\(0, ?0, ?0\)|black)$/i.test(n.getAttribute(a) ?? '')) n.setAttribute(a, 'currentColor');
       svg.setAttribute('class', 'fs-tex');   // fast-sim.css paints its glyph paths (the symbol CSS paints paths with fill:none; inline styles are blocked by the page CSP)
-      cache.set(key, {tpl: svg, w: r.width, h: r.height});
+      cache.set(key, {tpl: svg, w: r.width, h: r.height, size});
     }).catch((e) => { if (globalThis.__texDebug) console.log('TEXERR', tex, e?.message); cache.set(key, {error: true}); }).finally(() => { pending.delete(key); flush(doc); setTimeout(() => flush(doc), 150); }));
   }
   if (!flushers.has(doc) && typeof doc.defaultView?.MutationObserver === 'function') {   // placeholders attached after the math was ready
@@ -101,14 +111,15 @@ function ensure(doc, tex, size) {
  * @param {Document} doc @param {Element} parent
  * @param {{text:string, tex?:string, size:number, transform:string, anchor?:'start'|'middle'|'end', weight?:number, cls?:string}} o
  */
-export function addLabel(doc, parent, {text, tex, size, transform, anchor = 'middle', weight = 600, cls = 'fs-text', maxWidth}) {
+export function addLabel(doc, parent, {text, tex, size, transform, anchor = 'middle', weight = 600, cls = 'fs-text', maxWidth = Infinity, maxHeight = Infinity}) {
+  size = Math.max(8, size);
   const src = tex ?? plainTex(text);
   const g = doc.createElementNS(NS, 'g');
   g.setAttribute('transform', transform); g.setAttribute('data-anchor', anchor); g.setAttribute('data-tex-key', keyOf(src, size)); g.setAttribute('data-tex', src);
-  if (maxWidth > 0) g.setAttribute('data-max-width', String(maxWidth));
+  if (Number.isFinite(maxWidth)) g.setAttribute('data-max-width', String(maxWidth));
+  if (Number.isFinite(maxHeight)) g.setAttribute('data-max-height', String(maxHeight));
   const t = doc.createElementNS(NS, 'text');
   for (const [k, v] of Object.entries({x: 0, y: 0, 'text-anchor': anchor, 'dominant-baseline': 'central', 'font-size': size, 'font-weight': weight, fill: 'currentColor', stroke: 'none', class: cls})) t.setAttribute(k, String(v));
-  if (maxWidth > 0 && String(text).length * size * 0.6 > maxWidth) { t.setAttribute('textLength', String(maxWidth)); t.setAttribute('lengthAdjust', 'spacingAndGlyphs'); }
   t.textContent = String(text);
   g.appendChild(t); parent.appendChild(g);
   const hit = cache.get(keyOf(src, size));

@@ -243,7 +243,7 @@ test('v2 documents migrate: bodies stay, pins move outward, wires stay attached,
       {id: 'W3', from: {componentId: 'V1', portId: 'minus'}, to: {componentId: 'GND1', portId: 'gnd'}, vertices: [{x: 20, y: 100}]}]};
   const registry = createRegistry([analogDomain]);
   const doc = fromJSON(JSON.stringify(v2), registry);
-  assert.equal(doc.state.version, 5);
+  assert.equal(doc.state.version, 6);
   // body of R1 stayed (local x 14 -> 90 + 24 = 114 == 100 + 14 before); pin a moved outward from x=100 to x=90
   assert.deepEqual(doc.getComponent('R1').position, {x: 90, y: 0});
   assert.deepEqual(portMap(doc, 'R1').a, {x: 90, y: 10}); assert.deepEqual(portMap(doc, 'R1').b, {x: 150, y: 10});
@@ -270,7 +270,7 @@ test('v2 documents migrate: bodies stay, pins move outward, wires stay attached,
   // v1 documents chain through both migrations
   const v1 = JSON.parse(JSON.stringify(v2)); v1.version = 1; v1.wires[0].vertices = [];
   const d1 = fromJSON(v1, registry);
-  assert.equal(d1.state.version, 5);
+  assert.equal(d1.state.version, 6);
   assert.deepEqual(d1.wirePoints('W1')[0], {x: 20, y: -10});
 });
 
@@ -286,7 +286,7 @@ test('net label lead: pin 10 px (one grid) from the flag; v3 documents migrate k
     wires: [{id: 'W1', from: P('R1', 'b'), to: P('LBL1', 'p'), vertices: []}, {id: 'W2', from: P('R1', 'a'), to: P('GND1', 'gnd'), vertices: []}]};
   const registry = createRegistry([analogDomain]);
   const m = fromJSON(JSON.stringify(v3), registry);
-  assert.equal(m.state.version, 5);
+  assert.equal(m.state.version, 6);
   assert.deepEqual(m.getComponent('LBL1').position, {x: 110, y: 10});           // body stays at x = 120 (local 10 + 110 = 120 before: 0 + 120)
   assert.deepEqual(portMap(m, 'LBL1').p, {x: 110, y: 10});
   assert.deepEqual(m.getComponent('LBL2').position, {x: 120, y: 50});           // rotated 90: lead axis is y

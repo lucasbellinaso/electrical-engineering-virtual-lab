@@ -345,7 +345,10 @@ No editor há **um** bloco de função de transferência e **um** de espaço de 
 
 ### Caixas redimensionáveis (`tf`, `ss`)
 
-Função de transferência e espaço de estados (um bloco cada, contínuo ou discreto) têm os parâmetros inteiros `cols` e `rows` (padrão 4 e 2; `cols` 4–20 e `rows` 2–12): a caixa mede `20·cols` × `20·rows` px, então o padrão continua 80 × 40 e arquivos antigos não mudam (`since`). Os pinos `u` e `y` ficam no meio dos lados (sobre a grade de 10 px). Em `tf` o texto do numerador e do denominador mostra mais caracteres quando a caixa é mais larga (12 em 80 px). Os parâmetros são só de desenho: o motor não os vê. Valor fora do intervalo ou texto não inteiro volta ao padrão. Código: `resizableBlock` e `boxSize` em `assets/js/editor/domains/fastsim.js`; `model.js` lista os pinos desses tipos explicitamente.
+Função de transferência e espaço de estados possuem os parâmetros inteiros `cols` e `rows`: a caixa mede `20×cols` por `20×rows` px, com limites de 4 a 20 colunas e de 2 a 12 linhas. O padrão de `tf` é 4×2 e o de `ss` é 8×3, para acomodar as equações com margens e letras de mesmo tamanho. Os parâmetros são gráficos e não alteram o modelo. Arquivos antigos de espaço de estados são migrados para o novo tamanho com ajuste dos fios; se o movimento separar uma conexão implícita, a migração é recusada para não alterar a rede silenciosamente.
+
+O campo **Texto no símbolo** aceita texto e trechos LaTeX delimitados por `$`, por exemplo `$G(s)$`. Em `tf`, `ss`, `nlss`, constantes, funções matemáticas, scripts, C e expressões, o texto substitui a inscrição principal interna; os nomes das portas são preservados. Em `tf` e `ss`, ao definir o texto, o editor pode ampliar a caixa para acomodá-lo. A estimativa tem limite: textos maiores que o espaço disponível são recusados, assim como alterações de tamanho que modificariam a conectividade. Os demais tipos mantêm suas regras de texto existentes.
+
 
 ### Latch e Flip-flop (proposta)
 
@@ -907,7 +910,8 @@ fases; T = torque eletromagnético médio; P = soma da perda média dos 6 IGBTs)
 
 ## 11. Exemplo hierárquico: buck com estágio de potência em submodelo
 
-`experiments/fast-sim/examples/buck-submodel.json` (gerado por `scripts/build-fastsim-examples.mjs`, verificado por `tests/fastsim-submodel.test.mjs`): fonte de
+`experiments/fast-sim/examples/buck-submodel.json` (gerado por `scripts/build-fastsim-examples.mjs`, verificado por `tests/fastsim-submodel.test.mjs`): fonte de
+
 
 **Exemplo `rectifier-12-pulse.json` (retificador de 12 pulsos).** Transformador trifásico de três enrolamentos (primário em Δ, secundário em Y, terciário em Δ) alimentando duas pontes de diodos em série e um capacitor com carga resistiva. O Y usa `n2 = 1/√3` para igualar a tensão de linha do Δ (`n1 = n3 = 1`); as duas pontes ficam em quadratura de 30° e o ripple da saída é pequeno. Cada enrolamento tem dispersão `ll = 1e-4 H`, que dá a indutância de comutação das pontes, e a simulação usa `maxSwitchIter = 30`: com 12 diodos, 8 iterações não bastam. Esperado: tensão média ≈ 2 · 3 · V<sub>linha,pico</sub> / π menos as quedas dos diodos (≈ 1018 V com 311 V de pico de fase). Diagrama desenhado à mão (não é gerado por `build-fastsim-examples.mjs`); testado em `tests/fastsim-transformer3ph.test.mjs`.
 48 V, instância `X1` do submodelo `buck_stage` (chave, diodo de roda livre, L = 100 µH, C = 100 µF, carga 5 Ω; portas `vin`, `gnd`, `vout`, `g`, `iL`), portadora

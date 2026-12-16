@@ -95,3 +95,33 @@ test('inspector source: pending results block only OK (closing), never a choice 
   assert.match(src, /e\.pending && !\(closing && !now\)/);
   assert.match(src, /applyAll\(null, false, e\.submitter !== apply\)/);
 });
+
+test('Fast Sim identifies whether a component actually supplies an automatic value', () => {
+  const {registry} = setup(fastsimDomain);
+  assert.equal(registry.getType('ss').primaryValueParam, null);
+  assert.equal(registry.getType('tf').primaryValueParam, null);
+  assert.equal(registry.getType('resistor').primaryValueParam, 'R');
+  assert.equal(registry.getType('sampler').primaryValueParam, 'Ts');
+});
+
+test('inspector preserves unapplied display text when a choice rebuilds the form', async () => {
+  const {readFile} = await import('node:fs/promises');
+  const src = await readFile(new URL('../assets/js/editor/view/inspector.js', import.meta.url), 'utf8');
+  assert.match(src, /kept\.push\(\['field:display-text', textField\.value\]\)/);
+  assert.match(src, /tin\.dataset\.field = 'display-text'/);
+});
+test('Fast Sim matrices have no automatic value and retain individual parameter display flags', () => {
+  const {registry, doc, stack} = setup(fastsimDomain);
+  for (const type of ['tf', 'ss', 'nlss']) {
+    const d = registry.getType(type);
+    assert.equal(d.primaryValueParam, null, type);
+    const id = stack.addComponent({type, position: {x: 0, y: 0}});
+    const param = Object.keys(d.params).find((n) => !d.params[n].hidden && !['enum', 'boolean'].includes(d.params[n].type));
+    assert.ok(param, type);
+    stack.setDisplay(id, {params: {[param]: true}});
+    assert.equal(doc.getComponent(id).display.params[param], true);
+    assert.notEqual(doc.getComponent(id).display.value, true);
+    stack.undo();
+    assert.equal(doc.getComponent(id).display?.params?.[param], undefined);
+  }
+});

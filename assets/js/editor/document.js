@@ -4,7 +4,7 @@ import {indexNets} from '../schematic/connectivity.js?v=1.1.183';
 import {followEnds, isOrthogonalPath, orthogonalizePath} from './wire-geometry.js?v=1.1.183';
 
 export const FORMAT = 'eevl-editor-document';
-export const FORMAT_VERSION = 5;
+export const FORMAT_VERSION = 6;
 /**
  * Older versions accepted by fromJSON and migrated on load: v1 -> v2 wires made orthogonal; v2 -> v3 symbol geometry
  * changed (longer leads: the package's `legacy` table gives the old pins, components are shifted so bodies stay put and
@@ -12,7 +12,7 @@ export const FORMAT_VERSION = 5;
  * label symbol got a one-grid lead between its pin and the flag (package.legacy[3].netlabel, same mechanism as v2 -> v3). v4 -> v5: the Fast Sim
  * transformers took the pin layout of the EEVL Spice ones (package.legacy[4].transformer*, same mechanism).
  */
-export const MIGRATABLE_VERSIONS = Object.freeze([1, 2, 3, 4]);
+export const MIGRATABLE_VERSIONS = Object.freeze([1, 2, 3, 4, 5]);
 /** `any` = wildcard port of a net label: it adopts the kind/domain of whatever its net connects (never counted in kind, domain or driver rules). */
 export const PORT_KINDS = Object.freeze(['electrical', 'signal-in', 'signal-out', 'any', 'bundle']);
 /** Net class of a port kind: `bundle` ports (a bundle of N lines of one kind, domain "<domain>-<N>") only join bundles of the same domain. */
@@ -293,6 +293,7 @@ export function validateTypeDescriptor(type, domainId, d) {
     type, domainId, prefix: d.prefix, label: d.label ?? type, interface: d.interface === true,
     ...(d.obsoleteParams?.length ? {obsoleteParams: Object.freeze([...d.obsoleteParams])} : {}),   // params of older files that no longer exist: dropped on load (fillMissingParams)
     status: d.status ?? 'ready', hiddenByDefault: d.hiddenByDefault === true,
+    ...(Object.prototype.hasOwnProperty.call(d, 'primaryValueParam') ? {primaryValueParam: d.primaryValueParam} : {}),
     ...(d.drawing === true ? {drawing: true} : {}),
     // across: the component reads the voltage across its pins (a voltmeter) and carries no current between them, so a wire it is dropped on is
     // kept between its pins (joinPortsToWires); other components take the place of the piece of wire between two of their pins
@@ -302,6 +303,7 @@ export function validateTypeDescriptor(type, domainId, d) {
     // computed read-only text under a field: fieldHint(paramName, rawText, params) -> string | null (pure; drawn by the inspector, redrawn as the field changes)
     ...(typeof d.fieldHint === 'function' ? {fieldHint: d.fieldHint} : {}),
     ...(typeof d.derive === 'function' ? {derive: d.derive} : {}),
+    ...(typeof d.fitDisplay === 'function' ? {fitDisplay: d.fitDisplay} : {}),
     // cross-field rules: check(params) -> null | {param, key, args?, message} (pure; run by the inspector before Apply, with key translated)
     ...(typeof d.check === 'function' ? {check: d.check} : {}),
     // palette group of the type (e.g. 'math', 'logic'); types without one keep the domain's plain list
@@ -911,6 +913,17 @@ function legacyRegistry(registry, key) {
 }
 const wireStillAnchored = (pts) => pts.every((p) => p && Number.isSafeInteger(p.x) && Number.isSafeInteger(p.y));
 
+// Before v6 the default state-space box was 80 x 40. Resolve old endpoints
+// with that geometry even when the saved component uses the dss alias.
+function isFastSimStateSpace(c, domain, registry) {
+  return (c.type === 'ss' || c.type === 'dss') && (domain === 'fastsim' ||
+    (domain == null && registry.hasType(c.type) && registry.getType(c.type).domainId === 'fastsim'));
+}
+function preV6Geometry(components, domain, registry) {
+  return components.map((c) => isFastSimStateSpace(c, domain, registry)
+    ? {...c, type: 'ss', params: {cols: 4, rows: 2, ...(c.params ?? {})}} : c);
+}
+
 /**
  * Geometry step `key` -> key + 1. For every component whose type has a `package.legacy[key][type]` entry
  * ({shift:{x,y}, ports:{id:{x,y}}}), the local origin moves by `shift` (position -= transform(shift)), so the BODY stays
@@ -919,7 +932,7 @@ const wireStillAnchored = (pts) => pts.every((p) => p && Number.isSafeInteger(p.
  */
 function geometryStep(data, registry, key) {
   const old = legacyRegistry(registry, key);
-  const probe = {components: data.components, junctions: Array.isArray(data.junctions) ? data.junctions : []};
+  const probe = {components: preV6Geometry(data.components, data.domain, registry), junctions: Array.isArray(data.junctions) ? data.junctions : []};
   let components = data.components;
   try {
     components = data.components.map((c) => {
@@ -930,7 +943,7 @@ function geometryStep(data, registry, key) {
       return {...c, position: {x: c.position.x - v.x + 0, y: c.position.y - v.y + 0}};
     });
   } catch { components = data.components; }
-  const next = {components, junctions: probe.junctions};
+  const next = {components: preV6Geometry(components, data.domain, registry), junctions: probe.junctions};
   const wires = data.wires.map((w) => {
     try {
       const oldPts = [endpointPosition(probe, old, w.from), ...w.vertices, endpointPosition(probe, old, w.to)];
@@ -950,12 +963,62 @@ function geometryStep(data, registry, key) {
  * untouched so validation reports the original error.
  * v2 -> v3, v3 -> v4 and v4 -> v5: geometryStep (longer leads; net label lead; Fast Sim transformer pins).
  */
+function expandStateSpaceBoxes(data, registry) {
+  const before = {components: preV6Geometry(data.components, data.domain, registry), junctions: data.junctions ?? []};
+  const components = data.components.map((c) => {
+    if (!isFastSimStateSpace(c, data.domain, registry)) return c;
+    const params = c.params ?? {};
+    return {...c, params: {...params, cols: Math.max(8, Number(params.cols) || 4), rows: Math.max(3, Number(params.rows) || 2)}};
+  });
+  const after = {components: preV6Geometry(components, data.domain, registry), junctions: before.junctions};
+  // Coincident pins and free ends have no explicit port reference to move.
+  // Refuse a migration that would separate them, so the original file remains
+  // available for repair instead of silently changing its netlist.
+  if (data.components.some(c => isFastSimStateSpace(c, data.domain, registry))) {
+    const knownPorts = cs => cs.flatMap(c => {
+      try { return registry.hasType(c.type) ? portsOf(registry, c) : []; } catch { return []; }
+    });
+    const oldPorts = knownPorts(before.components);
+    const newPorts = new Map(knownPorts(after.components).map(p => [`${p.componentId}.${p.id}`, p.position]));
+    const at = new Map();
+    for (const p of oldPorts) {
+      const key = posKey(p.position);
+      if (!at.has(key)) at.set(key, []);
+      at.get(key).push(p);
+    }
+    const same = (a, b) => a && b && a.x === b.x && a.y === b.y;
+    const freeEnds = new Map();
+    for (const w of data.wires) for (const e of [w.from, w.to]) {
+      if (e.componentId !== undefined) continue;
+      const p = endpointPosition(before, registry, e);
+      if (p) freeEnds.set(posKey(p), w.id);
+    }
+    for (const [key, group] of at) {
+      for (let i = 0; i < group.length; i++) for (let j = i + 1; j < group.length; j++) {
+        const a = group[i], b = group[j];
+        if (a.componentId === b.componentId || !checkPortCompatibility(a, b).ok) continue;
+        if (!same(newPorts.get(`${a.componentId}.${a.id}`), newPorts.get(`${b.componentId}.${b.id}`)))
+          fail('migration-coincident-ports', 'A migração separaria pinos coincidentes. Reabra a versão anterior e conecte os pinos por um fio explícito.', {ports: [a, b]});
+      }
+      if (freeEnds.has(key)) for (const p of group) if (!same(p.position, newPorts.get(`${p.componentId}.${p.id}`)))
+        fail('migration-coincident-end', 'A migração separaria um fio de um pino coincidente. Reabra a versão anterior e conecte o fio ao pino.', {wireId: freeEnds.get(key)});
+    }
+  }
+  const wires = data.wires.map((w) => {
+    const oldPoints = [endpointPosition(before, registry, w.from), ...w.vertices, endpointPosition(before, registry, w.to)];
+    const a = endpointPosition(after, registry, w.from), b = endpointPosition(after, registry, w.to);
+    if (!wireStillAnchored([...oldPoints, a, b])) return w;
+    return {...w, vertices: orthogonalizePath(followEnds(oldPoints, a, b)).slice(1, -1)};
+  });
+  return {...data, components, wires, version: 6};
+}
+
 export function migrateToCurrent(data, registry) {
   if (!isObj(data) || !Array.isArray(data.wires) || !Array.isArray(data.components)) return data;
   let d = data;
   if (d.version === 1) {
     const old = legacyRegistry(registry, 2);
-    const probe = {components: d.components, junctions: Array.isArray(d.junctions) ? d.junctions : []};
+    const probe = {components: preV6Geometry(d.components, d.domain, registry), junctions: Array.isArray(d.junctions) ? d.junctions : []};
     const wires = d.wires.map((w) => {
       try {
         const pts = [endpointPosition(probe, old, w.from), ...w.vertices, endpointPosition(probe, old, w.to)];
@@ -968,6 +1031,7 @@ export function migrateToCurrent(data, registry) {
   if (d.version === 2) d = geometryStep(d, registry, 2);
   if (d.version === 3) d = geometryStep(d, registry, 3);
   if (d.version === 4) d = geometryStep(d, registry, 4);
+  if (d.version === 5) d = expandStateSpaceBoxes(d, registry);
   return d;
 }
 
