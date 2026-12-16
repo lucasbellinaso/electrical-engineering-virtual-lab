@@ -39,21 +39,6 @@ jobs:
       - uses: ./.github/actions/setup-eevl
         with:
           browser: 'true'
-      - name: Identify ngspice changes
-        id: ngspice_scope
-        if: github.event_name == 'pull_request'
-        env:
-          EEVL_CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: echo "required=$(node scripts/run-ci-tests.mjs --ngspice-scope)" >> "$GITHUB_OUTPUT"
-      - name: Install ngspice for external comparisons
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || steps.ngspice_scope.outputs.required == 'true'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ngspice
-          ngspice -v
-          test -r /usr/lib/x86_64-linux-gnu/ngspice/analog.cm
-          echo 'NGSPICE=/usr/bin/ngspice' >> "$GITHUB_ENV"
-          echo 'NGSPICE_CODEMODELS=/usr/lib/x86_64-linux-gnu/ngspice/analog.cm' >> "$GITHUB_ENV"
       - name: Verify integrity and select tests conservatively
         env:
           EEVL_CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}

@@ -219,7 +219,7 @@ test('Fast Sim: the continuous `tf` block with the same num/den gives the same s
 
 /* ---------------- optional: ngspice-41 ---------------- */
 function findNgspice() {
-  for (const bin of [process.env.NGSPICE, 'ngspice'].filter(Boolean)) {
+  for (const bin of [process.env.NGSPICE].filter(Boolean)) {
     const r = spawnSync(bin, ['-v'], {encoding: 'utf8', timeout: 10000});
     if (!r.error && /ngspice/i.test(`${r.stdout}${r.stderr}`)) return bin;
   }

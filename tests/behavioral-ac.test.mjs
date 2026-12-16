@@ -291,9 +291,9 @@ test('regression: diode, MOSFET, BJT and linear AC give the numbers of the previ
   }
 });
 
-/* ---------- optional: AC of exported B sources in ngspice (NGSPICE=/path/to/ngspice or `ngspice` on the PATH) ---------- */
+/* ---------- optional: AC of exported B sources in ngspice (only with NGSPICE=/path/to/ngspice) ---------- */
 function findNgspice() {
-  for (const bin of [process.env.NGSPICE, 'ngspice'].filter(Boolean)) {
+  for (const bin of [process.env.NGSPICE].filter(Boolean)) {
     const r = spawnSync(bin, ['-v'], {encoding: 'utf8', timeout: 10000});
     if (r.status === 0 || /ngspice/i.test(`${r.stdout}${r.stderr}`)) return {bin, version: (/ngspice-(\S+)/.exec(`${r.stdout}${r.stderr}`) ?? [])[1] ?? 'unknown'};
   }

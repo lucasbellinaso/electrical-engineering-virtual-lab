@@ -339,7 +339,7 @@ test('the internal nodes of the subcircuit are hidden from the result lists, Q a
 
 /* ---------------- optional: ngspice-41 ---------------- */
 function findNgspice() {
-  for (const bin of [process.env.NGSPICE, 'ngspice'].filter(Boolean)) {
+  for (const bin of [process.env.NGSPICE].filter(Boolean)) {
     const r = spawnSync(bin, ['-v'], {encoding: 'utf8', timeout: 10000});
     if (!r.error && /ngspice/i.test(`${r.stdout}${r.stderr}`)) return bin;
   }

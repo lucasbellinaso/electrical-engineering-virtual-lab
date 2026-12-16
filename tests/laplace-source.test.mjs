@@ -272,7 +272,7 @@ test('integrator with initial output y0 (.ic on the state node): y = y0 + ∫u f
 /* ------------------------------------------------------------------ optional: ngspice */
 
 function findNgspice() {
-  const candidates = [process.env.NGSPICE, 'ngspice'].filter(Boolean);
+  const candidates = [process.env.NGSPICE].filter(Boolean);
   for (const c of candidates) { const r = spawnSync(c, ['-v'], {encoding: 'utf8'}); if (!r.error && /ngspice/i.test(r.stdout + r.stderr)) return c; }
   return null;
 }

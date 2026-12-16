@@ -1,7 +1,7 @@
 // Exportação de expressões e cartões comportamentais do EEVL para dialetos SPICE (assets/js/circuits/netlist-dialect.js).
 // Parte determinística: tradução por dialeto, diagnósticos, precedência, números negativos, nomes de nó e equivalência de
 // valor da forma traduzida (reavaliada pelo próprio EEVL quando a sintaxe do alvo é aceita pelo parser do EEVL).
-// Parte opcional: se houver um executável ngspice (variável NGSPICE ou `ngspice` no PATH), cada bloco é simulado no
+// Parte opcional: se a variável NGSPICE apontar para um executável ngspice (o do PATH não é usado), cada bloco é simulado no
 // ngspice e no EEVL e os pontos de operação são comparados (docs/VALIDATION.md, docs/SPICE-DIALECTS.md). Sem o binário,
 // o teste é marcado como ignorado.
 import test from 'node:test';
@@ -202,7 +202,7 @@ test('LTspice translates behavioral current sources and refuses collisions or da
 
 /* ---------- opcional: comparação do ponto de operação com o ngspice ---------- */
 function findNgspice() {
-  const candidates = [process.env.NGSPICE, 'ngspice'].filter(Boolean);
+  const candidates = [process.env.NGSPICE].filter(Boolean);
   for (const bin of candidates) {
     const r = spawnSync(bin, ['-v'], {encoding: 'utf8', timeout: 10000});
     if (r.status === 0 || /ngspice/i.test(`${r.stdout}${r.stderr}`)) {

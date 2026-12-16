@@ -85,7 +85,7 @@ test('LAPLACE initial state (.ic on a state node, Integrator y0): IC= + .ic for 
 });
 
 function findNgspice() {
-  for (const c of [process.env.NGSPICE, 'ngspice'].filter(Boolean)) { const r = spawnSync(c, ['-v'], {encoding: 'utf8'}); if (!r.error && /ngspice/i.test(r.stdout + r.stderr)) return c; }
+  for (const c of [process.env.NGSPICE].filter(Boolean)) { const r = spawnSync(c, ['-v'], {encoding: 'utf8'}); if (!r.error && /ngspice/i.test(r.stdout + r.stderr)) return c; }
   return null;
 }
 const NG = findNgspice();

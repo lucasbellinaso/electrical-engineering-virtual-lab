@@ -180,12 +180,11 @@ identificadores únicos, categorias, links locais e dimensões dos PNGs.
 No CI, `npm run test:ci` preserva essas verificações e seleciona uma base curta apenas para mudanças de
 documentação e CSS, ou testes dos consumidores para os poucos módulos de interface do canvas explicitamente
 listados em `scripts/run-ci-tests.mjs`. Mudanças de matemática, outros códigos, testes ou configurações e diffs
-indisponíveis executam a suíte completa. Execuções semanais e manuais também são completas; essas execuções e as
-PRs que afetam simulação, comparações ngspice ou o workflow instalam ngspice com `analog.cm`. A seleção curta não substitui as evidências e os testes específicos
+indisponíveis executam a suíte completa. Execuções semanais e manuais também são completas. O CI não instala o ngspice,
+então as comparações externas com ele são ignoradas lá. A seleção curta não substitui as evidências e os testes específicos
 exigidos para mudanças de modelos ou algoritmos.
-No ambiente local, `NGSPICE` pode apontar para o executável e `NGSPICE_CODEMODELS` para o arquivo `analog.cm`.
-Sem eles, as comparações correspondentes são ignoradas e não contam como validação externa. O job usa Ubuntu 24.04
-e registra a versão instalada do ngspice no log.
+No ambiente local, as comparações com ngspice só rodam quando `NGSPICE` é definida (um `ngspice` no PATH é ignorado). `NGSPICE` pode apontar para o executável e `NGSPICE_CODEMODELS` para o arquivo `analog.cm`.
+Sem eles, as comparações correspondentes são ignoradas e não contam como validação externa. Registre a versão do ngspice usada.
 `tests/preservation.test.mjs` compara hashes dos originais e dependência Plotly e
 confirma que os arquivos integrados correspondem somente às transformações documentadas
 sobre os originais: guarda de inicialização do SISO e observação/apresentação da escala

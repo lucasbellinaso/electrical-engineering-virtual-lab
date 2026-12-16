@@ -115,9 +115,8 @@ No GitHub Actions, `npm run test:ci` sempre executa as verificações de integri
 do diff: documentação e CSS usam uma base curta; os módulos de interface do canvas explicitamente listados em
 `scripts/run-ci-tests.mjs` também executam os testes do editor, FastSim e Spice. Alterações de matemática,
 outros códigos, testes, configuração ou caminhos não reconhecidos executam a suíte completa. Se o diff não
-estiver disponível, a suíte completa é a opção segura. A execução semanal e a manual também usam a suíte completa,
-com ngspice e o modelo XSPICE instalados no Ubuntu para as comparações externas opcionais. PRs que afetem os
-módulos de simulação, as comparações ngspice ou a configuração do CI também instalam o ngspice. Os testes de navegador
+estiver disponível, a suíte completa é a opção segura. A execução semanal e a manual também usam a suíte completa. O CI não
+instala o ngspice: as comparações externas são ignoradas lá e só rodam localmente, com `NGSPICE` definida. Os testes de navegador
 do canvas continuam em todas as PRs. `npm test` permanece disponível para validação completa local.
 
 Abra um pull request descrevendo o comportamento, mudanças no modelo, hipóteses, testes e evidências. O fluxo de revisão **não faz merge automático**. Não faça push, publicação ou alterações destrutivas sem autorização. Não edite arquivos originais fornecidos para padronizar aparência ou código; integrações preservam proveniência conforme `docs/provenance.json`.
