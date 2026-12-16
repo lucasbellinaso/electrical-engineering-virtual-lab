@@ -5,7 +5,7 @@
 // the field that changed; typed fields (numbers, expressions, names, text) still wait for OK / Apply.
 import {VOLTMETER_STYLE_ROWS} from '../meter-symbols.js?v=1.1.183';
 import {EditorError, DISPLAY_TEXT_MAX, checkParamValue, checkLabelName, displayOf, LABEL_POSITIONS, linkedGroup, paramActiveByWhen} from '../document.js?v=1.1.183';
-import {measureDisplayLabel, DISPLAY_MAX_WIDTH} from '../domains/display-label-layout.js';
+import {measureDisplayLabel, DISPLAY_MAX_WIDTH} from '../domains/display-label-layout.js?v=1.1.183';
 
 const h = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);

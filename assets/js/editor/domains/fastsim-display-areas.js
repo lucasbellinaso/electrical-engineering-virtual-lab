@@ -43,3 +43,37 @@ export function fitFixedDisplayArea(params, text, metrics, area) {
     throw new RangeError('O texto excede a área interna do bloco. Encurte o texto.');
   return params;
 }
+
+/** Allocate private visual parameter names without shadowing model parameters. */
+export function subSizeKeys(params, ports = []) {
+  const unique = name => { while (Object.prototype.hasOwnProperty.call(params, name) || ports.includes(name)) name += '_'; return name; };
+  return {cols: unique('symbolCols'), rows: unique('symbolRows')};
+}
+export function sizedSubSpec(spec, params = {}) {
+  const keys = spec.sizeKeys;
+  if (!keys) return spec;
+  const maxW = Math.max(400, spec.W), maxH = Math.max(240, spec.H);
+  const cells = (v, limit) => Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= limit ? Number(v) : 0;
+  const W = Math.max(spec.W, 20 * cells(params[keys.cols], Math.floor(maxW / 20)));
+  const H = Math.max(spec.H, 20 * cells(params[keys.rows], Math.floor(maxH / 20)));
+  return {...spec, W, H, ports: spec.ports.map(q => ({...q, offset: {
+    x: q.offset.x + (q.side === 'r' ? W - spec.W : 0),
+    y: q.offset.y + (q.side === 'b' ? H - spec.H : 0)
+  }}))};
+}
+export function subDisplayMaxWidth(spec) {
+  const area = subDisplayArea(spec);
+  return Math.max(area.width, 400 - (spec.W - area.width));
+}
+export function fitSubDisplay(spec, params, text, metrics) {
+  if (!String(text ?? '').trim()) return params;
+  if (!metrics || !Number.isFinite(metrics.width) || !Number.isFinite(metrics.height))
+    throw new RangeError('Não foi possível medir o texto.');
+  const current = sizedSubSpec(spec, params), area = subDisplayArea(current);
+  const cols = Math.max(Math.ceil(current.W / 20), Math.ceil((metrics.width + current.W - area.width) / 20));
+  const rows = Math.max(Math.ceil(current.H / 20), Math.ceil((metrics.height + current.H - area.height) / 20));
+  if (cols * 20 > Math.max(400, spec.W) || rows * 20 > Math.max(240, spec.H))
+    throw new RangeError('O texto excede o tamanho máximo do bloco. Encurte o texto.');
+  if (cols * 20 === current.W && rows * 20 === current.H) return params;
+  return {...params, [spec.sizeKeys.cols]: cols, [spec.sizeKeys.rows]: rows};
+}

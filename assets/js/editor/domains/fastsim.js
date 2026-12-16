@@ -1,4 +1,4 @@
-import {gainBoxSize, gainDisplayArea, fitGainDisplay, GAIN_MAX_LABEL_WIDTH} from './fastsim-display-areas.js';
+import {gainBoxSize, gainDisplayArea, fitGainDisplay, GAIN_MAX_LABEL_WIDTH} from './fastsim-display-areas.js?v=1.1.183';
 // Domain package "fastsim" of the generic visual editor: components of the fast switched-systems simulator (docs/FAST-SIM.md, section 4).
 // Pure data, no DOM. Numeric parameters are TEXT (type 'string'): the editor's 'number' type rejects strings, and FAST-SIM.md allows every
 // parameter to be a number or an expression of the EEVL Scripts language evaluated after `init` ('Vdc/2', '[1 2; 3 4]', '1e-3').
@@ -10,7 +10,7 @@ import {gainBoxSize, gainDisplayArea, fitGainDisplay, GAIN_MAX_LABEL_WIDTH} from
 // survive only as package aliases (FASTSIM_ALIASES) that fromJSON migrates to the base type with the matching params, so old files still open.
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
 import {evalConstant} from '../../fastsim/sample-rate.js';
-import {dynamicLabelLayout, fitDynamicLabel} from './fastsim-dynamic-label-size.js';
+import {dynamicLabelLayout, fitDynamicLabel} from './fastsim-dynamic-label-size.js?v=1.1.183';
 import {formatSig} from '../../util.js';
 import {circleStyleFor} from '../block-symbols.js?v=1.1.183';
 import {transformerLayout, transformerPortIds} from '../transformer-symbol.js?v=1.1.183';
@@ -19,7 +19,7 @@ import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourceSymbol, vali
 import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams, AMMETER_STYLES, AMMETER_PARAM_STYLES, ammeterSymbol, ammeterTraits, validateAmmeterParams} from '../meter-symbols.js?v=1.1.183';
 import {rateReadout} from '../../fastsim/sample-rate.js';
 import {TF_FORMS, TF_FIELD_DEFAULTS, convertTfLayout} from '../../fastsim/tf-layouts.js';
-import {labelBoxParams} from './fastsim-label-size.js';
+import {labelBoxParams} from './fastsim-label-size.js?v=1.1.183';
 export const FASTSIM_DOMAIN_ID = 'fastsim';
 export const SIGNAL_DOMAIN = 'signal';
 export const DOMAINS = Object.freeze({e: 'electrical', m: 'mechanical', th: 'thermal', in: SIGNAL_DOMAIN, out: SIGNAL_DOMAIN, any: 'any'});

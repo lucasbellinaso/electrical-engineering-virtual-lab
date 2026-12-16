@@ -101,7 +101,9 @@
         "params": {
           "Lbuck": "0.0001",
           "Cbuck": "0.0001",
-          "Rload": "5"
+          "Rload": "5",
+          "symbolCols": 0,
+          "symbolRows": 0
         }
       },
       {

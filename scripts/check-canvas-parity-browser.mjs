@@ -982,8 +982,9 @@ try {
         assert.equal((await par()).domain, 'discrete');
         assert.equal(await ev(`!document.querySelector('.eev-inspector [data-param=Ts]').closest('.eev-field').hidden`), true, 'the sampling field appears');
         const d1 = await depth();
-        await ev(`(()=>{const c=document.querySelector('.eev-inspector [data-field=show-value]');c.checked=!c.checked;c.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
-        assert.equal(await depth(), d1 + 1, 'the "show value" box applies at once'); assert.equal(String((await par()).ki), '1');
+        await ev(`(()=>{const c=document.querySelector('.eev-inspector [data-field=show-param-ki]');c.checked=!c.checked;c.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+        assert.equal(await depth(), d1 + 1, 'the gain display box applies at once'); assert.equal(String((await par()).ki), '1');
+        assert.equal(await ev(`${H}.doc.getComponent(${JSON.stringify(iid)}).display.params.ki`), true, 'the gain is displayed as a parameter');
         await ev(`document.querySelector('.eev-inspector button[data-action=apply]').click();true`);
         assert.equal(String((await par()).ki), '5', 'Apply still applies what was typed');
         console.log('PASS  fastsim choices apply at once (Integrator layout icons, lists, boxes); typed fields wait for Apply');

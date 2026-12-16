@@ -77,6 +77,15 @@ test('diagrama pai com duas instâncias do submodelo RC (R diferente) == modelo 
     { id: 'VM1', type: 'voltmeter', params: {}, ports: { p: 'b1', n: '0', v: 's1' } }, { id: 'VM2', type: 'voltmeter', params: {}, ports: { p: 'b2', n: '0', v: 's2' } },
     { id: 'PR1', type: 'probe', params: { name: 'v1' }, ports: { u: 's1' } }, { id: 'PR2', type: 'probe', params: { name: 'v2' }, ports: { u: 's2' } }] } };
   const [h, f] = [await run(m), await run(flatM)];
+  // Visual resizing is local to X1 and has no effect on the flattened circuit.
+  const {createCommandStack} = await import('../assets/js/editor/commands.js');
+  const doc = fromJSON(parentDiagram, reg), commands = createCommandStack(doc);
+  commands.setDisplay('X1', {text:'A longer label'}, {width:180, height:45});
+  const enlarged = {...m, diagram: doc.toJSON()};
+  assert.deepEqual(flattenModel(enlarged), flattenModel(m));
+  const enlargedRun = await run(enlarged);
+  assert.deepEqual(enlargedRun.signals, h.signals);
+
   for (const k of [10, 100, 500]) {
     for (const [name, tau] of [['v1', 1e-3], ['v2', 2e-3]]) {
       assert.ok(Math.abs(h.signals[name][k] - f.signals[name][k]) < 1e-9, `${name}[${k}]`);

@@ -31,7 +31,7 @@ test('submodel custom title retains port names', () => {
  assert.ok(nodes(b.node).some(n=>n.attrs['data-tex']==='\\mathrm{input}'));
 });
 
-test('fixed submodel text rejects overflow without modifying geometry', () => {
+test('submodel text grows only the instance and rejects excessive dimensions', () => {
  const pkg=buildSubPackage({FixedLabel:{diagram:{components:[
   {id:'I',type:'port_in',params:{name:'input'}},
   {id:'O',type:'port_out',params:{name:'output'}}
@@ -39,10 +39,11 @@ test('fixed submodel text rejects overflow without modifying geometry', () => {
  const d=pkg.types['sub.FixedLabel'], params={};
  const width=d.displayMaxWidth(params);
  assert.ok(width > 0);
- assert.equal(d.fitDisplay(params,'ok',{width:1,height:8}),params);
- assert.throws(()=>d.fitDisplay(params,'long',{width:width+1,height:8}),RangeError);
- assert.throws(()=>d.fitDisplay(params,'tall',{width:1,height:100}),RangeError);
+ const fitted=d.fitDisplay(params,'long',{width:140,height:45});
+ assert.ok(fitted.symbolCols > 0 && fitted.symbolRows > 0);
  assert.deepEqual(params,{});
+ assert.throws(()=>d.fitDisplay(params,'too tall',{width:1,height:500}),RangeError);
+ assert.throws(()=>d.fitDisplay(params,'too wide',{width:500,height:8}),RangeError);
 });
 
 test('gain fixed areas retain minimum-size text only when it fits', async () => {
@@ -83,4 +84,28 @@ test('expanded square gain draws its full body and terminal leads', () => {
  assert.equal(r.bbox.h,60);
  assert.ok(nodes(r.node).some(n=>n.tag==='rect' && n.attrs.width==='160' && n.attrs.height==='60'));
  assert.ok(nodes(r.node).some(n=>n.attrs['data-pin']==='y' && n.attrs.cx==='180' && n.attrs.cy==='30'));
+});
+
+test('submodel resize follows wires for one instance and undo leaves siblings unchanged', async () => {
+ const {createFastsimRegistry}=await import('../assets/js/fastsim/submodel.js');
+ const {createDocument}=await import('../assets/js/editor/document.js');
+ const {createCommandStack}=await import('../assets/js/editor/commands.js');
+ const subs={Cell:{parameters:{symbolCols:{value:42}},diagram:{components:[
+  {id:'I',type:'port_in',params:{name:'input'}},
+  {id:'O',type:'port_out',params:{name:'output'}}
+ ]}}};
+ const registry=createFastsimRegistry(subs);
+ const doc=createDocument({domain:'fastsim',registry}), cs=createCommandStack(doc);
+ const a=cs.addComponent({type:'sub.Cell',position:{x:0,y:0}});
+ const sibling=cs.addComponent({type:'sub.Cell',position:{x:0,y:200}});
+ const sink=cs.addComponent({type:'gain',position:{x:400,y:0}});
+ cs.addWire({from:{componentId:a,portId:'output'},to:{componentId:sink,portId:'u'}});
+ const before=doc.toJSON(), other=doc.ports(sibling), old=doc.ports(a).find(p=>p.id==='output').position;
+ cs.setDisplay(a,{text:'long label'},{width:140,height:45});
+ assert.ok(doc.ports(a).find(p=>p.id==='output').position.x>old.x);
+ assert.deepEqual(doc.ports(sibling),other);
+ assert.equal(doc.getComponent(a).params.symbolCols,'42');
+ assert.ok(doc.nets().some(n=>n.ports.some(p=>p.componentId===a&&p.portId==='output')&&n.ports.some(p=>p.componentId===sink&&p.portId==='u')));
+ cs.undo();
+ assert.deepEqual(doc.toJSON(),before);
 });

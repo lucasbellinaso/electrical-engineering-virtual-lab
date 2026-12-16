@@ -13,8 +13,8 @@ import {transformVector} from '../document.js?v=1.1.183';
 import {getSpec, sumLayout, productLayout, divideLayout, rateReadoutLines} from './fastsim.js?v=1.1.183';
 import {scriptPinLabels, scriptPinInfo} from './fastsim-script-pins.js?v=1.1.183';
 import {getSubSpec} from '../../fastsim/submodel.js';
-import {getDisplayLabelLayout, measureDisplayLabel} from './display-label-layout.js';
-import {gainDisplayArea, subDisplayArea, GAIN_MAX_LABEL_WIDTH} from './fastsim-display-areas.js';
+import {getDisplayLabelLayout, measureDisplayLabel} from './display-label-layout.js?v=1.1.183';
+import {gainDisplayArea, subDisplayArea, sizedSubSpec, subDisplayMaxWidth, GAIN_MAX_LABEL_WIDTH} from './fastsim-display-areas.js?v=1.1.183';
 import {parseComplexVector} from '../../fastsim/tf-layouts.js';
 import {renderCanvasDrawing} from '../view/canvas-drawing.js?v=1.1.183';
 import {renderCanvasNote} from '../view/canvas-note.js?v=1.1.183';
@@ -461,14 +461,15 @@ function displayLines(doc, g, component, value, x, y, width, height, measureWidt
 }
 
 /** Submodel instance (type `sub.<key>`): rectangle with the external layout's title and the port names beside each pin (docs/FAST-SIM.md section 3). */
-function subSymbol(component, spec, doc) {
+function subSymbol(component, baseSpec, doc) {
+  const spec = sizedSubSpec(baseSpec, component.params);
   const {W, H} = spec, g = mk(doc, 'g', {'data-sym': 'submodel'});
   g.appendChild(mk(doc, 'rect', {x: 8, y: 6, width: W - 16, height: H - 12, rx: BLOCK_RX, fill: 'none', 'class': 'fs-submodel'}));
   const txt = (str, x, y, size, anchor = 'middle', weight = 600) => addLabel(doc, g, {text: str, tex: rm(str), size, transform: uprightTransform(component, x, y), anchor, weight});
   const custom = String(component.display?.text ?? '').trim();
   if (custom) {
     const area = subDisplayArea(spec);
-    displayLines(doc, g, component, custom, area.x, area.y, area.width, area.height);
+    displayLines(doc, g, component, custom, area.x, area.y, area.width, area.height, subDisplayMaxWidth(baseSpec));
   } else txt(short(spec.title, Math.max(6, Math.floor((W - 24) / 7))), W / 2, H / 2, 12);
   for (const q of spec.ports) {
     const {x, y} = q.offset, inward = q.side === 'l' ? [1, 0] : q.side === 'r' ? [-1, 0] : q.side === 't' ? [0, 1] : [0, -1];

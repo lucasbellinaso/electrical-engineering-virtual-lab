@@ -1,3 +1,4 @@
+import {subSizeKeys} from '../editor/domains/fastsim-display-areas.js?v=1.1.183';
 /**
  * Textual front-end of the fast simulator (docs/FAST-SIM-TEXT.md): `model ... end` text <-> `eevl-fastsim-model` JSON.
  * The text compiles to the JSON the engine already runs (it uses the `netlist` form of docs/FAST-SIM.md section 9); the engine is not touched.
@@ -193,7 +194,13 @@ function builtinSpec(type, given = {}) {
   try { ports = portSpecs(type, { ...defaults, ...struct }).map((p) => p.id); } catch { ports = (typeof d.ports === 'function' ? d.ports(defaults) : d.ports).map((p) => p.id); }
   return { ports, params, defaults };
 }
-const subSpecOf = (sub) => ({ ports: listSubPorts(sub).ports.map((p) => p.name), params: Object.keys(sub?.parameters ?? {}), defaults: Object.fromEntries(Object.entries(sub?.parameters ?? {}).map(([k, p]) => [k, fmtValue(paramValueOf(p))])) });
+const subSpecOf = sub => {
+  const params = Object.fromEntries(Object.entries(sub?.parameters ?? {}).map(([k, p]) => [k, fmtValue(paramValueOf(p))]));
+  const ports = listSubPorts(sub).ports.map(p => p.name);
+  const keys = subSizeKeys(params, ports);
+  return {ports, params: [...Object.keys(params), keys.cols, keys.rows],
+    defaults: {...params, [keys.cols]: '0', [keys.rows]: '0'}};
+};
 
 /* ============================================================================================================================
  *  PARSER

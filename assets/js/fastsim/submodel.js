@@ -1,4 +1,4 @@
-import {subDisplayArea, fitFixedDisplayArea} from '../editor/domains/fastsim-display-areas.js';
+import {subSizeKeys, sizedSubSpec, subDisplayMaxWidth, fitSubDisplay} from '../editor/domains/fastsim-display-areas.js?v=1.1.183';
 /**
  * Submodelos do simulador rápido (docs/FAST-SIM.md seção 3): descritor de tipo do editor derivado de um submodelo, pacote de registro
  * dinâmico `fastsim-sub` (tipos `sub.<chave>`), reconciliação de instâncias e "criar submodelo a partir da seleção". Puro, sem DOM.
@@ -93,7 +93,7 @@ export function deriveSubSpec(key, sub) {
   }
   const symbol = sub?.external?.symbol;
   const title = String((typeof symbol?.label === 'string' && symbol.label) || sub?.name || key);
-  return { type: subTypeName(key), key, title, W, H, ports: out, params, issues };
+  return { type: subTypeName(key), key, title, W, H, ports: out, params, issues, sizeKeys: subSizeKeys(params, out.map(p => p.id)) };
 }
 
 const SPECS = new Map();
@@ -109,9 +109,12 @@ export function buildSubPackage(submodels = {}) {
     SPECS.set(s.type, s);
     types[s.type] = {
       prefix: 'X', label: key, interface: true,
-      displayMaxWidth: () => subDisplayArea(s).width,
-      fitDisplay: (params, text, metrics) => fitFixedDisplayArea(params, text, metrics, subDisplayArea(s)),   // interface: instâncias podem viver em documentos do domínio `fastsim`
-      ports: s.ports.map(({ id, kind, domain, side, offset, label }) => ({ id, kind, domain, side, offset, label })), params: s.params,
+      displayMaxWidth: () => subDisplayMaxWidth(s),
+      fitDisplay: (params, text, metrics) => fitSubDisplay(s, params, text, metrics),
+      ports: params => sizedSubSpec(s, params).ports.map(({ id, kind, domain, side, offset, label }) => ({ id, kind, domain, side, offset, label })),
+      params: {...s.params,
+        [s.sizeKeys.cols]: {type:'integer', default:0, min:0, max:Math.max(20, Math.ceil(s.W / 20)), hidden:true, since:true},
+        [s.sizeKeys.rows]: {type:'integer', default:0, min:0, max:Math.max(12, Math.ceil(s.H / 20)), hidden:true, since:true}},
     };
   }
   return Object.keys(types).length ? { id: SUB_PACKAGE_ID, types } : null;
