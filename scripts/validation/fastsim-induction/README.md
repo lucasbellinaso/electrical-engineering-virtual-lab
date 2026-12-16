@@ -153,3 +153,22 @@ Medição em Linux, Node 24.24.0 e OpenModelica v1.28.0-dev.beta.1.23, GCC. Medi
 As linhas internas não são subdivisões equivalentes nem devem ser somadas entre softwares. O tempo da chamada `simulate` inclui a montagem dos vetores de saída em memória e reflete execução fria do Node; medições anteriores na mesma instância com várias chamadas tiveram JIT aquecido e não representam processo novo. O OpenModelica registra um tempo de solver excluindo callbacks e operações de saída, que não corresponde à chamada `simulate` inteira do FastSim. Compilação inicial e inicialização são relevantes de forma diferente se o modelo é executado uma vez ou repetidamente. Este é um exemplo escalar pequeno, em ambiente compartilhado; não extrapolar a inversores, máquinas ou navegadores.
 
 Para reproduzir com `omc`, GCC, G++, Make, Node e Python no PATH: `python3 scripts/validation/fastsim-induction/fair-benchmark.py`. O programa compila OpenModelica uma vez, executa ambos em 14 processos cada, descarta os três primeiros, verifica a grade, calcula erros contra a solução analítica e imprime as medianas; arquivos ficam em um diretório temporário. Os parâmetros são fixados antes da medição; não há teste automático de limite de precisão.
+
+## Comparação com FastSim aquecido — 16/12/2026
+
+Mesmo problema escalar dx/dt=−100x, x(0)=1, 1 s e 10001 pontos uniformes de saída gravados em CSV, com mesma grade e colunas. FastSim RK4 dt=100 µs; OpenModelica DASSL adaptativo com tolerância 1e−11. Erros máximos contra exp(−100t): 3,09e−11 e 1,05e−10, respectivamente. Ambos ficaram abaixo de 1e−9, mas os erros não são iguais; não houve critério de aceite pré-registrado.
+
+Para cada plataforma, 20 execuções de aquecimento e 41 medições; medianas em ambiente compartilhado, Node 24.24.0 e OpenModelica v1.28.0-dev.beta.1.23. As duas geram o CSV e não incluem compilação no número principal:
+
+| Tempo | FastSim | OpenModelica |
+|---|---:|---:|
+| Simular e exportar CSV | 5,48 ms | 7,09 ms |
+| Chamada de simulação FastSim, com resultado em memória | 3,32 ms | não há medida diretamente equivalente |
+| Formatar e escrever CSV FastSim | 1,85 ms | incluído no total acima |
+| Processo OpenModelica completo com CSV | — | 9,91 ms |
+
+Os totais principais ainda **não são perfeitamente equivalentes**: o FastSim repete a simulação e exportação dentro de um processo Node persistente, com JIT aquecido e plano já compilado; o tempo OpenModelica de 7,09 ms é o total interno informado pelo runtime de um executável pré-compilado, mas cada repetição inicia um novo processo e reinicializa o modelo. A medição de 9,91 ms inclui ainda o lançamento e término desse processo. O binário e os caches do sistema estavam aquecidos; isso não torna o runtime OpenModelica persistente. Os temporizadores internos detalhados não separam completamente solução, geração e escrita do arquivo de maneiras equivalentes. Preparar o plano FastSim levou 3,78 ms uma vez; compilar o binário Modelica levou 399 ms uma vez, ambas medidas sem repetição. As medianas das parcelas não precisam somar à mediana total.
+
+Esses resultados substituem o uso da comparação anterior entre processos novos como referência para uso contínuo. Não é benchmark do motor de indução ou de sistemas chaveados e não estabelece desempenho geral. Para uma comparação mais controlada é necessário executar a simulação Modelica repetidamente em um runtime persistente e usar o mesmo mecanismo de coleta em memória, além de casos representativos.
+
+Para reproduzir, disponibilizar `omc`, GCC, G++, Make, Node e Python no PATH e executar `python3 scripts/validation/fastsim-induction/warm-benchmark.py`. O script compila o modelo uma vez; roda o FastSim em processo único e o executável OpenModelica em processos separados, confirma a grade e calcula erro contra a solução analítica.
