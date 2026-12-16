@@ -1,0 +1,5 @@
+# Clarke and Park transformations: analytic check
+
+`node scripts/validation/fastsim-clarke-park-analytic/validate.mjs` compares all six FastSim transformation blocks against direct projections on three stationary phase axes, using trigonometric reference formulas. It exercises amplitude and power scaling, inclusion or exclusion of zero sequence, `d` or `q` as the reference axis, both q-axis orientations, six angles, and six balanced, unbalanced or basis-vector inputs. Inverse transforms are compared with the expected three-phase vector; when zero sequence is excluded, its common-mode component is intentionally removed. For power-invariant scaling with zero sequence retained it also checks conservation of squared vector norm.
+
+On FastSim main `7bc9490cc63a77157a8978e3c96a7fe3f662f260`, Node.js v24.24.0, the 16 configurations passed 9,360 scalar checks with maximum absolute difference `1.33e-15`, below the specified `1e-12` tolerance. This checks algebraic block outputs directly; it is not an Xcos comparison, nor does it verify signal scheduling, numeric angle integration, or a complete closed-loop controller.
