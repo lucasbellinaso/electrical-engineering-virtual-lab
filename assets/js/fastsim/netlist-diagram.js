@@ -88,7 +88,7 @@ export function documentFromWiring(netlistComps, layout, wiring, registry) {
   }
   const fixEnd = (e) => (e && portMaps.get(e.componentId)?.[e.portId] ? { ...e, portId: portMaps.get(e.componentId)[e.portId] } : e);
   return {
-    format: 'eevl-editor-document', version: 4, domain: 'fastsim', components: comps,
+    format: 'eevl-editor-document', version: 5, domain: 'fastsim', components: comps,
     junctions: (wiring.junctions ?? []).map((j) => ({ id: j.id, position: { x: j.x, y: j.y } })),
     wires: (wiring.wires ?? []).map((w) => ({ id: w.id, from: fixEnd(w.from), to: fixEnd(w.to), vertices: (w.via ?? []).map((p) => ({ x: p.x, y: p.y })) })),
     meta: {}, counters: { component: {}, wire: 0, junction: 0 },

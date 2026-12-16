@@ -4,6 +4,7 @@
 // electrical blue, mechanical green, thermal orange, signal gray) and signal inputs get an arrow. No innerHTML; every node is created
 // with createElementNS and text goes through textContent.
 import {openArrow, hasInputArrows} from '../arrow-symbols.js?v=1.1.183';
+import {transformerSymbolGeometry} from '../transformer-symbol.js?v=1.1.183';
 import {blockSymbol} from '../block-symbols.js?v=1.1.183';
 import {addLabel, rm, nameTex, exprTex, polyTex} from './fastsim-tex.js?v=1.1.183';
 import {uprightTransform} from '../upright-text.js?v=1.1.183';
@@ -149,19 +150,65 @@ const DRAW = {
     const coil = (y) => `M0 ${y}H12a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0H60`;
     path(coil(10) + coil(50) + 'M12 29H48M12 33H48');
   },
-  transformer: ({path, spec, W, H}) => {
-    path(`M${W / 2 - 2} 4V${H - 4}M${W / 2 + 2} 4V${H - 4}`);
-    for (let i = 0; i < spec.ports.length; i += 2) {
-      const a = spec.ports[i].offset, b = spec.ports[i + 1].offset, left = a.x === 0, x = left ? 20 : W - 20;
-      path(`M${a.x} ${a.y}H${x}a5 5 0 0 ${left ? 0 : 1} 0 10a5 5 0 0 ${left ? 0 : 1} 0 10H${b.x}`);
-    }
+  // the drawing of EEVL Spice (editor/transformer-symbol.js): four half-turns per winding, two core bars, polarity dot at the first terminal (p1 / s1, w<k>a) of each winding
+  transformer: ({path, add, spec}) => {
+    const geo = transformerSymbolGeometry(spec.ports.length / 2);
+    for (const d of geo.paths) path(d);
+    for (const c of geo.dots) add('circle', {...c, class: 'fs-fill'});
   },
-  // three legs: one coil per phase and side, joined below to the neutral bus; the connection (Y or Δ) of each side written at the bottom
-  transformer3ph: ({path, text, p}) => {
-    const coil = (x, y, sweep) => `M${x} ${y - 12}a4 4 0 0 ${sweep} 0 8a4 4 0 0 ${sweep} 0 8a4 4 0 0 ${sweep} 0 8`;
-    for (const y of [20, 60, 100]) path(`M0 ${y}H16V${y - 12}H26${coil(26, y, 1)}H10M80 ${y}H64V${y - 12}H54${coil(54, y, 0)}H70M38 ${y - 12}V${y + 12}M42 ${y - 12}V${y + 12}`);
-    path('M10 32V140H0M70 32V140H80');
-    text(p.conn1 === 'D' ? 'Δ' : 'Y', 27, 132, 13); text(p.conn2 === 'D' ? 'Δ' : 'Y', 53, 132, 13);
+  // three legs (one per phase), each with a coil on both sides and two core bars between them, the coils in the style of the transformer above (four half-turns,
+  // polarity dot at the phase terminal). A star side ties the coil ends to a neutral bus leading to the N / n pin; a delta side joins the end of each coil to the
+  // terminal of the next phase (the last one back to the first). A wire that only crosses another hops over it with a small arc; a dot marks a connection.
+  // The connection of each side is also drawn below the legs as a small star or triangle.
+  transformer3ph: ({path, add, p}) => {
+    // the connection mark of a side (`connIcon`): the star or the upright triangle drawn with the symbol's own strokes, or none
+    const mark = (conn, star, delta) => { if (p.connIcon !== 'off') path(conn === 'D' ? delta : star); };
+    if (String(p.windings) === '3') {
+      // three windings per leg (primary P, secondary S, tertiary T): three overlapping circles, P on the left, S above and T below on the right; the outer phase leads are
+      // square elbows, the neutral of a star side goes straight out (P and T down, S up)
+      const r = 22, P = [52, 70], S = [90, 50], T = [90, 90], dx = 18, dy = Math.sqrt(r * r - dx * dx).toFixed(2);
+      const ring = ([cx, cy]) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+      const edge = (cy, off) => (90 + Math.sqrt(r * r - (cy - off) ** 2)).toFixed(1);   // x where a horizontal lead at height `off` meets a circle of the right column centred at y = cy
+      path(`${ring(P)}${ring(S)}${ring(T)}`);
+      path(`M0 40H${P[0] - dx}V${(P[1] - dy).toFixed(2)}M0 70H${P[0] - r + 0}M0 100H${P[0] - dx}V${(P[1] + +dy).toFixed(2)}`);
+      path(`M130 20H${S[0] + dx}V${(S[1] - dy).toFixed(2)}M130 40H${edge(50, 40)}M130 60H${edge(50, 60)}`);
+      path(`M130 80H${edge(90, 80)}M130 100H${edge(90, 100)}M130 120H${T[0] + dx}V${(T[1] + +dy).toFixed(2)}`);
+      if (p.conn1 !== 'D') path('M50 91.9V130');
+      if (p.conn2 !== 'D') path('M90 28V10');
+      if (p.conn3 !== 'D') path('M90 112V130');
+      const Ystar = ([cx, cy]) => `M${cx - 6} ${cy - 8}L${cx} ${cy}L${cx + 6} ${cy - 8}M${cx} ${cy}V${cy + 9}`, Dtri = ([cx, cy]) => `M${cx} ${cy - 9}L${cx + 8} ${cy + 7}H${cx - 8}Z`;
+      mark(p.conn1, Ystar(P), Dtri(P)); mark(p.conn2, Ystar(S), Dtri(S)); mark(p.conn3, Ystar(T), Dtri(T));
+      return;
+    }
+    if (p.symbolStyle === 'circles') {
+      // two overlapping circles, primary on the left and secondary on the right, with the connection mark inside; the outer phase leads are square elbows, the neutral
+      // of a star side goes straight down. (The shared core `lm0` has no mark in this drawing.)
+      const r = 22, cy = 50, ring = (cx) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+      path(`${ring(40)}${ring(80)}M0 20H24V34.9M0 50H18M0 80H24V65.1M120 20H96V34.9M120 50H102M120 80H96V65.1`);
+      if (p.conn1 !== 'D') path('M40 72V100');
+      if (p.conn2 !== 'D') path('M80 72V100');
+      const Ystar = (cx) => `M${cx - 6} 42L${cx} 50L${cx + 6} 42M${cx} 50V59`, Dtri = (cx) => `M${cx} 41L${cx + 8} 57H${cx - 8}Z`;   // an upright Δ
+      mark(p.conn1, Ystar(40), Dtri(40)); mark(p.conn2, Ystar(80), Dtri(80));
+      return;
+    }
+    const turns = (sweep) => `a3.5 3.5 0 0 ${sweep} 0 7`.repeat(4), star = (x) => `M${x - 6} 120L${x} 128L${x + 6} 120M${x} 128V138`, delta = (x) => `M${x} 120L${x + 7} 134H${x - 7}Z`;
+    const side1 = p.conn1 !== 'D', side2 = p.conn2 !== 'D', Y = [20, 60, 100];
+    const shared = Number(p.lm0) > 0;   // lm0 > 0: the three legs share one core (zero-sequence coupling), drawn as one pair of continuous bars
+    const dot = (cx, cy) => add('circle', {cx, cy, r: 2, class: 'fs-fill'});
+    Y.forEach((y, i) => {
+      const next = Y[(i + 1) % 3], wrap = i === 2;
+      // pin leads: the one of phases B and C crosses the neutral bus (star, x = 10 / 70) or the wrap-around wire of the delta (x = 6 / 74)
+      const hop1 = i > 0 ? `H${side1 ? 7 : 3}a3 3 0 0 1 6 0H16` : 'H16', hop2 = i > 0 ? `H${side2 ? 73 : 77}a3 3 0 0 0 -6 0H64` : 'H64';
+      const end1 = side1 ? 'H10' : wrap ? `H6V${next}` : `H12V${next}`, end2 = side2 ? 'H70' : wrap ? `H74V${next}` : `H68V${next}`;
+      path(`M0 ${y}${hop1}V${y - 14}H26${turns(1)}${end1}M80 ${y}${hop2}V${y - 14}H54${turns(0)}${end2}${shared ? '' : `M38 ${y - 16}V${y + 16}M42 ${y - 16}V${y + 16}`}`);
+      add('circle', {cx: 21, cy: y - 18, r: 1.8, class: 'fs-fill'}); add('circle', {cx: 59, cy: y - 18, r: 1.8, class: 'fs-fill'});
+      if (side1) { if (i > 0) dot(10, y + 14); } else dot(wrap ? 6 : 12, next);
+      if (side2) { if (i > 0) dot(70, y + 14); } else dot(wrap ? 74 : 68, next);
+    });
+    if (shared) path('M38 4V116M42 4V116');
+    if (side1) path('M10 34V140H0');
+    if (side2) path('M70 34V140H80');
+    mark(p.conn1, star(27), delta(27)); mark(p.conn2, star(53), delta(53));
   },
   mosfet: ({path, text, p}) => {
     path('M0 30H12M12 18V42M18 14V22M18 28V32M18 38V46M18 18H30V0M18 42H30V60M18 30H30V42M24 30L28 27M24 30L28 33');   // gate, plate, channel (enhancement), drain, source

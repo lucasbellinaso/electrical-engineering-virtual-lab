@@ -146,7 +146,7 @@ test('JSON round trip, versioning and explicit validation errors', () => {
   const back = fromJSON(json, doc.registry);
   assert.deepEqual(back.state, doc.state);
   assert.equal(JSON.stringify(back), json);
-  assert.equal(doc.toJSON().version, 4);
+  assert.equal(doc.toJSON().version, 5);
   assert.equal(doc.toJSON().format, 'eevl-editor-document');
   // counters survive: next id continues deterministically
   assert.equal(createCommandStack(back).addComponent({type: 'res'}), 'R4');
@@ -156,7 +156,7 @@ test('JSON round trip, versioning and explicit validation errors', () => {
   assert.equal(code(() => fromJSON(5, reg)), 'invalid-document');
   assert.equal(code(() => fromJSON({}, reg)), 'invalid-document');
   assert.equal(bad((d) => { delete d.version; }), 'missing-version');
-  assert.equal(bad((d) => { d.version = 5; }), 'unsupported-version');
+  assert.equal(bad((d) => { d.version = 6; }), 'unsupported-version');
   assert.equal(bad((d) => { d.components[0].type = 'zzz'; }), 'unknown-type');
   assert.equal(bad((d) => { d.components[1].id = 'R1'; }), 'duplicate-id');
   assert.equal(bad((d) => { d.components[0].id = 'R__x'; }), 'invalid-id');

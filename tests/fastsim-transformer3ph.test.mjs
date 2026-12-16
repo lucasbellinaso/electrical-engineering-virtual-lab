@@ -39,3 +39,101 @@ test('delta primary, star secondary: sqrt(3) larger and shifted by 30 degrees', 
   near(peak(res.signals.ua), 50 * Math.sqrt(3), 1, 'peak');
   near(phase(res, 'ua'), 30, 0.5, 'phase a');
 });
+
+test('star side with the neutral pin (N / n) left open: floating neutral, same result as a grounded one with balanced loads', async () => {
+  const open = (conn1, conn2) => runModel({
+    format: 'eevl-fastsim-model', version: 1,
+    netlist: {components: [
+      C('V', 'vsine3p', {a: 'A', an: '0', b: 'B', bn: '0', c: 'C', cn: '0'}, {Vpk: '100', f: '50'}),
+      C('T', 'transformer3ph', {A: 'A', B: 'B', C: 'C', a: 'a', b: 'b', c: 'c'}, {conn1, conn2, n1: '2', n2: '1'}),
+      ...['a', 'b', 'c'].map((n) => C('R' + n, 'resistor', {p: n, n: '0'}, {R: '1000'})),
+      ...['a', 'b', 'c'].map((n) => C('VM' + n, 'voltmeter', {p: n, v: 's' + n}, {grounded: '1'})),
+      ...['a', 'b', 'c'].map((n) => C('P' + n, 'probe', {u: 's' + n}, {name: 'u' + n})),
+    ]},
+    simulation: {tStop: 0.02, dt: 1e-5, decimation: 1},
+  }, {}, {loader});
+  const yy = await open('Y', 'Y'), yd = await open('Y', 'D');
+  for (const n of ['ua', 'ub', 'uc']) { near(peak(yy.signals[n]), 50, 0.5, 'Y-Y ' + n); near(peak(yd.signals[n]), 50 / Math.sqrt(3), 0.5, 'Y-D ' + n); }
+});
+
+// ---- shared core: coupling of the three legs through the zero-sequence magnetizing inductance lm0 ----
+const W50 = 2 * Math.PI * 50;
+const pp2 = (y) => (Math.max(...y) - Math.min(...y)) / 2;
+/** Primary Y (neutral grounded) with the three phases tied to ONE source (zero-sequence excitation), secondary open (huge loads): amplitude of the source current. */
+const zeroSeq = async (params) => {
+  const res = await runModel({
+    format: 'eevl-fastsim-model', version: 1,
+    netlist: {components: [
+      C('V', 'vsine', {p: 'x', n: '0'}, {Vpk: '100', f: '50'}),
+      C('AM', 'ammeter', {p: 'x', n: 'A', i: 'im'}, {output: '1'}),
+      C('T', 'transformer3ph', {A: 'A', B: 'A', C: 'A', N: '0', a: 'a', b: 'b', c: 'c'}, {conn1: 'Y', conn2: 'Y', n1: '1', n2: '1', ...params}),
+      ...['a', 'b', 'c'].map((n) => C('R' + n, 'resistor', {p: n, n: '0'}, {R: '1e9'})),
+      C('P', 'probe', {u: 'im'}, {name: 'i'}),
+    ]},
+    simulation: {tStop: 0.06, dt: 1e-5, decimation: 1},
+  }, {}, {loader});
+  const k = Math.floor(res.signals.i.length / 3);   // skip the first cycle(s): the start offset of an inductive current
+  return pp2(res.signals.i.slice(k));
+};
+test('lm0 couples the legs: zero-sequence magnetizing current is 3 V / (w lm0); lm0 = 0 or lm0 = lm keep the independent legs', async () => {
+  const bank = await zeroSeq({}), off = await zeroSeq({lm0: '0'}), same = await zeroSeq({lm0: '0.1'}), shared = await zeroSeq({lm0: '0.02'}), big = await zeroSeq({lm0: '1'});
+  near(bank, 3 * 100 / (W50 * 0.1), 0.15, 'independent legs: 3 V / (w lm)');
+  near(off, bank, 1e-9, 'lm0 = 0 is the default'); near(same, bank, 1e-6, 'lm0 = lm gives no mutual');
+  near(shared, 3 * 100 / (W50 * 0.02), 0.5, 'three-limb core: 3 V / (w lm0)');
+  near(big, 3 * 100 / (W50 * 1), 0.05, 'lm0 > lm');
+});
+test('lm0 leaves the positive sequence unchanged (balanced Y-Y, both ideal and with leakage)', async () => {
+  const run = (extra) => runModel({
+    format: 'eevl-fastsim-model', version: 1,
+    netlist: {components: [
+      C('V', 'vsine3p', {a: 'A', an: '0', b: 'B', bn: '0', c: 'C', cn: '0'}, {Vpk: '100', f: '50'}),
+      C('T', 'transformer3ph', {A: 'A', B: 'B', C: 'C', N: '0', a: 'a', b: 'b', c: 'c', n: '0'}, {conn1: 'Y', conn2: 'Y', n1: '2', n2: '1', ...extra}),
+      ...['a', 'b', 'c'].map((n) => C('R' + n, 'resistor', {p: n, n: '0'}, {R: '1000'})),
+      ...['a', 'b', 'c'].map((n) => C('VM' + n, 'voltmeter', {p: n, v: 's' + n}, {grounded: '1'})),
+      ...['a', 'b', 'c'].map((n) => C('P' + n, 'probe', {u: 's' + n}, {name: 'u' + n})),
+    ]},
+    simulation: {tStop: 0.02, dt: 1e-5, decimation: 1},
+  }, {}, {loader});
+  for (const extra of [{}, {ll1: '1e-3', ll2: '2.5e-4', ideal: 'false'}]) {
+    const a = await run(extra), b = await run({...extra, lm0: '0.01'});
+    for (const n of ['ua', 'ub', 'uc']) near(peak(b.signals[n]), peak(a.signals[n]), 0.05, `${n} ${JSON.stringify(extra)}`);
+  }
+});
+test('lm0 with the leakage form: the zero-sequence current also follows lm0', async () => {
+  const bank = await zeroSeq({ll1: '1e-4', ll2: '1e-4', ideal: 'false'}), shared = await zeroSeq({ll1: '1e-4', ll2: '1e-4', ideal: 'false', lm0: '0.02'});
+  assert.ok(shared > 3.5 * bank && shared < 5.5 * bank, `${shared} vs ${bank}`);   // lm / lm0 = 5 (the leakage and the loads are small)
+});
+test('lm0 must be positive with lm > 0; Δ-Δ ideal without series impedance explains the indeterminate circulating current', async () => {
+  await assert.rejects(() => zeroSeq({lm0: '-1'}), /lm0/);
+  await assert.rejects(() => zeroSeq({lm0: '0.02', lm: '0'}), /lm0/);
+  await assert.rejects(() => secondary('D', 'D'), /triângulo-triângulo/);
+});
+
+// ---- three windings per leg (P, S, T): pins t1 t2 t3 tn, each leg a three-winding transformer ----
+const three = (conn1, conn2, conn3, extra = {}, open = {}) => runModel({
+  format: 'eevl-fastsim-model', version: 1,
+  netlist: {components: [
+    C('V', 'vsine3p', {a: 'A', an: '0', b: 'B', bn: '0', c: 'C', cn: '0'}, {Vpk: '100', f: '50'}),
+    C('T', 'transformer3ph', {A: 'A', B: 'B', C: 'C', a: 'a', b: 'b', c: 'c', t1: 'x', t2: 'y', t3: 'z', ...(conn1 === 'Y' && !open.N ? {N: '0'} : {}), ...(conn2 === 'Y' ? {n: '0'} : {}), ...(conn3 === 'Y' ? {tn: '0'} : {})},
+      {windings: '3', conn1, conn2, conn3, n1: '2', n2: '1', n3: '1', ...extra}),
+    ...['a', 'b', 'c', 'x', 'y', 'z'].map((n) => C('R' + n, 'resistor', {p: n, n: '0'}, {R: '1000'})),
+    ...['a', 'x'].map((n) => C('VM' + n, 'voltmeter', {p: n, v: 's' + n}, {grounded: '1'})),
+    ...['a', 'x'].map((n) => C('P' + n, 'probe', {u: 's' + n}, {name: 'u' + n})),
+  ]},
+  simulation: {tStop: 0.02, dt: 1e-5, decimation: 1},
+}, {}, {loader});
+test('three windings: Y-Y-Y gives 1:2 on both secondaries; a delta tertiary gives its winding voltage over sqrt(3) to ground', async () => {
+  const yyy = await three('Y', 'Y', 'Y');
+  near(peak(yyy.signals.ua), 50, 0.5, 'S'); near(peak(yyy.signals.ux), 50, 0.5, 'T');
+  const yyd = await three('Y', 'Y', 'D', {}, {N: true});   // a delta winding needs the zero sequence of the others to be fixed: here the primary neutral is left open
+  near(peak(yyd.signals.ua), 50, 0.5, 'S (Y)'); near(peak(yyd.signals.ux), 50 / Math.sqrt(3), 0.5, 'T (delta)');
+  const dyy = await three('D', 'Y', 'Y');
+  near(peak(dyy.signals.ua), 50 * Math.sqrt(3), 1, 'S from a delta primary');
+});
+test('three windings: two delta sides with ideal windings and no resistance are refused; a resistance fixes it; the shared core (lm0) works too', async () => {
+  await assert.rejects(() => three('Y', 'D', 'D'), /triângulo/);
+  const ok = await three('Y', 'D', 'D', {r2: '1'}, {N: true});
+  assert.ok(peak(ok.signals.ux) > 10);
+  const shared = await three('Y', 'Y', 'Y', {lm0: '0.02'});
+  near(peak(shared.signals.ua), 50, 0.5, 'positive sequence unchanged by lm0');
+});

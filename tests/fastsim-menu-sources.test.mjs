@@ -16,9 +16,9 @@ const cat = (id) => FASTSIM_CATEGORIES.find((c) => c.id === id)?.types ?? [];
 const listed = FASTSIM_CATEGORIES.flatMap((c) => c.types);
 
 test('palette: sources in Electrical, one transformer, one signal source, scope', () => {
-  for (const t of ['vdc', 'vsine', 'idc', 'isine', 'transformer']) assert.ok(cat('electrical').includes(t), t);
+  for (const t of ['vdc', 'vsine', 'idc', 'isine', 'transformer', 'transformer3ph']) assert.ok(cat('electrical').includes(t), t);   // the three-phase transformer is its own palette item
   assert.deepEqual([...cat('io')].sort(), ['constant', 'from_file', 'probe', 'to_file']);
-  for (const t of ['vgnd', 'vsine3', 'vsine3p', 'isine3p', 'vsine2p', 'isine2p', 'vsine2pc', 'isine2pc', 'vsinec', 'vsine3pc', 'isinec', 'isine3pc', 'cinductor', 'transformer3', 'transformer3ph', 'step', 'sine', 'ramp', 'carrier']) {
+  for (const t of ['vgnd', 'vsine3', 'vsine3p', 'isine3p', 'vsine2p', 'isine2p', 'vsine2pc', 'isine2pc', 'vsinec', 'vsine3pc', 'isinec', 'isine3pc', 'cinductor', 'transformer3', 'step', 'sine', 'ramp', 'carrier']) {
     assert.ok(!listed.includes(t), t + ' is not in the palette');
     assert.ok(fastsimDomain.types[t], t + ' still opens');
   }

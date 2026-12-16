@@ -57,7 +57,7 @@
   },
   "diagram": {
     "format": "eevl-editor-document",
-    "version": 4,
+    "version": 5,
     "domain": "fastsim",
     "components": [
       {
@@ -751,7 +751,7 @@
       },
       "diagram": {
         "format": "eevl-editor-document",
-        "version": 4,
+        "version": 5,
         "domain": "fastsim",
         "components": [
           {

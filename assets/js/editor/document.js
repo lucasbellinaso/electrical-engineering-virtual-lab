@@ -4,14 +4,15 @@ import {indexNets} from '../schematic/connectivity.js?v=1.1.183';
 import {followEnds, isOrthogonalPath, orthogonalizePath} from './wire-geometry.js?v=1.1.183';
 
 export const FORMAT = 'eevl-editor-document';
-export const FORMAT_VERSION = 4;
+export const FORMAT_VERSION = 5;
 /**
  * Older versions accepted by fromJSON and migrated on load: v1 -> v2 wires made orthogonal; v2 -> v3 symbol geometry
  * changed (longer leads: the package's `legacy` table gives the old pins, components are shifted so bodies stay put and
  * wires attached to them follow rubber-band style). v3 also allows the optional component `display` flags. v3 -> v4: the net
- * label symbol got a one-grid lead between its pin and the flag (package.legacy[3].netlabel, same mechanism as v2 -> v3).
+ * label symbol got a one-grid lead between its pin and the flag (package.legacy[3].netlabel, same mechanism as v2 -> v3). v4 -> v5: the Fast Sim
+ * transformers took the pin layout of the EEVL Spice ones (package.legacy[4].transformer*, same mechanism).
  */
-export const MIGRATABLE_VERSIONS = Object.freeze([1, 2, 3]);
+export const MIGRATABLE_VERSIONS = Object.freeze([1, 2, 3, 4]);
 /** `any` = wildcard port of a net label: it adopts the kind/domain of whatever its net connects (never counted in kind, domain or driver rules). */
 export const PORT_KINDS = Object.freeze(['electrical', 'signal-in', 'signal-out', 'any', 'bundle']);
 /** Net class of a port kind: `bundle` ports (a bundle of N lines of one kind, domain "<domain>-<N>") only join bundles of the same domain. */
@@ -938,7 +939,7 @@ function geometryStep(data, registry, key) {
  * v2 stores the authoritative orthogonal polyline, so each non-orthogonal wire gets one elbow per diagonal pair
  * (orthogonalizePath, horizontal first) and collinear/zero-length points are removed. Unresolvable wires are left
  * untouched so validation reports the original error.
- * v2 -> v3 and v3 -> v4: geometryStep (longer leads; net label lead).
+ * v2 -> v3, v3 -> v4 and v4 -> v5: geometryStep (longer leads; net label lead; Fast Sim transformer pins).
  */
 export function migrateToCurrent(data, registry) {
   if (!isObj(data) || !Array.isArray(data.wires) || !Array.isArray(data.components)) return data;
@@ -957,6 +958,7 @@ export function migrateToCurrent(data, registry) {
   }
   if (d.version === 2) d = geometryStep(d, registry, 2);
   if (d.version === 3) d = geometryStep(d, registry, 3);
+  if (d.version === 4) d = geometryStep(d, registry, 4);
   return d;
 }
 

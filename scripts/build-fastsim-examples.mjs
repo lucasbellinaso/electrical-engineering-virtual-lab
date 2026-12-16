@@ -98,7 +98,7 @@ function assemble(dg, routed) {
     const pre = registry.getType(c.type).prefix, m = new RegExp(`^${pre}(\\d+)$`).exec(c.id);
     if (m) counters.component[pre] = Math.max(counters.component[pre] ?? 0, Number(m[1]));
   }
-  return { format: 'eevl-editor-document', version: 4, domain: 'fastsim', components: dg.comps, junctions: routed.junctions, wires: routed.wires, meta: {}, counters };
+  return { format: 'eevl-editor-document', version: 5, domain: 'fastsim', components: dg.comps, junctions: routed.junctions, wires: routed.wires, meta: {}, counters };
 }
 
 function verify(dg, doc, label) {

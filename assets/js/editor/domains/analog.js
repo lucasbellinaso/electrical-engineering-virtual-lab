@@ -4,6 +4,7 @@
 // Sem DOM, sem eval/Function. Numeros SPICE: o analisador e o do solver vendorizado (parseNumber).
 import {nodesWithoutDcPath} from '../../circuits/dc-path.js?v=1.1.183';
 import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
+import {TRANSFORMER_PRIMARIES,transformerPortIds,transformerLayout} from '../transformer-symbol.js?v=1.1.183';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {BJT_MODELS, BJT_GP_PARAMETERS} from '../../circuits/bjt-model.js';
 import {evalWaveform} from '../../circuits/linear-transient.js';
@@ -65,21 +66,10 @@ const SCALES=[[1e12,'t'],[1e9,'g'],[1e6,'meg'],[1e3,'k'],[1,''],[1e-3,'m'],[1e-6
 /** Erro relativo maximo aceito entre v e parseSpiceNumber(formatSpiceNumber(v)): o analisador do solver usa pow10 e nao e exato (ex.: 0.3 -> 0.30000000000000004). */
 export const SPICE_FORMAT_RELTOL=1e-14;
 export const TRANSFORMER_MODES=Object.freeze(['coupled','leakage']);
-/** Primary windings (left side) for each winding count; the rest are secondaries (right side). */
-export const TRANSFORMER_PRIMARIES=Object.freeze({2:1,3:1,4:2,5:2,6:3});
+// pin layout and drawing of the transformer are shared with Fast Sim (editor/transformer-symbol.js)
+export {TRANSFORMER_PRIMARIES,transformerPortIds,transformerLayout};
 export const TRANSFORMER_TYPES=Object.freeze({2:'transformer',3:'transformer3',4:'transformer4',5:'transformer5',6:'transformer6'});
 export const transformerWindings=typeId=>({transformer:2,transformer3:3,transformer4:4,transformer5:5,transformer6:6})[typeId]??0;
-/** Port ids of winding j (1-based): the dotted terminal first. Two windings keep p1 p2 / s1 s2. */
-export const transformerPortIds=(N,j)=>N===2?(j===1?['p1','p2']:['s1','s2']):[`w${j}a`,`w${j}b`];
-/** Geometry shared by the descriptor and the symbol: pitch of 60 px per winding row, pins 40 px apart. */
-export function transformerLayout(N){
-  const P=TRANSFORMER_PRIMARIES[N],S=N-P,rows=Math.max(P,S),wind=[];
-  for(let j=1;j<=N;j++){
-    const left=j<=P,i=left?j-1:j-P-1,count=left?P:S,y=10+60*i+(rows-count)*30;
-    wind.push({j,left,y,ids:transformerPortIds(N,j)});
-  }
-  return {N,P,S,rows,height:60*rows,windings:wind};
-}
 /**
  * Coupled-inductor network of a transformer: {coils:[{l,r}], k(i,j)} for windings i<j (1-based). `coupled`: the winding inductances and one
  * coefficient k for every pair. `leakage`: winding j has series resistance r_j and leakage ll_j; the magnetizing inductance lm is referred

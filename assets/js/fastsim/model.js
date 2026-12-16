@@ -75,6 +75,7 @@ export function portSpecs(type, params = {}) {
     case 'mosfet': return [{ id: 'd', dir: 'e' }, { id: 's', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];
     case 'gearbox': return ['p', 'n', ...(params.angle === 'planetary' || params.angle === 'split' ? ['q'] : [])].map((id) => ({ id, dir: 'm' }));   // `angle` = topology
     case 'opamp': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, { id: 'o', dir: 'e' }];
+    case 'transformer3ph': return [...['A', 'B', 'C', 'N', 'a', 'b', 'c', 'n'], ...(String(params.windings) === '3' ? ['t1', 't2', 't3', 'tn'] : [])].map((id) => ({ id, dir: 'e' }));   // the editor drops N / n on a delta side; the model keeps them (optional, ignored there)
     case 'voltmeter': return meterGrounded(params) ? [{ id: 'p', dir: 'e' }, O('v')] : [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, O('v')];
     default: {
       const d = DESC[type];
@@ -176,13 +177,20 @@ const phaseStep = (params, phases) => (phases === 2 ? Number(params.shift ?? 90)
 /**
  * Three-phase transformer = bank of three two-winding transformers (no zero-sequence coupling between the legs). `conn1` / `conn2`: 'Y' (winding k from the
  * phase to the neutral N / n; an unconnected neutral is a floating node) or 'D' (winding k from phase k to phase k+1). n1 : n2 is the ratio of one winding.
+ * `lm0` > 0 couples the three legs through a shared core (zero-sequence magnetizing inductance, referred to winding 1, like `lm`): each leg gets `zs` and the magnetizing
+ * inductances of the legs become one symmetric matrix (self a = (lm0 + 2 lm) / 3, mutual b = (lm0 - lm) / 3: positive sequence a - b = lm, zero sequence a + 2 b = lm0).
+ * `lm0` = 0 (default): independent legs. `dd`: both sides in delta (see the ideal branch of `transformer`).
  */
 function transformerBank(c) {
   if (c.type !== 'transformer3ph') return [c];
-  const side = (phases, neutral, conn, k) => (conn === 'D' ? [c.ports[phases[k]], c.ports[phases[(k + 1) % 3]]] : [c.ports[phases[k]], c.ports[neutral] ?? `${c.id}.${neutral}`]);
+  const three = String(c.params.windings ?? '2') === '3';   // three windings per leg: primary P (A B C N), secondary S (a b c n), tertiary T (t1 t2 t3 tn)
+  const sides = [[['A', 'B', 'C'], 'N', c.params.conn1], [['a', 'b', 'c'], 'n', c.params.conn2], ...(three ? [[['t1', 't2', 't3'], 'tn', c.params.conn3]] : [])];
+  const side = ([phases, neutral, conn], k) => (conn === 'D' ? [c.ports[phases[k]], c.ports[phases[(k + 1) % 3]]] : [c.ports[phases[k]], c.ports[neutral] ?? `${c.id}.${neutral}`]);
+  const lm0 = Number(c.params.lm0 ?? 0), deltas = sides.filter((x) => x[2] === 'D').length;
   return [0, 1, 2].map((k) => {
-    const [p1, p2] = side(['A', 'B', 'C'], 'N', c.params.conn1, k), [s1, s2] = side(['a', 'b', 'c'], 'n', c.params.conn2, k);
-    return { ...c, id: `${c.id}_${'abc'[k]}`, type: 'transformer', ports: { p1, p2, s1, s2 } };
+    const [[p1, p2], [s1, s2], [t1, t2]] = [side(sides[0], k), side(sides[1], k), three ? side(sides[2], k) : []];
+    const ports = three ? { w1a: p1, w1b: p2, w2a: s1, w2b: s2, w3a: t1, w3b: t2 } : { p1, p2, s1, s2 };
+    return { ...c, id: `${c.id}_${'abc'[k]}`, type: three ? 'transformer3' : 'transformer', ports, ...(lm0 !== 0 ? { zs: { lm0, base: c.id, leg: k } } : {}), ...(deltas >= 2 ? { dd: true } : {}) };
   });
 }
 /** Shaft pins that may be left open: the far side of an inertia; either side of a bearing; the second side of a damper (`friction`) or of an old torque source (then grounded). */
@@ -436,7 +444,7 @@ export function validateFlat(flat) {
     ids.add(c.id);
     let specs;
     try { specs = portSpecs(c.type, { ...defaultParams(c.type), ...c.params }); } catch (e) { errors.push(`${c.id}: ${e.message}`); continue; }
-    const optional = c.type === 'igbt' || c.type === 'mosfet' || c.type === 'diode' ? new Set(['j']) : CONTROLLED_AC[c.type] ? new Set(['amp', 'f', 'ph']) : c.type === 'transformer3ph' ? new Set(['N', 'n']) : OPTIONAL_SHAFT[c.type] ? new Set(OPTIONAL_SHAFT[c.type]) : c.type === 'switch_spdt' ? new Set(['n', 'q']) : poleCount(c.params) > 1 && CONTACTS[c.type] ? new Set(specs.filter((p) => p.dir === 'e').map((p) => p.id)) : new Set();
+    const optional = c.type === 'igbt' || c.type === 'mosfet' || c.type === 'diode' ? new Set(['j']) : CONTROLLED_AC[c.type] ? new Set(['amp', 'f', 'ph']) : c.type === 'transformer3ph' ? new Set(['N', 'n', 'tn']) : OPTIONAL_SHAFT[c.type] ? new Set(OPTIONAL_SHAFT[c.type]) : c.type === 'switch_spdt' ? new Set(['n', 'q']) : poleCount(c.params) > 1 && CONTACTS[c.type] ? new Set(specs.filter((p) => p.dir === 'e').map((p) => p.id)) : new Set();
     for (const p of specs) {
       const net = c.ports[p.id];
       if (net === undefined) {
@@ -1014,6 +1022,11 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         const pn = (k) => (nw === 2 ? (k === 1 ? ['p1', 'p2'] : ['s1', 's2']) : [`w${k}a`, `w${k}b`]);
         const n1 = num(c, 'n1'), rp = c.params.rpar ? num(c, 'rpar') : 1e9, lm = num(c, 'lm');
         if (!n1) throw new Error(`fastsim: ${id}: n1 deve ser ≠ 0`);
+        // legs of a three-phase transformer on a shared core: magnetizing matrix with self `lmSelf` and mutual `lmMut` (see transformerBank); alone: the plain lm
+        const zs = c.zs;
+        if (zs && !(zs.lm0 > 0 && lm > 0)) throw new Error(`fastsim: ${zs.base}: lm0 deve ser > 0 (ou 0 para fases independentes) e exige lm > 0`);
+        const lmSelf = zs ? (zs.lm0 + 2 * lm) / 3 : lm, lmMut = zs ? (zs.lm0 - lm) / 3 : 0;
+        const prevLegs = zs ? Array.from({ length: zs.leg }, (_, j) => `${zs.base}_${'abc'[j]}`) : [];
         const allLl0 = Array.from({ length: nw }, (_, k) => num(c, `ll${k + 1}`)).every((x) => x === 0);
         const im = String(c.params.ideal ?? 'auto').trim().toLowerCase();
         if (!['auto', 'true', 'false', '1', '0'].includes(im)) throw new Error(`fastsim: ${id}: ideal deve ser 'auto', 'true' ou 'false'`);
@@ -1032,7 +1045,10 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
             if (rk > 0) { E.elements.push({ id: `${id}_R${k}`, kind: 'R', a: na, b: `${id}.r${k}`, value: rk }); na = `${id}.r${k}`; }
             win.push({ a: na, b: node(c, pb), n: nk });
           }
-          if (lm > 0) E.elements.push({ id: `${id}_Lm`, kind: 'L', a: win[0].a, b: win[0].b, value: lm, i0: 0, rpar: rp });
+          // two or more delta sides with ideal windings and no series resistance: the current circulating in the deltas is indeterminate (no impedance fixes it)
+          if (c.dd && !Array.from({ length: nw }, (_, k) => num(c, `r${k + 1}`) > 0).some(Boolean)) throw new Error(`fastsim: ${zs?.base ?? id.replace(/_[abc]$/, '')}: triângulo-triângulo ideal (dois lados ou mais em triângulo): a corrente que circula nos triângulos fica indeterminada. Use r > 0 em algum enrolamento, ou dispersão (ll > 0 com ideal=false)`);
+          if (lm > 0) E.elements.push({ id: `${id}_Lm`, kind: 'L', a: win[0].a, b: win[0].b, value: lmSelf, i0: 0, rpar: rp });
+          for (const pl of prevLegs) E.elements.push({ kind: 'M', l1: `${pl}_Lm`, l2: `${id}_Lm`, value: lmMut });
           for (let k = 2; k <= nw; k++) E.elements.push({ id: `${id}_X${k}`, kind: 'XF', a: win[0].a, b: win[0].b, sa: win[k - 1].a, sb: win[k - 1].b, ratio: win[0].n / win[k - 1].n });
           break;
         }
@@ -1043,13 +1059,15 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
           const n = num(c, `n${k}`), rk = num(c, `r${k}`);
           if (!n) throw new Error(`fastsim: ${id}: n${k} deve ser ≠ 0`);
           nk.push(n);
-          const lmk = lm * (n / n1) ** 2, llk = Math.max(num(c, `ll${k}`), 1e-4 * lmk);   // ll = 0 com ideal=false -> k ≈ 0,9999 (aproximação antiga, só para comparação)
+          const lmk = lmSelf * (n / n1) ** 2, llk = Math.max(num(c, `ll${k}`), 1e-4 * lmk);   // ll = 0 com ideal=false -> k ≈ 0,9999 (aproximação antiga, só para comparação)
           const [pa, pb] = pn(k);
           let na = node(c, pa);
           if (rk > 0) { E.elements.push({ id: `${id}_R${k}`, kind: 'R', a: na, b: `${id}.r${k}`, value: rk }); na = `${id}.r${k}`; }
           E.elements.push({ id: `${id}_L${k}`, kind: 'L', a: na, b: node(c, pb), value: llk + lmk, i0: 0, rpar: rp });
-          for (let j = 1; j < k; j++) E.elements.push({ kind: 'M', l1: `${id}_L${j}`, l2: `${id}_L${k}`, value: lm * nk[j - 1] * n / (n1 * n1) });
+          for (let j = 1; j < k; j++) E.elements.push({ kind: 'M', l1: `${id}_L${j}`, l2: `${id}_L${k}`, value: lmSelf * nk[j - 1] * n / (n1 * n1) });
         }
+        // other legs on the same core: the mutual of the magnetizing matrix, scaled by the turns of the two windings
+        if (zs) for (const pl of prevLegs) for (let j = 1; j <= nw; j++) for (let k = 1; k <= nw; k++) E.elements.push({ kind: 'M', l1: `${pl}_L${j}`, l2: `${id}_L${k}`, value: lmMut * nk[j - 1] * nk[k - 1] / (n1 * n1) });
         break;
       }
       case 'voltmeter': E.probes.push({ id: `${id}.v`, type: 'v', a: node(c, 'p'), b: meterGrounded(c.params) ? '0' : node(c, 'n') }); E.sensors.push({ sig: sensorSig.get(id), probe: `${id}.v` }); break;

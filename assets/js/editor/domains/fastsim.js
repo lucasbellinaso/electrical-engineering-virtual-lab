@@ -10,6 +10,7 @@
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
 import {evalConstant} from '../../fastsim/sample-rate.js';
 import {circleStyleFor} from '../block-symbols.js?v=1.1.183';
+import {transformerLayout, transformerPortIds} from '../transformer-symbol.js?v=1.1.183';
 import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1.183';
 import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourceSymbol, validateControlledParams, controlledStyle} from '../controlled-source-symbols.js?v=1.1.183';
 import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams, AMMETER_STYLES, AMMETER_PARAM_STYLES, ammeterSymbol, ammeterTraits, validateAmmeterParams} from '../meter-symbols.js?v=1.1.183';
@@ -83,7 +84,7 @@ const family = (param, entries) => ({param, options: entries.map(([value, type, 
 const AC_V = family('phases', [['1', 'vsine', 'variant.ac1'], ['2', 'vsine2p', 'variant.ac2'], ['3', 'vsine3p', 'variant.ac3'], ['1c', 'vsinec', 'variant.ac1c'], ['2c', 'vsine2pc', 'variant.ac2c'], ['3c', 'vsine3pc', 'variant.ac3c']]);
 const AC_I = family('phases', [['1', 'isine', 'variant.ac1'], ['2', 'isine2p', 'variant.ac2'], ['3', 'isine3p', 'variant.ac3'], ['1c', 'isinec', 'variant.ac1c'], ['2c', 'isine2pc', 'variant.ac2c'], ['3c', 'isine3pc', 'variant.ac3c']]);
 const SIGNAL = family('signal', ['constant', 'step', 'pulse', 'sine', 'ramp', 'carrier', 'points', 'random'].map((t) => [t, t, 'variant.signal.' + t]));
-const WINDINGS = family('windings', [...[2, 3, 4, 5, 6].map((n) => [String(n), n === 2 ? 'transformer' : 'transformer' + n]), ['3ph', 'transformer3ph', 'variant.threephase'], ['coupled', 'cinductor', 'variant.coupled']]);
+const WINDINGS = family('windings', [...[2, 3, 4, 5, 6].map((n) => [String(n), n === 2 ? 'transformer' : 'transformer' + n]), ['coupled', 'cinductor', 'variant.coupled']]);
 
 // ---- net label (same name = same net, no wire needed; editor netLabel contract, names are case-sensitive) ----
 // ONE label for every kind of net (electrical, mechanical, thermal, signal): its pin is a wildcard (`any`) that takes the kind of the net it touches.
@@ -204,17 +205,14 @@ const AMMETER_PARAMS = {
 // ---- same names and port ids as the SPICE editor (analog.js): coupled inductor / transformers, probes (simplified models, FAST-SIM.md section 4) ----
 def('cinductor', {prefix: 'TR', variants: WINDINGS, cat: 'variant', W: 60, H: 60, ports: [port('e', 'a1', 0, 10), port('e', 'b1', 60, 10), port('e', 'a2', 0, 50), port('e', 'b2', 60, 50)],
   params: {L1: num('1e-3', 'H'), L2: num('1e-3', 'H'), k: num('0.9'), i1: num('0', 'A'), i2: num('0', 'A'), rpar: num('0', 'Ω')}});
-/** N-winding transformer: winding k = pins (a, b); odd windings on the left, even on the right. Params: n_k (turns), r_k (Ω), ll_k (leakage, H), lm (magnetizing, referred to winding 1), rpar. */
+/** N-winding transformer: winding k = pins (a, b), laid out and drawn as in EEVL Spice (editor/transformer-symbol.js: primaries on the left, secondaries on the right,
+ *  60 px per winding row, pins 40 px apart). Params: n_k (turns), r_k (Ω), ll_k (leakage, H), lm (magnetizing, referred to winding 1), rpar. */
 function transformer(type, nw) {
-  const left = Math.ceil(nw / 2), ports = [];
-  for (let k = 1; k <= nw; k++) {
-    const j = (k - 1) >> 1, x = k % 2 ? 0 : 60, y = 10 + 40 * j;
-    const [a, b] = nw === 2 ? (k === 1 ? ['p1', 'p2'] : ['s1', 's2']) : [`w${k}a`, `w${k}b`];
-    ports.push(port('e', a, x, y), port('e', b, x, y + 20));
-  }
+  const lay = transformerLayout(nw), ports = [];
+  for (const w of lay.windings) ports.push(port('e', w.ids[0], w.left ? 0 : 60, w.y), port('e', w.ids[1], w.left ? 0 : 60, w.y + 40));
   const params = {lm: num('0.1', 'H'), rpar: num('0', 'Ω'), ideal: {...txt('auto'), since: true}};
   for (let k = 1; k <= nw; k++) Object.assign(params, {['n' + k]: num('1'), ['r' + k]: num('0', 'Ω'), ['ll' + k]: num('0', 'H')});
-  def(type, {prefix: 'TR', variants: WINDINGS, cat: nw === 2 ? 'electrical' : 'variant', sym: 'transformer', W: 60, H: Math.max(60, 40 * left), ports, params});
+  def(type, {prefix: 'TR', variants: WINDINGS, cat: nw === 2 ? 'electrical' : 'variant', sym: 'transformer', W: 60, H: lay.height, ports, params});
 }
 transformer('transformer', 2);
 for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
@@ -223,9 +221,21 @@ for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
 {
   const conn = () => ({type: 'enum', options: ['Y', 'D'], default: 'Y'});
   const winding = (k) => ({['n' + k]: num('1'), ['r' + k]: num('0', 'Ω'), ['ll' + k]: num('0', 'H')});
-  def('transformer3ph', {prefix: 'TR', variants: WINDINGS, cat: 'variant', W: 80, H: 160,
-    ports: [port('e', 'A', 0, 20), port('e', 'N', 0, 140), port('e', 'a', 80, 20), port('e', 'n', 80, 140), port('e', 'B', 0, 60), port('e', 'C', 0, 100), port('e', 'b', 80, 60), port('e', 'c', 80, 100)],
-    params: {conn1: conn(), conn2: conn(), lm: num('0.1', 'H'), rpar: num('0', 'Ω'), ideal: {...txt('auto'), since: true}, ...winding(1), ...winding(2)}});
+  // two drawings with their own pin layout: `legs` (one leg per phase, 80 x 160) and `circles` (two overlapping circles, primary and secondary, 120 x 100). With three
+  // windings (`windings` = 3: primary P, secondary S, tertiary T) there is only the circles drawing, three circles (130 x 130); the tertiary pins are t1 t2 t3 and tn.
+  const legsPins = [port('e', 'A', 0, 20), port('e', 'N', 0, 140), port('e', 'a', 80, 20), port('e', 'n', 80, 140), port('e', 'B', 0, 60), port('e', 'C', 0, 100), port('e', 'b', 80, 60), port('e', 'c', 80, 100)];
+  const circlePins = [port('e', 'A', 0, 20), port('e', 'N', 40, 100), port('e', 'a', 120, 20), port('e', 'n', 80, 100), port('e', 'B', 0, 50), port('e', 'C', 0, 80), port('e', 'b', 120, 50), port('e', 'c', 120, 80)];
+  const threePins = [port('e', 'A', 0, 40), port('e', 'N', 50, 130), port('e', 'a', 130, 20), port('e', 'n', 90, 10), port('e', 'B', 0, 70), port('e', 'C', 0, 100), port('e', 'b', 130, 40), port('e', 'c', 130, 60),
+    port('e', 't1', 130, 80), port('e', 't2', 130, 100), port('e', 't3', 130, 120), port('e', 'tn', 90, 130)];
+  // a delta side has no neutral: its pin (N / n / tn) is not there (a wire on it is removed when the connection changes, as with the other pins that depend on parameters)
+  const layout3 = (p) => {
+    const three = String(p.windings) === '3', circles = three || p.symbolStyle === 'circles';
+    const noNeutral = (q) => (q.id === 'N' && p.conn1 === 'D') || (q.id === 'n' && p.conn2 === 'D') || (q.id === 'tn' && p.conn3 === 'D');
+    return {W: three ? 130 : circles ? 120 : 80, H: three ? 130 : circles ? 100 : 160, ports: (three ? threePins : circles ? circlePins : legsPins).filter((q) => !noNeutral(q))};
+  };
+  def('transformer3ph', {prefix: 'TR', cat: 'electrical', layout: layout3, W: 80, H: 160,
+    ports: legsPins,
+    params: {windings: {type: 'enum', options: ['2', '3'], default: '2', since: true}, conn1: conn(), conn2: conn(), conn3: {...conn(), since: true, when: {windings: ['3']}}, symbolStyle: {type: 'enum', options: ['legs', 'circles'], default: 'legs', since: true, when: {windings: ['2']}}, connIcon: {type: 'enum', options: ['drawn', 'off'], default: 'drawn', since: true}, lm: num('0.1', 'H'), lm0: {...num('0', 'H'), since: true}, rpar: num('0', 'Ω'), ideal: {...txt('auto'), since: true}, ...winding(1), ...winding(2), ...Object.fromEntries(Object.entries(winding(3)).map(([k, v]) => [k, {...v, since: true, when: {windings: ['3']}}]))}});
 }
 // ---- electrical sources ----
 const dcStyle = {symbolStyle: {type: 'enum', options: ['dc-circle', 'battery'], default: 'dc-circle', since: true}};
@@ -811,8 +821,12 @@ const CANONICAL_METERS = Object.freeze({
   ammeter: Object.freeze({prefix: 'AM', label: 'ammeter', ports: Object.freeze([port('e', 'p', 0, 10), port('e', 'n', 40, 10), port('out', 'i', 20, 30)]),
     params: Object.freeze({name: txt(''), symbolStyle: txt('circle'), output: num('0', '')})}),
 });
+/** Pins of the transformers before they took the EEVL Spice layout (format 4): odd windings on the left, even on the right, 40 px per row, pins 20 px apart.
+ *  Documents of format 4 are migrated by document.js (geometryStep): the pins move, the wires follow. */
+const OLD_TRANSFORMER_PINS = Object.freeze(Object.fromEntries([2, 3, 4, 5, 6].map((nw) => [nw === 2 ? 'transformer' : 'transformer' + nw, Object.freeze({shift: Object.freeze({x: 0, y: 0}), ports: Object.freeze(Object.fromEntries(
+  Array.from({length: nw}, (_, i) => i + 1).flatMap((k) => { const x = k % 2 ? 0 : 60, y = 10 + 40 * ((k - 1) >> 1), [a, b] = transformerPortIds(nw, k); return [[a, {x, y}], [b, {x, y: y + 20}]]; })))})])));
 export const fastsimDomain = Object.freeze({
-  id: FASTSIM_DOMAIN_ID, adaptToConnection,
+  id: FASTSIM_DOMAIN_ID, adaptToConnection, legacy: Object.freeze({4: OLD_TRANSFORMER_PINS}),
   types: Object.freeze({...Object.fromEntries(Object.entries(SPECS).filter(([, s]) => s.cat !== '_engine').map(([t, s]) => [t, descriptor(t, s)])),
     drawing: canvasDrawingDescriptor, note: canvasNoteDescriptor}),
   aliases: Object.freeze(Object.fromEntries(Object.entries({...COUNT_ALIASES, ...LABEL_ALIASES, ...PORT_ALIASES, ...BOX_ALIASES}).map(([t, a]) => [t, Object.freeze({type: a.type, params: Object.freeze({...(a.params ?? {})}), ...(a.portMap ? {portMap: a.portMap} : {})})]))),
