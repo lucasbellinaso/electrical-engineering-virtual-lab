@@ -1,4 +1,4 @@
-import {bindContextMenu, openContextMenu} from './figures/context-menu.js';
+import {bindContextMenu, openContextMenu} from './figures/context-menu.js?v=1.1.57';
 // Project tabs for Canvas workspaces; alwaysShow keeps the initial tab and New control visible.
 // Pure bookkeeping + a small DOM bar; the page supplies `capture()` (snapshot of the live project) and `restore(snapshot)`.
 // No innerHTML: every label goes through textContent.

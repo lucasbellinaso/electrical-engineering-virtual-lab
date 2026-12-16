@@ -384,3 +384,11 @@ Registros históricos em SPECIFICATION e IMPLEMENTATION-REPORT não são certifi
 atuais. Nesta entrega, nenhuma equação ou algoritmo de aplicativo foi modificado.
 
 A infraestrutura compartilhada de arquivos virtuais em memória (`assets/js/virtual-files.js`) e o contrato [eevl-files/1](docs/FILE-PROTOCOL.md) formam a base do transporte binário independente de aplicativo. Ainda não estão conectados aos runners nem ao disco.
+
+## Carregamento de página
+
+Infraestrutura compartilhada, independente de aplicativo, para páginas de módulos ES sem empacotador (primeira abertura em redes de alta latência):
+
+- **Barra de carregamento** (`assets/js/ui/page-loading.js` e `assets/css/page-loading.css`): mostra "Carregando…" com o progresso (arquivos que já chegaram), avisa quando a espera é longa e, se um módulo falhar ou o aplicativo sinalizar erro, exibe a falha com botão de recarregar. Textos próprios em pt-BR, en e es (o `locales.json` do aplicativo ainda está em download). Contrato: o HTML traz o bloco `<div class="eevl-loading" id="eevl-loading" data-app="Nome">` (copie de `experiments/fast-sim/index.html`), o CSS e o `<script type="module" data-loader>` antes do módulo do aplicativo; o aplicativo define `document.documentElement.dataset.ready = '1'` ao terminar (ou `dataset.error`).
+- **Lista `modulepreload`** (`scripts/build-module-preload.mjs`, `npm run preload:build`): o navegador só descobre um módulo depois de baixar e ler o que o importa; com 200+ arquivos e latência alta, a espera é a profundidade da árvore vezes a latência. O bloco entre os marcadores `modulepreload:begin/end` do HTML é gerado a partir dos imports estáticos do módulo de entrada (mais as importações dinâmicas do início, em `PAGES[].extra`) e pedido todo de uma vez. Para adotar em outra página, inclua-a em `PAGES` e adicione os marcadores. Os testes (`tests/module-preload.test.mjs`) falham se o bloco estiver desatualizado.
+- **Um módulo, uma URL**: o navegador identifica o módulo pela URL completa, `?v=` incluído; importar `x.js` e `x.js?v=1.1.183` baixa e executa duas vezes (estado duplicado). Ao trocar a etiqueta `?v=` de um arquivo, troque em todos os importadores; o mesmo teste acusa as diferenças nas páginas de `PAGES`.

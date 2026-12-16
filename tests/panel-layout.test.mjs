@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { boundsPx, clampPx, keyTarget, STEP_PX, BIG_STEP_PX, parsePanelState, serializePanelState } from '../assets/js/ui/panel-layout-core.js';
+import { boundsPx, clampPx, keyTarget, STEP_PX, BIG_STEP_PX, parsePanelState, serializePanelState } from '../assets/js/ui/panel-layout-core.js?v=1.1.138';   // the same URL the apps import (a module is identified by its full URL)
 import * as studio from '../experiments/scripts/layout-core.js';
 import { SPEC, STORAGE_KEY } from '../experiments/circuit-editor/shell.js';
 

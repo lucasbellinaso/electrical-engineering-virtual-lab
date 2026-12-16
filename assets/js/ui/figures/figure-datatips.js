@@ -1,5 +1,5 @@
 // Métadados por ponto: apresentação compartilhada pelo hover e pelas anotações fixas.
-import { escapeHtml as escape } from '../../util.js';
+import { escapeHtml as escape } from '../../util.js?v=1.1.183';
 export function dataTipText(trace, index) {
   return (trace?.dataTips || []).map((d) => {
     const v = d.values[index];

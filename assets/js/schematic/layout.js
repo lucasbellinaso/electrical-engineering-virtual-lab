@@ -2,7 +2,7 @@ import {layoutSchematic} from '../../vendor/spice-ts/schematic/layout.js';
 import {getSymbol} from '../../vendor/spice-ts/schematic/symbols.js';
 import {routeNets} from './routing.js';
 import {indexNets} from './connectivity.js';
-import {isOrthogonal,crossesRect} from './geometry.js';
+import {isOrthogonal,crossesRect} from './geometry.js?v=1.1.183';
 
 const supported = new Set(['R','L','C','V','I','D']);
 const onSegment = (p,s) => p.x >= Math.min(s.x1,s.x2) && p.x <= Math.max(s.x1,s.x2) &&

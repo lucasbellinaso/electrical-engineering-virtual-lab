@@ -1,4 +1,4 @@
-import { strokeIcon } from '../ui/icons.js?v=1.1.107';
+import { strokeIcon } from '../ui/icons.js?v=1.1.183';
 import { createSizePicker } from '../size-picker.js?v=1.1.87';
 import { COLORS, TOOLS, toolPreferences, TEXT_SIZES, createAnnotationState, normalizeDocument, ANNOTATION_VIEWBOX, ANNOTATION_LIMITS } from './core.js?v=1.1.87';
 

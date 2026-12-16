@@ -1,5 +1,5 @@
 import {getOrthogonalMinimumSpanningTree} from '../../vendor/tscircuit/schematic-trace-solver/minimum-spanning-tree.js';
-import {crossesRect,isOrthogonal} from './geometry.js';
+import {crossesRect,isOrthogonal} from './geometry.js?v=1.1.183';
 
 const segment=(a,b)=>({x1:a.x,y1:a.y,x2:b.x,y2:b.y});
 const equal=(a,b)=>a.x===b.x&&a.y===b.y;

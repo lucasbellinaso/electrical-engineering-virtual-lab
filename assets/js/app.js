@@ -2,7 +2,7 @@ import {initialize, siteRoot} from './common.js';
 import {t, localized, language, languageLabel, languageAvailability, formatNumber} from './i18n.js';
 let catalog = [], categories = [], category = '';
 const $ = s => document.querySelector(s);
-import {escapeHtml as escape} from './util.js';
+import {escapeHtml as escape} from './util.js?v=1.1.183';
 const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function categoryName(id) { return localized(categories.find(c => c.id === id)?.name) || id; }
 function safePath(path) { if (!path || path.includes('..') || /^(?:[a-z]+:|\/|\\)/i.test(path)) return ''; return new URL(path, siteRoot).href; }

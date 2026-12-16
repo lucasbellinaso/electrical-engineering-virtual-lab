@@ -1,0 +1,16 @@
+/* Barra de carregamento compartilhada (assets/js/ui/page-loading.js). Só CSS já mostra uma barra indeterminada; o JS a torna determinada. */
+.eevl-loading{position:fixed;inset:0 0 auto 0;z-index:100000;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:7px 14px 10px;background:var(--paper,#fff);color:var(--ink,#172f43);border-bottom:1px solid var(--line,#dce4e7);box-shadow:0 2px 8px rgba(0,0,0,.12);font:600 13px/1.4 "Segoe UI","Liberation Sans",system-ui,sans-serif}
+.eevl-loading[hidden]{display:none}
+.eevl-loading-text{flex:1 1 auto;min-width:0}
+.eevl-loading-hint{flex:1 1 100%;margin:0;font-weight:400;color:var(--muted,#5b6d79)}
+.eevl-loading-hint:empty{display:none}
+.eevl-loading-bar{position:absolute;left:0;right:0;bottom:0;height:4px;overflow:hidden;background:var(--blue-soft,#e8f2fa)}
+.eevl-loading-fill{display:block;height:100%;width:0;background:var(--blue,#1264a2);transition:width .25s ease}
+.eevl-loading:not([data-determinate]) .eevl-loading-fill{width:30%;animation:eevl-loading-slide 1.3s ease-in-out infinite}
+.eevl-loading-reload{flex:0 0 auto;font:inherit;padding:4px 12px;border:1px solid var(--blue,#1264a2);border-radius:6px;background:var(--blue,#1264a2);color:var(--paper,#fff);cursor:pointer}
+.eevl-loading-reload:focus-visible{outline:3px solid var(--ink,#172f43);outline-offset:2px}
+.eevl-loading[data-state=error]{border-bottom-color:#b3261e}
+.eevl-loading[data-state=error] .eevl-loading-fill{background:#b3261e;width:100%;animation:none}
+.eevl-loading-reload[hidden]{display:none}
+@keyframes eevl-loading-slide{0%{margin-left:-30%}100%{margin-left:100%}}
+@media (prefers-reduced-motion:reduce){.eevl-loading-fill{transition:none}.eevl-loading:not([data-determinate]) .eevl-loading-fill{animation:none;width:100%;opacity:.5}}

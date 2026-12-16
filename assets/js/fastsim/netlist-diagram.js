@@ -4,7 +4,7 @@
  * @module fastsim/netlist-diagram
  */
 import { autoLayout, completeParams } from '../editor/auto-layout.js';
-import { fastsimDomain, getSpec, LABEL_TYPES, canonicalMeterParams } from '../editor/domains/fastsim.js';
+import { fastsimDomain, getSpec, LABEL_TYPES, canonicalMeterParams } from '../editor/domains/fastsim.js?v=1.1.183';
 import { createFastsimRegistry, getSubSpec } from './submodel.js';
 import { toNetlist } from './model.js';
 

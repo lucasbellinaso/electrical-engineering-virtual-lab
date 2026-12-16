@@ -5,9 +5,9 @@ import {subSizeKeys, sizedSubSpec, subDisplayMaxWidth, fitSubDisplay} from '../e
  * O nome do tipo é `sub.<chave>` (e não `sub:<chave>`): o registro do editor só aceita [A-Za-z0-9_.-] em nomes de tipo.
  * @module fastsim/submodel
  */
-import { createRegistry, fromJSON, computeNets, portsOf, createDocument, endpointPosition, transformPoint, componentPorts, migrateAliases } from '../editor/document.js';
-import { fastsimDomain } from '../editor/domains/fastsim.js';
-import { isDrawingType } from '../editor/drawing.js?v=1.1.168';
+import { createRegistry, fromJSON, computeNets, portsOf, createDocument, endpointPosition, transformPoint, componentPorts, migrateAliases } from '../editor/document.js?v=1.1.183';
+import { fastsimDomain } from '../editor/domains/fastsim.js?v=1.1.183';
+import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
 import { tokenize } from '../script/lexer.js';
 
 export const SUB_PACKAGE_ID = 'fastsim-sub';

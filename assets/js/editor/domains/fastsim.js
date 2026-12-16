@@ -11,7 +11,7 @@ import {gainBoxSize, gainDisplayArea, fitGainDisplay, GAIN_MAX_LABEL_WIDTH} from
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
 import {evalConstant} from '../../fastsim/sample-rate.js';
 import {dynamicLabelLayout, fitDynamicLabel} from './fastsim-dynamic-label-size.js?v=1.1.183';
-import {formatSig} from '../../util.js';
+import {formatSig} from '../../util.js?v=1.1.183';
 import {circleStyleFor} from '../block-symbols.js?v=1.1.183';
 import {transformerLayout, transformerPortIds} from '../transformer-symbol.js?v=1.1.183';
 import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1.183';

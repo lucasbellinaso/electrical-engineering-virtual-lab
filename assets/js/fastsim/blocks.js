@@ -29,7 +29,7 @@
 import { createSimpleCInstance } from './simple-c.js';
 import { tf2ss, c2d } from '../core/control.js';
 import { interp1 } from '../core/numeric.js';
-import { signalTable } from './signal-file.js';
+import { signalTable } from './signal-file.js?v=1.1.183';
 import { c2dModel } from '../core/discretization.js';
 import { tf as makeTF, ss as makeSS } from '../core/models.js';
 import { zpkToSS, parallelToSS } from '../core/tf-sections.js';

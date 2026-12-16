@@ -1,8 +1,8 @@
 // Shared DOM helpers for resizable, collapsible panels (no application knowledge; maths in panel-layout-core.js).
 // bindSplitter: pointer (mouse, touch, pen) + keyboard + ARIA separator. bindCollapse: toggle button with icon and aria-expanded.
 // No inline styles and no HTML strings: sizes go to CSS custom properties through the CSSOM (allowed by a strict CSP).
-import { keyTarget, clampPx } from './panel-layout-core.js';
-import { strokeIcon } from './icons.js';
+import { keyTarget, clampPx } from './panel-layout-core.js?v=1.1.138';
+import { strokeIcon } from './icons.js?v=1.1.183';
 
 /**
  * bindSplitter({ el, axis, sign, getSize, getBounds, setSize, commit, reset, container, disabled, label })

@@ -17,7 +17,7 @@ import {endOfLineCommentStart} from '../../vendor/spice-ts/solver/dist/parser/en
 import {translateMicroSign} from '../../vendor/spice-ts/solver/dist/parser/micro-sign.js';
 import {parseBehavioralExpression,renameVoltageNodes,MAX_BEHAVIORAL_EXPRESSION_LENGTH} from './behavioral-expression.js';
 import {isLaplaceCard,splitLaplaceCard,parseLaplaceTransform} from './laplace-source.js';
-import {formatSig} from '../util.js';
+import {formatSig} from '../util.js?v=1.1.183';
 
 export const EXPAND_LIMITS = Object.freeze({maxIncludeDepth: 8, maxSubcktDepth: 16, maxCards: 4000, maxExpression: 512, maxFunctionDepth: 16, maxFunctionBody: 4096, maxFunctionText: MAX_BEHAVIORAL_EXPRESSION_LENGTH});
 const lc = (s) => s.toLowerCase();

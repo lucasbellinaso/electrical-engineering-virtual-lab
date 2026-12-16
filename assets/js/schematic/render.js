@@ -1,5 +1,5 @@
 // Static SVG renderer. No HTML injection; component labels are escaped.
-import {escapeXml as esc} from '../util.js';
+import {escapeXml as esc} from '../util.js?v=1.1.183';
 const number = n => {if(!Number.isFinite(n))throw new TypeError('Nonfinite SVG coordinate');return String(n);};
 const tags=new Set(['path','circle','line','text','polyline']);
 export const SYMBOL_TAGS=tags;

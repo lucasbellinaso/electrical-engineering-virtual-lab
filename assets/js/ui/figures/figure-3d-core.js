@@ -25,7 +25,7 @@ const DEPTH_LEVELS = 1073741823; // 2^30 - 1
 // ---- utilidades ---------------------------------------------------------------------------------------
 
 const r1 = (v) => Math.round(v * 10) / 10;
-import { clamp, escapeHtml } from '../../util.js';
+import { clamp, escapeHtml } from '../../util.js?v=1.1.183';
 const isHex = (c) => typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c);
 /** Cor segura para atributos SVG (a especificação pode vir de outra janela): só #rrggbb. */
 export const safeColor = (c, fallback = '#000000') => (isHex(c) ? c.toLowerCase() : fallback);

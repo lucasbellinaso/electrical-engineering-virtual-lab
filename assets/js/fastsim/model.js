@@ -5,12 +5,12 @@ import {requireElectricalReferences} from './reference.js';
  * `{components:[{id,type,params,ports:{porta:nome-da-rede}}]}`; redes chamadas '0' ou 'gnd' são a referência de qualquer domínio.
  * @module fastsim/model
  */
-import { createRegistry, fromJSON, computeNets } from '../editor/document.js';
-import { isDrawingType } from '../editor/drawing.js?v=1.1.168';
-import { controlledStyle, validateControlledParams } from '../editor/controlled-source-symbols.js';
+import { createRegistry, fromJSON, computeNets } from '../editor/document.js?v=1.1.183';
+import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
+import { controlledStyle, validateControlledParams } from '../editor/controlled-source-symbols.js?v=1.1.183';
 import { createFastsimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
-import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, pwmChannels, LABEL_TYPES, isBundleBlock } from '../editor/domains/fastsim.js';
+import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, pwmChannels, LABEL_TYPES, isBundleBlock } from '../editor/domains/fastsim.js?v=1.1.183';
 import { BLOCKS, toVec, sineTiming, INTEGRATION_METHODS, sampleRate } from './blocks.js';
 import { createNetwork } from './network.js';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';

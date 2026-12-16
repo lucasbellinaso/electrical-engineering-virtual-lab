@@ -9,9 +9,9 @@
 import {listVisibleDirectory, listDirectory, writeDirectoryFile, validLeaf, isDirHandle, restoreAction, shouldRefresh} from '../project-directory.js?v=1.1.136';
 import {createFolderStore} from '../project-directory-store.js?v=1.1.136';
 import {createSessionStore} from '../project-sessions.js?v=1.1.136';
-import {strokeIcon} from './icons.js?v=1.1.136';
+import {strokeIcon} from './icons.js?v=1.1.183';
 import {folderEntryActionIcons, folderEntryMenu} from './folder-actions.js?v=1.1.136';
-import {bindRowMenu} from './context-menu.js?v=1.1.136';
+import {bindRowMenu} from './context-menu.js?v=1.1.183';
 
 const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 const SESSION_PREFIX = 'file:';

@@ -17,6 +17,7 @@ LaTeX em equações e variáveis de toda a UI e limites Y estáveis durante atua
 4. Valide entradas e custos; inclua testes apropriados ao modelo: casos analíticos, convergência, limites, equilíbrio, estabilidade, resíduos e entradas inválidas, conforme aplicável. Afirmações de validação científica exigem evidência versionada e reproduzível; ver [docs/VALIDATION.md](docs/VALIDATION.md).
 5. Registre o aplicativo em `data/simulators.json` e categorias novas em `data/categories.json`. Inclua os arquivos no caminho indicado. Não altere os originais fornecidos; preserve autoria, licenças e hashes de proveniência.
 6. Não edite `VERSION` em `service-worker.js`: ela é carimbada automaticamente a partir do conteúdo de todos os recursos em cache (`scripts/update-sw-version.mjs`, executado pelo workflow *Stamp service worker version* a cada push na `main`). Para conferir ou gerar localmente: `npm run sw:version`. Como a PR não toca nessa linha, não há conflito de `VERSION` entre PRs. Evite dependências de execução externas e mantenha caminhos relativos.
+7. Ao criar ou remover imports nos módulos de uma página que usa `modulepreload` (hoje o Fast Sim), rode `npm run preload:build`; veja "Carregamento de página" em [ARCHITECTURE.md](ARCHITECTURE.md). Use a mesma URL (`?v=`) em todos os importadores de um arquivo.
 
 ## TypeScript
 

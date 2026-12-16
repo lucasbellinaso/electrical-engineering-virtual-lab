@@ -11,7 +11,7 @@ export const SPLITS = Object.freeze({
   ws: Object.freeze({ axis: 'y', def: 52, minPx: 130, sign: -1, cssVar: '--s-h-figs' }),
 });
 // A matemática genérica (limites, teclado, conversões) é compartilhada: assets/js/ui/panel-layout-core.js.
-export { STEP_PX, BIG_STEP_PX, boundsPx, clampPx, pxToPct, pctToPx, keyTarget } from '../../assets/js/ui/panel-layout-core.js';
+export { STEP_PX, BIG_STEP_PX, boundsPx, clampPx, pxToPct, pctToPx, keyTarget } from '../../assets/js/ui/panel-layout-core.js?v=1.1.138';
 export const STORAGE_KEY = 'eevl-studio-layout';
 
 /** Layout guardado → { sizes: {folder, right, console, ws} (%), collapsed }. Qualquer valor inválido volta ao padrão. */

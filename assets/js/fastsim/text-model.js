@@ -11,9 +11,9 @@ import {subSizeKeys} from '../editor/domains/fastsim-display-areas.js?v=1.1.183'
  */
 import { createLocator, isIdentStart, isIdentChar, tokenize } from '../script/lexer.js';
 import { parse as parseScript } from '../script/parser.js';
-import { FORMAT, emptyState, fromJSON, computeNets } from '../editor/document.js';
-import { isDrawingType } from '../editor/drawing.js?v=1.1.168';
-import { FASTSIM_MODEL_TYPES, LABEL_TYPES, canonicalMeterParams } from '../editor/domains/fastsim.js';
+import { FORMAT, emptyState, fromJSON, computeNets } from '../editor/document.js?v=1.1.183';
+import { isDrawingType } from '../editor/drawing.js?v=1.1.183';
+import { FASTSIM_MODEL_TYPES, LABEL_TYPES, canonicalMeterParams } from '../editor/domains/fastsim.js?v=1.1.183';
 import { MODEL_FORMAT, DEFAULT_SIM, toNetlist, portSpecs, parseLiteral, validateModel, meterSignalName, METER_SIGNAL_PORT } from './model.js';
 import { buildDiagram } from './netlist-diagram.js';
 import { createFastsimRegistry, KEY_RE, STRING_PARAMS, fmtValue, listSubPorts, subKeyOf, subTypeName } from './submodel.js';
