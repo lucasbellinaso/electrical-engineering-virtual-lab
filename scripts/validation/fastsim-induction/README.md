@@ -135,3 +135,21 @@ Com o plano mecânico adaptado para velocidade imposta descrito acima e a mesma 
 | Preditivo | 4,91 ms | 9,85 ms |
 
 Os tempos incluem gravação e omitem criação do plano e exportação CSV. São específicos desta máquina e ambiente; a referência OpenModelica para 65 ms reportou cerca de 20 ms de simulação com solver adaptativo e escrita CSV, medição não diretamente comparável. O script `predictive-engine.mjs` repete o aquecimento e imprime tempos para cada configuração.
+
+## Comparação com saída e precisão equivalentes — 16/12/2026
+
+Modelo escalar realimentado dx/dt = −100x, x(0)=1, 1 s de simulação; solução analítica x=exp(−100t). FastSim RK4 com dt=100 µs e OpenModelica DASSL adaptativo, tolerância 1e−9. Ambos exportam CSV com as mesmas duas colunas e 10001 instantes de 0 a 1 s; a diferença máxima dos tempos foi 1,12e−16 s. Nas saídas medidas, erros máximos contra a solução analítica: FastSim 3,09e−11; OpenModelica 4,21e−9. Ambos atingem erro máximo menor que 1e−8 neste exemplo, mas não produzem exatamente o mesmo erro nem usam o mesmo passo interno.
+
+Medição em Linux, Node 24.24.0 e OpenModelica v1.28.0-dev.beta.1.23, GCC. Mediana de 11 execuções em processos novos após três execuções de aquecimento do sistema. O tempo externo inclui criação do processo, inicialização, simulação, exportação CSV e término. Modelo OpenModelica compilado antes das execuções (tempo externo observado de compilação: 414 ms). O FastSim monta o plano em cada novo processo; a medição interna começa depois da carga dos módulos.
+
+| Medida | FastSim RK4 | OpenModelica DASSL |
+|---|---:|---:|
+| Processo completo com CSV | 92,56 ms | 9,64 ms |
+| Preparação interna do plano / inicialização do runtime | 3,59 ms | 0,07 ms pré-inicialização + 0,10 ms inicialização |
+| Chamada de simulação / total reportado pelo runtime | 13,54 ms | 6,81 ms |
+| Formatação e escrita CSV FastSim | 3,35 ms | incluída no total do runtime |
+| Erro máximo | 3,09e−11 | 4,21e−9 |
+
+As linhas internas não são subdivisões equivalentes nem devem ser somadas entre softwares. O tempo da chamada `simulate` inclui a montagem dos vetores de saída em memória e reflete execução fria do Node; medições anteriores na mesma instância com várias chamadas tiveram JIT aquecido e não representam processo novo. O OpenModelica registra um tempo de solver excluindo callbacks e operações de saída, que não corresponde à chamada `simulate` inteira do FastSim. Compilação inicial e inicialização são relevantes de forma diferente se o modelo é executado uma vez ou repetidamente. Este é um exemplo escalar pequeno, em ambiente compartilhado; não extrapolar a inversores, máquinas ou navegadores.
+
+Para reproduzir com `omc`, GCC, G++, Make, Node e Python no PATH: `python3 scripts/validation/fastsim-induction/fair-benchmark.py`. O programa compila OpenModelica uma vez, executa ambos em 14 processos cada, descarta os três primeiros, verifica a grade, calcula erros contra a solução analítica e imprime as medianas; arquivos ficam em um diretório temporário. Os parâmetros são fixados antes da medição; não há teste automático de limite de precisão.
