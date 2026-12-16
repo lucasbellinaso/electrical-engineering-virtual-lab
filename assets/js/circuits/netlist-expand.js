@@ -10,15 +10,16 @@
 // parentheses, parameters, constants `pi`, and the functions abs sqrt exp ln log log10 sin cos tan asin acos atan atan2 sinh cosh tanh
 // min max pow floor ceil int sgn. `log` is base 10 (as in ngspice), `ln` natural. A small recursive-descent evaluator: nothing is eval'ed.
 //
-// What is NOT done (reported, never guessed): behavioural B sources, `.func`, `.if`, `.control`, ternary expressions, subcircuit parameters
+// What is NOT done (reported, never guessed): full LTspice B expressions, full `.func`, `.if`, `.control`, ternary expressions, subcircuit parameters
 // without a default, `.lib` sections that are not found, includes that nest more than EXPAND_LIMITS.maxIncludeDepth levels.
 import {parseNumber} from '../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
 import {endOfLineCommentStart} from '../../vendor/spice-ts/solver/dist/parser/end-of-line-comment.js';
 import {translateMicroSign} from '../../vendor/spice-ts/solver/dist/parser/micro-sign.js';
 import {parseBehavioralExpression,renameVoltageNodes} from './behavioral-expression.js';
 import {isLaplaceCard,splitLaplaceCard,parseLaplaceTransform} from './laplace-source.js';
+import {formatSig} from '../util.js';
 
-export const EXPAND_LIMITS = Object.freeze({maxIncludeDepth: 8, maxSubcktDepth: 16, maxCards: 4000, maxExpression: 512});
+export const EXPAND_LIMITS = Object.freeze({maxIncludeDepth: 8, maxSubcktDepth: 16, maxCards: 4000, maxExpression: 512, maxFunctionDepth: 16, maxFunctionText: 4096});
 const lc = (s) => s.toLowerCase();
 const NODE_COUNT = {R: 2, C: 2, L: 2, V: 2, I: 2, D: 2, E: 4, G: 4, F: 2, H: 2, M: 4, Q: 3, S: 4};
 
@@ -133,7 +134,7 @@ export function evaluateExpression(source, scope) {
   return v;
 }
 const stripBraces = (t) => { const m = /^\{([\s\S]*)\}$/.exec(t) ?? /^'([\s\S]*)'$/.exec(t); return m ? m[1] : t; };
-const fmtNum = (v) => String(Number(v.toPrecision(15)));
+const fmtNum = (v) => formatSig(v, 15);
 
 /* ------------------------------------------------------------------ lexing */
 
@@ -206,8 +207,92 @@ function resolveIncludes(cards, files, D, depth = 0, chain = []) {
 
 const needsWork = (c) => {
   const h = lc(splitTokens(c.text)[0] ?? '');
-  return /^(\.subckt|\.ends|\.include|\.inc|\.lib|\.endl|\.param|\.params|\.global)$/.test(h) || /^x/i.test(h) || /[{']/.test(c.text);
+  return /^(\.subckt|\.ends|\.include|\.inc|\.lib|\.endl|\.param|\.params|\.global|\.func)$/.test(h) || /^[xb]/i.test(h) || /[{']/.test(c.text);
 };
+
+// Inline validated user-defined function calls without executing JavaScript. The
+// resulting expression is still checked by the normal parameter/behavior parser.
+function inlineFunctions(text, functions, stack = []) {
+  if(stack.length > EXPAND_LIMITS.maxFunctionDepth)throw new Error('Function nesting limit exceeded.');
+  const s=String(text);let i=0,out='';
+  const append=t=>{out+=t;if(out.length>EXPAND_LIMITS.maxFunctionText)throw new Error('Expanded function expression is too long.');};
+  while(i<s.length){
+    const num=NUM.exec(s.slice(i));if(num){append(num[0]);i+=num[0].length;continue;}
+    const id=/^[A-Za-z_][\w.$]*/.exec(s.slice(i));
+    if(!id){append(s[i++]);continue;}
+    i+=id[0].length;const key=lc(id[0]),fn=functions.get(key);let open=i;while(/\s/.test(s[open]??'')&&open<s.length)open++;
+    if(!fn||s[open]!=='('){append(id[0]);continue;}
+    if(stack.includes(key))throw new Error(`Recursive function "${id[0]}".`);
+    let j=open+1,depth=0,start=j,args=[];
+    for(;j<s.length;j++){
+      if(s[j]==='(')depth++;
+      else if(s[j]===')'){if(depth===0){const tail=s.slice(start,j).trim();if(tail||args.length)args.push(tail);break;}depth--;}
+      else if(s[j]===','&&depth===0){args.push(s.slice(start,j).trim());start=j+1;}
+    }
+    if(j===s.length)throw new Error(`Missing ) in function "${id[0]}".`);
+    if(args.length!==fn.args.length||args.some(a=>!a))throw new Error(`Function "${id[0]}" expects ${fn.args.length} argument(s).`);
+    const values=args.map(a=>inlineFunctions(a,functions,stack));
+    const byName=new Map(fn.args.map((a,n)=>[a,values[n]]));
+    const body=fn.body.replace(/\b[A-Za-z_][\w.$]*\b/g,(word,offset,whole)=>{
+      const next=whole.slice(offset+word.length);return byName.has(lc(word))&&!/^\s*\(/.test(next)?`(${byName.get(lc(word))})`:word;
+    });
+    append(`(${inlineFunctions(body,functions,[...stack,key])})`);i=j+1;
+  }
+  return out;
+}
+
+function readFunctions(cards, inherited, D) {
+  const result=new Map(inherited), local=new Set();
+  for(const c of cards){
+    if(!/^\s*\.func\b/i.test(c.text))continue;
+    const m=/^\s*\.func\s+([a-z_][\w.$]*)\s*\(([^()]*)\)\s*=?\s*\{([^{}]+)\}\s*$/i.exec(c.text);
+    if(!m){D(c.line,'error','func-syntax','Expected .func name(arg,...) {expression}.',c.column);continue;}
+    const key=lc(m[1]),args=m[2].trim()?m[2].split(',').map(a=>lc(a.trim())):[];
+    if(!args.every(a=>/^[a-z_][\w.$]*$/i.test(a))||new Set(args).size!==args.length||local.has(key)||Object.hasOwn(FUNCS,key)||['v','i','temp','pi','eevl_ir','if','limit','table'].includes(key)){
+      D(c.line,'error','func-definition',`Invalid, repeated or reserved function definition "${m[1]}".`,c.column);continue;
+    }
+    if(/\b[vi]\s*\(/i.test(m[3])){D(c.line,'error','func-probe','Direct V()/I() probes in .func bodies are not supported; pass them as arguments.',c.column);continue;}
+    if(m[3].length>EXPAND_LIMITS.maxExpression){D(c.line,'error','func-size','Function body is too long.',c.column);continue;}
+    local.add(key);result.set(key,{args,body:m[3]});
+  }
+  return result;
+}
+
+// LTspice B voltage/current sources use the same sign convention as E/G VALUE.
+// Only the bounded, node-voltage expression subset already implemented by the
+// behavioral solver is accepted. Other B syntax is diagnosed by that parser.
+function normalizeBehavioralB(c,D){
+  if (!/^\s*b\S*\s/i.test(c.text)) return [c];
+  const m=/^\s*(b\S*)\s+(\S+)\s+(\S+)\s+([vi])\s*=\s*(.+?)\s*$/i.exec(c.text);
+  if(!m){D(c.line,'error','behavioral-b-syntax','Expected Bname n+ n- V=expression or I=expression.',c.column);return [c];}
+  // Extract the trailing parallel elements without evaluating their values yet:
+  // parameters belong to the enclosing subcircuit's scope, not this pass.
+  let body=m[5];const parallel=new Map();
+  for(;;){
+    const match=/\s+(rpar|cpar)\s*=\s*(\{[^{}]*\}|'[^']*'|\S+)\s*$/i.exec(body);
+    if(!match)break;
+    const key=lc(match[1]);
+    if(parallel.has(key)){D(c.line,'error',`behavioral-b-${key}`,`Duplicate ${match[1]} on B source.`,c.column);return [c];}
+    if(m[4].toUpperCase()!=='I'){D(c.line,'error',`behavioral-b-${key}`,`${match[1]} is supported only for B current sources.`,c.column);return [c];}
+    parallel.set(key,stripBraces(match[2]));body=body.slice(0,match.index).trim();
+  }
+  // LTspice uses ^ for boolean XOR and a >0.5 boolean threshold, unlike
+  // the E/G evaluator. Refuse these constructs until their semantics match.
+  if(/\^|[&|]|!(?!=)|\bif\s*\(/i.test(body)){
+    D(c.line,'error','behavioral-b-boolean','LTspice B XOR (^), IF and boolean operators are not supported; their semantics differ from E/G expressions.',c.column);
+    return [c];
+  }
+  const expression=body.replace(/\{([^{}]+)\}/g,'($1)');
+  const name=`${m[4].toUpperCase()==='V'?'E':'G'}_eevl_${m[1]}`;
+  const text=`${name} ${m[2]} ${m[3]} VALUE={${expression}}`;
+  const source={...c,text,raw:text,behavioralB:true};
+  const out=[source];
+  for(const [kind,value] of parallel){
+    const element=`${kind==='rpar'?'R':'C'}_eevl_${m[1]} ${m[2]} ${m[3]} {${value}}`;
+    out.push({...c,text:element,raw:element,behavioralB:true,behavioralBParallel:kind});
+  }
+  return out;
+}
 
 function normalizeTableSource(c,D){
   const match=/^\s*([eg]\S*)\s+(\S+)\s+(\S+)\s+table\s*\{([^{}]*)\}\s*=\s*(.*)$/i.exec(c.text);
@@ -228,8 +313,25 @@ function normalizeTableSource(c,D){
 export function expandCards(cards, {files = null, D, overrides = null, params = null}) {
   if (!cards.some((c) => needsWork(c) || /^\.(lib|include|inc)$/i.test(splitTokens(c.text)[0] ?? ''))) return cards;
   cards = resolveIncludes(cards, files, D);
-  cards = cards.map((c)=>normalizeTableSource(c,D));
+  cards = cards.flatMap((c)=>normalizeBehavioralB(normalizeTableSource(c,D),D));
   if (!cards.some(needsWork)) return cards;
+  // One floating control probe per referenced independent voltage source.
+  // The 1-ohm H source exposes its branch current as a voltage without
+  // disturbing the controlled source or changing the behavioral solver.
+  const currentProbes=new Map(), originalText=cards.map(c=>c.text).join('\n').toLowerCase();
+  let probeSerial=0;
+  const probeFor=(source,c,line)=>{
+    const key=lc(source);
+    if(currentProbes.has(key))return currentProbes.get(key).node;
+    if(currentProbes.size>=128){D(line,'error','behavioral-b-current-limit','Too many B current probes (maximum 128).',c.column);return null;}
+    const resistor=/^r/i.test(source);
+    let node,name,sensor,intermediate;
+    do {const id=++probeSerial;node=`__eevl_bprobe_${id}`;name=`H_eevl_bprobe_${id}`;sensor=`V_eevl_rprobe_${id}`;intermediate=`__eevl_rnode_${id}`;}
+    while([node,name,...(resistor?[sensor,intermediate]:[])].some(n=>originalText.includes(lc(n))));
+    currentProbes.set(key,{source,node,name,line,column:c.column,resistor,sensor,intermediate});
+    if(resistor)D(line,'warning','behavioral-b-resistor-approximation',`I(${source}) uses instantaneous resistor current in DC/transient; LTspice uses a quasi-static approximation, so feedback and convergence can differ. Its AC contribution is held constant.`,c.column);
+    return node;
+  };
   const head = (c) => lc(splitTokens(c.text)[0] ?? '');
   const globals = new Set(['0']), globalParams = new Map(), top = [];
   const topDefs = new Map();
@@ -271,29 +373,45 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
     if (h === '.global') { for (const n of splitTokens(c.text).slice(1)) globals.add(lc(n)); i++; continue; }
     top.push(c); i++;
   }
+  const globalFunctions=readFunctions(top,new Map(),D);
 
   /* ---- parameters ---- */
   const isBehavioral = text => /^\s*[eg]\S*\s+\S+\s+\S+\s+value\s*=/i.test(text);
-  const subst = (text, scope, c, line) => isBehavioral(text)||isLaplaceCard(text)?text:text.replace(/\{([^{}]*)\}|'([^']*)'/g, (m, a, b) => {
+  const subst = (text, scope, c, line, functions) => isBehavioral(text)||isLaplaceCard(text)?text:text.replace(/\{([^{}]*)\}|'([^']*)'/g, (m, a, b) => {
     // Output expressions containing circuit probes are not parameter
     // expressions; retain them for the downstream directive handler.
     if (/^\s*\.print\b/i.test(text) && /\b[vi]\s*\(/i.test(a ?? b)) return m;
-    try { return fmtNum(evaluateExpression(a ?? b, scope)); } catch (e) { D(line, 'error', 'bad-expression', e.message, c.column); return '0'; }
+    try { return fmtNum(evaluateExpression(inlineFunctions(a ?? b, functions), scope)); } catch (e) { D(line, 'error', 'bad-expression', e.message, c.column); return '0'; }
   });
   // Keep voltage expressions for the runtime solver, substituting only scoped
   // numeric parameters. Voltage probes require their own lexical pass: their
   // node names may contain + or -, which are operators everywhere else.
-  const bindBehavioral = (text, scope, mapNode, c, line) => {
+  const bindBehavioral = (text, scope, mapNode, c, line, mapSource = n=>n, functions = globalFunctions) => {
     const match=/^\s*([eg]\S*)\s+(\S+)\s+(\S+)\s+value\s*=\s*\{([^{}]*)\}\s*$/i.exec(text);
     if(!match){D(line,'error','behavioral-syntax','Expected E/G n+ n- VALUE={expression}.',c.column);return null;}
-    const expression=match[4];
+    let expression;
+    try{expression=inlineFunctions(match[4],functions);}catch(e){D(line,'error','func-expansion',e.message,c.column);return null;}
+    // A function can introduce LTspice boolean operators after the original B
+    // card has been normalized. They must not inherit E/G's different rules.
+    if(c.behavioralB && /\^|[&|]|!(?!=)|\bif\s*\(/i.test(expression)){
+      D(line,'error','behavioral-b-boolean','LTspice B XOR (^), IF and boolean operators are not supported; their semantics differ from E/G expressions.',c.column);return null;
+    }
+    const generated=new Set();let invalid=false;
+    if(!c.behavioralB && /\beevl_ir\s*\(/i.test(expression)) D(line,'warning','behavioral-b-resistor-approximation','EEVL_IR preserves instantaneous resistor current in DC/transient and holds its AC contribution constant; LTspice uses a quasi-static approximation, so feedback and convergence can differ.',c.column);
+    if(c.behavioralB) expression=expression.replace(/\bi\s*\(\s*([^(),\s]+)\s*\)/gi,(_,source)=>{
+      if(!/^[vr][^\s()]+$/i.test(source)){D(line,'error','behavioral-b-current','B current probes support only independent voltage sources and simple linear resistors.',c.column);invalid=true;return '0';}
+      const node=probeFor(mapSource(source),c,line);
+      if(!node){invalid=true;return '0';}
+      generated.add(lc(node));return /^r/i.test(source)?`EEVL_IR(V(${node}))`:`V(${node})`;
+    });
+    if(invalid)return null;
     try{parseBehavioralExpression(expression,{parameters:scope});}
     catch(e){D(line,'error','behavioral-expression',e.message,c.column);return null;}
     let i=0,out='';
     while(i<expression.length){
       const rest=expression.slice(i);
       const probe=/^v\s*\(\s*([^(),\s]+)\s*(?:,\s*([^(),\s]+)\s*)?\)/i.exec(rest);
-      if(probe){out+=`V(${mapNode(probe[1])}${probe[2]===undefined?'':','+mapNode(probe[2])})`;i+=probe[0].length;continue;}
+      if(probe){out+=`V(${generated.has(lc(probe[1]))?probe[1]:mapNode(probe[1])}${probe[2]===undefined?'':','+mapNode(probe[2])})`;i+=probe[0].length;continue;}
       const num=/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[a-z]*/i.exec(rest);
       if(num){out+=num[0];i+=num[0].length;continue;}
       const id=/^[a-z_][\w.$]*/i.exec(rest);
@@ -304,12 +422,14 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
   };
   // E … LAPLACE {V(a,b)} = {H(s)} (laplace-source.js): map the input nodes and the output nodes, substitute scoped
   // numeric parameters in H(s) except `s`, the Laplace variable. The realization itself happens after expansion.
-  const bindLaplace = (text, scope, mapNode, c, line) => {
+  const bindLaplace = (text, scope, mapNode, c, line, functions = globalFunctions) => {
     const parts=splitLaplaceCard(text);
     if(!parts){D(line,'error','laplace-syntax','Expected E<name> n+ n- LAPLACE {V(a[,b])} = {H(s)}.',c.column);return null;}
     let input;
     try{input=renameVoltageNodes(parts.inputText,n=>n==='0'?'0':mapNode(n));}catch(e){D(line,'error','laplace-input',e.message,c.column);return null;}
-    const tf=parts.transform;let i=0,out='';
+    let tf;
+    try{tf=inlineFunctions(parts.transform,functions);}catch(e){D(line,'error','func-expansion',e.message,c.column);return null;}
+    let i=0,out='';
     while(i<tf.length){
       const rest=tf.slice(i);
       const num=/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[a-z]*/i.exec(rest);
@@ -321,33 +441,39 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
     try{parseLaplaceTransform(out);}catch(e){D(line,'error',e.code==='TF_IMPROPER'?'laplace-improper':e.code==='TF_ORDER'?'laplace-order':'laplace-transform',`Invalid LAPLACE H(s) of ${parts.name}: ${e.message}`,c.column);return null;}
     return {name:parts.name,p:mapNode(parts.p),n:mapNode(parts.n),text:(name)=>`${name} ${mapNode(parts.p)} ${mapNode(parts.n)} LAPLACE {${input}} = {${out}}`};
   };
-  const assign = (c, scope, line, global = false) => {   // .param a=1 b={a*2}; `overrides` (a .step) replace a global parameter's value
+  const assign = (c, scope, line, global = false, functions = globalFunctions) => {   // .param a=1 b={a*2}; `overrides` (a .step) replace a global parameter's value
     for (const t of splitTokens(c.text).slice(1)) {
       const eq = t.indexOf('=');
       if (eq <= 0) { D(line, 'error', 'param-syntax', `Expected name=value in .param, got "${t}".`, c.column); continue; }
       const key = lc(t.slice(0, eq));
       if (global && params) params.add(key);
       if (global && overrides && overrides.has(key)) { scope.set(key, overrides.get(key)); continue; }
-      try { scope.set(key, evaluateExpression(stripBraces(t.slice(eq + 1)), scope)); } catch (e) { D(line, 'error', 'bad-expression', e.message, c.column); }
+      try { scope.set(key, evaluateExpression(inlineFunctions(stripBraces(t.slice(eq + 1)),functions), scope)); } catch (e) { D(line, 'error', 'bad-expression', e.message, c.column); }
     }
   };
+  const validParallel = (c,text,line) => {
+    if(!c.behavioralBParallel)return true;
+    try { const value=parseNumber(splitTokens(text)[3]); if(Number.isFinite(value)&&value>0)return true; } catch { /* diagnostic below */ }
+    const kind=c.behavioralBParallel;
+    D(line,'error',`behavioral-b-${kind}`,`B current source ${kind} must be finite and strictly positive.`,c.column);return false;
+  };
   const rest = [];
-  for (const c of top) { if (/^\.params?$/.test(head(c))) assign(c, globalParams, c.line, true); else rest.push(c); }
+  for (const c of top) { if (/^\.params?$/.test(head(c))) assign(c, globalParams, c.line, true); else if(head(c)!=='.func')rest.push(c); }
 
   /* ---- instances ---- */
   const hoisted = [], seenModels = new Map();
   let produced = 0;
-  const renameCard = (c, text, inst, nodeMap, scope) => {
+  const renameCard = (c, text, inst, nodeMap, scope, functions) => {
     const w = splitTokens(text), h0 = w[0], letter = h0[0].toUpperCase();
     const node = (n) => (globals.has(lc(n)) ? n : nodeMap.get(lc(n)) ?? `${inst}_${n}`);
     const name = (n) => `${n}_${inst}`.replace(/__+/g, '_');
     if(isLaplaceCard(text)){
-      const b=bindLaplace(text,scope,node,c,c.line);if(!b)return null;
+      const b=bindLaplace(text,scope,node,c,c.line,functions);if(!b)return null;
       const t=b.text(name(b.name));
       return {...c,text:t,raw:t};
     }
     if(isBehavioral(text)){
-      const b=bindBehavioral(text,scope,node,c,c.line);if(!b)return null;
+      const b=bindBehavioral(text,scope,node,c,c.line,name,functions);if(!b)return null;
       const t=`${name(b.name)} ${b.p} ${b.n} VALUE={${b.expression}}`;
       return {...c,text:t,raw:t};
     }
@@ -384,7 +510,7 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
     if(at>0&&models.has(lc(w[at])))w[at]=models.get(lc(w[at]));
     return w.join(' ');
   };
-  const instantiate = (x, text, inst, chain, stack, line, callerScope, callerModels=new Map()) => {
+  const instantiate = (x, text, inst, chain, stack, line, callerScope, callerModels=new Map(), callerFunctions=globalFunctions) => {
     const w = splitTokens(text);
     const bad = (code, msg) => { D(line, 'error', code, msg, x.column); return []; };
     let k = w.length;
@@ -403,23 +529,28 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
     const modelScope=new Map(callerModels);
     for(const c of def.body){const mw=splitTokens(c.text);if(lc(mw[0])==='.model'&&mw[1])modelScope.set(lc(mw[1]),`${mw[1]}_${inst}`.replace(/__+/g,'_'));}
     // parameters: defaults (in the scope of the definition: global parameters + earlier defaults), then the values given on the instance (in the caller's scope)
-    const scope = new Map(globalParams), over = new Map();
+    // Only global functions and this definition's local functions are
+    // available here. Propagating a caller's local functions to an unrelated
+    // global subcircuit accepts decks that LTspice 26.2.1 rejects.
+    const scope = new Map(globalParams), over = new Map(), functions=readFunctions(def.body,globalFunctions,D);
     for (const t of given) {
       const eq = t.indexOf('='), pn = lc(t.slice(0, eq));
       if (!def.params.some(([n]) => lc(n) === pn)) return bad('unknown-subckt-param', `Subcircuit "${def.name}" has no parameter "${t.slice(0, eq)}".`);
-      try { over.set(pn, evaluateExpression(stripBraces(t.slice(eq + 1)), callerScope)); } catch (e) { return bad('bad-expression', e.message); }
+      try { over.set(pn, evaluateExpression(inlineFunctions(stripBraces(t.slice(eq + 1)),callerFunctions), callerScope)); } catch (e) { return bad('bad-expression', e.message); }
     }
     for (const [pn, expr] of def.params) {   // an overridden parameter takes the given value; defaults that depend on it see the override
       if (over.has(lc(pn))) { scope.set(lc(pn), over.get(lc(pn))); continue; }
-      try { scope.set(lc(pn), evaluateExpression(stripBraces(expr), scope)); } catch (e) { return bad('bad-expression', e.message); }
+      try { scope.set(lc(pn), evaluateExpression(inlineFunctions(stripBraces(expr),functions), scope)); } catch (e) { return bad('bad-expression', e.message); }
     }
     const inner = [def.children, ...chain];
     const out = [];
     for (const c of def.body) {
       if (produced > EXPAND_LIMITS.maxCards) return bad('subckt-size', `Subcircuit expansion exceeds ${EXPAND_LIMITS.maxCards} cards.`);
       const h = head(c);
-      if (/^\.params?$/.test(h)) { assign(c, scope, line); continue; }
-      let text = subst(c.text, scope, x, line);const hw = splitTokens(text)[0];
+      if(h==='.func')continue;
+      if (/^\.params?$/.test(h)) { assign(c, scope, line,false,functions); continue; }
+      let text = subst(c.text, scope, x, line,functions);const hw = splitTokens(text)[0];
+      if(!validParallel(c,text,line))continue;
       if (hw[0] === '.') {
         if (lc(hw) === '.model') {   // local model definitions receive an instance-scoped name before hoisting
           text=renameLocalModel(text,modelScope);
@@ -439,11 +570,11 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
       }
       if (hw[0].toUpperCase() === 'X') {
         const r = renameCardX(text, inst, nodeMap);
-        out.push(...instantiate(c, r.text, r.name, inner, [...stack, lc(subName)], line, scope,modelScope));
+        out.push(...instantiate(c, r.text, r.name, inner, [...stack, lc(subName)], line, scope,modelScope,functions));
         continue;
       }
       text=renameLocalModel(text,modelScope);
-      const r = renameCard({...c, line}, text, inst, nodeMap, scope);
+      const r = renameCard({...c, line}, text, inst, nodeMap, scope,functions);
       if (!r) { D(line, 'error', 'unsupported-card', `Unsupported card "${hw}" inside subcircuit "${def.name}".`, x.column); continue; }
       out.push(r); produced++;
     }
@@ -462,7 +593,8 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
   const result = [];
   const chain0 = [topDefs];
   for (const c of rest) {
-    const text = subst(c.text, globalParams, c, c.line), w = splitTokens(text);
+    const text = subst(c.text, globalParams, c, c.line,globalFunctions), w = splitTokens(text);
+    if(!validParallel(c,text,c.line))continue;
     if (/^x/i.test(w[0])) {
       const made = instantiate(c, text, w[0], chain0, [], c.line, globalParams,new Map());
       let kk = w.length;
@@ -477,7 +609,40 @@ export function expandCards(cards, {files = null, D, overrides = null, params = 
       if(b){const t=`${b.name} ${b.p} ${b.n} VALUE={${b.expression}}`;result.push({...c,text:t,raw:t});}
     } else result.push(text === c.text ? c : {...c, text, raw: text});
   }
-  return [...hoisted, ...result];
+  const all=[...hoisted, ...result], names=new Map();
+  for(const c of all){
+    const name=splitTokens(c.text)[0] ?? '';
+    if(!name || name[0]==='.')continue;
+    const key=lc(name), previous=names.get(key);
+    if(previous && (previous.behavioralB || c.behavioralB)) D(c.line,'error','behavioral-b-name-collision',`Generated B source name ${name} conflicts with another element.`,c.column);
+    else if(!previous)names.set(key,c);
+  }
+  const sourceNames=new Map();
+  for(const c of all.filter(c=>/^v\S*\s/i.test(c.text))){const key=lc(splitTokens(c.text)[0]);sourceNames.set(key,(sourceNames.get(key)??0)+1);}
+  const resistorCards=new Map();
+  for(const c of all.filter(c=>/^r\S*\s/i.test(c.text))){const w=splitTokens(c.text),key=lc(w[0]);if(!resistorCards.has(key))resistorCards.set(key,[]);resistorCards.get(key).push({card:c,words:w});}
+  const extra=[];
+  for(const p of currentProbes.values()){
+    if(p.resistor){
+      const matches=resistorCards.get(lc(p.source))??[],w=matches[0]?.words;let resistance;
+      try{if(matches.length===1&&w.length===4)resistance=parseNumber(w[3]);}catch{}
+      if(!(Number.isFinite(resistance)&&resistance>0&&Number.isFinite(1/resistance))){D(p.line,'error','behavioral-b-current',`I(${p.source}) requires one unambiguous simple resistor with finite positive value and no model or instance parameters.`,p.column);continue;}
+      // A zero-volt series source measures current from the resistor's first
+      // to second terminal. Keeping the resistor's own card and name means
+      // .step Rname changes its actual value without leaving a stale 1/R gain.
+      const sensor=`${p.sensor} ${w[1]} ${p.intermediate} 0`;
+      const text=`${p.name} ${p.node} 0 ${p.sensor} 1`;
+      const replacement=[w[0],p.intermediate,...w.slice(2)].join(' ');
+      matches[0].card.text=replacement;matches[0].card.raw=replacement;
+      extra.push({text:sensor,raw:sensor,line:p.line,column:p.column},{text,raw:text,line:p.line,column:p.column});continue;
+    }
+    if(sourceNames.get(lc(p.source))!==1){D(p.line,'error','behavioral-b-current',`B current probe requires one unambiguous independent voltage source: ${p.source}.`,p.column);continue;}
+    const text=`${p.name} ${p.node} 0 ${p.source} 1`;
+    extra.push({text,raw:text,line:p.line,column:p.column});
+  }
+  const end=all.findIndex(c=>/^\.end\s*$/i.test(c.text));
+  all.splice(end<0?all.length:end,0,...extra);
+  return all;
 }
 
 /* --------------------------------------------------------------- text form */

@@ -162,7 +162,7 @@
 }
 
 .comp-row .comp-id {
-  font-family: Consolas, monospace;
+  font-family: "DejaVu Sans Mono","Liberation Mono",Consolas,monospace;
   font-weight: 600;
   text-align: center;
 }

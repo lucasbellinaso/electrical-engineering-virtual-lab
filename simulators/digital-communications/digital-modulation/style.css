@@ -229,7 +229,7 @@
 
 .dc-app svg[role="img"] text {
   fill: currentColor;
-  font: 12px "Segoe UI", Arial, sans-serif;
+  font: 12px "Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif;
 }
 
 .svg-math {
@@ -335,7 +335,7 @@
 }
 
 .dc-app svg .bit-label {
-  font-family: Consolas, monospace;
+  font-family: "DejaVu Sans Mono","Liberation Mono",Consolas,monospace;
   font-size: 11px;
   fill: var(--ink);
 }
@@ -440,7 +440,7 @@
 }
 
 .sample-pills button {
-  font-family: Consolas, monospace;
+  font-family: "DejaVu Sans Mono","Liberation Mono",Consolas,monospace;
   font-size: 12px;
   padding: 6px 10px;
 }

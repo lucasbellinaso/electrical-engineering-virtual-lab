@@ -10,6 +10,8 @@ import {listVisibleDirectory, listDirectory, writeDirectoryFile, validLeaf, isDi
 import {createFolderStore} from '../project-directory-store.js?v=1.1.136';
 import {createSessionStore} from '../project-sessions.js?v=1.1.136';
 import {strokeIcon} from './icons.js?v=1.1.136';
+import {folderEntryActionIcons, folderEntryMenu} from './folder-actions.js?v=1.1.136';
+import {bindRowMenu} from './context-menu.js?v=1.1.136';
 
 const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 const SESSION_PREFIX = 'file:';
@@ -32,7 +34,7 @@ export function createFolderPanel({host, tr, extensions, onOpen, getSave, getLan
   /* ---- DOM ---- */
   const bar = mk('div', 'ce-folder-bar fs-folder-bar');
   const btn = (id, icon) => { const b = mk('button', 'ce-btn ce-icon-btn fs-folder-btn'); b.type = 'button'; b.id = id; b.append(strokeIcon(icon, {className: 'ce-icon'})); return b; };
-  const bPick = btn('folder-pick', 'file-open'), bRefresh = btn('folder-refresh', 'rotate'), bSave = btn('folder-save', 'save'), bSaveAs = btn('folder-saveas', 'duplicate'), bSession = btn('folder-save-session', 'box');
+  const bPick = btn('folder-pick', 'folder-plus'), bRefresh = btn('folder-refresh', 'rotate'), bSave = btn('folder-save', 'save'), bSaveAs = btn('folder-saveas', 'duplicate'), bSession = btn('folder-save-session', 'box');
   bar.append(bPick, bSave, bSaveAs, bSession, bRefresh);
   const status = mk('p', 'ce-hint ce-folder-status'); status.setAttribute('role', 'status'); status.id = 'folder-status';
   const other = mk('button', 'ce-flink', ''); other.type = 'button'; other.id = 'folder-other';
@@ -43,10 +45,15 @@ export function createFolderPanel({host, tr, extensions, onOpen, getSave, getLan
 
   const tip = (b, key) => { const t = tr(key); b.title = t; b.setAttribute('aria-label', t); };
   const row = (depth, ...kids) => { const r = mk('div', 'ce-frow'); r.style.paddingLeft = `${6 + depth * 14}px`; r.setAttribute('role', 'treeitem'); r.append(...kids); return r; };
+  /** Same rename / duplicate / delete as EEVL Scripts (assets/js/ui/folder-actions.js): icons on hover and the context menu (right click, menu key, long press). */
+  const opsCtx = () => ({lang: getLang(), accepted, extension: extensions[0], open: (e) => { if (accepted(e.name)) openDisk(e); }, say: (text, isError) => { if (isError) { errKey = ''; } notice = text; render(); },
+    refresh: () => refreshList(), onRenamed: (e, to) => { const next = e.path.slice(0, e.path.length - e.name.length) + to; for (const x of [...expanded]) if (x === e.path || x.startsWith(e.path + '/')) { expanded.delete(x); expanded.add(next + x.slice(e.path.length)); } if (current?.kind === 'disk' && (current.path === e.path || current.path.startsWith(e.path + '/'))) current = {kind: 'disk', path: next + current.path.slice(e.path.length)}; },
+    onDeleted: (e) => { for (const x of [...expanded]) if (x === e.path || x.startsWith(e.path + '/')) expanded.delete(x); if (current?.kind === 'disk' && (current.path === e.path || current.path.startsWith(e.path + '/'))) current = null; }});
+  const withActions = (r, e) => { r.dataset.path = e.path; r.append(folderEntryActionIcons(e, opsCtx())); r.classList.add('eevl-directory-row'); return r; };
   function render() {
     const has = !!dirHandle, reopen = !!savedDir && !has;
-    bPick.hidden = has || !canPick; bRefresh.hidden = !has; other.hidden = !reopen;
-    tip(bPick, reopen ? 'folder.reopen' : 'folder.open'); if (reopen) { bPick.title = tr('folder.reopen', {name: savedDir.name}); bPick.setAttribute('aria-label', bPick.title); }
+    bPick.hidden = !canPick;   // stays available with a folder open: it picks ANOTHER folder (open documents stay in their tabs, detached from the old folder) bRefresh.hidden = !has; other.hidden = !reopen;
+    tip(bPick, reopen ? 'folder.reopen' : has ? 'folder.other' : 'folder.open'); if (reopen) { bPick.title = tr('folder.reopen', {name: savedDir.name}); bPick.setAttribute('aria-label', bPick.title); }
     tip(bSave, 'folder.save'); tip(bSaveAs, 'folder.saveAs'); tip(bSession, 'folder.saveSession'); tip(bRefresh, 'folder.refresh');
     bSaveAs.hidden = !has && !current;
     other.textContent = tr('folder.other');
@@ -73,13 +80,13 @@ export function createFolderPanel({host, tr, extensions, onOpen, getSave, getLan
         const open = expanded.has(e.path), b = mk('button', 'ce-fitem ce-fdir'); b.type = 'button'; b.dataset.path = e.path; b.setAttribute('aria-expanded', String(open));
         b.append(strokeIcon(open ? 'chevron-down' : 'chevron-right', {className: 'ce-ficon'}), mk('span', 'ce-fname', e.name));
         b.addEventListener('click', () => { open ? expanded.delete(e.path) : expanded.add(e.path); refreshList(); });
-        tree.append(row(e.depth, b)); continue;
+        tree.append(withActions(row(e.depth, b), e)); continue;
       }
       if (!accepted(e.name)) continue;
       const b = mk('button', 'ce-fitem ce-ffile'); b.type = 'button'; b.dataset.path = e.path; b.title = tr('folder.openTitle', {name: e.name});
       if (current?.kind === 'disk' && current.path === e.path) b.setAttribute('aria-current', 'true');
       b.append(mk('span', 'ce-fname', e.name)); b.addEventListener('click', () => openDisk(e));
-      tree.append(row(e.depth, b));
+      tree.append(withActions(row(e.depth, b), e));
     }
   }
   const setNotice = (t) => { notice = t; render(); };
@@ -170,6 +177,7 @@ export function createFolderPanel({host, tr, extensions, onOpen, getSave, getLan
   bPick.addEventListener('click', () => (savedDir && !dirHandle ? reopenFolder() : pickFolder()));
   other.addEventListener('click', pickFolder); bRefresh.addEventListener('click', () => { if (dirHandle) refreshList(); });
   window.addEventListener('focus', () => { if (dirHandle && shouldRefresh({hasDir: true, busy: listing, now: Date.now(), last})) refreshList(); });
+  bindRowMenu(tree, {rowSelector: '.ce-frow[data-path]', getItems: (r) => { const e = entries.find((x) => x.path === r.dataset.path); return e ? folderEntryMenu(e, opsCtx()) : []; }});
   render();
   const ready = Promise.all([loadSession(), restore()]);
   return {
@@ -192,6 +200,8 @@ export function createFolderPanel({host, tr, extensions, onOpen, getSave, getLan
       return out;
     },
     hasFolder: () => !!dirHandle,
+    /** Same as the Pasta button: reopens the remembered folder (one click grants permission) or opens the picker; used by the dock's collapsed rail. */
+    pick: () => (savedDir && !dirHandle ? reopenFolder() : pickFolder()),
     current: () => current, sessionNames: () => [...sessionFiles], saveSession, save,
   };
 }

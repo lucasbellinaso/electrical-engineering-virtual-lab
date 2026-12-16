@@ -4,8 +4,9 @@ import {splitMathText} from '../../graphics/math-text.js';
 import {renderLatexSvg} from '../../graphics/latex-svg.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-const FONT = '"Segoe UI", Arial, sans-serif';
-const fontOf = (name) => !DRAWING_FONT_FAMILIES.includes(name) || name === 'system-ui' ? FONT : `"${name}", ${name === 'Courier New' ? 'monospace' : name === 'Georgia' || name === 'Times New Roman' ? 'serif' : 'sans-serif'}`;
+const FONT = '"Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif';
+const FALLBACKS = {'Arial': '"Arial","Liberation Sans","DejaVu Sans",Helvetica,sans-serif', 'Times New Roman': '"Times New Roman","Liberation Serif","DejaVu Serif",Times,serif', 'Georgia': '"Georgia","DejaVu Serif","Liberation Serif",serif', 'Courier New': '"Courier New","Liberation Mono","DejaVu Sans Mono",monospace', 'Verdana': '"Verdana","DejaVu Sans","Liberation Sans",sans-serif'};
+const fontOf = (name) => !DRAWING_FONT_FAMILIES.includes(name) || name === 'system-ui' ? FONT : FALLBACKS[name];
 const DEFAULT_INK = 'rgb(1, 2, 3)';
 const MAX_CACHED_FORMULAS = 128;
 const MAX_FORMULAS_PER_NOTE = 32;

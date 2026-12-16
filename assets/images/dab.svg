@@ -26,7 +26,7 @@
   <circle cx="428" cy="115" r="24"/>
   <path d="M428 72V91 M428 139V158"/>
 </g>
-<g font-family="Segoe UI,Arial,sans-serif" font-weight="700" text-anchor="middle">
+<g font-family="Segoe UI,Liberation Sans,DejaVu Sans,Arial,Helvetica,sans-serif" font-weight="700" text-anchor="middle">
   <text x="52" y="111" font-size="18" fill="#17364b">+</text>
   <text x="52" y="133" font-size="18" fill="#17364b">−</text>
   <text x="428" y="111" font-size="18" fill="#17364b">+</text>

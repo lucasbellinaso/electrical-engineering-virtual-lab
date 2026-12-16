@@ -1,5 +1,6 @@
 /**
- * Exportação de expressões comportamentais e cartões `E<nome> n+ n- VALUE={expr}` do EEVL para dialetos SPICE.
+ * Exportação de expressões comportamentais e cartões `E<nome> n+ n- VALUE={expr}` do EEVL para dialetos SPICE;
+ * cartões `G<nome> ... VALUE={expr}` também são traduzidos para LTspice.
  *
  * Módulo puro e genérico: sem DOM, sem dependência de aplicativos, sem eval/Function. A expressão é lida pelo
  * parser compartilhado (parseBehavioralExpression, behavioral-expression.js) e reescrita a partir da árvore
@@ -11,8 +12,9 @@
  *   (no ngspice 41, `2^3^2` = 64, associativo à esquerda; no EEVL = 512) e não podem mudar o significado.
  * - Uma construção sem tradução segura gera diagnóstico com severidade 'error' e nenhuma expressão;
  *   reescritas exatas em valor geram 'info'; divergências possíveis (domínio, sinal, precisão) geram 'warning'.
- * - Somente o ngspice foi verificado por execução (ngspice-41, ver docs/SPICE-DIALECTS.md). LTspice, PSpice e
- *   Xyce seguem a documentação conhecida e TODA exportação para eles leva o aviso 'dialect-unverified'.
+ * - O ngspice foi verificado no escopo de docs/SPICE-DIALECTS.md. LTspice tem evidência parcial em
+ *   docs/validation/ltspice-behavioral.md; PSpice e Xyce seguem a documentação e evidências limitadas.
+ *   Toda exportação para esses três mantém o aviso 'dialect-unverified'.
  * - Comentários `*` (inclusive `* @block`) são copiados sem alteração: `*` na primeira coluna é comentário no
  *   SPICE3 e nos quatro dialetos (verificado por execução apenas no ngspice).
  *
@@ -31,6 +33,7 @@
  */
 import {parseBehavioralExpression} from './behavioral-expression.js';
 import {isLaplaceCard, parseLaplaceCard, laplaceRealizationCards, LAPLACE_STATE_NODE} from './laplace-source.js';
+import {endOfLineCommentStart} from '../../vendor/spice-ts/solver/dist/parser/end-of-line-comment.js';
 
 const PI_TEXT = '3.141592653589793';
 /** Limite do texto traduzido: reescritas (atan2, mediana, normalização booleana) repetem subexpressões. */
@@ -93,7 +96,7 @@ export const DIALECTS = Object.freeze({
   ngspice: Object.freeze({id: 'ngspice', label: 'ngspice', card: 'B V=', verified: true,
     evidence: 'ngspice-41 (pacote conda-forge ngspice-exe 41), modo de compatibilidade padrão; ver docs/SPICE-DIALECTS.md'}),
   ltspice: Object.freeze({id: 'ltspice', label: 'LTspice', card: 'B V=', verified: false,
-    evidence: 'documentação do LTspice; não executado'}),
+    evidence: 'execução parcial de fontes B no LTspice 26.2.1.3; não valida toda a tradução (docs/validation/ltspice-behavioral.md)'}),
   pspice: Object.freeze({id: 'pspice', label: 'PSpice', card: 'E VALUE={}', verified: false,
     evidence: 'documentação do PSpice; não executado'}),
   xyce: Object.freeze({id: 'xyce', label: 'Xyce', card: 'B V={}', verified: false,
@@ -279,7 +282,7 @@ export function translateExpression(source, dialect, options = {}) {
     if (text.startsWith('{') && text.endsWith('}')) text = text.slice(1, -1).trim();
     return {ok: true, expression: text, diagnostics};
   }
-  if (!DIALECTS[dialect].verified) warn('warning', 'dialect-unverified', `The ${DIALECTS[dialect].label} translation follows the documentation and was not checked by running ${DIALECTS[dialect].label}.`);
+  if (!DIALECTS[dialect].verified) warn('warning', 'dialect-unverified', dialect === 'ltspice' ? 'LTspice has partial execution evidence only; not every translation has been checked.' : `The ${DIALECTS[dialect].label} translation follows the documentation and has not been fully checked by execution.`);
   try {
     const expression = emitWith(spec, parsed.ast, warn);
     return {ok: true, expression, diagnostics};
@@ -291,16 +294,18 @@ export function translateExpression(source, dialect, options = {}) {
 }
 
 const BEHAVIORAL_E = /^([Ee]\S*)\s+(\S+)\s+(\S+)\s+value\s*=\s*\{([^{}]*)\}\s*$/i;
+const BEHAVIORAL_G = /^([Gg]\S*)\s+(\S+)\s+(\S+)\s+value\s*=\s*\{([^{}]*)\}\s*$/i;
 const LOOKS_BEHAVIORAL = /^[EeGgBb]\S*\s.*\bvalue\s*=|^[Bb]\S*\s/i;
 
 /**
- * Traduz um cartão `E<nome> n+ n- VALUE={expr}`. Para dialetos 'B', o nome vira `B<resto do nome>`.
+ * Traduz `E<nome> n+ n- VALUE={expr}` e, para LTspice, também `G<nome> ... VALUE={expr}`.
+ * Para dialetos 'B', o nome vira `B<resto do nome>`; o chamador isolado verifica referências e colisões.
  * @returns {{ok:boolean, line:string|null, name:string|null, diagnostics:object[]}}
  */
 export function translateCard(card, dialect, options = {}) {
   const spec = specOf(dialect);
-  const m = BEHAVIORAL_E.exec(String(card).trim());
-  if (!m) return {ok: false, line: null, name: null, diagnostics: [{line: 0, severity: 'error', code: 'not-behavioral-card', message: 'Expected E<name> n+ n- VALUE={expression}.'}]};
+  const m = BEHAVIORAL_E.exec(String(card).trim()) ?? (dialect === 'ltspice' || dialect === 'eevl' ? BEHAVIORAL_G.exec(String(card).trim()) : null);
+  if (!m) return {ok: false, line: null, name: null, diagnostics: [{line: 0, severity: 'error', code: 'not-behavioral-card', message: dialect === 'ltspice' || dialect === 'eevl' ? 'Expected E or G n+ n- VALUE={expression}.' : 'Expected E<name> n+ n- VALUE={expression}.'}]};
   const [, name, plus, minus, source] = m;
   const r = translateExpression(source, dialect, options);
   if (!r.ok) return {ok: false, line: null, name: null, diagnostics: r.diagnostics};
@@ -308,7 +313,8 @@ export function translateCard(card, dialect, options = {}) {
   if (spec.card === 'E') return {ok: true, line: `${name} ${plus} ${minus} VALUE={${r.expression}}`, name, diagnostics: r.diagnostics};
   const bName = `B${name.slice(1) || name}`;
   const value = spec.braces ? `{${r.expression}}` : r.expression;
-  return {ok: true, line: `${bName} ${plus} ${minus} V=${value}`, name: bName, diagnostics: r.diagnostics};
+  const quantity = /^g/i.test(name) ? 'I' : 'V';
+  return {ok: true, line: `${bName} ${plus} ${minus} ${quantity}=${value}`, name: bName, diagnostics: r.diagnostics};
 }
 
 /** H(s) normalizada (den mônico) como texto sem `^`: coeficientes com String() (exatos na volta), potências como produtos. */
@@ -337,7 +343,7 @@ export function translateLaplaceCard(card, dialect, {taken = null, initialStates
   const D = (severity, code, message) => diagnostics.push({line: 0, severity, code, message});
   let src;
   try { src = parseLaplaceCard(String(card).trim()); } catch (e) { D('error', e.subcode ?? 'laplace-syntax', e.message); return {ok: false, lines: null, name: null, diagnostics}; }
-  if (!DIALECTS[dialect].verified) D('warning', 'dialect-unverified', `The ${DIALECTS[dialect].label} translation follows the documentation and was not checked by running ${DIALECTS[dialect].label}.`);
+  if (!DIALECTS[dialect].verified) D('warning', 'dialect-unverified', `The ${DIALECTS[dialect].label} LAPLACE translation follows the documentation and has not been checked by running ${DIALECTS[dialect].label} for this feature.`);
   if (dialect === 'eevl') return {ok: true, lines: [String(card).trim()], name: src.name, diagnostics};
   const {a, b} = src.input, h = canonicalTransform(src.tf);
   if (dialect === 'pspice' || dialect === 'ltspice') {
@@ -364,7 +370,7 @@ export function translateLaplaceCard(card, dialect, {taken = null, initialStates
 
 /**
  * Traduz uma netlist do EEVL linha a linha. A primeira linha (título), linhas vazias e comentários `*`
- * (inclusive `* @block`) são copiados; cartões `E ... VALUE={...}` são traduzidos; os demais cartões e diretivas
+ * (inclusive `* @block`) são copiados; cartões `E ... VALUE={...}` e, para LTspice, `G ... VALUE={...}` são traduzidos; os demais cartões e diretivas
  * são copiados sem verificação contra o dialeto (diagnóstico 'verbatim-lines'). Um cartão sem tradução segura
  * é mantido como está e gera erro (ok = false): nunca é removido nem substituído silenciosamente.
  * @param {string} text netlist
@@ -379,6 +385,15 @@ export function translateNetlist(text, dialect, options = {}) {
   const D = (line, severity, code, message) => diagnostics.push({line, severity, code, message});
   const names = new Map();
   lines.forEach((l, i) => { if (i > 0) { const t = l.trim().split(/\s+/)[0]; if (t && !/^[*.+;$]/.test(t)) names.set(t.toLowerCase(), i + 1); } });
+  // Renaming a current source would invalidate output probes such as I(G1)
+  // and simulator-specific @G1[...] references. Refuse rather than export a
+  // silently different netlist; title and full-line comments are not probes.
+  const currentReferences = new Set();
+  for (const raw of lines.slice(1)) {
+    const t=raw.slice(0,endOfLineCommentStart(raw)).trim(); if (!t || /^[*;]/.test(t)) continue;
+    for (const m of t.matchAll(/\b[IP]\s*\(\s*(G[^(),\s]+)\s*\)|@\s*(G[^\s[\]]+)\s*\[/gi)) currentReferences.add((m[1] ?? m[2]).toLowerCase());
+  }
+  const emittedNames = new Map();
   let verbatim = 0, previousTranslated = false;
   // directives that only reference nodes (.ic V(__eevl_lap_e1_x1)=…) must not push the realization to other names
   const REF_ONLY = /^\s*\.(ic|nodeset|meas|measure|print|save|plot|probe|four)\b/i;
@@ -386,7 +401,7 @@ export function translateNetlist(text, dialect, options = {}) {
   const initialStates = {};
   const IC_ENTRY = /^v\(([^()]+)\)=(\S+)$/i, isStateEntry = (w) => { const m = IC_ENTRY.exec(w); return m && LAPLACE_STATE_NODE.test(m[1].trim().toLowerCase()) ? m : null; };
   for (const l of lines) if (/^\s*\.ic\s/i.test(l)) for (const w of l.trim().split(/\s+/).slice(1)) { const m = isStateEntry(w); if (m) initialStates[m[1].trim().toLowerCase()] = m[2]; }
-  if (!DIALECTS[dialect].verified) D(0, 'warning', 'dialect-unverified', `The ${DIALECTS[dialect].label} translation follows the documentation and was not checked by running ${DIALECTS[dialect].label}.`);
+  if (!DIALECTS[dialect].verified) D(0, 'warning', 'dialect-unverified', dialect === 'ltspice' ? 'LTspice has partial execution evidence only; not every translation has been checked.' : `The ${DIALECTS[dialect].label} translation follows the documentation and has not been fully checked by execution.`);
   lines.forEach((raw, i) => {
     const n = i + 1, t = raw.trim();
     if (i === 0 || !t || t.startsWith('*')) { out.push(raw); previousTranslated = previousTranslated && (!t || t.startsWith('*')); return; }
@@ -398,13 +413,20 @@ export function translateNetlist(text, dialect, options = {}) {
       previousTranslated = true;
       return;
     }
-    if (BEHAVIORAL_E.test(t)) {
+    if (BEHAVIORAL_E.test(t) || (dialect === 'ltspice' && BEHAVIORAL_G.test(t))) {
+      const originalName=t.split(/\s+/)[0];
+      if (dialect === 'ltspice' && /^g/i.test(originalName) && currentReferences.has(originalName.toLowerCase())) {
+        D(n, 'error', 'current-reference-unsupported', `${originalName} is referenced by an output or device probe; renaming it to a B source would change that reference.`);
+        out.push(raw); previousTranslated = true; return;
+      }
       const r = translateCard(t, dialect, options);
       for (const d of r.diagnostics) if (d.code !== 'dialect-unverified') D(n, d.severity, d.code, d.message);
-      if (r.ok && r.name.toLowerCase() !== t.split(/\s+/)[0].toLowerCase() && names.has(r.name.toLowerCase())) {
-        D(n, 'error', 'name-collision', `${r.name} is already used on line ${names.get(r.name.toLowerCase())}; the card is kept unchanged.`);
+      const key=r.name?.toLowerCase(), original=originalName.toLowerCase();
+      const existing=key && key!==original ? (names.get(key) ?? emittedNames.get(key)) : undefined;
+      if (r.ok && existing !== undefined) {
+        D(n, 'error', 'name-collision', `${r.name} is already used on line ${existing}; the card is kept unchanged.`);
         out.push(raw);
-      } else out.push(r.ok ? r.line : raw);
+      } else {out.push(r.ok ? r.line : raw);if(r.ok)emittedNames.set(key,n);}
       previousTranslated = true;
       return;
     }
@@ -421,11 +443,11 @@ export function translateNetlist(text, dialect, options = {}) {
       return;
     }
     if (dialect !== 'eevl' && LOOKS_BEHAVIORAL.test(t)) {
-      D(n, 'warning', 'not-translated', 'Behavioral card in a form the exporter does not translate (only E<name> n+ n- VALUE={...}); copied verbatim.');
+      D(n, 'warning', 'not-translated', `Behavioral card in a form the exporter does not translate (supported: ${dialect === 'ltspice' ? 'E/G' : 'E'}<name> n+ n- VALUE={...}); copied verbatim.`);
     }
     out.push(raw);
     verbatim++;
   });
-  if (dialect !== 'eevl' && verbatim) D(0, 'info', 'verbatim-lines', `${verbatim} line(s) other than behavioral E VALUE cards were copied verbatim and were not checked against ${DIALECTS[dialect].label}.`);
+  if (dialect !== 'eevl' && verbatim) D(0, 'info', 'verbatim-lines', `${verbatim} line(s) other than translated behavioral cards were copied verbatim and were not checked against ${DIALECTS[dialect].label}.`);
   return {ok: !diagnostics.some((d) => d.severity === 'error'), text: out.join('\n'), dialect: DIALECTS[dialect], diagnostics};
 }

@@ -4,8 +4,8 @@
 import { mkdtemp, rm, readFile, writeFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createStudioHarness, sleep } from './studio-harness.mjs';
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MOD = { alt: 1, ctrl: 2, meta: 4, shift: 8 };
 const KEYS = {
   Enter: { code: 'Enter', vk: 13 }, F12: { code: 'F12', vk: 123 }, PageDown: { code: 'PageDown', vk: 34 }, PageUp: { code: 'PageUp', vk: 33 },
@@ -14,15 +14,12 @@ const KEYS = {
 const letter = (ch) => ({ code: `Key${ch.toUpperCase()}`, vk: ch.toUpperCase().charCodeAt(0) });
 
 export async function runFilesChecks({ cdp, events, base, lang = 'en', theme = 'light' }) {
-  const results = [];
-  const record = (name, ok, detail = '') => results.push({ name, status: ok ? 'PASS' : 'FAIL', detail: ok ? '' : String(detail) });
-  const test = async (name, fn) => { try { const r = await fn(); record(name, r === undefined || r === true, r); } catch (e) { record(name, false, e && e.message || e); } };
+  const { results, test, SH } = createStudioHarness({ cdp });
   const ev = async (expression) => {
     const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true });
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
     return r.result.value;
   };
-  const SH = "document.getElementById('cm-host').shadowRoot";
   const key = async (name, mods = 0) => {
     const k = KEYS[name] || letter(name);
     const b = { key: name, code: k.code, windowsVirtualKeyCode: k.vk, nativeVirtualKeyCode: k.vk, modifiers: mods };

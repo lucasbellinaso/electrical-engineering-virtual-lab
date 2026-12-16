@@ -1,8 +1,8 @@
+import { createStudioHarness, sleep } from './studio-harness.mjs';
 // Verificações da depuração do EEVL Scripts em Chrome real (Chrome DevTools Protocol), usadas por
 // scripts/check-script-studio-browser.mjs: breakpoints na margem do CodeMirror (clique real, F12), pausa, pilha e variáveis,
 // Step Over/Into/Out, Continue, breakpoint adicionado durante a pausa, Run Section, Run Selection, seções, pilha do erro e
 // CSP. Ferramenta de desenvolvimento; não faz parte de `npm test`.
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MOD = { alt: 1, ctrl: 2, meta: 4, shift: 8 };
 const VK = { F5: 116, F9: 120, F10: 121, F11: 122, F12: 123, Enter: 13 };
 
@@ -22,14 +22,7 @@ const DOC = [
 ].join('\n');
 
 export async function runDebugChecks({ cdp, events, base, lang = 'en', theme = 'light' }) {
-  const results = [];
-  const record = (name, ok, detail = '') => results.push({ name, status: ok ? 'PASS' : 'FAIL', detail: ok ? '' : String(detail) });
-  const test = async (name, fn) => { try { const r = await fn(); record(name, r === undefined || r === true, r); } catch (e) { record(name, false, (e && e.message) || e); } };
-  const ev = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
+  const { results, test, ev, withView, SH, consoleText } = createStudioHarness({ cdp });
   const waitFor = async (expr, ms = 10000) => {
     const t0 = Date.now();
     for (;;) {
@@ -39,9 +32,6 @@ export async function runDebugChecks({ cdp, events, base, lang = 'en', theme = '
       await sleep(80);
     }
   };
-  const SH = "document.getElementById('cm-host').shadowRoot";
-  const withView = (body) => ev(`(async () => { const { EditorView } = await import('/assets/vendor/codemirror/index.js');
-    const view = EditorView.findFromDOM(${SH}.querySelector('.cm-editor')); ${body} })()`);
   const setDoc = (text, sel) => withView(`view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: ${JSON.stringify(text)} }, selection: ${sel ? `{ anchor: ${sel[0]}, head: ${sel[1]} }` : '{ anchor: 0 }'} }); view.focus(); return true;`).then(async (r) => { await sleep(250); return r; });
   const key = async (name, mods = 0) => {
     const b = { key: name, code: name, windowsVirtualKeyCode: VK[name], nativeVirtualKeyCode: VK[name], modifiers: mods };
@@ -49,7 +39,6 @@ export async function runDebugChecks({ cdp, events, base, lang = 'en', theme = '
     await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...b });
     await sleep(60);
   };
-  const consoleText = () => ev("document.getElementById('console').textContent");
   const click = (id) => ev(`document.getElementById('${id}').click(), true`);
   const curLine = () => ev(`(() => { const l = ${SH}.querySelector('.cm-cur-line, .cm-call-line'); return l ? [...${SH}.querySelectorAll('.cm-line')].indexOf(l) + 1 : 0; })()`);
   const waitPaused = (ms) => waitFor("!document.getElementById('continue').disabled", ms);

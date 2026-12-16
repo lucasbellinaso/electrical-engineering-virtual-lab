@@ -4,7 +4,7 @@
 // Pontos de controle (t em [0, 1], cor) interpolados linearmente. O padrão 'parula' é uma APROXIMAÇÃO de 8 pontos do mapa do MATLAB
 // (azul-arroxeado, azul, ciano, verde-água, verde, oliva, laranja-amarelo, amarelo): não reproduz os valores exatos do MATLAB.
 // 'viridis' usa 9 pontos equidistantes (também a escala dos contornos 2-D); 'jet' é a aproximação por segmentos do MATLAB.
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+import { clamp } from '../../util.js';
 const hexRgb = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
 const rgbHex = (r, g, b) => `#${[r, g, b].map((v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0')).join('')}`;
 

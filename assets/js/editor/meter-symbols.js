@@ -70,7 +70,7 @@ export function validateVoltmeterParams(params = {}) {
   const t = voltmeterTraits(params);
   if (!t.named) return null;
   const s = params.name;
-  if (typeof s !== 'string' || s === '') return {param: 'name', key: 'inspector.err.meterNameRequired', message: 'A signal name is required for this meter type.'};
+  if (typeof s !== 'string' || s === '') return {param: 'name', pending: true, key: 'inspector.err.meterNameRequired', message: 'A signal name is required for this meter type.'};
   if (!isSignalName(s)) return {param: 'name', key: 'inspector.err.meterNameInvalid', message: `Invalid signal name "${s}": a letter, then letters, digits or _ (up to 24), not an automatic node name (N001) nor gnd.`};
   return null;
 }
@@ -220,7 +220,7 @@ export function validateAmmeterParams(params = {}) {
   const style = AMMETER_STYLES.includes(params?.symbolStyle) ? params.symbolStyle : AMMETER_STYLES[0];
   if (style === 'circle') return null;
   const s = params.name;
-  if (style === 'arrow' && (typeof s !== 'string' || s === '')) return {param: 'name', key: 'inspector.err.meterNameRequired', message: 'A signal name is required for this meter type.'};
+  if (style === 'arrow' && (typeof s !== 'string' || s === '')) return {param: 'name', pending: true, key: 'inspector.err.meterNameRequired', message: 'A signal name is required for this meter type.'};
   if (typeof s === 'string' && s !== '' && !isSignalName(s)) return {param: 'name', key: 'inspector.err.meterNameInvalid', message: `Invalid signal name "${s}": a letter, then letters, digits or _ (up to 24), not an automatic node name (N001) nor gnd.`};
   return null;
 }

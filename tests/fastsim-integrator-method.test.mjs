@@ -6,12 +6,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runModel } from '../assets/js/fastsim/runner.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fsim-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
-const C = (id, type, ports, params = {}) => ({ id, type, ports, params });
 const model = (components, sim = {}) => ({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components }, simulation: { tStop: 1, dt: 0.01, decimation: 1, ...sim } });
 const probe = (n) => C(`P_${n}`, 'probe', { u: n }, { name: n });
 const run = (comps, logs, sim) => runModel(model(comps, sim), {}, { loader, onLog: (s) => logs?.push(s) });

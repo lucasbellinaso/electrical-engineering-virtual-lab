@@ -9,6 +9,7 @@
 // survive only as package aliases (FASTSIM_ALIASES) that fromJSON migrates to the base type with the matching params, so old files still open.
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
 import {evalConstant} from '../../fastsim/sample-rate.js';
+import {formatSig} from '../../util.js';
 import {circleStyleFor} from '../block-symbols.js?v=1.1.183';
 import {transformerLayout, transformerPortIds} from '../transformer-symbol.js?v=1.1.183';
 import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1.183';
@@ -31,7 +32,10 @@ function blockPorts(ins, outs, W, centre) {
 const num = (def, unit) => ({type: 'string', default: def, ...(unit ? {unit} : {})});
 const sineStartParams = () => ({startTime: num('0', 's'), beforeStart: {type: 'enum', options: ['initial', 'offset'], default: 'initial'}});
 /** Sampling offset of a sampled block (first sample at t = offset, then every Ts; docs/FAST-SIM.md, "Tempo discreto e múltiplas taxas"). */
-const OFFSET = {...num('0', 's'), since: true};
+// Instant of the first sample (s). Only the zero-order hold and the sampler show it: they set when the sampling happens. The other sampled
+// blocks keep the parameter, hidden, so saved models simulate the same.
+const SAMPLE_OFFSET = {...num('0', 's'), since: true};
+const OFFSET = {...SAMPLE_OFFSET, hidden: true};
 const txt = (def) => ({type: 'string', default: def});
 const OPS = ['>', '<', '>=', '<='];
 
@@ -210,9 +214,14 @@ def('cinductor', {prefix: 'TR', variants: WINDINGS, cat: 'variant', W: 60, H: 60
 function transformer(type, nw) {
   const lay = transformerLayout(nw), ports = [];
   for (const w of lay.windings) ports.push(port('e', w.ids[0], w.left ? 0 : 60, w.y), port('e', w.ids[1], w.left ? 0 : 60, w.y + 40));
-  const params = {lm: num('0.1', 'H'), rpar: num('0', 'Ω'), ideal: {...txt('auto'), since: true}};
-  for (let k = 1; k <= nw; k++) Object.assign(params, {['n' + k]: num('1'), ['r' + k]: num('0', 'Ω'), ['ll' + k]: num('0', 'H')});
-  def(type, {prefix: 'TR', variants: WINDINGS, cat: nw === 2 ? 'electrical' : 'variant', sym: 'transformer', W: 60, H: lay.height, ports, params});
+  const levels = ['ideal', 'equivalent', ...(nw === 2 ? ['coupled'] : [])].map((id) => ({id, type, labelKey: 'opt.transformer.' + id, set: {level: id}}));
+  const when = {level: ['equivalent']};
+  const params = {level: {type: 'enum', options: levels.map((x) => x.id), default: 'equivalent', since: true},
+    lm: {...num('0.1', 'H'), when}, rpar: {...num('1e8', 'Ω'), when}, ideal: {...txt('auto'), since: true, hidden: true},
+    ...(nw === 2 ? {L1: {...num('0.1', 'H'), since: true, when: {level: ['coupled']}}, L2: {...num('0.1', 'H'), since: true, when: {level: ['coupled']}},
+      k: {...num('0.99'), since: true, when: {level: ['coupled']}}, mut: {...num('0.099', 'H'), since: true, when: {level: ['coupled']}}} : {})};
+  for (let k = 1; k <= nw; k++) Object.assign(params, {['n' + k]: {...num('1'), when: {level: ['ideal', 'equivalent']}}, ['r' + k]: {...num('0', 'Ω'), when: {level: ['equivalent', 'coupled']}}, ['ll' + k]: {...num('0', 'H'), when}});
+  def(type, {prefix: 'TR', levels, variants: WINDINGS, cat: nw === 2 ? 'electrical' : 'variant', sym: 'transformer', W: 60, H: lay.height, ports, params});
 }
 transformer('transformer', 2);
 for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
@@ -220,7 +229,9 @@ for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
  *  transformer (port by index: p1, p2, s1, s2) keeps the wires of one phase. */
 {
   const conn = () => ({type: 'enum', options: ['Y', 'D'], default: 'Y'});
-  const winding = (k) => ({['n' + k]: num('1'), ['r' + k]: num('0', 'Ω'), ['ll' + k]: num('0', 'H')});
+  const when = {level: ['equivalent']}, W3 = {windings: ['3']};
+  const winding = (k, extra = {}) => Object.fromEntries(Object.entries({['n' + k]: {...num('1'), when: {level: ['ideal', 'equivalent']}}, ['r' + k]: {...num('0', 'Ω'), when: {level: ['equivalent']}}, ['ll' + k]: {...num('0', 'H'), when}})
+    .map(([key, v]) => [key, {...v, ...extra, when: {...v.when, ...extra.when}}]));
   // two drawings with their own pin layout: `legs` (one leg per phase, 80 x 160) and `circles` (two overlapping circles, primary and secondary, 120 x 100). With three
   // windings (`windings` = 3: primary P, secondary S, tertiary T) there is only the circles drawing, three circles (130 x 130); the tertiary pins are t1 t2 t3 and tn.
   const legsPins = [port('e', 'A', 0, 20), port('e', 'N', 0, 140), port('e', 'a', 80, 20), port('e', 'n', 80, 140), port('e', 'B', 0, 60), port('e', 'C', 0, 100), port('e', 'b', 80, 60), port('e', 'c', 80, 100)];
@@ -233,9 +244,12 @@ for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
     const noNeutral = (q) => (q.id === 'N' && p.conn1 === 'D') || (q.id === 'n' && p.conn2 === 'D') || (q.id === 'tn' && p.conn3 === 'D');
     return {W: three ? 130 : circles ? 120 : 80, H: three ? 130 : circles ? 100 : 160, ports: (three ? threePins : circles ? circlePins : legsPins).filter((q) => !noNeutral(q))};
   };
-  def('transformer3ph', {prefix: 'TR', cat: 'electrical', layout: layout3, W: 80, H: 160,
+  def('transformer3ph', {prefix: 'TR', cat: 'electrical', layout: layout3, W: 80, H: 160, levels: ['ideal', 'equivalent'].map((id) => ({id, type: 'transformer3ph', labelKey: 'opt.transformer.' + id, set: {level: id}})),
     ports: legsPins,
-    params: {windings: {type: 'enum', options: ['2', '3'], default: '2', since: true}, conn1: conn(), conn2: conn(), conn3: {...conn(), since: true, when: {windings: ['3']}}, symbolStyle: {type: 'enum', options: ['legs', 'circles'], default: 'legs', since: true, when: {windings: ['2']}}, connIcon: {type: 'enum', options: ['drawn', 'off'], default: 'drawn', since: true}, lm: num('0.1', 'H'), lm0: {...num('0', 'H'), since: true}, rpar: num('0', 'Ω'), ideal: {...txt('auto'), since: true}, ...winding(1), ...winding(2), ...Object.fromEntries(Object.entries(winding(3)).map(([k, v]) => [k, {...v, since: true, when: {windings: ['3']}}]))}});
+    params: {level: {type: 'enum', options: ['ideal', 'equivalent'], default: 'equivalent', since: true}, windings: {type: 'enum', options: ['2', '3'], default: '2', since: true}, conn1: conn(), conn2: conn(), conn3: {...conn(), since: true, when: W3},
+      symbolStyle: {type: 'enum', options: ['legs', 'circles'], default: 'legs', since: true, when: {windings: ['2']}}, connIcon: {type: 'enum', options: ['drawn', 'off'], default: 'drawn', since: true},
+      lm: {...num('0.1', 'H'), when}, lm0: {...num('0', 'H'), since: true, when}, rpar: {...num('1e8', 'Ω'), when}, ideal: {...txt('auto'), since: true, hidden: true},
+      ...winding(1), ...winding(2), ...winding(3, {since: true, when: W3})}});
 }
 // ---- electrical sources ----
 const dcStyle = {symbolStyle: {type: 'enum', options: ['dc-circle', 'battery'], default: 'dc-circle', since: true}};
@@ -396,7 +410,8 @@ block('constant', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'io', params
 block('step', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {t0: num('0', 's'), before: txt('0'), after: txt('1')}});
 block('sine', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {amp: txt('1'), f: num('50', 'Hz'), phase: num('0', '°'), offset: txt('0'), ...sineStartParams()}});
 block('ramp', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {slope: txt('1'), t0: num('0', 's')}});
-block('carrier', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {f: num('10e3', 'Hz'), min: txt('-1'), max: txt('1'), phase: num('0', '°'), duty: {...num('0.5', ''), since: true}}, val: ['f', 'Hz']});
+// The carrier is also listed in "logic and PWM" (where PWM is built), besides being a kind of the source block; `duty` chooses triangle (0.5) or sawtooth (1).
+block('carrier', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'logic', params: {f: num('10e3', 'Hz'), min: txt('-1'), max: txt('1'), phase: num('0', '°'), duty: {...num('0.5', ''), since: true}}, val: ['f', 'Hz']});
 // As the SPICE pulse source: by frequency and duty cycle (a PWM signal) or by levels and times (PULSE).
 const byTimes = (spec) => ({...spec, when: {timing: ['times']}}), byFreq = (spec) => ({...spec, when: {timing: ['freq']}});
 block('pulse', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', params: {timing: {type: 'enum', options: ['freq', 'times'], default: 'freq'}, v1: txt('0'), v2: txt('1'), td: num('0', 's'),
@@ -406,7 +421,7 @@ block('random', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', par
   sigma: {...num('1', ''), when: {dist: ['gaussian']}}, min: {...num('-1', ''), when: {dist: ['uniform']}}, max: {...num('1', ''), when: {dist: ['uniform']}}, period: num('1e-3', 's'), seed: num('1', '')}});
 // Same graphic variants as the EEVL Spice blocks (block-symbols.js BLOCK_SYMBOL_STYLES): gain triangle | square, sum circle | box. Last in `params` (the first one is the positional value of the text model).
 const blockStyle = (opts) => ({symbolStyle: {type: 'enum', options: opts, default: opts[0], since: true}});
-block('gain', ['u'], ['y'], {prefix: 'G', cat: 'linear', params: {K: txt('1'), ...blockStyle(['triangle', 'square'])}, val: ['K', '']});
+block('gain', ['u'], ['y'], {prefix: 'G', cat: 'linear', W: 60, params: {K: txt('1'), ...blockStyle(['triangle', 'square'])}, val: ['K', '']});
 // Sum: five layouts (icons, `symbolStyle`): circle (2 inputs: left + below), circle-tb (2: above + below), circle3 (3: left, below, above), box (box with Σ,
 // 4 or more inputs) and circle-sigma (Fast Sim only: ONE input with a vector, circle with Σ inside, y = the sum of its elements; same as over = elements).
 // The layout defines the number of signs (inputs); choosing one or changing the signs keeps them linked (derive).
@@ -420,26 +435,64 @@ export function sumLayout(p) {
 }
 function sumPorts(p) {
   const n = signsCount(p), lay = sumLayout(p), ins = seqIds('u', n);
-  if (lay === 'box') return blockPorts(ins, ['y'], 80, true);
-  const at = {circle: [[0, 30], [40, 60]], 'circle-tb': [[40, 0], [40, 60]], circle3: [[0, 30], [40, 60], [40, 0]], 'circle-sigma': [[0, 30]]}[lay];
-  return {W: 80, H: 60, ports: [...ins.map((id, i) => port('in', id, ...at[i])), port('out', 'y', 80, 30)]};
+  if (lay === 'box') return blockPorts(ins, ['y'], 60, true);
+  // 60 x 60 frame, circle of diameter 30 (3 grid steps) centred on (30, 30): the pins stay on the 60 x 60 frame (leads of 15 px)
+  const at = {circle: [[0, 30], [30, 60]], 'circle-tb': [[30, 0], [30, 60]], circle3: [[0, 30], [30, 60], [30, 0]], 'circle-sigma': [[0, 30]]}[lay];
+  return {W: 60, H: 60, ports: [...ins.map((id, i) => port('in', id, ...at[i])), port('out', 'y', 60, 30)]};
 }
 const SUM_PARAMS = {signs: txt('+-'), over: {type: 'enum', options: ['ports', 'elements'], default: 'ports', since: true}, ...blockStyle(SUM_STYLES)};
 {
   const first = sumPorts(Object.fromEntries(Object.entries(SUM_PARAMS).map(([k, s]) => [k, s.default])));
   def('sum', {prefix: 'SUM', cat: 'linear', centre: true, layout: sumPorts, W: first.W, H: first.H, ports: first.ports, params: SUM_PARAMS, val: ['signs', '']});
 }
-dynBlock('product', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'PR', cat: 'math', centre: true, params: {n: count(2, 2, MAXN)}});
-block('saturation', ['u'], ['y'], {prefix: 'SAT', cat: 'math', params: {lower: txt('-1'), upper: txt('1')}});
+// Product and divide: rounded square or rectangle (never a circle), every lead one grid step (10 px). Layouts (icons, `symbolStyle`):
+//  product: square (2 inputs: left + below), square3 (3: left, below, above), rect (rectangle, 2 or more inputs, all on the left side, the output on the right);
+//  divide: square (N left, D below), rect (N and D both on the left). The layout of the product defines the number of inputs (derive); older files take the default.
+export const PRODUCT_STYLES = Object.freeze(['square', 'square3', 'rect']);
+export const DIVIDE_STYLES = Object.freeze(['square', 'rect']);
+/** Layout actually drawn / wired for a product's parameters: 4 or more inputs are always the rectangle; 3 is square3 (or rect); 2 is square (or rect). */
+export function productLayout(p) {
+  const n = countOf(p, 'n');
+  return n > 3 || p.symbolStyle === 'rect' ? 'rect' : n === 3 ? 'square3' : 'square';
+}
+/** Layout of a divide: the rectangle or (default, older files) the square. */
+export const divideLayout = (p) => (p.symbolStyle === 'rect' ? 'rect' : 'square');
+function productPorts(p) {
+  const n = countOf(p, 'n'), lay = productLayout(p), ins = seqIds('u', n);
+  if (lay === 'rect') { const H = Math.max(60, 20 * n + 20); return {W: 60, H, ports: [...ins.map((id, i) => port('in', id, 0, 20 + 20 * i)), port('out', 'y', 60, H / 2)]}; }
+  const at = lay === 'square' ? [[0, 30], [30, 60]] : [[0, 30], [30, 60], [30, 0]];
+  return {W: 60, H: 60, ports: [...ins.map((id, i) => port('in', id, ...at[i])), port('out', 'y', 60, 30)]};
+}
+const PRODUCT_PARAMS = {n: count(2, 2, MAXN), ...blockStyle(PRODUCT_STYLES)};
+{
+  const first = productPorts(Object.fromEntries(Object.entries(PRODUCT_PARAMS).map(([k, s]) => [k, s.default])));
+  def('product', {prefix: 'PR', cat: 'math', centre: true, layout: productPorts, W: first.W, H: first.H, ports: first.ports, params: PRODUCT_PARAMS});
+}
+// Nonlinearity: one palette item (drawn as the saturation); the six kinds are chosen by icon in the properties (wires kept by pin id).
+const NONLINEAR = {...family('nonlinear', [...['saturation', 'dynamic_saturation', 'rate_limiter'].map((t) => [t, t, 'variant.limiter.' + t]),
+  ...['deadzone', 'relay', 'backlash'].map((t) => [t, t, 'variant.nonlinear.' + t])]), byId: true};
+block('saturation', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'math', params: {lower: txt('-1'), upper: txt('1')}});
 // Transport delay e^{-s tau}: circular buffer at the simulation step (blocks.js, tdelay).
 block('tdelay', ['u'], ['y'], {prefix: 'TD', cat: 'math', params: {tau: txt('1e-3'), x0: txt('0')}, val: ['tau', 's']});
-block('dynamic_saturation', ['u', 'up', 'lo'], ['y'], {prefix: 'DSAT', cat: 'math'});
-block('rate_limiter', ['u'], ['y'], {prefix: 'RL', cat: 'math', params: {rising: txt('1e3'), falling: txt('-1e3'), y0: txt('0')}});
-block('deadzone', ['u'], ['y'], {prefix: 'DZ', cat: 'math', params: {start: txt('-0.5'), end: txt('0.5')}});
-block('relay', ['u'], ['y'], {prefix: 'RLY', cat: 'math', params: {on: txt('0.5'), off: txt('-0.5'), yon: txt('1'), yoff: txt('0'), y0: txt('0')}});
-block('backlash', ['u'], ['y'], {prefix: 'BKL', cat: 'math', params: {width: txt('0.2'), y0: txt('0')}});
-block('abc2dq', ['abc', 'theta'], ['dq'], {prefix: 'PK', cat: 'math'});
-block('dq2abc', ['dq', 'theta'], ['abc'], {prefix: 'IPK', cat: 'math'});
+block('dynamic_saturation', ['u', 'up', 'lo'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'variant'});
+block('rate_limiter', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'variant', params: {rising: txt('1e3'), falling: txt('-1e3'), y0: txt('0')}});
+block('deadzone', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'variant', params: {start: txt('-0.5'), end: txt('0.5')}});
+block('relay', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'variant', params: {on: txt('0.5'), off: txt('-0.5'), yon: txt('1'), yoff: txt('0'), y0: txt('0')}});
+block('backlash', ['u'], ['y'], {prefix: 'NLN', variants: NONLINEAR, cat: 'variant', params: {width: txt('0.2'), y0: txt('0')}});
+// Clarke / Park: one palette item, six transforms chosen by icon. Vector in, vector out; the Park angle enters from below. Converting keeps the wires by role
+// (input, output, angle), whatever the pin is called.
+const CP_TYPES = {abc2ab: ['abc', 'ab'], ab2abc: ['ab', 'abc'], abc2dq: ['abc', 'dq'], dq2abc: ['dq', 'abc'], ab2dq: ['ab', 'dq'], dq2ab: ['dq', 'ab']};
+const CLARKE_PARK = {...family('transform', Object.keys(CP_TYPES).map((t) => [t, t, 'variant.clarkepark.' + t])), role: (id, type) => (id === 'theta' ? 'theta' : id === CP_TYPES[type]?.[0] ? 'in' : 'out')};
+const CP_ENUM = (options) => ({type: 'enum', options, default: options[0], since: true});
+for (const [type, [from, to]] of Object.entries(CP_TYPES)) {
+  const park = from === 'dq' || to === 'dq', H = park ? 60 : 40, y = park ? 30 : 20;
+  const ports = [port('in', from, 0, y), ...(park ? [port('in', 'theta', 40, H)] : []), port('out', to, 80, y)];
+  def(type, {prefix: 'CPK', variants: CLARKE_PARK, cat: type === 'abc2dq' ? 'math' : 'variant', W: 80, H, ports, vectorPins: [from, to],
+    params: {...(from === 'abc' || to === 'abc' ? {scaling: CP_ENUM(['amplitude', 'power'])} : {}), zeroseq: CP_ENUM(['no', 'yes']),
+      ...(park ? {refaxis: CP_ENUM(['d', 'q']), qaxis: CP_ENUM(['lead', 'lag'])} : {})}});
+}
+/** Pins of a block that always carry a vector (their wires are drawn thick even before a run). */
+export const vectorPinsOf = (type) => SPECS[type]?.vectorPins ?? [];
 // Transfer function, state space and integrator: ONE editor block each; `domain` = continuous | discretized | discrete.
 //  - continuous: the model in s (the engine discretizes it exactly with the simulation step dt, or integrates it: `tf`, `ss`, `integrator`).
 //  - discretized ("contínuo discretizado"): the person writes the CONTINUOUS model and the block is discretized with period Ts by `dmethod` (default Tustin),
@@ -480,13 +533,14 @@ resizableBlock('tf', ['u'], ['y'], {prefix: 'TF', cat: 'linear', params: {domain
 resizableBlock('ss', ['u'], ['y'], {prefix: 'SS', cat: 'linear', params: {domain: DOMAIN, ...SS_C, ...TS_D}});
 /**
  * Integrator layouts (`layout`): normal (u), reset (u + command below) and reset-pause (u + reset below + pause above). Commands are LEVELS (active = non zero):
- * reset takes the state back to the initial value x0 and keeps it there; pause holds the output. Reset wins over pause. They act through the state, without feedthrough
+ * reset takes the state back to the initial value x0 and keeps it there; pause holds the output. `wrap-pause`: u + pause only; the state wraps inside [lower, upper) (default [−π, π): choosing this layout sets lower/upper to -pi/pi while they are still -inf/inf), to integrate a speed into an angle. Reset wins over pause. They act through the state, without feedthrough
  * (one step later), so the integrator's own output may drive them (anti-windup). docs/FAST-SIM.md, `integrator`.
  */
-export const INTEGRATOR_LAYOUTS = Object.freeze(['normal', 'reset', 'reset-pause']);
+export const INTEGRATOR_LAYOUTS = Object.freeze(['normal', 'reset', 'reset-pause', 'wrap-pause']);
+// Command inputs are all below the box (which grows 20 px to make room): reset `r` and pause `h` side by side, one alone in the middle. u and y keep y = 20.
 const integratorPorts = (p) => {
-  const lay = p?.layout, rst = lay === 'reset' || lay === 'reset-pause';
-  return {W: 80, H: 40, ports: [port('in', 'u', 0, 20), ...(rst ? [port('in', 'r', 40, 40)] : []), ...(lay === 'reset-pause' ? [port('in', 'h', 40, 0)] : []), port('out', 'y', 80, 20)]};
+  const lay = p?.layout, rst = lay === 'reset' || lay === 'reset-pause', hold = lay === 'reset-pause' || lay === 'wrap-pause', H = rst || hold ? 60 : 40;
+  return {W: 80, H, ports: [port('in', 'u', 0, 20), ...(rst ? [port('in', 'r', hold ? 30 : 40, H)] : []), ...(hold ? [port('in', 'h', rst ? 50 : 40, H)] : []), port('out', 'y', 80, 20)]};
 };
 const INT_PARAMS = {ki: txt('1'), x0: txt('0'), lower: txt('-inf'), upper: txt('inf'), layout: {type: 'enum', options: [...INTEGRATOR_LAYOUTS], default: 'normal', since: true}};
 {
@@ -504,11 +558,11 @@ resizableBlock('zpk', ['u'], ['y'], {prefix: 'ZPK', cat: '_engine', params: {z: 
 resizableBlock('rpk', ['u'], ['y'], {prefix: 'RPK', cat: '_engine', params: {r: txt('[1000]'), rc: txt('[]'), p: txt('[-1000]'), pc: txt('[]'), d: txt('0'), Ts: num('0', 's'), offset: OFFSET, dmethod: {type: 'string', default: '', since: true}, wc: {...num('1', 'rad/s'), since: true}}});
 resizableBlock('dtf', ['u'], ['y'], {prefix: 'DTF', cat: '_engine', params: {num: txt('[1]'), den: txt('[1 -0.5]'), Ts: num('1e-4', 's'), offset: OFFSET, ...ENGINE_DISC}});
 resizableBlock('dss', ['u'], ['y'], {prefix: 'DSS', cat: '_engine', params: {A: txt('[0.9]'), B: txt('[1]'), C: txt('[1]'), D: txt('0'), x0: txt('0'), Ts: num('1e-4', 's'), offset: OFFSET, ...ENGINE_DISC}});
-block('zoh', ['u'], ['y'], {prefix: 'ZOH', cat: 'discrete', params: {Ts: num('1e-4', 's'), offset: OFFSET}, val: ['Ts', 's']});
+block('zoh', ['u'], ['y'], {prefix: 'ZOH', cat: 'discrete', params: {Ts: num('1e-4', 's'), offset: SAMPLE_OFFSET}, val: ['Ts', 's']});
 // Sampler (amostrador): switch with an arrow and Tₛ above it. Ts (s) is the only editable rate (a number or an expression such as 1/fs or Ts/10); fs (Hz) and ωs (rad/s)
 // are shown small under Ts in the inspector (fieldHint), not on the canvas. Old files may still carry fs, ws and show: they are ignored. Pins at y = 30 so the label fits above the switch.
 def('sampler', {prefix: 'AMS', cat: 'discrete', W: 60, H: 40, ports: [port('in', 'u', 0, 30), port('out', 'y', 60, 30)],
-  params: {Ts: num('1e-4', 's'), offset: OFFSET}, obsoleteParams: ['fs', 'ws', 'show']});
+  params: {Ts: num('1e-4', 's'), offset: SAMPLE_OFFSET}, obsoleteParams: ['fs', 'ws', 'show']});
 block('delay', ['u'], ['y'], {prefix: 'DLY', cat: 'discrete', params: {Ts: num('1e-4', 's'), x0: txt('0'), offset: OFFSET}, val: ['Ts', 's']});
 // delayn: atraso de N amostras (z^-N), campos Ts, N (inteiro ≥ 1) e x0; o símbolo mostra z^-N; fs e ωs aparecem só no inspetor, abaixo de Ts.
 block('delayn', ['u'], ['y'], {prefix: 'DLN', cat: 'discrete', params: {Ts: num('1e-4', 's'), N: txt('2'), x0: txt('0'), offset: OFFSET}, val: ['N', '']});
@@ -523,9 +577,19 @@ block('quantizer', ['u'], ['y'], {prefix: 'QZ', cat: 'discrete', val: ['bits', '
 }});
 // Engine-only: the quantizer with Ts > 0 (see quantizerToEngine).
 block('quantizer_s', ['u'], ['y'], {prefix: 'QZ', cat: '_engine', params: {Ts: num('1e-4', 's'), bits: txt('8'), levels: txt('256'), inMin: txt('-1'), inMax: txt('1'), outMin: txt('-1'), outMax: txt('1'), q: txt('0'), offset: OFFSET}});
-block('compare', ['a', 'b'], ['y'], {prefix: 'CMP', cat: 'logic', params: {op: {type: 'enum', options: OPS, default: '>'}}});
-block('not', ['u'], ['y'], {prefix: 'NOT', cat: 'logic'});
-block('pwm', ['m', 'c'], ['g', 'gn'], {prefix: 'PWM', cat: 'logic', params: {deadTime: num('0', 's')}});
+block('compare', ['a', 'b'], ['y'], {prefix: 'CMP', cat: 'logic', W: 60, params: {op: {type: 'enum', options: OPS, default: '>'}}});
+// NOT: half the size of the other blocks (20 x 40, one pin on each side, leads of one grid step)
+def('not', {prefix: 'NOT', cat: 'logic', W: 40, H: 20, ports: [port('in', 'u', 0, 10), port('out', 'y', 40, 10)]});
+block('latch', ['s', 'r'], ['q', 'qn'], {prefix: 'LAT', cat: 'logic', params: {priority: {type: 'enum', options: ['reset', 'set'], default: 'reset'}, q0: {type: 'enum', options: ['0', '1'], default: '0'}}});
+// pwm: 1 to 3 modulating inputs (m, m2, m3) sharing one carrier, a complementary pair of outputs per input (g/gn, g2/g2n, g3/g3n). The carrier is
+// external (pin `c`, the default, as saved models and texts have it) or internal (triangle / sawtooth).
+export const PWM_CARRIERS = Object.freeze(['external', 'triangle', 'sawtooth']);
+const PWM_INTERNAL = {when: {carrier: ['triangle', 'sawtooth']}};
+export const pwmChannels = (p) => Array.from({length: Math.min(3, Math.max(1, Number(p.n ?? 1) || 1))}, (_, k) => ({m: k ? `m${k + 1}` : 'm', g: k ? `g${k + 1}` : 'g', gn: k ? `g${k + 1}n` : 'gn'}));
+dynBlock('pwm', (p) => ({ins: [...pwmChannels(p).map((x) => x.m), ...(p.carrier === 'triangle' || p.carrier === 'sawtooth' ? [] : ['c'])], outs: pwmChannels(p).flatMap((x) => [x.g, x.gn])}),
+  {prefix: 'PWM', cat: 'logic', params: {n: count(1, 1, 3), carrier: {...MODE(PWM_CARRIERS, 'external'), since: true},
+    f: {...num('10e3', 'Hz'), since: true, ...PWM_INTERNAL}, min: {...txt('-1'), since: true, ...PWM_INTERNAL}, max: {...txt('1'), since: true, ...PWM_INTERNAL},
+    phase: {...num('0', '°'), since: true, ...PWM_INTERNAL}, deadTime: num('0', 's')}});
 // Agrupar (mux) / Separar (demux). Only signals of one kind (and `as` = vector, the default) -> they join scalar signals into one numeric vector / extract its elements.
 // Otherwise they carry a BUNDLE: N lines, each line its own kind (electrical / mechanical / thermal port or signal), in order, on one thick wire. A bundle is visual only: the simulator
 // never sees it, toNetlist (model.js) merges line i of every bundle block on a bundle net. The hidden param `lines` holds one code per line (e m t s; missing = s), detected from the
@@ -554,12 +618,28 @@ aggBlock('demux', false, {prefix: 'SP', cat: 'routing', params: {n: count(2, 2, 
 const LOGIC_OPS = ['and', 'or', 'xor', 'nand', 'nor'];
 const MATH_FNS = ['abs', 'sqrt', 'exp', 'log', 'sin', 'cos', 'tan', 'atan', 'sign', 'floor', 'ceil', 'round', 'square', 'reciprocal', 'conj', 'atan2', 'mod'];
 dynBlock('selector', (p) => ({ins: p.mode === 'port' ? ['u', 'idx'] : ['u'], outs: ['y']}), {prefix: 'SEL', cat: 'routing', params: {indices: txt('[1 2]'), mode: MODE(['fixed', 'port'], 'fixed')}});
-dynBlock('logic', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'LOG', cat: 'logic', centre: true, params: {n: count(2, 1, MAXN), op: MODE(LOGIC_OPS, 'and')}});
+dynBlock('logic', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'LOG', cat: 'logic', centre: true, W: 60, params: {n: count(2, 1, MAXN), op: MODE(LOGIC_OPS, 'and')}});
 dynBlock('minmax', (p) => ({ins: seqIds('u', countOf(p, 'n')), outs: ['y']}), {prefix: 'MM', cat: 'math', centre: true, params: {n: count(2, 1, MAXN), op: MODE(['min', 'max'], 'min')}});
+// Equation: one line per output, yK = exprK(x1, ..., xN, t); the input pins are u1..uN, named x1..xN in the equations.
+const equationLines = Object.fromEntries(Array.from({length: MAXN - 1}, (_, i) => [`expr${i + 2}`,
+  {...txt(''), since: true, when: {nout: Array.from({length: MAXN - 1 - i}, (__, k) => i + 2 + k)}}]));
+dynBlock('expression', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y', countOf(p, 'nout'))}), {prefix: 'EQ', cat: 'math', W: 100,
+  params: {nin: count(1, 1, MAXN), nout: count(1, 1, MAXN), expr: txt('x1'), ...equationLines, Ts: {...num('0', 's'), since: true}, offset: {...OFFSET, since: true}}});
 dynBlock('mathfn', (p) => ({ins: p.fn === 'atan2' || p.fn === 'mod' ? ['u', 'v'] : ['u'], outs: ['y']}), {prefix: 'FN', cat: 'math', params: {fn: MODE(MATH_FNS, 'abs')}});
 // divide: always two inputs, N (numerator) and D (denominator) (SHARED-COMPONENTS.md, 3.2); the zero-denominator policy is a parameter, not hidden in the symbol
-block('divide', ['n', 'd'], ['y'], {prefix: 'DIV', cat: 'math', centre: true, params: {zero: MODE(['error', 'clamp', 'zero'], 'error'), eps: num('1e-9')}});
+function dividePorts(p) {
+  if (divideLayout(p) === 'rect') return {W: 60, H: 60, ports: [port('in', 'n', 0, 20), port('in', 'd', 0, 40), port('out', 'y', 60, 30)]};
+  return {W: 60, H: 60, ports: [port('in', 'n', 0, 30), port('in', 'd', 30, 60), port('out', 'y', 60, 30)]};
+}
+const DIVIDE_PARAMS = {zero: MODE(['error', 'clamp', 'zero'], 'error'), eps: num('1e-9'), ...blockStyle(DIVIDE_STYLES)};
+{
+  const first = dividePorts({});
+  def('divide', {prefix: 'DIV', cat: 'math', centre: true, layout: dividePorts, W: first.W, H: first.H, ports: first.ports, params: DIVIDE_PARAMS});
+}
 // lut: 1-D table, one input and one output; xtab/ytab are the table vectors (text, literal or expression). Not named x/y: the text form rejects a parameter and a port with the same name
+// Wrap / unwrap angle: `mode` unwrap (default) = continuous angle from a wrapped one (a PLL's phase detector); wrap = a continuous angle brought to [-period/2, period/2).
+// `period` 2π (360 for degrees). The type keeps the name `unwrap` (saved files).
+block('unwrap', ['u'], ['y'], {prefix: 'UW', cat: 'math', params: {mode: {...MODE(['unwrap', 'wrap'], 'unwrap'), since: true}, period: txt('2*pi')}});
 block('lut', ['u'], ['y'], {prefix: 'LUT', cat: 'math', params: {xtab: txt('[0 1]'), ytab: txt('[0 1]'), method: MODE(['linear', 'nearest', 'previous'], 'linear'), extrapolation: MODE(['clamp', 'linear', 'error'], 'clamp')}});
 block('sigswitch', ['u1', 'ctrl', 'u3'], ['y'], {prefix: 'SWS', cat: 'routing', params: {criterion: MODE(['>=', '>', '~=0'], '>='), threshold: num('0')}});
 // submodel connection ("Conexão de submodelo"): ONE editor type; `portKind` chooses what it is: e (electrical) | m (rotational mechanical) | th (thermal) | in (signal input of the
@@ -577,6 +657,14 @@ const PORT_KINDS_FS = ['e', 'm', 'th', 'in', 'out'];
 // scripts: fn(u1..unin, t, S) -> [y1..ynout, S]
 dynBlock('script', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y', countOf(p, 'nout'))}),
   {prefix: 'SCR', cat: 'scripts', W: 100, params: {fn: txt('myfn'), Ts: num('0', 's'), offset: OFFSET, state: txt(''), args: {...txt(''), since: true}, withTime: {...txt('1'), since: true}, nin: count(2, 1, MAXN), nout: count(2, 1, MAXN)}, val: ['fn', '']});
+dynBlock('simple_c', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y', countOf(p, 'nout'))}),
+  {prefix:'C', cat:'scripts', W:100, params:{Ts:num('1e-4','s'), nin:count(1,1,MAXN), nout:count(1,1,MAXN), cSource:{...txt('y1 = x1;'),multiline:true}, cWasm:{...txt(''),hidden:true}, cStamp:{...txt(''),hidden:true}}});
+// Non-linear state space (S-Function style): dx/dt = f(x,u,t), y = g(x,u,t) (continuous, integrated by the solver) or x[k+1] = f(x,u,k), y = g(x,u,k) (discrete, every Ts).
+// f and g (`fn`, `gn`) are functions of scripts.functions; the face of the block shows only the standard equation. nin / nout are the signal ports (u1.., y1..).
+const NLSS_DISCRETE = {when: {domain: ['discrete']}}, NLSS_CONTINUOUS = {when: {domain: ['continuous']}};
+dynBlock('nlss', (p) => ({ins: seqIds('u', countOf(p, 'nin')), outs: seqIds('y', countOf(p, 'nout'))}),
+  {prefix: 'NLS', cat: 'scripts', W: 120, params: {domain: MODE(['continuous', 'discrete'], 'continuous'), nin: count(1, 1, MAXN), nout: count(1, 1, MAXN), x0: txt('[0 0]'), fn: txt('f'), gn: txt('g'), args: txt(''),
+    feedthrough: MODE(['no', 'yes'], 'no'), method: {...MODE(['rk4', 'heun', 'rosenbrock', 'euler'], 'rk4'), ...NLSS_CONTINUOUS}, Ts: {...num('1e-3', 's'), ...NLSS_DISCRETE}, offset: {...OFFSET, ...NLSS_DISCRETE}}});
 block('probe', ['u'], [], {prefix: 'PRB', cat: 'io', W: 60, params: {name: txt('sig1')}, val: ['name', '']});
 // Signal files (assets/js/fastsim/signal-file.js): the table read is kept in the model (`fileData`, hidden; chosen with the button of the properties).
 const choice = (options) => ({type: 'enum', options, default: options[0]});
@@ -584,9 +672,15 @@ block('from_file', [], ['y'], {prefix: 'FF', cat: 'io', W: 60, val: ['file', '']
   file: txt(''), fileData: {...txt(''), when: {timeColumn: ['never']}}, timeColumn: choice(['yes', 'no']), Ts: {...num('1e-4', 's'), when: {timeColumn: ['no']}}, interp: choice(['pwl', 'steps'])}});
 block('to_file', ['u'], [], {prefix: 'TF', cat: 'io', W: 60, params: {file: txt('signals.csv'), save: choice(['on-run', 'button'])}, val: ['file', '']});
 // ---- data types (appended): complex <-> real, magnitude/angle, explicit conversion to bool/int/real/complex ----
-block('real2complex', ['re', 'im'], ['z'], {prefix: 'R2C', cat: 'math', W: 90});
-block('complex2real', ['z'], ['re', 'im'], {prefix: 'C2R', cat: 'math', W: 90});
-block('abs_angle', ['z'], ['abs', 'ang'], {prefix: 'ABA', cat: 'math', W: 90});
+// Complex functions: one palette item, the four chosen by icon. Converting keeps the wires by position (1st input to 1st input, 1st output to 1st output).
+const CX_PINS = {real2complex: ['re', 'im', 'z'], complex2real: ['z', 're', 'im'], abs_angle: ['z', 'abs', 'ang'], absval: ['u', 'y']};
+const CX_INS = {real2complex: 2, complex2real: 1, abs_angle: 1, absval: 1};
+const COMPLEX = {...family('complex', Object.keys(CX_PINS).map((t) => [t, t, 'variant.complex.' + t])),
+  role: (id, type) => { const i = CX_PINS[type]?.indexOf(id), n = CX_INS[type]; return i < n ? 'in' + i : 'out' + (i - n); }};
+block('real2complex', ['re', 'im'], ['z'], {prefix: 'CX', variants: COMPLEX, cat: 'math', W: 90});
+block('complex2real', ['z'], ['re', 'im'], {prefix: 'CX', variants: COMPLEX, cat: 'variant', W: 90});
+block('abs_angle', ['z'], ['abs', 'ang'], {prefix: 'CX', variants: COMPLEX, cat: 'variant', W: 90});
+block('absval', ['u'], ['y'], {prefix: 'CX', variants: COMPLEX, cat: 'variant', W: 90});
 block('datatype', ['u'], ['y'], {prefix: 'DT', cat: 'math', params: {to: {type: 'enum', options: ['bool', 'int', 'real', 'complex'], default: 'real'}}, val: ['to', '']});
 
 /**
@@ -696,7 +790,7 @@ export function normalizeDiagram(diagram) {
 }
 
 export const FASTSIM_CATEGORIES = Object.freeze([
-  'electrical', 'machines', 'mechanical', 'thermal', 'io', 'math', 'linear', 'discrete', 'logic', 'routing', 'scripts',
+  'electrical', 'io', 'math', 'linear', 'discrete', 'logic', 'routing', 'scripts', 'machines', 'mechanical', 'thermal',
 ].map((id) => Object.freeze({id, types: Object.freeze(Object.entries(SPECS).filter(([, s]) => s.cat === id).map(([t]) => t))})));
 
 /**
@@ -736,7 +830,7 @@ const sumDerive = (params, changed) => {
   } catch (e) { return {error: e.message}; }
 };
 /** Quantizer: bits and levels are the same setting (levels = 2^bits): changing one rewrites the other when the typed value is a constant (an expression with variables leaves the other alone). */
-const fmtNum = (v) => String(Number(v.toPrecision(12)));
+const fmtNum = (v) => formatSig(v, 12);   // 12 significant digits for editable fields (netlist-expand uses 15)
 const quantizerDerive = (params, changed) => {
   if (changed === 'bits') { const b = evalConstant(params.bits); return b !== null && b >= 0 && b <= 64 ? {set: {levels: fmtNum(2 ** b)}} : {}; }
   if (changed === 'levels') { const l = evalConstant(params.levels); return l !== null && l > 1 ? {set: {bits: fmtNum(Math.log2(l))}} : {}; }
@@ -754,17 +848,40 @@ const tfDerive = (params, changed) => {
   const r = convertTfLayout(params, from, to, params.domain);
   return {set: {...(r?.set ?? {}), formSeen: to}};
 };
-const derive = (type) => type === 'sum' ? sumDerive : type === 'quantizer' ? quantizerDerive : type === 'tf' ? tfDerive : undefined;
+/** Choosing `wrap-pause` turns the unset limits (-inf / inf) into -pi / pi (the turn of an angle); leaving it undoes that, if they were not edited. */
+const integratorDerive = (params, changed) => {
+  if (changed !== 'layout') return {};
+  const lo = String(params.lower ?? '').trim(), hi = String(params.upper ?? '').trim();
+  if (params.layout === 'wrap-pause') return /^-?inf$/i.test(lo) && /^\+?inf$/i.test(hi) ? {set: {lower: '-pi', upper: 'pi'}} : {};
+  return lo === '-pi' && hi === 'pi' ? {set: {lower: '-inf', upper: 'inf'}} : {};
+};
+// A product's layout defines its number of inputs (square 2, square3 3; the rectangle keeps the count); changing the count picks the layout that fits.
+const productDerive = (params, changed) => {
+  try {
+    const n = countOf(params, 'n');
+    if (changed === 'symbolStyle') return params.symbolStyle === 'square' ? {set: {n: 2}} : params.symbolStyle === 'square3' ? {set: {n: 3}} : {};
+    if (changed === 'n') return {set: {symbolStyle: productLayout(params)}};
+    return n > 3 && params.symbolStyle !== 'rect' ? {set: {symbolStyle: 'rect'}} : {};
+  } catch (e) { return {error: e.message}; }
+};
+const transformerDerive = (p, changed) => {
+  const a = evalConstant(p.L1), b = evalConstant(p.L2), root = Math.sqrt(a * b);
+  if (!(a > 0 && b > 0)) return {};
+  if (changed === 'mut') { const m = evalConstant(p.mut); return m !== null ? {set: {k: fmtNum(m / root)}} : {}; }
+  if (['L1', 'L2', 'k'].includes(changed)) { const k = evalConstant(p.k); return k !== null ? {set: {mut: fmtNum(k * root)}} : {}; }
+  return {};
+};
+const derive = (type) => type === 'transformer' ? transformerDerive : type === 'sum' ? sumDerive : type === 'product' ? productDerive : type === 'integrator' ? integratorDerive : type === 'quantizer' ? quantizerDerive : type === 'tf' ? tfDerive : undefined;
 
 /** Blocks with a sampling period Ts (tf / ss only when `domain` is discrete). Ts is their only rate field: fs and ωs are results, shown under it in the inspector (fieldHint). */
-export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script'].includes(c.type) || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));
+export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c'].includes(c.type) || (c.type === 'nlss' && c.params?.domain === 'discrete') || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));
 /** Two small lines "fₛ = … Hz" and "ωₛ = … rad/s" for a constant Ts (an expression with model variables gives none: it is known only when the simulation runs). */
 export function rateReadoutLines(component) {
   if (!hasPeriod(component)) return [];
   const r = rateReadout(component.params?.Ts);
   return r ? [`fₛ = ${r.fs}`, `ωₛ = ${r.ws}`] : [];
 }
-const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'tf', 'ss', 'integrator']);
+const PERIOD_TYPES = new Set(['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c', 'nlss', 'tf', 'ss', 'integrator']);
 const periodHint = (name, raw, params) => {
   if (name !== 'Ts') return null;
   const r = rateReadout(raw);
@@ -781,8 +898,15 @@ export function integratorHint(name, raw, params) {
   return `Tᵢ = ${Number((1 / value).toPrecision(8))} s`;
 }
 
+/**
+ * Pivot (centre of rotation / flip) of an editor type: the centre of its symbol box, rounded half-up to the 10 px grid so that rotating or flipping about it keeps
+ * every pin on the grid (the Spice package does the same with `snapCenter`). Without it the document falls back to the local origin, the box's top-left corner,
+ * and a resistor placed on the canvas swung around a corner instead of its middle.
+ */
+const PIVOT_GRID = 10;
+export const pivotOfBox = (W, H) => ({x: Math.floor(W / 2 / PIVOT_GRID + 0.5) * PIVOT_GRID, y: Math.floor(H / 2 / PIVOT_GRID + 0.5) * PIVOT_GRID});
 function descriptor(type, s) {
-  return {prefix: s.prefix, label: type, ...(PERIOD_TYPES.has(type) ? {fieldHint: type === 'integrator' ? integratorHint : periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
+  return {prefix: s.prefix, label: type, pivot: pivotOfBox(s.W ?? 60, s.H ?? 40), ...(PERIOD_TYPES.has(type) ? {fieldHint: type === 'integrator' ? integratorHint : periodHint} : {}), ...(s.obsoleteParams ? {obsoleteParams: s.obsoleteParams} : {}), ports: s.layout ? (params) => s.layout(params).ports : s.ports, params: s.params, ...(s.netLabel ? {netLabel: s.netLabel} : {}), ...(derive(type) ? {derive: derive(type)} : {}),
     ...(s.check ? {check: s.check} : {}), ...(s.variants ? {variants: s.variants} : {}), ...(s.levels ? {levels: s.levels} : {}), ...(type === 'voltmeter' ? {across: true} : {})};   // a voltmeter keeps a wire under it between its pins (joinPortsToWires)
 }
 /**

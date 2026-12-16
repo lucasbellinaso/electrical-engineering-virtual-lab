@@ -79,3 +79,12 @@ test('A connection that never answers falls back to the saved copy instead of lo
  const unsaved=h.request('simulators/never-visited/index.html');await new Promise(resolve=>setImmediate(resolve));h.flush();
  const settled=await Promise.race([unsaved.then(()=>'done'),new Promise(resolve=>setImmediate(()=>resolve('waiting')))]);assert.equal(settled,'waiting');
 });
+
+test('compiler assets are downloaded once and survive ordinary upgrades',async()=>{
+ const h=harness();await h.lifecycle('install');await h.lifecycle('activate');
+ const path='assets/vendor/wcc/1/cc.wasm';
+ await h.request(path,'cors');assert.equal(h.requests.filter(r=>r.url.endsWith(path)).length,1);
+ await h.request(path,'cors');assert.equal(h.requests.filter(r=>r.url.endsWith(path)).length,1);
+ await h.lifecycle('activate');h.offline();assert.equal((await h.request(path,'cors')).status,200);
+ assert.equal(h.requests.filter(r=>r.url.endsWith(path)).length,1);
+});

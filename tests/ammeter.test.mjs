@@ -19,10 +19,10 @@ import {validateModel, flattenModel, compileModel, toNetlist, attachNamedMeters,
 import {buildDiagram} from '../assets/js/fastsim/netlist-diagram.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
 import {parseModelText, printModelText} from '../assets/js/fastsim/text-model.js';
+import { makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-ammeter-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, {recursive: true, force: true}));
 const onGrid = (v) => Math.abs(v / 10 - Math.round(v / 10)) < 1e-9;
 const close = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1e-12, Math.abs(b));

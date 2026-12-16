@@ -3,6 +3,7 @@ import { language } from '../../../assets/js/i18n.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
 import { LIMITS, PRESETS, polar, omegaOf, solvePhasorCircuit, symbolicTerms } from './model.js';
 import { symbolicSystemLatex, numericSystemLatex, kclRowsLatex } from './latex.js';
+import { svgEl, makeFmt, nextId as nextComponentId, fillNodeCountSelect, buildNodeSelect as buildNodeSelectFor, download, exportSvgFile, exportPngFile } from '../shared/nodal-ui.js';
 
 const TEXT = {
   en: {
@@ -247,7 +248,6 @@ const TEXT = {
 };
 
 const $ = selector => document.querySelector(selector);
-const SVG_NS = 'http://www.w3.org/2000/svg';
 
 let state = freshState(PRESETS[0]);
 let lastSolution = null;
@@ -259,13 +259,7 @@ function freshState(preset) {
 function tr() { return TEXT[language] || TEXT.en; }
 
 /* ------------------------------------------------------------------ number formatting */
-function fmt(num, digits = 4) {
-  if (!Number.isFinite(num)) return '—';
-  const abs = Math.abs(num);
-  if (abs === 0) return '0';
-  if (abs >= 1e5 || abs < 1e-3) return num.toExponential(3);
-  return Number(num.toFixed(digits)).toString();
-}
+const fmt = makeFmt(1e5);
 /** Magnitude ∠ phase in degrees. */
 function fmtPhasor(z, digits = 4) {
   const { mag, phase } = polar(z);
@@ -287,10 +281,7 @@ function fmtUnit(comp) {
   }
 }
 function nextId(type) {
-  const used = new Set(state.components.map(c => c.id));
-  let idx = 1;
-  while (used.has(`${type}${idx}`)) idx++;
-  return `${type}${idx}`;
+  return nextComponentId(state.components, type);
 }
 const isSource = type => type === 'I' || type === 'V';
 
@@ -321,29 +312,11 @@ function renderPresets() {
 }
 
 function renderNodeSelect() {
-  const select = $('#node-count');
-  select.replaceChildren();
-  for (const opt of tr().nodeOptions) {
-    const o = document.createElement('option');
-    o.value = String(opt.value);
-    o.textContent = opt.label;
-    select.appendChild(o);
-  }
-  select.value = String(state.nodeCount);
+  fillNodeCountSelect($('#node-count'), tr().nodeOptions, state.nodeCount);
 }
 
 function buildNodeSelect(selected, ariaLabel) {
-  const dict = tr();
-  const sel = document.createElement('select');
-  sel.setAttribute('aria-label', ariaLabel);
-  for (let n = 0; n <= state.nodeCount; n++) {
-    const opt = document.createElement('option');
-    opt.value = String(n);
-    opt.textContent = n === 0 ? dict.gndOption : dict.nodeOption.replace('{n}', n);
-    sel.appendChild(opt);
-  }
-  sel.value = String(Math.min(selected, state.nodeCount));
-  return sel;
+  return buildNodeSelectFor(tr(), state.nodeCount, selected, ariaLabel);
 }
 
 function defaultValue(type) {
@@ -506,12 +479,6 @@ function updateOmega() {
 }
 
 /* ------------------------------------------------------------------ schematic */
-function svgEl(tag, attrs = {}) {
-  const el = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
-  return el;
-}
-
 function drawComponentSymbol(g, comp, mx, my, angleDeg, branchInfo, inkColor, blueColor, bgColor, vertical = false) {
   const grp = svgEl('g', { transform: `translate(${mx},${my})` });
   const sym = svgEl('g', { transform: `rotate(${angleDeg})` });
@@ -559,7 +526,7 @@ function drawComponentSymbol(g, comp, mx, my, angleDeg, branchInfo, inkColor, bl
   const anchor = vertical ? 'start' : 'middle';
   const label = svgEl('text', {
     x: tx, y: vertical ? -4 : -47, 'text-anchor': anchor,
-    fill: inkColor, 'font-size': '11', 'font-weight': '600', 'font-family': '"Segoe UI", Arial, sans-serif'
+    fill: inkColor, 'font-size': '11', 'font-weight': '600', 'font-family': '"Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif'
   });
   label.textContent = `${comp.id}: ${fmtUnit(comp)}`;
   grp.appendChild(label);
@@ -568,7 +535,7 @@ function drawComponentSymbol(g, comp, mx, my, angleDeg, branchInfo, inkColor, bl
     // Phasor current in the From → To reference direction; the arrow marks that reference.
     const curLabel = svgEl('text', {
       x: tx, y: vertical ? 10 : -34, 'text-anchor': anchor,
-      fill: blueColor, 'font-size': '10', 'font-family': 'Consolas, monospace'
+      fill: blueColor, 'font-size': '10', 'font-family': '"DejaVu Sans Mono","Liberation Mono",Consolas,monospace'
     });
     curLabel.textContent = fmtPhasor(branchInfo.current, 3).replace(/ /g, ' ') + ' A';
     grp.appendChild(curLabel);
@@ -657,7 +624,7 @@ function renderSchematic(solution) {
     d: `M${gx} ${gndY} v14 M${gx - 16} ${gndY + 14} h32 M${gx - 10} ${gndY + 20} h20 M${gx - 5} ${gndY + 26} h10`,
     fill: 'none', stroke: ink, 'stroke-width': 2, 'stroke-linecap': 'round'
   }));
-  const gndText = svgEl('text', { x: gx, y: gndY + 46, 'text-anchor': 'middle', fill: muted, 'font-size': '11', 'font-weight': '600', 'font-family': '"Segoe UI", Arial, sans-serif' });
+  const gndText = svgEl('text', { x: gx, y: gndY + 46, 'text-anchor': 'middle', fill: muted, 'font-size': '11', 'font-weight': '600', 'font-family': '"Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif' });
   gndText.textContent = 'GND (0 V)';
   content.appendChild(gndText);
 
@@ -698,9 +665,9 @@ function renderSchematic(solution) {
     nodeLayer.appendChild(svgEl('circle', { cx: nodeX[k], cy: nodeY, r: 6, fill: blue, stroke: paper, 'stroke-width': 2 }));
     const tx = nodeX[k] - 14;
     nodeLayer.appendChild(svgEl('rect', { x: tx - TAG_W, y: nodeY + 14, width: TAG_W, height: 36, rx: 5, fill: paper, stroke: lineCol, 'stroke-width': 1 }));
-    const name = svgEl('text', { x: tx - TAG_W / 2, y: nodeY + 29, 'text-anchor': 'middle', fill: muted, 'font-size': '10', 'font-weight': '600', 'font-family': '"Segoe UI", Arial, sans-serif' });
+    const name = svgEl('text', { x: tx - TAG_W / 2, y: nodeY + 29, 'text-anchor': 'middle', fill: muted, 'font-size': '10', 'font-weight': '600', 'font-family': '"Segoe UI","Liberation Sans","DejaVu Sans",Arial,Helvetica,sans-serif' });
     name.textContent = tr().nodeOption.replace('{n}', k);
-    const volt = svgEl('text', { x: tx - TAG_W / 2, y: nodeY + 44, 'text-anchor': 'middle', fill: ink, 'font-size': '10.5', 'font-weight': '700', 'font-family': 'Consolas, monospace' });
+    const volt = svgEl('text', { x: tx - TAG_W / 2, y: nodeY + 44, 'text-anchor': 'middle', fill: ink, 'font-size': '10.5', 'font-weight': '700', 'font-family': '"DejaVu Sans Mono","Liberation Mono",Consolas,monospace' });
     volt.textContent = solution ? `${fmtPhasor(solution.nodeVoltages[k], 3)} V` : '—';
     nodeLayer.append(name, volt);
   }
@@ -833,14 +800,6 @@ function loadFromUrl() {
   }
 }
 
-function download(blob, name) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
-}
-
 function exportCsv() {
   if (!lastSolution) return;
   const lines = ['Section,ID/Node,Type,From,To,Value,Phase_deg,V_re,V_im,V_mag,V_phase_deg,I_re,I_im,I_mag,I_phase_deg,P_W,Q_var'];
@@ -857,27 +816,11 @@ function exportCsv() {
 }
 
 function exportSvg() {
-  download(new Blob([new XMLSerializer().serializeToString($('#schematic'))], { type: 'image/svg+xml;charset=utf-8' }), 'nodal-analysis-ac.svg');
+  exportSvgFile($('#schematic'), 'nodal-analysis-ac.svg');
 }
 
 function exportPng() {
-  const svg = $('#schematic');
-  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml;charset=utf-8' }));
-  const img = new Image();
-  img.onload = () => {
-    const box = svg.viewBox.baseVal;
-    const canvas = document.createElement('canvas');
-    canvas.width = 2 * box.width;
-    canvas.height = Math.round(2 * box.height);
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    URL.revokeObjectURL(url);
-    canvas.toBlob(blob => (blob ? download(blob, 'nodal-analysis-ac.png') : ($('#status-msg').textContent = tr().exportError)), 'image/png');
-  };
-  img.onerror = () => { URL.revokeObjectURL(url); $('#status-msg').textContent = tr().exportError; };
-  img.src = url;
+  exportPngFile($('#schematic'), 'nodal-analysis-ac.png', () => { $('#status-msg').textContent = tr().exportError; });
 }
 
 /* ------------------------------------------------------------------ events */

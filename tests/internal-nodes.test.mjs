@@ -8,6 +8,23 @@ import {runCircuitAnalysis} from '../assets/js/circuits/analysis-core.js';
 
 const nodesOf = (text) => [...new Set(text.split('\n').filter((l) => /^[CGRE]/i.test(l)).flatMap((l) => l.split(/\s+/).slice(1, 5)))];
 
+test('B current probe nodes are hidden only in presentation',()=>{
+  const net='probe\nV1 a 0 1\nR1 a 0 1k\nB1 out 0 V=-1000*I(V1)\nR2 out 0 1k\n.end\n';
+  const result=runCircuitAnalysis({kind:'op',netlist:net}).result;
+  const internal=Object.keys(result.nodeVoltages).filter(n=>/^__eevl_bprobe_/i.test(n));
+  assert.equal(internal.length,1);
+  assert.equal(isInternalNode(internal[0]),true);
+  assert.ok(!visibleNodes(Object.keys(result.nodeVoltages)).includes(internal[0]));
+});
+
+test('B resistor probe intermediate nodes are hidden only in presentation',()=>{
+  const net='probe\nV1 a 0 1\nR1 a 0 1k\nB1 out 0 V=1000*I(R1)\nR2 out 0 1k\n.end\n';
+  const nodes=Object.keys(runCircuitAnalysis({kind:'op',netlist:net}).result.nodeVoltages);
+  const internal=nodes.filter(n=>/^__eevl_(?:bprobe|rnode)_/i.test(n));
+  assert.equal(internal.length,2);
+  for(const node of internal){assert.ok(isInternalNode(node));assert.ok(!visibleNodes(nodes).includes(node));}
+});
+
 test('the pattern matches every node the LAPLACE realization generates (states, summing node, collision suffix) and nothing else', () => {
   // (s+2)/(s^2+3s+2): two states and a summing node (C and D terms); a user token named like a state forces the suffix
   const x = expandLaplaceSources('t\nV1 a 0 1\nE1 o 0 LAPLACE {v(a)} = {(2*s+1)/(s^2+3*s+2)}\nR9 __eevl_lap_e1_x1 0 1\nR1 o 0 1\n.end\n');

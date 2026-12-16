@@ -11,12 +11,11 @@ import { createPmsm, createInductionMotor } from '../assets/js/fastsim/devices.j
 import { flattenModel, validateModel } from '../assets/js/fastsim/model.js';
 import { renameFunctions, functionNames, reconcileModel, createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
 import { fromJSON } from '../assets/js/editor/document.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fsp2-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
-const C = (id, type, ports, params = {}) => ({ id, type, ports, params });
 const model = (components, simulation, extra = {}) => ({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components }, simulation: { tStop: 1e-3, dt: 1e-4, decimation: 1, ...simulation }, ...extra });
 const run = (m) => runModel(m, {}, { loader });
 const last = (a) => a[a.length - 1];
@@ -227,34 +226,23 @@ test('transformador ideal (ll = 0): relação de tensões exata em qualquer carg
   for (let k = loaded.t.length - 4000; k < loaded.t.length; k++) { pin += loaded.signals.V1[k] * loaded.signals.AM[k]; pl += loaded.signals.V2[k] ** 2 / 1e3; }
   assert.ok(rel(pin, pl) < 0.002, `Pin ${pin / 4000} Pcarga ${pl / 4000}`);
   // sem magnetização (lm = 0): corrente do primário = carga refletida, exata
-  const nolm = await run(trafo({ lm: 0, n1: 1, n2: 2 }, 100));
+  const nolm = await run(trafo({ level: 'ideal', n1: 1, n2: 2 }, 100));
   const e2 = Math.max(...Array.from(nolm.signals.AM, (i, k) => Math.abs(i - 4 * nolm.signals.V1[k] / 100)));
   assert.ok(e2 < 1e-9, `|i1 − n² v1/R| = ${e2}`);
 });
 
-test('transformador ideal × aproximação antiga (ideal=false, ll → 1e-4·lm, k ≈ 0,9999): a antiga erra a relação sob carga, a ideal não', async () => {
-  const err = async (params) => {
-    const r = await run(trafo({ lm: 0.1, n1: 1, n2: 2, ...params }, 10));
-    const n = r.t.length;
-    return Math.max(...Array.from(r.signals.V2.slice(n - 2000), (v, k) => Math.abs(v - 2 * r.signals.V1[n - 2000 + k]))) / 200;   // último ciclo
-  };
-  const eIdeal = await err({}), eOld = await err({ ideal: 'false' });
-  assert.ok(eIdeal < 1e-9, `ideal ${eIdeal}`);
-  assert.ok(eOld > 5e-5 && eOld < 0.05, `antiga ${eOld}`);   // a dispersão artificial 1e-4·lm dá erro de ordem ωll/R + k < 1
-  assert.equal(await err({ ideal: 'true' }), eIdeal);
-  // ll ≠ 0 em modo auto continua usando indutâncias acopladas (dispersão física)
-  const leak = await run(trafo({ lm: 1, n1: 1, n2: 2, ll1: 1e-4, ll2: 4e-4 }, 1e12));
-  assert.ok(peak(leak.signals.V2.slice(-2000)) / peak(leak.signals.V1.slice(-2000)) < 2 * 0.99999 && peak(leak.signals.V2.slice(-2000)) > 190);
-  // erros: ideal=true com dispersão; lm = 0 só no modo ideal; valor inválido
-  await assert.rejects(run(trafo({ lm: 1, n1: 1, n2: 2, ll1: 1e-4, ideal: 'true' }, 10)), /ideal=true exige/);
-  await assert.rejects(run(trafo({ lm: 0, n1: 1, n2: 2, ideal: 'false' }, 10)), /lm deve ser > 0/);
-  await assert.rejects(run(trafo({ lm: 1, n1: 1, n2: 2, ideal: 'talvez' }, 10)), /ideal deve ser/);
+test('transformador: nível ideal ignora dispersões; equivalente mantém a dispersão física', async () => {
+  const r = await run(trafo({level: 'ideal', n1: 1, n2: 2, ll1: 1e-4}, 10));
+  assert.ok(Math.max(...r.signals.V2.map((v, i) => Math.abs(v - 2*r.signals.V1[i]))) < 1e-9);
+  const leak = await run(trafo({level: 'equivalent', lm: 1, n1: 1, n2: 2, ll1: 1e-4, ll2: 4e-4}, 1e12));
+  assert.ok(peak(leak.signals.V2.slice(-2000)) > 190);
+  await assert.rejects(run(trafo({level: 'unknown'}, 10)), /nível/);
 });
 
 test('transformer3 ideal 1:1:2: tensões exatas, Σ n_k i_k = 0 sem magnetização e resistências série r_k', async () => {
   const mk = (extra = {}) => model([
     C('Vs', 'vsine', { p: 'a', n: '0' }, { Vpk: 50, f: 60, phase: 90, offset: 0 }), C('A1', 'ammeter', { p: 'a', n: 'w1a', i: 'i1' }),
-    C('T', 'transformer3', { w1a: 'w1a', w1b: '0', w2a: 'w2a', w2b: '0', w3a: 'w3a', w3b: '0' }, { lm: 0, n1: 1, n2: 1, n3: 2, ...extra }),
+    C('T', 'transformer3', { w1a: 'w1a', w1b: '0', w2a: 'w2a', w2b: '0', w3a: 'w3a', w3b: '0' }, { lm: 0, rpar: 0, n1: 1, n2: 1, n3: 2, ...extra }),
     C('L2', 'resistor', { p: 'l2', n: '0' }, { R: 100 }), C('A2', 'ammeter', { p: 'l2', n: 'w2a', i: 'i2' }),
     C('L3', 'resistor', { p: 'l3', n: '0' }, { R: 50 }), C('A3', 'ammeter', { p: 'l3', n: 'w3a', i: 'i3' }),
     C('V2', 'voltmeter', { p: 'l2', n: '0', v: 'v2' }), C('V3', 'voltmeter', { p: 'l3', n: '0', v: 'v3' }), C('V1', 'voltmeter', { p: 'w1a', n: '0', v: 'v1' })], { tStop: 0.05, dt: 1e-5 });

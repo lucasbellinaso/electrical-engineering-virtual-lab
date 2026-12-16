@@ -1,11 +1,14 @@
+import {createCCompiler} from '../../assets/js/c-compiler/index.js';
+import {simpleCSource, simpleCSignature, simpleCExports, bytesToBase64, simpleCDiagnostics} from '../../assets/js/fastsim/simple-c.js';
 import {buildIntegratorPanel} from './integrator-panel.js';
+import {findFunction, ensureFunction, nlssSkeleton} from './script-functions.js';
 import {parseEngineeringQuantity} from '../../assets/js/engineering-notation.js?v=1.1.183';
 // EEVL Fast Sim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
 // switched-systems simulator (docs/FAST-SIM.md). The diagram is the generic editor (assets/js/editor/) with the `fastsim` domain; the model
 // is the `eevl-fastsim-model` JSON of section 3. The simulation runs in a module Worker (assets/js/fastsim/sim-worker.js). No eval, no innerHTML.
 import {createDocument, fromJSON, emptyState} from '../../assets/js/editor/document.js?v=1.1.183';
 import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.183';
-import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES} from '../../assets/js/editor/domains/fastsim.js?v=1.1.183';
+import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES, vectorPinsOf} from '../../assets/js/editor/domains/fastsim.js?v=1.1.183';
 import {METER_PALETTE_PREVIEW} from '../../assets/js/editor/meter-symbols.js?v=1.1.183';
 import {buildThermalPanel} from '../../assets/js/editor/domains/fastsim-thermal-panel.js?v=1.1.183';
 import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view.js?v=1.1.183';
@@ -15,9 +18,13 @@ import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1
 import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.90';
 import {tranWaveformSpec, acBodeSpec} from '../../assets/js/circuits/analysis-figures.js';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
-import {mountSimulationTypes, mountSimulationSummary} from '../../assets/js/ui/simulation-types.js?v=1.1.183';
+import {safeStore, resolveLanguage as resolveSavedLanguage, createThemeApplier} from '../../assets/js/ui/editor-prefs.js?v=1.1.183';
+import {createPaletteCategories} from '../../assets/js/ui/palette-categories.js?v=1.1.183';
+import {mountSimulationTypes, mountSimulationSummary, formatEventResolution} from '../../assets/js/ui/simulation-types.js?v=1.1.183';
 import {initDockShell, stackChromePx} from '../../assets/js/ui/editor-shell.js?v=1.1.183';
+import {mountConsolePanel} from '../../assets/js/ui/console-panel.js?v=1.1.183';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
+import {estimateBytes} from '../../assets/js/ui/state-size.js?v=1.1.183';
 import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.183';
 import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.183';
 import {enhanceIntegerField} from '../../assets/js/ui/int-stepper.js?v=1.1.183';
@@ -40,6 +47,7 @@ import {EXAMPLES, fetchExample} from './examples.js?v=1.1.183';
 import {parseModelText, printModelText, mergeTextIntoModel} from '../../assets/js/fastsim/text-model.js?v=1.1.183';
 import {componentModelCatalog, looksLikeComponentModel} from '../../assets/js/fastsim/component-models.js?v=1.1.183';
 import {initFolderSearch} from '../../assets/js/ui/folder-search.js?v=1.1.183';
+import {downloadBlob} from '../../assets/js/util.js?v=1.1.183';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const WORKER_URL = new URL('../../assets/js/fastsim/sim-worker.js', import.meta.url);
@@ -50,7 +58,7 @@ const el = (tag, props = {}, text) => {
   if (text !== undefined) e.textContent = text;
   return e;
 };
-const store = {get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* blocked */ } }};
+const store = safeStore;
 
 // ---------- i18n (per-app locales.json: {lang:{key:text}}, "{name}" placeholders, fallback en -> key) ----------
 let locales = {en: {}}, lang = 'en';
@@ -59,12 +67,7 @@ const tr = (key, params = {}) => {
   return raw.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
 };
 const i18n = {t: tr};
-function resolveLanguage() {
-  const saved = store.get('eevl-language');
-  if (LANGS.includes(saved)) return saved;
-  const b = (navigator.language || 'en').toLowerCase();
-  return b.startsWith('pt') ? 'pt-BR' : b.startsWith('es') ? 'es' : 'en';
-}
+const resolveLanguage = () => resolveSavedLanguage(store, LANGS);
 let drawingToolbar, workspaceToolbar;
 function translateStatic() {
   document.documentElement.lang = lang;
@@ -79,11 +82,10 @@ function translateStatic() {
   for (const n of document.querySelectorAll('[data-m-aria]')) n.setAttribute('aria-label', tr(n.dataset.mAria));
   drawingToolbar?.refreshLabels(lang);
   workspaceToolbar?.refreshLabels();
-  const list = $('#help-list'); list.replaceChildren();
-  for (let i = 1; i <= 6; i++) list.append(el('li', {}, tr('help.' + i)));
+  consolePanel?.refreshLabels();
 }
 const system = matchMedia('(prefers-color-scheme: dark)');
-function applyTheme(v) { document.documentElement.dataset.theme = v === 'auto' ? (system.matches ? 'dark' : 'light') : v; }
+const applyTheme = createThemeApplier(system);
 
 // ---------- diagram editor ----------
 const registry = createFastsimRegistry();
@@ -91,8 +93,9 @@ const doc = createDocument({domain: FASTSIM_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
 let view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, textDirty = false, textConfirm = null, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
 
-/** Results belong to the model state that produced them. Editing invalidates those outputs, while leaving the model/workspace inputs intact. */
-function invalidateSimulationResults() {
+/** Everything a run left in the page: results, workspace rows, figures, stats. The model and its inputs are not touched. */
+let simStale = false;
+function clearSimulationResults({silent = false} = {}) {
   runId++;
   const hadResults = $('#run-sim').disabled || lastResult || shownFigs.length || !$('#run-stats').hidden;
   if (worker || $('#run-sim').disabled) endRun();
@@ -104,8 +107,44 @@ function invalidateSimulationResults() {
   $('#run-stats').hidden = true;
   wsPanel?.clear();
   if (figures && shownFigs.length) figures.apply({type: 'fig', ops: shownFigs.map((id) => ({op: 'close', id})), current: 0});
-  shownFigs = []; wsFig = 0;
-  if (hadResults) say(tr('run.stale'));
+  shownFigs = []; wsFig = 0; simStale = false;
+  if (hadResults && !silent) say(tr('run.stale'));
+}
+/** An edit of the model or settings. A run in progress is cancelled and its partial output dropped; finished results of THIS tab are kept
+ *  and marked as older than the edit (figure titles say so), until the next run replaces them. */
+function invalidateSimulationResults() {
+  if (worker || $('#run-sim').disabled) { clearSimulationResults(); return; }
+  runId++;
+  sigInfo = {}; netMemo.state = null;
+  if (simStale || !(lastResult || shownFigs.length)) return;
+  simStale = true;
+  if (figures && shownFigs.length) {
+    const {active, figures: open} = figures.exportState();
+    const ops = open.filter((f) => shownFigs.includes(f.id)).map(({id, spec}) => ({op: 'set', id, spec: staleSpec(spec)}));
+    if (ops.length) figures.apply({type: 'fig', ops, current: active});
+  }
+  say(tr('run.staleKept'));
+}
+const staleSpec = (spec) => ({...spec, sgtitle: [tr('run.staleFigure'), spec.sgtitle].filter(Boolean).join(' · ')});
+
+/** Simulation state of a project tab (doc-tabs registerState): last result, figures and what the Workspace/stats show. */
+let lastStatsArgs = null;
+function captureSim() {
+  if (!figures || running() || !(lastResult || shownFigs.length)) return null;
+  return {lastResult, figures: figures.exportState(), shownFigs: [...shownFigs], wsFig, nextFig, sigInfo, stale: simStale, stats: lastStatsArgs};
+}
+function restoreSim(state) {
+  if (!figures) return;
+  clearSimulationResults({silent: true});
+  figures.importState(state?.figures ?? null);
+  nextFig = state?.nextFig ?? 1;
+  if (!state) { lastStatsArgs = null; return; }
+  lastResult = state.lastResult; window.__fastSimLastResult = lastResult;
+  if (lastResult) showWorkspace(lastResult);
+  shownFigs = [...state.shownFigs]; wsFig = state.wsFig; sigInfo = state.sigInfo ?? {}; simStale = !!state.stale;
+  lastStatsArgs = state.stats ?? null;
+  if (lastStatsArgs) showStats(...lastStatsArgs);
+  netMemo.state = null; try { view.refresh(); } catch { /* the drawing refreshes with the next edit */ }
 }
 
 // Project tabs (assets/js/ui/doc-tabs.js): each open project keeps a snapshot of its model; the bar shows with two or more.
@@ -114,7 +153,7 @@ const projectTabs = createDocTabs({host: document.getElementById('doc-tabs'), tr
   requestClose:(name) => confirmCanvasClose(name, lang), save:saveModelFile,
   capture: () => ({model:structuredClone(buildModel()), path:[...path], history:stack.captureSession(), viewport:view.getViewBox(), selection:view.getSelection(), script, textDraft:textEditor?.getText(), textDirty}),
   restore: (snap) => {
-    loadModel(structuredClone(snap.model), tr('file.openUndo'));
+    loadModel(structuredClone(snap.model), tr('file.openUndo'), {silent: true});
     path = [...snap.path];
     if (path.length) showContext(tr('file.openUndo'));
     stack.restoreSession(snap.history);
@@ -136,6 +175,7 @@ const CAT_KEY = 'eevl-fast-sim-categories';
 /** Collapsed categories {id: true}; remembered per viewer. Without a saved state only the first category is open. */
 let catState = (() => { try { const o = JSON.parse(store.get(CAT_KEY)); if (o && typeof o === 'object') return o; } catch { /* default */ } return null; })();
 const saveCats = () => store.set(CAT_KEY, JSON.stringify(catState));
+const {applyCats, filterPalette, toggleAllCats} = createPaletteCategories({$, tr, getCatState: () => catState, saveCats, aliasMatches});
 function addCategory(box, id, title, items) {
   const sec = el('section', {class: 'fs-cat', 'data-cat': id}), grid = el('div', {class: 'ce-palette-list', id: 'fs-grid-' + id});
   const h = el('h3'), b = el('button', {type: 'button', class: 'fs-cat-btn', 'aria-controls': grid.id, 'aria-expanded': 'true', id: 'fs-cat-' + id});
@@ -154,38 +194,10 @@ function addCategory(box, id, title, items) {
 function buildPalette() {
   const box = $('#palette'); box.replaceChildren();
   if (!catState) catState = Object.fromEntries(FASTSIM_CATEGORIES.slice(1).map((c) => [c.id, true]));
-  for (const cat of FASTSIM_CATEGORIES) addCategory(box, cat.id, tr('cat.' + cat.id), cat.types.map((name) => ({name, label: typeLabel(name)})));
+  for (const cat of FASTSIM_CATEGORIES) addCategory(box, cat.id, tr('cat.' + cat.id), cat.types.map((name) => ({name, label: name === 'saturation' ? tr('palette.nonlinear') : name === 'abc2dq' ? 'Clarke/Park' : name === 'real2complex' ? tr('palette.complex') : typeLabel(name)})));
   const subKeys = Object.keys(model.submodels ?? {}).filter((k) => registry.hasType(subTypeName(k)));
   if (subKeys.length) addCategory(box, 'submodels', tr('cat.submodels'), subKeys.map((k) => ({name: subTypeName(k), label: k})));
   filterPalette();
-}
-const fold = (x) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-/** The search filters across every category (and opens the ones with matches without touching the saved state). */
-function filterPalette() {
-  const q = fold($('#palette-search').value.trim());
-  let shown = 0;
-  for (const sec of document.querySelectorAll('.fs-cat')) {
-    let any = 0;
-    for (const b of sec.querySelectorAll('.ce-pal')) { const hit = !q || fold(b.textContent).includes(q) || fold(b.dataset.type).includes(q) || aliasMatches(b.dataset.type, q, fold) || fold(tr('cat.' + sec.dataset.cat)).includes(q); b.hidden = !hit; if (hit) any++; }
-    sec.hidden = !any; shown += any;
-  }
-  $('#palette-none').hidden = shown > 0;
-  applyCats();
-}
-function applyCats() {
-  const searching = $('#palette-search').value.trim() !== '';
-  for (const sec of document.querySelectorAll('.fs-cat')) {
-    const closed = !searching && !!catState[sec.dataset.cat], b = sec.querySelector('.fs-cat-btn');
-    sec.querySelector('.ce-palette-list').hidden = closed; b.setAttribute('aria-expanded', String(!closed)); sec.classList.toggle('is-closed', closed);
-    b.firstElementChild.replaceChildren(strokeIcon(closed ? 'chevron-right' : 'chevron-down', {className: 'ce-ficon'}));
-  }
-  const all = document.querySelectorAll('.fs-cat'), anyOpen = [...all].some((s) => !catState[s.dataset.cat]);
-  const t = $('#cats-toggle'); t.dataset.state = anyOpen ? 'open' : 'closed';
-}
-function toggleAllCats() {
-  const anyOpen = [...document.querySelectorAll('.fs-cat')].some((s) => !catState[s.dataset.cat]);
-  for (const s of document.querySelectorAll('.fs-cat')) catState[s.dataset.cat] = anyOpen;
-  saveCats(); applyCats();
 }
 function markPalette() { for (const b of document.querySelectorAll('.ce-pal')) b.setAttribute('aria-pressed', String(b.dataset.type === activeType)); }
 function syncToolButtons() {
@@ -214,13 +226,15 @@ function toggleProbeAt(netId) {
 }
 
 // ---------- status, console ----------
+const SIM_STATE_BUDGET = 100 * 1024 * 1024;   // bytes of results kept for the tabs that are not open (the least recently used lose theirs first)
 const say = (text) => { $('#run-status').textContent = text; };
-const CONSOLE_MAX = 2000;
-function log(text, kind = 'info') {
-  const out = $('#console-out'), line = el('span', {class: 'fs-line', 'data-kind': kind}, `[${new Date().toLocaleTimeString(lang)}] ${text}\n`);
-  out.append(line);
-  while (out.childElementCount > CONSOLE_MAX) out.firstElementChild.remove();
-  out.scrollTop = out.scrollHeight;
+/** The bottom panel (assets/js/ui/console-panel.js, shared with Spice) has two tabs: Warnings (kind 'warn' | 'error': diagnostics, errors, simulation warnings; it also holds "Shortcuts and gestures") and Output (everything else: script output, run log, run statistics). */
+let consolePanel;
+const log = (text, kind = 'info') => consolePanel.log(text, kind);
+const CONSOLE_HELP = [{titleKey: 'helpTitle', itemKeys: [1, 2, 3, 4, 5, 6, 7].map((i) => 'help.' + i)}];
+function mountConsole() {
+  consolePanel = mountConsolePanel({host: $('#panel-console'), tr, getLang: () => lang, getShell: () => shell, say, help: CONSOLE_HELP});
+  consolePanel.outPane.append($('#run-stats'));
 }
 
 // ---------- model <-> UI ----------
@@ -248,7 +262,7 @@ function analysisFields(host) {
   for (const k of AN_TYPES) typeSel.append(el('option', {value: k}, tr('an.' + k)));
   typeSel.value = an.type;
   const trow = el('div', {class: 'ce-sim-field'}); trow.append(el('label', {for: 'sim-type'}, tr('sim.type')), typeSel, hint); host.append(trow);
-  analysisTypeButtons = mountSimulationTypes(typeSel, {label:()=>tr('sim.type')});
+  analysisTypeButtons = mountSimulationTypes(typeSel, {label:()=>tr('sim.type'), unavailable: Object.fromEntries([...FUTURE_ANALYSES].map((k) => [k, () => tr('an.futureTip')]))});
   for (const kind of ['dc', 'ac']) {
     const grp = el('fieldset', {class: 'ce-sim-group', id: 'sim-an-' + kind}); grp.append(el('legend', {}, tr('an.' + kind)));
     for (const [key, type] of AN_FIELDS[kind]) {
@@ -447,6 +461,7 @@ function syncExec() {
   simulationSummary?.refresh();
 }
 function setAnalysisType(type) {
+  if (FUTURE_ANALYSES.has(type)) { const sel0 = $('#sim-type'); if (sel0) sel0.value = an.type; return; }
   an.type = type; saveAn(); invalidateSimulationResults(); syncSimIcon();
   const sel = $('#sim-type'); if (sel) sel.value = type;
   syncExec();
@@ -493,8 +508,8 @@ function selectScript(key) {
   codeEditor?.setText(ctxModel().scripts[key] ?? ''); showScript();
 }
 /** Put a validated model in every part of the page (tables, scripts, settings, diagram) as one undoable diagram change. */
-function loadModel(m, undoLabel) {
-  invalidateSimulationResults();
+function loadModel(m, undoLabel, {silent = false} = {}) {
+  clearSimulationResults({silent});
   sigInfo = {};
   let loaded = null;
   const previous = registry.submodels;
@@ -527,7 +542,7 @@ function renderCrumb() {
 }
 /** Puts the context model (root or submodel) in every part of the page. */
 function showContext(label) {
-  invalidateSimulationResults();
+  clearSimulationResults();
   const c = ctxModel(); if (path.length) normalizeSub(c);
   const loaded = c.diagram ? fromJSON(c.diagram, registry) : null;
   stack.applyState(loaded ? loaded.state : emptyState(FASTSIM_DOMAIN_ID), label);
@@ -650,9 +665,7 @@ function saveRunFiles(msg) {
 
 // ---------- files ----------
 function download(name, mime, text) {
-  const url = URL.createObjectURL(new Blob([text], {type: mime + ';charset=utf-8'}));
-  const a = el('a', {href: url, download: name}); document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  downloadBlob(new Blob([text], {type: mime + ';charset=utf-8'}), name, 2000);
 }
 async function saveModelFile(asNew = false) {
   const m = buildModel();
@@ -790,6 +803,9 @@ const AN_DEFAULT = {type: 'tran', dc: {param: '', start: 0, stop: 1, points: 11,
 let an = (() => { try { const s = JSON.parse(store.get(AN_KEY) ?? 'null'); return {...AN_DEFAULT, ...s, dc: {...AN_DEFAULT.dc, ...s?.dc}, ac: {...AN_DEFAULT.ac, ...s?.ac}}; } catch { return structuredClone(AN_DEFAULT); } })();
 const saveAn = () => store.set(AN_KEY, JSON.stringify(an));
 const AN_TYPES = ['op', 'dc', 'ac', 'tran'];
+/** Analyses disabled for now: operating point, parameter sweep and AC (future work: with PWM switching they must work on average values). Empty the set to re-enable them; engine code and tests stay. */
+const FUTURE_ANALYSES = new Set(['op', 'dc', 'ac']);
+if (FUTURE_ANALYSES.has(an.type)) { an.type = 'tran'; saveAn(); }
 function syncSimIcon() {
   const b = $('#sim-config'), name = `${tr('tb.simConfigTip')}: ${tr('an.' + an.type)}`;
   b.replaceChildren(strokeIcon('sim-' + an.type, {className: 'ce-icon'})); b.title = name; b.setAttribute('aria-label', name);
@@ -818,6 +834,7 @@ const REC_LINE = /^(mechanical|thermal|electrical): τmin=/;
 function kernelEngine() { const e = new URLSearchParams(location.search).get('engine'); return e === 'js' || e === 'wasm' ? e : 'auto'; }
 /** Fills the results panel with the engine's recommendation lines and final statistics. */
 function showStats(stats, recs) {
+  lastStatsArgs = [stats, recs];
   const box = $('#run-stats'), body = $('#run-stats-body'); body.replaceChildren();
   const nf = new Intl.NumberFormat('en', {useGrouping: false}), s = stats ?? {};
   const rows = [];
@@ -875,8 +892,28 @@ function showResults(result) {
   }
   return any;
 }
+function showReferenceError(msg) {
+  if (msg.code !== 'FASTSIM_MISSING_REFERENCE') return;
+  const regions = msg.regions ?? [];
+  const ids = new Set(regions.flatMap((r) => r.elements));
+  view.selectComponents(doc.state.components.filter((c) => [...ids].some((id) => id === c.id || id.startsWith(c.id + '_') || id.startsWith(c.id + '/'))).map((c) => c.id));
+  const dialog = el('dialog', {class: 'ce-win', 'aria-labelledby': 'reference-error-title'});
+  const title = el('h2', {id: 'reference-error-title'}, tr('reference.title'));
+  const body = el('div', {class: 'ce-win-body'});
+  body.append(el('p', {}, tr('reference.help')));
+  const list = el('ul');
+  for (const r of regions) list.append(el('li', {}, r.elements.join(', ') || r.nodes.join(', ')));
+  body.append(list);
+  const close = el('button', {type: 'button'}, tr('reference.back'));
+  close.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => dialog.remove(), {once: true});
+  const foot = el('div', {class: 'ce-win-foot'}); foot.append(close);
+  dialog.append(title, body, foot); document.body.append(dialog); dialog.showModal(); close.focus();
+}
+
 async function runSimulation() {
   if (running()) return;
+  if (FUTURE_ANALYSES.has(an.type)) { const m = tr('an.futureTip'); say(m); log(m, 'warn'); return; }
   if (modelPanel.hasErrors() || !simValid()) { const m = tr('run.invalid', {message: modelPanel.hasErrors() ? tr('tab.model') : tr('tab.sim')}); say(m); log(m, 'error'); return; }
   if (path.length) { const m = tr('sub.runInRoot'); say(m); log(m, 'warn'); return; }
   if (!doc.state.components.length && !model.netlist?.components?.length) { say(tr('run.empty')); log(tr('run.empty'), 'warn'); return; }
@@ -884,7 +921,7 @@ async function runSimulation() {
   if (!check.ok) { const text = tr('run.invalid', {message: check.message}); say(text); log(text, 'error'); return; }
   if (an.type === 'dc' || an.type === 'ac') return runSweep(m);
   const prevSel = wsPanel.selected();
-  invalidateSimulationResults();
+  clearSimulationResults({silent: true});
   const id = ++runId, t0 = performance.now(), recs = [], cut = {count: 0, max: 0};
 
   setRunning(true); say(tr('run.starting')); log(tr('run.starting'));
@@ -910,7 +947,7 @@ async function runSimulation() {
     }
     else if (msg.type === 'live') { if (liveRun) liveRun.names = msg.names; }
     else if (msg.type === 'chunk') { if (liveRun) liveRun.push(msg); }
-    else if (msg.type === 'error') fail(tr('run.error', {message: msg.message ?? '?'}));
+    else if (msg.type === 'error') { fail(tr('run.error', {message: msg.message ?? '?'})); showReferenceError(msg); }
     else if (msg.type === 'result') {
       endRun();
       if (msg.sigInfo) { sigInfo = msg.sigInfo; netMemo.state = null; try { view.refresh(); } catch (e) { console.error('RF', e.message); } }
@@ -949,6 +986,7 @@ function showOp(msg) {
 const csv = (t) => String(t ?? '').split(/[,\s;]+/).filter(Boolean);
 /** DC and AC sweeps: the Worker runs the model many times (analysis.js) and answers with the curves. */
 async function runSweep(m) {
+  if (FUTURE_ANALYSES.has(an.type)) return;
   const kind = an.type, s = an[kind], out = csv(s.out).length ? csv(s.out) : probeList().map((p) => p.name);
   const numeric = (value, unit = '') => { try { return parseEngineeringQuantity(value, unit); } catch { return NaN; } };
   const spec = kind === 'dc' ? {param: s.param, start: numeric(s.start), stop: numeric(s.stop), points: numeric(s.points), out}
@@ -960,7 +998,7 @@ async function runSweep(m) {
   if (!bad.length && (kind === 'dc' ? !(Number.isInteger(spec.points) && spec.points >= 1 && spec.points <= 2000 && Number.isFinite(spec.start) && Number.isFinite(spec.stop))
     : !(spec.amp > 0 && spec.fstart > 0 && spec.fstop >= spec.fstart && Number.isInteger(spec.points) && spec.points >= 1 && spec.points <= 500))) bad.push(tr('an.badRange'));
   if (bad.length) { const text = tr('run.invalid', {message: bad.join('; ')}); say(text); log(text, 'error'); return; }
-  invalidateSimulationResults();
+  clearSimulationResults({silent: true});
   const id = ++runId, t0 = performance.now();
   runContinuous = false; liveRun = null; setRunning(true); $('#pause-sim').hidden = true; say(tr('run.starting')); log(tr('run.starting'));
   let w;
@@ -973,7 +1011,7 @@ async function runSweep(m) {
     const msg = ev.data ?? {};
     if (msg.type === 'progress') { const pct = Math.max(0, Math.min(100, Math.round((msg.fraction ?? 0) * 100))); $('#run-progress').value = pct; say(tr('run.progress', {pct})); }
     else if (msg.type === 'log') log(String(msg.text ?? ''));
-    else if (msg.type === 'error') fail(tr('run.error', {message: msg.message ?? '?'}));
+    else if (msg.type === 'error') { fail(tr('run.error', {message: msg.message ?? '?'})); showReferenceError(msg); }
     else if (msg.type === 'sweepResult') {
       endRun();
       const r = msg.result, fig = nextFig++;
@@ -1015,6 +1053,12 @@ function selectTab(group, key) {
   if (t) tabLists[group].select(t);
 }
 
+/** Phone: one selected component offers its parameters in the bottom bar (same behaviour as the Spice page); drawing items use the selection bar's own settings. */
+function syncPropbar() {
+  const comps = selectedKeys.filter((k) => k.startsWith('c:'));
+  $('#propbar').hidden = !(view?.getTool() === 'select' && comps.length === 1 && selectedKeys.length === 1 && !view.getDrawingProperties?.().selected);
+}
+
 // ---------- inspector window (floating non-modal dialog on the selected component) ----------
 function mountInspector() {
   const insp = view.inspector, root = insp.element, win = el('dialog', {class: 'ce-win ce-insp-win', 'aria-label': tr('inspector.title')});
@@ -1047,7 +1091,7 @@ function plotSignals(names, {fresh = false} = {}) {
   if (fresh || !wsFig) { wsFig = Math.max(open, nextFig - 1) + 1; nextFig = wsFig + 1; shownFigs.push(wsFig); }
   const id = wsFig;
   const {spec} = tranWaveformSpec({nodes, time: r.t, nodeVoltages: volts, nodeTimes: times}, {id, labels: {time: tr('run.timeAxis'), volt: '', title: names.join(', ')}});
-  figures.apply({type: 'fig', ops: [{op: 'set', id, spec: {...spec, id}}], current: id});
+  figures.apply({type: 'fig', ops: [{op: 'set', id, spec: simStale ? staleSpec({...spec, id}) : {...spec, id}}], current: id});
   if (mobile?.isPhone()) mobile.showPanel('ws');
 }
 /** Wire colour classes: physical domain, signal or gate command (wire-style.js), with the dtype of the last run for signals; vectors are thicker. */
@@ -1081,7 +1125,9 @@ function wireInfo(wireId) {
       const drv = domain === 'signal' ? pd.find((x) => x.d?.kind === 'signal-out' && !x.label)?.p : null;   // the real driver, not a `from` label
       const info = drv && !path.length ? sigInfo[drv.componentId + '.' + drv.portId] : null;
       const command = domain === 'signal' && isCommandNet(n.ports.map((p) => ({component: doc.getComponent(p.componentId), port: p.portId})), names);
-      for (const w of n.wires) byWire.set(w, {'data-dom': domain, ...(command ? {'data-cmd': '1'} : {}), ...(bundle ? {'data-vec': '1', 'data-bundle': '1'} : {}), ...(info ? {'data-sig': info.dtype, ...(info.width > 1 ? {'data-vec': '1'} : {})} : {})});
+      // pins that always carry a vector (Clarke / Park) are drawn thick before any run
+      const vectorPin = n.ports.some((p) => vectorPinsOf(doc.getComponent(p.componentId)?.type).includes(p.portId));
+      for (const w of n.wires) byWire.set(w, {...(vectorPin ? {'data-vec': '1'} : {}), 'data-dom': domain, ...(command ? {'data-cmd': '1'} : {}), ...(bundle ? {'data-vec': '1', 'data-bundle': '1'} : {}), ...(info ? {'data-sig': info.dtype, ...(info.width > 1 ? {'data-vec': '1'} : {})} : {})});
     }
     netMemo = {state: doc.state, byWire};
   }
@@ -1092,6 +1138,44 @@ function showWorkspace(msg) {
   wsPanel.setRows([...(msg.workspace ?? []), ...summarizeSignals(msg.t, msg.signals, msg.rates)]);
 }
 
+/** Compilation errors must remain readable even when the inspector is re-rendered. */
+function showSimpleCError(message) {
+  const dialog=el('dialog',{class:'ce-win fs-simple-c-errors','aria-labelledby':'simple-c-error-title'});
+  const head=el('div',{class:'ce-win-head'}), title=el('h2',{id:'simple-c-error-title'},tr('simpleC.errorTitle'));
+  const body=el('div',{class:'ce-win-body'}), details=el('pre',{},message);
+  const foot=el('div',{class:'ce-win-foot'}), close=el('button',{type:'button',class:'ce-btn'},tr('inspector.close'));
+  head.append(title);body.append(details);foot.append(close);dialog.append(head,body,foot);
+  close.addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  document.body.append(dialog);dialog.showModal();close.focus();
+}
+
+// Simple C Function: the editor supplies the function body, while the wrapper supplies the aliases.
+function buildSimpleCPanel(comp, {h,t,get,apply}) {
+  if (comp.type !== 'simple_c') return null;
+  const status=h('p',{class:'eev-field-hint',role:'status'});
+  const button=h('button',{type:'button',class:'eev-btn',text:t('simpleC.compile')});
+  button.addEventListener('click',async()=>{
+    const source=String(get('cSource') ?? '');
+    if (!apply()) return;
+    const current=doc.getComponent(comp.id); if(!current || current.type!=='simple_c') return;
+    const nin=Number(current.params.nin), nout=Number(current.params.nout);
+    const signature=simpleCSignature(source,nin,nout);
+    const compiler=createCCompiler(); button.disabled=true; status.textContent=t('simpleC.compiling');
+    try {
+      const result=await compiler.compile({files:{'controller.c':simpleCSource(source,nin,nout)},entryPoints:simpleCExports,noMain:true});
+      if(result.exitCode!==0 || !result.wasm) throw new Error(result.stderr || result.stdout || 'Compilation failed');
+      const latest=doc.getComponent(comp.id);
+      const live=view.inspector.componentId===comp.id ? view.inspector.element : null;
+      const edited=live && (live.querySelector('[data-param=cSource]')?.value !== source || Number(live.querySelector('[data-param=nin]')?.value) !== nin || Number(live.querySelector('[data-param=nout]')?.value) !== nout);
+      if(edited || !latest || latest.type!=='simple_c' || simpleCSignature(latest.params.cSource,latest.params.nin,latest.params.nout)!==signature) throw new Error(t('simpleC.changed'));
+      stack.transaction('Compile Simple C Function', tx => { tx.setParam(comp.id,'cWasm',bytesToBase64(result.wasm)); tx.setParam(comp.id,'cStamp',signature); });
+      status.textContent=t('simpleC.success'); say(t('simpleC.success'));
+    } catch(e) { const message=simpleCDiagnostics(String(e?.message ?? e),source,nin,nout); status.textContent=t('simpleC.error',{message}); say(status.textContent); log(status.textContent,'error'); showSimpleCError(message); }
+    finally {compiler.dispose();button.disabled=false;}
+  });
+  return h('div',{class:'fs-simple-c-panel'},button,status);
+}
+
 // ---------- script block -> its function definition ----------
 const SAMPLED_FN = new Set(['nl_resistor', 'sat_inductor', 'nl_capacitor']);
 /** Name of the user function a block calls (script blocks; sampled nonlinear blocks in `fn` mode), or null. */
@@ -1099,23 +1183,40 @@ function scriptFnAt(key) {
   const c = key?.startsWith('c:') ? doc.getComponent(key.slice(2)) : null;
   if (!c) return null;
   if (c.type === 'script' || (SAMPLED_FN.has(c.type) && c.params.mode === 'fn')) return String(c.params.fn ?? 'myfn');
+  if (c.type === 'nlss') return String(c.params.fn || 'f');   // f(x,u,t); g (params.gn) is next to it in scripts.functions
   return null;
 }
-/** Opens Model > Scripts > functions, scrolled to `function ... fn(` with the name selected. */
-function openScriptFunction(fn) {
+/** Opens Model > Scripts > functions, scrolled to `function ... fn(` with the name selected and the editor focused.
+ *  `skeleton` (optional): text of a new function appended to the script when `fn` is not defined yet. */
+function openScriptFunction(fn, skeleton = null) {
   shell.expand('left'); mobile?.showPanel('model');
   selectTab('edit', 'scripts');
   const list = tabLists.scripts; list.select(list.tabs.find((t) => t.dataset.script === 'functions'));
-  const text = codeEditor.getText(), esc = fn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const m = new RegExp(`^[ \\t]*function\\b[^\\n]*?\\b(${esc})\\s*\\(`, 'm').exec(text);
-  if (!m) { say(tr('script.fnMissing', {name: fn})); return false; }
-  const from = m.index + m[0].lastIndexOf(m[1] + '(') , to = from + fn.length;
-  codeEditor.refresh(); codeEditor.reveal(from, to); say(tr('script.fnOpened', {name: fn}));
+  const cur = codeEditor.getText();
+  if (!skeleton && !findFunction(cur, fn)) { say(tr('script.fnMissing', {name: fn})); return false; }
+  const r = ensureFunction(cur, fn, skeleton ?? '');
+  if (r.created) { codeEditor.setText(r.text); ctxModel().scripts.functions = r.text; projectTabs.markDirty(); invalidateSimulationResults(); }
+  codeEditor.refresh(); codeEditor.reveal(r.from, r.to); codeEditor.focus?.();
+  say(tr(r.created ? 'script.fnCreated' : 'script.fnOpened', {name: fn}));
   return true;
 }
-function copyConsole() {
-  const text = $('#console-out').textContent;
-  navigator.clipboard?.writeText(text).then(() => say(tr('console.copied')), () => say(tr('console.copyFailed')));
+/** Buttons "go to the function" beside the f and g fields of the Non-linear state space block (creates the skeleton if missing). */
+function buildNlssPanel(comp, {t, get, h, fieldLine, apply}) {
+  if (comp.type !== 'nlss') return null;
+  for (const [param, kind, fallback] of [['fn', 'f', 'f'], ['gn', 'g', 'g']]) {
+    const line = fieldLine(param); if (!line) continue;
+    const label = t(kind === 'f' ? 'nlss.openF' : 'nlss.openG');
+    const b = h('button', {type: 'button', class: 'eev-btn eev-icon-btn', title: label, 'aria-label': label, 'data-field': 'open-' + kind}, strokeIcon('code', {className: 'ce-icon'}));
+    b.addEventListener('click', () => {
+      const name = String(get(param) ?? '').trim() || fallback, disc = String(get('domain') ?? comp.params.domain) === 'discrete';
+      const args = get('args') ?? comp.params.args;
+      apply();   // commits the fields (as OK would) so the name just typed is the one the block calls
+      openScriptFunction(name, nlssSkeleton(kind, name, {discrete: disc, args}));
+      if (matchMedia('(max-width: 900px)').matches) view.inspector.hide();   // on a phone the properties window covers the editor
+    });
+    line.insertBefore(b, line.querySelector('.eev-show-param'));   // between the field and its "show on screen" checkbox (append when there is none)
+  }
+  return null;
 }
 /** What the Folder panel saves: the model JSON, or the .evlm text when the open file is a text model. */
 function saveText4Folder(name) {
@@ -1128,11 +1229,12 @@ function saveText4Folder(name) {
 const LAYOUT_SPEC = Object.freeze({
   sizes: {left: {def: 320, min: 220, max: 760}, right: {def: 360, min: 240, max: 820}, console: {def: 180, min: 70, max: 620}, ws: {def: 210, min: 90, max: 640}},
   panels: ['left', 'right', 'console'],
+  collapsed: {console: true},   // the Warnings / Output panel starts minimized to its tab bar
 });
 function initFastSimShell() {
   const MIN_CENTER = 320, RAIL = 44, SPLIT = 8, FIG_MIN = 140, layout = $('#ce-layout');
   const side = (name) => (st) => (st.collapsed[name] ? RAIL : st.sizes[name]);
-  return initDockShell({layout, store, tr, storageKey: 'eevl-fast-sim-layout-v2', spec: LAYOUT_SPEC,
+  return initDockShell({layout, store, tr, storageKey: 'eevl-fast-sim-layout-v3', spec: LAYOUT_SPEC,
     splits: {
       left: {axis: 'x', sign: 1, cssVar: '--ce-w-left', el: $('#split-left'), total: () => layout.clientWidth, reserved: (st) => side('right')(st) + MIN_CENTER + 2 * SPLIT, disabled: (st) => st.collapsed.left},
       right: {axis: 'x', sign: -1, cssVar: '--ce-w-right', el: $('#split-right'), total: () => layout.clientWidth, reserved: (st) => side('left')(st) + MIN_CENTER + 2 * SPLIT, disabled: (st) => st.collapsed.right},
@@ -1141,7 +1243,7 @@ function initFastSimShell() {
     },
     panels: Object.fromEntries([
       ['left', 'dock-left', 'leftDock', ['chevron-left', 'chevron-right']], ['right', 'dock-right', 'rightDock', ['chevron-right', 'chevron-left']],
-      ['console', 'panel-console', 'console.title', ['down', 'chevron-right']],
+      ['console', 'panel-console', 'console.title', ['down', 'chevron-up']],
     ].map(([n, id, titleKey, icons]) => [n, {button: $('#collapse-' + n), el: $('#' + id), titleKey, icons, layoutClass: n + '-collapsed'}])),
     onResize: () => codeEditor?.refresh(),
   });
@@ -1156,9 +1258,9 @@ async function boot() {
   system.addEventListener('change', () => { if (theme === 'auto') applyTheme(theme); });
   $('#theme').addEventListener('change', (e) => { theme = e.target.value; store.set('eevl-theme', theme); applyTheme(theme); });
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
-  translateStatic(); fillExamples(); syncSimIcon();
+  mountConsole(); translateStatic(); fillExamples(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; }, extraPanel: (comp, api) => buildIntegratorPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, extraPanel: (comp, api) => buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {
@@ -1188,7 +1290,10 @@ async function boot() {
   simulationSummary = mountSimulationSummary($('#run-sim'), {root:$('#sim-dialog'),config:$('#sim-config'),read:()=>{
     const field=id=>{const e=$(id);return e?.getAttribute('aria-invalid')==='true'?'':e?.value;};
     const type=field('#sim-type');
-    return {type,end:type==='ac'?field('#sim-ac-fstop'):field('#sim-tStop'),source:field('#sim-dc-param'),start:type==='ac'?field('#sim-ac-fstart'):field('#sim-dc-start'),stop:field('#sim-dc-stop'),points:field('#sim-dc-points'),continuous:$('#sim-continuous')?.checked};
+    const dt=field('#sim-dt'), events=!!$('#sim-switchingEvents')?.checked, mode=$('#sim-resolution')?.value;
+    const resolution=formatEventResolution({events,auto:mode==='auto',quant:mode==='custom'?field('#sim-eventQuant'):1/Number(mode)});
+    return {type,end:type==='ac'?field('#sim-ac-fstop'):field('#sim-tStop'),source:field('#sim-dc-param'),start:type==='ac'?field('#sim-ac-fstart'):field('#sim-dc-start'),stop:field('#sim-dc-stop'),points:field('#sim-dc-points'),continuous:$('#sim-continuous')?.checked,dt,resolution,
+      title:type==='tran'&&dt?[tr('sim.summaryStep'),resolution&&tr(mode==='auto'?'sim.summaryEventsAuto':'sim.summaryEvents')].filter(Boolean).join('\n'):undefined};
   }});
   initTabs('edit', $('[data-tabs=edit]'), (t) => { if (t.id === 'tab-scripts') codeEditor?.refresh(); if (t.id === 'tab-model') { if (!textDirty && !path.length && textEditor) { try { textEditor.setText(printModelText(buildModel(), printOpts())); } catch (e) { say(String(e?.message ?? e)); } } textEditor?.refresh?.(); } });
   $('#tab-parts')?.addEventListener('click', () => selectTab('edit', 'components'));   // phone navigation: Components / Model open that tab of the left column
@@ -1199,6 +1304,7 @@ async function boot() {
   textEditor = await createCodeEditor({host: $('#text-host'), label: tr('text.label'), text: '', onChange: () => { textDirty = true; textConfirm = null; projectTabs.markDirty(); invalidateSimulationResults(); }});
   refreshTextState();
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-fast-sim-figures'});
+  projectTabs.registerState('sim', {capture: captureSim, restore: restoreSim, size: estimateBytes, budget: SIM_STATE_BUDGET, onEvict: (name) => say(tr('run.evicted', {name}))});
   wsPanel = createWorkspacePanel({body: $('#ws-body'), table: $('#ws-table'), empty: $('#ws-empty'), newFig: $('#ws-newfig'), tr, getLang: () => lang, onPlot: plotSignals, menu: (row) => {
     const sig = row.kind === 'signal', id = row.name.replace(/[^A-Za-z0-9_]/g, '_');
     const lines = sig ? ['figure;', `plot(t, ${id});`, `title('${row.name}'); grid on;`] : ['figure;', `plot(${row.name});`, `title('${row.name}'); grid on;`];
@@ -1215,17 +1321,21 @@ async function boot() {
   }});
   folder = createFolderPanel({host: $('#folder-body'), tr, extensions: ['.json', '.evlm'], getLang: () => lang, dbName: 'eevl-fast-sim', onOpen: (text, name) => openModelText(text, name), getSave: saveText4Folder});
 
+  // Collapsed rail: the small folder button picks (or reopens) a folder, then unfolds the dock on the Folder tab, as the rail of EEVL Scripts does.
+  $('#dock-folder-pick').addEventListener('click', async () => { await folder.pick(); if (folder.hasFolder()) { shell.expand('left'); selectTab('edit', 'folder'); } });
   $('#palette-folder-search').addEventListener('click', () => openModelSearch());
   $('#palette-search').addEventListener('input', filterPalette); $('#cats-toggle').addEventListener('click', toggleAllCats);
   stack.subscribe(() => probeLayer.redraw()); stack.subscribe(() => projectTabs.markDirty()); stack.subscribe(invalidateSimulationResults);
   stack.subscribe(() => subPanel.renderExternal());
+  $('#prop-open').addEventListener('click', () => { const k = selectedKeys.find((x) => x.startsWith('c:')); if (k) { view.inspector.show(k.slice(2)); view.inspector.focus(); } });
+  view.svg.addEventListener('eev-tool', syncPropbar);
   view.svg.addEventListener('dblclick', () => {
     if (selectedKeys.length !== 1) return;
     const k = instanceKeyAt(selectedKeys[0]), fn = scriptFnAt(selectedKeys[0]);
     if (k) openSub(k); else if (fn) openScriptFunction(fn);
   });
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); syncSimIcon(); shell.refreshLabels(); folderSearch?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); syncLive(); modelPanel.refreshLabels(); showSimFields(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); syncSimIcon(); shell.refreshLabels(); folderSearch?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); syncLive(); modelPanel.refreshLabels(); showSimFields(); simulationSummary?.refresh(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => view.setTool('select'));
@@ -1236,7 +1346,7 @@ async function boot() {
   on('#tool-wire', () => view.setTool('wire')); on('#tool-erase', () => view.setTool('erase'));
   on('#act-new', newModelAction); on('#act-save-file', saveModelFile); on('#act-open-file', () => $('#file-input').click());
   on('#text-generate', generateText); on('#text-apply', applyText); on('#text-save', saveText);
-  on('#run-sim', runSimulation); on('#stop-sim', stopSimulation); on('#console-clear', () => $('#console-out').replaceChildren()); on('#console-copy', copyConsole);
+  on('#run-sim', runSimulation); on('#stop-sim', stopSimulation);
   $('#example-select').addEventListener('change', (e) => { const id = e.target.value; e.target.value = ''; if (id) openExample(id); });
   $('#file-input').addEventListener('change', async (e) => {
     const f = e.target.files?.[0]; e.target.value = '';
@@ -1254,7 +1364,7 @@ async function boot() {
     else if (k === 'enter') { e.preventDefault(); runSimulation(); }
   });
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__fastSimTest = {folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, applyText, parseModelText, printModelText};
+    window.__fastSimTest = {projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, applyText, parseModelText, printModelText};
   }
   document.documentElement.dataset.ready = '1';
 }

@@ -13,6 +13,6 @@ export function commandNames(components) {
  */
 export function isCommandNet(members, names) {
   return members.some(({component: c, port}) => (port === 'g' && GATED.has(c.type))
-    || (c.type === 'pwm' && (port === 'g' || port === 'gn'))
+    || (c.type === 'pwm' && /^g\d?n?$/.test(port))
     || (c.type === 'label' && names.has(String(c.params.name))));
 }

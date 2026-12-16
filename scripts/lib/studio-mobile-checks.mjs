@@ -1,6 +1,6 @@
+import { createStudioHarness, sleep } from './studio-harness.mjs';
 // Verificações da interface compacta do EEVL Scripts (celular 390x844 com toque e desktop 1366x768) em Chrome real,
 // usadas por scripts/check-script-studio-browser.mjs (--only-mobile). Ferramenta de desenvolvimento; fora de `npm test`.
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const KEYS = { F12: { code: 'F12', vk: 123 }, Enter: { code: 'Enter', vk: 13, text: '\r' }, Escape: { code: 'Escape', vk: 27 }, ArrowDown: { code: 'ArrowDown', vk: 40 }, Space: { code: 'Space', vk: 32, text: ' ' } };
 
 // Capturas opcionais: EEVL_SHOTS=/pasta grava PNGs (Page.captureScreenshot) nos pontos de verificação; sem a variável, nada é gravado.
@@ -14,14 +14,7 @@ async function shot(cdp, name, clip) {
 }
 
 export async function runMobileChecks({ cdp, events, base }) {
-  const results = [];
-  const record = (name, ok, detail = '') => results.push({ name, status: ok ? 'PASS' : 'FAIL', detail: ok ? '' : String(detail) });
-  const test = async (name, fn) => { try { const r = await fn(); record(name, r === undefined || r === true, r); } catch (e) { record(name, false, (e && e.message) || e); } };
-  const ev = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
+  const { results, record, test, ev, SH } = createStudioHarness({ cdp });
   const waitFor = async (expr, ms = 8000) => {
     const t0 = Date.now();
     for (;;) {
@@ -38,7 +31,6 @@ export async function runMobileChecks({ cdp, events, base }) {
     await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...p });
     await sleep(80);
   };
-  const SH = "document.getElementById('cm-host').shadowRoot";
   const CODE = Array.from({ length: 60 }, (_, i) => `x${i} = ${i} + 1;`).join('\n');
   let scriptId = null;
   const open = async ({ mobile, lang = 'pt-BR', theme = 'light' }) => {

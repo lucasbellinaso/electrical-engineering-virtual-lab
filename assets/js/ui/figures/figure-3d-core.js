@@ -25,11 +25,11 @@ const DEPTH_LEVELS = 1073741823; // 2^30 - 1
 // ---- utilidades ---------------------------------------------------------------------------------------
 
 const r1 = (v) => Math.round(v * 10) / 10;
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+import { clamp, escapeHtml } from '../../util.js';
 const isHex = (c) => typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c);
 /** Cor segura para atributos SVG (a especificação pode vir de outra janela): só #rrggbb. */
 export const safeColor = (c, fallback = '#000000') => (isHex(c) ? c.toLowerCase() : fallback);
-export function esc(s) { return String(s).replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])); }
+export const esc = escapeHtml;
 const defaultFmt = (v) => String(Number(Number(v).toPrecision(6)));
 
 /** Tema padrão se faltar (nunca falha por um tema incompleto). */

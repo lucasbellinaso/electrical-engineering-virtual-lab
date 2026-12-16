@@ -6,9 +6,9 @@ const plain = (v) => Array.isArray(v) ? Array.from(v, plain) : (v !== null && ty
 const wrap = (r) => typeof r === 'function' ? (...a) => plain(r(...a)) : plain(r);
 const siso = Object.fromEntries(Object.entries(sisoVm).map(([k, f]) => [k, (...args) => wrap(f(...args))]));
 import * as C from '../assets/js/core/control.js';
+import { nearAbs as near } from './helpers/harness.mjs';
 
 const R2D = 180 / Math.PI;
-const near = (a, b, tol, msg = '') => assert.ok(Math.abs(a - b) <= tol, `${msg} ${a} vs ${b} (tol ${tol})`);
 const nearArr = (a, b, tol) => {
   assert.equal(a.length, b.length, `comprimento ${a.length} vs ${b.length}`);
   a.forEach((v, i) => near(v, b[i], tol, `[${i}]`));

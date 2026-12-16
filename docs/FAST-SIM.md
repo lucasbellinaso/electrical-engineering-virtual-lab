@@ -155,7 +155,7 @@ Portas: `e` = elétrica (`kind:'electrical', domain:'electrical'`), `m` = mecân
 (`kind:'electrical', domain:'mechanical'`), `th` = térmica (`kind:'electrical', domain:'thermal'`),
 `in`/`out` = sinal (`signal-in`/`signal-out`, `domain:'signal'`).
 
-**Contagens de portas são parâmetros.** (Também `logic`/`minmax` com `n`, `selector` com `mode` e `mathfn` com `fn`: ver a tabela abaixo.) `sum` (`signs`: uma entrada por sinal), `product`, `mux` e `demux` (`n`) e `script` (`nin`, `nout`) têm uma única entrada
+**Contagens de portas são parâmetros.** (Também `logic`/`minmax` com `n`, `selector` com `mode` e `mathfn` com `fn`: ver a tabela abaixo.) `sum` (`signs`: uma entrada por sinal), `product`, `mux` e `demux` (`n`) `script` e `expression` (`nin`, `nout`) têm uma única entrada
 na paleta; o descritor do editor declara `ports` como função dos parâmetros (mecanismo genérico do editor, ver `docs/VISUAL-EDITOR.md`, "Portas dependentes de
 parâmetros"), de modo que mudar o parâmetro no inspetor acrescenta ou remove portas (ids `u1..un`, `y1..ym`; o bloco cresce com as portas, no máximo 16 de cada lado)
 e os fios nas portas removidas são apagados no mesmo passo de desfazer. Os tipos antigos de cada contagem (`sum3`, `sum4`, `mux3`, `mux4`, `mux6`, `demux3`, `demux4`,
@@ -191,8 +191,8 @@ Com eventos ativos, a rede avança com o valor no ponto médio de cada trecho. S
 | `igbt` | e: `c`,`e`; in: `g`; th: `j` (opcional) | `level` (`basic`, padrão, ou `ideal`: sem `Vce0`, `Vf`, `rce`, `rf` nem energias de comutação; como o `diode`), `Ron`, `Roff`, `Vce0`, `rce`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j` (0 = sem capacitância de junção), `Tj0`; opcionais (padrão 0 = sem efeito): `alphaR` (1/K), `kVce0`, `kVf` (V/K), `alphaE` (1/K), `Tref` (°C, 25) — dependência da temperatura de junção, seção 8 |
 | `vgnd` | e: `p` | `V` (fonte CC entre `p` e o terra) |
 | `cinductor` | e: `a1`,`b1`,`a2`,`b2` | `L1`, `L2`, `k` (\|k\| < 1), `i1`, `i2`, `rpar` (indutores acoplados; mútua `M = k√(L1 L2)`; difere do SPICE, que liga dois indutores por `partner`) |
-| `transformer` | e: `p1`,`p2`,`s1`,`s2` | `lm`, `n1`,`n2`, `r1`,`r2`, `ll1`,`ll2`, `rpar`, `ideal` (`auto`\|`true`\|`false`; ver "Transformadores" na seção 8) |
-| `transformer3`…`transformer6` | e: `w1a`,`w1b`…`w6a`,`w6b` | `lm`, `rpar`, `ideal`, `n1..nN`, `r1..rN`, `ll1..llN` |
+| `transformer` | e: `p1`,`p2`,`s1`,`s2` | `level` (`ideal`\|`equivalent`\|`coupled`), `n1`,`n2`, `lm`, `rpar`, `r1`,`r2`, `ll1`,`ll2`, `L1`,`L2`,`k`,`mut` (seção 8) |
+| `transformer3`…`transformer6` | e: `w1a`,`w1b`…`w6a`,`w6b` | `level` (`ideal` ou `equivalent`), `lm`, `rpar`, `n1..nN`, `r1..rN`, `ll1..llN` |
 | `nl_resistor` | e: `p`,`n` | `mode` (`table`\|`fn`), `v`, `i` (tabela (v, i)), `fn`, `range`, `n` (função amostrada), `gmin` (S) — ver "Elementos não lineares" na seção 8 |
 | `diode_curve` | e: `a`,`k` | `Is`, `n`, `Vt`, `range`, `segments`, `gmin` (Shockley amostrado em PWL) |
 | `sat_inductor` | e: `p`,`n` | `mode` (`simple`\|`table`\|`fn`), `Lunsat`, `Lsat`, `Isat`; `i`, `lambda` (tabela (i, λ)); `fn`, `range`, `n`; `i0`, `rpar` |
@@ -236,7 +236,7 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `step` | out: `y` | `t0`, `before`, `after` |
 | `sine` | out: `y` | `amp`, `f`, `phase`, `offset`, `startTime`, `beforeStart` |
 | `ramp` | out: `y` | `slope`, `t0` |
-| `carrier` | out: `y` | `f`, `min`, `max`, `phase` (triangular), `duty` (fração do período em subida: 0,5 simétrica, 1 dente de serra subindo, 0 descendo) |
+| `carrier` | out: `y` | `f`, `min`, `max`, `phase` (triangular), `duty` (fração do período em subida: 0,5 simétrica, 1 dente de serra subindo, 0 descendo). Na paleta é o bloco "Sinal de portadora" de "Lógica e PWM" (também é um dos tipos do bloco de fonte); o inspetor escolhe triangular ou dente de serra por ícones |
 | `pulse` | out: `y` | `timing`: `freq` (`v1`, `v2`, `td`, `f`, `duty`: sinal PWM) ou `times` (`v1`, `v2`, `td`, `tr`, `tf`, `pw`, `per`, como o `PULSE` do SPICE; `tr`/`tf` 0 = borda ideal) |
 | `points` | out: `y` | `t`, `y` (pontos), `interp` (`linear` = PWL, `steps`); antes do primeiro e depois do último o valor se mantém |
 | `random` | out: `y` | `dist` (`gaussian`: `mean`, `sigma`; `uniform`: `min`, `max`), `period`, `seed` (mesma semente, mesmo sinal) |
@@ -250,13 +250,14 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `dtf` | in: `u`; out: `y` | `num`, `den`, `Ts`, `offset` (padrão 0; ver "Tempo discreto e múltiplas taxas"); `dmethod` opcional (+ `wc` no `prewarp`): `num`/`den` são então os da FT **contínua**, discretizados por `Ts` |
 | `ss` | in: `u` (largura m); out: `y` (largura p) | `A` (n×n), `B` (n×m), `C` (p×n), `D` (p×m), `x0` (n) — expressões do EEVL Scripts, ex. `[0 1; -100 -2]`. Contínuo `x' = Ax+Bu`, `y = Cx+Du`, ZOH exato com o `dt` da simulação (`c2d`); feedthrough se `D ≠ 0`; saída extrapolada para `pwm`/`compare` como `tf`. Complexo: matrizes reais ⇒ `re` e `im` independentes. |
 | `dss` | in: `u`; out: `y` | mesmos de `ss` + `Ts` (e `dmethod`/`wc` opcionais, como em `dtf`): `x[k+1] = Ax[k]+Bu[k]`, `y[k] = Cx[k]+Du[k]` nos instantes `offset + n·Ts` (`offset` opcional, padrão 0); sinal discreto (seção 9, "Tempo discreto e múltiplas taxas"). |
-| `integrator` | in: `u` (+ `r` reset, `h` pausa conforme `layout`); out: `y` | `x0`, `lower`, `upper` (complexo: `lower`/`upper` limitam o módulo), `method`: `tustin` (padrão), `predictive` ou `euler`; `layout`: `normal` (padrão) \| `reset` (entradas `u`, `r`) \| `reset-pause` (entradas `u`, `r`, `h`); ver "Integrador: reset e pausa" |
+| `integrator` | in: `u` (+ `r` reset, `h` pausa conforme `layout`); out: `y` | `x0`, `lower`, `upper` (complexo: `lower`/`upper` limitam o módulo), `method`: `tustin` (padrão), `predictive` ou `euler`; `layout`: `normal` (padrão) \| `reset` (entradas `u`, `r`) \| `reset-pause` (entradas `u`, `r`, `h`) \| `wrap-pause` (entradas `u`, `h`: só a pausa; o estado **volta** dentro de `[lower, upper)` em vez de saturar, como um módulo; sem limites finitos vale `[0, 2π)`; só real): integra uma velocidade angular em um ângulo de uma volta (PLL); ver "Integrador: reset e pausa" |
 | `dintegrator` | in: `u` (+ `r`, `h`); out: `y` | integrador de tempo discreto (só real): `Ts`, `offset`, `x0`, `lower`, `upper`, `layout` e a regra: `dmethod` (método de discretização de `1/s`, domínio *discretizado*) ou `imethod` = `forward` \| `backward` \| `trapezoidal` (domínio *discreto*); ver "Domínio contínuo, discretizado e discreto" |
 | `saturation` | in: `u`; out: `y` | `lower`, `upper` (escalares ou vetores da largura do sinal; exige `lower < upper`, erro ao iniciar a simulação; entrada complexa: limita o módulo e preserva o ângulo) |
 | `dynamic_saturation` | in: `u`, `up`, `lo`; out: `y` | — (`y = min(max(u, lo), up)`; larguras por broadcast; se `lo > up` vale `up`) |
 | `rate_limiter` | in: `u`; out: `y` | `rising`, `falling` (unid./s; `falling` negativo como no Simulink, positivo vale como −\|falling\|), `y0` — `y_k = y_{k-1} + clamp(u_k − y_{k-1}, falling·dt, rising·dt)`, `y_0 = y0`; por elemento |
 | `deadzone` | in: `u`; out: `y` | `start`, `end` — `y = 0` em [start, end], `u − end` acima, `u − start` abaixo (`start <= end`) |
 | `relay` | in: `u`; out: `y` | `on`, `off`, `yon`, `yoff`, `y0` — histerese: liga em `u >= on`, desliga em `u <= off`, mantém entre os limiares (`off <= on`; `y0` escolhe o estado inicial) |
+| `unwrap` | in: `u`; out: `y` | "Enrolar / desenrolar ângulo" (Matemática). `mode`: `unwrap` (padrão) \| `wrap`, escolhido por ícones; `period` (padrão `2*pi`; `360` para graus). **Desenrolar**: `y_k = y_{k-1} + (u_k − u_{k-1})` trazido para `[−período/2, período/2)`; a 1ª amostra passa sem mudança (como o `unwrap` do EEVL Scripts, em tempo de simulação; guarda a fase anterior e as voltas). **Enrolar**: leva um ângulo contínuo a `[−período/2, período/2)` (−π a π), sem estado |
 | `backlash` | in: `u`; out: `y` | `width`, `y0` — folga: `y = u − w/2` se `u > y + w/2`, `y = u + w/2` se `u < y − w/2`, senão mantém |
 | `circbuf` (buffer circular) | in: `u` (escalar); out: `y` (vetor de `size` elementos) | `Ts`, `size` (inteiro ≥ 1), `x0` (enchimento inicial, 0), `offset` — a cada `Ts` a amostra atual entra numa fila circular de `size` posições e a saída é o vetor **mais recente primeiro**: `y[0] = u[n]`, `y[1] = u[n−1]`, …, `y[size−1] = u[n−size+1]` (os elementos ainda sem amostra valem `x0`); tem passagem direta (a saída inclui a amostra do mesmo instante) e segura o vetor entre amostras. Mesmas regras de período dos demais blocos discretos (Ts múltiplo inteiro de `dt` e do Ts de uma entrada discreta; saída discreta, aviso de D/A ausente se entrar na parte contínua sem `zoh`). O período e a frequência base (fs, ωs) aparecem só no inspetor, abaixo de `Ts`. Sinal real escalar na entrada |
 | `quantizer` | in: `u`; out: `y` | `Ts`, `bits`, `levels`, `inMin`, `inMax`, `outMin`, `outMax` (e `q` legado); `dtype: 'int'` (só netlist) emite o índice do nível em vez do valor. Ver "Quantizador" abaixo |
@@ -265,22 +266,26 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `delayn` | in: `u`; out: `y` | `Ts`, `N` (inteiro ≥ 1), `x0`, `offset` — atraso de N amostras, z⁻ᴺ: `y[n] = u[n−N]`, as N primeiras saídas valem `x0` (fila circular de N posições); com N = 1 coincide com `delay`; o símbolo mostra z⁻ᴺ |
 | `tdelay` (atraso e^(−sτd), em Matemático) | in: `u`; out: `y` | `tau` (s), `x0` — y(t) = u(t − τd), em um buffer circular amostrado no passo da simulação; τd fora dos múltiplos do passo é interpolado linearmente; τd menor que um passo vale um passo (com aviso); sem passagem direta (fecha malhas); antes de t = τd a saída é `x0`; vetores e complexos como no `delay` |
 | `sampler` (amostrador) | in: `u`; out: `y` | `Ts` (s; número ou expressão, como `1/fs` ou `Ts0/10`), `offset`: transforma o sinal em discreto (amostras em `offset + n·Ts`); `fs = 1/Ts` e `ωs = 2π/Ts` não são parâmetros: o inspetor os mostra, pequenos, logo abaixo do campo Ts (não no canvas) (seção 9, "Tempo discreto e múltiplas taxas") |
-| `compare` | in: `a`,`b`; out: `y` (bool) | `op` (`>`,`<`,`>=`,`<=`) |
+| `compare` | in: `a`,`b`; out: `y` (bool) | `op` (`>`,`<`,`>=`,`<=`). Desenho: triângulo comparador do EEVL Spice; + marca a entrada que precisa ser a maior (`a` em `>`/`>=`, `b` em `<`/`<=`) |
 | `not` | in: `u`; out: `y` | — |
-| `pwm` | in: `m`, `c`; out: `g`, `gn` | `deadTime` (s) — `g = m > c`, `gn` complementar com tempo morto |
+| `latch` | in: `s`,`r`; out: `q`,`qn` (bool) | Latch SR: `priority` (`reset` padrão \| `set`, quando S = R = 1), `q0` (`0` \| `1`). `qn` = não `q`. Com `switchingEvents` comuta no instante exato de S e R |
+| `pwm` | in: `m` (`m2`, `m3`), `c` (só com portadora externa; marcada no desenho por uma pequena onda triangular ao lado do pino); out: `g`, `gn` (`g2`, `g2n`, `g3`, `g3n`) | `n` (1 a 3 entradas, um par de saídas por entrada, mesma portadora); `carrier` (`external` padrão \| `triangle` \| `sawtooth`); com portadora interna `f` (Hz), `min`, `max`, `phase` (graus); `deadTime` (s) — `g = m > c`, `gn` complementar com tempo morto |
 | `datatype` | in: `u`; out: `y` | `to` (`bool` ≠0, `int`, `real`, `complex`), `round` (`round`\|`floor`\|`ceil`\|`trunc`, para `int`) |
 | `real2complex` | in: `re`, `im`; out: `z` | — (`z = re + j·im`, broadcast de larguras) |
 | `complex2real` | in: `z`; out: `re`, `im` | — |
 | `abs_angle` | in: `z`; out: `abs`, `ang` | — (`|z|` e `atan2(im, re)` em rad) |
+| `absval` | in: `u`; out: `y` | — (`|z|`; entrada complexa somente; os quatro formam o item único "Funções complexas", escolhidos por ícone) |
 | `mux` | in: `u1..un`; out: `y` | `n` (1 a 16, padrão 2) |
 | `demux` | in: `u`; out: `y1..yn` | `n` (1 a 16, padrão 2) |
 | `selector` | in: `u` (e `idx` se `mode: 'port'`); out: `y` | `indices` (base 1 como no MATLAB; vetor ou expressão: `[1 3]`, `2:4`), `mode` (`fixed` \| `port`) — `y = u(indices)`, qualquer dtype (complexo incluso). `fixed`: índice não inteiro ou fora de 1..largura(u) = erro de compilação. `port`: `idx` dá os índices em tempo de execução (largura de `y` = largura de `idx`); arredonda, limita a [1, largura(u)] e emite um único aviso (`aviso:` no log) |
-| `logic` | in: `u1..un`; out: `y` (bool) | `n` (1 a 16, padrão 2), `op` (`and` \| `or` \| `xor` (paridade ímpar) \| `nand` \| `nor`) — elemento a elemento, broadcast escalar; entrada ≠ 0 é verdadeira; complexo = erro |
+| `logic` | in: `u1..un`; out: `y` (bool) | `n` (1 a 16, padrão 2), `op` (`and` \| `or` \| `xor` (paridade ímpar) \| `nand` \| `nor`) — elemento a elemento, broadcast escalar; entrada ≠ 0 é verdadeira; complexo = erro. Desenho: porta IEEE do EEVL Spice conforme `op`, escolhida por ícones nas propriedades |
 | `minmax` | in: `u1..un`; out: `y` | `n` (1 a 16, padrão 2), `op` (`min` \| `max`) — `n ≥ 2`: elemento a elemento com broadcast; `n = 1`: reduz os elementos do vetor a um escalar; só real/int/bool (complexo = erro de compilação); dtype = tipo comum |
 | `mathfn` | in: `u` (e `v` se `fn` = `atan2`/`mod`); out: `y` | `fn`: `abs sqrt exp log sin cos tan atan sign floor ceil round square reciprocal conj atan2 mod` (`round` = meio para longe de zero; `mod` com o sinal de `v`, `mod(u,0) = u`; `sqrt`/`log` de real negativo dão NaN). Complexo: `abs` → real; `conj exp log sqrt` (ramo principal) `square reciprocal` → complexo; as demais = erro de compilação. `floor ceil round sign abs square conj` de int/bool → int |
+| `expression` | in: `u1…uN` (nas equações: `x1…xN`); out: `y1…yM` | `nin`, `nout`; `expr` (= `y1`), `expr2`…`exprM`: uma expressão de uma linha por saída, na sintaxe dos scripts. Vale `t`, constantes do modelo, variáveis do `init`, parâmetros do submodelo e funções da biblioteca e de `scripts.functions`; com vetores, operação elemento a elemento usa `.*`, `./`, `.^`. Opcionais `Ts`/`offset`. Uma saída não usa outra. Compilada como um bloco `script` (sem `eval`) |
 | `sigswitch` | in: `u1`, `ctrl`, `u3`; out: `y` | `criterion` (`>=` \| `>` \| `~=0`), `threshold` — `y = u1` se `criterion(ctrl)` senão `u3`; larguras por broadcast escalar; dtype = tipo comum de `u1` e `u3` (complexo aceito nelas, não em `ctrl`) |
-| `abc2dq` | in: `abc`, `theta`; out: `dq` | — (transformação de Park invariante em amplitude) |
-| `dq2abc` | in: `dq`, `theta`; out: `abc` | — |
+| `abc2ab` / `ab2abc` | in: `abc` (ou `ab`); out: `ab` (ou `abc`) | `scaling` (`amplitude` padrão, `power`), `zeroseq` (`no`/`yes`: leva a componente γ) — Clarke |
+| `abc2dq` / `dq2abc` | in: `abc` (ou `dq`), `theta`; out: `dq` (ou `abc`) | `scaling`, `zeroseq`, `refaxis` (eixo na fase a com θ=0: `d` padrão, `q`), `qaxis` (`lead` padrão, `lag`) |
+| `ab2dq` / `dq2ab` | in: `ab` (ou `dq`), `theta`; out: `dq` (ou `ab`) | `zeroseq`, `refaxis`, `qaxis` — Park; as seis formam o item único Clarke/Park, escolhidas por ícone |
 | `script` | in: `u1..un`; out: `y1..ym` | `fn` (nome), `nin`, `nout` (1 a 16; padrão 2 e 2 no editor), `Ts` (0 = cada passo), `offset` (com `Ts > 0`), `state` (nome em `states`; opcional), `args` (expressões separadas por vírgula; opcional), `withTime` (padrão 1) |
 | `probe` | in: `u` | `name` (registra o sinal para o `post` e gráficos) |
 | `label` (rótulo único; `net_label`, `netlabel`, `th_label`, `goto` e `from` antigos abrem como `label`, com a porta `u`/`y` virando `p`) | `any` (curinga) | `name` — rótulo de rede do editor (`netLabel`): mesmo nome = mesma rede, sem fio, para qualquer tipo de porta (elétrica, mecânica, térmica, sinal). O pino `any` assume o tipo da rede e não conta nas regras de tipo, domínio e driver. O editor recusa o fio ou o nome que ligaria tipos diferentes ou dois drivers de sinal (X vermelho com o motivo ao arrastar o fio). Só nomeiam redes: são removidos do netlist de simulação. |
@@ -296,6 +301,16 @@ a saída é discreta e segue as regras de transição de taxa descritas adiante.
 *Compatibilidade:* modelos salvos com o passo `q` (`q` > 0) seguem como antes (`y = q·round(u/q)`; o editor mostra `q` como campo legado); `q = 0`, o padrão dos blocos novos, escolhe a forma por bits, níveis e faixa
 (um bloco antigo com `q = 0`, que deixava o sinal passar, passa a quantizar com os padrões acima).
 Testes: `tests/fastsim-quantizer.test.mjs`, `tests/fastsim-dtypes.test.mjs`.
+
+**Simple C Function:** bloco discreto programável em C. Nas propriedades, escolha `Ts > 0`, a quantidade de entradas e saídas escalares (1 a 16), escreva o corpo da função e selecione **Compilar**. No código, `x1`, `x2`, … são aliases de `in[0]`, `in[1]`, …; `y1`, `y2`, … são aliases de `out[0]`, `out[1]`, …. Os sinais são convertidos para `float` (32 bits) na entrada e os resultados retornam ao Fast Sim. Exemplo:
+
+```c
+static float acumulador = 0.0f;
+acumulador += x1;
+y1 = acumulador;
+```
+
+O corpo é chamado uma vez em cada amostragem e as saídas são retidas entre amostragens. Cada instância mantém sua própria memória `static`, reinicializada em cada simulação. Alterar o código ou o número de portas exige compilar novamente. Erros de compilação são mostrados em uma janela e no console, com linhas referentes ao código escrito no bloco. Com eventos habilitados, os instantes de amostragem podem não coincidir com a grade de integração; no modo de passo fixo, `Ts` deve ser múltiplo de `dt`. A biblioteca C do WCC é reduzida e não contém algumas funções matemáticas `float`; ver [C-COMPILER.md](C-COMPILER.md).
 
 **Bloco de script:** chama a função `fn` do `scripts.functions` como
 `[y1, ..., ym] = fn(u1, ..., un, t, args...)`. Cada instância de bloco tem seu **próprio contexto de execução** do EEVL Scripts: variáveis
@@ -600,21 +615,38 @@ deslocamento `c_k = y_k − s_k x_k`; os segmentos extremos se estendem linearme
   não monótonas ou com `s_k < 0` o método não é garantido (recusadas). (iv) Só no domínio elétrico (mecânico/térmico não têm versões não lineares); sem histerese
   magnética (λ é função unívoca de i) e sem dependência da temperatura.
 
-**Indutores acoplados e transformadores.** Dois modelos. (a) **Indutâncias acopladas** (`cinductor`; `transformer`/`transformerN` com dispersão): usam `L` e `M` (matriz de indutâncias `𝓛`,
-`di/dt = 𝓛⁻¹ v_L`). `cinductor`: `𝓛 = [[L1, M],[M, L2]]`, `M = k√(L1 L2)`. `transformer`/`transformerN` (N enrolamentos, a→b com o ponto em `a`; correntes positivas entrando pelo ponto):
-com `lm` = indutância de magnetização referida ao enrolamento 1 e `n_k` as espiras, `L_k = ll_k + lm (n_k/n_1)²`, `M_jk = lm n_j n_k / n_1²`
-(fluxo de magnetização totalmente acoplado; `ll_k` = dispersão própria; `r_k` em série). Em vazio `v_k/v_1 = n_k/n_1 · lm/(lm + ll_1)` e a corrente
-de magnetização é `v_1/(ω (lm + ll_1))`. Enrolamento em aberto leva `rpar` (padrão 1 GΩ) em paralelo com o indutor para não formar corte de indutores.
-(b) **Transformador ideal por restrição exata** (elemento de rede `XF`, sem estados). `XF {a, b, sa, sb, ratio}`: `v(a,b) = ratio · v(sa,sb)` e `i_sa = −ratio · i_a` (correntes entrando
-pelos nós `a` e `sa`), isto é, `v_1 i_1 + v_2 i_2 = 0` a cada instante. Estampa na MNA: uma incógnita `z = i_a` por elemento, KCL `+z` em `a`, `−z` em `b`, `−ratio·z` em `sa`, `+ratio·z` em
-`sb`, e a linha de restrição `v_a − v_b − ratio (v_sa − v_sb) = 0`. Nos tipos `transformer`/`transformerN` o enrolamento 1 é ligado a cada enrolamento `k ≥ 2` por um `XF` de
-`ratio = n_1/n_k` (`v_k = (n_k/n_1) v_1`, `Σ n_k i_k = 0` com as correntes entrando pelos pontos, sem aproximação); `r_k` ficam em série, antes do enrolamento ideal, e `lm > 0`
-é um indutor em paralelo com o enrolamento 1 (corrente de magnetização `v_1/(ω lm)` em quadratura, sem dispersão; `lm = 0` = sem magnetização).
-**Seleção** pelo parâmetro `ideal`: `auto` (padrão) usa o modelo ideal quando todos os `ll_k = 0` e as indutâncias acopladas caso contrário; `true` força o ideal (erro se algum `ll_k ≠ 0`:
-com dois indutores de dispersão em série com enrolamentos ideais as correntes dos indutores deixam de ser estados independentes; use um indutor externo em série); `false` força as indutâncias
-acopladas (com `ll_k = 0` aplica a aproximação antiga `ll_k = 10⁻⁴ · lm (n_k/n_1)²`, k ≈ 0,9999, mantida só para comparação; exige `lm > 0`). **Comparação** (1:2, `lm = 0,1 H`, carga de 10 Ω, 50 Hz): a razão
-`v_2/v_1` fica exata (< 10⁻⁹) no modelo ideal e erra ~10⁻⁴ na aproximação antiga, que além disso começa com correntes nulas e leva alguns passos a acompanhar a fonte. Hipóteses: o
-enrolamento isolado precisa de referência (o secundário flutuante é uma rede singular, como antes); `XF` com fontes de tensão em laço nos dois lados ou sem caminho resistivo dá `FASTSIM_SINGULAR`. Sem saturação nem perdas no ferro.
+**Indutores acoplados e transformadores.** O transformador tem três níveis explícitos no Inspector (padrão: `equivalent`).
+
+| Nível (`level`) | Parâmetros ativos | Modelo |
+|---|---|---|
+| `ideal` | `n1..nN` | Somente relação de espiras, sem estados nem perdas; campos de outros níveis são ignorados. |
+| `equivalent` | `n1..nN`, `lm`, `rpar`, `r1..rN`, `ll1..llN` | Transformador ideal com resistências e dispersões série e ramo `lm ∥ rpar` referido ao enrolamento 1, após sua impedância série. |
+| `coupled` (dois enrolamentos) | `L1`, `L2`, `k`, `mut`, `r1`, `r2` | Indutâncias próprias, mútua e resistências série; `M = k√(L1 L2)`. |
+
+`n_k > 0`, `lm, ll_k, r_k, rpar ≥ 0`; `lm = 0` desativa a magnetização e `rpar = 0` desativa as perdas no núcleo.
+**`rpar` é uma resistência paralela, nunca a resistência do fio**. Padrão: **100 MΩ**, inclusive no banco trifásico.
+Valores positivos abaixo de 1 kΩ geram aviso; valores escritos nos arquivos são preservados, nunca corrigidos silenciosamente.
+Cada dispersão série positiva recebe uma resistência numérica paralela de **1 TΩ**, para regularizar cortes de indutores no motor de estados independentes.
+Essa fuga é uma aproximação explícita; não se acrescenta dispersão artificial quando `ll_k = 0`.
+
+No nível 3, `L1,L2 > 0` e `0 ≤ k ≤ 1`. O Inspector recalcula `mut` ao editar `L1`, `L2` ou `k`, e recalcula `k` ao editar `mut`, quando os campos são constantes.
+Expressões com variáveis não são recalculadas no Inspector: o motor usa `k` como entrada e calcula `M`.
+Para `k < 1`, usa `𝓛 = [[L1,M],[M,L2]]` e `di/dt = 𝓛⁻¹v`.
+Para `k = 1`, evita a matriz singular com um transformador ideal de relação `√(L1/L2)` e magnetização `L1` no primário (equivalência exata).
+As correntes são positivas entrando nos terminais com ponto. Os desenhos reutilizam a geometria de quatro arcos do EEVL Spice, preservando as posições dos terminais FastSim e os fios existentes.
+O nível 3 é selecionado no mesmo componente; o antigo `cinductor` permanece disponível para arquivos que já o utilizam.
+Nos transformadores de 3–6 enrolamentos e no banco trifásico, estão disponíveis os níveis 1 e 2.
+
+O elemento de rede `XF {a,b,sa,sb,ratio}` impõe `v(a,b) = ratio·v(sa,sb)` e `i_sa = −ratio·i_a` (conservação instantânea de potência).
+O primário liga-se a cada enrolamento `k ≥ 2` por um `XF` com `ratio = n1/nk`. Sem saturação, histerese nem dependência das perdas no núcleo com frequência.
+A antiga seleção `ideal=auto/true/false` e a aproximação de dispersão mínima não são mais usadas; `ideal=true/false` é recusado com orientação para escolher `level`.
+
+**Referências elétricas.** Antes de criar a rede numérica, `reference.js` verifica cada região galvanicamente isolada da rede expandida.
+Contatos geométricos, fios, ligações remotas e submodelos já estão resolvidos nesse ponto. Acoplamentos magnéticos, comandos e medidores de tensão não fornecem referência.
+Uma fonte de corrente ideal também não fixa uma diferença de potencial. Ausência de referência gera `FASTSIM_MISSING_REFERENCE`, com `regions: [{nodes,elements}]`.
+O Worker transmite o diagnóstico tanto em transiente quanto em varreduras; a interface interrompe a execução, seleciona os componentes disponíveis e abre um diálogo em PT/EN/ES.
+O diálogo orienta a conectar GND ou uma resistência elevada (por exemplo, 100 MΩ) ao terra, explicitando a pequena fuga. Nada é inserido automaticamente.
+Essa verificação estrutural não substitui a análise de singularidade: laços de fontes ideais, cortes e condicionamento ainda podem gerar `FASTSIM_SINGULAR`.
 
 **MOSFET.** Mesmo elemento `IGBTD` da rede: canal `Ron` bidirecional com a porta ligada; desligado, diodo do corpo (`Vf`, resistência `Ron`).
 Perdas: porta ligada e `i < 0` (MOSFET **ou IGBT**): `i² rce` (a rede `IGBTD` conduz pelo canal `Ron` nos dois sentidos com a porta ligada; contabilizar a perda como diodo seria inconsistente com a rede; um IGBT real não conduziria em reverso pelo canal, mas modelar isso exigiria três regiões PWL por elemento, fora do escopo) ; `i ≥ 0`: `i (Vce0 + rce i)`; porta desligada com `i < 0`: `|i|(Vf + rf|i|)`; energias de
@@ -687,7 +719,7 @@ saturation, quantizer, mux, demux, not, compare, datatype...`) que alimentam ess
 (`breaks`), de modo que o cruzamento é exato também no passo que contém um pico/vale. O `pwm` com `deadTime` emite o desligamento do lado ativo
 no cruzamento e a ligação do complementar em `tcruzamento + td` (inclusive nos passos seguintes); `raw/tch` do bloco guardam o instante exato
 e o `output` do passo seguinte é coerente com eles. O motor segue o sinal de porta de cada chave até o `pwm`/`compare` que o produz
-(através de `not`, `mux`, `demux`, `datatype`); chaves sem origem rastreável comutam na grade. Em seguida chama `stepEvents`. **Perdas** (modo
+(através de `not`, `logic`, `latch`, `mux`, `demux`, `datatype`); num `logic`, os eventos das entradas são aplicados em ordem e só as mudanças da saída comutam a chave, e uma entrada sem origem rastreável vale o que tinha no início do passo. O atraso `tdOn`/`tdOff` da chave continua contado em passos. No salto do dente de serra (`duty` 0 ou 1) a portadora é amostrada dos dois lados. Chaves sem origem rastreável comutam na grade. Em seguida chama `stepEvents`. **Perdas** (modo
 de eventos): a condução do IGBT/diodo é integrada por sub-intervalo (regra do trapézio entre início e fim do trecho, em vez do valor de fim
 de passo × dt do modo normal) e as energias `Eon/Eoff/Err` são contadas **uma vez** na transição de porta, com a tensão/corrente dos
 trechos vizinhos. Estatísticas extras: `stats.switchingEvents`, `stats.events`, `stats.diodeSplits`.
@@ -782,16 +814,20 @@ O bloco `tf` tem o parâmetro `form`: `polynomial` (padrão; `num`, `den`), `zpk
 
 ### Integrador: reset e pausa
 
-`layout` (`integrator` e `dintegrator`): `normal` (só `u`), `reset` (comando de reset `r`, embaixo) e `reset-pause` (reset `r` embaixo e pausa `h` em cima). Servem para anti-windup e para zerar o integrador por evento. Semântica exata:
+`layout` (`integrator` e `dintegrator`): `normal` (só `u`), `reset` (comando de reset `r`) e `reset-pause` (reset `r` e pausa `h`). Todos os comandos entram **embaixo** da caixa, que fica 20 px mais alta quando há comando (`u` e `y` continuam em y = 20); o tipo é escolhido por **ícones**, no alto do inspetor. Servem para anti-windup e para zerar o integrador por evento. Semântica exata:
 
 - **Comando por nível, não por borda**: ativo = valor escalar ≠ 0 (bool, int ou real; NaN conta como inativo). Para reagir só a uma borda, passe o comando por um detector de borda (pulso de um passo).
 - **Reset**: o estado volta ao valor inicial `x0` e **fica nele enquanto o comando estiver ativo** (a entrada `u` é ignorada); ao soltar, integra a partir de `x0`. **Pausa**: a saída fica **segurada** no valor atual (a entrada é tratada como zero); ao soltar, retoma de onde parou. **Reset vence a pausa.**
 - **Sem passagem direta**: os comandos agem pelo estado, então o valor lido no passo `k` vale a partir do passo `k+1` (um `dt` de atraso no contínuo; no discreto o comando é lido nos instantes de amostragem e vale a partir da amostra seguinte). Assim o comando pode vir da própria saída do integrador (saturação, comparador) sem laço algébrico. No Tustin do contínuo, o passo seguinte ao comando tem saída = estado (sem a parcela `dt/2·u`).
 - **Contínuo**: vale para `euler`, `tustin`, `predictive` e para `heun`/`rk4`/`rosenbrock` (a derivada é zerada durante reset e pausa e o reset recoloca `x0` ao fim do passo). Sinal complexo: reset e pausa valem para os dois canais; o comando é lido como o primeiro elemento (real).
 - Os comandos são escalares: o mesmo comando atua em todos os elementos de um integrador vetorial.
+- **Comando sem ligação vale 0**: os pinos `r` e `h` (e `s`/`r` do `latch`) podem ficar sem fio; a simulação roda e o bloco simplesmente não recebe esse comando (o motor liga uma constante 0 ao pino). A entrada de sinal `u` continua obrigatória. Teste: `tests/fastsim-comando-aberto.test.mjs`.
+- **`wrap-pause` (ângulo a partir da velocidade)**: só a pausa `h` (embaixo); sem `r`. O limite deixa de saturar e passa a **dar a volta**: ao cruzar `upper` o estado volta a `lower` mantendo o excesso (e o contrário abaixo de `lower`), logo `y ∈ [lower, upper)`. Ao escolher o tipo, `lower`/`upper` passam a `-pi` e `pi` (se ainda estavam em `-inf`/`inf`), ou seja `[−π, π)`; troque por `0` e `2*pi` para `[0, 2π)`. Sem `lower`/`upper` finitos o motor também usa `[−π, π)`. Vale em todos os métodos contínuos e no domínio discreto; não vale para sinal complexo (erro). Para o ângulo contínuo de volta, ligue a saída ao bloco `unwrap` (Matemática). Testes: `tests/fastsim-unwrap-wrap.test.mjs`.
 - Exemplo: `experiments/fast-sim/examples/anti-windup.evlm` (integração condicional: a pausa liga enquanto o atuador satura). Testes: `tests/fastsim-linear-systems.test.mjs`.
 
 ### Tempo discreto e múltiplas taxas
+
+No editor, o campo `offset` ("Instante da 1ª amostra") aparece só no `zoh` e no `sampler`, que definem quando a amostragem acontece. Os outros blocos amostrados aceitam `offset` no arquivo do modelo (modelos salvos simulam igual), sem campo na tela.
 
 Implementação: `sampleRate`, `schedule` e `hit` em `assets/js/fastsim/blocks.js`, `assignRates` em `model.js`, registro em `engine.js`; testes em
 `tests/fastsim-discrete-rates.test.mjs`.
@@ -897,13 +933,13 @@ Disposição como a do EEVL Scripts (`experiments/fast-sim/`), sobre a infraestr
   `project-directory-store.js`; abre/salva `.json` e `.evlm`), **Componentes** em categorias recolhíveis (estado em `localStorage`
   `eevl-fast-sim-categories`; a busca filtra todas as categorias e as abre sem alterar o estado salvo), **Modelo e scripts**
   (abas Modelo / Scripts / Simulação / Texto).
-- **Centro**: barra de ferramentas e diagrama, sobre o qual flutua o **inspetor** (Parâmetros) do componente selecionado (em telefones, uma folha inferior); abaixo, a **Command Window** (log, prints do init, avisos, tabela de estatísticas e recomendações multitaxa, erros),
+- **Centro**: barra de ferramentas e diagrama, sobre o qual flutua o **inspetor** (Parâmetros) do componente selecionado (em telefones, uma folha inferior); abaixo, o **painel inferior**, minimizado por padrão (só a barra de abas), com duas abas: **Avisos** (diagnósticos, avisos e erros; um contador na aba sinaliza novidades sem abrir o painel; abaixo das mensagens ficam os **Atalhos e gestos**, recolhidos numa linha enquanto há mensagens e abertos quando a lista está vazia, inclusive no celular) e **Saída** (log da execução, prints do init, tabela de estatísticas e recomendações multitaxa). O botão da direita amplia ou restaura o painel para cima e a borda superior pode ser arrastada; Copiar e Limpar valem para a aba ativa,
   recolhível, com divisória. Duplo clique num bloco `script` (ou bloco não linear em modo `fn`) abre Scripts › functions rolado até `function ... fn(` e seleciona o nome.
 - **Direita** (toda recolhível): **Workspace** em cima (tabela estilo MATLAB, igual à do EEVL Scripts e do EEVL Spice: **Nome | Valor | Tamanho | Classe**; valor escalar, até 6 elementos como `[a b; c d]`, senão `min … max`; `assets/js/fastsim/workspace-summary.js`, `experiments/fast-sim/workspace-panel.js`) e **Figuras** embaixo (`assets/js/ui/figures/figures.js`). Clique num sinal o plota na figura do workspace
   (substitui); Ctrl/Cmd/Shift+clique sobrepõe vários; "Nova figura" abre a seleção em outra figura. **Botão direito** (tecla de menu, toque longo) numa variável: *Plotar*, *Plotar em nova figura* (só sinais) e *Escrever o plot no script final* (acrescenta `figure; plot(t, <sinal>); title(...); grid on;` ao `post` e abre Scripts › post); menu em `assets/js/ui/context-menu.js`, compartilhado com o Spice.
 - **Coluna esquerda em abas de ícone** (uma por vez, só ícone com dica e `aria-label`): **Pasta | Componentes | Scripts | Modelo e texto**. Em Scripts, init / functions / post são um seletor pequeno de três botões sobre o editor (`assets/js/ui/code-editor.js`, compartilhado com o Spice). Modelo e texto juntam as tabelas do modelo e o texto `.evlm`. Componentes tem **categorias recolhíveis** (estado em `eevl-fast-sim-categories`; a busca abre as com resultado). Os recolhimentos antigos de Pasta/Componentes/Modelo não existem mais (só `left`, `right` e `console`).
 - **Variantes gráficas de `gain` e `sum` (pendente):** no EEVL Spice, Gain (triângulo/quadrado) e Sum (bloco com Σ/junção circular sem Σ, até 3 entradas) têm `symbolStyle` desenhado pelo módulo compartilhado `assets/js/editor/block-symbols.js` ([VISUAL-EDITOR.md](VISUAL-EDITOR.md#blocos-math-functions-e-logic-eevl-spice)). O Fast Sim ainda desenha `gain` e `sum` com seus próprios símbolos (`assets/js/editor/domains/fastsim-view.js`) e não oferece essas variantes; adotá-las exige passar esses dois blocos para `block-symbols.js` (portas `u1..uN`/`y` do Fast Sim) sem mudar o modelo.
-- Tamanhos e recolhimentos: `initDockShell` (`assets/js/ui/editor-shell.js`, `parsePanelState`/`serializePanelState`, chave `eevl-fast-sim-layout-v2`).
+- Tamanhos e recolhimentos: `initDockShell` (`assets/js/ui/editor-shell.js`, `parsePanelState`/`serializePanelState`, chave `eevl-fast-sim-layout-v3`). O painel inferior é o módulo compartilhado `assets/js/ui/console-panel.js` (`mountConsolePanel`, usado também pelo EEVL Spice; estilos em `assets/css/editor-shell.css`).
 - No celular, as abas Componentes e Modelo abrem a aba correspondente da coluna esquerda e exibem seu conteúdo mesmo se a coluna estiver recolhida na configuração de computador. A preferência de recolhimento é preservada para quando a tela voltar ao tamanho de computador.
 - **Telefone** (<= 900 px): abas inferiores Diagrama / Componentes (Pasta + Componentes) / Modelo / Workspace (Workspace + Figuras) / Console (`initMobile` com `views`).
 - **Sondas de fio** (menu de contexto do fio *Sondar esta rede*): a ação marca a rede com uma bandeira colorida com o nome; clicar na bandeira remove. Ficam em `model.probes: [{net, name}]` (JSON; seção `probes` do texto, `nome = Componente.porta`; `net` também pode ser o nome de uma rede da netlist) e **não** adicionam componentes ao diagrama: `withProbes(flat)` (`model.js`, chamada por `compileModel`) acrescenta sensores sintéticos ao modelo achatado conforme o domínio da rede: elétrica `voltmeter` com `grounded=1` (tensão em relação à rede 0; grava `nome` e `nome.v`), mecânica `speed_sensor` (velocidade), térmica `temp_sensor` (temperatura), sinal bloco `probe`. Sonda inválida, de nome repetido ou de rede inexistente vira aviso. Aparecem no Workspace como os demais sinais. A referência `Componente.porta` não depende dos ids de rede (`N1...`) e sobrevive a edições que mantêm a conectividade. Só no modelo raiz (desligado dentro de submodelo).
@@ -1003,3 +1039,28 @@ O FastSim **não** roda modelos Spice. Um arquivo `.json` com `"format": "eevl-f
 ```
 
 `level`, `thermal` e `thermalNet` são reservados (identidade/ligação do bloco) e chaves desconhecidas são ignoradas. O botão "Buscar na pasta" (paleta e inspetor do bloco) lista os modelos do tipo certo; aplicar é uma única entrada de desfazer (nível `basic` + parâmetros). Código: `assets/js/fastsim/component-models.js`. Não confundir com `eevl-fastsim-model` (diagrama completo).
+
+## 18. Espaço de estados não linear (`nlss`, estilo S-Function)
+
+Bloco **"Non-linear state space"** (PT "Espaço de estados não linear", ES "Espacio de estados no lineal"), categoria **Scripts** da paleta, ao lado do bloco `script`. Tipo no motor e no texto: `nlss`. No espírito da S-Function do Simulink e do `NonlinearIOSystem` do python-control: o **solver integra os estados**; o usuário escreve só as duas funções, em EEVL Scripts (mesma linguagem e mesmo caminho seguro do bloco `script`: AST validada, Worker, sem `eval`).
+
+| `domain` | equações | quando `f` e `g` rodam |
+|---|---|---|
+| `continuous` (padrão) | `ẋ = f(x, u, t, args…)`, `y = g(x, u, t, args…)` | `g` a cada passo `dt`; `f` a cada avaliação do solver (RK4: 4 por passo) |
+| `discrete` | `x[k+1] = f(x, u, k, args…)`, `y = g(x, u, k, args…)` | nos instantes `offset + k·Ts` (`k = 0, 1, …`); a saída é segurada entre amostras, como em `dss` |
+
+A face do bloco mostra só a equação padrão (`\dot{x}=f(x,u,t)`, `y=g(x,u,t)`; no discreto `x[k+1]=f(x,u,k)`, `y=g(x,u,k)`); `f` e `g` ficam no script `functions` do modelo (duplo clique no bloco abre `f`).
+
+**Parâmetros.** `domain`; `nin` e `nout` (1–16: nº de portas `u1…` e `y1…`); `x0` (estado inicial, expressão; **seu comprimento é o nº de estados** `n`; vazio/`[]` não vale: use `0` para um estado); `fn` (função de estado, padrão `f`); `gn` (função de saída, padrão `g`; **vazia ⇒ `y = x`**, exige `nout = n`); `args` (lista de expressões do `init`, como no `script`, passadas depois de `t`: parâmetros editáveis do sistema); `feedthrough` (`no`|`yes`); só contínuo: `method` (`rk4` padrão, `heun`, `rosenbrock`, `euler`); só discreto: `Ts`, `offset`.
+
+**Assinatura das funções.** `dx = f(x, u, t, a1, a2, …)` e `y = g(x, u, t, a1, a2, …)`: **as duas recebem os mesmos `args`** (declare-os em ambas, mesmo que `g` não os use). `x` e `u` chegam como número (largura 1) ou vetor coluna; `u` é a **concatenação das `nin` entradas** (cada porta pode ser escalar ou vetor); `f` devolve `n` elementos e `g` devolve `nout` elementos (cada saída é escalar). Valor não finito ou tamanho errado é erro com o nome da função e `t`. No discreto, o terceiro argumento é o **índice da amostra `k`** (não o tempo).
+
+**Ir até a função.** Ao lado dos campos `fn` ("Função de estado f") e `gn` ("Função de saída g") do inspetor há um botão `</>` (só ícone) que abre Modelo › Scripts › *functions* com o cursor no nome da função e o editor focado; se a função ainda não existe, acrescenta um esqueleto com a assinatura certa (`dx = f(x, u, t[, args])`, `xn = f(x, u, k[, args])` no discreto, `y = g(...)`). O botão confirma os campos antes (como OK). Em tela de celular o inspetor fecha para mostrar o editor. O duplo clique no bloco continua abrindo `f`. As caixas de seleção ao lado dos campos são o "Mostrar na tela" comum a todos os blocos (escreve o valor do parâmetro junto ao símbolo). Código: `experiments/fast-sim/script-functions.js`.
+
+**Feedthrough.** Por padrão (`no`) a saída só depende de `x`: `g` recebe `u = 0` e o bloco **não** entra na ordenação por passagem direta, de modo que `nlss` quebra laços algébricos como `integrator`/`tf`. Com `yes`, `g` vê `u` do passo e um laço fechado só por blocos com passagem direta é o erro habitual de laço algébrico. No contínuo com `yes`, dentro dos estágios do solver a saída `g` usa a entrada retida do passo (o bloco não é reavaliado no laço de estágios): prefira `no` quando a precisão da malha importa.
+
+**Integração (contínuo).** `multistage.js` integra o `nlss` **junto** com os `integrator` multi-estágio: o laço de sinais é reavaliado nos estados de cada estágio (`F(t, x)`: saídas de `g`, blocos do laço, depois `f`), ZOH nas demais entradas, nas redes e nos blocos amostrados. O método é o do primeiro integrador multi-estágio do modelo (`simulation.integration`); sem integradores, é o `method` do primeiro `nlss`. Com `euler`, `xn = x + dt·f` (1ª ordem). `rosenbrock` estima o Jacobiano por diferenças finitas (`n + 2` avaliações de `f` e uma solução `n × n`), indicado para sistemas rígidos. Descontinuidades (atrito de Coulomb ideal, relé) dentro de `f` só são resolvidas ao nível de `dt`; prefira regularizar (`tanh(w/wc)`) ou usar `dt` pequeno. Funções com `persistent` não devem ser usadas em `f` no contínuo (chamada várias vezes por passo).
+
+**Limites.** O bloco roda **só em JavaScript**: as funções são scripts do usuário, que não vão para os kernels Rust/WASM ([WASM-KERNELS.md](WASM-KERNELS.md) só cobre kernels numéricos fixos). Sinais de entrada complexos não são aceitos (as funções devolvem reais). Eventos de comutação (`switchingEvents`) tratam o `nlss` como bloco contínuo com extrapolação linear (como `tf`/`integrator`).
+
+**Exemplos** (`experiments/fast-sim/examples/`): `nlss-pendulum.evlm` (pêndulo com atrito e degrau de torque), `nlss-van-der-pol.evlm` (ciclo limite, `gn` vazio) e `nlss-dc-motor-coulomb.evlm` (motor CC com atrito de Coulomb regularizado, aderência abaixo de `Tc·R/Ke`). **Testes:** `tests/fastsim-nlss.test.mjs` compara cada um com RK4 independente de passo fino (erro < 1e-8 nos casos de `dt` = 1 ms), o decaimento exato `e^{-t}` com `rk4`/`heun`/`rosenbrock`, a recursão discreta, o laço sem passagem direta, erros de entrada, texto `model … end` e a equação desenhada na face.

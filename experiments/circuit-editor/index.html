@@ -33,6 +33,7 @@
     <header class="ce-panel-head">
       <h2 id="palette-title" data-m="palette">Componentes</h2>
       <button type="button" class="ce-btn ce-fs-mini ce-cat-all" id="cats-toggle" data-m="cats.toggle" data-m-title="cats.toggleTip">Categorias</button>
+      <button type="button" class="ce-btn ce-icon-btn ce-rail-pick" id="dock-folder-pick" data-icon="folder-plus" data-m="folder.open" data-m-tip="folder.open"></button>
       <button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-left" data-collapse="left" aria-controls="palette-body"></button>
     </header>
     <div class="ce-ltabs ce-ltabs-ico" role="tablist" data-m-aria="leftTabs">
@@ -75,6 +76,7 @@
       </div>
   </section>
   <div class="ce-split ce-split-v" id="split-left" data-split="left" aria-controls="panel-components" data-m-aria="splitLeft" data-m-title="splitTip"></div>
+  <div class="ce-col-center" id="col-center">
   <section class="ce-center" aria-label="Editor" data-m-aria="editorRegion">
     <div class="ce-toolbar" role="toolbar" data-m-aria="toolbar">
       <button type="button" class="ce-btn ce-icon-btn" id="tool-select" aria-pressed="true" data-m="toolSelect" data-m-tip="toolSelectTip" data-icon="pointer"></button>
@@ -115,9 +117,10 @@
       <button type="button" class="ce-btn ce-icon-btn ce-place-ok" id="place-ok" data-m="placeOk" data-m-tip="placeOkTip" data-icon="check"></button>
       <button type="button" class="ce-btn ce-icon-btn" id="place-cancel" data-m="placeCancel" data-m-tip="placeCancelTip" data-icon="dismiss"></button>
     </div>
-    <details class="ce-help"><summary data-m="helpTitle">Atalhos e gestos</summary><ul id="help-list"></ul></details>
-    <details class="ce-help"><summary data-m="helpPowerTitle">Controlador de conversor de potência</summary><div id="help-power"></div></details>
   </section>
+  <div class="ce-split ce-split-h" id="split-console" aria-controls="panel-console" data-m-aria="splitConsole" data-m-title="splitTip"></div>
+  <section class="ce-panel ce-console-panel" id="panel-console"></section>   <!-- header, tabs and the shortcuts help are built by assets/js/ui/console-panel.js -->
+  </div>
   <div class="ce-split ce-split-v" id="split-right" data-split="right" aria-controls="dock-right" data-m-aria="splitRight" data-m-title="splitTip"></div>
   <aside class="ce-dock-right ce-dock" id="dock-right" aria-label="Workspace e figuras" data-m-aria="rightRegion">
     <header class="ce-panel-head ce-dock-head"><button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-right" data-collapse="right" aria-controls="dock-right-body"></button><h2 data-m="rightDock">Workspace e figuras</h2></header>
@@ -171,6 +174,7 @@
   <button type="button" role="tab" id="tab-parts" class="ce-tab ui-tab" data-target="parts" aria-selected="false" aria-controls="panel-components" tabindex="-1" data-m-title="palette"><span data-m="navParts">Componentes</span></button>
   <button type="button" role="tab" id="tab-netlist" class="ce-tab ui-tab" data-target="netlist" aria-selected="false" aria-controls="panel-components" tabindex="-1" data-m-title="netlist"><span data-m="navNetlist">Netlist</span></button>
   <button type="button" role="tab" id="tab-op" class="ce-tab ui-tab" data-target="op" aria-selected="false" aria-controls="dock-right" tabindex="-1" data-m-title="operatingPoint"><span data-m="navOp">Ponto op.</span></button>
+  <button type="button" role="tab" id="tab-console" class="ce-tab ui-tab" data-target="console" aria-selected="false" aria-controls="panel-console" tabindex="-1"><span data-m="navConsole">Mensagens</span></button>
 </nav>
 <footer class="ce-foot"><span data-m="footer">Infraestrutura experimental do editor visual genérico. Sem validação externa; ver docs/VISUAL-EDITOR.md.</span></footer>
 <script type="module" src="app.js?v=1.1.183"></script>

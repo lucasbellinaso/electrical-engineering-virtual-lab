@@ -27,14 +27,14 @@ test('panel-layout-core: bounds, clamp and keyboard for a left panel (sign +1) a
 
 test('panel-layout-core: stored state is validated per field and falls back to defaults', () => {
   const def = parsePanelState(null, SPEC);
-  assert.deepEqual(def.sizes, { left: 280, right: 340, ws: 200 });
-  assert.deepEqual(def.collapsed, { left: false, right: false });
+  assert.deepEqual(def.sizes, { left: 280, right: 340, ws: 200, console: 180 });
+  assert.deepEqual(def.collapsed, { left: false, right: false, console: true });   // the Warnings / Output panel starts minimized
   for (const bad of ['', 'x', '[]', '{"sizes":{"left":"9"}}', '{"sizes":{"left":1}}']) assert.deepEqual(parsePanelState(bad, SPEC).sizes, def.sizes, bad);
   const ok = parsePanelState('{"sizes":{"left":300,"right":9999,"ws":120},"collapsed":{"right":true,"x":true,"left":"yes"}}', SPEC);
-  assert.deepEqual(ok.sizes, { left: 300, right: 340, ws: 120 });
-  assert.deepEqual(ok.collapsed, { left: false, right: true });
+  assert.deepEqual(ok.sizes, { left: 300, right: 340, ws: 120, console: 180 });
+  assert.deepEqual(ok.collapsed, { left: false, right: true, console: true });
   assert.deepEqual(parsePanelState(serializePanelState(ok), SPEC), ok);
-  assert.equal(STORAGE_KEY, 'eevl-circuit-editor-layout-v2');
+  assert.equal(STORAGE_KEY, 'eevl-circuit-editor-layout-v3');
 });
 
 test('panel-layout.js: no eval, no innerHTML, no inline style strings', async () => {
@@ -42,4 +42,11 @@ test('panel-layout.js: no eval, no innerHTML, no inline style strings', async ()
     const src = await readFile(new URL(f, import.meta.url), 'utf8');
     assert.doesNotMatch(src, /\beval\s*\(|new Function|innerHTML|insertAdjacentHTML|\.cssText|setAttribute\('style'/, f);
   }
+});
+
+test('panel-layout-core: spec.collapsed sets a panel that starts minimized; a stored choice (true or false) wins', () => {
+  const spec = { ...SPEC, panels: ['left', 'right'], collapsed: { right: true } };
+  assert.deepEqual(parsePanelState(null, spec).collapsed, { left: false, right: true });
+  assert.deepEqual(parsePanelState('{"collapsed":{"right":false}}', spec).collapsed, { left: false, right: false });
+  assert.deepEqual(parsePanelState('{"collapsed":{"left":true}}', spec).collapsed, { left: true, right: true });
 });

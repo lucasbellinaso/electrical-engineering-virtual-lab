@@ -1,4 +1,5 @@
 import { initialize } from '../../../assets/js/common.js';
+import { escapeHtml } from '../../../assets/js/util.js';
 import { language } from '../../../assets/js/i18n.js';
 import {engineeringAxis} from '../../../assets/js/graphics/engineering-axis.js';
 import katex from '../../../assets/vendor/katex/katex.mjs';
@@ -24,12 +25,6 @@ const tr = (key, values = {}) =>
     dictionary[language]?.[key] ?? dictionary.en?.[key] ?? key
   );
 
-const escapeHtml = s =>
-  String(s)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
 
 const formatNum = (x, digits = 4) => {
   if (!Number.isFinite(x)) return '∞';

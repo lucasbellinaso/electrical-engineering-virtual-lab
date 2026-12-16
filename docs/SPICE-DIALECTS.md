@@ -9,8 +9,9 @@ functions e Logic ([block-expressions.js](../assets/js/circuits/block-expression
 
 Este documento não declara compatibilidade geral com nenhum simulador. O **ngspice-41** tem a matriz registrada abaixo;
 o **XyceNF 7.10.0** foi executado em uma seleção limitada de sondas e casos (10/12/2026). Os valores e limites estão
-no [relatório da rodada](validation/benchmarks/spice-expression-cross-check-20261210.md). LTspice e PSpice continuam
-sem execução.
+no [relatório da rodada](validation/benchmarks/spice-expression-cross-check-20261210.md). Na rodada histórica de 10/12,
+LTspice e PSpice não foram executados. A [validação posterior com LTspice 26.2.1.3](validation/ltspice-behavioral.md)
+cobre um conjunto limitado de fontes B e exportação G; não verifica todas as expressões desta tabela.
 
 ## Legenda e ambiente
 
@@ -25,7 +26,7 @@ Ambiente da verificação (10/12/2026): ngspice-41 do pacote conda-forge `ngspic
 `e2133d4de15ef869bff834740afd4a6167b792441278875048c7258423533759`), Linux x86_64 (Ubuntu 24.04), modo `-b`, sem
 `spinit` (portanto sem os code models XSPICE) e sem modo de compatibilidade (`ngbehavior` não definido), exceto onde
 indicado. Cada construção foi testada num cartão `B1 o 0 V=<expr>` com `V1 a 0 2`, `V2 b 0 -0.5` e `V3 z 0 0`.
-LTspice e PSpice (Windows, proprietários) não foram executados; o HSPICE é comercial. Para as sondas de Xyce, consulte
+LTspice e PSpice (Windows, proprietários) não foram executados nessa rodada; o HSPICE é comercial. Para as sondas de Xyce, consulte
 o relatório da rodada indicado acima.
 
 ## Construções
@@ -80,6 +81,14 @@ B apenas aritmética, `^` e funções elementares (sem comparações nem condici
 ternário, `&&`, `||`, `pow`, `pwr`, `log` natural e `log10`. Uma futura exportação deve partir de execução real.
 
 ## O que o exportador emite
+
+No LTspice, o exportador também converte `G<nome> n+ n- VALUE={expr}` para
+`B<nome> n+ n- I=expr`, preservando os terminais e a convenção de corrente de
+`n+` para `n-`. Em outros dialetos o cartão G continua copiado com aviso. A
+conversão é recusada se houver sondas `I(G...)`, `P(G...)` ou `@G...[...]` ao
+nome original, pois o cartão passaria a se chamar B; colisões entre nomes gerados
+também impedem a exportação. O aviso geral de dialeto não verificado permanece:
+testes pontuais de fontes B não validam todas as traduções de expressões.
 
 `translateExpression(expr, dialeto)`, `translateCard(cartão, dialeto)` e `translateNetlist(texto, dialeto)`
 ([API](API.md#exportação-por-dialeto-spice-netlist-dialectjs)). Toda subexpressão sai entre parênteses (a
@@ -187,7 +196,7 @@ integrador, não H(0). Detalhes em [validation/laplace-source.md](validation/lap
 32 768 caracteres, colisão do nome `B…` com outro elemento, linha de continuação após o cartão); o cartão original é
 mantido e `ok` = false. `warning` — `dialect-unverified` (todo LTspice/PSpice/Xyce), `power-sign` e `power-domain`
 (base possivelmente negativa), `literal-precision` (ngspice: mais de 11 algarismos), `function-unconfirmed` (PSpice
-`ASIN`/`ACOS`), `not-translated` (cartões B/G comportamentais copiados como estão). `info` — `rewritten-atan2`,
+`ASIN`/`ACOS`), `not-translated` (cartões comportamentais em formas não traduzidas copiados como estão). `info` — `rewritten-atan2`,
 `temperature-variable`, `parameter-folded`, `verbatim-lines` (demais cartões copiados sem verificação contra o dialeto).
 
 ## Divergências conhecidas (deliberadas ou inevitáveis)
@@ -238,9 +247,9 @@ de latch SR e flip-flop D (instantes de comutação em transiente); números em 
 
 ## Pendências
 
-- Executar LTspice e PSpice; ampliar a cobertura Xyce além das sondas selecionadas (até lá, toda exportação para esses
+- Ampliar a comparação LTspice além dos casos parciais medidos e executar PSpice; ampliar a cobertura Xyce além das sondas selecionadas (até lá, toda exportação para esses
   dialetos mantém o aviso `dialect-unverified`). Resultados parciais de Xyce: [relatório](validation/benchmarks/spice-expression-cross-check-20261210.md).
   Roteiro: [validation/spice-cross-check-plan.md](validation/spice-cross-check-plan.md).
 - Opção de exportação por dialeto no editor (cópia/salvamento da netlist): não incluída; a API está pronta.
 - Comparação em transiente das expressões comportamentais (o AC de Gain, Product e Math Function já é comparado; a fonte
-  `LAPLACE` exportada já é comparada em AC e transiente); AC dos demais blocos; HSPICE/SPICE3; cartões `G … VALUE` (corrente).
+  `LAPLACE` exportada já é comparada em AC e transiente); AC dos demais blocos; HSPICE/SPICE3; cartões `G … VALUE` nos dialetos além do LTspice.

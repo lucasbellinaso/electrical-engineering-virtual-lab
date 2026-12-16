@@ -13,6 +13,8 @@ import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/vi
 import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.183';
 import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.183';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
+import {safeStore, resolveLanguage as resolveSavedLanguage, createThemeApplier} from '../../assets/js/ui/editor-prefs.js?v=1.1.183';
+import {createPaletteCategories} from '../../assets/js/ui/palette-categories.js?v=1.1.183';
 import {metersOf, meterValues, readingText} from '../../assets/js/circuits/meter-signals.js';
 import {opampBode} from '../../assets/js/circuits/opamp-gbw.js';
 import {acBodeSpec} from '../../assets/js/circuits/analysis-figures.js';
@@ -24,6 +26,8 @@ import {resolveExpressions} from './expressions.js?v=1.1.183';
 import {runInitScript, runFinalScript} from '../../assets/js/circuits/workspace-client.js?v=1.1.183';
 import {signalIdentifier, signalIdentifierCollisions, diodeStepRows} from '../../assets/js/circuits/circuit-workspace.js?v=1.1.183';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
+import {mountConsolePanel} from '../../assets/js/ui/console-panel.js?v=1.1.183';
+import {estimateBytes} from '../../assets/js/ui/state-size.js?v=1.1.183';
 import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.183';
 import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.183';
 import {canvasSvg, exportCanvas} from '../../assets/js/editor/view/canvas-export.js?v=1.1.183';
@@ -45,7 +49,7 @@ const el = (tag, props = {}, text) => {
   if (text !== undefined) e.textContent = text;
   return e;
 };
-const store = {get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* blocked */ } }};
+const store = safeStore;
 
 // ---------- i18n (repo format: {lang:{key:text}}, "{name}" placeholders, fallback en -> key) ----------
 let locales = {en: {}}, lang = 'en';
@@ -55,12 +59,7 @@ const tr = (key, params = {}) => {
   return raw.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
 };
 const i18n = {t: tr};
-function resolveLanguage() {
-  const saved = store.get('eevl-language');
-  if (LANGS.includes(saved)) return saved;
-  const b = (navigator.language || 'en').toLowerCase();
-  return b.startsWith('pt') ? 'pt-BR' : b.startsWith('es') ? 'es' : 'en';
-}
+const resolveLanguage = () => resolveSavedLanguage(store, LANGS);
 function addButtonIcons() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
 }
@@ -82,13 +81,11 @@ function translateStatic() {
   drawingToolbar?.refreshLabels(lang);
   workspaceToolbar?.refreshLabels();
   projectTabs?.refreshLabels();
-  const list = $('#help-list'); list.replaceChildren();
-  for (let i = 1; i <= 6; i++) list.append(el('li', {}, tr('help.' + i)));
-  const power = $('#help-power'); power?.replaceChildren(...[1, 2, 3, 4, 5].map((i) => el('p', {}, tr('helpPower.' + i))));
+  consolePanel?.refreshLabels();
 }
 // ---------- theme ----------
 const system = matchMedia('(prefers-color-scheme: dark)');
-function applyTheme(v) { document.documentElement.dataset.theme = v === 'auto' ? (system.matches ? 'dark' : 'light') : v; }
+const applyTheme = createThemeApplier(system);
 
 // ---------- editor ----------
 const registry = createRegistry([analogDomain]);
@@ -115,6 +112,7 @@ const CAT_KEY = 'eevl-circuit-editor-categories';
 /** Collapsed categories {id: true}; remembered per viewer. Without a saved state only the first category (basic) is open. */
 let catState = (() => { try { const o = JSON.parse(store.get(CAT_KEY)); if (o && typeof o === 'object') return o; } catch { /* default */ } return null; })();
 const saveCats = () => store.set(CAT_KEY, JSON.stringify(catState));
+const {applyCats, filterPalette, toggleAllCats} = createPaletteCategories({$, tr, getCatState: () => catState, saveCats, aliasMatches});
 function addCategory(box, id) {
   const sec = el('section', {class: 'fs-cat', 'data-cat': id}), grid = el('div', {class: 'ce-palette-list', id: 'ce-grid-' + id});
   const h = el('h3'), b = el('button', {type: 'button', class: 'fs-cat-btn', 'aria-controls': grid.id, 'aria-expanded': 'true', id: 'ce-cat-' + id});
@@ -135,6 +133,7 @@ function buildPalette() {
     const d = registry.getType(name);
     if (d.annotation) continue;   // text notes come from the Text tool, not from the palette
     if (name === 'cinductor') continue;   // coupled inductors are chosen in the properties of the transformer
+    if (name === 'math_max') continue;   // Min / Max: one item, the function is chosen in its properties
     const id = PALETTE_GROUPS.includes(d.category) ? d.category : 'basic', {grid, count} = cats[id];
     const pv = METER_PALETTE_PREVIEW[name] ?? null, params = {...Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default])), ...pv?.params};
     const b = el('button', {type: 'button', class: 'ce-pal', 'data-type': name, 'aria-pressed': String(activeType === name), 'data-group': id});
@@ -146,40 +145,11 @@ function buildPalette() {
       svg.append(out.node);
       b.append(svg);
     } catch { /* no preview */ }
-    b.append(el('span', {}, typeLabel(name)));
+    b.append(el('span', {}, name === 'math_min' ? tr('palette.minmax') : typeLabel(name)));
     b.addEventListener('click', (e) => { activeType = name; view.setTool('insert', {type: name, keep: !mobile?.isPhone(), confirm: !!mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
     grid.append(b); count.textContent = String(+count.textContent + 1);
   }
   filterPalette();
-}
-// Optional filter of the palette (accent- and case-insensitive, matches the shown name or the type id).
-const fold = (x) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-function filterPalette() {
-  const q = fold($('#palette-search').value.trim());
-  let shown = 0;
-  for (const sec of document.querySelectorAll('.fs-cat')) {
-    let any = 0;
-    for (const b of sec.querySelectorAll('.ce-pal')) { const hit = !q || fold(b.textContent).includes(q) || fold(b.dataset.type).includes(q) || aliasMatches(b.dataset.type, q, fold) || fold(tr('cat.' + sec.dataset.cat)).includes(q); b.hidden = !hit; if (hit) any++; }
-    sec.hidden = !any; shown += any;
-  }
-  $('#palette-none').hidden = shown > 0;
-  applyCats();
-}
-/** Closed categories hide their list; while searching every category with matches is open (the saved state is untouched). */
-function applyCats() {
-  const searching = $('#palette-search').value.trim() !== '';
-  for (const sec of document.querySelectorAll('.fs-cat')) {
-    const closed = !searching && !!catState[sec.dataset.cat], b = sec.querySelector('.fs-cat-btn');
-    sec.querySelector('.ce-palette-list').hidden = closed; b.setAttribute('aria-expanded', String(!closed)); sec.classList.toggle('is-closed', closed);
-    b.firstElementChild.replaceChildren(strokeIcon(closed ? 'chevron-right' : 'chevron-down', {className: 'ce-ficon'}));
-  }
-  const anyOpen = [...document.querySelectorAll('.fs-cat')].some((s) => !catState[s.dataset.cat]);
-  $('#cats-toggle').dataset.state = anyOpen ? 'open' : 'closed';
-}
-function toggleAllCats() {
-  const anyOpen = [...document.querySelectorAll('.fs-cat')].some((s) => !catState[s.dataset.cat]);
-  for (const s of document.querySelectorAll('.fs-cat')) catState[s.dataset.cat] = anyOpen;
-  saveCats(); applyCats();
 }
 function markPalette() { for (const b of document.querySelectorAll('.ce-pal')) b.setAttribute('aria-pressed', String(b.dataset.type === activeType)); }
 let selectedKeys = [];
@@ -191,7 +161,7 @@ function syncNudge() {
   $('#place-rot45').hidden = !view?.canEdit('rotate-45');   // 45° only for R, L, C and the diode
   // phone: one selected component (or net label) offers its properties right below, without a long press and the menu
   const comps = selectedKeys.filter((k) => k[0] === 'c');
-  $('#propbar').hidden = !(view?.getTool() === 'select' && comps.length === 1 && selectedKeys.length === 1);
+  $('#propbar').hidden = !(view?.getTool() === 'select' && comps.length === 1 && selectedKeys.length === 1 && !view.getDrawingProperties?.().selected);   // drawing items show their basic settings in the selection bar instead
 }
 function syncToolButtons() {
   const tool = view.getTool();
@@ -214,6 +184,7 @@ function updateNetlist() {
   try {
     const {text, diagnostics} = buildNetlist(doc);
     lastNetlist = text;
+    if (/\bEEVL_IR\s*\(/i.test(text)) diag.append(el('li', {'data-code': 'behavioral-b-resistor-approximation'}, tr('irApproxWarning')));
     for (const d of diagnostics) {
       if (d.code === 'floating-port') diag.append(el('li', {}, tr('diagFloating', {component: d.component, port: d.port})));
       else if (d.code === 'label-conflict') diag.append(el('li', {'data-code': d.code}, tr('diagLabelConflict', {labels: d.labels.join(', '), used: d.used})));
@@ -244,6 +215,31 @@ function clearOperatingPoint() {
   const out = $('#op-result'); out.replaceChildren(); delete out.dataset.result;
   wsView?.clearResults();
 }
+// ---------- simulation state of a project tab (doc-tabs registerState): results, Workspace rows, figures, operating point, meter readings ----------
+// {data: structured-clonable values, dom: nodes of the status lines}. A run in progress is not captured (switching tabs cancels it).
+function captureSim() {
+  if (!figures || !results || results.running) return null;
+  const r = results.exportState(), fig = figures.exportState(), op = $('#op-result');
+  const hasWs = wsView.rows().some((x) => x.group !== 'script') || wsView.exportState().script.length > 0;
+  if (!r && !fig.figures.length && !opSignals && !op.childNodes.length && !meterReadings().size && !hasWs) return null;
+  return {data: {results: r?.data ?? null, figures: fig, ws: wsView.exportState(), opSignals, opResult: op.dataset.result ?? null, meters: [...meterReadings()]},
+    dom: {results: r?.dom.status ?? [], op: [...op.childNodes].map((n) => n.cloneNode(true))}};
+}
+function restoreSim(s) {
+  clearOperatingPoint();
+  results.importState(s?.data.results ? {data: s.data.results, dom: {status: s.dom.results}} : null);
+  figures.importState(s?.data.figures ?? null);
+  wsView.importState(s?.data.ws ?? null);
+  if (s) {
+    opSignals = s.data.opSignals ?? null;
+    const op = $('#op-result'); op.replaceChildren(...s.dom.op.map((n) => n.cloneNode(true)));
+    if (s.data.opResult) op.dataset.result = s.data.opResult;
+    if (s.data.meters.length) setMeterReadings(s.data.meters);
+  }
+  view.refresh(); scriptsPanel?.sync();
+}
+/** duplicate(): the copy gets its own data and nodes. */
+function cloneSim(s) { return {data: structuredClone(s.data), dom: {results: s.dom.results.map((n) => n.cloneNode(true)), op: s.dom.op.map((n) => n.cloneNode(true))}}; }
 /** Runs the initial script and the field expressions (see expressions.js); the Workspace shows the variables and what each expression gave.
  *  Returns {'R1.value': number} for the netlist (or undefined when nothing is defined); throws ExpressionError with a message ready to show. */
 async function simulationValues() {
@@ -258,9 +254,9 @@ const analysis = createCircuitAnalysisExecution();
 let opAbort = null;
 async function runOperatingPoint() {
   const out = $('#op-result'); out.replaceChildren(); wsView.clearResults();
-  if (!lastNetlist) { out.append(el('p', {class: 'ce-err'}, tr('opNoNetlist'))); return; }
+  if (!lastNetlist) { out.append(el('p', {class: 'ce-err'}, tr('opNoNetlist'))); log(tr('opNoNetlist'), 'error'); return; }
   const loose = looseNodes();
-  if (loose) { out.append(el('p', {class: 'ce-err'}, tr('anNoDcPath', {nodes: loose.nodes.join(', ')}))); showLooseNodes(loose); return; }
+  if (loose) { const m = tr('anNoDcPath', {nodes: loose.nodes.join(', ')}); out.append(el('p', {class: 'ce-err'}, m)); log(m, 'error'); showLooseNodes(loose); return; }
   out.textContent = tr('opRunning');
   opAbort?.abort(); const abort = opAbort = new AbortController();
   try {
@@ -269,13 +265,15 @@ async function runOperatingPoint() {
     if (abort.signal.aborted) return;
     const dirs = directives(), base = buildNetlist(doc, {analysis: 'op', values}).text;
     const netlist = dirs.length ? base.replace(/\n\.end\s*$/i, `\n${dirs.join('\n')}\n.end\n`) : base;   // .nodeset seeds the solve, .step repeats it
-    const {result: r, steps} = await analysis.submit({kind: 'op', netlist}, {signal: abort.signal});
+    const {result: r, steps, diagnostics = []} = await analysis.submit({kind: 'op', netlist}, {signal: abort.signal});
     if (abort.signal.aborted) return;
     const names = netlistNodeNames(lastNetlist), signalNames = [...visibleNodes(Object.keys(r.nodeVoltages)).map((node) => `V(${displayNodeName(names, node)})`), ...r.diodes.flatMap((d) => [`Vd(${d.name})`, `Id(${d.name})`])];
     const collisions = signalIdentifierCollisions(signalNames, steps ? [steps.name] : []);
     if (collisions.length) throw Object.assign(new Error(tr('anSignalNameCollision', {names: collisions.map((c) => c.names.join(' / ')).join(', ')})), {code: 'SIGNAL_NAME_COLLISION'});
     out.replaceChildren();
-    out.append(el('p', {}, r.converged ? tr('opConverged', {iterations: r.iterations}) : tr('opNotConverged', {reason: r.reason})));
+    const verdict = r.converged ? tr('opConverged', {iterations: r.iterations}) : tr('opNotConverged', {reason: r.reason});
+    out.append(el('p', {}, verdict)); log(verdict, r.converged ? 'info' : 'warn');
+    if (diagnostics.some((d) => d.code === 'behavioral-b-resistor-approximation')) out.append(el('p', {class: 'ce-warn', 'data-code': 'behavioral-b-resistor-approximation'}, tr('irApproxWarning')));
     const runs = steps ? steps.runs : [{result: r}];
     const rows = [];
     for (const node of visibleNodes(Object.keys(r.nodeVoltages))) {   // internal LAPLACE nodes are solver detail (internal-nodes.js)
@@ -296,9 +294,21 @@ async function runOperatingPoint() {
     if (ms.length && r.converged) { setMeterReadings([...meterValues(r, ms)].map(([id, v]) => [id, readingText(v, ms.find((m) => m.id === id).kind, formatSpiceNumber)])); view.refresh(); }
   } catch (e) {
     if (e?.name === 'AbortError') return;
-    out.replaceChildren(el('p', {class: 'ce-err'}, e?.code === 'SIGNAL_NAME_COLLISION' ? e.message : tr('opError', {message: String(e?.message ?? e)})));
+    const m = e?.code === 'SIGNAL_NAME_COLLISION' ? e.message : tr('opError', {message: String(e?.message ?? e)});
+    out.replaceChildren(el('p', {class: 'ce-err'}, m)); log(m, 'error');
   }
 }
+
+// ---------- Warnings / Output panel (assets/js/ui/console-panel.js, shared with Fast Sim) ----------
+// Warnings: errors and warnings of the operating point, the analyses, the scripts and the files (and "Shortcuts and gestures"). Output: the run log (solves, analyses, `.meas` values, script output, files opened / saved).
+// The status lines of the Workspace (#op-result) and of the analysis (#an-status) keep showing the latest result; the panel keeps the history.
+let consolePanel = null;
+const log = (text, kind = 'info') => consolePanel?.log(text, kind);
+const CONSOLE_HELP = [
+  {titleKey: 'helpTitle', itemKeys: [1, 2, 3, 4, 5, 6].map((i) => 'help.' + i)},
+  {titleKey: 'helpPowerTitle', itemKeys: [1, 2, 3, 4, 5].map((i) => 'helpPower.' + i), list: false},
+];
+function mountConsole() { consolePanel = mountConsolePanel({host: $('#panel-console'), tr, getLang: () => lang, getShell: () => shell, say: (text) => saying(text), help: CONSOLE_HELP}); }
 
 // ---------- layout: inputs on the left (components / folder / netlist), schematic in the middle, results on the right (workspace over figures) ----------
 // The same arrangement as Fast Sim and the EEVL Scripts; both side columns fold to a rail so the schematic can take almost the whole window.
@@ -309,11 +319,13 @@ function initCircuitShell() {
     splits: {
       left: {axis: 'x', sign: 1, cssVar: '--ce-w-left', el: $('#split-left'), total: () => layout.clientWidth, reserved: (st) => side('right')(st) + MIN_CENTER + 2 * SPLIT, disabled: (st) => st.collapsed.left},
       right: {axis: 'x', sign: -1, cssVar: '--ce-w-right', el: $('#split-right'), total: () => layout.clientWidth, reserved: (st) => side('left')(st) + MIN_CENTER + 2 * SPLIT, disabled: (st) => st.collapsed.right},
+      console: {axis: 'y', sign: -1, cssVar: '--ce-h-console', el: $('#split-console'), total: () => $('#col-center').clientHeight, reserved: () => 300 + SPLIT, disabled: (st) => st.collapsed.console},
       ws: {axis: 'y', sign: 1, cssVar: '--ce-h-ws', el: $('#split-ws'), total: () => $('#dock-right-body').clientHeight, reserved: () => stackChromePx($('#dock-right-body'), [$('#panel-workspace'), $('#fig-host')]) + FIG_MIN, disabled: (st) => st.collapsed.right},
     },
     panels: {
       left: {button: $('#collapse-left'), el: $('#panel-components'), titleKey: 'palette', icons: ['chevron-left', 'chevron-right'], layoutClass: 'left-collapsed'},
       right: {button: $('#collapse-right'), el: $('#dock-right'), titleKey: 'rightDock', icons: ['chevron-right', 'chevron-left'], layoutClass: 'right-collapsed'},
+      console: {button: $('#collapse-console'), el: $('#panel-console'), titleKey: 'console.title', icons: ['down', 'chevron-up'], layoutClass: 'console-collapsed'},
     },
   });
 }
@@ -322,11 +334,12 @@ function initCircuitShell() {
 // Plain browser downloads and a file picker: nothing is sent anywhere. The saved netlist is the text of the Netlist panel (with the layout
 // comments), so opening it again restores the drawing; any SPICE netlist of the supported cards opens too (the layout is then automatic).
 const FILE_MAX_BYTES = 24 * 1024 * 1024;
-const saying = (text) => { const st = document.querySelector('#canvas .eev-status'); if (st) st.textContent = text; };
+/** The canvas status line says it; the Warnings / Output panel keeps it ('warn' | 'error' go to Warnings, the rest to Output). */
+const saying = (text, kind = 'info') => { const st = document.querySelector('#canvas .eev-status'); if (st) st.textContent = text; log(text, kind); };
 const fileStem = () => (doc.state.meta?.title && doc.state.meta.title !== 'EEVL analog netlist' ? doc.state.meta.title : 'circuit').replace(/[^\p{L}\p{N} ._-]+/gu, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'circuit';
 async function saveNetlistFile(asNew = false) {
-  let text; try { text = buildNetlist(doc, {layout: true}).text; } catch (e) { if (e instanceof NetlistError) { saying(String(e.message)); return false; } throw e; }
-  const ok=await saveCanvasProject({text,extension:'cir',mime:'text/plain',projectTabs,getLang:()=>lang,asNew:asNew===true,onError:(e)=>saying(e.message)});
+  let text; try { text = buildNetlist(doc, {layout: true}).text; } catch (e) { if (e instanceof NetlistError) { saying(String(e.message), 'error'); return false; } throw e; }
+  const ok=await saveCanvasProject({text,extension:'cir',mime:'text/plain',projectTabs,getLang:()=>lang,asNew:asNew===true,onError:(e)=>saying(e.message, 'error')});
   if(ok)saying(tr('fileSaved', {name:projectTabs.activeName+'.cir'}));
   return ok;
 }
@@ -335,20 +348,24 @@ function openNetlistText(text, name = 'netlist.cir') {
   return projectTabs.open({name: name.replace(/\.(cir|net|asc|sp|txt)$/i, ''), load: () => openNetlistTextHere(text, name)});
 }
 function openNetlistTextHere(text, name) {
-  if (new Blob([text]).size > FILE_MAX_BYTES) { const message = tr('fileOpenTooBig', {kb: FILE_MAX_BYTES / 1024}); saying(tr('fileOpenError', {name, message})); return {ok: false, message}; }
+  if (new Blob([text]).size > FILE_MAX_BYTES) { const message = tr('fileOpenTooBig', {kb: FILE_MAX_BYTES / 1024}); saying(tr('fileOpenError', {name, message}), 'error'); return {ok: false, message}; }
   let conversionWarnings = [];
   if (/\.asc$/i.test(name)) {
     // LTspice symbol files (.asy) of the folder give the pins of library ICs that EEVL replaces by its own models.
     const symbols = Object.fromEntries(Object.entries(libraryFiles() ?? {}).filter(([path]) => /\.asy$/i.test(path)));
     try { const converted = convertLtspiceAscToNetlist(text, {title: name.replace(/\.asc$/i, ''), symbols}); text = converted.netlist; conversionWarnings = converted.warnings; }
-    catch (e) { const message = e instanceof LtspiceAscError ? e.message : tr('ascImportFailed'); saying(tr('fileOpenError', {name, message})); return {ok: false, message}; }
+    catch (e) { const message = e instanceof LtspiceAscError ? e.message : tr('ascImportFailed'); saying(tr('fileOpenError', {name, message}), 'error'); return {ok: false, message}; }
   }
   const r = applyNetlistAsNewProject(text, {keepNodeNames: true, files: libraryFiles(), label: tr('fileOpenUndo')});
   if (!r.ok) {
     const first = r.diagnostics.find((d) => d.severity === 'error') ?? r.diagnostics[0], message = first ? `${first.line ? tr('netlistLine', {line: first.line}) + ': ' : ''}${first.message}` : '';
-    saying(tr('fileOpenError', {name, message})); return {ok: false, message};
+    saying(tr('fileOpenError', {name, message}), 'error'); return {ok: false, message};
   }
-  view.fitInitial(); saying(tr('fileOpened', {name}) + (conversionWarnings.length ? ` ${tr('ascImportWarnings', {warnings: conversionWarnings.join(' ')})}` : '')); return {ok: true, warnings: conversionWarnings};
+  const irWarning = r.diagnostics.some((d) => d.code === 'behavioral-b-resistor-approximation') ? [tr('irApproxWarning')] : [];
+  const warnings = [...conversionWarnings, ...irWarning];
+  view.fitInitial(); saying(tr('fileOpened', {name}) + (warnings.length ? ` ${tr('ascImportWarnings', {warnings: warnings.join(' ')})}` : ''));
+  for (const w of warnings) log(`${name}: ${w}`, 'warn');
+  return {ok: true, warnings};
 }
 let folderSearch = null;
 /** Places what the "Buscar na pasta" dialog picked: a subcircuit instance or one device with a folder model (D / Q / M card + .include), as ONE undoable change. */
@@ -377,6 +394,7 @@ async function exportSvgFile() {
 }
 
 // ---------- project tabs (assets/js/ui/doc-tabs.js): one snapshot of the schematic per open project ----------
+const SIM_STATE_BUDGET = 100 * 1024 * 1024;   // bytes of results kept for the tabs that are not open (the least recently used lose theirs first)
 let projectTabs;
 function makeProjectTabs() {
   return createDocTabs({host: $('#doc-tabs'), tr, alwaysShow: true, onNew: newCanvas,
@@ -463,7 +481,7 @@ async function boot() {
   $('#theme').value = theme; applyTheme(theme);
   system.addEventListener('change', () => { if (theme === 'auto') applyTheme(theme); });
   $('#theme').addEventListener('change', (e) => { theme = e.target.value; store.set('eevl-theme', theme); applyTheme(theme); results?.redraw(); });
-  addButtonIcons(); translateStatic(); fillExamples(); projectTabs = makeProjectTabs();
+  addButtonIcons(); mountConsole(); translateStatic(); fillExamples(); projectTabs = makeProjectTabs();
 
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: analogViewAdapter.symbolRenderer, i18n,
     numbers: analogViewAdapter.numbers, paramActive: analogViewAdapter.paramActive, grid: 10,
@@ -509,7 +527,7 @@ async function boot() {
     ];
   }});
   shell = initCircuitShell();
-  mobile = initMobile({layout: $('#ce-layout'), view});
+  mobile = initMobile({layout: $('#ce-layout'), view, views: ['canvas', 'parts', 'netlist', 'op', 'console']});
   // The parameter inspector is a floating window (a non-modal <dialog>) that opens on the selected component; its title bar drags it.
   const insp = view.inspector, inspRoot = insp.element, win = document.createElement('dialog');
   win.className = 'ce-win ce-insp-win'; win.setAttribute('aria-label', tr('inspector.title')); win.append(inspRoot); document.body.append(win);
@@ -547,9 +565,11 @@ async function boot() {
   netlistPanel = await initNetlistPanel({doc, stack, tr, store, getFiles: libraryFiles});
   folderSearch = initFolderSearch({tr, getItems: () => { const f = folder?.getFiles(); return f ? folderCatalog(f) : null; }, kinds: ['', 'SUBCKT', 'D', 'NPN', 'PNP', 'NMOS', 'PMOS'], onInsert: insertFromCatalog});
   $('#palette-folder-search').addEventListener('click', () => folderSearch.open());
+  // Collapsed rail: the small folder button picks (or reopens) a folder, then unfolds the dock on the Folder tab, as the rail of EEVL Scripts does.
+  $('#dock-folder-pick').addEventListener('click', async () => { await folder.pick(); if (folder.getFiles()) { shell.expand('left'); folder.setTab('folder'); } });
   $('#cats-toggle').addEventListener('click', toggleAllCats);
   // Initial / final script: one of each per circuit, edited in the Scripts tab (formatted editor, ▶ of each); stored in a hidden note
-  scriptsPanel = await mountScriptsPanel({view, stack, host: $('#scripts-body'), t: (k) => tr(k), onVariables: (vars) => wsView.setScript(vars.map(variableRow)),
+  scriptsPanel = await mountScriptsPanel({view, stack, host: $('#scripts-body'), t: (k) => tr(k), onLog: log, onVariables: (vars) => wsView.setScript(vars.map(variableRow)),
     hasResults: () => !!(results?.last?.signals ?? opSignals), finalInput: () => results?.last?.signals ?? opSignals,
     onFinal: (r) => { wsView.setFinal(r.variables.map(variableRow)); if (r.figureOps?.length) { results.showScriptFigures(r.figureOps); if (mobile.isPhone()) mobile.showPanel('op'); } }});
   folder = initFolderPanel({tr, store, getLang: () => lang, onFilesChange: () => view.inspector.refresh(true), onOpenCircuit: (text, name) => openNetlistText(text, name), onInsert: insertSubcircuit, getSaveText: () => { try { return doc.state.components.length ? {text: buildNetlist(doc, {layout: true}).text, stem: fileStem()} : null; } catch (e) { if (e instanceof NetlistError) return null; throw e; } }});
@@ -563,7 +583,7 @@ async function boot() {
   // Figures: the EEVL Scripts' own panel (tabs, grid, datatips, PNG/SVG, expand, separate window, context menu).
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-circuit-editor-figures'});
   results = initSimulation({doc, stack, tr, analysis, directives, root: document, runOperatingPoint, clearOperatingPoint, figures,
-    onWorkspace: (rows) => wsView.setResults(rows),
+    onWorkspace: (rows) => wsView.setResults(rows), onMessage: log,
     onResults: () => { scriptsPanel?.sync(); if (mobile.isPhone()) mobile.showPanel('op'); },
     meters: () => { try { const n = buildNetlist(doc, {probes: true}); return [...metersOf(doc.state.components, n.text), ...n.probes]; } catch (e) { if (e instanceof NetlistError) return []; throw e; } },
     looseNodes, showLooseNodes,
@@ -571,6 +591,7 @@ async function boot() {
     buildCircuit: async (kind) => { const values = await simulationValues(); try { return buildNetlist(doc, kind === 'dc' ? {analysis: 'op', probes: true, values} : {probes: true, values}).text; } catch (e) { if (e instanceof NetlistError) return null; throw e; } },
     nodeLabel: (node) => displayNodeName(netlistNodeNames(lastNetlist ?? ''), node)});
   $('#palette-search').addEventListener('input', filterPalette);
+  projectTabs.registerState('sim', {capture: captureSim, restore: restoreSim, clone: cloneSim, size: (s) => estimateBytes(s.data), budget: SIM_STATE_BUDGET, onEvict: (name) => saying(tr('simEvicted', {name}))});
   // Results belong to what was simulated: any edit of the drawing, the netlist or the initial script invalidates them. The FINAL script only reads the results, so
   // typing it in the Scripts tab keeps them (and the Workspace variables the script is about to use).
   const simulatedKey = () => { const st = doc.state; return JSON.stringify({...st, counters: null, components: st.components.filter((c) => c.params?.role !== 'post')}); };
@@ -613,13 +634,13 @@ async function boot() {
   $('#file-input').addEventListener('change', async (e) => {
     const f = e.target.files?.[0]; e.target.value = '';
     if (!f) return;
-    if (f.size > FILE_MAX_BYTES) { saying(tr('fileOpenError', {name: f.name, message: tr('fileOpenTooBig', {kb: FILE_MAX_BYTES / 1024})})); return; }
+    if (f.size > FILE_MAX_BYTES) { saying(tr('fileOpenError', {name: f.name, message: tr('fileOpenTooBig', {kb: FILE_MAX_BYTES / 1024})}), 'error'); return; }
     // LTspice saves .asc as UTF-16LE or Windows-1252, not UTF-8: decode the bytes before reading them as text.
     openNetlistText(/\.asc$/i.test(f.name) ? decodeAscBytes(await f.arrayBuffer()) : await f.text(), f.name);
   });
 
   if (new URLSearchParams(location.search).get('test') === '1') {
-    window.__editorTestHook = {folder, openExample, openNetlistText, schematicSvg, view, shell, figures, mobile, doc, stack, registry, netlist: netlistPanel, getNetlist: () => netlistPanel.getText(), loadExample, openDividerExample, projectTabs, runOperatingPoint, results};
+    window.__editorTestHook = {folder, openExample, openNetlistText, schematicSvg, view, shell, figures, mobile, doc, stack, registry, netlist: netlistPanel, getNetlist: () => netlistPanel.getText(), loadExample, openDividerExample, projectTabs, runOperatingPoint, get results() { return results; }};
   }
   document.documentElement.dataset.ready = '1';
 }

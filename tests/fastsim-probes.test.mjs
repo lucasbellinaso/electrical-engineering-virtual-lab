@@ -10,12 +10,11 @@ import { simulate } from '../assets/js/fastsim/engine.js';
 import { parseModelText, printModelText } from '../assets/js/fastsim/text-model.js';
 import { createLiveBuffer, minMaxDecimate } from '../assets/js/fastsim/live-buffer.js';
 import { checkModel } from '../experiments/fast-sim/model-core.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fsp-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
-const C = (id, type, ports, params = {}) => ({ id, type, ports, params });
 const model = (components, simulation, extra = {}) => ({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components }, simulation: { tStop: 5e-3, dt: 1e-5, decimation: 1, ...simulation }, ...extra });
 const run = (m) => runModel(m, {}, { loader });
 const same = (a, b) => { assert.equal(a.length, b.length); for (let i = 0; i < a.length; i++) assert.equal(a[i], b[i], `i=${i}`); };

@@ -16,9 +16,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
+      - uses: ./.github/actions/setup-eevl
       - run: node scripts/package-computational-module.mjs mrac-design.simulate artifact
       - run: |
           cd artifact
@@ -34,16 +32,13 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-eevl
         with:
-          node-version: '22'
+          browser: 'true'
       - run: node scripts/package-computational-module.mjs script-studio.run artifact
       - name: Test isolated EEVL Scripts package
         run: node scripts/check-computational-script.mjs artifact
       - name: Verify browser figure exports
-        env:
-          CHROME: /usr/bin/google-chrome
-          EEVL_CHROME_NO_SANDBOX: '1'
         run: node scripts/check-computational-figures.mjs artifact
       - uses: actions/upload-artifact@v4
         with:

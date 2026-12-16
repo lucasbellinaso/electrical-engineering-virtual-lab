@@ -31,7 +31,7 @@ export function keyTarget(key, curPx, bounds, { axis, sign }, big = false) {
 export function parsePanelState(raw, spec) {
   const out = { sizes: {}, collapsed: {} };
   for (const [k, s] of Object.entries(spec.sizes)) out.sizes[k] = s.def;
-  for (const p of spec.panels) out.collapsed[p] = false;
+  for (const p of spec.panels) out.collapsed[p] = spec.collapsed?.[p] === true;   // spec.collapsed: optional per-panel default (a panel that starts minimized)
   let o = null;
   try { o = JSON.parse(raw); } catch { return out; }
   if (!o || typeof o !== 'object') return out;
@@ -39,7 +39,7 @@ export function parsePanelState(raw, spec) {
     const v = o.sizes && o.sizes[k];
     if (typeof v === 'number' && Number.isFinite(v) && v >= s.min && v <= s.max) out.sizes[k] = v;
   }
-  for (const p of spec.panels) if (o.collapsed && o.collapsed[p] === true) out.collapsed[p] = true;
+  for (const p of spec.panels) if (o.collapsed && typeof o.collapsed[p] === 'boolean') out.collapsed[p] = o.collapsed[p];
   return out;
 }
 export const serializePanelState = (state) => JSON.stringify({ sizes: state.sizes, collapsed: state.collapsed });

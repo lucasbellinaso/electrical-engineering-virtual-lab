@@ -12,11 +12,11 @@ import {parseNetlistText, layoutLines} from '../assets/js/editor/domains/analog-
 import {parseField} from '../assets/js/editor/view/inspector.js';
 import {evaluateWorkspace, summarizeVars} from '../assets/js/circuits/circuit-workspace.js';
 import {resolveExpressions, collectExpressions, ExpressionError} from '../experiments/circuit-editor/expressions.js';
+import { makeLoader } from './helpers/harness.mjs';
 
 const reg = createRegistry([analogDomain]);
 const dir = mkdtempSync(join(tmpdir(), 'exprs-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 // what workspace-worker.js answers: the evaluation plus the variable summary
 const run = async (init, ex) => { const r = await evaluateWorkspace(init, ex, {loader}); return r.ok ? {...r, variables: summarizeVars(r.vars)} : r; };
 const docOf = (text) => { const r = parseNetlistText(text); assert.ok(r.ok, JSON.stringify(r.diagnostics)); return fromJSON({format: FORMAT, ...r.state}, reg); };

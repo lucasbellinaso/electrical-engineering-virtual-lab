@@ -6,7 +6,7 @@
     <rect x="334" y="20" width="206" height="148" rx="10"/>
     <rect x="334" y="182" width="206" height="148" rx="10"/>
   </g>
-  <g font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="600" fill="#245b80">
+  <g font-family="Segoe UI,Liberation Sans,DejaVu Sans,Arial,Helvetica,sans-serif" font-size="13" font-weight="600" fill="#245b80">
     <text x="38" y="44">Bode</text>
     <text x="350" y="44">rlocus</text>
     <text x="350" y="206">step</text>
@@ -23,7 +23,7 @@
     <path d="M356 100H520M502 60V140"/>
     <path d="M360 222V308H520"/>
   </g>
-  <g fill="#68869b" font-family="Segoe UI,Arial,sans-serif" font-size="9">
+  <g fill="#68869b" font-family="Segoe UI,Liberation Sans,DejaVu Sans,Arial,Helvetica,sans-serif" font-size="9">
     <text x="35" y="70">dB</text>
     <text x="35" y="210">&#176;</text>
     <text x="273" y="184">rad/s</text>

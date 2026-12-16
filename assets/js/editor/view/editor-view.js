@@ -7,7 +7,7 @@ import {EditorError, transformPoint, displayOf, positionForPivot, placementAfter
 import {renderCanvasNote} from './canvas-note.js?v=1.1.183';
 import {DRAWING_KINDS, DRAWING_TYPE, MAX_DRAWING_POINTS} from '../drawing.js?v=1.1.183';
 import {snap, snapPoint, DEFAULT_VIEWBOX, ZOOM_LIMITS, fixAspect, clientToWorld, worldToClient, zoomAt, panBy, fitBox, openingBox, unionBox,
-  rectFromPoints, transformBBox, placementMatrix, tiltedMatrix, matrixBBox, nearestPort, marqueeSelect, pointInRect} from './geometry.js?v=1.1.183';
+  rectFromPoints, transformBBox, placementMatrix, tiltedMatrix, relocatePinDots, matrixBBox, nearestPort, marqueeSelect, pointInRect} from './geometry.js?v=1.1.183';
 import {isDrag, isDoubleClick, appendTrace, nearestOnWires, pickTarget, cursorFor, chooseLabelPlacement, labelSize, layoutLabelLines, layoutLabelSlots} from './interaction.js?v=1.1.183';
 import {simplifyPath, locateOnPath, hopPathData} from '../wire-geometry.js?v=1.1.183';
 import {keyToAction, NUDGE} from './keymap.js?v=1.1.183';
@@ -277,9 +277,12 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       });
     }
     scene.labels = obstacles.rects.filter((r) => r.label);
+    const netOfWire = new Map();
+    for (const n of doc.nets()) for (const id of n.wires) netOfWire.set(id, n.id);
     for (const w of wires) {
       const info = wireInfo?.(w.id) ?? {}, isShaft = info['data-dom'] === 'mechanical';
-      const d = hopPathData(w.points, isShaft ? [] : wires.filter((o) => o !== w).map((o) => o.points));
+      const others = isShaft ? [] : wires.filter((o) => o !== w), diff = (o) => netOfWire.get(o.id) !== netOfWire.get(w.id);
+      const d = hopPathData(w.points, others.map((o) => o.points), 5, others.filter(diff).map((o) => o.points));
       gWires.append(S('path', {class: 'eev-wire' + (selection.has(keyW(w.id)) ? ' eev-selected' : ''), 'data-id': w.id, ...info, ...(isShaft && !isStraight(w.points) ? {'data-bent': '1'} : {}), d,
         fill: 'none', role: 'img', 'aria-label': t('aria.wire', {id: w.id})}));
       if (isShaft) gWires.append(S('path', {class: 'eev-shaft-core', d, fill: 'none'}));   // a rotational wire is drawn as a shaft: a dark core inside a thick gray line
@@ -498,13 +501,15 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
    * terminals to the pins on the grid. Shared by the placed component and the ghost, so the ghost already shows the final length of every lead.
    */
   function tiltedParts(d, c, node, tilt, key) {
-    const pv = pivotOf(d), paths = [];
+    const pv = pivotOf(d), paths = [], pinTo = new Map();
     let lo = -Infinity, hi = Infinity;
     for (const p of componentPorts(registry, c)) {
       const local = p.offset, to = tilt.inverse(tiltedPoint(d, c, p.offset)), left = local.x < pv.x;
+      pinTo.set(p.id, to);
       if (left ? to.x > local.x + 0.05 : to.x < local.x - 0.05) { if (left) lo = Math.max(lo, to.x); else hi = Math.min(hi, to.x); continue; }   // pin inside the symbol's lead: the lead is cut there
       if (Math.hypot(local.x - to.x, local.y - to.y) > 0.05) paths.push(S('path', {d: `M${local.x} ${local.y}L${to.x} ${to.y}`}));
     }
+    const dots = relocatePinDots(node, pinTo);   // the symbol's coloured pin dots (Fast Sim) follow the grid pins the leads now end on
     const parts = [];
     if (lo > -Infinity || hi < Infinity) {
       const id = `eev-tc-${String(key).replace(/[^\w-]/g, '_')}`;
@@ -512,7 +517,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       const wrapped = S('g', {'clip-path': `url(#${id})`}); wrapped.append(node);
       parts.push(clip, wrapped);
     } else parts.push(node);
-    if (paths.length) { const leads = S('g', {class: 'eev-tilt-leads'}); leads.append(...paths); parts.push(leads); }
+    if (paths.length || dots.length) { const leads = S('g', {class: 'eev-tilt-leads'}); leads.append(...paths, ...dots); parts.push(leads); }
     return parts;
   }
   function ghostComponent(pos) {
@@ -614,8 +619,8 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   function completeDrawing(g, world, e) {
     collectDrawingPoint(g, world, true, e.shiftKey, e.ctrlKey);
     const distance = Math.hypot(e.clientX - g.startClient.x, e.clientY - g.startClient.y);
-    if (g.points.length < 2 || (!g.freehand && !g.started && !isDrag({distPx: distance, pointerType: e.pointerType}))) return;
-    if ((g.kind === 'box' || g.kind === 'circle') && (!g.points[1].x || !g.points[1].y)) return;
+    if (g.points.length < 2 || (!g.freehand && !g.started && !isDrag({distPx: distance, pointerType: e.pointerType}))) { clearSelection(); return; }   // a tap elsewhere clears the selection
+    if ((g.kind === 'box' || g.kind === 'circle') && (!g.points[1].x || !g.points[1].y)) { clearSelection(); return; }
     const {type, position, params} = drawingComponent(g);
     const id = attempt(() => stack.addComponent({type, position, params}));
     if (!id) return;
@@ -1583,7 +1588,11 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     getSelection: () => [...selection],
     canEdit,
     /** True while components are selected in the Select tool (the toolbar then offers rotate / mirror, as while placing). */
-    hasSelection() { return tool === 'select' && selectedComponents().length > 0; },
+    hasSelection() {
+      if (tool === 'select') return selectedComponents().length > 0;
+      // Drawing / text tools stay armed after a drawing is placed: the new item is selected, so its tools show right away.
+      return (tool === 'text' || DRAWING_TOOLS.has(tool)) && selectedArtwork().length > 0;
+    },
     subscribeEditing(listener) {
       editingListeners.add(listener);
       return () => editingListeners.delete(listener);

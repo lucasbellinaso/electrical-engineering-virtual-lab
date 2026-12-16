@@ -1,0 +1,86 @@
+"""3-phase motor, same recorded gates; grid comparison without interpolation.
+Exploratory bounds selected before reference run: 0.03 A, 0.1 V, 1e-3 N.m, 1e-4 rad/s.
+"""
+import csv,json,math,subprocess,sys,tempfile
+from pathlib import Path
+root=Path(__file__).resolve().parents[3];source=Path(__file__).resolve().parent
+step_us=float(sys.argv[1]) if len(sys.argv)>1 else 2.0
+if step_us<=0 or abs(round(1000/step_us)*step_us-1000)>1e-9:raise ValueError('step must divide 1000 µs')
+work=Path(tempfile.mkdtemp(prefix='eevl-threephase-'));prefix=work/'fast'
+subprocess.run(['node',str(source/'fastsim.mjs'),str(prefix),str(step_us)],cwd=root,check=True)
+g=json.loads((work/'fast-gates.json').read_text());assert set(g)=={s+p for p in 'abc' for s in 'HL'}
+for k,record in g.items():
+ t=record['time'];s=record['state'];assert len(t)==len(s)==21 and t[0]==0 and all(t[i]<t[i+1] for i in range(len(t)-1))
+ assert all(v in (0,1) for v in s) and all(s[i]!=s[i+1] for i in range(len(s)-1))
+for ph in 'abc':
+ e=sorted([(t,v,s) for s in 'HL' for t,v in zip(g[s+ph]['time'],g[s+ph]['state'])],key=lambda x:(x[0],x[1]))
+ states={'H':0,'L':0}
+ for t,v,s in e:
+  states[s]=v
+  if states['H'] and states['L']:raise RuntimeError(f'shoot-through {ph} at {t}')
+def expr(k):
+ t=g[k]['time'];s=g[k]['state'];spans=[]
+ for i,v in enumerate(s):
+  if v:
+   lo=t[i];hi=t[i+1] if i+1<len(t) else None
+   if lo==0:spans.append(f'(time < {hi:.17g})' if hi is not None else 'true')
+   elif hi is None:spans.append(f'(time >= {lo:.17g})')
+   else:spans.append(f'(time >= {lo:.17g} and time < {hi:.17g})')
+ return ' or '.join(spans) or 'false'
+model='''model TriMotor
+constant Real Rs=1.405,Rr=1.395,Lm=0.1722,Lss=0.178039,Lrr=0.178039,p=2,J=0.0131,B=0.003,ron=0.01,vf=0.7,D=Lss*Lrr-Lm*Lm;
+Real psa(start=0,fixed=true),psb(start=0,fixed=true),pra(start=0,fixed=true),prb(start=0,fixed=true),wm(start=152.36724369910496,fixed=true);
+Real isa,isb,ira,irb,ia,ib,ic,va,vb,vc,torque;
+Boolean Ha,La,Hb,Lb,Hc,Lc;
+equation
+isa=(Lrr*psa-Lm*pra)/D; isb=(Lrr*psb-Lm*prb)/D;
+ira=(Lss*pra-Lm*psa)/D; irb=(Lss*prb-Lm*psb)/D;
+ia=isa;ib=-isa/2+sqrt(3)*isb/2;ic=-isa/2-sqrt(3)*isb/2;
+der(psa)=(2*va-vb-vc)/3-Rs*isa;
+der(psb)=(vb-vc)/sqrt(3)-Rs*isb;
+der(pra)=-Rr*ira-p*wm*prb;der(prb)=-Rr*irb+p*wm*pra;
+torque=1.5*p*(psa*isb-psb*isa);
+J*der(wm)=torque-B*wm;
+'''
+for k in g:model+=k+' = '+expr(k)+';\n'
+for ph in 'abc':
+ model+=f'v{ph}=if H{ph} then 100-ron*i{ph} else if L{ph} then -ron*i{ph} else if noEvent(i{ph}>0) then -vf-ron*i{ph} else 100+vf-ron*i{ph};\n'
+model+='end TriMotor;\n';(work/'TriMotor.mo').write_text(model)
+intervals=round(1000/step_us)
+(work/'run.mos').write_text(f'setCompiler("gcc");setCXXCompiler("g++");getVersion();loadFile("TriMotor.mo");simulate(TriMotor,stopTime=0.001,numberOfIntervals={intervals},tolerance=1e-10,outputFormat="csv");getErrorString();\n')
+r=subprocess.run(['omc','run.mos'],cwd=work,text=True,capture_output=True,check=True);print(r.stdout)
+if 'The simulation finished successfully' not in r.stdout or not (work/'TriMotor_res.csv').exists():raise RuntimeError(r.stdout+r.stderr)
+with (work/'fast-samples.csv').open() as f:fast=list(csv.DictReader(f))
+with (work/'TriMotor_res.csv').open() as f:
+ ref_rows=list(csv.DictReader(f))
+ref={round(float(row['time']),12):row for row in ref_rows}
+# noEvent for diode polarity is valid only for this selected case; check all recorded
+# points inside each dead interval and its two boundaries, without claiming continuous proof.
+for ph in 'abc':
+ sequence=sorted([(t,s,v) for s in 'HL' for t,v in zip(g[s+ph]['time'],g[s+ph]['state'])],key=lambda z:(z[0],z[2]))
+ states={'H':0,'L':0};start=None;count=0
+ for t,side,value in sequence:
+  states[side]=value
+  if not states['H'] and not states['L'] and t>0 and start is None:start=t
+  elif (states['H'] or states['L']) and start is not None:
+   values=[float(row['i'+ph]) for row in ref_rows if start-1e-13<=float(row['time'])<=t+1e-13]
+   if len(values)<2 or min(values)*max(values)<=0:raise RuntimeError(f'dead interval may cross zero {ph} {start} {t}')
+   count+=1;start=None
+ if count!=20:raise RuntimeError(f'{ph} expected 20 dead intervals, got {count}')
+if len(fast)!=intervals+1:raise RuntimeError(f'FastSim sample count {len(fast)}')
+edges=[t for v in g.values() for t in v['time'][1:]]
+limits={'ia':.03,'ib':.03,'ic':.03,'va':.1,'vb':.1,'vc':.1,'torque':1e-3,'wm':1e-4};result={}
+for n,limit in limits.items():
+ values=[];skipped=0
+ for row in fast:
+  t=float(row['time']);k=round(t,12)
+  if k not in ref:raise RuntimeError(f'OpenModelica missing grid sample t={t}')
+  if n.startswith('v') and any(abs(t-e)<1e-12 for e in edges):skipped+=1;continue
+  err=float(row[n])-float(ref[k][n]);
+  if not math.isfinite(err):raise RuntimeError(f'nonfinite {n} t={t}')
+  values.append((abs(err),err,t))
+ if not values:raise RuntimeError(f'no samples for {n}')
+ mx=max(values);rms=math.sqrt(sum(v[1]**2 for v in values)/len(values))
+ if mx[0]>limit:raise AssertionError(f'{n} max {mx[0]} exceeds {limit}')
+ result[n]={'max':mx[0],'at_s':mx[2],'rms':rms,'count':len(values),'skipped_edges':skipped}
+print(json.dumps({'step_us':step_us,'boundaries':len(edges),'errors':result,'workdir':str(work)},indent=2))

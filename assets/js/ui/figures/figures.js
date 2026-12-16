@@ -439,6 +439,26 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
     for (const id of watchers.keys()) if ((set.has(id) && figs.has(id)) || (gone.has(id) && !figs.has(id))) postState(id);
   }
 
+  /** Figuras da aba (estado por aba do projeto): especificações, datatips e ajustes de grade/legenda; sem DOM nem Plotly. */
+  function exportState() {
+    return { active, figures: [...figs.values()].map((f) => ({ id: f.id, spec: f.spec, pins: f.pins.map((p) => ({ ...p })), gridOverride: f.gridOverride, legendOverride: f.legendOverride })) };
+  }
+  /** Troca todas as figuras pelas de `state` (null = nenhuma). Não passa pelo runtime nem anuncia; janelas destacadas são atualizadas. */
+  function importState(state) {
+    const had = new Set(figs.keys());
+    for (const id of [...figs.keys()]) drop(id);
+    active = 0;
+    const list = (state && Array.isArray(state.figures) ? state.figures : []).slice(0, FIGURE_LIMITS.maxFigures);
+    for (const s of list) {
+      const f = makeView(s.id, s.spec);
+      f.pins = (s.pins ?? []).map((p) => ({ ...p })); f.gridOverride = s.gridOverride; f.legendOverride = s.legendOverride;
+    }
+    active = figs.has(state?.active) ? state.active : (figs.size ? Math.max(...figs.keys()) : 0);
+    showActive(); renderTabs(); renderNote();
+    if (figs.has(active)) draw(figs.get(active));
+    for (const id of watchers.keys()) if (had.has(id) || figs.has(id)) postState(id);
+  }
+
   // ---- eventos
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || overlay) return;
@@ -462,7 +482,7 @@ export function createFigurePanel({ layout = document.getElementById('layout'), 
   renderTabs();
 
   const api = {
-    apply, exportPng, exportSvg, exportSnapshot, select, closeFigures: closeByUser, tabMenuItems,
+    apply, exportState, importState, exportPng, exportSvg, exportSnapshot, select, closeFigures: closeByUser, tabMenuItems,
     /** Liga o painel ao runtime (app.js): {isRunning(), closeFigures(ids), restoreFigure(spec)}. */
     setRuntime: (r) => { runtime = r; renderTabs(); },
     /** Reavalia o que depende de haver execução (× das abas, menu). */

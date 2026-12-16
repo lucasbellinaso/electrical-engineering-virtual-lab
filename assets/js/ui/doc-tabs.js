@@ -22,8 +22,16 @@ export function uniqueTabName(name, taken) {
  * API: open({name, load}) -> result of load(); a failed load (throws, or returns {ok:false}) leaves the previous project untouched.
  *      duplicate(), markDirty(), markClean(), setActiveName(name), list(), activeId, activeName, revision,
  *      fileHandle, setFileHandle(handle), refreshLabels(), switchTo(id), close(id).
+ *      registerState(name, {capture, restore, clone}): extra per-tab state (simulation results, figures, ...). capture() runs when the tab is left,
+ *        restore(value) when it is entered (value null = a fresh tab: clear). clone(value) is used by duplicate() (default structuredClone; return null for "start empty").
+ *        Optional size(value) -> bytes and budget (bytes): the states of the least recently used tabs are dropped (onEvict(tabName)) past the budget.
+ *        Several providers coexist; registering a name again replaces it. setAuxiliaryState({capture, restore}) is registerState('aux', ...).
  */
-export function createDocTabs({host, tr, capture, restore, captureAux = () => null, restoreAux = () => {}, isPristine = () => false, confirmClose = (msg) => (typeof globalThis.confirm === 'function' ? globalThis.confirm(msg) : true), requestClose, save, alwaysShow = false, onNew, max = MAX_DOC_TABS, onChange = () => {}}) {
+export function createDocTabs({host, tr, capture, restore, captureAux = null, restoreAux = null, isPristine = () => false, confirmClose = (msg) => (typeof globalThis.confirm === 'function' ? globalThis.confirm(msg) : true), requestClose, save, alwaysShow = false, onNew, max = MAX_DOC_TABS, onChange = () => {}}) {
+  const providers = new Map();   // name -> {capture, restore, clone}
+  if (captureAux || restoreAux) providers.set('aux', {capture: captureAux ?? (() => null), restore: restoreAux ?? (() => {}), clone: structuredClone});
+  const captureStates = () => { const o = {}; for (const [n, p] of providers) o[n] = p.capture(); return o; };
+  const restoreStates = (states) => { for (const [n, p] of providers) p.restore(states?.[n] ?? null); };
   let seq = 0, quiet = 0;   // quiet: page-driven changes (restore/load) must not mark the project modified
   const quietly = (fn) => { quiet++; try { return fn(); } finally { quiet--; } };
   const tabs = [{id: ++seq, name: 'model', snapshot: null, dirty: false}];
@@ -95,13 +103,30 @@ export function createDocTabs({host, tr, capture, restore, captureAux = () => nu
     onChange();
   }
 
-  function saveActive() { active.snapshot = capture(); active.aux = captureAux(); }
+  let clock = 0;
+  /** Per-provider memory budgets: past `budget` bytes (sum of the tabs' `size(value)`), the states of the least recently left tabs are dropped (never `keep`). */
+  function enforceBudgets(keep) {
+    for (const [name, p] of providers) {
+      if (!p.size || !p.budget) continue;
+      const held = tabs.filter((t) => t.states?.[name] != null);
+      let total = held.reduce((n, t) => n + (t.sizes?.[name] ?? 0), 0);
+      for (const t of held.filter((q) => q !== keep).sort((a, b) => (a.leftAt ?? 0) - (b.leftAt ?? 0))) {
+        if (total <= p.budget) break;
+        total -= t.sizes?.[name] ?? 0; t.states[name] = null; p.onEvict?.(t.name);
+      }
+    }
+  }
+  function saveActive() {
+    active.snapshot = capture(); active.states = captureStates(); active.leftAt = ++clock; active.sizes = {};
+    for (const [n, p] of providers) if (p.size && active.states[n] != null) active.sizes[n] = p.size(active.states[n]);
+    enforceBudgets(active);
+  }
   function switchTo(id) {
     const t = tabs.find((q) => q.id === id);
     if (!t || t === active) return;
     saveActive();
     const prev = active; active = t;
-    try { quietly(() => { restore(t.snapshot); restoreAux(t.aux ?? null); }); } catch (e) { active = prev; try { quietly(() => { restore(prev.snapshot); restoreAux(prev.aux ?? null); }); } catch { /* keep the page as it is */ } render(); throw e; }
+    try { quietly(() => { restore(t.snapshot); restoreStates(t.states); }); } catch (e) { active = prev; try { quietly(() => { restore(prev.snapshot); restoreStates(prev.states); }); } catch { /* keep the page as it is */ } render(); throw e; }
     render();
   }
   function open({name, load, reusePristine = true}) {
@@ -111,11 +136,11 @@ export function createDocTabs({host, tr, capture, restore, captureAux = () => nu
     let tab = active;
     if (!reuse) { saveActive(); tab = {id: ++seq, name: 'model', snapshot: null, dirty: false}; tabs.push(tab); active = tab; }
     let res, failed = false;
-    try { res = quietly(() => { if (!reuse) restoreAux(null); return load(); }); failed = res && res.ok === false; } catch (e) { failed = true; res = {ok: false, message: String(e?.message ?? e)}; }
+    try { res = quietly(() => { if (!reuse) restoreStates(null); return load(); }); failed = res && res.ok === false; } catch (e) { failed = true; res = {ok: false, message: String(e?.message ?? e)}; }
     if (failed) {
       if (!reuse) {
         tabs.splice(tabs.indexOf(tab), 1); active = prev;
-        try { quietly(() => { restore(prev.snapshot); restoreAux(prev.aux ?? null); }); } catch { /* the load may not have changed the page */ }
+        try { quietly(() => { restore(prev.snapshot); restoreStates(prev.states); }); } catch { /* the load may not have changed the page */ }
       }
       render(); return res;
     }
@@ -182,7 +207,7 @@ export function createDocTabs({host, tr, capture, restore, captureAux = () => nu
     if (t === active) {
       const next = tabs[i + 1] ?? tabs[i - 1];
       tabs.splice(i, 1); active = next;
-      try { quietly(() => { restore(next.snapshot); restoreAux(next.aux ?? null); }); } catch (e) { render(); throw e; }
+      try { quietly(() => { restore(next.snapshot); restoreStates(next.states); }); } catch (e) { render(); throw e; }
     } else tabs.splice(i, 1);
     render();
   }
@@ -191,10 +216,10 @@ export function createDocTabs({host, tr, capture, restore, captureAux = () => nu
     duplicate() {
       if (tabs.length >= max) return {ok:false, message:tr('tabs.full', {max})};
       saveActive(); const prev=active;
-      const copy={id:++seq, name:uniqueTabName(prev.name,tabs.map((q)=>q.name)), snapshot:structuredClone(prev.snapshot), aux:structuredClone(prev.aux), dirty:true};
+      const copy={id:++seq, name:uniqueTabName(prev.name,tabs.map((q)=>q.name)), snapshot:structuredClone(prev.snapshot), leftAt:++clock, sizes:{...prev.sizes}, states:Object.fromEntries([...providers].map(([n, p]) => [n, p.clone(prev.states?.[n] ?? null)])), dirty:true};
       tabs.push(copy); active=copy;
-      try { quietly(() => { restore(copy.snapshot); restoreAux(copy.aux ?? null); }); }
-      catch (error) { tabs.pop(); active=prev; try { quietly(() => { restore(prev.snapshot); restoreAux(prev.aux ?? null); }); } catch { /* retain available state */ } render(); return {ok:false, message:String(error?.message ?? error)}; }
+      try { quietly(() => { restore(copy.snapshot); restoreStates(copy.states); }); }
+      catch (error) { tabs.pop(); active=prev; try { quietly(() => { restore(prev.snapshot); restoreStates(prev.states); }); } catch { /* retain available state */ } render(); return {ok:false, message:String(error?.message ?? error)}; }
       render(); return {ok:true};
     },
     markDirty() { if (!quiet) { active.revision=(active.revision ?? 0)+1; if (!active.dirty) { active.dirty = true; render(); } } },
@@ -208,7 +233,8 @@ export function createDocTabs({host, tr, capture, restore, captureAux = () => nu
     get generation() { return active.generation ?? 0; },
     get fileHandle() { return active.fileHandle ?? null; },
     setFileHandle(handle) { active.fileHandle = handle ?? null; },
-    setAuxiliaryState({capture: captureState, restore: restoreState}) { captureAux=captureState; restoreAux=restoreState; },
+    registerState(name, {capture: captureState, restore: restoreState, clone = structuredClone, size = null, budget = 0, onEvict = null}) { providers.set(name, {size, budget, onEvict, capture: captureState, restore: restoreState, clone: (v) => (v == null ? null : clone(v))}); },
+    setAuxiliaryState({capture: captureState, restore: restoreState}) { providers.set('aux', {capture: captureState, restore: restoreState, clone: (v) => (v == null ? null : structuredClone(v))}); },
     get count() { return tabs.length; },
   };
 }

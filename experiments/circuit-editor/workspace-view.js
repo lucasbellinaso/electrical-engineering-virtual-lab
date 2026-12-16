@@ -53,6 +53,10 @@ export function createWorkspaceView({head, body, table, empty, tr, menu = () => 
     clearResults() { results = []; finals = []; valueHeads = null; render(); },
     clear() { script = []; results = []; finals = []; valueHeads = null; render(); },
     refreshLabels: render,
+    /** Rows of the three groups, for the project tab that owns them (see exportState/importState in app.js). */
+    exportState: () => ({script: [...script], results: [...results], finals: [...finals], valueHeads: valueHeads ? [...valueHeads] : null}),
+    /** null: a tab that never ran; the initial-script rows stay (the page recomputes them), the results go. */
+    importState(s) { if (s) { script = [...s.script]; results = [...s.results]; finals = [...s.finals]; valueHeads = s.valueHeads ? [...s.valueHeads] : null; } else { results = []; finals = []; valueHeads = null; } render(); },
     rows: () => [...script, ...results, ...finals],
   };
 }

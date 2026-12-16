@@ -6,10 +6,10 @@ import * as S from '../assets/js/script/runtime/sys.js';
 import { ScriptError } from '../assets/js/script/runtime/errors.js';
 import { fromRows, rowVector, classOf, complexScalar } from '../assets/js/script/runtime/value.js';
 import { declare, checkAssign } from '../assets/js/script/runtime/decl.js';
+import { nearRel as near } from './helpers/harness.mjs';
 
 const call = (name, ...args) => rt.callFunction(name, args)[0];
 const raises = (fn, code) => { try { fn(); } catch (e) { assert.ok(e instanceof ScriptError, String(e)); assert.equal(e.code, code, e.message); return e; } return assert.fail(`esperava ${code}`); };
-const near = (a, b, tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${a} != ${b}`);
 const nearArr = (a, b, tol = 1e-9) => { assert.equal(a.length, b.length, `${a} != ${b}`); a.forEach((x, i) => near(x, b[i], tol)); };
 const s = call('tf', 's');
 const tfOf = (num, den, Ts) => (Ts === undefined ? call('tf', rowVector(num), rowVector(den)) : call('tf', rowVector(num), rowVector(den), Ts));

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRegistry} from '../assets/js/editor/document.js';
-import {fastsimDomain, getSpec, sumLayout} from '../assets/js/editor/domains/fastsim.js';
+import {fastsimDomain, getSpec, sumLayout, productLayout} from '../assets/js/editor/domains/fastsim.js';
 import {BLOCK_SYMBOL_STYLES} from '../assets/js/editor/block-symbols.js';
 
 test('Fast Sim gain and sum have the same graphic variants as the EEVL Spice blocks (default first, positional value stays first)', () => {
@@ -16,9 +16,9 @@ test('Fast Sim gain and sum have the same graphic variants as the EEVL Spice blo
 
 test('Fast Sim sum: five layouts, the layout defines the inputs, old files get the nearest layout', () => {
   const ids = (p) => getSpec('sum', p).ports.filter((q) => q.kind === 'in' || q.id.startsWith('u')).map((q) => [q.id, q.offset.x, q.offset.y]);
-  assert.deepEqual(ids({signs: '+-', symbolStyle: 'circle'}), [['u1', 0, 30], ['u2', 40, 60]]);
-  assert.deepEqual(ids({signs: '+-', symbolStyle: 'circle-tb'}), [['u1', 40, 0], ['u2', 40, 60]]);
-  assert.deepEqual(ids({signs: '+-+', symbolStyle: 'circle3'}), [['u1', 0, 30], ['u2', 40, 60], ['u3', 40, 0]]);
+  assert.deepEqual(ids({signs: '+-', symbolStyle: 'circle'}), [['u1', 0, 30], ['u2', 30, 60]]);   // 60 x 60 frame, circle of diameter 30 (3 grid steps)
+  assert.deepEqual(ids({signs: '+-', symbolStyle: 'circle-tb'}), [['u1', 30, 0], ['u2', 30, 60]]);
+  assert.deepEqual(ids({signs: '+-+', symbolStyle: 'circle3'}), [['u1', 0, 30], ['u2', 30, 60], ['u3', 30, 0]]);
   assert.deepEqual(ids({signs: '+', over: 'elements', symbolStyle: 'circle-sigma'}), [['u1', 0, 30]]);
   // nearest layout for a count that does not fit
   assert.equal(sumLayout({signs: '+-+', symbolStyle: 'circle'}), 'circle3');
@@ -66,14 +66,13 @@ test('Fast Sim gain and sum: same drawing as EEVL Spice, arrowheads touch the bo
   assert.deepEqual([sq.attrs.x, sq.attrs.y, sq.attrs.width, sq.attrs.height, sq.attrs.rx].map(Number), [10, -20, 40, 40, 5], 'square gain: Spice box, rounded');
   assert.ok(draw('gain').all.some((n) => n.tag === 'path' && n.attrs.d === blockSymbol('gain', {inputs: 1}).elements.find((e) => !e.arrow && /Z$/.test(e.attrs.d ?? '')).attrs.d), 'triangle gain: exactly the Spice triangle (not rounded)');
   assert.ok(draw('sum', {signs: '+-+-', symbolStyle: 'box'}).all.some((n) => n.tag === 'rect' && Number(n.attrs.rx) === 5), 'sum box rounded');
-  // sum circle: same circle radius as Spice
-  const r = blockSymbol('sum', {inputs: 2, signs: '+-', style: 'circle'}).elements.find((e) => e.tag === 'circle').attrs.r;
-  assert.ok(draw('sum', {signs: '+-', symbolStyle: 'circle'}).all.some((n) => n.tag === 'circle' && String(n.attrs.r) === String(r) && !String(n.attrs.class ?? '').includes('fs-port')), 'sum circle radius = Spice');
-  // arrowhead tips (the point of "M.. L<tip> .. L..") sit on the body: mux / demux bar at W/2 - 5, gain at 20 (Spice body at 10, moved by 10)
+  // sum circle: diameter 3 grid steps (r = 15) in the 60 x 60 frame
+  assert.ok(draw('sum', {signs: '+-', symbolStyle: 'circle'}).all.some((n) => n.tag === 'circle' && String(n.attrs.r) === '15' && !String(n.attrs.class ?? '').includes('fs-port')), 'sum circle: diameter 30');
+  // arrowhead tips (the point of "M.. L<tip> .. L..") sit on the body: mux / demux bar at W/2 - 5, gain at 10 (the Spice body, not moved)
   const tipX = (n) => Number(/L([-\d.]+) /.exec(n.attrs.d)[1]);
   const arrows = (type, over) => draw(type, over).all.filter((n) => String(n.attrs?.class ?? '').includes('fs-arrow') && n.tag === 'path');
   for (const t of ['mux', 'demux']) { const spec = getSpec(t, registry.getType(t).params ? Object.fromEntries(Object.entries(registry.getType(t).params).map(([k, s]) => [k, s.default])) : {}); assert.ok(arrows(t).every((n) => tipX(n) === spec.W / 2 - 5), `${t} arrow on the bar`); }
-  assert.ok(arrows('gain').every((n) => tipX(n) === 10), 'gain arrow on the triangle (tip x = 10 in the Spice drawing, which Fast Sim moves by 10)');
+  assert.ok(arrows('gain').every((n) => tipX(n) === 10), 'gain arrow on the triangle (tip x = 10, leads of one grid step)');
 });
 
 test('Sistemas Lineares: os símbolos de integrator (layouts, domínios) e de tf / ss discretizados desenham sem erro e com os pinos certos', async () => {
@@ -91,6 +90,52 @@ test('Sistemas Lineares: os símbolos de integrator (layouts, domínios) e de tf
   for (const t of ['tf', 'ss']) for (const domain of ['continuous', 'discretized', 'discrete']) assert.ok(draw(t, {domain}).length > 3, `${t} ${domain}`);
   const pins = (layout) => getSpec('integrator', {layout}).ports.map((q) => `${q.id}@${q.offset.x},${q.offset.y}`);
   assert.deepEqual(pins('normal'), ['u@0,20', 'y@80,20']);
-  assert.deepEqual(pins('reset'), ['u@0,20', 'r@40,40', 'y@80,20']);
-  assert.deepEqual(pins('reset-pause'), ['u@0,20', 'r@40,40', 'h@40,0', 'y@80,20']);
+  assert.deepEqual(pins('reset'), ['u@0,20', 'r@40,60', 'y@80,20']);
+  assert.deepEqual(pins('reset-pause'), ['u@0,20', 'r@30,60', 'h@50,60', 'y@80,20']);
+  assert.deepEqual(pins('wrap-pause'), ['u@0,20', 'h@40,60', 'y@80,20']);   // all commands below the box, which is 60 px tall with them (40 without)
+  assert.equal(getSpec('integrator', {layout: 'reset'}).H, 60); assert.equal(getSpec('integrator', {layout: 'normal'}).H, 40);
+});
+
+test('Fast Sim product and divide: rounded square / rectangle layouts, the layout defines the inputs, leads of one grid step', () => {
+  const pins = (type, p) => getSpec(type, p).ports.map((q) => [q.id, q.offset.x, q.offset.y]);
+  assert.deepEqual(pins('product', {n: 2, symbolStyle: 'square'}), [['u1', 0, 30], ['u2', 30, 60], ['y', 60, 30]]);
+  assert.deepEqual(pins('product', {n: 3, symbolStyle: 'square3'}), [['u1', 0, 30], ['u2', 30, 60], ['u3', 30, 0], ['y', 60, 30]]);
+  assert.deepEqual(pins('product', {n: 2, symbolStyle: 'rect'}), [['u1', 0, 20], ['u2', 0, 40], ['y', 60, 30]]);   // rectangle (4 grid steps wide): every input on the left
+  assert.deepEqual(pins('product', {n: 4, symbolStyle: 'rect'}).map((q) => q[1]), [0, 0, 0, 0, 60]);
+  assert.deepEqual(pins('divide', {symbolStyle: 'square'}), [['n', 0, 30], ['d', 30, 60], ['y', 60, 30]]);
+  assert.deepEqual(pins('divide', {symbolStyle: 'rect'}), [['n', 0, 20], ['d', 0, 40], ['y', 60, 30]]);
+  assert.deepEqual(pins('product', {n: 2}), pins('product', {n: 2, symbolStyle: 'square'}), 'older files (no style) take the square');
+  assert.equal(productLayout({n: 5, symbolStyle: 'square'}), 'rect');
+  assert.equal(productLayout({n: 3, symbolStyle: 'square'}), 'square3');
+  assert.equal(productLayout({n: 3, symbolStyle: 'rect'}), 'rect');
+  const d = createRegistry([fastsimDomain]).getType('product');
+  assert.deepEqual(d.derive({n: 2, symbolStyle: 'square3'}, 'symbolStyle'), {set: {n: 3}});
+  assert.deepEqual(d.derive({n: 3, symbolStyle: 'square'}, 'symbolStyle'), {set: {n: 2}});
+  assert.deepEqual(d.derive({n: 4, symbolStyle: 'square'}, 'n'), {set: {symbolStyle: 'rect'}});
+  assert.deepEqual(d.derive({n: 2, symbolStyle: 'rect'}, 'n'), {set: {symbolStyle: 'rect'}});
+});
+
+test('Fast Sim product and divide are drawn as rounded rectangles (no circle), leads end on the body, pins on the 10 px grid', async () => {
+  const view = await import('../assets/js/editor/domains/fastsim-view.js');
+  const registry = createRegistry([fastsimDomain]);
+  const fake = {createElementNS: (ns, tag) => ({tag, attrs: {}, children: [], style: {}, setAttribute(k, v) { this.attrs[k] = v; }, append(...c) { this.children.push(...c); }, appendChild(c) { this.children.push(c); return c; }, set textContent(v) { this.text = v; }})};
+  for (const [type, over] of [['product', {n: 2, symbolStyle: 'square'}], ['product', {n: 3, symbolStyle: 'square3'}], ['product', {n: 3, symbolStyle: 'rect'}], ['product', {n: 2, symbolStyle: 'rect'}], ['product', {n: 5, symbolStyle: 'rect'}], ['divide', {symbolStyle: 'square'}], ['divide', {symbolStyle: 'rect'}]]) {
+    const d = registry.getType(type), params = {...Object.fromEntries(Object.entries(d.params).map(([k, s]) => [k, s.default])), ...over};
+    const out = view.fastsimSymbolRenderer({id: 'P', type, domainId: d.domainId, position: {x: 0, y: 0}, rotation: 0, mirror: false, params}, {document: fake});
+    const all = []; const walk = (n) => { all.push(n); for (const c of n.children ?? []) walk(c); }; walk(out.node);
+    const body = all.find((n) => n.tag === 'rect');
+    assert.ok(body && Number(body.attrs.rx) === 5, `${type} ${over.symbolStyle}: rounded body`);
+    assert.ok(!all.some((n) => n.tag === 'circle' && !String(n.attrs.class ?? '').includes('fs-port')), `${type}: no circle`);
+    const spec = getSpec(type, params), x0 = Number(body.attrs.x), x1 = x0 + Number(body.attrs.width), y0 = Number(body.attrs.y), y1 = y0 + Number(body.attrs.height);
+    assert.equal(x1 - x0, 40, `${type} ${over.symbolStyle}: body 4 grid steps wide`);
+    assert.equal(spec.W, 60, `${type} ${over.symbolStyle}: frame = body + one lead on each side`);
+    assert.equal(x0, 10, `${type}: body starts one lead from the left edge`);
+    for (const q of spec.ports) {
+      assert.ok(q.offset.x % 10 === 0 && q.offset.y % 10 === 0, `${type}: pin ${q.id} on the grid`);
+      if (q.id === 'y') assert.equal(q.offset.x, x1 + 10, `${type} ${over.symbolStyle}: the output pin is at the tip of its lead, outside the right edge`);
+      if (q.offset.x === 0) assert.equal(x0 - q.offset.x, 10, `${type}: left pin ${q.id} one grid step outside the body`);
+      const dist = Math.min(Math.abs(q.offset.x - x0), Math.abs(q.offset.x - x1), Math.abs(q.offset.y - y0), Math.abs(q.offset.y - y1));
+      assert.equal(dist, 10, `${type} ${over.symbolStyle}: the lead of ${q.id} is one grid step`);
+    }
+  }
 });

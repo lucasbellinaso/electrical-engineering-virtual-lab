@@ -2,7 +2,7 @@
 // Roda scripts pelos botões Run/Fast Run e confere o SVG, arrasto, zoom, duplo clique, teclado, datatip, exportação SVG/PNG, CSP, tema e celular.
 // Capturas: STUDIO_3D_SHOTS=pasta (padrão /home/claude/shots/3d). Medição de desempenho: impressa como item PASS com os tempos.
 import { mkdir, writeFile } from 'node:fs/promises';
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+import { createStudioHarness, sleep } from './studio-harness.mjs';
 const SHOTS = process.env.STUDIO_3D_SHOTS || '/home/claude/shots/3d';
 
 const SURF = `[X, Y] = meshgrid(-3:0.25:3);
@@ -17,16 +17,8 @@ const BIG = '[X, Y] = meshgrid(linspace(-3, 3, 201)); Z = sin(X.^2 + Y.^2); surf
 const MID = '[X, Y] = meshgrid(linspace(-3, 3, 51)); Z = sin(X.^2 + Y.^2); surf(X, Y, Z);';
 
 export async function run3dChecks({ cdp, events, base, lang = process.env.STUDIO_LANG || 'pt-BR' }) {
-  const results = [];
-  const record = (name, ok, detail = '') => results.push({ name, status: ok ? 'PASS' : 'FAIL', detail: ok ? '' : String(detail) });
-  const test = async (name, fn) => { try {  const r = await fn(); record(name, r === undefined || r === true, r); } catch (e) { record(name, false, (e && e.message) || e); } };
-  const ev = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
+  const { results, record, test, ev, SH } = createStudioHarness({ cdp });
   const waitFor = async (expr, ms = 15000) => { const t0 = Date.now(); for (;;) { let v; try { v = await ev(expr); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) return false; await sleep(100); } };
-  const SH = "document.getElementById('cm-host').shadowRoot";
   const setDoc = (text) => ev(`(async () => { const { EditorView } = await import('/assets/vendor/codemirror/index.js');
     const view = EditorView.findFromDOM(${SH}.querySelector('.cm-editor'));
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: ${JSON.stringify(text)} } }); return true; })()`);

@@ -13,7 +13,7 @@
 <circle cx="328" cy="108" r="7" fill="#d9631e"/>
 <path d="M40 214c10-16 20-16 30 0s20 16 30 0" fill="none" stroke="#0f8a6a" stroke-width="3"/>
 <path d="M120 22c10 16 20 16 30 0s20-16 30 0" fill="none" stroke="#d9631e" stroke-width="3"/>
-<g fill="#1264a2" font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="700">
+<g fill="#1264a2" font-family="Segoe UI,Liberation Sans,DejaVu Sans,Arial,Helvetica,sans-serif" font-size="15" font-weight="700">
   <text x="40" y="108">B</text><text x="156" y="72">C</text><text x="156" y="200">E</text>
   <text x="338" y="100">Q</text><text x="238" y="30">I_C</text><text x="415" y="215">V_CE</text>
 </g>

@@ -160,3 +160,16 @@ export function marqueeSelect(scene, rect) {
 }
 /** True when consecutive points share x or y (orthogonal path). */
 export const isOrthogonalPath = (pts) => pts.every((q, i) => i === 0 || q.x === pts[i - 1].x || q.y === pts[i - 1].y);
+
+/**
+ * Detaches the pin dots a symbol draws at its own (untilted) terminals (`circle[data-pin]`, Fast Sim) and puts each at `pinTo.get(pin)` (local frame), so on a
+ * 45° component the dot sits on the grid pin where the lead ends and the port circle is drawn. Returns the moved dots; pins without an entry are left alone.
+ */
+export function relocatePinDots(node, pinTo) {
+  const moved = [];
+  for (const dot of [...(node.querySelectorAll?.('circle[data-pin]') ?? [])]) {
+    const to = pinTo.get(dot.getAttribute('data-pin')); if (!to) continue;
+    dot.remove(); dot.setAttribute('cx', to.x); dot.setAttribute('cy', to.y); moved.push(dot);
+  }
+  return moved;
+}

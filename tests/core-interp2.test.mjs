@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {interp2} from '../assets/js/core/numeric.js';
-const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-12, `${a} != ${b}`);
+import { nearFixed12 as near } from './helpers/harness.mjs';
 test('bilinear interpolation on an irregular grid matches analytical surface',()=>{
  const x=[-2,1,4],y=[-1,2,6],z=y.map(v=>x.map(u=>2+3*u-4*v+2*u*v));
  for(const [a,b] of [[-2,-1],[4,6],[0,0],[2,4],[-1,3]]) near(interp2(x,y,z,a,b),2+3*a-4*b+2*a*b);

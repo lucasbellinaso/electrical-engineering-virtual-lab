@@ -18,6 +18,7 @@ import {runCircuitAnalysis} from '../assets/js/circuits/analysis-core.js';
 import {parseLaplaceRational, parseLaplaceTransform} from '../assets/js/circuits/laplace-source.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
 import {blockGlyph, transferNameOf, TRANSFER_NAME_DEFAULT} from '../assets/js/editor/domains/analog-blocks.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const reg = createRegistry([analogDomain]);
 const P = (componentId, portId) => ({componentId, portId});
@@ -163,10 +164,9 @@ function near(a, b, tol = 1e-9) { assert.ok(Math.abs(a - b) <= tol * Math.max(1,
 test('Fast Sim equivalents: the same H(s) in the `tf` block (derivative with the same ff) and the `integrator` block', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'eevl-lapfs-'));
   let seq = 0;
-  const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+  const loader = makeLoader(dir);
   try {
     const ff = 1e3, wf = 2 * Math.PI * ff, {num, den} = blockTransfer('math_derivative', {ff});
-    const C = (id, type, ports, params = {}) => ({id, type, ports, params});
     const model = (comps, dt) => ({format: 'eevl-fastsim-model', version: 1, name: 't', netlist: {components: comps}, simulation: {tStop: 3e-3, dt, decimation: 1}});
     const fs = await runModel(model([C('R', 'ramp', {y: 'u'}, {slope: 1, t0: 0}), C('F', 'tf', {u: 'u', y: 'y'}, {num: `[${num.join(' ')}]`, den: `[${den.join(' ')}]`}),
       C('I', 'integrator', {u: 'u', y: 'z'}, {}), C('P', 'probe', {u: 'y'}, {name: 'y'}), C('Q', 'probe', {u: 'z'}, {name: 'z'})], 1e-6), {}, {loader});

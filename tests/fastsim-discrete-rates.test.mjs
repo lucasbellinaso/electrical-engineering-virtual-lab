@@ -12,11 +12,9 @@ import { summarizeSignals } from '../assets/js/fastsim/workspace-summary.js';
 import { tranWaveformSpec, MAX_STEM_SAMPLES } from '../assets/js/circuits/analysis-figures.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fsd-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 
-const C = (id, type, ports, params = {}) => ({ id, type, ports, params });
 const P = (sig, name = sig) => C(`P_${name}`, 'probe', { u: sig }, { name });
 const model = (components, simulation, extra = {}) => ({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components }, simulation: { tStop: 1e-3, dt: 1e-5, decimation: 1, ...simulation }, ...extra });
 const run = (m) => runModel(m, {}, { loader });
@@ -203,6 +201,7 @@ import { createRegistry } from '../assets/js/editor/document.js';
 import { fastsimDomain } from '../assets/js/editor/domains/fastsim.js';
 import { valueText, rateReadoutLines } from '../assets/js/editor/domains/fastsim-view.js';
 import { evalConstant } from '../assets/js/fastsim/sample-rate.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 test('amostrador: transforma o sinal contínuo em discreto (pontos em offset + n·Ts); diferente do zoh, a saída é discreta', async () => {
   const dt = 1e-5, Ts = 4 * dt, w = 2 * Math.PI * 300;

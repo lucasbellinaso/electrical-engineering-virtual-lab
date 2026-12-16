@@ -1,16 +1,16 @@
+import {transformerSymbolGeometry} from '../transformer-symbol.js?v=1.1.183';
 // Symbol renderer of the fastsim domain for the generic editor view (docs/FAST-SIM.md): Simulink-like rectangles for signal blocks,
 // simple electrical / mechanical / thermal symbols, an IGBT with its antiparallel diode, an induction motor, a heatsink...
 // Pins follow the descriptors of fastsim.js (getSpec); a coloured dot marks each pin by domain (classes fs-dom-*, painted by the app CSS:
 // electrical blue, mechanical green, thermal orange, signal gray) and signal inputs get an arrow. No innerHTML; every node is created
 // with createElementNS and text goes through textContent.
 import {openArrow, hasInputArrows} from '../arrow-symbols.js?v=1.1.183';
-import {transformerSymbolGeometry} from '../transformer-symbol.js?v=1.1.183';
-import {blockSymbol} from '../block-symbols.js?v=1.1.183';
+import {blockSymbol, sequentialSymbol, Q_BAR} from '../block-symbols.js?v=1.1.183';
 import {addLabel, rm, nameTex, exprTex, polyTex} from './fastsim-tex.js?v=1.1.183';
 import {uprightTransform} from '../upright-text.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
 import {transformVector} from '../document.js?v=1.1.183';
-import {getSpec, sumLayout, rateReadoutLines} from './fastsim.js?v=1.1.183';
+import {getSpec, sumLayout, productLayout, divideLayout, rateReadoutLines} from './fastsim.js?v=1.1.183';
 import {scriptPinLabels, scriptPinInfo} from './fastsim-script-pins.js?v=1.1.183';
 import {getSubSpec} from '../../fastsim/submodel.js';
 import {parseComplexVector} from '../../fastsim/tf-layouts.js';
@@ -80,7 +80,21 @@ function contactDrawing({path, add, text, p}, blade, tip, dots, leads, poles = 1
   if (poles > 1) path(`M30 ${tip}V${tip + 40 * (poles - 1)}`, {'stroke-dasharray': '3 3', 'stroke-width': 1});
   if (named && p.signal) text(String(p.signal).length > 10 ? String(p.signal).slice(0, 9) + '…' : String(p.signal), 30, 3, 10);
 }
+/** Clarke / Park: "from → to" with the axes of the signals (γ / 0 when the zero component is carried), thick leads on the vector pins, the angle from below. */
+function clarkePark(from, to) {
+  return ({add, path, text, W, H, p}) => {
+    const park = from === 'dq' || to === 'dq', zero = p.zeroseq === 'yes', y = park ? 30 : 20, top = park ? 10 : 4, bottom = park ? 50 : 36;
+    const name = (k) => (k === 'abc' ? 'abc' : k === 'dq' ? (zero ? 'dq0' : 'dq') : 'αβ' + (zero ? (park ? '0' : 'γ') : ''));
+    const tex = (k) => (k === 'ab' ? '\\alpha\\beta' + (zero ? (park ? '0' : '\\gamma') : '') : '\\mathrm{' + name(k) + '}');
+    add('rect', {x: 10, y: top, width: W - 20, height: bottom - top, rx: BLOCK_RX, fill: 'none'});
+    add('path', {d: `M0 ${y}H10M${W - 10} ${y}H${W}`, fill: 'none', class: 'fs-bundle-lead'});
+    if (park) { path(`M40 ${H}V${bottom}`); text('θ', 48, H - 5, 10, {tex: '\\theta'}); }
+    text(`${name(from)}→${name(to)}`, W / 2, y, zero ? 10 : 11.5, {tex: tex(from) + '\\to ' + tex(to)});
+  };
+}
+
 const DRAW = {
+  abc2ab: clarkePark('abc', 'ab'), ab2abc: clarkePark('ab', 'abc'), abc2dq: clarkePark('abc', 'dq'), dq2abc: clarkePark('dq', 'abc'), ab2dq: clarkePark('ab', 'dq'), dq2ab: clarkePark('dq', 'ab'),
   // sampler: open switch with a curved arrow across the blade (pins at y = 30) and Tₛ above it
   sampler: ({path, text, p}) => {
     path('M0 30H22L37 19M40 30H60');
@@ -277,22 +291,26 @@ const BLOCK = {
   gain: null, sum: null, product: null,
   saturation: ({path}) => path('M20 {H-12}H28L52 12H60'),
   dynamic_saturation: ({path, text}) => { path('M20 {H-14}H28L52 14H60'); text('lim', 'mid', 'mid', 8, {tex: rm('lim')}); },
-  rate_limiter: ({path}) => path('M18 {H-12}H26L50 12H62M22 {H-18}L36 {H-30}'),
-  deadzone: ({path}) => path('M16 {H-12}L30 {H-22}H44L58 12'),
-  relay: ({path}) => path('M16 {H-12}H44V12H62M16 {H-12}H30V12'),
-  backlash: ({path}) => path('M18 {H-14}L34 {H-14}L50 12M18 {H-14}L30 {H-8}H46L60 12'),
+  rate_limiter: ({path, text}) => { path('M18 {H-8}H30L52 {H-24}H62'); text('du/dt', 'mid', 14, 10, {tex: '\\frac{d}{dt}'}); },
+  deadzone: ({path}) => path('M18 {H-8}L30 {H-20}H46L58 8'),
+  relay: ({path}) => path('M16 {H-10}H46V10H62M46 10H30V{H-10}M43 22L46 18L49 22M27 18L30 22L33 18'),
+  backlash: ({path}) => path('M17 {H-9}L35 9H60L42 {H-9}ZM23 20.5L27.5 18L28 23M54 19.5L49.5 22L49 17'),
   quantizer: ({path}) => path('M20 {H-12}H28V{H-18}H36V{H-24}H44V12H52'),
+  // wrap / unwrap angle: sawtooth -> ramp (unwrap) or ramp -> sawtooth (wrap)
+  unwrap: ({path, p}) => path(p.mode === 'wrap' ? 'M15 {H-10}L31 12M39 20H47M44.5 17L47 20L44.5 23M51 {H-12}L57 12V{H-12}L63 12V{H-12}L69 12' : 'M17 {H-12}L23 12V{H-12}L29 12V{H-12}L35 12M39 20H47M44.5 17L47 20L44.5 23M51 {H-12}L65 12'),
   lut: ({path}) => path('M16 {H-12}L30 {H-22}L40 {H-16}L52 12H62'),   // tabela 1-D: curva por trechos
   integrator: ({text, p, W, H}) => {
     const rule = p.domain === 'discrete' ? p.imethod : null;
-    if (rule === 'backward') text('1/(1−z⁻¹)', 'mid', 'mid', 11, {tex: '\\frac{1}{1-z^{-1}}'});
-    else if (rule === 'trapezoidal') text('(z+1)/2(z−1)', 'mid', 'mid', 10, {tex: '\\frac{z+1}{2(z-1)}'});
-    else if (p.domain === 'discrete') text('1/(z−1)', 'mid', 'mid', 12, {tex: '\\frac{1}{z-1}'});
-    else text('1/s', 'mid', 'mid', 14, {tex: '\\frac{1}{s}'});
-    if (p.domain === 'discretized') text(short(p.dmethod || 'tustin', 8), W - 14, H - 7, 7.5, {tex: rm(short(p.dmethod || 'tustin', 8)), anchor: 'end'});
-    // command pins: reset below, pause above (labels inside the box, next to the pin)
-    if (p.layout === 'reset' || p.layout === 'reset-pause') text('rst', 40, H - 7, 8, {tex: rm('rst')});
-    if (p.layout === 'reset-pause') text('hold', 40, 8, 8, {tex: rm('hold')});
+    // the function sits at y = 20 (the pins u and y); the command pins are below the box, their names inside it, above the pin
+    const rst = p.layout === 'reset' || p.layout === 'reset-pause', hold = p.layout === 'reset-pause' || p.layout === 'wrap-pause', bottom = rst || hold ? H - 10 : H - 5;
+    if (rule === 'backward') text('1/(1−z⁻¹)', 'mid', 20, 11, {tex: '\\frac{1}{1-z^{-1}}'});
+    else if (rule === 'trapezoidal') text('(z+1)/2(z−1)', 'mid', 20, 10, {tex: '\\frac{z+1}{2(z-1)}'});
+    else if (p.domain === 'discrete') text('1/(z−1)', 'mid', 20, 12, {tex: '\\frac{1}{z-1}'});
+    else text('1/s', 'mid', 20, 14, {tex: '\\frac{1}{s}'});
+    if (p.domain === 'discretized') text(short(p.dmethod || 'tustin', 8), W - 14, rst || hold ? 38 : bottom - 4, 7.5, {tex: rm(short(p.dmethod || 'tustin', 8)), anchor: 'end'});
+    if (rst) text('rst', hold ? 30 : 40, bottom - 7, 8, {tex: rm('rst')});
+    if (hold) text('hold', rst ? 50 : 40, bottom - 7, 8, {tex: rm('hold')});
+    if (p.layout === 'wrap-pause') text('mod', 56, 12, 8, {tex: rm('mod')});
   },
   zoh: ({text}) => text('ZOH', 'mid', 'mid', 12, {tex: rm('ZOH')}),
   delay: ({text}) => text('z⁻¹', 'mid', 'mid', 14, {tex: 'z^{-1}'}),
@@ -305,20 +323,28 @@ const BLOCK = {
   },
   tdelay: ({text}) => text('e⁻ˢᵗ', 'mid', 'mid', 14, {tex: 'e^{-s\\tau_d}'}),
   delayn: ({text}) => text('z⁻ᴺ', 'mid', 'mid', 14, {tex: 'z^{-N}'}),
-  compare: ({text, p}) => text(p.op, 'mid', 'mid', 15),
-  not: ({text}) => text('NOT', 'mid', 'mid', 12, {tex: rm('NOT')}),
-  pwm: ({text}) => text('PWM', 'mid', 'mid', 12, {tex: rm('PWM')}),
-  abc2dq: ({text}) => text('abc→dq', 'mid', 'mid', 11, {tex: '\\mathrm{abc}\\to\\mathrm{dq}'}),
-  dq2abc: ({text}) => text('dq→abc', 'mid', 'mid', 11, {tex: '\\mathrm{dq}\\to\\mathrm{abc}'}),
+  // PWM with the carrier drawn under the name (none when it comes from the pin `c`); with several inputs the pins are numbered
+  pwm: ({text, path, p, W, H}) => {
+    const cx = W / 2, n = p.n > 1 ? Number(p.n) : 1, internal = p.carrier === 'triangle' || p.carrier === 'sawtooth';
+    text('PWM', cx, internal ? H / 2 - 7 : H / 2, 12, {tex: rm('PWM')});
+    if (internal) path(p.carrier === 'sawtooth' ? `M${cx - 14} ${H / 2 + 12}L${cx} ${H / 2 + 3}V${H / 2 + 12}L${cx + 14} ${H / 2 + 3}V${H / 2 + 12}` : `M${cx - 14} ${H / 2 + 12}L${cx - 7} ${H / 2 + 3}L${cx} ${H / 2 + 12}L${cx + 7} ${H / 2 + 3}L${cx + 14} ${H / 2 + 12}`);
+    // external carrier: a little triangle wave inside the body beside the carrier pin `c` (the last input), so it is told apart from the modulating ones
+    if (!internal) { const cy = 20 * (n + 1); path(`M14 ${cy + 4}L18 ${cy - 4}L22 ${cy + 4}L26 ${cy - 4}L30 ${cy + 4}`); }
+    if (n > 1) for (let k = 0; k < n; k++) { text(String(k + 1), 16, 20 + 20 * k, 9.5); text(String(k + 1), W - 16, 20 + 40 * k, 9.5); text(`${k + 1}′`, W - 16, 40 + 40 * k, 9.5); }
+  },
   real2complex: ({text}) => text('re + j·im', 'mid', 'mid', 10.5, {tex: '\\mathrm{re}+j\\,\\mathrm{im}'}),
   complex2real: ({text}) => text('z → re, im', 'mid', 'mid', 10.5, {tex: 'z\\to\\mathrm{re},\\mathrm{im}'}),
+  absval: ({text}) => text('|z|', 'mid', 'mid', 14, {tex: '|z|'}),
   abs_angle: ({text}) => text('|z|  ∠z', 'mid', 'mid', 11.5, {tex: '|z|\\;\\angle z'}),
   datatype: ({text, p}) => text('→ ' + short(p.to, 7), 'mid', 'mid', 11, {tex: '\\to ' + rm(short(p.to, 7))}),
   selector: ({text, p}) => text(p.mode === 'port' ? 'u(idx)' : 'u(' + short(p.indices, 5) + ')', 'mid', 'mid', 11, {tex: p.mode === 'port' ? 'u(\\mathrm{idx})' : 'u(' + exprTex(short(p.indices, 8)) + ')'}),
-  logic: ({text, p}) => text(String(p.op ?? 'and').toUpperCase(), 'mid', 'mid', 12, {tex: rm(String(p.op ?? 'and').toUpperCase())}),
   minmax: ({text, p}) => text(p.op === 'max' ? 'max' : 'min', 'mid', 'mid', 13, {tex: p.op === 'max' ? '\\max' : '\\min'}),
   mathfn: ({text, p}) => text(short(p.fn, 9) + '(u)', 'mid', 'mid', 12, {tex: '\\operatorname{' + String(short(p.fn, 9)).replace(/[^A-Za-z0-9]/g, '') + '}(u)'}),
   sigswitch: ({text, p}) => text(p.criterion === '~=0' ? '≠0' : p.criterion === '>' ? '> t' : '≥ t', 'mid', 'mid', 12),
+  simple_c: ({text, W, H, spec}) => {
+    for (const q of spec.ports) { const input=q.id.startsWith('u'); const n=q.id.slice(1); text((input?'x':'y')+n,input?12:W-12,q.offset.y,9,{anchor:input?'start':'end'}); }
+    text('C',W/2,H/2,13,{tex:'C'});
+  },
   script: ({text, p, W, spec, component}) => {
     // names of the inputs / outputs from the function signature, beside the pins (bold = vector signal); without a readable signature: f(u)
     const info = component && scriptPinInfo(component), lab = info ? scriptPinLabels(p, info.functions, info.widths) : {ins: [], outs: []};
@@ -328,6 +354,21 @@ const BLOCK = {
       text(nm, x, q.offset.y, 9.5, {tex, anchor, weight: l.vector ? 800 : 400}); };
     lab.ins.forEach((l) => put(l, 16, 'start'));
     lab.outs.forEach((l) => put(l, W - 16, 'end'));
+  },
+  // Non-linear state space: the standard equation on the face (two lines); f and g are defined in scripts.functions
+  nlss: ({text, p, W, H}) => {
+    const d = p.domain === 'discrete', cx = W / 2;
+    text(d ? 'x[k+1]=f(x,u,k)' : 'x\u0307=f(x,u,t)', cx, H / 2 - 9, 10, {tex: d ? 'x[k{+}1]=f(x,u,k)' : '\\dot{x}=f(x,u,t)'});
+    text('y=g(x,u,' + (d ? 'k' : 't') + ')', cx, H / 2 + 9, 10, {tex: 'y=g(x,u,' + (d ? 'k' : 't') + ')'});
+  },
+  // the equation itself (one output) or f(x); with several inputs / outputs, their names x1.. / y1.. beside the pins
+  expression: ({text, p, W, H, spec}) => {
+    const ins = spec.ports.filter((q) => q.id.startsWith('u')), outs = spec.ports.filter((q) => q.id.startsWith('y'));
+    const many = ins.length > 1, several = outs.length > 1, e = String(p.expr ?? '').trim();
+    if (many) ins.forEach((q, i) => text('x' + (i + 1), 14, q.offset.y, 9, {anchor: 'start', tex: 'x_{' + (i + 1) + '}'}));
+    if (several) { outs.forEach((q, i) => text('y' + (i + 1), W - 14, q.offset.y, 9, {anchor: 'end', tex: 'y_{' + (i + 1) + '}'})); text('f(x)', W / 2, H / 2, 12, {tex: 'f(x)'}); return; }
+    const max = many ? 11 : 14;
+    text(e.length > max ? e.slice(0, max - 1) + '…' : e || 'f(x)', many ? (W + 18) / 2 : W / 2, H / 2, 10.5, {plain: true});
   },
   // a sheet with the arrow coming out (read) or going in (write)
   from_file: ({path}) => path('M17 8H28L33 13V32H17ZM28 8V13H33M25 22H44M39 18L44 22L39 26'),
@@ -417,7 +458,12 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
   const path = (d, attrs = {}) => add('path', {d: d.replace(/\{H-(\d+)\}/g, (_, n) => H - Number(n)), fill: 'none', ...attrs});
   const text = (str, x, y, size, extra = {}) => {
     const cx = x === 'mid' ? W / 2 : x, cy = y === 'mid' ? H / 2 : y;
-    addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform: uprightTransform(component, cx, cy), anchor: extra.anchor, weight: extra.weight});
+    const transform = uprightTransform(component, cx, cy);
+    if (extra.plain) {   // written as typed (an equation), not typeset
+      add('text', {transform, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': size, fill: 'currentColor', stroke: 'none', class: 'fs-text'}).textContent = String(str);
+      return;
+    }
+    addLabel(doc, g, {text: String(str), tex: extra.tex, size, transform, anchor: extra.anchor, weight: extra.weight});
   };
   const ctx = {g, doc, p, W, H, add, path, text, spec};
   // the voltmeter, the ammeter and the controlled sources are shared drawings of EEVL Spice and Fast Sim (editor/meter-symbols.js, controlled-source-symbols.js,
@@ -434,7 +480,7 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
   return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component)};
 }
 /** Blocks that draw their own input arrowheads on the body (sum / product / divide). */
-const OWN_ARROWS = new Set(['gain', 'sum', 'product', 'divide']);
+const OWN_ARROWS = new Set(['gain', 'sum', 'product', 'divide', 'compare', 'latch']);
 /** Distance (px) from a signal input pin to the body edge where its arrowhead tip goes, when it is not the usual 10: bar of join / split, switch blade, and so on. */
 const ARROW_TIP = {mux: 35, demux: 35, sampler: 22, torque_source: 6, heat_source: 6, switch: 12, switch_nc: 10, switch_spdt: 16, igbt: 12, mosfet: 12};
 /** Pins: coloured dot by domain, open arrow on signal inputs pointing into the symbol (none on NOT and logic gates). */
@@ -467,7 +513,7 @@ function spiceBlock({g, doc, text, add}, {elements}, dx, dy, extra = '', glyph =
   if (extra) add('path', {d: extra, fill: 'none'});
   for (const e of elements) {
     if (e.tag !== 'text') continue;
-    if (glyph && e.italic) text(e.text, e.x + dx, e.y + dy, glyph.size, {tex: glyph.tex}); else text(e.text, e.x + dx, e.y + dy, e.size, {tex: e.text === '−' ? '-' : e.text === '+' ? '+' : undefined});
+    if (glyph && e.italic) text(e.text, e.x + dx, e.y + dy, glyph.size, {tex: glyph.tex}); else text(e.text, e.x + dx, e.y + dy, e.size, {tex: e.tex ?? (e.text === '−' ? '-' : e.text === '+' ? '+' : undefined)});
   }
 }
 
@@ -484,42 +530,75 @@ function blockBody(ctx, spec, component) {
   if (sym === 'gain') {
     // the EEVL Spice symbol (block-symbols.js blockSymbol), body 10..50 x -20..20 moved to the 80 x 40 box; the gain value replaces the K glyph
     const k = short(ctx.p.K, 6), tex = exprTex(short(ctx.p.K, 10));
-    spiceBlock(ctx, blockSymbol('gain', {inputs: 1, style: ctx.p.symbolStyle, glyph: k}), 10, 20, 'M0 20H10M70 20H80', {tex, size: k.length > 3 ? 10 : 13});
+    spiceBlock(ctx, blockSymbol('gain', {inputs: 1, style: ctx.p.symbolStyle, glyph: k}), 0, 20, '', {tex, size: k.length > 3 ? 10 : 13});   // 60 x 40 frame: leads of one grid step
+    return;
+  }
+  if (sym === 'logic') {
+    // the EEVL Spice gates (IEEE) as they are: 60 px wide, leads of one grid step (10 px); no arrowheads
+    spiceBlock(ctx, blockSymbol(String(ctx.p.op ?? 'and'), {inputs: ins.length}), 0, H / 2);
+    return;
+  }
+  if (sym === 'not') {   // half-size NOT (triangle 16 x 20 and the inversion bubble), leads of 10 px
+    path('M0 10H10M10 0L26 10L10 20ZM30.5 10H40'); add('circle', {cx: 28, cy: 10, r: 2.5, fill: 'none'});
+    return;
+  }
+  if (sym === 'latch') {
+    // the EEVL Spice SR latch (rectangle with S, R, Q and Q̄), same pin rows
+    const {elements} = sequentialSymbol({left: [{label: 'S'}, {label: 'R'}], right: [{label: 'Q'}, {label: Q_BAR}]});
+    spiceBlock(ctx, {elements: elements.map((e) => (e.text === Q_BAR ? {...e, tex: '\\bar{Q}'} : e))}, 0, H / 2);
+    return;
+  }
+  if (sym === 'compare') {
+    // the EEVL Spice comparator (triangle), 60 px wide, leads of one grid step, no arrowheads. + marks the larger input: a for > and >=, b for < and <=.
+    const less = String(ctx.p.op).startsWith('<');
+    const elements = blockSymbol('comparator', {inputs: 2}).elements.filter((e) => !e.arrow).map((e) => (e.attrs?.d?.endsWith('M50 0H60') ? {...e, attrs: {...e.attrs, d: e.attrs.d.replace(/M50 0H60$/, 'M50 0H54V-10H60')}} : e));
+    const swap = (t) => (t === '+' ? '−' : t === '−' ? '+' : t);
+    spiceBlock(ctx, {elements: less ? elements.map((e) => (e.tag === 'text' ? {...e, text: swap(e.text)} : e)) : elements}, 0, 30);   // the output pin stays at y = 20 (as before: wires and layouts keep their rows), so the lead steps up from the apex at y = 30
     return;
   }
   if (sym === 'sum' && sumLayout(ctx.p) !== 'box') {
-    // circle layouts (80 x 60): the EEVL Spice summing junction (block-symbols.js), inputs from the left (0, 30), from below (40, 60) and from above (40, 0), signs beside
-    // the arrowheads; circle-sigma (Fast Sim only, one vector input) is the same circle with the Σ inside and writes the sign only when it is −
+    // circle layouts (60 x 60): circle of diameter 30 (r = 15) centred on (30, 30), inputs from the left (0, 30), from below (30, 60) and from above (30, 0), leads of 15 px,
+    // signs beside the arrowheads; circle-sigma (Fast Sim only, one vector input) is the same circle with the Σ inside and writes the sign only when it is −
     const lay = sumLayout(ctx.p), sigma = lay === 'circle-sigma', signs = String(ctx.p.signs ?? '+');
-    const sym1 = blockSymbol('sum', {inputs: sigma ? 1 : signs.length, signs, style: sigma ? 'circle' : lay});
-    const lead = (sigma || lay === 'circle' || lay === 'circle3' ? 'M0 30H10' : '') + 'M70 30H80';
-    spiceBlock(ctx, sigma && signs[0] !== '-' ? {...sym1, elements: sym1.elements.filter((e) => e.tag !== 'text')} : sym1, 10, 30, lead);
-    if (sigma) text('Σ', W / 2, H / 2, 12, {tex: '\\Sigma'});
+    const sides = sigma || lay === 'circle' ? ['l', 'b'] : lay === 'circle-tb' ? ['t', 'b'] : ['l', 'b', 't'];
+    add('circle', {cx: 30, cy: 30, r: 15, fill: 'none'});
+    path('M45 30H60');
+    const put = {l: ['M0 30H15', openArrow(15, 30), [9, 21]], b: ['M30 60V45', openArrow(30, 45, 0, -1), [38, 53]], t: ['M30 0V15', openArrow(30, 15, 0, 1), [38, 7]]};
+    for (const [i, side] of sides.slice(0, sigma ? 1 : signs.length).entries()) {
+      const [lead, head, [sx, sy]] = put[side], minus = signs[i] === '-';
+      path(lead); add('path', {d: head, class: 'fs-arrow', fill: 'none'});
+      if (!sigma || minus) text(minus ? '−' : '+', sx, sy, 11, {tex: minus ? '-' : '+'});
+    }
+    if (sigma) text('Σ', W / 2, H / 2, 14, {tex: '\\Sigma'});
     return;
   }
-  if (sym === 'sum') {   // box layout (4 or more inputs): the EEVL Spice box with Σ and a sign beside each input
-    spiceBlock(ctx, blockSymbol('sum', {inputs: ins.length, signs: String(ctx.p.signs ?? ''), style: 'box'}), 10, H / 2, ins.map((q) => `M0 ${q.offset.y}H10`).join('') + `M70 ${H / 2}H80`);
+  if (sym === 'sum') {   // box layout (4 or more inputs): the EEVL Spice box with Σ and a sign beside each input, leads of one grid step
+    spiceBlock(ctx, blockSymbol('sum', {inputs: ins.length, signs: String(ctx.p.signs ?? ''), style: 'box'}), 0, H / 2);
     return;
   }
   if (sym === 'product' || sym === 'divide') {
-    // circle up to 4 inputs; taller blocks (5..16 inputs) use a rounded rectangle, so the body stays inside the block's width
-    const boxed = H > 100 || (sym === 'sum' && sumLayout(ctx.p) === 'box'), r = boxed ? 0 : H / 2 - 10, cx = W / 2, cy = H / 2, edge = (y) => boxed ? 10 : +(cx - Math.sqrt(r * r - (y - cy) ** 2)).toFixed(1);
-    if (boxed) add('rect', {x: 10, y: 5, width: W - 20, height: H - 10, rx: BLOCK_RX, fill: 'none'}); else add('circle', {cx, cy, r, fill: 'none'});
+    // rounded square (body 10..50 x 10..50 of a 60 x 60 frame) or rounded rectangle (rect: 4 grid steps wide, same 10..50 body of a 60 wide frame, 5 px above the first row and below the last); leads of one grid step.
+    // product: inputs left + below (+ above) or all on the left (rectangle); divide: N left, D below, or both on the left.
+    const lay = sym === 'product' ? productLayout(ctx.p) : divideLayout(ctx.p), rect = lay === 'rect';
+    const x0 = 10, x1 = W - 10, y0 = rect ? 5 : 10, y1 = rect ? H - 5 : H - 10;   // rectangle: 5 px above the first and below the last row, like the other boxes
+    add('rect', {x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: BLOCK_RX, fill: 'none'});
     for (const [i, q] of ins.entries()) {
-      const e = edge(q.offset.y); path(`M0 ${q.offset.y}H${e}${openArrow(e, q.offset.y)}`);   // open arrow into the body (same head as the other blocks)
-      if (sym === 'sum') text(ctx.p.signs?.[i] === '-' ? '−' : '+', Math.max(8, e - 13), q.offset.y - 8, 11, {tex: ctx.p.signs?.[i] === '-' ? '-' : '+'});
-      if (sym === 'divide') text(i === 0 ? 'N' : 'D', Math.max(8, e - 13), q.offset.y - 8, 9, {tex: i === 0 ? 'N' : 'D'});   // numerator and denominator pins are labelled on the drawing
+      const {x, y} = q.offset, dx = x <= 0 ? 1 : x >= W ? -1 : 0, dy = dx ? 0 : y <= 0 ? 1 : -1;   // direction the signal travels into the body
+      const tip = [x + dx * 10, y + dy * 10];
+      path(`M${x} ${y}L${tip[0]} ${tip[1]}`); add('path', {d: openArrow(tip[0], tip[1], dx, dy), class: 'fs-arrow', fill: 'none'});
+      if (sym === 'divide') text(i === 0 ? 'N' : 'D', x + dx * 18 + (dy ? 8 : 0), y + dy * 18 + (dx ? -8 : 0), 9, {tex: i === 0 ? 'N' : 'D'});   // numerator and denominator pins are labelled on the drawing
     }
-    path(`M${boxed ? W - 10 : cx + r} ${cy}H${W}`);
-    if (sym === 'product') text('×', cx, cy, 16, {tex: '\\times'});
-    else if (sym === 'divide') text('÷', cx, cy, 16, {tex: '\\div'});
-    else text('Σ', cx, cy, 15, {tex: '\\Sigma'});
+    const out = outs[0].offset;
+    path(`M${x1} ${out.y}H${out.x}`);
+    text(sym === 'product' ? '×' : '÷', (x0 + x1) / 2, (y0 + y1) / 2, 16, {tex: sym === 'product' ? '\\times' : '\\div'});
     return;
   }
   const bx = sym === 'mux' || sym === 'demux' ? [W / 2 - 5, W / 2 + 5] : [10, W - 10];
-  const leads = [...ins.map((q) => `M0 ${q.offset.y}H${bx[0]}`), ...outs.map((q) => `M${bx[1]} ${q.offset.y}H${W}`)].join('');
+  // integrator: the command pins are on the bottom edge of the taller box, each with a vertical lead of 10 px to the body (not a lead from the left)
+  const cmd = sym === 'integrator' ? ins.filter((q) => q.id !== 'u') : [], side = sym === 'integrator' ? ins.filter((q) => q.id === 'u') : ins, bottom = cmd.length ? H - 10 : H - 5;
+  const leads = [...side.map((q) => `M0 ${q.offset.y}H${bx[0]}`), ...cmd.map((q) => `M${q.offset.x} ${q.offset.y}V${bottom}`), ...outs.map((q) => `M${bx[1]} ${q.offset.y}H${W}`)].join('');
   if (leads) path(leads);
-  add('rect', {x: bx[0], y: 5, width: bx[1] - bx[0], height: H - 10, rx: sym.includes('mux') ? 2 : BLOCK_RX, fill: 'none', 'class': sym.includes('mux') ? 'fs-bar' : ''});
+  add('rect', {x: bx[0], y: 5, width: bx[1] - bx[0], height: bottom - 5, rx: sym.includes('mux') ? 2 : BLOCK_RX, fill: 'none', 'class': sym.includes('mux') ? 'fs-bar' : ''});
   const inner = BLOCK[sym];
   if (typeof inner === 'function') inner({...ctx, component, text: (s, x, y, size, extra) => text(s, x === 'mid' ? (bx[0] + bx[1]) / 2 : x, y, size, extra)});
   else if (sym.includes('mux')) { /* bar only */ }

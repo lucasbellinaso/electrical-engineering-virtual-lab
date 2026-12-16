@@ -1,0 +1,17 @@
+name: Set up EEVL
+description: Node 22 and, optionally, the Chrome environment used by the browser checks. Run actions/checkout first (a local action cannot be loaded before the checkout).
+inputs:
+  browser:
+    description: "'true' exports CHROME and EEVL_CHROME_NO_SANDBOX for the rest of the job."
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+    - if: inputs.browser == 'true'
+      shell: bash
+      run: |
+        echo 'CHROME=/usr/bin/google-chrome' >> "$GITHUB_ENV"
+        echo 'EEVL_CHROME_NO_SANDBOX=1' >> "$GITHUB_ENV"

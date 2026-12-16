@@ -1,0 +1,32 @@
+% EEVL Fast Sim text model (docs/FAST-SIM-TEXT.md): Van der Pol oscillator in a Non-linear state space block (S-Function style).
+% Autonomous system (no input): x1' = x2,  x2' = mu (1 - x1^2) x2 - x1.  Limit cycle of peak ~ 2.0086 for mu = 1. The output function is empty: y = x.
+model nlss_van_der_pol
+  title en 'Non-linear state space: Van der Pol oscillator'
+  title pt-BR 'Espaço de estados não linear: oscilador de Van der Pol'
+  title es 'Espacio de estados no lineal: oscilador de Van der Pol'
+  description en 'x1'' = x2, x2'' = mu (1 - x1^2) x2 - x1. Any start point converges to the same limit cycle; try mu = 5 for relaxation oscillations (the RK4 step may need to shrink). The output function g is empty, so the outputs are the states (y = x).'
+  description pt-BR 'x1'' = x2, x2'' = mu (1 - x1^2) x2 - x1. Qualquer ponto inicial converge para o mesmo ciclo limite; experimente mu = 5 para oscilações de relaxação (talvez seja preciso reduzir o passo do RK4). A função de saída g está vazia: as saídas são os estados (y = x).'
+  parameters
+    mu = 1         % nonlinearity
+  end
+  init
+    x0 = [0.2; 0];
+  end
+  functions
+    function dx = vdp(x, u, t, mu)
+      dx = [x(2); mu*(1 - x(1)^2)*x(2) - x(1)];
+    end
+  end
+  netlist
+    Z  = constant(y=u, value=0)
+    NL = nlss(u1=u, y1=x1, y2=x2, nin=1, nout=2, fn='vdp', gn='', x0=x0, args='mu')
+    P1 = probe(u=x1, name='x1')
+    P2 = probe(u=x2, name='x2')
+  end
+  post
+    figure(1);
+    subplot(2,1,1); plot(t, x1); xlabel('t (s)'); ylabel('x_1'); grid on;
+    subplot(2,1,2); plot(x1, x2); xlabel('x_1'); ylabel('x_2'); grid on;
+  end
+  simulation tStop=30 dt=2e-3 decimation=5
+end

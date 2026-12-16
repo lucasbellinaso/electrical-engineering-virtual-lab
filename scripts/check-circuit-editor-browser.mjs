@@ -227,13 +227,14 @@ try {
   });
   await step('inspector shows the selected mode fields immediately; operating point uses t=0 value of a PULSE source', async () => {
     await ev(`${H}.view.editParams('V1');true`);
+    const depth0 = await ev(`${H}.stack.undoDepth`);
     const vis = (p) => ev(`(()=>{const i=document.querySelector('.eev-inspector [data-param="${p}"]');return !!i&&!i.closest('.eev-field').hidden;})()`);
     const sel = "document.querySelector('.eev-inspector select[data-param=\"mode\"]')";
     const setMode = (m) => ev(`(()=>{const s=${sel};s.value='${m}';s.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`);
     await setMode('pulse');
     assert.equal(await vis('v1'), true, 'pulse fields shown'); assert.equal(await vis('vo'), false); assert.equal(await vis('dc'), false);
     await setMode('sin');
-    assert.equal(await vis('vo'), true, 'sin fields shown without applying'); assert.equal(await vis('v1'), false); assert.equal(await vis('per'), false);
+    assert.equal(await vis('vo'), true, 'sin fields shown (a waveform choice applies at once, one undo step each)'); assert.equal(await vis('v1'), false); assert.equal(await vis('per'), false);
     await setMode('pulse');
     await ev("(()=>{const i=document.querySelector('.eev-inspector [data-param=\"v1\"]');i.value='2';i.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.eev-inspector button[data-action=apply]').click();return true;})()");
     assert.match(await netlist(), /V1 \S+ 0 PULSE\(2 /);
@@ -241,6 +242,8 @@ try {
     const res = JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
     assert.ok(Object.values(res).some((v) => Math.abs(v - 2) < 1e-9), JSON.stringify(res));
     await ev(`${H}.stack.undo();true`);
+    assert.equal(await ev(`${H}.stack.undoDepth`), depth0 + 3, 'three choices and the typed v1 (Apply): one undo step each, the last undone here');
+    await ev(`(()=>{while(${H}.stack.undoDepth>${depth0})${H}.stack.undo();return true;})()`);
     assert.doesNotMatch(await netlist(), /PULSE/);
   });
   await step("selection tools: rotate / mirror / flip in the top toolbar (no floating menu); hidden with no selection", async () => {
@@ -273,6 +276,7 @@ try {
   });
   await step('source waveform icons: 7 (8 with T on the grounded source), sub-buttons choose among the stored modes, T sets the style', async () => {
     await ev(`${H}.view.editParams('V1');true`);
+    const depthStart = await ev(`${H}.stack.undoDepth`);
     const modeNow = () => ev("document.querySelector('.eev-inspector select[data-param=\"mode\"]').value");
     const icons = () => ev("document.querySelectorAll('.eev-inspector [data-param=\"mode\"] ~ .eev-kind .eev-kind-opt, .eev-inspector .eev-kind .eev-kind-opt').length");
     assert.equal(await icons(), 7, 'vsource: seven waveform icons');
@@ -299,11 +303,12 @@ try {
     assert.equal(await modeNow(), 'dc'); assert.equal(await ev("document.querySelector('.eev-inspector [data-param=\"style\"]').value"), 'tee');
     await click('.eev-inspector .eev-kind-opt[data-choice="sin"]');
     assert.equal(await ev("document.querySelector('.eev-inspector [data-param=\"style\"]').value"), 'circle');
-    await ev(`${H}.stack.undo();true`);
+    await ev(`(()=>{while(${H}.stack.undoDepth>${depthStart})${H}.stack.undo();return true;})()`);   // every icon applied at once: one undo step each
   });
   await step('meters: signal output is a symbol of the grid (no field), palette voltmeter is the circle with V with its connections top and bottom', async () => {
     const pal = await ev("(()=>{const s=document.querySelector('.ce-pal[data-type=\"voltmeter\"] svg');const b=s.firstElementChild.getBBox();return {w:b.width,h:b.height,v:[...s.querySelectorAll('text')].some((t)=>t.textContent==='V')};})()");
     assert.ok(pal.h > pal.w && pal.v, 'palette voltmeter: vertical circle with V ' + JSON.stringify(pal));
+    const depthBefore = await ev(`${H}.stack.undoDepth`);
     await ev(`${H}.stack.addComponent({type:'voltmeter',position:{x:400,y:120}});${H}.stack.addComponent({type:'ammeter',position:{x:480,y:120}});true`);
     const ids = await ev(`${H}.doc.state.components.filter((c)=>c.type==='voltmeter'||c.type==='ammeter').map((c)=>c.id)`);
     const click = (sel) => ev(`(()=>{const b=document.querySelector(${JSON.stringify(sel)});b.click();return !!b;})()`);
@@ -320,7 +325,8 @@ try {
     assert.equal(await ev("document.querySelectorAll('.eev-inspector .eev-kind-opt').length"), 4, 'ammeter: four symbols');
     await click('.eev-inspector .eev-kind-opt[data-choice="circle-out"]');
     assert.equal(await ev("document.querySelector('.eev-inspector [data-param=\"output\"]').checked"), true);
-    await ev(`${H}.stack.undo();${H}.stack.undo();true`);
+    assert.equal(await ev(`${H}.stack.undoDepth`), depthBefore + 5, 'two additions and three symbol choices (the symbol and its output flag in ONE step): one undo step each');
+    await ev(`(()=>{while(${H}.stack.undoDepth>${depthBefore})${H}.stack.undo();return true;})()`);
   });
   await step('operating point button solves the divider in the analysis Worker', async () => {
     await ev(`${H}.stack.setParam('V1','dc',5);true`);
@@ -359,7 +365,7 @@ try {
   // ---- EEVL Scripts style shell: collapsible, resizable panels ----
   const rect = (sel) => ev(`(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,cx:r.x+r.width/2,cy:r.y+r.height/2}})()`);
   const attr = (sel, a) => ev(`document.querySelector(${JSON.stringify(sel)}).getAttribute(${JSON.stringify(a)})`);
-  const stored = () => ev("JSON.parse(localStorage.getItem('eevl-circuit-editor-layout-v2')||'null')");
+  const stored = () => ev("JSON.parse(localStorage.getItem('eevl-circuit-editor-layout-v3')||'null')");
   const focusEl = (sel) => ev(`document.querySelector(${JSON.stringify(sel)}).focus();true`);
   const cols = () => ev("getComputedStyle(document.querySelector('#palette .ce-palette-list')).gridTemplateColumns.split(' ').length");
   await step('shell: regions, separators with ARIA, collapse buttons with icon + aria-expanded + translated name', async () => {
@@ -373,9 +379,11 @@ try {
     }
     assert.equal(await attr('#split-left', 'aria-orientation'), 'vertical');
     assert.equal(await attr('#split-ws', 'aria-orientation'), 'horizontal');
-    const btns = await ev("[...document.querySelectorAll('.ce-collapse')].map(b=>({e:b.getAttribute('aria-expanded'),svg:!!b.querySelector('svg path[d]'),l:b.getAttribute('aria-label'),c:document.getElementById(b.getAttribute('aria-controls'))!==null}))");
-    assert.equal(btns.length, 2);   // the two side docks
-    for (const b of btns) assert.ok(b.e === 'true' && b.svg && /^Collapse /.test(b.l) && b.c, JSON.stringify(b));
+    const btns = await ev("[...document.querySelectorAll('.ce-collapse')].map(b=>({id:b.id,e:b.getAttribute('aria-expanded'),svg:!!b.querySelector('svg path[d]'),l:b.getAttribute('aria-label'),c:document.getElementById(b.getAttribute('aria-controls'))!==null}))");
+    assert.equal(btns.length, 3);   // the two side docks and the Warnings / Output panel
+    const side = btns.filter((b) => b.id !== 'collapse-console'), con = btns.find((b) => b.id === 'collapse-console');
+    for (const b of side) assert.ok(b.e === 'true' && b.svg && /^Collapse /.test(b.l) && b.c, JSON.stringify(b));
+    assert.ok(con.e === 'false' && con.svg && /^Expand /.test(con.l) && con.c, 'the Warnings / Output panel starts minimized: ' + JSON.stringify(con));
     assert.equal(await attr('#split-left', 'aria-label'), 'Components panel width');
   });
   await step('shell: components splitter resized by pointer drag; ARIA value and persistence follow', async () => {
@@ -495,7 +503,7 @@ try {
     assert.equal(Math.round((await rect('#panel-components')).w), 44, 'collapsed Components rail persists');
     await ev("document.querySelector('#collapse-left').click();true");
     // damaged storage falls back to defaults without errors
-    await ev("localStorage.setItem('eevl-circuit-editor-layout-v2','{broken');true");
+    await ev("localStorage.setItem('eevl-circuit-editor-layout-v3','{broken');true");
     await ev('window.__beforeReload=true'); await cdp('Page.reload');
     await wait(() => ev("window.__beforeReload!==true && document.documentElement.dataset.ready==='1'"), 'page ready after bad storage');
     assert.equal(Math.round((await rect('#panel-components')).w), 280);
@@ -898,8 +906,9 @@ try {
     // name + value + visibility in ONE undo entry
     await setField('.eev-inspector [data-field=designator]', 'R7'); await setField('.eev-inspector input[data-param=value]', '2.2k'); await setCheck('.eev-inspector [data-field=show-value]', false);
     await submit();
-    assert.equal(await depth(), d0 + 2); const c = await comp('R7'); assert.equal(c.params.value, 2200); assert.deepEqual(c.display, {name: true, value: false});
-    await focusSvg(); await key('z', 'KeyZ', 90, CTRL);
+    assert.equal(await depth(), d0 + 3, 'the show-value box applied at once (one step); name + value on Apply (one step)'); const c = await comp('R7'); assert.equal(c.params.value, 2200); assert.deepEqual(c.display, {name: true, value: false});
+    await focusSvg(); await key('z', 'KeyZ', 90, CTRL);   // name + value (Apply) ...
+    assert.equal(await comp('R7'), null); await key('z', 'KeyZ', 90, CTRL);   // ... then the show-value box
     const c0 = await comp('R10'); assert.equal(c0.params.value, 1000); assert.equal(c0.display, undefined); assert.equal(await comp('R7'), null);
     assert.equal(await ev(`${H}.view.inspector.componentId`), null, 'inspector closes when its component vanishes');
   });
@@ -1070,6 +1079,71 @@ try {
     assert.match(n, new RegExp(`^${R} \\S+ ${labels[0].params.name.toLowerCase()} 1k$`, 'im'), n);
     assert.equal(await ev(`${H}.doc.nets().filter(n=>n.ports.some(p=>p.componentId==='${R}'&&p.portId==='b')&&n.ports.some(p=>p.componentId==='${R2b}'&&p.portId==='a')).length`), 1, 'the two resistor pins share one net');
   });
+  await step('choices apply at once (icons, lists, checkboxes, steppers): one undo step each, validating only that field; typed fields wait for Apply and survive the rebuild', async () => {
+    await resetFresh();
+    const R = await addC({type: 'resistor', position: {x: 100, y: 100}});
+    await ev(`${H}.view.selectComponents(['${R}']);${H}.view.editParams('${R}');true`);
+    const d0 = await depth(), active = () => ev("document.activeElement?.dataset?.field ?? document.activeElement?.dataset?.param ?? null");
+    await setField('.eev-inspector input[data-param=value]', '3k');   // typed, not applied
+    await ev("document.querySelector('.eev-inspector .eev-kind-opt[data-choice=\"rectangle\"]').focus();document.querySelector('.eev-inspector .eev-kind-opt[data-choice=\"rectangle\"]').click();true");
+    assert.equal((await comp(R)).params.symbolStyle, 'rectangle', 'the symbol icon applies at once'); assert.equal(await depth(), d0 + 1);
+    assert.equal((await comp(R)).params.value, 1000, 'the typed value is not applied by a choice');
+    assert.equal(await ev("document.querySelector('.eev-inspector input[data-param=value]').value"), '3k', 'the typed text survives the rebuild');
+    assert.equal(await active(), 'icon:symbolStyle:rectangle', 'focus stays on the chosen icon');
+    // list: the label position
+    await ev("(()=>{const s=document.querySelector('.eev-inspector [data-field=label-pos]');s.value=s.options[1].value;s.dispatchEvent(new Event('change',{bubbles:true}));return true;})()");
+    assert.notEqual((await comp(R)).display?.pos ?? 'auto', 'auto', 'the label position applies at once'); assert.equal(await depth(), d0 + 2);
+    assert.equal(await ev("document.querySelector('.eev-inspector input[data-param=value]').value"), '3k');
+    // arrows on the icon row choose (and keep the focus on the new icon)
+    await ev("document.querySelector('.eev-inspector .eev-kind-opt[data-choice=\"rectangle\"]').focus();true");
+    await key('ArrowLeft', 'ArrowLeft', 37);
+    assert.equal((await comp(R)).params.symbolStyle, 'zigzag'); assert.equal(await depth(), d0 + 3); assert.equal(await active(), 'icon:symbolStyle:zigzag');
+    // Apply still applies what was typed, in one step
+    await submit();
+    assert.equal((await comp(R)).params.value, 3000); assert.equal(await depth(), d0 + 4);
+    // integer: − / + apply at once (one step per click); typing waits
+    const S = await addC({type: 'math_sum', position: {x: 300, y: 100}});
+    await ev(`${H}.view.selectComponents(['${S}']);${H}.view.editParams('${S}');true`);
+    const d1 = await depth(), n = async () => (await comp(S)).params.inputs;
+    const n0 = await n();
+    const plus = "document.querySelector('.eev-inspector [data-field=\"step-up:inputs\"]')";
+    await ev(`${plus}.focus();${plus}.click();true`);   // a Sum needs one sign per input: the step is refused with the reason, the stepped value stays in the field for Apply
+    assert.equal(await n(), n0, 'a refused step is not applied'); assert.equal(await depth(), d1);
+    assert.equal(await ev("document.querySelector('.eev-inspector input[data-param=inputs]').value"), String(n0 + 1), 'the stepped value waits in the field');
+    assert.match(await ev("document.querySelector('.eev-inspector [data-param=signs]').closest('.eev-field').querySelector('.eev-field-error').textContent"), /sign/i);
+    await setField('.eev-inspector input[data-param=signs]', '+++'); await submit();
+    assert.equal(await n(), n0 + 1); assert.equal(await depth(), d1 + 1, 'signs and inputs together on Apply');
+    // a step that is accepted applies at once: a Product (no signs) with one more input
+    const P = await addC({type: 'math_product', position: {x: 300, y: 200}});
+    await ev(`${H}.view.selectComponents(['${P}']);${H}.view.editParams('${P}');true`);
+    const d2 = await depth(), m0 = (await comp(P)).params.inputs;
+    const plusP = "document.querySelector('.eev-inspector [data-field=\"step-up:inputs\"]')";
+    await ev(`${plusP}.focus();${plusP}.click();true`);
+    assert.equal((await comp(P)).params.inputs, m0 + 1, '+ applies at once'); assert.equal(await depth(), d2 + 1); assert.equal(await active(), 'step-up:inputs', 'focus stays on the + button');
+    await setField('.eev-inspector input[data-param=inputs]', String(m0 + 3));
+    assert.equal((await comp(P)).params.inputs, m0 + 1, 'typing in the integer field waits for Apply'); await submit();
+    assert.equal((await comp(P)).params.inputs, m0 + 3);
+    await ev(`${H}.view.undo();${H}.view.undo();true`);   // one step at a time
+    assert.equal((await comp(P)).params.inputs, m0);
+  });
+  await step('a style that needs a signal name (voltmeter name, ammeter arrow) is chosen with the name still empty; only OK asks for the name', async () => {
+    await resetFresh();
+    const VM = await addC({type: 'voltmeter', position: {x: 100, y: 100}}), AM = await addC({type: 'ammeter', position: {x: 200, y: 100}}), VM2 = await addC({type: 'voltmeter', position: {x: 300, y: 100}});
+    const okBtn = () => ev("document.querySelector('.eev-inspector button.eev-primary[type=submit]').click();true");
+    for (const [id, style] of [[VM, 'name'], [VM2, 'signs'], [AM, 'arrow']]) {
+      await ev(`${H}.view.selectComponents(['${id}']);${H}.view.editParams('${id}');true`);
+      const d0 = await depth();
+      await ev(`document.querySelector('.eev-inspector .eev-kind-opt[data-choice="${style}"]').click();true`);
+      assert.equal((await comp(id)).params.symbolStyle, style, `${style}: the icon is applied although the name is empty`); assert.equal(await depth(), d0 + 1);
+      assert.equal((await comp(id)).params.name, '');
+      await okBtn();
+      assert.ok(await ev("!!document.querySelector('.eev-inspector [data-param=name]')?.offsetParent"), `${style}: OK keeps the window open asking for the name`);
+      assert.equal(await ev("document.querySelector('.eev-inspector [data-param=name]').getAttribute('aria-invalid')"), 'true');
+      await setField('.eev-inspector input[data-param=name]', 'sig' + style[0]);
+      await okBtn();
+      assert.equal((await comp(id)).params.name, 'sig' + style[0], `${style}: with the name, OK applies`);
+    }
+  });
   await step('undo while focus is inside the inspector refreshes its checkbox and value, keeping the focused field', async () => {
     await resetFresh();
     const R = await addC({type: 'resistor', position: {x: 100, y: 100}});
@@ -1077,7 +1151,8 @@ try {
     await setField('.eev-inspector input[data-param=value]', '2k'); await setCheck('.eev-inspector [data-field=show-value]', false); await submit();
     assert.equal((await comp(R)).params.value, 2000);
     await ev("document.querySelector('.eev-inspector [data-field=show-value]').focus();true");
-    await ev(`${H}.view.undo();true`);
+    await ev(`${H}.view.undo();true`);   // the value (Apply)
+    await ev(`${H}.view.undo();true`);   // the show-value box applied at once
     assert.equal(await ev("document.querySelector('.eev-inspector [data-field=show-value]').checked"), true, 'checkbox follows the undo');
     assert.equal(await ev("document.querySelector('.eev-inspector input[data-param=value]').value"), '1k', 'value follows the undo');
     assert.equal(await ev("document.activeElement?.dataset?.field"), 'show-value', 'focus restored to the same field');
@@ -1284,6 +1359,69 @@ try {
     // the operating point is still the default Play
     await setType('op'); await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result table')"), 'operating point computed', 30000);
+  });
+  await step('B resistor current: import, draw and simulate', async () => {
+    const text='B resistor current\nV1 in 0 DC 2 AC 1\nR1 in 0 1k\nB1 out 0 V=1k*V(in)*I(R1)\nR2 out 0 1k\n.ac lin 2 1k 2k\n.end\n';
+    const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'bresistor.cir')`);
+    assert.equal(opened.ok,true,JSON.stringify(opened.diagnostics));
+    assert.ok(opened.warnings?.length,JSON.stringify(opened));
+    await wait(()=>ev(`${H}.doc.state.components.some(c=>c.id==='H_eevl_bprobe_1')`),'the resistor current probe is drawn');
+    assert.equal(await ev(`${H}.doc.state.components.find(c=>c.id==='H_eevl_bprobe_1')?.params.signal`),'I(R1)');
+    await wait(()=>ev("!!document.querySelector('#netlist-diag [data-code=behavioral-b-resistor-approximation]')"),'resistor approximation is visible in netlist diagnostics');
+    const generated=await netlist();assert.match(generated,/EEVL_IR\s*\(/i);
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='op';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(()=>ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"),'resistor current operating point',30000);
+    assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"),false,await ev("document.querySelector('#op-result').textContent"));
+    assert.equal(await ev("!!document.querySelector('#op-result [data-code=behavioral-b-resistor-approximation]')"),true);
+    const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(result).some(v=>Math.abs(v-4)<1e-8),JSON.stringify(result));
+    await ev(`${H}.stack.setParam('R2','measureV',true);true`);
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='ac';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(()=>ev("JSON.parse(document.querySelector('#an-status').dataset.result||'{}').kind==='ac'||!!document.querySelector('#an-status .ce-err')"),'resistor current AC',30000);
+    assert.equal(await ev("!!document.querySelector('#an-status .ce-err')"),false,await ev("document.querySelector('#an-status').textContent"));
+    assert.equal(await ev("!!document.querySelector('#an-status [data-code=behavioral-b-resistor-approximation]')"),true);
+  });
+  await step('SPICE func in Laplace: import and simulate', async () => {
+    const text='func Laplace\n.func lowpass(x) {3/(1+x/10)}\nV1 in 0 DC 2\nE1 out 0 LAPLACE {V(in)} = {lowpass(s)}\nR1 out 0 1k\n.op\n.end\n';
+    const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'func-laplace.cir')`);
+    assert.equal(opened.ok,true,JSON.stringify(opened));
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='op';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(()=>ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"),'func Laplace operating point',30000);
+    assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"),false,await ev("document.querySelector('#op-result').textContent"));
+    const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(result).some(v=>Math.abs(v-6)<1e-8),JSON.stringify(result));
+  });
+  await step('SPICE func: import and simulate a parameterized behavioral source', async () => {
+    const text = 'func browser\n.param k=3\n.func gain(x) {x*k}\nV1 in 0 DC 2\nB1 out 0 V=gain(V(in))\nR1 out 0 1k\n.op\n.end\n';
+    const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'func.cir')`);
+    assert.equal(opened.ok,true,JSON.stringify(opened));
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='op';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(()=>ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"),'func operating point',30000);
+    assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"),false,await ev("document.querySelector('#op-result').textContent"));
+    const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(result).some(v=>Math.abs(v-6)<1e-8),JSON.stringify(result));
+  });
+  await step('B current probe: import, draw and simulate a measured voltage-source current', async () => {
+    const text = 'B probe\nV1 a 0 DC 1\nR1 a 0 1k\nB1 o 0 V=1k*I(V1)\nR2 o 0 1k\n.op\n.end\n';
+    assert.equal((await ev(`${H}.openNetlistText(${JSON.stringify(text)},'bprobe.cir')`)).ok, true);
+    await wait(() => ev(`${H}.doc.state.components.some(c=>c.id==='H_eevl_bprobe_1'&&c.params.signal==='I(V1)')`), 'the current probe is drawn');
+    assert.match(await netlist(), /^H_eevl_bprobe_1 \S+ 0 VIP_V1 1$/m);
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='op';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"), 'B probe operating point', 30000);
+    assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"), false, await ev("document.querySelector('#op-result').textContent"));
+    const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(result).some(v=>Math.abs(v+1)<1e-8),JSON.stringify(result));
+  });
+  await step('B behavioral current: import with Rpar and Cpar and simulate', async () => {
+    const text = 'B current\nV1 in 0 DC 1\nB1 0 out I=2m*V(in) Rpar=2k Cpar=1u\nR1 out 0 2k\n.op\n.end\n';
+    assert.equal((await ev(`${H}.openNetlistText(${JSON.stringify(text)},'bcurrent.cir')`)).ok, true);
+    await wait(() => ev(`${H}.doc.state.components.some(c=>c.id==='G_eevl_B1')`), 'behavioral current source is drawn');
+    assert.match(await netlist(), /^G_eevl_B1 \S+ \S+ VALUE=/im);
+    await ev("(()=>{const e=document.querySelector('#sim-type');e.value='op';e.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#run-op').click();return true})()");
+    await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result .ce-err')"), 'B current operating point', 30000);
+    assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"), false, await ev("document.querySelector('#op-result').textContent"));
+    const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
+    assert.ok(Object.values(result).some(v=>Math.abs(v-2)<1e-8),JSON.stringify(result));
   });
   await step('transient of a bridge rectifier fed by a floating source finishes (no "timestep too small") and the measured voltage reaches the figures and the Workspace', async () => {
     const text = 'bridge\nV1 N001 N002 SIN(0 311 60 0 0 0)\nC1 N003 0 1m\nR1 N003 0 1k\nD6 N001 N003 D6_m\nD7 0 N002 D7_m\nD8 0 N001 D8_m\nD9 N002 N003 D9_m\n'
@@ -1555,7 +1693,7 @@ try {
     assert.equal(await ev('getComputedStyle(document.body).overflow'), 'hidden');
     assert.equal(await ev("Math.round(document.body.getBoundingClientRect().height)"), 844, '100dvh');
     assert.equal(await panelOf(), 'canvas');
-    for (const sel of ['.ce-foot', '.ce-help', '#split-left', '#collapse-left', '#panel-components', '#dock-right', '#panel-workspace', '#ce-prefs']) assert.equal(await vis(sel), false, sel + ' hidden in the canvas view');
+    for (const sel of ['.ce-foot', '#split-console', '#split-left', '#collapse-left', '#panel-components', '#dock-right', '#panel-workspace', '#ce-prefs']) assert.equal(await vis(sel), false, sel + ' hidden in the canvas view');
     assert.equal(await ev('getComputedStyle(document.querySelector("#canvas .eev-svg")).touchAction'), 'none');
     assert.match(await ev('document.querySelector("meta[name=viewport]").content'), /viewport-fit=cover/);
   });
@@ -1570,10 +1708,10 @@ try {
     const m = await rect('#ce-menu-btn'); assert.ok(m.w >= 40 && m.h >= 44);
     assert.equal(await attr('#ce-menu-btn', 'aria-haspopup'), 'menu');
   });
-  await step('phone tabs: Components, Netlist, Operating point are views of the bottom tab bar (the shared EEVL Scripts tab bar, 4 tabs); one at a time, no overflow, canvas size kept', async () => {
+  await step('phone tabs: Components, Netlist, Operating point are views of the bottom tab bar (the shared EEVL Scripts tab bar, 5 tabs); one at a time, no overflow, canvas size kept', async () => {
     const c0 = await rect('#canvas');
-    const views = {parts: '#palette-body', netlist: '#netlist-body', op: '#dock-right'};   // Components and Netlist are tabs of the same left column
-    assert.equal(await ev('document.querySelectorAll(".ce-tab").length'), 4);
+    const views = {parts: '#palette-body', netlist: '#netlist-body', op: '#dock-right', console: '#panel-console'};   // Components and Netlist are tabs of the same left column
+    assert.equal(await ev('document.querySelectorAll(".ce-tab").length'), 5);
     assert.equal(await ev('[...document.querySelectorAll(".ce-tab")].every((t)=>t.classList.contains("ui-tab"))&&document.querySelector(".ce-nav").classList.contains("ui-tabbar")'), true, 'shared tab bar classes');
     assert.ok((await rect('.ce-tab')).h >= 48 && await ev("getComputedStyle(document.querySelector('.ce-nav')).paddingBottom") !== undefined);
     assert.equal(await attr('.ce-nav', 'role'), 'tablist');
@@ -1590,7 +1728,7 @@ try {
       if (arg('screenshot-phone')) { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(arg('screenshot-phone') + '-' + name + '.png', Buffer.from(r.data, 'base64')); }
     }
     // keyboard: ArrowRight/Left move between tabs
-    await tapSel('#tab-op'); await focusEl('#tab-op'); await key('ArrowRight', 'ArrowRight', 39);
+    await tapSel('#tab-console'); await focusEl('#tab-console'); await key('ArrowRight', 'ArrowRight', 39);
     assert.equal(await panelOf(), 'canvas');
     const c1 = await rect('#canvas');
     assert.deepEqual([c1.w, c1.h], [c0.w, c0.h]);
@@ -1929,7 +2067,7 @@ try {
     await key('ArrowDown', 'ArrowDown', 40);
     assert.equal(await ev(`${model}.value`), 'gummel-poon');
     await checkFields(['vaf', 'var', 'ikf', 'ikr', 'cje', 'tf']);
-    assert.equal((await params()).bjtModel, 'ebers-moll', 'the draft is committed only on Apply');
+    assert.equal((await params()).bjtModel, 'gummel-poon', 'the model level (a list) applies at once; typed fields still wait for Apply');
     await enter('vaf', '75');
     await ev(apply);
     assert.equal((await params()).bjtModel, 'gummel-poon');
@@ -2421,7 +2559,7 @@ try {
   await step('selection bar: copy (duplicates next to it) and trash (deletes) sit after the flip button', async () => {
     await resetFresh();
     await ev(`${H}.stack.addComponent({type:'resistor',position:{x:200,y:200},rotation:0,params:{}});${H}.view.setSelection(['c:R1']);true`); await sleep(80);
-    assert.deepEqual(await ev("[...document.querySelectorAll('#selbar button')].filter((b) => !b.hidden).map((b) => b.id)"), ['sel-rotate', 'sel-rot45', 'sel-mirror', 'sel-flip-v', 'sel-duplicate', 'sel-delete']);
+    assert.deepEqual(await ev("[...document.querySelectorAll('#selbar > button')].filter((b) => !b.hidden).map((b) => b.id)"), ['sel-rotate', 'sel-rot45', 'sel-mirror', 'sel-flip-v', 'sel-duplicate', 'sel-delete']);
     assert.equal(await ev("getComputedStyle(document.querySelector('#selbar')).display"), 'none', 'the floating bar is for phones only: hidden on the desktop');
     await cdp('Emulation.setDeviceMetricsOverride', {width: 480, height: 800, deviceScaleFactor: 1, mobile: true}); await sleep(120);
     assert.equal(await ev("getComputedStyle(document.querySelector('#selbar')).display"), 'flex', 'bar visible on a phone');

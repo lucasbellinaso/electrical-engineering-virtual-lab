@@ -15,7 +15,9 @@
 //  - Incremental mode: components that exist in `previous` keep their placement (unless `positions` says otherwise); nets whose pins,
 //    placements and wiring are unchanged keep their wires, junctions and labels; only the other nets are removed and re-routed.
 import {FORMAT, FORMAT_VERSION, fromJSON, computeNets, componentPorts, transformPoint, endpointPosition, placementAfter} from './document.js?v=1.1.183';
+import {splitSharedRuns} from './wire-junctions.js?v=1.1.183';
 import {routeOrthogonal} from './view/wire-route.js?v=1.1.183';
+import {clearPinsFromWires} from './wire-clearance.js?v=1.1.183';
 
 const G_DEFAULT = 10;
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
@@ -708,12 +710,17 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
   const jmap = new Map();
   for (const j of built.junctions) { const id = `J${++jn}`; jmap.set(j.id, id); outJunctions.push({id, position: j.position}); }
   const fixEp = (e) => (e.junctionId !== undefined ? {junctionId: jmap.get(e.junctionId)} : e);
-  for (const w of [...built.wires, ...newWires]) outWires.push({id: `W${++wn}`, from: fixEp(w.from), to: fixEp(w.to), vertices: w.vertices});
-  const documentJSON = {
+  const drawnNow = new Set();
+  for (const w of [...built.wires, ...newWires]) { const id = `W${++wn}`; drawnNow.add(id); outWires.push({id, from: fixEp(w.from), to: fixEp(w.to), vertices: w.vertices}); }
+  const documentJSON0 = {
     format: FORMAT, version: FORMAT_VERSION, domain: options.domain ?? prev?.domain ?? outComps[0]?.domainId ?? null,
     components: allComps(), junctions: outJunctions, wires: outWires, meta: clone(options.meta ?? prev?.meta ?? {}),
     counters: {component: counters.component, wire: wn, junction: jn}
   };
+  // wires drawn now that leave one pin together and part later: the branch point (dot) goes where they part, not on the pin
+  const documentJSON1 = splitSharedRuns(documentJSON0, registry, {only: drawnNow}).state;
+  // a wire keeps one grid step from the pins it does not end at (see wire-clearance.js)
+  const documentJSON = clearPinsFromWires(documentJSON1, registry, {only: drawnNow, grid: G, bodyOf: (c) => { const b = boxOf(c, sizeOf(c)); return {x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0}; }}).state;
   for (const c of documentJSON.components) {   // component counters follow the ids in use
     const d = d_of(c.type), m = new RegExp(`^${d.prefix}(\\d+)$`).exec(c.id);
     if (m) documentJSON.counters.component[d.prefix] = Math.max(documentJSON.counters.component[d.prefix] ?? 0, Number(m[1]));
@@ -851,7 +858,8 @@ function autoLayoutOnce({registry, netlist, previous = null, positions = {}, opt
     for (let sweep = 0; sweep < 2; sweep++) {
       for (const c of list) {
         const base = placement.get(c.id), desc = registry.getType(c.type);
-        if (desc.dynamicPorts || desc.netLabel || !pinsOf(c).length) continue;
+        // dynamic ports are turned only while they are the descriptor's default ones (placementAfter works on those)
+        if ((desc.dynamicPorts && JSON.stringify(desc.portsFor(c.params ?? {})) !== JSON.stringify(desc.ports)) || desc.netLabel || !pinsOf(c).length) continue;
         const others = [...placement.entries()].filter(([id]) => id !== c.id).map(([id, p]) => boxOf(placedOf(comps.get(id), p), sz(comps.get(id))));
         let best = {pl: base, cost: cost(c, base)};
         const start = best.cost;

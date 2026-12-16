@@ -98,7 +98,7 @@ try {
     await wait(() => ev(`!!${H} && document.documentElement.dataset.ready==='1'`), `${app} ready`);
     assert.equal(await ev("document.querySelector('#tool-drawing').offsetParent !== null"), true, `${app}: drawing entry stays visible`);
     {   // a Workspace height saved in a tall window must not push the figures out of a short one (the stored size is kept inside what the window allows now)
-      const key = app === 'spice' ? 'eevl-circuit-editor-layout-v2' : 'eevl-fast-sim-layout-v2';
+      const key = app === 'spice' ? 'eevl-circuit-editor-layout-v3' : 'eevl-fast-sim-layout-v3';
       await cdp('Emulation.setDeviceMetricsOverride', {width: 1366, height: 620, deviceScaleFactor: 1, mobile: false});
       await ev(`localStorage.setItem(${JSON.stringify(key)}, JSON.stringify({sizes:{left:280,right:340,ws:600},collapsed:{}}));true`);
       await cdp('Page.navigate', {url: `http://127.0.0.1:${port}${path}`});
@@ -408,6 +408,7 @@ try {
       await click(await canvasPoint(edge.x, edge.y));
       assert.deepEqual(await ev(`${H}.view.getSelection()`), [`c:${box.id}`], `${app}: box outline is selectable`);
       assert.equal(await ev(`!!document.querySelector('.eev-drawings-behind [data-id="${box.id}"]')`), true, `${app}: box rendered behind the model`);
+      await new Promise((r) => setTimeout(r, 250));   // the selected item's settings appear in the toolbar and may reflow it: measure the canvas after that
       await drag(await canvasPoint(edge.x, edge.y), await canvasPoint(edge.x, edge.y + 20));
       assert.equal(await ev(`${H}.doc.getComponent(${JSON.stringify(box.id)}).position.y`), box.position.y + 20, `${app}: outline drag moves box`);
       await ev(`${H}.view.setSelection(['c:${box.id}']); ${H}.view.openContextMenu(400,300); true`);
@@ -440,7 +441,7 @@ try {
         assert.equal(await ev(`!!document.querySelector('[data-param=cornerRadius]')`),kind==='box');
         await ev(`${H}.view.inspector.hide();true`);
         await ev("document.querySelector('#tool-drawing').click(); true");
-        assert.deepEqual(await ev(`[...document.querySelectorAll('.eev-drawing-properties > .eev-property-submenu:not([hidden])')].map(x=>x.dataset.property)`),kind==='box'?['style','width','color','cornerRadius','fill','opacity']:kind==='circle'?['style','width','color','fill','opacity']:['style','width','color','arrowStart','arrowEnd'],`${app}: ${kind} property order and visibility`);
+        assert.deepEqual(await ev(`[...document.querySelectorAll('.eev-drawing-properties:not(.is-inline) > .eev-property-submenu:not([hidden])')].map(x=>x.dataset.property)`),kind==='box'?['style','width','color','cornerRadius','fill','opacity']:kind==='circle'?['style','width','color','fill','opacity']:['style','width','color','arrowStart','arrowEnd'],`${app}: ${kind} property order and visibility`);
         assert.deepEqual(await ev(`[...document.querySelectorAll('[data-property=width] button')].map(x=>x.dataset.value)`),['1','2','4','6']);
         assert.equal(await ev("document.querySelectorAll('.eev-property-submenu[open]').length"), 0, 'Property options start collapsed');
         await ev("document.querySelector('[data-property=color] summary').click(); true");
@@ -754,10 +755,11 @@ try {
       await ev(`${H}.stack.undo();${H}.stack.undo();true`);
       assert.equal(await ev(`${H}.doc.state.components.length`), n0, 'undo removes it');
     }
-    assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent`),'t \u2264 0.1 s',`${app}: time unit is not repeated`);
+    assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent.split(String.fromCharCode(10))[0].split('→').pop().trim()`),'0.1 s',`${app}: time unit is not repeated`);
+    assert.ok((await ev(`document.querySelector('.ce-sim-summary').textContent`)).startsWith('t: '),`${app}: transient summary shows the step before the stop time`);
     await ev(`(()=>{const input=document.querySelector(${JSON.stringify(tranInput)});input.value='0.02';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
     const savedTran=await ev(`document.querySelector(${JSON.stringify(tranInput)}).value`);
-    assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent`),app==='spice'?'t ≤ 20 ms':'t ≤ 0.02 s',`${app}: transient summary displays stop time and unit`);
+    assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent.split(String.fromCharCode(10))[0].split('→').pop().trim()`),app==='spice'?'20 ms':'0.02 s',`${app}: transient summary displays stop time and unit`);
     if(app==='spice') {
       assert.ok(await ev(`document.querySelector('#sim-dialog [data-m="spice.unitsHint"]').textContent.includes('Meg')`),'Spice simulation dialog explains prefix conventions');
       await ev(`(()=>{const e=document.querySelector('#sim-tran-tstep');e.value='10u';e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
@@ -766,9 +768,17 @@ try {
     }
     if(app==='fastsim') {
       await ev(`(()=>{const e=document.querySelector('#sim-continuous');e.checked=true;e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
-      assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent`),'t = ∞','FastSim continuous simulation does not show a finite stop time');
+      assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent.split(String.fromCharCode(10))[0].split('→').pop().trim()`),'∞','FastSim continuous simulation does not show a finite stop time');
       await ev(`(()=>{const e=document.querySelector('#sim-continuous');e.checked=false;e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
     }
+    if(app==='fastsim') {   // OP, Parameter Sweep and AC are future features there: visible, aria-disabled with a tip, and clicking does not select them
+      for(const t of ['op','dc','ac']) {
+        await ev(`document.querySelector('[data-sim-type="${t}"]').click();true`);
+        assert.equal(await ev(`document.querySelector('[data-sim-type="${t}"]').getAttribute('aria-disabled')`),'true',`fastsim: ${t} is disabled`);
+        assert.ok(await ev(`document.querySelector('[data-sim-type="${t}"]').title.length>20`),`fastsim: ${t} has a tip`);
+      }
+      assert.equal(await ev(`document.querySelector('[data-sim-type="tran"]').getAttribute('aria-pressed')`),'true','fastsim: still on the time simulation');
+    } else {
     await ev(`document.querySelector('[data-sim-type="ac"]').click();true`);
     await ev(`(()=>{const input=document.querySelector('#sim-ac-fstart');input.value='123';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
     const savedAc=await ev(`document.querySelector('#sim-ac-fstart').value`);
@@ -795,7 +805,9 @@ try {
     await ev(`document.querySelector('[data-sim-type="ac"]').click();true`);
     assert.equal(await ev(`document.querySelector('#sim-ac-fstart').value`),savedAc,`${app}: AC settings retained across type changes`);
     assert.equal(await ev(`document.querySelector('[data-sim-type="ac"]').getAttribute('aria-pressed')`),'true');
+    }
     await ev(`document.querySelector('#sim-done').click();true`);
+    await ev(`${H}.view.setTool('select');${H}.view.setSelection([]);true`);   // the step summary yields to the placement buttons on a narrow bar, so measure it without a placement in progress
     await cdp('Emulation.setDeviceMetricsOverride',{width:1024,height:900,deviceScaleFactor:1,mobile:false});
     await wait(()=>ev(`innerWidth===1024`),`${app} narrow desktop`);
     const summaryPlacement=await ev(`(()=>{const a=document.querySelector('.ce-toolbar .ce-run').getBoundingClientRect(),b=document.querySelector('.ce-sim-summary').getBoundingClientRect(),t=document.querySelector('.ce-toolbar');return {runY:a.top+a.height/2,summaryY:b.top+b.height/2,runRight:a.right,summaryLeft:b.left,width:b.width,bar:[t.getBoundingClientRect().left,t.getBoundingClientRect().right,t.scrollWidth,t.clientWidth],children:[...t.children].filter(e=>e.getClientRects().length).map(e=>[e.id,e.getBoundingClientRect().width])}})()`);
@@ -818,6 +830,31 @@ try {
         await ev(`document.querySelector('#sel-rotate').click();true`);
         await ev(`${H}.view.setSelection([]);true`);await sleep(100);
         assert.equal(await ev(`document.querySelector('#selbar').hidden`),true,`${app}: selection bar hides without a selection`);}
+    }
+    {   // selecting a drawing item shows its own settings (the drawing menu's controls, icon only) in the selection bar; a component shows the properties button
+      await ev(`${H}.view.setSelection([]);true`);
+      const line=await ev(`${H}.stack.addComponent({type:'drawing',position:{x:200,y:200},rotation:0,mirror:false,params:{kind:'line',points:JSON.stringify([{x:0,y:0},{x:120,y:20}])}})`);
+      await ev(`${H}.view.setTool('select');${H}.view.setSelection(['c:${line}']);true`);await sleep(250);
+      const bar=await ev(`(()=>{const b=document.querySelector('#selbar .eev-drawing-properties.is-inline'),r=b.getBoundingClientRect(),s=document.querySelector('#selbar').getBoundingClientRect();return {shown:!b.hidden&&r.width>0,kinds:[...b.querySelectorAll(':scope>details:not([hidden])')].map(d=>d.dataset.inlineProperty),titles:[...b.querySelectorAll('details:not([hidden])>summary')].every(x=>x.title),noText:[...b.querySelectorAll('details>summary')].every(x=>getComputedStyle(x.firstElementChild).position==='absolute'),inside:s.left>=0&&s.right<=innerWidth,props:!document.querySelector('#propbar').hidden}})()`);
+      assert.deepEqual(bar.kinds,['style','width','color'],`${app}: line settings in the phone selection bar`);
+      assert.ok(bar.shown&&bar.titles&&bar.noText&&bar.inside&&!bar.props,`${app}: settings are icon only with a title, fit the screen and replace the properties button: ${JSON.stringify(bar)}`);
+      await ev(`document.querySelector('#selbar [data-inline-property=color] summary').click();true`);await sleep(150);
+      await ev(`document.querySelector('#selbar [data-inline-property=color] [data-value="#ef4444"]').click();true`);
+      assert.equal(await ev(`${H}.doc.getComponent('${line}').params.color`),'#ef4444',`${app}: a colour picked in the bar changes the selected line`);
+      await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
+      await wait(()=>ev("!matchMedia('(max-width: 900px)').matches"),`${app} desktop layout`);await sleep(200);
+      assert.equal(await ev(`(()=>{const b=document.querySelector('.ce-toolbar .eev-drawing-properties.is-inline'),f=document.querySelector('#act-flip-v');return !b.hidden&&getComputedStyle(b).display==='flex'&&b.getBoundingClientRect().width>0&&b.previousElementSibling===f&&getComputedStyle(document.querySelector('#selbar')).display==='none'})()`),true,`${app}: desktop shows the settings in the toolbar, right after the mirror/flip buttons`);
+      await ev(`${H}.view.setSelection([]);true`);await sleep(100);
+      assert.equal(await ev(`document.querySelector('.ce-toolbar .eev-drawing-properties.is-inline').hidden`),true,`${app}: settings hide without a drawing item selected`);
+      await ev(`${H}.stack.removeComponent&&${H}.stack.removeComponent('${line}');true`);
+      await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
+      await wait(()=>ev("matchMedia('(max-width: 900px)').matches"),`${app} phone layout again`);
+      const comp=await ev(`${H}.doc.state.components.find(c=>c.type!=='drawing')?.id??null`);
+      if(comp){await ev(`${H}.view.setSelection(['c:${comp}']);true`);await sleep(150);
+        assert.equal(await ev(`!document.querySelector('#propbar').hidden&&getComputedStyle(document.querySelector('#propbar')).display==='flex'`),true,`${app}: a selected component offers its settings button at the bottom`);
+        await ev(`document.querySelector('#prop-open').click();true`);
+        assert.equal(await ev(`!${H}.view.inspector.element.hidden`),true,`${app}: the settings button opens the component inspector`);
+        await ev(`${H}.view.inspector.hide();${H}.view.setSelection([]);true`);}
     }
     await ev(`window.__fitView=${H}.view.getViewBox();${H}.view.setViewBox({x:0,y:0,w:10000,h:10000});document.querySelector('#act-fit').click();true`);
     assert.ok(await ev(`${H}.view.getViewBox().w<10000`),`${app}: phone fit button adjusts the viewport`);
@@ -851,13 +888,13 @@ try {
       await ev(`document.querySelector('#tab-parts').click(); true`);
       const visiblePalette=await ev(`(()=>{const b=document.querySelector('#palette .ce-pal:not([hidden])');return {count:document.querySelectorAll('#palette .ce-pal').length,visible:!!b&&b.getClientRects().length>0,body:getComputedStyle(document.querySelector('#dock-left-body')).display,layout:document.querySelector('#ce-layout').className}})()`);
       assert.ok(visiblePalette.count>0&&visiblePalette.visible,`${app}: components visible after fresh phone startup: ${JSON.stringify(visiblePalette)}`);
-      await ev(`localStorage.setItem('eevl-fast-sim-layout-v2',JSON.stringify({sizes:{},collapsed:{left:true,components:true}}));true`);
+      await ev(`localStorage.setItem('eevl-fast-sim-layout-v3',JSON.stringify({sizes:{},collapsed:{left:true,components:true}}));true`);
       await cdp('Page.navigate', {url:`http://127.0.0.1:${port}${path}`});
       await wait(()=>ev(`!!${H} && document.documentElement.dataset.ready==='1'`),`${app} phone startup with collapsed desktop docks`);
       await ev(`document.querySelector('#tab-parts').click(); true`);
       const savedPalette=await ev(`(()=>{const b=document.querySelector('#palette .ce-pal:not([hidden])');return {visible:!!b&&b.getClientRects().length>0,body:getComputedStyle(document.querySelector('#dock-left-body')).display,layout:document.querySelector('#ce-layout').className}})()`);
       assert.ok(savedPalette.visible,`${app}: phone components visible when desktop dock is collapsed: ${JSON.stringify(savedPalette)}`);
-      assert.equal(await ev(`JSON.parse(localStorage.getItem('eevl-fast-sim-layout-v2')).collapsed.left`),true,`${app}: mobile keeps saved desktop preference`);
+      assert.equal(await ev(`JSON.parse(localStorage.getItem('eevl-fast-sim-layout-v3')).collapsed.left`),true,`${app}: mobile keeps saved desktop preference`);
       await ev(`(()=>{const item=document.querySelector('#palette .ce-pal[data-type="resistor"]');const category=item.closest('.fs-cat');if(category.querySelector('.ce-palette-list').hidden)category.querySelector('.fs-cat-btn').click();item.click();return true})()`);
       assert.equal(await ev(`${H}.view.getTool()`),'insert',`${app}: phone component can be armed`);
       assert.equal(await ev(`document.querySelector('#ce-layout').dataset.panel`),'canvas',`${app}: choosing a component returns to canvas`);
@@ -920,6 +957,36 @@ try {
         const eq = await eqText();
         assert.ok(!/Vd = |Err/.test(eq) && /Vce = /.test(eq), `equations without the diode: ${eq}`);
         console.log('PASS  fastsim IGBT without diode hides the diode fields at level 2');
+      }
+      {   // choices apply at once in the Fast Sim inspector: the Integrator's layout icons (pins, wires, symbol), lists and checkboxes; typed fields wait for Apply
+        await ev(`(()=>{${H}.stack.addComponent({type:'integrator',position:{x:300,y:200}});${H}.stack.addComponent({type:'gain',position:{x:200,y:300}});return true})()`);
+        const iid = await ev(`${H}.doc.state.components.filter((c)=>c.type==='integrator').pop().id`), gid = await ev(`${H}.doc.state.components.filter((c)=>c.type==='gain').pop().id`);
+        await ev(`${H}.view.selectComponents([${JSON.stringify(iid)}]);${H}.view.editParams(${JSON.stringify(iid)});true`);
+        const par = () => ev(`${H}.doc.getComponent(${JSON.stringify(iid)}).params`), depth = () => ev(`${H}.stack.undoDepth`);
+        const pins = () => ev(`${H}.doc.getComponent(${JSON.stringify(iid)}) && ${H}.registry && ${H}.doc.state.wires.filter((w)=>[w.from,w.to].some((e)=>e.componentId===${JSON.stringify(iid)})).map((w)=>[w.from,w.to].find((e)=>e.componentId===${JSON.stringify(iid)}).portId)`);
+        const choice = (id) => ev(`(()=>{const b=document.querySelector('.eev-inspector .eev-kind-opt[data-choice="${id}"]');b.focus();b.click();return !!b})()`);
+        const d0 = await depth();
+        await ev(`(()=>{const i=document.querySelector('.eev-inspector [data-param=ki]');i.value='5';i.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);   // typed, not applied
+        await choice('reset');
+        assert.equal((await par()).layout, 'reset', 'the layout icon applies at once'); assert.equal(await depth(), d0 + 1);
+        assert.equal(String((await par()).ki), '1', 'a typed gain waits for Apply'); assert.equal(await ev(`document.querySelector('.eev-inspector [data-param=ki]').value`), '5', 'and survives the rebuild');
+        assert.equal(await ev(`document.activeElement?.dataset?.field`), 'icon:layout:reset', 'focus stays on the icon');
+        await ev(`${H}.stack.addWire({from:{componentId:${JSON.stringify(gid)},portId:'y'},to:{componentId:${JSON.stringify(iid)},portId:'r'}});true`);
+        assert.deepEqual(await pins(), ['r']);
+        await choice('normal');   // the reset pin goes away: its wire is removed at once (as the Nonlinearity kinds do), the undo brings it back
+        assert.equal((await par()).layout, 'normal'); assert.deepEqual(await pins(), [], 'the wire of the pin that went away is removed');
+        await ev(`${H}.view.undo();true`);
+        assert.equal((await par()).layout, 'reset'); assert.deepEqual(await pins(), ['r'], 'undo restores layout and wire in one step');
+        // lists and boxes apply at once too; the domain list shows the sampled fields
+        await ev(`(()=>{const s=document.querySelector('.eev-inspector [data-param=domain]');s.value='discrete';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+        assert.equal((await par()).domain, 'discrete');
+        assert.equal(await ev(`!document.querySelector('.eev-inspector [data-param=Ts]').closest('.eev-field').hidden`), true, 'the sampling field appears');
+        const d1 = await depth();
+        await ev(`(()=>{const c=document.querySelector('.eev-inspector [data-field=show-value]');c.checked=!c.checked;c.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+        assert.equal(await depth(), d1 + 1, 'the "show value" box applies at once'); assert.equal(String((await par()).ki), '1');
+        await ev(`document.querySelector('.eev-inspector button[data-action=apply]').click();true`);
+        assert.equal(String((await par()).ki), '5', 'Apply still applies what was typed');
+        console.log('PASS  fastsim choices apply at once (Integrator layout icons, lists, boxes); typed fields wait for Apply');
       }
     }
   }

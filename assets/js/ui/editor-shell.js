@@ -6,11 +6,12 @@ import {bindSplitter, bindCollapse} from './panel-layout.js?v=1.1.138';
 
 const NARROW = '(max-width: 900px)';
 
-/** EEVL Spice: components / folder / netlist on the left, the schematic, workspace over figures on the right. Panels are the two side docks. */
-export const STORAGE_KEY = 'eevl-circuit-editor-layout-v2';
+/** EEVL Spice: components / folder / netlist on the left, the schematic over the Warnings / Output panel, workspace over figures on the right. */
+export const STORAGE_KEY = 'eevl-circuit-editor-layout-v3';   // v3: the Warnings / Output panel under the schematic (v2 had only the two side docks)
 export const SPEC = Object.freeze({
-  sizes: {left: {def: 280, min: 150, max: 640}, right: {def: 340, min: 230, max: 720}, ws: {def: 200, min: 70, max: 640}},
-  panels: ['left', 'right'],
+  sizes: {left: {def: 280, min: 150, max: 640}, right: {def: 340, min: 230, max: 720}, ws: {def: 200, min: 70, max: 640}, console: {def: 180, min: 70, max: 620}},
+  panels: ['left', 'right', 'console'],
+  collapsed: {console: true},   // the Warnings / Output panel starts minimized to its tab bar
 });
 
 /**

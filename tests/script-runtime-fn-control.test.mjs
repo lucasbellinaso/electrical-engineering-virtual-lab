@@ -7,11 +7,11 @@ import * as S from '../assets/js/script/runtime/sys.js';
 import { SAMPLES } from '../assets/js/script/runtime/fn-control.js';
 import { ScriptError } from '../assets/js/script/runtime/errors.js';
 import { fromRows, rowVector, toRows, complexScalar, isComplex } from '../assets/js/script/runtime/value.js';
+import { nearRel as near } from './helpers/harness.mjs';
 
 const callN = (name, nargout, ...args) => callFunction(name, args, nargout);
 const call = (name, ...args) => callFunction(name, args)[0];
 const raises = (fn, code) => { try { fn(); } catch (e) { assert.ok(e instanceof ScriptError, String(e)); assert.equal(e.code, code, e.message); return e; } return assert.fail(`esperava ${code}`); };
-const near = (a, b, tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${a} != ${b}`);
 const nearArr = (a, b, tol = 1e-9) => { assert.equal(a.length, b.length, `${a} != ${b}`); a.forEach((x, i) => near(x, b[i], tol)); };
 const vec = (v) => (typeof v === 'number' ? [v] : [...v.re]);
 const num = (a) => rowVector(a);

@@ -2,6 +2,7 @@ import {COLORS} from '../../annotations/core.js?v=1.1.87';
 import {DRAWING_FONT_FAMILIES} from '../drawing.js?v=1.1.183';
 import {strokeIcon} from '../../ui/icons.js?v=1.1.183';
 
+let inlineCount = 0;
 const WORDS = {
   'pt-BR': {properties:'Propriedades do desenho', color:'Cor do traço', fill:'Preenchimento', opacity:'Transparência', opacityLevel:'Opacidade', none:'Sem preenchimento', style:'Estilo do traço', width:'Espessura', font:'Fonte', size:'Tamanho do texto', decrease:'Diminuir tamanho', increase:'Aumentar tamanho', solid:'Contínuo', dashed:'Tracejado', dotted:'Pontilhado', arrowStart:'Início da seta', arrowEnd:'Fim da seta', cornerRadius:'Cantos', open:'Aberta', closed:'Fechada', dot:'Ponto', noArrow:'Sem ponta'},
   en: {properties:'Drawing properties', color:'Stroke color', fill:'Fill', opacity:'Transparency', opacityLevel:'Opacity', none:'No fill', style:'Stroke style', width:'Thickness', font:'Font', size:'Text size', decrease:'Decrease size', increase:'Increase size', solid:'Solid', dashed:'Dashed', dotted:'Dotted', arrowStart:'Arrow start', arrowEnd:'Arrow end', cornerRadius:'Corners', open:'Open', closed:'Closed', dot:'Dot', noArrow:'No arrowhead'},
@@ -16,18 +17,42 @@ const TEXT_WORDS = {
 };
 
 /** Shared visual controls for the selected artwork or current drawing tool. */
-export function mountDrawingProperties(panel, view, {openPanel} = {}) {
+export function mountDrawingProperties(panel, view, {openPanel, inline = false} = {}) {
+  // inline: the same controls and the same state (view.getDrawingProperties / setDrawingProperties) as a compact row inside a toolbar,
+  // shown only while an artwork item is selected; each submenu opens as a floating option panel next to its button.
   const container = document.createElement('div');
-  container.className = 'eev-drawing-properties';
+  container.className = 'eev-drawing-properties' + (inline ? ' is-inline' : '');
+  if (inline) container.hidden = true;
   panel.append(container);
+  const groupName = inline ? `canvas-drawing-property-inline-${++inlineCount}` : 'canvas-drawing-property';
+  const placeOptions = (details) => {
+    const options = details.querySelector('.eev-property-options'), r = details.getBoundingClientRect();
+    options.style.top = options.style.bottom = '';
+    const w = options.offsetWidth, h = options.offsetHeight, below = innerHeight - r.bottom;
+    options.style.left = `${Math.max(4, Math.min(r.left, innerWidth - w - 4))}px`;
+    if (below < h + 8 && r.top > below) options.style.bottom = `${innerHeight - r.top + 4}px`; else options.style.top = `${r.bottom + 4}px`;
+  };
+  // In the toolbar the row sits in the flow right after the flip button; when that would make the toolbar taller (narrow column) the canvas would jump under the
+  // pointer while an item is being clicked or dragged, so the row floats under the toolbar instead (same place on screen, no reflow).
+  const fit = () => {
+    const host = container.parentElement;
+    if (!inline || !host?.classList.contains('ce-toolbar')) return;
+    container.classList.remove('is-floating');
+    const wasHidden = container.hidden; container.hidden = true;
+    const base = host.offsetHeight; container.hidden = false;
+    if (host.offsetHeight > base + 1) container.classList.add('is-floating');
+    container.hidden = wasHidden;
+  };
+  const closeInline = () => { for (const d of container.querySelectorAll('details[open]')) d.open = false; };
   let words = WORDS.en;
   let textWords = TEXT_WORDS.en;
   const fields = {};
   const field = (key) => {
     if (['color', 'fill', 'opacity', 'style', 'width', 'arrowStart', 'arrowEnd', 'cornerRadius'].includes(key)) {
       const el = document.createElement('details');
-      el.className = 'eev-property-submenu'; el.dataset.property = key;
-      el.name = 'canvas-drawing-property';
+      el.className = 'eev-property-submenu'; el.dataset[inline ? 'inlineProperty' : 'property'] = key;   // inline copies use their own attribute so the menu's selectors stay unique
+      el.name = groupName;
+      if (inline) el.addEventListener('toggle', () => { if (el.open) placeOptions(el); });
       const summary = document.createElement('summary');
       const legend = document.createElement('span');
       const preview = document.createElement('span'); preview.className = 'eev-property-preview'; preview.setAttribute('aria-hidden', 'true');
@@ -132,9 +157,17 @@ export function mountDrawingProperties(panel, view, {openPanel} = {}) {
   });
   for (const key of ['style','width','color','cornerRadius','fill','opacity','arrowStart','arrowEnd','font','size','format','align']) container.append(fields[key].el);
   const fontRequest = () => { openPanel?.(); font.focus(); font.scrollIntoView({block:'nearest'}); };
-  view.svg.addEventListener('eev-artwork-font-request', fontRequest);
+  if (!inline) view.svg.addEventListener('eev-artwork-font-request', fontRequest);
+  const onResize = () => { closeInline(); if (!container.hidden) fit(); };
+  const outside = (event) => { if (!container.contains(event.target)) closeInline(); };
+  if (inline) {
+    document.addEventListener('pointerdown', outside, true);
+    container.addEventListener('keydown', (event) => { const open = container.querySelector('details[open]'); if (event.key === 'Escape' && open) { event.preventDefault(); event.stopPropagation(); open.open = false; open.querySelector('summary').focus(); } });
+    addEventListener('resize', onResize);
+  }
   const sync = () => {
     const state = view.getDrawingProperties?.() ?? {};
+    if (inline) { const show = !!state.selected && state.kind !== 'image'; if (container.hidden === show) { container.hidden = !show; if (show) fit(); else closeInline(); } }
     const text = state.kind === 'text', image = state.kind === 'image';
     const shape = state.kind === 'box' || state.kind === 'circle';
     noOutline.hidden = !shape;
@@ -182,6 +215,7 @@ export function mountDrawingProperties(panel, view, {openPanel} = {}) {
     if (state.fontFamily && FONTS.includes(state.fontFamily)) font.value = state.fontFamily;
     font.style.fontFamily = font.value;
     if (SIZES.includes(Number(state.size))) size.value = String(state.size);
+    if (inline) for (const {el, legend} of Object.values(fields)) { const summary = el.querySelector(':scope > summary'); if (summary) summary.title = legend.textContent; }   // icon-only: the name shows on hover
   };
   const unsubscribe = view.subscribeEditing(sync);
   let currentLang = 'en';
@@ -207,5 +241,5 @@ export function mountDrawingProperties(panel, view, {openPanel} = {}) {
     sync();
   }
   refreshLabels('en'); sync();
-  return {refreshLabels, destroy() { unsubscribe?.(); view.svg.removeEventListener('eev-artwork-font-request', fontRequest); container.remove(); }};
+  return {refreshLabels, refit() { if (!container.hidden) fit(); }, destroy() { unsubscribe?.(); view.svg.removeEventListener('eev-artwork-font-request', fontRequest); if (inline) { document.removeEventListener('pointerdown', outside, true); removeEventListener('resize', onResize); } container.remove(); }};
 }

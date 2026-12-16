@@ -23,9 +23,9 @@
 
 
 .eev-drawing-sample-button{width:48px;height:36px;border:1px solid var(--line);border-radius:5px;background:var(--paper);color:var(--ink);cursor:pointer}
-[data-property=cornerRadius] .eev-property-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
-[data-property=cornerRadius] .eev-drawing-sample-button{width:100%;min-width:0}
-[data-property=cornerRadius] .eev-property-sample{max-width:100%}
+[data-property=cornerRadius] .eev-property-options,[data-inline-property=cornerRadius] .eev-property-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+[data-property=cornerRadius] .eev-drawing-sample-button,[data-inline-property=cornerRadius] .eev-drawing-sample-button{width:100%;min-width:0}
+[data-property=cornerRadius] .eev-property-sample,[data-inline-property=cornerRadius] .eev-property-sample{max-width:100%}
 .eev-property-sample{display:block;width:40px;height:24px;margin:auto}
 .eev-property-preview .eev-property-sample{width:32px;height:20px}
 .eev-drawing-properties .eev-drawing-line-button{display:inline-flex;align-items:center;justify-content:center}
@@ -33,3 +33,33 @@
 .eev-opacity-button{display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:4px 6px;border:1px solid var(--line);border-radius:5px;background:var(--paper);color:var(--ink);cursor:pointer}
 .eev-opacity-icon{display:block;width:20px;height:20px;border:1px solid var(--line);background:conic-gradient(#bbb 25%,#fff 0 50%,#bbb 0 75%,#fff 0) 0 0/8px 8px}
 .eev-opacity-icon>span{display:block;width:100%;height:100%;background:var(--blue)}
+
+/* Inline row (toolbar on the desktop, selection bar on the phone): the same controls as the drawing menu, one compact button per setting */
+.eev-drawing-properties.is-inline{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:0;border:0}
+.eev-drawing-properties.is-inline[hidden]{display:none}
+.eev-drawing-properties.is-inline .eev-property-submenu{position:relative;border:0;padding:0}
+.eev-drawing-properties.is-inline .eev-property-submenu>summary{gap:4px;min-height:32px;min-width:32px;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--paper)}
+.eev-drawing-properties.is-inline .eev-property-submenu[open]>summary{border-color:var(--blue)}
+.eev-drawing-properties.is-inline .eev-property-submenu>summary::after{content:'▾';font-size:10px}
+.eev-drawing-properties.is-inline .eev-property-submenu[open]>summary::after{transform:none}
+.eev-drawing-properties.is-inline .eev-property-submenu>summary>span:first-child,
+.eev-drawing-properties.is-inline legend{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.eev-drawing-properties.is-inline .eev-property-options{position:fixed;z-index:60;box-sizing:border-box;max-width:calc(100vw - 8px);width:max-content;padding:8px;background:var(--paper);color:var(--ink);border:1px solid var(--blue);border-radius:8px;box-shadow:0 8px 24px #0005}
+.eev-drawing-properties.is-inline .eev-property-options:has(.eev-drawing-swatch){display:grid;grid-template-columns:repeat(6,32px)}
+.eev-drawing-properties.is-inline fieldset{flex-wrap:nowrap;gap:3px;padding:0;border:0}
+.eev-drawing-properties.is-inline fieldset:last-child{border:0}
+.eev-drawing-properties.is-inline .eev-drawing-select{min-height:32px;max-width:9rem}
+.eev-drawing-properties.is-inline .eev-drawing-line-button,.eev-drawing-properties.is-inline .eev-drawing-step{min-width:32px;min-height:32px}
+@media(min-width:901px){
+  .ce-toolbar{position:relative}
+  .ce-toolbar>.eev-drawing-properties.is-inline.is-floating:not([hidden]){position:absolute;left:0;top:calc(100% + 2px);z-index:20;max-width:100%;box-sizing:border-box;padding:4px 6px;background:var(--paper);border:1px solid var(--blue);border-radius:8px;box-shadow:0 4px 16px #0004}
+}
+@media(max-width:900px){
+  .ce-toolbar>.eev-drawing-properties.is-inline{display:none}
+  .ce-selbar:not([hidden]){flex-wrap:wrap;max-width:calc(100vw - 16px - env(safe-area-inset-left))}
+  .ce-selbar .eev-drawing-properties.is-inline:not([hidden]){flex:1 1 100%}
+  .ce-selbar .eev-drawing-properties.is-inline .eev-property-submenu>summary,
+  .ce-selbar .eev-drawing-properties.is-inline .eev-drawing-line-button,.ce-selbar .eev-drawing-properties.is-inline .eev-drawing-step{min-width:44px;min-height:44px}
+  .ce-selbar .eev-drawing-properties.is-inline .eev-drawing-select{min-height:44px;font-size:16px}
+}
+@media(min-width:901px){.ce-selbar .eev-drawing-properties.is-inline{display:none}}

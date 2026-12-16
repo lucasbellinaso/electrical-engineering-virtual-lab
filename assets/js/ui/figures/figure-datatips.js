@@ -1,5 +1,5 @@
 // Métadados por ponto: apresentação compartilhada pelo hover e pelas anotações fixas.
-const escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+import { escapeHtml as escape } from '../../util.js';
 export function dataTipText(trace, index) {
   return (trace?.dataTips || []).map((d) => {
     const v = d.values[index];

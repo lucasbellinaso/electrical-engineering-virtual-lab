@@ -178,14 +178,31 @@ export const asRect = (r) => ({x: r.x, y: r.y, width: r.width ?? r.w, height: r.
  * SVG path data of `pts` (a full orthogonal polyline) with a small hop (half circle) wherever a HORIZONTAL segment crosses a vertical
  * segment of another wire strictly inside both segments (so no connection exists there: a connection always ends a wire at that point).
  * `others` = array of full polylines of the other wires. Only horizontal segments hop, so each crossing is drawn once.
+ * `touching` = polylines of wires of ANOTHER net: they are not connected to this one, so a vertical segment of theirs that merely ENDS on this
+ * wire (a pin of the same component sitting on the wire, a corner resting on it) also gets the hop: without it the contact reads as a connection.
+ * A horizontal end of such a wire that lands on a VERTICAL segment of this one makes that segment hop sideways, away from the landing wire.
  */
-export function hopPathData(pts, others, r = 5) {
+export function hopPathData(pts, others, r = 5, touching = []) {
   if (!pts.length) return '';
   const verticals = [];
   for (const o of others) for (let i = 1; i < o.length; i++) if (o[i].x === o[i - 1].x && o[i].y !== o[i - 1].y) verticals.push({x: o[i].x, y0: Math.min(o[i].y, o[i - 1].y), y1: Math.max(o[i].y, o[i - 1].y)});
+  for (const o of touching) for (let i = 1; i < o.length; i++) if (o[i].x === o[i - 1].x && o[i].y !== o[i - 1].y) verticals.push({x: o[i].x, y0: Math.min(o[i].y, o[i - 1].y) - 0.5, y1: Math.max(o[i].y, o[i - 1].y) + 0.5});
+  const landings = [];   // ends of horizontal segments of the touching wires: {x, y, side} (side = which way the wire runs from its end)
+  for (const o of touching) for (let i = 1; i < o.length; i++) if (o[i].y === o[i - 1].y && o[i].x !== o[i - 1].x) {
+    landings.push({x: o[i - 1].x, y: o[i - 1].y, side: Math.sign(o[i].x - o[i - 1].x)}, {x: o[i].x, y: o[i].y, side: Math.sign(o[i - 1].x - o[i].x)});
+  }
   let d = `M${pts[0].x},${pts[0].y}`;
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i];
+    if (a.x === b.x && a.y !== b.y) {
+      const dir = b.y > a.y ? 1 : -1, lo = Math.min(a.y, b.y), hi = Math.max(a.y, b.y);
+      let last = -Infinity;
+      for (const q of landings.filter((l) => l.x === a.x && l.y - r > lo && l.y + r < hi).sort((p, q) => dir * (p.y - q.y))) {
+        if (Math.abs(q.y - last) < 2 * r) continue;
+        last = q.y;
+        d += `L${a.x},${q.y - dir * r}A${r},${r} 0 0 ${-q.side * dir > 0 ? 1 : 0} ${a.x},${q.y + dir * r}`;
+      }
+    }
     if (a.y === b.y && a.x !== b.x) {
       const dir = b.x > a.x ? 1 : -1, lo = Math.min(a.x, b.x), hi = Math.max(a.x, b.x);
       const xs = [...new Set(verticals.filter((v) => v.x - r > lo && v.x + r < hi && v.y0 < a.y && v.y1 > a.y).map((v) => v.x))].sort((p, q) => dir * (p - q));

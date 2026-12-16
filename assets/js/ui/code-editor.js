@@ -23,7 +23,7 @@ function createCodeMirror({host, label, text, onChange}, cm) {
   const theme = EditorView.theme({
     '&': {height: '100%', fontSize: '12.5px', color: V('--ink', '#172f43'), backgroundColor: V('--paper', '#fff')},
     '&.cm-focused': {outline: `3px solid ${V('--blue', '#1264a2')}`, outlineOffset: '-3px'},
-    '.cm-scroller': {fontFamily: 'Consolas, "Liberation Mono", monospace', lineHeight: '1.5', overflow: 'auto'},
+    '.cm-scroller': {fontFamily: '"DejaVu Sans Mono","Liberation Mono",Consolas,monospace', lineHeight: '1.5', overflow: 'auto'},
     '.cm-content': {padding: '4px 0', caretColor: V('--ink', '#172f43')},
     '.cm-line': {padding: '0 8px'},
     '.cm-cursor, .cm-dropCursor': {borderLeftColor: V('--ink', '#172f43'), borderLeftWidth: '2px'},

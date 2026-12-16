@@ -1,6 +1,8 @@
 /* VERSION is stamped automatically from the content of every cached resource (scripts/update-sw-version.mjs, run by the Stamp service worker version workflow on push to main): do not edit it by hand. Paths are scope-relative. */
-const VERSION='eevl-5ba95496890b';
+const VERSION='eevl-12885ebbf757';
 const SHELL=VERSION+'-shell', VISITED=VERSION+'-visited';
+// Immutable, independently versioned compiler assets survive ordinary site upgrades.
+const C_COMPILER_CACHE='eevl-c-compiler-v1';
 const root=new URL('./',self.location.href);
 const urls=[
  './','index.html','about.html','contribute.html','manifest.json',
@@ -55,7 +57,7 @@ self.addEventListener('activate',event=>{event.waitUntil((async()=>{
      const old=await caches.open(key);for(const request of await old.keys()){const response=await old.match(request);if(response)await current.put(request,response);}
    }
  }
- await Promise.all((await caches.keys()).filter(k=>k.startsWith('eevl-')&&![SHELL,VISITED].includes(k)).map(k=>caches.delete(k)));
+ await Promise.all((await caches.keys()).filter(k=>k.startsWith('eevl-')&&![SHELL,VISITED,C_COMPILER_CACHE].includes(k)).map(k=>caches.delete(k)));
  await self.clients.claim();
 })());});
 // Network first, but a dead connection (Wi-Fi without internet, DNS stalled) must not leave the page loading forever:
@@ -78,8 +80,17 @@ self.addEventListener('fetch',event=>{
  if(request.method!=='GET'||url.origin!==root.origin||!url.pathname.startsWith(root.pathname))return;
  const path=url.pathname.slice(root.pathname.length), key=new URL(url); key.search=''; key.hash='';
  if(path==='experiments/scripts/'||path==='experiments/script-studio/'||path==='experiments/ai-connection/'||path==='experiments/fast-sim/')key.pathname+='index.html';
- const isLab=path.startsWith('simulators/')||path.startsWith('templates/')||path.startsWith('experiments/scripts/')||path.startsWith('experiments/script-studio/')||path.startsWith('experiments/ai-connection/')||path.startsWith('experiments/fast-sim/')||path.startsWith('experiments/circuit-editor/')||path.startsWith('assets/js/fastsim/')||path.startsWith('assets/js/editor/')||path.startsWith('assets/js/schematic/')||path.startsWith('assets/js/ui/')||path==='assets/css/editor-shell.css'||path.startsWith('assets/vendor/')||path.startsWith('assets/js/core/')||path.startsWith('assets/js/circuits/')||path.startsWith('assets/js/workers/')||path.startsWith('assets/js/script/')||path.startsWith('assets/js/presenter/')||path.startsWith('assets/presenter/')||path.startsWith('assets/js/annotations/')||path==='assets/css/annotations.css'||path.startsWith('assets/css/presenter/')||path==='assets/js/size-picker.js'||path==='assets/css/size-picker.css'||path==='assets/js/buck-pid-scale.js';
- if(urls.includes(key.href)) {
+ const isLab=path.startsWith('simulators/')||path.startsWith('templates/')||path.startsWith('experiments/scripts/')||path.startsWith('experiments/script-studio/')||path.startsWith('experiments/ai-connection/')||path.startsWith('experiments/fast-sim/')||path.startsWith('experiments/circuit-editor/')||path.startsWith('assets/js/fastsim/')||path.startsWith('assets/js/editor/')||path.startsWith('assets/js/schematic/')||path.startsWith('assets/js/ui/')||path==='assets/css/editor-shell.css'||path.startsWith('assets/vendor/')||path.startsWith('assets/js/core/')||path.startsWith('assets/js/circuits/')||path.startsWith('assets/js/workers/')||path.startsWith('assets/js/c-compiler/')||path.startsWith('assets/js/script/')||path.startsWith('assets/js/presenter/')||path.startsWith('assets/presenter/')||path.startsWith('assets/js/annotations/')||path==='assets/css/annotations.css'||path.startsWith('assets/css/presenter/')||path==='assets/js/size-picker.js'||path==='assets/css/size-picker.css'||path==='assets/js/buck-pid-scale.js';
+ if(path.startsWith('assets/vendor/wcc/1/')) {
+   event.respondWith((async()=>{
+    const cache=await caches.open(C_COMPILER_CACHE);
+    const saved=await cache.match(key.href)||(await (await caches.open(VISITED)).match(key.href));
+    if(saved)return saved;
+    const response=await fetch(request);
+    if(response.ok)try{await cache.put(key.href,response.clone());}catch{}
+    return response;
+   })());
+ } else if(urls.includes(key.href)) {
    // Network first so edits to pages, scripts, data and translations show up without clearing caches;
    // the saved copy is used when offline or when the connection does not answer.
    event.respondWith(networkFirst(event,key,SHELL,async()=>(await (await caches.open(SHELL)).match(key.href))||(await (await caches.open(VISITED)).match(key.href))));

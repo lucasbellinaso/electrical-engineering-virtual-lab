@@ -1,4 +1,5 @@
 import {initialize} from '../../assets/js/common.js';
+import {downloadBlob} from '../../assets/js/util.js';
 import {t,language} from '../../assets/js/i18n.js';
 import {simulate,defaults,validate} from './model.js';
 const $=s=>document.querySelector(s), form=$('#parameters'); let result,plotScale;
@@ -36,8 +37,8 @@ function inspect(index){
 }
 $('#inspect').addEventListener('input',e=>inspect(Number(e.target.value)));
 $('#plot').addEventListener('pointermove',e=>{if(!result)return;const bounds=$('#plot').getBoundingClientRect(),x=(e.clientX-bounds.left)/bounds.width*760;inspect((x-65)/665*(result.samples.length-1));});
-function download(blob,name) { const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000); }
-function svgBlob() { const clone=$('#plot').cloneNode(true);clone.setAttribute('xmlns','http://www.w3.org/2000/svg');clone.setAttribute('width','1520');clone.setAttribute('height','780');clone.style.cssText='background:white;color:#172f43;font-family:Segoe UI,Arial,sans-serif';const style=document.createElementNS('http://www.w3.org/2000/svg','style');style.textContent='text{font:11px Segoe UI,Arial,sans-serif;fill:#172f43}';clone.prepend(style);return new Blob([new XMLSerializer().serializeToString(clone)],{type:'image/svg+xml;charset=utf-8'}); }
+const download=(blob,name)=>downloadBlob(blob,name,1000);
+function svgBlob() { const clone=$('#plot').cloneNode(true);clone.setAttribute('xmlns','http://www.w3.org/2000/svg');clone.setAttribute('width','1520');clone.setAttribute('height','780');clone.style.cssText='background:white;color:#172f43;font-family:Segoe UI,Liberation Sans,DejaVu Sans,Arial,Helvetica,sans-serif';const style=document.createElementNS('http://www.w3.org/2000/svg','style');style.textContent='text{font:11px Segoe UI,Arial,sans-serif;fill:#172f43}';clone.prepend(style);return new Blob([new XMLSerializer().serializeToString(clone)],{type:'image/svg+xml;charset=utf-8'}); }
 form.addEventListener('submit',e=>{e.preventDefault();run();});
 $('#reset').addEventListener('click',()=>{fill(defaults);$('#share-url').hidden=true;history.replaceState(null,'',location.pathname);run();});
 $('#csv').addEventListener('click',()=>{if(result) download(new Blob(['\uFEFF'+`# R_ohm=${result.parameters.resistance},C_uF=${result.parameters.capacitance},Vs_V=${result.parameters.voltage},v0_V=${result.parameters.initialVoltage},h_s=${result.step}\n`+`time_s,voltage_V,analytical_V\n`+result.samples.map(s=>`${s.time},${s.voltage},${s.exact}`).join('\n')],{type:'text/csv;charset=utf-8'}),'eevl-rc.csv');});

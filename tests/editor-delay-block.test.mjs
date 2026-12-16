@@ -20,6 +20,7 @@ import {blockSymbol, blockHasArrows, BLOCK_SHAPES} from '../assets/js/editor/blo
 import {runCircuitAnalysis} from '../assets/js/circuits/analysis-core.js';
 import {translateNetlist} from '../assets/js/circuits/netlist-dialect.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
+import { makeLoader } from './helpers/harness.mjs';
 
 const reg = createRegistry([analogDomain]);
 const run = (kind, netlist, options = {}) => runCircuitAnalysis({kind, netlist, options}).result;
@@ -199,8 +200,7 @@ test('editor: `* @block` round trip idempotent; a delay LAPLACE card without @bl
 
 test('Fast Sim: the continuous `tf` block with the same num/den gives the same step response (ZOH: exact for a step)', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'eevl-delayfs-'));
-  let seq = 0;
-  const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+  const loader = makeLoader(dir);
   try {
     const T = 1e-3, C = (id, type, ports, params = {}) => ({id, type, ports, params});
     for (const form of DELAY_FORMS) {

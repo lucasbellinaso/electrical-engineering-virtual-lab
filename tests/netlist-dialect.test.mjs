@@ -177,6 +177,29 @@ test('cards and netlists: B card names, comments kept, untranslatable card kept 
   assert.ok(codes(translateNetlist('t\nG1 a 0 VALUE={v(b)}\n.end', 'ngspice')).includes('not-translated'));
 });
 
+test('LTspice translates behavioral current sources and refuses collisions or dangling current probes', () => {
+  const g=translateCard('Ggain out ref VALUE={2*v(in)}','ltspice');
+  assert.equal(g.ok,true);assert.equal(g.line,'Bgain out ref I=(2*v(in))');
+  assert.equal(translateCard('G1 a b VALUE={v(c)}','eevl').line,'G1 a b VALUE={v(c)}');
+  const net='current\nV1 in 0 1\nGgain out ref VALUE={2*v(in)}\nR1 out ref 1k\n.end';
+  const result=translateNetlist(net,'ltspice');
+  assert.equal(result.ok,true,JSON.stringify(result.diagnostics));
+  assert.match(result.text,/^Bgain out ref I=\(2\*v\(in\)\)$/m);
+  assert.ok(!result.diagnostics.some(d=>d.code==='not-translated'));
+  assert.ok(translateNetlist(net,'ngspice').diagnostics.some(d=>d.code==='not-translated'));
+  for(const text of [
+    'title\nG1 a 0 VALUE={1}\nB1 b 0 I=1\n.end',
+    'title\nE1 a 0 VALUE={1}\nG1 b 0 VALUE={1}\n.end',
+    'title\nG1 a 0 VALUE={1}\nE1 b 0 VALUE={1}\n.end',
+  ]) { const r=translateNetlist(text,'ltspice');assert.equal(r.ok,false);assert.ok(r.diagnostics.some(d=>d.code==='name-collision')); }
+  for(const probe of ['.meas tran x FIND I(G1) AT=1m','.save @g1[i]','.print tran P(g1)']) {
+    const r=translateNetlist(`title\nG1 a 0 VALUE={1}\n${probe}\n.end`,'ltspice');
+    assert.equal(r.ok,false);assert.ok(r.diagnostics.some(d=>d.code==='current-reference-unsupported'));assert.match(r.text,/^G1 a 0 VALUE=/m);
+  }
+  const commented=translateNetlist('title\n* I(G1) is a comment\nG1 a 0 VALUE={1}\nR1 a 0 1k ; I(G1) is a comment\n.end','ltspice');
+  assert.equal(commented.ok,true);assert.match(commented.text,/^B1 a 0 I=/m);
+});
+
 /* ---------- opcional: comparação do ponto de operação com o ngspice ---------- */
 function findNgspice() {
   const candidates = [process.env.NGSPICE, 'ngspice'].filter(Boolean);

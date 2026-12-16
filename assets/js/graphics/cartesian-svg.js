@@ -1,6 +1,7 @@
 // Static Cartesian SVG from normalized plot data/layout. No DOM or external resources.
 // Unsupported semantics are rejected rather than silently approximated.
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+import {escapeXml} from '../util.js';
+const esc=s=>escapeXml(s??'');
 const num=x=>{if(!Number.isFinite(x))throw Error('Nonfinite SVG coordinate');return String(Number(x.toFixed(3)));};
 const color=c=>{if(c==='none'||/^#[0-9a-f]{6}$/i.test(c))return c;throw Error('Unsupported SVG color');};
 const text=(x,y,s,extra='')=>'<text x="'+num(x)+'" y="'+num(y)+'" '+extra+'>'+esc(s)+'</text>';

@@ -13,8 +13,9 @@
 //   (whitespace and letter case aside); the input order is recovered by aligning the voltage references of the card with those
 //   of the compiled template. Otherwise the card is imported as written, as a generic behavioral source (type
 //   `behavioral_source`), with a warning; a card without `@block` is imported the same way without a warning.
-// - The generic behavioral source keeps the expression with its sensed nodes renamed to its input pins in1..inN
-//   (renameVoltageNodes: every other character is kept); its card is `E<name> <out> <ref> VALUE={...}`.
+// - Generic behavioral sources keep sensed nodes renamed to in1..inN (renameVoltageNodes preserves the rest).
+//   Voltage uses `E<name> <out> <ref> VALUE={...}`; current uses `G<name> <out> <ref> VALUE={...}` and
+//   flows from out to ref. The separate hidden G descriptor preserves SPICE designators while sharing this implementation.
 // - Logic gates and the Comparator take `vs` (V, default 0): 0 is the hard `if` step; vs > 0 compiles the smooth tanh form of
 //   block-expressions.js (written in `* @block` only when ≠ 0, so netlists without it are unchanged byte for byte).
 // - Delay (`math_delay`, dynamic): H(s) = 1/(1 + sT/ln 2) (`lag1`, the step crosses 50 % at t = T, monotone), or the Padé
@@ -40,6 +41,8 @@ import {blockInputPins, blockReferencePin, blockSymbol, BLOCK_OUTPUT, BLOCK_SYMB
 
 export const BLOCK_CATEGORIES = Object.freeze(['math', 'logic']);
 export const BEHAVIORAL_SOURCE_TYPE = 'behavioral_source';
+export const BEHAVIORAL_CURRENT_TYPE = 'behavioral_current_source';
+export const isGenericBehavioralType = id => id === BEHAVIORAL_SOURCE_TYPE || id === BEHAVIORAL_CURRENT_TYPE;
 const DOMAIN = 'analog';
 const MAX_INPUTS = 16, MAX_GENERIC_INPUTS = 32;
 const LOGIC_KINDS = ['and', 'nand', 'or', 'nor', 'xor', 'xnor'];
@@ -70,7 +73,7 @@ export const SEQUENTIAL_BLOCK_TYPES = Object.freeze(['logic_latch', 'logic_flipf
 /** Power converter controller (analog-power-controller.js): also an `X` instance of a generated `.subckt` with a `* @block` line. */
 export const SUBCKT_BLOCK_TYPES = Object.freeze([...SEQUENTIAL_BLOCK_TYPES, 'power_controller', 'spice_subckt']);   // spice_subckt: analog-subckt-block.js
 const ENCODED_KEYS = Object.freeze(['expr', 'libraryFile', 'sparams']);   // values written URI-encoded in `* @block` (they hold spaces, `=` or `/`)
-const hasLayoutLine = (id) => BY_ID.has(id) || id === BEHAVIORAL_SOURCE_TYPE || SUBCKT_BLOCK_TYPES.includes(id);
+const hasLayoutLine = (id) => BY_ID.has(id) || isGenericBehavioralType(id) || SUBCKT_BLOCK_TYPES.includes(id);
 export const blockTypeOf = (id) => BY_ID.get(id) ?? null;
 
 /* ---------------- numbers ---------------- */
@@ -155,7 +158,7 @@ const GENERIC_PARAMS = {inputs: inputsParam(0, MAX_GENERIC_INPUTS, 1), expr: {ty
 
 /** Number of input pins of a block type with these parameters. */
 export function blockInputCount(typeId, params = {}) {
-  if (typeId === BEHAVIORAL_SOURCE_TYPE) return Number(params.inputs ?? GENERIC_PARAMS.inputs.default);
+  if (isGenericBehavioralType(typeId)) return Number(params.inputs ?? GENERIC_PARAMS.inputs.default);
   const t = BY_ID.get(typeId);
   if (!t) throw new RangeError('Not a block type: ' + typeId);
   if (t.pins) return t.pins.length;
@@ -168,11 +171,11 @@ const port = (id, label, side, x, y) => ({id, kind: 'electrical', domain: DOMAIN
 /** Ports in netlist order: out, [ref,] inputs. Input ids are stable between counts (in1..inN), so setParam keeps the wires of the pins that stay. */
 export function blockPorts(typeId, params = {}) {
   const n = blockInputCount(typeId, params);
-  const lim = typeId === BEHAVIORAL_SOURCE_TYPE ? MAX_GENERIC_INPUTS : MAX_INPUTS;
-  if (!Number.isInteger(n) || n < 0 || n > lim) throw new RangeError(`Input count must be an integer from ${typeId === BEHAVIORAL_SOURCE_TYPE ? 0 : 1} to ${lim}`);
+  const lim = isGenericBehavioralType(typeId) ? MAX_GENERIC_INPUTS : MAX_INPUTS;
+  if (!Number.isInteger(n) || n < 0 || n > lim) throw new RangeError(`Input count must be an integer from ${isGenericBehavioralType(typeId) ? 0 : 1} to ${lim}`);
   const pins = blockInputPins(BY_ID.get(typeId)?.shape ?? 'expression', n, params.symbolStyle), labels = BY_ID.get(typeId)?.pins?.map((p) => p[1]);
   const out = [port('out', 'out', 'r', BLOCK_OUTPUT.x, BLOCK_OUTPUT.y)];
-  if (typeId === BEHAVIORAL_SOURCE_TYPE) { const r = blockReferencePin(n); out.push(port('ref', 'ref', 'b', r.x, r.y)); }
+  if (isGenericBehavioralType(typeId)) { const r = blockReferencePin(n); out.push(port('ref', 'ref', 'b', r.x, r.y)); }
   inputIds(typeId, n).forEach((id, i) => out.push(port(id, labels?.[i] ?? id, pins[i].side, pins[i].x, pins[i].y)));
   return out;
 }
@@ -180,7 +183,7 @@ export function blockPorts(typeId, params = {}) {
 export function blockLocalBox(typeId, params = {}) {
   let n = 1;
   try { n = blockInputCount(typeId, params); } catch { /* default size */ }
-  const shape = typeId === BEHAVIORAL_SOURCE_TYPE ? 'expression' : BY_ID.get(typeId)?.shape;
+  const shape = isGenericBehavioralType(typeId) ? 'expression' : BY_ID.get(typeId)?.shape;
   if (!shape) throw new RangeError('Not a block type: ' + typeId);
   return {...blockSymbol(shape, {inputs: n, signs: String(params.signs ?? ''), style: params.symbolStyle}).bbox};
 }
@@ -190,16 +193,20 @@ export function blockLocalBox(typeId, params = {}) {
  * symbol `block`, category, params and the cross-field check. Input/output pins of the default parameters are `ports`.
  */
 export function blockDescriptorSpecs() {
+  // Min / Max: one palette item, the function is chosen by icon in the properties
+  const minmax = {param: 'fn', options: ['min', 'max'].map((fn) => ({value: fn, type: 'math_' + fn, labelKey: 'variant.minmax.' + fn}))};
   const spec = (id, name, category, shape, parameterSchema, hidden = false) => ({
-    id, nameKey: 'editor.analog.' + id, name, category, netlist: {kind: 'card', prefix: 'E', letter: 'E', block: true},
+    id, nameKey: 'editor.analog.' + id, name, category, netlist: {kind: 'card', prefix: id === BEHAVIORAL_CURRENT_TYPE ? 'G' : 'E', letter: id === BEHAVIORAL_CURRENT_TYPE ? 'G' : 'E', block: true},
     ...(parameterSchema.symbolStyle ? {layoutParams: LAYOUT_PARAMS.filter((k) => k in parameterSchema)} : {}),
     ports: blockPorts(id, defaults(parameterSchema)), portsFor: (params) => blockPorts(id, params), center: {x: BLOCK_WIDTH / 2, y: 0},
-    symbol: {renderer: 'block', shape, bbox: {x: 0, y: -20, w: BLOCK_WIDTH, h: id === BEHAVIORAL_SOURCE_TYPE ? 50 : 40}},
+    symbol: {renderer: 'block', shape, bbox: {x: 0, y: -20, w: BLOCK_WIDTH, h: isGenericBehavioralType(id) ? 50 : 40}},
+    ...(id === 'math_min' || id === 'math_max' ? {variants: minmax} : {}),
     parameterSchema, check: (params) => checkBlockParams(id, params), derive: (values, changed) => deriveBlockParams(id, values, changed),
     solver: {analyses: Object.freeze(['dc', 'ac', 'tran'])}, ...(hidden ? {hiddenByDefault: true} : {})
   });
   return [...BLOCK_TYPES.map((t) => spec(t.id, t.name, t.category, t.shape, paramsOf(t))),
-    spec(BEHAVIORAL_SOURCE_TYPE, 'Behavioral source (expression)', 'math', 'expression', GENERIC_PARAMS)];
+    spec(BEHAVIORAL_SOURCE_TYPE, 'Behavioral source (expression)', 'math', 'expression', GENERIC_PARAMS),
+    spec(BEHAVIORAL_CURRENT_TYPE, 'Behavioral current source', 'math', 'expression', GENERIC_PARAMS, true)];
 }
 const defaults = (schema) => Object.fromEntries(Object.entries(schema).filter(([, s]) => s.default !== undefined).map(([k, s]) => [k, s.default]));
 
@@ -287,7 +294,7 @@ export function blockExtraLines(typeId, name, params = {}) {
 
 /** Expression of a block (or of the generic source) with the given input node names, in port order. */
 export function blockExpression(typeId, params, inputs) {
-  if (typeId === BEHAVIORAL_SOURCE_TYPE) {
+  if (isGenericBehavioralType(typeId)) {
     const map = new Map(inputs.map((node, i) => ['in' + (i + 1), node]));
     return renameVoltageNodes(String(params.expr), (node) => { if (node === '0') return '0'; const m = map.get(node); if (m === undefined) throw new RangeError(`v(${node}) is not an input of the source`); return m; });
   }
@@ -296,10 +303,10 @@ export function blockExpression(typeId, params, inputs) {
   if (t.dynamic) throw new RangeError(`${typeId} is a dynamic block: its card is E … LAPLACE (blockCard)`);
   return compileBlock(t.kind, {inputs, params: blockConfig(t, params)});
 }
-/** SPICE line of a block: `E<name> <out> 0 VALUE={...}` (generic source: `E<name> <out> <ref> VALUE={...}`). nodes in port order. */
+/** SPICE line of a block: E voltage output; a generic E/G source uses the given name and independent out/ref nodes. */
 export function blockCard(typeId, name, nodes, params) {
   if (isDynamicBlockType(typeId)) return `${name} ${nodes[0]} 0 LAPLACE {v(${nodes[1]})} = {${blockTransferText(typeId, params)}}`;
-  const generic = typeId === BEHAVIORAL_SOURCE_TYPE, first = generic ? 2 : 1;
+  const generic = isGenericBehavioralType(typeId), first = generic ? 2 : 1;
   return `${name} ${nodes[0]} ${generic ? nodes[1] : '0'} VALUE={${blockExpression(typeId, params, nodes.slice(first))}}`;
 }
 
@@ -316,7 +323,7 @@ function genericRefs(expr) {
  */
 export function checkBlockParams(typeId, p) {
   const fail = (param, key, args, message) => ({param, key, args: args ?? {}, message});
-  if (typeId === BEHAVIORAL_SOURCE_TYPE) {
+  if (isGenericBehavioralType(typeId)) {
     const n = Number(p.inputs), refs = genericRefs(p.expr);
     if (refs === null) return fail('expr', 'block.err.expr', {}, 'The expression is not a valid behavioral expression.');
     const want = Array.from({length: n}, (_, i) => 'in' + (i + 1)), used = new Set(refs.filter((r) => r !== '0'));
@@ -380,7 +387,7 @@ export function deriveBlockParams(typeId, values, changed) {
     const n = transferNameOf(values.name);
     if (n !== null && n !== values.name) return {set: {name: n}};
   }
-  if (typeId === BEHAVIORAL_SOURCE_TYPE && changed === 'expr') {
+  if (isGenericBehavioralType(typeId) && changed === 'expr') {
     const refs = genericRefs(values.expr);
     if (refs) {
       const k = refs.map((r) => /^in(\d+)$/.exec(r)).filter(Boolean).map((m) => Number(m[1]));
@@ -390,8 +397,9 @@ export function deriveBlockParams(typeId, values, changed) {
   }
   return {};
 }
-/** Centre text of a block symbol that takes a glyph: the Transfer Function's `<name>(s)`; null for the other blocks (default glyph). */
+/** Centre text of a block symbol: transfer-function name or the generic current-source label. */
 export function blockGlyph(typeId, params = {}) {
+  if (typeId === BEHAVIORAL_CURRENT_TYPE) return 'i=f(v)';
   if (typeId !== 'math_transfer_function') return null;
   return `${transferNameOf(params.name) ?? TRANSFER_NAME_DEFAULT}(s)`;
 }
@@ -406,6 +414,7 @@ export function blockValueText(c, fmt) {
     case 'math_delay': return `${p.form === 'pade1' ? 'Padé 1 ' : p.form === 'pade2' ? 'Padé 2 ' : ''}T=${fmt(p.T)}s`;
     case 'math_integrator': return p.y0 ? `y0=${fmt(p.y0)}V` : '';
     case 'math_transfer_function': { const e = `[${String(p.num ?? '').trim()}]/[${String(p.den ?? '').trim()}]`; return e.length > 28 ? e.slice(0, 27) + '…' : e; }
+    case BEHAVIORAL_CURRENT_TYPE:
     case BEHAVIORAL_SOURCE_TYPE: { const e = String(p.expr ?? ''); return e.length > 28 ? e.slice(0, 27) + '…' : e; }
     default: return p.vs ? `vs=${fmt(p.vs)}V` : '';   // smooth logic gate / Comparator
   }
@@ -457,6 +466,11 @@ const BEHAVIORAL_RE = /^([Ee]\S*)\s+(\S+)\s+(\S+)\s+value\s*=\s*\{([^{}]*)\}\s*$
 /** `E<name> n+ n- VALUE={expr}` -> {name, plus, minus, expression} or null (G VALUE and other cards: null). */
 export function matchBehavioralCard(text) {
   const m = BEHAVIORAL_RE.exec(text);
+  return m ? {name: m[1], plus: m[2], minus: m[3], expression: m[4].trim()} : null;
+}
+const BEHAVIORAL_CURRENT_RE = /^([Gg]\S*)\s+(\S+)\s+(\S+)\s+value\s*=\s*\{([^{}]*)\}\s*$/i;
+export function matchBehavioralCurrentCard(text) {
+  const m = BEHAVIORAL_CURRENT_RE.exec(text);
   return m ? {name: m[1], plus: m[2], minus: m[3], expression: m[4].trim()} : null;
 }
 const norm = (s) => s.replace(/\s+/g, '').toLowerCase();
@@ -555,7 +569,7 @@ export function genericFromExpression(expression) {
 }
 /** Node signature of a behavioral card for the rename policy of the importer: out, ref and the distinct sensed nodes. */
 export function behavioralSignature(card) {
-  const m = matchBehavioralCard(card) ?? (() => { const l = matchLaplaceBlockCard(card); return l ? {plus: l.plus, minus: l.minus, expression: l.inputText} : null; })();
+  const m = matchBehavioralCard(card) ?? matchBehavioralCurrentCard(card) ?? (() => { const l = matchLaplaceBlockCard(card); return l ? {plus: l.plus, minus: l.minus, expression: l.inputText} : null; })();
   if (!m) return null;
   let refs = [];
   try { refs = voltageReferences(m.expression).flatMap(({a, b}) => (b ? [a, b] : [a]).map((x) => x.node)); } catch { /* malformed: nodes only */ }

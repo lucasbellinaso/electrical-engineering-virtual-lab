@@ -31,7 +31,7 @@
 </header>
 <main class="ce-main fs-main" id="ce-layout" data-panel="canvas">
   <aside class="ce-dock-left fs-dock-left" id="dock-left" aria-label="Pasta, componentes e modelo" data-m-aria="leftRegion">
-    <header class="ce-panel-head fs-dock-head"><h2 data-m="leftDock">Pasta e modelo</h2><button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-left" data-collapse="left" aria-controls="dock-left-body"></button></header>
+    <header class="ce-panel-head fs-dock-head"><h2 data-m="leftDock">Pasta e modelo</h2><button type="button" class="ce-btn ce-icon-btn ce-rail-pick" id="dock-folder-pick" data-icon="folder-plus" data-m="folder.open" data-m-tip="folder.open"></button><button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-left" data-collapse="left" aria-controls="dock-left-body"></button></header>
     <div class="fs-dock-body" id="dock-left-body">
     <div class="ce-ltabs ce-ltabs-ico fs-tabs" role="tablist" data-m-aria="tabsEdit" data-tabs="edit">
       <button type="button" class="ce-btn ce-ltab" role="tab" id="tab-folder" aria-selected="false" aria-controls="folder-body" tabindex="-1" data-icon="folder" data-m="folder.title" data-m-tip="folder.title"></button>
@@ -77,7 +77,7 @@
     </div>
   </aside>
   <div class="ce-split ce-split-v" id="split-left" data-split="left" aria-controls="dock-left" data-m-aria="splitLeft" data-m-title="splitTip"></div>
-  <div class="fs-col-center" id="col-center">
+  <div class="ce-col-center" id="col-center">
   <section class="ce-center" aria-label="Editor" data-m-aria="editorRegion">
     <div class="ce-toolbar" role="toolbar" data-m-aria="toolbar">
       <button type="button" class="ce-btn ce-icon-btn" id="act-new" data-m="tb.new" data-m-tip="tb.newTip" data-icon="box"></button>
@@ -103,20 +103,15 @@
     <div id="doc-tabs"></div>
     <nav id="crumb" class="fs-crumb" data-m-aria="sub.breadcrumb" aria-label="Submodel path" hidden></nav>
     <div id="canvas" class="ce-canvas"></div>
-    <details class="ce-help"><summary data-m="helpTitle">Atalhos e gestos</summary><ul id="help-list"></ul></details>
+    <div class="ce-propbar" id="propbar" hidden>
+      <button type="button" class="ce-btn" id="prop-open" data-m="propOpen" data-icon="properties"></button>
+    </div>
     <p id="run-status" class="ce-hint fs-run-status" role="status" aria-live="polite"></p>
   </section>
   <div class="ce-split ce-split-h" id="split-console" aria-controls="panel-console" data-m-aria="splitConsole" data-m-title="splitTip"></div>
-  <section class="ce-panel fs-console-panel" id="panel-console" aria-labelledby="console-title">
-    <header class="ce-panel-head">
-      <h2 id="console-title" data-m="console.title">Command Window</h2>
-      <span class="fs-head-actions"><button type="button" class="ce-btn fs-mini" id="console-copy" data-m="console.copy">Copiar</button><button type="button" class="ce-btn fs-mini" id="console-clear" data-m="console.clear">Limpar</button></span>
-      <button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-console" data-collapse="console" aria-controls="console-body"></button>
-    </header>
-    <div class="fs-console-wrap" id="console-body">
-      <pre id="console-out" class="fs-console" role="log" aria-live="polite" tabindex="0" data-m-aria="console.label"></pre>
-      <section id="run-stats" class="fs-stats" aria-labelledby="run-stats-title" hidden><h3 id="run-stats-title" data-m="stats.title">Estatísticas da execução</h3><table class="fs-stats-table"><tbody id="run-stats-body"></tbody></table><div id="run-recs" hidden><h4 data-m="stats.recs">Recomendações multitaxa</h4><ul id="run-recs-list"></ul></div></section>
-    </div>
+  <section class="ce-panel ce-console-panel" id="panel-console">
+    <!-- header and tabs are built by assets/js/ui/console-panel.js; app.js moves the run statistics into its Output tab -->
+    <section id="run-stats" class="fs-stats" aria-labelledby="run-stats-title" hidden><h3 id="run-stats-title" data-m="stats.title">Estatísticas da execução</h3><table class="fs-stats-table"><tbody id="run-stats-body"></tbody></table><div id="run-recs" hidden><h4 data-m="stats.recs">Recomendações multitaxa</h4><ul id="run-recs-list"></ul></div></section>
   </section>
   </div>
   <div class="ce-split ce-split-v" id="split-right" data-split="right" aria-controls="dock-right" data-m-aria="splitRight" data-m-title="splitTip"></div>

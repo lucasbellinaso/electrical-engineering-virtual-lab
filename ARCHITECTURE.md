@@ -150,6 +150,12 @@ dependências, distinguir integração e eventos, detectar laços algébricos e 
 quais podem ser resolvidos. Não alegar suporte genérico a DAE por existir uma solução
 específica de MNA ou realimentação no SISO.
 
+### Compilação C experimental
+
+A infraestrutura compartilhada de compilação C com WCC, suas limitações,
+procedência e uso offline estão descritos em [docs/C-COMPILER.md](docs/C-COMPILER.md).
+Ainda não há consumidor no Fast Sim nem laboratório de algoritmos.
+
 ### Controladores programáveis futuros
 
 Campos separados: entradas, saídas, parâmetros/constantes, memória explícita,

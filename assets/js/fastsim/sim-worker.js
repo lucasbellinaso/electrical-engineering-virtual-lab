@@ -28,7 +28,7 @@ self.onmessage = async (ev) => {
       const hooks = { run, onProgress: (f) => self.postMessage({ type: 'progress', fraction: f }), onLog: (text) => self.postMessage({ type: 'log', text }) };
       const r = msg.kind === 'dc' ? await runDcSweep(msg.model, msg.spec, hooks) : await runAcSweep(msg.model, msg.spec, hooks);
       self.postMessage({ type: 'sweepResult', kind: msg.kind, result: r });
-    } catch (e) { self.postMessage({ type: 'error', message: String(e?.message ?? e) }); }
+    } catch (e) { self.postMessage({ type: 'error', code: e?.code, regions: e?.regions, message: String(e?.message ?? e) }); }
     return;
   }
   if (msg.type !== 'run') return;
@@ -71,6 +71,6 @@ self.onmessage = async (ev) => {
     for (const v of Object.values(r.times ?? {})) add(v);
     self.postMessage({ type: 'result', t: r.t, signals: r.signals, times: r.times, rates: r.rates, figures: r.figures, stats: r.stats, output: r.output, sigInfo: r.sigInfo, workspace: summarizeVars(r.initVars ?? r.vars) }, [...seen]);
   } catch (e) {
-    self.postMessage({ type: 'error', message: String(e?.message ?? e) });
+    self.postMessage({ type: 'error', code: e?.code, regions: e?.regions, message: String(e?.message ?? e) });
   }
 };

@@ -773,7 +773,12 @@ function resolveInstances(P, M, lib) {
         else if (isQuoted(t)) ports[name] = unquote(t);
         else P.err('badNet', { text: t }, a.start, a.end);
       } else if (STRING_PARAMS.has(name) && !isSub) {
-        if (isQuoted(a.text)) params[name] = unquote(a.text);
+        if (isQuoted(a.text)) {
+          const value=unquote(a.text);
+          if (type === 'simple_c' && (name === 'cSource' || name === 'cStamp') && value.startsWith('__eevl_utf8__')) {
+            try { params[name]=decodeURIComponent(value.slice(13)); } catch { P.err('badString', {name}, a.start, a.end); }
+          } else params[name]=value;
+        }
         else if (/^[A-Za-z0-9_][A-Za-z0-9_.]*$/.test(a.text)) params[name] = a.text;
         else P.err('badString', { name }, a.start, a.end);
       } else params[name] = isQuoted(a.text) ? unquote(a.text) : a.text;
@@ -972,7 +977,8 @@ function instanceLine(c, subs) {
     const v = c.params?.[k];
     if (v === undefined) continue;
     const dflt = spec?.defaults?.[k];
-    const s = typeof v === 'string' ? v.trim() : Array.isArray(v) ? fmtValue(v) : typeof v === 'boolean' ? (v ? '1' : '0') : fmtNum(v);
+    const preserve = c.type === 'simple_c' && (k === 'cSource' || k === 'cStamp');
+    const s = typeof v === 'string' ? (preserve ? '__eevl_utf8__' + encodeURIComponent(v) : v.trim()) : Array.isArray(v) ? fmtValue(v) : typeof v === 'boolean' ? (v ? '1' : '0') : fmtNum(v);
     if (dflt !== undefined && paramDefault(dflt) === s) continue;
     parts.push(`${k}=${STRING_PARAMS.has(k) && key === null ? quote(oneLine(s)) : s === '' ? "''" : oneLine(s)}`);
   }

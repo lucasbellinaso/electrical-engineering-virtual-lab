@@ -1,3 +1,4 @@
+import {transformerWindingPath} from '../transformer-symbol.js?v=1.1.183';
 // Analog adapter for the generic editor view: symbol renderer (spice-ts symbols for R/C/L/V/I/D/ground, tscircuit
 // images for visual-only types), SPICE number parser/formatter and mode-dependent parameter visibility.
 // Builds SVG nodes with createElementNS; element names/attributes are checked against the whitelist of

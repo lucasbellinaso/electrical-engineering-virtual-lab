@@ -1,8 +1,8 @@
+import { createStudioHarness, sleep } from './studio-harness.mjs';
 // Verificação do idioma do conteúdo do EEVL Scripts em Chrome real (Chrome DevTools Protocol), usada por
 // scripts/check-script-studio-browser.mjs (--only-i18n): em en e es, a mensagem de um erro de execução (Run e Fast Run) e o
 // texto de `help sin` na Command Window saem no idioma da página, com o aviso de tradução automática; em pt-BR, sem aviso.
 // Ferramenta de desenvolvimento; não faz parte de `npm test`.
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const EXPECT = {
   'pt-BR': { err: /fora dos limites|Índice|índice/i, help: /seno/i, note: false },
   en: { err: /out of bound|exceeds|Index/i, help: /sine/i, note: /Machine translation/i },
@@ -10,13 +10,7 @@ const EXPECT = {
 };
 
 export async function runI18nChecks({ cdp, events, base, theme = 'light' }) {
-  const results = [];
-  const record = (name, ok, detail = '') => results.push({ name, status: ok ? 'PASS' : 'FAIL', detail: ok ? '' : String(detail) });
-  const ev = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
+  const { results, record, ev, SH, consoleText } = createStudioHarness({ cdp });
   const waitFor = async (expr, ms = 10000) => {
     const t0 = Date.now();
     for (;;) {
@@ -26,8 +20,6 @@ export async function runI18nChecks({ cdp, events, base, theme = 'light' }) {
       await sleep(100);
     }
   };
-  const SH = "document.getElementById('cm-host').shadowRoot";
-  const consoleText = () => ev("document.getElementById('console').textContent");
   const setDoc = (text) => ev(`(async () => { const { EditorView } = await import('/assets/vendor/codemirror/index.js');
     const view = EditorView.findFromDOM(${SH}.querySelector('.cm-editor'));
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: ${JSON.stringify(text)} } }); return true; })()`);

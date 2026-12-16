@@ -8,7 +8,7 @@ import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (k === 'text') e.textContent = v; else e.setAttribute(k, v); } e.append(...kids); return e; };
 const START = {init: '% Initial script: define the variables of the circuit\n', post: '% Final script: plots and analyses after the simulation\n'};
 
-export async function mountScriptsPanel({view, stack, host, t, hasResults = () => false, run = runInitScript, runFinal = runFinalScript, finalInput = () => null, onVariables = () => {}, onFinal = () => {}, createEditor = createCodeEditor, debounceMs = 400}) {
+export async function mountScriptsPanel({view, stack, host, t, hasResults = () => false, run = runInitScript, runFinal = runFinalScript, finalInput = () => null, onVariables = () => {}, onFinal = () => {}, onLog = () => {}, createEditor = createCodeEditor, debounceMs = 400}) {
   const roles = ['init', 'post'], ui = {};
   let token = 0, applying = false;
   for (const role of roles) {
@@ -54,11 +54,13 @@ export async function mountScriptsPanel({view, stack, host, t, hasResults = () =
       const r = final ? await runFinal(view.scriptText('init'), text, finalInput() ?? {}) : await run(text);
       if (mine !== token) return;
       u.play.disabled = false;
-      if (!r.ok) { u.status.textContent = t('script.failed'); u.out.textContent = r.message; u.out.dataset.state = 'error'; syncPlay(); return; }
+      if (!r.ok) { u.status.textContent = t('script.failed'); u.out.textContent = r.message; u.out.dataset.state = 'error'; onLog(`${label(role)}: ${r.message}`, 'error'); syncPlay(); return; }
       u.out.dataset.state = 'ok'; u.status.textContent = t('script.done');
       if (final) onFinal(r); else onVariables(r.variables ?? []);
       syncPlay();
-      u.out.textContent = [...(r.output ?? []), ...(r.variables ?? []).map((v) => `${v.name} = ${v.text}`)].join('\n') || t('script.noVariables');
+      const lines = [...(r.output ?? []), ...(r.variables ?? []).map((v) => `${v.name} = ${v.text}`)];
+      u.out.textContent = lines.join('\n') || t('script.noVariables');
+      onLog(`${label(role)}: ${t('script.done')}`); for (const line of lines) onLog(line);   // the Output tab keeps the history
     });
   }
   const unsub = stack.subscribe(() => { sync(); });

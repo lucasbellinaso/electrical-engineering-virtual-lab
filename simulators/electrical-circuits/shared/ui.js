@@ -16,7 +16,7 @@ let topology=allowed[0],result=null,sequence=0,busy=false,dirty=false,initialize
 let visible={voltage:new Set(),current:new Set()},geometry={},sampleIndex=0,lastError='',scales={};
 const fmt=(n,digits=5)=>new Intl.NumberFormat('en',{useGrouping:false,maximumSignificantDigits:digits}).format(n);
 const num=(n,digits=5)=>numberLatex(n,language,digits);
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+import {escapeHtml as esc, downloadBlob} from '../../../assets/js/util.js';
 function read(){return {...Object.fromEntries(Object.keys(presets.rc).filter(k=>!['topology','excitation'].includes(k)).map(k=>[k,form.elements[k].value.trim()===''?NaN:Number(form.elements[k].value)])),topology,excitation:form.elements.excitation.value};}
 function fill(p){topology=p.topology;for(const [key,value]of Object.entries(p))if(form.elements[key])form.elements[key].value=value;}
 function error(code){lastError=code;$('#error').hidden=!code;$('#error').textContent=code?tc('error_'+code):'';}
@@ -128,7 +128,7 @@ function applyPreset(key){
   p.duration=recommendedDuration(p);fill(p);controls();run();
  }catch(e){error(e.code||'parameters');}
 }
-function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}
+const download=(blob,name)=>downloadBlob(blob,name,1500);
 function exportName(extension){return 'eevl-'+topology+'.'+extension;}
 function svgBlob(){return imageBlob([$('#voltage-plot'),$('#current-plot')],tc(topology+'Title')+' · EEVL');}
 form.addEventListener('submit',e=>{e.preventDefault();run();});

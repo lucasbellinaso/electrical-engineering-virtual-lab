@@ -5,13 +5,12 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {runModel} from '../assets/js/fastsim/runner.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fs3t-'));
-let seq = 0;
-const loader = (code) => { const file = join(dir, `m${seq++}.mjs`); writeFileSync(file, code); return import(pathToFileURL(file).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, {recursive: true, force: true}));
 
-const C = (id, type, ports, params = {}) => ({id, type, ports, params});
 const secondary = (conn1, conn2) => runModel({
   format: 'eevl-fastsim-model', version: 1,
   netlist: {components: [
@@ -94,13 +93,13 @@ test('lm0 leaves the positive sequence unchanged (balanced Y-Y, both ideal and w
     ]},
     simulation: {tStop: 0.02, dt: 1e-5, decimation: 1},
   }, {}, {loader});
-  for (const extra of [{}, {ll1: '1e-3', ll2: '2.5e-4', ideal: 'false'}]) {
+  for (const extra of [{}, {ll1: '1e-3', ll2: '2.5e-4'}]) {
     const a = await run(extra), b = await run({...extra, lm0: '0.01'});
     for (const n of ['ua', 'ub', 'uc']) near(peak(b.signals[n]), peak(a.signals[n]), 0.05, `${n} ${JSON.stringify(extra)}`);
   }
 });
 test('lm0 with the leakage form: the zero-sequence current also follows lm0', async () => {
-  const bank = await zeroSeq({ll1: '1e-4', ll2: '1e-4', ideal: 'false'}), shared = await zeroSeq({ll1: '1e-4', ll2: '1e-4', ideal: 'false', lm0: '0.02'});
+  const bank = await zeroSeq({ll1: '1e-4', ll2: '1e-4'}), shared = await zeroSeq({ll1: '1e-4', ll2: '1e-4', lm0: '0.02'});
   assert.ok(shared > 3.5 * bank && shared < 5.5 * bank, `${shared} vs ${bank}`);   // lm / lm0 = 5 (the leakage and the loads are small)
 });
 test('lm0 must be positive with lm > 0; Δ-Δ ideal without series impedance explains the indeterminate circulating current', async () => {

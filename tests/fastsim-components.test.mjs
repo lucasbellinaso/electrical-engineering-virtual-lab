@@ -7,13 +7,12 @@ import { pathToFileURL } from 'node:url';
 import { runModel } from '../assets/js/fastsim/runner.js';
 import { simulatableTypes } from '../assets/js/editor/domains/analog.js';
 import { fastsimDomain } from '../assets/js/editor/domains/fastsim.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fsc-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 
-const C = (id, type, ports, params = {}) => ({ id, type, ports, params });
 const model = (components, simulation) => ({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components }, simulation: { tStop: 0.01, dt: 1e-5, decimation: 1, ...simulation } });
 const run = (m, opts = {}) => runModel(m, {}, { loader, ...opts });
 const last = (a) => a[a.length - 1];
@@ -34,7 +33,7 @@ test('cobertura: todo tipo simulável do SPICE tem equivalente simplificado no s
   // Latch / Flip-flop: discrete-state blocks updated at clock edges are the natural Fast Sim form; not implemented yet (proposal in docs/FAST-SIM.md).
   // SPICE subcircuit: a black box of a library `.subckt`; the Fast Sim has no SPICE netlists (its own component models are the counterpart).
   // Power converter controller: an averaged controller; the Fast Sim draws the switched converter itself (switches, PWM), so a cycle-averaged block is not added yet.
-  const PENDING = ['behavioral_source', 'logic_latch', 'logic_flipflop', 'power_controller', 'spice_subckt'];
+  const PENDING = ['behavioral_source', 'behavioral_current_source', 'logic_latch', 'logic_flipflop', 'power_controller', 'spice_subckt'];
   const missing = simulatableTypes().map((d) => d.id).filter((id) => !PENDING.includes(id) && !fastsimDomain.types[id] && !fastsimDomain.types[equiv[id]]);
   assert.deepEqual(missing, []);
 });

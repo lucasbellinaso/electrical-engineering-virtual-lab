@@ -16,6 +16,12 @@ export function transformerLayout(N) {
   }
   return {N, P, S, rows, height: 60 * rows, windings: wind};
 }
+/** One winding: lead from `a`, four half-turns, lead to `b` (the coil bulges towards the core); `width` is the symbol width. */
+export function transformerWindingPath(a, b, width = 60) {
+  const left = a.x === 0, x = left ? 20 : width - 20;
+  const lead = (b.y - a.y) * 0.15, r = (b.y - a.y - 2 * lead) / 8;
+  return `M${a.x} ${a.y}H${x}V${a.y + lead}` + `a${r} ${r} 0 0 ${left ? 1 : 0} 0 ${2 * r}`.repeat(4) + `V${b.y}H${b.x}`;
+}
 /**
  * Drawing of the symbol in the local box 60 x height: `paths` (path data: the four-half-turn coils with their leads, then the core) and `dots`
  * ({cx, cy, r}: polarity dot at the first terminal of every winding; `invert` moves the secondary's to its other end). Options: `core` 'bars'
@@ -23,9 +29,9 @@ export function transformerLayout(N) {
  * reads upright on the sheet), `showDots`, `invert`.
  */
 export function transformerSymbolGeometry(N, {core = 'bars', showDots = true, invert = false, rotation = 0, mirror = false} = {}) {
-  const lay = transformerLayout(N), arcs = (sweep) => `a3.5 3.5 0 0 ${sweep} 0 7`.repeat(4);   // four half-turns downwards (right-bulging with sweep 1, left with 0)
+  const lay = transformerLayout(N);
   let coils = '';
-  for (const w of lay.windings) coils += w.left ? `M0 ${w.y}H20V${w.y + 6}${arcs(1)}V${w.y + 40}H0` : `M60 ${w.y}H40V${w.y + 6}${arcs(0)}V${w.y + 40}H60`;
+  for (const w of lay.windings) { const x = w.left ? 0 : 60; coils += transformerWindingPath({x, y: w.y}, {x, y: w.y + 40}); }
   const paths = [coils];
   if (N === 2 && core === 'z') {
     const u = transformVector({x: 1, y: 0}, rotation, !!mirror), v = transformVector({x: 0, y: 1}, rotation, !!mirror);

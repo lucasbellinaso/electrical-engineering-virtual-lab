@@ -1,0 +1,5 @@
+getVersion();
+loadFile("BuckOpenModelica.mo");
+buildModel(BuckOpenModelica, stopTime=0.08, numberOfIntervals=80000,
+           tolerance=1e-10, outputFormat="csv", variableFilter="iL|vo|duty");
+getErrorString();

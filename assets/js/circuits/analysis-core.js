@@ -47,7 +47,7 @@ function printResults(prints, kind, result) {
  * `.step`, `.meas`, `.ic` and `.nodeset` cards (netlist-directives.js, measure.js) wrap the run: with a `.step` the answer also carries `steps`
  * ({kind, name, sweep, values, runs:[{value, result, measures}]}; `result` / `measures` are those of the first value), `measures` lists the
  * `.meas` values of this analysis kind ([{name, value, error?, message?}]), `.ic` holds nodes at t = 0 of a transient, `.nodeset` seeds the DC Newton.
- * @returns {{kind:string, result:object, measures:object[], steps?:object}}
+ * @returns {{kind:string, result:object, measures:object[], steps?:object, diagnostics?:object[]}} Non-error expansion diagnostics are returned when present.
  */
 export function runCircuitAnalysis(request) {
   const {kind, options = {}, files = null} = request ?? {};
@@ -63,7 +63,7 @@ export function runCircuitAnalysis(request) {
     const dir = extractDirectives(expanded.text);
     if (dir.diagnostics.length) fail(dir.diagnostics[0]);
     const laplace = expandLaplaceSources(dir.text);   // E … LAPLACE -> linear state-space realization (laplace-source.js)
-    return {text: laplace.text, dir, params: expanded.params, laplace: laplace.sources};
+    return {text: laplace.text, dir, params: expanded.params, laplace: laplace.sources, diagnostics: expanded.diagnostics};
   };
   /** A singular DC system with a LAPLACE pole at s = 0 is reported as such, never replaced by an invented value. */
   const laplaceSingular = (e, sources, o) => {
@@ -101,7 +101,7 @@ export function runCircuitAnalysis(request) {
     return {result, measures: mine.length && kind !== 'op' ? evaluateMeasures(mine, kind, data) : [], ...(print?{print}: {}), ...(laplace?.length ? {laplace: laplace.map((x) => ({...x}))} : {})};
   };
   const first = prepare(null);
-  if (!first.dir.step) { const r = solve(first.text, first.dir, first.laplace); return {kind, ...r}; }
+  if (!first.dir.step) { const r = solve(first.text, first.dir, first.laplace); return {kind, ...r, ...(first.diagnostics.length?{diagnostics:first.diagnostics}:{})}; }
   const step = first.dir.step;
   let asParam = step.kind === 'param';
   if (!asParam && !first.text.split('\n').some((l, i) => i > 0 && new RegExp(`^\\s*${step.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`, 'i').test(l)) && first.params.includes(step.name.toLowerCase())) asParam = true;
@@ -109,13 +109,13 @@ export function runCircuitAnalysis(request) {
     fail({code: 'step-param-unknown', message: `.step param ${step.name}: the netlist has no .param ${step.name}. (The editor's diagram holds plain numbers: sweep an element instead, e.g. .step R1 1k 3k 1k.)`});
   }
   const runs = step.values.map((value) => {
-    let text, dir, laplace;
-    if (asParam) ({text, dir, laplace} = prepare({[step.name]: value}));
+    let text, dir, laplace, diagnostics;
+    if (asParam) ({text, dir, laplace, diagnostics} = prepare({[step.name]: value}));
     else {
-      ({text, dir, laplace} = first);
+      ({text, dir, laplace, diagnostics} = first);
       try { text = setElementValue(text, step.name, value); } catch (e) { if (e?.code) fail({code: e.code, message: e.message}); throw e; }
     }
-    return {value, ...solve(text, dir, laplace)};
+    return {value, ...solve(text, dir, laplace), ...(diagnostics.length?{diagnostics}:{})};
   });
-  return {kind, result: runs[0].result, measures: runs[0].measures, steps: {kind: asParam ? 'param' : 'element', name: step.name, sweep: step.sweep, values: step.values, runs}};
+  return {kind, result: runs[0].result, measures: runs[0].measures, ...(first.diagnostics.length?{diagnostics:first.diagnostics}:{}), steps: {kind: asParam ? 'param' : 'element', name: step.name, sweep: step.sweep, values: step.values, runs}};
 }

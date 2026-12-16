@@ -113,7 +113,7 @@ export function settingsToForm(kind, value) {
  *   nodeLabel:(node:string)=>string, runOperatingPoint:()=>Promise<void>, clearOperatingPoint:()=>void, figures:{apply:Function},
  *   onResults?:()=>void, onWorkspace?:(rows:{name:string,values:string[],size:string,cls:string}[])=>void, root:ParentNode}} o
  */
-export function initSimulation({doc, stack, tr, analysis, directives = () => [], buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, meters = () => [], looseNodes = () => null, showLooseNodes = () => {}, sources = () => [], onResults = () => {}, onWorkspace = () => {}, root = document}) {
+export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, directives = () => [], buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, meters = () => [], looseNodes = () => null, showLooseNodes = () => {}, sources = () => [], onResults = () => {}, onWorkspace = () => {}, root = document}) {
   const $ = (id) => root.querySelector(id);
   const typeSel = $('#sim-type'), play = $('#run-op'), stop = $('#stop-sim'), status = $('#an-status'), config = $('#sim-config'), dialog = $('#sim-dialog');
   const typeButtons = mountSimulationTypes(typeSel, {label:()=>tr('simType')});
@@ -130,7 +130,11 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
     const kind=type(), source=field('dc','source');
     const component=doc.state.components.find(c=>c.id===source);
     const unit=component?.type==='isource'?'A':['vsource','vgnd'].includes(component?.type)?'V':'';
-    return {type:kind,end:kind==='ac'?field('ac','fstop'):field('tran','tstop'),source,start:kind==='ac'?field('ac','fstart'):field('dc','start'),stop:field('dc','stop'),step:field('dc','step'),unit};
+    const tstop=field('tran','tstop');
+    let dt=''; if(kind==='tran'){   // output step; empty means total time / AUTO_STEPS (the engine's internal step is adaptive)
+      dt=field('tran','tstep'); if(!dt&&tstop){try{dt=String(parseEngineeringQuantity(tstop,'s')/AUTO_STEPS);}catch{}}
+    }
+    return {type:kind,end:kind==='ac'?field('ac','fstop'):tstop,source,start:kind==='ac'?field('ac','fstart'):field('dc','start'),stop:field('dc','stop'),step:field('dc','step'),unit,dt,title:kind==='tran'&&dt?tr('sim_summary_step'):undefined};
   }});
   const FIELDS = {dc: ['source', 'start', 'stop', 'step'], tran: ['tstop', 'tstep', 'tsave', 'tstart', 'tmax', 'uic'], ac: ['sweep', 'points', 'fstart', 'fstop']};
   const readForm = (kind) => Object.fromEntries(FIELDS[kind].map((k) => [k, k === 'uic' ? input(kind, k).checked : input(kind, k).value]));
@@ -200,7 +204,8 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
     for (const [n, v] of Object.entries(d.voltages ?? {})) parts.push(`V(${label(n)}) = ${num(v)}`);
     return tr('anAcNondiff', {source: d.source, line: d.lineNumber, where: parts.join('; ')});
   };
-  const message = (text, cls) => { const p = document.createElement('p'); if (cls) p.className = cls; p.textContent = text; status.replaceChildren(p); };
+  /** The status line shows the latest message; `onMessage` (the Warnings / Output panel) keeps them all: errors and warnings in Warnings, the rest in Output. */
+  const message = (text, cls) => { const p = document.createElement('p'); if (cls) p.className = cls; p.textContent = text; status.replaceChildren(p); if (text !== tr('opRunning')) onMessage(text, cls === 'ce-err' ? 'error' : cls === 'ce-warn' ? 'warn' : 'info'); };
   const shortNum = (v) => formatEngineeringNumber(Number(Number(v).toPrecision(6)));   // 6 significant digits: a measure is not exact to more
   /** The `.meas` values of the run as a small table under the status line (a measure that failed shows why). */
   function showMeasures(measures) {
@@ -216,6 +221,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
       a.textContent = m.name; b.textContent = m.error ? m.message : shortNum(m.value);
       if (m.error) { b.className = 'ce-err'; row.dataset.error = m.error; }
       row.append(a, b); table.append(row);
+      onMessage(`${m.name} = ${m.error ? m.message : shortNum(m.value)}`, m.error ? 'warn' : 'info');
     }
     wrap.append(table); status.append(wrap);
   }
@@ -232,7 +238,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
     table.append(head);
     for (const n of names) {
       const row = document.createElement('tr'), a = document.createElement('td'); a.textContent = n; row.append(a);
-      for (const r of steps.runs) { const m = r.measures.find((x) => x.name === n), td = document.createElement('td'); td.textContent = !m ? '' : m.error ? '—' : shortNum(m.value); if (m?.error) td.title = m.message; row.append(td); }
+      for (const r of steps.runs) { const m = r.measures.find((x) => x.name === n), td = document.createElement('td'); td.textContent = !m ? '' : m.error ? '—' : shortNum(m.value); if (m?.error) td.title = m.message; if (m) onMessage(`${n} [${steps.name}=${formatEngineeringNumber(r.value)}] = ${m.error ? m.message : shortNum(m.value)}`, m.error ? 'warn' : 'info'); row.append(td); }
       table.append(row);
     }
     wrap.append(table); status.append(wrap);
@@ -285,7 +291,7 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
     try {
       // The card goes before .end; sources keep their waveform/AC specification.
       const netlist = circuit.replace(/\n\.end\s*$/i, `\n${[card, ...extra].join('\n')}\n.end\n`);
-      const {result: r, measures, steps} = await analysis.submit({kind, netlist}, {signal: mine.signal});
+      const {result: r, measures, steps, diagnostics = []} = await analysis.submit({kind, netlist}, {signal: mine.signal});
       if (mine.signal.aborted) return;
       if (kind === 'tran' && !r.converged) { message(tr('anNotConverged', {reason: r.reason}), 'ce-err'); return; }
       if (kind === 'dc' && r.failed.length === r.sweep.length) { message(tr('anNotConverged', {reason: 'DC'}), 'ce-err'); return; }
@@ -343,6 +349,10 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
       if (stepSignalsMismatch) message(tr('anStepAxesMismatch'), 'ce-warn');
       if (kind === 'dc' && r.failed.length) message(tr('anSweepFailed', {n: r.failed.length}), 'ce-err');
       if (!outs.length) message(tr('anMeasuresOnly'));
+      if (diagnostics.some((d) => d.code === 'behavioral-b-resistor-approximation')) {
+        const warning = document.createElement('p'); warning.className = 'ce-warn'; warning.dataset.code = 'behavioral-b-resistor-approximation';
+        warning.textContent = tr('irApproxWarning'); status.append(warning);
+      }
       if (steps) showStepMeasures(steps); else showMeasures(measures);
       status.dataset.result = JSON.stringify({kind, signals: out.shown, points: kind === 'ac' ? r.frequencies.length : res.time.length});
     } catch (e) {
@@ -386,6 +396,20 @@ export function initSimulation({doc, stack, tr, analysis, directives = () => [],
   return {
     /** The document changed: the results no longer belong to it. */
     refresh: syncFromDoc, clear: () => clear(true), showFigure, showScriptFigures,
+    /** Results of the project tab: {data (structured-clonable), dom (status nodes)}; null while a run is in progress or when there are none. */
+    exportState() {
+      if (running || !(last || simulationFigureIds.size || status.childNodes.length)) return null;
+      return {data: {last, nextFig, ids: [...simulationFigureIds], result: status.dataset.result ?? null}, dom: {status: [...status.childNodes].map((n) => n.cloneNode(true))}};
+    },
+    /** Puts the results of a project tab back (null: none). A run in progress is cancelled. Figures are restored by the panel itself. */
+    importState(s) {
+      const old = abort; abort = null; old?.abort(); running = false;
+      last = s?.data.last ?? null; nextFig = s?.data.nextFig ?? 1;
+      simulationFigureIds.clear(); for (const id of s?.data.ids ?? []) simulationFigureIds.add(id);
+      status.replaceChildren(...(s?.dom.status ?? []).map((n) => n.cloneNode(true)));
+      if (s?.data.result) status.dataset.result = s.data.result; else delete status.dataset.result;
+      syncUi();
+    },
     /** A language or theme change redraws the current figure; the figure itself is not recomputed. */
     redraw: () => { for (const k of KINDS) { const r = parseSettings(k, readForm(k)); if (!r.ok) showErrors(k, r.errors); } config.dataset.shown = ''; syncUi(); },
     play: playNow, stop: stopNow, setType: (t) => { if (SIM_TYPES.includes(t)) { typeSel.value = t; typeSel.dispatchEvent(new Event('change')); } },

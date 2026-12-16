@@ -1,0 +1,105 @@
+// Legibility of the automatic layouts (assets/js/editor/wire-quality.js) over every Spice and Fast Sim example: no wire through the body of a
+// component or along its plates, no U-turns, no avoidable crossings, no pin lying on the wire of another net. Per-example ceilings only go down.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { createRegistry, fromJSON } from '../assets/js/editor/document.js';
+import { analogDomain } from '../assets/js/editor/domains/analog.js';
+import { parseNetlistText, symbolBodyBox } from '../assets/js/editor/domains/analog-sync.js';
+import { EXAMPLES } from '../experiments/circuit-editor/examples.js';
+import { analyzeWires, hasUTurn, segmentInRect, crossPoint, wireQualityScore } from '../assets/js/editor/wire-quality.js';
+import { boxOf } from '../assets/js/editor/auto-layout.js';
+import { getSpec } from '../assets/js/editor/domains/fastsim.js';
+import { parseModelText, printModelText } from '../assets/js/fastsim/text-model.js';
+import { buildDiagram } from '../assets/js/fastsim/netlist-diagram.js';
+import { createFastsimRegistry, getSubSpec } from '../assets/js/fastsim/submodel.js';
+
+const reg = createRegistry([analogDomain]);
+const spice = (id, text = EXAMPLES.find((e) => e.id === id).text) => parseNetlistText(text, { keepNodeNames: true }).state;
+const spiceReport = (state) => analyzeWires(state, reg, { bodyOf: (c) => symbolBodyBox(reg, c) });
+const counts = (a) => ({ throughBody: a.throughBody.length, uTurns: a.uTurns.length, crossings: a.crossings.length, crossingsNearPin: a.crossingsNearPin.length, pinsOnWire: a.pinsOnWire.length, overlaps: a.overlaps.length, bends: a.bends, length: a.length });
+
+// Totals over the Spice examples before this work (same metrics, the layout of PR #352, measured on the commit before the adaptive spacing): the reference of the "before / after" line printed below.
+const BEFORE = { throughBody: 10, uTurns: 9, crossings: 5, crossingsNearPin: 3, pinsOnWire: 3, overlaps: 2, bends: 67, length: 10500 };
+// REQUIRED criteria: no ceilings, no tolerance. Every Spice example must have none of these (a hop next to a pin or a junction counts as a defect, it reads as a connection).
+const REQUIRED = ['throughBody', 'pinsOnWire', 'overlaps', 'crossingsNearPin'];
+// Ceilings of the SOFT measures per Spice example (a missing field is 0): they only go down.
+const SPICE_SOFT_CEILING = {
+  'lab-bjt-pnp': { uTurns: 1 },
+  'lab-fet-mosfet': { uTurns: 2, crossings: 1 },
+  'logic-sr-latch': { uTurns: 2, crossings: 1 },   // hand-drawn layout (stored)
+};
+// Fast Sim examples rebuilt from their netlists (GridRouter, not touched by this work): ceilings at the values measured now (the required criteria are not met yet there).
+const FAST_CEILING = {
+  'anti-windup.evlm': { throughBody: 2, uTurns: 2, crossings: 1, crossingsNearPin: 1 }, 'buck-submodel.json': { throughBody: 1, uTurns: 2 },
+  'inverter-motor.json': { throughBody: 4, uTurns: 5, crossings: 7, crossingsNearPin: 4 },
+  'pendulum-observer.evlm': { throughBody: 3, uTurns: 1, crossings: 1, crossingsNearPin: 1, overlaps: 1 }, 'rl-pi.evlm': { uTurns: 2 },
+};
+
+test('metrics: U-turns, segments through a rect, proper crossings', () => {
+  assert.ok(hasUTurn([{ x: 0, y: 0 }, { x: -10, y: 0 }, { x: -10, y: 50 }, { x: 0, y: 50 }]));
+  assert.ok(!hasUTurn([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 50 }, { x: 40, y: 50 }]));   // a Z step is fine
+  const r = { x0: 0, y0: 0, x1: 10, y1: 10 };
+  assert.ok(segmentInRect({ x: -5, y: 5 }, { x: 15, y: 5 }, r)); assert.ok(!segmentInRect({ x: -5, y: 10 }, { x: 15, y: 10 }, r)); assert.ok(!segmentInRect({ x: -5, y: 5 }, { x: 0, y: 5 }, r));
+  assert.deepEqual(crossPoint({ x: 0, y: 5 }, { x: 10, y: 5 }, { x: 5, y: 0 }, { x: 5, y: 10 }), { x: 5, y: 5 });
+  assert.equal(crossPoint({ x: 0, y: 5 }, { x: 5, y: 5 }, { x: 5, y: 0 }, { x: 5, y: 10 }), null);   // meeting at an end is not a crossing
+});
+
+test('Spice examples: the required criteria hold with no tolerance, the soft measures stay under their ceilings and better than before in total', () => {
+  const total = { throughBody: 0, uTurns: 0, crossings: 0, crossingsNearPin: 0, pinsOnWire: 0, overlaps: 0, bends: 0, length: 0 };
+  for (const ex of EXAMPLES) {
+    const a = spiceReport(spice(ex.id)), c = counts(a);
+    for (const k of Object.keys(total)) total[k] += c[k];
+    for (const k of REQUIRED) assert.equal(c[k], 0, `${ex.id}: required criterion ${k} = ${c[k]}`);
+    assert.equal(a.bodyOverlaps.length, 0, `${ex.id}: bodies overlap`);
+    const ceil = SPICE_SOFT_CEILING[ex.id] ?? {};
+    for (const k of ['uTurns', 'crossings']) assert.ok(c[k] <= (ceil[k] ?? 0), `${ex.id}: ${k} = ${c[k]} (ceiling ${ceil[k] ?? 0})`);
+  }
+  console.log('  [wire quality] Spice examples, before -> after:', Object.keys(total).map((k) => `${k} ${BEFORE[k]} -> ${total[k]}`).join(', '));
+  for (const k of ['throughBody', 'uTurns', 'crossingsNearPin', 'pinsOnWire', 'overlaps', 'bends']) assert.ok(total[k] < BEFORE[k], `${k}: ${total[k]} is not below ${BEFORE[k]}`);
+  assert.ok(total.length <= BEFORE.length * 1.25, `length ${total.length}: the wider spacing may cost at most 25% of wire`);   // the price of the clearances: the D flip-flop is spaced further apart
+});
+
+test('logic-d-flipflop WITHOUT its stored layout (the algorithm alone, adaptive spacing): the required criteria hold', () => {
+  const text = EXAMPLES.find((e) => e.id === 'logic-d-flipflop').text.split('\n').filter((l) => !/^\* @(pos|ground|label|junction|wire) /.test(l)).join('\n');
+  const t0 = Date.now(), a = spiceReport(spice('logic-d-flipflop', text)), ms = Date.now() - t0;
+  console.log(`  [wire quality] D flip-flop laid out from scratch in ${ms} ms:`, JSON.stringify(counts(a)));
+  for (const k of REQUIRED) assert.equal(a[k].length, 0, `from scratch: required criterion ${k} = ${a[k].length}`);
+  assert.equal(a.bodyOverlaps.length, 0);
+  assert.ok(ms < 30000, `latency ${ms} ms`);
+});
+
+test('the stored layout of logic-d-flipflop is clean: nothing through a body, no U-turn, no crossing, no pin on a wire', () => {
+  const a = spiceReport(spice('logic-d-flipflop'));
+  assert.deepEqual([a.throughBody, a.uTurns, a.crossings, a.crossingsNearPin, a.pinsOnWire, a.overlaps, a.bodyOverlaps].map((l) => l.length), [0, 0, 0, 0, 0, 0, 0]);
+});
+
+test('lab-fet-depletion (the example of the report): no wire through or along the capacitor, no U, no crossing, no pin on a wire', () => {
+  const a = spiceReport(spice('lab-fet-depletion'));
+  assert.deepEqual([a.throughBody, a.uTurns, a.crossings, a.pinsOnWire, a.overlaps, a.bodyOverlaps].map((l) => l.length), [0, 0, 0, 0, 0, 0]);
+});
+
+test('lab-bjt-pnp (ground next to the crossing): no pin on another net wire, no crossing, no overlap', () => {
+  const a = spiceReport(spice('lab-bjt-pnp'));
+  assert.deepEqual([a.pinsOnWire, a.crossings, a.crossingsNearPin, a.overlaps].map((l) => l.length), [0, 0, 0, 0]);
+});
+
+test('every example keeps the same circuit: the score function is a pure measure (no state change)', () => {
+  const state = spice('lab-fet-depletion'), before = JSON.stringify(state);
+  wireQualityScore(spiceReport(state));
+  assert.equal(JSON.stringify(state), before);
+});
+
+test('Fast Sim examples (rebuilt from their netlists): legibility ceilings', () => {
+  const dir = new URL('../experiments/fast-sim/examples/', import.meta.url);
+  const sizeOf = (c) => { const s = getSpec(c.type, c.params) ?? getSubSpec(c.type); return { W: s.W, H: s.H }; };
+  for (const f of readdirSync(dir)) {
+    const text = f.endsWith('.json') ? printModelText(JSON.parse(readFileSync(new URL(f, dir), 'utf8'))) : readFileSync(new URL(f, dir), 'utf8');
+    const model = parseModelText(text).model, subs = model.submodels ?? {}, r = createFastsimRegistry(subs);
+    delete model.layout; delete model.wiring;
+    const state = fromJSON(buildDiagram({ model, subs }).diagram, r).state;
+    const c = counts(analyzeWires(state, r, { bodyOf: (k) => { const b = boxOf(k, sizeOf(k)); return { x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 }; } }));
+    const ceil = FAST_CEILING[f] ?? {};
+    for (const k of ['throughBody', 'uTurns', 'crossings', 'crossingsNearPin', 'pinsOnWire', 'overlaps']) assert.ok(c[k] <= (ceil[k] ?? 0), `${f}: ${k} = ${c[k]} (ceiling ${ceil[k] ?? 0})`);
+  }
+});

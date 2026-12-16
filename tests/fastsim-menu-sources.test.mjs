@@ -6,10 +6,10 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {FASTSIM_CATEGORIES, fastsimDomain} from '../assets/js/editor/domains/fastsim.js';
 import {runModel} from '../assets/js/fastsim/runner.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fsms-'));
-let seq = 0;
-const loader = (code) => { const file = join(dir, `m${seq++}.mjs`); writeFileSync(file, code); return import(pathToFileURL(file).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, {recursive: true, force: true}));
 
 const cat = (id) => FASTSIM_CATEGORIES.find((c) => c.id === id)?.types ?? [];
@@ -18,10 +18,15 @@ const listed = FASTSIM_CATEGORIES.flatMap((c) => c.types);
 test('palette: sources in Electrical, one transformer, one signal source, scope', () => {
   for (const t of ['vdc', 'vsine', 'idc', 'isine', 'transformer', 'transformer3ph']) assert.ok(cat('electrical').includes(t), t);   // the three-phase transformer is its own palette item
   assert.deepEqual([...cat('io')].sort(), ['constant', 'from_file', 'probe', 'to_file']);
-  for (const t of ['vgnd', 'vsine3', 'vsine3p', 'isine3p', 'vsine2p', 'isine2p', 'vsine2pc', 'isine2pc', 'vsinec', 'vsine3pc', 'isinec', 'isine3pc', 'cinductor', 'transformer3', 'step', 'sine', 'ramp', 'carrier']) {
+  for (const t of ['vgnd', 'vsine3', 'vsine3p', 'isine3p', 'vsine2p', 'isine2p', 'vsine2pc', 'isine2pc', 'vsinec', 'vsine3pc', 'isinec', 'isine3pc', 'cinductor', 'transformer3', 'step', 'sine', 'ramp']) {
     assert.ok(!listed.includes(t), t + ' is not in the palette');
     assert.ok(fastsimDomain.types[t], t + ' still opens');
   }
+});
+
+test('palette: the carrier is also a block of its own in logic and PWM', () => {
+  assert.ok(cat('logic').includes('carrier'));
+  assert.ok(fastsimDomain.types.constant.variants.options.some((o) => o.type === 'carrier'));
 });
 
 test('families share the prefix, so the properties convert between them', () => {
@@ -31,7 +36,6 @@ test('families share the prefix, so the properties convert between them', () => 
 });
 
 test('three-phase voltage and AC current sources', async () => {
-  const C = (id, type, ports, params = {}) => ({id, type, ports, params});
   const res = await runModel({
     format: 'eevl-fastsim-model', version: 1,
     netlist: {components: [

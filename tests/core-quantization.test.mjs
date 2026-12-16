@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {quantize} from '../assets/js/core/quantization.js';
-const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-12, `${a} != ${b}`);
+import { nearFixed12 as near } from './helpers/harness.mjs';
 test('uniform levels, modes, saturation and errors',()=>{
  const input=[-1,3,3.2,12], base={min:0,max:10,levels:6};
  assert.deepEqual(quantize(input,base).values,[0,4,4,10]);

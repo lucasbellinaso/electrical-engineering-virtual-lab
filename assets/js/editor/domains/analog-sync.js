@@ -18,8 +18,8 @@ import {BJT_DEFAULTS, BJT_MODELS, hasGummelPoon} from '../../circuits/bjt-model.
 import {ANALOG_DOMAIN_ID, FOLDER_MODEL, usesFolderModel, OPAMP_RAIL_LEVELS, IDEAL_DIODE_RON, opampCardName, METER_RESISTANCE, SPICE_FORMAT_RELTOL, VGND_STYLES, analogDomain, buildNetlist, PERIODIC_MODES, formatSpiceNumber, getDescriptor, isParameterActive, parseSpiceNumber, periodicFromPulse, stepsFromPoints, noiseToPoints, transformerNetwork, partnerNames, transformerWindings, TRANSFORMER_TYPES, validDesignator, validateParams, DEFAULT_TITLE, voltmeterSignalCard, ammeterSignalCard, defaultParams} from './analog.js?v=1.1.183';
 import {CONTROLLED_SOURCE_TYPES, CONTROLLED_STYLES, controlledStyle, controlledSourceSymbol, isControlSignal, parseControlSignal} from '../controlled-source-symbols.js?v=1.1.183';
 import {VOLTMETER_STYLES, SIGN_HEIGHT, SIGN_GAP, isSignalName, voltmeterTraits, voltmeterSymbol, AMMETER_STYLES, ammeterTraits, ammeterSymbol} from '../meter-symbols.js?v=1.1.183';
-import {DISPLAY_TEXT_MAX, FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, componentPorts, createRegistry, descriptorPorts, endpointPosition, nextId, portsOf, resolveParams, transformPoint, validateState, TILTABLE} from '../document.js?v=1.1.183';
-import {BEHAVIORAL_SOURCE_TYPE, behavioralSignature, blockLayoutLine, blockLocalBox, genericFromExpression, matchBehavioralCard, matchBlockExpression, matchLaplaceBlock, matchLaplaceBlockCard, inferLaplaceBlock, isDynamicBlockType, parseBlockLayout, blockExtraLines} from './analog-blocks.js?v=1.1.183';
+import {DISPLAY_TEXT_MAX, FORMAT_VERSION, WIRE_PREFIX, JUNCTION_PREFIX, EditorError, checkComponentId, computeNets, componentPorts, createRegistry, descriptorPorts, endpointPosition, nextId, portsOf, resolveParams, transformPoint, transformVector, localPortDir, validateState, TILTABLE} from '../document.js?v=1.1.183';
+import {BEHAVIORAL_SOURCE_TYPE, BEHAVIORAL_CURRENT_TYPE, isGenericBehavioralType, behavioralSignature, blockLayoutLine, blockLocalBox, genericFromExpression, matchBehavioralCard, matchBehavioralCurrentCard, matchBlockExpression, matchLaplaceBlock, matchLaplaceBlockCard, inferLaplaceBlock, isDynamicBlockType, parseBlockLayout, blockExtraLines} from './analog-blocks.js?v=1.1.183';
 import {parseLaplaceCard} from '../../circuits/laplace-source.js';
 import {isSequentialType, sequentialLocalBox, matchSequentialInstance} from './analog-sequential.js?v=1.1.183';
 import {isPowerControllerType, powerControllerLocalBox, matchPowerControllerInstance} from './analog-power-controller.js?v=1.1.183';
@@ -27,7 +27,10 @@ import {isSubcktBlockType, subcktBlockLocalBox, matchSubcktBlockInstance} from '
 import {parseBehavioralExpression} from '../../circuits/behavioral-expression.js';
 import {followEnds, isOrthogonalPath, orthogonalizePath, samePoint, simplifyPath} from '../wire-geometry.js?v=1.1.183';
 import {routeOrthogonal} from '../view/wire-route.js?v=1.1.183';
+import {splitSharedRuns} from '../wire-junctions.js?v=1.1.183';
 import {isDrawingType} from '../drawing.js?v=1.1.183';
+import {clearPinsFromWires, reorientRepair} from '../wire-clearance.js?v=1.1.183';
+import {segmentInRect, crossPoint, analyzeWires, wireQualityScore} from '../wire-quality.js?v=1.1.183';
 
 /** Ports of one net closer than this (Manhattan, px) are joined by a new wire; farther clusters get net labels named after the node. */
 export const WIRE_MAX_DISTANCE = 200;
@@ -35,6 +38,9 @@ export const WIRE_MAX_DISTANCE = 200;
 export const PLACE_MARGIN = 20;
 /** Search radius (px) of the automatic placement around its target. */
 export const PLACE_RADIUS = 300;
+/** Placement cost of each bend the wire from a pin to the nearest pin of its node is estimated to need (pin leads and their directions counted). */
+/** Distance (px) a wire keeps from the drawn body of a component, and the cost of a crossing of another wire in the route search (a bend costs 100). */
+const TOUCH = 3, CROSS_COST = 130;
 
 // coupled form of the transformer shows the mutual inductance of windings 1 and 2 (m = k sqrt(L1 L2)); it is not part of the netlist, so it is rebuilt from the cards
 const mutual = (k, l1, l2) => Math.min(1e3, Math.max(1e-15, +(k * Math.sqrt(l1 * l2)).toPrecision(12)));
@@ -697,11 +703,28 @@ function shapeOf(reg, type, rotation, mirror, params) {
   const cs = [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]].map(([x, y]) => transformPoint({x, y}, rotation, mirror, O));
   const x0 = Math.min(...cs.map((p) => p.x)), y0 = Math.min(...cs.map((p) => p.y));
   return {box: {x: x0, y: y0, w: Math.max(...cs.map((p) => p.x)) - x0, h: Math.max(...cs.map((p) => p.y)) - y0},
-    ports: descriptorPorts(reg.getType(type), params).map((p) => ({id: p.id, off: transformPoint(p.offset, rotation, mirror, O)}))};
+    ports: descriptorPorts(reg.getType(type), params).map((p) => ({id: p.id, off: transformPoint(p.offset, rotation, mirror, O), dir: transformVector(localPortDir(reg.getType(type), p), rotation, mirror)})),
+    body: bodyRect(reg, type, rotation, mirror, params)};
+}
+/** Box of what is drawn of a type (its symbol body, else the whole box) under (rotation, mirror), relative to the position. */
+function bodyRect(reg, type, rotation, mirror, params) {
+  const d = getDescriptor(type), b = d?.symbol?.body;
+  if (!b || d.netlist?.kind === 'label') return null;
+  const cs = [[b.x1, b.y1], [b.x2, b.y1], [b.x1, b.y2], [b.x2, b.y2]].map(([x, y]) => transformPoint({x, y}, rotation, mirror, {x: 0, y: 0}));
+  const x0 = Math.min(...cs.map((q) => q.x)), y0 = Math.min(...cs.map((q) => q.y));
+  void params; void reg;
+  return {x: x0, y: y0, w: Math.max(...cs.map((q) => q.x)) - x0, h: Math.max(...cs.map((q) => q.y)) - y0};
 }
 const boxOf = (reg, c) => { const s = shapeOf(reg, c.type, c.rotation, c.mirror, c.params).box; return {x: s.x + c.position.x, y: s.y + c.position.y, w: s.w, h: s.h}; };
+/** Absolute box of what is DRAWN of a component (the symbol's body when its descriptor has one, else its whole box): wires keep clear of it. */
+export function symbolBodyBox(reg, c) {
+  const r = bodyRect(reg, c.type, c.rotation ?? 0, !!c.mirror, c.params);
+  return r ? {x: r.x + c.position.x, y: r.y + c.position.y, w: r.w, h: r.h} : boxOf(reg, c);
+}
 const schematicComponents = (W) => W.comps.filter((c) => !isDrawingType(c.type));
 const inset = (b) => ({x: b.x + 2, y: b.y + 2, width: Math.max(b.w - 4, 1), height: Math.max(b.h - 4, 1)});
+const sgn = Math.sign;
+const onSegment = (p, a, b) => (a.x === b.x ? p.x === a.x && p.y >= Math.min(a.y, b.y) && p.y <= Math.max(a.y, b.y) : a.y === b.y && p.y === a.y && p.x >= Math.min(a.x, b.x) && p.x <= Math.max(a.x, b.x));
 const dist = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 const snap10 = (v) => Math.floor(v / 10 + 0.5) * 10;
 
@@ -726,6 +749,43 @@ function addComponent(W, type, position, rotation, params = {}) {
   W.comps.push(c); W.rec.set(id, {id, kind: getDescriptor(type).netlist.kind, auto: true});
   return c;
 }
+/** The route addWire would draw between two points (lead directions = pin axes, null for a pin that is already a node); extra: more obstacles. */
+function planRoute(W, a, b, startDir, endDir, extra = []) {
+  // drawn bodies, grown by TOUCH px: a wire along the edge of a capacitor reads as attached to its plates (the inset boxes below let it by);
+  // the lead segment of the component the wire starts / ends at is exempt
+  const bodies = schematicComponents(W).map((c) => {
+    const bx = symbolBodyBox(W.reg, c), ps = portsOf(W.reg, c).map((q) => q.position);
+    return {r: {x0: bx.x - TOUCH, y0: bx.y - TOUCH, x1: bx.x + bx.w + TOUCH, y1: bx.y + bx.h + TOUCH}, skipFirst: ps.some((q) => samePoint(q, a)), skipLast: ps.some((q) => samePoint(q, b))};
+  });
+  return routeOrthogonal(a, b, {obstacles: [...schematicComponents(W).map((c) => inset(boxOf(W.reg, c))), ...extra], existingWires: W.wires.map((w) => wirePts(W, w)), startDir, endDir, leadSlack: 2,
+    bodies, crossCost: CROSS_COST,
+    avoidPoints: W.comps.flatMap((c) => portsOf(W.reg, c).map((q) => q.position)).filter((q) => !samePoint(q, a) && !samePoint(q, b))});
+}
+/** True when `pt` lies on a wire (ends included): a new pin there would read as joined to it, and coincident wire ends join nets. */
+const onAnyWire = (W, pt) => W.wires.some((w) => { const p = wirePts(W, w); return p.some((q, i) => i > 0 && (p[i - 1].x === q.x ? pt.x === q.x && pt.y >= Math.min(p[i - 1].y, q.y) && pt.y <= Math.max(p[i - 1].y, q.y) : pt.y === q.y && pt.x >= Math.min(p[i - 1].x, q.x) && pt.x <= Math.max(p[i - 1].x, q.x))); });
+/** True when a wire already drawn runs through (or along, within TOUCH px of) the box of a symbol about to be placed; wires of `pin` itself are not counted. */
+function bodyOnWire(W, box, pin) {
+  const r = {x0: box.x - TOUCH, y0: box.y - TOUCH, x1: box.x + box.w + TOUCH, y1: box.y + box.h + TOUCH};
+  return W.wires.some((w) => {
+    if ([w.from, w.to].some((e) => pin && e.componentId === pin.c.id && e.portId === pin.portId)) return false;
+    const p = wirePts(W, w);
+    return p.some((q, i) => i > 0 && segmentInRect(p[i - 1], q, r));
+  });
+}
+const bendsOf = (pts) => Math.max(0, pts.length - 2);
+/** Cost of a planned wire: bends, length, crossings of existing wires, foreign pins and body edges it runs over. */
+function routeCost(W, pts, ctx = null) {
+  const wires = ctx?.wires ?? W.wires.map((w) => wirePts(W, w)), pins = ctx?.pins ?? W.comps.flatMap((c) => portsOf(W.reg, c).map((q) => q.position));
+  const bodies = ctx?.bodies ?? [];
+  let cost = bendsOf(pts) * 100;
+  for (let i = 1; i < pts.length; i++) {
+    cost += dist(pts[i], pts[i - 1]);
+    for (const b of bodies) if (!((i === 1 && b.ports.some((q) => samePoint(q, pts[0]))) || (i === pts.length - 1 && b.ports.some((q) => samePoint(q, pts.at(-1))))) && segmentInRect(pts[i - 1], pts[i], b.r)) cost += 1000;
+    for (const wp of wires) for (let j = 1; j < wp.length; j++) if (crossPoint(pts[i - 1], pts[i], wp[j - 1], wp[j])) cost += 70;
+    for (const q of pins) if (!samePoint(q, pts[0]) && !samePoint(q, pts.at(-1)) && onSegment(q, pts[i - 1], pts[i])) cost += 700;
+  }
+  return cost;
+}
 function addWire(W, from, to) {
   const a = endpointPosition(stateOf(W), W.reg, from), b = endpointPosition(stateOf(W), W.reg, to);
   const pa = from.componentId ? portsOf(W.reg, W.comps.find((c) => c.id === from.componentId)).find((p) => p.id === from.portId) : null;
@@ -733,8 +793,9 @@ function addWire(W, from, to) {
   // A pin that already carries a wire is a node: the new branch may leave it along any axis. Forcing the pin axis made the branch
   // run along the first wire and step sideways, so the junction dot sat off the visible corner (Zener example: R1.b -> R2.a).
   const used = (e) => e.componentId !== undefined && W.wires.some((w) => [w.from, w.to].some((x) => x.componentId === e.componentId && x.portId === e.portId));
-  const {points} = routeOrthogonal(a, b, {obstacles: schematicComponents(W).map((c) => inset(boxOf(W.reg, c))), existingWires: W.wires.map((w) => wirePts(W, w)), startDir: used(from) ? null : pa?.dir, endDir: used(to) ? null : pb?.dir});
+  const {points} = planRoute(W, a, b, used(from) ? null : pa?.dir, used(to) ? null : pb?.dir);
   const id = newId(W, 'wire', WIRE_PREFIX);
+  (W.autoWires ??= new Set()).add(id);
   W.wires.push({id, from, to, vertices: points.slice(1, -1).map((p) => ({x: p.x, y: p.y}))});
   return id;
 }
@@ -846,7 +907,10 @@ function keepLabel(ports, labelAt) {
   const cards = ports.filter((p) => p.kind === 'card');
   const pool = (cards.length ? cards : ports).slice().sort((a, b) => Number(a.wired) - Number(b.wired));
   try {
-    for (const p of pool) if (labelAt(p, true)) return;
+    // the port whose label gives the best wire (a straight one from a free lead); ties keep the order above
+    let best = null, bestScore = Infinity;
+    for (const p of pool) { const sc = labelAt(p, true, true); if (sc < bestScore) { bestScore = sc; best = p; } }
+    if (best && labelAt(best, true)) return;
     if (pool.length) labelAt(pool[0], false);
   } catch (e) { if (!(e instanceof EditorError)) throw e; /* name not accepted as a label: the node keeps its automatic name */ }
 }
@@ -888,10 +952,75 @@ function renameStaleLabels(W, live) {
  *  - summary (with previousDoc): {added, removed, changed, renamed:[[old,new]], rebuilt:{wiresDropped,wiresAdded,labelsAdded,groundsAdded}}.
  * Full contract and policies: docs/API.md and docs/VISUAL-EDITOR.md section 4.
  */
-export function parseNetlistText(text, {previousDoc = null, registry = null, keepNodeNames = false, files = null} = {}) {
+export function parseNetlistText(text, opts = {}) {
+  const base = parseNetlistTextOnce(text, {...opts, placement: opts.placement ?? PLACEMENTS[0]});
+  if (opts.placement && opts.clearPins && base.state) return clearPins(opts.registry ?? opts.previousDoc?.registry ?? defaultRegistry(), base, text, opts.clearPins === 'reorient');
+  if (opts.placement || !base.state) return base;
+  const reg = opts.registry ?? opts.previousDoc?.registry ?? defaultRegistry();
+  const report = (r) => analyzeWires(r.state, reg, {bodyOf: (c) => symbolBodyBox(reg, c)});
+  const quality = (r) => wireQualityScore(report(r));
+  const n = AUTO_PLACED.get(base) ?? 0;
+  let pick = base;
+  if (n >= 3 && n <= 24) {   // incremental edits and big diagrams keep the first layout (each variant is a full layout)
+    const tries = [{r: base, score: quality(base)}];
+    for (const v of PLACEMENTS.slice(1)) {
+      if (Math.min(...tries.map((t) => t.score)) === 0) break;
+      const r = parseNetlistTextOnce(text, {...opts, placement: v});
+      if (r.state && r.ok === base.ok) tries.push({r, score: quality(r)});
+    }
+    // the best score wins; near ties (a bend or two) go to the first variant
+    const best = Math.min(...tries.map((t) => t.score));
+    pick = tries.find((t) => t.score <= best + PLACEMENT_TOLERANCE).r;
+  }
+  if (opts.previousDoc) return pick;
+  // The criteria are requirements, not penalties: when the layout still breaks one, the components are spaced further apart (the gap between
+  // bodies grows, which opens channels for the wires) and the diagram is laid out again, until none is broken or MARGIN_LADDER runs out; the
+  // best candidates then get the repair that turns components (wire-clearance.js `reorientRepair`).
+  const adaptive = n >= 3 && n <= MAX_ADAPTIVE && !/^\s*\*\s*@wire\b/m.test(text);
+  const t0 = Date.now(), cands = [];
+  const consider = (r) => {
+    let out = clearPins(reg, r, text, false), key = hardKey(report(out));
+    if (key[0] > 0 && key[0] <= 3 && adaptive) { const fixed = clearPins(reg, r, text, true), k2 = hardKey(report(fixed)); if (k2[0] < key[0] || (k2[0] === key[0] && k2[1] < key[1])) { out = fixed; key = k2; } }
+    cands.push({out, key});
+  };
+  consider(pick);
+  if (adaptive) {
+    search: for (const margin of MARGIN_LADDER) for (const variant of [PLACEMENTS[0], PLACEMENTS[2]]) {
+      if (Math.min(...cands.map((c) => c.key[0])) === 0 || Date.now() - t0 > ADAPTIVE_BUDGET_MS) break search;
+      const r = parseNetlistTextOnce(text, {...opts, placement: {...variant, margin}});
+      if (r.state && r.ok === base.ok) consider(r);
+    }
+  }
+  cands.sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1]);
+  return cands[0].out;
+}
+/** Wire criteria that must hold in a finished automatic layout: [number of violations, quality score as the tie-break]. */
+const hardKey = (a) => [a.throughBody.length + a.pinsOnWire.length + a.overlaps.length + a.bodyOverlaps.length + a.crossingsNearPin.length, wireQualityScore(a)];
+/** Gaps (px) between bodies tried in turn when the layout at the default gap breaks a criterion, and the largest diagram (components placed) that gets it. */
+const MARGIN_LADDER = [60, 90, 130, 170];
+/** Time (ms) after which the adaptive search stops growing the gap and keeps the best layout found. */
+const ADAPTIVE_BUDGET_MS = 15000;
+const MAX_ADAPTIVE = 60;
+/** A wire keeps a grid step away from the pins it does not end at: the routes that pass over one are redone (wire-clearance.js). */
+function clearPins(reg, r, text, reorient = false) {
+  if (!r.state || /^\s*\*\s*@wire\b/m.test(text)) return r;   // wires stored in the text are the user's drawing: left as they are
+  const bodyOf = (c) => symbolBodyBox(reg, c), cleared = clearPinsFromWires(r.state, reg, {bodyOf, extended: true}).state;
+  const out = {...r, state: reorient ? reorientRepair(cleared, reg, {bodyOf}).state : cleared};
+  AUTO_PLACED.set(out, AUTO_PLACED.get(r) ?? 0);
+  return out;
+}
+const PLACEMENT_TOLERANCE = 60;
+/** Placement variants tried in turn by `parseNetlistText` (see `wireQualityScore`), most natural first: pin alignment and ground-under-pin costs,
+ *  then a lower bend cost, then the plain distance cost, then growing the layout along the connections. */
+const PLACEMENTS = [{bend: 30, block: 100, ground: true, order: false}, {bend: 15, block: 100, ground: true, order: false}, {bend: 0, block: 0, ground: false, order: false}, {bend: 30, block: 100, ground: true, order: true}];
+export const PLACEMENT_VARIANTS = PLACEMENTS;
+const AUTO_PLACED = new WeakMap();
+function parseNetlistTextOnce(text, {previousDoc = null, registry = null, keepNodeNames = false, files = null, placement = PLACEMENTS[0]} = {}) {
+  const PL = placement;
   const diagnostics = [];
+  let autoCount = 0;   // components placed automatically (set once they are known)
   const D = (line, severity, code, message, column) => diagnostics.push({line, ...(column ? {column} : {}), severity, code, message});
-  const finish = (state, summary) => ({ok: !diagnostics.some((d) => d.severity === 'error'), ...(state ? {state} : {}), diagnostics, ...(summary ? {summary} : {})});
+  const finish = (state, summary) => { const r = {ok: !diagnostics.some((d) => d.severity === 'error'), ...(state ? {state} : {}), diagnostics, ...(summary ? {summary} : {})}; AUTO_PLACED.set(r, autoCount); return r; };
   if (typeof text !== 'string') { D(0, 'error', 'invalid-input', 'Netlist text must be a string.'); return finish(); }
   const lim = LINEAR_NETLIST_LIMITS;
   if (text.length > lim.maxCharacters || text.split('\n').length > lim.maxLines) { D(0, 'error', 'netlist-limit', 'Netlist exceeds the size limits.'); return finish(); }
@@ -956,7 +1085,6 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     if (!type) { err('unsupported-card', `Unsupported card "${head}" (supported: R C L K V I D E G F H M Q S X).`); continue; }
     const rec = {id: head, type, kind: 'card', line: card.line, nodes: [], params: {}};
     if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(head) || head.includes('__') || !validDesignator(type, head)) { err('invalid-name', `Invalid element name "${head}" (letters, digits and _; no "__").`); continue; }
-    if (letter === 'G' && /\svalue\s*=/i.test(card.text)) { err('unsupported-behavioral-current', `${head}: behavioral current sources (G ... VALUE={...}) are simulated from text but cannot be drawn in the diagram yet.`); continue; }
     const lap = letter === 'E' && /\slaplace\b/i.test(card.text) ? matchLaplaceBlockCard(card.text) : null;
     if (letter === 'E' && /\slaplace\b/i.test(card.text)) {
       // dynamic source `E<name> n+ n- LAPLACE {V(a)} = {H(s)}` (laplace-source.js): the Integrator / Derivative / Transfer Function block
@@ -991,11 +1119,11 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       byId.set(lc(head), rec); recs.push(rec);
       continue;
     }
-    const beh = letter === 'E' ? matchBehavioralCard(card.text) : null;
-    if (beh || (letter === 'E' && /\svalue\s*=/i.test(card.text))) {
-      // behavioral voltage source `E<name> n+ n- VALUE={expr}`: a Math functions / Logic block when `* @block` describes exactly this card,
-      // otherwise a generic behavioral source with the expression as written (never dropped, never guessed)
-      if (!beh) { err('syntax', 'Expected Ename n+ n- VALUE={expression}.'); continue; }
+    const beh = letter === 'E' ? matchBehavioralCard(card.text) : letter === 'G' ? matchBehavioralCurrentCard(card.text) : null;
+    if (beh || ((letter === 'E' || letter === 'G') && /\svalue\s*=/i.test(card.text))) {
+      // Behavioral E/G source: only E can become a Math / Logic voltage block; G remains a current source.
+      // A nonmatching or absent @block keeps the expression as a generic source (never dropped, never guessed).
+      if (!beh) { err('syntax', `Expected ${letter}name n+ n- VALUE={expression}.`); continue; }
       const bad = [beh.plus, beh.minus].find((n) => !NODE_RE.test(n));
       if (bad) { err('invalid-node', `Invalid node name "${bad}".`, bad); continue; }
       try { parseBehavioralExpression(beh.expression); } catch (e) { err('behavioral-expression', `Invalid behavioral expression: ${e.message}`); continue; }
@@ -1004,16 +1132,18 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
       if (meta) {
         meta.used = true;
         let reason = null;
-        if (meta.type !== BEHAVIORAL_SOURCE_TYPE && beh.minus !== '0') reason = 'the output of a block is referred to ground (second node 0)';
+        if (letter === 'G' && meta.type !== BEHAVIORAL_CURRENT_TYPE) reason = 'a current source cannot be a voltage block';
+        else if (letter === 'E' && meta.type === BEHAVIORAL_CURRENT_TYPE) reason = 'a voltage source cannot be a current block';
+        else if (!isGenericBehavioralType(meta.type) && beh.minus !== '0') reason = 'the output of a block is referred to ground (second node 0)';
         else if (!validateParams(meta.type, meta.params).ok) reason = 'the @block parameters are invalid';
         else { const m = matchBlockExpression(meta.type, meta.params, beh.expression); if (m.reason) reason = m.reason; else found = {type: meta.type, params: meta.params, inputs: m.inputs, spelling: m.spelling}; }
         if (reason) D(meta.line, 'warning', 'block-mismatch', `${head}: the card is not the ${meta.type} block described by @block (${reason}); it is imported as a behavioral source with the expression as written.`);
       }
       if (!found) {
-        try { const g = genericFromExpression(beh.expression); found = {type: BEHAVIORAL_SOURCE_TYPE, params: g.params, inputs: g.inputs, spelling: g.spelling}; }
+        try { const g = genericFromExpression(beh.expression); found = {type: letter === 'G' ? BEHAVIORAL_CURRENT_TYPE : BEHAVIORAL_SOURCE_TYPE, params: g.params, inputs: g.inputs, spelling: g.spelling}; }
         catch (e) { err('behavioral-unsupported', `${head}: ${e.message}`); continue; }
       }
-      const outs = found.type === BEHAVIORAL_SOURCE_TYPE ? [beh.plus, beh.minus] : [beh.plus];
+      const outs = isGenericBehavioralType(found.type) ? [beh.plus, beh.minus] : [beh.plus];
       rec.type = found.type; rec.params = found.params; rec.sig = behavioralSignature(card.text);
       rec.nodes = [...outs, ...found.inputs].map((n) => (n === '0' ? '0' : lc(n)));
       rec.spelling = [...outs, ...found.spelling];
@@ -1233,6 +1363,24 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   }
   // Measured currents (`measureI` of a two-terminal component X): the series source `VIP_<X> a ip_<X> DC 0` and the first node ip_<X> of X are the
   // measurement, not a component: X takes back its node a and the source leaves the diagram (the `* @probe X i` line restores the flag).
+  // The I(R) expander inserts a zero-volt probe before R. Fold that probe into
+  // the existing resistor current measurement, retaining the H dependency as
+  // I(R), so removing/renaming R cannot leave a plausible but stale result.
+  for (const v of recs.filter((r) => r.type === 'vsource' && !r.dead && /^v_eevl_rprobe_\d+$/i.test(r.id))) {
+    const serial=/^v_eevl_rprobe_(\d+)$/i.exec(v.id)[1], mid=lc(`__eevl_rnode_${serial}`), h=byId.get(lc(`H_eevl_bprobe_${serial}`));
+    if (!h || h.dead || h.ctlLetter !== 'H' || lc(h.control ?? '') !== lc(v.id)) continue;
+    const candidates=recs.filter((r) => !r.dead && r.type === 'resistor' && r.nodes?.length === 2 && r.nodes[0] === mid);
+    const x=candidates[0], zero=v.params?.mode === 'dc' && v.params?.dc === 0 && v.nodes?.length === 2 && v.nodes[1] === mid;
+    if (!zero || candidates.length !== 1 || recs.some((r) => r !== x && r !== v && !r.dead && (r.nodes?.includes(mid) || r.ctlNodes?.includes(mid))) || (analysis.directives ?? []).some((line) => line.toLowerCase().includes(mid))) {
+      D(v.line, 'error', 'resistor-probe-invalid', `The internal current probe ${v.id} must be in series with exactly one resistor.`, v.column); continue;
+    }
+    const reservedCard=lc(`VIP_${x.id}`), reservedNode=lc(`ip_${x.id}`.replace(/[^A-Za-z0-9_.$:-]/g, '_'));
+    if (byId.has(reservedCard) || recs.some((r) => !r.dead && (r.nodes?.includes(reservedNode) || r.ctlNodes?.includes(reservedNode))) || (analysis.directives ?? []).some((line) => line.toLowerCase().includes(reservedNode))) {
+      D(v.line, 'error', 'resistor-probe-collision', `The current measurement for ${x.id} would reuse an existing card or node; rename the conflicting item.`, v.column); continue;
+    }
+    x.nodes=[v.nodes[0],x.nodes[1]];x.spelling=[(v.spelling ?? v.nodes)[0],(x.spelling ?? x.nodes)[1]];x.measuredBy=v.id;
+    byId.delete(lc(v.id));v.dead=true;
+  }
   for (const v of recs.filter((r) => r.type === 'vsource' && !r.dead && /^vip_/i.test(r.id))) {
     const x = byId.get(lc(v.id.slice(4))), mid = lc(`ip_${v.id.slice(4)}`.replace(/[^A-Za-z0-9_.$:-]/g, '_'));
     const zero = v.params?.mode === 'dc' && v.params?.dc === 0 && v.nodes.length === 2 && v.nodes[1] === mid;
@@ -1256,6 +1404,18 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     const measuredX = rec.control ? recs.find((r) => !r.dead && r.measuredBy && lc(r.measuredBy) === lc(rec.control)) ?? null : null;
     const amm = rec.control ? ammeterOf(rec.control) : null;
     if (rec.control && !measuredX && !(byId.get(lc(rec.control)) && !byId.get(lc(rec.control)).dead && /^v/i.test(rec.control))) { drop('unknown-control', `the controlling source "${rec.control}" is not a V source of this netlist.`); continue; }
+    // A B current probe expands to a 1-ohm H source. Keep it as a real
+    // named-control component in the graph, using the existing current
+    // measurement of its independent voltage source. This preserves the
+    // H output net and recreates its sensing branch on serialization.
+    const probe=/^h_eevl_bprobe_(\d+)$/i.exec(rec.id);
+    const target=rec.control && byId.get(lc(rec.control));
+    if(probe && rec.ctlLetter==='H' && rec.params?.gain===1 && rec.nodes[1]==='0'
+      && rec.nodes[0]===`__eevl_bprobe_${probe[1]}` && target && !target.dead && target.type==='vsource'){
+      rec.params={...rec.params,symbolStyle:'name',signal:`I(${target.id})`};
+      (L.probes.get(lc(target.id)) ?? L.probes.set(lc(target.id),new Set()).get(lc(target.id))).add('i');
+      continue;
+    }
     let params = null;
     if (kd?.ctl?.symbolStyle === 'name') {
       const s = parseControlSignal(kd.ctl.signal), x = s.component ? byId.get(lc(s.component)) : null;
@@ -1570,29 +1730,84 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
   const compById = () => new Map(W.comps.map((c) => [c.id, c]));
 
   // automatic placement of components without layout
+  autoCount = pending.length;
   const pendingIds = new Set(pending.map((c) => c.id));
   const placedIds = new Set(W.comps.filter((c) => !pendingIds.has(c.id)).map((c) => c.id));
   const stateBefore = W.comps;
   const posOf = (c, portId) => portsOf(reg, c).find((q) => q.id === portId).position;
-  for (const pc of pending) {
-    const c = W.comps.find((x) => x.id === pc.id), r = W.rec.get(c.id), d = reg.getType(c.type);
+  const nodeOf = (c, i) => { const r = W.rec.get(c.id); return r.kind === 'card' ? r.nodes[i] : r.kind === 'label' ? lc(c.params.name) : null; };
+  const unit = (v) => (v && (v.x || v.y) ? v : null);
+  // Estimated bends of the wire between two pins that leave along their lead directions (da, db: unit vectors or null).
+  const bendEstimate = (pa, da, pb, db) => {
+    const dx = pb.x - pa.x, dy = pb.y - pa.y;
+    if (dx === 0 && dy === 0) return 0;
+    const ok = (d, vx, vy) => !d || (d.x * vx + d.y * vy > 0);
+    if (dx === 0 || dy === 0) { const ux = sgn(dx), uy = sgn(dy); if (ok(da, ux, uy) && ok(db, -ux, -uy)) return 0; }
+    else for (const first of [{x: sgn(dx), y: 0}, {x: 0, y: sgn(dy)}]) {
+      const second = first.x ? {x: 0, y: sgn(dy)} : {x: sgn(dx), y: 0};
+      if (ok(da, first.x, first.y) && ok(db, -second.x, -second.y)) return 1;
+    }
+    const ta = da ? da.x * dx + da.y * dy : 1, tb = db ? -(db.x * dx + db.y * dy) : 1;
+    return ta >= 0 && tb >= 0 ? 2 : 3;
+  };
+  // Likely wires between the placed pins of every node (minimum spanning tree by distance): routes the next component must not block or sit on.
+  const likelyEdges = () => {
+    const byNode = new Map();
+    for (const o of W.comps) if (placedIds.has(o.id)) portsOf(reg, o).forEach((q, j) => { const g = nodeOf(o, j); if (g && g !== '0') { if (!byNode.has(g)) byNode.set(g, []); byNode.get(g).push(q.position); } });
+    const edges = [];
+    for (const [g, ps] of byNode) {
+      const inTree = [ps[0]], rest = ps.slice(1);
+      while (rest.length) {
+        let best = null;
+        for (const t of inTree) for (let i = 0; i < rest.length; i++) { const d = dist(t, rest[i]); if (!best || d < best.d) best = {d, a: t, b: rest[i], i}; }
+        rest.splice(best.i, 1); inTree.push(best.b);
+        const {a, b} = best;
+        edges.push({g, routes: a.x === b.x || a.y === b.y ? [[a, b]] : [[a, {x: b.x, y: a.y}, b], [a, {x: a.x, y: b.y}, b]]});
+      }
+    }
+    return edges;
+  };
+  const BLOCK_COST = PL.block;
+  const remaining = [...pending];
+  while (remaining.length) {
+    // next: the component with most pins on nodes that already have a placed pin (the layout grows along the connections); ties keep the card order
+    const score = (pc) => { const c = W.comps.find((x) => x.id === pc.id); return componentPorts(reg, c).reduce((n, _, i) => { const g = nodeOf(c, i); return n + (g && g !== '0' && W.comps.some((o) => placedIds.has(o.id) && portsOf(reg, o).some((q, j) => nodeOf(o, j) === g)) ? 1 : 0); }, 0); };
+    let pick = 0, pickScore = -1;
+    if (PL.order) remaining.forEach((pc, k) => { const sc = score(pc); if (sc > pickScore) { pickScore = sc; pick = k; } });
+    const pc = remaining.splice(pick, 1)[0];
+    const c = W.comps.find((x) => x.id === pc.id);
+    const gOf = (i) => nodeOf(c, i);
     const anchors = componentPorts(reg, c).map((port, i) => {
-      const g = r.kind === 'card' ? r.nodes[i] : r.kind === 'label' ? lc(c.params.name) : null;
+      const g = gOf(i);
       if (!g || g === '0') return [];
-      return W.comps.filter((o) => placedIds.has(o.id) && o.id !== c.id).flatMap((o) => {
-        const orr = W.rec.get(o.id);
-        return componentPorts(reg, o).filter((q, j) => (orr.kind === 'card' ? orr.nodes[j] : orr.kind === 'label' ? lc(o.params.name) : null) === g).map((q) => posOf(o, q.id));
-      });
+      return W.comps.filter((o) => placedIds.has(o.id) && o.id !== c.id).flatMap((o) => portsOf(reg, o).filter((q, j) => nodeOf(o, j) === g).map((q) => ({pos: q.position, dir: unit(q.dir)})));
     });
-    const flat = anchors.flat();
+    const flat = anchors.flat().map((a) => a.pos);
     const target = flat.length ? {x: snap10(flat.reduce((s, a) => s + a.x, 0) / flat.length), y: snap10(flat.reduce((s, a) => s + a.y, 0) / flat.length)} : freeTarget(W);
+    const gs = componentPorts(reg, c).map((_, i) => gOf(i));
+    const edges = (PL.block ? likelyEdges() : []).map((e) => { const xs = e.routes.flat().map((q) => q.x), ys = e.routes.flat().map((q) => q.y); return {...e, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys)}; });
     const cost = (pos, sh) => {
-      if (!flat.length) return dist(pos, target);
-      let s = 0;
-      sh.ports.forEach((sp, i) => { const q = {x: pos.x + sp.off.x, y: pos.y + sp.off.y}; if (anchors[i].length) s += Math.min(...anchors[i].map((a) => dist(q, a))); });
-      return s + 0.001 * dist(pos, target);
+      let s = flat.length ? 0.001 * dist(pos, target) : dist(pos, target);
+      sh.ports.forEach((sp, i) => {
+        const q = {x: pos.x + sp.off.x, y: pos.y + sp.off.y}, dq = unit(sp.dir);
+        if (anchors[i].length) s += Math.min(...anchors[i].map((a) => dist(q, a.pos) + PL.bend * bendEstimate(q, dq, a.pos, a.dir)));
+        else if (PL.ground && gs[i] === '0') s += PL.bend * (dq && dq.y > 0 ? 0 : dq && dq.x === 0 ? 2 : 1);   // a ground goes straight under the pin
+      });
+      // the body may not sit on the line of a likely wire of another pair of pins, nor a pin on the line of another node's wire
+      const body = sh.body ? {x0: pos.x + sh.body.x - TOUCH, y0: pos.y + sh.body.y - TOUCH, x1: pos.x + sh.body.x + sh.body.w + TOUCH, y1: pos.y + sh.body.y + sh.body.h + TOUCH} : null;
+      for (const e of edges) {
+        const hitsBody = body && body.x0 < e.x1 && body.x1 > e.x0 && body.y0 < e.y1 && body.y1 > e.y0;
+        if (hitsBody && e.routes.every((r) => r.some((pt, k) => k && segmentInRect(r[k - 1], pt, body)))) s += BLOCK_COST;
+        sh.ports.forEach((sp, i) => {
+          if (gs[i] === e.g) return;
+          const q = {x: pos.x + sp.off.x, y: pos.y + sp.off.y};
+          if (q.x < e.x0 || q.x > e.x1 || q.y < e.y0 || q.y > e.y1) return;
+          if (e.routes.every((r) => r.some((pt, k) => k && onSegment(q, r[k - 1], pt)))) s += BLOCK_COST;
+        });
+      }
+      return s;
     };
-    const spot = searchSpot(W, c.type, {center: target, cost, exclude: c.id, params: c.params}) ?? {position: freeTarget(W), rotation: 0};
+    const spot = searchSpot(W, c.type, {center: target, cost, exclude: c.id, params: c.params, margin: PL.margin ?? PLACE_MARGIN, radius: PLACE_RADIUS + 3 * ((PL.margin ?? PLACE_MARGIN) - PLACE_MARGIN)}) ?? {position: freeTarget(W), rotation: 0};
     const idx = W.comps.indexOf(c);
     W.comps[idx] = {...c, position: spot.position, rotation: spot.rotation};
     placedIds.add(c.id);
@@ -1722,14 +1937,24 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
         const wide = [];
         for (let dx = -120; dx <= 120; dx += 10) for (let dy = -90; dy <= 120; dy += 10) if (!nearOffsets.some((o) => o[0] === dx && o[1] === dy) && Math.hypot(dx, dy) >= 20) wide.push([dx, dy]);
         wide.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
-        for (const off of [...nearOffsets, ...wide]) {
+        // the spot is chosen by the wire it gives (bends first, then length), not by the first free one: a ground off the pin's column, or
+        // under a pin that leaves sideways, made the U / Z steps of the first versions; ties go to the nearest offset (list order)
+        const lead = pin.dir.x || pin.dir.y ? pin.dir : null;
+        const sideways = lead ? [[lead.x * 20, 30], [lead.x * 30, 30], [lead.x * 20, 40], [lead.x * 40, 30]].filter((o) => o[0] !== 0) : [];
+        let bestScore = Infinity, tried = 0;
+        for (const off of [...nearOffsets, ...sideways, ...wide]) {
+          if (spot && ++tried > 40) break;
           const c0 = {type: 'ground', rotation: 0, mirror: false, position: {x: pin.pos.x + off[0] - 10, y: pin.pos.y + off[1]}};
           const b = boxOf(reg, c0);
           if (schematicComponents(W).some((o) => rectOverlap(b, boxOf(reg, o), 4))) continue;
           // the ground's pin may not coincide with another port (coincident ports join nets: a short circuit)
-          const gp = portsOf(reg, {...c0, id: '_'}).map((q) => q.position);
-          if (W.comps.some((o) => portsOf(reg, o).some((q) => gp.some((r) => samePoint(q.position, r))))) continue;
-          spot = c0.position; break;
+          const gps = portsOf(reg, {...c0, id: '_'}), gp = gps.map((q) => q.position);
+          if (W.comps.some((o) => portsOf(reg, o).some((q) => gp.some((r) => samePoint(q.position, r)))) || gp.some((r) => onAnyWire(W, r)) || bodyOnWire(W, symbolBodyBox(reg, c0), pin)) continue;
+          const used = W.wires.some((w) => [w.from, w.to].some((x) => x.componentId === pin.c.id && x.portId === pin.portId));
+          const {points} = planRoute(W, pin.pos, gps[0].position, used ? null : pin.dir, gps[0].dir, [inset(b)]);
+          const sc = bendsOf(points) * 100 + points.slice(1).reduce((n, q, i) => n + dist(q, points[i]), 0);
+          if (sc < bestScore) { bestScore = sc; spot = c0.position; }
+          if (bendsOf(points) === 0 && !tried) break;
         }
         spot ??= {x: pin.pos.x - 10, y: pin.pos.y + 30};
         const gc = addComponent(W, 'ground', spot, 0);
@@ -1744,22 +1969,35 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     let addedLabel = false;
     // the label's pin may not coincide with another port (coincident ports join nets); strict (keepNodeNames): the other leads are
     // also tried when the pin's own lead is crowded, and without a clean spot nothing is added and false is returned
-    const labelAt = (pin, strict = false) => {
+    // Spots for the label of `pin` (every direction in strict mode, else the pin's own lead), each scored by the wire it gives: bends first, then
+    // length, with crossings and pins on the route counted: the label goes where the wire is straight, not at the first free spot.
+    const labelSpots = (pin, strict) => {
       const d0 = pin.dir.x || pin.dir.y ? pin.dir : {x: 1, y: 0};
       const dirs = strict ? [d0, {x: d0.y, y: d0.x}, {x: -d0.y, y: -d0.x}, {x: -d0.x, y: -d0.y}] : [d0];
-      let found = null;
-      for (const dir of dirs) {
+      const used = W.wires.some((w) => [w.from, w.to].some((x) => x.componentId === pin.c.id && x.portId === pin.portId));
+      const spots = [], ctx = {wires: W.wires.map((w) => wirePts(W, w)), pins: W.comps.flatMap((c) => portsOf(reg, c).map((q) => q.position)),
+        bodies: schematicComponents(W).map((c) => { const bx = symbolBodyBox(reg, c); return {r: {x0: bx.x - TOUCH, y0: bx.y - TOUCH, x1: bx.x + bx.w + TOUCH, y1: bx.y + bx.h + TOUCH}, ports: portsOf(reg, c).map((q) => q.position)}; })};
+      for (let k = 2; k <= 8 && spots.length < 16; k++) for (const dir of dirs) {
         const rot = dir.x > 0 ? 0 : dir.y > 0 ? 90 : dir.x < 0 ? 180 : 270;
-        for (let k = 2; k <= 8 && !found; k++) {
+        {
           const c0 = {type: 'netlabel', rotation: rot, mirror: false, position: {x: pin.pos.x + dir.x * k * 10, y: pin.pos.y + dir.y * k * 10}};
           if (schematicComponents(W).some((o) => rectOverlap(boxOf(reg, c0), boxOf(reg, o), 0))) continue;
           // the label's pin may never land on another port: coincident ports join nets (it would short the node to that port's net)
-          const pp = portsOf(reg, {...c0, id: '_', params: {name: labelName}}).map((q) => q.position);
-          if (W.comps.some((o) => portsOf(reg, o).some((q) => pp.some((r) => samePoint(q.position, r))))) continue;
-          found = c0;
+          const lp = portsOf(reg, {...c0, id: '_', params: {name: labelName}}), pp = lp.map((q) => q.position);
+          if (W.comps.some((o) => portsOf(reg, o).some((q) => pp.some((r) => samePoint(q.position, r)))) || pp.some((r) => onAnyWire(W, r))) continue;
+          if (bodyOnWire(W, symbolBodyBox(reg, c0), pin)) continue;   // a wire already runs through the label's text
+          const {points} = planRoute(W, pin.pos, pp[0], used ? null : pin.dir, lp[0].dir, [inset(boxOf(reg, c0))]);
+          spots.push({c0, score: routeCost(W, points, ctx) + k});
         }
-        if (found) break;
       }
+      return spots.sort((x, y) => x.score - y.score);
+    };
+    const labelAt = (pin, strict = false, probe = false) => {
+      const d0 = pin.dir.x || pin.dir.y ? pin.dir : {x: 1, y: 0};
+      let spots = labelSpots(pin, strict);
+      if (!strict && (!spots.length || spots[0].score >= 1000)) { const more = labelSpots(pin, true); if (more.length && (!spots.length || more[0].score < spots[0].score)) spots = more; }   // the lead is blocked: other sides
+      const found = spots[0]?.c0 ?? null;
+      if (probe) return found ? spots[0].score : Infinity;
       if (strict && !found) return false;
       addedLabel = true;
       const rot0 = d0.x > 0 ? 0 : d0.y > 0 ? 90 : d0.x < 0 ? 180 : 270;
@@ -1805,7 +2043,9 @@ export function parseNetlistText(text, {previousDoc = null, registry = null, kee
     out.wires = out.wires.map((w) => { const p = prev.wires.find((x) => x.id === w.id); return p && jsonSame(p, w) ? p : w; });
     out.junctions = out.junctions.map((j) => { const p = prev.junctions.find((x) => x.id === j.id); return p && jsonSame(p, j) ? p : j; });
   }
-  const plain = JSON.parse(JSON.stringify(out));
+  const autoWires = W.autoWires ?? new Set();
+  // wires that leave one pin together and part later: the branch point gets a junction (dot) where they part, not on the pin
+  const plain = splitSharedRuns(JSON.parse(JSON.stringify(out)), reg, {only: autoWires}).state;
   try { validateState(plain, reg); }
   catch (e) { if (!(e instanceof EditorError)) throw e; D(0, 'error', 'invalid-document', e.message); return finish(null); }
   if (!prev) return finish(plain);

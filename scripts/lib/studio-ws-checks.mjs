@@ -3,18 +3,11 @@
 // renomear, apagar, apagar todas, regras de desativação (execução, depuração pausada, Fast Run, variáveis do quadro).
 // Com WSSHOTS=<pasta> grava capturas de tela. Ferramenta de desenvolvimento; não faz parte de `npm test`.
 import { mkdirSync, writeFileSync } from 'node:fs';
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+import { createStudioHarness, sleep } from './studio-harness.mjs';
 const VK = { ArrowDown: 40, ArrowUp: 38, Escape: 27, Enter: 13, Home: 36, End: 35, F10: 121, F9: 120, ContextMenu: 93 };
 
 export async function runWorkspaceChecks({ cdp, events, base }) {
-  const results = [];
-  const record = (name, ok, detail = '') => results.push({ name, status: ok ? 'PASS' : 'FAIL', detail: ok ? '' : String(detail) });
-  const test = async (name, fn) => { try { const r = await fn(); record(name, r === undefined || r === true, r); } catch (e) { record(name, false, (e && e.message) || e); } };
-  const ev = async (expression) => {
-    const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
+  const { results, record, test, ev, SH, consoleText } = createStudioHarness({ cdp });
   const waitFor = async (expr, ms = 10000) => {
     const t0 = Date.now();
     for (;;) { let v; try { v = await ev(expr); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) return false; await sleep(80); }
@@ -32,8 +25,6 @@ export async function runWorkspaceChecks({ cdp, events, base }) {
     const r = await cdp('Page.captureScreenshot', { format: 'png' });
     writeFileSync(`${shotDir}/${name}.png`, Buffer.from(r.data, 'base64'));
   };
-  const SH = "document.getElementById('cm-host').shadowRoot";
-  const consoleText = () => ev("document.getElementById('console').textContent");
   const idle = () => waitFor("!document.getElementById('run').disabled", 15000);
   const typeCmd = async (line) => {
     await idle();

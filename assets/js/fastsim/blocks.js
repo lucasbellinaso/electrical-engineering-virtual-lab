@@ -26,6 +26,7 @@
  * discreto guarda só as amostras (engine.js).
  * @module fastsim/blocks
  */
+import { createSimpleCInstance } from './simple-c.js';
 import { tf2ss, c2d } from '../core/control.js';
 import { interp1 } from '../core/numeric.js';
 import { signalTable } from './signal-file.js';
@@ -172,7 +173,15 @@ BLOCKS.carrier = {
   feedthrough: () => false, sampleTime: () => 0, pure: true,
   widths: () => [1],
   /** instantes (dentro de (0,dt) após t) em que a triangular troca de inclinação: início do período e fase `duty` */
-  breaks: (s, t, dt) => periodicBreaks([0, s.d], s.f * t + s.ph, s.f, dt),
+  breaks: (s, t, dt) => {
+    const x0 = s.f * t + s.ph, out = periodicBreaks([0, s.d], x0, s.f, dt);
+    if (s.d !== 0 && s.d !== 1) return out;
+    // dente de serra: o salto precisa dos dois lados (instante repetido = limite à esquerda e valor), senão o comparador interpola através dele
+    const jumps = out.concat(out);
+    const x1 = x0 + s.f * dt;
+    if (Math.abs(x1 - Math.round(x1)) < 1e-9 * Math.max(1, s.f * dt)) jumps.push(dt);   // salto no fim do passo (o motor já inclui `dt` uma vez)
+    return jumps;
+  },
   init: (p, c) => {
     const d = scalar(p.duty ?? 0.5, 'duty', c.id);
     if (!(d >= 0 && d <= 1)) throw new Error(`fastsim: ${c.id}.duty deve estar entre 0 e 1`);
@@ -455,6 +464,32 @@ BLOCKS.rate_limiter = {
   },
   update: (s) => { s.prev.set(s.cur); },
 };
+/**
+ * unwrap: desenrola um ângulo (como `unwrap` do EEVL Scripts, mas amostra a amostra): y_k = y_{k-1} + (u_k − u_{k-1}) trazido para [−período/2, período/2).
+ * A primeira amostra passa sem mudança. `period` (padrão 2π; 360 para graus). Para um PLL: a saída contínua de um atan2 ou de um ângulo que volta a 0.
+ * `mode` = `wrap` faz o contrário (enrolar): leva um ângulo contínuo a [−período/2, período/2), sem estado (−π a π).
+ */
+BLOCKS.unwrap = {
+  feedthrough: () => true, sampleTime: () => 0,
+  widths: (p, inW) => (inW[0] === undefined ? null : [inW[0]]),
+  defaultWidth: 1,
+  init: (p, c) => {
+    const w = c.outW[0], period = scalar(p.period ?? 2 * Math.PI, 'period', c.id);
+    if (!(period > 0) || !Number.isFinite(period)) throw new Error(`fastsim: ${c.id}: period deve ser finito e > 0`);
+    return { period, wrap: String(p.mode ?? 'unwrap').toLowerCase() === 'wrap', off: new Float64Array(w), curOff: new Float64Array(w), prev: new Float64Array(w), cur: new Float64Array(w), first: true };
+  },
+  output: (s, ins, outs) => {
+    const u = ins[0], y = outs[0];
+    for (let i = 0; i < y.length; i++) {
+      const v = u[u.length === 1 ? 0 : i];
+      if (s.wrap) { y[i] = wrapInto(v, -s.period / 2, s.period / 2); continue; }
+      s.curOff[i] = s.first ? 0 : s.off[i] - s.period * Math.round((v - s.prev[i]) / s.period);
+      y[i] = v + s.curOff[i];
+      s.cur[i] = v;
+    }
+  },
+  update: (s) => { s.off.set(s.curOff); s.prev.set(s.cur); s.first = false; },
+};
 /** relay: histerese; liga (y = yon) quando u >= on, desliga (y = yoff) quando u <= off, mantém entre os limiares; exige off <= on. `y0` = saída inicial. */
 BLOCKS.relay = {
   feedthrough: () => true, sampleTime: () => 0,
@@ -476,6 +511,31 @@ BLOCKS.relay = {
       let on = s.st[i];
       if (v >= at(s.on, i)) on = 1; else if (v <= at(s.off, i)) on = 0;
       s.nx[i] = on; y[i] = on ? at(s.yon, i) : at(s.yoff, i);
+    }
+  },
+  update: (s) => { s.st.set(s.nx); },
+};
+/**
+ * latch SR: S liga Q, R desliga; S = R = 0 mantém; S = R = 1 segue `priority` (padrão: reset). Saídas q e qn = !q.
+ * Entradas >= 0,5 são verdadeiras. `q0` é o estado inicial. Com eventos de comutação, o motor aplica S e R nos instantes exatos.
+ */
+export const latchNext = (q, s, r, setWins) => (s && r ? (setWins ? 1 : 0) : s ? 1 : r ? 0 : q);
+BLOCKS.latch = {
+  feedthrough: () => true, sampleTime: () => 0,
+  widths: (p, inW, c) => { const w = bwidth(inW, 2, c.id); return w === null ? null : [w, w]; },
+  defaultWidth: 1,
+  types: () => ['bool', 'bool'],
+  init: (p, c) => {
+    const w = c.outW[0], priority = p.priority ?? 'reset', q0 = String(p.q0 ?? '0');
+    if (priority !== 'reset' && priority !== 'set') throw new Error(`fastsim: ${c.id}.priority deve ser reset ou set`);
+    if (q0 !== '0' && q0 !== '1') throw new Error(`fastsim: ${c.id}.q0 deve ser 0 ou 1`);
+    return { setWins: priority === 'set', st: new Uint8Array(w).fill(+q0), nx: new Uint8Array(w) };
+  },
+  output: (s, ins, outs) => {
+    const set = ins[0], res = ins[1], q = outs[0], qn = outs[1];
+    for (let i = 0; i < q.length; i++) {
+      const v = latchNext(s.st[i], set[set.length === 1 ? 0 : i] >= 0.5, res[res.length === 1 ? 0 : i] >= 0.5, s.setWins);
+      s.nx[i] = v; q[i] = v; qn[i] = 1 - v;
     }
   },
   update: (s) => { s.st.set(s.nx); },
@@ -559,25 +619,48 @@ export const MULTISTAGE = Object.freeze(['heun', 'rk4', 'rosenbrock']);
  * Os comandos agem pelo estado, sem passagem direta: o valor lido no passo k vale a partir da saída do passo k+1 (um dt de atraso), o que evita
  * laços algébricos em anti-windup (a saída do próprio integrador pode gerar o comando).
  */
-export function integratorGate(ins) {
+export function integratorGate(ins, pauseOnly = false) {
   const on = (a) => !!a && a[0] !== 0 && !Number.isNaN(a[0]);
+  if (pauseOnly) return on(ins[1]) ? 1 : 0;   // layout wrap-pause: the only command (input 2) is the pause
   return on(ins[1]) ? 2 : on(ins[2]) ? 1 : 0;
 }
+/**
+ * Layout `wrap-pause`: the state never leaves [lower, upper): crossing `upper` brings it back to `lower` (and the other way), keeping the excess, as a modulo.
+ * It integrates an angular speed into an angle that stays in one turn (a PLL: lower −π, upper π). Without finite limits the turn is [−π, π).
+ */
+export function wrapInto(v, lo, hi) {
+  const span = hi - lo;
+  return lo + (((v - lo) % span) + span) % span;
+}
+const limitTo = (v, lo, hi, wrap) => (wrap ? wrapInto(v, lo, hi) : v < lo ? lo : v > hi ? hi : v);
+/** Limits of a wrapping integrator: where lower or upper is not finite, the turn is [−π, π). */
+function wrapLimits(lo, hi) {
+  const n = Math.max(lo.length, hi.length), L = new Float64Array(n), H = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = lo[lo.length === 1 ? 0 : i], b = hi[hi.length === 1 ? 0 : i], ok = Number.isFinite(a) && Number.isFinite(b) && b > a;
+    L[i] = ok ? a : -Math.PI; H[i] = ok ? b : Math.PI;
+  }
+  return [L, H];
+}
+export { limitTo };
 /** Quantas entradas tem o integrador (u, reset, pausa) segundo o layout. */
-export const integratorLayout = (p) => { const l = String(p.layout ?? 'normal').toLowerCase(); return l === 'reset-pause' ? 3 : l === 'reset' ? 2 : 1; };
+export const integratorLayout = (p) => { const l = String(p.layout ?? 'normal').toLowerCase(); return l === 'reset-pause' ? 3 : l === 'reset' || l === 'wrap-pause' ? 2 : 1; };
 BLOCKS.integrator = {
   method: (p) => { const m = String(p.method ?? 'tustin').toLowerCase(); return INTEGRATION_METHODS.includes(m) ? m : 'tustin'; },
   feedthrough: (p) => BLOCKS.integrator.method(p) === 'tustin', feedIns: () => [0], sampleTime: () => 0, extrap: true,
-  gate: (s, ins) => integratorGate(ins),
+  gate: (s, ins) => integratorGate(ins, s.wrap),
   widths: (p, inW) => { const n = toVec(p.x0 ?? 0).length; return n > 1 ? [n] : inW[0] === undefined ? null : [inW[0]]; },
   defaultWidth: 1,
   types: (p, inT) => [isCx(inT[0]) ? 'complex' : 'real'],
   complex: true,
   init: (p, c) => {
-    const w = c.outW[0], cx = isCx(c.outT?.[0]), x0 = toVec(p.x0 ?? 0), lo = toVec(p.lower ?? -Infinity), hi = toVec(p.upper ?? Infinity);
+    const w = c.outW[0], cx = isCx(c.outT?.[0]), x0 = toVec(p.x0 ?? 0);
+    const wrap = String(p.layout ?? '').toLowerCase() === 'wrap-pause';
+    if (wrap && cx) throw new Error(`fastsim: ${c.id}: o layout wrap-pause não vale para sinais complexos`);
+    const [lo, hi] = wrap ? wrapLimits(toVec(p.lower ?? -Infinity), toVec(p.upper ?? Infinity)) : [toVec(p.lower ?? -Infinity), toVec(p.upper ?? Infinity)];
     const m = BLOCKS.integrator.method(p), ms = !cx && MULTISTAGE.includes(m) ? m : null;   // multi-stage rules are advanced by the engine (engine.js, msStep)
     if (cx && MULTISTAGE.includes(m)) c.warn?.(`${c.id}: o método ${m} não vale para sinais complexos; usando Euler`);
-    const s = { ms, gain: integratorGain(p, c.id), x: new Float64Array(sigLength(w, c.outT?.[0])), y: null, x0: null, xi: null, hold: false, lo, hi, dt: c.dt, cx, w, tustin: !cx && m === 'tustin', pred: !cx && m === 'predictive', u1: null, u2: null, lastDt: c.dt };
+    const s = { ms, gain: integratorGain(p, c.id), x: new Float64Array(sigLength(w, c.outT?.[0])), y: null, x0: null, xi: null, hold: false, wrap, lo, hi, dt: c.dt, cx, w, tustin: !cx && m === 'tustin', pred: !cx && m === 'predictive', u1: null, u2: null, lastDt: c.dt };
     for (let i = 0; i < w; i++) s.x[cx ? 2 * i : i] = x0[x0.length === 1 ? 0 : i];
     s.xi = Float64Array.from(s.x);   // valor de reset
     if (s.tustin || s.pred) { s.x0 = Float64Array.from(s.x); s.y = new Float64Array(s.x.length); s.u1 = new Float64Array(s.x.length); s.u2 = new Float64Array(s.x.length); }
@@ -588,14 +671,12 @@ BLOCKS.integrator = {
     const u = ins[0], y = s.y, h = (c.variable ? c.prevDt : s.dt) / 2;
     for (let i = 0; i < y.length; i++) {
       let v = c.k === 0 ? s.x0[i] : s.hold ? s.x[i] : s.pred ? s.x[i] + h * (s.u1[i] + (c.k === 1 ? s.u1[i] : s.u1[i] + (c.variable ? c.prevDt / s.lastDt : 1) * (s.u1[i] - s.u2[i]))) : s.x[i] + h * s.gain * u[u.length === 1 ? 0 : i];
-      const lo = s.lo[s.lo.length === 1 ? 0 : i], hi = s.hi[s.hi.length === 1 ? 0 : i];
-      if (v < lo) v = lo; else if (v > hi) v = hi;
-      y[i] = v;
+      y[i] = limitTo(v, s.lo[s.lo.length === 1 ? 0 : i], s.hi[s.hi.length === 1 ? 0 : i], s.wrap);
     }
     outs[0].set(y);
   },
   update: (s, ins, c) => {
-    const u = ins[0], x = s.x, g = integratorGate(ins);
+    const u = ins[0], x = s.x, g = integratorGate(ins, s.wrap);
     if (s.ms) { if (g === 2 && !c?.dry) x.set(s.xi); return; }   // advanced by the engine (derivative 0 on pause, see multistage.js); reset overrides the new state
     if (s.pred || s.tustin) {
       if (c?.dry && s.pred) return;
@@ -621,9 +702,7 @@ BLOCKS.integrator = {
     }
     for (let i = 0; i < x.length; i++) {
       let v = x[i] + (c?.variable ? c.dt : s.dt) * s.gain * u[u.length === 1 ? 0 : i];
-      const lo = s.lo[s.lo.length === 1 ? 0 : i], hi = s.hi[s.hi.length === 1 ? 0 : i];
-      if (v < lo) v = lo; else if (v > hi) v = hi;
-      x[i] = v;
+      x[i] = limitTo(v, s.lo[s.lo.length === 1 ? 0 : i], s.hi[s.hi.length === 1 ? 0 : i], s.wrap);
     }
   },
 };
@@ -652,8 +731,9 @@ BLOCKS.dintegrator = {
   widths: (p, inW) => { const n = toVec(p.x0 ?? 0).length; return n > 1 ? [n] : inW[0] === undefined ? null : [inW[0]]; },
   defaultWidth: 1,
   init: (p, c) => {
-    const w = c.outW[0], x0 = toVec(p.x0 ?? 0), lo = toVec(p.lower ?? -Infinity), hi = toVec(p.upper ?? Infinity), { b0, b1 } = dintegratorCoefficients(p, c.id);
-    const s = { w, b0, b1, lo, hi, x: new Float64Array(w), xi: new Float64Array(w), y: new Float64Array(w), hold: new Float64Array(w), flag: false, ...schedule(p, c.dt, c.id, c.clock) };
+    const w = c.outW[0], x0 = toVec(p.x0 ?? 0), { b0, b1 } = dintegratorCoefficients(p, c.id), wrap = String(p.layout ?? '').toLowerCase() === 'wrap-pause';
+    const [lo, hi] = wrap ? wrapLimits(toVec(p.lower ?? -Infinity), toVec(p.upper ?? Infinity)) : [toVec(p.lower ?? -Infinity), toVec(p.upper ?? Infinity)];
+    const s = { w, b0, b1, wrap, lo, hi, x: new Float64Array(w), xi: new Float64Array(w), y: new Float64Array(w), hold: new Float64Array(w), flag: false, ...schedule(p, c.dt, c.id, c.clock) };
     for (let i = 0; i < w; i++) s.x[i] = x0[x0.length === 1 ? 0 : i];
     s.xi.set(s.x); s.hold.set(s.x);
     return s;
@@ -663,9 +743,7 @@ BLOCKS.dintegrator = {
       const u = ins[0];
       for (let i = 0; i < s.w; i++) {
         let v = s.flag ? s.x[i] : s.x[i] + s.b0 * u[u.length === 1 ? 0 : i];
-        const lo = s.lo[s.lo.length === 1 ? 0 : i], hi = s.hi[s.hi.length === 1 ? 0 : i];
-        if (v < lo) v = lo; else if (v > hi) v = hi;
-        s.y[i] = v;
+        s.y[i] = limitTo(v, s.lo[s.lo.length === 1 ? 0 : i], s.hi[s.hi.length === 1 ? 0 : i], s.wrap);
       }
       s.hold.set(s.y);
     }
@@ -673,7 +751,7 @@ BLOCKS.dintegrator = {
   },
   update: (s, ins, c) => {
     if (!hit(s, c.k) || c?.dry) return;
-    const g = integratorGate(ins), u = ins[0];
+    const g = integratorGate(ins, s.wrap), u = ins[0];
     if (g === 2) s.x.set(s.xi);
     else if (g === 1) s.x.set(s.y);
     else for (let i = 0; i < s.w; i++) s.x[i] = s.y[i] + s.b1 * u[u.length === 1 ? 0 : i];
@@ -1515,30 +1593,53 @@ BLOCKS.sigswitch = {
   },
 };
 
-const TWO_PI_3 = 2 * Math.PI / 3;
-/** Park invariante em amplitude: d = 2/3 Σ x_k cos(θ−φ_k), q = −2/3 Σ x_k sin(θ−φ_k), φ = 0, 2π/3, −2π/3 (largura de dq = 2). */
-BLOCKS.abc2dq = {
-  feedthrough: () => true, sampleTime: () => 0,
-  widths: (p, inW, c) => { if (inW[0] !== undefined && inW[0] !== 3) throw new Error(`fastsim: ${c.id}: abc deve ter largura 3`); return [2]; },
-  init: () => ({}),
-  output: (s, ins, outs) => {
-    const x = ins[0], th = ins[1][0], y = outs[0];
-    const c0 = Math.cos(th), s0 = Math.sin(th), c1 = Math.cos(th - TWO_PI_3), s1 = Math.sin(th - TWO_PI_3), c2 = Math.cos(th + TWO_PI_3), s2 = Math.sin(th + TWO_PI_3);
-    y[0] = (2 / 3) * (x[0] * c0 + x[1] * c1 + x[2] * c2);
-    y[1] = -(2 / 3) * (x[0] * s0 + x[1] * s1 + x[2] * s2);
-  },
-};
-BLOCKS.dq2abc = {
-  feedthrough: () => true, sampleTime: () => 0,
-  widths: (p, inW, c) => { if (inW[0] !== undefined && inW[0] !== 2) throw new Error(`fastsim: ${c.id}: dq deve ter largura 2`); return [3]; },
-  init: () => ({}),
-  output: (s, ins, outs) => {
-    const x = ins[0], th = ins[1][0], y = outs[0];
-    y[0] = x[0] * Math.cos(th) - x[1] * Math.sin(th);
-    y[1] = x[0] * Math.cos(th - TWO_PI_3) - x[1] * Math.sin(th - TWO_PI_3);
-    y[2] = x[0] * Math.cos(th + TWO_PI_3) - x[1] * Math.sin(th + TWO_PI_3);
-  },
-};
+/**
+ * Clarke (abc <-> αβ0) and Park (αβ0 <-> dq0) transforms; abc <-> dq0 is their composition. `scaling`: amplitude invariant (default) or power invariant.
+ * `zeroseq` = 'yes' carries the zero-sequence component as the third element. `refaxis`: which axis lies on phase a (α) at theta = 0; `qaxis`: q leads or lags d by 90°.
+ */
+const SQRT3 = Math.sqrt(3);
+function clarke(x, out, power) {
+  const [a, b, c] = x, k = power ? Math.sqrt(2 / 3) : 2 / 3;
+  out[0] = k * (a - (b + c) / 2); out[1] = k * (SQRT3 / 2) * (b - c); out[2] = (a + b + c) * (power ? 1 / SQRT3 : 1 / 3);
+}
+function iclarke(al, be, z, y, power) {
+  const k = power ? Math.sqrt(2 / 3) : 1, z0 = power ? z / SQRT3 : z;
+  y[0] = k * al + z0; y[1] = k * (-al / 2 + (SQRT3 / 2) * be) + z0; y[2] = k * (-al / 2 - (SQRT3 / 2) * be) + z0;
+}
+/** Angles of the d and q axes measured from α. */
+function parkAxes(p, th) {
+  const lead = p.qaxis === 'lag' ? -Math.PI / 2 : Math.PI / 2, d = p.refaxis === 'q' ? th - lead : th;
+  return [d, d + lead];
+}
+function clarkePark(from, to) {
+  return {
+    feedthrough: () => true, sampleTime: () => 0,
+    widths: (p, inW, c) => {
+      const n = from === 'abc' ? 3 : p.zeroseq === 'yes' ? 3 : 2;
+      if (inW[0] !== undefined && inW[0] !== n) throw new Error(`fastsim: ${c.id}: a entrada ${from === 'ab' ? 'αβ' : from} deve ter largura ${n}`);
+      return [to === 'abc' ? 3 : p.zeroseq === 'yes' ? 3 : 2];
+    },
+    init: (p) => ({p: {scaling: p.scaling, zeroseq: p.zeroseq, refaxis: p.refaxis, qaxis: p.qaxis}, ab: new Float64Array(3)}),
+    output: (s, ins, outs) => {
+      const p = s.p, x = ins[0], y = outs[0], ab = s.ab, power = p.scaling === 'power';
+      // input -> αβ0
+      if (from === 'abc') clarke(x, ab, power);
+      else if (from === 'ab') { ab[0] = x[0]; ab[1] = x[1]; ab[2] = x.length > 2 ? x[2] : 0; }
+      else {
+        const [d, q] = parkAxes(p, ins[1][0]);
+        ab[0] = x[0] * Math.cos(d) + x[1] * Math.cos(q); ab[1] = x[0] * Math.sin(d) + x[1] * Math.sin(q); ab[2] = x.length > 2 ? x[2] : 0;
+      }
+      // αβ0 -> output
+      if (to === 'abc') { iclarke(ab[0], ab[1], ab[2], y, power); return; }
+      if (to === 'dq') {
+        const [d, q] = parkAxes(p, ins[1][0]), al = ab[0], be = ab[1];
+        y[0] = al * Math.cos(d) + be * Math.sin(d); y[1] = al * Math.cos(q) + be * Math.sin(q);
+      } else { y[0] = ab[0]; y[1] = ab[1]; }
+      if (y.length > 2) y[2] = ab[2];
+    },
+  };
+}
+for (const [type, from, to] of [['abc2ab', 'abc', 'ab'], ['ab2abc', 'ab', 'abc'], ['abc2dq', 'abc', 'dq'], ['dq2abc', 'dq', 'abc'], ['ab2dq', 'ab', 'dq'], ['dq2ab', 'dq', 'ab']]) BLOCKS[type] = clarkePark(from, to);
 
 /* ------------------------------ script ------------------------------ */
 const asNum = (v) => (v instanceof Float64Array || Array.isArray(v) ? (v.length === 1 ? v[0] : Float64Array.from(v)) : v);
@@ -1572,13 +1673,23 @@ BLOCKS.script = {
     const nin = Number(p.nin ?? inW.length), nout = Number(p.nout ?? 1);
     if (!known(inW.slice(0, nin))) return null;
     if (!c.scriptHost) return Array(nout).fill(1);
-    const args = inW.slice(0, nin).map((w, k) => (isCx(c.inT?.[k]) ? { re: w === 1 ? 0 : new Float64Array(w), im: w === 1 ? 0 : new Float64Array(w) } : w === 1 ? 0 : new Float64Array(w)));
     const sg = scriptSig(p, c, nin);
-    if (sg.withT) args.push(0);
-    if (sg.hasS) args.push(cloneS(c.S0));
-    for (const a of c.A ?? []) args.push(a);
+    const probe = (value) => {   // one trial call with every input element equal to `value`
+      const v = (w) => (w === 1 ? value : new Float64Array(w).fill(value));
+      const args = inW.slice(0, nin).map((w, k) => (isCx(c.inT?.[k]) ? { re: v(w), im: v(w) } : v(w)));
+      if (sg.withT) args.push(0);
+      if (sg.hasS) args.push(cloneS(c.S0));
+      for (const a of c.A ?? []) args.push(a);
+      return c.scriptHost.call(String(p.fn), args, nout + (sg.hasS ? 1 : 0), { probe: true });
+    };
     let r;
-    try { r = c.scriptHost.call(String(p.fn), args, nout + (sg.hasS ? 1 : 0), { probe: true }); } catch (e) {
+    try {
+      try { r = probe(0); } catch (e) {
+        if (!p.equation) throw e;
+        // an equation that has no value at zero (sqrt(x1 - 1)): NaN passes through the math functions and keeps the sizes; 1 as a last resort
+        try { r = probe(NaN); } catch { r = probe(1); }
+      }
+    } catch (e) {
       // a chamada de sondagem usa entradas zero e pode falhar legitimamente (divisão, índice...): cai para saídas escalares
       c.warn?.(`${c.id}: sondagem de larguras de '${p.fn}' falhou (${e?.message ?? e}); assumindo ${nout} saída(s) escalar(es)`);
       return Array(nout).fill(1);
@@ -1594,7 +1705,7 @@ BLOCKS.script = {
     if (!host) throw new Error(`fastsim: ${c.id}: bloco script exige scriptHost`);
     const sg = scriptSig(p, c, nin), extra = c.A ?? [];
     return {
-      host, caller: host.bind?.(), fn: String(p.fn), nin, nout, hasS: sg.hasS, withT: sg.withT, S: sg.hasS ? cloneS(c.S0) : 0, extra,
+      host, caller: host.bind?.(), fn: String(p.fn), label: p.equation ? c.id : String(p.fn), nin, nout, hasS: sg.hasS, withT: sg.withT, S: sg.hasS ? cloneS(c.S0) : 0, extra,
       args: new Array(nin + (sg.withT ? 1 : 0) + (sg.hasS ? 1 : 0) + extra.length),
       cxIn: Array.from({ length: nin }, (_, k) => isCx(c.inT?.[k])), cxOut: c.outW.map((_, j) => isCx(c.outT?.[j])),
       held: c.outW.map((w, j) => new Float64Array(sigLength(w, c.outT?.[j]))), ...schedule(p, c.dt, c.id, c.clock), calls: 0,
@@ -1615,19 +1726,95 @@ BLOCKS.script = {
         if (s.cxOut[j]) {
           if (isCxVal(v)) {
             const n = typeof v.re === 'number' ? 1 : v.re.length;
-            if (2 * n !== h.length) throw new Error(`fastsim: ${s.fn}: saída ${j + 1} mudou de largura (${h.length / 2} -> ${n})`);
+            if (2 * n !== h.length) throw new Error(`fastsim: ${s.label}: saída ${j + 1} mudou de largura (${h.length / 2} -> ${n})`);
             if (n === 1 && typeof v.re === 'number') { h[0] = v.re; h[1] = v.im; } else for (let i = 0; i < n; i++) { h[2 * i] = v.re[i]; h[2 * i + 1] = v.im[i]; }
           } else if (typeof v === 'number') { h[0] = v; h[1] = 0; } else for (let i = 0; i < v.length; i++) { h[2 * i] = v[i]; h[2 * i + 1] = 0; }
           continue;
         }
-        if (isCxVal(v)) throw new Error(`fastsim: ${s.fn}: saída ${j + 1} tornou-se complexa (era real na sondagem)`);
-        if (typeof v === 'number') { if (h.length !== 1) throw new Error(`fastsim: ${s.fn}: saída ${j + 1} mudou de largura`); h[0] = v; }
-        else { if (v.length !== h.length) throw new Error(`fastsim: ${s.fn}: saída ${j + 1} mudou de largura (${h.length} -> ${v.length})`); h.set(v); }
+        if (isCxVal(v)) throw new Error(`fastsim: ${s.label}: saída ${j + 1} tornou-se complexa (era real na sondagem)`);
+        if (typeof v === 'number') { if (h.length !== 1) throw new Error(`fastsim: ${s.label}: saída ${j + 1} mudou de largura`); h[0] = v; }
+        else { if (v.length !== h.length) throw new Error(`fastsim: ${s.label}: saída ${j + 1} mudou de largura (${h.length} -> ${v.length})`); h.set(v); }
       }
       if (s.hasS) s.S = r[s.nout];
     }
     for (let j = 0; j < s.nout; j++) outs[j].set(s.held[j]);
   },
+};
+// The instance owns all C statics and its output is updated once per scheduler tick.
+BLOCKS.simple_c = {
+  feedthrough: () => true,
+  sampleTime: p => Number(p.Ts),
+  widths: (p,inW,c) => { if (!known(inW)) return null; if (inW.some(w => w !== 1)) throw new Error(`fastsim: ${c.id}: Simple C Function accepts scalar inputs only`); return Array(Number(p.nout)).fill(1); },
+  init: (p,c) => { posFinite(Number(p.Ts), 'Ts', c.id); return {controller:createSimpleCInstance(p), held:c.outW.map(()=>new Float64Array(1)), lastTick:-1, ...schedule(p,c.dt,c.id,c.clock)}; },
+  output: (s,ins,outs,c) => {
+    if (!c.dry && hit(s,c.k) && s.lastTick !== c.k) { s.controller.step(ins,s.held); s.lastTick=c.k; }
+    for(let i=0;i<outs.length;i++) outs[i].set(s.held[i]);
+  },
+};
+/* ------------------------------ nlss: espaço de estados não linear ------------------------------ */
+/**
+ * nlss (Non-linear state space; no espírito da S-Function do Simulink e do NonlinearIOSystem do python-control), escrito em EEVL Scripts:
+ *   contínuo (`domain: 'continuous'`):  ẋ = f(x, u, t, args…),  y = g(x, u, t, args…)   (o solver integra x: `method` rk4 | heun | rosenbrock | euler, multistage.js)
+ *   discreto (`domain: 'discrete'`):    x[k+1] = f(x, u, k, args…),  y = g(x, u, k, args…)   (nos instantes offset + k·Ts; saída segurada entre amostras)
+ * `fn` (padrão `f`) e `gn` (padrão `g`) são funções de `scripts.functions`; `gn` vazio ⇒ y = x. As funções recebem x e u como número (largura 1)
+ * ou vetor coluna; u é a concatenação das `nin` entradas; devolvem um vetor com `n` (f) ou `nout` (g) elementos. `x0` define n. As `nout` saídas são escalares.
+ * Sem passagem direta (`feedthrough: 'no'`, padrão) g recebe u = 0 e a saída só depende de x: não há laço algébrico. Com `feedthrough: 'yes'` g vê u do passo.
+ * Contínuo com feedthrough: dentro dos estágios do solver a saída g usa a entrada do passo (retida), pois o bloco não entra no laço re-executado.
+ */
+const nlssDiscrete = (p) => String(p.domain ?? 'continuous').toLowerCase() === 'discrete';
+const nlssFeed = (p) => ['yes', 'true', '1', 'on'].includes(String(p.feedthrough ?? 'no').toLowerCase());
+export const NLSS_METHODS = Object.freeze(['rk4', 'heun', 'rosenbrock', 'euler']);
+function nlssCall(s, name, x, u, tm, want, what) {
+  const a = s.args; a[0] = x.length === 1 ? x[0] : Float64Array.from(x); a[1] = u.length === 1 ? u[0] : Float64Array.from(u); a[2] = tm;
+  const r = s.host.call(name, a, 1, { caller: s.caller })[0];
+  if (isCxVal(r)) throw new Error(`fastsim: ${s.id}: '${name}' (${what}) devolveu valor complexo; o bloco nlss é real`);
+  const v = typeof r === 'number' ? [r] : r;
+  if (!v || v.length !== want) throw new Error(`fastsim: ${s.id}: '${name}' (${what}) devolveu ${v ? v.length : 0} elemento(s); esperado ${want}`);
+  for (let i = 0; i < want; i++) if (!Number.isFinite(v[i])) throw new Error(`fastsim: ${s.id}: '${name}' (${what}) devolveu valor não finito no elemento ${i + 1} (t = ${tm})`);
+  return v;
+}
+function nlssGather(s, ins) { let q = 0; for (let i = 0; i < ins.length; i++) { const v = ins[i]; for (let j = 0; j < v.length; j++) s.u[q++] = v[j]; } return s.u; }
+function nlssOutputs(s, ins, tm, dst) {
+  const u = s.feed ? nlssGather(s, ins) : s.u0;
+  const y = s.gn ? nlssCall(s, s.gn, s.x, u, tm, s.nout, 'saída') : s.x;
+  for (let j = 0; j < s.nout; j++) dst[j][0] = y[j];
+}
+BLOCKS.nlss = {
+  feedthrough: (p) => nlssFeed(p), sampleTime: (p) => (nlssDiscrete(p) ? Number(p.Ts) : 0), extrap: true,
+  widths: (p) => Array(Math.max(1, Number(p.nout ?? 1))).fill(1),
+  init: (p, c) => {
+    const host = c.scriptHost;
+    if (!host) throw new Error(`fastsim: ${c.id}: bloco nlss exige scriptHost`);
+    const disc = nlssDiscrete(p), x0 = Array.from(toVec(p.x0 ?? 0)), n = x0.length;
+    const fn = String(p.fn ?? 'f').trim(), gn = String(p.gn ?? 'g').trim(), nout = c.outW.length, extra = c.A ?? [];
+    const nu = c.inW.reduce((a, b) => a + b, 0), method = String(p.method ?? 'rk4').toLowerCase();
+    if (!fn && n > 0) throw new Error(`fastsim: ${c.id}: nlss com estados exige a função de estado (fn)`);
+    if (!gn && nout !== n) throw new Error(`fastsim: ${c.id}: sem função de saída (gn vazio) y = x: nout (${nout}) deve ser igual ao nº de estados (${n})`);
+    if (!disc && !NLSS_METHODS.includes(method)) throw new Error(`fastsim: ${c.id}: method '${p.method}' inválido (${NLSS_METHODS.join(', ')})`);
+    for (const nm of [fn, gn]) {
+      const ar = nm && host.arity?.(nm);
+      if (ar && !ar.varargin && ar.nin !== 3 + extra.length) throw new Error(`fastsim: ${c.id}: '${nm}' declara ${ar.nin} entrada(s); o bloco nlss passa 3 (x, u, t) + ${extra.length} arg(s)`);
+    }
+    const s = { id: c.id, host, caller: host.bind?.(), fn, gn, n, nout, feed: nlssFeed(p), x: Float64Array.from(x0.length ? x0 : []), u: new Float64Array(nu), u0: new Float64Array(nu),
+      args: new Array(3 + extra.length), disc, ms: disc || n === 0 ? null : method, hold: Array.from({ length: nout }, () => new Float64Array(1)), idx: 0, calls: 0, ...(disc ? schedule(p, c.dt, c.id, c.clock) : {}) };
+    for (let i = 0; i < extra.length; i++) s.args[3 + i] = extra[i];
+    return s;
+  },
+  output: (s, ins, outs, c) => {
+    if (s.disc) {
+      if (!c.dry && hit(s, c.k)) { nlssOutputs(s, ins, s.idx, s.hold); s.calls++; }
+      for (let j = 0; j < s.nout; j++) outs[j][0] = s.hold[j][0];
+      return;
+    }
+    nlssOutputs(s, ins, c.t, outs); s.calls++;
+  },
+  update: (s, ins, c) => {
+    if (!s.disc || c.dry || !hit(s, c.k)) return;
+    if (s.n > 0) { const nx = nlssCall(s, s.fn, s.x, nlssGather(s, ins), s.idx, s.n, 'estado'); for (let i = 0; i < s.n; i++) s.x[i] = nx[i]; }
+    s.idx++;
+  },
+  /** Derivada ẋ = f(x, u, t) com as entradas atuais (usada pelo solver multiestágio, multistage.js). */
+  deriv: (s, ins, t, f, off) => { const d = nlssCall(s, s.fn, s.x, nlssGather(s, ins), t, s.n, 'estado'); for (let i = 0; i < s.n; i++) f[off + i] = d[i]; },
 };
 /** [re,im] intercalado -> {re, im} (número se largura 1; senão Float64Array) para o runtime do EEVL Scripts. */
 function splitCx(u) {
@@ -1668,6 +1855,17 @@ BLOCKS.abs_angle = {
   types: () => ['real', 'real'],
   init: (p, c) => ({ cx: isCx(c.inT?.[0]) }),
   output: (s, ins, outs) => { const z = ins[0], a = outs[0], b = outs[1]; for (let i = 0; i < a.length; i++) { const [re, im] = zin(z, i, s.cx); a[i] = Math.hypot(re, im); b[i] = Math.atan2(im, re); } },
+};
+/** absval: |z| de uma entrada complexa (bloco Funções complexas); o mesmo cálculo de mathfn com fn = abs, que também aceita reais. */
+const absOnly = { fn: 'abs' };
+BLOCKS.absval = {
+  ...BLOCKS.mathfn,
+  widths: (p, inW, c) => BLOCKS.mathfn.widths(absOnly, inW, c),
+  types: (p, inT, c) => BLOCKS.mathfn.types(absOnly, inT, c),
+  init: (p, c) => {
+    if (!isCx(c.inT?.[0])) throw new Error(`fastsim: ${c.id}: o valor absoluto das funções complexas exige entrada complexa (para sinal real use a Função matemática, fn = abs)`);
+    return BLOCKS.mathfn.init(absOnly, c);
+  },
 };
 /** datatype: converte para `to` ∈ bool (≠0), int (arredonda; `round`: round|floor|ceil|trunc), real (identidade) ou complex (im = 0). */
 const ROUND = { round: Math.round, floor: Math.floor, ceil: Math.ceil, trunc: Math.trunc };

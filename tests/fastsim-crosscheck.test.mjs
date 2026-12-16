@@ -9,13 +9,13 @@ import { createInductionMotor } from '../assets/js/fastsim/devices.js';
 import { runModel } from '../assets/js/fastsim/runner.js';
 import { ode45 } from '../assets/js/core/ode.js';
 import { tfToSS, step, lsim } from '../assets/js/core/timeresp.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 /* Cruzamento independente: motor de rede (ZOH exato) x ode45 / fórmulas analíticas / timeresp / equivalente.
  * Erros: maxAbs = max|a-b|; maxRel = maxAbs / escala, com escala = pico da referência (evita divisão por zero perto de 0). */
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-xcheck-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 
 const rows = [];
@@ -32,7 +32,6 @@ test.after(() => {
   rows.forEach((r, i) => console.log(`| ${i + 1} | ${r.name} | ${f(r.maxAbs)} | ${f(r.maxRel)} | ${f(r.tol)} | ${r.ok ? 'sim' : 'NÃO'} |`));
 });
 
-const C = (id, type, ports, params = {}) => ({ id, type, ports, params });
 const model = (components, simulation, extra = {}) => ({ format: 'eevl-fastsim-model', version: 1, name: 'xc', netlist: { components }, simulation: { tStop: 0.01, dt: 1e-5, decimation: 1, ...simulation }, ...extra });
 
 /* Série RLC compartilhada pelos testes 1 e 2 */

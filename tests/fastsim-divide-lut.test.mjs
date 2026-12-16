@@ -9,12 +9,11 @@ import { runModel } from '../assets/js/fastsim/runner.js';
 import { portSpecs } from '../assets/js/fastsim/model.js';
 import { fastsimDomain } from '../assets/js/editor/domains/fastsim.js';
 import { parseModelText, printModelText } from '../assets/js/fastsim/text-model.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fsdl-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
-const C = (id, type, ports, params = {}) => ({ id, type, ports, params });
 const model = (components) => ({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components }, simulation: { tStop: 1e-3, dt: 1e-4, decimation: 1 } });
 const run = (comps) => runModel(model(comps), {}, { loader });
 const K = (id, net, value) => C(id, 'constant', { y: net }, { value });
@@ -38,7 +37,7 @@ test('divide real: valores analíticos e broadcast escalar nos dois lados', asyn
 
 test('divide: portas n e d, saída y; ordem e dtype com entradas inteiras (saída real)', async () => {
   assert.deepEqual(portSpecs('divide', {}).map((p) => p.id), ['n', 'd', 'y']);
-  assert.deepEqual(fastsimDomain.types.divide.ports.map((p) => p.id), ['n', 'd', 'y']);
+  assert.deepEqual(fastsimDomain.types.divide.ports({}).map((p) => p.id), ['n', 'd', 'y']);
   const r = await run([K('A', 'a', 7), K('B', 'b', 2), C('T', 'datatype', { u: 'a', y: 'ai' }, { to: 'int' }), C('T2', 'datatype', { u: 'b', y: 'bi' }, { to: 'int' }),
     C('D', 'divide', { n: 'ai', d: 'bi', y: 'q' }), probe('q')]);
   near(at(r, 'q'), 3.5);   // 7/2 em divisão real, não inteira

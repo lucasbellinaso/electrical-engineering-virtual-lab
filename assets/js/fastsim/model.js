@@ -1,3 +1,4 @@
+import {requireElectricalReferences} from './reference.js';
 /**
  * Modelo do simulador rápido: validação, achatamento hierárquico e compilação para um plano executável
  * (docs/FAST-SIM.md, seções 3 e 5). Aceita o diagrama do editor (`model.diagram`) ou um `model.netlist`
@@ -9,7 +10,7 @@ import { isDrawingType } from '../editor/drawing.js?v=1.1.168';
 import { controlledStyle, validateControlledParams } from '../editor/controlled-source-symbols.js';
 import { createFastsimRegistry, subKeyOf, fmtValue, functionNames, renameFunctions, STRING_PARAMS } from './submodel.js';
 export { STRING_PARAMS };
-import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, LABEL_TYPES, isBundleBlock } from '../editor/domains/fastsim.js';
+import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, pwmChannels, LABEL_TYPES, isBundleBlock } from '../editor/domains/fastsim.js';
 import { BLOCKS, toVec, sineTiming, INTEGRATION_METHODS, sampleRate } from './blocks.js';
 import { createNetwork } from './network.js';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
@@ -61,14 +62,17 @@ export function portSpecs(type, params = {}) {
       ...seq('', poleCount(params) - 1).flatMap((_, k) => [{ id: `p${k + 2}`, dir: 'e' }, { id: `n${k + 2}`, dir: 'e' }])];
     case 'switch_spdt': return [{ id: 'p', dir: 'e' }, { id: 'n', dir: 'e' }, I('g'), { id: 'q', dir: 'e' }];
     case 'product': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
+    case 'divide': return [I('n'), I('d'), O('y')];   // layout (symbolStyle) only moves the pins in the editor
     case 'mux': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
     case 'selector': return [I('u'), ...(params.mode === 'port' ? [I('idx')] : []), O('y')];
+    case 'pwm': { const ch = pwmChannels(params); return [...ch.map((x) => I(x.m)), ...(params.carrier === 'triangle' || params.carrier === 'sawtooth' ? [] : [I('c')]), ...ch.flatMap((x) => [O(x.g), O(x.gn)])]; }
     case 'logic': case 'minmax': return [...seq('u', structural(params, 'n', 2)).map(I), O('y')];
-    case 'integrator': case 'dintegrator': return [I('u'), ...(['reset', 'reset-pause'].includes(params.layout) ? [I('r')] : []), ...(params.layout === 'reset-pause' ? [I('h')] : []), O('y')];   // r: reset, h: pausa (hold)
+    case 'integrator': case 'dintegrator': return [I('u'), ...(['reset', 'reset-pause'].includes(params.layout) ? [I('r')] : []), ...(['reset-pause', 'wrap-pause'].includes(params.layout) ? [I('h')] : []), O('y')];   // r: reset, h: pausa (hold)
     case 'tf': case 'ss': case 'dtf': case 'dss': case 'zpk': case 'rpk': return [I('u'), O('y')];   // resizable boxes (cols x rows): the pins do not change
     case 'mathfn': return [I('u'), ...(params.fn === 'atan2' || params.fn === 'mod' ? [I('v')] : []), O('y')];
     case 'demux': return [I('u'), ...seq('y', structural(params, 'n', 2)).map(O)];
-    case 'script': return [...seq('u', structural(params, 'nin', 1)).map(I), ...seq('y', structural(params, 'nout', 1)).map(O)];
+    case 'expression': return [...seq('u', structural(params, 'nin', 1)).map(I), ...seq('y', structural(params, 'nout', 1)).map(O)];
+    case 'script': case 'nlss': case 'simple_c': return [...seq('u', structural(params, 'nin', 1)).map(I), ...seq('y', structural(params, 'nout', 1)).map(O)];
     case 'port': { const k = params.portKind ?? 'e'; return k === 'in' ? [O('y')] : k === 'out' ? [I('u')] : [{ id: 'p', dir: k }]; }
     case 'diode': return [{ id: 'a', dir: 'e' }, { id: 'k', dir: 'e' }, { id: 'j', dir: 'th' }];   // j is optional (thermal = pin | label)
     case 'igbt': return [{ id: 'c', dir: 'e' }, { id: 'e', dir: 'e' }, I('g'), { id: 'j', dir: 'th' }];   // j is optional (thermal = pin | label; none: ignored)
@@ -194,6 +198,8 @@ function transformerBank(c) {
   });
 }
 /** Shaft pins that may be left open: the far side of an inertia; either side of a bearing; the second side of a damper (`friction`) or of an old torque source (then grounded). */
+/** Command inputs that may stay unconnected: an open one reads 0 (compileModel feeds a constant 0), so the block simply does not receive that command. */
+const COMMAND_PINS = { integrator: ['r', 'h'], dintegrator: ['r', 'h'], latch: ['s', 'r'] };
 const OPTIONAL_SHAFT = { inertia: ['p2'], speed_meter: ['p2'], shaft_torque: ['p', 'p2'], bearing: ['p', 'n'], friction: ['n'], torque_source: ['n'] };
 /**
  * A rigid shaft that carries two or more inertias through its own links (the far side of a wheel, a torque meter, a gear pair) or in parallel is singular for the network
@@ -406,6 +412,7 @@ export function flattenModel(model, library) {
       const params = { ...c.params };
       if (typeof params.state === 'string' && stateSet?.has(params.state)) params.state = stag + params.state;
       if (fnMap?.size && typeof params.fn === 'string' && fnMap.has(params.fn)) params.fn = fnMap.get(params.fn);
+      if (fnMap?.size && c.type === 'nlss' && typeof params.gn === 'string' && fnMap.has(params.gn)) params.gn = fnMap.get(params.gn);
       if (scopeTag && c.type === 'probe') params.name = prefix + String(params.name || c.id);
       if (scopeTag && c.type === 'to_file') params.file = prefix.replace(/[\\/]/g, '_') + String(params.file || c.id);
       if (scopeTag && METER_SIGNAL_PORT[c.type] && params.name) params.name = prefix + String(params.name);   // signal name of a named meter
@@ -448,7 +455,7 @@ export function validateFlat(flat) {
     for (const p of specs) {
       const net = c.ports[p.id];
       if (net === undefined) {
-        if (optional.has(p.id)) continue;
+        if (optional.has(p.id) || COMMAND_PINS[c.type]?.includes(p.id)) continue;
         if (p.dir === 'out') continue;
         if (c.type === 'port') continue;
         errors.push(`${c.id}.${p.id}: porta não conectada`);
@@ -674,6 +681,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       let val = resolved.params?.[c.id]?.[k];
       if (val === undefined) {
         val = c.params[k] ?? dflt[k];
+        if (c.params[k] === undefined && val === '2*pi') val = 2 * Math.PI;   // the default of `unwrap.period`: an expression that is not a literal
         if (typeof val === 'string' && !STRING_PARAMS.has(k)) {
           try { val = parseLiteral(val); } catch { throw new Error(`fastsim: ${c.id}.${k} = '${val}' não foi avaliado`); }
         }
@@ -722,6 +730,13 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const scalarSigs = [];
   const sensorSig = new Map();
   for (const c of comps.values()) {
+    // command inputs left open read 0 (a constant block feeds the pin)
+    for (const pin of COMMAND_PINS[c.type] ?? []) {
+      if (c.ports[pin] !== undefined || !c.specs.some((s) => s.id === pin)) continue;
+      const net = `${c.id}.${pin}`, k = { id: `${c.id}_${pin}0`, type: 'constant', params: { value: 0 }, ports: { y: net }, specs: [{ id: 'y', dir: 'out' }] };
+      blocks.push({ id: k.id, type: 'constant', comp: k, outSig: [outSigOf(k, 'y')], inSig: [] });
+      c.ports = { ...c.ports, [pin]: net };
+    }
     if (CONTROLLED_AC[c.type]) {   // AC source with external amplitude / frequency / phase: an `acgen` block writes the value of each phase
       const n = CONTROLLED_AC[c.type], amp = c.type.startsWith('v') ? 'Vpk' : 'Ipk';
       const ports = {};
@@ -746,7 +761,21 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         return sig;
       });
     }
-    if (BLOCKS[c.type]) {
+    // PWM with an internal carrier or several inputs: one `carrier` block (if internal) and one two-input `pwm` per modulating signal
+    if (c.type === 'pwm' && ((c.params.carrier ?? 'external') !== 'external' || pwmChannels(c.params).length > 1)) {
+      let carrierNet = c.ports.c;
+      if ((c.params.carrier ?? 'external') !== 'external') {
+        const { f, min, max, phase } = c.params;
+        const car = { id: `${c.id}_car`, type: 'carrier', params: { f, min, max, phase, duty: c.params.carrier === 'sawtooth' ? 1 : 0.5 }, ports: { y: `${c.id}.car` }, specs: [{ id: 'y', dir: 'out' }] };
+        blocks.push({ id: car.id, type: 'carrier', comp: car, outSig: [outSigOf(car, 'y')], inSig: [] });
+        carrierNet = car.ports.y;
+      }
+      pwmChannels(c.params).forEach((ch, k) => {
+        const id = k ? `${c.id}_p${k + 1}` : c.id;
+        const one = { id, type: 'pwm', params: { deadTime: c.params.deadTime }, ports: { m: c.ports[ch.m], c: carrierNet }, specs: [{ id: 'm', dir: 'in' }, { id: 'c', dir: 'in' }] };
+        blocks.push({ id, type: 'pwm', comp: one, outSig: [outSigOf(c, ch.g), outSigOf(c, ch.gn)], inSig: [] });
+      });
+    } else if (BLOCKS[c.type]) {
       const outs = c.specs.filter((s) => s.dir === 'out').map((s) => outSigOf(c, s.id));
       blocks.push({ id: c.id, type: c.type, comp: c, outSig: outs, inSig: [] });
     } else if (c.type === 'port') {
@@ -1020,54 +1049,56 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       case 'transformer': case 'transformer3': case 'transformer4': case 'transformer5': case 'transformer6': {
         const nw = t === 'transformer' ? 2 : Number(t.slice(11));
         const pn = (k) => (nw === 2 ? (k === 1 ? ['p1', 'p2'] : ['s1', 's2']) : [`w${k}a`, `w${k}b`]);
-        const n1 = num(c, 'n1'), rp = c.params.rpar ? num(c, 'rpar') : 1e9, lm = num(c, 'lm');
-        if (!n1) throw new Error(`fastsim: ${id}: n1 deve ser ≠ 0`);
-        // legs of a three-phase transformer on a shared core: magnetizing matrix with self `lmSelf` and mutual `lmMut` (see transformerBank); alone: the plain lm
-        const zs = c.zs;
+        if (c.params.ideal !== undefined && c.params.ideal !== 'auto') throw new Error(`fastsim: ${id}: ideal foi substituído por level=ideal/equivalent/coupled`);
+        const level = c.params.level ?? 'equivalent';
+        if (!['ideal', 'equivalent', ...(nw === 2 ? ['coupled'] : [])].includes(level)) throw new Error(`fastsim: ${id}: nível de transformador inválido`);
+        let lm = level === 'ideal' ? 0 : num(c, 'lm');
+        // legs of a three-phase transformer on a shared core (transformerBank): magnetizing matrix with self `lmSelf` and mutual `lmMut` between the `_Lm` of the legs; alone: the plain lm
+        const zs = level === 'equivalent' ? c.zs : undefined;
         if (zs && !(zs.lm0 > 0 && lm > 0)) throw new Error(`fastsim: ${zs.base}: lm0 deve ser > 0 (ou 0 para fases independentes) e exige lm > 0`);
         const lmSelf = zs ? (zs.lm0 + 2 * lm) / 3 : lm, lmMut = zs ? (zs.lm0 - lm) / 3 : 0;
         const prevLegs = zs ? Array.from({ length: zs.leg }, (_, j) => `${zs.base}_${'abc'[j]}`) : [];
-        const allLl0 = Array.from({ length: nw }, (_, k) => num(c, `ll${k + 1}`)).every((x) => x === 0);
-        const im = String(c.params.ideal ?? 'auto').trim().toLowerCase();
-        if (!['auto', 'true', 'false', '1', '0'].includes(im)) throw new Error(`fastsim: ${id}: ideal deve ser 'auto', 'true' ou 'false'`);
-        const ideal = im === 'true' || im === '1' || (im === 'auto' && allLl0);
-        if (ideal) {
-          // Transformador ideal: restrições exatas v1/n1 = vk/nk e Σ nk ik = 0 (elementos XF entre o enrolamento 1 e cada k ≥ 2); sem estados.
-          // lm > 0 acrescenta a indutância de magnetização em paralelo ao enrolamento 1 (depois da resistência série r1); lm = 0: sem magnetização.
-          if (!allLl0) throw new Error(`fastsim: ${id}: ideal=true exige ll1..ll${nw} = 0 (dispersão: use ideal=false, ou um indutor externo em série)`);
-          if (!(lm >= 0)) throw new Error(`fastsim: ${id}: lm deve ser >= 0`);
-          const win = [];
-          for (let k = 1; k <= nw; k++) {
-            const nk = num(c, `n${k}`), rk = num(c, `r${k}`);
-            if (!nk) throw new Error(`fastsim: ${id}: n${k} deve ser ≠ 0`);
-            const [pa, pb] = pn(k);
-            let na = node(c, pa);
-            if (rk > 0) { E.elements.push({ id: `${id}_R${k}`, kind: 'R', a: na, b: `${id}.r${k}`, value: rk }); na = `${id}.r${k}`; }
-            win.push({ a: na, b: node(c, pb), n: nk });
+        let rp = level === 'equivalent' ? num(c, 'rpar') : 0;
+        let turns = Array.from({length: nw}, (_, k) => num(c, `n${k + 1}`));
+        let leak = Array.from({length: nw}, (_, k) => level === 'equivalent' ? num(c, `ll${k + 1}`) : 0);
+        if (level === 'coupled') {
+          const l1 = num(c, 'L1'), l2 = num(c, 'L2'), k = num(c, 'k');
+          if (!(l1 > 0 && l2 > 0 && k >= 0 && k <= 1)) throw new Error(`fastsim: ${id}: L1, L2 > 0; 0 ≤ k ≤ 1`);
+          if (k < 1) {
+            for (let j = 1; j <= 2; j++) {
+              const [a, b] = pn(j), r = num(c, `r${j}`);
+              if (!(r >= 0)) throw new Error(`fastsim: ${id}: r${j} deve ser ≥ 0`);
+              const na = r > 0 ? `${id}.r${j}` : node(c, a);
+              if (r > 0) E.elements.push({id: `${id}_R${j}`, kind: 'R', a: node(c, a), b: na, value: r});
+              E.elements.push({id: `${id}_L${j}`, kind: 'L', a: na, b: node(c, b), value: j === 1 ? l1 : l2, i0: 0});
+            }
+            E.elements.push({kind: 'M', l1: `${id}_L1`, l2: `${id}_L2`, value: k * Math.sqrt(l1 * l2)});
+            break;
           }
-          // two or more delta sides with ideal windings and no series resistance: the current circulating in the deltas is indeterminate (no impedance fixes it)
-          if (c.dd && !Array.from({ length: nw }, (_, k) => num(c, `r${k + 1}`) > 0).some(Boolean)) throw new Error(`fastsim: ${zs?.base ?? id.replace(/_[abc]$/, '')}: triângulo-triângulo ideal (dois lados ou mais em triângulo): a corrente que circula nos triângulos fica indeterminada. Use r > 0 em algum enrolamento, ou dispersão (ll > 0 com ideal=false)`);
-          if (lm > 0) E.elements.push({ id: `${id}_Lm`, kind: 'L', a: win[0].a, b: win[0].b, value: lmSelf, i0: 0, rpar: rp });
-          for (const pl of prevLegs) E.elements.push({ kind: 'M', l1: `${pl}_Lm`, l2: `${id}_Lm`, value: lmMut });
-          for (let k = 2; k <= nw; k++) E.elements.push({ id: `${id}_X${k}`, kind: 'XF', a: win[0].a, b: win[0].b, sa: win[k - 1].a, sb: win[k - 1].b, ratio: win[0].n / win[k - 1].n });
-          break;
+          // Perfect coupling is represented exactly without a singular inductance matrix.
+          lm = l1; turns = [1, Math.sqrt(l2 / l1)];
         }
-        // Indutâncias acopladas: Lm referido ao enrolamento 1; enrolamento k: Lk = ll_k + Lm (n_k/n_1)², Mjk = Lm n_j n_k / n_1² (acoplamento total do fluxo de magnetização)
-        if (!(lm > 0)) throw new Error(`fastsim: ${id}: lm deve ser > 0 com ideal=false`);
-        const nk = [];
-        for (let k = 1; k <= nw; k++) {
-          const n = num(c, `n${k}`), rk = num(c, `r${k}`);
-          if (!n) throw new Error(`fastsim: ${id}: n${k} deve ser ≠ 0`);
-          nk.push(n);
-          const lmk = lmSelf * (n / n1) ** 2, llk = Math.max(num(c, `ll${k}`), 1e-4 * lmk);   // ll = 0 com ideal=false -> k ≈ 0,9999 (aproximação antiga, só para comparação)
-          const [pa, pb] = pn(k);
-          let na = node(c, pa);
-          if (rk > 0) { E.elements.push({ id: `${id}_R${k}`, kind: 'R', a: na, b: `${id}.r${k}`, value: rk }); na = `${id}.r${k}`; }
-          E.elements.push({ id: `${id}_L${k}`, kind: 'L', a: na, b: node(c, pb), value: llk + lmk, i0: 0, rpar: rp });
-          for (let j = 1; j < k; j++) E.elements.push({ kind: 'M', l1: `${id}_L${j}`, l2: `${id}_L${k}`, value: lmSelf * nk[j - 1] * n / (n1 * n1) });
+        if (!(lm >= 0 && rp >= 0) || turns.some((n) => !(n > 0)) || leak.some((l) => !(l >= 0))) throw new Error(`fastsim: ${id}: espiras > 0; lm, rpar, dispersões ≥ 0`);
+        if (rp > 0 && rp < 1e3) warnings.push(`${id}: rpar = ${rp} Ω em paralelo ao núcleo; valor baixo pode curto-circuitar o enrolamento. Use uma resistência elevada (ex.: 100 MΩ), ou 0 para desativar.`);
+        const win = [];
+        for (let j = 1; j <= nw; j++) {
+          const [pa, pb] = pn(j), r = level === 'ideal' ? 0 : num(c, `r${j}`);
+          if (!(r >= 0)) throw new Error(`fastsim: ${id}: r${j} deve ser ≥ 0`);
+          let a = node(c, pa);
+          if (r > 0) { const b = `${id}.r${j}`; E.elements.push({id: `${id}_R${j}`, kind: 'R', a, b, value: r}); a = b; }
+          if (leak[j - 1] > 0) {
+            const b = `${id}.ll${j}`;
+            // Explicit 1 TΩ regularization of inductor cutsets; no artificial leakage inductance.
+            E.elements.push({id: `${id}_Ll${j}`, kind: 'L', a, b, value: leak[j - 1], i0: 0, rpar: 1e12}); a = b;
+          }
+          win.push({a, b: node(c, pb)});
         }
-        // other legs on the same core: the mutual of the magnetizing matrix, scaled by the turns of the two windings
-        if (zs) for (const pl of prevLegs) for (let j = 1; j <= nw; j++) for (let k = 1; k <= nw; k++) E.elements.push({ kind: 'M', l1: `${pl}_L${j}`, l2: `${id}_L${k}`, value: lmMut * nk[j - 1] * nk[k - 1] / (n1 * n1) });
+        // two or more delta sides: the current circulating in the deltas is fixed only by a series impedance (r or leakage); with none it is indeterminate
+        if (c.dd && Array.from({length: nw}, (_, k) => (level === 'ideal' ? 0 : num(c, `r${k + 1}`)) + leak[k]).every((x) => x === 0)) throw new Error(`fastsim: ${zs?.base ?? id.replace(/_[abc]$/, '')}: triângulo-triângulo sem impedância série (dois lados ou mais em triângulo): a corrente que circula nos triângulos fica indeterminada. Use o nível equivalente com r > 0 ou dispersão (ll > 0) em algum enrolamento`);
+        if (lm > 0) E.elements.push({id: `${id}_Lm`, kind: 'L', ...win[0], value: lmSelf, i0: 0, rpar: rp});
+        else if (rp > 0) E.elements.push({id: `${id}_Rc`, kind: 'R', ...win[0], value: rp});
+        for (const pl of prevLegs) E.elements.push({kind: 'M', l1: `${pl}_Lm`, l2: `${id}_Lm`, value: lmMut});
+        for (let j = 2; j <= nw; j++) E.elements.push({id: `${id}_X${j}`, kind: 'XF', ...win[0], sa: win[j - 1].a, sb: win[j - 1].b, ratio: turns[0] / turns[j - 1]});
         break;
       }
       case 'voltmeter': E.probes.push({ id: `${id}.v`, type: 'v', a: node(c, 'p'), b: meterGrounded(c.params) ? '0' : node(c, 'n') }); E.sensors.push({ sig: sensorSig.get(id), probe: `${id}.v` }); break;
@@ -1164,6 +1195,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
 
   const build = (dom, domain, label) => {
     if (!dom.elements.length) return null;
+    if (domain === 'electrical') requireElectricalReferences(dom.elements);
     if (!dom.elements.some((e) => e.a === '0' || e.b === '0')) throw new Error(`fastsim: rede ${label} sem referência (use ${label === 'elétrica' ? 'ground' : label === 'mecânica' ? 'mech_ground' : 'thermal_ground/ambient'})`);
     let net;
     try { net = createNetwork({ domain, elements: dom.elements, probes: dom.probes }); } catch (e) { e.message = `${e.message} [rede ${label}]`; throw e; }

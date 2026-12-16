@@ -135,6 +135,7 @@ function normalizeParamSchema(name, s, where) {
   if (s.default === undefined) fail('invalid-descriptor', `${where}.${name}: default obrigatório.`);
   out.default = s.default;
   checkParamValue(out, name, s.default, 'invalid-descriptor');
+  if (s.multiline === true && s.type === 'string') out.multiline = true;
   if (s.since === true) out.since = true;   // added after documents existed: older files take the default (fillMissingParams)
   if (Array.isArray(s.sameSymbol) && s.type === 'enum') out.sameSymbol = s.sameSymbol.map((g) => [...g].filter((o) => out.options.includes(o)));   // enum options drawn alike: the inspector shows one icon per group
   if (s.unique === true) out.unique = true;   // text that must differ (case-insensitive) from the same parameter of the other components that use it (checked by the inspector)
@@ -275,7 +276,7 @@ export function validateTypeDescriptor(type, domainId, d) {
     if (!isObj(v) || typeof v.param !== 'string' || !Array.isArray(v.options) || v.options.some((o) => !isObj(o) || typeof o.value !== 'string' || typeof o.type !== 'string')) fail('invalid-descriptor', `${where}: variants deve ser {param, options:[{value, type}]}.`);
     const sp = v.split;   // optional: the component can also be replaced by `counts` separate components of another type: {type, counts:[n..], make(params, count) -> [{...params, partnerIndexes?}]}
     if (sp !== undefined && (!isObj(sp) || typeof sp.type !== 'string' || !Array.isArray(sp.counts) || sp.counts.some((n) => !Number.isInteger(n) || n < 2) || typeof sp.make !== 'function')) fail('invalid-descriptor', `${where}: variants.split inválido.`);
-    variants = Object.freeze({param: v.param, options: Object.freeze(v.options.map((o) => Object.freeze({value: o.value, type: o.type, ...(o.labelKey ? {labelKey: o.labelKey} : {})}))), ...(v.byId === true ? {byId: true} : {}), ...(sp ? {split: Object.freeze({type: sp.type, counts: Object.freeze([...sp.counts]), make: sp.make})} : {})});
+    variants = Object.freeze({param: v.param, options: Object.freeze(v.options.map((o) => Object.freeze({value: o.value, type: o.type, ...(o.labelKey ? {labelKey: o.labelKey} : {})}))), ...(v.byId === true ? {byId: true} : {}), ...(typeof v.role === 'function' ? {role: v.role} : {}), ...(sp ? {split: Object.freeze({type: sp.type, counts: Object.freeze([...sp.counts]), make: sp.make})} : {})});
   }
   const pivot = Object.freeze(checkPoint(d.pivot ?? {x: 0, y: 0}, `${where}.pivot`));
   let netLabel;
@@ -588,7 +589,11 @@ function coincidences(state, registry, comps) {
   const groups = new Map();
   for (const {c, ports} of comps) for (const p of ports) { const k = posKey(p.position); if (!groups.has(k)) groups.set(k, []); groups.get(k).push({key: `p:${c.id}.${p.id}`, c, p}); }
   const ok = (a, b) => {
-    if (a.c.id === b.c.id || a.p.kind !== 'electrical' || b.p.kind !== 'electrical' || a.p.domain !== b.p.domain) return false;
+    if (a.c.id === b.c.id) return false;
+    // signal pins (Fast Sim): an output touching an input is connected, as with a wire (same pair rule; two inputs or two outputs are not)
+    const sig = (q) => q.kind === 'signal-in' || q.kind === 'signal-out';
+    if (sig(a.p) && sig(b.p)) return checkPortCompatibility(a.p, b.p).ok;
+    if (a.p.kind !== 'electrical' || b.p.kind !== 'electrical' || a.p.domain !== b.p.domain) return false;
     if (registry.hasPackage?.(a.p.domain)) { const rule = registry.getPackage(a.p.domain).connectionRules; if (rule) { const r = rule(a.p, b.p); if (!r || r.ok !== true) return false; } }
     return true;
   };
@@ -636,13 +641,17 @@ export function computeNets(state, registry) {
     for (const {c, ports} of comps) for (const p of ports) { if (p.kind !== 'any') kindOf.set(`p:${c.id}.${p.id}`, p.kind === 'electrical' ? 'e' : p.kind === 'bundle' ? 'b' : 's'); }
     const kinds = new Map();
     const kindsOf = (k) => { const r = find(k); if (!kinds.has(r)) { const set = new Set(); for (const [pk, kd] of kindOf) if (find(pk) === r) set.add(kd); kinds.set(r, set); } return kinds.get(r); };
-    const tryUnion = (a, b) => {
+    const drivers = new Set();   // signal outputs that drive their net (a relay output does not count): two of them must not end up in one net
+    for (const {c, ports} of comps) for (const p of ports) if (p.kind === 'signal-out' && !p.relay) drivers.add(`p:${c.id}.${p.id}`);
+    const driversIn = (...roots) => { let n = 0; for (const d of drivers) if (roots.includes(find(d))) n++; return n; };
+    const tryUnion = (a, b, single = false) => {
       if (find(a) === find(b)) return true;
       const merged = new Set([...kindsOf(a), ...kindsOf(b)]);
       if (merged.size > 1) return false;
+      if (single && merged.has('s') && driversIn(find(a), find(b)) > 1) return false;   // touching pins only (a wire end on a pin keeps its former behaviour)
       union(a, b); kinds.clear(); return true;
     };
-    for (const [a, b] of co.pairs) if (tryUnion(a, b)) { touched.add(a); touched.add(b); }
+    for (const [a, b] of co.pairs) if (tryUnion(a, b, true)) { touched.add(a); touched.add(b); }
     for (const [w, pk] of co.links) if (tryUnion(w, pk)) touched.add(pk);
   }
   const coRoots = new Set([...touched].map(find));

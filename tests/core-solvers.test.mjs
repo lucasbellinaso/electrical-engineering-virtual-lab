@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {fsolve, numjac} from '../assets/js/core/solvers.js';
+import { nearAbs as near } from './helpers/harness.mjs';
 
 // Fixture gerada por scripts/reference/gen_solvers.py (scipy.optimize.root, hybr, tol 1e-14).
 const FIX = JSON.parse(readFileSync(new URL('./fixtures/core-solvers.json', import.meta.url), 'utf8'));
@@ -14,7 +15,6 @@ const TOL = {
   jacCen: 1e-8,     // diferença central: erro O(ε^(2/3)) ≈ 4e-11 relativo
   res: 1e-12,       // resíduo final pedido nos testes (tolFun)
 };
-const near = (a, b, tol, msg = '') => assert.ok(Math.abs(a - b) <= tol, `${msg} ${a} vs ${b} (tol ${tol})`);
 const nearVec = (a, b, tol, msg = '') => { assert.equal(a.length, b.length, `${msg} tamanhos`); a.forEach((v, i) => near(v, b[i], tol, `${msg}[${i}]`)); };
 
 // Problemas (mesmas definições do gerador), com Jacobiano analítico.

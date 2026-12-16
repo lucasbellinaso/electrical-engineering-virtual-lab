@@ -10,10 +10,10 @@ import { toNetlist, validateModel, portSpecs } from '../assets/js/fastsim/model.
 import { createRegistry, createDocument, fromJSON, componentPorts } from '../assets/js/editor/document.js';
 import { createCommandStack } from '../assets/js/editor/commands.js';
 import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_CATEGORIES, getSpec, normalizeComponent, normalizeDiagram } from '../assets/js/editor/domains/fastsim.js';
+import { C, makeLoader } from './helpers/harness.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'eevl-fscp-'));
-let seq = 0;
-const loader = (code) => { const f = join(dir, `m${seq++}.mjs`); writeFileSync(f, code); return import(pathToFileURL(f).href); };
+const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 const registry = createRegistry([fastsimDomain]);
 const ids = (type, params) => componentPorts(registry, { type, params: { ...Object.fromEntries(Object.entries(registry.getType(type).params).map(([k, s]) => [k, s.default])), ...params } }).map((p) => p.id);
@@ -83,7 +83,6 @@ test('old files: sum3 / mux4 / demux3 / script3 / script1 open as the base type 
 });
 
 test('simulation: sum with three signs, n-ary product, mux n=3', async () => {
-  const C = (id, type, ports, params = {}) => ({ id, type, ports, params });
   const m = { format: 'eevl-fastsim-model', version: 1, name: 't', simulation: { tStop: 0.02, dt: 0.01, decimation: 1 }, netlist: { components: [
     C('A', 'constant', { y: 'a' }, { value: 2 }), C('B', 'constant', { y: 'b' }, { value: 3 }), C('K', 'constant', { y: 'c' }, { value: 4 }),
     C('S', 'sum', { u1: 'a', u2: 'b', u3: 'c', y: 's' }, { signs: '+-+' }), C('P', 'product', { u1: 'a', u2: 'b', u3: 'c', y: 'p' }, { n: 3 }),
