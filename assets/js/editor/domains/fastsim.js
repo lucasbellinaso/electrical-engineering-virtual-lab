@@ -1,3 +1,4 @@
+import {gainBoxSize, gainDisplayArea, fitGainDisplay, GAIN_MAX_LABEL_WIDTH} from './fastsim-display-areas.js';
 // Domain package "fastsim" of the generic visual editor: components of the fast switched-systems simulator (docs/FAST-SIM.md, section 4).
 // Pure data, no DOM. Numeric parameters are TEXT (type 'string'): the editor's 'number' type rejects strings, and FAST-SIM.md allows every
 // parameter to be a number or an expression of the EEVL Scripts language evaluated after `init` ('Vdc/2', '[1 2; 3 4]', '1e-3').
@@ -9,6 +10,7 @@
 // survive only as package aliases (FASTSIM_ALIASES) that fromJSON migrates to the base type with the matching params, so old files still open.
 // The submodel connection is ONE editor type, `port`, whose parameter `portKind` (e|m|th|in|out) decides its pin; the old port_e, port_m, ... are package aliases too.
 import {evalConstant} from '../../fastsim/sample-rate.js';
+import {dynamicLabelLayout, fitDynamicLabel} from './fastsim-dynamic-label-size.js';
 import {formatSig} from '../../util.js';
 import {circleStyleFor} from '../block-symbols.js?v=1.1.183';
 import {transformerLayout, transformerPortIds} from '../transformer-symbol.js?v=1.1.183';
@@ -59,8 +61,11 @@ const intTxt = (def, min, max) => ({type: 'string', default: def, integer: true,
 /** Signal block whose pins depend on its parameters: layout(params) -> {ins:[ids], outs:[ids]}; the symbol box follows (grows with the pin count). */
 function dynBlock(type, layout, o = {}) {
   const lay = (p) => { const {ins, outs} = layout(p); return blockPorts(ins, outs, o.W ?? 80, o.centre); };
-  const first = lay(Object.fromEntries(Object.entries(o.params ?? {}).map(([k, s]) => [k, s.default])));
-  def(type, {...o, layout: lay, W: first.W, H: first.H, ports: first.ports});
+  const named = ['expression', 'script', 'simple_c'].includes(type);
+  const sizedLayout = named ? (p) => dynamicLabelLayout(p, lay) : lay;
+  const params = named ? {...o.params, cols: count(5, 5, 20), rows: count(2, 2, 24)} : o.params;
+  const first = sizedLayout(Object.fromEntries(Object.entries(params ?? {}).map(([k, s]) => [k, s.default])));
+  def(type, {...o, params, ...(named ? {fitDisplay: fitDynamicLabel} : {}), layout: sizedLayout, W: first.W, H: first.H, ports: first.ports});
 }
 /**
  * Blocks whose box the person can enlarge (long coefficients or matrices that do not fit): `cols` x `rows` cells of 20 px, the default (4 x 2) being the usual 80 x 40.
@@ -73,7 +78,7 @@ function resizableBlock(type, ins, outs, o = {}) {
   const defaults = type === 'ss' || type === 'dss' ? {cols: 8, rows: 3} : {cols: 4, rows: 2};
   const lay = (p) => { const {W, H} = boxSize({...defaults, ...p}); return {W, H, ports: [...ins.map((id) => port('in', id, 0, H / 2)), ...outs.map((id) => port('out', id, W, H / 2))]}; };
   const first = lay(defaults);
-  def(type, {...o, ...(['tf', 'ss'].includes(type) ? {fitDisplay: (params, text) => labelBoxParams(type, params, text)} : {}), layout: lay, W: first.W, H: first.H, ports: first.ports,
+  def(type, {...o, ...(['tf', 'ss'].includes(type) ? {fitDisplay: (params, text, metrics) => labelBoxParams(type, params, text, metrics)} : {}), layout: lay, W: first.W, H: first.H, ports: first.ports,
     params: {...(o.params ?? {}), cols: count(defaults.cols, BOX_COLS.min, BOX_COLS.max), rows: count(defaults.rows, BOX_ROWS.min, BOX_ROWS.max)}});
 }
 const seqIds = (pre, n) => Array.from({length: n}, (_, i) => pre + (i + 1));
@@ -423,7 +428,17 @@ block('random', [], ['y'], {prefix: 'SRC', variants: SIGNAL, cat: 'variant', par
   sigma: {...num('1', ''), when: {dist: ['gaussian']}}, min: {...num('-1', ''), when: {dist: ['uniform']}}, max: {...num('1', ''), when: {dist: ['uniform']}}, period: num('1e-3', 's'), seed: num('1', '')}});
 // Same graphic variants as the EEVL Spice blocks (block-symbols.js BLOCK_SYMBOL_STYLES): gain triangle | square, sum circle | box. Last in `params` (the first one is the positional value of the text model).
 const blockStyle = (opts) => ({symbolStyle: {type: 'enum', options: opts, default: opts[0], since: true}});
-block('gain', ['u'], ['y'], {prefix: 'G', cat: 'linear', W: 60, params: {K: txt('1'), ...blockStyle(['triangle', 'square'])}, val: ['K', '']});
+{
+  const layout = p => {
+    const {W, H} = gainBoxSize(p);
+    return {W, H, ports: [port('in', 'u', 0, H / 2), port('out', 'y', W, H / 2)]};
+  };
+  const base = layout({});
+  def('gain', {prefix: 'G', cat: 'linear', sym: 'gain', ...base, layout,
+    params: {K: txt('1'), ...blockStyle(['triangle', 'square']), cols: {...count(3, 3, 20), when: {symbolStyle: ['square']}}, rows: {...count(2, 2, 12), when: {symbolStyle: ['square']}}},
+    val: ['K', ''], fitDisplay: fitGainDisplay,
+    displayMaxWidth: p => p.symbolStyle === 'square' ? GAIN_MAX_LABEL_WIDTH : gainDisplayArea(p).width});
+}
 // Sum: five layouts (icons, `symbolStyle`): circle (2 inputs: left + below), circle-tb (2: above + below), circle3 (3: left, below, above), box (box with Σ,
 // 4 or more inputs) and circle-sigma (Fast Sim only: ONE input with a vector, circle with Σ inside, y = the sum of its elements; same as over = elements).
 // The layout defines the number of signs (inputs); choosing one or changing the signs keeps them linked (derive).
@@ -908,7 +923,7 @@ export function integratorHint(name, raw, params) {
 const PIVOT_GRID = 10;
 export const pivotOfBox = (W, H) => ({x: Math.floor(W / 2 / PIVOT_GRID + 0.5) * PIVOT_GRID, y: Math.floor(H / 2 / PIVOT_GRID + 0.5) * PIVOT_GRID});
 function descriptor(type, s) {
-  if (s.fitDisplay) return {...descriptorWithoutFit(type, s), fitDisplay: s.fitDisplay};
+  if (s.fitDisplay) return {...descriptorWithoutFit(type, s), fitDisplay: s.fitDisplay, ...(s.displayMaxWidth ? {displayMaxWidth: s.displayMaxWidth} : {})};
   return descriptorWithoutFit(type, s);
 }
 function descriptorWithoutFit(type, s) {

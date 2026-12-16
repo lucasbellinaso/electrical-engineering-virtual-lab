@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {fastsimDomain, boxSize, getSpec} from '../assets/js/editor/domains/fastsim.js';
 
 const T = fastsimDomain.types;
-const RESIZABLE = ['tf', 'ss'];   // dtf / dss are engine-only now (tf / ss with domain=discrete)
+const RESIZABLE = ['tf', 'ss', 'expression', 'script', 'simple_c', 'gain'];   // dtf / dss are engine-only now (tf / ss with domain=discrete)
 
 test('default sizes give state-space equations room while keeping pins on the grid', () => {
   for (const [id, w, h, cols, rows] of [['tf', 80, 40, 4, 2], ['ss', 160, 60, 8, 3]]) {
@@ -29,6 +29,6 @@ test('text from a netlist (strings) works and anything out of range falls back t
   assert.deepEqual(boxSize({cols: 4.5}), {W: 80, H: 40});
 });
 
-test('only these four blocks got the size parameters', () => {
+test('only resizable blocks got the size parameters', () => {
   for (const [id, d] of Object.entries(T)) assert.equal('cols' in (d.params ?? {}), RESIZABLE.includes(id), id);
 });

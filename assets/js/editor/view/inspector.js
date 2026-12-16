@@ -5,6 +5,7 @@
 // the field that changed; typed fields (numbers, expressions, names, text) still wait for OK / Apply.
 import {VOLTMETER_STYLE_ROWS} from '../meter-symbols.js?v=1.1.183';
 import {EditorError, DISPLAY_TEXT_MAX, checkParamValue, checkLabelName, displayOf, LABEL_POSITIONS, linkedGroup, paramActiveByWhen} from '../document.js?v=1.1.183';
+import {measureDisplayLabel, DISPLAY_MAX_WIDTH} from '../domains/display-label-layout.js';
 
 const h = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -153,7 +154,8 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
       input.addEventListener('input', () => { err.textContent = ''; input.setAttribute('aria-invalid', 'false'); });
     }
     if (!d.netLabel && !d.annotation && !d.fixedLabel && !d.drawing) {   // text drawn beside the symbol in place of the automatic value text; `$...$` is LaTeX
-      const tid = `eev-text-${comp.id}`, tin = h('input', {id: tid, type: 'text', autocomplete: 'off', spellcheck: 'false', maxlength: String(DISPLAY_TEXT_MAX), value: displayOf(comp).text, placeholder: t('inspector.textAuto'), title: t('inspector.textHint')});
+      const tid = `eev-text-${comp.id}`, tin = h('textarea', {id: tid, rows: 3, autocomplete: 'off', spellcheck: 'false', maxlength: String(DISPLAY_TEXT_MAX), placeholder: t('inspector.textAuto'), title: t('inspector.textHint')});
+      tin.value = displayOf(comp).text;
       tin.dataset.field = 'display-text';
       textField = tin;
       form.append(h('div', {class: 'eev-field'}, h('label', {for: tid, text: t('inspector.text')}), h('div', {class: 'eev-input-line'}, tin)));
@@ -555,7 +557,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     close.dataset.action = 'close';
     close.addEventListener('click', () => closeInspector());
     form.append(h('div', {class: 'eev-actions'}, ok, apply, close));
-    form.addEventListener('submit', (e) => { e.preventDefault(); if (applyAll(null, false, e.submitter !== apply) && e.submitter !== apply) closeInspector(); });
+    form.addEventListener('submit', async (e) => { e.preventDefault(); const closing = e.submitter !== apply; if (await applyMeasured(closing) && closing) closeInspector(); });
     root.append(form);
     updateVisibility();
   }
@@ -767,9 +769,32 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     return applyAll(only, soft);
   }
   /** `only`: a Set of parameter names = apply just those (plus the display flags and the placement) at once, the other fields untouched; null = everything (OK / Apply). */
-  function applyAll(only = null, soft = false, closing = true) {   // closing: OK (leaves the window) also requires the pending fields (a required name left empty); a choice or Apply does not
+  let measurementRequest = 0;
+  async function applyMeasured(closing = true) {
+    const id = current, comp = doc.getComponent(id), text = textField?.value.trim() ?? '';
+    const request = ++measurementRequest;
+    if (!comp) return false;
+    let metrics = null;
+    if (text && text !== displayOf(comp).text) {
+      try {
+        const d = registry.getType(comp.type);
+        const maxWidth = d.displayMaxWidth?.(comp.params) ?? DISPLAY_MAX_WIDTH;
+        metrics = await measureDisplayLabel(text, {maxWidth});
+      } catch (e) {
+        if (current === id && request === measurementRequest) onMessage(e.message || 'Não foi possível medir o texto.', 'error');
+        return false;
+      }
+    }
+    if (current !== id || request !== measurementRequest || (textField?.value.trim() ?? '') !== text) return false;
+    return applyAll(null, false, closing, metrics);
+  }
+  function applyAll(only = null, soft = false, closing = true, metrics = null) {   // closing: OK (leaves the window) also requires the pending fields (a required name left empty); a choice or Apply does not
     const comp = doc.getComponent(current);
     if (!comp) return false;
+    if (only === null && !metrics && textField?.value.trim() && textField.value.trim() !== displayOf(comp).text) {
+      applyMeasured(closing);
+      return false;
+    }
     const now = only !== null;   // a choice: only what it touched is validated and applied, the form is rebuilt keeping what was typed elsewhere
     const refuse = (message, name) => {   // a refused choice goes back to the stored value (what the canvas shows), with the reason in the field and the status line
       if (soft) { if (name && fields.get(name)) fieldError(fields.get(name), message); onMessage(message, 'error'); return false; }
@@ -875,7 +900,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
         }
         if (newId !== null) { onRename(was, newId); current = newId; s.renameComponent(was, newId); id = newId; }
         for (const [n, v] of changes) s.setParam(id, n, v);
-        if (Object.keys(flags).length) s.setDisplay(id, flags);
+        if (Object.keys(flags).length) s.setDisplay(id, flags, metrics);
       });
     } catch (e) {
       current = was; onRename(null); applying = false;

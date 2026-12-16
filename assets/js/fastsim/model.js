@@ -84,7 +84,8 @@ export function portSpecs(type, params = {}) {
     default: {
       const d = DESC[type];
       if (!d) throw new Error(`fastsim: tipo de componente desconhecido '${type}'`);
-      return d.ports.map((p) => ({ id: p.id, dir: DIR(p) }));
+      const ports = typeof d.ports === 'function' ? d.ports(params) : d.ports;
+      return ports.map((p) => ({ id: p.id, dir: DIR(p) }));
     }
   }
 }

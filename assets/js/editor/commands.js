@@ -507,7 +507,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
      * setDisplay(id | ids, {name?, value?, params?: {param: boolean}, pos?: 'auto'|'right'|'left'|'top'|'bottom'}): show/hide the component's name and value labels (both default to true) and choose the parameters shown beside it.
      * The field is stored only when something is hidden, so default components keep the old JSON shape. Undoable.
      */
-    setDisplay(ids, flags) {
+    setDisplay(ids, flags, metrics = null) {
       return run('exibir/ocultar rótulos', (s) => {
         const set = idList(s, ids);
         checkDisplay({...(flags.pos === 'auto' ? {...flags, pos: 'right'} : flags), ...('text' in flags ? {text: flags.text === '' ? 'x' : flags.text} : {})}, 'setDisplay');   // text '' clears the override
@@ -526,7 +526,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
           const updated = Object.keys(disp).length ? {...rest, display: disp} : rest;
           const fit = registry.getType(c.type).fitDisplay;
           if (flags.text && fit) {
-            try { return {...updated, params: fit(c.params, flags.text)}; }
+            try { return {...updated, params: fit(c.params, flags.text, metrics)}; }
             catch (e) { fail('display-too-large', e.message, {id: c.id}); }
           }
           return updated;

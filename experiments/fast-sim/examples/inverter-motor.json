@@ -911,7 +911,9 @@
           "args": "Kfoc",
           "withTime": "1",
           "nin": 6,
-          "nout": 6
+          "nout": 6,
+          "cols": 5,
+          "rows": 2
         }
       },
       {

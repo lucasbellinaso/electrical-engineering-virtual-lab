@@ -93,7 +93,9 @@ test('inspector source: pending results block only OK (closing), never a choice 
   const {readFile} = await import('node:fs/promises');
   const src = await readFile(new URL('../assets/js/editor/view/inspector.js', import.meta.url), 'utf8');
   assert.match(src, /e\.pending && !\(closing && !now\)/);
-  assert.match(src, /applyAll\(null, false, e\.submitter !== apply\)/);
+  assert.match(src, /const closing = e\.submitter !== apply; if \(await applyMeasured\(closing\) && closing\) closeInspector\(\)/);
+  assert.match(src, /return applyAll\(null, false, closing, metrics\)/);
+  assert.match(src, /return applyAll\(only, soft\)/);
 });
 
 test('Fast Sim identifies whether a component actually supplies an automatic value', () => {

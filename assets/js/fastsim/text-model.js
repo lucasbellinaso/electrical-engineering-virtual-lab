@@ -190,7 +190,7 @@ function builtinSpec(type, given = {}) {
   const struct = {};
   for (const k of structKeys(type)) if (given[k] !== undefined) struct[k] = given[k];
   let ports;
-  try { ports = portSpecs(type, { ...defaults, ...struct }).map((p) => p.id); } catch { ports = d.ports.map((p) => p.id); }
+  try { ports = portSpecs(type, { ...defaults, ...struct }).map((p) => p.id); } catch { ports = (typeof d.ports === 'function' ? d.ports(defaults) : d.ports).map((p) => p.id); }
   return { ports, params, defaults };
 }
 const subSpecOf = (sub) => ({ ports: listSubPorts(sub).ports.map((p) => p.name), params: Object.keys(sub?.parameters ?? {}), defaults: Object.fromEntries(Object.entries(sub?.parameters ?? {}).map(([k, p]) => [k, fmtValue(paramValueOf(p))])) });

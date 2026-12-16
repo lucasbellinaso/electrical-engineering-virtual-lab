@@ -1548,6 +1548,11 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   on(svg, 'blur', () => { spaceHeld = false; svg.classList.remove('eev-space'); });
   on(svg, 'eev-tool', notifyEditing);
   on(svg, 'eev-note-layout', updateNoteBounds);
+  let displayLayoutFrame = null;
+  on(document, 'eev-display-layout', () => {
+    if (displayLayoutFrame !== null) return;
+    displayLayoutFrame = requestAnimationFrame(() => { displayLayoutFrame = null; if (!destroyed) render(); });
+  });
   on(container, 'eev-inspector-close', () => svg.focus({preventScroll: true}));
   // Every event (including those inside a transaction: commit() emits none) re-renders; selection is pruned first.
   const unsub = stack.subscribe(({inTransaction}) => {

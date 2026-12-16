@@ -1,3 +1,4 @@
+import {subDisplayArea, fitFixedDisplayArea} from '../editor/domains/fastsim-display-areas.js';
 /**
  * Submodelos do simulador rápido (docs/FAST-SIM.md seção 3): descritor de tipo do editor derivado de um submodelo, pacote de registro
  * dinâmico `fastsim-sub` (tipos `sub.<chave>`), reconciliação de instâncias e "criar submodelo a partir da seleção". Puro, sem DOM.
@@ -107,7 +108,9 @@ export function buildSubPackage(submodels = {}) {
     const s = deriveSubSpec(key, sub);
     SPECS.set(s.type, s);
     types[s.type] = {
-      prefix: 'X', label: key, interface: true,   // interface: instâncias podem viver em documentos do domínio `fastsim`
+      prefix: 'X', label: key, interface: true,
+      displayMaxWidth: () => subDisplayArea(s).width,
+      fitDisplay: (params, text, metrics) => fitFixedDisplayArea(params, text, metrics, subDisplayArea(s)),   // interface: instâncias podem viver em documentos do domínio `fastsim`
       ports: s.ports.map(({ id, kind, domain, side, offset, label }) => ({ id, kind, domain, side, offset, label })), params: s.params,
     };
   }
@@ -284,7 +287,7 @@ export function extractSubmodel({ diagram, selection, key, parent = {}, submodel
   void jn;
   let leftY = snap(minY), rightY = snap(minY);
   const portDefs = crossing.map((x, i) => {
-    const insidePorts = x.ins.map((r) => regOld.getType(compOf.get(r.componentId).type).ports.find((p) => p.id === r.portId));
+    const insidePorts = x.ins.map((r) => componentPorts(regOld, compOf.get(r.componentId)).find((p) => p.id === r.portId));
     const net = x.net;
     let dir;
     if (net.kind === 'electrical') dir = net.domain === 'mechanical' ? 'm' : net.domain === 'thermal' ? 'th' : 'e';

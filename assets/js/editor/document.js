@@ -304,6 +304,7 @@ export function validateTypeDescriptor(type, domainId, d) {
     ...(typeof d.fieldHint === 'function' ? {fieldHint: d.fieldHint} : {}),
     ...(typeof d.derive === 'function' ? {derive: d.derive} : {}),
     ...(typeof d.fitDisplay === 'function' ? {fitDisplay: d.fitDisplay} : {}),
+    ...(typeof d.displayMaxWidth === 'function' ? {displayMaxWidth: d.displayMaxWidth} : {}),
     // cross-field rules: check(params) -> null | {param, key, args?, message} (pure; run by the inspector before Apply, with key translated)
     ...(typeof d.check === 'function' ? {check: d.check} : {}),
     // palette group of the type (e.g. 'math', 'logic'); types without one keep the domain's plain list
@@ -1010,7 +1011,17 @@ function expandStateSpaceBoxes(data, registry) {
     if (!wireStillAnchored([...oldPoints, a, b])) return w;
     return {...w, vertices: orthogonalizePath(followEnds(oldPoints, a, b)).slice(1, -1)};
   });
-  return {...data, components, wires, version: 6};
+  const migrated = {...data, components, wires, version: 6};
+  if (data.components.some(c => isFastSimStateSpace(c, data.domain, registry))) {
+    // Expansion can also make a previously unrelated pin touch a port, wire
+    // end or junction. Compare complete net membership in both directions.
+    const netSignature = state => JSON.stringify(computeNets(migrateAliases(state, registry), registry)
+      .map(n => JSON.stringify({ports: n.ports.map(p => `${p.componentId}.${p.portId}`).sort(),
+        wires: [...n.wires].sort(), junctions: [...n.junctions].sort()})).sort());
+    if (netSignature({...data, ...before}) !== netSignature(migrated))
+      fail('migration-connectivity', 'A migração alteraria conexões existentes. Reabra a versão anterior e ajuste a posição dos blocos antes de tentar novamente.');
+  }
+  return migrated;
 }
 
 export function migrateToCurrent(data, registry) {

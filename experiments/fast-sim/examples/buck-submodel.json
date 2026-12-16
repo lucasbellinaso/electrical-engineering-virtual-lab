@@ -232,7 +232,9 @@
           "args": "Kpi",
           "withTime": "1",
           "nin": 2,
-          "nout": 2
+          "nout": 2,
+          "cols": 5,
+          "rows": 2
         }
       },
       {
