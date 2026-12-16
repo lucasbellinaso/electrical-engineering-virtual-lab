@@ -83,6 +83,14 @@ try {
 
   // ---- input helpers (real browser input via CDP) ----
   const H = 'window.__editorTestHook';
+  // Keep temporary imported circuits from exhausting the editor's project-tab limit.
+  const isolatedProject = async (run) => {
+    const previousId = await ev(`${H}.projectTabs.activeId`);
+    try { return await run(); }
+    finally {
+      await ev(`(()=>{const tabs=${H}.projectTabs;if(tabs.activeId!==${JSON.stringify(previousId)}){tabs.markClean();tabs.close(tabs.activeId)}return true})()`);
+    }
+  };
   const client = (x, y) => ev(`${H}.view.worldToClient(${x},${y})`);
   const mouse = (type, p, o = {}) => cdp('Input.dispatchMouseEvent', {type, x: p.x, y: p.y, button: o.button ?? 'left', buttons: o.buttons ?? (type === 'mouseReleased' || type === 'mouseMoved' ? 0 : 1), clickCount: o.clickCount ?? 1, modifiers: o.modifiers ?? 0, pointerType: 'mouse'});
   const click = async (p, o = {}) => { await mouse('mouseMoved', p, {buttons: 0}); await mouse('mousePressed', p, o); await mouse('mouseReleased', p, o); };
@@ -1360,7 +1368,7 @@ try {
     await setType('op'); await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined||!!document.querySelector('#op-result table')"), 'operating point computed', 30000);
   });
-  await step('controlled constant DDT: import and simulate', async () => {
+  await step('controlled constant DDT: import and simulate', () => isolatedProject(async () => {
     const text='controlled DDT\nV1 drive 0 DC 0 AC 1\nRin drive in 1k\nG1 out 0 VALUE {1u*ddt(V(in))}\nR1 out 0 1k\n.ac lin 2 100 200\n.end\n';
     const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'ddt-controlled.cir')`);
     assert.equal(opened.ok,true,JSON.stringify(opened));
@@ -1378,8 +1386,8 @@ try {
     await wait(()=>ev("!!document.querySelector('#an-status .ce-err')"),'controlled DDT UIC refusal',30000);
     const uicError=await ev("document.querySelector('#an-status .ce-err').textContent");assert.match(uicError,/UIC/);assert.match(uicError,/DDT/);
 
-  });
-  await step('constant DDT: import and simulate', async () => {
+  }));
+  await step('constant DDT: import and simulate', () => isolatedProject(async () => {
     const text='DDT capacitor\nV1 in 0 DC 1 AC 1\nR1 in out 1k\nG1 out 0 VALUE {1u*ddt(V(out))}\n.op\n.end\n';
     const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'ddt-constant.cir')`);
     assert.equal(opened.ok,true,JSON.stringify(opened.diagnostics));
@@ -1390,8 +1398,8 @@ try {
     assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"),false,await ev("document.querySelector('#op-result').textContent"));
     const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
     assert.ok(Object.values(result).some(v=>Math.abs(v-1)<1e-8),JSON.stringify(result));
-  });
-  await step('G VALUE parallel devices: import and simulate', async () => {
+  }));
+  await step('G VALUE parallel devices: import and simulate', () => isolatedProject(async () => {
     const text='G parallel\nV1 in 0 1\nG1 0 out VALUE {1m*V(in)} Rpar=1k Cpar=1u\nR1 out 0 1k\n.op\n.end\n';
     const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'gparallel.cir')`);
     assert.equal(opened.ok,true,JSON.stringify(opened.diagnostics));
@@ -1400,8 +1408,8 @@ try {
     assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"),false,await ev("document.querySelector('#op-result').textContent"));
     const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
     assert.ok(Object.values(result).some(v=>Math.abs(v-0.5)<1e-8),JSON.stringify(result));
-  });
-  await step('E/G current probes: import and simulate', async () => {
+  }));
+  await step('E/G current probes: import and simulate', () => isolatedProject(async () => {
     const text='EG current probes\nV1 in 0 2\nR1 in 0 1k\nE1 a 0 VALUE {-1000*I(V1)}\nG1 0 b VALUE={I(R1)}\nRa a 0 1k\nRb b 0 1k\n.op\n.end\n';
     const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'eg-probes.cir')`);
     assert.equal(opened.ok,true,JSON.stringify(opened.diagnostics));assert.ok(opened.warnings?.length,JSON.stringify(opened));
@@ -1411,8 +1419,8 @@ try {
     assert.equal(await ev("!!document.querySelector('#op-result [data-code=behavioral-b-resistor-approximation]')"),true);
     const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
     assert.ok(Object.values(result).filter(v=>Math.abs(v-2)<1e-8).length>=2,JSON.stringify(result));
-  });
-  await step('E/G VALUE without equals: import and simulate', async () => {
+  }));
+  await step('E/G VALUE without equals: import and simulate', () => isolatedProject(async () => {
     const text='VALUE syntax\nV1 in 0 1\nE1 a 0 VALUE {if(0.25,1,2)*V(in)}\nG1 0 b VALUE {1m*V(in)}\nR1 a 0 1k\nR2 b 0 1k\n.op\n.end\n';
     const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'value-no-equals.cir')`);
     assert.equal(opened.ok,true,JSON.stringify(opened.diagnostics));
@@ -1422,8 +1430,8 @@ try {
     assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"),false,await ev("document.querySelector('#op-result').textContent"));
     const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
     assert.ok(Object.values(result).some(v=>Math.abs(v-2)<1e-8),JSON.stringify(result));
-  });
-  await step('B expanded expression above 16k: import and simulate', async () => {
+  }));
+  await step('B expanded expression above 16k: import and simulate', () => isolatedProject(async () => {
     const pairs=Array.from({length:61},(_,i)=>`${i/2},${(i*1.23456789).toFixed(8)}`).join(',');
     const repeated=Array.from({length:30},()=> 'curve(x)').join('+');
     const text=`large expression\n.func curve(x) {table(x,${pairs})}\n.func sum(x) {${repeated}}\nV1 in 0 12.25\nB1 out 0 V=sum(V(in))\nR1 out 0 1k\n.op\n.end\n`;
@@ -1435,8 +1443,8 @@ try {
     assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"),false,await ev("document.querySelector('#op-result').textContent"));
     const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
     assert.ok(Object.values(result).some(v=>Math.abs(v-30*24.5*1.23456789)<1e-6),JSON.stringify(result));
-  });
-  await step('B long TABLE: import and simulate', async () => {
+  }));
+  await step('B long TABLE: import and simulate', () => isolatedProject(async () => {
     const pairs=Array.from({length:61},(_,i)=>`${i/2},${(i*1.23456789).toFixed(8)}*y`).join(',');
     const text=`long table\n.func curve(x,y) {table(x,${pairs})}\nVx x 0 12.25\nVy y 0 2\nB1 out 0 V=curve(V(x),V(y))\nR1 out 0 1k\n.op\n.end\n`;
     const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'longtable.cir')`);
@@ -1448,8 +1456,8 @@ try {
     assert.equal(await ev("!!document.querySelector('#op-result [data-code=behavioral-table-approximation]')"),true);
     const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
     assert.ok(Object.values(result).some(v=>Math.abs(v-24.5*1.23456789*2)<1e-6),JSON.stringify(result));
-  });
-  await step('B TABLE dynamic values: import and simulate', async () => {
+  }));
+  await step('B TABLE dynamic values: import and simulate', () => isolatedProject(async () => {
     const text='B TABLE values\nVx x 0 0.25\nVy y 0 2\n.func curve(a,b) {table(a,0,b,1,2*b,2,3*b)}\nB1 out 0 V=curve(V(x),V(y))\nR1 out 0 1k\n.op\n.end\n';
     const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'btable.cir')`);
     assert.equal(opened.ok,true,JSON.stringify(opened.diagnostics));
@@ -1460,8 +1468,8 @@ try {
     assert.equal(await ev("!!document.querySelector('#op-result [data-code=behavioral-table-approximation]')"),true);
     const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
     assert.ok(Object.values(result).some(v=>Math.abs(v-2.5)<1e-8),JSON.stringify(result));
-  });
-  await step('B soft limits: import and simulate', async () => {
+  }));
+  await step('B soft limits: import and simulate', () => isolatedProject(async () => {
     const text='B soft limits\nV1 in 0 0.5\nB1 out 0 V=dnlim(V(in),0,1)\nR1 out 0 1k\nB2 out2 0 V=uplim(V(in),0.25,0)\nR2 out2 0 1k\n.op\n.end\n';
     const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'bsoft.cir')`);
     assert.equal(opened.ok,true,JSON.stringify(opened.diagnostics));
@@ -1472,8 +1480,8 @@ try {
     const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
     assert.ok(Object.values(result).some(v=>Math.abs(v-Math.exp(-0.5))<1e-8),JSON.stringify(result));
     assert.ok(Object.values(result).some(v=>Math.abs(v-0.25)<1e-8),JSON.stringify(result));
-  });
-  await step('B IF: import and simulate LTspice threshold', async () => {
+  }));
+  await step('B IF: import and simulate LTspice threshold', () => isolatedProject(async () => {
     const text='B IF\n.func choose(x) {if(x,2,3)}\nV1 in 0 0.5\nB1 out 0 V=choose(V(in))\nR1 out 0 1k\n.op\n.end\n';
     const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'bif.cir')`);
     assert.equal(opened.ok,true,JSON.stringify(opened.diagnostics));
@@ -1483,7 +1491,7 @@ try {
     assert.equal(await ev("!!document.querySelector('#op-result .ce-err')"),false,await ev("document.querySelector('#op-result').textContent"));
     const result=JSON.parse(await ev("document.querySelector('#op-result').dataset.result"));
     assert.ok(Object.values(result).some(v=>Math.abs(v-2)<1e-8),JSON.stringify(result));
-  });
+  }));
   await step('B resistor current: import, draw and simulate', async () => {
     const text='B resistor current\nV1 in 0 DC 2 AC 1\nR1 in 0 1k\nB1 out 0 V=1k*V(in)*I(R1)\nR2 out 0 1k\n.ac lin 2 1k 2k\n.end\n';
     const opened=await ev(`${H}.openNetlistText(${JSON.stringify(text)},'bresistor.cir')`);
@@ -1610,7 +1618,8 @@ try {
     if (dir) { await ev("document.querySelector('.ce-pal[data-type=logic_latch]').scrollIntoView({block:'center'});true"); await sleep(150); await capture(`${dir}/seq-palette.png`); }
     // one of each configuration on the canvas (kind, falling edge, PRE / CLR, hidden Q̄)
     const all = 'seq\n* configurations\n.end\n';
-    assert.equal((await ev(`${H}.openNetlistText(${JSON.stringify(all)},'seq.cir')`)).ok, true);
+    const openedSeq=await ev(`${H}.openNetlistText(${JSON.stringify(all)},'seq.cir')`);
+    assert.equal(openedSeq.ok,true,JSON.stringify(openedSeq));
     await ev(`(()=>{const c=${H}.doc.state.components.map(c=>c.id);if(c.length)${H}.stack.removeComponent(c);return true})()`);   // a clean sheet for the screenshot
     const add = (type, x, y, params) => ev(`${H}.stack.addComponent({type:'${type}',position:{x:${x},y:${y}},params:${JSON.stringify(params)}})`);
     const ids = [await add('logic_latch', 100, 100, {kind: 'sr'}), await add('logic_latch', 260, 100, {kind: 'd'}), await add('logic_latch', 420, 100, {kind: 'sr', qn: false}),
