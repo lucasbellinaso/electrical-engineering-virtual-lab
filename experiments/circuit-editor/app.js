@@ -253,6 +253,7 @@ async function simulationValues() {
 const analysis = createCircuitAnalysisExecution();
 let opAbort = null;
 async function runOperatingPoint() {
+  consolePanel?.clearWarnings();   // the messages of an earlier run are not this run's
   const out = $('#op-result'); out.replaceChildren(); wsView.clearResults();
   if (!lastNetlist) { out.append(el('p', {class: 'ce-err'}, tr('opNoNetlist'))); log(tr('opNoNetlist'), 'error'); return; }
   const loose = looseNodes();
@@ -583,7 +584,7 @@ async function boot() {
   // Figures: the EEVL Scripts' own panel (tabs, grid, datatips, PNG/SVG, expand, separate window, context menu).
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-circuit-editor-figures'});
   results = initSimulation({doc, stack, tr, analysis, directives, root: document, runOperatingPoint, clearOperatingPoint, figures,
-    onWorkspace: (rows) => wsView.setResults(rows), onMessage: log,
+    onWorkspace: (rows) => wsView.setResults(rows), onMessage: log, onRunStart: () => consolePanel?.clearWarnings(),
     onResults: () => { scriptsPanel?.sync(); if (mobile.isPhone()) mobile.showPanel('op'); },
     meters: () => { try { const n = buildNetlist(doc, {probes: true}); return [...metersOf(doc.state.components, n.text), ...n.probes]; } catch (e) { if (e instanceof NetlistError) return []; throw e; } },
     looseNodes, showLooseNodes,

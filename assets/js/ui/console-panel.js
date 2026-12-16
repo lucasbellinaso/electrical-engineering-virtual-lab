@@ -1,5 +1,6 @@
 // Bottom panel of the visual editors (EEVL Spice and Fast Sim): two tabs, Warnings and Output, plus the "Shortcuts and gestures" help.
 //  - Warnings: kind 'warn' | 'error' (diagnostics, errors, simulation warnings). A counter on the tab signals news without opening the panel.
+//    `clearWarnings()` empties it; both apps call it when a new simulation starts (the "Clear" button still empties only the open tab).
 //    The help sits below the messages, folded to one line while there are messages (they take the visual priority) and open while the list is empty.
 //  - Output: every other line (run log, script output) plus whatever the app adds to `outPane` (Fast Sim: the run statistics).
 // The app owns the layout (initDockShell: collapse, resize, saved size); this module owns the panel's content. Text only (textContent), no HTML strings.
@@ -90,6 +91,8 @@ export function mountConsolePanel({host, tr, getLang = () => undefined, getShell
   function clear() {
     if (pane === 'warn') { warnLog.replaceChildren(); counts.warn = counts.error = 0; syncBadge(); } else outLog.replaceChildren();
   }
+  /** Empties the Warnings list (whatever tab is open): the apps call it when a new run starts, so a message of an earlier run does not outlive the run that fixed it. */
+  function clearWarnings() { warnLog.replaceChildren(); counts.warn = counts.error = 0; syncBadge(); }
   function copy() {
     const text = (pane === 'warn' ? warnLog : outLog).textContent;
     return Promise.resolve(navigator.clipboard?.writeText(text)).then(() => say(tr('console.copied')), () => say(tr('console.copyFailed')));
@@ -103,5 +106,5 @@ export function mountConsolePanel({host, tr, getLang = () => undefined, getShell
   }
   copyBtn.addEventListener('click', copy); clearBtn.addEventListener('click', clear);
   refreshLabels(); syncBadge();
-  return {log, clear, copy, showPane, refreshLabels, pane: () => pane, counts: () => ({...counts}), outPane: paneOut, outLog, warnLog};
+  return {log, clear, clearWarnings, copy, showPane, refreshLabels, pane: () => pane, counts: () => ({...counts}), outPane: paneOut, outLog, warnLog};
 }

@@ -47,3 +47,15 @@ test('Spice routes its messages to the panel: warnings and errors to Warnings, t
   assert.match(scripts, /onLog\(`\$\{label\(role\)\}: \$\{r\.message\}`, 'error'\)/);
   assert.match(app, /log\(verdict, r\.converged \? 'info' : 'warn'\)/);
 });
+
+test('a new simulation empties the Warnings list in both apps (messages of an earlier run do not outlive it)', async () => {
+  const panel = await read('assets/js/ui/console-panel.js');
+  assert.match(panel, /function clearWarnings\(\)[^}]*warnLog\.replaceChildren\(\)[^}]*counts\.warn = counts\.error = 0[^}]*syncBadge\(\)/);
+  assert.match(panel, /return \{log, clear, clearWarnings,/);
+  const fast = await read('experiments/fast-sim/app.js');
+  assert.match(fast, /async function runSimulation\(\) \{\s+if \(running\(\)\) return;\s+consolePanel\.clearWarnings\(\)/);
+  const spice = await read('experiments/circuit-editor/app.js'), sim = await read('experiments/circuit-editor/simulation.js');
+  assert.match(spice, /onRunStart: \(\) => consolePanel\?\.clearWarnings\(\)/);
+  assert.match(spice, /async function runOperatingPoint\(\) \{\s+consolePanel\?\.clearWarnings\(\)/);
+  assert.match(sim, /async function run\(kind\) \{\s+onRunStart\?\.\(\)/);
+});

@@ -113,7 +113,7 @@ export function settingsToForm(kind, value) {
  *   nodeLabel:(node:string)=>string, runOperatingPoint:()=>Promise<void>, clearOperatingPoint:()=>void, figures:{apply:Function},
  *   onResults?:()=>void, onWorkspace?:(rows:{name:string,values:string[],size:string,cls:string}[])=>void, root:ParentNode}} o
  */
-export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, directives = () => [], buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, meters = () => [], looseNodes = () => null, showLooseNodes = () => {}, sources = () => [], onResults = () => {}, onWorkspace = () => {}, root = document}) {
+export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, onRunStart, directives = () => [], buildCircuit, nodeLabel, runOperatingPoint, clearOperatingPoint, figures, meters = () => [], looseNodes = () => null, showLooseNodes = () => {}, sources = () => [], onResults = () => {}, onWorkspace = () => {}, root = document}) {
   const $ = (id) => root.querySelector(id);
   const typeSel = $('#sim-type'), play = $('#run-op'), stop = $('#stop-sim'), status = $('#an-status'), config = $('#sim-config'), dialog = $('#sim-dialog');
   const typeButtons = mountSimulationTypes(typeSel, {label:()=>tr('simType')});
@@ -275,6 +275,7 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
   }
 
   async function run(kind) {
+    onRunStart?.();   // the messages of an earlier run are not this run's (the app empties the Warnings list)
     const value = commit(kind);
     if (!value) { message(tr('simFixFields'), 'ce-err'); return; }
     let circuit; try { circuit = await buildCircuit(kind); } catch (e) { clear(); message(String(e?.message ?? e), 'ce-err'); return; }   // the initial script or a field expression failed
