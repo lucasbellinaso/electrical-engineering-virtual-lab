@@ -216,9 +216,14 @@ function transformer(type, nw) {
     const [a, b] = nw === 2 ? (k === 1 ? ['p1', 'p2'] : ['s1', 's2']) : [`w${k}a`, `w${k}b`];
     ports.push(port('e', a, x, y), port('e', b, x, y + 20));
   }
-  const params = {lm: num('0.1', 'H'), rpar: num('0', 'Ω'), ideal: {...txt('auto'), since: true}};
-  for (let k = 1; k <= nw; k++) Object.assign(params, {['n' + k]: num('1'), ['r' + k]: num('0', 'Ω'), ['ll' + k]: num('0', 'H')});
-  def(type, {prefix: 'TR', variants: WINDINGS, cat: nw === 2 ? 'electrical' : 'variant', sym: 'transformer', W: 60, H: Math.max(60, 40 * left), ports, params});
+  const levels = ['ideal', 'equivalent', ...(nw === 2 ? ['coupled'] : [])].map((id) => ({id, type, labelKey: 'opt.transformer.' + id, set: {level: id}}));
+  const when = {level: ['equivalent']};
+  const params = {level: {type: 'enum', options: levels.map((x) => x.id), default: 'equivalent', since: true},
+    lm: {...num('0.1', 'H'), when}, rpar: {...num('1e8', 'Ω'), when}, ideal: {...txt('auto'), since: true, hidden: true},
+    ...(nw === 2 ? {L1: {...num('0.1', 'H'), since: true, when: {level: ['coupled']}}, L2: {...num('0.1', 'H'), since: true, when: {level: ['coupled']}},
+      k: {...num('0.99'), since: true, when: {level: ['coupled']}}, mut: {...num('0.099', 'H'), since: true, when: {level: ['coupled']}}} : {})};
+  for (let k = 1; k <= nw; k++) Object.assign(params, {['n' + k]: {...num('1'), when: {level: ['ideal', 'equivalent']}}, ['r' + k]: {...num('0', 'Ω'), when: {level: ['equivalent', 'coupled']}}, ['ll' + k]: {...num('0', 'H'), when}});
+  def(type, {prefix: 'TR', levels, variants: WINDINGS, cat: nw === 2 ? 'electrical' : 'variant', sym: 'transformer', W: 60, H: Math.max(60, 40 * left), ports, params});
 }
 transformer('transformer', 2);
 for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
@@ -226,10 +231,11 @@ for (const n of [3, 4, 5, 6]) transformer('transformer' + n, n);
  *  transformer (port by index: p1, p2, s1, s2) keeps the wires of one phase. */
 {
   const conn = () => ({type: 'enum', options: ['Y', 'D'], default: 'Y'});
-  const winding = (k) => ({['n' + k]: num('1'), ['r' + k]: num('0', 'Ω'), ['ll' + k]: num('0', 'H')});
-  def('transformer3ph', {prefix: 'TR', variants: WINDINGS, cat: 'variant', W: 80, H: 160,
+  const when = {level: ['equivalent']};
+  const winding = (k) => ({['n' + k]: {...num('1'), when: {level: ['ideal', 'equivalent']}}, ['r' + k]: {...num('0', 'Ω'), when: {level: ['equivalent', 'coupled']}}, ['ll' + k]: {...num('0', 'H'), when}});
+  def('transformer3ph', {prefix: 'TR', levels: ['ideal', 'equivalent'].map((id) => ({id, type: 'transformer3ph', labelKey: 'opt.transformer.' + id, set: {level: id}})), variants: WINDINGS, cat: 'variant', W: 80, H: 160,
     ports: [port('e', 'A', 0, 20), port('e', 'N', 0, 140), port('e', 'a', 80, 20), port('e', 'n', 80, 140), port('e', 'B', 0, 60), port('e', 'C', 0, 100), port('e', 'b', 80, 60), port('e', 'c', 80, 100)],
-    params: {conn1: conn(), conn2: conn(), lm: num('0.1', 'H'), rpar: num('0', 'Ω'), ideal: {...txt('auto'), since: true}, ...winding(1), ...winding(2)}});
+    params: {conn1: conn(), conn2: conn(), level: {type: 'enum', options: ['ideal', 'equivalent'], default: 'equivalent', since: true}, lm: {...num('0.1', 'H'), when}, rpar: {...num('1e8', 'Ω'), when}, ideal: {...txt('auto'), since: true, hidden: true}, ...winding(1), ...winding(2)}});
 }
 // ---- electrical sources ----
 const dcStyle = {symbolStyle: {type: 'enum', options: ['dc-circle', 'battery'], default: 'dc-circle', since: true}};
@@ -844,7 +850,14 @@ const productDerive = (params, changed) => {
     return n > 3 && params.symbolStyle !== 'rect' ? {set: {symbolStyle: 'rect'}} : {};
   } catch (e) { return {error: e.message}; }
 };
-const derive = (type) => type === 'sum' ? sumDerive : type === 'product' ? productDerive : type === 'integrator' ? integratorDerive : type === 'quantizer' ? quantizerDerive : type === 'tf' ? tfDerive : undefined;
+const transformerDerive = (p, changed) => {
+  const a = evalConstant(p.L1), b = evalConstant(p.L2), root = Math.sqrt(a * b);
+  if (!(a > 0 && b > 0)) return {};
+  if (changed === 'mut') { const m = evalConstant(p.mut); return m !== null ? {set: {k: fmtNum(m / root)}} : {}; }
+  if (['L1', 'L2', 'k'].includes(changed)) { const k = evalConstant(p.k); return k !== null ? {set: {mut: fmtNum(k * root)}} : {}; }
+  return {};
+};
+const derive = (type) => type === 'transformer' ? transformerDerive : type === 'sum' ? sumDerive : type === 'product' ? productDerive : type === 'integrator' ? integratorDerive : type === 'quantizer' ? quantizerDerive : type === 'tf' ? tfDerive : undefined;
 
 /** Blocks with a sampling period Ts (tf / ss only when `domain` is discrete). Ts is their only rate field: fs and ωs are results, shown under it in the inspector (fieldHint). */
 export const hasPeriod = (c) => ['sampler', 'zoh', 'delay', 'delayn', 'circbuf', 'quantizer', 'script', 'simple_c'].includes(c.type) || (c.type === 'nlss' && c.params?.domain === 'discrete') || ((c.type === 'tf' || c.type === 'ss' || c.type === 'integrator') && (c.params?.domain === 'discrete' || c.params?.domain === 'discretized'));

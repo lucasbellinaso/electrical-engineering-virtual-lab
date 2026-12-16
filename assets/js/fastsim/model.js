@@ -1,3 +1,4 @@
+import {requireElectricalReferences} from './reference.js';
 /**
  * Modelo do simulador rápido: validação, achatamento hierárquico e compilação para um plano executável
  * (docs/FAST-SIM.md, seções 3 e 5). Aceita o diagrama do editor (`model.diagram`) ou um `model.netlist`
@@ -1040,44 +1041,48 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       case 'transformer': case 'transformer3': case 'transformer4': case 'transformer5': case 'transformer6': {
         const nw = t === 'transformer' ? 2 : Number(t.slice(11));
         const pn = (k) => (nw === 2 ? (k === 1 ? ['p1', 'p2'] : ['s1', 's2']) : [`w${k}a`, `w${k}b`]);
-        const n1 = num(c, 'n1'), rp = c.params.rpar ? num(c, 'rpar') : 1e9, lm = num(c, 'lm');
-        if (!n1) throw new Error(`fastsim: ${id}: n1 deve ser ≠ 0`);
-        const allLl0 = Array.from({ length: nw }, (_, k) => num(c, `ll${k + 1}`)).every((x) => x === 0);
-        const im = String(c.params.ideal ?? 'auto').trim().toLowerCase();
-        if (!['auto', 'true', 'false', '1', '0'].includes(im)) throw new Error(`fastsim: ${id}: ideal deve ser 'auto', 'true' ou 'false'`);
-        const ideal = im === 'true' || im === '1' || (im === 'auto' && allLl0);
-        if (ideal) {
-          // Transformador ideal: restrições exatas v1/n1 = vk/nk e Σ nk ik = 0 (elementos XF entre o enrolamento 1 e cada k ≥ 2); sem estados.
-          // lm > 0 acrescenta a indutância de magnetização em paralelo ao enrolamento 1 (depois da resistência série r1); lm = 0: sem magnetização.
-          if (!allLl0) throw new Error(`fastsim: ${id}: ideal=true exige ll1..ll${nw} = 0 (dispersão: use ideal=false, ou um indutor externo em série)`);
-          if (!(lm >= 0)) throw new Error(`fastsim: ${id}: lm deve ser >= 0`);
-          const win = [];
-          for (let k = 1; k <= nw; k++) {
-            const nk = num(c, `n${k}`), rk = num(c, `r${k}`);
-            if (!nk) throw new Error(`fastsim: ${id}: n${k} deve ser ≠ 0`);
-            const [pa, pb] = pn(k);
-            let na = node(c, pa);
-            if (rk > 0) { E.elements.push({ id: `${id}_R${k}`, kind: 'R', a: na, b: `${id}.r${k}`, value: rk }); na = `${id}.r${k}`; }
-            win.push({ a: na, b: node(c, pb), n: nk });
+        if (c.params.ideal !== undefined && c.params.ideal !== 'auto') throw new Error(`fastsim: ${id}: ideal foi substituído por level=ideal/equivalent/coupled`);
+        const level = c.params.level ?? 'equivalent';
+        if (!['ideal', 'equivalent', ...(nw === 2 ? ['coupled'] : [])].includes(level)) throw new Error(`fastsim: ${id}: nível de transformador inválido`);
+        let lm = level === 'ideal' ? 0 : num(c, 'lm');
+        let rp = level === 'equivalent' ? num(c, 'rpar') : 0;
+        let turns = Array.from({length: nw}, (_, k) => num(c, `n${k + 1}`));
+        let leak = Array.from({length: nw}, (_, k) => level === 'equivalent' ? num(c, `ll${k + 1}`) : 0);
+        if (level === 'coupled') {
+          const l1 = num(c, 'L1'), l2 = num(c, 'L2'), k = num(c, 'k');
+          if (!(l1 > 0 && l2 > 0 && k >= 0 && k <= 1)) throw new Error(`fastsim: ${id}: L1, L2 > 0; 0 ≤ k ≤ 1`);
+          if (k < 1) {
+            for (let j = 1; j <= 2; j++) {
+              const [a, b] = pn(j), r = num(c, `r${j}`);
+              if (!(r >= 0)) throw new Error(`fastsim: ${id}: r${j} deve ser ≥ 0`);
+              const na = r > 0 ? `${id}.r${j}` : node(c, a);
+              if (r > 0) E.elements.push({id: `${id}_R${j}`, kind: 'R', a: node(c, a), b: na, value: r});
+              E.elements.push({id: `${id}_L${j}`, kind: 'L', a: na, b: node(c, b), value: j === 1 ? l1 : l2, i0: 0});
+            }
+            E.elements.push({kind: 'M', l1: `${id}_L1`, l2: `${id}_L2`, value: k * Math.sqrt(l1 * l2)});
+            break;
           }
-          if (lm > 0) E.elements.push({ id: `${id}_Lm`, kind: 'L', a: win[0].a, b: win[0].b, value: lm, i0: 0, rpar: rp });
-          for (let k = 2; k <= nw; k++) E.elements.push({ id: `${id}_X${k}`, kind: 'XF', a: win[0].a, b: win[0].b, sa: win[k - 1].a, sb: win[k - 1].b, ratio: win[0].n / win[k - 1].n });
-          break;
+          // Perfect coupling is represented exactly without a singular inductance matrix.
+          lm = l1; turns = [1, Math.sqrt(l2 / l1)];
         }
-        // Indutâncias acopladas: Lm referido ao enrolamento 1; enrolamento k: Lk = ll_k + Lm (n_k/n_1)², Mjk = Lm n_j n_k / n_1² (acoplamento total do fluxo de magnetização)
-        if (!(lm > 0)) throw new Error(`fastsim: ${id}: lm deve ser > 0 com ideal=false`);
-        const nk = [];
-        for (let k = 1; k <= nw; k++) {
-          const n = num(c, `n${k}`), rk = num(c, `r${k}`);
-          if (!n) throw new Error(`fastsim: ${id}: n${k} deve ser ≠ 0`);
-          nk.push(n);
-          const lmk = lm * (n / n1) ** 2, llk = Math.max(num(c, `ll${k}`), 1e-4 * lmk);   // ll = 0 com ideal=false -> k ≈ 0,9999 (aproximação antiga, só para comparação)
-          const [pa, pb] = pn(k);
-          let na = node(c, pa);
-          if (rk > 0) { E.elements.push({ id: `${id}_R${k}`, kind: 'R', a: na, b: `${id}.r${k}`, value: rk }); na = `${id}.r${k}`; }
-          E.elements.push({ id: `${id}_L${k}`, kind: 'L', a: na, b: node(c, pb), value: llk + lmk, i0: 0, rpar: rp });
-          for (let j = 1; j < k; j++) E.elements.push({ kind: 'M', l1: `${id}_L${j}`, l2: `${id}_L${k}`, value: lm * nk[j - 1] * n / (n1 * n1) });
+        if (!(lm >= 0 && rp >= 0) || turns.some((n) => !(n > 0)) || leak.some((l) => !(l >= 0))) throw new Error(`fastsim: ${id}: espiras > 0; lm, rpar, dispersões ≥ 0`);
+        if (rp > 0 && rp < 1e3) warnings.push(`${id}: rpar = ${rp} Ω em paralelo ao núcleo; valor baixo pode curto-circuitar o enrolamento. Use uma resistência elevada (ex.: 100 MΩ), ou 0 para desativar.`);
+        const win = [];
+        for (let j = 1; j <= nw; j++) {
+          const [pa, pb] = pn(j), r = level === 'ideal' ? 0 : num(c, `r${j}`);
+          if (!(r >= 0)) throw new Error(`fastsim: ${id}: r${j} deve ser ≥ 0`);
+          let a = node(c, pa);
+          if (r > 0) { const b = `${id}.r${j}`; E.elements.push({id: `${id}_R${j}`, kind: 'R', a, b, value: r}); a = b; }
+          if (leak[j - 1] > 0) {
+            const b = `${id}.ll${j}`;
+            // Explicit 1 TΩ regularization of inductor cutsets; no artificial leakage inductance.
+            E.elements.push({id: `${id}_Ll${j}`, kind: 'L', a, b, value: leak[j - 1], i0: 0, rpar: 1e12}); a = b;
+          }
+          win.push({a, b: node(c, pb)});
         }
+        if (lm > 0) E.elements.push({id: `${id}_Lm`, kind: 'L', ...win[0], value: lm, i0: 0, rpar: rp});
+        else if (rp > 0) E.elements.push({id: `${id}_Rc`, kind: 'R', ...win[0], value: rp});
+        for (let j = 2; j <= nw; j++) E.elements.push({id: `${id}_X${j}`, kind: 'XF', ...win[0], sa: win[j - 1].a, sb: win[j - 1].b, ratio: turns[0] / turns[j - 1]});
         break;
       }
       case 'voltmeter': E.probes.push({ id: `${id}.v`, type: 'v', a: node(c, 'p'), b: meterGrounded(c.params) ? '0' : node(c, 'n') }); E.sensors.push({ sig: sensorSig.get(id), probe: `${id}.v` }); break;
@@ -1174,6 +1179,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
 
   const build = (dom, domain, label) => {
     if (!dom.elements.length) return null;
+    if (domain === 'electrical') requireElectricalReferences(dom.elements);
     if (!dom.elements.some((e) => e.a === '0' || e.b === '0')) throw new Error(`fastsim: rede ${label} sem referência (use ${label === 'elétrica' ? 'ground' : label === 'mecânica' ? 'mech_ground' : 'thermal_ground/ambient'})`);
     let net;
     try { net = createNetwork({ domain, elements: dom.elements, probes: dom.probes }); } catch (e) { e.message = `${e.message} [rede ${label}]`; throw e; }

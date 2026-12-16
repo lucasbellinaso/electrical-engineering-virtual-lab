@@ -1,3 +1,4 @@
+import {transformerWindingPath} from '../transformer-symbol.js?v=1.1.183';
 // Analog adapter for the generic editor view: symbol renderer (spice-ts symbols for R/C/L/V/I/D/ground, tscircuit
 // images for visual-only types), SPICE number parser/formatter and mode-dependent parameter visibility.
 // Builds SVG nodes with createElementNS; element names/attributes are checked against the whitelist of
@@ -271,9 +272,8 @@ function switchSymbol(g, component, doc) {
 }
 function transformerSymbol(g, component, doc) {
   const N = getDescriptor(component.type).symbol.windings, lay = transformerLayout(N);
-  const arcs = (sweep) => `a3.5 3.5 0 0 ${sweep} 0 7`.repeat(4);   // four half-turns downwards (right-bulging with sweep 1, left with 0)
   let d = '';
-  for (const w of lay.windings) d += w.left ? `M0 ${w.y}H20V${w.y + 6}${arcs(1)}V${w.y + 40}H0` : `M60 ${w.y}H40V${w.y + 6}${arcs(0)}V${w.y + 40}H60`;
+  for (const w of lay.windings) { const x = w.left ? 0 : 60; d += transformerWindingPath({x, y: w.y}, {x, y: w.y + 40}); }
   g.appendChild(mkSvg(doc, 'path', {d}));
   if (N === 2 && component.params.core === 'z') {
     // common-mode choke: a Z between the windings. The symbol is rotated 90 degrees to lie the windings horizontally, so the Z is drawn in the

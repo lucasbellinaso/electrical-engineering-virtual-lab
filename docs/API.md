@@ -1248,3 +1248,7 @@ O domínio analógico distingue `parseEngineeringNumber`/`formatEngineeringNumbe
 O componente também mantém os controles de nova aba e de lista fora da faixa rolável. A lista aparece apenas quando as abas não cabem e identifica a aba ativa e as modificadas; ao selecionar uma aba, a faixa a coloca à vista. O cálculo é atualizado quando a barra muda de tamanho.
 
 `parseEngineeringQuantity` interpreta um escalar com prefixo SI e unidade esperada opcionais, como `1 MHz` ou `0.1 s`; unidades incompatíveis são rejeitadas. Essa função não interpreta netlists SPICE.
+
+## FastSim: transformadores e referências
+
+O contrato dos três níveis do transformador, o erro estruturado `FASTSIM_MISSING_REFERENCE` e os limites numéricos estão em [FAST-SIM.md](FAST-SIM.md#8-modelos-de-dispositivos-implementados). `assets/js/fastsim/reference.js` exporta `unreferencedRegions(elements)` → `{nodes,elements}[]` e `requireElectricalReferences(elements)` (lança o erro com `code` e `regions`). Operam sobre elementos elétricos expandidos, sem DOM. Não adicionam componentes nem modificam o modelo. A geometria de bobina `transformerWindingPath(a,b,width=60)` em `assets/js/editor/transformer-symbol.js` é compartilhada por Spice e FastSim; preserva os terminais fornecidos pelo descritor.

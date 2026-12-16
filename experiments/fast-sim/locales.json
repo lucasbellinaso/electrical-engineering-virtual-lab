@@ -793,7 +793,6 @@
   "simpleC.success": "Compilado com sucesso.",
   "simpleC.changed": "Código ou portas alterados durante a compilação.",
   "simpleC.error": "Erro de compilação: {message}",
-
   "type.nlss": "Espaço de estados não linear",
   "param.gn": "Função de saída g (vazia: y = x)",
   "param.nlss.fn": "Função de estado f",
@@ -1145,7 +1144,23 @@
   "type.vsine3pc": "Fonte CA de tensão trifásica controlada",
   "type.isine3pc": "Fonte CA de corrente trifásica controlada",
   "variant.ac1c": "Monofásica, controle externo",
-  "variant.ac3c": "Trifásica, controle externo"
+  "variant.ac3c": "Trifásica, controle externo",
+  "reference.title": "Circuito sem referência de potencial",
+  "reference.help": "Cada região elétrica isolada precisa de uma referência, incluindo o secundário de transformadores. Conecte um GND a um nó ou uma resistência elevada (por exemplo, 100 MΩ) entre esse nó e o terra. A resistência introduz uma pequena fuga. Nenhuma resistência será inserida automaticamente.",
+  "reference.back": "Voltar ao circuito",
+  "opt.transformer.ideal": "1 — Ideal: relação de transformação",
+  "opt.transformer.equivalent": "2 — Magnetização, dispersão e perdas",
+  "opt.transformer.coupled": "3 — Indutores acoplados",
+  "param.transformer.rpar": "Resistência de perdas no núcleo (paralelo; 0 = desativada)",
+  "param.transformer.L1": "Indutância própria do primário",
+  "param.transformer.L2": "Indutância própria do secundário",
+  "param.transformer.k": "Fator de acoplamento",
+  "param.transformer.mut": "Indutância mútua (calculada junto com k)",
+  "param.transformer3.rpar": "Resistência de perdas no núcleo (paralelo; 0 = desativada)",
+  "param.transformer4.rpar": "Resistência de perdas no núcleo (paralelo; 0 = desativada)",
+  "param.transformer5.rpar": "Resistência de perdas no núcleo (paralelo; 0 = desativada)",
+  "param.transformer6.rpar": "Resistência de perdas no núcleo (paralelo; 0 = desativada)",
+  "param.transformer3ph.rpar": "Resistência de perdas no núcleo (paralelo; 0 = desativada)"
  },
  "en": {
   "skip": "Skip to the editor",
@@ -1881,7 +1896,6 @@
   "simpleC.success": "Compiled successfully.",
   "simpleC.changed": "Code or ports changed during compilation.",
   "simpleC.error": "Compilation error: {message}",
-
   "type.nlss": "Non-linear state space",
   "param.gn": "Output function g (empty: y = x)",
   "param.nlss.fn": "State function f",
@@ -2293,7 +2307,23 @@
   "variant.signal.constant": "Constant",
   "variant.signal.ramp": "Ramp",
   "variant.signal.sine": "Sine",
-  "variant.signal.step": "Step"
+  "variant.signal.step": "Step",
+  "reference.title": "Circuit without a potential reference",
+  "reference.help": "Each isolated electrical region needs a reference, including transformer secondaries. Connect a GND to a node, or a large resistance (for example, 100 MΩ) between that node and ground. The resistance introduces a small leakage. No resistance is inserted automatically.",
+  "reference.back": "Back to circuit",
+  "opt.transformer.ideal": "1 — Ideal: turns ratio",
+  "opt.transformer.equivalent": "2 — Magnetization, leakage and losses",
+  "opt.transformer.coupled": "3 — Coupled inductors",
+  "param.transformer.rpar": "Core loss resistance (parallel; 0 = disabled)",
+  "param.transformer.L1": "Primary self-inductance",
+  "param.transformer.L2": "Secondary self-inductance",
+  "param.transformer.k": "Coupling coefficient",
+  "param.transformer.mut": "Mutual inductance (linked to k)",
+  "param.transformer3.rpar": "Core loss resistance (parallel; 0 = disabled)",
+  "param.transformer4.rpar": "Core loss resistance (parallel; 0 = disabled)",
+  "param.transformer5.rpar": "Core loss resistance (parallel; 0 = disabled)",
+  "param.transformer6.rpar": "Core loss resistance (parallel; 0 = disabled)",
+  "param.transformer3ph.rpar": "Core loss resistance (parallel; 0 = disabled)"
  },
  "es": {
   "skip": "Ir al editor",
@@ -3029,7 +3059,6 @@
   "simpleC.success": "Compilado correctamente.",
   "simpleC.changed": "El código o los puertos cambiaron durante la compilación.",
   "simpleC.error": "Error de compilación: {message}",
-
   "type.nlss": "Espacio de estados no lineal",
   "param.gn": "Función de salida g (vacía: y = x)",
   "param.nlss.fn": "Función de estado f",
@@ -3441,6 +3470,22 @@
   "variant.signal.constant": "Constante",
   "variant.signal.ramp": "Rampa",
   "variant.signal.sine": "Senoide",
-  "variant.signal.step": "Escalón"
+  "variant.signal.step": "Escalón",
+  "reference.title": "Circuito sin referencia de potencial",
+  "reference.help": "Cada región eléctrica aislada necesita una referencia, incluido el secundario de los transformadores. Conecte un GND a un nodo o una resistencia elevada (por ejemplo, 100 MΩ) entre ese nodo y tierra. La resistencia introduce una pequeña fuga. No se inserta ninguna resistencia automáticamente.",
+  "reference.back": "Volver al circuito",
+  "opt.transformer.ideal": "1 — Ideal: relación de transformación",
+  "opt.transformer.equivalent": "2 — Magnetización, dispersión y pérdidas",
+  "opt.transformer.coupled": "3 — Inductores acoplados",
+  "param.transformer.rpar": "Resistencia de pérdidas en el núcleo (paralelo; 0 = desactivada)",
+  "param.transformer.L1": "Inductancia propia del primario",
+  "param.transformer.L2": "Inductancia propia del secundario",
+  "param.transformer.k": "Factor de acoplamiento",
+  "param.transformer.mut": "Inductancia mutua (vinculada a k)",
+  "param.transformer3.rpar": "Resistencia de pérdidas en el núcleo (paralelo; 0 = desactivada)",
+  "param.transformer4.rpar": "Resistencia de pérdidas en el núcleo (paralelo; 0 = desactivada)",
+  "param.transformer5.rpar": "Resistencia de pérdidas en el núcleo (paralelo; 0 = desactivada)",
+  "param.transformer6.rpar": "Resistencia de pérdidas en el núcleo (paralelo; 0 = desactivada)",
+  "param.transformer3ph.rpar": "Resistencia de pérdidas en el núcleo (paralelo; 0 = desactivada)"
  }
 }

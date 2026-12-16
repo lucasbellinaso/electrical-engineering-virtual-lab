@@ -1,3 +1,4 @@
+import {transformerWindingPath} from '../transformer-symbol.js?v=1.1.183';
 // Symbol renderer of the fastsim domain for the generic editor view (docs/FAST-SIM.md): Simulink-like rectangles for signal blocks,
 // simple electrical / mechanical / thermal symbols, an IGBT with its antiparallel diode, an induction motor, a heatsink...
 // Pins follow the descriptors of fastsim.js (getSpec); a coloured dot marks each pin by domain (classes fs-dom-*, painted by the app CSS:
@@ -163,11 +164,12 @@ const DRAW = {
     const coil = (y) => `M0 ${y}H12a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0a4.5 4.5 0 0 1 9 0H60`;
     path(coil(10) + coil(50) + 'M12 29H48M12 33H48');
   },
-  transformer: ({path, spec, W, H}) => {
+  transformer: ({path, add, spec, W, H}) => {
     path(`M${W / 2 - 2} 4V${H - 4}M${W / 2 + 2} 4V${H - 4}`);
     for (let i = 0; i < spec.ports.length; i += 2) {
-      const a = spec.ports[i].offset, b = spec.ports[i + 1].offset, left = a.x === 0, x = left ? 20 : W - 20;
-      path(`M${a.x} ${a.y}H${x}a5 5 0 0 ${left ? 0 : 1} 0 10a5 5 0 0 ${left ? 0 : 1} 0 10H${b.x}`);
+      const a = spec.ports[i].offset, b = spec.ports[i + 1].offset;
+      path(transformerWindingPath(a, b, W));
+      add('circle', {cx: a.x === 0 ? 14 : W - 14, cy: a.y + 3, r: 1.8, fill: 'currentColor', stroke: 'none'});
     }
   },
   // three legs: one coil per phase and side, joined below to the neutral bus; the connection (Y or Δ) of each side written at the bottom

@@ -892,6 +892,25 @@ function showResults(result) {
   }
   return any;
 }
+function showReferenceError(msg) {
+  if (msg.code !== 'FASTSIM_MISSING_REFERENCE') return;
+  const regions = msg.regions ?? [];
+  const ids = new Set(regions.flatMap((r) => r.elements));
+  view.selectComponents(doc.state.components.filter((c) => [...ids].some((id) => id === c.id || id.startsWith(c.id + '_') || id.startsWith(c.id + '/'))).map((c) => c.id));
+  const dialog = el('dialog', {class: 'ce-win', 'aria-labelledby': 'reference-error-title'});
+  const title = el('h2', {id: 'reference-error-title'}, tr('reference.title'));
+  const body = el('div', {class: 'ce-win-body'});
+  body.append(el('p', {}, tr('reference.help')));
+  const list = el('ul');
+  for (const r of regions) list.append(el('li', {}, r.elements.join(', ') || r.nodes.join(', ')));
+  body.append(list);
+  const close = el('button', {type: 'button'}, tr('reference.back'));
+  close.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => dialog.remove(), {once: true});
+  const foot = el('div', {class: 'ce-win-foot'}); foot.append(close);
+  dialog.append(title, body, foot); document.body.append(dialog); dialog.showModal(); close.focus();
+}
+
 async function runSimulation() {
   if (running()) return;
   if (FUTURE_ANALYSES.has(an.type)) { const m = tr('an.futureTip'); say(m); log(m, 'warn'); return; }
@@ -928,7 +947,7 @@ async function runSimulation() {
     }
     else if (msg.type === 'live') { if (liveRun) liveRun.names = msg.names; }
     else if (msg.type === 'chunk') { if (liveRun) liveRun.push(msg); }
-    else if (msg.type === 'error') fail(tr('run.error', {message: msg.message ?? '?'}));
+    else if (msg.type === 'error') { fail(tr('run.error', {message: msg.message ?? '?'})); showReferenceError(msg); }
     else if (msg.type === 'result') {
       endRun();
       if (msg.sigInfo) { sigInfo = msg.sigInfo; netMemo.state = null; try { view.refresh(); } catch (e) { console.error('RF', e.message); } }
@@ -992,7 +1011,7 @@ async function runSweep(m) {
     const msg = ev.data ?? {};
     if (msg.type === 'progress') { const pct = Math.max(0, Math.min(100, Math.round((msg.fraction ?? 0) * 100))); $('#run-progress').value = pct; say(tr('run.progress', {pct})); }
     else if (msg.type === 'log') log(String(msg.text ?? ''));
-    else if (msg.type === 'error') fail(tr('run.error', {message: msg.message ?? '?'}));
+    else if (msg.type === 'error') { fail(tr('run.error', {message: msg.message ?? '?'})); showReferenceError(msg); }
     else if (msg.type === 'sweepResult') {
       endRun();
       const r = msg.result, fig = nextFig++;

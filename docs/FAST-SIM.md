@@ -191,8 +191,8 @@ Com eventos ativos, a rede avança com o valor no ponto médio de cada trecho. S
 | `igbt` | e: `c`,`e`; in: `g`; th: `j` (opcional) | `level` (`basic`, padrão, ou `ideal`: sem `Vce0`, `Vf`, `rce`, `rf` nem energias de comutação; como o `diode`), `Ron`, `Roff`, `Vce0`, `rce`, `Vf`, `rf`, `Eon`, `Eoff`, `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j` (0 = sem capacitância de junção), `Tj0`; opcionais (padrão 0 = sem efeito): `alphaR` (1/K), `kVce0`, `kVf` (V/K), `alphaE` (1/K), `Tref` (°C, 25) — dependência da temperatura de junção, seção 8 |
 | `vgnd` | e: `p` | `V` (fonte CC entre `p` e o terra) |
 | `cinductor` | e: `a1`,`b1`,`a2`,`b2` | `L1`, `L2`, `k` (\|k\| < 1), `i1`, `i2`, `rpar` (indutores acoplados; mútua `M = k√(L1 L2)`; difere do SPICE, que liga dois indutores por `partner`) |
-| `transformer` | e: `p1`,`p2`,`s1`,`s2` | `lm`, `n1`,`n2`, `r1`,`r2`, `ll1`,`ll2`, `rpar`, `ideal` (`auto`\|`true`\|`false`; ver "Transformadores" na seção 8) |
-| `transformer3`…`transformer6` | e: `w1a`,`w1b`…`w6a`,`w6b` | `lm`, `rpar`, `ideal`, `n1..nN`, `r1..rN`, `ll1..llN` |
+| `transformer` | e: `p1`,`p2`,`s1`,`s2` | `level` (`ideal`\|`equivalent`\|`coupled`), `n1`,`n2`, `lm`, `rpar`, `r1`,`r2`, `ll1`,`ll2`, `L1`,`L2`,`k`,`mut` (seção 8) |
+| `transformer3`…`transformer6` | e: `w1a`,`w1b`…`w6a`,`w6b` | `level` (`ideal` ou `equivalent`), `lm`, `rpar`, `n1..nN`, `r1..rN`, `ll1..llN` |
 | `nl_resistor` | e: `p`,`n` | `mode` (`table`\|`fn`), `v`, `i` (tabela (v, i)), `fn`, `range`, `n` (função amostrada), `gmin` (S) — ver "Elementos não lineares" na seção 8 |
 | `diode_curve` | e: `a`,`k` | `Is`, `n`, `Vt`, `range`, `segments`, `gmin` (Shockley amostrado em PWL) |
 | `sat_inductor` | e: `p`,`n` | `mode` (`simple`\|`table`\|`fn`), `Lunsat`, `Lsat`, `Isat`; `i`, `lambda` (tabela (i, λ)); `fn`, `range`, `n`; `i0`, `rpar` |
@@ -615,21 +615,38 @@ deslocamento `c_k = y_k − s_k x_k`; os segmentos extremos se estendem linearme
   não monótonas ou com `s_k < 0` o método não é garantido (recusadas). (iv) Só no domínio elétrico (mecânico/térmico não têm versões não lineares); sem histerese
   magnética (λ é função unívoca de i) e sem dependência da temperatura.
 
-**Indutores acoplados e transformadores.** Dois modelos. (a) **Indutâncias acopladas** (`cinductor`; `transformer`/`transformerN` com dispersão): usam `L` e `M` (matriz de indutâncias `𝓛`,
-`di/dt = 𝓛⁻¹ v_L`). `cinductor`: `𝓛 = [[L1, M],[M, L2]]`, `M = k√(L1 L2)`. `transformer`/`transformerN` (N enrolamentos, a→b com o ponto em `a`; correntes positivas entrando pelo ponto):
-com `lm` = indutância de magnetização referida ao enrolamento 1 e `n_k` as espiras, `L_k = ll_k + lm (n_k/n_1)²`, `M_jk = lm n_j n_k / n_1²`
-(fluxo de magnetização totalmente acoplado; `ll_k` = dispersão própria; `r_k` em série). Em vazio `v_k/v_1 = n_k/n_1 · lm/(lm + ll_1)` e a corrente
-de magnetização é `v_1/(ω (lm + ll_1))`. Enrolamento em aberto leva `rpar` (padrão 1 GΩ) em paralelo com o indutor para não formar corte de indutores.
-(b) **Transformador ideal por restrição exata** (elemento de rede `XF`, sem estados). `XF {a, b, sa, sb, ratio}`: `v(a,b) = ratio · v(sa,sb)` e `i_sa = −ratio · i_a` (correntes entrando
-pelos nós `a` e `sa`), isto é, `v_1 i_1 + v_2 i_2 = 0` a cada instante. Estampa na MNA: uma incógnita `z = i_a` por elemento, KCL `+z` em `a`, `−z` em `b`, `−ratio·z` em `sa`, `+ratio·z` em
-`sb`, e a linha de restrição `v_a − v_b − ratio (v_sa − v_sb) = 0`. Nos tipos `transformer`/`transformerN` o enrolamento 1 é ligado a cada enrolamento `k ≥ 2` por um `XF` de
-`ratio = n_1/n_k` (`v_k = (n_k/n_1) v_1`, `Σ n_k i_k = 0` com as correntes entrando pelos pontos, sem aproximação); `r_k` ficam em série, antes do enrolamento ideal, e `lm > 0`
-é um indutor em paralelo com o enrolamento 1 (corrente de magnetização `v_1/(ω lm)` em quadratura, sem dispersão; `lm = 0` = sem magnetização).
-**Seleção** pelo parâmetro `ideal`: `auto` (padrão) usa o modelo ideal quando todos os `ll_k = 0` e as indutâncias acopladas caso contrário; `true` força o ideal (erro se algum `ll_k ≠ 0`:
-com dois indutores de dispersão em série com enrolamentos ideais as correntes dos indutores deixam de ser estados independentes; use um indutor externo em série); `false` força as indutâncias
-acopladas (com `ll_k = 0` aplica a aproximação antiga `ll_k = 10⁻⁴ · lm (n_k/n_1)²`, k ≈ 0,9999, mantida só para comparação; exige `lm > 0`). **Comparação** (1:2, `lm = 0,1 H`, carga de 10 Ω, 50 Hz): a razão
-`v_2/v_1` fica exata (< 10⁻⁹) no modelo ideal e erra ~10⁻⁴ na aproximação antiga, que além disso começa com correntes nulas e leva alguns passos a acompanhar a fonte. Hipóteses: o
-enrolamento isolado precisa de referência (o secundário flutuante é uma rede singular, como antes); `XF` com fontes de tensão em laço nos dois lados ou sem caminho resistivo dá `FASTSIM_SINGULAR`. Sem saturação nem perdas no ferro.
+**Indutores acoplados e transformadores.** O transformador tem três níveis explícitos no Inspector (padrão: `equivalent`).
+
+| Nível (`level`) | Parâmetros ativos | Modelo |
+|---|---|---|
+| `ideal` | `n1..nN` | Somente relação de espiras, sem estados nem perdas; campos de outros níveis são ignorados. |
+| `equivalent` | `n1..nN`, `lm`, `rpar`, `r1..rN`, `ll1..llN` | Transformador ideal com resistências e dispersões série e ramo `lm ∥ rpar` referido ao enrolamento 1, após sua impedância série. |
+| `coupled` (dois enrolamentos) | `L1`, `L2`, `k`, `mut`, `r1`, `r2` | Indutâncias próprias, mútua e resistências série; `M = k√(L1 L2)`. |
+
+`n_k > 0`, `lm, ll_k, r_k, rpar ≥ 0`; `lm = 0` desativa a magnetização e `rpar = 0` desativa as perdas no núcleo.
+**`rpar` é uma resistência paralela, nunca a resistência do fio**. Padrão: **100 MΩ**, inclusive no banco trifásico.
+Valores positivos abaixo de 1 kΩ geram aviso; valores escritos nos arquivos são preservados, nunca corrigidos silenciosamente.
+Cada dispersão série positiva recebe uma resistência numérica paralela de **1 TΩ**, para regularizar cortes de indutores no motor de estados independentes.
+Essa fuga é uma aproximação explícita; não se acrescenta dispersão artificial quando `ll_k = 0`.
+
+No nível 3, `L1,L2 > 0` e `0 ≤ k ≤ 1`. O Inspector recalcula `mut` ao editar `L1`, `L2` ou `k`, e recalcula `k` ao editar `mut`, quando os campos são constantes.
+Expressões com variáveis não são recalculadas no Inspector: o motor usa `k` como entrada e calcula `M`.
+Para `k < 1`, usa `𝓛 = [[L1,M],[M,L2]]` e `di/dt = 𝓛⁻¹v`.
+Para `k = 1`, evita a matriz singular com um transformador ideal de relação `√(L1/L2)` e magnetização `L1` no primário (equivalência exata).
+As correntes são positivas entrando nos terminais com ponto. Os desenhos reutilizam a geometria de quatro arcos do EEVL Spice, preservando as posições dos terminais FastSim e os fios existentes.
+O nível 3 é selecionado no mesmo componente; o antigo `cinductor` permanece disponível para arquivos que já o utilizam.
+Nos transformadores de 3–6 enrolamentos e no banco trifásico, estão disponíveis os níveis 1 e 2.
+
+O elemento de rede `XF {a,b,sa,sb,ratio}` impõe `v(a,b) = ratio·v(sa,sb)` e `i_sa = −ratio·i_a` (conservação instantânea de potência).
+O primário liga-se a cada enrolamento `k ≥ 2` por um `XF` com `ratio = n1/nk`. Sem saturação, histerese nem dependência das perdas no núcleo com frequência.
+A antiga seleção `ideal=auto/true/false` e a aproximação de dispersão mínima não são mais usadas; `ideal=true/false` é recusado com orientação para escolher `level`.
+
+**Referências elétricas.** Antes de criar a rede numérica, `reference.js` verifica cada região galvanicamente isolada da rede expandida.
+Contatos geométricos, fios, ligações remotas e submodelos já estão resolvidos nesse ponto. Acoplamentos magnéticos, comandos e medidores de tensão não fornecem referência.
+Uma fonte de corrente ideal também não fixa uma diferença de potencial. Ausência de referência gera `FASTSIM_MISSING_REFERENCE`, com `regions: [{nodes,elements}]`.
+O Worker transmite o diagnóstico tanto em transiente quanto em varreduras; a interface interrompe a execução, seleciona os componentes disponíveis e abre um diálogo em PT/EN/ES.
+O diálogo orienta a conectar GND ou uma resistência elevada (por exemplo, 100 MΩ) ao terra, explicitando a pequena fuga. Nada é inserido automaticamente.
+Essa verificação estrutural não substitui a análise de singularidade: laços de fontes ideais, cortes e condicionamento ainda podem gerar `FASTSIM_SINGULAR`.
 
 **MOSFET.** Mesmo elemento `IGBTD` da rede: canal `Ron` bidirecional com a porta ligada; desligado, diodo do corpo (`Vf`, resistência `Ron`).
 Perdas: porta ligada e `i < 0` (MOSFET **ou IGBT**): `i² rce` (a rede `IGBTD` conduz pelo canal `Ron` nos dois sentidos com a porta ligada; contabilizar a perda como diodo seria inconsistente com a rede; um IGBT real não conduziria em reverso pelo canal, mas modelar isso exigiria três regiões PWL por elemento, fora do escopo) ; `i ≥ 0`: `i (Vce0 + rce i)`; porta desligada com `i < 0`: `|i|(Vf + rf|i|)`; energias de
