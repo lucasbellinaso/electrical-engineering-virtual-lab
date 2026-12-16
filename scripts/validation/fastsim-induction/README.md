@@ -46,3 +46,28 @@ python3 scripts/validation/fastsim-induction/validate-openmodelica.py
 ```
 
 O programa cria os arquivos de modelo, compilação e CSV em um diretório temporário e imprime as métricas. Não há dependência de OpenModelica para executar o ensaio fasorial. Esta comparação cobre médias em regime, não valida ponto a ponto o transitório, inversor ou controle. Nenhum limite foi estabelecido previamente; os resultados são exploratórios.
+
+## Formas de onda de corrente — 16/12/2026
+
+Comparação em 0–65 ms, incluindo o transitório inicial. Erros absolutos FastSim − OpenModelica, sem ajuste de fase; em ambos os casos a saída do OpenModelica está na grade de 10 µs, e na execução de 5 µs apenas as amostras coincidentes foram comparadas. Máquina isolada, velocidade imposta de 1455 rpm (3% de escorregamento), 380 V RMS linha-linha a 50 Hz, inicialização com fluxos nulos. Modelo αβ `InductionWave.mo`, OpenModelica v1.28.0-dev.beta.1.23+gb8f4677, tolerância 1e-10. FastSim a partir da main `a3f7b8d358472719c0b776668ded3fe5c2724fe4`, entradas avaliadas no início do passo e correntes registradas no final. 6501 instantes por caso.
+
+| Passo FastSim | RMS erro ia / ib / ic (A) | Máximo absoluto ia / ib / ic (A) |
+|---|---|---|
+| 10 µs | 0,03927 / 0,03520 / 0,02767 | 0,11336 / 0,10873 / 0,07409 |
+| 5 µs | 0,01963 / 0,01760 / 0,01384 | 0,05668 / 0,05438 / 0,03704 |
+
+Não há chaves ou bordas PWM nesse circuito; a opção de eventos não é exercitada neste ensaio. Para reproduzir, executar `node scripts/validation/fastsim-induction/waveform.mjs 10 > fast10.csv` e repetir com `5 > fast5.csv`. No OpenModelica executar `loadFile("scripts/validation/fastsim-induction/InductionWave.mo"); simulate(IM, stopTime=0.065, numberOfIntervals=6500, tolerance=1e-10, outputFormat="csv");`. Comparar as colunas ia, ib e ic nos tempos comuns; valores em t=0 são zero. Não se trata de validação do diagrama completo nem de um limite de aceitação estabelecido previamente.
+
+## Inversor PWM: resolução de eventos e limite do replay
+
+Experimento separado usando o exemplo FOC com inversor a 10 kHz, partida 0–65 ms e início da rampa de velocidade em 50 ms. FastSim com `physicalCoupling=predictive`, `switchingEvents=true`, `autoEventQuant=false`, `eventQuant=1/256`: 7800 eventos registrados em cada execução. O passo elétrico foi 2 µs ou 0,5 µs; a grade mecânica ficou em 10 µs e a térmica em 1 ms. Tensões Vab e Vbc salvas a cada passo foram fornecidas ao modelo independente `scripts/validation/fastsim-omc/Replay.mo`; DASSL, tolerância 1e-9, passo máximo igual à metade do passo de gravação e resultados comparados em instantes coincidentes. Com eventos desligados o FastSim informou 0 eventos.
+
+| Passo | Eventos | RMS erro ia / ib / ic (A) | Máximo erro ia / ib / ic (A) |
+|---|---|---|---|
+| 2 µs | Ligados | 0,79280 / 0,38502 / 0,48592 | 1,56163 / 0,78841 / 1,27044 |
+| 0,5 µs | Ligados | 0,56807 / 0,28567 / 0,29005 | 0,98684 / 0,49342 / 0,49342 |
+| 2 µs | Desligados | 0,00852 / 0,00457 / 0,00536 | 0,03243 / 0,03258 / 0,03124 |
+
+O replay interpola linearmente as tensões registradas na grade de saída. Com eventos internos ligados, as bordas reais podem cair entre registros e patamares curtos podem não ser capturados. Assim, o OpenModelica pode receber uma tensão diferente da usada internamente pelo FastSim. Cada linha usa o replay de sua própria execução, e não um PWM comum; a tabela **não demonstra que habilitar eventos reduz a precisão do FastSim**. As diferenças não estão atribuídas exclusivamente à interpolação. É necessário exportar bordas com os dois lados e fornecer ao OpenModelica a mesma sequência de patamares para uma comparação conclusiva.
+
+Para reproduzir a geração das amostras, executar `node scripts/validation/fastsim-induction/replay-events.mjs /tmp/saida 2 on` (criar antes o diretório), substituindo `on` por `off` ou o passo por `0.5`. O CSV contém tempo, tensões, correntes, torque e velocidade; a saída JSON informa as estatísticas de eventos. Para o replay, gerar um CSV com as três primeiras colunas e executar o modelo `Replay.mo` conforme `scripts/validation/fastsim-omc/README.md`, ajustando o tempo final e o número de intervalos à grade. Não se impôs limite de aceitação antes do ensaio.
