@@ -1,7 +1,7 @@
 import {layoutSchematic} from '../../vendor/spice-ts/schematic/layout.js';
 import {getSymbol} from '../../vendor/spice-ts/schematic/symbols.js';
-import {routeNets} from './routing.js';
-import {indexNets} from './connectivity.js';
+import {routeNets} from './routing.js?v=1.1.183';
+import {indexNets} from './connectivity.js?v=1.1.183';
 import {isOrthogonal,crossesRect} from './geometry.js?v=1.1.183';
 
 const supported = new Set(['R','L','C','V','I','D']);

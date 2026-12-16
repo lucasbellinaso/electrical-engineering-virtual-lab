@@ -1,7 +1,7 @@
 // Worker of the initial script of an EEVL Spice circuit: runs EEVL Scripts off the page (the page's CSP does not allow blob modules in the main thread).
 // Message in: {id, init, expressions} (initial script) or {id, init, final, signals} (final script over a simulation's signals).
 // Message out: {id, ok, message?, values?, variables?, output?, figureOps?}.
-import {evaluateWorkspace, evaluateFinal, summarizeVars} from './circuit-workspace.js';
+import {evaluateWorkspace, evaluateFinal, summarizeVars} from './circuit-workspace.js?v=1.1.183';
 
 self.onmessage = async (e) => {
   const {id, init = '', expressions = {}, final, signals = {}} = e.data ?? {};

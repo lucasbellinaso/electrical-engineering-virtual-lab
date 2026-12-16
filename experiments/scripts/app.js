@@ -11,7 +11,7 @@ import { createSession } from '../../assets/js/script/exec/host.js';
 import { GREEK_ENTRIES, cap, isConstant, greekQuery } from './greek.js';
 import { formatDisp } from '../../assets/js/script/runtime/format.js';
 import { parseHelpCommand, helpEntry, loadHelpLang, formatHelpText, formatNotFound, helpUrl } from './help-core.js';
-import { createFigurePanel } from '../../assets/js/ui/figures/figures.js?v=1.1.90';
+import { createFigurePanel } from '../../assets/js/ui/figures/figures.js?v=1.1.183';
 import { initLayout } from './layout.js?v=1.1.60';
 import { initPanelControls, renderPanelToggle } from './panel-controls.js?v=1.1.60';
 import { FONT_SIZES, FONT_KEY, parseFont } from './layout-core.js';
@@ -23,12 +23,12 @@ import { openContextMenu, closeContextMenu, bindContextMenu } from './context-me
 import { EXAMPLES } from './examples.js';
 import { planOpenExample, exampleMenuItems } from './examples-core.js';
 import { keepExtension, baseName, pastThreshold, insertionSlot, targetIndex, autoScrollStep, scrollToReveal } from './tabs-core.js';
-import { validateTarget, renameStrategy, folderNameOf, shouldRefresh, copyName, folderView, isDirHandle, restoreAction, canRelink } from './folder-core.js';
+import { validateTarget, renameStrategy, folderNameOf, shouldRefresh, copyName, folderView, isDirHandle, restoreAction, canRelink } from './folder-core.js?v=1.1.183';
 import { createFolderStore } from './folder-store.js';
 import { menuPlan, valueLiteral, validateVarName, plotKind, cmdDisplay, cmdClear, cmdClearAll, cmdPlot, cmdRename } from './ws-core.js';
 import { allDiagnostics } from './editor-core.js';
 import { needsFiles, prepareRunFiles, createFileWriter, downloadText } from './files-io.js';
-import { indexProjectDirectory, projectNameConflict, listVisibleDirectory, imageMime, downloadFile, renameDirectoryEntry, duplicateDirectoryFile, removeDirectoryEntry, createDirectoryActionIcons, validLeaf, createImageViewer } from '../../assets/js/project-directory.js?v=1.1.78';
+import { indexProjectDirectory, projectNameConflict, listVisibleDirectory, imageMime, downloadFile, renameDirectoryEntry, duplicateDirectoryFile, removeDirectoryEntry, createDirectoryActionIcons, validLeaf, createImageViewer } from '../../assets/js/project-directory.js?v=1.1.183';
 import { saveProject, createProjectSaveGuard } from '../../assets/js/project-files.js';
 import { createPresenterControls } from './presenter-host.js?v=1.1.107';
 import { createMirrorCapture } from './presenter-mirror.js?v=1.1.90';
@@ -2797,4 +2797,4 @@ document.querySelector('.skip').addEventListener('click', (e) => { if (cm) { e.p
     },
   });
   document.body.dataset.ready = '1';
-})();
+})().catch((e) => { document.documentElement.dataset.error = String(e?.message ?? e); console.error(e); });

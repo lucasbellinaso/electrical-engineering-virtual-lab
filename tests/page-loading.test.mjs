@@ -71,10 +71,21 @@ test('page loading: a page without the bar markup is left alone', () => {
   assert.equal(initPageLoading({doc: {getElementById: () => null}, win: {}}), null);
 });
 
-test('Fast Sim page uses the shared loading bar before its app module', async () => {
-  const html = await readFile(new URL('../experiments/fast-sim/index.html', import.meta.url), 'utf8');
-  assert.match(html, /<div class="eevl-loading" id="eevl-loading"[^>]*data-app="Fast Sim"/);
-  assert.match(html, /assets\/css\/page-loading\.css/);
-  assert.ok(html.indexOf('page-loading.js') < html.indexOf('src="app.js'));
-  assert.match(html, /<script type="module" src="[^"]*page-loading\.js[^"]*" data-loader>/);
+const APPS = {'experiments/fast-sim/index.html': 'Fast Sim', 'experiments/circuit-editor/index.html': 'Spice', 'experiments/scripts/index.html': 'Scripts'};
+for (const [file, app] of Object.entries(APPS)) {
+  test(`${app} page uses the shared loading bar before its app module`, async () => {
+    const html = await readFile(new URL('../' + file, import.meta.url), 'utf8');
+    assert.match(html, new RegExp(`<div class="eevl-loading" id="eevl-loading"[^>]*data-app="${app}"`));
+    assert.match(html, /assets\/css\/page-loading\.css/);
+    assert.ok(html.indexOf('page-loading.js') < html.search(/<script type="module" src="app\.js/));
+    assert.match(html, /<script type="module" src="[^"]*page-loading\.js[^"]*" data-loader>/);
+  });
+}
+
+test('page loading: ready may be signalled on <body> (EEVL Scripts)', () => {
+  const p = fakePage({links: ['http://h/a.js']});
+  p.doc.body = {dataset: {}};
+  initPageLoading({doc: p.doc, win: p.win});
+  p.doc.body.dataset.ready = '1'; p.observers[1].cb();
+  assert.ok(p.box.removed);
 });

@@ -6,11 +6,11 @@
 //   folder.open folder.reopen folder.other folder.refresh folder.save folder.saveAs folder.saveSession folder.hint folder.unsupported folder.pickErr folder.denied folder.gone
 //   folder.readErr folder.opened folder.openFailed folder.saved folder.savedSession folder.saveFailed folder.saveNothing folder.invalidName folder.overwrite folder.saveAsPrompt
 //   folder.sessionTitle folder.sessionEmpty folder.diskTitle folder.summary folder.treeLabel folder.deleteSession folder.openTitle
-import {listVisibleDirectory, listDirectory, writeDirectoryFile, validLeaf, isDirHandle, restoreAction, shouldRefresh} from '../project-directory.js?v=1.1.136';
-import {createFolderStore} from '../project-directory-store.js?v=1.1.136';
+import {listVisibleDirectory, listDirectory, writeDirectoryFile, validLeaf, isDirHandle, restoreAction, shouldRefresh} from '../project-directory.js?v=1.1.183';
+import {createFolderStore} from '../project-directory-store.js?v=1.1.183';
 import {createSessionStore} from '../project-sessions.js?v=1.1.136';
 import {strokeIcon} from './icons.js?v=1.1.183';
-import {folderEntryActionIcons, folderEntryMenu} from './folder-actions.js?v=1.1.136';
+import {folderEntryActionIcons, folderEntryMenu} from './folder-actions.js?v=1.1.183';
 import {bindRowMenu} from './context-menu.js?v=1.1.183';
 
 const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };

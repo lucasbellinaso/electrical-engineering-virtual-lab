@@ -43,3 +43,32 @@ export async function moduleGraph(entry, {root, dynamic = false} = {}) {
   }
   return files;
 }
+
+/**
+ * Browser modules (assets/ and experiments/, vendor excluded) imported under more than one URL anywhere in the repository.
+ * Returns [{file, urls: {url: count}}]. A file reached through different URLs is downloaded and executed once per URL.
+ */
+export async function importUrlConflicts(root) {
+  const {readdir} = await import('node:fs/promises');
+  const files = [];
+  const walk = async (dir) => {
+    for (const e of await readdir(dir, {withFileTypes: true})) {
+      if (['node_modules', '.git', 'vendor'].includes(e.name)) continue;
+      const p = resolve(dir, e.name);
+      if (e.isDirectory()) await walk(p); else if (/\.m?js$/.test(e.name)) files.push(p);
+    }
+  };
+  for (const top of ['assets', 'experiments']) await walk(resolve(root, top));
+  const byTarget = new Map();
+  for (const file of files) {
+    const {static: st, dynamic: dyn} = importsOf(await readFile(file, 'utf8'));
+    for (const spec of [...st, ...dyn]) {
+      if (!/^\.\.?\//.test(spec)) continue;
+      const [path, query = ''] = spec.split('?');
+      const target = relative(root, resolve(dirname(file), path)).split(sep).join('/');
+      const urls = byTarget.get(target) ?? byTarget.set(target, new Map()).get(target);
+      urls.set(query, (urls.get(query) ?? 0) + 1);
+    }
+  }
+  return [...byTarget].filter(([, u]) => u.size > 1).map(([file, u]) => ({file, urls: Object.fromEntries(u)})).sort((a, b) => a.file.localeCompare(b.file));
+}

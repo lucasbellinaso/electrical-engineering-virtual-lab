@@ -1,5 +1,5 @@
 // "Project folder" control of the AI Connection page. The folder handle stays in this browser (IndexedDB); nothing is uploaded.
-import {createFolderStore} from '../../assets/js/project-directory-store.js';
+import {createFolderStore} from '../../assets/js/project-directory-store.js?v=1.1.183';
 
 export function createFolderPicker({pick, forget, statusEl, msg, win = window}) {
   const supported = typeof win.showDirectoryPicker === 'function';

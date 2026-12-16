@@ -2,7 +2,7 @@
 // (assets/js/project-sessions.js: IndexedDB do navegador, nada vai ao servidor). Sem DOM; recebe o `indexedDB`.
 // Contrato (docs/SCRIPT-EXECUTION.md, "Arquivos e abas"): sessão corrompida não é descartada em silêncio (a cópia fica em
 // `session-invalid` até a próxima gravação inválida); falha de leitura/gravação é devolvida a quem chama, que avisa o usuário.
-import { createSessionStore } from '../../assets/js/project-sessions.js';
+import { createSessionStore } from '../../assets/js/project-sessions.js?v=1.1.136';
 import { createTabs, parseSession, FilesError } from './files-core.js';
 
 const KEY = 'session';

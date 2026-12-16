@@ -2,7 +2,7 @@
 // Contrato com a página:
 //   <div class="eevl-loading" id="eevl-loading" role="status" data-app="Nome do app">…</div>   (marcação em cada HTML, ver docs/ARCHITECTURE.md)
 //   <script type="module" src="…/page-loading.js">  antes do módulo do aplicativo;
-//   o aplicativo sinaliza o fim com document.documentElement.dataset.ready = '1' (ou dataset.error = 'mensagem' em caso de falha).
+//   o aplicativo sinaliza o fim com dataset.ready = '1' em <html> ou <body> (ou dataset.error = 'mensagem' em <html>, em caso de falha).
 // O progresso conta os <link rel="modulepreload"> da página (ver scripts/build-module-preload.mjs) que já terminaram de chegar.
 // Textos próprios (pt-BR, en, es): o locales.json do aplicativo é um dos arquivos que ainda estão sendo baixados.
 
@@ -58,7 +58,7 @@ export function initPageLoading({doc = globalThis.document, win = globalThis.win
   const fail = () => { if (finished && box.dataset.state === 'error') return; stop(); box.hidden = false; paint('error'); box.setAttribute('role', 'alert'); };
   const check = () => {
     if (root.dataset.error) return fail(), true;
-    if (root.dataset.ready) { stop(); box.hidden = true; box.remove(); return true; }
+    if (root.dataset.ready || doc.body?.dataset?.ready) { stop(); box.hidden = true; box.remove(); return true; }
     return false;
   };
 
@@ -70,6 +70,7 @@ export function initPageLoading({doc = globalThis.document, win = globalThis.win
   if (typeof win.MutationObserver === 'function') {
     mutations = new win.MutationObserver(check);
     mutations.observe(root, {attributes: true, attributeFilter: ['data-ready', 'data-error']});
+    if (doc.body) mutations.observe(doc.body, {attributes: true, attributeFilter: ['data-ready']});
   }
   for (const s of doc.querySelectorAll('script[type="module"][src]')) if (!s.hasAttribute('data-loader')) s.addEventListener('error', fail);
   paint('loading');

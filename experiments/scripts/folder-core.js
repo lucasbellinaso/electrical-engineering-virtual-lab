@@ -4,7 +4,7 @@ import { conflictingFile } from '../../assets/js/script/translate/protected-name
 import { validateName, extensionOf } from './files-core.js';
 
 // Estas três (e REFRESH_MIN_MS) são infraestrutura de pasta compartilhada: assets/js/project-directory.js.
-export { REFRESH_MIN_MS, isDirHandle, restoreAction, shouldRefresh } from '../../assets/js/project-directory.js?v=1.1.78';
+export { REFRESH_MIN_MS, isDirHandle, restoreAction, shouldRefresh } from '../../assets/js/project-directory.js?v=1.1.183';
 
 /**
  * Valida o nome de destino de um Renomear no disco. Regras do files-core (sem espaços nas pontas, sem / \ : * ? " < > |,

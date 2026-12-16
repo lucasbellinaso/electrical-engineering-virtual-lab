@@ -3,7 +3,7 @@
 // mesmo código do painel (figure-view.js, figures-plot.js) e oferece as mesmas ferramentas: zoom, mover, grade, datatip e PNG.
 // Protocolo (docs/SCRIPT-EXECUTION.md, "Figuras"): janela -> {type:'hello', fig, wid} | {type:'bye', fig, wid};
 // EEVL Scripts -> {type:'state', fig, spec|null, lang, theme} | {type:'prefs', lang, theme} | {type:'studio'}. Sem estilos nem scripts inline (CSP).
-import { loadPlotly, FIGURE_CHANNEL } from './figures.js';
+import { loadPlotly, FIGURE_CHANNEL } from './figures.js?v=1.1.183';
 import { DEFAULT_THEME } from './figures-plot.js';
 import { createFigureView, createToolbar, el, readTheme, currentLang, makeTr, loadLocales, registerPlotlyLocales } from './figure-view.js?v=1.1.90';
 

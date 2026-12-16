@@ -1,7 +1,7 @@
 // Project-folder transport: the person picks a folder once; scripts read it with readmatrix/fopen and their output files are
 // written back to it, so no file content has to pass through the conversation. Works on any FileSystemDirectoryHandle.
 import {createVirtualFiles,validateFilePath} from '../../assets/js/virtual-files.js';
-import {listDirectory,writeDirectoryFile} from '../../assets/js/project-directory.js';
+import {listDirectory,writeDirectoryFile} from '../../assets/js/project-directory.js?v=1.1.183';
 
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.vscode', '.idea']);
 export const FOLDER_LIMITS = Object.freeze({maxDepth: 4, maxEntries: 2000});

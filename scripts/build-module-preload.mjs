@@ -15,6 +15,8 @@ export const END = '<!-- modulepreload:end -->';
 /** `entry`: the page's module script (requested by its own <script>). `extra`: modules the page imports dynamically right at start-up. */
 export const PAGES = [
   {html: 'experiments/fast-sim/index.html', entry: 'experiments/fast-sim/app.js', extra: ['assets/vendor/codemirror/index.js']},
+  {html: 'experiments/circuit-editor/index.html', entry: 'experiments/circuit-editor/app.js'},
+  {html: 'experiments/scripts/index.html', entry: 'experiments/scripts/app.js', extra: ['experiments/scripts/editor.js']},
 ];
 
 /** Every module URL (relative to the page's folder, query included) the page loads at start-up, entry excluded, sorted. */

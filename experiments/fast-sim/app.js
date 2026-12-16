@@ -15,7 +15,7 @@ import {fastsimSymbolRenderer} from '../../assets/js/editor/domains/fastsim-view
 import {setScriptPinInfo} from '../../assets/js/editor/domains/fastsim-script-pins.js?v=1.1.183';
 import {mountCanvasToolbar, mountDrawingToolbar} from '../../assets/js/editor/view/toolbar.js?v=1.1.183';
 import {createEditorView} from '../../assets/js/editor/view/editor-view.js?v=1.1.183';
-import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.90';
+import {createFigurePanel} from '../../assets/js/ui/figures/figures.js?v=1.1.183';
 import {tranWaveformSpec, acBodeSpec} from '../../assets/js/circuits/analysis-figures.js';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
 import {safeStore, resolveLanguage as resolveSavedLanguage, createThemeApplier} from '../../assets/js/ui/editor-prefs.js?v=1.1.183';

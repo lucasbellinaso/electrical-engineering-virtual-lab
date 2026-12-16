@@ -13,7 +13,7 @@ import {acFrequencyGrid} from '../../assets/js/circuits/linear-ac.js';
 import {dcSweepValues} from '../../assets/js/circuits/dc-sweep.js';
 import {tranSignals, acSignals} from '../../assets/js/circuits/meter-signals.js';
 import {variableRow} from './workspace-view.js?v=1.1.183';
-import {signalIdentifier, signalIdentifierCollisions} from '../../assets/js/circuits/circuit-workspace.js';
+import {signalIdentifier, signalIdentifierCollisions} from '../../assets/js/circuits/circuit-workspace.js?v=1.1.183';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
 import {mountSimulationTypes, mountSimulationSummary} from '../../assets/js/ui/simulation-types.js?v=1.1.183';
 

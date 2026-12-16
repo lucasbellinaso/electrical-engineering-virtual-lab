@@ -1,5 +1,5 @@
 import {encodeProject,decodeProject,saveProject,createProjectSaveGuard} from './project-files.js';
-import {createSessionStore} from './project-sessions.js';
+import {createSessionStore} from './project-sessions.js?v=1.1.136';
 import {newRecoveryKey,packRecovery,listRecoveries} from './project-recovery.js';
 import {createRecentStore,addRecentFile,readRecentFile} from './project-recent.js';
 

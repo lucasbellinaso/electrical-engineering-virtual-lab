@@ -2,7 +2,7 @@
 // dependência de DOM (o File System Access entra por `dirHandle`; o download por uma função injetada), testado em Node com pastas
 // simuladas (tests/script-files-host.test.mjs). Contrato com o runtime: docs/SCRIPT-EXECUTION.md, "Arquivos da pasta".
 import { executableStem, protectedFunctionName } from '../../assets/js/script/translate/protected-names.js';
-import { writeDirectoryFile, downloadFile, indexProjectDirectory } from '../../assets/js/project-directory.js';
+import { writeDirectoryFile, downloadFile, indexProjectDirectory } from '../../assets/js/project-directory.js?v=1.1.183';
 import { scanFileNames, mayUseFiles } from '../../assets/js/script/translate/files.js';
 import { isValidOutputPath } from '../../assets/js/script/runtime/io.js';
 import { FILE_LIMITS, isValidFileName, utf8Length } from '../../assets/js/script/exec/files-session.js';

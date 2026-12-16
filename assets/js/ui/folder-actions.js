@@ -2,7 +2,7 @@
 // Infraestrutura compartilhada: não conhece formatos nem aplicativos. O painel passa o item (de listVisibleDirectory), o idioma e os
 // ganchos; este módulo faz a pergunta (prompt/confirm), chama assets/js/project-directory.js e devolve a mensagem de resultado.
 // Os textos são deste módulo (pt-BR, en, es) para que os três aplicativos digam exatamente o mesmo.
-import {validLeaf, renameDirectoryEntry, duplicateDirectoryFile, removeDirectoryEntry, createDirectoryActionIcons, downloadFile} from '../project-directory.js?v=1.1.136';
+import {validLeaf, renameDirectoryEntry, duplicateDirectoryFile, removeDirectoryEntry, createDirectoryActionIcons, downloadFile} from '../project-directory.js?v=1.1.183';
 
 const TEXT = {
   'pt-BR': {open: 'Abrir', download: 'Baixar', downloadErr: 'Não foi possível baixar {name}.', rename: 'Renomear', renameTip: 'Renomear', duplicate: 'Duplicar', duplicateTip: 'Duplicar', del: 'Excluir', delTip: 'Excluir do disco', renamePrompt: 'Novo nome no disco:', copyWord: 'cópia',
