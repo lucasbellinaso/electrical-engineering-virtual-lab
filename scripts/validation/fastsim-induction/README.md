@@ -172,3 +172,19 @@ Os totais principais ainda **não são perfeitamente equivalentes**: o FastSim r
 Esses resultados substituem o uso da comparação anterior entre processos novos como referência para uso contínuo. Não é benchmark do motor de indução ou de sistemas chaveados e não estabelece desempenho geral. Para uma comparação mais controlada é necessário executar a simulação Modelica repetidamente em um runtime persistente e usar o mesmo mecanismo de coleta em memória, além de casos representativos.
 
 Para reproduzir, disponibilizar `omc`, GCC, G++, Make, Node e Python no PATH e executar `python3 scripts/validation/fastsim-induction/warm-benchmark.py`. O script compila o modelo uma vez; roda o FastSim em processo único e o executável OpenModelica em processos separados, confirma a grade e calcula erro contra a solução analítica.
+
+## Comparação em memória com ambos os runtimes persistentes
+
+Mesmo ensaio dx/dt = −100x, x(0)=1, de 0 a 1 s, 10001 pontos em memória, sem CSV dentro do intervalo cronometrado. FastSim usa RK4 com dt=100 µs, plano pré-compilado e processo Node persistente; o modelo OpenModelica foi compilado como FMU 2.0 de co-simulação usando CVODE, tolerância 1e−11, e mantido carregado em processo C persistente. Em cada execução, o host reinicializa a FMU e solicita 10000 passos de comunicação de 100 µs, lendo x em cada ponto; contabiliza 10000 chamadas FMI de avanço e leitura. O FastSim executa seu próprio laço de integração e grava vetores de tempo e dados. Portanto, os caminhos de execução e a interface de coleta não são idênticos: FMI implica chamadas explícitas por ponto e CVODE pode fazer subpassos, enquanto FastSim usa seu laço interno JS. Não se trata do DASSL executável anteriormente medido.
+
+Cada uma das três rodadas alternadas inicia um processo persistente por plataforma; em cada processo há 20 execuções de aquecimento e 41 medidas, e a tabela mostra as respectivas medianas. Setup único do plano/FMU/compilador fica fora do tempo; no OpenModelica o tempo inclui reset e inicialização da FMU (~0,03 ms). Dados coletados apenas em memória. Linux, Node 24.24.0, OpenModelica v1.28.0-dev.beta.1.23+gb8f4677, GCC e ambiente compartilhado.
+
+| Rodada | FastSim RK4 | OpenModelica FMU/CVODE |
+|---|---:|---:|
+| 1 | 3,52 ms | 3,60 ms |
+| 2 | 3,24 ms | 3,64 ms |
+| 3 | 3,07 ms | 3,63 ms |
+
+Erros contra x=exp(−100t) nos 10001 pontos: máximo 3,09e−11 e RMS 4,20e−12 no FastSim; máximo 1,46e−10 e RMS 1,02e−11 na FMU. Ambos ficam abaixo de 1e−9 neste caso; os erros não são iguais. Não foi estabelecido limite de aceitação previamente. A diferença entre medianas é pequena e sujeita à variação do ambiente. Não extrapolar esses valores para circuitos, eventos, motores, navegador, número de variáveis ou outros solvers. O tempo de exportação CSV é excluído para ambas as plataformas; as condições de aquecimento são equivalentes em persistência, com hosts e interfaces diferentes.
+
+Reprodução: disponibilizar `omc`, CMake, GCC/G++, Make, zip, Node e Python, e definir `OPENMODELICAHOME` e biblioteca compartilhada conforme a instalação. Rodar `python3 scripts/validation/fastsim-induction/persistent-benchmark.py`. O programa constrói a FMU com `--fmiFlags=s:cvode`, verifica referência FMI da variável x e a configuração do solver, compila o host C, intercala três rodadas, verifica erro analítico e imprime as medianas. As entradas e saídas da FMU são obtidas pela interface FMI; não exige biblioteca Python de terceiros. FMI/CVODE e o executável DASSL do experimento anterior são caminhos distintos e não devem ser confundidos.
