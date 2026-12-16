@@ -650,7 +650,7 @@ function blockBody(ctx, spec, component) {
   if (custom) {
     if (['script', 'simple_c', 'expression'].includes(component.type)) {
       const info = component.type === 'script' ? scriptPinInfo(component) : null;
-      const labels = info ? scriptPinLabels(p, info.functions, info.widths) : {ins: [], outs: []};
+      const labels = info ? scriptPinLabels(ctx.p, info.functions, info.widths) : {ins: [], outs: []};
       for (const q of spec.ports) {
         const input = q.id.startsWith('u');
         const named = [...labels.ins, ...labels.outs].find(l => l.id === q.id);
