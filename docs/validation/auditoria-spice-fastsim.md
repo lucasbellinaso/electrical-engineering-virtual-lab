@@ -4,6 +4,14 @@ Rascunho de 12/12/2026 sobre `179607203e0e293e64542c1397fc8a5ac8b10097`. Este re
 
 P0 indica risco de resultado silenciosamente incorreto, P1 indica falha de execução ou contrato a rever e P2 indica inconsistência de apresentação ou configuração. Os casos reproduzidos usam Node 24.24.0. As conclusões sobre a interface identificadas por inspeção precisam de verificação interativa.
 
+## Atualização de acompanhamento — 17/12/2026
+
+As alterações de engenharia continuam registradas nas PRs vinculadas; este relatório preserva os achados e critérios originais como histórico. Desde o acompanhamento de 15/12, [#404](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/404) foi integrada e passou a abranger a máquina em três escorregamentos. [#405](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/405) acrescentou ensaios de portas, tempo morto, meio-ponte e inversor/máquina com portas comuns; [#413](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/413) ampliou os ensaios de controle, malha fechada, comutações e térmica.
+
+A investigação [#422](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/422) identificou o efeito da retenção de velocidade no caso estudado; a previsão passou à implementação em [#423](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/423) e foi testada em [#424](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/424), com replay OpenModelica em quatro janelas de 2 ms e ensaio eletrotérmico. A diferença máxima amostrada de tensão perto da extinção do diodo nem sempre melhorou. Esses ensaios não validam, por si, todas as trajetórias ou a precisão física.
+
+Os resultados já tratados e as evidências mais recentes estão sintetizados no [roteiro do acionamento](fastsim-foc.md). Continuam necessárias a ampliação de cenários em malha fechada com a implementação atual, a avaliação independente de controle e anti-windup, o balanço de energia e perdas do acionamento, referências externas para térmica e a consolidação de critérios por grandeza. A comparação SIN com LTspice e a verificação visual em aparelho físico continuam pendentes de confirmação específica. O benchmark aquecido da #405 cobre apenas o caso trifásico delimitado, não um acionamento FOC completo.
+
 ## Atualização de acompanhamento — 15/12/2026
 
 O diagnóstico abaixo registra a revisão original de 12/12/2026; as reproduções e propostas são históricas e não descrevem necessariamente o comportamento atual. As PRs indicadas foram integradas à main. O vínculo aponta o tratamento documentado, não uma nova execução independente de cada critério de aceite.
