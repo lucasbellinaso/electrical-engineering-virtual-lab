@@ -16,10 +16,11 @@ export function exampleView(example, lang) {
  *  { action: 'full', max }               20 abas: mensagem existente.
  * Em 'activate' o texto da aba não é trocado (o usuário pode ter trocado de idioma; a aba é a mesma não modificada).
  */
-export function planOpenExample(tabs, example, lang, max = LIMITS.maxTabs) {
+export function planOpenExample(tabs, example, lang, max = LIMITS.maxTabs, {matchSource = false} = {}) {
   const view = exampleView(example, lang);
   const same = tabs.find((t) => t.name.toLowerCase() === view.file.toLowerCase());
-  if (same && same.savedText === same.text) return { action: 'activate', id: same.id };
+  // A restored user file can have the same name without being the requested example.
+  if (same && same.savedText === same.text && (!matchSource || Object.values(example.source).includes(same.text))) return { action: 'activate', id: same.id };
   if (tabs.length >= max) return { action: 'full', max };
   return { action: 'open', name: uniqueName(view.file, tabs.map((t) => t.name)), text: view.source };
 }

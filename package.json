@@ -9,6 +9,7 @@
     "test:ci": "node scripts/check.mjs && node scripts/run-ci-tests.mjs",
     "check": "node scripts/check.mjs",
     "start": "python -m http.server 8000",
+    "examples:build": "node scripts/build-example-links.mjs",
     "offline:manifest": "node scripts/build-offline-manifest.mjs",
     "sw:version": "node scripts/update-sw-version.mjs",
     "wasm:kernels": "node scripts/build-wasm-kernels.mjs",

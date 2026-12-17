@@ -15,7 +15,7 @@ import { createFastsimRegistry } from '../assets/js/fastsim/submodel.js';
 const spiceReg = createRegistry([analogDomain]);
 const dir = new URL('../experiments/fast-sim/examples/', import.meta.url);
 const bends = (state, reg) => state.wires.reduce((n, w) => n + Math.max(0, [endpointPosition(state, reg, w.from), ...w.vertices, endpointPosition(state, reg, w.to)].length - 2), 0);
-const fastCases = () => readdirSync(dir).map((f) => {
+const fastCases = () => readdirSync(dir, {withFileTypes: true}).filter(e => e.isFile()).map(e => e.name).map((f) => {
   const text = f.endsWith('.json') ? printModelText(JSON.parse(readFileSync(new URL(f, dir), 'utf8'))) : readFileSync(new URL(f, dir), 'utf8');
   const model = parseModelText(text).model, subs = model.submodels ?? {}, reg = createFastsimRegistry(subs);
   delete model.layout; delete model.wiring;

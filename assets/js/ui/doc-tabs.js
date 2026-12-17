@@ -100,7 +100,7 @@ export function createDocTabs({host, tr, capture, restore, captureAux = null, re
       wrap.append(b, x); bar.append(wrap);
     }
     layout(true);
-    onChange();
+    onChange(active.origin);
   }
 
   let clock = 0;
@@ -129,7 +129,7 @@ export function createDocTabs({host, tr, capture, restore, captureAux = null, re
     try { quietly(() => { restore(t.snapshot); restoreStates(t.states); }); } catch (e) { active = prev; try { quietly(() => { restore(prev.snapshot); restoreStates(prev.states); }); } catch { /* keep the page as it is */ } render(); throw e; }
     render();
   }
-  function open({name, load, reusePristine = true}) {
+  function open({name, load, reusePristine = true, origin = null}) {
     const reuse = reusePristine && isPristine();
     if (!reuse && tabs.length >= max) { const r = {ok: false, message: tr('tabs.full', {max})}; return r; }
     const prev = active;
@@ -144,6 +144,7 @@ export function createDocTabs({host, tr, capture, restore, captureAux = null, re
       }
       render(); return res;
     }
+    tab.origin = origin;
     tab.fileHandle = null; tab.generation = (tab.generation ?? 0) + 1;
     tab.name = uniqueTabName(name, tabs.filter((q) => q !== tab).map((q) => q.name)); tab.dirty = false;
     render(); return res;

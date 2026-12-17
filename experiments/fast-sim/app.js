@@ -1,3 +1,4 @@
+import {createExampleLinks, requestedExample} from '../../assets/js/ui/example-links.js?v=1.1.183';
 import {createCCompiler} from '../../assets/js/c-compiler/index.js';
 import {simpleCSource, simpleCSignature, simpleCExports, bytesToBase64, simpleCDiagnostics} from '../../assets/js/fastsim/simple-c.js';
 import {buildIntegratorPanel} from './integrator-panel.js';
@@ -153,7 +154,8 @@ function restoreSim(state) {
 }
 
 // Project tabs (assets/js/ui/doc-tabs.js): each open project keeps a snapshot of its model; the bar shows with two or more.
-const projectTabs = createDocTabs({host: document.getElementById('doc-tabs'), tr,
+let exampleLinks;
+const projectTabs = createDocTabs({onChange: id => exampleLinks?.select(id), host: document.getElementById('doc-tabs'), tr,
   alwaysShow:true, onNew:newModelAction,
   requestClose:(name) => confirmCanvasClose(name, lang), save:saveModelFile,
   capture: () => ({model:structuredClone(buildModel()), path:[...path], history:stack.captureSession(), viewport:view.getViewBox(), selection:view.getSelection(), script, textDraft:textEditor?.getText(), textDirty}),
@@ -751,9 +753,9 @@ async function openModelSearch({id = null, kind = ''} = {}) {
   folderSearch.open(id ? {kind, pick: (item) => (item.kind === kind ? applyModelTo(id, item) : {ok: false, message: tr('model.wrongKind', {kind})})} : {});
 }
 let modelCatalogReady = false;
-function openModelText(text, name, tabName) {
+function openModelText(text, name, tabName, origin) {
   if (looksLikeComponentModel(text)) { say(tr('model.isComponentModel', {name})); return {ok: false, message: tr('model.isComponentModel', {name})}; }
-  return projectTabs.open({name: tabName ?? name.replace(/\.(json|evlm|eevl)$/i, ''), load: () => openModelTextHere(text, name)});
+  return projectTabs.open({origin, name: tabName ?? name.replace(/\.(json|evlm|eevl)$/i, ''), load: () => openModelTextHere(text, name)});
 }
 function openModelTextHere(text, name) {
   try {
@@ -792,7 +794,7 @@ async function openExample(id) {
   const ex = EXAMPLES.find((e) => e.id === id); if (!ex) return {ok: false};
   const name = tr('example.name.' + id);
   say(tr('example.loading'));
-  try { const data = await fetchExample(ex); return openModelText(typeof data === 'string' ? data : JSON.stringify(data), ex.format === 'text' ? `${id}.evlm` : name, name); }
+  try { const data = await fetchExample(ex); return openModelText(typeof data === 'string' ? data : JSON.stringify(data), ex.format === 'text' ? `${id}.evlm` : name, name, id); }
   catch (e) { const message = String(e?.message ?? e); say(tr('example.error', {name, message})); log(tr('example.error', {name, message}), 'error'); return {ok: false, message}; }
 }
 
@@ -1419,6 +1421,9 @@ async function boot() {
     window.__fastSimTest = {projectTabs, invalidateSimulationResults, folder, wsPanel, plotSignals, openScriptFunction, mobile, doc, stack, view, registry, shell, figures, buildModel, openModelText, openExample, runSimulation, loadModel, tr, get model() { return model; }, get path() { return path; }, ctxModel, openSub, goToDepth, createSubmodel, submodelFromSelection, renameSub, deleteSub, subPanel, modelPanel, codeEditor, get textEditor() { return textEditor; }, generateText, applyText, parseModelText, printModelText};
   }
   window.__presenterHost = createMirrorPresenter({button: $('#presenter-btn'), announce: say});
+  exampleLinks = createExampleLinks({anchor: $('#example-select'), className: 'ce-btn ce-icon-btn', tr, notify: key => say(tr(key))});
+  const linkedExample = requestedExample(location.href, EXAMPLES);
+  if (linkedExample) await openExample(linkedExample);
   document.documentElement.dataset.ready = '1';
 }
 boot().catch((e) => { document.documentElement.dataset.error = String(e?.message ?? e); console.error(e); });

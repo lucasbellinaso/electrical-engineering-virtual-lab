@@ -110,3 +110,20 @@ test('registerState budget: the least recently left tabs lose their state first;
   tabs.switchTo(b.id); assert.deepEqual(page.sim, {bytes: 100});
   tabs.switchTo(c.id); assert.deepEqual(page.sim, {bytes: 100});
 });
+
+test('example origin follows the selected tab, survives rejected loads and clears on reuse', () => {
+  let origin;
+  const {page, tabs} = setup({onChange: value => { origin = value; }});
+  tabs.open({name:'DAB', origin:'dab-battery', load: () => ({ok:true})});
+  const first = tabs.activeId;
+  assert.equal(origin, 'dab-battery');
+  tabs.open({name:'bad', origin:'other', load: () => ({ok:false})});
+  assert.equal(origin, 'dab-battery');
+  open(tabs, page, 'own');
+  assert.equal(origin, null);
+  tabs.switchTo(first);
+  assert.equal(origin, 'dab-battery');
+  page.empty = true;
+  tabs.open({name:'local', load: () => ({ok:true})});
+  assert.equal(origin, null);
+});

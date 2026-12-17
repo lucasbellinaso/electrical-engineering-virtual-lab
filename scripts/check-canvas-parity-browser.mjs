@@ -1013,6 +1013,16 @@ try {
       }
     }
   }
+  // Enter through the actual static Pages paths, without the editor test hooks.
+  for (const [app, example] of [['fast-sim', 'dab-battery'], ['circuit-editor', 'rc-lowpass'], ['scripts', 'scientific-plot']]) {
+    const url = `http://127.0.0.1:${port}/experiments/${app}/examples/${example}/`;
+    await cdp('Page.navigate', {url});
+    await wait(() => ev(`location.search === '?example=${example}' && !!document.getElementById('copy-example-link')`), url);
+    await ev(`Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {writeText: async value => {window.copiedLink = value;}}});
+      document.getElementById('copy-example-link').click(); true`);
+    assert.equal(await ev('window.copiedLink'), url);
+    console.log('PASS  open and copy', url);
+  }
   if (runtimeErrors.length) throw Error(`Browser runtime errors:\n${runtimeErrors.join('\n')}`);
 } finally {
   ws?.close();

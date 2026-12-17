@@ -129,3 +129,13 @@ Abra um pull request descrevendo o comportamento, mudanças no modelo, hipótese
 ## AI Connection
 
 Ao criar ou alterar aplicativos, avalie se há funcionalidades especializadas relevantes e não redundantes para expor em AI Connection. Reutilize os algoritmos existentes, priorize EEVL Scripts para cálculos genéricos e documente contratos de entrada/saída, unidades, limites, exemplos e testes. Atualize o catálogo de ferramentas, sem alterar a Skill por cada nova ferramenta. Consulte [AI Connection](docs/AI-CONNECTION.md).
+
+## Links dos exemplos
+
+No EEVL Scripts, FastSim e Spice, mantenha estável o `id` de cada exemplo em
+`examples.js`. O endereço compartilhável segue `experiments/<app>/examples/<id>/`,
+por exemplo `experiments/fast-sim/examples/dab-battery/`. O botão ao lado de
+Exemplos copia o endereço do original publicado. Alterações locais ficam na aba.
+Ao adicionar exemplos, rode `npm run examples:build` e depois `npm run offline:manifest`.
+Inclua os arquivos gerados no commit. Cada página estática abre o editor com
+`?example=<id>` e o aplicativo só aceita itens do próprio catálogo.

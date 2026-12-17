@@ -62,3 +62,9 @@ test('locales: chaves ex* existem nos 3 idiomas', async () => {
   const loc = JSON.parse(await readFile(new URL('../experiments/scripts/locales.json', import.meta.url), 'utf8'));
   for (const l of LANGS) for (const k of ['exMenu', 'exMenuTip', 'exMenuFile', 'exMenuLabel', 'exOpened', 'exActivated']) assert.ok(loc[l][k], `${l}/${k}`);
 });
+
+test('link de exemplo preserva arquivo homônimo e reconhece o original em outro idioma', () => {
+  const select = text => planOpenExample([tab(1, ex.file, text)], ex, 'en', LIMITS.maxTabs, {matchSource:true});
+  assert.deepEqual(select('meu script'), {action:'open', name:'exemplo_x-2.evls', text:ex.source.en});
+  assert.deepEqual(select(ex.source['pt-BR']), {action:'activate', id:1});
+});

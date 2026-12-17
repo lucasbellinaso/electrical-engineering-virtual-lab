@@ -2,6 +2,7 @@
 // editor opens like any other netlist file (automatic layout, one undo entry). Names live in locales.json as `ex.<id>`.
 // `* @probe <id> v|i` marks what the transient / AC figures plot (V(C1), I(R1)).
 // tests/editor-examples.test.mjs checks that each one parses without errors and that its analysis runs.
+export const DIVIDER_ID = "voltage-divider";
 export const EXAMPLES = Object.freeze([
   {id: 'rc-lowpass', analysis: 'ac', text: `RC low-pass filter, fc = 1/(2 pi R C) = 1.59 kHz
 V1 N001 0 DC 0 AC 1 0
