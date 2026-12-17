@@ -254,7 +254,7 @@ try {
           await ev(`(()=>{const e=document.querySelector('.eev-inspector input[data-param="value"]');e.value=${JSON.stringify(raw)};e.dispatchEvent(new Event('input',{bubbles:true}));${H}.view.inspector.apply();return true})()`);
           assert.ok(await ev(`Math.abs(${H}.doc.getComponent(${JSON.stringify(part.id)}).params.value-${expected})<1e-12`),`Spice component ${raw} uses engineering prefix`);
         }
-        assert.equal(await ev(`document.querySelector('.eev-inspector input[data-param="value"]').value.includes('μ')`),true,'Spice component field displays micro as μ');
+        assert.equal(await ev(`document.querySelector('.eev-inspector input[data-param="value"]').value`),'10u','Spice component field keeps the text as typed (10u)');
         await ev(`${H}.stack.setParam(${JSON.stringify(part.id)},'value',${part.params.value});${H}.view.inspector.hide();true`);
       }
       if(app==='fastsim') {
@@ -759,11 +759,11 @@ try {
     assert.ok((await ev(`document.querySelector('.ce-sim-summary').textContent`)).startsWith('t: '),`${app}: transient summary shows the step before the stop time`);
     await ev(`(()=>{const input=document.querySelector(${JSON.stringify(tranInput)});input.value='0.02';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
     const savedTran=await ev(`document.querySelector(${JSON.stringify(tranInput)}).value`);
-    assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent.split(String.fromCharCode(10))[0].split('→').pop().trim()`),app==='spice'?'20 ms':'0.02 s',`${app}: transient summary displays stop time and unit`);
+    assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent.split(String.fromCharCode(10))[0].split('→').pop().trim()`),'0.02 s',`${app}: transient summary displays stop time and unit`);
     if(app==='spice') {
       assert.ok(await ev(`document.querySelector('#sim-dialog [data-m="spice.unitsHint"]').textContent.includes('Meg')`),'Spice simulation dialog explains prefix conventions');
       await ev(`(()=>{const e=document.querySelector('#sim-tran-tstep');e.value='10u';e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
-      assert.equal(await ev(`document.querySelector('#sim-tran-tstep').value`),'10μ','Spice simulation fields display micro as μ');
+      assert.equal(await ev(`document.querySelector('#sim-tran-tstep').value`),'10u','Spice simulation fields keep the text as typed (10u)');
       assert.ok(await ev(`Math.abs(${H}.doc.state.meta.analysis.tran.tstep-1e-5)<1e-15`),'Spice simulation stores microseconds as seconds');
     }
     if(app==='fastsim') {
@@ -783,7 +783,7 @@ try {
     await ev(`(()=>{const input=document.querySelector('#sim-ac-fstart');input.value='123';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
     const savedAc=await ev(`document.querySelector('#sim-ac-fstart').value`);
     await ev(`(()=>{const input=document.querySelector('#sim-ac-fstop');input.value='9876';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
-    assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent`),app==='spice'?'f: 123 Hz → 9.876 kHz':'f: 123 Hz → 9876 Hz',`${app}: AC summary displays initial and final frequencies with units`);
+    assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent`),'f: 123 Hz → 9876 Hz',`${app}: AC summary displays initial and final frequencies with units`);
     await ev(`(()=>{const e=document.querySelector('#sim-ac-fstop');e.value='1 MHz';e.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
     assert.notEqual(await ev(`document.querySelector('#sim-ac-fstop').getAttribute('aria-invalid')`),'true',`${app}: frequency with unit is valid`);
     assert.equal(await ev(`document.querySelector('.ce-sim-summary').textContent`),'f: 123 Hz \u2192 1 MHz',`${app}: frequency unit is not repeated`);
