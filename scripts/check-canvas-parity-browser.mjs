@@ -127,7 +127,7 @@ try {
       if (app === 'fastsim') {
         await ev("document.querySelector('#tab-model').click();true");
         assert.equal(await ev("!!document.querySelector('#pane-text') && document.querySelector('#pane-model-text').contains(document.querySelector('#pane-text'))"), true, 'fastsim: text editor lives in Model and text');
-        assert.equal(await ev("document.querySelectorAll('#ws-table thead th').length"), 4);
+        assert.equal(await ev("document.querySelectorAll('#ws-table thead th').length"), 5);
         // the Workspace context menu: Plot / new figure / write the plot in the post script
         await ev(`(()=>{window.__fastSimTest.wsPanel.setRows([{name:'vo',kind:'signal',rows:3,cols:1,last:1,min:0,max:1}]);return true})()`);
         await ev(`(()=>{const r=document.querySelector('#ws-body tr');const b=r.getBoundingClientRect();r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:b.left+10,clientY:b.top+5}));return true})()`);

@@ -12,7 +12,7 @@ import {validateTran} from '../../assets/js/circuits/linear-transient.js';
 import {acFrequencyGrid} from '../../assets/js/circuits/linear-ac.js';
 import {dcSweepValues} from '../../assets/js/circuits/dc-sweep.js';
 import {tranSignals, acSignals} from '../../assets/js/circuits/meter-signals.js';
-import {variableRow} from './workspace-view.js?v=1.1.183';
+import {variableRow, measureRows} from './workspace-view.js?v=1.1.183';
 import {signalIdentifier, signalIdentifierCollisions} from '../../assets/js/circuits/circuit-workspace.js?v=1.1.183';
 import {strokeIcon} from '../../assets/js/ui/icons.js?v=1.1.183';
 import {mountSimulationTypes, mountSimulationSummary} from '../../assets/js/ui/simulation-types.js?v=1.1.183';
@@ -341,11 +341,11 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
       last = {kind, ...(outs[0] ?? {}), shown: out.shown, signals: stepSignalsMismatch || !outs.length ? null : sig};
       if (mine.signal.aborted) return;
       for (const o of outs) showFigure(o.spec);
-      if (outs.length) {
-        // the measured signals are variables of the Workspace table (name, size, class), as in MATLAB; their values are in the figures
-        onWorkspace(stepSignalsMismatch ? [] : Object.entries(sig).map(([k, v]) => { const cols = v?.columns ? v.columns.length : 1, n = v?.columns ? v.columns[0].length : v.length; return variableRow({name: shownAs[k] ?? k, text: `matrix ${n}x${cols}`}); }));
-        onResults();
-      }
+      // the measured signals and the .meas values are variables of the Workspace table (name, size, class), as in MATLAB
+      const signalRows = !outs.length || stepSignalsMismatch ? [] : Object.entries(sig).map(([k, v]) => { const cols = v?.columns ? v.columns.length : 1, n = v?.columns ? v.columns[0].length : v.length; return variableRow({name: shownAs[k] ?? k, text: `matrix ${n}x${cols}`}); });
+      const measRows = measureRows(steps ? steps.runs.map((run) => run.measures) : [measures], shortNum);
+      if (outs.length || measRows.length) onWorkspace([...signalRows, ...measRows]);
+      if (outs.length) onResults();
       message(out.hidden ? tr('anSignalsHidden', {shown: out.shown.length, total: out.shown.length + out.hidden}) : tr('anDone', {n: out.shown.length}));
       if (stepSignalsMismatch) message(tr('anStepAxesMismatch'), 'ce-warn');
       if (kind === 'dc' && r.failed.length) message(tr('anSweepFailed', {n: r.failed.length}), 'ce-err');

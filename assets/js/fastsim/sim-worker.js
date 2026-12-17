@@ -2,7 +2,7 @@
 // Com `msg.live = {names, chunkMs?}` (modo ao vivo) envia também {type:'chunk', t, signals, times, final} (times: instantes das amostras novas de cada sinal discreto) a cada ~100 ms (só os sinais escolhidos; sem
 // nomes válidos, probes e depois os primeiros sinais escalares gravados) e {type:'live', names} antes. Respostas: {type:'progress', fraction} | {type:'log', text} | {type:'result', t, signals, times, rates, figures, stats, output, workspace} (times/rates: sinais discretos, só as amostras) | {type:'error', message}.
 import { runModel } from './runner.js';
-import { summarizeVars } from './workspace-summary.js';
+import { workspaceRows } from './workspace-summary.js';
 import { initKernels } from '../core/wasm-kernels.js';
 
 let lastProgress = 0;
@@ -69,7 +69,7 @@ self.onmessage = async (ev) => {
     add(r.t);
     for (const v of Object.values(r.signals)) { if (Array.isArray(v)) v.forEach(add); else add(v); }
     for (const v of Object.values(r.times ?? {})) add(v);
-    self.postMessage({ type: 'result', t: r.t, signals: r.signals, times: r.times, rates: r.rates, figures: r.figures, stats: r.stats, output: r.output, sigInfo: r.sigInfo, workspace: summarizeVars(r.initVars ?? r.vars) }, [...seen]);
+    self.postMessage({ type: 'result', t: r.t, signals: r.signals, times: r.times, rates: r.rates, figures: r.figures, stats: r.stats, output: r.output, sigInfo: r.sigInfo, workspace: workspaceRows({ initVars: r.initVars ?? r.vars, postVars: r.postVars, constants: msg.model.constants, parameters: msg.model.parameters }) }, [...seen]);
   } catch (e) {
     self.postMessage({ type: 'error', code: e?.code, regions: e?.regions, message: String(e?.message ?? e) });
   }

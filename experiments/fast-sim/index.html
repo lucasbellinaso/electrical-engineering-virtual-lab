@@ -125,9 +125,10 @@
     <section class="ce-panel ce-ws-panel" id="panel-workspace" aria-labelledby="ws-title">
       <header class="ce-panel-head"><h2 id="ws-title" data-m="ws.title">Workspace</h2>
         <span class="fs-head-actions"><button type="button" class="ce-btn fs-mini" id="ws-newfig" disabled data-m="ws.newFig" data-m-title="ws.newFigTip">Nova figura</button></span></header>
+      <div id="ws-filter" class="ce-ws-filter" hidden></div>
       <div class="ce-ws-scroll" tabindex="0" role="region" data-m-aria="ws.region">
         <table class="ce-ws fs-ws" id="ws-table" hidden>
-          <thead><tr><th scope="col" data-m="ws.name">Nome</th><th scope="col" data-m="ws.value">Valor</th><th scope="col" data-m="ws.size">Tamanho</th><th scope="col" data-m="ws.class">Classe</th></tr></thead>
+          <thead><tr><th scope="col" data-m="ws.name">Nome</th><th scope="col" data-m="ws.type">Tipo</th><th scope="col" data-m="ws.value">Valor</th><th scope="col" data-m="ws.size">Tamanho</th><th scope="col" data-m="ws.class">Classe</th></tr></thead>
           <tbody id="ws-body"></tbody>
         </table>
         <p class="ce-ws-empty" id="ws-empty" data-m="ws.empty">Execute a simulação para ver as variáveis do init e os sinais registrados.</p>
@@ -302,6 +303,7 @@
 <link rel="modulepreload" href="../../assets/js/ui/panel-layout.js?v=1.1.138">
 <link rel="modulepreload" href="../../assets/js/ui/simulation-types.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/state-size.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/ui/workspace-filter.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/util.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/workers/task-manager.js">
 <link rel="modulepreload" href="../../assets/vendor/codemirror/codemirror-autocomplete/closebrackets.js">

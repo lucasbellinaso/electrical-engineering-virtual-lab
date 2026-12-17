@@ -1568,7 +1568,7 @@ try {
     assert.equal(JSON.parse(await ev("document.querySelector('#an-status').dataset.result")).kind, 'tran');
     await wait(() => ev("document.querySelectorAll('#ws-body tr[data-group=result]').length>0"), 'the measured voltage is a Workspace row');
     const rows = await ev("[...document.querySelectorAll('#ws-body tr[data-group=result]')].map((r)=>[...r.children].map((c)=>c.textContent).join('|'))");
-    assert.ok(rows.some((r) => /^t\|/.test(r)) && rows.some((r) => /^V\(.*\)\|matrix \d+x1\|\d+×1\|double$/.test(r)), JSON.stringify(rows));
+    assert.ok(rows.some((r) => /^t\|/.test(r)) && rows.some((r) => /^V\(.*\)\|[^|]+\|matrix \d+x1\|\d+×1\|double$/.test(r)), JSON.stringify(rows));
   });
   await step('AC of a behavioral block: Bode from the operating-point gain; exactly on a Limiter bound the panel explains the non-differentiable point', async () => {
     const text = 'beh ac\nV1 a 0 DC 0.2 AC 1\nR1 a 0 1k\nE1 o 0 VALUE={limit(v(a),(-0.5),0.5)}\n* @block E1 math_limiter lo=-0.5 hi=0.5\nRL o 0 1k\n.ac dec 5 10 1k\n.end\n';
@@ -3028,7 +3028,7 @@ try {
     await ev("(()=>{const s=document.querySelector('#sim-type');s.value='op';s.dispatchEvent(new Event('change'));true})()");
     await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("!!document.querySelector('#op-result')?.dataset.result"), 'op run');
-    assert.equal(await ev("document.querySelectorAll('#ws-head th').length"), 6);
+    assert.equal(await ev("document.querySelectorAll('#ws-head th').length"), 7);
     // a wrong directive is an error on its own line and the document stays as it was
     const before = JSON.stringify(await ev(`${H}.doc.state.meta`));
     assert.equal(await ev(`${H}.openNetlistText('t\\nV1 a 0 1\\nR1 a 0 1k\\n.meas tran m BOGUS v(a)\\n.end\\n').ok`), false);
@@ -3120,7 +3120,7 @@ try {
     await wait(() => ev("document.querySelector('#script-out-init').textContent.includes('k = 1000')"), 'variables listed');
     assert.match(await ev("document.querySelector('#script-out-init').textContent"), /Rl = 2000[\s\S]*f0 = 1000/);
     // the same variables are rows of the Workspace table (upper right), with size and class
-    assert.deepEqual(await ev("[...document.querySelectorAll('#ws-body tr[data-group=script]')].map((r)=>[...r.children].map((c)=>c.textContent).join('|'))"), ['Rl|2000|1×1|double', 'f0|1000|1×1|double', 'k|1000|1×1|double']);
+    assert.deepEqual(await ev("[...document.querySelectorAll('#ws-body tr[data-group=script]')].map((r)=>[...r.children].map((c)=>c.textContent).join('|'))"), ['Rl|Initial|2000|1×1|double', 'f0|Initial|1000|1×1|double', 'k|Initial|1000|1×1|double']);
     assert.equal(await ev("document.querySelector('#ws-table').hidden"), false);
     // an undefined variable: error with the line
     await ev(`${H}.view.setScriptText('init','a = 1;\\nb = zzz + 1;');true`);
@@ -3140,7 +3140,7 @@ try {
     await wait(() => ev("document.querySelector('#op-result').dataset.result!==undefined"), 'operating point');
     const names = await ev("[...document.querySelectorAll('#ws-body tr[data-group=result] th')].map((t)=>t.textContent)");
     assert.ok(names.length >= 2 && names.every((n) => /^V\(|^Vd\(|^Id\(/.test(n)), JSON.stringify(names));
-    assert.deepEqual(await ev("[...document.querySelectorAll('#ws-head th')].map((t)=>t.textContent)"), ['Name', 'Value', 'Size', 'Class']);
+    assert.deepEqual(await ev("[...document.querySelectorAll('#ws-head th')].map((t)=>t.textContent)"), ['Name', 'Type', 'Value', 'Size', 'Class']);
     await ev(`${H}.stack.setParam('R1','value',4700);true`);
     await wait(() => ev("document.querySelectorAll('#ws-body tr[data-group=result]').length===0"), 'an edit clears the results');
   });
@@ -3152,7 +3152,7 @@ try {
     assert.match(await ev(`${H}.netlist.getFullText()`), new RegExp(`@params ${RA} [^\\n]*exprs=`), 'the expression is kept in the text');
     await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev(`[...document.querySelectorAll('#ws-body tr')].some((r)=>r.children[0].textContent==='${RA}.value')`), 'expression row');
-    assert.equal(await ev(`[...document.querySelectorAll('#ws-body tr')].find((r)=>r.children[0].textContent==='${RA}.value').children[1].textContent`), '1k');
+    assert.equal(await ev(`[...document.querySelectorAll('#ws-body tr')].find((r)=>r.children[0].textContent==='${RA}.value').children[2].textContent`), '1k');
     // an undefined variable stops the simulation with its name
     await ev(`${H}.stack.setParam('${RA}','exprs',JSON.stringify({value:'Rzz/2'}));true`);
     await ev("document.querySelector('#run-op').click();true");

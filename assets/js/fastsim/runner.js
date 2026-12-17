@@ -196,6 +196,7 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   /* 4) post */
   const vars = ri.vars;
   let output = [], figureOps = [], figures = [];
+  const postVars = {};   // what post defined (not the variables and signals it received)
   if (!continuous && flat.scripts.post && flat.scripts.post.trim()) {
     const pin = {};
     for (const [k, v] of Object.entries(vars)) if (typeof v === 'number' || Array.isArray(v)) pin[k] = v;
@@ -215,6 +216,7 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
     const last = figureOps.findLast((o) => o.op === 'set');
     if (figureOps.length) figures = [{ type: 'fig', ops: figureOps, current: last ? last.id : 0 }];
     for (const [k, v] of Object.entries(rp.vars)) if (!(k in vars)) vars[k] = v;
+    for (const [k, v] of Object.entries(rp.vars)) if (!(k in pin) && !k.startsWith('__')) postVars[k] = v;
   }
   /* post dos submodelos: um por instância, no workspace do filho; sinais da instância sem o prefixo `pai/` */
   for (const sc of continuous ? [] : scopes.slice(1)) {
@@ -237,6 +239,6 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   }
   for (const k of Object.keys(sim.signals)) if (k.startsWith('__m')) delete sim.signals[k];   // internal meters of the `measure` option: only V_<id>, I_<id>, W_<id>, T_<id> are shown
   for (const k of Object.keys(sim.times ?? {})) if (!(k in sim.signals)) { delete sim.times[k]; delete sim.rates[k]; }
-  return { t: sim.t, signals: sim.signals, times: sim.times ?? {}, rates: sim.rates ?? {}, figures, figureOps, output, stats: sim.stats, vars, initVars, sigInfo: plan.sigInfo };
+  return { t: sim.t, signals: sim.signals, times: sim.times ?? {}, rates: sim.rates ?? {}, figures, figureOps, output, stats: sim.stats, vars, initVars, postVars, sigInfo: plan.sigInfo };
 }
 export { flattenModel };

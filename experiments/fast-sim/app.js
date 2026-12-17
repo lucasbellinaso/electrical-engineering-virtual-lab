@@ -1357,7 +1357,7 @@ async function boot() {
   refreshTextState();
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-fast-sim-figures'});
   projectTabs.registerState('sim', {capture: captureSim, restore: restoreSim, size: estimateBytes, budget: SIM_STATE_BUDGET, onEvict: (name) => say(tr('run.evicted', {name}))});
-  wsPanel = createWorkspacePanel({body: $('#ws-body'), table: $('#ws-table'), empty: $('#ws-empty'), newFig: $('#ws-newfig'), tr, getLang: () => lang, onPlot: plotSignals, menu: (row) => {
+  wsPanel = createWorkspacePanel({body: $('#ws-body'), table: $('#ws-table'), empty: $('#ws-empty'), newFig: $('#ws-newfig'), filterHost: $('#ws-filter'), tr, getLang: () => lang, onPlot: plotSignals, menu: (row) => {
     const sig = row.kind === 'signal', id = row.name.replace(/[^A-Za-z0-9_]/g, '_');
     const lines = sig ? ['figure;', `plot(t, ${id});`, `title('${row.name}'); grid on;`] : ['figure;', `plot(${row.name});`, `title('${row.name}'); grid on;`];
     return [

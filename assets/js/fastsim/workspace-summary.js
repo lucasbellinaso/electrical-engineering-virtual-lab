@@ -21,6 +21,17 @@ export function summarizeVars(vars = {}) {
 }
 
 /**
+ * Variable rows of a run with their type (`group`): the model's constants and parameters, what init defined and what post added.
+ */
+export function workspaceRows({initVars = {}, postVars = {}, constants = {}, parameters = {}} = {}) {
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  return [
+    ...summarizeVars(initVars).map((r) => ({...r, group: has(constants, r.name) ? 'constant' : has(parameters, r.name) ? 'parameter' : 'init'})),
+    ...summarizeVars(postVars).map((r) => ({...r, group: 'final'})),
+  ];
+}
+
+/**
  * Recorded signals ({name: Float64Array | Float64Array[]}) with `t` -> rows (a vector signal is one row with `cols` columns, in the order of the engine).
  * `rates` ({name: {Ts, offset}}, optional): discrete-time signals, recorded at their own sampling instants (rows = number of samples, `Ts` in the row).
  */

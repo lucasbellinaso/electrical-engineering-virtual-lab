@@ -519,7 +519,8 @@ async function boot() {
     const ax = {tran: ['t', id], dc: ['x', id], ac: ['f', id + '_mag']}[kind];
     return ax ? ['figure;', `plot(${ax[0]}, ${ax[1]});`, `title('${row.name}'); grid on;`] : null;
   };
-  wsView = createWorkspaceView({head: $('#ws-head'), body: $('#ws-body'), table: $('#ws-table'), empty: $('#ws-empty'), tr, menu: (row) => {
+  wsView = createWorkspaceView({head: $('#ws-head'), body: $('#ws-body'), table: $('#ws-table'), empty: $('#ws-empty'), filterHost: $('#ws-filter'), tr, menu: (row) => {
+    if (row.meas) return [];   // a .meas value is not a signal to plot
     const lines = plotLines(row), ready = row.group !== 'result' ? true : !!(results?.last?.signals ?? opSignals);
     return [
       {id: 'plot', label: tr('ws.menuPlot'), disabled: !lines || !ready, run: async () => {
