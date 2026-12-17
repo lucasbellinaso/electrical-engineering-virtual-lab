@@ -83,6 +83,7 @@ export function checkModel(data) {
   if (data.probes !== undefined && !Array.isArray(data.probes)) return fail('probes');
   m.probes = Array.isArray(data.probes) ? data.probes : [];
   for (const p of m.probes) if (!isObj(p) || typeof p.net !== 'string' || !p.net || !NAME_RE.test(String(p.name))) return fail(`probe "${p?.name}"`);
+  for (const p of m.probes) if (p.vars !== undefined && (!Array.isArray(p.vars) || p.vars.some((v) => typeof v !== 'string'))) return fail(`probe "${p.name}" vars`);   // optional: variables of a pin (assets/js/fastsim/probe-vars.js)
   if (m.diagram !== null && !isObj(m.diagram)) return fail('diagram');
   return {ok: true, model: m};
 }

@@ -57,6 +57,20 @@ export function probeGlyphSvg(col = COLORS[0], name = '') {   // no text: the pa
   return svg;
 }
 
+/** Where a pin probe (`Componente.porta`) is drawn: the point where a wire meets that pin, or null (pins joined without a wire). */
+export function pinAnchorOf(ref, doc) {
+  const i = String(ref).lastIndexOf('.');
+  if (i <= 0) return null;
+  const id = ref.slice(0, i), port = ref.slice(i + 1);
+  for (const w of doc.state.wires) {
+    const pts = doc.wirePoints(w.id);
+    if (!pts?.length) continue;
+    if (w.from?.componentId === id && w.from?.portId === port) return {x: pts[0].x, y: pts[0].y};
+    if (w.to?.componentId === id && w.to?.portId === port) return {x: pts.at(-1).x, y: pts.at(-1).y};
+  }
+  return null;
+}
+
 export function createProbeLayer({svg, doc, getProbes, onRemove, title}) {
   const g = document.createElementNS(NS, 'g');
   g.setAttribute('class', 'fs-probes');
@@ -64,7 +78,7 @@ export function createProbeLayer({svg, doc, getProbes, onRemove, title}) {
   function redraw() {
     g.replaceChildren();
     getProbes().forEach((p, i) => {
-      const net = netOfRef(p.net, doc), a = net && anchorOf(net, doc);
+      const net = netOfRef(p.net, doc), a = net && ((Array.isArray(p.vars) && p.vars.length ? pinAnchorOf(p.net, doc) : null) ?? anchorOf(net, doc));
       if (!a) return;
       const col = COLORS[i % COLORS.length], f = document.createElementNS(NS, 'g');
       f.setAttribute('class', 'fs-probe'); f.dataset.name = p.name; f.setAttribute('role', 'button'); f.setAttribute('tabindex', '0');

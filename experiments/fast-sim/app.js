@@ -6,7 +6,7 @@ import {parseEngineeringQuantity, formatScientificNumber} from '../../assets/js/
 // EEVL Fastsim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
 // switched-systems simulator (docs/FAST-SIM.md). The diagram is the generic editor (assets/js/editor/) with the `fastsim` domain; the model
 // is the `eevl-fastsim-model` JSON of section 3. The simulation runs in a module Worker (assets/js/fastsim/sim-worker.js). No eval, no innerHTML.
-import {createDocument, fromJSON, emptyState} from '../../assets/js/editor/document.js?v=1.1.183';
+import {createDocument, fromJSON, emptyState, componentPorts} from '../../assets/js/editor/document.js?v=1.1.183';
 import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.183';
 import {FASTSIM_CATEGORIES, FASTSIM_DOMAIN_ID, LABEL_TYPES, vectorPinsOf} from '../../assets/js/editor/domains/fastsim.js?v=1.1.183';
 import {METER_PALETTE_PREVIEW} from '../../assets/js/editor/meter-symbols.js?v=1.1.183';
@@ -41,6 +41,7 @@ import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
 import {createFastsimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {flattenModel} from '../../assets/js/fastsim/model.js';
+import {PROBE_VARS, probeSignalNames, probeDomainOfPort} from '../../assets/js/fastsim/probe-vars.js';
 import {createProbeLayer, probeGlyphSvg, netRef, netOfRef, freeName} from './probe-layer.js?v=1.1.183';
 import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
 import {EXAMPLES, fetchExample} from './examples.js?v=1.1.183';
@@ -232,25 +233,31 @@ function netOfHit(hit) {
   if (hit.kind === 'junction') { const w = doc.state.wires.find((x) => x.from?.junctionId === hit.id || x.to?.junctionId === hit.id); return w ? nets.find((n) => n.wires.includes(w.id)) ?? null : null; }
   return null;
 }
+/** A pick on a component pin of an electrical, mechanical or thermal port records all the variables of that port (probe-vars.js); signal pins and wires record the net. */
+function pinProbe(hit) {
+  const c = doc.getComponent(hit.componentId), port = c && componentPorts(registry, c).find((q) => q.id === hit.portId);
+  const dom = c && !registry.getType(c.type).netLabel ? probeDomainOfPort(port) : null;
+  return dom ? {ref: `${hit.componentId}.${hit.portId}`, vars: [...PROBE_VARS[dom]]} : null;
+}
 /** Probe item of the palette: click a wire or a pin to put a probe there (the same probe as the wire menu "Probe this net"); stays armed until Esc. */
 function armProbeTool() {
   if (path.length) { say(tr('probe.inSub')); return; }
   view.setTool('pick', {hint: tr('probe.hint'), onPick: (hit) => {
     const net = netOfHit(hit);
     if (!net) { say(tr('probe.pickNone')); return; }
-    toggleProbeAt(net.id);
+    toggleProbeAt(net.id, hit.kind === 'port' ? pinProbe(hit) : null);
   }});
 }
 /** Marks the net as probed, or removes the probe it already has. */
-function toggleProbeAt(netId) {
+function toggleProbeAt(netId, pin = null) {
   if (path.length) { say(tr('probe.inSub')); return; }
   const net = doc.nets().find((n) => n.id === netId); if (!net) return;
-  const ref = netRef(net, registry, doc);
+  const ref = pin?.ref ?? netRef(net, registry, doc);
   if (!ref) { say(tr('probe.noPort')); return; }
-  const list = probeList(), ex = list.find((p) => netOfRef(p.net, doc)?.id === netId);
+  const list = probeList(), ex = pin ? list.find((p) => p.net === ref) : list.find((p) => !p.vars && netOfRef(p.net, doc)?.id === netId);
   if (ex) { removeProbe(ex.name); return; }
-  const p = {net: ref, name: freeName(net, list)};
-  model.probes = [...list, p]; probeLayer.redraw(); say(tr('probe.added', {name: p.name, net: ref}));
+  const p = {net: ref, name: freeName(net, list), ...(pin?.vars ? {vars: pin.vars} : {})};
+  model.probes = [...list, p]; probeLayer.redraw(); say(tr(p.vars ? 'probe.addedVars' : 'probe.added', {name: p.name, net: ref, vars: p.vars?.join(', ')}));
 }
 
 // ---------- status, console ----------
@@ -851,7 +858,7 @@ function syncSimIcon() {
 }
 /** Live mode state of the current run: chunks are appended to `buf` and the figure `fig` is redrawn at most once per animation frame. */
 function startLive(selected) {
-  const names = selected.length ? [...selected] : probeList().map((p) => p.name);
+  const names = selected.length ? [...selected] : probeList().flatMap(probeSignalNames);
   if (shownFigs.length) figures.apply({type: 'fig', ops: shownFigs.map((id) => ({op: 'close', id})), current: 0});
   const fig = nextFig++; shownFigs = [fig]; wsFig = fig;
   const L = {buf: createLiveBuffer({maxPoints: 2000, windowSec: contOn ? windowSec : 0}), fig, names, raf: 0};
@@ -1027,7 +1034,7 @@ const csv = (t) => String(t ?? '').split(/[,\s;]+/).filter(Boolean);
 /** DC and AC sweeps: the Worker runs the model many times (analysis.js) and answers with the curves. */
 async function runSweep(m) {
   if (FUTURE_ANALYSES.has(an.type)) return;
-  const kind = an.type, s = an[kind], out = csv(s.out).length ? csv(s.out) : probeList().map((p) => p.name);
+  const kind = an.type, s = an[kind], out = csv(s.out).length ? csv(s.out) : probeList().flatMap(probeSignalNames);
   const numeric = (value, unit = '') => { try { return parseEngineeringQuantity(value, unit); } catch { return NaN; } };
   const spec = kind === 'dc' ? {param: s.param, start: numeric(s.start), stop: numeric(s.stop), points: numeric(s.points), out}
     : {input: s.input, amp: numeric(s.amp), out, fstart: numeric(s.fstart, 'Hz'), fstop: numeric(s.fstop, 'Hz'), points: numeric(s.points), settle: numeric(s.settle), measure: numeric(s.measure)};
@@ -1306,7 +1313,7 @@ async function boot() {
     menuExtras: (seg) => {
       const net = seg && !path.length ? doc.nets().find((n) => n.wires.includes(seg.wireId)) : null;
       if (!net) return [];
-      const has = probeList().some((p) => netOfRef(p.net, doc)?.id === net.id);
+      const has = probeList().some((p) => !p.vars && netOfRef(p.net, doc)?.id === net.id);
       return [{id: 'fs-probe', label: tr(has ? 'probe.menuRemove' : 'probe.menu'), run: () => toggleProbeAt(net.id)}];
     }});
   mountCanvasToolbar($('#canvas-actions'), {view});

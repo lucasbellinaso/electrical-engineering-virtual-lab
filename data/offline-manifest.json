@@ -2470,6 +2470,7 @@
         "assets/js/fastsim/netlist-diagram.js",
         "assets/js/fastsim/network.js",
         "assets/js/fastsim/period-analysis.js",
+        "assets/js/fastsim/probe-vars.js",
         "assets/js/fastsim/reference.js",
         "assets/js/fastsim/runner.js",
         "assets/js/fastsim/sample-rate.js",

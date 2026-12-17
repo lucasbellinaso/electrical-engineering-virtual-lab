@@ -13,6 +13,7 @@ export { STRING_PARAMS };
 import { fastsimDomain, FASTSIM_ALIASES, FASTSIM_MODEL_TYPES, isUnifiedBox, normalizeComponent, pwmChannels, LABEL_TYPES, isBundleBlock } from '../editor/domains/fastsim.js?v=1.1.183';
 import { BLOCKS, toVec, sineTiming, INTEGRATION_METHODS, sampleRate } from './blocks.js';
 import { createNetwork } from './network.js';
+import { PROBE_VARS, PROBE_FLOW_VARS } from './probe-vars.js';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
 
 export const MODEL_FORMAT = 'eevl-fastsim-model';
@@ -326,7 +327,7 @@ export function flattenModel(model, library) {
     name: model.name ?? 'model', constants: { ...(model.constants ?? {}) }, parameters: structuredCloneSafe(model.parameters ?? {}), states: { ...(model.states ?? {}) }, stateScope: {}, scopes: [],
     scripts: { init: model.scripts?.init ?? '', functions: model.scripts?.functions ?? '', post: model.scripts?.post ?? '' },
     simulation: { ...DEFAULT_SIM, ...(model.simulation ?? {}) }, components: [], nets: [],
-    probes: Array.isArray(model.probes) ? model.probes.map((p) => ({ net: String(p?.net ?? ''), name: String(p?.name ?? '') })) : [],
+    probes: Array.isArray(model.probes) ? model.probes.map((p) => ({ net: String(p?.net ?? ''), name: String(p?.name ?? ''), ...(Array.isArray(p?.vars) && p.vars.length ? { vars: p.vars.map(String) } : {}) })) : [],
   };
   if ('motorCoupling' in flat.simulation && !('physicalCoupling' in model.simulation)) flat.simulation.physicalCoupling = flat.simulation.motorCoupling;
   delete flat.simulation.motorCoupling;
@@ -524,8 +525,8 @@ export function pendingExpressions(flat) {
 }
 
 /* ----------------------------- compilação ----------------------------- */
-const SIGNAL_SOURCE_SENSORS = new Set(['voltmeter', 'ammeter', 'speed_sensor', 'torque_sensor', 'torque_meter', 'speed_meter', 'temp_sensor']);
-const SENSOR_PORT = { voltmeter: 'v', ammeter: 'i', speed_sensor: 'w', torque_sensor: 'T', torque_meter: 'T', speed_meter: 'w', temp_sensor: 'T' };
+const SIGNAL_SOURCE_SENSORS = new Set(['voltmeter', 'ammeter', 'speed_sensor', 'torque_sensor', 'torque_meter', 'speed_meter', 'temp_sensor', 'heat_meter']);
+const SENSOR_PORT = { voltmeter: 'v', ammeter: 'i', speed_sensor: 'w', torque_sensor: 'T', torque_meter: 'T', speed_meter: 'w', temp_sensor: 'T', heat_meter: 'q' };
 const GROUND_TYPE = { ground: 'e', mech_ground: 'm', thermal_ground: 'th' };
 
 /* ----------------------------- tabelas PWL (elementos não lineares) ----------------------------- */
@@ -627,22 +628,55 @@ export function withProbes(flat) {   // eslint-disable-line no-param-reassign
   const mres = withMeasures(flat, warnings);
   if (mres) flat = mres;
   if (!list.length) return { flat, warnings };
-  const extra = [], used = new Set(flat.components.map((c) => c.id)), names = new Set();
+  const comps = [...flat.components], extra = [], used = new Set(flat.components.map((c) => c.id)), names = new Set(), midNets = [];
   const netOfPort = (ref) => {
     const i = ref.lastIndexOf('.');
     if (i <= 0) return undefined;
-    const c = flat.components.find((x) => x.id === ref.slice(0, i));
+    const c = comps.find((x) => x.id === ref.slice(0, i));
     return c?.ports?.[ref.slice(i + 1)];
+  };
+  const safe = (id) => String(id).replace(/[^A-Za-z0-9_]/g, '_');
+  /** Variables of a pin probe (`vars`): potentials read on the pin's net, flows read by a series sensor between the net and the component pin (`Componente.porta`). */
+  const pinVars = (p, k, name, ref, net, dir) => {
+    const allowed = PROBE_VARS[dir], flows = PROBE_FLOW_VARS[dir];
+    const vars = [...new Set(p.vars.map(String))];
+    const bad = vars.filter((v) => !allowed.includes(v));
+    if (bad.length) warnings.push(`sonda '${name}': variável '${bad.join("', '")}' não existe neste domínio (válidas: ${allowed.join(', ')})`);
+    const good = vars.filter((v) => allowed.includes(v));
+    const i = ref.lastIndexOf('.'), ci = i > 0 ? comps.findIndex((x) => x.id === ref.slice(0, i)) : -1, pid = ref.slice(i + 1);
+    const tag = `__mp${k}_${safe(name)}`;   // `__m` prefix: the runner drops these internal sensor signals
+    const rec = (v, sig) => {
+      const nm = `${name}_${v}`;
+      if (names.has(nm) || used.has(nm)) { warnings.push(`sonda '${name}': nome '${nm}' repetido`); return; }
+      names.add(nm); extra.push({ id: `${tag}_${v}_rec`, type: 'probe', params: { name: nm }, ports: { u: sig } });
+    };
+    const series = (type, outPort, v) => {   // sensor in series: net -> sensor -> component pin
+      if (ci < 0 || comps[ci].ports?.[pid] === undefined) { warnings.push(`sonda '${name}': '${v}' precisa de um pino Componente.porta (recebeu '${ref}')`); return; }
+      const mid = `${tag}_${v}_n`, sig = `${tag}_${v}_s`, cur = netOfPort(ref);
+      extra.push({ id: `${tag}_${v}`, type, params: {}, ports: { p: cur, n: mid, [outPort]: sig } });
+      comps[ci] = { ...comps[ci], ports: { ...comps[ci].ports, [pid]: mid } }; midNets.push(mid);
+      rec(v, sig);
+    };
+    for (const v of good) {
+      const sig = `${tag}_${v}_s`;
+      if (v === 'v') { extra.push({ id: `${tag}_v`, type: 'voltmeter', params: { grounded: 1 }, ports: { p: net, v: sig } }); rec(v, sig); }
+      else if (v === 'w') { extra.push({ id: `${tag}_w`, type: 'speed_sensor', params: {}, ports: { p: net, w: sig } }); rec(v, sig); }
+      else if (v === 'theta') {
+        const w = `${tag}_theta_w`;
+        extra.push({ id: `${tag}_theta_w`, type: 'speed_sensor', params: {}, ports: { p: net, w } }, { id: `${tag}_theta`, type: 'integrator', params: {}, ports: { u: w, y: sig } }); rec(v, sig);
+      } else if (v === 'T' && dir === 'th') { extra.push({ id: `${tag}_T`, type: 'temp_sensor', params: {}, ports: { p: net, T: sig } }); rec(v, sig); }
+      else if (flows.includes(v)) series(dir === 'e' ? 'ammeter' : dir === 'm' ? 'torque_meter' : 'heat_meter', dir === 'e' ? 'i' : dir === 'm' ? 'T' : 'q', v);
+    }
   };
   list.forEach((p, k) => {
     const name = String(p.name ?? ''), ref = String(p.net ?? '');
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) { warnings.push(`sonda '${name}': nome inválido`); return; }
     if (names.has(name) || used.has(name)) { warnings.push(`sonda '${name}': nome repetido`); return; }
     let net = netOfPort(ref);
-    if (net === undefined) net = flat.components.some((c) => Object.values(c.ports).includes(ref)) ? ref : (GROUND_NAMES.has(ref) ? '0' : undefined);
+    if (net === undefined) net = comps.some((c) => Object.values(c.ports).includes(ref)) ? ref : (GROUND_NAMES.has(ref) ? '0' : undefined);
     if (net === undefined) { warnings.push(`sonda '${name}': rede '${ref}' não existe`); return; }
     let dir = null;
-    for (const c of flat.components) {
+    for (const c of comps) {
       for (const [pid, n] of Object.entries(c.ports)) {
         if (n !== net) continue;
         try { dir = portSpecs(c.type, { ...defaultParams(c.type), ...c.params }).find((x) => x.id === pid)?.dir ?? null; } catch { dir = null; }
@@ -651,6 +685,10 @@ export function withProbes(flat) {   // eslint-disable-line no-param-reassign
       if (dir) break;
     }
     if (!dir) { warnings.push(`sonda '${name}': domínio da rede '${ref}' desconhecido`); return; }
+    if (Array.isArray(p.vars) && p.vars.length) {   // all variables of the port of a pin (electrical: v and i; mechanical: w, T and theta; thermal: T and q)
+      if (!PROBE_VARS[dir]) { warnings.push(`sonda '${name}': sinais não têm variáveis de porta (vars ignorado)`); }
+      else { pinVars(p, k, name, ref, net, dir); return; }
+    }
     names.add(name);
     const comp = dir === 'e' ? { id: name, type: 'voltmeter', params: { grounded: 1 }, ports: { p: net } }
       : dir === 'm' ? { id: name, type: 'speed_sensor', params: {}, ports: { p: net } }
@@ -659,7 +697,10 @@ export function withProbes(flat) {   // eslint-disable-line no-param-reassign
     extra.push(comp);
   });
   if (!extra.length) return { flat, warnings };
-  return { flat: { ...flat, components: [...flat.components, ...extra] }, warnings };
+  const nets = [...(flat.nets ?? [])], known = new Set(nets.map((n) => n.id));
+  for (const c of extra) for (const n of Object.values(c.ports)) if (!known.has(n)) { known.add(n); nets.push({ id: n, ports: [] }); }
+  for (const n of midNets) if (!known.has(n)) { known.add(n); nets.push({ id: n, ports: [] }); }
+  return { flat: { ...flat, components: [...comps, ...extra], nets }, warnings };
 }
 
 /**
@@ -1190,6 +1231,9 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         T.elements.push({ id: `${id}_R`, kind: 'R', a: node(c, 'p'), b: `${id}.amb`, value: num(c, 'Rth') });
         T.elements.push({ id: `${id}_T`, kind: 'V', a: `${id}.amb`, b: '0', input: addIn(T, { kind: 'dc', value: num(c, 'Tamb') }) });
         T.elements.push({ id: `${id}_C`, kind: 'C', a: node(c, 'p'), b: '0', value: num(c, 'Cth'), v0: num(c, 'Tamb') }); break;
+      case 'heat_meter':
+        T.elements.push({ id, kind: 'V', a: node(c, 'p'), b: node(c, 'n'), gain: 0, input: zero(T, 't0') });
+        T.probes.push({ id: `${id}.q`, type: 'i', element: id }); T.sensors.push({ sig: sensorSig.get(id), probe: `${id}.q` }); break;
       case 'temp_sensor': T.probes.push({ id: `${id}.T`, type: 'v', a: node(c, 'p'), b: '0' }); T.sensors.push({ sig: sensorSig.get(id), probe: `${id}.T` }); break;
       default: break;
     }

@@ -272,6 +272,7 @@ const DRAW = {
   // meter on the shaft, grounded on the other side
   speed_meter: (g) => { shaft(g, 'M0 20H18M42 20H60'); g.add('circle', {...dot([30, 20], 12)}); g.text('ω', 30, 20, 13); g.path('M30 0V8M30 32V34M20 34H40M22 34L19 39M29 34L26 39M36 34L33 39'); },
   speed_sensor: (g) => { shaft(g, 'M0 20H18'); g.add('circle', {...dot([30, 20], 12)}); g.text('ω', 30, 20, 13); g.path('M42 20H60M30 32V34M20 34H40M22 34L19 39M29 34L26 39M36 34L33 39'); },
+  heat_meter: ({path, add, text}) => { path('M0 20H15M45 20H60M30 35V40'); add('circle', {...dot([30, 20], 15)}); text('q', 30, 20, 14); },
   torque_sensor: ({path, add, text}) => { path('M0 20H15M45 20H60M30 35V40'); add('circle', {...dot([30, 20], 15)}); text('T', 30, 20, 14); },
   temp_sensor: ({path, add, text}) => { path('M0 20H10M50 20H60'); add('rect', {x: 10, y: 6, width: 40, height: 28, rx: BLOCK_RX}); text('T °C', 30, 20, 11); },
   ambient: ({path, add, text}) => { path('M20 0V16'); add('circle', {...dot([20, 26], 10)}); text('T', 20, 26, 10); },

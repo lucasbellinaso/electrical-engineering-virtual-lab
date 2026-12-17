@@ -499,7 +499,7 @@ class TextParser {
     if (!r.text) { this.err('expected', { what: 'an expression' }, r.start, r.start + 1); return; }
     M.states[name] = r.text;
   }
-  /** `name = net` (net: net name or `Component.port`). */
+  /** `name = net` (net: net name or `Component.port`, optionally `:v,i` = variables of the pin). */
   probeLine(M) {
     const at = this.i, name = this.readWord();
     if (!name) { this.err('badName', { name: this.s.slice(at, at + 10).split(/\s/)[0] }, at, at + 1); this.skipToEol(); this.endOfLine('the entry'); return; }
@@ -508,11 +508,13 @@ class TextParser {
     this.i++; this.skipInline();
     const a = this.i;
     while (this.i < this.n && !/[\s%;]/.test(this.s[this.i])) this.i++;
-    const net = this.s.slice(a, this.i);
+    let net = this.s.slice(a, this.i), vars = null;
+    const colon = net.lastIndexOf(':');   // `name = Componente.porta:v,i`: variables of the pin (probe-vars.js)
+    if (colon > 0 && /^[A-Za-z]+(,[A-Za-z]+)*$/.test(net.slice(colon + 1))) { vars = net.slice(colon + 1).split(','); net = net.slice(0, colon); }
     if (!net) { this.err('expected', { what: 'a net' }, a, a + 1); this.skipToEol(); this.endOfLine('the entry'); return; }
     this.endOfLine('the entry');
     if (M.probes.some((p) => p.name === name)) { this.err('dupName', { name, where: 'probes' }, at, at + name.length); return; }
-    M.probes.push({ net, name });
+    M.probes.push({ net, name, ...(vars ? { vars } : {}) });
   }
   portLine(M) {
     const at = this.i, kw = this.readWord(), kind = PORT_KINDS[kw];
@@ -1052,7 +1054,7 @@ function printOne(m, reg, subs, { key, isRoot, wires = false }) {
   const sts = Object.entries(m.states ?? {});
   if (sts.length) { L.push(I(base, 'states')); for (const [k, e] of sts) L.push(I(base + 1, `${k} = ${oneLine(e)}`)); L.push(I(base, 'end')); }
   const prs = Array.isArray(m.probes) ? m.probes : [];
-  if (prs.length) { L.push(I(base, 'probes')); for (const p of prs) L.push(I(base + 1, `${p.name} = ${p.net}`)); L.push(I(base, 'end')); }
+  if (prs.length) { L.push(I(base, 'probes')); for (const p of prs) L.push(I(base + 1, `${p.name} = ${p.net}${Array.isArray(p.vars) && p.vars.length ? ':' + p.vars.join(',') : ''}`)); L.push(I(base, 'end')); }
   const script = (w) => {
     const t = String(m.scripts?.[w] ?? '').replace(/\r\n?/g, '\n').replace(/\s+$/, '');
     if (!t.trim()) return;
