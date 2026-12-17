@@ -33,7 +33,7 @@ const KIND_WORD = Object.fromEntries(Object.entries(PORT_KINDS).map(([w, k]) => 
 const PORT_ID = { e: 'p', m: 'p', th: 'p', in: 'y', out: 'u' };
 const SIDES = { left: 'l', right: 'r', top: 't', bottom: 'b' };
 const SIDE_WORD = Object.fromEntries(Object.entries(SIDES).map(([w, s]) => [s, w]));
-const SIM_KEYS = ['tStop', 'dt', 'decimation', 'recordInterval', 'analysisPeriod', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter', 'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'diodeLocalization', 'physicalCoupling', 'autoEventQuant'];
+const SIM_KEYS = ['tStop', 'dt', 'decimation', 'recordInterval', 'mechDecimation', 'thermalDecimation', 'maxSwitchIter', 'cacheLimit', 'switchingEvents', 'autoDecimation', 'eventQuant', 'eventCacheLimit', 'integration', 'diodeLocalization', 'physicalCoupling', 'autoEventQuant'];
 const SIM_STR = new Set(['integration', 'diodeLocalization', 'physicalCoupling']);
 const SIM_BOOL = new Set(['switchingEvents', 'autoDecimation', 'autoEventQuant']);
 /** Extra (structural or engine-only) parameters of types whose descriptors do not list them. */
@@ -1157,6 +1157,9 @@ function patchDiagram(diagram, parsedModel, reg, subs) {
       // output is on when its signal port is connected); the reference (circle / differential) follows the canonical grounded flag
       if ((meter.symbolStyle === 'circle' || meter.symbolStyle === 'differential') && pc.ports?.[METER_SIGNAL_PORT[dc.type]] !== undefined) meter.output = true;
       for (const [k, v] of Object.entries(meter)) if (k in (reg.getType(dc.type).params ?? {}) && JSON.stringify(dc.params[k]) !== JSON.stringify(v)) { dc.params[k] = v; changed++; }
+      for (const [k, spec] of Object.entries(reg.getType(dc.type).params ?? {})) {   // an analysis the text no longer asks for goes back to its default
+        if (/^analysis/.test(k) && !(k in meter) && dc.params[k] !== spec.default) { dc.params[k] = spec.default; changed++; }
+      }
     } else if (pc) {
       const d = reg.getType(dc.type), norm = normalizedParams(pc, subs);
       for (const k of Object.keys(d.params ?? {})) {

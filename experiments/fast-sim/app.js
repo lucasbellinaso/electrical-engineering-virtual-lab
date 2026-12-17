@@ -30,6 +30,7 @@ import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.183';
 import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.183';
 import {enhanceIntegerField} from '../../assets/js/ui/int-stepper.js?v=1.1.183';
 import {commandNames, isCommandNet} from './wire-style.js?v=1.1.183';
+import {withoutPeriodAnalyses} from '../../assets/js/fastsim/analysis.js';
 import {parseSignalText, signalCsv} from '../../assets/js/fastsim/signal-file.js?v=1.1.183';
 import {aliasMatches} from '../../assets/js/editor/palette-aliases.js?v=1.1.183';
 import {createFolderPanel} from '../../assets/js/ui/folder-panel.js?v=1.1.183';
@@ -383,7 +384,7 @@ function showSimFields() {
   for (const f of SIM_FIELDS) {
     const id = 'sim-' + f.key, err = el('p', {class: 'ce-sim-err', id: id + '-err', hidden: true});
     const input = el('input', {id, type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': err.id, 'data-key': f.key});
-    const isRecording = f.key === 'recordInterval' || f.key === 'analysisPeriod';
+    const isRecording = f.key === 'recordInterval';
     input.value = isRecording ? (model.simulation[f.key] ? String(Number((model.simulation[f.key] * 1e6).toPrecision(15))) : '') : (typeof model.simulation[f.key] === 'number' && Number.isFinite(model.simulation[f.key]) ? formatScientificNumber(model.simulation[f.key]) : String(model.simulation[f.key]));
     if (isRecording) {
       input.placeholder = tr('sim.recordAuto');
@@ -404,12 +405,11 @@ function showSimFields() {
       err.hidden = ok; err.textContent = ok ? '' : tr('sim.invalid', {name: tr('sim.' + f.key)});
       if (ok) { model.simulation = {...model.simulation, [f.key]: v}; projectTabs.markDirty(); }
       refreshTimes();
-      if (f.key === 'analysisPeriod') syncExec();
       invalidateSimulationResults();
     });
     const field = el('div', {class: 'ce-sim-field'});
     field.append(el('label', {for: id}, tr('sim.' + f.key)), input, err);
-    if (isRecording) field.append(el('p', {class: 'ce-hint', id: id + '-hint'}, tr(f.key === 'analysisPeriod' ? 'sim.analysisPeriodHint' : 'sim.recordIntervalHint')));
+    if (isRecording) field.append(el('p', {class: 'ce-hint', id: id + '-hint'}, tr('sim.recordIntervalHint')));
     if (f.int) { input.min = String(f.min); enhanceIntegerField(input, {minusLabel: tr('inspector.stepDown'), plusLabel: tr('inspector.stepUp')}); }
     if (f.key === 'eventQuant') {
       const events = host.querySelector('#sim-switchingEvents');
@@ -496,16 +496,6 @@ function syncExec() {
   const w = $('#sim-window'); if (w) w.disabled = !contOn;
   const rt = $('#sim-realtime'); if (rt) rt.disabled = !contOn;
   const ct = $('#sim-continuous'); if (ct) ct.disabled = false;
-  const ap = $('#sim-analysisPeriod');
-  if (ap) {
-    const crossInvalid = tt === 'tran' && model.simulation.analysisPeriod > 0 && (!model.simulation.switchingEvents || contOn);
-    const invalid = ap.dataset.numericInvalid === 'true' || crossInvalid;
-    ap.disabled = tt !== 'tran';
-    ap.toggleAttribute('aria-invalid', invalid);
-    if (invalid) ap.setAttribute('aria-invalid', 'true');
-    const err = $('#sim-analysisPeriod-err');
-    if (err) { err.hidden = !invalid; err.textContent = crossInvalid ? tr('sim.analysisPeriodInvalid') : invalid ? tr('sim.invalid', {name: tr('sim.analysisPeriod')}) : ''; }
-  }
   simulationSummary?.refresh();
 }
 function setAnalysisType(type) {
@@ -1012,7 +1002,7 @@ async function runSimulation() {
       window.__fastSimLastResult = msg;
     }
   };
-  const runModelData = an.type === 'op' ? {...m, simulation: {...m.simulation, analysisPeriod: 0}} : m;
+  const runModelData = an.type === 'op' ? withoutPeriodAnalyses(m) : m;   // an operating point has no period analyses
   const out = runMessage(runModelData, runModelData.diagram);
   const tranRun = an.type === 'tran';
   runContinuous = tranRun && contOn;

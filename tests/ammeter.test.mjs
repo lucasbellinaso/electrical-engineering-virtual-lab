@@ -106,9 +106,10 @@ test('ammeter texts: upright, inside the box, never over the wires of the pins n
 
 test('ammeter parameters: each one only in the styles that use it; the arrow requires a name; names are signal identifiers', () => {
   assert.deepEqual(AMMETER_PARAM_STYLES, {output: ['circle'], name: ['arrow', 'hall']});
-  for (const reg of [createRegistry([analogDomain]), createRegistry([fastsimDomain])]) {
+  for (const [reg, fast] of [[createRegistry([analogDomain]), false], [createRegistry([fastsimDomain]), true]]) {
     const d = reg.getType('ammeter');
-    assert.deepEqual(Object.keys(d.params).sort(), ['name', 'output', 'symbolStyle']);
+    const analyses = fast ? ['analysisIntegral', 'analysisIntegral2', 'analysisMean', 'analysisPeriod', 'analysisRms'] : [];   // Fast Sim: period analyses asked on the meter
+    assert.deepEqual(Object.keys(d.params).sort(), [...analyses, 'name', 'output', 'symbolStyle'].sort());
     assert.deepEqual(d.params.output.when, {symbolStyle: ['circle']}); assert.deepEqual(d.params.name.when, {symbolStyle: ['arrow', 'hall']});
     assert.equal(d.params.name.unique, true);
     assert.equal(typeof d.check, 'function');

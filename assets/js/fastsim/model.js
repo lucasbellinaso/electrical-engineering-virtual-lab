@@ -17,7 +17,7 @@ import { PROBE_VARS, PROBE_FLOW_VARS } from './probe-vars.js';
 import { createInductionMotor, createDcMachine, createPmsm } from './devices.js';
 
 export const MODEL_FORMAT = 'eevl-fastsim-model';
-export const DEFAULT_SIM = Object.freeze({ tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, recordInterval: 0, analysisPeriod: 0, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, diodeLocalization: 'fast', autoEventQuant: false, physicalCoupling: 'explicit', eventQuant: 1 / 64, eventCacheLimit: 8192, autoDecimation: false, integration: 'tustin' });
+export const DEFAULT_SIM = Object.freeze({ tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, recordInterval: 0, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, diodeLocalization: 'fast', autoEventQuant: false, physicalCoupling: 'explicit', eventQuant: 1 / 64, eventCacheLimit: 8192, autoDecimation: false, integration: 'tustin' });
 const GROUND_NAMES = new Set(['0', 'gnd', 'GND']);
 
 const registry = createRegistry([fastsimDomain]);
@@ -25,6 +25,8 @@ const DESC = FASTSIM_MODEL_TYPES;   // editor types + the canonical voltage sens
 /** Canonical voltmeter referred to ground (`grounded` = 1 / '1' / true): no port n, it reads V(p) - V(0). */
 /** Boolean option of a component (true | 1 | '1' | 'true'). */
 const isOn = (v) => v === true || v === 1 || v === '1' || v === 'true';
+/** Period analyses a meter can ask for (properties `analysis*` of the voltmeter / ammeter): [parameter, result field]. */
+const ANALYSIS_FIELDS = [['analysisMean', 'mean'], ['analysisRms', 'rms'], ['analysisIntegral', 'integral'], ['analysisIntegral2', 'integralSquared']];
 export const meterGrounded = (params) => { const v = params?.grounded; return v === true || v === 1 || v === '1' || v === 'true'; };
 
 /* ----------------------------- literais ----------------------------- */
@@ -501,8 +503,6 @@ export function validateModel(model, library) {
   if (!(full.dt > 0) || !Number.isFinite(full.dt) || !(full.tStop > 0) || !Number.isFinite(full.tStop)) r.errors.push('simulation.dt e tStop devem ser finitos e > 0');
   else if (full.tStop / full.dt > 1e9) r.errors.push(`simulation: tStop/dt = ${(full.tStop / full.dt).toExponential(2)} passos excede o máximo de 1e9`);
   if (!Number.isFinite(full.recordInterval) || full.recordInterval < 0) r.errors.push('simulation.recordInterval deve ser finito e ≥ 0');
-  if (!Number.isFinite(full.analysisPeriod) || full.analysisPeriod < 0) r.errors.push('simulation.analysisPeriod deve ser finito e ≥ 0');
-  if (full.analysisPeriod > 0 && !full.switchingEvents) r.errors.push('simulation.analysisPeriod exige eventos de fontes, PWM e relógios');
   const posInt = (k) => { const v = full[k]; if (!Number.isInteger(v) || v < 1) r.errors.push(`simulation.${k} deve ser inteiro positivo (recebido ${JSON.stringify(v)})`); };
   for (const k of ['decimation', 'mechDecimation', 'thermalDecimation', 'cacheLimit', 'eventCacheLimit']) posInt(k);
   if (!INTEGRATION_METHODS.includes(String(full.integration))) r.errors.push(`simulation.integration deve ser um de ${INTEGRATION_METHODS.join(', ')} (recebido ${JSON.stringify(full.integration)})`);
@@ -774,6 +774,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
   const thetaSig = new Map();
   const scalarSigs = [];
   const sensorSig = new Map();
+  const analyses = [];   // period analyses asked on the meters (voltmeter / ammeter properties): {sig, name, id, period, fields}
   for (const c of comps.values()) {
     // command inputs left open read 0 (a constant block feeds the pin)
     for (const pin of COMMAND_PINS[c.type] ?? []) {
@@ -838,7 +839,12 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       sensorSig.set(c.id, s); scalarSigs.push(s);
       // a named meter (voltmeter `name` / `signs`, ammeter `arrow` / named `hall`) is also recorded under its signal name
       const named = METER_SIGNAL_PORT[c.type] && typeof c.params.name === 'string' && c.params.name !== '' && c.params.name !== c.id ? [c.params.name] : [];
-      record(named.length ? named : [c.id], s);   // ONE name per signal: the name given by the user, else the component id (no `<id>.<port>` alias)
+      const recName = named.length ? named[0] : c.id;
+      record([recName], s);
+      const fields = ANALYSIS_FIELDS.filter(([k]) => isOn(c.params[k])).map(([, f]) => f);
+      if (fields.length && (c.type === 'voltmeter' || c.type === 'ammeter')) {
+        analyses.push({ sig: s, name: recName, id: c.id, comp: c, fields });   // the period is read once the parameters can be evaluated (plan)
+      }   // ONE name per signal: the name given by the user, else the component id (no `<id>.<port>` alias)
     }
   }
   const sinkOnly = (c) => c.type === 'port' && (c.params.portKind === 'out' || c.params.portKind === 'in');
@@ -1258,7 +1264,14 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
     name: flat.name, warnings, sim, signals, blocks: sorted, records,
     sigInfo: Object.fromEntries(signals.filter((s) => s.width !== undefined).map((s) => [s.name, { width: s.width, dtype: s.dtype ?? 'real' }])),   // por nome do sinal (`bloco.porta` do driver): o editor colore os fios
     elec: null, mech: null, therm: null,
+    analyses,
+    switchAnalysis: [...comps.values()].filter((c) => ['switch', 'switch_nc', 'switch_spdt', 'igbt', 'mosfet'].includes(c.type) && isOn(c.params.analysisSwitch)).map((c) => c.id),   // component ids whose command series is wanted
   };
+  for (const a of analyses) {
+    a.period = num(a.comp, 'analysisPeriod'); delete a.comp;
+    if (!(Number.isFinite(a.period) && a.period > 0)) throw new Error(`fastsim: ${a.id}: o período de análise deve ser positivo e finito`);
+  }
+  if ((analyses.length || plan.switchAnalysis.length) && !sim.switchingEvents) throw new Error(`fastsim: a análise por período (${[...analyses.map((a) => a.id), ...plan.switchAnalysis].join(', ')}) exige eventos de fontes, PWM e relógios`);
   if (eNet) {
     const gates = E.gates ?? {};
     plan.elec = {

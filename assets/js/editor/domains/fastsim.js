@@ -183,7 +183,14 @@ const meterLayout = (p0) => {
   const ports = geo.pins.map((q) => q.kind === 'signal' ? port('out', 'v', q.x, q.y) : port('e', q.id, q.x, q.y));
   return {W: geo.body.w, H: geo.body.h, ports, geo};   // W x H: the body box with every pin on its edges (auto-layout); the drawing's box is geo.bbox
 };
+/** Period analyses asked on a meter (voltmeter / ammeter), instead of one global simulation option: the series `analysis_<name>_mean | rms | integral | integral2`
+ *  (one value per period) are recorded only for the meters that ask. They need source / PWM / clock events (simulation settings) and the non-continuous mode. */
+const ANALYSIS_PARAMS = {
+  analysisMean: {type: 'boolean', default: false, since: true}, analysisRms: {type: 'boolean', default: false, since: true},
+  analysisIntegral: {type: 'boolean', default: false, since: true}, analysisIntegral2: {type: 'boolean', default: false, since: true},
+  analysisPeriod: {...num('20e-6', 's'), since: true}};
 const METER_PARAMS = {
+  ...ANALYSIS_PARAMS,
   symbolStyle: {type: 'enum', options: VOLTMETER_STYLES, default: VOLTMETER_STYLES[0], since: true},
   output: {type: 'boolean', default: false, since: true, when: {symbolStyle: VOLTMETER_PARAM_STYLES.output}},
   name: {type: 'string', default: '', since: true, unique: true, when: {symbolStyle: VOLTMETER_PARAM_STYLES.name}},
@@ -205,6 +212,7 @@ const ammeterLayout = (p0) => {
   return {W: geo.body.w, H: geo.body.h, ports, geo};
 };
 const AMMETER_PARAMS = {
+  ...ANALYSIS_PARAMS,
   symbolStyle: {type: 'enum', options: AMMETER_STYLES, default: AMMETER_STYLES[0], since: true},
   output: {type: 'boolean', default: false, since: true, when: {symbolStyle: AMMETER_PARAM_STYLES.output}},
   name: {type: 'string', default: '', since: true, unique: true, when: {symbolStyle: AMMETER_PARAM_STYLES.name}},
@@ -306,7 +314,8 @@ const poleSwitch = (type, cat) => {
   def(type, {prefix: 'SW', variants: CONTACTS, cat, layout: lay, ...lay({poles: '1'}), params: {...switchParams(), poles: {type: 'enum', options: [...SWITCH_POLES], default: '1', since: true}},
     check: (p) => validateControlledParams(p, {measures: false})});
 };
-const switchParams = () => ({Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), tdOn: {...num('0', 's'), since: true}, tdOff: {...num('0', 's'), since: true}, symbolStyle: {type: 'enum', options: CONTROLLED_STYLES, default: CONTROLLED_STYLES[0], since: true},
+const ANALYSIS_SWITCH = {analysisSwitch: {type: 'boolean', default: false, since: true}};   // records the command (0 / 1) at its change instants: `analysis_<id>_switch`
+const switchParams = () => ({...ANALYSIS_SWITCH, Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), tdOn: {...num('0', 's'), since: true}, tdOff: {...num('0', 's'), since: true}, symbolStyle: {type: 'enum', options: CONTROLLED_STYLES, default: CONTROLLED_STYLES[0], since: true},
   signal: {type: 'string', default: '', since: true, when: {symbolStyle: CONTROLLED_PARAM_STYLES.signal}, suggest: fastsimSignalChoices}});
 const contactSwitch = (type, cat, W, H, pins, gate, extra = []) => def(type, {prefix: 'SW', variants: CONTACTS, cat, W, H,
   layout: (p0) => ({W, H, ports: controlledStyle(p0) === 'name' ? [...pins(), ...extra] : [...pins(), gate(), ...extra]}),
@@ -360,13 +369,13 @@ def('diode', {prefix: 'D', levels: DIODE_CURVE_LEVELS, cat: 'electrical', W: 60,
     symbolStyle: {type: 'enum', options: DIODE_STYLES, default: DIODE_STYLES[0], since: true}}});
 def('igbt', {prefix: 'Q', cat: 'electrical', W: 60, H: 60, layout: thermalLayout([port('e', 'c', 30, 0), port('e', 'e', 30, 60), port('in', 'g', 0, 30)]),
   ports: [port('e', 'c', 30, 0), port('e', 'e', 30, 60), port('in', 'g', 0, 30), port('th', 'j', 60, 30)],
-  params: withDiodeOnly({level: levelParam(), ...thermalParams(), ...atBasic({Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vce0: num('1', 'V'), rce: num('8e-3', 'Ω'), Vf: num('1', 'V'), rf: num('5e-3', 'Ω'),
+  params: withDiodeOnly({level: levelParam(), ...ANALYSIS_SWITCH, ...thermalParams(), ...atBasic({Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vce0: num('1', 'V'), rce: num('8e-3', 'Ω'), Vf: num('1', 'V'), rf: num('5e-3', 'Ω'),
     Eon: num('2.5e-3', 'J'), Eoff: num('1.5e-3', 'J'), Err: num('1e-3', 'J'), Vref: num('600', 'V'), Iref: num('50', 'A'), Rth_jc: {...num('0.3', 'K/W'), when: ONLY_THERMAL},
     Cth_j: {...num('0', 'J/K'), when: ONLY_THERMAL}, Tj0: {...num('25', '°C'), when: ONLY_THERMAL}, ...MEASURE_LOSSES}),
     ...atTwoTemperatures([['Vce0', '0.9', 'V'], ['rce', '12e-3', 'Ω'], ['Vf', '0.9', 'V'], ['rf', '8e-3', 'Ω'], ['Eon', '3.5e-3', 'J'], ['Eoff', '2.2e-3', 'J'], ['Err', '1.6e-3', 'J']]), ...THERMAL_FB, symbolStyle: {type: 'enum', options: TRANSISTOR_STYLES, default: TRANSISTOR_STYLES[0], since: true}})});
 def('mosfet', {prefix: 'MQ', cat: 'electrical', W: 60, H: 60, layout: thermalLayout([port('e', 'd', 30, 0), port('e', 's', 30, 60), port('in', 'g', 0, 30)]),
   ports: [port('e', 'd', 30, 0), port('e', 's', 30, 60), port('in', 'g', 0, 30), port('th', 'j', 60, 30)],
-  params: {level: levelParam(), ...thermalParams(), ...atBasic({Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.8', 'V'), rf: num('5e-3', 'Ω'),
+  params: {level: levelParam(), ...ANALYSIS_SWITCH, ...thermalParams(), ...atBasic({Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.8', 'V'), rf: num('5e-3', 'Ω'),
     Eon: num('100e-6', 'J'), Eoff: num('60e-6', 'J'), Err: num('20e-6', 'J'), Vref: num('400', 'V'), Iref: num('20', 'A'), Rth_jc: {...num('0.5', 'K/W'), when: ONLY_THERMAL},
     Cth_j: {...num('0', 'J/K'), when: ONLY_THERMAL}, Tj0: {...num('25', '°C'), when: ONLY_THERMAL}, ...MEASURE_LOSSES}),
     ...atTwoTemperatures([['Ron', '18e-3', 'Ω'], ['Vf', '0.7', 'V'], ['rf', '8e-3', 'Ω'], ['Eon', '150e-6', 'J'], ['Eoff', '90e-6', 'J'], ['Err', '30e-6', 'J']]), ...THERMAL_FB}});
@@ -789,7 +798,7 @@ function meterToCanonical(c) {
   if (!t.named) delete params.name;
   if (t.style !== 'signs') { delete params.signHeight; delete params.signGap; }
   if (t.grounded) params.grounded = 1;
-  return {...c, type: 'voltmeter', params};
+  return {...c, type: 'voltmeter', params: trimAnalysis(params)};
 }
 /**
  * Engine form of an editor ammeter: the canonical `ammeter` (ports p, n, i always; `i` unconnected = no output). Presentation data kept: `symbolStyle`
@@ -799,7 +808,7 @@ function ammeterToCanonical(c) {
   const t = ammeterTraits(c.params), params = {...c.params};
   delete params.output; if (!t.named) delete params.name;
   if (t.style === 'circle' && t.output) params.output = 1;
-  return {...c, type: 'ammeter', params};
+  return {...c, type: 'ammeter', params: trimAnalysis(params)};
 }
 /** Canonical (FAST-SIM.md section 4) form of one component: aliased types become the base type + params (counts already are params). Returns a new object. */
 export function normalizeComponent(c) {
@@ -819,7 +828,18 @@ function quantizerToEngine(c) {
 /**
  * Canonical voltmeter / ammeter (netlist, text model) -> editor params: the layout parameters it carries (a plain circle by default). Other types: null.
  */
+const meterAnalysisParams = (params) => {   // the period analyses asked on a meter (booleans) and their period, kept through the text model and the diagram
+  const on = (v) => v === true || v === 1 || v === '1' || v === 'true', out = {};
+  for (const k of ANALYSIS_FLAGS) if (on(params[k])) out[k] = true;   // only what is asked: a meter without analyses stays as before
+  const period = params.analysisPeriod === undefined ? '' : String(params.analysisPeriod).trim();
+  if (period !== '' && (Object.keys(out).length || period !== ANALYSIS_DEFAULT_PERIOD)) out.analysisPeriod = period;
+  return out;
+};
 export function canonicalMeterParams(type, params = {}) {
+  const base = canonicalMeterLayout(type, params);
+  return base ? {...base, ...meterAnalysisParams(params)} : null;
+}
+function canonicalMeterLayout(type, params = {}) {
   if (type === 'ammeter') {
     const out = {symbolStyle: AMMETER_STYLES.includes(params.symbolStyle) ? params.symbolStyle : 'circle'};
     if (typeof params.name === 'string' && params.name !== '' && out.symbolStyle !== 'circle') out.name = params.name;
@@ -994,13 +1014,23 @@ function adaptToConnection({component: c, portId, otherPort: q, state}) {
  * recorded as a signal name), `symbolStyle`, `signHeight`, `signGap`, `output` (1: a circle keeps its output pin with nothing connected to v; written
  * only then). Pin positions = the standard circle of the editor voltmeter (only ids and directions matter to the engine).
  */
+const ANALYSIS_FLAGS = ['analysisMean', 'analysisRms', 'analysisIntegral', 'analysisIntegral2'], ANALYSIS_DEFAULT_PERIOD = '20e-6';
+/** Engine form of the analysis properties of a meter: dropped when nothing is asked (and the period is the default), so plain meters keep their canonical form. */
+const trimAnalysis = (params) => {
+  const on = (v) => v === true || v === 1 || v === '1' || v === 'true', asked = ANALYSIS_FLAGS.some((k) => on(params[k]));
+  for (const k of ANALYSIS_FLAGS) if (!on(params[k])) delete params[k]; else params[k] = 1;
+  if (!asked && String(params.analysisPeriod ?? '').trim() === ANALYSIS_DEFAULT_PERIOD) delete params.analysisPeriod;
+  else if (!asked && params.analysisPeriod === undefined) delete params.analysisPeriod;
+  return params;
+};
+const ANALYSIS_CANONICAL = {analysisMean: num('0', ''), analysisRms: num('0', ''), analysisIntegral: num('0', ''), analysisIntegral2: num('0', ''), analysisPeriod: txt('20e-6')};
 const canonicalMeter = (type, ports) => Object.freeze({prefix: 'VM', label: type, ports: Object.freeze(ports),
-  params: Object.freeze({grounded: num('0', ''), name: txt(''), symbolStyle: txt('circle'), signHeight: num(String(SIGN_HEIGHT.default), 'px'), signGap: num(String(SIGN_GAP.default), 'px'), output: num('0', '')})});
+  params: Object.freeze({...ANALYSIS_CANONICAL, grounded: num('0', ''), name: txt(''), symbolStyle: txt('circle'), signHeight: num(String(SIGN_HEIGHT.default), 'px'), signGap: num(String(SIGN_GAP.default), 'px'), output: num('0', '')})});
 const CANONICAL_METERS = Object.freeze({
   voltmeter: canonicalMeter('voltmeter', [port('e', 'p', 20, 0), port('e', 'n', 20, 60), port('out', 'v', 60, 30)]),
   // the current sensor: ports p, n, i always (the editor pins of the circle with output); presentation params symbolStyle, name, output (as above)
   ammeter: Object.freeze({prefix: 'AM', label: 'ammeter', ports: Object.freeze([port('e', 'p', 0, 10), port('e', 'n', 40, 10), port('out', 'i', 20, 30)]),
-    params: Object.freeze({name: txt(''), symbolStyle: txt('circle'), output: num('0', '')})}),
+    params: Object.freeze({...ANALYSIS_CANONICAL, name: txt(''), symbolStyle: txt('circle'), output: num('0', '')})}),
 });
 /** Pins of the transformers before they took the EEVL Spice layout (format 4): odd windings on the left, even on the right, 40 px per row, pins 20 px apart.
  *  Documents of format 4 are migrated by document.js (geometryStep): the pins move, the wires follow. */

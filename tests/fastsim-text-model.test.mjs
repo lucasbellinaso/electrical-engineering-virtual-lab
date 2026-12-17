@@ -245,7 +245,7 @@ test('coupling, PWM and recording settings survive EVLM and JSON independently o
   const {checkModel} = await import('../experiments/fast-sim/model-core.js');
   const m = ex('inverter-motor');
   assert.equal(checkModel(m).model.simulation.physicalCoupling, 'explicit');
-  const settings = { diodeLocalization: 'precise', physicalCoupling: 'predictive', integration: 'rk4', autoEventQuant: true, eventQuant: 1 / 128, switchingEvents: true, recordInterval: 200e-6, analysisPeriod: 100e-6 };
+  const settings = { diodeLocalization: 'precise', physicalCoupling: 'predictive', integration: 'rk4', autoEventQuant: true, eventQuant: 1 / 128, switchingEvents: true, recordInterval: 200e-6 };
   const legacy = {...m, simulation: {motorCoupling: 'predictive'}};
   assert.equal(checkModel(legacy).model.simulation.physicalCoupling, 'predictive');
   assert.equal(parseModelText(printModelText(legacy)).model.simulation.physicalCoupling, 'predictive');
@@ -256,9 +256,25 @@ test('coupling, PWM and recording settings survive EVLM and JSON independently o
     assert.equal(parsed.model.simulation[key], value);
     assert.equal(checkModel(JSON.parse(JSON.stringify(m))).model.simulation[key], value);
   }
-  for (const [key, value] of [['diodeLocalization', 'invalid'], ['physicalCoupling', 'bogus'], ['autoEventQuant', 'false'], ['recordInterval', -1], ['analysisPeriod', -1]]) {
+  for (const [key, value] of [['diodeLocalization', 'invalid'], ['physicalCoupling', 'bogus'], ['autoEventQuant', 'false'], ['recordInterval', -1]]) {
     const bad = {...m, simulation: {...m.simulation, [key]: value}};
     assert.equal(checkModel(bad).ok, false);
     assert.equal(validateModel(bad).ok, false);
   }
+});
+
+test('análises pedidas num medidor sobrevivem ao texto (EVLM) e voltam ao padrão quando o texto deixa de pedi-las', () => {
+  const m = ex('buck-submodel');
+  const vm = m.diagram.components.find((c) => c.type === 'voltmeter');
+  Object.assign(vm.params, { analysisRms: true, analysisMean: true, analysisPeriod: '50e-6' });
+  const text = printModelText(m);
+  assert.match(text, new RegExp(`${vm.id} = voltmeter\\([^)]*analysisRms=1`));
+  const back = parseModelText(text);
+  assert.ok(back.ok, JSON.stringify(back.errors));
+  const gen = mergeTextIntoModel(null, back).model.diagram.components.find((c) => c.id === vm.id).params;
+  assert.deepEqual([gen.analysisRms, gen.analysisMean, gen.analysisIntegral, gen.analysisPeriod], [true, true, false, '50e-6']);
+  // the text stops asking: patching the diagram turns them off again
+  const plain = ex('buck-submodel');
+  const patched = mergeTextIntoModel(m, parseModelText(printModelText(plain))).model.diagram.components.find((c) => c.id === vm.id).params;
+  assert.deepEqual([patched.analysisRms, patched.analysisMean], [false, false]);
 });

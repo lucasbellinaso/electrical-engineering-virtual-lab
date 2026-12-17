@@ -73,7 +73,8 @@ for (const timingMode of ['dead', 'overlap']) {
     ];
     for (const x of ['g','gn']) components.push(
       C('S'+x,'switch',{p:'in',n:x+'o',g:x},{Ron:1e-6,Roff:1e9}),
-      C('R'+x,'resistor',{p:x+'o',n:'0'},{R:10,measure:'v'}));
+      C('R'+x,'resistor',{p:x+'o',n:'0'},{R:10}),
+      C('VM'+x,'voltmeter',{p:x+'o',n:'0',v:'vm'+x},{analysisMean:true,analysisPeriod:String(T)}));
     if (standalone) components.push(
       C('Saw','carrier',{y:'ramp'},{f:1/T,min:0,max:1,duty:1}),
       C('Set','compare',{a:'ramp',b:'a',y:'s'},{op:'>='}),
@@ -83,11 +84,11 @@ for (const timingMode of ['dead', 'overlap']) {
     else components.push(C('PWM','pwm',{m:'a',m2:'b',g:'g',gn:'gn',g2:'g2',g2n:'g2n'},
       {n:2,carrier:'sawtooth',f:1/T,min:0,max:1,...timing}));
     const {signals} = await runModel({format:'eevl-fastsim-model',version:1,name:'pair',netlist:{components},
-      simulation:{tStop:8*T,dt:T/17,analysisPeriod:T,switchingEvents:true,eventQuant:1/256}}, {}, {loader});
+      simulation:{tStop:8*T,dt:T/17,switchingEvents:true,eventQuant:1/256}}, {}, {loader});
     const means = Object.entries(signals).filter(([k]) => k.endsWith('_mean'));
     assert.equal(means.length,2);
     for (const [name,values] of means) {
-      const duty = standalone ? .5 : name.includes('Rgn') ? .75 : .25;
+      const duty = standalone ? .5 : name.includes('VMgn') ? .75 : .25;
       for (const v of values.slice(-4)) assert.ok(Math.abs(v - duty - (overlap ? td : -td)/T) < .0005, name+' '+v);
     }
   });

@@ -12,14 +12,16 @@ const dir = mkdtempSync(join(tmpdir(), 'eevl-fsle-'));
 const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 const T = 1e-5;
+/** Period mean (T) of the voltage at node `p`, asked on a voltmeter: the series `analysis_VM_mean`. */
+const VM = (p) => C('VM', 'voltmeter', { p, n: '0', v: 'vm' }, { analysisMean: true, analysisPeriod: String(T) });
 
 /** Média por período da tensão no resistor de uma chave comandada por `g`: é a razão cíclica de `g`. */
 async function duty(blocks) {
   const components = [C('G', 'ground', { p: '0' }), C('V', 'vdc', { p: 'in', n: '0' }, { V: '1' }),
-    C('S', 'switch', { p: 'in', n: 'out', g: 'g' }, { Ron: 1e-6, Roff: 1e9 }), C('R', 'resistor', { p: 'out', n: '0' }, { R: '10', measure: 'v' }),
+    C('S', 'switch', { p: 'in', n: 'out', g: 'g' }, { Ron: 1e-6, Roff: 1e9 }), C('R', 'resistor', { p: 'out', n: '0' }, { R: '10' }), VM('out'),
     C('SAW', 'carrier', { y: 'saw' }, { f: '100e3', min: '0', max: '1', duty: '1' }), C('P', 'probe', { u: 'saw' }, { name: 'saw' }), ...blocks];
   const r = await runModel({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components },
-    simulation: { tStop: 20 * T, dt: T / 37, decimation: 1, switchingEvents: true, analysisPeriod: T } }, {}, { loader });
+    simulation: { tStop: 20 * T, dt: T / 37, decimation: 1, switchingEvents: true } }, {}, { loader });
   const v = r.signals[Object.keys(r.signals).find((k) => /_mean$/.test(k))];
   return Array.from(v.length === 1 ? v[0] : v).slice(-5);
 }

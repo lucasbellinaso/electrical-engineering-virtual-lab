@@ -5,7 +5,7 @@ descrito como API aqui; `assets/js/core/` existe (abaixo), mas não há API MATL
 Propostas estão em [ROADMAP.md](../ROADMAP.md). Caminhos abaixo são relativos à raiz;
 imports do consumidor devem ajustar a profundidade. Modelos numéricos não dependem do DOM.
 
-O FastSim oferece `simulation.analysisPeriod` (segundos, zero desativa) para análise opcional por período de medidores elétricos e registro de comandos de chave. O contrato, os nomes no Workspace e os limites numéricos estão em [FAST-SIM.md](FAST-SIM.md).
+O FastSim oferece análise opcional por período, pedida nas propriedades de cada voltímetro/amperímetro (`analysisMean`, `analysisRms`, `analysisIntegral`, `analysisIntegral2` e `analysisPeriod`, em segundos) e o registro do comando de cada chave (`analysisSwitch`). O contrato, os nomes no Workspace e os limites numéricos estão em [FAST-SIM.md](FAST-SIM.md).
 
 ## Portal: assets/js/i18n.js
 

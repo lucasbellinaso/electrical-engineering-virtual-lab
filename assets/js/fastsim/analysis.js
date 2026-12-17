@@ -30,12 +30,22 @@ export function checkSweep(kind, s) {
   return err;
 }
 
+/** The sweeps run the model many times and only read its final values: the period analyses asked on the meters and switches are turned off (a copy). */
+const ANALYSIS_KEYS = ['analysisMean', 'analysisRms', 'analysisIntegral', 'analysisIntegral2', 'analysisSwitch'];
+const stripList = (list) => list?.map((c) => (c.params && ANALYSIS_KEYS.some((k) => c.params[k]) ? { ...c, params: { ...c.params, ...Object.fromEntries(ANALYSIS_KEYS.map((k) => [k, false])) } } : c));
+const stripDoc = (d) => ({ ...d, ...(d?.netlist?.components ? { netlist: { ...d.netlist, components: stripList(d.netlist.components) } } : {}), ...(d?.diagram?.components ? { diagram: { ...d.diagram, components: stripList(d.diagram.components) } } : {}) });
+export function withoutPeriodAnalyses(model) {
+  const m = stripDoc(model);
+  if (model?.submodels) m.submodels = Object.fromEntries(Object.entries(model.submodels).map(([k, v]) => [k, stripDoc(v)]));
+  return m;
+}
+
 export async function runDcSweep(model, spec, { run, onProgress, onLog } = {}) {
   const bad = checkSweep('dc', spec);
   if (bad.length) throw new Error(`fastsim: DC sweep inválido (${bad.join(', ')})`);
   const x = lin(spec.start, spec.stop, spec.points), series = Object.fromEntries(spec.out.map((n) => [n, []]));
   for (let i = 0; i < x.length; i++) {
-    const r = await run({ ...model, simulation: { ...model.simulation, analysisPeriod: 0 } }, { [spec.param]: x[i] });
+    const r = await run(withoutPeriodAnalyses(model), { [spec.param]: x[i] });
     for (const n of spec.out) { const y = seriesOf(r, n); series[n].push(y[y.length - 1]); }
     onProgress?.((i + 1) / x.length);
   }
@@ -54,7 +64,7 @@ export async function runAcSweep(model, spec, { run, onProgress, onLog } = {}) {
     const T = 1 / f[i], tStop = (settle + meas) * T;
     if (T / dtOut < 8) { onLog?.(`AC: ${f[i]} Hz pulado (menos de 8 amostras por período; reduza a decimação ou o passo)`); continue; }
     if (tStop / dt > MAX_STEPS) { onLog?.(`AC: ${f[i]} Hz pulado (${Math.round(tStop / dt)} passos; aumente a frequência inicial ou reduza os períodos)`); continue; }
-    const r = await run({ ...model, simulation: { ...sim, tStop, analysisPeriod: 0 } }, {}, { inject: { ref: spec.input, amp: spec.amp, f: f[i] } });
+    const r = await run({ ...withoutPeriodAnalyses(model), simulation: { ...sim, tStop } }, {}, { inject: { ref: spec.input, amp: spec.amp, f: f[i] } });
     const w = 2 * Math.PI * f[i], t0 = tStop - meas * T - 1e-12;
     freqs.push(f[i]);
     for (const n of spec.out) {

@@ -15,16 +15,18 @@ const dir = mkdtempSync(join(tmpdir(), 'eevl-fspwm-'));
 const loader = makeLoader(dir);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 const T = 1e-5;
+/** Period mean (T) of the voltage at node `p`, asked on a voltmeter: the series `analysis_VM_mean`. */
+const VM = (p) => C('VM', 'voltmeter', { p, n: '0', v: 'vm' }, { analysisMean: true, analysisPeriod: String(T) });
 
 /** Razão cíclica da saída `pin` de um PWM de três entradas, medida numa chave com resistor. */
 async function duty(carrier, pin) {
   const r = await runModel({ format: 'eevl-fastsim-model', version: 1, name: 't', netlist: { components: [
     C('G', 'ground', { p: '0' }), C('V', 'vdc', { p: 'in', n: '0' }, { V: '1' }),
-    C('S', 'switch', { p: 'in', n: 'o', g: pin }, { Ron: 1e-6, Roff: 1e9 }), C('R', 'resistor', { p: 'o', n: '0' }, { R: '10', measure: 'v' }),
+    C('S', 'switch', { p: 'in', n: 'o', g: pin }, { Ron: 1e-6, Roff: 1e9 }), C('R', 'resistor', { p: 'o', n: '0' }, { R: '10' }), VM('o'),
     C('A', 'constant', { y: 'a' }, { value: '-0.5' }), C('B', 'constant', { y: 'b' }, { value: '0' }), C('D', 'constant', { y: 'c' }, { value: '0.4' }),
     C('P', 'probe', { u: 'a' }, { name: 'a' }),
     C('W', 'pwm', { m: 'a', m2: 'b', m3: 'c', g: 'g', gn: 'gn', g2: 'g2', g2n: 'g2n', g3: 'g3', g3n: 'g3n' }, { n: 3, carrier, f: '100e3' })] },
-    simulation: { tStop: 20 * T, dt: T / 37, decimation: 1, switchingEvents: true, analysisPeriod: T } }, {}, { loader });
+    simulation: { tStop: 20 * T, dt: T / 37, decimation: 1, switchingEvents: true } }, {}, { loader });
   const v = r.signals[Object.keys(r.signals).find((k) => /_mean$/.test(k))];
   return Array.from(v.length === 1 ? v[0] : v).slice(-5);
 }

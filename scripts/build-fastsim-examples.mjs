@@ -648,7 +648,7 @@ legend('V_{DS1}', 'V_{DS5}'); ylabel('V'); xlim([0.235 0.40]*Ts*1e6);
 subplot(2,1,2); plot(us, gate_ap(k), us, gate_bp(k)); grid on;
 legend('MQ1','MQ5'); xlabel('t (us)'); xlim([0.235 0.40]*Ts*1e6);`
     },
-    simulation:{tStop:0.004,dt:50e-9,decimation:1,mechDecimation:10,thermalDecimation:1000,maxSwitchIter:30,cacheLimit:4096,switchingEvents:true,autoEventQuant:false,eventQuant:1/256,diodeLocalization:'fast',analysisPeriod:20e-6},
+    simulation:{tStop:0.004,dt:50e-9,decimation:1,mechDecimation:10,thermalDecimation:1000,maxSwitchIter:30,cacheLimit:4096,switchingEvents:true,autoEventQuant:false,eventQuant:1/256,diodeLocalization:'fast'},
     diagram,external:{ports:[],symbol:{}},submodels:{}
   };
   return {model,stats};

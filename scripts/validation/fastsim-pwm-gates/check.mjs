@@ -21,8 +21,8 @@ async function run(dt,divisions,arms,simultaneous=false){
  const selected=channels.slice(0,arms).map(x=>({...x,m:simultaneous?0:x.m}));const p={m:'ma',g:'ga',gn:'gna'};
  if(arms===3)Object.assign(p,ports);
  const comp=[C('V','vdc',{p:'bus',n:'0'},{V:10}),...selected.map(({m,label})=>C('M'+label,'constant',{y:'m'+label},{value:m})),C('PWM','pwm',p,{n:arms,carrier:'triangle',f:1/T,min:-1,max:1,phase:0,deadTime:dead})];
- for(const {label} of selected)for(const side of ['H','L']){const id=side+label;comp.push(C(id,'switch',{p:'bus',n:'o'+id,g:(side==='H'?'g':'gn')+label},{Ron:.01,Roff:1e9}),C('R'+id,'resistor',{p:'o'+id,n:'0'},{R:10}));}
- const sim={tStop:requestedStop,dt,decimation:1,switchingEvents:true,autoEventQuant:false,eventQuant:1/divisions,analysisPeriod:T};
+ for(const {label} of selected)for(const side of ['H','L']){const id=side+label;comp.push(C(id,'switch',{p:'bus',n:'o'+id,g:(side==='H'?'g':'gn')+label},{Ron:.01,Roff:1e9,analysisSwitch:true}),C('R'+id,'resistor',{p:'o'+id,n:'0'},{R:10}));}
+ const sim={tStop:requestedStop,dt,decimation:1,switchingEvents:true,autoEventQuant:false,eventQuant:1/divisions};
  const m={format:'eevl-fastsim-model',version:1,name:'gatecheck',netlist:{components:comp},simulation:sim};
  const loader=code=>import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
  const r=await runModel(m,{}, {loader});const stop=r.t.at(-1),quant=dt/divisions;

@@ -14,7 +14,7 @@ A portadora simétrica varia de −1 a +1 em 100 µs (10 kHz), começa em −1 e
 
 Para cada período, com modulante m, a borda de descida do comando superior está em `T (m + 1) / 4`, e a de descida do comando inferior em `T − T (m + 1) / 4`; o acionamento do complementar ocorre 1 µs depois da respectiva descida. Em t = 0 o superior inicia ligado e o inferior desligado. A referência é calculada diretamente dessas expressões, sem usar os cálculos de eventos do FastSim.
 
-O parâmetro `analysisPeriod` registra os estados das chaves e os tempos efetivos de transição; a grade normal de gravação não é usada para inferir bordas. A resolução de eventos é definida manualmente como dt/64 ou dt/256. Em dt = 37 µs, o período de 100 µs não é múltiplo inteiro do passo. Uma execução adicional usa dt = 10 µs. A duração solicitada é 999 µs; a duração efetiva depende da grade do motor e é reportada no JSON.
+A opção `analysisSwitch` das chaves registra os estados das chaves e os tempos efetivos de transição; a grade normal de gravação não é usada para inferir bordas. A resolução de eventos é definida manualmente como dt/64 ou dt/256. Em dt = 37 µs, o período de 100 µs não é múltiplo inteiro do passo. Uma execução adicional usa dt = 10 µs. A duração solicitada é 999 µs; a duração efetiva depende da grade do motor e é reportada no JSON.
 
 ## Critérios
 

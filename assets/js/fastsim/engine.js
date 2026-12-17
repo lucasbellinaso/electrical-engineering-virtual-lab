@@ -265,9 +265,10 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   const { sim } = plan;
   const dt = sim.dt, N = continuous ? Infinity : Math.round(sim.tStop / dt);
   const recordInterval = sim.recordInterval ?? 0;
-  const analysisPeriod = sim.analysisPeriod ?? 0;
-  if (analysisPeriod > 0 && continuous) throw new Error('fastsim: análise por período não está disponível no modo contínuo');
-  if (analysisPeriod > 0 && !plan.elec) throw new Error('fastsim: análise por período requer rede elétrica');
+  const meterAnalyses = plan.analyses ?? [], switchAnalysis = plan.switchAnalysis ?? [];   // asked on the meters / switches themselves
+  const analysisOn = meterAnalyses.length > 0 || switchAnalysis.length > 0;
+  if (analysisOn && continuous) throw new Error('fastsim: análise por período não está disponível no modo contínuo');
+  if (analysisOn && !plan.elec) throw new Error('fastsim: análise por período requer rede elétrica');
   let mechDec = Math.max(1, sim.mechDecimation | 0), thDec = Math.max(1, sim.thermalDecimation | 0);
   const log = (s) => { if (onLog) onLog(s); };
   const fmtT = (x) => (Number.isFinite(x) ? `${Number(x.toPrecision(4))} s` : 'inf');
@@ -592,29 +593,36 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   const integrateLoss = evMode || (predictive && igbts.length > 0);
   // Opt-in observer: only electrical sensors are evaluated at both one-sided limits
   // of each accepted subinterval. It never changes the integration or recording grid.
-  let analysis = null, switchTraces = null, captureSwitches = null;
-  if (analysisPeriod > 0) {
+  let analysis = null, switchTraces = null, captureSwitches = null, wantSwitch = () => false;
+  if (analysisOn) {
     const stop = N * dt;
-    let count = Math.floor(stop / analysisPeriod);
-    const nextBoundary = (count + 1) * analysisPeriod;
-    if (nextBoundary > stop && nextBoundary - stop <= Math.min(analysisPeriod * 1e-8, timeSlack(stop, nextBoundary))) count++;
-    if (count > 10000) throw new RangeError('fastsim: análise excede 10000 períodos; aumente o período de análise ou reduza a duração');
-    const recordsBySig = new Map();
-    for (const r of plan.records) if (!recordsBySig.has(r.sig)) {
-      const name = r.names.find(n => !n.startsWith('__m'));
-      if (name) recordsBySig.set(r.sig, name);
+    // one accumulator per distinct period (meters with the same period share it); only what each meter asked for is kept
+    const byPeriod = new Map();
+    for (const a of meterAnalyses) {
+      const sensor = E.sensors.find(x => x.sig === a.sig);
+      if (!sensor) continue;
+      if (!byPeriod.has(a.period)) byPeriod.set(a.period, {period: a.period, entries: []});
+      byPeriod.get(a.period).entries.push({name: a.name, out: sensor.out, fields: a.fields});
     }
-    const entries = E.sensors.filter(s => recordsBySig.has(s.sig)).map(s => ({name: recordsBySig.get(s.sig), out: s.out}));
-    if (entries.length * count > 500000) throw new RangeError('fastsim: análise por período excede o limite de resultados; reduza a duração ou os medidores');
-    const keys = entries.map((_, i) => `s${i}`), values0 = new Float64Array(entries.length), values1 = new Float64Array(entries.length);
-    const accumulator = entries.length ? createPeriodAccumulator({period: analysisPeriod, signals: keys, maxWindows: 10000}) : null;
-    analysis = {entries, keys, accumulator, values0, values1};
-    switchTraces = E.net.switchIds.map(id => ({id, t: [], v: [], last: -1}));
+    const groups = [...byPeriod.values()];
+    for (const g of groups) {
+      const period = g.period;
+      let count = Math.floor(stop / period);
+      const nextBoundary = (count + 1) * period;
+      if (nextBoundary > stop && nextBoundary - stop <= Math.min(period * 1e-8, timeSlack(stop, nextBoundary))) count++;
+      if (count > 10000) throw new RangeError('fastsim: análise excede 10000 períodos; aumente o período de análise ou reduza a duração');
+      if (g.entries.length * count > 500000) throw new RangeError('fastsim: análise por período excede o limite de resultados; reduza a duração ou os medidores');
+      g.keys = g.entries.map((_, i) => `s${i}`); g.values0 = new Float64Array(g.entries.length); g.values1 = new Float64Array(g.entries.length);
+      g.accumulator = createPeriodAccumulator({period, signals: g.keys, maxWindows: 10000});
+    }
+    analysis = {groups};
+    wantSwitch = (id) => switchAnalysis.some(f => id === f || (id.startsWith(f) && id[f.length] === '_'));   // component id (or one pole of it)
+    switchTraces = E.net.switchIds.map(id => ({id, on: wantSwitch(id), t: [], v: [], last: -1}));
     let countEvents = 0;
     captureSwitches = (offset, states) => {
       for (let i = 0; i < states.length; i++) {
         const trace = switchTraces[i], value = states[i];
-        if (value === trace.last) continue;
+        if (!trace.on || value === trace.last) continue;
         const time = c.t + offset, n = trace.t.length;
         if (n && sameTime(time, trace.t[n - 1])) {
           if (n > 1 && trace.v[n - 2] === value) { trace.t.pop(); trace.v.pop(); countEvents--; }
@@ -625,18 +633,18 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
         trace.t.push(time); trace.v.push(value); trace.last = value;
       }
     };
-    st.e.setSwitchHook(captureSwitches);
+    if (switchAnalysis.length) st.e.setSwitchHook(captureSwitches);
   }
-  if (integrateLoss || analysis) st.e.setSubStepHook((h, y0, y1, switches, offset) => {
+  if (integrateLoss || analysis?.groups.length) st.e.setSubStepHook((h, y0, y1, switches, offset) => {
     if (integrateLoss) lossHook(h, y0, y1, switches);
-    if (analysis?.accumulator) {
-      for (let i = 0; i < analysis.entries.length; i++) {
-        const out = analysis.entries[i].out;
-        analysis.values0[i] = y0[out]; analysis.values1[i] = y1[out];
+    if (analysis) for (const g of analysis.groups) {
+      for (let i = 0; i < g.entries.length; i++) {
+        const out = g.entries[i].out;
+        g.values0[i] = y0[out]; g.values1[i] = y1[out];
       }
-      analysis.accumulator.addDuration(c.t + offset, h, analysis.values0, analysis.values1);
+      g.accumulator.addDuration(c.t + offset, h, g.values0, g.values1);
     }
-  }, {allOutputs: !!analysis});
+  }, {allOutputs: !!analysis?.groups.length});
 
   /* inicialização: passada seca para entradas em t=0 e saídas iniciais das redes */
   c.dry = true; c.k = 0; c.t = 0;
@@ -874,15 +882,15 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       used.add(name); used.add(name + '_t'); return name;
     };
     const add = (name, values, tt, rate) => { signalsOut[name] = values; times[name] = tt; rates[name] = rate; };
-    if (analysis.accumulator) {
-      const result = analysis.accumulator.result();
-      for (let i = 0; i < analysis.entries.length; i++) {
-        const {name} = analysis.entries[i], data = result.signals[analysis.keys[i]];
+    for (const g of analysis.groups) {
+      const result = g.accumulator.result();
+      for (let i = 0; i < g.entries.length; i++) {
+        const {name, fields} = g.entries[i], data = result.signals[g.keys[i]];
         for (const [field, suffix] of [['mean', 'mean'], ['rms', 'rms'], ['integral', 'integral'], ['integralSquared', 'integral2']])
-          add(mint(name + '_' + suffix), data[field], result.windowEnds, {Ts: analysisPeriod, offset: analysisPeriod});
+          if (fields.includes(field)) add(mint(name + '_' + suffix), data[field], result.windowEnds, {Ts: g.period, offset: g.period});
       }
     }
-    for (const trace of switchTraces) if (trace.t.length) {
+    for (const trace of switchTraces) if (trace.on && trace.t.length) {
       add(mint(trace.id + '_switch'), Float64Array.from(trace.v), Float64Array.from(trace.t), {event: true});
     }
   }

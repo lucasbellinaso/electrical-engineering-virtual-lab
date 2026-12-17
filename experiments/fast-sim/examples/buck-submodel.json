@@ -117,6 +117,11 @@
         "rotation": 0,
         "mirror": false,
         "params": {
+          "analysisMean": false,
+          "analysisRms": false,
+          "analysisIntegral": false,
+          "analysisIntegral2": false,
+          "analysisPeriod": "20e-6",
           "symbolStyle": "differential",
           "output": true,
           "name": "",
@@ -806,6 +811,7 @@
             "rotation": 0,
             "mirror": false,
             "params": {
+              "analysisSwitch": false,
               "Ron": "1e-3",
               "Roff": "1e7",
               "tdOn": "0",
@@ -826,6 +832,11 @@
             "rotation": 0,
             "mirror": false,
             "params": {
+              "analysisMean": false,
+              "analysisRms": false,
+              "analysisIntegral": false,
+              "analysisIntegral2": false,
+              "analysisPeriod": "20e-6",
               "symbolStyle": "circle",
               "output": true,
               "name": ""

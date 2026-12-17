@@ -2,12 +2,17 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runModel} from '../../../assets/js/fastsim/runner.js';
+import {withoutPeriodAnalyses} from '../../../assets/js/fastsim/analysis.js';
 
 const path = process.argv[2] ?? 'experiments/fast-sim/examples/dab-battery.json';
 const model = JSON.parse(readFileSync(path, 'utf8'));
+for (const c of model.diagram.components) {   // the example asks for no analysis: ask AM3 (mean per period) and the eight switch commands
+  if (c.id === 'AM3') Object.assign(c.params, {analysisMean: true, analysisPeriod: '2e-05'});
+  if (c.type === 'mosfet') c.params.analysisSwitch = true;
+}
 const loader = source => import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 for (const dt of [50e-9,25e-9,100e-9]) {
-  Object.assign(model.simulation, {dt, diodeLocalization:'precise',analysisPeriod:20e-6});
+  Object.assign(model.simulation, {dt, diodeLocalization:'precise'});
   const a = await runModel(model, {}, {loader});
   const mean = a.signals.analysis_AM3_mean;
   assert.equal(mean.length,200);
@@ -26,8 +31,7 @@ for (const dt of [50e-9,25e-9,100e-9]) {
       gates++;
     }
   }
-  model.simulation.analysisPeriod = 0;
-  const b = await runModel(model, {}, {loader});
+  const b = await runModel(withoutPeriodAnalyses(model), {}, {loader});
   for (const key of Object.keys(b.signals)) assert.deepEqual(b.signals[key],a.signals[key],key);
   assert.equal(a.stats.diodeSplits,b.stats.diodeSplits);
   assert.equal(a.stats.recoverySplits,b.stats.recoverySplits);

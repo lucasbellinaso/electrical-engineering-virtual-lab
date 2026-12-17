@@ -87,8 +87,7 @@
     "switchingEvents": true,
     "autoEventQuant": false,
     "eventQuant": 0.00390625,
-    "diodeLocalization": "fast",
-    "analysisPeriod": 0.00002
+    "diodeLocalization": "fast"
   },
   "diagram": {
     "format": "eevl-editor-document",
@@ -161,6 +160,11 @@
         "rotation": 0,
         "mirror": false,
         "params": {
+          "analysisMean": false,
+          "analysisRms": false,
+          "analysisIntegral": false,
+          "analysisIntegral2": false,
+          "analysisPeriod": "20e-6",
           "symbolStyle": "circle",
           "output": false,
           "name": ""
@@ -177,6 +181,11 @@
         "rotation": 0,
         "mirror": false,
         "params": {
+          "analysisMean": false,
+          "analysisRms": false,
+          "analysisIntegral": false,
+          "analysisIntegral2": false,
+          "analysisPeriod": "20e-6",
           "symbolStyle": "circle",
           "output": false,
           "name": ""
@@ -193,6 +202,11 @@
         "rotation": 0,
         "mirror": false,
         "params": {
+          "analysisMean": false,
+          "analysisRms": false,
+          "analysisIntegral": false,
+          "analysisIntegral2": false,
+          "analysisPeriod": "20e-6",
           "symbolStyle": "differential",
           "output": false,
           "name": "",
@@ -211,6 +225,11 @@
         "rotation": 0,
         "mirror": false,
         "params": {
+          "analysisMean": false,
+          "analysisRms": false,
+          "analysisIntegral": false,
+          "analysisIntegral2": false,
+          "analysisPeriod": "20e-6",
           "symbolStyle": "differential",
           "output": false,
           "name": "",
@@ -247,6 +266,11 @@
         "rotation": 0,
         "mirror": false,
         "params": {
+          "analysisMean": false,
+          "analysisRms": false,
+          "analysisIntegral": false,
+          "analysisIntegral2": false,
+          "analysisPeriod": "20e-6",
           "symbolStyle": "circle",
           "output": true,
           "name": ""
@@ -322,6 +346,7 @@
         "mirror": false,
         "params": {
           "level": "basic",
+          "analysisSwitch": false,
           "thermal": "none",
           "thermalNet": "",
           "Ron": "20e-3",
@@ -400,6 +425,7 @@
         "mirror": false,
         "params": {
           "level": "basic",
+          "analysisSwitch": false,
           "thermal": "none",
           "thermalNet": "",
           "Ron": "20e-3",
@@ -478,6 +504,7 @@
         "mirror": false,
         "params": {
           "level": "basic",
+          "analysisSwitch": false,
           "thermal": "none",
           "thermalNet": "",
           "Ron": "20e-3",
@@ -556,6 +583,7 @@
         "mirror": false,
         "params": {
           "level": "basic",
+          "analysisSwitch": false,
           "thermal": "none",
           "thermalNet": "",
           "Ron": "20e-3",
@@ -634,6 +662,7 @@
         "mirror": false,
         "params": {
           "level": "basic",
+          "analysisSwitch": false,
           "thermal": "none",
           "thermalNet": "",
           "Ron": "20e-3",
@@ -712,6 +741,7 @@
         "mirror": false,
         "params": {
           "level": "basic",
+          "analysisSwitch": false,
           "thermal": "none",
           "thermalNet": "",
           "Ron": "20e-3",
@@ -790,6 +820,7 @@
         "mirror": false,
         "params": {
           "level": "basic",
+          "analysisSwitch": false,
           "thermal": "none",
           "thermalNet": "",
           "Ron": "20e-3",
@@ -868,6 +899,7 @@
         "mirror": false,
         "params": {
           "level": "basic",
+          "analysisSwitch": false,
           "thermal": "none",
           "thermalNet": "",
           "Ron": "20e-3",

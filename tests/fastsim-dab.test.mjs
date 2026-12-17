@@ -24,6 +24,10 @@ test('DAB tracks a current ramp and reaches diode clamping before all eight gate
   const dir = mkdtempSync(join(tmpdir(),'eevl-dab-'));
   t.after(() => rmSync(dir,{recursive:true,force:true}));
   const model = load();
+  for (const c of model.diagram.components) {   // the example asks for no analysis: this test asks them on AM3 (period mean) and on the eight switches (command)
+    if (c.id === 'AM3') Object.assign(c.params, {analysisMean: true, analysisPeriod: '2e-05'});
+    if (c.type === 'mosfet') c.params.analysisSwitch = true;
+  }
   const {signals:s, times, stats, figureOps} = await runModel(model, {}, {loader:makeLoader(dir)});
   assert.equal(stats.scriptCalls,201);
   assert.equal(s.phiDeg.length,201);

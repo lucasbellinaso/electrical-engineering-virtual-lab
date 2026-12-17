@@ -110,11 +110,11 @@ test('análise por período registra comando aplicado e integra sensor sem depen
     C('Ramp', 'ramp', {y: 'r'}, {slope: 1, t0: 0}),
     C('Threshold', 'constant', {y: 'threshold'}, {value: 0.25}),
     C('Cmp', 'compare', {a: 'r', b: 'threshold', y: 'gate'}, {op: '>'}),
-    C('S1', 'switch', {p: 'a', n: 'b', g: 'gate'}, {Ron: 1e-3, Roff: 1e9}),
+    C('S1', 'switch', {p: 'a', n: 'b', g: 'gate'}, {Ron: 1e-3, Roff: 1e9, ...(analysisPeriod > 0 ? {analysisSwitch: true} : {})}),
     C('R1', 'resistor', {p: 'b', n: '0'}, {R: 10}),
-    C('VM1', 'voltmeter', {p: 'b', n: '0', v: 'v'}),
+    C('VM1', 'voltmeter', {p: 'b', n: '0', v: 'v'}, analysisPeriod > 0 ? {analysisMean: true, analysisRms: true, analysisIntegral: true, analysisPeriod: String(analysisPeriod)} : {}),
     C('Probe', 'probe', {u: 'v'}, {name: 'v'})
-  ], {dt: 0.2, tStop: 0.6, switchingEvents: true, eventQuant: 1/64, analysisPeriod, decimation});
+  ], {dt: 0.2, tStop: 0.6, switchingEvents: true, eventQuant: 1/64, decimation});
   const postModel = make(0.3, 1);
   postModel.scripts = {post: 'analysis_result = analysis_VM1_mean(1); analysis_time = analysis_VM1_mean_t(1);'};
   const post = await runModel(postModel, {}, {loader});
@@ -138,11 +138,12 @@ test('análise por período registra comando aplicado e integra sensor sem depen
 });
 
 test('análise por período valida configuração e limite antes de simular', async () => {
-  const components = [C('V', 'vdc', {p: 'a', n: '0'}, {V: 10}),
-    C('R', 'resistor', {p: 'a', n: '0'}, {R: 10}), C('VM', 'voltmeter', {p: 'a', n: '0', v: 'v'}),
+  const components = (period) => [C('V', 'vdc', {p: 'a', n: '0'}, {V: 10}),
+    C('R', 'resistor', {p: 'a', n: '0'}, {R: 10}), C('VM', 'voltmeter', {p: 'a', n: '0', v: 'v'}, {analysisMean: true, analysisPeriod: String(period)}),
     C('P', 'probe', {u: 'v'}, {name: 'v'})];
-  await assert.rejects(() => runModel(model(components, {switchingEvents: false, analysisPeriod: 0.001}), {}, {loader}), /analysisPeriod/);
-  await assert.rejects(() => runModel(model(components, {switchingEvents: true, tStop: 1, dt: 0.001, analysisPeriod: 1e-6}), {}, {loader}), /10000/);
+  await assert.rejects(() => runModel(model(components(0.001), {switchingEvents: false}), {}, {loader}), /exige eventos/);
+  await assert.rejects(() => runModel(model(components(1e-6), {switchingEvents: true, tStop: 1, dt: 0.001}), {}, {loader}), /10000/);
+  await assert.rejects(() => runModel(model(components(0), {switchingEvents: true}), {}, {loader}), /período de análise/);
 });
 
 test('gancho da rede informa estados depois de bordas simultâneas e limites unilaterais de todos os medidores', () => {
@@ -165,7 +166,11 @@ test('gancho da rede informa estados depois de bordas simultâneas e limites uni
 
 test('observação de eventos no Buck preserva estados e formas de onda', async () => {
   const a = buck(40e-6, true); a.simulation.tStop = 0.003;
-  const b = structuredClone(a); b.simulation.analysisPeriod = 100e-6;
+  const b = structuredClone(a);
+  for (const c of b.netlist.components) {   // the analyses are asked on the meter and on the switch themselves
+    if (c.id === 'VM') c.params = {...c.params, analysisMean: true, analysisRms: true, analysisPeriod: '100e-6'};
+    if (c.id === 'S') c.params = {...c.params, analysisSwitch: true};
+  }
   const without = await runModel(a, {}, {loader});
   const observed = await runModel(b, {}, {loader});
   assert.deepEqual(Array.from(observed.signals.vo), Array.from(without.signals.vo));
@@ -176,17 +181,30 @@ test('observação de eventos no Buck preserva estados e formas de onda', async 
 });
 
 test('análise aceita 10000 períodos mais cauda parcial sem arredondar para cima', async () => {
-  const m = model([C('V', 'vdc', {p: 'a', n: '0'}, {V: 1}), C('R', 'resistor', {p: 'a', n: '0'}, {R: 1}), C('VM', 'voltmeter', {p: 'a', n: '0', v: 'v'})],
-    {dt: 1, tStop: 1, switchingEvents: true, analysisPeriod: 1 / (10001 - 5e-11)});
+  const m = model([C('V', 'vdc', {p: 'a', n: '0'}, {V: 1}), C('R', 'resistor', {p: 'a', n: '0'}, {R: 1}), C('VM', 'voltmeter', {p: 'a', n: '0', v: 'v'}, {analysisMean: true, analysisPeriod: String(1 / (10001 - 5e-11))})],
+    {dt: 1, tStop: 1, switchingEvents: true});
   const r = await runModel(m, {}, {loader});
   assert.equal(r.signals.analysis_VM_mean.length, 10000);
 });
 
 test('estado inicial da chave é registrado mesmo sem passos completos', async () => {
   const m = model([C('V', 'vdc', {p: 'a', n: '0'}, {V: 1}), C('K', 'constant', {y: 'g'}, {value: 1}),
-    C('S', 'switch', {p: 'a', n: 'b', g: 'g'}, {Ron: 1e-3, Roff: 1e9}), C('R', 'resistor', {p: 'b', n: '0'}, {R: 1})],
-    {dt: 1, tStop: 0.1, switchingEvents: true, analysisPeriod: 1});
+    C('S', 'switch', {p: 'a', n: 'b', g: 'g'}, {Ron: 1e-3, Roff: 1e9, analysisSwitch: true}), C('R', 'resistor', {p: 'b', n: '0'}, {R: 1})],
+    {dt: 1, tStop: 0.1, switchingEvents: true});
   const r = await runModel(m, {}, {loader});
   assert.deepEqual(Array.from(r.times.analysis_S_switch), [0]);
   assert.deepEqual(Array.from(r.signals.analysis_S_switch), [1]);
+});
+
+test('análise por medidor: só quem pede grava; períodos diferentes coexistem; texto e diagrama preservam o pedido', async () => {
+  const comps = (a, b) => [C('Vs', 'vdc', {p: 'a', n: '0'}, {V: 4}), C('R1', 'resistor', {p: 'a', n: 'c'}, {R: 1}), C('AM1', 'ammeter', {p: 'c', n: 'b', i: 'i1'}), C('R2', 'resistor', {p: 'b', n: '0'}, {R: 3}),
+    C('VM1', 'voltmeter', {p: 'a', n: '0', v: 'v1'}, a), C('VM2', 'voltmeter', {p: 'b', n: '0', v: 'v2'}, b)];
+  const none = await runModel(model(comps({}, {}), {switchingEvents: true, dt: 0.01, tStop: 1}), {}, {loader});
+  assert.deepEqual(Object.keys(none.signals).filter((n) => n.startsWith('analysis_')), []);   // nobody asked: nothing recorded
+  const r = await runModel(model(comps({analysisMean: true, analysisPeriod: '0.1'}, {analysisRms: true, analysisIntegral: true, analysisPeriod: '0.25'}), {switchingEvents: true, dt: 0.01, tStop: 1}), {}, {loader});
+  const names = Object.keys(r.signals).filter((n) => n.startsWith('analysis_') && !n.endsWith('_t')).sort();
+  assert.deepEqual(names, ['analysis_VM1_mean', 'analysis_VM2_integral', 'analysis_VM2_rms']);
+  assert.equal(r.signals.analysis_VM1_mean.length, 10); assert.equal(r.signals.analysis_VM2_rms.length, 4);   // 0.1 s and 0.25 s windows
+  assert.ok(Math.abs(r.signals.analysis_VM1_mean[0] - 4) < 1e-6 && Math.abs(r.signals.analysis_VM2_rms[0] - 3) < 1e-6, `${r.signals.analysis_VM1_mean[0]} ${r.signals.analysis_VM2_rms[0]}`);
+  assert.ok(Math.abs(r.signals.analysis_VM2_integral[0] - 3 * 0.25) < 1e-6);
 });

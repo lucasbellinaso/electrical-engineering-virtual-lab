@@ -7,6 +7,10 @@ import {join, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const dir = mkdtempSync(join(tmpdir(), 'eevl-dab-'));
 const model = JSON.parse(readFileSync('experiments/fast-sim/examples/dab-battery.json'));
+for (const c of model.diagram.components) {   // the example asks for no analysis: ask AM3 (mean per period) and the eight switch commands
+  if (c.id === 'AM3') Object.assign(c.params, {analysisMean: true, analysisPeriod: '2e-05'});
+  if (c.type === 'mosfet') c.params.analysisSwitch = true;
+}
 function copy(name, change) {
   const path = resolve('assets/js/fastsim',name);
   const text = readFileSync(path,'utf8').replace(/from '([.][^']+)'/g, (_,target) =>
