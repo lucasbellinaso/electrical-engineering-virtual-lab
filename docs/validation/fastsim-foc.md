@@ -4,6 +4,12 @@ O objetivo é comparar o [acionamento completo](../../experiments/fast-sim/examp
 
 Base `179607203e0e293e64542c1397fc8a5ac8b10097`, Linux x86-64, Node 24.24.0, OpenModelica v1.28.0-dev.beta.1.19+ge970447.cmake. Executar os blocos Bash na raiz do repositório, com Node, GCC, Make e `omc` no PATH conforme o caso. Para instalação local do OpenModelica, configurar OPENMODELICAHOME se necessário. Os arquivos gerados pelo OMC ficam em diretório temporário. O teste de disponibilidade do Scilab 2027.0.0 executou o exemplo batch_simulation.zcos com `scilab -nw`. A comparação com Xcos ainda exige um modelo próprio.
 
+## Complemento de 17/12/2026 — localização após a PR #426
+
+O [estudo reproduzível com o motor integrado](../../scripts/validation/fastsim-diode-merged/README.md) compara as extinções de Q1 e Q2 com reinícios locais do OpenModelica. A 1 µs, com PWM em dt/256 e 1 GΩ por chave, o modo `precise` reduziu a diferença absoluta de instante para cerca de 3,1 ps e 10,9 ps, respectivamente. As diferenças de tensão imediatamente depois ficaram próximas de 3 mV.
+
+**A validação continua aberta.** Em 45 simulações de 1 s, `off` e `fast` completaram 15/15 cada e `precise` completou 8/15. O estudo preserva as sete falhas, investiga as sete com instrumentação e inclui um balanço elétrico e medições de desempenho. A base executada foi `00600d1c` da main. Os resultados anteriores permanecem abaixo com suas próprias bases e condições.
+
 ## Estado da cobertura — 17/12/2026
 
 A tabela distingue evidência existente de conclusão integral. As PRs citadas foram integradas; o acompanhamento de 15/12 e os resultados originais mais abaixo ficam preservados como histórico.
