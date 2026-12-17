@@ -141,8 +141,8 @@ export function formatSpiceNumber(v){
   if(!close(parseNumber(text),v))throw new RangeError('Cannot represent number');
   return text;
 }
-/** UI default: short scientific notation (1e-5). SPICE serialization keeps its own unambiguous suffixes (formatSpiceNumber). */
-export function formatEngineeringNumber(v){return formatScientificNumber(v);}
+/** UI default: magnitudes below 1 in short scientific notation (1e-5, not 0.00001); 1 and above keep the engineering suffix (4.7k, 1M). SPICE serialization keeps its own suffixes (formatSpiceNumber). */
+export function formatEngineeringNumber(v){return Math.abs(v)<1?formatScientificNumber(v):formatSpiceNumber(v).replace(/meg$/,'M').replace(/u$/,'μ');}
 
 /* ---------------- geometria: rotacao/espelho em grade ---------------- */
 const COS={0:1,90:0,180:-1,270:0},SIN={0:0,90:1,180:0,270:-1};

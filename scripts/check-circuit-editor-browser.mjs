@@ -1352,7 +1352,7 @@ try {
     if (arg('screenshot-tran')) { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(arg('screenshot-tran'), Buffer.from(r.data, 'base64')); }
     // text -> fields: typing a card in the netlist updates the form
     await nlReplace(/^\.tran /, '10u 1m', '20u 2m');
-    await wait(() => ev("document.querySelector('#sim-tran-tstop').value==='2m'&&document.querySelector('#sim-tran-tstep').value==='20μ'"), 'the .tran card typed in the netlist filled the fields');
+    await wait(() => ev("document.querySelector('#sim-tran-tstop').value==='0.002'&&document.querySelector('#sim-tran-tstep').value==='2e-5'"), 'the .tran card typed in the netlist filled the fields');
     await ev(`${H}.stack.setParam('${RA}','value',2200);true`);
     assert.equal(await ev("document.querySelector('#an-status').childElementCount===0"), true, 'an edit clears the status');
     assert.equal(await ev("document.querySelectorAll('#fig-host .s-fig-tab').length"), 2, 'figures stay as tabs (Bode and waveforms), like the EEVL Scripts');
@@ -1583,8 +1583,8 @@ try {
     await wait(() => ev("!!document.querySelector('#an-status .ce-err')"), 'error shown', 30000);
     const msg = await ev("document.querySelector('#an-status .ce-err').textContent");
     assert.match(msg, /^AC undefined: behavioral source E1 \(line \d+\)/, msg);
-    assert.match(msg, /LIMIT: 500m ≈ 500m/, msg);   // SPICE notation, as the other numbers of the panel
-    assert.match(msg, /V\(a\) = 500m/, msg);
+    assert.match(msg, /LIMIT: 0.5 ≈ 0.5/, msg);   // SPICE notation, as the other numbers of the panel
+    assert.match(msg, /V\(a\) = 0.5/, msg);
   });
   await step('Delay block and smooth logic: Padé warning in the Inspector, vs field, SR latch example drawn and simulated', async () => {
     const capture = async (path) => { const r = await cdp('Page.captureScreenshot', {format: 'png'}); await writeFile(path, Buffer.from(r.data, 'base64')); };
@@ -2323,10 +2323,10 @@ try {
     await ev(`${H}.stack.setParam('C1','ic','0');${H}.stack.setDisplay('C1',{params:{ic:true}});true`); await sleep(150);
     const readLabels = async () => JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.eev-label')].map(l=>[l.textContent,l.getAttribute('data-side'),+l.getAttribute('y')]))"));
     const flat = await readLabels();   // horizontal: name and value share a line, the next item starts a new one
-    assert.deepEqual(flat.map((l) => l[0]), ['C1 10 μF', 'ic=0']);
+    assert.deepEqual(flat.map((l) => l[0]), ['C1', '1e-5 F', 'ic=0']);
     await ev(`${H}.stack.rotate('C1',90);true`); await sleep(150);
     const lines = await readLabels();
-    assert.deepEqual(lines.map((l) => l[0]), ['C1', '10 μF', 'ic=0']);
+    assert.deepEqual(lines.map((l) => l[0]), ['C1', '1e-5 F', 'ic=0']);
     assert.ok(lines.length === 3 && lines[0][2] < lines[1][2] && lines[1][2] < lines[2][2] && new Set(lines.map((l) => l[1])).size === 1, JSON.stringify(lines));
     await ev(`${H}.stack.setDisplay('C1',{pos:'left'});true`); await sleep(150);
     assert.deepEqual(JSON.parse(await ev("JSON.stringify([...new Set([...document.querySelectorAll('.eev-label')].map(l=>l.getAttribute('data-side')))])")), ['left']);
@@ -2359,16 +2359,16 @@ try {
     const setField = (n, v) => ev(`(()=>{const i=${fld(n)};i.value=${JSON.stringify(v)};i.dispatchEvent(new Event('input',{bubbles:true}));true})()`);
     // coupled form: k and the mutual inductance (M = k sqrt(L1 L2)) follow each other while typing, before Apply
     assert.equal(await ev(`!!${fld('l1')}&&!${fld('mut')}.closest('.eev-field').hidden&&${fld('lm')}.closest('.eev-field').hidden&&${fld('n2')}.closest('.eev-field').hidden`), true);
-    await setField('k', '0.5'); assert.equal(await ev(`${fld('mut')}.value`), '5m');
-    await setField('mut', '2m'); assert.equal(await ev(`${fld('k')}.value`), '200m');
+    await setField('k', '0.5'); assert.equal(await ev(`${fld('mut')}.value`), '0.005');
+    await setField('mut', '2m'); assert.equal(await ev(`${fld('k')}.value`), '0.2');
     await setField('mut', '20m'); assert.match(await ev(`${fld('mut')}.closest('.eev-field').querySelector('.eev-field-error').textContent`), /M /);
     await setField('mut', '5m');
     // switching the form fills the other form's fields from the first one (L2 = 10m, k = 0.5, Lm = 5m -> n2 = 1, Ll = 5m)
     await ev("(()=>{const s=document.querySelector('.eev-inspector select[data-param=mode]');s.value='leakage';s.dispatchEvent(new Event('change'));true})()"); await sleep(150);
-    assert.equal(await ev(`${fld('lm')}.value+'|'+${fld('ll1')}.value+'|'+${fld('n2')}.value`), '5m|5m|1');
+    assert.equal(await ev(`${fld('lm')}.value+'|'+${fld('ll1')}.value+'|'+${fld('n2')}.value`), '0.005|0.005|1');
     await setField('n2', '2'); await setField('ll2', '4m');
     await ev("(()=>{const s=document.querySelector('.eev-inspector select[data-param=mode]');s.value='coupled';s.dispatchEvent(new Event('change'));true})()"); await sleep(150);
-    assert.equal(await ev(`${fld('l2')}.value+'|'+${fld('k')}.value`), '24m|' + await ev(`${fld('k')}.value`));   // L2 = Ll2 + Lm n2^2 = 4m + 20m
+    assert.equal(await ev(`${fld('l2')}.value+'|'+${fld('k')}.value`), '0.024|' + await ev(`${fld('k')}.value`));   // L2 = Ll2 + Lm n2^2 = 4m + 20m
     await ev("(()=>{const s=document.querySelector('.eev-inspector select[data-param=mode]');s.value='leakage';s.dispatchEvent(new Event('change'));true})()"); await sleep(150);
     assert.equal(await ev("!document.querySelector('.eev-inspector input[data-param=lm]').closest('.eev-field').hidden&&document.querySelector('.eev-inspector input[data-param=l1]').closest('.eev-field').hidden"), true);
     // property window: every visible label fits on one line, even for the longest (leakage mode) transformer fields
@@ -2422,7 +2422,7 @@ try {
     await ev(`${H}.stack.setParam('L1','partner','L2');${H}.stack.setParam('L1','k',0.8);true`); await sleep(200);
     const link = () => ev("(()=>{const l=document.querySelector('.eev-link:not(.eev-thumb *)');const t=document.querySelector('.eev-link-label');return l?[l.getAttribute('d'),t&&t.textContent].join('|'):null})()");
     const before = await link();
-    assert.ok(before && before.endsWith('|k=800m'), 'dashed link with k: ' + before);
+    assert.ok(before && before.endsWith('|k=0.8'), 'dashed link with k: ' + before);
     // moving one winding moves one end of the link only
     await ev(`${H}.stack.moveComponents(['L2'],6,0);true`); await sleep(150);
     assert.match(await ev(`${H}.getNetlist()`), /^KL1_L2 L1 L2 800m$/m);
@@ -2481,20 +2481,20 @@ try {
     // the menu is the same one and now rests on "3 coupled inductors"; any of the inductors opens the same form
     await sel('L2');
     assert.equal(await ev("document.querySelector('.eev-inspector .eev-kind-item[aria-selected=true]').dataset.choice"), 's:3');
-    assert.equal(await ev(`${fld('l3')}.value`), '10m'); assert.equal(await ev(`${fld('mode')}.value`), 'coupled');
+    assert.equal(await ev(`${fld('l3')}.value`), '0.01'); assert.equal(await ev(`${fld('mode')}.value`), 'coupled');
     if (arg('screenshot-group')) { await ev(`${H}.view.fit();true`); await shot(arg('screenshot-group')); await ev("document.querySelector('.eev-inspector .eev-kind-btn').click();true"); await sleep(120); await shot(arg('screenshot-group').replace(/\.png$/, '-menu.png')); await ev("document.querySelector('.eev-inspector .eev-kind-btn').click();true"); }
     // coupled -> leakage: the other form is filled at once (lm = k L1, ll = (1-k) L, n from L)
     await setMode('leakage');
-    assert.equal(await ev(`${fld('lm')}.value+'|'+${fld('ll1')}.value+'|'+${fld('n2')}.value+'|'+${fld('l1')}.closest('.eev-field').hidden`), '9.9m|100μ|1|true');
+    assert.equal(await ev(`${fld('lm')}.value+'|'+${fld('ll1')}.value+'|'+${fld('n2')}.value+'|'+${fld('l1')}.closest('.eev-field').hidden`), '0.0099|1e-4|1|true');
     await setField('ll1', '200u'); await apply();
     assert.ok(Math.abs(await cp('L1', 'value') - 0.0101) < 1e-9 && (await cp('L2', 'value')) === 0.01, 'leakage form typed: L1 = ll1 + lm');
     assert.equal(await cp('L3', 'form'), 'leakage');
     // leakage -> coupled with nothing typed: the stored L stays exactly as it is
     await sel('L1'); await setMode('coupled');
-    assert.match(await ev(`${fld('l1')}.value`), /^10\.1m$/);
+    assert.match(await ev(`${fld('l1')}.value`), /^0\.0101$/);
     await apply(); assert.equal(await cp('L1', 'value'), 0.0101); assert.equal(await cp('L1', 'form'), 'coupled');
     // a field typed in the coupled form reaches every inductor: k is shared, L is each one's
-    await sel('L1'); await setField('l2', '40m'); await setField('k', '0.5'); assert.match(await ev(`${fld('mut')}.value`), /^10\.0498m?|^10\.049/); await apply();   // M = 0.5 sqrt(10.1m 40m)
+    await sel('L1'); await setField('l2', '40m'); await setField('k', '0.5'); assert.match(await ev(`${fld('mut')}.value`), /^0\.01004|^10\.049/); await apply();   // M = 0.5 sqrt(10.1m 40m)
     assert.equal(await cp('L2', 'value'), 0.04); assert.equal(await cp('L3', 'k'), 0.5);
     // each inductor has its own rotation and mirror field
     await sel('L1');
@@ -3014,14 +3014,14 @@ try {
     await ev("document.querySelector('#run-op').click();true");
     await wait(() => ev("JSON.parse(document.querySelector('#an-status').dataset.result||'null')?.kind==='tran'"), 'tran run');
     const tag = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#an-status .ce-measures th')].map((t)=>t.textContent))"));
-    assert.equal(tag.length, 4); assert.match(tag[1], /^C1=1μ/); assert.match(tag[3], /^C1=3μ/);
+    assert.equal(tag.length, 4); assert.match(tag[1], /^C1=1e-6/); assert.match(tag[3], /^C1=3e-6/);
     const rows = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('#an-status .ce-measures tr')].slice(1).map((r)=>[...r.children].map((c)=>c.textContent)))"));
     assert.deepEqual(rows.map((r) => r[0]), ['t63', 'vmax']);
     const unit = (v) => parseFloat(v) * ({m: 1, u: 1e-3, n: 1e-6}[v.trim().slice(-1)] ?? 1e3);   // ms; a bare number is in seconds
     const t63 = rows[0].slice(1).map((v) => (/[munkM]$/.test(v) ? unit(v) : parseFloat(v) * 1e3));   // R*C = 1, 2, 3 ms
     assert.ok(Math.abs(t63[0] - 1) < 0.05 && Math.abs(t63[1] - 2) < 0.1 && Math.abs(t63[2] - 3) < 0.15, JSON.stringify(rows[0]));
     assert.equal(await ev(`${H}.results.last.spec.axes[0].traces.length`), 3);   // one signal x three steps
-    assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.results.last.spec.axes[0].traces.map((t)=>t.name))`)).map((n) => n.replace(/^.*\[|\]$/g, '')), ['C1=1μ', 'C1=2μ', 'C1=3μ']);
+    assert.deepEqual(JSON.parse(await ev(`JSON.stringify(${H}.results.last.spec.axes[0].traces.map((t)=>t.name))`)).map((n) => n.replace(/^.*\[|\]$/g, '')), ['C1=1e-6', 'C1=2e-6', 'C1=3e-6']);
     // the final script gets the same runs as one matrix per signal (a column per step) and the vector of the stepped values
     assert.deepEqual(await ev(`(()=>{const s=${H}.results.last.signals;return {t:s.t instanceof Float64Array,cols:Object.values(s).filter((v)=>v&&v.columns).map((v)=>v.columns.length),step:Array.from(s.C1)}})()`), {t: true, cols: [3], step: [1e-6, 2e-6, 3e-6]});
     // the operating point with a .step: one column per value

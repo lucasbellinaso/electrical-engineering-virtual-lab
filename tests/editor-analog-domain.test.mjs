@@ -22,10 +22,11 @@ test('engineering UI distinguishes mega and milli without changing SPICE parsing
   assert.equal(A.parseEngineeringNumber('1M2'),1.2e6);
   assert.equal(A.parseEngineeringNumber('1meg'),1e6);
   for(const micro of ['u','μ','µ']) assert.ok(Math.abs(A.parseEngineeringNumber('10'+micro)-1e-5)<1e-19);
-  assert.equal(A.formatEngineeringNumber(1e6),'1e6');
+  assert.equal(A.formatEngineeringNumber(1e6),'1M');
   assert.equal(A.formatEngineeringNumber(1e-3),'0.001');
   assert.equal(A.formatEngineeringNumber(1e-6),'1e-6');
-  assert.equal(valueText({type:'resistor',params:{value:1e6}}),'1e6 Ω');
+  assert.equal(A.formatEngineeringNumber(4700),'4.7k');
+  assert.equal(valueText({type:'resistor',params:{value:1e6}}),'1 MΩ');
   assert.equal(valueText({type:'capacitor',params:{value:1e-6}}),'1e-6 F');
   assert.equal(A.parseSpiceNumber('1M'),1e-3);
   assert.equal(A.formatSpiceNumber(1e6),'1meg');
