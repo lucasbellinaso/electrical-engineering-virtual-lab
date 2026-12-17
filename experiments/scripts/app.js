@@ -1,3 +1,4 @@
+import {createExampleLinks, requestedExample} from '../../assets/js/ui/example-links.js?v=1.1.183';
 import { parse as parseProjectSource } from '../../assets/js/script/parser.js';
 import { createSizePicker } from '../../assets/js/size-picker.js?v=1.1.87';
 import { setupTheme, registerPWA } from '../../assets/js/common.js';
@@ -1575,6 +1576,7 @@ function tabLabel(tab) {
 }
 const tabRunning = (id) => running && id === runTabId;
 function renderTabs() {
+  exampleLinks?.select(exampleOrigins.get(model.active));
   const active = model.active;
   $('editor-summary-name').textContent = active?.name || '';
   $('editor-summary-name').title = active?.name || '';
@@ -2412,6 +2414,7 @@ function fileMenuItems() {
     { id: 'rename', label: tr('fileMenuRename'), onSelect: renameTab },
     { id: 'duplicate', label: tr('folderMenuDuplicate'), onSelect: () => duplicateTab(model.activeId) },
   ];
+  if (exampleLinks?.active) items.push({id: 'copy-example-link', label: tr('copyExampleLink'), onSelect: exampleLinks.copy});
   if (EXAMPLES.length) items.push({ separator: true }, { id: 'examples', label: tr('exMenuFile'), icon: '\u25B8', onSelect: () => openExamplesMenu(filesBtn) });
   items.push({ id: 'apps', label: tr('appsMenu'), icon: '\u25B8', onSelect: () => openAppsMenu(filesBtn) });
   items.push({ separator: true }, { id: 'close', label: tr('fileClose'), hint: 'Alt+W', onSelect: () => closeTab() });
@@ -2425,18 +2428,22 @@ function openFileMenu({ focusFirst = true } = {}) {
 // ---- Exemplos (examples.js; lógica em examples-core.js) ----
 // Computador: botão em #app-strip. Celular: "Exemplos…" no menu ⋯ Arquivo (a faixa fica oculta). O exemplo abre numa aba nova
 // com o nome do arquivo, no idioma da interface, sem vínculo com o disco, não modificada; não executa sozinho.
+const exampleOrigins = new WeakMap();
+let exampleLinks;
 function openExample(id) {
   const ex = EXAMPLES.find((e) => e.id === id);
   if (!ex) return;
   syncActive();
-  const plan = planOpenExample(model.tabs, ex, lang, LIMITS.maxTabs);
+  const plan = planOpenExample(model.tabs, ex, lang, LIMITS.maxTabs, {matchSource: true});
   if (plan.action === 'full') { say('fileErr_tooManyTabs', { max: plan.max }, true); return; }
   if (plan.action === 'activate') {
+    exampleOrigins.set(model.get(plan.id), id);
     activateTab(plan.id, true);
+    exampleLinks?.select(id);
     say('exActivated', { name: model.get(plan.id).name });
     return;
   }
-  try { model.add({ name: plan.name, text: plan.text, saved: true }); } catch (e) { say(errorKey(e), e.params || {}, true); return; }
+  try { exampleOrigins.set(model.add({ name: plan.name, text: plan.text, saved: true }), id); } catch (e) { say(errorKey(e), e.params || {}, true); return; }
   loadActive();
   persistSoon();
   edFocus();
@@ -2796,5 +2803,8 @@ document.querySelector('.skip').addEventListener('click', (e) => { if (cm) { e.p
         mirror: mirror ? (presenterMirror ||= createMirrorCapture()).capture() : null };
     },
   });
+  exampleLinks = createExampleLinks({anchor: $('examples-btn'), className: 's-btn', tr, notify: say});
+  const linkedExample = requestedExample(location.href, EXAMPLES);
+  if (linkedExample) openExample(linkedExample);
   document.body.dataset.ready = '1';
 })().catch((e) => { document.documentElement.dataset.error = String(e?.message ?? e); console.error(e); });

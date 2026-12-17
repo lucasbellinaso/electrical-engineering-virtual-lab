@@ -379,6 +379,7 @@
           "min": "-1",
           "max": "1",
           "phase": "0",
+          "timingMode": "dead",
           "deadTime": "1e-6"
         }
       },
@@ -562,6 +563,7 @@
           "min": "-1",
           "max": "1",
           "phase": "0",
+          "timingMode": "dead",
           "deadTime": "1e-6"
         }
       },
@@ -745,6 +747,7 @@
           "min": "-1",
           "max": "1",
           "phase": "0",
+          "timingMode": "dead",
           "deadTime": "1e-6"
         }
       },

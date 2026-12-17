@@ -95,7 +95,7 @@ test('every example keeps the same circuit: the score function is a pure measure
 test('Fast Sim examples (rebuilt from their netlists): legibility ceilings', () => {
   const dir = new URL('../experiments/fast-sim/examples/', import.meta.url);
   const sizeOf = (c) => { const s = getSpec(c.type, c.params) ?? getSubSpec(c.type); return { W: s.W, H: s.H }; };
-  for (const f of readdirSync(dir)) {
+  for (const f of readdirSync(dir, {withFileTypes: true}).filter(e => e.isFile()).map(e => e.name)) {
     const text = f.endsWith('.json') ? printModelText(JSON.parse(readFileSync(new URL(f, dir), 'utf8'))) : readFileSync(new URL(f, dir), 'utf8');
     const model = parseModelText(text).model, subs = model.submodels ?? {}, r = createFastsimRegistry(subs);
     delete model.layout; delete model.wiring;

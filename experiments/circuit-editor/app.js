@@ -1,3 +1,4 @@
+import {createExampleLinks, requestedExample} from '../../assets/js/ui/example-links.js?v=1.1.183';
 // EEVL Spice (experimental page; folder experiments/circuit-editor/): palette + canvas + inspector + editable netlist (two-way sync) + operating point.
 // Wires the generic editor (assets/js/editor/) to the analog domain package. No eval, no innerHTML.
 import {createRegistry, createDocument, fromJSON} from '../../assets/js/editor/document.js?v=1.1.183';
@@ -5,7 +6,7 @@ import {createCommandStack} from '../../assets/js/editor/commands.js?v=1.1.183';
 import {analogDomain, buildNetlist, NetlistError, ANALOG_DOMAIN_ID, FOLDER_MODEL, formatSpiceNumber} from '../../assets/js/editor/domains/analog.js?v=1.1.183';
 import {METER_PALETTE_PREVIEW} from '../../assets/js/editor/meter-symbols.js?v=1.1.183';
 import {aliasMatches} from '../../assets/js/editor/palette-aliases.js?v=1.1.183';
-import {EXAMPLES} from './examples.js?v=1.1.183';
+import {EXAMPLES, DIVIDER_ID} from './examples.js?v=1.1.183';
 import {applyNetlistText} from '../../assets/js/editor/domains/analog-sync.js?v=1.1.183';
 import {convertLtspiceAscToNetlist, decodeAscBytes, LtspiceAscError} from '../../assets/js/editor/domains/ltspice-asc.js?v=1.1.183';
 import {analogViewAdapter, setMeterReadings, meterReadings} from '../../assets/js/editor/domains/analog-view.js?v=1.1.183';
@@ -82,6 +83,7 @@ function translateStatic() {
   workspaceToolbar?.refreshLabels();
   projectTabs?.refreshLabels();
   consolePanel?.refreshLabels();
+  document.dispatchEvent(new CustomEvent('languagechange'));
 }
 // ---------- theme ----------
 const system = matchMedia('(prefers-color-scheme: dark)');
@@ -398,9 +400,9 @@ async function exportSvgFile() {
 
 // ---------- project tabs (assets/js/ui/doc-tabs.js): one snapshot of the schematic per open project ----------
 const SIM_STATE_BUDGET = 100 * 1024 * 1024;   // bytes of results kept for the tabs that are not open (the least recently used lose theirs first)
-let projectTabs;
+let projectTabs, exampleLinks;
 function makeProjectTabs() {
-  return createDocTabs({host: $('#doc-tabs'), tr, alwaysShow: true, onNew: newCanvas,
+  return createDocTabs({onChange: id => exampleLinks?.select(id), host: $('#doc-tabs'), tr, alwaysShow: true, onNew: newCanvas,
     requestClose: (name) => confirmCanvasClose(name, lang), save: saveNetlistFile,
     capture: () => ({doc: doc.toJSON(), history:stack.captureSession(), viewport:view.getViewBox(), selection:view.getSelection(), type: $('#sim-type')?.value}),
     restore: (snap) => {
@@ -444,8 +446,9 @@ function fillExamples() {
   sel.value = ''; sel.setAttribute('aria-label', tr('examplesTip'));
 }
 function openExample(id) {
+  if (id === DIVIDER_ID) return openDividerExample();
   const ex = EXAMPLES.find((e) => e.id === id); if (!ex) return {ok: false};
-  return projectTabs.open({name: tr('ex.' + id), load: () => openExampleHere(ex)});
+  return projectTabs.open({origin: id, name: tr('ex.' + id), load: () => openExampleHere(ex)});
 }
 function openExampleHere(ex) {
   const r = applyNetlistAsNewProject(ex.text, {keepNodeNames: true, label: tr('exampleOpenUndo')});
@@ -456,7 +459,7 @@ function openExampleHere(ex) {
 // ---------- example ----------
 /** The toolbar's Example button: the divider opens in a new tab (an untouched empty tab is reused), never over the current drawing. */
 function openDividerExample() {
-  return projectTabs.open({name: tr('example'), load: () => { startBlank(); loadExample(); return {ok: true}; }});
+  return projectTabs.open({origin: DIVIDER_ID, name: tr('example'), load: () => { startBlank(); loadExample(); return {ok: true}; }});
 }
 function loadExample() {
   const P = (componentId, portId) => ({componentId, portId});
@@ -646,6 +649,9 @@ async function boot() {
   if (new URLSearchParams(location.search).get('test') === '1') {
     window.__editorTestHook = {folder, openExample, openNetlistText, schematicSvg, view, shell, figures, mobile, doc, stack, registry, netlist: netlistPanel, getNetlist: () => netlistPanel.getText(), loadExample, openDividerExample, projectTabs, runOperatingPoint, get results() { return results; }};
   }
+  exampleLinks = createExampleLinks({anchor: $('#example-select'), className: 'ce-btn ce-icon-btn', tr, notify: key => saying(tr(key))});
+  const linkedExample = requestedExample(location.href, [...EXAMPLES, {id: DIVIDER_ID}]);
+  if (linkedExample) await openExample(linkedExample);
   document.documentElement.dataset.ready = '1';
 }
 boot().catch((e) => { document.documentElement.dataset.error = String(e?.message ?? e); console.error(e); });

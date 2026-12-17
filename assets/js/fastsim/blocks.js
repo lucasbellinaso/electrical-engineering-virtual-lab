@@ -1212,18 +1212,59 @@ BLOCKS.not = {
   init: () => ({}),
   output: (s, ins, outs) => { const u = ins[0], y = outs[0]; for (let i = 0; i < y.length; i++) y[i] = u[i] ? 0 : 1; },
 };
-/** pwm: g = (m > c); gn = complementar. Com tempo morto td, cada saída só liga td após a transição de `raw`. */
+// Both the PWM comparator and the stand-alone command shaper drive the same pair.
+// During the interval both outputs are low (dead time) or high (overlap).
+function initPair(p, c) {
+  const w = c.outW[0], td = scalar(p.deadTime ?? 0, 'deadTime', c.id);
+  const mode = p.timingMode ?? 'dead';
+  if (!(td >= 0 && Number.isFinite(td)) || !['dead', 'overlap'].includes(mode)) throw Error(`fastsim: ${c.id}: deadTime >= 0, timingMode = dead | overlap`);
+  return {td, overlap: mode === 'overlap', eps: Math.min(1e-6 * c.dt, td / 4),
+    raw: new Int8Array(w).fill(-1), tch: new Float64Array(w).fill(-Infinity)};
+}
+
+function outputPair(s, i, raw, outs, c) {
+  let tch = s.tch[i];
+  if (raw !== s.raw[i]) {
+    tch = s.raw[i] < 0 ? -Infinity : c.t;
+    if (!c.dry) { s.raw[i] = raw; s.tch[i] = tch; }
+  }
+  const ready = c.t - tch >= s.td - s.eps;
+  outs[0][i] = ready ? raw : +s.overlap;
+  outs[1][i] = ready ? 1 - raw : +s.overlap;
+}
+
+// Call in chronological order for each raw edge, then once without next at
+// the end of the step. A reversal replaces the pending deadline. On a tie
+// the new command wins, so a pulse exactly as long as td produces no glitch.
+export function pairEdge(s, i, c, emit, tau, next) {
+  const raw = s.raw[i], due = s.tch[i] + s.td - c.t;
+  // The delayed output is the incoming side in dead mode and the outgoing
+  // side in overlap mode. Port 0 is g, port 1 is gn.
+  const port = s.overlap ? raw : 1 - raw;
+  const finish = next === undefined;
+  const settled = due <= s.eps || (finish ? due <= tau + s.eps : due < tau - s.eps);
+  if (s.td > 0 && due > s.eps && settled) emit(port, i, Math.min(tau, due), +!s.overlap);
+  if (finish) return;
+  if (settled || !s.td) emit(port, i, tau, +s.overlap);
+  if (!s.td) emit(1 - port, i, tau, +!s.overlap);
+  s.raw[i] = next;
+  s.tch[i] = c.t + tau;
+}
+
+BLOCKS.deadtime = {
+  feedthrough: () => true, sampleTime: () => 0, types: () => ['bool', 'bool'],
+  widths: (p, w) => w[0] === undefined ? null : [w[0], w[0]],
+  init: initPair,
+  output: (s, ins, outs, c) => {
+    for (let i = 0; i < s.raw.length; i++) outputPair(s, i, +(ins[0][i] >= 0.5), outs, c);
+  },
+};
+
 BLOCKS.pwm = {
   feedthrough: () => true, sampleTime: () => 0,
   types: () => ['bool', 'bool'],
-  /**
-   * Eventos em [t, t+dt]: cruzamento m−c (linear por trecho, a portadora é exata entre os `samples`) e, com tempo morto, a ligação
-   * atrasada do lado complementar (tch+td). Atualiza raw/tch para o fim do passo; `output` do passo seguinte concorda com isso.
-   * emit(porta 0=g|1=gn, elemento, tau, novoValor)
-   */
   events: (s, samples, c, emit) => {
-    const t = c.t, dt = c.dt, td = s.td, eps = s.eps, w = s.raw.length;
-    const prim = samples[0].ins;
+    const w = s.raw.length;
     for (let i = 0; i < w; i++) {
       let raw = s.raw[i];
       if (raw < 0) continue;
@@ -1236,35 +1277,18 @@ BLOCKS.pwm = {
         const d0 = m0 - c0, d1 = m1 - c1;
         let tau = d0 === d1 ? B.tau : A.tau + (B.tau - A.tau) * (d0 / (d0 - d1));
         if (tau < A.tau) tau = A.tau; else if (tau > B.tau) tau = B.tau;
-        const tc = t + tau, tchPrev = s.tch[i], on = tchPrev + td;
-        // lado que estava ligado desaparece; se o seu atraso ainda não vencera, antes liga (e desliga) no mesmo passo
-        if (on - t > eps && on < tc - eps) emit(raw ? 0 : 1, i, on - t, 1);
-        if (tc - tchPrev >= td - eps || tchPrev === -Infinity) emit(raw ? 0 : 1, i, tau, 0);
-        if (td <= 0) emit(r1 ? 0 : 1, i, tau, 1);
-        raw = r1; s.raw[i] = r1; s.tch[i] = tc;
+        pairEdge(s, i, c, emit, tau, r1);
+        raw = r1;
       }
-      if (td > 0) {
-        const on = s.tch[i] + td - t;
-        if (s.tch[i] > -Infinity && on > eps && on <= dt) emit(raw ? 0 : 1, i, on, 1);
-      }
+      pairEdge(s, i, c, emit, c.dt);
     }
-    void prim;
   },
   widths: (p, inW, c) => { const w = bwidth(inW, 2, c.id); return w === null ? null : [w, w]; },
-  init: (p, c) => {
-    const w = c.outW[0];
-    return { td: scalar(p.deadTime ?? 0, 'deadTime', c.id), eps: 1e-6 * c.dt, raw: new Int8Array(w).fill(-1), tch: new Float64Array(w).fill(-Infinity) };
-  },
+  init: initPair,
   output: (s, ins, outs, c) => {
-    const m = ins[0], cr = ins[1], g = outs[0], gn = outs[1], sm = m.length === 1, sc = cr.length === 1;
-    for (let i = 0; i < g.length; i++) {
-      const raw = m[sm ? 0 : i] > cr[sc ? 0 : i] ? 1 : 0;
-      let tch = s.tch[i];
-      if (raw !== s.raw[i]) { tch = s.raw[i] < 0 ? -Infinity : c.t; if (!c.dry) { s.raw[i] = raw; s.tch[i] = tch; } }
-      const ready = c.t - tch >= s.td - s.eps;
-      g[i] = raw && ready ? 1 : 0;
-      gn[i] = !raw && ready ? 1 : 0;
-    }
+    const [m, cr] = ins;
+    for (let i = 0; i < s.raw.length; i++)
+      outputPair(s, i, +(m[m.length === 1 ? 0 : i] > cr[cr.length === 1 ? 0 : i]), outs, c);
   },
 };
 

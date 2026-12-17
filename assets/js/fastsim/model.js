@@ -203,7 +203,7 @@ function transformerBank(c) {
 }
 /** Shaft pins that may be left open: the far side of an inertia; either side of a bearing; the second side of a damper (`friction`) or of an old torque source (then grounded). */
 /** Command inputs that may stay unconnected: an open one reads 0 (compileModel feeds a constant 0), so the block simply does not receive that command. */
-const COMMAND_PINS = { integrator: ['r', 'h'], dintegrator: ['r', 'h'], latch: ['s', 'r'] };
+const COMMAND_PINS = { integrator: ['r', 'h'], dintegrator: ['r', 'h'], latch: ['s', 'r'], deadtime: ['u'] };
 const OPTIONAL_SHAFT = { inertia: ['p2'], speed_meter: ['p2'], shaft_torque: ['p', 'p2'], bearing: ['p', 'n'], friction: ['n'], torque_source: ['n'] };
 /**
  * A rigid shaft that carries two or more inertias through its own links (the far side of a wheel, a torque meter, a gear pair) or in parallel is singular for the network
@@ -817,7 +817,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       }
       pwmChannels(c.params).forEach((ch, k) => {
         const id = k ? `${c.id}_p${k + 1}` : c.id;
-        const one = { id, type: 'pwm', params: { deadTime: c.params.deadTime }, ports: { m: c.ports[ch.m], c: carrierNet }, specs: [{ id: 'm', dir: 'in' }, { id: 'c', dir: 'in' }] };
+        const one = { id, type: 'pwm', params: { deadTime: c.params.deadTime, timingMode: c.params.timingMode }, ports: { m: c.ports[ch.m], c: carrierNet }, specs: [{ id: 'm', dir: 'in' }, { id: 'c', dir: 'in' }] };
         blocks.push({ id, type: 'pwm', comp: one, outSig: [outSigOf(c, ch.g), outSigOf(c, ch.gn)], inSig: [] });
       });
     } else if (BLOCKS[c.type]) {

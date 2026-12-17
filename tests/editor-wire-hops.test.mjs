@@ -37,7 +37,7 @@ function bareContacts(state, reg) {
 
 function fastCases() {
   const dir = new URL('../experiments/fast-sim/examples/', import.meta.url);
-  return readdirSync(dir).map((f) => {
+  return readdirSync(dir, {withFileTypes: true}).filter(e => e.isFile()).map(e => e.name).map((f) => {
     const text = f.endsWith('.json') ? printModelText(JSON.parse(readFileSync(new URL(f, dir), 'utf8'))) : readFileSync(new URL(f, dir), 'utf8');
     const model = parseModelText(text).model, subs = model.submodels ?? {}, reg = createFastsimRegistry(subs);
     delete model.layout; delete model.wiring;
