@@ -56,13 +56,37 @@ export function createPeriodAccumulator({ period, signals, start = 0, maxWindows
   }
 
   function add(t0, t1, y0, y1) {
-    if (!(Number.isFinite(t0) && Number.isFinite(t1) && t0 >= 0 && t1 > t0)) throw new RangeError('fastsim: intervalo da análise por período inválido');
+    accumulate(t0, t1, y0, y1, 0);
+  }
+
+  // A positive local duration can disappear when added to the absolute
+  // simulation time. Keep its moments without advancing the clock by a
+  // fictitious ulp. Explicit equal endpoints in add() remain invalid.
+  function addDuration(t0, duration, y0, y1) {
+    const t1 = t0 + duration;
+    accumulate(t0, t1, y0, y1, t1 === t0 && duration > 0 ? duration : 0);
+  }
+
+  function moment(i, d, u, v) {
+    addMoment(integral, correction, i, d * (u / 2 + v / 2));
+    const scale = Math.sqrt(d) / Math.sqrt(3), su = scale * u, sv = scale * v;
+    addMoment(integralSquared, correctionSquared, i, su * su + su * sv + sv * sv);
+  }
+
+  function accumulate(t0, t1, y0, y1, tiny) {
+    if (!(Number.isFinite(t0) && Number.isFinite(t1) && t0 >= 0 && (t1 > t0 || tiny > 0))) throw new RangeError('fastsim: intervalo da análise por período inválido');
     if (lastEnd === undefined ? t0 - start > timeSlack(t0, start) : Math.abs(t0 - lastEnd) > timeSlack(t0, lastEnd)) {
       throw new RangeError('fastsim: a análise por período requer intervalos consecutivos que cubram o início da primeira janela');
     }
     if (y0?.length !== width || y1?.length !== width) throw new RangeError('fastsim: largura de intervalo da análise por período inválida');
     for (let i = 0; i < width; i++) {
       if (!Number.isFinite(y0[i]) || !Number.isFinite(y1[i])) throw new RangeError('fastsim: a análise por período requer valores finitos');
+    }
+    if (tiny > 0) {
+      if (t0 >= windowStart && windowStarts.length < maxWindows) {
+        for (let i = 0; i < width; i++) moment(i, tiny, y0[i], y1[i]);
+      }
+      return;
     }
     if (lastEnd !== undefined && t1 <= lastEnd) return;
     let a = Math.max(windowStart, lastEnd ?? start);
@@ -83,9 +107,7 @@ export function createPeriodAccumulator({ period, signals, start = 0, maxWindows
       const d = b - a;
       for (let i = 0; i < width; i++) {
         const u = (1 - fa) * y0[i] + fa * y1[i], v = (1 - fb) * y0[i] + fb * y1[i];
-        addMoment(integral, correction, i, d * (u / 2 + v / 2));
-        const scale = Math.sqrt(d) / Math.sqrt(3), su = scale * u, sv = scale * v;
-        addMoment(integralSquared, correctionSquared, i, su * su + su * sv + sv * sv);
+        moment(i, d, u, v);
       }
       if (closes) closeWindow();
       a = b;
@@ -102,5 +124,5 @@ export function createPeriodAccumulator({ period, signals, start = 0, maxWindows
     };
   }
 
-  return { add, result };
+  return { add, addDuration, result };
 }

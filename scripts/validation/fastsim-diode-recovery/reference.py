@@ -7,7 +7,14 @@ mp.mp.dps = 60
 models = subprocess.check_output(['node', '--input-type=module', '-e', """
 import {createNetwork} from './assets/js/fastsim/network.js';
 import {readFileSync} from 'node:fs';
-const {spec,cases}=JSON.parse(readFileSync('tests/fixtures/fastsim-diode-foc.json'));
+const foc=JSON.parse(readFileSync('tests/fixtures/fastsim-diode-foc.json'));
+const dab=JSON.parse(readFileSync('tests/fixtures/fastsim-dab-extinction.json'));
+for (const id of ['MQ6','MQ7']) {
+  const n=createNetwork(dab.spec);
+  const {x,u,duration,sw,diodes}=dab;
+  console.log(JSON.stringify([{id,x,u,duration},n.outputIndex(id+'.i'),n.continuousModel(sw,diodes)]));
+}
+const {spec,cases}=foc;
 for (const c of cases) {
   for (const e of spec.elements) if (e.kind==='IGBTD') e.roff=c.roff;
   const n=createNetwork(spec);
@@ -30,6 +37,7 @@ for case, idx, model in map(json.loads, models.splitlines()):
         return (C * (mp.expm(M*t)*initial)[:n,:])[0] + g
     end = mp.mpf(case['duration'])
     assert current(0) < 0 < current(end)
-    root = mp.findroot(current, (end/2, end))
+    guess = (end/2, end) if 'roff' in case else (end/8, end/4)
+    root = mp.findroot(current, guess)
     assert 0 < root < end and abs(current(root)) < mp.mpf('1e-45')
-    print(case['id'], case['roff'], mp.nstr(root, 19))
+    print(case['id'], case.get('roff', 'DAB'), mp.nstr(root, 19))

@@ -115,3 +115,38 @@ test('precise recovers seven FOC extinctions without accepting an excessive resi
     assert.ok(st.stats().recoverySplits <= 8);
   }
 });
+
+test('DAB: recover MQ6/MQ7 within one PWM tick, no lost time or duplicate hooks', async () => {
+  const {readFileSync} = await import('node:fs');
+  const fixture = new URL('./fixtures/fastsim-dab-extinction.json', import.meta.url);
+  const c = JSON.parse(readFileSync(fixture,'utf8'));
+  const net = createNetwork(c.spec), st = net.stepper(c.dt,c.opts);
+  st.diodeStates.set(c.diodes);
+  const ids = ['MQ6','MQ7'];
+  // Independent ZOH propagation with 60 decimal digits, topology before extinction.
+  const roots = [1.492832751706403145e-10, 1.492832752133046372e-10];
+  const states = ids.map(id => net.diodeIds.indexOf(id));
+  const currents = ids.map(id => net.outputIndex(id+'.i'));
+  const changes = [0,0];
+  let end = 0, previous;
+  st.setSubStepHook((h, y0, y1, sw, offset) => {
+    assert.ok(h > 0 && Math.abs(offset-end) < 1e-23);
+    const on = states.map(i => st.diodeStates[i]);
+    for (let k=0;k<2;k++) {
+      if (!previous || on[k] === previous.on[k]) continue;
+      assert.equal(on[k],0);
+      assert.ok(offset < c.dt*c.opts.tauQuant);
+      assert.ok(Math.abs(offset-roots[k]) <= 1e-13);
+      assert.ok(Math.abs(previous.i[k]) <= 1e-12);
+      changes[k]++;
+    }
+    previous = {on, i:currents.map(i => y1[i])};
+    end = offset+h;
+  }, {allOutputs:true});
+  const x = Float64Array.from(c.x);
+  st.stepEvents(x,c.u,c.sw,[],undefined,undefined,c.duration);
+  assert.ok(Math.abs(end-c.duration) < 1e-23);
+  assert.deepEqual(changes,[1,1]);
+  assert.ok(x.every(Number.isFinite));
+  assert.ok(st.stats().recoverySplits <= 8);
+});

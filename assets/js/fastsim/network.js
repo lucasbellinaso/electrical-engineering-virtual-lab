@@ -808,8 +808,13 @@ export function createNetwork(spec) {
             error.code = 'DIODE_REFINEMENT_FAILED';
             // A shorter ZOH propagation can resolve a guard that jumps across
             // the tolerance between adjacent representable trial durations.
-            if (exhausted && (b-a)*dt/nq <= timeTol && gb > magTol && b >= 2)
-              error.retryPrefix = Math.floor(b / 2);
+            // Restart one time tolerance before the incoming endpoint (or
+            // halfway to it for very short roots). This is a trial prefix,
+            // not an accepted root. All diode guards remain active on it.
+            if (exhausted && (b-a)*dt/nq <= timeTol && gb > magTol) {
+              const prefix = Math.max(a / 2, a - timeTol*nq/dt);
+              if (prefix > 0 && prefix < a) error.retryPrefix = prefix;
+            }
             error.offset = dt * (start + b) / nq;
             error.bracket = {a:dt*a/nq,b:dt*b/nq,ga,gb};
             throw error;
@@ -878,8 +883,13 @@ export function createNetwork(spec) {
             const prefix = precise && error.code === 'DIODE_REFINEMENT_FAILED' && error.retryPrefix;
             if (!recover || (!prefix && error.code !== 'FASTSIM_CONVERGENCE')) throw error;
             // Shortening the interval cannot fix a contradiction at its start.
-            if (error.offset <= dt * offset / nq || size < 2 || cuts >= 8) throw error;
-            limit = prefix || Math.floor(size / 2);
+            if (error.offset <= dt * offset / nq || cuts >= 8) throw error;
+            const next = prefix || Math.floor(size / 2);
+            // The fractional prefix must advance both clocks and stay inside
+            // this attempt. A zero-length retry must never reach a loss hook.
+            if (!(next > 0 && next < size && rem - next < rem &&
+                  dt * (offset + next) / nq > dt * offset / nq)) throw error;
+            limit = next;
             cuts++;
             recoverySplits++;
             continue;

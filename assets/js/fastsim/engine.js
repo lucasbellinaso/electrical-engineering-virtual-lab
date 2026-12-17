@@ -611,8 +611,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
         const out = analysis.entries[i].out;
         analysis.values0[i] = y0[out]; analysis.values1[i] = y1[out];
       }
-      const begin = c.t + offset;
-      analysis.accumulator.add(begin, begin + h, analysis.values0, analysis.values1);
+      analysis.accumulator.addDuration(c.t + offset, h, analysis.values0, analysis.values1);
     }
   }, {allOutputs: !!analysis});
 

@@ -94,3 +94,18 @@ test('integral quadrática de valores extremos evita overflow intermediário', (
   const b = createPeriodAccumulator({period: 1, signals: ['x']});
   assert.throws(() => b.add(0, 1, [1e200], [1e200]), /intervalo numérico/);
 });
+
+test('sub-ulp accepted intervals keep both moments without inventing a clock tick', () => {
+  const a = createPeriodAccumulator({period:1, signals:['pulse']});
+  const h = 2 ** -60;
+  assert.equal(0.5 + h, 0.5);
+  a.add(0, 0.5, [0], [0]);
+  assert.throws(() => a.add(0.5, 0.5, [0], [0]), /intervalo.*inválido/);
+  assert.throws(() => a.addDuration(0.5, 0, [0], [0]), /intervalo.*inválido/);
+  assert.throws(() => a.addDuration(0.5, h, [NaN], [0]), /requer valores finitos/);
+  a.addDuration(0.5, h, [0], [2/h]);
+  a.add(0.5, 1, [0], [0]);
+  const r = a.result().signals.pulse;
+  near(r.integral[0], 1);
+  near(r.integralSquared[0] * h, 4/3);
+});
