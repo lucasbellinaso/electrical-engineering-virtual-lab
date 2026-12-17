@@ -80,3 +80,36 @@ python3 scripts/validation/fastsim-foc-precision/near-gates.py /tmp/CAMINHO-DO-W
 ```
 
 A comparação dos valores laterais do OpenModelica usa dt/256 e o `workdir` do mesmo passo da simulação instrumentada. O teste com maior resolução de eventos é uma análise interna FastSim; não se usa o replay Modelica dt/256 para afirmar concordância de bordas com um conjunto diferente de portas.
+
+## Investigação da localização da extinção e fuga de 1 GΩ
+
+Estudo exploratório sem alterar o motor de produção. `EVL_ROFF=1e7` ou `1e9` substitui as resistências de bloqueio das seis chaves apenas em cópias do modelo. A referência em `compare-diode-reference.py` usa a mesma fuga e as mesmas portas e estado inicial da execução correspondente, mas remove `noEvent` das seis condições de corrente dos diodos: o OpenModelica passa a localizar os cruzamentos como eventos próprios. Isso é uma alteração da **referência de pesquisa**, não do FastSim nem da referência usada nas tabelas anteriores. Em torno da primeira extinção, seu resultado repetido com tolerâncias 1e-10, 1e-11 e 1e-12 é estável em poucos picossegundos na trajetória testada.
+
+Com fuga 1 GΩ, passo elétrico FastSim de 1 µs e eventos dt/256, foi também capturado o estado na grade em **0,601641 s**. A referência OpenModelica foi reiniciada desse estado, com as mesmas portas da execução, e calculou a primeira extinção em 0,601641690339 s. A mesma referência iniciada em 0,600 s a calculou em 0,601641690557 s. O estado local inclui as seis correntes de indutor, fluxo do rotor e velocidade mecânica retida; o OpenModelica continua o estado mecânico, ao passo que o FastSim usa seu acoplamento preditivo. Não se afirma que os modelos de integração sejam idênticos.
+
+O FastSim registrou a saída de condução em 0,601641703125 s, **12,786 ns após a referência reiniciada localmente**. O último trecho em condução começou em 0,601641687500 s e durou 15,625 ns = dt/64; sua corrente terminal passou de −40,810 µA a +180,746 µA. No modelo de referência, o limiar de corrente terminal é −0,602 µA. A interpolação linear retrospectiva entre esses dois extremos dá 0,601641690336 s, aproximadamente 3 ps antes da referência local. Essa interpolação retrospectiva usa a corrente terminal e o limiar analítico: não é necessariamente o cálculo interno exato de `diodeSplit`.
+
+O código do FastSim, para este caso sem amostrador especial de fonte, limita o comprimento mínimo usado na localização de diodo a `splitQ = floor(nq/64)` e arredonda a esse múltiplo. Para divisões 256 e 4096 isso corresponde a dt/64, independentemente da divisão de evento escolhida. Depois da primeira estimativa linear, o trecho encurtado é reavaliado sem repetir a busca de cruzamento. Esses detalhes e a posição retrospectiva do cruzamento explicam o atraso observado **neste caso**; não são demonstração de que sejam a única origem de todos os desvios de eventos.
+
+Uma variante temporária `EVL_FINE_DIODE=1` retira somente esse mínimo no localizador de diodo, usando resolução dt/nq; ela é construída em módulos JS descartáveis, sem modificar o projeto. Com dt/4096 e fuga de 1 GΩ, o FastSim de diagnóstico comutou 4,223 ns após sua própria referência local e a tensão `vab` imediatamente posterior foi −177,715 V, enquanto a referência é aproximadamente 1,005 V nos dois lados de seu evento. As trajetórias e portas anteriores variam com as opções. O resultado indica que remover o mínimo, sozinho, **não resolve** o cruzamento; a interpolação sem refinamento e demais diferenças de integração precisam ser investigadas. Não se recomenda integrar essa variante como correção.
+
+As execuções de 1 GΩ terminaram sem erro de convergência nos passos de 1 e 0,5 µs testados. Double representa essas resistências; a dificuldade observada está no condicionamento do braço aberto e na localização do evento. Com duas fugas de 1 GΩ, a relação de regime de braço aberto implica 1 µA → 500 V, 100 vezes mais sensível que no caso de 10 MΩ. Isso **não** estabelece que 1 GΩ seja impraticável ou impróprio para todos os circuitos, nem valida uma mudança geral do padrão.
+
+Os dados são exploratórios, para uma janela curta e um estado específico. Não foi testada a estabilidade ampla de uma alteração do solucionador; `diode-study-results.json` guarda estado, tempos e valores observados. É necessário desenvolver e testar uma busca limitada com reavaliação do cruzamento, preservando causalidade, eventos simultâneos, convergência dos diodos, desempenho e compatibilidade com as demais redes.
+
+### Reprodução do caso local com 1 GΩ
+
+Requer OpenModelica e Node. As variáveis só afetam os scripts de diagnóstico; não alteram o exemplo salvo. `compare-diode-reference.py` imprime o `workdir` e cada comparação usa o próprio registro de portas.
+
+```sh
+mkdir -p /tmp/diode-study
+EVL_ROFF=1e9 EVL_SNAPSHOT_TIME=0.601641 node scripts/validation/fastsim-foc-precision/baseline.mjs /tmp/diode-study/plain.csv 1 10 extrapolate 0.6
+EVL_ROFF=1e9 node scripts/validation/fastsim-foc-precision/observe-segments.mjs /tmp/diode-study/observed.csv 1 10 extrapolate 0.6
+python3 scripts/validation/fastsim-foc-precision/diode-events.py /tmp/diode-study/observed.csv /tmp/diode-study/plain.csv > /tmp/diode-study/events.json
+EVL_ROFF=1e9 python3 scripts/validation/fastsim-foc-precision/compare-diode-reference.py 1 1e-11 10 extrapolate 0.6 > /tmp/diode-study/reference.log
+EVL_ROFF=1e9 python3 scripts/validation/fastsim-foc-precision/local-diode-reference.py /tmp/diode-study/reference.log /tmp/diode-study/plain.csv.extra-state.json /tmp/diode-study/events.json
+# Variante descartável de diagnóstico, repita as quatro chamadas com estas opções:
+# EVL_ROFF=1e9 EVL_FINE_DIODE=1 EVL_DIVISIONS=4096 EVL_SNAPSHOT_TIME=0.601641
+```
+
+Para uma comparação válida, mantenha as mesmas opções na captura de estado, no observador e na referência de cada variante; use nomes de arquivos diferentes para preservar as duas trajetórias. `EVL_SNAPSHOT_TIME` só é necessário no `baseline.mjs`.
