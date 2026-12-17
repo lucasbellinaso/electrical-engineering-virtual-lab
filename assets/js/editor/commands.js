@@ -2,7 +2,7 @@
 // Every mutation goes through a command: a pure reducer (state) -> {state, result}. History keeps
 // immutable before/after snapshots (structurally shared), so undo restores the exact previous state.
 import {EditorError, ROTATIONS, checkComponentId, checkConnection, checkParamValue, checkPoint, nextId,
-  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, TILTABLE, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup, descriptorPorts, componentPorts, computeNets, checkNetPorts, adaptConnection} from './document.js?v=1.1.183';
+  normalizeEndpoint, resolveParams, checkLabelName, placementAfter, TILTABLE, checkDisplay, WIRE_PREFIX, JUNCTION_PREFIX, endpointPosition, endpointKey, validateState, transformVector, linkedGroup, descriptorPorts, componentPorts, computeNets, checkNetPorts, adaptConnection, coincidentPortPairs} from './document.js?v=1.1.183';
 import {followEnds, locateOnPath, moveSegment, moveVertex, orthogonalizePath, samePoint, simplifyPath} from './wire-geometry.js?v=1.1.183';
 
 export const DEFAULT_LIMIT = 500;
@@ -93,6 +93,25 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
   }
 
   const degreeOf = (s, jid) => s.wires.reduce((n, w) => n + (w.from.junctionId === jid) + (w.to.junctionId === jid), 0);
+  /**
+   * Pins that were connected only by touching (coincidence) and are pulled apart by moving one of the components keep their connection: a wire
+   * is drawn between them (orthogonal, one elbow if needed). Pairs that still touch, pairs inside the moved set and pairs already joined by a
+   * wire are left alone; a pair the domain would refuse to wire is skipped.
+   */
+  function keepTouchingConnections(prev, next, moving) {
+    let s = next;
+    for (const {a, b} of coincidentPortPairs(prev, registry)) {
+      if (moving.has(a.componentId) === moving.has(b.componentId)) continue;
+      const pa = pos(s, a), pb = pos(s, b);
+      if (!pa || !pb || samePoint(pa, pb)) continue;
+      const same = (e, x) => e.componentId === x.componentId && e.portId === x.portId;
+      if (s.wires.some((w) => (same(w.from, a) && same(w.to, b)) || (same(w.from, b) && same(w.to, a)))) continue;
+      if (!checkConnection(s, registry, a, b).ok) continue;
+      const n = nextId(s, 'wire', WIRE_PREFIX);
+      s = {...s, counters: {...s.counters, wire: n.n}, wires: [...s.wires, {id: n.id, from: {...a}, to: {...b}, vertices: mapVerts(orthogonalizePath([pa, pb], 'h'))}]};
+    }
+    return s;
+  }
   /**
    * Tidy junctions touched by a removal: degree 0 -> removed; degree 1 -> the wire end becomes a free point;
    * degree 2 -> the two wires merge into one (path simplified) unless that would duplicate/loop. Others untouched.
@@ -377,7 +396,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
         const js = junctionsMovingWith(s, set);
         const moved = mapComponents(s, set, (c) => ({...c, position: {x: c.position.x + mx, y: c.position.y + my}}));
         const next = js.size ? {...moved, junctions: moved.junctions.map((j) => js.has(j.id) ? {...j, position: {x: j.position.x + mx, y: j.position.y + my}} : j)} : moved;
-        return {state: followWires(s, next, {components: set, junctions: js}), result: true};
+        return {state: keepTouchingConnections(s, followWires(s, next, {components: set, junctions: js}), set), result: true};
       }, (() => { try { return 'move:' + [...idList(doc.state, ids)].sort().join(','); } catch { return null; } })());
     },
     /**

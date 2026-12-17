@@ -611,6 +611,16 @@ function coincidences(state, registry, comps) {
 }
 
 /**
+ * Pairs of ports of different components that are connected only because their pins coincide (no wire between them):
+ * [{a:{componentId,portId}, b:{componentId,portId}}]. Used to keep such a connection when the components are moved apart.
+ */
+export function coincidentPortPairs(state, registry) {
+  const comps = state.components.map((c) => ({c, ports: portsOf(registry, c)}));
+  const split = (k) => { const i = k.indexOf('.'); return {componentId: k.slice(2, i), portId: k.slice(i + 1)}; };
+  return coincidences(state, registry, comps).pairs.map(([a, b]) => ({a: split(a), b: split(b)}));
+}
+
+/**
  * Derive nets: union-find over ports, junctions and wires (free-point ends join only their wire).
  * Reuses schematic/connectivity.js `indexNets` to group port refs per net.
  * Returns [{id:'N1', ports:[{componentId,portId}], wires:[id], junctions:[id], kind, domain}];
@@ -881,8 +891,12 @@ export function createDocument({domain = null, registry, meta = {}, state} = {})
       }
       // One dot per point where >= 3 connections meet: ports there (coincident ones count) + wire ends attached to / landing on them.
       const deg = new Map(), at = (k) => k.slice(2);
-      for (const w of current.wires) for (const e of [w.from, w.to]) if (e.componentId !== undefined) { const k = e.componentId + '.' + e.portId; deg.set(k, (deg.get(k) ?? 0) + 1); }
-      for (const w of current.wires) for (const e of [w.from, w.to]) {
+      // A wire whose two ends sit on the same point (e.g. the pins it joined were brought together) is redundant: it is no extra connection, so it
+      // must not turn "two pins touching" into a junction dot (a dot marks three or more connections at one point).
+      const looped = (w) => { const a = endpointPosition(current, registry, w.from), b = endpointPosition(current, registry, w.to); return a && b && a.x === b.x && a.y === b.y; };
+      const live = current.wires.filter((w) => !looped(w));
+      for (const w of live) for (const e of [w.from, w.to]) if (e.componentId !== undefined) { const k = e.componentId + '.' + e.portId; deg.set(k, (deg.get(k) ?? 0) + 1); }
+      for (const w of live) for (const e of [w.from, w.to]) {
         if (e.componentId !== undefined) continue;
         const pos = endpointPosition(current, registry, e), g = pos && groups.get(posKey(pos));
         if (g) deg.set(at(g[0].key), (deg.get(at(g[0].key)) ?? 0) + 1);

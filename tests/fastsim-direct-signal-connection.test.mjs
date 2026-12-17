@@ -27,7 +27,8 @@ test('gain output touching a sum input is connected without a wire: every rotati
     const back = fromJSON(JSON.parse(JSON.stringify(doc.toJSON())), registry);
     assert.ok(together(back, [g, 'y'], [s, 'u1']), `${tag}: after save and load`);
     cs.moveComponents([s], 10, 0);
-    assert.ok(!together(doc, [g, 'y'], [s, 'u1']), `${tag}: moved apart`);
+    assert.ok(together(doc, [g, 'y'], [s, 'u1']), `${tag}: moved apart keeps the connection`);
+    assert.ok(doc.state.wires.length >= 1, `${tag}: with a wire drawn between the pins`);
     cs.moveComponents([s], -10, 0);
     assert.ok(together(doc, [g, 'y'], [s, 'u1']), `${tag}: moved back`);
   }
