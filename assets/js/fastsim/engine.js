@@ -39,10 +39,15 @@ function sourceSchedule(plan, inst, sigs, c, predictive) {
     cuts.get(k).add(tau);
   }
   const shadow = sigs.slice(), stages = [];
+  // Physical measurements are sampled on their own clocks. Their predicted
+  // values must also reach time-dependent paths evaluated inside a step.
+  const slowSignals = predictive ? [...(mech?.sensors ?? []), ...(therm?.sensors ?? [])].map(s => s.sig) : [];
+  for (const i of slowSignals) shadow[i] = new Float64Array(sigs[i].length);
+  let physical;
   for (const b of path.reverse()) {
+    const isTimed = !!b.B.start || b.pb.inSig.some(i => timed.has(i));
     if (b.B.start) add(b.B.start(b.state));
-    else if (!b.pb.inSig.some(i => timed.has(i))) continue;
-    for (const i of b.pb.outSig) { timed.add(i); shadow[i] = new Float64Array(sigs[i].length); }
+    for (const i of b.pb.outSig) { if (isTimed) timed.add(i); shadow[i] = new Float64Array(sigs[i].length); }
     stages.push({ b, ins: b.pb.inSig.map(i => shadow[i]), outs: b.pb.outSig.map(i => shadow[i]) });
   }
   const drives = [];
@@ -57,10 +62,12 @@ function sourceSchedule(plan, inst, sigs, c, predictive) {
   const at = { dry: true, dt };
   function evaluate(tau, left) {
     at.t = c.t + tau; at.k = c.k; at.left = left;
+    if (physical) for (const i of slowSignals) shadow[i][0] = physical.value(i, at.t);
     for (const {b, ins, outs} of stages) b.B.output(b.state, ins, outs, at);
   }
   return {
     cuts, boundaries, averages, electrical: drives.length > 0,
+    setPhysical(p) { physical = p; },
     sample(u, tau, left) {
       evaluate(tau, left);
       for (const {s, i} of drives) u[i] = s.kind === 'sine'
@@ -81,14 +88,26 @@ function sourceSchedule(plan, inst, sigs, c, predictive) {
   };
 }
 
+// Causal, bounded extrapolation from the last two updates of a slow network.
+// The first interval is held, and the horizon never exceeds one network step.
+function trajectory(period) {
+  let value = 0, slope = 0, time = 0;
+  return {
+    init(v) { value = v; slope = 0; time = 0; },
+    update(v, t) { slope = (v - value) / (t - time); value = v; time = t; },
+    at(t) { return value + slope * Math.max(0, Math.min(period, t - time)); },
+  };
+}
+
 /** Predict only the signal paths feeding physical sources. Sampled and discontinuous
  * outputs alias the current value. Never run scripts or advance a block twice. */
-function physicalInputs(plan, inst, sigs, c, sources) {
+function physicalInputs(plan, inst, sigs, c, sources, trajectories) {
   const {elec, mech, therm} = plan;
   const inputs = net => (net?.inputs ?? []).filter(s => s.kind === 'sig');
   const needed = new Set([...inputs(elec), ...inputs(mech), ...inputs(therm)].map(s => s.sig));
   const smooth = new Set(['sine', 'ramp', 'gain', 'sum', 'product', 'saturation', 'mux', 'demux']);
-  const next = sigs.slice(), history = [], chain = [];
+  const start = sigs.slice(), next = sigs.slice(), history = [], chain = [];
+  for (const i of trajectories.keys()) { start[i] = new Float64Array(sigs[i].length); next[i] = new Float64Array(sigs[i].length); }
   for (let k = inst.length - 1; k >= 0; k--) {
     const b = inst[k], {inSig, outSig} = b.pb;
     if (!outSig.some(i => needed.has(i)) || outSig.some(i => plan.signals[i].rate)) continue;
@@ -98,27 +117,33 @@ function physicalInputs(plan, inst, sigs, c, sources) {
       chain.push(b);
       for (const i of inSig) needed.add(i);
     } else continue;
-    for (const i of outSig) next[i] = new Float64Array(sigs[i].length);
+    for (const i of outSig) { start[i] = new Float64Array(sigs[i].length); next[i] = new Float64Array(sigs[i].length); }
   }
-  const stages = chain.reverse().map(b => ({b, ins: b.pb.inSig.map(i => next[i]), outs: b.pb.outSig.map(i => next[i])}));
-  const baseDt = c.dt, end = {dt: c.dt, dry: true};
-  const mean = i => (sigs[i][0] + next[i][0]) / 2;
+  const stages = chain.reverse().map(b => ({b, ins0: b.pb.inSig.map(i => start[i]), outs0: b.pb.outSig.map(i => start[i]), ins: b.pb.inSig.map(i => next[i]), outs: b.pb.outSig.map(i => next[i])}));
+  const baseDt = c.dt, end = {dt: c.dt, dry: true}, begin = {dt: c.dt, dry: true};
+  const mean = i => (start[i][0] + next[i][0]) / 2;
   // Separate accumulators even when both clocks consume the same signal.
   const slow = [...inputs(mech), ...inputs(therm)].map(s => ({s, sum: 0}));
   const averages = new Map(slow.map(a => [a.s, a]));
   return {
-    next, mean,
+    next, mean, value: (i, t) => trajectories.get(i)?.at(t) ?? sigs[i][0],
     prepare() {
       end.dt = c.dt; end.t = c.t + c.dt;
       end.k = c.k + 1;
+      begin.dt = c.dt; begin.t = c.t; begin.k = c.k;
+      for (const [i, tr] of trajectories) { start[i][0] = tr.at(c.t); next[i][0] = tr.at(end.t); }
       for (const {i, prev} of history) {
         const cur = sigs[i];
         for (let j = 0; j < cur.length; j++) {
+          start[i][j] = cur[j];
           next[i][j] = c.k ? (c.variable ? cur[j] + (cur[j] - prev[j]) * (c.dt / c.prevDt) : 2 * cur[j] - prev[j]) : cur[j];
           prev[j] = cur[j];
         }
       }
-      for (const {b, ins, outs} of stages) b.B.output(b.state, ins, outs, end);
+      for (const {b, ins0, outs0, ins, outs} of stages) {
+        b.B.output(b.state, ins0, outs0, begin);
+        b.B.output(b.state, ins, outs, end);
+      }
       sources?.prepareSlow();
       for (const a of slow) a.sum += (sources?.averages.get(a.s.sig) ?? mean(a.s.sig)) * (c.dt / baseDt);
     },
@@ -289,18 +314,26 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   if (T) { st.t = T.net.stepper(dtt, { cacheLimit: sim.cacheLimit, maxSwitchIter: sim.maxSwitchIter }); xt = T.net.x0(); ut = new Float64Array(T.net.nu); yt = new Float64Array(T.net.ny); }
   const motors = E ? E.motors.map((m) => ({ m, st: m.motor.initialState(), i: new Array(m.motor.nph ?? 3).fill(0), te: 0 })) : [];
   const predictive = sim.physicalCoupling === 'predictive';
+  const trajectories = new Map();
+  if (predictive) {
+    for (const s of M?.sensors ?? []) trajectories.set(s.sig, trajectory(dtm));
+    for (const s of T?.sensors ?? []) trajectories.set(s.sig, trajectory(dtt));
+    for (const mo of motors) mo.speed = trajectory(dtm);
+  }
   const sources = sim.switchingEvents ? sourceSchedule(plan, inst, sigs, c, predictive) : null;
   const sample = sources?.electrical ? (tau, left) => sources.sample(ue, tau, left) : null;
-  const physical = predictive ? physicalInputs(plan, inst, sigs, c, sources) : null;
+  const physical = predictive ? physicalInputs(plan, inst, sigs, c, sources, trajectories) : null;
+  sources?.setPhysical(physical);
   const endpoint = sample || E?.inputs.some(s => s.kind === 'sine' || (predictive && s.kind === 'sig' && physical.next[s.sig] !== sigs[s.sig]))
     ? new Float64Array(ye.length) : null;
   if (predictive) for (const mo of motors) mo.future = mo.m.motor.initialState();
   const igbts = E ? E.igbts.map((q) => ({ q, e: 0, gPrev: 0, p: q.p, P: 0, iEnd: 0, vEnd: 0 })) : [];
   /* realimentação térmica→elétrica (docs/FAST-SIM.md seção 8): parâmetros em função de Tj, atualizados só nos passos térmicos */
   const thermIg = igbts.filter((g) => g.q.th && g.q.tjSig !== undefined);
-  const applyThermal = () => {
+  const applyThermal = (time = null) => {
     for (const g of thermIg) {
-      const r = thermalParams(g.q.th, g.q.p, sigs[g.q.tjSig][0]);
+      const temp = time === null ? sigs[g.q.tjSig][0] : physical.value(g.q.tjSig, time);
+      const r = thermalParams(g.q.th, g.q.p, temp);
       g.p = r.p;   // perdas; o plano (g.q.p) guarda os valores nominais
       if (g.q.th.alphaR !== 0 || g.q.th.kVf !== 0) st.e.setDeviceBins(g.q.id, r.rBin, r.vBin);
     }
@@ -328,12 +361,12 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       }
     }
     for (let k = 0; k < motors.length; k++) {
-      const mo = motors[k], e = mo.m.motor.emf(mo.st, wmOf(k), c.prevDt);
+      const mo = motors[k], e = mo.m.motor.emf(mo.st, wmOf(k, advance), c.prevDt);
       for (let j = 0; j < e.length; j++) ue[mo.m.base + j] = e[j];
     }
     for (let k = 0; k < sw.length; k++) sw[k] = (sigs[E.swSig[k]][0] > 0.5) !== !!E.swInv?.[k] ? 1 : 0;
   };
-  const wmOf = (k) => (M ? ym[M.motors[k].wOut] : 0);
+  const wmOf = (k, advance = false) => M ? (predictive && advance ? motors[k].speed.at(c.t + c.dt / 2) : ym[M.motors[k].wOut]) : 0;
   const fillMech = (advance = false) => {
     for (let i = 0; i < M.inputs.length; i++) {
       const s = M.inputs[i];
@@ -589,6 +622,10 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   if (E) { fillElec(0); }
   if (M) { fillMech(); st.m.output(xm, um, ym); readSensors(M.sensors, ym); for (let k = 0; k < motors.length; k++) sigs[motors[k].m.wmSig][0] = ym[M.motors[k].wOut]; }
   if (T) { fillTherm(); st.t.output(xt, ut, yt); readSensors(T.sensors, yt); }
+  if (predictive) {
+    for (const [i, tr] of trajectories) tr.init(sigs[i][0]);
+    for (let k = 0; k < motors.length; k++) motors[k].speed.init(wmOf(k));
+  }
   if (E) { for (const mo of motors) if (mo.m.thetaSig !== undefined) sigs[mo.m.thetaSig][0] = mo.m.motor.angle(mo.st); }
   applyThermal();
   if (E) {
@@ -703,13 +740,14 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     if (ms) ms.step();   // before the other updates: it evaluates the loop at the stage states and restores the base-step signals
     for (let i = 0; i < updaters.length; i++) { const b = updaters[i]; b.B.update(b.state, b.ins, c); }
     if (E) {
+      if (predictive && thermIg.length) applyThermal(c.t + dt / 2);
       fillElec(c.t, true);
       if (predictive) for (let k = 0; k < motors.length; k++) {
         const mo = motors[k], {motor, iOut, base} = mo.m;
         for (let j = 0; j < iOut.length; j++) mo.i[j] = ye[iOut[j]];
         mo.startTorque = motor.torque(mo.st, mo.i);
         if (motor.predictEmf) {
-          const next = motor.predictEmf(mo.st, mo.i, wmOf(k), dt, mo.future);
+          const next = motor.predictEmf(mo.st, mo.i, wmOf(k, true), dt, mo.future);
           for (let j = 0; j < next.length; j++) ue[base + j] = (ue[base + j] + next[j]) / 2;
         }
       }
@@ -740,11 +778,11 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
         const mo = motors[m], io = mo.m.iOut;
         if (predictive && !mo.m.motor.lateTorque) {
           for (let j = 0; j < io.length; j++) mo.i[j] = (mo.i[j] + ye[io[j]]) / 2;
-          mo.m.motor.stepFlux(mo.st, mo.i, wmOf(m), dt);
+          mo.m.motor.stepFlux(mo.st, mo.i, wmOf(m, true), dt);
         }
         for (let j = 0; j < io.length; j++) mo.i[j] = ye[io[j]];
         const late = mo.m.motor.lateTorque;   // PMSM: torque com o ângulo do fim do passo, consistente com as correntes do fim do passo
-        if (late) mo.m.motor.stepFlux(mo.st, mo.i, wmOf(m), dt);
+        if (late) mo.m.motor.stepFlux(mo.st, mo.i, wmOf(m, true), dt);
         const te = mo.m.motor.torque(mo.st, mo.i);
         mo.teSum += (predictive ? (mo.startTorque + te) / 2 : te) * (dt / baseDt); sigs[mo.m.teSig][0] = te;
         if (mo.m.pfeOut) { let pf = 0; for (const o of mo.m.pfeOut) pf += ye[o] * ye[o]; sigs[mo.m.pfeSig][0] = pf / mo.m.iron.Rc; }   // perdas no ferro: Σ v_G²/Rc
@@ -770,12 +808,18 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       fillMech(true);
       st.m.step(xm, um, null, ym);
       readSensors(M.sensors, ym);
+      if (predictive) for (const s of M.sensors) trajectories.get(s.sig).update(sigs[s.sig][0], k * baseDt);
+      if (predictive) for (let m = 0; m < motors.length; m++) motors[m].speed.update(ym[M.motors[m].wOut], k * baseDt);
       for (let m = 0; m < motors.length; m++) { motors[m].teSum = 0; sigs[motors[m].m.wmSig][0] = ym[M.motors[m].wOut]; }
       teCount = 0;
     } else if (!M && k % mechDec === 0) { teCount = 0; }
     if (k % thDec === 0) {
       for (let g = 0; g < igbts.length; g++) { igbts[g].P = igbts[g].e / dtt; igbts[g].e = 0; sigs[igbts[g].q.plossSig][0] = igbts[g].P; }
-      if (T) { fillTherm(true); st.t.step(xt, ut, null, yt); readSensors(T.sensors, yt); applyThermal(); }
+      if (T) {
+        fillTherm(true); st.t.step(xt, ut, null, yt); readSensors(T.sensors, yt);
+        if (predictive) for (const s of T.sensors) trajectories.get(s.sig).update(sigs[s.sig][0], k * baseDt);
+        else applyThermal();
+      }
     }
   }
   if (onProgress) onProgress(1);
