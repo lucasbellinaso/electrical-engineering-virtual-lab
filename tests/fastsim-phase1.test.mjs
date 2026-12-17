@@ -119,6 +119,20 @@ test('diodo: modelo completo (switchingEvents) divide os passos nos cruzamentos 
     C('R', 'resistor', { p: 'b', n: 'c' }, { R: 10 }), C('L', 'inductor', { p: 'c', n: 'd' }, { L: 0.03 }), C('AM', 'ammeter', { p: 'd', n: '0', i: 'i' }),
     C('P', 'probe', { u: 'i' }, { name: 'i' }), C('G0', 'ground', { p: '0' })], { tStop: 0.1, dt, decimation: 1, switchingEvents: ev });
   const ref = await run(rect(2e-6, false)), off = await run(rect(200e-6, false)), on = await run(rect(200e-6, true));
+  const configured = async (mode, enabled = true) => {
+    const m = rect(200e-6, enabled);
+    Object.assign(m.simulation, { diodeLocalization: mode, eventQuant: 1 / 64 });
+    return run(m);
+  };
+  const fast = await configured('fast'), precise = await configured('precise');
+  const boundaries = await configured('off'), disabled = await configured('precise', false);
+  assert.deepEqual(fast.signals.i, on.signals.i);
+  assert.deepEqual(disabled.signals.i, off.signals.i);
+  assert.equal(boundaries.stats.diodeSplits, 0);
+  assert.equal(boundaries.stats.eventDivisions, 64);
+  assert.equal(precise.stats.eventDivisions, 64);
+  assert.ok(precise.stats.diodeSplits > 0);
+  assert.notDeepEqual(precise.signals.i, fast.signals.i);
   const avg = (r) => mean(r.signals.i, Math.round(0.04 / (r.t[1] - r.t[0])));   // 3 períodos completos
   const e0 = Math.abs(avg(off) - avg(ref)), e1 = Math.abs(avg(on) - avg(ref));
   assert.ok(on.stats.diodeSplits > 0 && off.stats.diodeSplits === 0);

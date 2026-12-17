@@ -302,10 +302,11 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     for (const b of inst) if (b.type === 'pwm' && b.state.td > 0) td = Math.min(td, b.state.td);
     eventQuant = 1 / ([64, 128, 256].find(n => 16 * dt <= n * td * (1 + 1e-12)) ?? 256);
   }
+  const diodeLocalization = sim.switchingEvents ? (sim.diodeLocalization ?? 'fast') : 'off';
   const st = {};
   let xe, ue, ye, yePrev, sw, xm, um, ym, xt, ut, yt;
   if (E) {
-    st.e = E.net.stepper(dt, { cacheLimit: sim.cacheLimit, maxSwitchIter: sim.maxSwitchIter, tauQuant: eventQuant, eventCacheLimit: sim.eventCacheLimit, locateDiodes: !!sim.switchingEvents, binWidth: THERMAL_BIN });
+    st.e = E.net.stepper(dt, { cacheLimit: sim.cacheLimit, maxSwitchIter: sim.maxSwitchIter, tauQuant: eventQuant, eventCacheLimit: sim.eventCacheLimit, locateDiodes: diodeLocalization !== 'off', preciseDiodes: diodeLocalization === 'precise', binWidth: THERMAL_BIN });
     xe = E.net.x0(); ue = new Float64Array(E.net.nu); ye = new Float64Array(E.net.ny); yePrev = new Float64Array(E.net.ny);
     sw = new Uint8Array(E.net.switchIds.length);
   }
@@ -342,7 +343,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
 
   // Keep the timestamp in the message too. The Worker relays errors as text.
   function electricalError(error) {
-    if (error?.code === 'FASTSIM_CONVERGENCE') {
+    if (error?.code === 'FASTSIM_CONVERGENCE' || error?.code === 'DIODE_REFINEMENT_FAILED') {
       error.time = c.t + (error.offset ?? 0);
       error.message += ' (t=' + Number(error.time.toPrecision(12)) + ' s, k=' + c.k + ')';
     }
@@ -867,5 +868,5 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
   for (const s of Object.values(st)) { const a = s.stats(); topologies += a.topologies; hits += a.cacheHits; misses += a.cacheMisses; }
   const scriptCalls = inst.reduce((a, b) => a + (b.type === 'script' ? b.state.calls : 0), 0);
   return { t, signals: signalsOut, times, rates, stats: { recordingDecimation: dec, mechDecimation: mechDec, thermalDecimation: thDec, steps: N, clockCuts, wallMs: now() - t0, topologies, cacheHits: hits, cacheMisses: misses, scriptCalls, switchingEvents: evMode || !!sources || !!scheduler,
-    eventDivisions: evMode ? Math.max(1, Math.round(1 / eventQuant)) : 0, events: nEvents + sourceEvents, sourceEvents, recoverySplits: st.e?.stats().recoverySplits ?? 0, diodeSplits: st.e ? st.e.stats().diodeSplits : 0 } };
+    diodeLocalization, eventDivisions: evMode ? Math.max(1, Math.round(1 / eventQuant)) : 0, events: nEvents + sourceEvents, sourceEvents, recoverySplits: st.e?.stats().recoverySplits ?? 0, diodeSplits: st.e ? st.e.stats().diodeSplits : 0 } };
 }

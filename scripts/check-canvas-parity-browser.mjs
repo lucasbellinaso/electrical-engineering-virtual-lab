@@ -736,6 +736,28 @@ try {
     assert.deepEqual(await ev(`[...document.querySelectorAll('.ce-sim-types button')].map(b=>b.dataset.simType)`),['op','dc','ac','tran']);
     assert.equal(await ev(`document.querySelector('#sim-type').hidden && !document.querySelector('#sim-go') && !document.querySelector('#sim-type-btn') && !document.querySelector('#tool-probe')`),true);
     await ev(`document.querySelector('[data-sim-type="tran"]').click();true`);
+    if (app === 'fastsim') {
+      const modes = await ev(`(() => {
+        const events = document.querySelector('#sim-switchingEvents');
+        const mode = document.querySelector('#sim-diodeLocalization');
+        const pwm = document.querySelector('#sim-resolution');
+        const enabled = events.checked, previous = mode.value, grid = pwm.value;
+        if (enabled) events.click();
+        const disabled = mode.disabled;
+        events.click();
+        const active = !mode.disabled;
+        const select = value => {
+          mode.value = value;
+          mode.dispatchEvent(new Event('change', {bubbles:true}));
+          return ${H}.model.simulation.diodeLocalization;
+        };
+        const values = Array.from(mode.options, option => select(option.value));
+        select(previous);
+        if (!enabled) events.click();
+        return {disabled, active, values, preserved: pwm.value === grid};
+      })()`);
+      assert.deepEqual(modes, {disabled:true, active:true, values:['off','fast','precise'], preserved:true});
+    }
     const tranInput=app==='spice'?'#sim-tran-tstop':'#sim-tStop';
     await ev(`(()=>{const input=document.querySelector(${JSON.stringify(tranInput)});input.value='0.02';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
     await ev(`(()=>{const input=document.querySelector(${JSON.stringify(tranInput)});input.value='0.1 s';input.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);

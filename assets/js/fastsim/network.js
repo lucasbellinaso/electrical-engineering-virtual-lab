@@ -474,6 +474,8 @@ export function createNetwork(spec) {
     const segSt = { switches: 0, splits: 0, diodeSplits: 0 };
     // localização do cruzamento por zero dos diodos (opts.locateDiodes; docs/FAST-SIM.md seção 9): o passo é dividido no instante interpolado
     const locate = !!opts.locateDiodes && ndio > 0;
+    const precise = locate && !!opts.preciseDiodes;
+    const trialCache = precise ? new Map() : null;
     const dForce = new Int8Array(ndio).fill(-1), fq = new Int32Array(ndio);
     // parâmetros dependentes da temperatura: bins relativos (ron = ron0·(1 + w·rBin), vf = vf0·(1 + w·vBin)); parte da chave de topologia
     const binW = opts.binWidth ?? 0.01;
@@ -634,33 +636,43 @@ export function createNetwork(spec) {
             }
           }
           if (sample) sample(dt * (start + mm / 2) / nq, false);
-          if (mm === nq) { ad = t.Ad; bd = t.Bd; } else {
-            const k = `${t.key}@${mm}`;
-            let tt = tauCache.get(k);
-            if (tt) { tauCache.delete(k); tauCache.set(k, tt); stE.tauHits++; } else {
-              stE.tauMisses++;
-              const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
-              let Ad = [], Bd = [];
-              if (nx) ({ Ad, Bd } = c2d(t.cont.A, t.cont.B, h));
-              tt = { Ad: flat(Ad, nx, nx), Bd: flat(Bd, nx, nb) };
-              st.buildMs += (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
-              tauCache.set(k, tt);
-              if (tauCache.size > tauLimit) tauCache.delete(tauCache.keys().next().value);
+          if (precise && nx === 1 && mm !== nq) {
+            xn[0] = scalarZoh(t, xs[0], u, h);
+          } else {
+            if (mm === nq) { ad = t.Ad; bd = t.Bd; } else {
+              const k = `${t.key}@${mm}`;
+              let tt = tauCache.get(k);
+              if (tt) { tauCache.delete(k); tauCache.set(k, tt); stE.tauHits++; } else {
+                stE.tauMisses++;
+                const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+                let Ad = [], Bd = [];
+                if (nx) ({ Ad, Bd } = c2d(t.cont.A, t.cont.B, h));
+                tt = { Ad: flat(Ad, nx, nx), Bd: flat(Bd, nx, nb) };
+                st.buildMs += (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
+                tauCache.set(k, tt);
+                if (tauCache.size > tauLimit) tauCache.delete(tauCache.keys().next().value);
+              }
+              ad = tt.Ad; bd = tt.Bd;
             }
-            ad = tt.Ad; bd = tt.Bd;
-          }
-          if (wasmMv) wasmMv(ad, bd, xs, u, xn);
-          else for (let i = 0; i < nx; i++) {
-            let s = bd[i * nb + nu];
-            for (let j = 0; j < nx; j++) s += ad[i * nx + j] * xs[j];
-            for (let j = 0; j < nu; j++) s += bd[i * nb + j] * u[j];
-            xn[i] = s;
+            if (wasmMv) wasmMv(ad, bd, xs, u, xn);
+            else for (let i = 0; i < nx; i++) {
+              let s = bd[i * nb + nu];
+              for (let j = 0; j < nx; j++) s += ad[i * nx + j] * xs[j];
+              for (let j = 0; j < nu; j++) s += bd[i * nb + j] * u[j];
+              xn[i] = s;
+            }
           }
           if (sample) sample(dt * (start + mm) / nq, true);
           evalOut(t, xn, u, y1);
           if (nchk === 0) break;
           if (detD && flipDiodes(y1, false, true)) {
-            const m1 = diodeSplit(mm, sample);   // diodo cruza zero dentro do passo: encurta o trecho até o instante interpolado
+            const m1 = precise ? refineCrossing(mm, sample, t, u, start) : diodeSplit(mm, sample);
+            if (m1 === 0) {
+              if (it >= maxSwitchIter) throw convergenceError('fronteira de diodo', dt * start / nq);
+              commitDiodes();
+              if (sample) sample(dt * start / nq, false);
+              continue;
+            }
             if (m1 > 0) { mm = m1; detD = false; again = true; segSt.diodeSplits++; break; }
           }
           // The diode state was consistent at the beginning. Any subsequent
@@ -690,6 +702,8 @@ export function createNetwork(spec) {
                 const f = ((sg.tbl.x[ns > cur ? cur + 1 : cur]) - a) / (b - a);
                 if (Math.max(splitQ, Math.round(f * mm / splitQ) * splitQ) === m1) forced[j] = ns > cur ? cur + 1 : cur - 1;
               }
+              // An earlier magnetic/capacitive boundary invalidates the pending diode batch.
+              if (precise) { dForce.fill(-1); detD = locate; }
               mm = m1; detNL = false; segSt.splits++;
               continue;
             }
@@ -700,6 +714,7 @@ export function createNetwork(spec) {
       // Loss integration belongs to the accepted interval, before its right-hand
       // transition. Never send a rejected trial to the hook.
       if (hook && ndio) { beforeBoundary.set(y1); beforeDiodes.set(diodeStates); }
+      if (precise && commitDiodes()) evalOut(lookup(), xn, u, y1);
       itTot += settleBoundary(u, y1, dt * (start + mm) / nq);
       if (hook) {
         if (ndio) { afterDiodes.set(diodeStates); diodeStates.set(beforeDiodes); }
@@ -710,6 +725,101 @@ export function createNetwork(spec) {
       x.set(xn);
       consumed = mm;
       return itTot;
+    }
+    function commitDiodes() {
+      let changed = false;
+      for (let k = 0; k < ndio; k++) if (dForce[k] >= 0) {
+        diodeStates[k] = dForce[k];
+        dForce[k] = -1;
+        changed = true;
+      }
+      return changed;
+    }
+    function scalarZoh(topology, x, u, h) {
+      const a = topology.cont.A[0][0], row = topology.cont.B[0];
+      let forcing = row[nu];
+      for (let j = 0; j < nu; j++) forcing += row[j] * u[j];
+      return Math.exp(a * h) * x + forcing * (a === 0 ? h : Math.expm1(a * h) / a);
+    }
+    // Trial topology and initial continuous state remain fixed. No lookup,
+    // hysteresis, hooks, losses or accepted-state writes inside root trials.
+    function refineCrossing(mm, sample, topology, u, start) {
+      const timeTol = opts.refineTimeTol ?? 1e-13;
+      const maxIter = opts.refineMaxIter ?? 80;
+      if (!(timeTol > 0 && Number.isFinite(timeTol)) || !Number.isInteger(maxIter) || maxIter < 1)
+        throw new RangeError('fastsim: tolerâncias de localização inválidas');
+      const roots = [];
+      const trialX = new Float64Array(nx), trialY = new Float64Array(ny);
+      const savedU = sample ? Array.from(u) : null;
+      const evalAt = (q, d, on, threshold) => {
+        if (sample) sample(dt * (start + q / 2) / nq, false);
+        if (nx === 1) {
+          trialX[0] = scalarZoh(topology, xs[0], u, dt * q / nq);
+        } else {
+          let Ad = [], Bd = [];
+          const key = topology.key + "@" + q;
+          const hit = trialCache.get(key);
+          if (hit) ({ Ad, Bd } = hit);
+          else {
+            if (nx) ({Ad, Bd} = c2d(topology.cont.A, topology.cont.B, dt * q / nq));
+            if (trialCache.size >= Math.min(64, tauLimit)) trialCache.delete(trialCache.keys().next().value);
+            trialCache.set(key, {Ad, Bd});
+          }
+          for (let i = 0; i < nx; i++) {
+            let v = Bd[i][nu];
+            for (let j = 0; j < nx; j++) v += Ad[i][j] * xs[j];
+            for (let j = 0; j < nu; j++) v += Bd[i][j] * u[j];
+            trialX[i] = v;
+          }
+        }
+        if (sample) sample(dt * (start + q) / nq, true);
+        evalRows(topology, trialX, u, trialY);
+        return on ? threshold - d.sign * trialY[d.cur] : d.sign * trialY[d.volt] - threshold;
+      };
+      try {
+        for (let k = 0; k < ndio; k++) {
+          const d = dioOut[k], on = !!diodeStates[k];
+          if (d.sw >= 0 && swNorm[d.sw] || !on && d.thy >= 0 && !gateThy[d.thy]) continue;
+          const threshold = on ? d.ih : dvf[k], magTol = on ? tolI : tolV;
+          let a = 0, b = mm;
+          let ga = on ? threshold - d.sign*y0[d.cur] : d.sign*y0[d.volt] - threshold;
+          let gb = on ? threshold - d.sign*y1[d.cur] : d.sign*y1[d.volt] - threshold;
+          if (!(ga <= magTol && gb > magTol)) continue;
+          // A tiny violation tolerated at the previous endpoint is already on
+          // the outgoing side. Commit at this start, without a zero-length step.
+          if (ga >= 0) { roots.push({k,a:0,b:0}); continue; }
+          let converged = false, probe = NaN;
+          for (let it = 0; it < maxIter; it++) {
+            if ((b-a)*dt/nq <= timeTol && gb <= magTol) { converged = true; break; }
+            let q = a - ga*(b-a)/(gb-ga);
+            // Verify the other side of a near-root estimate, never infer it.
+            if (probe > a && probe < b) q = probe;
+            probe = NaN;
+            if (it%4 === 3 || !(q>a && q<b)) q=(a+b)/2;
+            if (!(q > a && q < b)) break;
+            const g = evalAt(q, d, on, threshold);
+            if (!Number.isFinite(g)) throw Error('fastsim: condição de diodo não finita');
+            const delta = Math.min(timeTol*nq/dt*.45, .4*magTol*(b-a)/(gb-ga));
+            if (Math.abs(g)<=magTol) probe=q+(g>0?-delta:delta);
+            if (g > 0) { b = q; gb = g; } else { a = q; ga = g; }
+          }
+          if (!converged) {
+            const error = new Error('fastsim: falha ao localizar evento de '+dioList[k].id);
+            error.code = 'DIODE_REFINEMENT_FAILED';
+            error.offset = dt * (start + b) / nq;
+            error.bracket = {a:dt*a/nq,b:dt*b/nq,ga,gb};
+            throw error;
+          }
+          roots.push({k, a, b});
+        }
+      } finally { if (savedU) for (let j = 0; j < u.length; j++) u[j] = savedU[j]; }
+      if (!roots.length) return -1;
+      const best = Math.min(...roots.map(r=>r.b));
+      // Group only overlapping uncertainty intervals at the earliest boundary.
+      // Near-but-distinct roots remain separate (no arbitrary time hysteresis).
+      for (const r of roots) if (r.a <= best && r.b >= best)
+        dForce[r.k] = diodeStates[r.k] ? 0 : 1;
+      return best;
     }
     /**
      * Instante (múltiplo de dt/nq·splitQ, em unidades dt/nq) do primeiro cruzamento de diodo/tiristor dentro do trecho de `mm` unidades, por interpolação linear
@@ -748,7 +858,8 @@ export function createNetwork(spec) {
       while (rem > 0) {
         const offset = start + m - rem, size = Math.min(rem, limit);
         const detect = guard < 4 * (nss + ndio) + 16;
-        if (!recover) total += subCore(x, u, size, detect, offset, sample);
+        if (precise && !detect) throw convergenceError('limite de eventos', dt * offset / nq);
+        if (!recover && !precise) total += subCore(x, u, size, detect, offset, sample);
         else {
           if (ndio) { savedDiodes.set(diodeStates); savedDForce.set(dForce); }
           if (nseg) { savedSegments.set(segState); savedForced.set(forced); }
@@ -756,10 +867,11 @@ export function createNetwork(spec) {
           try {
             total += subCore(x, u, size, detect, offset, sample);
           } catch (error) {
-            if (error.code !== 'FASTSIM_CONVERGENCE') throw error;
+            if (!precise && error.code !== 'FASTSIM_CONVERGENCE') throw error;
             diodeStates.set(savedDiodes); dForce.set(savedDForce);
             segState.set(savedSegments); forced.set(savedForced);
             segSt.switches = switches; segSt.splits = splits; segSt.diodeSplits = crossings;
+            if (!recover || error.code !== 'FASTSIM_CONVERGENCE') throw error;
             // Shortening the interval cannot fix a contradiction at its start.
             if (error.offset <= dt * offset / nq || size < 2 || cuts >= 8) throw error;
             limit = Math.floor(size / 2);

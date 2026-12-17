@@ -326,6 +326,17 @@ function showSimFields() {
     if (manual) timing.textContent += ' ' + tr('sim.recordStep', {step: seconds(recordStep * 1e6)});
     timing.hidden = an.type !== 'tran' || contOn || !!host.querySelector('#sim-tStop[aria-invalid=true], #sim-dt[aria-invalid=true], #sim-decimation[aria-invalid=true], #sim-recordInterval[aria-invalid=true]');
   };
+  const diodeMode = el('select', {id: 'sim-diodeLocalization', 'aria-describedby': 'sim-diode-hint'});
+  for (const value of ['off', 'fast', 'precise']) diodeMode.append(el('option', {value}, tr('sim.diode.' + value)));
+  diodeMode.value = model.simulation.diodeLocalization ?? 'fast';
+  diodeMode.addEventListener('change', () => {
+    model.simulation.diodeLocalization = diodeMode.value;
+    projectTabs.markDirty();
+    invalidateSimulationResults();
+  });
+  const diodeField = el('div', {class: 'ce-sim-field'});
+  diodeField.append(el('label', {for: diodeMode.id}, tr('sim.diodeLocalization')), diodeMode,
+    el('p', {class: 'ce-hint', id: 'sim-diode-hint'}, tr('sim.diodeHint')));
   const resolution = el('select', {id: 'sim-resolution', 'aria-describedby': 'sim-resolution-hint'});
   const divisions = [64, 128, 256];
   const preset = divisions.find(n => 1 / n === model.simulation.eventQuant);
@@ -371,7 +382,7 @@ function showSimFields() {
       const events = host.querySelector('#sim-switchingEvents');
       field.append(el('p', {class: 'ce-hint'}, tr('sim.eventQuantHint')));
       const sync = () => {
-        resolution.disabled = !events.checked;
+        resolution.disabled = diodeMode.disabled = !events.checked;
         const custom = events.checked && resolution.value === 'custom';
         field.hidden = !custom;
         if (!custom) {
@@ -399,7 +410,7 @@ function showSimFields() {
       const row = el('div', {class: 'ce-sim-field fs-check'});
       row.append(box, el('label', {for: cid}, tr('sim.' + k)), el('p', {class: 'ce-hint', id: cid + '-hint'}, tr('sim.' + k + 'Hint')));
       host.append(row);
-      if (k === 'switchingEvents') host.append(resolutionField);
+      if (k === 'switchingEvents') host.append(resolutionField, diodeField);
     }
   }
   const coupling = el('select', {id: 'sim-physicalCoupling', 'aria-describedby': 'sim-physicalCoupling-hint'});

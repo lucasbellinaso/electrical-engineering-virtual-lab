@@ -6,7 +6,7 @@ export const MODEL_FORMAT = 'eevl-fastsim-model';
 export const MODEL_VERSION = 1;
 export const MAX_FILE_BYTES = 24 * 1024 * 1024;
 export const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
-export const DEFAULT_SIM = Object.freeze({tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, recordInterval: 0, analysisPeriod: 0, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, autoEventQuant: false, physicalCoupling: 'explicit', autoDecimation: false, eventQuant: 1 / 64, integration: 'tustin'});
+export const DEFAULT_SIM = Object.freeze({tStop: 0.1, dt: 1e-6, mechDecimation: 10, thermalDecimation: 1000, decimation: 10, recordInterval: 0, analysisPeriod: 0, maxSwitchIter: 8, cacheLimit: 4096, switchingEvents: false, diodeLocalization: 'fast', autoEventQuant: false, physicalCoupling: 'explicit', autoDecimation: false, eventQuant: 1 / 64, integration: 'tustin'});
 /** Same nearest-step rule as simulateSteps. Discrete signals have separate clocks. */
 export function simulationTimes({dt, tStop, decimation, recordInterval = 0}) {
   const steps = Math.round(tStop / dt);
@@ -75,6 +75,7 @@ export function checkModel(data) {
     if (typeof v !== 'number' || !Number.isFinite(v) || (v < f.min || (v === 0 && !f.zero)) || (f.int && !Number.isInteger(v)) || (f.key === 'tStop' && v <= 0) || (f.max !== undefined && v > f.max)) return fail(`simulation.${f.key}`);
   }
   if (m.simulation.analysisPeriod > 0 && !m.simulation.switchingEvents) return fail('simulation.analysisPeriod requires switchingEvents');
+  if (!['off', 'fast', 'precise'].includes(m.simulation.diodeLocalization)) return fail('simulation.diodeLocalization');
   if (!['explicit', 'predictive'].includes(m.simulation.physicalCoupling)) return fail('simulation.physicalCoupling');
   if (typeof m.simulation.autoEventQuant !== 'boolean') return fail('simulation.autoEventQuant');
   for (const k of SIM_FLAGS) if (typeof m.simulation[k] !== 'boolean') return fail(`simulation.${k}`);

@@ -52,7 +52,7 @@ dispositivos; aqui os modelos são simplificados para velocidade, conforme o ite
 - **Comutação PWM.** Por padrão (`simulation.switchingEvents: false`) os instantes de comutação ficam quantizados em `dt` (o passo deve
   ser ≪ período de chaveamento, p. ex. `dt = 1/(100·fsw)` ou menor). Com `switchingEvents: true` os blocos `pwm`/`compare` calculam o
   instante exato do cruzamento dentro do passo e a rede divide o passo nesses instantes (seção 9, "Eventos de comutação"); o passo pode
-  então ser bem maior (ver desempenho e precisão na seção 10). Com `switchingEvents` os diodos e tiristores também têm o cruzamento por zero localizado e o passo dividido nele (seção 9).
+  então ser bem maior (ver desempenho e precisão na seção 10). Com `switchingEvents` e localização ativa os diodos e tiristores também têm o cruzamento por zero localizado e o passo dividido nele (seção 9).
 
 **Paleta do editor (fontes, transformador e sinais).** As fontes elétricas ficam em "Elétrico": tensão CC (`vdc`, desenho de fonte ou
 bateria), tensão CA (`vsine`, ou `vsine3p`: três fontes independentes, com pinos `a an b bn c cn`), corrente CC (`idc`) e corrente CA
@@ -733,14 +733,17 @@ anterior `x_{k−1}` e avalia a cadeia em `t_k + τ` com `x(t_k + τ) ≈ x_k + 
 um integrador de entrada constante). Sem ela (ZOH) o instante de cruzamento sofria um atraso médio de `ẋ·dt/2` em duty, por exemplo `K dt/2` para `x = K t`. Limitações: o erro é `O(ẍ dt²)` para modulantes curvas; o primeiro passo
 não extrapola; saturações/limites do integrador dentro do passo não são previstos; sinais de blocos amostrados não são extrapolados (a extrapolação projetaria o salto da amostra anterior).
 
-**Localização do cruzamento por zero dos diodos (`switchingEvents`).** Com o modo de eventos ligado, `step`/`stepEvents` passam a usar o caminho dividido de trechos (como o de `NL`/`NC`, seção 8): em cada trecho de `m` unidades (`dt/nq`),
-se o fim provisório (mesma topologia) tornaria um diodo ou tiristor inconsistente, interpola-se linearmente o instante entre as saídas do início `y0` e do fim `y1`: diodo conduzindo, `f = (i0 − Ih)/(i0 − i1)` (corrente direta cruza a de
-manutenção `Ih`; `Ih = 0` no diodo; também o desligamento do `THY`); diodo bloqueado, `f = (Vf − v0)/(v1 − v0)` (tensão direta cruza `Vf`, e gate do `THY` ativo). O instante é arredondado a múltiplos de `dt·eventQuant`, o trecho
-é encurtado até ele (mesma topologia), o diodo é **forçado ao novo estado** no início do trecho seguinte (e ignorado na verificação do fim do trecho encurtado) e o restante do passo usa a nova topologia; vários diodos usam o primeiro instante,
-e os demais são reavaliados no trecho seguinte. Sem cruzamento localizável (instante no último `dt·eventQuant` do trecho, ou saída já inconsistente no início por salto de entrada) a troca é resolvida no contorno correspondente. O custo
-só existe nos passos com troca (a verificação extra roda apenas quando algum diodo é inconsistente). Equações, para corrente que cai de `i0 > 0` a `i1 < 0`: `t* = t0 + h·i0/(i0 − i1)`; o erro do instante é `O(h² i'')` (interpolação linear) mais
-`dt·eventQuant/2` (quantização). Resultado (retificador de meia onda com carga RL, 50 Hz, R = 10 Ω, L = 30 mH, `dt` = 130–230 µs; `tests/fastsim-phase1.test.mjs`): erro do instante de extinção ≈ 0,5 µs contra ≈ 40 µs sem a localização (a extinção sem ela cai no contorno anterior do passo).
-Quando há reavaliação de fontes, os cruzamentos interpolados de diodos e tiristores usam o próximo múltiplo de `dt/nq` a partir do início do trecho, limitado pelo fim do trecho. Isso evita antecipar o acendimento. A quantização acrescenta menos de um intervalo da grade ao instante interpolado. Cruzamentos múltiplos sem mudança de sinal entre as extremidades podem escapar. Verifique a convergência ao reduzir `dt`.
+**Localização de eventos de diodos.** Ative *Eventos de fontes, PWM e relógios* para usar o seletor. O modelo JSON e o texto EVLM guardam `simulation.diodeLocalization`. Com `switchingEvents=false`, a escolha fica salva e o modo efetivo é `off`. Consulte `stats.diodeLocalization` para ver o modo efetivo.
+
+| Opção | Valor | Comportamento |
+|---|---|---|
+| Desativada | `off` | Verifica consistência nas fronteiras dos trechos, inclusive cortes de fontes, PWM e relógios. |
+| Rápida | `fast` | Padrão também para modelos antigos. Interpola uma vez. Sem amostrador usa múltiplos de `max(1,floor(nq/64))` unidades de dt/nq. Com amostrador usa o próximo múltiplo de dt/nq. |
+| Precisa (experimental) | `precise` | Refina o primeiro cruzamento detectado com secante e bisseção, sem arredondá-lo à grade do PWM. Pode elevar o custo de simulação. |
+
+O modo preciso procura a corrente direta cruzando a corrente de manutenção (zero para diodos) ou a tensão direta superando Vf, respeitando o comando do tiristor. Mantém a topologia anterior e reavalia o estado desde o início do trecho. Usa ZOH no ponto médio para fontes amostradas e solução analítica com expm1 nos trechos fracionários de um estado. A cada quatro tentativas usa bisseção. Exige intervalo de até 1e-13 s e resíduo do lado de saída de até 1e-12 A ou 1e-9 V. Esses limites locais não garantem o erro global da trajetória ou da tensão após a troca. Se 80 tentativas não bastarem, a simulação informa a falha. Eventos com intervalos sobrepostos no primeiro instante são aplicados juntos antes de resolver a consistência algébrica. O stepper usa `locateDiodes` e, para refinar, `preciseDiodes`.
+
+Os dois modos de localização dependem da condição nos extremos. Dois cruzamentos internos que retornam ao mesmo lado podem escapar. Confira a convergência reduzindo dt. O refinamento não muda as fugas nem a resolução configurada para o PWM. Veja o [estudo V2](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/blob/40bff8d894e52c4227a024c2e9e99c4e0edc46b4/scripts/validation/fastsim-diode-refinement/V2.md).
 
 **Sugestão e escolha automática de decimação multitaxa (`simulation.autoDecimation`, padrão `false`).** Ao iniciar a simulação o motor calcula, para cada rede
 (`network.timeConstants(sw)`, que usa `eigvals` de `assets/js/core/eigen.js` sobre `A` da topologia inicial; mecânica e térmica têm topologia única; a elétrica usa os
