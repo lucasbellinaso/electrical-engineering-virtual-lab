@@ -1,0 +1,1066 @@
+{
+  "eevl_main": "c686029f936e983e0820ea20498434396483e283",
+  "scope": "2 ms windows, gates and initial states taken from each FastSim run, no engineering acceptance bounds",
+  "results": [
+    {
+      "step_us": 1.0,
+      "mechanical_us": 10,
+      "fastsim_mode": "held",
+      "window_start_s": 0.02,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 12006,
+      "metrics": {
+        "ia": {
+          "max_abs": 8.302276022220667e-08,
+          "at_s": 0.021978,
+          "rms": 4.924607454924886e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 5.3587950077371715e-08,
+          "at_s": 0.021978,
+          "rms": 3.203101111081114e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 2.9434810144834955e-08,
+          "at_s": 0.021978,
+          "rms": 1.7217107156208402e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 1.2000180049653864e-07,
+          "at_s": 0.020024,
+          "rms": 3.495454930954388e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 1.2428653541747826e-08,
+          "at_s": 0.022,
+          "rms": 7.498361347064353e-09,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 1.005729328847984e-09,
+          "at_s": 0.022,
+          "rms": 4.602783568095434e-10,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "step_us": 1.0,
+      "mechanical_us": 10,
+      "fastsim_mode": "extrapolate",
+      "window_start_s": 0.02,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 12006,
+      "metrics": {
+        "ia": {
+          "max_abs": 8.302828824469088e-08,
+          "at_s": 0.021978,
+          "rms": 4.9247695586331424e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 5.359051069575571e-08,
+          "at_s": 0.021978,
+          "rms": 3.203169133628014e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 2.9437775772578334e-08,
+          "at_s": 0.021978,
+          "rms": 1.7218052923578374e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 1.2000180049653864e-07,
+          "at_s": 0.020024,
+          "rms": 3.4954549269067906e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 1.2428335770378075e-08,
+          "at_s": 0.022,
+          "rms": 7.498173719893195e-09,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 1.0057047744952087e-09,
+          "at_s": 0.022,
+          "rms": 4.602674225188671e-10,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "step_us": 1.0,
+      "mechanical_us": 10,
+      "fastsim_mode": "held",
+      "window_start_s": 0.1,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 12006,
+      "metrics": {
+        "ia": {
+          "max_abs": 0.0006071009862909094,
+          "at_s": 0.10200000000000001,
+          "rms": 0.000373019601831987,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 0.0002894131184127957,
+          "at_s": 0.10200000000000001,
+          "rms": 0.00018826955254507184,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 0.00031768786787811365,
+          "at_s": 0.10200000000000001,
+          "rms": 0.0001850588991660167,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 1.0093621085616178e-06,
+          "at_s": 0.101979,
+          "rms": 5.810335797885965e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 0.0018072771826380674,
+          "at_s": 0.10200000000000001,
+          "rms": 0.001107608473643653,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 0.00014909605347313004,
+          "at_s": 0.10200000000000001,
+          "rms": 6.860031044727427e-05,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "step_us": 1.0,
+      "mechanical_us": 5,
+      "fastsim_mode": "held",
+      "window_start_s": 0.1,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 12006,
+      "metrics": {
+        "ia": {
+          "max_abs": 0.0003035817795922213,
+          "at_s": 0.10200000000000001,
+          "rms": 0.00018667834747345384,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 0.00014469043792963987,
+          "at_s": 0.10200000000000001,
+          "rms": 9.420300279374407e-05,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 0.00015889134166258145,
+          "at_s": 0.10200000000000001,
+          "rms": 9.263001645538317e-05,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 5.647216312354431e-07,
+          "at_s": 0.101979,
+          "rms": 3.0232326582246323e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 0.0009037607192041719,
+          "at_s": 0.10200000000000001,
+          "rms": 0.0005543128516017253,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 7.463745630076346e-05,
+          "at_s": 0.10200000000000001,
+          "rms": 3.434356634260272e-05,
+          "count": 401,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "step_us": 1.0,
+      "mechanical_us": 1,
+      "fastsim_mode": "held",
+      "window_start_s": 0.1,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 12006,
+      "metrics": {
+        "ia": {
+          "max_abs": 6.067141446575164e-05,
+          "at_s": 0.10200000000000001,
+          "rms": 3.733852697608675e-05,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 2.891344753574998e-05,
+          "at_s": 0.10200000000000001,
+          "rms": 1.8839332163572323e-05,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 3.175796692866939e-05,
+          "at_s": 0.10200000000000001,
+          "rms": 1.8530040908567316e-05,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 2.0892059637844795e-07,
+          "at_s": 0.101979,
+          "rms": 8.695970935432263e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 0.0001806259700165569,
+          "at_s": 0.10200000000000001,
+          "rms": 0.00011087085098338371,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 1.5352784743072334e-05,
+          "at_s": 0.101978,
+          "rms": 6.938031481162387e-06,
+          "count": 2001,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "step_us": 1.0,
+      "mechanical_us": 10,
+      "fastsim_mode": "extrapolate",
+      "window_start_s": 0.1,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 12006,
+      "metrics": {
+        "ia": {
+          "max_abs": 4.784377902744552e-07,
+          "at_s": 0.10197500000000001,
+          "rms": 2.5780113780785126e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 2.2430249924099144e-07,
+          "at_s": 0.10197500000000001,
+          "rms": 1.2891847359099814e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 2.541364874097951e-07,
+          "at_s": 0.10197500000000001,
+          "rms": 1.292403762793607e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 1.1984002412646078e-07,
+          "at_s": 0.100079,
+          "rms": 4.85413066898922e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 1.4850429179702473e-06,
+          "at_s": 0.10197500000000001,
+          "rms": 7.717761768778515e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 3.373734465128564e-07,
+          "at_s": 0.10025,
+          "rms": 1.3292875243145813e-07,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "step_us": 1.0,
+      "mechanical_us": 5,
+      "fastsim_mode": "extrapolate",
+      "window_start_s": 0.1,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 12006,
+      "metrics": {
+        "ia": {
+          "max_abs": 1.0701901143050918e-07,
+          "at_s": 0.10197400000000001,
+          "rms": 5.1128719624332276e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 4.664039021662347e-08,
+          "at_s": 0.10197400000000001,
+          "rms": 2.407970250329733e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 6.037981847839546e-08,
+          "at_s": 0.10197400000000001,
+          "rms": 2.729980428125416e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 1.1998918125755154e-07,
+          "at_s": 0.100079,
+          "rms": 4.8692812429943585e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 3.8071763786007295e-07,
+          "at_s": 0.10197400000000001,
+          "rms": 1.6237465757029116e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 8.391289405551561e-07,
+          "at_s": 0.10132500000000001,
+          "rms": 2.521342014912552e-07,
+          "count": 401,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "step_us": 1.0,
+      "mechanical_us": 1,
+      "fastsim_mode": "extrapolate",
+      "window_start_s": 0.1,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 12006,
+      "metrics": {
+        "ia": {
+          "max_abs": 5.0785909699868625e-08,
+          "at_s": 0.10200000000000001,
+          "rms": 2.8290666727294892e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 2.104464424945718e-08,
+          "at_s": 0.101522,
+          "rms": 1.2523528661344496e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 3.076139698521274e-08,
+          "at_s": 0.10200000000000001,
+          "rms": 1.5987458712911775e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 1.2000100468867458e-07,
+          "at_s": 0.100027,
+          "rms": 4.871735854340496e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 2.1248417070296455e-07,
+          "at_s": 0.101872,
+          "rms": 9.324490870817371e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 8.485841469507704e-07,
+          "at_s": 0.101329,
+          "rms": 2.970624842529595e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "step_us": 1.0,
+      "mechanical_us": 10,
+      "fastsim_mode": "held",
+      "window_start_s": 0.6,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 11982,
+      "metrics": {
+        "ia": {
+          "max_abs": 0.0008579230590899621,
+          "at_s": 0.60164,
+          "rms": 0.0004848848325396676,
+          "count": 1997,
+          "skipped_near_edges": 4
+        },
+        "ib": {
+          "max_abs": 0.0007401221246752243,
+          "at_s": 0.60164,
+          "rms": 0.0004897299037091364,
+          "count": 1997,
+          "skipped_near_edges": 4
+        },
+        "ic": {
+          "max_abs": 0.00031072697311884667,
+          "at_s": 0.601642,
+          "rms": 0.000122299328635384,
+          "count": 1997,
+          "skipped_near_edges": 4
+        },
+        "vab": {
+          "max_abs": 0.006677846355103156,
+          "at_s": 0.601642,
+          "rms": 0.00014943601614831998,
+          "count": 1997,
+          "skipped_near_edges": 4
+        },
+        "torque": {
+          "max_abs": 0.002767316660258423,
+          "at_s": 0.60164,
+          "rms": 0.0016662355966765429,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 0.0002220212405603661,
+          "at_s": 0.602,
+          "rms": 0.000124475040585323,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "step_us": 1.0,
+      "mechanical_us": 5,
+      "fastsim_mode": "held",
+      "window_start_s": 0.6,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 12006,
+      "metrics": {
+        "ia": {
+          "max_abs": 0.0004290307204653822,
+          "at_s": 0.60164,
+          "rms": 0.000242713768966654,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 0.0003699300168431563,
+          "at_s": 0.60164,
+          "rms": 0.0002450396978759468,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 0.000155232512343062,
+          "at_s": 0.601642,
+          "rms": 6.10533102034991e-05,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 0.0067542082027785,
+          "at_s": 0.601642,
+          "rms": 0.00015099152944750518,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 0.0013836510229268129,
+          "at_s": 0.60164,
+          "rms": 0.0008337764947768958,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 0.00011107771121032783,
+          "at_s": 0.602,
+          "rms": 6.209260407816184e-05,
+          "count": 401,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "step_us": 1.0,
+      "mechanical_us": 1,
+      "fastsim_mode": "held",
+      "window_start_s": 0.6,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 12006,
+      "metrics": {
+        "ia": {
+          "max_abs": 8.602297037687439e-05,
+          "at_s": 0.601641,
+          "rms": 4.8680692461059055e-05,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 7.414830527352478e-05,
+          "at_s": 0.601641,
+          "rms": 4.913655557424448e-05,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 3.115283123555912e-05,
+          "at_s": 0.6016429999999999,
+          "rms": 1.2259219259079174e-05,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 0.008829044272545161,
+          "at_s": 0.601642,
+          "rms": 0.00019737410766414146,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 0.0002773651959939727,
+          "at_s": 0.601641,
+          "rms": 0.00016720956959698533,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 2.2275126752901997e-05,
+          "at_s": 0.602,
+          "rms": 1.2205670652358139e-05,
+          "count": 2001,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "step_us": 1.0,
+      "mechanical_us": 10,
+      "fastsim_mode": "extrapolate",
+      "window_start_s": 0.6,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 12006,
+      "metrics": {
+        "ia": {
+          "max_abs": 6.387405964147774e-06,
+          "at_s": 0.60002,
+          "rms": 4.568887200369686e-06,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 8.314248903129595e-06,
+          "at_s": 0.60002,
+          "rms": 5.1044361917754e-06,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 1.92684233812912e-06,
+          "at_s": 0.60002,
+          "rms": 8.57790956058809e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 0.009834795634390048,
+          "at_s": 0.601642,
+          "rms": 0.00021985777629201082,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 2.580311321817748e-05,
+          "at_s": 0.60002,
+          "rms": 1.6717313539020162e-05,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 2.3094808909718267e-06,
+          "at_s": 0.60195,
+          "rms": 1.2300518813157226e-06,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "step_us": 1.0,
+      "mechanical_us": 5,
+      "fastsim_mode": "extrapolate",
+      "window_start_s": 0.6,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 12006,
+      "metrics": {
+        "ia": {
+          "max_abs": 1.5927889296385445e-06,
+          "at_s": 0.600115,
+          "rms": 1.219203715700598e-06,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 2.0776356430829424e-06,
+          "at_s": 0.600015,
+          "rms": 1.353740910633276e-06,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 4.953050005696014e-07,
+          "at_s": 0.600015,
+          "rms": 2.5264444161372204e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 0.00983484803208512,
+          "at_s": 0.601642,
+          "rms": 0.0002198589496754422,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 6.4883431157292115e-06,
+          "at_s": 0.600015,
+          "rms": 4.448853195770351e-06,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 7.974806237598386e-07,
+          "at_s": 0.600015,
+          "rms": 3.304988003503026e-07,
+          "count": 401,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "step_us": 1.0,
+      "mechanical_us": 1,
+      "fastsim_mode": "extrapolate",
+      "window_start_s": 0.6,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 12006,
+      "metrics": {
+        "ia": {
+          "max_abs": 2.8257145107124515e-07,
+          "at_s": 0.601615,
+          "rms": 1.7525518619236317e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 2.733591832893012e-07,
+          "at_s": 0.6016159999999999,
+          "rms": 1.8372824178105646e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 1.8374606458593234e-07,
+          "at_s": 0.601783,
+          "rms": 7.761523281157487e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 0.009764721154226663,
+          "at_s": 0.601642,
+          "rms": 0.0002182912577312872,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 9.791256649904767e-07,
+          "at_s": 0.601565,
+          "rms": 6.111525849760314e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 8.050923128166687e-07,
+          "at_s": 0.600021,
+          "rms": 4.320082235141693e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "step_us": 1.0,
+      "mechanical_us": 10,
+      "fastsim_mode": "held",
+      "window_start_s": 0.9,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 11958,
+      "metrics": {
+        "ia": {
+          "max_abs": 1.1132757524734416e-06,
+          "at_s": 0.9016310000000001,
+          "rms": 7.392112700220076e-07,
+          "count": 1993,
+          "skipped_near_edges": 8
+        },
+        "ib": {
+          "max_abs": 4.135736810351176e-06,
+          "at_s": 0.90113,
+          "rms": 3.132704227821489e-06,
+          "count": 1993,
+          "skipped_near_edges": 8
+        },
+        "ic": {
+          "max_abs": 3.3021997909443712e-06,
+          "at_s": 0.90093,
+          "rms": 2.464355207772595e-06,
+          "count": 1993,
+          "skipped_near_edges": 8
+        },
+        "vab": {
+          "max_abs": 1.1964641544182086e-07,
+          "at_s": 0.9000250000000001,
+          "rms": 7.68909091881216e-08,
+          "count": 1993,
+          "skipped_near_edges": 8
+        },
+        "torque": {
+          "max_abs": 1.2966091299304594e-05,
+          "at_s": 0.90113,
+          "rms": 9.843617132742246e-06,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 1.2603322687709806e-06,
+          "at_s": 0.90176,
+          "rms": 6.053865512376766e-07,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "step_us": 1.0,
+      "mechanical_us": 5,
+      "fastsim_mode": "held",
+      "window_start_s": 0.9,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 11958,
+      "metrics": {
+        "ia": {
+          "max_abs": 5.881948195174402e-07,
+          "at_s": 0.901676,
+          "rms": 3.877766972870753e-07,
+          "count": 1993,
+          "skipped_near_edges": 8
+        },
+        "ib": {
+          "max_abs": 2.235620061963317e-06,
+          "at_s": 0.90113,
+          "rms": 1.7116492088351095e-06,
+          "count": 1993,
+          "skipped_near_edges": 8
+        },
+        "ic": {
+          "max_abs": 1.7886776539910443e-06,
+          "at_s": 0.90103,
+          "rms": 1.3596545977600467e-06,
+          "count": 1993,
+          "skipped_near_edges": 8
+        },
+        "vab": {
+          "max_abs": 1.198269501401228e-07,
+          "at_s": 0.900041,
+          "rms": 7.801121508109447e-08,
+          "count": 1993,
+          "skipped_near_edges": 8
+        },
+        "torque": {
+          "max_abs": 7.0577895669998725e-06,
+          "at_s": 0.90113,
+          "rms": 5.390760182213866e-06,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 7.347508557131732e-07,
+          "at_s": 0.900225,
+          "rms": 4.238027541277323e-07,
+          "count": 401,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "step_us": 1.0,
+      "mechanical_us": 1,
+      "fastsim_mode": "held",
+      "window_start_s": 0.9,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 12006,
+      "metrics": {
+        "ia": {
+          "max_abs": 1.5295304267581855e-07,
+          "at_s": 0.901926,
+          "rms": 9.324167569528478e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 6.325271075802164e-07,
+          "at_s": 0.901328,
+          "rms": 5.054504733225602e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 5.195551651127062e-07,
+          "at_s": 0.901128,
+          "rms": 4.199307850649577e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 1.1998122317891102e-07,
+          "at_s": 0.900041,
+          "rms": 7.882835744915402e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 2.045329742017543e-06,
+          "at_s": 0.901427,
+          "rms": 1.606379409124034e-06,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 8.400093776117501e-07,
+          "at_s": 0.901616,
+          "rms": 4.808630378033742e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "step_us": 1.0,
+      "mechanical_us": 10,
+      "fastsim_mode": "extrapolate",
+      "window_start_s": 0.9,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 12006,
+      "metrics": {
+        "ia": {
+          "max_abs": 9.808359191509908e-08,
+          "at_s": 0.90192,
+          "rms": 3.0013506849469935e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 4.3887391587560387e-07,
+          "at_s": 0.90192,
+          "rms": 1.8071175917634557e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 3.4079151767230087e-07,
+          "at_s": 0.90192,
+          "rms": 1.7309111730653595e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 1.2002203675365308e-07,
+          "at_s": 0.90134,
+          "rms": 7.906161639992644e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 1.3664810154523366e-06,
+          "at_s": 0.90192,
+          "rms": 6.123135570704253e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 9.628777348780204e-07,
+          "at_s": 0.90162,
+          "rms": 5.568465236598446e-07,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "step_us": 1.0,
+      "mechanical_us": 5,
+      "fastsim_mode": "extrapolate",
+      "window_start_s": 0.9,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 11958,
+      "metrics": {
+        "ia": {
+          "max_abs": 6.97953033146348e-08,
+          "at_s": 0.901966,
+          "rms": 1.94159900036194e-08,
+          "count": 1993,
+          "skipped_near_edges": 8
+        },
+        "ib": {
+          "max_abs": 3.7522363438569073e-07,
+          "at_s": 0.901965,
+          "rms": 2.0173571871627571e-07,
+          "count": 1993,
+          "skipped_near_edges": 8
+        },
+        "ic": {
+          "max_abs": 3.063810458669991e-07,
+          "at_s": 0.901915,
+          "rms": 1.8913897663832663e-07,
+          "count": 1993,
+          "skipped_near_edges": 8
+        },
+        "vab": {
+          "max_abs": 1.200326096295612e-07,
+          "at_s": 0.900041,
+          "rms": 7.923312104599068e-08,
+          "count": 1993,
+          "skipped_near_edges": 8
+        },
+        "torque": {
+          "max_abs": 1.176180280282324e-06,
+          "at_s": 0.901915,
+          "rms": 6.57019995020136e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 9.496341561998634e-07,
+          "at_s": 0.90162,
+          "rms": 5.403932281167544e-07,
+          "count": 401,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "step_us": 1.0,
+      "mechanical_us": 1,
+      "fastsim_mode": "extrapolate",
+      "window_start_s": 0.9,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 11958,
+      "metrics": {
+        "ia": {
+          "max_abs": 6.294444077070693e-08,
+          "at_s": 0.902,
+          "rms": 2.298384739226644e-08,
+          "count": 1993,
+          "skipped_near_edges": 8
+        },
+        "ib": {
+          "max_abs": 3.4675967697239685e-07,
+          "at_s": 0.902,
+          "rms": 2.1034661292800013e-07,
+          "count": 1993,
+          "skipped_near_edges": 8
+        },
+        "ic": {
+          "max_abs": 2.8423811659905596e-07,
+          "at_s": 0.901968,
+          "rms": 1.9326001911965422e-07,
+          "count": 1993,
+          "skipped_near_edges": 8
+        },
+        "vab": {
+          "max_abs": 1.2002124094578903e-07,
+          "at_s": 0.900026,
+          "rms": 7.923583129005279e-08,
+          "count": 1993,
+          "skipped_near_edges": 8
+        },
+        "torque": {
+          "max_abs": 1.087332380578232e-06,
+          "at_s": 0.901969,
+          "rms": 6.786615649928355e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 9.316256779356991e-07,
+          "at_s": 0.901616,
+          "rms": 5.158262561932232e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        }
+      }
+    }
+  ]
+}
