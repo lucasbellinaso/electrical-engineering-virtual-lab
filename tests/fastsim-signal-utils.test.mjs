@@ -170,7 +170,11 @@ test('sigswitch: o desenho escreve cada entrada (0, 1, 2... ou 1..n com base 1; 
     }
   }
   const th = draw({ criterion: '>=', symbolStyle: 'box' });
-  assert.deepEqual(th.texts.filter((t) => t !== '≥ t').sort(), ['0', '1', 'ctrl'], 'limiar (retângulo): 1 = condição verdadeira (u1), 0 = falsa (u3), sem u1/u3');
+  assert.deepEqual(th.texts.filter((t) => t !== 'ctrl ≥ 0').sort(), ['0', '1', 'ctrl'], 'limiar (retângulo): 1 = condição verdadeira (u1), 0 = falsa (u3), sem u1/u3');
   assert.deepEqual([...draw({ criterion: '>=', symbolStyle: 'blade' }).texts.filter((t) => /^[01]$|^ctrl$/.test(t))].sort(), ['0', '1', 'ctrl'], 'limiar (chavezinha)');
+  assert.ok(draw({ criterion: '>=', symbolStyle: 'box' }).texts.includes('ctrl ≥ 0'), 'condição escrita com ctrl e o limiar');
+  assert.ok(draw({ criterion: '>', threshold: '2.5', symbolStyle: 'box' }).texts.includes('ctrl > 2.5'));
+  assert.ok(draw({ criterion: '~=0', symbolStyle: 'box' }).texts.includes('ctrl ≠ 0'));
+  assert.ok(!['box', 'blade'].some((st) => draw({ criterion: '>=', symbolStyle: st }).texts.includes('≥ t')), 'sem "t" (tempo)');
   assert.ok(!draw({ criterion: '>=' }).texts.some((t) => /^u\d$/.test(t)), 'padrão: sem u1/u3 escritos');
 });

@@ -55,7 +55,7 @@ export function polyTex(s, v = 's') {
   });
   return out || '0';
 }
-const DEFAULTS = {'+': '+', '−': '-', '-': '-', '×': '\\times', 'Σ': '\\Sigma', '≠0': '\\neq 0', '> t': '>t', '≥ t': '\\geq t', '>': '>', '<': '<', '>=': '\\geq', '<=': '\\leq', '~=': '\\neq', '==': '=', '3~': '3\\sim', 'M': 'M'};
+const DEFAULTS = {'+': '+', '−': '-', '-': '-', '×': '\\times', 'Σ': '\\Sigma', '≠0': '\\neq 0', '>': '>', '<': '<', '>=': '\\geq', '<=': '\\leq', '~=': '\\neq', '==': '=', '3~': '3\\sim', 'M': 'M'};
 /** LaTeX for a plain label the symbol already had: known symbols mapped, anything else upright text. */
 export const plainTex = (s) => DEFAULTS[String(s)] ?? rm(s);
 /** Free display text uses the same explicit $...$ math convention as canvas notes. */

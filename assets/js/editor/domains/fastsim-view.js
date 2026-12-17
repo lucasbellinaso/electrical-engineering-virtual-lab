@@ -346,7 +346,11 @@ const BLOCK = {
   // command pin is named `ctrl` (the pin id, the same sigla in pt, en and es, like `rst` / `hold` of the integrator). The command is below in both modes.
   sigswitch: ({text, p, W, H, spec}) => {
     const index = p.criterion === 'index', base = p.base === '1' || p.base === 1 ? 1 : 0;
-    if (!index) text(p.criterion === '~=0' ? '≠0' : p.criterion === '>' ? '> t' : '≥ t', 'mid', 'mid', 12);
+    if (!index) {   // the condition, written with the pin's name and the configured threshold (never `t`: in a simulator it is time)
+      const thr = short(String(p.threshold ?? '0').trim() || '0', 3), op = p.criterion === '>' ? '>' : '≥';
+      if (p.criterion === '~=0') text('ctrl ≠ 0', 25, 'mid', 9, {anchor: 'start', tex: rm('ctrl') + '\\neq 0'});
+      else text(`ctrl ${op} ${thr}`, 25, 'mid', 9, {anchor: 'start', tex: rm('ctrl') + (op === '>' ? '>' : '\\geq ') + exprTex(thr)});
+    }
     spec.ports.filter((q) => q.kind === 'in' || q.id === 'ctrl' || /^u\d+$/.test(q.id)).forEach((q, k) => {
       if (q.id === 'ctrl') { if (q.offset.y >= H) text('ctrl', W / 2, H - 17, 8, {tex: rm('ctrl')}); else text('ctrl', 14, q.offset.y, 8, {anchor: 'start', tex: rm('ctrl')}); }
       else if (index) text(String(base + k), 14, q.offset.y, 9, {anchor: 'start'});
