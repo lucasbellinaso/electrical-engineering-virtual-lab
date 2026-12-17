@@ -1,0 +1,1473 @@
+{
+  "node": "v24.24.0",
+  "platform": "linux",
+  "arch": "x64",
+  "warmupSteps": 30000,
+  "stepsPerSample": 10000,
+  "results": {
+    "linearcurrent": [
+      {
+        "ms": 0.48935499999993226,
+        "stats": {
+          "topologies": 1,
+          "cacheHits": 39999,
+          "cacheMisses": 1,
+          "buildMs": 1.471381000000008,
+          "subSteps": 0,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999999999966
+        ]
+      },
+      {
+        "ms": 0.4864910000001146,
+        "stats": {
+          "topologies": 1,
+          "cacheHits": 49999,
+          "cacheMisses": 1,
+          "buildMs": 1.471381000000008,
+          "subSteps": 0,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999999999966
+        ]
+      },
+      {
+        "ms": 0.5781379999998535,
+        "stats": {
+          "topologies": 1,
+          "cacheHits": 59999,
+          "cacheMisses": 1,
+          "buildMs": 1.471381000000008,
+          "subSteps": 0,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999999999966
+        ]
+      },
+      {
+        "ms": 0.576535000000149,
+        "stats": {
+          "topologies": 1,
+          "cacheHits": 69999,
+          "cacheMisses": 1,
+          "buildMs": 1.471381000000008,
+          "subSteps": 0,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999999999966
+        ]
+      },
+      {
+        "ms": 0.5041769999997996,
+        "stats": {
+          "topologies": 1,
+          "cacheHits": 79999,
+          "cacheMisses": 1,
+          "buildMs": 1.471381000000008,
+          "subSteps": 0,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999999999966
+        ]
+      },
+      {
+        "ms": 0.5019940000001952,
+        "stats": {
+          "topologies": 1,
+          "cacheHits": 89999,
+          "cacheMisses": 1,
+          "buildMs": 1.471381000000008,
+          "subSteps": 0,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999999999966
+        ]
+      },
+      {
+        "ms": 0.5082240000001548,
+        "stats": {
+          "topologies": 1,
+          "cacheHits": 99999,
+          "cacheMisses": 1,
+          "buildMs": 1.471381000000008,
+          "subSteps": 0,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999999999966
+        ]
+      },
+      {
+        "ms": 0.5014230000006137,
+        "stats": {
+          "topologies": 1,
+          "cacheHits": 109999,
+          "cacheMisses": 1,
+          "buildMs": 1.471381000000008,
+          "subSteps": 0,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999999999966
+        ]
+      },
+      {
+        "ms": 0.4996499999997468,
+        "stats": {
+          "topologies": 1,
+          "cacheHits": 119999,
+          "cacheMisses": 1,
+          "buildMs": 1.471381000000008,
+          "subSteps": 0,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999999999966
+        ]
+      },
+      {
+        "ms": 0.5971250000002328,
+        "stats": {
+          "topologies": 1,
+          "cacheHits": 129999,
+          "cacheMisses": 1,
+          "buildMs": 1.471381000000008,
+          "subSteps": 0,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999999999966
+        ]
+      },
+      {
+        "ms": 0.4850690000002942,
+        "stats": {
+          "topologies": 1,
+          "cacheHits": 139999,
+          "cacheMisses": 1,
+          "buildMs": 1.471381000000008,
+          "subSteps": 0,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999999999966
+        ]
+      }
+    ],
+    "linearbracket": [
+      {
+        "ms": 0.5119389999999839,
+        "stats": {
+          "diodeRefinementTrials": 0,
+          "diodeRefinementRoots": 0,
+          "topologies": 1,
+          "cacheHits": 39999,
+          "cacheMisses": 1,
+          "buildMs": 0.6417519999999968,
+          "subSteps": 0,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999999999966
+        ]
+      },
+      {
+        "ms": 0.5032860000001165,
+        "stats": {
+          "diodeRefinementTrials": 0,
+          "diodeRefinementRoots": 0,
+          "topologies": 1,
+          "cacheHits": 49999,
+          "cacheMisses": 1,
+          "buildMs": 0.6417519999999968,
+          "subSteps": 0,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999999999966
+        ]
+      },
+      {
+        "ms": 0.6154430000001412,
+        "stats": {
+          "diodeRefinementTrials": 0,
+          "diodeRefinementRoots": 0,
+          "topologies": 1,
+          "cacheHits": 59999,
+          "cacheMisses": 1,
+          "buildMs": 0.6417519999999968,
+          "subSteps": 0,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999999999966
+        ]
+      },
+      {
+        "ms": 0.5670409999997901,
+        "stats": {
+          "diodeRefinementTrials": 0,
+          "diodeRefinementRoots": 0,
+          "topologies": 1,
+          "cacheHits": 69999,
+          "cacheMisses": 1,
+          "buildMs": 0.6417519999999968,
+          "subSteps": 0,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999999999966
+        ]
+      },
+      {
+        "ms": 0.48527899999999136,
+        "stats": {
+          "diodeRefinementTrials": 0,
+          "diodeRefinementRoots": 0,
+          "topologies": 1,
+          "cacheHits": 79999,
+          "cacheMisses": 1,
+          "buildMs": 0.6417519999999968,
+          "subSteps": 0,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999999999966
+        ]
+      },
+      {
+        "ms": 0.5201409999999669,
+        "stats": {
+          "diodeRefinementTrials": 0,
+          "diodeRefinementRoots": 0,
+          "topologies": 1,
+          "cacheHits": 89999,
+          "cacheMisses": 1,
+          "buildMs": 0.6417519999999968,
+          "subSteps": 0,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999999999966
+        ]
+      },
+      {
+        "ms": 0.49777799999992567,
+        "stats": {
+          "diodeRefinementTrials": 0,
+          "diodeRefinementRoots": 0,
+          "topologies": 1,
+          "cacheHits": 99999,
+          "cacheMisses": 1,
+          "buildMs": 0.6417519999999968,
+          "subSteps": 0,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999999999966
+        ]
+      },
+      {
+        "ms": 0.4878840000001219,
+        "stats": {
+          "diodeRefinementTrials": 0,
+          "diodeRefinementRoots": 0,
+          "topologies": 1,
+          "cacheHits": 109999,
+          "cacheMisses": 1,
+          "buildMs": 0.6417519999999968,
+          "subSteps": 0,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999999999966
+        ]
+      },
+      {
+        "ms": 0.48854499999924883,
+        "stats": {
+          "diodeRefinementTrials": 0,
+          "diodeRefinementRoots": 0,
+          "topologies": 1,
+          "cacheHits": 119999,
+          "cacheMisses": 1,
+          "buildMs": 0.6417519999999968,
+          "subSteps": 0,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999999999966
+        ]
+      },
+      {
+        "ms": 0.5088850000001912,
+        "stats": {
+          "diodeRefinementTrials": 0,
+          "diodeRefinementRoots": 0,
+          "topologies": 1,
+          "cacheHits": 129999,
+          "cacheMisses": 1,
+          "buildMs": 0.6417519999999968,
+          "subSteps": 0,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999999999966
+        ]
+      },
+      {
+        "ms": 0.5291449999995166,
+        "stats": {
+          "diodeRefinementTrials": 0,
+          "diodeRefinementRoots": 0,
+          "topologies": 1,
+          "cacheHits": 139999,
+          "cacheMisses": 1,
+          "buildMs": 0.6417519999999968,
+          "subSteps": 0,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999999999966
+        ]
+      }
+    ],
+    "inactivecurrent": [
+      {
+        "ms": 1.717437000000018,
+        "stats": {
+          "topologies": 1,
+          "cacheHits": 39999,
+          "cacheMisses": 1,
+          "buildMs": 0.3208450000000056,
+          "subSteps": 40000,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999899999995
+        ]
+      },
+      {
+        "ms": 1.7584969999998066,
+        "stats": {
+          "topologies": 1,
+          "cacheHits": 49999,
+          "cacheMisses": 1,
+          "buildMs": 0.3208450000000056,
+          "subSteps": 50000,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999899999995
+        ]
+      },
+      {
+        "ms": 1.7479410000000826,
+        "stats": {
+          "topologies": 1,
+          "cacheHits": 59999,
+          "cacheMisses": 1,
+          "buildMs": 0.3208450000000056,
+          "subSteps": 60000,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999899999995
+        ]
+      },
+      {
+        "ms": 1.7276810000003024,
+        "stats": {
+          "topologies": 1,
+          "cacheHits": 69999,
+          "cacheMisses": 1,
+          "buildMs": 0.3208450000000056,
+          "subSteps": 70000,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999899999995
+        ]
+      },
+      {
+        "ms": 1.7514970000001995,
+        "stats": {
+          "topologies": 1,
+          "cacheHits": 79999,
+          "cacheMisses": 1,
+          "buildMs": 0.3208450000000056,
+          "subSteps": 80000,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999899999995
+        ]
+      },
+      {
+        "ms": 1.8120859999999084,
+        "stats": {
+          "topologies": 1,
+          "cacheHits": 89999,
+          "cacheMisses": 1,
+          "buildMs": 0.3208450000000056,
+          "subSteps": 90000,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999899999995
+        ]
+      },
+      {
+        "ms": 1.6829449999995632,
+        "stats": {
+          "topologies": 1,
+          "cacheHits": 99999,
+          "cacheMisses": 1,
+          "buildMs": 0.3208450000000056,
+          "subSteps": 100000,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999899999995
+        ]
+      },
+      {
+        "ms": 1.6801210000003266,
+        "stats": {
+          "topologies": 1,
+          "cacheHits": 109999,
+          "cacheMisses": 1,
+          "buildMs": 0.3208450000000056,
+          "subSteps": 110000,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999899999995
+        ]
+      },
+      {
+        "ms": 1.6937500000003638,
+        "stats": {
+          "topologies": 1,
+          "cacheHits": 119999,
+          "cacheMisses": 1,
+          "buildMs": 0.3208450000000056,
+          "subSteps": 120000,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999899999995
+        ]
+      },
+      {
+        "ms": 1.984041000000616,
+        "stats": {
+          "topologies": 1,
+          "cacheHits": 129999,
+          "cacheMisses": 1,
+          "buildMs": 0.3208450000000056,
+          "subSteps": 130000,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999899999995
+        ]
+      },
+      {
+        "ms": 1.9822990000002392,
+        "stats": {
+          "topologies": 1,
+          "cacheHits": 139999,
+          "cacheMisses": 1,
+          "buildMs": 0.3208450000000056,
+          "subSteps": 140000,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999899999995
+        ]
+      }
+    ],
+    "inactivebracket": [
+      {
+        "ms": 1.9987530000000788,
+        "stats": {
+          "diodeRefinementTrials": 0,
+          "diodeRefinementRoots": 0,
+          "topologies": 1,
+          "cacheHits": 39999,
+          "cacheMisses": 1,
+          "buildMs": 0.4071439999999882,
+          "subSteps": 40000,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999899999995
+        ]
+      },
+      {
+        "ms": 2.273280000000341,
+        "stats": {
+          "diodeRefinementTrials": 0,
+          "diodeRefinementRoots": 0,
+          "topologies": 1,
+          "cacheHits": 49999,
+          "cacheMisses": 1,
+          "buildMs": 0.4071439999999882,
+          "subSteps": 50000,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999899999995
+        ]
+      },
+      {
+        "ms": 2.006554999999935,
+        "stats": {
+          "diodeRefinementTrials": 0,
+          "diodeRefinementRoots": 0,
+          "topologies": 1,
+          "cacheHits": 59999,
+          "cacheMisses": 1,
+          "buildMs": 0.4071439999999882,
+          "subSteps": 60000,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999899999995
+        ]
+      },
+      {
+        "ms": 1.8429419999997663,
+        "stats": {
+          "diodeRefinementTrials": 0,
+          "diodeRefinementRoots": 0,
+          "topologies": 1,
+          "cacheHits": 69999,
+          "cacheMisses": 1,
+          "buildMs": 0.4071439999999882,
+          "subSteps": 70000,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999899999995
+        ]
+      },
+      {
+        "ms": 1.9472969999997076,
+        "stats": {
+          "diodeRefinementTrials": 0,
+          "diodeRefinementRoots": 0,
+          "topologies": 1,
+          "cacheHits": 79999,
+          "cacheMisses": 1,
+          "buildMs": 0.4071439999999882,
+          "subSteps": 80000,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999899999995
+        ]
+      },
+      {
+        "ms": 1.89726200000041,
+        "stats": {
+          "diodeRefinementTrials": 0,
+          "diodeRefinementRoots": 0,
+          "topologies": 1,
+          "cacheHits": 89999,
+          "cacheMisses": 1,
+          "buildMs": 0.4071439999999882,
+          "subSteps": 90000,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999899999995
+        ]
+      },
+      {
+        "ms": 1.8248050000001967,
+        "stats": {
+          "diodeRefinementTrials": 0,
+          "diodeRefinementRoots": 0,
+          "topologies": 1,
+          "cacheHits": 99999,
+          "cacheMisses": 1,
+          "buildMs": 0.4071439999999882,
+          "subSteps": 100000,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999899999995
+        ]
+      },
+      {
+        "ms": 1.8186260000002221,
+        "stats": {
+          "diodeRefinementTrials": 0,
+          "diodeRefinementRoots": 0,
+          "topologies": 1,
+          "cacheHits": 109999,
+          "cacheMisses": 1,
+          "buildMs": 0.4071439999999882,
+          "subSteps": 110000,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999899999995
+        ]
+      },
+      {
+        "ms": 1.8367329999991853,
+        "stats": {
+          "diodeRefinementTrials": 0,
+          "diodeRefinementRoots": 0,
+          "topologies": 1,
+          "cacheHits": 119999,
+          "cacheMisses": 1,
+          "buildMs": 0.4071439999999882,
+          "subSteps": 120000,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999899999995
+        ]
+      },
+      {
+        "ms": 2.0381209999995917,
+        "stats": {
+          "diodeRefinementTrials": 0,
+          "diodeRefinementRoots": 0,
+          "topologies": 1,
+          "cacheHits": 129999,
+          "cacheMisses": 1,
+          "buildMs": 0.4071439999999882,
+          "subSteps": 130000,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999899999995
+        ]
+      },
+      {
+        "ms": 1.900036999999429,
+        "stats": {
+          "diodeRefinementTrials": 0,
+          "diodeRefinementRoots": 0,
+          "topologies": 1,
+          "cacheHits": 139999,
+          "cacheMisses": 1,
+          "buildMs": 0.4071439999999882,
+          "subSteps": 140000,
+          "recoverySplits": 0,
+          "tauCacheSize": 0,
+          "tauHits": 0,
+          "tauMisses": 0,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 0,
+          "segments": []
+        },
+        "x": [
+          -9.999999899999995
+        ]
+      }
+    ],
+    "switchingcurrent": [
+      {
+        "ms": 5.847213000000011,
+        "stats": {
+          "topologies": 2,
+          "cacheHits": 47996,
+          "cacheMisses": 2,
+          "buildMs": 1.586753999999985,
+          "subSteps": 43999,
+          "recoverySplits": 0,
+          "tauCacheSize": 6,
+          "tauHits": 7992,
+          "tauMisses": 6,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 3999,
+          "segments": []
+        },
+        "x": [
+          1.00899100899101
+        ]
+      },
+      {
+        "ms": 2.7133429999998953,
+        "stats": {
+          "topologies": 2,
+          "cacheHits": 59996,
+          "cacheMisses": 2,
+          "buildMs": 1.586753999999985,
+          "subSteps": 54999,
+          "recoverySplits": 0,
+          "tauCacheSize": 6,
+          "tauHits": 9992,
+          "tauMisses": 6,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 4999,
+          "segments": []
+        },
+        "x": [
+          1.00899100899101
+        ]
+      },
+      {
+        "ms": 2.7723900000000867,
+        "stats": {
+          "topologies": 2,
+          "cacheHits": 71996,
+          "cacheMisses": 2,
+          "buildMs": 1.586753999999985,
+          "subSteps": 65999,
+          "recoverySplits": 0,
+          "tauCacheSize": 6,
+          "tauHits": 11992,
+          "tauMisses": 6,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 5999,
+          "segments": []
+        },
+        "x": [
+          1.00899100899101
+        ]
+      },
+      {
+        "ms": 2.815172999999959,
+        "stats": {
+          "topologies": 2,
+          "cacheHits": 83996,
+          "cacheMisses": 2,
+          "buildMs": 1.586753999999985,
+          "subSteps": 76999,
+          "recoverySplits": 0,
+          "tauCacheSize": 6,
+          "tauHits": 13992,
+          "tauMisses": 6,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 6999,
+          "segments": []
+        },
+        "x": [
+          1.00899100899101
+        ]
+      },
+      {
+        "ms": 2.5885880000000725,
+        "stats": {
+          "topologies": 2,
+          "cacheHits": 95996,
+          "cacheMisses": 2,
+          "buildMs": 1.586753999999985,
+          "subSteps": 87999,
+          "recoverySplits": 0,
+          "tauCacheSize": 6,
+          "tauHits": 15992,
+          "tauMisses": 6,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 7999,
+          "segments": []
+        },
+        "x": [
+          1.00899100899101
+        ]
+      },
+      {
+        "ms": 2.490813000000344,
+        "stats": {
+          "topologies": 2,
+          "cacheHits": 107996,
+          "cacheMisses": 2,
+          "buildMs": 1.586753999999985,
+          "subSteps": 98999,
+          "recoverySplits": 0,
+          "tauCacheSize": 6,
+          "tauHits": 17992,
+          "tauMisses": 6,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 8999,
+          "segments": []
+        },
+        "x": [
+          1.00899100899101
+        ]
+      },
+      {
+        "ms": 2.430873999999676,
+        "stats": {
+          "topologies": 2,
+          "cacheHits": 119996,
+          "cacheMisses": 2,
+          "buildMs": 1.586753999999985,
+          "subSteps": 109999,
+          "recoverySplits": 0,
+          "tauCacheSize": 6,
+          "tauHits": 19992,
+          "tauMisses": 6,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 9999,
+          "segments": []
+        },
+        "x": [
+          1.00899100899101
+        ]
+      },
+      {
+        "ms": 2.457282999999734,
+        "stats": {
+          "topologies": 2,
+          "cacheHits": 131996,
+          "cacheMisses": 2,
+          "buildMs": 1.586753999999985,
+          "subSteps": 120999,
+          "recoverySplits": 0,
+          "tauCacheSize": 6,
+          "tauHits": 21992,
+          "tauMisses": 6,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 10999,
+          "segments": []
+        },
+        "x": [
+          1.00899100899101
+        ]
+      },
+      {
+        "ms": 2.438224999999875,
+        "stats": {
+          "topologies": 2,
+          "cacheHits": 143996,
+          "cacheMisses": 2,
+          "buildMs": 1.586753999999985,
+          "subSteps": 131999,
+          "recoverySplits": 0,
+          "tauCacheSize": 6,
+          "tauHits": 23992,
+          "tauMisses": 6,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 11999,
+          "segments": []
+        },
+        "x": [
+          1.00899100899101
+        ]
+      },
+      {
+        "ms": 2.7873829999998634,
+        "stats": {
+          "topologies": 2,
+          "cacheHits": 155996,
+          "cacheMisses": 2,
+          "buildMs": 1.586753999999985,
+          "subSteps": 142999,
+          "recoverySplits": 0,
+          "tauCacheSize": 6,
+          "tauHits": 25992,
+          "tauMisses": 6,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 12999,
+          "segments": []
+        },
+        "x": [
+          1.00899100899101
+        ]
+      },
+      {
+        "ms": 2.716987999999219,
+        "stats": {
+          "topologies": 2,
+          "cacheHits": 167996,
+          "cacheMisses": 2,
+          "buildMs": 1.586753999999985,
+          "subSteps": 153999,
+          "recoverySplits": 0,
+          "tauCacheSize": 6,
+          "tauHits": 27992,
+          "tauMisses": 6,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 13999,
+          "segments": []
+        },
+        "x": [
+          1.00899100899101
+        ]
+      }
+    ],
+    "switchingbracket": [
+      {
+        "ms": 490.55335799999966,
+        "stats": {
+          "diodeRefinementTrials": 127962,
+          "diodeRefinementRoots": 3999,
+          "topologies": 2,
+          "cacheHits": 51995,
+          "cacheMisses": 2,
+          "buildMs": 0.8906809999999581,
+          "subSteps": 43999,
+          "recoverySplits": 0,
+          "tauCacheSize": 6,
+          "tauHits": 7992,
+          "tauMisses": 6,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 3999,
+          "segments": []
+        },
+        "x": [
+          1.00899100899101
+        ]
+      },
+      {
+        "ms": 517.1217499999998,
+        "stats": {
+          "diodeRefinementTrials": 159962,
+          "diodeRefinementRoots": 4999,
+          "topologies": 2,
+          "cacheHits": 64995,
+          "cacheMisses": 2,
+          "buildMs": 0.8906809999999581,
+          "subSteps": 54999,
+          "recoverySplits": 0,
+          "tauCacheSize": 6,
+          "tauHits": 9992,
+          "tauMisses": 6,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 4999,
+          "segments": []
+        },
+        "x": [
+          1.00899100899101
+        ]
+      },
+      {
+        "ms": 484.02281700000003,
+        "stats": {
+          "diodeRefinementTrials": 191962,
+          "diodeRefinementRoots": 5999,
+          "topologies": 2,
+          "cacheHits": 77995,
+          "cacheMisses": 2,
+          "buildMs": 0.8906809999999581,
+          "subSteps": 65999,
+          "recoverySplits": 0,
+          "tauCacheSize": 6,
+          "tauHits": 11992,
+          "tauMisses": 6,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 5999,
+          "segments": []
+        },
+        "x": [
+          1.00899100899101
+        ]
+      },
+      {
+        "ms": 486.712485,
+        "stats": {
+          "diodeRefinementTrials": 223962,
+          "diodeRefinementRoots": 6999,
+          "topologies": 2,
+          "cacheHits": 90995,
+          "cacheMisses": 2,
+          "buildMs": 0.8906809999999581,
+          "subSteps": 76999,
+          "recoverySplits": 0,
+          "tauCacheSize": 6,
+          "tauHits": 13992,
+          "tauMisses": 6,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 6999,
+          "segments": []
+        },
+        "x": [
+          1.00899100899101
+        ]
+      },
+      {
+        "ms": 482.2101299999995,
+        "stats": {
+          "diodeRefinementTrials": 255962,
+          "diodeRefinementRoots": 7999,
+          "topologies": 2,
+          "cacheHits": 103995,
+          "cacheMisses": 2,
+          "buildMs": 0.8906809999999581,
+          "subSteps": 87999,
+          "recoverySplits": 0,
+          "tauCacheSize": 6,
+          "tauHits": 15992,
+          "tauMisses": 6,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 7999,
+          "segments": []
+        },
+        "x": [
+          1.00899100899101
+        ]
+      },
+      {
+        "ms": 472.7360750000007,
+        "stats": {
+          "diodeRefinementTrials": 287962,
+          "diodeRefinementRoots": 8999,
+          "topologies": 2,
+          "cacheHits": 116995,
+          "cacheMisses": 2,
+          "buildMs": 0.8906809999999581,
+          "subSteps": 98999,
+          "recoverySplits": 0,
+          "tauCacheSize": 6,
+          "tauHits": 17992,
+          "tauMisses": 6,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 8999,
+          "segments": []
+        },
+        "x": [
+          1.00899100899101
+        ]
+      },
+      {
+        "ms": 459.6796889999996,
+        "stats": {
+          "diodeRefinementTrials": 319962,
+          "diodeRefinementRoots": 9999,
+          "topologies": 2,
+          "cacheHits": 129995,
+          "cacheMisses": 2,
+          "buildMs": 0.8906809999999581,
+          "subSteps": 109999,
+          "recoverySplits": 0,
+          "tauCacheSize": 6,
+          "tauHits": 19992,
+          "tauMisses": 6,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 9999,
+          "segments": []
+        },
+        "x": [
+          1.00899100899101
+        ]
+      },
+      {
+        "ms": 463.40785400000004,
+        "stats": {
+          "diodeRefinementTrials": 351962,
+          "diodeRefinementRoots": 10999,
+          "topologies": 2,
+          "cacheHits": 142995,
+          "cacheMisses": 2,
+          "buildMs": 0.8906809999999581,
+          "subSteps": 120999,
+          "recoverySplits": 0,
+          "tauCacheSize": 6,
+          "tauHits": 21992,
+          "tauMisses": 6,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 10999,
+          "segments": []
+        },
+        "x": [
+          1.00899100899101
+        ]
+      },
+      {
+        "ms": 479.6657189999996,
+        "stats": {
+          "diodeRefinementTrials": 383962,
+          "diodeRefinementRoots": 11999,
+          "topologies": 2,
+          "cacheHits": 155995,
+          "cacheMisses": 2,
+          "buildMs": 0.8906809999999581,
+          "subSteps": 131999,
+          "recoverySplits": 0,
+          "tauCacheSize": 6,
+          "tauHits": 23992,
+          "tauMisses": 6,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 11999,
+          "segments": []
+        },
+        "x": [
+          1.00899100899101
+        ]
+      },
+      {
+        "ms": 500.77453200000036,
+        "stats": {
+          "diodeRefinementTrials": 415962,
+          "diodeRefinementRoots": 12999,
+          "topologies": 2,
+          "cacheHits": 168995,
+          "cacheMisses": 2,
+          "buildMs": 0.8906809999999581,
+          "subSteps": 142999,
+          "recoverySplits": 0,
+          "tauCacheSize": 6,
+          "tauHits": 25992,
+          "tauMisses": 6,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 12999,
+          "segments": []
+        },
+        "x": [
+          1.00899100899101
+        ]
+      },
+      {
+        "ms": 483.71244099999967,
+        "stats": {
+          "diodeRefinementTrials": 447962,
+          "diodeRefinementRoots": 13999,
+          "topologies": 2,
+          "cacheHits": 181995,
+          "cacheMisses": 2,
+          "buildMs": 0.8906809999999581,
+          "subSteps": 153999,
+          "recoverySplits": 0,
+          "tauCacheSize": 6,
+          "tauHits": 27992,
+          "tauMisses": 6,
+          "segmentSwitches": 0,
+          "segmentSplits": 0,
+          "diodeSplits": 13999,
+          "segments": []
+        },
+        "x": [
+          1.00899100899101
+        ]
+      }
+    ]
+  }
+}

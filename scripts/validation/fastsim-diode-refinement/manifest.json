@@ -1,0 +1,52 @@
+{
+  "base_main": "da2ccd44399d4a088bce43e050c15bfb40e7aa2d",
+  "historical_pr316_head": "efa1677f34db34655c6e0a68801a08cd0777c333",
+  "date": "2026-12-17",
+  "node": "v24.24.0",
+  "python": "3.12.16",
+  "system": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "scope": "research only; no production integration; FOC shadow replay keeps current-main trajectory",
+  "full_suite": {
+    "command": "npm test",
+    "tests": 7393,
+    "pass": 7361,
+    "fail": 0,
+    "skip": 32,
+    "duration_ms": 178570.098641
+  },
+  "final_directed_suite": {
+    "tests": 7,
+    "pass": 7,
+    "fail": 0
+  },
+  "final_integrity_check": "node scripts/check.mjs: exit 0",
+  "missing_tools": [
+    "OpenModelica",
+    "Scilab",
+    "browser benchmark"
+  ],
+  "sha256": {
+    "scripts/validation/fastsim-diode-refinement/study.mjs": "603130d3e1556f55603d05accf8d63226548b73f12936b85106b34ceb956145e",
+    "scripts/validation/fastsim-diode-refinement/benchmark.mjs": "2a1990229abc74a3a501a5363e2a7a13b820ec4694f321e6cea24c42104d236c",
+    "scripts/validation/fastsim-diode-refinement/foc-shadow.mjs": "eb794430d1ea2efa633e2d09730147a45fad3653ecf6c85878653df53a7ea27b",
+    "scripts/validation/fastsim-diode-refinement/variant.mjs": "0d361fc276ac50fd038249492ab160dfd9a8b696dc7f9cbaa9e9dbc8639f36b6",
+    "scripts/validation/fastsim-diode-refinement/cases.mjs": "aaff1f33c31c6a858356f2168731ca7e91606dd24e7ccecaa64ad832cefd9acd",
+    "scripts/validation/fastsim-diode-refinement/foc-reference.py": "52081dbc2082fbadd7605c6f6032e4a3afcaaf108ef07928b3841ff66e9be56a",
+    "scripts/validation/fastsim-diode-refinement/reference.py": "aade9059dfb451608c5839e607376cde35c741b783bf859f37c4fa36d871da87",
+    "scripts/validation/fastsim-diode-refinement/foc-reference.json": "591dfe1f759897133d267081e748e9a00f6ef8f4647966257cc6a03b8ad3774e",
+    "scripts/validation/fastsim-diode-refinement/foc-shadow-4096.json": "6b617cee9c8c0777a397faddc52df18ea62f2c4eb2fb3bfffb51ddfa3efe5924",
+    "scripts/validation/fastsim-diode-refinement/foc-shadow-025.json": "9dffda37887f585fe435045dfd1b71adf07be51ff4130064426e22825e2cf19b",
+    "scripts/validation/fastsim-diode-refinement/foc-shadow-05.json": "97abba7d9b036b8ddbb34e34fa15f4cfe6f11fb2671f64d37bd03521369e1541",
+    "scripts/validation/fastsim-diode-refinement/foc-shadow.json": "de8b634d26cac7d8c4c3ce070d9cc8daa41169daa588b0e7b79daa8641152763",
+    "scripts/validation/fastsim-diode-refinement/performance.json": "69b93e3611fc457e36d8a9ce813a09ccc751e3788404f8335f533cbc1264fef9",
+    "scripts/validation/fastsim-diode-refinement/reference.json": "0f1f0c681839cb9be7455b7e51e52b0210157e10dd2f63435b24a82a5eda79d4",
+    "scripts/validation/fastsim-diode-refinement/foc-reference-4096.json": "aebf1a54a7b959a2e4d36856bf7a7d140f5640cfcff836aab742c056ddecd26d",
+    "scripts/validation/fastsim-diode-refinement/foc-reference-05.json": "685ecdd906acb8a43d93fedda1c592b841220a464a68e8f05bd1fbfb996c546c",
+    "scripts/validation/fastsim-diode-refinement/foc-reference-025.json": "0f86a5d39afc25c52f381714ee0fa9c8e50088cb597d5ac3e2fdb23b4d42ebff",
+    "scripts/validation/fastsim-diode-refinement/results.json": "890d22ecd071a27f5c04d107eb516180c46bca61d05c99781c2f22dc2e0ef88d",
+    "assets/js/fastsim/network.js": "8cfd114d75e1509945657f4db86807756f62a0fa783a1e66e7ea0d364dda94c6",
+    "assets/js/fastsim/engine.js": "a44f356d7f712e5b0075c1e3898371bd56ece5b31a8a8e6a06c092974554b677",
+    "experiments/fast-sim/examples/inverter-motor.json": "65a8a69c2b1e357aae852eadfada0561ee2eb841325015c59dbf9ce44f83776e",
+    "tests/fastsim-diode-refinement-study.test.mjs": "ea14a5bfa058700ec4ddecb26a15531098ef0ac40c831c88841106b6098f5d12"
+  }
+}
