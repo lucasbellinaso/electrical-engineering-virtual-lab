@@ -223,6 +223,51 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
     }
     return s;
   }
+  /**
+   * A pin that touched another pin and was pulled away along a wire of that pin got a connecting wire (keepTouchingConnections) that runs on top
+   * of the existing wire. When the pin comes to rest on that wire, the extra wire is redundant: it is removed so that joinPortsToWires splits
+   * the existing wire at the pin (the junction dot goes with the component) instead of leaving two overlapping wires and a dot left behind.
+   */
+  function dropRedundantFollowers(s, set) {
+    const sameEnd = (a, b) => (a.componentId !== undefined && a.componentId === b.componentId && a.portId === b.portId) || (a.junctionId !== undefined && a.junctionId === b.junctionId);
+    const mid = (a, b) => ({x: (a.x + b.x) / 2, y: (a.y + b.y) / 2});
+    for (const w2 of [...s.wires]) {
+      const mine = [w2.from, w2.to].findIndex((e) => e.componentId !== undefined && set.has(e.componentId));
+      if (mine < 0) continue;
+      const other = mine === 0 ? w2.to : w2.from;
+      if (other.point !== undefined || (other.componentId !== undefined && set.has(other.componentId))) continue;
+      const pts2 = fullPts(s, w2);
+      if (pts2.length < 2) continue;
+      const host = s.wires.find((w1) => {
+        if (w1 === w2 || ![w1.from, w1.to].some((e) => sameEnd(e, other))) return false;
+        const p1 = fullPts(s, w1);
+        return pts2.every((q, i) => locateOnPath(p1, q) && (i === 0 || locateOnPath(p1, mid(pts2[i - 1], q))));
+      });
+      if (host) { s = tidyJunctions({...s, wires: s.wires.filter((x) => x !== w2)}, junctionsOf([w2])); continue; }
+      // The pin went past the end of the shared stretch (a corner of the wire): the dot moves to where the two routes part, and the new wire
+      // continues from there.
+      const w1 = s.wires.find((x) => x !== w2 && [x.from, x.to].some((e) => sameEnd(e, other)));
+      if (!w1) continue;
+      let p1 = fullPts(s, w1), q = pts2;
+      if (!sameEnd(w1.from, other)) p1 = [...p1].reverse();
+      if (mine === 0) q = [...q].reverse();   // both now start at `other`
+      const d1 = {x: Math.sign(p1[1].x - p1[0].x), y: Math.sign(p1[1].y - p1[0].y)}, d2 = {x: Math.sign(q[1].x - q[0].x), y: Math.sign(q[1].y - q[0].y)};
+      if (d1.x !== d2.x || d1.y !== d2.y) continue;
+      const l1 = Math.abs(p1[1].x - p1[0].x) + Math.abs(p1[1].y - p1[0].y), l2 = Math.abs(q[1].x - q[0].x) + Math.abs(q[1].y - q[0].y);
+      const P = l2 <= l1 ? q[1] : p1[1];
+      if (l2 > l1 && p1.length === 2) continue;   // the shared stretch ends at the far end of the other wire: nothing to branch from
+      if (samePoint(P, q[q.length - 1])) continue;
+      let r;
+      try { r = resolveOnWire(s, w1.id, P); } catch (e) { if (e instanceof EditorError) continue; throw e; }
+      if (r.endpoint.junctionId === undefined) continue;
+      const path = simplifyPath([P, ...q.slice(1).filter((x) => !samePoint(x, P))]), end = mine === 0 ? w2.from : w2.to;
+      const wn = {...w2, from: mine === 0 ? end : r.endpoint, to: mine === 0 ? r.endpoint : end, vertices: mapVerts(mine === 0 ? [...path].reverse() : path)};
+      const next = {...r.state, wires: r.state.wires.map((x) => x.id === w2.id ? wn : x)};
+      try { validateState(next, registry); } catch (e) { if (e instanceof EditorError) continue; throw e; }
+      s = next;
+    }
+    return s;
+  }
   const resolveEndpoint = (s, e) => (e && typeof e === 'object' && 'wireId' in e) ? resolveOnWire(s, e.wireId, e.point)
     : {state: s, endpoint: normalizeEndpoint(s, registry, e)};
   let undoStack = [], redoStack = [];       // entries: {label, before, after, key}
@@ -714,7 +759,7 @@ export function createCommandStack(doc, {limit = DEFAULT_LIMIT, onListenerError 
       let count = 0;
       return run('mover', (s0) => {
         const set = idList(s0, ids);
-        let s = s0;
+        let s = dropRedundantFollowers(s0, set);
         const made = new Map();   // junction id created at a pin -> {componentId, portId}
         for (const cid of set) {
           const c = s.components.find((x) => x.id === cid), d = registry.getType(c.type);

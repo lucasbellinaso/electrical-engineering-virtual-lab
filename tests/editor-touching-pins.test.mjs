@@ -60,3 +60,27 @@ test('moving both components together creates no wire; a pair already wired gets
   cs.moveComponents([r2], 100, 0);
   assert.equal(doc.state.wires.length, 1);
 });
+
+// A pin touching another pin that also has a wire is dragged away ALONG that wire, to its corner and past it (joinPortsToWires on release).
+function dragAlongWire(dx) {
+  const {doc, cs} = setup();
+  const v = cs.addComponent({type: 'vsource', position: {x: 300, y: 400}, rotation: 90});
+  cs.addWire({from: P(v, 'plus'), to: {point: {x: 500, y: 300}}, vertices: [{x: 500, y: 420}]});
+  const r = cs.addComponent({type: 'resistor', position: {x: 310, y: 420}, rotation: 90});
+  cs.joinPortsToWires([r]); cs.breakCoalescing();
+  for (let i = 0; i < dx / 20; i++) cs.moveComponents([r], 20, 0);
+  cs.joinPortsToWires([r]);
+  return {doc, v, r, a: doc.ports(r)[0].position};
+}
+const dotAt = (doc, x, y) => doc.connectionDots().some((d) => d.x === x && d.y === y);
+for (const dx of [60, 100, 200, 260, 300]) {
+  test(`pin dragged away along the wire by ${dx}: still connected to the source and the dot goes with the pin or the corner`, () => {
+    const {doc, v, r, a} = dragAlongWire(dx);
+    assert.ok(sameNet(doc, [v, 'plus'], [r, 'a']), 'connected');
+    const dot = dx <= 200 ? a : {x: 500, y: 420};   // on the pin while it is on the wire; at the corner after it leaves the wire
+    assert.ok(dotAt(doc, dot.x, dot.y), 'dot at ' + JSON.stringify(dot));
+    assert.ok(!dotAt(doc, 300, 420), 'no dot left behind at the source');
+    const overlapping = doc.state.wires.filter((w) => w.from.componentId === v && w.to.componentId === r);
+    assert.equal(overlapping.length, 0, 'no second wire laid over the existing one');
+  });
+}
