@@ -4,6 +4,24 @@ O objetivo é comparar o [acionamento completo](../../experiments/fast-sim/examp
 
 Base `179607203e0e293e64542c1397fc8a5ac8b10097`, Linux x86-64, Node 24.24.0, OpenModelica v1.28.0-dev.beta.1.19+ge970447.cmake. Executar os blocos Bash na raiz do repositório, com Node, GCC, Make e `omc` no PATH conforme o caso. Para instalação local do OpenModelica, configurar OPENMODELICAHOME se necessário. Os arquivos gerados pelo OMC ficam em diretório temporário. O teste de disponibilidade do Scilab 2027.0.0 executou o exemplo batch_simulation.zcos com `scilab -nw`. A comparação com Xcos ainda exige um modelo próprio.
 
+## Estado da cobertura — 17/12/2026
+
+A tabela distingue evidência existente de conclusão integral. As PRs citadas foram integradas; o acompanhamento de 15/12 e os resultados originais mais abaixo ficam preservados como histórico.
+
+| Etapa | Evidência posterior e limite |
+|---|---|
+| F0 · exemplo completo | Simulações de 1 s e comparação externa em [#319](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/319) e [#413](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/413). A referência Scilab quantiza PWM e difere nos modelos; os pontos de controle não mostram toda a ondulação. |
+| F1 · máquina | [#404](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/404): corrente RMS e torque médio a 1%, 3% e 5% com fasores e OpenModelica; comparação temporal em uma condição. Os limites de aceite não foram definidos antes do ensaio. |
+| F2 · transformações | [#413](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/413): projeções analíticas Clarke/Park e reconstrução. A cobertura é dos casos registrados, não de todos os modelos. |
+| F3 · controle | [#413](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/413): comparação das mesmas equações em 4.000 amostras sintéticas, incluindo saturação. Falta o controlador independente previsto e ampliar a recuperação do anti-windup. |
+| F4 · portas e tempo morto | [#405](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/405) e [#413](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/413): ensaios de portas, diodos e pontos próximos das bordas. A quantização pode reduzir o tempo morto efetivo; as condições testadas não esgotam eventos simultâneos. |
+| F5 · planta com portas comuns | [#405](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/405), [#413](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/413) e [#424](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/424) incluem comparações OpenModelica com portas e hipóteses alinhadas. São janelas curtas; em #424 a tensão perto da extinção do diodo não melhora em todas as métricas. |
+| F6 · malha fechada | [#413](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/413) refinou a referência de 1 s até 0,125 µs e avaliou amostras entre ciclos em janela separada. A sensibilidade remanescente da referência é comparável às diferenças entre simuladores; ampliar partida, carga, saturação e recuperação na implementação atual. |
+| F7 · energia e térmica | [#413](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/413) verificou uma rede térmica linear contra solução analítica; [#424](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/424), um MOSFET contra passo térmico menor no próprio FastSim. Falta balanço energético completo e referência externa para perdas e térmica acoplada. |
+| F8 · consolidação | Preservar as diferenças, definir limites antes de ensaios futuros e consolidar cobertura e revisões; testes exploratórios sem limite prévio não são aprovação formal. Ainda faltam validação física e cobertura de outras condições. |
+
+A previsão causal entre atualizações físicas foi integrada em [#423](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/423); a [#424](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/424) verificou quatro janelas alinhadas do motor e a resposta térmica, mas não uma nova referência externa independente de toda a malha fechada. O teste de 1 s está sendo repetido após essa integração.
+
 ## Acompanhamento posterior — 15/12/2026
 
 As tarefas e resultados abaixo preservam o plano e a revisão originais. As PRs posteriores trazem evidências adicionais, mas não demonstram automaticamente o cumprimento integral de cada critério F0–F8.
