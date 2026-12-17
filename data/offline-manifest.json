@@ -2794,6 +2794,7 @@
         "experiments/fast-sim/examples.js",
         "experiments/fast-sim/examples/anti-windup.evlm",
         "experiments/fast-sim/examples/buck-submodel.json",
+        "experiments/fast-sim/examples/dab-battery.json",
         "experiments/fast-sim/examples/inverter-motor.json",
         "experiments/fast-sim/examples/nlss-dc-motor-coulomb.evlm",
         "experiments/fast-sim/examples/nlss-pendulum.evlm",

@@ -82,7 +82,11 @@ test('stored Fast Sim diagrams keep dots on real branch points', () => {
 test('auto-layout bends: regression ceiling over the Spice and Fast Sim examples (was 249 and 101; the clearance pass of wire-clearance.js adds a few bends to take wires off pins)', () => {
   let spice = 0, fast = 0;
   for (const ex of EXAMPLES) spice += bends(parseNetlistText(ex.text).state, spiceReg);
-  for (const c of fastCases()) fast += bends(c.state, c.reg);
+  for (const c of fastCases()) {
+    const count = bends(c.state, c.reg);
+    if (c.name === 'dab-battery.json') assert.ok(count <= 39, 'DAB bends ' + count);
+    else fast += count; // Keep the original examples' combined ceiling unchanged.
+  }
   console.log('  [bends]', JSON.stringify({ spice, fast }));
   assert.ok(spice <= 125, `spice ${spice}`);
   assert.ok(fast <= 116, `fast ${fast}`);   // 106 + 10 of the three nlss-* examples (auto-layout, no stored layout)

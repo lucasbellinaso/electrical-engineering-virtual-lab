@@ -31,6 +31,7 @@ const SPICE_SOFT_CEILING = {
 };
 // Fast Sim examples rebuilt from their netlists (GridRouter, not touched by this work): ceilings at the values measured now (the required criteria are not met yet there).
 const FAST_CEILING = {
+  'dab-battery.json': { throughBody: 2, uTurns: 2, crossings: 1 }, // rebuild only, stored diagram verified by generator
   'anti-windup.evlm': { throughBody: 2, uTurns: 2, crossings: 1, crossingsNearPin: 1 }, 'buck-submodel.json': { throughBody: 1, uTurns: 2 },
   'inverter-motor.json': { throughBody: 4, uTurns: 5, crossings: 7, crossingsNearPin: 4 },
   'rectifier-12-pulse.json': { throughBody: 3, uTurns: 2 },   // measured when added (12 diodes, three-winding transformer, GridRouter)

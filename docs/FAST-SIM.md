@@ -927,6 +927,26 @@ triangular de 20 kHz, `pwm` e um PI de tensão num bloco de script (`pictl`, amo
 Referência 12 V (D ≈ 0,25). O `init` do submodelo roda por instância e imprime a frequência de ressonância do filtro. Parâmetros ilustrativos (ganhos não otimizados).
 
 
+## DAB com controle digital de corrente da bateria
+
+Abra [DAB com controle digital de corrente da bateria](../experiments/fast-sim/examples/dab-battery.json) no menu de exemplos. A referência cresce de 0 a 15 A em 2 ms e se mantém até 4 ms. Corrente positiva em AM3 carrega a bateria. Ajuste `Icmd` (A) e `Tramp` (s) para mudar a rampa. O ponto nominal foi verificado com os demais parâmetros abaixo.
+
+- V1 fornece 400 V. A bateria é a fonte V2 de 380 V em série com R1 de 100 mΩ. C9 de 470 µF começa carregado a 380 V. Os barramentos negativos usam a referência de potencial do simulador.
+- TR1 usa o modelo equivalente 1:1. Cada enrolamento tem 20 mΩ e 10 µH de dispersão interna. A indutância de transferência referida ao primário é 20 µH. O ramo magnetizante tem 2 mH em paralelo com **100 kΩ fixos**.
+- MQ1 a MQ8 têm diodo de corpo e resistência de canal de 20 mΩ. Cada capacitor externo C1 a C8 de 1 nF (`Coss`) está diretamente em paralelo com o respectivo MOSFET. A resistência série de 50 mΩ de cada capacitor regulariza as malhas de capacitâncias e fontes. As tensões iniciais correspondem às diagonais comandadas na partida. As capacitâncias são lineares.
+- AM1 mede a corrente entrando no primário e AM2 a corrente saindo do secundário. VM1 e VM2 medem as tensões dos enrolamentos nos terminais externos.
+
+**Controle.** O filtro de medição TF1 tem constante de tempo de 20 µs. A cada período de 20 µs, PI1 calcula o erro entre a referência e a corrente filtrada. Com ganhos de 0,01 rad/A e 150 rad/(A·s), soma a ação PI a uma antecipação linear de 15° por 15 A, com ajuste de −0,025 rad para carga leve. A defasagem fica em ±45°. O integrador para quando o incremento agravaria a saturação. ZH1 mantém a saída entre amostras.
+
+**Modulação SPS.** PWM1 compara zero com cos(ωt). Para PWM2, o produto e a soma formam cos(ωt) + tan(φ) sen(ωt), igual a cos(ωt − φ)/cos(φ). Assim, os cruzamentos atrasam φ sem mudar o ciclo ativo ideal de 50%. Cada PWM comanda duas diagonais complementares com tempo morto de 200 ns (`td`). O passo elétrico é 50 ns e os eventos usam dt/256. O localizador selecionado é `fast`.
+
+**Leitura dos gráficos.** A primeira figura mostra corrente de carga, referência e fase. A segunda mostra tensões e correntes no último período. A terceira amplia a comutação de MQ1 e MQ5. Compare a queda de VDS com a subida dos comandos. As tensões `V_C1` a `V_C8` são medidas nos terminais dos capacitores, incluindo a resistência série. Os comandos aplicados ficam em `analysis_MQ1_switch` a `analysis_MQ8_switch`. A janela de ampliação pressupõe término em um múltiplo do período.
+
+**Verificação de ZVS.** Execute `node scripts/validation/fastsim-dab/check.mjs` na raiz. O [observador](../scripts/validation/fastsim-dab/check.mjs) lê a tensão e a corrente no último instante aceito antes de cada ligação. Nos últimos 20 períodos, os 160 acionamentos apresentaram o diodo em condução, com VDS de −1,065 a −1,055 V e corrente de dreno de −13,25 a −12,75 A. A queda direta explica a pequena tensão negativa. A média de AM3 nos últimos dez períodos foi 15,0035 A com passos de 50 ns e 25 ns. O erro máximo da média por período em relação à referência no meio da janela foi 0,555 A ou menos. O ensaio não garante ZVS na partida, em toda a rampa ou em outras cargas. Os parâmetros de perda são ilustrativos.
+
+**Limitação reproduzível do localizador experimental.** Na base `ece12dcf`, mudar somente `diodeLocalization` para `precise` resultou em intervalo inválido da análise por período. Com a análise desligada (`analysisPeriod=0`), houve falha na localização de MQ6 em 0,000505257180533 s. O intervalo final foi de 1,4928327514594497 × 10⁻¹⁰ a 1,49283275145945 × 10⁻¹⁰ s, com resíduo positivo de 1,694 pA. A comparação preserva os parâmetros do circuito e as tolerâncias do simulador.
+
+
 ## 12. Validações e limites (revisão)
 
 - **Entradas físicas escalares:** porta de `switch`/`igbt`/`mosfet`/`thyristor`, `vcontrolled`, `icontrolled` e `torque_source` exigem sinal de largura 1; vetor → erro de compilação (use `demux`).

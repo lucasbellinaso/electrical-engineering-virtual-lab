@@ -524,7 +524,129 @@ function buildBuck() {
   return { model, stats };
 }
 
-const EXAMPLES = { 'inverter-motor': buildModel, 'buck-submodel': buildBuck };
+function buildDab() {
+  const dg = new Diagram();
+  const place = (id, type, x, y, params = {}, rot = 0) => dg.place(id, type, x, y, {params, rot});
+  const net = (...pins) => dg.net(...pins);
+  const send = (pin, name) => dg.label(pin, 'goto', name, 50, pin.endsWith(".gn") ? 20 : -20);
+  const take = (pin, name) => dg.label(pin, 'from', name, -40, 0);
+  place('V1', 'vdc', 100, 210, {V:'Vin'}, 90);
+  place('GND1','ground',60,460);
+  place('TR1','transformer',860,210,{level:'equivalent', n1:1,n2:1,lm:'2e-3',rpar:'100e3',r1:'20e-3',r2:'20e-3',ll1:'10e-6',ll2:'10e-6'});
+  place('AM1','ammeter',700,140);
+  place('AM2','ammeter',980,180);
+  place('VM1','voltmeter',710,300,{symbolStyle:'differential'});
+  place('VM2','voltmeter',970,300,{symbolStyle:'differential'});
+  place('C9','capacitor',1670,210,{C:'470e-6',measure:'v',v0:'Vbat'},90);
+  place('AM3','ammeter',1740,60,{output:true});
+  place('R1','resistor',1900,50,{R:'0.1'});
+  place('V2','vdc',2040,210,{V:'Vbat'},90);
+  place('GND2','ground',2000,460);
+  dg.label('AM3.i','goto','ibat',60,80);
+  net('AM3.n','R1.p'); net('R1.n','V2.p');
+  const gates = ['ap','an','an','ap','bp','bn','bn','bp'];
+  for (let k=0; k<8; k++) {
+    const x = [240,530,1160,1450][k>>1], y = k%2 ? 340 : 100;
+    const initial = [0,3].includes(k%4) ? (k<4 ? 'Vin' : 'Vbat') : '0';
+    place('MQ'+(k+1),'mosfet',x,y,{thermal:'none',Ron:'20e-3',rf:'20e-3'});
+    place('C'+(k+1),'capacitor',x+150,y,{C:'Coss',measure:'v',rser:'50e-3',v0:initial},90);
+    take('MQ'+(k+1)+'.g',gates[k]);
+  }
+  net('V1.p','MQ1.d','C1.p','MQ3.d','C3.p');
+  net('V1.n','MQ2.s','C2.n','MQ4.s','C4.n','GND1.p');
+  net('MQ1.s','C1.n','MQ2.d','C2.p','AM1.p');
+  net('AM1.n','TR1.p1','VM1.p');
+  net('MQ3.s','C3.n','MQ4.d','C4.p','TR1.p2','VM1.n');
+  net('TR1.s1','VM2.p','AM2.p');
+  net('AM2.n','MQ5.s','C5.n','MQ6.d','C6.p');
+  net('TR1.s2','VM2.n','MQ7.s','C7.n','MQ8.d','C8.p');
+  net('MQ5.d','C5.p','MQ7.d','C7.p','C9.p','AM3.p');
+  net('MQ6.s','C6.n','MQ8.s','C8.n','C9.n','V2.n','GND2.p');
+
+  place('RMP1','ramp',100,610,{slope:'Icmd/Tramp',t0:'0'});
+  place('SAT1','saturation',300,610,{lower:'0',upper:'Icmd'});
+  place('PRB1','probe',550,560,{name:'iref'});
+  place('TF1','tf',300,800,{num:'[1]',den:'[20e-6 1]'});
+  take('TF1.u','ibat');
+  place('PI1','script',610,690,{fn:'batteryPI',Ts:'Ts',args:'Kpi',nin:2,nout:2});
+  place('PRB2','probe',900,800,{name:'phiDeg'});
+  net('RMP1.y','SAT1.u'); net('SAT1.y','PRB1.u','PI1.u1'); net('TF1.y','PI1.u2');
+  net('PI1.y2','PRB2.u');
+  place('SIN1','sine',950,560,{f:'fsw',phase:'90'});
+  place('SIN2','sine',950,900,{f:'fsw'});
+  place('PR1','product',1170,780);
+  place('SUM1','sum',1340,780,{signs:'++'});
+  place('ZH1','zoh',900,690,{Ts:'Ts'});
+  net('PI1.y1','ZH1.u'); net('ZH1.y','PR1.u1'); net('SIN2.y','PR1.u2'); net('PR1.y','SUM1.u2');
+  for (const [i,y,a,b] of [[1,560,'ap','an'],[2,780,'bp','bn']]) {
+    place('K'+i,'constant',1480,y-80,{value:0});
+    place('PWM'+i,'pwm',1680,y,{deadTime:'td'});
+    net('K'+i+'.y','PWM'+i+'.m');
+    send('PWM'+i+'.g',a); send('PWM'+i+'.gn',b);
+  }
+  net('SIN1.y','PWM1.c','SUM1.u1'); net('SUM1.y','PWM2.c');
+  for (const [k, name] of ['ap','an','bp','bn'].entries()) {
+    place('PRB'+(k+3),'probe',2110,550+90*k,{name:'gate_'+name});
+    take('PRB'+(k+3)+'.u',name);
+  }
+  const diagram = assemble(dg,dg.route());
+  const stats = verify(dg,diagram,'dab-battery');
+  const title = {'pt-BR':'DAB com controle digital de corrente da bateria',en:'DAB with digital battery current control',es:'DAB con control digital de corriente de batería'};
+  const model = {
+    format:'eevl-fastsim-model',version:1,name:'dab-battery',title,
+    description:{
+      'pt-BR':'Duas pontes ativas com defasagem SPS, transformador não ideal e capacitores externos. O PI digital controla a corrente de carga em rampa. Observe o ZVS em regime.',
+      en:'Dual active bridge with SPS, a nonideal transformer and external capacitors. A digital PI tracks a charging current ramp. Inspect ZVS at steady state.',
+      es:'Doble puente activo con SPS, transformador no ideal y condensadores externos. Un PI digital sigue una rampa de corriente de carga. Observe la ZVS en régimen.'
+    },
+    constants:{}, states:{},
+    parameters:{
+      Vin:P(400,'V','DC input'), Vbat:P(380,'V','Battery EMF'), fsw:P(50000,'Hz','Switching and PI frequency'),
+      Icmd:P(15,'A','Final charging current'), Tramp:P(0.002,'s','Ramp duration'),
+      Coss:P(1e-9,'F','External capacitor per MOSFET'), td:P(200e-9,'s','Dead time'),
+      PhiZero:P(-0.025,'rad','Light-load phase bias at start'), PhiNom:P(15,'deg','Feedforward angle at 15 A'), Kp:P(0.01,'rad/A','PI proportional gain'), Ki:P(150,'rad/(A s)','PI integral gain')
+    },
+    scripts:{
+      init:`Ts = 1/fsw;
+Kpi = [Kp Ki Ts PhiNom*pi/180/15 pi/4 PhiZero];`,
+      functions:`function [ratio, deg] = batteryPI(ref, ib, t, K)
+  persistent xi = 0
+  e = ref - ib;
+  dx = K(2)*K(3)*e;
+  u = K(6) + K(4)*ref + K(1)*e + xi + dx;
+  phi = min(max(u,-K(5)),K(5));
+  if (u-phi)*dx <= 0
+    xi = xi + dx;
+  end
+  ratio = tan(phi);
+  deg = phi*180/pi;
+end`,
+      post:`figure(1);
+subplot(2,1,1); plot(t*1000, AM3, t*1000, iref); grid on;
+legend('i_{bat}', 'i_{ref}'); ylabel('I (A)');
+subplot(2,1,2); plot(phiDeg_t*1000, phiDeg); grid on;
+ylabel('Phase (deg)'); xlabel('t (ms)');
+% Last switching period. Capacitor terminals are the MOSFET terminals.
+k = find(t >= t(end)-Ts);
+us = (t(k)-t(end)+Ts)*1e6;
+figure(2);
+subplot(2,1,1); plot(us, VM1(k), us, VM2(k)); grid on;
+legend('v_p','v_s'); ylabel('V');
+subplot(2,1,2); plot(us, AM1(k), us, AM2(k)); grid on;
+legend('i_p','i_s'); ylabel('A'); xlabel('t (us)');
+figure(3);
+subplot(2,1,1); plot(us, V_C1(k), us, V_C5(k)); grid on;
+legend('V_{DS1}', 'V_{DS5}'); ylabel('V'); xlim([0.235 0.40]*Ts*1e6);
+subplot(2,1,2); plot(us, gate_ap(k), us, gate_bp(k)); grid on;
+legend('MQ1','MQ5'); xlabel('t (us)'); xlim([0.235 0.40]*Ts*1e6);`
+    },
+    simulation:{tStop:0.004,dt:50e-9,decimation:1,mechDecimation:10,thermalDecimation:1000,maxSwitchIter:30,cacheLimit:4096,switchingEvents:true,autoEventQuant:false,eventQuant:1/256,diodeLocalization:'fast',analysisPeriod:20e-6},
+    diagram,external:{ports:[],symbol:{}},submodels:{}
+  };
+  return {model,stats};
+}
+
+const EXAMPLES = { 'dab-battery': buildDab, 'inverter-motor': buildModel, 'buck-submodel': buildBuck };
 export { EXAMPLES };
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const check = process.argv.includes('--check');

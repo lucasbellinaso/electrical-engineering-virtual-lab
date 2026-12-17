@@ -61,7 +61,7 @@ const effective = (model) => {
 };
 void effective;
 
-for (const name of ['inverter-motor', 'buck-submodel']) {
+for (const name of ['inverter-motor', 'buck-submodel', 'dab-battery']) {
   test(`${name}: print -> parse keeps connectivity, parameters, scripts and tables`, () => {
     const m = ex(name);
     const text = printModelText(m);
