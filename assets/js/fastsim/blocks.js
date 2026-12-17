@@ -1565,21 +1565,49 @@ BLOCKS.lut = {
   },
 };
 
-/** sigswitch: y = u1 se criterion(ctrl) senão u3. criterion: '>=' (ctrl >= threshold), '>' (ctrl > threshold) ou '~=0' (ctrl ≠ 0; threshold ignorado). Larguras por broadcast escalar; dtype = tipo comum de u1 e u3 (complexo aceito neles, não em ctrl). */
+/**
+ * sigswitch: y = u1 se criterion(ctrl) senão u3. criterion: '>=' (ctrl >= threshold), '>' (ctrl > threshold) ou '~=0' (ctrl ≠ 0; threshold ignorado). Larguras por broadcast escalar; dtype = tipo comum de u1 e u3 (complexo aceito neles, não em ctrl).
+ * criterion 'index': chave de n posições (2 a 16; entradas u1..un, ctrl por último). O comando inteiro k (arredondado) escolhe u(k + 1 - base): `base` 0 (padrão: 0, 1, 2, ...) ou 1.
+ * Comando real: arredonda para o inteiro mais próximo; fora de 0..n-1 (ou 1..n com base 1) vale a primeira ou a última entrada (limitado, sem erro; NaN = primeira). dtype = tipo comum de u1..un.
+ */
 const SWC = { '>=': (c, t) => c >= t, '>': (c, t) => c > t, '~=0': (c) => c !== 0 };
+const swIndexOf = (p, id) => {
+  const base = Number(p.base ?? 0);
+  if (base !== 0 && base !== 1) throw new Error(`fastsim: ${id} (sigswitch): base inválida '${p.base}' (0 ou 1)`);
+  return { n: nOf(p, id, 2), base };
+};
 BLOCKS.sigswitch = {
   feedthrough: () => true, sampleTime: () => 0, pure: true, complex: true,
-  widths: (p, inW, c) => { const w = bwidth(inW, 3, c.id); return w === null ? null : [w]; },
+  widths: (p, inW, c) => {
+    if (p.criterion === 'index') { const w = bwidth(inW, swIndexOf(p, c.id).n + 1, c.id); return w === null ? null : [w]; }
+    const w = bwidth(inW, 3, c.id); return w === null ? null : [w];
+  },
   types: (p, inT, c) => {
-    if (inT[1] === 'complex') throw new Error(`fastsim: ${c.id} (sigswitch): a entrada de controle (ctrl) deve ser real, int ou bool`);
-    return [joinType(inT[0], inT[2])];
+    const idx = p.criterion === 'index', n = idx ? swIndexOf(p, c.id).n : 1, ct = idx ? inT[n] : inT[1];
+    if (ct === 'complex') throw new Error(`fastsim: ${c.id} (sigswitch): a entrada de controle (ctrl) deve ser real, int ou bool`);
+    return [idx ? joinType(...inT.slice(0, n)) : joinType(inT[0], inT[2])];
   },
   init: (p, c) => {
+    if (p.criterion === 'index') {
+      const { n, base } = swIndexOf(p, c.id);
+      return { index: true, n, base, sc: c.inW[n] === 1, sa: Array.from({ length: n }, (_, k) => c.inW[k] === 1), cx: Array.from({ length: n }, (_, k) => isCx(c.inT?.[k])), cxO: isCx(c.outT?.[0]), id: c.id };
+    }
     const crit = String(p.criterion ?? '>='), f = SWC[crit];
-    if (!f) throw new Error(`fastsim: ${c.id}: criterion inválido '${p.criterion}' (>=, >, ~=0)`);
+    if (!f) throw new Error(`fastsim: ${c.id}: criterion inválido '${p.criterion}' (>=, >, ~=0, index)`);
     return { f, th: scalar(p.threshold ?? 0, 'threshold', c.id), sa: c.inW[0] === 1, sc: c.inW[1] === 1, sb: c.inW[2] === 1, cxA: isCx(c.inT?.[0]), cxB: isCx(c.inT?.[2]), cxO: isCx(c.outT?.[0]) };
   },
-  output: (s, ins, outs) => {
+  output: (s, ins, outs, c) => {
+    if (s.index) {
+      const ct = ins[s.n], y = outs[0], w = y.length / (s.cxO ? 2 : 1);
+      for (let i = 0; i < w; i++) {
+        const raw = ct[s.sc ? 0 : i];
+        let k = Math.round(raw) - s.base;
+        if (!(k >= 0)) k = 0;   // abaixo da faixa ou NaN: primeira entrada
+        else if (k >= s.n) k = s.n - 1;   // acima: última
+        if (s.cxO) { y[2 * i] = cxAt(ins[k], i, s.sa[k], s.cx[k]); y[2 * i + 1] = cyAt(ins[k], i, s.sa[k], s.cx[k]); } else y[i] = ins[k][s.sa[k] ? 0 : i];
+      }
+      return;
+    }
     const a = ins[0], ct = ins[1], b = ins[2], y = outs[0];
     if (s.cxO) {
       for (let i = 0; i < y.length / 2; i++) {

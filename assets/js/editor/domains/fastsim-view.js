@@ -10,7 +10,7 @@ import {addLabel, rm, nameTex, exprTex, polyTex, displayTex} from './fastsim-tex
 import {uprightTransform} from '../upright-text.js?v=1.1.183';
 import {appendMeterDrawing} from '../view/meter-render.js?v=1.1.183';
 import {transformVector} from '../document.js?v=1.1.183';
-import {getSpec, sumLayout, productLayout, divideLayout, rateReadoutLines} from './fastsim.js?v=1.1.183';
+import {getSpec, sumLayout, productLayout, divideLayout, sigswitchLayout, rateReadoutLines} from './fastsim.js?v=1.1.183';
 import {scriptPinLabels, scriptPinInfo} from './fastsim-script-pins.js?v=1.1.183';
 import {getSubSpec} from '../../fastsim/submodel.js';
 import {getDisplayLabelLayout, measureDisplayLabel} from './display-label-layout.js?v=1.1.183';
@@ -342,7 +342,11 @@ const BLOCK = {
   selector: ({text, p}) => text(p.mode === 'port' ? 'u(idx)' : 'u(' + short(p.indices, 5) + ')', 'mid', 'mid', 11, {tex: p.mode === 'port' ? 'u(\\mathrm{idx})' : 'u(' + exprTex(short(p.indices, 8)) + ')'}),
   minmax: ({text, p}) => text(p.op === 'max' ? 'max' : 'min', 'mid', 'mid', 13, {tex: p.op === 'max' ? '\\max' : '\\min'}),
   mathfn: ({text, p}) => text(short(p.fn, 9) + '(u)', 'mid', 'mid', 12, {tex: '\\operatorname{' + String(short(p.fn, 9)).replace(/[^A-Za-z0-9]/g, '') + '}(u)'}),
-  sigswitch: ({text, p}) => text(p.criterion === '~=0' ? '≠0' : p.criterion === '>' ? '> t' : '≥ t', 'mid', 'mid', 12),
+  sigswitch: ({text, p, spec}) => {
+    if (p.criterion !== 'index') { text(p.criterion === '~=0' ? '≠0' : p.criterion === '>' ? '> t' : '≥ t', 'mid', 'mid', 12); return; }
+    const base = p.base === '1' || p.base === 1 ? 1 : 0;   // each input is labelled with the command value that selects it
+    spec.ports.filter((q) => /^u\d+$/.test(q.id)).forEach((q, k) => text(String(base + k), 14, q.offset.y, 9));
+  },
   simple_c: ({text, W, H, spec}) => {
     for (const q of spec.ports) { const input=q.id.startsWith('u'); const n=q.id.slice(1); text((input?'x':'y')+n,input?12:W-12,q.offset.y,9,{anchor:input?'start':'end'}); }
     text('C',W/2,H/2,13,{tex:'C'});
@@ -621,6 +625,26 @@ function blockBody(ctx, spec, component) {
     spiceBlock(ctx, blockSymbol('sum', {inputs: ins.length, signs: String(ctx.p.signs ?? ''), style: 'box'}), 0, H / 2);
     return;
   }
+  if (sym === 'sigswitch' && sigswitchLayout(ctx.p) !== 'box') {
+    // small switch: one contact per data input, 12 px inside the edge the pin is on; the blade pivots on the output (W - 12, H / 2) and rests on the first input's contact;
+    // the command pin gets only a lead. Index mode writes the command value that picks each input beside its contact.
+    const ctrlPin = ins.find((q) => q.id === 'ctrl'), data = ins.filter((q) => q.id !== 'ctrl'), py = outs[0].offset.y, index = ctx.p.criterion === 'index';
+    const base = ctx.p.base === '1' || ctx.p.base === 1 ? 1 : 0;
+    const inward = ({x, y}) => (x <= 0 ? [12, y] : y >= H ? [x, H - 12] : [x, 12]);
+    path(`M${W - 12} ${py}H${W}`);
+    for (const [k, q] of data.entries()) {
+      const [cx, cy] = inward(q.offset);
+      path(`M${q.offset.x} ${q.offset.y}L${cx} ${cy}`);
+      add('circle', {cx, cy, r: 2, class: 'fs-fill'});
+      if (index) text(String(base + k), q.offset.x <= 0 ? 5 : cx + 8, q.offset.x <= 0 ? cy - 7 : cy + (cy > H / 2 ? -3 : 3), 8);
+    }
+    add('circle', {cx: W - 12, cy: py, r: 2, class: 'fs-fill'});
+    const [bx0, by0] = inward(data[0].offset);
+    path(`M${W - 12} ${py}L${bx0} ${by0 + (bx0 === 12 ? 1.5 : 0)}`);
+    const [kx, ky] = inward(ctrlPin.offset);
+    path(`M${ctrlPin.offset.x} ${ctrlPin.offset.y}L${kx} ${ky}`);
+    return;
+  }
   if (sym === 'product' || sym === 'divide') {
     // rounded square (body 10..50 x 10..50 of a 60 x 60 frame) or rounded rectangle (rect: 4 grid steps wide, same 10..50 body of a 60 wide frame, 5 px above the first row and below the last); leads of one grid step.
     // product: inputs left + below (+ above) or all on the left (rectangle); divide: N left, D below, or both on the left.
@@ -640,7 +664,7 @@ function blockBody(ctx, spec, component) {
   }
   const bx = sym === 'mux' || sym === 'demux' ? [W / 2 - 5, W / 2 + 5] : [10, W - 10];
   // integrator: the command pins are on the bottom edge of the taller box, each with a vertical lead of 10 px to the body (not a lead from the left)
-  const cmd = sym === 'integrator' ? ins.filter((q) => q.id !== 'u') : [], side = sym === 'integrator' ? ins.filter((q) => q.id === 'u') : ins, bottom = cmd.length ? H - 10 : H - 5;
+  const cmd = sym === 'integrator' ? ins.filter((q) => q.id !== 'u') : sym === 'sigswitch' ? ins.filter((q) => q.offset.y >= H) : [], side = sym === 'integrator' ? ins.filter((q) => q.id === 'u') : sym === 'sigswitch' ? ins.filter((q) => q.offset.y < H) : ins, bottom = cmd.length ? H - 10 : H - 5;
   const leads = [...side.map((q) => `M0 ${q.offset.y}H${bx[0]}`), ...cmd.map((q) => `M${q.offset.x} ${q.offset.y}V${bottom}`), ...outs.map((q) => `M${bx[1]} ${q.offset.y}H${W}`)].join('');
   if (leads) path(leads);
   add('rect', {x: bx[0], y: 5, width: bx[1] - bx[0], height: bottom - 5, rx: sym.includes('mux') ? 2 : BLOCK_RX, fill: 'none', 'class': sym.includes('mux') ? 'fs-bar' : ''});

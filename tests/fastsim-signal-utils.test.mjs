@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runModel } from '../assets/js/fastsim/runner.js';
 import { portSpecs } from '../assets/js/fastsim/model.js';
-import { fastsimDomain, getSpec } from '../assets/js/editor/domains/fastsim.js';
+import { fastsimDomain, getSpec, sigswitchLayout } from '../assets/js/editor/domains/fastsim.js';
 import { parseModelText, printModelText } from '../assets/js/fastsim/text-model.js';
 import { C, makeLoader } from './helpers/harness.mjs';
 
@@ -104,6 +104,45 @@ test('sigswitch: critérios, broadcast, complexo e tipo comum', async () => {
   near(z.signals['y.re'][1], 3); near(z.signals['y.im'][1], 4);
   await assert.rejects(run([...base, C('Zc', 'real2complex', { re: 'c0', im: 'c0', z: 'zc' }), C('W', 'sigswitch', { u1: 'a', ctrl: 'zc', u3: 'b', y: 'y' }), probe('y')]), /ctrl/);
   await assert.rejects(run([...base, C('K3', 'constant', { y: 'k3' }, { value: '[1 2 3]' }), C('W', 'sigswitch', { u1: 'a', ctrl: 'c0', u3: 'k3', y: 'y' }), probe('y')]), /incompat/);
+});
+
+test('sigswitch index: comando 0, 1, 2, 3 escolhe a entrada (base 0 e 1), faixa, broadcast e complexo', async () => {
+  const ins = [K('A', 'a', '[1 2]'), K('B', 'b', '[10 20]'), K('C', 'c', '[100 200]'), K('D', 'd', 5)];
+  const sw = (id, cmd, p, nets = { u1: 'a', u2: 'b', u3: 'c' }) => [K('K' + id, 'k' + id, cmd), C(id, 'sigswitch', { ...nets, ctrl: 'k' + id, y: id }, { criterion: 'index', n: Object.keys(nets).length, ...p }), probe(id)];
+  const r = await run([...ins, ...sw('s0', 0, {}), ...sw('s1', 1, {}), ...sw('s2', 2, {}), ...sw('t1', 1, { base: 1 }), ...sw('t3', 3, { base: 1 }), ...sw('r', 1.4, {}), ...sw('v', '[2 0]', {})]);
+  assert.deepEqual(r.signals.s0.map((c) => c[1]), [1, 2]); assert.deepEqual(r.signals.s1.map((c) => c[1]), [10, 20]); assert.deepEqual(r.signals.s2.map((c) => c[1]), [100, 200]);
+  assert.deepEqual(r.signals.t1.map((c) => c[1]), [1, 2]); assert.deepEqual(r.signals.t3.map((c) => c[1]), [100, 200]);
+  assert.deepEqual(r.signals.r.map((c) => c[1]), [10, 20]);   // 1.4 arredonda para 1
+  assert.deepEqual(r.signals.v.map((c) => c[1]), [100, 2]);   // comando por elemento: 2 -> u3[0], 0 -> u1[1]
+  // entrada escalar com broadcast; fora da faixa vale a última / a primeira entrada; 0.5 e 1.5 arredondam; base 1 limita em 1..n
+  const o = await run([...ins, ...sw('hi', 7, {}, { u1: 'd', u2: 'b', u3: 'c' }), ...sw('lo', -3, {}), ...sw('b1', 0, { base: 1 }), ...sw('h2', 1.6, {}), ...sw('nn', 'nan', {})]);
+  assert.deepEqual(o.signals.hi.map((c) => c[1]), [100, 200]); assert.deepEqual(o.signals.lo.map((c) => c[1]), [1, 2]);
+  assert.deepEqual(o.signals.b1.map((c) => c[1]), [1, 2]); assert.deepEqual(o.signals.h2.map((c) => c[1]), [100, 200]);
+  assert.deepEqual(o.signals.nn.map((c) => c[1]), [1, 2]);
+  await assert.rejects(run([...ins, ...sw('bb', 0, { base: 2 })]), /base/);
+  // complexo em uma entrada de dados -> saída complexa; ctrl complexo é erro
+  const z = await run([K('A', 'a', 3), K('B', 'b', 4), C('Z', 'real2complex', { re: 'a', im: 'b', z: 'z' }), K('R', 'r', 9), ...sw('w', 1, {}, { u1: 'r', u2: 'z', u3: 'r' })]);
+  near(z.signals['w.re'][1], 3); near(z.signals['w.im'][1], 4);
+  await assert.rejects(run([...ins, C('Zc', 'real2complex', { re: 'd', im: 'd', z: 'zc' }), C('W', 'sigswitch', { u1: 'a', u2: 'b', ctrl: 'zc', y: 'y' }, { criterion: 'index' }), probe('y')]), /ctrl/);
+});
+
+test('sigswitch: pinos e desenho no editor (limiar antigo, índice, chavezinhas)', () => {
+  const pins = (p) => getSpec('sigswitch').layout(p).ports.map((q) => `${q.id}@${q.offset.x},${q.offset.y}`);
+  assert.deepEqual(getSpec('sigswitch').layout({}).ports.map((q) => q.id), ['u1', 'ctrl', 'u3', 'y']);   // arquivo antigo: pinos e ordem intactos
+  assert.deepEqual(getSpec('sigswitch').layout({ criterion: 'index', n: 4 }).ports.map((q) => q.id), ['u1', 'u2', 'u3', 'u4', 'ctrl', 'y']);
+  assert.equal(getSpec('sigswitch').layout({ criterion: 'index', n: 16 }).ports.length, 18);
+  assert.deepEqual(pins({ criterion: 'index', n: 3, symbolStyle: 'blade' }), ['u1@0,20', 'u2@0,40', 'u3@0,60', 'ctrl@30,80', 'y@60,40']);
+  assert.deepEqual(pins({ criterion: 'index', n: 2, symbolStyle: 'blade-lb' }), ['u1@0,30', 'u2@30,60', 'ctrl@30,0', 'y@60,30']);
+  assert.deepEqual(pins({ criterion: 'index', n: 3, symbolStyle: 'blade-tlb' }), ['u1@0,20', 'u2@30,60', 'u3@30,0', 'ctrl@0,40', 'y@60,30']);
+  assert.deepEqual(pins({ symbolStyle: 'blade-lb' }).map((s) => s.split('@')[0]), ['u1', 'ctrl', 'u3', 'y']);   // limiar: u1 / u3 de dados
+  const d = fastsimDomain.types.sigswitch;   // o ícone define o número de entradas (e vice-versa) no modo índice
+  assert.deepEqual(d.derive({ criterion: 'index', n: 3, symbolStyle: 'blade-lb' }, 'symbolStyle'), { set: { n: 2 } });
+  assert.deepEqual(d.derive({ criterion: 'index', n: 2, symbolStyle: 'blade-tlb' }, 'symbolStyle'), { set: { n: 3 } });
+  assert.deepEqual(d.derive({ criterion: 'index', n: 4, symbolStyle: 'blade-lb' }, 'n'), { set: { symbolStyle: 'box' } });
+  assert.deepEqual(d.derive({ criterion: '>=', n: 2, symbolStyle: 'blade-tlb' }, 'symbolStyle'), {});
+  assert.equal(sigswitchLayout({ criterion: 'index', n: 4, symbolStyle: 'blade' }), 'box');   // mais de 3 entradas: sempre retângulo
+  assert.equal(sigswitchLayout({ criterion: 'index', n: 3, symbolStyle: 'blade-lb' }), 'blade');   // estilo que não cabe cai para blade
+  assert.equal(sigswitchLayout({ criterion: 'index', n: 2, symbolStyle: 'blade-tlb' }), 'blade');
 });
 
 test('texto: os blocos novos fazem ida e volta (print -> parse) com portas dinâmicas', () => {
