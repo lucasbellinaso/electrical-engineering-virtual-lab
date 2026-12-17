@@ -104,6 +104,8 @@ function iconRow(choices, groupLabel, current, pick, rows = iconRowsOf(choices.m
 }
 
 export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, getFolderDiodeModels, validateFolderDiode, folderModelOf, searchFolder, searchModel, showOpampBode, extraPanel, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}, onSelect = null}) {
+  // text the person typed for a number (e.g. "10u"), by component and parameter: shown again as written while the stored value is still that number
+  const typedText = new Map();
   const t = (k, p) => i18n.t(k, p);
   const root = h('section', {class: 'eev-inspector', 'aria-label': t('inspector.title'), hidden: true});
   container.append(root);
@@ -196,7 +198,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
         input.value = value;
       } else {
         input = h('input', {id, type: 'text', autocomplete: 'off', spellcheck: 'false', inputmode: s.type === 'string' ? 'text' : 'text',
-          value: s.type === 'string' ? value : (savedExprs[name] ?? (() => { try { return numbers?.format ? numbers.format(value) : String(value); } catch { return String(value); } })())});
+          value: s.type === 'string' ? value : (savedExprs[name] ?? (typedText.get(comp.id + '\u0000' + name)?.value === value ? typedText.get(comp.id + '\u0000' + name).text : null) ?? (() => { try { return numbers?.format ? numbers.format(value) : String(value); } catch { return String(value); } })())});
       }
       input.dataset.param = name;
       input.setAttribute('aria-describedby', errId);
@@ -828,6 +830,10 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
         nextExprs[name] = r.expression; continue;
       }
       if (name in nextExprs && !f.group) delete nextExprs[name];   // a plain number replaces the expression
+      if (!f.group && f.s.type !== 'string') {
+        const key = comp.id + '\u0000' + name, raw = String(rawOf(f)).trim();
+        if (/[A-Za-zμµ]/.test(raw.replace(/[eE][+-]?\d+$/, ''))) typedText.set(key, {value: r.value, text: raw}); else typedText.delete(key);
+      }
       if (f.group) { if (rawOf(f) !== f.shown) gvals[name] = r.value; continue; }   // only what was typed (or linked) counts: the others keep their exact stored value
       if (r.value !== comp.params[name]) changes.push([name, r.value]);
     }

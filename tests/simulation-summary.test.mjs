@@ -50,3 +50,14 @@ test('quantities accept only the expected unit and preserve SI prefix case', () 
   assert.equal(formatEngineeringQuantity('1 MHz', 'Hz'), '1 MHz');
   assert.equal(formatEngineeringQuantity('0.1 s', 's'), '0.1 s');
 });
+
+test('formatScientificNumber: default short scientific display', async () => {
+  const {formatScientificNumber} = await import('../assets/js/engineering-notation.js');
+  const cases = [[1e-5,'1e-5'],[4.7e-6,'4.7e-6'],[1e-6,'1e-6'],[2.2e7,'2.2e7'],[1e6,'1e6'],[0.001,'0.001'],[0.5,'0.5'],[100,'100'],[0,'0'],[-3.3e-9,'-3.3e-9']];
+  for (const [v, text] of cases) { assert.equal(formatScientificNumber(v), text); assert.equal(Number(text), v); }
+  assert.throws(() => formatScientificNumber(NaN), RangeError);
+  // suffixes typed by the user still parse, case-sensitive: m = milli, M = mega
+  assert.ok(Math.abs(parseEngineeringQuantity('10u') - 1e-5) < 1e-18); assert.equal(formatScientificNumber(parseEngineeringQuantity('10u')), '1e-5'); assert.equal(parseEngineeringQuantity('1n'), 1e-9);
+  assert.equal(parseEngineeringQuantity('1m'), 1e-3); assert.equal(parseEngineeringQuantity('1M'), 1e6);
+  assert.equal(parseEngineeringQuantity('2k'), 2e3); assert.equal(parseEngineeringQuantity('1G'), 1e9);
+});

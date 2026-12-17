@@ -15,10 +15,10 @@ test('transient form: total time with SPICE suffixes, automatic step = total/500
 test('simulation form uses engineering case while generated cards retain SPICE units',()=>{
   const ac=parseSettings('ac',{sweep:'dec',points:'20',fstart:'1m',fstop:'1M'});
   assert.equal(ac.ok,true);assert.equal(ac.value.fstart,1e-3);assert.equal(ac.value.fstop,1e6);
-  assert.equal(settingsToForm('ac',ac.value).fstop,'1M');
+  assert.equal(settingsToForm('ac',ac.value).fstop,'1e6');
   assert.match(analysisLines({ac:ac.value})[0],/1meg/i);
   const tran=parseSettings('tran',{tstop:'10m',tstep:'10u',tstart:'0',tmax:'0'});
-  assert.equal(settingsToForm('tran',tran.value).tstep,'10μ');
+  assert.equal(settingsToForm('tran',tran.value).tstep,'1e-5');
 });
 test('transient form: errors are per field', () => {
   assert.deepEqual(parseSettings('tran', {tstop: 'abc'}).errors, {tstop: 'number'});

@@ -5,6 +5,7 @@
 import {nodesWithoutDcPath} from '../../circuits/dc-path.js?v=1.1.183';
 import {parseNumber} from '../../../vendor/spice-ts/solver/dist/parser/tokenizer.js';
 import {TRANSFORMER_PRIMARIES,transformerPortIds,transformerLayout} from '../transformer-symbol.js?v=1.1.183';
+import {formatScientificNumber} from '../../engineering-notation.js?v=1.1.183';
 import {DIODE_DEFAULTS} from '../../circuits/diode-model.js';
 import {BJT_MODELS, BJT_GP_PARAMETERS} from '../../circuits/bjt-model.js';
 import {evalWaveform} from '../../circuits/linear-transient.js';
@@ -140,8 +141,8 @@ export function formatSpiceNumber(v){
   if(!close(parseNumber(text),v))throw new RangeError('Cannot represent number');
   return text;
 }
-/** UI only; SPICE serialization must keep its own unambiguous suffixes. */
-export function formatEngineeringNumber(v){return formatSpiceNumber(v).replace(/meg$/,'M').replace(/u$/,'μ');}
+/** UI default: short scientific notation (1e-5). SPICE serialization keeps its own unambiguous suffixes (formatSpiceNumber). */
+export function formatEngineeringNumber(v){return formatScientificNumber(v);}
 
 /* ---------------- geometria: rotacao/espelho em grade ---------------- */
 const COS={0:1,90:0,180:-1,270:0},SIN={0:0,90:1,180:0,270:-1};

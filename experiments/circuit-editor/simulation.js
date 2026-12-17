@@ -388,7 +388,7 @@ export function initSimulation({doc, stack, tr, analysis, onMessage = () => {}, 
   });
   for (const kind of KINDS) for (const k of FIELDS[kind]) {
     const e = input(kind, k);
-    e.addEventListener('change', () => { if (!running) { clear(); commit(kind); if (k === 'tsave') { const s = parseSaveStep(e.value); if (s > 0) e.value = saveStepText(s); } else if (e.tagName==='INPUT' && e.type==='text' && e.value.trim()) { try { e.value=formatEngineeringNumber(parseEngineeringQuantity(e.value, kind === 'tran' ? 's' : kind === 'ac' && e.id !== 'sim-ac-points' ? 'Hz' : kind === 'dc' ? (/^i/i.test(input('dc','source').value) ? 'A' : 'V') : '')); } catch { /* keep invalid input editable */ } } } });
+    e.addEventListener('change', () => { if (!running) { clear(); commit(kind); if (k === 'tsave') { const s = parseSaveStep(e.value); if (s > 0) e.value = saveStepText(s); } /* text typed by the user (with n, u, m, k, M, G) stays exactly as written */ } });
     e.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && e.tagName === 'INPUT' && e.type !== 'checkbox') { ev.preventDefault(); e.dispatchEvent(new Event('change', {bubbles: true})); dialog.close(); playNow(); } });
   }
   play.addEventListener('click', playNow);

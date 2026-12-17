@@ -2,7 +2,7 @@ import {createCCompiler} from '../../assets/js/c-compiler/index.js';
 import {simpleCSource, simpleCSignature, simpleCExports, bytesToBase64, simpleCDiagnostics} from '../../assets/js/fastsim/simple-c.js';
 import {buildIntegratorPanel} from './integrator-panel.js';
 import {findFunction, ensureFunction, nlssSkeleton} from './script-functions.js';
-import {parseEngineeringQuantity} from '../../assets/js/engineering-notation.js?v=1.1.183';
+import {parseEngineeringQuantity, formatScientificNumber} from '../../assets/js/engineering-notation.js?v=1.1.183';
 // EEVL Fastsim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
 // switched-systems simulator (docs/FAST-SIM.md). The diagram is the generic editor (assets/js/editor/) with the `fastsim` domain; the model
 // is the `eevl-fastsim-model` JSON of section 3. The simulation runs in a module Worker (assets/js/fastsim/sim-worker.js). No eval, no innerHTML.
@@ -272,7 +272,7 @@ function analysisFields(host) {
     for (const [key, type] of AN_FIELDS[kind]) {
       const id = `sim-${kind}-${key}`, field = el('div', {class: 'ce-sim-field'});
       const input = type === 'pick' ? el('select', {id}) : el('input', {id, type: 'text', inputmode: type === 'names' ? 'text' : 'decimal', autocomplete: 'off', spellcheck: 'false'});
-      if (type !== 'pick') input.value = String(an[kind][key]);
+      if (type !== 'pick') input.value = typeof an[kind][key] === 'number' && (type === 'num') ? formatScientificNumber(an[kind][key]) : String(an[kind][key]);
       const read = () => { an[kind][key] = type === 'num' || type === 'int' ? input.value.trim().replace(',', '.') : input.value.trim(); if (type === 'num' || type === 'int') { try { parseEngineeringQuantity(input.value, kind === 'ac' && ['fstart','fstop'].includes(key) ? 'Hz' : ''); input.removeAttribute('aria-invalid'); } catch { input.setAttribute('aria-invalid', 'true'); } } saveAn(); };
       input.addEventListener(type === 'pick' ? 'change' : 'input', () => { read(); invalidateSimulationResults(); });
       field.append(el('label', {for: id}, tr(`${kind}.${key}`)), input, el('p', {class: 'ce-hint'}, tr(`${kind}.${key}Hint`))); grp.append(field);
@@ -340,7 +340,7 @@ function showSimFields() {
     const id = 'sim-' + f.key, err = el('p', {class: 'ce-sim-err', id: id + '-err', hidden: true});
     const input = el('input', {id, type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': err.id, 'data-key': f.key});
     const isRecording = f.key === 'recordInterval' || f.key === 'analysisPeriod';
-    input.value = isRecording ? (model.simulation[f.key] ? String(Number((model.simulation[f.key] * 1e6).toPrecision(15))) : '') : String(model.simulation[f.key]);
+    input.value = isRecording ? (model.simulation[f.key] ? String(Number((model.simulation[f.key] * 1e6).toPrecision(15))) : '') : (typeof model.simulation[f.key] === 'number' && Number.isFinite(model.simulation[f.key]) ? formatScientificNumber(model.simulation[f.key]) : String(model.simulation[f.key]));
     if (isRecording) {
       input.placeholder = tr('sim.recordAuto');
       input.setAttribute('aria-describedby', err.id + ' ' + id + '-hint');
