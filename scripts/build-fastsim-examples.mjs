@@ -572,19 +572,27 @@ function buildDab() {
   place('PRB2','probe',900,800,{name:'phiDeg'});
   net('RMP1.y','SAT1.u'); net('SAT1.y','PRB1.u','PI1.u1'); net('TF1.y','PI1.u2');
   net('PI1.y2','PRB2.u');
-  place('SIN1','sine',950,560,{f:'fsw',phase:'90'});
-  place('SIN2','sine',950,900,{f:'fsw'});
-  place('PR1','product',1170,780);
-  place('SUM1','sum',1340,780,{signs:'++'});
-  place('ZH1','zoh',900,690,{Ts:'Ts'});
-  net('PI1.y1','ZH1.u'); net('ZH1.y','PR1.u1'); net('SIN2.y','PR1.u2'); net('PR1.y','SUM1.u2');
-  for (const [i,y,a,b] of [[1,560,'ap','an'],[2,780,'bp','bn']]) {
-    place('K'+i,'constant',1480,y-80,{value:0});
-    place('PWM'+i,'pwm',1680,y,{deadTime:'td'});
-    net('K'+i+'.y','PWM'+i+'.m');
-    send('PWM'+i+'.g',a); send('PWM'+i+'.gn',b);
+  // Normalized SPS. The sampled shift is held through the whole sawtooth.
+  place('ZH1','zoh',840,680,{Ts:'Ts'});
+  net('PI1.y1','ZH1.u');
+  place('SRC1','carrier',930,530,{f:'fsw',min:'0',max:'1',duty:'1'});
+  place('K1','constant',970,660,{value:'[0.25 0.75]'});
+  place('SUM1','sum',1130,800,{signs:'++'});
+  net('K1.y','CMP1.b','SUM1.u1');
+  net('ZH1.y','SUM1.u2');
+  net('SUM1.y','CMP2.b');
+  net('SRC1.y','CMP1.a','CMP2.a');
+  for (const [i,y,a,b] of [[1,590,'ap','an'],[2,800,'bp','bn']]) {
+    place('CMP'+i,'compare',1290,y,{op:'>='});
+    place('SP'+i,'demux',1420,y,{n:2});
+    place('LAT'+i,'latch',1530,y,{priority:'reset'});
+    place('DT'+i,'deadtime',1720,y-10,{deadTime:'td',timingMode:'dead'});
+    net('CMP'+i+'.y','SP'+i+'.u');
+    net('SP'+i+'.y1','LAT'+i+'.s');
+    net('SP'+i+'.y2','LAT'+i+'.r');
+    net('LAT'+i+'.q','DT'+i+'.u');
+    send('DT'+i+'.g',a); send('DT'+i+'.gn',b);
   }
-  net('SIN1.y','PWM1.c','SUM1.u1'); net('SUM1.y','PWM2.c');
   for (const [k, name] of ['ap','an','bp','bn'].entries()) {
     place('PRB'+(k+3),'probe',2110,550+90*k,{name:'gate_'+name});
     take('PRB'+(k+3)+'.u',name);
@@ -609,7 +617,7 @@ function buildDab() {
     scripts:{
       init:`Ts = 1/fsw;
 Kpi = [Kp Ki Ts PhiNom*pi/180/15 pi/4 PhiZero];`,
-      functions:`function [ratio, deg] = batteryPI(ref, ib, t, K)
+      functions:`function [shift, deg] = batteryPI(ref, ib, t, K)
   persistent xi = 0
   e = ref - ib;
   dx = K(2)*K(3)*e;
@@ -618,7 +626,7 @@ Kpi = [Kp Ki Ts PhiNom*pi/180/15 pi/4 PhiZero];`,
   if (u-phi)*dx <= 0
     xi = xi + dx;
   end
-  ratio = tan(phi);
+  shift = phi/(2*pi);
   deg = phi*180/pi;
 end`,
       post:`figure(1);

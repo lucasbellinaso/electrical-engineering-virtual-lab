@@ -269,7 +269,8 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `compare` | in: `a`,`b`; out: `y` (bool) | `op` (`>`,`<`,`>=`,`<=`). Desenho: triângulo comparador do EEVL Spice; + marca a entrada que precisa ser a maior (`a` em `>`/`>=`, `b` em `<`/`<=`) |
 | `not` | in: `u`; out: `y` | — |
 | `latch` | in: `s`,`r`; out: `q`,`qn` (bool) | Latch SR: `priority` (`reset` padrão \| `set`, quando S = R = 1), `q0` (`0` \| `1`). `qn` = não `q`. Com `switchingEvents` comuta no instante exato de S e R |
-| `pwm` | in: `m` (`m2`, `m3`), `c` (só com portadora externa; marcada no desenho por uma pequena onda triangular ao lado do pino); out: `g`, `gn` (`g2`, `g2n`, `g3`, `g3n`) | `n` (1 a 3 entradas, um par de saídas por entrada, mesma portadora); `carrier` (`external` padrão \| `triangle` \| `sawtooth`); com portadora interna `f` (Hz), `min`, `max`, `phase` (graus); `deadTime` (s) — `g = m > c`, `gn` complementar com tempo morto |
+| `deadtime` | in: `u` (comando escalar ou vetorial), out: `g`, `gn` (bool) | `timingMode` (`dead` padrão ou `overlap`), `deadTime` (s, não negativo). Um par de comandos por elemento. |
+| `pwm` | in: `m` (`m2`, `m3`), `c` (só com portadora externa; marcada no desenho por uma pequena onda triangular ao lado do pino); out: `g`, `gn` (`g2`, `g2n`, `g3`, `g3n`) | `n` (1 a 3 entradas, um par de saídas por entrada, mesma portadora); `carrier` (`external` padrão \| `triangle` \| `sawtooth`); com portadora interna `f` (Hz), `min`, `max`, `phase` (graus); `g = m > c` antes dos atrasos. Cada par usa `timingMode` e `deadTime` como no bloco `deadtime` |
 | `datatype` | in: `u`; out: `y` | `to` (`bool` ≠0, `int`, `real`, `complex`), `round` (`round`\|`floor`\|`ceil`\|`trunc`, para `int`) |
 | `real2complex` | in: `re`, `im`; out: `z` | — (`z = re + j·im`, broadcast de larguras) |
 | `complex2real` | in: `z`; out: `re`, `im` | — |
@@ -535,7 +536,7 @@ Nos dois modos, as fontes senoidais nativas usam o ponto médio na integração 
 
 A rede mantém a discretização ZOH por topologia. O método aproxima as entradas contínuas uma vez por trecho, sem iteração implícita entre redes ou transformação bilinear da matriz inteira. A extrapolação não conhece mudanças futuras nem garante precisão perto de descontinuidades; pode prolongar a inclinação anterior até a próxima atualização da rede lenta. Não prevê comandos discretos, degraus ou scripts. Pulsos ausentes na grade elétrica podem escapar da média se a transição não for rastreável. Verificar convergência ao reduzir o passo e as decimações em sistemas fortemente acoplados.
 
-Com `switchingEvents=true`, escolher dt/64, dt/128, dt/256 ou uma fração personalizada `eventQuant` em (0, 1]. O motor arredonda o inverso para obter um número inteiro de divisões. O modo automático (`autoEventQuant=true`, padrão false) escolhe no início da execução a menor das três divisões predefinidas que comporte 16 intervalos no menor tempo morto positivo dos blocos PWM. Sem tempo morto positivo usa 64. Se nem 256 bastarem, usa 256. É uma heurística de resolução temporal, sem garantia de erro. A tabela de estatísticas informa a divisão utilizada. A resolução de saída continua dependendo da decimação.
+Com `switchingEvents=true`, escolher dt/64, dt/128, dt/256 ou uma fração personalizada `eventQuant` em (0, 1]. O motor arredonda o inverso para obter um número inteiro de divisões. O modo automático (`autoEventQuant=true`, padrão false) escolhe no início da execução a menor das três divisões predefinidas que comporte 16 intervalos no menor intervalo positivo de tempo morto ou vivo dos blocos `pwm` e `deadtime`. Sem intervalo positivo usa 64. Se nem 256 bastarem, usa 256. É uma heurística de resolução temporal, sem garantia de erro. A tabela de estatísticas informa a divisão utilizada. A resolução de saída continua dependendo da decimação.
 
 Exemplo de ajuste para o acionamento da seção 7 em um modelo textual:
 
@@ -720,10 +721,19 @@ calculam, em cada passo, os instantes de cruzamento por interpolação linear de
 as de **avaliação antecipada** em `t+τ` dos blocos marcados `pure` (sem estado: `constant, step, sine, ramp, carrier, gain, sum, product,
 saturation, quantizer, mux, demux, not, compare, datatype...`) que alimentam esses blocos; entradas vindas de blocos com estado e dinâmica contínua (`integrator`, `tf`) são **extrapoladas linearmente** no passo (ver abaixo); as de blocos amostrados
 (scripts, `dtf`, `zoh`), `rate_limiter`/`relay`/`backlash` e sensores são **mantidas constantes** (ZOH: a saída é de fato constante entre amostras, ou não tem derivada confiável). A portadora triangular informa suas quebras de inclinação
-(`breaks`), de modo que o cruzamento é exato também no passo que contém um pico/vale. O `pwm` com `deadTime` emite o desligamento do lado ativo
-no cruzamento e a ligação do complementar em `tcruzamento + td` (inclusive nos passos seguintes); `raw/tch` do bloco guardam o instante exato
-e o `output` do passo seguinte é coerente com eles. O motor segue o sinal de porta de cada chave até o `pwm`/`compare` que o produz
-(através de `not`, `logic`, `latch`, `mux`, `demux`, `datatype`); num `logic`, os eventos das entradas são aplicados em ordem e só as mudanças da saída comutam a chave, e uma entrada sem origem rastreável vale o que tinha no início do passo. O atraso `tdOn`/`tdOff` da chave continua contado em passos. No salto do dente de serra (`duty` 0 ou 1) a portadora é amostrada dos dois lados. Chaves sem origem rastreável comutam na grade. Em seguida chama `stepEvents`. **Perdas** (modo
+(`breaks`), de modo que o cruzamento é exato também no passo que contém um pico/vale.
+
+**Tempo morto e tempo vivo.** Em Lógica e PWM, use o bloco `deadtime` após o comando do braço ou configure o próprio `pwm`. Os dois usam a mesma lista. A escolha depende da fonte de entrada do braço.
+
+| Modo | Ação na troca de comando | Durante o intervalo |
+|---|---|---|
+| Tempo morto — Fonte de tensão (`dead`, padrão) | Desliga imediatamente e atrasa a ligação | `g = gn = 0` |
+| Tempo vivo — Fonte de corrente (`overlap`) | Liga imediatamente e atrasa o desligamento | `g = gn = 1` |
+
+O campo **Tempo** aceita um escalar ou expressão em segundos, finito e não negativo. Zero gera comandos complementares ideais. A inicialização assume o comando presente já estabelecido. Uma inversão antes do vencimento cancela a borda pendente e reinicia a contagem. Em caso de empate, a nova borda tem prioridade. A forma de onda no símbolo de `deadtime` mostra a separação ou sobreposição dos pulsos. O modo não verifica a topologia do circuito.
+
+Com eventos habilitados, o intervalo começa no cruzamento localizado e pode terminar em outro passo. A rede aplica a resolução de eventos configurada. Sem eventos, as saídas mudam na grade da simulação. O motor segue o sinal de porta de cada chave até o `pwm`/`compare` que o produz
+(através de `not`, `logic`, `latch`, `deadtime`, `mux`, `demux`, `datatype`); num `logic`, os eventos das entradas são aplicados em ordem e só as mudanças da saída comutam a chave, e uma entrada sem origem rastreável vale o que tinha no início do passo. O atraso `tdOn`/`tdOff` da chave continua contado em passos. No salto do dente de serra (`duty` 0 ou 1) a portadora é amostrada dos dois lados. Chaves sem origem rastreável comutam na grade. Em seguida chama `stepEvents`. **Perdas** (modo
 de eventos): a condução do IGBT/diodo é integrada por sub-intervalo (regra do trapézio entre início e fim do trecho, em vez do valor de fim
 de passo × dt do modo normal) e as energias `Eon/Eoff/Err` são contadas **uma vez** na transição de porta, com a tensão/corrente dos
 trechos vizinhos. Estatísticas extras: `stats.switchingEvents`, `stats.events`, `stats.diodeSplits`.
@@ -938,9 +948,11 @@ Abra [DAB com controle digital de corrente da bateria](../experiments/fast-sim/e
 
 **Controle.** O filtro de medição TF1 tem constante de tempo de 20 µs. A cada período de 20 µs, PI1 calcula o erro entre a referência e a corrente filtrada. Com ganhos de 0,01 rad/A e 150 rad/(A·s), soma a ação PI a uma antecipação linear de 15° por 15 A, com ajuste de −0,025 rad para carga leve. A defasagem fica em ±45°. O integrador para quando o incremento agravaria a saturação. ZH1 mantém a saída entre amostras.
 
-**Modulação SPS.** PWM1 compara zero com cos(ωt). Para PWM2, o produto e a soma formam cos(ωt) + tan(φ) sen(ωt), igual a cos(ωt − φ)/cos(φ). Assim, os cruzamentos atrasam φ sem mudar o ciclo ativo ideal de 50%. Cada PWM comanda duas diagonais complementares com tempo morto de 200 ns (`td`). O passo elétrico é 50 ns e os eventos usam dt/256. O localizador selecionado é `fast`.
+**Modulação SPS.** SRC1 fornece uma única portadora dente de serra de 0 a 1 a 50 kHz. CMP1 compara a portadora com o vetor `[0.25 0.75]` de K1. CMP2 usa o mesmo vetor somado ao deslocamento `φ/(2π)` mantido por ZH1. Por exemplo, +15° atrasa ambas as bordas em 0,833 µs. Os limites de ±45° mantêm os dois limiares dentro do período. SP1 e SP2 separam as comparações para Set e Reset. Quando ambas são verdadeiras, Reset vence. No retorno da rampa a zero, ambas se desativam e o latch mantém Q baixo. Assim cada ponte tem ciclo ativo ideal de 50%. DT1 e DT2 aplicam 200 ns de tempo morto (`td`) aos comandos das diagonais de cada ponte. O passo elétrico é 50 ns e os eventos usam dt/256. O localizador selecionado é `fast`.
 
 **Leitura dos gráficos.** A primeira figura mostra corrente de carga, referência e fase. A segunda mostra tensões e correntes no último período. A terceira amplia a comutação de MQ1 e MQ5. Compare a queda de VDS com a subida dos comandos. As tensões `V_C1` a `V_C8` são medidas nos terminais dos capacitores, incluindo a resistência série. Os comandos aplicados ficam em `analysis_MQ1_switch` a `analysis_MQ8_switch`. A janela de ampliação pressupõe término em um múltiplo do período.
+
+**Comparação com a modulação anterior.** No ponto nominal, a troca da combinação de seno e cosseno pela portadora dente de serra manteve as 200 médias de corrente por período em cada ensaio. Com passos de 50 ns e 25 ns, a maior diferença entre os 3.200 instantes registrados por ensaio nas oito chaves foi inferior a 5 × 10⁻¹⁹ s. Os dois modelos usaram a mesma versão do motor e a mesma resolução de eventos. Essa comparação verifica a equivalência das modulações nas condições ensaiadas.
 
 **Verificação de ZVS.** Execute `node scripts/validation/fastsim-dab/check.mjs` na raiz. O [observador](../scripts/validation/fastsim-dab/check.mjs) lê a tensão e a corrente no último instante aceito antes de cada ligação. Nos últimos 20 períodos, os 160 acionamentos apresentaram o diodo em condução, com VDS de −1,065 a −1,055 V e corrente de dreno de −13,25 a −12,75 A. A queda direta explica a pequena tensão negativa. A média de AM3 nos últimos dez períodos foi 15,0035 A com passos de 50 ns e 25 ns. O erro máximo da média por período em relação à referência no meio da janela foi 0,555 A ou menos. O ensaio não garante ZVS na partida, em toda a rampa ou em outras cargas. Os parâmetros de perda são ilustrativos.
 

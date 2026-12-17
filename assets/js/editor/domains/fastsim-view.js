@@ -326,6 +326,10 @@ const BLOCK = {
   },
   tdelay: ({text}) => text('e⁻ˢᵗ', 'mid', 'mid', 14, {tex: 'e^{-s\\tau_d}'}),
   delayn: ({text}) => text('z⁻ᴺ', 'mid', 'mid', 14, {tex: 'z^{-N}'}),
+  deadtime: ({path, p}) => {
+    const shift = p.timingMode === 'overlap' ? -5 : 5;
+    path(`M16 25H${26+shift}V15H${54-shift}V25H64M16 35H${26-shift}V45H${54+shift}V35H64`);
+  },
   // PWM with the carrier drawn under the name (none when it comes from the pin `c`); with several inputs the pins are numbered
   pwm: ({text, path, p, W, H}) => {
     const cx = W / 2, n = p.n > 1 ? Number(p.n) : 1, internal = p.carrier === 'triangle' || p.carrier === 'sawtooth';

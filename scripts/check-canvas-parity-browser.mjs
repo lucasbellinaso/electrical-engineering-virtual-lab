@@ -980,6 +980,18 @@ try {
         assert.ok(!/Vd = |Err/.test(eq) && /Vce = /.test(eq), `equations without the diode: ${eq}`);
         console.log('PASS  fastsim IGBT without diode hides the diode fields at level 2');
       }
+      for (const type of ['deadtime', 'pwm']) {
+        await ev(`${H}.stack.addComponent({type:'${type}',position:{x:600,y:400}});true`);
+        const id = JSON.stringify(await ev(`${H}.doc.state.components.filter(c=>c.type==='${type}').pop().id`));
+        await ev(`${H}.view.selectComponents([${id}]);${H}.view.editParams(${id});true`);
+        const selector = "document.querySelector('.eev-inspector select[data-param=timingMode]')";
+        assert.equal(await ev(selector + '.value'), 'dead');
+        assert.deepEqual(await ev(`Array.from(${selector}.options, o=>o.textContent)`),
+          ['Dead time — Voltage source', 'Overlap time — Current source']);
+        await ev(`(()=>{const s=${selector};s.value='overlap';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+        assert.equal(await ev(`${H}.doc.getComponent(${id}).params.timingMode`), 'overlap');
+        console.log('PASS  source-specific timing mode on', type);
+      }
       {   // choices apply at once in the Fast Sim inspector: the Integrator's layout icons (pins, wires, symbol), lists and checkboxes; typed fields wait for Apply
         await ev(`(()=>{${H}.stack.addComponent({type:'integrator',position:{x:300,y:200}});${H}.stack.addComponent({type:'gain',position:{x:200,y:300}});return true})()`);
         const iid = await ev(`${H}.doc.state.components.filter((c)=>c.type==='integrator').pop().id`), gid = await ev(`${H}.doc.state.components.filter((c)=>c.type==='gain').pop().id`);

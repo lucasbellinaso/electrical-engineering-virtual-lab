@@ -8,7 +8,7 @@
  * da sua rede (atraso de um passo da rede para os blocos).
  * @module fastsim/engine
  */
-import { BLOCKS, sigLength, sineFactor, sampleRate, latchNext } from './blocks.js';
+import { BLOCKS, sigLength, sineFactor, sampleRate, latchNext, pairEdge } from './blocks.js';
 import { recordingStride } from '../core/recording.js';
 import { createMultiStage } from './multistage.js';
 import { createPeriodAccumulator } from './period-analysis.js';
@@ -295,11 +295,11 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
 
   /* redes */
   const E = plan.elec, M = plan.mech, T = plan.therm;
-  // Aim for 16 ticks across the shortest positive PWM dead time, bounded by the three presets.
+  // Aim for 16 ticks across the shortest positive dead time or overlap, bounded by the three presets.
   let eventQuant = sim.eventQuant;
   if (sim.switchingEvents && sim.autoEventQuant) {
     let td = Infinity;
-    for (const b of inst) if (b.type === 'pwm' && b.state.td > 0) td = Math.min(td, b.state.td);
+    for (const b of inst) if ((b.type === 'pwm' || b.type === 'deadtime') && b.state.td > 0) td = Math.min(td, b.state.td);
     eventQuant = 1 / ([64, 128, 256].find(n => 16 * dt <= n * td * (1 + 1e-12)) ?? 256);
   }
   const diodeLocalization = sim.switchingEvents ? (sim.diodeLocalization ?? 'fast') : 'off';
@@ -405,7 +405,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       if (!d || depth > 32) return null;
       const { b, port } = d, pb = b.pb;
       switch (b.type) {
-        case 'step': return { b, port, e, inv };
+        case 'deadtime': case 'step': return { b, port, e, inv };
         case 'pwm': case 'compare': return b.B.events ? { b, port, e, inv } : null;
         case 'not': return trace(pb.inSig[0], e, !inv, depth + 1);
         case 'datatype': return pb.params.to === 'complex' ? null : trace(pb.inSig[0], e, inv, depth + 1);
@@ -442,6 +442,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     const gateValue = (node) => {
       let v;
       if (node.gate === undefined) v = node.value;
+      else if (node.gate === 'pass') return gateValue(node.args[0]);
       else if (node.gate === 'latch') v = node.q = latchNext(node.q, gateValue(node.args[0]), gateValue(node.args[1]), node.state.setWins);
       else {
         let all = 1, any = 0, par = 0;
@@ -462,7 +463,30 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
       }
       subscribe(t, { k, inv: t.inv });
     }
-    evBlocks = inst.filter((b) => b.tg);
+    const emitter = b => (port, elem, tau, v) => {
+      const list = b.tg.get(port * 1048576 + elem);
+      if (!list) return;
+      nEvents++;
+      for (const { k, inv, leaf } of list) {
+        if (leaf) leaf.queue.push({ tau, value: v });
+        else evq.push({ tau, switchIndex: k, newState: inv ? 1 - v : v });
+      }
+    };
+    // Subscribe once per channel, even when both complementary outputs
+    // drive several switches. Discover dependencies backwards, evaluate in
+    // forward order before any downstream logic consumes the pair's edges.
+    for (let j = inst.length - 1; j >= 0; j--) {
+      const b = inst[j];
+      if (b.type !== 'deadtime' || !b.tg) continue;
+      const emit = emitter(b), sg = b.pb.inSig[0];
+      for (let e = 0; e < b.state.raw.length; e++) {
+        const input = trace(sg, e, false) ?? {held: sg, e};
+        const node = {gate: 'pass', args: [input]}, leaves = [], latches = [];
+        addLeaves(node, leaves, latches);
+        gates.unshift({node, leaves, latches, value: gateValue, pair: b.state, emit, e});
+      }
+    }
+    evBlocks = inst.filter((b) => b.tg && b.type !== 'deadtime');
     const need = new Set(), stack = [...evBlocks];
     while (stack.length) {
       const b = stack.pop();
@@ -476,15 +500,7 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     for (const b of [...fanBlocks, ...evBlocks]) for (const sg of b.pb.inSig) { const d = drv.get(sg); if (d && !d.b.B.pure && d.b.B.extrap) extSet.add(sg); }
     exts = [...extSet].map((i) => ({ i, prev: new Float64Array(sigs[i].length), has: false }));
     evBlocks.forEach((b) => {
-      emitters.push((port, elem, tau, v) => {
-        const list = b.tg.get(port * 1048576 + elem);
-        if (!list) return;
-        nEvents++;
-        for (const { k, inv, leaf } of list) {
-          if (leaf) leaf.queue.push({ tau, value: v });
-          else evq.push({ tau, switchIndex: k, newState: inv ? 1 - v : v });
-        }
-      });
+      emitters.push(emitter(b));
       sampObj.push([{ tau: 0, ins: b.ins }]);
     });
   }
@@ -541,15 +557,22 @@ export function* simulateSteps(plan, { scriptHost, onProgress, signal, onLog, on
     for (const g of gates) {
       const list = [];
       for (const a of g.leaves) for (const ev of a.queue) list.push({ a, tau: ev.tau, value: ev.value });
-      if (!list.length) continue;
+      if (!list.length) {
+        if (g.pair) pairEdge(g.pair, g.e, c, g.emit, c.dt);
+        continue;
+      }
       list.sort((x, y) => x.tau - y.tau);
       let prev = g.value(g.node);
       for (let j = 0; j < list.length; j++) {
         list[j].a.value = list[j].value;
         if (j + 1 < list.length && list[j + 1].tau === list[j].tau) continue;
         const v = g.value(g.node);
-        if (v !== prev) { evq.push({ tau: list[j].tau, switchIndex: g.k, newState: v }); prev = v; }
+        if (v === prev) continue;
+        if (g.pair) pairEdge(g.pair, g.e, c, g.emit, list[j].tau, v);
+        else evq.push({ tau: list[j].tau, switchIndex: g.k, newState: v });
+        prev = v;
       }
+      if (g.pair) pairEdge(g.pair, g.e, c, g.emit, c.dt);
       // o estado do bloco segue os eventos: um pulso de S ou R menor que o passo não se perde
       for (const n of g.latches) n.state.st[n.e] = n.q;
     }
