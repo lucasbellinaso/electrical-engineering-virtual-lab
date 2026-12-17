@@ -2820,6 +2820,8 @@
         "experiments/fast-sim/examples/nlss-van-der-pol/index.html",
         "experiments/fast-sim/examples/pendulum-observer.evlm",
         "experiments/fast-sim/examples/pendulum-observer/index.html",
+        "experiments/fast-sim/examples/rectifier-12-pulse-scr.json",
+        "experiments/fast-sim/examples/rectifier-12-pulse-scr/index.html",
         "experiments/fast-sim/examples/rectifier-12-pulse.json",
         "experiments/fast-sim/examples/rectifier-12-pulse/index.html",
         "experiments/fast-sim/examples/rl-pi.evlm",

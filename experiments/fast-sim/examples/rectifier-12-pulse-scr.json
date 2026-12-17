@@ -1,0 +1,1916 @@
+{
+ "format": "eevl-fastsim-model",
+ "version": 1,
+ "name": "Retificador de 12 pulsos com tiristores",
+ "constants": {
+  "fgrid": 60
+ },
+ "parameters": {
+  "Vmin": {
+   "value": 400,
+   "unit": "V",
+   "description": "Low reference"
+  },
+  "Vmax": {
+   "value": 800,
+   "unit": "V",
+   "description": "High reference"
+  }
+ },
+ "states": {},
+ "scripts": {
+  "init": "",
+  "functions": "",
+  "post": "figure(1);\nsubplot(2,1,1); plot(t*1000,VM1,t*1000,Vcmd); grid on;\nlegend('V_{dc}','V_{ref}'); ylabel('V');\nsubplot(2,1,2); plot(alphaDeg_t*1000,alphaDeg); grid on;\nylabel('alpha (deg)'); xlabel('t (ms)');"
+ },
+ "simulation": {
+  "tStop": 0.3,
+  "dt": 1e-06,
+  "mechDecimation": 10,
+  "thermalDecimation": 1000,
+  "decimation": 20,
+  "recordInterval": 0,
+  "analysisPeriod": 0,
+  "maxSwitchIter": 30,
+  "cacheLimit": 4096,
+  "switchingEvents": true,
+  "autoEventQuant": false,
+  "physicalCoupling": "explicit",
+  "autoDecimation": false,
+  "eventQuant": 0.015625,
+  "integration": "tustin",
+  "diodeLocalization": "fast"
+ },
+ "diagram": {
+  "format": "eevl-editor-document",
+  "version": 5,
+  "domain": "fastsim",
+  "components": [
+   {
+    "id": "TH10",
+    "type": "thyristor",
+    "domainId": "fastsim",
+    "position": {
+     "x": 630,
+     "y": 500
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "Ron": "0.01",
+     "Roff": "1e5",
+     "Vf": "1",
+     "Ih": "0"
+    }
+   },
+   {
+    "id": "VM1",
+    "type": "voltmeter",
+    "domainId": "fastsim",
+    "position": {
+     "x": 1070,
+     "y": 30
+    },
+    "rotation": 180,
+    "mirror": false,
+    "params": {
+     "symbolStyle": "circle",
+     "output": true,
+     "name": "",
+     "signHeight": 30,
+     "signGap": 20
+    }
+   },
+   {
+    "id": "Phase",
+    "type": "carrier",
+    "domainId": "fastsim",
+    "position": {
+     "x": 380,
+     "y": 680
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "min": "0",
+     "max": "360",
+     "duty": "1",
+     "phase": "0",
+     "f": "fgrid"
+    }
+   },
+   {
+    "id": "TR2",
+    "type": "transformer3ph",
+    "domainId": "fastsim",
+    "position": {
+     "x": 240,
+     "y": 110
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "level": "equivalent",
+     "windings": "3",
+     "conn1": "D",
+     "conn2": "Y",
+     "conn3": "D",
+     "symbolStyle": "circles",
+     "connIcon": "drawn",
+     "lm": "1",
+     "lm0": "1",
+     "rpar": "100000000",
+     "ideal": "auto",
+     "n1": "1",
+     "r1": "0.001",
+     "ll1": "1e-4",
+     "n2": "0.5773502691896258",
+     "r2": "0.001",
+     "ll2": "1e-4",
+     "n3": "1",
+     "r3": "0.001",
+     "ll3": "1e-4"
+    }
+   },
+   {
+    "id": "L1",
+    "type": "inductor",
+    "domainId": "fastsim",
+    "position": {
+     "x": 880,
+     "y": 10
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "L": "0.01",
+     "i0": "0",
+     "rser": "0.01",
+     "rpar": "0",
+     "symbolStyle": "air-core",
+     "measure": ""
+    }
+   },
+   {
+    "id": "TH1",
+    "type": "thyristor",
+    "domainId": "fastsim",
+    "position": {
+     "x": 450,
+     "y": 100
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "Ron": "0.01",
+     "Roff": "1e5",
+     "Vf": "1",
+     "Ih": "0"
+    }
+   },
+   {
+    "id": "TH9",
+    "type": "thyristor",
+    "domainId": "fastsim",
+    "position": {
+     "x": 630,
+     "y": 370
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "Ron": "0.01",
+     "Roff": "1e5",
+     "Vf": "1",
+     "Ih": "0"
+    }
+   },
+   {
+    "id": "TH6",
+    "type": "thyristor",
+    "domainId": "fastsim",
+    "position": {
+     "x": 810,
+     "y": 230
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "Ron": "0.01",
+     "Roff": "1e5",
+     "Vf": "1",
+     "Ih": "0"
+    }
+   },
+   {
+    "id": "GND1",
+    "type": "ground",
+    "domainId": "fastsim",
+    "position": {
+     "x": 90,
+     "y": 280
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {}
+   },
+   {
+    "id": "TH8",
+    "type": "thyristor",
+    "domainId": "fastsim",
+    "position": {
+     "x": 450,
+     "y": 500
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "Ron": "0.01",
+     "Roff": "1e5",
+     "Vf": "1",
+     "Ih": "0"
+    }
+   },
+   {
+    "id": "AM2",
+    "type": "ammeter",
+    "domainId": "fastsim",
+    "position": {
+     "x": 160,
+     "y": 170
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "symbolStyle": "circle",
+     "output": true,
+     "name": ""
+    }
+   },
+   {
+    "id": "Vref",
+    "type": "points",
+    "domainId": "fastsim",
+    "position": {
+     "x": 100,
+     "y": 600
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "t": "[0 0.05 0.15 0.2 0.25 0.3]",
+     "y": "[Vmin Vmin Vmax Vmax Vmin Vmin]",
+     "interp": "linear"
+    }
+   },
+   {
+    "id": "TH2",
+    "type": "thyristor",
+    "domainId": "fastsim",
+    "position": {
+     "x": 450,
+     "y": 230
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "Ron": "0.01",
+     "Roff": "1e5",
+     "Vf": "1",
+     "Ih": "0"
+    }
+   },
+   {
+    "id": "PI",
+    "type": "simple_c",
+    "domainId": "fastsim",
+    "position": {
+     "x": 260,
+     "y": 600
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "nin": 2,
+     "nout": 1,
+     "Ts": "100e-6",
+     "cSource": "// x1 = Vref [V], x2 = Vdc [V], y1 = alpha [deg]\n// Ts = 100 us. Larger alpha reduces Vdc.\nstatic float previous = 80.0f;\nstatic float integral = 0.0f;\nstatic float vf = 0.0f;\nvf += 0.0625f * (x2 - vf);\nfloat error = x1 - vf;\n// Quadratic feedforward fit for 400, 600 and 800 V.\nfloat dv = x1 - 600.0f;\nfloat ff = 53.6f - dv * (0.07175f + 0.00003375f * dv);\nfloat alpha = ff - 0.009f * error - integral;\n// Conditional integration: allow recovery from either limit.\nfloat lower = previous - 0.12f;\nif (lower < 10.0f) lower = 10.0f;\nif ((alpha > lower || error < 0.0f) &&\n    (alpha < 80.0f || error > 0.0f))\n    integral += 5.0f * 0.0001f * error;\nif (alpha < lower) alpha = lower;\nif (alpha > 80.0f) alpha = 80.0f;\nprevious = alpha;\ny1 = alpha;",
+     "cWasm": "AGFzbQEAAAABCAJgAAF/YAAAAwQDAAABBQMBAAEHOQQNX19lZXZsX2lucHV0cwAAC19fZWV2bF9zdGVwAAIOX19lZXZsX291dHB1dHMAAQZtZW1vcnkCAArCAgMIAEGQwICAAAsIAEGMwICAAAutAgEFfUGEwICAAEGEwICAACoCAEMAAIA9QZDAgIAAQQRqKgIAQYTAgIAAKgIAk5SSOAIAQZDAgIAAKgIAQYTAgIAAKgIAkyEAQZDAgIAAKgIAQwAAFkSTIQFDZmZWQiABQ6rxkj1DyY4NOCABlJKUkyECIAJDvHQTPCAAlJNBgMCAgAAqAgCTIQNBiMCAgAAqAgBDj8L1PZMhBCAEQwAAIEFdBEBDAAAgQSEECyADIARfBH8gAEMAAAAAXQVBAQsEfyADQwAAoEJgBH8gAEMAAAAAXgVBAQsFQQALBEBBgMCAgABBgMCAgAAqAgBDbxIDOiAAlJI4AgALIAMgBF0EQCAEIQMLIANDAACgQl4EQEMAAKBCIQMLQYjAgIAAIAM4AgBBjMCAgAAgAzgCAAsLDAEAQYjAAAsEAACgQgAkBG5hbWUAEhEvd29yay9vdXRwdXQud2FzbQkJAQAGbC4wMDAx",
+     "cStamp": "[\"// x1 = Vref [V], x2 = Vdc [V], y1 = alpha [deg]\\n// Ts = 100 us. Larger alpha reduces Vdc.\\nstatic float previous = 80.0f;\\nstatic float integral = 0.0f;\\nstatic float vf = 0.0f;\\nvf += 0.0625f * (x2 - vf);\\nfloat error = x1 - vf;\\n// Quadratic feedforward fit for 400, 600 and 800 V.\\nfloat dv = x1 - 600.0f;\\nfloat ff = 53.6f - dv * (0.07175f + 0.00003375f * dv);\\nfloat alpha = ff - 0.009f * error - integral;\\n// Conditional integration: allow recovery from either limit.\\nfloat lower = previous - 0.12f;\\nif (lower < 10.0f) lower = 10.0f;\\nif ((alpha > lower || error < 0.0f) &&\\n    (alpha < 80.0f || error > 0.0f))\\n    integral += 5.0f * 0.0001f * error;\\nif (alpha < lower) alpha = lower;\\nif (alpha > 80.0f) alpha = 80.0f;\\nprevious = alpha;\\ny1 = alpha;\",2,1]"
+    }
+   },
+   {
+    "id": "TH12",
+    "type": "thyristor",
+    "domainId": "fastsim",
+    "position": {
+     "x": 810,
+     "y": 500
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "Ron": "0.01",
+     "Roff": "1e5",
+     "Vf": "1",
+     "Ih": "0"
+    }
+   },
+   {
+    "id": "TH7",
+    "type": "thyristor",
+    "domainId": "fastsim",
+    "position": {
+     "x": 450,
+     "y": 370
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "Ron": "0.01",
+     "Roff": "1e5",
+     "Vf": "1",
+     "Ih": "0"
+    }
+   },
+   {
+    "id": "GND2",
+    "type": "ground",
+    "domainId": "fastsim",
+    "position": {
+     "x": 1030,
+     "y": 500
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {}
+   },
+   {
+    "id": "TH11",
+    "type": "thyristor",
+    "domainId": "fastsim",
+    "position": {
+     "x": 810,
+     "y": 370
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "Ron": "0.01",
+     "Roff": "1e5",
+     "Vf": "1",
+     "Ih": "0"
+    }
+   },
+   {
+    "id": "VS1",
+    "type": "vsine3p",
+    "domainId": "fastsim",
+    "position": {
+     "x": 160,
+     "y": 220
+    },
+    "rotation": 90,
+    "mirror": false,
+    "params": {
+     "Vpk": "311",
+     "f": "fgrid",
+     "phase": "0",
+     "offset": "0",
+     "startTime": "0",
+     "beforeStart": "initial"
+    }
+   },
+   {
+    "id": "TH5",
+    "type": "thyristor",
+    "domainId": "fastsim",
+    "position": {
+     "x": 810,
+     "y": 100
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "Ron": "0.01",
+     "Roff": "1e5",
+     "Vf": "1",
+     "Ih": "0"
+    }
+   },
+   {
+    "id": "TH3",
+    "type": "thyristor",
+    "domainId": "fastsim",
+    "position": {
+     "x": 630,
+     "y": 100
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "Ron": "0.01",
+     "Roff": "1e5",
+     "Vf": "1",
+     "Ih": "0"
+    }
+   },
+   {
+    "id": "TH4",
+    "type": "thyristor",
+    "domainId": "fastsim",
+    "position": {
+     "x": 630,
+     "y": 230
+    },
+    "rotation": 270,
+    "mirror": false,
+    "params": {
+     "Ron": "0.01",
+     "Roff": "1e5",
+     "Vf": "1",
+     "Ih": "0"
+    }
+   },
+   {
+    "id": "AM3",
+    "type": "ammeter",
+    "domainId": "fastsim",
+    "position": {
+     "x": 160,
+     "y": 200
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "symbolStyle": "circle",
+     "output": true,
+     "name": ""
+    }
+   },
+   {
+    "id": "AM1",
+    "type": "ammeter",
+    "domainId": "fastsim",
+    "position": {
+     "x": 160,
+     "y": 140
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "symbolStyle": "circle",
+     "output": true,
+     "name": ""
+    }
+   },
+   {
+    "id": "C1",
+    "type": "capacitor",
+    "domainId": "fastsim",
+    "position": {
+     "x": 1070,
+     "y": 230
+    },
+    "rotation": 90,
+    "mirror": false,
+    "params": {
+     "C": "100e-6",
+     "v0": "0",
+     "rser": "0",
+     "symbolStyle": "polarized",
+     "measure": ""
+    }
+   },
+   {
+    "id": "Fire",
+    "type": "simple_c",
+    "domainId": "fastsim",
+    "position": {
+     "x": 540,
+     "y": 600
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "nin": 2,
+     "nout": 12,
+     "Ts": "5e-6",
+     "cSource": "// x1 = alpha [deg], x2 = grid angle [deg].\n// Natural firing angles for Y then delta, source wired C,B,A.\nstatic const float start[12] = {300,120,180,0,60,240,270,90,150,330,30,210};\nfor (int i = 0; i < 12; i++) {\n    float angle = x2 - start[i] - x1;\n    if (angle < 0) angle += 360;\n    if (angle < 0) angle += 360;\n    out[i] = angle < 90;\n}",
+     "cWasm": "AGFzbQEAAAABCAJgAAF/YAAAAwQDAAABBQMBAAEHOQQNX19lZXZsX2lucHV0cwAAC19fZWV2bF9zdGVwAAIOX19lZXZsX291dHB1dHMAAQZtZW1vcnkCAAqiAQMIAEHgwICAAAsIAEGwwICAAAuNAQIBfwF9QQAhAAJAA0ACQCAAQQxODQJB4MCAgABBBGoqAgBBgMCAgAAgAEEEbGoqAgCTQeDAgIAAKgIAkyEBIAFDAAAAAF0EQCABQwAAtEOSIQELIAFDAAAAAF0EQCABQwAAtEOSIQELQbDAgIAAIABBBGxqIAFDAAC0Ql2yOAIACyAAQQFqIQAMAAsLCws4AQBBgMAACzAAAJZDAADwQgAANEMAAAAAAABwQgAAcEMAAIdDAAC0QgAAFkMAAKVDAADwQQAAUkMAJARuYW1lABIRL3dvcmsvb3V0cHV0Lndhc20JCQEABmwuMDAwMQ==",
+     "cStamp": "[\"// x1 = alpha [deg], x2 = grid angle [deg].\\n// Natural firing angles for Y then delta, source wired C,B,A.\\nstatic const float start[12] = {300,120,180,0,60,240,270,90,150,330,30,210};\\nfor (int i = 0; i < 12; i++) {\\n    float angle = x2 - start[i] - x1;\\n    if (angle < 0) angle += 360;\\n    if (angle < 0) angle += 360;\\n    out[i] = angle < 90;\\n}\",2,12]"
+    }
+   },
+   {
+    "id": "R1",
+    "type": "resistor",
+    "domainId": "fastsim",
+    "position": {
+     "x": 1160,
+     "y": 230
+    },
+    "rotation": 90,
+    "mirror": false,
+    "params": {
+     "R": "10",
+     "symbolStyle": "zigzag",
+     "measure": ""
+    }
+   },
+   {
+    "id": "NL1",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 510,
+     "y": 40
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g1"
+    }
+   },
+   {
+    "id": "NL2",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 510,
+     "y": 170
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g2"
+    }
+   },
+   {
+    "id": "NL3",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 690,
+     "y": 40
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g3"
+    }
+   },
+   {
+    "id": "NL4",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 690,
+     "y": 170
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g4"
+    }
+   },
+   {
+    "id": "NL5",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 870,
+     "y": 40
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g5"
+    }
+   },
+   {
+    "id": "NL6",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 870,
+     "y": 170
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g6"
+    }
+   },
+   {
+    "id": "NL7",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 510,
+     "y": 310
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g7"
+    }
+   },
+   {
+    "id": "NL8",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 510,
+     "y": 440
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g8"
+    }
+   },
+   {
+    "id": "NL9",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 690,
+     "y": 310
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g9"
+    }
+   },
+   {
+    "id": "NL10",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 690,
+     "y": 440
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g10"
+    }
+   },
+   {
+    "id": "NL11",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 870,
+     "y": 310
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g11"
+    }
+   },
+   {
+    "id": "NL12",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 870,
+     "y": 440
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g12"
+    }
+   },
+   {
+    "id": "NL13",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 970,
+     "y": -10
+    },
+    "rotation": 0,
+    "mirror": true,
+    "params": {
+     "name": "Vdc"
+    }
+   },
+   {
+    "id": "NL14",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 220,
+     "y": 630
+    },
+    "rotation": 0,
+    "mirror": true,
+    "params": {
+     "name": "Vdc"
+    }
+   },
+   {
+    "id": "NL15",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 680,
+     "y": 610
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g1"
+    }
+   },
+   {
+    "id": "NL16",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 680,
+     "y": 630
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g2"
+    }
+   },
+   {
+    "id": "NL17",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 680,
+     "y": 650
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g3"
+    }
+   },
+   {
+    "id": "NL18",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 680,
+     "y": 670
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g4"
+    }
+   },
+   {
+    "id": "NL19",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 680,
+     "y": 690
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g5"
+    }
+   },
+   {
+    "id": "NL20",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 680,
+     "y": 710
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g6"
+    }
+   },
+   {
+    "id": "NL21",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 680,
+     "y": 730
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g7"
+    }
+   },
+   {
+    "id": "NL22",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 680,
+     "y": 750
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g8"
+    }
+   },
+   {
+    "id": "NL23",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 680,
+     "y": 770
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g9"
+    }
+   },
+   {
+    "id": "NL24",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 680,
+     "y": 790
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g10"
+    }
+   },
+   {
+    "id": "NL25",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 680,
+     "y": 810
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g11"
+    }
+   },
+   {
+    "id": "NL26",
+    "type": "label",
+    "domainId": "fastsim",
+    "position": {
+     "x": 680,
+     "y": 830
+    },
+    "rotation": 0,
+    "mirror": false,
+    "params": {
+     "name": "g12"
+    }
+   }
+  ],
+  "junctions": [
+   {
+    "id": "J1",
+    "position": {
+     "x": 650,
+     "y": 110
+    }
+   },
+   {
+    "id": "J2",
+    "position": {
+     "x": 830,
+     "y": 120
+    }
+   },
+   {
+    "id": "J3",
+    "position": {
+     "x": 650,
+     "y": 30
+    }
+   },
+   {
+    "id": "J4",
+    "position": {
+     "x": 650,
+     "y": 380
+    }
+   },
+   {
+    "id": "J5",
+    "position": {
+     "x": 830,
+     "y": 390
+    }
+   },
+   {
+    "id": "J6",
+    "position": {
+     "x": 650,
+     "y": 300
+    }
+   },
+   {
+    "id": "J7",
+    "position": {
+     "x": 830,
+     "y": 30
+    }
+   },
+   {
+    "id": "J11",
+    "position": {
+     "x": 1050,
+     "y": 30
+    }
+   },
+   {
+    "id": "J12",
+    "position": {
+     "x": 1050,
+     "y": 500
+    }
+   }
+  ],
+  "wires": [
+   {
+    "id": "W1",
+    "from": {
+     "componentId": "VS1",
+     "portId": "a"
+    },
+    "to": {
+     "componentId": "AM3",
+     "portId": "p"
+    },
+    "vertices": [
+     {
+      "x": 150,
+      "y": 210
+     }
+    ]
+   },
+   {
+    "id": "W49",
+    "from": {
+     "componentId": "AM3",
+     "portId": "n"
+    },
+    "to": {
+     "componentId": "TR2",
+     "portId": "C"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W2",
+    "from": {
+     "componentId": "VS1",
+     "portId": "b"
+    },
+    "to": {
+     "componentId": "AM2",
+     "portId": "p"
+    },
+    "vertices": [
+     {
+      "x": 110,
+      "y": 180
+     }
+    ]
+   },
+   {
+    "id": "W47",
+    "from": {
+     "componentId": "AM2",
+     "portId": "n"
+    },
+    "to": {
+     "componentId": "TR2",
+     "portId": "B"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W3",
+    "from": {
+     "componentId": "VS1",
+     "portId": "c"
+    },
+    "to": {
+     "componentId": "AM1",
+     "portId": "p"
+    },
+    "vertices": [
+     {
+      "x": 70,
+      "y": 150
+     }
+    ]
+   },
+   {
+    "id": "W45",
+    "from": {
+     "componentId": "AM1",
+     "portId": "n"
+    },
+    "to": {
+     "componentId": "TR2",
+     "portId": "A"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W4",
+    "from": {
+     "componentId": "VS1",
+     "portId": "cn"
+    },
+    "to": {
+     "componentId": "VS1",
+     "portId": "bn"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W5",
+    "from": {
+     "componentId": "VS1",
+     "portId": "bn"
+    },
+    "to": {
+     "componentId": "VS1",
+     "portId": "an"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W6",
+    "from": {
+     "componentId": "TR2",
+     "portId": "a"
+    },
+    "to": {
+     "componentId": "TH1",
+     "portId": "a"
+    },
+    "vertices": [
+     {
+      "x": 370,
+      "y": 100
+     }
+    ]
+   },
+   {
+    "id": "W7",
+    "from": {
+     "componentId": "TH2",
+     "portId": "k"
+    },
+    "to": {
+     "componentId": "TH1",
+     "portId": "a"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W8",
+    "from": {
+     "componentId": "TR2",
+     "portId": "b"
+    },
+    "to": {
+     "junctionId": "J1"
+    },
+    "vertices": [
+     {
+      "x": 390,
+      "y": 150
+     },
+     {
+      "x": 390,
+      "y": 110
+     }
+    ]
+   },
+   {
+    "id": "W9",
+    "from": {
+     "junctionId": "J1"
+    },
+    "to": {
+     "componentId": "TH3",
+     "portId": "a"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W10",
+    "from": {
+     "componentId": "TH4",
+     "portId": "k"
+    },
+    "to": {
+     "junctionId": "J1"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W11",
+    "from": {
+     "componentId": "TR2",
+     "portId": "c"
+    },
+    "to": {
+     "junctionId": "J2"
+    },
+    "vertices": [
+     {
+      "x": 410,
+      "y": 170
+     },
+     {
+      "x": 410,
+      "y": 120
+     }
+    ]
+   },
+   {
+    "id": "W12",
+    "from": {
+     "junctionId": "J2"
+    },
+    "to": {
+     "componentId": "TH5",
+     "portId": "a"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W13",
+    "from": {
+     "componentId": "TH6",
+     "portId": "k"
+    },
+    "to": {
+     "junctionId": "J2"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W14",
+    "from": {
+     "componentId": "TH1",
+     "portId": "k"
+    },
+    "to": {
+     "junctionId": "J3"
+    },
+    "vertices": [
+     {
+      "x": 470,
+      "y": 30
+     }
+    ]
+   },
+   {
+    "id": "W15",
+    "from": {
+     "junctionId": "J3"
+    },
+    "to": {
+     "junctionId": "J7"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W32",
+    "from": {
+     "junctionId": "J7"
+    },
+    "to": {
+     "componentId": "TH5",
+     "portId": "k"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W16",
+    "from": {
+     "componentId": "TH3",
+     "portId": "k"
+    },
+    "to": {
+     "junctionId": "J3"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W17",
+    "from": {
+     "componentId": "TH2",
+     "portId": "a"
+    },
+    "to": {
+     "componentId": "TH4",
+     "portId": "a"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W18",
+    "from": {
+     "componentId": "TH4",
+     "portId": "a"
+    },
+    "to": {
+     "componentId": "TH6",
+     "portId": "a"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W19",
+    "from": {
+     "componentId": "TH8",
+     "portId": "k"
+    },
+    "to": {
+     "componentId": "TH7",
+     "portId": "a"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W20",
+    "from": {
+     "junctionId": "J4"
+    },
+    "to": {
+     "componentId": "TH9",
+     "portId": "a"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W21",
+    "from": {
+     "componentId": "TH10",
+     "portId": "k"
+    },
+    "to": {
+     "junctionId": "J4"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W22",
+    "from": {
+     "junctionId": "J5"
+    },
+    "to": {
+     "componentId": "TH11",
+     "portId": "a"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W23",
+    "from": {
+     "componentId": "TH12",
+     "portId": "k"
+    },
+    "to": {
+     "junctionId": "J5"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W24",
+    "from": {
+     "componentId": "TH7",
+     "portId": "k"
+    },
+    "to": {
+     "junctionId": "J6"
+    },
+    "vertices": [
+     {
+      "x": 470,
+      "y": 300
+     }
+    ]
+   },
+   {
+    "id": "W25",
+    "from": {
+     "junctionId": "J6"
+    },
+    "to": {
+     "componentId": "TH11",
+     "portId": "k"
+    },
+    "vertices": [
+     {
+      "x": 830,
+      "y": 300
+     }
+    ]
+   },
+   {
+    "id": "W26",
+    "from": {
+     "componentId": "TH9",
+     "portId": "k"
+    },
+    "to": {
+     "junctionId": "J6"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W27",
+    "from": {
+     "componentId": "TH8",
+     "portId": "a"
+    },
+    "to": {
+     "componentId": "TH10",
+     "portId": "a"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W28",
+    "from": {
+     "componentId": "TH10",
+     "portId": "a"
+    },
+    "to": {
+     "componentId": "TH12",
+     "portId": "a"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W29",
+    "from": {
+     "componentId": "TR2",
+     "portId": "t1"
+    },
+    "to": {
+     "componentId": "TH7",
+     "portId": "a"
+    },
+    "vertices": [
+     {
+      "x": 420,
+      "y": 190
+     },
+     {
+      "x": 420,
+      "y": 370
+     }
+    ]
+   },
+   {
+    "id": "W30",
+    "from": {
+     "componentId": "TR2",
+     "portId": "t2"
+    },
+    "to": {
+     "junctionId": "J4"
+    },
+    "vertices": [
+     {
+      "x": 400,
+      "y": 210
+     },
+     {
+      "x": 400,
+      "y": 380
+     }
+    ]
+   },
+   {
+    "id": "W31",
+    "from": {
+     "componentId": "TR2",
+     "portId": "t3"
+    },
+    "to": {
+     "junctionId": "J5"
+    },
+    "vertices": [
+     {
+      "x": 370,
+      "y": 390
+     }
+    ]
+   },
+   {
+    "id": "W33",
+    "from": {
+     "componentId": "C1",
+     "portId": "p"
+    },
+    "to": {
+     "junctionId": "J11"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W40",
+    "from": {
+     "componentId": "L1",
+     "portId": "p"
+    },
+    "to": {
+     "junctionId": "J7"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W34",
+    "from": {
+     "componentId": "C1",
+     "portId": "n"
+    },
+    "to": {
+     "junctionId": "J12"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W42",
+    "from": {
+     "junctionId": "J12"
+    },
+    "to": {
+     "componentId": "TH12",
+     "portId": "a"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W41",
+    "from": {
+     "componentId": "R1",
+     "portId": "p"
+    },
+    "to": {
+     "junctionId": "J11"
+    },
+    "vertices": [
+     {
+      "x": 1140,
+      "y": 30
+     }
+    ]
+   },
+   {
+    "id": "W43",
+    "from": {
+     "componentId": "R1",
+     "portId": "n"
+    },
+    "to": {
+     "junctionId": "J12"
+    },
+    "vertices": [
+     {
+      "x": 1140,
+      "y": 500
+     }
+    ]
+   },
+   {
+    "id": "W50",
+    "from": {
+     "componentId": "TH4",
+     "portId": "a"
+    },
+    "to": {
+     "junctionId": "J6"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W63",
+    "vertices": [],
+    "to": {
+     "junctionId": "J11"
+    },
+    "from": {
+     "componentId": "L1",
+     "portId": "n"
+    }
+   },
+   {
+    "id": "W64",
+    "from": {
+     "componentId": "NL1",
+     "portId": "p"
+    },
+    "to": {
+     "componentId": "TH1",
+     "portId": "g"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W65",
+    "from": {
+     "componentId": "NL2",
+     "portId": "p"
+    },
+    "to": {
+     "componentId": "TH2",
+     "portId": "g"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W66",
+    "from": {
+     "componentId": "NL3",
+     "portId": "p"
+    },
+    "to": {
+     "componentId": "TH3",
+     "portId": "g"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W67",
+    "from": {
+     "componentId": "NL4",
+     "portId": "p"
+    },
+    "to": {
+     "componentId": "TH4",
+     "portId": "g"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W68",
+    "from": {
+     "componentId": "NL5",
+     "portId": "p"
+    },
+    "to": {
+     "componentId": "TH5",
+     "portId": "g"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W69",
+    "from": {
+     "componentId": "NL6",
+     "portId": "p"
+    },
+    "to": {
+     "componentId": "TH6",
+     "portId": "g"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W70",
+    "from": {
+     "componentId": "NL7",
+     "portId": "p"
+    },
+    "to": {
+     "componentId": "TH7",
+     "portId": "g"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W71",
+    "from": {
+     "componentId": "NL8",
+     "portId": "p"
+    },
+    "to": {
+     "componentId": "TH8",
+     "portId": "g"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W72",
+    "from": {
+     "componentId": "NL9",
+     "portId": "p"
+    },
+    "to": {
+     "componentId": "TH9",
+     "portId": "g"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W73",
+    "from": {
+     "componentId": "NL10",
+     "portId": "p"
+    },
+    "to": {
+     "componentId": "TH10",
+     "portId": "g"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W74",
+    "from": {
+     "componentId": "NL11",
+     "portId": "p"
+    },
+    "to": {
+     "componentId": "TH11",
+     "portId": "g"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W75",
+    "from": {
+     "componentId": "NL12",
+     "portId": "p"
+    },
+    "to": {
+     "componentId": "TH12",
+     "portId": "g"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W76",
+    "from": {
+     "componentId": "VM1",
+     "portId": "v"
+    },
+    "to": {
+     "componentId": "NL13",
+     "portId": "p"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W77",
+    "from": {
+     "componentId": "Vref",
+     "portId": "y"
+    },
+    "to": {
+     "componentId": "PI",
+     "portId": "u1"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W78",
+    "from": {
+     "componentId": "NL14",
+     "portId": "p"
+    },
+    "to": {
+     "componentId": "PI",
+     "portId": "u2"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W79",
+    "from": {
+     "componentId": "PI",
+     "portId": "y1"
+    },
+    "to": {
+     "componentId": "Fire",
+     "portId": "u1"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W80",
+    "from": {
+     "componentId": "Phase",
+     "portId": "y"
+    },
+    "to": {
+     "componentId": "Fire",
+     "portId": "u2"
+    },
+    "vertices": [
+     {
+      "x": 500,
+      "y": 700
+     },
+     {
+      "x": 500,
+      "y": 640
+     }
+    ]
+   },
+   {
+    "id": "W81",
+    "from": {
+     "componentId": "Fire",
+     "portId": "y1"
+    },
+    "to": {
+     "componentId": "NL15",
+     "portId": "p"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W82",
+    "from": {
+     "componentId": "Fire",
+     "portId": "y2"
+    },
+    "to": {
+     "componentId": "NL16",
+     "portId": "p"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W83",
+    "from": {
+     "componentId": "Fire",
+     "portId": "y3"
+    },
+    "to": {
+     "componentId": "NL17",
+     "portId": "p"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W84",
+    "from": {
+     "componentId": "Fire",
+     "portId": "y4"
+    },
+    "to": {
+     "componentId": "NL18",
+     "portId": "p"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W85",
+    "from": {
+     "componentId": "Fire",
+     "portId": "y5"
+    },
+    "to": {
+     "componentId": "NL19",
+     "portId": "p"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W86",
+    "from": {
+     "componentId": "Fire",
+     "portId": "y6"
+    },
+    "to": {
+     "componentId": "NL20",
+     "portId": "p"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W87",
+    "from": {
+     "componentId": "Fire",
+     "portId": "y7"
+    },
+    "to": {
+     "componentId": "NL21",
+     "portId": "p"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W88",
+    "from": {
+     "componentId": "Fire",
+     "portId": "y8"
+    },
+    "to": {
+     "componentId": "NL22",
+     "portId": "p"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W89",
+    "from": {
+     "componentId": "Fire",
+     "portId": "y9"
+    },
+    "to": {
+     "componentId": "NL23",
+     "portId": "p"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W90",
+    "from": {
+     "componentId": "Fire",
+     "portId": "y10"
+    },
+    "to": {
+     "componentId": "NL24",
+     "portId": "p"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W91",
+    "from": {
+     "componentId": "Fire",
+     "portId": "y11"
+    },
+    "to": {
+     "componentId": "NL25",
+     "portId": "p"
+    },
+    "vertices": []
+   },
+   {
+    "id": "W92",
+    "from": {
+     "componentId": "Fire",
+     "portId": "y12"
+    },
+    "to": {
+     "componentId": "NL26",
+     "portId": "p"
+    },
+    "vertices": []
+   }
+  ],
+  "meta": {},
+  "counters": {
+   "component": {
+    "TR": 2,
+    "VS": 1,
+    "GND": 2,
+    "C": 1,
+    "R": 1,
+    "VM": 1,
+    "AM": 3,
+    "TH": 12,
+    "L": 1,
+    "NL": 26
+   },
+   "wire": 92,
+   "junction": 18
+  }
+ },
+ "external": {
+  "ports": [],
+  "symbol": {}
+ },
+ "submodels": {},
+ "probes": [
+  {
+   "net": "Vref.y",
+   "name": "Vcmd"
+  },
+  {
+   "net": "PI.y1",
+   "name": "alphaDeg"
+  }
+ ]
+}

@@ -771,7 +771,8 @@ function resolveInstances(P, M, lib) {
       for (const a of named) if (structKeys(type).includes(a.name)) given[a.name] = isQuoted(a.text) ? unquote(a.text) : a.text;
       spec = builtinSpec(type, given);
     }
-    const slots = [...spec.ports, ...spec.params];
+    // The points block has both an output y and a table parameter y.
+    const slots = [...spec.ports, ...spec.params.map(k => type === 'points' && k === 'y' ? 'values' : k)];
     const ports = {}, params = {}, usedBy = new Set();
     const assign = (name, a) => {
       if (usedBy.has(name)) { P.err('argTwice', { name, type }, a.nameStart ?? a.start, a.end); return; }
@@ -790,7 +791,7 @@ function resolveInstances(P, M, lib) {
         }
         else if (/^[A-Za-z0-9_][A-Za-z0-9_.]*$/.test(a.text)) params[name] = a.text;
         else P.err('badString', { name }, a.start, a.end);
-      } else params[name] = isQuoted(a.text) ? unquote(a.text) : a.text;
+      } else params[type === 'points' && name === 'values' ? 'y' : name] = isQuoted(a.text) ? unquote(a.text) : a.text;
     };
     pos.forEach((a, k) => {
       if (k >= slots.length) { if (k === slots.length) P.err('tooMany', { type, max: slots.length }, a.start, a.end); return; }
@@ -989,7 +990,7 @@ function instanceLine(c, subs) {
     const preserve = c.type === 'simple_c' && (k === 'cSource' || k === 'cStamp');
     const s = typeof v === 'string' ? (preserve ? '__eevl_utf8__' + encodeURIComponent(v) : v.trim()) : Array.isArray(v) ? fmtValue(v) : typeof v === 'boolean' ? (v ? '1' : '0') : fmtNum(v);
     if (dflt !== undefined && paramDefault(dflt) === s) continue;
-    parts.push(`${k}=${STRING_PARAMS.has(k) && key === null ? quote(oneLine(s)) : s === '' ? "''" : oneLine(s)}`);
+    parts.push(`${c.type === 'points' && k === 'y' ? 'values' : k}=${STRING_PARAMS.has(k) && key === null ? quote(oneLine(s)) : s === '' ? "''" : oneLine(s)}`);
   }
   return `${idText(c.id)} = ${key !== null ? subTypeName(key) : c.type}(${parts.join(', ')})`;
 }

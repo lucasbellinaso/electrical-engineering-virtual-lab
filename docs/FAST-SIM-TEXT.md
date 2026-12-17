@@ -60,6 +60,7 @@ Seções repetíveis: só `title`/`description` (por idioma) e `model`. As demai
 
 ### Instâncias
 
+- Em `points(y=ref, t=[0 1], values=[400 800])`, `y` é a porta de saída e `values` representa o parâmetro JSON `params.y` da tabela.
 - `R1 = resistor(p=a, n=b, R=1e3)`; posicional na ordem declarada: portas e depois parâmetros do descritor, `R1 = resistor(a, b, 1e3)`
   (como `R1 = Resistor(p,n,R)` da PR). O impressor escreve sempre a forma nomeada e **omite parâmetros iguais ao padrão** do descritor.
 - Chaves de portas e de parâmetros são distinguidas pelo tipo (portas do descritor/`portSpecs`; `sum` usa `signs`, `mux`/`demux` usam `n`,

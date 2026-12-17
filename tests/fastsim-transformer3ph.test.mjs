@@ -175,3 +175,30 @@ test('12-pulse rectifier example: the text form keeps the three-winding pins (pa
   assert.deepEqual(parsed.errors ?? [], []);
   assert.ok(parsed.model);
 });
+
+test('12-pulse SCR: digital PI tracks both ramps, limits firing angle and resets on restart', async () => {
+  const m = JSON.parse(readFileSync(new URL('../experiments/fast-sim/examples/rectifier-12-pulse-scr.json', import.meta.url), 'utf8'));
+  const parsed = parseModelText(printModelText(m));
+  assert.deepEqual(parsed.errors, []);
+  assert.equal(parsed.model.netlist.components.find(c => c.id === 'Vref').params.y, '[Vmin Vmin Vmax Vmax Vmin Vmin]');
+  const r = await runModel(m, {}, {loader});
+  const {VM1, Vcmd, alphaDeg} = r.signals;
+  assert.equal(r.figures.length, 1);
+  assert.ok(Math.max(...VM1.slice(0, 2500)) < 440, "initial overshoot below 10%");
+  assert.ok(alphaDeg.length >= 3000 && alphaDeg.every(a => a >= 10 && a <= 80));
+  assert.ok(alphaDeg[450] > alphaDeg[1950] && alphaDeg[2950] > alphaDeg[1950]);
+  const mean = (v, a, b) => {
+    const values = v.filter((_, i) => r.t[i] >= a && r.t[i] < b);
+    return values.reduce((s, x) => s + x, 0) / values.length;
+  };
+  for (const [end, target] of [[0.05, 400], [0.2, 800], [0.3, 400]]) {
+    near(mean(Vcmd, end - 0.01, end), target, 1e-6, 'reference plateau');
+    near(mean(VM1, end - 0.01, end), target, 5, 'last 10 ms mean (V)');
+  }
+  const squared = VM1.map((v, i) => (v - Vcmd[i]) ** 2);
+  assert.ok(Math.sqrt(mean(squared, 0.05, 0.15)) < 10);
+  assert.ok(Math.sqrt(mean(squared, 0.20, 0.25)) < 15);
+  m.simulation.tStop = 0.01;
+  const again = await runModel(m, {}, {loader});
+  assert.deepEqual(again.signals.alphaDeg, alphaDeg.slice(0, again.signals.alphaDeg.length));
+});

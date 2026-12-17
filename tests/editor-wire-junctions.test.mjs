@@ -85,6 +85,7 @@ test('auto-layout bends: regression ceiling over the Spice and Fast Sim examples
   for (const c of fastCases()) {
     const count = bends(c.state, c.reg);
     if (c.name === 'dab-battery.json') assert.ok(count <= 39, 'DAB bends ' + count);
+    else if (c.name === 'rectifier-12-pulse-scr.json') assert.ok(count <= 40, 'SCR bridge bends ' + count);
     else fast += count; // Keep the original examples' combined ceiling unchanged.
   }
   console.log('  [bends]', JSON.stringify({ spice, fast }));
