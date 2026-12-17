@@ -661,34 +661,28 @@ const DIVIDE_PARAMS = {zero: MODE(['error', 'clamp', 'zero'], 'error'), eps: num
 block('unwrap', ['u'], ['y'], {prefix: 'UW', cat: 'math', params: {mode: {...MODE(['unwrap', 'wrap'], 'unwrap'), since: true}, period: txt('2*pi')}});
 block('lut', ['u'], ['y'], {prefix: 'LUT', cat: 'math', params: {xtab: txt('[0 1]'), ytab: txt('[0 1]'), method: MODE(['linear', 'nearest', 'previous'], 'linear'), extrapolation: MODE(['clamp', 'linear', 'error'], 'clamp')}});
 // Signal switch: criterion >= / > / ~=0 compares `ctrl` with a threshold (two data inputs u1, u3: the old block); criterion `index` is a switch of n positions (2 to 16) whose
-// integer command (0, 1, 2, ... or 1, 2, ... with `base`) picks the input u1..un. Icons (`symbolStyle`): `box` (rectangle, up to 16 inputs) and the small switch (blade, up to 3 inputs):
-// `blade` (inputs stacked on the left, ctrl below), `blade-lb` (2 inputs: left + below, ctrl above) and `blade-tlb` (3 inputs: left, below, above; ctrl on the left, under the first input).
-// A style that does not fit the number of inputs falls back (blade-lb/blade-tlb -> blade, more than 3 inputs -> box). The old box keeps its pins, so older files and wires are not touched.
+// integer command (0, 1, 2, ... or 1, 2, ... with `base`) picks the input u1..un. Icons (`symbolStyle`): `blade` (default: the small drawn switch, 2 or 3 inputs, all on the left,
+// `ctrl` below) and `box` (rectangle, up to 16 inputs, `ctrl` below). With more than 3 inputs only the rectangle exists. The values of the first versions (`blade-lb`, `blade-tlb`,
+// inputs on three sides) stay valid in saved files and are drawn as `blade`; the inspector shows them as the same icon (`sameSymbol`). Pin ids never change, so wires are kept.
 // Pin order = engine input order (old: u1, ctrl, u3; index: u1..un, ctrl).
-export const SIGSWITCH_STYLES = Object.freeze(['box', 'blade', 'blade-lb', 'blade-tlb']);
+export const SIGSWITCH_STYLES = Object.freeze(['blade', 'box', 'blade-lb', 'blade-tlb']);
 export const SIGSWITCH_MAX_BLADE = 3;
 export const sigswitchCount = (p) => { const n = Number(p.n); return p.criterion === 'index' && Number.isInteger(n) && n >= 2 && n <= MAXN ? n : 2; };
-/** Icon actually drawn / wired for the parameters: 'box', 'blade', 'blade-lb' or 'blade-tlb'. */
+/** Icon actually drawn / wired for the parameters: 'blade' or 'box' (more than 3 inputs, or `box` chosen). Any other stored value is the blade. */
 export function sigswitchLayout(p) {
-  const n = sigswitchCount(p), st = p.symbolStyle;
-  if (n > SIGSWITCH_MAX_BLADE || !SIGSWITCH_STYLES.includes(st) || st === 'box') return 'box';
-  return st === 'blade-lb' && n === 2 ? 'blade-lb' : st === 'blade-tlb' && n === 3 ? 'blade-tlb' : 'blade';
+  return sigswitchCount(p) > SIGSWITCH_MAX_BLADE || p.symbolStyle === 'box' ? 'box' : 'blade';
 }
 function sigswitchPorts(p) {
   const index = p.criterion === 'index', n = sigswitchCount(p), lay = sigswitchLayout(p);
-  if (lay === 'box' && !index) return blockPorts(['u1', 'ctrl', 'u3'], ['y'], 80, false);   // the original block
   const ids = index ? seqIds('u', n) : ['u1', 'u3'];
-  let W = 80, H = Math.max(60, 20 * n + 20), at = ids.map((_, i) => [0, 20 + 20 * i]), ctrl = [W / 2, H];
-  if (lay === 'blade') { W = 60; ctrl = [30, H]; }
-  if (lay === 'blade-lb') { W = 60; H = 60; at = [[0, 30], [30, 60]]; ctrl = [30, 0]; }
-  if (lay === 'blade-tlb') { W = 60; H = 60; at = [[0, 20], [30, 60], [30, 0]]; ctrl = [0, 40]; }
-  const data = ids.map((id, i) => port('in', id, ...at[i])), cp = port('in', 'ctrl', ...ctrl);
+  const W = lay === 'blade' ? 60 : 80, H = Math.max(60, 20 * n + 20), at = ids.map((_, i) => [0, 20 + 20 * i]);   // inputs on the left, ctrl below
+  const data = ids.map((id, i) => port('in', id, ...at[i])), cp = port('in', 'ctrl', W / 2, H);
   return {W, H, ports: [...(index ? [...data, cp] : [data[0], cp, data[1]]), port('out', 'y', W, H / 2)]};
 }
 {
   const INDEX = {criterion: ['index']};
   const params = {criterion: MODE(['>=', '>', '~=0', 'index'], '>='), threshold: num('0'), n: {...count(2, 2, MAXN), when: INDEX},
-    base: {...MODE(['0', '1'], '0'), since: true, when: INDEX}, ...blockStyle(SIGSWITCH_STYLES)};
+    base: {...MODE(['0', '1'], '0'), since: true, when: INDEX}, symbolStyle: {type: 'enum', options: SIGSWITCH_STYLES, default: 'blade', since: true, sameSymbol: [['blade', 'blade-lb', 'blade-tlb']]}};
   const first = sigswitchPorts({});
   def('sigswitch', {prefix: 'SWS', cat: 'routing', layout: sigswitchPorts, W: first.W, H: first.H, ports: first.ports, params});
 }
@@ -914,13 +908,8 @@ const productDerive = (params, changed) => {
     return n > 3 && params.symbolStyle !== 'rect' ? {set: {symbolStyle: 'rect'}} : {};
   } catch (e) { return {error: e.message}; }
 };
-// A signal switch with `criterion: index`: the left + below (2) and left, below + above (3) icons define the number of inputs; changing the count picks the icon that fits.
-const sigswitchDerive = (params, changed) => {
-  if (params.criterion !== 'index') return {};
-  if (changed === 'symbolStyle') return params.symbolStyle === 'blade-lb' ? {set: {n: 2}} : params.symbolStyle === 'blade-tlb' ? {set: {n: 3}} : {};
-  const lay = sigswitchLayout(params);
-  return changed === 'n' && lay !== params.symbolStyle && params.symbolStyle !== 'box' ? {set: {symbolStyle: lay}} : {};
-};
+// A signal switch with `criterion: index` and more than 3 inputs only has the rectangle: changing the count picks it.
+const sigswitchDerive = (params, changed) => (changed === 'n' && params.criterion === 'index' && sigswitchLayout(params) === 'box' && params.symbolStyle !== 'box' ? {set: {symbolStyle: 'box'}} : {});
 const transformerDerive = (p, changed) => {
   const a = evalConstant(p.L1), b = evalConstant(p.L2), root = Math.sqrt(a * b);
   if (!(a > 0 && b > 0)) return {};

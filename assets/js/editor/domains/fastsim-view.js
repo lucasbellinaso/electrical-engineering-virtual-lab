@@ -342,15 +342,15 @@ const BLOCK = {
   selector: ({text, p}) => text(p.mode === 'port' ? 'u(idx)' : 'u(' + short(p.indices, 5) + ')', 'mid', 'mid', 11, {tex: p.mode === 'port' ? 'u(\\mathrm{idx})' : 'u(' + exprTex(short(p.indices, 8)) + ')'}),
   minmax: ({text, p}) => text(p.op === 'max' ? 'max' : 'min', 'mid', 'mid', 13, {tex: p.op === 'max' ? '\\max' : '\\min'}),
   mathfn: ({text, p}) => text(short(p.fn, 9) + '(u)', 'mid', 'mid', 12, {tex: '\\operatorname{' + String(short(p.fn, 9)).replace(/[^A-Za-z0-9]/g, '') + '}(u)'}),
-  // signal switch, rectangle: every data input is written beside its pin (index mode: the command value that picks it, 0, 1, 2... or 1..n with base 1; threshold mode: u1 / u3) and the
-  // command pin is named `ctrl` (the pin id, the same sigla in pt, en and es, like `rst` / `hold` of the integrator). The old box has the command on the left; the index box has it below.
+  // signal switch, rectangle: every data input is written beside its pin (index mode: the command value that picks it, 0, 1, 2... or 1..n with base 1; threshold mode: 1 for u1, the condition true, and 0 for u3) and the
+  // command pin is named `ctrl` (the pin id, the same sigla in pt, en and es, like `rst` / `hold` of the integrator). The command is below in both modes.
   sigswitch: ({text, p, W, H, spec}) => {
     const index = p.criterion === 'index', base = p.base === '1' || p.base === 1 ? 1 : 0;
     if (!index) text(p.criterion === '~=0' ? '≠0' : p.criterion === '>' ? '> t' : '≥ t', 'mid', 'mid', 12);
     spec.ports.filter((q) => q.kind === 'in' || q.id === 'ctrl' || /^u\d+$/.test(q.id)).forEach((q, k) => {
       if (q.id === 'ctrl') { if (q.offset.y >= H) text('ctrl', W / 2, H - 17, 8, {tex: rm('ctrl')}); else text('ctrl', 14, q.offset.y, 8, {anchor: 'start', tex: rm('ctrl')}); }
       else if (index) text(String(base + k), 14, q.offset.y, 9, {anchor: 'start'});
-      else text(q.id, 14, q.offset.y, 8, {anchor: 'start', tex: rm(q.id)});
+      else text(q.id === 'u1' ? '1' : '0', 14, q.offset.y, 9, {anchor: 'start'});   // threshold: 1 = condition true (u1), 0 = false (u3)
     });
   },
   simple_c: ({text, W, H, spec}) => {
@@ -642,8 +642,8 @@ function blockBody(ctx, spec, component) {
       const [cx, cy] = inward(q.offset);
       path(`M${q.offset.x} ${q.offset.y}L${cx} ${cy}`);
       add('circle', {cx, cy, r: 2, class: 'fs-fill'});
-      const name = index ? String(base + k) : q.id;   // index: the command value that picks the input; threshold: u1 / u3
-      text(name, q.offset.x <= 0 ? 6 : cx + 8, q.offset.x <= 0 ? cy - 10 : cy + (cy > H / 2 ? -3 : 3), 8, {tex: index ? undefined : rm(name)});
+      const name = index ? String(base + k) : (q.id === 'u1' ? '1' : '0');   // index: the command value that picks the input; threshold: 1 = condition true (u1), 0 = false (u3)
+      text(name, 6, cy - 7, 9);
     }
     add('circle', {cx: W - 12, cy: py, r: 2, class: 'fs-fill'});
     const [bx0, by0] = inward(data[0].offset);

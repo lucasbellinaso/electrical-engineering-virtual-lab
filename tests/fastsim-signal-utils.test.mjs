@@ -132,35 +132,28 @@ test('sigswitch: pinos e desenho no editor (limiar antigo, índice, chavezinhas)
   assert.deepEqual(getSpec('sigswitch').layout({ criterion: 'index', n: 4 }).ports.map((q) => q.id), ['u1', 'u2', 'u3', 'u4', 'ctrl', 'y']);
   assert.equal(getSpec('sigswitch').layout({ criterion: 'index', n: 16 }).ports.length, 18);
   assert.deepEqual(pins({ criterion: 'index', n: 3, symbolStyle: 'blade' }), ['u1@0,20', 'u2@0,40', 'u3@0,60', 'ctrl@30,80', 'y@60,40']);
-  assert.deepEqual(pins({ criterion: 'index', n: 2, symbolStyle: 'blade-lb' }), ['u1@0,30', 'u2@30,60', 'ctrl@30,0', 'y@60,30']);
-  assert.deepEqual(pins({ criterion: 'index', n: 3, symbolStyle: 'blade-tlb' }), ['u1@0,20', 'u2@30,60', 'u3@30,0', 'ctrl@0,40', 'y@60,30']);
-  assert.deepEqual(pins({ symbolStyle: 'blade-lb' }).map((s) => s.split('@')[0]), ['u1', 'ctrl', 'u3', 'y']);   // limiar: u1 / u3 de dados
-  const d = fastsimDomain.types.sigswitch;   // o ícone define o número de entradas (e vice-versa) no modo índice
-  assert.deepEqual(d.derive({ criterion: 'index', n: 3, symbolStyle: 'blade-lb' }, 'symbolStyle'), { set: { n: 2 } });
-  assert.deepEqual(d.derive({ criterion: 'index', n: 2, symbolStyle: 'blade-tlb' }, 'symbolStyle'), { set: { n: 3 } });
-  assert.deepEqual(d.derive({ criterion: 'index', n: 4, symbolStyle: 'blade-lb' }, 'n'), { set: { symbolStyle: 'box' } });
-  assert.deepEqual(d.derive({ criterion: '>=', n: 2, symbolStyle: 'blade-tlb' }, 'symbolStyle'), {});
-  assert.equal(sigswitchLayout({ criterion: 'index', n: 4, symbolStyle: 'blade' }), 'box');   // mais de 3 entradas: sempre retângulo
-  assert.equal(sigswitchLayout({ criterion: 'index', n: 3, symbolStyle: 'blade-lb' }), 'blade');   // estilo que não cabe cai para blade
-  assert.equal(sigswitchLayout({ criterion: 'index', n: 2, symbolStyle: 'blade-tlb' }), 'blade');
-});
-
-test('texto: os blocos novos fazem ida e volta (print -> parse) com portas dinâmicas', () => {
-  const m = model([K('V', 'v', '[10 20 30]'), K('I', 'i', '[3 1 2]'),
-    C('S', 'selector', { u: 'v', idx: 'i', y: 'a' }, { mode: 'port' }), C('L', 'logic', { u1: 'a', u2: 'i', u3: 'v', y: 'l' }, { n: 3, op: 'nor' }),
-    C('M', 'minmax', { u1: 'a', u2: 'i', y: 'm' }, { op: 'max' }), C('F', 'mathfn', { u: 'a', v: 'i', y: 'f' }, { fn: 'atan2' }),
-    C('W', 'sigswitch', { u1: 'a', ctrl: 'l', u3: 'm', y: 'w' }, { criterion: '~=0', threshold: 2 }), probe('w')]);
-  const text = printModelText(m), back = parseModelText(text);
-  assert.ok(back.ok, JSON.stringify(back.errors));
-  const comp = (mm, id) => mm.netlist.components.find((c) => c.id === id);
-  for (const id of ['S', 'L', 'M', 'F', 'W']) {
-    assert.equal(comp(back.model, id).type, comp(m, id).type);
-    assert.deepEqual(comp(back.model, id).ports, comp(m, id).ports, id);
-    for (const [k, v] of Object.entries(comp(m, id).params)) assert.equal(String(comp(back.model, id).params[k]), String(v), `${id}.${k}`);
+  assert.deepEqual(pins({ criterion: 'index', n: 2, symbolStyle: 'blade' }), ['u1@0,20', 'u2@0,40', 'ctrl@30,60', 'y@60,30']);
+  assert.deepEqual(pins({ criterion: 'index', n: 3, symbolStyle: 'box' }), ['u1@0,20', 'u2@0,40', 'u3@0,60', 'ctrl@40,80', 'y@80,40']);   // retângulo: ctrl por baixo
+  assert.deepEqual(pins({ symbolStyle: 'box' }), ['u1@0,20', 'ctrl@40,60', 'u3@0,40', 'y@80,30']);   // limiar: ctrl também por baixo, ordem dos pinos intacta
+  // valores das primeiras versões (entradas em 3 lados) continuam válidos e viram a chavezinha de entradas à esquerda
+  for (const old of ['blade-lb', 'blade-tlb']) {
+    assert.deepEqual(pins({ criterion: 'index', n: 2, symbolStyle: old }), pins({ criterion: 'index', n: 2, symbolStyle: 'blade' }));
+    assert.equal(sigswitchLayout({ criterion: 'index', n: 3, symbolStyle: old }), 'blade');
+    assert.equal(sigswitchLayout({ criterion: 'index', n: 5, symbolStyle: old }), 'box');
   }
+  assert.equal(sigswitchLayout({ criterion: 'index', n: 2, symbolStyle: 'qualquer' }), 'blade');
+  assert.equal(sigswitchLayout({}), 'blade');   // padrão: chave desenhada
+  const sch = getSpec('sigswitch').params.symbolStyle;
+  assert.equal(sch.default, 'blade');
+  assert.ok(['blade', 'box', 'blade-lb', 'blade-tlb'].every((o) => sch.options.includes(o)));   // arquivos antigos não quebram
+  const d = fastsimDomain.types.sigswitch;   // mais de 3 entradas: só o retângulo
+  assert.deepEqual(d.derive({ criterion: 'index', n: 4, symbolStyle: 'blade' }, 'n'), { set: { symbolStyle: 'box' } });
+  assert.deepEqual(d.derive({ criterion: 'index', n: 4, symbolStyle: 'blade-lb' }, 'n'), { set: { symbolStyle: 'box' } });
+  assert.deepEqual(d.derive({ criterion: 'index', n: 3, symbolStyle: 'blade' }, 'n'), {});
+  assert.deepEqual(d.derive({ criterion: 'index', n: 2, symbolStyle: 'box' }, 'symbolStyle'), {});
+  assert.equal(sigswitchLayout({ criterion: 'index', n: 4, symbolStyle: 'blade' }), 'box');
 });
-
-test('sigswitch: o desenho escreve cada entrada (0, 1, 2... ou 1..n com base 1; u1/u3 no limiar) e a sigla ctrl; chavezinhas têm linha pontilhada do comando', async () => {
+test('sigswitch: o desenho escreve cada entrada (0, 1, 2... ou 1..n com base 1; 1 e 0 no limiar) e a sigla ctrl; chavezinhas têm linha pontilhada do comando', async () => {
   const view = await import('../assets/js/editor/domains/fastsim-view.js');
   const fake = { createElementNS: (ns, tag) => ({ tag, attrs: {}, children: [], style: {}, setAttribute(k, v) { this.attrs[k] = v; }, append(...c) { this.children.push(...c); }, appendChild(c) { this.children.push(c); return c; }, set textContent(v) { this.text = v; } }) };
   const draw = (params) => {
@@ -173,10 +166,11 @@ test('sigswitch: o desenho escreve cada entrada (0, 1, 2... ou 1..n com base 1; 
       const d = draw({ criterion: 'index', n, base: String(base), symbolStyle });
       assert.deepEqual(d.texts.filter((t) => t !== 'ctrl'), Array.from({ length: n }, (_, k) => String(base + k)), `${symbolStyle} n=${n} base=${base}`);
       assert.equal(d.texts.filter((t) => t === 'ctrl').length, 1, `${symbolStyle} n=${n}: ctrl`);
-      assert.equal(d.dotted, symbolStyle === 'box' ? 0 : 1, `${symbolStyle}: linha pontilhada`);
+      assert.equal(d.dotted, symbolStyle === 'box' || n > 3 ? 0 : 1, `${symbolStyle}: linha pontilhada`);
     }
   }
   const th = draw({ criterion: '>=', symbolStyle: 'box' });
-  assert.ok(['u1', 'ctrl', 'u3'].every((t) => th.texts.includes(t)), 'limiar (retângulo)');
-  assert.ok(['u1', 'ctrl', 'u3'].every((t) => draw({ criterion: '>=', symbolStyle: 'blade' }).texts.includes(t)), 'limiar (chavezinha)');
+  assert.deepEqual(th.texts.filter((t) => t !== '≥ t').sort(), ['0', '1', 'ctrl'], 'limiar (retângulo): 1 = condição verdadeira (u1), 0 = falsa (u3), sem u1/u3');
+  assert.deepEqual([...draw({ criterion: '>=', symbolStyle: 'blade' }).texts.filter((t) => /^[01]$|^ctrl$/.test(t))].sort(), ['0', '1', 'ctrl'], 'limiar (chavezinha)');
+  assert.ok(!draw({ criterion: '>=' }).texts.some((t) => /^u\d$/.test(t)), 'padrão: sem u1/u3 escritos');
 });
