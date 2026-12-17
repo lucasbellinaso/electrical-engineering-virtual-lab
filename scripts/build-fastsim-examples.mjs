@@ -287,7 +287,7 @@ function buildInverterMotor() {
   // line voltages and the case temperature use net labels (Vbus, Va, Vb, Tcase), so no wire crosses the diagram.
   const Y0 = [220, 560, 900];                                           // leg bands (phases a, b, c)
   const XQ = 680, XP = 520;                                             // IGBT column, PWM column
-  const igbtParams = { Ron: '1e-3', Roff: '1e7', Vce0: '1.0', rce: '10e-3', Vf: '1.0', rf: '8e-3', Eon: '3e-3', Eoff: '2.5e-3', Err: '1.5e-3', Vref: '600', Iref: '50', Rth_jc: 'Rth_jc', Cth_j: 'Cth_j', Tj0: 'Tamb' };
+  const igbtParams = { Ron: '1e-3', Roff: '1e7', Vce0: '1.0', rce: '10e-3', Vf: '1.0', rf: '8e-3', Eon: '3e-3', Eoff: '2.5e-3', Err: '1.5e-3', Vref: '600', Iref: '50', Rth_jc: 'Rth_jc', Cth_j: 'Cth_j', Tj0: 'Tamb', measureP: true };   // measureP: the post script sums the six Qn_Ploss
   const L = (pin, type, name, dx, dy, o) => dg.label(pin, type, name, dx, dy, o);
 
   /* power stage: DC bus on top */
@@ -297,8 +297,8 @@ function buildInverterMotor() {
   const legs = ['a', 'b', 'c'];
   legs.forEach((ph, i) => {
     const y = Y0[i];
-    dg.place(`Q${2 * i + 1}`, 'igbt', XQ, y, { params: igbtParams });
-    dg.place(`Q${2 * i + 2}`, 'igbt', XQ, y + 140, { params: igbtParams });
+    dg.place(`Q${2 * i + 1}`, 'igbt', XQ, y, { params: i === 0 ? { ...igbtParams, measureTj: true } : igbtParams });   // Tj only where it is plotted (Q1, Q2)
+    dg.place(`Q${2 * i + 2}`, 'igbt', XQ, y + 140, { params: i === 0 ? { ...igbtParams, measureTj: true } : igbtParams });
     dg.place(`GND${i + 2}`, 'ground', XQ + 10, y + 240);
     dg.place(`AM${i + 1}`, 'ammeter', XQ + 210, y + 90, { params: { output: true } });   // circle with its signal pin i (goto i<phase>)
     dg.place(`L${i + 1}`, 'inductor', XQ + 310, y + 80, { params: { L: 'Lf', i0: '0', rpar: '1e6' } });

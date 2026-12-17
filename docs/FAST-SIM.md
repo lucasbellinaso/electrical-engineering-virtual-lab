@@ -231,7 +231,8 @@ tipo `vprobe` (nem no editor, nem no motor, nem no texto).
 | `thermal_capacitor` | th: `p` | `C`, `T0` |
 | `heat_source` | th: `p`,`n`; in: `u` | `gain` (W; injeta P = gain·u em `p`, retorno por `n`) |
 | `heatsink` | th: `p` | `Rth`, `Cth`, `Tamb` |
-| `temp_sensor` | th: `p`; out: `T` | — |
+| `temp_sensor` ("Medidor de temperatura") | th: `p`; out: `T` | — |
+| `heat_meter` ("Medidor de potência térmica") | th: `p`,`n`; out: `q` | — (em série como um amperímetro térmico: `q` = fluxo de calor, W, de `p` a `n`) |
 | `constant` | out: `y` | `value` (escalar/vetor) |
 | `step` | out: `y` | `t0`, `before`, `after` |
 | `sine` | out: `y` | `amp`, `f`, `phase`, `offset`, `startTime`, `beforeStart` |
@@ -569,9 +570,11 @@ Comutação: `E = E_{on|off|rr} (|v|/Vref)(|i|/Iref)`.
 
 **Térmica como escolha de desenho** (`igbt` e `mosfet`, qualquer nível): `thermal` = `pin` (padrão; o pino `j` no símbolo, como antes), `label` (sem pino; a rede térmica é o nome em `thermalNet`, igual a um rótulo) ou `none` (sem dinâmica térmica; `j` é ignorado). Com `none` somem `Rth_jc`, `Cth_j`, `Tj0` e os valores em duas temperaturas.
 
+**Gravar perdas e temperatura de junção** (`igbt`, `mosfet` e `diode` com térmica): `measureP` ("Medir perdas", grava `<id>.Ploss`) e `measureTj` ("Medir temperatura de junção", grava `<id>.Tj`) são opções, **desligadas por padrão**, e só aparecem com `thermal` = `pin` | `label`. Sem elas o cálculo térmico é o mesmo, mas a série não é guardada na memória da simulação nem aparece na Workspace (use também o *Medidor de temperatura* e o *Medidor de potência térmica* da categoria Térmico para medir em qualquer ponto da rede). Um script que usa `Q1_Ploss` ou `Q1_Tj` precisa da opção marcada na chave.
+
 **Diodo do IGBT** (`symbolStyle`, escolhido pelos ícones do inspetor; no catálogo os blocos são só "IGBT" e "MOSFET"): `with-diode` (padrão: o diodo antiparalelo conduz e dissipa como antes) | `no-diode` (sem diodo: o símbolo não o desenha, o pino térmico fica junto do corpo e a corrente emissor → coletor é bloqueada por um diodo ideal em série). No nível 2, sem diodo somem do inspetor os campos do diodo (`Vf`, `rf`, `Err`, `Vf_2`, `rf_2`, `Err_2`, `bRr`, `kVf`) e, do painel de equações e do gráfico de energia, a linha `Vd` e a energia de recuperação `Err`. O `mosfet` tem sempre o diodo do corpo, sem opção. Os símbolos não têm círculo, como o estilo `transistor-no-circle` do SPICE.
 
-**Diodo com térmica** (`diode`, nível 2): `thermal` = `none` (padrão: sem pino nem perdas, como antes) | `pin` (pino `j` embaixo) | `label` (`thermalNet`). Com térmica o diodo ganha `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j`, `Tj0`, `T1`/`T2` com `Vf_2`, `Ron_2`, `Err_2` e o expoente `bRr`, e publica `<id>.Ploss` e `<id>.Tj`. Perda de condução `Vf·i + Ron·i²` e energia `Err` na recuperação reversa, como no diodo antiparalelo do IGBT (o compilador monta o diodo com a mesma rotina do IGBT, com a porta sempre desligada). O painel mostra as equações de `Vf`, `Ron` e `Err` e o gráfico de `Err`.
+**Diodo com térmica** (`diode`, nível 2): `thermal` = `none` (padrão: sem pino nem perdas, como antes) | `pin` (pino `j` embaixo) | `label` (`thermalNet`). Com térmica o diodo ganha `Err`, `Vref`, `Iref`, `Rth_jc`, `Cth_j`, `Tj0`, `T1`/`T2` com `Vf_2`, `Ron_2`, `Err_2` e o expoente `bRr`, e, se as opções `measureP` / `measureTj` estiverem marcadas, publica `<id>.Ploss` e `<id>.Tj`. Perda de condução `Vf·i + Ron·i²` e energia `Err` na recuperação reversa, como no diodo antiparalelo do IGBT (o compilador monta o diodo com a mesma rotina do IGBT, com a porta sempre desligada). O painel mostra as equações de `Vf`, `Ron` e `Err` e o gráfico de `Err`.
 (o canal e o diodo antiparalelo do `IGBTD`), por isso **só são atualizados nos passos térmicos** (a cada `thermalDecimation·dt`, com a `Tj` lida do sensor da rede térmica; também no instante
 inicial, com `Tj0`/ambiente) e **quantizados em bins relativos de 1 %**: `rBin = round(αR ΔT / 0,01)`, `Ron_q = Ron (1 + 0,01 rBin)`, `vBin = round((Vf(Tj)/Vf − 1)/0,01)`. O par `(rBin, vBin)` de cada
 dispositivo entra na chave de topologia (`"<chaves>|<diodos>|T<bins>"`; o sufixo só existe com dispositivos `tvar`), então cada combinação de bins monta e discretiza a rede uma vez (cache LRU, `cacheLimit`).
@@ -654,7 +657,7 @@ Essa verificação estrutural não substitui a análise de singularidade: laços
 
 **MOSFET.** Mesmo elemento `IGBTD` da rede: canal `Ron` bidirecional com a porta ligada; desligado, diodo do corpo (`Vf`, resistência `Ron`).
 Perdas: porta ligada e `i < 0` (MOSFET **ou IGBT**): `i² rce` (a rede `IGBTD` conduz pelo canal `Ron` nos dois sentidos com a porta ligada; contabilizar a perda como diodo seria inconsistente com a rede; um IGBT real não conduziria em reverso pelo canal, mas modelar isso exigiria três regiões PWL por elemento, fora do escopo) ; `i ≥ 0`: `i (Vce0 + rce i)`; porta desligada com `i < 0`: `|i|(Vf + rf|i|)`; energias de
-comutação `Eon/Eoff/Err` escaladas como no IGBT; porta térmica `j` idêntica à do IGBT (`<id>.Ploss`, `<id>.Tj`). Sem capacitâncias nem Miller (comutação ideal).
+comutação `Eon/Eoff/Err` escaladas como no IGBT; porta térmica `j` idêntica à do IGBT (`<id>.Ploss` e `<id>.Tj` só com `measureP` / `measureTj`). Sem capacitâncias nem Miller (comutação ideal).
 
 **Tiristor (SCR).** Elemento de rede `THY` (diodo com `Ron/Roff/Vf` e trava): liga quando `v_ak > Vf` **e** `g > 0,5`; uma vez ligado
 independe do gate (latch) e desliga quando `i < Ih` (com `Ih = 0`: corrente reversa, como o diodo). O gate não entra na chave de topologia

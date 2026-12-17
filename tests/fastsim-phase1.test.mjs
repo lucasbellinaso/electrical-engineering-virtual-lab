@@ -24,7 +24,7 @@ const mean = (a, i0 = 0, i1 = a.length) => { let s = 0; for (let i = i0; i < i1;
 /** Corrente constante I por um MOSFET ligado; junção (Rth_jc, Cth_j) ao ambiente Ta. Perdas = I² Ron(Tj). */
 const mosModel = (th, { I = 20, Ron = 0.05, Rth = 1, Ta = 25, Cth = 0.02, tStop = 0.4, mosType = 'mosfet' } = {}) => model([
   C('I1', 'idc', { p: '0', n: 'n1' }, { I }), C('G', 'constant', { y: 'g' }, { value: 1 }),
-  C('Q', mosType, { d: 'n1', s: '0', g: 'g', j: 'tj' }, { Ron, Roff: 1e7, Vf: 0.8, rf: 0.005, Eon: 0, Eoff: 0, Err: 0, Vref: 1, Iref: 1, Rth_jc: Rth, Cth_j: Cth, Tj0: Ta, ...th }),
+  C('Q', mosType, { d: 'n1', s: '0', g: 'g', j: 'tj' }, { Ron, Roff: 1e7, Vf: 0.8, rf: 0.005, Eon: 0, Eoff: 0, Err: 0, Vref: 1, Iref: 1, measureP: true, measureTj: true, Rth_jc: Rth, Cth_j: Cth, Tj0: Ta, ...th }),
   C('Amb', 'ambient', { p: 'tj' }, { T: Ta }), C('VM', 'voltmeter', { p: 'n1', n: '0', v: 'v' }), C('P', 'probe', { u: 'v' }, { name: 'v' }), C('G0', 'ground', { p: '0' })],
 { tStop, dt: 1e-4, decimation: 10, thermalDecimation: 10 });
 
@@ -52,7 +52,7 @@ test('Tj→Ron: coeficientes nulos ou ausentes não mudam nada; IGBT: Vce0(Tj), 
   const I = 20, V0 = 1, k = 0.004, rce = 0.01, Rth = 1, Ta = 25;
   const m = model([
     C('I1', 'idc', { p: '0', n: 'n1' }, { I }), C('G', 'constant', { y: 'g' }, { value: 1 }),
-    C('Q', 'igbt', { c: 'n1', e: '0', g: 'g', j: 'tj' }, { Ron: 0.01, Roff: 1e7, Vce0: V0, rce, Vf: 1, rf: 0.005, Eon: 0, Eoff: 0, Err: 0, Vref: 1, Iref: 1, Rth_jc: Rth, Cth_j: 0.02, Tj0: Ta, kVce0: k, Tref: 25 }),
+    C('Q', 'igbt', { c: 'n1', e: '0', g: 'g', j: 'tj' }, { Ron: 0.01, Roff: 1e7, Vce0: V0, rce, Vf: 1, rf: 0.005, Eon: 0, Eoff: 0, Err: 0, Vref: 1, Iref: 1, measureP: true, measureTj: true, Rth_jc: Rth, Cth_j: 0.02, Tj0: Ta, kVce0: k, Tref: 25 }),
     C('Amb', 'ambient', { p: 'tj' }, { T: Ta }), C('G0', 'ground', { p: '0' })], { tStop: 0.4, dt: 1e-4, decimation: 10, thermalDecimation: 10 });
   const r = await run(m);
   const Tfix = (Ta + Rth * I * (V0 + rce * I - k * 25)) / (1 - Rth * I * k);   // Tj = Ta + Rth·I·(V0 + k(Tj−Tref) + rce·I)
@@ -233,7 +233,7 @@ test('energias por temperatura e expoente b: Eon(Tj) = interpolação linear; E 
 test('thermal = label: o pino j é a rede térmica com o nome de thermalNet; thermal = none ignora j; sem a chave nada muda', async () => {
   const circ = (qp, qports) => model([
     C('I1', 'idc', { p: '0', n: 'n1' }, { I: 20 }), C('G', 'constant', { y: 'g' }, { value: 1 }),
-    C('Q', 'mosfet', { d: 'n1', s: '0', g: 'g', ...qports }, { Ron: 0.05, Roff: 1e7, Vf: 0.8, rf: 0.005, Eon: 0, Eoff: 0, Err: 0, Vref: 1, Iref: 1, Rth_jc: 1, Cth_j: 0.02, Tj0: 25, ...qp }),
+    C('Q', 'mosfet', { d: 'n1', s: '0', g: 'g', ...qports }, { Ron: 0.05, Roff: 1e7, Vf: 0.8, rf: 0.005, Eon: 0, Eoff: 0, Err: 0, Vref: 1, Iref: 1, measureP: true, measureTj: true, Rth_jc: 1, Cth_j: 0.02, Tj0: 25, ...qp }),
     C('Amb', 'ambient', { p: 'tj' }, { T: 25 }), C('VM', 'voltmeter', { p: 'n1', n: '0', v: 'v' }), C('P', 'probe', { u: 'v' }, { name: 'v' }), C('G0', 'ground', { p: '0' })],
   { tStop: 0.2, dt: 1e-4, decimation: 10, thermalDecimation: 10 });
   const pin = await run(circ({}, { j: 'tj' })), label = await run(circ({ thermal: 'label', thermalNet: 'tj' }, {}));
@@ -264,7 +264,7 @@ test('Switch: tdOn / tdOff atrasam o comando; padrão 0 s não muda nada', async
 /* ---------------- diodo com térmica (pino j): perdas de condução, Err e duas temperaturas ---------------- */
 test('diodo com pino térmico: Tj = Ta + Rth·(Vf·i + Ron·i²); sem j nada muda; Vf em duas temperaturas muda a queda e Tj', async () => {
   const circ = (dp, ports = { j: 'tj' }) => model([
-    C('V', 'vdc', { p: 'a', n: '0' }, { V: 10 }), C('D', 'diode', { a: 'a', k: 'b', ...ports }, { Ron: 0.01, Roff: 1e7, Vf: 0.7, Err: 0, Vref: 100, Iref: 10, Rth_jc: 10, Cth_j: 0.002, Tj0: 25, ...dp }),
+    C('V', 'vdc', { p: 'a', n: '0' }, { V: 10 }), C('D', 'diode', { a: 'a', k: 'b', ...ports }, { Ron: 0.01, Roff: 1e7, Vf: 0.7, Err: 0, Vref: 100, Iref: 10, measureP: true, measureTj: true, Rth_jc: 10, Cth_j: 0.002, Tj0: 25, ...dp }),
     C('R', 'resistor', { p: 'b', n: '0' }, { R: 10 }), C('Amb', 'ambient', { p: 'tj' }, { T: 25 }), C('VM', 'voltmeter', { p: 'b', n: '0', v: 'v' }), C('P', 'probe', { u: 'v' }, { name: 'v' }), C('G0', 'ground', { p: '0' })],
   { tStop: 0.5, dt: 1e-4, decimation: 10, thermalDecimation: 10 });
   const hot = await run(circ({}));
@@ -304,4 +304,17 @@ test('temperatura prevista atualiza a resistência do MOSFET entre passos térmi
   const i = 30;
   assert.ok(predicted.signals.VM[i] > held.signals.VM[i]);
   assert.ok(Math.abs(predicted.signals.VM[i] - reference.signals.VM[i]) < Math.abs(held.signals.VM[i] - reference.signals.VM[i]));
+});
+
+test('measureP / measureTj: Ploss e Tj só são gravados sob pedido (o cálculo térmico não muda)', async () => {
+  const ref = await run(mosModel({}));
+  const off = await run(mosModel({ measureP: false, measureTj: false }));
+  assert.equal(off.signals['Q.Ploss'], undefined); assert.equal(off.signals['Q.Tj'], undefined);
+  const onlyP = await run(mosModel({ measureP: true, measureTj: false }));
+  assert.ok(onlyP.signals['Q.Ploss'] && onlyP.signals['Q.Tj'] === undefined);
+  const onlyT = await run(mosModel({ measureP: false, measureTj: true }));
+  assert.ok(onlyT.signals['Q.Tj'] && onlyT.signals['Q.Ploss'] === undefined);
+  // the electrical / thermal result is the same whatever is recorded
+  assert.deepEqual(Array.from(off.signals.v), Array.from(ref.signals.v));
+  assert.deepEqual(Array.from(onlyT.signals['Q.Tj']), Array.from(ref.signals['Q.Tj']));
 });

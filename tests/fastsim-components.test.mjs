@@ -119,7 +119,7 @@ test('mosfet: buck equivalente ao do IGBT (mesma tensão de saída) e perda de c
 test('mosfet: potência dissipada com gate ligado = i²·Ron e térmica Tj = Tamb + P(Rjc+Rsa)', async () => {
   const r = await run(model([
     C('V1', 'vdc', { p: 'n1', n: '0' }, { V: 5 }), C('K', 'constant', { y: 'g' }, { value: 1 }), C('AM', 'ammeter', { p: 'n1', n: 'n2', i: 'cur' }),
-    C('Q1', 'mosfet', { d: 'n2', s: 'n3', g: 'g', j: 'th' }, { Ron: 0.1, Rth_jc: 0.3, Eon: 0, Eoff: 0, Err: 0 }), C('R1', 'resistor', { p: 'n3', n: '0' }, { R: 0.5 }),
+    C('Q1', 'mosfet', { d: 'n2', s: 'n3', g: 'g', j: 'th' }, { Ron: 0.1, measureP: true, measureTj: true, Rth_jc: 0.3, Eon: 0, Eoff: 0, Err: 0 }), C('R1', 'resistor', { p: 'n3', n: '0' }, { R: 0.5 }),
     C('HS', 'heatsink', { p: 'th' }, { Rth: 0.5, Cth: 0.2, Tamb: 40 })], { tStop: 1, dt: 1e-4, thermalDecimation: 100, decimation: 100 }));
   const i = last(r.signals.AM), P = last(r.signals['Q1.Ploss']);
   assert.ok(Math.abs(i - 5 / 0.6) < 1e-6 && Math.abs(P - i * i * 0.1) < 1e-6 * P, `i=${i} P=${P}`);

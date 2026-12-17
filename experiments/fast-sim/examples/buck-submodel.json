@@ -872,6 +872,8 @@
               "Rth_jc": "1",
               "Cth_j": "0",
               "Tj0": "25",
+              "measureP": false,
+              "measureTj": false,
               "T1": "25",
               "T2": "",
               "Vf_2": "0.6",

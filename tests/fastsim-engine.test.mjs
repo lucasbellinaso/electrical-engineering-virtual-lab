@@ -105,7 +105,7 @@ test('laço algébrico é erro explícito', () => {
 test('térmico: perda constante -> Tj = Tamb + P (Rth_jc + Rth_sa)', async () => {
   const r = await run(model([
     C('V1', 'vdc', { p: 'n1', n: '0' }, { V: 5 }), C('K', 'constant', { y: 'g' }, { value: 1 }),
-    C('AM', 'ammeter', { p: 'n1', n: 'n2', i: 'cur' }), C('Q1', 'igbt', { c: 'n2', e: 'n3', g: 'g', j: 'th' }, { Rth_jc: 0.3 }),
+    C('AM', 'ammeter', { p: 'n1', n: 'n2', i: 'cur' }), C('Q1', 'igbt', { c: 'n2', e: 'n3', g: 'g', j: 'th' }, { measureP: true, measureTj: true, Rth_jc: 0.3 }),
     C('R1', 'resistor', { p: 'n3', n: '0' }, { R: 0.5 }), C('HS', 'heatsink', { p: 'th' }, { Rth: 0.5, Cth: 0.2, Tamb: 40 })],
   { tStop: 1, dt: 1e-4, thermalDecimation: 100, decimation: 100 }));
   const P = last(r.signals['Q1.Ploss']), i = last(r.signals.AM);

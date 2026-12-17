@@ -368,7 +368,7 @@ export function completeParams(registry, type, given = {}) {
   const d = registry.getType(type), out = {};
   for (const [k, s] of Object.entries(d.params ?? {})) {
     const v = given?.[k] ?? s.default;
-    out[k] = s.type === 'integer' || s.type === 'number' ? Number(v) : s.type === 'boolean' ? !!v : String(v);
+    out[k] = s.type === 'integer' || s.type === 'number' ? Number(v) : s.type === 'boolean' ? (typeof v === 'string' ? !['', '0', 'false'].includes(v.trim().toLowerCase()) : !!v) : String(v);   // text models write booleans as 1 / 0
   }
   return out;
 }

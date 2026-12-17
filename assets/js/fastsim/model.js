@@ -23,6 +23,8 @@ const GROUND_NAMES = new Set(['0', 'gnd', 'GND']);
 const registry = createRegistry([fastsimDomain]);
 const DESC = FASTSIM_MODEL_TYPES;   // editor types + the canonical voltage sensor voltmeter (p, n, v; grounded=1: p, v)
 /** Canonical voltmeter referred to ground (`grounded` = 1 / '1' / true): no port n, it reads V(p) - V(0). */
+/** Boolean option of a component (true | 1 | '1' | 'true'). */
+const isOn = (v) => v === true || v === 1 || v === '1' || v === 'true';
 export const meterGrounded = (params) => { const v = params?.grounded; return v === true || v === 1 || v === '1' || v === 'true'; };
 
 /* ----------------------------- literais ----------------------------- */
@@ -962,7 +964,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       const p = c.params, g0 = newSig(`${id}.off`, 1), two = (k) => (p[`${k}_2`] === undefined ? {} : { [`${k}_2`]: p[`${k}_2`] });
       c = { ...c, type: 'igbt', _gate: g0, ports: { c: c.ports.k, e: c.ports.a, j: c.ports.j },
         params: { level: 'basic', Ron: p.Ron, Roff: p.Roff, Vf: p.Vf, Vce0: 0, rce: p.Ron, rf: p.Ron, Eon: 0, Eoff: 0, Err: p.Err, Vref: p.Vref, Iref: p.Iref, bRr: p.bRr,
-          Rth_jc: p.Rth_jc, Cth_j: p.Cth_j, Tj0: p.Tj0, T1: p.T1, T2: p.T2, ...two('Vf'), Ron_2: p.Ron_2, rf_2: p.Ron_2, Err_2: p.Err_2, Vce0_2: 0, rce_2: p.Ron_2, Eon_2: 0, Eoff_2: 0 } };
+          Rth_jc: p.Rth_jc, Cth_j: p.Cth_j, Tj0: p.Tj0, measureP: p.measureP, measureTj: p.measureTj, T1: p.T1, T2: p.T2, ...two('Vf'), Ron_2: p.Ron_2, rf_2: p.Ron_2, Err_2: p.Err_2, Vce0_2: 0, rce_2: p.Ron_2, Eon_2: 0, Eoff_2: 0 } };
       t = 'igbt';
     }
     switch (t) {
@@ -1061,7 +1063,8 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
         // MOSFET: mesma rede (canal Ron nos dois sentidos + diodo do corpo Vf/Ron); perda de condução i²·Ron (Vce0 = 0, rce = Ron)
         const q = { id, c, p: { Vce0: mos ? 0 : num(c, 'Vce0'), rce: mos ? num(c, 'Ron') : num(c, 'rce'), Vf: num(c, 'Vf'), rf: num(c, 'rf'), Eon: num(c, 'Eon'), Eoff: num(c, 'Eoff'), Err: num(c, 'Err'), Vref: num(c, 'Vref'), Iref: num(c, 'Iref'), bOn: opt1(c, 'bOn'), bOff: opt1(c, 'bOff'), bRr: opt1(c, 'bRr'), ...(mos ? { mos: true } : {}) } };
         if (thActive) q.th = th;
-        q.plossSig = newSig(`${id}.Ploss`, 1); scalarSigs.push(q.plossSig); record([`${id}.Ploss`], q.plossSig);
+        q.plossSig = newSig(`${id}.Ploss`, 1); scalarSigs.push(q.plossSig);
+        if (c.ports.j !== undefined && isOn(c.params.measureP)) record([`${id}.Ploss`], q.plossSig);   // stored only on request (option `measureP`, thermal model only)
         if (c.ports.j !== undefined) {
           const caseNode = node(c, 'j'), rjc = num(c, 'Rth_jc'), cj = c.params.Cth_j === undefined ? 0 : num(c, 'Cth_j');
           let tj = caseNode;
@@ -1069,7 +1072,8 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
           if (cj > 0) T.elements.push({ id: `${id}_Cj`, kind: 'C', a: tj, b: '0', value: cj, v0: c.params.Tj0 === undefined ? 0 : num(c, 'Tj0') });
           q.thermInput = addIn(T, { kind: 'ploss', q: igbtList.length });
           T.elements.push({ id: `${id}_P`, kind: 'I', a: '0', b: tj, input: q.thermInput });
-          q.tjSig = newSig(`${id}.Tj`, 1); signals[q.tjSig].width = 1; record([`${id}.Tj`], q.tjSig);
+          q.tjSig = newSig(`${id}.Tj`, 1); signals[q.tjSig].width = 1;
+          if (isOn(c.params.measureTj)) record([`${id}.Tj`], q.tjSig);   // stored only on request (option `measureTj`)
           T.probes.push({ id: `${id}.Tj`, type: 'v', a: tj, b: '0' });
           T.sensors.push({ sig: q.tjSig, probe: `${id}.Tj` });
         }

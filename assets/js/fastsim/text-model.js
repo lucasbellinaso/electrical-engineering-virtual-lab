@@ -1162,6 +1162,11 @@ function patchDiagram(diagram, parsedModel, reg, subs) {
       for (const k of Object.keys(d.params ?? {})) {
         const want = norm[k] !== undefined ? String(norm[k]) : (pc.params?.[k] !== undefined ? String(pc.params[k]) : undefined);
         if (want === undefined) continue;
+        if (d.params[k].type === 'boolean') {   // text writes booleans as 1 / 0 (or true / false): the diagram keeps a real boolean
+          const on = !['', '0', 'false'].includes(want.trim().toLowerCase());
+          if (dc.params[k] !== on) { dc.params[k] = on; changed++; }
+          continue;
+        }
         if (String(dc.params[k]) !== want) { dc.params[k] = want; changed++; }
       }
     }

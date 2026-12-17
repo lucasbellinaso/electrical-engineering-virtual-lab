@@ -344,6 +344,9 @@ const THERMAL = ['pin', 'label', 'none'];
 const thermalLayout = (base) => (p0) => ({W: 60, H: 60, ports: p0?.thermal === 'pin' || p0?.thermal === undefined ? [...base, port('th', 'j', 60, 30)] : base});
 const thermalParams = () => ({thermal: {type: 'enum', options: THERMAL, default: 'pin', since: true}, thermalNet: {type: 'string', default: '', since: true, when: {thermal: ['label']}}});
 const ONLY_THERMAL = {thermal: ['pin', 'label']};
+// Recording of the switch's own results, only with the thermal model (pin or label): `<id>.Ploss` (loss power) and `<id>.Tj` (junction temperature) are stored only when asked for
+// (like the `measure` option of the other components), so that the run keeps in memory what is used.
+const MEASURE_LOSSES = {measureP: {type: 'boolean', default: false, since: true, when: ONLY_THERMAL}, measureTj: {type: 'boolean', default: false, since: true, when: ONLY_THERMAL}};
 // Diode: its own thermal connection (default `none`: no pin, no losses, as before). With `pin` / `label` the junction heats with the conduction (Vf·i + Ron·i²)
 // and the reverse-recovery energy Err; the values at two temperatures work as in the transistors (docs/FAST-SIM.md section 8).
 const diodeThermalLayout = (p0) => ({W: 60, H: 40, ports: p0?.thermal === 'pin' ? [...E2('a', 'k'), port('th', 'j', 30, 40)] : E2('a', 'k')});
@@ -351,7 +354,7 @@ def('diode', {prefix: 'D', levels: DIODE_CURVE_LEVELS, cat: 'electrical', W: 60,
   params: {level: levelParam(), thermal: {type: 'enum', options: THERMAL, default: 'none', since: true}, thermalNet: {type: 'string', default: '', since: true, when: {thermal: ['label']}},
     ...atBasic({Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.7', 'V'),
       Err: {...num('1e-4', 'J'), since: true, when: ONLY_THERMAL}, Vref: {...num('400', 'V'), since: true, when: ONLY_THERMAL}, Iref: {...num('20', 'A'), since: true, when: ONLY_THERMAL},
-      Rth_jc: {...num('1', 'K/W'), since: true, when: ONLY_THERMAL}, Cth_j: {...num('0', 'J/K'), since: true, when: ONLY_THERMAL}, Tj0: {...num('25', '°C'), since: true, when: ONLY_THERMAL}}),
+      Rth_jc: {...num('1', 'K/W'), since: true, when: ONLY_THERMAL}, Cth_j: {...num('0', 'J/K'), since: true, when: ONLY_THERMAL}, Tj0: {...num('25', '°C'), since: true, when: ONLY_THERMAL}, ...MEASURE_LOSSES}),
     ...atTwoTemperatures([['Vf', '0.6', 'V'], ['Ron', '15e-3', 'Ω'], ['Err', '1.5e-4', 'J']], ['bRr']),
     // Same symbol styles as the EEVL Spice diode (icons in the inspector); only the drawing changes, never the model. The Spice 'automatic' style (zener when BV > 0) has no meaning here.
     symbolStyle: {type: 'enum', options: DIODE_STYLES, default: DIODE_STYLES[0], since: true}}});
@@ -359,13 +362,13 @@ def('igbt', {prefix: 'Q', cat: 'electrical', W: 60, H: 60, layout: thermalLayout
   ports: [port('e', 'c', 30, 0), port('e', 'e', 30, 60), port('in', 'g', 0, 30), port('th', 'j', 60, 30)],
   params: withDiodeOnly({level: levelParam(), ...thermalParams(), ...atBasic({Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vce0: num('1', 'V'), rce: num('8e-3', 'Ω'), Vf: num('1', 'V'), rf: num('5e-3', 'Ω'),
     Eon: num('2.5e-3', 'J'), Eoff: num('1.5e-3', 'J'), Err: num('1e-3', 'J'), Vref: num('600', 'V'), Iref: num('50', 'A'), Rth_jc: {...num('0.3', 'K/W'), when: ONLY_THERMAL},
-    Cth_j: {...num('0', 'J/K'), when: ONLY_THERMAL}, Tj0: {...num('25', '°C'), when: ONLY_THERMAL}}),
+    Cth_j: {...num('0', 'J/K'), when: ONLY_THERMAL}, Tj0: {...num('25', '°C'), when: ONLY_THERMAL}, ...MEASURE_LOSSES}),
     ...atTwoTemperatures([['Vce0', '0.9', 'V'], ['rce', '12e-3', 'Ω'], ['Vf', '0.9', 'V'], ['rf', '8e-3', 'Ω'], ['Eon', '3.5e-3', 'J'], ['Eoff', '2.2e-3', 'J'], ['Err', '1.6e-3', 'J']]), ...THERMAL_FB, symbolStyle: {type: 'enum', options: TRANSISTOR_STYLES, default: TRANSISTOR_STYLES[0], since: true}})});
 def('mosfet', {prefix: 'MQ', cat: 'electrical', W: 60, H: 60, layout: thermalLayout([port('e', 'd', 30, 0), port('e', 's', 30, 60), port('in', 'g', 0, 30)]),
   ports: [port('e', 'd', 30, 0), port('e', 's', 30, 60), port('in', 'g', 0, 30), port('th', 'j', 60, 30)],
   params: {level: levelParam(), ...thermalParams(), ...atBasic({Ron: num('10e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('0.8', 'V'), rf: num('5e-3', 'Ω'),
     Eon: num('100e-6', 'J'), Eoff: num('60e-6', 'J'), Err: num('20e-6', 'J'), Vref: num('400', 'V'), Iref: num('20', 'A'), Rth_jc: {...num('0.5', 'K/W'), when: ONLY_THERMAL},
-    Cth_j: {...num('0', 'J/K'), when: ONLY_THERMAL}, Tj0: {...num('25', '°C'), when: ONLY_THERMAL}}),
+    Cth_j: {...num('0', 'J/K'), when: ONLY_THERMAL}, Tj0: {...num('25', '°C'), when: ONLY_THERMAL}, ...MEASURE_LOSSES}),
     ...atTwoTemperatures([['Ron', '18e-3', 'Ω'], ['Vf', '0.7', 'V'], ['rf', '8e-3', 'Ω'], ['Eon', '150e-6', 'J'], ['Eoff', '90e-6', 'J'], ['Err', '30e-6', 'J']]), ...THERMAL_FB}});
 def('thyristor', {prefix: 'TH', cat: 'electrical', ports: [...E2('a', 'k'), port('in', 'g', 50, 40)], params: {Ron: num('1e-3', 'Ω'), Roff: num('1e7', 'Ω'), Vf: num('1', 'V'), Ih: num('0.01', 'A')}});
 // ---- machines ----
@@ -411,7 +414,7 @@ def('thermal_capacitor', {prefix: 'CT', cat: 'thermal', W: 40, H: 40, ports: [po
 def('heat_source', {prefix: 'HQS', cat: 'thermal', ports: [...E2('p', 'n', 'th'), port('in', 'u', 30, 0)], params: {gain: num('1', 'W')}, val: ['gain', 'W']});
 def('heatsink', {prefix: 'HS', cat: 'thermal', W: 60, H: 50, ports: [port('th', 'p', 30, 0)], params: {Rth: num('0.1', 'K/W'), Cth: num('500', 'J/K'), Tamb: num('40', '°C')}, val: ['Rth', 'K/W']});
 // Series heat-flow meter (not in the palette; the Probe uses it to record the heat flow `q` through a pin): `q` is the flow from p to n [W].
-def('heat_meter', {prefix: 'HFM', cat: 'legacy', ports: [...E2('p', 'n', 'th'), port('out', 'q', 30, 40)]});
+def('heat_meter', {prefix: 'HFM', cat: 'thermal', ports: [...E2('p', 'n', 'th'), port('out', 'q', 30, 40)]});
 def('temp_sensor', {prefix: 'TSN', cat: 'thermal', ports: [port('th', 'p', 0, 20), port('out', 'T', 60, 20)]});
 // ---- signal blocks ----
 const block = (type, ins, outs, o = {}) => { const b = blockPorts(ins, outs, o.W ?? 80, o.centre); def(type, {...o, W: b.W, H: b.H, ports: b.ports}); };
