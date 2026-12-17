@@ -342,8 +342,19 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   function detourWire(wireId) {
     const w = scene.wires.find((x) => x.id === wireId);
     if (!w) return;
-    const pts = detourPath(w.points, modelComponents.map(({bbox}) => obstacle(bbox)), {grid});
+    // Pins of other components, and the free pins of the attached ones, are obstacles too: a wire must not run through a pin (it would connect to it).
+    const own = new Set([w.from, w.to].filter((e) => e?.componentId !== undefined).map((e) => e.componentId + '.' + e.portId));
+    const pins = scene.ports.filter((p) => !own.has(p.componentId + '.' + p.portId)).map((p) => ({x: p.x - 1, y: p.y - 1, width: 2, height: 2}));
+    const pts = detourPath(w.points, [...modelComponents.map(({bbox}) => obstacle(bbox)), ...pins], {grid});
     if (pts) attempt(() => stack.setWireVertices(wireId, pts.slice(1, -1)));
+  }
+  /**
+   * Wires attached to the pins of components that were just moved (drag, nudge, arrow keys) are re-routed around the bodies: a component slid along its
+   * own wire past a corner would otherwise leave the wire running straight through it.
+   */
+  function detourAttached(ids) {
+    const set = new Set(ids), wires = scene.wires.filter((w) => [w.from, w.to].some((e) => e?.componentId !== undefined && set.has(e.componentId)));
+    for (const w of wires) detourWire(w.id);
   }
   // Every symbol already has a minimum-length pin stub, so wires are free to leave and enter a pin in any direction (no lead-axis constraint).
   const portDir = () => null;
@@ -1382,7 +1393,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
         if (g.started) { stack.commit(); notifyEditing(); }
         break;
       case 'move':
-        if (g.started) { const ids = selectedComponents(); if (ids.length) attempt(() => stack.joinPortsToWires(ids)); stack.breakCoalescing(); say(t('status.moved')); }
+        if (g.started) { const ids = selectedComponents(); if (ids.length) { attempt(() => stack.joinPortsToWires(ids)); detourAttached(ids); } stack.breakCoalescing(); say(t('status.moved')); }
         else if (g.collapseTo && !e.shiftKey) setSelectionKeys([g.collapseTo]);
         break;
       case 'wireedit': case 'junction':
@@ -1513,7 +1524,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       default:
         if (action.startsWith('nudge-')) {
           const [dx, dy] = NUDGE[action.slice(6)], ids = selectedComponents();
-          if (ids.length) attempt(() => { stack.moveComponents(ids, dx * grid, dy * grid); stack.joinPortsToWires(ids); });   // onto a wire: joins it, like a drag
+          if (ids.length) { attempt(() => { stack.moveComponents(ids, dx * grid, dy * grid); stack.joinPortsToWires(ids); }); detourAttached(ids); }   // onto a wire: joins it, like a drag
         } else if (action.startsWith('pan-')) {
           const [dx, dy] = NUDGE[action.slice(4)]; vb = panBy(vb, -dx * vb.w / 10, -dy * vb.h / 10); applyViewBox();
         }
@@ -1625,7 +1636,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     /** Move the selected components by whole grid cells (touch nudge pad). */
     nudge(dx, dy) {
       if (tool === 'insert' && insertConfirm) { lastWorld = snapPoint({x: (lastWorld?.x ?? 0) + dx * grid, y: (lastWorld?.y ?? 0) + dy * grid}, grid); renderOverlay(); return; }
-      const ids = selectedComponents(); if (ids.length) attempt(() => { stack.moveComponents(ids, dx * grid, dy * grid); stack.joinPortsToWires(ids); });
+      const ids = selectedComponents(); if (ids.length) { attempt(() => { stack.moveComponents(ids, dx * grid, dy * grid); stack.joinPortsToWires(ids); }); detourAttached(ids); }
     },
     /** Confirmed (touch) insertion: place the waiting ghost / drop it. */
     isConfirming: () => tool === 'insert' && insertConfirm,

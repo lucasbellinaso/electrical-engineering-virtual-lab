@@ -2,6 +2,7 @@
 // Add an entry here and the matching `example.name.<id>` key in locales.json.
 export const EXAMPLES = Object.freeze([
   {id: 'inverter-motor', path: 'examples/inverter-motor.json'},
+  {id: 'dab-battery', path: 'examples/dab-battery.json'},
   {id: 'buck-submodel', path: 'examples/buck-submodel.json'},
   {id: 'rectifier-12-pulse', path: 'examples/rectifier-12-pulse.json'},   // three-winding three-phase transformer (delta / Y / delta) and two series bridges
   {id: 'pendulum-observer', path: 'examples/pendulum-observer.evlm', format: 'text'},   // nonlinear continuous plant script + discrete controller/observer script
