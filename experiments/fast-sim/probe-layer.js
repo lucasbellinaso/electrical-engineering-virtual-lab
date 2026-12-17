@@ -40,6 +40,23 @@ export function anchorOf(net, doc) {
   return best;
 }
 
+const mkNS = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v)); if (text !== undefined) e.textContent = text; return e; };
+/** The probe symbol, small (about one grid step): a needle whose point (x, y) touches the net, a short stem and a flag with the name. */
+function probeShape(mk, x, y, col, name) {
+  const w = 6 + 5.2 * Math.max(name.length, 2);
+  return [mk('path', {d: `M${x} ${y}l-2.4 -6h4.8z`, fill: col}),
+    mk('line', {x1: x, y1: y - 6, x2: x, y2: y - 15, stroke: col, 'stroke-width': 1.4}),
+    mk('path', {d: `M${x} ${y - 15}h${w}l-3 5l3 5h-${w}z`, fill: col}),
+    mk('text', {x: x + 3, y: y - 7.5, fill: '#fff', 'font-size': 8.5, 'font-weight': 600, 'font-family': 'system-ui, sans-serif'}, name)];
+}
+/** Palette icon of the Probe: the same symbol, alone in an <svg>. */
+export function probeGlyphSvg(col = COLORS[0], name = '') {   // no text: the palette filter reads the button's text
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '-6 -22 30 28'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
+  svg.append(...probeShape(mkNS, 0, 0, col, name));
+  return svg;
+}
+
 export function createProbeLayer({svg, doc, getProbes, onRemove, title}) {
   const g = document.createElementNS(NS, 'g');
   g.setAttribute('class', 'fs-probes');
@@ -53,12 +70,7 @@ export function createProbeLayer({svg, doc, getProbes, onRemove, title}) {
       f.setAttribute('class', 'fs-probe'); f.dataset.name = p.name; f.setAttribute('role', 'button'); f.setAttribute('tabindex', '0');
       f.setAttribute('aria-label', title(p.name));
       const mk = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v)); if (text !== undefined) e.textContent = text; return e; };
-      const w = 6 + 5.2 * p.name.length;
-      f.append(mk('title', {}, title(p.name)),
-        mk('circle', {cx: a.x, cy: a.y, r: 2.6, fill: col}),
-        mk('line', {x1: a.x, y1: a.y, x2: a.x, y2: a.y - 16, stroke: col, 'stroke-width': 1.4}),
-        mk('path', {d: `M${a.x} ${a.y - 16}h${w}l-3 5l3 5h-${w}z`, fill: col}),
-        mk('text', {x: a.x + 3, y: a.y - 8.5, fill: '#fff', 'font-size': 8.5, 'font-weight': 600, 'font-family': 'system-ui, sans-serif'}, p.name));
+      f.append(mk('title', {}, title(p.name)), ...probeShape(mk, a.x, a.y, col, p.name));
       f.style.cursor = 'pointer'; f.style.pointerEvents = 'all';
       f.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
       f.addEventListener('click', (e) => { e.stopPropagation(); onRemove(p.name); });

@@ -118,7 +118,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   let gesture = null, menu = null, spaceHeld = false, hoverPort = null, hoverComp = null, hoverTarget = null, lastWorld = null, destroyed = false;
   let noteEdit = null, lastNoteSize = 16;
   let insertConfirm = false;   // touch (phone) insertion: the ghost waits, highlighted, until it is confirmed (rotate / nudge meanwhile)
-  let ghostRot = 0, ghostMirror = false, ghostTilt = false, wiring = null, lastFinish = null, menuSeg = null, menuClient = {x: 0, y: 0}, lastClientPos = {x: 0, y: 0};
+  let pickHandler = null, ghostRot = 0, ghostMirror = false, ghostTilt = false, wiring = null, lastFinish = null, menuSeg = null, menuClient = {x: 0, y: 0}, lastClientPos = {x: 0, y: 0};
   let lastPointerType = 'mouse', renameFollow = null;   // renameFollow: the inspector is renaming {from,to}: the selection follows
   const artworkDefaults = new Map();
   const pointers = new Map();
@@ -1061,13 +1061,15 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
   // ---------- pointer handling ----------
   // Insertion is sticky by default: the chosen type stays armed after each placement until Esc, another
   // tool or another palette item. keep:false gives a one-shot insertion.
-  function setTool(next, {type = null, keep = true, confirm = false} = {}) {
-    if (!['select', 'wire', 'insert', 'erase', 'text'].includes(next) && !DRAWING_TOOLS.has(next)) throw new RangeError('Unknown tool: ' + next);
+  function setTool(next, {type = null, keep = true, confirm = false, onPick = null, hint = ''} = {}) {
+    if (!['select', 'wire', 'insert', 'erase', 'text', 'pick'].includes(next) && !DRAWING_TOOLS.has(next)) throw new RangeError('Unknown tool: ' + next);
     if (next === 'insert' && (!type || !registry.hasType(type))) throw new RangeError('insert needs a registered type');
     if (DRAWING_TOOLS.has(next) && !registry.hasType(DRAWING_TYPE)) return;
     cancelGesture(); wiring = null; hoverTarget = null;
     hoverPort = null; hoverComp = null; svg.dataset.hover = ''; svg.classList.remove('eev-over-port');
+    if (next === 'pick' && typeof onPick !== 'function') throw new RangeError('pick needs onPick');
     tool = next; insertType = next === 'insert' ? type : null; insertKeep = keep;
+    pickHandler = next === 'pick' ? onPick : null;
     insertConfirm = next === 'insert' && confirm;
     ghostRot = 0; ghostMirror = false; ghostTilt = false;
     // Confirmed insertion starts with the ghost high and centred in the view, where the finger does not hide it.
@@ -1076,6 +1078,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
     else if (next === 'wire') say(t('status.wireHint'));
     else if (next === 'erase') say(t('status.eraseHint'));
     else if (next === 'text') say(t('status.textHint'));
+    else if (next === 'pick') say(hint);
     else if (DRAWING_TOOLS.has(next)) say(t('status.drawingHint'));
     showToolHint(next);
     svg.dispatchEvent(new CustomEvent('eev-tool', {detail: tool}));
@@ -1185,6 +1188,7 @@ export function createEditorView(container, {doc, stack, registry = doc.registry
       if (item) { gesture = {type: 'artwork-resize', pointerId: e.pointerId, startClient: clientPt(e), start: world, started: false,
         component: c, bbox: {...item.out.bbox}, handle: handle.dataset.handle}; e.preventDefault(); return; }
     }
+    if (tool === 'pick') { pickHandler?.(pickAt(world, touch), world); return; }   // host-defined click tool (Fast Sim probe): stays armed until Esc or another tool
     if (tool === 'erase') { gesture = {type: 'erase', pointerId: e.pointerId, touch}; eraseAt(world, touch); return; }
     if (tool === 'text') { gesture = {type: 'text', pointerId: e.pointerId, startClient: clientPt(e), touch}; return; }   // the editor opens on release: a focus taken now would be lost to the click
     if (DRAWING_TOOLS.has(tool)) {

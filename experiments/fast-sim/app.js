@@ -41,7 +41,7 @@ import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
 import {createFastsimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, KEY_RE} from '../../assets/js/fastsim/submodel.js';
 import {flattenModel} from '../../assets/js/fastsim/model.js';
-import {createProbeLayer, netRef, netOfRef, freeName} from './probe-layer.js?v=1.1.183';
+import {createProbeLayer, probeGlyphSvg, netRef, netOfRef, freeName} from './probe-layer.js?v=1.1.183';
 import {createLiveBuffer} from '../../assets/js/fastsim/live-buffer.js?v=1.1.183';
 import {EXAMPLES, fetchExample} from './examples.js?v=1.1.183';
 import {parseModelText, printModelText, mergeTextIntoModel} from '../../assets/js/fastsim/text-model.js?v=1.1.183';
@@ -186,10 +186,13 @@ function addCategory(box, id, title, items) {
   b.append(el('span', {class: 'fs-cat-ico'}), el('span', {class: 'fs-cat-name'}, title), el('span', {class: 'fs-cat-count'}, String(items.length)));
   b.addEventListener('click', () => { catState[id] = !catState[id]; saveCats(); applyCats(); });
   h.append(b); sec.append(h, grid);
-  for (const {name, label} of items) {
+  for (const {name, label, special} of items) {
     const p = el('button', {type: 'button', class: 'ce-pal', 'data-type': name, 'aria-pressed': String(activeType === name)});
-    try { p.append(previewSvg(name)); } catch (e) { console.warn('preview', name, e); }
+    try { p.append(special === 'probe' ? probeGlyphSvg() : previewSvg(name)); } catch (e) { console.warn('preview', name, e); }
     p.append(el('span', {}, label));
+    const tip = special === 'probe' ? tr('palette.probeTip') : tr('tip.' + name);
+    if (tip !== 'tip.' + name) p.title = tip;
+    if (special === 'probe') { p.setAttribute('aria-pressed', String(probeArmed)); p.addEventListener('click', () => { armProbeTool(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); }); grid.append(p); continue; }
     p.addEventListener('click', () => { activeType = name; view.setTool('insert', {type: name, keep: !mobile?.isPhone()}); markPalette(); mobile?.toCanvas(); view.svg.focus({preventScroll: true}); });
     grid.append(p);
   }
@@ -198,16 +201,17 @@ function addCategory(box, id, title, items) {
 function buildPalette() {
   const box = $('#palette'); box.replaceChildren();
   if (!catState) catState = Object.fromEntries(FASTSIM_CATEGORIES.slice(1).map((c) => [c.id, true]));
-  for (const cat of FASTSIM_CATEGORIES) addCategory(box, cat.id, tr('cat.' + cat.id), cat.types.map((name) => ({name, label: name === 'saturation' ? tr('palette.nonlinear') : name === 'abc2dq' ? 'Clarke/Park' : name === 'real2complex' ? tr('palette.complex') : typeLabel(name)})));
+  for (const cat of FASTSIM_CATEGORIES) addCategory(box, cat.id, tr('cat.' + cat.id), [...cat.types, ...(cat.id === 'io' ? [PROBE_ITEM] : [])].map((name) => name === PROBE_ITEM ? {name, special: 'probe', label: tr('palette.probe')} : ({name, label: name === 'saturation' ? tr('palette.nonlinear') : name === 'abc2dq' ? 'Clarke/Park' : name === 'real2complex' ? tr('palette.complex') : typeLabel(name)})));
   const subKeys = Object.keys(model.submodels ?? {}).filter((k) => registry.hasType(subTypeName(k)));
   if (subKeys.length) addCategory(box, 'submodels', tr('cat.submodels'), subKeys.map((k) => ({name: subTypeName(k), label: k})));
   filterPalette();
 }
-function markPalette() { for (const b of document.querySelectorAll('.ce-pal')) b.setAttribute('aria-pressed', String(b.dataset.type === activeType)); }
+function markPalette() { for (const b of document.querySelectorAll('.ce-pal')) b.setAttribute('aria-pressed', String(b.dataset.type === PROBE_ITEM ? probeArmed : b.dataset.type === activeType)); }
 function syncToolButtons() {
   const tool = view.getTool();
   for (const [id, t] of [['select', 'select'], ['wire', 'wire'], ['erase', 'erase']]) $('#tool-' + id).setAttribute('aria-pressed', String(tool === t));
   if (tool !== 'insert') { activeType = null; pendingModel = null; }
+  probeArmed = tool === 'pick';
   markPalette();
 }
 // ---------- wire probes (docs/FAST-SIM.md section 13) ----------
@@ -216,6 +220,26 @@ const probeList = () => (path.length ? [] : (model.probes ??= []));
 function removeProbe(name) {
   model.probes = probeList().filter((p) => p.name !== name);
   probeLayer.redraw(); say(tr('probe.removed', {name}));
+}
+const PROBE_ITEM = 'wire-probe';   // palette id of the Probe (not a diagram type: it arms the pick tool that creates the same `model.probes` entry as the wire menu)
+let probeArmed = false;
+/** The diagram net a pick on a wire, junction or pin belongs to, or null. */
+function netOfHit(hit) {
+  if (!hit) return null;
+  const nets = doc.nets();
+  if (hit.kind === 'segment' || hit.kind === 'vertex') return nets.find((n) => n.wires.includes(hit.wireId)) ?? null;
+  if (hit.kind === 'port') return nets.find((n) => n.ports.some((q) => q.componentId === hit.componentId && q.portId === hit.portId)) ?? null;
+  if (hit.kind === 'junction') { const w = doc.state.wires.find((x) => x.from?.junctionId === hit.id || x.to?.junctionId === hit.id); return w ? nets.find((n) => n.wires.includes(w.id)) ?? null : null; }
+  return null;
+}
+/** Probe item of the palette: click a wire or a pin to put a probe there (the same probe as the wire menu "Probe this net"); stays armed until Esc. */
+function armProbeTool() {
+  if (path.length) { say(tr('probe.inSub')); return; }
+  view.setTool('pick', {hint: tr('probe.hint'), onPick: (hit) => {
+    const net = netOfHit(hit);
+    if (!net) { say(tr('probe.pickNone')); return; }
+    toggleProbeAt(net.id);
+  }});
 }
 /** Marks the net as probed, or removes the probe it already has. */
 function toggleProbeAt(netId) {
