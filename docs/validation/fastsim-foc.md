@@ -22,6 +22,24 @@ A tabela distingue evidência existente de conclusão integral. As PRs citadas f
 
 A previsão causal entre atualizações físicas foi integrada em [#423](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/423); a [#424](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/424) verificou quatro janelas alinhadas do motor e a resposta térmica, mas não uma nova referência externa independente de toda a malha fechada. O teste de 1 s foi repetido após essa integração, conforme a seção seguinte.
 
+## Formas de onda entre amostras após a predição — 17/12/2026
+
+Foram comparadas janelas de 2 ms na aceleração (0,1 s), após o degrau de carga (0,6 s) e em regime carregado (0,9 s), na revisão `3ad336c7a9e02a8b7b13686554cd45255a535bd3`. A comparação de 1 µs amostra 2.000 pontos por janela. No OpenModelica, cada janela começa do estado capturado no próprio FastSim e reproduz as mesmas portas; isso isola a planta no intervalo, mas não valida a malha fechada independente. No Scilab, controlador, portas e planta são calculados independentemente, com subpasso RK4 de 0,25 µs e modelos idealizados. A instrumentação reproduziu as 9.021 amostras comuns do controle Scilab e as 20 amostras do controle FastSim em cada janela.
+
+| Início | OpenModelica: maior diferença de corrente, passo 1 / 0,5 µs | OpenModelica: maior diferença de tensão, passo 1 / 0,5 µs | Scilab: diferença RMS das 3 correntes, passo 1 µs | Scilab: pontos de tensão com diferença >100 V |
+|---:|---:|---:|---:|---:|
+| 0,1 s | 0,475 / 0,476 µA | 0,000120 / 0,000120 mV | 7,254 mA | 0 / 2.000 |
+| 0,6 s | 8,314 / 8,309 µA | 9,811 / 5,079 mV | 6,544 mA | 7 / 2.000 |
+| 0,9 s | 0,436 / 0,253 µA | 0,000120 / 0,000120 mV | 5,849 mA | 9 / 2.000 |
+
+Os máximos do OpenModelica excluem amostras a menos de 0,1 ns das bordas comandadas. Na carga, entre os pontos da grade imediatamente anteriores e posteriores às 240 transições de porta, a maior diferença amostrada de tensão ocorre em 0,601642 s, próxima de corrente zero. Ao mudar a tolerância do OpenModelica de 1e-10 para 1e-11, os máximos de tensão passaram de 9,811 para 9,813 mV (passo FastSim 1 µs) e de 5,079 para 4,908 mV (0,5 µs). São pontos próximos na grade, não os limites laterais exatos; eventos internos de diodo também não são cobertos por essa seleção.
+
+As diferenças acima de 100 V no Scilab são contagens exploratórias de amostras, não reprovações: os comandos são independentes, as chaves e diodos diferem e as tensões registradas seguem convenções temporais distintas. Este ensaio não isolou a causa de cada ponto. A tensão do gráfico foi subamostrada a 5 µs para facilitar a leitura; as métricas usam todos os pontos de 1 µs e diferenças breves podem não aparecer na figura. São mostradas as correntes da fase a; as métricas abrangem as três fases.
+
+![Comparação de corrente e tensão em três janelas do acionamento](fastsim-foc-predictive-waveforms.svg)
+
+Os [scripts, dados e reprodução](../../scripts/validation/fastsim-foc-precision/README.md) registram hipóteses, tolerâncias e contagens. Não foi definido previamente um limite de aceitação de engenharia; os resultados são exploratórios e não substituem validação física. Permanecem a avaliação de limites laterais exatos, eventos de diodo e convergência do Scilab com subpassos menores nessas janelas.
+
 ## Malha fechada após a integração da predição — 17/12/2026
 
 O exemplo completo foi repetido com o código de simulação da main `3ad336c7a9e02a8b7b13686554cd45255a535bd3`, incluindo a #423. O motor elétrico corresponde ao blob `bca3bc435133e3fe51aa95782337bdb50bbd9330`; os demais arquivos funcionais são os da revisão base `1480bad15d4ceb715962ea3866117f73543d4689`, conforme comparação das revisões. O modelo, o script FastSim, o comparador e a referência Scilab são os existentes em `scripts/validation/fastsim-foc`. Node 24.24.0 e Scilab CLI 2024.1.0.988271013 em Linux x86-64.
