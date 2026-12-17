@@ -104,6 +104,56 @@ test('máquina CC transfere torque médio ao eixo no primeiro passo', async () =
   assert.ok(Math.abs(r.signals['M.w'][1] - dt * (1 - Math.exp(-dt)) / 2) < 1e-10);
 });
 
+test('velocidade prevista acompanha a corrente analítica de máquina CC em aceleração', async () => {
+  const components = [
+    C('V', 'vdc', { p: 'a', n: '0' }, { V: 1 }),
+    C('AM', 'ammeter', { p: 'a', n: 'b', i: 'i' }),
+    C('M', 'dc_machine', { a: 'b', b: '0', shaft: 'sh' }, { Ra: 1, La: 1, k: 1, J: 1, B: 0 }),
+  ];
+  const run = mechDecimation => runModel(model(components, { dt: 0.001, tStop: 1, mechDecimation, physicalCoupling: 'predictive' }), {}, { loader });
+  const slow = await run(100), fine = await run(1);
+  const analytical = Math.exp(-0.5) * 2 / Math.sqrt(3) * Math.sin(Math.sqrt(3) / 2);
+  assert.ok(Math.abs(slow.signals.AM.at(-1) - analytical) < 0.003);
+  assert.ok(Math.abs(fine.signals.AM.at(-1) - analytical) < 0.0001);
+});
+
+for (const [switchingEvents, clockCuts] of [[false, false], [true, false], [true, true]]) test(`predição mecânica e térmica alimenta rede elétrica (eventos=${switchingEvents}, relógio fracionário=${clockCuts})`, async () => {
+  const components = [
+    C('K', 'constant', { y: 'one' }, { value: 1 }),
+    C('TQ', 'torque_source', { p: '0', n: 'w', u: 'one' }, { gain: 1 }),
+    C('J', 'inertia', { p: 'w' }, { J: 1 }), C('SP', 'speed_sensor', { p: 'w', w: 'speed' }),
+    C('HS', 'heat_source', { p: 'a', n: '0', u: 'one' }, { gain: 1 }),
+    C('CT', 'thermal_capacitor', { p: 'a' }, { C: 1, T0: 0 }), C('TS', 'temp_sensor', { p: 'a', T: 'temp' }),
+    C('S', 'sum', { u1: 'speed', u2: 'temp', y: 'both' }, { signs: '++' }),
+    C('R', 'ramp', { y: 'ramp' }, { slope: 1 }),
+    C('S2', 'sum', { u1: 'both', u2: 'ramp', y: 'current' }, { signs: '++' }),
+    C('I', 'icontrolled', { p: '0', n: 'v', u: 'current' }, { gain: 1 }),
+    C('C1', 'capacitor', { p: 'v', n: '0' }, { C: 1, v0: 0 }), C('VM', 'voltmeter', { p: 'v', n: '0', v: 'vv' }),
+  ];
+  if (clockCuts) components.push(C('D', 'delay', { u: 'one', y: 'sampled' }, { Ts: 0.015 }), C('P', 'probe', { u: 'sampled' }, { name: 'sampled' }));
+  const opts = { dt: 0.01, tStop: 0.4, mechDecimation: 10, thermalDecimation: 20, switchingEvents };
+  const pred = await runModel(model(components, { ...opts, physicalCoupling: 'predictive' }), {}, { loader });
+  const explicit = await runModel(model(components, { ...opts, physicalCoupling: 'explicit' }), {}, { loader });
+  // w=T=t; each slow network holds its initial value for its first interval.
+  const expected = (0.4 ** 2 - 0.1 ** 2) / 2 + (0.4 ** 2 - 0.2 ** 2) / 2 + 0.4 ** 2 / 2;
+  assert.ok(Math.abs(pred.signals.VM.at(-1) - expected) < 1e-10, `${pred.signals.VM.at(-1)} vs ${expected}`);
+  assert.ok(Math.abs(explicit.signals.VM.at(-1) - expected) > 0.02);
+  assert.ok(Math.abs(pred.signals.SP[15] - 0.1) < 1e-12); // recording stays on the actual mechanical clock
+  assert.ok(Math.abs(pred.signals.TS[30] - 0.2) < 1e-12);
+});
+
+test('rede térmica integra a velocidade prevista em seus próprios intervalos', async () => {
+  const components = [
+    C('K', 'constant', { y: 'one' }, { value: 1 }),
+    C('TQ', 'torque_source', { p: '0', n: 'w', u: 'one' }, { gain: 1 }),
+    C('J', 'inertia', { p: 'w' }, { J: 1 }), C('SP', 'speed_sensor', { p: 'w', w: 'speed' }),
+    C('HS', 'heat_source', { p: 'a', n: '0', u: 'speed' }, { gain: 1 }),
+    C('CT', 'thermal_capacitor', { p: 'a' }, { C: 1, T0: 0 }), C('TS', 'temp_sensor', { p: 'a', T: 'temp' }),
+  ];
+  const r = await runModel(model(components, { dt: 0.01, tStop: 0.4, mechDecimation: 10, thermalDecimation: 20, physicalCoupling: 'predictive' }), {}, { loader });
+  assert.ok(Math.abs(r.signals.TS.at(-1) - (0.4 ** 2 - 0.1 ** 2) / 2) < 1e-12);
+});
+
 test('medições senoidais de tensão e corrente no instante registrado, inclusive t=0', async () => {
   for (const dt of [1e-4, 5e-5]) {
     const r = await runModel(model([
