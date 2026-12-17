@@ -23,9 +23,15 @@ export function summarizeVars(vars = {}) {
 /**
  * Variable rows of a run with their type (`group`): the model's constants and parameters, what init defined and what post added.
  */
-export function workspaceRows({initVars = {}, postVars = {}, constants = {}, parameters = {}} = {}) {
+export function workspaceRows({initVars = {}, postVars = {}, constants = {}, parameters = {}, instances = []} = {}) {
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  // submodel instances: only their constants and parameters, named `instance/name` (nested: `a/b/name`)
+  const inst = instances.flatMap(({tag, constants: cs, parameters: ps, vars}) => {
+    const pick = (names, group) => summarizeVars(Object.fromEntries(names.filter((n) => n in vars).map((n) => [n, vars[n]]))).map((r) => ({...r, name: `${tag}${r.name}`, group}));
+    return [...pick(cs, 'constant'), ...pick(ps, 'parameter')];
+  });
   return [
+    ...inst,
     ...summarizeVars(initVars).map((r) => ({...r, group: has(constants, r.name) ? 'constant' : has(parameters, r.name) ? 'parameter' : 'init'})),
     ...summarizeVars(postVars).map((r) => ({...r, group: 'final'})),
   ];

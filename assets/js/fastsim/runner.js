@@ -170,6 +170,8 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   }
   const ri = { vars: scopeVars.get('') };
   const initVars = { ...ri.vars };
+  /* constantes e parâmetros de cada instância de submodelo, com o valor já avaliado (para o Workspace: `pai/nome`) */
+  const instances = scopes.slice(1).map((sc) => ({ tag: sc.tag, constants: Object.keys(sc.constants ?? {}), parameters: Object.keys(sc.params ?? {}), vars: scopeVars.get(sc.tag) ?? {} }));
 
   /* 2) funções dos blocos de script */
   const SAMPLED = new Set(['nl_resistor', 'sat_inductor', 'nl_capacitor']);   // `mode: 'fn'` amostra uma função de scripts.functions na compilação
@@ -239,6 +241,6 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   }
   for (const k of Object.keys(sim.signals)) if (k.startsWith('__m')) delete sim.signals[k];   // internal meters of the `measure` option: only V_<id>, I_<id>, W_<id>, T_<id> are shown
   for (const k of Object.keys(sim.times ?? {})) if (!(k in sim.signals)) { delete sim.times[k]; delete sim.rates[k]; }
-  return { t: sim.t, signals: sim.signals, times: sim.times ?? {}, rates: sim.rates ?? {}, figures, figureOps, output, stats: sim.stats, vars, initVars, postVars, sigInfo: plan.sigInfo };
+  return { t: sim.t, signals: sim.signals, times: sim.times ?? {}, rates: sim.rates ?? {}, figures, figureOps, output, stats: sim.stats, vars, initVars, postVars, instances, sigInfo: plan.sigInfo };
 }
 export { flattenModel };
