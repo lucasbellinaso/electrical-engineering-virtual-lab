@@ -1,0 +1,540 @@
+{
+  "summary": {
+    "1": {
+      "held_ms": [
+        5336.777965999994,
+        5514.000018999999,
+        5631.381663000007,
+        6179.814096000016,
+        5533.587499999994
+      ],
+      "extrapolate_ms": [
+        5501.477217000007,
+        5536.343003999995,
+        5541.5710360000085,
+        6005.567553999979,
+        5232.84962600001
+      ],
+      "held_median_ms": 5533.587499999994,
+      "extrapolate_median_ms": 5536.343003999995,
+      "ratio": 1.0004979597774502
+    },
+    "5": {
+      "held_ms": [
+        5438.346052000008,
+        5461.612332000004,
+        5304.732057000001,
+        5266.995580999996,
+        5386.785908999998
+      ],
+      "extrapolate_ms": [
+        5381.222913000005,
+        5257.46779200001,
+        5263.660812000016,
+        5248.573860000004,
+        5365.427564000012
+      ],
+      "held_median_ms": 5386.785908999998,
+      "extrapolate_median_ms": 5263.660812000016,
+      "ratio": 0.9771431241040655
+    },
+    "10": {
+      "held_ms": [
+        5281.199701999998,
+        5016.061348999996,
+        5437.382754999999,
+        5115.853448999987,
+        5248.657296000019
+      ],
+      "extrapolate_ms": [
+        5316.983670000001,
+        5256.658278999996,
+        5470.319864000019,
+        5482.979945999978,
+        5329.0134839999955
+      ],
+      "held_median_ms": 5248.657296000019,
+      "extrapolate_median_ms": 5329.0134839999955,
+      "ratio": 1.015309856115242
+    }
+  },
+  "environment": {
+    "node": "v24.24.0",
+    "platform": "linux",
+    "arch": "x64",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "logical_cpus": 9,
+    "warmup_runs_per_case": 2,
+    "measured_runs_per_case": 5,
+    "stop_s": 1,
+    "electrical_step_us": 1,
+    "record_interval_us": 100,
+    "gc_between_runs": true,
+    "scope": "runModel including model compilation, simulation and recording; postprocessing excluded"
+  },
+  "source_revision": "c686029f936e983e0820ea20498434396483e283",
+  "runs": [
+    {
+      "phase": "warmup",
+      "round": 0,
+      "mode": "held",
+      "mechanical_us": 10,
+      "ms": 5434.8932110000005,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 141,
+      "final_speed": 104.7293958872776
+    },
+    {
+      "phase": "warmup",
+      "round": 0,
+      "mode": "extrapolate",
+      "mechanical_us": 10,
+      "ms": 5412.3672990000005,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 145,
+      "final_speed": 104.72948440632908
+    },
+    {
+      "phase": "warmup",
+      "round": 0,
+      "mode": "held",
+      "mechanical_us": 5,
+      "ms": 5322.885901,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 147,
+      "final_speed": 104.72948271350167
+    },
+    {
+      "phase": "warmup",
+      "round": 0,
+      "mode": "extrapolate",
+      "mechanical_us": 5,
+      "ms": 5060.817122,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 141,
+      "final_speed": 104.72948132768322
+    },
+    {
+      "phase": "warmup",
+      "round": 0,
+      "mode": "held",
+      "mechanical_us": 1,
+      "ms": 5546.535509999998,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 145,
+      "final_speed": 104.72949158266447
+    },
+    {
+      "phase": "warmup",
+      "round": 0,
+      "mode": "extrapolate",
+      "mechanical_us": 1,
+      "ms": 5623.311996,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 138,
+      "final_speed": 104.72945127661679
+    },
+    {
+      "phase": "warmup",
+      "round": 1,
+      "mode": "extrapolate",
+      "mechanical_us": 5,
+      "ms": 5244.330063999998,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 141,
+      "final_speed": 104.72948132768322
+    },
+    {
+      "phase": "warmup",
+      "round": 1,
+      "mode": "held",
+      "mechanical_us": 5,
+      "ms": 5405.067755999997,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 147,
+      "final_speed": 104.72948271350167
+    },
+    {
+      "phase": "warmup",
+      "round": 1,
+      "mode": "extrapolate",
+      "mechanical_us": 1,
+      "ms": 5620.500884000001,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 138,
+      "final_speed": 104.72945127661679
+    },
+    {
+      "phase": "warmup",
+      "round": 1,
+      "mode": "held",
+      "mechanical_us": 1,
+      "ms": 5506.708867000001,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 145,
+      "final_speed": 104.72949158266447
+    },
+    {
+      "phase": "warmup",
+      "round": 1,
+      "mode": "extrapolate",
+      "mechanical_us": 10,
+      "ms": 5393.014667000003,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 145,
+      "final_speed": 104.72948440632908
+    },
+    {
+      "phase": "warmup",
+      "round": 1,
+      "mode": "held",
+      "mechanical_us": 10,
+      "ms": 5410.914586999999,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 141,
+      "final_speed": 104.7293958872776
+    },
+    {
+      "phase": "measured",
+      "round": 2,
+      "mode": "held",
+      "mechanical_us": 1,
+      "ms": 5336.777965999994,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 145,
+      "final_speed": 104.72949158266447
+    },
+    {
+      "phase": "measured",
+      "round": 2,
+      "mode": "extrapolate",
+      "mechanical_us": 1,
+      "ms": 5501.477217000007,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 138,
+      "final_speed": 104.72945127661679
+    },
+    {
+      "phase": "measured",
+      "round": 2,
+      "mode": "held",
+      "mechanical_us": 10,
+      "ms": 5281.199701999998,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 141,
+      "final_speed": 104.7293958872776
+    },
+    {
+      "phase": "measured",
+      "round": 2,
+      "mode": "extrapolate",
+      "mechanical_us": 10,
+      "ms": 5316.983670000001,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 145,
+      "final_speed": 104.72948440632908
+    },
+    {
+      "phase": "measured",
+      "round": 2,
+      "mode": "held",
+      "mechanical_us": 5,
+      "ms": 5438.346052000008,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 147,
+      "final_speed": 104.72948271350167
+    },
+    {
+      "phase": "measured",
+      "round": 2,
+      "mode": "extrapolate",
+      "mechanical_us": 5,
+      "ms": 5381.222913000005,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 141,
+      "final_speed": 104.72948132768322
+    },
+    {
+      "phase": "measured",
+      "round": 3,
+      "mode": "extrapolate",
+      "mechanical_us": 10,
+      "ms": 5256.658278999996,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 145,
+      "final_speed": 104.72948440632908
+    },
+    {
+      "phase": "measured",
+      "round": 3,
+      "mode": "held",
+      "mechanical_us": 10,
+      "ms": 5016.061348999996,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 141,
+      "final_speed": 104.7293958872776
+    },
+    {
+      "phase": "measured",
+      "round": 3,
+      "mode": "extrapolate",
+      "mechanical_us": 5,
+      "ms": 5257.46779200001,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 141,
+      "final_speed": 104.72948132768322
+    },
+    {
+      "phase": "measured",
+      "round": 3,
+      "mode": "held",
+      "mechanical_us": 5,
+      "ms": 5461.612332000004,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 147,
+      "final_speed": 104.72948271350167
+    },
+    {
+      "phase": "measured",
+      "round": 3,
+      "mode": "extrapolate",
+      "mechanical_us": 1,
+      "ms": 5536.343003999995,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 138,
+      "final_speed": 104.72945127661679
+    },
+    {
+      "phase": "measured",
+      "round": 3,
+      "mode": "held",
+      "mechanical_us": 1,
+      "ms": 5514.000018999999,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 145,
+      "final_speed": 104.72949158266447
+    },
+    {
+      "phase": "measured",
+      "round": 4,
+      "mode": "held",
+      "mechanical_us": 5,
+      "ms": 5304.732057000001,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 147,
+      "final_speed": 104.72948271350167
+    },
+    {
+      "phase": "measured",
+      "round": 4,
+      "mode": "extrapolate",
+      "mechanical_us": 5,
+      "ms": 5263.660812000016,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 141,
+      "final_speed": 104.72948132768322
+    },
+    {
+      "phase": "measured",
+      "round": 4,
+      "mode": "held",
+      "mechanical_us": 1,
+      "ms": 5631.381663000007,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 145,
+      "final_speed": 104.72949158266447
+    },
+    {
+      "phase": "measured",
+      "round": 4,
+      "mode": "extrapolate",
+      "mechanical_us": 1,
+      "ms": 5541.5710360000085,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 138,
+      "final_speed": 104.72945127661679
+    },
+    {
+      "phase": "measured",
+      "round": 4,
+      "mode": "held",
+      "mechanical_us": 10,
+      "ms": 5437.382754999999,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 141,
+      "final_speed": 104.7293958872776
+    },
+    {
+      "phase": "measured",
+      "round": 4,
+      "mode": "extrapolate",
+      "mechanical_us": 10,
+      "ms": 5470.319864000019,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 145,
+      "final_speed": 104.72948440632908
+    },
+    {
+      "phase": "measured",
+      "round": 5,
+      "mode": "extrapolate",
+      "mechanical_us": 1,
+      "ms": 6005.567553999979,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 138,
+      "final_speed": 104.72945127661679
+    },
+    {
+      "phase": "measured",
+      "round": 5,
+      "mode": "held",
+      "mechanical_us": 1,
+      "ms": 6179.814096000016,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 145,
+      "final_speed": 104.72949158266447
+    },
+    {
+      "phase": "measured",
+      "round": 5,
+      "mode": "extrapolate",
+      "mechanical_us": 10,
+      "ms": 5482.979945999978,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 145,
+      "final_speed": 104.72948440632908
+    },
+    {
+      "phase": "measured",
+      "round": 5,
+      "mode": "held",
+      "mechanical_us": 10,
+      "ms": 5115.853448999987,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 141,
+      "final_speed": 104.7293958872776
+    },
+    {
+      "phase": "measured",
+      "round": 5,
+      "mode": "extrapolate",
+      "mechanical_us": 5,
+      "ms": 5248.573860000004,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 141,
+      "final_speed": 104.72948132768322
+    },
+    {
+      "phase": "measured",
+      "round": 5,
+      "mode": "held",
+      "mechanical_us": 5,
+      "ms": 5266.995580999996,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 147,
+      "final_speed": 104.72948271350167
+    },
+    {
+      "phase": "measured",
+      "round": 6,
+      "mode": "held",
+      "mechanical_us": 10,
+      "ms": 5248.657296000019,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 141,
+      "final_speed": 104.7293958872776
+    },
+    {
+      "phase": "measured",
+      "round": 6,
+      "mode": "extrapolate",
+      "mechanical_us": 10,
+      "ms": 5329.0134839999955,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 145,
+      "final_speed": 104.72948440632908
+    },
+    {
+      "phase": "measured",
+      "round": 6,
+      "mode": "held",
+      "mechanical_us": 5,
+      "ms": 5386.785908999998,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 147,
+      "final_speed": 104.72948271350167
+    },
+    {
+      "phase": "measured",
+      "round": 6,
+      "mode": "extrapolate",
+      "mechanical_us": 5,
+      "ms": 5365.427564000012,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 141,
+      "final_speed": 104.72948132768322
+    },
+    {
+      "phase": "measured",
+      "round": 6,
+      "mode": "held",
+      "mechanical_us": 1,
+      "ms": 5533.587499999994,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 145,
+      "final_speed": 104.72949158266447
+    },
+    {
+      "phase": "measured",
+      "round": 6,
+      "mode": "extrapolate",
+      "mechanical_us": 1,
+      "ms": 5232.84962600001,
+      "steps": 1000000,
+      "events": 120000,
+      "diodeSplits": 138,
+      "final_speed": 104.72945127661679
+    }
+  ]
+}
