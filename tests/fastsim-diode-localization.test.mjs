@@ -82,3 +82,36 @@ test('precise groups opposite transitions and a commanded boundary',()=>{
   st.stepEvents(x,[-10,10],[0],[{tau:roots.off,source:true},{tau:4e-6,switchIndex:0,newState:1}]);
   assert.deepEqual(Array.from(st.diodeStates),[0,1]);assert.ok(x.every(Number.isFinite));
 });
+
+test('precise recovers seven FOC extinctions without accepting an excessive residual', async () => {
+  const {readFileSync} = await import('node:fs');
+  const fixture = new URL('./fixtures/fastsim-diode-foc.json', import.meta.url);
+  const {spec, cases} = JSON.parse(readFileSync(fixture, 'utf8'));
+  assert.equal(cases.length, 7);
+  for (const c of cases) {
+    for (const e of spec.elements) if (e.kind === 'IGBTD') e.roff = c.roff;
+    const net = createNetwork(spec), x = Float64Array.from(c.x);
+    const st = net.stepper(c.dt, {locateDiodes:true, preciseDiodes:true, tauQuant:1/256});
+    st.diodeStates.set(c.diodes);
+    const index = net.diodeIds.indexOf(c.id), current = net.outputIndex(c.id + '.i');
+    let end = 0, previous = null, crossings = 0;
+    st.setSubStepHook((h, y0, y1, sw, offset) => {
+      assert.ok(h > 0 && Math.abs(offset - end) < 1e-20);
+      const on = st.diodeStates[index];
+      if (previous && previous.on !== on) {
+        assert.equal(on, 0);
+        assert.ok(previous.i >= 0 && previous.i <= 1e-12);
+        assert.ok(Math.abs(offset - c.referenceSeconds) <= 1e-13);
+        crossings++;
+      }
+      end = offset + h;
+      previous = {on, i:y1[current]};
+    }, {allOutputs:true});
+    st.stepEvents(x, c.u, c.sw, [], undefined, undefined, c.duration);
+    assert.equal(crossings, 1);
+    assert.equal(st.diodeStates[index], 0);
+    assert.ok(x.every(Number.isFinite));
+    assert.ok(Math.abs(end - c.duration) < 1e-20);
+    assert.ok(st.stats().recoverySplits <= 8);
+  }
+});

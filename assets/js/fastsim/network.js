@@ -788,7 +788,7 @@ export function createNetwork(spec) {
           // A tiny violation tolerated at the previous endpoint is already on
           // the outgoing side. Commit at this start, without a zero-length step.
           if (ga >= 0) { roots.push({k,a:0,b:0}); continue; }
-          let converged = false, probe = NaN;
+          let converged = false, exhausted = false, probe = NaN;
           for (let it = 0; it < maxIter; it++) {
             if ((b-a)*dt/nq <= timeTol && gb <= magTol) { converged = true; break; }
             let q = a - ga*(b-a)/(gb-ga);
@@ -796,7 +796,7 @@ export function createNetwork(spec) {
             if (probe > a && probe < b) q = probe;
             probe = NaN;
             if (it%4 === 3 || !(q>a && q<b)) q=(a+b)/2;
-            if (!(q > a && q < b)) break;
+            if (!(q > a && q < b)) { exhausted = true; break; }
             const g = evalAt(q, d, on, threshold);
             if (!Number.isFinite(g)) throw Error('fastsim: condição de diodo não finita');
             const delta = Math.min(timeTol*nq/dt*.45, .4*magTol*(b-a)/(gb-ga));
@@ -806,6 +806,10 @@ export function createNetwork(spec) {
           if (!converged) {
             const error = new Error('fastsim: falha ao localizar evento de '+dioList[k].id);
             error.code = 'DIODE_REFINEMENT_FAILED';
+            // A shorter ZOH propagation can resolve a guard that jumps across
+            // the tolerance between adjacent representable trial durations.
+            if (exhausted && (b-a)*dt/nq <= timeTol && gb > magTol && b >= 2)
+              error.retryPrefix = Math.floor(b / 2);
             error.offset = dt * (start + b) / nq;
             error.bracket = {a:dt*a/nq,b:dt*b/nq,ga,gb};
             throw error;
@@ -871,10 +875,11 @@ export function createNetwork(spec) {
             diodeStates.set(savedDiodes); dForce.set(savedDForce);
             segState.set(savedSegments); forced.set(savedForced);
             segSt.switches = switches; segSt.splits = splits; segSt.diodeSplits = crossings;
-            if (!recover || error.code !== 'FASTSIM_CONVERGENCE') throw error;
+            const prefix = precise && error.code === 'DIODE_REFINEMENT_FAILED' && error.retryPrefix;
+            if (!recover || (!prefix && error.code !== 'FASTSIM_CONVERGENCE')) throw error;
             // Shortening the interval cannot fix a contradiction at its start.
             if (error.offset <= dt * offset / nq || size < 2 || cuts >= 8) throw error;
-            limit = Math.floor(size / 2);
+            limit = prefix || Math.floor(size / 2);
             cuts++;
             recoverySplits++;
             continue;
