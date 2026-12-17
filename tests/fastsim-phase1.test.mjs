@@ -275,3 +275,19 @@ test('acoplamento eletrotérmico preditivo mantém o ponto fixo do MOSFET com e 
     assert.ok(Math.abs(last(r.signals['Q.Ploss']) - 25) < 0.5);
   }
 });
+
+test('temperatura prevista atualiza a resistência do MOSFET entre passos térmicos', async () => {
+  const runWith = async (physicalCoupling, thermalDecimation) => {
+    const m = mosModel({ alphaR: 0.01, Tref: 25 }, { tStop: 0.01 });
+    Object.assign(m.simulation, { physicalCoupling, thermalDecimation, decimation: 1 });
+    return run(m);
+  };
+  const predicted = await runWith('predictive', 20);
+  const held = await runWith('explicit', 20);
+  const reference = await runWith('predictive', 1);
+  // At 3 ms the slow temperature is still the 2 ms value, but its estimated
+  // trajectory has already increased the quantized electrical resistance.
+  const i = 30;
+  assert.ok(predicted.signals.VM[i] > held.signals.VM[i]);
+  assert.ok(Math.abs(predicted.signals.VM[i] - reference.signals.VM[i]) < Math.abs(held.signals.VM[i] - reference.signals.VM[i]));
+});
