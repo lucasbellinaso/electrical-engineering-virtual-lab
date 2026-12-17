@@ -165,7 +165,7 @@ test('12-pulse rectifier example: two series bridges (Y with n2 = 1/sqrt(3), del
   const m = twelvePulse();
   m.simulation.tStop = 0.08;
   const r = await runModel(m, {}, {loader});
-  const v = r.signals['VM1.v'], tail = v.slice(Math.floor(v.length * 0.6));
+  const v = r.signals.VM1, tail = v.slice(Math.floor(v.length * 0.6));
   const mean = tail.reduce((s, x) => s + x, 0) / tail.length, expected = 2 * 3 * 311 * Math.sqrt(3) / Math.PI;   // two bridges in series, each 3 Vpk_line / pi, minus the diode drops
   near(mean, expected, expected * 0.04, 'mean output voltage');
   assert.ok(Math.max(...tail) - Math.min(...tail) < 0.05 * expected, 'twelve-pulse ripple is small');

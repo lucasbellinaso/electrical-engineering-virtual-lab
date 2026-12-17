@@ -258,12 +258,12 @@ test('Fast Sim: named voltmeters are recorded under their signal name and read l
   assert.ok(validateModel(model).ok, JSON.stringify(validateModel(model).errors));
   const plan = compileModel(flattenModel(model));
   const names = plan.records.flatMap((r) => r.names);
-  assert.ok(names.includes('vmid') && names.includes('vr1') && names.includes('VM3.v'), names.join());
+  assert.ok(names.includes('vmid') && names.includes('vr1') && names.includes('VM3') && !names.includes('VM3.v') && !names.includes('vmid.v'), names.join());
   const res = await runModel(model, {}, {loader});
   const last = (n) => res.signals[n].at(-1);
   // 6 V over 1k + 2k: the middle node is at 4 V, R1 drops 2 V; the three styles read the same as the circle would
   assert.ok(Math.abs(last('vmid') - 4) < 1e-9 && Math.abs(last('vr1') - 2) < 1e-9 && Math.abs(last('VM3') - 2) < 1e-9, `${last('vmid')} ${last('vr1')} ${last('VM3')}`);
-  assert.equal(last('vmid'), last('VM1'));
+  assert.equal(res.signals.VM1, undefined);   // a named meter has ONE name: the one given
   // text model: the drawing parameters of a named meter survive print -> parse
   const text = printModelText(model);
   assert.match(text, /VM2 = voltmeter\([^)]*name='vr1'[^)]*symbolStyle='signs'/);

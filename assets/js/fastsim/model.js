@@ -838,7 +838,7 @@ export function compileModel(flat0, resolved = {}, opts = {}) {
       sensorSig.set(c.id, s); scalarSigs.push(s);
       // a named meter (voltmeter `name` / `signs`, ammeter `arrow` / named `hall`) is also recorded under its signal name
       const named = METER_SIGNAL_PORT[c.type] && typeof c.params.name === 'string' && c.params.name !== '' && c.params.name !== c.id ? [c.params.name] : [];
-      record([c.id, `${c.id}.${port}`, ...named], s);
+      record(named.length ? named : [c.id], s);   // ONE name per signal: the name given by the user, else the component id (no `<id>.<port>` alias)
     }
   }
   const sinkOnly = (c) => c.type === 'port' && (c.params.portKind === 'out' || c.params.portKind === 'in');

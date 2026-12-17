@@ -792,8 +792,8 @@ logo o resultado é idêntico a dois filtros reais em paralelo (a resposta em re
 `integrator` atuam sobre o **módulo**: `|y| = min(max(|u|, lower), upper)` com o ângulo preservado, `y = u·(upper/|u|)` se `|u| > upper`, `y = u·(lower/|u|)` se `0 < |u| < lower` (e `lower + 0j` se `u = 0` com `lower > 0`); `lower ≤ 0` não limita
 por baixo (o limite real `lower < upper` continua exigido). `x0` complexo e coeficientes complexos de `tf`/`dtf` não são suportados (parâmetros reais).
 
-**Sinais e nomes.** Sensores (`voltmeter`, `ammeter`, `speed_sensor`, `torque_sensor`, `temp_sensor`) são registrados como `<id>` e `<id>.<porta>` (`VM1`, `VM1.v`);
-motor/`dc_machine`/`pmsm`: `<id>.w` e `<id>.Te` (`pmsm`: também `<id>.theta`); voltímetro com nome (tipos `name`, `signs`) e amperímetro com nome (`arrow`, `hall` com nome): também o `name`; IGBT/MOSFET: `<id>.Ploss` (sempre) e `<id>.Tj` (se `j` ligada); blocos `probe`: o `name`. No `post`, pontos e símbolos viram `_`
+**Sinais e nomes.** Sensores (`voltmeter`, `ammeter`, `speed_sensor`, `torque_sensor`, `temp_sensor`) são registrados sob **um só nome**: o `name` dado ao medidor (voltímetro `name`/`signs`, amperímetro `arrow`/`hall` com nome) ou, sem nome, o `<id>` (`VM1`). Não existe mais o apelido `<id>.<porta>` (`VM1.v`);
+motor/`dc_machine`/`pmsm`: `<id>.w` e `<id>.Te` (`pmsm`: também `<id>.theta`); IGBT/MOSFET/diodo com térmica: `<id>.Ploss` e `<id>.Tj` só com as opções `measureP` / `measureTj`; blocos `probe`: o `name`. No `post`, pontos e símbolos viram `_`
 (`Q1.Tj` -> `Q1_Tj`), vetores de largura w viram matriz n×w, e `t` é o vetor de tempos. Um sinal discreto `x` chega só com as amostras e `x_t` traz os seus instantes (ver "Tempo discreto e múltiplas taxas"). `runModel` devolve `figures` como mensagens `{type:'fig', ops, current}` da página.
 Convenções: `ammeter` p->n é fonte de tensão nula (corrente positiva de p a n); `torque_source`/`idc` injetam no nó `n`; fontes de tempo são avaliadas em `t+dt/2`.
 

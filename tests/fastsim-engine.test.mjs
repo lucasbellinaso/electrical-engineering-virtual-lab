@@ -30,7 +30,7 @@ test('RC com fonte degrau por blocos', async () => {
     C('P', 'probe', { u: 'vo' }, { name: 'vc' })], { tStop: 5e-3, dt }));
   assert.equal(r.t.length, 501);
   for (const k of [10, 100, 500]) assert.ok(Math.abs(r.signals.vc[k] - 5 * (1 - Math.exp(-r.t[k] / (R * Cc)))) < 1e-6, `k=${k}`);
-  assert.ok(r.signals.VM === r.signals['VM.v']);
+  assert.ok(r.signals.VM && r.signals['VM.v'] === undefined);   // one name per signal (no `<id>.<port>` alias)
 });
 
 test('tf contínua: resposta ao degrau de 1a ordem', async () => {

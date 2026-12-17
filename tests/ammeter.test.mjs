@@ -263,7 +263,7 @@ test('Fast Sim: one canonical ammeter (p, n, i); i is a real signal (the current
   const nl = toNetlist(model), by = Object.fromEntries(nl.components.map((c) => [c.id, c]));
   assert.deepEqual([by.AM1.type, by.AM1.ports.i, by.VC1.ports.u], ['ammeter', 'iload', 'iload']);
   const names = compileModel(flattenModel(model)).records.flatMap((r) => r.names);
-  assert.ok(names.includes('iload') && names.includes('AM1') && names.includes('AM1.i'), names.join());
+  assert.ok(names.includes('iload') && !names.includes('AM1') && !names.includes('AM1.i'), names.join());   // one name per signal: the given name
   const res = await runModel(model, {}, {loader});
   const last = (n) => res.signals[n].at(-1);
   assert.ok(close(last('iload'), 2e-3) && close(last('VM2'), 2), `${last('iload')} ${last('VM2')}`);
