@@ -159,3 +159,24 @@ test('texto: os blocos novos fazem ida e volta (print -> parse) com portas dinâ
     for (const [k, v] of Object.entries(comp(m, id).params)) assert.equal(String(comp(back.model, id).params[k]), String(v), `${id}.${k}`);
   }
 });
+
+test('sigswitch: o desenho escreve cada entrada (0, 1, 2... ou 1..n com base 1; u1/u3 no limiar) e a sigla ctrl; chavezinhas têm linha pontilhada do comando', async () => {
+  const view = await import('../assets/js/editor/domains/fastsim-view.js');
+  const fake = { createElementNS: (ns, tag) => ({ tag, attrs: {}, children: [], style: {}, setAttribute(k, v) { this.attrs[k] = v; }, append(...c) { this.children.push(...c); }, appendChild(c) { this.children.push(c); return c; }, set textContent(v) { this.text = v; } }) };
+  const draw = (params) => {
+    const out = view.fastsimSymbolRenderer({ id: 'S', type: 'sigswitch', domainId: 'fastsim', position: { x: 0, y: 0 }, rotation: 0, mirror: false, params }, { document: fake });
+    const all = []; const walk = (n) => { all.push(n); for (const c of n.children ?? []) walk(c); }; walk(out.node);
+    return { texts: all.filter((n) => n.tag === 'text').map((n) => n.text), dotted: all.filter((n) => n.attrs?.['stroke-dasharray']).length };
+  };
+  for (const [symbolStyle, n] of [['box', 2], ['box', 16], ['blade', 2], ['blade', 3], ['blade-lb', 2], ['blade-tlb', 3]]) {
+    for (const base of [0, 1]) {
+      const d = draw({ criterion: 'index', n, base: String(base), symbolStyle });
+      assert.deepEqual(d.texts.filter((t) => t !== 'ctrl'), Array.from({ length: n }, (_, k) => String(base + k)), `${symbolStyle} n=${n} base=${base}`);
+      assert.equal(d.texts.filter((t) => t === 'ctrl').length, 1, `${symbolStyle} n=${n}: ctrl`);
+      assert.equal(d.dotted, symbolStyle === 'box' ? 0 : 1, `${symbolStyle}: linha pontilhada`);
+    }
+  }
+  const th = draw({ criterion: '>=', symbolStyle: 'box' });
+  assert.ok(['u1', 'ctrl', 'u3'].every((t) => th.texts.includes(t)), 'limiar (retângulo)');
+  assert.ok(['u1', 'ctrl', 'u3'].every((t) => draw({ criterion: '>=', symbolStyle: 'blade' }).texts.includes(t)), 'limiar (chavezinha)');
+});

@@ -342,10 +342,16 @@ const BLOCK = {
   selector: ({text, p}) => text(p.mode === 'port' ? 'u(idx)' : 'u(' + short(p.indices, 5) + ')', 'mid', 'mid', 11, {tex: p.mode === 'port' ? 'u(\\mathrm{idx})' : 'u(' + exprTex(short(p.indices, 8)) + ')'}),
   minmax: ({text, p}) => text(p.op === 'max' ? 'max' : 'min', 'mid', 'mid', 13, {tex: p.op === 'max' ? '\\max' : '\\min'}),
   mathfn: ({text, p}) => text(short(p.fn, 9) + '(u)', 'mid', 'mid', 12, {tex: '\\operatorname{' + String(short(p.fn, 9)).replace(/[^A-Za-z0-9]/g, '') + '}(u)'}),
-  sigswitch: ({text, p, spec}) => {
-    if (p.criterion !== 'index') { text(p.criterion === '~=0' ? '≠0' : p.criterion === '>' ? '> t' : '≥ t', 'mid', 'mid', 12); return; }
-    const base = p.base === '1' || p.base === 1 ? 1 : 0;   // each input is labelled with the command value that selects it
-    spec.ports.filter((q) => /^u\d+$/.test(q.id)).forEach((q, k) => text(String(base + k), 14, q.offset.y, 9));
+  // signal switch, rectangle: every data input is written beside its pin (index mode: the command value that picks it, 0, 1, 2... or 1..n with base 1; threshold mode: u1 / u3) and the
+  // command pin is named `ctrl` (the pin id, the same sigla in pt, en and es, like `rst` / `hold` of the integrator). The old box has the command on the left; the index box has it below.
+  sigswitch: ({text, p, W, H, spec}) => {
+    const index = p.criterion === 'index', base = p.base === '1' || p.base === 1 ? 1 : 0;
+    if (!index) text(p.criterion === '~=0' ? '≠0' : p.criterion === '>' ? '> t' : '≥ t', 'mid', 'mid', 12);
+    spec.ports.filter((q) => q.kind === 'in' || q.id === 'ctrl' || /^u\d+$/.test(q.id)).forEach((q, k) => {
+      if (q.id === 'ctrl') { if (q.offset.y >= H) text('ctrl', W / 2, H - 17, 8, {tex: rm('ctrl')}); else text('ctrl', 14, q.offset.y, 8, {anchor: 'start', tex: rm('ctrl')}); }
+      else if (index) text(String(base + k), 14, q.offset.y, 9, {anchor: 'start'});
+      else text(q.id, 14, q.offset.y, 8, {anchor: 'start', tex: rm(q.id)});
+    });
   },
   simple_c: ({text, W, H, spec}) => {
     for (const q of spec.ports) { const input=q.id.startsWith('u'); const n=q.id.slice(1); text((input?'x':'y')+n,input?12:W-12,q.offset.y,9,{anchor:input?'start':'end'}); }
@@ -636,13 +642,20 @@ function blockBody(ctx, spec, component) {
       const [cx, cy] = inward(q.offset);
       path(`M${q.offset.x} ${q.offset.y}L${cx} ${cy}`);
       add('circle', {cx, cy, r: 2, class: 'fs-fill'});
-      if (index) text(String(base + k), q.offset.x <= 0 ? 5 : cx + 8, q.offset.x <= 0 ? cy - 7 : cy + (cy > H / 2 ? -3 : 3), 8);
+      const name = index ? String(base + k) : q.id;   // index: the command value that picks the input; threshold: u1 / u3
+      text(name, q.offset.x <= 0 ? 6 : cx + 8, q.offset.x <= 0 ? cy - 10 : cy + (cy > H / 2 ? -3 : 3), 8, {tex: index ? undefined : rm(name)});
     }
     add('circle', {cx: W - 12, cy: py, r: 2, class: 'fs-fill'});
     const [bx0, by0] = inward(data[0].offset);
     path(`M${W - 12} ${py}L${bx0} ${by0 + (bx0 === 12 ? 1.5 : 0)}`);
     const [kx, ky] = inward(ctrlPin.offset);
     path(`M${ctrlPin.offset.x} ${ctrlPin.offset.y}L${kx} ${ky}`);
+    // the command acts on the blade: a dotted line goes from the end of the command lead to the middle of the blade and 3 px past it, crossing it
+    const mx = (W - 12 + bx0) / 2, my = (py + by0 + (bx0 === 12 ? 1.5 : 0)) / 2, len = Math.hypot(mx - kx, my - ky) || 1;
+    path(`M${kx} ${ky}L${mx + 3 * (mx - kx) / len} ${my + 3 * (my - ky) / len}`, {'stroke-dasharray': '2 2', 'stroke-width': 1});
+    // the command pin is named: beside its lead (bottom or top pin) or below it (left pin, where the lead is only 12 px long)
+    if (ctrlPin.offset.x <= 0) text('ctrl', 2, ctrlPin.offset.y + 6, 8, {anchor: 'start', tex: rm('ctrl')});
+    else text('ctrl', ctrlPin.offset.x + 4, ctrlPin.offset.y >= H ? H - 6 : 6, 8, {anchor: 'start', tex: rm('ctrl')});
     return;
   }
   if (sym === 'product' || sym === 'divide') {
