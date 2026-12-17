@@ -1,0 +1,488 @@
+{
+  "revision": "cdcb4219a3d244a03dc01ab0bd5857ab03ef54ea",
+  "engine_sha": "bca3bc435133e3fe51aa95782337bdb50bbd9330",
+  "modelica_version": "v1.28.0-dev.beta.1.29+g92298d6.cmake",
+  "description": "2 ms gate-aligned replays, each method uses its own FastSim trajectory and snapshot",
+  "results": [
+    {
+      "speed_all_samples": {
+        "max_abs": 1.0057047744952087e-09,
+        "mean_signed": 3.4315485799629537e-10,
+        "count": 2001
+      },
+      "initial_reference_acceleration_rad_s2": 5.079375719869825e-07,
+      "emf_sensitivity_V_per_rad_s": 0.5695160959814005,
+      "step_us": 1.0,
+      "mechanical_us": 10,
+      "fastsim_mode": "extrapolate",
+      "window_start_s": 0.02,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 12006,
+      "metrics": {
+        "ia": {
+          "max_abs": 8.302828824469088e-08,
+          "at_s": 0.021978,
+          "rms": 4.9247695586331424e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 5.359051069575571e-08,
+          "at_s": 0.021978,
+          "rms": 3.203169133628014e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 2.9437775772578334e-08,
+          "at_s": 0.021978,
+          "rms": 1.7218052923578374e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 1.2000180049653864e-07,
+          "at_s": 0.020024,
+          "rms": 3.4954549269067906e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 1.2428335770378075e-08,
+          "at_s": 0.022,
+          "rms": 7.498173719893195e-09,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 1.0057047744952087e-09,
+          "at_s": 0.022,
+          "rms": 4.602674225188671e-10,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "speed_all_samples": {
+        "max_abs": 1.005729328847984e-09,
+        "mean_signed": 3.431626404669227e-10,
+        "count": 2001
+      },
+      "initial_reference_acceleration_rad_s2": 5.079829603687453e-07,
+      "emf_sensitivity_V_per_rad_s": 0.5695160959814032,
+      "step_us": 1.0,
+      "mechanical_us": 10,
+      "fastsim_mode": "held",
+      "window_start_s": 0.02,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 12006,
+      "metrics": {
+        "ia": {
+          "max_abs": 8.302276022220667e-08,
+          "at_s": 0.021978,
+          "rms": 4.924607454924886e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 5.3587950077371715e-08,
+          "at_s": 0.021978,
+          "rms": 3.203101111081114e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 2.9434810144834955e-08,
+          "at_s": 0.021978,
+          "rms": 1.7217107156208402e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 1.2000180049653864e-07,
+          "at_s": 0.020024,
+          "rms": 3.495454930954388e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 1.2428653541747826e-08,
+          "at_s": 0.022,
+          "rms": 7.498361347064353e-09,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 1.005729328847984e-09,
+          "at_s": 0.022,
+          "rms": 4.602783568095434e-10,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "speed_all_samples": {
+        "max_abs": 0.004912510149598148,
+        "mean_signed": -0.0023781889957260748,
+        "count": 2001
+      },
+      "initial_reference_acceleration_rad_s2": 528.4364543241279,
+      "emf_sensitivity_V_per_rad_s": 1.8206532769135786,
+      "step_us": 1.0,
+      "mechanical_us": 10,
+      "fastsim_mode": "extrapolate",
+      "window_start_s": 0.1,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 12006,
+      "metrics": {
+        "ia": {
+          "max_abs": 4.7456744978191523e-07,
+          "at_s": 0.10197500000000001,
+          "rms": 2.548557930932675e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 2.2230297958003575e-07,
+          "at_s": 0.10197500000000001,
+          "rms": 1.2737098803917876e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 2.522656665782108e-07,
+          "at_s": 0.10197500000000001,
+          "rms": 1.2784647924344522e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 1.1984002412646078e-07,
+          "at_s": 0.100079,
+          "rms": 4.8542984986420313e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 1.4744987879566906e-06,
+          "at_s": 0.10197500000000001,
+          "rms": 7.63845604670887e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 3.38050181625249e-07,
+          "at_s": 0.10025,
+          "rms": 1.3605367375705554e-07,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "speed_all_samples": {
+        "max_abs": 0.004895248765386384,
+        "mean_signed": -0.0023266132203221715,
+        "count": 2001
+      },
+      "initial_reference_acceleration_rad_s2": 528.3769709268788,
+      "emf_sensitivity_V_per_rad_s": 1.8206197459182225,
+      "step_us": 1.0,
+      "mechanical_us": 10,
+      "fastsim_mode": "held",
+      "window_start_s": 0.1,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 12006,
+      "metrics": {
+        "ia": {
+          "max_abs": 0.0006071009862909094,
+          "at_s": 0.10200000000000001,
+          "rms": 0.000373019601831987,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 0.0002894131184127957,
+          "at_s": 0.10200000000000001,
+          "rms": 0.00018826955254507184,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 0.00031768786787811365,
+          "at_s": 0.10200000000000001,
+          "rms": 0.0001850588991660167,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 1.0093621085616178e-06,
+          "at_s": 0.101979,
+          "rms": 5.810335797885965e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 0.0018072771826380674,
+          "at_s": 0.10200000000000001,
+          "rms": 0.001107608473643653,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 0.00014909605347313004,
+          "at_s": 0.10200000000000001,
+          "rms": 6.860031044727427e-05,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "speed_all_samples": {
+        "max_abs": 0.010649681550731316,
+        "mean_signed": 0.004058628706409547,
+        "count": 2001
+      },
+      "initial_reference_acceleration_rad_s2": -1153.125643603858,
+      "emf_sensitivity_V_per_rad_s": 1.8312662029451003,
+      "step_us": 1.0,
+      "mechanical_us": 10,
+      "fastsim_mode": "extrapolate",
+      "window_start_s": 0.6,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 12006,
+      "metrics": {
+        "ia": {
+          "max_abs": 6.387405903751642e-06,
+          "at_s": 0.60002,
+          "rms": 4.569544790535526e-06,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 8.31424882186127e-06,
+          "at_s": 0.60002,
+          "rms": 5.105723647859661e-06,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 1.926842319477373e-06,
+          "at_s": 0.60002,
+          "rms": 8.58356315268078e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 0.009811226878753132,
+          "at_s": 0.601642,
+          "rms": 0.00021933089464107458,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 2.5803112997825964e-05,
+          "at_s": 0.60002,
+          "rms": 1.672075320323204e-05,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 2.303295616457035e-06,
+          "at_s": 0.60195,
+          "rms": 1.2268121847111928e-06,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "speed_all_samples": {
+        "max_abs": 0.01065079578785344,
+        "mean_signed": 0.003962152164470001,
+        "count": 2001
+      },
+      "initial_reference_acceleration_rad_s2": -1153.256882332647,
+      "emf_sensitivity_V_per_rad_s": 1.8312464880922055,
+      "step_us": 1.0,
+      "mechanical_us": 10,
+      "fastsim_mode": "held",
+      "window_start_s": 0.6,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 11982,
+      "metrics": {
+        "ia": {
+          "max_abs": 0.0008579230590899621,
+          "at_s": 0.60164,
+          "rms": 0.0004848848325396676,
+          "count": 1997,
+          "skipped_near_edges": 4
+        },
+        "ib": {
+          "max_abs": 0.0007401221246752243,
+          "at_s": 0.60164,
+          "rms": 0.0004897299037091364,
+          "count": 1997,
+          "skipped_near_edges": 4
+        },
+        "ic": {
+          "max_abs": 0.00031072697311884667,
+          "at_s": 0.601642,
+          "rms": 0.000122299328635384,
+          "count": 1997,
+          "skipped_near_edges": 4
+        },
+        "vab": {
+          "max_abs": 0.006677846355103156,
+          "at_s": 0.601642,
+          "rms": 0.00014943601614831998,
+          "count": 1997,
+          "skipped_near_edges": 4
+        },
+        "torque": {
+          "max_abs": 0.002767316660258423,
+          "at_s": 0.60164,
+          "rms": 0.0016662355966765429,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 0.0002220212405603661,
+          "at_s": 0.602,
+          "rms": 0.000124475040585323,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "speed_all_samples": {
+        "max_abs": 0.00031108171590688016,
+        "mean_signed": 9.634952417919887e-06,
+        "count": 2001
+      },
+      "initial_reference_acceleration_rad_s2": -8.775320338195115,
+      "emf_sensitivity_V_per_rad_s": 1.8297049348929053,
+      "step_us": 1.0,
+      "mechanical_us": 10,
+      "fastsim_mode": "extrapolate",
+      "window_start_s": 0.9,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 12006,
+      "metrics": {
+        "ia": {
+          "max_abs": 9.882920837256393e-08,
+          "at_s": 0.90192,
+          "rms": 3.01395764751052e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ib": {
+          "max_abs": 4.3602584742785666e-07,
+          "at_s": 0.90192,
+          "rms": 1.8026963505185412e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "ic": {
+          "max_abs": 3.3719783054664276e-07,
+          "at_s": 0.90192,
+          "rms": 1.7257134739331936e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "vab": {
+          "max_abs": 1.200257884192979e-07,
+          "at_s": 0.90134,
+          "rms": 7.906197676334591e-08,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "torque": {
+          "max_abs": 1.3576293067529832e-06,
+          "at_s": 0.90192,
+          "rms": 6.114293081960036e-07,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 9.520187660427837e-07,
+          "at_s": 0.90162,
+          "rms": 5.552705582076966e-07,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      }
+    },
+    {
+      "speed_all_samples": {
+        "max_abs": 0.0003127656680561586,
+        "mean_signed": 9.077829589549853e-06,
+        "count": 2001
+      },
+      "initial_reference_acceleration_rad_s2": -8.855686816173147,
+      "emf_sensitivity_V_per_rad_s": 1.829702485063004,
+      "step_us": 1.0,
+      "mechanical_us": 10,
+      "fastsim_mode": "held",
+      "window_start_s": 0.9,
+      "tolerance": 1e-10,
+      "matched_gate_transitions": 240,
+      "gate_state_checks": 11958,
+      "metrics": {
+        "ia": {
+          "max_abs": 1.1132757524734416e-06,
+          "at_s": 0.9016310000000001,
+          "rms": 7.392112700220076e-07,
+          "count": 1993,
+          "skipped_near_edges": 8
+        },
+        "ib": {
+          "max_abs": 4.135736810351176e-06,
+          "at_s": 0.90113,
+          "rms": 3.132704227821489e-06,
+          "count": 1993,
+          "skipped_near_edges": 8
+        },
+        "ic": {
+          "max_abs": 3.3021997909443712e-06,
+          "at_s": 0.90093,
+          "rms": 2.464355207772595e-06,
+          "count": 1993,
+          "skipped_near_edges": 8
+        },
+        "vab": {
+          "max_abs": 1.1964641544182086e-07,
+          "at_s": 0.9000250000000001,
+          "rms": 7.68909091881216e-08,
+          "count": 1993,
+          "skipped_near_edges": 8
+        },
+        "torque": {
+          "max_abs": 1.2966091299304594e-05,
+          "at_s": 0.90113,
+          "rms": 9.843617132742246e-06,
+          "count": 2001,
+          "skipped_near_edges": 0
+        },
+        "wm": {
+          "max_abs": 1.2603322687709806e-06,
+          "at_s": 0.90176,
+          "rms": 6.053865512376766e-07,
+          "count": 201,
+          "skipped_near_edges": 0
+        }
+      }
+    }
+  ]
+}
