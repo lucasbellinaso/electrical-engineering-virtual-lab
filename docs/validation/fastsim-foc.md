@@ -20,7 +20,40 @@ A tabela distingue evidência existente de conclusão integral. As PRs citadas f
 | F7 · energia e térmica | [#413](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/413) verificou uma rede térmica linear contra solução analítica; [#424](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/424), um MOSFET contra passo térmico menor no próprio FastSim. Falta balanço energético completo e referência externa para perdas e térmica acoplada. |
 | F8 · consolidação | Preservar as diferenças, definir limites antes de ensaios futuros e consolidar cobertura e revisões; testes exploratórios sem limite prévio não são aprovação formal. Ainda faltam validação física e cobertura de outras condições. |
 
-A previsão causal entre atualizações físicas foi integrada em [#423](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/423); a [#424](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/424) verificou quatro janelas alinhadas do motor e a resposta térmica, mas não uma nova referência externa independente de toda a malha fechada. O teste de 1 s está sendo repetido após essa integração.
+A previsão causal entre atualizações físicas foi integrada em [#423](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/423); a [#424](https://github.com/lucasbellinaso/electrical-engineering-virtual-lab/pull/424) verificou quatro janelas alinhadas do motor e a resposta térmica, mas não uma nova referência externa independente de toda a malha fechada. O teste de 1 s foi repetido após essa integração, conforme a seção seguinte.
+
+## Malha fechada após a integração da predição — 17/12/2026
+
+O exemplo completo foi repetido com o código de simulação da main `3ad336c7a9e02a8b7b13686554cd45255a535bd3`, incluindo a #423. O motor elétrico corresponde ao blob `bca3bc435133e3fe51aa95782337bdb50bbd9330`; os demais arquivos funcionais são os da revisão base `1480bad15d4ceb715962ea3866117f73543d4689`, conforme comparação das revisões. O modelo, o script FastSim, o comparador e a referência Scilab são os existentes em `scripts/validation/fastsim-foc`. Node 24.24.0 e Scilab CLI 2024.1.0.988271013 em Linux x86-64.
+
+A duração é 1 s; controle e gravação a cada 100 µs; passo mecânico 10 µs, térmico 1 ms e eventos elétricos dt/256. Inclui partida, rampa de velocidade e degrau de carga de 15 N·m em 0,6 s. Os quatro casos FastSim tiveram 10.001 amostras finitas, 10.001 chamadas de controle e 120.000 eventos. A referência independente usa controlador, inversor e máquina próprios, porém modelos de chaves, diodos e quantização de PWM diferem. As grandezas de cada linha foram comparadas em 10.001 instantes de controle com Scilab RK4 de 0,125 µs:
+
+| Passo elétrico FastSim | Corrente trifásica RMS | Corrente máxima | Velocidade RMS | Velocidade máxima |
+|---:|---:|---:|---:|---:|
+| 10 µs | 0,00502 A | 0,02714 A | 0,00089 rad/s | 0,00392 rad/s |
+| 5 µs | 0,00487 A | 0,02792 A | 0,00086 rad/s | 0,00398 rad/s |
+| 2 µs | 0,00485 A | 0,02808 A | 0,00086 rad/s | 0,00386 rad/s |
+| 1 µs | 0,00485 A | 0,02779 A | 0,00086 rad/s | 0,00388 rad/s |
+
+A diferença RMS entre as próprias referências Scilab de 0,5 e 0,25 µs foi 0,02183 A nas correntes e 0,00426 rad/s na velocidade; entre 0,25 e 0,125 µs foi 0,01042 A e 0,00184 rad/s. A sensibilidade diminui, mas ainda supera as diferenças RMS FastSim–Scilab da tabela. Esses valores não são um limite rigoroso do erro do FastSim nem validam a ondulação entre as amostras, energia, perdas ou parâmetros físicos. Não foram fixados limites de aceite antes desta repetição; os resultados são exploratórios. Saturação e recuperação ainda exigem casos próprios.
+
+A referência usada tem SHA-256 `19871c467bea0da989c71a2efcdd613a165baea3e96cb013f4bea5a1d990b225`. O hash `8cbf83ee75866bc3c8984429c31de3361a7ca9f2212b48339200f48da87fe5a1` citado no reensaio histórico corresponde ao mesmo conteúdo acrescido de uma quebra de linha final; o blob Git da referência é idêntico. Os resultados CSV da referência 0,125 µs e dos FastSim 10/5/2/1 µs tiveram, respectivamente, SHA-256 `f2d33166cd2e06c4887d9a4800b664bf2e643c4e4357069f6d2c59890c2fa0e2`, `f0edcb8af875464cf340d891015ef9600298a571a9055382f5ff3cd88b0b94b7`, `0f838abb8c667b554404a48dd37a90e8bde1bff1d443bfb9fa0ac23d0dd70fcc`, `c40287957ef7d4a9dd9a6132f3e15c2e4c6a7f0164dac88f63b3a17d426fbb02` e `0382e62b9bda6044927aba56c1ba1db47a3178a8a38c4dae812ee78a43a47b02`. Hashes se referem aos arquivos gerados neste ambiente e não garantem identidade entre plataformas.
+
+Reprodução a partir da raiz da revisão indicada, com Scilab CLI e Node instalados:
+
+```sh
+for us in 10 5 2 1; do
+  node scripts/validation/fastsim-foc/fastsim.mjs "/tmp/fast-$us.csv" "$us"
+done
+FOC_STEP=0.0000005 FOC_OUTPUT=/tmp/ref05.csv scilab-cli -nb -f scripts/validation/fastsim-foc/reference.sce
+FOC_STEP=0.00000025 FOC_OUTPUT=/tmp/ref025.csv scilab-cli -nb -f scripts/validation/fastsim-foc/reference.sce
+FOC_STEP=0.000000125 FOC_OUTPUT=/tmp/ref0125.csv scilab-cli -nb -f scripts/validation/fastsim-foc/reference.sce
+for us in 10 5 2 1; do
+  node scripts/validation/fastsim-foc/compare.mjs "/tmp/fast-$us.csv" /tmp/ref0125.csv
+done
+node scripts/validation/fastsim-foc/compare.mjs /tmp/ref05.csv /tmp/ref025.csv
+node scripts/validation/fastsim-foc/compare.mjs /tmp/ref025.csv /tmp/ref0125.csv
+```
 
 ## Acompanhamento posterior — 15/12/2026
 
