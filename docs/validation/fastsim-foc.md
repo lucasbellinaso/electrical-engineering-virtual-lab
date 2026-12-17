@@ -38,7 +38,26 @@ As diferenças acima de 100 V no Scilab são contagens exploratórias de amostra
 
 ![Comparação de corrente e tensão em três janelas do acionamento](fastsim-foc-predictive-waveforms.svg)
 
-Os [scripts, dados e reprodução](../../scripts/validation/fastsim-foc-precision/README.md) registram hipóteses, tolerâncias e contagens. Não foi definido previamente um limite de aceitação de engenharia; os resultados são exploratórios e não substituem validação física. Permanecem a avaliação de limites laterais exatos, eventos de diodo e convergência do Scilab com subpassos menores nessas janelas.
+Os [scripts, dados e reprodução](../../scripts/validation/fastsim-foc-precision/README.md) registram hipóteses, tolerâncias e contagens. Não foi definido previamente um limite de aceitação de engenharia; os resultados são exploratórios e não substituem validação física. A continuação abaixo amplia a observação dos limites laterais e dos diodos; permanecem a referência independente para eventos internos e a convergência do Scilab com subpassos menores nessas janelas.
+
+### Continuação: limites laterais e eventos internos de diodo
+
+No mesmo caso de 600 V, o observador dos trechos aceitos permitiu comparar os valores antes e depois de **240 fronteiras de porta** na janela 0,600–0,602 s. A referência OpenModelica parte do estado e das portas capturados do respectivo FastSim; as suas linhas de evento são selecionadas pelos seis estados de porta antes e depois. Os tempos foram agrupados com resolução de 1 ps. A instrumentação preservou byte a byte as formas de onda gravadas e os comandos.
+
+| Passo FastSim | Maior diferença de tensão antes / depois | Maior diferença de corrente antes / depois |
+|---:|---:|---:|
+| 1 µs | 4,900 mV / 0,120 µV | 8,064 / 8,064 µA |
+| 0,5 µs | 0,938 mV / 0,120 µV | 8,212 / 8,212 µA |
+
+Em 120 das 240 fronteiras de porta também houve mudança no estado de um diodo; a observação não identifica a ordem interna de eventos simultâneos. Além delas, foram observadas duas fronteiras com mudança de diodo e portas constantes, próximas de 0,60164169 s e 0,60175937 s. A tensão imediatamente após a primeira foi −74,073, −201,005 e −42,932 V com passos elétricos de 1, 0,5 e 0,25 µs, respectivamente, usando localização dt/256. Essas são trajetórias e instantes próprios de cada resolução, e os valores pontuais não mostram convergência.
+
+Com passo de 1 µs, refinar a resolução de eventos de dt/256 para dt/1024 e dt/4096 produziu −74,073, −148,992 e −261,700 V após a primeira transição; os instantes calculados ficaram em uma faixa menor que 1 ns. A quantização também altera eventos anteriores, portanto esse ensaio não atribui toda a variação à localização de uma única fronteira.
+
+Uma análise do braço aberto mostra por que a tensão é sensível: com os diodos bloqueados e condutância de fuga `Goff=1e-7 S` por chave, `ia=Goff·(600−2·va)`; assim, 1 µA corresponde a 5 V em `va`. Nos três refinamentos, `vab + ia/(2·Goff)` foi aproximadamente −299,99482 V. A relação explica a amplificação da corrente residual, mas não prova a origem de toda a diferença de corrente nem de todo o salto. Falta uma referência que localize independentemente os eventos internos com condições iniciais controladas, além de avaliar convergência dos valores laterais de diodo.
+
+Como ensaio complementar em outro circuito de 100 V, as amostras 25 ns antes e depois das 600 portas comuns tiveram diferenças máximas de 0,465 mV / 3,00 nV em tensão e 0,200 µA em corrente. Trata-se de amostras próximas, não limites exatos, e não se deve transferir esses resultados ao acionamento de 600 V.
+
+Os detalhes, comandos, resultados por evento e limitações estão no [ensaio reproduzível](../../scripts/validation/fastsim-foc-precision/README.md). As comparações são exploratórias e não constituem validação experimental.
 
 ## Malha fechada após a integração da predição — 17/12/2026
 
