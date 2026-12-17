@@ -596,9 +596,9 @@ function blockBody(ctx, spec, component) {
   if (sym === 'compare') {
     // the EEVL Spice comparator (triangle), 60 px wide, leads of one grid step, no arrowheads. + marks the larger input: a for > and >=, b for < and <=.
     const less = String(ctx.p.op).startsWith('<');
-    const elements = blockSymbol('comparator', {inputs: 2}).elements.filter((e) => !e.arrow).map((e) => (e.attrs?.d?.endsWith('M50 0H60') ? {...e, attrs: {...e.attrs, d: e.attrs.d.replace(/M50 0H60$/, 'M50 0H54V-10H60')}} : e));
+    const elements = blockSymbol('comparator', {inputs: 2}).elements.filter((e) => !e.arrow);
     const swap = (t) => (t === '+' ? '−' : t === '−' ? '+' : t);
-    spiceBlock(ctx, {elements: less ? elements.map((e) => (e.tag === 'text' ? {...e, text: swap(e.text)} : e)) : elements}, 0, 30);   // the output pin stays at y = 20 (as before: wires and layouts keep their rows), so the lead steps up from the apex at y = 30
+    spiceBlock(ctx, {elements: less ? elements.map((e) => (e.tag === 'text' ? {...e, text: swap(e.text)} : e)) : elements}, 0, 30);   // the output pin is on the apex row (y = 30, centred between a and b), straight lead of one grid step
     return;
   }
   if (sym === 'sum' && sumLayout(ctx.p) !== 'box') {

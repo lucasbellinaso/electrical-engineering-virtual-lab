@@ -594,7 +594,7 @@ block('quantizer', ['u'], ['y'], {prefix: 'QZ', cat: 'discrete', val: ['bits', '
 }});
 // Engine-only: the quantizer with Ts > 0 (see quantizerToEngine).
 block('quantizer_s', ['u'], ['y'], {prefix: 'QZ', cat: '_engine', params: {Ts: num('1e-4', 's'), bits: txt('8'), levels: txt('256'), inMin: txt('-1'), inMax: txt('1'), outMin: txt('-1'), outMax: txt('1'), q: txt('0'), offset: OFFSET}});
-block('compare', ['a', 'b'], ['y'], {prefix: 'CMP', cat: 'logic', W: 60, params: {op: {type: 'enum', options: OPS, default: '>'}}});
+block('compare', ['a', 'b'], ['y'], {prefix: 'CMP', cat: 'logic', centre: true, W: 60, params: {op: {type: 'enum', options: OPS, default: '>'}}});
 // NOT: half the size of the other blocks (20 x 40, one pin on each side, leads of one grid step)
 def('not', {prefix: 'NOT', cat: 'logic', W: 40, H: 20, ports: [port('in', 'u', 0, 10), port('out', 'y', 40, 10)]});
 block('latch', ['s', 'r'], ['q', 'qn'], {prefix: 'LAT', cat: 'logic', params: {priority: {type: 'enum', options: ['reset', 'set'], default: 'reset'}, q0: {type: 'enum', options: ['0', '1'], default: '0'}}});
@@ -618,11 +618,13 @@ const AGG_LINES = {type: 'string', default: '', since: true, hidden: true};
 export const aggLines = (p) => { const n = countOf(p, 'n'), t = String(p.lines ?? ''); return Array.from({length: n}, (_, i) => (LINE_CODES[t[i]] ? t[i] : 's')); };
 /** True when the block carries a bundle (some physical line, or the person chose `bundle`), false when it makes/extracts a numeric vector. */
 export const isBundleBlock = (p) => p.as === 'bundle' || aggLines(p).some((c) => c !== 's');
+/** Width of join / split: the bar (10 px) and one grid step of lead on each side, like the other blocks (pins 10 px from the body). */
+const AGG_W = 30;
 function aggBlock(type, join, o) {
   const lay = (p) => {
     const n = countOf(p, 'n');
-    if (!isBundleBlock(p)) { const {ins, outs} = join ? {ins: seqIds('u', n), outs: ['y']} : {ins: ['u'], outs: seqIds('y', n)}; return blockPorts(ins, outs, 60, true); }
-    const codes = aggLines(p), H = Math.max(40, 20 * n + 20), W = 60, bundle = {id: join ? 'y' : 'u', kind: 'bundle', domain: `b.${codes.join('')}`, offset: {x: join ? W : 0, y: H / 2}};
+    if (!isBundleBlock(p)) { const {ins, outs} = join ? {ins: seqIds('u', n), outs: ['y']} : {ins: ['u'], outs: seqIds('y', n)}; return blockPorts(ins, outs, AGG_W, true); }
+    const codes = aggLines(p), H = Math.max(40, 20 * n + 20), W = AGG_W, bundle = {id: join ? 'y' : 'u', kind: 'bundle', domain: `b.${codes.join('')}`, offset: {x: join ? W : 0, y: H / 2}};
     const members = seqIds(join ? 'u' : 'y', n).map((id, i) => port(LINE_CODES[codes[i]][0] ?? (join ? 'in' : 'out'), id, join ? 0 : W, 20 + 20 * i));
     return {W, H, ports: [...members, bundle]};
   };

@@ -139,3 +139,16 @@ test('Fast Sim product and divide are drawn as rounded rectangles (no circle), l
     }
   }
 });
+
+test('Fast Sim: comparator output on the apex row; join / split leads of one grid step; pins on the 10 px grid', () => {
+  const registry = createRegistry([fastsimDomain]), defaults = (t) => Object.fromEntries(Object.entries(registry.getType(t).params ?? {}).map(([k, s]) => [k, s.default]));
+  const cmp = getSpec('compare', defaults('compare'));
+  assert.equal(cmp.ports.find((q) => q.id === 'y').offset.y, cmp.H / 2, 'compare: output centred between a and b (the apex of the triangle), no jog');
+  for (const t of ['mux', 'demux']) {
+    for (const n of [2, 3, 5]) {
+      const spec = getSpec(t, {...defaults(t), n});
+      assert.equal(spec.W, 30, `${t} n=${n}: body bar 10 px wide + one grid step of lead each side`);
+      for (const q of spec.ports) assert.ok(q.offset.x % 10 === 0 && q.offset.y % 10 === 0, `${t} n=${n} ${q.id} on the grid`);
+    }
+  }
+});
