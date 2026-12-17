@@ -59,6 +59,20 @@ Como ensaio complementar em outro circuito de 100 V, as amostras 25 ns antes e d
 
 Os detalhes, comandos, resultados por evento e limitações estão no [ensaio reproduzível](../../scripts/validation/fastsim-foc-precision/README.md). As comparações são exploratórias e não constituem validação experimental.
 
+### Investigação independente da extinção e fuga de 1 GΩ
+
+O caso da primeira extinção foi repetido com fugas iguais de **1 GΩ** no FastSim e no OpenModelica. O FastSim executou com números finitos e sem falha de convergência nos passos de 1 e 0,5 µs testados. A referência passou a localizar as condições de condução dos diodos como eventos, em vez de usar `noEvent`, com portas e estado inicial do respectivo FastSim.
+
+No caso de passo 1 µs e resolução de eventos dt/256, reiniciou-se a referência a partir do estado FastSim na grade de 0,601641 s, menos de 1 µs antes da extinção. O OpenModelica localizou o evento em **0,601641690339 s**; o FastSim, em **0,601641703125 s**, diferença de 12,786 ns. A referência mantém `vab ≈ 1,005 V` nos dois lados do seu evento; o FastSim observou 1,005 V antes e −539,796 V depois do seu. A referência utiliza os mesmos estados elétricos, fluxo, velocidade mecânica retida e portas a partir do snapshot; sua integração mecânica contínua e o acoplamento preditivo do FastSim não são idênticos.
+
+O trecho FastSim em condução imediatamente anterior foi de 0,601641687500 a 0,601641703125 s, com 15,625 ns = dt/64. A corrente terminal foi de −40,810 µA a +180,746 µA; o limiar do modelo de referência é −0,602 µA. Uma interpolação linear **retrospectiva** desses extremos dá 0,601641690336 s, cerca de 3 ps antes do evento da referência local. Essa interpolação usa a corrente terminal e o limiar analítico, não reproduz necessariamente a função interna do FastSim.
+
+A inspeção do localizador mostrou um mínimo de dt/64 no caminho usado por esse caso sem amostrador especial de fonte, mesmo com configurações dt/256 ou dt/4096, e uma estimativa linear sem nova busca do cruzamento após encurtar o trecho. Isso fornece uma causa numérica específica para o atraso observado, sem provar que explique todos os eventos ou diferenças entre modelos.
+
+Uma variante **apenas de diagnóstico** que remove o mínimo de dt/64 foi comparada com sua própria referência local, com dt/4096: a diferença no instante caiu para 4,223 ns, mas a tensão imediatamente posterior ainda foi −177,715 V no FastSim versus aproximadamente 1,005 V na referência. Como a variante também altera a trajetória anterior, isso não é uma comparação com condições globais idênticas nem prova isolada sobre a interpolação. Remover o mínimo sozinho não constitui correção validada.
+
+Double representa 1 GΩ, e essas execuções não falharam por convergência. Entretanto, com duas fugas de 1 GΩ, 1 µA de corrente residual corresponde a 500 V na relação do braço aberto; isso torna os valores laterais sensíveis. O ensaio não justifica adotar ou rejeitar 1 GΩ como padrão para todos os circuitos. Um próximo trabalho é avaliar uma busca delimitada com reavaliação do cruzamento e regressões para diodos, comutações simultâneas e desempenho. Os [dados e scripts](../../scripts/validation/fastsim-foc-precision/README.md) registram os limites e a reprodução.
+
 ## Malha fechada após a integração da predição — 17/12/2026
 
 O exemplo completo foi repetido com o código de simulação da main `3ad336c7a9e02a8b7b13686554cd45255a535bd3`, incluindo a #423. O motor elétrico corresponde ao blob `bca3bc435133e3fe51aa95782337bdb50bbd9330`; os demais arquivos funcionais são os da revisão base `1480bad15d4ceb715962ea3866117f73543d4689`, conforme comparação das revisões. O modelo, o script FastSim, o comparador e a referência Scilab são os existentes em `scripts/validation/fastsim-foc`. Node 24.24.0 e Scilab CLI 2024.1.0.988271013 em Linux x86-64.
