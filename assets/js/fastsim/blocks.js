@@ -31,6 +31,7 @@ import { tf2ss, c2d } from '../core/control.js';
 import { interp1 } from '../core/numeric.js';
 import { signalTable } from './signal-file.js?v=1.1.183';
 import { c2dModel } from '../core/discretization.js';
+import { measurementWindow } from '../core/spectrum.js';
 import { tf as makeTF, ss as makeSS } from '../core/models.js';
 import { zpkToSS, parallelToSS } from '../core/tf-sections.js';
 
@@ -1101,6 +1102,106 @@ BLOCKS.circbuf = {
     outs[0].set(s.hold);
   },
   update: (s, ins, c) => { if (hit(s, c.k)) { s.ring[s.head] = ins[0][0]; s.head = (s.head + 1) % s.B; } },
+};
+
+/**
+ * rms_mean (valor eficaz / média): entrada escalar `u`, saídas `rms` e `mean`, segundo o método `method` (docs/FAST-SIM.md, "Medidas elétricas"):
+ *  - window (padrão): janela sem sobreposição de 200 ms (10 ciclos em 50 Hz, 12 em 60 Hz; `core/spectrum.js` measurementWindow) ou de `window` segundos (0 = automático);
+ *    a leitura é atualizada ao fim de cada janela e mantida entre elas. Na primeira janela a saída mostra o valor parcial (inclui o transitório).
+ *  - fullcycle: média móvel sobre o último ciclo (T = 1/f1) num buffer circular; atualiza a cada passo, atraso de um ciclo.
+ *  - halfcycle: o mesmo sobre meio ciclo; só vale sem componente DC e com simetria de meia onda (com DC ou harmônicos pares a leitura sai errada, sem erro).
+ *  - lowpass: rms = √LP(u²), mean = LP(u), com filtro passa-baixa de 1ª ou 2ª ordem (2 estágios iguais) de constante de tempo `tau`; não precisa de f1.
+ * As integrais são trapezoidais entre as amostras, com passo variável permitido. A saída reflete as amostras até o passo anterior (sem passagem direta).
+ */
+const RMS_METHODS = ['window', 'fullcycle', 'halfcycle', 'lowpass'];
+const MAX_RMS_SEGMENTS = 5e6;
+/** Fila circular de segmentos (duração, ∫u, ∫u²) com somas móveis; cresce se o passo for variável. */
+class SegmentRing {
+  constructor(cap) { this.cap = Math.max(8, cap); this.h = new Float64Array(this.cap); this.a = new Float64Array(this.cap); this.b = new Float64Array(this.cap); this.head = 0; this.n = 0; this.H = 0; this.A = 0; this.B = 0; }
+  push(h, a, b, id) {
+    if (this.n === this.cap) {
+      if (this.cap * 2 > MAX_RMS_SEGMENTS) throw new Error(`fastsim: ${id}: buffer do valor eficaz grande demais; aumente o passo ou use outro método`);
+      const cap = this.cap * 2, H = new Float64Array(cap), A = new Float64Array(cap), B = new Float64Array(cap);
+      for (let i = 0; i < this.n; i++) { const j = (this.head + i) % this.cap; H[i] = this.h[j]; A[i] = this.a[j]; B[i] = this.b[j]; }
+      this.h = H; this.a = A; this.b = B; this.head = 0; this.cap = cap;
+    }
+    const j = (this.head + this.n) % this.cap; this.h[j] = h; this.a[j] = a; this.b[j] = b; this.n++; this.H += h; this.A += a; this.B += b;
+  }
+  /** Remove os segmentos mais antigos enquanto o restante ainda cobre `span`. */
+  trim(span) {
+    while (this.n > 1 && this.H - this.h[this.head] >= span * (1 - 1e-9)) {
+      this.H -= this.h[this.head]; this.A -= this.a[this.head]; this.B -= this.b[this.head];
+      this.head = (this.head + 1) % this.cap; this.n--;
+    }
+  }
+}
+BLOCKS.rms_mean = {
+  feedthrough: () => false, sampleTime: () => 0,
+  widths: () => [1, 1], defaultWidth: 1,
+  types: () => ['real', 'real'],
+  init: (p, c) => {
+    const method = String(p.method ?? 'window').toLowerCase();
+    if (!RMS_METHODS.includes(method)) throw new Error(`fastsim: ${c.id}: método inválido '${p.method}' (use ${RMS_METHODS.join(', ')})`);
+    if (c.inW?.[0] > 1) throw new Error(`fastsim: ${c.id}: a entrada deve ser escalar`);
+    const s = { method, id: c.id, dt: c.dt, tPrev: NaN, xPrev: 0, rms: 0, mean: 0, k: 0 };
+    if (method === 'lowpass') {
+      s.tau = posFinite(scalar(p.tau ?? 0.05, 'tau', c.id), 'tau', c.id);
+      s.order = Number(p.order ?? 1) === 2 ? 2 : 1;
+      s.m1 = [0, 0]; s.m2 = [0, 0];   // estágios do filtro de u e de u²
+      return s;
+    }
+    const f1 = posFinite(scalar(p.f1 ?? 60, 'f1', c.id), 'f1', c.id);
+    let T = 1 / f1;
+    if (method === 'window') {
+      const w = scalar(p.window ?? 0, 'window', c.id);   // 0 = automático (200 ms / 10-12 ciclos)
+      const secs = w === 0 ? undefined : posFinite(w, 'window', c.id);
+      s.W = measurementWindow(f1, secs === undefined ? {} : { seconds: secs }).seconds;
+      if (secs !== undefined && !measurementWindow(f1, { seconds: secs }).integer) c.warn?.(`${c.id}: a janela de ${secs} s não contém um número inteiro de ciclos de ${f1} Hz; a leitura oscila`);
+      if (Number.isFinite(c.tStop) && c.tStop < s.W) c.warn?.(`${c.id}: a simulação (${c.tStop} s) é mais curta que a janela de ${s.W} s; a leitura mostra só o valor parcial, com o transitório`);
+      s.cnt = 0; s.i1 = 0; s.i2 = 0; s.cov = 0;
+      return s;
+    }
+    if (method === 'halfcycle') T /= 2;
+    s.T = T;
+    if (Number.isFinite(c.tStop) && c.tStop < T) c.warn?.(`${c.id}: a simulação (${c.tStop} s) é mais curta que a janela de ${T} s; a leitura mostra só o valor parcial`);
+    if (!c.variable && T / c.dt < 2) c.warn?.(`${c.id}: passo grande demais para a janela de ${T} s (${T / c.dt} passos)`);
+    s.ring = new SegmentRing(Math.ceil(T / c.dt) + 4);
+    return s;
+  },
+  output: (s, ins, outs) => { outs[0][0] = s.rms; outs[1][0] = s.mean; },
+  update: (s, ins, c) => {
+    const x = ins[0][0], t = c.t;
+    if (c.dry) return;
+    if (!(t > s.tPrev)) { if (Number.isNaN(s.tPrev)) { s.tPrev = t; s.xPrev = x; } else s.xPrev = x; return; }   // primeira amostra (ou instante repetido: vale o último valor)
+    const h = t - s.tPrev, x0 = s.xPrev;
+    if (s.method === 'lowpass') {
+      const a = Math.exp(-h / s.tau), u = (x0 + x) / 2, uq = (x0 * x0 + x * x) / 2;
+      for (const [m, v] of [[s.m1, u], [s.m2, uq]]) {
+        m[0] = a * m[0] + (1 - a) * v;
+        if (s.order === 2) m[1] = a * m[1] + (1 - a) * m[0];
+      }
+      const i = s.order === 2 ? 1 : 0;
+      s.mean = s.m1[i]; s.rms = Math.sqrt(Math.max(0, s.m2[i]));
+    } else if (s.method === 'window') {
+      // divide o segmento nas fronteiras das janelas (interpolação linear de u entre as amostras)
+      let ta = s.tPrev, xa = x0;
+      while (true) {
+        const tEnd = (s.cnt + 1) * s.W, tb = Math.min(t, tEnd), xb = tb === t ? x : x0 + (x - x0) * (tb - s.tPrev) / h, hh = tb - ta;
+        if (hh > 0) { s.i1 += hh * (xa + xb) / 2; s.i2 += hh * (xa * xa + xa * xb + xb * xb) / 3; s.cov += hh; }
+        ta = tb; xa = xb;
+        if (tb >= tEnd - 1e-12 * s.W) {
+          s.mean = s.i1 / s.W; s.rms = Math.sqrt(Math.max(0, s.i2 / s.W)); s.i1 = 0; s.i2 = 0; s.cov = 0; s.cnt++;
+          if (t - tEnd < 1e-12 * s.W) break;
+        } else break;
+      }
+      if (s.cnt === 0 && s.cov > 0) { s.mean = s.i1 / s.cov; s.rms = Math.sqrt(Math.max(0, s.i2 / s.cov)); }
+    } else {
+      s.ring.push(h, h * (x0 + x) / 2, h * (x0 * x0 + x0 * x + x * x) / 3, s.id);
+      s.ring.trim(s.T);
+      s.mean = s.ring.A / s.ring.H; s.rms = Math.sqrt(Math.max(0, s.ring.B / s.ring.H));
+    }
+    s.tPrev = t; s.xPrev = x;
+  },
 };
 
 /**

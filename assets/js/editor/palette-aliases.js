@@ -10,6 +10,9 @@ export const PALETTE_ALIASES = Object.freeze({
   expression: ['equação', 'equation', 'ecuación', 'expressão', 'expression', 'expresión', 'fórmula', 'formula', 'fcn', 'f(x)'],
   probe: ['scope', 'osciloscópio', 'osciloscopio', 'oscilloscope', 'gravar sinal', 'record signal', 'registrar señal'],
   'wire-probe': ['sonda', 'probe', 'ponta de prova', 'medidor', 'meter', 'medidor de tensão', 'plot', 'gráfico', 'graph', 'gráfica', 'scope', 'osciloscópio', 'osciloscopio', 'oscilloscope'],
+  rms_mean: ['rms', 'valor eficaz', 'eficaz', 'média', 'media', 'mean', 'average', 'valor médio', 'valor medio', 'efetivo', 'root mean square', 'medidas elétricas', 'electrical measurements', 'medidas eléctricas'],
+  voltmeter: ['voltímetro', 'voltmeter', 'tensão', 'voltage', 'tensión'],
+  ammeter: ['amperímetro', 'ammeter', 'corrente', 'current', 'corriente'],
   tdelay: ['atraso', 'delay', 'retardo', 'e^-s'],
 });
 /** True when `q` (already folded) is part of an alias of `type`. */
