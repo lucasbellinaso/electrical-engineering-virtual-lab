@@ -76,3 +76,44 @@ export const METRICS = Object.freeze([
   {id: 'finalDiff', fn: (c) => c.err[c.err.length - 1]},
 ]);
 export const metricValue = (id, cmp) => METRICS.find((m) => m.id === id)?.fn(cmp) ?? NaN;
+
+const texText = (v) => String(v).replace(/[\\{}$%&#_^~ ]/g, (c) => ({'\\': '\\backslash\\ ', '^': '\\^{}', '~': '\\sim\\ ', ' ': '\\ '}[c] ?? '\\' + c));
+/** Curve name "name [suffix]"; a curve drawn from a LaTeX name (`nameDisplay`, which the renderer prefers) keeps it and gets the suffix in upright type. */
+const suffixed = (t, suffix) => { t.name = `${t.name} [${suffix}]`; if (t.nameDisplay) t.nameDisplay = `${t.nameDisplay}\\,\\mathrm{[${texText(suffix)}]}`; };
+const RUN_LINE_STYLES = ['--', ':', '-.'];   // line styles of the overlaid runs; the current run stays solid (same convention as saved-runs.js overlayRuns)
+
+/**
+ * Figures of the Compare tab: copies of the figure specs of the Figures panel in which every curve whose name is the label of a recorded signal
+ * is repeated once per run in `runs`, in the colour of the curve with a distinct line style, and named "curve [run]". The current curve is named
+ * "curve [currentName]" (omitted when `currentName` is falsy: the current run is not shown). The legend of an axes that gained curves is turned on.
+ * Dashed curves of saved runs that the Figures panel already overlays (named "curve [run]") are dropped first (`allRuns`: every saved run). Curves whose name matches no saved signal (e.g. a script's own x-y plot) are kept as they are and are not repeated. Specs are never mutated.
+ * -> {specs, added}  (`added`: number of curves added to all figures)
+ */
+export function compareFigureSpecs(specs, runs, {currentName = '', allRuns = runs} = {}) {
+  let added = 0;
+  const overlayNames = new Set((allRuns ?? []).flatMap((r) => (r.series ?? []).map((q) => `${q.label} [${r.name}]`)));   // dashed curves the Figures panel already overlays
+  const out = (specs ?? []).map((spec) => {
+    const copy = structuredClone(spec);
+    for (const ax of copy.axes ?? []) {
+      if (!ax || ax.dim3 || !Array.isArray(ax.traces)) continue;
+      const base = ax.traces.filter((t) => !overlayNames.has(t.name)), extra = [], own = new Set();
+      runs.forEach((run, k) => {
+        for (const cur of base) {
+          const s = run.series?.find((q) => q.label === cur.name); if (!s || !cur.name) continue;
+          const t = structuredClone(cur);
+          suffixed(t, run.name);
+          Object.assign(t, {x: Array.from(s.x), y: Array.from(s.y), lineStyle: RUN_LINE_STYLES[k % RUN_LINE_STYLES.length], decimated: s.decimated});
+          if (cur.kind === 'stem' || cur.lineStyle === 'none') Object.assign(t, {marker: cur.marker === 'none' ? '.' : cur.marker});
+          extra.push(t); own.add(cur.name);
+        }
+      });
+      if (!extra.length) { ax.traces = base; continue; }
+      added += extra.length;
+      if (currentName) { for (const cur of base) if (own.has(cur.name)) suffixed(cur, currentName); }
+      ax.traces = (currentName ? base : base.filter((t) => !own.has(t.name))).concat(extra);
+      ax.legend = {...(ax.legend ?? {}), show: true}; ax.nextColor = ax.traces.length;
+    }
+    return copy;
+  });
+  return {specs: out, added};
+}

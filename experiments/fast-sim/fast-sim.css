@@ -163,6 +163,8 @@
 .fs-cmp{padding:6px 10px;font-size:12px;overflow:auto}.fs-cmp[hidden]{display:none}
 .fs-cmp-bar{display:flex;flex-wrap:wrap;gap:8px}.fs-cmp-field{display:flex;flex-direction:column;gap:2px}
 .fs-cmp-title{margin:10px 0 4px;font-size:12px;color:var(--muted)}.fs-cmp-metric{margin:4px 0;font-weight:600}
+.fs-cmp-figs{display:flex;flex-direction:column;gap:10px;margin:6px 0}.fig-gallery-plot{width:100%;height:340px;background:var(--paper);border:1px solid var(--line);border-radius:6px}.fig-gallery-plot:focus-visible{outline:3px solid var(--blue);outline-offset:-3px}
+.fs-cmp-runs{display:flex;flex-wrap:wrap;gap:4px 14px;margin:4px 0}
 .fs-cmp-table{width:100%}.fs-cmp-table td{font-variant-numeric:tabular-nums}
 .fs-cmp-chart{width:100%;max-width:480px;height:auto;color:inherit}
 .fs-cmp-frame{fill:none;stroke:var(--line)}.fs-cmp-tick{font-size:9px;fill:currentColor;opacity:.7}

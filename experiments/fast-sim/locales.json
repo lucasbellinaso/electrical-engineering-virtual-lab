@@ -1346,7 +1346,17 @@
   "cmp.noDiff": "Nenhuma diferença.",
   "cmp.workspace": "Variáveis do workspace",
   "cmp.diff": "Diferença",
-  "runs.reference": "Usar como referência ★"
+  "runs.reference": "Usar como referência ★",
+  "cmp.figures": "Figuras",
+  "cmp.shownRuns": "Execuções mostradas nas figuras",
+  "cmp.currentName": "Atual",
+  "cmp.currentRun": "execução atual",
+  "cmp.noFigures": "Nenhuma figura aberta. Rode a simulação com plot (ou plote um sinal do Workspace) para vê-la aqui.",
+  "cmp.noneShown": "Marque ao menos uma execução para ver as figuras.",
+  "cmp.figNote": "Legendas: curva [execução]. Cheio: atual; tracejado: execuções salvas. Só curvas de sinais gravados são repetidas.",
+  "cmp.figure": "Figura",
+  "cmp.addMetric": "Adicionar métrica",
+  "cmp.removeMetric": "Remover métrica"
  },
  "en": {
   "skip": "Skip to the editor",
@@ -2695,7 +2705,17 @@
   "cmp.noDiff": "No differences.",
   "cmp.workspace": "Workspace variables",
   "cmp.diff": "Difference",
-  "runs.reference": "Use as reference ★"
+  "runs.reference": "Use as reference ★",
+  "cmp.figures": "Figures",
+  "cmp.shownRuns": "Runs shown in the figures",
+  "cmp.currentName": "Current",
+  "cmp.currentRun": "current run",
+  "cmp.noFigures": "No open figure. Run the simulation with plot (or plot a Workspace signal) to see it here.",
+  "cmp.noneShown": "Tick at least one run to see the figures.",
+  "cmp.figNote": "Legends: curve [run]. Solid: current; dashed: saved runs. Only curves of recorded signals are repeated.",
+  "cmp.figure": "Figure",
+  "cmp.addMetric": "Add metric",
+  "cmp.removeMetric": "Remove metric"
  },
  "es": {
   "skip": "Ir al editor",
@@ -4044,7 +4064,17 @@
   "cmp.noDiff": "Sin diferencias.",
   "cmp.workspace": "Variables del workspace",
   "cmp.diff": "Diferencia",
-  "runs.reference": "Usar como referencia ★"
+  "runs.reference": "Usar como referencia ★",
+  "cmp.figures": "Figuras",
+  "cmp.shownRuns": "Ejecuciones mostradas en las figuras",
+  "cmp.currentName": "Actual",
+  "cmp.currentRun": "ejecución actual",
+  "cmp.noFigures": "Ninguna figura abierta. Ejecute la simulación con plot (o grafique una señal del Workspace) para verla aquí.",
+  "cmp.noneShown": "Marque al menos una ejecución para ver las figuras.",
+  "cmp.figNote": "Leyendas: curva [ejecución]. Continuo: actual; discontinuo: ejecuciones guardadas. Solo se repiten curvas de señales grabadas.",
+  "cmp.figure": "Figura",
+  "cmp.addMetric": "Añadir métrica",
+  "cmp.removeMetric": "Quitar métrica"
  }
 }
 

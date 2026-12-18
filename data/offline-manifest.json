@@ -2951,6 +2951,7 @@
         "assets/js/ui/figures/figure-3d.js",
         "assets/js/ui/figures/figure-cursors.js",
         "assets/js/ui/figures/figure-datatips.js",
+        "assets/js/ui/figures/figure-gallery.js",
         "assets/js/ui/figures/figure-icons.js",
         "assets/js/ui/figures/figure-nearest.js",
         "assets/js/ui/figures/figure-style-adapter.js",
