@@ -1,0 +1,69 @@
+// Pinos e saídas dos medidores da categoria "Medidas elétricas" do Fast Sim (power_meter, e depois power_split e harmonic_meter).
+// Módulo puro, sem DOM: o descritor do editor (editor/domains/fastsim.js) e o bloco do motor (blocks.js) usam a MESMA lista de saídas,
+// para que os pinos desenhados e as larguras do motor nunca divirjam. docs/FAST-SIM.md, seção "Medidas elétricas".
+
+/** Valor booleano de um parâmetro (true | 1 | '1' | 'true'); `undefined` usa o padrão. */
+export const flagOn = (v, dflt = false) => (v === undefined || v === null || v === '' ? dflt : v === true || v === 1 || v === '1' || v === 'true');
+
+/** Medidor de potência: todas as saídas por modo (a ordem é a dos pinos e a do bloco). Em CC não existem Q, S, FP nem cos φ. */
+export const POWER_METER_OUTPUTS = Object.freeze({
+  ac: Object.freeze(['P', 'Q', 'S', 'FP', 'cosphi', 'E', 'Ep', 'Em', 'Vrms', 'Irms']),
+  dc: Object.freeze(['P', 'E', 'Ep', 'Em', 'Vmean', 'Imean']),
+});
+/** Saídas com pino por padrão (as demais ficam só como sinais registrados `<medidor>_<saída>`). */
+const SHOWN_BY_DEFAULT = Object.freeze({ ac: ['P', 'Q', 'S', 'FP', 'cosphi', 'E'], dc: ['P', 'E'] });
+
+/** Saída com pino por padrão em algum modo? (valor padrão do parâmetro `show_<saída>`.) */
+export const powerMeterShownByDefault = (id) => SHOWN_BY_DEFAULT.ac.includes(id) || SHOWN_BY_DEFAULT.dc.includes(id);
+
+/** Modo do medidor: 'ac' (padrão) ou 'dc'. */
+export const powerMeterMode = (params) => (String(params?.mode ?? 'ac').toLowerCase() === 'dc' ? 'dc' : 'ac');
+/** Entrada do medidor: 'electrical' (4 pinos, padrão) ou 'signals' (sinais v e i). */
+export const powerMeterInput = (params) => (String(params?.input ?? 'electrical').toLowerCase() === 'signals' ? 'signals' : 'electrical');
+/** Nome do parâmetro que liga o pino de uma saída (`show_P`, `show_cosphi`...). */
+export const showParam = (id) => `show_${id}`;
+
+/**
+ * Saídas de um medidor de potência. `all` = true devolve todas as do modo (o bloco do motor e as sondas de registro usam essa lista);
+ * senão só as que têm pino (parâmetro `show_<saída>`; padrão: P, Q, S, FP, cos φ e E em CA; P e E em CC).
+ */
+export function powerMeterOutputs(params, all = false) {
+  const mode = powerMeterMode(params);
+  const ids = POWER_METER_OUTPUTS[mode];
+  if (all || flagOn(params?.__all)) return [...ids];
+  return ids.filter((id) => flagOn(params?.[showParam(id)], SHOWN_BY_DEFAULT[mode].includes(id)));
+}
+
+/** Entradas do medidor de potência depois de expandido (sempre sinais). */
+export const POWER_METER_SIGNAL_INPUTS = Object.freeze(['v', 'i']);
+/** Pinos elétricos do medidor de potência: corrente em série (ip, in) e tensão em paralelo (vp, vn). */
+export const POWER_METER_ELECTRICAL_PINS = Object.freeze(['ip', 'in', 'vp', 'vn']);
+
+/** Parâmetros que mudam os pinos do medidor de potência (o texto do modelo precisa deles para saber as portas, text-model.js). */
+export const POWER_METER_PORT_PARAMS = Object.freeze(['input', 'mode', ...[...new Set([...POWER_METER_OUTPUTS.ac, ...POWER_METER_OUTPUTS.dc])].map(showParam)]);
+
+/* ---- separador de potências (power_split, PS) ---- */
+/** Saídas por teoria (a ordem é a dos pinos): IEEE 1459 (padrão), Fryze e Budeanu. `Q` e `D` do Budeanu são Q_B e D_B; `Ia`, `Iq` do Fryze são as correntes ativa e não ativa (A). */
+export const POWER_SPLIT_OUTPUTS = Object.freeze({
+  ieee1459: Object.freeze(['P', 'S', 'P1', 'Q1', 'S1', 'PH', 'SN', 'DI', 'DV', 'DH', 'N', 'FP', 'cosphi']),
+  fryze: Object.freeze(['P', 'S', 'N', 'FP', 'Ia', 'Iq']),
+  budeanu: Object.freeze(['P', 'S', 'Q', 'D', 'FP']),
+});
+const SPLIT_SHOWN = Object.freeze({
+  ieee1459: ['P1', 'Q1', 'S1', 'PH', 'SN', 'DI', 'DV', 'DH', 'FP', 'cosphi'], fryze: ['P', 'N', 'FP'], budeanu: ['P', 'Q', 'D', 'FP'],
+});
+/** Teoria do separador: 'ieee1459' (padrão), 'fryze' ou 'budeanu'. */
+export const powerSplitMethod = (params) => { const m = String(params?.method ?? 'ieee1459').toLowerCase(); return Object.hasOwn(POWER_SPLIT_OUTPUTS, m) ? m : 'ieee1459'; };
+/** Saídas do separador de potências; `all` (ou `__all`) devolve todas as da teoria, senão só as com pino (`show_<saída>`). */
+export function powerSplitOutputs(params, all = false) {
+  const m = powerSplitMethod(params), ids = POWER_SPLIT_OUTPUTS[m];
+  if (all || flagOn(params?.__all)) return [...ids];
+  return ids.filter((id) => flagOn(params?.[showParam(id)], SPLIT_SHOWN[m].includes(id)));
+}
+/** Padrão do parâmetro `show_<saída>` do separador (verdadeiro se aparece por padrão em alguma teoria). */
+export const powerSplitShownByDefault = (id) => Object.values(SPLIT_SHOWN).some((l) => l.includes(id));
+export const POWER_SPLIT_ALL_OUTPUTS = Object.freeze([...new Set(Object.values(POWER_SPLIT_OUTPUTS).flat())]);
+export const POWER_SPLIT_PORT_PARAMS = Object.freeze(['input', 'method', ...POWER_SPLIT_ALL_OUTPUTS.map(showParam)]);
+
+/** Saídas de um medidor da categoria pelo tipo (power_meter | power_split). */
+export const METER_OUTPUTS = Object.freeze({ power_meter: powerMeterOutputs, power_split: powerSplitOutputs });

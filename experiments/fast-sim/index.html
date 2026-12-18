@@ -124,15 +124,13 @@
   <aside class="ce-dock-right ce-dock" id="dock-right" aria-label="Workspace e figuras" data-m-aria="rightRegion">
     <header class="ce-panel-head ce-dock-head"><button type="button" class="ce-btn ce-icon-btn ce-collapse" id="collapse-right" data-collapse="right" aria-controls="dock-right-body"></button><h2 data-m="rightDock">Workspace e figuras</h2></header>
     <div class="ce-dock-body" id="dock-right-body">
-    <section class="ce-panel ce-ws-panel" id="panel-workspace" aria-labelledby="ws-title">
-      <header class="ce-panel-head"><h2 id="ws-title" data-m="ws.title">Workspace</h2>
-        <span class="fs-head-actions"><button type="button" class="ce-btn fs-mini" id="ws-saverun" disabled data-m="runs.save" data-m-title="runs.saveTip">Salvar execução</button> <button type="button" class="ce-btn fs-mini" id="ws-newfig" disabled data-m="ws.newFig" data-m-title="ws.newFigTip">Nova figura</button></span></header>
+    <section class="ce-panel ce-ws-panel" id="panel-workspace" data-m-aria="ws.title" aria-label="Workspace">
       <div id="ws-tabs" class="fs-ws-tabs" role="tablist" data-m-aria="cmp.tabs">
         <button type="button" role="tab" class="ce-con-tab" id="wtab-ws" data-tab="ws" aria-selected="true" aria-controls="ws-scroll" data-m="ws.title">Workspace</button>
         <button type="button" role="tab" class="ce-con-tab" id="wtab-cmp" data-tab="cmp" aria-selected="false" tabindex="-1" aria-controls="compare-pane" data-m="cmp.tab">Compare</button>
+        <span class="fs-head-actions"><button type="button" class="ce-btn fs-mini" id="ws-saverun" disabled data-m="runs.save" data-m-title="runs.saveTip">Salvar execução</button> <button type="button" class="ce-btn fs-mini" id="ws-newfig" disabled data-m="ws.newFig" data-m-title="ws.newFigTip">Nova figura</button></span>
       </div>
       <div id="ws-filter" class="ce-ws-filter" hidden></div>
-      <section id="saved-runs" class="fs-runs" aria-label="Execuções salvas" data-m-aria="runs.title" hidden></section>
       <div class="ce-ws-scroll" id="ws-scroll" tabindex="0" role="region" data-m-aria="ws.region">
         <table class="ce-ws fs-ws" id="ws-table" hidden>
           <thead><tr><th scope="col" data-m="ws.name">Nome</th><th scope="col" data-m="ws.type">Tipo</th><th scope="col" data-m="ws.value">Valor</th><th scope="col" data-m="ws.size">Tamanho</th><th scope="col" data-m="ws.class">Classe</th></tr></thead>
@@ -140,7 +138,7 @@
         </table>
         <p class="ce-ws-empty" id="ws-empty" data-m="ws.empty">Execute a simulação para ver as variáveis do init e os sinais registrados.</p>
       </div>
-      <div id="compare-pane" class="fs-cmp" role="tabpanel" aria-labelledby="wtab-cmp" tabindex="0" hidden></div>
+      <div id="compare-pane" class="fs-cmp" role="tabpanel" aria-labelledby="wtab-cmp" tabindex="0" hidden><section id="saved-runs" class="fs-runs" aria-label="Execuções salvas" data-m-aria="runs.title" hidden></section><div id="compare-body"></div></div>
     </section>
     <div class="ce-split ce-split-h" id="split-ws" aria-controls="panel-workspace" data-m-aria="splitWs" data-m-title="splitTip"></div>
     <div id="fig-host" class="ce-figs"></div>
@@ -184,6 +182,7 @@
 <link rel="modulepreload" href="../../assets/js/core/models.js">
 <link rel="modulepreload" href="../../assets/js/core/numeric.js">
 <link rel="modulepreload" href="../../assets/js/core/polynomial.js">
+<link rel="modulepreload" href="../../assets/js/core/power-measure.js">
 <link rel="modulepreload" href="../../assets/js/core/recording.js">
 <link rel="modulepreload" href="../../assets/js/core/signal.js">
 <link rel="modulepreload" href="../../assets/js/core/spectrum.js">
@@ -237,6 +236,8 @@
 <link rel="modulepreload" href="../../assets/js/fastsim/component-models.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/fastsim/devices.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/live-buffer.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/fastsim/measure-pins.js">
+<link rel="modulepreload" href="../../assets/js/fastsim/meter-expand.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/min-ts.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/model.js">
 <link rel="modulepreload" href="../../assets/js/fastsim/netlist-diagram.js">
@@ -308,6 +309,7 @@
 <link rel="modulepreload" href="../../assets/js/ui/figures/figure-3d.js">
 <link rel="modulepreload" href="../../assets/js/ui/figures/figure-cursors.js">
 <link rel="modulepreload" href="../../assets/js/ui/figures/figure-datatips.js">
+<link rel="modulepreload" href="../../assets/js/ui/figures/figure-gallery.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/figures/figure-icons.js?v=1.1.184">
 <link rel="modulepreload" href="../../assets/js/ui/figures/figure-nearest.js">
 <link rel="modulepreload" href="../../assets/js/ui/figures/figure-style-adapter.js">

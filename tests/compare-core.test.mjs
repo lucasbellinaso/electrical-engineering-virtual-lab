@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {resample, compareSignal, metricValue, diffParams, diffWorkspace, commonSignals} from '../assets/js/ui/compare-core.js';
+import {resample, compareSignal, metricValue, diffParams, diffWorkspace, commonSignals, compareFigureSpecs} from '../assets/js/ui/compare-core.js';
 
 const linspace = (a, b, n) => Float64Array.from({length: n}, (_, i) => a + (b - a) * i / (n - 1));
 const near = (actual, expected, tol, msg = '') => assert.ok(Math.abs(actual - expected) <= tol, `${msg} got ${actual}, expected ${expected} ± ${tol}`);
@@ -106,4 +106,42 @@ test('commonSignals: labels present in both runs, in the order of cur', () => {
   const ref = run([sig('v', [0], [0]), sig('old', [0], [0]), sig('i', [0], [0])]);
   const cur = run([sig('i', [0], [0]), sig('v', [0], [0]), sig('new', [0], [0])]);
   assert.deepEqual(commonSignals(ref, cur), ['i', 'v']);
+});
+
+const fig = (names) => ({id: 1, axes: [{traces: names.map((n, i) => ({kind: 'line', name: n, x: [0, 1], y: [i, i + 1], colorIndex: i, lineStyle: '-'})), legend: {show: false}, nextColor: names.length}]});
+
+test('compareFigureSpecs: curves of recorded signals are repeated once per run, named "curve [run]", legend on, input untouched', () => {
+  const spec = fig(['v', 'misc']);
+  const before = structuredClone(spec);
+  const r1 = {name: 'Run 1', series: [sig('v', [0, 1], [5, 6])]}, r2 = {name: 'Run 2', series: [sig('v', [0, 1], [7, 8])]};
+  const {specs, added} = compareFigureSpecs([spec], [r1, r2], {currentName: 'Atual'});
+  assert.deepEqual(spec, before);
+  assert.equal(added, 2);
+  const ax = specs[0].axes[0];
+  assert.deepEqual(ax.traces.map((t) => t.name), ['v [Atual]', 'misc', 'v [Run 1]', 'v [Run 2]']);
+  assert.notEqual(ax.traces[2].lineStyle, ax.traces[3].lineStyle);
+  assert.equal(ax.traces[2].colorIndex, ax.traces[0].colorIndex);
+  assert.deepEqual(ax.traces[3].y, [7, 8]);
+  assert.equal(ax.legend.show, true);
+});
+
+test('compareFigureSpecs: one saved run already gives a legend naming it; without the current run only the saved curves remain; subplots all handled', () => {
+  const spec = {id: 2, axes: [fig(['a']).axes[0], fig(['b', 'a']).axes[0], {dim3: true, traces: [{name: 'a'}]}]};
+  const r = {name: 'Run 1', series: [sig('a', [0, 1], [1, 1])]};
+  const withCur = compareFigureSpecs([spec], [r], {currentName: 'Atual'});
+  assert.equal(withCur.added, 2);
+  assert.deepEqual(withCur.specs[0].axes[1].traces.map((t) => t.name), ['b', 'a [Atual]', 'a [Run 1]']);
+  assert.equal(withCur.specs[0].axes[2].traces.length, 1);
+  const only = compareFigureSpecs([spec], [r], {currentName: ''});
+  assert.deepEqual(only.specs[0].axes[0].traces.map((t) => t.name), ['a [Run 1]']);
+});
+
+test('compareFigureSpecs: no matching signal leaves the figure as is; overlays the Figures panel already drew are not duplicated', () => {
+  const r = {name: 'Run 1', series: [sig('a', [0, 1], [1, 1])]};
+  const none = compareFigureSpecs([fig(['zzz'])], [r], {currentName: 'Atual'});
+  assert.equal(none.added, 0);
+  assert.deepEqual(none.specs[0].axes[0].traces.map((t) => t.name), ['zzz']);
+  const drawn = fig(['a', 'a [Run 1]']);
+  const out = compareFigureSpecs([drawn], [r], {currentName: 'Atual', allRuns: [r]});
+  assert.deepEqual(out.specs[0].axes[0].traces.map((t) => t.name), ['a [Atual]', 'a [Run 1]']);
 });

@@ -25,6 +25,7 @@ const fastCases = () => readdirSync(dir, {withFileTypes: true}).filter(e => e.is
 // Wire ends that still land on the middle of another net's wire (a pin or corner on a line that is not joined to it), per example: a ceiling
 // that only goes down. They come from components placed on a line of another net, which the router can only go around when there is room.
 const TOUCH_CEILING = { 'lab-bjt-pnp': 1, 'lab-fet-mosfet': 1, 'logic-d-flipflop': 4, 'anti-windup.evlm': 2, 'inverter-motor.json': 6, 'pendulum-observer.evlm': 1 };
+// synchronous-generators.evlm: 0 (with the electrical pins of the unit symbol on the right, the straight shafts no longer leave a stub on a label pin)
 // Wires of one pin that still run together (collinear) because the point where they part is on a third wire: lab-bjt-emitter (collector wire
 // crossing the base wire at the pin's lead).
 const OVERLAP_CEILING = { 'lab-bjt-emitter': 1 };
@@ -86,7 +87,7 @@ test('auto-layout bends: regression ceiling over the Spice and Fast Sim examples
     const count = bends(c.state, c.reg);
     if (c.name === 'dab-battery.json') assert.ok(count <= 39, 'DAB bends ' + count);
     else if (c.name === 'rectifier-12-pulse-scr.json') assert.ok(count <= 40, 'SCR bridge bends ' + count);
-    else if (c.name === 'synchronous-generators.evlm') assert.ok(count <= 60, 'synchronous generators bends ' + count);   // 110 blocks and three submodel instances; auto-layout of the bare netlist (the unit symbol has the electrical pins on the right: 59, was 83 with the default pin sides)
+    else if (c.name === 'synchronous-generators.evlm') assert.ok(count <= 65, 'synchronous generators bends ' + count);   // 110 blocks and three submodel instances; auto-layout of the bare netlist (the unit symbol has the electrical pins on the right; 65 with the straight shafts, 59 before them)
     else fast += count; // Keep the original examples' combined ceiling unchanged.
   }
   console.log('  [bends]', JSON.stringify({ spice, fast }));

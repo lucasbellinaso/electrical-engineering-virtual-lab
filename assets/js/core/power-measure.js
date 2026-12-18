@@ -155,8 +155,9 @@ export function powerSeries(t, v, i, opts = {}) {
   return { t: tt, results, windowSeconds: win.seconds, warnings };
 }
 
-/** Integral exata em s ∈ [0, 1] de p(s) = (v0 + dv·s)(i0 + di·s), separada em parte positiva e negativa (módulo), vezes h. */
-function splitIntegral(h, v0, i0, v1, i1) {
+/** Integral exata em s ∈ [0, 1] de p(s) = (v0 + dv·s)(i0 + di·s), separada em parte positiva e negativa (módulo), vezes h.
+ *  Exportada para os medidores que acumulam a energia passo a passo (Fast Sim): devolve { pos, neg } em J (v em V, i em A, h em s). */
+export function splitIntegral(h, v0, i0, v1, i1) {
   const dv = v1 - v0; const di = i1 - i0;
   const A = dv * di; const B = v0 * di + dv * i0; const C = v0 * i0;
   const p = (s) => (A * s + B) * s + C;

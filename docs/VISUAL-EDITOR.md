@@ -277,6 +277,8 @@ Implementado (ver [SHARED-COMPONENTS.md §3.2, §3.3 e §8](SHARED-COMPONENTS.md
 
 **Correção geral do importador.** Um rótulo de rede criado pelo leiaute automático nunca é colocado com o pino sobre a porta de outro componente (portas coincidentes unem redes e o nó seria curto-circuitado com outra rede); antes isso só era verificado com `keepNodeNames`.
 
+**Eixos (domínio mecânico rotacional) no leiaute automático compartilhado.** O fio de eixo não faz curva (desenhando à mão, o editor recusa o traçado torto com `status.shaftBend`; um eixo que entorta ao mover um componente fica vermelho tracejado) e nunca vira rótulo de rede, salvo nome dado pela pessoa (`namedNets`). `autoLayout` alinha os componentes ligados por redes mecânicas de dois pinos (giro/espelho quando `orient` está ligado, deslocamento ao longo do eixo) e só vira o eixo com o `gearbox` de 90°; o que não puder ser alinhado fica como está, com aviso e contagem em `stats.shaftsOpen`. `stats.pinsOnWire` conta pinos sobre fios de outra rede (parte da pontuação que escolhe entre o leiaute com e sem orientação). Detalhes em [FAST-SIM.md](FAST-SIM.md) (mecânica rotacional).
+
 Testes: `tests/editor-blocks.test.mjs`, `tests/block-expressions.test.mjs`, `tests/behavioral-math-functions.test.mjs`, `tests/logic-smooth.test.mjs`, `tests/editor-delay-block.test.mjs`, `tests/logic-latches.test.mjs`, `tests/logic-latch-flipflop-blocks.test.mjs`.
 
 ### Bloco Delay (`math_delay`)

@@ -1,0 +1,36 @@
+{
+  "duration_s": 0.001,
+  "comparison_interval_s": [
+    0,
+    0.001
+  ],
+  "comparison_step_s": 2e-05,
+  "comparison": "OpenModelica minus FastSim",
+  "signals": {
+    "VM1": {
+      "unit": "V",
+      "samples": 51,
+      "rms_difference": 0.0014090795210524995,
+      "maximum_absolute_difference": 0.002161082970268069
+    },
+    "AM1": {
+      "unit": "A",
+      "samples": 51,
+      "rms_difference": 0.0005025555812519876,
+      "maximum_absolute_difference": 0.0006193767034937681
+    },
+    "AM2": {
+      "unit": "A",
+      "samples": 51,
+      "rms_difference": 0.00018265779805509482,
+      "maximum_absolute_difference": 0.0002266288964703489
+    },
+    "AM3": {
+      "unit": "A",
+      "samples": 51,
+      "rms_difference": 0.0006716633805156549,
+      "maximum_absolute_difference": 0.0008460056157559848
+    }
+  },
+  "qualification": "Partial startup only. The 300 ms run was interrupted after excessive events stalled progress near 1.365 ms; no full validation."
+}

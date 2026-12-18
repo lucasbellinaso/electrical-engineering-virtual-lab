@@ -17,6 +17,7 @@ import { FASTSIM_MODEL_TYPES, LABEL_TYPES, canonicalMeterParams } from '../edito
 import { MODEL_FORMAT, DEFAULT_SIM, toNetlist, portSpecs, parseLiteral, validateModel, meterSignalName, METER_SIGNAL_PORT } from './model.js';
 import { buildDiagram } from './netlist-diagram.js';
 import { createFastsimRegistry, KEY_RE, STRING_PARAMS, fmtValue, listSubPorts, subKeyOf, subTypeName } from './submodel.js';
+import { POWER_METER_PORT_PARAMS, POWER_SPLIT_PORT_PARAMS } from './measure-pins.js';
 
 const DESC = FASTSIM_MODEL_TYPES;   // the engine's voltage sensor (canonical voltmeter), not the editor voltmeter
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -43,7 +44,7 @@ const EXTRA_PARAMS = { quantizer: ['dtype'] };
 const STRUCTURAL = ['signs', 'n', 'nin', 'nout'];
 const COUNTS = ['n', 'nin', 'nout'];
 /** Non-count parameters that also decide the ports of one type (selector.mode adds `idx`; mathfn.fn adds `v`; voltmeter.grounded=1 drops `n`; transformer3ph.windings=3 adds t1 t2 t3 tn). */
-const PORT_PARAMS = { selector: ['mode'], sigswitch: ['criterion'], mathfn: ['fn'], voltmeter: ['grounded'], integrator: ['layout'], dintegrator: ['layout'], transformer3ph: ['windings'] };
+const PORT_PARAMS = { power_meter: POWER_METER_PORT_PARAMS, power_split: POWER_SPLIT_PORT_PARAMS, selector: ['mode'], sigswitch: ['criterion'], mathfn: ['fn'], voltmeter: ['grounded'], integrator: ['layout'], dintegrator: ['layout'], transformer3ph: ['windings'] };
 const structKeys = (type) => (PORT_PARAMS[type] ? [...STRUCTURAL, ...PORT_PARAMS[type]] : STRUCTURAL);
 
 /* ----------------------------- messages (en, pt-BR, es) ----------------------------- */
