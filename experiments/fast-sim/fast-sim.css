@@ -159,7 +159,7 @@
 .fs-runs-title{margin:0 0 2px;font-size:12px;color:var(--muted)}.fs-runs-list{list-style:none;margin:0 0 4px;padding:0}
 .fs-run{display:flex;align-items:center;gap:6px;padding:1px 0}.fs-run-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-.fs-ws-tabs{display:flex;gap:4px;padding:2px 10px 0;border-bottom:1px solid var(--line)}
+.fs-ws-tabs{display:flex;align-items:center;gap:4px;padding:2px 10px 0;border-bottom:1px solid var(--line)}.fs-ws-tabs .fs-head-actions{margin-left:auto;display:flex;gap:4px;padding-bottom:2px}
 .fs-cmp{padding:6px 10px;font-size:12px;overflow:auto}.fs-cmp[hidden]{display:none}
 .fs-cmp-bar{display:flex;flex-wrap:wrap;gap:8px}.fs-cmp-field{display:flex;flex-direction:column;gap:2px}
 .fs-cmp-title{margin:10px 0 4px;font-size:12px;color:var(--muted)}.fs-cmp-metric{margin:4px 0;font-weight:600}

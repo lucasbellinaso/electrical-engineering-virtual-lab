@@ -28,7 +28,7 @@ import {initDockShell, stackChromePx} from '../../assets/js/ui/editor-shell.js?v
 import {mountConsolePanel} from '../../assets/js/ui/console-panel.js?v=1.1.183';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
 import {estimateBytes} from '../../assets/js/ui/state-size.js?v=1.1.183';
-import {createSavedRuns, overlayRuns, snapshotRun} from '../../assets/js/ui/saved-runs.js?v=1.1.183';
+import {createSavedRuns, snapshotRun} from '../../assets/js/ui/saved-runs.js?v=1.1.183';
 import {createSavedRunsPanel} from '../../assets/js/ui/saved-runs-panel.js?v=1.1.183';
 import {createFigureGallery} from '../../assets/js/ui/figures/figure-gallery.js?v=1.1.183';
 import {createComparePanel} from '../../assets/js/ui/compare-panel.js?v=1.1.183';
@@ -1516,11 +1516,11 @@ async function boot() {
       }},
     ];
   }});
-  comparePanel = createComparePanel({host: $('#compare-pane'), store: savedRuns, getCurrent: () => { const d = currentRunData(); return d && snapshotRun(d); }, getFigures: () => figures.exportState().figures.map((f) => ({id: f.id, spec: f.spec})), createGallery: (h) => createFigureGallery({host: h, label: tr('cmp.figure')}), tr});
+  comparePanel = createComparePanel({host: $('#compare-body'), store: savedRuns, getCurrent: () => { const d = currentRunData(); return d && snapshotRun(d); }, getFigures: () => figures.exportState().figures.map((f) => ({id: f.id, spec: f.spec})), createGallery: (h) => createFigureGallery({host: h, label: tr('cmp.figure')}), tr});
   for (const b of document.querySelectorAll('#ws-tabs [role=tab]')) b.addEventListener('click', () => setWsTab(b.dataset.tab));
-  runsPanel = createSavedRunsPanel({host: $('#saved-runs'), store: savedRuns, tr, onSelect: replotOverlay});
+  runsPanel = createSavedRunsPanel({host: $('#saved-runs'), store: savedRuns, tr, selectable: false});
   $('#ws-saverun').addEventListener('click', saveCurrentRun);
-  projectTabs.registerState('savedRuns', {capture: () => savedRuns.exportState(), restore: (st) => { savedRuns.importState(st); runsPanel.setSelected([]); }, size: estimateBytes});
+  projectTabs.registerState('savedRuns', {capture: () => savedRuns.exportState(), restore: (st) => { savedRuns.importState(st); }, size: estimateBytes});
   folder = createFolderPanel({host: $('#folder-body'), tr, extensions: ['.json', '.evlm'], getLang: () => lang, dbName: 'eevl-fast-sim', onOpen: (text, name) => openModelText(text, name), getSave: saveText4Folder});
 
   // Collapsed rail: the small folder button picks (or reopens) a folder, then unfolds the dock on the Folder tab, as the rail of EEVL Scripts does.
