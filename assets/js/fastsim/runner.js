@@ -82,19 +82,8 @@ function makeHost(mod, arity) {
   return host;
 }
 
-/**
- * @param {object} model  eevl-fastsim-model (diagram ou netlist)
- * @param {Record<string, any>} [params]  valores dos `parameters` (substituem o valor da tabela)
- * @param {{loader?:Function, onProgress?:(f:number)=>void, onLog?:(s:string)=>void, signal?:{aborted:boolean}, onChunk?:Function, chunkSignals?:string[]|((recorded:string[])=>string[]), chunkMs?:number}} [opts]
- *   `chunkSignals` pode ser função dos nomes gravados (modo ao vivo)
- */
-export async function runModel(model, params = {}, { loader, onProgress, onLog, signal, onChunk, chunkSignals, chunkMs, continuous = false, yieldMs = 0, onYield, inject = null } = {}) {   // continuous / yieldMs / onYield: scope mode and a cooperative driver (Worker pause), see simulateSteps
-  const log = (s) => { if (onLog) onLog(String(s)); };
-  const chk = validateModel(model);
-  if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
-  const flat = lowerEquations(inject ? injectSine(chk.flat, inject) : chk.flat);   // `inject`: AC sweep input (see analysis.js)
-
-  /* 1) init + expressões: um workspace por escopo (raiz e uma instância de submodelo cada), pai antes do filho */
+/** Stage 1 of a run: init of every scope and the parameter / state expressions. Shared by runModel and runScriptRole. */
+async function initStage(flat, params, { loader, log }) {
   const pend = pendingExpressions(flat);
   const resolved = { params: {}, states: {} };
   const rootScope = { tag: '', parent: null, init: flat.scripts.init, constants: flat.constants, post: flat.scripts.post, params: {} };
@@ -172,31 +161,12 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   const initVars = { ...ri.vars };
   /* constantes e parâmetros de cada instância de submodelo, com o valor já avaliado (para o Workspace: `pai/nome`) */
   const instances = scopes.slice(1).map((sc) => ({ tag: sc.tag, constants: Object.keys(sc.constants ?? {}), parameters: Object.keys(sc.params ?? {}), vars: scopeVars.get(sc.tag) ?? {} }));
+  return { resolved, scopes, scopeVars, initVars, instances, vars: ri.vars };
+}
 
-  /* 2) funções dos blocos de script */
-  const SAMPLED = new Set(['nl_resistor', 'sat_inductor', 'nl_capacitor']);   // `mode: 'fn'` amostra uma função de scripts.functions na compilação
-  const fnNames = [...new Set([...flat.components.filter((c) => c.type === 'script' || (SAMPLED.has(c.type) && c.params.mode === 'fn')).map((c) => String(c.params.fn ?? 'myfn')),
-    ...flat.components.filter((c) => c.type === 'nlss').flatMap((c) => [String(c.params.fn ?? 'f'), String(c.params.gn ?? 'g')].filter((n) => n.trim()))])];
-  let scriptHost = null;
-  if (fnNames.length) {
-    const cf = compileScript(flat.scripts.functions, { exportFunctions: fnNames, name: 'functions' });
-    if (!cf.ok) throw new Error(fmtErrors('functions', cf.errors));
-    scriptHost = makeHost(await loadModule(cf.code, { loader }), cf.functionArity);
-  }
-
-  /* 3) compilar e simular */
-  const plan = compileModel(flat, resolved, { scriptHost });
-  for (const w of plan.warnings ?? []) log(`aviso: ${w}`);
-  log(`compilado: ${plan.blocks.length} blocos, ${plan.signals.length} sinais, dt=${plan.sim.dt}`);
-  const csig = typeof chunkSignals === 'function' ? chunkSignals(plan.records.flatMap((r) => r.names)) : chunkSignals;
-  const it = simulateSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunkSignals: csig, chunkMs, continuous, analysisReservedNames: Object.keys(initVars), yieldMs: onYield ? (yieldMs || 30) : 0 });
-  let step = it.next();
-  while (!step.done) { await onYield?.(step.value); step = it.next(); }
-  const sim = step.value;
-  log(`simulado: ${sim.stats.steps} passos em ${sim.stats.wallMs.toFixed(0)} ms`);
-
-  /* 4) post */
-  const vars = ri.vars;
+/** Stage 4 of a run: post of the root and of the submodel instances over the simulated signals `sim` ({t, signals, times}). Adds what post defined to `init.vars`. */
+async function postStage(flat, init, sim, { loader, log, continuous = false }) {
+  const { vars, scopes, scopeVars } = init;
   let output = [], figureOps = [], figures = [];
   const postVars = {};   // what post defined (not the variables and signals it received)
   if (!continuous && flat.scripts.post && flat.scripts.post.trim()) {
@@ -241,6 +211,68 @@ export async function runModel(model, params = {}, { loader, onProgress, onLog, 
   }
   for (const k of Object.keys(sim.signals)) if (k.startsWith('__m')) delete sim.signals[k];   // internal meters of the `measure` option: only V_<id>, I_<id>, W_<id>, T_<id> are shown
   for (const k of Object.keys(sim.times ?? {})) if (!(k in sim.signals)) { delete sim.times[k]; delete sim.rates[k]; }
+  return { output, figureOps, figures, postVars };
+}
+
+/**
+ * @param {object} model  eevl-fastsim-model (diagram ou netlist)
+ * @param {Record<string, any>} [params]  valores dos `parameters` (substituem o valor da tabela)
+ * @param {{loader?:Function, onProgress?:(f:number)=>void, onLog?:(s:string)=>void, signal?:{aborted:boolean}, onChunk?:Function, chunkSignals?:string[]|((recorded:string[])=>string[]), chunkMs?:number}} [opts]
+ *   `chunkSignals` pode ser função dos nomes gravados (modo ao vivo)
+ */
+export async function runModel(model, params = {}, { loader, onProgress, onLog, signal, onChunk, chunkSignals, chunkMs, continuous = false, yieldMs = 0, onYield, inject = null } = {}) {   // continuous / yieldMs / onYield: scope mode and a cooperative driver (Worker pause), see simulateSteps
+  const log = (s) => { if (onLog) onLog(String(s)); };
+  const chk = validateModel(model);
+  if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
+  const flat = lowerEquations(inject ? injectSine(chk.flat, inject) : chk.flat);   // `inject`: AC sweep input (see analysis.js)
+
+  /* 1) init + expressões: um workspace por escopo (raiz e uma instância de submodelo cada), pai antes do filho */
+  const init = await initStage(flat, params, { loader, log });
+  const { resolved, initVars, instances } = init;
+
+  /* 2) funções dos blocos de script */
+  const SAMPLED = new Set(['nl_resistor', 'sat_inductor', 'nl_capacitor']);   // `mode: 'fn'` amostra uma função de scripts.functions na compilação
+  const fnNames = [...new Set([...flat.components.filter((c) => c.type === 'script' || (SAMPLED.has(c.type) && c.params.mode === 'fn')).map((c) => String(c.params.fn ?? 'myfn')),
+    ...flat.components.filter((c) => c.type === 'nlss').flatMap((c) => [String(c.params.fn ?? 'f'), String(c.params.gn ?? 'g')].filter((n) => n.trim()))])];
+  let scriptHost = null;
+  if (fnNames.length) {
+    const cf = compileScript(flat.scripts.functions, { exportFunctions: fnNames, name: 'functions' });
+    if (!cf.ok) throw new Error(fmtErrors('functions', cf.errors));
+    scriptHost = makeHost(await loadModule(cf.code, { loader }), cf.functionArity);
+  }
+
+  /* 3) compilar e simular */
+  const plan = compileModel(flat, resolved, { scriptHost });
+  for (const w of plan.warnings ?? []) log(`aviso: ${w}`);
+  log(`compilado: ${plan.blocks.length} blocos, ${plan.signals.length} sinais, dt=${plan.sim.dt}`);
+  const csig = typeof chunkSignals === 'function' ? chunkSignals(plan.records.flatMap((r) => r.names)) : chunkSignals;
+  const it = simulateSteps(plan, { scriptHost, onProgress, signal, onLog, onChunk, chunkSignals: csig, chunkMs, continuous, analysisReservedNames: Object.keys(initVars), yieldMs: onYield ? (yieldMs || 30) : 0 });
+  let step = it.next();
+  while (!step.done) { await onYield?.(step.value); step = it.next(); }
+  const sim = step.value;
+  log(`simulado: ${sim.stats.steps} passos em ${sim.stats.wallMs.toFixed(0)} ms`);
+
+  /* 4) post */
+  const { vars } = init;
+  const { output, figureOps, figures, postVars } = await postStage(flat, init, sim, { loader, log, continuous });
   return { t: sim.t, signals: sim.signals, times: sim.times ?? {}, rates: sim.rates ?? {}, figures, figureOps, output, stats: sim.stats, vars, initVars, postVars, instances, sigInfo: plan.sigInfo };
 }
 export { flattenModel };
+
+
+/**
+ * Runs only the init (role `init`) or only the post (role `post`, over the signals of an earlier run: `result` = {t, signals, times}) of a model,
+ * for the ▶ of the script tabs. Answers what a normal run would show for that script: {output, vars, initVars, postVars, instances, figures, figureOps}.
+ */
+export async function runScriptRole(model, role, params = {}, { loader, onLog, result = null } = {}) {
+  const log = (s) => { if (onLog) onLog(String(s)); };
+  const chk = validateModel(model);
+  if (!chk.ok) throw new Error(`modelo inválido: ${chk.errors.join('; ')}`);
+  const flat = lowerEquations(chk.flat);
+  const init = await initStage(flat, params, { loader, log });
+  const base = { initVars: { ...init.vars }, instances: init.instances, output: [], figures: [], figureOps: [], postVars: {} };
+  if (role !== 'post') return { ...base, vars: init.vars };
+  if (!result?.t) throw new Error('post: no simulation result');
+  const post = await postStage(flat, init, { t: result.t, signals: result.signals ?? {}, times: result.times ?? {} }, { loader, log });
+  return { ...base, ...post, vars: init.vars };
+}

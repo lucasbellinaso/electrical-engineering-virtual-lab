@@ -24,7 +24,8 @@ const fastCases = () => readdirSync(dir, {withFileTypes: true}).filter(e => e.is
 
 // Wire ends that still land on the middle of another net's wire (a pin or corner on a line that is not joined to it), per example: a ceiling
 // that only goes down. They come from components placed on a line of another net, which the router can only go around when there is room.
-const TOUCH_CEILING = { 'lab-bjt-pnp': 1, 'lab-fet-mosfet': 1, 'logic-d-flipflop': 4, 'anti-windup.evlm': 2, 'inverter-motor.json': 6, 'pendulum-observer.evlm': 1 };
+const TOUCH_CEILING = { 'lab-bjt-pnp': 1, 'lab-fet-mosfet': 1, 'logic-d-flipflop': 4, 'anti-windup.evlm': 2, 'inverter-motor.json': 6, 'pendulum-observer.evlm': 1,
+  'synchronous-generators.evlm': 1 };   // shafts are drawn straight (no net labels, collinear pins): the crowded pins of the submodel instances leave one stub on a label pin, see docs/FAST-SIM.md
 // Wires of one pin that still run together (collinear) because the point where they part is on a third wire: lab-bjt-emitter (collector wire
 // crossing the base wire at the pin's lead).
 const OVERLAP_CEILING = { 'lab-bjt-emitter': 1 };

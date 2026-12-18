@@ -1,0 +1,51 @@
+{
+  "duration": 0.3,
+  "dt": 1e-06,
+  "points": 15001,
+  "statistics": {
+    "minTs": {
+      "Ts": 5e-06,
+      "id": "Fire",
+      "type": "simple_c",
+      "kind": "sampled"
+    },
+    "recordingDecimation": 20,
+    "mechDecimation": 10,
+    "thermalDecimation": 1000,
+    "steps": 300000,
+    "clockCuts": 0,
+    "wallMs": 1179.9129079999998,
+    "topologies": 27,
+    "cacheHits": 600620,
+    "cacheMisses": 27,
+    "scriptCalls": 0,
+    "switchingEvents": true,
+    "diodeLocalization": "fast",
+    "eventDivisions": 64,
+    "events": 0,
+    "sourceEvents": 0,
+    "recoverySplits": 0,
+    "diodeSplits": 210
+  },
+  "voltage": {
+    "min": 0,
+    "max": 812.8943837627479,
+    "0.18-0.2": {
+      "mean": 800.8680347225086,
+      "min": 794.6878862717332,
+      "max": 807.3766903323741
+    },
+    "0.28-0.3": {
+      "mean": 399.34814210366187,
+      "min": 390.6474444241278,
+      "max": 407.4571059333577
+    },
+    "t=0.195": 795.0096407788267,
+    "t=0.295": 392.3485482542874
+  },
+  "status": "FastSim-only; independent comparison not performed",
+  "model_sha256": "68beec4fcf741894e84805863d660010735988a9e2239d2173379b83e0cd0ce9",
+  "base_commit": "6b71e347ebbbb23968c27e30ee01749c7e52665b",
+  "working_tree": "Modified, includes uncommitted changes",
+  "node_version": "v24.24.0"
+}
