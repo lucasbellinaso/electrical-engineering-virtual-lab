@@ -41,3 +41,29 @@ export const POWER_METER_ELECTRICAL_PINS = Object.freeze(['ip', 'in', 'vp', 'vn'
 
 /** Parâmetros que mudam os pinos do medidor de potência (o texto do modelo precisa deles para saber as portas, text-model.js). */
 export const POWER_METER_PORT_PARAMS = Object.freeze(['input', 'mode', ...[...new Set([...POWER_METER_OUTPUTS.ac, ...POWER_METER_OUTPUTS.dc])].map(showParam)]);
+
+/* ---- separador de potências (power_split, PS) ---- */
+/** Saídas por teoria (a ordem é a dos pinos): IEEE 1459 (padrão), Fryze e Budeanu. `Q` e `D` do Budeanu são Q_B e D_B; `Ia`, `Iq` do Fryze são as correntes ativa e não ativa (A). */
+export const POWER_SPLIT_OUTPUTS = Object.freeze({
+  ieee1459: Object.freeze(['P', 'S', 'P1', 'Q1', 'S1', 'PH', 'SN', 'DI', 'DV', 'DH', 'N', 'FP', 'cosphi']),
+  fryze: Object.freeze(['P', 'S', 'N', 'FP', 'Ia', 'Iq']),
+  budeanu: Object.freeze(['P', 'S', 'Q', 'D', 'FP']),
+});
+const SPLIT_SHOWN = Object.freeze({
+  ieee1459: ['P1', 'Q1', 'S1', 'PH', 'SN', 'DI', 'DV', 'DH', 'FP', 'cosphi'], fryze: ['P', 'N', 'FP'], budeanu: ['P', 'Q', 'D', 'FP'],
+});
+/** Teoria do separador: 'ieee1459' (padrão), 'fryze' ou 'budeanu'. */
+export const powerSplitMethod = (params) => { const m = String(params?.method ?? 'ieee1459').toLowerCase(); return Object.hasOwn(POWER_SPLIT_OUTPUTS, m) ? m : 'ieee1459'; };
+/** Saídas do separador de potências; `all` (ou `__all`) devolve todas as da teoria, senão só as com pino (`show_<saída>`). */
+export function powerSplitOutputs(params, all = false) {
+  const m = powerSplitMethod(params), ids = POWER_SPLIT_OUTPUTS[m];
+  if (all || flagOn(params?.__all)) return [...ids];
+  return ids.filter((id) => flagOn(params?.[showParam(id)], SPLIT_SHOWN[m].includes(id)));
+}
+/** Padrão do parâmetro `show_<saída>` do separador (verdadeiro se aparece por padrão em alguma teoria). */
+export const powerSplitShownByDefault = (id) => Object.values(SPLIT_SHOWN).some((l) => l.includes(id));
+export const POWER_SPLIT_ALL_OUTPUTS = Object.freeze([...new Set(Object.values(POWER_SPLIT_OUTPUTS).flat())]);
+export const POWER_SPLIT_PORT_PARAMS = Object.freeze(['input', 'method', ...POWER_SPLIT_ALL_OUTPUTS.map(showParam)]);
+
+/** Saídas de um medidor da categoria pelo tipo (power_meter | power_split). */
+export const METER_OUTPUTS = Object.freeze({ power_meter: powerMeterOutputs, power_split: powerSplitOutputs });

@@ -18,7 +18,7 @@ import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1
 import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourceSymbol, validateControlledParams, controlledStyle} from '../controlled-source-symbols.js?v=1.1.183';
 import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams, AMMETER_STYLES, AMMETER_PARAM_STYLES, ammeterSymbol, ammeterTraits, validateAmmeterParams} from '../meter-symbols.js?v=1.1.183';
 import {rateReadout} from '../../fastsim/sample-rate.js';
-import {POWER_METER_OUTPUTS, powerMeterOutputs, powerMeterInput, powerMeterShownByDefault, showParam} from '../../fastsim/measure-pins.js';
+import {POWER_METER_OUTPUTS, powerMeterOutputs, powerMeterInput, powerMeterShownByDefault, powerSplitOutputs, powerSplitShownByDefault, POWER_SPLIT_ALL_OUTPUTS, showParam} from '../../fastsim/measure-pins.js';
 import {TF_FORMS, TF_FIELD_DEFAULTS, convertTfLayout} from '../../fastsim/tf-layouts.js';
 import {labelBoxParams} from './fastsim-label-size.js?v=1.1.183';
 export const FASTSIM_DOMAIN_ID = 'fastsim';
@@ -535,8 +535,10 @@ block('rms_mean', ['u'], ['rms', 'mean'], {prefix: 'RMS', cat: 'measures', W: 90
 // recorded as the signal `<meter>_<output>`. Window: 200 ms by default (10 cycles at 50 Hz, 12 at 60 Hz), `cycles` or `window` seconds. docs/FAST-SIM.md, "Medidas elétricas".
 const PM_AC = {when: {mode: ['ac']}};
 const POWER_METER_SHOW_WHEN = {Q: PM_AC, S: PM_AC, FP: PM_AC, cosphi: PM_AC, Vrms: PM_AC, Irms: PM_AC, Vmean: {when: {mode: ['dc']}}, Imean: {when: {mode: ['dc']}}};
-function powerMeterLayout(p) {
-  const outs = powerMeterOutputs(p), W = 100, H = Math.max(100, 60 + 20 * outs.length);
+const powerMeterLayout = (p) => meterBoxLayout(powerMeterOutputs(p), p);
+const powerSplitLayout = (p) => meterBoxLayout(powerSplitOutputs(p), p);
+function meterBoxLayout(outs, p) {
+  const W = 100, H = Math.max(100, 60 + 20 * outs.length);
   const ins = powerMeterInput(p) === 'electrical' ? [port('e', 'ip', 0, 20), port('e', 'in', W, 20), port('e', 'vp', 30, H), port('e', 'vn', 70, H)] : [port('in', 'v', 0, 40), port('in', 'i', 0, 60)];
   return {W, H, ports: [...ins, ...outs.map((id, k) => port('out', id, W, 40 + 20 * k))]};
 }
@@ -557,6 +559,21 @@ function powerMeterLayout(p) {
   };
   const first = powerMeterLayout(Object.fromEntries(Object.entries(params).map(([k, v]) => [k, v.default])));
   def('power_meter', {prefix: 'WM', cat: 'measures', layout: powerMeterLayout, W: first.W, H: first.H, ports: first.ports, params});
+}
+// ---- power_split (separador de potências, PS): same pins as the power meter (4 electrical or v and i); `method` picks the theory: IEEE 1459 (default: P1, Q1, S1, PH, SN, DI, DV, DH, N,
+// FP and cos φ), Fryze (P, S, N, FP, Ia, Iq) or Budeanu (P, S, Q, D, FP). AC only, same window as the power meter. docs/FAST-SIM.md, "Medidas elétricas".
+{
+  const params = {
+    input: {type: 'enum', options: ['electrical', 'signals'], default: 'electrical', since: true},
+    f1: {...num('60', 'Hz'), since: true},
+    cycles: {...intTxt('0', 0, 1000), since: true},
+    window: {...num('0', 's'), since: true},
+    method: {type: 'enum', options: ['ieee1459', 'fryze', 'budeanu'], default: 'ieee1459', since: true},
+    hmax: {...intTxt('50', 1, 200), since: true},
+    ...Object.fromEntries(POWER_SPLIT_ALL_OUTPUTS.map((id) => [showParam(id), {type: 'boolean', default: powerSplitShownByDefault(id), since: true}])),
+  };
+  const first = powerSplitLayout(Object.fromEntries(Object.entries(params).map(([k, v]) => [k, v.default])));
+  def('power_split', {prefix: 'PS', cat: 'measures', layout: powerSplitLayout, W: first.W, H: first.H, ports: first.ports, params});
 }
 // Clarke / Park: one palette item, six transforms chosen by icon. Vector in, vector out; the Park angle enters from below. Converting keeps the wires by role
 // (input, output, angle), whatever the pin is called.

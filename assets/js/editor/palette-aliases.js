@@ -12,6 +12,7 @@ export const PALETTE_ALIASES = Object.freeze({
   'wire-probe': ['sonda', 'probe', 'ponta de prova', 'medidor', 'meter', 'medidor de tensão', 'plot', 'gráfico', 'graph', 'gráfica', 'scope', 'osciloscópio', 'osciloscopio', 'oscilloscope'],
   rms_mean: ['rms', 'valor eficaz', 'eficaz', 'média', 'media', 'mean', 'average', 'valor médio', 'valor medio', 'efetivo', 'root mean square', 'medidas elétricas', 'electrical measurements', 'medidas eléctricas'],
   power_meter: ['wattímetro', 'wattimetro', 'wattmeter', 'vatímetro', 'vatimetro', 'watt', 'watts', 'potência', 'potencia', 'power', 'potencia activa', 'fator de potência', 'fator de potencia', 'power factor', 'factor de potencia', 'fp', 'pf', 'cos φ', 'cosphi', 'cos fi', 'energia', 'energy', 'energía', 'kwh', 'wh', 'wm', 'medidas elétricas', 'electrical measurements', 'medidas eléctricas'],
+  power_split: ['separador de potências', 'separador de potencias', 'power separator', 'power split', 'ieee 1459', 'ieee1459', 'fryze', 'budeanu', 'potência reativa', 'potencia reactiva', 'reactive power', 'distorção', 'distorcao', 'distortion', 'harmônica', 'fundamental', 'não fundamental', 'ps', 'medidas elétricas', 'electrical measurements', 'medidas eléctricas'],
   voltmeter: ['voltímetro', 'voltmeter', 'tensão', 'voltage', 'tensión'],
   ammeter: ['amperímetro', 'ammeter', 'corrente', 'current', 'corriente'],
   tdelay: ['atraso', 'delay', 'retardo', 'e^-s'],

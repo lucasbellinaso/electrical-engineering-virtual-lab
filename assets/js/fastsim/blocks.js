@@ -33,7 +33,7 @@ import { signalTable } from './signal-file.js?v=1.1.183';
 import { c2dModel } from '../core/discretization.js';
 import { measurementWindow } from '../core/spectrum.js';
 import { powerMeasures, splitIntegral, METHODS as POWER_METHODS, ENERGY_UNITS } from '../core/power-measure.js';
-import { powerMeterOutputs, powerMeterMode, flagOn } from './measure-pins.js';
+import { powerMeterOutputs, powerMeterMode, powerSplitOutputs, powerSplitMethod, flagOn } from './measure-pins.js';
 import { tf as makeTF, ss as makeSS } from '../core/models.js';
 import { zpkToSS, parallelToSS } from '../core/tf-sections.js';
 
@@ -1206,6 +1206,35 @@ BLOCKS.rms_mean = {
   },
 };
 
+/** Janela de medida em CA dos medidores de potência (power_meter, power_split): f1, número de ciclos, hmax, método de Q e buffers (t, v, i) da janela corrente. */
+function acWindowInit(p, c, winParam) {
+  const f1 = posFinite(scalar(p.f1 ?? 60, 'f1', c.id), 'f1', c.id), cyc = Number(p.cycles ?? 0);
+  if (!Number.isInteger(cyc) || cyc < 0) throw new Error(`fastsim: ${c.id}: cycles deve ser um inteiro ≥ 0 (0 = usar a janela em segundos)`);
+  let win;
+  if (cyc > 0) win = measurementWindow(f1, { cycles: cyc });
+  else if (winParam === 0) win = measurementWindow(f1);
+  else {
+    win = measurementWindow(f1, { seconds: posFinite(winParam, 'window', c.id) });
+    if (!win.integer) {
+      win = measurementWindow(f1, { cycles: Math.max(1, win.cycles) });
+      c.warn?.(`${c.id}: a janela de ${winParam} s não contém um número inteiro de ciclos de ${f1} Hz; usando ${win.cycles} ciclo(s) (${win.seconds} s)`);
+    }
+  }
+  const hmax = Number(p.hmax ?? 50), method = String(p.method ?? 'ieee1459').toLowerCase();
+  if (!Number.isInteger(hmax) || hmax < 1 || hmax > 200) throw new Error(`fastsim: ${c.id}: hmax deve ser um inteiro de 1 a 200`);
+  if (!POWER_METHODS.includes(method)) throw new Error(`fastsim: ${c.id}: método inválido '${p.method}' (use ${POWER_METHODS.join(', ')})`);
+  if (!c.variable && c.dt > 1 / (2 * hmax * f1)) c.warn?.(`${c.id}: o passo ${c.dt} s é maior que 1/(2·hmax·f1) = ${1 / (2 * hmax * f1)} s; as harmônicas altas ficam sem resolução (aliasing)`);
+  return { f1, cycles: win.cycles, W: win.seconds, hmax, method, bt: [], bv: [], bi: [] };
+}
+/** Fecha a janela que termina em tEnd: medidas de powerMeasures e descarte das amostras antigas (a próxima janela começa na última amostra em ou antes de tEnd). */
+function acWindowClose(s, tEnd) {
+  const r = powerMeasures(s.bt, s.bv, s.bi, { f1: s.f1, method: s.method, hmax: s.hmax, cycles: s.cycles, tend: tEnd });
+  let j = s.bt.length - 1;
+  while (j > 0 && s.bt[j] > tEnd * (1 + 1e-12) + 1e-15) j--;
+  if (j > 0) { s.bt.splice(0, j); s.bv.splice(0, j); s.bi.splice(0, j); }
+  return r;
+}
+
 /**
  * power_meter (medidor de potência, WM; docs/FAST-SIM.md, "Medidas elétricas"). Entradas escalares `v` e `i` (a versão elétrica de 4 pinos é expandida pelo
  * modelo em um amperímetro e um voltímetro que alimentam este bloco: expandPowerMeters, model.js). Convenção de carga: P > 0 quando a corrente entra pelo
@@ -1235,23 +1264,7 @@ BLOCKS.power_meter = {
       s.W = winParam === 0 ? 0.2 : posFinite(winParam, 'window', c.id);
       s.iv = 0; s.ii = 0; s.ivi = 0;
     } else {
-      const f1 = posFinite(scalar(p.f1 ?? 60, 'f1', c.id), 'f1', c.id), cyc = Number(p.cycles ?? 0);
-      if (!Number.isInteger(cyc) || cyc < 0) throw new Error(`fastsim: ${c.id}: cycles deve ser um inteiro ≥ 0 (0 = usar a janela em segundos)`);
-      let win;
-      if (cyc > 0) win = measurementWindow(f1, { cycles: cyc });
-      else if (winParam === 0) win = measurementWindow(f1);
-      else {
-        win = measurementWindow(f1, { seconds: posFinite(winParam, 'window', c.id) });
-        if (!win.integer) {
-          win = measurementWindow(f1, { cycles: Math.max(1, win.cycles) });
-          c.warn?.(`${c.id}: a janela de ${winParam} s não contém um número inteiro de ciclos de ${f1} Hz; usando ${win.cycles} ciclo(s) (${win.seconds} s)`);
-        }
-      }
-      const hmax = Number(p.hmax ?? 50), method = String(p.method ?? 'ieee1459').toLowerCase();
-      if (!Number.isInteger(hmax) || hmax < 1 || hmax > 200) throw new Error(`fastsim: ${c.id}: hmax deve ser um inteiro de 1 a 200`);
-      if (!POWER_METHODS.includes(method)) throw new Error(`fastsim: ${c.id}: método de Q inválido '${p.method}' (use ${POWER_METHODS.join(', ')})`);
-      if (!c.variable && c.dt > 1 / (2 * hmax * f1)) c.warn?.(`${c.id}: o passo ${c.dt} s é maior que 1/(2·hmax·f1) = ${1 / (2 * hmax * f1)} s; as harmônicas altas ficam sem resolução (aliasing) e afetam Q`);
-      Object.assign(s, { f1, cycles: win.cycles, W: win.seconds, hmax, method, bt: [], bv: [], bi: [] });
+      Object.assign(s, acWindowInit(p, c, winParam));
     }
     if (Number.isFinite(c.tStop) && c.tStop < s.W) c.warn?.(`${c.id}: a simulação (${c.tStop} s) é mais curta que a janela de ${s.W} s: nenhuma leitura (as saídas ficam em 0); simule por mais tempo ou reduza a janela`);
     if (!c.variable && c.dt * 4 > s.W) c.warn?.(`${c.id}: passo grande demais para a janela de ${s.W} s`);
@@ -1290,18 +1303,52 @@ BLOCKS.power_meter = {
         } else break;
       }
     } else if (crosses) {
-      const bt = s.bt, r = powerMeasures(bt, s.bv, s.bi, { f1: s.f1, method: s.method, hmax: s.hmax, cycles: s.cycles, tend: tEnd });
-      const fin = (x) => (Number.isFinite(x) ? x : 0);
+      const r = acWindowClose(s, tEnd), fin = (x) => (Number.isFinite(x) ? x : 0);
       Object.assign(s.val, { P: r.P, Q: r.Q, S: r.S, FP: fin(r.FP), cosphi: fin(r.cosphi), Vrms: r.Vrms, Irms: r.Irms });
       s.cnt++;
       if (!s.econt) { s.val.Ep = Epw * unit; s.val.Em = Emw * unit; s.val.E = s.E0 + (Epw - Emw) * unit; }
-      let j = bt.length - 1;   // a próxima janela começa em tEnd: guarda a última amostra em ou antes dele
-      while (j > 0 && bt[j] > tEnd * (1 + 1e-12) + 1e-15) j--;
-      if (j > 0) { s.bt.splice(0, j); s.bv.splice(0, j); s.bi.splice(0, j); }
     }
     s.Ep += sp.pos; s.Em += sp.neg;
     if (s.econt) { s.val.Ep = s.Ep * unit; s.val.Em = s.Em * unit; s.val.E = s.E0 + (s.Ep - s.Em) * unit; }
     s.tPrev = t; s.vPrev = v; s.iPrev = i;
+  },
+};
+
+/**
+ * power_split (separador de potências, PS; docs/FAST-SIM.md, "Medidas elétricas"). Entradas escalares `v` e `i` (a versão elétrica é expandida como a do power_meter) e
+ * uma leitura por janela (200 ms por padrão, sem sobreposição, como o power_meter; 0 antes da primeira). `method` escolhe a teoria (`powerMeasures` de core/power-measure.js):
+ *  - ieee1459 (padrão): P, S, P1, Q1, S1 (fundamental), PH, SN, DI, DV, DH (não fundamental), N = √(S² − P²), FP = P/S e cos φ = P1/S1; S² = P1² + Q1² + PH² + DH² + DI² + DV²;
+ *  - fryze: P, S, N = Vrms·Iq, FP, correntes ativa Ia = P/Vrms e não ativa Iq;
+ *  - budeanu: P, S, Q (= Q_B, soma por harmônico), D (= D_B) e FP.
+ */
+BLOCKS.power_split = {
+  feedthrough: () => false, sampleTime: () => 0,
+  widths: (p, inW) => { if (inW.some((w) => w > 1)) throw new Error('fastsim: o separador de potências aceita somente sinais escalares'); return powerSplitOutputs(p).map(() => 1); },
+  defaultWidth: 1,
+  types: (p) => powerSplitOutputs(p).map(() => 'real'),
+  init: (p, c) => {
+    const ids = powerSplitOutputs(p), method = powerSplitMethod(p);
+    const s = { id: c.id, ids, kind: method, tPrev: NaN, cnt: 0, val: Object.fromEntries(ids.map((k) => [k, 0])), ...acWindowInit({ ...p, method }, c, scalar(p.window ?? 0, 'window', c.id)) };
+    if (Number.isFinite(c.tStop) && c.tStop < s.W) c.warn?.(`${c.id}: a simulação (${c.tStop} s) é mais curta que a janela de ${s.W} s: nenhuma leitura (as saídas ficam em 0); simule por mais tempo ou reduza a janela`);
+    if (!c.variable && c.dt * 4 > s.W) c.warn?.(`${c.id}: passo grande demais para a janela de ${s.W} s`);
+    return s;
+  },
+  output: (s, ins, outs) => { for (let k = 0; k < s.ids.length; k++) outs[k][0] = s.val[s.ids[k]]; },
+  update: (s, ins, c) => {
+    if (c.dry) return;
+    const t = c.t, v = ins[0][0], i = ins[1][0];
+    if (!(t > s.tPrev)) {   // primeira amostra, ou instante repetido (evento): vale o último valor
+      if (Number.isNaN(s.tPrev)) { s.tPrev = t; s.bt.push(t); s.bv.push(v); s.bi.push(i); } else { s.bv[s.bv.length - 1] = v; s.bi[s.bi.length - 1] = i; }
+      return;
+    }
+    s.bt.push(t); s.bv.push(v); s.bi.push(i); s.tPrev = t;
+    const tEnd = (s.cnt + 1) * s.W;
+    if (t < tEnd - 1e-12 * s.W) return;
+    const r = acWindowClose(s, tEnd), fin = (x) => (Number.isFinite(x) ? x : 0), g = r.ieee1459, f = r.fryze, b = r.budeanu;
+    const all = s.kind === 'ieee1459' ? { P: r.P, S: r.S, P1: r.P1, Q1: r.Q1, S1: r.S1, PH: g.PH, SN: g.SN, DI: g.DI, DV: g.DV, DH: g.DH, N: r.N, FP: r.FP, cosphi: r.cosphi }
+      : s.kind === 'fryze' ? { P: r.P, S: r.S, N: f.N, FP: r.FP, Ia: f.Ia, Iq: f.Iq } : { P: r.P, S: r.S, Q: b.Q, D: b.D, FP: r.FP };
+    for (const k of s.ids) s.val[k] = fin(all[k]);
+    s.cnt++;
   },
 };
 
