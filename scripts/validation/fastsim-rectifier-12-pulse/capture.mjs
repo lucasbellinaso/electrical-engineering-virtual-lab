@@ -1,0 +1,5 @@
+import {readFileSync,writeFileSync,mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
+import {runModel} from './eevl-capture/assets/js/fastsim/runner.js';import {makeLoader} from './eevl-capture/tests/helpers/harness.mjs';
+const m=JSON.parse(readFileSync('./eevl-capture/experiments/fast-sim/examples/rectifier-12-pulse-scr.json'));m.scripts.post='';const dir=mkdtempSync(join(tmpdir(),'capture-'));let previous='',ids=[],rows=[];
+globalThis.__captureDiodes=(t,names,st)=>{const current=Array.from(st).join('');if(current!==previous){if(!ids.length){ids=names.slice();rows.push([0,...ids.map(()=>0)]);}rows.push([t,...st]);previous=current;}};
+try{let r=await runModel(m,{}, {loader:makeLoader(dir)});writeFileSync('trace.json',JSON.stringify({ids,rows}));writeFileSync('fast-replay-signals.json',JSON.stringify({t:Array.from(r.t),signals:Object.fromEntries(Object.entries(r.signals).map(([k,v])=>[k,Array.from(v)])),times:Object.fromEntries(Object.entries(r.times).map(([k,v])=>[k,Array.from(v)]))}));console.log(JSON.stringify({ids,transitions:rows.length,last:r.t.at(-1)}));}finally{rmSync(dir,{recursive:true,force:true})}

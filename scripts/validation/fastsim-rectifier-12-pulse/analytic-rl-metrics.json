@@ -1,0 +1,32 @@
+{
+  "case": "single SCR, series RL, gate always asserted",
+  "parameters": {
+    "V_peak_V": 100,
+    "frequency_Hz": 50,
+    "R_ohm": 10,
+    "L_H": 0.01,
+    "Ron_ohm": 0.01,
+    "Roff_ohm": 1000000000,
+    "Vf_V": 1,
+    "Ih_A": 0.01
+  },
+  "reference": {
+    "turn_on_s": 0.00003183151915873071,
+    "turn_off_s": 0.010934667534782404,
+    "blocked_current": "approximated as zero; the finite Roff is neglected in the analytical reference"
+  },
+  "cases": [
+    {
+      "dt_s": 0.000002,
+      "samples": 30000,
+      "rms_A": 4.857034639316126e-7,
+      "max_abs_A": 0.0000010114007789052692
+    },
+    {
+      "dt_s": 0.000001,
+      "samples": 60000,
+      "rms_A": 1.3223718072026916e-7,
+      "max_abs_A": 2.528484326358438e-7
+    }
+  ]
+}

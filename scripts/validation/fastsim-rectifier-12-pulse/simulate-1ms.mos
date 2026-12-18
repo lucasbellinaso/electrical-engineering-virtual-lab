@@ -1,0 +1,3 @@
+loadModel(Modelica,{"4.1.0"}); getErrorString();
+loadFile("RectifierValidation.mo"); getErrorString();
+simulate(RectifierValidation, startTime=0, stopTime=0.001, numberOfIntervals=50, tolerance=1e-7, method="ida", outputFormat="csv", simflags="-noEventEmit -lv=LOG_STATS"); getErrorString();

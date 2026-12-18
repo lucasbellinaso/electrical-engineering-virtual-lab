@@ -1,0 +1,10 @@
+--- eevl-work/assets/js/fastsim/engine.js	2026-12-18 11:22:11.049563128 -0300
++++ eevl-capture/assets/js/fastsim/engine.js	2026-12-18 16:36:36.720914666 -0300
+@@ -792,6 +792,7 @@
+         }
+         else st.e.step(xe, ue, sw, ye);
+       } catch (error) { throw electricalError(error); }
++      if (globalThis.__captureDiodes) globalThis.__captureDiodes(c.t + dt, E.net.diodeIds, st.e.diodeStates);
+       // Direct feedthrough at the recording instant uses endpoint inputs, not interval averages.
+       if (endpoint) {
+         for (let i = 0; i < E.inputs.length; i++) {
