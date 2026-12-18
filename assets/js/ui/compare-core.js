@@ -1,0 +1,78 @@
+// Comparison of two saved-run records (saved-runs.js): parameter and workspace differences, the common signals and the error of one signal
+// (current - reference) with the metrics offered in the Compare tab. Pure functions, no DOM, no app code (shared by Fast Sim and, later, Spice).
+// A "run" here is any {series:[{label,x,y,discrete?}], workspace:[{name,kind,rows,cols,last}], params:{key:value}}.
+
+/** Linear interpolation of (xs, ys) at each xq (xs ascending). NaN outside [xs[0], xs.at(-1)]. `hold` keeps the last sample instead (discrete signals). */
+export function resample(xs, ys, xq, hold = false) {
+  const n = xs.length, out = new Float64Array(xq.length);
+  for (let i = 0; i < xq.length; i++) {
+    const q = xq[i];
+    if (!n || !(q >= xs[0]) || q > xs[n - 1]) { out[i] = NaN; continue; }
+    let lo = 0, hi = n - 1;   // last index with xs[lo] <= q
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (xs[m] <= q) lo = m; else hi = m; }
+    if (n === 1 || q >= xs[n - 1]) { out[i] = ys[n - 1]; continue; }
+    const x0 = xs[lo], x1 = xs[lo + 1];
+    out[i] = hold || x1 === x0 ? ys[lo] : ys[lo] + (ys[lo + 1] - ys[lo]) * (q - x0) / (x1 - x0);
+  }
+  return out;
+}
+
+/** Parameters that differ: [{key, ref, cur, same}] sorted by key. `all` also lists the equal ones; a key present in one run only has `undefined` on the other. */
+export function diffParams(ref, cur, {all = false} = {}) {
+  const keys = [...new Set([...Object.keys(ref ?? {}), ...Object.keys(cur ?? {})])].sort();
+  const rows = keys.map((key) => ({key, ref: ref?.[key], cur: cur?.[key], same: Object.is(ref?.[key], cur?.[key]) || ref?.[key] === cur?.[key]}));
+  return all ? rows : rows.filter((r) => !r.same);
+}
+
+/** Scalar workspace variables of both runs: [{name, ref, cur, diff, pct}] ordered by |pct| (largest change first). pct is null when the reference is 0. */
+export function diffWorkspace(ref, cur, {all = false} = {}) {
+  const scalar = (rows) => new Map((rows ?? []).filter((w) => w.kind === 'var' && (w.rows ?? 1) === 1 && (w.cols ?? 1) === 1 && Number.isFinite(w.last)).map((w) => [w.name, w.last]));
+  const a = scalar(ref), b = scalar(cur), out = [];
+  for (const [name, c] of b) {
+    if (!a.has(name)) continue;
+    const r = a.get(name), diff = c - r;
+    out.push({name, ref: r, cur: c, diff, pct: r !== 0 ? 100 * diff / Math.abs(r) : (diff === 0 ? 0 : null)});
+  }
+  const rank = (x) => (x.pct === null ? Infinity : Math.abs(x.pct));
+  const rows = out.sort((p, q) => rank(q) - rank(p) || p.name.localeCompare(q.name));
+  return all ? rows : rows.filter((r) => r.diff !== 0);
+}
+
+/** Labels of the signals present in both runs, in the order of `cur`. */
+export const commonSignals = (ref, cur) => cur.series.filter((s) => ref.series.some((q) => q.label === s.label)).map((s) => s.label);
+
+/**
+ * Error of one signal over the time window both runs cover. The reference is resampled at the instants of the current run (for the
+ * calculation only; the plot shows the original points). Returns null when the signal is missing or the windows do not overlap.
+ * -> {x, cur, ref, err, t0, t1}
+ */
+export function compareSignal(ref, cur, label) {
+  const a = ref.series.find((s) => s.label === label), b = cur.series.find((s) => s.label === label);
+  if (!a || !b || !a.x.length || !b.x.length) return null;
+  const t0 = Math.max(a.x[0], b.x[0]), t1 = Math.min(a.x[a.x.length - 1], b.x[b.x.length - 1]);
+  if (!(t1 >= t0)) return null;
+  const xi = [], yi = [];
+  for (let i = 0; i < b.x.length; i++) if (b.x[i] >= t0 && b.x[i] <= t1) { xi.push(b.x[i]); yi.push(b.y[i]); }
+  if (!xi.length) return null;
+  const x = Float64Array.from(xi), cy = Float64Array.from(yi), ry = resample(a.x, a.y, x, !!a.discrete);
+  const err = new Float64Array(x.length);
+  for (let i = 0; i < x.length; i++) err[i] = cy[i] - ry[i];
+  return {x, cur: cy, ref: ry, err, t0, t1, partial: t0 > Math.min(a.x[0], b.x[0]) || t1 < Math.max(a.x[a.x.length - 1], b.x[b.x.length - 1])};
+}
+
+/** Time-weighted RMS (trapezoids) of f over x; plain RMS when x has a single point. */
+function rmsOver(x, f) {
+  const n = x.length; if (n === 1) return Math.abs(f[0]);
+  let s = 0;
+  for (let i = 1; i < n; i++) s += 0.5 * (f[i] * f[i] + f[i - 1] * f[i - 1]) * (x[i] - x[i - 1]);
+  const T = x[n - 1] - x[0];
+  return T > 0 ? Math.sqrt(s / T) : Math.abs(f[0]);
+}
+
+/** Metrics of the drop-down list. `fn(cmp)` takes the result of compareSignal; value in the unit of the signal. Overshoot and settling time come later. */
+export const METRICS = Object.freeze([
+  {id: 'maxError', fn: (c) => c.err.reduce((m, e) => (Math.abs(e) > Math.abs(m) ? e : m), 0)},   // signed value of the largest |error|
+  {id: 'rmsError', fn: (c) => rmsOver(c.x, c.err)},
+  {id: 'finalDiff', fn: (c) => c.err[c.err.length - 1]},
+]);
+export const metricValue = (id, cmp) => METRICS.find((m) => m.id === id)?.fn(cmp) ?? NaN;

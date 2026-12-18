@@ -2597,6 +2597,8 @@
         "assets/js/source-map.js",
         "assets/js/ui/canvas-workspace.js",
         "assets/js/ui/code-editor.js",
+        "assets/js/ui/compare-core.js",
+        "assets/js/ui/compare-panel.js",
         "assets/js/ui/console-panel.js",
         "assets/js/ui/context-menu.js",
         "assets/js/ui/doc-tabs.js",

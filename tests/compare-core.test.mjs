@@ -1,0 +1,109 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {resample, compareSignal, metricValue, diffParams, diffWorkspace, commonSignals} from '../assets/js/ui/compare-core.js';
+
+const linspace = (a, b, n) => Float64Array.from({length: n}, (_, i) => a + (b - a) * i / (n - 1));
+const near = (actual, expected, tol, msg = '') => assert.ok(Math.abs(actual - expected) <= tol, `${msg} got ${actual}, expected ${expected} ± ${tol}`);
+const sig = (label, x, y, discrete) => ({label, x, y, discrete});
+const run = (series, workspace = [], params = {}) => ({series, workspace, params});
+
+test('sine vs same sine + 0.1 on grids of 2001 and 1001 points: max, RMS and final error are 0.1', () => {
+  const f = (t) => Math.sin(2 * Math.PI * 5 * t);
+  const xr = linspace(0, 1, 2001), xc = linspace(0, 1, 1001);
+  const ref = run([sig('v', xr, xr.map(f))]);
+  const cur = run([sig('v', xc, xc.map((t) => f(t) + 0.1))]);
+  const c = compareSignal(ref, cur, 'v');
+  near(metricValue('maxError', c), 0.1, 1e-4, 'maxError');
+  near(metricValue('rmsError', c), 0.1, 1e-4, 'rmsError');
+  near(metricValue('finalDiff', c), 0.1, 1e-4, 'finalDiff');
+  assert.equal(c.partial, false);
+});
+
+test('sine vs sine shifted by phi: max error 2|sin(phi/2)|, RMS sqrt(2)|sin(phi/2)|', () => {
+  const phi = 1, x = linspace(0, 2 * Math.PI, 2001);
+  const ref = run([sig('v', x, x.map((t) => Math.sin(t)))]);
+  const cur = run([sig('v', x, x.map((t) => Math.sin(t + phi)))]);
+  const c = compareSignal(ref, cur, 'v');
+  near(Math.abs(metricValue('maxError', c)), 2 * Math.abs(Math.sin(phi / 2)), 1e-3, 'maxError');
+  near(metricValue('rmsError', c), Math.SQRT2 * Math.abs(Math.sin(phi / 2)), 1e-3, 'rmsError');
+});
+
+test('exponential tau=1 vs tau=2 on [0,10]: final difference, and largest error of 1/4 at t = 2 ln 2', () => {
+  const x = linspace(0, 10, 10001);
+  const step = (tau) => x.map((t) => 1 - Math.exp(-t / tau));
+  const ref = run([sig('v', x, step(2))]), cur = run([sig('v', x, step(1))]);
+  const c = compareSignal(ref, cur, 'v');
+  near(metricValue('finalDiff', c), (1 - Math.exp(-10)) - (1 - Math.exp(-5)), 1e-3, 'finalDiff');
+  near(metricValue('maxError', c), 0.25, 1e-3, 'maxError');
+  let k = 0;
+  for (let i = 1; i < c.err.length; i++) if (Math.abs(c.err[i]) > Math.abs(c.err[k])) k = i;
+  near(c.x[k], 2 * Math.log(2), 1e-2, 'instant of max error');
+});
+
+test('resample: linear interpolation is exact for a straight line', () => {
+  const xs = [0, 1, 2, 3], ys = xs.map((x) => 2 * x + 1);
+  const out = resample(xs, ys, [0.5, 1.5, 2.7]);
+  near(out[0], 2, 1e-12); near(out[1], 4, 1e-12); near(out[2], 6.4, 1e-12);
+});
+
+test('resample: NaN outside [first, last]', () => {
+  const out = resample([0, 1, 2], [5, 7, 9], [-1, 2.5, 3]);
+  assert.ok(Number.isNaN(out[0]) && Number.isNaN(out[1]) && Number.isNaN(out[2]));
+});
+
+test('resample: hold keeps the previous sample for discrete signals', () => {
+  const xs = [0, 1, 2], ys = [5, 7, 9];
+  assert.deepEqual([...resample(xs, ys, [0, 0.5, 1, 1.5, 2], true)], [5, 5, 7, 7, 9]);
+  assert.deepEqual([...resample(xs, ys, [0.5], false)], [6]);
+});
+
+test('compareSignal: a shorter cur window is partial; windows without overlap or a missing label give null', () => {
+  const ref = run([sig('v', linspace(0, 10, 1001), linspace(0, 10, 1001))]);
+  const cur = run([sig('v', linspace(2, 5, 301), linspace(2, 5, 301))]);
+  const c = compareSignal(ref, cur, 'v');
+  assert.equal(c.partial, true);
+  assert.equal(c.t0, 2); assert.equal(c.t1, 5);
+  assert.equal(c.x.length, 301);
+  assert.ok(c.err.every((e) => Math.abs(e) < 1e-12));
+  assert.equal(compareSignal(run([sig('v', [0, 1], [0, 1])]), run([sig('v', [2, 3], [0, 1])]), 'v'), null);
+  assert.equal(compareSignal(ref, cur, 'missing'), null);
+});
+
+test('diffParams lists only changed keys, one-sided keys included; all:true lists everything', () => {
+  const ref = {R: 10, C: 1e-6, L: 'x'}, cur = {R: 10, C: 2e-6, K: 3};
+  const d = diffParams(ref, cur);
+  assert.deepEqual(d.map((r) => r.key), ['C', 'K', 'L']);
+  assert.deepEqual(d[1], {key: 'K', ref: undefined, cur: 3, same: false});
+  assert.deepEqual(d[2], {key: 'L', ref: 'x', cur: undefined, same: false});
+  const all = diffParams(ref, cur, {all: true});
+  assert.deepEqual(all.map((r) => r.key), ['C', 'K', 'L', 'R']);
+  assert.equal(all[3].same, true);
+});
+
+test('diffWorkspace: scalar vars on both sides, sorted by |pct|, pct null when ref is 0', () => {
+  const ref = [
+    {name: 'V', kind: 'var', last: 2}, {name: 'I', kind: 'var', last: 0}, {name: 'P', kind: 'var', last: 4},
+    {name: 'Z', kind: 'var', last: 0}, {name: 'Vec', kind: 'var', rows: 3, cols: 1, last: 1},
+    {name: 'Gone', kind: 'var', last: 1}, {name: 'Sig', kind: 'plot', last: 1},
+  ];
+  const cur = [
+    {name: 'V', kind: 'var', last: 3}, {name: 'I', kind: 'var', last: 0.5}, {name: 'P', kind: 'var', last: 3},
+    {name: 'Z', kind: 'var', last: 0}, {name: 'Vec', kind: 'var', rows: 3, cols: 1, last: 9},
+    {name: 'New', kind: 'var', last: 7}, {name: 'Sig', kind: 'var', last: 5},
+  ];
+  const d = diffWorkspace(ref, cur);
+  assert.deepEqual(d.map((r) => r.name), ['I', 'V', 'P']);
+  assert.equal(d[0].pct, null);
+  assert.equal(d[1].pct, 50);
+  assert.equal(d[2].pct, -25);
+  assert.equal(d[1].diff, 1);
+  const all = diffWorkspace(ref, cur, {all: true});
+  assert.deepEqual(all.map((r) => r.name), ['I', 'V', 'P', 'Z']);
+  assert.equal(all[3].pct, 0);
+});
+
+test('commonSignals: labels present in both runs, in the order of cur', () => {
+  const ref = run([sig('v', [0], [0]), sig('old', [0], [0]), sig('i', [0], [0])]);
+  const cur = run([sig('i', [0], [0]), sig('v', [0], [0]), sig('new', [0], [0])]);
+  assert.deepEqual(commonSignals(ref, cur), ['i', 'v']);
+});

@@ -27,8 +27,9 @@ import {initDockShell, stackChromePx} from '../../assets/js/ui/editor-shell.js?v
 import {mountConsolePanel} from '../../assets/js/ui/console-panel.js?v=1.1.183';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
 import {estimateBytes} from '../../assets/js/ui/state-size.js?v=1.1.183';
-import {createSavedRuns, overlayRuns} from '../../assets/js/ui/saved-runs.js?v=1.1.183';
+import {createSavedRuns, overlayRuns, snapshotRun} from '../../assets/js/ui/saved-runs.js?v=1.1.183';
 import {createSavedRunsPanel} from '../../assets/js/ui/saved-runs-panel.js?v=1.1.183';
+import {createComparePanel} from '../../assets/js/ui/compare-panel.js?v=1.1.183';
 import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.183';
 import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.183';
 import {enhanceIntegerField} from '../../assets/js/ui/int-stepper.js?v=1.1.183';
@@ -160,13 +161,14 @@ function restoreSim(state) {
   clearSimulationResults({silent: true});
   figures.importState(state?.figures ?? null);
   nextFig = state?.nextFig ?? 1;
-  if (!state) { lastStatsArgs = null; return; }
+  if (!state) { lastStatsArgs = null; renderCompare(); return; }
   lastResult = state.lastResult; window.__fastSimLastResult = lastResult;
   if (lastResult) showWorkspace(lastResult);
   shownFigs = [...state.shownFigs]; wsFig = state.wsFig; sigInfo = state.sigInfo ?? {}; simStale = !!state.stale;
   lastStatsArgs = state.stats ?? null;
   if (lastStatsArgs) showStats(...lastStatsArgs);
   netMemo.state = null; try { view.refresh(); } catch { /* the drawing refreshes with the next edit */ }
+  renderCompare();
 }
 
 // Project tabs (assets/js/ui/doc-tabs.js): each open project keeps a snapshot of its model; the bar shows with two or more.
@@ -1209,25 +1211,41 @@ function wireInfo(wireId) {
   return netMemo.byWire.get(wireId);
 }
 // ---------- saved runs (in memory, per tab): snapshots of a finished run to overlay on later ones ----------
-const savedRuns = createSavedRuns({onChange: () => { runsPanel?.render(); syncSaveRun(); }});
-let runsPanel = null;
+const savedRuns = createSavedRuns({onChange: () => { runsPanel?.render(); syncSaveRun(); renderCompare(); }});
+let runsPanel = null, comparePanel = null, wsTab = 'ws';
 function syncSaveRun() { const b = $('#ws-saverun'); if (b) b.disabled = !lastResult?.signals || running(); }
-function saveCurrentRun() {
-  const r = lastResult;
-  if (!r?.signals || running()) { say(tr('runs.noResult')); return; }
+/** Series, workspace and flat parameters of the current result, as saved-runs.js takes them to save or to compare. */
+function currentRunData() {
+  const r = lastResult; if (!r?.signals) return null;
   const series = Object.keys(r.signals).flatMap((n) => signalSeries(n, r.signals[n]).map(({label, y}) => ({label, y, x: r.times?.[n] ?? r.t, discrete: !!r.times?.[n]})));
   const params = {};
   for (const w of r.workspace ?? []) if (w.kind === 'var' && w.rows === 1 && w.cols === 1 && Number.isFinite(w.last)) params[w.name] = w.last;
   for (const [k, v] of Object.entries(an)) if (typeof v === 'number' || typeof v === 'string') params['sim.' + k] = v;
-  const {run, dropped} = savedRuns.save({series, workspace: r.workspace ?? [], params});
+  return {series, workspace: r.workspace ?? [], params};
+}
+function saveCurrentRun() {
+  const data = running() ? null : currentRunData();
+  if (!data) { say(tr('runs.noResult')); return; }
+  const {run, dropped} = savedRuns.save(data);
   if (!run) { say(tr('runs.tooBig')); return; }
   say(tr('runs.saved', {name: run.name}) + (dropped.length ? ' ' + tr('runs.dropped', {names: dropped.join(', ')}) : ''));
+}
+/** Workspace | Compare tabs of the right panel. The Compare tab is drawn only while it is visible (it copies the current result). */
+function setWsTab(tab) {
+  wsTab = tab;
+  for (const b of document.querySelectorAll('#ws-tabs [role=tab]')) { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
+  $('#ws-scroll').hidden = tab !== 'ws'; $('#compare-pane').hidden = tab !== 'cmp'; $('#dock-right-body').classList.toggle('fs-cmp-on', tab === 'cmp'); $('#ws-filter').style.display = tab === 'cmp' ? 'none' : '';
+  renderCompare();
+}
+function renderCompare() {
+  if (wsTab !== 'cmp' || !comparePanel) return;
+  comparePanel.render();
 }
 /** Ticking or unticking a saved run redraws the figure of the workspace with the new set of dashed curves. */
 function replotOverlay() { if (wsFig && lastPlotNames.length && lastResult?.signals) plotSignals(lastPlotNames); }
 function showWorkspace(msg) {
   lastResult = msg; wsFig = 0; lastPlotNames = [];
-  syncSaveRun();
+  syncSaveRun(); renderCompare();
   wsPanel.setRows([...(msg.workspace ?? []), ...summarizeSignals(msg.t, msg.signals, msg.rates)]);
 }
 
@@ -1454,6 +1472,8 @@ async function boot() {
       }},
     ];
   }});
+  comparePanel = createComparePanel({host: $('#compare-pane'), store: savedRuns, getCurrent: () => { const d = currentRunData(); return d && snapshotRun(d); }, tr});
+  for (const b of document.querySelectorAll('#ws-tabs [role=tab]')) b.addEventListener('click', () => setWsTab(b.dataset.tab));
   runsPanel = createSavedRunsPanel({host: $('#saved-runs'), store: savedRuns, tr, onSelect: replotOverlay});
   $('#ws-saverun').addEventListener('click', saveCurrentRun);
   projectTabs.registerState('savedRuns', {capture: () => savedRuns.exportState(), restore: (st) => { savedRuns.importState(st); runsPanel.setSelected([]); }, size: estimateBytes});
@@ -1473,7 +1493,7 @@ async function boot() {
     if (k) openSub(k); else if (fn) openScriptFunction(fn);
   });
   $('#language').addEventListener('change', (e) => {
-    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); syncSimIcon(); shell.refreshLabels(); folderSearch?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); modelPanel.refreshLabels(); showSimFields(); simulationSummary?.refresh(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
+    lang = e.target.value; store.set('eevl-language', lang); translateStatic(); fillExamples(); syncSimIcon(); shell.refreshLabels(); renderCompare(); folderSearch?.refreshLabels(); folder.refreshLabels(); wsPanel.refreshLabels(); buildPalette(); view.refresh(); probeLayer.redraw(); modelPanel.refreshLabels(); showSimFields(); simulationSummary?.refresh(); showScript(); subPanel.refreshLabels(); renderCrumb(); textEditor?.setLabel(tr('text.label')); refreshTextState();
   });
   const on = (id, fn) => $(id).addEventListener('click', fn);
   on('#tool-select', () => view.setTool('select'));

@@ -149,3 +149,17 @@
 .fs-runs{padding:4px 10px;border-bottom:1px solid var(--line);font-size:12px}.fs-runs[hidden]{display:none}
 .fs-runs-title{margin:0 0 2px;font-size:12px;color:var(--muted)}.fs-runs-list{list-style:none;margin:0 0 4px;padding:0}
 .fs-run{display:flex;align-items:center;gap:6px;padding:1px 0}.fs-run-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.fs-ws-tabs{display:flex;gap:4px;padding:2px 10px 0;border-bottom:1px solid var(--line)}
+.fs-cmp{padding:6px 10px;font-size:12px;overflow:auto}.fs-cmp[hidden]{display:none}
+.fs-cmp-bar{display:flex;flex-wrap:wrap;gap:8px}.fs-cmp-field{display:flex;flex-direction:column;gap:2px}
+.fs-cmp-title{margin:10px 0 4px;font-size:12px;color:var(--muted)}.fs-cmp-metric{margin:4px 0;font-weight:600}
+.fs-cmp-table{width:100%}.fs-cmp-table td{font-variant-numeric:tabular-nums}
+.fs-cmp-chart{width:100%;max-width:480px;height:auto;color:inherit}
+.fs-cmp-frame{fill:none;stroke:var(--line)}.fs-cmp-tick{font-size:9px;fill:currentColor;opacity:.7}
+.fs-cmp-ref{fill:none;stroke:currentColor;stroke-width:1.4;stroke-dasharray:5 3;opacity:.75}.fs-cmp-cur{fill:none;stroke:var(--accent,#1f6feb);stroke-width:1.6}
+.fs-cmp-err{fill:none;stroke:#c2410c;stroke-width:1.4}.fs-cmp-zero{stroke:currentColor;opacity:.3;stroke-dasharray:2 2}
+/* Compare tab open: the Workspace panel takes the whole dock (the tab draws its own chart); the figures come back with the Workspace tab */
+#dock-right-body.fs-cmp-on #panel-workspace{flex:1 1 auto}
+#dock-right-body.fs-cmp-on #split-ws,#dock-right-body.fs-cmp-on #fig-host{display:none}
+.fs-cmp{flex:1 1 auto;min-height:0}

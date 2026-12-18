@@ -17,11 +17,13 @@ export function createSavedRunsPanel({host, store, tr, onSelect = () => {}}) {
       const cb = mk('input'); cb.type = 'checkbox'; cb.id = id; cb.checked = chosen.has(r.id);
       cb.addEventListener('change', () => { cb.checked ? chosen.add(r.id) : chosen.delete(r.id); onSelect([...chosen]); });
       const label = mk('label', 'fs-run-name', r.name); label.htmlFor = id; label.title = `${new Date(r.time).toLocaleTimeString()} · ${mb(r.bytes)}${r.decimated ? ' · ' + tr('runs.decimated') : ''}`;
+      const star = mk('button', 'ce-btn fs-mini fs-run-star', store.reference() === r.id ? '★' : '☆'); star.type = 'button'; star.setAttribute('aria-pressed', String(store.reference() === r.id)); star.title = tr('runs.reference');
+      star.addEventListener('click', () => store.setReference(store.reference() === r.id ? null : r.id));
       const ren = mk('button', 'ce-btn fs-mini', tr('runs.rename')); ren.type = 'button';
       ren.addEventListener('click', () => { const n = globalThis.prompt?.(tr('runs.renamePrompt'), r.name); if (n) store.rename(r.id, n); });
       const del = mk('button', 'ce-btn fs-mini', tr('runs.remove')); del.type = 'button'; del.setAttribute('aria-label', `${tr('runs.remove')} ${r.name}`);
       del.addEventListener('click', () => { const was = chosen.delete(r.id); store.remove(r.id); if (was) onSelect([...chosen]); });
-      li.append(cb, label, ren, del); ul.append(li);
+      li.append(cb, label, star, ren, del); ul.append(li);
     }
     const all = mk('button', 'ce-btn fs-mini', tr('runs.clear')); all.type = 'button';
     all.addEventListener('click', () => { const had = chosen.size; chosen.clear(); store.clear(); if (had) onSelect([]); });
