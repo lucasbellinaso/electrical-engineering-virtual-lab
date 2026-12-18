@@ -120,5 +120,13 @@ export function createModelPanel({host, tr, onChange = () => {}}) {
     };
   }
   refreshLabels();
-  return {setModel, getTables, hasErrors, refreshLabels};
+  /** Focuses the value of the row `name` of the section ('constants' | 'parameters' | 'states') and scrolls it into view; false when there is none. */
+  function focusRow(section, name) {
+    const i = rows[section]?.findIndex((r) => r.name === name) ?? -1;
+    const input = i < 0 ? null : bodies[section].children[i]?.querySelector('input[data-col="value"], input[data-col="expr"]');
+    if (!input) return false;
+    input.scrollIntoView({block: 'center'}); input.focus(); input.select?.();
+    return true;
+  }
+  return {setModel, getTables, hasErrors, refreshLabels, focusRow};
 }

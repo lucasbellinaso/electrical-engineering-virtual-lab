@@ -39,6 +39,8 @@ import {createWorkspacePanel} from './workspace-panel.js?v=1.1.183';
 import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, simulationTimes, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.183';
 import {createModelPanel} from './model-panel.js?v=1.1.183';
 import {appendScriptLines} from '../../assets/js/ui/context-menu.js?v=1.1.183';
+import {viewBoxToShow, sceneBox} from '../../assets/js/ui/workspace-origin.js?v=1.1.183';
+import {fastSimOrigin} from '../../assets/js/fastsim/signal-origin.js?v=1.1.183';
 import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
 import {createSubmodelPanel} from './submodel-panel.js?v=1.1.183';
 import {createFastsimRegistry, subKeyOf, subTypeName, extractSubmodel, sameConnectivity, newSubmodel, renameSubmodel, reconcileModel, submodelUsers, KEY_RE} from '../../assets/js/fastsim/submodel.js';
@@ -1215,6 +1217,39 @@ function buildSimpleCPanel(comp, {h,t,get,apply}) {
   return h('div',{class:'fs-simple-c-panel'},button,status);
 }
 
+
+// ---------- Workspace > "Show origin" (as the Highlight of Simulink) ----------
+/** Selects `keys` in the diagram and scrolls the view to the components `ids` when they are off screen. */
+function revealInDiagram(keys, ids) {
+  mobile?.showPanel('canvas');
+  view.setSelection(keys);
+  const next = viewBoxToShow(view.getViewBox(), sceneBox(view.getScene(), ids));
+  if (next) view.setViewBox(next);
+}
+/** Takes the person to where the Workspace row `row` came from: the meter / probe / block of a signal, the script line or the model entry of a variable. */
+function showOrigin(row) {
+  const m = captureContext();   // tables, the script on screen and the diagram as they are now
+  const o = fastSimOrigin(row.name, {components: doc.state.components, probes: probeList(), constants: m.constants, parameters: m.parameters, scripts: m.scripts}, {kind: row.kind, group: row.group});
+  if (!o) { say(tr('ws.originNone', {name: row.name})); return; }
+  if (o.kind === 'component') { revealInDiagram([`c:${o.id}`], [o.id]); say(tr('ws.originComponent', {name: row.name, id: o.id})); return; }
+  if (o.kind === 'wire-probe') {
+    const dot = o.net.lastIndexOf('.'), cid = dot > 0 && doc.getComponent(o.net.slice(0, dot)) ? o.net.slice(0, dot) : null;
+    const net = cid ? null : doc.nets().find((n) => n.id === o.net);
+    if (cid) revealInDiagram([`c:${cid}`], [cid]);
+    else if (net) revealInDiagram(net.wires.map((w) => `w:${w}`), []);
+    else { say(tr('ws.originNone', {name: row.name})); return; }
+    say(tr('ws.originProbe', {name: row.name, net: o.net})); return;
+  }
+  if (o.kind === 'model') {
+    shell.expand('left'); mobile?.showPanel('model'); selectTab('edit', 'model');
+    modelPanel.focusRow(o.section, o.name); say(tr('ws.originModel', {name: o.name})); return;
+  }
+  shell.expand('left'); mobile?.showPanel('model'); selectTab('edit', 'scripts');
+  const list = tabLists.scripts; list.select(list.tabs.find((t) => t.dataset.script === o.role));
+  codeEditor.refresh(); codeEditor.reveal(o.from, o.to); codeEditor.focus?.();
+  say(tr('ws.originScript', {name: row.name, script: tr(o.role === 'init' ? 'script.init' : 'script.post')}));
+}
+
 // ---------- script block -> its function definition ----------
 const SAMPLED_FN = new Set(['nl_resistor', 'sat_inductor', 'nl_capacitor']);
 /** Name of the user function a block calls (script blocks; sampled nonlinear blocks in `fn` mode), or null. */
@@ -1353,6 +1388,7 @@ async function boot() {
     const sig = row.kind === 'signal', id = row.name.replace(/[^A-Za-z0-9_]/g, '_');
     const lines = sig ? ['figure;', `plot(t, ${id});`, `title('${row.name}'); grid on;`] : ['figure;', `plot(${row.name});`, `title('${row.name}'); grid on;`];
     return [
+      {id: 'origin', label: tr('ws.menuOrigin'), run: () => showOrigin(row)},
       ...(sig ? [{id: 'plot', label: tr('ws.menuPlot'), run: () => plotSignals([row.name])}, {id: 'plot-new', label: tr('ws.menuPlotNew'), run: () => plotSignals([row.name], {fresh: true})}] : []),
       {id: 'write', label: tr('ws.menuWrite'), run: () => {
         if (codeEditor) ctxModel().scripts[script] = codeEditor.getText();

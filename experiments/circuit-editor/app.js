@@ -34,6 +34,8 @@ import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasPro
 import {canvasSvg, exportCanvas} from '../../assets/js/editor/view/canvas-export.js?v=1.1.183';
 import {initSimulation} from './simulation.js?v=1.1.183';
 import {appendScriptLines} from '../../assets/js/ui/context-menu.js?v=1.1.183';
+import {viewBoxToShow, sceneBox} from '../../assets/js/ui/workspace-origin.js?v=1.1.183';
+import {spiceOrigin} from '../../assets/js/circuits/signal-origin.js?v=1.1.183';
 import {mountScriptsPanel} from './scripts-panel.js?v=1.1.183';
 import {initNetlistPanel} from './netlist-panel.js?v=1.1.183';
 import {netlistNodeNames, displayNodeName} from './op-names.js?v=1.1.183';
@@ -303,6 +305,23 @@ async function runOperatingPoint() {
   }
 }
 
+/** Workspace > "Show origin" (as the Highlight of Simulink): the meter / probe of a signal in the diagram, or the line of the script that defines a variable. */
+function showOrigin(row) {
+  let meters = [];
+  try { const n = buildNetlist(doc, {probes: true}); meters = metersOf(doc.state.components, n.text); } catch (e) { if (!(e instanceof NetlistError)) throw e; }
+  const o = spiceOrigin(row.name, row, {components: doc.state.components, meters, scripts: {init: view.scriptText('init'), post: view.scriptText('post')}});
+  if (!o) { saying(tr('ws.originNone', {name: row.name})); return; }
+  if (o.kind === 'component') {
+    mobile.showPanel('canvas'); view.setSelection([`c:${o.id}`]);
+    const next = viewBoxToShow(view.getViewBox(), sceneBox(view.getScene(), [o.id]));
+    if (next) view.setViewBox(next);
+    saying(tr('ws.originComponent', {name: row.name, id: o.id})); return;
+  }
+  $('#ltab-scripts')?.click();
+  scriptsPanel?.reveal(o.role, o.from, o.to);
+  saying(tr('ws.originScript', {name: row.name, script: tr(o.role === 'init' ? 'script.init' : 'script.post')}));
+}
+
 // ---------- Warnings / Output panel (assets/js/ui/console-panel.js, shared with Fast Sim) ----------
 // Warnings: errors and warnings of the operating point, the analyses, the scripts and the files (and "Shortcuts and gestures"). Output: the run log (solves, analyses, `.meas` values, script output, files opened / saved).
 // The status lines of the Workspace (#op-result) and of the analysis (#an-status) keep showing the latest result; the panel keeps the history.
@@ -523,9 +542,11 @@ async function boot() {
     return ax ? ['figure;', `plot(${ax[0]}, ${ax[1]});`, `title('${row.name}'); grid on;`] : null;
   };
   wsView = createWorkspaceView({head: $('#ws-head'), body: $('#ws-body'), table: $('#ws-table'), empty: $('#ws-empty'), filterHost: $('#ws-filter'), tr, menu: (row) => {
-    if (row.meas) return [];   // a .meas value is not a signal to plot
+    const origin = {id: 'origin', label: tr('ws.menuOrigin'), run: () => showOrigin(row)};
+    if (row.meas) return [];   // a .meas value is not a signal to plot (its directive is not shown by any component)
     const lines = plotLines(row), ready = row.group !== 'result' ? true : !!(results?.last?.signals ?? opSignals);
     return [
+      origin,
       {id: 'plot', label: tr('ws.menuPlot'), disabled: !lines || !ready, run: async () => {
         const r = await runFinalScript(doc.getComponent(view.scriptOf('init'))?.params.text ?? '', lines.join(' '), results?.last?.signals ?? opSignals ?? {});
         if (r.ok && r.figureOps?.length) { results.showScriptFigures(r.figureOps); if (mobile.isPhone()) mobile.showPanel('op'); }

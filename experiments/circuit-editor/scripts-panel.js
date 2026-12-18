@@ -65,5 +65,7 @@ export async function mountScriptsPanel({view, stack, host, t, hasResults = () =
   }
   const unsub = stack.subscribe(() => { sync(); });
   sync();
-  return {sync, flush: () => roles.forEach(flush), start: START, destroy() { unsub(); for (const role of roles) { clearTimeout(ui[role].timer); ui[role].editor.destroy?.(); } host.replaceChildren(); }};
+  /** Selects [from, to) of the script `role` in its editor and scrolls it into view (the text is first brought up to date with the document). */
+  const reveal = (role, from, to) => { flush(role); sync(); ui[role]?.editor.reveal?.(from, to); };
+  return {sync, reveal, flush: () => roles.forEach(flush), start: START, destroy() { unsub(); for (const role of roles) { clearTimeout(ui[role].timer); ui[role].editor.destroy?.(); } host.replaceChildren(); }};
 }
