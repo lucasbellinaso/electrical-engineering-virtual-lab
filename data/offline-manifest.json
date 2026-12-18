@@ -2788,6 +2788,7 @@
         "assets/js/editor/wire-quality.js",
         "assets/js/engineering-notation.js",
         "assets/js/fastsim/analysis.js",
+        "assets/js/fastsim/blackbox-wasm.js",
         "assets/js/fastsim/blocks.js",
         "assets/js/fastsim/component-models.js",
         "assets/js/fastsim/devices.js",
