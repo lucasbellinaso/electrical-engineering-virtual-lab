@@ -532,7 +532,28 @@ export function fastsimSymbolRenderer(component, {document: doc = document} = {}
   if (drawn) drawn(ctx);
   else blockBody(ctx, spec, component);
   pinDots(add, spec, W);
+  measureArrow(add, spec, p);
   return {node: g, bbox: {x: 0, y: 0, w: W, h: H}, valueText: valueText(component), internalDisplayText: ['gain', 'tf', 'ss', 'nlss', 'constant', 'mathfn', 'script', 'simple_c', 'expression'].includes(component.type) && !!component.display?.text};
+}
+/**
+ * Reference direction of a measured current (`measure` = i or vi): a small arrow beside the body, along the line from the first terminal to the second,
+ * the direction of the inline 0 V ammeter (a positive current enters by the first terminal). It turns with the component. Pure geometry: `measureArrowGeometry`.
+ */
+export function measureArrowGeometry(ports) {
+  const [a, b] = ports ?? [];
+  if (!a || !b) return null;
+  const vx = b.offset.x - a.offset.x, vy = b.offset.y - a.offset.y, len = Math.hypot(vx, vy);
+  if (!(len > 24)) return null;
+  const ux = vx / len, uy = vy / len, nx = uy, ny = -ux;   // normal: to the upper side for a component drawn left to right
+  const k = 0.5 * len, off = 11;
+  const tx = a.offset.x + ux * (k + 6) + nx * off, ty = a.offset.y + uy * (k + 6) + ny * off;   // tip
+  return {tip: {x: tx, y: ty}, tail: {x: tx - ux * 14, y: ty - uy * 14}, dir: {x: ux, y: uy}};
+}
+function measureArrow(add, spec, params) {
+  if (!/i/.test(String(params?.measure ?? '')) || spec.ports.length !== 2 || spec.ports.some((q) => q.domain !== 'electrical')) return;
+  const g = measureArrowGeometry(spec.ports);
+  if (!g) return;
+  add('path', {d: `M${g.tail.x} ${g.tail.y}L${g.tip.x} ${g.tip.y}${openArrow(g.tip.x, g.tip.y, g.dir.x, g.dir.y)}`, class: 'fs-arrow fs-measure-arrow', fill: 'none'});
 }
 /** Blocks that draw their own input arrowheads on the body (sum / product / divide). */
 const OWN_ARROWS = new Set(['gain', 'sum', 'product', 'divide', 'compare', 'latch']);
