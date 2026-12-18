@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" role="img" aria-labelledby="title desc">
+  <title id="title">Huffman tree and bits per symbol</title>
+  <desc id="desc">Binary Huffman tree with branches labeled 0 and 1, and bars comparing fixed-length, Huffman and arithmetic coding with the source entropy.</desc>
+  <rect width="640" height="320" fill="#f4f9fc"/>
+  <g fill="none" stroke="#5b6d79" stroke-width="2">
+    <path d="M160 62L95 130M160 62L225 130M225 130L180 198M225 130L270 198M270 198L240 262M270 198L300 262"/>
+  </g>
+  <g font-family="Segoe UI,Arial,sans-serif" font-size="15" font-weight="700" fill="#c2884a" text-anchor="middle">
+    <text x="118" y="92">0</text><text x="204" y="92">1</text>
+    <text x="194" y="160">0</text><text x="258" y="160">1</text>
+    <text x="246" y="228">0</text><text x="296" y="228">1</text>
+  </g>
+  <g fill="#e8f2fa" stroke="#1264a2" stroke-width="2">
+    <circle cx="160" cy="62" r="17"/><circle cx="225" cy="130" r="17"/><circle cx="270" cy="198" r="17"/>
+  </g>
+  <g fill="#fff" stroke="#172f43" stroke-width="2">
+    <rect x="73" y="112" width="44" height="36" rx="6"/>
+    <rect x="158" y="180" width="44" height="36" rx="6"/>
+    <rect x="218" y="244" width="44" height="36" rx="6"/>
+    <rect x="278" y="244" width="44" height="36" rx="6"/>
+  </g>
+  <g font-family="Segoe UI,Arial,sans-serif" font-size="17" font-weight="700" fill="#172f43" text-anchor="middle">
+    <text x="95" y="136">A</text><text x="180" y="204">B</text><text x="240" y="268">C</text><text x="300" y="268">D</text>
+  </g>
+  <g font-family="Consolas,monospace" font-size="14" font-weight="600" fill="#1264a2" text-anchor="middle">
+    <text x="95" y="166">0</text><text x="180" y="234">10</text><text x="240" y="300">110</text><text x="300" y="300">111</text>
+  </g>
+  <g stroke="#d5e2eb"><path d="M380 70v214M380 284h220"/></g>
+  <rect x="380" y="96" width="210" height="26" rx="3" fill="#c2884a"/>
+  <rect x="380" y="146" width="183" height="26" rx="3" fill="#1264a2"/>
+  <rect x="380" y="196" width="160" height="26" rx="3" fill="#25765c"/>
+  <rect x="380" y="246" width="157" height="26" rx="3" fill="none" stroke="#7a5af5" stroke-width="2.5" stroke-dasharray="6 4"/>
+  <g font-family="Segoe UI,Arial,sans-serif" font-size="13" fill="#5b6d79">
+    <text x="380" y="90">L fixed</text><text x="380" y="140">Huffman</text><text x="380" y="190">arithmetic</text><text x="380" y="240">H(X)</text>
+  </g>
+</svg>

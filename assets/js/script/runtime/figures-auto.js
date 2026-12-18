@@ -9,6 +9,8 @@ import { lookup, callFunction } from './registry.js';
 import { toMatrix, rowVector } from './value.js';
 import * as F from './figures.js';
 import { parseLineSpec } from './fn-graphics.js';
+import { computeSpectrum, computeThd } from './fn-analysis.js';
+import { writeOutput } from './io.js';
 
 const col = (v) => { const M = toMatrix(v); return Array.from(M.re); };
 const colIm = (v) => { const M = toMatrix(v); return M.im ? Array.from(M.im) : new Array(M.re.length).fill(0); };
@@ -256,10 +258,34 @@ function hist(args) {
   F.setGrid('off');
 }
 
+const fmtHz = (v) => `${Number(v.toPrecision(5))} Hz`;
+
+function fftplot(args) {
+  const r = computeSpectrum('fftplot', args);
+  fresh();
+  let f = r.f; let A = r.A;
+  if (r.scale === 'log') { f = f.slice(1); A = A.slice(1); } // o bin f = 0 não existe em escala log
+  line(f, A, { color: '#1264a2' });
+  if (r.scale === 'log') F.setScale('log', null);
+  F.setTitle(`Single-Sided Amplitude Spectrum (${r.window} window, Δf = ${fmtHz(r.df)}, fs/2 = ${fmtHz(r.fs / 2)}, DC = ${Number(r.dc.toPrecision(5))})`);
+  F.setXLabel('Frequency (Hz)'); F.setYLabel('Amplitude'); F.setGrid('on');
+}
+
+function thdDraw(args) {
+  const r = computeThd('thd', args);
+  fresh();
+  const order = r.A.map((_, i) => i + 1);
+  F.addSeries({ kind: 'bar', x: order, y: r.A, barWidth: 0.6 });
+  F.setTitle(`Harmonics of ${fmtHz(r.f1)} (${r.periods} period${r.periods > 1 ? 's' : ''}): THD = ${Number(r.thd.toPrecision(5))} %`);
+  F.setXLabel('Harmonic order'); F.setYLabel('Amplitude'); F.setGrid('on');
+  const rows = r.A.map((a, i) => `${String(i + 1).padStart(6)}  ${fmtHz((i + 1) * r.f1).padStart(14)}  ${a.toPrecision(6).padStart(12)}  ${(r.A[0] > 0 ? (100 * a) / r.A[0] : NaN).toPrecision(5).padStart(11)}`);
+  writeOutput(`THD = ${r.thd.toPrecision(6)} %   (DC = ${r.dc.toPrecision(6)})\n order       frequency     amplitude   % of fund.\n${rows.join('\n')}\n`);
+}
+
 const DRAWERS = {
   bode: (a, n) => bodeLike(a, 'bode', false, n), margin: (a) => bodeLike(a, 'margin', true),
   step: (a, n) => timeResp('step', a, n), impulse: (a, n) => timeResp('impulse', a, n), lsim: (a, n) => timeResp('lsim', a, n), initial: (a, n) => timeResp('initial', a, n),
-  nyquist, nichols, pzmap, rlocus, freqz, hist,
+  nyquist, nichols, pzmap, rlocus, freqz, hist, fftplot, thd: thdDraw,
 };
 
 /** Desenha o gráfico da função `name` chamada como instrução. */

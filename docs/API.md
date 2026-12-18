@@ -1080,6 +1080,7 @@ TypeError/RangeError. `det` e `cdet` não têm a opção (devolvem 0 só para pi
 | signal.js | fft, ifft (vetores reais/complexos; saída em `{re,im}`), filter/lfilter (DF-II transposta; `{y,zf}`); ★lfilterZi, filtfilt, butter, fftshift, ifftshift, hamming, hann, blackman, xcorr, freqz (ver acima) |
 | random.js | mulberry32 (uniforme reproduzível em [0,1)), createRandom(seed) com `uniform()` e `normal(mean,std)` (Box–Muller) |
 | quantization.js | `quantize`: quantização uniforme com saturação, níveis ou bits e arredondamento configurável. |
+| source-coding.js | ★entropy, kraftSum, averageLength, huffmanCode, prefixEncode, prefixDecode, quantizeFrequencies, arithmeticEncode, arithmeticDecode, arithmeticIntervalTrace (ver Codificação de fonte) |
 | rounding.js | `round`, `floor`, `ceil`, `fix`: arredondamento de escalares reais ou complexos, vetores e matrizes, componente a componente. |
 | coordinates.js | `cart2pol`, `pol2cart`, `cart2sph`, `sph2cart`, `deg2rad`, `rad2deg`: escalares, vetores e matrizes reais; conversões de coordenadas retornam arrays de saídas na ordem do Octave. |
 | complex.js | ★objetos `{re,im}`: make, add, sub, mul, div, conj, scale, abs, arg, fromPolar/fromPolarDeg, toPolar/toPolarDeg, exp, sqrt, pow, fromPair/toPair, equalsWithin; ★sinh, cosh, tanh (estouro: componentes ±Infinity, sem lançar; tanh estável perto dos polos e assintótico para \|x\| > 20); ★sinhc (auxiliar, API ainda instável: sinh(z)/z, sinhc(0) = 1) |
@@ -1144,6 +1145,38 @@ que `cx.fromPolar` de nodal-analysis-ac usa graus. Ainda **não extraídos** do 
 simulate, computeLocus, stepResponse (acoplados ao estado/UI do SISO). Testes:
 tests/core-*.test.mjs. Comparações analíticas e de regressão não validam o SISO
 cientificamente (classificação continua experimental).
+
+## Codificação de fonte: assets/js/core/source-coding.js
+
+Algoritmos gerais de compressão sem perdas, sem DOM. Símbolos são índices inteiros `0..K−1`;
+o chamador mapeia seu alfabeto (caracteres, blocos). Entradas inválidas lançam TypeError/RangeError.
+
+- `entropy(weights)` → entropia em bits de pesos não negativos (normalizados internamente; $0\log 0 = 0$).
+- `kraftSum(lengths)` → $\sum 2^{-l_i}$; `averageLength(weights, lengths)` → $\sum p_i l_i$.
+- `huffmanCode(weights, {maxSymbols=65536})` → `{codewords, lengths, nodes, root, merges}`. Pesos estritamente positivos;
+  desempate determinístico por (peso, ordem de criação), primeiro nó retirado recebe `0`. `nodes` lista folhas e nós internos
+  `{id, weight, symbol|null, children:[zero, one]|null}`. Com `K = 1`, palavra `'0'`.
+- `prefixEncode(sequence, codewords)` → cadeia de `'0'`/`'1'`; `prefixDecode(bits, codewords)` → índices. Ambos verificam a
+  propriedade de prefixo; bits que terminam no meio de uma palavra lançam RangeError.
+- `quantizeFrequencies(weights, total=65536)` → frequências inteiras com soma `total` (maior resto; peso positivo ⇒ ≥ 1).
+- `arithmeticEncode(sequence, frequencies)` → `{bits, bitLength, idealBits}`; `arithmeticDecode(bits, frequencies, length)`.
+  Codificador inteiro de 32 bits de Witten–Neal–Cleary, modelo estático, soma das frequências em $[1, 2^{30}]$;
+  $B \le$ `idealBits` $+ 2$. Símbolo com frequência nula lança RangeError.
+- `arithmeticIntervalTrace(sequence, frequencies, steps=8)` → traço didático em ponto flutuante (`steps ≤ 40`) com
+  `{symbol, low, high, boundaries, nextLow, nextHigh, informationBits}` por passo.
+
+Testes: `tests/source-coding.test.mjs`. Detalhes em [ENTROPY-CODING.md](ENTROPY-CODING.md).
+
+## Codificação de entropia: simulators/digital-communications/entropy-coding/model.js
+
+`MODES`, `bounds`, `presets` (`dyadic`, `skewed`, `text`, `uniform`), `defaults`, `validate(input)`, `sampleSource(p, length, seed)`,
+`textAlphabet(text)`, `extensionLengths(p, maxOrder=4, maxAlphabet=4096)` e `simulate(input=defaults)`. Entradas:
+`{mode:'text', text}` (1 a 2000 caracteres) ou `{mode:'memoryless', symbols, probabilities, length, seed}` (1 a 8 símbolos,
+probabilidades positivas normalizadas, `length` inteiro em [10, 5000], `seed` inteiro em [1, 2147483647]). `simulate` devolve
+alfabeto com contagens, probabilidades, informação e palavras-código; entropia (e entropia empírica); métricas, bits e
+verificação de ida e volta de Huffman e aritmética; totais; prévia do fluxo; traço do intervalo e extensão em blocos. Erros:
+`RangeError` com `code` (`MODE`, `TEXT_EMPTY`, `TEXT_TOO_LONG`, `SYMBOL_COUNT`, `SYMBOL_INVALID`, `PROBABILITY_INVALID`,
+`LENGTH_RANGE`, `SEED_RANGE`). Testes: `tests/entropy-coding.test.mjs`.
 
 ## Legados encapsulados
 

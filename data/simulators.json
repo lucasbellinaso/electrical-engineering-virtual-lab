@@ -1446,6 +1446,75 @@
     ]
   },
   {
+    "id": "entropy-coding",
+    "title": {
+      "en": "Entropy coding: Huffman and arithmetic",
+      "pt-BR": "Codificação de entropia: Huffman e aritmética",
+      "es": "Codificación de entropía: Huffman y aritmética"
+    },
+    "description": {
+      "en": "Compare fixed-length, Huffman and arithmetic coding with the source entropy: Huffman tree, Kraft sum, block extension and arithmetic interval refinement.",
+      "pt-BR": "Compare codificação de comprimento fixo, Huffman e aritmética com a entropia da fonte: árvore de Huffman, soma de Kraft, extensão em blocos e refinamento do intervalo aritmético.",
+      "es": "Compara la codificación de longitud fija, Huffman y aritmética con la entropía de la fuente: árbol de Huffman, suma de Kraft, extensión en bloques y refinamiento del intervalo aritmético."
+    },
+    "category": "digital-communications",
+    "keywords": {
+      "en": [
+        "entropy",
+        "Huffman",
+        "arithmetic coding",
+        "source coding",
+        "compression",
+        "Kraft",
+        "information theory"
+      ],
+      "pt-BR": [
+        "entropia",
+        "Huffman",
+        "codificação aritmética",
+        "codificação de fonte",
+        "compressão",
+        "Kraft",
+        "teoria da informação"
+      ],
+      "es": [
+        "entropía",
+        "Huffman",
+        "codificación aritmética",
+        "codificación de fuente",
+        "compresión",
+        "Kraft",
+        "teoría de la información"
+      ]
+    },
+    "path": "simulators/digital-communications/entropy-coding/index.html",
+    "thumbnail": "assets/images/entropy-coding.svg",
+    "authors": [
+      "Bruno B. Vizzotto"
+    ],
+    "contributors": [],
+    "version": "1.0.0",
+    "created": "2026-12-18",
+    "updated": "2026-12-18",
+    "difficulty": "beginner",
+    "languages": [
+      "pt-BR",
+      "en",
+      "es"
+    ],
+    "status": "available",
+    "validation": [
+      "analytically-verified"
+    ],
+    "validationEvidence": [
+      {
+        "level": "analytically-verified",
+        "path": "docs/validation/entropy-coding.md"
+      }
+    ],
+    "references": []
+  },
+  {
     "id": "minimum-search",
     "title": {
       "en": "Finding minima",

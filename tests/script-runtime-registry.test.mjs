@@ -12,6 +12,7 @@ import { SAMPLES as CONTROL_SAMPLES } from '../assets/js/script/runtime/fn-contr
 import { SAMPLES as STATS_SAMPLES } from '../assets/js/script/runtime/fn-stats.js';
 import { SAMPLES as SPECIAL_SAMPLES } from '../assets/js/script/runtime/fn-special.js';
 import { SAMPLES as FILEIO_SAMPLES } from '../assets/js/script/runtime/fn-fileio.js';
+import { SAMPLES as ANALYSIS_SAMPLES } from '../assets/js/script/runtime/fn-analysis.js';
 
 const call = (name, ...args) => callFunction(name, args)[0];
 const err = (fn) => { try { fn(); } catch (e) { assert.ok(e instanceof ScriptError, String(e)); return e; } return assert.fail('esperava ScriptError'); };
@@ -572,7 +573,7 @@ test('todas as entradas funcionam via callFunction com valores básicos', () => 
     plot3: [1, 2, 3], scatter3: [1, 2, 3], surf: [fromRows([[1, 2], [3, 4]])], mesh: [fromRows([[1, 2], [3, 4]])], shading: ['flat'], zlabel: ['z'],
     zlim: [fromRows([[0, 1]])], view: [2], colorbar: [], colormap: ['jet'],
   });
-  Object.assign(sample, LINALG_SAMPLES, SIGNAL_SAMPLES, CONTROL_SAMPLES, STATS_SAMPLES, SPECIAL_SAMPLES, FILEIO_SAMPLES);
+  Object.assign(sample, LINALG_SAMPLES, SIGNAL_SAMPLES, CONTROL_SAMPLES, STATS_SAMPLES, SPECIAL_SAMPLES, FILEIO_SAMPLES, ANALYSIS_SAMPLES);
   setFileSession({ files: { 't.csv': '1,2\n3,4\n' } });
   for (const n of names()) {
     if (n === 'error') continue; // sempre lança; coberto em script-runtime-fn-text.test.mjs

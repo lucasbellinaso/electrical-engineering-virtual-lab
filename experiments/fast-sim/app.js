@@ -44,6 +44,7 @@ import {createWorkspacePanel} from './workspace-panel.js?v=1.1.183';
 import {MODEL_FORMAT, MODEL_VERSION, MAX_FILE_BYTES, SIM_FIELDS, SIM_FLAGS, INTEGRATION_CHOICES, simulationTimes, newModel, checkModel, runMessage, fileStem} from './model-core.js?v=1.1.183';
 import {createModelPanel} from './model-panel.js?v=1.1.183';
 import {appendScriptLines} from '../../assets/js/ui/context-menu.js?v=1.1.183';
+import {createAnalysisMenu} from '../../assets/js/ui/analysis-menu.js?v=1.1.183';
 import {viewBoxToShow, sceneBox} from '../../assets/js/ui/workspace-origin.js?v=1.1.183';
 import {fastSimOrigin} from '../../assets/js/fastsim/signal-origin.js?v=1.1.183';
 import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
@@ -105,7 +106,7 @@ const applyTheme = createThemeApplier(system);
 const registry = createFastsimRegistry();
 const doc = createDocument({domain: FASTSIM_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
-let lastPlotNames = [], view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, textDirty = false, textConfirm = null, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
+let lastPlotNames = [], view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, analysisMenu, textDirty = false, textConfirm = null, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
 
 /** Everything a run left in the page: results, workspace rows, figures, stats. The model and its inputs are not touched. */
 let simStale = false;
@@ -554,6 +555,7 @@ function openSimDialog() {
 }
 const simValid = () => !document.querySelector('#sim-fields [aria-invalid="true"]');
 function showScript() {
+  analysisMenu?.setVisible(script === 'post'); analysisMenu?.refresh();
   codeEditor?.setLabel(tr('script.' + script));
   $('#script-hint').textContent = tr(`script.${script}Hint`);
 }
@@ -1477,6 +1479,17 @@ async function boot() {
   $('#tab-netlist')?.addEventListener('click', () => selectTab('edit', 'model'));
   initTabs('scripts', $('[data-tabs=scripts]'), (t) => selectScript(t.dataset.script));
   codeEditor = await createCodeEditor({host: $('#script-host'), label: tr('script.init'), text: model.scripts.init, onChange: () => { ctxModel().scripts[script] = codeEditor.getText(); if (script === 'functions') { clearTimeout(fnRefresh); fnRefresh = setTimeout(() => { try { view.refresh(); } catch {} }, 400); } projectTabs.markDirty(); if (script !== 'post') invalidateSimulationResults(); }});
+  // "Análises ▾" (post script only): FFT, harmonics/THD, measures in a window, frequency; writes ready code at the cursor or at the end.
+  analysisMenu = createAnalysisMenu({host: $('#analysis-host'), tr, hasEditorFocus: () => !!codeEditor?.hasFocus?.(),
+    getTime: () => (lastResult?.t?.length ? 't' : null),
+    getSignals: () => Object.entries(lastResult?.signals ?? {}).filter(([n, v]) => !lastResult.times?.[n] && v?.length === lastResult.t?.length)   // same length as t: sampled on the main time vector
+      .map(([n]) => ({id: n.replace(/[^A-Za-z0-9_]/g, '_'), label: n})),
+    onInsert: (lines, {atCursor}) => {
+      if (script !== 'post') return;
+      if (atCursor && codeEditor.insertLines) codeEditor.insertLines(lines);   // user edit: onChange stores it in the model
+      else { const text = appendScriptLines(codeEditor.getText(), lines); codeEditor.setText(text); ctxModel().scripts.post = text; projectTabs.markDirty(); }
+      say(tr('analysis.inserted'));
+    }});
   showScript();
   textEditor = await createCodeEditor({host: $('#text-host'), label: tr('text.label'), text: '', onChange: () => { textDirty = true; textConfirm = null; projectTabs.markDirty(); invalidateSimulationResults(); }});
   refreshTextState();

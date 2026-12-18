@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102e4a">
+  <title>Entropy coding: Huffman and arithmetic · EEVL</title>
+  <link rel="icon" href="../../../assets/branding/favicon.svg">
+  <link rel="manifest" href="../../../manifest.json">
+  <link rel="stylesheet" href="../../../assets/css/main.css">
+  <link rel="stylesheet" href="../../../assets/vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./ui.js"></script>
+  <script type="module" src="../../../assets/js/simulator-authors.js"></script>
+</head>
+<body>
+<a class="skip" href="#main" data-i18n="skip">Skip to content</a>
+<header class="sim-header">
+  <a class="brand" href="../../../index.html">
+    <img src="../../../assets/branding/logo-icon.svg" width="36" height="36" alt="">
+    <span>EEVL</span>
+  </a>
+  <a class="back" href="../../../index.html#catalog" data-i18n="back">← Back to the catalog</a>
+  <div class="preferences">
+    <select id="language" data-i18n-aria="language" aria-label="Language"></select>
+    <select id="theme" data-i18n-aria="theme" aria-label="Theme">
+      <option value="auto" data-i18n="auto">Auto</option>
+      <option value="light" data-i18n="light">Light</option>
+      <option value="dark" data-i18n="dark">Dark</option>
+    </select>
+  </div>
+</header>
+
+<main id="main" tabindex="-1" class="sim-wrapper ec-app">
+  <div class="eyebrow" data-m="eyebrow">EEVL / DIGITAL COMMUNICATIONS / v1.0.0</div>
+  <h1 data-m="title">Entropy coding: Huffman and arithmetic</h1>
+  <p class="simulator-authors" data-simulator-id="entropy-coding" hidden></p>
+  <p class="intro" data-m="intro"></p>
+
+  <div class="experiments" role="group" data-m-aria="experiments">
+    <button type="button" data-preset="dyadic" data-m="expDyadic"></button>
+    <button type="button" data-preset="skewed" data-m="expSkewed"></button>
+    <button type="button" data-preset="text" data-m="expText"></button>
+    <button type="button" data-preset="uniform" data-m="expUniform"></button>
+  </div>
+
+  <details class="prediction">
+    <summary data-m="predict"></summary>
+    <p id="prediction"></p>
+  </details>
+
+  <div class="ec-layout">
+    <section class="panel controls" aria-labelledby="parameters-title">
+      <h2 id="parameters-title" data-m="parameters"></h2>
+      <form id="parameters" novalidate>
+        <fieldset>
+          <legend data-m="modeLegend"></legend>
+          <label class="mode-choice"><input type="radio" name="mode" value="text"><span data-m="modeText"></span></label>
+          <label class="mode-choice"><input type="radio" name="mode" value="memoryless"><span data-m="modeMemoryless"></span></label>
+        </fieldset>
+
+        <div id="text-fields">
+          <label for="message" data-m="textLabel"></label>
+          <textarea id="message" name="text" rows="6" maxlength="4000" spellcheck="false"></textarea>
+          <p class="hint"><span data-m="textHint"></span> <span id="char-count" class="char-count"></span></p>
+        </div>
+
+        <div id="source-fields" hidden>
+          <fieldset>
+            <legend data-m="symbolsLegend"></legend>
+            <table class="symbol-editor">
+              <thead><tr><th scope="col" data-m="colSymbol"></th><th scope="col" data-m="colProbability"></th><th scope="col"><span class="sr-only">−</span></th></tr></thead>
+              <tbody id="symbol-rows"></tbody>
+            </table>
+            <button type="button" id="add-symbol" class="small" data-m="addSymbol"></button>
+            <p id="probability-note" class="hint" hidden></p>
+          </fieldset>
+          <div class="field-group">
+            <label for="length" data-m="lengthLabel"></label>
+            <input id="length" name="length" type="number" min="10" max="5000" step="10" inputmode="numeric">
+          </div>
+          <div class="field-group">
+            <label for="seed" data-m="seedLabel"></label>
+            <input id="seed" name="seed" type="number" min="1" max="2147483647" step="1" inputmode="numeric">
+          </div>
+          <button type="button" id="new-realization" data-m="newRealization"></button>
+        </div>
+
+        <div id="error-box" class="error-box" role="alert" hidden></div>
+        <div class="actions">
+          <button type="button" id="reset" data-m="reset"></button>
+        </div>
+      </form>
+    </section>
+
+    <section class="results">
+      <div class="panel">
+        <div class="panel-heading">
+          <h2 data-m="results"></h2>
+          <p id="round-trip" class="badge" role="status"></p>
+        </div>
+        <div id="metrics" class="metrics"></div>
+      </div>
+
+      <div class="two-plots">
+        <div class="panel">
+          <h2 data-m="comparisonTitle"></h2>
+          <svg id="comparison" role="img" viewBox="0 0 560 250" aria-labelledby="comparison-title comparison-desc"><title id="comparison-title"></title><desc id="comparison-desc"></desc><g id="comparison-content"></g></svg>
+        </div>
+        <div class="panel">
+          <h2 data-m="extensionTitle"></h2>
+          <svg id="extension" role="img" viewBox="0 0 560 280" aria-labelledby="extension-title extension-desc"><title id="extension-title"></title><desc id="extension-desc"></desc><g id="extension-content"></g></svg>
+          <div class="legend-row">
+            <span class="leg-item"><i class="swatch sw-ln"></i><span data-m="legendLn"></span></span>
+            <span class="leg-item"><i class="swatch sw-h"></i><span data-m="legendH"></span></span>
+            <span class="leg-item"><i class="swatch sw-bound"></i><span data-m="legendBound"></span></span>
+          </div>
+          <p class="hint" data-m="extensionNote"></p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2 data-m="treeTitle"></h2>
+        <p class="hint" data-m="treeHint"></p>
+        <div class="tree-scroll" tabindex="0" role="region" data-m-aria="treeTitle">
+          <svg id="tree" role="img" aria-labelledby="tree-title tree-desc"><title id="tree-title"></title><desc id="tree-desc"></desc><g id="tree-content"></g></svg>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-heading">
+          <h2 data-m="tableTitle"></h2>
+          <button type="button" id="export-csv" class="small" data-m="exportCsv"></button>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" data-m-aria="tableTitle">
+          <table class="code-table">
+            <thead><tr>
+              <th scope="col" data-m="colSymbol"></th>
+              <th scope="col" data-m="colCount"></th>
+              <th scope="col" data-m="colProbability"></th>
+              <th scope="col" data-m="colInfo"></th>
+              <th scope="col" data-m="colCodeword"></th>
+              <th scope="col" data-m="colLength"></th>
+            </tr></thead>
+            <tbody id="code-rows"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2 id="stream-title"></h2>
+        <p class="hint" data-m="streamHint"></p>
+        <div id="stream" class="stream"></div>
+        <p id="stream-summary" class="hint"></p>
+      </div>
+
+      <div class="panel">
+        <h2 data-m="intervalTitle"></h2>
+        <p class="hint" data-m="intervalHint"></p>
+        <svg id="intervals" role="img" viewBox="0 0 760 400" aria-labelledby="intervals-title intervals-desc"><title id="intervals-title"></title><desc id="intervals-desc"></desc><g id="intervals-content"></g></svg>
+      </div>
+
+      <details class="panel equations-panel">
+        <summary><h2 class="inline-heading" data-m="equationsTitle"></h2></summary>
+        <div id="equations" class="equations-list"></div>
+      </details>
+
+      <section class="panel">
+        <h2 data-m="limitationsTitle"></h2>
+        <p data-m="limitationsText"></p>
+        <p class="doc-links">
+          <a href="../../../docs/ENTROPY-CODING.md" data-m="docLink"></a> ·
+          <a href="../../../docs/validation/entropy-coding.md" data-m="validationLink"></a>
+        </p>
+      </section>
+    </section>
+  </div>
+</main>
+</body>
+</html>

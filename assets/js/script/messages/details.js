@@ -6,6 +6,16 @@
 
 /** [pt-BR, en, es] */
 export const DETAILS = [
+ ["faltam argumentos: use (t, x, ...) ou (x, fs, ...).", "missing arguments: use (t, x, ...) or (x, fs, ...).", "faltan argumentos: use (t, x, ...) o (x, fs, ...)."],
+ ["a taxa de amostragem fs deve ser finita e positiva.", "the sampling rate fs must be finite and positive.", "la tasa de muestreo fs debe ser finita y positiva."],
+ ["as opções devem ser pares nome-valor.", "the options must be name-value pairs.", "las opciones deben ser pares nombre-valor."],
+ ["o nome de uma opção deve ser um texto.", "the name of an option must be text.", "el nombre de una opción debe ser un texto."],
+ ["opção '{1}' desconhecida (use {2}).", "unknown option '{1}' (use {2}).", "opción '{1}' desconocida (use {2})."],
+ ["opção '{1}' repetida.", "option '{1}' repeated.", "opción '{1}' repetida."],
+ ["{1} deve ser {2}.", "{1} must be {2}.", "{1} debe ser {2}."],
+ ["{1} não pode ser NaN.", "{1} cannot be NaN.", "{1} no puede ser NaN."],
+ ["use thd(t, x, f1) ou thd(t, x, f1, N).", "use thd(t, x, f1) or thd(t, x, f1, N).", "use thd(t, x, f1) o thd(t, x, f1, N)."],
+ ["a opção 'periods' exige 'f' (frequência do sinal).", "the 'periods' option requires 'f' (signal frequency).", "la opción 'periods' exige 'f' (frecuencia de la señal)."],
  ["MathNotation deve ser auto ou none.","MathNotation must be auto or none.","MathNotation debe ser auto o none."],
  ["Height deve estar entre 10 e 1000 mm.","Height must be between 10 and 1000 mm.","Height debe estar entre 10 y 1000 mm."],
  ["PlotStyle deve ser um texto.","PlotStyle must be text.","PlotStyle debe ser un texto."],

@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="../../assets/css/presenter/host.css?v=1.1.87">
 <link rel="stylesheet" href="../../assets/css/drawing-properties.css?v=1.1.183">
 <link rel="stylesheet" href="../../assets/css/canvas-workspace.css?v=1.1.183">
+<link rel="stylesheet" href="../../assets/css/analysis-menu.css?v=1.1.183">
 </head>
 <body class="ce fs">
 <div class="eevl-loading" id="eevl-loading" role="status" aria-live="polite" data-app="Fastsim"><span class="eevl-loading-text">Carregando Fastsim…</span><button type="button" class="eevl-loading-reload" hidden></button><p class="eevl-loading-hint"></p><div class="eevl-loading-bar" aria-hidden="true"><span class="eevl-loading-fill"></span></div></div>
@@ -59,6 +60,7 @@
             <button type="button" class="fs-subtab" role="tab" id="stab-functions" aria-selected="false" aria-controls="script-host" tabindex="-1" data-script="functions" data-m="script.functions">functions</button>
             <button type="button" class="fs-subtab" role="tab" id="stab-post" aria-selected="false" aria-controls="script-host" tabindex="-1" data-script="post" data-m="script.post">post</button>
           </div>
+          <div class="fs-analysis-bar" id="analysis-host"></div>
           <p class="ce-hint" id="script-hint"></p>
           <div id="script-host" class="fs-code" role="tabpanel"></div>
     </div>
@@ -283,6 +285,8 @@
 <link rel="modulepreload" href="../../assets/js/script/runtime/errors.js">
 <link rel="modulepreload" href="../../assets/js/script/runtime/figures.js">
 <link rel="modulepreload" href="../../assets/js/script/runtime/io.js">
+<link rel="modulepreload" href="../../assets/js/ui/analysis-menu.js?v=1.1.183">
+<link rel="modulepreload" href="../../assets/js/ui/analysis-snippets.js">
 <link rel="modulepreload" href="../../assets/js/ui/canvas-workspace.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/code-editor.js?v=1.1.183">
 <link rel="modulepreload" href="../../assets/js/ui/compare-core.js">

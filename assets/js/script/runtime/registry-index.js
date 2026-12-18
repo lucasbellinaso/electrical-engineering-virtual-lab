@@ -331,7 +331,12 @@ export const REGISTRY_INDEX = Object.freeze({
     "dlmread",
     "writematrix",
     "csvwrite",
-    "dlmwrite"
+    "dlmwrite",
+    "fftplot",
+    "thd",
+    "rms",
+    "winstats",
+    "sigfreq"
   ],
   "entries": {
     "zeros": {
@@ -3306,6 +3311,51 @@ export const REGISTRY_INDEX = Object.freeze({
       "minIn": 2,
       "maxIn": Infinity,
       "maxOut": 0
+    },
+    "fftplot": {
+      "name": "fftplot",
+      "aliases": [],
+      "doc": "Espectro de amplitude de um lado de um sinal simulado: fftplot(t, x) ou fftplot(x, fs). Desenha como instrução; [f, A, dc] = fftplot(...) só calcula (f em Hz, A na amplitude do sinal, dc = média). Tempo não uniforme é reamostrado com aviso. Opções: 'window' ('rect', 'hann', 'hamming', 'blackman'), 'tstart', 'tend', 'fmax', 'scale' (eixo da frequência: 'linear' ou 'log'), 'detrend' (remove a média, padrão 1), 'nfft'.",
+      "example": "fftplot(t, u)",
+      "minIn": 2,
+      "maxIn": Infinity,
+      "maxOut": 3
+    },
+    "thd": {
+      "name": "thd",
+      "aliases": [],
+      "doc": "Harmônicos e distorção harmônica total: [p, A, dc] = thd(t, x, f1, N) soma os harmônicos 1 a N de f1 sobre períodos inteiros (sem vazamento). p é a THD em % da fundamental (diverge do thd do MATLAB, que dá dB), A(k) a amplitude do k-ésimo harmônico, dc a média. Opções 'tstart', 'tend', 'periods' (últimos períodos). Como instrução, desenha as barras e escreve a tabela.",
+      "example": "p = thd(t, u, 1, 5)",
+      "minIn": 3,
+      "maxIn": Infinity,
+      "maxOut": 3
+    },
+    "rms": {
+      "name": "rms",
+      "aliases": [],
+      "doc": "Valor eficaz sqrt(mean(abs(x).^2)) por coluna de uma matriz; de um vetor, um escalar. Para amostras em passo variável use winstats(t, x).",
+      "example": "rms([1 -1 1 -1])",
+      "minIn": 1,
+      "maxIn": 1,
+      "maxOut": 1
+    },
+    "winstats": {
+      "name": "winstats",
+      "aliases": [],
+      "doc": "Medidas de um sinal numa janela, integrando no tempo (vale para passo variável): [rms, media, pp, xmax, xmin, xfinal] = winstats(t, x). Janela por 'tstart'/'tend' ou por períodos inteiros: 'f' (frequência) e 'periods' (padrão: todos os períodos inteiros que cabem, terminando em tend).",
+      "example": "winstats(t, u, \"tstart\", 0.2)",
+      "minIn": 2,
+      "maxIn": Infinity,
+      "maxOut": 6
+    },
+    "sigfreq": {
+      "name": "sigfreq",
+      "aliases": [],
+      "doc": "Frequência do sinal: [f, T] = sigfreq(t, x). Por padrão conta cruzamentos ascendentes pela média (histerese de 5% do pico a pico, interpolação linear); 'method', 'fft' usa o pico do espectro. Opções 'tstart', 'tend'. Dá NaN, com aviso, se não houver 2 cruzamentos.",
+      "example": "sigfreq(t, u)",
+      "minIn": 2,
+      "maxIn": Infinity,
+      "maxOut": 2
     }
   },
   "alias": {
