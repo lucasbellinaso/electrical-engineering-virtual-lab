@@ -85,3 +85,9 @@ test('convergência: dt = 2e-4 e dt = 1e-4 dão o mesmo regime e frequência mí
   const m = (r) => Math.min(...window(r, 'wavg', 9, 13));
   assert.ok(Math.abs(m(coarse) - m(base)) < 0.3, `${m(coarse)} vs ${m(base)}`);
 });
+
+test('rótulos das figuras: subíndices e símbolos estão entre $…$ (texto fora dos delimitadores não é interpretado como LaTeX)', () => {
+  const labels = [...text.matchAll(/(?:x|y)label\('([^']*)'\)|legend\(([^)]*)\)/g)].flatMap((m) => (m[1] ?? m[2].replace(/'/g, '').split(',')).toString().split(',')).map((x) => x.trim());
+  assert.ok(labels.length >= 8);
+  for (const l of labels) assert.ok(!/[_^{}\\]/.test(l.replace(/\$[^$]*\$/g, '')), `LaTeX fora de $…$: ${l}`);
+});

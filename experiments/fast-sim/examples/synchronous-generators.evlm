@@ -94,12 +94,12 @@ model synchronous-generators
   end
   post
     figure(1);
-    subplot(3,1,1); plot(t, Vt, t, Vn*ones(size(t))); ylabel('V_{LL} rms (V)'); grid on;
-    subplot(3,1,2); plot(t, pp*w1/(2*pi), t, pp*w2/(2*pi), t, pp*w3/(2*pi)); ylabel('f (Hz)'); grid on;
-    subplot(3,1,3); plot(t, Pg1/1e3, t, Pg2/1e3, t, Pg3/1e3); ylabel('P gerada (kW)'); xlabel('t (s)'); grid on;
+    subplot(3,1,1); plot(t, Vt, t, Vn*ones(size(t))); legend('$V_{LL}$', '$V_n$'); ylabel('$V_{LL}$ rms (V)'); grid on;
+    subplot(3,1,2); plot(t, pp*w1/(2*pi), t, pp*w2/(2*pi), t, pp*w3/(2*pi)); legend('$G_1$', '$G_2$', '$G_3$'); ylabel('$f$ (Hz)'); grid on;
+    subplot(3,1,3); plot(t, Pg1/1e3, t, Pg2/1e3, t, Pg3/1e3); legend('$G_1$', '$G_2$', '$G_3$'); ylabel('$P_g$ (kW)'); xlabel('t (s)'); grid on;
     figure(2);
-    subplot(2,1,1); plot(t, pp*w1/(2*pi) - fn); ylabel('desvio de f_1 (Hz)'); grid on;
-    subplot(2,1,2); plot(t, wm); ylabel('motor de indução (rad/s)'); xlabel('t (s)'); grid on;
+    subplot(2,1,1); plot(t, pp*w1/(2*pi) - fn); ylabel('$f_1 - f_n$ (Hz)'); grid on;
+    subplot(2,1,2); plot(t, wm); ylabel('$\omega_m$ do motor (rad/s)'); xlabel('t (s)'); grid on;
     k = find(t >= t(end) - 1);
     fprintf('final: V = %.1f V, f = %.3f Hz, P = %.2f kW\n', mean(Vt(k)), pp*mean(wavg(k))/(2*pi), (mean(Pg1(k)) + mean(Pg2(k)) + mean(Pg3(k)))/1e3);
   end
