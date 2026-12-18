@@ -4,11 +4,13 @@
 // the final script's ▶ stays disabled until a simulation has run, then it runs over the signals of that simulation and draws its figures.
 import {runInitScript, runFinalScript} from '../../assets/js/circuits/workspace-client.js?v=1.1.183';
 import {createCodeEditor} from '../../assets/js/ui/code-editor.js?v=1.1.183';
+import {createAnalysisMenu} from '../../assets/js/ui/analysis-menu.js?v=1.1.183';
+import {appendScriptLines} from '../../assets/js/ui/context-menu.js?v=1.1.183';
 
 const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (k === 'text') e.textContent = v; else e.setAttribute(k, v); } e.append(...kids); return e; };
 const START = {init: '% Initial script: define the variables of the circuit\n', post: '% Final script: plots and analyses after the simulation\n'};
 
-export async function mountScriptsPanel({view, stack, host, t, hasResults = () => false, run = runInitScript, runFinal = runFinalScript, finalInput = () => null, onVariables = () => {}, onFinal = () => {}, onLog = () => {}, createEditor = createCodeEditor, debounceMs = 400}) {
+export async function mountScriptsPanel({view, stack, host, t, hasResults = () => false, run = runInitScript, runFinal = runFinalScript, finalInput = () => null, onVariables = () => {}, onFinal = () => {}, onLog = () => {}, createEditor = createCodeEditor, debounceMs = 400, analysis = null}) {
   const roles = ['init', 'post'], ui = {};
   let token = 0, applying = false;
   for (const role of roles) {
@@ -20,6 +22,13 @@ export async function mountScriptsPanel({view, stack, host, t, hasResults = () =
     host.append(h('section', {class: 'ce-script', 'data-role': role}, h('div', {class: 'ce-script-head'}, title, play, status), box, out));
     ui[role] = {play, status, title, box, out, editor: null, timer: 0, pending: null};
   }
+  // "Análises ▾" of the final script: writes ready code (FFT, harmonics, measures, frequency) at the cursor or at the end of the script.
+  const menu = analysis ? createAnalysisMenu({host: ui.post.play.parentElement, tr: t, getSignals: analysis.getSignals, getTime: analysis.getTime,
+    hasEditorFocus: () => !!ui.post.editor?.hasFocus?.(),
+    onInsert: (lines, {atCursor}) => {
+      if (atCursor && ui.post.editor?.insertLines) { ui.post.editor.insertLines(lines); flush('post'); return; }
+      flush('post'); view.setScriptText('post', appendScriptLines(view.scriptText('post'), lines)); sync();
+    }}) : null;
   const label = (role) => t(role === 'init' ? 'script.init' : 'script.post');
   const syncPlay = () => {
     const needs = !hasResults();
@@ -42,7 +51,7 @@ export async function mountScriptsPanel({view, stack, host, t, hasResults = () =
       const text = view.scriptText(role);
       if (u.editor.getText() !== text) { applying = true; try { u.editor.setText(text); } finally { applying = false; } }
     }
-    syncPlay();
+    syncPlay(); menu?.refresh();
   };
   for (const role of roles) {
     const u = ui[role];
@@ -67,5 +76,5 @@ export async function mountScriptsPanel({view, stack, host, t, hasResults = () =
   sync();
   /** Selects [from, to) of the script `role` in its editor and scrolls it into view (the text is first brought up to date with the document). */
   const reveal = (role, from, to) => { flush(role); sync(); ui[role]?.editor.reveal?.(from, to); };
-  return {sync, reveal, flush: () => roles.forEach(flush), start: START, destroy() { unsub(); for (const role of roles) { clearTimeout(ui[role].timer); ui[role].editor.destroy?.(); } host.replaceChildren(); }};
+  return {sync, reveal, flush: () => roles.forEach(flush), start: START, destroy() { unsub(); menu?.destroy(); for (const role of roles) { clearTimeout(ui[role].timer); ui[role].editor.destroy?.(); } host.replaceChildren(); }};
 }

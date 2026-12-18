@@ -570,6 +570,34 @@ def('signals', 'fft', [
   ['X = fft(x, N)', 'completa com zeros ou trunca para N pontos'],
   ['X = fft(A, N, dim)', 'ao longo da dimensão dim'],
 ]);
+// ---- análise de sinais simulados (fn-analysis.js) -------------------------------------------------
+def('signals', 'fftplot', [
+  ['fftplot(t, u)', 'desenha o espectro de amplitude de um lado de u(t); passo não uniforme é reamostrado, com aviso'],
+  ['fftplot(u, 10)', 'sinal já uniforme, com taxa de amostragem fs = 10 Hz'],
+  ["fftplot(t, u, 'window', 'hann', 'fmax', 5)", "janela de Hann e faixa até 5 Hz (também 'rect', 'hamming', 'blackman')"],
+  ["fftplot(t, u, 'scale', 'log')", "eixo da frequência em escala logarítmica (padrão 'linear'); a amplitude é sempre linear"],
+  ["fftplot(t, u, 'tstart', 0.2, 'tend', 1)", 'só a janela de tempo escolhida (por exemplo, o regime permanente)'],
+  ['[f, A, dc] = fftplot(t, u)', 'só calcula: frequências (Hz), amplitudes e componente DC (média)'],
+], ['fft', 'thd', 'winstats', 'sigfreq']);
+def('signals', 'thd', [
+  ['thd(t, u, 1, 5)', 'desenha as amplitudes dos harmônicos 1 a 5 de f1 = 1 Hz e escreve a tabela com a THD'],
+  ['[p, A, dc] = thd(t, u, 1, 5)', 'p = THD em % (diverge do thd do MATLAB, que dá dB); A = amplitudes; dc = média'],
+  ["p = thd(t, u, 1, 3, 'periods', 1)", 'só o último período inteiro'],
+], ['fftplot', 'winstats']);
+def('signals', 'rms', [
+  ['rms(x)', 'valor eficaz sqrt(mean(abs(x).^2)) de um vetor, ou por coluna de uma matriz'],
+], ['winstats', 'mean']);
+def('signals', 'winstats', [
+  ['[r, m, pp, xmax, xmin, xf] = winstats(t, u)', 'RMS, média, pico a pico, máximo, mínimo e valor final, integrando no tempo'],
+  ["r = winstats(t, u, 'tstart', 0.2)", 'a partir de um instante (regime permanente)'],
+  ["r = winstats(t, u, 'f', 1)", 'períodos inteiros de um sinal de 1 Hz, terminando em tend'],
+  ["r = winstats(t, u, 'f', 1, 'periods', 1)", 'só o último período'],
+], ['rms', 'fftplot', 'sigfreq']);
+def('signals', 'sigfreq', [
+  ['f = sigfreq(t, u)', 'frequência pelos cruzamentos ascendentes pela média'],
+  ['[f, T] = sigfreq(t, u)', 'frequência e período'],
+  ["f = sigfreq(t, u, 'method', 'fft')", 'pelo pico do espectro (janela de Hann)'],
+], ['fftplot', 'winstats']);
 def('signals', 'ifft', [
   ['x = ifft(X)', 'transformada inversa de Fourier (por coluna); resultado complexo'],
   ['x = ifft(X, N)', 'com N pontos'],

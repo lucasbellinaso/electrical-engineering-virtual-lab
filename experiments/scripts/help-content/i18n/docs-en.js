@@ -332,7 +332,12 @@ export const DOCS = {
  "zlim": "Limits of the z axis: zlim([min max]) or zlim(\"auto\").",
  "view": "3-D viewpoint: view(az, el) in degrees (default -37.5, 30), view([az el]), view(2) (from above) and view(3).",
  "colorbar": "Color bar of 3-D axes: colorbar() turns it on, colorbar(\"off\") turns it off.",
- "colormap": "Color map of 3-D axes: colormap(\"parula\") (default, approximate), \"jet\", \"gray\" or \"viridis\"."
+ "colormap": "Color map of 3-D axes: colormap(\"parula\") (default, approximate), \"jet\", \"gray\" or \"viridis\".",
+ "fftplot": "One-sided amplitude spectrum of a simulated signal: fftplot(t, x) or fftplot(x, fs). Draws when called as a statement; [f, A, dc] = fftplot(...) only computes (f in Hz, A in the signal amplitude, dc = mean). Non-uniform time is resampled, with a warning. Options: 'window' ('rect', 'hann', 'hamming', 'blackman'), 'tstart', 'tend', 'fmax', 'scale' (frequency axis: 'linear' or 'log'), 'detrend' (removes the mean, default 1), 'nfft'.",
+ "thd": "Harmonics and total harmonic distortion: [p, A, dc] = thd(t, x, f1, N) adds harmonics 1 to N of f1 over whole periods (no leakage). p is the THD in % of the fundamental (differs from MATLAB's thd, which gives dB), A(k) the amplitude of the k-th harmonic, dc the mean. Options 'tstart', 'tend', 'periods' (last periods). As a statement, it draws the bars and writes the table.",
+ "rms": "Root mean square sqrt(mean(abs(x).^2)) per column of a matrix; a scalar for a vector. For samples with variable step use winstats(t, x).",
+ "winstats": "Measures of a signal in a window, integrating over time (valid for variable step): [rms, media, pp, xmax, xmin, xfinal] = winstats(t, x). Window by 'tstart'/'tend' or by whole periods: 'f' (frequency) and 'periods' (default: all whole periods that fit, ending at tend).",
+ "sigfreq": "Signal frequency: [f, T] = sigfreq(t, x). By default counts rising crossings of the mean (5% peak-to-peak hysteresis, linear interpolation); 'method', 'fft' uses the spectrum peak. Options 'tstart', 'tend'. Gives NaN, with a warning, if there are fewer than 2 crossings."
 };
 
 export const FORMS = {
@@ -1667,5 +1672,10 @@ export const FORMS = {
  "zlim": ["limits of the z axis", "back to automatic"],
  "view": ["azimuth 45° and elevation 30° (MATLAB default: -37.5 and 30)", "view from above (az 0, el 90)", "default 3-D view"],
  "colorbar": ["color bar with the Z scale", "removes the bar"],
- "colormap": ["color map: 'parula' (default, approximate), 'jet', 'gray' or 'viridis'"]
+ "colormap": ["color map: 'parula' (default, approximate), 'jet', 'gray' or 'viridis'"],
+ "fftplot": ["draws the one-sided amplitude spectrum of u(t); non-uniform step is resampled, with a warning", "already uniform signal, with sampling rate fs = 10 Hz", "Hann window and range up to 5 Hz (also 'rect', 'hamming', 'blackman')", "frequency axis in logarithmic scale (default 'linear'); the amplitude is always linear", "only the chosen time window (for example, the steady state)", "only computes: frequencies (Hz), amplitudes and DC component (mean)"],
+ "thd": ["draws the amplitudes of harmonics 1 to 5 of f1 = 1 Hz and writes the table with the THD", "p = THD in % (differs from MATLAB's thd, which gives dB); A = amplitudes; dc = mean", "only the last whole period"],
+ "rms": ["root mean square sqrt(mean(abs(x).^2)) of a vector, or per column of a matrix"],
+ "winstats": ["RMS, mean, peak-to-peak, maximum, minimum and final value, integrating over time", "from an instant on (steady state)", "whole periods of a 1 Hz signal, ending at tend", "only the last period"],
+ "sigfreq": ["frequency from the rising crossings of the mean", "frequency and period", "from the spectrum peak (Hann window)"]
 };

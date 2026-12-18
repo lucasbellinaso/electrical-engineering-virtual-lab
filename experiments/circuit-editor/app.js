@@ -610,8 +610,12 @@ async function boot() {
   $('#dock-folder-pick').addEventListener('click', async () => { await folder.pick(); if (folder.getFiles()) { shell.expand('left'); folder.setTab('folder'); } });
   $('#cats-toggle').addEventListener('click', toggleAllCats);
   // Initial / final script: one of each per circuit, edited in the Scripts tab (formatted editor, ▶ of each); stored in a hidden note
-  scriptsPanel = await mountScriptsPanel({view, stack, host: $('#scripts-body'), t: (k) => tr(k), onLog: log, onVariables: (vars) => { rememberInitVars(vars); wsView.setScript(vars.map(variableRow)); },
+  scriptsPanel = await mountScriptsPanel({view, stack, host: $('#scripts-body'), t: (k, p) => tr(k, p), onLog: log, onVariables: (vars) => { rememberInitVars(vars); wsView.setScript(vars.map(variableRow)); },
     hasResults: () => !!(results?.last?.signals ?? opSignals), finalInput: () => results?.last?.signals ?? opSignals,
+    analysis: {   // "Análises ▾" of the final script: only after a transient run (time vector `t`), over its node signals
+      getTime: () => (results?.last?.kind === 'tran' && results.last.signals?.t ? 't' : null),
+      getSignals: () => Object.entries(results?.last?.signals ?? {}).filter(([k, v]) => k !== 't' && ArrayBuffer.isView(v) && v.length === results.last.signals.t?.length).map(([k]) => ({id: k, label: k})),
+    },
     onFinal: (r) => { wsView.setFinal(r.variables.map(variableRow)); if (r.figureOps?.length) { results.showScriptFigures(r.figureOps); if (mobile.isPhone()) mobile.showPanel('op'); } }});
   folder = initFolderPanel({tr, store, getLang: () => lang, onFilesChange: () => view.inspector.refresh(true), onOpenCircuit: (text, name) => openNetlistText(text, name), onInsert: insertSubcircuit, getSaveText: () => { try { return doc.state.components.length ? {text: buildNetlist(doc, {layout: true}).text, stem: fileStem()} : null; } catch (e) { if (e instanceof NetlistError) return null; throw e; } }});
   // The left column holds Components | Folder | Netlist; on phones the bottom tabs "Componentes" and "Netlist" both show it, on the matching tab.

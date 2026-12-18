@@ -78,6 +78,7 @@ import { ENTRIES as HANDLES } from './fn-handles.js';
 import { ENTRIES as GRAPHICS } from './fn-graphics.js';
 import { ENTRIES as GRAPHICS_MORE } from './fn-graphics-more.js';
 import { ENTRIES as FILEIO } from './fn-fileio.js';
+import { ENTRIES as ANALYSIS } from './fn-analysis.js';
 import { ENTRIES as GRAPHICS_3D } from './fn-graphics3d.js';
 
 // ---- construção e forma ------------------------------------------------------------------------
@@ -476,7 +477,7 @@ const ENTRIES = [
   }),
 ];
 
-const ALL_ENTRIES = [...ENTRIES, ...ELEMENTARY, ...ARRAYS, ...PREDICATES_ENV, ...TEXT, ...LINALG, ...SIGNAL, ...STATS, ...SPECIAL, ...CONTROL, ...SESSION, ...HANDLES, ...GRAPHICS, ...GRAPHICS_MORE, ...GRAPHICS_3D, ...FILEIO];
+const ALL_ENTRIES = [...ENTRIES, ...ELEMENTARY, ...ARRAYS, ...PREDICATES_ENV, ...TEXT, ...LINALG, ...SIGNAL, ...STATS, ...SPECIAL, ...CONTROL, ...SESSION, ...HANDLES, ...GRAPHICS, ...GRAPHICS_MORE, ...GRAPHICS_3D, ...FILEIO, ...ANALYSIS];
 
 export const registry = new Map();
 for (const e of ALL_ENTRIES) {
