@@ -27,6 +27,8 @@ import {initDockShell, stackChromePx} from '../../assets/js/ui/editor-shell.js?v
 import {mountConsolePanel} from '../../assets/js/ui/console-panel.js?v=1.1.183';
 import {initMobile} from '../../assets/js/ui/editor-mobile.js?v=1.1.183';
 import {estimateBytes} from '../../assets/js/ui/state-size.js?v=1.1.183';
+import {createSavedRuns, overlayRuns} from '../../assets/js/ui/saved-runs.js?v=1.1.183';
+import {createSavedRunsPanel} from '../../assets/js/ui/saved-runs-panel.js?v=1.1.183';
 import {createDocTabs} from '../../assets/js/ui/doc-tabs.js?v=1.1.183';
 import {mountCanvasWorkspace, confirmCanvasClose, pickCanvasImage, saveCanvasProject} from '../../assets/js/ui/canvas-workspace.js?v=1.1.183';
 import {enhanceIntegerField} from '../../assets/js/ui/int-stepper.js?v=1.1.183';
@@ -102,7 +104,7 @@ const applyTheme = createThemeApplier(system);
 const registry = createFastsimRegistry();
 const doc = createDocument({domain: FASTSIM_DOMAIN_ID, registry});
 const stack = createCommandStack(doc);
-let view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, textDirty = false, textConfirm = null, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
+let lastPlotNames = [], view, shell, mobile, figures, folder, wsPanel, lastResult = null, wsFig = 0, modelPanel, subPanel, codeEditor, textEditor, textDirty = false, textConfirm = null, path = [], activeType = null, model = newModel(), script = 'init', selectedKeys = [];
 
 /** Everything a run left in the page: results, workspace rows, figures, stats. The model and its inputs are not touched. */
 let simStale = false;
@@ -111,8 +113,9 @@ function clearSimulationResults({silent = false} = {}) {
   const hadResults = $('#run-sim').disabled || lastResult || shownFigs.length || !$('#run-stats').hidden;
   if (worker || $('#run-sim').disabled) endRun();
   liveRun = null;
-  lastResult = null;
+  lastResult = null; lastPlotNames = [];
   window.__fastSimLastResult = null;
+  syncSaveRun();
   sigInfo = {};
   netMemo.state = null;
   $('#run-stats').hidden = true;
@@ -906,7 +909,7 @@ function showStats(stats, recs) {
 }
 function setRunning(on) {
   $('#run-sim').disabled = on; $('#stop-sim').hidden = !on; $('#pause-sim').hidden = !on; $('#sim-config').disabled = on; $('#run-progress').hidden = !on || runContinuous;
-  paused = false; syncPause();
+  paused = false; syncPause(); syncSaveRun();
   if (on) $('#run-progress').value = 0;
 }
 let liveRun = null, runContinuous = false;
@@ -1160,8 +1163,9 @@ function plotSignals(names, {fresh = false} = {}) {
   if (!nodes.length) return;
   const open = shownFigs.length ? Math.max(...shownFigs) : 0;
   if (fresh || !wsFig) { wsFig = Math.max(open, nextFig - 1) + 1; nextFig = wsFig + 1; shownFigs.push(wsFig); }
-  const id = wsFig;
+  const id = wsFig; lastPlotNames = [...names];
   const {spec} = tranWaveformSpec({nodes, time: r.t, nodeVoltages: volts, nodeTimes: times}, {id, labels: {time: tr('run.timeAxis'), volt: '', title: names.join(', ')}});
+  overlayRuns(spec, savedRuns.list().filter((x) => runsPanel?.selected().includes(x.id)));   // dashed curves of the saved runs ticked in the list
   figures.apply({type: 'fig', ops: [{op: 'set', id, spec: simStale ? staleSpec({...spec, id}) : {...spec, id}}], current: id});
   if (mobile?.isPhone()) mobile.showPanel('ws');
 }
@@ -1204,8 +1208,26 @@ function wireInfo(wireId) {
   }
   return netMemo.byWire.get(wireId);
 }
+// ---------- saved runs (in memory, per tab): snapshots of a finished run to overlay on later ones ----------
+const savedRuns = createSavedRuns({onChange: () => { runsPanel?.render(); syncSaveRun(); }});
+let runsPanel = null;
+function syncSaveRun() { const b = $('#ws-saverun'); if (b) b.disabled = !lastResult?.signals || running(); }
+function saveCurrentRun() {
+  const r = lastResult;
+  if (!r?.signals || running()) { say(tr('runs.noResult')); return; }
+  const series = Object.keys(r.signals).flatMap((n) => signalSeries(n, r.signals[n]).map(({label, y}) => ({label, y, x: r.times?.[n] ?? r.t, discrete: !!r.times?.[n]})));
+  const params = {};
+  for (const w of r.workspace ?? []) if (w.kind === 'var' && w.rows === 1 && w.cols === 1 && Number.isFinite(w.last)) params[w.name] = w.last;
+  for (const [k, v] of Object.entries(an)) if (typeof v === 'number' || typeof v === 'string') params['sim.' + k] = v;
+  const {run, dropped} = savedRuns.save({series, workspace: r.workspace ?? [], params});
+  if (!run) { say(tr('runs.tooBig')); return; }
+  say(tr('runs.saved', {name: run.name}) + (dropped.length ? ' ' + tr('runs.dropped', {names: dropped.join(', ')}) : ''));
+}
+/** Ticking or unticking a saved run redraws the figure of the workspace with the new set of dashed curves. */
+function replotOverlay() { if (wsFig && lastPlotNames.length && lastResult?.signals) plotSignals(lastPlotNames); }
 function showWorkspace(msg) {
-  lastResult = msg; wsFig = 0;
+  lastResult = msg; wsFig = 0; lastPlotNames = [];
+  syncSaveRun();
   wsPanel.setRows([...(msg.workspace ?? []), ...summarizeSignals(msg.t, msg.signals, msg.rates)]);
 }
 
@@ -1421,6 +1443,7 @@ async function boot() {
     const lines = sig ? ['figure;', `plot(t, ${id});`, `title('${row.name}'); grid on;`] : ['figure;', `plot(${row.name});`, `title('${row.name}'); grid on;`];
     return [
       {id: 'origin', label: tr('ws.menuOrigin'), run: () => showOrigin(row)},
+      ...(!path.length && lastResult?.signals ? [{id: 'save-run', label: tr('ws.menuSaveRun'), run: saveCurrentRun}] : []),
       ...(sig ? [{id: 'plot', label: tr('ws.menuPlot'), run: () => plotSignals([row.name])}, {id: 'plot-new', label: tr('ws.menuPlotNew'), run: () => plotSignals([row.name], {fresh: true})}] : []),
       {id: 'write', label: tr('ws.menuWrite'), run: () => {
         if (codeEditor) ctxModel().scripts[script] = codeEditor.getText();
@@ -1431,6 +1454,9 @@ async function boot() {
       }},
     ];
   }});
+  runsPanel = createSavedRunsPanel({host: $('#saved-runs'), store: savedRuns, tr, onSelect: replotOverlay});
+  $('#ws-saverun').addEventListener('click', saveCurrentRun);
+  projectTabs.registerState('savedRuns', {capture: () => savedRuns.exportState(), restore: (st) => { savedRuns.importState(st); runsPanel.setSelected([]); }, size: estimateBytes});
   folder = createFolderPanel({host: $('#folder-body'), tr, extensions: ['.json', '.evlm'], getLang: () => lang, dbName: 'eevl-fast-sim', onOpen: (text, name) => openModelText(text, name), getSave: saveText4Folder});
 
   // Collapsed rail: the small folder button picks (or reopens) a folder, then unfolds the dock on the Folder tab, as the rail of EEVL Scripts does.

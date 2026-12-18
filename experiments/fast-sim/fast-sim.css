@@ -145,3 +145,7 @@
 .fs-simple-c-errors { inset:0; margin:auto; width:min(42rem, calc(100vw - 2rem)); }
 .fs-simple-c-errors .ce-win-body { overflow:auto; max-height:60vh; }
 .fs-simple-c-errors pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+
+.fs-runs{padding:4px 10px;border-bottom:1px solid var(--line);font-size:12px}.fs-runs[hidden]{display:none}
+.fs-runs-title{margin:0 0 2px;font-size:12px;color:var(--muted)}.fs-runs-list{list-style:none;margin:0 0 4px;padding:0}
+.fs-run{display:flex;align-items:center;gap:6px;padding:1px 0}.fs-run-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
