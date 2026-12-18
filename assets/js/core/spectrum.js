@@ -314,3 +314,13 @@ export function tddPercent(Arms, IL) {
   for (let k = 1; k < Arms.length; k++) s += Arms[k] * Arms[k];
   return (100 * Math.sqrt(s)) / IL;
 }
+
+/**
+ * THD total em %: 100·sqrt(Xrms² − X1²)/X1, com Xrms o valor eficaz TOTAL da janela (inclui harmônicos, inter-harmônicas e todas as frequências
+ * da amostragem) e X1 o eficaz da fundamental; a base continua sendo a fundamental, então o valor pode passar de 100 %. Não depende de hmax
+ * (ao contrário do THD-F de thdPercent) e é sempre ≥ THD-F; NaN se X1 = 0. O THD-R de base RMS total não é calculado.
+ */
+export function thdTotalPercent(rmsTotal, rms1) {
+  if (!(rms1 > 0) || !Number.isFinite(rmsTotal)) return NaN;
+  return (100 * Math.sqrt(Math.max(0, rmsTotal * rmsTotal - rms1 * rms1))) / rms1;
+}

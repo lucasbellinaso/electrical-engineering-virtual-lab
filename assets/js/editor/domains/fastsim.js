@@ -18,7 +18,7 @@ import {canvasDrawingDescriptor, canvasNoteDescriptor} from '../drawing.js?v=1.1
 import {CONTROLLED_STYLES, CONTROLLED_PARAM_STYLES, controlledSourceSymbol, validateControlledParams, controlledStyle} from '../controlled-source-symbols.js?v=1.1.183';
 import {VOLTMETER_STYLES, VOLTMETER_PARAM_STYLES, SIGN_HEIGHT, SIGN_GAP, voltmeterSymbol, voltmeterTraits, validateVoltmeterParams, AMMETER_STYLES, AMMETER_PARAM_STYLES, ammeterSymbol, ammeterTraits, validateAmmeterParams} from '../meter-symbols.js?v=1.1.183';
 import {rateReadout} from '../../fastsim/sample-rate.js';
-import {POWER_METER_OUTPUTS, powerMeterOutputs, powerMeterInput, powerMeterShownByDefault, powerSplitOutputs, powerSplitShownByDefault, POWER_SPLIT_ALL_OUTPUTS, showParam} from '../../fastsim/measure-pins.js';
+import {POWER_METER_OUTPUTS, powerMeterOutputs, powerMeterInput, powerMeterShownByDefault, powerSplitOutputs, powerSplitShownByDefault, POWER_SPLIT_ALL_OUTPUTS, harmonicMeterOutputs, harmonicMeterInput, harmonicMeterF1Pin, harmonicMeterShownByDefault, HARMONIC_METER_OUTPUTS, HARMONIC_METER_HMAX_LIST, showParam} from '../../fastsim/measure-pins.js';
 import {TF_FORMS, TF_FIELD_DEFAULTS, convertTfLayout} from '../../fastsim/tf-layouts.js';
 import {labelBoxParams} from './fastsim-label-size.js?v=1.1.183';
 export const FASTSIM_DOMAIN_ID = 'fastsim';
@@ -574,6 +574,32 @@ function meterBoxLayout(outs, p) {
   };
   const first = powerSplitLayout(Object.fromEntries(Object.entries(params).map(([k, v]) => [k, v.default])));
   def('power_split', {prefix: 'PS', cat: 'measures', layout: powerSplitLayout, W: first.W, H: first.H, ports: first.ports, params});
+}
+// ---- harmonic_meter (medidor de harmônicas e THD, HM): signal `u` (or `input` = voltage | current: pins p, n, read by a voltmeter / an ammeter in series; fastsim/meter-expand.js). Outputs:
+// vectors `mag` and `fase` (width hmax + 1, index 0 = DC), `thd` (THD-F or total), `tdd` (needs `IL`), `rms`, `rms1`, `dc`, `f1`. Optional input pin `f1` (from a PLL). FFT of the 200 ms window
+// (10 cycles at 50 Hz, 12 at 60 Hz). hmax: 25 | 33 | 40 | 50 (default) | custom. docs/FAST-SIM.md, "Medidas elétricas".
+function harmonicMeterLayout(p) {
+  const outs = harmonicMeterOutputs(p), elec = harmonicMeterInput(p) !== 'signal', W = 100, n = Math.max(outs.length, elec ? 3 : 2), H = Math.max(100, 60 + 20 * n);
+  const ins = elec ? [port('e', 'p', 0, 40), port('e', 'n', 0, 60)] : [port('in', 'u', 0, 40)];
+  if (harmonicMeterF1Pin(p)) ins.push(port('in', 'f1', 0, elec ? 80 : 60));
+  return {W, H, ports: [...ins, ...outs.map((id, k) => port('out', id, W, 40 + 20 * k))]};
+}
+{
+  const params = {
+    input: {type: 'enum', options: ['signal', 'voltage', 'current'], default: 'signal', since: true},
+    f1pin: {type: 'boolean', default: false, since: true},
+    f1: {...num('60', 'Hz'), since: true},
+    cycles: {...intTxt('0', 0, 1000), since: true},
+    window: {...num('0', 's'), since: true},
+    hmaxList: {type: 'enum', options: [...HARMONIC_METER_HMAX_LIST], default: '50', since: true},
+    hmax: {...intTxt('50', 1, 200), since: true, when: {hmaxList: ['custom']}},
+    scale: {type: 'enum', options: ['rms', 'peak'], default: 'rms', since: true},
+    thdmethod: {type: 'enum', options: ['thdf', 'total'], default: 'thdf', since: true},
+    IL: {...num('0', 'A'), since: true},
+    ...Object.fromEntries(HARMONIC_METER_OUTPUTS.map((id) => [showParam(id), {type: 'boolean', default: harmonicMeterShownByDefault(id), since: true}])),
+  };
+  const first = harmonicMeterLayout(Object.fromEntries(Object.entries(params).map(([k, v]) => [k, v.default])));
+  def('harmonic_meter', {prefix: 'HM', cat: 'measures', layout: harmonicMeterLayout, W: first.W, H: first.H, ports: first.ports, params, vectorPins: ['mag', 'fase']});
 }
 // Clarke / Park: one palette item, six transforms chosen by icon. Vector in, vector out; the Park angle enters from below. Converting keeps the wires by role
 // (input, output, angle), whatever the pin is called.

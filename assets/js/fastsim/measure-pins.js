@@ -65,5 +65,30 @@ export const powerSplitShownByDefault = (id) => Object.values(SPLIT_SHOWN).some(
 export const POWER_SPLIT_ALL_OUTPUTS = Object.freeze([...new Set(Object.values(POWER_SPLIT_OUTPUTS).flat())]);
 export const POWER_SPLIT_PORT_PARAMS = Object.freeze(['input', 'method', ...POWER_SPLIT_ALL_OUTPUTS.map(showParam)]);
 
-/** Saídas de um medidor da categoria pelo tipo (power_meter | power_split). */
-export const METER_OUTPUTS = Object.freeze({ power_meter: powerMeterOutputs, power_split: powerSplitOutputs });
+/* ---- medidor de harmônicas e THD (harmonic_meter, HM) ---- */
+/** Todas as saídas, na ordem dos pinos: vetores `mag` e `fase` (largura hmax + 1; índice 0 = DC, índice h = harmônico h; fase em graus relativa à fundamental), THD, TDD (precisa de `IL`), eficaz total, eficaz da fundamental, média (DC) e f1 usada. */
+export const HARMONIC_METER_OUTPUTS = Object.freeze(['mag', 'fase', 'thd', 'tdd', 'rms', 'rms1', 'dc', 'f1out']);
+const HM_SHOWN = Object.freeze(['mag', 'fase', 'thd']);
+/** Listas de hmax: números prontos ou 'custom' (parâmetro `hmax`). Padrão 50. */
+export const HARMONIC_METER_HMAX_LIST = Object.freeze(['25', '33', '40', '50', 'custom']);
+/** Entrada: 'signal' (pino u, padrão), 'voltage' (pinos elétricos p e n, voltímetro) ou 'current' (p e n em série, amperímetro). */
+export const harmonicMeterInput = (params) => { const v = String(params?.input ?? 'signal').toLowerCase(); return v === 'voltage' || v === 'current' ? v : 'signal'; };
+/** Ordem harmônica máxima: a lista (`hmaxList`) ou, em 'custom', o parâmetro `hmax`. */
+export function harmonicMeterHmax(params) {
+  const l = String(params?.hmaxList ?? '50');
+  const n = l === 'custom' ? Number(params?.hmax ?? 50) : Number(l);
+  return Number.isInteger(n) && n >= 1 && n <= 200 ? n : 50;
+}
+/** Largura do pino de saída: vetores têm hmax + 1 elementos. */
+export const harmonicMeterWidth = (id, params) => (id === 'mag' || id === 'fase' ? harmonicMeterHmax(params) + 1 : 1);
+export function harmonicMeterOutputs(params, all = false) {
+  if (all || flagOn(params?.__all)) return [...HARMONIC_METER_OUTPUTS];
+  return HARMONIC_METER_OUTPUTS.filter((id) => flagOn(params?.[showParam(id)], HM_SHOWN.includes(id)));
+}
+export const harmonicMeterShownByDefault = (id) => HM_SHOWN.includes(id);
+/** `f1pin`: pino de entrada opcional `f1` (frequência vinda de uma PLL). */
+export const harmonicMeterF1Pin = (params) => flagOn(params?.f1pin);
+export const HARMONIC_METER_PORT_PARAMS = Object.freeze(['input', 'f1pin', 'hmaxList', 'hmax', ...HARMONIC_METER_OUTPUTS.map(showParam)]);
+
+/** Saídas de um medidor da categoria pelo tipo. */
+export const METER_OUTPUTS = Object.freeze({ power_meter: powerMeterOutputs, power_split: powerSplitOutputs, harmonic_meter: harmonicMeterOutputs });

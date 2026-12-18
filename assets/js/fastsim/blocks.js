@@ -31,9 +31,9 @@ import { tf2ss, c2d } from '../core/control.js';
 import { interp1 } from '../core/numeric.js';
 import { signalTable } from './signal-file.js?v=1.1.183';
 import { c2dModel } from '../core/discretization.js';
-import { measurementWindow } from '../core/spectrum.js';
+import { measurementWindow, harmonicSpectrum, windowMeasures, thdTotalPercent, tddPercent } from '../core/spectrum.js';
 import { powerMeasures, splitIntegral, METHODS as POWER_METHODS, ENERGY_UNITS } from '../core/power-measure.js';
-import { powerMeterOutputs, powerMeterMode, powerSplitOutputs, powerSplitMethod, flagOn } from './measure-pins.js';
+import { powerMeterOutputs, powerMeterMode, powerSplitOutputs, powerSplitMethod, harmonicMeterOutputs, harmonicMeterHmax, harmonicMeterWidth, harmonicMeterF1Pin, flagOn } from './measure-pins.js';
 import { tf as makeTF, ss as makeSS } from '../core/models.js';
 import { zpkToSS, parallelToSS } from '../core/tf-sections.js';
 
@@ -1349,6 +1349,67 @@ BLOCKS.power_split = {
       : s.kind === 'fryze' ? { P: r.P, S: r.S, N: f.N, FP: r.FP, Ia: f.Ia, Iq: f.Iq } : { P: r.P, S: r.S, Q: b.Q, D: b.D, FP: r.FP };
     for (const k of s.ids) s.val[k] = fin(all[k]);
     s.cnt++;
+  },
+};
+
+/**
+ * harmonic_meter (medidor de harmônicas e THD, HM; docs/FAST-SIM.md, "Medidas elétricas"). Entrada escalar `u` (a versão com pinos elétricos é expandida em voltímetro ou amperímetro,
+ * expandPowerMeters) e, com `f1pin`, a entrada `f1` (Hz, vinda de uma PLL). Uma leitura por janela de N ciclos de f1 (200 ms por padrão: 10 ciclos a 50 Hz, 12 a 60 Hz; sem sobreposição),
+ * por FFT coerente da janela (`harmonicSpectrum` de core/spectrum.js), 0 antes da primeira janela:
+ *  - `mag` e `fase`: vetores de largura hmax + 1 (índice 0 = DC, índice h = harmônico h); módulo em valor eficaz (padrão) ou de pico (`scale`); fase em graus, relativa à fundamental;
+ *  - `thd` em %: THD-F (harmônicos 2…hmax sobre a fundamental; padrão) ou THD total (`thdmethod` = total: eficaz total da janela, incluindo inter-harmônicas, sobre a fundamental; pode passar de 100 %);
+ *  - `tdd` em % (IEEE 519): harmônicos 2…hmax em valor eficaz sobre `IL` (corrente máxima de demanda, A); sem IL > 0 a saída fica em 0, com aviso;
+ *  - `rms` (total da janela), `rms1` (fundamental), `dc` (média) e `f1out` (frequência usada na janela).
+ * Com `f1pin` a janela dura N/f1 lido no início dela, com N ciclos da frequência nominal `f1`.
+ */
+BLOCKS.harmonic_meter = {
+  feedthrough: () => false, sampleTime: () => 0,
+  widths: (p, inW) => { if (inW.some((w) => w > 1)) throw new Error('fastsim: o medidor de harmônicas aceita somente sinais escalares'); return harmonicMeterOutputs(p).map((id) => harmonicMeterWidth(id, p)); },
+  defaultWidth: 1,
+  types: (p) => harmonicMeterOutputs(p).map(() => 'real'),
+  init: (p, c) => {
+    const ids = harmonicMeterOutputs(p), hmax = harmonicMeterHmax(p), scale = String(p.scale ?? 'rms').toLowerCase(), thdmethod = String(p.thdmethod ?? 'thdf').toLowerCase();
+    if (scale !== 'rms' && scale !== 'peak') throw new Error(`fastsim: ${c.id}: scale inválido '${p.scale}' (rms ou peak)`);
+    if (thdmethod !== 'thdf' && thdmethod !== 'total') throw new Error(`fastsim: ${c.id}: thdmethod inválido '${p.thdmethod}' (thdf ou total)`);
+    const IL = scalar(p.IL ?? 0, 'IL', c.id);
+    const win = acWindowInit({ ...p, hmax, method: 'ieee1459' }, c, scalar(p.window ?? 0, 'window', c.id));
+    const s = { id: c.id, ids, hmax, scale, thdmethod, IL, pin: harmonicMeterF1Pin(p), tPrev: NaN, cnt: 0, f1u: win.f1, wStart: NaN, wEnd: NaN, ...win,
+      val: Object.fromEntries(ids.map((k) => [k, harmonicMeterWidth(k, p) > 1 ? new Float64Array(hmax + 1) : 0])) };
+    if (ids.includes('tdd') && !(IL > 0)) c.warn?.(`${c.id}: o TDD precisa de IL (corrente máxima de demanda) > 0; a saída tdd fica em 0`);
+    if (Number.isFinite(c.tStop) && c.tStop < s.W) c.warn?.(`${c.id}: a simulação (${c.tStop} s) é mais curta que a janela de ${s.W} s: nenhuma leitura (as saídas ficam em 0); simule por mais tempo ou reduza a janela`);
+    if (!c.variable && c.dt * 4 > s.W) c.warn?.(`${c.id}: passo grande demais para a janela de ${s.W} s`);
+    return s;
+  },
+  output: (s, ins, outs) => { for (let k = 0; k < s.ids.length; k++) { const v = s.val[s.ids[k]]; if (typeof v === 'number') outs[k][0] = v; else outs[k].set(v); } },
+  update: (s, ins, c) => {
+    if (c.dry) return;
+    const t = c.t, u = ins[0][0], fpin = s.pin ? ins[1][0] : NaN, nominal = s.nominal ?? (s.nominal = s.f1);
+    const useF = (x) => (s.pin && Number.isFinite(x) && x > 0 ? x : nominal);
+    if (!(t > s.tPrev)) {   // primeira amostra, ou instante repetido (evento): vale o último valor
+      if (Number.isNaN(s.tPrev)) { s.tPrev = t; s.bt.push(t); s.bv.push(u); s.wStart = t; s.f1u = useF(fpin); s.wEnd = t + s.cycles / s.f1u; } else s.bv[s.bv.length - 1] = u;
+      return;
+    }
+    s.bt.push(t); s.bv.push(u); s.tPrev = t;
+    if (t < s.wEnd - 1e-12 * s.W) return;
+    const { wStart, wEnd, f1u, hmax } = s;
+    const sp = harmonicSpectrum(s.bt, s.bv, f1u, { hmax, scale: s.scale, cycles: s.cycles, tstart: wStart, tend: wEnd });
+    const tot = windowMeasures(s.bt, s.bv, { tstart: wStart, tend: wEnd }), fin = (x) => (Number.isFinite(x) ? x : 0);
+    const k = s.scale === 'peak' ? Math.SQRT1_2 : 1;
+    for (const id of s.ids) {
+      if (id === 'mag') s.val.mag.set(sp.mag.map(fin));
+      else if (id === 'fase') s.val.fase.set(sp.fase.map(fin));
+      else if (id === 'thd') s.val.thd = fin(s.thdmethod === 'total' ? thdTotalPercent(tot.rms, sp.rms1) : sp.thd);
+      else if (id === 'tdd') s.val.tdd = s.IL > 0 ? fin(tddPercent(sp.mag.slice(1).map((m) => m * k), s.IL)) : 0;
+      else if (id === 'rms') s.val.rms = tot.rms;
+      else if (id === 'rms1') s.val.rms1 = sp.rms1;
+      else if (id === 'dc') s.val.dc = sp.dc;
+      else if (id === 'f1out') s.val.f1out = f1u;
+    }
+    s.cnt++;
+    s.wStart = wEnd; s.f1u = useF(fpin); s.wEnd = s.wStart + s.cycles / s.f1u;
+    let j = s.bt.length - 1;   // a próxima janela começa em wEnd: guarda a última amostra em ou antes dele
+    while (j > 0 && s.bt[j] > wEnd * (1 + 1e-12) + 1e-15) j--;
+    if (j > 0) { s.bt.splice(0, j); s.bv.splice(0, j); }
   },
 };
 
