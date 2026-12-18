@@ -1,0 +1,545 @@
+{
+  "elements": [
+    {
+      "id": "TH10",
+      "kind": "THY",
+      "a": "0",
+      "b": "N2",
+      "ron": 0.01,
+      "roff": 1000000000,
+      "vf": 1,
+      "ih": 0.01,
+      "initialOn": false
+    },
+    {
+      "id": "TR2_a_R1",
+      "kind": "R",
+      "a": "N7",
+      "b": "TR2_a.r1",
+      "value": 0.001
+    },
+    {
+      "id": "TR2_a_Ll1",
+      "kind": "L",
+      "a": "TR2_a.r1",
+      "b": "TR2_a.ll1",
+      "value": 0.0001,
+      "i0": 0,
+      "rpar": 1000000000
+    },
+    {
+      "id": "TR2_a_R2",
+      "kind": "R",
+      "a": "N8",
+      "b": "TR2_a.r2",
+      "value": 0.001
+    },
+    {
+      "id": "TR2_a_Ll2",
+      "kind": "L",
+      "a": "TR2_a.r2",
+      "b": "TR2_a.ll2",
+      "value": 0.0001,
+      "i0": 0,
+      "rpar": 1000000000
+    },
+    {
+      "id": "TR2_a_R3",
+      "kind": "R",
+      "a": "N13",
+      "b": "TR2_a.r3",
+      "value": 0.001
+    },
+    {
+      "id": "TR2_a_Ll3",
+      "kind": "L",
+      "a": "TR2_a.r3",
+      "b": "TR2_a.ll3",
+      "value": 0.0001,
+      "i0": 0,
+      "rpar": 1000000000
+    },
+    {
+      "id": "TR2_a_Lm",
+      "kind": "L",
+      "a": "TR2_a.ll1",
+      "b": "N9",
+      "value": 1,
+      "i0": 0,
+      "rpar": 100000000
+    },
+    {
+      "id": "TR2_a_X2",
+      "kind": "XF",
+      "a": "TR2_a.ll1",
+      "b": "N9",
+      "sa": "TR2_a.ll2",
+      "sb": "TR2.n",
+      "ratio": 1.732050807568877
+    },
+    {
+      "id": "TR2_a_X3",
+      "kind": "XF",
+      "a": "TR2_a.ll1",
+      "b": "N9",
+      "sa": "TR2_a.ll3",
+      "sb": "N2",
+      "ratio": 1
+    },
+    {
+      "id": "TR2_b_R1",
+      "kind": "R",
+      "a": "N9",
+      "b": "TR2_b.r1",
+      "value": 0.001
+    },
+    {
+      "id": "TR2_b_Ll1",
+      "kind": "L",
+      "a": "TR2_b.r1",
+      "b": "TR2_b.ll1",
+      "value": 0.0001,
+      "i0": 0,
+      "rpar": 1000000000
+    },
+    {
+      "id": "TR2_b_R2",
+      "kind": "R",
+      "a": "N11",
+      "b": "TR2_b.r2",
+      "value": 0.001
+    },
+    {
+      "id": "TR2_b_Ll2",
+      "kind": "L",
+      "a": "TR2_b.r2",
+      "b": "TR2_b.ll2",
+      "value": 0.0001,
+      "i0": 0,
+      "rpar": 1000000000
+    },
+    {
+      "id": "TR2_b_R3",
+      "kind": "R",
+      "a": "N2",
+      "b": "TR2_b.r3",
+      "value": 0.001
+    },
+    {
+      "id": "TR2_b_Ll3",
+      "kind": "L",
+      "a": "TR2_b.r3",
+      "b": "TR2_b.ll3",
+      "value": 0.0001,
+      "i0": 0,
+      "rpar": 1000000000
+    },
+    {
+      "id": "TR2_b_Lm",
+      "kind": "L",
+      "a": "TR2_b.ll1",
+      "b": "N10",
+      "value": 1,
+      "i0": 0,
+      "rpar": 100000000
+    },
+    {
+      "kind": "M",
+      "l1": "TR2_a_Lm",
+      "l2": "TR2_b_Lm",
+      "value": 0
+    },
+    {
+      "id": "TR2_b_X2",
+      "kind": "XF",
+      "a": "TR2_b.ll1",
+      "b": "N10",
+      "sa": "TR2_b.ll2",
+      "sb": "TR2.n",
+      "ratio": 1.732050807568877
+    },
+    {
+      "id": "TR2_b_X3",
+      "kind": "XF",
+      "a": "TR2_b.ll1",
+      "b": "N10",
+      "sa": "TR2_b.ll3",
+      "sb": "N14",
+      "ratio": 1
+    },
+    {
+      "id": "TR2_c_R1",
+      "kind": "R",
+      "a": "N10",
+      "b": "TR2_c.r1",
+      "value": 0.001
+    },
+    {
+      "id": "TR2_c_Ll1",
+      "kind": "L",
+      "a": "TR2_c.r1",
+      "b": "TR2_c.ll1",
+      "value": 0.0001,
+      "i0": 0,
+      "rpar": 1000000000
+    },
+    {
+      "id": "TR2_c_R2",
+      "kind": "R",
+      "a": "N12",
+      "b": "TR2_c.r2",
+      "value": 0.001
+    },
+    {
+      "id": "TR2_c_Ll2",
+      "kind": "L",
+      "a": "TR2_c.r2",
+      "b": "TR2_c.ll2",
+      "value": 0.0001,
+      "i0": 0,
+      "rpar": 1000000000
+    },
+    {
+      "id": "TR2_c_R3",
+      "kind": "R",
+      "a": "N14",
+      "b": "TR2_c.r3",
+      "value": 0.001
+    },
+    {
+      "id": "TR2_c_Ll3",
+      "kind": "L",
+      "a": "TR2_c.r3",
+      "b": "TR2_c.ll3",
+      "value": 0.0001,
+      "i0": 0,
+      "rpar": 1000000000
+    },
+    {
+      "id": "TR2_c_Lm",
+      "kind": "L",
+      "a": "TR2_c.ll1",
+      "b": "N7",
+      "value": 1,
+      "i0": 0,
+      "rpar": 100000000
+    },
+    {
+      "kind": "M",
+      "l1": "TR2_a_Lm",
+      "l2": "TR2_c_Lm",
+      "value": 0
+    },
+    {
+      "kind": "M",
+      "l1": "TR2_b_Lm",
+      "l2": "TR2_c_Lm",
+      "value": 0
+    },
+    {
+      "id": "TR2_c_X2",
+      "kind": "XF",
+      "a": "TR2_c.ll1",
+      "b": "N7",
+      "sa": "TR2_c.ll2",
+      "sb": "TR2.n",
+      "ratio": 1.732050807568877
+    },
+    {
+      "id": "TR2_c_X3",
+      "kind": "XF",
+      "a": "TR2_c.ll1",
+      "b": "N7",
+      "sa": "TR2_c.ll3",
+      "sb": "N13",
+      "ratio": 1
+    },
+    {
+      "id": "L1_Rs",
+      "kind": "R",
+      "a": "N15",
+      "b": "L1.x",
+      "value": 0.01
+    },
+    {
+      "id": "L1",
+      "kind": "L",
+      "a": "L1.x",
+      "b": "N4",
+      "value": 0.01,
+      "i0": 0
+    },
+    {
+      "id": "TH1",
+      "kind": "THY",
+      "a": "N8",
+      "b": "N15",
+      "ron": 0.01,
+      "roff": 1000000000,
+      "vf": 1,
+      "ih": 0.01,
+      "initialOn": false
+    },
+    {
+      "id": "TH9",
+      "kind": "THY",
+      "a": "N2",
+      "b": "N17",
+      "ron": 0.01,
+      "roff": 1000000000,
+      "vf": 1,
+      "ih": 0.01,
+      "initialOn": false
+    },
+    {
+      "id": "TH6",
+      "kind": "THY",
+      "a": "N17",
+      "b": "N12",
+      "ron": 0.01,
+      "roff": 1000000000,
+      "vf": 1,
+      "ih": 0.01,
+      "initialOn": false
+    },
+    {
+      "id": "TH8",
+      "kind": "THY",
+      "a": "0",
+      "b": "N13",
+      "ron": 0.01,
+      "roff": 1000000000,
+      "vf": 1,
+      "ih": 0.01,
+      "initialOn": false
+    },
+    {
+      "id": "AM2",
+      "kind": "V",
+      "a": "N22",
+      "b": "N9",
+      "gain": 0,
+      "input": 0
+    },
+    {
+      "id": "TH2",
+      "kind": "THY",
+      "a": "N17",
+      "b": "N8",
+      "ron": 0.01,
+      "roff": 1000000000,
+      "vf": 1,
+      "ih": 0.01,
+      "initialOn": false
+    },
+    {
+      "id": "TH12",
+      "kind": "THY",
+      "a": "0",
+      "b": "N14",
+      "ron": 0.01,
+      "roff": 1000000000,
+      "vf": 1,
+      "ih": 0.01,
+      "initialOn": false
+    },
+    {
+      "id": "TH7",
+      "kind": "THY",
+      "a": "N13",
+      "b": "N17",
+      "ron": 0.01,
+      "roff": 1000000000,
+      "vf": 1,
+      "ih": 0.01,
+      "initialOn": false
+    },
+    {
+      "id": "TH11",
+      "kind": "THY",
+      "a": "N14",
+      "b": "N17",
+      "ron": 0.01,
+      "roff": 1000000000,
+      "vf": 1,
+      "ih": 0.01,
+      "initialOn": false
+    },
+    {
+      "id": "VS1_a",
+      "kind": "V",
+      "a": "N29",
+      "b": "0",
+      "input": 1
+    },
+    {
+      "id": "VS1_b",
+      "kind": "V",
+      "a": "N22",
+      "b": "0",
+      "input": 2
+    },
+    {
+      "id": "VS1_c",
+      "kind": "V",
+      "a": "N30",
+      "b": "0",
+      "input": 3
+    },
+    {
+      "id": "TH5",
+      "kind": "THY",
+      "a": "N12",
+      "b": "N15",
+      "ron": 0.01,
+      "roff": 1000000000,
+      "vf": 1,
+      "ih": 0.01,
+      "initialOn": false
+    },
+    {
+      "id": "TH3",
+      "kind": "THY",
+      "a": "N11",
+      "b": "N15",
+      "ron": 0.01,
+      "roff": 1000000000,
+      "vf": 1,
+      "ih": 0.01,
+      "initialOn": false
+    },
+    {
+      "id": "TH4",
+      "kind": "THY",
+      "a": "N17",
+      "b": "N11",
+      "ron": 0.01,
+      "roff": 1000000000,
+      "vf": 1,
+      "ih": 0.01,
+      "initialOn": false
+    },
+    {
+      "id": "AM3",
+      "kind": "V",
+      "a": "N29",
+      "b": "N10",
+      "gain": 0,
+      "input": 0
+    },
+    {
+      "id": "AM1",
+      "kind": "V",
+      "a": "N30",
+      "b": "N7",
+      "gain": 0,
+      "input": 0
+    },
+    {
+      "id": "C1",
+      "kind": "C",
+      "a": "N4",
+      "b": "0",
+      "value": 0.0001,
+      "v0": 0
+    },
+    {
+      "id": "R1",
+      "kind": "R",
+      "a": "N4",
+      "b": "0",
+      "value": 10
+    }
+  ],
+  "probes": [
+    {
+      "id": "VM1.v",
+      "type": "v",
+      "a": "N4",
+      "b": "0"
+    },
+    {
+      "id": "AM2.i",
+      "type": "i",
+      "element": "AM2"
+    },
+    {
+      "id": "AM3.i",
+      "type": "i",
+      "element": "AM3"
+    },
+    {
+      "id": "AM1.i",
+      "type": "i",
+      "element": "AM1"
+    }
+  ],
+  "inputs": [
+    {
+      "kind": "dc",
+      "value": 0
+    },
+    {
+      "kind": "sine",
+      "startTime": 0,
+      "beforeStart": "initial",
+      "amp": 311,
+      "w": 376.99111843077515,
+      "ph": 0,
+      "off": 0
+    },
+    {
+      "kind": "sine",
+      "startTime": 0,
+      "beforeStart": "initial",
+      "amp": 311,
+      "w": 376.99111843077515,
+      "ph": -2.0943951023931953,
+      "off": 0
+    },
+    {
+      "kind": "sine",
+      "startTime": 0,
+      "beforeStart": "initial",
+      "amp": 311,
+      "w": 376.99111843077515,
+      "ph": -4.1887902047863905,
+      "off": 0
+    }
+  ],
+  "swSig": [],
+  "sensors": [
+    {
+      "sig": 0,
+      "probe": "VM1.v"
+    },
+    {
+      "sig": 2,
+      "probe": "AM2.i"
+    },
+    {
+      "sig": 5,
+      "probe": "AM3.i"
+    },
+    {
+      "sig": 6,
+      "probe": "AM1.i"
+    }
+  ],
+  "motors": [],
+  "igbts": [],
+  "gates": {
+    "TH10": 16,
+    "TH1": 7,
+    "TH9": 15,
+    "TH6": 12,
+    "TH8": 14,
+    "TH2": 8,
+    "TH12": 18,
+    "TH7": 13,
+    "TH11": 17,
+    "TH5": 11,
+    "TH3": 9,
+    "TH4": 10
+  }
+}

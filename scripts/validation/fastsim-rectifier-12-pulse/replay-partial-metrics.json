@@ -1,0 +1,30 @@
+{
+  "last_simulated_s": 0.008901706536483905,
+  "comparison": "conditional replay of FastSim states; not independent switching validation",
+  "results": {
+    "VM1": {
+      "samples": 446,
+      "rms": 0.36306141074946985,
+      "maxabs": 0.4853245305528162,
+      "units": "V"
+    },
+    "AM1": {
+      "samples": 446,
+      "rms": 0.20218705431586065,
+      "maxabs": 3.842139232031812,
+      "units": "A"
+    },
+    "AM2": {
+      "samples": 446,
+      "rms": 0.27439962259647355,
+      "maxabs": 3.761415415271614,
+      "units": "A"
+    },
+    "AM3": {
+      "samples": 446,
+      "rms": 0.18061027467363602,
+      "maxabs": 3.4442837244513385,
+      "units": "A"
+    }
+  }
+}

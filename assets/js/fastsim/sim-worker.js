@@ -1,7 +1,7 @@
-// Worker de módulo do simulador rápido (docs/FAST-SIM.md). Recebe {type:'run', model, params}; responde
+// Worker de módulo do simulador rápido (docs/FAST-SIM.md). Recebe {type:'run', model, params} (ou {type:'script', role: 'init'|'post', model, params, result}: só aquele script, resposta {type:'scriptResult', output, figures, workspace}); responde
 // Com `msg.live = {names, chunkMs?}` (modo ao vivo) envia também {type:'chunk', t, signals, times, final} (times: instantes das amostras novas de cada sinal discreto) a cada ~100 ms (só os sinais escolhidos; sem
 // nomes válidos, probes e depois os primeiros sinais escalares gravados) e {type:'live', names} antes. Respostas: {type:'progress', fraction} | {type:'log', text} | {type:'result', t, signals, times, rates, figures, stats, output, workspace} (times/rates: sinais discretos, só as amostras) | {type:'error', message}.
-import { runModel } from './runner.js';
+import { runModel, runScriptRole } from './runner.js';
 import { workspaceRows } from './workspace-summary.js';
 import { initKernels } from '../core/wasm-kernels.js';
 
@@ -28,6 +28,15 @@ self.onmessage = async (ev) => {
       const hooks = { run, onProgress: (f) => self.postMessage({ type: 'progress', fraction: f }), onLog: (text) => self.postMessage({ type: 'log', text }) };
       const r = msg.kind === 'dc' ? await runDcSweep(msg.model, msg.spec, hooks) : await runAcSweep(msg.model, msg.spec, hooks);
       self.postMessage({ type: 'sweepResult', kind: msg.kind, result: r });
+    } catch (e) { self.postMessage({ type: 'error', code: e?.code, regions: e?.regions, message: String(e?.message ?? e) }); }
+    return;
+  }
+  if (msg.type === 'script') {   // ▶ of the init / post tab: only that script ({role, model, params, result: {t, signals, times} for post}) -> {type:'scriptResult', workspace, output, figures}
+    try {
+      await ensureKernels(msg.engine);
+      const lines = [];
+      const r = await runScriptRole(msg.model, msg.role === 'post' ? 'post' : 'init', msg.params ?? {}, { onLog: (text) => lines.push(String(text)), result: msg.result ?? null });
+      self.postMessage({ type: 'scriptResult', role: msg.role, output: lines, figures: r.figures, workspace: workspaceRows({ initVars: r.initVars, postVars: r.postVars, instances: r.instances, constants: msg.model.constants, parameters: msg.model.parameters }) });
     } catch (e) { self.postMessage({ type: 'error', code: e?.code, regions: e?.regions, message: String(e?.message ?? e) }); }
     return;
   }

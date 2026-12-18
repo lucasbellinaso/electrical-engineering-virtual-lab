@@ -119,7 +119,7 @@ function clearSimulationResults({silent = false} = {}) {
   liveRun = null;
   lastResult = null; lastPlotNames = [];
   window.__fastSimLastResult = null;
-  syncSaveRun();
+  syncSaveRun(); syncScriptRun();
   sigInfo = {};
   netMemo.state = null;
   $('#run-stats').hidden = true;
@@ -556,7 +556,49 @@ function openSimDialog() {
   fillAnLists(); d.showModal(); placeSimDialog();
 }
 const simValid = () => !document.querySelector('#sim-fields [aria-invalid="true"]');
+/** ▶ of the init and post tabs (no ▶ on `functions`: it runs during the simulation). post needs the signals of a finished simulation. */
+let scriptRunning = false;
+function syncScriptRun() {
+  const b = $('#script-run'); if (!b) return;
+  b.hidden = script === 'functions';
+  const needs = script === 'post' && !lastResult?.t?.length;
+  b.disabled = scriptRunning || needs || worker !== null;
+  const text = needs ? tr('scriptRun.needsRun') : tr('scriptRun.run');
+  b.title = text; b.setAttribute('aria-label', text);
+}
+async function runScriptTab() {
+  const role = script; if (role === 'functions' || scriptRunning || running()) return;
+  if (codeEditor) ctxModel().scripts[script] = codeEditor.getText();
+  if (role === 'post' && !lastResult?.t?.length) return;
+  const status = $('#script-run-status');
+  const stop = (text, kind) => { scriptRunning = false; status.textContent = text; syncScriptRun(); if (kind) log(text, kind); };
+  if (modelPanel.hasErrors()) { stop(tr('run.invalid', {message: tr('tab.model')}), 'error'); return; }
+  if (path.length) { stop(tr('sub.runInRoot'), 'warn'); return; }
+  const m = buildModel(), check = checkModel(m);
+  if (!check.ok) { stop(tr('run.invalid', {message: check.message}), 'error'); return; }
+  scriptRunning = true; status.textContent = tr('scriptRun.running'); syncScriptRun();
+  const out = runMessage(m, m.diagram);
+  out.type = 'script'; out.role = role; out.engine = kernelEngine();
+  if (role === 'post') out.result = {t: lastResult.t, signals: lastResult.signals, times: lastResult.times ?? {}};
+  const w = new Worker(WORKER_URL, {type: 'module'});
+  const timer = setTimeout(() => { w.terminate(); stop(tr('run.error', {message: 'timeout'}), 'error'); }, 30000);   // an endless loop in the script must not freeze the page
+  const done = () => { clearTimeout(timer); w.terminate(); };
+  w.onerror = (e) => { e.preventDefault?.(); done(); stop(tr('run.noWorker', {message: e.message || e.filename || '?'}), 'error'); };
+  w.onmessage = (ev) => {
+    const msg = ev.data ?? {};
+    if (msg.type === 'error') { done(); stop(tr('run.error', {message: msg.message ?? '?'}), 'error'); showReferenceError(msg); return; }
+    if (msg.type !== 'scriptResult') return;
+    done();
+    for (const line of msg.output ?? []) log(line);
+    if (lastResult) { lastResult.workspace = msg.workspace; wsPanel.setRows([...msg.workspace, ...summarizeSignals(lastResult.t, lastResult.signals, lastResult.rates)]); }
+    else wsPanel.setRows(msg.workspace);
+    if (msg.figures?.length) { try { showResults({figures: msg.figures}); } catch (e) { log(tr('run.error', {message: String(e?.message ?? e)}), 'error'); } if (mobile?.isPhone()) mobile.showPanel('ws'); }
+    stop(tr('scriptRun.done')); log(`${tr('script.' + role)}: ${tr('scriptRun.done')}`);
+  };
+  w.postMessage(out);
+}
 function showScript() {
+  syncScriptRun();
   analysisMenu?.setVisible(script === 'post'); analysisMenu?.refresh();
   codeEditor?.setLabel(tr('script.' + script));
   $('#script-hint').textContent = tr(`script.${script}Hint`);
@@ -915,7 +957,7 @@ function showStats(stats, recs) {
 }
 function setRunning(on) {
   $('#run-sim').disabled = on; $('#stop-sim').hidden = !on; $('#pause-sim').hidden = !on; $('#sim-config').disabled = on; $('#run-progress').hidden = !on || runContinuous;
-  paused = false; syncPause(); syncSaveRun();
+  paused = false; syncPause(); syncSaveRun(); syncScriptRun();
   if (on) $('#run-progress').value = 0;
 }
 let liveRun = null, runContinuous = false;
@@ -1252,7 +1294,7 @@ function renderCompare() {
 function replotOverlay() { if (wsFig && lastPlotNames.length && lastResult?.signals) plotSignals(lastPlotNames); }
 function showWorkspace(msg) {
   lastResult = msg; wsFig = 0; lastPlotNames = [];
-  syncSaveRun(); renderCompare();
+  syncSaveRun(); renderCompare(); syncScriptRun();
   wsPanel.setRows([...(msg.workspace ?? []), ...summarizeSignals(msg.t, msg.signals, msg.rates)]);
 }
 
@@ -1496,6 +1538,7 @@ async function boot() {
       say(tr('analysis.inserted'));
     }});
   showScript();
+  $('#script-run').addEventListener('click', runScriptTab);
   textEditor = await createCodeEditor({host: $('#text-host'), label: tr('text.label'), text: '', onChange: () => { textDirty = true; textConfirm = null; projectTabs.markDirty(); invalidateSimulationResults(); }});
   refreshTextState();
   figures = createFigurePanel({layout: $('#fig-host'), nav: null, channelName: 'eevl-fast-sim-figures'});
