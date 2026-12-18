@@ -6,7 +6,8 @@ initialize().then(updateTitle).catch(error=>{console.error(error);const p=docume
 
 const list = document.querySelector('#contributors-list');
 if (list) {
-  const people = ['Lucas Vizzotto Bellinaso', 'Mauricio Sperandio', 'Carlos Henrique Barriquello', 'Tiago Martinazzi Buriol', 'Rodrigo Varella Tambara', 'Renan Rodrigo Duarte'];
+  const people = ['Lucas Vizzotto Bellinaso', 'Mauricio Sperandio', 'Carlos Henrique Barriquello', 'Tiago Martinazzi Buriol', 'Rodrigo Varella Tambara', 'Renan Rodrigo Duarte', 'Bruno Boessio Vizzotto'];
+  const institutions = {'Bruno Boessio Vizzotto': 'Unipampa'};
   let catalog = [];
   function renderContributors() {
     const table = document.createElement('table');
@@ -18,7 +19,7 @@ if (list) {
     for (const name of people) {
       const count = catalog.filter(app => app.status === 'available' && [...app.authors, ...app.contributors].includes(name)).length;
       const row = body.insertRow();
-      for (const value of [name, 'UFSM', formatNumber(count)]) row.insertCell().textContent = value;
+      for (const value of [name, institutions[name] ?? 'UFSM', formatNumber(count)]) row.insertCell().textContent = value;
     }
     list.replaceChildren(table);
   }
