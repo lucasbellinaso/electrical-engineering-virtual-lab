@@ -103,7 +103,7 @@ function iconRow(choices, groupLabel, current, pick, rows = iconRowsOf(choices.m
   return {row, update};
 }
 
-export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, getFolderDiodeModels, validateFolderDiode, folderModelOf, searchFolder, searchModel, showOpampBode, extraPanel, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}, onSelect = null}) {
+export function createInspector(container, {doc, stack, registry, i18n, numbers, paramActive, thumbnail, getFolderDiodeModels, validateFolderDiode, folderModelOf, searchFolder, searchModel, showOpampBode, extraPanel, paramOrigin, onMessage = () => {}, onRename = () => {}, onLabelName = () => {}, onSelect = null}) {
   // text the person typed for a number (e.g. "10u"), by component and parameter: shown again as written while the stored value is still that number
   const typedText = new Map();
   const t = (k, p) => i18n.t(k, p);
@@ -125,7 +125,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
   }
   function render() {
     root.replaceChildren();
-    const fieldHintUpdates = [];
+    const fieldHintUpdates = [], originUpdates = [];
     fields = new Map(); nameField = null; showName = null; showValue = null; posField = null; placeRows = []; folderFm = null; folderSelect = null; folderRow = null; folderModels = [];
     const comp = current && doc.getComponent(current);
     if (!comp) { root.hidden = true; current = null; rendered = null; return; }
@@ -435,6 +435,21 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
         fieldHintUpdates.push(update);
         input.addEventListener('input', update); input.addEventListener('change', update); update(); row.append(hint);
       }
+      if (!isGroup && typeof paramOrigin === 'function' && !['enum', 'boolean'].includes(s.type)) {   // where the names written in the field are defined, with their value now ("Vdc → 48 V") and a button to the definition
+        const origin = h('p', {class: 'eev-field-origin', 'aria-live': 'polite'});
+        const update = () => {
+          origin.replaceChildren();
+          let items = []; try { items = paramOrigin(comp, name, input.value) ?? []; } catch { items = []; }
+          for (const it of items) {
+            const item = h('span', {class: 'eev-origin-item'}, h('span', {class: 'eev-origin-text', text: it.text}), h('span', {class: 'eev-origin-src', text: ` (${it.source})`}));
+            if (it.go) { const b = h('button', {type: 'button', class: 'ce-btn eev-origin-go', title: t('inspector.goToDefinition', {name: it.name}), 'aria-label': t('inspector.goToDefinition', {name: it.name}), text: '↗'}); b.addEventListener('click', () => it.go()); item.append(' ', b); }
+            origin.append(item);
+          }
+          origin.hidden = !items.length;
+        };
+        originUpdates.push(update);
+        input.addEventListener('input', update); input.addEventListener('change', update); update(); row.append(origin);
+      }
       if (name === 'symbolStyle' && comp.type === 'diode') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.diodeSymbolHint')}));
       if (name === 'symbolStyle' && (comp.type === 'capacitor' || comp.type === 'inductor')) row.append(h('p', {class: 'eev-field-hint', text: t('inspector.idealSymbolHint')}));
       if (name === 'symbolStyle' && comp.type === 'voltmeter') row.append(h('p', {class: 'eev-field-hint', text: t('inspector.voltmeterSymbolHint')}));
@@ -485,6 +500,7 @@ export function createInspector(container, {doc, stack, registry, i18n, numbers,
     for (const name of ownNames) addField(d, comp.params, name, false);
     for (const field of fields.values()) field.input.addEventListener('change', () => fieldHintUpdates.forEach(update => update()));
     fieldHintUpdates.forEach(update => update());
+    originUpdates.forEach(update => update());
     if (extraPanel) {   // panel of the host for the type (e.g. the equations and the energy graphs of the Fast Sim's transistors), redrawn as the fields change
       const get = (n) => { const f = fields.get(n); return f ? rawOf(f) : undefined; };
       const subscribe = (cb) => { for (const f of fields.values()) { f.input.addEventListener('input', cb); f.input.addEventListener('change', cb); } };

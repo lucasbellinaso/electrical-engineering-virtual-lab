@@ -41,6 +41,7 @@ import {initFolderPanel} from './folder-panel.js?v=1.1.183';
 import {subcktPinsPanel} from './subckt-pins-panel.js?v=1.1.183';
 import {insertSubcircuitText, insertSubcircuitBlockText, insertModelText, validateModelSelection, folderCatalog} from './folder-core.js?v=1.1.183';
 import {initFolderSearch} from '../../assets/js/ui/folder-search.js?v=1.1.183';
+import {findDefinition, describeOrigin} from '../../assets/js/editor/param-origin.js?v=1.1.183';
 
 const LANGS = ['pt-BR', 'en', 'es'];
 const $ = (sel) => document.querySelector(sel);
@@ -242,11 +243,23 @@ function restoreSim(s) {
 }
 /** duplicate(): the copy gets its own data and nodes. */
 function cloneSim(s) { return {data: structuredClone(s.data), dom: {results: s.dom.results.map((n) => n.cloneNode(true)), op: s.dom.op.map((n) => n.cloneNode(true))}}; }
+// Variables the initial script gave in its last run ({name: text}), valid while the script text is the one that ran: they give "Rl → 1k" under a field written as `Rl`.
+let initRun = {text: null, vars: new Map()};
+const rememberInitVars = (vars) => { initRun = {text: view?.scriptText('init') ?? '', vars: new Map(vars.map((v) => [v.name, v.text]))}; };
+/** Where a name written in a field is defined: a variable of the initial script (inspector line "Rl → 1k" with a button to its line). */
+function resolveParamName(name) {
+  const init = view.scriptText('init') ?? '', def = findDefinition(init, name);
+  if (!def) return null;
+  return {value: initRun.text === init ? initRun.vars.get(name) : undefined, source: tr('origin.script'),
+    go: () => { if (mobile?.isPhone()) view.inspector.hide(); $('#ltab-scripts')?.click(); scriptsPanel?.reveal('init', def.from, def.to); }};
+}
+const paramOrigin = (comp, name, raw) => describeOrigin(raw, resolveParamName);
 /** Runs the initial script and the field expressions (see expressions.js); the Workspace shows the variables and what each expression gave.
  *  Returns {'R1.value': number} for the netlist (or undefined when nothing is defined); throws ExpressionError with a message ready to show. */
 async function simulationValues() {
   const r = await resolveExpressions({components: doc.state.components, run: runInitScript});
   if (!r) return undefined;
+  rememberInitVars(r.variables);
   wsView.setScript([...r.variables.map(variableRow), ...r.expressions.map((e) => variableRow({name: e.key, text: formatSpiceNumber(e.value)}))]);
   return r.values;
 }
@@ -490,7 +503,7 @@ async function boot() {
   addButtonIcons(); mountConsole(); translateStatic(); fillExamples(); projectTabs = makeProjectTabs();
 
   view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: analogViewAdapter.symbolRenderer, i18n,
-    numbers: analogViewAdapter.numbers, paramActive: analogViewAdapter.paramActive, grid: 10,
+    numbers: analogViewAdapter.numbers, paramActive: analogViewAdapter.paramActive, paramOrigin, grid: 10,
     getFolderDiodeModels: (kind = 'D') => folder?.eligibleModels(kind) ?? [],
     folderModelOf: (type) => FOLDER_MODEL[type] ?? null,
     searchFolder: (opts) => folderSearch?.open(opts),
@@ -576,7 +589,7 @@ async function boot() {
   $('#dock-folder-pick').addEventListener('click', async () => { await folder.pick(); if (folder.getFiles()) { shell.expand('left'); folder.setTab('folder'); } });
   $('#cats-toggle').addEventListener('click', toggleAllCats);
   // Initial / final script: one of each per circuit, edited in the Scripts tab (formatted editor, ▶ of each); stored in a hidden note
-  scriptsPanel = await mountScriptsPanel({view, stack, host: $('#scripts-body'), t: (k) => tr(k), onLog: log, onVariables: (vars) => wsView.setScript(vars.map(variableRow)),
+  scriptsPanel = await mountScriptsPanel({view, stack, host: $('#scripts-body'), t: (k) => tr(k), onLog: log, onVariables: (vars) => { rememberInitVars(vars); wsView.setScript(vars.map(variableRow)); },
     hasResults: () => !!(results?.last?.signals ?? opSignals), finalInput: () => results?.last?.signals ?? opSignals,
     onFinal: (r) => { wsView.setFinal(r.variables.map(variableRow)); if (r.figureOps?.length) { results.showScriptFigures(r.figureOps); if (mobile.isPhone()) mobile.showPanel('op'); } }});
   folder = initFolderPanel({tr, store, getLang: () => lang, onFilesChange: () => view.inspector.refresh(true), onOpenCircuit: (text, name) => openNetlistText(text, name), onInsert: insertSubcircuit, getSaveText: () => { try { return doc.state.components.length ? {text: buildNetlist(doc, {layout: true}).text, stem: fileStem()} : null; } catch (e) { if (e instanceof NetlistError) return null; throw e; } }});

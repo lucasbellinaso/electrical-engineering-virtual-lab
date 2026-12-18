@@ -101,6 +101,8 @@ ambiente entra por fonte de "tensão" `Tamb`.
 }
 ```
 
+**Origem do valor de um parâmetro escrito por nome.** No inspetor, um campo que contém nomes (`Vdc`, `Rl/2`) mostra abaixo de si, para cada nome definido, `Vdc → 48 V (parâmetro do modelo)` e o botão ↗ que leva à definição: a linha da tabela de parâmetros ou constantes (aba Modelo) ou a atribuição no script `init` (aba Scripts). O valor de uma variável do `init` só aparece depois de simular e some quando o modelo é editado (antes, o inspetor mostra só o lugar da definição). O mesmo mecanismo vale para o EEVL Spice (variáveis do script inicial). Infraestrutura compartilhada em `assets/js/editor/param-origin.js`; cada aplicativo fornece a função `paramOrigin(componente, parâmetro, texto)` ao editor.
+
 - **Parâmetros de componentes** podem ser número ou **expressão** (string) no idioma do Script
   EEVL Scripts, avaliada no workspace após o `init` (ex.: `'Vdc/2'`, `'Kp_id'`, `'[1 2; 3 4]'`). A ponte
   acrescenta ao final do `init` atribuições geradas `fsp__<k> = <expr>;` e lê os valores do

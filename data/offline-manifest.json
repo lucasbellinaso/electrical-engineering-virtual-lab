@@ -2444,6 +2444,7 @@
         "assets/js/editor/drawing.js",
         "assets/js/editor/meter-symbols.js",
         "assets/js/editor/palette-aliases.js",
+        "assets/js/editor/param-origin.js",
         "assets/js/editor/transformer-symbol.js",
         "assets/js/editor/upright-text.js",
         "assets/js/editor/view/artwork-resize.js",

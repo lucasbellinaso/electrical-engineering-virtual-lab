@@ -3,6 +3,7 @@ import {createCCompiler} from '../../assets/js/c-compiler/index.js';
 import {simpleCSource, simpleCSignature, simpleCExports, bytesToBase64, simpleCDiagnostics} from '../../assets/js/fastsim/simple-c.js';
 import {buildIntegratorPanel} from './integrator-panel.js';
 import {findFunction, ensureFunction, nlssSkeleton} from './script-functions.js';
+import {findDefinition, describeOrigin} from '../../assets/js/editor/param-origin.js?v=1.1.183';
 import {parseEngineeringQuantity, formatScientificNumber} from '../../assets/js/engineering-notation.js?v=1.1.183';
 // EEVL Fastsim (experimental page): block/circuit diagram editor + model tables + scripts + simulation settings + results, for the fast
 // switched-systems simulator (docs/FAST-SIM.md). The diagram is the generic editor (assets/js/editor/) with the `fastsim` domain; the model
@@ -1098,6 +1099,25 @@ function syncPropbar() {
   $('#propbar').hidden = !(view?.getTool() === 'select' && comps.length === 1 && selectedKeys.length === 1 && !view.getDrawingProperties?.().selected);
 }
 
+/** Where a name written in a block field is defined (inspector line "Vdc → 48 V"): a parameter or constant of the model open now, or a variable of its init script. */
+function resolveParamName(name) {
+  const t = modelPanel.getTables(ctxModel());
+  const table = (section, source) => {
+    const e = t[section]?.[name]; if (e === undefined) return null;
+    const v = section === 'parameters' ? e.value : e;
+    return {value: typeof v === 'number' ? v : (Array.isArray(v) ? `matrix ${v.length}×${v[0]?.length ?? 1}` : v), unit: section === 'parameters' ? e.unit : undefined, source: tr(source),
+      go: () => { if (mobile?.isPhone()) view.inspector.hide(); shell.expand('left'); mobile?.showPanel('model'); selectTab('edit', 'model'); if (!modelPanel.focusRow(section, name)) say(tr('origin.missing', {name})); }};
+  };
+  const hit = table('parameters', 'origin.parameter') ?? table('constants', 'origin.constant');
+  if (hit) return hit;
+  const init = script === 'init' && codeEditor ? codeEditor.getText() : (ctxModel().scripts?.init ?? ''), def = findDefinition(init, name);
+  if (!def) return null;
+  const row = !path.length ? lastResult?.workspace?.find((r) => r.name === name && r.kind === 'var') : null;
+  return {value: row && row.rows === 1 && row.cols === 1 ? row.value : undefined, source: tr('origin.script'),
+    go: () => { if (mobile?.isPhone()) view.inspector.hide(); shell.expand('left'); mobile?.showPanel('model'); selectTab('edit', 'scripts'); const list = tabLists.scripts; list.select(list.tabs.find((x) => x.dataset.script === 'init')); codeEditor.refresh(); codeEditor.reveal(def.from, def.to); codeEditor.focus?.(); }};
+}
+const paramOrigin = (comp, name, raw) => describeOrigin(raw, resolveParamName, {format: formatScientificNumber});
+
 // ---------- inspector window (floating non-modal dialog on the selected component) ----------
 function mountInspector() {
   const insp = view.inspector, root = insp.element, win = el('dialog', {class: 'ce-win ce-insp-win', 'aria-label': tr('inspector.title')});
@@ -1299,7 +1319,7 @@ async function boot() {
   for (const n of document.querySelectorAll('[data-icon]')) n.prepend(strokeIcon(n.dataset.icon, {className: 'ce-icon'}));
   mountConsole(); translateStatic(); fillExamples(); syncSimIcon();
 
-  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, extraPanel: (comp, api) => buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
+  view = createEditorView($('#canvas'), {doc, stack, registry, symbolRenderer: fastsimSymbolRenderer, i18n, grid: 10, paramOrigin, numbers: {parseExpression: (raw, schema) => { if (!schema.unit) return raw; try { return String(parseEngineeringQuantity(raw, schema.unit)); } catch { return raw; } }}, onSelection: (keys) => { selectedKeys = keys; syncPropbar(); }, extraPanel: (comp, api) => buildIntegratorPanel(comp, api) ?? buildSimpleCPanel(comp, api) ?? buildNlssPanel(comp, api) ?? buildFilePanel(comp, api) ?? buildThermalPanel(comp, api),
     insertParams: (type) => (pendingModel?.type === type ? pendingModel.params : undefined), searchModel: (id, type) => openModelSearch({id, kind: type}),
     wireInfo: wireInfo,
     menuExtras: (seg) => {
