@@ -1562,7 +1562,7 @@
     "path": "simulators/digital-communications/adaptive-streaming/index.html",
     "thumbnail": "assets/images/adaptive-streaming.svg",
     "authors": [
-      "Bruno B. Vizzotto"
+      "Bruno Boessio Vizzotto"
     ],
     "contributors": [],
     "version": "1.0.0",
@@ -1958,7 +1958,7 @@
     "path": "simulators/signal-processing/image-compression-dct/index.html",
     "thumbnail": "assets/images/image-compression-dct.svg",
     "authors": [
-      "Bruno B. Vizzotto"
+      "Bruno Boessio Vizzotto"
     ],
     "contributors": [],
     "version": "1.0.0",

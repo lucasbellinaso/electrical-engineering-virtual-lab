@@ -1,5 +1,6 @@
 import {initialize, siteRoot} from './common.js';
-import {t, formatNumber} from './i18n.js';
+import {t, formatNumber, language} from './i18n.js';
+import {rankContributors} from './contributors.js';
 const updateTitle=()=> {const key=document.body.dataset.title;if(key)document.title=t(key)+' — EEVL';};
 document.addEventListener('languagechange',updateTitle);
 initialize().then(updateTitle).catch(error=>{console.error(error);const p=document.createElement('p');p.className='notice';p.textContent='Unable to load translations / Não foi possível carregar as traduções. Use HTTP.';document.querySelector('main')?.prepend(p);});
@@ -16,8 +17,7 @@ if (list) {
       const cell = document.createElement('th'); cell.scope = 'col'; cell.textContent = t(key); header.append(cell);
     }
     const body = table.createTBody();
-    for (const name of people) {
-      const count = catalog.filter(app => app.status === 'available' && [...app.authors, ...app.contributors].includes(name)).length;
+    for (const {name, count} of rankContributors(people, catalog, language)) {
       const row = body.insertRow();
       for (const value of [name, institutions[name] ?? 'UFSM', formatNumber(count)]) row.insertCell().textContent = value;
     }
